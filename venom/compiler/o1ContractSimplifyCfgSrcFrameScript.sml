@@ -1531,42 +1531,6 @@ Proof
   gvs[]
 QED
 
-Triviality scfg_prefix_at_coordinates:
-  decode_abort_prefix_at bb
-    (u with <|vs_prev_bb := p; vs_current_bb := l; vs_inst_idx := k|>) <=>
-  if k < LENGTH bb.bb_instructions /\
-     MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]
-  then
-    ?m v out.
-      read_window_anchored bb.bb_instructions k m /\
-      step_inst_base (EL k bb.bb_instructions) u = OK v /\
-      (EL k bb.bb_instructions).inst_outputs = [out] /\
-      !x. pure_decode_run (TAKE (m - k) (DROP (SUC k) bb.bb_instructions))
-        (update_var out x v with vs_inst_idx := SUC u.vs_inst_idx)
-  else pure_decode_run (DROP k bb.bb_instructions) u
-Proof
-  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >> IF_CASES_TAC
-  >- (qabbrev_tac `i = EL k bb.bb_instructions` >>
-      `~is_terminator i.inst_opcode /\ ~is_pseudo i.inst_opcode` by
-        fs[is_terminator_def, is_pseudo_def] >>
-      simp[jumpIndepTheory.step_inst_base_jump_indep] >>
-      Cases_on `step_inst_base i u` >> simp[instIdxIndepTheory.exec_result_map_def] >>
-      `!out x. execution_equiv {}
-         (update_var out x (v with <|vs_prev_bb := p; vs_current_bb := l;
-                                    vs_inst_idx := k|>) with vs_inst_idx := SUC k)
-         (update_var out x v with vs_inst_idx := SUC u.vs_inst_idx)` by
-        simp[stateEquivTheory.execution_equiv_def, update_var_def, lookup_var_def] >>
-      `!code out x.
-        pure_decode_run code
-          (update_var out x (v with <|vs_prev_bb := p; vs_current_bb := l;
-                                     vs_inst_idx := k|>) with vs_inst_idx := SUC k) =
-        pure_decode_run code (update_var out x v with vs_inst_idx := SUC u.vs_inst_idx)` by
-        (rpt gen_tac >> irule readWindowTransportTheory.pure_decode_run_execution_equiv_empty >> simp[]) >>
-      asm_rewrite_tac []) >>
-  simp[] >> irule readWindowTransportTheory.pure_decode_run_execution_equiv_empty >>
-  simp[stateEquivTheory.execution_equiv_def, lookup_var_def]
-QED
-
 Triviality scfg_decode_prefix_reloc_transport:
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
   lookup_block t.vs_current_bb g.fn_blocks = SOME bb' /\
@@ -1599,7 +1563,7 @@ Proof
           metis_tac[]) >>
       qpat_x_assum `!u. decode_abort_prefix_at _ _ ==> _`
         (qspec_then `u` mp_tac) >>
-      simp[scfg_prefix_at_coordinates]) >>
+      simp[readWindowTransportTheory.decode_abort_prefix_at_coordinates]) >>
   rpt strip_tac >> fs[fn_labels_def] >>
   drule_all venomExecPropsTheory.MEM_lookup_block >> simp[]
 QED

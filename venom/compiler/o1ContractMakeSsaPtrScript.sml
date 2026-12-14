@@ -183,36 +183,12 @@ Triviality mssa_replay_relocation:
       0 < sz ==> reloc u = reloc v) /\
     !v. live v /\ IS_SOME (FLOOKUP G v) ==> reloc v = r (name v)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qabbrev_tac `site = \b sz. @v. live v /\ FLOOKUP G v = SOME (b,sz)` >>
-  `!b sz. (?v. live v /\ FLOOKUP G v = SOME (b,sz)) ==>
-    live (site b sz) /\ FLOOKUP G (site b sz) = SOME (b,sz)` by
-    (simp[Abbr `site`] >> metis_tac[SELECT_AX]) >>
-  qexists_tac `\v. case FLOOKUP G v of NONE => 0
-    | SOME (b,sz) =>
-        if sz = 0 then (if live v then r (name v) else b)
-        else if ?u. live u /\ FLOOKUP G u = SOME (b,sz) then r (name (site b sz))
-        else b` >>
-  rpt conj_tac
-  >- (rpt gen_tac >> strip_tac >> simp[] >>
-      Cases_on `sz = 0` >> simp[] >> IF_CASES_TAC >> simp[]
-      >- (`FLOOKUP G' (name v) = SOME (b,sz)` by metis_tac[] >>
-          qpat_assum `!v b sz. FLOOKUP G' v = _ ==> _`
-            (qspecl_then [`name v`, `b`, `sz`]
-              (fn th => qpat_assum `FLOOKUP G' (name v) = SOME (b,sz)`
-                (mp_tac o MATCH_MP th))) >> fs[])
-      >> `FLOOKUP G' (name (site b sz)) = SOME (b,sz)` by metis_tac[] >>
-      qpat_assum `!v b sz. FLOOKUP G' v = _ ==> _`
-        (qspecl_then [`name (site b sz)`, `b`, `sz`]
-          (fn th => qpat_assum `FLOOKUP G' (name (site b sz)) = SOME (b,sz)`
-            (mp_tac o MATCH_MP th))) >> fs[])
-  >- (rpt gen_tac >> strip_tac >> fs[]) >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `FLOOKUP G v` >> fs[] >>
-  PairCases_on `x` >> simp[] >>
-  `?u. live u /\ FLOOKUP G u = SOME (x0,x1)` by metis_tac[] >>
-  Cases_on `x1 = 0` >> simp[] >>
-  `0 < x1` by decide_tac >> metis_tac[]
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`f` |-> `\v:string. r (name v:string):num`]
+    decodeStopReachTheory.decode_reloc_extend_live)) >>
+  impl_tac >- metis_tac[] >>
+  strip_tac >> qexists_tac `reloc` >> simp[] >>
+  metis_tac[optionTheory.IS_SOME_EXISTS, pairTheory.PAIR]
 QED
 
 Triviality mssa_replay_test_values:
