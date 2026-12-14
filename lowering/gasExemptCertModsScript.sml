@@ -298,7 +298,7 @@ Proof
            lift_option_type_def, lift_sum_def, vyperMiscTheory.option_CASE_rator,
            vyperMiscTheory.sum_CASE_rator, raise_def, return_def, AllCaseEqs()] >>
       rpt strip_tac >> gvs[unspecified_behaviour_exempt_mods_def] >>
-      drule read_memory_path_error_shape >>
+      drule evaluate_subscripts_error_shape >>
       strip_tac >> gvs[unspecified_behaviour_exempt_mods_def])
   >> simp[read_place_def, get_immutables_def, get_address_immutables_def,
           bind_def, return_def, lift_option_type_def, lift_sum_def,
