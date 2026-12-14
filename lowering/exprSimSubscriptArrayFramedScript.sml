@@ -727,7 +727,6 @@ Proof
      drule_all select_value_read >> metis_tac[]) >>
   drule_all expr_body_pre_place_metadata >> strip_tac >>
   gnvs[] >>
-  drule_all expr_body_pre_popped_keys_indexed >> strip_tac >>
   Cases_on `p`
   >~ [`StoragePlace tr slot vt`] >- metis_tac[]
   >~ [`MemoryPlace id path`] >-
@@ -736,7 +735,6 @@ Proof
      gvs[] >>
      `runtime_place_typed cx t' (MemoryPlace id path) (ArrayTV etv (Fixed n))`
        by gvs[vyperPlaceTypingTheory.runtime_place_typed_memory] >>
-     `popped_keys_indexed t'.scopes` by simp[] >>
      drule_all select_fixed_memory_read >> metis_tac[]) >>
   rename1 `ImmutablePlace src id path` >>
   `runtime_place_typed cx t' (ImmutablePlace src id path) (ArrayTV etv bd)` by
