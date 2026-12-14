@@ -94,7 +94,7 @@ Proof
     metis_tac[mem_path_offset_sound] >>
   `value_has_type tv cur` by metis_tac[evaluate_subscripts_type] >>
   simp[read_place_def, get_scopes_def, bind_def, lift_option_type_def,
-       lift_sum_def, return_def, read_memory_path_def, place_type_value_def]
+       lift_sum_def, return_def, place_type_value_def]
 QED
 
 Theorem augassign_linked_mload_resources[local]:

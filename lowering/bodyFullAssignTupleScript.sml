@@ -149,9 +149,9 @@ Theorem body_assign_tuple_local_copy_snapshot_post[local]:
   (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
     val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) b mem) ==>
   stmt_state_rel H ctx func cenv cx
-    (es with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) t /\
+    (es with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest) t /\
   ghost_inv_at D lo d cenv cx
-    (es with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest)
+    (es with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest)
     Gf tf t /\
   (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
     val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) b mem) /\
@@ -1145,7 +1145,7 @@ Proof
    (is_word_type ty ==> store_lays_out entry.type entry.type v)` by
     (gvs[tuple_target_aligned_local,tuple_target_layout_local]) >>
   `es' = es with scopes := pre ++
-     (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest` by
+     (sc |+ (id,entry with value := v)) :: rest` by
     (drule_all tuple_target_local_assignment >> simp[]) >>
   `not_fresh_at sa p` by metis_tac[local_ptrs_reserved_def] >>
   drule_all tuple_store_local_singleton_code >> strip_tac >>
@@ -1255,7 +1255,7 @@ Resume body_assign_tuple_local_head_full_path[post]:
       disch_then (qspec_then `v` assume_tac) >>
       simp[] >> rpt gen_tac >>
       `local_region cenv
-        (pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest)
+        (pre ++ (sc |+ (id,entry with value := v)) :: rest)
         t name a len <=> local_region cenv es.scopes t name a len` by
         metis_tac[tupleMemoryFrameTheory.local_region_scopes_domain] >>
       asm_rewrite_tac[] >> irule local_region_lookup_cong >>
@@ -6644,8 +6644,6 @@ Proof
     (rw[outcomes_accounts_typed_def] >>
      drule_then irule vyperEvalOutcomeSuffixTheory.outcome_suffix_EVERY >>
      fs[outcomes_accounts_typed_def]) >>
-  `popped_keys_indexed ee.scopes` by
-    (drule_all stmtPoppedKeysTheory.eval_target_place_popped_keys_indexed >> simp[]) >>
   `env.type_defs = get_tenv cx` by
     (drule vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv >> simp[]) >>
   `runtime_place_typed cx ee (ImmutablePlace src id path) tv` by
