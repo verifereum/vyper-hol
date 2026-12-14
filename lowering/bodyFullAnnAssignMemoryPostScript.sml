@@ -550,7 +550,7 @@ Theorem annassign_memory_full_installation_post:
     new_variable id tyv v mid = (INL (),out) /\
     mid.scopes = sc::rest /\ lookup_scopes id mid.scopes = NONE /\
     out = mid with scopes :=
-      (sc |+ (id,<|assignable := T; type := tyv; value := v; popped := []|>))::rest /\
+      (sc |+ (id,<|assignable := T; type := tyv; value := v|>))::rest /\
     (!name. name <> id ==> FLOOKUP ce.ce_vars name = FLOOKUP old.ce_vars name) /\
     ce with <|ce_vars := old.ce_vars; ce_var_type := old.ce_var_type;
               ce_dynarray_capacity := old.ce_dynarray_capacity|> = old /\
@@ -1537,7 +1537,7 @@ Theorem annassign_memory_full_suffix_post:
   new_variable id dtv v mid = (INL (),out) /\
   mid.scopes = sc::rest /\ lookup_scopes id mid.scopes = NONE /\
   out = mid with scopes :=
-    (sc |+ (id,<|assignable := T; type := dtv; value := v; popped := []|>))::rest /\
+    (sc |+ (id,<|assignable := T; type := dtv; value := v|>))::rest /\
   (!name. name <> id ==> FLOOKUP ce.ce_vars name = FLOOKUP old.ce_vars name) /\
   ce with <|ce_vars := old.ce_vars; ce_var_type := old.ce_var_type;
             ce_dynarray_capacity := old.ce_dynarray_capacity|> = old /\
@@ -1805,7 +1805,7 @@ Theorem annassign_memory_full_bytes_suffix_post_kept:
   new_variable id dtv v mid = (INL (),out) /\
   mid.scopes = sc::rest /\ lookup_scopes id mid.scopes = NONE /\
   out = mid with scopes :=
-    (sc |+ (id,<|assignable := T; type := dtv; value := v; popped := []|>))::rest /\
+    (sc |+ (id,<|assignable := T; type := dtv; value := v|>))::rest /\
   (!name. name <> id ==> FLOOKUP ce.ce_vars name = FLOOKUP old.ce_vars name) /\
   ce with <|ce_vars := old.ce_vars; ce_var_type := old.ce_var_type;
             ce_dynarray_capacity := old.ce_dynarray_capacity|> = old /\
@@ -1972,7 +1972,7 @@ Theorem annassign_memory_full_bytes_suffix_post:
   new_variable id dtv v mid = (INL (),out) /\
   mid.scopes = sc::rest /\ lookup_scopes id mid.scopes = NONE /\
   out = mid with scopes :=
-    (sc |+ (id,<|assignable := T; type := dtv; value := v; popped := []|>))::rest /\
+    (sc |+ (id,<|assignable := T; type := dtv; value := v|>))::rest /\
   (!name. name <> id ==> FLOOKUP ce.ce_vars name = FLOOKUP old.ce_vars name) /\
   ce with <|ce_vars := old.ce_vars; ce_var_type := old.ce_var_type;
             ce_dynarray_capacity := old.ce_dynarray_capacity|> = old /\
