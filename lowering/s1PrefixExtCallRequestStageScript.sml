@@ -490,10 +490,11 @@ Resume extcall_request_prefix[physical]:
           `u` |-> `u_ret`] bodyFullExtCallRequestPackingContinuationTheory.extcall_request_packing_continuation))) >>
       (impl_tac >-
         (rpt conj_tac >> ASSUM_LIST (fn ths => PURE_REWRITE_TAC (map EQT_INTRO ths)) >>
-         FIRST [qexistsl [`calldata`,`t_pack`,`Gf`,`tf`] >> asm_rewrite_tac[],
-                simp[NoAsms, SF ETA_ss] >>
-                qpat_assum `ext_call_opts_ok stat opts` (fn opts_ok =>
-                  first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [SF ETA_ss, opts_ok]))])) >>
+         all_tac
+         >- (qexistsl [`calldata`,`t_pack`,`Gf`,`tf`] >> asm_rewrite_tac[]) >>
+         simp[NoAsms, SF ETA_ss] >>
+         qpat_assum `ext_call_opts_ok stat opts` (fn opts_ok =>
+           first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [SF ETA_ss, opts_ok])))) >>
       qpat_assum `cx_tops cx = tops` (fn th => simp[NoAsms, SF ETA_ss, th])) >>
   qexistsl [`n`,`zg`,`Gg`,`tng`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -502,10 +503,11 @@ Resume extcall_request_prefix[physical]:
      `u` |-> `u_ret`] extcall_request_packing_continuation_prefix)) >>
   (impl_tac >-
     (rpt conj_tac >> ASSUM_LIST (fn ths => PURE_REWRITE_TAC (map EQT_INTRO ths)) >>
-     FIRST [qexistsl [`calldata`,`t_pack`,`Gf`,`tf`] >> asm_rewrite_tac[],
-            simp[NoAsms, SF ETA_ss] >>
-            qpat_assum `ext_call_opts_ok stat opts` (fn opts_ok =>
-              first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [SF ETA_ss, opts_ok]))])) >>
+     all_tac
+     >- (qexistsl [`calldata`,`t_pack`,`Gf`,`tf`] >> asm_rewrite_tac[]) >>
+     simp[NoAsms, SF ETA_ss] >>
+     qpat_assum `ext_call_opts_ok stat opts` (fn opts_ok =>
+       first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [SF ETA_ss, opts_ok])))) >>
   simp[NoAsms, SF ETA_ss]
 QED
 

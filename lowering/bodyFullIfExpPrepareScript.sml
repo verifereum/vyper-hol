@@ -666,18 +666,26 @@ Resume ifexp_selected_arm_step_full_kept[bytes]:
             drule_all unwrap_value_origin_ptr_lo_frame >>
             disch_then (qspecl_then [`explicit`,`PG`]
               (qx_choosel_then [`readval`,`endstate`,`endG`,`endtn`] strip_assume_tac)) >>
-            qexistsl [`readval`,`endstate`,`endG`,`endtn`] >> simp[]) >>
-      FIRST [MATCH_ACCEPT_TAC (GEN_ALL ifexp_alloca_origin_ptr_edge),
-             MATCH_ACCEPT_TAC (GEN_ALL compile_alloc_buffer_ghost_frame_at),
-             MATCH_ACCEPT_TAC (GEN_ALL compile_alloc_buffer_kept_frame_at),
-             MATCH_ACCEPT_TAC (GEN_ALL compile_store_bytestring_origin_ptr_path),
-             (asm_simp_tac bool_ss [] >> NO_TAC),
-             first_assum MATCH_ACCEPT_TAC,
-             (qexists_tac `rty` >> simp[] >> rpt strip_tac >>
-              qpat_x_assum `!v. read_result cx tva ee = _ ==> _` drule >> simp[]),
-             (irule valueCopyBytesTheory.is_bytestring_word_type >> first_assum MATCH_ACCEPT_TAC),
-             (qexistsl_tac [`e`,`sm`,`ty`,`vv`] >> gvs[]),
-             FAIL_TAC "bytes concrete"] >> gvs[]
+            qexistsl [`readval`,`endstate`,`endG`,`endtn`] >> simp[])
+      >>~- ([`get_instruction _ _ = SOME (mk_inst _ ALLOCA _ _) (* sg *)`],
+            MATCH_ACCEPT_TAC (GEN_ALL ifexp_alloca_origin_ptr_edge))
+      >>~- ([`_ ==> ghost_inv_at _ _ _ _ _ _ _ _ _ (* sg *)`],
+            MATCH_ACCEPT_TAC (GEN_ALL compile_alloc_buffer_ghost_frame_at))
+      >>~- ([`_ ==> ghost_kept_at _ _ _ _ _ _ _ _ _ (* sg *)`],
+            MATCH_ACCEPT_TAC (GEN_ALL compile_alloc_buffer_kept_frame_at))
+      >>~- ([`compile_store_bytestring _ _ _ = _ (* sg *)`],
+            MATCH_ACCEPT_TAC (GEN_ALL compile_store_bytestring_origin_ptr_path)) >>
+      asm_simp_tac bool_ss []
+      >>~- ([`~is_word_type _ (* g *)`],
+            irule valueCopyBytesTheory.is_bytestring_word_type >> first_assum MATCH_ACCEPT_TAC)
+      >> (fn goal as (_, w) =>
+            case #1 (strip_exists w) of
+              [] => first_assum MATCH_ACCEPT_TAC goal
+            | [_] =>
+                (qexists_tac `rty` >> simp[] >> rpt strip_tac >>
+                 qpat_x_assum `!v. read_result cx tva ee = _ ==> _` drule >> simp[]) goal
+            | [_, _, _, _] => (qexistsl_tac [`e`,`sm`,`ty`,`vv`] >> gvs[]) goal
+            | _ => FAIL_TAC "unexpected bytestring premise" goal) >> gvs[]
 QED
 
 Finalise ifexp_selected_arm_step_full_kept

@@ -2218,10 +2218,11 @@ Resume tuple_immutable_normalized_prefix[post]:
      qpat_assum `!j. ~(b <= j /\ _) ==> (j IN tf.t_mem <=> j IN tn1.t_mem)`
        (qspec_then `i` mp_tac) >>
      simp[arithmeticTheory.NOT_LE]) >>
-  rpt conj_tac >>
-  FIRST [first_assum ACCEPT_TAC,
-    drule stmtSimDefsTheory.alloca_frame_of_mem_frame >>
-    disch_then irule >> simp[] >> metis_tac[]]
+  rpt conj_tac
+  >>~- ([`alloca_frame (* sg *)`],
+        drule stmtSimDefsTheory.alloca_frame_of_mem_frame >>
+        disch_then irule >> simp[] >> metis_tac[])
+  >> first_assum ACCEPT_TAC
 QED
 
 Finalise tuple_immutable_normalized_prefix[local]

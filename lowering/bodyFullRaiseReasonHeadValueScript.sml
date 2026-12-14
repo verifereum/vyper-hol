@@ -189,8 +189,6 @@ Theorem reason_head_vv_holds:
   (!k. k < 3 ==> not_local_ptr cenv es.scopes (STRING #"%" (toString (vn+k)))) /\
   (!x k. vv_operand vv = Var x /\ k < 3 ==>
     x <> STRING #"%" (toString (vn+k))) /\
-  (!x k. cenv.ce_is_ctor /\ cenv.ce_imm_alloca = SOME (Var x) /\ k < 3 ==>
-    x <> STRING #"%" (toString (vn+k))) /\
   64+M < dimword (:256) /\ sm.cs_next_id <= id /\
   run_inst_seq (reason_head id vn M) s = OK t /\ alloca_inv t /\
   inst_seq_ptr D lo ctx func PG G tn (reason_head id vn M) s Gf tnf /\
@@ -235,6 +233,15 @@ Proof
      qpat_assum `stmt_state_rel H ctx func cenv cx es t`
        (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
      Cases_on `cenv.ce_imm_alloca` >> fs[immutable_base_zero_def]) >>
+  `!x k. cenv.ce_is_ctor /\ cenv.ce_imm_alloca = SOME (Var x) /\ k < 3 ==>
+    x <> STRING #"%" (toString (vn+k))` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `k < 3` (fn bound =>
+       qpat_assum `!j. j < 3 ==> not_local_ptr cenv es.scopes _`
+         (qspec_then `k` (strip_assume_tac o
+           REWRITE_RULE [loweringStateRelDefsTheory.not_local_ptr_def] o
+           (fn th => MATCH_MP th bound)))) >>
+     metis_tac[ADD_COMM]) >>
   `!src name off itv iv k tvt v.
     cenv.ce_is_ctor /\ (src = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src)) /\
     FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off) /\
@@ -372,13 +379,6 @@ Proof
      disch_then (qspec_then `vv_operand vv` mp_tac) >>
      impl_tac >- (qpat_x_assum `!x k. vv_operand vv = Var x /\ _ ==> _` mp_tac >>
                   simp[ADD_COMM]) >> simp[]) >>
-  `!x k. cenv.ce_is_ctor /\ cenv.ce_imm_alloca = SOME (Var x) /\ k < 3 ==>
-    x <> STRING #"%" (toString (vn+k))` by
-    (rpt gen_tac >> strip_tac >>
-     `not_fresh_at sa x` by (irule local_ptrs_reserved_imm_base >>
-       qexists_tac `cenv` >> simp[]) >>
-     qpat_assum `!x k. not_fresh_at sa x /\ _ ==> _`
-       (qspecl_then [`x`,`k`] MATCH_MP_TAC) >> simp[]) >>
   fs[vv_post_def] >>
   rpt conj_tac
   >- (irule revertReasonPrefixPtrTheory.revert_reason_prefix_state_rel >>

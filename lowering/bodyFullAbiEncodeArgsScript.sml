@@ -107,12 +107,16 @@ Proof
     ghostObservationPtrTheory.robust_val_in_memory_exterior_no_new_taint) >>
   simp_tac (srw_ss()) [arithmeticTheory.NOT_LESS_EQUAL] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> rpt strip_tac >>
-  FIRST [decide_tac,
-    FIRST [rename1 `mem_bytes_at j 1 u.vs_memory = _`,
-           rename1 `j IN tn.t_mem`] >>
-    qpat_assum `!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = _ /\ _`
-      (qspec_then `j` mp_tac) >>
-    simp[]]
+  let
+    fun below_lo index =
+      qpat_assum `!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = _ /\ _`
+        (qspec_then index mp_tac) >> simp[]
+  in
+    all_tac
+    >>~- ([`mem_bytes_at j 1 u.vs_memory = _ (* g *)`], below_lo `j`)
+    >>~- ([`j IN tn.t_mem (* g *)`], below_lo `j`)
+    >> decide_tac
+  end
 QED
 
 Theorem abi_encode_argument_accesses[local]:

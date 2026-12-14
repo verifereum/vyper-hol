@@ -98,7 +98,8 @@ Proof
            int_calls_atarget_def] >>
       metis_tac[cj 3 view_expr_direct_accesses]) >>
   simp[well_typed_atarget_def, atarget_mutability_ok_def] >>
-  rpt (gen_tac ORELSE disch_then strip_assume_tac) >>
+  rpt gen_tac >> disch_then strip_assume_tac >>
+  rpt gen_tac >> disch_then strip_assume_tac >>
   `EVERY (\t. (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atarget t)) /\
              EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_atarget t)) tgts` by
     (gvs[LIST_REL_EL_EQN, EVERY_EL, MEM_EL] >> rpt strip_tac >>

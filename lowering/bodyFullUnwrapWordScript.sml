@@ -1021,11 +1021,17 @@ Proof
      disch_then (fn th => qpat_x_assum `is_word_type (post_value_type cenv e)`
                             (mp_tac o REWRITE_RULE [th])) >>
      simp[]) >>
-  Cases_on `p.ptr_location` >>
-  TRY (qpat_x_assum `LocCalldata <> LocCalldata` mp_tac >> simp[] >> NO_TAC) >>
-  FIRST (map (fn th => WORD_PIECE_TAC (Q.INST [`vv` |-> `LocatedValue t p`] th))
-    [unwrap_memory_word_origin_ptr_lo_frame, unwrap_slot_word_origin_ptr_lo_frame,
-     unwrap_code_word_origin_ptr_lo_frame])
+  let
+    fun piece th = WORD_PIECE_TAC (Q.INST [`vv` |-> `LocatedValue t p`] th)
+    val slot = piece unwrap_slot_word_origin_ptr_lo_frame
+  in
+    Cases_on `p.ptr_location` >>> TACS_TO_LT
+      [piece unwrap_memory_word_origin_ptr_lo_frame,
+       slot,
+       slot,
+       piece unwrap_code_word_origin_ptr_lo_frame,
+       gvs[]]
+  end
 QED
 
 Theorem unwrap_word_value_origin_ptr =

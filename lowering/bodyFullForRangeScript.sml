@@ -6165,10 +6165,12 @@ val range_join_rounds_post_tac =
   conj_tac >-
     (simp[NoAsms, Abbr `R`] >> rpt gen_tac >>
      disch_then (qx_choose_then `ex` (CONJUNCTS_THEN2 SUBST1_TAC strip_assume_tac)) >>
-     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
-       qpat_assum `exprSimDefs$halt_exit H cx ee (INR ex) r`
-         (mp_tac o REWRITE_RULE [exprSimDefsTheory.halt_exit_def]) >>
-       simp[NoAsms,exprSimDefsTheory.halt_exit_def]]);
+     rpt conj_tac
+     >>~- ([`halt_exit (* sg *)`],
+           qpat_assum `exprSimDefs$halt_exit H cx ee (INR ex) r`
+             (mp_tac o REWRITE_RULE [exprSimDefsTheory.halt_exit_def]) >>
+           simp[NoAsms,exprSimDefsTheory.halt_exit_def])
+     >> first_assum ACCEPT_TAC);
 
 val range_join_rounds_cons_tac =
   irule eval_for_rounds_full_mods >>

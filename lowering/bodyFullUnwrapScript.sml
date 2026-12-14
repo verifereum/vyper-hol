@@ -258,13 +258,22 @@ Proof
         (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
       impl_tac >- fs[storage_trace_domain_def] >>
       simp[vv_post_calldata]) >>
-  Cases_on `p.ptr_location` >> gvs[] >>
-  Cases_on `is_word_type t` >>
-  FIRST (map (fn th => PIECE_TAC (Q.INST [`vv` |-> `LocatedValue t p`] th))
-    [unwrap_memory_origin_ptr_lo_frame, unwrap_memory_word_origin_ptr_lo_frame,
-     unwrap_slot_word_origin_ptr_lo_frame, unwrap_slot_copy_origin_ptr_lo_frame,
-     unwrap_code_word_origin_ptr_lo_frame] @
-    [Cases_on `cenv.ce_is_ctor`
-     >- PIECE_TAC (Q.INST [`vv` |-> `LocatedValue t p`] unwrap_code_copy_ctor_origin_ptr_lo_frame) >>
-     PIECE_TAC (Q.INST [`vv` |-> `LocatedValue t p`] unwrap_code_copy_runtime_origin_ptr_lo_frame)])
+  let
+    fun piece th = PIECE_TAC (Q.INST [`vv` |-> `LocatedValue t p`] th)
+    val slot = Cases_on `is_word_type t`
+      >- piece unwrap_slot_word_origin_ptr_lo_frame >>
+      piece unwrap_slot_copy_origin_ptr_lo_frame
+  in
+    Cases_on `p.ptr_location` >> gvs[] >>> TACS_TO_LT
+      [Cases_on `is_word_type t`
+       >- piece unwrap_memory_word_origin_ptr_lo_frame >>
+       piece unwrap_memory_origin_ptr_lo_frame,
+       slot,
+       slot,
+       Cases_on `is_word_type t`
+       >- piece unwrap_code_word_origin_ptr_lo_frame >>
+       Cases_on `cenv.ce_is_ctor`
+       >- piece unwrap_code_copy_ctor_origin_ptr_lo_frame >>
+       piece unwrap_code_copy_runtime_origin_ptr_lo_frame]
+  end
 QED
