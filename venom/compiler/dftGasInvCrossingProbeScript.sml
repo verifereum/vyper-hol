@@ -85,7 +85,8 @@ Theorem inv_fallible_crossing_classification:
   inv_crossing_candidate x.inst_opcode obs (x.inst_outputs = []) ==>
   opcode_fail_class x.inst_opcode = NoFail /\
   ~dft_swap_runtime_error_opcode x.inst_opcode \/
-  MEM x.inst_opcode [SSTORE; TSTORE; LOG]
+  MEM x.inst_opcode [SSTORE; TSTORE; LOG] \/
+  MEM x.inst_opcode [CREATE; CREATE2]
 Proof
   strip_tac >>
   `Eff_MEMORY NOTIN write_effects x.inst_opcode` by
@@ -171,19 +172,44 @@ Proof
        source_memory_write_ranges_def]
 QED
 
+Theorem inv_oracle_create_step[local]:
+  inst_wf x /\ MEM x.inst_opcode [CREATE; CREATE2] /\
+  ~s.vs_call_ctx.cc_static /\
+  (!op. MEM op x.inst_operands ==> ?v. eval_operand op s = SOME v) ==>
+  (?t. ev_step orc p d fuel ctx x s = OK t) \/
+  (ev_step orc p d fuel ctx x s =
+      Abort ExHalt_abort (halt_state (set_returndata [] s)) /\
+   (s.vs_outcomes = [] \/
+    ?sz. eval_operand (EL 2 x.inst_operands) s = SOME sz /\
+         w2n sz > 2 * max_code_size))
+Proof
+  simp[] >> strip_tac >>
+  gvs[inst_wf_def, LENGTH_EQ_NUM_compute, DISJ_IMP_THM, FORALL_AND_THM] >>
+  simp[ev_step_def, step_inst_non_invoke] >>
+  simp[step_inst_base_opcode_eqs] >>
+  simp[exec_create_def] >> rpt IF_CASES_TAC >> simp[]
+QED
+
 Theorem inv_crossed_predecessor_total:
   inst_wf x /\ inst_shape_ok x /\
   ~is_pseudo x.inst_opcode /\ ~is_terminator x.inst_opcode /\
   inv_memory_observation y.inst_opcode /\ ~dft_must_order x y /\
   ~s.vs_call_ctx.cc_static /\
   (!op. MEM op x.inst_operands ==> ?v. eval_operand op s = SOME v) ==>
-  ?t. ev_step orc p d fuel ctx x s = OK t
+  (?t. ev_step orc p d fuel ctx x s = OK t) \/
+  (MEM x.inst_opcode [CREATE; CREATE2] /\
+   ev_step orc p d fuel ctx x s =
+      Abort ExHalt_abort (halt_state (set_returndata [] s)) /\
+   (s.vs_outcomes = [] \/
+    ?sz. eval_operand (EL 2 x.inst_operands) s = SOME sz /\
+         w2n sz > 2 * max_code_size))
 Proof
   strip_tac >>
   drule inv_crossing_candidate_necessary >> strip_tac >>
   drule_all inv_fallible_crossing_classification >> strip_tac
-  >- (Cases_on `x.inst_opcode = ALLOCA`
+  >- (disj1_tac >> Cases_on `x.inst_opcode = ALLOCA`
       >- metis_tac[inv_oracle_alloca_total] >>
-      irule inv_oracle_nofail_total >> simp[]) >>
-  irule inv_oracle_static_class_total >> simp[]
+      irule inv_oracle_nofail_total >> simp[])
+  >- (disj1_tac >> irule inv_oracle_static_class_total >> simp[]) >>
+  simp[] >> irule inv_oracle_create_step >> simp[]
 QED

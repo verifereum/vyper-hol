@@ -67,9 +67,14 @@ Theorem inv_remaining_trace_extension:
   ~s.vs_call_ctx.cc_static /\ inv_memory_observation y.inst_opcode /\
   EVERY (\x. inst_shape_ok x /\ ~is_terminator x.inst_opcode /\
     ~dft_must_order x y) pre ==>
-  ?t. inv_ev_trace orc p d fuel ctx pre s t /\
+  (?t. inv_ev_trace orc p d fuel ctx pre s t /\
     dft_remaining_inv fn bb (y::post) t /\
-    (!op. MEM op y.inst_operands ==> eval_operand op t = eval_operand op s)
+    (!op. MEM op y.inst_operands ==> eval_operand op t = eval_operand op s)) \/
+  (?done x rest u. pre = done ++ x::rest /\
+    inv_ev_trace orc p d fuel ctx done s u /\
+    MEM x.inst_opcode [CREATE; CREATE2] /\
+    ev_step orc p d fuel ctx x u =
+      Abort ExHalt_abort (halt_state (set_returndata [] u)))
 Proof
   Induct >> simp[inv_ev_trace_def] >>
   rpt strip_tac >>
@@ -81,16 +86,26 @@ Proof
   `inst_wf h` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `!op. MEM op h.inst_operands ==> ?v. eval_operand op s = SOME v` by
     metis_tac[inv_remaining_head_operands, IS_SOME_EXISTS] >>
-  `?u. ev_step orc p d fuel ctx h s = OK u` by
-    metis_tac[inv_crossed_predecessor_total] >>
-  `dft_remaining_inv fn bb (pre ++ y::post)
-      (u with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (irule (SRULE [] (Q.INST [`pre` |-> `[]`] inv_remaining_ev_step)) >>
-     simp[] >> goal_assum (drule_at Any) >> simp[]) >>
-  `u.vs_call_ctx = s.vs_call_ctx` by metis_tac[inv_ev_step_call_ctx] >>
-  first_x_assum (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
-  simp[] >> strip_tac >> qexists_tac `t` >> simp[] >>
-  metis_tac[inv_crossing_operand_frame]
+  `(?u. ev_step orc p d fuel ctx h s = OK u) \/
+   (MEM h.inst_opcode [CREATE; CREATE2] /\
+    ev_step orc p d fuel ctx h s =
+      Abort ExHalt_abort (halt_state (set_returndata [] s)))` by
+    (drule_all inv_crossed_predecessor_total >> simp[] >> metis_tac[]) >>
+  pop_assum strip_assume_tac
+  >- (`dft_remaining_inv fn bb (pre ++ y::post)
+        (u with vs_inst_idx := SUC s.vs_inst_idx)` by
+        (irule (SRULE [] (Q.INST [`pre` |-> `[]`] inv_remaining_ev_step)) >>
+         simp[] >> goal_assum (drule_at Any) >> simp[]) >>
+      `u.vs_call_ctx = s.vs_call_ctx` by metis_tac[inv_ev_step_call_ctx] >>
+      first_x_assum (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
+      simp[] >> strip_tac
+      >- (disj1_tac >> qexists_tac `t` >> simp[] >>
+          metis_tac[inv_crossing_operand_frame]) >>
+      rename1 `ev_step _ _ _ _ _ x at_create = Abort _ _` >>
+      disj2_tac >> qexistsl_tac [`h::done`, `x`, `rest`, `at_create`] >>
+      simp[Once inv_ev_trace_def] >> metis_tac[]) >>
+  disj2_tac >> qexistsl_tac [`[]`, `h`, `pre`, `s`] >>
+  gvs[inv_ev_trace_def]
 QED
 
 Theorem inv_entry_trace_extension:
