@@ -26,19 +26,15 @@ Proof
   drule_all decodeStopReachTheory.decode_abort_window >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `~is_terminator a.po_inst.inst_opcode /\ a.po_inst.inst_opcode <> INVOKE` by
-    gvs[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def] >>
+    metis_tac[decode_window_opcode_facts, MEM] >>
   qpat_x_assum `ptr_chrono_step C a b` mp_tac >>
   simp[Once ptr_chrono_step_cases, ptr_observe_def] >>
   strip_tac >> gvs[step_inst_non_invoke] >>
   imp_res_tac opcodeClassTheory.step_inst_base_no_intret >> gvs[] >>
-  drule step_inst_base_preserves_all >> simp[] >> strip_tac >>
-  `s'.vs_fmp = s.vs_fmp` by
-    (irule step_inst_base_preserves_fmp_ordinary >> qexists_tac `inst` >>
-     gvs[pure_decode_opcode_def, operand_only_opcode_def,
-         is_alloca_op_def, is_ext_call_op_def, is_terminator_def]) >>
-  `s'.vs_initial_fmp = s.vs_initial_fmp` by
-    metis_tac[ctxLookupAgreeHelpersTheory.step_inst_base_initial_fmp] >>
-  simp[] >> metis_tac[decodeAbortDefsTheory.pure_decode_take_prefix]
+  mp_tac (Q.INST [`t` |-> `s'`] decode_window_step_vars) >>
+  (impl_tac >- (simp[] >> metis_tac[])) >>
+  disch_then SUBST_ALL_TAC >>
+  gvs[venom_state_fupdcanon] >> metis_tac[pure_decode_take_prefix]
 QED
 
 Theorem ptr_chrono_decode_abort_successor:
@@ -59,18 +55,7 @@ Theorem ptr_chrono_pure_decode_successor:
   lookup_block b.po_state.vs_current_bb b.po_fn.fn_blocks = SOME bb /\
   pure_decode_run (DROP b.po_state.vs_inst_idx bb.bb_instructions) b.po_state
 Proof
-  strip_tac >>
-  `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `ptr_chrono_step C a b` mp_tac >>
-     simp[Once ptr_chrono_step_cases, ptr_observe_def] >> strip_tac >> gvs[]) >>
-  drule_all forwarding_active_lookup >> strip_tac >>
-  drule_all decodeStopReachTheory.decode_suffix_pure_head >>
-  disch_then (assume_tac o CONJUNCT1) >>
-  `~MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3]` by
-    gvs[pure_decode_opcode_def, operand_only_opcode_def] >>
-  `decode_abort_prefix_at bb a.po_state` by
-    gvs[decode_abort_prefix_at_def, get_instruction_def] >>
-  drule_all ptr_chrono_decode_abort_successor >> simp[]
+  metis_tac[pure_decode_run_abort_prefix_at, ptr_chrono_decode_abort_successor]
 QED
 
 Theorem ptr_chrono_decode_front:
