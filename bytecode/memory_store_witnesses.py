@@ -123,7 +123,7 @@ def prepare(repo: Path, corpus: Path, output: Path, *, check: bool) -> None:
 
 def _probe_source(probe_id: str, selected: list[str]) -> str:
     helper = Path(__file__).with_name("eval")
-    # A probe records per-witness timeouts and errors from this attempt.
+    # Include the attempt ID in the script so cached results cannot mask fresh timeouts or errors.
     return f"""(* {probe_id} *)
 fun tar args =
   if OS.Process.isSuccess (Unix.reap (Unix.execute ("/bin/tar", args))) then ()

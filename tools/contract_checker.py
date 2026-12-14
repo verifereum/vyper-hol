@@ -14,9 +14,11 @@ def check_programs(repo: Path, paths: Sequence[Path]) -> subprocess.CompletedPro
     source = (repo / "bytecode/native/check_programs.sml").read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="vyper-checker-") as directory:
         script = HolScript(repo, Path(directory))
-        files = [script.inputs / path.name for path in paths]
-        for staged, path in zip(files, paths, strict=True):
+        files = []
+        for path in paths:
+            staged = script.inputs / path.name
             staged.symlink_to(path.resolve())
+            files.append(staged)
         listing = script.inputs / "check-list.txt"
         listing.write_text("".join(f"{path.name}\n" for path in files), encoding="utf-8")
         return script.run(source, support=[listing, *files], loads=["vyperCheckContractFrontendLib"],
