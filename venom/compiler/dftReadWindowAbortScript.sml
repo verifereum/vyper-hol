@@ -1,5 +1,5 @@
 Theory dftReadWindowAbort
-Ancestors dftNonSsa dftDefs dftStructural venomEffects venomInst
+Ancestors dftAbortOrder[qualified] dftNonSsa dftDefs dftStructural venomEffects venomInst
   finite_map list rich_list arithmetic decodeAbortDefs
 
 Triviality abort_lookup_untouched_state:
@@ -58,57 +58,6 @@ Proof
   simp[read_effects_def, write_effects_def, empty_effects_def]
 QED
 
-Triviality abort_run_step_kinds:
-  EVERY (\i. dft_abort_kind i.inst_opcode <> NoFail) (prev ++ cur) /\
-  (!x. MEM x cur ==> dft_abort_kind x.inst_opcode = dft_abort_kind (HD cur).inst_opcode) /\
-  (!x y. MEM x cur /\ MEM y prev ==>
-         dft_abort_kind y.inst_opcode <> dft_abort_kind x.inst_opcode \/
-         dft_abort_kind x.inst_opcode = AnyFail) /\
-  dft_abort_kind inst.inst_opcode <> NoFail /\
-  abort_run_step (prev,cur) inst = (prv,next_run) ==>
-  EVERY (\i. dft_abort_kind i.inst_opcode <> NoFail) (prv ++ next_run) /\
-  (!x. MEM x next_run ==> dft_abort_kind x.inst_opcode = dft_abort_kind (HD next_run).inst_opcode) /\
-  (!x y. MEM x next_run /\ MEM y prv ==>
-         dft_abort_kind y.inst_opcode <> dft_abort_kind x.inst_opcode \/
-         dft_abort_kind x.inst_opcode = AnyFail)
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `cur` >> fs[abort_run_step_def] >>
-  Cases_on `dft_abort_kind inst.inst_opcode = AnyFail` >> gvs[EVERY_MEM] >>
-  Cases_on `dft_abort_kind inst.inst_opcode = dft_abort_kind h.inst_opcode` >>
-  gvs[EVERY_MEM, MEM_APPEND] >> metis_tac[]
-QED
-
-Triviality abort_run_fold_kinds:
-  !xs st.
-    EVERY (\i. dft_abort_kind i.inst_opcode <> NoFail) (FST (SND st) ++ SND (SND st)) /\
-    (!x. MEM x (SND (SND st)) ==>
-         dft_abort_kind x.inst_opcode = dft_abort_kind (HD (SND (SND st))).inst_opcode) /\
-    (!x y. MEM x (SND (SND st)) /\ MEM y (FST (SND st)) ==>
-           dft_abort_kind y.inst_opcode <> dft_abort_kind x.inst_opcode \/
-           dft_abort_kind x.inst_opcode = AnyFail) ==>
-    EVERY (\i. dft_abort_kind i.inst_opcode <> NoFail)
-      (FST (SND (FOLDL abort_run_dep_step st xs)) ++ SND (SND (FOLDL abort_run_dep_step st xs))) /\
-    (!x. MEM x (SND (SND (FOLDL abort_run_dep_step st xs))) ==>
-         dft_abort_kind x.inst_opcode =
-           dft_abort_kind (HD (SND (SND (FOLDL abort_run_dep_step st xs)))).inst_opcode) /\
-    (!x y. MEM x (SND (SND (FOLDL abort_run_dep_step st xs))) /\
-           MEM y (FST (SND (FOLDL abort_run_dep_step st xs))) ==>
-           dft_abort_kind y.inst_opcode <> dft_abort_kind x.inst_opcode \/
-           dft_abort_kind x.inst_opcode = AnyFail)
-Proof
-  Induct
-  >- (simp_tac pure_ss [FOLDL] >> gen_tac >> DISCH_TAC >> first_assum ACCEPT_TAC) >>
-  simp_tac pure_ss [FOLDL] >> rpt gen_tac >> PairCases_on `st` >>
-  PURE_REWRITE_TAC [pairTheory.FST, pairTheory.SND] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  first_x_assum irule >>
-  Cases_on `dft_abort_kind h.inst_opcode = NoFail`
-  >- (fs[abort_run_dep_step_def] >> metis_tac[]) >>
-  Cases_on `abort_run_step (st1,st2) h` >>
-  simp[abort_run_dep_step_def, LET_THM] >>
-  drule_all abort_run_step_kinds >> simp[] >> metis_tac[]
-QED
 Triviality aborting_step_current_mem:
   dft_abort_kind inst.inst_opcode <> NoFail ==>
   MEM inst (SND (abort_run_step runs inst))
@@ -155,10 +104,15 @@ Proof
     (simp[Abbr `st1`, assert_step_state] >> metis_tac[assert_step_current]) >>
   `st1 = FOLDL abort_run_dep_step (build_eda bi,([],[])) (prf ++ [inst])` by
     simp[Abbr `st0`, Abbr `st1`, FOLDL_APPEND] >>
-  qspecl_then [`prf ++ [inst]`, `(build_eda bi,([],[]))`] mp_tac abort_run_fold_kinds >>
-  qpat_x_assum `st1 = FOLDL _ _ _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
-  simp[EVERY_MEM] >>
+  qspecl_then [`prf ++ [inst]`, `[]`, `build_eda bi`, `[]`, `[]`]
+    mp_tac dftAbortOrderTheory.abort_run_fold_inv >>
+  qpat_assum `st1 = FOLDL _ _ _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  `?a prev cur. st1 = (a,prev,cur)` by metis_tac[pairTheory.PAIR] >>
+  qpat_assum `st1 = (_,_,_)` (fn th =>
+    simp[NoAsms,th,dftAbortOrderTheory.abort_run_inv_def,EVERY_MEM]) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `st1 = (_,_,_)` (fn th =>
+    rule_assum_tac (PURE_REWRITE_RULE [th,pairTheory.FST,pairTheory.SND])) >>
   `dft_abort_kind dep.inst_opcode <> NoFail /\ dft_abort_kind dep.inst_opcode <> CanRevert` by
     (conj_tac >- metis_tac[] >>
      qpat_x_assum `!x y. MEM x _ /\ MEM y _ ==> _`

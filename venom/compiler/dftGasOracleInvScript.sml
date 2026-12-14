@@ -16,7 +16,7 @@ Ancestors dftGasInvFlexibleTrace[qualified]
   dftGasOracleDefs dftRunRel dftScheduleOrder dftDefs o1PassContract
   unitMemInv unitShapeDefs contextCodegenRel venomExecSemantics
 
-Triviality inv_reachable_memory_observation_decode:
+Theorem inv_reachable_memory_observation_decode:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
   C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\

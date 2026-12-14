@@ -46,7 +46,7 @@ Proof
   gvs[inv_ev_ftrace_def] >> metis_tac[inv_ev_flip_step, inv_ev_flip_nonterminator]
 QED
 
-Triviality inv_static_observation_decode_read:
+Theorem inv_static_observation_decode_read:
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\ dft_fn_rel fn (dft_fn fn) /\
   lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
   lookup_block s0.vs_current_bb (dft_fn fn).fn_blocks = SOME bb' /\

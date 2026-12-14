@@ -60,13 +60,6 @@ Proof
   gvs[flip_comparison_opcode_def, pure_decode_opcode_def, operand_only_opcode_def]
 QED
 
-Triviality read_assert_nonflippable:
-  op = ASSERT \/ MEM op [MLOAD; ILOAD; SHA3] ==> ~is_flippable op /\ ~is_pseudo op
-Proof
-  simp[is_flippable_def, is_commutative_def, is_comparator_def, is_pseudo_def] >>
-  strip_tac >> simp[is_commutative_def, is_comparator_def, is_pseudo_def]
-QED
-
 Triviality suffix_pos_from_full:
   dst = prefix ++ suffix /\ EVERY (\i. is_pseudo i.inst_opcode) prefix /\
   p < LENGTH dst /\ ~is_pseudo (EL p dst).inst_opcode ==>
@@ -214,7 +207,7 @@ Proof
        EL (f i) dst = EL i src)` by metis_tac[mapped_position_features] >>
   `EL (f k) dst = EL k src /\ EL (f m) dst = EL m src` by metis_tac[] >>
   `~is_pseudo (EL (f k) dst).inst_opcode /\ ~is_pseudo (EL (f m) dst).inst_opcode` by
-    metis_tac[read_assert_nonflippable] >>
+    metis_tac[read_window_opcode, MEM] >>
   qabbrev_tac `prefix = FILTER (\i. is_pseudo i.inst_opcode) src` >>
   qabbrev_tac `suffix = FILTER (\i. ~is_pseudo i.inst_opcode) dst` >>
   `dst = prefix ++ suffix` by metis_tac[dft_block_suffix_decomposition, markerTheory.Abbrev_def] >>
@@ -327,20 +320,6 @@ Proof
   mp_tac (Q.INST [`src` |-> `src`, `dst` |-> `dst`, `bb` |-> `bb`, `order` |-> `order`,
                   `k` |-> `k`, `m` |-> `m`, `f` |-> `f`] dft_mapped_read_window) >>
   fs[markerTheory.Abbrev_def]
-QED
-
-Theorem dft_block_preserves_read_window_anchor:
-  !bb order k m k' m'.
-    bb_well_formed bb /\ ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
-    non_pseudo_defs_before_uses bb.bb_instructions /\
-    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions)) /\
-    EVERY inst_wf bb.bb_instructions /\ read_window_anchored bb.bb_instructions k m /\
-    k' < m' /\ m' < LENGTH (dft_block order bb).bb_instructions /\
-    (EL k' (dft_block order bb).bb_instructions).inst_id = (EL k bb.bb_instructions).inst_id /\
-    (EL m' (dft_block order bb).bb_instructions).inst_id = (EL m bb.bb_instructions).inst_id ==>
-    read_window_anchored (dft_block order bb).bb_instructions k' m'
-Proof
-  metis_tac[dft_block_preserves_read_window]
 QED
 
 Triviality dft_block_read_assert_pair:
