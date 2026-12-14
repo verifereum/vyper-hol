@@ -39,20 +39,6 @@ Proof
   simp[sym_within_ok_def] >> metis_tac[]
 QED
 
-Theorem own_counted_window_straight:
-  pat <> [] /\ LENGTH repl <= 2 /\ LENGTH repl <= 2 * LENGTH pat /\
-  EVERY asm_straight_plain pat /\ EVERY asm_straight_plain repl /\
-  (!env own ss. ss.sym_base.as_pc = LENGTH pre /\ ss.sym_base.as_stack = [] ==>
-     own_window_results pre pat repl post env own ss (LENGTH pat) (LENGTH repl)) ==>
-  own_counted_window pre pat repl post
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`pre` |-> `pre`, `pat` |-> `pat`, `repl` |-> `repl`,
-    `post` |-> `post`] own_window_straight_prefixes) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (ACCEPT_TAC o MATCH_MP own_counted_window_plain)
-QED
-
 fun first_gas_step count =
   mp_tac (BETA_RULE (Q.INST [`n` |-> count, `p` |-> `pre ++ pat ++ post`]
     own_gas_prefix_first)) >>

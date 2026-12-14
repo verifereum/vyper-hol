@@ -141,13 +141,6 @@ Proof
   metis_tac[decode_abort_suffix_block_observations]
 QED
 
-Theorem pure_decode_suffix_no_gas_events:
-  !suffix s. DROP s.vs_inst_idx bb.bb_instructions = suffix /\
-    pure_decode_run suffix s ==> gas_events_block fuel C owner bb s = []
-Proof
-  metis_tac[decode_abort_suffix_block_observations]
-QED
-
 Triviality decode_read_suffix_at:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s ==>
