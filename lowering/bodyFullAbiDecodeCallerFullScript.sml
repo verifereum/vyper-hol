@@ -409,9 +409,10 @@ Proof
   drule lower_abi_decode_frag_facts >> strip_tac >>
   drule_all frag_relabel_observer_exists >> strip_tac >>
   drule_all setup_suffix_extends >> strip_tac >>
-  drule_at (Pat `abi_builtin_decode_setup _ _ _ _ _ = _`)
-    (SIMP_RULE pure_ss [LET_THM, BETA_THM, GSYM CONJ_ASSOC]
-       abi_decode_caller_setup_cut) >>
+  (qpat_assum `abi_builtin_decode_setup _ _ _ _ _ = _`
+    (mp_then (Pat `abi_builtin_decode_setup _ _ _ _ _ = _`) mp_tac
+      (SIMP_RULE pure_ss [LET_THM, BETA_THM, GSYM CONJ_ASSOC]
+         abi_decode_caller_setup_cut))) >>
   disch_then (drule_at (Pat `fn_has_code (start_relabel _ _ _) _ _`)) >>
   disch_then (mp_tac o BETA_RULE o
     Q.INST [`V` |-> `\H. valid_horizon cx st0 H es1.storage_trace`,

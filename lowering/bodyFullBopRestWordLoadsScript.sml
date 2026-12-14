@@ -741,15 +741,16 @@ Proof
   gvs[SRULE [] membership_bounded_loop_layout] >>
   fs[fragExecTheory.fn_has_code_def, fragExecTheory.emitted_blocks_def] >>
   gvs[DISJ_IMP_THM, FORALL_AND_THM] >>
-  Cases_on `0 < skip` >> Cases_on `loc` >> gvs[] >>
-  gvs[scalar_code_def, scalar_shape_def, scalar_binary_def,
-    scalar_available_def, mk_inst_def, is_terminator_def] >>
+  Cases_on `0 < skip` >> Cases_on `loc` >> rpt BasicProvers.VAR_EQ_TAC >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> simp_tac bool_ss [] >>
+  gvs[scalar_code_def, scalar_shape_def] >>
+  gvs[scalar_binary_def, scalar_available_def, mk_inst_def, is_terminator_def] >>
   rpt strip_tac >>
   FIRST [gvs[loweringStateRelDefsTheory.not_fresh_at_def, eval_operand_def, lookup_var_def]] >>
-  simp[run_inst_seq_def, step_inst_base_opcode_eqs, exec_pure2_def, eval_operands_def,
-    eval_operand_def, update_var_def, lookup_var_def, FLOOKUP_UPDATE,
-    is_terminator_def, GSYM word_mul_n2w, GSYM word_add_n2w,
-    loweringStateRelDefsTheory.not_fresh_at_def]
+  simp[run_inst_seq_def, step_inst_base_opcode_eqs] >>
+  simp[exec_pure2_def, eval_operands_def, is_terminator_def] >>
+  simp[eval_operand_def, update_var_def, lookup_var_def, FLOOKUP_UPDATE,
+    GSYM word_mul_n2w, GSYM word_add_n2w, loweringStateRelDefsTheory.not_fresh_at_def]
 QED
 
 Theorem rest_word_membership_runtime_prefix_operational:

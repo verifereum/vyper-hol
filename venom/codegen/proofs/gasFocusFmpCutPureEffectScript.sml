@@ -152,8 +152,12 @@ Proof
      set_var_taint tn.t_var inst.inst_outputs (out_taint tn inst s)` by
     (irule cut_pure_taint >> gvs[update_var_def]) >>
   fs[fmp_stage_rel_def] >>
-  gvs[update_var_def, ld_shared_agree_def, FLOOKUP_UPDATE, step_prov_def,
-      set_var_taint_def, op_taint_def] >>
+  gvs[update_var_def] >>
+  RULE_ASSUM_TAC (SIMP_RULE pure_ss [ld_shared_agree_def, FLOOKUP_UPDATE,
+    step_prov_def, set_var_taint_def, op_taint_def]) >>
+  simp_tac pure_ss [ld_shared_agree_def, FLOOKUP_UPDATE,
+    step_prov_def, set_var_taint_def, op_taint_def] >>
+  gvs[] >>
   Cases_on `out_prov PG G inst (s with vs_vars := s.vs_vars |+ (out,x))` >>
   gvs[set_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
   qexists_tac `floor` >> simp[]
@@ -178,8 +182,11 @@ Theorem cut_clean_output[local]:
   fmp_value_rel sm (out_prov PG G inst s1) (out_taint tn inst s) x x
 Proof
   strip_tac >> fs[MEM] >>
-  simp[out_prov_def, fmp_value_rel_def,
-       o1LowerDloadRelocationKernelTheory.ld_value_agree_def, word_agree_except_def]
+  asm_rewrite_tac [out_prov_def] >>
+  simp_tac (srw_ss()) [NoAsms] >>
+  simp_tac bool_ss [fmp_value_rel_def,
+    o1LowerDloadRelocationKernelTheory.ld_value_agree_scalar,
+    word_agree_except_def]
 QED
 
 val affine = ``[ADD;SUB]``;

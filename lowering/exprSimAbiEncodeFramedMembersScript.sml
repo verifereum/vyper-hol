@@ -547,7 +547,11 @@ Proof
        (drule_all window_member_static_cursor_frame >> simp[]) >>
      `~is_dynamic (EL k ats)` by metis_tac[window_members_inv_source] >>
      `LENGTH ats = LENGTH avs /\ k < LENGTH ats` by
-       fs[window_members_inv_def, window_member_prefix_def] >>
+       (qpat_assum `window_members_inv _ _ infos _ ats avs k _ _ _ _ _ _ _ _ st en s`
+        (strip_assume_tac o REWRITE_RULE [window_members_inv_def, window_member_prefix_def]) >>
+        conj_tac >- first_assum ACCEPT_TAC >>
+        qpat_assum `LENGTH infos = LENGTH ats` (rewrite_tac o single o GSYM) >>
+        first_assum ACCEPT_TAC) >>
      drule_all window_member_tail_step >> fs[window_members_inv_def]) >>
   qexists_tac `t` >> asm_rewrite_tac[] >>
   irule window_members_inv_phase_advance >> asm_rewrite_tac[] >>
