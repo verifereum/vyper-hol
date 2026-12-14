@@ -267,7 +267,7 @@ Resume aug_memory_source_rebuild[rebuild]:
      conj_tac >- (qexistsl_tac [`id`,`sz`] >> simp[] >> decide_tac) >>
      metis_tac[]) >>
   `stmt_state_rel H ctx func cenv cx
-     (es with scopes := pre ++ (env |+ (id,entry with <|value := new; popped := []|>)) :: rest) t`
+     (es with scopes := pre ++ (env |+ (id,entry with value := new)) :: rest) t`
     suffices_by simp[stmt_state_rel_start_gas_obs] >>
   irule stmt_state_rel_write_local >>
   goal_assum (drule_at (Pat `find_containing_scope _ _ = _`)) >>

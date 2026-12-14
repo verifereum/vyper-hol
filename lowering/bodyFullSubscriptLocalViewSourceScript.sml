@@ -7,14 +7,13 @@ Ancestors
   exprSimHypsDefs vyperTypeCallGraph vyperState vyperTypeExprSoundness
   bodySimStmtFacts
 
-(* The local view uses only source typing of the base, not the base's
-   allocation precondition. Popped keys are preserved at both cuts. *)
+(* The local view uses the base's source typing. *)
 Theorem subscript_local_view_source:
   expr_body_pre_mods mods ce cx env (Subscript ann obj idx) es /\
   expr_type obj = ArrayT et bd /\
   eval_expr cx obj (es with gas_obs := gs1) = (INL (PlaceR p),mid) /\
   bind (eval_expr cx idx) (read_result cx) (mid with gas_obs := gs2) = (INL key,fin) ==>
-  expr_sim_inv_mods mods ce cx env mid /\ popped_keys_indexed fin.scopes /\
+  expr_sim_inv_mods mods ce cx env mid /\
   ?tv. evaluate_type (get_tenv cx) (expr_type obj) = SOME tv /\
        runtime_place_typed cx mid p tv
 Proof
@@ -42,15 +41,6 @@ Proof
   >- (irule expr_sim_inv_mods_eval_result >> qexists_tac `obj` >>
       qexistsl [`es with gas_obs := gs1`,`INL (PlaceR p)`] >> simp[]) >>
   drule_all_then strip_assume_tac eval_expr_success_storage_facts >>
-  conj_tac
-  >- (`popped_keys_indexed mid.scopes` by
-        (irule eval_expr_popped_keys_indexed >> goal_assum (drule_at Any) >>
-         fs[expr_sim_inv_mods_def]) >>
-      qpat_assum `bind _ _ _ = _` (mp_then Any mp_tac bind_split) >>
-      simp[sumTheory.sum_distinct] >> strip_tac >>
-      drule read_result_state >> disch_then (SUBST_ALL_TAC o SYM) >>
-      irule eval_expr_popped_keys_indexed >> goal_assum (drule_at Any) >>
-      fs[runtime_consistent_def]) >>
   qpat_x_assum `eval_result_typed _ _ _` mp_tac >>
   simp[]
 QED

@@ -130,8 +130,7 @@ Proof
   `storage_well_formed_on cx (ee with gas_obs := hs) (FST H) <=>
    storage_well_formed_on cx ee (FST H)` by
     (irule vyperStorageFootprintTheory.storage_well_formed_on_backends >> simp[]) >>
-  simp[loweringPostsTheory.target_post_def, loweringPostsTheory.locals_kept_def,
-       loweringPostsTheory.popped_kept_def]
+  simp[loweringPostsTheory.target_post_def, loweringPostsTheory.locals_kept_def]
 QED
 
 Theorem tuple_place_write_gas_exit:

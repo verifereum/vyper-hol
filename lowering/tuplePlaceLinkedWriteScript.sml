@@ -1,7 +1,7 @@
 Theory tuplePlaceLinkedWrite
 Ancestors
   tuplePlaceSource exprSimHypsDefs vyperPlaceWriteSoundness vyperPlaceTyping
-  vyperTypeStoragePreservation vyperPlaceStoragePreservation stmtPoppedKeys
+  vyperTypeStoragePreservation vyperPlaceStoragePreservation
 
 Theorem tuple_place_linked_write_inv:
   expr_sim_inv_mods mods cenv cx env st /\ runtime_place_typed cx st p tv /\
@@ -14,6 +14,5 @@ Proof
   gvs[expr_sim_inv_mods_def] >>
   metis_tac[write_place_preserves_env_consistent,
             write_place_preserves_state_well_typed,
-            write_place_preserves_accounts_well_typed,
-            write_place_popped_keys_indexed]
+            write_place_preserves_accounts_well_typed]
 QED
