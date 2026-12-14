@@ -157,9 +157,7 @@ Proof
   >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_result >> simp[])
   >~ [`storage_trace_frame (eval_expr _ _)`]
   >- simp[evaluate_storage_trace_frame]
-  >- (gen_tac >> IF_CASES_TAC >>
-      simp[storage_trace_frame_conditional_result, storage_trace_frame_bind_all,
-           storage_trace_frame_read_result, storage_trace_frame_return]) >>
+  >- (gen_tac >> simp[COND_RATOR, ifexp_eval_arm_frame]) >>
   qexists `\H res ee G tn z. armQ H res ee G tn z /\ ~z.vs_halted /\ ee.gas_obs = []` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >>

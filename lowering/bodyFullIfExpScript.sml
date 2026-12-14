@@ -72,9 +72,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then strip_assume_tac ifexp_body_pre_children >>
   drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_inv >>
-  `env.type_defs = get_tenv cx` by
-    metis_tac[exprBodyPrePropsTheory.expr_sim_inv_mods_env,
-              vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
+  drule_then assume_tac exprSimAbiDecodeEntryTypingTheory.abi_decode_inv_type_env >>
   `expr_body_pre_mods mods ce cx env e es /\ type_widens_to (get_tenv cx) (expr_type e) t` by
     metis_tac[] >>
   qpat_assum `expr_body_pre_mods mods ce cx env e es`
@@ -82,10 +80,9 @@ Proof
   asm_rewrite_tac[] >>
   `arg_type_fits (expr_type e) t` by fs[type_widens_to_def] >>
   Cases_on `is_word_type t`
-  >- (`is_word_type (expr_type e)` by
-        metis_tac[exprSimLayoutTransportTheory.compatible_word_type] >>
-      `expr_type e = t` by metis_tac[typedMemoryCopyTheory.return_source_word_widens_eq] >>
-      simp[]) >>
+  >- (`expr_type e = t` by
+        drule_all_then MATCH_ACCEPT_TAC compileEnvTheory.type_widens_to_word >>
+      fs[]) >>
   `~is_word_type (expr_type e)` by metis_tac[typedMemoryCopyTheory.return_source_word_widens_eq] >>
   `arg_type_fits (lowered_value_type ce e) (expr_type e)` by
     (irule bodyCopyReadPhysicalTypeModsTheory.copy_lowered_fits_mods >>
@@ -270,9 +267,7 @@ Resume ifexp_expr_full_ok_from_root[arms]:
   `expr_body_pre_mods mods cenv cx env e (es1 with gas_obs := gs')` by
     (simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >> metis_tac[]) >>
   conj_tac
-  >- (`env.type_defs = get_tenv cx` by
-        metis_tac[exprBodyPrePropsTheory.expr_sim_inv_mods_env,
-                  vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
+  >- (drule_then assume_tac exprSimAbiDecodeEntryTypingTheory.abi_decode_inv_type_env >>
       `type_widens_to (get_tenv cx) (expr_type e) v5` by metis_tac[] >>
       drule_all bodyFullIfExpSourceTypingTheory.ifexp_linked_read_typed >>
       strip_tac >> drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >> simp[]) >>
