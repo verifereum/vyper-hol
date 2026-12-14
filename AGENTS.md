@@ -189,7 +189,9 @@ Before extracting a case helper, check whether an existing theorem yields the ca
 
 Re-use existing theorems as much as possible. Before creating a new helper lemma, always check if an existing theorem can be applied directly.
 
-Before handing in proof work, check it for restated theorems with `python3 -I tools/dupscan.py <worktree> <base-ref> <verifereum checkout>`. For each SAME, ALPHA or WITHIN-NEW hit, confirm that the matched theorem is live (not inside a comment) and states the same fact, then remove the copy; read each FUZZY hit by eye.
+If you have a shell, run `python3 -I tools/dupscan.py <worktree> <base-ref> <verifereum checkout>` before handing in or merging proof work. This applies to PR authors, branch managers, and verifiers. For each SAME, ALPHA or WITHIN-NEW hit, confirm that the matched theorem is live (not inside a comment) and states the same fact, then remove the copy. Read each FUZZY hit by eye.
+
+If you cannot run scripts, search and read the sources for restated theorems and remove any copies you find. In your hand-in, say that the scan is left to whoever merges the work.
 
 ## Key Theories
 
