@@ -529,7 +529,7 @@ End
 
 Theorem live_result_read_typed:
   state_well_typed st /\ eval_result_typed (env,cx,st) pv (Type ty) /\
-  live_memory_result st pv /\ read_result cx pv st = (res,st') ==>
+  read_result cx pv st = (res,st') ==>
   st' = st /\ no_type_error_result res /\
   (case res of INL v => value_runtime_typed env ty v | INR _ => T)
 Proof
@@ -538,7 +538,7 @@ Proof
       gvs[eval_result_typed_def, read_result_def, return_def,
           no_type_error_result_def, value_runtime_typed_def])
   >- (rpt strip_tac >>
-      gvs[eval_result_typed_def, live_memory_result_def, read_result_def] >>
+      gvs[eval_result_typed_def, read_result_def] >>
       drule_all read_place_live_typed >>
       simp[value_runtime_typed_def] >> metis_tac[]) >>
   simp[eval_result_typed_def]
@@ -547,7 +547,7 @@ QED
 (* Reading a live result preserves every permitted implicit bound widening. *)
 Theorem read_live_result_widens_type:
   state_well_typed st /\ eval_result_typed (env,cx,st) pv (Type src_ty) /\
-  live_memory_result st pv /\ read_result cx pv st = (INL v,st') /\
+  read_result cx pv st = (INL v,st') /\
   type_widens_to env.type_defs src_ty dst_ty ==>
   value_runtime_typed env dst_ty v
 Proof
@@ -1591,7 +1591,7 @@ Theorem for_body_env_extends_consistent_after_pop:
   env_consistent env_body cx st_body /\
   eval_stmts cx body_stmts
     (st with scopes updated_by CONS
-       (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>))) =
+       (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>))) =
     (res, st_body) ==>
   env_consistent env cx (st_body with scopes := TL st_body.scopes)
 Proof
@@ -1610,7 +1610,7 @@ Proof
     conj_tac >> rpt strip_tac
     >- (irule scope_bracket_var_type_head_none >>
         qexists_tac `cx` >> qexists_tac `env` >> qexists_tac `res` >>
-        qexists_tac `FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>)` >>
+        qexists_tac `FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)` >>
         qexists_tac `body_stmts` >> qexists_tac `st` >> qexists_tac `st_body` >>
         qexists_tac `tl` >> qexists_tac `ty'` >>
         simp[FLOOKUP_UPDATE, FDOM_FUPDATE]) >>
@@ -1618,7 +1618,7 @@ Proof
     Cases_on `FLOOKUP env.var_types id'` >> gvs[] >>
     irule scope_bracket_var_type_head_none >>
     qexists_tac `cx` >> qexists_tac `env` >> qexists_tac `res` >>
-    qexists_tac `FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>)` >>
+    qexists_tac `FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)` >>
     qexists_tac `body_stmts` >> qexists_tac `st` >> qexists_tac `st_body` >>
     qexists_tac `tl` >> qexists_tac `x` >>
     simp[FLOOKUP_UPDATE, FDOM_FUPDATE]) >>
@@ -1629,7 +1629,7 @@ Proof
       irule scope_bracket_new_var_tail_none >>
       qexists_tac `cx` >> qexists_tac `env` >> qexists_tac `h` >>
       qexists_tac `res` >>
-      qexists_tac `FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>)` >>
+      qexists_tac `FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)` >>
       qexists_tac `body_stmts` >> qexists_tac `st` >> qexists_tac `st_body` >> simp[]) >>
     irule env_extends_trans >>
     qexists_tac `extend_local env id ty F` >> simp[] >>
@@ -1640,7 +1640,7 @@ Proof
   pop_assum SUBST1_TAC >>
   irule eval_stmts_scope_bracket_gen_preserves_tv >> simp[] >>
   qexists_tac `res` >>
-  qexists_tac `FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>)` >>
+  qexists_tac `FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)` >>
   qexists_tac `body_stmts` >> simp[] >>
   irule (cj 2 eval_preserves_tv) >>
   qexists_tac `res` >> qexists_tac `body_stmts` >> simp[]
@@ -1659,7 +1659,7 @@ Theorem for_cons_popped_env_consistent_from_stmt_case:
   id NOTIN FDOM env.var_types ==>
   eval_stmts cx body_stmts
     (st with scopes updated_by CONS
-       (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>))) =
+       (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>))) =
     (INR exn, st_body) ==>
   env_consistent env cx (st_body with scopes := TL st_body.scopes)
 Proof
@@ -1678,7 +1678,7 @@ Theorem for_body_env_consistent_after_pop:
   env_consistent env_after cx st_body /\
   eval_stmts cx body_stmts
     (st with scopes updated_by CONS
-       (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>))) =
+       (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>))) =
     (res, st_body) ==>
   env_consistent env cx (st_body with scopes := TL st_body.scopes)
 Proof
@@ -1756,7 +1756,7 @@ Theorem for_body_decompose_for_cons_pushed:
   !cx body_stmts st id tyv v res st' stp.
     stp =
       st with scopes updated_by
-        CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>)) /\
+        CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)) /\
     finally (try do eval_stmts cx body_stmts; return F od handle_loop_exception)
       pop_scope stp = (res, st') ==>
     ?res_body st_body.
@@ -1784,7 +1784,7 @@ Theorem for_cons_pushed_state_well_typed:
   state_well_typed st /\ value_has_type tyv v /\ well_formed_type_value tyv ==>
   state_well_typed
     (st with scopes updated_by
-       CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>)))
+       CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)))
 Proof
   rw[state_well_typed_def, scope_well_typed_def, FLOOKUP_UPDATE]
 QED
@@ -2026,14 +2026,10 @@ QED
 
 Theorem live_memory_result_fresh:
   lookup_scopes id st.scopes = SOME entry /\
-  memory_eval_path entry.type path /\
   evaluate_subscripts entry.type entry.value path = INL v ==>
   live_memory_result st (PlaceR (MemoryPlace id path))
 Proof
-  simp[live_memory_result_def] >> rpt strip_tac >>
-  qexistsl_tac [`[]`, `entry.popped`] >>
-  simp[memory_history_region_def, memory_path_covered_def,
-       vyperPlaceInvariantsTheory.popped_history_typed_def] >> metis_tac[]
+  simp[live_memory_result_def] >> metis_tac[]
 QED
 
 Theorem typed_scope_transition_scopes:
@@ -2061,14 +2057,12 @@ QED
 Theorem pop_place_typed_transition:
   runtime_consistent env cx st /\
   runtime_place_typed cx st p (ArrayTV etv (Dynamic n)) /\
-  runtime_place_writable cx st p /\ live_memory_result st (PlaceR p) /\
-  pop_place cx p st = (res,st') ==>
+  runtime_place_writable cx st p /\   pop_place cx p st = (res,st') ==>
   typed_scope_transition st st'
 Proof
   rpt strip_tac >>
   drule_at (Pat `pop_place _ _ _ = _`) pop_place_valid_scope_trace >>
-  simp[GSYM typed_scope_transition_def] >>
-  Cases_on `p` >> gvs[live_memory_result_def] >> metis_tac[]
+  simp[GSYM typed_scope_transition_def] >> metis_tac[]
 QED
 
 Theorem runtime_place_typed_transport:
@@ -2092,7 +2086,7 @@ Proof
   metis_tac[runtime_place_typed_transport]
 QED
 
-(* Captured arguments retain typing and trusted read paths until loading. *)
+(* Captured arguments are typed and live in the state in which they are read. *)
 Definition expr_results_typed_def:
   expr_results_typed (env,cx,st) es results <=>
     LIST_REL (\e pv. eval_result_typed (env,cx,st) pv (Type (expr_type e)) /\
@@ -2106,40 +2100,6 @@ Theorem writable_place_result_transport:
 Proof
   simp[typed_scope_transition_def] >> rpt strip_tac >>
   drule_all writable_place_result_frame >> simp[]
-QED
-
-Theorem live_memory_result_transport:
-  typed_scope_transition st st' /\ live_memory_result st (PlaceR (MemoryPlace id path)) ==>
-  live_memory_result st' (PlaceR (MemoryPlace id path))
-Proof
-  simp[typed_scope_transition_def, live_memory_result_def] >> rpt strip_tac >>
-  drule_all scope_pop_trace_lookup >> strip_tac >>
-  drule entry_pop_trace_metadata >> strip_tac >>
-  drule_all typed_scope_trace_live_region >> strip_tac >> gvs[] >>
-  qexistsl_tac [`fresh'`, `old'`] >> simp[]
-QED
-
-Theorem live_result_transport:
-  typed_scope_transition st st' /\ live_memory_result st pv ==>
-  live_memory_result st' pv
-Proof
-  Cases_on `pv`
-  >- simp[live_memory_result_def]
-  >- (Cases_on `p`
-      >- simp[live_memory_result_def]
-      >- (strip_tac >> drule_all live_memory_result_transport >> simp[])
-      >- simp[live_memory_result_def]) >>
-  simp[live_memory_result_def]
-QED
-
-Theorem expr_results_typed_transport[local]:
-  typed_scope_transition st st' /\
-  vyperImmutableMetadataFrame$immutable_metadata_frame st st' /\
-  expr_results_typed (env,cx,st) es results ==>
-  expr_results_typed (env,cx,st') es results
-Proof
-  simp[expr_results_typed_def, LIST_REL_EL_EQN] >>
-  metis_tac[eval_result_typed_transport, live_result_transport]
 QED
 
 Theorem exprs_runtime_typed_cons[local]:
@@ -2202,7 +2162,11 @@ Theorem expr_results_typed_restore_scopes[local]:
   expr_results_typed (env,cx,st) es results ==>
   expr_results_typed (env,cx,st') es results
 Proof
-  metis_tac[typed_scope_transition_scopes, expr_results_typed_transport]
+  simp[expr_results_typed_def, LIST_REL_EL_EQN] >> rpt strip_tac
+  >- metis_tac[eval_result_typed_transport, typed_scope_transition_scopes] >>
+  first_x_assum (qspec_then `n` mp_tac) >> simp[] >> strip_tac >>
+  Cases_on `EL n results` >> gvs[live_memory_result_def] >>
+  rename1 `PlaceR p` >> Cases_on `p` >> gvs[live_memory_result_def]
 QED
 
 Theorem read_results_restored_typed[local]:
@@ -2229,36 +2193,18 @@ Proof
   strip_tac >> drule_all read_results_restored_typed >> simp[]
 QED
 
-Theorem live_memory_result_read[local]:
-  typed_scope_transition st st' /\ state_well_typed st' /\
-  live_memory_result st (PlaceR (MemoryPlace id path)) /\
-  runtime_place_typed cx st (MemoryPlace id path) tv ==>
-  ?v. read_place cx (MemoryPlace id path) st' = (INL v,st') /\ value_has_type tv v
-Proof
-  simp[typed_scope_transition_def, live_memory_result_def, runtime_place_typed_memory] >>
-  rpt strip_tac >> gvs[] >>
-  drule_all typed_scope_trace_memory_read >> metis_tac[]
-QED
-
 Theorem read_live_place_success_type:
   state_well_typed st /\ runtime_place_typed cx st p tv /\
-  live_memory_result st (PlaceR p) /\ read_place cx p st = (INL v,st') ==>
+  read_place cx p st = (INL v,st') ==>
   value_has_type tv v
 Proof
-  rpt strip_tac >> Cases_on `p`
-  >- (irule read_nonmemory_place_success_type >> simp[] >>
-      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[])
-  >- (mp_tac typed_scope_transition_refl >>
-      disch_then (mp_then Any mp_tac live_memory_result_read) >>
-      disch_then drule_all >> strip_tac >> gvs[]) >>
-  irule read_nonmemory_place_success_type >> simp[] >>
-  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]
+  rpt strip_tac >> drule_all read_place_live_typed >> simp[]
 QED
 
 Theorem read_live_result_success_type:
   state_well_typed st /\
   eval_result_typed (env,cx,st) res (Type ty) /\
-  live_memory_result st res /\ read_result cx res st = (INL v,st') ==>
+  read_result cx res st = (INL v,st') ==>
   value_runtime_typed env ty v
 Proof
   Cases_on `res` >>
@@ -2291,81 +2237,26 @@ Proof
   gvs[return_def, live_memory_result_def]
 QED
 
-Theorem typed_successful_step_declared[local]:
-  value_has_type tv v /\ well_formed_type_value tv /\
-  evaluate_subscripts tv v [sb] = INL w ==>
-  ?etv. subscript_type tv sb = SOME etv
-Proof
-  rpt strip_tac >>
-  `?etv. subscripts_type tv [sb] = SOME etv` by
-    metis_tac[vyperPlaceStatePreservationTheory.evaluate_subscripts_declared_type_exists] >>
-  gvs[subscripts_type_def, AllCaseEqs()]
-QED
-
-Theorem extend_live_memory_success[local]:
-  state_well_typed st /\
-  live_memory_result st (PlaceR (MemoryPlace id path)) /\
-  place_type_value cx (MemoryPlace id path) st = (INL tv,st) /\
-  subscript_type tv sb = SOME etv /\
+Theorem extend_place_memory_fresh[local]:
   extend_place cx (PlaceR (MemoryPlace id path)) sb st = (INL pv,st') ==>
+  st' = st /\ pv = PlaceR (MemoryPlace id (path ++ [sb])) /\
   live_memory_result st' pv
 Proof
-  simp[live_memory_result_def, extend_place_def, ignore_bind_def, record_storage_event_def, bind_def, ignore_bind_def,
-       lift_sum_def, return_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[place_type_value_def, get_scopes_def, lift_option_type_def,
-      bind_def, return_def, raise_def, AllCaseEqs()] >>
-  gvs[read_place_def, get_scopes_def, lift_option_type_def,
-      bind_def, return_def, lift_sum_def, AllCaseEqs(), extend_memory_place_def,
-      live_memory_result_def] >>
-  gvs[vyperMiscTheory.option_CASE_rator, vyperMiscTheory.sum_CASE_rator,
-      return_def, raise_def, AllCaseEqs()] >>
-  `memory_eval_path entry.type (path ++ [sb])` by
-    (drule_all memory_eval_path_append >>
-     simp[memory_eval_path_def, subscripts_type_def]) >>
-  `value_has_type entry.type entry.value` by
-    metis_tac[lookup_scopes_state_well_typed_value_has_type] >>
-  `well_formed_type_value entry.type` by
-    metis_tac[lookup_scopes_well_typed_type, state_well_typed_def] >>
-  `MEM path [path]` by simp[] >>
-  drule_all memory_history_region_extend >> strip_tac >>
-  qexistsl_tac [`fresh`, `old`] >>
-  gvs[memory_history_region_def]
-QED
-
-Theorem extend_live_memory_typed_success[local]:
-  state_well_typed st /\
-  runtime_place_typed cx st (MemoryPlace id path) tv /\
-  live_memory_result st (PlaceR (MemoryPlace id path)) /\
-  extend_place cx (PlaceR (MemoryPlace id path)) sb st = (INL pv,st') ==>
-  live_memory_result st' pv
-Proof
-  rpt strip_tac >>
-  `place_type_value cx (MemoryPlace id path) st = (INL tv,st)` by
-    gvs[runtime_place_typed_def] >>
-  `?v w. read_place cx (MemoryPlace id path) st = (INL v,st) /\
-         evaluate_subscripts tv v [sb] = INL w` by
-    (gvs[extend_place_def, ignore_bind_def, record_storage_event_def, bind_def, ignore_bind_def, lift_sum_def,
-         return_def, AllCaseEqs()] >>
-     gvs[vyperMiscTheory.sum_CASE_rator, raise_def, return_def, AllCaseEqs()] >>
-     metis_tac[read_place_preserves_state]) >>
-  `value_has_type tv v` by metis_tac[read_live_place_success_type] >>
-  `well_formed_type_value tv` by gvs[runtime_place_typed_def] >>
-  drule_all typed_successful_step_declared >> strip_tac >>
-  drule_all extend_live_memory_success >> simp[]
-QED
-
-Theorem extend_live_place_typed_success[local]:
-  state_well_typed st /\ runtime_place_typed cx st p tv /\
-  live_memory_result st (PlaceR p) /\
-  extend_place cx (PlaceR p) sb st = (INL pv,st') ==>
-  live_memory_result st' pv
-Proof
-  rpt strip_tac >> Cases_on `p`
-  >- (gvs[extend_place_def, ignore_bind_def, record_storage_event_def, bind_def, return_def, AllCaseEqs()] >>
-      drule extend_storage_place_live >> simp[])
-  >- metis_tac[extend_live_memory_typed_success] >>
-  gvs[extend_place_def, ignore_bind_def, record_storage_event_def, bind_def, ignore_bind_def, return_def,
-      AllCaseEqs(), extend_memory_place_def, live_memory_result_def]
+  simp[extend_place_def, place_type_value_def, read_place_def,
+       get_scopes_def, bind_def, ignore_bind_def, lift_option_type_def,
+       lift_sum_def, return_def, raise_def, extend_memory_place_def] >>
+  Cases_on `lookup_scopes id st.scopes` >> simp[return_def, raise_def] >>
+  rename1 `lookup_scopes id st.scopes = SOME entry` >>
+  Cases_on `subscripts_type entry.type path` >> simp[return_def, raise_def] >>
+  rename1 `subscripts_type entry.type path = SOME tv` >>
+  Cases_on `evaluate_subscripts entry.type entry.value path` >>
+  simp[return_def, raise_def] >>
+  rename1 `evaluate_subscripts entry.type entry.value path = INL basev` >>
+  Cases_on `evaluate_subscripts tv basev [sb]` >>
+  simp[return_def, raise_def, live_memory_result_def] >>
+  strip_tac >> gvs[] >>
+  drule_all evaluate_subscripts_append >> disch_then (qspec_then `[sb]` mp_tac) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem select_value_result_live[local]:
@@ -2377,53 +2268,36 @@ Proof
   gvs[live_memory_result_def]
 QED
 
-Theorem transported_typed_result_extend_live:
-  !t s env cx bp vt input_ty sb pv u.
-  state_well_typed t /\ typed_scope_transition s t /\
-  vyperImmutableMetadataFrame$immutable_metadata_frame s t /\
-  eval_result_typed (env,cx,s) bp vt /\ live_memory_result s bp /\
-  select_result cx input_ty bp sb t = (INL pv,u) ==>
-  live_memory_result u pv
-Proof
-  rpt strip_tac >> Cases_on `bp`
-  >- metis_tac[select_value_result_live]
-  >- (rename1 `PlaceR p` >> Cases_on `vt` >> gvs[eval_result_typed_def] >>
-      `runtime_place_typed cx t p tv` by
-        metis_tac[runtime_place_typed_transport] >>
-      `live_memory_result t (PlaceR p)` by
-        (Cases_on `p`
-         >- simp[live_memory_result_def]
-         >- (irule live_memory_result_transport >> goal_assum drule_all)
-         >> simp[live_memory_result_def]) >>
-      gvs[select_result_def] >>
-      drule_all extend_live_place_typed_success >> simp[]) >>
-  gvs[select_result_def, extend_place_def, ignore_bind_def, record_storage_event_def, bind_def, lift_option_type_def,
-      return_def, raise_def, AllCaseEqs(), live_memory_result_def] >>
-  Cases_on `sb` >> gvs[extend_place_def, ignore_bind_def, record_storage_event_def, bind_def, lift_option_type_def,
-      return_def, raise_def, AllCaseEqs(), live_memory_result_def] >>
-  rename1 `HashMapRef tr slot kt value_ty` >> Cases_on `value_ty` >>
-  gvs[bind_def, return_def, raise_def, AllCaseEqs(), live_memory_result_def]
-QED
-
 Theorem extend_typed_result_live:
-  state_well_typed st /\ eval_result_typed (env,cx,st) bp vt /\
-  live_memory_result st bp /\
   extend_place cx bp sb st = (INL pv,u) ==>
   live_memory_result u pv
 Proof
-  rpt strip_tac >> Cases_on `bp`
-  >- gvs[extend_place_def, ignore_bind_def, record_storage_event_def, raise_def]
-  >- (Cases_on `vt` >> gvs[eval_result_typed_def] >>
-      drule_all extend_live_place_typed_success >> simp[]) >>
-  Cases_on `sb` >> gvs[extend_place_def, ignore_bind_def, record_storage_event_def, raise_def] >>
-  rename1 `HashMapRef tr slot kt value_ty` >> Cases_on `value_ty` >>
-  gvs[extend_place_def, ignore_bind_def, record_storage_event_def, bind_def, lift_option_type_def, return_def,
-      raise_def, AllCaseEqs(), live_memory_result_def]
+  Cases_on `bp` >> strip_tac
+  >- gvs[extend_place_def, raise_def]
+  >- (Cases_on `p`
+      >- (gvs[extend_place_def, bind_def, return_def, AllCaseEqs()] >>
+          drule extend_storage_place_live >> simp[])
+      >- (drule extend_place_memory_fresh >> simp[]) >>
+      gvs[extend_place_def, bind_def, ignore_bind_def, return_def,
+          AllCaseEqs(), extend_memory_place_def, live_memory_result_def]) >>
+  rename1 `extend_place cx (HashMapRef tr slot kt value_ty) sb st = _` >>
+  Cases_on `sb` >> Cases_on `value_ty` >>
+  gvs[extend_place_def, ignore_bind_def, record_storage_event_def, bind_def,
+      lift_option_type_def, return_def, raise_def, AllCaseEqs(), live_memory_result_def]
+QED
+
+Theorem transported_typed_result_extend_live:
+  select_result cx input_ty bp sb st = (INL pv,u) ==>
+  live_memory_result u pv
+Proof
+  Cases_on `bp`
+  >- metis_tac[select_value_result_live] >>
+  simp[select_result_def] >>
+  metis_tac[extend_typed_result_live]
 QED
 
 Theorem extend_live_place_attribute_no_type_error:
   state_well_typed st /\ runtime_place_typed cx st p tv /\
-  live_memory_result st (PlaceR p) /\
   subscript_type tv (AttrSubscript id) = SOME etv /\
   extend_place cx (PlaceR p) (AttrSubscript id) st = (res,st') ==>
   no_type_error_result res
@@ -2497,7 +2371,6 @@ QED
 
 Theorem extend_live_array_place_sound:
   state_well_typed st /\ runtime_place_typed cx st p (ArrayTV etv bd) /\
-  live_memory_result st (PlaceR p) /\
   extend_place cx (PlaceR p) (ValueSubscript (IntV i)) st = (res,st') ==>
   no_type_error_result res /\
   case res of INL pv => ?q. pv = PlaceR q /\ runtime_place_typed cx st' q etv | INR err => T
@@ -2524,7 +2397,6 @@ QED
 
 Theorem extend_live_tuple_place_sound:
   state_well_typed st /\ runtime_place_typed cx st p (TupleTV tvs) /\
-  live_memory_result st (PlaceR p) /\
   subscript_type (TupleTV tvs) (ValueSubscript (IntV i)) = SOME etv /\
   extend_place cx (PlaceR p) (ValueSubscript (IntV i)) st = (res,st') ==>
   no_type_error_result res /\
@@ -2605,8 +2477,7 @@ Proof
 QED
 
 Theorem extend_target_array_place_sound[local]:
-  state_well_typed st /\ live_memory_result st (PlaceR p) /\
-  eval_result_typed (env,cx,st) (PlaceR p) (Type (ArrayT elem bd)) /\
+  state_well_typed st /\   eval_result_typed (env,cx,st) (PlaceR p) (Type (ArrayT elem bd)) /\
   expr_result_typed env e (Value v) /\ is_int_type (expr_type e) /\
   extend_place cx (PlaceR p) (ValueSubscript v) st = (res,st') ==>
   no_type_error_result res /\
@@ -2646,8 +2517,7 @@ QED
 Theorem extend_target_subscript_place_sound:
   env_consistent env cx st /\ state_well_typed st /\
   well_formed_vtype env.type_defs bvt /\
-  eval_result_typed (env,cx,st) pv bvt /\ live_memory_result st pv /\
-  (case pv of Value _ => F | _ => T) /\
+  eval_result_typed (env,cx,st) pv bvt /\   (case pv of Value _ => F | _ => T) /\
   subscript_vtype bvt e = SOME out /\ expr_result_typed env e (Value v) /\
   (case bvt of Type ct => subscript_index_matches ct e v | _ => T) /\
   extend_place cx pv (ValueSubscript v) st = (res,st') ==>
