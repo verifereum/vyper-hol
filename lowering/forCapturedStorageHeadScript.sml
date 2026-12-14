@@ -79,45 +79,45 @@ Theorem for_captured_storage_head_full_kept:
   (?v. !tail. bind (read_result cx a) (\w. push_scope_with_var id tyv w)
     (ei with gas_obs := tail) =
     (INL (), (ei with scopes :=
-      (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+      (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
       ei.scopes) with gas_obs := tail)) /\
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) c0.ce_modules cx st0
     (bind (read_result cx a) (\v. push_scope_with_var id tyv v)) (ei,s,G,tn)
     (\H res eb Gf tnf z. res = INL () /\ eb.gas_obs = [] /\
       ?v k. eb = (ei with gas_obs := []) with scopes :=
-        (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+        (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
         (ei with gas_obs := []).scopes /\
         read_result cx a ei = (INL v,ei) /\
         (push_scope_with_var id tyv v (ei with gas_obs := []) =
            (INL (), (ei with gas_obs := []) with scopes :=
-             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
              (ei with gas_obs := []).scopes) /\
          expr_sim_inv_mods c0.ce_modules bc cx (extend_local env id typ F)
            ((ei with gas_obs := []) with scopes :=
-             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
              (ei with gas_obs := []).scopes) /\
          ce_locals_declared bc (extend_local env id typ F) /\
          locals_alloc_ok bc (extend_local env id typ F) /\
          cenv_top_ext c0 bc
            ((ei with gas_obs := []) with scopes :=
-             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
              (ei with gas_obs := []).scopes).scopes /\
          stmt_state_rel H ctx func bc cx
            ((ei with gas_obs := []) with scopes :=
-             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
              (ei with gas_obs := []).scopes) z /\
          storage_well_formed_on cx
            ((ei with gas_obs := []) with scopes :=
-             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
              (ei with gas_obs := []).scopes) (FST H) /\
          ghost_inv_at (DF H) lo d bc cx
            ((ei with gas_obs := []) with scopes :=
-             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
              (ei with gas_obs := []).scopes) Gf tnf z /\
          ret_pc_ok bc sb0 z /\ return_buf_frame d bc sb0 z /\
          return_buf_sep d bc
            ((ei with gas_obs := []) with scopes :=
-             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
              (ei with gas_obs := []).scopes) z /\
          (alloca_history func z /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
@@ -131,7 +131,7 @@ Theorem for_captured_storage_head_full_kept:
                op_taint tnf (Var x) = op_taint tn0 (Var x)) /\
           alloca_frame c0 e0 sa0 s0 bc
             ((ei with gas_obs := []) with scopes :=
-              (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+              (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
               (ei with gas_obs := []).scopes) z /\
           !aid off sz i.
             FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa0.cs_next_id /\
@@ -273,45 +273,45 @@ Theorem for_captured_storage_head_full:
   (?v. !tail. bind (read_result cx a) (\w. push_scope_with_var id tyv w)
     (ei with gas_obs := tail) =
     (INL (), (ei with scopes :=
-      (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+      (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
       ei.scopes) with gas_obs := tail)) /\
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) c0.ce_modules cx st0
     (bind (read_result cx a) (\v. push_scope_with_var id tyv v)) (ei,s,G,tn)
     (\H res eb Gf tnf z. res = INL () /\ eb.gas_obs = [] /\
       ?v k. eb = (ei with gas_obs := []) with scopes :=
-        (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+        (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
         (ei with gas_obs := []).scopes /\
         read_result cx a ei = (INL v,ei) /\
         (push_scope_with_var id tyv v (ei with gas_obs := []) =
            (INL (), (ei with gas_obs := []) with scopes :=
-             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
              (ei with gas_obs := []).scopes) /\
          expr_sim_inv_mods c0.ce_modules bc cx (extend_local env id typ F)
            ((ei with gas_obs := []) with scopes :=
-             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
              (ei with gas_obs := []).scopes) /\
          ce_locals_declared bc (extend_local env id typ F) /\
          locals_alloc_ok bc (extend_local env id typ F) /\
          cenv_top_ext c0 bc
            ((ei with gas_obs := []) with scopes :=
-             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
              (ei with gas_obs := []).scopes).scopes /\
          stmt_state_rel H ctx func bc cx
            ((ei with gas_obs := []) with scopes :=
-             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
              (ei with gas_obs := []).scopes) z /\
          storage_well_formed_on cx
            ((ei with gas_obs := []) with scopes :=
-             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
              (ei with gas_obs := []).scopes) (FST H) /\
          ghost_inv_at (DF H) lo d bc cx
            ((ei with gas_obs := []) with scopes :=
-             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
              (ei with gas_obs := []).scopes) Gf tnf z /\
          ret_pc_ok bc sb0 z /\ return_buf_frame d bc sb0 z /\
          return_buf_sep d bc
            ((ei with gas_obs := []) with scopes :=
-             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+             (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
              (ei with gas_obs := []).scopes) z /\
          (alloca_history func z /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
@@ -325,7 +325,7 @@ Theorem for_captured_storage_head_full:
                op_taint tnf (Var x) = op_taint tn0 (Var x)) /\
           alloca_frame c0 e0 sa0 s0 bc
             ((ei with gas_obs := []) with scopes :=
-              (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) ::
+              (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
               (ei with gas_obs := []).scopes) z /\
           !aid off sz i.
             FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa0.cs_next_id /\
