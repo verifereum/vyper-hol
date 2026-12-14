@@ -1,7 +1,7 @@
 Theory dftGasInvLookupBlock
 Ancestors
   dftGasInvBlockTrace dftGasInvFixedTrace dftGasInvFlexibleTrace
-  dftGasInvResidualTrace dftGasInvInversion dftGasOracleDefs dftGasInvExtraction
+  dftGasInvResidualTrace dftGasInvInversion dftGasOracleDefs dftGasInvTraceOrder
   dftRunRel dftScheduleOrder dftFrontEquiv dftCorrectnessFinal
   dftStructural dftBlockSim opcodeClass
   dftCorrectness venomWf venomInst venomState list rich_list sorting

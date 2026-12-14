@@ -1,6 +1,6 @@
 Theory dftGasInvMemoryObservation
 Ancestors
-  dftGasInvObservationOracle
+  dftGasInvObservationOracle dftGasInvObservationSetup
   dftGasInvPairedHistory dftGasInvPairedPrefix dftGasInvExtraction
   dftGasInvCrossingProbe dftGasInvReachAvailability dftGasInvOracleFrame
   dftGasInvPrefixReach dftGasInvPrefixRun dftGasInvFlexibleTrace
@@ -8,31 +8,6 @@ Ancestors
   venomEffects passSharedDefs
   o1PassContract unitShapeDefs venomExecSemantics venomExecProofs
   venomInst venomState venomWf contextCodegenRel list rich_list
-
-Theorem inv_memory_observation_nonpseudo:
-  inv_memory_observation opc ==> ~is_pseudo opc
-Proof
-  simp[inv_memory_observation_def] >> strip_tac >> gvs[is_pseudo_def]
-QED
-
-Theorem inv_flipped_memory_impossible[local]:
-  is_flippable i.inst_opcode ==> ~inv_memory_observation (flip_operands i).inst_opcode
-Proof
-  Cases_on `i.inst_opcode` >>
-  simp[is_flippable_def, is_commutative_def, is_comparator_def] >>
-  namedCases_on `i.inst_operands` ["", "a rest"] >> simp[flip_operands_def, inv_memory_observation_def] >>
-  namedCases_on `rest` ["", "b more"] >> simp[flip_operands_def, inv_memory_observation_def] >>
-  Cases_on `more` >>
-  simp[flip_operands_def, is_comparator_def, flip_comparison_opcode_def,
-       inv_memory_observation_def]
-QED
-
-Theorem inv_memory_observation_original:
-  from_block bi inst /\ inv_memory_observation inst.inst_opcode ==> MEM inst bi
-Proof
-  simp[from_block_def] >> strip_tac >> gvs[] >>
-  metis_tac[inv_flipped_memory_impossible]
-QED
 
 Theorem inv_reachable_memory_observation_oracle:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\

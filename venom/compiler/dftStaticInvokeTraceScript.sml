@@ -33,13 +33,13 @@ Proof
      >- metis_tac[inv_oracle_alloca_total] >>
      `inv_crossing_candidate h.inst_opcode y.inst_opcode (h.inst_outputs = [])` by
        metis_tac[inv_crossing_candidate_necessary] >>
-     `~MEM h.inst_opcode [SSTORE; TSTORE; LOG]` by
+     `~MEM h.inst_opcode [SSTORE; TSTORE; LOG; CREATE; CREATE2]` by
        (strip_tac >> fs[] >>
         qpat_x_assum `inv_crossing_candidate _ _ _` mp_tac >>
         asm_rewrite_tac[] >> EVAL_TAC) >>
      `opcode_fail_class h.inst_opcode = NoFail /\
       ~dft_swap_runtime_error_opcode h.inst_opcode` by
-       metis_tac[inv_fallible_crossing_classification] >>
+       (drule_all inv_fallible_crossing_classification >> fs[]) >>
      irule inv_oracle_nofail_total >> simp[]) >>
   `dft_remaining_inv fn bb (pre ++ y::post)
       (u with vs_inst_idx := SUC s.vs_inst_idx)` by
