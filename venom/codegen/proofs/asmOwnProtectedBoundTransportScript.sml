@@ -127,7 +127,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality sym_within_terminal_steps:
+Theorem sym_within_terminal_steps:
   !k u.
     sym_run_within_for (sym_step_own p env own) (sym_gas_ok H) (\i. F) p k u ==>
     ?n. n <= k /\ sym_terminal (sym_steps_own p env own n u) /\
@@ -150,7 +150,7 @@ Proof
   simp[CONJUNCT1 sym_steps_own_def, sym_steps_own_one, sym_terminal_def]
 QED
 
-Triviality own_gas_steps_within:
+Theorem own_gas_steps_within:
   sym_terminal (sym_steps_own p env own n u) /\ own_gas_prefix p env own H n u ==>
   sym_run_within_for (sym_step_own p env own) (sym_gas_ok H) (\i. F) p n u
 Proof

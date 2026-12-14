@@ -82,6 +82,57 @@ Proof
   simp[Once asm_block_at_append, Once asm_block_at_append, asm_block_at_cons]
 QED
 
+Theorem decode_read_emitted_plan_facts:
+  emit_input_plan inst.inst_opcode (compute_operands inst) live ps = (iops,prepared) /\
+  reorder_plan dfg selected prepared = (rops,arranged) /\
+  LENGTH selected <= LENGTH prepared.ps_stack /\
+  LENGTH selected <= 17 /\
+  inst.inst_outputs = [out] /\
+  EVERY (\op. EVERY (\out. case op of Var x => x <> out | _ => T)
+    inst.inst_outputs) ps.ps_stack /\
+  (!op. op IN FDOM ps.ps_spilled ==>
+    EVERY (\out. case op of Var x => x <> out | _ => T) inst.inst_outputs) /\
+  plan_state_residual_wf_marked spillbase selected
+    (LENGTH selected) arranged /\
+  emitted = FOLDL (\st out. st with ps_stack := stack_push (Var out) st.ps_stack)
+    (arranged with ps_stack := stack_pop (LENGTH selected) arranged.ps_stack)
+    inst.inst_outputs ==>
+  emitted = arranged with ps_stack := stack_push (Var out)
+    (stack_pop (LENGTH selected) arranged.ps_stack) /\
+  EVERY (\op. case op of Var x => x <> out | _ => T) arranged.ps_stack /\
+  (!op. op IN FDOM arranged.ps_spilled ==> case op of Var x => x <> out | _ => T) /\
+  generated_plan_state_wf_marked spillbase emitted /\
+  stack_get_depth (Var out) emitted.ps_stack = SOME 0
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all (Q.INST [`outputs` |-> `inst.inst_outputs`] emit_input_plan_output_exclusion) >>
+  strip_tac >>
+  drule_all (Q.INST [`outputs` |-> `inst.inst_outputs`] reorder_plan_output_exclusion) >>
+  strip_tac >>
+  `emitted = arranged with ps_stack := FOLDL (\stk x. stack_push (Var x) stk)
+    (stack_pop (LENGTH selected) arranged.ps_stack) inst.inst_outputs` by
+    (qpat_assum `emitted = _` mp_tac >> simp[FOLDL]) >>
+  mp_tac (Q.INST [`ps` |-> `arranged`, `n` |-> `LENGTH (selected:operand list)`, `outputs` |-> `inst.inst_outputs`]
+    materialised_emit_resources_marked) >>
+  (impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[]))) >>
+  strip_tac >>
+  mp_tac (Q.INST [`ps` |-> `arranged`, `n` |-> `LENGTH (selected:operand list)`]
+    materialised_emit_singleton_depth) >>
+  qpat_assum `inst.inst_outputs = [out]` (fn th => fs[th, FOLDL, EVERY_DEF])
+QED
+
+Theorem decode_read_post_code_at:
+  ops = iops ++ rops ++ (SOEmit name :: (popops ++ optops)) /\
+  asm_block_at prog pc (execute_plan fmp ops) ==>
+  asm_block_at prog (pc + LENGTH (execute_plan fmp (iops ++ rops)))
+    (AsmOp name :: execute_plan fmp (popops ++ optops))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`preops` |-> `iops ++ rops`, `postops` |-> `popops ++ optops`]
+    decode_read_code_at) >> simp[APPEND_ASSOC] >>
+  metis_tac[]
+QED
+
 Theorem decode_read_selected_numeric:
   body_plan_inv_reloc rpolicy unit cpl prog ctx lo o2pc f fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
@@ -149,20 +200,14 @@ Proof
     simp_tac bool_ss [PERM_REFL, APPEND] >> first_assum ACCEPT_TAC)) >>
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
     (qx_choose_then `mid` (map_every assume_tac o CONJUNCTS)))) >>
-  drule_all emit_input_plan_output_exclusion >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
   `LENGTH selected <= 17 /\ LENGTH selected <= LENGTH prepared.ps_stack` by
     (qpat_assum `selected = _` (pure_once_rewrite_tac o single) >>
-     conj_tac >- (qpat_assum `LENGTH (compute_operands inst) <= 16` mp_tac >>
-       POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
-     first_assum ACCEPT_TAC) >>
-  drule_all reorder_plan_output_exclusion >>
+     conj_tac >- decide_tac >> first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`spillbase` |-> `spill_base`, `live` |-> `nl`] decode_read_emitted_plan_facts) >>
+  (impl_tac >-
+    (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+      (qpat_assum `selected = _` (pure_once_rewrite_tac o single) >> first_assum ACCEPT_TAC)))) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `emitted = arranged with ps_stack := stack_push (Var out)
-     (stack_pop (LENGTH selected) arranged.ps_stack)` by
-    (qpat_assum `emitted = _` SUBST1_TAC >>
-     qpat_assum `selected = _` SUBST1_TAC >>
-     qpat_assum `inst.inst_outputs = [out]` SUBST1_TAC >> simp_tac (srw_ss()) [FOLDL]) >>
   `LENGTH selected <= LENGTH arranged.ps_stack` by
     (qpat_assum `arranged.ps_stack = _` (fn th =>
        mp_tac (AP_TERM ``LENGTH : operand list -> num`` th)) >>
@@ -173,35 +218,12 @@ Proof
    (name = "SHA3" /\ LENGTH selected = 2)` ASSUME_TAC
   >- (qpat_assum `selected = _` (pure_once_rewrite_tac o single) >>
       first_assum ACCEPT_TAC) >>
-  `EVERY (\op. case op of Var x => x <> out | _ => T) arranged.ps_stack` by
-    (qpat_assum `EVERY _ arranged.ps_stack` mp_tac >>
-     qpat_assum `inst.inst_outputs = [out]` (fn th => simp_tac bool_ss [th, EVERY_DEF])) >>
-  `!op. op IN FDOM arranged.ps_spilled ==> case op of Var x => x <> out | _ => T` by
-    (qpat_assum `!op. op IN FDOM arranged.ps_spilled ==> _` mp_tac >>
-     qpat_assum `inst.inst_outputs = [out]` (fn th => simp_tac bool_ss [th, EVERY_DEF])) >>
   mp_tac (Q.INST [`n` |-> `LENGTH (selected:operand list)`,
     `view` |-> `frame_view fn ra u with vs_memory := a.as_memory`] decode_read_emitted) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`value`, `loaded`] (map_every assume_tac o CONJUNCTS)) >>
   `LENGTH inst.inst_outputs <= 1` by
     (qpat_assum `inst.inst_outputs = [out]` (fn th => simp_tac (srw_ss()) [th])) >>
-  `emitted = arranged with ps_stack := FOLDL (\stk out. stack_push (Var out) stk)
-       (stack_pop (LENGTH selected) arranged.ps_stack) inst.inst_outputs` by
-    (qpat_assum `inst.inst_outputs = [out]` (fn th => simp_tac (srw_ss()) [th, FOLDL]) >>
-     first_assum ACCEPT_TAC) >>
-  mp_tac (Q.INST [`spillbase` |-> `spill_base`, `ps` |-> `arranged`,
-    `n` |-> `LENGTH (selected:operand list)`, `outputs` |-> `inst.inst_outputs`]
-    materialised_emit_resources_marked) >>
-  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> REFL_TAC)) >>
-  strip_tac >>
-  `stack_get_depth (Var out) emitted.ps_stack = SOME 0` by
-    (irule (Q.INST [`ps` |-> `arranged`, `n` |-> `LENGTH (selected:operand list)`]
-       materialised_emit_singleton_depth) >>
-     qpat_assum `emitted = arranged with ps_stack := FOLDL _ _ inst.inst_outputs`
-       mp_tac >>
-     qpat_assum `inst.inst_outputs = [out]` (pure_once_rewrite_tac o single) >>
-     disch_then assume_tac >> qexistsl_tac [`arranged`, `selected`] >>
-     first_assum ACCEPT_TAC) >>
   `spill_alloc_layout_wf emitted.ps_alloc emitted.ps_spilled` by
     (qpat_assum `generated_plan_state_wf_marked spill_base emitted`
        (ACCEPT_TAC o CONJUNCT1 o CONJUNCT2 o REWRITE_RULE [generated_plan_state_wf_marked_def])) >>
@@ -224,13 +246,11 @@ Proof
      simp[Abbr `prefix`, Abbr `suffix`, execute_plan_append, APPEND_ASSOC,
           execute_plan_def, exec_stack_op_def]) >>
   `asm_block_at prog mid.as_pc (AsmOp name :: suffix)` by
-    (qpat_assum `asm_block_at prog a.as_pc (execute_plan _ ops)` mp_tac >>
-     qpat_assum `ops = iops ++ rops ++ (SOEmit name :: _)`
-       (pure_rewrite_tac o single) >>
-     disch_then (strip_assume_tac o MATCH_MP decode_read_code_at) >>
-     qpat_assum `mid.as_pc = a.as_pc + _` (pure_rewrite_tac o single) >>
-     simp_tac bool_ss [Abbr `suffix`, Abbr `prefix`] >>
-     first_assum ACCEPT_TAC) >>
+    (qpat_assum `ops = iops ++ rops ++ (SOEmit name :: _)` (fn plan =>
+       qpat_assum `asm_block_at prog a.as_pc (execute_plan _ ops)`
+         (mp_tac o MATCH_MP decode_read_post_code_at o CONJ plan)) >>
+     qpat_assum `mid.as_pc = a.as_pc + _` (pure_once_rewrite_tac o single) >>
+     simp[Abbr `prefix`, Abbr `suffix`]) >>
   `asm_block_at prog mid.as_pc [AsmOp name] /\
    asm_block_at prog loaded.as_pc suffix` by
     (qpat_assum `asm_block_at prog mid.as_pc (AsmOp name :: suffix)` mp_tac >>

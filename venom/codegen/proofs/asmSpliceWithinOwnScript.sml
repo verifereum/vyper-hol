@@ -199,6 +199,16 @@ Proof
    disch_then ACCEPT_TAC
 QED
 
+Overload own_plain_window = ``\pre pat repl post.
+  !env own ss. ss.sym_base.as_pc = LENGTH pre /\ ss.sym_base.as_stack = [] ==>
+    ?j j'. 0 < j /\ j' <= 2 * j /\
+      own_window_results pre pat repl post env own ss j j' /\
+      sym_prefix_all (sym_steps_own (pre ++ pat ++ post) env own)
+        (λi stk. asm_plain_inst i) (λi. F) (pre ++ pat ++ post) j ss /\
+      sym_prefix_all (sym_steps_own (pre ++ repl ++ post) env own)
+        (λi stk. asm_plain_inst i) (λi. F) (pre ++ repl ++ post) j' ss /\
+      (sym_terminal (sym_steps_own (pre ++ pat ++ post) env own j ss) ==> j' <= 2)``
+
 (* A straight window may halt early, but any executed instruction is plain. *)
 Theorem own_window_plain_within:
   (!env own ss. ss.sym_base.as_pc = LENGTH pre /\ ss.sym_base.as_stack = [] ==>
@@ -326,6 +336,18 @@ Proof
     (mp_tac (Q.INST [`chunk` |-> `repl`] plain_chunk_prefix) >> simp[]) >>
   qexistsl_tac [`LENGTH pat`, `LENGTH repl`] >>
   fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem asm_splice_plain_within_own:
+  asm_splice_ok pat repl /\
+  (!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pre ++ pat ++ post))) /\
+  (asm_static_wf (pre ++ pat ++ post) ==> own_plain_window pre pat repl post) ==>
+  asm_within_own (pre ++ pat ++ post) (pre ++ repl ++ post)
+Proof
+  strip_tac >> match_mp_tac asm_splice_window_within_own >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  strip_tac >> match_mp_tac own_window_plain_within >> simp[]
 QED
 
 Theorem own_window_straight_within:

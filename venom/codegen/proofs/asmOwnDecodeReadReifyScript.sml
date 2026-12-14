@@ -73,45 +73,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem own_decode_read_value_reify:
-  asm_sym_rel_own lo g env own b ss /\
-  b.as_pc < LENGTH g /\ EL b.as_pc g = AsmOp "MLOAD" /\
-  b.as_stack = off :: rest ==>
-  let mem = asm_expand_memory (w2n off + 32) b.as_memory in
-  let w = word_of_bytes T (0w:bytes32) (TAKE 32 (DROP (w2n off) mem)) in
-    ?loaded.
-      asm_steps lo (build_offset_to_pc g) g 1 b = AsmOK loaded /\
-      loaded.as_pc = b.as_pc + 1 /\ loaded.as_stack = w :: rest /\
-      loaded.as_memory = mem /\ loaded.as_requests = b.as_requests /\
-      loaded.as_call_ctx = b.as_call_ctx /\
-      asm_sym_rel_own lo g env own loaded (own_decode_read_value off w ss) /\
-      (!x. asm_sym_rel_own lo g env own (loaded with as_stack := x :: rest)
-             (own_decode_read_value off x ss))
-Proof
-  strip_tac >> simp[LET_THM] >>
-  qabbrev_tac `mem = asm_expand_memory (w2n off + 32) b.as_memory` >>
-  qabbrev_tac `w = word_of_bytes T (0w:bytes32) (TAKE 32 (DROP (w2n off) mem))` >>
-  qexists_tac `asm_next (b with <|as_memory := mem; as_stack := w :: rest|>)` >>
-  conj_tac
-  >- (once_rewrite_tac[arithmeticTheory.ONE] >>
-      simp[Abbr `w`, Abbr `mem`, asm_steps_def] >>
-      mp_tac (Q.INST [`off` |-> `off`, `rest` |-> `rest`,
-        `otp` |-> `build_offset_to_pc g`] own_decode_mload_step) >>
-      simp[asm_next_def, asm_state_component_equality]) >>
-  simp[asm_next_def, asm_state_component_equality] >>
-  `!v. asm_sym_rel_own lo g env own
-      (asm_next (b with <|as_memory := mem; as_stack := v :: rest|>))
-      (own_decode_read_value off v ss)` by
-    (gen_tac >>
-     mp_tac (Q.INST [`read_size` |-> `NONE`, `w` |-> `v`] own_decode_read_patched_rel) >>
-     simp[Abbr `mem`, own_decode_read_args_def, own_decode_read_result_def,
-          asm_next_def, asm_state_component_equality]) >>
-  conj_tac
-  >- (first_x_assum (qspec_then `w` mp_tac) >> simp[asm_next_def]) >>
-  gen_tac >> first_x_assum (qspec_then `x` mp_tac) >>
-  simp[asm_next_def, asm_state_component_equality]
-QED
-
 Theorem own_decode_read_result_reify_arbitrary:
   asm_sym_rel_own lo g env own b ss /\
   b.as_pc < LENGTH g /\ EL b.as_pc g = own_decode_read_opcode read_size /\

@@ -2,7 +2,7 @@
 Theory asmOwnProtectedWindow
 Ancestors
   asmOptOwnPeephole asmSymOwnStraightPc asmSpliceOwn asmSplice asmSymPc
-  asmSpliceWithin asmSymSemWithin asmSymSem asmSem asmWf asmOptimizer symbolResolve arithmetic list
+  asmSpliceWithinOwn asmSpliceWithin asmSymSemWithin asmSymSem asmSem asmWf asmOptimizer symbolResolve arithmetic list
 
 Definition asm_own_protected_window_def:
   asm_own_protected_window pre pat repl post <=>
@@ -131,4 +131,17 @@ Proof
       conj_tac >- simp[ADD_COMM] >>
       qexists_tac `e` >> first_assum ACCEPT_TAC) >>
   strip_tac >> qexists_tac `e` >> metis_tac[]
+QED
+
+Theorem asm_own_protected_plain_window:
+  asm_splice_ok pat repl /\ asm_static_wf (pre ++ pat ++ post) /\
+  (!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pre ++ pat ++ post))) /\
+  own_plain_window pre pat repl post ==>
+  asm_own_protected_window pre pat repl post
+Proof
+  strip_tac >> match_mp_tac asm_own_protected_window_from_plain >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `own_plain_window _ _ _ _` (qspecl_then [`env`, `own`, `u`] mp_tac o BETA_RULE) >>
+  simp[] >> disch_then (qx_choosel_then [`d`, `e`] strip_assume_tac) >>
+  qexistsl_tac [`d`, `e`] >> simp[] >> first_assum ACCEPT_TAC
 QED

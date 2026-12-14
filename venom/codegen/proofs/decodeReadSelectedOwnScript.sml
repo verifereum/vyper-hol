@@ -188,13 +188,11 @@ Resume decode_read_selected_numeric_own[arguments]:
   qabbrev_tac `pre_code = execute_plan cpl.cp_initial_fmp (iops ++ rops)` >>
   qabbrev_tac `post_code = execute_plan cpl.cp_initial_fmp (popops ++ optops)` >>
   `asm_block_at p mid.as_pc (AsmOp name :: post_code)` by
-    (qpat_assum `asm_block_at p a.as_pc (execute_plan _ ops)` mp_tac >>
-     qpat_assum `ops = iops ++ rops ++ (SOEmit name :: _)`
-       (pure_rewrite_tac o single) >>
-     disch_then (strip_assume_tac o MATCH_MP decode_read_code_at) >>
-     qpat_assum `mid.as_pc = a.as_pc + _` (pure_rewrite_tac o single) >>
-     simp_tac bool_ss [Abbr `post_code`, Abbr `pre_code`] >>
-     first_assum ACCEPT_TAC) >>
+    (qpat_assum `ops = iops ++ rops ++ (SOEmit name :: _)` (fn plan =>
+       qpat_assum `asm_block_at p a.as_pc (execute_plan _ ops)`
+         (mp_tac o MATCH_MP decode_read_post_code_at o CONJ plan)) >>
+     qpat_assum `mid.as_pc = a.as_pc + _` (pure_once_rewrite_tac o single) >>
+     simp[Abbr `pre_code`, Abbr `post_code`]) >>
   `sym_frame_inv_own lo p env own unit.cu_context cpl fn ret srest labs arranged
     (mid with as_stack := mid.as_stack ++ rest) smid` by
     simp[sym_frame_inv_own_def] >>
@@ -268,34 +266,22 @@ Resume decode_read_selected_numeric_own[postfix]:
   `~retpc_var fn out` by
     (irule noncopy_output_not_retpc >> conj_tac >- first_assum ACCEPT_TAC >>
      qexists_tac `i` >> fs[]) >>
-  drule_all (Q.INST [`outputs` |-> `i.inst_outputs`] emit_input_plan_output_exclusion) >>
-  strip_tac >>
   `LENGTH (compute_operands i) <= 17` by
     (qunabbrev_tac `argc` >> decide_tac) >>
   `LENGTH (compute_operands i) <= LENGTH prepared.ps_stack` by
     (qunabbrev_tac `argc` >> first_assum ACCEPT_TAC) >>
-  drule_all (Q.INST [`outputs` |-> `i.inst_outputs`] reorder_plan_output_exclusion) >>
-  strip_tac >>
-  `generated_plan_state_wf_marked sb emitted` by
-    (irule materialised_emit_resources_marked >>
-     qexistsl_tac [`argc`,`i.inst_outputs`,`arranged`,`compute_operands i`] >>
-     conj_tac >- (qpat_assum `Abbrev (argc = _)`
-       (pure_once_rewrite_tac o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-       first_assum ACCEPT_TAC) >>
-     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[Abbr `argc`])) >>
+  mp_tac (Q.INST [`inst` |-> `i`, `spillbase` |-> `sb`, `selected` |-> `compute_operands i`]
+    decode_read_emitted_plan_facts) >>
+  (impl_tac >-
+    (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+      (qpat_assum `Abbrev (argc = _)`
+         (pure_once_rewrite_tac o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+       first_assum ACCEPT_TAC)))) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `emitted = arranged with ps_stack := stack_push (Var out)
       (stack_pop (LENGTH (own_decode_read_args off read_size)) arranged.ps_stack)` by
-    fs[Abbr `argc`] >>
-  `EVERY (\op. case op of Var x => x <> out | _ => T) arranged.ps_stack /\
-    (!op. op IN FDOM arranged.ps_spilled ==> case op of Var x => x <> out | _ => T)` by
-    (qpat_assum `i.inst_outputs = [out]` (fn outs =>
-       conj_tac
-       >- qpat_assum `EVERY _ arranged.ps_stack`
-            (ACCEPT_TAC o SIMP_RULE bool_ss [outs, EVERY_DEF])
-       >> qpat_assum `!op. op IN FDOM arranged.ps_spilled ==> _`
-            (ACCEPT_TAC o SIMP_RULE bool_ss [outs, EVERY_DEF]))) >>
-  `stack_get_depth (Var out) emitted.ps_stack = SOME 0` by
-    simp[stack_get_depth_push] >>
+    (qpat_assum `LENGTH (own_decode_read_args off read_size) = argc` (pure_once_rewrite_tac o single) >>
+     qunabbrev_tac `argc` >> first_assum ACCEPT_TAC) >>
   `LENGTH i.inst_outputs <= 1` by simp[] >>
   drule_all sym_regular_postfix_applicability >>
   disch_then (qspec_then `unit.cu_context` strip_assume_tac) >>

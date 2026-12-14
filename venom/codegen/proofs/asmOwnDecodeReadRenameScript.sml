@@ -14,12 +14,3 @@ Proof
   Cases_on `t.sym_stack` >> simp[rn_rel_def, sv_rel_val, LIST_REL_CONS1] >>
   strip_tac >> gvs[own_decode_read_result_def, own_decode_read_value_def, asm_next_def]
 QED
-
-Theorem own_decode_read_value_rename:
-  rn_rel x y s t /\ s.sym_stack = Val off :: stk ==>
-  ?stk'. t.sym_stack = Val off :: stk' /\
-    !w. rn_rel x y (own_decode_read_value off w s) (own_decode_read_value off w t)
-Proof
-  mp_tac (Q.INST [`read_size` |-> `NONE`] own_decode_read_result_rename) >>
-  simp[own_decode_read_args_def, own_decode_read_result_def]
-QED

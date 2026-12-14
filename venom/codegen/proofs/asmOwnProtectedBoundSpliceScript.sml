@@ -210,6 +210,18 @@ Proof
   simp[asm_own_protected_splice_init]
 QED
 
+Theorem gas_protected_plain_splice_site:
+  asm_splice_ok pat repl /\
+  (!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pre ++ pat ++ post))) /\
+  (asm_static_wf (pre ++ pat ++ post) ==> own_plain_window pre pat repl post) ==>
+  gas_protected_program_rel (pre ++ pat ++ post) (pre ++ repl ++ post)
+Proof
+  strip_tac >> match_mp_tac gas_protected_splice_site >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  strip_tac >> match_mp_tac own_counted_window_plain >> simp[]
+QED
+
 Theorem own_counted_window_keep_first:
   0 < d /\ d <= LENGTH pat /\ HD pat = x /\
   (!i. i < d ==> ~protected_read_op (EL i pat) /\

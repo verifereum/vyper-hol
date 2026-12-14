@@ -45,12 +45,3 @@ Proof
     match_mp_tac rename_site_own_protected_trace >> fs[]) >>
   simp[]
 QED
-
-Theorem merge_jumpdests_own_protected_trace:
-  !p. asm_static_wf p ==>
-    !env own rq h start.
-      asm_own_protected_trace p env own rq h (sym_init start) ==>
-      asm_own_protected_trace (FST (merge_jumpdests p)) env own rq h (sym_init start)
-Proof
-  metis_tac[merge_jumpdests_own_protected_trace_wf]
-QED

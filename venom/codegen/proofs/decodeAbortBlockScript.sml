@@ -6,6 +6,37 @@ Ancestors
 Libs
   stepInstBaseLib
 
+Triviality decode_window_step_block_observations:
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  (pure_decode_opcode inst.inst_opcode \/ MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+  step_inst_base inst s = OK u /\
+  exec_block fuel ctx bb (u with vs_inst_idx := SUC s.vs_inst_idx) = Abort Revert_abort post /\
+  post = revert_state (set_returndata []
+    ((u with vs_inst_idx := SUC s.vs_inst_idx) with
+       <|vs_vars := post.vs_vars; vs_inst_idx := post.vs_inst_idx|>)) /\
+  (!owner. gas_events_block fuel ctx owner bb (u with vs_inst_idx := SUC s.vs_inst_idx) = []) ==>
+  exec_block fuel ctx bb s = Abort Revert_abort post /\
+  post = revert_state (set_returndata []
+    (s with <|vs_vars := post.vs_vars; vs_inst_idx := post.vs_inst_idx|>)) /\
+  !owner. gas_events_block fuel ctx owner bb s = []
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule decode_window_opcode_facts >> strip_tac >>
+  `step_inst fuel ctx inst s = OK u` by simp[step_inst_non_invoke] >>
+  `u = s with vs_vars := u.vs_vars` by
+    (mp_tac (Q.INST [`t` |-> `u`] decode_window_step_vars) >>
+     qpat_assum `pure_decode_opcode _ \/ MEM _ _`
+       (strip_assume_tac o REWRITE_RULE [MEM]) >> simp[]) >>
+  conj_tac >- (once_rewrite_tac[exec_block_def] >> simp[]) >>
+  conj_tac
+  >- (qpat_assum `post = revert_state _` mp_tac >>
+      qpat_assum `u = _` (pure_once_rewrite_tac o single) >>
+      simp[venom_state_fupdcanon]) >>
+  gen_tac >> drule_all gasEventsTheory.gas_events_block_nonterminator >>
+  disch_then (qspec_then `owner` SUBST1_TAC) >>
+  simp[gasEventsTheory.gas_events_step_def]
+QED
+
 Theorem pure_decode_run_block_observations:
   !suffix st.
     pure_decode_run suffix st /\
@@ -33,12 +64,8 @@ Proof
       gen_tac >> once_rewrite_tac[gasEventsTheory.gas_events_block_def] >>
       simp[gasEventsTheory.gas_events_step_def]) >>
   pop_assum (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
-  `h.inst_opcode <> INVOKE /\ h.inst_opcode <> GAS /\ ~is_terminator h.inst_opcode` by
-    gvs[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def] >>
   `get_instruction bb st.vs_inst_idx = SOME h` by
     (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-  `step_inst fuel ctx h st = OK s'` by simp[step_inst_non_invoke] >>
-  `s' = st with vs_vars := s'.vs_vars` by metis_tac[decode_window_step_vars] >>
   first_x_assum (qspec_then `s' with vs_inst_idx := SUC st.vs_inst_idx` mp_tac) >>
   impl_tac
   >- (simp[] >> rpt strip_tac >>
@@ -46,14 +73,10 @@ Proof
       simp[arithmeticTheory.ADD_CLAUSES]) >>
   disch_then (qx_choose_then `post` strip_assume_tac) >>
   qexists_tac `post` >>
-  conj_tac >- (once_rewrite_tac[exec_block_def] >> simp[]) >>
-  conj_tac
-  >- (qpat_assum `post = revert_state _` mp_tac >>
-      qpat_assum `s' = _` (pure_once_rewrite_tac o single) >>
-      simp[venom_state_fupdcanon]) >>
-  gen_tac >> drule_all gasEventsTheory.gas_events_block_nonterminator >>
-  disch_then (qspec_then `owner` SUBST1_TAC) >>
-  simp[gasEventsTheory.gas_events_step_def]
+  mp_tac (Q.INST [`s` |-> `st`, `u` |-> `s'`, `inst` |-> `h`]
+    decode_window_step_block_observations) >> simp[] >>
+  impl_tac >- (qpat_assum `pure_decode_opcode _ \/ _` strip_assume_tac >> simp[]) >>
+  simp[]
 QED
 
 Theorem pure_decode_run_exec_block:
@@ -189,10 +212,6 @@ Theorem decode_read_block_observations:
          !owner. gas_events_block fuel ctx owner bb s = []
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS` by
-    fs[MEM, is_terminator_def] >>
-  `step_inst fuel ctx inst s = OK u` by simp[step_inst_non_invoke] >>
-  `u = s with vs_vars := u.vs_vars` by metis_tac[decode_window_step_vars] >>
   mp_tac (Q.SPECL [`suffix`, `u with vs_inst_idx := SUC s.vs_inst_idx`]
     pure_decode_run_block_observations) >>
   impl_tac >- (simp[] >> rpt strip_tac >>
@@ -201,14 +220,8 @@ Proof
     simp[]) >>
   disch_then (qx_choose_then `post` strip_assume_tac) >>
   qexists_tac `post` >>
-  conj_tac >- (once_rewrite_tac[exec_block_def] >> simp[]) >>
-  conj_tac
-  >- (qpat_assum `post = revert_state _` mp_tac >>
-      qpat_assum `u = _` (pure_once_rewrite_tac o single) >>
-      simp[venom_state_fupdcanon]) >>
-  gen_tac >> drule_all gasEventsTheory.gas_events_block_nonterminator >>
-  disch_then (qspec_then `owner` SUBST1_TAC) >>
-  simp[gasEventsTheory.gas_events_step_def]
+  mp_tac decode_window_step_block_observations >>
+  qpat_assum `MEM inst.inst_opcode _` (strip_assume_tac o REWRITE_RULE [MEM]) >> simp[]
 QED
 
 Triviality replay_suffix_lookups:

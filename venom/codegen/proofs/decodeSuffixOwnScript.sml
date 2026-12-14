@@ -2,7 +2,7 @@ Theory decodeSuffixOwn
 Ancestors
   decodeAbortBlock decodeSuffixConcrete decodeAbortDefs fnBlockBodyClasses fnBlockBodySteps
   symFrameInstOwn symControlTerminalDischargeOwn staticAbortProtectedActualPrefix
-  symBodyStaticFacts asmOwnProtectedTrace asmSpliceOwn asmSymSem asmSem
+  symBodyStaticFacts asmOwnProtectedBoundTransport asmSpliceWithin asmOwnProtectedTrace asmSpliceOwn asmSymSem asmSem
   asmSymBridge codegenSymRel frameRel contextCodegenRel codegenRel unitShapeDefs
   venomExecProofs venomExecSemantics venomInstructionLookup venomState venomInst
   stackPlanGen planExec asmRunBounded asmSymWithin asmSymSemWithin asmRefinesWithin
@@ -219,25 +219,34 @@ Proof
   irule decode_steps_own >> simp[] >> qexistsl_tac [`allow_own`,`own`] >> simp[]
 QED
 
-Theorem decode_canonical_within_own[local]:
-  !k ss. sym_run_within_for (sym_step_own p env own) P (\i. F) p k ss /\
-    (!fuel msg. sym_run p env fuel ss <> SymBad msg) ==>
-    sym_run_within_for (sym_step_own p env target_code) P (\i. F) p k ss
+Triviality decode_canonical_within_own:
+  sym_run_within_for (sym_step_own p env own) (sym_gas_ok H) (\i. F) p k ss /\
+  sym_steps p env n ss = SymRevert sout ==>
+  sym_run_within_for (sym_step_own p env target_code) (sym_gas_ok H) (\i. F) p k ss
 Proof
-  Induct >- simp[sym_run_within_for_def] >>
-  gen_tac >> simp[Once sym_run_within_for_def] >> strip_tac >>
-  `!msg. sym_step p env (EL ss.sym_base.as_pc p) ss <> SymBad msg` by
-    (gen_tac >> strip_tac >>
-     qpat_assum `!fuel msg. _` (qspecl_then [`SUC 0`, `msg`] mp_tac) >>
-     pure_once_rewrite_tac[sym_run_SUC] >> simp[]) >>
-  `!bytes. sym_step_own p env bytes (EL ss.sym_base.as_pc p) ss =
-    sym_step p env (EL ss.sym_base.as_pc p) ss` by
-    (gen_tac >> irule sym_step_own_nonbad >> simp[]) >>
-  simp[Once sym_run_within_for_def] >>
-  Cases_on `sym_step p env (EL ss.sym_base.as_pc p) ss` >> gvs[] >>
-  first_x_assum irule >> simp[] >>
-  rpt gen_tac >> qpat_assum `!fuel msg. _`
-    (qspecl_then [`SUC fuel`, `msg`] mp_tac) >> pure_once_rewrite_tac[sym_run_SUC] >> simp[]
+  strip_tac >> drule sym_within_terminal_steps >>
+  disch_then (qx_choose_then `m` strip_assume_tac) >>
+  `!j msg. sym_steps p env j ss <> SymBad msg` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `sym_steps p env n ss = SymRevert sout` mp_tac >>
+     Cases_on `j <= n`
+     >- (`n = j + (n-j)` by decide_tac >> pop_assum SUBST1_TAC >>
+         simp[Once asmSpliceTheory.sym_steps_add]) >>
+     `j = n + (j-n)` by decide_tac >>
+     qpat_x_assum `sym_steps p env j ss = SymBad msg` mp_tac >>
+     pop_assum SUBST1_TAC >> simp[Once asmSpliceTheory.sym_steps_add]) >>
+  `!j code. sym_steps_own p env code j ss = sym_steps p env j ss` by
+    (rpt gen_tac >>
+     mp_tac (Q.INST [`allow_own` |-> `T`, `own` |-> `code`] sym_steps_mode_nonbad) >>
+     disch_then (qspecl_then [`j`, `ss`] mp_tac) >> simp[sym_steps_mode_def]) >>
+  irule sym_run_within_for_mono >> qexists_tac `m` >> simp[] >>
+  match_mp_tac own_gas_steps_within >>
+  conj_tac
+  >- (qpat_assum `!j code. sym_steps_own p env code j ss = _`
+        (assume_tac o Q.SPECL [`m`, `own`]) >>
+      fs[]) >>
+  qpat_assum `own_gas_prefix p env own H m ss` (mp_tac o BETA_RULE) >>
+  BETA_TAC >> simp[] >> metis_tac[]
 QED
 
 Theorem decode_suffix_frame_within_own:
@@ -284,11 +293,5 @@ Proof
      disch_then (qspecl_then [`SUC (LENGTH xs * (LENGTH p + 8))`, `a`, `ss`] mp_tac) >>
      simp[] >> CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
   Cases_on `allow_own` >> gvs[] >>
-  `sym_run p env n ss = SymRevert sout` by
-    (mp_tac (Q.INST [`allow_own` |-> `F`] sym_steps_mode_terminal_run) >>
-     disch_then (qspecl_then [`n`, `ss`, `0`] mp_tac) >>
-     simp[sym_terminal_def, sym_steps_mode_def]) >>
-  `!fuel msg. sym_run p env fuel ss <> SymBad msg` by
-    (irule sym_terminal_not_bad >> qexists_tac `n` >> simp[sym_terminal_def]) >>
-  irule decode_canonical_within_own >> simp[] >> qexists_tac `own` >> simp[]
+  fs[sym_steps_mode_def] >> drule_all decode_canonical_within_own >> simp[]
 QED

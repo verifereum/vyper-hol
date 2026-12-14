@@ -107,35 +107,6 @@ Proof
   strip_tac >> fs[rn_rel_def, EL_MAP, rename_push_label_def]
 QED
 
-Theorem own_rename_one:
-  asm_static_wf p /\ MEM (AsmLabel x) p /\ rn_rel x y u v /\ u.sym_base.as_pc < LENGTH p ==>
-  case sym_steps_own p env own 1 u of
-    SymOK t =>
-      (?t'. sym_steps_own (MAP (rename_push_label x y) p) env own 1 v = SymOK t' /\ rn_rel x y t t') \/
-      (INDEX_OF (AsmLabel x) p = SOME t.sym_base.as_pc /\ t.sym_base.as_stack = [] /\
-       !j. INDEX_OF (AsmLabel y) p = SOME j ==>
-         ?t'. sym_steps_own (MAP (rename_push_label x y) p) env own 1 v = SymOK t' /\
-               rn_rel x y (sym_with_pc j t) t')
-  | r => sym_terminal r ==>
-         sym_result_rel r (sym_steps_own (MAP (rename_push_label x y) p) env own 1 v)
-Proof
-  strip_tac >>
-  `~sym_data_label p env x` by metis_tac[asm_static_wf_def, sym_data_label_def] >>
-  `v.sym_base = u.sym_base /\ u.sym_base.as_stack = []` by fs[rn_rel_def] >>
-  `!a b. rn_rel x y a b /\ ~sym_data_label p env x ==>
-       res_rel x y (sym_codecopy_own p env own a) (sym_codecopy_own p env own b)`
-    by metis_tac[codecopy_rel_own] >>
-  drule rename_step_own_under >>
-  disch_then (qspecl_then [`u`, `v`, `EL u.sym_base.as_pc p`] mp_tac) >>
-  simp[sym_steps_own_one, EL_MAP] >>
-  Cases_on `sym_step_own p env own (EL u.sym_base.as_pc p) u` >>
-  simp[res_rel_def, sym_terminal_def, sym_result_rel_def, sym_obs_def, sym_with_pc_def]
-  >- (rename1 `sym_step_own _ _ _ _ _ = SymOK t` >>
-      `t.sym_base.as_stack = []` by (drule_all sym_step_own_base_stack >> simp[]) >>
-      simp[]) >>
-  strip_tac >> simp[sym_result_rel_def, sym_obs_def]
-QED
-
 Theorem own_rename_chunk_diagram:
   p = pre ++ AsmLabel x :: next :: third :: more /\ asm_static_wf p /\
   (next = AsmLabel y /\ y <> x \/ next = AsmPushLabel y /\ third = AsmOp "JUMP") /\

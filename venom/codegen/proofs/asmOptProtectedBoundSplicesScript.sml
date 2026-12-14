@@ -1,6 +1,6 @@
 Theory asmOptProtectedBoundSplices
 Ancestors
-  asmOwnProtectedBoundSplice asmOwnProtectedDelete asmSpliceWithinOwn asmSpliceOwn
+  asmOptWithinSplices asmOwnPruneWalk asmOptOwnPruneUnreachable asmOwnProtectedBoundSplice asmOwnProtectedDelete asmSpliceWithinOwn asmSpliceOwn
   asmOptWithinInefficient asmOptWithinIszero asmOptWithinPeephole asmOptOwnMergeIszero
   asmOptOwnPeephole asmOptPruneUnreachable asmOptPeephole asmSymSemWithin asmSymOwnCode
   asmFinalizerPrefixPruneJumps asmFinalizerPrefixUnused asmFinalizerPrefixUnreachable
@@ -12,61 +12,29 @@ fun gas_walk walker = mp_tac (BETA_RULE (Q.SPEC `gas_protected_program_rel` walk
 val gas_walk_refl = MATCH_ACCEPT_TAC (GEN_ALL (BETA_RULE gas_protected_program_refl));
 val gas_walk_trans = MATCH_ACCEPT_TAC (GEN_ALL (BETA_RULE gas_protected_program_trans));
 
-Triviality jump_delete_counted:
-  asm_static_wf (pre ++ [AsmPushLabel x; AsmOp "JUMP"] ++ AsmLabel x :: rest) ==>
-  own_counted_window pre [AsmPushLabel x; AsmOp "JUMP"] [] (AsmLabel x :: rest)
-Proof
-  disch_tac >> match_mp_tac own_counted_window_plain >>
-  map_every qx_gen_tac [`env`, `own`, `u`] >> strip_tac >>
-  qpat_assum `asm_static_wf _` (mp_tac o MATCH_MP jump_delete_own_plain_certificate) >>
-  disch_then (qspecl_then [`env`, `own`, `u`] mp_tac) >>
-  simp[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qexistsl_tac [`2`, `0`] >> simp[] >> first_assum ACCEPT_TAC
-QED
-
 Theorem prune_inefficient_jumps_gas_protected:
   gas_protected_program_rel p (FST (prune_inefficient_jumps p))
 Proof
-  BETA_TAC >> strip_tac >> gas_walk prune_jumps_prefix_walk >>
-  (impl_tac >- (conj_tac >- gas_walk_refl >> conj_tac >- gas_walk_trans >> suspend "sites")) >>
-  disch_then (qspecl_then [`p`,`[]`] mp_tac) >> simp[]
+  BETA_TAC >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`Rel` |-> `gas_protected_program_rel`] prune_inefficient_jumps_plain_for)) >>
+  (impl_tac >-
+    (conj_tac >- gas_walk_refl >> conj_tac >- gas_walk_trans >>
+     rpt gen_tac >> strip_tac >>
+     match_mp_tac (BETA_RULE gas_protected_plain_splice_site) >> simp[])) >>
+  disch_then (qspec_then `p` mp_tac) >> simp[]
 QED
-
-Resume prune_inefficient_jumps_gas_protected[sites]:
-  rpt gen_tac >> strip_tac >>
-  mp_tac (Q.INST [`pat` |-> `[AsmPushLabel x; AsmOp "JUMP"]`,
-    `repl` |-> `[]`, `post` |-> `AsmLabel x :: rest`] gas_protected_splice_site) >>
-  simp[asm_splice_ok_def, is_data_inst_def, asm_label_refs_def, asm_inst_size_def,
-       jump_delete_counted]
-QED
-
-Finalise prune_inefficient_jumps_gas_protected
 
 Theorem prune_unused_jumpdests_gas_protected:
   gas_protected_program_rel p (FST (prune_unused_jumpdests p))
 Proof
-  BETA_TAC >> strip_tac >> gas_walk prune_unused_prefix_walk >>
-  (impl_tac >- (conj_tac >- gas_walk_refl >> conj_tac >- gas_walk_trans >> suspend "sites")) >>
-  disch_then (qspecl_then [`p`,`[]`,`asm_label_refs p`] mp_tac) >>
-  simp[prune_unused_jumpdests_def]
+  BETA_TAC >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`Rel` |-> `gas_protected_program_rel`] prune_unused_jumpdests_plain_for)) >>
+  (impl_tac >-
+    (conj_tac >- gas_walk_refl >> conj_tac >- gas_walk_trans >>
+     rpt gen_tac >> strip_tac >>
+     match_mp_tac (BETA_RULE gas_protected_plain_splice_site) >> simp[])) >>
+  disch_then (qspec_then `p` mp_tac) >> simp[]
 QED
-
-Resume prune_unused_jumpdests_gas_protected[sites]:
-  rpt gen_tac >> strip_tac >>
-  `own_counted_window pre [AsmLabel l] [] post` by
-    (mp_tac (Q.INST [`pat` |-> `[AsmLabel l]`, `repl` |-> `[]`]
-       own_counted_window_straight) >>
-     (impl_tac >- (simp[asm_plain_inst_def, is_data_inst_def] >>
-       rpt gen_tac >> strip_tac >>
-       mp_tac (Q.INST [`u` |-> `ss`, `env` |-> `env`, `own` |-> `own`]
-         unused_label_window_results) >> simp[])) >>
-     disch_then ACCEPT_TAC) >>
-  mp_tac (Q.INST [`pat` |-> `[AsmLabel l]`, `repl` |-> `[]`] gas_protected_splice_site) >>
-  (`asm_splice_ok [AsmLabel l] []` by
-    simp[asm_splice_ok_def, is_data_inst_def, asm_label_refs_def]) >> simp[]
-QED
-
-Finalise prune_unused_jumpdests_gas_protected
 
 Theorem prune_unreachable_gas_protected:
   gas_protected_program_rel p (FST (prune_unreachable_code p))
@@ -168,53 +136,13 @@ QED
 
 Finalise merge_iszero_gas_protected
 
-fun peephole_counted pat repl results =
-  mp_tac (Q.INST [`pat` |-> pat, `repl` |-> repl, `post` |-> `rest`]
-    gas_protected_splice_site) >>
-  (impl_tac >-
-    (rpt conj_tac
-     >- simp[asm_splice_ok_def, is_data_inst_def, asm_label_refs_def,
-             asm_inst_size_def, dup2_opcode, DISJ_IMP_THM, FORALL_AND_THM]
-     >- simp[] >>
-     disch_tac >>
-     mp_tac (Q.INST [`pat` |-> pat, `repl` |-> repl, `post` |-> `rest`]
-       own_counted_window_straight) >>
-     (impl_tac >-
-       (simp[asm_plain_inst_def, is_data_inst_def,
-             swap_prefix_straight, commutative_straight] >>
-        rpt gen_tac >> strip_tac >>
-        mp_tac (Q.INST [`pfx` |-> `pre`, `sfx` |-> `rest`] results) >> simp[])) >>
-     disch_then ACCEPT_TAC)) >>
-  PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND] >> disch_then ACCEPT_TAC;
-
 Theorem stack_peephole_gas_protected:
   stack_peephole_opts p = SOME (q,c) ==> gas_protected_program_rel p q
 Proof
-  gas_walk peephole_walk_relation >>
-  (impl_tac >- (conj_tac >- gas_walk_refl >> conj_tac >- gas_walk_trans >> suspend "sites")) >>
-  disch_then (qspecl_then [`p`, `[]`, `q`, `c`] mp_tac) >> simp[]
+  mp_tac (BETA_RULE (Q.INST [`Rel` |-> `gas_protected_program_rel`]
+    stack_peephole_opts_plain_for)) >>
+  (impl_tac >-
+    (conj_tac >- gas_walk_refl >> conj_tac >- gas_walk_trans >>
+     MATCH_ACCEPT_TAC (GEN_ALL (BETA_RULE gas_protected_plain_splice_site)))) >>
+  disch_then (qspecl_then [`p`, `q`, `c`] ACCEPT_TAC)
 QED
-
-Resume stack_peephole_gas_protected[sites]:
-  conj_tac
-  >- (rpt gen_tac >> peephole_counted `[AsmOp "DUP1"; AsmOp "SWAP2"; AsmOp "SWAP1"]`
-        `[AsmOp "SWAP1"; AsmOp "DUP2"]` dup1_swap2_swap1_window_results) >>
-  conj_tac
-  >- (rpt gen_tac >> peephole_counted `[AsmOp "DUP1"; AsmOp "SWAP1"; AsmOp "POP"]`
-        `[]` dup1_swap1_pop_window_results) >>
-  conj_tac
-  >- (rpt gen_tac >> peephole_counted `[AsmOp "SWAP1"; AsmOp "POP"; AsmOp "POP"]`
-        `[AsmOp "POP"; AsmOp "POP"]` swap1_pop_pop_window_results) >>
-  conj_tac
-  >- (rpt gen_tac >> strip_tac >> peephole_counted `[AsmOp name; AsmOp name]` `[]`
-        swap_pair_window_results) >>
-  conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      `?name. y = AsmOp name` by (Cases_on `y` >> gvs[asm_commutative_op_def]) >>
-      gvs[] >> peephole_counted `[AsmOp "SWAP1"; AsmOp name]` `[AsmOp name]`
-        swap1_commutative_window_results) >>
-  rpt gen_tac >> peephole_counted `[AsmOp "DUP1"; AsmOp "SWAP1"]` `[AsmOp "DUP1"]`
-    dup1_swap1_window_results
-QED
-
-Finalise stack_peephole_gas_protected

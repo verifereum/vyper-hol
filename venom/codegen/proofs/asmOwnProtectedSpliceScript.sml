@@ -3,7 +3,7 @@ Theory asmOwnProtectedSplice
 Ancestors
   asmOwnProtectedWindow asmOwnDecodeReadSplice
   asmOwnDecodeReadValue asmOwnSpliceStep asmOptOwnPruneUnreachable
-  asmOwnProtectedSpliceBoundary asmSpliceOwn asmSplice asmSymPc asmSymSem
+  asmSpliceOwn asmSplice asmSymPc asmSymSem
   asmSem asmWf list arithmetic
 
 Definition asm_own_protected_splice_rel_def:
