@@ -800,13 +800,14 @@ QED
 Theorem immutable_value_holds_transport:
   cenv_top_ext cenv bc scopes /\
   es'.immutables = es.immutables /\ t.vs_memory = s.vs_memory /\
+  (!op. cenv.ce_imm_alloca = SOME op ==> eval_operand op t = eval_operand op s) /\
   immutable_holds cenv cx ty (Value v) a es s ==>
   immutable_holds bc cx ty (Value v) a es' t
 Proof
   simp[cenv_top_ext_def] >> strip_tac >>
   qpat_x_assum `_ = cenv` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `immutable_holds _ _ _ _ _ _ _` mp_tac >>
-  simp[immutable_holds_def, read_result_def, return_def]
+  Cases_on `bc.ce_imm_alloca` >> fs[immutable_holds_def, read_result_def, return_def]
 QED
 
 Theorem immutable_iter_copy_top_ext:
@@ -882,7 +883,14 @@ Proof
      (es with scopes := FEMPTY :: es.scopes) rhs` by
     (irule immutable_value_holds_transport >>
      goal_assum (drule_at Any) >> simp[] >>
-     qexists_tac `FEMPTY :: es.scopes` >> simp[] >>
+     qexists_tac `FEMPTY :: es.scopes` >>
+     simp[] >>
+     conj_tac >-
+       (qpat_assum `stmt_state_rel H ctx func cenv cx es s`
+          (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+        qpat_assum `stmt_state_rel H ctx func cenv cx es rhs`
+          (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+        fs[loweringStateRelDefsTheory.immutable_base_zero_def]) >>
      Cases_on `dyn` >> simp[Abbr `rhs`, update_var_def]) >>
   `compile_iter_elem_copy bc (Var ep) (Var p) stride LocCode F et et sa = ((),sb0)` by
     (drule immutable_iter_copy_top_ext >> disch_then (fn th => fs[GSYM th])) >>

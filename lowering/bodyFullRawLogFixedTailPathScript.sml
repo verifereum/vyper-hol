@@ -196,7 +196,8 @@ Theorem raw_log_fixed_tail_path:
       u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
       ghost_inv_at (DF H) lo d cenv cx
         (ee with logs := ee.logs ++ [encode_raw_event_values cx.txn.target vals bs]) G2 tn2 u /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2 /\
+      lo <= w2n w /\ (!i. i IN tn2.t_mem ==> i IN tn.t_mem)
 Proof
   rpt gen_tac >> strip_tac >>
   qabbrev_tac `i = mk_inst sm.cs_next_id MSTORE [buf.buf_operand;data_op] []` >>

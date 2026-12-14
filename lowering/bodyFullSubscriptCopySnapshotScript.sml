@@ -46,6 +46,8 @@ Theorem subscript_array_copy_snapshot_caller_frame:
                (!m. mem_agree_outside tn1.t_mem s.vs_memory m ==>
                     val_in_memory rt v (w2n w) m)) /\
   ghost_kept_at lo ce es sa G0 tn0 s0 G1 tn1 /\
+  ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules obj)
+    ce cx s0 tn0 s tn1 /\
   alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
   s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
@@ -64,7 +66,10 @@ Theorem subscript_array_copy_snapshot_caller_frame:
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G1,tn1) [] (OK u,Gc,tnc) /\
       stmt_state_rel H ctx func ce cx mid u /\ storage_well_formed_on cx mid (FST H) /\
       ghost_inv_at (DF H) lo d ce cx mid Gc tnc u) /\
-    ghost_kept_at lo ce es sa G0 tn0 s0 Gc tnc /\ return_buf_frame d ce sc u /\
+    ghost_kept_at lo ce es sa G0 tn0 s0 Gc tnc /\
+    ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules obj)
+      ce cx s0 tn0 u tnc /\
+    return_buf_frame d ce sc u /\
     local_ptrs_reserved ce sc /\ alloca_history func u /\ allocas_from lo u /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
     s.vs_alloca_next <= u.vs_alloca_next /\
@@ -421,6 +426,21 @@ Resume subscript_array_copy_snapshot_caller_frame[ghost]:
       (drule_then (map_every assume_tac o CONJUNCTS))) >>
   `sl.cs_current_bb = sc.cs_current_bb` by
     (qpat_assum `u.vs_current_bb = sc.cs_current_bb` mp_tac >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses ce.ce_modules obj) ce cx s0 tn0 u tu` by
+    (rewrite_tac[ctor_immutable_kept_def] >> qx_genl_tac [`src_id`,`imm`,`off`,`imm_ty`,`itv`] >> strip_tac >>
+     qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 z tz`
+       (mp_tac o Q.SPECL [`src_id`,`imm`,`off`,`imm_ty`,`itv`] o
+        REWRITE_RULE [ctor_immutable_kept_def]) >>
+     impl_tac >- simp[] >> strip_tac >>
+     conj_tac
+     >- (qpat_assum `!a n. _ ==> mem_bytes_at a n u.vs_memory = _`
+          (qspecl_then [`off`,`type_memory_size itv`] mp_tac) >>
+         (impl_tac >- decide_tac) >> simp[]) >>
+     gen_tac >> strip_tac >>
+     `i IN tz.t_mem` by
+       (qpat_assum `!i. ~(_ <= i /\ _) ==> (i IN tu.t_mem <=> _)` (qspec_then `i` mp_tac) >>
+        (impl_tac >- decide_tac) >> simp[]) >>
+     qpat_assum `!i. _ ==> i IN tn0.t_mem` (drule_all_then ACCEPT_TAC)) >>
   qexistsl [`u`,`Gu`,`tu`,`dst`,`dw`] >> simp[]
 QED
 
@@ -460,6 +480,8 @@ Theorem subscript_array_copy_snapshot_joint:
                (!m. mem_agree_outside tn1.t_mem s.vs_memory m ==>
                     val_in_memory rt v (w2n w) m)) /\
   ghost_kept_at lo ce es sa G0 tn0 s0 G1 tn1 /\
+  ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules obj)
+    ce cx s0 tn0 s tn1 /\
   alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
   s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
@@ -478,7 +500,10 @@ Theorem subscript_array_copy_snapshot_joint:
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G1,tn1) [] (OK u,Gc,tnc) /\
       stmt_state_rel H ctx func ce cx mid u /\ storage_well_formed_on cx mid (FST H) /\
       ghost_inv_at (DF H) lo d ce cx mid Gc tnc u) /\
-    ghost_kept_at lo ce es sa G0 tn0 s0 Gc tnc /\ return_buf_frame d ce sc u /\
+    ghost_kept_at lo ce es sa G0 tn0 s0 Gc tnc /\
+    ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules obj)
+      ce cx s0 tn0 u tnc /\
+    return_buf_frame d ce sc u /\
     local_ptrs_reserved ce sc /\ alloca_history func u /\ allocas_from lo u /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
     s.vs_alloca_next <= u.vs_alloca_next /\

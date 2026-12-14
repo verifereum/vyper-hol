@@ -448,6 +448,13 @@ Resume word_not_sim_full[post]:
       strip_tac >> first_assum ACCEPT_TAC) >>
   conj_tac
   >- (irule bodyPtrDefsTheory.ptr_val_ok_word >> simp[]) >>
+  reverse conj_tac
+  >- (fs[bodyPtrDefsTheory.ctor_immutable_kept_def,
+         vyperSubscriptOverlapTheory.expr_accesses_def,
+         vyperSubscriptOverlapTheory.accesses_expr_def,
+         vyperSubscriptOverlapTheory.risky_builtin_def,
+         vyperSubscriptOverlapTheory.reached_functions_def,
+         vyperTypeCallGraphTheory.int_calls_expr_def] >> first_assum ACCEPT_TAC) >>
   qpat_assum `ghost_kept_at _ _ _ _ _ _ _ G1 tn1`
     (strip_assume_tac o REWRITE_RULE [bodyPtrDefsTheory.ghost_kept_at_def]) >>
   simp[bodyPtrDefsTheory.ghost_kept_at_def] >>

@@ -716,7 +716,13 @@ Theorem immutable_holds_tuple_elem[local]:
     read_result cx tv es = (INL (ArrayV (TupleV vs)), es) /\
     evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
     evaluate_type (get_tenv cx) (EL j tys) = SOME (EL j tvs) /\
-    j < LENGTH tvs /\ read_result cx tv' es = (INL (EL j vs), es) ==>
+    j < LENGTH tvs /\ read_result cx tv' es = (INL (EL j vs), es) /\
+    (immutable_holds (cenv with ce_is_ctor := F) cx (TupleT tys) tv w es s \/
+     (tv' = Value (EL j vs) /\
+      !base.
+        (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+          SOME base ==>
+        w2n (base + w) + SUM (TAKE j (MAP type_memory_size tvs)) < dimword (:256))) ==>
     immutable_holds cenv cx (EL j tys) tv'
       (w + n2w (SUM (TAKE j (MAP type_memory_size tvs)))) es s
 Proof
@@ -862,7 +868,11 @@ Theorem tuple_vv_holds_elem[local]:
       SOME (w + n2w (tuple_offset cenv tys (vv_loc bvv) k)) /\
     OPT_MMAP (evaluate_type (get_tenv cx)) tys = SOME tvs /\
     evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
-    k < LENGTH tvs ==>
+    k < LENGTH tvs /\
+    (vv_loc bvv = LocCode /\
+     ~immutable_holds (cenv with ce_is_ctor := F) cx (TupleT tys) tv w es1 q ==>
+      tv' = Value (EL k vs) /\
+      w2n w + tuple_offset cenv tys LocCode k < dimword (:256)) ==>
     vv_holds cenv cx (EL k tys) tv'
       (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) es1 q
 Proof
@@ -893,7 +903,12 @@ Proof
   >- (drule_all tuple_offset_code >>
       disch_then (qspec_then `k` assume_tac) >> gvs[] >>
       irule immutable_holds_tuple_elem >> simp[] >>
-      qexistsl [`tv`, `vs`] >> simp[]) >>
+      qexistsl [`tv`, `vs`] >> simp[] >>
+      Cases_on `immutable_holds (cenv with ce_is_ctor := F) cx
+                  (TupleT tys) tv w es1 q` >> simp[] >>
+      drule stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+      Cases_on `cenv.ce_imm_alloca` >>
+      gvs[immutable_base_zero_def, wordsTheory.WORD_ADD_0]) >>
   `tuple_offset cenv tys (vv_loc bvv) k = tuple_prefix_slot_size k tvs` by
     (irule tuple_offset_slots >> simp[] >> metis_tac[]) >>
   simp[storage_holds_def] >>
@@ -1008,6 +1023,9 @@ Theorem tuple_vv_post:
     read_result cx tv' es1 = (INL (EL k vs), es1) /\
     (!id path'. tv' = PlaceR (MemoryPlace id path') <=>
        ?path. path' = path ++ [ValueSubscript (IntV &k)] /\ tv = PlaceR (MemoryPlace id path)) /\
+    (vv_loc bvv = LocCode ==>
+      immutable_holds (cenv with ce_is_ctor := F) cx (TupleT tys) tv w es1 q \/
+      tv' = Value (EL k vs)) /\
     vv_place_ptr cenv cx es1 q tv' (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) ==>
     vv_post H ctx func cenv cx (Subscript (EL k tys) obj idx) es sa sn s0 es1 tv'
       (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) q
@@ -1020,7 +1038,26 @@ Proof
   TRY (strip_tac >>
        qpat_x_assum `~expr_has_effect obj ==> pure_frame _ _ _ _ _ _` irule >>
        first_assum ACCEPT_TAC >> NO_TAC)
-  >- (irule tuple_vv_holds_elem >> simp[] >> metis_tac[]) >>
+  >- (irule tuple_vv_holds_elem >> simp[] >>
+      conj_tac >- (qexistsl_tac [`env`, `es`] >> simp[]) >>
+      conj_tac >- (qexistsl_tac [`H`, `ctx`, `func`] >> simp[]) >>
+      qexistsl_tac [`sa`, `sn`, `tv`, `vs`] >> simp[] >>
+      strip_tac >> fs[] >>
+      `immutable_holds cenv cx (TupleT tys) tv w es1 q` by
+        (Cases_on `bvv` >>
+         gvs[vv_loc_def, vv_location_def, vv_operand_def, vv_holds_def]) >>
+      drule_all tuple_offset_code >> disch_then (qspec_then `k` assume_tac) >>
+      `SUM (TAKE k (MAP type_memory_size tvs)) <= type_memory_size (TupleTV tvs)` by
+        (qspecl_then [`MAP type_memory_size tvs`, `k`] mp_tac sum_take_el_le >>
+         simp[GEN_ALL type_memory_size_def, GSYM type_memory_size_list_sum] >>
+         decide_tac) >>
+      qpat_x_assum `immutable_holds cenv _ _ _ _ _ _`
+        (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) o
+         REWRITE_RULE [immutable_holds_def]) >>
+      fs[sub_layout_def] >>
+      rename1 `w = n2w (j + off)` >>
+      `j + off < dimword (:256)` by (simp[] >> decide_tac) >>
+      gvs[wordsTheory.w2n_n2w] >> decide_tac) >>
   `vv_at cenv cx (EL k tys) sa sn es1 tv'
      (LocatedValue (EL k tys) (mk_ptr dst (vv_loc bvv))) q` by
     (qspecl_then [`func`, `cenv`, `cx`, `env`, `es`, `sa`, `sn`, `es1`, `tv`,
@@ -1418,7 +1455,23 @@ Proof
       simp[vv_post_def, vv_at_def, vv_loc_def, vv_location_def, vv_refs_def]) >>
   irule tuple_vv_post >> simp[] >>
   conj_tac >- metis_tac[] >>
-  qexistsl_tac [`btv`, `vs`] >> simp[]
+  qexistsl_tac [`btv`, `vs`] >> simp[] >> strip_tac >>
+  Cases_on `btv = Value (ArrayV (TupleV vs))`
+  >- gvs[select_result_def, evaluate_subscripts_def, array_index_def, bind_def,
+         lift_sum_def, lift_option_type_def, return_def, oEL_THM] >>
+  qpat_assum `vv_post H _ _ _ _ obj _ _ sb _ _ _ _ _`
+    (assume_tac o CONJUNCT1 o CONJUNCT2 o CONJUNCT2 o REWRITE_RULE [vv_post_def]) >>
+  Cases_on `bvv` >>
+  disj1_tac >>
+  gvs[vv_loc_def, vv_location_def, vv_operand_def, vv_holds_def] >>
+  qpat_x_assum `immutable_holds cenv _ _ _ _ _ _`
+    (qx_choosel_then [`src`, `name`, `off`, `itv`, `iv`, `j`, `tvt`, `v`]
+       (map_every assume_tac o CONJUNCTS) o REWRITE_RULE [immutable_holds_def]) >>
+  `sub_layout itv iv j tvt v` by
+    (qpat_x_assum `sub_layout _ _ _ _ _ \/ _` strip_assume_tac >>
+     gvs[read_result_def, return_def]) >>
+  PURE_REWRITE_TAC [immutable_holds_def] >>
+  qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `j`, `tvt`, `v`] >> simp[]
 QED
 
 Theorem tuple_vv_sim[local]:

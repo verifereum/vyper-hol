@@ -96,7 +96,7 @@ Proof
                           `LENGTH sb.cs_current_insts`, `PG`] assume_tac) >>
   fs[Abbr `t`, Abbr `u`, Abbr `inst`, update_var_def,
      vyperASTTheory.expr_type_def, exprSimMemDefsTheory.expr_store_bound_def,
-     allocas_below_fmp_updates] >>
+     allocas_below_fmp_updates, ctor_immutable_kept_def, mload_ghost_frame] >>
   gvs[ptr_val_ok_def, arithmeticTheory.ADD1] >>
   conj_tac
   >- (qpat_assum `mload _ _ = _` (SUBST1_TAC o SYM) >>

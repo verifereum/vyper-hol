@@ -48,6 +48,7 @@ Theorem extcall_default_prefix_store_entry:
                  val_in_memory rt val (w2n w) mem)) /\
   stmt_state_rel H0 ctx func cenv cx es s0 /\
   ghost_kept_at lo cenv es sa Gi ti s0 G tn /\
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 ti s tn /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   alloca_history func s /\ allocas_from lo s /\
@@ -62,6 +63,7 @@ Theorem extcall_default_prefix_store_entry:
        expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
        ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\
     ghost_kept_at lo cenv es sa Gi ti s0 G' tn' /\
+    ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 ti z tn' /\
     (!x. not_fresh_at sm x ==> lookup_var x z = lookup_var x s /\
          FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
@@ -155,6 +157,25 @@ Proof
      qpat_assum `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Ga,ta)`
        (qspec_then `DF H` (mp_tac o MATCH_MP gas_origin_ptr_path_append)) >>
      disch_then (qspecl_then [`u`,`Ga`,`ta`,`[]`,`OK z`,`G'`,`tn'`] mp_tac) >> simp[]) >>
+  `u.vs_memory = s.vs_memory` by
+    (qpat_assum `u with <| vs_vars := _; vs_allocas := _;
+                           vs_alloca_next := _; vs_inst_idx := _ |> = s`
+       (SUBST1_TAC o SYM) >> simp[]) >>
+  `ctor_immutable_kept lo [] cenv cx s tn z tn'` by
+    (simp_tac (srw_ss()) [bodyPtrDefsTheory.ctor_immutable_kept_def] >>
+     qx_genl_tac [`src`,`id`,`off`,`cty`,`itv`] >> strip_tac >>
+     conj_tac >- (qpat_assum `!off len. off + len <= lo ==> _`
+       (qspecl_then [`off`,`type_memory_size itv`] mp_tac) >>
+       impl_tac >- decide_tac >> asm_rewrite_tac[]) >>
+     qx_gen_tac `i` >> strip_tac >>
+     `i < lo /\ i < s.vs_alloca_next` by decide_tac >>
+     `i IN ta.t_mem` by
+       (qpat_assum `!i. i < lo /\ i IN tn'.t_mem ==> i IN ta.t_mem`
+          (qspec_then `i` MATCH_MP_TAC) >> asm_rewrite_tac[]) >>
+     qpat_assum `!i. i < s.vs_alloca_next ==> _` (qspec_then `i` mp_tac) >> fs[]) >>
+  drule_all_then assume_tac
+    (SIMP_RULE (srw_ss()) [listTheory.APPEND_NIL]
+      (Q.INST [`as2` |-> `[]`] bodyPtrDefsTheory.ctor_immutable_kept_append)) >>
   qexistsl [`q`, `dw`, `v`, `z`, `G'`, `tn'`, `sw`] >>
   simp[] >> first_assum ACCEPT_TAC
 QED

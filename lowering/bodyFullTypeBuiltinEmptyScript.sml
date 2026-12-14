@@ -11,7 +11,7 @@ Ancestors
   exprBodyPreProps[qualified] bodyFullBopRestWordSource[qualified]
   bodyEmptyMemoryLayout[qualified] gasOutcomeInitialDomainMods[qualified]
   exprSimSubscriptArrayCompose[qualified]
-  allocLimits vyperTyping
+  allocLimits vyperTyping bodyPtrDefs
 
 Theorem empty_expr_full_ok:
   !cx v11 typ es.
@@ -97,7 +97,7 @@ Resume empty_expr_full_ok[vv]:
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     stmt_state_rel H ctx func cenv cx ee s0 /\
     ghost_inv_at (DF H) lo d cenv cx ee G0 tn0 s0` by metis_tac[] >>
-  drule_all empty_buffer_origin_full >>
+  drule_all empty_buffer_origin_full_kept >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
   irule gas_outcome_full_mods_pure >>
   reverse conj_tac >- simp[] >>
@@ -135,7 +135,18 @@ Resume empty_expr_full_ok[post]:
   >- (qpat_x_assum `ptr_vv_ok _ _ _ _ ee _ _ _` mp_tac >>
       simp[bodyPtrDefsTheory.ptr_vv_ok_def, contextTheory.base_ptr_def,
            read_result_def, return_def]) >>
-  reverse conj_tac >- metis_tac[] >>
+  reverse conj_tac
+  >- (conj_tac >- metis_tac[] >>
+      simp[ctor_immutable_kept_def] >> rpt strip_tac
+      >- (`lo <= w2n (w:bytes32)` by
+            (qpat_assum `ghost_inv_at (DF H) lo d cenv cx ee Gf tnf _`
+               (mp_tac o REWRITE_RULE [ghost_inv_at_def]) >>
+             simp[ptrDisciplineTheory.allocas_from_def] >> strip_tac >>
+             first_x_assum drule >> simp[]) >>
+          qpat_assum `!a len. _ ==> mem_bytes_at _ _ _ = _` irule >>
+          decide_tac) >>
+      qpat_assum `!i. i < s0.vs_alloca_next /\ i IN tnf.t_mem ==> _` irule >>
+      simp[] >> decide_tac) >>
   strip_tac >>
   simp[loweringPostsTheory.vv_own_def, read_result_def, return_def,
        venomStateTheory.eval_operand_def, venomStateTheory.lookup_var_def] >>
@@ -155,5 +166,4 @@ Resume empty_expr_full_ok[post]:
      disch_then (qspecl_then [`ee.scopes`, `n`, `lb`, `lsz`] mp_tac) >> simp[]) >>
   qpat_assum `!name b len. local_region _ _ s0 _ _ _ ==> _` drule >> simp[]
 QED
-
 Finalise empty_expr_full_ok

@@ -185,17 +185,20 @@ Proof
   strip_tac >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
   goal_assum (drule_at Any) >>
-  simp[expr_type_def] >>
+  simp[expr_type_def, vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperSubscriptOverlapTheory.risky_builtin_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def] >>
   rpt gen_tac >> disch_then (qx_choose_then `tv` strip_assume_tac) >>
   qpat_x_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` kall_tac >>
   Cases_on `is_word_type (expr_type e)` >> fs[] >>
   Cases_on `raw` >> gvs[vv_location_def, vv_operand_def, mk_ptr_def] >>
   gvs[vv_post_def, vv_holds_def, vv_at_def, vv_place_ptr_def, vv_storage_live_def,
       vv_own_def, vv_store_bound_def, ptr_vv_ok_def, ptr_buf_ok_def, expr_type_def] >>
-  rpt gen_tac >> strip_tac >>
-  qpat_assum `!aid off sz. _ ==> mem_bytes_at _ _ _ = _`
-    (qspecl_then [`aid`,`off`,`sz`] irule) >>
-  rpt conj_tac >>> NTH_GOAL (metis_tac[]) 2 >>> NTH_GOAL (metis_tac[]) 3 >> first_assum ACCEPT_TAC
+  asm_rewrite_tac[] >>
+  rpt strip_tac >>
+  metis_tac[]
 QED
 
 Theorem named_const_expr_full_ok:

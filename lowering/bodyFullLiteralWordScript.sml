@@ -13,7 +13,7 @@ val literal_word_posts =
        contextTheory.vv_location_def, read_result_def, return_def,
        gas_origin_ptr_path_rules, expr_store_bound_def, vyperASTTheory.expr_type_def,
        is_word_type_def, ptr_val_ok_def, op_taint_def, ghost_kept_at_def,
-       evaluate_literal_def] >>
+       evaluate_literal_def, ctor_immutable_kept_def] >>
   simp[expr_post_def, expr_val_rel_def, expr_val_at_def, expr_type_def,
        typed_val_to_w256_word_value, word_value_def, val_to_w256_def,
        eval_operand_def, locals_kept_def, is_word_type_def,

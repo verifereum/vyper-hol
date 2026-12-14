@@ -75,7 +75,8 @@ Theorem ifexp_arm_conditional_from_step_refs:
         !rt w. evaluate_type (get_tenv cx) t = SOME rt /\
           eval_operand op z' = SOME w ==>
           type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= z'.vs_alloca_next) /\
-      ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf) /\
+      ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf /\
+      ctor_immutable_kept lo [] cenv cx z tn z' tf) /\
   expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es1 /\
   compile_expr cenv ty e sa = (vv,sm) /\
   compile_expr (gas_shadow_env T cenv) ty (gas_shadow_expr e) shadow_sa = (vv,shadow_sm) /\
@@ -136,7 +137,8 @@ Theorem ifexp_arm_conditional_from_step_refs:
           type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= z.vs_alloca_next) /\
       EVERY (\r. IS_SOME (eval_operand r z))
         (ifexp_arm_refs cenv t (lowered_value_type cenv e) vv) /\
-      ghost_kept_at lo cenv es1 sa G1 tn1 u G tn)
+      ghost_kept_at lo cenv es1 sa G1 tn1 u G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx u tn1 z tn)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
@@ -206,7 +208,11 @@ Resume ifexp_arm_conditional_from_step_refs[selected]:
     (assume_tac o SIMP_RULE (srw_ss()) [FORALL_AND_THM, IMP_CONJ_THM]) >>
   qpat_x_assum `!gs ee tv z G tn. _`
     (qspecl_then [`gas_explicit marks u.vs_gas_readings`,`ee`,`tv`,`z`,`G`,`tn`] mp_tac) >>
-  (impl_tac >- simp[]) >> strip_tac >>
+  impl_tac >-
+   (simp[] >>
+    qpat_assum `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> ?val. _` mp_tac >>
+    POP_ASSUM_LIST (K ALL_TAC) >> simp[arithmeticTheory.ADD_COMM] >> metis_tac[]) >>
+  strip_tac >>
   suspend "pure"
 QED
 
@@ -255,6 +261,12 @@ Resume ifexp_arm_conditional_from_step_refs[post]:
      drule stmt_state_rel_allocas_below_fmp >> simp[]) >>
   `~zf.vs_halted` by
     (drule gas_origin_ptr_path_exec >> simp[exit_result_def] >> strip_tac) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx u tn1 zf tf` by
+    (qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx u tn1 z tn`
+       (fn prefix =>
+         qpat_assum `ctor_immutable_kept lo [] cenv cx z tn zf tf`
+           (ACCEPT_TAC o REWRITE_RULE [listTheory.APPEND_NIL] o
+            MATCH_MP ctor_immutable_kept_append o CONJ prefix))) >>
   `EVERY (\r. IS_SOME (eval_operand r z))
      (ifexp_arm_refs cenv t (lowered_value_type cenv e) vv)` by
     (qpat_assum `vv_post (storage_trace_horizon _) _ _ _ _ e _ _ _ _ _ _ vv z`
@@ -358,7 +370,8 @@ Theorem ifexp_arm_conditional_from_step:
         !rt w. evaluate_type (get_tenv cx) t = SOME rt /\
           eval_operand op z' = SOME w ==>
           type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= z'.vs_alloca_next) /\
-      ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf) /\
+      ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf /\
+      ctor_immutable_kept lo [] cenv cx z tn z' tf) /\
   expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es1 /\
   compile_expr cenv ty e sa = (vv,sm) /\
   compile_expr (gas_shadow_env T cenv) ty (gas_shadow_expr e) shadow_sa = (vv,shadow_sm) /\
@@ -417,7 +430,8 @@ Theorem ifexp_arm_conditional_from_step:
         !rt w. evaluate_type (get_tenv cx) t = SOME rt /\
           eval_operand op z = SOME w ==>
           type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= z.vs_alloca_next) /\
-      ghost_kept_at lo cenv es1 sa G1 tn1 u G tn)
+      ghost_kept_at lo cenv es1 sa G1 tn1 u G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx u tn1 z tn)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof

@@ -21,7 +21,7 @@ Ancestors
   exprLowering exprLoweringProps emitHelper emitHelperProps compileEnv loweringStateRelDefs
   valueEncoding vyperAST vyperInterpreter vyperState vyperValue
   vyperTypeSystem vyperTypeCallGraph vyperTypeEnv vyperTypeInvariants
-  vyperTypeExprSoundness vyperPlaceFrames vyperEvalMisc
+  vyperTypeExprSoundness vyperPlaceFrames vyperEvalMisc vyperSubscriptOverlap[qualified]
   venomState venomInst
   gasContext gasOutcome gasSummary gasSummaryCompose gasExemptCert
   fragGasMode fragGasPath
@@ -94,6 +94,19 @@ Proof
   `(!e:expr. T) /\ !bt. P bt` suffices_by simp[] >>
   ho_match_mp_tac (TypeBase.induction_of ``:base_assignment_target``) >>
   simp[]
+QED
+
+Theorem pop_target_accesses:
+  !bt.
+    vyperTypeCallGraph$int_calls_expr_when T (target_to_expr bt) =
+      vyperTypeCallGraph$int_calls_target_when T bt /\
+    (!a. MEM a (vyperSubscriptOverlap$accesses_expr (target_to_expr bt)) ==>
+         MEM a (vyperSubscriptOverlap$accesses_target bt))
+Proof
+  ho_match_mp_tac base_assignment_target_induct >>
+  simp[vyperSubscriptOverlapTheory.target_to_expr_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def, listTheory.MEM_APPEND] >> metis_tac[]
 QED
 
 (* ===== The source, by step ===== *)

@@ -187,6 +187,9 @@ Theorem abi_decode_array_scratch_loop_entry_horizon_joint:
       op_taint tnf (Var x) = op_taint tn (Var x)) /\
     (!a k. a+k <= cell \/ cell+32 <= a ==>
       mem_bytes_at a k t.vs_memory = mem_bytes_at a k s.vs_memory) /\
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+       mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)) /\
     (!i. output_base <= i /\ i < output_base+output_cap /\ i IN tnf.t_mem ==>
       i IN tn.t_mem)
 Proof
@@ -566,6 +569,17 @@ Resume abi_decode_array_scratch_loop_entry_horizon_joint[finish]:
 QED
 
 Resume abi_decode_array_scratch_loop_entry_horizon_joint[owned]:
+  `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)` by
+    (gen_tac >> disch_tac >> conj_tac
+     >- (qpat_assum `!a k. _ ==> mem_bytes_at a k t.vs_memory = _`
+           (qspecl_then [`i`,`1`] mp_tac) >>
+         `i+1 <= cell` by decide_tac >> simp[]) >>
+     qpat_assum `tnf.t_mem = _` (fn th => simp[NoAsms, th, pred_setTheory.IN_DIFF]) >>
+     strip_tac >>
+     qpat_assum `!j. ~(cell <= j /\ j < cell+32) ==> (j IN tna.t_mem <=> _)`
+       (qspec_then `i` mp_tac) >>
+     `~(cell <= i /\ i < cell+32)` by decide_tac >> simp[]) >>
   `abi_decode_ptr_window Gf tnf t input input_word (LENGTH input_bytes)` by
     (qpat_assum `!H. V H ==> stmt_state_rel H ctx fn ce cx es t /\ _`
        (qspec_then `H0` mp_tac) >> simp[]) >>
@@ -667,6 +681,9 @@ Theorem abi_decode_array_scratch_loop_entry_joint:
       op_taint tnf (Var x) = op_taint tn (Var x)) /\
     (!a k. a+k <= cell \/ cell+32 <= a ==>
       mem_bytes_at a k t.vs_memory = mem_bytes_at a k s.vs_memory) /\
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+       mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)) /\
     (!i. output_base <= i /\ i < output_base+output_cap /\ i IN tnf.t_mem ==>
       i IN tn.t_mem)
 Proof

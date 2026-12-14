@@ -184,12 +184,17 @@ Resume self_codesize_sim_full[self_ghosts]:
                pred_setTheory.EXTENSION, mem_taint_def, new_site_bytes_def,
                step_writes_def, source_memory_write_ranges_def,
                written_taint_def, range_bytes_def])
-      >- (irule bodyPtrEnvBuiltinsEdgesTheory.single_output_ghost_kept_at >>
+      >- (conj_tac
+          >- (irule bodyPtrEnvBuiltinsEdgesTheory.single_output_ghost_kept_at >>
           simp[bodyPtrDefsTheory.ghost_kept_at_def,
                bodyPtrEnvBuiltinsEdgesTheory.step_taint_no_memory_effect,
                mk_inst_def, source_memory_write_ranges_def,
                written_taint_def, update_var_def] >>
-          metis_tac[]))
+          metis_tac[]) >>
+          simp[ctor_immutable_kept_def,
+               bodyPtrEnvBuiltinsEdgesTheory.step_taint_no_memory_effect,
+               source_memory_write_ranges_def, written_taint_def, mk_inst_def,
+               source_memory_read_ranges_def, step_writes_def]))
 QED
 
 Finalise self_codesize_sim_full[local]
@@ -419,30 +424,41 @@ Resume account_full_from_suffix[account_suffix]:
   qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >> simp[loweringPostsTheory.expr_post_def] >> strip_tac >>
   simp[loweringPostsTheory.expr_post_def, expr_type_def, loweringPostsTheory.expr_val_at_def] >>
-  conj_tac
+  rpt conj_tac
+  >~ [`loweringPosts$expr_val_rel _ _ _ _ _`]
   >- (`?tv. evaluate_type (get_tenv cx) (account_item_type item) = SOME tv` by
         (Cases_on `item` >> fs[account_item_type_def, vyperValueTheory.evaluate_type_def]) >>
       simp[loweringPostsTheory.expr_val_rel_def] >>
       qpat_assum `!tv. evaluate_type _ (account_item_type item) = SOME tv ==> _`
         (drule_then assume_tac) >>
-      goal_assum (drule_at Any) >> fs[]) >>
-  conj_tac
+      goal_assum (drule_at Any) >> fs[])
   >- (qx_genl_tac [`p`,`w`] >> strip_tac >>
       `not_fresh_at s1 p` by
         (irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
       qpat_assum `!p. not_fresh_at s1 p ==> lookup_var p t' = _ /\ _`
         (drule_then strip_assume_tac) >>
       qpat_assum `!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> _`
-        (qspecl_then [`p`,`w`] mp_tac) >> fs[]) >>
-  conj_tac
+        (qspecl_then [`p`,`w`] mp_tac) >> fs[])
   >- (qx_genl_tac [`aid`,`off`,`sz`] >> strip_tac >>
       qpat_assum `!aid off sz. _ ==> mem_bytes_at _ _ _ = _`
         (qspecl_then [`aid`,`off`,`sz`] mp_tac) >> fs[] >>
-      disch_then irule >> first_assum ACCEPT_TAC) >>
-  conj_tac
-  >- (irule exprSimPropsTheory.locals_kept_mem_tail >> qexists_tac `t` >> simp[]) >>
-  strip_tac >> irule exprSimPropsTheory.pure_frame_mem_tail >>
-  qexists_tac `t` >> fs[]
+      disch_then irule >> first_assum ACCEPT_TAC)
+  >- (irule exprSimPropsTheory.locals_kept_mem_tail >> qexists_tac `t` >> simp[])
+  >- (strip_tac >> irule exprSimPropsTheory.pure_frame_mem_tail >>
+      qexists_tac `t` >> fs[]) >>
+  `expr_accesses cenv.ce_modules (Builtin (account_item_type item) (Acc item) [e]) =
+   expr_accesses cenv.ce_modules e` by
+    simp[NoAsms, vyperSubscriptOverlapTheory.expr_accesses_def,
+         vyperSubscriptOverlapTheory.accesses_expr_def,
+         vyperTypeCallGraphTheory.int_calls_expr_def,
+         vyperSubscriptOverlapTheory.risky_builtin_def,
+         vyperSubscriptOverlapTheory.reached_functions_def] >>
+  qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1`
+    mp_tac >>
+  qpat_assum `t'.vs_memory = t.vs_memory` (fn mem =>
+    qpat_assum `tn'.t_mem = tn1.t_mem` (fn taint =>
+      simp[NoAsms, ctor_immutable_kept_def, mem, taint] >>
+      fs[]))
 QED
 
 Finalise account_full_from_suffix

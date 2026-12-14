@@ -294,5 +294,5 @@ Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `!e. e = a \/ e = b ==> _`
     (drule_then (map_every assume_tac o CONJUNCTS)) >>
-  drule_all ifexp_selected_arm_step_full >> simp[]
+  drule_all ifexp_selected_arm_step_full_kept >> simp[]
 QED

@@ -49,24 +49,26 @@ Theorem append_main_target_pre:
   (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target) (Append t e) ==>
     EXISTS (occurs_abi_decode_target target o SND) mods) /\
   call_evaluation_safe cx (int_calls_stmt (Append t e)) ==>
-  target_pre_mods mods cenv cx env t es
+  expr_sim_inv_mods mods cenv cx env es /\
+  target_indices_pre_mods mods cenv cx env t /\
+  (immutable_root cx t ==>
+   ?owner id off. target_root t = TopLevelNameTarget (owner,id) /\
+     cenv.ce_is_ctor /\ FLOOKUP cenv.ce_module_vars (owner,id) = SOME (ImmutableLoc off))
 Proof
-  strip_tac >> drule_then strip_assume_tac append_typing_target >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then strip_assume_tac append_typing_target >>
   rename1 `type_place_target env t = SOME (Type (ArrayT elem (Dynamic cap)))` >>
-  `~immutable_root cx t` by
-    (strip_tac >>
-     mp_tac (Q.INST [`s` |-> `Append t e`, `bt` |-> `t`]
-       place_write_immutable_root_ready_mods) >>
-     simp[] >> strip_tac >>
-     fs[stmt_exprs_ok_def, alloc_limits_stmt_def, target_in_immutables_root]) >>
-  simp[target_pre_mods_def] >>
-  drule_all_then (assume_tac o cj 1) supported_stmts_main_calls_mods >>
-  `EVERY (source_body_call_supported cx) (int_calls_stmt (Append t e))` by
-    (first_assum (drule_then drule) >> simp[]) >>
-  drule_then assume_tac supported_stmt_body_safe >>
-  drule_then assume_tac contract_inv_cenv_modules >>
-  drule_then assume_tac contract_inv_type_env >>
-  suspend "indices"
+  rpt conj_tac
+  >- first_assum ACCEPT_TAC
+  >- (drule_all_then (assume_tac o cj 1) supported_stmts_main_calls_mods >>
+      `EVERY (source_body_call_supported cx) (int_calls_stmt (Append t e))` by
+        (first_assum (drule_then drule) >> simp[]) >>
+      drule_then assume_tac supported_stmt_body_safe >>
+      drule_then assume_tac contract_inv_cenv_modules >>
+      drule_then assume_tac contract_inv_type_env >>
+      suspend "indices") >>
+  mp_tac (Q.INST [`s` |-> `Append t e`, `bt` |-> `t`]
+    place_write_immutable_root_ready_mods) >> simp[]
 QED
 
 Resume append_main_target_pre[indices]:
@@ -82,4 +84,5 @@ Resume append_main_target_pre[indices]:
   fs[supported_stmt_expr_exists_def] >>
   metis_tac[call_evaluation_safe_append_left]
 QED
+
 Finalise append_main_target_pre

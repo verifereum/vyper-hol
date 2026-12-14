@@ -395,6 +395,9 @@ Theorem ifexp_widened_call_arm_step_full:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
     ?v z G' tn'.
+      ((!off len. off + len <= lo ==>
+         mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
+       (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
       read_result cx tv ee = (INL v, ee) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
          gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
@@ -588,7 +591,8 @@ Theorem ifexp_widened_call_arm_step_full:
             eval_operand op z' = SOME w ==>
             type_memory_size rt = 0 \/
             w2n w + type_memory_size rt <= z'.vs_alloca_next) /\
-    ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf
+    ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf /\
+    ctor_immutable_kept lo [] cenv cx z tn z' tf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `!ty e sa vv sm sb op sc es ee s0 s tv rty G tn Gi ti st0.
@@ -1107,6 +1111,39 @@ Proof
      qpat_assum `ci_mono sk sl` mp_tac >>
      qpat_assum `ci_mono sl sb` mp_tac >>
      simp[NoAsms,ci_mono_def] >> decide_tac) >>
+  `ctor_immutable_kept lo [] cenv cx z tn t' tnf` by
+    (`lo <= w2n w` by
+       (qpat_assum `allocas_from lo z'` mp_tac >>
+        qpat_assum `FLOOKUP z'.vs_allocas sm.cs_next_id = _` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >> simp[allocas_from_def] >> metis_tac[]) >>
+     simp[NoAsms,ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+     conj_tac >-
+       (qpat_assum `typed_copy_state_frame sl (w2n w) _ z' t'`
+          (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def,typed_copy_frame_def]) >>
+        `off + type_memory_size itv <= w2n w` by decide_tac >>
+        `mem_bytes_at off (type_memory_size itv) t'.vs_memory =
+          mem_bytes_at off (type_memory_size itv) z'.vs_memory` by
+          (first_assum irule >> simp[]) >>
+        asm_rewrite_tac [] >>
+        qpat_assum `!a len. a + len <= lo ==>
+          mem_bytes_at a len z'.vs_memory = mem_bytes_at a len zk.vs_memory`
+          (qspecl_then [`off`,`type_memory_size itv`] mp_tac) >>
+        simp[Abbr `zk`]) >>
+     rpt strip_tac >>
+     `i < lo /\ i < z.vs_alloca_next /\ ~(w2n w <= i)` by decide_tac >>
+     `i IN tn'.t_mem` by
+       (qpat_assum `!i. ~(_ <= i /\ i < _) ==> (i IN tnf.t_mem <=> _)`
+          (qspec_then `i` mp_tac) >>
+        impl_tac >- decide_tac >>
+        disch_then (fn th => pure_once_rewrite_tac [GSYM th]) >>
+        first_assum ACCEPT_TAC) >>
+     `i IN (step_taint ai z za tn).t_mem` by
+       (qpat_assum `!i. i < lo /\ i IN tn'.t_mem ==> _` irule >> simp[]) >>
+     qpat_assum `!i. i < z.vs_alloca_next ==> (i IN (step_taint ai z za tn).t_mem <=> _)`
+       (qspec_then `i` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (fn th => pure_once_rewrite_tac [GSYM th]) >>
+     first_assum ACCEPT_TAC) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     expr_post H ctx func cenv cx (IfExp t c a b) es1 sa sb u ee v (Var p) t' /\
     vv_at cenv cx t sa sb ee tva (LocatedValue t (mk_ptr (Var p) LocMemory)) t' /\

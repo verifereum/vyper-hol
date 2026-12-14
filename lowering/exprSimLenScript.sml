@@ -387,39 +387,19 @@ Theorem immutable_holds_memory[local]:
             read_result cx tv es = (INL v, es) /\
             val_in_memory tvt v (w2n w) s.vs_memory
 Proof
-  rw[immutable_holds_def, stmt_state_rel_def, state_rel_def,
-     immutables_rel_def] >>
-  gvs[] >-
-    (qpat_assum `!name tv v byte_offset. _`
-       (drule_all_then strip_assume_tac) >>
-     gvs[sub_layout_def] >>
-     qpat_assum `!b mem. _`
-       (qspecl_then [`off`,`s.vs_memory`] mp_tac) >>
-     (impl_tac >- first_assum ACCEPT_TAC) >>
-     strip_tac >>
-     `off + k < dimword (:256)` by DECIDE_TAC >>
-     gvs[arithmeticTheory.ADD_COMM] >>
-     metis_tac[sub_layout_def, arithmeticTheory.ADD_COMM]) >-
-    (qpat_x_assum `IS_SOME (ALOOKUP cenv.ce_modules src)`
-       (mp_tac o REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
-     strip_tac >>
-     qpat_assum
-       `!src tops. ALOOKUP cenv.ce_modules src = SOME tops ==>
-          !name tv v byte_offset. _`
-       (qspecl_then [`src`,`x`]
-          (drule_then strip_assume_tac)) >>
-     qpat_assum
-       `!name tv v byte_offset.
-          FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc byte_offset) /\ _ ==> _`
-       (drule_all_then strip_assume_tac) >>
-     gvs[sub_layout_def] >>
-     qpat_assum `!b mem. _`
-       (qspecl_then [`off`,`s.vs_memory`] mp_tac) >>
-     (impl_tac >- first_assum ACCEPT_TAC) >>
-     strip_tac >>
-     `off + k < dimword (:256)` by DECIDE_TAC >>
-     gvs[arithmeticTheory.ADD_COMM] >>
-     metis_tac[sub_layout_def, arithmeticTheory.ADD_COMM])
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `immutable_holds _ _ _ _ _ _ _` mp_tac >>
+  simp[immutable_holds_def] >>
+  disch_then (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  rename1 `FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off)` >>
+  rename1 `w = n2w (k + off)` >>
+  rename1 `evaluate_type (get_tenv cx) t = SOME tvt` >>
+  rename1 `read_result cx tv es = (INL v,es)` >>
+  `immutable_holds cenv cx t (Value v) w es s` by
+    (simp[immutable_holds_def, read_result_def, return_def] >>
+     first_assum (irule_at Any) >>
+     qexistsl_tac [`off`, `k`] >> gvs[]) >>
+  drule_all exprSimCopyTheory.immutable_holds_memory >> simp[]
 QED
 
 Theorem vv_holds_len_header:

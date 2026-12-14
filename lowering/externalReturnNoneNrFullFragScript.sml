@@ -42,7 +42,7 @@ Theorem return_selected_none_nr_frag_full:
         (INL v', finalize_pending_deletions
           (abstract_machine_from_state am.sources am.exports am.layouts ee'),
          ee'.requests) r)
-    ce (stmt_env ce lctx ret (Return NONE))
+    ce (bodyPtrDefs$stmts_accesses ce.ce_modules [Return NONE]) (stmt_env ce lctx ret (Return NONE))
     (stmt_env (gas_shadow_env T ce) lctx ret (Return NONE))
     (eval_stmt cx (Return NONE)) es
 Proof

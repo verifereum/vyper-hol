@@ -54,7 +54,8 @@ Proof
   qpat_assum `!H. valid_horizon _ _ H _ ==> _` (qspec_then `H` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >> disch_then strip_assume_tac >>
   simp[mk_ptr_def, eval_operand_def, op_taint_def, op_prov_def,
-       ghost_kept_at_refl, stmt_state_rel_start_gas_obs] >>
+       ghost_kept_at_refl, bodyPtrDefsTheory.ctor_immutable_kept_def,
+       stmt_state_rel_start_gas_obs] >>
   conj_tac
   >- (qpat_assum `storage_well_formed_on cx es _` mp_tac >>
       simp[NoAsms, storage_well_formed_on_def, boolTheory.FORALL_BOOL,

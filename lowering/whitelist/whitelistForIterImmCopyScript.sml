@@ -324,7 +324,14 @@ Theorem immutable_iter_element_ready:
   val_wf (ArrayTV etv bd) (ArrayV av) /\
   value_has_type (ArrayTV etv bd) (ArrayV av) /\
   well_formed_type_value (ArrayTV etv bd) /\
-  vs = array_elements (ArrayTV etv bd) av /\ i < LENGTH vs ==>
+  vs = array_elements (ArrayTV etv bd) av /\ i < LENGTH vs /\
+  (~immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT et bd) r w es s ==>
+    !base.
+      (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+        SOME base ==>
+      w2n (base + w) +
+      ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * type_memory_size etv) <
+        dimword (:256)) ==>
   immutable_holds cenv cx et (Value (EL i vs))
     (w + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) +
               i * type_memory_size etv)) es s /\

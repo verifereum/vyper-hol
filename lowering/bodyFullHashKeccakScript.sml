@@ -13,6 +13,20 @@ Ancestors
   gasOutcomeFullBindMods gasExemptCertMods bodyFullWordNotSource exprBodyPreProps
   bodyFullBopOperandEntry bodySimStmtFacts exprSimAbiDecodeCompose
 
+Theorem keccak_immutable_kept[local]:
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 s tn /\
+  ctor_immutable_kept lo [] cenv cx s tn t tf ==>
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Builtin ann Keccak256 [e]))
+    cenv cx s0 tn0 (t with vs_inst_idx := i) tf
+Proof
+  strip_tac >> drule_all ctor_immutable_kept_append >>
+  simp[NoAsms, ctor_immutable_kept_def, vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperSubscriptOverlapTheory.risky_builtin_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def]
+QED
+
 Theorem keccak_vv_sim_full:
   !DF lo d ctx shadow_ctx PG func shadow_func cenv cx env ty ann e es.
     expr_body_pre_mods mods cenv cx env (Builtin ann Keccak256 [e]) es /\
@@ -266,7 +280,8 @@ Resume keccak_vv_sim_full[string]:
      drule_all hash_ghost_kept_wb_trans >> simp[]) >>
   gvs[] >>
   `stmt_state_rel H ctx func cenv cx mid t` by metis_tac[] >>
-  drule stmt_state_rel_allocas_below_fmp >> simp[]
+  drule stmt_state_rel_allocas_below_fmp >> simp[] >> strip_tac >>
+  irule keccak_immutable_kept >> qexistsl_tac [`s`,`tn1`] >> simp[]
 QED
 
 Resume keccak_vv_sim_full[fixed]:
@@ -364,7 +379,12 @@ Resume keccak_vv_sim_full[fixed]:
   gvs[vyperStateTheory.read_result_def, vyperStateTheory.return_def,
     ghost_inv_at_inst_idx] >>
   `stmt_state_rel H ctx func cenv cx mid u` by metis_tac[] >>
-  drule stmt_state_rel_allocas_below_fmp >> simp[]
+  drule stmt_state_rel_allocas_below_fmp >> simp[] >> strip_tac >>
+  irule keccak_immutable_kept >> qexistsl_tac [`s`,`tn1`] >> simp[] >>
+  simp[NoAsms, ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+  conj_tac >- (first_assum irule >> decide_tac) >>
+  rpt strip_tac >> qpat_assum `!i. i < lo /\ i IN tnf.t_mem ==> _` irule >>
+  simp[] >> decide_tac
 QED
 
 Resume keccak_vv_sim_full[dynamic]:
@@ -472,7 +492,8 @@ Resume keccak_vv_sim_full[dynamic]:
      drule_all hash_ghost_kept_wb_trans >> simp[]) >>
   gvs[] >>
   `stmt_state_rel H ctx func cenv cx mid t` by metis_tac[] >>
-  drule stmt_state_rel_allocas_below_fmp >> simp[]
+  drule stmt_state_rel_allocas_below_fmp >> simp[] >> strip_tac >>
+  irule keccak_immutable_kept >> qexistsl_tac [`s`,`tn1`] >> simp[]
 QED
 
 Finalise keccak_vv_sim_full

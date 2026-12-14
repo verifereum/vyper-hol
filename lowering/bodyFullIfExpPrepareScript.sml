@@ -341,7 +341,7 @@ fun ifexp_post_layout_tac bounds =
      type_memory_bytes cenv (post_value_type cenv e) = type_memory_size rt /\
      type_memory_size rt < 2 ** 64` by bounds;
 
-Theorem ifexp_selected_arm_step_full:
+Theorem ifexp_selected_arm_step_full_kept:
   compile_expr cenv ty e sa = (vv,sm) /\
   (is_word_type (post_value_type cenv e) ==> is_word_type (expr_type e)) /\
   compile_ifexp_arm cenv t (lowered_value_type cenv e) vv sm = (op,sb) /\
@@ -444,7 +444,8 @@ Theorem ifexp_selected_arm_step_full:
             eval_operand op z' = SOME w ==>
             type_memory_size rt = 0 \/
             w2n w + type_memory_size rt <= z'.vs_alloca_next) /\
-    ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf
+    ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf /\
+    ctor_immutable_kept lo [] cenv cx z tn z' tf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `(post_value_type cenv e = t /\ _) \/ _`
@@ -460,7 +461,17 @@ Proof
   suspend "nocopy"
 QED
 
-Resume ifexp_selected_arm_step_full[nocopy]:
+val ifexp_unwrap_kept_tac =
+  simp[NoAsms,ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+  conj_tac >-
+    (qpat_assum `!off len. off + len <= lo ==> mem_bytes_at off len _ = _`
+       irule >> first_assum ACCEPT_TAC) >>
+  rpt strip_tac >>
+  qpat_assum `!i. i < lo /\ i IN _.t_mem ==> i IN _.t_mem` irule >>
+  conj_tac >- decide_tac >>
+  first_assum ACCEPT_TAC;
+
+Resume ifexp_selected_arm_step_full_kept[nocopy]:
   markerLib.RESUME_TAC >>
   `expr_type e = t` by
     (Cases_on `is_word_type t` >> metis_tac[post_value_type_word]) >>
@@ -475,8 +486,9 @@ Resume ifexp_selected_arm_step_full[nocopy]:
   `evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rty` by metis_tac[] >>
   `!v. read_result cx tva ee = (INL v,ee) ==> value_has_type rty v` by metis_tac[] >>
   `sm.cs_next_var <= sm.cs_next_var /\ sm.cs_next_id <= sm.cs_next_id` by simp[] >>
-  drule_all unwrap_value_origin_ptr >>
+  drule_all unwrap_value_origin_ptr_lo_frame >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
+  `ctor_immutable_kept lo [] cenv cx z tn z' tn'` by ifexp_unwrap_kept_tac >>
   `z'.vs_labels = z.vs_labels` by
     (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
@@ -537,7 +549,7 @@ Resume ifexp_selected_arm_step_full[nocopy]:
   simp[same_memory_layout_def] >> rpt strip_tac >> metis_tac[]
 QED
 
-Resume ifexp_selected_arm_step_full[physical]:
+Resume ifexp_selected_arm_step_full_kept[physical]:
   markerLib.RESUME_TAC >>
   qpat_x_assum `?stv. evaluate_type _ (lowered_value_type cenv e) = SOME stv`
     (qx_choose_then `stv` assume_tac) >>
@@ -549,8 +561,9 @@ Resume ifexp_selected_arm_step_full[physical]:
   `!v. read_result cx tva ee = (INL v,ee) ==> value_has_type stv v` by metis_tac[] >>
   `vv_store_bound cx (post_value_type cenv e) (lowered_value_type cenv e) ee tva vv z` by metis_tac[] >>
   `sm.cs_next_var <= sm.cs_next_var /\ sm.cs_next_id <= sm.cs_next_id` by simp[] >>
-  drule_all unwrap_value_origin_ptr >>
+  drule_all unwrap_value_origin_ptr_lo_frame >>
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
+  `ctor_immutable_kept lo [] cenv cx z tn z' tn'` by ifexp_unwrap_kept_tac >>
   `~is_word_type (post_value_type cenv e)` by
     metis_tac[typedMemoryCopyTheory.return_source_word_widens_eq] >>
   `~expr_has_effect (IfExp t c a b) ==> ~expr_has_effect e` by
@@ -584,7 +597,7 @@ Resume ifexp_selected_arm_step_full[physical]:
   simp[] >> metis_tac[]
 QED
 
-Resume ifexp_selected_arm_step_full[nocopyown]:
+Resume ifexp_selected_arm_step_full_kept[nocopyown]:
   markerLib.RESUME_TAC >>
   `v' = v` by metis_tac[ifexp_conditional_value_eq] >>
   qpat_x_assum `v' = v` SUBST_ALL_TAC >>
@@ -634,7 +647,7 @@ Resume ifexp_selected_arm_step_full[nocopyown]:
   qexists `sm` >> simp[])
 QED
 
-Resume ifexp_selected_arm_step_full[widened]:
+Resume ifexp_selected_arm_step_full_kept[widened]:
   markerLib.RESUME_TAC >>
   qpat_x_assum `?stv. evaluate_type _ (lowered_value_type cenv e) = SOME stv`
     (qx_choose_then `stv` assume_tac) >>
@@ -643,7 +656,7 @@ Resume ifexp_selected_arm_step_full[widened]:
       impl_tac
       >- (rpt conj_tac >>
       FIRST_PROVE [(rpt gen_tac >> strip_tac >>
-                    drule_all unwrap_value_origin_ptr >>
+                    drule_all unwrap_value_origin_ptr_lo_frame >>
                     disch_then (qspecl_then [`explicit`,`PG`]
                       (qx_choosel_then [`readval`,`endstate`,`endG`,`endtn`] strip_assume_tac)) >>
                     qexistsl [`readval`,`endstate`,`endG`,`endtn`] >> simp[] >> NO_TAC),
@@ -679,7 +692,7 @@ Resume ifexp_selected_arm_step_full[widened]:
       qexists `sm` >> simp[])
 QED
 
-Resume ifexp_selected_arm_step_full[bytes]:
+Resume ifexp_selected_arm_step_full_kept[bytes]:
   markerLib.RESUME_TAC >>
   qpat_x_assum `?ptv. evaluate_type _ (post_value_type cenv e) = SOME ptv`
     (qx_choose_then `ptv` assume_tac) >>
@@ -688,7 +701,7 @@ Resume ifexp_selected_arm_step_full[bytes]:
       mp_tac (Q.INST [`ptv` |-> `ptv`] ifexp_widen_arm_step_full) >>
       impl_tac >- (rpt conj_tac >>
       FIRST [(rpt gen_tac >> strip_tac >>
-              drule_all unwrap_value_origin_ptr >>
+              drule_all unwrap_value_origin_ptr_lo_frame >>
               disch_then (qspecl_then [`explicit`,`PG`]
                 (qx_choosel_then [`readval`,`endstate`,`endG`,`endtn`] strip_assume_tac)) >>
               qexistsl [`readval`,`endstate`,`endG`,`endtn`] >> simp[] >> NO_TAC),
@@ -708,7 +721,7 @@ Resume ifexp_selected_arm_step_full[bytes]:
       Cases_on `expr_type e = t` >> simp[] >> metis_tac[ifexp_vv_at_conditional]
 QED
 
-Resume ifexp_selected_arm_step_full[bytes_nocopy]:
+Resume ifexp_selected_arm_step_full_kept[bytes_nocopy]:
   markerLib.RESUME_TAC >>
   qpat_x_assum `?ptv. evaluate_type _ (post_value_type cenv e) = SOME ptv`
     (qx_choose_then `ptv` assume_tac) >>
@@ -724,8 +737,9 @@ Resume ifexp_selected_arm_step_full[bytes_nocopy]:
   ifexp_post_layout_tac (metis_tac[optionTheory.SOME_11]) >>
   `!v. read_result cx tva ee = (INL v,ee) ==> value_has_type ptv v` by metis_tac[] >>
   `sm.cs_next_var <= sm.cs_next_var /\ sm.cs_next_id <= sm.cs_next_id` by simp[] >>
-  drule_all unwrap_value_origin_ptr >>
+  drule_all unwrap_value_origin_ptr_lo_frame >>
   disch_then (qspecl_then [`explicit`,`PG`] strip_assume_tac) >>
+  `ctor_immutable_kept lo [] cenv cx z tn z' tn'` by ifexp_unwrap_kept_tac >>
   `value_has_type ptv v /\ value_has_type rty v` by metis_tac[] >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     expr_post H ctx func cenv cx (IfExp t c a b) es1 sa sb u ee v op z' /\
@@ -763,7 +777,21 @@ Resume ifexp_selected_arm_step_full[bytes_nocopy]:
   simp[]
 QED
 
-Finalise ifexp_selected_arm_step_full
+Finalise ifexp_selected_arm_step_full_kept
+
+Theorem ifexp_selected_arm_step_full:
+  ^(let
+      val (premises, post) = dest_imp (concl ifexp_selected_arm_step_full_kept)
+      val (witnesses, result) = strip_exists post
+      val facts = strip_conj result
+    in
+      mk_imp (premises,
+        list_mk_exists (witnesses, list_mk_conj (List.take (facts, length facts - 1))))
+    end)
+Proof
+  disch_then (strip_assume_tac o MATCH_MP ifexp_selected_arm_step_full_kept) >>
+  qexistsl [`v`,`z'`,`Gz`,`tf`] >> asm_rewrite_tac []
+QED
 
 Theorem ifexp_body_bytestring_evaluates[local]:
   !src dst tenv tv.
@@ -957,6 +985,8 @@ Theorem ifexp_arm_finish_vv_family[local]:
           type_memory_size rt = 0 \/
           w2n w + type_memory_size rt <= u.vs_alloca_next) /\
   ghost_kept_at lo cenv es1 sc G1 tn1 (jump_to lbl tt) G tn /\
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules (IfExp t c a b))
+    cenv cx s0 tn0 u tn /\
   expr_type e = t /\ post_value_type cenv e = t /\
   (!x. not_fresh_at sa x ==> x <> rv) /\
   sa.cs_next_var <= s1.cs_next_var /\ s1.cs_next_var <= sc.cs_next_var /\
@@ -999,9 +1029,9 @@ Theorem ifexp_arm_finish_vv_family[local]:
          else LocatedValue t (((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs))) ee Gz tf z /\
       (!v. tv' = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
         vv_own cenv cx t sa sb ee tv'
-          (LocatedValue t (((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs))) z /\
-        (!t' p. LocatedValue t (((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs)) = LocatedValue t' p ==>
-          p.ptr_location = LocMemory)) /\
+          (LocatedValue t ((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs)) z /\
+        (!t' p. LocatedValue t ((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs) = LocatedValue t' p ==>
+          p.ptr_location = LocMemory \/ (cenv.ce_is_ctor /\ p.ptr_location = LocCode))) /\
       (cenv.ce_is_ctor /\
        vv_location (if is_word_type t then StackValue t (Var rv)
          else LocatedValue t (((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs))) = SOME LocCode ==>
@@ -1018,7 +1048,9 @@ Theorem ifexp_arm_finish_vv_family[local]:
       (!t' p. (if is_word_type t then StackValue t (Var rv)
          else LocatedValue t (((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs))) = LocatedValue t' p /\
          p.ptr_location = LocMemory ==> ptr_buf_ok cenv (IfExp t c a b) p.ptr_operand Gz z) /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 Gz tf)
+      ghost_kept_at lo cenv es sa G0 tn0 s0 Gz tf /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules (IfExp t c a b))
+        cenv cx s0 tn0 z tf)
 Proof
   strip_tac >>
   reverse (Cases_on `?H0. valid_horizon cx st0 H0 tr`)
@@ -1098,6 +1130,13 @@ Proof
     (qpat_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ z`
        (assume_tac o CONJUNCT1 o REWRITE_RULE [vv_post_def]) >>
      drule stmt_state_rel_allocas_below_fmp >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (IfExp t c a b))
+     cenv cx s0 tn0 z tf` by
+    (qpat_assum `z.vs_memory = u.vs_memory` (fn mem =>
+       qpat_assum `tf.t_mem = tn.t_mem` (fn taint =>
+         simp[NoAsms,ctor_immutable_kept_def,mem,taint])) >>
+     qpat_assum `ctor_immutable_kept lo _ cenv cx s0 tn0 u tn`
+       (ACCEPT_TAC o REWRITE_RULE [ctor_immutable_kept_def])) >>
   `eval_operand (Var rv) z = SOME w` by simp[eval_operand_def] >>
   `op_prov Gz (Var rv) = op_prov G op /\ op_taint tf (Var rv) = op_taint tn op` by
     (qpat_assum `!x. not_fresh_at sy x ==> FLOOKUP Gz x = _ /\ _`
@@ -1223,7 +1262,8 @@ Theorem ifexp_vv_full_root_uniform:
           !rt w. evaluate_type (get_tenv cx) t = SOME rt /\
             eval_operand op z' = SOME w ==>
             type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= z'.vs_alloca_next) /\
-        ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf) /\
+        ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf /\
+        ctor_immutable_kept lo [] cenv cx z tn z' tf) /\
   acyclic_struct_metadata cenv.ce_struct_fields /\
   sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx) /\
   (!name fields.
@@ -1491,6 +1531,31 @@ Resume ifexp_vv_full_root_uniform[finish]:
   qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> ?tv v. _`
     (qspec_then `storage_trace_horizon ee.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules c)
+     cenv cx s0 tn0 (jump_to (if sel then tl else el) z) tn1` by
+    (qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules c)
+       cenv cx s0 tn0 z tn1` mp_tac >>
+     simp[NoAsms, ctor_immutable_kept_def, jump_to_def]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (IfExp t c a b))
+     cenv cx s0 tn0 u tnf` by
+    (irule ctor_immutable_kept_accesses_mono >>
+     qexists `expr_accesses cenv.ce_modules c ++
+              expr_accesses cenv.ce_modules (if sel then a else b)` >>
+     reverse conj_tac >-
+       (irule ctor_immutable_kept_append >>
+        qexistsl [`jump_to (if sel then tl else el) z`,`tn1`] >>
+        rpt conj_tac >>
+        asm_rewrite_tac [] >>
+         qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules
+             (if sel then a else b)) cenv cx _ tn1 u tnf` mp_tac >>
+         simp[jump_to_def]) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `sel` >>
+     simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+          vyperSubscriptOverlapTheory.reached_functions_def,
+          vyperSubscriptOverlapTheory.accesses_expr_def,
+          vyperTypeCallGraphTheory.int_calls_expr_def,
+          listTheory.MEM_APPEND, listTheory.MEM_nub, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+     metis_tac[]) >>
   simp[NoAsms, Abbr `finalQ`] >>
   qpat_assum `res = INL tv` (fn th => rewrite_tac[th]) >>
   qpat_assum `vv = _` (fn th => rewrite_tac[th]) >>
@@ -1530,9 +1595,14 @@ Resume ifexp_vv_full_root_uniform[finish]:
     (qpat_assum `MAP FDOM mid.scopes = MAP FDOM es.scopes` (fn same =>
        qpat_assum `MAP FDOM mid.scopes = MAP FDOM ee.scopes`
          (ACCEPT_TAC o TRANS (SYM same)))) >>
-  irule (CONV_RULE (RAND_CONV
-    (SIMP_CONV (srw_ss() ++ numSimps.ARITH_ss) [post_value_type_def, expr_type_def]))
-    ifexp_arm_finish_vv_family) >>
+  `!refs. vv_location (if is_word_type t then StackValue t (Var rv)
+      else LocatedValue t ((mk_ptr (Var rv) LocMemory) with ptr_refs := refs)) <> SOME LocCode` by
+    (gen_tac >> Cases_on `is_word_type t` >> simp[contextTheory.vv_location_def, mk_ptr_def]) >>
+  qpat_assum `!refs. vv_location (if _ then _ else _) <> SOME LocCode` (fn loc =>
+    simp[NoAsms, expr_type_def,loc] >>
+    irule (CONV_RULE (RAND_CONV
+      (SIMP_CONV (srw_ss() ++ numSimps.ARITH_ss) [post_value_type_def,expr_type_def,loc]))
+      ifexp_arm_finish_vv_family)) >>
   simp[] >>
   conj_tac >- metis_tac[] >>
   qexistsl [`G1`,`cop`,`IfExp t c a b`,`mid`,`if sel then tl else el`,

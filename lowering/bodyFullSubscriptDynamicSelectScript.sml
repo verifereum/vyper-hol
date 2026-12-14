@@ -150,6 +150,7 @@ Theorem subscript_dynamic_value_select_refs_full:
   s0.vs_alloca_next <= u.vs_alloca_next /\
   storage_trace_domain cx st0 fin.storage_trace /\ fin.gas_obs = [] /\
   wb_frame ce es fin sa s0 u /\ ghost_kept_at lo ce es sa G0 tn0 s0 G tn /\
+  ctor_immutable_kept lo (expr_accesses ce.ce_modules (Subscript et obj idx)) ce cx s0 tn0 u tn /\
   (~expr_has_effect (Subscript et obj idx) ==> pure_frame ce fn es sa s0 u) /\
   (!H. valid_horizon cx st0 H fin.storage_trace ==>
     stmt_state_rel H ctx fn ce cx fin u /\ storage_well_formed_on cx fin (FST H) /\
@@ -189,7 +190,9 @@ Theorem subscript_dynamic_value_select_refs_full:
        (!t' p'. LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs) = LocatedValue t' p' /\
           p'.ptr_location = LocMemory ==>
           ptr_buf_ok ce (Subscript et obj idx) p'.ptr_operand Gz z) /\
-       ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz)
+       ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz /\
+       ctor_immutable_kept lo (expr_accesses ce.ce_modules (Subscript et obj idx))
+         ce cx s0 tn0 z tnz)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
 Proof
@@ -268,6 +271,17 @@ Proof
   `vv_post hor ctx fn ce cx (Subscript et obj idx) es sa sb s0 fin
      (Value (EL (Num i) vs)) (LocatedValue et (mk_ptr dst LocMemory)) q` by
     (irule vv_post_frame_intro >> gvs[expr_type_def, vv_place_ptr_def, mk_ptr_def]) >>
+  `q.vs_memory = u.vs_memory /\ tm.t_mem = tn.t_mem` by
+    (qpat_assum `array_length_frame _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [array_length_frame_def]) >>
+     qpat_assum `q with <|vs_vars := _; vs_inst_idx := _|> = u`
+       (SUBST1_TAC o SYM) >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses ce.ce_modules (Subscript et obj idx)) ce cx s0 tn0 q tm` by
+    (qpat_assum `q.vs_memory = _` (fn mem =>
+       qpat_assum `tm.t_mem = _` (fn taint =>
+         REWRITE_TAC[ctor_immutable_kept_def, mem, taint])) >>
+     qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 u tn`
+       (ACCEPT_TAC o REWRITE_RULE [ctor_immutable_kept_def])) >>
   `EVERY (\op. IS_SOME (eval_operand op q)) refs` by
     (qpat_assum `array_length_frame sn u G tn q H tm`
        (strip_assume_tac o REWRITE_RULE [array_length_frame_def]) >>
@@ -322,6 +336,7 @@ Theorem subscript_dynamic_value_select_full:
   s0.vs_alloca_next <= u.vs_alloca_next /\
   storage_trace_domain cx st0 fin.storage_trace /\ fin.gas_obs = [] /\
   wb_frame ce es fin sa s0 u /\ ghost_kept_at lo ce es sa G0 tn0 s0 G tn /\
+  ctor_immutable_kept lo (expr_accesses ce.ce_modules (Subscript et obj idx)) ce cx s0 tn0 u tn /\
   (~expr_has_effect (Subscript et obj idx) ==> pure_frame ce fn es sa s0 u) /\
   (!H. valid_horizon cx st0 H fin.storage_trace ==>
     stmt_state_rel H ctx fn ce cx fin u /\ storage_well_formed_on cx fin (FST H) /\
@@ -361,7 +376,9 @@ Theorem subscript_dynamic_value_select_full:
        (!t' p'. LocatedValue et (mk_ptr dst LocMemory) = LocatedValue t' p' /\
           p'.ptr_location = LocMemory ==>
           ptr_buf_ok ce (Subscript et obj idx) p'.ptr_operand Gz z) /\
-       ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz)
+       ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz /\
+       ctor_immutable_kept lo (expr_accesses ce.ce_modules (Subscript et obj idx))
+         ce cx s0 tn0 z tnz)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
 Proof
@@ -454,7 +471,8 @@ Theorem subscript_dynamic_memory_select_full:
        (!t' p'. LocatedValue et (mk_ptr dst LocMemory) = LocatedValue t' p' /\
           p'.ptr_location = LocMemory ==>
           ptr_buf_ok ce (Subscript et obj idx) p'.ptr_operand Gz z) /\
-       ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz)
+       ghost_kept_at lo ce es sa G0 tn0 s0 Gz tnz /\
+       z.vs_memory = u.vs_memory /\ tnz.t_mem = tn.t_mem)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
 Proof

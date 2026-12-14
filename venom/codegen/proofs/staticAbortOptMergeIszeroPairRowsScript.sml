@@ -5,6 +5,7 @@ Ancestors
   staticAbortOptMergeIszeroLayout staticAbortOptMergeIszeroBranchPackage
   asmSplice asmSymBridge asmSymSem asmOptimizer asmDataEnv
   asmSem asmIR stackOpSim pred_set relation list rich_list alist words arithmetic
+  staticAbortTrace
 
 Theorem pair_producer_shape[local]:
   asm_returns_zero_or_one (AsmOp name) /\ static_abort_straight name m ==>
@@ -194,7 +195,7 @@ Theorem merge_iszero_pair_cut_rows_mode:
        | AsmOp name =>
            if name="INVALID" then stop 0
            else if name="REVERT" then stop 2
-           else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+           else if static_abort_terminal_asm_opcode name
                 then cc.cc_static /\ stop (asm_op_arity name)
            else (case ALOOKUP dup_table name of
                    SOME n => n<h /\ next (h+1)
@@ -708,7 +709,7 @@ Resume merge_iszero_pair_cut_rows_mode[flow_bypass]:
      rewrite_tac[asm_returns_zero_or_one_def, MEM_MAP] >>
      disch_then (qx_choose_then `opname` strip_assume_tac) >>
      qexists `opname` >> first_assum ACCEPT_TAC) >>
-  `~MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"] /\
+  `~static_abort_terminal_asm_opcode name /\
    name<>"INVALID" /\ name<>"REVERT" /\ name<>"JUMP" /\ name<>"JUMPI" /\
    ALOOKUP dup_table name=NONE /\ ALOOKUP swap_table name=NONE` by
     (qpat_assum `asm_returns_zero_or_one ins` mp_tac >>
@@ -874,7 +875,7 @@ Resume merge_iszero_pair_cut_rows_mode[rows_edges]:
       >- metis_tac[] >>
       Cases_on `name = "REVERT"` >> pop_assum (fn th => SIMP_TAC bool_ss [th])
       >- metis_tac[] >>
-      Cases_on `MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]` >>
+      Cases_on `static_abort_terminal_asm_opcode name` >>
       pop_assum (fn th => SIMP_TAC bool_ss [th]) >- metis_tac[] >>
       Cases_on `ALOOKUP dup_table name` >>
       pop_assum (fn th => SIMP_TAC bool_ss [th,optionTheory.option_case_def])
@@ -1059,7 +1060,7 @@ Theorem merge_iszero_pair_cut_rows:
        | AsmOp name =>
            if name="INVALID" then stop 0
            else if name="REVERT" then stop 2
-           else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+           else if static_abort_terminal_asm_opcode name
                 then cc.cc_static /\ stop (asm_op_arity name)
            else (case ALOOKUP dup_table name of
                    SOME n => n<h /\ next (h+1)

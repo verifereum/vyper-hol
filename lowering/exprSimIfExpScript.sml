@@ -516,9 +516,10 @@ Proof
     (simp[EVERY_MEM] >> gen_tac >> Cases_on `op` >>
      simp[eval_operand_def] >> metis_tac[]) >>
   `vv_holds cenv cx (post_value_type cenv e) raw vv es' t` by
-    (fs[vv_post_def] >> Cases_on `vv` >>
-     gvs[vv_holds_def, vv_operand_def, expr_val_rel_def, storage_holds_def] >>
-     BasicProvers.every_case_tac >> gvs[] >> metis_tac[immutable_holds_memory_cong]) >>
+    (irule exprSimVVFrameTheory.vv_holds_vars_frame >> qexists_tac `s` >>
+     fs[vv_post_def] >>
+     imp_res_tac stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+     fs[immutable_base_zero_def]) >>
   `!n b len. local_region cenv es'.scopes t n b len <=>
              local_region cenv es'.scopes s n b len` by
     (drule_all ifexp_alloc_local_regions >> simp[]) >>
