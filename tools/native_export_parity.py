@@ -106,9 +106,11 @@ if TYPE_CHECKING:
     from vyper.compiler.settings import OptimizationLevel
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))  # This CLI is also invoked with python -P.
+from contract_checker import check_programs
+
 RUNNER = ROOT / "bytecode/native/bytecode_parity_json.exe"
 SWAPPED_RUNNER = ROOT / "bytecode/native/bytecode_parity_json_pindecode.exe"
-CHECKER = ROOT / "bytecode/native/check_programs.sml"
 KNOWN = ROOT / "bytecode/native/export-known-mismatches.txt"
 # The resolved compiler settings of a deployment at the oracle's profile.
 ORACLE_SETTINGS = {"debug": False, "enable_decimals": True, "evm_version": "prague",
@@ -408,11 +410,7 @@ def check_kind(reason: str) -> str:
 def check_contracts(work: Path, ids: list[str]) -> dict[str, str]:
     """check_contract's verdict on each <id>.json in work, in runtime and
     deploy mode, by the kernel evaluator (check_programs.sml)."""
-    listing = work / "check-list.txt"
-    listing.write_text("".join(f"{(work / i).resolve()}.json\n" for i in ids))
-    result = subprocess.run(["holbuild", "run", str(CHECKER)], cwd=ROOT, capture_output=True,
-                            stdin=subprocess.DEVNULL, text=True,
-                            env={**os.environ, "CHECK_LIST": str(listing.resolve())})
+    result = check_programs(ROOT, [work / f"{fixture}.json" for fixture in ids])
     verdicts = {}
     for line in result.stdout.splitlines():
         tag, _, rest = line.partition(" ")
