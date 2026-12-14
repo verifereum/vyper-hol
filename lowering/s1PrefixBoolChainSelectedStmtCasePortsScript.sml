@@ -525,11 +525,16 @@ Proof
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
       qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >>
       asm_simp_tac bool_ss []) >>
-  reverse (Cases_on `lowered_value_type cenv e = expr_type e`)
-  >- (irule body_assign_tuple_widened_prefix >>
+  reverse (Cases_on `lowered_value_type cenv e = expr_type e /\
+            well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e)`)
+  >- (qpat_assum `~(lowered_value_type cenv e = expr_type e /\ _)`
+        (assume_tac o REWRITE_RULE [DE_MORGAN_THM]) >>
+      irule body_assign_tuple_widened_prefix >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
       qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >>
       asm_simp_tac bool_ss []) >>
+  qpat_x_assum `lowered_value_type cenv e = _ /\ _`
+    (map_every assume_tac o CONJUNCTS) >>
   Cases_on `?ids. gs = MAP (BaseTarget o NameTarget) ids /\ ids <> [] /\
                   EVERY (\id. ?ty. FLOOKUP env.var_types id = SOME ty) ids`
   >- (gvs[] >> drule_all_then assume_tac

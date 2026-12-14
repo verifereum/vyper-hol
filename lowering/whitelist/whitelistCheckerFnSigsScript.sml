@@ -7,7 +7,7 @@
    calls (the call graph is acyclic). *)
 Theory whitelistCheckerFnSigs
 Ancestors
-  list pred_set finite_map vyperAST vyperTypeSystem vyperTypeCallGraph
+  list pred_set finite_map vyperAST vyperTypeSystem vyperTypeCallGraph vyperTypeArgFits
 
 Theorem subscript_base_type_exact_fn_sigs_restrict[local]:
   set (int_calls_expr e) SUBSET ks ==>
@@ -76,9 +76,7 @@ Theorem atarget_accepts_fn_sigs_restrict[local]:
   (atarget_accepts (env with fn_sigs := DRESTRICT env.fn_sigs ks) tgt ty <=>
    atarget_accepts env tgt ty)
 Proof
-  Cases_on `tgt` >> rw[atarget_accepts_def, int_calls_atarget_def]
-  >- (drule (cj 3 well_typed_fn_sigs_restrict) >> simp[]) >>
-  irule well_typed_atarget_fn_sigs_restrict >> simp[int_calls_atarget_def]
+  strip_tac >> simp[atarget_accepts_iff, well_typed_atarget_fn_sigs_restrict]
 QED
 
 Theorem well_typed_iterator_fn_sigs_restrict[local]:

@@ -56,7 +56,7 @@ Proof
             External m n pa df rt fb` by
            (irule check_contract_runtime_function_body_MEM >> simp[] >>
             qexistsl_tac [`"__default__"`,`rr`] >> fs[]) >>
-         gvs[check_function_body_def, LET_THM]) >>
+         Cases_on `df` >> gvs[check_function_body_def, LET_THM]) >>
       gvs[] >> metis_tac[EXISTS_MEM]) >>
   fs[] >> decide_tac
 QED

@@ -1781,16 +1781,21 @@ Proof
   `expr_sim_inv cenv cx env m` by
     (qunabbrev_tac `m` >> drule_all target_subscript_marked_base_inv >> simp[]) >>
   `expr_body_pre cenv cx env e m` by fs[target_pre_def, target_indices_pre_def] >>
+  drule_all exprSimMapKeyTheory.arg_type_fits_hashmap_key >> strip_tac >>
+  `is_bytestring_type (expr_type e)` by simp[] >>
   drule_all target_subscript_literal_key >> strip_tac >>
+  qpat_x_assum `!v. encode_hashmap_key (expr_type e) v = _`
+    (qspec_then `key` assume_tac) >>
+  `h = encode_hashmap_key kt key` by metis_tac[] >>
   `well_formed_vtype (get_tenv cx) mvt` by
     (drule_all target_subscript_pre_result_well_formed >> simp[well_formed_vtype_def]) >>
-  `?pv' out. extend_place cx (HashMapRef tr slot (expr_type e) mvt)
+  `?pv' out. extend_place cx (HashMapRef tr slot kt mvt)
                (ValueSubscript key) m = (INL pv',out)` by
     (Cases_on `mvt` >> gvs[well_formed_vtype_def, well_formed_type_def, optionTheory.IS_SOME_EXISTS]
      >- (drule extend_place_mapping_leaf >> simp[]) >>
      simp[extend_place_nested_mapping]) >>
   `!gs. bind (bind (eval_expr cx e) (read_result cx))
-          (\k. extend_place cx (HashMapRef tr slot (expr_type e) mvt) (ValueSubscript k))
+          (\k. extend_place cx (HashMapRef tr slot kt mvt) (ValueSubscript k))
           (m with gas_obs := gs) = (INL pv',out with gas_obs := gs)` by
     simp[bind_def, target_subscript_extend_gas_obs] >>
   rewrite_tac[gas_outcome_def] >> BETA_TAC >> qexists `[]` >>
@@ -1798,13 +1803,14 @@ Proof
   >- (disj1_tac >> simp[gas_bad_storage_at_def]) >>
   disj2_tac >> disj1_tac >>
   `valid_horizon cx st0 (storage_trace_horizon out.storage_trace) out.storage_trace` by
-    fs[storage_trace_domain_def] >>
+    (qpat_assum `storage_trace_domain cx st0 out.storage_trace`
+       (ACCEPT_TAC o REWRITE_RULE [storage_trace_domain_def])) >>
   `!H. valid_horizon cx st0 H out.storage_trace ==>
        stmt_state_rel H ctx func cenv cx m t /\ storage_well_formed_on cx m (FST H)` by
     (gen_tac >> strip_tac >>
      `valid_horizon cx st0 H m.storage_trace` by
        (irule (INST_TYPE [alpha |-> ``:eval_result``] valid_horizon_frame) >>
-        qexistsl [`extend_place cx (HashMapRef tr slot (expr_type e) mvt) (ValueSubscript key)`,
+        qexistsl [`extend_place cx (HashMapRef tr slot kt mvt) (ValueSubscript key)`,
                   `INL pv'`, `out`] >> simp[storage_trace_frame_extend_place]) >>
      `valid_horizon cx st0 H mid.storage_trace` by fs[Abbr `m`] >>
      qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
@@ -1819,7 +1825,7 @@ Proof
      drule target_subscript_marked_base_nonhalted >> simp[]) >>
   `sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id` by fs[ci_mono_def] >>
   `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var] >>
-  `eval_operand (Lit h) t = SOME (encode_hashmap_key (expr_type e) key)` by
+  `eval_operand (Lit h) t = SOME (encode_hashmap_key kt key)` by
     simp[eval_operand_def] >>
   drule_all (targetSubscriptMappingTheory.target_mapping_counted_suffix_horizons
              |> Q.INST [`keyop` |-> `Lit h`] |> SRULE []) >>

@@ -44,9 +44,21 @@ Proof
   `EVERY (\ty. ty <> NoneT) (MAP SND args)` by
     (gvs[params_ok_def, EVERY_MAP, EVERY_MEM, FORALL_PROD] >>
      metis_tac[assignable_type_not_NoneT]) >>
-  `EVERY (\ty. ty <> NoneT) (MAP expr_type dflts)` by
+  `EVERY (\ty. ty <> NoneT) (MAP SND (DROP (LENGTH args - LENGTH dflts) args))` by
     (simp[MAP_DROP] >> irule EVERY_DROP >> simp[]) >>
-  fs[EVERY_MAP]
+  `!t. arg_type_fits NoneT t ==> t = NoneT` by (Cases >> simp[arg_type_fits_def]) >>
+  simp[EVERY_EL] >> qx_gen_tac `i` >> strip_tac >>
+  qpat_assum `LIST_REL _ (MAP expr_type dflts) _`
+    (strip_assume_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >>
+  `i < LENGTH (MAP SND (DROP (LENGTH args - LENGTH dflts) args))` by fs[] >>
+  CCONTR_TAC >> gvs[] >>
+  qpat_assum `!j. j < LENGTH dflts ==> _`
+    (qspec_then `i` mp_tac) >>
+  simp[EL_MAP] >>
+  qpat_assum `EVERY _ (MAP SND (DROP _ args))`
+    (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+  `i < LENGTH (DROP (LENGTH args - LENGTH dflts) args)` by fs[] >>
+  simp[EL_MAP] >> metis_tac[]
 QED
 
 Triviality defaults_entry_static_fields:

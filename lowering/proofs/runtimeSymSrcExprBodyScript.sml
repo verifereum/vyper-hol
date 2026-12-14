@@ -53,7 +53,7 @@ Proof
   simp[every_state_insts_emit_inst, runtime_sym_labeled_inst]
 QED
 
-Theorem runtime_sym_ifexp_refs[local]:
+Theorem runtime_sym_ifexp_refs:
   runtime_sym_value vv ==>
   EVERY (\op. ~is_label_operand op) (pad_refs (Lit 0w) n (ifexp_arm_refs ce rt aty vv))
 Proof
@@ -64,7 +64,7 @@ Proof
   IF_CASES_TAC >> simp[EVERY_APPEND, rich_listTheory.EVERY_REPLICATE, is_label_operand_def]
 QED
 
-Theorem runtime_sym_result_refs[local]:
+Theorem runtime_sym_result_refs:
   !xs vs. EVERY (\op. ~is_label_operand op) xs ==>
     EVERY (\op. ~is_label_operand op) (merged_refs xs vs)
 Proof

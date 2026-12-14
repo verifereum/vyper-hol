@@ -238,15 +238,7 @@ Theorem getter_safe_ifexp_raw[local]:
   getter_safe runtime_sym_value (compile_expr_body cfn bfn tfn ce ty (IfExp rt c a b))
 Proof
   strip_tac >> CONV_TAC (RAND_CONV (REWR_CONV (GSYM ETA_AX))) >>
-  `!vv n aty. runtime_sym_value vv ==>
-    EVERY (\op. ~is_label_operand op)
-      (pad_refs (Lit 0w) n (ifexp_arm_refs ce rt aty vv))` by
-    (rpt gen_tac >> Cases_on `is_word_type rt \/ ~same_memory_layout ce aty rt` >>
-     Cases_on `vv` >>
-     simp[pad_refs_def, ifexp_arm_refs_def, runtime_sym_value_def,
-          memory_refs_def, vv_refs_def, vv_location_def, is_label_operand_def] >>
-     rpt IF_CASES_TAC >>
-     simp[EVERY_APPEND, rich_listTheory.EVERY_REPLICATE, is_label_operand_def]) >>
+  assume_tac (GEN_ALL runtimeSymSrcExprBodyTheory.runtime_sym_ifexp_refs) >>
   `!xs ys. EVERY (\op. ~is_label_operand op) ys ==>
     getter_safe (\_. T) (merge_else_edge xs ys)` by
     (Induct >> Cases_on `ys` >> simp[merge_else_edge_def,
@@ -269,10 +261,7 @@ Proof
      rpt strip_tac >> rename1 `merge_then_edge (slot::vs) (op::xs)` >>
      Cases_on `slot` >> simp[merge_then_edge_def, comp_ignore_bind_def] >>
      irule getter_safe_bind >> qexists_tac `\_. T` >> simp[getter_safe_assign]) >>
-  `!xs vs. EVERY (\op. ~is_label_operand op) xs ==>
-    EVERY (\op. ~is_label_operand op) (merged_refs xs vs)` by
-    (Induct >> namedCases_on `vs` ["", "slot rest"] >> simp[merged_refs_def] >>
-     Cases_on `slot` >> gvs[merged_refs_def, is_label_operand_def]) >>
+  assume_tac runtimeSymSrcExprBodyTheory.runtime_sym_result_refs >>
   simp[compile_expr_body_def, expr_type_def] >>
   getter_let_tac `\op. ~is_label_operand op`
     (irule getter_safe_lower_value >> metis_tac[]) >> rpt strip_tac >>

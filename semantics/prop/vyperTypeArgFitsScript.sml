@@ -167,17 +167,49 @@ Proof
   rw[type_widens_to_def] >> metis_tac[arg_type_fits_assignable_type]
 QED
 
+Theorem tuple_target_types[local]:
+  OPT_MMAP (\tgt. case tgt of
+                    BaseTarget bt =>
+                      (case type_place_target env bt of
+                       | SOME (Type ty) => SOME ty
+                       | _ => NONE)
+                  | TupleTarget _ => NONE) tgts = SOME tys <=>
+  EVERY (\tgt. case tgt of BaseTarget _ => T | TupleTarget _ => F) tgts /\
+  LIST_REL (well_typed_atarget env) tgts tys
+Proof
+  qid_spec_tac `tys` >> Induct_on `tgts`
+  >- (Cases >> simp[]) >>
+  Cases_on `tys` >> rpt gen_tac >>
+  rename1 `OPT_MMAP _ (g::tgts) = _` >>
+  Cases_on `g` >>
+  gvs[Once well_typed_atarget_def, well_typed_target_def, AllCaseEqs(),
+      AC CONJ_ASSOC CONJ_COMM]
+QED
+
+Theorem atarget_accepts_iff:
+  atarget_accepts env tgt t <=>
+  ?ty. well_typed_atarget env tgt ty /\ type_widens_to env.type_defs t ty
+Proof
+  Cases_on `tgt`
+  >- (simp[atarget_accepts_def, well_typed_atarget_def, well_typed_target_def] >>
+      rename1 `type_place_target env bt` >>
+      Cases_on `type_place_target env bt` >> simp[] >>
+      rename1 `SOME vt` >> Cases_on `vt` >> simp[]) >>
+  simp[atarget_accepts_def, Once well_typed_atarget_def, PULL_EXISTS, ETA_THM] >>
+  qmatch_goalsub_abbrev_tac `OPT_MMAP f gs` >>
+  `!tys. OPT_MMAP f gs = SOME tys <=>
+    EVERY (\g. case g of BaseTarget _ => T | TupleTarget _ => F) gs /\
+    LIST_REL (well_typed_atarget env) gs tys`
+    by (simp[Abbr`f`] >> MATCH_ACCEPT_TAC (SRULE [ETA_THM] tuple_target_types)) >>
+  CONV_TAC (DEPTH_CONV ETA_CONV) >>
+  Cases_on `OPT_MMAP f gs` >> fs[] >> metis_tac[]
+QED
+
 Theorem atarget_accepts_well_typed_atarget:
   atarget_accepts env tgt t /\ assignable_type env.type_defs t ==>
   ?ty. well_typed_atarget env tgt ty /\ type_widens_to env.type_defs t ty /\
        assignable_type env.type_defs ty
 Proof
-  Cases_on `tgt` >> rw[atarget_accepts_def]
-  >- (Cases_on `type_place_target env b` >> gvs[] >>
-      rename1 `type_place_target env b = SOME pt` >> Cases_on `pt` >> gvs[] >>
-      rename1 `type_place_target env b = SOME (Type tty)` >>
-      qexists_tac `tty` >>
-      simp[well_typed_atarget_def, well_typed_target_def] >>
-      metis_tac[type_widens_to_assignable_type]) >>
-  qexists_tac `t` >> simp[]
+  rw[atarget_accepts_iff] >>
+  metis_tac[type_widens_to_assignable_type]
 QED
