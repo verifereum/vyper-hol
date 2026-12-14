@@ -174,7 +174,10 @@ Resume typed_byte_widths_mutual[calls_places]:
   >- (rpt gen_tac >> strip_tac >>
       simp[well_typed_expr_def, byte_widths_expr_def] >>
       rpt strip_tac >> gvs[AllCaseEqs()] >>
-      rpt (qpat_x_assum `_ /\ _ ==> _` (drule_all_then strip_assume_tac)) >>
+      rpt (qpat_x_assum
+        `(_ /\ (!src id vt. FLOOKUP _ (src,id) = SOME vt ==>
+           well_formed_vtype _ vt)) ==> _`
+        (drule_all_then strip_assume_tac)) >>
       drule_all_then assume_tac
         vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt >>
       asm_rewrite_tac[] >> drule_all_then ACCEPT_TAC vtype_annotation_byte_bits) >>
