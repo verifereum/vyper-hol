@@ -36,7 +36,7 @@ Proof
   simp[o2_same_body_control_def, adopt_return_fmp_def, merge_callee_state_def]
 QED
 
-Theorem o2_bind_outputs_label_update[local]:
+Theorem o2_bind_outputs_label_update:
   bind_outputs outs vals (s with vs_labels := m) =
   OPTION_MAP (\u. u with vs_labels := m) (bind_outputs outs vals s)
 Proof
@@ -380,7 +380,7 @@ Proof
   gvs[jump_to_def]
 QED
 
-Theorem o2_edge_value_operands[local]:
+Theorem o2_edge_value_operands:
   o2_cfg_split_edge P (sr,f) m e (tr,g) n /\
   MEM bb f.fn_blocks /\ MEM i bb.bb_instructions /\
   supply_state_agree f s (t with vs_labels := m) /\ s.vs_labels = m /\ t.vs_labels = n ==>
