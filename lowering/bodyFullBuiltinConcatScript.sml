@@ -377,7 +377,7 @@ Resume concat_sim_full[frames]:
   >- suspend "storebound"
   >~ [`ptr_vv_ok _ _ _ _ _ _ _ _`]
   >- first_assum ACCEPT_TAC
-  >~ [`_ ==> vv_own _ _ _ _ _ _ _ _ _`]
+  >~ [`_ ==> vv_own _ _ _ _ _ _ _ _ _ \/ _`]
   >- (qpat_assum `a = BaseT (BytesT (Dynamic n)) \/ a = BaseT (StringT n)` mp_tac >>
       POP_ASSUM_LIST (K all_tac) >>
       strip_tac >> simp[compileEnvTheory.is_bytestring_type_def])
