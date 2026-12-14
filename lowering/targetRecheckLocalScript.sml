@@ -111,3 +111,80 @@ Proof
   drule_all_then strip_assume_tac vyperPlaceResultTypingTheory.evaluate_subscripts_attribute_ready >>
   metis_tac[vyperPlaceResultTypingTheory.evaluate_subscripts_append]
 QED
+
+Theorem append_recheck_snoc_split:
+  xs ++ [z] = pre ++ y::rest ==>
+  (?tail. xs = pre ++ y::tail) \/ (xs = pre /\ z = y /\ rest = [])
+Proof
+  qid_spec_tac `xs` >> Induct_on `pre` >> Cases_on `xs` >> simp[] >>
+  metis_tac[listTheory.APPEND_ASSOC,listTheory.APPEND]
+QED
+
+(* Track the current memory place as well as the ordered, captured sites.
+ * Only value selectors, not attributes, add a site. *)
+Theorem append_recheck_reference_memory_order:
+  !bt st pv sites mid.
+    eval_target_reference cx bt st = (INL (pv,sites),mid) ==>
+    (!id path p v q.
+       pv = PlaceR (MemoryPlace id path) /\ path = p ++ ValueSubscript v::q ==>
+       MEM (PlaceR (MemoryPlace id p),ValueSubscript v) sites) /\
+    (!pre id path sel rest p v q.
+       sites = pre ++ (PlaceR (MemoryPlace id path),sel)::rest /\
+       path = p ++ ValueSubscript v::q ==>
+       MEM (PlaceR (MemoryPlace id p),ValueSubscript v) pre)
+Proof
+  let
+    fun apply_reference_ih child =
+      qpat_x_assum `!u. base_assignment_target_size u < _ ==> _`
+        (qspec_then child mp_tac) >>
+      simp[NoAsms, expr_size_def] >> strip_tac >>
+      simp[Once evaluate_def, bind_def, pairTheory.UNCURRY, return_def, AllCaseEqs()] >>
+      rpt gen_tac >> strip_tac >> Cases_on `x` >> gvs[] >>
+      qpat_x_assum `!st pv sites mid. _` (drule_then strip_assume_tac)
+    val split_memory_selector =
+      rpt strip_tac >> gvs[] >>
+      drule_then strip_assume_tac bodySimAugPlaceMemoryTheory.aug_place_extend_memory_inversion >>
+      qpat_x_assum `_ ++ ValueSubscript _::_ = _` (assume_tac o SYM) >>
+      drule_then strip_assume_tac append_recheck_snoc_split
+  in
+    measureInduct_on `base_assignment_target_size bt` >> Cases_on `bt`
+    >- simp[evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
+            type_check_def, assert_def, return_def, raise_def, AllCaseEqs()]
+    >- (rename1 `TopLevelNameTarget nsid` >> PairCases_on `nsid` >>
+        simp[evaluate_def, bind_def, return_def, AllCaseEqs()] >>
+        metis_tac[vyperLocalAccessFrameTheory.lookup_global_not_memory])
+    >- (rename1 `SubscriptTarget bt e` >> apply_reference_ih `bt` >> conj_tac
+        >- (split_memory_selector >> gvs[listTheory.MEM_APPEND] >> metis_tac[]) >>
+        rpt strip_tac >>
+        qpat_x_assum `_ ++ [_] = _ ++ [_] ++ _` mp_tac >>
+        pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC,listTheory.APPEND] >>
+        disch_tac >> drule_then strip_assume_tac append_recheck_snoc_split >>
+        gvs[] >> metis_tac[listTheory.APPEND,listTheory.APPEND_ASSOC]) >>
+    rename1 `AttributeTarget bt fld` >> apply_reference_ih `bt` >> conj_tac
+    >- (split_memory_selector >> gvs[] >> metis_tac[]) >>
+    metis_tac[]
+  end
+QED
+
+Theorem target_memory_path_after_argument:
+  eval_target_reference cx t start = (INL (PlaceR (MemoryPlace id path),sites),mid) /\
+  bind (eval_expr cx e) (read_result cx) (mid with gas_obs := gs) = (res,fin) /\
+  (if target_argument_rechecks cx t e then recheck_target_indices cx sites else return ()) fin =
+    (INL (),fin) /\
+  lookup_scopes id mid.scopes = SOME initial /\
+  evaluate_subscripts initial.type initial.value path = INL old /\
+  lookup_scopes id fin.scopes = SOME entry /\
+  value_has_type entry.type entry.value /\ well_formed_type_value entry.type /\
+  subscripts_type entry.type path = SOME tv ==>
+  ?live. evaluate_subscripts entry.type entry.value path = INL live
+Proof
+  strip_tac >>
+  Cases_on `target_argument_rechecks cx t e`
+  >- (`recheck_target_indices cx sites fin = (INL (),fin)` by fs[] >>
+      drule_then strip_assume_tac append_recheck_reference_memory_order >>
+      `!p v q. path = p ++ ValueSubscript v::q ==>
+        MEM (PlaceR (MemoryPlace id p),ValueSubscript v) sites` by metis_tac[] >>
+      drule_all_then ACCEPT_TAC append_recheck_memory_prefix_live) >>
+  drule_all_then assume_tac skipped_target_recheck_local_frame >>
+  gvs[] >> metis_tac[]
+QED
