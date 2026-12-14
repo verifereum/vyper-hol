@@ -77,6 +77,16 @@ Proof
   qexists_tac `t'` >> rewrite_tac[Once arithmeticTheory.ONE, sym_steps_own_def] >> simp[EL_MAP]
 QED
 
+Theorem rename_trampoline_own_agree:
+  p = pre ++ AsmLabel x :: AsmPushLabel y :: AsmOp "JUMP" :: more /\
+  t.sym_base.as_pc = LENGTH pre ==>
+  !i. i <= 3 ==> sym_steps_own p env own i t = sym_steps p env i t
+Proof
+  rpt strip_tac >> irule sym_steps_own_agree_on_window >>
+  qexists_tac `LENGTH pre` >> simp[] >> qx_gen_tac `j` >> strip_tac >>
+  `j = 0 \/ j = 1 \/ j = 2` by decide_tac >> gvs[EL_APPEND_EQN] >> decide_tac
+QED
+
 Theorem rename_prefix_skip_own[local]:
   !pre x y next third more env own t n a.
     (next = AsmLabel y /\ y <> x \/
@@ -115,10 +125,9 @@ Proof
   qpat_x_assum `next = AsmPushLabel y` SUBST_ALL_TAC >>
   qpat_x_assum `third = AsmOp "JUMP"` SUBST_ALL_TAC >>
   `!i. i <= 3 ==> sym_steps_own p env own i t = sym_steps p env i t` by
-    (rpt strip_tac >> irule sym_steps_own_agree_on_window >>
-     qexists_tac `LENGTH pre` >> simp[Abbr `p`] >> rpt strip_tac >>
-     `i' = 0 \/ i' = 1 \/ i' = 2` by decide_tac >>
-     gvs[EL_APPEND_EQN] >> decide_tac) >>
+    (mp_tac (Q.INST [`p` |-> `p`, `pre` |-> `pre`, `x` |-> `x`,
+       `y` |-> `y`, `more` |-> `more`] rename_trampoline_own_agree) >>
+     simp[Abbr `p`]) >>
   Cases_on `n < 3`
   >- (`sym_steps p env n t = SymOK a` by
         (first_x_assum (qspec_then `n` mp_tac) >> simp[]) >>

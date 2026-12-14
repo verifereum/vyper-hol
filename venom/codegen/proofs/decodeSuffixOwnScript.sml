@@ -129,9 +129,7 @@ Resume decode_suffix_frame_step_own[fault]:
   simp[asm_result_sym_def, sym_result_rel_def] >> strip_tac >>
   qexists_tac `n` >> simp[] >>
   fs[venom_asm_terminal_rel_def, revert_state_def, set_returndata_def] >>
-  qpat_assum `sym_obs _ = sym_obs _` (fn th =>
-    map_every (assume_tac o SIMP_RULE (srw_ss()) [sym_obs_def, sym_init_def])
-      [AP_TERM ``asm_state_as_requests`` th, AP_TERM ``asm_state_as_returndata`` th]) >>
+  drule sym_obs_requests_returndata >> simp[sym_init_def] >>
   gvs[]
 QED
 

@@ -5,18 +5,8 @@ Ancestors
   asmSymWithin asmRunBounded asmSymSemWithin asmSpliceOwn
   asmSymForwardOwn asmSymBridge asmSymOwnCode asmSymSem asmWf asmSem
   asmIR stackOpSim list words pred_set arithmetic
-  asmOwnProtectedWithin asmSymModeOwn codegenSymRel asmSplice asmSymOwnStep
+  asmOwnMarkedChunks asmOwnProtectedWithin asmSymModeOwn codegenSymRel asmSplice asmSymOwnStep
   fnPlanPlaceRevertPostamble
-
-Triviality own_steps_ok_prefix:
-  j <= n /\ sym_steps_own p env own n ss = SymOK a ==>
-  ?t. sym_steps_own p env own j ss = SymOK t
-Proof
-  strip_tac >> `j + (n - j) = n` by decide_tac >>
-  qpat_x_assum `sym_steps_own _ _ _ n ss = _` mp_tac >>
-  pop_assum (PURE_ONCE_REWRITE_TAC o single o SYM) >>
-  simp[sym_steps_own_add] >> Cases_on `sym_steps_own p env own j ss` >> simp[]
-QED
 
 Triviality own_steps_prefix_gas_agree:
   asm_static_wf p /\ code_labels_agree p lo /\
@@ -83,10 +73,7 @@ Proof
     asm_run_bounded_own_prefix) >> simp[code_labels_agree_refl] >>
   strip_tac >> simp[] >> gen_tac >> rpt gen_tac >> strip_tac >>
   `?u. sym_steps p env j ss = SymOK u` by
-    (`j + (n - j) = n` by decide_tac >>
-     qpat_x_assum `sym_steps p env n ss = _` mp_tac >>
-     pop_assum (PURE_ONCE_REWRITE_TAC o single o SYM) >>
-     simp[sym_steps_add] >> Cases_on `sym_steps p env j ss` >> simp[]) >>
+    (irule sym_steps_ok_prefix >> qexistsl_tac [`a`, `n`] >> simp[]) >>
   `!code. sym_steps_own p env code j ss = SymOK u` by
     (gen_tac >> mp_tac (Q.INST [`n` |-> `j`, `ss'` |-> `u`, `allow_own` |-> `T`,
       `own` |-> `code`] sym_steps_mode_ok) >> simp[sym_steps_mode_def]) >>
@@ -129,11 +116,7 @@ Triviality own_decode_read_bounded_step:
 Proof
   strip_tac >> `b.as_pc = ss.sym_base.as_pc` by fs[asm_sym_rel_own_def] >>
   `b.as_pc < LENGTH p /\ EL b.as_pc p = own_decode_read_opcode read_size` by simp[] >>
-  `?rest. b.as_stack = own_decode_read_args off read_size ++ rest` by
-    (qpat_x_assum `asm_sym_rel_own _ _ _ _ _ _` mp_tac >>
-     simp[asm_sym_rel_own_def, LIST_REL_SPLIT1] >>
-     Cases_on `read_size` >> simp[own_decode_read_args_def, sval_conc_def] >>
-     metis_tac[]) >>
+  drule_all own_decode_read_concrete_stack >> strip_tac >>
   drule_all own_decode_read_result_reify >>
   disch_then (qx_choosel_then [`w`,`loaded`] strip_assume_tac) >>
   qexistsl_tac [`w`,`loaded`] >> simp[] >> conj_tac
@@ -261,10 +244,8 @@ Proof
   disch_then (qspec_then `j` mp_tac) >>
   simp[] >> disch_then (qx_choose_then `fetch` strip_assume_tac) >>
   `a.sym_base.as_pc = fetch.as_pc` by metis_tac[asm_sym_rel_own_pc] >>
-  `LIST_REL (\sv w. sval_conc (SND (compute_label_offsets q)) sv = SOME w)
-     a.sym_stack fetch.as_stack` by fs[asm_sym_rel_own_def] >>
   `?rest. fetch.as_stack = own_decode_read_args read_off read_size ++ rest` by
-    (Cases_on `read_size` >> gvs[own_decode_read_args_def, LIST_REL_CONS1, sval_conc_def]) >>
+    (irule own_decode_read_concrete_stack >> metis_tac[]) >>
   pop_assum strip_assume_tac >>
   `fetch.as_pc < LENGTH q /\ EL fetch.as_pc q = own_decode_read_opcode read_size` by fs[] >>
   drule_all own_decode_read_result_reify >>

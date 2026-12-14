@@ -16,13 +16,12 @@ Triviality jump_delete_counted:
   asm_static_wf (pre ++ [AsmPushLabel x; AsmOp "JUMP"] ++ AsmLabel x :: rest) ==>
   own_counted_window pre [AsmPushLabel x; AsmOp "JUMP"] [] (AsmLabel x :: rest)
 Proof
-  disch_tac >> match_mp_tac own_counted_window_plain >> rpt gen_tac >> strip_tac >>
-  qexistsl_tac [`2`,`0`] >> simp[] >> conj_tac
-  >- (mp_tac (Q.INST [`u` |-> `u`, `env` |-> `env`, `own` |-> `own`]
-       jump_delete_window_results) >> simp[]) >>
-  mp_tac (Q.INST [`chunk` |-> `[AsmPushLabel x; AsmOp "JUMP"]`,
-    `post` |-> `AsmLabel x :: rest`, `ss` |-> `u`] plain_chunk_prefix_last_jump) >>
-  simp[asm_plain_inst_def, is_data_inst_def]
+  disch_tac >> match_mp_tac own_counted_window_plain >>
+  map_every qx_gen_tac [`env`, `own`, `u`] >> strip_tac >>
+  qpat_assum `asm_static_wf _` (mp_tac o MATCH_MP jump_delete_own_plain_certificate) >>
+  disch_then (qspecl_then [`env`, `own`, `u`] mp_tac) >>
+  simp[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qexistsl_tac [`2`, `0`] >> simp[] >> first_assum ACCEPT_TAC
 QED
 
 Theorem prune_inefficient_jumps_gas_protected:
