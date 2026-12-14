@@ -43,13 +43,6 @@ def root_base(text: str) -> str:
     return prefix + re.split(r"[.\[]", name, 1)[0]
 
 
-def shift_amount(op: str, amount: str) -> str:
-    if amount.isdigit():
-        return str(int(amount) % 257)
-    # Runners built before vyper-hol#2023 take time and memory linear in a left shift's amount.
-    return f"({amount} % 257)" if op.startswith("<<") else amount
-
-
 def is_dynarray(ty: str) -> bool:
     return ty.startswith("DynArray[")
 
@@ -504,7 +497,7 @@ class Program:
             divisor = rng.choice(["1", "3", "7"] + names)
             op = self.int_operator(ty)
             if op in ("<<", ">>"):
-                right = shift_amount(op, self.expr("uint256", env, depth - 1))
+                right = self.expr("uint256", env, depth - 1)
             else:
                 right = divisor if op == "%" else sub()
             return self.int_operation(ty, anchor, right, divisor, op=op)
@@ -628,8 +621,6 @@ class Program:
                     rhs = self.target_rhs(target, env)
                     if op in ("//=", "%=") and rhs == "0":
                         rhs = "1"
-                    if op in ("<<=", ">>="):
-                        rhs = shift_amount(op, rhs)
                     out.append(f"{pad}{target.text} {op} {rhs}")
             elif choice == 3:
                 assignment = self.overlapping_assignment(env, 1)

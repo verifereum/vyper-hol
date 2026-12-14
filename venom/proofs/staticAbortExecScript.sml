@@ -8,12 +8,12 @@ Libs
   stepInstBaseLib
 
 Theorem static_forbidden_no_normal[local]:
-  MEM inst.inst_opcode [SSTORE; TSTORE; LOG] /\ s.vs_call_ctx.cc_static ==>
+  static_abort_terminal_opcode inst.inst_opcode /\ s.vs_call_ctx.cc_static ==>
   step_inst fuel ctx inst s <> OK t /\
   step_inst fuel ctx inst s <> IntRet ret t /\
   step_inst fuel ctx inst s <> Halt t
 Proof
-  strip_tac >> fs[]
+  strip_tac >> fs[static_abort_terminal_opcode_def]
   >- (simp[step_inst_non_invoke] >> with_opcode_clause simp >>
       Cases_on `eval_operands inst.inst_operands s` >>
       gvs[exec_write2_def, AllCaseEqs()] >>
@@ -40,6 +40,7 @@ Theorem static_abort_distance_no_normal[local]:
 Proof
   Induct_on `n`
   >- (rpt gen_tac >> strip_tac >> gvs[] >>
+      drule static_abort_pair_terminal_opcode >> strip_tac >>
       qpat_x_assum `static_abort_pair _ _ _` mp_tac >>
       pure_rewrite_tac[static_abort_pair_def] >> strip_tac >>
       `get_instruction bb s.vs_inst_idx =

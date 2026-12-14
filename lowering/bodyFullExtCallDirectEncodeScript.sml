@@ -90,7 +90,7 @@ Proof
             shared pbase capacity root payload_var dst_offset prefix a v Gv tv`]
     abi_encode_values_execute) >>
   pop_assum (assume_tac o BETA_RULE) >>
-  pop_assum (mp_tac o SIMP_RULE bool_ss [GSYM CONJ_ASSOC]) >>
+  pop_assum (mp_tac o PURE_REWRITE_RULE [GSYM CONJ_ASSOC]) >>
   impl_tac
   >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
       >- simp[pure_frame_refl, wb_frame_refl]
@@ -115,7 +115,9 @@ Proof
             (qpat_assum `ids SUBSET {st.cs_next_id}`
               (ACCEPT_TAC o SIMP_RULE bool_ss [SUBSET_DEF, IN_SING])) >>
           `shared NOTIN ids /\ (!aid. aid IN ids ==> se.cs_next_id <= aid)` by
-            (rpt conj_tac >> rpt strip_tac >> res_tac >> decide_tac) >>
+            (rpt conj_tac >> rpt strip_tac >>
+             qpat_assum `!aid. aid IN ids ==> aid = st.cs_next_id`
+               (drule_then assume_tac) >> decide_tac) >>
           `(pure_frame ce func ee se u' v /\ wb_frame ce ee ee se u' v) /\
             abi_encode_saved_state ctx func ce cx st0 ee DF lo disp se s G tn
               shared pbase capacity root payload_var dst_offset prefix c v Gv tv` by

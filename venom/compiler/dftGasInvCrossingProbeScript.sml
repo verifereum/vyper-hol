@@ -3,6 +3,7 @@ Ancestors
   dftRunRel dftScheduleOrder venomEffects venomInst dftGasInvCallBoundary
   unitShapeDefs unitMemInv venomWf dftGasOracleDefs venomExecSemantics
   contextCodegenRel codegenRel venomExecProofs venomState list pred_set
+  staticAbortDefs
 
 (* Syntactic cases, not the state-dependent nonempty-range predicate. *)
 Definition inv_memory_observation_def:
@@ -85,13 +86,13 @@ Theorem inv_fallible_crossing_classification:
   inv_crossing_candidate x.inst_opcode obs (x.inst_outputs = []) ==>
   opcode_fail_class x.inst_opcode = NoFail /\
   ~dft_swap_runtime_error_opcode x.inst_opcode \/
-  MEM x.inst_opcode [SSTORE; TSTORE; LOG]
+  static_abort_terminal_opcode x.inst_opcode
 Proof
   strip_tac >>
   `Eff_MEMORY NOTIN write_effects x.inst_opcode` by
     metis_tac[inv_memory_writer_cannot_cross] >>
   Cases_on `x.inst_opcode` >>
-  gvs[opcode_fail_class_def, dft_swap_runtime_error_opcode_def,
+  gvs[static_abort_terminal_opcode_def, opcode_fail_class_def, dft_swap_runtime_error_opcode_def,
       is_terminator_def, write_effects_def, all_effects_def] >>
   gvs[inst_shape_ok_def] >>
   gvs[inst_wf_def] >>
@@ -132,17 +133,17 @@ Proof
 QED
 
 Theorem inv_static_class_no_abort:
-  MEM inst.inst_opcode [SSTORE; TSTORE; LOG] /\
+  static_abort_terminal_opcode inst.inst_opcode /\
   ~s.vs_call_ctx.cc_static ==>
   step_inst fuel ctx inst s <> Abort a t
 Proof
-  simp[] >> rpt strip_tac >>
+  simp[static_abort_terminal_opcode_def] >> rpt strip_tac >>
   gvs[step_inst_non_invoke] >>
   gvs[Once step_inst_base_def, AllCaseEqs(), exec_write2_def]
 QED
 
 Theorem inv_oracle_static_class_total:
-  inst_wf inst /\ MEM inst.inst_opcode [SSTORE; TSTORE; LOG] /\
+  inst_wf inst /\ static_abort_terminal_opcode inst.inst_opcode /\
   ~s.vs_call_ctx.cc_static /\
   (!op. MEM op inst.inst_operands ==> ?v. eval_operand op s = SOME v) ==>
   ?t. ev_step orc p d fuel ctx inst s = OK t
@@ -152,7 +153,7 @@ Proof
    ~is_terminator inst.inst_opcode /\
    ~dft_swap_runtime_error_opcode inst.inst_opcode /\
    inst.inst_opcode <> GAS /\ inst.inst_opcode <> INVOKE` by
-    (gvs[opcode_fail_class_def, is_terminator_def,
+    (gvs[static_abort_terminal_opcode_def, opcode_fail_class_def, is_terminator_def,
          dft_swap_runtime_error_opcode_def]) >>
   drule_all dft_swap_canexhalt_operand_defined >>
   disch_then (qspecl_then [`fuel`, `ctx`] mp_tac) >>
