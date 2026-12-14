@@ -539,36 +539,6 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Triviality fmp_decode_prefix_erased:
-  lookup_block lbl fn.fn_blocks = SOME bb /\ split_fmp_entry fn = SOME layout /\
-  n = (if fn_entry_label fn = SOME lbl then
-         LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions)
-       else phi_prefix_length bb.bb_instructions) /\ n <= lo ==>
-  n <= fmp_erased_index bb.bb_instructions lo
-Proof
-  strip_tac >>
-  `?xs ys. bb.bb_instructions = xs ++ ys /\ LENGTH xs = n /\
-           EVERY (\i. i.inst_opcode <> SETFMP) xs` by
-    (Cases_on `fn_entry_label fn = SOME lbl`
-     >- (Cases_on `layout` >> drule_all fmp_control_entry_prefix >> strip_tac >>
-         rename1 `bb.bb_instructions = prefix ++ tail` >>
-         `n = LENGTH prefix` by metis_tac[] >>
-         qexistsl_tac [`prefix`, `tail`] >>
-         asm_rewrite_tac[EVERY_MEM] >> rpt strip_tac >>
-         fs[EVERY_MEM, is_param_opcode_iff] >> res_tac >>
-         qpat_assum `e.inst_opcode = _` (fn th => PURE_REWRITE_TAC [th]) >> simp[]) >>
-     qexistsl_tac [`TAKE n bb.bb_instructions`, `DROP n bb.bb_instructions`] >>
-     fs[venomExecProofsTheory.phi_prefix_length_le, LENGTH_TAKE_EQ, EVERY_EL] >>
-     rpt strip_tac >>
-     `EL n' (TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions) =
-      EL n' bb.bb_instructions` by simp[EL_TAKE] >>
-     `(EL n' bb.bb_instructions).inst_opcode = PHI` by
-       simp[venomExecProofsTheory.phi_prefix_length_el_phi] >> fs[]) >>
-  qpat_x_assum `n = if _ then _ else _` kall_tac >>
-  drule fmpRestoreErasePlanTheory.fmp_erased_index_kept_prefix >>
-  disch_then (qspecl_then [`ys`, `lo`] mp_tac) >>
-  qpat_assum `bb.bb_instructions = _` SUBST1_TAC >> simp[] >> decide_tac
-QED
 
 Triviality fmp_decode_lowered_drop:
   fmp_stage_lowered infos ctx runner fn fn' /\
@@ -920,19 +890,17 @@ Proof
       qpat_assum `Abbrev (ready = _)`
         (fn th => FULL_SIMP_TAC bool_ss [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
       rpt conj_tac >> metis_tac[]) >>
+  `!i. k <= i /\ i <= m ==> pos i = pos k + (i - k)` by
+    (mp_tac readWindowTransportTheory.read_window_kept_offsets >> impl_tac
+     >- (rpt strip_tac >>
+         `i < LENGTH bb.bb_instructions /\
+          (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
+           MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+           metis_tac[readWindowTransportTheory.read_window_opcodes, LESS_IMP_LESS_OR_EQ] >>
+         fs[Abbr `ready`, IgnAsm `pos = _`]) >>
+     disch_then ACCEPT_TAC) >>
   `k <= m` by fs[decodeAbortDefsTheory.read_window_anchored_def] >>
-  `!d. d <= m-k ==> pos (k+d) = pos k + d` by
-    (Induct >- simp[] >> strip_tac >>
-     `d <= m-k /\ k <= k+d /\ k+d <= m` by decide_tac >>
-     `ready (k+d)` by
-       (drule_all (Q.INST [`i` |-> `k+d`] readWindowTransportTheory.read_window_opcodes) >>
-        simp[Abbr `ready`, NoAsms]) >>
-     `pos (SUC (k+d)) = SUC (pos (k+d))` by
-       (qpat_assum `!i. _ ==> _ /\ _ /\ pos (SUC i) = _` (qspec_then `k+d` mp_tac) >>
-        fs[Abbr `ready`, IgnAsm `pos = _`]) >>
-     `k + SUC d = SUC (k+d)` by decide_tac >>
-     pure_rewrite_tac[arithmeticTheory.ADD_CLAUSES] >> metis_tac[arithmeticTheory.ADD_CLAUSES]) >>
-  `k + (m-k) = m` by decide_tac >> metis_tac[arithmeticTheory.LESS_EQ_REFL]
+  metis_tac[LESS_EQ_REFL]
 QED
 
 Triviality fmp_decode_replay_read:

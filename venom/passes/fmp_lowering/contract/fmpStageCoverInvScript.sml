@@ -403,13 +403,8 @@ Theorem fmp_cov_decode_next:
   step_inst fuel C' ti t = OK t2 ==>
   fmp_cov D C C' vs vs' fmp eom stk' fn' (t2 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all decodeStopReachTheory.decode_abort_window >> strip_tac >>
-  drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
-  `ti.inst_opcode <> INVOKE` by first_assum ACCEPT_TAC >>
-  `step_inst_base ti t = OK t2` by fs[step_inst_non_invoke] >>
-  qpat_x_assum `!t2. step_inst_base _ _ = OK t2 ==> _` drule >> strip_tac >>
-  drule decodeAbortDefsTheory.pure_decode_take_prefix >> strip_tac >>
-  `t2.vs_current_bb = t.vs_current_bb` by metis_tac[] >>
+  strip_tac >> drule_all decodeStopReachTheory.decode_abort_prefix_step_ok >> strip_tac >>
+  `t2.vs_current_bb = t.vs_current_bb` by
+    (qpat_assum `t2 = _ with vs_vars := _` (pure_once_rewrite_tac o single) >> simp[]) >>
   rw[fmp_cov_def] >> disj2_tac >> disj2_tac >> qexists_tac `bb'` >> simp[]
 QED

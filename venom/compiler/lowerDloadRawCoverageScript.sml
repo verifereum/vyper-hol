@@ -22,26 +22,11 @@ Triviality ld_decode_abort_next:
   pure_decode_run (DROP (SUC s.vs_inst_idx) bb.bb_instructions)
     (u with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
+  strip_tac >> drule_all decodeStopReachTheory.decode_abort_prefix_step_ok >>
   strip_tac >>
-  Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
-  >- (`decode_read_at fn inst s` by
-        metis_tac[decodeAbortDefsTheory.decode_read_at_lookup] >>
-      drule_all decodeAbortBlockTheory.decode_read_suffix >>
-      disch_then (qspecl_then [`fuel`,`C`] strip_assume_tac) >>
-      gvs[venomStateTheory.update_var_def] >> metis_tac[]) >>
-  `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s` by
-    metis_tac[decodeAbortDefsTheory.decode_abort_prefix_nonread] >>
-  drule_all decodeStopReachTheory.decode_suffix_pure_head >> strip_tac >>
-  `inst.inst_opcode <> INVOKE` by
-    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def] >>
-  `step_inst_base inst s = OK u` by gvs[step_inst_non_invoke] >>
-  `u = s with vs_vars := u.vs_vars` by
-    metis_tac[decodeAbortDefsTheory.decode_window_step_vars] >>
-  qpat_assum `!t. step_inst_base inst s = OK t ==> _`
-    (qspec_then `u` (drule_then assume_tac)) >> simp[] >>
-  qpat_assum `u = s with vs_vars := u.vs_vars`
-    (fn th => once_rewrite_tac[th]) >> simp[]
+  rpt (conj_tac >- (qpat_assum `u = _ with vs_vars := _`
+    (pure_once_rewrite_tac o single) >> simp[])) >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem ld_decode_tail_next:

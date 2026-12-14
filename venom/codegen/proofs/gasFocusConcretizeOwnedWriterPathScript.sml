@@ -6,7 +6,7 @@ Ancestors
   venomPassDispatcher
   gasFocusConcretizeEndpointCut gasFocusChronologicalCut
   concretizePtrPlacementBounds memLocDefs
-  concretizePtrPairedPrefix concretizePtrStructuralTranscript concretizePtrStructuralTrace
+  concretizePtrOwnedReadAudit concretizePtrPairedPrefix concretizePtrStructuralTranscript concretizePtrStructuralTrace
   concretizePtrChronologicalHistory
   concretizePtrHistoricalWriteExclusion concretizePtrOperationalOpcodes
   gasFocusConcretizeHistoricalCut concretizePtrPrefixLedger
@@ -76,14 +76,8 @@ Proof
      drule origin_frame_erasure >> strip_tac >> drule ptr_frame_context_membership >> simp[]) >>
   `all_reachable a.po_fn /\ EVERY fn_defs_reach_uses C.ctx_functions` by
     fs[EVERY_MEM] >>
-  `?n ops v. inst_write_size a.po_inst = SOME n /\ mem_write_ops a.po_inst = SOME ops /\
-    ops.iao_ofst = Var v` by
-    (qpat_x_assum `ptr_ml_can_kill _ _ _ _` mp_tac >>
-     Cases_on `mem_write_ops a.po_inst` >>
-     simp[ptr_ml_can_kill_def, inst_write_op_def, find_base_allocas_opt_def] >>
-     rename1 `mem_write_ops a.po_inst = SOME ops` >>
-     Cases_on `ops.iao_ofst` >> simp[find_base_allocas_def]) >>
-  drule write_ops_operand >> strip_tac >>
+  drule kill_has_variable_write >> strip_tac >>
+  `?n. inst_write_size a.po_inst = SOME n` by metis_tac[ptr_ml_can_kill_def] >>
   `ptr_chrono_step C a (EL (SUC k) h)` by
     (qpat_assum `a = EL k h` SUBST1_TAC >>
      qpat_assum `ptr_chrono_history vs C h endpoint`
@@ -91,9 +85,6 @@ Proof
   drule_all ptr_chrono_ordinary_step_success >> strip_tac >>
   `x NOTIN range_bytes (step_writes a.po_inst a.po_state s')` by
     metis_tac[literal_write_step_ranges] >>
-  `MEM (Var v) a.po_inst.inst_operands` by
-    (qpat_assum `ops.iao_ofst = Var v` (SUBST1_TAC o SYM) >>
-     qpat_assum `MEM ops.iao_ofst a.po_inst.inst_operands` ACCEPT_TAC) >>
   qmatch_asmsub_abbrev_tac `ptr_ml_can_kill (Allocation aid) bp sizes a.po_inst` >>
   `bp = bp_analyze_fuel (concretize_memloc_fuel a.po_fn) (cfg_analyze a.po_fn) a.po_fn` by
     simp[Abbr `bp`] >>
@@ -310,38 +301,18 @@ Resume focus_cut_owned_writer_path[interval]:
      Cases_on `(EL w h).po_inst.inst_opcode = SETFMP` >> simp[] >>
      drule_all (cj 2 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `~is_terminator (EL w h).po_inst.inst_opcode /\
-   (EL w h).po_inst.inst_opcode <> INVOKE` by
-    (qpat_assum `(EL w h).po_inst.inst_opcode <> DRET` mp_tac >>
-     Cases_on `(EL w h).po_inst.inst_opcode` >>
-     simp[is_terminator_def] >>
-     qpat_x_assum `x IN range_bytes _` mp_tac >>
-     qpat_assum `(EL w h).po_inst.inst_opcode = _`
-       (fn th => simp_tac (srw_ss())
-         [th,step_writes_def,source_memory_write_ranges_def,range_bytes_def]) >>
-     qpat_x_assum `DRET <> DRET` mp_tac >> simp[]) >>
+   (EL w h).po_inst.inst_opcode <> INVOKE` by metis_tac[ptr_actual_write_ordinary] >>
   drule ptr_paired_prefix_writes >> strip_tac >>
-  `?rho. MEM (w,q,rho) ws` by
-    (qpat_assum `ptr_paired_writes _ _ _ _ _ _ _ _ _` mp_tac >>
-     pure_rewrite_tac[ptr_paired_writes_def] >> strip_tac >>
-     first_x_assum (qspec_then `q` mp_tac) >> simp[] >> metis_tac[NOT_IN_EMPTY]) >>
-  drule_all ptr_paired_write_event >> simp[ptr_paired_write_def] >> strip_tac >>
+  `range_bytes (step_writes (EL w h).po_inst (EL w h).po_state
+    (EL (SUC w) h).po_state) <> {}` by metis_tac[NOT_IN_EMPTY] >>
+  drule_all ptr_retained_ordinary_write_ledger >> strip_tac >>
   suspend "post_write"
 QED
 
 Resume focus_cut_owned_writer_path[post_write]:
   rename1 `ptr_ledger_write_pair C C' reloc _ _ _ _` >>
-  drule ptr_structural_transcript_ownership >>
-  disch_then (qspec_then `SUC w` mp_tac) >> simp[] >>
-  qabbrev_tac `snap = EL (SUC w) H` >> PairCases_on `snap` >>
-  simp[ptr_snapshot_ownership_def] >> strip_tac >>
-  drule ptr_source_ownership_caches >> strip_tac >>
-  drule_all ptr_source_birth_caches_slices >> strip_tac >>
-  drule ptr_source_birth_caches_activations >> strip_tac >>
-  drule ptr_source_activations_length >> strip_tac >>
-  `ptr_active_alloc_geometry ((EL (SUC w) h).po_state ::
-    MAP (\f. f.cf_state) (EL (SUC w) h).po_stack)` by
-    (`ptr_observation_reachable vs C (EL (SUC w) h)` by metis_tac[] >>
-     fs[ptr_observation_reachable_def] >> metis_tac[ptr_frame_alloc_geometry]) >>
+  drule_all ptr_retained_writer_caches >> strip_tac >>
+  qpat_x_assum `EL (SUC w) H = _` (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
   `d <= LENGTH (EL (SUC w) h).po_stack /\
    FLOOKUP (ptr_owner_view d (EL (SUC w) h)).cf_state.vs_allocas aid = SOME (b,sz)` by simp[] >>
   `reloc x = pa + (x-b)` by
