@@ -24,6 +24,16 @@ Proof
   strip_tac >> Cases >> simp[eval_operand_def, inl_map_operand_def] >> metis_tac[]
 QED
 
+Triviality inl_decode_operand_values:
+  inl_operands_mapped ren i j /\ s.vs_labels = t.vs_labels /\
+  (!v x. lookup_var v s = SOME x ==> lookup_var (ren v) t = SOME x) ==>
+  LIST_REL (\op op'. !x. eval_operand op s = SOME x ==> eval_operand op' t = SOME x)
+    i.inst_operands j.inst_operands
+Proof
+  strip_tac >> fs[inl_operands_mapped_def, LIST_REL_EL_EQN, EL_MAP] >>
+  metis_tac[inl_decode_map_eval]
+QED
+
 Triviality inl_decode_renamed_step:
   (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) /\
   j.inst_opcode = i.inst_opcode /\
@@ -34,18 +44,19 @@ Triviality inl_decode_renamed_step:
   ?t'. step_inst_base j t = OK t' /\ s'.vs_labels = t'.vs_labels /\
        !v x. lookup_var v s' = SOME x ==> lookup_var (ren v) t' = SOME x
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`s` |-> `s`, `t` |-> `t`, `ren` |-> `ren`] inl_decode_map_eval) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_tac >>
-  Cases_on `i.inst_opcode` >>
-  gvs[pure_decode_opcode_def, operand_only_opcode_def, inl_operands_mapped_def] >>
-  with_opcode_clause fs >>
-  gvs[exec_pure2_def, AllCaseEqs(), LET_THM] >>
-  gvs[exec_pure1_def, exec_pure3_def, AllCaseEqs(), LET_THM] >>
-  qpat_x_assum `!op x. eval_operand op s = SOME x ==> _`
-    (fn th => ASSUM_LIST (MAP_EVERY assume_tac o mapfilter (MATCH_MP th))) >>
-  fs[update_var_def, lookup_var_def, FLOOKUP_UPDATE, INJ_DEF] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >> drule_all inl_decode_operand_values >> strip_tac >>
+  `LENGTH j.inst_outputs = LENGTH i.inst_outputs` by simp[] >>
+  `~MEM i.inst_opcode [MLOAD; ILOAD; SHA3]` by
+    gvs[pure_decode_opcode_def, operand_only_opcode_def] >>
+  mp_tac (Q.INST [`i'` |-> `j`, `u` |-> `s`, `u1` |-> `s'`]
+    readWindowTransportTheory.decode_window_step_operand_values) >>
+  impl_tac
+  >- (conj_tac >- metis_tac[listTheory.MEM] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (DISJ_CASES_THEN strip_assume_tac)
+  >- (qexists_tac `t` >> fs[]) >>
+  `r' = r` by metis_tac[] >>
+  gvs[update_var_def, lookup_var_def, FLOOKUP_UPDATE, INJ_DEF] >>
   metis_tac[]
 QED
 
@@ -58,25 +69,28 @@ Triviality inl_decode_renamed_run:
     (!v x. lookup_var v s = SOME x ==> lookup_var (ren v) t = SOME x) ==>
     pure_decode_run ys t
 Proof
-  Induct >- simp[pure_decode_run_def] >>
-  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  fs[LIST_REL_CONS1] >>
-  rename1 `pure_decode_run (i::xs) s` >>
-  rename1 `inl_operands_mapped ren i j` >>
-  qpat_x_assum `pure_decode_run (_::_) _`
-    (DISJ_CASES_TAC o ONCE_REWRITE_RULE [pure_decode_run_def])
-  >- (once_rewrite_tac[pure_decode_run_def] >> disj1_tac >>
-      fs[decode_fault_at_def, inl_operands_mapped_def] >>
-      metis_tac[inl_decode_map_eval]) >>
-  pop_assum (fn th =>
-    assume_tac (CONJUNCT1 th) >>
-    strip_assume_tac (CONJUNCT2 th)) >>
-  drule_all inl_decode_renamed_step >>
-  disch_then (qx_choose_then `next` (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  once_rewrite_tac[pure_decode_run_def] >> disj2_tac >>
-  simp[] >>
-  first_x_assum irule >> simp[] >> qexists_tac `s' with vs_inst_idx := SUC s.vs_inst_idx` >>
-  fs[lookup_var_def]
+
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPEC `\is js s t.
+    LIST_REL (\i j. j.inst_opcode = i.inst_opcode /\ inl_operands_mapped ren i j /\
+                    j.inst_outputs = MAP ren i.inst_outputs) is js /\
+    s.vs_labels = t.vs_labels /\
+    (!v x. lookup_var v s = SOME x ==> lookup_var (ren v) t = SOME x)`
+    (Q.GEN `R` pure_decode_run_rel_transport)) >>
+  BETA_TAC >> impl_tac
+  >- (conj_tac >> rpt gen_tac >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> fs[LIST_REL_CONS1]
+      >- (fs[decode_fault_at_def, inl_operands_mapped_def] >>
+          mp_tac (Q.INST [`s` |-> `s'`, `t` |-> `t'`] inl_decode_map_eval) >>
+          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+          disch_then (qspecl_then [`c`, `0w:256 word`] mp_tac) >>
+          impl_tac >- first_assum ACCEPT_TAC >>
+          disch_then ACCEPT_TAC) >>
+      `?next. step_inst_base j t' = OK next /\ u.vs_labels = next.vs_labels /\
+         !v x. lookup_var v u = SOME x ==> lookup_var (ren v) next = SOME x` by
+        (irule inl_decode_renamed_step >> rpt conj_tac >> metis_tac[]) >>
+      qexists_tac `next` >> fs[lookup_var_def] >> metis_tac[]) >>
+  disch_then (qspecl_then [`xs`, `ys`, `s`, `t`] mp_tac) >> simp[]
 QED
 
 Triviality inl_decode_operand_member:
@@ -294,15 +308,14 @@ Triviality inl_decode_mapped_read_step:
   step_inst_base i s = OK s' ==>
   ?t'. step_inst_base j t = OK t'
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`s` |-> `s`, `t` |-> `t`, `ren` |-> `ren`] inl_decode_map_eval) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_tac >>
-  qpat_x_assum `MEM i.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
-  gvs[step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs(), inl_operands_mapped_def] >>
-  qpat_x_assum `!op x. eval_operand op s = SOME x ==> _`
-    (fn th => ASSUM_LIST (MAP_EVERY assume_tac o mapfilter (MATCH_MP th))) >>
-  simp[]
+  disch_then (map_every assume_tac o CONJUNCTS) >> drule_all inl_decode_operand_values >> strip_tac >>
+  `LENGTH j.inst_outputs = LENGTH i.inst_outputs` by simp[] >>
+  mp_tac (Q.INST [`i'` |-> `j`, `u` |-> `s`, `u1` |-> `s'`]
+    readWindowTransportTheory.decode_window_step_operand_values) >>
+  impl_tac
+  >- (conj_tac >- metis_tac[listTheory.MEM] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  metis_tac[]
 QED
 
 Theorem inl_decode_renamed_read:
@@ -378,16 +391,6 @@ QED
 
 (* An INVOKE endpoint is represented at the instruction that actually halts
    or aborts, since finite_step_invoke_exit propagates the result unchanged. *)
-Triviality inl_decoration_base_exit:
-  decoration_finish C r (JointConfig stk PG G tn fn i s oms om hs h) /\
-  ~s.vs_halted /\ ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) ==>
-  i.inst_opcode <> INVOKE /\ step_inst_base i s = r
-Proof
-  simp[decoration_finish_def, local_pending_def, finite_step_iff] >>
-  rpt strip_tac >> gvs[step_inst_non_invoke] >>
-  metis_tac[step_inst_base_OK_preserves_halted]
-QED
-
 Overload decode_window_opcode[local] =
   ``\op. pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT]``
 
@@ -851,17 +854,17 @@ Proof
        ?c. FLOOKUP sites id = SOME (b,c,z)` by
     (fs[occurrence_env_ok_def] >>
      metis_tac[ld_joint_erasure_lookup, optionTheory.SOME_11]) >>
-  `!w id c. FLOOKUP G w = SOME (b,z) /\ FLOOKUP H w = NONE /\
-      FLOOKUP sites id = SOME (b,c,z) ==> F` by
-    (rpt strip_tac >>
-     `dyn_floor C vs <= b /\ b+z < dimword (:256)` by
-       (fs[occurrence_env_ok_def] >> metis_tac[]) >>
-     `ctx_has_dalloca C` by (Cases_on `ctx_has_dalloca C` >> fs[dyn_floor_def] >> decide_tac) >>
-     fs[ld_dyn_floor_ok_def] >>
-     qpat_assum `!id b c z. FLOOKUP sites id = SOME (b,c,z) ==> _`
-       (drule_then strip_assume_tac) >> decide_tac) >>
-  Cases_on `FLOOKUP H u` >> Cases_on `FLOOKUP H v` >> simp[] >>
-  metis_tac[ld_joint_geometry_positive_source_unique, optionTheory.THE_DEF, pairTheory.FST, pairTheory.SND]
+  `dyn_floor C vs < dimword (:256) ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites X` by
+    (Cases_on `ctx_has_dalloca C` >> fs[dyn_floor_def]) >>
+  qpat_assum `occurrence_env_ok (dyn_floor C vs) B owners H G`
+    (fn env => qpat_assum `ld_joint_geometry sites X lo owners`
+      (fn geometry =>
+        mp_tac (o1LowerDloadJointCompareTheory.ld_decode_positive_occurrence
+          |> (fn th => PART_MATCH (fst o dest_conj o fst o dest_imp) th (concl env))
+          |> (fn th => PART_MATCH (fst o dest_conj o snd o dest_conj o fst o dest_imp)
+                        th (concl geometry))))) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (DISJ_CASES_THEN strip_assume_tac) >> simp[]
 QED
 
 Theorem inl_site_forward_decode_prefix:
@@ -940,34 +943,13 @@ Triviality inl_decode_segment_result:
        decode_abort_prefix_at bb s /\ ~s.vs_halted) ==>
     case q of JointConfig stk PG G tn fn i s oms om hs h => exec_block 0 C bb s = r
 Proof
-  Induct
-  >- (qx_gen_tac `q` >> Cases_on `q` >> simp[joint_segment_def] >>
-      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-      qpat_x_assum `qe = JointConfig _ _ _ _ _ _ _ _ _ _ _` SUBST_ALL_TAC >>
-      drule_all inl_decoration_base_exit >> strip_tac >>
-      `get_instruction bb v.vs_inst_idx = SOME i0` by
-        metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
-      simp[Once exec_block_def, step_inst_non_invoke] >>
-      qpat_assum `(?post. r = Halt post) \/ _` strip_assume_tac >> gvs[]) >>
-  qx_gen_tac `edge` >> PairCases_on `edge` >>
-  qx_gen_tac `q` >> namedCases_on `q` ["stk PG G tn fn i s oms om hs hist"] >>
-  simp[joint_segment_def] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `get_instruction bb s.vs_inst_idx = SOME i` by
-    metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
-  drule_all decode_abort_prefix_step >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `!fuel ret post. step_inst fuel C i s <> IntRet ret post` by
-    (simp[step_inst_non_invoke] >> metis_tac[step_inst_base_no_intret]) >>
-  qhdtm_x_assum `joint_transition`
-    (strip_assume_tac o ONCE_REWRITE_RULE [joint_transition_cases]) >> gvs[] >>
-  rename1 `step_inst fuel C i s = OK post_step` >>
-  `step_inst_base i s = OK post_step` by metis_tac[step_inst_non_invoke] >>
-  `~post_step.vs_halted` by metis_tac[step_inst_base_OK_preserves_halted] >>
-  qpat_x_assum `!fuel ctx t. step_inst fuel ctx i s = OK t ==> _`
-    (qspecl_then [`fuel`, `C`, `post_step`] strip_assume_tac) >> fs[] >>
-  first_x_assum (drule_at (Pat `joint_segment _ _ _ _`)) >>
-  simp[] >> strip_tac >>
-  simp[Once exec_block_def, step_inst_non_invoke]
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `decode_abort_prefix_at bb`]
+    inl_straight_segment_result)) >>
+  impl_tac
+  >- (rpt strip_tac >>
+      drule_all decode_abort_prefix_step >> strip_tac >>
+      metis_tac[step_inst_non_invoke, step_inst_base_no_intret]) >>
+  simp[]
 QED
 
 Theorem inl_site_replay_decode_exit:
