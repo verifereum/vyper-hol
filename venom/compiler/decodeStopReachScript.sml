@@ -317,6 +317,39 @@ Proof
   fs[EVERY_MEM] >> metis_tac[]
 QED
 
+Theorem decode_abort_prefix_step_ok:
+  get_instruction bb s.vs_inst_idx = SOME inst /\ decode_abort_prefix_at bb s /\
+  step_inst fuel ctx inst s = OK t ==>
+  t = s with vs_vars := t.vs_vars /\
+  pure_decode_run (DROP (SUC s.vs_inst_idx) bb.bb_instructions)
+    (t with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >> drule_all decode_abort_window >>
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  `inst.inst_opcode <> INVOKE` by metis_tac[decode_window_opcode_facts, MEM] >>
+  `step_inst_base inst s = OK t` by fs[step_inst_non_invoke] >>
+  conj_tac
+  >- metis_tac[decodeAbortDefsTheory.decode_window_step_vars] >>
+  qpat_assum `!u. step_inst_base inst s = OK u ==> _`
+    (qspec_then `t` (drule_then strip_assume_tac)) >>
+  drule pure_decode_take_prefix >> simp[]
+QED
+
+Theorem decode_window_no_taint_observations:
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
+  pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT ==>
+  (!fuel u. step_inst fuel ctx inst s = OK u ==> u.vs_requests = s.vs_requests) /\
+  (!fuel h. step_inst fuel ctx inst s <> Halt h)
+Proof
+  disch_tac >>
+  `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode` by
+    metis_tac[decode_window_opcode_facts, MEM] >>
+  simp[step_inst_non_invoke] >> conj_tac
+  >- (rpt strip_tac >> drule_all decodeAbortDefsTheory.decode_window_step_vars >>
+      disch_then (pure_once_rewrite_tac o single) >> simp[]) >>
+  metis_tac[opcodeClassTheory.step_inst_base_no_halt]
+QED
+
 Theorem decode_abort_prefix_step:
   get_instruction bb s.vs_inst_idx = SOME inst /\ decode_abort_prefix_at bb s ==>
   ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
@@ -324,25 +357,16 @@ Theorem decode_abort_prefix_step:
     t.vs_current_bb = s.vs_current_bb /\ t.vs_requests = s.vs_requests /\
     decode_abort_prefix_at bb (t with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
-  strip_tac >>
-  drule_all decode_abort_window >>
+  strip_tac >> drule_all decode_abort_window >>
   disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS` by
     metis_tac[decode_window_opcode_facts, MEM] >>
   simp[] >> rpt gen_tac >> strip_tac >>
-  drule_all venomInstPropsTheory.step_preserves_control_flow >> strip_tac >>
-  `t.vs_requests = s.vs_requests` by
-    (`step_inst_base inst s = OK t` by metis_tac[step_inst_non_invoke] >>
-     mp_tac (Q.INST [`inst` |-> `inst`, `s` |-> `s`, `t` |-> `t`]
-       decodeAbortDefsTheory.decode_window_step_vars) >>
-     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-     disch_then (pure_once_rewrite_tac o single) >> simp[]) >>
-  simp[] >>
-  `?m. pure_decode_run (TAKE m (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
-          (t with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (qpat_assum `!t. step_inst_base inst s = OK t ==> _`
-       (qspec_then `t` assume_tac) >> metis_tac[step_inst_non_invoke]) >>
-  drule decodeAbortDefsTheory.pure_decode_take_prefix >> strip_tac >>
+  drule_all decode_abort_prefix_step_ok >> strip_tac >>
+  conj_tac
+  >- (qpat_assum `t = _ with vs_vars := _` (pure_once_rewrite_tac o single) >> simp[]) >>
+  conj_tac
+  >- (qpat_assum `t = _ with vs_vars := _` (pure_once_rewrite_tac o single) >> simp[]) >>
   irule pure_decode_run_abort_prefix_at >> simp[]
 QED
 
