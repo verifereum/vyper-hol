@@ -694,13 +694,13 @@ Theorem no_ctor_late_sue:
     (fn with fn_blocks :=
       [<| bb_label := "__deploy"; bb_instructions :=
         [mk_inst 0 ASSIGN [Lit p] ["%0"];
-         a2; a1; mk_inst 1 CODECOPY [v2; Label "runtime_begin"; v1] [];
-         a4; a3; mk_inst 2 RETURN [v4; v3] []] |>], s4)
+         a1; a2; mk_inst 1 CODECOPY [v2; Label "runtime_begin"; v1] [];
+         a3; a4; mk_inst 2 RETURN [v4; v3] []] |>], s4)
 Proof
   strip_tac >>
   qpat_x_assum `fn = _` SUBST_ALL_TAC >>
   CONV_TAC (computeLib.RESTR_EVAL_CONV [``singleUseExpansionDefs$sue_alloc_assign_supply``]) >>
-  simp[]
+  simp[listTheory.REV_DEF]
 QED
 
 Theorem no_ctor_sue_four_allocations:
@@ -1666,12 +1666,12 @@ Theorem no_ctor_late_sue_concrete:
     (fn with fn_blocks :=
       [<| bb_label := "__deploy"; bb_instructions :=
         [mk_inst 0 ASSIGN [Lit p] ["%0"];
-         mk_inst 4 ASSIGN [Var "%0"] ["formal_var_1"];
          mk_inst 3 ASSIGN [Lit n] ["formal_var_0"];
+         mk_inst 4 ASSIGN [Var "%0"] ["formal_var_1"];
          mk_inst 1 CODECOPY [Var "formal_var_1"; Label "runtime_begin";
                              Var "formal_var_0"] [];
-         mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 5 ASSIGN [Lit n] ["formal_var_2"];
+         mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
          mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>], s')
 Proof
   strip_tac >>
@@ -1781,9 +1781,7 @@ Proof
   `make_ssa_current_fn s fn = (fn,s)` by metis_tac[no_ctor_late_make_ssa] >>
   `simplify_cfg_fn_with_labels fn = (fn,[])` by metis_tac[no_ctor_late_simplify_cfg] >>
   `dft_fn expanded = ordered` by
-    (irule EQ_TRANS >> irule_at Any no_ctor_late_dft >>
-     simp[Abbr `expanded`, venomInstTheory.mk_raw_function_def] >>
-     metis_tac[]) >>
+    (simp[Abbr `expanded`, venomInstTheory.mk_raw_function_def] >> EVAL_TAC) >>
   `cfg_norm_function_supply t ordered = SOME (ordered,[],t)` by
     metis_tac[no_ctor_late_cfg_norm] >>
   drule_all no_ctor_late_fold_with_relabels >> simp[]

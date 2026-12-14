@@ -178,32 +178,39 @@ Theorem sue_frame_recording_step[local]:
     step_inst m C i s = OK u /\ s.vs_requests = t.vs_requests /\
     s.vs_outcomes = t.vs_outcomes /\ u.vs_requests = v.vs_requests
 Proof
-  strip_tac >> drule_all step_inst_request_outcomes >> strip_tac >>
-  `j.inst_opcode <> ASSIGN` by fs[MEM] >>
+  strip_tac >> drule_all step_inst_request_outcomes >>
+  disch_then (assume_tac o CONJUNCT1) >>
+  `j.inst_opcode <> ASSIGN /\ j.inst_opcode <> PHI` by fs[MEM] >>
+  qpat_x_assum `MEM j.inst_opcode _` kall_tac >>
   qpat_x_assum `sue_frame_align _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [sue_frame_align_def]) >>
-  `MEM bb f.fn_blocks` by metis_tac[lookup_block_MEM] >>
-  `!x. MEM (Var x) (EL i bb.bb_instructions).inst_operands ==>
-    MEM x (fn_ir_vars f)` by metis_tac[sue_original_operand_covered, MEM_EL] >>
-  drule_all sue_segments_supply_index_ready >> strip_tac >>
-  drule_all sue_segment_operand_eval >> strip_tac >>
-  `EL j' (EL i segs) = LAST (EL i segs)` by metis_tac[] >>
-  drule_all sue_expand_inst_supply_segment >>
-  disch_then (qx_choosel_then [`copies`, `operands`] strip_assume_tac) >>
-  `j' = LENGTH copies` by
-    (`j' < SUC (LENGTH copies)` by fs[] >>
-     Cases_on `j' < LENGTH copies`
-     >- (`(EL j' copies).inst_opcode = ASSIGN` by fs[EVERY_EL] >>
-         fs[EL_APPEND1]) >>
-     decide_tac) >>
-  `j' = LENGTH (BUTLAST (EL i segs))` by simp[FRONT_APPEND_NOT_NIL] >>
-  `run_insts 0 C' (BUTLAST (EL i segs)) b = OK (sue_idx0 t)` by
-    fs[FRONT_APPEND_NOT_NIL, TAKE_LENGTH_ID] >>
+  drule_all sue_frame_segment_at >> strip_tac >>
+  drule singleUseExpansionBlockSegmentsTheory.sue_block_seg_shape >> strip_tac >>
+  `j' = LENGTH (FRONT (EL i segs))` by
+    (Cases_on `j' < LENGTH (FRONT (EL i segs))`
+     >- (`EL j' (FRONT (EL i segs)) = j` by metis_tac[EL_FRONT, NULL_EQ] >>
+         fs[EVERY_EL] >>
+         qpat_x_assum `!n. n < LENGTH (FRONT _) ==> _` (qspec_then `j'` mp_tac) >>
+         metis_tac[]) >>
+     fs[listTheory.LENGTH_FRONT] >> decide_tac) >>
+  `j = LAST (EL i segs)` by simp[LAST_EL, listTheory.LENGTH_FRONT, PRE_SUB1] >>
+  `(EL i bb.bb_instructions).inst_opcode = j.inst_opcode` by metis_tac[] >>
+  `(EL i bb.bb_instructions).inst_opcode <> PHI` by metis_tac[] >>
+  `MEM (EL i bb.bb_instructions) (fn_insts f)` by
+    metis_tac[lookup_block_MEM, EL_MEM, venomFnInstsProofsTheory.MEM_fn_insts] >>
+  drule_all sue_frame_prefix_values >>
+  disch_then (assume_tac o CONJUNCT1) >>
+  `run_insts 0 C' (FRONT (EL i segs)) b = OK (sue_idx0 t)` by fs[TAKE_LENGTH_ID] >>
   `step_inst fuel C' (LAST (EL i segs)) t = OK v` by metis_tac[] >>
-  drule_all sue_segment_final_ok_back >> strip_tac >>
-  fs[sue_state_rel_def] >>
-  imp_res_tac execution_frame_fields >>
-  qexistsl_tac [`EL i bb.bb_instructions`, `u`, `fuel0`, `w`] >> simp[]
+  drule_all sue_segment_final_ok_back >>
+  disch_then (strip_assume_tac o CONJUNCT2 o CONJUNCT2) >>
+  qexistsl_tac [`EL i bb.bb_instructions`, `u`, `fuel0`, `w`] >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  qpat_assum `sue_state_rel _ u t` (strip_assume_tac o MATCH_MP execution_frame_fields o
+    CONJUNCT1 o PURE_REWRITE_RULE [sue_state_rel_def]) >>
+  qpat_assum `sue_state_rel _ w v` (strip_assume_tac o MATCH_MP execution_frame_fields o
+    CONJUNCT1 o PURE_REWRITE_RULE [sue_state_rel_def]) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem sue_stage_recording_step:

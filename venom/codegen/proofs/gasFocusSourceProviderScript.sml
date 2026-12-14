@@ -2585,9 +2585,9 @@ Proof
       mp_tac (Q.INST [`R` |-> `\op. op <> DLOAD /\ op <> DLOADBYTES`]
         simplify_cfg_fn_with_labels_opcodes) >> simp[]) >>
   drule sue_pass_step_replay >> strip_tac >>
-  fs[EVERY_MEM] >> rpt strip_tac >>
-  drule_all sue_expand_function_supply_label_projection >>
-  strip_tac >> fs[] >> metis_tac[]
+  drule_at (Pat `sue_expand_function_supply _ _ = _`)
+    (Q.INST [`P` |-> `\op. op <> DLOAD /\ op <> DLOADBYTES`]
+      sue_expand_function_supply_opcodes) >> simp[]
 QED
 
 Theorem focus_opt_c7_section_from_image[local]:

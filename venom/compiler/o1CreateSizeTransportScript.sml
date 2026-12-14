@@ -224,26 +224,6 @@ Proof
   metis_tac[]
 QED
 
-Triviality sue_frame_reached_operands:
-  sue_frame_align C C' f g entry j t /\ j.inst_opcode <> ASSIGN ==>
-  ?i s. frame_reach C f entry i s /\ i.inst_opcode = j.inst_opcode /\
-    s.vs_outcomes = t.vs_outcomes /\
-    LIST_REL (\op op'. eval_operand op s = eval_operand op' t)
-      i.inst_operands j.inst_operands
-Proof
-  rewrite_tac[sue_frame_align_def] >> strip_tac >>
-  `MEM bb f.fn_blocks` by metis_tac[lookup_block_MEM] >>
-  `!x. MEM (Var x) (EL i bb.bb_instructions).inst_operands ==>
-     MEM x (fn_ir_vars f)` by metis_tac[sue_original_operand_covered, MEM_EL] >>
-  drule_all sue_segments_supply_index_ready >> strip_tac >>
-  drule_all sue_segment_operand_eval >> strip_tac >> gvs[] >>
-  `u.vs_outcomes = t.vs_outcomes` by
-    fs[sue_state_rel_def, execution_frame_def, venom_state_component_equality] >>
-  qexistsl [`EL u.vs_inst_idx bb.bb_instructions`, `u`] >> simp[] >>
-  irule LIST_REL_mono >>
-  goal_assum (drule_at Any) >> simp[]
-QED
-
 Triviality sue_reached_operands:
   ctx_pass_stage rp (CFP_Simple VP_SingleUseExpansion) view C C' /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
@@ -270,8 +250,25 @@ Proof
   disch_then (qspec_then `source_name` mp_tac) >> simp[optionTheory.OPTREL_def] >> strip_tac >>
   `sue_frame_align C C' g f entry j t` by
     (irule sue_frame_reach_align >> metis_tac[]) >>
-  drule_all sue_frame_reached_operands >>
-  disch_then (qx_choosel_then [`i`, `s`] strip_assume_tac) >>
+  `?i s. frame_reach C g entry i s /\ i.inst_opcode = j.inst_opcode /\
+         s.vs_outcomes = t.vs_outcomes /\
+         LIST_REL (\op op'. eval_operand op s = eval_operand op' t)
+           i.inst_operands j.inst_operands` by
+    (qpat_x_assum `sue_frame_align _ _ _ _ _ _ _` mp_tac >>
+     rw[sue_frame_align_def] >>
+     `MEM bb g.fn_blocks` by metis_tac[lookup_block_MEM] >>
+     `bb_well_formed bb` by fs[wf_function_def] >>
+     `MEM (EL u.vs_inst_idx bb.bb_instructions) (fn_insts g)` by
+       metis_tac[venomFnInstsProofsTheory.MEM_fn_insts, EL_MEM] >>
+     `!v. MEM (Var v) (EL u.vs_inst_idx bb.bb_instructions).inst_operands ==>
+          MEM v (fn_ir_vars g)` by metis_tac[sue_original_operand_covered, EL_MEM] >>
+     drule_all sue_phi_suffix_nonphi >> strip_tac >>
+     drule_all sue_frame_segment_at >> strip_tac >>
+     drule_all sue_joined_segment_operand_eval >> strip_tac >> gvs[] >>
+     `u.vs_outcomes = t.vs_outcomes` by
+       fs[sue_state_rel_def, execution_frame_def, venom_state_component_equality] >>
+     qexistsl [`EL u.vs_inst_idx bb.bb_instructions`, `u`] >> simp[] >>
+     irule LIST_REL_mono >> goal_assum (drule_at Any) >> simp[]) >>
   qexistsl [`g`, `i`, `s`] >> simp[] >>
   metis_tac[frame_reach_raw_reachable]
 QED

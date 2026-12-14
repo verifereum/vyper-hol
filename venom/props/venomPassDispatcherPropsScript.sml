@@ -133,7 +133,6 @@ Proof
   imp_res_tac lower_dload_function_supply_invoke_targets >>
   imp_res_tac make_ssa_current_fn_invoke_targets_subset >>
   imp_res_tac simplify_cfg_fn_with_labels_invoke_subset >>
-  imp_res_tac sue_expand_function_supply_structural >>
   gvs[dft_fn_invoke_subset, strip_dalloca_restores_scan,
       simplify_cfg_fn_with_labels_invoke_subset,
       simplify_cfg_invoke_subset_def,
@@ -144,7 +143,9 @@ Proof
          (FST (simplify_cfg_fn_with_labels fn)) fn` by
         simp[simplify_cfg_fn_with_labels_invoke_subset] >>
       gvs[simplify_cfg_invoke_subset_def,
-          simplify_cfg_fn_invoke_labels_def])
+          simplify_cfg_fn_invoke_labels_def]) >>
+  metis_tac[sue_expand_function_supply_invoke_labels_subset,
+            sue_fn_invoke_labels_eq_scan]
 QED
 
 Theorem execute_configured_fn_pass_o1_suffix_no_raw_fmp_ops:
