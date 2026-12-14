@@ -20,15 +20,14 @@ Theorem scfg_request_cut_frame_rows:
   allocas_from lo t /\
   (ctx_has_dalloca C' ==> allocas_below_fmp t)
 Proof
-  strip_tac >> drule_all scfg_context_trace_live_frame_back_stopped >> strip_tac >>
-  `request_cut k s` by
-    fs[request_cut_def, scfg_data_agree_def, execution_frame_def,
-       venom_state_component_equality] >>
-  `(ptr_state_ok lo G tn f i s \/ decode_stop G tn f s) /\ allocas_from lo s /\
-   (ctx_has_dalloca C ==> allocas_below_fmp s)` by
-    metis_tac[ptr_discipline_rq_upto_def] >>
-  metis_tac[ptr_state_ok_def, scfg_live_position_access_ok, scfg_live_position_trace_taint,
-            scfg_data_agree_allocas]
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `request_cut k`] scfg_context_trace_frame_rows_guarded)) >>
+  impl_tac
+  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      >- (rpt strip_tac >> fs[request_cut_def, scfg_data_agree_def, execution_frame_def,
+                             venom_state_component_equality]) >>
+      metis_tac[ptr_discipline_rq_upto_def]) >>
+  simp[]
 QED
 
 Theorem scfg_request_cut_taint:

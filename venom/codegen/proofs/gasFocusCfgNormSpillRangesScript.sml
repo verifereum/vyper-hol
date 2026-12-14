@@ -37,8 +37,11 @@ Proof
      fs[lowered_mem_fact_def, lowered_mem_ok_def, EVERY_MEM, FORALL_PROD] >>
      rpt strip_tac >> gvs[] >> first_x_assum drule >> decide_tac) >>
   drule generate_context_plan_spill_gap >> strip_tac >>
+  conj_tac
+  >- (irule bounded_inst_mem_reads_disjoint >>
+      qexistsl_tac [`cpl.cp_max_static_eom`, `cpl.cp_initial_fmp`] >>
+      simp[] >> metis_tac[]) >>
   fs[inst_mem_ranges_def, EVERY_APPEND, EVERY_MEM, FORALL_PROD,
-     contextCodegenRelTheory.source_memory_reads_disjoint_def,
      contextCodegenRelTheory.context_source_memory_writes_disjoint_def] >>
   rpt strip_tac >>
   rename1 `MEM (off,len) _` >>

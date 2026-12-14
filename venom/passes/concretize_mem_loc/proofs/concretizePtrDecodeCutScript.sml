@@ -24,7 +24,7 @@ Proof
   `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
    pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT` by
     metis_tac[decode_frame_window] >>
-  gvs[pure_decode_opcode_def, operand_only_opcode_def]
+  metis_tac[decode_window_opcode_facts, MEM]
 QED
 
 Theorem ptr_decode_cursor_prefix:

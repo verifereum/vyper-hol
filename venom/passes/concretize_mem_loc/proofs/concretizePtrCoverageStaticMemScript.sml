@@ -181,17 +181,8 @@ Proof
      qpat_assum `ptr_chrono_history vs0 ctx h a`
        (mp_tac o MATCH_MP ptr_chrono_decode_front) >>
      simp[] >> strip_tac >>
-     `active_inst a.po_fn a.po_inst a.po_state` by
-       (qpat_assum `ptr_chrono_history vs0 ctx h a`
-          (mp_tac o MATCH_MP ptr_chrono_history_reachable) >>
-        simp[ptr_observation_reachable_def] >> strip_tac >>
-        drule concretizePtrOwnerPathTheory.ptr_owner_frame_active >> simp[]) >>
-     drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
-     drule_all decodeStopReachTheory.decode_suffix_pure_head >> strip_tac >>
      qexists_tac `bb` >>
-     gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def, get_instruction_def,
-         decodeAbortDefsTheory.pure_decode_opcode_def,
-         decodeAbortDefsTheory.operand_only_opcode_def]) >>
+     metis_tac[decodeAbortDefsTheory.pure_decode_run_abort_prefix_at]) >>
   drule_all ptr_chrono_decode_abort_successor_fields >> strip_tac >> simp[]
 QED
 

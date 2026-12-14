@@ -556,7 +556,7 @@ Proof
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
   rpt gen_tac >> strip_tac >>
   drule_then (qx_choose_then `ht` strip_assume_tac)
-    concretizeDecodeTargetStopTheory.ptr_while_has_chrono_history >>
+    concretizePtrChronologicalHistoryTheory.ptr_while_has_chrono_history >>
   qabbrev_tac `at = ptr_observe stk PG G tn fn inst s` >>
   `gas_cut n vs at.po_state /\ ~decode_stop at.po_prov at.po_taint at.po_fn at.po_state`
     by simp[Abbr `at`, ptr_observe_def] >>

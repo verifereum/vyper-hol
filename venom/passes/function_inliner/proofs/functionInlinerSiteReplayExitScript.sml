@@ -175,15 +175,12 @@ Proof
      simp[] >> qexists_tac `ren v` >>
      fs[inl_operands_mapped_def, MEM_MAP, inl_decode_operand_member] >>
      metis_tac[]) >>
-  qsuff_tac `!src k p v. anchored_before src k p v ==>
-    src = xs /\ k <= m /\ p <= m /\ MEM (EL k src).inst_opcode [MLOAD; ILOAD; SHA3] ==>
-    anchored_before ys (off + k) (off + p) (ren v)`
-  >- metis_tac[] >>
-  ho_match_mp_tac anchored_before_ind >>
-  rpt conj_tac >> rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_x_assum `src = xs` SUBST_ALL_TAC
-  >- (rename1 `u <= j` >>
+  mp_tac (Q.INST [`xs` |-> `xs`, `ys` |-> `ys`,
+    `ready` |-> `\k p v. k <= m /\ p <= m /\ MEM (EL k xs).inst_opcode [MLOAD; ILOAD; SHA3]`,
+    `pos` |-> `\i. off + i`, `names` |-> `\p. ren`] map_renamed_window_anchors) >>
+  BETA_TAC >> impl_tac
+  >- (conj_tac >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS)
+      >- (rename1 `u <= j` >>
       `j <= m` by decide_tac >>
       `pure_decode_opcode (EL j xs).inst_opcode \/
        MEM (EL j xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` by
@@ -201,12 +198,8 @@ Proof
        MAX (off + u) (off + p) = off + MAX u p` by simp[MIN_DEF, MAX_DEF] >>
       `MIN u p <= MAX u p /\ MAX u p <= m` by fs[MIN_DEF, MAX_DEF] >>
       `~writes_between ys (ren v) (off + MIN u p) (off + MAX u p)` by metis_tac[] >>
-      irule (CONJUNCT1 anchored_before_rules) >>
-      qexistsl_tac [`off + j`, `off + u`] >>
-      asm_rewrite_tac[] >> simp[]) >>
-  irule (CONJUNCT2 anchored_before_rules) >>
-  rename1 `d < MIN k p` >>
-  qexists_tac `off + d` >>
+        qexistsl_tac [`off + j`, `off + u`] >> asm_rewrite_tac[] >> simp[]) >>
+      rename1 `d < MIN k p` >>
   `d < k /\ d < p /\ d <= m /\ SUC d <= p` by (fs[MIN_DEF] >> decide_tac) >>
   `(EL (off + d) ys).inst_opcode = (EL d xs).inst_opcode /\
     inl_operands_mapped ren (EL d xs) (EL (off + d) ys) /\
@@ -214,16 +207,12 @@ Proof
   `MEM (ren v) (EL (off + d) ys).inst_outputs` by (simp[MEM_MAP] >> metis_tac[]) >>
   `~writes_between ys (ren v) (SUC (off + d)) (off + p)` by
     (`SUC (off + d) = off + SUC d` by decide_tac >> metis_tac[]) >>
-  simp[MIN_DEF] >>
-  rpt strip_tac >>
-  `(EL (d + off) ys).inst_operands = MAP (inl_map_operand ren) (EL d xs).inst_operands` by
-    fs[inl_operands_mapped_def] >>
-  qpat_x_assum `MEM (Var w) (EL (d + off) ys).inst_operands` mp_tac >>
-  asm_simp_tac (srw_ss()) [inl_decode_operand_member] >>
-  disch_then (qx_choose_then `u` strip_assume_tac) >>
-  qpat_assum `!v. MEM (Var v) (EL d xs).inst_operands ==> _`
-    (qspec_then `u` mp_tac) >> asm_rewrite_tac[] >>
-  metis_tac[ADD_COMM]
+      simp[MIN_DEF] >> rpt strip_tac >>
+      `(EL (d + off) ys).inst_operands = MAP (inl_map_operand ren) (EL d xs).inst_operands` by
+        fs[inl_operands_mapped_def] >>
+      qpat_x_assum `MEM (Var w') (EL (d + off) ys).inst_operands` mp_tac >>
+      asm_simp_tac (srw_ss()) [inl_decode_operand_member] >> metis_tac[]) >>
+  metis_tac[]
 QED
 
 Triviality inl_decode_renamed_window:
@@ -353,9 +342,9 @@ Proof
     (irule inl_decode_mapped_read_step >> qexistsl_tac [`i`, `ren`, `s`, `s'`] >>
      asm_rewrite_tac[] >> metis_tac[]) >>
   `?x. s' = update_var out x s` by
-    (irule decode_read_step_result >> qexists_tac `i` >> fs[Abbr `i`]) >>
+    (irule decodeAbortDefsTheory.decode_read_step_result >> qexists_tac `i` >> fs[Abbr `i`]) >>
   `?y. t' = update_var (ren out) y t` by
-    (irule decode_read_step_result >> qexists_tac `j` >> fs[Abbr `j`]) >>
+    (irule decodeAbortDefsTheory.decode_read_step_result >> qexists_tac `j` >> fs[Abbr `j`]) >>
   qpat_x_assum `s' = _` SUBST_ALL_TAC >>
   qpat_x_assum `t' = _` SUBST_ALL_TAC >>
   `MEM (EL (off + k) tb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]` by

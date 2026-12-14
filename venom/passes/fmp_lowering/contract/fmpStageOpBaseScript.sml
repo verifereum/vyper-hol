@@ -298,7 +298,7 @@ Proof
       Cases_on `fresh_ir_var sp` >> gvs[] >>
       drule_all fmpStepSupplyTheory.fresh_ir_var_outside_function >>
       fs[fn_insts_def, fn_insts_blocks_MEM] >>
-      metis_tac[fmpStepSupplyTheory.fn_ir_vars_member]) >>
+      metis_tac[irSupplyTheory.fn_ir_vars_member]) >>
   drule_all fmp_stage_actual_witness >> strip_tac >>
   imp_res_tac fmp_stage_lowered_root_fingerprint >>
   qabbrev_tac `efn = strip_dalloca_restores fn` >>

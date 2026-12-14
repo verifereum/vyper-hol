@@ -576,14 +576,7 @@ Proof
   qexistsl_tac [`dfg_build_function fn`, `supply`, `supply'`] >> asm_rewrite_tac[] >>
   rpt strip_tac >>
   `v IN set (fn_ir_vars fn)` by
-    (simp[irSupplyTheory.fn_ir_vars_def, irSupplyTheory.block_ir_vars_def,
-       irSupplyTheory.inst_ir_vars_def, MEM_FLAT, MEM_MAP] >>
-     qexists_tac `FLAT (MAP inst_ir_vars bb.bb_instructions)` >>
-     conj_tac >- (qexists_tac `bb` >> simp[irSupplyTheory.block_ir_vars_def]) >>
-     simp[MEM_FLAT, MEM_MAP, irSupplyTheory.inst_ir_vars_def] >>
-     qexists_tac `(EL i bb.bb_instructions).inst_outputs ++ inst_uses (EL i bb.bb_instructions)` >>
-     conj_tac >- (qexists_tac `EL i bb.bb_instructions` >> simp[EL_MEM]) >>
-     simp[operand_var_in_inst_uses]) >>
+    (simp[irSupplyTheory.fn_ir_vars_member] >> metis_tac[EL_MEM, operand_var_in_inst_uses]) >>
   fs[SUBSET_DEF]
 QED
 

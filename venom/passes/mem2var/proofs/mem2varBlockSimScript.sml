@@ -253,7 +253,7 @@ Proof
     (mp_tac (Q.INST [`mask` |-> `m2v_fresh_vars fn`, `s` |-> `u`,
        `s'` |-> `u'`] read_window_step_execution_equiv) >>
      impl_tac >- fs[MEM] >> metis_tac[]) >>
-  mp_tac (Q.INST [`s` |-> `t`, `t` |-> `t'`] decode_read_step_result) >>
+  mp_tac (Q.INST [`s` |-> `t`, `t` |-> `t'`] decodeAbortDefsTheory.decode_read_step_result) >>
   simp[] >> strip_tac >>
   `inst.inst_opcode <> INVOKE` by fs[MEM] >>
   Cases_on `FIND (\(ao,pvar,sz). MEM (Var ao) inst.inst_operands)
@@ -357,7 +357,7 @@ Resume m2v_decode_block_reverts[read]:
     `update_var out v t' with vs_inst_idx := SUC shadow.vs_inst_idx`] >>
   simp[] >>
   `?w. t' = update_var out w shadow` by
-    (mp_tac (Q.INST [`s` |-> `shadow`, `t` |-> `t'`] decode_read_step_result) >>
+    (mp_tac (Q.INST [`s` |-> `shadow`, `t` |-> `t'`] decodeAbortDefsTheory.decode_read_step_result) >>
      simp[MEM]) >>
   gvs[update_var_def, execution_equiv_def, execution_frame_def, lookup_var_def,
       FUPDATE_EQ, FLOOKUP_UPDATE, venom_state_fupdcanon, Abbr `shadow`]

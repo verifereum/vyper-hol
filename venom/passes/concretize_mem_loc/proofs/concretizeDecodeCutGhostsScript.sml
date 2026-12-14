@@ -1,13 +1,13 @@
 Theory concretizeDecodeCutGhosts
 Ancestors
-  concretizeDecodeCutCallers concretizeDecodeCutForwarding
+  concretizeDecodeCutForwarding
   concretizePtrDallocaGhostHistory concretizePtrDallocaGhostInterface
   concretizePtrPairedPrefix concretizePtrPairedFields concretizePtrChronologicalHistory
   concretizePtrStructuralTrace concretizePtrStructuralTranscript concretizePtrEventEmbedding
   ptrDiscipline contextCodegenRel o1PassContract venomPassSchedule unitMemInv
   list finite_map pred_set words arithmetic
 
-Theorem ptr_paired_decode_cursor_ghosts:
+Theorem ptr_paired_decode_prefix_ghosts:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
@@ -15,8 +15,8 @@ Theorem ptr_paired_decode_cursor_ghosts:
   mem_inv raw_mem_ok C vs /\ ptr_discipline lo C vs /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
   max_live_eom C' = SOME eom /\
-  ptr_paired_memory_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H ws /\
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
   decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                           (EL n h).po_fn (EL n h).po_state) done /\
@@ -30,12 +30,8 @@ Theorem ptr_paired_decode_cursor_ghosts:
     FLOOKUP at.po_prov v = SOME site)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule ptr_paired_prefix_memory >> strip_tac >>
   drule_all ptr_paired_memory_decode_no_forwarding >> strip_tac >>
-  drule ptr_paired_memory_transcript >> strip_tac >>
-  drule ptr_structural_transcript_callers >> strip_tac >>
-  `ptr_paired_prefix R lp positions lo vs C C'
-     h a ht at done tokens registry births PT TG saved entries H calls ws` by
-    simp[ptr_paired_prefix_memory_iff] >>
   mp_tac ptr_dalloca_ghost_history_endpoint >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -43,8 +39,7 @@ Proof
     (\token aid. F) a at`
     (strip_assume_tac o SIMP_RULE (srw_ss())
       [ptr_dalloca_ghost_sample_def, ptr_dalloca_ghost_compare_def]) >>
-  `!op. op_taint at.po_taint op SUBSET op_taint a.po_taint op` by
-    metis_tac[ptr_dalloca_ghost_vars_op_taint] >>
+  drule ptr_dalloca_ghost_sample_active_fields >> strip_tac >>
   simp[] >> rpt gen_tac >> strip_tac >>
   qpat_assum `ptr_dalloca_ghost_vars _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [ptr_dalloca_ghost_vars_def]) >>

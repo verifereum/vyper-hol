@@ -663,6 +663,276 @@ Proof
   tautLib.TAUT_TAC
 QED
 
+Triviality ptr_owner_view_suspended_frame:
+  d < LENGTH A.po_stack ==>
+  ptr_owner_view d A = EL (LENGTH A.po_stack-(d+1)) A.po_stack
+Proof
+  strip_tac >>
+  `d <> LENGTH A.po_stack /\
+   LENGTH A.po_stack - d - 1 = LENGTH A.po_stack - (d+1)` by decide_tac >>
+  asm_simp_tac bool_ss [ptr_owner_view_def]
+QED
+
+Triviality ptr_owner_view_stack_pair:
+  d <= LENGTH A.po_stack ==>
+  EL (LENGTH A.po_stack-d)
+    ((A.po_fn,A.po_state)::MAP (\f. (f.cf_fn,f.cf_state)) A.po_stack) =
+    ((ptr_owner_view d A).cf_fn,(ptr_owner_view d A).cf_state)
+Proof
+  strip_tac >> Cases_on `d = LENGTH A.po_stack`
+  >- simp[ptr_owner_view_def] >>
+  `d < LENGTH A.po_stack` by decide_tac >>
+  drule ptr_owner_view_suspended_frame >>
+  disch_then (pure_once_rewrite_tac o single) >>
+  `LENGTH A.po_stack - d = SUC (LENGTH A.po_stack - (d+1)) /\
+   LENGTH A.po_stack - (d+1) < LENGTH A.po_stack` by decide_tac >>
+  simp[EL_MAP]
+QED
+
+Theorem ptr_other_owner_separation_from_liveset:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
+  o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs /\
+  ptr_chrono_history vs C h endpoint /\ j < LENGTH h /\ A = EL j h /\
+  ptr_observation_reachable vs C A /\
+  ptr_source_ownership vs C (TAKE (SUC j) h) A tsj rj bj PTj TGj sj /\
+  LENGTH tsj = SUC (LENGTH A.po_stack) /\
+  d <= LENGTH A.po_stack /\ e <= LENGTH A.po_stack /\
+  (ptr_owner_view d A).cf_fn = fn /\ owner = (ptr_owner_view e A).cf_fn /\
+  EL (LENGTH A.po_stack-d) tsj = token /\ EL (LENGTH A.po_stack-e) tsj = tokB /\
+  FLOOKUP (ptr_owner_view d A).cf_state.vs_allocas aid = SOME (b,sz) /\
+  FLOOKUP (ptr_owner_view e A).cf_state.vs_allocas bid = SOME (db,sb) /\
+  inst_write_op A.po_inst = SOME (Var dv) /\
+  FLOOKUP TGj dv = SOME (tokB,bid) /\ FLOOKUP A.po_prov dv = SOME (db,sb) /\
+  ptr_stage_placements C' positions /\
+  FLOOKUP positions (Allocation aid) = SOME (pa,sz) /\
+  FLOOKUP positions (Allocation bid) = SOME (pb,sb) /\
+  0 < sz /\ 0 < sb /\ (tokB <> token \/ bid <> aid) /\
+  o1_walk_view rpolicy 2 C' fn observed /\ o1_walk_view rpolicy 2 C' owner observed' /\
+  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed s fn out /\
+  fn_pass_step rpolicy (CFP_Simple VP_ConcretizeMemLoc) observed' s' owner out' /\
+  lookup_function fn.fn_name C.ctx_functions = SOME fn /\
+  lookup_function owner.fn_name C.ctx_functions = SOME owner /\
+  lookup_function fn.fn_name C'.ctx_functions = SOME out.fpo_function /\
+  lookup_function owner.fn_name C'.ctx_functions = SOME out'.fpo_function /\
+  ctx_fn_names observed.cu_context = ctx_fn_names C /\
+  ctx_fn_names observed'.cu_context = ctx_fn_names C /\
+  fn.fn_eom = NONE /\ fn_ptr_ok P fn /\ wf_function fn /\ ssa_form fn /\ all_reachable fn /\
+  fn_inst_wf fn /\ EVERY inst_wf (fn_insts fn) /\ ptr_history_cfg_ok fn (cfg_analyze fn) /\
+  owner.fn_eom = NONE /\ fn_ptr_ok P owner /\ wf_function owner /\ ssa_form owner /\ all_reachable owner /\
+  fn_inst_wf owner /\ EVERY inst_wf (fn_insts owner) /\ ptr_history_cfg_ok owner (cfg_analyze owner) /\
+  MEM (Allocation aid,pa,sz) out.fpo_function.fn_mems_used /\
+  MEM (Allocation bid,pb,sb) out'.fpo_function.fn_mems_used /\
+  concretize_function_fuel_in_context (concretize_memloc_fuel fn)
+    observed.cu_context reservedA fn = SOME out.fpo_function /\
+  concretize_function_fuel_in_context (concretize_memloc_fuel owner)
+    observed'.cu_context reservedB owner = SOME out'.fpo_function /\
+  static_alloca_items fn = SOME itemsA /\ MEM (Allocation aid,sz) itemsA /\
+  static_alloca_items owner = SOME itemsB /\ MEM (Allocation bid,sb) itemsB /\
+  (!c p size. MEM (c,p,size) (imported_mems_used observed.cu_context fn) ==>
+    ~MEM c (MAP (\i. Allocation i.inst_id)
+      (FILTER (\i. is_alloca_op i.inst_opcode) (fn_insts fn)))) /\
+  (!c p size. MEM (c,p,size) (imported_mems_used observed'.cu_context owner) ==>
+    ~MEM c (MAP (\i. Allocation i.inst_id)
+      (FILTER (\i. is_alloca_op i.inst_opcode) (fn_insts owner)))) /\
+  bp = bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn /\
+  FLOOKUP (context_mem_livesets (concretize_memloc_fuel fn)
+    observed.cu_context fn bp (cfg_analyze fn)) (Allocation aid) = SOME xs /\
+  MEM ((ptr_owner_view d A).cf_state.vs_current_bb,
+       (ptr_owner_view d A).cf_state.vs_inst_idx) xs ==>
+  reserved_intervals_disjoint (pa,sz) (pb,sb)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `e = d`
+  >- (qpat_x_assum `e = d` SUBST_ALL_TAC >>
+      `tokB = token /\ owner = fn /\ bid <> aid /\
+       out'.fpo_function = out.fpo_function /\ itemsB = itemsA` by
+        metis_tac[optionTheory.SOME_11] >>
+      Cases_on `d = LENGTH A.po_stack`
+      >- suspend "active_same_depth" >>
+      `d < LENGTH A.po_stack` by
+        (qpat_x_assum `d <= LENGTH A.po_stack` mp_tac >>
+         qpat_x_assum `d <> LENGTH A.po_stack` mp_tac >> decide_tac) >>
+      `SUC (LENGTH A.po_stack-(d+1)) = LENGTH A.po_stack-d` by
+        (qpat_x_assum `d < LENGTH A.po_stack` mp_tac >> simp[]) >>
+      `LENGTH A.po_stack-(d+1) < LENGTH A.po_stack /\
+       EL (SUC (LENGTH A.po_stack-(d+1))) tsj = tokB /\
+       fn = (EL (LENGTH A.po_stack-(d+1)) A.po_stack).cf_fn` by
+        (conj_tac >- (qpat_assum `d < LENGTH A.po_stack` mp_tac >>
+           POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
+         conj_tac >- (qpat_assum `SUC _ = LENGTH A.po_stack - d`
+           (pure_once_rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
+         `LENGTH A.po_stack - d - 1 = LENGTH A.po_stack - (d+1)` by
+           (POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
+         qpat_assum `d <> LENGTH A.po_stack` (fn suspended =>
+           qpat_assum `LENGTH A.po_stack - d - 1 = _` (fn slot =>
+             qpat_assum `(ptr_owner_view d A).cf_fn = fn`
+               (ACCEPT_TAC o SYM o SIMP_RULE bool_ss [ptr_owner_view_def, suspended, slot])))) >>
+      drule_all ptr_source_tagged_owner_call_liveset >>
+      disch_then (qspec_then `observed.cu_context` strip_assume_tac) >>
+      `MEM ((ptr_owner_view d A).cf_state.vs_current_bb,
+            (ptr_owner_view d A).cf_state.vs_inst_idx) xs'` by
+        (`LENGTH A.po_stack - d - 1 = LENGTH A.po_stack - (d+1)` by
+           (POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
+         qpat_assum `d <> LENGTH A.po_stack` (fn suspended =>
+           qpat_assum `LENGTH A.po_stack - d - 1 = _` (fn slot =>
+             pure_rewrite_tac [ptr_owner_view_def, suspended, COND_CLAUSES, slot])) >>
+         first_assum ACCEPT_TAC) >>
+      `MEM (Allocation bid,sb) itemsA /\
+       MEM (Allocation bid,pb,sb) out.fpo_function.fn_mems_used` by metis_tac[] >>
+      qpat_x_assum `fn = (EL _ A.po_stack).cf_fn` kall_tac >>
+      qpat_x_assum `bp = bp_analyze_fuel _ _ _` SUBST_ALL_TAC >>
+      mp_tac (Q.INST [`fuel` |-> `concretize_memloc_fuel fn`,
+        `ctx` |-> `observed.cu_context`, `reserved` |-> `reservedA`,
+        `fn'` |-> `out.fpo_function`, `items` |-> `itemsA`,
+        `a` |-> `Allocation aid`, `b` |-> `Allocation bid`, `sa` |-> `sz`,
+        `la` |-> `xs`, `lb` |-> `xs'`,
+        `addr` |-> `((ptr_owner_view d A).cf_state.vs_current_bb,
+                      (ptr_owner_view d A).cf_state.vs_inst_idx)`]
+        ptr_output_local_local_separation) >>
+      impl_tac
+      >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
+      disch_then ACCEPT_TAC) >>
+  suspend "distinct_depths"
+QED
+
+Resume ptr_other_owner_separation_from_liveset[active_same_depth]:
+  `fn = A.po_fn /\ tokB = HD tsj` by
+    (fs[ptr_owner_view_def, GSYM HD] >> metis_tac[]) >>
+  `dv IN pointer_derived_vars fn (ptr_bp_alloc_roots fn bid)` by
+    (mp_tac (Q.INST [`h` |-> `TAKE (SUC j) h`, `a` |-> `A`, `tokens` |-> `tsj`,
+       `registry` |-> `rj`, `births` |-> `bj`, `PT` |-> `PTj`, `TG` |-> `TGj`,
+       `saved` |-> `sj`, `v` |-> `dv`, `aid` |-> `bid`] ptr_source_tag_current_allocation_origin) >>
+     qpat_assum `fn = A.po_fn` (pure_once_rewrite_tac o single o SYM) >>
+     qpat_assum `tokB = HD tsj` (pure_once_rewrite_tac o single o SYM) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC) >>
+  `!i. MEM i (fn_insts fn) ==>
+    MEM i (bp_scan_insts fn (cfg_analyze fn).cfg_dfs_pre)` by
+    metis_tac[bp_scan_production_complete] >>
+  `?off. MEM (Ptr (Allocation bid) off)
+    (bp_get_ptrs (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) dv)` by
+    (irule ptr_bp_production_coverage >> metis_tac[]) >>
+  `MEM (Allocation bid) (find_base_allocas_opt bp (inst_write_op A.po_inst))` by
+    (asm_rewrite_tac[] >>
+     simp[find_base_allocas_opt_def, GSYM bp_bases_find_base_allocas, bp_bases_def, MEM_MAP] >>
+     metis_tac[ptr_base_def]) >>
+  `active_inst fn A.po_inst A.po_state` by
+    (`ptr_observation_reachable vs C A` by simp[ptr_observation_reachable_def] >>
+     drule (cj 1 ptr_owner_view_active) >>
+     disch_then (qspec_then `LENGTH A.po_stack` mp_tac) >>
+     simp[ptr_owner_view_def]) >>
+  `?ys. FLOOKUP (context_mem_livesets (concretize_memloc_fuel fn)
+      observed.cu_context fn bp (cfg_analyze fn)) (Allocation bid) = SOME ys /\
+    MEM (A.po_state.vs_current_bb,A.po_state.vs_inst_idx) ys` by
+    (irule ptr_active_write_liveset >> metis_tac[]) >>
+  `MEM (A.po_state.vs_current_bb,A.po_state.vs_inst_idx) xs` by
+    (qpat_x_assum `MEM (_,_) xs` mp_tac >> simp[ptr_owner_view_def]) >>
+  `MEM (Allocation bid,sb) itemsA /\
+   MEM (Allocation bid,pb,sb) out.fpo_function.fn_mems_used` by metis_tac[] >>
+  qpat_x_assum `fn = A.po_fn` kall_tac >>
+  qpat_x_assum `bp = bp_analyze_fuel _ _ _` SUBST_ALL_TAC >>
+  mp_tac (Q.INST [`fuel` |-> `concretize_memloc_fuel fn`,
+    `ctx` |-> `observed.cu_context`, `reserved` |-> `reservedA`,
+    `fn'` |-> `out.fpo_function`, `items` |-> `itemsA`,
+    `a` |-> `Allocation aid`, `b` |-> `Allocation bid`, `sa` |-> `sz`,
+    `la` |-> `xs`, `lb` |-> `ys`,
+    `addr` |-> `(A.po_state.vs_current_bb,A.po_state.vs_inst_idx)`]
+    ptr_output_local_local_separation) >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
+  disch_then ACCEPT_TAC
+QED
+
+Resume ptr_other_owner_separation_from_liveset[distinct_depths]:
+  Cases_on `d < e`
+  >- (`d < LENGTH A.po_stack /\ 0 < LENGTH A.po_stack /\
+       LENGTH A.po_stack-(d+1) < LENGTH A.po_stack /\
+       LENGTH A.po_stack-e <= LENGTH A.po_stack-(d+1)` by decide_tac >>
+      `ptr_owner_view d A = EL (LENGTH A.po_stack-(d+1)) A.po_stack` by
+        (irule ptr_owner_view_suspended_frame >> first_assum ACCEPT_TAC) >>
+      `EL (LENGTH A.po_stack-e)
+        ((A.po_fn,A.po_state)::MAP (\f. (f.cf_fn,f.cf_state)) A.po_stack) =
+        (owner,(ptr_owner_view e A).cf_state)` by
+        (mp_tac (Q.INST [`d` |-> `e`] ptr_owner_view_stack_pair) >>
+         impl_tac >- first_assum ACCEPT_TAC >>
+         disch_then (pure_once_rewrite_tac o single) >> metis_tac[]) >>
+      qpat_x_assum `bp = bp_analyze_fuel _ _ _` SUBST_ALL_TAC >>
+      `?pc. MEM (Allocation bid,pc,sb) (imported_mems_used observed.cu_context fn) /\
+        reserved_intervals_disjoint (pa,sz) (pc,sb)` by
+        (irule ptr_output_suspended_descendant_separation_static >> simp[] >>
+         (conj_tac >- first_assum ACCEPT_TAC) >>
+         (conj_tac >- (qexists `P` >> asm_rewrite_tac[])) >>
+         goal_assum (drule_at (Pat `ptr_chrono_history _ _ _ _`)) >>
+         goal_assum (drule_at (Pat `concretize_function_fuel_in_context _ _ _ fn = SOME out.fpo_function`)) >>
+         goal_assum (drule_at (Pat `fn_pass_step _ _ observed s fn out`)) >>
+         goal_assum (drule_at (Pat `ctx_pass_stage _ _ _ _ _`)) >>
+         qexists `Allocation aid` >>
+         goal_assum (drule_at (Pat `FLOOKUP _ (Allocation aid) = SOME xs`)) >>
+         qexistsl [`db`,`owner`,`(ptr_owner_view e A).cf_state`,
+           `LENGTH A.po_stack-e`,`LENGTH A.po_stack-(d+1)`,`names`,`j`] >>
+         qpat_assum `A = EL j h` (pure_once_rewrite_tac o single o SYM) >>
+         qpat_assum `ptr_owner_view d A = _` (pure_once_rewrite_tac o single o SYM) >>
+         rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
+      `MEM (Allocation bid,pc,sb) out.fpo_function.fn_mems_used` by
+        (irule ptr_stage_import_retained >>
+         goal_assum (drule_at (Pat `fn_pass_step _ _ observed s fn out`)) >>
+         asm_rewrite_tac[] >> metis_tac[]) >>
+      `MEM out.fpo_function C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
+      `FLOOKUP positions (Allocation bid) = SOME (pc,sb)` by
+        (fs[ptr_stage_placements_def] >> metis_tac[]) >>
+      `pc = pb` by metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
+      metis_tac[]) >>
+  `e < d /\ e < LENGTH A.po_stack /\ 0 < LENGTH A.po_stack /\
+   LENGTH A.po_stack-d <= LENGTH A.po_stack-(e+1)` by decide_tac >>
+  `ptr_owner_view e A = EL (LENGTH A.po_stack-(e+1)) A.po_stack` by
+    (irule ptr_owner_view_suspended_frame >> first_assum ACCEPT_TAC) >>
+  `EL (LENGTH A.po_stack-d)
+    ((A.po_fn,A.po_state)::MAP (\f. (f.cf_fn,f.cf_state)) A.po_stack) =
+    (fn,(ptr_owner_view d A).cf_state)` by
+    (mp_tac ptr_owner_view_stack_pair >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (pure_once_rewrite_tac o single) >> metis_tac[]) >>
+  `SUC (LENGTH A.po_stack-(e+1)) = LENGTH A.po_stack-e` by
+    (qpat_x_assum `e < LENGTH A.po_stack` mp_tac >> simp[]) >>
+  `tokB = EL (LENGTH A.po_stack-e) tsj` by metis_tac[] >>
+  `owner = (EL (LENGTH A.po_stack-(e+1)) A.po_stack).cf_fn` by metis_tac[] >>
+  pop_assum (mk_asm "owner_function") >>
+  qpat_x_assum `owner = (ptr_owner_view e A).cf_fn` kall_tac >>
+  `?pc. MEM (Allocation aid,pc,sz) (imported_mems_used observed'.cu_context owner) /\
+    reserved_intervals_disjoint (pb,sb) (pc,sz)` by
+    (irule ptr_output_tagged_ancestor_destination_separation_static >> simp[] >>
+     (conj_tac >- first_assum ACCEPT_TAC) >>
+     (conj_tac >- (qexists `P` >> asm_rewrite_tac[])) >>
+     goal_assum (drule_at (Pat `ptr_chrono_history _ _ _ _`)) >>
+     goal_assum (drule_at (Pat `concretize_function_fuel_in_context _ _ _ owner = SOME out'.fpo_function`)) >>
+     goal_assum (drule_at (Pat `fn_pass_step _ _ observed' s' owner out'`)) >>
+     goal_assum (drule_at (Pat `ctx_pass_stage _ _ _ _ _`)) >>
+     qpat_assum `A = EL j h` (fn th =>
+       qpat_assum `ptr_source_ownership _ _ _ A _ _ _ _ _ _`
+         (assume_tac o PURE_REWRITE_RULE [th])) >>
+     goal_assum (drule_at (Pat `ptr_source_ownership _ _ _ (EL j h) _ _ _ _ _ _`)) >>
+     qexists `bid` >>
+     qexistsl [`b`,`fn`,`(ptr_owner_view d A).cf_state`,
+       `LENGTH A.po_stack-d`,`LENGTH A.po_stack-(e+1)`,`names`,`dv`] >>
+     qpat_assum `A = EL j h` (pure_once_rewrite_tac o single o SYM) >>
+     qpat_assum `SUC (LENGTH A.po_stack-(e+1)) = _` (pure_once_rewrite_tac o single) >>
+     qpat_assum `tokB = EL _ tsj` (pure_once_rewrite_tac o single o SYM) >>
+     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, asm "owner_function" ACCEPT_TAC, decide_tac]) >>
+  `MEM (Allocation aid,pc,sz) out'.fpo_function.fn_mems_used` by
+    (irule ptr_stage_import_retained >>
+     goal_assum (drule_at (Pat `fn_pass_step _ _ observed' s' owner out'`)) >>
+     asm_rewrite_tac[] >> metis_tac[]) >>
+  `MEM out'.fpo_function C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `FLOOKUP positions (Allocation aid) = SOME (pc,sz)` by
+    (fs[ptr_stage_placements_def] >> metis_tac[]) >>
+  `pc = pa` by metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
+  fs[staticLayoutDefsTheory.reserved_intervals_disjoint_def] >> decide_tac
+QED
+
+Finalise ptr_other_owner_separation_from_liveset
+
 Theorem ptr_demand_other_owner_separation_static:
   ptr_demand_interval_static R vs C C' h endpoint ht at done tokens registry births
     PT TG saved entries H lo P d aid b sz k v token fn bp mems observed
@@ -760,185 +1030,20 @@ Proof
     (fs[ptr_demand_interval_static_def] >> decide_tac) >>
   `EL (LENGTH A.po_stack-d) tsj = token` by
     (qpat_x_assum `EL (LENGTH A.po_stack-d) (FST (EL j H)) = token` mp_tac >> simp[]) >>
-  Cases_on `e = d`
-  >- (qpat_x_assum `e = d` SUBST_ALL_TAC >>
-      `tokB = token /\ owner = fn /\ bid <> aid /\
-       out'.fpo_function = out.fpo_function /\ itemsB = itemsA` by
-        metis_tac[optionTheory.SOME_11] >>
-      Cases_on `d = LENGTH A.po_stack`
-      >- suspend "active_same_depth" >>
-      `d < LENGTH A.po_stack` by
-        (qpat_x_assum `d <= LENGTH A.po_stack` mp_tac >>
-         qpat_x_assum `d <> LENGTH A.po_stack` mp_tac >> decide_tac) >>
-      `SUC (LENGTH A.po_stack-(d+1)) = LENGTH A.po_stack-d` by
-        (qpat_x_assum `d < LENGTH A.po_stack` mp_tac >> simp[]) >>
-      `LENGTH A.po_stack-(d+1) < LENGTH A.po_stack /\
-       EL (SUC (LENGTH A.po_stack-(d+1))) tsj = tokB /\
-       fn = (EL (LENGTH A.po_stack-(d+1)) A.po_stack).cf_fn` by
-        (simp[] >> qpat_x_assum `(ptr_owner_view d A).cf_fn = fn` mp_tac >>
-         simp[ptr_owner_view_def]) >>
-      drule_all ptr_source_tagged_owner_call_liveset >>
-      disch_then (qspec_then `observed.cu_context` strip_assume_tac) >>
-      `MEM ((ptr_owner_view d A).cf_state.vs_current_bb,
-            (ptr_owner_view d A).cf_state.vs_inst_idx) xs'` by
-        simp[ptr_owner_view_def] >>
-      `MEM (Allocation bid,sb) itemsA /\
-       MEM (Allocation bid,pb,sb) out.fpo_function.fn_mems_used` by metis_tac[] >>
-      qpat_x_assum `fn = (EL _ A.po_stack).cf_fn` kall_tac >>
-      qpat_x_assum `bp = bp_analyze_fuel _ _ _` SUBST_ALL_TAC >>
-      irule ptr_output_local_local_separation >> simp[] >>
-      goal_assum (drule_at (Pat `concretize_function_fuel_in_context _ _ _ fn = SOME out.fpo_function`)) >>
-      goal_assum (drule_at (Pat `fn_pass_step _ _ observed s fn out`)) >>
-      simp[] >>
-      qexistsl [`P`,`Allocation aid`,
-        `((ptr_owner_view d A).cf_state.vs_current_bb,
-          (ptr_owner_view d A).cf_state.vs_inst_idx)`,`Allocation bid`] >>
-      simp[] >> metis_tac[]) >>
-  suspend "distinct_depths"
-QED
-
-Resume ptr_demand_other_owner_separation_static[active_same_depth]:
-  `fn = A.po_fn /\ tokB = HD tsj` by
-    (fs[ptr_owner_view_def, GSYM HD] >> metis_tac[]) >>
-  `dv IN pointer_derived_vars fn (ptr_bp_alloc_roots fn bid)` by
-    (mp_tac (Q.INST [`h` |-> `TAKE (SUC j) h`, `a` |-> `A`, `tokens` |-> `tsj`,
-       `registry` |-> `rj`, `births` |-> `bj`, `PT` |-> `PTj`, `TG` |-> `TGj`,
-       `saved` |-> `sj`, `v` |-> `dv`, `aid` |-> `bid`] ptr_source_tag_current_allocation_origin) >>
-     qpat_assum `fn = A.po_fn` (pure_once_rewrite_tac o single o SYM) >>
-     qpat_assum `tokB = HD tsj` (pure_once_rewrite_tac o single o SYM) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     disch_then ACCEPT_TAC) >>
-  `!i. MEM i (fn_insts fn) ==>
-    MEM i (bp_scan_insts fn (cfg_analyze fn).cfg_dfs_pre)` by
-    metis_tac[bp_scan_production_complete] >>
-  `?off. MEM (Ptr (Allocation bid) off)
-    (bp_get_ptrs (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) dv)` by
-    (irule ptr_bp_production_coverage >> metis_tac[]) >>
-  `MEM (Allocation bid) (find_base_allocas_opt bp (inst_write_op A.po_inst))` by
-    (asm_rewrite_tac[] >>
-     simp[find_base_allocas_opt_def, GSYM bp_bases_find_base_allocas, bp_bases_def, MEM_MAP] >>
-     metis_tac[ptr_base_def]) >>
-  `active_inst fn A.po_inst A.po_state` by
-    (`ptr_observation_reachable vs C A` by simp[ptr_observation_reachable_def] >>
-     drule (cj 1 ptr_owner_view_active) >>
-     disch_then (qspec_then `LENGTH A.po_stack` mp_tac) >>
-     simp[ptr_owner_view_def]) >>
-  `?ys. FLOOKUP (context_mem_livesets (concretize_memloc_fuel fn)
-      observed.cu_context fn bp (cfg_analyze fn)) (Allocation bid) = SOME ys /\
-    MEM (A.po_state.vs_current_bb,A.po_state.vs_inst_idx) ys` by
-    (irule ptr_active_write_liveset >> metis_tac[]) >>
-  `MEM (A.po_state.vs_current_bb,A.po_state.vs_inst_idx) xs` by
-    (qpat_x_assum `MEM (_,_) xs` mp_tac >> simp[ptr_owner_view_def]) >>
-  `MEM (Allocation bid,sb) itemsA /\
-   MEM (Allocation bid,pb,sb) out.fpo_function.fn_mems_used` by metis_tac[] >>
-  qpat_x_assum `fn = A.po_fn` kall_tac >>
-  qpat_x_assum `bp = bp_analyze_fuel _ _ _` SUBST_ALL_TAC >>
-  irule ptr_output_local_local_separation >> simp[] >>
-  goal_assum (drule_at (Pat `concretize_function_fuel_in_context _ _ _ fn = SOME out.fpo_function`)) >>
-  goal_assum (drule_at (Pat `fn_pass_step _ _ observed s fn out`)) >>
-  simp[] >>
-  qexistsl [`P`,`Allocation aid`,
-    `(A.po_state.vs_current_bb,A.po_state.vs_inst_idx)`,`Allocation bid`] >>
-  simp[] >> metis_tac[]
-QED
-
-Resume ptr_demand_other_owner_separation_static[distinct_depths]:
   `ptr_chrono_history vs C h endpoint` by
     (drule ptr_structural_transcript_erasure >>
      strip_tac >> drule ptr_structural_trace_source >> simp[]) >>
   `j < LENGTH h` by decide_tac >>
-  Cases_on `d < e`
-  >- (`d < LENGTH A.po_stack /\
-       LENGTH A.po_stack-e <= LENGTH A.po_stack-(d+1)` by decide_tac >>
-      `ptr_owner_view d A = EL (LENGTH A.po_stack-(d+1)) A.po_stack` by
-        simp[ptr_owner_view_def] >>
-      `EL (LENGTH A.po_stack-e)
-        ((A.po_fn,A.po_state)::MAP (\f. (f.cf_fn,f.cf_state)) A.po_stack) =
-        (owner,(ptr_owner_view e A).cf_state)` by
-        (Cases_on `e = LENGTH A.po_stack` >>
-         simp[ptr_owner_view_def] >>
-         `0 < LENGTH A.po_stack-e /\
-          PRE (LENGTH A.po_stack-e) = LENGTH A.po_stack-(e+1)` by decide_tac >>
-         simp[EL_MAP, EL_CONS]) >>
-      qpat_x_assum `bp = bp_analyze_fuel _ _ _` SUBST_ALL_TAC >>
-      `?pc. MEM (Allocation bid,pc,sb) (imported_mems_used observed.cu_context fn) /\
-        reserved_intervals_disjoint (pa,sz) (pc,sb)` by
-        (irule ptr_output_suspended_descendant_separation_static >> simp[] >>
-         (conj_tac >- first_assum ACCEPT_TAC) >>
-         (conj_tac >- (qexists `P` >> asm_rewrite_tac[])) >>
-         goal_assum (drule_at (Pat `ptr_chrono_history _ _ _ _`)) >>
-         goal_assum (drule_at (Pat `concretize_function_fuel_in_context _ _ _ fn = SOME out.fpo_function`)) >>
-         goal_assum (drule_at (Pat `fn_pass_step _ _ observed s fn out`)) >>
-         goal_assum (drule_at (Pat `ctx_pass_stage _ _ _ _ _`)) >>
-         qexists `Allocation aid` >>
-         goal_assum (drule_at (Pat `FLOOKUP _ (Allocation aid) = SOME xs`)) >>
-         qexistsl [`db`,`owner`,`(ptr_owner_view e A).cf_state`,
-           `LENGTH A.po_stack-e`,`LENGTH A.po_stack-(d+1)`,`names`,`j`] >>
-         asm "observation" (fn th => rewrite_tac[GSYM th]) >>
-         asm_rewrite_tac[] >>
-         qpat_assum `ptr_owner_view d A = _` (fn th => rewrite_tac[GSYM th]) >>
-         asm_rewrite_tac[] >> simp[]) >>
-      `MEM (Allocation bid,pc,sb) out.fpo_function.fn_mems_used` by
-        (irule ptr_stage_import_retained >>
-         goal_assum (drule_at (Pat `fn_pass_step _ _ observed s fn out`)) >>
-         asm_rewrite_tac[] >> metis_tac[]) >>
-      `MEM out.fpo_function C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
-      `FLOOKUP positions (Allocation bid) = SOME (pc,sb)` by
-        (fs[ptr_stage_placements_def] >> metis_tac[]) >>
-      `pc = pb` by metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
-      metis_tac[]) >>
-  `e < d /\ e < LENGTH A.po_stack /\
-   LENGTH A.po_stack-d <= LENGTH A.po_stack-(e+1)` by decide_tac >>
-  `ptr_owner_view e A = EL (LENGTH A.po_stack-(e+1)) A.po_stack` by
-    simp[ptr_owner_view_def] >>
-  `EL (LENGTH A.po_stack-d)
-    ((A.po_fn,A.po_state)::MAP (\f. (f.cf_fn,f.cf_state)) A.po_stack) =
-    (fn,(ptr_owner_view d A).cf_state)` by
-    (Cases_on `d = LENGTH A.po_stack`
-     >- (simp[ptr_owner_view_def] >>
-         qpat_x_assum `(ptr_owner_view d A).cf_fn = fn` mp_tac >>
-         simp[ptr_owner_view_def]) >>
-     simp[ptr_owner_view_def] >>
-     `0 < LENGTH A.po_stack-d /\
-      PRE (LENGTH A.po_stack-d) = LENGTH A.po_stack-(d+1)` by decide_tac >>
-     simp[EL_MAP, EL_CONS] >>
-     qpat_x_assum `(ptr_owner_view d A).cf_fn = fn` mp_tac >>
-     simp[ptr_owner_view_def]) >>
-  `SUC (LENGTH A.po_stack-(e+1)) = LENGTH A.po_stack-e` by
-    (qpat_x_assum `e < LENGTH A.po_stack` mp_tac >> simp[]) >>
-  `owner = (EL (LENGTH A.po_stack-(e+1)) A.po_stack).cf_fn` by metis_tac[] >>
-  pop_assum (mk_asm "owner_function") >>
-  qpat_x_assum `owner = (ptr_owner_view e A).cf_fn` kall_tac >>
-  `?pc. MEM (Allocation aid,pc,sz) (imported_mems_used observed'.cu_context owner) /\
-    reserved_intervals_disjoint (pb,sb) (pc,sz)` by
-    (irule ptr_output_tagged_ancestor_destination_separation_static >> simp[] >>
-     (conj_tac >- first_assum ACCEPT_TAC) >>
-     (conj_tac >- (qexists `P` >> asm_rewrite_tac[])) >>
-     goal_assum (drule_at (Pat `ptr_chrono_history _ _ _ _`)) >>
-     goal_assum (drule_at (Pat `concretize_function_fuel_in_context _ _ _ owner = SOME out'.fpo_function`)) >>
-     goal_assum (drule_at (Pat `fn_pass_step _ _ observed' s' owner out'`)) >>
-     goal_assum (drule_at (Pat `ctx_pass_stage _ _ _ _ _`)) >>
-     asm "observation" (fn th =>
-       qpat_assum `ptr_source_ownership _ _ _ A _ _ _ _ _ _`
-         (assume_tac o PURE_REWRITE_RULE [th])) >>
-     goal_assum (drule_at (Pat `ptr_source_ownership _ _ _ (EL j h) _ _ _ _ _ _`)) >>
-     qexists `bid` >>
-     qexistsl [`b`,`fn`,`(ptr_owner_view d A).cf_state`,
-       `LENGTH A.po_stack-d`,`LENGTH A.po_stack-(e+1)`,`names`,`dv`] >>
-     asm "observation" (fn th => rewrite_tac[GSYM th]) >>
-     asm_rewrite_tac[] >> asm "owner_function" (fn th => simp[th])) >>
-  `MEM (Allocation aid,pc,sz) out'.fpo_function.fn_mems_used` by
-    (irule ptr_stage_import_retained >>
-     goal_assum (drule_at (Pat `fn_pass_step _ _ observed' s' owner out'`)) >>
-     asm_rewrite_tac[] >> metis_tac[]) >>
-  `MEM out'.fpo_function C'.ctx_functions` by metis_tac[lookup_function_MEM] >>
-  `FLOOKUP positions (Allocation aid) = SOME (pc,sz)` by
-    (fs[ptr_stage_placements_def] >> metis_tac[]) >>
-  `pc = pa` by metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ] >>
-  fs[staticLayoutDefsTheory.reserved_intervals_disjoint_def] >> decide_tac
+  `ptr_observation_reachable vs C A` by simp[ptr_observation_reachable_def] >>
+  mp_tac (Q.INST [`A` |-> `A`, `j` |-> `j`, `e` |-> `e`, `d` |-> `d`,
+    `owner` |-> `owner`, `observed'` |-> `observed'`, `out'` |-> `out'`,
+    `reservedA` |-> `reservedA`, `reservedB` |-> `reservedB`, `itemsA` |-> `itemsA`,
+    `itemsB` |-> `itemsB`, `xs` |-> `xs`] ptr_other_owner_separation_from_liveset) >>
+  asm "observation" assume_tac >>
+  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[]) >>
+  disch_then ACCEPT_TAC
 QED
 
-Finalise ptr_demand_other_owner_separation_static
 
 Theorem ptr_demand_other_owner_separation:
   ptr_demand_interval R vs C C' h endpoint ht at done tokens registry births

@@ -52,11 +52,8 @@ Theorem ld_decode_tail_next:
   ^ld_decode_tail C' fn' next (u with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   simp[] >> strip_tac >>
-  drule_all_then (mp_tac o CONJUNCT1) decodeStopReachTheory.decode_suffix_pure_head >> strip_tac >>
   `decode_abort_prefix_at bb t` by
-    gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def,
-        decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def, get_instruction_def] >>
+    metis_tac[decodeAbortDefsTheory.pure_decode_run_abort_prefix_at] >>
   drule_all ld_decode_abort_next >> strip_tac >>
   drule_all ld_active_lookup >> simp[get_instruction_def] >> metis_tac[]
 QED

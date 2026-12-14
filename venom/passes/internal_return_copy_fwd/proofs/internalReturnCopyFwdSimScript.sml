@@ -3214,10 +3214,6 @@ Triviality ircf_decode_read_exec_block:
   ?post. exec_block k C bb s = Abort Revert_abort post
 Proof
   strip_tac >>
-  `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode` by
-    gvs[is_terminator_def] >>
-  once_rewrite_tac[exec_block_def] >>
-  simp[step_inst_non_invoke] >>
   `!i. i < LENGTH instrs /\
        (pure_decode_opcode (EL i instrs).inst_opcode \/ (EL i instrs).inst_opcode = ASSERT) ==>
        get_instruction bb (SUC s.vs_inst_idx + i) = SOME (EL i instrs)` by
@@ -3226,15 +3222,9 @@ Proof
      qpat_assum `!j. j < LENGTH instrs /\ _ ==> _` (qspec_then `i` mp_tac) >>
      (impl_tac >- asm_rewrite_tac[]) >>
      disch_tac >> pure_rewrite_tac[get_instruction_def] >> asm_rewrite_tac[]) >>
-  mp_tac (Q.SPECL [`instrs`, `u with vs_inst_idx := SUC s.vs_inst_idx`]
-    (Q.INST [`fuel` |-> `k`, `ctx` |-> `C`]
-      decodeAbortBlockTheory.pure_decode_run_exec_block)) >>
-  (impl_tac >-
-    (simp[] >>
-     qpat_assum `!i. _ ==> get_instruction bb (SUC s.vs_inst_idx + i) = _`
-       (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM]))) >>
-  disch_then (qx_choose_then `post` strip_assume_tac) >>
-  qexists_tac `post` >> fs[]
+  drule_all (Q.INST [`fuel` |-> `k`, `ctx` |-> `C`, `suffix` |-> `instrs`]
+    decodeAbortBlockTheory.decode_read_block_observations) >>
+  metis_tac[]
 QED
 
 Triviality ircf_decode_read_window_exec_block:

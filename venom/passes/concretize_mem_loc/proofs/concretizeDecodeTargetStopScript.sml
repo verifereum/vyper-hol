@@ -8,40 +8,6 @@ Ancestors
   list rich_list arithmetic o1PassContract venomPassSchedule unitMemInv
   unitTransformDefs concretizeMemLocDefs finite_map pred_set words
 
-Theorem ptr_while_chrono_snoc[local]:
-  ptr_chrono_history vs C h a /\ ptr_chrono_step C a b /\
-  EVERY (\a. Q a.po_prov a.po_taint a.po_fn a.po_inst a.po_state) (FRONT h) /\
-  Q a.po_prov a.po_taint a.po_fn a.po_inst a.po_state ==>
-  ?ht. ptr_chrono_history vs C ht b /\
-       EVERY (\a. Q a.po_prov a.po_taint a.po_fn a.po_inst a.po_state) (FRONT ht)
-Proof
-  strip_tac >>
-  qexists_tac `h ++ [b]` >>
-  conj_tac >- metis_tac[ptr_chrono_history_rules] >>
-  drule ptr_chrono_history_end >> strip_tac >>
-  simp[FRONT_APPEND] >>
-  qpat_assum `h <> []` (fn th =>
-    ONCE_REWRITE_TAC [GSYM (MATCH_MP APPEND_FRONT_LAST th)]) >>
-  simp[EVERY_APPEND]
-QED
-
-Theorem ptr_while_has_chrono_history:
-  !Q vs ctx stk PG G tn fn inst s.
-    frame_reachable_while Q vs ctx stk PG G tn fn inst s ==>
-    ?h. ptr_chrono_history vs ctx h (ptr_observe stk PG G tn fn inst s) /\
-        EVERY (\a. Q a.po_prov a.po_taint a.po_fn a.po_inst a.po_state) (FRONT h)
-Proof
-  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac
-  >- (rpt strip_tac >>
-      qexists_tac `[ptr_observe [] [] FEMPTY entry_taint fn inst s]` >>
-      simp[] >> irule (cj 1 ptr_chrono_history_rules) >> metis_tac[]) >>
-  rpt gen_tac >> strip_tac >>
-  irule ptr_while_chrono_snoc >>
-  rpt (goal_assum (drule_at Any)) >>
-  simp[ptr_observe_def] >>
-  metis_tac[SIMP_RULE (srw_ss()) [ptr_observe_def] ptr_chrono_step_rules]
-QED
-
 Theorem ptr_paired_decode_labels:
   o1_ctx_shape C /\
   ptr_paired_memory_prefix R lp positions lo vs C C'

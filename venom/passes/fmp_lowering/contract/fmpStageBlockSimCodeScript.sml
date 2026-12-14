@@ -20,7 +20,7 @@ Ancestors
   venomExecSemantics venomState venomInst finite_map list rich_list
   fmpLowerProps fmpLowerIndexedProps fmpStageControlWalk dftGasToListReachBoundary
   fmpRestoreEraseShape fmpStageFmpStepsInvokePosition
-  fmpStageOpCode readWindowTransport
+  fmpStageOpCode readWindowTransport decodeAbortDefs arithmetic
 
 (* Why: the block simulation reads the target's next instruction off the
    lowered block (unique labels) and knows that only its last
@@ -298,76 +298,76 @@ Triviality fmp_decode_pure_suffix:
     pure_decode_run (TAKE n (DROP k xs)) u ==>
     pure_decode_run (TAKE target_count (DROP (pos k) ys)) t
 Proof
-  Induct >- simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `?m. target_count = SUC m /\ n <= m` by
-    (qexists_tac `PRE target_count` >> decide_tac) >>
-  qpat_x_assum `target_count = SUC m` SUBST_ALL_TAC >>
-  `k < LENGTH xs /\ k < k + SUC n` by decide_tac >>
-  `DROP k xs = EL k xs :: DROP (SUC k) xs` by
-    simp[Once rich_listTheory.DROP_CONS_EL] >>
-  qpat_x_assum `pure_decode_run _ u` mp_tac >>
-  simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  disch_then (DISJ_CASES_THEN assume_tac)
-  >- (`(EL k xs).inst_opcode = ASSERT` by
-        fs[decodeAbortDefsTheory.decode_fault_at_def] >>
-      `pos k < LENGTH ys /\ EL (pos k) ys = EL k xs /\
-        (!v. MEM (Var v) (EL k xs).inst_operands ==> live k v)` by
-        metis_tac[arithmeticTheory.LESS_EQ_REFL] >>
+  qx_genl_tac [`run_len`,`start_idx`,`source`,`target`,`target_count`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`xs` |-> `xs`, `ys` |-> `ys`,
+    `R` |-> `\n k l u t. l = pos k /\ k + n <= LENGTH xs /\
+      (!i. k <= i /\ i < k + n ==>
+        inst_wf (EL i xs) /\
+        ((pure_decode_opcode (EL i xs).inst_opcode \/ (EL i xs).inst_opcode = ASSERT) ==>
+          pos i < LENGTH ys /\ EL (pos i) ys = EL i xs /\ pos (SUC i) = SUC (pos i) /\
+          (!v. MEM (Var v) (EL i xs).inst_operands ==> live i v) /\
+          (!v. live (SUC i) v /\ ~MEM v (EL i xs).inst_outputs ==> live i v))) /\
+      u.vs_labels = t.vs_labels /\ u.vs_memory = t.vs_memory /\
+      (!v x. live k v /\ lookup_var v u = SOME x ==> lookup_var v t = SOME x)`]
+    pure_decode_slice_rel_transport) >>
+  BETA_TAC >> impl_tac
+  >- (conj_tac >> qx_genl_tac [`n`,`k`,`l`,`u`,`t`] >>
+      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      qpat_x_assum `l = _` SUBST_ALL_TAC >>
+      SUBGOAL_THEN
+        ``pure_decode_opcode (EL k xs).inst_opcode \/ (EL k xs).inst_opcode = ASSERT``
+        assume_tac
+      >- metis_tac[decode_fault_at_def] >>
+      `k < k + SUC n` by decide_tac >>
+      `inst_wf (EL k xs) /\ pos k < LENGTH ys /\ EL (pos k) ys = EL k xs /\
+       pos (SUC k) = SUC (pos k) /\
+       (!v. MEM (Var v) (EL k xs).inst_operands ==> live k v) /\
+       (!v. live (SUC k) v /\ ~MEM v (EL k xs).inst_outputs ==> live k v)` by
+        metis_tac[LESS_EQ_REFL] >>
       `!op x. MEM op (EL k xs).inst_operands /\ eval_operand op u = SOME x ==>
         eval_operand op t = SOME x` by metis_tac[fmp_decode_operand_values] >>
-      `DROP (pos k) ys = EL k xs :: DROP (SUC (pos k)) ys` by
-        simp[Once rich_listTheory.DROP_CONS_EL] >>
-      simp[decodeAbortDefsTheory.pure_decode_run_def] >> disj1_tac >>
-      fs[decodeAbortDefsTheory.decode_fault_at_def] >> metis_tac[MEM]) >>
-  qpat_x_assum `_ /\ ?s'. step_inst_base _ _ = OK s' /\ _`
-    (CONJUNCTS_THEN2 assume_tac
-      (qx_choose_then `u1` (CONJUNCTS_THEN assume_tac))) >>
-  `inst_wf (EL k xs) /\ pos k < LENGTH ys /\ EL (pos k) ys = EL k xs /\
-    pos (SUC k) = SUC (pos k) /\
-    (!v. MEM (Var v) (EL k xs).inst_operands ==> live k v) /\
-    (!v. live (SUC k) v /\ ~MEM v (EL k xs).inst_outputs ==> live k v)` by
-    metis_tac[arithmeticTheory.LESS_EQ_REFL] >>
-  `DROP (pos k) ys = EL k xs :: DROP (SUC (pos k)) ys` by
-    simp[Once rich_listTheory.DROP_CONS_EL] >>
-  `!op x. MEM op (EL k xs).inst_operands /\ eval_operand op u = SOME x ==>
-      eval_operand op t = SOME x` by metis_tac[fmp_decode_operand_values] >>
-  rename1 `step_inst_base (EL k xs) u = OK u1` >>
-  SUBGOAL_THEN ``?t1. step_inst_base (EL k xs) t = OK t1 /\
-      ((EL k xs).inst_outputs = [] /\ u1 = u /\ t1 = t \/
-       ?out result. (EL k xs).inst_outputs = [out] /\
-          u1 = update_var out result u /\ t1 = update_var out result t)``
-    (qx_choose_then `t1` (CONJUNCTS_THEN2 assume_tac assume_tac))
-  >- (mp_tac (Q.INST [`i` |-> `EL k xs`] fmp_decode_step_values) >>
-      impl_tac >- (simp[MEM] >> metis_tac[]) >> strip_tac
-      >- (qexists_tac `t` >> simp[]) >>
-      qexists_tac `update_var out result t` >> simp[] >>
-      qexists_tac `result` >> simp[]) >>
-  qsuff_tac `pure_decode_run (TAKE m (DROP (pos (SUC k)) ys))
-      (t1 with vs_inst_idx := SUC t.vs_inst_idx)`
-  >- (qpat_x_assum `!k u t target_count. _ ==> pure_decode_run _ t` kall_tac >>
+      asm_rewrite_tac[]
+      >- (fs[decode_fault_at_def] >> metis_tac[MEM]) >>
+      rename1 `step_inst_base (EL k xs) u = OK u1` >>
+      SUBGOAL_THEN ``?t1. step_inst_base (EL k xs) t = OK t1 /\
+          ((EL k xs).inst_outputs = [] /\ u1 = u /\ t1 = t \/
+           ?out result. (EL k xs).inst_outputs = [out] /\
+              u1 = update_var out result u /\ t1 = update_var out result t)``
+        (qx_choose_then `t1` (CONJUNCTS_THEN2 assume_tac assume_tac))
+      >- (mp_tac (Q.INST [`i` |-> `EL k xs`] fmp_decode_step_values) >>
+          impl_tac >- (simp[MEM] >> metis_tac[]) >> strip_tac
+          >- (qexists_tac `t` >> simp[]) >>
+          qexists_tac `update_var out result t` >> simp[] >>
+          qexists_tac `result` >> simp[]) >>
+      qexists_tac `t1` >> asm_rewrite_tac[] >>
+      `SUC k + n = k + SUC n` by decide_tac >>
+      asm_rewrite_tac[] >> conj_tac
+      >- (gen_tac >> strip_tac >>
+          qpat_assum `!i. k <= i /\ _ ==> _` (mp_tac o Q.SPEC `i`) >>
+          impl_tac >- decide_tac >> disch_then ACCEPT_TAC) >>
       qpat_x_assum `!i. k <= i /\ _ ==> _` kall_tac >>
-      simp[decodeAbortDefsTheory.pure_decode_run_def] >> metis_tac[]) >>
-  qpat_assum `!k u t target_count. _ ==> pure_decode_run _ t`
-    (MATCH_MP_TAC o Q.SPECL [`SUC k`, `u1 with vs_inst_idx := SUC u.vs_inst_idx`,
-                  `t1 with vs_inst_idx := SUC t.vs_inst_idx`, `m`]) >>
-  rpt conj_tac
-  >- first_assum ACCEPT_TAC
-  >- decide_tac
-  >- (rpt gen_tac >> strip_tac >>
-      qpat_assum `!i. k <= i /\ _ ==> _` (MATCH_MP_TAC o Q.SPEC `i`) >>
-      decide_tac)
-  >- (qpat_x_assum `!k u t target_count. _ ==> pure_decode_run _ t` kall_tac >>
-      qpat_x_assum `!i. k <= i /\ _ ==> _` kall_tac >>
-      qpat_assum `_ /\ _ /\ _ \/ _` strip_assume_tac >> simp[update_var_def])
-  >- (qpat_x_assum `!k u t target_count. _ ==> pure_decode_run _ t` kall_tac >>
-      qpat_x_assum `!i. k <= i /\ _ ==> _` kall_tac >>
-      qpat_assum `_ /\ _ /\ _ \/ _` strip_assume_tac >> simp[update_var_def])
-  >- (qpat_x_assum `!k u t target_count. _ ==> pure_decode_run _ t` kall_tac >>
-      qpat_x_assum `!i. k <= i /\ _ ==> _` kall_tac >>
-      qpat_assum `_ /\ _ /\ _ \/ _` strip_assume_tac >>
-      gvs[lookup_var_def, update_var_def, FLOOKUP_UPDATE] >> metis_tac[]) >>
-  first_assum ACCEPT_TAC
+      qpat_x_assum `_ /\ u1 = u /\ _ \/ _`
+        (DISJ_CASES_THEN2 strip_assume_tac (qx_choosel_then [`out`,`result`] strip_assume_tac))
+      >- (asm_simp_tac bool_ss [lookup_var_def, venom_state_accfupds, MEM] >>
+          rpt strip_tac >>
+          `live k v` by metis_tac[MEM] >>
+          qpat_assum `!w y. live k w /\ lookup_var w u = SOME y ==> lookup_var w t = SOME y`
+            (MATCH_MP_TAC o SIMP_RULE bool_ss [lookup_var_def] o Q.SPECL [`v`,`x`]) >>
+          asm_rewrite_tac[]) >>
+      asm_simp_tac bool_ss [lookup_var_def, update_var_def, venom_state_accfupds,
+        FLOOKUP_UPDATE] >>
+      rpt gen_tac >> Cases_on `v = out`
+      >- simp[FLOOKUP_UPDATE] >>
+      simp[FLOOKUP_UPDATE] >> strip_tac >>
+      `live k v` by metis_tac[MEM] >>
+      qpat_assum `!w y. live k w /\ lookup_var w u = SOME y ==> lookup_var w t = SOME y`
+        (MATCH_MP_TAC o SIMP_RULE bool_ss [lookup_var_def] o Q.SPECL [`v`,`x`]) >>
+      asm_rewrite_tac[]) >>
+  disch_then (qspecl_then [`run_len`,`start_idx`,`pos start_idx`,`source`,`target`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  irule pure_decode_take_prefix >> qexists_tac `run_len` >>
+  asm_simp_tac bool_ss [rich_listTheory.TAKE_TAKE_T]
 QED
 
 Triviality fmp_decode_after_root:
@@ -892,7 +892,7 @@ Proof
          `pos (SUC i) <= pos j /\ pos (SUC i) = SUC (pos i)` by metis_tac[] >> decide_tac) >>
       `!i v. ready i /\ MEM (Var v) (EL i bb.bb_instructions).inst_operands ==>
              MEM v (fn_ir_vars fn)` by
-        (rpt gen_tac >> simp[Abbr `ready`, fmpStepSupplyTheory.fn_ir_vars_member] >>
+        (rpt gen_tac >> simp[Abbr `ready`, irSupplyTheory.fn_ir_vars_member] >>
          rpt strip_tac >> qexistsl_tac [`bb`, `EL i bb.bb_instructions`] >>
          imp_res_tac venomExecProofsTheory.lookup_block_MEM >>
          simp[EL_MEM, operand_var_in_inst_uses]) >>
