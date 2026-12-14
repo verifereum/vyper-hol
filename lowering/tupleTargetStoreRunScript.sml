@@ -366,9 +366,9 @@ Theorem tuple_local_copy_exec:
       (!H ctx. stmt_state_rel H ctx func cenv cx es s ==>
          stmt_state_rel H ctx func cenv cx
            (es with scopes :=
-             pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) u) /\
+             pre ++ (env |+ (id, entry with value := v)) :: rest) u) /\
       local_ptrs_rel func cenv
-        (pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) u /\
+        (pre ++ (env |+ (id, entry with value := v)) :: rest) u /\
       (u with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory|>) = s /\
       (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
       (!a len. a + len <= w2n dw \/ w2n dw + type_memory_size entry.type <= a ==>
@@ -400,7 +400,7 @@ Proof
      mem_bytes_at b n t.vs_memory = mem_bytes_at b n s.vs_memory` by
     metis_tac[arithmeticTheory.ADD_COMM] >>
   `local_ptrs_rel func cenv
-     (pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t` by
+     (pre ++ (env |+ (id, entry with value := v)) :: rest) t` by
     (qspecl_then [`func`, `cenv`, `es.scopes`, `s`, `t`, `id`, `p`, `sz`, `dw`,
                   `pre`, `env`, `entry`, `rest`, `v`] mp_tac
        local_ptrs_rel_write_local_scopes >>
@@ -409,7 +409,7 @@ Proof
   `!H ctx. stmt_state_rel H ctx func cenv cx es s ==>
      stmt_state_rel H ctx func cenv cx
        (es with scopes :=
-         pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t` by
+         pre ++ (env |+ (id, entry with value := v)) :: rest) t` by
     (rpt strip_tac >>
      qspecl_then [`H`, `func`, `cenv`, `cx`, `es`, `s`, `t`, `id`, `p`, `sz`, `dw`,
                   `pre`, `env`, `entry`, `rest`, `v`, `ctx`] mp_tac
@@ -484,9 +484,9 @@ Theorem tuple_local_copy_path:
       (!H. stmt_state_rel H ctx func cenv cx es s ==>
            stmt_state_rel H ctx func cenv cx
              (es with scopes :=
-               pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t) /\
+               pre ++ (env |+ (id, entry with value := v)) :: rest) t) /\
       local_ptrs_rel func cenv
-        (pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t /\
+        (pre ++ (env |+ (id, entry with value := v)) :: rest) t /\
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
@@ -577,12 +577,12 @@ Resume tuple_target_local_head_path[word]:
   `!H. stmt_state_rel H ctx func cenv cx es s ==>
        stmt_state_rel H ctx func cenv cx
          (es with scopes :=
-            pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest)
+            pre ++ (sc |+ (id,entry with value := v)) :: rest)
          (mstore (w2n dw) (typed_val_to_w256 entry.type v) s)` by
     (rpt strip_tac >> irule stmt_state_rel_write_local_store >>
      simp[] >> metis_tac[]) >>
   `local_ptrs_rel func cenv
-     (pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest)
+     (pre ++ (sc |+ (id,entry with value := v)) :: rest)
      (mstore (w2n dw) (typed_val_to_w256 entry.type v) s)` by
     (irule local_ptrs_rel_write_local_store >> simp[] >> metis_tac[]) >>
   drule_all emit_mstore_marked_path >> strip_tac >>

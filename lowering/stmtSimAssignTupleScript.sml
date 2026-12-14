@@ -346,7 +346,7 @@ Theorem tuple_word_store_path[local]:
   ?t. (!(H:(bool # bytes32 # type_value) list # num list). stmt_state_rel H ctx func cenv cx es s ==>
            stmt_state_rel H ctx func cenv cx
              (es with scopes := pre ++
-               (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t) /\
+               (env |+ (id, entry with value := v)) :: rest) t) /\
       ~t.vs_halted /\ t.vs_current_bb = st'.cs_current_bb /\
       t.vs_inst_idx = LENGTH st'.cs_current_insts /\
       (!x. lookup_var x t = lookup_var x s) /\
@@ -355,7 +355,7 @@ Theorem tuple_word_store_path[local]:
       gas_marked_path F ctx func s 0 (OK t) /\
       (!c0 e0 sa0 s0. alloca_frame c0 e0 sa0 s0 cenv es s ==>
          alloca_frame c0 e0 sa0 s0 cenv (es with scopes := pre ++
-           (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t)
+           (env |+ (id, entry with value := v)) :: rest) t)
 Proof
   strip_tac >>
   `lookup_scopes id es.scopes = SOME entry` by
@@ -379,7 +379,7 @@ Proof
     (rewrite_tac[local_region_def] >> metis_tac[]) >>
   `!c0 e0 sa0 s0. alloca_frame c0 e0 sa0 s0 cenv es s ==>
      alloca_frame c0 e0 sa0 s0 cenv (es with scopes := pre ++
-       (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+       (env |+ (id, entry with value := v)) :: rest)
        (mstore (w2n w) (typed_val_to_w256 tv v) s with
           vs_inst_idx := SUC s.vs_inst_idx)` by
     (`!ad len. ad + len <= w2n w \/ w2n w + sz <= ad ==>
@@ -391,7 +391,7 @@ Proof
           vs_inst_idx := SUC s.vs_inst_idx) = lookup_var q s` by
        simp[lookup_var_def, mstore_def, LET_THM] >>
      `MAP FDOM (es with scopes := pre ++
-        (env |+ (id, entry with <|value := v; popped := []|>)) :: rest).scopes =
+        (env |+ (id, entry with value := v)) :: rest).scopes =
       MAP FDOM es.scopes` by simp[pred_setTheory.ABSORPTION_RWT] >>
      rpt gen_tac >> disch_then (fn th1 =>
        qpat_assum `local_region cenv es.scopes s id (w2n w) sz` (fn th2 =>
@@ -509,7 +509,7 @@ Resume tuple_store_locals_path[tail_apply]:
   `!i e'. i < LENGTH vs1 /\
        lookup_scopes (EL i ids)
          (es with scopes := pre ++
-            (env |+ (h, entry with <|value := v; popped := []|>)) :: rest).scopes = SOME e' ==>
+            (env |+ (h, entry with value := v)) :: rest).scopes = SOME e' ==>
        store_lays_out (EL i tvs1) e'.type (EL i vs1)` by
     (simp[] >> rpt strip_tac >>
      drule_all lookup_scopes_write_local_type >> strip_tac >>
@@ -517,7 +517,7 @@ Resume tuple_store_locals_path[tail_apply]:
        (qspecl_then [`SUC i`, `e`] mp_tac) >> simp[EL, TL]) >>
   first_x_assum (qspecl_then [`tys1`, `ops1`, `tvs1`, `vs1`, `ctx`, `func`, `cenv`,
     `cx`, `es with scopes := pre ++
-       (env |+ (h, entry with <|value := v; popped := []|>)) :: rest`,
+       (env |+ (h, entry with value := v)) :: rest`,
     `es'`, `t`, `sm`, `st'`, `H0`] mp_tac) >>
   impl_tac >-
     (rpt conj_tac >>
