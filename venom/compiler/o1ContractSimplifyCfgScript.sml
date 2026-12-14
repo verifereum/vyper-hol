@@ -2,8 +2,9 @@
  * SimplifyCFG's two runs against the O1 pass contract.
  *
  * The pass keeps every function's runs (simplify_cfg_fn_correct) and the
- * states its frames reach (simplify_cfg_frame_sim, and away from
- * revert-forward pairs simplify_cfg_frame_sim_rf), given
+ * states its frames reach (simplify_cfg_frame_sim), with
+ * simplify_cfg_frame_sim_rf carrying the revert-forwarding and decoder
+ * read exemptions. These facts use
  * simplify_cfg_fn_ok: no PHI in the first block, PHI outputs written once
  * and covering every reachable predecessor, and definite assignment.
  * o1PassLift lifts both to the stage contract.
@@ -222,8 +223,8 @@ Proof
   metis_tac[simplify_cfg_stage_sim_fuel_initial]
 QED
 
-(* The raw memory fact exempts revert-forward pairs, so it transfers through
-   frame_sim and frame_sim_rf together. *)
+(* The raw memory fact transfers through frame_sim and frame_sim_rf,
+   including its revert-forwarding and decoder read exemptions. *)
 Theorem simplify_cfg_stage_mem_inv_rf_initial:
   ctx_pass_stage rpolicy (CFP_Simple VP_SimplifyCFG) view C C' /\
   o1_ctx_shape C /\ EVERY simplify_cfg_fn_ok C.ctx_functions /\

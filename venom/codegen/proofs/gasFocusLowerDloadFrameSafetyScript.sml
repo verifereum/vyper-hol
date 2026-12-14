@@ -1,6 +1,7 @@
 (* Correlated source and actual target-frame indices at a bounded cut. *)
 Theory gasFocusLowerDloadFrameSafety
-Ancestors lowerDloadSafetyImmutableWriteCoverage[qualified] lowerDloadPtrJointAlloc[qualified] rich_list[qualified,ignore_grammar] pair[qualified,ignore_grammar]
+Ancestors
+  ptrSafeRun[qualified] lowerDloadSafetyImmutableWriteCoverage[qualified] lowerDloadPtrJointAlloc[qualified] rich_list[qualified,ignore_grammar] pair[qualified,ignore_grammar]
   gasFocusLowerDloadActualEntry gasFocusLowerDloadActualInterior contextActiveInstProps
   gasFocusLowerDloadFrameCallEntry gasFocusLowerDloadIndexedTerminalSafety
   frameReachableAssignAlias o1LowerDloadPtrDiscipline[qualified] decodeAbortDefs[qualified]

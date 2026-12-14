@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaOwnedReflection
 Ancestors
+  ptrSafeRun[qualified]
   concretizePtrDallocaMemoryProbe concretizePtrStagePlacements
   concretizePtrSourceOwnership concretizePtrOwnerFloor concretizePtrImportOrigins
   concretizePtrHistoricalWriteExclusion concretizeLayoutAccessGeometry
@@ -65,7 +66,7 @@ Proof
   drule ptr_structural_trace_source_access_ok >> simp[] >> strip_tac >>
   `MEM owner C.ctx_functions` by
     (fs[ptr_observation_reachable_def] >>
-     drule frame_reachable_functions_member >> strip_tac >>
+     drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
      Cases_on `d = LENGTH endpoint.po_stack`
      >- gvs[ptr_owner_view_def] >>
      `MEM (ptr_owner_view d endpoint) endpoint.po_stack` by

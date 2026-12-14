@@ -1,5 +1,6 @@
 Theory concretizeLayoutPhaseRestore
-Ancestors concretizeLayoutPhaseSuccess concretizeLayoutPhaseOrigin
+Ancestors
+  ptrSafeRun[qualified] concretizeLayoutPhaseSuccess concretizeLayoutPhaseOrigin
   concretizeLayoutCutSafe concretizeLayoutSupplement concretizeLayoutReaderContext
   concretizeLayoutPositions o1ScheduleDecomp o1SafeUpto
   concretizePtrRestoreOwnership fmpRestoreEraseProps fmpRestoreRuntime ptrDiscipline
@@ -77,7 +78,7 @@ Proof
   drule_all layout_cut_safe_ptr_edge >> strip_tac >>
   drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
   `ctx_has_dalloca C` by
-    (`MEM fn C.ctx_functions` by metis_tac[origin_frame_erasure, frame_reachable_functions_member] >>
+    (`MEM fn C.ctx_functions` by metis_tac[origin_frame_erasure, ptrSafeRunTheory.frame_reachable_functions_member] >>
      `MEM alloc (fn_insts fn)` by metis_tac[MEM, MEM_FILTER] >>
      simp[ctx_has_dalloca_def, EXISTS_MEM] >> qexists_tac `fn` >> simp[] >>
      qexists_tac `alloc` >> simp[]) >>

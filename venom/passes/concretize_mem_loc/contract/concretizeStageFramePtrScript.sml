@@ -9,6 +9,7 @@
  *)
 Theory concretizeStageFramePtr
 Ancestors
+  ptrSafeRun[qualified]
   concretizePtrForwardingTaintHistory
   concretizePtrDallocaFrameEndpoint concretizePtrChronologicalHistory
   concretizePtrStructuralTrace concretizePtrHistoryObservation
@@ -116,7 +117,7 @@ Proof
      `active_inst fn inst s` by
        (drule ptr_owner_frame_active >> simp[]) >>
      `ALL_DISTINCT (fn_labels fn)` by
-       (drule frame_reachable_functions_member >>
+       (drule ptrSafeRunTheory.frame_reachable_functions_member >>
         fs[EVERY_MEM, wf_function_def]) >>
      `get_instruction bb s.vs_inst_idx = SOME inst` by
        (qpat_assum `active_inst fn inst s`
@@ -146,7 +147,7 @@ Proof
   `active_inst fn inst s` by
     (drule ptr_owner_frame_active >> simp[]) >>
   `ALL_DISTINCT (fn_labels fn)` by
-    (drule frame_reachable_functions_member >>
+    (drule ptrSafeRunTheory.frame_reachable_functions_member >>
      fs[EVERY_MEM, wf_function_def]) >>
   `get_instruction bb s.vs_inst_idx = SOME inst` by
     (qpat_assum `active_inst fn inst s`
@@ -251,7 +252,7 @@ Proof
      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
      strip_tac >> first_assum ACCEPT_TAC) >>
   `ALL_DISTINCT (fn_labels fn)` by
-    (drule frame_reachable_functions_member >> fs[EVERY_MEM] >> metis_tac[]) >>
+    (drule ptrSafeRunTheory.frame_reachable_functions_member >> fs[EVERY_MEM] >> metis_tac[]) >>
   `get_instruction bb s.vs_inst_idx = SOME inst` by
     (irule frameJointRevertTheory.forwarding_active_lookup >>
      qexists_tac `fn` >> simp[]) >>

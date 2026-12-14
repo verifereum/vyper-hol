@@ -1,5 +1,6 @@
 Theory concretizeAnalysisOwnerDemand
 Ancestors
+  ptrSafeRun[qualified]
   concretizeLayoutCutSafe
   concretizeAnalysisTemporalDemand concretizeAnalysisIncomingDemand
   concretizeAnalysisReadOrigin frameActivationSeparation frameJointTrace
@@ -123,7 +124,7 @@ Proof
        gvs[joint_config_reachable_def] >>
      drule joint_origin_history_erasure >> strip_tac >>
      drule origin_frame_erasure >> strip_tac >>
-     drule_all frame_reachable_functions_member >> strip_tac >>
+     drule_all ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
      qpat_x_assum `activation_cache (EL j _) _ _ _ _` mp_tac >>
      simp[activation_cache_def] >> strip_tac >>
      fs[EVERY_EL] >> metis_tac[]) >>

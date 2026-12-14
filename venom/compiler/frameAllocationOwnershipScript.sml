@@ -1,5 +1,6 @@
 Theory frameAllocationOwnership
 Ancestors
+  ptrSafeRun[qualified]
   concretizeLayoutCutSafe o1SafeUpto gasOracleReplay
   frameOriginCache frameOriginHistory frameOriginUpdates frameOriginReachable
   ptrDiscipline decodeStopReach venomExecSemantics venomState venomMemProps
@@ -279,7 +280,7 @@ Theorem frame_reachable_dalloca:
   frame_reachable vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx
 Proof
-  strip_tac >> drule frame_reachable_functions_member >> strip_tac >>
+  strip_tac >> drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
   simp[ctx_has_dalloca_def, EXISTS_MEM] >> qexists_tac `fn` >> simp[] >>
   gvs[active_inst_def, fn_insts_def,
       venomWfPropsTheory.fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>

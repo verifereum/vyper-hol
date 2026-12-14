@@ -1,5 +1,6 @@
 Theory fmpStageFmpStepsDallocaFloor
 Ancestors
+  ptrSafeRun[qualified]
   fmpStageFmpStepsDallocaExec fmpStageFmpStepsCallMatch fmpStageFmpStepsRetSource
   fmpStageRunnerFacts lowerDloadLiveAllocation fmpStageFmpStepsCallAbi
   fmpStageFmpStepsInvokePosition fmpStageOpBase fmpStageRel fmpLowerDefs

@@ -475,7 +475,7 @@ Proof
   simp[get_instruction_def] >> irule MEM_lookup_block >> simp[]
 QED
 
-(* Only the two forwarding instructions are exempt. *)
+(* The revert-forwarding exemption covers the copy and the revert. *)
 Theorem revert_forward_at_opcode:
   !bb i inst.
     get_instruction bb i = SOME inst /\ revert_forward_at bb i ==>

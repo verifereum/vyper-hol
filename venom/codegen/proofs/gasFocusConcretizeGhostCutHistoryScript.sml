@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeGhostCutHistory
 Ancestors
+  ptrSafeRun[qualified]
   gasFocusConcretizeGhostCutDemand gasFocusConcretizeGhostCutPoints contextActiveInstProps
   gasFocusConcretizeGhostCutEffect gasFocusConcretizeGhostCutNext
   gasFocusConcretizeGhostCutControl concretizePtrDallocaRuntimeControl
@@ -277,7 +278,7 @@ Proof
              `ptr_observation_reachable vs C (EL i h)` by
                (first_x_assum irule >> decide_tac) >>
              fs[ptr_observation_reachable_def] >>
-             drule frame_reachable_functions_member >> simp[]) >>
+             drule ptrSafeRunTheory.frame_reachable_functions_member >> simp[]) >>
          metis_tac[active_inst_mem_fn_insts]) >>
       `(EL i h).po_inst.inst_outputs = []` by
         (drule o1_ctx_shape_instructions_wf >>
@@ -353,7 +354,7 @@ Proof
   `MEM (EL i h).po_fn C.ctx_functions` by
     (qpat_assum `ptr_observation_reachable vs C (EL i h)`
        (mp_tac o REWRITE_RULE [ptr_observation_reachable_def]) >>
-     strip_tac >> drule frame_reachable_functions_member >> simp[]) >>
+     strip_tac >> drule ptrSafeRunTheory.frame_reachable_functions_member >> simp[]) >>
   `fn_inst_ids_distinct (EL i h).po_fn` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >> metis_tac[]) >>
   `q < LENGTH ht` by decide_tac >>

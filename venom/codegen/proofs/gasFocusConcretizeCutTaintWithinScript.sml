@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutTaintWithin
 Ancestors
+  ptrSafeRun[qualified]
   decodeStopReach[qualified]
   gasFocusConcretizeCutCoverage o1SafeUpto concretizeLayoutCutSafe
   lowerDloadPtrRawReachable lowerDloadRevertSuffix lowerDloadReachability
@@ -52,7 +53,7 @@ Proof
   rewrite_tac[taint_within_upto_def] >> conj_tac >>
   map_every qx_gen_tac [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`,`fuel`,`post`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `MEM fn C'.ctx_functions` by (drule frame_reachable_functions_member >> simp[]) >>
+  `MEM fn C'.ctx_functions` by (drule ptrSafeRunTheory.frame_reachable_functions_member >> simp[]) >>
   `ALL_DISTINCT (fn_labels fn)` by
     (drule lowerDloadReachabilityTheory.o1_ctx_shape_distinct_block_labels >>
      simp[listTheory.EVERY_MEM, fn_labels_def]) >>

@@ -1,5 +1,6 @@
 Theory concretizeStageBlockEnd
 Ancestors
+  ptrSafeRun[qualified]
   concretizeLocalBlockEnd concretizeInvokeBlockEnd concretizeBlockEnd
   concretizeStageLookup concretizePtrExecutedCoverage concretizePtrAllocationSize
   concretizePtrStagePlacements concretizePtrOwnerPath concretizePtrHistoryCfg
@@ -59,7 +60,7 @@ Triviality entry_owner_fun:
 Proof
   simp[ptr_observation_reachable_def] >> strip_tac >>
   drule_all frame_entry_last >> strip_tac >>
-  drule frame_reachable_functions_member >> strip_tac >>
+  drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
   `ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions)` by
     fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
   simp[lookup_function_member_iff] >>

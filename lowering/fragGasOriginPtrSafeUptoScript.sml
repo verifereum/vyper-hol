@@ -665,7 +665,7 @@ Proof
   `!g. MEM g ctx.ctx_functions ==> ALL_DISTINCT (fn_labels g)` by
     fs[EVERY_MEM] >>
   qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o MATCH_MP frame_reachable_functions_member o
+    (strip_assume_tac o MATCH_MP ptrSafeRunTheory.frame_reachable_functions_member o
      MATCH_MP frame_reachable_while_unrestricted)
   >- (`?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
             get_instruction bb s.vs_inst_idx = SOME inst` by
@@ -886,7 +886,7 @@ Proof
      `active_inst fn inst s` by
        (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
         simp[Once frame_reachable_cases] >> rw[] >> simp[]) >>
-     `MEM fn ctx.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+     `MEM fn ctx.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
      `ALL_DISTINCT (fn_labels fn)` by fs[EVERY_MEM] >>
      drule_all active_inst_block_lookup >> strip_tac >>
      drule frame_reachable_focus >>
@@ -907,7 +907,7 @@ Proof
   `active_inst fn inst s` by
     (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> rw[] >> simp[]) >>
-  `MEM fn ctx.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `MEM fn ctx.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `ALL_DISTINCT (fn_labels fn)` by fs[EVERY_MEM] >>
   Cases_on `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
               vs ctx stk PG G tn fn inst s`

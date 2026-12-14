@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaGhostHistory
 Ancestors
+  ptrSafeRun[qualified]
   concretizePtrDallocaRuntimeHistory concretizePtrDallocaMemorySteps
   concretizePtrDallocaActualWrites concretizeStepStructure
   opcodeClass callLayoutDefs venomExecProofs
@@ -339,7 +340,7 @@ Proof
            `ptr_observation_reachable vs C (EL n h)` by
              (first_x_assum irule >> decide_tac) >>
            fs[ptr_observation_reachable_def] >>
-           drule frame_reachable_functions_member >> simp[]) >>
+           drule ptrSafeRunTheory.frame_reachable_functions_member >> simp[]) >>
        fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
        metis_tac[MEM_EL]) >>
     `(EL n h).po_inst.inst_outputs = []` by

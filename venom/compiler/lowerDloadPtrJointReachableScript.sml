@@ -1,5 +1,6 @@
 Theory lowerDloadPtrJointReachable
-Ancestors o1PassContract lowerDloadPtrPhase lowerDloadPtrJointEntry lowerDloadPtrJointBlock
+Ancestors
+  ptrSafeRun[qualified] o1PassContract lowerDloadPtrPhase lowerDloadPtrJointEntry lowerDloadPtrJointBlock
   lowerDloadPtrJointCall lowerDloadPtrJointReturn lowerDloadPtrJointDispatch
   lowerDloadPtrRawReachable lowerDloadPtrStatic frameAllocationOwnership ptrDiscipline irSupply venomInst passSharedDefs list rich_list pred_set finite_map
 
@@ -157,7 +158,7 @@ Theorem dload_target_reachable_labels:
   ALL_DISTINCT (fn_labels g)
 Proof
   strip_tac >> drule_all lower_dload_stage_labels_distinct >>
-  drule frame_reachable_functions_member >> simp[EVERY_MEM] >> metis_tac[]
+  drule ptrSafeRunTheory.frame_reachable_functions_member >> simp[EVERY_MEM] >> metis_tac[]
 QED
 
 val dload_joint_stopped_reachable_header = ``

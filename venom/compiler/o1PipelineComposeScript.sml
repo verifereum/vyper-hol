@@ -130,8 +130,8 @@ QED
 
 (* ===== The raw memory fact ignores the context ===== *)
 
-(* raw_mem_ok is not range-wise (its revert-forward exemption reads the
-   current block), but it does not read the context. *)
+(* The revert-forwarding and decoder read exemptions inspect the
+   current block through fn. The memory check is independent of ctx. *)
 Theorem raw_mem_ok_ctx_free:
   raw_mem_ok ctx fn inst s ==> raw_mem_ok ctx' fn inst s
 Proof

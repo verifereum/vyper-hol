@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaFrameEndpoint
 Ancestors
+  ptrSafeRun[qualified]
   concretizePtrDallocaGhostHistory concretizePtrDallocaEndpointDemands
   concretizePtrDallocaDisciplineTransport concretizePtrCurrentRangeTransport
   concretizePtrObservationInterface concretizePtrMloadEndpoint concretizePtrReadOrigin
@@ -67,7 +68,7 @@ Proof
   `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state` by fs[ptr_observation_reachable_def] >>
   `MEM a.po_fn C.ctx_functions` by
-    (drule frame_reachable_functions_member >> simp[]) >>
+    (drule ptrSafeRunTheory.frame_reachable_functions_member >> simp[]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by
     (drule ptr_owner_frame_active >> simp[]) >>
   `MEM a.po_inst (fn_insts a.po_fn)` by
@@ -379,7 +380,7 @@ Resume ptr_dalloca_paired_frame_block_static[window_history]:
      fs[ptr_observation_reachable_def] >>
      `MEM next_obs.po_fn ctx.ctx_functions` by
        (qpat_assum `frame_reachable vs0 ctx next_obs.po_stack _ _ _ _ _ _`
-          (assume_tac o MATCH_MP frame_reachable_functions_member) >> simp[]) >>
+          (assume_tac o MATCH_MP ptrSafeRunTheory.frame_reachable_functions_member) >> simp[]) >>
      `ALL_DISTINCT (fn_labels next_obs.po_fn)` by fs[EVERY_MEM,wf_function_def] >>
      qpat_assum `frame_reachable vs0 ctx prev_obs.po_stack _ _ _ _ _ _`
        (strip_assume_tac o MATCH_MP ptr_owner_frame_active) >>

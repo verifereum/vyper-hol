@@ -533,7 +533,7 @@ Proof
   simp[joint_config_reachable_def] >> strip_tac >>
   drule joint_origin_history_erasure >> strip_tac >>
   drule origin_frame_erasure >> strip_tac >>
-  drule frame_reachable_functions_member >> strip_tac >>
+  drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
   irule active_inst_unique >> qexistsl [`fn`, `s`] >>
   gvs[EVERY_MEM, wf_function_def] >> metis_tac[]
 QED

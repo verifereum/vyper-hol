@@ -1,5 +1,6 @@
 Theory concretizeAnalysisReadOrigin
-Ancestors concretizeLayoutCutSafe o1SafeUpto venomWfProps
+Ancestors
+  ptrSafeRun[qualified] concretizeLayoutCutSafe o1SafeUpto venomWfProps
   concretizeAnalysisScanCoverage concretizePtrIncomingOrigins frameOriginCacheReach frameIncomingArgument
   frameAllocationOwnership frameReadOwnership frameJointDemand frameJointTransition frameJointTrace
   frameOriginHistory frameOriginReachable ptrDiscipline o1PassContract
@@ -73,7 +74,7 @@ Proof
     gvs[joint_config_reachable_def] >>
   drule joint_origin_history_erasure >> strip_tac >>
   drule origin_frame_erasure >> strip_tac >>
-  `MEM fn ctx.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `MEM fn ctx.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `EVERY wf_function ctx.ctx_functions` by
     gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions` by

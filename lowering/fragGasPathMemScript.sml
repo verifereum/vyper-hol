@@ -1,5 +1,5 @@
 (* Counted fragment paths carrying the memory checks of the same steps,
-   including callees and the runner's revert-forward exemption. *)
+   including callees, revert forwarding and failing decoder reads. *)
 Theory fragGasPathMem
 Ancestors
   fragGasPath gasCount fragExec fragExecMem memSafeRun unitTransformDefs

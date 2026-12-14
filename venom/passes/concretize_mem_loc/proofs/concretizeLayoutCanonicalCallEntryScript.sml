@@ -1,5 +1,6 @@
 Theory concretizeLayoutCanonicalCallEntry
-Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCanonicalDriver concretizeLayoutCallRunEntry
+Ancestors
+  ptrSafeRun[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCanonicalDriver concretizeLayoutCallRunEntry
   concretizeLayoutPairedEntry concretizeLayoutAlignedControl
   concretizeLayoutPhaseCorridor concretizeLayoutPhaseOrigin
   frameRankedTerminalCorridor concretizeStepStructure
@@ -159,7 +160,7 @@ Proof
     (qpat_x_assum `joint_config_reachable _ _ _` mp_tac >>
      asm_rewrite_tac[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `MEM caller C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `MEM caller C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `MEM fn C.ctx_functions` by metis_tac[lookup_function_MEM] >>
   `o1_fn_shape C caller /\ o1_fn_shape C fn /\ fn.fn_eom = NONE` by
     fs[o1_ctx_shape_def, EVERY_MEM] >>

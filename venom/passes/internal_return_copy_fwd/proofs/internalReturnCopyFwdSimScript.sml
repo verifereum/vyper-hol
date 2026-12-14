@@ -2,11 +2,10 @@
  * Internal Return Copy Forwarding — the simulation
  *
  * The source runs MCOPY d <- s and later reads d; the target skips the
- * copy and reads s.  On reachable states (ptr_discipline) nothing else
- * touches either buffer after the copy, so source d equals target s
- * there, byte for byte and taint for taint, while the block runs, and
- * across any call it makes.  d itself is never read again, so the
- * forwarded destination buffers of every frame are dead.
+ * copy and reads s. Pointer discipline keeps the two buffers in
+ * agreement while the block and its calls continue. The forwarded
+ * destination is dead on continuing paths. A decoder read may touch
+ * it when the remainder of the block fails for every returned word.
  *
  * ircf_R relates block-boundary states: taint agreement outside the
  * dead buffers (with the taint before the block's PHIs: the boundary's

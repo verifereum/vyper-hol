@@ -1,5 +1,6 @@
 Theory concretizeAnalysisWriteLiveset
-Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeAnalysisStoreMark concretizeAnalysisPastUse
+Ancestors
+  ptrSafeRun[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeAnalysisStoreMark concretizeAnalysisPastUse
   concretizeAnalysisUsedDemand concretizeAnalysisIncomingDemand concretizeAnalysisTemporalDemand
   frameWriteOwnership frameActivationSeparation frameActivationCache frameIncomingArgument frameDemandOwnership
   concretizeAnalysisScanCoverage frameOriginCacheReach concretizePtrOrdering
@@ -69,7 +70,7 @@ Resume concretize_write_owner_liveset_headroom_static[local]:
     gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[layout_cut_safe_def, ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
-  `MEM fn C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `wf_function fn /\ all_reachable fn /\ ssa_form fn` by metis_tac[EVERY_MEM] >>
   `Allocation aid IN bp_bases
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) v` by

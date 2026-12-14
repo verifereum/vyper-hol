@@ -1,5 +1,6 @@
 Theory functionInlinerSiteAccessWindow
 Ancestors
+  ptrSafeRun[qualified]
   functionInlinerSiteReachSync contextActiveInstProps
   functionInlinerSiteReach functionInlinerSiteGuard functionInlinerSiteInv
   functionInlinerSiteShape
@@ -96,7 +97,7 @@ Theorem inl_guarded_chrono_fn[local]:
 Proof
   rw[inl_guarded_chrono_def] >> drule ptr_chrono_history_reachable >>
   simp[ptr_observation_reachable_def, ptr_observe_def] >>
-  metis_tac[frame_reachable_functions_member]
+  metis_tac[ptrSafeRunTheory.frame_reachable_functions_member]
 QED
 
 Theorem inl_guarded_chrono[local]:

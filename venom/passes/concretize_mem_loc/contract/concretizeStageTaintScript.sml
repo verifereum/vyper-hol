@@ -8,6 +8,7 @@
  *)
 Theory concretizeStageTaint
 Ancestors
+  ptrSafeRun[qualified]
   decodeStopReach[qualified]
   concretizeStageStatic
   o1PassContract ptrDiscipline unitMemInv stackPlanGen concretizeMemLocDefs
@@ -104,7 +105,7 @@ Proof
   >- (map_every qx_gen_tac [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`,`fuel`,`post`] >>
       strip_tac >>
       `MEM fn C'.ctx_functions` by
-        (drule frame_reachable_functions_member >> simp[]) >>
+        (drule ptrSafeRunTheory.frame_reachable_functions_member >> simp[]) >>
       `ALL_DISTINCT (fn_labels fn)` by
         (qpat_assum `EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions`
            (mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
@@ -146,7 +147,7 @@ Proof
   qpat_x_assum `tt = step_taint inst s th tn` SUBST_ALL_TAC >>
   qpat_x_assum `Rt = ret_taint tn inst s` SUBST_ALL_TAC >>
   `MEM fn C'.ctx_functions` by
-    (drule frame_reachable_functions_member >> simp[]) >>
+    (drule ptrSafeRunTheory.frame_reachable_functions_member >> simp[]) >>
   `ALL_DISTINCT (fn_labels fn)` by
     (qpat_assum `EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions`
        (mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>

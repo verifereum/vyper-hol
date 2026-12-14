@@ -1,4 +1,4 @@
-(* Coordinate-bearing observations for revert-forward frame simulation. *)
+(* Coordinate-bearing observations for the revert-forwarding and decoder read exemptions. *)
 Theory simplifyCfgFrameRf
 Ancestors
   simplifyCfgMergeSemantics simplifyCfgMergeSegment simplifyCfgFixupPrefixes

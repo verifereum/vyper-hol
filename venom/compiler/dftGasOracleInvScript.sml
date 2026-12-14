@@ -2,7 +2,8 @@
  * DFT keeps the lowered memory fact (o1PassContract's lowered_mem_fact) on
  * the oracle-reachable states (dftGasOracleDefs) of one oracle and initial
  * state: every memory access C' reaches, C reaches at the same event frame
- * with the same operand values, and DFT keeps revert forwardings.
+ * with the same operand values. DFT preserves revert forwarding and
+ * pairs decoder reads in the failing prefix.
  *
  * TOP-LEVEL:
  *   dft_ev_lowered_inv - the fact on C's oracle-reachable states gives it

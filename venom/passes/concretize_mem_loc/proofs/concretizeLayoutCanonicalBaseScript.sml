@@ -1,5 +1,6 @@
 Theory concretizeLayoutCanonicalBase
-Ancestors concretizeLayoutCutSafe concretizeLayoutCanonicalDriver concretizeLayoutCanonicalIndex frameResolvedCoherent
+Ancestors
+  ptrSafeRun[qualified] concretizeLayoutCutSafe concretizeLayoutCanonicalDriver concretizeLayoutCanonicalIndex frameResolvedCoherent
   concretizeLayoutPhaseSuccess concretizeLayoutEntryFlags
   concretizeLayoutPhaseOrigin concretizeLayoutAlignedControl venomExecSemantics
   frameFiniteJointDecoration frameJointTrace frameOriginHistory frameOriginReachable
@@ -167,7 +168,7 @@ Proof
   `frame_reachable vs0 C stk PG G tn fn inst s` by
     (gvs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `MEM fn C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `o1_fn_shape C fn` by (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `MEM inst (fn_insts fn)` by
     (qpat_x_assum `decoration_at _ _ _ _` mp_tac >>

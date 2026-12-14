@@ -74,14 +74,9 @@ Proof
   CONV_TAC (REDEPTH_CONV BETA_CONV) >> pure_rewrite_tac[AND_CLAUSES] >>
   strip_tac >>
   `emitted = [i] /\ n = 0 /\ j = i` by
-    (drule dload_control_match_expansion >> strip_tac >>
-     qpat_x_assum `lower_dload_inst_supply _ _ = _` mp_tac >>
-     `i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES` by
-       (qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
-        rpt (pop_assum kall_tac) >> simp[MEM] >> rpt strip_tac >> gvs[]) >>
-     simp[lower_dload_inst_supply_def] >>
-     rpt strip_tac >> gnvs[] >>
-     `n = 0` by decide_tac >> gvs[]) >>
+    (qpat_x_assum `dload_control_match _ _ _ _ _ _ emitted n`
+      (mp_tac o MATCH_MP dload_control_match_singleton_expansion) >>
+     impl_tac >- fs[MEM] >> strip_tac >> gvs[]) >>
   gnvs[dload_prefix_zero] >>
   `MEM i (fn_insts f)` by
     (qpat_x_assum `dload_control_match _ _ _ _ _ _ _ _` mp_tac >>

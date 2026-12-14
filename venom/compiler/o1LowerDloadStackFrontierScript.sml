@@ -2,7 +2,7 @@ Theory o1LowerDloadStackFrontier
 Ancestors
   o1LowerDloadOccurrence venomMemProps venomMemProofs venomExecProofs
   allocaFrontierBound localPtrsProps ptrDiscipline frameAllocationOwnership
-  contextCodegenRel venomExecSemantics venomInstProofs1 venomInst list
+  decodeStopReach[qualified] contextCodegenRel venomExecSemantics venomInstProofs1 venomInst list
 
 Theorem ld_step_frontier_mono:
   step_inst fuel C inst s = OK s' /\ inst.inst_opcode <> INVOKE ==>
@@ -306,12 +306,7 @@ Theorem ld_frame_reachable_read_byte_bound:
   i < s.vs_alloca_next
 Proof
   strip_tac >>
-  `!Q vs C stk PG G tn fn inst s.
-    frame_reachable_while Q vs C stk PG G tn fn inst s ==>
-    frame_reachable vs C stk PG G tn fn inst s` by
-    (ho_match_mp_tac frame_reachable_while_ind >>
-     rpt strip_tac >> metis_tac[frame_reachable_rules]) >>
-  first_x_assum (drule_then assume_tac) >>
+  drule_then assume_tac decodeStopReachTheory.frame_reachable_while_unrestricted >>
   `lo <= vs.vs_alloca_next /\ access_ok lo G fn inst s` by
     (fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
   irule ld_frame_reachable_access_read_byte_bound >> metis_tac[]

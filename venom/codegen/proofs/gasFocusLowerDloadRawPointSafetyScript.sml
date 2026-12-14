@@ -1,6 +1,7 @@
 (* Read bounded raw safety from the actual correlated LowerDload point. *)
 Theory gasFocusLowerDloadRawPointSafety
 Ancestors
+  ptrSafeRun[qualified]
   decodeStopReach[qualified]
   o1SafeUpto lowerDloadTargetHeadroom contextActiveInstProps
   lowerDloadConfiguredOrigins lowerDloadReachability lowerDloadPtrStatic
@@ -176,7 +177,7 @@ Proof
   `gas_cut n vs s` by fs[gas_cut_def] >>
   drule ld_sync_source >> strip_tac >>
   `MEM fn C.ctx_functions /\ raw_reachable vs C fn inst s` by
-    metis_tac[frame_reachable_functions_member, ld_frame_reachable_raw] >>
+    metis_tac[ptrSafeRunTheory.frame_reachable_functions_member, ld_frame_reachable_raw] >>
   `f.lf_fn = fn` by (drule ld_sync_active >> simp[]) >>
   `ir_supply_covers_fn f.lf_supply fn` by metis_tac[] >>
   `ALL_DISTINCT (MAP (\g. g.lf_fn) (f::fs))` by

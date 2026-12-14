@@ -1,5 +1,6 @@
 Theory concretizeDecodeSuffix
 Ancestors
+  ptrSafeRun[qualified]
   decodeStopReach[qualified]
   concretizePtrLifetime concretizePtrChronologicalHistory
   frameJointRevert contextCodegenRel ptrDiscipline decodeAbortDefs

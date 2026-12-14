@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeCutFrameAccess
 Ancestors
+  ptrSafeRun[qualified]
   decodeStopReach[qualified]
   gasFocusConcretizeCutCoverage gasFocusChronologicalCut
   gasFocusConcretizeGhostCutHistory gasFocusConcretizeCutActualWrite
@@ -103,7 +104,7 @@ Proof
    ptr_discipline_upto lo n C vs` by fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
   drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
   drule concretizePtrChronologicalDemandTheory.ptr_frame_operand_instructions >> strip_tac >>
-  drule frame_reachable_functions_member >> strip_tac >>
+  drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
   `inst_wf a.po_inst /\ wf_function a.po_fn /\ fn_shape_ok a.po_fn /\
    EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions` by
     (fs[o1PassContractTheory.o1_ctx_shape_def,o1PassContractTheory.o1_fn_shape_def,
@@ -547,7 +548,7 @@ Proof
      >- (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> simp[taint_ok_def] >> metis_tac[])
      >- (drule_all focus_concretize_window_opcode >> simp[]) >>
      `ALL_DISTINCT (fn_labels at.po_fn)` by
-       (drule frame_reachable_functions_member >> fs[EVERY_MEM, wf_function_def]) >>
+       (drule ptrSafeRunTheory.frame_reachable_functions_member >> fs[EVERY_MEM, wf_function_def]) >>
      drule ptr_owner_frame_active >> strip_tac >>
      drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
      drule_all decodeStopReachTheory.decode_suffix_pure_head >>
