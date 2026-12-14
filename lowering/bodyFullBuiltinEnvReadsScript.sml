@@ -75,7 +75,7 @@ Proof
       conj_tac
       >- (simp[expr_post_def, expr_val_rel_def, expr_val_at_def,
                expr_type_def, stmt_state_rel_start_gas_obs,
-               locals_kept_def, pure_frame_def, popped_kept_def,
+               locals_kept_def, pure_frame_def,
                vyperEvalScopesProgressTheory.scopes_progress_refl] >>
           `storage_well_formed_on cx es (FST H)` by metis_tac[] >>
           gvs[vyperStorageFootprintTheory.storage_well_formed_on_def] >>
