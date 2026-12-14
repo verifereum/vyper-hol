@@ -12,7 +12,35 @@ Ancestors
   decodeStopReach[qualified]
   o1ContractLowerDload o1PassContract ptrDiscipline unitMemInv
   lowerDloadDefs venomPassSchedule list lowerDloadRawCoverage lowerDloadCurrentSafety
-  lowerDloadPtrStatic
+  lowerDloadPtrStatic lowerDloadTargetHeadroom lowerDloadStageAmbient
+
+Theorem ld_raw_target_frontiers_static:
+  ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
+  dead_wf D /\ o1_ctx_shape C /\
+  (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
+  raw_reachable vs C' g j t ==>
+  t.vs_alloca_next < 2 ** 254 /\
+  (ctx_has_dalloca C' ==> t.vs_alloca_next <= w2n t.vs_initial_fmp)
+Proof
+  strip_tac >>
+  drule_all lowerDloadStageAmbientTheory.ld_stage_ambient_static >> strip_tac >>
+  `mem_inv raw_mem_ok C vs` by fs[o1_src_inv_def] >>
+  `ctx_has_dalloca C' ==> ctx_has_dalloca C` by metis_tac[lower_dload_stage_no_dalloca] >>
+  RULE_ASSUM_TAC BETA_RULE >>
+  drule_all (BETA_RULE lowerDloadRawCoverageTheory.ld_raw_coverage_fixed_static) >>
+  disch_then DISJ_CASES_TAC
+  >- (`mem_inv dload_headroom_ok C vs` by fs[o1_src_inv_def] >>
+      `!f. MEM f C.ctx_functions ==> ir_supply_covers_fn (Sigma f.fn_name) f` by metis_tac[] >>
+      mp_tac (BETA_RULE (Q.INST [`C` |-> `C`, `C'` |-> `C'`,
+        `vs0` |-> `vs`, `fn'` |-> `g`, `ti` |-> `j`,
+        `lo` |-> `lo`, `P` |-> `P`, `Sigma` |-> `Sigma`, `names` |-> `names`]
+        lowerDloadTargetHeadroomTheory.ld_owned_target_frontiers_static)) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      metis_tac[]) >>
+  qpat_x_assum `_ \/ _` (DISJ_CASES_THEN strip_assume_tac) >>
+  fs[] >> metis_tac[]
+QED
 
 Triviality ld_decode_tail_current_raw:
   get_instruction bb s.vs_inst_idx = SOME inst /\

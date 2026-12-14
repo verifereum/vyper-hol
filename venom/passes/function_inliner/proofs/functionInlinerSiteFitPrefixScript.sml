@@ -144,12 +144,14 @@ Theorem inl_fit_checked_next:
   case q' of JointConfig stk' PG' G' tn' fn' i' s' oms' om' hs' h' =>
     inliner_checked_reachable vs C stk' PG' G' tn' fn' i' s'
 Proof
-  simp[Once joint_transition_cases, inliner_checked_reachable_def] >>
-  rpt strip_tac >> gvs[inliner_checked_reachable_def]
-  >- (irule frame_reachable_while_next >> simp[] >> metis_tac[])
-  >- (irule frame_reachable_while_block >> simp[] >> metis_tac[])
-  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[])
-  >> irule frame_reachable_while_ret >> simp[] >> metis_tac[]
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`Q` |->
+    `\G tn fn inst s. inliner_allocation_fits vs C inst s /\
+       inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s`,
+    `q` |-> `JointConfig stk PG G tn fn i s oms om hs h`, `q'` |-> `q'`]
+    joint_transition_frame_reachable_while)) >>
+  impl_tac >- fs[inliner_checked_reachable_def] >>
+  Cases_on `q'` >> fs[inliner_checked_reachable_def]
 QED
 
 Triviality inl_fit_decode_tail:

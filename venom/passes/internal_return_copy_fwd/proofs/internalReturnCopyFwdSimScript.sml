@@ -3131,32 +3131,26 @@ Triviality ircf_decode_prefix_identity:
   else pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t
 Proof
   strip_tac >>
-  qpat_x_assum `decode_prefix_reloc_ok G tn fn s` mp_tac >>
-  simp[decode_prefix_reloc_ok_def] >> disch_then (qspecl_then
-    [`\v. case FLOOKUP G v of NONE => 0 | SOME (b,n) => b`, `t`] mp_tac) >>
-  impl_tac >-
-    (conj_tac >- (rpt strip_tac >> fs[]) >>
-     conj_tac >- (rpt strip_tac >> fs[]) >>
-     conj_tac >-
-       (rpt strip_tac >>
-        `lookup_var v s = lookup_var v t` by
-          (mp_tac (Q.INST [`op` |-> `Var v`] taint_agree_operand_clean) >>
-           simp[eval_operand_def]) >>
-        Cases_on `lookup_var v t` >> simp[] >>
-        Cases_on `FLOOKUP G v` >> fs[reloc_var_val_def] >>
-        rename1 `FLOOKUP G v = SOME site` >> PairCases_on `site` >>
-        fs[reloc_var_val_def,wordsTheory.WORD_ADD_SUB]) >>
-     conj_tac >-
-       (rpt strip_tac >> metis_tac[taint_agree_operand_defined,eval_operand_def]) >>
-     drule taint_agree_frame >>
-     disch_then (fn th =>
-       let
-         val fields = [``\u:venom_state. u.vs_labels``, ``\u:venom_state. u.vs_call_ctx``,
-                       ``\u:venom_state. u.vs_returndata``, ``\u:venom_state. u.vs_code``,
-                       ``\u:venom_state. u.vs_data_section``]
-       in
-         simp (map (fn field => SIMP_RULE (srw_ss()) [] (AP_TERM field th)) fields)
-       end)) >>
+  `!v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==> lookup_var v t = lookup_var v s` by
+    (rpt gen_tac >> strip_tac >>
+     drule_all (Q.INST [`op` |-> `Var v`] taint_agree_operand_clean) >>
+     simp[eval_operand_def]) >>
+  `!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==> IS_SOME (lookup_var v t)` by
+    (rpt gen_tac >> strip_tac >>
+     drule taint_agree_operand_defined >>
+     disch_then (qspec_then `Var v` mp_tac) >> fs[eval_operand_def]) >>
+  mp_tac (SPEC_ALL decodeStopReachTheory.decode_prefix_reloc_ok_identity) >>
+  impl_tac
+  >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      drule taint_agree_frame >>
+      disch_then (fn th =>
+        let
+          val fields = [``\u:venom_state. u.vs_labels``, ``\u:venom_state. u.vs_call_ctx``,
+                        ``\u:venom_state. u.vs_returndata``, ``\u:venom_state. u.vs_code``,
+                        ``\u:venom_state. u.vs_data_section``]
+        in
+          simp (map (fn field => SIMP_RULE (srw_ss()) [] (AP_TERM field th)) fields)
+        end)) >>
   disch_then ACCEPT_TAC
 QED
 
