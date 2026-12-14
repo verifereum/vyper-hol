@@ -313,7 +313,8 @@ Proof
   >> suspend "call"
 QED
 Resume eval_expr_immutable_root_nonconstant[ifexp]:
-  simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
+  simp[Once evaluate_def, bind_def, switch_BoolV_def, COND_RATOR,
+       return_def, raise_def, AllCaseEqs()] >> rpt strip_tac >>
   qpat_x_assum `conditional_result _ _ _ = _` mp_tac >>
   rename1 `conditional_result cx raw mid = _` >>
   Cases_on `raw` >> simp[conditional_result_def, return_def, raise_def] >>

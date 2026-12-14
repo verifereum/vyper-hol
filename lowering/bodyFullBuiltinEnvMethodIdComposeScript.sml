@@ -223,7 +223,14 @@ Proof
     simp[vv_store_bound_def, base_ptr_def, read_result_def, return_def])
   >>~- ([`ptr_vv_ok _ _ _ _ _ _ _ _ (* g *)`],
     qpat_x_assum `ptr_vv_ok _ _ _ _ _ _ _ t` mp_tac >>
-    simp[ptr_vv_ok_def, ptr_mem_ok_def, base_ptr_def, read_result_def, return_def]) >>
+    simp[ptr_vv_ok_def, ptr_mem_ok_def, base_ptr_def, read_result_def, return_def])
+  >>~- ([`ctor_immutable_kept _ _ _ _ _ _ _ _ (* g *)`],
+    simp_tac (srw_ss()) [ctor_immutable_kept_def] >>
+    rpt gen_tac >> strip_tac >> conj_tac
+    >- (qpat_assum `u.vs_memory = s0.vs_memory` (once_rewrite_tac o single o SYM) >>
+        qpat_assum `!a len. _ ==> mem_bytes_at a len t.vs_memory = _` irule >>
+        decide_tac) >>
+    fs[]) >>
   qpat_assum `ptr_buf_ok _ _ _ _ t` mp_tac >>
   qpat_assum `buf.buf_operand = _` SUBST1_TAC >>
   simp[NoAsms, ptr_buf_ok_def]

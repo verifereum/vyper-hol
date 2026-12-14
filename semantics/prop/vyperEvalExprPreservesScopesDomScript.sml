@@ -331,9 +331,12 @@ Proof
   strip_tac >> rewrite_tac[Once evaluate_def] >>
   irule scope_pop_effect_bind_guarded >> simp[] >>
   rpt gen_tac >> strip_tac >>
-  irule scope_pop_effect_bind >> simp[scope_pop_effect_conditional] >>
   irule scope_pop_effect_switch >>
-  conj_tac >> first_x_assum irule >> goal_assum (drule_at Any)
+  conj_tac >>
+  (irule scope_pop_effect_bind >> reverse conj_tac
+   >- (first_x_assum irule >> goal_assum (drule_at Any))
+   >> gen_tac >> BETA_TAC >> IF_CASES_TAC >> simp[] >>
+   irule scope_pop_effect_bind >> simp[])
 QED
 
 Theorem eval_exprs_empty_scope_effect[local]:

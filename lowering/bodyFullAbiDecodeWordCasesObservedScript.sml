@@ -78,6 +78,9 @@ Theorem abi_decode_owned_word_store_observed[local]:
     (^owned_decoder_state) sb t Gf tnf /\ (^input_origin) t /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x)) /\
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+       mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)) /\
     tnf.t_mem SUBSET tn.t_mem /\
     (!i. w2n dw <= i /\ i < w2n dw + 32 ==> i NOTIN tnf.t_mem) /\
     (!tv v. type_memory_size tv = 32 /\ val_wf tv v /\
@@ -98,8 +101,19 @@ Proof
     bodyFullAbiDecodeOwnedWordStoreObservedTheory.abi_decode_owned_word_store_observed_exact) >>
   (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]])) >>
   disch_then (qx_choose_then `t` (qx_choose_then `Gf` (qx_choose_then `tnf`
-    (assume_tac o CONJUNCT2 o CONJUNCT2 o CONJUNCT2)))) >>
-  qexistsl_tac [`t`,`Gf`,`tnf`] >> first_assum ACCEPT_TAC
+    (map_every ASSUME_TAC o CONJUNCTS)))) >>
+  `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)` by
+    (gen_tac >> disch_tac >> conj_tac
+     >- (`i+1 <= w2n dw` by
+           (map_every (fn p => qpat_assum p mp_tac)
+              [`i < lo`,`lo <= output_base`,`output_base <= w2n dw`] >>
+            POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
+         qpat_assum `t = _` SUBST1_TAC >> simp[] >>
+         MATCH_MP_TAC valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint >>
+         simp[]) >>
+     simp[pred_setTheory.IN_DIFF]) >>
+  qexistsl_tac [`t`,`Gf`,`tnf`] >> asm_rewrite_tac[]
 QED
 
 (* RelativeLoadExact supplies the physical run. This only interprets that
@@ -208,6 +222,9 @@ val guarded_observed_post = ``\start finish s G tn tv d.
        (^input_origin) t /\
        (!i. output_base <= i /\ i < output_base+output_cap /\ i IN tn'.t_mem ==>
          i IN tn.t_mem) /\
+       (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+          mem_bytes_at i 1 s.vs_memory /\
+          (i IN tn'.t_mem ==> i IN tn.t_mem)) /\
        (!v. val_wf tv v /\ val_in_memory tv v d t.vs_memory ==>
          !mem. mem_agree_outside tn'.t_mem t.vs_memory mem ==>
            val_in_memory tv v d mem)) \/
@@ -435,6 +452,15 @@ Resume abi_decode_word_case_observed_conditional[clamp_success]:
     (qx_choose_then `z` (qx_choose_then `ZG` (qx_choose_then `ZT` strip_assume_tac)))) >>
   qpat_x_assum `t = u with vs_inst_idx := _` kall_tac >>
   qpat_x_assum `cr = OK t'` SUBST_ALL_TAC >>
+  `!i. i < lo ==> mem_bytes_at i 1 z.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN ZT.t_mem ==> i IN tn.t_mem)` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 z.vs_memory = _ /\ _`
+       (qspec_then `i` (mp_tac o UNDISCH)) >>
+     map_every (fn p => qpat_assum p (fn th => PURE_REWRITE_TAC [th]))
+       [`t'.vs_memory = t.vs_memory`,`t.vs_memory = s.vs_memory`,
+        `CT.t_mem = tnf.t_mem`,`tnf.t_mem = tn.t_mem`] >>
+     disch_then ACCEPT_TAC) >>
   qexistsl_tac [`OK z`,`ZG`,`ZT`] >> conj_tac
   >- (rpt strip_tac >> irule gas_origin_ptr_path_trans >>
       qexistsl_tac [`Gf`,`t`,`tnf`] >> conj_tac >- simp[] >>

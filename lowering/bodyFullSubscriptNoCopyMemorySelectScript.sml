@@ -76,6 +76,7 @@ Theorem subscript_nocopy_memory_place_select_full:
   ptr_val_ok cx (post_value_type cenv e2) key iop Gi tni it /\
   (~is_word_type (post_value_type cenv e2) ==> ptr_buf_ok cenv e2 iop Gi it) /\
   ghost_kept_at lo cenv mid sm G1 tn1 s Gi tni /\
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript ann e1 e2)) cenv cx s0 tn0 it tni /\
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   (!H. valid_horizon cx st0 H fin.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
@@ -115,7 +116,8 @@ Theorem subscript_nocopy_memory_place_select_full:
                ptr_buf_ok cenv (Subscript ann e1 e2) op G t) /\
       (!t' p. (LocatedValue ann (mk_ptr dst loc)) = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
               ptr_buf_ok cenv (Subscript ann e1 e2) p.ptr_operand G t) /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript ann e1 e2)) cenv cx s0 tn0 t tn)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
@@ -312,10 +314,25 @@ Resume subscript_nocopy_memory_place_select_full[fixed]:
     qpat_assum `compile_array_subscript _ _ _ _ _ _ _ _ st2 = _`
       (assume_tac o SRULE [vv_operand_def, word_scale_def, elem_size_in_location_def,
                            is_slot_addressed_def, sz_th])) >>
-  BETA_TAC >> irule subscript_fixed_memory_select_full >>
+  BETA_TAC >> irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
+  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
+    (Q.INST [`ce` |-> `cenv`, `obj` |-> `e1`, `es` |-> `es`, `s0` |-> `s0`,
+             `sa` |-> `sa`, `sb` |-> `sb`, `G0` |-> `G0`, `tn0` |-> `tn0`,
+             `d` |-> `d`, `dst` |-> `dst`, `sn` |-> `st2`]
+      subscript_fixed_memory_select_full) >>
   simp[IgnAsm `i = _`] >>
-  goal_assum (drule_at (Pat `compile_array_subscript _ _ _ _ _ _ _ _ _ = _`)) >>
-  qexistsl [`iw`,`bt`] >> simp[IgnAsm `op_prov Gi _ = op_prov G1 _`]
+  qexistsl_tac [`word_scale LocMemory`,`a`,`tn0`,`bt`,`st2`,`sb`,`sa`,`s0`,
+    `compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocMemory`,`iw`,`iop`,
+    `e2`,`es`,`e1`,`dst`,`d`,`cenv`,`p.ptr_operand`,`G0`] >>
+  simp[word_scale_def, IgnAsm `op_prov Gi _ = op_prov G1 _`] >>
+  qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
+  disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `child` >> simp[] >>
+  qpat_assum `sf.vs_memory = _` (fn mem =>
+    qpat_assum `tf.t_mem = _` (fn taint =>
+      REWRITE_TAC[ctor_immutable_kept_def, mem, taint])) >>
+  qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 it tni`
+    (ACCEPT_TAC o REWRITE_RULE [ctor_immutable_kept_def])
 QED
 
 Resume subscript_nocopy_memory_place_select_full[dynamic]:
@@ -405,16 +422,24 @@ Resume subscript_nocopy_memory_place_select_full[dynamic]:
       qpat_assum `compile_array_subscript _ _ _ _ _ _ _ _ st2 = _`
         (assume_tac o SRULE [vv_operand_def, word_scale_def, load_th,
                              elem_size_in_location_def, is_slot_addressed_def, sz_th]))) >>
-  BETA_TAC >> irule subscript_dynamic_memory_select_full >>
+  BETA_TAC >> irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
+  irule_at (Pat `gas_outcome_full _ _ _ _ _ _ _ _`)
+    (Q.INST [`ce` |-> `cenv`, `obj` |-> `e1`, `es` |-> `es`, `s0` |-> `s0`,
+             `sa` |-> `sa`, `sb` |-> `sb`, `G0` |-> `G0`, `tn0` |-> `tn0`,
+             `d` |-> `d`, `dst` |-> `dst`, `sn` |-> `st2`]
+      subscript_dynamic_memory_select_full) >>
   simp[IgnAsm `i = _`] >>
-  qexistsl [`a`,`b`,`p.ptr_operand`,`0`,`iop`,`iw`,`st2`,`sz`] >>
+  qexistsl_tac [`tn0`,`sz`,`st2`,`sb`,`sa`,`s0`,`iw`,`iop`,`e2`,`es`,
+    `e1`,`dst`,`d`,`0`,`cenv`,`p.ptr_operand`,`b`,`a`,`G0`] >>
   simp[ptrDisciplineTheory.op_prov_def, IgnAsm `i = _`,
        AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM,
        IgnAsm `op_prov Gi _ = op_prov G1 _`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  strip_tac >>
-  irule (SRULE [AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]
-    subscript_dynamic_child_input) >>
+  conj_tac >-
+   (strip_tac >>
+    irule (SRULE [AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]
+      (Q.INST [`a` |-> `a`, `i` |-> `i`, `tv` |-> `etv`, `ce` |-> `cenv`]
+         subscript_dynamic_child_input)) >>
   simp[IgnAsm `i = _`] >>
   goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >>
   goal_assum (drule_at (Pat `bind _ _ _ = _`)) >>
@@ -432,7 +457,15 @@ Resume subscript_nocopy_memory_place_select_full[dynamic]:
     (drule_then (map_every assume_tac o CONJUNCTS)) >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ fin it /\ _`
     (drule_then (map_every assume_tac o CONJUNCTS)) >>
-  simp[IgnAsm `i = _`]
+    simp[IgnAsm `i = _`]) >>
+  qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
+  disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `child` >> simp[] >>
+  qpat_assum `sf.vs_memory = _` (fn mem =>
+    qpat_assum `tf.t_mem = _` (fn taint =>
+      REWRITE_TAC[ctor_immutable_kept_def, mem, taint])) >>
+  qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 it tni`
+    (ACCEPT_TAC o REWRITE_RULE [ctor_immutable_kept_def])
 QED
 
 Finalise subscript_nocopy_memory_place_select_full

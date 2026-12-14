@@ -289,7 +289,7 @@ Theorem body_assign_local_memory_empty_full:
     has_length_word (expr_type e) /\ is_empty_value_expr e ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Assign (BaseTarget (NameTarget id)) e))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (BaseTarget (NameTarget id)) e]) (stmt_env cenv lctx ret_ty (Assign (BaseTarget (NameTarget id)) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty
         (gas_shadow_stmt (Assign (BaseTarget (NameTarget id)) e)))
       (eval_stmt cx (Assign (BaseTarget (NameTarget id)) e)) es
@@ -390,6 +390,19 @@ Proof
   `return_buf_sep d cenv (ee with gas_obs := []) t` by suspend "separation" >>
   `stmt_state_rel H ctx func cenv cx ee t` by suspend "state" >>
   `return_buf_frame d cenv sb t` by suspend "ret" >>
+  `0 < sz` by decide_tac >>
+  `lo <= w2n w` by
+    (`immutable_decl_sep_mods cenv cx es.scopes s0.vs_vars s0.vs_allocas s0.vs_alloca_next` by
+       (rw[bodyInvSplitTheory.immutable_decl_sep_mods_def] >>
+        `immutable_alloca_sep func (cenv with ce_module := src) cx es s0` by
+          (irule (INST_TYPE [alpha |-> ``:256``]
+                    stmt_state_rel_immutable_alloca_sep_source) >> simp[] >>
+           qexistsl_tac [`H`,`ctx`] >> first_assum ACCEPT_TAC) >>
+        fs[immutable_alloca_sep_def]) >>
+     `dead_lo_ok H (DF H) lo cenv cx` by simp[] >>
+     `dead_lo_ok_mods H (DF H) lo cenv cx` by
+       fs[bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def, dead_lo_ok_def] >>
+     drule_all_then ACCEPT_TAC body_full_local_region_lower_bound_mods) >>
   `ghost_inv_at (DF H) lo d cenv cx (ee with gas_obs := []) Gf tf t` by
     suspend "ghost" >>
   `alloca_frame cenv es sa s0 cenv ee t` by suspend "allocation" >>
@@ -401,6 +414,12 @@ Proof
        (pure_rewrite_tac o single) >>
      qpat_assum `storage_well_formed_on cx es (FST H)`
        (ACCEPT_TAC o PURE_REWRITE_RULE [storage_well_formed_on_def])) >>
+  `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assign (BaseTarget (NameTarget id)) e])
+     cenv cx s0 tn0 t tf` by
+    (simp[ctor_immutable_kept_def] >>
+     rpt gen_tac >> strip_tac >>
+     `off + type_memory_size itv <= w2n w` by decide_tac >>
+     irule mstore_mem_bytes_at_disjoint >> simp[]) >>
   simp[stmt_lands_def, stmtSimPropsTheory.cenv_top_ext_refl,
        stmt_state_rel_start_gas_obs, alloca_frame_gas_obs] >>
   gvs[pred_setTheory.SUBSET_DEF]
@@ -435,18 +454,6 @@ QED
 
 Resume body_assign_local_memory_empty_full[ghost]:
   `dead_lo_ok H (DF H) lo cenv cx` by simp[] >>
-  `0 < sz` by decide_tac >>
-  `lo <= w2n w` by
-    (`immutable_decl_sep_mods cenv cx es.scopes s0.vs_vars s0.vs_allocas s0.vs_alloca_next` by
-       (rw[bodyInvSplitTheory.immutable_decl_sep_mods_def] >>
-        `immutable_alloca_sep func (cenv with ce_module := src) cx es s0` by
-          (irule (INST_TYPE [alpha |-> ``:256``]
-                    stmt_state_rel_immutable_alloca_sep_source) >> simp[] >>
-           qexistsl_tac [`H`,`ctx`] >> first_assum ACCEPT_TAC) >>
-        fs[immutable_alloca_sep_def]) >>
-     `dead_lo_ok_mods H (DF H) lo cenv cx` by
-       fs[bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def, dead_lo_ok_def] >>
-     drule_all_then ACCEPT_TAC body_full_local_region_lower_bound_mods) >>
   `stor_taint_ok_at (DF H) tf t` by
     (qpat_assum `ghost_inv_at (DF H) _ _ _ _ _ _ _ _`
        (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >>

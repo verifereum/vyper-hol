@@ -9,11 +9,14 @@ Ancestors
   vyperInterpreter vyperState vyperValue
 
 Theorem immutable_holds_read_result_value:
-  read_result cx tv es = (INL v,es) ==>
-  (immutable_holds cenv cx ty tv a es s <=>
-   immutable_holds cenv cx ty (Value v) a es s)
+  read_result cx tv es = (INL v,es) /\
+  immutable_holds cenv cx ty tv a es s ==>
+  immutable_holds cenv cx ty (Value v) a es s
 Proof
-  strip_tac >> simp[immutable_holds_def, read_result_def, return_def]
+  simp[immutable_holds_def, read_result_def, return_def] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS))) >>
+  qexistsl [`src`, `name`, `off`, `itv`, `iv`, `k`, `tvt`] >> gvs[]
 QED
 
 Theorem immutable_source_resources:

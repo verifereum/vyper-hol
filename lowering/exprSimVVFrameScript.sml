@@ -76,13 +76,17 @@ Theorem vv_holds_vars_frame:
   vv_holds cenv cx ty tv vv es s /\ t.vs_memory = s.vs_memory /\
   contract_storage t = contract_storage s /\
   contract_transient t = contract_transient s /\
+  (!op. cenv.ce_is_ctor /\ cenv.ce_imm_alloca = SOME op ==>
+        eval_operand op t = eval_operand op s) /\
   eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s ==>
   vv_holds cenv cx ty tv vv es t
 Proof
   Cases_on `vv` >>
   simp[vv_holds_def, vv_operand_def, expr_val_rel_def, storage_holds_def] >>
   rpt strip_tac >> gvs[] >> BasicProvers.every_case_tac >> gvs[] >>
-  metis_tac[immutable_holds_memory_cong]
+  Cases_on `cenv.ce_is_ctor` >> Cases_on `cenv.ce_imm_alloca` >>
+  fs[immutable_holds_def] >>
+  qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `k`] >> gvs[WORD_ADD_0]
 QED
 
 Theorem vv_at_alloc_mono_frame:
@@ -186,6 +190,10 @@ Proof
      simp[contract_storage_def, contract_transient_def]) >>
   qpat_x_assum `vv_post H ctx _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
+  `!op. cenv.ce_is_ctor /\ cenv.ce_imm_alloca = SOME op ==>
+        eval_operand op t = eval_operand op s` by
+    (imp_res_tac stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+     fs[immutable_base_zero_def]) >>
   `vv_holds cenv cx (post_value_type cenv e) tv vv es' t` by
     (drule_all vv_holds_vars_frame >> simp[]) >>
   `vv_at cenv cx (post_value_type cenv e) sa sn es' tv vv t` by
@@ -317,7 +325,12 @@ Proof
   qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
   `vv_holds ce cx (post_value_type ce e) tv vv ee u` by
-    (irule vv_holds_vars_frame >> goal_assum (drule_at Any) >> simp[]) >>
+    (irule vv_holds_vars_frame >> goal_assum (drule_at Any) >> simp[] >>
+     qpat_assum `stmt_state_rel H ctx func ce cx ee s`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     qpat_assum `stmt_state_rel H ctx func ce cx ee u`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     fs[immutable_base_zero_def]) >>
   `vv_at ce cx (post_value_type ce e) sa sn ee tv vv u` by
     (irule vv_at_alloc_mono_frame >> qexistsl [`s`, `sm`] >> simp[]) >>
   `post_value_type ce e <> expr_type e ==>

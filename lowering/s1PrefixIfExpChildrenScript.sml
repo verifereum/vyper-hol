@@ -57,7 +57,6 @@ Proof
       (es with gas_obs := gs) = (INL v,es1) ==>
     body_const_cells_agree [(NONE,tops)] cx env es1 /\
     expr_body_pre cenv cx env e2 es1 /\ expr_body_pre cenv cx env e3 es1 /\
-    body_expr_full_ok cx e2 /\ body_expr_full_ok cx e3 /\
     body_expr_prefix_ok cx e2 /\ body_expr_prefix_ok cx e3` by
     (rpt gen_tac >> strip_tac >>
      `expr_body_pre cenv cx env e1 (es with gas_obs := gs)` by
@@ -76,9 +75,7 @@ Proof
   irule ifexp_vv_prefix_root_uniform >>
   rpt conj_tac >> asm_rewrite_tac[]
   >- suspend "arm_prefix" >>
-  qexistsl [`env`,`rty`] >> rpt conj_tac >> asm_rewrite_tac[]
-  >- suspend "arm_step" >>
-  suspend "arm_full"
+  qexists `rty` >> simp[]
 QED
 
 Resume ifexp_prefix_from_child_cases[arm_prefix]:
@@ -93,51 +90,6 @@ Resume ifexp_prefix_from_child_cases[arm_prefix]:
     (mp_tac o CONJUNCT1 o ONCE_REWRITE_RULE [body_expr_prefix_ok_def]) >>
   disch_then (qspecl_then [`DF`,`lo`,`d`,`PG`,`tops`,`ctx`,`shadow_ctx`,
     `func`,`shadow_func`,`cenv`,`env`,`ty`,`es1`] mp_tac) >> simp[]
-QED
-
-Resume ifexp_prefix_from_child_cases[arm_step]:
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `expr_type e = v5 /\ expr_body_pre cenv cx env e es` by metis_tac[] >>
-  `expr_body_pre_mods [(NONE,tops)] cenv cx env e es` by
-    (irule body_inv_expr_body_pre_mods >> simp[] >> metis_tac[]) >>
-  qpat_assum `expr_body_pre_mods _ _ _ _ e es`
-    (mp_then Any (map_every assume_tac o CONJUNCTS)
-      bodyFullIfExpPrepareTheory.ifexp_body_arm_kind) >>
-  qpat_assum `evaluate_type (get_tenv cx) v5 = SOME rty`
-    (fn th => pure_once_rewrite_tac[GSYM th]) >>
-  irule bodyFullIfExpPrepareTheory.ifexp_selected_arm_step_full >>
-  rpt conj_tac >> asm_rewrite_tac[] >>
-  qexistsl [`e`,`env`,`rty`,`sm`,`ty`,`av`] >> simp[] >>
-  Cases_on `same_memory_layout cenv (lowered_value_type cenv e) v5` >>
-  Cases_on `post_value_type cenv e = v5` >> gvs[] >> metis_tac[]
-QED
-
-Resume ifexp_prefix_from_child_cases[arm_full]:
-  rpt gen_tac >> strip_tac >>
-  qpat_assum `!gs v es1. bind _ _ _ = _ ==> _` drule >> strip_tac >>
-  ntac 2 (conj_tac >-
-    (irule (bodyFullSimProjectionTheory.body_expr_full_ok_simulations |> UNDISCH |> CONJUNCT2 |> DISCH_ALL) >>
-     metis_tac[])) >>
-  conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      `expr_body_pre cenv cx env e (es1 with gas_obs := gs')` by
-        metis_tac[exprSimSourceTheory.expr_body_pre_gas_obs] >>
-      drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >> simp[]) >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `expr_type e = v5 /\ expr_body_pre cenv cx env e (es1 with gas_obs := gs')` by
-    metis_tac[exprSimSourceTheory.expr_body_pre_gas_obs] >>
-  conj_tac
-  >- (qpat_assum `expr_body_pre _ _ _ e (_ with gas_obs := _)`
-        (mp_then Any mp_tac exprSimIfExpTheory.ifexp_body_pre_read_typed) >>
-      simp[] >> metis_tac[]) >>
-  `env.type_defs = get_tenv cx` by
-    metis_tac[exprBodyPrePropsTheory.expr_body_pre_env_type_defs] >>
-  qpat_assum `expr_body_pre _ _ _ e (_ with gas_obs := _)`
-    (mp_then Any mp_tac exprSimHypsTheory.memory_rhs_read_post_typed) >>
-  disch_then (qspecl_then [`v'`,`es2`] mp_tac) >>
-  gvs[SF ETA_ss, vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
-  strip_tac >> rpt strip_tac >> gvs[]
 QED
 
 Finalise ifexp_prefix_from_child_cases

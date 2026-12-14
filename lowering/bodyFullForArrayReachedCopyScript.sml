@@ -77,6 +77,11 @@ Theorem for_nonslot_array_reached_copy_at_address:
     stmt_state_rel H ctx func c cx es sCopy /\ ghost_inv_at (DF H) lo d c cx es GCopy tnCopy sCopy /\
     dead_lo_ok H (DF H) lo c cx /\
     immutable_holds c cx (ArrayT fty bd) (Value (ArrayV av)) bw es sCopy /\
+  (immutable_holds (c with ce_is_ctor := F) cx (ArrayT fty bd) (Value (ArrayV av)) bw es sCopy \/
+   (immutable_base_zero c sCopy /\
+    w2n bw + type_memory_size (ArrayTV dtv bd) <= lo /\
+    (!mem. bodyPtrDefs$mem_agree_outside tnCopy.t_mem sCopy.vs_memory mem ==>
+      val_in_memory (ArrayTV dtv bd) (ArrayV av) (w2n bw) mem))) /\
     stride = elem_size_in_location c LocCode fty /\ stride <= capacity /\
     op_prov GCopy (Var out) = NONE /\ local_ptrs_reserved c saCopy) ==>
   ?v t Gf tnf.

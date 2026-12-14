@@ -101,7 +101,14 @@ Theorem immutable_holds_array_element:
   evaluate_type (get_tenv cx) et = SOME etv /\
   val_wf (ArrayTV etv bd) (ArrayV av) /\
   array_index (ArrayTV etv bd) av i = SOME v /\
-  value_has_type etv v /\ read_result cx child es = (INL v,es) ==>
+  value_has_type etv v /\ read_result cx child es = (INL v,es) /\
+  (immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT et bd) r w es s \/
+   (child = Value v /\
+    !base.
+      (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+        SOME base ==>
+      w2n (base + w) + ((case bd of Fixed _ => 0 | Dynamic _ => 32) +
+        Num i * type_memory_size etv) < dimword (:256))) ==>
   immutable_holds cenv cx et child
     (w + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) +
               Num i * type_memory_size etv)) es s
@@ -111,7 +118,9 @@ Proof
     simp[sub_layout_def] >>
   drule_all sub_layout_array_element >> simp[] >> strip_tac >>
   irule immutable_holds_sub >> goal_assum (drule_at Any) >> simp[] >>
-  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+  goal_assum (drule_at Any) >> simp[] >>
+  qexists_tac `r` >>
+  gvs[read_result_def, return_def, arithmeticTheory.ADD_COMM]
 QED
 
 Theorem vv_at_fixed_array_element:
@@ -166,7 +175,14 @@ Theorem vv_holds_array_element:
   read_result cx child es = (INL v,es) /\
   j = (case bd of Fixed _ => 0 | Dynamic _ => 32) + Num i * type_memory_size etv /\
   eval_operand dst s = SOME (w + n2w j) /\
-  (p.ptr_location = LocMemory ==> w2n (w + n2w j) = w2n w + j) ==>
+  (p.ptr_location = LocMemory ==> w2n (w + n2w j) = w2n w + j) /\
+  (p.ptr_location = LocCode /\
+   ~immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT et bd) r w es s ==>
+    child = Value v /\
+    !base.
+      (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+        SOME base ==>
+      w2n (base + w) + j < dimword (:256)) ==>
   vv_holds cenv cx et child (LocatedValue et (mk_ptr dst p.ptr_location)) es s
 Proof
   strip_tac >>
@@ -175,7 +191,10 @@ Proof
   drule_all sub_layout_array_element >> simp[] >> strip_tac >>
   gvs[vv_holds_def, contextTheory.mk_ptr_def, is_bytestring_type_def]
   >~ [`p.ptr_location = LocCode`]
-  >- (drule_all immutable_holds_array_element >> simp[]) >>
+  >- (irule immutable_holds_sub >>
+      qexistsl_tac [`etv`, `v`, `ArrayTV etv bd`, `ArrayV av`, `ArrayT et bd`, `r`] >>
+      simp[] >> Cases_on `immutable_holds (cenv with ce_is_ctor := F)
+                          cx (ArrayT et bd) r w es s` >> fs[]) >>
   conj_asm1_tac
   >- (qpat_x_assum `sub_layout _ _ _ etv v` mp_tac >>
       simp[sub_layout_def] >> metis_tac[]) >>
@@ -748,6 +767,9 @@ Theorem vv_post_array_element:
   (!id path'. child = PlaceR (MemoryPlace id path') <=>
      ?path. path' = path ++ [ValueSubscript (IntV i)] /\ r = PlaceR (MemoryPlace id path)) /\
   (p.ptr_location = LocMemory ==> w2n (w + n2w j) = w2n w + j) /\
+  (p.ptr_location = LocCode ==>
+    immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT et bd) r w es' s \/
+    child = Value v) /\
   vv_place_ptr cenv cx es' s child (LocatedValue et (mk_ptr dst p.ptr_location)) ==>
   vv_post H ctx func cenv cx (Subscript et obj idx) es sa sb s0 es' child
     (LocatedValue et (mk_ptr dst p.ptr_location)) s
@@ -755,6 +777,29 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `vv_holds cenv cx (ArrayT et bd) r (LocatedValue ann p) es' s` by
     gvs[vv_post_def, vyperASTTheory.expr_type_def] >>
+  `p.ptr_location = LocCode /\
+   ~immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT et bd) r w es' s ==>
+     child = Value v /\
+     !ctor_base.
+       (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+         SOME ctor_base ==>
+       w2n (ctor_base + w) + j < dimword (:256)` by
+    (strip_tac >> fs[] >>
+     `immutable_holds cenv cx (ArrayT et bd) r w es' s` by gvs[vv_holds_def] >>
+     `stmt_state_rel H ctx func cenv cx es' s` by fs[vv_post_def] >>
+     imp_res_tac stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+     `(case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+        SOME 0w` by (Cases_on `cenv.ce_imm_alloca` >> fs[immutable_base_zero_def]) >>
+     `sub_layout (ArrayTV etv bd) (ArrayV av) 0 (ArrayTV etv bd) (ArrayV av)` by
+       simp[sub_layout_def] >>
+     drule_all sub_layout_array_element >> simp[] >> strip_tac >>
+     qpat_x_assum `immutable_holds cenv _ _ _ _ _ _`
+       (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) o
+        REWRITE_RULE [immutable_holds_def]) >>
+     fs[sub_layout_def, wordsTheory.WORD_ADD_0] >>
+     rename1 `w = n2w (k + off)` >>
+     `k + off < dimword (:256)` by (simp[] >> decide_tac) >>
+     gvs[wordsTheory.w2n_n2w] >> decide_tac) >>
   drule_all vv_holds_array_element >> strip_tac >>
   `vv_at cenv cx et sa sb es' child (LocatedValue et (mk_ptr dst p.ptr_location)) s` by
     (Cases_on `p.ptr_location = LocMemory`

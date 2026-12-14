@@ -2169,6 +2169,43 @@ QED
 
 (* ===== If-expression case ===== *)
 
+Triviality ifexp_conversion_live_typed:
+  state_well_typed st /\ eval_result_typed (env,cx,st) pv (Type src_ty) /\
+  live_memory_result st pv /\ type_widens_to env.type_defs src_ty dst_ty /\
+  (if src_ty = dst_ty then conditional_result cx pv
+   else bind (read_result cx pv) (\v. return (Value v))) st = (res,st') ==>
+  st' = st /\ no_type_error_result res /\
+  (case res of INL out => eval_result_typed (env,cx,st') out (Type dst_ty) /\
+                         live_memory_result st' out | INR _ => T)
+Proof
+  Cases_on `src_ty = dst_ty` >> simp[]
+  >- metis_tac[conditional_result_live_typed] >>
+  strip_tac >> Cases_on `read_result cx pv st` >>
+  rename1 `read_result cx pv st = (rr,rs)` >>
+  drule_all live_result_read_typed >> strip_tac >> gvs[bind_def] >>
+  Cases_on `rr` >> gvs[return_def, no_type_error_result_def] >>
+  drule_all read_live_result_widens_type >>
+  simp[eval_result_typed_def, value_runtime_typed_def, live_memory_result_def]
+QED
+
+fun ifexp_arm_post arm =
+  rpt gen_tac >> disch_tac >>
+  Cases_on `eval_expr cx ^arm st1` >>
+  rename1 `eval_expr cx ^arm st1 = (raw,post)` >>
+  qpat_x_assum `!env st res st'. env_consistent _ _ _ /\ _ ==>
+                (well_typed_expr env ^arm ==> _) /\ _`
+    (qspecl_then [`env`,`st1`,`raw`,`post`] mp_tac) >>
+  (impl_tac >- simp[]) >> strip_tac >>
+  qpat_x_assum `well_typed_expr env ^arm ==> _` mp_tac >>
+  (impl_tac >- simp[]) >> strip_tac >>
+  qpat_x_assum `!env st res st'. (well_typed_expr env ^arm \/ _) /\ _ ==>
+                case res of INL pv => live_memory_result _ pv | INR _ => T`
+    (qspecl_then [`env`,`st1`,`raw`,`post`] mp_tac) >>
+  (impl_tac >- simp[]) >> strip_tac >>
+  rpt (qpat_x_assum `!env st res st'. _` kall_tac) >>
+  Cases_on `raw` >> gvs[Abbr `P`, bind_def, sum_CASE_rator] >>
+  drule_all ifexp_conversion_live_typed >> strip_tac >> gvs[];
+
 
 Resume eval_scc_type_sound_results_mutual[Expr_IfExp]:
   rpt gen_tac >> strip_tac >>
@@ -2189,7 +2226,7 @@ Resume eval_scc_type_sound_results_mutual[Expr_IfExp]:
     simp[type_place_expr_IfExp_NONE]) >>
   disch_then mp_tac >>
   simp_tac(srw_ss())[Once well_typed_expr_def] >> strip_tac >>
-  rename1 `expr_type e' = ty` >>
+  rename1 `type_widens_to env.type_defs (expr_type e') ty` >>
   qpat_x_assum `!s0 pv t. eval_expr cx e s0 = (INL pv,t) ==> _`
     (mk_asm "true_branch") >>
   qpat_x_assum `!s0 pv t. eval_expr cx e s0 = (INL pv,t) ==> _`
@@ -2215,7 +2252,11 @@ Resume eval_scc_type_sound_results_mutual[Expr_IfExp]:
   asm_x "false_branch" mp_tac >>
   disch_then (qspecl_then [`st`,`cond_pv`,`st1`] mp_tac) >>
   (impl_tac >- simp[]) >> strip_tac >>
-  Cases_on `switch_BoolV cx cond_pv (eval_expr cx e') (eval_expr cx e'') st1` >>
+  Cases_on `switch_BoolV cx cond_pv
+    (bind (eval_expr cx e') (\r. if expr_type e' = ty then conditional_result cx r
+                                else bind (read_result cx r) (\v. return (Value v))))
+    (bind (eval_expr cx e'') (\r. if expr_type e'' = ty then conditional_result cx r
+                                 else bind (read_result cx r) (\v. return (Value v)))) st1` >>
   rename1 `switch_BoolV _ _ _ _ _ = (br,st2)` >>
   `state_well_typed st2 /\ env_consistent env cx st2 /\
    accounts_well_typed st2.accounts /\ no_type_error_result br /\
@@ -2227,37 +2268,12 @@ Resume eval_scc_type_sound_results_mutual[Expr_IfExp]:
      qexists `env` >> simp[expr_type_def] >> conj_tac
      >- (rpt (qpat_x_assum `!env st res st'. _` kall_tac) >>
          simp[Abbr `P`, no_type_error_result_def]) >>
-     conj_tac
-     >- (rpt gen_tac >> disch_tac >>
-         qpat_x_assum `!env st res st'. env_consistent _ _ _ /\ _ ==> (well_typed_expr env e'' ==> _) /\ _`
-           (qspecl_then [`env`,`st1`,`r`,`s`] mp_tac) >>
-         (impl_tac >- simp[]) >> strip_tac >>
-         qpat_x_assum `well_typed_expr env e'' ==> _` mp_tac >>
-         (impl_tac >- simp[]) >> strip_tac >>
-         qpat_x_assum `!env st res st'. (well_typed_expr env e'' \/ _) /\ _ ==> case res of INL pv => live_memory_result _ pv | INR _ => T`
-           (qspecl_then [`env`,`st1`,`r`,`s`] mp_tac) >>
-         (impl_tac >- simp[]) >>
-         rpt (qpat_x_assum `!env st res st'. _` kall_tac) >>
-         Cases_on `r` >> gvs[Abbr `P`]) >>
-     conj_tac
-     >- (rpt gen_tac >> disch_tac >>
-         qpat_x_assum `!env st res st'. env_consistent _ _ _ /\ _ ==> (well_typed_expr env e' ==> _) /\ _`
-           (qspecl_then [`env`,`st1`,`r`,`s`] mp_tac) >>
-         (impl_tac >- simp[]) >> strip_tac >>
-         qpat_x_assum `well_typed_expr env e' ==> _` mp_tac >>
-         (impl_tac >- simp[]) >> strip_tac >>
-         qpat_x_assum `!env st res st'. (well_typed_expr env e' \/ _) /\ _ ==> case res of INL pv => live_memory_result _ pv | INR _ => T`
-           (qspecl_then [`env`,`st1`,`r`,`s`] mp_tac) >>
-         (impl_tac >- simp[]) >>
-         rpt (qpat_x_assum `!env st res st'. _` kall_tac) >>
-         Cases_on `r` >> gvs[Abbr `P`]) >>
+     conj_tac >- ifexp_arm_post ``e'' : expr`` >>
+     conj_tac >- ifexp_arm_post ``e' : expr`` >>
      rpt (qpat_x_assum `!env st res st'. _` kall_tac) >> gvs[]) >>
   rpt (qpat_x_assum `!env st res st'. _` kall_tac) >>
   qpat_x_assum `eval_expr _ (IfExp _ _ _ _) _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def] >>
-  Cases_on `br` >> simp[] >> strip_tac >>
-  gvs[] >>
-  drule_all conditional_result_live_typed >> strip_tac >>
+  simp[Once evaluate_def, bind_def] >> strip_tac >>
   Cases_on `res` >> gvs[expr_type_def]
 QED
 
@@ -3088,10 +3104,11 @@ QED
 
 Resume eval_scc_type_sound_results_mutual[IntCall_semantic_tail]:
   strip_tac >>
+  rename1 `expr_type (Call ret_ty (IntCall abstract (src_id_opt,fn)) es NONE)` >>
   qsuff_tac `state_well_typed st' /\ env_consistent env cx st' /\
     accounts_well_typed st'.accounts /\ no_type_error_result res /\
     (case res of INL pv => expr_result_typed env
-      (Call v16 (IntCall v17 (src_id_opt,fn)) es v18) pv | INR _ => T)`
+      (Call ret_ty (IntCall abstract (src_id_opt,fn)) es NONE) pv | INR _ => T)`
   >- (disch_tac >> Cases_on `res` >>
       gvs[expr_result_typed_def, expr_runtime_typed_def, value_result_typed_def,
           eval_result_typed_def]) >>
@@ -3116,10 +3133,12 @@ Resume eval_scc_type_sound_results_mutual[Expr_Call_ExtCall_result]:
   rpt gen_tac >> strip_tac >>
   drule extcall_call_evaluation_safe_args >> strip_tac >>
   rename1 `Call _ (ExtCall _ _ fsig _) _ _` >> PairCases_on `fsig` >>
+  rename1 `eval_expr cx (Call ann (ExtCall _ _ _ _) _ _) st = _` >>
   qpat_x_assum `well_typed_expr env (Call _ (ExtCall _ _ _ _) _ _)` mp_tac >>
   rewrite_tac[Once well_typed_expr_def] >> strip_tac >>
+  qpat_x_assum `ann = fsig2` SUBST_ALL_TAC >>
   `?ret_tv. evaluate_type env.type_defs fsig2 = SOME ret_tv` by
-    (qpat_assum `well_formed_type env.type_defs v14`
+    (qpat_assum `well_formed_type env.type_defs fsig2`
        (mp_tac o REWRITE_RULE [well_formed_type_def, optionTheory.IS_SOME_EXISTS]) >>
      simp[]) >>
   `well_typed_exprs env (TAKE 1 es) /\
@@ -3633,7 +3652,6 @@ fun trace_result_tac label g = let val suspend = trace_result_tac in
   | "Trace_Expr_StructLit" => (trace_value_start_tac >> suspend "TraceStructLit")
   | "Trace_Expr_Attribute" => (rpt gen_tac >> strip_tac >>
       markerLib.suspend "Trace_Attribute_Selection")
-  | "Trace_Expr_IfExp" => (trace_value_start_tac >> suspend "TraceExprIfExp")
   | "Trace_Expr_Pop" => (rpt gen_tac >> strip_tac >>
       markerLib.suspend "Trace_Pop_Target")
   | "TraceTarget" => (
@@ -3869,48 +3887,6 @@ fun trace_result_tac label g = let val suspend = trace_result_tac in
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   imp_res_tac lift_sum_state >> rpt BasicProvers.VAR_EQ_TAC >>
   first_assum ACCEPT_TAC
-)
-  | "TraceExprIfExp" => (
-  qpat_x_assum `well_typed_expr _ _` mp_tac >>
-  simp[NoAsms, Once well_typed_expr_def] >> strip_tac >>
-  qpat_x_assum `call_evaluation_safe _ _` mp_tac >>
-  simp[NoAsms, int_calls_expr_def] >> strip_tac >>
-  imp_res_tac call_evaluation_safe_append_left >>
-  imp_res_tac call_evaluation_safe_append_right >>
-  drule call_evaluation_safe_append_left >> strip_tac >>
-  qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
-  simp[NoAsms, Once evaluate_def, bind_def, return_def, AllCaseEqs()] >>
-  strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
-  qpat_x_assum `!env st res st'. _ ==> typed_scope_transition _ _`
-    (drule_at (Pat `eval_expr _ _ _ = _`)) >>
-  disch_then (qspec_then `env` mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
-    disj1_tac >> first_assum ACCEPT_TAC])) >> strip_tac >>
-  asm_rewrite_tac[] >>
-  qpat_x_assum `!env st res st'. _ ==> (_ ==> _) /\ _` drule_all >> strip_tac >>
-  qpat_x_assum `well_typed_expr _ _ ==> _` mp_tac >>
-  (impl_tac >- first_assum ACCEPT_TAC) >> simp[NoAsms] >> strip_tac >>
-  imp_res_tac read_result_state >> rpt BasicProvers.VAR_EQ_TAC >>
-  asm_rewrite_tac[] >>
-  rpt (qpat_x_assum `!s'' tv t. eval_expr _ _ s'' = (INL tv,t) ==> _` drule >> strip_tac) >>
-  qpat_x_assum `switch_BoolV cx _ _ _ _ = _` mp_tac >>
-  simp[NoAsms, switch_BoolV_def, bind_def, return_def, raise_def,
-       AllCaseEqs()] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
-  imp_res_tac read_result_state >> rpt BasicProvers.VAR_EQ_TAC >>
-  asm_rewrite_tac[] >>
-  qpat_x_assum `(if _ then _ else _) _ = _` mp_tac >>
-  simp[NoAsms, COND_RATOR, raise_def] >> rpt IF_CASES_TAC >>
-  simp[NoAsms, raise_def] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
-  asm_rewrite_tac[] >>
-  qpat_x_assum `!env st res st'. _ ==> typed_scope_transition _ _`
-    (drule_at (Pat `eval_expr _ _ _ = _`)) >>
-  disch_then (qspec_then `env` mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
-    disj1_tac >> first_assum ACCEPT_TAC])) >> strip_tac >>
-  rpt (first_x_assum (fn th => if is_forall (concl th) then kall_tac th else NO_TAC)) >>
-  imp_res_tac conditional_result_state >> rpt BasicProvers.VAR_EQ_TAC >>
-  irule typed_scope_transition_trans >>
-  goal_assum (drule_at Any) >> asm_rewrite_tac[]
 )
   | _ => raise Fail ("Unknown Trace route: " ^ label)) g end;
 
@@ -4193,8 +4169,56 @@ QED
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_Literal]:
   RESUME_TAC >> trace_result_tac "Trace_Expr_Literal"
 QED
+
+val ifexp_selected_branch_tac =
+  qpat_x_assum `!env st res st'. _ ==> (_ ==> _) /\ _` drule_all >> strip_tac >>
+  qpat_x_assum `well_typed_expr _ _ ==> _` mp_tac >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> simp[NoAsms] >> strip_tac >>
+  imp_res_tac read_result_state >> rpt BasicProvers.VAR_EQ_TAC >>
+  asm_rewrite_tac[] >>
+  rpt (qpat_x_assum `!s'' tv t. eval_expr _ _ s'' = (INL tv,t) ==> _` drule >> strip_tac) >>
+  qpat_x_assum `switch_BoolV cx _ _ _ _ = _` mp_tac >>
+  simp[NoAsms, switch_BoolV_def, bind_def, return_def, raise_def,
+       AllCaseEqs()] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+  imp_res_tac read_result_state >> rpt BasicProvers.VAR_EQ_TAC >>
+  asm_rewrite_tac[] >>
+  qpat_x_assum `(if _ then _ else _) _ = _` mp_tac >>
+  simp[NoAsms, COND_RATOR, raise_def] >> rpt IF_CASES_TAC >>
+  simp[NoAsms, raise_def] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+  asm_rewrite_tac[] >>
+  qpat_x_assum `bind (eval_expr _ _) _ _ = _` mp_tac;
+
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_IfExp]:
-  RESUME_TAC >> trace_result_tac "Trace_Expr_IfExp"
+  RESUME_TAC >> trace_value_start_tac >>
+  qpat_x_assum `well_typed_expr _ _` mp_tac >>
+  simp[NoAsms, Once well_typed_expr_def] >> strip_tac >>
+  qpat_x_assum `call_evaluation_safe _ _` mp_tac >>
+  simp[NoAsms, int_calls_expr_def] >> strip_tac >>
+  imp_res_tac call_evaluation_safe_append_left >>
+  imp_res_tac call_evaluation_safe_append_right >>
+  drule call_evaluation_safe_append_left >> strip_tac >>
+  qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
+  simp[NoAsms, Once evaluate_def, bind_def, return_def, AllCaseEqs()] >>
+  strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+  qpat_x_assum `!env st res st'. _ ==> typed_scope_transition _ _`
+    (drule_at (Pat `eval_expr _ _ _ = _`)) >>
+  disch_then (qspec_then `env` mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+    disj1_tac >> first_assum ACCEPT_TAC])) >> strip_tac >>
+  asm_rewrite_tac[] >>
+  ifexp_selected_branch_tac >>
+  simp[NoAsms, bind_def, COND_RATOR, return_def, AllCaseEqs()] >>
+  strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+  qpat_x_assum `!env st res st'. _ ==> typed_scope_transition _ _`
+    (drule_at (Pat `eval_expr _ _ _ = _`)) >>
+  disch_then (qspec_then `env` mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
+    disj1_tac >> first_assum ACCEPT_TAC])) >> strip_tac >>
+  rpt (first_x_assum (fn th => if is_forall (concl th) then kall_tac th else NO_TAC)) >>
+  imp_res_tac conditional_result_state >> imp_res_tac read_result_state >>
+  rpt BasicProvers.VAR_EQ_TAC >>
+  irule typed_scope_transition_trans >>
+  goal_assum (drule_at Any) >> asm_rewrite_tac[]
 QED
 Resume eval_scc_type_sound_results_mutual[Trace_Expr_FlagMember]:
   RESUME_TAC >> rpt gen_tac >> strip_tac >>
@@ -5313,7 +5337,7 @@ Resume eval_scc_type_sound_results_mutual[Live_Base_Subscript_Capture_Index_Sele
 QED
 
 Resume eval_scc_type_sound_results_mutual[Live_IfExp_Selected_Conversion]:
-  RESUME_TAC >>
+  RESUME_TAC >> Cases_on `res` >> simp[] >>
   qpat_x_assum `call_evaluation_safe _ _` mp_tac >>
   simp[NoAsms, int_calls_expr_def] >> strip_tac >>
   imp_res_tac call_evaluation_safe_append_left >>
@@ -5322,20 +5346,9 @@ Resume eval_scc_type_sound_results_mutual[Live_IfExp_Selected_Conversion]:
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[NoAsms, Once evaluate_def, bind_def, return_def, AllCaseEqs()] >>
   strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
-  qpat_x_assum `!env st res st'. _ ==> (_ ==> _) /\ _` drule_all >> strip_tac >>
-  qpat_x_assum `well_typed_expr _ _ ==> _` mp_tac >>
-  (impl_tac >- first_assum ACCEPT_TAC) >> simp[NoAsms] >> strip_tac >>
-  imp_res_tac read_result_state >> rpt BasicProvers.VAR_EQ_TAC >>
-  asm_rewrite_tac[] >>
-  rpt (qpat_x_assum `!s'' tv t. eval_expr _ _ s'' = (INL tv,t) ==> _` drule >> strip_tac) >>
-  qpat_x_assum `switch_BoolV cx _ _ _ _ = _` mp_tac >>
-  simp[NoAsms, switch_BoolV_def, bind_def, return_def, raise_def,
-       AllCaseEqs()] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
-  imp_res_tac read_result_state >> rpt BasicProvers.VAR_EQ_TAC >>
-  asm_rewrite_tac[] >>
-  qpat_x_assum `(if _ then _ else _) _ = _` mp_tac >>
-  simp[NoAsms, COND_RATOR, raise_def] >> rpt IF_CASES_TAC >>
-  simp[NoAsms, raise_def] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+  ifexp_selected_branch_tac >>
+  simp[NoAsms, bind_def, AllCaseEqs()] >>
+  strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
   asm_rewrite_tac[] >>
   rpt (qpat_x_assum `!env st res st'. (well_typed_expr env e \/ _) /\ _ ==> _` kall_tac) >>
   qpat_x_assum `!env st res st'. _ ==> (_ ==> _) /\ _`
@@ -5350,8 +5363,7 @@ Resume eval_scc_type_sound_results_mutual[Live_IfExp_Selected_Conversion]:
   (impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
     disj1_tac >> first_assum ACCEPT_TAC])) >> strip_tac >>
   rpt (first_x_assum (fn th => if is_forall (concl th) then kall_tac th else NO_TAC)) >>
-  gvs[] >> drule_all conditional_result_live_typed >> strip_tac >> gvs[] >>
-  Cases_on `res` >> gvs[]
+  gvs[] >> drule_all ifexp_conversion_live_typed >> simp[]
 QED
 
 Resume eval_scc_type_sound_results_mutual[RaiseCustomError]:

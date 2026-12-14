@@ -360,15 +360,12 @@ Resume bool_chain_ops_prefix_from_observations[continue]:
         strip_tac >> first_assum ACCEPT_TAC) >>
      qpat_assum `!es'. expr_sim_inv_mods _ cenv cx env es' ==> _`
        (qspec_then `mid` (drule_then strip_assume_tac)) >>
-     Cases_on `p`
-     >- (qpat_assum `expr_body_pre_mods _ _ _ _ (if T then tail else _) mid` mp_tac >>
-         qpat_assum `expr_type (if T then tail else _) = _` mp_tac >>
-         pure_rewrite_tac[COND_CLAUSES] >> strip_tac >> strip_tac >>
-         simp[] >> first_assum (drule_then ACCEPT_TAC)) >>
-     qpat_assum `expr_body_pre_mods _ _ _ _ (if F then _ else tail) mid` mp_tac >>
-     qpat_assum `expr_type (if F then _ else tail) = _` mp_tac >>
-     pure_rewrite_tac[COND_CLAUSES] >> strip_tac >> strip_tac >>
-     simp[] >> first_assum (drule_then ACCEPT_TAC)) >>
+     Cases_on `p` >> RULE_ASSUM_TAC (PURE_REWRITE_RULE [COND_CLAUSES]) >>
+     (conj_tac >-
+        (qpat_assum `!e ee. expr_body_pre_mods _ _ _ _ e ee ==> _`
+           (qspecl_then [`tail`, `mid`] irule) >> first_assum ACCEPT_TAC) >>
+      irule compileEnvTheory.type_widens_to_word >>
+      simp[is_word_type_def] >> qexists_tac `env.type_defs` >> first_assum ACCEPT_TAC)) >>
   `sa.cs_next_var <= st.cs_next_var` by
     (every_assum (fn th =>
        if can (match_term ``ci_mono _ _``) (concl th) then

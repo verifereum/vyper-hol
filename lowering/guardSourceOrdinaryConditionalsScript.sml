@@ -56,7 +56,8 @@ Proof
       strip_tac >>
       `st' = st3` by
         (ntac 2 (qpat_x_assum `!initial_st selected env st res st0. _` kall_tac) >>
-         Cases_on `er2` >> gvs[] >> imp_res_tac conditional_result_state >> gvs[]) >>
+         Cases_on `er2` >> gvs[bind_def, COND_RATOR, AllCaseEqs(), return_def] >>
+         imp_res_tac conditional_result_state >> imp_res_tac read_result_state >> gvs[]) >>
       qpat_x_assum `st' = st3` SUBST_ALL_TAC >>
       suspend "true_branch") >>
   Cases_on `x' = BoolV F` >> pop_assum (fn th => rewrite_tac[th])
@@ -65,7 +66,8 @@ Proof
       strip_tac >>
       `st' = st3` by
         (ntac 2 (qpat_x_assum `!initial_st selected env st res st0. _` kall_tac) >>
-         Cases_on `er2` >> gvs[] >> imp_res_tac conditional_result_state >> gvs[]) >>
+         Cases_on `er2` >> gvs[bind_def, COND_RATOR, AllCaseEqs(), return_def] >>
+         imp_res_tac conditional_result_state >> imp_res_tac read_result_state >> gvs[]) >>
       qpat_x_assum `st' = st3` SUBST_ALL_TAC >>
       suspend "false_branch") >>
   simp_tac(srw_ss())[raise_def] >> strip_tac >>

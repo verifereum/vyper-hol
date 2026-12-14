@@ -55,7 +55,10 @@ val observed_decoder_post = ``\robust live protected start finish s G tn.
        t.vs_inst_idx = LENGTH finish.cs_current_insts /\
        (^owned_decoder_state) live protected finish t G' tn' /\
        (^frame) start s G tn t G' tn' /\
-       (^input_origin) t /\ (^taint_decreases) tn tn' /\ robust t tn') \/
+       (^input_origin) t /\ (^taint_decreases) tn tn' /\
+       (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+          mem_bytes_at i 1 s.vs_memory /\
+          (i IN tn'.t_mem ==> i IN tn.t_mem)) /\ robust t tn') \/
      (?t. r = Abort Revert_abort t))``;
 
 local
@@ -180,7 +183,10 @@ fun mk_body_observed_statement guarded_plus completed_robust =
     ~t.vs_halted /\ t.vs_current_bb = hdr /\ t.vs_inst_idx = 0 /\
     (^loop_resource) anchor (SUC k) t Gf tnf /\
     (^frame) anchor s G tn t Gf tnf /\ (^input_origin) t /\
-    (^taint_decreases) tn tnf /\ (^completed_robust) j0 (SUC k) t tnf)``);
+    (^taint_decreases) tn tnf /\
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+       mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)) /\ (^completed_robust) j0 (SUC k) t tnf)``);
 
 val body_observed_statement =
   mk_body_observed_statement guarded_plus completed_robust;

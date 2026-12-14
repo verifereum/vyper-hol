@@ -34,14 +34,16 @@ Definition eval_pure_expr_def:
     SOME (Value (evaluate_literal l)) ∧
 
   (* Conditional *)
-  eval_pure_expr cx st (IfExp _ cond et ef) =
+  eval_pure_expr cx st (IfExp ty cond et ef) =
     (case eval_pure_expr cx st cond of
      | SOME res =>
        (case read_result cx res st of
         | (INL (BoolV b), _) =>
           (case (if b then eval_pure_expr cx st et else eval_pure_expr cx st ef) of
            | SOME selected =>
-             (case conditional_result cx selected st of
+             (case (if expr_type (if b then et else ef) = ty
+                    then conditional_result cx selected st
+                    else (do v <- read_result cx selected; return (Value v) od) st) of
               | (INL result, _) => SOME result
               | _ => NONE)
            | NONE => NONE)
@@ -360,8 +362,8 @@ Proof
       simp[read_result_trace] >>
       qpat_x_assum `eval_expr _ _ st = (INL selected,_)`
         (mp_then Any (qspec_then `observations'` strip_assume_tac) eval_expr_trace) >>
-      simp[conditional_result_trace] >>
-      metis_tac[])
+      gvs ([COND_RATOR, conditional_result_trace, read_result_trace,
+            evaluation_state_component_equality, AllCaseEqs()] @ monadic_defs))
   (* StructLit *)
   >- (rpt gen_tac >>
       simp[Once eval_pure_expr_def] >> strip_tac >>
@@ -513,7 +515,7 @@ Proof
       gvs monadic_defs >> gvs[AllCaseEqs()] >>
       imp_res_tac read_result_state >> gvs[] >>
       gvs[vyperInterpreterTheory.switch_BoolV_def] >>
-      gvs monadic_defs >> gvs[AllCaseEqs()] >>
+      gvs (COND_RATOR :: monadic_defs) >> gvs[AllCaseEqs()] >>
       imp_res_tac eval_expr_preserves_state >> gvs[] >>
       imp_res_tac conditional_result_state >>
       imp_res_tac read_result_state >> gvs[] >>
@@ -523,11 +525,11 @@ Proof
       qpat_x_assum `s'' = st with storage_trace := _` SUBST_ALL_TAC >>
       gvs[read_result_trace] >>
       drule projection_pair >> strip_tac >>
+      rename1 `eval_expr cx _ (st with storage_trace := _) = (INL _, arm_post)` >>
       imp_res_tac eval_expr_trace_back >>
-      `s'³' = (st with storage_trace := s''.storage_trace)
-                 with storage_trace := s'³'.storage_trace` by metis_tac[] >>
-      qpat_x_assum `s'³' = _` SUBST_ALL_TAC >>
-      gvs[conditional_result_trace] >>
+      qpat_x_assum `arm_post = st with storage_trace := _` SUBST_ALL_TAC >>
+      gvs ([conditional_result_trace, read_result_trace, COND_RATOR,
+            AllCaseEqs()] @ monadic_defs) >>
       imp_res_tac projection_pair >> metis_tac[])
   (* StructLit *)
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>

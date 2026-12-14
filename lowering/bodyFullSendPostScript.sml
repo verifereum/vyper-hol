@@ -6,6 +6,7 @@ Ancestors
   exprSendPtr exprSimSend bodyPtrDefs exprLoweringProps loweringPosts
   loweringStateRelDefs localPtrsProps compileEnv venomMemProofs ghostPcTransportPtr
   venomExecProofs venomExecSemantics venomState venomInst list
+  ptrDiscipline
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
 
 Theorem send_tail_path_full[local]:
@@ -40,6 +41,7 @@ Theorem send_tail_path_full[local]:
       expr_post H ctx fn cenv cx e es sa sb s0 es' NoneV (Lit 0w) z /\
       ghost_inv_at (DF H) lo d cenv cx es' G' tn' z /\
       ghost_kept_at lo cenv es1 sm G tn s G' tn' /\
+      ctor_immutable_kept lo [] cenv cx s tn z tn' /\
       z.vs_current_bb = sb.cs_current_bb /\ z.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history fn z /\ z.vs_alloca_next = s.vs_alloca_next /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp z)) \/
@@ -164,6 +166,16 @@ Resume send_tail_path_full[normal]:
        (irule send_call_ghost_inv_at >> simp[] >>
         fs[local_ptrs_reserved_def] >> metis_tac[]) >>
      simp[Abbr `z`,ghostPcTransportPtrTheory.ghost_inv_at_inst_idx]) >>
+  `ctor_immutable_kept lo [] cenv cx s tn z (step_taint inst s u tn)` by
+    (drule_all send_call_runtime_frame >> strip_tac >>
+     qpat_assum `inst.inst_opcode = CALL` (fn opc =>
+       qpat_assum `inst.inst_operands = _` (fn ops =>
+         simp[ctor_immutable_kept_def, Abbr `z`, opc, ops,
+              step_taint_def, out_taint_def, mem_taint_def, new_site_bytes_def,
+              step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
+              written_taint_def, range_bytes_def, eval_operand_def,
+              set_var_taint_def, finite_mapTheory.FLOOKUP_DEF])) >>
+     rpt strip_tac >> fs[]) >>
   qexists_tac `z` >> simp[] >> fs[Abbr `z`]
 QED
 
@@ -220,6 +232,7 @@ Theorem send_tail_outcome_full:
       expr_post H ctx fn cenv cx e es sa sb s0 ee NoneV (Lit 0w) z /\
       ghost_inv_at (DF H) lo d cenv cx ee G' tn' z /\
       ghost_kept_at lo cenv es1 sm G tn s G' tn' /\
+      ctor_immutable_kept lo [] cenv cx s tn z tn' /\
       z.vs_current_bb = sb.cs_current_bb /\ z.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history fn z /\ z.vs_alloca_next = s.vs_alloca_next /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp z))
