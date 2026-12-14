@@ -248,7 +248,7 @@ Proof
     (qspec_then `t with vs_labels := m` mp_tac) >> simp[]
 QED
 
-Theorem o2_setup_callee_relabel[local]:
+Theorem o2_setup_callee_relabel:
   setup_callee f args (s with vs_labels := m) = SOME u ==>
   setup_callee f args (s with vs_labels := n) = SOME (u with vs_labels := n)
 Proof
