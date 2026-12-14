@@ -461,7 +461,6 @@ Proof
   disch_then (qspecl_then [`sm.cs_next_id`, `out`] assume_tac) >>
   qexists_tac `update_var out (mload (w2n w) s) s` >>
   simp[run_inst_seq_def, Abbr `out`] >>
-  reverse conj_tac >- simp[update_var_def] >>
   irule expr_post_of_vv_post_load_physical >>
   goal_assum (drule_at Any) >>
   simp[eval_operand_def, lookup_var_update_var,

@@ -398,7 +398,9 @@ Resume rest_word_compiled_search[body]:
   `~q.vs_halted /\ q.vs_current_bb = p.vs_current_bb` by
     (qpat_assum `q = p with vs_vars := _` SUBST1_TAC >>
      Cases_on `0 < off` >> simp[Abbr `p`, venomStateTheory.update_var_def]) >>
-  fs[Abbr `R`, rest_word_search_rep_def]
+  fs[Abbr `R`, rest_word_search_rep_def] >>
+  Cases_on `0 < off` >>
+  simp[Abbr `p`, venomStateTheory.update_var_def]
 QED
 
 Finalise rest_word_compiled_search
