@@ -558,16 +558,22 @@ Proof
   `abi_decoder_operand_live middle.cs_next_var src` by
     (irule abi_decoder_operand_live_fresh >> goal_assum (drule_at Any) >>
      goal_assum (drule_at Any)) >>
-  `sb < dimword (:256)` by decide_tac >>
+  `st.cs_next_var <= middle.cs_next_var` by decide_tac >>
+  `initial.vs_current_bb = middle.cs_current_bb` by
+    (qpat_assum `initial.vs_current_bb = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+     first_assum ACCEPT_TAC) >>
   qpat_x_assum `st.cs_blocks = middle.cs_blocks` kall_tac >>
-  irule ctor_arg_setup_decode_actual >> asm_rewrite_tac[] >>
+  irule ctor_arg_setup_decode_actual >>
+  rpt (conj_tac ORELSE first_assum ACCEPT_TAC) >>
   goal_assum (drule_at (Pat `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`)) >>
   goal_assum (drule_at (Pat `abi_decode_sim _ _ _ _`)) >>
-  asm_rewrite_tac[] >>
-  simp[Abbr `prepared`, ctor_arg_register_observations,
-       alloca_frontier_inv_def, abi_encoder_registered_effect_def, update_var_def] >>
-  qexistsl [`av`, `env`, `sb`] >> simp[] >>
-  Cases_on `data_size = 0` >> fs[]
+  qexistsl [`av`, `env`, `sb`] >>
+  rpt (conj_tac ORELSE first_assum ACCEPT_TAC) >>
+  qpat_assum `Abbrev (prepared = _)`
+    (fn th => PURE_ONCE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+  simp_tac (srw_ss()) [ctor_arg_register_observations, update_var_def,
+                      abi_encoder_registered_effect_def] >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem ctor_arg_dynamic_decode_actual[local]:
@@ -617,8 +623,12 @@ Proof
   `cs_extends st m1 /\ cs_extends m1 m2 /\ cs_extends m2 middle /\
    m1.cs_blocks = st.cs_blocks /\ m2.cs_blocks = st.cs_blocks /\
    middle.cs_blocks = st.cs_blocks /\
+   middle.cs_current_bb = st.cs_current_bb /\
    st.cs_next_id <= middle.cs_next_id /\ st.cs_next_var <= middle.cs_next_var` by
     (imp_res_tac ctor_arg_emit_shape >> simp[] >> decide_tac) >>
+  `initial.vs_current_bb = middle.cs_current_bb` by
+    (qpat_assum `middle.cs_current_bb = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+     first_assum ACCEPT_TAC) >>
   `cs_extends st m2 /\ cs_extends st middle` by metis_tac[cs_extends_trans] >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
   drule_all ctor_arg_decoder_code_phase >>
@@ -672,16 +682,19 @@ Proof
   `eval_operand src prepared = SOME (n2w sb)` by
     (qpat_assum `eval_operand src prepared = _` mp_tac >>
      simp_tac (srw_ss()) [WORD_ADD_0]) >>
-  irule ctor_arg_setup_decode_actual >> asm_rewrite_tac[] >>
+  irule ctor_arg_setup_decode_actual >>
+  rpt (conj_tac ORELSE first_assum ACCEPT_TAC) >>
   goal_assum (drule_at (Pat `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`)) >>
   goal_assum (drule_at (Pat `abi_decode_sim _ _ initial prepared`)) >>
-  asm_rewrite_tac[] >>
+  qexistsl [`av`, `env`, `sb`] >>
+  rpt (conj_tac ORELSE first_assum ACCEPT_TAC) >>
   qpat_x_assum `prepared = _` (fn th => rewrite_tac[th]) >>
   qpat_x_assum `s2 = _` (fn th => rewrite_tac[th]) >>
-  simp[Abbr `s1`, ctor_arg_register_observations, alloca_frontier_inv_def,
-       abi_encoder_registered_effect_def, update_var_def] >>
-  qexistsl [`av`, `env`, `sb`] >> simp[] >>
-  Cases_on `data_size = 0` >> fs[]
+  qpat_assum `Abbrev (s1 = _)`
+    (fn th => PURE_ONCE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
+  simp_tac (srw_ss()) [ctor_arg_register_observations, update_var_def,
+                      abi_encoder_registered_effect_def] >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem compile_decode_constructor_arg_actual:

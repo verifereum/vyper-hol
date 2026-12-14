@@ -529,7 +529,6 @@ Proof
   strip_tac >> drule_all membership_iszero_control >>
   disch_then (qspecl_then [`PG`, `D`] mp_tac) >> strip_tac >>
   qexistsl_tac [`G'`, `tn'`, `t`] >> simp[] >>
-  reverse conj_tac >- gvs[update_var_def] >>
   fs[membership_loop_frame_def] >> reverse conj_tac
   >- (qpat_x_assum `s = _` (fn th => once_rewrite_tac[th]) >>
       simp[update_var_def]) >>
