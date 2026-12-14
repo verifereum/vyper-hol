@@ -361,7 +361,7 @@ Proof
   qexistsl [`s2`, `w`] >> simp[] >> metis_tac[]
 QED
 
-Theorem stmt_state_rel_declare_store_frame[local]:
+Theorem body_stmt_state_rel_declare_store_frame:
   !func cenv cx es s t sa id p sz w inst v tyv sc rest a ctx.
     stmt_state_rel H ctx func cenv cx es s /\ fn_inst_ids_distinct func /\
     es.scopes = sc :: rest /\ lookup_scopes id es.scopes = NONE /\
@@ -486,7 +486,7 @@ Proof
     (qx_gen_tac `HH` >> strip_tac >>
      qpat_assum `!H. _ ==> stmt_state_rel _ _ _ _ _ _ s`
        (qspec_then `HH` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
-     simp[Abbr `es'`] >> irule stmt_state_rel_declare_store_frame >>
+     simp[Abbr `es'`] >> irule body_stmt_state_rel_declare_store_frame >>
      simp[] >> qexistsl_tac [`inst`, `s`, `sa`, `w`] >> gs[] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `t.vs_allocas = s.vs_allocas` by

@@ -188,23 +188,27 @@ Proof
 QED
 
 Theorem augmented_memory_shrink_faults_after_pop:
-  let (res, st) = assignment_run aug_memory_shrink_source_context
-        aug_memory_shrink_source_program assignment_empty_state in
-  res = INR (Error (RuntimeError "assign_subscripts array_index")) /\
-  OPTION_MAP (\e. e.value) (lookup_scopes "d" st.scopes) =
-    SOME (ArrayV (DynArrayV []))
+  ?st.
+    assignment_run aug_memory_shrink_source_context
+      aug_memory_shrink_source_program assignment_empty_state =
+        (INR (Error (RuntimeError "assign_subscripts array_index")), st) /\
+    OPTION_MAP (\e. e.value) (lookup_scopes "d" st.scopes) =
+      SOME (ArrayV (DynArrayV []))
 Proof
-  CONV_TAC (RAND_CONV cv_eval) >> EVAL_TAC
+  CONV_TAC (BINDER_CONV (LAND_CONV (LAND_CONV cv_eval))) >> simp[] >>
+  EVAL_TAC >> simp[]
 QED
 
 Theorem augmented_memory_shrink_fault_prevents_append:
-  let (res, st) = assignment_run aug_memory_shrink_append_source_context
-        aug_memory_shrink_append_source_program assignment_empty_state in
-  res = INR (Error (RuntimeError "assign_subscripts array_index")) /\
-  OPTION_MAP (\e. e.value) (lookup_scopes "d" st.scopes) =
-    SOME (ArrayV (DynArrayV []))
+  ?st.
+    assignment_run aug_memory_shrink_append_source_context
+      aug_memory_shrink_append_source_program assignment_empty_state =
+        (INR (Error (RuntimeError "assign_subscripts array_index")), st) /\
+    OPTION_MAP (\e. e.value) (lookup_scopes "d" st.scopes) =
+      SOME (ArrayV (DynArrayV []))
 Proof
-  CONV_TAC (RAND_CONV cv_eval) >> EVAL_TAC
+  CONV_TAC (BINDER_CONV (LAND_CONV (LAND_CONV cv_eval))) >> simp[] >>
+  EVAL_TAC >> simp[]
 QED
 
 Definition assignment_pop_argument_state_def:
