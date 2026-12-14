@@ -299,7 +299,9 @@ Proof
   strip_tac >> fs[inliner_guarded_access_def] >>
   first_x_assum drule >> strip_tac >>
   fs[access_ok_def, in_revert_forward_def, revert_forward_at_def, lookup_block_def, FIND_def, INDEX_FIND_def] >>
-  metis_tac[]
+  qpat_x_assum `inliner_checked_reachable vs C stk PG G tn fn i s /\ _ ==> _` mp_tac >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  asm_simp_tac bool_ss [] >> strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem guarded_frame_reachable_occurrence_annotation:

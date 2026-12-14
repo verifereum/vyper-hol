@@ -908,7 +908,12 @@ Resume subscript_array_framed_code_full[dynamic_selection]:
      gvs[venomStateTheory.eval_operand_def, ptrDisciplineTheory.op_prov_def,
          ptrDisciplineTheory.op_taint_def] >> metis_tac[]) >>
   `eval_operand iop ib = SOME iw /\ op_taint tnb iop = {} /\ op_prov Gb iop = NONE` by
-    (Cases_on `iop` >>
+    (Cases_on `iop`
+     >- (qpat_assum `eval_operand (Lit _) it = SOME iw`
+           (SUBST1_TAC o PURE_REWRITE_RULE
+              [venomStateTheory.eval_operand_def, optionTheory.SOME_11]) >>
+         simp[venomStateTheory.eval_operand_def, ptrDisciplineTheory.op_prov_def,
+              ptrDisciplineTheory.op_taint_def]) >>
      gvs[venomStateTheory.eval_operand_def, ptrDisciplineTheory.op_prov_def,
          ptrDisciplineTheory.op_taint_def] >> metis_tac[]) >>
   `fn_has_code cs'' sb func` by metis_tac[fn_has_code_split, cs_extends_trans] >>
