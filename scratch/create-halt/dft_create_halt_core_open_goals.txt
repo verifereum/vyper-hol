@@ -1,0 +1,305 @@
+REACHED SOURCE
+ASSUMPTION LIST_REL (λfn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions
+ASSUMPTION LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions
+ASSUMPTION C'.ctx_entry = C.ctx_entry
+ASSUMPTION o1_ctx_shape C
+ASSUMPTION ctx_labels_bound C s.vs_labels
+ASSUMPTION o1_initial_state_ok s
+ASSUMPTION s.vs_fmp = s.vs_initial_fmp
+ASSUMPTION code_layout_valid s
+ASSUMPTION ¬s.vs_call_ctx.cc_static
+ASSUMPTION ∀p d fn inst t.
+  ev_reachable orc s C p d fn inst t ∧ LENGTH t.vs_requests ≤ k ⇒
+  lowered_mem_fact eom C fn inst t
+ASSUMPTION ev_reachable orc s C' p d fn' inst tOracle
+ASSUMPTION gas_ahead_agree orc p d fn' t
+ASSUMPTION LENGTH t.vs_requests ≤ k
+ASSUMPTION ¬lowered_mem_fact eom C' fn' inst t
+ASSUMPTION Abbrev (tOracle = t with vs_gas_readings := s.vs_gas_readings)
+ASSUMPTION inst_mem_ranges inst tOracle = inst_mem_ranges inst t
+ASSUMPTION in_revert_forward fn' tOracle ⇔ in_revert_forward fn' t
+ASSUMPTION tOracle.vs_initial_fmp = t.vs_initial_fmp
+ASSUMPTION ¬lowered_mem_fact eom C' fn' inst tOracle
+ASSUMPTION o1_run_state_ok s
+ASSUMPTION inv_memory_observation inst.inst_opcode
+ASSUMPTION MEM fn C.ctx_functions
+ASSUMPTION fn' = dft_fn fn
+ASSUMPTION dft_fn_rel fn fn'
+ASSUMPTION ev_reachable orc s C p d fn startinst s0
+ASSUMPTION lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb
+ASSUMPTION lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb'
+ASSUMPTION s0.vs_current_bb = tOracle.vs_current_bb
+ASSUMPTION s0.vs_inst_idx = LENGTH pseudos
+ASSUMPTION MEM bb fn.fn_blocks
+ASSUMPTION bb.bb_instructions = pseudos ⧺ (srcpre ⧺ inst::srcpost)
+ASSUMPTION EVERY inst_shape_ok bb.bb_instructions
+ASSUMPTION EVERY (λi. is_pseudo i.inst_opcode) pseudos
+ASSUMPTION EVERY (λi. ¬is_pseudo i.inst_opcode) (srcpre ⧺ inst::srcpost)
+ASSUMPTION MAP (λi. i.inst_id) bb'.bb_instructions =
+MAP (λi. i.inst_id) pseudos ⧺ MAP (λi. i.inst_id) (consumed ⧺ inst::later)
+ASSUMPTION ALL_DISTINCT (srcpre ⧺ inst::srcpost)
+ASSUMPTION PERM (consumed ⧺ inst::later) (srcpre ⧺ inst::srcpost)
+ASSUMPTION dft_remaining_inv fn bb (srcpre ⧺ inst::srcpost) s0
+ASSUMPTION inv_ev_ftrace orc p d C consumed s0 tOracle
+ASSUMPTION tOracle.vs_inst_idx = LENGTH pseudos + LENGTH consumed
+ASSUMPTION ¬s0.vs_call_ctx.cc_static
+ASSUMPTION EVERY (λx. dft_gas_swap_pair inst x ∧ inst_wf x)
+  (FILTER (λi. ¬MEM i consumed) srcpre)
+ASSUMPTION EVERY (λx. dft_gas_swap_pair inst x ∧ inst_wf x)
+  (FILTER (λi. MEM i consumed) srcpost)
+ASSUMPTION inv_ev_ftrace orc p d C srcpre s0 sS
+ASSUMPTION inv_ev_ftrace orc p d C (FILTER (λi. MEM i consumed) srcpost) sS u
+ASSUMPTION inv_ev_ftrace orc p d C (FILTER (λi. ¬MEM i consumed) srcpre) tOracle u
+ASSUMPTION wf_function fn
+ASSUMPTION ev_reachable orc s C p d fn inst sS
+ASSUMPTION inst_mem_ranges inst sS = inst_mem_ranges inst tOracle
+ASSUMPTION sS.vs_current_bb = tOracle.vs_current_bb
+ASSUMPTION sS.vs_initial_fmp = tOracle.vs_initial_fmp
+ASSUMPTION active_inst fn inst sS
+ASSUMPTION active_inst fn' inst tOracle
+ASSUMPTION k < LENGTH sS.vs_requests
+ASSUMPTION EVERY (λx. dft_gas_swap_pair x inst) (FILTER (λi. ¬MEM i consumed) srcpre)
+ASSUMPTION EVERY (λx. dft_gas_swap_pair x inst) (FILTER (λi. MEM i consumed) srcpost)
+ASSUMPTION u.vs_requests = tOracle.vs_requests ⧺ extra
+ASSUMPTION LENGTH extra =
+LENGTH
+  (FILTER (λx. x.inst_opcode = CREATE ∨ x.inst_opcode = CREATE2)
+     (FILTER (λi. ¬MEM i consumed) srcpre))
+ASSUMPTION u.vs_outcomes = DROP (LENGTH extra) tOracle.vs_outcomes
+ASSUMPTION tOracle.vs_requests ⧺ extra = sS.vs_requests ⧺ extra'
+ASSUMPTION LENGTH extra' =
+LENGTH
+  (FILTER (λx. x.inst_opcode = CREATE ∨ x.inst_opcode = CREATE2)
+     (FILTER (λi. MEM i consumed) srcpost))
+ASSUMPTION DROP
+  (LENGTH
+     (FILTER (λx. x.inst_opcode = CREATE ∨ x.inst_opcode = CREATE2)
+        (FILTER (λi. ¬MEM i consumed) srcpre))) tOracle.vs_outcomes =
+DROP (LENGTH extra') sS.vs_outcomes
+ASSUMPTION LENGTH tOracle.vs_requests = LENGTH t.vs_requests
+ASSUMPTION n <
+LENGTH
+  (FILTER (λx. MEM x.inst_opcode [CREATE; CREATE2])
+     (FILTER (λi. ¬MEM i consumed) srcpre))
+ASSUMPTION Abbrev (n = k − LENGTH t.vs_requests)
+ASSUMPTION later = wpre ⧺ c::wpost
+ASSUMPTION MEM c srcpre
+ASSUMPTION MEM c.inst_opcode [CREATE; CREATE2]
+ASSUMPTION LENGTH (FILTER (λi. MEM i srcpre ∧ MEM i.inst_opcode [CREATE; CREATE2]) wpre) =
+n
+ASSUMPTION srcpre = cpre ⧺ c::cpost
+ASSUMPTION Abbrev (selected = (λi. MEM i cpre ∧ ¬MEM i consumed))
+ASSUMPTION FILTER selected (srcpre ⧺ inst::srcpost) = FILTER (λi. ¬MEM i consumed) cpre
+ASSUMPTION inv_ev_ftrace orc p d C (FILTER selected (srcpre ⧺ inst::srcpost)) tOracle
+  cut
+ASSUMPTION inv_ev_ftrace orc p d C
+  (FILTER (λi. selected i ∧ ¬MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE])
+     ws) tOracle q
+ASSUMPTION bb'.bb_instructions = front ⧺ aobs::(middle ⧺ ac::back)
+ASSUMPTION LENGTH front = LENGTH (pseudos ⧺ consumed)
+ASSUMPTION aobs.inst_id = inst.inst_id
+ASSUMPTION MAP (λi. i.inst_id) middle = MAP (λi. i.inst_id) wpre
+ASSUMPTION ac.inst_id = c.inst_id
+ASSUMPTION aobs = inst
+ASSUMPTION EVERY (λi. ¬is_pseudo i.inst_opcode) (aobs::(middle ⧺ [ac]))
+ASSUMPTION LIST_REL (λi a. a = i ∨ a = flip_operands i ∧ is_flippable i.inst_opcode)
+  (wpre ⧺ [c]) (middle ⧺ [ac])
+ASSUMPTION LENGTH wpre = LENGTH middle
+ASSUMPTION ¬is_flippable c.inst_opcode
+ASSUMPTION ac = c
+ASSUMPTION LIST_REL (λi a. a = i ∨ a = flip_operands i ∧ is_flippable i.inst_opcode) ws
+  actual
+ASSUMPTION Abbrev (ws = inst::wpre)
+ASSUMPTION Abbrev (actual = inst::middle)
+ASSUMPTION Abbrev (after = cpost ⧺ inst::srcpost)
+ASSUMPTION srcpre ⧺ inst::srcpost = cpre ⧺ c::after
+ASSUMPTION inst::later = ws ⧺ c::wpost
+ASSUMPTION bb.bb_instructions = pseudos ⧺ (cpre ⧺ c::after)
+ASSUMPTION MEM inst after
+ASSUMPTION MAP (λi. i.inst_id) bb'.bb_instructions =
+MAP (λi. i.inst_id) (pseudos ⧺ (consumed ⧺ (ws ⧺ c::wpost)))
+ASSUMPTION PERM (consumed ⧺ (ws ⧺ c::wpost)) (cpre ⧺ c::after)
+ASSUMPTION ALL_DISTINCT (cpre ⧺ c::after)
+ASSUMPTION EVERY (λi. ¬is_pseudo i.inst_opcode) (cpre ⧺ c::after)
+ASSUMPTION ∀x z.
+  id_before (cpre ⧺ c::after) x z ∧
+  id_before (consumed ⧺ (ws ⧺ c::wpost)) z x ⇒
+  dft_gas_swap_pair x z ∧ inst_wf x ∧ inst_wf z
+ASSUMPTION EVERY
+  (λi.
+     inst_wf i ∧ ¬is_terminator i.inst_opcode ∧ ¬is_pseudo i.inst_opcode ∧
+     i.inst_opcode ≠ INVOKE ∧ Eff_MEMORY ∉ write_effects i.inst_opcode) ws
+ASSUMPTION ∀i. MEM i ws ∧ ¬MEM i cpre ⇒ dft_gas_swap_pair c i
+ASSUMPTION ∀i. MEM i ws ∧ MEM i cpre ⇒ dft_gas_swap_pair i inst
+ASSUMPTION Abbrev
+  (dirty =
+   set (FLAT (MAP (λi. i.inst_outputs) (FILTER (λi. ¬MEM i cpre) ws))))
+ASSUMPTION EVERY (λi. inst_wf i ∧ MEM i (cpre ⧺ after) ∧ ¬is_pseudo i.inst_opcode) ws
+ASSUMPTION wf_ssa fn
+ASSUMPTION dirty = set (FLAT (MAP (λi. i.inst_outputs) (FILTER (λi. ¬MEM i cpre) ws)))
+ASSUMPTION DISJOINT (set (inst_uses c)) dirty
+ASSUMPTION EVERY
+  (λi.
+     ¬DISJOINT (set i.inst_outputs) dirty ∨
+     ¬DISJOINT (set (inst_uses i)) dirty ⇒
+     set i.inst_outputs ⊆ dirty ∧
+     write_effects i.inst_opcode = empty_effects ∧
+     ¬MEM i.inst_opcode [CREATE; CREATE2] ∧ ¬is_alloca_op i.inst_opcode) ws
+ASSUMPTION ∀i. MEM i ws ⇒
+    (¬MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] ∧
+     DISJOINT (set i.inst_outputs) dirty ⇔
+     ¬MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] ∧
+     (MEM i cpre ∨ i.inst_opcode = NOP))
+ASSUMPTION Abbrev
+  (kept =
+   (λi.
+      ¬MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] ∧
+      DISJOINT (set i.inst_outputs) dirty))
+ASSUMPTION Abbrev (included = (λi. MEM i consumed ∨ MEM i cpre))
+ASSUMPTION Abbrev
+  (nk =
+   (λi.
+      (included i ∨ i.inst_opcode = NOP) ∧
+      ¬MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE]))
+ASSUMPTION ALL_DISTINCT (consumed ⧺ (ws ⧺ c::wpost))
+ASSUMPTION ∀i. MEM i ws ⇒ (kept i ⇔ nk i)
+ASSUMPTION LIST_REL
+  (λi a.
+     (a = i ∨ a = flip_operands i ∧ is_flippable i.inst_opcode) ∧
+     (nk i ⇔ kept a)) ws actual
+ASSUMPTION PERM (FILTER (λx. MEM x.inst_opcode [CREATE; CREATE2]) ws)
+  (FILTER (λx. ¬MEM x consumed ∧ MEM x.inst_opcode [CREATE; CREATE2]) cpre)
+ASSUMPTION EVERY (λi. MEM i.inst_opcode [CREATE; CREATE2] ⇒ MEM i cpre) ws
+ASSUMPTION LENGTH (FILTER (λi. MEM i.inst_opcode [CREATE; CREATE2]) ws) = n
+ASSUMPTION inv_ev_ftrace orc p d C (FILTER (λx. ¬MEM x consumed) cpre) tOracle cut
+ASSUMPTION inv_ev_ftrace orc p d C (consumed ⧺ FILTER (λx. ¬MEM x consumed) cpre) s0 cut
+ASSUMPTION inv_ev_ftrace orc p d C (FILTER included (cpre ⧺ c::after)) s0 cut
+ASSUMPTION inv_ev_ftrace orc p d C cpre s0 sr
+ASSUMPTION inv_ev_ftrace orc p d C (FILTER nk ws) tOracle rcreate
+ASSUMPTION ∀op. MEM op c.inst_operands ⇒ eval_operand op sr = eval_operand op rcreate
+ASSUMPTION sr.vs_initial_fmp = rcreate.vs_initial_fmp
+ASSUMPTION sr.vs_current_bb = rcreate.vs_current_bb
+ASSUMPTION sr.vs_call_entry_fmp = rcreate.vs_call_entry_fmp
+ASSUMPTION sr.vs_call_ctx = rcreate.vs_call_ctx
+ASSUMPTION sr.vs_outcomes = rcreate.vs_outcomes
+ASSUMPTION LENGTH sr.vs_requests ≤
+LENGTH rcreate.vs_requests +
+LENGTH
+  (FILTER (λx. MEM x.inst_opcode [CREATE; CREATE2])
+     (FILTER (λx. ¬MEM x (consumed ⧺ ws)) cpre))
+ASSUMPTION inv_ev_ftrace orc p d C (FILTER kept actual) tOracle rcreate
+ASSUMPTION EVERY (λx. ¬MEM x.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL])
+  (FILTER nk ws)
+ASSUMPTION FILTER (λi. MEM i.inst_opcode [CREATE; CREATE2]) (FILTER nk ws) =
+FILTER (λi. MEM i.inst_opcode [CREATE; CREATE2]) ws
+ASSUMPTION LENGTH rcreate.vs_requests = k
+ASSUMPTION FILTER (λx. MEM x.inst_opcode [CREATE; CREATE2])
+  (FILTER (λx. ¬MEM x (consumed ⧺ ws)) cpre) = []
+ASSUMPTION LENGTH sr.vs_requests ≤ k
+ASSUMPTION ev_reachable orc s C p d fn c sr
+ASSUMPTION lowered_mem_fact eom C fn c sr
+ASSUMPTION step_inst_base c sr = OK u'
+ASSUMPTION step_inst_base c (rcreate with vs_outcomes := []) = Abort ExHalt_abort u''
+ASSUMPTION Abbrev (j = LENGTH front + LENGTH actual)
+ASSUMPTION active_inst fn' c (rcreate with vs_inst_idx := j)
+ASSUMPTION inst_mem_ranges c sr = inst_mem_ranges c (rcreate with vs_inst_idx := j)
+ASSUMPTION lowered_mem_fact eom C' fn' c (rcreate with vs_inst_idx := j)
+ASSUMPTION Abbrev (tCut = t with vs_outcomes := TAKE n t.vs_outcomes)
+ASSUMPTION ¬t.vs_call_ctx.cc_static
+ASSUMPTION lookup_block tCut.vs_current_bb fn'.fn_blocks = SOME bb'
+ASSUMPTION gas_ahead_agree orc p d fn' tCut
+ASSUMPTION tCut.vs_inst_idx = LENGTH front
+ASSUMPTION bb'.bb_instructions = front ⧺ actual ⧺ c::back
+ASSUMPTION EVERY
+  (λi.
+     inst_wf i ∧ ¬is_terminator i.inst_opcode ∧ ¬is_pseudo i.inst_opcode ∧
+     i.inst_opcode ≠ INVOKE ∧ Eff_MEMORY ∉ write_effects i.inst_opcode)
+  actual
+ASSUMPTION EVERY
+  (λi.
+     ¬DISJOINT (set i.inst_outputs) dirty ∨
+     ¬DISJOINT (set (inst_uses i)) dirty ⇒
+     set i.inst_outputs ⊆ dirty ∧
+     write_effects i.inst_opcode = empty_effects ∧
+     ¬MEM i.inst_opcode [CREATE; CREATE2] ∧ ¬is_alloca_op i.inst_opcode)
+  actual
+ASSUMPTION LENGTH (FILTER (λi. MEM i.inst_opcode [CREATE; CREATE2]) actual) =
+LENGTH (FILTER (λi. MEM i.inst_opcode [CREATE; CREATE2]) ws)
+ASSUMPTION LENGTH (FILTER (λi. MEM i.inst_opcode [CREATE; CREATE2]) actual) = n
+ASSUMPTION ∀i l.
+  MEM i (actual ⧺ [c]) ∧ MEM (Label l) i.inst_operands ⇒
+  l ∈ FDOM tCut.vs_labels
+ASSUMPTION ∀v. v ∉ dirty ⇒ lookup_var v tCut = lookup_var v tOracle
+ASSUMPTION tCut with
+<|vs_vars := tOracle.vs_vars; vs_inst_idx := tOracle.vs_inst_idx;
+  vs_outcomes := tOracle.vs_outcomes;
+  vs_gas_readings := tOracle.vs_gas_readings|> = tOracle
+ASSUMPTION tCut.vs_outcomes = TAKE n tOracle.vs_outcomes
+GOAL 1 ∀a i b ra.
+  actual = a ⧺ i::b ∧ kept i ∧ Eff_MEMORY ∈ read_effects i.inst_opcode ∧
+  inv_ev_ftrace orc p d C (FILTER kept a) tOracle ra ⇒
+  lowered_mem_fact eom C' fn' i
+    (ra with vs_inst_idx := LENGTH front + LENGTH a)
+GOAL 2 ∀a i b v.
+  actual ⧺ [c] = a ⧺ i::b ∧ MEM v (inst_uses i) ⇒
+  v ∈ FDOM tCut.vs_vars ∨ EXISTS (λx. MEM v x.inst_outputs) a
+
+HALTED SOURCE
+ASSUMPTION LIST_REL (λfn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions
+ASSUMPTION LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions
+ASSUMPTION C'.ctx_entry = C.ctx_entry
+ASSUMPTION o1_ctx_shape C
+ASSUMPTION ctx_labels_bound C s.vs_labels
+ASSUMPTION o1_initial_state_ok s
+ASSUMPTION s.vs_fmp = s.vs_initial_fmp
+ASSUMPTION code_layout_valid s
+ASSUMPTION ¬s.vs_call_ctx.cc_static
+ASSUMPTION ∀p d fn inst t.
+  ev_reachable orc s C p d fn inst t ∧ LENGTH t.vs_requests ≤ k ⇒
+  lowered_mem_fact eom C fn inst t
+ASSUMPTION ev_reachable orc s C' p d fn' inst tOracle
+ASSUMPTION gas_ahead_agree orc p d fn' t
+ASSUMPTION LENGTH t.vs_requests ≤ k
+ASSUMPTION ¬lowered_mem_fact eom C' fn' inst t
+ASSUMPTION Abbrev (tOracle = t with vs_gas_readings := s.vs_gas_readings)
+ASSUMPTION inst_mem_ranges inst tOracle = inst_mem_ranges inst t
+ASSUMPTION in_revert_forward fn' tOracle ⇔ in_revert_forward fn' t
+ASSUMPTION tOracle.vs_initial_fmp = t.vs_initial_fmp
+ASSUMPTION ¬lowered_mem_fact eom C' fn' inst tOracle
+ASSUMPTION o1_run_state_ok s
+ASSUMPTION inv_memory_observation inst.inst_opcode
+ASSUMPTION MEM fn C.ctx_functions
+ASSUMPTION fn' = dft_fn fn
+ASSUMPTION dft_fn_rel fn fn'
+ASSUMPTION ev_reachable orc s C p d fn startinst s0
+ASSUMPTION lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb
+ASSUMPTION lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb'
+ASSUMPTION s0.vs_current_bb = tOracle.vs_current_bb
+ASSUMPTION s0.vs_inst_idx = LENGTH pseudos
+ASSUMPTION MEM bb fn.fn_blocks
+ASSUMPTION bb.bb_instructions = pseudos ⧺ (srcpre ⧺ inst::srcpost)
+ASSUMPTION EVERY inst_shape_ok bb.bb_instructions
+ASSUMPTION EVERY (λi. is_pseudo i.inst_opcode) pseudos
+ASSUMPTION EVERY (λi. ¬is_pseudo i.inst_opcode) (srcpre ⧺ inst::srcpost)
+ASSUMPTION MAP (λi. i.inst_id) bb'.bb_instructions =
+MAP (λi. i.inst_id) pseudos ⧺ MAP (λi. i.inst_id) (consumed ⧺ inst::later)
+ASSUMPTION ALL_DISTINCT (srcpre ⧺ inst::srcpost)
+ASSUMPTION PERM (consumed ⧺ inst::later) (srcpre ⧺ inst::srcpost)
+ASSUMPTION dft_remaining_inv fn bb (srcpre ⧺ inst::srcpost) s0
+ASSUMPTION inv_ev_ftrace orc p d C consumed s0 tOracle
+ASSUMPTION tOracle.vs_inst_idx = LENGTH pseudos + LENGTH consumed
+ASSUMPTION ¬s0.vs_call_ctx.cc_static
+ASSUMPTION EVERY (λx. dft_gas_swap_pair inst x ∧ inst_wf x)
+  (FILTER (λi. ¬MEM i consumed) srcpre)
+ASSUMPTION EVERY (λx. dft_gas_swap_pair inst x ∧ inst_wf x)
+  (FILTER (λi. MEM i consumed) srcpost)
+ASSUMPTION srcpre = pre ⧺ x::post
+ASSUMPTION ¬MEM x consumed
+ASSUMPTION MEM x.inst_opcode [CREATE; CREATE2]
+ASSUMPTION inv_ev_ftrace orc p d C pre s0 sX
+ASSUMPTION step_inst_base x sX = Abort ExHalt_abort w
+ASSUMPTION wf_function fn
+ASSUMPTION bb.bb_instructions = pseudos ⧺ (pre ⧺ x::(post ⧺ inst::srcpost))
+ASSUMPTION ev_reachable orc s C p d fn x sX
+GOAL create_halt_exempt (lowered_mem_fact eom C') fn'
+  (t with vs_outcomes := TAKE (k − LENGTH t.vs_requests) t.vs_outcomes)
