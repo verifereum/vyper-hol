@@ -133,16 +133,15 @@ Proof
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   irule sym_invoke_frame_sim_deep_pointwise >>
-  rpt (goal_assum (drule_at Any)) >> simp[] >>
-  conj_tac >- metis_tac[asm_sym_steps_mode_sim] >>
-  conj_tac >-
-    (rpt gen_tac >> strip_tac >> irule body_callee_placed_reloc >>
-     rpt (goal_assum (drule_at Any)) >> simp[] >>
-     qexistsl_tac [`Inv`, `rpolicy`, `unit`] >> gvs[]) >>
-  conj_tac >- (qexists_tac `r` >> simp[]) >>
-  conj_tac >-
-    (qexistsl_tac [`Inv`, `rpolicy`, `unit`] >> gvs[] >>
-     conj_tac >- first_assum ACCEPT_TAC >> first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- metis_tac[asm_sym_steps_mode_sim]
+  >- (qexistsl_tac [`arg_ops`, `nm`] >> simp[] >>
+      rpt gen_tac >> strip_tac >> irule body_callee_placed_reloc >>
+      rpt (goal_assum (drule_at Any)) >> simp[] >>
+      qexistsl_tac [`Inv`, `rpolicy`, `unit`] >> gvs[])
+  >- (qexists_tac `r` >> simp[])
+  >- (qexistsl_tac [`Inv`, `rpolicy`, `unit`] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt (goal_assum (drule_at Any)) >> simp[] >>
   gvs[] >> rpt (goal_assum (drule_at Any)) >> simp[] >>
   qpat_assum `generate_inst_plan _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
