@@ -727,7 +727,7 @@ Proof
   `wb_frame cenv es es2 sa s0 t7` by
     (qpat_assum `wb_frame cenv es esK sa s0 t7` mp_tac >>
      pure_rewrite_tac[loweringPostsTheory.wb_frame_def,
-       loweringPostsTheory.locals_kept_def,loweringPostsTheory.popped_kept_def] >>
+       loweringPostsTheory.locals_kept_def] >>
      qpat_assum `es2.scopes = esK.scopes` (fn th => pure_rewrite_tac[th]) >>
      disch_then ACCEPT_TAC) >>
   `MAP FDOM es.scopes = MAP FDOM esK.scopes` by
