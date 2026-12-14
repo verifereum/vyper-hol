@@ -239,7 +239,7 @@ Proof
   qpat_x_assum `expr_post _ _ _ _ _ e _ _ _ _ _ _ _ _` mp_tac >>
   rewrite_tac[loweringPostsTheory.expr_post_def,
     loweringPostsTheory.expr_val_at_def, loweringPostsTheory.expr_val_own_def,
-    loweringPostsTheory.locals_kept_def, loweringPostsTheory.popped_kept_def,
+    loweringPostsTheory.locals_kept_def,
     exprLoweringPropsTheory.stmt_state_rel_start_gas_obs] >>
   simp[] >> strip_tac >> simp[] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
