@@ -84,7 +84,7 @@ Theorem body_full_local_scope_ghost_post:
   (!i. i < lo /\ i IN tf.t_mem ==> i IN tn.t_mem) /\
   allocas_from lo t /\ lo <= t.vs_alloca_next ==>
   ghost_inv_at D lo d cenv cx
-    (es with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest)
+    (es with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest)
     Gf tf t
 Proof
   strip_tac >>
