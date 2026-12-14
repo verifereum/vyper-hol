@@ -148,8 +148,8 @@ Proof
   `asm_encoding_wf p` by fs[asm_static_wf_tbl_def] >>
   drule_all_then assume_tac ewi_encode_at >>
   `LENGTH (pad_bytes symbol_size (encode_num_bytes off)) = symbol_size` by
-    (drule encode_num_bytes_length_le_symbol_size >> simp[pad_bytes_def] >>
-     strip_tac >> IF_CASES_TAC >> simp[] >> decide_tac) >>
+    (irule asmParseProofsTheory.pad_bytes_length >>
+     irule encode_num_bytes_length_le_symbol_size >> simp[]) >>
   `TAKE symbol_size (DROP (SUM (MAP asm_inst_size pre) + k) (assemble p)) =
     pad_bytes symbol_size (encode_num_bytes off)` by
     (qpat_x_assum `TAKE (asm_inst_size (EL i p)) _ = _` mp_tac >>

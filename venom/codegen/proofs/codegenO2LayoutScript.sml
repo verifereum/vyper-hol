@@ -35,9 +35,8 @@ Proof
     MEM (AsmDataHeader l) (FILTER is_data_inst prog)` by simp[] >>
   `~MEM (AsmDataHeader l) prog'` by fs[MEM_FILTER, is_data_inst_def] >>
   Cases_on `MEM (AsmLabel l) prog'`
-  >- (`?off pc. FLOOKUP (SND (compute_label_offsets prog')) l = SOME off /\
-                off < 65536 /\ FLOOKUP (build_offset_to_pc prog') off = SOME pc /\
-                EL pc prog' = AsmLabel l` by (irule code_label_lookup >> simp[]) >>
+  >- (`?off. FLOOKUP (SND (compute_label_offsets prog')) l = SOME off` by
+        simp[FLOOKUP_DEF, compute_label_offsets_domain] >>
       simp[lo_reloc_o2_def, FLOOKUP_FUNION]) >>
   `FLOOKUP (SND (compute_label_offsets prog')) l = NONE` by
     simp[FLOOKUP_DEF, compute_label_offsets_domain] >>
@@ -77,16 +76,8 @@ Proof
       fs[dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
       goal_assum (drule_at Any) >> decide_tac) >>
   rpt strip_tac >>
-  `!name. MEM (AsmLabel name) prog ==> ?off pc. off < 65536 /\
-    if MEM (AsmLabel name) prog' then
-      FLOOKUP (lo_reloc_o2 prog prog') name = SOME off /\
-      FLOOKUP (build_offset_to_pc prog') off = SOME pc /\ EL pc prog' = AsmLabel name
-    else
-      FLOOKUP (lo_reloc_o2 prog prog') name = SOME (off + 65536) /\
-      FLOOKUP (build_offset_to_pc prog) off = SOME pc /\ EL pc prog = AsmLabel name` by
-    (rpt strip_tac >> irule relocated_code_label_cases >> simp[]) >>
-  pop_assum (fn th =>
-    MAP_EVERY (fn q => qspec_then q mp_tac th) [`l`, `m`]) >>
+  mp_tac relocated_code_label_cases >>
+  mp_tac (Q.INST [`l` |-> `m`] relocated_code_label_cases) >>
   simp[] >> rpt strip_tac >>
   Cases_on `MEM (AsmLabel l) prog'` >> Cases_on `MEM (AsmLabel m) prog'` >>
   gvs[FLOOKUP_DEF] >> decide_tac

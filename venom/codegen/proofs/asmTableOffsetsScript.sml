@@ -33,6 +33,6 @@ Proof
          `MEM (AsmDataHeader l) p` by (simp[MEM_EL] >> qexists_tac `j` >> simp[]) >>
          fs[asm_static_wf_tbl_def] >> metis_tac[])) >>
   simp[] >> conj_tac
-  >- metis_tac[asm_table_offset_fits] >>
-  metis_tac[offset_to_pc_inverse_proof]
+  >- (drule_all asm_table_offset_fits >> simp[]) >>
+  drule_all offset_to_pc_inverse_proof >> simp[]
 QED
