@@ -5,7 +5,7 @@ Ancestors
   pointerConfinedDefs ptrDiscipline ssaAvailabilityOrder
   loadElimNormalizeAvailability dfgAnalysisProps venomFnInstsProofs
   venomWf venomInst venomState list pred_set finite_map
-  concretizeAllocationFree o1LowerDloadClosure basePtrConvergenceOrbit venomWfProps
+  concretizeAllocationFree o1LowerDloadClosure venomWfProps
 
 Triviality af_inst_pointer_shape:
   result = af_transform_inst dfg info inst ==>
@@ -204,16 +204,6 @@ Proof
        ~is_pointer_preserving_op i.inst_opcode` by
     (rpt gen_tac >> strip_tac >> fs[is_pointer_preserving_op_def]) >>
   metis_tac[af_nonpropagating_insts]
-QED
-
-Triviality ptr_roots_nonpropagating:
-  v IN ptr_roots P func ==>
-  ?inst. MEM inst (fn_insts func) /\ MEM v inst.inst_outputs /\
-    ~is_pointer_preserving_op inst.inst_opcode
-Proof
-  simp[ptr_roots_def, alloca_roots_def] >>
-  strip_tac >> qexists_tac `inst` >> gvs[is_pointer_preserving_op_def] >>
-  metis_tac[inst_output_member]
 QED
 
 Theorem af_fn_pv:

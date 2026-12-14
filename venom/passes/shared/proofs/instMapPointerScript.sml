@@ -2,6 +2,7 @@ Theory instMapPointer
 Ancestors
   list pred_set pointerClosure pointerConfinedDefs venomInst
   venomWf venomWfProps venomFnInstsProofs
+  ptrDiscipline basePtrConvergenceOrbit
 
 Theorem pointer_derived_vars_cases:
   FINITE roots /\ v IN pointer_derived_vars func roots ==>
@@ -56,4 +57,14 @@ Proof
   strip_tac >> simp[SET_EQ_SUBSET] >>
   conj_tac >> irule ptr_derived_least >>
   simp[pointer_derived_vars_roots, MEM_MAP] >> metis_tac[]
+QED
+
+Theorem ptr_roots_nonpropagating:
+  v IN ptr_roots P func ==>
+  ?inst. MEM inst (fn_insts func) /\ MEM v inst.inst_outputs /\
+    ~is_pointer_preserving_op inst.inst_opcode
+Proof
+  simp[ptr_roots_def, alloca_roots_def] >>
+  strip_tac >> qexists_tac `inst` >> gvs[is_pointer_preserving_op_def] >>
+  metis_tac[inst_output_member]
 QED
