@@ -673,22 +673,6 @@ Proof
   asm_simp_tac bool_ss [ptr_owner_view_def]
 QED
 
-Triviality ptr_owner_view_stack_pair:
-  d <= LENGTH A.po_stack ==>
-  EL (LENGTH A.po_stack-d)
-    ((A.po_fn,A.po_state)::MAP (\f. (f.cf_fn,f.cf_state)) A.po_stack) =
-    ((ptr_owner_view d A).cf_fn,(ptr_owner_view d A).cf_state)
-Proof
-  strip_tac >> Cases_on `d = LENGTH A.po_stack`
-  >- simp[ptr_owner_view_def] >>
-  `d < LENGTH A.po_stack` by decide_tac >>
-  drule ptr_owner_view_suspended_frame >>
-  disch_then (pure_once_rewrite_tac o single) >>
-  `LENGTH A.po_stack - d = SUC (LENGTH A.po_stack - (d+1)) /\
-   LENGTH A.po_stack - (d+1) < LENGTH A.po_stack` by decide_tac >>
-  simp[EL_MAP]
-QED
-
 Theorem ptr_other_owner_separation_from_liveset:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
@@ -855,7 +839,7 @@ Resume ptr_other_owner_separation_from_liveset[distinct_depths]:
       `EL (LENGTH A.po_stack-e)
         ((A.po_fn,A.po_state)::MAP (\f. (f.cf_fn,f.cf_state)) A.po_stack) =
         (owner,(ptr_owner_view e A).cf_state)` by
-        (mp_tac (Q.INST [`d` |-> `e`] ptr_owner_view_stack_pair) >>
+        (mp_tac (Q.INST [`d` |-> `e`, `a` |-> `A`] ptr_owner_view_stack_pair) >>
          impl_tac >- first_assum ACCEPT_TAC >>
          disch_then (pure_once_rewrite_tac o single) >> metis_tac[]) >>
       qpat_x_assum `bp = bp_analyze_fuel _ _ _` SUBST_ALL_TAC >>
@@ -891,7 +875,7 @@ Resume ptr_other_owner_separation_from_liveset[distinct_depths]:
   `EL (LENGTH A.po_stack-d)
     ((A.po_fn,A.po_state)::MAP (\f. (f.cf_fn,f.cf_state)) A.po_stack) =
     (fn,(ptr_owner_view d A).cf_state)` by
-    (mp_tac ptr_owner_view_stack_pair >>
+    (mp_tac (Q.INST [`a` |-> `A`] ptr_owner_view_stack_pair) >>
      impl_tac >- first_assum ACCEPT_TAC >>
      disch_then (pure_once_rewrite_tac o single) >> metis_tac[]) >>
   `SUC (LENGTH A.po_stack-(e+1)) = LENGTH A.po_stack-e` by

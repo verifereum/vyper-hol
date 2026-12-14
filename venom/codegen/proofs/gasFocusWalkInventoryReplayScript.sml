@@ -8504,27 +8504,21 @@ Resume focus_stopped_filling_replay_for[memory_at_visit]:
      simp[lowered_mem_fact_def, lowered_mem_ok_def, EVERY_MEM, pairTheory.FORALL_PROD] >>
      rpt strip_tac >> first_x_assum drule >> decide_tac) >>
   drule contextPlanLayoutPropsTheory.generate_context_plan_spill_gap >> strip_tac >>
-  map_every (fn pat => qpat_assum pat mp_tac)
-    [`~source_memory_reads_disjoint cpl inst9 s9 \/ _`,
-     `EVERY _ (inst_mem_ranges inst9 s9)`, `!r. MEM r cpl.cp_regions ==> _`] >>
-  POP_ASSUM_LIST (K all_tac) >>
-  simp[inst_mem_ranges_def, EVERY_MEM, pairTheory.FORALL_PROD,
-       contextCodegenRelTheory.source_memory_reads_disjoint_def,
-       contextCodegenRelTheory.context_source_memory_writes_disjoint_def] >>
-  rpt strip_tac >>
-  rename1 `MEM (off,len) _` >>
-  rename1 `MEM region cpl.cp_regions` >>
-  Q.SUBGOAL_THEN `F` CONTR_TAC >>
-  qpat_assum `!a b. MEM (a,b) _ \/ MEM (a,b) _ ==> _`
-    (qspecl_then [`off`, `len`] mp_tac) >>
-  qpat_assum `!r. MEM r cpl.cp_regions ==> _` (qspec_then `region` mp_tac) >>
-  map_every (fn pat => qpat_assum pat mp_tac)
-    [`len <> 0`, `~(off + len <= region.sr_spill_base)`,
-     `~(region.sr_spill_end <= off)`, `~(region.sr_spill_end <= region.sr_spill_base)`] >>
-  qpat_assum `MEM region cpl.cp_regions` (fn region_member =>
-    qpat_assum `MEM (off,len) _` (fn range_member =>
-      simp_tac (srw_ss()) [region_member, range_member])) >>
-  decide_tac
+  mp_tac (Q.INST [`eom` |-> `cpl.cp_max_static_eom`, `fmp` |-> `cpl.cp_initial_fmp`]
+    (PART_MATCH (snd o dest_imp) unitMemInvTheory.bounded_inst_mem_ranges_disjoint
+      ``source_memory_reads_disjoint cpl inst9 s9 /\
+        context_source_memory_writes_disjoint cpl inst9 s9``)) >>
+  impl_tac
+  >- (conj_tac >- first_assum ACCEPT_TAC >>
+      gen_tac >> strip_tac >>
+      qpat_assum `!r. MEM r cpl.cp_regions ==> cpl.cp_max_static_eom <= r.sr_spill_base /\ _`
+        (fn gap => qpat_assum `MEM _ cpl.cp_regions` (mp_tac o MATCH_MP gap)) >>
+      disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 (K ALL_TAC) assume_tac)) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      first_x_assum irule >> first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  qpat_x_assum `~source_memory_reads_disjoint cpl inst9 s9 \/ _` mp_tac >>
+  asm_simp_tac bool_ss []
 QED
 
 Resume focus_stopped_filling_replay_for[memory_at_decode_read]:
