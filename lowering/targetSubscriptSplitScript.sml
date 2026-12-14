@@ -626,7 +626,7 @@ Proof
   simp[read_place_def, get_scopes_def, bind_def, lift_option_type_def,
        lift_sum_def, return_def, raise_def, AllCaseEqs()] >>
   Cases_on `lookup_scopes s es.scopes` >> simp[return_def, raise_def] >>
-  Cases_on `read_memory_path x l` >> simp[return_def, raise_def]
+  Cases_on `evaluate_subscripts x.type x.value l` >> simp[return_def, raise_def]
 QED
 
 Theorem target_subscript_base_exception:
@@ -676,7 +676,7 @@ Proof
           rename1 `subscripts_type entry.type path` >>
           Cases_on `subscripts_type entry.type path` >>
           simp[return_def, raise_def] >>
-          Cases_on `read_memory_path entry path` >>
+          Cases_on `evaluate_subscripts entry.type entry.value path` >>
           simp[return_def, raise_def] >>
           rename1 `evaluate_subscripts tv v [ValueSubscript key]` >>
           Cases_on `evaluate_subscripts tv v [ValueSubscript key]` >>
@@ -1033,7 +1033,7 @@ Proof
   simp[read_place_def, get_scopes_def, bind_def, lift_option_type_def,
        lift_sum_def, return_def, raise_def, AllCaseEqs()] >>
   Cases_on `lookup_scopes s es.scopes` >> simp[return_def, raise_def] >>
-  Cases_on `read_memory_path x l` >> simp[return_def, raise_def]
+  Cases_on `evaluate_subscripts x.type x.value l` >> simp[return_def, raise_def]
 QED
 
 Theorem target_subscript_storage_index_readable:
@@ -1202,7 +1202,7 @@ Proof
     (irule storage_well_formed_on_backends >> simp[]) >>
   `locals_kept cenv es0 (es with gas_obs := gs) s0 u <=>
    locals_kept cenv es0 es s0 u` by
-    simp[locals_kept_def, popped_kept_def] >>
+    simp[locals_kept_def] >>
   simp[target_post_def, stmt_state_rel_start_gas_obs]
 QED
 
