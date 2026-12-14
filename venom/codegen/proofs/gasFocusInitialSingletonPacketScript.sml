@@ -118,8 +118,12 @@ Proof
   simp_tac (bool_ss ++ pairSimps.PAIR_ss) [] >>
   qexistsl_tac [`[]`,`PG`,`G`,`tn`,`dft_fn root_sf`,`inst`,`root_entry`,
     `oms`,`om`,`hs`,`h`] >>
-  simp_tac (srw_ss()) [FLOOKUP_UPDATE, FLOOKUP_EMPTY,
-    dftGasFromListTraceDefsTheory.trace_gas_def] >>
+  simp_tac (bool_ss ++ pairSimps.PAIR_ss)
+    [FLOOKUP_UPDATE, FLOOKUP_EMPTY, FDOM_FUPDATE, FDOM_FEMPTY, TAKE_0,
+     optionTheory.THE_DEF, MAP, FLAT, LENGTH, DROP,
+     dftGasFromListTraceDefsTheory.trace_gas_def] >>
+  simp_tac (bool_ss ++ pairSimps.PAIR_ss ++ listSimps.LIST_ss ++
+    optionSimps.OPTION_ss) [prim_recTheory.NOT_LESS_0, ZERO_LESS_EQ] >>
   conj_tac >- metis_tac[] >> simp[] >>
   Cases_on `ps`
   >- (gvs[Abbr `body_entry`, Abbr `ms`, Abbr `es`, Abbr `ks`] >>

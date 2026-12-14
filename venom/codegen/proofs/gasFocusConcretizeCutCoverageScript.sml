@@ -779,7 +779,11 @@ Resume focus_cut_owned_writer_path[post_write]:
         simp[ptr_owner_erases_def, EQ_SYM_EQ]) >>
      Cases_on `tok = token /\ bid = aid`
      >- (`db = b /\ pb = pa` by gvs[] >>
-         `db + (pa + (x-b) - pb) = x` by decide_tac >> fs[]) >>
+         `db + (pa + (x-b) - pb) = x` by
+           (map_every (fn bound => qpat_assum bound mp_tac)
+              [`db = b`, `pb = pa`, `b <= x`] >>
+            POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+         fs[]) >>
      `?e owner output.
        e <= LENGTH (EL (EL j done) h).po_stack /\
        EL (LENGTH (EL (EL j done) h).po_stack - e) tsj = tok /\
