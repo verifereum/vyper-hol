@@ -90,6 +90,23 @@ Proof
   simp[revert_state_def, set_returndata_def]
 QED
 
+Triviality decode_abort_suffix_block_observations:
+  !suffix st.
+    DROP st.vs_inst_idx bb.bb_instructions = suffix /\
+    pure_decode_run suffix st ==>
+    ?post. exec_block fuel ctx bb st = Abort Revert_abort post /\
+           post = revert_state (set_returndata []
+             (st with <|vs_vars := post.vs_vars; vs_inst_idx := post.vs_inst_idx|>)) /\
+           !owner. gas_events_block fuel ctx owner bb st = []
+Proof
+  rpt strip_tac >>
+  irule pure_decode_run_block_observations >>
+  qexists_tac `suffix` >> simp[] >>
+  rpt strip_tac >>
+  qpat_x_assum `DROP _ _ = suffix` (SUBST_ALL_TAC o SYM) >>
+  fs[LENGTH_DROP, EL_DROP, get_instruction_def]
+QED
+
 Theorem decode_abort_suffix_exec_block:
   !suffix st.
     DROP st.vs_inst_idx bb.bb_instructions = suffix /\
@@ -98,12 +115,14 @@ Theorem decode_abort_suffix_exec_block:
            post = revert_state (set_returndata []
              (st with <|vs_vars := post.vs_vars; vs_inst_idx := post.vs_inst_idx|>))
 Proof
-  rpt strip_tac >>
-  irule pure_decode_run_exec_block >>
-  qexists_tac `suffix` >> simp[] >>
-  rpt strip_tac >>
-  qpat_x_assum `DROP _ _ = suffix` (SUBST_ALL_TAC o SYM) >>
-  fs[LENGTH_DROP, EL_DROP, get_instruction_def]
+  metis_tac[decode_abort_suffix_block_observations]
+QED
+
+Theorem pure_decode_suffix_no_gas_events:
+  !suffix s. DROP s.vs_inst_idx bb.bb_instructions = suffix /\
+    pure_decode_run suffix s ==> gas_events_block fuel C owner bb s = []
+Proof
+  metis_tac[decode_abort_suffix_block_observations]
 QED
 
 Triviality decode_read_suffix_at:
