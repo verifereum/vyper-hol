@@ -191,6 +191,12 @@ Proof
   drule_all dft_ctx_gas_replay_witness >>
   disch_then (qspec_then `vs'`
     (qx_choosel_then [`orc`, `rds`] strip_assume_tac)) >>
+  `!fn inst t. raw_reachable vs' C' fn inst t ==>
+    ?p d. ev_reachable orc vs' C' p d fn inst
+      (t with vs_gas_readings := vs'.vs_gas_readings)` by
+    (rpt strip_tac >>
+     qpat_assum `!fn inst t. raw_reachable vs' C' fn inst t ==> _` drule >>
+     strip_tac >> metis_tac[]) >>
   qexists_tac `vs' with vs_gas_readings := rds` >>
   conj_tac >- simp[gas_variant_def, venom_state_component_equality] >>
   drule_all dft_ctx_replay_gas_wave_static_abort >>

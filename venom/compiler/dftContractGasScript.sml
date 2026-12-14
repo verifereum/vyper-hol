@@ -21,7 +21,7 @@ Theory dftContractGas
 Ancestors
   o1CtxShapeProps dftGasRequestRel
   dftGasOracleFromList dftGasOracleToList dftGasOracleSim dftGasOracleInv
-  dftGasOracleDefs venomRetProps contextRawReachable ptrDiscipline passSimulationDefs
+  dftGasAheadDefs dftGasOracleDefs venomRetProps contextRawReachable ptrDiscipline passSimulationDefs
   o1ContractCfgNorm gasOracleReplay dftWf dftCorrectnessFinal stackPlanGen contextCodegenRel
   o1DftStep dftSsaPreserve dftRunRel dftScheduleOrder dftDefs o1PassLift
   o1PassContract unitMemInv unitShapeDefs lowerDloadDefs venomPassDispatcher
@@ -191,7 +191,8 @@ Theorem dft_ctx_gas_replay_witness:
     (!fuel. gas_res_rel (run_context fuel C' s) (ev_context orc fuel C' s)) /\
     (!fn inst t. raw_reachable s C' fn inst t ==>
       ?p d. ev_reachable orc s C' p d fn inst
-        (t with vs_gas_readings := s.vs_gas_readings)) /\
+        (t with vs_gas_readings := s.vs_gas_readings) /\
+        gas_ahead_agree orc p d fn t) /\
     (!fuel. gas_res_rel (run_context fuel C (s with vs_gas_readings := rds))
       (ev_context orc fuel C s)) /\
     (!p d fn inst t. ev_reachable orc s C p d fn inst t ==>
@@ -968,7 +969,11 @@ Proof
       rename1 `run_context fuel C' vs' = Abort Revert_abort post` >>
       qexists_tac `post` >>
       fs[gas_variant_def, venom_state_component_equality]) >>
-  reverse conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  reverse conj_tac
+  >- (reverse conj_tac >- first_assum ACCEPT_TAC >>
+      rpt strip_tac >>
+      qpat_assum `!fn inst t. raw_reachable vs' C' fn inst t ==> _` drule >>
+      strip_tac >> metis_tac[]) >>
   rw[o1_lowered_inv_def] >> qexists_tac `eom` >>
   conj_tac >- gvs[max_live_eom_def, collect_fn_eoms_dft] >>
   gvs[mem_inv_raw_reachable] >>
