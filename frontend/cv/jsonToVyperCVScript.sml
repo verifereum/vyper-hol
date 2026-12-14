@@ -1,7 +1,7 @@
 Theory jsonToVyperCV
 Ancestors
   jsonToVyper jsonToVyperTopLevel jsonToVyperExprCV jsonNominalSources
-  jsonAST list option vyperTypeSystem
+  jsonAST list option
 Libs
   cv_transLib jsonToVyperCVLib
 
@@ -11,10 +11,9 @@ val () = cv_auto_trans fold_constant_initializer_def;
 val () = cv_auto_trans translate_getter_base_def;
 val () = cv_auto_trans translate_var_mutability_def;
 
-val () = cv_auto_trans arg_type_fits_def;
-val () = cv_auto_trans translate_default_def;
-val () = cv_auto_trans translate_defaults_def;
-val () = cv_auto_trans translate_toplevel_def;
+val translate_toplevel_compute = save_thm ("translate_toplevel_compute",
+  PURE_REWRITE_RULE [GSYM translate_expr_list_map] translate_toplevel_def);
+val () = cv_auto_trans translate_toplevel_compute;
 
 (* The module traversals' MAP over toplevels, as first-order recursion. *)
 Definition translate_toplevels_def:
