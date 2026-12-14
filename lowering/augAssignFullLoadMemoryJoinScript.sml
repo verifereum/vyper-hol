@@ -36,7 +36,7 @@ Proof
   `value_has_type tv v` by metis_tac[evaluate_subscripts_type] >>
   qexists_tac `v` >>
   simp[read_place_def, get_scopes_def, bind_def, lift_option_type_def,
-       lift_sum_def, return_def, read_memory_path_def, place_type_value_def]
+       lift_sum_def, return_def, place_type_value_def]
 QED
 
 Theorem augassign_memory_load_joint:

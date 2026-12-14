@@ -179,8 +179,8 @@ Proof
            (fn th => POP_ASSUM_LIST (K all_tac) >> assume_tac th) >>
          simp[loweringPostsTheory.expr_post_def, loweringPostsTheory.expr_val_at_def,
            loweringPostsTheory.expr_val_own_def, exprLoweringPropsTheory.stmt_state_rel_def,
-           loweringStateRelDefsTheory.state_rel_gas_obs, loweringPostsTheory.locals_kept_def,
-           loweringPostsTheory.popped_kept_def]) >> simp[]) >>
+           loweringStateRelDefsTheory.state_rel_gas_obs,
+           loweringPostsTheory.locals_kept_def]) >> simp[]) >>
   `ghost_inv_at (DF H) lo d cenv cx (mid with gas_obs := []) G' tn' z` by
     (qpat_assum `ghost_inv_at _ _ _ _ _ mid G' tn' z`
        (fn th => POP_ASSUM_LIST (K all_tac) >> mp_tac th) >>

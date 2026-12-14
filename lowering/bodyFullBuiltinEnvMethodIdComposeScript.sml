@@ -195,7 +195,7 @@ Proof
     POP_ASSUM_LIST (K ALL_TAC) >>
     simp[expr_post_def, stmt_state_rel_inst_idx,
          expr_val_rel_def, expr_val_at_def, expr_val_own_def, lookup_var_def,
-         eval_operand_def, local_region_def, locals_kept_def, popped_kept_def,
+         eval_operand_def, local_region_def, locals_kept_def,
          storage_well_formed_on_def, oneline vyperStorageBackendTheory.get_storage_def,
          get_storage_backend_def] >> strip_tac >> simp[] >>
     rpt conj_tac >> first_assum ACCEPT_TAC)
@@ -214,7 +214,7 @@ Proof
     simp[base_ptr_def, read_result_def, return_def, vv_post_def,
          vv_holds_def, vv_at_def, vv_own_def, vv_place_ptr_def, vv_storage_live_def,
          stmt_state_rel_inst_idx, expr_val_rel_def, expr_val_at_def,
-         expr_val_own_def, local_region_def, locals_kept_def, popped_kept_def,
+         expr_val_own_def, local_region_def, locals_kept_def,
          storage_well_formed_on_def, oneline vyperStorageBackendTheory.get_storage_def,
          get_storage_backend_def] >> disch_then SUBST1_TAC >> strip_tac >> simp[] >>
     rpt conj_tac >> first_assum ACCEPT_TAC)
