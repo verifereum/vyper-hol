@@ -3,6 +3,54 @@ Ancestors
   ptrDiscipline decodeAbortDefs contextCodegenRel venomInstProps opcodeClass
   venomExecSemantics venomState venomInst rich_list list finite_map
 
+Theorem reloc_var_val_identity:
+  reloc_var_val G (\v. case FLOOKUP G v of NONE => 0 | SOME (b,z) => b) v w = w
+Proof
+  Cases_on `FLOOKUP G v` >- simp[reloc_var_val_def] >>
+  rename1 `FLOOKUP G v = SOME site` >> PairCases_on `site` >>
+  simp[reloc_var_val_def, wordsTheory.WORD_ADD_SUB]
+QED
+
+Theorem decode_prefix_reloc_ok_identity:
+  decode_prefix_reloc_ok G tn fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  (!v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==> lookup_var v t = lookup_var v s) /\
+  (!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==> IS_SOME (lookup_var v t)) /\
+  t.vs_labels = s.vs_labels /\ t.vs_call_ctx = s.vs_call_ctx /\
+  t.vs_returndata = s.vs_returndata /\ t.vs_code = s.vs_code /\
+  t.vs_data_section = s.vs_data_section ==>
+  if s.vs_inst_idx < LENGTH bb.bb_instructions /\
+     MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]
+  then
+    ?m t' out.
+      read_window_anchored bb.bb_instructions s.vs_inst_idx m /\
+      step_inst_base (EL s.vs_inst_idx bb.bb_instructions) t = OK t' /\
+      (EL s.vs_inst_idx bb.bb_instructions).inst_outputs = [out] /\
+      !v. pure_decode_run
+        (TAKE (m - s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+        (update_var out v t' with vs_inst_idx := SUC t.vs_inst_idx)
+  else pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t
+Proof
+  simp[decode_prefix_reloc_ok_def] >> strip_tac >>
+  `bb' = bb` by metis_tac[optionTheory.SOME_11] >> gvs[] >>
+  qpat_assum `!reloc t. _` (qspecl_then
+    [`\v. case FLOOKUP G v of NONE => 0 | SOME (b,z) => b`, `t`] mp_tac) >>
+  impl_tac >- (asm_simp_tac (srw_ss()) [reloc_var_val_identity] >>
+               rpt strip_tac >> Cases_on `lookup_var v s` >>
+               simp[reloc_var_val_identity]) >>
+  simp[]
+QED
+
+Theorem decode_prefix_reloc_ok_abort_prefix:
+  decode_prefix_reloc_ok G tn fn s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+  decode_abort_prefix_at bb s
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`t` |-> `s`] decode_prefix_reloc_ok_identity) >>
+  asm_rewrite_tac[decode_abort_prefix_at_def] >> simp[]
+QED
+
 Theorem decode_reloc_extend_live:
   (!v b z. live v /\ FLOOKUP (G : string |-> num # num) v = SOME (b,z) ==>
     ((f : string -> num) v = b \/ f v + z < dimword (:256)) /\

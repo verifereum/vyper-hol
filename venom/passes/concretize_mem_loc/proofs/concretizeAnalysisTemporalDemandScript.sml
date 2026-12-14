@@ -274,7 +274,7 @@ Proof
   rpt strip_tac >> gvs[AllCaseEqs(), is_terminator_def]
 QED
 
-Theorem kill_has_variable_write[local]:
+Theorem kill_has_variable_write:
   ptr_ml_can_kill a bp sizes inst ==>
   ?ops v. mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
     MEM (Var v) inst.inst_operands /\ inst.inst_opcode <> PHI /\

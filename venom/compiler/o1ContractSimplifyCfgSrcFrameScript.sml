@@ -4363,83 +4363,6 @@ Proof
   metis_tac[scfg_frame_reachable_wf, scfg_frame_reachable_active]
 QED
 
-Theorem scfg_context_edge_live_frame_back:
-  scfg_context_edge C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  frame_reachable vs C' stk PG G tn g j t ==>
-  ?fs f i s. frame_reachable vs C fs PG G tn f i s /\
-    scfg_saved_stack scfg_position_trace fs stk /\
-    scfg_live_position_trace f i s g j t /\ scfg_data_agree s t
-Proof
-  strip_tac >>
-  `EVERY wf_function C.ctx_functions /\
-   EVERY (\h. EVERY no_phis h.fn_blocks) C.ctx_functions` by
-    fs[scfg_context_edge_def] >>
-  drule scfg_context_edge_interfaces >> strip_tac
-  >- suspend "merge"
-  >- suspend "bypass"
-  >> suspend "restrict"
-QED
-
-Resume scfg_context_edge_live_frame_back[merge]:
-  drule_all scfg_merge_frame_back >> strip_tac >>
-  qexistsl_tac [`fs`, `f`, `j`, `s`] >> simp[] >>
-  conj_tac
-  >- (irule scfg_saved_stack_mono >> goal_assum (drule_at Any) >>
-      metis_tac[scfg_position_trace_edge]) >>
-  irule scfg_reachable_position_live >> simp[scfg_position_edge_def] >>
-  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[] >>
-  metis_tac[]
-QED
-
-Resume scfg_context_edge_live_frame_back[bypass]:
-  `!nm f. lookup_function nm C.ctx_functions = SOME f ==> wf_function f` by
-    (rpt strip_tac >> drule lookup_function_MEM >> strip_tac >>
-     fs[EVERY_MEM] >> metis_tac[]) >>
-  drule_all scfg_bypass_context_reachable >>
-  simp[scfg_bypass_witness_def] >> strip_tac >>
-  qexistsl_tac [`fs`, `f`, `i`, `s`] >> simp[] >> rpt conj_tac
-  >- (irule scfg_saved_stack_mono >> goal_assum (drule_at Any) >>
-      metis_tac[scfg_position_trace_edge])
-  >- (irule scfg_reachable_position_live >> simp[scfg_position_edge_def] >>
-      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[] >>
-  metis_tac[]) >>
-  metis_tac[scfg_bypass_pos_data]
-QED
-
-Resume scfg_context_edge_live_frame_back[restrict]:
-  drule_all scfg_optional_restrict_frame_back >> strip_tac >>
-  qexistsl_tac [`fs`, `f`, `j`, `t`] >> simp[scfg_data_agree_def] >>
-  conj_tac
-  >- (irule scfg_saved_stack_mono >> goal_assum (drule_at Any) >>
-      metis_tac[scfg_position_trace_edge]) >>
-  irule scfg_reachable_position_live >>
-  simp[scfg_position_edge_def, scfg_optional_restrict_pos_def] >>
-  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[] >>
-  metis_tac[]
-QED
-Finalise scfg_context_edge_live_frame_back
-
-Theorem scfg_context_trace_live_frame_back:
-  !C C'. scfg_context_trace C C' ==>
-  !vs stk PG G tn g j t. vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  frame_reachable vs C' stk PG G tn g j t ==>
-  ?fs f i s. frame_reachable vs C fs PG G tn f i s /\
-    scfg_saved_stack scfg_position_trace fs stk /\
-    scfg_live_position_trace f i s g j t /\ scfg_data_agree s t
-Proof
-  pure_rewrite_tac[scfg_context_trace_def] >>
-  ho_match_mp_tac RTC_INDUCT >> rpt strip_tac
-  >- (qexistsl_tac [`stk`, `g`, `j`, `t`] >>
-      simp[scfg_data_agree_def]) >>
-  first_x_assum drule_all >> strip_tac >>
-  drule_all scfg_context_edge_live_frame_back >> strip_tac >>
-  rename1 `frame_reachable vs C fs0 PG G tn f0 i0 s0` >>
-  qexistsl_tac [`fs0`, `f0`, `i0`, `s0`] >> simp[] >>
-  conj_tac >- metis_tac[scfg_saved_stack_trace_trans] >>
-  conj_tac >- metis_tac[scfg_live_position_trace_trans] >>
-  metis_tac[scfg_data_agree_trans]
-QED
-
 Triviality scfg_merge_pos_stop:
   scfg_merge_pos f i s g j t /\ active_inst f i s /\ active_inst g j t /\
   decode_stop G tn f s ==> decode_stop G tn g t
@@ -4458,6 +4381,7 @@ Triviality scfg_context_edge_live_frame_back_while:
   scfg_context_edge C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   scfg_reached guard vs C' stk PG G tn g j t ==>
   ?fs f i s. scfg_reached guard vs C fs PG G tn f i s /\
+    scfg_saved_stack scfg_position_trace fs stk /\
     scfg_live_position_trace f i s g j t /\ scfg_data_agree s t /\
     (decode_stop G tn f s ==> decode_stop G tn g t)
 Proof
@@ -4469,6 +4393,9 @@ Proof
   `active_inst g j t` by metis_tac[scfg_frame_reachable_active] >>
   drule scfg_context_edge_interfaces >> strip_tac
   >- (drule_all scfg_merge_frame_witness_while >> strip_tac >>
+      `scfg_saved_stack scfg_position_trace fs stk` by
+        (irule scfg_saved_stack_mono >> goal_assum (drule_at Any) >>
+         metis_tac[scfg_position_trace_edge]) >>
       qexistsl_tac [`fs`, `f`, `j`, `s`] >> simp[] >>
       `frame_reachable vs C fs PG G tn f j s` by metis_tac[scfg_reached_unrestricted] >>
       `active_inst f j s` by metis_tac[scfg_frame_reachable_active] >>
@@ -4480,6 +4407,9 @@ Proof
         (rpt strip_tac >> drule lookup_function_MEM >> strip_tac >>
          fs[EVERY_MEM] >> metis_tac[]) >>
       drule_all scfg_bypass_context_reachable_while >> strip_tac >>
+      `scfg_saved_stack scfg_position_trace fs stk` by
+        (irule scfg_saved_stack_mono >> goal_assum (drule_at Any) >>
+         metis_tac[scfg_position_trace_edge]) >>
       qexistsl_tac [`fs`, `f`, `i`, `s`] >> simp[] >>
       `frame_reachable vs C fs PG G tn f i s` by metis_tac[scfg_reached_unrestricted] >>
       conj_tac
@@ -4487,6 +4417,9 @@ Proof
           goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]) >>
       metis_tac[scfg_bypass_pos_data, scfg_bypass_pos_stop]) >>
   drule_all scfg_optional_restrict_frame_witness_while >> strip_tac >>
+  `scfg_saved_stack scfg_position_trace fs stk` by
+    (irule scfg_saved_stack_mono >> goal_assum (drule_at Any) >>
+     metis_tac[scfg_position_trace_edge]) >>
   qexistsl_tac [`fs`, `f`, `j`, `t`] >> simp[] >>
   `frame_reachable vs C fs PG G tn f j t` by metis_tac[scfg_reached_unrestricted] >>
   conj_tac
@@ -4495,6 +4428,49 @@ Proof
       goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]) >>
   `wf_function f` by (fs[EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
   metis_tac[scfg_optional_restrict_stop]
+QED
+
+Triviality scfg_context_trace_live_frame_back_while:
+  !C C'. scfg_context_trace C C' ==>
+  !vs stk PG G tn g j t. vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  scfg_reached guard vs C' stk PG G tn g j t ==>
+  ?fs f i s. scfg_reached guard vs C fs PG G tn f i s /\
+    scfg_saved_stack scfg_position_trace fs stk /\
+    scfg_live_position_trace f i s g j t /\ scfg_data_agree s t /\
+    (decode_stop G tn f s ==> decode_stop G tn g t)
+Proof
+  pure_rewrite_tac[scfg_context_trace_def] >>
+  ho_match_mp_tac RTC_INDUCT >> rpt strip_tac
+  >- (qexistsl_tac [`stk`, `g`, `j`, `t`] >> simp[]) >>
+  first_x_assum drule_all >> strip_tac >>
+  drule_all scfg_context_edge_live_frame_back_while >> strip_tac >>
+  rename1 `scfg_reached guard vs C fs0 PG G tn f0 i0 s0` >>
+  qexistsl_tac [`fs0`, `f0`, `i0`, `s0`] >>
+  asm_rewrite_tac[] >>
+  metis_tac[scfg_saved_stack_trace_trans, scfg_live_position_trace_trans, scfg_data_agree_trans]
+QED
+
+Theorem scfg_context_edge_live_frame_back:
+  scfg_context_edge C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  frame_reachable vs C' stk PG G tn g j t ==>
+  ?fs f i s. frame_reachable vs C fs PG G tn f i s /\
+    scfg_saved_stack scfg_position_trace fs stk /\
+    scfg_live_position_trace f i s g j t /\ scfg_data_agree s t
+Proof
+  strip_tac >>
+  drule_all (scfg_without_stop scfg_context_edge_live_frame_back_while) >> metis_tac[]
+QED
+
+Theorem scfg_context_trace_live_frame_back:
+  !C C'. scfg_context_trace C C' ==>
+  !vs stk PG G tn g j t. vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  frame_reachable vs C' stk PG G tn g j t ==>
+  ?fs f i s. frame_reachable vs C fs PG G tn f i s /\
+    scfg_saved_stack scfg_position_trace fs stk /\
+    scfg_live_position_trace f i s g j t /\ scfg_data_agree s t
+Proof
+  rpt strip_tac >>
+  drule_all (scfg_without_stop scfg_context_trace_live_frame_back_while) >> metis_tac[]
 QED
 
 Theorem scfg_context_trace_live_frame_back_stopped:
@@ -4507,15 +4483,9 @@ Theorem scfg_context_trace_live_frame_back_stopped:
     scfg_live_position_trace f i s g j t /\ scfg_data_agree s t /\
     (decode_stop G tn f s ==> decode_stop G tn g t)
 Proof
-  pure_rewrite_tac[scfg_context_trace_def] >>
-  ho_match_mp_tac RTC_INDUCT >> rpt strip_tac
-  >- (qexistsl_tac [`stk`, `g`, `j`, `t`] >> simp[]) >>
-  first_x_assum drule_all >> strip_tac >>
+  rpt strip_tac >>
   drule_all (SIMP_RULE bool_ss [] (Q.INST [`guard` |-> `T`]
-    scfg_context_edge_live_frame_back_while)) >> strip_tac >>
-  rename1 `frame_reachable_while _ vs C fs0 PG G tn f0 i0 s0` >>
-  qexistsl_tac [`fs0`, `f0`, `i0`, `s0`] >> simp[] >>
-  metis_tac[scfg_live_position_trace_trans, scfg_data_agree_trans]
+    scfg_context_trace_live_frame_back_while)) >> metis_tac[]
 QED
 
 Theorem scfg_context_trace_frame_back:
