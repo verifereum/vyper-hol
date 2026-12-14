@@ -53,6 +53,15 @@ Definition ptr_dalloca_ghost_sample_def:
         f.cf_params ft.cf_params) a.po_stack at.po_stack
 End
 
+Theorem ptr_dalloca_ghost_sample_active_fields:
+  ptr_dalloca_ghost_sample lo dyn registry births live a at ==>
+  (!op. op_taint at.po_taint op SUBSET op_taint a.po_taint op) /\
+  (!v site. FLOOKUP at.po_prov v = SOME site ==> FLOOKUP a.po_prov v = SOME site)
+Proof
+  simp[ptr_dalloca_ghost_sample_def, ptr_dalloca_ghost_compare_def] >>
+  metis_tac[ptr_dalloca_ghost_vars_op_taint, ptr_dalloca_ghost_vars_def]
+QED
+
 Theorem ptr_dalloca_ghost_root:
   ptr_dalloca_ghost_sample lo dyn registry births live
     (ptr_observe [] [] FEMPTY entry_taint fn inst s)
