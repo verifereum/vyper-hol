@@ -180,15 +180,8 @@ Theorem typed_memory_replace_entry_frame:
     mem_bytes_at b n mem' = mem_bytes_at b n mem) ==>
   val_in_memory entry'.type entry'.value off mem'
 Proof
-  strip_tac >>
-  Cases_on `evaluate_subscripts entry.type entry.value path`
-  >- (gvs[replace_memory_entry_def, AllCaseEqs()] >>
-      irule typed_memory_replace_path_frame >> simp[] >>
-      qexistsl_tac [`entry.value`, `k`, `mem`, `path`, `ptv`, `v`] >>
-      simp[AC ADD_ASSOC ADD_COMM] >> first_assum ACCEPT_TAC) >>
-  gvs[replace_memory_entry_def] >>
-  irule typed_memory_unread_path_frame >>
-  goal_assum (drule_at Any) >> simp[] >>
-  qexistsl_tac [`k`, `mem`, `path`, `ptv`] >> simp[] >>
-  first_assum ACCEPT_TAC
+  strip_tac >> gvs[replace_memory_entry_def, AllCaseEqs()] >>
+  irule typed_memory_replace_path_frame >> simp[] >>
+  qexistsl_tac [`entry.value`, `k`, `mem`, `path`, `ptv`, `v`] >>
+  simp[AC ADD_ASSOC ADD_COMM] >> first_assum ACCEPT_TAC
 QED

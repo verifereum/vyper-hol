@@ -359,7 +359,7 @@ Proof
   `MAP FDOM es.scopes = MAP FDOM es1.scopes` by
     gvs[vv_post_def, locals_kept_def] >>
   `wb_frame cenv es1 es1 sm s u` by
-    (gvs[wb_frame_def, locals_kept_def, popped_kept_def] >>
+    (gvs[wb_frame_def, locals_kept_def] >>
      metis_tac[]) >>
   `!w. eval_operand (vv_operand vv) s = SOME w ==>
         eval_operand (vv_operand vv) u = SOME w` by
