@@ -3,6 +3,7 @@ Theory staticAbortOptStackTable
 Ancestors
   asmSplice asmIR asmSem asmOptimizer staticAbortStraight
   pred_set arithmetic pair list words finite_map alist
+  staticAbortTrace
 
 (* Keep the lexical interfaces abstract until their projections are needed. *)
 fun name_vars names = map_every (fn name => qx_gen_tac name >>
@@ -244,7 +245,7 @@ Theorem stack_selected_port_table:
     | AsmOp name =>
         if name="INVALID" then stop 0
         else if name="REVERT" then stop 2
-        else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+        else if static_abort_terminal_asm_opcode name
              then cc.cc_static /\ stop (asm_op_arity name)
         else (case ALOOKUP dup_table name of
            SOME a => a<h /\ normal (h+1)

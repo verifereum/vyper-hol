@@ -4,6 +4,7 @@ Ancestors
   staticAbortOptStackFixedSource staticAbortOptStackGuardedSource
   staticAbortStraight asmOptimizer asmSplice asmSem asmIR asmSymSem
   arithmetic list pair option pred_set words finite_map combin alist
+  staticAbortTrace
 
 (* Throughout this script these quotations are syntax, not new constants. *)
 val flow_at = ``
@@ -160,7 +161,7 @@ val rows = ``
        | AsmOp name =>
            if name="INVALID" then stop 0
            else if name="REVERT" then stop 2
-           else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+           else if static_abort_terminal_asm_opcode name
                 then cc.cc_static /\ stop (asm_op_arity name)
            else (case ALOOKUP dup_table name of
                    SOME n => n<h /\ next (h+1)

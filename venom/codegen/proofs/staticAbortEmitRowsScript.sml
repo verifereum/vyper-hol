@@ -5,6 +5,7 @@ Theory staticAbortEmitRows
 Ancestors
   staticAbortEmit staticAbortStraight stackPlanGen planExec asmSymSem
   asmSem asmIR venomInst words finite_map alist list arithmetic
+  staticAbortDefs
 
 Theorem pending_static_emit_rows:
   generate_emit_ops inst topics ps = (ops,ps') ==>
@@ -44,14 +45,14 @@ Theorem pending_static_emit_rows:
            ?off. FLOOKUP lo lbl = SOME off /\
                  FLOOKUP o2pc (w2n (n2w off : bytes32)) = SOME (pc + 3))) \/
     (code = [] /\ a = 0 /\ b = 0)) /\
-  (MEM inst.inst_opcode [SSTORE; TSTORE; LOG] /\
+  (static_abort_terminal_opcode inst.inst_opcode /\
    (inst.inst_opcode = LOG ==> topics <= 4) ==>
    ?name. code = [AsmOp name] /\
      (inst.inst_opcode = SSTORE /\ name = "SSTORE" \/
       inst.inst_opcode = TSTORE /\ name = "TSTORE" \/
       inst.inst_opcode = LOG /\ name = "LOG" ++ num_to_dec_string topics /\
       MEM name ["LOG0"; "LOG1"; "LOG2"; "LOG3"; "LOG4"]) /\
-     asm_op_arity name = if inst.inst_opcode = LOG then 2 + topics else 2)
+     asm_op_arity name = static_abort_terminal_arity inst.inst_opcode topics)
 Proof
   strip_tac >> rpt gen_tac >> disch_then SUBST1_TAC >> conj_tac
   >- (strip_tac >> gvs[static_abort_emit_io_def]
@@ -76,7 +77,8 @@ Proof
       `generate_emit_ops inst topics ps = ([],ps)` by
         (irule static_abort_emit_empty >> simp[]) >>
       gvs[execute_plan_def]) >>
-  strip_tac >> gvs[generate_emit_ops_def, venom_to_evm_name_def,
+  strip_tac >> gvs[static_abort_terminal_opcode_def, static_abort_terminal_arity_def,
+                   generate_emit_ops_def, venom_to_evm_name_def,
                    execute_plan_def, exec_stack_op_def]
   >- EVAL_TAC
   >- EVAL_TAC >>

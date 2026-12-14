@@ -3,6 +3,7 @@ Theory staticAbortOptMergeIszeroBranchPackage
 Ancestors
   staticAbortRoleStep asmIR asmSem asmSymSem asmOptimizer staticAbortStraight
   finite_map words list pred_set arithmetic alist
+  staticAbortTrace
 
 Theorem pending_rows_rooted_package:
   !q u (t:asm_state) (V:(num#num)->bool) e rank pc height need tag boolean edge.
@@ -94,7 +95,7 @@ Theorem pending_rows_rooted_package:
       | AsmOp name =>
           if name="INVALID" then stop 0
           else if name="REVERT" then stop 2
-          else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+          else if static_abort_terminal_asm_opcode name
                then cc.cc_static /\ stop (asm_op_arity name)
           else
             (case ALOOKUP dup_table name of
