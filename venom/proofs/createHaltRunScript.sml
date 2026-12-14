@@ -180,7 +180,7 @@ Proof
   gvs[exec_create_def, AllCaseEqs()]
 QED
 
-Triviality halt_create_clip_ok:
+Theorem halt_create_clip_ok:
   (i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2) /\
   step_inst_base i s = OK u ==>
   step_inst_base i (s with vs_outcomes := TAKE (SUC n) s.vs_outcomes) =
@@ -194,7 +194,7 @@ Proof
   gvs[update_var_def, read_memory_def] >> strip_tac >> gvs[]
 QED
 
-Triviality halt_plain_clip_ok:
+Theorem halt_plain_clip_ok:
   Eff_MEMORY NOTIN write_effects i.inst_opcode /\
   i.inst_opcode <> CREATE /\ i.inst_opcode <> CREATE2 /\
   step_inst_base i s = OK u ==>

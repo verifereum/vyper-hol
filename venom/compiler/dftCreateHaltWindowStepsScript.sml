@@ -2,7 +2,8 @@ Theory dftCreateHaltWindowSteps
 Ancestors
   dftRunRel dftCorrectness venomExecSemantics venomEffects venomInst venomState
   venomWf dftGasOracleDefs dftScheduleOrder dftShape dftStructural dftDefs
-  o1PassContract passSharedDefs venomExecProofs finite_map rich_list list arithmetic
+  o1PassContract passSharedDefs venomExecProofs finite_map pred_set rich_list list arithmetic
+  instIdxIndep contextCodegenRel unitMemInv o1ContractCfgNorm
 Libs
   stepInstBaseLib
 
@@ -96,4 +97,77 @@ Proof
     (simp[fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[venomExecProofsTheory.lookup_block_MEM]) >>
   fs[ctx_labels_bound_def] >> metis_tac[]
+QED
+
+
+Theorem create_halt_window_empty_write_frame:
+  ~is_terminator i.inst_opcode /\ ~is_pseudo i.inst_opcode /\
+  ~is_alloca_op i.inst_opcode /\ inst_wf i /\ write_effects i.inst_opcode = empty_effects /\
+  step_inst_base i s = OK u ==>
+  u with <|vs_vars := s.vs_vars; vs_gas_readings := s.vs_gas_readings|> = s /\
+  set i.inst_outputs SUBSET FDOM u.vs_vars /\
+  !v. ~MEM v i.inst_outputs ==> lookup_var v u = lookup_var v s
+Proof
+  strip_tac >> Cases_on `i.inst_opcode` >>
+  gvs[is_terminator_def, is_pseudo_def, is_alloca_op_def,
+      write_effects_def, empty_effects_def, all_effects_def] >>
+  fs[inst_wf_def] >>
+  with_opcode_clause fs >>
+  gvs[exec_pure1_def, exec_pure2_def, exec_pure3_def, exec_read0_def,
+      exec_read1_def, exec_gas_def, AllCaseEqs()] >>
+  gvs[update_var_def, lookup_var_def, FLOOKUP_UPDATE, SUBSET_DEF] >>
+  simp[venom_state_component_equality] >>
+  Cases_on `s.vs_gas_readings` >>
+  gvs[update_var_def, lookup_var_def, FLOOKUP_UPDATE, SUBSET_DEF,
+      venom_state_component_equality]
+QED
+
+
+Triviality window_eval_operands_cong:
+  !ops. (!op. MEM op ops ==> eval_operand op s = eval_operand op r) ==>
+  eval_operands ops s = eval_operands ops r
+Proof
+  Induct >> simp[eval_operands_def]
+QED
+
+Theorem create_halt_window_create_abort:
+  MEM i.inst_opcode [CREATE; CREATE2] /\
+  s.vs_call_ctx = r.vs_call_ctx /\ s.vs_outcomes = r.vs_outcomes /\
+  (!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op r) ==>
+  ((?u. step_inst_base i s = Abort ExHalt_abort u) <=>
+   (?u. step_inst_base i r = Abort ExHalt_abort u))
+Proof
+  strip_tac >>
+  `eval_operands i.inst_operands s = eval_operands i.inst_operands r` by
+    metis_tac[window_eval_operands_cong] >>
+  fs[MEM] >> gvs[] >>
+  with_opcode_clause simp >>
+  simp[exec_create_abort_iff] >>
+  BasicProvers.EVERY_CASE_TAC >> gvs[exec_create_abort_iff, FORALL_AND_THM, DISJ_IMP_THM]
+QED
+
+
+Theorem create_halt_window_clean_operands:
+  s.vs_labels = r.vs_labels /\
+  (!v. v NOTIN dirty ==> lookup_var v s = lookup_var v r) /\
+  DISJOINT (set (inst_uses i)) dirty ==>
+  !op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op r
+Proof
+  strip_tac >> Cases >> simp[eval_operand_def] >>
+  strip_tac >> first_x_assum irule >>
+  fs[DISJOINT_DEF, EXTENSION] >>
+  metis_tac[operand_var_in_inst_uses]
+QED
+
+Theorem create_halt_window_memory_fact:
+  s.vs_initial_fmp = r.vs_initial_fmp /\ s.vs_current_bb = r.vs_current_bb /\
+  s.vs_inst_idx = j /\ s.vs_call_entry_fmp = r.vs_call_entry_fmp /\
+  (!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op r) /\
+  lowered_mem_fact eom C fn i (r with vs_inst_idx := j) ==>
+  lowered_mem_fact eom C fn i s
+Proof
+  strip_tac >>
+  `inst_mem_ranges i s = inst_mem_ranges i (r with vs_inst_idx := j)` by
+    (irule supply_inst_mem_ranges_cong >> simp[eval_op_inst_idx]) >>
+  gvs[lowered_mem_fact_def, lowered_mem_ok_def, in_revert_forward_def]
 QED
