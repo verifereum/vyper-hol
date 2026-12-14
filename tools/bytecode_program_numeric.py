@@ -52,7 +52,7 @@ def _cases(rng: random.Random) -> tuple[_Case, ...]:
         conversion("uint256", "address"),
         _Case(f"a0: {unsigned}", unsigned, f"max_value({unsigned}) - a0"),
         _Case(f"a0: {signed}", "bool", f"a0 == max_value({signed}) or a0 == min_value({signed})"),
-        _Case(f"a0: {word}, a1: uint256", word, rng.choice(("a0 << (a1 % 257)", "a0 >> a1"))),
+        _Case(f"a0: {word}, a1: uint256", word, f"a0 {rng.choice(('<<', '>>'))} a1"),
         _Case(f"a0: {fixed}, a1: {fixed}", fixed, f"a0 {rng.choice('&|^')} a1"),
         _Case(f"a0: {source}", source, f"a0 ** {rng.randint(0, 4)}"),
         _Case(f"a0: {source}", source, f"{rng.choice((2, 3, 10))} ** a0"),
