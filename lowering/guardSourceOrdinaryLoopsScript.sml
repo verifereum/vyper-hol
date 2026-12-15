@@ -78,11 +78,15 @@ Resume finite_prefix_For[loop]:
      qpat_x_assum `!initial_st selected env ty st res st0. _`
        (qspecl_then [`initial_st`, `selected`] mp_tac) >>
      disch_then irule >> metis_tac[]) >>
-  `runtime_consistent env cx st1 /\ EVERY (iterator_result_typed iter_tyv) vs` by
+  `runtime_consistent env cx st1 /\
+   (∃sty stv. type_widens_to env.type_defs sty typ /\
+      evaluate_type env.type_defs sty = SOME stv /\
+      EVERY (iterator_result_typed stv) vs)` by
     (qpat_x_assum `!a b c d e f g h i j k. _` kall_tac >>
      qpat_x_assum `!initial_st selected env ty st res st0. _` kall_tac >>
      fs[runtime_consistent_def] >>
-     drule_all (cj 3 eval_scc_type_sound_mutual) >> simp[]) >>
+     drule_all (cj 3 eval_scc_type_sound_mutual) >> simp[] >>
+     strip_tac >> qexistsl_tac [`sty`, `stv`] >> simp[]) >>
   `IS_SOME st1.outcomes` by
     (qpat_assum `eval_iterator cx it st = _`
        (mp_then Any mp_tac (cj 3 eval_outcome_suffix_mutual)) >>
@@ -103,6 +107,8 @@ Resume finite_prefix_For[loop]:
   conj_tac >- (qexists_tac `sfx` >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   qexistsl [`env`, `env_after`, `res`, `ret_ty`, `st1`, `typ`] >>
+  simp[] >> qexistsl_tac [`sty`, `stv`] >>
+  qpat_assum `env.type_defs = get_tenv cx` (fn th => rewrite_tac[GSYM th]) >>
   simp[]
 QED
 Finalise finite_prefix_For
@@ -138,9 +144,11 @@ Proof
       simp[NoAsms] >> strip_tac >> BasicProvers.VAR_EQ_TAC >>
       unchanged_loop_trace_tac) >>
   rename1 `read_result cx r st = (INL v,st)` >>
+  qpat_assum `EVERY _ (r::rs)` (strip_assume_tac o PURE_REWRITE_RULE [EVERY_DEF]) >>
+  `value_has_type stv v` by
+    (drule_all iterator_result_read_typed >> simp[]) >>
   `value_has_type tyv v` by
-    (qpat_assum `EVERY _ (_::_)` (strip_assume_tac o REWRITE_RULE [EVERY_DEF]) >>
-     drule_all iterator_result_read_typed >> simp[]) >>
+    (drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >> simp[]) >>
   qpat_x_assum `eval_for _ _ _ _ _ (_::_) _ = _` mp_tac >>
   qpat_assum `for_index_in_bounds cx cur (LENGTH rs) st = (INL T,st)` (fn guard =>
     qpat_assum `read_result cx r st = (INL v,st)` (fn rd =>
@@ -206,7 +214,9 @@ Resume finite_prefix_For_cons[continue]:
      fs[runtime_consistent_def] >>
      qpat_assum `eval_for _ _ _ _ NONE [_] _ = _`
        (mp_then Any mp_tac (cj 4 eval_scc_type_sound_mutual)) >>
-     disch_then (drule_all o SRULE [iterator_result_typed_def,optionTheory.OPTION_ALL_def]) >> simp[] >> fs[]) >>
+     disch_then (qspecl_then [`env`, `ret_ty`, `ty`, `env_after`] mp_tac) >>
+     (impl_tac >- (simp[iterator_result_typed_def, optionTheory.OPTION_ALL_def] >>
+       qexistsl_tac [`ty`, `tyv`] >> simp[type_widens_to_def])) >> simp[]) >>
   `IS_SOME st_after.outcomes` by
     (qpat_assum `eval_stmts cx body' stp = _`
        (mp_then Any mp_tac (cj 2 eval_outcome_suffix_mutual)) >>
@@ -226,6 +236,6 @@ Resume finite_prefix_For_cons[continue]:
   disch_then irule >> simp[] >>
   conj_tac >- metis_tac[] >>
   qexistsl [`env`, `env_after`, `res`, `ret_ty`, `st_after`, `ty`] >>
-  simp[]
+  simp[] >> qexistsl_tac [`sty`, `stv`] >> simp[]
 QED
 Finalise finite_prefix_For_cons
