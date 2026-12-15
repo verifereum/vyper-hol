@@ -1784,14 +1784,6 @@ QED
 
 
 (* Raw FMP opcode preservation for the supply-aware implementation. *)
-Theorem sue_expand_ops_supply_assign_opcodes[local]:
-  !dfg inst s ops k assigns new_ops s'.
-    sue_expand_ops_supply dfg inst s ops k = (assigns,new_ops,s') ==>
-    EVERY (\a. a.inst_opcode = ASSIGN) assigns
-Proof
-  rpt strip_tac >> drule sue_expand_ops_supply_syntax >> simp[]
-QED
-
 Theorem sue_expand_inst_supply_no_raw[local]:
   ~is_raw_fmp_opcode inst.inst_opcode /\
   sue_expand_inst_supply dfg s inst = (out,s') ==>

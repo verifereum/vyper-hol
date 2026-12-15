@@ -9,7 +9,7 @@
  * adds no ALLOCA (o1_fn_row).
  *)
 Theory o1ContractSueStep
-Ancestors allocaRemapSSA[qualified,ignore_grammar]
+Ancestors venomInstIdsProps[qualified,ignore_grammar]
   o1PassContract singleUseExpansionSupplyProofs singleUseExpansionSupplySim singleUseExpansionDefs
   venomPassDispatcher venomWf venomWfProps venomInst unitShapeDefs fmpStepFlagTransport
   singleUseExpansionBlockSegments venomExecProps
@@ -1004,6 +1004,56 @@ Proof
   simp[sue_stage_copy_def] >> metis_tac[venomFnInstsProofsTheory.MEM_fn_insts]
 QED
 
+Theorem sue_supply_fn_ids_ok[local]:
+  wf_function fn /\ ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  sue_expand_function_supply s fn = (fn',s') ==>
+  sue_ids_supply_ok s (fn_ir_inst_ids fn) (fn_ir_inst_ids fn') s'
+Proof
+  strip_tac >> irule sue_expand_function_supply_ids_ok >>
+  gvs[wf_function_def, fn_inst_ids_distinct_def,
+      irSupplyTheory.fn_ir_inst_ids_def, lambdify irSupplyTheory.block_ir_inst_ids_def,
+      venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+      venomFnScheduleRunnerTheory.list_subset_def]
+QED
+
+Theorem sue_stage_old_output_id[local]:
+  wf_function fn /\ fn_inst_wf fn /\ ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  sue_expand_function_supply s fn = (fn',s') /\
+  MEM j (fn_insts fn') /\ MEM x j.inst_outputs /\ MEM x s.irs_used_vars ==>
+  ?i. MEM i (fn_insts fn) /\ j.inst_id = i.inst_id /\ MEM x i.inst_outputs
+Proof
+  strip_tac >> drule venomFnInstsProofsTheory.fn_insts_mem_block >> strip_tac >>
+  `j.inst_opcode = ASSIGN ==> ?v. MEM v j.inst_outputs /\ MEM v s.irs_used_vars` by
+    metis_tac[] >>
+  drule_all sue_stage_segment_back >> strip_tac >>
+  drule sue_block_seg_shape >> strip_tac >>
+  metis_tac[venomFnInstsProofsTheory.MEM_fn_insts]
+QED
+
+Theorem sue_supply_retpc_unique_definition:
+  wf_function fn /\ fn_inst_wf fn /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\ retpc_shape_ok fn /\
+  sue_expand_function_supply s fn = (fn',s') ==>
+  !i j x. MEM i (fn_insts fn') /\ MEM j (fn_insts fn') /\
+    MEM x i.inst_outputs /\ MEM x j.inst_outputs /\ retpc_var fn' x ==> i = j
+Proof
+  rpt strip_tac >> Cases_on `MEM x s.irs_used_vars`
+  >- (`retpc_var fn x` by
+        (gvs[retpc_var_def] >> irule sue_supply_copy_phi_var_backward >>
+         simp[] >> metis_tac[]) >>
+      `i.inst_id = j.inst_id` by
+        (`?src. MEM src (fn_insts fn) /\ i.inst_id = src.inst_id /\ MEM x src.inst_outputs` by
+           (irule sue_stage_old_output_id >> simp[] >> qexistsl_tac [`fn'`,`s`,`s'`] >> simp[]) >>
+         `?src. MEM src (fn_insts fn) /\ j.inst_id = src.inst_id /\ MEM x src.inst_outputs` by
+           (irule sue_stage_old_output_id >> simp[] >> qexistsl_tac [`fn'`,`s`,`s'`] >> simp[]) >>
+         gvs[retpc_shape_ok_def] >> metis_tac[]) >>
+      drule_all sue_supply_fn_ids_ok >> strip_tac >>
+      irule venomInstIdsPropsTheory.fn_inst_ids_distinct_inj >> simp[] >>
+      qexists_tac `fn'` >> gvs[sue_ids_supply_ok_def, fn_inst_ids_distinct_def,
+        irSupplyTheory.fn_ir_inst_ids_def, lambdify irSupplyTheory.block_ir_inst_ids_def]) >>
+  irule sue_expand_function_supply_fresh_unique >> metis_tac[]
+QED
+
 Theorem sue_retpc_copy_operand[local]:
   retpc_var fn w /\ sue_stage_copy fn (Var w) op ==>
   ?v. op = Var v /\ retpc_var fn v
@@ -1160,12 +1210,11 @@ Proof
     simp[sue_reachable_insts_complete] >>
   `!i. MEM i (fn_insts (reachable_fn fn')) <=> MEM i (fn_insts fn')` by
     simp[sue_reachable_insts_complete] >>
-  `ssa_form fn'` by fs[wf_ssa_def] >>
   rewrite_tac[retpc_shape_ok_def] >> rpt conj_tac
   >- metis_tac[sue_supply_retpc_return_operand]
   >- metis_tac[sue_supply_retpc_phi_homogeneous]
   >- metis_tac[sue_supply_retpc_legal_definition] >>
-  metis_tac[allocaRemapSSATheory.ssa_unique_output]
+  metis_tac[sue_supply_retpc_unique_definition]
 QED
 Theorem sue_supply_fn_shape_ok:
   wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ all_reachable fn /\ fn_inst_wf fn' /\
@@ -1493,14 +1542,7 @@ Proof
   rpt conj_tac
   >- metis_tac[sue_supply_o1_fn_shape]
   >- (simp[fresh_names_ok_def] >>
-      `ALL_DISTINCT (fn_ir_inst_ids fn)` by
-        gvs[o1_fn_shape_def, wf_function_def, fn_inst_ids_distinct_def,
-            irSupplyTheory.fn_ir_inst_ids_def,
-            lambdify irSupplyTheory.block_ir_inst_ids_def] >>
-      `EVERY (\id. MEM id s.irs_used_inst_ids) (fn_ir_inst_ids fn)` by
-        gvs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
-            venomFnScheduleRunnerTheory.list_subset_def] >>
-      drule_all sue_expand_function_supply_ids_ok >>
+      drule_all sue_supply_fn_ids_ok >>
       simp[sue_ids_supply_ok_def] >> metis_tac[])
   >- simp[label_map_sources_ok_def]
   >- gvs[sue_supply_extends_def] >>

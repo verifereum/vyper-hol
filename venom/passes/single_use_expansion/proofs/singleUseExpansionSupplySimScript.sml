@@ -3013,6 +3013,25 @@ Proof
   rw[inst_wf_def]
 QED
 
+Theorem sue_expand_ops_supply_copies_wf:
+  sue_expand_ops_supply dfg inst s ops k = (assigns,new_ops,s') ==>
+  EVERY inst_wf assigns
+Proof
+  qid_spec_tac `s'` >> qid_spec_tac `new_ops` >> qid_spec_tac `assigns` >>
+  qid_spec_tac `k` >> qid_spec_tac `s` >> Induct_on `ops`
+  >- simp[sue_expand_ops_supply_def] >>
+  rpt gen_tac >> simp[Once sue_expand_ops_supply_def] >>
+  Cases_on `sue_needs_assign dfg inst k` >> simp[]
+  >- (Cases_on `sue_alloc_assign_supply s h` >> PairCases_on `r` >>
+      rename1 `sue_alloc_assign_supply s h = (copy,next,s1)` >>
+      Cases_on `sue_expand_ops_supply dfg inst s1 ops (k + 1)` >> PairCases_on `r` >>
+      first_x_assum drule >>
+      drule singleUseExpansionOperandSyntaxTheory.sue_alloc_assign_supply_payload >>
+      simp[inst_wf_def] >> rpt strip_tac >> gvs[inst_wf_def]) >>
+  Cases_on `sue_expand_ops_supply dfg inst s ops (k + 1)` >> PairCases_on `r` >>
+  first_x_assum (drule_then assume_tac) >> strip_tac >> gvs[]
+QED
+
 (* Unlike parser-significant counts, ALLOCA's literal is copied.  Consumers
    must retain their no-ALLOCA premise. *)
 Theorem sue_inst_wf_from_operand_shape:
@@ -3048,6 +3067,19 @@ Proof
   `?rest'. new_ops = Lit tc::rest'` by
     metis_tac[] >>
   gvs[]
+QED
+
+Theorem sue_expand_ops_supply_inst_wf:
+  inst_wf inst /\ inst.inst_opcode <> ALLOCA /\
+  inst.inst_opcode <> DRET /\ ~sue_should_skip inst.inst_opcode /\
+  sue_expand_ops_supply dfg inst s inst.inst_operands 0 = (assigns,new_ops,s') ==>
+  inst_wf (inst with inst_operands := new_ops)
+Proof
+  strip_tac >> drule sue_expand_ops_supply_length >> strip_tac >>
+  `MAP sue_operand_label new_ops = MAP sue_operand_label inst.inst_operands` by
+    (irule sue_expand_ops_supply_operand_labels >> goal_assum (drule_at Any) >> simp[]) >>
+  irule sue_inst_wf_from_operand_shape >> simp[] >> rpt strip_tac >>
+  metis_tac[sue_expand_ops_supply_structural_head]
 QED
 
 Theorem sue_expand_inst_supply_inst_wf:
