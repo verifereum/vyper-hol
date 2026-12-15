@@ -1931,7 +1931,8 @@ Theorem lower_vyper_runtime_unit_no_external_defaults:
            (package_fallback_fn tops T
              (K global_nonreentrant_slot : string -> num) fb_fn)) ∧
        EVERY (fn_allocs_ok tops)
-         (ext_fns ++ int_fns ++ (case fb_fn of NONE => [] | SOME f => [f])) ∧
+         (ext_fns ++ order_internals (runtime_internal_order tops int_fns) int_fns ++
+          (case fb_fn of NONE => [] | SOME f => [f])) ∧
        EVERY (no_sha256_expr o SND) (module_consts_env tops []) ∧
        EVERY (no_neg_exp_expr o SND) (module_consts_env tops []) ∧
        EVERY no_neg_exp_fn
@@ -1971,12 +1972,13 @@ Proof
   gvs[listTheory.EVERY_MEM, listTheory.MEM_MAP, PULL_EXISTS]
 QED
 
-(* A unit that lowers has every function's static buffers below the limit. *)
+(* Every function emitted in a lowered runtime unit has valid allocations. *)
 Theorem lower_vyper_runtime_unit_allocs_ok:
   ∀tops rpolicy unit exts ints fb ctor f.
     lower_vyper_runtime_unit tops rpolicy = SOME unit ∧
     classify_functions tops = (exts, ints, fb, ctor) ∧
-    (MEM f exts ∨ MEM f ints ∨ fb = SOME f) ⇒
+    (MEM f exts ∨ MEM f (order_internals (runtime_internal_order tops ints) ints) ∨
+     fb = SOME f) ⇒
     fn_allocs_ok tops f
 Proof
   rpt gen_tac >> strip_tac >>
@@ -2085,13 +2087,13 @@ Proof
   gvs[lower_vyper_deploy_unit_def, AllCaseEqs(), combinTheory.o_DEF, SF ETA_ss]
 QED
 
-(* A deploy unit that lowers has the constructor's and every internal
-   function's static buffers below the limit. *)
+(* Every function emitted in a lowered deploy unit has valid allocations. *)
 Theorem lower_vyper_deploy_unit_allocs_ok:
   ∀tops rpolicy bytes unit exts ints fb ctor f.
     lower_vyper_deploy_unit tops rpolicy bytes = SOME unit ∧
     classify_functions tops = (exts, ints, fb, ctor) ∧
-    (MEM f ints ∨ ctor = SOME f) ⇒
+    (MEM f (order_internals (deploy_internal_order ctor ints) ints) ∨
+     ctor = SOME f) ⇒
     fn_allocs_ok tops f
 Proof
   rpt gen_tac >> strip_tac >>
