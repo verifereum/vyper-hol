@@ -229,26 +229,6 @@ Proof
   qexists_tac `r` >> simp[]
 QED
 
-Theorem codegen_memory_obligations_local_reads:
-  codegen_memory_obligations Inv ctx cp /\
-  Inv ctx fn inst vs /\ MEM fn ctx.ctx_functions /\
-  MEM inst (fn_insts fn) /\ ~in_revert_forward fn vs /\
-  ~decode_read_at fn inst vs /\
-  MEM r cp.cp_regions /\
-  r.sr_spill_base <= alloc.sa_spill_base /\
-  alloc.sa_next_offset <= r.sr_spill_end ==>
-  !i. source_memory_read_byte inst vs i ==>
-      ~(alloc.sa_spill_base <= i /\ i < alloc.sa_next_offset)
-Proof
-  rpt gen_tac >> strip_tac >>
-  `source_memory_reads_disjoint cp inst vs` by
-    (fs[codegen_memory_obligations_def] >> metis_tac[]) >>
-  mp_tac (Q.ISPECL [`cp:context_plan`,`inst:instruction`,`vs:venom_state`,
-    `r:spill_region`,`alloc:spill_alloc`]
-    context_source_memory_reads_disjoint_local) >>
-  (impl_tac >- asm_rewrite_tac []) >> simp[]
-QED
-
 Theorem local_memory_rel_context:
   MEM r cp.cp_regions /\
   memory_rel

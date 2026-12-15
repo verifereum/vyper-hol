@@ -56,8 +56,9 @@ Theorem ld_source_range_frontier:
 Proof
   strip_tac >>
   `~decode_read_at fn inst s` by
-    (strip_tac >> gvs[decodeAbortDefsTheory.decode_read_at_def,
-                       codegenRelTheory.source_memory_write_ranges_def, MEM]) >>
+    (strip_tac >>
+     drule_then strip_assume_tac (SRULE [MEM] decodeAbortDefsTheory.decode_read_at_opcode) >>
+     gvs[codegenRelTheory.source_memory_write_ranges_def]) >>
   `inst_mem_below_frontiers inst s` by
     metis_tac[inst_mem_ok_in_fn_def, contextCodegenRelTheory.in_revert_forward_def] >>
   `MEM (off,len)

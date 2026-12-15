@@ -1115,6 +1115,17 @@ QED
 
 (* CFGNorm's block image keeps every ASSIGN, and the opcode and outputs of
    every instruction, at the same index. *)
+Theorem supply_block_image_assigns:
+  LIST_REL (\a b.
+    a.inst_opcode = b.inst_opcode /\ a.inst_outputs = b.inst_outputs /\
+    (b.inst_opcode = ASSIGN ==> a = b))
+    (supply_block_image pred target split repls bb).bb_instructions
+    bb.bb_instructions
+Proof
+  simp[listTheory.LIST_REL_EL_EQN] >> rpt strip_tac >>
+  simp[supply_block_image_index, supply_block_image_body_index, is_terminator_def]
+QED
+
 Theorem supply_block_image_assign_rel:
   EVERY label_positions_ok bb.bb_instructions ==>
   LIST_REL (\a b.
@@ -1123,10 +1134,7 @@ Theorem supply_block_image_assign_rel:
     (supply_block_image pred target split repls bb).bb_instructions
     bb.bb_instructions
 Proof
-  strip_tac >> simp[listTheory.LIST_REL_EL_EQN] >> rpt strip_tac >>
-  drule supply_block_image_index >> strip_tac >> simp[] >>
-  irule supply_block_image_index_unchanged >>
-  gvs[listTheory.EVERY_EL]
+  simp[supply_block_image_assigns]
 QED
 
 Theorem supply_block_image_get_instruction:
@@ -1139,18 +1147,18 @@ Proof
   gvs[] >> irule supply_block_image_index_unchanged >> simp[]
 QED
 
-Theorem supply_block_image_revert_forward_pair:
-  EVERY label_positions_ok bb.bb_instructions /\ revert_forward_pair bb i j ==>
+Theorem supply_block_image_revert_forward_endpoints:
+  revert_forward_pair bb i j /\
+  (!k inst. (k = i /\ inst.inst_opcode = RETURNDATACOPY \/
+             k = j /\ inst.inst_opcode = REVERT) /\
+            get_instruction bb k = SOME inst ==>
+            get_instruction (supply_block_image pred target split repls bb) k = SOME inst) ==>
   revert_forward_pair (supply_block_image pred target split repls bb) i j
 Proof
-  strip_tac >>
-  qpat_x_assum `revert_forward_pair bb i j` mp_tac >>
   simp[contextCodegenRelTheory.revert_forward_pair_def] >> strip_tac >>
-  `label_positions_ok inst1 /\ label_positions_ok inst2` by
-    (gvs[get_instruction_def, listTheory.EVERY_EL] >> metis_tac[]) >>
   `get_instruction (supply_block_image pred target split repls bb) i = SOME inst1 /\
    get_instruction (supply_block_image pred target split repls bb) j = SOME inst2` by
-    (conj_tac >> irule supply_block_image_get_instruction >> simp[] >> metis_tac[]) >>
+    metis_tac[] >>
   conj_tac
   >- (rpt strip_tac >> gvs[get_instruction_def] >>
       `k < LENGTH bb.bb_instructions` by decide_tac >>
@@ -1158,7 +1166,7 @@ Proof
         (mp_then Any mp_tac supply_block_image_index) >>
       simp[] >> metis_tac[]) >>
   qexistsl [`inst1`,`inst2`,`p`,`src`,`rds`,`p'`,`rds'`] >>
-  drule_then assume_tac supply_block_image_assign_rel >>
+  assume_tac supply_block_image_assigns >>
   `!n m op.
      resolve_block_assigns
        (REVERSE (TAKE n (DROP m (supply_block_image pred target split repls bb).bb_instructions))) op =
@@ -1174,6 +1182,15 @@ Proof
      irule listTheory.LIST_REL_REVERSE >> irule rich_listTheory.LIST_REL_TAKE >>
      first_assum MATCH_ACCEPT_TAC) >>
   simp[]
+QED
+
+Theorem supply_block_image_revert_forward_pair:
+  EVERY label_positions_ok bb.bb_instructions /\ revert_forward_pair bb i j ==>
+  revert_forward_pair (supply_block_image pred target split repls bb) i j
+Proof
+  strip_tac >> irule supply_block_image_revert_forward_endpoints >> simp[] >>
+  rpt strip_tac >> irule supply_block_image_get_instruction >> simp[] >>
+  fs[get_instruction_def, AllCaseEqs(), listTheory.EVERY_EL] >> metis_tac[]
 QED
 
 Theorem supply_block_image_static_abort_pair:
@@ -1417,71 +1434,6 @@ Proof
   >- (strip_tac >> irule cfg_norm_image_decode_read >>
       qexistsl_tac [`a`, `bb`, `fn`, `pred`, `repls`, `split`, `target`] >> simp[]) >>
   metis_tac[]
-QED
-
-Theorem supply_frame_body_projection_rf_observation_under_requests:
-  wf_function fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
-  build_split_block_supply s pred target = (split,repls,s') /\
-  insert_split_supply s fn pred target = (fn',s') /\
-  supply_frame_body C fn fn' s pred target split repls s0 inst' v /\
-  inst_mem_ranges inst' v <> [] /\ ~in_revert_forward fn' v ==>
-  ?inst a. frame_reach C fn s0 inst a /\ ~in_revert_forward fn a /\
-    mem_corr inst a inst' v /\
-    (in_static_abort_prefix fn a \/ ~P a.vs_requests ==>
-      in_static_abort_prefix fn' v \/ ~P v.vs_requests)
-Proof
-  strip_tac >>
-  drule_all supply_frame_body_observations >> disch_then (qspec_then `P` strip_assume_tac) >>
-  metis_tac[]
-QED
-
-Theorem supply_frame_body_projection_rf_observation:
-  wf_function fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
-  build_split_block_supply s pred target = (split,repls,s') /\
-  insert_split_supply s fn pred target = (fn',s') /\
-  supply_frame_body C fn fn' s pred target split repls s0 inst' v /\
-  inst_mem_ranges inst' v <> [] /\ ~in_revert_forward fn' v ==>
-  ?inst a. frame_reach C fn s0 inst a /\ ~in_revert_forward fn a /\
-    mem_corr inst a inst' v /\
-    (in_static_abort_prefix fn a ==> in_static_abort_prefix fn' v)
-Proof
-  mp_tac (Q.INST [`P` |-> `\_. T`] supply_frame_body_projection_rf_observation_under_requests) >>
-  simp[frame_sim_rf_observation_def]
-QED
-
-
-Theorem supply_frame_body_projection_rf:
-  wf_function fn /\ fn_inst_wf fn /\
-  EVERY label_positions_ok (fn_insts fn) /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
-  build_split_block_supply s pred target = (split,repls,s') /\
-  insert_split_supply s fn pred target = (fn',s') /\
-  supply_frame_body C fn fn' s pred target split repls s0 inst' v /\
-  inst_mem_ranges inst' v <> [] /\ ~in_revert_forward fn' v ==>
-  ?inst a. frame_reach C fn s0 inst a /\ ~in_revert_forward fn a /\
-    mem_corr inst a inst' v
-Proof
-  strip_tac >> drule_all supply_frame_body_witness >> strip_tac >>
-  `MEM inst bb.bb_instructions /\ a.vs_inst_idx < LENGTH bb.bb_instructions` by
-    (gvs[active_inst_def] >>
-     `bb' = bb` by metis_tac[same_label_same_block] >>
-     gvs[] >> metis_tac[listTheory.EL_MEM]) >>
-  `inst_wf inst /\ label_positions_ok inst /\
-   EVERY label_positions_ok bb.bb_instructions` by
-    (drule_all EVERY_fn_block >>
-     gvs[fn_inst_wf_def, listTheory.EVERY_MEM] >> metis_tac[]) >>
-  `~in_revert_forward fn a` by
-    (strip_tac >> drule_all supply_body_cursor_revert_forward >> simp[]) >>
-  `mem_corr inst a inst' v /\ call_corr inst a inst' v` by
-    (irule supply_body_cursor_projection >> simp[] >> metis_tac[]) >>
-  qexistsl [`inst`,`a`] >> simp[]
 QED
 
 Theorem supply_frame_split_projection:

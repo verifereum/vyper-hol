@@ -44,9 +44,9 @@ Theorem concretize_function_opcode_property:
   EVERY (\inst. P inst.inst_opcode)
     (fn_insts (concretize_function_with_positions positions fn))
 Proof
-  simp[EVERY_MEM, concretize_function_with_positions_def,
-       fn_insts_map_instructions, MEM_MAP, PULL_EXISTS] >>
-  rpt strip_tac >>
+  strip_tac >> simp[EVERY_MEM, concretize_function_with_positions_def] >>
+  rpt strip_tac >> drule clear_nops_fn_insts_subset >>
+  simp[fn_insts_map_instructions, MEM_MAP] >> strip_tac >> gvs[] >>
   irule concretize_inst_opcode_property >> simp[] >>
   metis_tac[static_alloca_items_single_output]
 QED

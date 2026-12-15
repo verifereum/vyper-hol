@@ -1,6 +1,7 @@
 (* Symbolic S7 own-code proofs. New companion theories are rooted here. *)
 Theory symS7OwnHol
 Ancestors
+  codegenSymO2Rel
   asmOwnCodeInvariant asmSymExceptionalOwn asmSymForwardOwn
   asmSymModeInterfaceOwn asmSymModeOwn asmSymOwnStep asmSymRelocLabelsOwn
   codegenEntrySymbolicOwn codegenSymbolicTerminalOwn fnFramePairedPrefixOwn
@@ -10,7 +11,7 @@ Ancestors
   symEmitNamedOwn symEmitOwn symEmitSourceOwn symEmitStoreOwn
   symFrameBoundaryEntryPackaging symFrameBoundaryNumeric symFrameBoundaryOwn
   symFnPrefixOwn symFnStepOwn symFrameBoundaryPairing symFrameBoundaryPhiPackaging symFrameInvokeSupport
-  symFrameInvokeCalleePointwise symFrameInvokePrefixOwn symFrameInvokeEntryAssembly symFrameInvokeTerminalSource symFrameInvokeReturnSource symFrameInvokeSourceOwn symInstAssertOwn symInstAssertPrepareOwn symInstAssertSuffixOwn symInstAssignOwn symInstLogOwn symInstNamedOwn symInstPhiOwn
+  symFrameInvokeCalleePointwise symFrameInvokePrefixOwn symFrameInvokeEntryAssembly symFrameInvokeTerminalSource symFrameInvokeReturnSource symInstAssertOwn symInstAssertPrepareOwn symInstAssertSuffixOwn symInstAssignOwn symInstLogOwn symInstNamedOwn symInstPhiOwn
   symInstEmissionOwn symInstLocalizeCore symInstPiecesFacts symInstPrefixOwn symInstPrefixPairOwn symInstStoreInitOwn
   symInvokeEntryFacts symInvokeEntryOwn
   symGeneratedAssignOwn symGeneratedZeroOwn

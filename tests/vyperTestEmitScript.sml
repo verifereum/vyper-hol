@@ -5,8 +5,9 @@ Ancestors
   vyperTestNative cv jsonToVyper vyperState vyperValueOperation
   jsonToVyperCV vfmCompute
   cv_std[qualified] bit[qualified] arithmetic
+  cv_prim[qualified] cv_type[qualified] vyperMisc[qualified] int_bitwise integer
 Libs
-  EmitML cv_transLib cv_repLib cv_typeLib cv_miscLib cv_memLib
+  EmitML cv_transLib cv_repLib cv_typeLib cv_miscLib cv_memLib intLib
 
 fun holbuild_extra_deps (_ : string list) = ();
 val () = holbuild_extra_deps ["emit/cvRuntime.sml"];
@@ -43,6 +44,114 @@ Proof
   Cases_on `cv$c2n e < 4096` >>
   rw[native_power_two_def, cv_exp_def, arithmeticTheory.MIN_DEF] >>
   `cv$c2n e = 4096` by decide_tac >> simp[]
+QED
+
+Theorem cv_word_lsl_native_eq:
+  !width. cv_mod (cv_mul w (cv_exp (cv$Num 2) n)) (cv$Num (2 ** width)) =
+    if cv$c2n n < width then
+      cv_mod (cv_mul w (cv_exp (cv$Num 2) n)) (cv$Num (2 ** width))
+    else cv$Num 0
+Proof
+  gen_tac >> Cases_on `cv$c2n n < width` >> simp[] >>
+  `?d. cv$c2n n = d + width` by (qexists_tac `cv$c2n n - width` >> decide_tac) >>
+  Cases_on `w` >> gvs[cv_exp_def, EXP_ADD, MULT_ASSOC, MOD_MULT]
+QED
+
+Triviality int_of_bits_false_prefix:
+  int_of_bits (GENLIST (K F) n ++ bs, sign) = &(2 ** n) * int_of_bits (bs, sign)
+Proof
+  Induct_on `n`
+  >- simp[] >>
+  `GENLIST (K F) (SUC n) = F :: GENLIST (K F) n`
+    by simp[listTheory.GENLIST_CONS, combinTheory.o_DEF] >>
+  `!xs s. int_of_bits (F::xs,s) = 2 * int_of_bits (xs,s)` by
+    (rpt gen_tac >> Cases_on `s` >> simp[int_of_bits_def, num_of_bits_def, int_not_def,
+      integerTheory.INT_MUL] >> intLib.ARITH_TAC) >>
+  asm_simp_tac std_ss [listTheory.APPEND, EXP, GSYM integerTheory.INT_MUL, INT_MUL_ASSOC]
+QED
+
+Triviality int_shift_left_mod_zero:
+  b <= n ==> int_mod (int_shift_left n i) &(2 ** b) = 0
+Proof
+  rewrite_tac [LESS_EQ_EXISTS] >>
+  disch_then (qx_choose_then `d` assume_tac) >>
+  `!x:int. &(2 ** (b + d)) * x = (x * &(2 ** d)) * &(2 ** b)` by
+    (rewrite_tac [EXP_ADD, GSYM integerTheory.INT_MUL] >>
+     simp[AC INT_MUL_ASSOC INT_MUL_SYM]) >>
+  Cases_on `bits_of_int i` >>
+  simp[int_shift_left_def, int_of_bits_false_prefix, INT_MOD_COMMON_FACTOR]
+QED
+
+Triviality cv_bits_of_num_normalize:
+  vyperMisc$cv_bits_of_num n = vyperMisc$cv_bits_of_num (cv$Num (cv$c2n n))
+Proof
+  Cases_on `n` >> simp[c2n_def] >>
+  once_rewrite_tac [vyperMiscTheory.cv_bits_of_num_def] >> simp[]
+QED
+
+Triviality cv_bits_of_int_witness:
+  ?j. vyperMisc$cv_bits_of_int i = vyperMisc$cv_bits_of_int (cv_type$from_int j)
+Proof
+  Cases_on `i`
+  >- (rename1 `vyperMisc$cv_bits_of_int (cv$Num m)` >>
+      qexists_tac `&m` >> simp[cv_primTheory.cv_int_of_num]) >>
+  qmatch_goalsub_abbrev_tac `vyperMisc$cv_bits_of_int value` >>
+  qabbrev_tac `k = cv$c2n (cv_prim$cv_abs (vyperMisc$cv_int_not value))` >>
+  qexists_tac `int_not (&k)` >>
+  `int_not (&k) < 0` by (simp[int_not_def] >> intLib.ARITH_TAC) >>
+  `cv_prim$cv_int_lt (cv_type$from_int (int_not (&k))) (cv$Num 0) = cv$Num 1`
+    by simp[cv_typeTheory.from_int_def, cv_primTheory.cv_int_lt_def] >>
+  `vyperMisc$cv_int_not (cv_type$from_int (int_not (&k))) = cv$Num k`
+    by simp[GSYM vyperMiscTheory.cv_int_not_thm, int_not_not, cv_primTheory.cv_int_of_num] >>
+  simp[vyperMiscTheory.cv_bits_of_int_def] >>
+  unabbrev_all_tac >>
+  simp[cv_primTheory.cv_int_lt_def] >>
+  simp[Once cv_bits_of_num_normalize, cv_primTheory.cv_abs_def]
+QED
+
+Triviality cv_shift_left_normalize:
+  vyperMisc$cv_bits_of_int i = vyperMisc$cv_bits_of_int (cv_type$from_int j) ==>
+  cv_int_shift_left n i = cv_type$from_int (int_shift_left (cv$c2n n) j)
+Proof
+  strip_tac >>
+  simp[vyperMiscTheory.cv_int_shift_left_thm] >>
+  Cases_on `n` >> simp[c2n_def] >>
+  simp[vyperMiscTheory.cv_int_shift_left_def] >>
+  once_rewrite_tac [vyperMiscTheory.cv_genlist_0_K_F_def] >> simp[]
+QED
+
+Triviality cv_signed_int_mod_normalize:
+  cv_signed_int_mod b i = cv_signed_int_mod (cv$Num (cv$c2n b)) i
+Proof
+  Cases_on `b` >> simp[cv_signed_int_mod_def, cv_exp_def, c2n_def]
+QED
+
+Theorem cv_int_shift_left_native_eq:
+  cv_if p
+    (cv$Pair tag (cv$Pair ctor (cv_int_mod (cv_int_shift_left n i) (cv_exp (cv$Num 2) b))))
+    (cv$Pair tag (cv$Pair ctor (cv_signed_int_mod b (cv_int_shift_left n i)))) =
+  cv$Pair tag (cv$Pair ctor
+    (if cv$c2n n < cv$c2n b then
+       cv_if p (cv_int_mod (cv_int_shift_left n i) (cv_exp (cv$Num 2) b))
+               (cv_signed_int_mod b (cv_int_shift_left n i))
+     else cv$Num 0))
+Proof
+  Cases_on `cv$c2n n < cv$c2n b`
+  >- (Cases_on `cv$c2n p = 0` >> simp[cv_if_native]) >>
+  qspec_then `i` (qx_choose_then `j` assume_tac) (GEN_ALL cv_bits_of_int_witness) >>
+  drule_then (qspec_then `n` SUBST1_TAC) (GEN_ALL cv_shift_left_normalize) >>
+  `int_mod (int_shift_left (cv$c2n n) j) &(2 ** cv$c2n b) = 0`
+    by (irule int_shift_left_mod_zero >> decide_tac) >>
+  `signed_int_mod (cv$c2n b) (int_shift_left (cv$c2n n) j) = 0`
+    by simp[signed_int_mod_def, INT_GE] >>
+  `cv_signed_int_mod b (cv_type$from_int (int_shift_left (cv$c2n n) j)) = cv$Num 0` by
+    (once_rewrite_tac [cv_signed_int_mod_normalize] >>
+     simp[GSYM cv_signed_int_mod_thm, signed_int_mod_pre, cv_typeTheory.from_int_def]) >>
+  `cv_int_mod (cv_type$from_int (int_shift_left (cv$c2n n) j))
+              (cv_exp (cv$Num 2) b) = cv$Num 0` by
+    (rewrite_tac [cv_exp_def, c2n_def, GSYM cv_primTheory.cv_int_of_num] >>
+     simp[GSYM cv_primTheory.cv_int_mod]) >>
+  simp[cv_if_native]
 QED
 
 Definition test_result_summary_def:
@@ -133,6 +242,118 @@ Definition cv_parse_initial_code_def:
   cv_parse_initial_code code = cv_parse_code (cv$Num 0) (cv$Num 0) code
 End
 
+(* Match ApplyVal, RangeK2 and ForK in the CV representation. Small overruns
+   still exercise apply_results in coverage runs. *)
+Definition cv_stepk_native_def:
+  cv_stepk_native ak =
+    let action = cv_fst (cv_snd ak);
+        state_k = cv_snd (cv_snd ak);
+        range_k = cv_snd state_k
+    in
+      if cv_fst action = cv$Num 3 /\ cv_fst range_k = cv$Num 31 /\
+         cv_fst (cv_snd (cv_snd range_k)) = cv$Num 25 then
+        let limits = vyperInterpreterCV$cv_get_range_limits
+                       (cv_fst (cv_snd range_k)) (cv_snd action);
+            range_len = cv_snd (cv_snd limits);
+            bound_body_k = cv_snd (cv_snd (cv_snd (cv_snd (cv_snd range_k))))
+        in
+          if cv_fst limits = cv$Num 0 /\ 64 < cv$c2n range_len /\
+             cv_lt (cv_fst bound_body_k) range_len = cv$Num 1 then
+            cv_apply_exc (cv_fst ak)
+              (from_vyperState_exception (Error (RuntimeError "For too long")))
+              (cv_fst state_k) (cv_snd (cv_snd bound_body_k))
+          else cv_stepk ak
+      else cv_stepk ak
+End
+
+Triviality cv_range_len_acc:
+  !start index acc.
+    cv_std$cv_LEN (cv_genlist_0_lam_Value_IntV_int_a (cv$Num n) start index)
+      (cv$Num acc) = cv$Num (acc + n)
+Proof
+  Induct_on `n` >>
+  simp[Once cv_genlist_0_lam_Value_IntV_int_a_def, cv_if_native,
+       cv_lt_def, c2n_def, cv_sub_def] >>
+  simp[Once cv_stdTheory.cv_LEN_def, cv_if_native, cv_ispair_def, cv_snd_def,
+       c2n_def, cv_add_def, GSYM ADD1, ADD_CLAUSES]
+QED
+
+Triviality cv_range_length:
+  cv_std$cv_LENGTH (cv_genlist_0_lam_Value_IntV_int_a range_len start index) =
+    cv$Num (cv$c2n range_len)
+Proof
+  Cases_on `range_len`
+  >- simp[cv_stdTheory.cv_LENGTH_def, cv_range_len_acc, c2n_def] >>
+  simp[Once cv_genlist_0_lam_Value_IntV_int_a_def, cv_if_native, cv_lt_def, c2n_def] >>
+  simp[cv_stdTheory.cv_LENGTH_def, Once cv_stdTheory.cv_LEN_def,
+       cv_if_native, cv_ispair_def, c2n_def]
+QED
+
+Triviality cv_stepk_range:
+  vyperInterpreterCV$cv_get_range_limits v1 v2 =
+    cv$Pair (cv$Num 0) (cv$Pair start range_len) ==>
+  cv_stepk (cv$Pair cx (cv$Pair (cv$Pair (cv$Num 3) v2)
+      (cv$Pair st (cv$Pair (cv$Num 31) (cv$Pair v1 k))))) =
+    cv$Pair cx (cv$Pair (cv$Pair (cv$Num 5)
+      (cv$Pair (cv$Num 0) (cv_genlist_0_lam_Value_IntV_int_a range_len start (cv$Num 0))))
+      (cv$Pair st k))
+Proof
+  simp[cv_stepk_def, cv_apply_val_def, cv_apply_val_range2_def, cv_if_native,
+       cv_lt_def, cv_ispair_def, cv_fst_def, cv_snd_def, c2n_def,
+       vyperStateTheory.cv_return'_def]
+QED
+
+val range_bound_error = EVAL
+  ``from_vyperState_exception (Error (RuntimeError "For too long"))``;
+
+Triviality cv_stepk_range_over_bound:
+  cv_lt (cv_fst (cv_snd (cv_snd data))) range_len = cv$Num 1 ==>
+  cv_stepk (cv$Pair cx (cv$Pair (cv$Pair (cv$Num 5)
+      (cv$Pair (cv$Num 0) (cv_genlist_0_lam_Value_IntV_int_a range_len start (cv$Num 0))))
+      (cv$Pair st (cv$Pair (cv$Num 25) data)))) =
+    cv_apply_exc cx (from_vyperState_exception (Error (RuntimeError "For too long")))
+      st (cv_snd (cv_snd (cv_snd (cv_snd data))))
+Proof
+  Cases_on `range_len` >> simp[cv_lt_def] >> strip_tac >>
+  simp[cv_stepk_def, cv_apply_results_def, cv_if_native, cv_range_length,
+       vyperValueTheory.cv_compatible_bound_def, cv_ispair_def, cv_fst_def,
+       cv_snd_def, c2n_def, cv_lt_def, cv_sub_def,
+       vyperStateTheory.cv_check_def, vyperStateTheory.cv_assert'_def, range_bound_error]
+QED
+
+Theorem cv_cont_native_eq:
+  cv_cont ak =
+    cv_if (cv_eq (cv_nextk ak) (cv$Num 58)) (cv$Pair (cv$Num 1) ak)
+      (cv_cont (cv_stepk_native ak))
+Proof
+  CONV_TAC (LAND_CONV (REWR_CONV cv_cont_def)) >>
+  simp[cv_if_native, cv_eq_def, c2n_def] >>
+  IF_CASES_TAC >> simp[cv_stepk_native_def] >>
+  rpt IF_CASES_TAC >> gvs[] >>
+  Cases_on `ak` >> gvs[cv_fst_def, cv_snd_def] >>
+  rename1 `cv_cont (cv_stepk (cv$Pair cx action_state)) = _` >>
+  Cases_on `action_state` >> gvs[cv_fst_def, cv_snd_def] >>
+  rename1 `cv_cont (cv_stepk (cv$Pair cx (cv$Pair action state_k))) = _` >>
+  Cases_on `action` >> gvs[cv_fst_def, cv_snd_def] >>
+  Cases_on `state_k` >> gvs[cv_fst_def, cv_snd_def] >>
+  rename1 `cv_fst range_k = cv$Num 31` >>
+  Cases_on `range_k` >> gvs[cv_fst_def, cv_snd_def] >>
+  rename1 `cv_fst (cv_snd range_fields) = cv$Num 25` >>
+  Cases_on `range_fields` >> gvs[cv_fst_def, cv_snd_def] >>
+  rename1 `cv_fst for_k = cv$Num 25` >>
+  Cases_on `for_k` >> gvs[cv_fst_def, cv_snd_def] >>
+  qmatch_goalsub_rename_tac `cv_stepk (cv$Pair _ (cv$Pair (cv$Pair (cv$Num 3) v2)
+    (cv$Pair _ (cv$Pair (cv$Num 31) (cv$Pair v1 (cv$Pair (cv$Num 25) data))))))` >>
+  Cases_on `vyperInterpreterCV$cv_get_range_limits v1 v2` >>
+  gvs[cv_fst_def, cv_snd_def, c2n_def] >>
+  rename1 `vyperInterpreterCV$cv_get_range_limits v1 v2 = cv$Pair (cv$Num 0) sizes` >>
+  Cases_on `sizes` >> gvs[cv_fst_def, cv_snd_def, c2n_def] >>
+  drule_then (fn th => REWRITE_TAC [th]) cv_stepk_range >>
+  CONV_TAC (LAND_CONV (REWR_CONV cv_cont_def)) >>
+  asm_simp_tac (srw_ss()) [cv_nextk_def, cv_if_native, cv_eq_def, c2n_def,
+       cv_ispair_def, cv_snd_def, cv_stepk_range_over_bound]
+QED
+
 val entry = prim_mk_const {Thy = "vyperTestNative", Name = "cv_run_test_native"};
 val frontend = prim_mk_const
   {Thy = "jsonToVyperCV", Name = "cv_translate_annotated_ast"};
@@ -142,6 +363,8 @@ val keccak = prim_mk_const {Thy = "keccak", Name = "cv_Keccak_256_w64"};
 val parse_code = prim_mk_const {Thy = "vfmCompute", Name = "cv_parse_code"};
 val initial_msg_params =
   prim_mk_const {Thy = "vfmCompute", Name = "cv_initial_msg_params"};
+val binop = prim_mk_const {Thy = "vyperValueOperation", Name = "cv_evaluate_binop"};
+val shift_left = prim_mk_const {Thy = "vyperMisc", Name = "cv_int_shift_left"};
 val parse_initial_code = lhs (concl (SPEC_ALL cv_parse_initial_code_def)) |> rator;
 val word_ops = ["cv_word_and", "cv_word_or", "cv_word_xor"];
 fun cv_prim name = prim_mk_const {Thy = "cv_prim", Name = name};
@@ -206,15 +429,16 @@ fun register_equation (i,th) = let
 in
   register c name
 end;
-val path_replacements =
-  [(cv_lookup_native_eq, cv_lookup_path_eq), (cv_insert_native_eq, cv_insert_path_eq)];
+val native_replacements =
+  [(cv_lookup_native_eq, cv_lookup_path_eq), (cv_insert_native_eq, cv_insert_path_eq),
+   (cv_cont_native_eq, REWRITE_RULE [range_bound_error] cv_stepk_native_def)];
 val () = List.app register_equation
-  (Lib.enumerate 0 (equations @ List.map snd path_replacements));
+  (Lib.enumerate 0 (equations @ List.map snd native_replacements));
 val () = register parse_initial_code "cv_parse_initial_code";
 val () = TextIO.closeOut names_out;
 val () = List.app (fn (wrapper, _) =>
   if List.exists (has_head [head_of wrapper]) equations then ()
-  else raise Fail "runner no longer emits a sparse-tree operation") path_replacements;
+  else raise Fail ("runner no longer emits " ^ key (head_of wrapper))) native_replacements;
 fun number c name =
   ConstMapML.prim_insert (c, (false, "num", name, type_of c));
 val () = List.app (fn (c,n) => number c n)
@@ -232,6 +456,29 @@ val primitives =
    cv_add_def, cv_sub_def, cv_mul_def, cv_div_def, cv_mod_def,
    cv_eq_def, cv_lt_def];
 val normalize = REWRITE_RULE [cv_if_native, GSYM arithmeticTheory.ONE];
+val cv_word_lsl_256_eq = Q.SPEC `256` cv_word_lsl_native_eq
+  |> PURE_REWRITE_RULE [EVAL ``2 ** 256 : num``];
+fun guard_left_shifts th =
+  if has_head [binop] th then
+    let
+      fun guard_int tm = let
+        val (_, arg) = boolSyntax.dest_let tm
+      in
+        if aconv (fst (strip_comb arg)) shift_left
+        then (SIMP_CONV std_ss [LET_THM] THENC REWR_CONV cv_int_shift_left_native_eq) tm
+        else raise UNCHANGED
+      end
+      val original = SPEC_ALL th
+      val ints = CONV_RULE (RAND_CONV (DEPTH_CONV guard_int)) original
+      val words = ONCE_REWRITE_RULE [cv_word_lsl_256_eq] ints
+    in
+      if aconv (concl original) (concl ints)
+      then raise Fail "runner no longer emits the expected integer left shift"
+      else if aconv (concl ints) (concl words)
+      then raise Fail "runner no longer emits the expected word left shift"
+      else words
+    end
+  else th;
 fun cache_initial_parse th =
   if has_head [initial_msg_params] th then
     let val cached = REWRITE_RULE [GSYM cv_parse_initial_code_def] th in
@@ -286,7 +533,7 @@ fun print_equations equations = let
   fun native_equations th =
     if has_head [exponent] th then [exponent_equation]
     else
-      case List.find (fn (wrapper, _) => has_head [head_of wrapper] th) path_replacements of
+      case List.find (fn (wrapper, _) => has_head [head_of wrapper] th) native_replacements of
         NONE => [th]
       | SOME (wrapper, loop) => [wrapper, loop]
   val chunks = ref []
@@ -308,7 +555,7 @@ val () = emitML ".emit" ("RunTest",
    MLSTRUCT (print_equations parse_equations),
    MLSTRUCT ("val cv_parse_initial_code = memoize_parsed_code (" ^
              #3 (ConstMapML.apply parse_code) ^ " (Num ZERO) (Num ZERO))"),
-   MLSTRUCT (print_equations (map cache_initial_parse runner_equations)),
+   MLSTRUCT (print_equations (map (guard_left_shifts o cache_initial_parse) runner_equations)),
    MLSIG "val run_test : bool -> cv -> cv",
    MLSTRUCT ("fun run_test live = with_parsed_code_cache (with_keccak_cache (" ^
              #3 (ConstMapML.apply entry) ^ " (Num (if live then 1 else 0))))"),

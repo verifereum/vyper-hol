@@ -163,11 +163,11 @@ QED
 (* In particular an internal-call default may change accounts.  Its effects
    are retained, while only the caller's local scopes are restored. *)
 Theorem external_default_internal_call_effects:
-  eval_expr cx (Call ty (IntCall fn) args NONE)
+  eval_expr cx (Call ty (IntCall abstract fn) args NONE)
       (st with scopes := [FEMPTY]) = (INL (Value v), changed) ==>
-  eval_external_defaults cx [Call ty (IntCall fn) args NONE] st =
+  eval_external_defaults cx [Call ty (IntCall abstract fn) args NONE] st =
       (INL [v], changed with scopes := st.scopes) /\
-  (SND (eval_external_defaults cx [Call ty (IntCall fn) args NONE] st)).accounts =
+  (SND (eval_external_defaults cx [Call ty (IntCall abstract fn) args NONE] st)).accounts =
       changed.accounts
 Proof
   strip_tac >>
@@ -695,7 +695,9 @@ Theorem checked_external_declaration_static:
   cx = initial_evaluation_context am.sources am.layouts tx src ==>
   ALL_DISTINCT (MAP FST args) /\
   (!arg. MEM arg args ==> ?tv. evaluate_type (type_env_all_modules mods) (SND arg) = SOME tv) /\
-  MAP expr_type dflts = MAP SND (DROP (LENGTH args - LENGTH dflts) args) /\
+  LIST_REL
+    (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (type_env_all_modules mods) t u))
+    (MAP expr_type dflts) (MAP SND (DROP (LENGTH args - LENGTH dflts) args)) /\
   IS_SOME (evaluate_type (type_env_all_modules mods) ret) /\
   (nr ==> IS_SOME cx.nonreentrant_slot) /\
   call_evaluation_safe cx (int_calls_stmts body)
@@ -705,7 +707,10 @@ Proof
   drule_all check_contract_runtime_function_body_MEM >> strip_tac >>
   `call_evaluation_safe cx (int_calls_stmts body)` by
     (gvs[] >> drule_all checked_explicit_external_body_call_evaluation_safe >> simp[]) >>
-  gvs[check_function_body_def, params_ok_def, EVERY_MEM, FORALL_PROD,
+  qpat_x_assum `check_function_body _ _ _ _ _ _ _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o SRULE [check_function_body_def, LET_THM]) >>
+  drule_all params_ok_default_types >> strip_tac >>
+  gvs[params_ok_def, EVERY_MEM, FORALL_PROD,
       initial_evaluation_context_def] >>
   rpt strip_tac >> first_x_assum drule >>
   metis_tac[assignable_type_well_formed, well_formed_type_def, IS_SOME_EXISTS]

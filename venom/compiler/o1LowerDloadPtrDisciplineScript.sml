@@ -62,7 +62,7 @@ Theorem ptr_discipline_upto_nonwindow:
   ptr_discipline_upto lo n C vs /\
   frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
   ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\ inst.inst_opcode <> NOP ==>
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
   access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
   (ctx_has_dalloca C ==> allocas_below_fmp s)
 Proof
@@ -82,8 +82,7 @@ Proof
   drule decodeStopReachTheory.frame_reachable_until_decode >>
   strip_tac >> simp[] >>
   `get_instruction bb s.vs_inst_idx = SOME inst` by
-    (fs[contextCodegenRelTheory.active_inst_def, venomInstTheory.get_instruction_def] >>
-     metis_tac[optionTheory.SOME_11]) >>
+    metis_tac[decodeStopReachTheory.active_inst_selected_block] >>
   drule_all decodeStopReachTheory.decode_pure_window >>
   fs[decodeAbortDefsTheory.pure_decode_opcode_def,
      decodeAbortDefsTheory.operand_only_opcode_def] >>

@@ -17,6 +17,19 @@ Inductive ptr_structural_transcript:
       [] FEMPTY [] (FEMPTY |+ (0,0))
       [([0], FEMPTY |+ (0,a.po_fn), ptr_birth_lift 0 a.po_state.vs_allocas,
         [], FEMPTY, [], FEMPTY |+ (0,0))])
+[~gap:]
+  (!R vs0 C Ct h a ht at done tokens registry births PT TG saved entries H
+      b PT' TG' saved'.
+    ptr_structural_transcript R vs0 C Ct h a ht at done tokens registry births PT TG saved entries H /\
+    a.po_inst.inst_opcode = NOP /\
+    ptr_tagged_chrono_step C (HD tokens) a b PT TG saved PT' TG' saved' ==>
+    ptr_structural_transcript R vs0 C Ct (h ++ [b]) b ht at done
+      (ptr_activation_tokens h a b tokens) (ptr_activation_registry h a b registry)
+      (ptr_birth_overlay (HD (ptr_activation_tokens h a b tokens)) b.po_state.vs_allocas births)
+      PT' TG' saved' entries
+      (H ++ [(ptr_activation_tokens h a b tokens, ptr_activation_registry h a b registry,
+        ptr_birth_overlay (HD (ptr_activation_tokens h a b tokens)) b.po_state.vs_allocas births,
+        PT', TG', saved', entries)]))
 [~pair:]
   (!R vs0 C Ct h a ht at done tokens registry births PT TG saved entries H
       b bt PT' TG' saved'.
@@ -134,7 +147,8 @@ Proof
    simp[TAKE_APPEND, EL_APPEND_EQN, ptr_snapshot_step_def])
 QED
 
-(* A paired step appends one source snapshot. *)
+(* Both constructors above append exactly one snapshot. Express retention
+   using the source-history index, so consumers need no length conversion. *)
 Theorem ptr_structural_transcript_append_prefix:
   ptr_structural_transcript R vs0 C Ct h a ht at done tokens registry births PT TG saved entries H ==>
   TAKE (LENGTH h) (H ++ [snapshot]) = H /\

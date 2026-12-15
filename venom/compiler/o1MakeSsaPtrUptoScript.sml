@@ -2,6 +2,7 @@
    The frame lockstep identifies the source cut before source safety is used. *)
 Theory o1MakeSsaPtrUpto
 Ancestors
+  o1ContractMakeSsaReplay
   o1ContractMakeSsa o1SafeUpto o1ContractMakeSsaPtrOk
   o1ContractMakeSsaPtrRows o1ContractMakeSsaPtrPos o1FrameLockstep
   makeSsaCurrentLockstep makeSsaCurrentRevertForward makeSsaCurrentOrigin

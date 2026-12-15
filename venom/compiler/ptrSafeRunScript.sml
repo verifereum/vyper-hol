@@ -1,11 +1,12 @@
 (*
  * Pointer-safe runs
  *
- * ptr_safe_run D lo fuel ctx fn PG G tn s says that every instruction the
- * run of fn from s executes, in callee frames too, satisfies ptr_inst_ok
- * with the ghost provenance G and taint tn that frame_reachable gives it:
- * ptr_discipline's per-state conjunct, and taint_within's bounds at call
- * requests and at the halt.  The check follows the runner's own recursion
+ * ptr_safe_run D lo fuel ctx fn PG G tn s checks ptr_inst_ok with the
+ * ghost provenance G and taint tn from frame_reachable, including in
+ * callee frames. The decode-stop branch checks the allocation bounds
+ * and the failing decoder prefix. The ordinary branch carries
+ * ptr_discipline's per-state facts and taint_within's bounds at requests
+ * and at the halt. The check follows the runner's own recursion
  * (step_inst, exec_block, run_blocks) and threads the ghost as
  * frame_reachable does.  After an INVOKE the caller goes on with the taint
  * its callee returned with, which ghost_blocks computes along the callee's
@@ -517,11 +518,9 @@ Proof
   rpt gen_tac >> strip_tac >>
   `~(lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
      decode_stop G tn fn s)` by
-    (strip_tac >> Cases_on `inst.inst_opcode` >> gvs[is_terminator_def] >>
-     gvs[decode_stop_def, in_decode_abort_prefix_def,
-         decode_abort_prefix_at_def, get_instruction_def, DROP_CONS_EL,
-         pure_decode_run_def, decode_fault_at_def, pure_decode_opcode_def,
-         operand_only_opcode_def]) >>
+    (strip_tac >> drule_all decodeStopReachTheory.decode_stop_head_opcode >>
+     Cases_on `inst.inst_opcode` >>
+     gvs[is_terminator_def, pure_decode_opcode_def, operand_only_opcode_def]) >>
   Cases_on `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` >>
   fs[Once ptr_safe_block_def]
 QED
@@ -1012,11 +1011,8 @@ Proof
   rpt gen_tac >> simp[ptr_point_def] >> strip_tac >>
   drule_all active_inst_lookup >> strip_tac >>
   `~decode_stop G tn caller s` by
-    (spose_not_then assume_tac >>
-     gvs[decode_stop_def, in_decode_abort_prefix_def,
-         decode_abort_prefix_at_def, get_instruction_def, DROP_CONS_EL,
-         pure_decode_run_def, decode_fault_at_def, pure_decode_opcode_def,
-         operand_only_opcode_def]) >>
+    (strip_tac >> drule_all decodeStopReachTheory.decode_stop_head_opcode >>
+     gvs[pure_decode_opcode_def, operand_only_opcode_def]) >>
   `!fuel. ptr_safe_block D lo fuel ctx caller PG G tn bb s` by
     (gen_tac >> qpat_x_assum `!fuel. ptr_safe_run _ _ _ _ _ _ _ _ _`
        (qspec_then `fuel` mp_tac) >> simp[ptr_safe_run_def]) >>
@@ -1134,6 +1130,15 @@ Proof
   fs[] >> irule ptr_point_ret >> fs[EVERY_MEM] >> metis_tac[]
 QED
 
+Theorem frame_reachable_functions_member:
+  !vs ctx ds PH H un g j t.
+    frame_reachable vs ctx ds PH H un g j t ==>
+    MEM g ctx.ctx_functions /\ EVERY (\d. MEM d.cf_fn ctx.ctx_functions) ds
+Proof
+  ho_match_mp_tac frame_reachable_ind >>
+  simp[] >> rpt strip_tac >> gvs[] >> metis_tac[lookup_function_MEM]
+QED
+
 Theorem frame_reachable_ptr_point[local]:
   !vs0 ctx stk PG G tn fn inst s.
     frame_reachable vs0 ctx stk PG G tn fn inst s ==>
@@ -1152,13 +1157,8 @@ Theorem frame_reachable_ptr_point[local]:
          vs0 ctx stk PG G tn fn inst s ==>
        ptr_point D lo ctx stk fn PG G tn s)
 Proof
-  `!vs0 ctx stk PG G tn fn inst s.
-      frame_reachable vs0 ctx stk PG G tn fn inst s ==>
-      MEM fn ctx.ctx_functions /\ EVERY (\f. MEM f.cf_fn ctx.ctx_functions) stk` by
-    (ho_match_mp_tac frame_reachable_ind >>
-     simp[] >> rpt strip_tac >> gvs[] >> metis_tac[lookup_function_MEM]) >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  first_x_assum drule >> strip_tac >> simp[] >> strip_tac >>
+  drule frame_reachable_functions_member >> strip_tac >> simp[] >> strip_tac >>
   drule_then (qspecl_then [`D`, `lo`] mp_tac)
     guarded_reachable_ptr_point >> simp[]
 QED

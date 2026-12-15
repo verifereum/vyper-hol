@@ -36,7 +36,7 @@ Proof
   qabbrev_tac `empty = es with scopes updated_by CONS FEMPTY` >>
   irule alloca_frame_trans >> qexistsl [`bc`,`empty`,`s`,`sa0`] >> simp[] >>
   irule alloca_frame_declare_store >>
-  qexistsl [`aidItem`,`<|assignable := F; type := dtv; value := v; popped := []|>`,
+  qexistsl [`aidItem`,`<|assignable := F; type := dtv; value := v|>`,
     `empty`,`id`,`xd`,`es.scopes`,`s`,`sa0`,`sa`,`FEMPTY`,`dw`,`capacity`] >>
   gvs[Abbr `empty`,alloca_frame_same,push_scope_with_var_def,return_def] >>
   first_assum ACCEPT_TAC

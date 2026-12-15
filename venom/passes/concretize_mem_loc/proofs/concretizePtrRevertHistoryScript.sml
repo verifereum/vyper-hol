@@ -85,7 +85,7 @@ Proof
     metis_tac[ptr_revert_chrono_fields] >> simp[]
 QED
 
-Theorem ptr_revert_history_interval[local]:
+Theorem ptr_revert_history_interval:
   !d. ptr_chrono_history vs0 ctx h endpoint /\
   ALL_DISTINCT (fn_labels (EL i h).po_fn) /\
   lookup_block (EL i h).po_state.vs_current_bb (EL i h).po_fn.fn_blocks = SOME bb /\

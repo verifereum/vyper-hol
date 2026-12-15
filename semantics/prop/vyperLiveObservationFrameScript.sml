@@ -250,7 +250,7 @@ Proof
   rpt conj_tac >> rpt gen_tac >>
   simp_tac (srw_ss()) live_syntax >> rpt strip_tac >>
   all_tac
-  >~ [`eval_expr _ (Call _ (IntCall _) _ _)`] >- suspend "intcall"
+  >~ [`eval_expr _ (Call _ (IntCall abstract _) _ _)`] >- suspend "intcall"
   >~ [`eval_expr _ (Builtin _ _ _)`] >- suspend "builtin"
   >~ [`eval_expr _ (Call _ (CreateTarget _ _ _ _) _ _)`] >- suspend "create"
   >~ [`eval_expr _ (Call _ RawLog _ _)`] >- suspend "rawlog"

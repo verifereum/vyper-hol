@@ -1187,14 +1187,9 @@ Triviality cover_ordinary_ranges_disjoint:
   source_memory_reads_disjoint cpl inst s
 Proof
   strip_tac >> drule generate_context_plan_spill_gap >> strip_tac >>
-  simp[source_memory_reads_disjoint_def,EVERY_MEM,pairTheory.FORALL_PROD] >>
-  rpt strip_tac >>
-  rename1 `MEM (off,len) (source_memory_read_ranges inst s)` >>
-  `MEM (off,len) (inst_mem_ranges inst s)` by simp[inst_mem_ranges_def] >>
-  qpat_x_assum `EVERY _ (inst_mem_ranges inst s)` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
-  disch_then drule >> simp[] >> strip_tac >> simp[] >>
-  disj2_tac >> rpt strip_tac >>
-  Cases_on `r.sr_spill_base < r.sr_spill_end` >> res_tac >> decide_tac
+  irule unitMemInvTheory.bounded_inst_mem_reads_disjoint >>
+  qexistsl_tac [`cpl.cp_max_static_eom`, `cpl.cp_initial_fmp`] >>
+  asm_rewrite_tac[] >> metis_tac[]
 QED
 
 Triviality cover_memory_observation:

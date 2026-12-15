@@ -1,5 +1,6 @@
 Theory concretizeAnalysisTemporalDemand
 Ancestors
+  ptrSafeRun[qualified]
   concretizeLayoutCutSafe o1SafeUpto
   cfgCorrectnessProof
   concretizeAnalysisReadOrigin concretizeAnalysisSafeKill concretizePtrReadCoverage
@@ -273,7 +274,7 @@ Proof
   rpt strip_tac >> gvs[AllCaseEqs(), is_terminator_def]
 QED
 
-Theorem kill_has_variable_write[local]:
+Theorem kill_has_variable_write:
   ptr_ml_can_kill a bp sizes inst ==>
   ?ops v. mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
     MEM (Var v) inst.inst_operands /\ inst.inst_opcode <> PHI /\
@@ -401,7 +402,7 @@ Proof
   strip_tac >> fs[joint_config_reachable_def] >>
   drule joint_origin_history_erasure >> strip_tac >>
   drule origin_frame_erasure >> strip_tac >>
-  `MEM fn C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `EVERY wf_function C.ctx_functions /\ wf_function fn /\ ssa_form fn` by
     gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   fs[layout_cut_safe_def, ptr_discipline_upto_def] >>
@@ -543,7 +544,7 @@ Proof
     gvs[joint_config_reachable_def] >>
   `frame_reachable vs0 C stk PG G tn fn inst s` by
     metis_tac[joint_origin_history_erasure, origin_frame_erasure] >>
-  `MEM fn C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `wf_function fn /\ all_reachable fn` by
     gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   `MEM (Allocation aid) (find_base_allocas_opt bp (inst_read_op inst))` by

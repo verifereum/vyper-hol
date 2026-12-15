@@ -159,7 +159,7 @@ Definition is_bare_global_decl_def:
   is_bare_global_decl id [] = F /\
   is_bare_global_decl id (VariableDecl _ Immutable vid _ _ :: ts) =
     (if vid = id then T else is_bare_global_decl id ts) /\
-  is_bare_global_decl id (VariableDecl _ (Constant e) vid _ _ :: ts) =
+  is_bare_global_decl id (VariableDecl _ (Constant e _) vid _ _ :: ts) =
     (if vid = id then T else is_bare_global_decl id ts) /\
   is_bare_global_decl id (_ :: ts) = is_bare_global_decl id ts
 End
@@ -171,7 +171,7 @@ Definition bare_globals_complete_def:
     !src ts vis mut id ty init.
       get_module_code cx src = SOME ts /\
       MEM (VariableDecl vis mut id ty init) ts /\
-      (mut = Immutable \/ ?e. mut = Constant e) ==>
+      (mut = Immutable \/ ?e gb. mut = Constant e gb) ==>
       FLOOKUP bare_globals (src,id) = SOME ty
 End
 
@@ -429,7 +429,11 @@ Definition functions_well_typed_def:
              ?id. MEM (id,ty) args /\ n = id) /\
           (!n b. FLOOKUP env_body.var_assignable n = SOME b ==>
              ?id typ. MEM (id,typ) args /\ n = id) /\
-          MAP expr_type dflts = MAP SND (DROP (LENGTH args - LENGTH dflts) args)
+          LIST_REL
+            (\t u. t = u \/
+                   (is_bytes_or_string_type u /\ type_widens_to (get_tenv cx) t u))
+            (MAP expr_type dflts)
+            (MAP SND (DROP (LENGTH args - LENGTH dflts) args))
 End
 
 Definition context_well_typed_def:

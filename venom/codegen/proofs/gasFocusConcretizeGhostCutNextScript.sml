@@ -69,13 +69,12 @@ Proof
   simp[mem_word_taint_def, SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem focus_cut_ghost_runtime_next_with_positions:
+Theorem focus_cut_ghost_runtime_next:
   ptr_snapshot_step C pre a b (tokens,registry,births,PT,TG,saved,entries)
     (tokens',registry',births',PT',TG',saved',entries') /\
   ptr_chrono_step Ct at bt /\
   ~is_terminator a.po_inst.inst_opcode /\ a.po_inst.inst_opcode <> INVOKE /\
-  at.po_inst = concretize_inst_with_positions lp a.po_inst /\
-  (a.po_inst.inst_opcode = ALLOCA ==> at.po_inst.inst_opcode <> NOP) /\
+  at.po_inst = concretize_inst_with_positions lp a.po_inst /\ at.po_inst.inst_opcode <> NOP /\
   fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn) /\
   inst_wf a.po_inst /\ FDOM a.po_prov SUBSET fn_pv P a.po_fn /\
   (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn) /\
@@ -155,50 +154,4 @@ Proof
      gvs[concretize_positions_unchanged]) >>
   irule ptr_dalloca_runtime_chrono_next >>
   simp[] >> metis_tac[]
-QED
-
-Theorem focus_cut_ghost_runtime_next:
-  ptr_snapshot_step C pre a b (tokens,registry,births,PT,TG,saved,entries)
-    (tokens',registry',births',PT',TG',saved',entries') /\
-  ptr_chrono_step Ct at bt /\
-  ~is_terminator a.po_inst.inst_opcode /\ a.po_inst.inst_opcode <> INVOKE /\
-  at.po_inst = concretize_inst_with_positions lp a.po_inst /\ at.po_inst.inst_opcode <> NOP /\
-  fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn) /\
-  inst_wf a.po_inst /\ FDOM a.po_prov SUBSET fn_pv P a.po_fn /\
-  (!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn) /\
-  taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
-  access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\ ~in_revert_forward a.po_fn a.po_state /\
-  ptr_ledger_erases dyn births TG a.po_prov /\
-  ptr_paired_sample positions a at (tokens,registry,births,PT,TG,saved,entries) /\
-  ptr_dalloca_ghost_vars a.po_prov a.po_taint.t_var a.po_state
-    at.po_prov at.po_taint.t_var at.po_state /\
-  (!v site. FLOOKUP at.po_prov v = SOME site ==> FLOOKUP TG v = NONE) /\
-  (!v site. FLOOKUP TG v = NONE /\ FLOOKUP a.po_prov v = SOME site ==>
-     FLOOKUP at.po_prov v = SOME site) /\
-  LENGTH PT = LENGTH a.po_params /\ LENGTH a.po_params = LENGTH at.po_params /\
-  (!k site. k < LENGTH a.po_params ==>
-    (EL k at.po_params = SOME site ==>
-       EL k a.po_params = SOME site /\ EL k PT = NONE /\
-       EL k a.po_state.vs_params = EL k at.po_state.vs_params) /\
-    (EL k PT = NONE /\ EL k a.po_params = SOME site ==>
-       EL k at.po_params = SOME site)) /\
-  (!i. i < lo ==> i IN at.po_taint.t_mem ==> i IN a.po_taint.t_mem) /\
-  at.po_taint.t_stor SUBSET a.po_taint.t_stor /\ at.po_taint.t_trans SUBSET a.po_taint.t_trans /\
-  (!op w wt k. a.po_inst.inst_opcode = MLOAD /\ a.po_inst.inst_operands = [op] /\
-     eval_operand op a.po_state = SOME w /\ eval_operand op at.po_state = SOME wt /\ k < 32 ==>
-     w2n wt + k IN at.po_taint.t_mem ==> w2n w + k IN a.po_taint.t_mem) ==>
-  (ptr_dalloca_ghost_vars b.po_prov b.po_taint.t_var b.po_state
-    bt.po_prov bt.po_taint.t_var bt.po_state /\
-   (!v site. FLOOKUP bt.po_prov v = SOME site ==> FLOOKUP TG' v = NONE) /\
-   (!v site. FLOOKUP TG' v = NONE /\ FLOOKUP b.po_prov v = SOME site ==>
-      FLOOKUP bt.po_prov v = SOME site)) /\
-  PT' = PT /\ saved' = saved /\
-  b.po_params = a.po_params /\ bt.po_params = at.po_params /\
-  b.po_stack = a.po_stack /\ bt.po_stack = at.po_stack /\
-  b.po_state.vs_params = a.po_state.vs_params /\
-  bt.po_state.vs_params = at.po_state.vs_params
-Proof
-  strip_tac >>
-  `a.po_inst.inst_opcode = ALLOCA ==> at.po_inst.inst_opcode <> NOP` by simp[] >>
-  drule_all focus_cut_ghost_runtime_next_with_positions >> simp[]
 QED

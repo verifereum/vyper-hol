@@ -102,9 +102,20 @@ QED
 
 Theorem ptr_positions_block_eval_phis:
   bb_well_formed bb ==>
-  eval_phis s (block_map_transform (concretize_inst_with_positions p) bb).bb_instructions =
+  eval_phis s (clear_nops_block
+    (block_map_transform (concretize_inst_with_positions p) bb)).bb_instructions =
   eval_phis s bb.bb_instructions
 Proof
+  strip_tac >>
+  drule concretize_positions_map_block_wf >>
+  disch_then (qspec_then `p` assume_tac) >>
+  simp[clear_nops_block_def] >>
+  irule EQ_TRANS >>
+  qexists_tac `eval_phis s
+    (block_map_transform (concretize_inst_with_positions p) bb).bb_instructions` >>
+  conj_tac
+  >- (irule ptr_eval_phis_filter_prefix >> fs[bb_well_formed_def] >>
+      rpt strip_tac >> simp[] >> metis_tac[]) >>
   simp[block_map_transform_def, ptr_positions_eval_phis_map]
 QED
 
@@ -117,12 +128,27 @@ Proof
   Cases_on `h.inst_opcode = PHI` >> simp[concretize_positions_phi, phi_read_def]
 QED
 
+(* Clearing allocations and NOPs cannot expose another leading PHI in a
+   well-formed block. The selected incoming operand is therefore unchanged. *)
 Theorem ptr_positions_block_phi_eff:
   bb_well_formed bb ==>
-  phi_eff prev v (block_map_transform (concretize_inst_with_positions p) bb).bb_instructions =
+  phi_eff prev v (clear_nops_block
+    (block_map_transform (concretize_inst_with_positions p) bb)).bb_instructions =
     phi_eff prev v bb.bb_instructions
 Proof
-  simp[block_map_transform_def, ptr_positions_phi_read_map, phi_eff_def]
+  strip_tac >>
+  `phi_read prev v (clear_nops_block
+    (block_map_transform (concretize_inst_with_positions p) bb)).bb_instructions =
+    phi_read prev v bb.bb_instructions` suffices_by simp[phi_eff_def] >>
+  drule concretize_positions_map_block_wf >>
+  disch_then (qspec_then `p` assume_tac) >>
+  simp[clear_nops_block_def] >> irule EQ_TRANS >>
+  qexists_tac `phi_read prev v
+    (block_map_transform (concretize_inst_with_positions p) bb).bb_instructions` >>
+  conj_tac
+  >- (irule phi_read_filter_prefix >> fs[bb_well_formed_def] >>
+      rpt strip_tac >> simp[] >> metis_tac[]) >>
+  simp[block_map_transform_def, ptr_positions_phi_read_map]
 QED
 
 Theorem ptr_positions_enters_phi_eff:
@@ -141,7 +167,7 @@ Proof
   `MEM bb f.fn_blocks` by metis_tac[lookup_block_MEM] >>
   `bb_well_formed bb` by fs[EVERY_MEM] >>
   `lookup_block t.vs_current_bb g.fn_blocks = SOME
-    (block_map_transform (concretize_inst_with_positions p) bb)` by
+    (clear_nops_block (block_map_transform (concretize_inst_with_positions p) bb))` by
     (qpat_x_assum `g.fn_blocks = _` SUBST1_TAC >>
      simp[concretize_positions_blocks, lookup_block_map,
           concretize_positions_block_label] >> metis_tac[]) >>
@@ -151,7 +177,8 @@ QED
 Theorem ptr_mixed_eval_phis_production_block:
   MEM bb f.fn_blocks /\ bb_well_formed bb /\
   EVERY inst_wf bb.bb_instructions /\
-  bbt = block_map_transform (concretize_inst_with_positions p) bb /\
+  bbt = clear_nops_block
+    (block_map_transform (concretize_inst_with_positions p) bb) /\
   ptr_mixed_vars births positions TG tn f g s t /\ ptr_core_shared s t /\
   s.vs_prev_bb = t.vs_prev_bb /\ retpc_shape_ok f /\
   eval_phis t bbt.bb_instructions = OK t' ==>
@@ -184,7 +211,7 @@ Theorem ptr_mixed_enters_production_block:
 Proof
   rpt strip_tac >>
   `lookup_block t.vs_current_bb g.fn_blocks = SOME
-    (block_map_transform (concretize_inst_with_positions p) bb)` by
+    (clear_nops_block (block_map_transform (concretize_inst_with_positions p) bb))` by
     (qpat_x_assum `g.fn_blocks = _` SUBST1_TAC >>
      simp[concretize_positions_blocks, lookup_block_map,
           concretize_positions_block_label] >> metis_tac[]) >>

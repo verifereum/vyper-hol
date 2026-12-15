@@ -447,64 +447,6 @@ Proof
   strip_tac >> (metis_tac[active_frame_total_step_reloc])
 QED
 
-Theorem active_frame_static_step_reloc:
-  active_frame_plan_reloc lo rpolicy unit cpl prog fn vs ast ra rest mem0 /\
-  active_inst fn inst vs /\ ~in_revert_forward fn vs /\
-  (decode_read_at fn inst vs ==>
-   EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
-                     w2n vs.vs_initial_fmp <= off)
-     (inst_mem_ranges inst vs)) /\
-  static_mem_ok cpl.cp_max_static_eom unit.cu_context fn inst vs /\
-  inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
-  step_inst fuel unit.cu_context inst vs = OK vs1 ==>
-  ?n ast1.
-    asm_steps lo (build_offset_to_pc prog)
-      prog n ast = AsmOK ast1 /\
-    active_frame_plan_reloc lo rpolicy unit cpl prog fn
-      (vs1 with vs_inst_idx := SUC vs.vs_inst_idx) ast1 ra rest mem0
-Proof
-  strip_tac >>
-  Cases_on `inst.inst_opcode = GAS`
-  >- (drule_all active_frame_gas_step_reloc >> simp[]) >>
-  `generate_context_plan unit.cu_context = SOME cpl` by
-    fs[active_frame_plan_reloc_def, body_plan_inv_reloc_def] >>
-  drule contextPlanLayoutPropsTheory.generate_context_plan_spill_gap >>
-  strip_tac >>
-  `n2w cpl.cp_initial_fmp = vs.vs_initial_fmp` by
-    fs[active_frame_plan_reloc_def, body_plan_inv_reloc_def, fn_frame_inv_def] >>
-  `cpl.cp_initial_fmp = w2n vs.vs_initial_fmp` by
-    metis_tac[wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD] >>
-  `lowered_mem_ok cpl.cp_max_static_eom (w2n vs.vs_initial_fmp)
-     unit.cu_context fn inst vs` by
-    (irule static_mem_ok_lowered >> simp[]) >>
-  mp_tac (Q.INST [`cp:context_plan` |-> `cpl`, `ctx` |-> `unit.cu_context`,
-    `s` |-> `vs`, `eom` |-> `cpl.cp_max_static_eom`] generated_plan_lowered_memory_disjoint) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> REFL_TAC) >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all decode_read_guard_disjoint >> strip_tac >>
-  drule_all active_frame_ordinary_step_reloc >> simp[]
-QED
-
-Theorem active_frame_static_step:
-  active_frame_plan rpolicy unit cpl prog fn vs ast ra rest mem0 /\
-  active_inst fn inst vs /\ ~in_revert_forward fn vs /\
-  (decode_read_at fn inst vs ==>
-   EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
-                     w2n vs.vs_initial_fmp <= off)
-     (inst_mem_ranges inst vs)) /\
-  static_mem_ok cpl.cp_max_static_eom unit.cu_context fn inst vs /\
-  inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
-  step_inst fuel unit.cu_context inst vs = OK vs1 ==>
-  ?n ast1.
-    asm_steps (SND (compute_label_offsets prog)) (build_offset_to_pc prog)
-      prog n ast = AsmOK ast1 /\
-    active_frame_plan rpolicy unit cpl prog fn
-      (vs1 with vs_inst_idx := SUC vs.vs_inst_idx) ast1 ra rest mem0
-Proof
-  pure_rewrite_tac[GSYM active_frame_plan_reloc_specialize] >>
-  strip_tac >> drule_all active_frame_static_step_reloc >> simp[]
-QED
-
 Theorem body_plan_jump_next_reloc:
   body_plan_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
       growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs

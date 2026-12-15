@@ -3,6 +3,7 @@ Theory loweringTerminalHistory
 Ancestors
   loweringBudgetRunHistory loweringCallBudgetHistory
   ptrSafeRun ptrDiscipline memSafeRun gasEvents decodeStopReach
+  decodeAbortBlock[qualified]
   contextCodegenRel contextCodegenRelProps venomExecSemantics venomExecProofs
   venomInstProofs venomInst venomState finite_map list arithmetic
 
@@ -229,7 +230,7 @@ Proof
   `active_inst func current s` by (irule lookup_instruction_active >> simp[]) >>
   Cases_on `decode_abort_prefix_at bb s`
   >- (`?final. exec_block fuel ctx bb s = Abort Revert_abort final` by
-        metis_tac[fragExecMemTheory.decode_abort_prefix_exec_block] >>
+        metis_tac[decodeAbortBlockTheory.decode_abort_prefix_exec_block] >>
       `r = Abort Revert_abort final` by gvs[frame_run_def, block_run_def] >>
       qspecl_then [`LENGTH bb.bb_instructions - s.vs_inst_idx`, `D`, `lo`, `explicit`,
         `ctx`, `root`, `h`, `marks`, `p`, `bb`, `fuel`, `Revert_abort`, `final`]
@@ -238,7 +239,7 @@ Proof
       qexistsl_tac [`history`, `q`, `terminal`, `fuel`] >>
       simp[gas_events_step_def]) >>
   `~decode_stop p.bp_prov p.bp_taint func s` by
-    fs[ptrDisciplineTheory.decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+    metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
   `ptr_safe_block D lo fuel ctx func p.bp_params p.bp_prov p.bp_taint bb s` by
     (qpat_x_assum `ptr_safe_run _ _ _ _ _ _ _ _ _` mp_tac >> simp[ptr_safe_run_def]) >>
   `ptr_safe_step D lo fuel ctx func p.bp_params p.bp_prov p.bp_taint current s` by

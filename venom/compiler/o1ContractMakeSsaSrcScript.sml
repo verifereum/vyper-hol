@@ -19,19 +19,6 @@ Ancestors
 
 (* ===== The stage's functions ===== *)
 
-Theorem make_ssa_src_stage_fns[local]:
-  ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' ==>
-  C'.ctx_entry = C.ctx_entry /\
-  LIST_REL (\fn fn'. ?t t'.
-    ir_supply_covers_fn t fn /\ ir_supply_inst_ok t /\
-    make_ssa_current_fn t fn = (fn',t'))
-    C.ctx_functions C'.ctx_functions
-Proof
-  simp[ctx_pass_stage_def] >> strip_tac >> simp[] >>
-  irule LIST_REL_mono >> goal_assum (drule_at Any) >>
-  rpt strip_tac >> gvs[] >> drule make_ssa_pass_step_replay >> simp[]
-QED
-
 (* The n-th output function is MakeSSA's run on the n-th input one. *)
 Theorem make_ssa_src_stage_el:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
@@ -44,7 +31,7 @@ Theorem make_ssa_src_stage_el:
     ir_supply_inst_ok t /\
     make_ssa_current_fn t (EL n C.ctx_functions) = (EL n C'.ctx_functions,t')
 Proof
-  strip_tac >> drule make_ssa_src_stage_fns >> strip_tac >>
+  strip_tac >> drule make_ssa_stage_functions >> strip_tac >>
   `MEM (EL n C.ctx_functions) C.ctx_functions` by metis_tac[MEM_EL] >>
   `o1_fn_shape C (EL n C.ctx_functions)` by
     metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
@@ -59,7 +46,7 @@ Theorem make_ssa_src_stage_fn:
   ?fn t t'. MEM fn C.ctx_functions /\ ALL_DISTINCT (fn_labels fn) /\
     make_ssa_current_fn t fn = (fn',t')
 Proof
-  strip_tac >> drule make_ssa_src_stage_fns >> strip_tac >>
+  strip_tac >> drule make_ssa_stage_functions >> strip_tac >>
   `?n. n < LENGTH C'.ctx_functions /\ fn' = EL n C'.ctx_functions` by
     metis_tac[MEM_EL] >>
   `n < LENGTH C.ctx_functions` by metis_tac[LIST_REL_LENGTH] >>
@@ -74,7 +61,7 @@ Theorem make_ssa_src_stage_fmp_free:
   EVERY (\fn. affine_pointer_ops fn (ptr_roots (K {}) fn)) C.ctx_functions /\
   fmp_free_ctx C ==> fmp_free_ctx C'
 Proof
-  strip_tac >> drule make_ssa_src_stage_fns >> strip_tac >>
+  strip_tac >> drule make_ssa_stage_functions >> strip_tac >>
   simp[fmp_free_ctx_def, EVERY_EL] >> rpt strip_tac >>
   `n < LENGTH C.ctx_functions` by metis_tac[LIST_REL_LENGTH] >>
   drule_all make_ssa_src_stage_el >> strip_tac >>
@@ -106,7 +93,7 @@ Theorem make_ssa_src_stage_dload_count:
   ctx_pass_stage rpolicy (CFP_Simple VP_MakeSSA) view C C' /\
   o1_ctx_shape C ==> ctx_dload_count C' = ctx_dload_count C
 Proof
-  strip_tac >> drule make_ssa_src_stage_fns >> strip_tac >>
+  strip_tac >> drule make_ssa_stage_functions >> strip_tac >>
   simp[ctx_dload_count_def] >> AP_TERM_TAC >>
   `LENGTH C'.ctx_functions = LENGTH C.ctx_functions` by
     metis_tac[LIST_REL_LENGTH] >>
@@ -128,7 +115,7 @@ Theorem make_ssa_src_stage_frame[local]:
                        make_ssa_input_ok fn /\ o1_fn_shape C fn)
     C.ctx_functions C'.ctx_functions
 Proof
-  strip_tac >> drule make_ssa_src_stage_fns >> strip_tac >>
+  strip_tac >> drule make_ssa_stage_functions >> strip_tac >>
   `LENGTH C'.ctx_functions = LENGTH C.ctx_functions` by
     metis_tac[LIST_REL_LENGTH] >>
   `!n. n < LENGTH C.ctx_functions ==>
@@ -184,7 +171,7 @@ Proof
     (simp[Abbr `d`, ctx_has_dalloca_def, EXISTS_MEM, MEM_EL, PULL_EXISTS] >>
      rpt strip_tac >>
      `n < LENGTH C.ctx_functions` by
-       metis_tac[make_ssa_src_stage_fns, LIST_REL_LENGTH] >>
+       metis_tac[make_ssa_stage_functions, LIST_REL_LENGTH] >>
      drule_all make_ssa_src_stage_el >> strip_tac >>
      `MEM (EL n' (fn_insts (EL n C'.ctx_functions)))
           (fn_insts (EL n C'.ctx_functions))` by simp[EL_MEM] >>
@@ -201,7 +188,7 @@ Proof
     (irule frame_sim_mem_inv >>
      simp[mem_corr_closed_def, mem_corr_def, Abbr `Q`] >>
      qexists_tac `C` >> simp[] >>
-     drule make_ssa_src_stage_fns >> strip_tac >> simp[] >>
+     drule make_ssa_stage_functions >> strip_tac >> simp[] >>
      conj_tac >- (irule make_ssa_src_stage_frame_sim >> metis_tac[]) >>
      fs[]) >>
   irule mem_inv_mono >> goal_assum (drule_at Any) >>
@@ -247,7 +234,7 @@ Proof
      C.ctx_functions C'.ctx_functions` by
     metis_tac[make_ssa_src_stage_frame_sim] >>
   `ctx_bisim C C'` by metis_tac[make_ssa_src_stage_frame] >>
-  `C'.ctx_entry = C.ctx_entry` by metis_tac[make_ssa_src_stage_fns] >>
+  `C'.ctx_entry = C.ctx_entry` by metis_tac[make_ssa_stage_functions] >>
   `frame_origin vs C C' fn' inst' s'` by
     (irule frame_sim_raw_origins >> fs[]) >>
   fs[frame_origin_def] >>
@@ -278,7 +265,7 @@ Theorem make_ssa_src_stage_dload_ok[local]:
   mem_inv dload_offset_ok C' vs
 Proof
   strip_tac >>
-  `C'.ctx_entry = C.ctx_entry` by metis_tac[make_ssa_src_stage_fns] >>
+  `C'.ctx_entry = C.ctx_entry` by metis_tac[make_ssa_stage_functions] >>
   fs[mem_inv_raw_reachable] >> conj_tac
   >- (drule_all make_ssa_src_stage_lookup >> strip_tac >> metis_tac[]) >>
   rpt strip_tac >> rename1 `raw_reachable vs C' fn' inst' s'` >>

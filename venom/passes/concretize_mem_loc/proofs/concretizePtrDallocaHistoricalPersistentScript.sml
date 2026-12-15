@@ -75,10 +75,6 @@ Proof
      vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state` by
     (drule ptr_paired_prefix_transcript >> strip_tac >>
      drule ptr_structural_transcript_erasure >> strip_tac >>
-     `EVERY (\obs. ~decode_stop obs.po_prov obs.po_taint obs.po_fn obs.po_state) (FRONT h)` by
-       (drule ptr_paired_prefix_memory >> strip_tac >>
-        drule ptr_paired_memory_departures >> strip_tac >>
-        qpat_assum `MAP _ done = FRONT h` (SUBST1_TAC o SYM) >> simp[EVERY_MAP]) >>
      drule_all ptr_structural_trace_source_while >> simp[]) >>
   `~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by fs[EVERY_EL] >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by

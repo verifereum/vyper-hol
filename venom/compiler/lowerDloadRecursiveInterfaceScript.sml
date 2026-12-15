@@ -539,7 +539,7 @@ Theorem ld_source_history_after_nonwindow[local]:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   (!n. s.vs_inst_idx = SUC n ==>
     ~(pure_decode_opcode (EL n bb.bb_instructions).inst_opcode \/
-      MEM (EL n bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])) ==>
+      MEM (EL n bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])) ==>
   ^ld_stopped_source
 Proof
   strip_tac >>
@@ -558,7 +558,7 @@ Triviality ld_source_history_after_next:
   lookup_block z.vs_current_bb fn.fn_blocks = SOME bb /\
   bb.bb_instructions = pre ++ prev::post /\ idx = LENGTH pre /\
   ~(pure_decode_opcode prev.inst_opcode \/
-    MEM prev.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
+    MEM prev.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
   ^(subst [``s:venom_state`` |-> ``(z:venom_state) with vs_inst_idx := SUC idx``]
     ld_stopped_source)
 Proof
@@ -566,7 +566,7 @@ Proof
   `lookup_block (z with vs_inst_idx := SUC idx).vs_current_bb fn.fn_blocks = SOME bb` by simp[] >>
   `!n. (z with vs_inst_idx := SUC idx).vs_inst_idx = SUC n ==>
     ~(pure_decode_opcode (EL n bb.bb_instructions).inst_opcode \/
-      MEM (EL n bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])` by
+      MEM (EL n bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
     (qpat_assum `bb.bb_instructions = _` SUBST1_TAC >>
      qpat_assum `idx = LENGTH pre` SUBST1_TAC >>
      qpat_x_assum `~(pure_decode_opcode prev.inst_opcode \/ _)` mp_tac >>
@@ -587,7 +587,7 @@ Proof
     (drule eval_phis_preserves_current_bb >> simp[]) >>
   `!n. s.vs_inst_idx = SUC n ==>
     ~(pure_decode_opcode (EL n bb.bb_instructions).inst_opcode \/
-      MEM (EL n bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])` by
+      MEM (EL n bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
     (rpt strip_tac >>
      `n < phi_prefix_length bb.bb_instructions` by
        (qpat_x_assum `s.vs_inst_idx = SUC n` mp_tac >> simp[] >> decide_tac) >>
@@ -600,15 +600,14 @@ QED
 Theorem ld_source_guard_nonwindow[local]:
   ptr_discipline lo CS vs0 /\
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
-  ~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
+  ~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
   ^ld_guarded_source
 Proof
   strip_tac >>
   drule lowerDloadReachableDisciplineTheory.ld_annotated_ghosts >>
   disch_then drule >> strip_tac >>
   `~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
-   ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT /\
-   i.inst_opcode <> NOP` by fs[] >>
+   ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by fs[] >>
   drule_all decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
   strip_tac >>
   qexistsl_tac [`stk`, `PG`, `G`] >> asm_rewrite_tac[]
@@ -1460,7 +1459,7 @@ QED
 
 Triviality ld_external_opcode_nonwindow:
   MEM i.inst_opcode ^ld_external_opcodes ==>
-  ~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])
+  ~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])
 Proof
   simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def] >>
   rpt strip_tac >> gvs[]
@@ -1710,34 +1709,6 @@ Proof
   first_x_assum irule >> asm_rewrite_tac[]
 QED
 
-Theorem ld_recursive_external_next_witness[local]:
-  !R Q. ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
-  mem_inv dload_headroom_ok CS vs0 /\
-  callee_first names CS.ctx_functions /\
-  (!g. MEM g CS.ctx_functions ==> fn_ptr_ok P g) /\
-  (^ld_recursive_external_witness_zero) vs0 CT stk un gn j t /\
-  ~is_terminator j.inst_opcode /\ step_inst fuel CT j t = OK z /\
-  active_inst gn j' (z with vs_inst_idx := SUC t.vs_inst_idx) /\
-  Q (z with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  (^ld_recursive_ordinary_witness_post) vs0 CT stk (step_taint j t z un) gn j'
-    (z with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  qspec_then `^ld_external_opcodes` mp_tac ld_recursive_singleton_next_witness >>
-  (impl_tac >-
-    (conj_tac >- ACCEPT_TAC ld_external_next_callback >>
-     simp[MEM] >> rpt strip_tac >> gvs[])) >>
-  disch_tac >> rpt gen_tac >> strip_tac >>
-  irule ld_singleton_witness_forget >>
-  first_x_assum irule >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  qpat_x_assum `(^ld_recursive_external_witness_zero) _ _ _ _ _ _ _` mp_tac >>
-  BETA_TAC >> rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  asm_rewrite_tac [] >>
-  drule ld_external_opcode_nonwindow >> strip_tac >>
-  drule_all ld_source_guard_nonwindow >>
-  disch_then ACCEPT_TAC
-QED
-
 Theorem ld_recursive_ordinary_next_anchor[local]:
   !Q. ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
   mem_inv dload_headroom_ok CS vs0 /\
@@ -1953,7 +1924,7 @@ Proof
         (qpat_assum `s'.vs_current_bb = s.vs_current_bb` SUBST1_TAC >>
          first_assum ACCEPT_TAC) >>
       `~(pure_decode_opcode i.inst_opcode \/
-         MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])` by
+         MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
         simp[decodeAbortDefsTheory.pure_decode_opcode_def,
              decodeAbortDefsTheory.operand_only_opcode_def] >>
       drule_all ld_source_history_after_next >> disch_then ACCEPT_TAC) >>
@@ -2655,7 +2626,7 @@ Proof
         (qpat_assum `zs.vs_current_bb = s.vs_current_bb` SUBST1_TAC >>
          first_assum ACCEPT_TAC) >>
       `~(pure_decode_opcode i.inst_opcode \/
-         MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])` by
+         MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
         simp[decodeAbortDefsTheory.pure_decode_opcode_def,
              decodeAbortDefsTheory.operand_only_opcode_def] >>
       drule_all ld_source_history_after_next >> disch_then ACCEPT_TAC) >>
@@ -3347,7 +3318,7 @@ Proof
      drule_all ld_original_nonopaque_operand_support >> simp[] >> metis_tac[]) >>
   `out' IN V` by
     (qpat_assum `V = set (fn_ir_vars fn)` SUBST1_TAC >>
-     simp[] >> irule ld_original_output_support >>
+     simp[] >> irule lowerDloadPtrClosureTheory.ld_original_output_support >>
      qexists_tac `i` >> simp[]) >>
   `retpc_shape_ok fn` by
     (qpat_assum `o1_ctx_shape CS` mp_tac >>
@@ -3577,7 +3548,7 @@ Proof
         (qpat_assum `zs.vs_current_bb = s.vs_current_bb` SUBST1_TAC >>
          first_assum ACCEPT_TAC) >>
       `~(pure_decode_opcode i.inst_opcode \/
-         MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])` by
+         MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
         simp[decodeAbortDefsTheory.pure_decode_opcode_def,
              decodeAbortDefsTheory.operand_only_opcode_def] >>
       drule_all ld_source_history_after_next >> disch_then ACCEPT_TAC) >>
@@ -4492,8 +4463,7 @@ val ld_recursive_combined_candidate =
 Theorem ld_recursive_decode_tail_window:
   (^ld_recursive_decode_tail) gn j t ==>
   (MEM j.inst_opcode [MLOAD; ILOAD; SHA3] \/
-    pure_decode_opcode j.inst_opcode \/ j.inst_opcode = ASSERT \/
-    (j.inst_opcode = NOP /\ j.inst_operands = [] /\ j.inst_outputs = [])) /\
+    pure_decode_opcode j.inst_opcode \/ j.inst_opcode = ASSERT) /\
   ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE
 Proof
   BETA_TAC >> strip_tac >> drule_all decodeStopReachTheory.decode_abort_window >>
@@ -4631,7 +4601,7 @@ Proof
       RULE_L_ASSUM_TAC CONJUNCTS >>
       `!n. s.vs_inst_idx = SUC n ==>
         ~(pure_decode_opcode (EL n bb.bb_instructions).inst_opcode \/
-          MEM (EL n bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])` by simp[] >>
+          MEM (EL n bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by simp[] >>
       drule_all ld_source_history_after_nonwindow >> disch_then ACCEPT_TAC) >>
   disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC
 QED
@@ -5986,7 +5956,7 @@ Proof
   `bs.bb_instructions = pre' ++ sf.lf_inst::ni::rest` by
     asm_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
   `~(pure_decode_opcode sf.lf_inst.inst_opcode \/
-     MEM sf.lf_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])` by
+     MEM sf.lf_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def] >>
   qpat_assum `!inst'. active_inst sf.lf_fn inst' _ ==> _`

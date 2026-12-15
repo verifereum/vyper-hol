@@ -28,7 +28,7 @@ Proof
   strip_tac >>
   `MEM fn C.ctx_functions` by
     metis_tac[occ_frame_reachable_projection,
-              frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
+              ptrSafeRunTheory.frame_reachable_functions_member] >>
   `i.inst_opcode <> INVOKE` by metis_tac[step_inst_intret_not_invoke] >>
   `step_inst_base i s = IntRet ret send` by fs[step_inst_non_invoke] >>
   `pre_fmp_syntax_ok fn` by fs[fmp_free_ctx_def, EVERY_MEM] >>

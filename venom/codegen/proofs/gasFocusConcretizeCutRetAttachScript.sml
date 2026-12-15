@@ -83,22 +83,9 @@ Resume ptr_focus_ret_attach[alignment]:
 QED
 
 Resume ptr_focus_ret_attach[callers]:
-  qpat_x_assum `ptr_paired_callers _ _ _ _ _ _ _ _` mp_tac >>
-  pure_rewrite_tac[ptr_paired_callers_def] >> strip_tac >>
-  simp[ptr_paired_callers_def] >> rpt strip_tac >>
-  first_x_assum (qspec_then `SUC k` mp_tac) >>
-  `SUC k < LENGTH calls` by fs[LENGTH_TL] >>
-  simp[] >>
-  Cases_on `EL (SUC k) calls` >> strip_tac >>
-  `EL k (TL calls) = (q,r)` by (Cases_on `calls` >> gvs[]) >>
-  `EL k (TL a.po_stack) = EL (SUC k) a.po_stack /\
-   EL k (TL at.po_stack) = EL (SUC k) at.po_stack /\
-   EL k (TL saved) = EL (SUC k) saved` by
-    (Cases_on `a.po_stack` >> Cases_on `at.po_stack` >> Cases_on `saved` >> gvs[]) >>
-  simp[] >> irule ptr_paired_call_retained >>
-  goal_assum (drule_at Any) >>
-  fs[ptr_paired_call_def, ptr_paired_samples_def, ptr_sample_list_def, EVERY_EL] >>
-  metis_tac[]
+  fs[ptr_paired_samples_def, ptr_sample_list_def] >>
+  irule ptr_paired_callers_pop >>
+  simp[EVERY_EL] >> metis_tac[]
 QED
 
 Resume ptr_focus_ret_attach[writes]:

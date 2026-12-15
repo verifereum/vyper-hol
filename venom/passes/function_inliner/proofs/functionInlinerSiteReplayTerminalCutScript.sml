@@ -275,12 +275,11 @@ Proof
       qpat_x_assum `!k. k <= _ ==> _` (qspec_then `SUC k` mp_tac) >>
       simp[EL]) >>
   qpat_x_assum `!k. k <= _ ==> _` (qspec_then `0` mp_tac) >>
-  qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
-  simp[Once joint_transition_cases, EL] >> strip_tac >> gvs[] >> strip_tac
-  >- (irule frame_reachable_while_next >> simp[] >> metis_tac[])
-  >- (irule frame_reachable_while_block >> simp[] >> metis_tac[])
-  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[])
-  >> irule frame_reachable_while_ret >> simp[] >> metis_tac[]
+  simp[EL] >> strip_tac >>
+  irule (BETA_RULE (Q.INST [`Q` |-> `\G tn fn i s. ~cut_safe_decode_stop G tn fn s`]
+    joint_transition_frame_reachable_while)) >>
+  qexistsl_tac [`edge0`, `q`] >> asm_rewrite_tac[] >>
+  Cases_on `q` >> gvs[]
 QED
 
 Theorem inl_site_replay_terminal_cut:

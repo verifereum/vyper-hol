@@ -145,7 +145,7 @@ QED
 
 Triviality decode_base_static_ok:
   (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
-   inst.inst_opcode = NOP \/ MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]) /\
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]) /\
   step_inst_base inst s = OK t ==>
   step_inst_base inst (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) =
   OK (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T))
@@ -159,38 +159,19 @@ Proof
   gvs[AllCaseEqs()]
 QED
 
-Triviality pure_decode_run_static:
-  !xs s. pure_decode_run xs s ==>
-    pure_decode_run xs (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T))
-Proof
-  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  rpt gen_tac >> strip_tac
-  >- (disj1_tac >> gvs[decodeAbortDefsTheory.decode_fault_at_def] >>
-      Cases_on `c` >> simp[eval_operand_def, lookup_var_def]) >>
-  `step_inst_base h (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) =
-   OK (s' with vs_call_ctx := (s'.vs_call_ctx with cc_static := T))` by
-    (irule decode_base_static_ok >> simp[]) >>
-  disj2_tac >> simp[] >>
-  first_x_assum (qspec_then `s' with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
-  simp[venom_state_fupdcanon]
-QED
-
 Triviality decode_read_prefix_static:
   get_instruction bb s.vs_inst_idx = SOME inst /\
   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s ==>
   decode_abort_prefix_at bb (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T))
 Proof
-  strip_tac >> fs[get_instruction_def] >>
-  qpat_x_assum `decode_abort_prefix_at _ _` mp_tac >>
-  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >> strip_tac >>
-  `step_inst_base inst (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) =
-   OK (s' with vs_call_ctx := (s'.vs_call_ctx with cc_static := T))` by
-    metis_tac[SIMP_RULE (srw_ss()) [] decode_base_static_ok] >>
-  qexistsl_tac [`m`, `s' with vs_call_ctx := (s'.vs_call_ctx with cc_static := T)`, `out`] >>
-  simp[] >> gen_tac >>
-  qpat_assum `!v. pure_decode_run _ _` (qspec_then `v` mp_tac) >>
-  disch_then (mp_tac o MATCH_MP (SPEC_ALL pure_decode_run_static)) >>
-  simp[venom_state_fupdcanon]
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`move` |->
+    `\s. s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)`]
+    decodeAbortDefsTheory.decode_abort_prefix_at_state_map)) >>
+  impl_tac
+  >- (simp[decodeAbortDefsTheory.decode_fault_at_def, update_var_def, venom_state_fupdcanon] >>
+      metis_tac[SIMP_RULE (srw_ss()) [] decode_base_static_ok]) >>
+  disch_then (qspecl_then [`bb`, `s`] mp_tac) >> simp[]
 QED
 
 Theorem store_slots_readonly_edge_static:

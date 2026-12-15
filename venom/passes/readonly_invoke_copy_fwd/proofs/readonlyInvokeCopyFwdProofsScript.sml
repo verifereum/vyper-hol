@@ -694,9 +694,10 @@ Proof
        s.vs_inst_idx = 2 \/ s.vs_inst_idx = 3 \/
        s.vs_inst_idx = 4 \/ s.vs_inst_idx = 5 \/ s.vs_inst_idx = 6`
         by decide_tac >>
-      gvs[EL, is_terminator_def, step_inst_def,
-          step_inst_base_opcode_eqs, eval_operands_def, eval_operand_def,
-          lookup_var_def, halt_state_def, AllCaseEqs()])
+      gvs[EL, is_terminator_def] >>
+      gvs[step_inst_def, step_inst_base_opcode_eqs] >>
+      gvs[eval_operands_def, eval_operand_def, lookup_var_def, halt_state_def] >>
+      gvs[AllCaseEqs()])
   >- (rpt gen_tac >> strip_tac >>
       gvs[active_inst_def, ricf_witness_main_def, ricf_witness_callee_def,
           mk_raw_function_def, MEM, mk_inst_def] >>

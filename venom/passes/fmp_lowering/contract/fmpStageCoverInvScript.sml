@@ -237,9 +237,6 @@ Proof
       Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
       >- (PURE_REWRITE_TAC [lowered_mem_ok_def] >> disj2_tac >> disj1_tac >>
           simp[decodeAbortDefsTheory.decode_read_at_def] >> metis_tac[MEM]) >>
-      Cases_on `inst.inst_opcode = NOP`
-      >- simp[lowered_mem_ok_def, inst_mem_ranges_def, source_memory_read_ranges_def,
-              source_memory_write_ranges_def] >>
       irule fmp_cov_decode_quiet >>
       drule_all decodeStopReachTheory.decode_abort_window >> metis_tac[]) >>
   qpat_x_assum `!bb. lookup_block _ _ = _ ==> _` (drule_then assume_tac) >>
@@ -394,9 +391,6 @@ Proof
     metis_tac[active_inst_block_lookup] >>
   gvs[] >> irule fmp_cov_tail_mem >> metis_tac[]) >>
   `get_instruction bb' t.vs_inst_idx = SOME ti` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
-  Cases_on `ti.inst_opcode = NOP`
-  >- simp[lowered_mem_ok_def, inst_mem_ranges_def, source_memory_read_ranges_def,
-          source_memory_write_ranges_def] >>
   mp_tac (Q.INST [`n` |-> `LENGTH (DROP t.vs_inst_idx bb'.bb_instructions)`, `s` |-> `t`,
       `bb` |-> `bb'`, `inst` |-> `ti`] decodeStopReachTheory.decode_pure_window) >>
   simp[] >> disch_then (mp_tac o CONJUNCT1) >> metis_tac[fmp_cov_decode_quiet]
@@ -409,13 +403,8 @@ Theorem fmp_cov_decode_next:
   step_inst fuel C' ti t = OK t2 ==>
   fmp_cov D C C' vs vs' fmp eom stk' fn' (t2 with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all decodeStopReachTheory.decode_abort_window >> strip_tac >>
-  drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
-  `ti.inst_opcode <> INVOKE` by first_assum ACCEPT_TAC >>
-  `step_inst_base ti t = OK t2` by fs[step_inst_non_invoke] >>
-  qpat_x_assum `!t2. step_inst_base _ _ = OK t2 ==> _` drule >> strip_tac >>
-  drule decodeStopReachTheory.pure_decode_take_prefix >> strip_tac >>
-  `t2.vs_current_bb = t.vs_current_bb` by metis_tac[] >>
+  strip_tac >> drule_all decodeStopReachTheory.decode_abort_prefix_step_ok >> strip_tac >>
+  `t2.vs_current_bb = t.vs_current_bb` by
+    (qpat_assum `t2 = _ with vs_vars := _` (pure_once_rewrite_tac o single) >> simp[]) >>
   rw[fmp_cov_def] >> disj2_tac >> disj2_tac >> qexists_tac `bb'` >> simp[]
 QED

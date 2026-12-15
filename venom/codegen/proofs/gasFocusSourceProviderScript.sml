@@ -1,5 +1,6 @@
 Theory gasFocusSourceProvider
-Ancestors venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qualified,ignore_grammar] lowerDloadSafetyKernel[qualified,ignore_grammar]
+Ancestors
+  ptrSafeRun[qualified] venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qualified,ignore_grammar] lowerDloadSafetyKernel[qualified,ignore_grammar]
   gasFocusFmpCutFieldMemory[qualified,ignore_grammar] contextActiveInstProps
   gasFocusLowerDloadControlEntryExact[qualified,ignore_grammar]
   o1CodeEndFmpTransport[qualified,ignore_grammar]
@@ -95,6 +96,7 @@ Ancestors venomInstProps[qualified,ignore_grammar] lowerDloadSourceInterface[qua
   concretizePtrHistoryCoverage[qualified,ignore_grammar]
   dftGasInvPairedPrefix[qualified,ignore_grammar]
   dftPacketReturnRootOccurrence[qualified,ignore_grammar]
+  decodeStopReach[qualified]
 
 (* Recover the byte at its paired write, then frame both later intervals. *)
 (* A provenance tag identifies a live activation; its slice gives the
@@ -592,7 +594,7 @@ Proof
   qpat_x_assum `!stk' PG' G' tn' fn' ti t. frame_reachable root4 _ _ _ _ _ _ _ _ /\ _ ==> _`
     drule_all >> strip_tac
   >- (`MEM fn' C4.ctx_functions` by
-        metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
+        metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
       `ALL_DISTINCT (fn_labels fn')` by
         fs[o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def, wf_function_def] >>
       `get_instruction bb t.vs_inst_idx = SOME ti` by
@@ -714,11 +716,10 @@ Proof
   `(si.inst_opcode = DLOAD \/ si.inst_opcode = DLOADBYTES) ==> taint_ok fn tn si s` by
     (strip_tac >> fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
      `~MEM si.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode si.inst_opcode /\ si.inst_opcode <> ASSERT /\
-      si.inst_opcode <> NOP` by
+      ~pure_decode_opcode si.inst_opcode /\ si.inst_opcode <> ASSERT` by
        gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >>
      drule_all ptr_discipline_upto_nonwindow >> simp[]) >>
-  `MEM fn C.ctx_functions` by metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
+  `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `inst_dload_in_section si s /\ s.vs_data_section = V.vs_data_section` by
     (drule_all ld_sync_source_mem_inv >> simp[] >> metis_tac[]) >>
   irule focus_lower_dload_codecopy_point >> simp[] >> metis_tac[]
@@ -755,7 +756,7 @@ Proof
       goal_assum (drule_at (Pat `ld_prefix _ _ _ _ _ _ _`)) >>
       qexistsl [`D`,`dst`,`n`,`sz`,`x`] >> gvs[] >> first_assum ACCEPT_TAC)
   >- (drule (BETA_RULE lowerDloadForwardingCoverageTheory.ld_forward_opcode) >> simp[]) >>
-  drule_all_then strip_assume_tac lowerDloadRawCoverageTheory.ld_pure_decode_head >>
+  drule_all_then (strip_assume_tac o CONJUNCT1) decodeStopReachTheory.decode_suffix_pure_head >>
   gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
       decodeAbortDefsTheory.operand_only_opcode_def]
 QED
@@ -1206,7 +1207,7 @@ Theorem focus_concretize_cut_read[local]:
         EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
         EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
                                  (EL i h).po_fn (EL i h).po_state) done /\
-        a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
+        a.po_inst.inst_opcode <> NOP /\
         at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
       (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
         revert_forward_pair bb i j /\
@@ -1237,7 +1238,7 @@ Proof
     `ALL_DISTINCT (fn_labels ft)` by
       fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def, EVERY_MEM] >>
     drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
-    drule_all concretizeDecodeSuffixTheory.decode_suffix_pure_head >>
+    drule_all decodeStopReachTheory.decode_suffix_pure_head >>
     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def]]
 QED

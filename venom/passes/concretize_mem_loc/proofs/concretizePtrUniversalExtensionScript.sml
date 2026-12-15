@@ -6,7 +6,7 @@ Theory concretizePtrUniversalExtension
 Ancestors
   fmpRestoreCheck
   concretizePtrAffineFamily concretizePtrComparisonFamily concretizePtrIloadFamily concretizePtrByteStoreFamily concretizePtrBufferCopyFamily concretizePtrExtcodecopyFamily concretizePtrStorageWriteFamily concretizePtrHashLogFamily concretizePtrCallFamily concretizePtrCreateFamily
-  concretizePtrStorageReadProducer concretizePtrPairedJump concretizePtrOrdinaryNext
+  concretizePtrStorageReadProducer concretizePtrPairedJump
   concretizePtrOperationalOpcodes concretizePtrPairedPrefix
   concretizePtrStructuralTranscript concretizePtrStructuralTrace
   concretizePtrChronologicalHistory ptrDiscipline unitShapeDefs venomWf
@@ -39,7 +39,7 @@ Theorem ptr_paired_universal_jump_extension[local]:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
+    z.po_inst.inst_opcode <> NOP /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -185,7 +185,7 @@ Theorem ptr_paired_universal_invoke_extension[local]:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
+    z.po_inst.inst_opcode <> NOP /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -286,7 +286,7 @@ Theorem ptr_paired_universal_normalize_immediate[local]:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
+    z.po_inst.inst_opcode <> NOP /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   strip_tac >>
@@ -333,7 +333,7 @@ Theorem ptr_paired_universal_immediate_extension_static[local]:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
+    z.po_inst.inst_opcode <> NOP /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -375,6 +375,7 @@ Theorem ptr_paired_universal_extension_static:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
+  a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
@@ -387,24 +388,13 @@ Theorem ptr_paired_universal_extension_static:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
+    z.po_inst.inst_opcode <> NOP /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all ptr_paired_universal_excluded >> strip_tac >>
   `EVERY fn_inst_wf C.ctx_functions` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
-  Cases_on `a.po_inst.inst_opcode = NOP`
-  >- (`MEM a.po_fn C.ctx_functions` by
-        (drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
-         drule ptr_frame_context_membership >> simp[]) >>
-      `fn_inst_wf a.po_fn /\ EVERY bb_well_formed a.po_fn.fn_blocks /\
-       ALL_DISTINCT (fn_labels a.po_fn) /\
-       (!i. MEM i (fn_insts a.po_fn) /\ i.inst_opcode = ALLOCA ==>
-         IS_SOME (FLOOKUP (lp a.po_fn) (Allocation i.inst_id)))` by
-        (fs[EVERY_MEM] >> metis_tac[]) >>
-      drule_all ptr_paired_prefix_nop >> strip_tac >>
-      drule_all ptr_paired_universal_normalize_immediate >> simp[]) >>
-  drule_all ptr_paired_universal_excluded >> strip_tac >>
   `EVERY (\f. fn_inst_wf f /\ retpc_shape_ok f /\ opaque_use_ok f /\
     EVERY bb_well_formed f.fn_blocks /\ ALL_DISTINCT (fn_labels f) /\
     (!i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
@@ -526,6 +516,7 @@ Theorem ptr_paired_universal_extension:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                          (EL n h).po_fn (EL n h).po_state) done /\
+  a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
@@ -538,7 +529,7 @@ Theorem ptr_paired_universal_extension:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
+    z.po_inst.inst_opcode <> NOP /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL ptr_paired_universal_extension_static) >>

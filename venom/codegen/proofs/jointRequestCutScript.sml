@@ -12,7 +12,7 @@ Theory jointRequestCut
 Ancestors
   decodeStopReach[qualified]
   frameJointRevert frameJointTrace frameJointTransition frameRawProjection
-  decodeAbortDefs venomInstructionLookup
+  decodeAbortDefs decodeAbortBlock[qualified] venomInstructionLookup
   contextCodegenRel
   staticAbortDefs staticShadowDefs staticShadowForbidden calleeTransport
   oracleExecProps dftGasRequestObservation opcodeClass fnRunFields venomInstProofs1
@@ -77,10 +77,10 @@ QED
 (* ===== Static-abort prefixes ===== *)
 
 Theorem static_write_no_ok:
-  MEM inst.inst_opcode [SSTORE; TSTORE; LOG] /\ s.vs_call_ctx.cc_static ==>
+  static_abort_terminal_opcode inst.inst_opcode /\ s.vs_call_ctx.cc_static ==>
   step_inst fuel ctx inst s <> OK t
 Proof
-  strip_tac >> fs[]
+  strip_tac >> fs[static_abort_terminal_opcode_def]
   >- (simp[step_inst_non_invoke] >> with_opcode_clause simp >>
       Cases_on `eval_operands inst.inst_operands s` >>
       gvs[exec_write2_def, AllCaseEqs()] >>
@@ -121,16 +121,16 @@ Proof
   simp[Once joint_transition_cases] >> rpt strip_tac >> gvs[] >>
   drule_all forwarding_active_lookup >> strip_tac >>
   `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
-   (s.vs_inst_idx = r ==> MEM inst.inst_opcode [SSTORE; TSTORE; LOG])` by
+   (s.vs_inst_idx = r ==> static_abort_terminal_opcode inst.inst_opcode)` by
     (qpat_x_assum `static_abort_pair _ _ _` mp_tac >>
      rewrite_tac[static_abort_pair_def] >> strip_tac >>
      Cases_on `s.vs_inst_idx = r`
-     >- (gvs[get_instruction_def] >> gvs[is_terminator_def]) >>
+     >- (gvs[get_instruction_def] >> gvs[is_terminator_def, static_abort_terminal_opcode_def]) >>
      `s.vs_inst_idx < r` by decide_tac >>
      first_x_assum (qspecl_then [`s.vs_inst_idx`, `inst`] mp_tac) >> simp[]) >>
   gvs[]
   >- (Cases_on `s.vs_inst_idx = r`
-      >- (`MEM inst.inst_opcode [SSTORE; TSTORE; LOG]` by gvs[] >>
+      >- (`static_abort_terminal_opcode inst.inst_opcode` by gvs[] >>
           metis_tac[static_write_no_ok]) >>
       `s.vs_inst_idx < r` by fs[static_abort_pair_def] >>
       `s'.vs_current_bb = s.vs_current_bb` by
@@ -197,13 +197,11 @@ Theorem decode_request_prefix_opcode[local]:
   (decode_read_at fn inst s \/
    pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s) ==>
   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-  pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
-  (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [])
+  pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT
 Proof
-  strip_tac >- fs[decode_read_at_def] >>
-  Cases_on `DROP s.vs_inst_idx bb.bb_instructions` >>
-  gvs[pure_decode_run_def] >>
-  drule get_instruction_drop >> gvs[pure_decode_run_def, decode_fault_at_def]
+  strip_tac
+  >- metis_tac[decodeAbortDefsTheory.decode_read_at_opcode] >>
+  drule_all decodeStopReachTheory.decode_suffix_pure_head >> simp[]
 QED
 
 Theorem decode_read_step_suffix[local]:
@@ -212,13 +210,8 @@ Theorem decode_read_step_suffix[local]:
   pure_decode_run (DROP (SUC s.vs_inst_idx) bb.bb_instructions)
     (post with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
-  rw[decode_read_at_def, get_instruction_def, decode_abort_prefix_at_def] >> gvs[] >>
-  rename1 `(EL s.vs_inst_idx bb.bb_instructions).inst_outputs = [dst]` >>
-  `?v. post = update_var dst v post` by
-    (gvs[step_inst_non_invoke] >> with_opcode_clause gvs >>
-     gvs[exec_read1_def, AllCaseEqs(), update_var_def, finite_mapTheory.FUPDATE_EQ] >>
-     metis_tac[]) >>
-  gvs[step_inst_non_invoke] >> metis_tac[decodeStopReachTheory.pure_decode_take_prefix]
+  metis_tac[decodeAbortBlockTheory.decode_read_suffix, optionTheory.SOME_11,
+            venomExecSemanticsTheory.exec_result_11]
 QED
 
 Theorem pure_decode_step_suffix[local]:
@@ -229,12 +222,10 @@ Theorem pure_decode_step_suffix[local]:
     (post with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
   strip_tac >>
-  Cases_on `DROP s.vs_inst_idx bb.bb_instructions` >>
-  gvs[pure_decode_run_def] >>
-  drule get_instruction_drop >> strip_tac >> gvs[pure_decode_run_def]
-  >- (gvs[decode_fault_at_def, step_inst_non_invoke] >>
-      with_opcode_clause gvs) >>
-  gvs[pure_decode_opcode_def, operand_only_opcode_def, step_inst_non_invoke]
+  drule_all decodeStopReachTheory.decode_suffix_pure_head >> strip_tac >>
+  `inst.inst_opcode <> INVOKE` by
+    gvs[pure_decode_opcode_def, operand_only_opcode_def] >>
+  metis_tac[step_inst_non_invoke]
 QED
 
 Theorem joint_decode_read_suffix_step[local]:
@@ -301,7 +292,7 @@ Theorem joint_trace_call_not_decode_read:
 Proof
   strip_tac >> spose_not_then assume_tac >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
-    metis_tac[decode_read_at_def] >>
+    metis_tac[decodeStopReachTheory.decode_read_at_abort_prefix, in_decode_abort_prefix_def] >>
   `EL (LENGTH es) (q0::qs) =
     JointConfig stk PG G tn lastfn lastinst laststate oms om hs h` by
     metis_tac[joint_trace_endpoint] >>
@@ -542,7 +533,7 @@ Proof
   simp[joint_config_reachable_def] >> strip_tac >>
   drule joint_origin_history_erasure >> strip_tac >>
   drule origin_frame_erasure >> strip_tac >>
-  drule frame_reachable_functions_member >> strip_tac >>
+  drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
   irule active_inst_unique >> qexistsl [`fn`, `s`] >>
   gvs[EVERY_MEM, wf_function_def] >> metis_tac[]
 QED

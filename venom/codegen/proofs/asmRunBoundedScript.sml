@@ -123,18 +123,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem asm_run_bounded_mono_H:
-  H <= H' /\ asm_run_bounded lo o2pc prog H k s ==>
-  asm_run_bounded lo o2pc prog H' k s
-Proof
-  strip_tac >> irule asm_run_bounded_weaken >>
-  qexists_tac `H` >> simp[] >>
-  simp[asm_inst_gas_ok_def] >> rpt gen_tac >> strip_tac >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  fs[EVERY_MEM, pairTheory.FORALL_PROD] >> rpt strip_tac >>
-  first_x_assum drule >> decide_tac
-QED
-
 Theorem asm_run_bounded_word_bound:
   asm_run_bounded lo o2pc prog H k s ==>
   asm_run_bounded lo o2pc prog (2 * dimword (:256)) k s

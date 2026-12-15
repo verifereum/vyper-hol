@@ -44,20 +44,14 @@ Proof
   Cases_on `res` >> simp[expr_vv_res_ok_def, expr_res_ok_def]
 QED
 
-Theorem expr_stack_outcome:
+Theorem expr_value_outcome:
   (!s tv s'. eval_expr cx e s = (INL tv,s') ==> ?v. tv = Value v) /\
   gas_outcome F (cx_tops cx) (ctx,func) cx st0
     (bind (eval_expr cx e) (read_result cx)) (es,s0)
-    (\H res ee u. ?v. res = INL v /\
-      expr_post H ctx func cenv cx e es sa sb s0 ee v op u /\
-      u.vs_current_bb = sb.cs_current_bb /\
-      u.vs_inst_idx = LENGTH sb.cs_current_insts)
+    (\H res ee u. ?v. res = INL v /\ Q H v ee u)
     (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r) ==>
   gas_outcome F (cx_tops cx) (ctx,func) cx st0 (eval_expr cx e) (es,s0)
-    (\H res ee u. ?tv. res = INL tv /\
-      vv_post H ctx func cenv cx e es sa sb s0 ee tv (StackValue t op) u /\
-      u.vs_current_bb = sb.cs_current_bb /\
-      u.vs_inst_idx = LENGTH sb.cs_current_insts)
+    (\H res ee u. ?v. res = INL (Value v) /\ Q H v ee u)
     (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof
   rw[gas_outcome_def] >> qexists_tac `marks`
@@ -79,15 +73,39 @@ Proof
           disch_then (qspec_then `es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail` mp_tac) >>
           simp[]) >>
       gvs[]
-      >- (disj1_tac >> rpt strip_tac >>
-          first_x_assum drule >> strip_tac >>
-          gvs[expr_post_def, vv_post_def, vv_holds_def, vv_at_def,
-              vv_own_def, read_result_def, return_def] >>
-          first_assum ACCEPT_TAC) >>
+      >- (disj1_tac >> rpt strip_tac >> first_x_assum drule >> strip_tac >> gvs[]) >>
       disj2_tac >> simp[expr_exit_success_map] >>
       Cases_on `res` >> gvs[halt_exit_def] >> metis_tac[]) >>
   disj2_tac >> disj2_tac >> drule eval_expr_force_ignore >>
   disch_then (fn th => fs[th]) >> metis_tac[]
+QED
+
+Theorem expr_stack_outcome:
+  (!s tv s'. eval_expr cx e s = (INL tv,s') ==> ?v. tv = Value v) /\
+  gas_outcome F (cx_tops cx) (ctx,func) cx st0
+    (bind (eval_expr cx e) (read_result cx)) (es,s0)
+    (\H res ee u. ?v. res = INL v /\
+      expr_post H ctx func cenv cx e es sa sb s0 ee v op u /\
+      u.vs_current_bb = sb.cs_current_bb /\
+      u.vs_inst_idx = LENGTH sb.cs_current_insts)
+    (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r) ==>
+  gas_outcome F (cx_tops cx) (ctx,func) cx st0 (eval_expr cx e) (es,s0)
+    (\H res ee u. ?tv. res = INL tv /\
+      vv_post H ctx func cenv cx e es sa sb s0 ee tv (StackValue t op) u /\
+      u.vs_current_bb = sb.cs_current_bb /\
+      u.vs_inst_idx = LENGTH sb.cs_current_insts)
+    (\H res ee r. expr_exit res r /\ halt_exit H cx ee res r)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`Q` |-> `\H v ee u.
+    expr_post H ctx func cenv cx e es sa sb s0 ee v op u /\
+    u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts`]
+    expr_value_outcome) >> simp[] >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  irule gas_outcome_post_mono >> goal_assum (drule_at Any) >>
+  rpt strip_tac >> gvs[expr_post_def, vv_post_def, vv_holds_def, vv_at_def,
+                       vv_own_def, read_result_def, return_def] >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem expr_vv_sim_stack:

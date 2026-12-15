@@ -1,7 +1,7 @@
 Theory lowerDloadNormalData
 Ancestors
   lowerDloadParameterEnvelope lowerDloadCopyCertificate lowerDloadCoverageInvariant
-  lowerDloadSharedState o1PassContract ptrDiscipline venomState finite_map pred_set list
+  lowerDloadSharedState lowerDloadSafetyLocations[qualified] o1PassContract ptrDiscipline venomState finite_map pred_set list
 
 (* Normal-boundary data only. Source annotations, configured positions and
    saved control correspondence remain outside this conjunction. *)
@@ -276,19 +276,14 @@ Proof
      >- (gvs[lowerDloadLifetimeTheory.ld_site_entry_def] >>
          metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ]) >>
      `b + z <= b` by metis_tac[] >> decide_tac) >>
-  qabbrev_tac `probe = t with vs_vars :=
-    FUNION (DRESTRICT t.vs_vars (set (fn_ir_vars fn)))
-           (DRESTRICT s.vs_vars (COMPL (set (fn_ir_vars fn))))` >>
-  `!v. lookup_var v (probe with vs_inst_idx := s.vs_inst_idx) =
-       if MEM v (fn_ir_vars fn) then lookup_var v t else lookup_var v s` by
-    (simp[Abbr `probe`, lookup_var_def, FLOOKUP_FUNION, FLOOKUP_DRESTRICT] >>
-     gen_tac >> Cases_on `MEM v (fn_ir_vars fn)` >> simp[] >>
-     Cases_on `FLOOKUP t.vs_vars v` >> simp[]) >>
-  `!v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
-    lookup_var v (probe with vs_inst_idx := s.vs_inst_idx) =
-      OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)` by
-    (rpt strip_tac >> Cases_on `MEM v (fn_ir_vars fn)`
-     >- (`lookup_var v s = NONE <=> lookup_var v t = NONE` by metis_tac[] >>
+  mp_tac lowerDloadSafetyLocationsTheory.ld_decode_supplement >>
+  impl_tac
+  >- (rpt conj_tac
+      >- (rpt strip_tac >> `FLOOKUP AG v = NONE` by
+            (Cases_on `FLOOKUP AG v` >> gvs[SUBSET_DEF, FLOOKUP_DEF]) >>
+          metis_tac[])
+      >- (rpt strip_tac >>
+        `lookup_var v s = NONE <=> lookup_var v t = NONE` by metis_tac[] >>
          Cases_on `lookup_var v s` >> Cases_on `lookup_var v t` >> gvs[] >>
          qpat_assum `ld_owned_vars _ _ AG BH tn un s t`
            (qspec_then `v` mp_tac o CONJUNCT2 o REWRITE_RULE [lowerDloadPairedBoundaryTheory.ld_owned_vars_def]) >>
@@ -307,19 +302,12 @@ Proof
               (qspecl_then [`v`, `(site2,site3)`] mp_tac) >> simp[]) >>
          simp[lowerDloadPairedBoundaryTheory.ld_owned_value_def, lowerDloadRelocationTheory.ld_ptr_rel_def, reloc_var_val_def, Abbr `reloc`] >>
          strip_tac >> simp[]) >>
-     `FLOOKUP AG v = NONE` by
-       (Cases_on `FLOOKUP AG v` >> gvs[SUBSET_DEF, FLOOKUP_DEF]) >>
-     Cases_on `lookup_var v s` >> simp[] >>
-     Cases_on `FLOOKUP G v` >> simp[reloc_var_val_def] >>
-     rename1 `FLOOKUP G v = SOME p` >> PairCases_on `p` >>
-     `reloc v = p0` by metis_tac[] >> simp[wordsTheory.WORD_ADD_SUB]) >>
-  `!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==>
-    IS_SOME (lookup_var v (probe with vs_inst_idx := s.vs_inst_idx))` by
-    (rpt strip_tac >> Cases_on `MEM v (fn_ir_vars fn)` >> simp[] >>
-     `lookup_var v s = NONE <=> lookup_var v t = NONE` by metis_tac[] >>
-     Cases_on `lookup_var v s` >> Cases_on `lookup_var v t` >> gvs[]) >>
+      rpt strip_tac >>
+      `lookup_var v s = NONE <=> lookup_var v t = NONE` by metis_tac[] >>
+      Cases_on `lookup_var v s` >> Cases_on `lookup_var v t` >> gvs[]) >>
+  disch_then (qx_choose_then `probe` strip_assume_tac) >>
   qexists_tac `probe` >> reverse conj_tac
-  >- simp[stateEquivTheory.execution_equiv_def, Abbr `probe`] >>
+  >- fs[stateEquivTheory.execution_equiv_def, venomStateTheory.lookup_var_def] >>
   qpat_x_assum `decode_stop G tn fn s` mp_tac >>
   pure_rewrite_tac[decode_stop_def, decode_prefix_reloc_ok_def] >> strip_tac >>
   `bb' = bb` by metis_tac[optionTheory.SOME_11] >>
@@ -327,6 +315,6 @@ Proof
   qpat_assum `!reloc t. _` (qspecl_then [`reloc`, `probe with vs_inst_idx := s.vs_inst_idx`] mp_tac) >>
   impl_tac
   >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
-         fs[Abbr `probe`, lowerDloadPairedBoundaryTheory.ld_owned_vars_def, ld_shared_state_def]]) >>
-  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def, Abbr `probe`]
+         fs[lookup_var_def, lowerDloadPairedBoundaryTheory.ld_owned_vars_def, ld_shared_state_def]]) >>
+  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def]
 QED

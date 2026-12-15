@@ -3,6 +3,7 @@ Theory loweringBudgetRunHistory
 Ancestors
   loweringCallBudgetHistory fragGasFocus fragExec
   ptrSafeRun ptrDiscipline memSafeRun gasEvents
+  decodeAbortBlock[qualified]
   contextCodegenRel contextCodegenRelProps venomExecSemantics venomExecProofs
   venomInstProofs venomInst venomState finite_map list arithmetic
 
@@ -212,11 +213,11 @@ Proof
   `~decode_abort_prefix_at bb s` by
     (strip_tac >>
      `?t. exec_block fuel ctx bb s = Abort Revert_abort t` by
-       metis_tac[fragExecMemTheory.decode_abort_prefix_exec_block] >>
+       metis_tac[decodeAbortBlockTheory.decode_abort_prefix_exec_block] >>
      qpat_x_assum `frame_run _ _ _ _ = IntRet _ _` mp_tac >>
      simp[frame_run_def, block_run_def]) >>
   `~decode_stop p.bp_prov p.bp_taint func s` by
-    fs[ptrDisciplineTheory.decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+    metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
   `ptr_safe_step D lo fuel ctx func p.bp_params p.bp_prov
      p.bp_taint inst s` by metis_tac[ptr_safe_block_head] >>
   qspecl_then [`fuel`, `ctx`, `func`, `s`, `bb`, `inst`]

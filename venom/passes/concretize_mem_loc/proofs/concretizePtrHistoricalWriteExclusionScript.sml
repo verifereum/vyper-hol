@@ -28,7 +28,13 @@ Theorem ptr_trace_departed_inst_ids:
 Proof
   ho_match_mp_tac ptr_structural_trace_strongind >> rpt conj_tac >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS)
-  >- simp[] >>
+  >- simp[]
+  >- (rpt strip_tac >>
+      drule ptr_structural_trace_embedding >>
+      simp[ptr_event_embedding_def, EVERY_MEM] >> strip_tac >>
+      `EL q done < LENGTH h` by
+        (first_x_assum irule >> simp[MEM_EL] >> qexists_tac `q` >> simp[]) >>
+      simp[EL_APPEND_EQN]) >>
   rpt strip_tac >>
   Cases_on `q < LENGTH done`
   >- (drule ptr_structural_trace_embedding >>
@@ -55,7 +61,26 @@ Theorem ptr_departed_cursor_instruction:
   a.po_inst.inst_id = at.po_inst.inst_id ==>
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst
 Proof
-  strip_tac >> drule ptr_paired_cursor_image >> simp[]
+  simp[ptr_paired_cursor_def] >> strip_tac >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)` by
+    (fs[fn_inst_ids_distinct_def] >>
+     `?xs ys. a.po_fn.fn_blocks = xs ++ bb::ys` by metis_tac[MEM_SPLIT] >>
+     gvs[MAP_APPEND, FLAT_APPEND, ALL_DISTINCT_APPEND]) >>
+  drule ptr_ledger_alignment_cursor >> strip_tac >>
+  `EL at.po_state.vs_inst_idx indices < LENGTH bb.bb_instructions /\
+   EL at.po_state.vs_inst_idx bbt.bb_instructions =
+     concretize_inst_with_positions (lp a.po_fn)
+       (EL (EL at.po_state.vs_inst_idx indices) bb.bb_instructions)` by
+    (qpat_x_assum `!j. j < LENGTH bbt.bb_instructions ==> _`
+       (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[]) >>
+  `a.po_state.vs_inst_idx < LENGTH bb.bb_instructions` by decide_tac >>
+  `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
+    (drule ALL_DISTINCT_EL_IMP >>
+     disch_then (qspecl_then [`a.po_state.vs_inst_idx`,
+       `EL at.po_state.vs_inst_idx indices`] mp_tac) >>
+     simp[EL_MAP] >>
+     gvs[concretize_positions_inst_id]) >>
+  gvs[]
 QED
 
 Theorem ptr_paired_historical_event_memory_static:
@@ -114,7 +139,7 @@ Proof
     simp[EL_APPEND_EQN] >>
   gvs[] >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
-  drule ptr_structural_trace_departure_successor >>
+  drule ptr_structural_trace_nop_interval >>
   disch_then (qspec_then `q` mp_tac) >> simp[] >> strip_tac >>
   `SUC (EL q done) < LENGTH h` by decide_tac >>
   drule ptr_structural_transcript_adjacent >>
@@ -161,56 +186,6 @@ Proof
   `(EL q ht).po_inst = concretize_inst_with_positions (lp aa.po_fn) aa.po_inst` by
     (irule ptr_departed_cursor_instruction >> simp[]) >>
   simp[ptr_snapshot_step_def]
-QED
-
-Theorem ptr_paired_historical_event_memory:
-  ptr_paired_memory_prefix R lp positions lo vs C C'
-    h endpoint ht at done tokens registry births PT TG saved entries H ws /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  max_live_eom C' = SOME eom /\
-  ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
-  q < LENGTH done ==>
-  ?tsj rj bj PTj TGj sj ej next.
-    EL (EL q done) H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
-    next = EL (SUC (EL q done)) H /\
-    SUC (EL q done) < LENGTH h /\ SUC q < LENGTH ht /\
-    ptr_structural_transcript R vs C C' h endpoint ht at done tokens registry
-      births PT TG saved entries H /\ ptr_stage_placements C' positions /\
-    ptr_snapshot_step C (TAKE (SUC (EL q done)) h)
-      (EL (EL q done) h) (EL (SUC (EL q done)) h)
-      (tsj,rj,bj,PTj,TGj,sj,ej) next /\
-    ptr_mixed_vars bj positions TGj (EL (EL q done) h).po_taint
-      (EL (EL q done) h).po_fn (EL q ht).po_fn
-      (EL (EL q done) h).po_state (EL q ht).po_state /\
-    ptr_history_content (EL (EL q done) h).po_taint
-      (EL (EL q done) h).po_state (EL q ht).po_state /\
-    ptr_observation_reachable vs C (EL (EL q done) h) /\
-    ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-        vs C (EL (EL q done) h).po_stack (EL (EL q done) h).po_params
-        (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint (EL (EL q done) h).po_fn
-        (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
-      ~decode_stop (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint
-        (EL (EL q done) h).po_fn (EL (EL q done) h).po_state) ==>
-     access_ok lo (EL (EL q done) h).po_prov (EL (EL q done) h).po_fn
-       (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
-     taint_ok (EL (EL q done) h).po_fn (EL (EL q done) h).po_taint
-       (EL (EL q done) h).po_inst (EL (EL q done) h).po_state) /\
-    ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
-    (EL q ht).po_inst = concretize_inst_with_positions
-      (lp (EL (EL q done) h).po_fn) (EL (EL q done) h).po_inst
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_paired_historical_event_memory_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
 QED
 
 Theorem ptr_paired_historical_event_static:
@@ -658,8 +633,21 @@ Theorem ptr_structural_trace_actual_writer_retained:
       (EL (SUC w) h).po_state) ==>
     ?q. q < LENGTH done /\ EL q done = w
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule ptr_structural_trace_departures >> strip_tac >>
-  rpt strip_tac >> qexists_tac `w` >>
-  fs[rich_listTheory.LENGTH_COUNT_LIST, rich_listTheory.EL_COUNT_LIST]
+  ho_match_mp_tac ptr_structural_trace_strongind >> rpt conj_tac >> rpt gen_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS)
+  >- simp[]
+  >- (rpt strip_tac >> Cases_on `SUC w < LENGTH h`
+      >- (first_x_assum irule >> simp[] >> qexists `x` >> gvs[EL_APPEND_EQN]) >>
+      drule ptr_structural_trace_source >>
+      disch_then (mp_tac o MATCH_MP ptr_chrono_history_end) >> strip_tac >>
+      `0 < LENGTH h` by (Cases_on `h` >> fs[]) >>
+      `w = LENGTH h - 1 /\ w < LENGTH h` by fs[] >>
+      `EL w h = a` by metis_tac[LAST_EL, PRE_SUB1] >>
+      gvs[EL_APPEND_EQN, step_writes_def, source_memory_write_ranges_def,
+          range_bytes_def]) >>
+  rpt strip_tac >> Cases_on `SUC w < LENGTH h`
+  >- (`?q. q < LENGTH done /\ EL q done = w` by
+        (first_x_assum irule >> simp[] >> qexists `x` >> gvs[EL_APPEND_EQN]) >>
+      qexists `q` >> simp[EL_APPEND_EQN]) >>
+  qexists `LENGTH done` >> simp[EL_APPEND_EQN] >> fs[]
 QED

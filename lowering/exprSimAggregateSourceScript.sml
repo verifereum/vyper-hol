@@ -32,7 +32,28 @@ Ancestors
   valueEncoding valueEncodingDefs valueEncodingProofs vyperStatePreservation
   vyperTypeSystem vyperTypeCallGraph list exprCallBounds
   vyperTypeEvalSoundness vyperTypeInvariants vyperExprNoControl
-  vyperTypeExprSoundness vyperTypeExprResult
+  vyperTypeExprSoundness vyperTypeExprResult vyperReadOnlyEval[qualified]
+
+Theorem make_array_arg_accesses:
+  MEM a (FLAT (MAP (expr_accesses mods) args)) ==>
+  MEM a (expr_accesses mods (Builtin ann (MakeArray elem n) args))
+Proof
+  simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  gen_tac >> strip_tac >>
+  `!xs e. MEM e xs ==> !acc. MEM acc (accesses_expr e) ==>
+     MEM acc (accesses_exprs xs)` by
+    (Induct >> simp[vyperSubscriptOverlapTheory.accesses_expr_def, MEM_APPEND] >>
+     metis_tac[]) >>
+  qpat_x_assum `MEM _ (expr_accesses _ _)` mp_tac >>
+  simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperSubscriptOverlapTheory.risky_builtin_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def,
+       vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP,
+       listTheory.MEM_nub, MEM_APPEND, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  metis_tac[]
+QED
 
 (* A captured storage place accepted by storage_holds reads to a value. *)
 Theorem storage_holds_materialised:

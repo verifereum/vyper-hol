@@ -155,15 +155,3 @@ Proof
   conj_tac >- metis_tac[ALL_DISTINCT_MAP] >>
   gvs[pred_setTheory.SUBSET_DEF, EVERY_MEM, MEM_MAP] >> metis_tac[]
 QED
-
-(* k=0 gives the synchronized frontier bound; k=1 reserves the fresh
-   active scratch allocation.  Larger k can reserve an entire pending suffix. *)
-Theorem scratch_charge_headroom:
-  dload_headroom_ok C fn inst s /\ q + k <= ctx_dload_count C /\
-  t.vs_alloca_next = s.vs_alloca_next + 32 * q ==>
-  t.vs_alloca_next + 32 * k < dimword (:256)
-Proof
-  simp[lowerDloadDefsTheory.dload_headroom_ok_def,
-       wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
-  decide_tac
-QED

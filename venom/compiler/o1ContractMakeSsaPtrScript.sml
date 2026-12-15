@@ -38,41 +38,6 @@ Proof
   metis_tac[]
 QED
 
-Triviality mssa_replay_unchanged_cut:
-  current_wf_phi_context s fn renamed s' A H events /\
-  entry_block fn = SOME eb /\ lookup_block l fn.fn_blocks = SOME bb ==>
-  !j k v w.
-    LENGTH (collect_phis bb.bb_instructions) <= k /\
-    k <= j /\ j < LENGTH bb.bb_instructions /\
-    ~writes_between bb.bb_instructions v k j /\
-    FLOOKUP (current_cut_sg fn A renamed H events l j) w = SOME v ==>
-    FLOOKUP (current_cut_sg fn A renamed H events l k) w = SOME v
-Proof
-  strip_tac >> drule_all makeSsaCurrentCutInvTheory.current_cut_sg_lookup >> strip_tac >>
-  simp[] >> Induct >- simp[] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `k = SUC j` >- gvs[] >>
-  `k <= j /\ j < LENGTH bb.bb_instructions /\
-   LENGTH (collect_phis bb.bb_instructions) <= j` by decide_tac >>
-  `~writes_between bb.bb_instructions v k j /\ ~MEM v (EL j bb.bb_instructions).inst_outputs`
-    by metis_tac[decodeAbortDefsTheory.writes_between_def,
-      DECIDE ``!i j. i < j ==> i < SUC j``, DECIDE ``!i. i < SUC i``] >>
-  drule_all makeSsaCurrentCutInvTheory.current_cut_pair_unaffected_predecessor >>
-  metis_tac[]
-QED
-
-Triviality mssa_replay_operand_slot:
-  inst_pair sg i i' /\ i.inst_opcode <> PHI /\ rf_local_step V f g i i' /\
-  MEM (Var v) i.inst_operands ==>
-  FLOOKUP sg (f v) = SOME v
-Proof
-  simp[inst_pair_def, makeSsaRfAssignTheory.rf_local_step_def, LIST_REL_EL_EQN, MEM_EL] >>
-  rpt strip_tac >> rename1 `Var v = EL j i.inst_operands` >>
-  qpat_assum `Var v = EL j i.inst_operands` (assume_tac o SYM) >>
-  qpat_assum `!n. n < _ ==> op_rename _ _ _` (qspec_then `j` mp_tac) >>
-  gvs[EL_MAP, makeSsaRfAssignTheory.rf_map_operand_def, op_rename_def]
-QED
-
 Triviality mssa_replay_operand_origin:
   wf_function fn /\ MEM i (fn_insts fn) /\
   origin_before_cleanup fn orig renamed /\ renamed.inst_opcode <> PHI /\
@@ -142,16 +107,10 @@ Proof
     (strip_tac >> qpat_x_assum `~writes_between xs v k j` mp_tac >>
      fs[decodeAbortDefsTheory.writes_between_def] >> qexists_tac `LENGTH pre + i` >>
      simp[EL_APPEND_EQN]) >>
-  `?eb. entry_block fn = SOME eb` by
-    (qpat_assum `lookup_block l fn.fn_blocks = SOME bb`
-       (mp_tac o MATCH_MP venomExecPropsTheory.lookup_block_MEM) >>
-     Cases_on `fn.fn_blocks` >> simp[venomInstTheory.entry_block_def]) >>
-  `FLOOKUP (current_cut_sg fn A renamed H events l idx) (names j v) = SOME v` by
-    (irule mssa_replay_operand_slot >>
-     qexistsl_tac [`V`, `names (SUC j)`, `EL j xs`, `EL j bb'.bb_instructions`] >>
-     fs[arithmeticTheory.ADD_COMM] >> metis_tac[]) >>
   conj_tac >- simp[] >> conj_tac
-  >- (drule_all mssa_replay_unchanged_cut >> metis_tac[]) >>
+  >- (mp_tac (Q.INST [`l` |-> `l`, `cut` |-> `cut`, `k` |-> `k`,
+          `j` |-> `j`, `names` |-> `names`, `v` |-> `v`]
+        rf_current_decode_slot) >> metis_tac[]) >>
   strip_tac >>
   `wf_function fn` by fs[makeSsaCurrentWfSsaTheory.current_wf_phi_context_def] >>
   `LENGTH pre + idx < LENGTH new.bb_instructions` by decide_tac >>
@@ -183,36 +142,12 @@ Triviality mssa_replay_relocation:
       0 < sz ==> reloc u = reloc v) /\
     !v. live v /\ IS_SOME (FLOOKUP G v) ==> reloc v = r (name v)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  qabbrev_tac `site = \b sz. @v. live v /\ FLOOKUP G v = SOME (b,sz)` >>
-  `!b sz. (?v. live v /\ FLOOKUP G v = SOME (b,sz)) ==>
-    live (site b sz) /\ FLOOKUP G (site b sz) = SOME (b,sz)` by
-    (simp[Abbr `site`] >> metis_tac[SELECT_AX]) >>
-  qexists_tac `\v. case FLOOKUP G v of NONE => 0
-    | SOME (b,sz) =>
-        if sz = 0 then (if live v then r (name v) else b)
-        else if ?u. live u /\ FLOOKUP G u = SOME (b,sz) then r (name (site b sz))
-        else b` >>
-  rpt conj_tac
-  >- (rpt gen_tac >> strip_tac >> simp[] >>
-      Cases_on `sz = 0` >> simp[] >> IF_CASES_TAC >> simp[]
-      >- (`FLOOKUP G' (name v) = SOME (b,sz)` by metis_tac[] >>
-          qpat_assum `!v b sz. FLOOKUP G' v = _ ==> _`
-            (qspecl_then [`name v`, `b`, `sz`]
-              (fn th => qpat_assum `FLOOKUP G' (name v) = SOME (b,sz)`
-                (mp_tac o MATCH_MP th))) >> fs[])
-      >> `FLOOKUP G' (name (site b sz)) = SOME (b,sz)` by metis_tac[] >>
-      qpat_assum `!v b sz. FLOOKUP G' v = _ ==> _`
-        (qspecl_then [`name (site b sz)`, `b`, `sz`]
-          (fn th => qpat_assum `FLOOKUP G' (name (site b sz)) = SOME (b,sz)`
-            (mp_tac o MATCH_MP th))) >> fs[])
-  >- (rpt gen_tac >> strip_tac >> fs[]) >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `FLOOKUP G v` >> fs[] >>
-  PairCases_on `x` >> simp[] >>
-  `?u. live u /\ FLOOKUP G u = SOME (x0,x1)` by metis_tac[] >>
-  Cases_on `x1 = 0` >> simp[] >>
-  `0 < x1` by decide_tac >> metis_tac[]
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`f` |-> `\v:string. r (name v:string):num`]
+    decodeStopReachTheory.decode_reloc_extend_live)) >>
+  impl_tac >- metis_tac[] >>
+  strip_tac >> qexists_tac `reloc` >> simp[] >>
+  metis_tac[optionTheory.IS_SOME_EXISTS, pairTheory.PAIR]
 QED
 
 Triviality mssa_replay_test_values:
@@ -294,17 +229,11 @@ QED
 Triviality mssa_replay_identity_test:
   decode_prefix_reloc_ok G tn fn s ==> in_decode_abort_prefix fn s
 Proof
-  simp[decode_prefix_reloc_ok_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
-  strip_tac >> qexists_tac `bb` >> simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >>
-  qpat_assum `!reloc t. _` (qspecl_then
-    [`\v. case FLOOKUP G v of NONE => 0 | SOME (b,sz) => b`, `s`] mp_tac) >>
-  impl_tac
-  >- (simp[] >> rpt strip_tac >>
-      Cases_on `lookup_var v s` >> simp[reloc_var_val_def] >>
-      Cases_on `FLOOKUP G v` >> simp[] >>
-      rename1 `FLOOKUP G v = SOME site` >>
-      PairCases_on `site` >> simp[wordsTheory.WORD_ADD_SUB]) >>
-  simp[]
+  strip_tac >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+    fs[decode_prefix_reloc_ok_def] >>
+  drule_all decodeStopReachTheory.decode_prefix_reloc_ok_abort_prefix >>
+  simp[decodeAbortDefsTheory.in_decode_abort_prefix_def] >> metis_tac[]
 QED
 
 Triviality mssa_replay_stop:
@@ -453,35 +382,17 @@ Triviality mssa_ptr_context:
   (ctx_has_dalloca C' ==> ctx_has_dalloca C)
 Proof
   strip_tac >>
-  `C'.ctx_entry = C.ctx_entry /\
-    LIST_REL (\fn fn'. ?t t'. ir_supply_covers_fn t fn /\ ir_supply_inst_ok t /\
-      make_ssa_current_fn t fn = (fn',t'))
-      C.ctx_functions C'.ctx_functions` by
-    (qpat_x_assum `ctx_pass_stage _ _ _ _ _` mp_tac >>
-     simp[ctx_pass_stage_def] >> strip_tac >> simp[] >>
-     irule LIST_REL_mono >> goal_assum (drule_at Any) >>
-     rpt strip_tac >> gvs[] >> drule make_ssa_pass_step_replay >> simp[]) >>
-  `LENGTH C'.ctx_functions = LENGTH C.ctx_functions` by metis_tac[LIST_REL_LENGTH] >>
-  `!n. n < LENGTH C.ctx_functions ==>
-    make_ssa_input_ok (EL n C.ctx_functions) /\
-    fn_inst_wf (EL n C.ctx_functions) /\ wf_function (EL n C.ctx_functions) /\
-    first_block_no_preds (EL n C.ctx_functions) /\ first_block_no_phi (EL n C.ctx_functions) /\
-    ?t t'. ir_supply_covers_fn t (EL n C.ctx_functions) /\
-      ir_supply_inst_ok t /\ make_ssa_current_fn t (EL n C.ctx_functions) =
-        (EL n C'.ctx_functions,t')` by
-    (rpt strip_tac >>
-     `MEM (EL n C.ctx_functions) C.ctx_functions` by metis_tac[MEM_EL] >>
-     `o1_fn_shape C (EL n C.ctx_functions) /\ make_ssa_input_ok (EL n C.ctx_functions)`
-       by metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
-     gvs[o1_fn_shape_def, LIST_REL_EL_EQN]) >>
+  drule make_ssa_stage_functions >> strip_tac >>
+  drule make_ssa_stage_length >> strip_tac >>
+  drule_all make_ssa_stage_bisim >> strip_tac >>
   simp[] >> conj_tac
-  >- (irule fn_bisim_ctx_bisim >> simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
-      irule make_ssa_current_fn_fn_bisim >> gvs[make_ssa_input_ok_def] >> metis_tac[]) >>
+  >- (rpt strip_tac >> drule_all make_ssa_stage_el >> simp[]) >>
   simp[ctx_has_dalloca_def, EXISTS_MEM, MEM_EL] >> strip_tac >>
   rename1 `EL n C'.ctx_functions` >>
   `n < LENGTH C.ctx_functions` by simp[] >>
   `EXISTS (\inst. inst.inst_opcode = DALLOCA) (fn_insts (EL n C.ctx_functions))` by
-    (irule make_ssa_current_fn_dalloca >> simp[EXISTS_MEM, MEM_EL] >> metis_tac[]) >>
+    (irule make_ssa_current_fn_dalloca >> simp[EXISTS_MEM, MEM_EL] >>
+     drule_all make_ssa_stage_el >> metis_tac[]) >>
   qexists_tac `EL n C.ctx_functions` >> fs[EXISTS_MEM, MEM_EL] >> metis_tac[]
 QED
 

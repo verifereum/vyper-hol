@@ -76,63 +76,6 @@ Proof
   gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, dead_result_rel_def]
 QED
 
-Theorem ricf_execution_jnz_block:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ o1_fn_shape C fn /\
-  inst.inst_opcode = JNZ /\
-  inst.inst_operands = [cond; Label if_nonzero; Label if_zero] /\
-  active_inst fn inst s /\ step_inst fuel C inst s = OK u /\ ~u.vs_halted /\
-  enters_block fn u s1 /\ active_inst fn next s1 ==>
-  ?v t1. step_inst fuel Ct inst t = OK v /\ enters_block fn v t1 /\
-    ricf_execution_invariant vs C D stk PG (entry_prov fn u G)
-      (entry_taint_vars fn u tn) fn next s1 t1
-      n a U B HP (entry_prov fn u H)
-      (FILTER (\entry. SND entry <> []) ledger) E sites maps targets
-      (entry_taint_vars fn u tn)
-Proof
-  strip_tac >>
-  `opaque_use_ok fn /\ retpc_shape_ok fn /\ fn_inst_wf fn` by
-    fs[o1_fn_shape_def, fn_shape_ok_def] >>
-  Cases_on `eval_operand cond s`
-  >- gvs[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
-  rename1 `eval_operand cond s = SOME value` >>
-  `eval_operand cond t = SOME value` by
-    (irule ricf_execution_jnz_condition >> metis_tac[MEM]) >>
-  qabbrev_tac `lbl = if value <> 0w then if_nonzero else if_zero` >>
-  `u = jump_to lbl s /\ step_inst fuel Ct inst t = OK (jump_to lbl t)` by
-    (Cases_on `value = 0w` >>
-     gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, Abbr `lbl`]) >>
-  fs[ricf_execution_invariant_def] >>
-  `is_terminator inst.inst_opcode` by simp[is_terminator_def] >>
-  `ricf_heterogeneous_source_ledger vs C stk PG (entry_prov fn u G)
-    (entry_taint_vars fn u tn) fn next s1 n a U B HP (entry_prov fn u H)
-    (FILTER (\entry. SND entry <> []) ledger)` by
-    (irule ricf_heterogeneous_source_ledger_block >> fs[jump_to_def] >>
-     qexistsl_tac [`fuel`,`inst`,`s`] >> simp[]) >>
-  `ricf_heterogeneous_map_origins vs C stk PG (entry_prov fn u G)
-    (entry_taint_vars fn u tn) fn next s1 U B sites` by
-    (irule ricf_heterogeneous_map_origins_block >> fs[jump_to_def] >>
-     qexistsl_tac [`fuel`,`inst`,`s`] >> simp[]) >>
-  `ricf_heterogeneous_saved_map_origins vs C stk PG (entry_prov fn u G)
-    (entry_taint_vars fn u tn) fn next s1 U B maps` by
-    (irule ricf_heterogeneous_saved_map_origins_block >> fs[jump_to_def] >>
-     qexistsl_tac [`fuel`,`inst`,`s`] >> simp[]) >>
-  drule_all ricf_execution_jump_live >>
-  disch_then (qspec_then `lbl` strip_assume_tac) >>
-  `enters_block fn (jump_to lbl s) s1` by metis_tac[] >>
-  `ircf_cross tn {} (jump_to lbl s) (jump_to lbl t)` by simp[ircf_cross_def] >>
-  drule_all ricf_opaque_live_support_enters_block >> strip_tac >>
-  qexists_tac `t1` >>
-  simp[ricf_execution_invariant_def, ricf_phase_stack_ranges_block_retire,
-    ricf_phase_ranges_block_retire, ircf_cross_def] >>
-  qpat_x_assum `enters_block fn (jump_to lbl s) s1` mp_tac >>
-  simp[enters_block_def] >> strip_tac >>
-  qpat_assum `eval_phis (jump_to lbl s) _ = OK _`
-    (mp_tac o MATCH_MP eval_phis_only_updates_vs_vars) >>
-  disch_then SUBST_ALL_TAC >> gvs[ircf_dead_def, jump_to_def]
-QED
-
 Theorem ricf_execution_stop_sink:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\

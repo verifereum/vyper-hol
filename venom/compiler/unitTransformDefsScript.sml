@@ -152,9 +152,10 @@ Definition dalloca_fmp_headroom_def:
           (2 ** 255 + 2 ** 64) < dimword (:256)
 End
 
-(* S3's raw memory fact: the frontier fits a word and every access is below
-   it or part of a revert forwarding; DALLOCA does not wrap and the
-   free-memory pointer stays at or above its initial value. *)
+(* S3's raw memory fact: the frontier fits a word. Accesses satisfy
+   inst_mem_ok_in_fn, including its dynamic ranges and the revert-forwarding
+   and decoder read exemptions. DALLOCA does not wrap and the free-memory
+   pointer stays at or above its initial value. *)
 Definition raw_unit_memory_ok_def:
   raw_unit_memory_ok ctx vs <=>
     ?Inv. codegen_reachability_package Inv ctx vs /\

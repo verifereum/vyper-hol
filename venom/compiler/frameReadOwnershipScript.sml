@@ -21,12 +21,10 @@ Theorem pure_decode_run_reads_nothing:
   pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s ==>
   source_memory_read_ranges inst s = []
 Proof
-  Cases_on `n` >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  simp[venomInstTheory.get_instruction_def] >>
   strip_tac >>
-  gvs[rich_listTheory.DROP_CONS_EL, decodeAbortDefsTheory.pure_decode_run_def,
-      decodeAbortDefsTheory.decode_fault_at_def,
-      decodeAbortDefsTheory.pure_decode_opcode_def,
+  drule_all decodeStopReachTheory.decode_pure_window >>
+  Cases_on `inst.inst_opcode` >>
+  gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
       decodeAbortDefsTheory.operand_only_opcode_def,
       contextCodegenRelTheory.source_memory_read_ranges_def]
 QED
@@ -55,11 +53,11 @@ Proof
          gvs[contextCodegenRelTheory.source_memory_read_ranges_def]) >>
       gvs[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def,
           decodeAbortDefsTheory.decode_read_at_def] >>
-      metis_tac[active_inst_selected_block]) >>
+      metis_tac[decodeStopReachTheory.active_inst_selected_block]) >>
   disj2_tac >>
   drule_then strip_assume_tac frame_reachable_until_decode
   >- (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
-  drule_all_then assume_tac active_inst_selected_block >>
+  drule_all_then assume_tac decodeStopReachTheory.active_inst_selected_block >>
   metis_tac[pure_decode_run_reads_nothing]
 QED
 

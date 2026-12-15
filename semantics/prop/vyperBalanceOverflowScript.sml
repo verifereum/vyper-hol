@@ -464,7 +464,6 @@ QED
 
 val balance_place_exclusions = ``
   (!tv v path. evaluate_subscripts tv v path <> INR (RuntimeError ^balance_place_overflow)) /\
-  (!entry path. read_memory_path entry path <> INR (RuntimeError ^balance_place_overflow)) /\
   (!tv a path ao. assign_subscripts tv a path ao <> INR (RuntimeError ^balance_place_overflow)) /\
   (!entry path v. replace_memory_entry entry path v <> INR (RuntimeError ^balance_place_overflow)) /\
   (!tv a v. append_element tv a v <> INR (RuntimeError ^balance_place_overflow)) /\
@@ -510,24 +509,6 @@ Proof
   BETA_TAC >> strip_tac >> BALANCE_PLACE_WALK [] [oneline result_array_length_def]
 QED
 
-(* The memory-pop update propagates only the two checked subscript errors. *)
-
-Theorem balance_place_pop_update[local]:
-  ^balance_place_exclusions ==>
-  !entry path shortened.
-    (case evaluate_subscripts entry.type entry.value path of
-     | INL _ =>
-         (case assign_subscripts entry.type entry.value path (Replace shortened) of
-          | INL updated => INL (updated,entry.popped)
-          | INR err => INR err)
-     | INR err =>
-         (case replace_popped entry.type path shortened entry.popped of
-          | SOME history => INL (entry.value,history)
-          | NONE => INR err)) <> INR (RuntimeError ^balance_place_overflow)
-Proof
-  strip_tac >> simp[AllCaseEqs()]
-QED
-
 Theorem source_balance_place_primitives:
   ^balance_place_exclusions ==>
   (!cx p. ^(balance_place_as ``:value``) (read_place cx p)) /\
@@ -558,7 +539,6 @@ Proof
   >- BALANCE_PLACE_WALK [balance_place_basic] [oneline append_place_def]
   >- (rpt gen_tac >> Cases_on `cur` >- BALANCE_PLACE_WALK [] [for_index_in_bounds_def] >>
       PairCases_on `x` >> BALANCE_PLACE_WALK [] [for_index_in_bounds_def]) >>
-  mp_tac balance_place_pop_update >> (impl_tac >- simp[]) >> strip_tac >>
   map_every qx_gen_tac [`cx`,`p`] >> Cases_on `p`
   >- BALANCE_PLACE_WALK [] [oneline pop_place_def]
   >- BALANCE_PLACE_WALK [] [pop_place_def] >>

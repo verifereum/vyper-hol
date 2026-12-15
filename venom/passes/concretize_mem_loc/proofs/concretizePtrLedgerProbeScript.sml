@@ -17,7 +17,6 @@ Definition ptr_ledger_probe_target_def:
   ptr_ledger_probe_target = (ptr_probe_fn
     [mk_inst 10 ASSIGN [Lit 0w] ["p"];
      mk_inst 11 MSTORE [Var "p"; Lit 42w] [];
-     mk_inst 12 NOP [] [];
      mk_inst 13 MLOAD [Var "p"] ["r"];
      mk_inst 14 STOP [] []]) with
     <| fn_eom := SOME 32; fn_mems_used := [(Allocation 10,0,32)] |>
@@ -350,16 +349,15 @@ Definition ptr_ledger_t2_def:
 End
 Definition ptr_ledger_t3_def:
   ptr_ledger_t3 s = update_var "r" (mload 0 (ptr_ledger_t2 s))
-    (ptr_ledger_t2 s) with vs_inst_idx := 4
+    (ptr_ledger_t2 s) with vs_inst_idx := 3
 End
 
 Theorem ptr_ledger_target_active[local,simp]:
   active_inst ptr_ledger_probe_target inst s <=>
-    s.vs_current_bb = "entry" /\ s.vs_inst_idx < 5 /\
+    s.vs_current_bb = "entry" /\ s.vs_inst_idx < 4 /\
     EL s.vs_inst_idx
       [mk_inst 10 ASSIGN [Lit 0w] ["p"];
        mk_inst 11 MSTORE [Var "p"; Lit 42w] [];
-       mk_inst 12 NOP [] [];
        mk_inst 13 MLOAD [Var "p"] ["r"];
        mk_inst 14 STOP [] []] = inst
 Proof
@@ -390,7 +388,7 @@ Proof
 QED
 Theorem ptr_ledger_t3_fields[local,simp]:
   (ptr_ledger_t3 s).vs_current_bb = "entry" /\
-  (ptr_ledger_t3 s).vs_inst_idx = 4
+  (ptr_ledger_t3 s).vs_inst_idx = 3
 Proof
   simp[ptr_ledger_t3_def, update_var_def]
 QED
@@ -409,19 +407,13 @@ Proof
     exec_write2_def, eval_operand_def, ptr_ledger_t2_def] >>
   simp[ptr_ledger_t1_def, ptr_probe_entry_state_def, update_var_def, mstore_def]
 QED
-Triviality ptr_ledger_target_nop_edge:
-  step_inst fuel ctx (mk_inst 12 NOP [] []) (ptr_ledger_t2 s) = OK (ptr_ledger_t2 s)
-Proof
-  simp[step_inst_non_invoke, step_inst_base_def, mk_inst_def]
-QED
 Theorem ptr_ledger_target_load_edge[local]:
   step_inst fuel ctx (mk_inst 13 MLOAD [Var "p"] ["r"])
-    (ptr_ledger_t2 s with vs_inst_idx := 3) = OK (ptr_ledger_t3 s with vs_inst_idx := 3)
+    (ptr_ledger_t2 s) = OK (ptr_ledger_t3 s with vs_inst_idx := 2)
 Proof
   simp[step_inst_non_invoke, step_inst_base_def, mk_inst_def,
     exec_read1_def, eval_operand_def, ptr_ledger_t3_def, update_var_def,
-    venom_state_component_equality, lookup_var_def, mload_def] >>
-  fs[GSYM lookup_var_def]
+    venom_state_component_equality]
 QED
 
 Definition ptr_ledger_q1_def:
@@ -429,17 +421,13 @@ Definition ptr_ledger_q1_def:
     (mk_inst 11 MSTORE [Var "p"; Lit 42w] [])
     (ptr_ledger_t1 s with vs_inst_idx := 0)
 End
-Definition ptr_ledger_q_nop_def:
-  ptr_ledger_q_nop s = ptr_ledger_next (ptr_ledger_q1 s)
-    (mk_inst 12 NOP [] []) (ptr_ledger_t2 s with vs_inst_idx := 1)
-End
 Definition ptr_ledger_q2_def:
-  ptr_ledger_q2 s = ptr_ledger_next (ptr_ledger_q_nop s)
-    (mk_inst 13 MLOAD [Var "p"] ["r"]) (ptr_ledger_t2 s)
+  ptr_ledger_q2 s = ptr_ledger_next (ptr_ledger_q1 s)
+    (mk_inst 13 MLOAD [Var "p"] ["r"]) (ptr_ledger_t2 s with vs_inst_idx := 1)
 End
 Definition ptr_ledger_q3_def:
   ptr_ledger_q3 s = ptr_ledger_next (ptr_ledger_q2 s)
-    (mk_inst 14 STOP [] []) (ptr_ledger_t3 s with vs_inst_idx := 3)
+    (mk_inst 14 STOP [] []) (ptr_ledger_t3 s with vs_inst_idx := 2)
 End
 Theorem ptr_ledger_q1_fields[local,simp]:
   (ptr_ledger_q1 s).po_fn = ptr_ledger_probe_target /\
@@ -448,17 +436,10 @@ Theorem ptr_ledger_q1_fields[local,simp]:
 Proof
   simp[ptr_ledger_q1_def, venom_state_component_equality]
 QED
-Theorem ptr_ledger_q_nop_fields[local,simp]:
-  (ptr_ledger_q_nop s).po_fn = ptr_ledger_probe_target /\
-  (ptr_ledger_q_nop s).po_inst = mk_inst 12 NOP [] [] /\
-  (ptr_ledger_q_nop s).po_state = ptr_ledger_t2 s
-Proof
-  simp[ptr_ledger_q_nop_def, venom_state_component_equality]
-QED
 Theorem ptr_ledger_q2_fields[local,simp]:
   (ptr_ledger_q2 s).po_fn = ptr_ledger_probe_target /\
   (ptr_ledger_q2 s).po_inst = mk_inst 13 MLOAD [Var "p"] ["r"] /\
-  (ptr_ledger_q2 s).po_state = ptr_ledger_t2 s with vs_inst_idx := 3
+  (ptr_ledger_q2 s).po_state = ptr_ledger_t2 s
 Proof
   simp[ptr_ledger_q2_def, venom_state_component_equality]
 QED
@@ -472,16 +453,13 @@ QED
 Theorem ptr_ledger_target_follows:
   ptr_ledger_follow ctx
     [mk_inst 11 MSTORE [Var "p"; Lit 42w] [];
-     mk_inst 12 NOP [] [];
      mk_inst 13 MLOAD [Var "p"] ["r"];
      mk_inst 14 STOP [] []] (ptr_ledger_target_entry s) =
-    SOME [ptr_ledger_q1 s; ptr_ledger_q_nop s; ptr_ledger_q2 s; ptr_ledger_q3 s]
+    SOME [ptr_ledger_q1 s; ptr_ledger_q2 s; ptr_ledger_q3 s]
 Proof
   simp[Once ptr_ledger_follow_def, ptr_ledger_target_assign_edge,
     is_terminator_def, GSYM ptr_ledger_q1_def] >>
   simp[Once ptr_ledger_follow_def, ptr_ledger_target_store_edge,
-    is_terminator_def, GSYM ptr_ledger_q_nop_def] >>
-  simp[Once ptr_ledger_follow_def, ptr_ledger_target_nop_edge,
     is_terminator_def, GSYM ptr_ledger_q2_def] >>
   simp[Once ptr_ledger_follow_def, ptr_ledger_target_load_edge,
     is_terminator_def, GSYM ptr_ledger_q3_def] >>
@@ -504,16 +482,15 @@ QED
 Theorem ptr_ledger_target_history:
   ptr_chrono_history s
     (mk_venom_context [ptr_ledger_probe_target] (SOME "probe"))
-    [ptr_ledger_target_entry s; ptr_ledger_q1 s; ptr_ledger_q_nop s; ptr_ledger_q2 s;
+    [ptr_ledger_target_entry s; ptr_ledger_q1 s; ptr_ledger_q2 s;
      ptr_ledger_q3 s] (ptr_ledger_q3 s)
 Proof
   qspec_then `s` assume_tac (GEN_ALL ptr_ledger_target_entry_history) >>
   `ptr_ledger_follow (mk_venom_context [ptr_ledger_probe_target] (SOME "probe"))
     [mk_inst 11 MSTORE [Var "p"; Lit 42w] [];
-     mk_inst 12 NOP [] [];
      mk_inst 13 MLOAD [Var "p"] ["r"];
      mk_inst 14 STOP [] []] (ptr_ledger_target_entry s) =
-    SOME [ptr_ledger_q1 s; ptr_ledger_q_nop s; ptr_ledger_q2 s; ptr_ledger_q3 s]` by
+    SOME [ptr_ledger_q1 s; ptr_ledger_q2 s; ptr_ledger_q3 s]` by
     simp[ptr_ledger_target_follows] >>
   drule_all ptr_ledger_follow_history >> simp[]
 QED
@@ -525,8 +502,7 @@ Theorem ptr_ledger_read_ranges:
   source_memory_read_ranges (ptr_ledger_q2 s).po_inst
     (ptr_ledger_q2 s).po_state = [(0,32)]
 Proof
-  simp[source_memory_read_ranges_def, mk_inst_def, eval_operand_def,
-       lookup_var_def] >> fs[GSYM lookup_var_def]
+  simp[source_memory_read_ranges_def, mk_inst_def, eval_operand_def]
 QED
 
 Theorem ptr_ledger_o2_memory_taint[local]:
@@ -563,7 +539,7 @@ Theorem ptr_ledger_target_read_demand:
   ptr_ledger_read_demand (ptr_ledger_q2 s) = range_bytes [(0,32)]
 Proof
   simp[ptr_ledger_read_demand_def, ptr_ledger_read_ranges,
-    ptr_ledger_q2_def, ptr_ledger_q_nop_def, ptr_ledger_next_def, ptr_observe_def,
+    ptr_ledger_q2_def, ptr_ledger_next_def, ptr_observe_def,
     step_taint_def, mem_taint_def, mk_inst_def, step_writes_def,
     source_memory_write_ranges_def, fixed_source_write_range_def,
     eval_operand_def, written_taint_def, op_taint_def, new_site_bytes_def,
@@ -595,12 +571,12 @@ QED
 
 Theorem ptr_ledger_paired_store_steps[local]:
   ptr_chrono_step C (ptr_ledger_o1 s) (ptr_ledger_o2 s) /\
-  ptr_chrono_step Ct (ptr_ledger_q1 s) (ptr_ledger_q_nop s)
+  ptr_chrono_step Ct (ptr_ledger_q1 s) (ptr_ledger_q2 s)
 Proof
   conj_tac
   >- (pure_rewrite_tac[ptr_ledger_o2_def] >> irule ptr_ledger_next_step >>
       simp[ptr_ledger_store_edge, is_terminator_def, ptr_ledger_s2_fields]) >>
-  pure_rewrite_tac[ptr_ledger_q_nop_def] >> irule ptr_ledger_next_step >>
+  pure_rewrite_tac[ptr_ledger_q2_def] >> irule ptr_ledger_next_step >>
   simp[ptr_ledger_target_store_edge, is_terminator_def, ptr_ledger_t2_fields]
 QED
 
@@ -608,7 +584,7 @@ Theorem ptr_ledger_probe_write_pair:
   ptr_ledger_write_pair C Ct
     (\i. i - w2n (n2w s.vs_alloca_next : bytes32))
     (ptr_ledger_o1 s) (ptr_ledger_o2 s)
-    (ptr_ledger_q1 s) (ptr_ledger_q_nop s)
+    (ptr_ledger_q1 s) (ptr_ledger_q2 s)
 Proof
   simp[ptr_ledger_write_pair_def, ptr_ledger_paired_store_steps,
     step_writes_def, is_terminator_def, mk_inst_def,
@@ -700,7 +676,7 @@ QED
 Theorem ptr_ledger_probe_alignment:
   ptr_ledger_block_alignment (FEMPTY |+ (Allocation 10,0))
     (HD ptr_ledger_probe_source.fn_blocks).bb_instructions
-    (HD ptr_ledger_probe_target.fn_blocks).bb_instructions [0;1;2;3;4]
+    (HD ptr_ledger_probe_target.fn_blocks).bb_instructions [0;1;3;4]
 Proof
   EVAL_TAC
 QED
@@ -709,7 +685,7 @@ Theorem ptr_ledger_read_var_lookups[local]:
   lookup_var v (ptr_ledger_s3 s) =
     (if v = "p" then SOME (n2w s.vs_alloca_next : bytes32)
      else lookup_var v s) /\
-  lookup_var v (ptr_ledger_t2 s with vs_inst_idx := 3) =
+  lookup_var v (ptr_ledger_t2 s) =
     (if v = "p" then SOME 0w else lookup_var v s)
 Proof
   simp[ptr_ledger_s3_def, ptr_ledger_s2_def, ptr_ledger_t2_def,
@@ -748,7 +724,7 @@ Definition ptr_ledger_root_read_ready_def:
     ptr_ledger_erases 0 B G (ptr_ledger_o3 s).po_prov /\
     ptr_ledger_owned_site R B 0 10 s.vs_alloca_next 32 0 /\
     ptr_ledger_write_pair C Ct rho (ptr_ledger_o1 s) (ptr_ledger_o2 s)
-      (ptr_ledger_q1 s) (ptr_ledger_q_nop s) /\
+      (ptr_ledger_q1 s) (ptr_ledger_q2 s) /\
     (!i. i IN ptr_ledger_read_demand (ptr_ledger_o3 s) ==>
       ?k. k < 32 /\ ptr_ledger_owned_byte R B 0 10 k i (rho i)) /\
     ptr_bytes_agree (ptr_ledger_read_demand (ptr_ledger_o3 s)) rho

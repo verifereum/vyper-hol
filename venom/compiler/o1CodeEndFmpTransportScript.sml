@@ -284,7 +284,7 @@ Proof
      qpat_assum `ef = strip_dalloca_restores f` (fn th =>
        simp[th, strip_dalloca_restores_insts, MEM_FILTER])) >>
   `MEM x (fn_ir_vars f)` by
-    (fs[fn_ir_vars_member, fn_insts_blocks_MEM] >> metis_tac[]) >>
+    (fs[irSupplyTheory.fn_ir_vars_member, fn_insts_blocks_MEM] >> metis_tac[]) >>
   `MEM x sp.irs_used_vars` by
     (fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM] >> metis_tac[]) >>
   drule fresh_ir_var_contract >> strip_tac >>

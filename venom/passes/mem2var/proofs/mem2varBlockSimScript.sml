@@ -212,7 +212,7 @@ Proof
        (fs[Abbr `code`] >> metis_tac[MEM_TAKE, MEM_DROP_IMP, MEM_fn_insts]) >>
      fs[m2v_fresh_names_disjoint_def] >> metis_tac[]) >>
   mp_tac (Q.INST [`bb` |-> `m2v_bt fn bb`]
-    (Q.SPECL [`code`,`t`] pure_decode_run_exec_block)) >>
+    (Q.SPECL [`code`,`t`] pure_decode_run_exec_block_empty)) >>
   impl_tac
   >- (simp[] >> rpt strip_tac >>
       `i < n /\ i + t.vs_inst_idx < LENGTH bb.bb_instructions` by
@@ -230,10 +230,7 @@ Proof
       simp[m2v_bt_get_inst_nonterm] >>
       qpat_x_assum `EL i code = _` (once_rewrite_tac o single o SYM) >>
       simp[m2v_rewrite_other]) >>
-  disch_then (qx_choose_then `post` strip_assume_tac) >>
-  qexists_tac `post` >> conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `post = _` (once_rewrite_tac o single) >>
-  simp[revert_state_def, set_returndata_def]
+  disch_then ACCEPT_TAC
 QED
 
 Theorem m2v_decode_read_step[local]:
@@ -256,7 +253,7 @@ Proof
     (mp_tac (Q.INST [`mask` |-> `m2v_fresh_vars fn`, `s` |-> `u`,
        `s'` |-> `u'`] read_window_step_execution_equiv) >>
      impl_tac >- fs[MEM] >> metis_tac[]) >>
-  mp_tac (Q.INST [`s` |-> `t`, `t` |-> `t'`] decode_read_step_result) >>
+  mp_tac (Q.INST [`s` |-> `t`, `t` |-> `t'`] decodeAbortDefsTheory.decode_read_step_result) >>
   simp[] >> strip_tac >>
   `inst.inst_opcode <> INVOKE` by fs[MEM] >>
   Cases_on `FIND (\(ao,pvar,sz). MEM (Var ao) inst.inst_operands)
@@ -308,22 +305,10 @@ Proof
   `execution_equiv (m2v_fresh_vars fn) shadow t` by
     gs[Abbr `shadow`, execution_equiv_def, execution_frame_def, lookup_var_def,
        m2v_inv_noix_def, venom_state_fupdcanon] >>
-  qpat_x_assum `decode_prefix_reloc_ok G tn fn s` mp_tac >>
-  simp[decode_prefix_reloc_ok_def] >>
-  disch_then (qspecl_then
-    [`\v. case FLOOKUP G v of NONE => 0 | SOME (b,z) => b`,`shadow`] mp_tac) >>
+  mp_tac (Q.INST [`t` |-> `shadow`] decodeStopReachTheory.decode_prefix_reloc_ok_identity) >>
   impl_tac
-  >- (rpt conj_tac
-      >- (rpt strip_tac >> simp[])
-      >- (rpt strip_tac >> simp[])
-      >- (rpt strip_tac >> simp[Abbr `shadow`, lookup_var_def] >>
-          Cases_on `FLOOKUP s.vs_vars v` >> simp[] >>
-          Cases_on `FLOOKUP G v` >> simp[reloc_var_val_def] >>
-          rename1 `FLOOKUP G v = SOME site` >> PairCases_on `site` >>
-          simp[reloc_var_val_def, wordsTheory.WORD_ADD_SUB])
-      >- simp[Abbr `shadow`, lookup_var_def] >>
-      fs[Abbr `shadow`, m2v_inv_noix_def, m2v_frame_def,
-         venom_state_component_equality]) >>
+  >- fs[Abbr `shadow`, lookup_var_def, m2v_inv_noix_def, m2v_frame_def,
+        venom_state_component_equality] >>
   `s.vs_inst_idx < LENGTH bb.bb_instructions /\
    EL s.vs_inst_idx bb.bb_instructions = inst` by fs[get_instruction_def] >>
   qpat_assum `EL s.vs_inst_idx bb.bb_instructions = inst`
@@ -331,8 +316,7 @@ Proof
   qpat_assum `s.vs_inst_idx < LENGTH bb.bb_instructions`
     (pure_rewrite_tac o single) >>
   simp_tac bool_ss [] >>
-  Cases_on `inst.inst_opcode = MLOAD \/ inst.inst_opcode = ILOAD \/
-    inst.inst_opcode = SHA3` >>
+  Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` >>
   pop_assum (fn th => assume_tac th >> simp_tac bool_ss [th])
   >- suspend "read" >>
   strip_tac >>
@@ -360,7 +344,7 @@ Resume m2v_decode_block_reverts[read]:
     `update_var out v t' with vs_inst_idx := SUC shadow.vs_inst_idx`] >>
   simp[] >>
   `?w. t' = update_var out w shadow` by
-    (mp_tac (Q.INST [`s` |-> `shadow`, `t` |-> `t'`] decode_read_step_result) >>
+    (mp_tac (Q.INST [`s` |-> `shadow`, `t` |-> `t'`] decodeAbortDefsTheory.decode_read_step_result) >>
      simp[MEM]) >>
   gvs[update_var_def, execution_equiv_def, execution_frame_def, lookup_var_def,
       FUPDATE_EQ, FLOOKUP_UPDATE, venom_state_fupdcanon, Abbr `shadow`]

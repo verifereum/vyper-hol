@@ -341,7 +341,7 @@ Theorem ptr_paired_storage_write_prefix_normalize_static:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
+    z.po_inst.inst_opcode <> NOP /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -394,7 +394,7 @@ Theorem ptr_paired_storage_write_prefix_normalize:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
+    z.po_inst.inst_opcode <> NOP /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   rpt gen_tac >> mp_tac (SPEC_ALL ptr_paired_storage_write_prefix_normalize_static) >>

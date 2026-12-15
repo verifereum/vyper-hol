@@ -172,13 +172,18 @@ Proof
  `(checked ==> sb + LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)) <=
     LENGTH initial.vs_data_section /\ sb+32 <= LENGTH initial.vs_data_section /\
     alloca_history func initial)` by
-   (strip_tac >> fs[Once vyperABITheory.vyper_to_abi_type_def, Excl "enc_def"] >>
+   (disch_then (fn h =>
+      qpat_assum `checked ==> _ /\ alloca_history func initial`
+        (CONJUNCTS_THEN2 assume_tac assume_tac o C MATCH_MP h)) >>
+    conj_tac >- first_assum ACCEPT_TAC >>
+    reverse conj_tac >- first_assum ACCEPT_TAC >>
     `has_type (Array NONE (vyper_to_abi_type env ty)) (ListV avs)` by
       qpat_assum `abi_decoder_metadata ce env (ArrayT ty (Dynamic maxn)) _ _ _ _`
         (ACCEPT_TAC o PURE_ONCE_REWRITE_RULE [vyperABITheory.vyper_to_abi_type_def] o
          cj 4 o PURE_REWRITE_RULE [abi_decoder_metadata_def]) >>
     drule abi_decoder_array_encoding_head_bound >>
-    strip_tac >> decide_tac) >>
+    qpat_assum `sb + LENGTH (enc _ _) <= LENGTH initial.vs_data_section` mp_tac >>
+    POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
  asm "child" (drule o GEN_ALL o MATCH_MP prefix_complete_array_exit_staged_mode) >>
  disch_then drule >> disch_then drule >> disch_then drule >>
  disch_then drule >> disch_then drule >>

@@ -9,9 +9,57 @@ Ancestors
   exprSimSource valueEncodingTyping vyperContext vyperAST vyperTypeContract
   vyperTypeInvariants loweringShapeDefs ptrDiscipline
   venomState venomMemDefs compileEnv finite_map arithmetic
+  vyperTypeArgFits vyperTypeSystem valueCopyBytes exprSimMemDefs eventTopicValueProps
+
+Theorem strictly_fitted_default_bytestring[local]:
+  (!t u. arg_type_fits t u ==> t <> u /\ is_bytes_or_string_type u ==>
+     is_bytestring_type t /\ is_bytestring_type u) /\
+  (!ts us. arg_types_fit ts us ==> T)
+Proof
+  ho_match_mp_tac arg_type_fits_ind >>
+  rw[arg_type_fits_def, is_bytestring_type_def, is_bytes_or_string_type_def]
+QED
+
+Theorem grouped_default_result_type[local]:
+  (actual = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) actual ty)) /\
+  evaluate_type (get_tenv cx) actual = SOME av /\
+  evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type av v /\
+  expr_val_rel cx actual v src t /\ ptr_val_ok cx actual v src G tn t /\
+  expr_store_bound cx actual v src t ==>
+  value_has_type tv v /\ expr_val_rel cx ty v src t /\
+  ptr_val_ok cx ty v src G tn t /\ expr_store_bound cx ty v src t
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `actual = ty` >- gvs[] >>
+  gvs[type_widens_to_def] >>
+  `is_bytestring_type actual /\ is_bytestring_type ty` by
+    (drule_then MATCH_MP_TAC (cj 1 strictly_fitted_default_bytestring) >> simp[]) >>
+  `~is_word_type actual /\ ~is_word_type ty` by
+    metis_tac[bytestring_type_not_word] >>
+  `value_has_type tv v` by
+    (match_mp_tac (Q.INST [`tenv` |-> `get_tenv cx`]
+        (Q.SPECL [`actual`,`ty`,`av`,`tv`,`v`]
+          (cj 1 arg_type_fits_value_has_type))) >> simp[]) >>
+  `val_footprint av v = val_footprint tv v` by
+    (match_mp_tac (Q.SPECL [`get_tenv cx`,`actual`,`ty`,`av`,`tv`,`v`]
+       bytestring_val_footprint_eq) >> simp[]) >>
+  `val_store_size av v = val_store_size tv v` by
+    (match_mp_tac (Q.SPECL [`get_tenv cx`,`actual`,`ty`,`av`,`tv`,`v`]
+       bytestring_val_store_size_eq) >> simp[]) >>
+  `!b mem. val_in_memory av v b mem ==> val_in_memory tv v b mem` by
+    (rpt strip_tac >>
+     match_mp_tac (Q.SPECL [`get_tenv cx`,`actual`,`ty`,`av`,`tv`,`v`,`b`,`mem`]
+       bytestring_val_in_memory_transfer) >> simp[]) >>
+  simp[] >> rpt conj_tac
+  >- (qpat_x_assum `expr_val_rel _ _ _ _ _` mp_tac >>
+      simp[expr_val_rel_def] >> metis_tac[])
+  >- (qpat_x_assum `ptr_val_ok _ _ _ _ _ _ _` mp_tac >>
+      simp[ptr_val_ok_def, ptr_mem_ok_def] >> metis_tac[]) >>
+  qpat_x_assum `expr_store_bound _ _ _ _ _` mp_tac >> simp[expr_store_bound_def]
+QED
 
 Theorem grouped_keyword_omitted_store:
-  runtime_constant_expr mods e /\ expr_type e = ty /\
+  runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
   lower_value compile_expr (ce with ce_vars := FEMPTY) ty e sa = (src,mid) /\
   (if is_word_type ty then emit_void MSTORE [Var dst;src]
    else if is_bytestring_type ty then compile_store_bytestring src (Var dst)
@@ -43,24 +91,27 @@ Theorem grouped_keyword_omitted_store:
     u.vs_current_bb = last.cs_current_bb /\
     u.vs_inst_idx = LENGTH last.cs_current_insts /\ ~u.vs_halted
 Proof
-  strip_tac >>
-  `post_value_type (ce with ce_vars := FEMPTY) e = ty` by
-    (`!t fid args drv. e <> Call t (IntCall fid) args drv` by
-       (rpt strip_tac >> gvs[runtime_constant_expr_def]) >>
-     qpat_assum `expr_type e = ty` (SUBST1_TAC o SYM) >>
-     irule post_value_type_not_int_call >> first_assum ACCEPT_TAC) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `post_value_type (ce with ce_vars := FEMPTY) e = expr_type e` by
+    (irule post_value_type_not_int_call >>
+     rpt strip_tac >> gvs[runtime_constant_expr_def]) >>
   qpat_assum `expr_sim_full_post _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [expr_sim_full_post_def]) >>
   qpat_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE bool_ss [expr_post_def]) >>
-  `value_has_type tv v` by
+  `?av. evaluate_type (get_tenv cx) (expr_type e) = SOME av /\ value_has_type av v` by
     (qpat_assum `expr_result_typed env e (Value v)` mp_tac >>
-     simp_tac (srw_ss()) [expr_result_typed_def, expr_runtime_typed_def,
-       value_result_typed_def] >>
-     qpat_assum `expr_type e = ty` (pure_rewrite_tac o single) >>
-     qpat_assum `env.type_defs = get_tenv cx` (pure_rewrite_tac o single) >>
-     qpat_assum `evaluate_type (get_tenv cx) ty = SOME tv`
-       (simp_tac (srw_ss()) o single)) >>
+     qpat_assum `env.type_defs = get_tenv cx` (fn env_eq =>
+       pure_rewrite_tac [expr_result_typed_def, expr_runtime_typed_def,
+         value_result_typed_def, env_eq]) >>
+     simp[]) >>
+  `value_has_type tv v /\ expr_val_rel cx ty v src t /\ ptr_val_ok cx ty v src G1 tn1 t /\
+   expr_store_bound cx ty v src t` by
+    (match_mp_tac (Q.INST [`actual` |-> `expr_type e`, `av` |-> `av`]
+       grouped_default_result_type) >>
+     qpat_assum `post_value_type (ce with ce_vars := FEMPTY) e = expr_type e`
+       (fn ty_eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [ty_eq])) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `val_wf tv v` by metis_tac[cj 1 value_has_type_val_wf] >>
   `ci_mono sa mid` by
     metis_tac[ci_mono_lower_value_compile_expr, pairTheory.SND] >>
@@ -104,7 +155,6 @@ Proof
        (qspecl_then [`oid`,`w2n b`,`type_memory_size tv`] mp_tac) >> simp[]) >>
   drule expr_sim_full_endpoint_fields >> strip_tac >>
   `allocas_from 0 t` by simp[allocas_from_def] >>
-  qpat_assum `post_value_type _ e = ty` (RULE_ASSUM_TAC o REWRITE_RULE o single) >>
   mp_tac (Q.INST [`sa` |-> `mid`,`sb` |-> `last`,`s` |-> `t`,
     `G` |-> `G1`,`tn` |-> `tn1`,`lo` |-> `0`]
     (SPEC_ALL grouped_keyword_store_value)) >>
@@ -198,7 +248,7 @@ Proof
 QED
 
 Theorem grouped_keyword_omitted_expression:
-  runtime_constant_expr mods e /\ expr_type e = ty /\
+  runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
   body_inv tops ctx (ce with ce_vars := FEMPTY) cx /\ shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
   expr_body_pre (ce with ce_vars := FEMPTY) cx env e es /\
@@ -256,7 +306,9 @@ Proof
   `valid_horizon cx st0 H0 ee.storage_trace` by
     fs[Abbr `H0`, storage_trace_domain_def] >>
   first_assum (drule_then strip_assume_tac) >>
-  fs[expr_sim_full_hypotheses_def] >>
+  qpat_assum `expr_sim_full_hypotheses _ _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o
+     SIMP_RULE (srw_ss()) [expr_sim_full_hypotheses_def]) >>
   `fn_inst_ids_distinct fn` by metis_tac[expr_sim_full_code_fields] >>
   qpat_assum `expr_sim_full_post _ _ _ _ _ H0 _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [expr_sim_full_post_def]) >>

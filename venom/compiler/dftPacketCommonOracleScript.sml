@@ -13,6 +13,22 @@ Proof
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
+Theorem dft_packet_flat_fill_prefix:
+  ALL_DISTINCT (FLAT keys) /\
+  LIST_REL (LIST_REL (\slot w. slot = NONE \/ slot = SOME w))
+    (TAKE q slots) values ==>
+  ALL_DISTINCT (FLAT (TAKE q keys)) /\
+  LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+    (FLAT (TAKE q slots)) (FLAT values)
+Proof
+  strip_tac >> conj_tac
+  >- (`ALL_DISTINCT (FLAT (TAKE q keys) ++ FLAT (DROP q keys))` by
+        (pure_rewrite_tac[GSYM FLAT_APPEND, TAKE_DROP] >> first_assum ACCEPT_TAC) >>
+      fs[ALL_DISTINCT_APPEND]) >>
+  irule (REWRITE_RULE [transferTheory.FUN_REL_def] finite_setTheory.FLAT_relates) >>
+  simp[]
+QED
+
 Theorem dft_packet_common_oracle:
   ALL_DISTINCT (MAP FST obs) /\ ALL_DISTINCT keys /\
   LIST_REL (\key slot. slot = ALOOKUP obs key) keys slots /\

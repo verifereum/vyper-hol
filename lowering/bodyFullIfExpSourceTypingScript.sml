@@ -34,7 +34,7 @@ Proof
   strip_tac >> drule_then assume_tac ifexp_linked_pre_type_env >>
   Cases_on `post_value_type cenv e = expr_type e`
   >- (drule_all ifexp_linked_read_typed >> strip_tac >> gvs[]) >>
-  `?ty fid args drv. e = Call ty (IntCall fid) args drv` by
+  `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv` by
     metis_tac[post_value_type_not_int_call] >> gvs[] >>
   drule_then assume_tac expr_body_pre_mods_well_typed >>
   drule_then assume_tac expr_body_pre_mods_inv >>

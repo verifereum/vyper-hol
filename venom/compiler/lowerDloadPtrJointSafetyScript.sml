@@ -882,16 +882,6 @@ QED
 
 Finalise dload_normal_safety_static
 
-Theorem dload_normal_safety:
-  ^normal_safety_header_with_copied_safety
-Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
-  CONV_TAC (DEPTH_CONV BETA_CONV) >> disch_tac >>
-  match_mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV) dload_normal_safety_static) >>
-  rule_assum_tac (REWRITE_RULE [o1_run_state_ok_def]) >>
-  asm_simp_tac bool_ss []
-QED
-
 Theorem lower_dload_stage_fn_shape:
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
   o1_ctx_shape C ==> EVERY fn_shape_ok C'.ctx_functions

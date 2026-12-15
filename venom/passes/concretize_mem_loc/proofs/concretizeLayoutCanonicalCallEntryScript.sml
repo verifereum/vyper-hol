@@ -1,5 +1,6 @@
 Theory concretizeLayoutCanonicalCallEntry
-Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCanonicalDriver concretizeLayoutCallRunEntry
+Ancestors
+  ptrSafeRun[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCanonicalDriver concretizeLayoutCallRunEntry
   concretizeLayoutPairedEntry concretizeLayoutAlignedControl
   concretizeLayoutPhaseCorridor concretizeLayoutPhaseOrigin
   frameRankedTerminalCorridor concretizeStepStructure
@@ -32,10 +33,69 @@ Proof
   first_x_assum (qspec_then `0` mp_tac) >> simp[] >> metis_tac[]
 QED
 
-Theorem lookup_function_fn_name[local]:
-  !name fns fn. lookup_function name fns = SOME fn ==> fn.fn_name = name
+Theorem layout_selected_invoke_not_entry:
+  callee_first names C.ctx_functions /\
+  joint_trace vs0 C q0 es qs qend /\
+  es = MAP FST path /\ qs = MAP SND path /\
+  selected_segment C q0 path n q w qe /\
+  decoration_at caller i s q /\ i.inst_opcode = INVOKE /\
+  decode_invoke i = SOME (name,ops) ==>
+  C.ctx_entry <> SOME name
 Proof
-  Induct_on `fns` >> rw[lookup_function_def, FIND_thm]
+  strip_tac >>
+  `!K f ivk u nm operands order.
+     callee_first order K.ctx_functions /\ MEM f K.ctx_functions /\
+     active_inst f ivk u /\ ivk.inst_opcode = INVOKE /\
+     decode_invoke ivk = SOME (nm,operands) ==>
+     list_precedes nm f.fn_name order` by
+    (rpt strip_tac >>
+     `MEM ivk (fn_insts f)` by
+       (fs[contextCodegenRelTheory.active_inst_def, venomInstTheory.fn_insts_def,
+           o1PassContractTheory.fn_insts_blocks_MEM] >> metis_tac[listTheory.MEM_EL]) >>
+     `MEM nm (fn_invoke_targets f)` by
+       (gvs[venomExecSemanticsTheory.decode_invoke_def, AllCaseEqs(),
+            venomFnScheduleRunnerTheory.fn_invoke_targets_def,
+            fcgDefsTheory.fcg_scan_function_def, fcgBridgeTheory.mem_get_invoke_targets] >>
+        metis_tac[]) >>
+     fs[o1PassContractTheory.callee_first_def]) >>
+  `!x y z. list_precedes x y names /\ list_precedes y z names ==>
+    list_precedes x z names` by
+    (simp[fcgDefsTheory.list_precedes_iff] >> rpt strip_tac >> gvs[] >>
+     metis_tac[arithmeticTheory.LESS_TRANS]) >>
+  (* Every reachable caller is the entry or precedes it in the call order. *)
+  `!v K stk PG G tn f inv u.
+     frame_reachable v K stk PG G tn f inv u ==>
+     !entry. callee_first names K.ctx_functions /\ K.ctx_entry = SOME entry ==>
+       EVERY (\g. MEM g K.ctx_functions /\
+         (g.fn_name = entry \/ list_precedes g.fn_name entry names))
+         (f::MAP (\c. c.cf_fn) stk)` by
+    (ho_match_mp_tac ptrDisciplineTheory.frame_reachable_ind >> rpt conj_tac
+     >- (rpt strip_tac >> gvs[] >>
+         metis_tac[venomInstTheory.lookup_function_MEM,
+                   ctxLookupAgreeHelpersTheory.lookup_function_selected_name])
+     >- metis_tac[]
+     >- metis_tac[]
+     >- (rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+         first_x_assum drule >> strip_tac >> gvs[] >>
+         metis_tac[venomInstTheory.lookup_function_MEM,
+                   ctxLookupAgreeHelpersTheory.lookup_function_selected_name])
+     >> rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+     first_x_assum drule >> simp[]) >>
+  strip_tac >>
+  `joint_config_reachable vs0 C q` by
+    (drule frameSelectedDecorationTheory.selected_segment_indices >> simp[] >> strip_tac >>
+     drule frameJointTraceTheory.joint_trace_reachable_at >>
+     disch_then (qspec_then `n` mp_tac) >> simp[]) >>
+  Cases_on `q` >> gvs[decoration_at_def, frameJointTransitionTheory.joint_config_reachable_def] >>
+  drule frameOriginHistoryTheory.joint_origin_history_erasure >>
+  disch_then (assume_tac o MATCH_MP frameOriginReachableTheory.origin_frame_erasure) >>
+  `MEM caller C.ctx_functions /\
+   (caller.fn_name = name \/ list_precedes caller.fn_name name names)` by
+    (first_x_assum drule >> disch_then (qspec_then `name` mp_tac) >> simp[]) >>
+  `list_precedes name caller.fn_name names` by metis_tac[] >>
+  `list_precedes name name names` by metis_tac[] >>
+  qpat_x_assum `list_precedes name name names` mp_tac >>
+  simp[fcgDefsTheory.list_precedes_iff] >> rpt strip_tac >> gvs[]
 QED
 
 Theorem layout_canonical_call_entry:
@@ -100,7 +160,7 @@ Proof
     (qpat_x_assum `joint_config_reachable _ _ _` mp_tac >>
      asm_rewrite_tac[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `MEM caller C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `MEM caller C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `MEM fn C.ctx_functions` by metis_tac[lookup_function_MEM] >>
   `o1_fn_shape C caller /\ o1_fn_shape C fn /\ fn.fn_eom = NONE` by
     fs[o1_ctx_shape_def, EVERY_MEM] >>
@@ -116,7 +176,8 @@ Proof
   `taint_ok caller tn i s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   `MEM i (fn_insts caller)` by
     (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>
-  `fn.fn_name = name` by metis_tac[lookup_function_fn_name] >>
+  `fn.fn_name = name` by
+    metis_tac[ctxLookupAgreeHelpersTheory.lookup_function_selected_name] >>
   (* Invert the scheduled step itself to keep the entry selector of its
      observed context. The walk view alone does not constrain that field. *)
   `?out layout ctx. lookup_function name C'.ctx_functions = SOME out /\

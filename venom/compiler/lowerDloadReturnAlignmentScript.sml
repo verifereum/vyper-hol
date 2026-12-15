@@ -150,30 +150,6 @@ Proof
   drule ld_guard_non_revert >> gvs[in_revert_forward_def]
 QED
 
-Theorem ld_point_alignment:
-  ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
-  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t ==>
-  ?PG G tn inst s t0 A frames N X p h.
-    ld_sync lo P C vs0 stk PG G tn fn inst s t0 A frames N /\
-    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-      vs0 C stk PG G tn fn inst s /\
-    ^ld_probe_stable lo P Sigma names fs f0 A0 A frames /\
-    fn' = ld_image (HD frames) /\
-    ld_envelope (HD frames).lf_supply fn s s.vs_inst_idx X p /\
-    ld_prefix C' fn' X p h t0 t /\
-    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
-    ld_return_cont C fn cs s /\
-    ir_supply_covers_fn (HD frames).lf_supply fn /\
-    active_inst fn inst s /\
-    h < LENGTH X /\ t0.vs_inst_idx = p /\ t.vs_inst_idx = p+h /\
-    active_inst fn' (EL h X) t /\
-    get_instruction bb t.vs_inst_idx = SOME (EL h X)
-Proof
-  strip_tac >> irule ld_point_alignment_static >>
-  goal_assum (drule_at Any) >>
-  gvs[o1_run_state_ok_def]
-QED
-
 Triviality ld_sync_reloc_values:
   probe = (f.lf_tgt with vs_vars := DRESTRICT f.lf_tgt.vs_vars (set (fn_ir_vars f.lf_fn))) /\
   ld_vars P A f /\ f.lf_tv = tn.t_var /\
@@ -312,8 +288,9 @@ Proof
   `execution_equiv (COMPL (set (fn_ir_vars fn))) probe t /\ probe.vs_inst_idx = s.vs_inst_idx` by
     simp[Abbr `probe`, stateEquivTheory.execution_equiv_def, venomStateTheory.lookup_var_def, finite_mapTheory.FLOOKUP_DRESTRICT] >>
   simp[] >>
-  qpat_x_assum `decode_stop G tn fn s` mp_tac >>
-  pure_rewrite_tac [decode_stop_def, decode_prefix_reloc_ok_def] >> strip_tac >>
+  drule_all decodeStopReachTheory.decode_stop_at_block >>
+  disch_then (mp_tac o CONJUNCT2) >>
+  pure_rewrite_tac[decode_prefix_reloc_ok_def] >> strip_tac >>
   `bb' = bb` by metis_tac[optionTheory.SOME_11] >>
   qpat_x_assum `bb' = bb` SUBST_ALL_TAC >>
   qpat_x_assum `!reloc t. _` (qspecl_then [`reloc`,`probe`] mp_tac) >>
@@ -374,20 +351,12 @@ Proof
   qexistsl_tac [`bb with bb_instructions := is`, `supply`,`v`,`pre`,`w`] >>
   pure_rewrite_tac [basic_block_accfupds, combinTheory.K_THM] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  rpt gen_tac >> disch_then strip_assume_tac >>
-  `MEM (EL i bb.bb_instructions) (fn_insts fn)` by
-    (simp[fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >> qexists_tac `bb` >>
-     simp[EL_MEM] >> metis_tac[EL_MEM]) >>
-  `MEM x (fn_ir_vars fn)` by metis_tac[lowerDloadPtrStaticTheory.fn_ir_vars_operand] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  `MEM x u.irs_used_vars` by
-    (qpat_assum `ir_supply_covers_fn u fn` mp_tac >>
-     simp[NoAsms, venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
-          venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM] >> metis_tac[]) >>
-  mp_tac (Q.INST [`bs` |-> `TAKE bi fn.fn_blocks`, `w` |-> `x`]
-    (Q.SPECL [`u`,`pre_blocks`,`supply`]
-      lowerDloadConfiguredOriginsTheory.lower_dload_blocks_supply_used_vars_mono)) >>
-  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC
+  rpt gen_tac >> strip_tac >>
+  `bb = EL bi fn.fn_blocks` by metis_tac[] >>
+  mp_tac (Q.INST [`v` |-> `supply`, `u` |-> `u`, `pre` |-> `pre_blocks`]
+    lowerDloadSafetyLocationsTheory.ld_block_supply_operands) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem ld_sync_decode_abort_prefix:

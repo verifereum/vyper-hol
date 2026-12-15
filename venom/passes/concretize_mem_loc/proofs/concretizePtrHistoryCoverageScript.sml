@@ -6,7 +6,7 @@ Ancestors
   concretizePtrPairedPrefix concretizePtrStructuralTranscript
   concretizePtrStructuralTrace concretizeDecodeSuffix contextCodegenRel venomExecSemantics
   venomState venomInst venomInstProps venomExecProofs stepWriteFootprintForward
-  memSafeRun list rich_list finite_map arithmetic
+  list finite_map arithmetic
 
 Theorem ptr_paired_history_forwarding_transport:
   EVERY fn_inst_wf C.ctx_functions /\
@@ -139,9 +139,6 @@ Theorem ptr_paired_prefix_source_while:
 Proof
   strip_tac >>
   drule ptr_paired_prefix_memory >> strip_tac >>
-  drule ptr_paired_memory_departures >> strip_tac >>
-  `EVERY (\x. ~decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT h)` by
-    (qpat_assum `MAP _ done = FRONT h` (SUBST1_TAC o SYM) >> simp[EVERY_MAP]) >>
   drule_all ptr_paired_memory_source_while >> simp[]
 QED
 
@@ -167,7 +164,7 @@ Theorem ptr_paired_history_coverage_safe:
       h a ht at done tokens registry births PT TG saved entries H calls ws /\
     EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                            (EL n h).po_fn (EL n h).po_state) done /\
-    a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
+    a.po_inst.inst_opcode <> NOP /\
     at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
     ~in_revert_forward a.po_fn a.po_state /\
     frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
@@ -180,7 +177,7 @@ Theorem ptr_paired_history_coverage_safe:
         (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
         tokens' registry' births' PT' TG' saved' entries'
         (H ++ snapshots) calls' ws' /\
-      z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
+      z.po_inst.inst_opcode <> NOP /\
       zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst) ==>
   !ht at. ptr_chrono_history vs Ct ht at ==>
     (?h a done tokens registry births PT TG saved entries H calls ws.
@@ -191,7 +188,7 @@ Theorem ptr_paired_history_coverage_safe:
                              (EL n h).po_fn (EL n h).po_state) done /\
       frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
         vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
-      a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
+      a.po_inst.inst_opcode <> NOP /\
       at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
     (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
       revert_forward_pair bb i j /\
@@ -231,13 +228,6 @@ Proof
       >- (disj2_tac >> disj1_tac >>
           `EVERY fn_inst_wf C.ctx_functions` by
             (fs[EVERY_MEM] >> metis_tac[]) >>
-          `a.po_inst.inst_opcode <> NOP` by
-            (drule ptr_paired_prefix_endpoint >> strip_tac >>
-             fs[concretizePtrPairedFieldsTheory.ptr_paired_cursor_def, in_revert_forward_def] >>
-             `get_instruction bb a.po_state.vs_inst_idx = SOME a.po_inst` by
-               gvs[get_instruction_def,
-                   concretizePtrPrefixLedgerTheory.ptr_ledger_block_alignment_def, LENGTH_COUNT_LIST] >>
-             drule_all revert_forward_at_opcode >> strip_tac >> gvs[]) >>
           drule_all ptr_paired_history_forwarding_transport >> strip_tac >>
           metis_tac[ptr_paired_history_window_step]) >>
       Cases_on `decode_stop a.po_prov a.po_taint a.po_fn a.po_state`
@@ -312,7 +302,7 @@ Theorem ptr_paired_history_coverage:
       h a ht at done tokens registry births PT TG saved entries H calls ws /\
     EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
                            (EL n h).po_fn (EL n h).po_state) done /\
-    a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
+    a.po_inst.inst_opcode <> NOP /\
     at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
     ~in_revert_forward a.po_fn a.po_state /\
     frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
@@ -325,7 +315,7 @@ Theorem ptr_paired_history_coverage:
         (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
         tokens' registry' births' PT' TG' saved' entries'
         (H ++ snapshots) calls' ws' /\
-      z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
+      z.po_inst.inst_opcode <> NOP /\
       zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst) ==>
   !ht at. ptr_chrono_history vs Ct ht at ==>
     (?h a done tokens registry births PT TG saved entries H calls ws.
@@ -335,7 +325,7 @@ Theorem ptr_paired_history_coverage:
                              (EL n h).po_fn (EL n h).po_state) done /\
       frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
         vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
-      a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
+      a.po_inst.inst_opcode <> NOP /\
       at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
     (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
       revert_forward_pair bb i j /\

@@ -11,11 +11,11 @@ Theorem bool_chain_pushed_locked_run_compiled:
   (!c ys. LENGTH (remcode c) < rank /\
      (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
         EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-          (vyperTypeCallGraph$int_calls_stmts ys) /\
+          (vyperTypeCallGraph$int_calls_stmts_when T ys) /\
         stmts_loop_calls_ok [(NONE,ts)] ys) ==>
       body_stmts_prefix_ok c ys) /\
   EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-    (vyperTypeCallGraph$int_calls_stmts compiled) /\
+    (vyperTypeCallGraph$int_calls_stmts_when T compiled) /\
   MEM (FunctionDecl Internal mut nr raw name args ds ret ss) tops /\
   compiled = subst_consts_stmts (module_consts_env tops []) ss /\
   body_inv tops ctx ce pushed /\
@@ -57,11 +57,11 @@ Theorem bool_chain_pushed_locked_run:
   (!c ys. LENGTH (remcode c) < rank /\
      (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
         EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-          (vyperTypeCallGraph$int_calls_stmts ys) /\
+          (vyperTypeCallGraph$int_calls_stmts_when T ys) /\
         stmts_loop_calls_ok [(NONE,ts)] ys) ==>
       body_stmts_prefix_ok c ys) /\
   EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-    (vyperTypeCallGraph$int_calls_stmts compiled) /\
+    (vyperTypeCallGraph$int_calls_stmts_when T compiled) /\
   MEM (FunctionDecl Internal mut nr raw name args ds ret ss) tops /\
   compiled = subst_consts_stmts (module_consts_env tops []) ss /\
   body_inv tops ctx ce pushed /\

@@ -2014,10 +2014,7 @@ Proof
      gvs[taint_ok_def] >> metis_tac[]) >>
   `!ops. (!op. MEM op ops ==> MEM op inst.inst_operands) ==>
          eval_operands ops s = eval_operands ops t` by
-    (Induct >> simp[eval_operands_def] >> rpt strip_tac >>
-     `eval_operand h s = eval_operand h t` by metis_tac[MEM] >>
-     `eval_operands ops s = eval_operands ops t` by
-       (first_x_assum irule >> metis_tac[MEM]) >> simp[]) >>
+    (rpt strip_tac >> irule eval_operands_agree >> metis_tac[]) >>
   `s.vs_call_ctx = t.vs_call_ctx` by metis_tac[taint_agree_call_ctx] >>
   gvs[step_inst_base_opcode_eqs, AllCaseEqs()] >>
   Cases_on `REVERSE rest` >> gvs[] >> rename1 `REVERSE rest = p::rr` >>

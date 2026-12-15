@@ -3,7 +3,7 @@ Theory s1PrefixProps
 Ancestors
   s1PrefixDefs fragGasOriginPtr fragGasOriginEvents fragGasOrigin fragGasPath fragGasPathPtr
   fragExec gasEvents gasEventsFuel gasSummary gasOutcomeFull
-  ptrSafeRun memSafeRun fragGasFocus venomExecSemantics venomExecProofs
+  ptrSafeRun memSafeRun fragGasFocus decodeAbortBlock[qualified] decodeStopReach[qualified] venomExecSemantics venomExecProofs
   venomInstProofs venomInst venomState e2eRequestCutDefs extCallOracle
   vyperState vyperCallOutcome vyperCallOutcomeProps vyperCallOutcomeFrame
   vyperMachineFrame vyperStatePreservation vyperInterpreter vyperCreate
@@ -121,29 +121,6 @@ Proof
   drule_all revert_forward_at_opcode >> simp[]
 QED
 
-Triviality decode_prefix_no_events:
-  !n s. n = LENGTH bb.bb_instructions - s.vs_inst_idx /\
-    decode_abort_prefix_at bb s ==> gas_events_block fuel ctx owner bb s = []
-Proof
-  completeInduct_on `n` >> rpt gen_tac >> strip_tac >>
-  Cases_on `get_instruction bb s.vs_inst_idx`
-  >- simp[Once gas_events_block_def] >>
-  rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
-  drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
-  simp[Once gas_events_block_def, gas_events_step_def] >>
-  Cases_on `step_inst fuel ctx inst s` >> simp[] >>
-  rename1 `step_inst fuel ctx inst s = OK post` >>
-  `decode_abort_prefix_at bb (post with vs_inst_idx := SUC s.vs_inst_idx)` by
-    (qpat_assum `!fuel ctx t. step_inst fuel ctx inst s = OK t ==> _`
-       (qspecl_then [`fuel`,`ctx`,`post`] mp_tac) >> simp[]) >>
-  `LENGTH bb.bb_instructions - SUC s.vs_inst_idx < n` by
-    fs[get_instruction_def] >>
-  qpat_x_assum `!m. m < _ ==> _`
-    (qspec_then `LENGTH bb.bb_instructions - SUC s.vs_inst_idx` mp_tac) >>
-  simp[] >> disch_then (qspec_then `post with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
-  simp[]
-QED
-
 Theorem checked_run_focus:
   (!D lo fuel ctx func PG G tn inst s.
      ~s.vs_halted /\ ptr_safe_step D lo fuel ctx func PG G tn inst s /\
@@ -230,12 +207,10 @@ QED
 Resume checked_run_focus[block]:
   rpt gen_tac >> strip_tac >> strip_tac >>
   Cases_on `decode_stop G tn func s`
-  >- (`?post. exec_block fuel ctx bb s = Abort Revert_abort post` by
-        metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
-      `decode_abort_prefix_at bb s` by
-        gvs[ptrDisciplineTheory.decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
-      `gas_events_block fuel ctx func.fn_name bb s = []` by
-        (irule decode_prefix_no_events >> simp[]) >>
+  >- (`?post. exec_block fuel ctx bb s = Abort Revert_abort post /\
+               gas_events_block fuel ctx func.fn_name bb s = []` by
+        metis_tac[decodeStopReachTheory.decode_stop_at_block,
+          decodeAbortBlockTheory.decode_abort_block_observations] >>
       simp[] >>
       qexists_tac `(func,PG,G,tn,s)` >> simp[gas_origin_ptr_focus_nil]) >>
   Cases_on `get_instruction bb s.vs_inst_idx`

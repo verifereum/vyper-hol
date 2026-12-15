@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaGhostHistory
 Ancestors
+  ptrSafeRun[qualified]
   concretizePtrDallocaRuntimeHistory concretizePtrDallocaMemorySteps
   concretizePtrDallocaActualWrites concretizeStepStructure
   opcodeClass callLayoutDefs venomExecProofs
@@ -322,8 +323,99 @@ Proof
        Cases_on `r = q` >- gvs[] >>
        `q < r` by decide_tac >>
        `EL q done < EL r done` by metis_tac[] >> decide_tac) >>
-    `n < LENGTH h - 1` by decide_tac >>
-    drule ptr_structural_trace_departures >> strip_tac >> fs[rich_listTheory.MEM_COUNT_LIST]) >>
+    `(EL n h).po_inst.inst_opcode = NOP` by
+      (drule ptr_structural_trace_unmatched_nop >>
+       disch_then (qspec_then `n` mp_tac) >> simp[] >> decide_tac) >>
+    `active_inst (EL n h).po_fn (EL n h).po_inst (EL n h).po_state` by
+      (qpat_assum `ptr_chrono_step C (EL n h) (EL (SUC n) h)` mp_tac >>
+       POP_ASSUM_LIST (K ALL_TAC) >>
+       simp[Once ptr_chrono_step_cases] >> rpt strip_tac >>
+       gvs[ptr_observe_def]) >>
+    `MEM (EL n h).po_fn C.ctx_functions /\
+     MEM (EL n h).po_inst (fn_insts (EL n h).po_fn)` by
+      (conj_tac
+       >- (qpat_assum `ptr_chrono_history vs C h endpoint`
+             (mp_tac o MATCH_MP ptr_chrono_history_reachable) >>
+           simp[EVERY_EL] >> strip_tac >>
+           `ptr_observation_reachable vs C (EL n h)` by
+             (first_x_assum irule >> decide_tac) >>
+           fs[ptr_observation_reachable_def] >>
+           drule ptrSafeRunTheory.frame_reachable_functions_member >> simp[]) >>
+       fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
+       metis_tac[MEM_EL]) >>
+    `(EL n h).po_inst.inst_outputs = []` by
+      (drule o1_ctx_shape_instructions_wf >>
+       simp[EVERY_MEM] >> strip_tac >>
+       `inst_wf (EL n h).po_inst` by metis_tac[] >>
+       qpat_x_assum `inst_wf (EL n h).po_inst` mp_tac >>
+       qpat_assum `(EL n h).po_inst.inst_opcode = NOP`
+         (fn th => simp[inst_wf_def, th])) >>
+    drule_all ptr_tagged_chrono_step_nop >> strip_tac >>
+    drule_all ptr_dalloca_nop_observation >> strip_tac >>
+    `ptr_dalloca_ghost_sample lo (dyn_floor C vs) FEMPTY snapshot2
+      (\token aid. F) (EL (SUC n) h) (EL q ht)` by
+      (mp_tac (Q.INST [`a` |-> `EL n h`, `b` |-> `EL (SUC n) h`,
+        `at` |-> `EL q ht`, `births` |-> `snapshot2`,
+        `registry` |-> `FEMPTY : (num,ptr_ledger_activation) fmap`,
+        `live` |-> `\token aid. F`, `dyn` |-> `dyn_floor C vs`]
+        ptr_dalloca_nop_ghost_sample) >>
+       (impl_tac >- asm_rewrite_tac[]) >>
+       disch_then (fn th => MATCH_MP_TAC (iffLR th)) >>
+       first_assum ACCEPT_TAC) >>
+    `ptr_dalloca_ghost_sample lo (dyn_floor C vs) FEMPTY nextsnapshot2
+      (\token aid. F) (EL (SUC n) h) (EL q ht)` by
+      (qpat_assum `ptr_dalloca_ghost_sample lo (dyn_floor C vs) FEMPTY snapshot2
+         (\token aid. F) (EL (SUC n) h) (EL q ht)` mp_tac >>
+       POP_ASSUM_LIST (K ALL_TAC) >>
+       simp[ptr_dalloca_ghost_sample_def, ptr_dalloca_ghost_compare_def] >>
+       strip_tac >> first_assum ACCEPT_TAC) >>
+    `q = 0 \/ EL (q-1) done < SUC n` by decide_tac >>
+    `SUC n <= EL q (done ++ [LENGTH h - 1])` by
+      (qpat_assum `SUC n < LENGTH h` mp_tac >>
+       qpat_assum `q <= LENGTH done` mp_tac >>
+       qpat_assum `q = LENGTH done \/ n < EL q done` mp_tac >>
+       POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
+       Cases_on `q = LENGTH done` >> fs[EL_APPEND_EQN] >> decide_tac) >>
+    qpat_assum `!r. r <= LENGTH done /\ _ ==> _`
+      (qspec_then `q` mp_tac) >>
+    (impl_tac >- asm_rewrite_tac[]) >>
+    disch_then (qspecl_then [`nextsnapshot0`,`nextsnapshot1`,`nextsnapshot2`,
+      `nextsnapshot3`,`nextsnapshot4`,`nextsnapshot5`,`nextsnapshot6`] mp_tac) >>
+    (impl_tac >- fs[]) >> disch_tac >>
+    map_every qx_gen_tac [`post_ts`,`post_rw`,`post_births`,`post_PT`,
+      `post_TG`,`post_saved`,`post_entries`] >>
+    qpat_assum `EL (SUC n) H = (nextsnapshot0,nextsnapshot1,nextsnapshot2,
+      nextsnapshot3,nextsnapshot4,nextsnapshot5,nextsnapshot6)`
+      (fn th => rewrite_tac[th, pairTheory.PAIR_EQ]) >>
+    disch_then (map_every SUBST_ALL_TAC o map SYM o CONJUNCTS) >>
+    qpat_assum `LIST_REL _ (ZIP (snapshot5,(EL n h).po_stack))
+      (EL q ht).po_stack` mp_tac >>
+    qpat_assum `!u tok id rb sz pos ix.
+      ~in_revert_forward (EL (SUC n) h).po_fn (EL (SUC n) h).po_state /\ _ ==> _`
+      mp_tac >>
+    qpat_assum `ptr_dalloca_ghost_sample lo (dyn_floor C vs) FEMPTY nextsnapshot2
+      (\token aid. F) (EL (SUC n) h) (EL q ht)` mp_tac >>
+    qpat_assum `!v site. FLOOKUP (EL q ht).po_prov v = SOME site ==> _` mp_tac >>
+    qpat_assum `!v site. FLOOKUP snapshot4 v = NONE /\ _ ==> _` mp_tac >>
+    qpat_assum `!k site. k < LENGTH (EL n h).po_params ==> _` mp_tac >>
+    qpat_assum `LENGTH snapshot3 = LENGTH (EL n h).po_params` mp_tac >>
+    qpat_assum `LENGTH (EL n h).po_params = LENGTH (EL q ht).po_params` mp_tac >>
+    qpat_assum `LENGTH snapshot5 = LENGTH (EL n h).po_stack` mp_tac >>
+    qpat_assum `nextsnapshot3 = snapshot3` mp_tac >>
+    qpat_assum `nextsnapshot4 = snapshot4` mp_tac >>
+    qpat_assum `nextsnapshot5 = snapshot5` mp_tac >>
+    qpat_assum `(EL (SUC n) h).po_params = (EL n h).po_params` mp_tac >>
+    qpat_assum `(EL (SUC n) h).po_prov = (EL n h).po_prov` mp_tac >>
+    qpat_assum `(EL (SUC n) h).po_taint = (EL n h).po_taint` mp_tac >>
+    qpat_assum `(EL (SUC n) h).po_stack = (EL n h).po_stack` mp_tac >>
+    qpat_assum `(EL (SUC n) h).po_state = _` mp_tac >>
+    POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >> gvs[] >>
+    map_every qx_gen_tac [`owned_v`,`owned_token`,`owned_id`,`owned_base`,
+      `owned_size`,`owned_pos`,`owned_ix`] >>
+    qpat_assum `!u tok id rb sz pos ix. _`
+      (qspecl_then [`owned_v`,`owned_token`,`owned_id`,`owned_base`,
+        `owned_size`,`owned_pos`,`owned_ix`] mp_tac) >> simp[ADD_COMM])
+  >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `SUC q < LENGTH ht` by fs[ptr_paired_samples_def, ptr_sample_list_def] >>
   `ptr_chrono_step C' (EL q ht) (EL (SUC q) ht)` by
@@ -337,7 +429,7 @@ Proof
   `SUC q <= LENGTH done` by decide_tac >>
   `EL q done < SUC n` by simp[] >>
   `SUC n <= EL (SUC q) (done ++ [LENGTH h - 1])` by
-    (drule ptr_structural_trace_departure_successor >>
+    (drule ptr_structural_trace_nop_interval >>
      disch_then (qspec_then `q` mp_tac) >> simp[]) >>
   qpat_assum `!r. r <= LENGTH done /\ _ ==> _`
     (qspec_then `SUC q` mp_tac) >>
@@ -804,4 +896,87 @@ Proof
   rpt gen_tac >> mp_tac (SPEC_ALL ptr_dalloca_ghost_history_static) >>
   pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
   tautLib.TAUT_TAC
+QED
+
+Theorem ptr_dalloca_ghost_history_endpoint:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\
+  o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
+  callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
+  EVERY fn_defs_reach_uses C.ctx_functions /\
+  max_live_eom C' = SOME eom /\
+  (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
+  EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done ==>
+  ptr_dalloca_ghost_sample lo (dyn_floor C vs) FEMPTY births
+    (\token aid. F) a at /\
+  (!v site. FLOOKUP at.po_prov v = SOME site ==> FLOOKUP TG v = NONE) /\
+  (!v site. FLOOKUP TG v = NONE /\ FLOOKUP a.po_prov v = SOME site ==>
+    FLOOKUP at.po_prov v = SOME site) /\
+  (!v token aid base size pos ix.
+    ~in_revert_forward a.po_fn a.po_state /\
+    ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
+    a.po_inst.inst_opcode <> ASSIGN /\
+    MEM (Var v) a.po_inst.inst_operands /\
+    (inst_read_op a.po_inst = SOME (Var v) \/ a.po_inst.inst_opcode = INVOKE) /\
+    FLOOKUP TG v = SOME (token,aid) /\
+    FLOOKUP a.po_prov v = SOME (base,size) /\
+    FLOOKUP births (token,aid) = SOME (base,size) /\
+    FLOOKUP positions (Allocation aid) = SOME (pos,size) /\ ix < size ==>
+    pos+ix IN at.po_taint.t_mem ==> base+ix IN a.po_taint.t_mem)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule ptr_paired_prefix_transcript >> strip_tac >>
+  drule ptr_paired_prefix_samples >>
+  disch_then (strip_assume_tac o
+    REWRITE_RULE[ptr_paired_samples_def, ptr_sample_list_def]) >>
+  drule ptr_structural_transcript_endpoint >> strip_tac >>
+  drule ptr_structural_transcript_erasure >> strip_tac >>
+  drule ptr_structural_trace_source >> strip_tac >>
+  drule ptr_structural_trace_target >> strip_tac >>
+  drule ptr_structural_trace_embedding >> strip_tac >>
+  `h <> [] /\ LAST h = a` by
+    (qpat_assum `ptr_chrono_history vs C h a`
+       (mp_tac o MATCH_MP ptr_chrono_history_end) >> simp[]) >>
+  `ht <> [] /\ LAST ht = at` by
+    (qpat_assum `ptr_chrono_history vs C' ht at`
+       (mp_tac o MATCH_MP ptr_chrono_history_end) >> simp[]) >>
+  `H <> []` by (strip_tac >> gvs[]) >>
+  `LENGTH h-1 < LENGTH h /\ LENGTH ht-1 = LENGTH done /\
+   LENGTH H-1 = LENGTH h-1` by decide_tac >>
+  `EL (LENGTH done) ht = at /\ EL (LENGTH h-1) h = a /\
+   EL (LENGTH h-1) H = (tokens,registry,births,PT,TG,saved,entries)` by
+    (qpat_x_assum `LAST ht = at` mp_tac >>
+     qpat_x_assum `LAST h = a` mp_tac >>
+     qpat_x_assum `LAST H = (tokens,registry,births,PT,TG,saved,entries)` mp_tac >>
+     simp[LAST_EL, PRE_SUB1]) >>
+  Q.SUBGOAL_THEN
+    `LENGTH done = 0 \/ EL (LENGTH done-1) done < LENGTH h-1` ASSUME_TAC
+  >- (Cases_on `LENGTH done = 0` >- fs[] >>
+     `LENGTH done-1 < LENGTH done` by decide_tac >>
+     qpat_assum `ptr_event_embedding h ht (done ++ [LENGTH h-1])`
+       (mp_tac o List.last o CONJUNCTS o
+          REWRITE_RULE[ptr_event_embedding_def]) >>
+     disch_then (qspecl_then [`LENGTH done-1`,`LENGTH done`] mp_tac) >>
+     simp[EL_APPEND_EQN]) >>
+  `LENGTH h-1 <= EL (LENGTH done) (done ++ [LENGTH h-1])` by
+    simp[EL_APPEND_EQN] >>
+  mp_tac (Q.INST [`endpoint` |-> `a`] ptr_dalloca_ghost_history_static) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qspecl_then [`LENGTH h-1`,`LENGTH done`] mp_tac) >>
+  (impl_tac >- fs[]) >>
+  disch_then (qspecl_then [`tokens`,`registry`,`births`,`PT`,`TG`,`saved`,`entries`]
+    mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  qpat_assum `EL (LENGTH h-1) h = a` (fn source_end =>
+    qpat_assum `EL (LENGTH done) ht = at` (fn target_end =>
+      disch_then (map_every assume_tac o CONJUNCTS o
+        REWRITE_RULE[source_end,target_end]))) >>
+  asm_rewrite_tac[]
 QED

@@ -4,7 +4,7 @@
  * Inlines small internal functions at their call sites. Copies callee's
  * basic blocks into the caller, binds parameters, and rewires control flow.
  *
- * Source: vyper/venom/passes/function_inliner.py at VYPER_PIN (577d2534).
+ * Originally ported from vyper/venom/passes/function_inliner.py at 577d2534.
  *
  * TOP-LEVEL:
  *   clone_function              — clone function with prefixed labels/vars

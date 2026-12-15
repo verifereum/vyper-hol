@@ -21,6 +21,45 @@ Proof
   >> gvs[]
 QED
 
+Triviality vv_post_mods_erase_refs:
+  vv_post_mods H ctx func cenv cx e es sa sb s0 ee raw (LocatedValue ty p) s <=>
+  vv_post_mods H ctx func cenv cx e es sa sb s0 ee raw
+    (LocatedValue ty (p with ptr_refs := [])) s /\
+  (p.ptr_location = LocMemory ==> EVERY (\op. IS_SOME (eval_operand op s)) p.ptr_refs)
+Proof
+  Cases_on `raw` >>
+  simp[vv_post_mods_def, vv_holds_mods_def, vv_place_ptr_mods_def,
+       loweringPostsTheory.vv_holds_def, loweringPostsTheory.vv_at_def,
+       loweringPostsTheory.vv_own_def, loweringPostsTheory.vv_place_ptr_def,
+       AC CONJ_ASSOC CONJ_COMM] >>
+  Cases_on `p'` >>
+  simp[vv_place_ptr_mods_def, loweringPostsTheory.vv_place_ptr_def]
+QED
+
+Triviality tuple_add_vv_post_mods:
+  vv_post_mods H ctx func ce cx e es sa sm s0 ee raw vv s /\
+  local_ptrs_reserved ce sa /\ sm.cs_next_id <= sn.cs_next_id /\
+  t = (update_var x w s) with vs_inst_idx := n /\
+  (!y. not_fresh_at sa y ==> lookup_var y t = lookup_var y s) /\
+  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s ==>
+  vv_post_mods H ctx func ce cx e es sa sn s0 ee raw vv t
+Proof
+  strip_tac >> Cases_on `vv`
+  >- (irule make_slot_vv_readonly_post_mods >> simp[vv_refs_def] >>
+      qexistsl_tac [`s`, `sm`] >> simp[update_var_def]) >>
+  qhdtm_x_assum `vv_post_mods`
+    (strip_assume_tac o ONCE_REWRITE_RULE [vv_post_mods_erase_refs]) >>
+  once_rewrite_tac[vv_post_mods_erase_refs] >> conj_tac
+  >- (irule make_slot_vv_readonly_post_mods >>
+      simp[vv_refs_def, vv_operand_def] >> qexistsl_tac [`s`, `sm`] >>
+      Cases_on `p.ptr_operand` >>
+      gvs[update_var_def, vv_operand_def, eval_operand_def, lookup_var_def]) >>
+  simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
+  `IS_SOME (eval_operand op s)` by fs[listTheory.EVERY_MEM] >>
+  Cases_on `op` >> gvs[eval_operand_def, update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
+  rw[]
+QED
+
 Theorem tuple_subscript_add_endpoint_mods:
   compile_expr cenv ty obj sa = (bvv,sm) /\
   off = tuple_offset cenv tys (vv_loc bvv) k /\
@@ -123,8 +162,11 @@ Resume tuple_subscript_add_endpoint_mods[assemble]:
   >> gen_tac >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
   conj_tac
-  >- (irule make_slot_vv_readonly_post_mods >> simp[] >> qexistsl [`s`,`sm`] >>
-      simp[Abbr `t`, Abbr `u`, update_var_def])
+  >- (mp_tac (tuple_add_vv_post_mods |> INST_TYPE [alpha |-> ``:256``] |> Q.INST
+       [`ce` |-> `cenv`, `s` |-> `s`, `sm` |-> `sm`, `t` |-> `t`, `sn` |-> `sb`,
+        `vv` |-> `bvv`, `e` |-> `obj`, `raw` |-> `raw`, `w` |-> `w + n2w off`,
+        `x` |-> `STRING #"%" (toString sm.cs_next_var)`, `n` |-> `SUC s.vs_inst_idx`]) >>
+      simp[Abbr `t`, Abbr `u`])
   >> irule ghost_inv_at_mods_exterior_frame >> qexistsl [`G1`,`ee`,`s`,`sa`,`tn1`] >>
   simp[Abbr `t`, Abbr `u`, update_var_def] >> rpt strip_tac >>
   first_x_assum drule >> simp[] >> first_x_assum drule >> simp[]

@@ -824,22 +824,9 @@ Triviality fmp_decode_abort_block:
   ?post. exec_block k C bb s = Abort Revert_abort post /\
          post.vs_returndata = [] /\ post.vs_requests = s.vs_requests
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s`
-  >- (mp_tac (Q.SPECL [`DROP s.vs_inst_idx bb.bb_instructions`, `s`]
-        (Q.INST [`fuel` |-> `k`, `ctx` |-> `C`] decode_abort_suffix_exec_block)) >> simp[] >>
-      disch_then (qx_choose_then `post` strip_assume_tac) >>
-      qexists_tac `post` >>
-      qpat_assum `post = _` (fn th => CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [th]))) >>
-      simp[revert_state_def, set_returndata_def]) >>
-  `decode_read_at fn (EL s.vs_inst_idx bb.bb_instructions) s` by
-    (fs[decode_abort_prefix_at_def, decode_read_at_def, get_instruction_def, AllCaseEqs()] >>
-     metis_tac[]) >>
-  drule_all decode_read_exec_block >>
-  disch_then (qspecl_then [`k`, `C`] (qx_choose_then `post` strip_assume_tac)) >>
-  qexists_tac `post` >>
-  qpat_assum `post = _` (fn th => CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [th]))) >>
-  simp[revert_state_def, set_returndata_def]
+  strip_tac >>
+  mp_tac (Q.INST [`fuel` |-> `k`] decodeAbortBlockTheory.decode_abort_block_observations) >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem fmp_stage_block_sim_ind[local]:
@@ -939,8 +926,7 @@ Proof
   Cases_on `decode_stop G tn fn s`
   >- (drule_all fmp_stage_decode_prefix >> strip_tac >>
       `decode_abort_prefix_at bb s` by
-        (qpat_assum `decode_stop G tn fn s` (mp_tac o REWRITE_RULE
-           [decode_stop_def, in_decode_abort_prefix_def]) >> metis_tac[optionTheory.SOME_11]) >>
+        metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
       mp_tac (Q.INST [`s` |-> `s`, `fn` |-> `fn`, `bb` |-> `bb`, `C` |-> `C`, `k` |-> `k`]
         fmp_decode_abort_block) >>
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>

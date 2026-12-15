@@ -6,7 +6,8 @@ Ancestors
   valueEncodingTyping valueEncodingProofs vyperTypeDefaults vyperPlaceResultTyping
   loweringPosts bodyPtrDefs exprLowering context vyperAST vyperState venomState
   compileEnv valueEncoding valueEncodingDefs vyperInterpreter integer
-  finite_map list words arithmetic
+  finite_map list words arithmetic exprSimPopNestedLocalMemory vyperTypeSystem[qualified]
+  vyperPlaceWriteSoundness vyperTypeValues
 
 Theorem tuple_selected_value_base[local]:
   select_result cx ty raw sub ee = (INL (Value v),ee) ==> ?sv. raw = Value sv
@@ -179,14 +180,19 @@ Theorem tuple_subscript_memory_post_mods:
   t.vs_memory = s.vs_memory /\ tn'.t_mem = tn.t_mem /\ op_taint tn' dst = {} /\
   (!x b sz. vv_operand bvv = Var x /\ FLOOKUP G x = SOME (b,sz) ==>
     ?y. dst = Var y /\ FLOOKUP G' y = SOME (b,sz)) /\
-  (!v. raw = Value v ==> vv_own cenv cx (TupleT tys) sa sb ee raw bvv t) ==>
+  (!v. raw = Value v ==>
+    vv_own cenv cx (TupleT tys) sa sb ee raw bvv t \/
+    (~vyperTypeSystem$expr_writes_ok (\_. F) obj /\
+     vv_detached_local cenv cx (TupleT tys) ee v bvv t)) ==>
     vv_holds_mods cenv cx (EL k tys) raw' (LocatedValue (EL k tys) (mk_ptr dst LocMemory)) ee t /\
     vv_at cenv cx (EL k tys) sa sb ee raw' (LocatedValue (EL k tys) (mk_ptr dst LocMemory)) t /\
     vv_store_bound cx (EL k tys) (EL k tys) ee raw' (LocatedValue (EL k tys) (mk_ptr dst LocMemory)) t /\
     ptr_vv_ok cx (EL k tys) raw' (LocatedValue (EL k tys) (mk_ptr dst LocMemory)) ee G' tn' t /\
     ptr_buf_ok cenv (Subscript (EL k tys) obj idx) dst G' t /\
     (!v. raw' = Value v /\ ~is_word_type (EL k tys) /\ ~is_bytestring_type (EL k tys) ==>
-      vv_own cenv cx (EL k tys) sa sb ee raw' (LocatedValue (EL k tys) (mk_ptr dst LocMemory)) t)
+      vv_own cenv cx (EL k tys) sa sb ee raw' (LocatedValue (EL k tys) (mk_ptr dst LocMemory)) t \/
+      (~vyperTypeSystem$expr_writes_ok (\_. F) obj /\
+       vv_detached_local cenv cx (EL k tys) ee v (LocatedValue (EL k tys) (mk_ptr dst LocMemory)) t))
 Proof
   strip_tac >> simp[LET_THM] >>
   `LENGTH vs = LENGTH tvs /\ value_has_type (EL k tvs) (EL k vs)` by
@@ -212,7 +218,44 @@ Proof
     goal_assum (drule_at (Pat `read_result _ _ _ = _`)) >>
     qexistsl_tac [`w + n2w off`,`EL k tvs`,`off`,`type_memory_size (TupleTV tvs)`,`w`] >> simp[])) >>
   (conj_tac >- suspend "safe") >>
-  simp[] >> rpt strip_tac >> drule_all tuple_memory_selected_own >> simp[]
+  simp[] >> qx_gen_tac `child` >> strip_tac >>
+  `?parent. raw = Value parent` by
+    (qpat_assum `raw' = Value child` (fn eq =>
+       qpat_assum `select_result _ _ _ _ _ = _`
+         (ACCEPT_TAC o MATCH_MP tuple_selected_value_base o REWRITE_RULE [eq]))) >>
+  qpat_assum `!v. raw = Value v ==> _` (drule_then strip_assume_tac)
+  >- (disj1_tac >>
+      irule tuple_memory_selected_own >>
+      conj_tac >- simp[] >>
+      qexistsl [`bvv`,`w + n2w off`,`EL k tvs`,`EL k vs`,`k`,`off`,
+                `raw`,`tvs`,`tys`,`vs`,`w`] >>
+      simp[] >> metis_tac[]) >>
+  disj2_tac >> simp[] >>
+  `vv_detached_local cenv cx (TupleT tys) ee (ArrayV (TupleV vs))
+     (LocatedValue (TupleT tys) (mk_ptr (vv_operand bvv) LocMemory)) t` by
+    (`parent = ArrayV (TupleV vs)` by gvs[read_result_def, return_def] >>
+     Cases_on `bvv`
+     >- fs[vv_detached_local_def] >>
+     qpat_assum `vv_detached_local _ _ _ _ _ _ t` mp_tac >>
+     simp[NoAsms, vv_detached_local_def, mk_ptr_def, vv_operand_def] >>
+     asm_rewrite_tac[] >> metis_tac[]) >>
+  `evaluate_subscripts (TupleTV tvs) (ArrayV (TupleV vs))
+      [ValueSubscript (IntV (&k))] = INL child` by
+    (`child = EL k vs` by gvs[read_result_def, return_def] >>
+     simp[evaluate_subscripts_def, vyperValueOperationTheory.array_index_def, listTheory.oEL_THM]) >>
+  `value_has_type (TupleTV tvs) (ArrayV (TupleV vs))` by
+    simp[vyperTypingTheory.value_has_type_def] >>
+  `vv_detached_local cenv cx (EL k tys) ee child
+     (LocatedValue (EL k tys) (mk_ptr dst LocMemory with ptr_refs := [])) t` by
+    (irule vv_detached_local_project >>
+     qpat_assum `vv_detached_local _ _ _ _ _ (LocatedValue _ (mk_ptr _ _)) _` (irule_at Any) >>
+     qpat_assum `mem_step_offset _ _ = _` (irule_at Any) >>
+     qpat_assum `eval_operand (vv_operand bvv) t = _` (irule_at Any) >>
+     simp[mutable_place_path_def] >> conj_tac
+     >- metis_tac[evaluate_type_well_formed_type_value] >>
+     qpat_assum `w2n (w + n2w off) = _` mp_tac >>
+     qpat_assum `off = _` SUBST1_TAC >> decide_tac) >>
+  fs[mk_ptr_def]
 QED
 
 Theorem tuple_memory_selected_holds[local]:

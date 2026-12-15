@@ -41,13 +41,13 @@ Theorem finite_prefix_Expr_Call_IntCall:
 Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> reverse conj_tac
   >- (rpt strip_tac >>
-      qpat_x_assum `type_place_expr _ (Call _ (IntCall _) _ _) = SOME _` mp_tac >>
+      qpat_x_assum `type_place_expr _ (Call _ (IntCall _ _) _ _) = SOME _` mp_tac >>
       simp[Once well_typed_expr_def]) >>
   strip_tac >>
   `call_evaluation_safe cx (int_calls_exprs es)` by
     (irule call_evaluation_safe_mono >>
      goal_assum (drule_at Any) >> simp[int_calls_expr_def]) >>
-  qpat_x_assum `well_typed_expr env (Call _ (IntCall _) _ _)` mp_tac >>
+  qpat_x_assum `well_typed_expr env (Call _ (IntCall _ _) _ _)` mp_tac >>
   rewrite_tac[Once well_typed_expr_def] >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   rewrite_tac[Once evaluate_def] >>
@@ -425,14 +425,26 @@ Resume finite_prefix_Expr_Call_IntCall[lock_success]:
      qpat_assum `sig.param_types = MAP SND callable2` (fn th => rewrite_tac[th]) >>
      qpat_assum `sig.num_defaults = LENGTH callable3` (fn th => rewrite_tac[th]) >>
      simp[] >> decide_tac) >>
-  drule_at (Pos hd) vyperTypeBindArgumentsTheory.intcall_bind_arguments_from_runtime_typed >>
-  disch_then (drule_at (Pat `exprs_runtime_typed (defaults_env _) _ _`)) >>
-  disch_then (drule_at (Pat `MAP expr_type _ = MAP SND _`)) >>
-  disch_then (qspecl_then [`cx with stk updated_by CONS (src_id_opt,fn)`, `defaults_st`] mp_tac) >>
-  (impl_tac >-
-     (qpat_x_assum `LIST_REL _ (MAP expr_type es) (TAKE _ (MAP SND _))`
-        (mp_tac o SRULE [vyperContextTheory.get_tenv_def]) >>
-      simp[vyperContextTheory.get_tenv_def] >> metis_tac[])) >> strip_tac >>
+  drule_then assume_tac vyperTypeBindArgumentsTheory.default_types_widen >>
+  qmatch_asmsub_rename_tac `exprs_runtime_typed env es actual_vs` >>
+  qmatch_asmsub_rename_tac
+    `exprs_runtime_typed (defaults_env env_body) (DROP _ callable3) dflt_vs` >>
+  `?call_env'. bind_arguments (get_tenv cx) callable2 (actual_vs ++ dflt_vs) = SOME call_env' /\
+     scope_well_typed call_env' /\
+     env_scopes_consistent env_body (cx with stk updated_by CONS (src_id_opt,fn))
+       (defaults_st with scopes := [call_env'])` by
+    (mp_tac (vyperTypeBindArgumentsTheory.intcall_bind_arguments_from_runtime_typed
+            |> Q.SPECL [`cx with stk updated_by CONS (src_id_opt,fn)`,
+                        `env`, `env_body`, `callable2`, `callable3`, `es`,
+                        `actual_vs`, `dflt_vs`,
+                        `DROP (LENGTH callable3 - (LENGTH (callable2:(string # type) list) -
+                                                   LENGTH (es:expr list))) (callable3:expr list)`,
+                        `defaults_st`]
+            |> PURE_REWRITE_RULE [vyperTypeEvalProofsTheory.get_tenv_stk_irrelevant]) >>
+     impl_tac >-
+       (simp[] >> rpt strip_tac >>
+        qpat_assum `!id typ. MEM (id,typ) callable2 ==> _` drule >> simp[]) >>
+     simp[]) >>
   `call_env' = call_env` by
     (qpat_assum `bind_arguments _ _ _ = SOME call_env'` mp_tac >>
      qpat_assum `lift_option_type _ "IntCall bind_arguments" _ = _` mp_tac >>

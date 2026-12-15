@@ -45,7 +45,13 @@ Ancestors
   o1ContractCfgNormCursorProjection
   o1ContractCfgNormJointCursors
   (* O2 data-section layout and the split-DJMP CFGNormalization stage *)
-  o2DataLayout
+  o2CfgNormCorrectness
+  o2ContractCfgNormCursorCalls o2ContractCfgNormCursorProjection
+  o2ContractCfgNormCursorReturns o2ContractCfgNormJointCursors
+  (* O2 instruction shape, pass contracts and data-reference obligation *)
+  o2FunctionInlinerContract o2PassDataRefs
+  (* O2 per-function passes between FmpLowering and FmpPrune *)
+  o2MiddleStretch
   (* memory passes *)
   loadElim
   deadStoreElim

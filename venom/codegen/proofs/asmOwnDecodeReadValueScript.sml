@@ -11,19 +11,6 @@ Definition own_decode_read_value_def:
                sym_stack := Val w :: TL ss.sym_stack |>
 End
 
-Theorem own_decode_read_value_fields:
-  ss.sym_stack = Val off :: rest ==>
-  let mem = asm_expand_memory (w2n off + 32) ss.sym_base.as_memory in
-  let ss' = own_decode_read_value off w ss in
-    ss'.sym_base.as_pc = ss.sym_base.as_pc + 1 /\
-    ss'.sym_base.as_memory = mem /\
-    ss'.sym_stack = Val w :: rest /\
-    ss'.sym_base.as_requests = ss.sym_base.as_requests /\
-    ss'.sym_mem_labels = ss.sym_mem_labels
-Proof
-  strip_tac >> simp[own_decode_read_value_def, asm_next_def]
-QED
-
 Definition own_decode_read_opcode_def:
   (own_decode_read_opcode NONE = AsmOp "MLOAD") /\
   (own_decode_read_opcode (SOME (sz:bytes32)) = AsmOp "SHA3")

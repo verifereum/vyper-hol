@@ -3,9 +3,10 @@
  *
  * mem_safe_run fuel ctx fn s says that every instruction the run of fn from
  * s executes, in callee frames too, reads and writes within the ALLOCA
- * frontier or, in contexts with DALLOCA, within the two allocation regions,
- * and reads the data section only from offsets within it
- * (inst_dload_in_section). Each DALLOCA also has a non-wrapping extent.
+ * frontier or, in contexts with DALLOCA, within the two allocation regions.
+ * Revert forwarding and reads in a failing decoder prefix have their own
+ * branches. Ordinary reads of the data section start within it
+ * (inst_dload_in_section), and each DALLOCA has a non-wrapping extent.
  * The check follows the runner's own recursion (step_inst, exec_block,
  * run_blocks), so it sees exactly the instructions the run executes, in
  * the states it executes them in.
@@ -474,7 +475,7 @@ Proof
   simp[get_instruction_def] >> irule MEM_lookup_block >> simp[]
 QED
 
-(* Only the two forwarding instructions are exempt. *)
+(* The revert-forwarding exemption covers the copy and the revert. *)
 Theorem revert_forward_at_opcode:
   !bb i inst.
     get_instruction bb i = SOME inst /\ revert_forward_at bb i ==>
@@ -491,7 +492,7 @@ Proof
   Cases_on `decode_read_at fn inst s` >- simp[inst_mem_ok_in_fn_def] >>
   rw[mem_safe_point_def] >> drule_all active_inst_lookup >> strip_tac >>
   `revert_forward_at bb s.vs_inst_idx \/ mem_safe_step 0 ctx inst s` by
-    metis_tac[mem_safe_run_head, decodeAbortDefsTheory.decode_read_at_def] >>
+    metis_tac[mem_safe_run_head, decodeAbortDefsTheory.decode_read_at_lookup] >>
   pop_assum strip_assume_tac >> simp[inst_mem_ok_in_fn_def]
   >~ [`mem_safe_step 0 ctx inst s`]
   >- (pop_assum mp_tac >> simp[Once mem_safe_step_def] >>

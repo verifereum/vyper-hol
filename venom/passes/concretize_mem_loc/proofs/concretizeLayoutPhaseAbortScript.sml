@@ -30,8 +30,13 @@ Proof
         relocation_env_def] >> metis_tac[local_rel_domains]) >>
   `?tpost. step_inst_base inst t = Abort a tpost /\
     dead_result_rel D (Abort a post) (Abort a tpost)` by
-    (gvs[MEM] >> metis_tac[concretize_invalid_complete,
-      concretize_revert_complete, concretize_static_write_abort_complete, MEM]) >>
+    (`inst.inst_opcode = INVALID \/ inst.inst_opcode = REVERT \/
+      static_abort_terminal_opcode inst.inst_opcode` by
+       fs[MEM, staticAbortDefsTheory.static_abort_terminal_opcode_def] >>
+     pop_assum strip_assume_tac
+     >- metis_tac[concretize_invalid_complete]
+     >- metis_tac[concretize_revert_complete] >>
+     metis_tac[concretize_static_write_abort_complete]) >>
   metis_tac[layout_scoped_abort_embedding]
 QED
 

@@ -9,6 +9,42 @@ Ancestors
   venomInst unitLabelMapIdentity
   list rich_list arithmetic finite_map
 
+(* Generic filtering boundary: an entirely retained initial segment keeps
+   its indices, independently of deletions in the remaining suffix. *)
+Theorem ptr_filter_retained_prefix:
+  !xs p P. p <= LENGTH xs /\
+    (!q. q < p ==> P (EL q xs)) ==>
+    p <= LENGTH (FILTER P xs) /\
+    (!q. q < p ==> EL q (FILTER P xs) = EL q xs)
+Proof
+  Induct >> simp[] >> Cases_on `p` >> simp[] >> rpt gen_tac >> strip_tac >>
+  `P h` by (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
+  `n <= LENGTH (FILTER P xs) /\
+   (!q. q < n ==> EL q (FILTER P xs) = EL q xs)` by
+    (first_x_assum irule >> simp[] >> rpt strip_tac >>
+     first_x_assum (qspec_then `SUC q` mp_tac) >> simp[EL_CONS]) >>
+  simp[] >> Cases_on `q` >> simp[]
+QED
+
+Theorem ptr_phi_filter_prefix:
+  !xs P.
+  (!i j. i < j /\ j < LENGTH xs /\ (EL j xs).inst_opcode = PHI ==>
+    (EL i xs).inst_opcode = PHI) /\
+  (!i. MEM i xs /\ i.inst_opcode = PHI ==> P i) ==>
+  phi_prefix_length (FILTER P xs) = phi_prefix_length xs
+Proof
+  Induct >- simp[phi_prefix_length_def] >> rpt strip_tac >>
+  Cases_on `h.inst_opcode = PHI`
+  >- (`P h` by metis_tac[MEM] >> simp[phi_prefix_length_def] >>
+      first_x_assum irule >> simp[MEM] >> rpt strip_tac
+      >- (qpat_x_assum `!i j. _` (qspecl_then [`SUC i`,`SUC j`] mp_tac) >>
+          simp[EL_CONS]) >> metis_tac[MEM]) >>
+  Cases_on `P h` >- simp[phi_prefix_length_def] >>
+  simp[phi_prefix_length_def] >> irule no_phis_phi_prefix_length_zero >>
+  simp[EVERY_FILTER, EVERY_EL] >> rpt strip_tac >>
+  first_x_assum (qspecl_then [`0`,`SUC n`] mp_tac) >> simp[EL_CONS]
+QED
+
 Theorem ptr_ledger_entry_indices:
   ptr_ledger_block_alignment p src tgt indices /\
   (!i j. i < j /\ j < LENGTH src /\ (EL j src).inst_opcode = PHI ==>
@@ -16,11 +52,35 @@ Theorem ptr_ledger_entry_indices:
   phi_prefix_length tgt = phi_prefix_length src /\
   (!q. q < phi_prefix_length src ==> EL q indices = q)
 Proof
-  simp[ptr_ledger_block_alignment_def] >> strip_tac >> conj_tac
-  >- (POP_ASSUM_LIST (K ALL_TAC) >> Induct_on `src` >>
+  strip_tac >>
+  `!q. q < phi_prefix_length src ==> (EL q src).inst_opcode = PHI` by
+    (mp_tac (Q.SPEC `src` analysisSimProofsBaseTheory.phi_prefix_all_phi) >>
+     simp[EVERY_EL, LENGTH_TAKE_EQ, phi_prefix_length_le, EL_TAKE]) >>
+  conj_tac
+  >- (`tgt = FILTER (\i. i.inst_opcode <> NOP)
+        (MAP (concretize_inst_with_positions p) src)` by
+        (mp_tac (Q.INST [`positions` |-> `p`] ptr_ledger_alignment_construct) >>
+         gvs[ptr_ledger_block_alignment_def]) >>
+      simp[] >> irule EQ_TRANS >>
+      qexists_tac `phi_prefix_length (MAP (concretize_inst_with_positions p) src)` >>
+      conj_tac
+      >- (match_mp_tac ptr_phi_filter_prefix >> conj_tac
+          >- (rpt strip_tac >> fs[] >> `i < LENGTH src` by decide_tac >>
+              gvs[EL_MAP, concretize_positions_phi] >> metis_tac[]) >>
+          simp[]) >>
+      POP_ASSUM_LIST (K ALL_TAC) >> Induct_on `src` >>
       simp[phi_prefix_length_def, concretize_positions_phi]) >>
-  rpt strip_tac >> irule EL_COUNT_LIST >>
-  metis_tac[phi_prefix_length_le, LESS_LESS_EQ_TRANS]
+  `phi_prefix_length src <= LENGTH src` by simp[phi_prefix_length_le] >>
+  `!q. q < phi_prefix_length src ==>
+    (concretize_inst_with_positions p (EL q src)).inst_opcode <> NOP` by
+    (rpt strip_tac >>
+     ` (EL q src).inst_opcode = PHI` by metis_tac[] >>
+     gvs[concretize_positions_phi]) >>
+  mp_tac (Q.ISPECL [`COUNT_LIST (LENGTH (src:instruction list))`,`phi_prefix_length src`,
+    `\j. (concretize_inst_with_positions p (EL j src)).inst_opcode <> NOP`]
+      ptr_filter_retained_prefix) >>
+  simp[EL_COUNT_LIST, LENGTH_COUNT_LIST] >> strip_tac >>
+  gvs[ptr_ledger_block_alignment_def, EL_COUNT_LIST]
 QED
 
 Theorem ptr_paired_entry_cursor:
@@ -57,14 +117,37 @@ Proof
     (fs[active_inst_def] >>
      `lookup_block t'.vs_current_bb g.fn_blocks = SOME bb'` by
        (irule MEM_lookup_block >> gvs[fn_labels_def]) >> gvs[]) >>
-  `s'.vs_inst_idx = t'.vs_inst_idx` by simp[] >>
-  `LENGTH indices = LENGTH bb.bb_instructions /\
-   LENGTH bbt.bb_instructions = LENGTH bb.bb_instructions` by
-    fs[concretizePtrPrefixLedgerTheory.ptr_ledger_block_alignment_def,
-       rich_listTheory.LENGTH_COUNT_LIST] >>
+  drule ptr_ledger_alignment_cursor >> strip_tac >>
+  `s'.vs_inst_idx <= EL t'.vs_inst_idx indices /\
+   EL t'.vs_inst_idx indices < LENGTH bb.bb_instructions` by
+    (conj_tac
+     >- (Cases_on `phi_prefix_length bb.bb_instructions = 0` >- gvs[] >>
+         `phi_prefix_length bb.bb_instructions - 1 < phi_prefix_length bb.bb_instructions` by decide_tac >>
+         `EL (phi_prefix_length bb.bb_instructions - 1) indices =
+            phi_prefix_length bb.bb_instructions - 1` by metis_tac[] >>
+         `EL (phi_prefix_length bb.bb_instructions - 1) indices <
+          EL (phi_prefix_length bb.bb_instructions) indices` by
+           (irule ptr_ledger_alignment_order >>
+            conj_tac >- decide_tac >> conj_tac >- gvs[] >>
+            qexistsl_tac [`lp f`,`bb.bb_instructions`,`bbt.bb_instructions`] >> simp[]) >>
+         gvs[] >> decide_tac) >>
+     metis_tac[]) >>
   qexists_tac `EL s'.vs_inst_idx bb.bb_instructions` >>
   conj_tac
-  >- (simp[active_inst_def] >> qexists_tac `bb` >> simp[]) >>
-  simp[ptr_paired_cursor_def] >>
-  qexistsl_tac [`bb`, `indices`] >> simp[] >> metis_tac[]
+  >- (simp[active_inst_def] >> qexists_tac `bb` >> simp[] >> decide_tac) >>
+  `lookup_block t'.vs_current_bb f.fn_blocks = SOME bb` by metis_tac[] >>
+  `phi_prefix_length bb.bb_instructions < LENGTH indices /\
+   phi_prefix_length bb.bb_instructions <=
+     EL (phi_prefix_length bb.bb_instructions) indices` by gvs[] >>
+  simp[ptr_paired_cursor_def] >> qexists_tac `indices` >> simp[] >>
+  rpt strip_tac >> irule ptr_paired_covered_gap >>
+  conj_tac
+  >- (fs[fn_inst_wf_def, EVERY_MEM, fn_insts_MEM] >> metis_tac[]) >>
+  qexistsl_tac [`indices`,`t'.vs_inst_idx`,`lp f`,`bbt.bb_instructions`] >>
+  simp[] >> conj_tac
+  >- (rpt strip_tac >> first_x_assum irule >> simp[fn_insts_MEM] >> metis_tac[]) >>
+  Cases_on `t'.vs_inst_idx = 0` >> gvs[] >>
+  `t'.vs_inst_idx - 1 < phi_prefix_length bb.bb_instructions` by decide_tac >>
+  `EL (t'.vs_inst_idx - 1) indices = t'.vs_inst_idx - 1` by metis_tac[] >>
+  decide_tac
 QED

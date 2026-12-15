@@ -1,5 +1,6 @@
 Theory frameResolvedTrace
-Ancestors venomWfProps ctxLookupAgreeHelpers frameResolvedOrigins frameActivationLifetime frameActivationCache
+Ancestors
+  ptrSafeRun[qualified] venomWfProps ctxLookupAgreeHelpers frameResolvedOrigins frameActivationLifetime frameActivationCache
   concretizeLayoutCutSafe o1SafeUpto
   frameJointTrace frameOriginCache
   frameOriginUpdates ptrDiscipline ptrDisciplineEmptyTaint frameJointTransition venomExecSemantics
@@ -617,7 +618,7 @@ Proof
   `frame_reachable vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `MEM fn C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `active_inst fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_projection, frame_history_active]) >>

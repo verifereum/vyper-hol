@@ -362,8 +362,7 @@ val cut_decode_tail = ``
 Triviality cut_decode_tail_head:
   ALL_DISTINCT (fn_labels fn') /\ lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
   pure_decode_run (DROP t.vs_inst_idx bb.bb_instructions) t /\ active_inst fn' ti t ==>
-  (pure_decode_opcode ti.inst_opcode \/ ti.inst_opcode = ASSERT \/
-   (ti.inst_opcode = NOP /\ ti.inst_operands = [] /\ ti.inst_outputs = [])) /\
+  (pure_decode_opcode ti.inst_opcode \/ ti.inst_opcode = ASSERT) /\
   ~MEM ti.inst_opcode [MLOAD; ILOAD; SHA3] /\
   ~is_terminator ti.inst_opcode /\ ti.inst_opcode <> INVOKE
 Proof
@@ -384,20 +383,14 @@ Triviality cut_decode_tail_next:
   step_inst fuel C4 ti t = OK s' ==>
   ^(subst [``t:venom_state`` |-> ``s' with vs_inst_idx := SUC (t:venom_state).vs_inst_idx``] cut_decode_tail)
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all decodeStopReachTheory.decode_abort_window >> strip_tac >>
-  drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
-  `ti.inst_opcode <> INVOKE` by first_assum ACCEPT_TAC >>
-  `step_inst_base ti t = OK s'` by fs[step_inst_non_invoke] >>
-  qpat_x_assum `!u. step_inst_base _ _ = OK u ==> _` drule >> strip_tac >>
-  drule decodeStopReachTheory.pure_decode_take_prefix >> strip_tac >>
-  `s'.vs_current_bb = t.vs_current_bb` by metis_tac[] >>
+  strip_tac >> drule_all decodeStopReachTheory.decode_abort_prefix_step_ok >> strip_tac >>
+  `s'.vs_current_bb = t.vs_current_bb` by
+    (qpat_assum `s' = _ with vs_vars := _` (pure_once_rewrite_tac o single) >> simp[]) >>
   qexists_tac `bb` >> simp[]
 QED
 
 Triviality cut_decode_quiet:
-  pure_decode_opcode ti.inst_opcode \/ ti.inst_opcode = ASSERT \/
-  (ti.inst_opcode = NOP /\ ti.inst_operands = [] /\ ti.inst_outputs = []) ==>
+  pure_decode_opcode ti.inst_opcode \/ ti.inst_opcode = ASSERT ==>
   lowered_mem_fact eom C4 fn' ti t
 Proof
   Cases_on `ti.inst_opcode` >>
@@ -1677,32 +1670,6 @@ Proof
   qpat_assum `gas_cut n root4 t` (fn th => simp[NoAsms, th])
 QED
 
-(*
-Resume cut_frame_coverage[next]:
-  cheat
-QED
-*)
-
-(*
-Resume cut_frame_coverage[block]:
-  cheat
-QED
-*)
-
-(*
-Resume cut_frame_coverage[call]:
-  cheat
-QED
-*)
-
-(*
-Resume cut_frame_coverage[ret]:
-  cheat
-QED
-*)
-
-(* Finalise cut_frame_coverage *)
-
 Theorem focus_fmp_cut_target_memory_fields:
   ctx_pass_stage rp (CFP_Simple VP_FmpLowering) (o1_walk_view rp 3) C3 C4 /\
   o1_pre 3 C3 C4 /\ o1_ctx_shape C3 /\ o1_ctx_shape C4 /\
@@ -1754,8 +1721,8 @@ Proof
           `ti = inst` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
           qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
           Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
-          >- (simp[lowered_mem_fact_def, lowered_mem_ok_def, decodeAbortDefsTheory.decode_read_at_def] >>
-              metis_tac[]) >>
+          >- (simp[lowered_mem_fact_def, lowered_mem_ok_def] >>
+              metis_tac[decodeAbortDefsTheory.decode_read_at_lookup]) >>
           irule cut_decode_quiet >>
           drule_all decodeStopReachTheory.decode_abort_window >> metis_tac[]) >>
       `access_ok eom src_prov fn inst s /\ taint_ok fn src_taint inst s` by

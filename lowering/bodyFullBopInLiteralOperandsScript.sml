@@ -65,7 +65,9 @@ Theorem bop_in_literal_operands_clean_full_halt:
         u.vs_inst_idx = LENGTH sb.cs_current_insts /\
         alloca_history func u /\ s0.vs_alloca_next <= u.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn u /\
-        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+        ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) args))
+          cenv cx s0 tn0 u tn)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof
   Induct
@@ -76,7 +78,8 @@ Proof
       conj_tac >- (qexistsl_tac [`G0`, `es`, `INL []`, `s0`, `tn0`] >>
       simp[eval_exprs_nil, return_def] >>
       rpt strip_tac >>
-      simp[gas_origin_ptr_path_rules, wb_frame_refl, ghost_kept_at_refl] >>
+      simp[gas_origin_ptr_path_rules, wb_frame_refl, ghost_kept_at_refl,
+           ctor_immutable_kept_def] >>
       qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` drule >>
       simp[] >> strip_tac >>
       `storage_well_formed_on cx (es with gas_obs := []) (FST H) =
@@ -222,7 +225,9 @@ Proof
         u.vs_inst_idx = LENGTH sb.cs_current_insts /\
         alloca_history func u /\ t1.vs_alloca_next <= u.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn u /\
-        ghost_kept_at lo cenv mid s1 G1 tn1 t1 G tn)
+        ghost_kept_at lo cenv mid s1 G1 tn1 t1 G tn /\
+        ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) args))
+          cenv cx t1 tn1 u tn)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r)` by
     (qpat_x_assum `!DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx env ann bop e1 a t n elems base tv st0 es sa xs sb shadow_sa s0 G0 tn0. _` irule >>
      asm_rewrite_tac[] >>
@@ -304,6 +309,11 @@ Proof
        (strip_assume_tac o REWRITE_RULE [ghost_kept_at_def]) >>
      first_x_assum (drule_then strip_assume_tac) >>
      fs[ptrDisciplineTheory.op_prov_def, ptrDisciplineTheory.op_taint_def]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules h ++
+     FLAT (MAP (expr_accesses cenv.ce_modules) args))
+     cenv cx s0 tn0 t' tn'` by
+    (irule ctor_immutable_kept_append >>
+     qexistsl_tac [`t1`, `tn1`] >> simp[]) >>
   simp[] >>
   conj_tac >-
     (strip_tac >> irule pure_frame_trans >>
@@ -381,5 +391,6 @@ Proof
   drule_all bop_in_literal_operands_clean_full_halt >>
   disch_then (qspec_then `PG` assume_tac) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
-  goal_assum (drule_at Any) >> simp[]
+  goal_assum (drule_at Any) >> simp[] >>
+  rpt strip_tac >> qexists_tac `vs` >> simp[]
 QED

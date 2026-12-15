@@ -73,32 +73,11 @@ Triviality fmp_cut_decode_segment_non_gas:
           pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s)) ==>
     ei.inst_opcode <> GAS
 Proof
-  Induct
-  >- (gen_tac >> simp[joint_segment_def] >>
-      disch_then (map_every assume_tac o CONJUNCTS) >>
-      qpat_x_assum `JointConfig _ _ _ _ _ _ _ _ _ _ _ = q` (SUBST_ALL_TAC o SYM) >>
-      RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >>
-      qpat_x_assum `active_inst _ _ _ /\ _` (CONJUNCTS_THEN assume_tac) >>
-      drule_all decodeStopReachTheory.decode_frame_window >>
-      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-           decodeAbortDefsTheory.operand_only_opcode_def] >> strip_tac >> gvs[]) >>
-  qx_gen_tac `edge` >> PairCases_on `edge` >>
-  qx_gen_tac `cur` >> namedCases_on `cur` ["stk PG G tn fn i s oms om hs h"] >>
-  simp[joint_segment_def] >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all decodeStopReachTheory.decode_frame_window >> strip_tac >>
-  `!fuel ret post. step_inst fuel C i s <> IntRet ret post` by
-    (rpt strip_tac >> drule step_inst_intret_opcodes >>
-     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def] >> strip_tac >> gvs[]) >>
-  qhdtm_x_assum `joint_transition`
-    (strip_assume_tac o ONCE_REWRITE_RULE [joint_transition_cases]) >>
-  gvs[] >> first_x_assum irule >>
-  qmatch_asmsub_abbrev_tac `joint_segment C dst path _` >>
-  qexists_tac `dst` >> simp[Abbr `dst`] >> disj2_tac >>
-  rename1 `step_inst fuel C j st = OK post` >>
-  qpat_x_assum `!ctx fuel t. step_inst fuel ctx _ _ = OK t ==> _`
-    (qspecl_then [`C`, `fuel`, `post`] mp_tac) >> simp[]
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`path`, `q`] (SIMP_RULE (srw_ss()) []
+    (Q.INST [`P` |-> `\s. T`] joint_segment_decode_window))) >>
+  simp[] >> strip_tac >>
+  gvs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]
 QED
 
 Theorem fmp_cut_event_cursor[local]:

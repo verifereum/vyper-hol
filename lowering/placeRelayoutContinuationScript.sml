@@ -5,6 +5,7 @@ Ancestors
   stmtSimDefs compileEnv loweringStateRelDefs exprLoweringProps exprSimHypsDefs
   placeMemoryLiveRegion bodySimAugPlaceLoad annassignRelayoutSource
   vyperStorageFootprint vyperStoragePlaceObserved
+  exprSimIfExpCompat[qualified]
 Libs horizonTypeLib
 
 (* Ownership is separated from the target's input locals.  The target frame
@@ -80,7 +81,7 @@ Theorem target_post_owned_source_registered:
 Proof
   strip_tac >>
   `val_footprint tv v = type_memory_size tv` by
-    metis_tac[nonbytes_evaluated_val_footprint] >>
+    metis_tac[exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint] >>
   drule_all target_post_owned_source >> strip_tac >> gvs[] >>
   qexistsl_tac [`aid`, `b`, `sz`] >> simp[] >> decide_tac
 QED
@@ -135,7 +136,7 @@ Proof
   `!x. op = Var x ==> not_fresh_at sa x` by simp[] >>
   `!x. op = Var x ==> not_fresh_at sb x` by simp[] >>
   `val_footprint stv v = type_memory_size stv` by
-    metis_tac[nonbytes_evaluated_val_footprint] >>
+    metis_tac[exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint] >>
   drule_all target_post_owned_source_registered >> strip_tac >>
   `stmt_state_rel H ctx func cenv cx ee s` by fs[target_post_def] >>
   `!HH. valid_horizon cx st0 HH ee.storage_trace ==>

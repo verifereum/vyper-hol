@@ -427,24 +427,16 @@ Proof
   qpat_x_assum `es = _` SUBST_ALL_TAC >> qpat_x_assum `qs = _` SUBST_ALL_TAC >>
   rewrite_tac[selected_base_certificate_fuel_def] >>
   rpt gen_tac >> strip_tac >>
-  qpat_x_assum `layout_canonical_ES _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [layout_canonical_ES_def]) >>
-  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
-  reverse (Cases_on `?a. layout_canonical_step_witness D lo vs0 C C' q0
-    (MAP FST path) (MAP SND path) ass qend q n i s j t a`)
-  >- (qpat_x_assum `(?a. layout_canonical_step_witness _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) \/ _`
-        mp_tac >>
-      simp[] >> strip_tac >>
-      simp[selected_step_match_fuel_def, events_OS_def, layout_deferred_noninvoke] >>
+  reverse (qpat_x_assum `layout_canonical_ES _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [layout_canonical_ES_def]))
+  >- (simp[selected_step_match_fuel_def, events_OS_def, layout_deferred_noninvoke] >>
       mp_tac (Q.INST [`fn` |-> `fn'`, `k` |-> `k`, `C'` |-> `C'`, `D` |-> `D`, `lo` |-> `lo`,
        `vs0` |-> `vs0`, `q0` |-> `q0`,
        `es` |-> `MAP FST (path:(origin_event option # joint_config) list)`,
        `qs` |-> `MAP SND (path:(origin_event option # joint_config) list)`,
        `ass` |-> `ass`, `qend` |-> `qend`,
        `q` |-> `q`, `n` |-> `n`] layout_decode_virtual_inst_match) >>
-      gvs[]) >>
-  qpat_x_assum `?a. layout_canonical_step_witness _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    strip_assume_tac >>
+      simp[]) >>
   `j.inst_opcode <> INVOKE` by metis_tac[layout_canonical_step_witness_not_invoke] >>
   `!r r'. step_events_agree C C' i s j t r r'` by
     (rpt gen_tac >> irule step_events_agree_plain >>

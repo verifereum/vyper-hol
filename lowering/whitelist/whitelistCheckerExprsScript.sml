@@ -222,6 +222,16 @@ Proof
   simp[checker_agg_ok_def]
 QED
 
+Theorem checker_agg_ok_fits:
+  checker_agg_ok tops t /\ arg_type_fits t u ==> checker_agg_ok tops u
+Proof
+  simp[checker_agg_ok_def] >> strip_tac >>
+  `((?elem bd. u = ArrayT elem bd) \/ (?tys. u = TupleT tys)) ==>
+   ((?elem bd. t = ArrayT elem bd) \/ (?tys. t = TupleT tys))` by
+    (Cases_on `t` >> Cases_on `u` >> gvs[arg_type_fits_def]) >>
+  metis_tac[supported_place_type_fits]
+QED
+
 Theorem checker_agg_ok_assignable[local]:
   assignable_type (type_env tops) ty ==> checker_agg_ok tops ty
 Proof
@@ -445,7 +455,8 @@ Theorem checker_subscript_pure_place[local]:
   supported_pure_expr tops (Subscript ty e1 e2) /\ checker_agg_ok tops ty
 Proof
   strip_tac >> simp[supported_pure_expr_def] >>
-  drule_all subscript_place_vtype >> drule_all check_value_type_subscript_child >>
+  drule_all subscript_place_vtype >>
+  drule_all vyperTypeContractGetterTheory.check_value_type_subscript >>
   rw[check_value_type_def] >>
   metis_tac[assignable_type_supported_place, checker_agg_ok_place]
 QED
@@ -458,7 +469,7 @@ Theorem checker_subscript_place[local]:
   check_value_type (type_env tops) vt'
 Proof
   strip_tac >> simp[supported_pure_expr_def] >>
-  metis_tac[subscript_place_vtype, check_value_type_subscript_child]
+  metis_tac[subscript_place_vtype, vyperTypeContractGetterTheory.check_value_type_subscript]
 QED
 
 Theorem checker_attribute_assignable[local]:
@@ -631,7 +642,8 @@ Proof
   >- rw[well_typed_expr_def, supported_pure_expr_def, every_pure_eta, expr_type_def,
         checker_agg_ok_base]
   >~ [`supported_pure_expr _ (IfExp _ _ _ _)`]
-  >- (rw[well_typed_expr_def, supported_pure_expr_def, every_pure_eta, expr_type_def] >> res_tac >> fs[])
+  >- (rw[well_typed_expr_def, supported_pure_expr_def, every_pure_eta, expr_type_def] >>
+      res_tac >> fs[type_widens_to_def] >> metis_tac[checker_agg_ok_fits])
   >~ [`supported_pure_expr _ (Literal _ _)`]
   >- (rw[well_typed_expr_def, supported_pure_expr_def, every_pure_eta, expr_type_def] >>
       metis_tac[literal_agg_ok])
@@ -669,7 +681,7 @@ Proof
   >- (rpt strip_tac >> gvs[well_typed_expr_def,
         expr_type_def, supported_pure_expr_def, every_pure_eta] >>
       res_tac >> fs[] >> drule_all checker_pop_agg >> simp[])
-  >~ [`supported_pure_expr _ (Call _ (IntCall _) _ _)`]
+  >~ [`supported_pure_expr _ (Call _ (IntCall _ _) _ _)`]
   >- (rpt strip_tac >> gvs[well_typed_expr_def,  expr_type_def, supported_pure_expr_def, every_pure_eta,
         supported_pure_exprs_every] >>
       res_tac >> fs[] >>

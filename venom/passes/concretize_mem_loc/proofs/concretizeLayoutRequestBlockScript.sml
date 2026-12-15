@@ -3,6 +3,7 @@ Ancestors concretizeLayoutRequestRelations concretizeLayoutCanonicalBlock
   concretizeLayoutCanonicalDriver concretizeLayoutCanonicalDeferred
   frameSelectedSimulation frameSelectedDecoration frameFiniteExecution frameFiniteJointDecoration
   concretizeLayoutCanonicalBaseCorridor concretizeLayoutSelectedBaseInterface venomExecSemantics venomInst list arithmetic
+  decodeAbortBlock[qualified]
 
 Triviality layout_request_decode_block_match:
   layout_canonical_decode_entry q bb s bb' t /\
@@ -13,10 +14,10 @@ Triviality layout_request_decode_block_match:
     q n w qe bb s bb' t r
 Proof
   strip_tac >> fs[layout_canonical_decode_entry_def] >>
-  mp_tac (Q.INST [`fuel` |-> `k`] layout_decode_abort_block_observations) >>
+  mp_tac (Q.INST [`fuel` |-> `k`] decodeAbortBlockTheory.decode_abort_block_observations) >>
   simp[] >> strip_tac >>
   mp_tac (Q.INST [`fn` |-> `fn'`, `bb` |-> `bb'`, `s` |-> `t`,
-      `fuel` |-> `k`, `C` |-> `C'`] layout_decode_abort_block_observations) >>
+      `fuel` |-> `k`, `C` |-> `C'`] decodeAbortBlockTheory.decode_abort_block_observations) >>
   simp[] >> strip_tac >>
   rename1 `exec_block k C' bb' t = Abort Revert_abort tp` >>
   `r = Abort Revert_abort post` by metis_tac[] >>
@@ -164,7 +165,9 @@ Proof
     (drule_all selected_segment_parts >> simp[]) >>
   reverse (drule_all layout_canonical_EB_cases_decode >> strip_tac)
   >- suspend "decode" >>
-  suspend "retained"
+  Cases_on `i.inst_opcode = NOP`
+  >- suspend "nop"
+  >> suspend "retained"
 QED
 
 Resume layout_request_next_certificate_fuel[decode]:
@@ -178,6 +181,23 @@ Resume layout_request_next_certificate_fuel[decode]:
   rpt strip_tac >> qexists_tac `t` >> conj_tac
   >- fs[layout_request_EB_def, layout_canonical_EB_def, layout_request_state_def] >>
   rpt strip_tac >> irule layout_request_decode_block_match >> simp[]
+QED
+
+Resume layout_request_next_certificate_fuel[nop]:
+  drule_all layout_canonical_nop_next_witness >> strip_tac >>
+  qexists `j` >> conj_tac >- simp[layout_request_ES_def] >>
+  rpt gen_tac >> strip_tac >>
+  qhdtm_x_assum `layout_request_OS`
+    (strip_assume_tac o PURE_REWRITE_RULE [layout_request_OS_def]) >> gvs[] >>
+  first_x_assum drule_all >> strip_tac >> gvs[] >>
+  `post = s` by
+    (qpat_x_assum `decorated_step _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[Once decorated_step_cases, step_inst_base_def] >> metis_tac[]) >>
+  qexists `t` >> conj_tac
+  >- (simp[layout_request_EB_def] >> fs[layout_request_state_def]) >>
+  rpt strip_tac >> fs[layout_request_OB_def] >>
+  pure_rewrite_tac[selected_block_match_fuel_def] >> qexists `exec_block k C' bb' t` >> simp[layout_request_OB_def] >>
+  gvs[]
 QED
 
 Resume layout_request_next_certificate_fuel[retained]:

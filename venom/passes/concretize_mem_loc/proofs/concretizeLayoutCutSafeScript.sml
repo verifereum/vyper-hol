@@ -171,87 +171,19 @@ Proof
   simp[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]
 QED
 
-Triviality frame_decode_step_allocation_fields:
-  (decodeAbortDefs$pure_decode_opcode inst.inst_opcode \/
-   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
-  step_inst_base inst s = OK t ==>
-  t.vs_allocas = s.vs_allocas /\ t.vs_fmp = s.vs_fmp /\
-  t.vs_initial_fmp = s.vs_initial_fmp /\ t.vs_gas_readings = s.vs_gas_readings
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
-   inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> SETFMP /\
-   inst.inst_opcode <> DALLOCA /\ ~is_terminator inst.inst_opcode /\
-   ~is_alloca_op inst.inst_opcode /\ ~is_ext_call_op inst.inst_opcode` by
-    (qpat_assum `_ \/ MEM _ _` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
-     qspec_tac (`(inst:instruction).inst_opcode`, `opc:opcode`) >> Cases >>
-     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def,
-          is_terminator_def, is_alloca_op_def, is_ext_call_op_def]) >>
-  metis_tac[venomMemProofsTheory.step_inst_base_preserves_allocas,
-            venomInstProofs1Theory.step_inst_base_preserves_fmp_ordinary,
-            ctxLookupAgreeHelpersTheory.step_inst_base_initial_fmp,
-            oracleExecPropsTheory.step_inst_base_gas_readings]
-QED
-
-fun decode_cut_rule th =
-  BETA_RULE (Q.SPEC `\G tn fn inst s. ~decode_stop G tn fn s` th)
-
-(* A decode window can change variables, but leaves the allocation fields
-   and the gas cut of its starting state intact. *)
 Theorem frame_reachable_allocas_upto:
   !vs0 C stk PG G tn fn inst s.
   frame_reachable vs0 C stk PG G tn fn inst s ==>
   ptr_discipline_upto lo n C vs0 /\ gas_cut n vs0 s ==>
   allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)
 Proof
-  ho_match_mp_tac frame_reachable_strongind >> rpt conj_tac
-  >- (rpt strip_tac >>
-      drule_all (decode_cut_rule frame_reachable_while_entry) >>
-      metis_tac[ptr_discipline_upto_at])
-  >- (rpt gen_tac >> strip_tac >> strip_tac >>
-      rename1 `step_inst fuel C inst s = OK t` >>
-      Cases_on `decodeAbortDefs$pure_decode_opcode inst.inst_opcode \/
-                MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]`
-      >- (`step_inst_base inst s = OK t` by metis_tac[step_inst_non_invoke] >>
-          drule_all_then strip_assume_tac frame_decode_step_allocation_fields >>
-          gvs[gas_cut_def, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
-      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-         vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
-        (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
-         fs[]) >>
-      drule_all (decode_cut_rule frame_reachable_while_next) >>
-      metis_tac[ptr_discipline_upto_at])
-  >- (rpt strip_tac >>
-      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-         vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
-        (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
-         simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-              decodeAbortDefsTheory.operand_only_opcode_def] >>
-         Cases_on `inst.inst_opcode` >> gvs[is_terminator_def]) >>
-      drule_all (decode_cut_rule frame_reachable_while_block) >>
-      metis_tac[ptr_discipline_upto_at])
-  >- (rpt strip_tac >>
-      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-         vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
-        (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
-         fs[decodeAbortDefsTheory.pure_decode_opcode_def,
-            decodeAbortDefsTheory.operand_only_opcode_def]) >>
-      drule_all (decode_cut_rule frame_reachable_while_call) >>
-      metis_tac[ptr_discipline_upto_at]) >>
-  rpt strip_tac >>
-  rename1 `frame_reachable vs0 C (fr::stk) PG G tn fn rinst s` >>
-  `is_terminator rinst.inst_opcode` by
-    (drule step_inst_intret_not_invoke >> strip_tac >>
-     metis_tac[step_inst_non_invoke, opcodeClassTheory.step_inst_base_no_intret]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-     vs0 C (fr::stk) PG G tn fn rinst s /\ ~decode_stop G tn fn s` by
-    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
-     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-     Cases_on `rinst.inst_opcode` >> gvs[is_terminator_def]) >>
-  drule_all (decode_cut_rule frame_reachable_while_ret) >>
-  metis_tac[ptr_discipline_upto_at]
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  drule_then strip_assume_tac decodeStopReachTheory.frame_reachable_decode_stop_fields
+  >- (drule_all ptr_discipline_upto_at >> simp[]) >>
+  rename1 `s.vs_allocas = stop.vs_allocas` >>
+  `gas_cut n vs0 stop` by fs[gas_cut_def] >>
+  drule_all ptr_discipline_upto_at >> strip_tac >>
+  fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]
 QED
 
 Theorem frame_reachable_allocas:
@@ -275,21 +207,10 @@ Proof
   gvs[codegenRelTheory.source_memory_write_ranges_def]
 QED
 
-Theorem active_inst_selected_block:
-  active_inst fn inst s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
-       lookup_block s.vs_current_bb fn.fn_blocks = SOME b) ==>
-  get_instruction bb s.vs_inst_idx = SOME inst
-Proof
-  simp[active_inst_def, get_instruction_def] >> metis_tac[optionTheory.SOME_11]
-QED
-
 Theorem layout_active_nonwindow_not_decode_stop:
   active_inst fn inst s /\
   ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-  inst.inst_opcode <> NOP ==>
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
   ~decode_stop G tn fn s
 Proof
   strip_tac >> strip_tac >>
@@ -307,7 +228,7 @@ Theorem frame_reachable_access_while:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `~decodeAbortDefs$pure_decode_opcode inst.inst_opcode /\
-   inst.inst_opcode <> ASSERT /\ inst.inst_opcode <> NOP` by
+   inst.inst_opcode <> ASSERT` by
     (qpat_assum `source_memory_write_ranges _ _ <> [] \/ _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      Cases_on `inst.inst_opcode` >>
@@ -319,7 +240,7 @@ Proof
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
   drule decodeStopReachTheory.frame_reachable_until_decode >> strip_tac
   >- simp[] >>
-  drule_all_then assume_tac active_inst_selected_block >>
+  drule_all_then assume_tac decodeStopReachTheory.active_inst_selected_block >>
   Cases_on `n` >>
   gvs[get_instruction_def, rich_listTheory.DROP_CONS_EL,
       decodeAbortDefsTheory.pure_decode_run_def, decodeAbortDefsTheory.decode_fault_at_def]
@@ -344,17 +265,21 @@ Proof
   `LENGTH es = LENGTH qs` by metis_tac[joint_trace_def, joint_chain_length] >>
   `k < LENGTH es` by fs[] >>
   drule_all joint_trace_edge_at >> strip_tac >>
-  qpat_x_assum `_ ==> case _ of JointConfig _ _ _ _ _ _ _ _ _ _ _ => _` mp_tac >>
-  impl_tac >- (simp[] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
-  qpat_x_assum `!m. _ ==> ~layout_decode_stop_config _` (qspec_then `k` mp_tac) >>
-  simp[] >>
-  qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
-  simp[Once joint_transition_cases] >> rpt strip_tac >>
-  gvs[layout_decode_stop_config_def]
-  >- (irule frame_reachable_while_next >> simp[] >> metis_tac[])
-  >- (irule frame_reachable_while_block >> simp[] >> metis_tac[])
-  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
-  irule frame_reachable_while_ret >> simp[] >> metis_tac[]
+  `case EL k (q0::qs) of JointConfig stk PG G tn fn inst s oms om hs h =>
+       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+         vs0 C stk PG G tn fn inst s` by
+    (qpat_x_assum `_ ==> case _ of JointConfig _ _ _ _ _ _ _ _ _ _ _ => _` mp_tac >>
+     impl_tac >- (simp[] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
+     disch_then ACCEPT_TAC) >>
+  `~layout_decode_stop_config (EL k (q0::qs))` by
+    (qpat_assum `!m. m < SUC k ==> _` (qspec_then `k` mp_tac) >> simp[]) >>
+  mp_tac (BETA_RULE (Q.INST [`Q` |-> `\G tn fn i s. ~decode_stop G tn fn s`,
+    `q` |-> `EL k (q0::qs)`, `q'` |-> `EL (SUC k) (q0::qs)`,
+    `ev` |-> `EL k es`, `vs` |-> `vs0`] joint_transition_frame_reachable_while)) >>
+  impl_tac
+  >- (asm_rewrite_tac[] >> Cases_on `EL k (q0::qs)` >>
+      fs[layout_decode_stop_config_def]) >>
+  simp[]
 QED
 
 Triviality layout_decode_prefix_next:
@@ -368,18 +293,24 @@ Triviality layout_decode_prefix_next:
     decode_abort_prefix_at bb t /\
     t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = SUC s.vs_inst_idx
 Proof
-  simp[Once joint_transition_cases] >>
-  disch_then (CONJUNCTS_THEN2 strip_assume_tac strip_assume_tac) >> gvs[] >>
+  strip_tac >>
+  `active_inst fn inst s` by
+    (qpat_assum `joint_transition _ _ _ _`
+       (strip_assume_tac o ONCE_REWRITE_RULE [joint_transition_cases]) >>
+     gvs[]) >>
   `get_instruction bb s.vs_inst_idx = SOME inst` by
-    (irule active_inst_selected_block >> qexists_tac `fn` >>
-     asm_simp_tac std_ss [] >> metis_tac[]) >>
+    (irule decodeStopReachTheory.active_inst_selected_block >>
+     qexists_tac `fn` >> asm_rewrite_tac[] >> metis_tac[]) >>
   drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
-  gvs[]
-  >~ [`F`] >- (drule venomRetPropsTheory.step_inst_IntRet_opcode >>
-      disch_then (strip_assume_tac o REWRITE_RULE [callLayoutDefsTheory.is_raw_return_opcode_def]) >>
-      gvs[is_terminator_def]) >>
-  qpat_assum `!fuel ctx t. step_inst fuel ctx inst s = OK t ==> _`
-    (qspecl_then [`fuel`, `C`, `s'`] mp_tac) >> simp[]
+  `!ret post. step_inst_base inst s <> IntRet ret post` by
+    metis_tac[opcodeClassTheory.step_inst_base_no_intret] >>
+  mp_tac (Q.INST [`ev` |-> `ev`, `q` |-> `q'`] joint_transition_straight) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  qpat_x_assum `ev = SOME _` SUBST_ALL_TAC >>
+  qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
+  simp_tac bool_ss [joint_transition_ordinary] >> strip_tac >>
+  qpat_assum `!a ctx t. step_inst a ctx inst s = OK t ==> _`
+    (qspecl_then [`fuel`, `C`, `post`] mp_tac) >> simp[] >> metis_tac[]
 QED
 
 Theorem layout_joint_after_decode:
@@ -450,14 +381,13 @@ Theorem layout_joint_nonwindow_history:
   joint_trace vs0 C q0 es qs qend /\ n < LENGTH (q0::qs) /\
   EL n (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   active_inst fn inst s /\ ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-  inst.inst_opcode <> NOP ==>
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
   !m. m < SUC n ==> ~layout_decode_stop_config (EL m (q0::qs))
 Proof
   rpt strip_tac >>
   `m < n \/ m = n` by decide_tac
   >- (drule_all layout_joint_decode_after_stop >>
-      strip_tac >> drule_all active_inst_selected_block >> strip_tac >>
+      strip_tac >> drule_all decodeStopReachTheory.active_inst_selected_block >> strip_tac >>
       drule_all decodeStopReachTheory.decode_abort_window >> fs[]) >>
   gvs[layout_decode_stop_config_def] >>
   mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`] layout_active_nonwindow_not_decode_stop) >>

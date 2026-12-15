@@ -299,7 +299,9 @@ Proof
   strip_tac >> fs[inliner_guarded_access_def] >>
   first_x_assum drule >> strip_tac >>
   fs[access_ok_def, in_revert_forward_def, revert_forward_at_def, lookup_block_def, FIND_def, INDEX_FIND_def] >>
-  metis_tac[]
+  qpat_x_assum `inliner_checked_reachable vs C stk PG G tn fn i s /\ _ ==> _` mp_tac >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  asm_simp_tac bool_ss [] >> strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem guarded_frame_reachable_occurrence_annotation:
@@ -519,8 +521,7 @@ QED
 Theorem inliner_nonwindow_checked_reach:
   frame_reachable vs C stk PG G tn fn inst s /\
   ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-  inst.inst_opcode <> NOP ==>
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
   frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
     vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s
 Proof
@@ -541,9 +542,10 @@ Triviality inl_decode_tail_no_memory:
 Proof
   simp[active_inst_def] >> strip_tac >>
   `bb' = bb` by metis_tac[optionTheory.SOME_11] >> gvs[] >>
-  Cases_on `n` >> fs[pure_decode_run_def] >>
-  gvs[rich_listTheory.DROP_CONS_EL, pure_decode_run_def, decode_fault_at_def,
-      pure_decode_opcode_def, operand_only_opcode_def] >>
+  `get_instruction bb s.vs_inst_idx = SOME (EL s.vs_inst_idx bb.bb_instructions)` by
+    simp[get_instruction_def] >>
+  drule_all_then (strip_assume_tac o CONJUNCT1) decodeStopReachTheory.decode_pure_window >>
+  gvs[pure_decode_opcode_def, operand_only_opcode_def] >>
   gvs[inst_mem_below_frontiers_def, source_memory_read_ranges_def,
       codegenRelTheory.source_memory_write_ranges_def]
 QED

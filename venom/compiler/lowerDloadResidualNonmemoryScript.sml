@@ -454,8 +454,7 @@ Theorem ld_normal_environment_read_backward:
       astk live keys d A suspended gstk f
 Proof
   strip_tac >>
-  `~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] \/
-     (i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []))` by
+  `~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
     (qpat_assum `MEM i.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) [MEM]) >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
   drule_all lowerDloadReachableDisciplineTheory.ld_annotated_reader_guard_nonwindow >> disch_tac >>
@@ -506,8 +505,7 @@ Theorem ld_normal_bump_backward:
       astk live keys d A suspended gstk f
 Proof
   strip_tac >>
-  `~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] \/
-     (i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []))` by
+  `~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
     (simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
   drule_all lowerDloadReachableDisciplineTheory.ld_annotated_reader_guard_nonwindow >> disch_tac >>
   `!op. MEM op i.inst_operands ==>
@@ -587,8 +585,7 @@ Theorem ld_normal_storage_read_backward:
       astk live keys d A suspended gstk f
 Proof
   strip_tac >>
-  `~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] \/
-     (i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []))` by
+  `~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
     (qpat_assum `MEM i.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) [MEM]) >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
   drule_all lowerDloadReachableDisciplineTheory.ld_annotated_reader_guard_nonwindow >> disch_tac >>
@@ -704,8 +701,7 @@ Theorem ld_normal_account_read_backward:
       astk live keys d A suspended gstk f
 Proof
   strip_tac >>
-  `~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] \/
-     (i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []))` by
+  `~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
     (qpat_assum `MEM i.inst_opcode _` (strip_assume_tac o SIMP_RULE (srw_ss()) [MEM]) >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
   drule_all lowerDloadReachableDisciplineTheory.ld_annotated_reader_guard_nonwindow >> disch_tac >>

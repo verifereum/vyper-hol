@@ -289,19 +289,17 @@ Resume return_valued_frag_full_mods_valued_midpoint_lifted[valued_midpoint]:
                        env_context_consistent_def] >>
      strip_tac >> first_assum ACCEPT_TAC) >>
   `type_widens_to (get_tenv cx) (post_value_type ce e) (expr_type e)` by
-    (Cases_on `?ty fid params drv. e = Call ty (IntCall fid) params drv`
+    (Cases_on `?ty abstract fid params drv. e = Call ty (IntCall abstract fid) params drv`
      >- (pop_assum strip_assume_tac >>
          qpat_x_assum `e = _` SUBST_ALL_TAC >>
          Cases_on `is_word_type ty \/ is_bytestring_type ty`
          >- simp[post_value_type_def, vyperASTTheory.expr_type_def, type_widens_to_def] >>
          simp[post_value_type_def, vyperASTTheory.expr_type_def] >>
-         mp_tac (Q.INST [`mods` |-> `ce.ce_modules`, `ce` |-> `ce`,
-           `cx` |-> `cx`, `env` |-> `env`, `es` |-> `es`, `ty` |-> `ty`,
-           `fid` |-> `fid`, `args` |-> `params`, `drv` |-> `drv`]
+         mp_tac (Q.INST [`mods` |-> `ce.ce_modules`, `args` |-> `params`]
            return_intcall_lowered_widens_mods) >>
          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
      `post_value_type ce e = expr_type e` by
-       (qpat_assum `~(?ty fid params drv. e = Call ty (IntCall fid) params drv)` mp_tac >>
+       (qpat_assum `~(?ty abstract fid params drv. e = Call ty (IntCall abstract fid) params drv)` mp_tac >>
         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[post_value_type_not_int_call]) >>
      qpat_assum `post_value_type ce e = expr_type e`
        (fn post => simp[NoAsms, post, type_widens_to_def])) >>
@@ -310,7 +308,7 @@ Resume return_valued_frag_full_mods_valued_midpoint_lifted[valued_midpoint]:
   `?ptv. evaluate_type (get_tenv cx) (post_value_type ce e) = SOME ptv /\
          value_has_type ptv v` by
     (Cases_on `post_value_type ce e = expr_type e` >- metis_tac[] >>
-     `?ann fid params drv. e = Call ann (IntCall fid) params drv` by
+     `?ann abstract fid params drv. e = Call ann (IntCall abstract fid) params drv` by
        metis_tac[post_value_type_not_int_call] >>
      gvs[] >>
      `~is_word_type ann /\ ~is_bytestring_type ann` by
@@ -341,17 +339,17 @@ Resume return_valued_frag_full_mods_valued_midpoint_lifted[valued_raw_return]:
     metis_tac[vyperTypeSystemTheory.type_widens_to_def,
               compileEnvTheory.arg_type_fits_bytestring_source] >>
   `is_bytestring_type (lowered_value_type ce e)` by
-    (Cases_on `?ann fid params drv. e = Call ann (IntCall fid) params drv`
+    (Cases_on `?ann abstract fid params drv. e = Call ann (IntCall abstract fid) params drv`
      >- (pop_assum strip_assume_tac >> qpat_x_assum `e = _` SUBST_ALL_TAC >>
          `is_bytestring_type ann` by
-            (qpat_assum `is_bytestring_type (expr_type (Call ann (IntCall fid) params drv))`
+            (qpat_assum `is_bytestring_type (expr_type (Call ann (IntCall abstract fid) params drv))`
                (ACCEPT_TAC o PURE_REWRITE_RULE [vyperASTTheory.expr_type_def])) >>
          drule_all return_intcall_lowered_widens_mods >>
          simp[exprLoweringTheory.lowered_value_type_def,
               vyperASTTheory.expr_type_def, type_widens_to_def] >>
          strip_tac >> metis_tac[arg_type_fits_bytestring_source]) >>
      irule lowered_value_type_bytestring >> conj_tac
-     >- (qpat_assum `~(?ann fid params drv. e = Call ann (IntCall fid) params drv)` mp_tac >>
+     >- (qpat_assum `~(?ann abstract fid params drv. e = Call ann (IntCall abstract fid) params drv)` mp_tac >>
          POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
      first_assum ACCEPT_TAC) >>
   `(!x. op = Var x ==> not_fresh_at sm x)` by metis_tac[compile_lower_value_var] >>
@@ -2805,7 +2803,7 @@ Theorem return_valued_frag_full_mods:
       safe_cast tv v = SOME v' /\
       unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),us) /\
       r = Halt ss /\ ReturnR H v' us ss)
-    ce (stmt_env ce lctx ret (Return (SOME e)))
+    ce (bodyPtrDefs$stmts_accesses ce.ce_modules [Return (SOME e)]) (stmt_env ce lctx ret (Return (SOME e)))
     (stmt_env (gas_shadow_env T ce) lctx ret (Return (SOME (gas_shadow_expr e))))
     (eval_stmt cx (Return (SOME e))) es
 Proof
@@ -2924,6 +2922,9 @@ Proof
 QED
 
 Resume return_valued_frag_full_mods[valued_midpoint]:
+  `!accs s tn t tt. ctor_immutable_kept lo accs ce cx s tn t tt` by
+    (qpat_assum `~ce.ce_is_ctor` (fn runtime => simp[ctor_immutable_kept_def,runtime])) >>
+  pop_assum (fn kept => RULE_ASSUM_TAC (REWRITE_RULE [kept]) >> REWRITE_TAC [kept]) >>
   rpt (pop_assum mp_tac) >>
   MATCH_ACCEPT_TAC return_valued_frag_full_mods_valued_midpoint_lifted
 QED

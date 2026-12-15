@@ -5,9 +5,10 @@ Ancestors
   o1LowerDloadRunnerEndpoints o1LowerDloadUnchangedFetch
   o1LowerDloadRunnerBoundary o1ContractSimplifyCfg o1ContractSimplifyCfgSrcFrame o1PassContract ptrDiscipline o1SafeUpto
   dretDesugarDefs fmpRestoreEraseProps opcodeClass o1PassLift
-  o1LowerDloadJointRelation o1LowerDloadOccurrence
+  o1LowerDloadJointRelation o1LowerDloadOccurrence o1LowerDloadJointCompare[qualified]
   passSimulationDefs venomExecSemantics venomExecProps venomInstProps
   venomInst venomWf contextCodegenRel list
+  decodeAbortBlock[qualified] lowerDloadSafetyLocations[qualified]
 
 val ldExecClause = snd (dest_conj (fst (dest_imp
   (concl ld_runner_conditional_induction_events_fuel))));
@@ -96,29 +97,9 @@ Proof
      qpat_assum `!y id. FLOOKUP H y = SOME id ==> _`
        (qspecl_then [`x`,`id`] (drule_then strip_assume_tac)) >>
      fs[]) >>
-  `!x. FLOOKUP G x = SOME (b,z) /\ FLOOKUP H x = NONE ==> floor <= b` by
-    metis_tac[occurrence_env_ok_def] >>
-  `!id c. FLOOKUP sites id = SOME (b,c,z) ==> b+z <= floor` by
-    metis_tac[ld_dyn_floor_ok_def] >>
-  `!x id. FLOOKUP G x = SOME (b,z) ==> FLOOKUP H x = SOME id ==> b+z <= floor`
-    by metis_tac[] >>
-  Cases_on `FLOOKUP H u` >> Cases_on `FLOOKUP H v`
-  >- metis_tac[]
-  >- (`floor <= b /\ b+z <= floor` by metis_tac[] >> decide_tac)
-  >- (`floor <= b /\ b+z <= floor` by metis_tac[] >> decide_tac) >>
-  rename1 `FLOOKUP H u = SOME uid` >>
-  rename1 `FLOOKUP H v = SOME vid` >>
-  `FLOOKUP sites uid = SOME (b,reloc u,z) /\
-   FLOOKUP sites vid = SOME (b,reloc v,z)` by metis_tac[] >>
-  Cases_on `uid = vid`
-  >- (qpat_x_assum `uid = vid` SUBST_ALL_TAC >>
-      qpat_x_assum `FLOOKUP sites vid = SOME (b,reloc u,z)` mp_tac >>
-      asm_rewrite_tac [optionTheory.SOME_11, pairTheory.PAIR_EQ] >> simp[Once EQ_SYM_EQ]) >>
-  qpat_x_assum `ld_joint_geometry _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [ld_joint_geometry_def]) >>
-  qpat_x_assum `!id jd b c z d e w. _`
-    (qspecl_then [`uid`, `vid`, `b`, `reloc u`, `z`, `b`, `reloc v`, `z`] mp_tac) >>
-  simp[] >> decide_tac
+  mp_tac o1LowerDloadJointCompareTheory.ld_decode_positive_occurrence >>
+  impl_tac >- metis_tac[] >>
+  metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ]
 QED
 
 Triviality ld_decode_var_relocation:
@@ -164,30 +145,14 @@ Triviality ld_decode_supplement_vars:
     u.vs_data_section = t.vs_data_section
 Proof
   strip_tac >>
-  qabbrev_tac `u = t with vs_vars :=
-    FUNION (DRESTRICT t.vs_vars (set (fn_ir_vars fn)))
-           (DRESTRICT s.vs_vars (COMPL (set (fn_ir_vars fn))))` >>
-  `!v. lookup_var v u =
-       if MEM v (fn_ir_vars fn) then lookup_var v t else lookup_var v s` by
-    (simp[Abbr `u`, venomStateTheory.lookup_var_def, finite_mapTheory.FLOOKUP_FUNION,
-          finite_mapTheory.FLOOKUP_DRESTRICT] >>
-     gen_tac >> Cases_on `MEM v (fn_ir_vars fn)` >> simp[] >>
-     Cases_on `FLOOKUP t.vs_vars v` >> simp[]) >>
-  qexists_tac `u` >>
-  `execution_frame u = execution_frame t /\
-   u.vs_labels = t.vs_labels /\ u.vs_call_ctx = t.vs_call_ctx /\
-   u.vs_returndata = t.vs_returndata /\ u.vs_code = t.vs_code /\
-   u.vs_data_section = t.vs_data_section` by simp[Abbr `u`] >>
-  conj_tac
-  >- (asm_simp_tac bool_ss [stateEquivTheory.execution_equiv_def] >> simp[]) >>
-  simp[] >>
-  conj_tac
-  >- (rpt strip_tac >> Cases_on `MEM v (fn_ir_vars fn)` >> simp[] >>
-      `FLOOKUP G v = NONE` by
-        (fs[pred_setTheory.SUBSET_DEF, finite_mapTheory.FLOOKUP_DEF] >> metis_tac[]) >>
-      Cases_on `lookup_var v s` >> asm_rewrite_tac[reloc_var_val_def, optionTheory.option_CLAUSES]) >>
-  rpt strip_tac >> Cases_on `MEM v (fn_ir_vars fn)` >> simp[] >>
-  metis_tac[venomStateTheory.lookup_var_def, o1LowerDloadEnvironmentTheory.ld_env_lookup_defined]
+  mp_tac lowerDloadSafetyLocationsTheory.ld_decode_supplement >>
+  impl_tac
+  >- (asm_rewrite_tac[] >> conj_tac
+      >- (rpt strip_tac >>
+          fs[pred_setTheory.SUBSET_DEF, finite_mapTheory.FLOOKUP_DEF] >> metis_tac[]) >>
+      rpt strip_tac >>
+      metis_tac[venomStateTheory.lookup_var_def, o1LowerDloadEnvironmentTheory.ld_env_lookup_defined]) >>
+  simp[]
 QED
 
 Triviality ld_joint_decode_supply:
@@ -226,16 +191,9 @@ Proof
   `lookup_block t.vs_current_bb fn'.fn_blocks = SOME (EL k fn'.fn_blocks)` by
     (irule MEM_lookup_block >> simp[]) >>
   qexistsl_tac [`EL k fn'.fn_blocks`, `u1`, `u2`, `expanded`, `u3`] >>
-  asm_rewrite_tac[] >> rpt strip_tac >>
-  `MEM (EL i (EL k fn.fn_blocks).bb_instructions) (fn_insts fn)` by
-    (simp[fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
-     qexists_tac `EL k fn.fn_blocks` >> simp[EL_MEM]) >>
-  `MEM x (fn_ir_vars fn)` by
-    (irule lowerDloadPtrStaticTheory.fn_ir_vars_operand >> metis_tac[]) >>
-  drule lowerDloadConfiguredOriginsTheory.lower_dload_blocks_supply_used_vars_mono >>
-  disch_then irule >>
-  fs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def, venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM] >>
-  metis_tac[]
+  asm_rewrite_tac[] >>
+  rpt strip_tac >>
+  metis_tac[lowerDloadSafetyLocationsTheory.ld_block_supply_operands]
 QED
 
 Triviality ld_joint_decode_relocation:
@@ -326,7 +284,7 @@ Proof
   drule_all ld_joint_decode_relocation >>
   disch_then (qx_choose_then `probe` strip_assume_tac) >>
   `decode_abort_prefix_at bb s` by
-    (fs[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >> gvs[]) >>
+    metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
   `~MEM inst.inst_opcode [DLOAD; DLOADBYTES]` by
     (drule_all decodeStopReachTheory.decode_abort_window >>
      gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -341,81 +299,13 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Triviality ld_pure_decode_events_nil:
-  !suffix s. pure_decode_run suffix s /\
-    (!i. i < LENGTH suffix ==>
-      get_instruction bb (s.vs_inst_idx + i) = SOME (EL i suffix)) ==>
-    gas_events_block fuel C owner bb s = []
-Proof
-  Induct >- simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  rpt gen_tac >> strip_tac >>
-  `get_instruction bb s.vs_inst_idx = SOME h` by
-    (first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-  qpat_x_assum `pure_decode_run (h::suffix) s`
-    (DISJ_CASES_TAC o ONCE_REWRITE_RULE [decodeAbortDefsTheory.pure_decode_run_def])
-  >- (gvs[decodeAbortDefsTheory.decode_fault_at_def] >>
-      simp[Once gas_events_block_def, gas_events_step_def, step_inst_non_invoke,
-           step_inst_base_opcode_eqs]) >>
-  pop_assum strip_assume_tac >>
-  `h.inst_opcode <> INVOKE /\ h.inst_opcode <> GAS /\ ~is_terminator h.inst_opcode` by
-    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def, is_terminator_def] >>
-  simp[Once gas_events_block_def, gas_events_step_def, step_inst_non_invoke] >>
-  first_x_assum irule >> simp[] >> gen_tac >> strip_tac >>
-  first_x_assum (qspec_then `SUC i` mp_tac) >> simp[arithmeticTheory.ADD_CLAUSES]
-QED
-
-Triviality ld_pure_decode_suffix_events_nil:
-  pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s ==>
-  gas_events_block fuel C owner bb s = []
-Proof
-  strip_tac >> irule ld_pure_decode_events_nil >>
-  qexists_tac `DROP s.vs_inst_idx bb.bb_instructions` >>
-  simp[get_instruction_def, LENGTH_DROP, EL_DROP] >> rpt strip_tac >> decide_tac
-QED
-
-Triviality ld_decode_abort_fields:
-  post = revert_state (set_returndata []
-    (s with <|vs_vars := post.vs_vars; vs_inst_idx := post.vs_inst_idx|>)) ==>
-  post.vs_returndata = [] /\ post.vs_requests = s.vs_requests
-Proof
-  disch_then (fn th => once_rewrite_tac [th]) >>
-  simp[venomStateTheory.revert_state_def, venomStateTheory.set_returndata_def]
-QED
-
 Theorem ld_decode_abort_observations:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ decode_abort_prefix_at bb s ==>
   ?post. exec_block fuel C bb s = Abort Revert_abort post /\
     post.vs_returndata = [] /\ post.vs_requests = s.vs_requests /\
     gas_events_block fuel C owner bb s = []
 Proof
-  strip_tac >>
-  Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-    MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]`
-  >- (qabbrev_tac `inst = EL s.vs_inst_idx bb.bb_instructions` >>
-      `decode_read_at fn inst s` by
-        simp[decodeAbortDefsTheory.decode_read_at_def, get_instruction_def, Abbr `inst`] >>
-      `get_instruction bb s.vs_inst_idx = SOME inst` by
-        simp[get_instruction_def, Abbr `inst`] >>
-      drule_all decodeAbortBlockTheory.decode_read_exec_block >>
-      disch_then (qspecl_then [`fuel`,`C`] strip_assume_tac) >>
-      drule_all decodeAbortBlockTheory.decode_read_suffix >>
-      disch_then (qspecl_then [`fuel`,`C`] strip_assume_tac) >>
-      drule ld_decode_abort_fields >> strip_tac >>
-      qexists_tac `post` >>
-      qpat_x_assum `post = revert_state _` kall_tac >> asm_rewrite_tac[] >>
-      `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS`
-        by (gvs[Abbr `inst`, is_terminator_def]) >>
-      simp[Once gas_events_block_def, gas_events_step_def] >>
-      irule ld_pure_decode_suffix_events_nil >> simp[]) >>
-  `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) s` by
-    gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def] >>
-  mp_tac (Q.SPECL [`DROP s.vs_inst_idx bb.bb_instructions`,`s`]
-    (Q.INST [`ctx` |-> `C`, `fuel` |-> `fuel`, `bb` |-> `bb`]
-      decodeAbortBlockTheory.decode_abort_suffix_exec_block)) >> simp[] >>
-  disch_then strip_assume_tac >> drule ld_decode_abort_fields >> strip_tac >>
-  qpat_x_assum `post = revert_state _` kall_tac >>
-  qexists_tac `post` >> simp[ld_pure_decode_suffix_events_nil]
+  metis_tac[decodeAbortBlockTheory.decode_abort_block_observations]
 QED
 
 Theorem ld_silent_events_nil[local]:

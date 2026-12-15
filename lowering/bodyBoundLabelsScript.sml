@@ -925,7 +925,7 @@ Theorem bound_labels_intcall[local]:
   (!l. compiler_label l ==> P l) /\
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks
-    (SND (compile_call cfn ce ret_ty ty (IntCall fid) args default_ret s))))
+    (SND (compile_call cfn ce ret_ty ty (IntCall abstract fid) args default_ret s))))
 Proof
   strip_tac >> Cases_on `ce.ce_func_info (nsid_to_string fid)` >>
   rename1 `ce.ce_func_info (nsid_to_string fid) = (num_ret, meta_pair)` >>
@@ -1464,6 +1464,28 @@ Proof
   drule bound_labels_fresh_label >> strip_tac >> gvs[]
 QED
 
+Theorem bound_labels_merge_else_edge[local]:
+  !xs ys s.
+    EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+    EVERY P (MAP (\bb. bb.bb_label) (all_blocks (SND (merge_else_edge xs ys s))))
+Proof
+  Induct_on `xs` >> Cases_on `ys` >> simp[merge_else_edge_def, comp_return_def] >>
+  rpt (FIRST [CHANGED_TAC (simp[bound_labels_primitives, bound_labels_emit_inst,
+    comp_return_def]), irule bound_labels_bind, irule bound_labels_ignore_bind,
+    conj_tac, gen_tac, strip_tac, IF_CASES_TAC])
+QED
+
+Theorem bound_labels_merge_then_edge[local]:
+  !vs xs s.
+    EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
+    EVERY P (MAP (\bb. bb.bb_label) (all_blocks (SND (merge_then_edge vs xs s))))
+Proof
+  Induct_on `vs` >> Cases_on `xs` >> simp[merge_then_edge_def, comp_return_def] >>
+  rpt strip_tac >> rename1 `merge_then_edge (v::vs) (x::xs) _` >>
+  Cases_on `v` >> simp[merge_then_edge_def] >>
+  irule bound_labels_ignore_bind >> simp[bound_labels_emit_inst]
+QED
+
 Theorem bound_labels_expr_ifexp[local]:
   (!ce ty e t. EVERY P (MAP (\bb. bb.bb_label) (all_blocks t)) ==>
     EVERY P (MAP (\bb. bb.bb_label) (all_blocks (SND (f ce ty e t))))) /\
@@ -1472,39 +1494,27 @@ Theorem bound_labels_expr_ifexp[local]:
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks
     (SND (compile_expr_body f g h ce ty (IfExp ann cond_e then_e else_e) s))))
 Proof
-  strip_tac >> simp[compile_expr_body_def] >>
+  strip_tac >> simp[compile_expr_body_def, vyperASTTheory.expr_type_def] >>
   irule pair_let_snd_preserves >> reverse conj_tac
   >- (irule bound_labels_lower_value >> simp[]) >> rpt strip_tac >> simp[] >>
   irule pair_let_snd_preserves >> reverse conj_tac
   >- simp[bound_labels_primitives] >> rpt strip_tac >> simp[] >>
-  irule bound_labels_fresh_pair >> simp[] >> rpt strip_tac >> simp[] >>
-  irule bound_labels_fresh_pair >> simp[] >> rpt strip_tac >> simp[] >>
-  irule bound_labels_fresh_pair >> simp[] >> rpt strip_tac >> simp[] >>
+  rpt (irule bound_labels_fresh_pair >> simp[] >> rpt strip_tac >> simp[]) >>
+  rpt (irule pair_let_snd_preserves >> reverse conj_tac
+       >- simp[bound_labels_emit_inst, bound_labels_new_block, bound_labels_ifexp_arm]
+       >> rpt strip_tac >> simp[]) >>
+  Cases_on `is_word_type ann` >> simp[comp_return_def] >>
+  rpt (irule bound_labels_fresh_pair >> simp[] >> rpt strip_tac >> simp[]) >>
+  rpt (irule pair_let_snd_preserves >> reverse conj_tac
+       >- simp[bound_labels_emit_inst, bound_labels_new_block, bound_labels_ifexp_arm,
+               bound_labels_merge_else_edge]
+       >> rpt strip_tac >> simp[]) >>
   irule pair_let_snd_preserves >> reverse conj_tac
-  >- simp[bound_labels_emit_inst] >> rpt strip_tac >> simp[] >>
-  irule pair_let_snd_preserves >> reverse conj_tac
-  >- simp[bound_labels_new_block] >> rpt strip_tac >> simp[] >>
-  irule pair_let_snd_preserves >> reverse conj_tac
-  >- simp[] >> rpt strip_tac >> simp[] >>
-  irule pair_let_snd_preserves >> reverse conj_tac
-  >- simp[bound_labels_ifexp_arm] >> rpt strip_tac >> simp[] >>
-  irule pair_let_snd_preserves >> reverse conj_tac
-  >- simp[bound_labels_emit_inst] >> rpt strip_tac >> simp[] >>
-  irule pair_let_snd_preserves >> reverse conj_tac
-  >- simp[bound_labels_emit_inst] >> rpt strip_tac >> simp[] >>
-  irule pair_let_snd_preserves >> reverse conj_tac
-  >- simp[bound_labels_new_block] >> rpt strip_tac >> simp[] >>
-  irule pair_let_snd_preserves >> reverse conj_tac
-  >- simp[] >> rpt strip_tac >> simp[] >>
-  irule pair_let_snd_preserves >> reverse conj_tac
-  >- simp[bound_labels_ifexp_arm] >> rpt strip_tac >> simp[] >>
-  irule pair_let_snd_preserves >> reverse conj_tac
-  >- simp[bound_labels_emit_inst] >> rpt strip_tac >> simp[] >>
-  irule pair_let_snd_preserves >> reverse conj_tac
-  >- simp[bound_labels_emit_inst] >> rpt strip_tac >> simp[] >>
-  irule pair_let_snd_preserves >> reverse conj_tac
-  >- simp[bound_labels_new_block] >> rpt strip_tac >> simp[] >>
-  IF_CASES_TAC >> simp[]
+  >- (irule bound_labels_ignore_bind >> simp[bound_labels_new_block] >>
+      rpt strip_tac >> irule bound_labels_ignore_bind >>
+      simp[bound_labels_merge_then_edge, bound_labels_emit_void]) >>
+  rpt strip_tac >> simp[] >>
+  irule pair_let_snd_preserves >> simp[bound_labels_new_block]
 QED
 
 Theorem bound_labels_expr_structlit[local]:
@@ -1829,11 +1839,14 @@ Theorem bound_labels_type_builtin_convert[local]:
     (SND (compile_type_builtin_dispatch_body f ce vt ty Convert rt args s))))
 Proof
   strip_tac >> simp[compile_type_builtin_dispatch_body_def] >>
+  irule pair_let_snd_preserves >> reverse conj_tac >- simp[] >>
+  rpt strip_tac >> simp[] >>
   irule pair_let_snd_preserves >> reverse conj_tac
-  >- (irule bound_labels_lower_value >> simp[]) >>
+  >- simp[bound_labels_unwrap_value] >>
   rpt strip_tac >> simp[] >> rpt IF_CASES_TAC >>
   simp[bound_labels_as_ptr_val, bound_labels_as_stack_val,
-       bound_labels_bytestring_widen_copy, bound_labels_type_convert] >>
+       bound_labels_bytestring_widen_copy, bound_labels_type_convert]
+  >- (irule pair_let_snd_preserves >> simp[bound_labels_type_convert]) >>
   Cases_on `rt` >> simp[bound_labels_as_stack_val, bound_labels_type_convert]
 QED
 
@@ -2672,7 +2685,7 @@ Resume bound_labels_stmt_mutual[iter]:
   rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_inst, bound_labels_new_block,
     bound_labels_emit_op, bound_labels_emit_void, bound_labels_declare_local,
     bound_labels_emit_local_alloca, bound_labels_jmp_if_not_terminated,
-    bound_labels_ptr_load, cj 4 bound_labels_primitives,
+    bound_labels_ptr_load, bound_labels_alloc_buffer, cj 4 bound_labels_primitives,
     cj 1 bound_labels_expr_mutual, comp_return_def]),
     gen_tac, strip_tac, irule bound_labels_fresh_label_bind,
     irule bound_labels_bind, irule bound_labels_ignore_bind, conj_tac,
@@ -2680,7 +2693,10 @@ Resume bound_labels_stmt_mutual[iter]:
   rename1 `FLOOKUP ce'.ce_vars _` >>
   Cases_on `FLOOKUP ce'.ce_vars id` >> simp[bound_labels_emit_void] >>
   rename1 `SOME vl` >> Cases_on `vl` >>
-  simp[bound_labels_emit_void, bound_labels_iter_elem_copy]
+  simp[bound_labels_emit_void, bound_labels_iter_elem_copy] >>
+  BasicProvers.TOP_CASE_TAC >> simp[bound_labels_iter_elem_copy] >>
+  irule bound_labels_ignore_bind >>
+  simp[bound_labels_iter_elem_copy, bound_labels_store_memory]
 QED
 
 Finalise bound_labels_stmt_mutual

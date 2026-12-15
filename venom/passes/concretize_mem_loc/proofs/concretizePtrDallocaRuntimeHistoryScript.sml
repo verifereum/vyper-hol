@@ -102,52 +102,6 @@ Proof
   (impl_tac >- (fs[MEM] >> metis_tac[])) >> simp[]
 QED
 
-Theorem ptr_dalloca_historical_output_mask:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  q < LENGTH done /\ n0 = EL q done /\
-  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
-                         (EL n h).po_fn (EL n h).po_state) done /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
-  callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  (!j r op. j < n0 /\ r < LENGTH done /\ EL r done = j ==>
-    op_taint (EL r ht).po_taint op SUBSET op_taint (EL j h).po_taint op) /\
-  (!j r a. j < n0 /\ r < LENGTH done /\ EL r done = j /\ a < lo ==>
-    a IN (EL r ht).po_taint.t_mem ==> a IN (EL j h).po_taint.t_mem) /\
-  (!j r a. j < n0 /\ r < LENGTH done /\ EL r done = j /\ dyn_floor C vs <= a ==>
-    a IN (EL r ht).po_taint.t_mem ==> a IN (EL j h).po_taint.t_mem) /\
-  (!j r u tok id base size pos ix ts rw bw PTw TGw sw ew.
-    j < n0 /\ r < LENGTH done /\ EL r done = j /\
-    ~in_revert_forward (EL j h).po_fn (EL j h).po_state /\
-    (EL j h).po_inst.inst_opcode <> ASSIGN /\
-    MEM (Var u) (EL j h).po_inst.inst_operands /\
-    (inst_read_op (EL j h).po_inst = SOME (Var u) \/ (EL j h).po_inst.inst_opcode = INVOKE) /\
-    EL j H = (ts,rw,bw,PTw,TGw,sw,ew) /\ FLOOKUP TGw u = SOME (tok,id) /\
-    FLOOKUP (EL j h).po_prov u = SOME (base,size) /\
-    FLOOKUP bw (tok,id) = SOME (base,size) /\
-    FLOOKUP positions (Allocation id) = SOME (pos,size) /\ ix < size ==>
-    pos+ix IN (EL r ht).po_taint.t_mem ==> base+ix IN (EL j h).po_taint.t_mem) /\
-  (!a. a < lo ==> a IN (EL q ht).po_taint.t_mem ==> a IN (EL n0 h).po_taint.t_mem) /\
-  (!a. dyn_floor C vs <= a ==> a IN (EL q ht).po_taint.t_mem ==> a IN (EL n0 h).po_taint.t_mem) /\
-  ~in_revert_forward (EL n0 h).po_fn (EL n0 h).po_state /\
-  (!op. op_taint (EL q ht).po_taint op SUBSET op_taint (EL n0 h).po_taint op) /\
-  (EL q ht).po_taint.t_stor SUBSET (EL n0 h).po_taint.t_stor /\
-  (EL q ht).po_taint.t_trans SUBSET (EL n0 h).po_taint.t_trans ==>
-  out_taint (EL q ht).po_taint (EL q ht).po_inst (EL q ht).po_state SUBSET
-    out_taint (EL n0 h).po_taint (EL n0 h).po_inst (EL n0 h).po_state
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_dalloca_historical_output_mask_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
-QED
-
 (* The two raw executions below are obtained from the actual adjacent
    observations. Runtime provenance uses the raw poststate, before the
    chronology advances its instruction cursor. *)
@@ -255,30 +209,6 @@ Proof
 QED
 
 (* Assemble every local runtime premise at the actual matched departure. *)
-Theorem ptr_paired_stage_alloca_position:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) view C C' /\
-  EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\ o1_ctx_shape C /\
-  ptr_stage_placements C' positions /\ MEM a.po_fn C.ctx_functions /\
-  MEM a.po_inst (fn_insts a.po_fn) /\ a.po_inst.inst_opcode = ALLOCA /\
-  ptr_paired_code R lp positions a.po_fn at.po_fn /\ ptr_paired_cursor lp a at ==>
-  ?p. FLOOKUP (lp a.po_fn) (Allocation a.po_inst.inst_id) = SOME p
-Proof
-  strip_tac >>
-  drule_all concretizePtrExecutedCoverageTheory.ptr_stage_alloca_mems >> strip_tac >>
-  `FLOOKUP positions (Allocation a.po_inst.inst_id) =
-    SOME (p,get_alloca_size a.po_fn (Allocation a.po_inst.inst_id))` by
-    (fs[concretizePtrStagePlacementsTheory.ptr_stage_placements_def] >>
-     qexists_tac `g` >> simp[] >>
-     drule lookup_function_MEM >> simp[]) >>
-  qexists_tac `p` >>
-  fs[ptr_paired_code_def, ptr_paired_cursor_def] >>
-  `MEM a.po_inst bb.bb_instructions` by
-    (gvs[concretizePtrPrefixLedgerTheory.ptr_ledger_block_alignment_def,
-         rich_listTheory.LENGTH_COUNT_LIST] >> irule EL_MEM >> simp[]) >>
-  qpat_assum `!bb inst. _ ==> FLOOKUP _ _ = OPTION_MAP _ _`
-    (drule_all_then mp_tac) >> gvs[]
-QED
-
 Theorem ptr_dalloca_historical_runtime_next_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
@@ -384,10 +314,6 @@ Proof
      drule ptr_structural_transcript_erasure >> strip_tac >>
      drule ptr_structural_trace_embedding >> strip_tac >>
      `EL q done < LENGTH h` by fs[concretizePtrEventEmbeddingTheory.ptr_event_embedding_def, EVERY_EL, EL_APPEND_EQN] >>
-     `EVERY (\obs. ~decode_stop obs.po_prov obs.po_taint obs.po_fn obs.po_state) (FRONT h)` by
-       (drule ptr_paired_prefix_memory >> strip_tac >>
-        drule ptr_paired_memory_departures >> strip_tac >>
-        qpat_assum `MAP _ done = FRONT h` (SUBST1_TAC o SYM) >> simp[EVERY_MAP]) >>
      drule_all ptr_structural_trace_source_while >> gvs[]) >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
     (qpat_assum `(_ /\ ~decode_stop _ _ _ _) ==> _` (drule_all_then strip_assume_tac) >>
@@ -457,11 +383,17 @@ Proof
      simp[eval_operands_def]) >>
   drule ptr_paired_prefix_samples >> strip_tac >>
   `SUC q < LENGTH ht` by fs[ptr_paired_samples_def, ptr_sample_list_def] >>
-  `ptr_paired_code R lp positions a.po_fn t.po_fn /\ ptr_paired_cursor lp a t` by
+  `ptr_paired_cursor lp a t` by
     (mp_tac (Q.SPEC `ws` (Q.INST [`j` |-> `q`, `a` |-> `endpoint`,
        `local_positions` |-> `lp`, `vs0` |-> `vs`, `Ct` |-> `C'`]
        ptr_paired_prefix_alignment)) >>
      (impl_tac >- gvs[]) >> simp[EL_APPEND_EQN]) >>
+  `t.po_inst.inst_opcode <> NOP` by
+    (qpat_x_assum `ptr_paired_cursor lp a t` mp_tac >>
+     simp[ptr_paired_cursor_def] >> strip_tac >>
+     drule ptr_ledger_alignment_cursor >> strip_tac >>
+     first_x_assum (qspec_then `t.po_state.vs_inst_idx` mp_tac) >>
+     simp[] >> strip_tac >> gvs[]) >>
   `((a.po_inst.inst_opcode = ALLOCA /\ t.po_inst.inst_opcode = ASSIGN /\
       (?pos. t.po_inst.inst_operands = [Lit pos]) /\
       t.po_inst.inst_outputs = a.po_inst.inst_outputs) \/
@@ -469,9 +401,10 @@ Proof
     (Cases_on `a.po_inst.inst_opcode = ALLOCA`
      >- (`?out. a.po_inst.inst_outputs = [out]` by
            fs[inst_wf_def, LENGTH_EQ_NUM_compute] >>
-         drule ptr_paired_prefix_placements >> strip_tac >>
-         drule_all ptr_paired_stage_alloca_position >> strip_tac >>
-         gvs[concretize_inst_with_positions_def, mk_assign_inst_def]) >>
+         qpat_x_assum `t.po_inst = concretize_inst_with_positions _ _` mp_tac >>
+         simp[concretize_inst_with_positions_def] >>
+         CASE_TAC >> strip_tac >>
+         gvs[mk_assign_inst_def, mk_nop_inst_def]) >>
      gvs[concretize_positions_unchanged]) >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>

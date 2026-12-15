@@ -28,19 +28,11 @@ Ancestors
   stmtSimAssignAttrStorage
   stmtSimAssignMem
   stmtSimAssignTupleTargets
-  memoryLocalRhsProps stmtPoppedKeys exprOpenMain bodyStorageMetadata
+  memoryLocalRhsProps exprOpenMain bodyStorageMetadata
   vyperPureExpr targetPlaceSim targetPlaceSimCases exprSimDefs
   bodySimAugPlaceScopes
 Libs
   monadsyntax
-
-Theorem aug_place_read_memory_current:
-  !entry path v.
-    evaluate_subscripts entry.type entry.value path = INL v ==>
-    read_memory_path entry path = INL v
-Proof
-  simp[read_memory_path_def]
-QED
 
 Theorem aug_place_typing:
   !env ret_ty ty t bop e env'.

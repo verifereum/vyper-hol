@@ -39,7 +39,7 @@ Theorem constants_fold_module_replay_present:
   !mods ref src ts acc.
     !env dst.
       constants_fold_module mods ref src ts acc = SOME env /\
-      (!vis e id ty slot. MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+      (!vis e gb id ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
          constant_expr mods e) /\
       (!s id. declared_constant mods s id /\
          IS_SOME (FLOOKUP (get_source_immutables s ref) id) ==>

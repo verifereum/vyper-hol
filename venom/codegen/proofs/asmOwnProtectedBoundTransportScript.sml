@@ -33,20 +33,9 @@ Overload own_gas_chunk = ``\c p q env own H R u v d.
 Overload own_gas_chunks = ``\c p q env own H R.
   !u v. R u v ==> ?d. own_gas_chunk c p q env own H R u v d``
 
-Triviality own_gas_prefix_join:
-  sym_steps_own p env own j u = SymOK a /\
-  own_gas_prefix p env own H j u /\ own_gas_prefix p env own H n a ==>
-  own_gas_prefix p env own H (j + n) u
-Proof
-  BETA_TAC >> strip_tac >> rpt gen_tac >> strip_tac >>
-  Cases_on `m < j` >- (first_x_assum drule_all >> simp[]) >>
-  `m = j + (m - j) /\ m - j < n` by decide_tac >>
-  `sym_steps_own p env own (m - j) a = SymOK t` by
-    (qpat_x_assum `sym_steps_own _ _ _ m u = _` mp_tac >>
-     qpat_assum `m = j + _` (PURE_ONCE_REWRITE_TAC o single) >>
-     simp[sym_steps_own_add]) >>
-  metis_tac[]
-QED
+val own_gas_prefix_join =
+  BETA_RULE (Q.INST [`P` |-> `sym_gas_ok H`, `Q` |-> `\i. F`]
+    sym_prefix_all_own_join);
 
 Theorem own_gas_prefix_one:
   own_gas_prefix p env own H 1 u <=>
@@ -62,6 +51,53 @@ Proof
   first_x_assum (qspecl_then [`0`,`u`] mp_tac) >> simp[sym_steps_own_def]
 QED
 
+Theorem own_gas_chunk_target_one:
+  0 < d /\ 0 < c /\
+  (!n a. 0 < n /\ n < d /\ sym_steps_own p env own n u = SymOK a ==>
+     ~own_protected_read_at p a) /\
+  (own_protected_read_at p u ==> own_protected_handoff p q H R u v) /\
+  (own_gas_prefix p env own H 1 u ==> own_gas_prefix q env own H 1 v) /\
+  (!a. sym_steps_own p env own d u = SymOK a ==>
+     ?b. sym_steps_own q env own 1 v = SymOK b /\ R a b) /\
+  (sym_terminal (sym_steps_own p env own d u) ==>
+     sym_terminal (sym_steps_own q env own 1 v)) ==>
+  own_gas_chunk c p q env own H R u v d
+Proof
+  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  conj_tac >- first_assum ACCEPT_TAC >> conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `n = 0` by (spose_not_then assume_tac >> `0 < n` by decide_tac >> metis_tac[]) >>
+      gvs[sym_steps_own_def] >> metis_tac[]) >>
+  `!n. 0 < n /\ own_gas_prefix p env own H n u ==>
+       own_gas_prefix q env own H 1 v` by
+    (BETA_TAC >> gen_tac >> strip_tac >>
+     mp_tac (BETA_RULE (Q.INST [`p` |-> `p`, `n` |-> `n`]
+       own_gas_prefix_first)) >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> metis_tac[]) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      qpat_assum `!a. sym_steps_own p env own d u = SymOK a ==> _` drule >>
+      disch_then (qx_choose_then `b` strip_assume_tac) >>
+      qexistsl_tac [`1`, `b`] >>
+      `0 < c * d` by simp[] >>
+      rpt conj_tac >| [decide_tac, first_assum ACCEPT_TAC,
+        qpat_assum `!n. 0 < n /\ _ ==> _`
+          (qspec_then `d` (mp_tac o BETA_RULE)) >>
+        (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+        disch_then ACCEPT_TAC,
+        first_assum ACCEPT_TAC]) >>
+  rpt gen_tac >> strip_tac >>
+  drule_all own_steps_terminal_eq >> strip_tac >>
+  qexists_tac `1` >> `0 < c * n` by simp[] >>
+  rpt conj_tac
+  >- decide_tac
+  >- (qpat_assum `sym_terminal (sym_steps_own p env own d u) ==> _` irule >>
+      asm_rewrite_tac[]) >>
+  qpat_assum `!n. 0 < n /\ _ ==> _` (qspec_then `n` (mp_tac o BETA_RULE)) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then ACCEPT_TAC
+QED
+
 Theorem own_gas_chunk_one:
   0 < c /\ R u v /\
   (u.sym_base.as_pc < LENGTH p ==> own_protected_handoff p q H R u v) /\
@@ -71,25 +107,11 @@ Theorem own_gas_chunk_one:
      sym_terminal (sym_steps_own q env own 1 v)) ==>
   own_gas_chunk c p q env own H R u v 1
 Proof
-  BETA_TAC >> strip_tac >> conj_tac >- decide_tac >> conj_tac
-  >- (rpt strip_tac >> `n = 0` by decide_tac >> gvs[sym_steps_own_def] >> metis_tac[]) >>
-  `own_gas_prefix p env own H 1 u ==> own_gas_prefix q env own H 1 v` by
-    (simp[own_gas_prefix_one] >> metis_tac[]) >>
-  conj_tac
-  >- (rpt strip_tac >> first_x_assum drule >> strip_tac >>
-      qexistsl_tac [`1`,`b`] >> rpt conj_tac >|
-        [simp[], first_assum ACCEPT_TAC,
-         qpat_assum `own_gas_prefix p env own H 1 u ==> _`
-           (mp_tac o BETA_RULE) >>
-         (impl_tac >- first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC,
-         first_assum ACCEPT_TAC]) >>
-  rpt strip_tac >> `n = 1` by
-    (Cases_on `n` >> fs[sym_steps_own_def, sym_terminal_def]) >> pop_assum SUBST_ALL_TAC >>
-  qexists_tac `1` >> rpt conj_tac >|
-    [simp[], first_x_assum drule >> simp[],
-     qpat_assum `own_gas_prefix p env own H 1 u ==> _`
-       (mp_tac o BETA_RULE) >>
-         (impl_tac >- first_assum ACCEPT_TAC) >> disch_then ACCEPT_TAC]
+  BETA_TAC >> strip_tac >>
+  match_mp_tac (BETA_RULE own_gas_chunk_target_one) >>
+  simp[sym_steps_own_def] >>
+  qpat_assum `u.sym_base.as_pc < LENGTH p ==> _` (mp_tac o BETA_RULE) >>
+  metis_tac[]
 QED
 
 Triviality own_gas_prefix_parts:
@@ -105,7 +127,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality sym_within_terminal_steps:
+Theorem sym_within_terminal_steps:
   !k u.
     sym_run_within_for (sym_step_own p env own) (sym_gas_ok H) (\i. F) p k u ==>
     ?n. n <= k /\ sym_terminal (sym_steps_own p env own n u) /\
@@ -128,7 +150,7 @@ Proof
   simp[CONJUNCT1 sym_steps_own_def, sym_steps_own_one, sym_terminal_def]
 QED
 
-Triviality own_gas_steps_within:
+Theorem own_gas_steps_within:
   sym_terminal (sym_steps_own p env own n u) /\ own_gas_prefix p env own H n u ==>
   sym_run_within_for (sym_step_own p env own) (sym_gas_ok H) (\i. F) p n u
 Proof
@@ -141,16 +163,86 @@ Proof
   qpat_x_assum `own_gas_prefix p env own H n u` (mp_tac o BETA_RULE) >> metis_tac[]
 QED
 
-Triviality chunk_budget_add:
-  (d:num) <= n /\ e <= c * d /\ m <= c * (n - d) ==> e + m <= c * n
+Overload gas_chunk_seen[local] = ``\p r.
+  case r of SymOK a => own_protected_read_at p a | _ => sym_terminal r``
+
+Overload gas_chunk_agree[local] = ``\p q H R r t.
+  case (r,t) of
+    (SymOK a, SymOK b) => own_protected_handoff p q H R a b
+  | (SymOK a, _) => F | _ => sym_terminal t``
+
+Triviality own_gas_chunks_observation:
+  own_gas_chunks c p q env own H R ==>
+  !n u v. R u v /\ own_gas_prefix p env own H n u /\
+    gas_chunk_seen p (sym_steps_own p env own n u) ==>
+    ?m. m <= c * n /\ own_gas_prefix q env own H m v /\
+      gas_chunk_agree p q H R (sym_steps_own p env own n u)
+        (sym_steps_own q env own m v)
 Proof
-  strip_tac >>
-  `c * (d + (n - d)) = c * n` by simp[] >>
-  pop_assum (assume_tac o REWRITE_RULE [LEFT_ADD_DISTRIB]) >>
-  `e + m <= e + c * (n - d)` by simp[LE_ADD_LCANCEL] >>
-  `e + c * (n - d) <= c * d + c * (n - d)` by simp[LE_ADD_RCANCEL] >>
-  metis_tac[LESS_EQ_TRANS]
+  disch_tac >>
+  mp_tac (BETA_RULE (Q.INST [
+    `Src` |-> `own_gas_prefix p env own H`,
+    `Dst` |-> `own_gas_prefix q env own H`,
+    `Seen` |-> `gas_chunk_seen p`,
+    `Agree` |-> `gas_chunk_agree p q H R`,
+    `Bound` |-> `\n m. m <= c * n`] own_observation_if_chunks)) >>
+  (impl_tac >- suspend "chunks") >>
+  BETA_TAC >> metis_tac[]
 QED
+
+Resume own_gas_chunks_observation[chunks]:
+  rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+      `m < n` by decide_tac >> metis_tac[])
+  >- (rpt gen_tac >> strip_tac >> drule_all (BETA_RULE own_gas_prefix_parts) >>
+      disch_then (ACCEPT_TAC o CONJUNCT2))
+  >- (rpt gen_tac >> strip_tac >>
+      mp_tac (Q.INST [`p` |-> `q`, `u` |-> `v`, `n` |-> `m`, `a` |-> `b`]
+        own_gas_prefix_join) >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      disch_then ACCEPT_TAC)
+  >- (rpt strip_tac >> irule LESS_EQ_TRANS >> qexists_tac `c * d` >> simp[])
+  >- (rpt strip_tac >> simp[LEFT_ADD_DISTRIB] >> decide_tac) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `own_gas_chunks c p q env own H R`
+    (qspecl_then [`u`, `v`] mp_tac o BETA_RULE) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `d` (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `d` >> conj_tac >- first_assum ACCEPT_TAC >> conj_tac
+  >- suspend "handoff" >>
+  gen_tac >> strip_tac >>
+  qpat_assum `!a. sym_steps_own p env own d u = SymOK a /\ _ ==> _` drule_all >>
+  disch_then (qx_choosel_then [`e`, `b`] (map_every assume_tac o CONJUNCTS)) >>
+  qexistsl_tac [`e`, `b`] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Resume own_gas_chunks_observation[handoff]:
+  qx_gen_tac `n` >>
+  disch_then assume_tac >>
+  Cases_on `sym_steps_own p env own n u`
+  >- (simp_tac (srw_ss()) [] >> disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+      `n < d` by metis_tac[] >>
+      qpat_assum `!n a. (n:num) < d /\ _ ==> _`
+        (qspecl_then [`n`, `s`] mp_tac) >>
+      (impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
+        conj_tac >- first_assum ACCEPT_TAC >>
+        qpat_assum `own_protected_read_at p s` ACCEPT_TAC)) >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      qexists_tac `0` >> simp_tac (srw_ss()) [sym_steps_own_def] >>
+      BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  simp_tac (srw_ss()) [sym_terminal_def] >> strip_tac >>
+  `n <= d` by metis_tac[LESS_IMP_LESS_OR_EQ, LESS_EQ_REFL] >>
+  qpat_assum `!n. (n:num) <= d /\ _ ==> _`
+    (mp_tac o SIMP_RULE (srw_ss()) [] o Q.SPEC `n`) >>
+  (impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
+    conj_tac >- first_assum ACCEPT_TAC >>
+    qpat_assum `sym_steps_own p env own n u = _` (fn th =>
+      simp_tac (srw_ss()) [th, sym_terminal_def]))) >>
+  disch_then (qx_choose_then `e` (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `e` >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Finalise own_gas_chunks_observation
 
 Triviality own_gas_chunks_marked:
   own_gas_chunks c p q env own H R ==>
@@ -159,43 +251,23 @@ Triviality own_gas_chunks_marked:
     ?m b. m <= c * n /\ sym_steps_own q env own m v = SymOK b /\
           own_gas_prefix q env own H m v /\ own_protected_handoff p q H R a b
 Proof
-  BETA_TAC >> strip_tac >> completeInduct_on `n` >> pop_assum (mk_asm "ih") >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_assum `!u v. R u v ==> _` drule >>
-  disch_then (qx_choose_then `d` strip_assume_tac) >>
-  Cases_on `n < d`
-  >- (qpat_assum `!n a. n < d /\ _ ==> _` (qspecl_then [`n`,`a`] mp_tac) >>
-      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      strip_tac >> qexistsl_tac [`0`,`v`] >>
-      simp_tac (srw_ss()) [sym_steps_own_def] >> BETA_TAC >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `d <= n /\ n - d < n` by decide_tac >>
-  `?mid. sym_steps_own p env own d u = SymOK mid` by
-    (qpat_assum `d <= n` (mp_tac o MATCH_MP own_steps_cut) >>
-     qpat_assum `sym_steps_own p env own n u = SymOK a` (PURE_ONCE_REWRITE_TAC o single) >>
-     Cases_on `sym_steps_own p env own d u` >> simp_tac (srw_ss()) []) >>
-  `sym_steps_own p env own (n-d) mid = SymOK a` by
-    (qpat_assum `d <= n` (mp_tac o MATCH_MP own_steps_cut) >>
-     qpat_assum `sym_steps_own p env own d u = SymOK mid` (ONCE_REWRITE_TAC o single) >>
-     qpat_assum `sym_steps_own p env own n u = SymOK a` (ONCE_REWRITE_TAC o single) >>
-     simp_tac (srw_ss()) []) >>
-  drule_all (BETA_RULE own_gas_prefix_parts) >> strip_tac >>
-  qpat_assum `!a. sym_steps_own _ _ _ d u = SymOK a /\ _ ==> _` drule_all >>
-  disch_then (qx_choosel_then [`e`,`mid'`] strip_assume_tac) >>
-  asm "ih" (qspec_then `n - d` mp_tac) >>
-  disch_then (mp_tac o (fn th => MATCH_MP th (ASSUME ``(n:num) - d < n``))) >>
-  disch_then (qspecl_then [`mid`,`mid'`,`a`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (qx_choosel_then [`m`,`b`] (map_every assume_tac o CONJUNCTS)) >>
-  qexistsl_tac [`e + m`,`b`] >> rpt conj_tac
-  >- metis_tac[chunk_budget_add]
-  >- (pure_once_rewrite_tac[sym_steps_own_add] >>
-      qpat_assum `sym_steps_own q env own e v = SymOK mid'` (ONCE_REWRITE_TAC o single) >>
-      simp_tac (srw_ss()) [] >> first_assum ACCEPT_TAC)
-  >- (mp_tac (Q.INST [`p` |-> `q`, `u` |-> `v`, `j` |-> `e`, `n` |-> `m`,
-        `a` |-> `mid'`] (BETA_RULE own_gas_prefix_join)) >>
-      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp_tac (srw_ss()) []) >>
-  first_assum ACCEPT_TAC
+  strip_tac >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `own_gas_chunks c p q env own H R`
+    (qspecl_then [`n`, `u`, `v`] mp_tac o MATCH_MP own_gas_chunks_observation) >>
+  (impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
+    conj_tac >- first_assum ACCEPT_TAC >>
+    qpat_assum `sym_steps_own p env own n u = SymOK a` (fn th =>
+      simp_tac (srw_ss()) [th]) >>
+    BETA_TAC >> conj_tac >> first_assum (ACCEPT_TAC o BETA_RULE))) >>
+  disch_then (qx_choose_then `m` (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `gas_chunk_agree p q H R _ _` mp_tac >>
+  qpat_assum `sym_steps_own p env own n u = SymOK a` (PURE_ONCE_REWRITE_TAC o single) >>
+  Cases_on `sym_steps_own q env own m v` >> simp_tac (srw_ss()) [] >>
+  strip_tac >> qexistsl_tac [`m`, `s`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- (first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [] o BETA_RULE)) >>
+  BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Triviality own_gas_chunks_terminal:
@@ -205,49 +277,13 @@ Triviality own_gas_chunks_terminal:
     ?m. m <= c * n /\ sym_terminal (sym_steps_own q env own m v) /\
         own_gas_prefix q env own H m v
 Proof
-  BETA_TAC >> strip_tac >> completeInduct_on `n` >> pop_assum (mk_asm "ih") >>
-  rpt gen_tac >> strip_tac >> qpat_assum `!u v. R u v ==> _` drule >>
-  disch_then (qx_choose_then `d` strip_assume_tac) >>
-  Cases_on `n <= d` >- (qpat_assum `!n. n <= d /\ _ ==> _` drule_all >> simp[]) >>
-  `d < n /\ d <= n /\ n - d < n` by decide_tac >>
-  `own_gas_prefix p env own H d u` by (BETA_TAC >> metis_tac[LESS_TRANS]) >>
-  Cases_on `?mid. sym_steps_own p env own d u = SymOK mid`
-  >- (pop_assum (qx_choose_then `mid` assume_tac) >>
-      `sym_terminal (sym_steps_own p env own (n-d) mid)` by
-        (qpat_assum `d <= n` (mp_tac o MATCH_MP own_steps_cut) >>
-         qpat_assum `sym_steps_own p env own d u = SymOK mid` (ONCE_REWRITE_TAC o single) >>
-         simp_tac (srw_ss()) [] >> disch_then (SUBST_ALL_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-      drule_all (BETA_RULE own_gas_prefix_parts) >> strip_tac >>
-      qpat_assum `!a. sym_steps_own _ _ _ d u = SymOK a /\ _ ==> _` drule_all >>
-      disch_then (qx_choosel_then [`e`,`mid'`] strip_assume_tac) >>
-      asm "ih" (qspec_then `n - d` mp_tac) >>
-      disch_then (mp_tac o (fn th => MATCH_MP th (ASSUME ``(n:num) - d < n``))) >>
-      disch_then (qspecl_then [`mid`,`mid'`] mp_tac) >>
-      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      disch_then (qx_choose_then `m` strip_assume_tac) >>
-      qexists_tac `e + m` >> rpt conj_tac
-      >- metis_tac[chunk_budget_add]
-      >- (pure_once_rewrite_tac[sym_steps_own_add] >>
-          qpat_assum `sym_steps_own q env own e v = SymOK mid'` (ONCE_REWRITE_TAC o single) >>
-          simp_tac (srw_ss()) [] >> first_assum ACCEPT_TAC) >>
-      mp_tac (Q.INST [`p` |-> `q`, `u` |-> `v`, `j` |-> `e`, `n` |-> `m`,
-        `a` |-> `mid'`] (BETA_RULE own_gas_prefix_join)) >>
-      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp_tac (srw_ss()) []) >>
-  `sym_steps_own p env own n u = sym_steps_own p env own d u` by
-    (qpat_assum `d <= n` (PURE_ONCE_REWRITE_TAC o single o MATCH_MP own_steps_cut) >>
-     qpat_x_assum `~(?mid. sym_steps_own p env own d u = SymOK mid)` mp_tac >>
-     Cases_on `sym_steps_own p env own d u` >> simp_tac (srw_ss()) []) >>
-  `sym_terminal (sym_steps_own p env own d u)` by
-    (qpat_assum `sym_steps_own p env own n u = _` (ONCE_REWRITE_TAC o single o SYM) >>
-     first_assum ACCEPT_TAC) >>
-  qpat_assum `!n. n <= d /\ _ ==> _` (qspec_then `d` mp_tac) >>
-  simp_tac (srw_ss()) [] >>
-  (impl_tac >- (rpt conj_tac >> first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [] o BETA_RULE))) >>
-  disch_then (qx_choose_then `e` strip_assume_tac) >>
-  qexists_tac `e` >> rpt conj_tac
-  >- (irule LESS_EQ_TRANS >> qexists_tac `c * d` >> conj_tac >- first_assum ACCEPT_TAC >>
-      simp_tac (srw_ss()) [] >> disj2_tac >> first_assum ACCEPT_TAC) >>
-  first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [])
+  strip_tac >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `own_gas_chunks c p q env own H R`
+    (qspecl_then [`n`, `u`, `v`] mp_tac o MATCH_MP own_gas_chunks_observation) >>
+  Cases_on `sym_steps_own p env own n u` >>
+  fs[sym_terminal_def] >> (impl_tac >- first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `m` (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `m` >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Triviality own_gas_chunks_within:

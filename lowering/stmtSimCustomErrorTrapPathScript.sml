@@ -14,7 +14,7 @@ QED
 
 Triviality ce_trap_decode_opcode:
   (pure_decode_opcode (ce_trap_inst i).inst_opcode \/
-   MEM (ce_trap_inst i).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
+   MEM (ce_trap_inst i).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
   ce_trap_inst i = i
 Proof
   Cases_on `i.inst_opcode = GAS \/ i.inst_opcode = INVOKE` >>
@@ -42,7 +42,7 @@ Proof
     `ys` |-> `xs`, `xs` |-> `MAP ce_trap_inst xs`,
     `ready` |-> `\i. i < LENGTH xs /\
       (pure_decode_opcode (ce_trap_inst (EL i xs)).inst_opcode \/
-       MEM (ce_trap_inst (EL i xs)).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])`,
+       MEM (ce_trap_inst (EL i xs)).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])`,
     `protected` |-> `FLAT (MAP inst_uses xs)`]
     readWindowTransportTheory.read_window_kept_positions) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
@@ -66,12 +66,17 @@ QED
 Triviality ce_trap_pure_decode_run:
   !xs s. pure_decode_run (MAP ce_trap_inst xs) s ==> pure_decode_run xs s
 Proof
-  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  rpt gen_tac >>
-  Cases_on `h.inst_opcode = GAS \/ h.inst_opcode = INVOKE` >>
-  simp[ce_trap_inst_def, decodeAbortDefsTheory.decode_fault_at_def,
-       decodeAbortDefsTheory.pure_decode_opcode_def,
-       decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]
+
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPEC `\is js s t. is = MAP ce_trap_inst js /\ t = s`
+    (Q.GEN `R` decodeAbortDefsTheory.pure_decode_run_rel_transport)) >>
+  BETA_TAC >> impl_tac
+  >- (conj_tac >> rpt gen_tac >> strip_tac >> Cases_on `js` >> fs[] >>
+      `ce_trap_inst h = h` by
+        (irule ce_trap_decode_opcode >>
+         fs[decodeAbortDefsTheory.decode_fault_at_def] >> metis_tac[]) >>
+      metis_tac[]) >>
+  metis_tac[]
 QED
 
 Triviality ce_trap_decode_abort_prefix:

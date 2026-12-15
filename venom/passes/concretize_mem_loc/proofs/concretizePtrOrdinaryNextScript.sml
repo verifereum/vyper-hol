@@ -3,8 +3,6 @@ Ancestors concretizePtrPairedNextAttach concretizePtrLedgerProbe
   concretizePtrPairedPrefix concretizePtrPairedFields
   concretizePtrStructuralTranscript concretizePtrStructuralTrace
   concretizePtrSourceOwnership concretizePtrChronologicalHistory
-  concretizePtrOpaqueRetpc concretizePtrRequestHistory concretizePtrTaintContent
-  concretizePtrSharedFields concretizePtrOperationalOpcodes concretizePtrOwnedAssignPrefix
   concretizePtrActivationChronology concretizePtrDeletedGapHistory
   concretizePtrTaggedSupport concretizePtrLedgerAlignment
   concretizePtrPrefixLedger concretizePtrStagePlacements concretizePtrDeletedGaps
@@ -31,7 +29,7 @@ Proof
 QED
 
 Theorem ptr_ordinary_next_cursor:
-  ptr_paired_cursor lp a at /\
+  ptr_paired_cursor lp a at /\ a.po_inst.inst_opcode <> NOP /\
   ALL_DISTINCT (fn_labels a.po_fn) /\ ALL_DISTINCT (fn_labels at.po_fn) /\
   (!ai. MEM ai (fn_insts a.po_fn) /\ ai.inst_opcode = ALLOCA ==>
     ?p. FLOOKUP (lp a.po_fn) (Allocation ai.inst_id) = SOME p) /\
@@ -47,8 +45,8 @@ Theorem ptr_ordinary_next_cursor:
   ptr_paired_cursor lp z zt
 Proof
   strip_tac >> gvs[ptr_paired_cursor_def] >>
-  `SUC at.po_state.vs_inst_idx < LENGTH bb.bb_instructions /\
-   z.po_inst = EL (SUC at.po_state.vs_inst_idx) bb.bb_instructions` by
+  `SUC a.po_state.vs_inst_idx < LENGTH bb.bb_instructions /\
+   z.po_inst = EL (SUC a.po_state.vs_inst_idx) bb.bb_instructions` by
     (qpat_assum `active_inst _ z.po_inst _` mp_tac >>
      qpat_assum `z.po_state.vs_current_bb = _` mp_tac >>
      qpat_assum `z.po_state.vs_inst_idx = _` mp_tac >>
@@ -75,9 +73,32 @@ Proof
   suspend "order"
 QED
 Resume ptr_ordinary_next_cursor[order]:
+  `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
+    (spose_not_then assume_tac >>
+     `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
+     qpat_x_assum `!k. _ ==> _.inst_opcode = NOP`
+       (qspec_then `a.po_state.vs_inst_idx` mp_tac) >> simp[]) >>
   `LENGTH bbt.bb_instructions = LENGTH indices` by
     (drule ptr_ledger_alignment_cursor >> simp[]) >>
-  qexists_tac `indices` >> simp[]
+  `SUC at.po_state.vs_inst_idx < LENGTH indices` by decide_tac >>
+  `EL at.po_state.vs_inst_idx indices < EL (SUC at.po_state.vs_inst_idx) indices` by
+    (qpat_assum `ptr_ledger_block_alignment _ _ _ indices` mp_tac >>
+     qpat_assum `SUC at.po_state.vs_inst_idx < LENGTH indices` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
+     irule ptr_ledger_alignment_order >> simp[] >>
+     qexistsl_tac [`lp a.po_fn`,`bb.bb_instructions`,`bbt.bb_instructions`] >> simp[]) >>
+  qexists_tac `indices` >> simp[] >> rpt strip_tac >>
+  `(concretize_inst_with_positions (lp a.po_fn)
+      (EL k bb.bb_instructions)).inst_opcode = NOP` by
+    (irule ptr_ledger_alignment_gap >>
+     qexistsl_tac [`indices`,`SUC at.po_state.vs_inst_idx`,`bbt.bb_instructions`] >>
+     simp[] >> decide_tac) >>
+  `k < LENGTH bb.bb_instructions` by
+    (drule ptr_ledger_alignment_cursor >> strip_tac >>
+     `EL (SUC at.po_state.vs_inst_idx) indices < LENGTH bb.bb_instructions` by
+       (qpat_x_assum `!j. j < LENGTH bbt.bb_instructions ==> _`
+          (qspec_then `SUC at.po_state.vs_inst_idx` mp_tac) >> simp[]) >> decide_tac) >>
+  drule_all ptr_positioned_block_nop_iff >> simp[]
 QED
 Finalise ptr_ordinary_next_cursor
 
@@ -105,6 +126,7 @@ Theorem ptr_paired_prefix_ordinary_nonwrite:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   active_inst a.po_fn a.po_inst a.po_state /\
   ~is_terminator a.po_inst.inst_opcode /\ a.po_inst.inst_opcode <> INVOKE /\
+  a.po_inst.inst_opcode <> NOP /\
   step_inst fuel C a.po_inst a.po_state = OK post /\
   active_inst a.po_fn i (post with vs_inst_idx := SUC a.po_state.vs_inst_idx) /\
   z = ptr_ledger_next a i post /\ ptr_chrono_step C' at zt /\
@@ -143,7 +165,7 @@ Proof
      (done ++ [LENGTH h - 1]) tokens registry births PT TG' saved entries
      (H ++ [(tokens,registry,births,PT,TG',saved,entries)])` by
     (drule ptr_ownership_overlay_fixed >> strip_tac >>
-     drule (cj 2 ptr_structural_transcript_rules) >>
+     drule (cj 3 ptr_structural_transcript_rules) >>
      disch_then drule >> disch_then drule >>
      simp[ptr_activation_tokens_def, ptr_activation_registry_def]) >>
   `ptr_paired_cursor lp z zt` by
@@ -162,61 +184,3 @@ Resume ptr_paired_prefix_ordinary_nonwrite[tagged]:
   fs[ptr_ledger_next_def] >> metis_tac[]
 QED
 Finalise ptr_paired_prefix_ordinary_nonwrite
-
-Theorem ptr_paired_prefix_nop:
-  ptr_paired_prefix R lp positions lo vs C Ct
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  fn_inst_wf a.po_fn /\ EVERY bb_well_formed a.po_fn.fn_blocks /\
-  ALL_DISTINCT (fn_labels a.po_fn) /\
-  (!i. MEM i (fn_insts a.po_fn) /\ i.inst_opcode = ALLOCA ==>
-    IS_SOME (FLOOKUP (lp a.po_fn) (Allocation i.inst_id))) /\
-  a.po_inst.inst_opcode = NOP /\ ptr_chrono_step Ct at zt ==>
-  ?z. ptr_paired_prefix R lp positions lo vs C Ct
-    (h ++ [z]) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
-    tokens registry births PT TG saved entries
-    (H ++ [(tokens,registry,births,PT,TG,saved,entries)]) calls ws
-Proof
-  strip_tac >>
-  drule ptr_paired_prefix_endpoint >> strip_tac >>
-  drule ptr_paired_cursor_image >> strip_tac >>
-  `at.po_inst = a.po_inst` by fs[concretize_positions_unchanged] >>
-  `active_inst a.po_fn a.po_inst a.po_state` by
-    (fs[ptr_paired_cursor_def, active_inst_def, ptr_ledger_block_alignment_def,
-        rich_listTheory.LENGTH_COUNT_LIST] >> qexists_tac `bb` >>
-     simp[] >> metis_tac[lookup_block_label]) >>
-  `a.po_inst.inst_outputs = []` by
-    (fs[active_inst_def] >>
-     `MEM a.po_inst bb.bb_instructions` by metis_tac[MEM_EL] >>
-     drule_all ptr_assign_prefix_nop_outputs >> simp[]) >>
-  `?i. active_inst a.po_fn i (a.po_state with vs_inst_idx := SUC a.po_state.vs_inst_idx)` by
-    (drule ptr_ordinary_next_active >> simp[is_terminator_def] >> metis_tac[]) >>
-  `ALL_DISTINCT (fn_labels at.po_fn)` by
-    (fs[ptr_paired_code_def] >> metis_tac[fn_labels_def, concretize_positions_labels]) >>
-  qpat_assum `ptr_chrono_step Ct at zt` (mp_tac o ONCE_REWRITE_RULE [ptr_chrono_step_cases]) >>
-  simp[ptr_observe_def, ptr_observation_component_equality,
-       is_terminator_def, step_inst_non_invoke, step_inst_base_opcode_eqs] >>
-  strip_tac >>
-  qabbrev_tac `z = ptr_ledger_next a i a.po_state` >>
-  drule_all ptr_assign_prefix_nop_ghosts >> strip_tac >>
-  `ptr_paired_sample positions z zt (tokens,registry,births,PT,TG,saved,entries)` by
-    (gvs[Abbr `z`, ptr_ledger_next_def, ptr_observe_def, ptr_paired_sample_def,
-         ptr_mixed_vars_def, ptr_opaque_env_def, lookup_var_def, ptr_history_content_def,
-         ptr_taint_content_def, ptr_taint_control_def, ptr_core_shared_def,
-         ptr_shared_fields_def, contract_storage_def, contract_transient_def] >>
-     metis_tac[]) >>
-  `ptr_paired_params positions z zt (tokens,registry,births,PT,TG,saved,entries)` by
-    fs[Abbr `z`, ptr_ledger_next_def, ptr_observe_def, ptr_paired_params_def] >>
-  qexists_tac `z` >>
-  drule ptr_paired_prefix_ordinary_nonwrite >> disch_then irule >>
-  simp[Abbr `z`, ptr_ledger_next_def, ptr_observe_def, is_terminator_def,
-       ptr_tagged_step_def, step_prov_def, set_prov_def, DRESTRICT_UNIV,
-       step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
-       codegenRelTheory.fixed_source_write_range_def,
-       range_bytes_def] >>
-  conj_tac
-  >- (rpt strip_tac >>
-      qpat_assum `!i. _ ==> IS_SOME _` (drule_all_then assume_tac) >>
-      Cases_on `FLOOKUP (lp a.po_fn) (Allocation ai.inst_id)` >> gvs[]) >>
-  qexistsl_tac [`0`, `a.po_state`] >>
-  gvs[step_inst_non_invoke, step_inst_base_opcode_eqs]
-QED

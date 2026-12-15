@@ -254,6 +254,53 @@ Proof
   drule_all ricf_call_selected_argument_changed >> metis_tac[]
 QED
 
+Theorem ricf_call_selected_operand_witness[local]:
+  ricf_located_event ctx0 fn log round cb es prefix e current /\
+  ssa_form fn /\ wf_function fn /\ fn_inst_wf fn /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn)) /\
+  ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
+  cb < LENGTH fn.fn_blocks /\
+  s.vs_inst_idx < LENGTH (EL cb fn.fn_blocks).bb_instructions /\
+  inst = EL s.vs_inst_idx (EL cb fn.fn_blocks).bb_instructions /\
+  inst.inst_opcode = INVOKE /\
+  j < LENGTH inst.inst_operands /\
+  MEM (inst.inst_id,j) (MAP (\(ri,p). (ri.inst_id,p)) e.rfe_sites) ==>
+  ricf_selected_position e (EL cb fn.fn_blocks) s.vs_inst_idx /\
+  e.rfe_index < s.vs_inst_idx /\
+  ?dst sv sz da sa dv ri.
+    e.rfe_index < LENGTH (EL cb fn.fn_blocks).bb_instructions /\
+    (ricf_event_copy e (EL cb fn.fn_blocks)).inst_opcode = MCOPY /\
+    (ricf_event_copy e (EL cb fn.fn_blocks)).inst_operands = [Var dst;Var sv;Lit sz] /\
+    ricf_event_source e current = Var sv /\
+    MEM da (fn_insts fn) /\ da.inst_opcode = ALLOCA /\
+    da.inst_outputs = [icf_assign_root (dfg_build_function fn) {} dst] /\
+    da.inst_operands = [Lit sz] /\
+    MEM sa (fn_insts fn) /\ sa.inst_opcode = ALLOCA /\
+    sa.inst_outputs = [sv] /\ sa.inst_operands = [Lit sz] /\
+    EL j inst.inst_operands = Var dv /\
+    ircf_alias fn (icf_assign_root (dfg_build_function fn) {} dst) dv /\
+    MEM (ri,j) e.rfe_sites /\ ri.inst_id = inst.inst_id /\
+    MEM (Var dv) inst.inst_operands
+Proof
+  strip_tac >> drule_all ricf_call_selected_event_allocas >> strip_tac >>
+  `MEM ((EL s.vs_inst_idx (EL cb fn.fn_blocks).bb_instructions).inst_id,j)
+    (MAP (\(ri,p). (ri.inst_id,p)) e.rfe_sites)` by metis_tac[] >>
+  `?dv. EL j inst.inst_operands = Var dv /\
+    ircf_alias fn (icf_assign_root (dfg_build_function fn) {} dst) dv` by
+    (drule_all ricf_call_selected_operand_origin >> metis_tac[]) >>
+  `?ri. MEM (ri,j) e.rfe_sites /\ ri.inst_id = inst.inst_id` by
+    (fs[MEM_MAP, pairTheory.EXISTS_PROD] >> metis_tac[]) >>
+  `ricf_selected_position e (EL cb fn.fn_blocks) s.vs_inst_idx /\
+   e.rfe_index < s.vs_inst_idx` by
+    (mp_tac (SPEC_ALL ricf_call_located_same_block_selected |>
+       Q.INST [`original` |-> `fn`,`b` |-> `cb`,
+         `i` |-> `s.vs_inst_idx`,`p` |-> `j`]) >>
+     (impl_tac >- metis_tac[]) >> simp[]) >>
+  `MEM (Var dv) inst.inst_operands` by metis_tac[EL_MEM] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`dst`, `sv`, `sz`, `da`, `sa`, `dv`, `ri`] >> asm_rewrite_tac[]
+QED
+
 Theorem ricf_call_selected_zero_argument[local]:
   occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H /\
   ricf_zero_site_frame_ok PG G s t /\ s.vs_alloca_next < 2 ** 254 /\
@@ -275,21 +322,11 @@ Theorem ricf_call_selected_zero_argument[local]:
   eval_operand (ricf_event_source e current) t = SOME y ==>
   ricf_zero_site_val_ok (op_prov G (EL j inst.inst_operands)) x y
 Proof
-  strip_tac >> drule_all ricf_call_selected_event_allocas >> strip_tac >>
-  `MEM ((EL s.vs_inst_idx (EL cb fn.fn_blocks).bb_instructions).inst_id,j)
-    (MAP (\(ri,p). (ri.inst_id,p)) e.rfe_sites)` by metis_tac[] >>
-  `?dv. EL j inst.inst_operands = Var dv /\
-    ircf_alias fn (icf_assign_root (dfg_build_function fn) {} dst) dv` by
-    (drule_all ricf_call_selected_operand_origin >> metis_tac[]) >>
-  `?ri. MEM (ri,j) e.rfe_sites /\ ri.inst_id = inst.inst_id` by
-    (fs[MEM_MAP, pairTheory.EXISTS_PROD] >> metis_tac[]) >>
-  `e.rfe_index < s.vs_inst_idx` by
-    (mp_tac (SPEC_ALL ricf_call_located_same_block_selected |>
-       Q.INST [`original` |-> `fn`,`b` |-> `cb`,
-         `i` |-> `s.vs_inst_idx`,`p` |-> `j`]) >>
-     (impl_tac >- metis_tac[]) >> simp[]) >>
+  strip_tac >> drule_all ricf_call_selected_operand_witness >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`dst`, `sv`, `sz`, `da`, `sa`, `dv`, `ri`]
+      (map_every assume_tac o CONJUNCTS)))) >>
   `e.rfe_index <= s.vs_inst_idx` by decide_tac >>
-  `MEM (Var dv) inst.inst_operands` by metis_tac[EL_MEM] >>
   drule_all ricf_call_earlier_copy_values >> strip_tac >> gvs[op_prov_def] >>
   Cases_on `w2n sz = 0`
   >- (`sb < 2 ** 254` by
@@ -334,22 +371,11 @@ Theorem ricf_call_selected_operand_values[local]:
         m |+ ((q.rpe_db,q.rpe_size),(q.rpe_db,q.rpe_sb,q.rpe_size))) sites ps)
       (op_prov G (EL j inst.inst_operands)) {} x y
 Proof
-  strip_tac >> drule_all ricf_call_selected_event_allocas >> strip_tac >>
-  `MEM ((EL s.vs_inst_idx (EL cb fn.fn_blocks).bb_instructions).inst_id,j)
-    (MAP (\(ri,p). (ri.inst_id,p)) e.rfe_sites)` by metis_tac[] >>
-  `?dv. EL j inst.inst_operands = Var dv /\
-    ircf_alias fn (icf_assign_root (dfg_build_function fn) {} dst) dv` by
-    (drule_all ricf_call_selected_operand_origin >> metis_tac[]) >>
-  `?ri. MEM (ri,j) e.rfe_sites /\ ri.inst_id = inst.inst_id` by
-    (fs[MEM_MAP, pairTheory.EXISTS_PROD] >> metis_tac[]) >>
-  `ricf_selected_position e (EL cb fn.fn_blocks) s.vs_inst_idx /\
-   e.rfe_index < s.vs_inst_idx` by
-    (mp_tac (SPEC_ALL ricf_call_located_same_block_selected |>
-       Q.INST [`original` |-> `fn`,`b` |-> `cb`,
-         `i` |-> `s.vs_inst_idx`,`p` |-> `j`]) >>
-     (impl_tac >- metis_tac[]) >> simp[]) >>
+  strip_tac >> drule_all ricf_call_selected_operand_witness >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`dst`, `sv`, `sz`, `da`, `sa`, `dv`, `ri`]
+      (map_every assume_tac o CONJUNCTS)))) >>
   `e.rfe_index <= s.vs_inst_idx` by decide_tac >>
-  `MEM (Var dv) inst.inst_operands` by metis_tac[EL_MEM] >>
   Cases_on `w2n sz = 0`
   >- (drule_all ricf_call_zero_argument_values >> strip_tac >>
       qexistsl_tac [`n2w db`,`y`] >> metis_tac[]) >>

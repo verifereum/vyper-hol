@@ -38,7 +38,16 @@ val checker_defs =
    constSubstTheory.fold_const_expr_def,
    constSubstTheory.fold_const_builtin_def,
    check_toplevel_decl_def,
+   (* Evaluate the body built for a public constant array getter. *)
+   is_ArrayT_def,
+   ArrayT_type_def,
+   vyperGetterTheory.variable_getter_def,
+   vyperGetterTheory.getter_def,
+   vyperGetterTheory.build_getter_def,
+   vyperGetterTheory.apply_getter_subscripts_def,
    callee_write_ok_def,
+   immutable_place_def,
+   is_immutable_decl_def,
    callee_writes_ok_def,
    stmt_loop_calls_ok_def,
    loop_iterator_place_def,
@@ -72,6 +81,14 @@ val checker_defs =
    linked_toplevel_allocated_def,
    linked_state_ref_allocated_def,
    check_linked_state_ownership_def,
+   check_linked_local_targets_def,
+   local_root_popped_def,
+   local_target_subscript_overlap_def,
+   local_aug_assign_overlap_def,
+   overlap_target_type_def,
+   local_target_subscripts_ok_def,
+   local_targets_ok_def,
+   vyperSubscriptOverlapTheory.target_passes_dynamic_index_def,
    vyperSubscriptOverlapTheory.constant_decl_def,
    vyperSubscriptOverlapTheory.accesses_expr_def,
    vyperSubscriptOverlapTheory.accesses_atarget_def,
@@ -155,16 +172,17 @@ val checker_defs =
    call_graph_cycle_def,
    call_graph_acyclic_def,
    contract_call_nodes_def,
-   contract_call_edges_def,
-   module_call_edges_def,
-   toplevel_call_edges_def,
-   function_int_calls_def,
-   int_calls_expr_def,
-   int_calls_atarget_def,
-   int_calls_iterator_def,
-   int_calls_assert_reason_def,
-   int_calls_raise_reason_def,
-   int_calls_stmt_def,
+   unchecked_int_call_def,
+   contract_call_edges_when_def,
+   module_call_edges_when_def,
+   toplevel_call_edges_when_def,
+   function_int_calls_when_def,
+   int_calls_expr_when_def,
+   int_calls_atarget_when_def,
+   int_calls_iterator_when_def,
+   int_calls_assert_reason_when_def,
+   int_calls_raise_reason_when_def,
+   int_calls_stmt_when_def,
    direct_callees_def,
    reachable_nodes_compute,
    type_env_all_modules_def,
@@ -268,6 +286,8 @@ val checker_defs =
    pairTheory.SND,
    pairTheory.UNCURRY_DEF,
    listTheory.LIST_REL_def,
+   listTheory.OPT_MMAP_def,
+   optionTheory.OPTION_BIND_def,
    numposrepTheory.l2n_def] @
   (* Constants fold (contract_constants_ok): the constant evaluator, the
      immutables load_contract installs, and the value operations the constant
@@ -554,8 +574,7 @@ val check_contract_compset = let
   val quantifier_body_conv = computeLib.CBV_CONV (build_checker_base ())
   val call_graph_const = prim_mk_const
     {Thy = "vyperTypeCallGraph", Name = "contract_call_graph_acyclic"}
-  val call_edges_const = prim_mk_const
-    {Thy = "vyperTypeCallGraph", Name = "contract_call_edges"}
+  val call_edges_const = ``contract_call_edges_when T``
   val rank_check_const = prim_mk_const
     {Thy = "vyperTypeCallGraph", Name = "edges_respect_rank"}
   val cycle_check_const = prim_mk_const

@@ -27,8 +27,9 @@ Proof
   simp[rn_rel_def, sym_init_def, ml_rel_def, mem_blocks_ok_def]
 QED
 
-Theorem merge_jumpdests_own_protected_trace:
+Theorem merge_jumpdests_own_protected_trace_wf:
   !p. asm_static_wf p ==>
+    asm_static_wf (FST (merge_jumpdests p)) /\
     !env own rq h start.
       asm_own_protected_trace p env own rq h (sym_init start) ==>
       asm_own_protected_trace (FST (merge_jumpdests p)) env own rq h (sym_init start)
@@ -36,7 +37,7 @@ Proof
   mp_tac (Q.SPEC `\p q. !env own rq h start.
     asm_own_protected_trace p env own rq h (sym_init start) ==>
     asm_own_protected_trace q env own rq h (sym_init start)`
-    merge_jumpdests_prefix_transport_for) >>
+    merge_jumpdests_prefix_transport_wf_for) >>
   BETA_TAC >> impl_tac >- (
     conj_tac >- simp[] >>
     reverse conj_tac >- metis_tac[] >>

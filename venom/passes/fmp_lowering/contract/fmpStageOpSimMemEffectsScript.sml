@@ -7,6 +7,7 @@ Ancestors
   o1LowerDloadRelocationKernel o1PassContract ptrDiscipline ptrStaticDiscipline
   contextCodegenRel codegenRel unitShapeDefs venomExecSemantics venomWf
   venomState venomInst vfmState memLocDefs pointerConfinedDefs words byte finite_map pred_set list
+  staticAbortDefs
 
 Theorem fmp_mem_effect_scalar_prov[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
@@ -277,13 +278,14 @@ Proof
     (rpt strip_tac >> irule fmp_mem_log_scalar >> metis_tac[]) >>
   `eval_operand sz t = SOME l` by metis_tac[MEM] >>
   `eval_operands tops t = SOME topics` by
-    (qpat_x_assum `!op x. _` mp_tac >>
-     qpat_x_assum `eval_operands tops s = _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> qid_spec_tac `topics` >> Induct_on `tops` >>
-     simp[eval_operands_def, AllCaseEqs()] >> rpt strip_tac >>
-     rename1 `eval_operand h s = SOME a` >>
-     `eval_operand h t = SOME a` by metis_tac[MEM] >> simp[] >>
-     gvs[] >> metis_tac[]) >>
+    (`IS_SOME (eval_operands tops s)` by simp[] >>
+     `!op. MEM op tops ==> IS_SOME (eval_operand op s)` by
+       fs[eval_operands_IS_SOME_EVERY, EVERY_MEM] >>
+     `eval_operands tops s = eval_operands tops t` by
+       (irule eval_operands_agree >> rpt strip_tac >>
+        `IS_SOME (eval_operand op s)` by metis_tac[] >>
+        Cases_on `eval_operand op s` >> gvs[] >> metis_tac[MEM]) >>
+     metis_tac[]) >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn p = {}` by (fs[taint_ok_def, MEM_REVERSE] >> gvs[] >> metis_tac[MEM, MEM_APPEND]) >>
   `MEM p inst.inst_operands` by simp[MEM_REVERSE] >>
@@ -393,27 +395,27 @@ Theorem fmp_mem_effect_result[local]:
   (?s1. r = OK s1) \/
   (?se. r = Abort ExHalt_abort se /\ s.vs_call_ctx.cc_static /\
      IS_SOME (eval_operands inst.inst_operands s) /\
-     MEM inst.inst_opcode [SSTORE;TSTORE;LOG])
+     static_abort_terminal_opcode inst.inst_opcode)
 Proof
   strip_tac >> qpat_x_assum `step_inst _ _ _ _ = _` mp_tac >> fs[] >>
   simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_read1_def, exec_write2_def] >>
   gvs[AllCaseEqs(), passSimulationDefsTheory.terminates_def] >>
-  rpt strip_tac >> gvs[]
+  rpt strip_tac >> gvs[static_abort_terminal_opcode_def]
 QED
 
 Theorem fmp_mem_effect_abort[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  MEM inst.inst_opcode [SSTORE;TSTORE;LOG] /\ s.vs_call_ctx.cc_static /\
+  static_abort_terminal_opcode inst.inst_opcode /\ s.vs_call_ctx.cc_static /\
   IS_SOME (eval_operands inst.inst_operands s) ==>
   step_inst k C' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t))
 Proof
   strip_tac >>
   `IS_SOME (eval_operands inst.inst_operands t)` by
-    (irule fmp_mem_effect_defined >> fs[] >> metis_tac[]) >>
+    (irule fmp_mem_effect_defined >> fs[static_abort_terminal_opcode_def] >> metis_tac[]) >>
   `s.vs_call_ctx = t.vs_call_ctx` by fs[fmp_stage_rel_def, fmp_frame_rel_def] >>
-  fs[] >> simp[step_inst_non_invoke, step_inst_base_opcode_eqs]
+  fs[static_abort_terminal_opcode_def] >> simp[step_inst_non_invoke, step_inst_base_opcode_eqs]
 QED
 
 Theorem fmp_mem_effects_sim:

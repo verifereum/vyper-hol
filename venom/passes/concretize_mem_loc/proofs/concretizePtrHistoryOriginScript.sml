@@ -92,14 +92,6 @@ Proof
   irule ptr_history_write_origin >> simp[] >> metis_tac[]
 QED
 
-Theorem ptr_history_observation_allocas_from:
-  ptr_history_realized vs0 ctx fn PG h /\ MEM (j,t) h /\
-  ptr_discipline lo ctx vs0 ==> allocas_from lo t
-Proof
-  simp[ptr_history_realized_def, concretizeLayoutCutSafeTheory.frame_reachable_allocas] >>
-  metis_tac[concretizeLayoutCutSafeTheory.frame_reachable_allocas]
-QED
-
 (* Classification is conditional on a non-revert observation, structural
    function facts, and an above-lo byte. Realization recovers PG exactly,
    but does not restore popped completed callee histories. This result does

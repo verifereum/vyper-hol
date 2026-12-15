@@ -4,29 +4,12 @@ Ancestors
   dftGasInvExtraction dftGasInvReachSlice dftGasInvTerminalReach
   dftGasInvCrossingProbe dftGasInvFlexibleTrace dftGasInvPrefixRun dftRunRel
   dftGasInvFuel dftGasInvResidualTrace dftGasPrefixProvider dftGasOracleDefs dftGasInvInversion
-  dftGasInvSSAProbe dftLifting
+  dftGasInvSSAProbe dftLifting dftShape decodeStopReach[qualified]
   dftScheduleOrder dftStructural sorting
   dftReadWindowPreserve dftCorrectness o1PassContract venomWf venomExecProps
   gasOracleReplay stateEquiv venomPipelineRunnerProps
   venomExecSemantics venomState venomInst venomEffects dftDefs dftSsaPreserve
   list rich_list arithmetic
-
-Triviality pure_decode_run_first_fault:
-  !xs s. pure_decode_run xs s ==>
-  ?i states. i < LENGTH xs /\ states 0 = s /\
-    (!j. j < i ==>
-      ?u. step_inst_base (EL j xs) (states j) = OK u /\
-          states (SUC j) = (u with vs_inst_idx := SUC (states j).vs_inst_idx)) /\
-    decode_fault_at (EL i xs) (states i)
-Proof
-  Induct >> simp[pure_decode_run_def] >>
-  rpt gen_tac >> strip_tac
-  >- (qexistsl_tac [`0`, `K s`] >> simp[]) >>
-  first_x_assum (drule_then strip_assume_tac) >>
-  qexistsl_tac [`SUC i`, `\j. if j = 0 then s else states (PRE j)`] >>
-  simp[] >> gen_tac >> Cases_on `j` >> simp[] >>
-  metis_tac[]
-QED
 
 Theorem read_window_first_fault:
   read_window_anchored bi k m /\
@@ -40,7 +23,7 @@ Theorem read_window_first_fault:
     step_inst_base (EL p bi) (states (p - SUC k)) =
       Abort Revert_abort (revert_state (set_returndata [] (states (p - SUC k))))
 Proof
-  strip_tac >> drule pure_decode_run_first_fault >> strip_tac >>
+  strip_tac >> drule pure_decode_run_first_fault_prefix >> strip_tac >>
   `i < m - k /\ i < LENGTH (DROP (SUC k) bi)` by
     fs[LENGTH_TAKE_EQ, MIN_DEF, AllCaseEqs()] >>
   qabbrev_tac `p = SUC k + i` >>
@@ -79,9 +62,7 @@ Proof
   `ALL_DISTINCT (MAP (\ins. ins.inst_id) bt.bb_instructions)` by
     (fs[dft_inv_def, EVERY_MEM] >> metis_tac[]) >>
   `i = kT` by
-    (qspecl_then [`MAP (\ins. ins.inst_id) bt.bb_instructions`, `i`, `kT`]
-       mp_tac ALL_DISTINCT_EL_IMP >>
-     simp[EL_MAP]) >>
+    metis_tac[id_position_distinct] >>
   qexists_tac `j` >> gvs[]
 QED
 
@@ -97,8 +78,9 @@ Triviality decode_read_at_cut:
             (TAKE (m - s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
             (update_var out v u with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
-  simp[] >> strip_tac >>
-  simp[decode_read_at_def, decode_abort_prefix_at_def, get_instruction_def]
+  strip_tac >>
+  `get_instruction bb s.vs_inst_idx = SOME obs` by simp[get_instruction_def] >>
+  drule_all decode_read_at_window >> simp[]
 QED
 
 Triviality fixed_trace_fuel_extend:
@@ -128,44 +110,6 @@ Proof
   metis_tac[ADD_COMM]
 QED
 
-Triviality successful_reordered_prefix_join:
-  ALL_DISTINCT (preS ++ a::postS) /\
-  PERM (preS ++ a::postS) (preT ++ a::postT) /\
-  (!x y. id_before (preS ++ a::postS) x y /\ id_before (preT ++ a::postT) y x ==>
-     dft_gas_swap_pair x y /\ inst_wf x /\ inst_wf y) /\
-  inv_ev_ftrace orc p d C preS s sS /\
-  inv_ev_ftrace orc p d C (preT ++ [a]) s sT ==>
-  ?t. inv_ev_ftrace orc p d C (FILTER (\i. ~MEM i preS) preT ++ [a]) sS t
-Proof
-  strip_tac >>
-  qpat_assum `inv_ev_ftrace orc p d C preS s sS`
-    (qx_choose_then `fuelS` assume_tac o MATCH_MP (SPEC_ALL flexible_trace_fixed)) >>
-  qpat_assum `inv_ev_ftrace orc p d C (preT ++ [a]) s sT`
-    (qx_choose_then `fuelT` assume_tac o MATCH_MP (SPEC_ALL flexible_trace_fixed)) >>
-  `?fuel. inv_ev_trace orc p d fuel C preS s sS /\
-          inv_ev_trace orc p d fuel C (preT ++ [a]) s sT` by
-    (qexists_tac `fuelS + fuelT` >>
-     metis_tac[fixed_trace_fuel_extend, ADD_COMM]) >>
-  `ALL_DISTINCT (preT ++ a::postT)` by metis_tac[ALL_DISTINCT_PERM] >>
-  `?t. inv_ev_trace orc p d fuel C (FILTER (\i. ~MEM i preS) (preT ++ [a])) sS t` by
-    (mp_tac (Q.SPECL [`preS ++ a::postS`, `preT ++ a::postT`, `preS`, `a::postS`,
-        `preT ++ [a]`, `postT`, `\x y. dft_gas_swap_pair x y /\ inst_wf x /\ inst_wf y`,
-        `orc`, `p`, `d`, `fuel`, `C`, `s`, `sS`, `sT`]
-        native_successful_prefix_union) >>
-     CONV_TAC (DEPTH_CONV BETA_CONV) >>
-     impl_tac
-     >- (rpt conj_tac >>
-         TRY (first_assum ACCEPT_TAC) >>
-         TRY (PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND, REFL_CLAUSE]) >>
-         TRY (rpt gen_tac >> strip_tac)
-         >~ [`dft_gas_swap_pair y x`] >- metis_tac[dft_gas_swap_pair_sym] >>
-         TRY (irule native_coenabled_indexed_square >> simp[]) >>
-         gvs[]) >>
-     strip_tac >> qexists_tac `w` >> first_assum ACCEPT_TAC) >>
-  `~MEM a preS` by (fs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
-  fs[FILTER_APPEND_DISTRIB] >> metis_tac[inv_ev_trace_ftrace]
-QED
-
 Theorem dft_reordered_successful_prefix_at_cut:
   ALL_DISTINCT (preS ++ a::postS) /\
   PERM (preS ++ a::postS) (preT ++ a::postT) /\
@@ -176,18 +120,20 @@ Theorem dft_reordered_successful_prefix_at_cut:
   ?fuel u. ev_step orc p d fuel C a sS = OK u
 Proof
   strip_tac >>
-  drule_all successful_reordered_prefix_join >> strip_tac >>
-  `ALL_DISTINCT (preT ++ a::postT)` by metis_tac[ALL_DISTINCT_PERM] >>
-  `EVERY (\x. dft_gas_swap_pair a x /\ inst_wf a /\ inst_wf x)
-     (FILTER (\i. ~MEM i preS) preT)` by
-    (simp[EVERY_MEM, MEM_FILTER] >> rpt strip_tac >>
-     `MEM x postS` by
-       (drule PERM_MEM_EQ >> disch_then (qspec_then `x` mp_tac) >>
-        gvs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
-     `id_before (preS ++ a::postS) a x /\ id_before (preT ++ a::postT) x a` by
-       simp[dftSsaPreserveTheory.id_before_append, id_before_cons] >>
-     metis_tac[]) >>
-  drule_all inv_ftrace_pull >> simp[Once inv_ev_ftrace_def] >> metis_tac[]
+  qpat_assum `inv_ev_ftrace orc p d C preS s sS`
+    (qx_choose_then `fuelS` assume_tac o MATCH_MP (SPEC_ALL flexible_trace_fixed)) >>
+  qpat_assum `inv_ev_ftrace orc p d C (preT ++ [a]) s sT`
+    (qx_choose_then `fuelT` assume_tac o MATCH_MP (SPEC_ALL flexible_trace_fixed)) >>
+  qexists_tac `fuelS + fuelT` >>
+  mp_tac (Q.INST [`before` |-> `preT`, `z` |-> `a`, `after` |-> `postT`,
+    `done` |-> `preS`, `later` |-> `postS`, `orc` |-> `orc`, `p` |-> `p`,
+    `d` |-> `d`, `b` |-> `fuelS + fuelT`, `C'` |-> `C`, `s0` |-> `s`,
+    `u` |-> `sT`, `v` |-> `sS`] reordered_successful_cut_frontier_step) >>
+  impl_tac
+  >- (rpt conj_tac >>
+      metis_tac[ALL_DISTINCT_PERM, PERM_SYM, dft_gas_swap_pair_sym,
+                fixed_trace_fuel_extend, ADD_COMM]) >>
+  simp[]
 QED
 
 Triviality decode_read_substituted_step:
@@ -203,20 +149,19 @@ Proof
 QED
 
 Triviality decode_opcode_ftrace_step:
-  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
-    i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []) /\
+  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) /\
   step_inst_base i s = OK u ==>
   ~is_terminator i.inst_opcode /\ ev_step orc p d fuel C i s = OK u
 Proof
-  simp[pure_decode_opcode_def, operand_only_opcode_def, MEM] >>
-  rpt strip_tac >> gvs[is_terminator_def, ev_step_def]
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule decodeStopReachTheory.decode_opcode_silent >>
+  simp[ev_step_def]
 QED
 
 Triviality decode_successful_steps_ftrace:
   !xs n states. n <= LENGTH xs /\
     (!j. j < n ==>
-      (pure_decode_opcode (EL j xs).inst_opcode \/ (EL j xs).inst_opcode = ASSERT \/
-    (EL j xs).inst_opcode = NOP /\ (EL j xs).inst_operands = [] /\ (EL j xs).inst_outputs = []) /\
+      (pure_decode_opcode (EL j xs).inst_opcode \/ (EL j xs).inst_opcode = ASSERT) /\
       ?u. step_inst_base (EL j xs) (states j) = OK u /\
           states (SUC j) = (u with vs_inst_idx := SUC (states j).vs_inst_idx)) ==>
     inv_ev_ftrace orc p d C (TAKE n xs) (states 0) (states n)
@@ -264,27 +209,6 @@ Proof
     (rpt conj_tac >>
      CONV_TAC (RHS_CONV (ONCE_REWRITE_CONV [GSYM MAP_ID])) >>
      simp[NoAsms, MAP_EQ_f] >> metis_tac[]) >> simp[]
-QED
-
-Triviality in_order_instructions_swap:
-  dft_fn_rel sf tf /\ MEM bb sf.fn_blocks /\
-  lookup_block name sf.fn_blocks = SOME bb /\ lookup_block name tf.fn_blocks = SOME bt /\
-  bb.bb_instructions = ps ++ source /\ EVERY (\i. ~is_pseudo i.inst_opcode) source /\
-  MAP (\i. i.inst_id) bt.bb_instructions = MAP (\i. i.inst_id) ps ++ MAP (\i. i.inst_id) target /\
-  id_before source x y /\ id_before target y x ==>
-  dft_gas_swap_pair x y /\ inst_wf x /\ inst_wf y
-Proof
-  strip_tac >>
-  `MEM x source /\ MEM y source` by metis_tac[id_before_def, EL_MEM, LESS_TRANS] >>
-  `MEM x bb.bb_instructions /\ MEM y bb.bb_instructions /\
-   ~is_pseudo x.inst_opcode /\ ~is_pseudo y.inst_opcode` by
-    (fs[EVERY_MEM, MEM_APPEND] >> metis_tac[]) >>
-  `id_before (MAP (\i. i.inst_id) bb.bb_instructions) x.inst_id y.inst_id /\
-   id_before (MAP (\i. i.inst_id) bt.bb_instructions) y.inst_id x.inst_id` by
-    (`id_before (MAP (\i. i.inst_id) source) x.inst_id y.inst_id /\
-      id_before (MAP (\i. i.inst_id) target) y.inst_id x.inst_id` by metis_tac[id_before_map] >>
-     PURE_ASM_REWRITE_TAC [MAP_APPEND] >> metis_tac[id_before_append_right]) >>
-  drule_all inv_lookup_inversion_swap >> simp[]
 QED
 
 Triviality read_substitution_preserves_inversions:
@@ -337,8 +261,7 @@ QED
 
 Triviality decode_available_step:
   inst_wf i /\
-  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
-    i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []) /\
+  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) /\
   (!op. MEM op i.inst_operands ==> IS_SOME (eval_operand op s)) ==>
   decode_fault_at i s \/ ?u. step_inst_base i s = OK u
 Proof
@@ -348,8 +271,6 @@ Proof
       fs[decode_fault_at_def, step_inst_base_opcode_eqs, AllCaseEqs()] >>
       qpat_x_assum `!op. _` (qspec_then `h` mp_tac) >>
       Cases_on `eval_operand h s` >> simp[]) >>
-  Cases_on `i.inst_opcode = NOP`
-  >- simp[step_inst_base_opcode_eqs] >>
   disj2_tac >>
   `~is_pseudo i.inst_opcode /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> ALLOCA /\
     i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
@@ -363,8 +284,7 @@ QED
 Triviality decode_window_remaining_fault_or_trace:
   !xs rest s. wf_function fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
     EVERY inst_wf bb.bb_instructions /\ dft_remaining_inv fn bb (xs ++ rest) s /\
-    EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
-    i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []) xs ==>
+    EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) xs ==>
     pure_decode_run xs s \/ ?t. inv_ev_ftrace orc p d C xs s t
 Proof
   Induct >> simp[inv_ev_ftrace_def, pure_decode_run_def] >>
@@ -387,18 +307,6 @@ Proof
      simp[] >> metis_tac[]) >>
   first_x_assum (qspecl_then [`rest`, `u with vs_inst_idx := SUC s.vs_inst_idx`] mp_tac) >>
   simp[] >> metis_tac[]
-QED
-
-Triviality flip_labels:
-  MEM (Label l) (flip_operands i).inst_operands <=>
-  MEM (Label l) i.inst_operands
-Proof
-  rw[flip_operands_def] >>
-  Cases_on `i.inst_operands` >> simp[] >>
-  Cases_on `t` >> simp[] >>
-  Cases_on `t'` >> simp[LET_THM] >>
-  Cases_on `is_comparator i.inst_opcode` >> simp[] >>
-  metis_tac[]
 QED
 
 Triviality flip_source_label:
@@ -439,7 +347,7 @@ Proof
   qpat_assum `EVERY (from_block _) tgt` (mp_tac o Q.SPEC `i` o REWRITE_RULE [EVERY_MEM]) >>
   simp[Once from_block_def] >> rpt strip_tac
   >- metis_tac[MEM_APPEND] >>
-  metis_tac[dftStructuralTheory.flip_operands_is_terminator, flip_labels, flip_source_label, MEM_APPEND]
+  metis_tac[dftStructuralTheory.flip_operands_is_terminator, dftShapeTheory.flip_operands_operand_mem, flip_source_label, MEM_APPEND]
 QED
 
 Triviality decode_target_schedule_shape:
@@ -505,8 +413,7 @@ QED
 
 Theorem anchored_window_opcodes:
   read_window_anchored bi k j ==>
-  EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
-    i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [])
+  EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT)
     (TAKE (j - k) (DROP (SUC k) bi))
 Proof
   simp[read_window_anchored_def, EVERY_EL, LENGTH_TAKE_EQ, LENGTH_DROP] >>
@@ -541,7 +448,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `sS.vs_current_bb = name` by
     (drule_then assume_tac inv_ev_prefix_ftrace >>
-     metis_tac[inv_ev_ftrace_current_bb]) >>
+     metis_tac[dftGasInvFlexibleTraceTheory.inv_ev_ftrace_current_bb]) >>
   `sS.vs_inst_idx < LENGTH bb.bb_instructions /\
    EL sS.vs_inst_idx bb.bb_instructions = obs` by simp[EL_APPEND_EQN] >>
   pop_assum (map_every assume_tac o CONJUNCTS) >>
@@ -652,7 +559,8 @@ Proof
      PURE_ASM_REWRITE_TAC [] >> simp[NoAsms, MAP_APPEND, ALL_DISTINCT_APPEND]) >>
   `!x y. id_before (srcpre ++ obs::srcpost) x y /\ id_before (originals ++ obs::later) y x ==>
          dft_gas_swap_pair x y /\ inst_wf x /\ inst_wf y` by
-    (rpt gen_tac >> strip_tac >> drule_all in_order_instructions_swap >>
+    (rpt gen_tac >> strip_tac >> drule_all (SRULE [] (Q.INST [`source_tail` |-> `[]:instruction list`,
+       `target_tail` |-> `[]:num list`] inv_lookup_slice_swap)) >>
      disch_then ACCEPT_TAC) >>
   `ALL_DISTINCT (srcpre ++ readv::srcpost) /\
    PERM (srcpre ++ readv::srcpost) (originals ++ readv::later) /\
@@ -763,8 +671,7 @@ Proof
      PURE_ASM_REWRITE_TAC [] >> simp[DROP_APPEND2]) >>
   qabbrev_tac `len = j - sT.vs_inst_idx` >>
   qabbrev_tac `startT = update_var out v uT with vs_inst_idx := SUC sT.vs_inst_idx` >>
-  `EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
-    i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [])
+  `EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT)
            (TAKE len targetpost)` by
     (qpat_assum `read_window_anchored bt.bb_instructions sT.vs_inst_idx j`
        (mp_tac o MATCH_MP anchored_window_opcodes) >>

@@ -9,7 +9,7 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutPointerRanges frameRelocationC
   frameOriginReachable frameOriginHistory frameRelocationLocal frameRelocationDemand
   frameRelocationGuardedValues frameOriginUpdates venomExecSemantics venomState
   venomInst ptrDiscipline frameRelocationOpaque pointerConfinedDefs memLocDefs
-  codegenRel frameRelocationCleanValueSteps concretizePtrStageBounds
+  codegenRel frameRelocationCleanValueSteps concretizePtrStageBounds concretizeDecodeRun
 
 Theorem resolved_positive_site_tokens[local]:
   joint_config_reachable vs0 C
@@ -118,8 +118,7 @@ Triviality layout_decode_relocation_same_site:
   (!u v b sz. FLOOKUP G u = SOME (b,sz) /\ FLOOKUP G v = SOME (b,sz) /\
       0 < sz /\ FLOOKUP rv v = NONE ==> FLOOKUP rv u = NONE) ==>
   !u v b sz. FLOOKUP G u = SOME (b,sz) /\ FLOOKUP G v = SOME (b,sz) /\ 0 < sz ==>
-    (case FLOOKUP rv u of NONE => b | SOME p => position (FST p)) =
-    (case FLOOKUP rv v of NONE => b | SOME p => position (FST p))
+    FLOOKUP rv u = FLOOKUP rv v
 Proof
   rpt strip_tac >>
   Cases_on `FLOOKUP rv u`
@@ -132,7 +131,7 @@ Proof
   `(pu0,pu1) = (pv0,pv1)` by
     (irule resolved_positive_site_tokens >>
      rpt (goal_assum (drule_at Any)) >> qexists_tac `u` >> fs[]) >>
-  simp[]
+  fs[]
 QED
 
 Triviality layout_decode_relocation_untracked:
@@ -163,29 +162,6 @@ Proof
     (qpat_x_assum `resolved_live _ _ _` (strip_assume_tac o REWRITE_RULE [resolved_live_def]) >>
      qpat_assum `!k aid b sz. _ ==> _` (qspecl_then [`k`, `p1`, `b`, `sz`] mp_tac) >> fs[]) >>
   `w2n s.vs_initial_fmp <= b` by metis_tac[pairTheory.FST] >> decide_tac
-QED
-
-Triviality layout_decode_move_has_headroom:
-  (!v b sz e. FLOOKUP G v = SOME (b,sz) /\ FLOOKUP (rv : string |-> (num # num) # num # num) v = SOME e ==>
-     position (FST e) + sz < 2 ** 254) ==>
-  !v b sz. FLOOKUP G v = SOME (b,sz) ==>
-    ((case FLOOKUP rv v of NONE => b | SOME e => position (FST e)) = b \/
-     (case FLOOKUP rv v of NONE => b | SOME e => position (FST e)) + sz < dimword (:256)) /\
-    (b + sz < 2 ** 254 ==>
-     (case FLOOKUP rv v of NONE => b | SOME e => position (FST e)) + sz < 2 ** 254)
-Proof
-  strip_tac >> rpt gen_tac >> strip_tac >>
-  Cases_on `FLOOKUP rv v`
-  >- asm_simp_tac std_ss [optionTheory.option_case_def] >>
-  rename1 `FLOOKUP rv v = SOME e` >>
-  `position (FST e) + sz < 2 ** 254` by metis_tac[] >>
-  `position (FST e) + sz < dimword (:256)` by
-    (`2 ** 254 < dimword (:256)` by simp[wordsTheory.dimword_def] >>
-     irule arithmeticTheory.LESS_TRANS >> qexists_tac `2 ** 254` >>
-     conj_tac >> first_assum ACCEPT_TAC) >>
-  asm_simp_tac std_ss [optionTheory.option_case_def] >>
-  disch_tac >> qpat_assum `position _ + sz < 2 ** 254`
-    (ACCEPT_TAC o CONV_RULE (RAND_CONV numLib.REDUCE_CONV))
 QED
 
 Theorem layout_decode_relocation:
@@ -230,36 +206,43 @@ Proof
   drule resolved_frame_erasure >> strip_tac >>
   mp_tac (SPEC_ALL layout_decode_relocation_untracked) >>
   (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
-  qexists_tac `\v. case FLOOKUP rv v of
+  qabbrev_tac `position = activation_lookup (0:num) (concretize_positions C')
+    (birth::ids) (fn::MAP (\f. f.cf_fn) stk)` >>
+  qabbrev_tac `move = \v. case FLOOKUP rv v of
     NONE => FST (THE (FLOOKUP G v))
-  | SOME p => activation_lookup (0:num) (concretize_positions C') (birth::ids) (fn::MAP (\f. f.cf_fn) stk) (FST p)` >>
-  PURE_REWRITE_TAC [BETA_THM] >> rpt conj_tac
-  >- (
-      mp_tac (Q.INST [`position` |-> `activation_lookup (0:num) (concretize_positions C')
-              (birth::ids) (fn::MAP (\f. f.cf_fn) stk)`]
-            (SPEC_ALL layout_decode_move_has_headroom)) >>
-      impl_tac
-      >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-          `SND e = (b,sz)` by metis_tac[optionTheory.SOME_11] >>
-          `FLOOKUP rv v = SOME (FST e,b,sz)` by metis_tac[pairTheory.PAIR] >>
+  | SOME p => position (FST p)` >>
+  mp_tac (BETA_RULE (Q.ISPECL
+    [`G:string |-> num # num`, `FLOOKUP (rv:string |-> (num # num) # num # num)`,
+     `move:string -> num`, `\(e:(num # num) # num # num) (b:num) (sz:num).
+       (position : (num # num) -> num) (FST e)`]
+    (Q.GENL [`G`, `tags`, `move`, `target`] decode_layout_move_bounds))) >>
+  impl_tac
+  >- (simp[Abbr `move`] >> conj_tac
+      >- (rpt strip_tac >> disj2_tac >>
+          `SND tag = (b,sz)` by metis_tac[optionTheory.SOME_11] >>
+          `FLOOKUP rv v = SOME (FST tag,b,sz)` by metis_tac[pairTheory.PAIR] >>
           mp_tac (PURE_REWRITE_RULE [pairTheory.PAIR]
-            (Q.INST [`token` |-> `FST (FST (e : (num # num) # num # num))`,
-              `aid` |-> `SND (FST (e : (num # num) # num # num))`,
+            (Q.INST [`token` |-> `FST (FST (tag : (num # num) # num # num))`,
+              `aid` |-> `SND (FST (tag : (num # num) # num # num))`,
               `b` |-> `b:num`, `sz` |-> `sz:num`] (SPEC_ALL layout_decode_relocation_bound))) >>
           impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-          disch_then ACCEPT_TAC) >>
-      asm_simp_tac std_ss [optionTheory.option_case_def, optionTheory.THE_DEF,
-        pairTheory.FST] >> simp[])
-  >- (rpt gen_tac >> strip_tac >> simp[] >>
-      mp_tac (Q.INST [`position` |-> `activation_lookup (0:num) (concretize_positions C')
-          (birth::ids) (fn::MAP (\f. f.cf_fn) stk)`]
-        (SPEC_ALL layout_decode_relocation_same_site)) >> simp[] >>
+          simp[Abbr `position`]) >>
+      mp_tac layout_decode_relocation_same_site >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then ACCEPT_TAC) >>
+  disch_then (strip_assume_tac o CONJUNCT2) >>
+  qexists_tac `move:string -> num` >> rpt conj_tac
+  >- (rpt gen_tac >> disch_tac >>
+      qpat_assum `!v b sz. FLOOKUP G v = SOME (b,sz) ==> _ /\ _`
+        (qspecl_then [`v`, `b`, `sz`] mp_tac) >>
       impl_tac >- first_assum ACCEPT_TAC >>
-      disch_then (qspecl_then [`u`, `v`, `b`, `sz`] mp_tac) >> simp[])
-  >- (qpat_assum `!u e. FLOOKUP rv u = SOME e ==> FLOOKUP G u = SOME (SND e)`
-        (fn erasure => qpat_assum `local_rel _ _ _ _ _ _ _`
-          (fn rel => ACCEPT_TAC (MATCH_MP layout_decode_relocation_values (CONJ erasure rel)))))
-  >> simp[]
+      simp_tac std_ss [arithmeticTheory.ADD_COMM, EVAL ``2 ** 254 : num``])
+  >- first_assum ACCEPT_TAC >>
+  qpat_assum `!u e. FLOOKUP rv u = SOME e ==> FLOOKUP G u = SOME (SND e)`
+    (fn erasure => qpat_assum `local_rel _ _ _ _ _ _ _`
+      (fn rel => mp_tac (MATCH_MP layout_decode_relocation_values (CONJ erasure rel)))) >>
+  qpat_assum `Abbrev (move = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem concretize_comparison_geometry_headroom_static:
@@ -518,57 +501,6 @@ Proof
     irule relocation_clean_write_taint >> goal_assum (drule_at Any) >> simp[] >> NO_TAC,
     fs[local_rel_def] >> irule demand_agree_restrict >> goal_assum (drule_at Any) >>
       simp[] >> NO_TAC])
-QED
-
-Theorem concretize_compare_local_complete:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
-  EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe Dc lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
-  EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
-  EL c es = SOME (OriginOrdinary fuel post) /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
-    (birth::ids) ((rp,rv)::anns) /\
-  lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  (~ctx_has_dalloca C ==> SND o_f rv = G) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  (inst.inst_opcode = EQ \/ inst.inst_opcode = LT \/ inst.inst_opcode = GT) /\
-  inst.inst_outputs = [v] /\ step_inst_base inst s = OK post /\
-  relocation_env s t /\ relocation_reader_context s t /\
-  local_rel (\u. F)
-    (guarded_ptr (retpc_var fn)
-      (activation_lookup (0:num) (concretize_positions C')
-        (birth::ids) (fn::MAP (\f. f.cf_fn) stk)) rv)
-    (guarded_bytes (retpc_var fn) rv tn)
-    (joint_relocation_demand lo (concretize_positions C') q0 es qs c)
-    (\s t. dead_result_rel D (Halt s) (Halt t)) s t /\
-  relocation_taint_le
-    (joint_relocation_demand lo (concretize_positions C') q0 es qs c) tn un ==>
-  ?tpost. step_inst_base inst t = OK tpost /\
-    local_rel (\u. F)
-      (guarded_ptr (retpc_var fn)
-        (activation_lookup (0:num) (concretize_positions C')
-          (birth::ids) (fn::MAP (\f. f.cf_fn) stk)) (origin_set rv [v] NONE))
-      (guarded_bytes (retpc_var fn) (origin_set rv [v] NONE)
-        (step_taint inst s post tn))
-      (joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c))
-      (\s t. dead_result_rel D (Halt s) (Halt t)) post tpost /\
-    step_prov PG (SND o_f rv) inst post = SND o_f (origin_set rv [v] NONE) /\
-    relocation_taint_le
-      (joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c))
-      (step_taint inst s post tn) (step_taint inst t tpost un) /\
-    relocation_env post tpost /\ relocation_reader_context post tpost
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_compare_local_complete_headroom_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
 QED
 
 val _ = export_theory();

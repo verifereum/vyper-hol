@@ -215,7 +215,11 @@ Proof
     (qpat_x_assum `ptr_paired_cursor lp a at` mp_tac >>
      simp[ptr_paired_cursor_def] >> strip_tac >>
      `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
-       (drule_all ptr_ledger_alignment_prefix_count >> simp[]) >>
+       (spose_not_then assume_tac >>
+        `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
+        qpat_x_assum `!k. _ ==> _.inst_opcode = NOP`
+          (qspec_then `a.po_state.vs_inst_idx` mp_tac) >> simp[] >>
+        qpat_x_assum `a.po_inst = _` SUBST_ALL_TAC >> gvs[]) >>
      drule ptr_ledger_alignment_cursor >> strip_tac >>
      first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[] >>
      strip_tac >> gvs[concretize_positions_unchanged]) >>
@@ -312,39 +316,6 @@ Resume ptr_paired_prefix_scalar_core_static[operands]:
 QED
 Finalise ptr_paired_prefix_scalar_core_static
 
-Theorem ptr_paired_prefix_scalar_core:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
-    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
-  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  max_live_eom C' = SOME eom /\
-  MEM a.po_inst.inst_opcode
-    [MUL; Div; SDIV; Mod; SMOD; Exp; ADDMOD; MULMOD; SLT; SGT;
-     ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET] /\
-  ptr_chrono_step C' at zt ==>
-  ?z TG'.
-    TG' = step_prov PT TG a.po_inst z.po_state /\
-    ptr_paired_prefix R lp positions lo vs C C'
-      (h ++ [z]) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
-      tokens registry births PT TG' saved entries
-      (H ++ [(tokens,registry,births,PT,TG',saved,entries)]) calls ws
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_paired_prefix_scalar_core_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
-QED
-
 Theorem ptr_paired_scalar_core_prefix_normalize_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
@@ -381,7 +352,7 @@ Theorem ptr_paired_scalar_core_prefix_normalize_static:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
+    z.po_inst.inst_opcode <> NOP /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -402,48 +373,4 @@ Proof
     `tokens`, `registry`, `births`, `PT`, `TG'`, `saved`, `entries`,
     `[(tokens,registry,births,PT,TG',saved,entries)] ++ snapshots`, `calls`, `ws`] >>
   simp[APPEND_ASSOC, ptr_gap_scan_fields]
-QED
-
-Theorem ptr_paired_scalar_core_prefix_normalize:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
-  LIST_REL (ptr_paired_code R lp positions) C.ctx_functions C'.ctx_functions /\
-  EVERY (\f. fn_inst_wf f /\ retpc_shape_ok f /\ opaque_use_ok f /\
-    first_block_no_phi f /\ EVERY bb_well_formed f.fn_blocks /\
-    ALL_DISTINCT (fn_labels f) /\
-    (!i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
-      IS_SOME (FLOOKUP (lp f) (Allocation i.inst_id)))) C.ctx_functions /\
-  EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions /\
-  (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) /\
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
-    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
-  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
-  a.po_inst.inst_opcode <> NOP /\
-  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-  ptr_chrono_step C' at zt /\
-  MEM a.po_inst.inst_opcode
-    [MUL; Div; SDIV; Mod; SMOD; Exp; ADDMOD; MULMOD; SLT; SGT;
-     ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET] ==>
-  ?delta z tokens' registry' births' PT' TG' saved' entries' snapshots calls' ws'.
-    delta <> [] /\ LENGTH snapshots = LENGTH delta /\
-    ptr_paired_prefix R lp positions lo vs C C'
-      (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
-      tokens' registry' births' PT' TG' saved' entries'
-      (H ++ snapshots) calls' ws' /\
-    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
-    zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_paired_scalar_core_prefix_normalize_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
 QED

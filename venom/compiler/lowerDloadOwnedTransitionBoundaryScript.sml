@@ -92,34 +92,6 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-Theorem ld_point_owned:
-  ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
-  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t /\
-  active_inst fn' ti t ==>
-  ^ld_owned lo P C C' vs0 Sigma names fn' ti t
-Proof
-  CONV_TAC (DEPTH_CONV BETA_CONV) >>
-  disch_then (map_every assume_tac o CONJUNCTS o BETA_RULE o
-    REWRITE_RULE [o1_run_state_ok_def]) >>
-  mp_tac (BETA_RULE ld_point_owned_static) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then ACCEPT_TAC
-QED
-
-Theorem ld_transfer_point_owned:
-  ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
-  ^ld_stopped_transfer_point lo P C C' vs0 stk fn fn' source fs f0 A0 Sigma names bb t /\
-  active_inst fn' ti t ==>
-  ^ld_owned lo P C C' vs0 Sigma names fn' ti t
-Proof
-  CONV_TAC (DEPTH_CONV BETA_CONV) >>
-  disch_then (map_every assume_tac o CONJUNCTS o BETA_RULE o
-    REWRITE_RULE [o1_run_state_ok_def]) >>
-  mp_tac (BETA_RULE ld_transfer_point_owned_static) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then ACCEPT_TAC
-QED
-
 Theorem ld_owned_root_static:
   (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\

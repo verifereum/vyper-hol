@@ -38,8 +38,6 @@ Proof
   qpat_x_assum `sym_result_rel _ _` mp_tac >>
   Cases_on `asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q n b` >>
   simp[asm_result_sym_def, sym_result_rel_def] >>
-  disch_then (fn eq =>
-    conj_tac
-    >- (mp_tac (AP_TERM ``asm_state_as_requests`` eq) >> simp[sym_obs_def, sym_init_def]) >>
-    mp_tac (AP_TERM ``asm_state_as_returndata`` eq) >> simp[sym_obs_def, sym_init_def])
+  disch_then (mp_tac o MATCH_MP sym_obs_requests_returndata) >>
+  simp[sym_init_def]
 QED

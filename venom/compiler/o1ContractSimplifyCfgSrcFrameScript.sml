@@ -490,17 +490,7 @@ Triviality scfg_reached_unconditional:
   scfg_reached F vs C stk PG G tn f i s <=>
   frame_reachable vs C stk PG G tn f i s
 Proof
-  eq_tac >- MATCH_ACCEPT_TAC scfg_reached_unrestricted >>
-  qid_spec_tac `s` >> qid_spec_tac `i` >> qid_spec_tac `f` >>
-  qid_spec_tac `tn` >> qid_spec_tac `G` >> qid_spec_tac `PG` >>
-  qid_spec_tac `stk` >> qid_spec_tac `C` >> qid_spec_tac `vs` >>
-  ho_match_mp_tac frame_reachable_ind >>
-  rpt conj_tac
-  >- (rpt strip_tac >> irule frame_reachable_while_entry >> simp[] >> metis_tac[])
-  >- (rpt strip_tac >> irule frame_reachable_while_next >> simp[] >> metis_tac[])
-  >- (rpt strip_tac >> irule frame_reachable_while_block >> simp[] >> metis_tac[])
-  >- (rpt strip_tac >> irule frame_reachable_while_call >> simp[] >> metis_tac[])
-  >- (rpt strip_tac >> irule frame_reachable_while_ret >> simp[] >> metis_tac[])
+  simp[decodeStopReachTheory.frame_reachable_unguarded]
 QED
 
 Triviality scfg_control_no_decode_stop:
@@ -639,20 +629,6 @@ Proof
   `is_terminator (LAST a.bb_instructions).inst_opcode` by
     metis_tac[scfg_chain_transfer_shape, is_terminator_def] >>
   metis_tac[scfg_chain_transfer_step]
-QED
-
-Theorem scfg_chain_transfer_ghosts:
-  scfg_chain_hyp fn a b /\
-  (!l bb. lookup_block l fn.fn_blocks = SOME bb ==>
-          EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions) /\
-  fn_entry_state fn s0 /\
-  frame_reach C fn s0 (LAST a.bb_instructions) s /\
-  frame_reachable vs C stk PG G tn fn (LAST a.bb_instructions) s /\
-  ~(jump_to b.bb_label s).vs_halted /\
-  enters_block fn (jump_to b.bb_label s) u /\ active_inst fn j u ==>
-  frame_reachable vs C stk PG G tn fn j u
-Proof
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_chain_transfer_ghosts_while)
 QED
 
 Theorem scfg_bypass_singleton_ghosts:
@@ -1062,22 +1038,6 @@ Proof
   gvs[scfg_data_agree_def]
 QED
 
-Theorem scfg_chain_splice_ghosts:
-  scfg_chain_hyp fn a b /\
-  (!l bb. lookup_block l fn.fn_blocks = SOME bb ==>
-          EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions) /\
-  (!nm f. lookup_function nm C.ctx_functions = SOME f ==> wf_function f) /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  frame_reachable vs C stk PG G tn fn (LAST a.bb_instructions) s /\
-  scfg_chain_splice a s t /\ ~s.vs_halted /\ scfg_data_agree s t /\
-  active_inst (scfg_chain fn a b) j t /\ j.inst_opcode <> PHI ==>
-  frame_reachable vs C stk PG G tn fn j (jump_to b.bb_label s) /\
-  scfg_chain_segment a b (jump_to b.bb_label s) t /\
-  scfg_data_agree (jump_to b.bb_label s) t
-Proof
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_chain_splice_ghosts_while)
-QED
-
 Theorem scfg_chain_saved_return_back:
   scfg_saved_call R f g /\ scfg_chain_segment a b f.cf_state g.cf_state /\
   scfg_data_agree u v /\
@@ -1230,22 +1190,6 @@ Proof
     metis_tac[] >>
   drule_all scfg_chain_splice_ghosts_while >>
   metis_tac[]
-QED
-
-Theorem scfg_chain_normalize_ghosts:
-  scfg_chain_hyp fn a b /\
-  (!l bb. lookup_block l fn.fn_blocks = SOME bb ==>
-          EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions) /\
-  (!nm f. lookup_function nm C.ctx_functions = SOME f ==> wf_function f) /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  (!j. active_inst fn j s ==> frame_reachable vs C stk PG G tn fn j s) /\
-  (scfg_chain_segment a b s t \/ scfg_chain_splice a s t) /\
-  ~s.vs_halted /\ scfg_data_agree s t /\
-  active_inst (scfg_chain fn a b) i t /\ i.inst_opcode <> PHI ==>
-  ?q. frame_reachable vs C stk PG G tn fn i q /\
-      scfg_chain_segment a b q t /\ scfg_data_agree q t
-Proof
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_chain_normalize_ghosts_while)
 QED
 
 Theorem scfg_setup_callee_agree:
@@ -1413,23 +1357,6 @@ Proof
   irule (cj 3 frame_reach_rules) >> metis_tac[]
 QED
 
-Theorem scfg_bypass_jump_ghosts_back:
-  scfg_bypass_hyp fn a b fn' /\
-  (!l bb. lookup_block l fn.fn_blocks = SOME bb ==>
-          EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions) /\
-  frame_reach C fn s0 i s /\ frame_reachable vs C stk PG G tn fn i s /\
-  is_terminator i.inst_opcode /\
-  step_inst k C i s = OK (jump_to lbl s) /\ ~s.vs_halted /\
-  scfg_bypass_aligned a b (jump_to lbl s) v /\
-  enters_block fn' v y /\ active_inst fn' j y ==>
-  ?x h. frame_reachable vs C stk PG G tn fn h x /\
-        frame_reach C fn s0 h x /\ scfg_bypass_aligned a b x y /\
-        j = scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b))
-              x.vs_current_bb h
-Proof
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_bypass_jump_ghosts_back_while)
-QED
-
 Triviality scfg_bypass_nonsource_ghosts_back_while:
   scfg_bypass_hyp fn a b fn' /\
   (!l bb. lookup_block l fn.fn_blocks = SOME bb ==>
@@ -1467,26 +1394,6 @@ Proof
      simp[jump_to_def, venom_state_component_equality] >>
      strip_tac >> gvs[]) >>
   irule scfg_bypass_jump_ghosts_back_while >> metis_tac[]
-QED
-
-Theorem scfg_bypass_nonsource_ghosts_back:
-  scfg_bypass_hyp fn a b fn' /\
-  (!l bb. lookup_block l fn.fn_blocks = SOME bb ==>
-          EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions) /\
-  fn_entry_state fn s0 /\ frame_reach C fn s0 i s /\
-  frame_reachable vs C stk PG G tn fn i s /\
-  is_terminator i.inst_opcode /\ scfg_bypass_aligned a b s t /\
-  s.vs_current_bb <> a.bb_label /\
-  step_inst k C'
-    (scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b)) s.vs_current_bb i)
-    t = OK v /\ ~v.vs_halted /\
-  enters_block fn' v y /\ active_inst fn' j y ==>
-  ?x h. frame_reachable vs C stk PG G tn fn h x /\
-        frame_reach C fn s0 h x /\ scfg_bypass_aligned a b x y /\
-        j = scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b))
-              x.vs_current_bb h
-Proof
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_bypass_nonsource_ghosts_back_while)
 QED
 
 Theorem scfg_bypass_source_path_back:
@@ -1564,25 +1471,6 @@ Proof
   irule scfg_bypass_jump_ghosts_back_while >> metis_tac[]
 QED
 
-Theorem scfg_bypass_redirected_ghosts_back:
-  scfg_bypass_hyp fn a b fn' /\
-  (!l bb. lookup_block l fn.fn_blocks = SOME bb ==>
-          EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions) /\
-  fn_entry_state fn s0 /\ frame_reach C fn s0 i s /\
-  frame_reachable vs C stk PG G tn fn i s /\
-  is_terminator i.inst_opcode /\
-  step_inst k C i s = OK (jump_to b.bb_label s) /\ ~s.vs_halted /\
-  scfg_bypass_aligned a b
-    (jump_to (HD (bb_succs b)) (jump_to b.bb_label s)) v /\
-  enters_block fn' v y /\ active_inst fn' j y ==>
-  ?x h. frame_reachable vs C stk PG G tn fn h x /\
-        frame_reach C fn s0 h x /\ scfg_bypass_aligned a b x y /\
-        j = scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b))
-              x.vs_current_bb h
-Proof
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_bypass_redirected_ghosts_back_while)
-QED
-
 Triviality scfg_bypass_block_ghosts_back_while:
   scfg_bypass_hyp fn a b fn' /\
   (!l bb. lookup_block l fn.fn_blocks = SOME bb ==>
@@ -1605,25 +1493,6 @@ Proof
       >- (irule scfg_bypass_redirected_ghosts_back_while >> metis_tac[]) >>
       irule scfg_bypass_jump_ghosts_back_while >> metis_tac[]) >>
   irule scfg_bypass_nonsource_ghosts_back_while >> metis_tac[]
-QED
-
-Theorem scfg_bypass_block_ghosts_back:
-  scfg_bypass_hyp fn a b fn' /\
-  (!l bb. lookup_block l fn.fn_blocks = SOME bb ==>
-          EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions) /\
-  fn_entry_state fn s0 /\ frame_reach C fn s0 i s /\
-  frame_reachable vs C stk PG G tn fn i s /\
-  is_terminator i.inst_opcode /\ scfg_bypass_aligned a b s t /\
-  step_inst k C'
-    (scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b)) s.vs_current_bb i)
-    t = OK v /\ ~v.vs_halted /\
-  enters_block fn' v y /\ active_inst fn' j y ==>
-  ?x h. frame_reachable vs C stk PG G tn fn h x /\
-        frame_reach C fn s0 h x /\ scfg_bypass_aligned a b x y /\
-        j = scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b))
-              x.vs_current_bb h
-Proof
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_bypass_block_ghosts_back_while)
 QED
 
 Triviality scfg_bypass_frame_return_back_while:
@@ -1662,74 +1531,6 @@ Proof
   gvs[]
 QED
 
-Theorem scfg_bypass_frame_return_back:
-  scfg_bypass_hyp f.cf_fn a b g.cf_fn /\
-  scfg_saved_call R f g /\
-  scfg_bypass_aligned a b f.cf_state g.cf_state /\
-  frame_reachable vs C (f::stk) PG G tn fn ri s /\
-  active_inst fn ri s /\ scfg_data_agree s t /\
-  step_inst k C' ri t = IntRet ret v /\
-  bind_outputs g.cf_inst.inst_outputs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state g.cf_state v)) = SOME t' /\
-  active_inst g.cf_fn j (t' with vs_inst_idx := SUC g.cf_state.vs_inst_idx) ==>
-  ?q h. frame_reachable vs C stk g.cf_params
-       (DRESTRICT g.cf_prov (COMPL (set g.cf_inst.inst_outputs)))
-       (tn with t_var := DRESTRICT g.cf_tvar (COMPL (set g.cf_inst.inst_outputs)))
-       f.cf_fn h q /\
-    scfg_data_agree q (t' with vs_inst_idx := SUC g.cf_state.vs_inst_idx) /\
-    scfg_bypass_aligned a b q (t' with vs_inst_idx := SUC g.cf_state.vs_inst_idx) /\
-    j = scfg_bypass_image a.bb_label b.bb_label (HD (bb_succs b)) q.vs_current_bb h
-Proof
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_bypass_frame_return_back_while)
-QED
-
-Triviality scfg_pure_decode_equiv:
-  execution_equiv {} u v ==>
-  (pure_decode_run xs u <=> pure_decode_run xs v)
-Proof
-  strip_tac >> eq_tac >> strip_tac >>
-  irule readWindowTransportTheory.pure_decode_run_execution_equiv
-  >- (qexistsl_tac [`{}`, `u`] >> simp[EVERY_MEM]) >>
-  qexistsl_tac [`{}`, `v`] >>
-  simp[EVERY_MEM] >> metis_tac[stateEquivProofsTheory.execution_equiv_sym]
-QED
-
-Triviality scfg_prefix_at_coordinates:
-  decode_abort_prefix_at bb
-    (u with <|vs_prev_bb := p; vs_current_bb := l; vs_inst_idx := k|>) <=>
-  if k < LENGTH bb.bb_instructions /\
-     MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]
-  then
-    ?m v out.
-      read_window_anchored bb.bb_instructions k m /\
-      step_inst_base (EL k bb.bb_instructions) u = OK v /\
-      (EL k bb.bb_instructions).inst_outputs = [out] /\
-      !x. pure_decode_run (TAKE (m - k) (DROP (SUC k) bb.bb_instructions))
-        (update_var out x v with vs_inst_idx := SUC u.vs_inst_idx)
-  else pure_decode_run (DROP k bb.bb_instructions) u
-Proof
-  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >> IF_CASES_TAC
-  >- (qabbrev_tac `i = EL k bb.bb_instructions` >>
-      `~is_terminator i.inst_opcode /\ ~is_pseudo i.inst_opcode` by
-        fs[is_terminator_def, is_pseudo_def] >>
-      simp[jumpIndepTheory.step_inst_base_jump_indep] >>
-      Cases_on `step_inst_base i u` >> simp[instIdxIndepTheory.exec_result_map_def] >>
-      `!out x. execution_equiv {}
-         (update_var out x (v with <|vs_prev_bb := p; vs_current_bb := l;
-                                    vs_inst_idx := k|>) with vs_inst_idx := SUC k)
-         (update_var out x v with vs_inst_idx := SUC u.vs_inst_idx)` by
-        simp[stateEquivTheory.execution_equiv_def, update_var_def, lookup_var_def] >>
-      `!code out x.
-        pure_decode_run code
-          (update_var out x (v with <|vs_prev_bb := p; vs_current_bb := l;
-                                     vs_inst_idx := k|>) with vs_inst_idx := SUC k) =
-        pure_decode_run code (update_var out x v with vs_inst_idx := SUC u.vs_inst_idx)` by
-        (rpt gen_tac >> irule scfg_pure_decode_equiv >> simp[]) >>
-      asm_rewrite_tac []) >>
-  simp[] >> irule scfg_pure_decode_equiv >>
-  simp[stateEquivTheory.execution_equiv_def, lookup_var_def]
-QED
-
 Triviality scfg_decode_prefix_reloc_transport:
   lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
   lookup_block t.vs_current_bb g.fn_blocks = SOME bb' /\
@@ -1762,7 +1563,7 @@ Proof
           metis_tac[]) >>
       qpat_x_assum `!u. decode_abort_prefix_at _ _ ==> _`
         (qspec_then `u` mp_tac) >>
-      simp[scfg_prefix_at_coordinates]) >>
+      simp[readWindowTransportTheory.decode_abort_prefix_at_coordinates]) >>
   rpt strip_tac >> fs[fn_labels_def] >>
   drule_all venomExecPropsTheory.MEM_lookup_block >> simp[]
 QED
@@ -1770,18 +1571,24 @@ QED
 Triviality scfg_pure_decode_map_append:
   !xs u. pure_decode_run xs u ==>
     !image ys.
-      (!i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/ i.inst_opcode = NOP ==>
+      (!i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT ==>
            image i = i) ==>
       pure_decode_run (MAP image xs ++ ys) u
 Proof
-  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  rpt gen_tac >> strip_tac
-  >- (rpt strip_tac >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-      disj1_tac >>
-      `h.inst_opcode = ASSERT` by fs[decodeAbortDefsTheory.decode_fault_at_def] >>
-      metis_tac[]) >>
-  rpt strip_tac >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  metis_tac[]
+  rpt strip_tac >>
+  drule_then strip_assume_tac decodeAbortDefsTheory.pure_decode_run_first_fault_prefix >>
+  `SUC i <= LENGTH xs` by decide_tac >>
+  `MAP image (TAKE (SUC i) xs) = TAKE (SUC i) xs` by
+    (simp[LIST_EQ_REWRITE] >> rpt strip_tac >>
+     `x < SUC i` by fs[LENGTH_TAKE] >>
+     simp[EL_MAP, EL_TAKE] >>
+     qpat_assum `!inst. (pure_decode_opcode _ \/ _ ) ==> image inst = inst` irule >>
+     Cases_on `x = i` >- fs[decodeAbortDefsTheory.decode_fault_at_def] >>
+     `x < i` by decide_tac >>
+     qpat_assum `!j. j < i ==> _` (drule_then strip_assume_tac) >> simp[]) >>
+  irule decodeAbortDefsTheory.pure_decode_run_append >>
+  irule decodeAbortDefsTheory.pure_decode_take_prefix >>
+  qexists_tac `SUC i` >> fs[GSYM MAP_TAKE]
 QED
 
 Triviality scfg_pure_decode_trim_last:
@@ -1789,20 +1596,16 @@ Triviality scfg_pure_decode_trim_last:
          is_terminator (LAST xs).inst_opcode ==>
          pure_decode_run (FRONT xs) u
 Proof
-  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  rpt gen_tac >> Cases_on `xs`
-  >- (simp[decodeAbortDefsTheory.pure_decode_run_def,
-           decodeAbortDefsTheory.decode_fault_at_def,
-           decodeAbortDefsTheory.pure_decode_opcode_def,
-           decodeAbortDefsTheory.operand_only_opcode_def] >>
-      gvs[is_terminator_def]) >>
-  simp[Once decodeAbortDefsTheory.pure_decode_run_def] >>
   rpt strip_tac >>
-  simp[Once decodeAbortDefsTheory.pure_decode_run_def] >>
-  disj2_tac >> simp[] >>
-  first_x_assum irule >>
-  simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  metis_tac[]
+  drule_then strip_assume_tac decodeAbortDefsTheory.pure_decode_run_first_fault_prefix >>
+  `i < PRE (LENGTH xs)` by
+    (CCONTR_TAC >> `i = PRE (LENGTH xs)` by decide_tac >>
+     `(LAST xs).inst_opcode = ASSERT` by
+       metis_tac[LAST_EL, decodeAbortDefsTheory.decode_fault_at_def] >>
+     fs[is_terminator_def]) >>
+  `SUC i < LENGTH xs` by decide_tac >>
+  irule decodeAbortDefsTheory.pure_decode_take_prefix >>
+  qexists_tac `SUC i` >> simp[rich_listTheory.TAKE_FRONT]
 QED
 
 Triviality scfg_abort_prefix_by_read:
@@ -1818,11 +1621,9 @@ Triviality scfg_abort_prefix_by_read:
   decode_abort_prefix_at bb s ==>
   decode_abort_prefix_at bb' t
 Proof
-  rpt strip_tac >> Cases_on `MEM i.inst_opcode [MLOAD; ILOAD; SHA3]`
-  >- (qpat_x_assum `decode_read_at f i s ==> _` mp_tac >>
-      simp[decodeAbortDefsTheory.decode_read_at_def]) >>
-  gvs[get_instruction_def, decodeAbortDefsTheory.decode_abort_prefix_at_def,
-      AllCaseEqs()]
+  rpt strip_tac >> Cases_on `MEM i.inst_opcode [MLOAD; ILOAD; SHA3]` >>
+  metis_tac[decodeAbortDefsTheory.decode_read_at_lookup,
+            decodeAbortDefsTheory.decode_abort_prefix_nonread]
 QED
 
 Triviality scfg_bypass_aligned_prefix:
@@ -1859,7 +1660,7 @@ Proof
       simp[]) >>
   strip_tac >>
   `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t` by
-    metis_tac[scfg_pure_decode_equiv] >>
+    metis_tac[readWindowTransportTheory.pure_decode_run_execution_equiv_empty] >>
   simp[GSYM MAP_DROP] >>
   qspec_then `DROP s.vs_inst_idx bb.bb_instructions` mp_tac scfg_pure_decode_map_append >>
   disch_then (qspec_then `t` mp_tac) >> simp[] >>
@@ -1907,13 +1708,13 @@ Proof
      simp[scfg_data_agree_def, execution_frame_def, venom_state_component_equality,
           stateEquivTheory.execution_equiv_def, lookup_var_def]) >>
   `pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t` by
-    metis_tac[scfg_pure_decode_equiv] >>
+    metis_tac[readWindowTransportTheory.pure_decode_run_execution_equiv_empty] >>
   `bb_well_formed a /\ a.bb_label <> b.bb_label` by
     metis_tac[scfg_chain_hyp_def, scfg_chain_old_wf,
               venomExecProofsTheory.lookup_block_MEM,
               venomExecProofsTheory.wf_function_bb_well_formed, can_merge_blocks_distinct] >>
   `bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_member_label] >>
-  `!l i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/ i.inst_opcode = NOP ==>
+  `!l i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT ==>
     scfg_phi_image a b l i = i` by
     (rpt strip_tac >> irule scfg_phi_image_nonphi >>
      gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
@@ -2196,20 +1997,6 @@ Proof
   simp[scfg_merge_pos_def] >> metis_tac[]
 QED
 
-Theorem scfg_merge_witness_entry:
-  scfg_merge_context C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  C'.ctx_entry = SOME name /\
-  lookup_function name C'.ctx_functions = SOME g /\
-  fn_entry_label g = SOME lbl /\
-  enters_block g
-    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t /\
-  active_inst g i t ==>
-  scfg_merge_witness vs C [] [] FEMPTY entry_taint g i t
-Proof
-  PURE_REWRITE_TAC [scfg_merge_witness_def] >>
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_merge_witness_entry_while)
-QED
-
 Triviality scfg_merge_witness_call_while:
   scfg_merge_context C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   scfg_merge_witness_reached guard vs C stk PG G tn caller inst t /\
@@ -2270,23 +2057,6 @@ Proof
      fs[scfg_merge_context_def] >> metis_tac[]) >>
   qexistsl_tac [`src::fs`, `f`, `q`] >>
   simp[scfg_merge_pos_def] >> metis_tac[]
-QED
-
-Theorem scfg_merge_witness_call:
-  scfg_merge_context C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  scfg_merge_witness vs C stk PG G tn caller inst t /\
-  active_inst caller inst t /\ inst.inst_opcode = INVOKE /\
-  decode_invoke inst = SOME (nm, ops) /\
-  lookup_function nm C'.ctx_functions = SOME callee /\
-  eval_operands ops t = SOME args /\ setup_callee callee args t = SOME ct /\
-  enters_block callee ct t1 /\ active_inst callee i t1 ==>
-  scfg_merge_witness vs C
-    (<|cf_fn := caller; cf_inst := inst; cf_state := t;
-       cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: stk)
-    (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee i t1
-Proof
-  PURE_REWRITE_TAC [scfg_merge_witness_def] >>
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_merge_witness_call_while)
 QED
 
 Theorem scfg_data_agree_ok_back:
@@ -2365,22 +2135,6 @@ Proof
   simp[scfg_merge_pos_def] >> metis_tac[]
 QED
 
-Theorem scfg_chain_witness_next:
-  scfg_merge_context C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  scfg_chain_hyp f a b /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
-  frame_reachable vs C fs PG G tn f inst s /\
-  scfg_saved_stack scfg_merge_pos fs stk /\ scfg_chain_segment a b s t /\
-  active_inst f inst s /\ ~is_terminator inst.inst_opcode /\
-  inst.inst_opcode <> INVOKE /\ step_inst k C' inst t = OK v /\
-  active_inst (scfg_chain f a b) j (v with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  scfg_merge_witness vs C stk PG (step_prov PG G inst v)
-    (step_taint inst t v tn) (scfg_chain f a b) j
-    (v with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  PURE_REWRITE_TAC [scfg_merge_witness_def] >>
-  mp_tac (scfg_without_stop scfg_chain_witness_next_while) >> simp[]
-QED
-
 Triviality scfg_merge_witness_next_while:
   scfg_merge_context C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   scfg_merge_witness_reached guard vs C stk PG G tn g inst t /\ active_inst g inst t /\
@@ -2415,19 +2169,6 @@ Proof
     metis_tac[scfg_chain_segment_stop] >>
   drule_all scfg_chain_witness_next_while >>
   simp[scfg_merge_pos_def]
-QED
-
-Theorem scfg_merge_witness_next:
-  scfg_merge_context C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  scfg_merge_witness vs C stk PG G tn g inst t /\ active_inst g inst t /\
-  ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
-  step_inst k C' inst t = OK v /\
-  active_inst g j (v with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  scfg_merge_witness vs C stk PG (step_prov PG G inst v)
-    (step_taint inst t v tn) g j (v with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  PURE_REWRITE_TAC [scfg_merge_witness_def] >>
-  mp_tac (scfg_without_stop scfg_merge_witness_next_while) >> simp[]
 QED
 
 Theorem scfg_frame_reach_exit_prefix:
@@ -2517,20 +2258,6 @@ Proof
   simp[scfg_merge_pos_def] >> metis_tac[]
 QED
 
-Theorem scfg_chain_witness_block:
-  scfg_merge_context C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  scfg_chain_hyp f a b /\ EVERY (\i. i.inst_opcode <> PHI) (fn_insts f) /\
-  frame_reachable vs C fs PG G tn f inst s /\
-  scfg_saved_stack scfg_merge_pos fs stk /\ scfg_chain_segment a b s t /\
-  active_inst f inst s /\ is_terminator inst.inst_opcode /\
-  step_inst k C' inst t = OK v /\ ~v.vs_halted /\
-  enters_block (scfg_chain f a b) v t1 /\ active_inst (scfg_chain f a b) j t1 ==>
-  scfg_merge_witness vs C stk PG G tn (scfg_chain f a b) j t1
-Proof
-  PURE_REWRITE_TAC [scfg_merge_witness_def] >>
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_chain_witness_block_while)
-QED
-
 Triviality scfg_merge_witness_block_while:
   scfg_merge_context C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   scfg_merge_witness_reached guard vs C stk PG G tn g inst t /\ active_inst g inst t /\
@@ -2570,18 +2297,6 @@ Proof
   `active_inst f inst s` by metis_tac[scfg_chain_active_back] >>
   drule_all scfg_chain_witness_block_while >>
   simp[scfg_merge_pos_def]
-QED
-
-Theorem scfg_merge_witness_block:
-  scfg_merge_context C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  scfg_merge_witness vs C stk PG G tn g inst t /\ active_inst g inst t /\
-  is_terminator inst.inst_opcode /\ step_inst k C' inst t = OK v /\
-  ~v.vs_halted /\ enters_block g v t1 /\ active_inst g j t1 ==>
-  scfg_merge_witness vs C stk PG (entry_prov g v G)
-    (entry_taint_vars g v tn) g j t1
-Proof
-  PURE_REWRITE_TAC [scfg_merge_witness_def] >>
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_merge_witness_block_while)
 QED
 
 Theorem scfg_same_saved_return_back:
@@ -2673,27 +2388,6 @@ Proof
   simp[scfg_merge_pos_def] >> metis_tac[]
 QED
 
-Theorem scfg_chain_witness_ret:
-  scfg_merge_context C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  scfg_chain_hyp f.cf_fn a b /\ g.cf_fn = scfg_chain f.cf_fn a b /\
-  EVERY (\i. i.inst_opcode <> PHI) (fn_insts f.cf_fn) /\
-  scfg_saved_call scfg_merge_pos f g /\
-  scfg_chain_segment a b f.cf_state g.cf_state /\
-  frame_reachable vs C (f::fs) PG G tn fn ri s /\ active_inst fn ri s /\
-  scfg_saved_stack scfg_merge_pos fs stk /\ scfg_data_agree s t /\
-  step_inst k C' ri t = IntRet ret v /\
-  bind_outputs g.cf_inst.inst_outputs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state g.cf_state v)) = SOME t' /\
-  active_inst g.cf_fn j (t' with vs_inst_idx := SUC g.cf_state.vs_inst_idx) ==>
-  scfg_merge_witness vs C stk g.cf_params
-    (DRESTRICT g.cf_prov (COMPL (set g.cf_inst.inst_outputs)))
-    (tn with t_var := DRESTRICT g.cf_tvar (COMPL (set g.cf_inst.inst_outputs)))
-    g.cf_fn j (t' with vs_inst_idx := SUC g.cf_state.vs_inst_idx)
-Proof
-  PURE_REWRITE_TAC [scfg_merge_witness_def] >>
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_chain_witness_ret_while)
-QED
-
 Triviality scfg_merge_witness_ret_while:
   scfg_merge_context C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   scfg_merge_witness_reached guard vs C (g::stk) PG G tn callee ri t /\
@@ -2738,22 +2432,6 @@ Proof
     (fs[scfg_rooted_def] >> drule scfg_root_history_cons >> strip_tac >>
      drule scfg_root_history_lookup >> fs[scfg_merge_context_def] >> metis_tac[]) >>
   drule_all scfg_chain_witness_ret_while >> simp[scfg_merge_pos_def]
-QED
-
-Theorem scfg_merge_witness_ret:
-  scfg_merge_context C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  scfg_merge_witness vs C (g::stk) PG G tn callee ri t /\
-  active_inst callee ri t /\ step_inst k C' ri t = IntRet ret v /\
-  bind_outputs g.cf_inst.inst_outputs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state g.cf_state v)) = SOME t' /\
-  active_inst g.cf_fn j (t' with vs_inst_idx := SUC g.cf_state.vs_inst_idx) ==>
-  scfg_merge_witness vs C stk g.cf_params
-    (DRESTRICT g.cf_prov (COMPL (set g.cf_inst.inst_outputs)))
-    (tn with t_var := DRESTRICT g.cf_tvar (COMPL (set g.cf_inst.inst_outputs)))
-    g.cf_fn j (t' with vs_inst_idx := SUC g.cf_state.vs_inst_idx)
-Proof
-  PURE_REWRITE_TAC [scfg_merge_witness_def] >>
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_merge_witness_ret_while)
 QED
 
 Triviality scfg_merge_frame_witness_while:
@@ -3180,19 +2858,6 @@ Proof
   metis_tac[scfg_data_agree_index]
 QED
 
-Theorem scfg_bypass_pos_next:
-  scfg_bypass_pos f i s g j t /\ active_inst f i s /\
-  frame_reachable vs C fs PG G tn f i s /\
-  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
-  step_inst k C' j t = OK v /\
-  active_inst g h (v with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ?u q. frame_reachable vs C fs PG (step_prov PG G j v)
-    (step_taint j t v tn) f q u /\ active_inst f q u /\
-    scfg_bypass_pos f q u g h (v with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  mp_tac (scfg_without_stop scfg_bypass_pos_next_while) >> simp[]
-QED
-
 (* Moved from o1ContractSimplifyCfg for the shared return-image boundary. *)
 Theorem step_inst_intret_opcodes:
   step_inst fuel C inst s = IntRet vals t ==>
@@ -3247,22 +2912,6 @@ Proof
   gvs[scfg_saved_call_def, scfg_saved_frame_def]
 QED
 
-Theorem scfg_bypass_same_frame_return:
-  scfg_saved_call scfg_bypass_pos f g /\ f.cf_fn = g.cf_fn /\
-  f.cf_state = g.cf_state /\
-  frame_reachable vs C (f::fs) PG G tn fn ri s /\ active_inst fn ri s /\
-  scfg_data_agree s t /\ step_inst k C' ri t = IntRet ret v /\
-  bind_outputs g.cf_inst.inst_outputs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state g.cf_state v)) = SOME t' /\
-  active_inst g.cf_fn j (t' with vs_inst_idx := SUC g.cf_state.vs_inst_idx) ==>
-  frame_reachable vs C fs g.cf_params
-    (DRESTRICT g.cf_prov (COMPL (set g.cf_inst.inst_outputs)))
-    (tn with t_var := DRESTRICT g.cf_tvar (COMPL (set g.cf_inst.inst_outputs)))
-    g.cf_fn j (t' with vs_inst_idx := SUC g.cf_state.vs_inst_idx)
-Proof
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_bypass_same_frame_return_while)
-QED
-
 Definition scfg_bypass_witness_def:
   scfg_bypass_witness vs C stk PG G tn g j t <=>
     ?fs f i s. frame_reachable vs C fs PG G tn f i s /\ active_inst f i s /\
@@ -3288,18 +2937,6 @@ Proof
   simp[] >> qexistsl_tac [`[]`, `f`, `i`, `s`] >>
   simp[scfg_saved_stack_def] >> irule scfg_reached_entry >>
   fs[scfg_bypass_context_def] >> metis_tac[]
-QED
-
-Theorem scfg_bypass_witness_entry:
-  scfg_bypass_context C C' /\ C'.ctx_entry = SOME name /\
-  lookup_function name C'.ctx_functions = SOME g /\ fn_entry_label g = SOME lbl /\
-  enters_block g
-    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t /\
-  active_inst g j t ==>
-  scfg_bypass_witness vs C [] [] FEMPTY entry_taint g j t
-Proof
-  PURE_REWRITE_TAC [scfg_bypass_witness_def] >>
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_bypass_witness_entry_while)
 QED
 
 Triviality scfg_bypass_witness_call_while:
@@ -3331,22 +2968,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem scfg_bypass_witness_call:
-  scfg_bypass_context C C' /\ scfg_bypass_witness vs C stk PG G tn caller inst t /\
-  active_inst caller inst t /\ inst.inst_opcode = INVOKE /\
-  decode_invoke inst = SOME (nm, ops) /\
-  lookup_function nm C'.ctx_functions = SOME callee /\
-  eval_operands ops t = SOME args /\ setup_callee callee args t = SOME ct /\
-  enters_block callee ct v /\ active_inst callee j v ==>
-  scfg_bypass_witness vs C
-    (<|cf_fn := caller; cf_inst := inst; cf_state := t;
-       cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: stk)
-    (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee j v
-Proof
-  PURE_REWRITE_TAC [scfg_bypass_witness_def] >>
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_bypass_witness_call_while)
-QED
-
 Triviality scfg_bypass_witness_next_while:
   scfg_bypass_witness_reached guard vs C stk PG G tn g j t /\
   (guard ==> ~decode_stop G tn g t) /\
@@ -3358,18 +2979,6 @@ Triviality scfg_bypass_witness_next_while:
 Proof
   simp[] >> strip_tac >>
   drule_all scfg_bypass_pos_next_while >> strip_tac >> metis_tac[]
-QED
-
-Theorem scfg_bypass_witness_next:
-  scfg_bypass_witness vs C stk PG G tn g j t /\
-  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
-  step_inst k C' j t = OK v /\
-  active_inst g h (v with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  scfg_bypass_witness vs C stk PG (step_prov PG G j v)
-    (step_taint j t v tn) g h (v with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  PURE_REWRITE_TAC [scfg_bypass_witness_def] >>
-  mp_tac (scfg_without_stop scfg_bypass_witness_next_while) >> simp[]
 QED
 
 Triviality scfg_bypass_witness_block_while:
@@ -3410,18 +3019,6 @@ Proof
   qexistsl_tac [`fs`, `f`, `h'`, `x`] >> simp[scfg_bypass_pos_def] >> metis_tac[]
 QED
 
-Theorem scfg_bypass_witness_block:
-  (!nm f. lookup_function nm C.ctx_functions = SOME f ==> wf_function f) /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  scfg_bypass_witness vs C stk PG G tn g j t /\
-  is_terminator j.inst_opcode /\ step_inst k C' j t = OK v /\ ~v.vs_halted /\
-  enters_block g v y /\ active_inst g h y ==>
-  scfg_bypass_witness vs C stk PG (entry_prov g v G) (entry_taint_vars g v tn) g h y
-Proof
-  PURE_REWRITE_TAC [scfg_bypass_witness_def] >>
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_bypass_witness_block_while)
-QED
-
 Theorem scfg_frame_reachable_active:
   !vs C stk PG G tn f i s. frame_reachable vs C stk PG G tn f i s ==>
     active_inst f i s
@@ -3457,21 +3054,6 @@ Proof
   `active_inst f'.cf_fn h q` by metis_tac[scfg_reached_active] >>
   qexistsl_tac [`rest`, `f'.cf_fn`, `h`, `q`] >>
   simp[scfg_bypass_pos_def] >> metis_tac[]
-QED
-
-Theorem scfg_bypass_witness_ret:
-  scfg_bypass_witness vs C (g::stk) PG G tn callee ri t /\
-  step_inst k C' ri t = IntRet ret v /\
-  bind_outputs g.cf_inst.inst_outputs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state g.cf_state v)) = SOME t' /\
-  active_inst g.cf_fn j (t' with vs_inst_idx := SUC g.cf_state.vs_inst_idx) ==>
-  scfg_bypass_witness vs C stk g.cf_params
-    (DRESTRICT g.cf_prov (COMPL (set g.cf_inst.inst_outputs)))
-    (tn with t_var := DRESTRICT g.cf_tvar (COMPL (set g.cf_inst.inst_outputs)))
-    g.cf_fn j (t' with vs_inst_idx := SUC g.cf_state.vs_inst_idx)
-Proof
-  PURE_REWRITE_TAC [scfg_bypass_witness_def] >>
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_bypass_witness_ret_while)
 QED
 
 Triviality scfg_bypass_context_reachable_while:
@@ -4182,18 +3764,6 @@ Proof
   fs[scfg_optional_restrict_context_def] >> metis_tac[]
 QED
 
-Theorem scfg_optional_restrict_witness_entry:
-  scfg_optional_restrict_context C C' /\ C'.ctx_entry = SOME name /\
-  lookup_function name C'.ctx_functions = SOME g /\ fn_entry_label g = SOME lbl /\
-  enters_block g
-    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) s /\
-  active_inst g i s ==>
-  scfg_optional_restrict_witness vs C [] [] FEMPTY entry_taint g i s
-Proof
-  PURE_REWRITE_TAC [scfg_optional_restrict_witness_def] >>
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_optional_restrict_witness_entry_while)
-QED
-
 Triviality scfg_optional_restrict_witness_next_while:
   scfg_optional_restrict_context C C' /\
   scfg_optional_restrict_witness_reached guard vs C stk PG G tn g inst s /\ active_inst g inst s /\
@@ -4251,18 +3821,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem scfg_optional_restrict_witness_block:
-  scfg_optional_restrict_context C C' /\
-  scfg_optional_restrict_witness vs C stk PG G tn g inst s /\ active_inst g inst s /\
-  is_terminator inst.inst_opcode /\ step_inst k C' inst s = OK v /\
-  ~v.vs_halted /\ enters_block g v t /\ active_inst g j t ==>
-  scfg_optional_restrict_witness vs C stk PG (entry_prov g v G)
-    (entry_taint_vars g v tn) g j t
-Proof
-  PURE_REWRITE_TAC [scfg_optional_restrict_witness_def] >>
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_optional_restrict_witness_block_while)
-QED
-
 Triviality scfg_optional_restrict_witness_call_while:
   scfg_optional_restrict_context C C' /\
   scfg_optional_restrict_witness_reached guard vs C stk PG G tn caller inst s /\
@@ -4289,23 +3847,6 @@ Proof
        scfg_optional_restrict_pos_def, scfg_data_agree_refl] >>
   conj_tac >- (irule scfg_reached_call >> metis_tac[]) >>
   fs[scfg_saved_stack_def]
-QED
-
-Theorem scfg_optional_restrict_witness_call:
-  scfg_optional_restrict_context C C' /\
-  scfg_optional_restrict_witness vs C stk PG G tn caller inst s /\
-  active_inst caller inst s /\ inst.inst_opcode = INVOKE /\
-  decode_invoke inst = SOME (nm, ops) /\
-  lookup_function nm C'.ctx_functions = SOME callee /\
-  eval_operands ops s = SOME args /\ setup_callee callee args s = SOME ct /\
-  enters_block callee ct t /\ active_inst callee i t ==>
-  scfg_optional_restrict_witness vs C
-    (<|cf_fn := caller; cf_inst := inst; cf_state := s;
-       cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: stk)
-    (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee i t
-Proof
-  PURE_REWRITE_TAC [scfg_optional_restrict_witness_def] >>
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_optional_restrict_witness_call_while)
 QED
 
 Triviality scfg_optional_restrict_witness_ret_while:
@@ -4338,22 +3879,6 @@ Proof
     f'.cf_fn j (t with vs_inst_idx := SUC f'.cf_state.vs_inst_idx)` by
     (irule scfg_reached_ret >> metis_tac[scfg_optional_restrict_active]) >>
   qexistsl_tac [`rest`, `f'.cf_fn`, `name`] >> gvs[]
-QED
-
-Theorem scfg_optional_restrict_witness_ret:
-  scfg_optional_restrict_context C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  scfg_optional_restrict_witness vs C (g::stk) PG G tn callee ri s /\
-  active_inst callee ri s /\ step_inst k C' ri s = IntRet ret v /\
-  bind_outputs g.cf_inst.inst_outputs ret.iret_values
-    (adopt_return_fmp ret (merge_callee_state g.cf_state v)) = SOME t /\
-  active_inst g.cf_fn j (t with vs_inst_idx := SUC g.cf_state.vs_inst_idx) ==>
-  scfg_optional_restrict_witness vs C stk g.cf_params
-    (DRESTRICT g.cf_prov (COMPL (set g.cf_inst.inst_outputs)))
-    (tn with t_var := DRESTRICT g.cf_tvar (COMPL (set g.cf_inst.inst_outputs)))
-    g.cf_fn j (t with vs_inst_idx := SUC g.cf_state.vs_inst_idx)
-Proof
-  PURE_REWRITE_TAC [scfg_optional_restrict_witness_def] >>
-  MATCH_ACCEPT_TAC (scfg_without_stop scfg_optional_restrict_witness_ret_while)
 QED
 
 Triviality scfg_optional_restrict_frame_witness_while:
@@ -4745,13 +4270,7 @@ Resume scfg_context_edge_frame_back[restrict]:
 QED
 Finalise scfg_context_edge_frame_back
 
-Theorem scfg_frame_reachable_functions:
-  !vs C stk PG G tn f i s. frame_reachable vs C stk PG G tn f i s ==>
-    MEM f C.ctx_functions /\ EVERY (\cf. MEM cf.cf_fn C.ctx_functions) stk
-Proof
-  ho_match_mp_tac frame_reachable_ind >> simp[] >> rpt strip_tac >>
-  metis_tac[lookup_function_MEM]
-QED
+Theorem scfg_frame_reachable_functions = ptrSafeRunTheory.frame_reachable_functions_member
 
 Theorem scfg_frame_reachable_wf:
   frame_reachable vs C stk PG G tn f i s /\
@@ -4838,83 +4357,6 @@ Proof
   metis_tac[scfg_frame_reachable_wf, scfg_frame_reachable_active]
 QED
 
-Theorem scfg_context_edge_live_frame_back:
-  scfg_context_edge C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  frame_reachable vs C' stk PG G tn g j t ==>
-  ?fs f i s. frame_reachable vs C fs PG G tn f i s /\
-    scfg_saved_stack scfg_position_trace fs stk /\
-    scfg_live_position_trace f i s g j t /\ scfg_data_agree s t
-Proof
-  strip_tac >>
-  `EVERY wf_function C.ctx_functions /\
-   EVERY (\h. EVERY no_phis h.fn_blocks) C.ctx_functions` by
-    fs[scfg_context_edge_def] >>
-  drule scfg_context_edge_interfaces >> strip_tac
-  >- suspend "merge"
-  >- suspend "bypass"
-  >> suspend "restrict"
-QED
-
-Resume scfg_context_edge_live_frame_back[merge]:
-  drule_all scfg_merge_frame_back >> strip_tac >>
-  qexistsl_tac [`fs`, `f`, `j`, `s`] >> simp[] >>
-  conj_tac
-  >- (irule scfg_saved_stack_mono >> goal_assum (drule_at Any) >>
-      metis_tac[scfg_position_trace_edge]) >>
-  irule scfg_reachable_position_live >> simp[scfg_position_edge_def] >>
-  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[] >>
-  metis_tac[]
-QED
-
-Resume scfg_context_edge_live_frame_back[bypass]:
-  `!nm f. lookup_function nm C.ctx_functions = SOME f ==> wf_function f` by
-    (rpt strip_tac >> drule lookup_function_MEM >> strip_tac >>
-     fs[EVERY_MEM] >> metis_tac[]) >>
-  drule_all scfg_bypass_context_reachable >>
-  simp[scfg_bypass_witness_def] >> strip_tac >>
-  qexistsl_tac [`fs`, `f`, `i`, `s`] >> simp[] >> rpt conj_tac
-  >- (irule scfg_saved_stack_mono >> goal_assum (drule_at Any) >>
-      metis_tac[scfg_position_trace_edge])
-  >- (irule scfg_reachable_position_live >> simp[scfg_position_edge_def] >>
-      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[] >>
-  metis_tac[]) >>
-  metis_tac[scfg_bypass_pos_data]
-QED
-
-Resume scfg_context_edge_live_frame_back[restrict]:
-  drule_all scfg_optional_restrict_frame_back >> strip_tac >>
-  qexistsl_tac [`fs`, `f`, `j`, `t`] >> simp[scfg_data_agree_def] >>
-  conj_tac
-  >- (irule scfg_saved_stack_mono >> goal_assum (drule_at Any) >>
-      metis_tac[scfg_position_trace_edge]) >>
-  irule scfg_reachable_position_live >>
-  simp[scfg_position_edge_def, scfg_optional_restrict_pos_def] >>
-  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[] >>
-  metis_tac[]
-QED
-Finalise scfg_context_edge_live_frame_back
-
-Theorem scfg_context_trace_live_frame_back:
-  !C C'. scfg_context_trace C C' ==>
-  !vs stk PG G tn g j t. vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  frame_reachable vs C' stk PG G tn g j t ==>
-  ?fs f i s. frame_reachable vs C fs PG G tn f i s /\
-    scfg_saved_stack scfg_position_trace fs stk /\
-    scfg_live_position_trace f i s g j t /\ scfg_data_agree s t
-Proof
-  pure_rewrite_tac[scfg_context_trace_def] >>
-  ho_match_mp_tac RTC_INDUCT >> rpt strip_tac
-  >- (qexistsl_tac [`stk`, `g`, `j`, `t`] >>
-      simp[scfg_data_agree_def]) >>
-  first_x_assum drule_all >> strip_tac >>
-  drule_all scfg_context_edge_live_frame_back >> strip_tac >>
-  rename1 `frame_reachable vs C fs0 PG G tn f0 i0 s0` >>
-  qexistsl_tac [`fs0`, `f0`, `i0`, `s0`] >> simp[] >>
-  conj_tac >- metis_tac[scfg_saved_stack_trace_trans] >>
-  conj_tac >- metis_tac[scfg_live_position_trace_trans] >>
-  metis_tac[scfg_data_agree_trans]
-QED
-
 Triviality scfg_merge_pos_stop:
   scfg_merge_pos f i s g j t /\ active_inst f i s /\ active_inst g j t /\
   decode_stop G tn f s ==> decode_stop G tn g t
@@ -4933,6 +4375,7 @@ Triviality scfg_context_edge_live_frame_back_while:
   scfg_context_edge C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   scfg_reached guard vs C' stk PG G tn g j t ==>
   ?fs f i s. scfg_reached guard vs C fs PG G tn f i s /\
+    scfg_saved_stack scfg_position_trace fs stk /\
     scfg_live_position_trace f i s g j t /\ scfg_data_agree s t /\
     (decode_stop G tn f s ==> decode_stop G tn g t)
 Proof
@@ -4944,6 +4387,9 @@ Proof
   `active_inst g j t` by metis_tac[scfg_frame_reachable_active] >>
   drule scfg_context_edge_interfaces >> strip_tac
   >- (drule_all scfg_merge_frame_witness_while >> strip_tac >>
+      `scfg_saved_stack scfg_position_trace fs stk` by
+        (irule scfg_saved_stack_mono >> goal_assum (drule_at Any) >>
+         metis_tac[scfg_position_trace_edge]) >>
       qexistsl_tac [`fs`, `f`, `j`, `s`] >> simp[] >>
       `frame_reachable vs C fs PG G tn f j s` by metis_tac[scfg_reached_unrestricted] >>
       `active_inst f j s` by metis_tac[scfg_frame_reachable_active] >>
@@ -4955,6 +4401,9 @@ Proof
         (rpt strip_tac >> drule lookup_function_MEM >> strip_tac >>
          fs[EVERY_MEM] >> metis_tac[]) >>
       drule_all scfg_bypass_context_reachable_while >> strip_tac >>
+      `scfg_saved_stack scfg_position_trace fs stk` by
+        (irule scfg_saved_stack_mono >> goal_assum (drule_at Any) >>
+         metis_tac[scfg_position_trace_edge]) >>
       qexistsl_tac [`fs`, `f`, `i`, `s`] >> simp[] >>
       `frame_reachable vs C fs PG G tn f i s` by metis_tac[scfg_reached_unrestricted] >>
       conj_tac
@@ -4962,6 +4411,9 @@ Proof
           goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]) >>
       metis_tac[scfg_bypass_pos_data, scfg_bypass_pos_stop]) >>
   drule_all scfg_optional_restrict_frame_witness_while >> strip_tac >>
+  `scfg_saved_stack scfg_position_trace fs stk` by
+    (irule scfg_saved_stack_mono >> goal_assum (drule_at Any) >>
+     metis_tac[scfg_position_trace_edge]) >>
   qexistsl_tac [`fs`, `f`, `j`, `t`] >> simp[] >>
   `frame_reachable vs C fs PG G tn f j t` by metis_tac[scfg_reached_unrestricted] >>
   conj_tac
@@ -4970,6 +4422,49 @@ Proof
       goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]) >>
   `wf_function f` by (fs[EVERY_MEM] >> metis_tac[lookup_function_MEM]) >>
   metis_tac[scfg_optional_restrict_stop]
+QED
+
+Triviality scfg_context_trace_live_frame_back_while:
+  !C C'. scfg_context_trace C C' ==>
+  !vs stk PG G tn g j t. vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  scfg_reached guard vs C' stk PG G tn g j t ==>
+  ?fs f i s. scfg_reached guard vs C fs PG G tn f i s /\
+    scfg_saved_stack scfg_position_trace fs stk /\
+    scfg_live_position_trace f i s g j t /\ scfg_data_agree s t /\
+    (decode_stop G tn f s ==> decode_stop G tn g t)
+Proof
+  pure_rewrite_tac[scfg_context_trace_def] >>
+  ho_match_mp_tac RTC_INDUCT >> rpt strip_tac
+  >- (qexistsl_tac [`stk`, `g`, `j`, `t`] >> simp[]) >>
+  first_x_assum drule_all >> strip_tac >>
+  drule_all scfg_context_edge_live_frame_back_while >> strip_tac >>
+  rename1 `scfg_reached guard vs C fs0 PG G tn f0 i0 s0` >>
+  qexistsl_tac [`fs0`, `f0`, `i0`, `s0`] >>
+  asm_rewrite_tac[] >>
+  metis_tac[scfg_saved_stack_trace_trans, scfg_live_position_trace_trans, scfg_data_agree_trans]
+QED
+
+Theorem scfg_context_edge_live_frame_back:
+  scfg_context_edge C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  frame_reachable vs C' stk PG G tn g j t ==>
+  ?fs f i s. frame_reachable vs C fs PG G tn f i s /\
+    scfg_saved_stack scfg_position_trace fs stk /\
+    scfg_live_position_trace f i s g j t /\ scfg_data_agree s t
+Proof
+  strip_tac >>
+  drule_all (scfg_without_stop scfg_context_edge_live_frame_back_while) >> metis_tac[]
+QED
+
+Theorem scfg_context_trace_live_frame_back:
+  !C C'. scfg_context_trace C C' ==>
+  !vs stk PG G tn g j t. vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  frame_reachable vs C' stk PG G tn g j t ==>
+  ?fs f i s. frame_reachable vs C fs PG G tn f i s /\
+    scfg_saved_stack scfg_position_trace fs stk /\
+    scfg_live_position_trace f i s g j t /\ scfg_data_agree s t
+Proof
+  rpt strip_tac >>
+  drule_all (scfg_without_stop scfg_context_trace_live_frame_back_while) >> metis_tac[]
 QED
 
 Theorem scfg_context_trace_live_frame_back_stopped:
@@ -4982,15 +4477,9 @@ Theorem scfg_context_trace_live_frame_back_stopped:
     scfg_live_position_trace f i s g j t /\ scfg_data_agree s t /\
     (decode_stop G tn f s ==> decode_stop G tn g t)
 Proof
-  pure_rewrite_tac[scfg_context_trace_def] >>
-  ho_match_mp_tac RTC_INDUCT >> rpt strip_tac
-  >- (qexistsl_tac [`stk`, `g`, `j`, `t`] >> simp[]) >>
-  first_x_assum drule_all >> strip_tac >>
+  rpt strip_tac >>
   drule_all (SIMP_RULE bool_ss [] (Q.INST [`guard` |-> `T`]
-    scfg_context_edge_live_frame_back_while)) >> strip_tac >>
-  rename1 `frame_reachable_while _ vs C fs0 PG G tn f0 i0 s0` >>
-  qexistsl_tac [`fs0`, `f0`, `i0`, `s0`] >> simp[] >>
-  metis_tac[scfg_live_position_trace_trans, scfg_data_agree_trans]
+    scfg_context_trace_live_frame_back_while)) >> metis_tac[]
 QED
 
 Theorem scfg_context_trace_frame_back:
@@ -5422,6 +4911,28 @@ Proof
        allocas_below_fmp_def]
 QED
 
+Theorem scfg_context_trace_frame_rows_guarded:
+  scfg_context_trace C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C' stk PG G tn g j t /\ P t /\
+  (!s t. scfg_data_agree s t /\ P t ==> P s) /\
+  (!src_stk PG G tn f i s.
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C src_stk PG G tn f i s /\ P s ==>
+    (ptr_state_ok lo G tn f i s \/ decode_stop G tn f s) /\
+    allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)) ==>
+  (access_ok lo G g j t /\ taint_ok g tn j t \/ decode_stop G tn g t) /\
+  allocas_from lo t /\ (ctx_has_dalloca C' ==> allocas_below_fmp t)
+Proof
+  strip_tac >> drule_all scfg_context_trace_live_frame_back_stopped >> strip_tac >>
+  `P s` by metis_tac[] >>
+  `(ptr_state_ok lo G tn f i s \/ decode_stop G tn f s) /\ allocas_from lo s /\
+    (ctx_has_dalloca C ==> allocas_below_fmp s)` by metis_tac[] >>
+  metis_tac[ptr_state_ok_def, scfg_live_position_access_ok, scfg_live_position_trace_taint,
+            scfg_data_agree_allocas]
+QED
+
 Theorem scfg_context_trace_frame_rows:
   scfg_context_trace C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   ptr_discipline lo C vs /\ (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
@@ -5431,12 +4942,11 @@ Theorem scfg_context_trace_frame_rows:
   allocas_from lo t /\
   (ctx_has_dalloca C' ==> allocas_below_fmp t)
 Proof
-  strip_tac >> drule_all scfg_context_trace_live_frame_back_stopped >> strip_tac >>
-  `(ptr_state_ok lo G tn f i s \/ decode_stop G tn f s) /\ allocas_from lo s /\
-   (ctx_has_dalloca C ==> allocas_below_fmp s)` by
-    metis_tac[ptr_discipline_def] >>
-  metis_tac[ptr_state_ok_def, scfg_live_position_access_ok, scfg_live_position_trace_taint,
-            scfg_data_agree_allocas]
+  strip_tac >>
+  irule (SIMP_RULE bool_ss [] (Q.INST [`P` |-> `\s:venom_state. T`]
+    scfg_context_trace_frame_rows_guarded)) >>
+  qexistsl_tac [`C`, `PG`, `stk`, `vs`] >> simp[] >>
+  metis_tac[ptr_discipline_def]
 QED
 
 Theorem scfg_simplify_cfg_no_dalloca:
@@ -5449,22 +4959,6 @@ Proof
   fs[combinTheory.o_DEF, GSYM EVERY_NOT_EXISTS] >>
   simp[simplify_cfg_fn_def] >>
   ho_match_mp_tac simplify_cfg_fn_with_labels_opcodes >> simp[]
-QED
-
-Theorem scfg_simplify_cfg_frame_rows:
-  EVERY scfg_static C.ctx_functions /\
-  EVERY (\f. EVERY (\i. i.inst_opcode <> PHI) (fn_insts f)) C.ctx_functions /\
-  vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\ ptr_discipline lo C vs /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs (C with ctx_functions := MAP simplify_cfg_fn C.ctx_functions)
-    stk PG G tn g j t ==>
-  (access_ok lo G g j t /\ taint_ok g tn j t \/ decode_stop G tn g t) /\
-  allocas_from lo t /\
-  (ctx_has_dalloca (C with ctx_functions := MAP simplify_cfg_fn C.ctx_functions) ==>
-   allocas_below_fmp t)
-Proof
-  strip_tac >> irule scfg_context_trace_frame_rows >>
-  metis_tac[scfg_context_trace_simplify_cfg, scfg_simplify_cfg_no_dalloca]
 QED
 
 Theorem scfg_context_trace_taint_within:

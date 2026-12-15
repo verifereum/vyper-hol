@@ -107,35 +107,3 @@ Proof
             lf_H := f.lf_H; lf_tv := tn.t_var|> = f` by
     simp[ld_frame_component_equality] >> simp[]
 QED
-
-Theorem ld_sync_identity_coverage:
-  ld_sync lo P C vs0 stk PG G tn fn inst s t A (f::fs) N /\
-  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
-  ld_global lo A (f::fs) /\ o1_ctx_shape C /\ ptr_discipline lo C vs0 /\
-  MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE] /\
-  inst.inst_opcode <> DLOAD /\ inst.inst_opcode <> DLOADBYTES /\
-  ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
-  step_inst fuel C' inst t = OK ts /\
-  active_inst (ld_image f) ti (ts with vs_inst_idx := SUC t.vs_inst_idx) /\
-  EVERY (\f. f.lf_supply = Sigma f.lf_fn.fn_name) (f::fs) /\
-  (!j k. j < k /\ k < LENGTH (f::fs) ==>
-    list_precedes (EL j (f::fs)).lf_fn.fn_name
-                  (EL k (f::fs)).lf_fn.fn_name names) ==>
-  ld_pair lo P names Sigma C C' vs0 (ld_image f) ti
-    (ts with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule_all ld_sync_identity_effect >> strip_tac >>
-  drule_all lowerDloadSafetyAmbientTheory.ld_sync_ghost_step >> strip_tac >>
-  `~is_alloca_op inst.inst_opcode /\
-   Eff_MEMORY NOTIN write_effects inst.inst_opcode /\
-   source_memory_write_ranges inst s = []` by
-    (rpt (qpat_x_assum `MEM inst.inst_opcode _` mp_tac) >> simp[] >>
-     rpt strip_tac >>
-     gvs[venomInstTheory.is_alloca_op_def, venomEffectsTheory.write_effects_def,
-         venomEffectsTheory.empty_effects_def,
-         codegenRelTheory.source_memory_write_ranges_def]) >>
-  drule_all lowerDloadSafetyAmbientTheory.ld_sync_dyn_agree_unwritten >> strip_tac >>
-  irule ld_sync_ordinary_coverage >> metis_tac[]
-QED

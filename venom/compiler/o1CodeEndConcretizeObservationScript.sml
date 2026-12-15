@@ -1,5 +1,6 @@
 Theory o1CodeEndConcretizeObservation
 Ancestors
+  decodeStopReach[qualified]
   o1CodeEndConcretizeRead o1LabelFlowMiddleConcretize
   o1LabelFlowMiddleFmp concretizeStageStatic
   concretizePtrCurrentObservation concretizePtrUniversalExtension
@@ -88,28 +89,6 @@ Proof
   metis_tac[ld_frame_reachable_raw]
 QED
 
-Theorem concretize_paired_codecopy_reflect:
-  o1_ctx_shape C /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
-  ptr_paired_prefix R lp positions lo vs C Ct h a ht
-    (ptr_observe stk PG G tn ft j t) done tokens registry births PT TG saved entries H calls ws /\
-  a.po_inst.inst_opcode <> NOP /\
-  j = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-  j.inst_opcode = CODECOPY /\ j.inst_operands = [dst; Var x; sz] /\
-  code_end_var ft x /\ eval_operand (Var x) t = SOME w /\
-  ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov /\
-  (!stk PG G tn fn inst s.
-    frame_reachable vs C stk PG G tn fn inst s /\
-    LENGTH s.vs_requests = LENGTH t.vs_requests ==> taint_ok fn tn inst s) ==>
-  raw_reachable vs C a.po_fn a.po_inst a.po_state /\ a.po_inst = j /\
-  code_end_var a.po_fn x /\ eval_operand (Var x) a.po_state = SOME w /\
-  a.po_state.vs_labels = t.vs_labels /\
-  LENGTH a.po_state.vs_requests = LENGTH t.vs_requests
-Proof
-  rpt gen_tac >> strip_tac >>
-  mp_tac (SPEC_ALL concretize_paired_codecopy_reflect_at_copy) >>
-  (impl_tac >- (simp[] >> metis_tac[])) >> simp[]
-QED
-
 Theorem concretize_codecopy_reflect_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C Ct /\
@@ -149,7 +128,7 @@ Proof
                               (EL n h).po_fn (EL n h).po_state) done /\
        frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
          vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
-       a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
+       a.po_inst.inst_opcode <> NOP /\
        at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
      (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
        revert_forward_pair bb i j /\
@@ -205,12 +184,6 @@ Resume concretize_codecopy_reflect_static[paired]:
   `j = concretize_inst_with_positions (lp a.po_fn) a.po_inst` by
     (qpat_x_assum `(ptr_observe _ _ _ _ _ _ _).po_inst = _` mp_tac >>
      simp[ptr_observe_def]) >>
-  `a.po_inst.inst_opcode <> NOP` by
-    (strip_tac >>
-     `a.po_inst.inst_opcode <> ALLOCA` by fs[] >>
-     qpat_assum `j = concretize_inst_with_positions (lp a.po_fn) a.po_inst`
-       (fn eq => qpat_assum `j.inst_opcode = CODECOPY` (mp_tac o REWRITE_RULE [eq])) >>
-     asm_simp_tac bool_ss [concretize_positions_unchanged] >> simp[]) >>
   drule_all concretize_paired_codecopy_reflect_at_copy >> strip_tac >>
   qexistsl [`a.po_fn`, `a.po_inst`, `a.po_state`] >>
   qpat_x_assum `a.po_inst = j` SUBST_ALL_TAC >>
@@ -239,7 +212,7 @@ Resume concretize_codecopy_reflect_static[decode_tail]:
   `MEM ft Ct.ctx_functions` by metis_tac[ptr_frame_context_membership] >>
   `ALL_DISTINCT (fn_labels ft)` by fs[EVERY_MEM] >>
   drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
-  drule_all concretizeDecodeSuffixTheory.decode_suffix_pure_head >>
+  drule_all decodeStopReachTheory.decode_suffix_pure_head >>
   simp[decodeAbortDefsTheory.pure_decode_opcode_def,
        decodeAbortDefsTheory.operand_only_opcode_def]
 QED

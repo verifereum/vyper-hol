@@ -46,7 +46,7 @@ Proof
   gvs[inv_ev_ftrace_def] >> metis_tac[inv_ev_flip_step, inv_ev_flip_nonterminator]
 QED
 
-Triviality inv_static_observation_decode_read:
+Theorem inv_static_observation_decode_read:
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\ dft_fn_rel fn (dft_fn fn) /\
   lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
   lookup_block s0.vs_current_bb (dft_fn fn).fn_blocks = SOME bb' /\
@@ -127,7 +127,7 @@ Theorem inv_wave_static_observation_classification[local]:
   (in_static_abort_prefix fn' t /\
    ?fn x0 s_x0. MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
      dft_fn_rel fn fn' /\ ev_reachable orc s C p d fn x0 s_x0 /\
-     active_inst fn x0 s_x0 /\ MEM x0.inst_opcode [SSTORE; TSTORE; LOG] /\
+     active_inst fn x0 s_x0 /\ static_abort_terminal_opcode x0.inst_opcode /\
      s_x0.vs_call_ctx.cc_static /\
      IS_SOME (eval_operands x0.inst_operands s_x0))
 Proof
@@ -185,7 +185,7 @@ Resume inv_wave_static_observation_classification[observation]:
     (`inv_ev_ftrace orc p d C srcpre s0 sS` by
        (irule (iffRL inv_ev_ftrace_slice) >>
         qexistsl [`pseudos`, `inst::srcpost`, `bb`] >> simp[APPEND_ASSOC]) >>
-     metis_tac[inv_ev_ftrace_current_bb]) >>
+     metis_tac[dftGasInvFlexibleTraceTheory.inv_ev_ftrace_current_bb]) >>
   `inst_mem_ranges inst sS = inst_mem_ranges inst t` by
     metis_tac[inv_non_dret_ranges_cong] >>
   disj2_tac >> disj1_tac >> qexistsl [`fn`, `sS`] >> simp[] >> conj_tac
@@ -273,7 +273,7 @@ Theorem dft_ev_lowered_mem_violation_source_write_available:
   ?fn x0 s_x0. MEM fn C.ctx_functions /\ fn' = dft_fn fn /\
     dft_fn_rel fn fn' /\ ev_reachable orc s C p d fn x0 s_x0 /\
     active_inst fn x0 s_x0 /\
-    MEM x0.inst_opcode [SSTORE; TSTORE; LOG] /\
+    static_abort_terminal_opcode x0.inst_opcode /\
     s_x0.vs_call_ctx.cc_static /\
     IS_SOME (eval_operands x0.inst_operands s_x0)
 Proof

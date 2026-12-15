@@ -144,12 +144,14 @@ Theorem inl_fit_checked_next:
   case q' of JointConfig stk' PG' G' tn' fn' i' s' oms' om' hs' h' =>
     inliner_checked_reachable vs C stk' PG' G' tn' fn' i' s'
 Proof
-  simp[Once joint_transition_cases, inliner_checked_reachable_def] >>
-  rpt strip_tac >> gvs[inliner_checked_reachable_def]
-  >- (irule frame_reachable_while_next >> simp[] >> metis_tac[])
-  >- (irule frame_reachable_while_block >> simp[] >> metis_tac[])
-  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[])
-  >> irule frame_reachable_while_ret >> simp[] >> metis_tac[]
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`Q` |->
+    `\G tn fn inst s. inliner_allocation_fits vs C inst s /\
+       inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s`,
+    `q` |-> `JointConfig stk PG G tn fn i s oms om hs h`, `q'` |-> `q'`]
+    joint_transition_frame_reachable_while)) >>
+  impl_tac >- fs[inliner_checked_reachable_def] >>
+  Cases_on `q'` >> fs[inliner_checked_reachable_def]
 QED
 
 Triviality inl_fit_decode_tail:
@@ -165,44 +167,18 @@ Triviality inl_fit_decode_tail:
            pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s)) ==>
     inliner_allocation_fits vs C ei es /\ inliner_headroom_at C es
 Proof
-  Induct
-  >- (gen_tac >> simp[joint_segment_def] >>
-      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-      qpat_x_assum `JointConfig _ _ _ _ _ _ _ _ _ _ _ = q` (SUBST_ALL_TAC o SYM) >>
-      RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >>
-      mp_tac (Q.INST [`G` |-> `eG`, `tn` |-> `etn`, `fn` |-> `ef`,
-        `inst` |-> `ei`, `s` |-> `es`] decode_frame_window) >>
-      impl_tac >- metis_tac[cut_safe_decode_stop_def] >>
-      simp[pure_decode_opcode_def, operand_only_opcode_def,
-           inliner_allocation_fits_def, dalloca_no_wrap_def, MEM] >>
-      strip_tac >> gvs[]) >>
-  qx_gen_tac `edge` >> PairCases_on `edge` >>
-  qx_gen_tac `cur` >>
-  namedCases_on `cur` ["stk PG G tn fn i s oms om hs h"] >>
-  simp[joint_segment_def] >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`inst` |-> `i`] decode_frame_window) >>
-  impl_tac >- metis_tac[cut_safe_decode_stop_def] >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `!fuel ret post. step_inst fuel C i s <> IntRet ret post` by
-    (rpt strip_tac >> drule step_inst_intret_opcodes >>
-     fs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >> strip_tac >> gvs[]) >>
-  qhdtm_x_assum `joint_transition`
-    (strip_assume_tac o ONCE_REWRITE_RULE [joint_transition_cases]) >>
-  gvs[] >>
-  first_x_assum irule >>
-  qmatch_asmsub_abbrev_tac `joint_segment C dst path _` >>
-  qexists_tac `dst` >> simp[Abbr `dst`] >>
-  rename1 `step_inst fuel C j st = OK post` >>
-  (conj_tac
-  >- (`inliner_headroom_at C post` by
-        (irule inliner_headroom_step >> simp[] >>
-         qexistsl_tac [`fuel`, `j`, `st`] >>
-         fs[pure_decode_opcode_def, operand_only_opcode_def, MEM] >> gvs[]) >>
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`P` |-> `inliner_headroom_at C`] joint_segment_decode_window) >>
+  impl_tac
+  >- (rpt strip_tac >>
+      `inliner_headroom_at C t` by
+        (irule inliner_headroom_step >> simp[] >> qexistsl_tac [`fuel`, `i`, `s`] >>
+         fs[pure_decode_opcode_def, operand_only_opcode_def] >> gvs[]) >>
       fs[functionInlinerSiteInvTheory.inliner_headroom_at_def]) >>
-  disj2_tac >>
-  qpat_x_assum `!ctx fuel t. step_inst fuel ctx _ _ = OK t ==> _`
-    (qspecl_then [`C`, `fuel`, `post`] mp_tac) >> simp[])
+  disch_then (qspecl_then [`path`, `q`] mp_tac) >>
+  (impl_tac >- (simp[] >> Cases_on `q` >> gvs[cut_safe_decode_stop_def] >> metis_tac[])) >>
+  simp[inliner_allocation_fits_def, dalloca_no_wrap_def,
+       pure_decode_opcode_def, operand_only_opcode_def] >> strip_tac >> gvs[]
 QED
 
 (* Progress needs to preserve the live packet only until a safe cut. *)

@@ -8,6 +8,8 @@ Ancestors
   exprSimHypsDefs compileEnv context venomState venomInst allocaHistory
   vyperAST vyperInterpreter vyperStorageFootprint vyperStoragePlaceRegion vyperTypeValues
   stateFrame freshWrites words finite_map pred_set list
+Libs
+  legacyInduction
 
 (* Both array bounds reach the same cursor interface; only the dynamic
    case emits a load. All pre-length variables survive the slice. *)
@@ -127,9 +129,39 @@ Proof
     Cases_on `bd` >> gvs[Abbr `dyn`]) >> simp[]
 QED
 
+Theorem eval_type_punnable[local]:
+  (!ty tv. evaluate_type tenv ty = SOME tv ==>
+          type_memory_bytes c ty = type_memory_size tv) ==>
+  (!src dst tv. evaluate_type tenv src = SOME tv /\
+                evaluate_type tenv dst = SOME tv ==> punnable c src dst) /\
+  (!ss ds tvs.
+    LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) ss tvs /\
+    LIST_REL (\ty tv. evaluate_type tenv ty = SOME tv) ds tvs ==>
+    punnable_list c ss ds)
+Proof
+  strip_tac >>
+  ho_match_mp_tac (legacyInduction.mutual_ind_from_ops vyperASTTheory.type_induction) >>
+  simp[] >> rpt conj_tac >> rpt strip_tac
+  >>~ [`punnable c (ArrayT _ _) _`] >-
+    (drule vyperTypeValuesTheory.evaluate_type_ArrayT_cases >> strip_tac >> gvs[] >>
+     qpat_assum `evaluate_type tenv dst = SOME (ArrayTV _ _)`
+       (strip_assume_tac o MATCH_MP memoryValueAbiStaticTheory.evaluate_type_ArrayTV_result) >>
+     gvs[punnable_def] >> metis_tac[])
+  >>~ [`punnable c (TupleT _) _`] >-
+    (drule vyperTypeValuesTheory.evaluate_type_TupleT_cases >> strip_tac >> gvs[] >>
+     qpat_assum `evaluate_type tenv dst = SOME (TupleTV _)`
+       (strip_assume_tac o MATCH_MP memoryValueAbiStaticTheory.evaluate_type_TupleTV_result) >>
+     gvs[punnable_def] >> metis_tac[vyperTypeABITheory.evaluate_types_LIST_REL])
+  >>~ [`punnable_list c [] []`] >- simp[punnable_def]
+  >>~ [`punnable_list c (_ :: _) _`]
+  >- (Cases_on `ds` >> Cases_on `tvs` >> gvs[punnable_def] >> metis_tac[])
+  >> Cases_on `dst` >> simp[punnable_def] >>
+  gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs()]
+QED
+
 (* Start after the actual expression evaluation. The saved source list is
    read here, and the code runs from this endpoint rather than from sa0. *)
-Theorem for_captured_storage_initial_full:
+Theorem for_captured_storage_initial_full_kept:
   for_nonslot_layout (c,id,typ,e,sty,bd,ret_ty,loop_body) (func,shadow_func)
     (sa0,vv,sbExpr,shadow_sa0,shadow_sbExpr,loc,lvo,sd)
     (bc,saD,sc,p,nb,aidItem)
@@ -167,6 +199,7 @@ Theorem for_captured_storage_initial_full:
     len = LENGTH vs /\ len <= bound_length bd /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
+      ctor_immutable_kept lo [] c cx s tn t tn1 /\
       for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c,id,env,typ,loop_body)
         (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
         (lvo,idx,cond) (p,dst,nb,sd) (H,0,vs,em,G1,tn1,t))
@@ -185,6 +218,25 @@ Proof
   drule_all for_storage_iterator_capture >> strip_tac >>
   drule_all for_storage_iterator_operand >>
   disch_then strip_assume_tac >>
+  `evaluate_type (get_tenv cx) sty = SOME tyv` by
+    (qpat_assum `evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV tyv bd)`
+       (mp_tac o MATCH_MP memoryValueAbiStaticTheory.evaluate_type_ArrayTV_result) >>
+     simp[]) >>
+  `punnable c sty typ` by
+    (irule (DISCH_ALL (cj 1 (UNDISCH eval_type_punnable))) >>
+     qexistsl [`get_tenv cx`,`tyv`] >>
+     simp[] >> rpt strip_tac >>
+     irule typedMemoryCopyTheory.typed_copy_memory_size >>
+     goal_assum (drule_at Any) >>
+     qpat_assum `expr_sim_inv_mods _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
+     simp[] >> rpt strip_tac >>
+     qpat_assum `!name fields. FLOOKUP c.ce_struct_fields name = SOME fields ==> _`
+       (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
+  `nonslot_iter_stage c loc sty typ sc = (NONE,sc)` by
+    simp[nonslot_iter_stage_def,comp_return_def] >>
+  pop_assum (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE
+    [th,pairTheory.FST,pairTheory.SND,optionTheory.option_case_def])) >>
   rename1 `vv = LocatedValue _ arrptr` >>
   qabbrev_tac `vs = GENLIST (\j. PlaceR (StoragePlace tr
     ((case bd of Fixed _ => slot | Dynamic _ => slot + 1w) +
@@ -193,7 +245,7 @@ Proof
   suspend "length"
 QED
 
-Resume for_captured_storage_initial_full[length]:
+Resume for_captured_storage_initial_full_kept[length]:
   `ci_mono sa0 sbExpr` by metis_tac[compile_expr_ci_mono, pairTheory.SND] >>
   `local_ptrs_reserved c sbExpr` by
     drule_all_then ACCEPT_TAC exprOperandVarTheory.compiler_ci_mono_reserved >>
@@ -223,7 +275,7 @@ Resume for_captured_storage_initial_full[length]:
   suspend "alloca"
 QED
 
-Resume for_captured_storage_initial_full[alloca]:
+Resume for_captured_storage_initial_full_kept[alloca]:
   `sl.vs_allocas = s.vs_allocas /\ sl.vs_alloca_next = s.vs_alloca_next /\
     state_frame sl = state_frame (s with vs_inst_idx := sl.vs_inst_idx)` by
     (qpat_assum `sl = s with <|vs_vars := _; vs_inst_idx := _|>` (fn th => once_rewrite_tac[th]) >> simp[state_frame_def]) >>
@@ -251,7 +303,7 @@ Resume for_captured_storage_initial_full[alloca]:
   suspend "control"
 QED
 
-Resume for_captured_storage_initial_full[control]:
+Resume for_captured_storage_initial_full_kept[control]:
   `q = p` by fs[] >> pop_assum SUBST_ALL_TAC >>
   `~a.vs_halted` by
     (qpat_assum `a with <|vs_vars := _; vs_allocas := _; vs_alloca_next := _; vs_inst_idx := _|> = sl`
@@ -292,7 +344,7 @@ Resume for_captured_storage_initial_full[control]:
   suspend "run_control"
 QED
 
-Resume for_captured_storage_initial_full[run_control]:
+Resume for_captured_storage_initial_full_kept[run_control]:
   `?t G1 tn1.
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (a,Ga,ta) [] (OK t,G1,tn1)) /\
     t = jump_to cond (if (?k. bd = Dynamic k) then
@@ -321,7 +373,7 @@ Resume for_captured_storage_initial_full[run_control]:
   suspend "packet"
 QED
 
-Resume for_captured_storage_initial_full[packet]:
+Resume for_captured_storage_initial_full_kept[packet]:
   qabbrev_tac `dyn = ?k. bd = Dynamic k` >>
   qabbrev_tac `writes = if dyn then {idx;bad;good} else {idx}` >>
   `!x. not_fresh_at sd x ==> x NOTIN writes` by
@@ -352,7 +404,7 @@ Resume for_captured_storage_initial_full[packet]:
   suspend "saved_operands"
 QED
 
-Resume for_captured_storage_initial_full[saved_operands]:
+Resume for_captured_storage_initial_full_kept[saved_operands]:
   `eval_operand lvo t = SOME (n2w len) /\ op_taint tn1 lvo = {} /\ op_prov G1 lvo = NONE` by
     (qpat_assum `!x. x NOTIN writes ==> lookup_var x t = _ /\ _`
        (mp_then Any mp_tac (BETA_RULE (Q.INST [`P` |-> `\x. x NOTIN writes`] captured_entry_kept_operand))) >>
@@ -377,7 +429,7 @@ Resume for_captured_storage_initial_full[saved_operands]:
   suspend "assemble"
 QED
 
-Resume for_captured_storage_initial_full[assemble]:
+Resume for_captured_storage_initial_full_kept[assemble]:
   `!H. valid_horizon cx st0 H em.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1)` by
     (rpt strip_tac >> irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
@@ -406,7 +458,7 @@ Resume for_captured_storage_initial_full[assemble]:
   suspend "entry_ghost"
 QED
 
-Resume for_captured_storage_initial_full[entry_ghost]:
+Resume for_captured_storage_initial_full_kept[entry_ghost]:
   `!H. valid_horizon cx st0 H em.storage_trace ==> ghost_inv_at (DF H) lo d c cx em G1 tn1 t` by
     (rpt gen_tac >> disch_tac >>
      qpat_assum `!H. valid_horizon cx st0 H em.storage_trace ==> vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
@@ -425,7 +477,7 @@ Resume for_captured_storage_initial_full[entry_ghost]:
   suspend "entry_exterior"
 QED
 
-Resume for_captured_storage_initial_full[entry_exterior]:
+Resume for_captured_storage_initial_full_kept[entry_exterior]:
   `s0.vs_alloca_next <= t.vs_alloca_next` by
     (map_every (fn q => qpat_assum q mp_tac)
       [`s0.vs_alloca_next <= s.vs_alloca_next`,`sl.vs_alloca_next = s.vs_alloca_next`,
@@ -457,7 +509,7 @@ Resume for_captured_storage_initial_full[entry_exterior]:
   suspend "entry_alloca_frame"
 QED
 
-Resume for_captured_storage_initial_full[entry_alloca_frame]:
+Resume for_captured_storage_initial_full_kept[entry_alloca_frame]:
   `t.vs_memory = s.vs_memory` by
     (qpat_assum `t.vs_memory = a.vs_memory` SUBST1_TAC >>
      qpat_assum `a with <|vs_vars := _; vs_allocas := _; vs_alloca_next := _; vs_inst_idx := _|> = sl`
@@ -503,10 +555,20 @@ Resume for_captured_storage_initial_full[entry_alloca_frame]:
      qpat_assum `ghost_kept_at _ _ _ _ _ _ _ _ _`
        (strip_assume_tac o REWRITE_RULE[ghost_kept_at_def]) >>
      first_assum (drule_all_then ACCEPT_TAC)) >>
+  `ctor_immutable_kept lo [] c cx s tn t tn1` by
+    (simp[NoAsms,ctor_immutable_kept_def] >>
+     qpat_assum `t.vs_memory = s.vs_memory` (rewrite_tac o single) >>
+     rpt strip_tac >>
+     `i < sl.vs_alloca_next` by decide_tac >>
+     qpat_assum `!i. i IN ta.t_mem <=> _` (qspec_then `i` mp_tac) >>
+     qpat_assum `i IN tn1.t_mem` mp_tac >>
+     map_every (fn q => qpat_assum q (pure_rewrite_tac o single))
+       [`tn1.t_mem = ta.t_mem`,`tnL.t_mem = tn.t_mem`] >>
+     simp[NoAsms] >> decide_tac) >>
   suspend "initial_live"
 QED
 
-Resume for_captured_storage_initial_full[initial_live]:
+Resume for_captured_storage_initial_full_kept[initial_live]:
   `len < dimword (:256)` by
     (qpat_assum `len <= bound_length bd` mp_tac >>
      qpat_assum `bound_length bd < dimword (:256)` mp_tac >> decide_tac) >>
@@ -531,6 +593,7 @@ Resume for_captured_storage_initial_full[initial_live]:
   conj_tac >-
     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ (OK t,G1,tn1)`
       (drule_then ACCEPT_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
     (qpat_assum `stmt_state_rel H _ _ _ _ _ t`
        (mp_then Any ACCEPT_TAC stmt_state_rel_allocas_below_fmp)) >>
@@ -556,4 +619,55 @@ Resume for_captured_storage_initial_full[initial_live]:
   first_assum ACCEPT_TAC
 QED
 
-Finalise for_captured_storage_initial_full
+Finalise for_captured_storage_initial_full_kept
+
+Theorem for_captured_storage_initial_full:
+  for_nonslot_layout (c,id,typ,e,sty,bd,ret_ty,loop_body) (func,shadow_func)
+    (sa0,vv,sbExpr,shadow_sa0,shadow_sbExpr,loc,lvo,sd)
+    (bc,saD,sc,p,nb,aidItem)
+    (entry,cond,bod,incr,exit,idx,bad,good,done_var,next_var)
+    (sa,stride,off_op,sm,sum_op,sn,addr,saCopy,sbCopy)
+    (sbBody,sj,sb,shadow_sbCopy,shadow_sbBody) /\
+  loc = slot_loc tr /\ bop = vv_operand vv /\
+  (!x. bop = Var x ==> not_fresh_at sbExpr x) /\ (!l. bop <> Label l) /\
+  fn_inst_ids_distinct func /\ local_ptrs_reserved c sa0 /\
+  (!x sz. c.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
+  (!x sz. c.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
+  nb < dimword (:256) /\ 32 * type_slot_size tyv <= nb /\
+  bound_length bd < dimword (:256) /\ evaluate_type (get_tenv cx) typ = SOME tyv /\
+  expr_body_pre_mods c.ce_modules c cx env e e0 /\
+  eval_expr cx e e0 = (INL (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),em) /\
+  storage_trace_domain cx st0 em.storage_trace /\
+  lookup_scopes id em.scopes = NONE /\ expr_sim_inv_mods c.ce_modules c cx env em /\
+  ce_locals_declared c env /\ locals_alloc_ok c env /\
+  (!H. valid_horizon cx st0 H em.storage_trace ==>
+    vv_post H ctx func c cx e e0 sa0 sbExpr s0 em
+      (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) vv s /\
+    storage_well_formed_on cx e0 (FST H) /\ storage_well_formed_on cx em (FST H) /\
+    stmt_state_rel H ctx func c cx em s /\ ghost_inv_at (DF H) lo d c cx em G tn s) /\
+  ptr_vv_ok cx (post_value_type c e) (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) vv em G tn s /\
+  ~s.vs_halted /\ s.vs_current_bb = sbExpr.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sbExpr.cs_current_insts /\ alloca_history func s /\
+  s0.vs_alloca_next <= s.vs_alloca_next /\
+  (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==> lookup_var x s = SOME w) /\
+  (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP s.vs_allocas aid = SOME b) /\
+  alloca_frame c e0 sa0 s0 c em s /\ ghost_kept_at lo c e0 sa0 G0 tn0 s0 G tn /\
+  return_buf_frame d c sa0 s0 /\ ret_pc_ok c sa0 s0 /\ return_buf_sep d c em s ==>
+  ?vs len dst t G1 tn1.
+    eval_iterator cx (Array e) e0 =
+      (INL (storage_dynarray_source (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),vs),em) /\
+    len = LENGTH vs /\ len <= bound_length bd /\
+    (!H. valid_horizon cx st0 H em.storage_trace ==>
+      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
+      for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c,id,env,typ,loop_body)
+        (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
+        (lvo,idx,cond) (p,dst,nb,sd) (H,0,vs,em,G1,tn1,t))
+Proof
+  strip_tac >> drule_all for_captured_storage_initial_full_kept >>
+  disch_then (qspecl_then [`exps`,`explicit`,`PG`]
+    (qx_choosel_then [`vs`,`len`,`dst`,`t`,`G1`,`tn1`] strip_assume_tac)) >>
+  qexistsl [`vs`,`len`,`dst`,`t`,`G1`,`tn1`] >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  gen_tac >> disch_tac >> first_x_assum (drule_then strip_assume_tac) >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED

@@ -4,6 +4,7 @@ Ancestors
   symControlTerminalDischargeOwn symControlRetDischargeOwn
   symControlForwardDischargeOwn fnBlockBodySteps fnBlockBodyClasses
   codegenSymRel codegenSymOwnRel unitShapeDefs
+  decodeAbortBlock[qualified]
 
 (* A quotation abbreviation only: the exact three body-result clauses.
    No logical constant is introduced, and the body owner is not imported. *)
@@ -58,12 +59,8 @@ Proof
   drule body_inv_equiv_reloc >> disch_then drule >> disch_then drule >> strip_tac >>
   drule_all body_inv_not_in_rf_reloc >> strip_tac >>
   `~decode_read_at fn inst vs` by
-    (strip_tac >>
-     qpat_x_assum `decode_read_at fn inst vs`
-       (strip_assume_tac o REWRITE_RULE [decodeAbortDefsTheory.decode_read_at_def]) >>
-     fs[venomInstTheory.get_instruction_def, AllCaseEqs()] >>
-     gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def,
-         venomExecSemanticsTheory.step_inst_non_invoke]) >>
+    (mp_tac (Q.INST [`s` |-> `vs`, `fuel` |-> `fuel`, `ctx` |-> `ctx`]
+      decodeAbortBlockTheory.nonok_step_not_decode_read) >> simp[]) >>
   drule_all_then
     (strip_assume_tac o REWRITE_RULE [ASSUME ``~decode_read_at fn inst vs``])
     body_inv_memory_reloc >>
@@ -104,12 +101,8 @@ Proof
   drule body_inv_equiv_reloc >> disch_then drule >> disch_then drule >> strip_tac >>
   drule_all body_inv_not_in_rf_reloc >> strip_tac >>
   `~decode_read_at fn inst vs` by
-    (strip_tac >>
-     qpat_x_assum `decode_read_at fn inst vs`
-       (strip_assume_tac o REWRITE_RULE [decodeAbortDefsTheory.decode_read_at_def]) >>
-     fs[venomInstTheory.get_instruction_def, AllCaseEqs()] >>
-     gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def,
-         venomExecSemanticsTheory.step_inst_non_invoke]) >>
+    (mp_tac (Q.INST [`s` |-> `vs`, `fuel` |-> `fuel`, `ctx` |-> `ctx`]
+      decodeAbortBlockTheory.nonok_step_not_decode_read) >> simp[]) >>
   drule_all_then
     (strip_assume_tac o REWRITE_RULE [ASSUME ``~decode_read_at fn inst vs``])
     body_inv_memory_reloc >>

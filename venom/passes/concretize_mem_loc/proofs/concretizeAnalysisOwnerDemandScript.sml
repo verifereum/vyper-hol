@@ -1,5 +1,6 @@
 Theory concretizeAnalysisOwnerDemand
 Ancestors
+  ptrSafeRun[qualified]
   concretizeLayoutCutSafe
   concretizeAnalysisTemporalDemand concretizeAnalysisIncomingDemand
   concretizeAnalysisReadOrigin frameActivationSeparation frameJointTrace
@@ -89,36 +90,6 @@ QED
 
 Finalise concretize_untainted_owner_read_liveat_headroom_static
 
-Theorem concretize_untainted_owner_read_liveat:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
-  EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
-  joint_trace vs0 C q0 es qs q /\ n <= j /\ j <= LENGTH es /\
-  EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
-  byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
-  byte NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~frameRelocationBinding$joint_read_exempt (EL j (q0::qs)) /\
-  (!k. n <= k /\ k < j ==> byte NOTIN joint_writes (EL k (q0::qs)) (EL k es)) /\
-  activation_cache (EL j (q0::qs)) d owner aid (b,sz) /\
-  b <= byte /\ byte < b + sz /\
-  activation_location (EL n (q0::qs)) d owner p /\
-  o1_walk_view rpolicy 2 C' owner observed /\
-  bp = bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner /\
-  sizes = (\a. if context_alloca_size owner
-    (imported_mems_used observed.cu_context owner) a = 0 then NONE
-    else SOME (context_alloca_size owner (imported_mems_used observed.cu_context owner) a)) /\
-  (!nm. OL alloc_to (mems nm)) /\ OL alloc_to pallocas /\
-  ml_iterate_fuel (concretize_memloc_fuel owner) bp mems sizes pallocas
-    (cfg_analyze owner) owner FEMPTY FEMPTY = (la,us) ==>
-  MEM (Allocation aid) (ml_lookup la p)
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_untainted_owner_read_liveat_headroom_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
-QED
-
 Theorem concretize_untainted_owner_read_liveset_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
@@ -153,7 +124,7 @@ Proof
        gvs[joint_config_reachable_def] >>
      drule joint_origin_history_erasure >> strip_tac >>
      drule origin_frame_erasure >> strip_tac >>
-     drule_all frame_reachable_functions_member >> strip_tac >>
+     drule_all ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
      qpat_x_assum `activation_cache (EL j _) _ _ _ _` mp_tac >>
      simp[activation_cache_def] >> strip_tac >>
      fs[EVERY_EL] >> metis_tac[]) >>
@@ -200,30 +171,4 @@ Proof
   irule activation_context_liveset_intersection >> conj_tac
   >- (goal_assum (drule_at (Pat `ml_iterate_fuel _ _ _ _ _ _ _ _ _ = _`)) >> simp[]) >>
   goal_assum (drule_at (Pat `activation_location _ _ _ _`)) >> simp[]
-QED
-
-Theorem concretize_untainted_owner_read_liveset:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
-  EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
-  joint_trace vs0 C q0 es qs q /\ n <= j /\ j <= LENGTH es /\
-  EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
-  byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
-  byte NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~frameRelocationBinding$joint_read_exempt (EL j (q0::qs)) /\
-  (!k. n <= k /\ k < j ==> byte NOTIN joint_writes (EL k (q0::qs)) (EL k es)) /\
-  activation_cache (EL j (q0::qs)) d owner aid (b,sz) /\
-  b <= byte /\ byte < b + sz /\
-  activation_location (EL n (q0::qs)) d owner p /\
-  o1_walk_view rpolicy 2 C' owner observed /\
-  bp = bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner ==>
-  ?addrs. FLOOKUP (context_mem_livesets (concretize_memloc_fuel owner)
-    observed.cu_context owner bp (cfg_analyze owner)) (Allocation aid) = SOME addrs /\
-    MEM p addrs
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_untainted_owner_read_liveset_headroom_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
 QED

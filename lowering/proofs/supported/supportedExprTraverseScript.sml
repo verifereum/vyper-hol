@@ -65,7 +65,7 @@ Definition expr_effect_root_def:
 End
 
 Definition expr_internal_call_root_def:
-  expr_internal_call_root (Call ty (IntCall id) es default) = T /\
+  expr_internal_call_root (Call ty (IntCall abstract id) es default) = T /\
   expr_internal_call_root _ = F
 End
 
@@ -120,7 +120,7 @@ QED
 Definition call_operands_effect_root_def:
   call_operands_effect_root (Call ty (ExtCall s k sig opts) args d) =
     EXISTS expr_has_effect (DROP 1 args) /\
-  call_operands_effect_root (Call ty (IntCall id) args d) =
+  call_operands_effect_root (Call ty (IntCall abstract id) args d) =
     EXISTS expr_has_effect args /\
   call_operands_effect_root _ = F
 End

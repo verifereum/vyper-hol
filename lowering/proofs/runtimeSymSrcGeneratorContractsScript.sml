@@ -186,7 +186,7 @@ Definition runtime_sym_call_clause_def:
   !cfn ce rt ty target es default s v s'.
     (!e t. MEM e es \/ default = SOME e ==>
            runtime_sym_expr_contract tops cfn ce t e) /\
-    (!fid e t. target = IntCall fid /\
+    (!abstract fid e t. target = IntCall abstract fid /\
        MEM e (omitted_defaults ce (nsid_to_string fid) (LENGTH es)) ==>
        runtime_sym_expr_contract tops cfn
          (cenv_without_defaults ce (nsid_to_string fid)) t e) /\

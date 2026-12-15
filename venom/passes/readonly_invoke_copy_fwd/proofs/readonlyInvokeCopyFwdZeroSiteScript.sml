@@ -440,32 +440,6 @@ Proof
   rpt strip_tac >> metis_tac[]
 QED
 
-Theorem ricf_decode_suffix_replay[local]:
-  ricf_block_edit bb tb /\
-  pure_decode_run (TAKE n (DROP t.vs_inst_idx bb.bb_instructions)) t ==>
-  ?post. exec_block fuel ctx tb t = Abort Revert_abort post /\ post.vs_returndata = []
-Proof
-  strip_tac >>
-  qabbrev_tac `suffix = TAKE n (DROP t.vs_inst_idx bb.bb_instructions)` >>
-  mp_tac (Q.INST [`bb` |-> `tb`]
-    (Q.SPECL [`suffix`,`t`] pure_decode_run_exec_block)) >>
-  impl_tac >-
-    (simp[] >> rpt strip_tac >>
-     `i < n /\ t.vs_inst_idx + i < LENGTH bb.bb_instructions` by
-       (fs[Abbr `suffix`, LENGTH_TAKE_EQ, LENGTH_DROP] >>
-        fs[arithmeticTheory.MIN_DEF, AllCaseEqs()] >> decide_tac) >>
-     `get_instruction bb (t.vs_inst_idx + i) = SOME (EL i suffix)` by
-       simp[Abbr `suffix`, EL_TAKE, EL_DROP, get_instruction_def] >>
-     `(EL i suffix).inst_opcode <> MCOPY /\ (EL i suffix).inst_opcode <> INVOKE` by
-       fs[pure_decode_opcode_def, operand_only_opcode_def] >>
-     drule_all ricf_block_edit_unchanged_fetch >> simp[]) >>
-  disch_then (qx_choose_then `post` strip_assume_tac) >>
-  qexists_tac `post` >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `post = _` (once_rewrite_tac o single) >>
-  simp[revert_state_def, set_returndata_def]
-QED
-
 Theorem ricf_decode_prefix_replay[local]:
   ricf_block_edit bb tb /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   s.vs_inst_idx = t.vs_inst_idx /\ decode_prefix_reloc_ok G tn fn s /\
@@ -487,30 +461,20 @@ Proof
   `bb' = bb` by fs[] >> qpat_x_assum `bb' = bb` SUBST_ALL_TAC >>
   first_x_assum (qspecl_then [`reloc`,`t`] mp_tac) >>
   impl_tac >- asm_rewrite_tac[] >>
-  asm_rewrite_tac[] >>
-  Cases_on `t.vs_inst_idx < LENGTH bb.bb_instructions /\
-    MEM (EL t.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]`
-  >- (asm_rewrite_tac[] >> strip_tac >>
-      qabbrev_tac `inst = EL t.vs_inst_idx bb.bb_instructions` >>
-      `get_instruction tb t.vs_inst_idx = SOME inst` by
-        (irule ricf_block_edit_unchanged_fetch >> rpt conj_tac
-         >- fs[Abbr `inst`, MEM] >- fs[Abbr `inst`, MEM] >> qexists_tac `bb` >>
-         fs[get_instruction_def, Abbr `inst`]) >>
-      `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` by fs[Abbr `inst`] >>
-      drule_all decode_read_step_result >> strip_tac >>
-      `step_inst fuel ctx inst t = OK (update_var out w t)` by
-        gvs[step_inst_non_invoke, MEM, Abbr `inst`] >>
-      first_x_assum (qspec_then `w` assume_tac) >>
-      gvs[update_var_def, FUPDATE_EQ] >>
-      mp_tac (Q.INST [`n` |-> `m - t.vs_inst_idx`,
-        `t` |-> `update_var out w t with vs_inst_idx := SUC t.vs_inst_idx`]
-        ricf_decode_suffix_replay) >>
-      simp[update_var_def] >> strip_tac >>
-      once_rewrite_tac[exec_block_def] >>
-      gvs[is_terminator_def, MEM, Abbr `inst`]) >>
-  asm_rewrite_tac[] >> strip_tac >>
-  mp_tac (Q.INST [`n` |-> `LENGTH (DROP t.vs_inst_idx bb.bb_instructions)`]
-    ricf_decode_suffix_replay) >> simp[]
+  qpat_assum `s.vs_inst_idx = t.vs_inst_idx` (pure_rewrite_tac o single) >>
+  disch_then assume_tac >>
+  `decode_abort_prefix_at bb t` by
+    (pure_rewrite_tac[decode_abort_prefix_at_def] >> first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`s` |-> `t`] decode_abort_prefix_block_replay) >>
+  impl_tac
+  >- (simp[] >> rpt strip_tac >>
+      `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> MCOPY` by
+        fs[pure_decode_opcode_def, operand_only_opcode_def] >>
+      drule_all ricf_block_edit_unchanged_fetch >> simp[]) >>
+  disch_then (qx_choose_then `post` strip_assume_tac) >>
+  qexists_tac `post` >> simp[] >>
+  qpat_x_assum `post = _` (once_rewrite_tac o single) >>
+  simp[revert_state_def, set_returndata_def]
 QED
 
 Theorem ricf_execution_point_decode:

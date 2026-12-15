@@ -12,7 +12,8 @@ Ancestors
   o1LowerDloadEntryFetch o1LowerDloadJointRelation o1LowerDloadJointCompare
   o1LowerDloadRelocationKernel o1PassContract frameJointTransition frameExecutionPrefix
   frameOriginHistory functionInlinerSiteReplayExit functionInlinerSiteFitAllocGeometry
-  instIdxIndep decodeAbortDefs venomExecProofs functionInlinerDecodeHeadroom
+  instIdxIndep decodeAbortDefs venomExecProofs readWindowTransport[qualified]
+  functionInlinerDecodeHeadroom
   contextCodegenRel ctxLookupAgree ctxLookupAgreeHelpers unitTransformDefs
   ptrDiscipline venomInst venomWf venomState finite_map pred_set words list rich_list arithmetic
 Libs wordsLib
@@ -99,30 +100,6 @@ Definition inl_reach_active_def:
   inl_reach_active c <=> active_inst c.rc_fn c.rc_inst c.rc_state
 End
 
-Triviality inl_reach_decode_not_terminator:
-  pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT] ==>
-  ~is_terminator op
-Proof
-  Cases_on `op` >>
-  simp[pure_decode_opcode_def, operand_only_opcode_def, is_terminator_def]
-QED
-
-Triviality inl_reach_decode_run_index:
-  !xs s k. pure_decode_run xs (s with vs_inst_idx := k) <=> pure_decode_run xs s
-Proof
-  Induct >> simp[pure_decode_run_def, decode_fault_at_def, eval_operand_def,
-                 lookup_var_def] >>
-  rpt gen_tac >>
-  Cases_on `pure_decode_opcode h.inst_opcode \/ h.inst_opcode = ASSERT \/
-    (h.inst_opcode = NOP /\ h.inst_operands = [] /\ h.inst_outputs = [])` >> simp[] >>
-  `~is_terminator h.inst_opcode` by
-    (Cases_on `h.inst_opcode = NOP` >- simp[is_terminator_def] >>
-     metis_tac[inl_reach_decode_not_terminator, MEM]) >>
-  drule (Q.SPEC `h` step_inst_inst_idx_indep) >>
-  disch_then (qspecl_then [`s`, `k`] SUBST1_TAC) >>
-  Cases_on `step_inst_base h s` >> simp[exec_result_map_def]
-QED
-
 (* The candidate relocation can have a different index from the window. *)
 Triviality inl_reach_decode_reloc_from_prefix:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -144,23 +121,12 @@ Proof
   simp[decode_prefix_reloc_ok_def] >>
   strip_tac >> rpt gen_tac >> disch_tac >>
   qpat_x_assum `!reloc t. _` (qspecl_then [`reloc`, `t`] mp_tac) >>
-  asm_rewrite_tac[decode_abort_prefix_at_def, venom_state_accfupds,
-                  combinTheory.K_THM] >>
-  Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-    MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]`
-  >- (`~is_terminator (EL s.vs_inst_idx bb.bb_instructions).inst_opcode` by
-        metis_tac[inl_reach_decode_not_terminator, MEM] >>
-      `!xs out x u k. pure_decode_run xs (update_var out x (u with vs_inst_idx := k)) <=>
-                       pure_decode_run xs (update_var out x u)` by
-        (rpt gen_tac >>
-         `update_var out x (u with vs_inst_idx := k) =
-          (update_var out x u with vs_inst_idx := k)` by
-           simp[update_var_def, venom_state_fupdcanon] >>
-         simp[inl_reach_decode_run_index]) >>
-      simp[step_inst_inst_idx_indep] >>
-      Cases_on `step_inst_base (EL s.vs_inst_idx bb.bb_instructions) t` >>
-      fs[MEM, exec_result_map_def, inl_reach_decode_run_index]) >>
-  fs[MEM, inl_reach_decode_run_index]
+  asm_rewrite_tac[] >>
+  `(t with vs_inst_idx := s.vs_inst_idx) =
+    t with <|vs_prev_bb := t.vs_prev_bb; vs_current_bb := t.vs_current_bb;
+             vs_inst_idx := s.vs_inst_idx|>` by simp[venom_state_component_equality] >>
+  pop_assum (pure_once_rewrite_tac o single) >>
+  simp[readWindowTransportTheory.decode_abort_prefix_at_coordinates]
 QED
 
 (* Occurrence-based provenance wins over the base/size lookup. Zero-sized
@@ -527,19 +493,16 @@ Proof
   simp[]
 QED
 
-Triviality inl_reach_decode_reloc_actual:
-  decode_prefix_reloc_ok G tn fn s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
-  decode_abort_prefix_at bb s
+Triviality inl_reach_decode_retpc_cut:
+  MEM bb fn.fn_blocks ==>
+  (retpc_var (fn with fn_blocks :=
+    (bb with bb_instructions := DROP d bb.bb_instructions)::fn.fn_blocks) v <=>
+   retpc_var fn v)
 Proof
-  strip_tac >> irule inl_decode_reloc_apply >>
-  qexistsl_tac [`G`, `fn`, `\v. case FLOOKUP G v of NONE => 0 | SOME (b,z) => b`,
-                `s`, `tn`] >>
-  simp[] >> gen_tac >> Cases_on `FLOOKUP G v`
-  >- (Cases_on `lookup_var v s` >> simp[reloc_var_val_def]) >>
-  Cases_on `x` >> Cases_on `lookup_var v s` >>
-  asm_simp_tac bool_ss [reloc_var_val_def, WORD_ADD_SUB, optionTheory.OPTION_MAP_DEF,
-    optionTheory.option_case_def, pairTheory.pair_case_thm]
+  strip_tac >> simp[retpc_var_def] >> eq_tac >> strip_tac >>
+  drule copy_phi_var_mono >> disch_then irule >>
+  simp[fn_insts_def, fn_insts_blocks_def, MEM_fn_insts_blocks_iff] >>
+  metis_tac[MEM_DROP_IMP]
 QED
 
 Definition inl_reach_shared_taint_def:
@@ -766,9 +729,10 @@ Resume inl_reach_aligned_decode_cut_room[window]:
     (mp_tac (Q.INST [`tG` |-> `t.rc_prov`, `tt` |-> `t.rc_taint`,
          `tn` |-> `tn`, `B` |-> `B`,
          `fl` |-> `dyn_floor C vs`] inl_reach_decode_reloc_window) >>
-     impl_tac >- simp[] >>
-     simp[]) >>
-  conj_tac >- (irule inl_reach_decode_reloc_actual >>
+     impl_tac >- (rpt conj_tac >>
+       fs[Abbr `f`, Abbr `fs`, Abbr `a`, Abbr `sites`, Abbr `dyn`]) >>
+     fs[Abbr `a`]) >>
+  conj_tac >- (irule decodeStopReachTheory.decode_prefix_reloc_ok_abort_prefix >>
     qexistsl_tac [`t.rc_prov`, `tf`, `t.rc_taint`] >> simp[]) >>
   simp[]
 QED

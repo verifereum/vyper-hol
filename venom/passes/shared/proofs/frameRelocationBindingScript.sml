@@ -178,8 +178,7 @@ Triviality joint_decode_suffix_step:
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   Q.SUBGOAL_THEN `(MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-       pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
-       inst.inst_opcode = NOP) /\
+       pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
       (!t. step_inst_base inst s = OK t ==>
         ?n. pure_decode_run (TAKE n (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
             (t with vs_inst_idx := SUC s.vs_inst_idx))` assume_tac

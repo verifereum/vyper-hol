@@ -38,6 +38,7 @@ Theorem raw_log_fixed_alloc_full:
     (!aid b n. aid < sm.cs_next_id /\ FLOOKUP s.vs_allocas aid = SOME (b,n) ==>
       regions_disjoint (w2n w) 32 b n) /\
     (!name b n. local_region cenv ee.scopes u name b n ==> regions_disjoint (w2n w) 32 b n) /\
+    (!i. i < lo /\ i IN tnu.t_mem ==> i IN tn.t_mem) /\
     ghost_kept_at lo cenv ee sm G tn s Gu tnu
 Proof
   strip_tac >>
@@ -192,6 +193,11 @@ Resume raw_log_fixed_alloc_full[kept]:
      qpat_x_assum `step_inst_base _ _ = OK t` mp_tac >>
      simp[step_inst_base_opcode_eqs, mk_inst_def, exec_alloca_def] >> strip_tac >>
      gvs[new_site_bytes_def, update_var_def, FLOOKUP_DEF] >> metis_tac[]) >>
+  conj_tac
+  >- (simp[Abbr `inst`, step_taint_def, mem_taint_def, step_writes_def,
+           written_taint_def, mk_inst_def,
+           codegenRelTheory.source_memory_write_ranges_def, range_bytes_def] >>
+      rpt strip_tac >> `i < s.vs_alloca_next` by decide_tac >> metis_tac[]) >>
   simp[ghost_kept_at_def] >> conj_tac
   >- (gen_tac >> strip_tac >> `x <> p` by metis_tac[] >>
       Cases_on `out_prov PG G inst t` >>

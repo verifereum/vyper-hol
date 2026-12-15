@@ -1147,7 +1147,7 @@ Proof
   simp[push_scope_with_var_def, return_def] >> strip_tac >> gvs[] >>
   `env_consistent (extend_local env id ty F) cx
     (st with scopes updated_by
-      CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>)))` by
+      CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)))` by
     (irule vyperTypeEnvPreservationTheory.push_scope_with_var_env_consistent >>
      metis_tac[]) >>
   fs[runtime_consistent_def, vyperTypeInvariantsTheory.state_well_typed_def,
@@ -2016,6 +2016,13 @@ QED
 
 (* The selected branch equation is exposed by each constructor case. *)
 val finite_ifexp_branch_finish =
+  strip_tac >>
+  `st' = st3` by
+    (ntac 2 (qpat_x_assum `!env st res st'. _` kall_tac) >>
+     Cases_on `er2` >> gvs[bind_def, COND_RATOR, return_def, AllCaseEqs()] >>
+     imp_res_tac vyperStatePreservationTheory.conditional_result_state >>
+     imp_res_tac read_result_state >> gvs[]) >>
+  qpat_x_assum `st' = st3` SUBST_ALL_TAC >>
   `storage_observations_ok cx H st1.storage_trace` by
     (drule_all eval_expr_storage_observations_ok_input >> simp_tac(srw_ss())[]) >>
   `storage_well_formed_on cx st1 (FST H)` by
@@ -2065,22 +2072,11 @@ Resume eval_storage_well_formed_on_mutual[Expr_IfExp]:
   pop_assum (fn th => rewrite_tac[th])
   >- (qpat_x_assum `!env st res st'. _ ==> (well_typed_expr env e'' ==> _) /\ _` kall_tac >>
       Cases_on `eval_expr cx e' st1` >> rename1 `eval_expr cx e' st1 = (er2,st3)` >>
-      strip_tac >>
-      `st' = st3` by
-        (ntac 2 (qpat_x_assum `!env st res st'. _` kall_tac) >>
-         Cases_on `er2` >> gvs[] >> imp_res_tac vyperStatePreservationTheory.conditional_result_state >> gvs[]) >>
-      qpat_x_assum `st' = st3` SUBST_ALL_TAC >>
       finite_ifexp_branch_finish) >>
   Cases_on `x' = BoolV F` >>
   pop_assum (fn th => rewrite_tac[th])
   >- (qpat_x_assum `!env st res st'. _ ==> (well_typed_expr env e' ==> _) /\ _` kall_tac >>
       Cases_on `eval_expr cx e'' st1` >> rename1 `eval_expr cx e'' st1 = (er2,st3)` >>
-      strip_tac >>
-      `st' = st3` by
-        (ntac 2 (qpat_x_assum `!env st res st'. _` kall_tac) >>
-         Cases_on `er2` >> gvs[] >>
-         imp_res_tac vyperStatePreservationTheory.conditional_result_state >> gvs[]) >>
-      qpat_x_assum `st' = st3` SUBST_ALL_TAC >>
       finite_ifexp_branch_finish) >>
   simp_tac(srw_ss())[raise_def] >> strip_tac >> BasicProvers.VAR_EQ_TAC >>
   first_x_assum drule_all >> disch_then (mp_tac o CONJUNCT1) >>
@@ -2387,7 +2383,7 @@ Resume eval_storage_well_formed_on_mutual[Assign_Tuple]:
   rpt gen_tac >> strip_tac >>
   rename1 `eval_stmt cx (Assign (TupleTarget gs) e) st = (res,st')` >>
   qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once type_stmt_def, atarget_accepts_def] >>
+  simp_tac(srw_ss())[Once type_stmt_def] >>
   strip_tac >> BasicProvers.VAR_EQ_TAC >>
   qpat_x_assum `call_evaluation_safe _ (int_calls_stmt _)` mp_tac >>
   pure_rewrite_tac[int_calls_stmt_def] >> strip_tac >>
@@ -2421,7 +2417,11 @@ Resume eval_storage_well_formed_on_mutual[Assign_Tuple]:
   `value_runtime_typed env (expr_type e) x'` by
     (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
      drule_all vyperTypeEvalProofsTheory.read_live_result_success_type >> simp[]) >>
-  qpat_x_assum `!s0 tv t s1 v t1. _` (drule_all_then strip_assume_tac) >>
+  qpat_x_assum `!s0 tv t s1 v t1. eval_expr cx e s0 = _ /\ _ ==> _`
+    (qspecl_then [`st`, `x`, `s1`, `s1`, `x'`, `s1`] mp_tac) >>
+  simp[] >> strip_tac >>
+  drule (iffLR vyperTypeArgFitsTheory.atarget_accepts_iff) >> strip_tac >>
+  drule_all vyperTypeExprSoundnessTheory.value_runtime_typed_widens >> strip_tac >>
   first_x_assum drule_all >> simp[]
 QED
 
@@ -2656,7 +2656,7 @@ Resume eval_storage_well_formed_on_mutual[AugAssign]:
   gvs[] >>
   `value_has_type ptv cur` by
     (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
-     drule_all vyperTypeEvalCaseProofsTheory.live_place_read_sound >> simp[]) >>
+     drule_all vyperPlaceResultTypingTheory.read_place_live_typed >> simp[]) >>
   drule_all eval_expr_success_storage_facts >> strip_tac >>
   `value_runtime_typed env (expr_type e) right` by
     (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
@@ -3065,20 +3065,21 @@ QED
 
 Resume eval_storage_well_formed_on_mutual[Expr_Subscript]:
   rpt gen_tac >> strip_tac >>
+  rename1 `eval_expr cx (Subscript ann e e') st = _` >>
   `call_evaluation_safe cx (int_calls_expr e) /\
    call_evaluation_safe cx (int_calls_expr e')` by
-    (qpat_assum `call_evaluation_safe cx (int_calls_expr (Subscript v8 e e'))` mp_tac >>
+    (qpat_assum `call_evaluation_safe cx (int_calls_expr (Subscript ann e e'))` mp_tac >>
      pure_rewrite_tac[int_calls_expr_def] >>
      metis_tac[call_evaluation_safe_append_left, call_evaluation_safe_append_right]) >>
-  `(well_typed_expr env (Subscript v8 e e') \/
-    ?vt. type_place_expr env (Subscript v8 e e') = SOME vt) ==>
+  `(well_typed_expr env (Subscript ann e e') \/
+    ?vt. type_place_expr env (Subscript ann e e') = SOME vt) ==>
     storage_well_formed_on cx st' (FST H)` suffices_by metis_tac[] >>
   disch_tac >>
   `well_typed_expr env e' /\
    (well_typed_expr env e \/ ?vt. type_place_expr env e = SOME vt)` by
     (qpat_x_assum `_ \/ _` mp_tac >>
      simp_tac(srw_ss())[Ntimes well_typed_expr_def 2, AllCaseEqs()] >> metis_tac[]) >>
-  (qpat_x_assum `eval_expr cx (Subscript v8 e e') st = (res,st')` mp_tac >>
+  (qpat_x_assum `eval_expr cx (Subscript ann e e') st = (res,st')` mp_tac >>
   simp_tac(srw_ss())[Once evaluate_def, bind_def] >>
   Cases_on `eval_expr cx e st` >>
   rename1 `eval_expr cx e st = (br,st1)` >>
@@ -3638,13 +3639,13 @@ QED
 Resume eval_storage_well_formed_on_mutual[Expr_Call_IntCall]:
   rpt gen_tac >> strip_tac >> reverse conj_tac
   >- (rpt strip_tac >>
-      qpat_x_assum `type_place_expr _ (Call _ (IntCall _) _ _) = SOME _` mp_tac >>
+      qpat_x_assum `type_place_expr _ (Call _ (IntCall _ _) _ _) = SOME _` mp_tac >>
       simp[Once well_typed_expr_def]) >>
   strip_tac >>
   `call_evaluation_safe cx (int_calls_exprs es)` by
     (irule call_evaluation_safe_mono >>
      goal_assum (drule_at Any) >> simp[int_calls_expr_def]) >>
-  qpat_x_assum `well_typed_expr env (Call _ (IntCall _) _ _)` mp_tac >>
+  qpat_x_assum `well_typed_expr env (Call _ (IntCall _ _) _ _)` mp_tac >>
   rewrite_tac[Once well_typed_expr_def] >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   rewrite_tac[Once evaluate_def] >>
@@ -3865,14 +3866,26 @@ Resume eval_storage_well_formed_on_mutual[IntCall_body_integration]:
      qpat_assum `env.type_defs = get_tenv cx` (fn th => rewrite_tac[th]) >>
      qpat_assum `sig.param_types = MAP SND callable2` (fn th => rewrite_tac[th])) >>
   `LENGTH callable2 - LENGTH es <= LENGTH callable3` by decide_tac >>
-  drule_at (Pos hd) vyperTypeBindArgumentsTheory.intcall_bind_arguments_from_runtime_typed >>
-  disch_then (drule_at (Pat `exprs_runtime_typed (defaults_env _) _ _`)) >>
-  disch_then (drule_at (Pat `MAP expr_type _ = MAP SND _`)) >>
-  disch_then (qspecl_then [`cx with stk updated_by CONS (src_id_opt,fn)`, `defaults_st`] mp_tac) >>
-  (impl_tac >-
-     (qpat_x_assum `LIST_REL _ (MAP expr_type es) (TAKE _ (MAP SND _))`
-        (mp_tac o SRULE [vyperContextTheory.get_tenv_def]) >>
-      simp[vyperContextTheory.get_tenv_def] >> metis_tac[])) >> strip_tac >>
+  drule_then assume_tac vyperTypeBindArgumentsTheory.default_types_widen >>
+  qmatch_asmsub_rename_tac `exprs_runtime_typed env es actual_vs` >>
+  qmatch_asmsub_rename_tac
+    `exprs_runtime_typed (defaults_env env_body) (DROP _ callable3) dflt_vs` >>
+  `?call_env'. bind_arguments (get_tenv cx) callable2 (actual_vs ++ dflt_vs) = SOME call_env' /\
+     scope_well_typed call_env' /\
+     env_scopes_consistent env_body (cx with stk updated_by CONS (src_id_opt,fn))
+       (defaults_st with scopes := [call_env'])` by
+    (mp_tac (vyperTypeBindArgumentsTheory.intcall_bind_arguments_from_runtime_typed
+            |> Q.SPECL [`cx with stk updated_by CONS (src_id_opt,fn)`,
+                        `env`, `env_body`, `callable2`, `callable3`, `es`,
+                        `actual_vs`, `dflt_vs`,
+                        `DROP (LENGTH callable3 - (LENGTH (callable2:(string # type) list) -
+                                                   LENGTH (es:expr list))) (callable3:expr list)`,
+                        `defaults_st`]
+            |> PURE_REWRITE_RULE [vyperTypeEvalProofsTheory.get_tenv_stk_irrelevant]) >>
+     impl_tac >-
+       (simp[] >> rpt strip_tac >>
+        qpat_assum `!id typ. MEM (id,typ) callable2 ==> _` drule >> simp[]) >>
+     simp[]) >>
   `call_env' = call_env` by
     (qpat_assum `bind_arguments _ _ _ = SOME call_env'` mp_tac >>
      qpat_assum `lift_option_type _ "IntCall bind_arguments" _ = _` mp_tac >>
@@ -4107,7 +4120,7 @@ Proof
   gvs[storage_subregion_def, word_add_n2w] >> decide_tac
 QED
 
-Theorem conditional_result_not_storage_place[local]:
+Theorem conditional_result_not_storage_place:
   conditional_result cx result st <>
     (INL (PlaceR (StoragePlace b slot leaf)),st')
 Proof
@@ -4227,8 +4240,8 @@ Resume eval_expr_observed_region[FlagMember]:
 QED
 
 Resume eval_expr_observed_region[IfExp]:
-  simp[Once evaluate_def, bind_def, AllCaseEqs(),
-       conditional_result_not_storage_place]
+  simp[Once evaluate_def, bind_def, switch_BoolV_def, COND_RATOR,
+       return_def, raise_def, AllCaseEqs(), conditional_result_not_storage_place]
 QED
 
 Resume eval_expr_observed_region[Literal]:
@@ -4257,7 +4270,7 @@ Resume eval_expr_observed_region[Call]:
        eval_raw_call_not_storage_place,
        eval_ext_call_not_storage_place, eval_send_not_storage_place,
        eval_create_not_storage_place]
-  >- (qmatch_goalsub_rename_tac `eval_expr cx (Call ty (IntCall nsid) args drv) st` >>
+  >- (qmatch_goalsub_rename_tac `eval_expr cx (Call ty (IntCall _ nsid) args drv) st` >>
       PairCases_on `nsid` >>
       simp[Once evaluate_def, bind_def, ignore_bind_def, return_def,
            vyperMiscTheory.option_CASE_rator, pairTheory.FORALL_PROD,

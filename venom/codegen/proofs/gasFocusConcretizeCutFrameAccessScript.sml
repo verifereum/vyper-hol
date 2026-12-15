@@ -1,5 +1,7 @@
 Theory gasFocusConcretizeCutFrameAccess
 Ancestors
+  ptrSafeRun[qualified]
+  decodeStopReach[qualified]
   gasFocusConcretizeCutCoverage gasFocusChronologicalCut
   gasFocusConcretizeGhostCutHistory gasFocusConcretizeCutActualWrite
   gasFocusConcretizeHistoricalCut gasFocusConcretizeTaggedSupport
@@ -82,6 +84,7 @@ Theorem focus_concretize_paired_frame_access_ptr_safe[local]:
   EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
   EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
                            (EL i h).po_fn (EL i h).po_state) done /\
+  a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
     vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
@@ -101,7 +104,7 @@ Proof
    ptr_discipline_upto lo n C vs` by fs[o1SafeUptoTheory.o1_ptr_safe_upto_def] >>
   drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
   drule concretizePtrChronologicalDemandTheory.ptr_frame_operand_instructions >> strip_tac >>
-  drule frame_reachable_functions_member >> strip_tac >>
+  drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
   `inst_wf a.po_inst /\ wf_function a.po_fn /\ fn_shape_ok a.po_fn /\
    EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions` by
     (fs[o1PassContractTheory.o1_ctx_shape_def,o1PassContractTheory.o1_fn_shape_def,
@@ -143,15 +146,14 @@ QED
 
 Resume focus_concretize_paired_frame_access_ptr_safe[forward]:
   markerLib.RESUME_TAC >> rpt disch_tac >>
+  `in_revert_forward at.po_fn at.po_state` by
+    (drule_all concretizePtrForwardingTransportTheory.ptr_paired_prefix_forwarding_static >> simp[]) >>
   Q.SUBGOAL_THEN `a.po_inst.inst_opcode = RETURNDATACOPY \/ a.po_inst.inst_opcode = REVERT`
     assume_tac
   >- (drule ptr_owner_frame_active >> strip_tac >>
       `ALL_DISTINCT (fn_labels a.po_fn)` by fs[wf_function_def] >>
       drule_all active_inst_block_lookup >> strip_tac >>
       fs[in_revert_forward_def] >> drule_all revert_forward_at_opcode >> simp[optionTheory.SOME_11]) >>
-  `a.po_inst.inst_opcode <> NOP` by (pop_assum strip_assume_tac >> simp[]) >>
-  `in_revert_forward at.po_fn at.po_state` by
-    (drule_all concretizePtrForwardingTransportTheory.ptr_paired_prefix_forwarding_static >> simp[]) >>
   `!op. MEM op a.po_inst.inst_operands ==> op_taint a.po_taint op = {}` by
     (qpat_assum `taint_ok a.po_fn a.po_taint a.po_inst a.po_state`
        (mp_tac o CONJUNCT1 o REWRITE_RULE[taint_ok_def]) >>
@@ -546,15 +548,15 @@ Proof
      >- (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> simp[taint_ok_def] >> metis_tac[])
      >- (drule_all focus_concretize_window_opcode >> simp[]) >>
      `ALL_DISTINCT (fn_labels at.po_fn)` by
-       (drule frame_reachable_functions_member >> fs[EVERY_MEM, wf_function_def]) >>
+       (drule ptrSafeRunTheory.frame_reachable_functions_member >> fs[EVERY_MEM, wf_function_def]) >>
      drule ptr_owner_frame_active >> strip_tac >>
      drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
-     drule_all concretizeDecodeSuffixTheory.decode_suffix_pure_head >>
+     drule_all decodeStopReachTheory.decode_suffix_pure_head >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
   rpt gen_tac >> strip_tac >>
   drule_then (qx_choose_then `ht` strip_assume_tac)
-    concretizeDecodeTargetStopTheory.ptr_while_has_chrono_history >>
+    concretizePtrChronologicalHistoryTheory.ptr_while_has_chrono_history >>
   qabbrev_tac `at = ptr_observe stk PG G tn fn inst s` >>
   `gas_cut n vs at.po_state /\ ~decode_stop at.po_prov at.po_taint at.po_fn at.po_state`
     by simp[Abbr `at`, ptr_observe_def] >>

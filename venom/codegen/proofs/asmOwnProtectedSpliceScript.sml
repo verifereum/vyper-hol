@@ -1,9 +1,10 @@
 (* Full-state transport at a protected symbolic splice. *)
 Theory asmOwnProtectedSplice
 Ancestors
-  asmOwnProtectedWindow asmOwnProtectedSpliceBoundary asmOwnDecodeReadSplice
+  asmOwnProtectedWindow asmOwnDecodeReadSplice
   asmOwnDecodeReadValue asmOwnSpliceStep asmOptOwnPruneUnreachable
-  asmSpliceOwn asmSplice asmSymPc asmSymSem asmSem asmWf list arithmetic
+  asmSpliceOwn asmSplice asmSymPc asmSymSem
+  asmSem asmWf list arithmetic
 
 Definition asm_own_protected_splice_rel_def:
   asm_own_protected_splice_rel pre pat repl post u v <=>
@@ -16,6 +17,16 @@ Definition asm_own_protected_splice_rel_def:
       (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl)
         u.sym_base.as_pc) u
 End
+
+Theorem asm_own_protected_splice_init:
+  start.as_pc = 0 ==>
+  asm_own_protected_splice_rel pre pat repl post (sym_init start) (sym_init start)
+Proof
+  strip_tac >>
+  simp[asm_own_protected_splice_rel_def, sym_with_pc_def, splice_pc_def,
+       sym_init_def, sym_state_labels_in_def, MEM_MAP] >>
+  Cases_on `pre` >> simp[]
+QED
 
 Theorem asm_own_protected_splice_head:
   !pre pat repl post env own u v.
@@ -77,12 +88,14 @@ Proof
     (qpat_x_assum `sym_steps_own _ _ _ 1 u = SymOK a` mp_tac >>
      PURE_REWRITE_TAC[sym_steps_own_one] >> IF_CASES_TAC >>
      fs[GSYM NOT_LESS, GREATER_EQ]) >>
-  drule_all splice_inst_step_own_ok >> disch_then (CONJUNCTS_THEN2 assume_tac kall_tac) >>
+  mp_tac (Q.SPECL [`pre`, `pat`, `repl`, `post`, `env`, `own`, `u`, `a`]
+    splice_steps_own_outside_ok) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qexists_tac `sym_with_pc
     (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) a.sym_base.as_pc) a` >>
   conj_tac
   >- (qpat_assum `v = sym_with_pc _ u` (fn th => PURE_REWRITE_TAC[th]) >>
-      irule splice_steps_own_one_outside >> asm_rewrite_tac[]) >>
+      first_assum ACCEPT_TAC) >>
   asm_rewrite_tac[asm_own_protected_splice_rel_def] >>
   metis_tac[LESS_OR_EQ]
 QED
@@ -98,6 +111,56 @@ Theorem protected_splice_outside_success[local]:
 Proof
   disch_then (mp_tac o MATCH_MP protected_splice_outside_one) >> strip_tac >>
   qexistsl_tac [`1`,`b`] >> simp[]
+QED
+
+Theorem protected_splice_fetch_outside:
+  asm_splice_ok pat repl /\
+  asm_own_protected_splice_rel pre pat repl post u v /\
+  u.sym_base.as_pc <> LENGTH pre /\
+  u.sym_base.as_pc < LENGTH (pre ++ pat ++ post) ==>
+  v.sym_base.as_pc < LENGTH (pre ++ repl ++ post) /\
+  EL v.sym_base.as_pc (pre ++ repl ++ post) =
+    EL u.sym_base.as_pc (pre ++ pat ++ post) /\
+  v.sym_stack = u.sym_stack
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `asm_own_protected_splice_rel _ _ _ _ _ _`
+    (map_every assume_tac o CONJUNCTS o REWRITE_RULE[asm_own_protected_splice_rel_def]) >>
+  SUBGOAL_THEN ``u.sym_base.as_pc < LENGTH (pre:asm_inst list) \/
+      LENGTH pre + LENGTH (pat:asm_inst list) <= u.sym_base.as_pc`` assume_tac
+  >- metis_tac[] >>
+  `pat <> []` by fs[asm_splice_ok_def] >>
+  mp_tac (Q.INST [`pfx` |-> `pre`, `sfx` |-> `post`, `i` |-> `u.sym_base.as_pc`]
+    (INST_TYPE [alpha |-> ``:asm_inst``] splice_fetch)) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  simp[sym_with_pc_def]
+QED
+
+Theorem protected_splice_terminal_outside:
+  asm_splice_ok pat repl /\
+  asm_own_protected_splice_rel pre pat repl post u v /\
+  u.sym_base.as_pc <> LENGTH pre /\
+  sym_terminal (sym_steps_own (pre ++ pat ++ post) env own 1 u) ==>
+  sym_result_rel (sym_steps_own (pre ++ pat ++ post) env own 1 u)
+    (sym_steps_own (pre ++ repl ++ post) env own 1 v)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `u.sym_base.as_pc < LENGTH (pre ++ pat ++ post)`
+  >- (drule_all protected_splice_fetch_outside >> strip_tac >>
+      PURE_REWRITE_TAC[sym_steps_own_one, GREATER_EQ, GSYM NOT_LESS] >>
+      asm_rewrite_tac[COND_CLAUSES] >>
+      qpat_x_assum `sym_terminal (sym_steps_own _ _ _ _ _)` mp_tac >>
+      PURE_REWRITE_TAC[sym_steps_own_one, GREATER_EQ, GSYM NOT_LESS] >>
+      asm_rewrite_tac[COND_CLAUSES] >>
+      qpat_x_assum `asm_own_protected_splice_rel _ _ _ _ _ _`
+        (map_every assume_tac o CONJUNCTS o REWRITE_RULE[asm_own_protected_splice_rel_def]) >>
+      SUBGOAL_THEN ``u.sym_base.as_pc < LENGTH (pre:asm_inst list) \/
+          LENGTH pre + LENGTH (pat:asm_inst list) <= u.sym_base.as_pc`` assume_tac
+      >- metis_tac[] >>
+      strip_tac >> qpat_assum `v = sym_with_pc _ u` (PURE_ONCE_REWRITE_TAC o single) >>
+      irule splice_inst_step_own_terminal >> asm_rewrite_tac[]) >>
+  qpat_x_assum `sym_terminal _` mp_tac >>
+  simp[sym_steps_own_one, GREATER_EQ, GSYM NOT_LESS, sym_terminal_def]
 QED
 
 Theorem asm_own_protected_splice_chunks:
@@ -129,39 +192,21 @@ Proof
       disch_then (qspecl_then [`env`, `own`]
         (qx_choose_then `d` (map_every assume_tac o CONJUNCTS))) >>
       qexists_tac `d` >> asm_rewrite_tac[] >> metis_tac[]) >>
-  qpat_assum `asm_own_protected_splice_rel _ _ _ _ _ _`
-    (map_every assume_tac o CONJUNCTS o REWRITE_RULE[asm_own_protected_splice_rel_def]) >>
-  qpat_x_assum `asm_own_protected_window _ _ _ _`
-    (map_every assume_tac o List.take o (fn ths => (ths,3)) o CONJUNCTS o
-      SIMP_RULE bool_ss [asm_own_protected_window_def, LET_THM]) >>
-  qpat_x_assum `u.sym_base.as_pc = LENGTH pre \/ _` mp_tac >>
-  asm_rewrite_tac[] >> disch_then assume_tac >>
-  `pat <> []` by fs[asm_splice_ok_def] >>
-  `!pc s. (sym_with_pc pc s).sym_base.as_pc = pc` by simp[sym_with_pc_def] >>
+  `asm_splice_ok pat repl /\
+    (!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pre ++ pat ++ post)))` by
+    fs[asm_own_protected_window_def] >>
   qexists_tac `1` >> conj_tac >- decide_tac >> conj_tac
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
       `n = 0` by decide_tac >> `a = u` by fs[sym_steps_own_def] >>
       qpat_x_assum `a = u` SUBST_ALL_TAC >>
-      qexistsl_tac [`0`, `v`] >> pure_rewrite_tac[sym_steps_own_def] >>
-      `v.sym_base.as_pc < LENGTH (pre ++ repl ++ post) /\
-       EL v.sym_base.as_pc (pre ++ repl ++ post) =
-         EL u.sym_base.as_pc (pre ++ pat ++ post)` by
-        (asm_rewrite_tac[] >> irule splice_fetch >> asm_rewrite_tac[]) >>
-      asm_rewrite_tac[]) >>
+      drule_all protected_splice_fetch_outside >> strip_tac >>
+      qexistsl_tac [`0`, `v`] >> asm_rewrite_tac[sym_steps_own_def]) >>
   conj_tac
   >- (gen_tac >> disch_tac >> irule protected_splice_outside_success >>
-      asm_rewrite_tac[] >> qexists_tac `u` >>
-      asm_rewrite_tac[asm_own_protected_splice_rel_def]) >>
-  Cases_on `u.sym_base.as_pc < LENGTH (pre ++ pat ++ post)`
-  >- (drule_all splice_fetch >> disch_then (qspec_then `repl` strip_assume_tac) >>
-      qpat_assum `v = sym_with_pc _ u` (fn th => PURE_REWRITE_TAC[th]) >>
-      PURE_REWRITE_TAC[sym_steps_own_one] >>
-      asm_rewrite_tac[GSYM NOT_LESS, GREATER_EQ] >> strip_tac >>
-      qexists_tac `1` >>
-      asm_rewrite_tac[sym_steps_own_one, GSYM NOT_LESS, GREATER_EQ] >>
-      irule splice_inst_step_own_terminal >> asm_rewrite_tac[]) >>
-  PURE_REWRITE_TAC[sym_steps_own_one, GREATER_EQ, GSYM NOT_LESS] >>
-  asm_rewrite_tac[sym_terminal_def]
+      asm_rewrite_tac[] >> qexists_tac `u` >> asm_rewrite_tac[] >>
+      fs[asm_own_protected_splice_rel_def]) >>
+  disch_tac >> qexists_tac `1` >>
+  drule_all protected_splice_terminal_outside >> simp[]
 QED
 
 Theorem protected_splice_read_outside:

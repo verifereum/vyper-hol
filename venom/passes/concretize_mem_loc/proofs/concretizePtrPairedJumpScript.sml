@@ -62,7 +62,7 @@ Theorem ptr_paired_block_prefix_normalize:
       ((h ++ [b]) ++ delta) (ptr_gap_scan bb n b) (ht ++ [bt]) bt
       (done ++ [LENGTH h - 1]) tokens registry B PT TG' saved entries
       ((H ++ [(tokens,registry,B,PT,TG',saved,entries)]) ++ snapshots) calls ws /\
-    (ptr_gap_scan bb n b).po_state.vs_inst_idx = bt.po_state.vs_inst_idx /\
+    (ptr_gap_scan bb n b).po_inst.inst_opcode <> NOP /\
     bt.po_inst = concretize_inst_with_positions (lp a.po_fn)
       (ptr_gap_scan bb n b).po_inst /\
     (ptr_gap_scan bb n b).po_prov = b.po_prov /\
@@ -115,11 +115,13 @@ QED
 Resume ptr_paired_block_prefix_normalize[tagged]:
   `active_inst a.po_fn a.po_inst a.po_state` by
     (qpat_x_assum `ptr_paired_cursor lp a at` mp_tac >>
-     simp[ptr_paired_cursor_def, concretizePtrPrefixLedgerTheory.ptr_ledger_block_alignment_def] >>
-     strip_tac >>
+     simp[ptr_paired_cursor_def] >> strip_tac >>
+     drule ptr_ledger_alignment_cursor >> strip_tac >>
+     `at.po_state.vs_inst_idx < LENGTH bbt.bb_instructions` by gvs[] >>
+     first_x_assum drule >> strip_tac >>
      simp[active_inst_def] >> qexists_tac `bb` >>
      `bb.bb_label = a.po_state.vs_current_bb` by metis_tac[lookup_block_label] >>
-     gvs[rich_listTheory.LENGTH_COUNT_LIST]) >>
+     simp[] >> metis_tac[LESS_EQ_LESS_TRANS]) >>
   `ptr_observe a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state = a` by
     simp[NoAsms, ptr_observe_def, ptr_observation_component_equality] >>
@@ -168,7 +170,7 @@ Resume ptr_paired_block_prefix_normalize[transcript]:
     simp[concretize_positions_inst_id] >>
   `LENGTH b.po_stack = LENGTH a.po_stack /\
    LENGTH bt.po_stack = LENGTH at.po_stack` by simp[] >>
-  drule (cj 2 ptr_structural_transcript_rules) >>
+  drule (cj 3 ptr_structural_transcript_rules) >>
   disch_then drule >> disch_then drule >>
   simp[ptr_activation_tokens_def, ptr_activation_registry_def]
 QED
@@ -230,7 +232,7 @@ Theorem ptr_paired_jump_prefix_normalize:
       ((h ++ [b]) ++ delta) (ptr_gap_scan bb n b) (ht ++ [bt]) bt
       (done ++ [LENGTH h - 1]) tokens registry B PT TG' saved entries
       ((H ++ [(tokens,registry,B,PT,TG',saved,entries)]) ++ snapshots) calls ws /\
-    (ptr_gap_scan bb n b).po_state.vs_inst_idx = bt.po_state.vs_inst_idx /\
+    (ptr_gap_scan bb n b).po_inst.inst_opcode <> NOP /\
     bt.po_inst = concretize_inst_with_positions (lp a.po_fn)
       (ptr_gap_scan bb n b).po_inst /\
     (ptr_gap_scan bb n b).po_prov = b.po_prov /\
@@ -274,7 +276,7 @@ Theorem ptr_paired_jnz_prefix_normalize:
       ((h ++ [b]) ++ delta) (ptr_gap_scan bb n b) (ht ++ [bt]) bt
       (done ++ [LENGTH h - 1]) tokens registry B PT TG' saved entries
       ((H ++ [(tokens,registry,B,PT,TG',saved,entries)]) ++ snapshots) calls ws /\
-    (ptr_gap_scan bb n b).po_state.vs_inst_idx = bt.po_state.vs_inst_idx /\
+    (ptr_gap_scan bb n b).po_inst.inst_opcode <> NOP /\
     bt.po_inst = concretize_inst_with_positions (lp a.po_fn)
       (ptr_gap_scan bb n b).po_inst /\
     (ptr_gap_scan bb n b).po_prov = b.po_prov /\
@@ -317,7 +319,7 @@ Theorem ptr_paired_djmp_prefix_normalize:
       ((h ++ [b]) ++ delta) (ptr_gap_scan bb n b) (ht ++ [bt]) bt
       (done ++ [LENGTH h - 1]) tokens registry B PT TG' saved entries
       ((H ++ [(tokens,registry,B,PT,TG',saved,entries)]) ++ snapshots) calls ws /\
-    (ptr_gap_scan bb n b).po_state.vs_inst_idx = bt.po_state.vs_inst_idx /\
+    (ptr_gap_scan bb n b).po_inst.inst_opcode <> NOP /\
     bt.po_inst = concretize_inst_with_positions (lp a.po_fn)
       (ptr_gap_scan bb n b).po_inst /\
     (ptr_gap_scan bb n b).po_prov = b.po_prov /\

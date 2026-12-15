@@ -213,8 +213,17 @@ Proof
      `r < LENGTH ht` by
        (drule ptr_paired_prefix_samples >> simp[ptr_paired_samples_def, ptr_sample_list_def] >> decide_tac) >>
      simp[EL_APPEND_EQN] >> strip_tac >>
-     qpat_assum `ptr_paired_cursor lp (EL _ h) _`
-       (mp_then Any strip_assume_tac concretizePtrPairedFieldsTheory.ptr_paired_cursor_image) >>
+     qpat_x_assum `ptr_paired_cursor lp (EL _ h) _` mp_tac >>
+     simp[concretizePtrPairedFieldsTheory.ptr_paired_cursor_def] >> strip_tac >>
+     drule concretizePtrLedgerAlignmentTheory.ptr_ledger_alignment_cursor >> strip_tac >>
+     `((EL (EL r done) h).po_state.vs_inst_idx) =
+       EL (EL r ht).po_state.vs_inst_idx indices` by
+       (qpat_x_assum `!k. _ <= k /\ _ ==> _`
+          (qspec_then `(EL (EL r done) h).po_state.vs_inst_idx` mp_tac) >>
+        gvs[] >> decide_tac) >>
+     qpat_x_assum `!j. j < LENGTH bbt.bb_instructions ==> _`
+       (qspec_then `(EL r ht).po_state.vs_inst_idx` mp_tac) >>
+     simp[] >> strip_tac >>
      gvs[concretize_positions_unchanged,
        concretizePtrPairedFieldsTheory.ptr_paired_frame_def]) >>
   qexists_tac `ret` >> simp[] >>
@@ -411,11 +420,12 @@ QED
 Theorem ptr_ret_cursor_active:
   ptr_paired_cursor lp a at ==> active_inst a.po_fn a.po_inst a.po_state
 Proof
-  simp[concretizePtrPairedFieldsTheory.ptr_paired_cursor_def,
-       concretizePtrPrefixLedgerTheory.ptr_ledger_block_alignment_def,
-       rich_listTheory.LENGTH_COUNT_LIST, active_inst_def] >>
-  rpt strip_tac >> qexists_tac `bb` >> simp[] >>
-  metis_tac[lookup_block_label]
+  simp[concretizePtrPairedFieldsTheory.ptr_paired_cursor_def] >> strip_tac >>
+  drule concretizePtrLedgerAlignmentTheory.ptr_ledger_alignment_cursor >> strip_tac >>
+  `EL at.po_state.vs_inst_idx indices < LENGTH bb.bb_instructions` by
+    (first_x_assum (qspec_then `at.po_state.vs_inst_idx` mp_tac) >> simp[]) >>
+  `bb.bb_label = a.po_state.vs_current_bb` by metis_tac[lookup_block_label] >>
+  simp[active_inst_def] >> qexists_tac `bb` >> simp[] >> decide_tac
 QED
 
 Theorem ptr_ret_bind_control[local]:
@@ -448,6 +458,9 @@ Theorem ptr_ret_caller_cursor:
       ptr_paired_cursor lp (b with po_inst := i) bt
 Proof
   simp[concretizePtrPairedFieldsTheory.ptr_paired_cursor_def] >> strip_tac >>
+  `u.po_state.vs_inst_idx = EL ut.po_state.vs_inst_idx indices` by
+    (first_x_assum (qspec_then `u.po_state.vs_inst_idx` mp_tac) >>
+     gvs[] >> decide_tac) >>
   `SUC ut.po_state.vs_inst_idx < LENGTH indices /\
    bt.po_inst = EL (SUC ut.po_state.vs_inst_idx) bbt.bb_instructions` by
     (qpat_x_assum `active_inst _ _ _` mp_tac >>
@@ -455,14 +468,24 @@ Proof
      `lookup_block ut.po_state.vs_current_bb ut.po_fn.fn_blocks = SOME bb'` by
        (irule MEM_lookup_block >> gvs[fn_labels_def]) >>
      gvs[] >> drule concretizePtrLedgerAlignmentTheory.ptr_ledger_alignment_cursor >> simp[]) >>
-  `SUC u.po_state.vs_inst_idx < LENGTH bb.bb_instructions` by
-    gvs[concretizePtrPrefixLedgerTheory.ptr_ledger_block_alignment_def,
-        rich_listTheory.LENGTH_COUNT_LIST] >>
+  `SUC u.po_state.vs_inst_idx <= EL (SUC ut.po_state.vs_inst_idx) indices /\
+   EL (SUC ut.po_state.vs_inst_idx) indices < LENGTH bb.bb_instructions` by
+    (drule concretizePtrLedgerAlignmentTheory.ptr_ledger_alignment_cursor >> strip_tac >>
+     `EL ut.po_state.vs_inst_idx indices < EL (SUC ut.po_state.vs_inst_idx) indices` by
+       (irule concretizePtrLedgerAlignmentTheory.ptr_ledger_alignment_order >>
+        simp[] >> rpt (goal_assum (drule_at Any))) >>
+     first_x_assum (qspec_then `SUC ut.po_state.vs_inst_idx` mp_tac) >>
+     simp[] >> decide_tac) >>
   qexists_tac `EL (SUC u.po_state.vs_inst_idx) bb.bb_instructions` >>
   conj_tac
   >- (simp[active_inst_def] >> qexists_tac `bb` >> simp[] >>
-      metis_tac[lookup_block_label]) >>
-  simp[] >> qexistsl_tac [`bb`, `indices`] >> simp[] >> metis_tac[]
+      `bb.bb_label = u.po_state.vs_current_bb` by metis_tac[lookup_block_label] >>
+      simp[] >> decide_tac) >>
+  simp[] >> qexistsl_tac [`bb`, `indices`] >>
+  `lookup_block ut.po_state.vs_current_bb u.po_fn.fn_blocks = SOME bb` by metis_tac[] >>
+  simp[] >>
+  rpt strip_tac >> irule concretizePtrDeletedGapsTheory.ptr_ledger_source_gap >>
+  rpt (goal_assum (drule_at Any)) >> simp[] >> decide_tac
 QED
 
 Theorem ptr_ret_reachable_caller_address[local]:
@@ -675,7 +698,7 @@ Resume ptr_paired_ret_successor_static[transcript]:
       (H ++ [(TL tokens,registry,ptr_birth_overlay (HD (TL tokens)) b.po_state.vs_allocas births,
         PTc,DRESTRICT TGc (COMPL (set outs)),TL saved,entries)])` by
     (drule ptr_paired_prefix_transcript >> strip_tac >>
-     drule (cj 2 ptr_structural_transcript_rules) >>
+     drule (cj 3 ptr_structural_transcript_rules) >>
      disch_then drule >> disch_then drule >>
      qpat_assum `LENGTH a.po_stack = SUC (LENGTH b.po_stack)` (fn th =>
        simp[NoAsms, th, concretizePtrActivationChronologyTheory.ptr_activation_tokens_def,

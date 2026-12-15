@@ -264,7 +264,7 @@ Proof
   `~revert_forward_at bb s.vs_inst_idx` by
     (strip_tac >> drule_all revert_forward_at_opcode >> simp[]) >>
   `~decode_stop G tn caller s` by
-    (strip_tac >> drule_all fragExecMemTheory.decode_stop_head_opcode >>
+    (strip_tac >> drule_all decodeStopReachTheory.decode_stop_head_opcode >>
      simp[decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `!fuel. ptr_safe_block D lo fuel ctx caller PG G tn bb s /\
@@ -665,7 +665,7 @@ Proof
   `!g. MEM g ctx.ctx_functions ==> ALL_DISTINCT (fn_labels g)` by
     fs[EVERY_MEM] >>
   qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o MATCH_MP frame_reachable_functions_member o
+    (strip_assume_tac o MATCH_MP ptrSafeRunTheory.frame_reachable_functions_member o
      MATCH_MP frame_reachable_while_unrestricted)
   >- (`?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
             get_instruction bb s.vs_inst_idx = SOME inst` by
@@ -749,8 +749,8 @@ Proof
   strip_tac
   >- metis_tac[mem_step_facts]
   >- (conj_tac
-      >- (simp[inst_mem_ok_in_fn_def, decodeAbortDefsTheory.decode_read_at_def] >>
-          metis_tac[]) >>
+      >- (simp[inst_mem_ok_in_fn_def] >>
+          metis_tac[decodeAbortDefsTheory.decode_read_at_lookup]) >>
       fs[inst_dload_in_section_def, dalloca_no_wrap_def]) >>
   metis_tac[mem_step_facts]
 QED
@@ -811,26 +811,6 @@ Proof
             SIMP_RULE (srw_ss()) [] mem_step_or_decode_facts]
 QED
 
-Triviality decode_window_no_taint_observations:
-  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-  pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
-  inst.inst_opcode = NOP ==>
-  (!fuel u. step_inst fuel ctx inst s = OK u ==> u.vs_requests = s.vs_requests) /\
-  (!fuel h. step_inst fuel ctx inst s <> Halt h)
-Proof
-  disch_tac >>
-  `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
-   inst.inst_opcode <> CALL /\ inst.inst_opcode <> STATICCALL /\
-   inst.inst_opcode <> CREATE /\ inst.inst_opcode <> CREATE2 /\
-   inst.inst_opcode <> DELEGATECALL` by
-    (Cases_on `inst.inst_opcode` >>
-     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def, is_terminator_def]) >>
-  simp[step_inst_non_invoke] >> conj_tac
-  >- (rpt strip_tac >> drule_all oracleExecPropsTheory.step_inst_base_oracle >> simp[]) >>
-  metis_tac[opcodeClassTheory.step_inst_base_no_halt]
-QED
-
 (* ===== The focused reachable-state boundary ===== *)
 
 Theorem gas_origin_ptr_focus_frame_facts:
@@ -887,7 +867,7 @@ Proof
      `active_inst fn inst s` by
        (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
         simp[Once frame_reachable_cases] >> rw[] >> simp[]) >>
-     `MEM fn ctx.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+     `MEM fn ctx.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
      `ALL_DISTINCT (fn_labels fn)` by fs[EVERY_MEM] >>
      drule_all active_inst_block_lookup >> strip_tac >>
      drule frame_reachable_focus >>
@@ -908,7 +888,7 @@ Proof
   `active_inst fn inst s` by
     (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once frame_reachable_cases] >> rw[] >> simp[]) >>
-  `MEM fn ctx.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `MEM fn ctx.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `ALL_DISTINCT (fn_labels fn)` by fs[EVERY_MEM] >>
   Cases_on `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
               vs ctx stk PG G tn fn inst s`
@@ -917,8 +897,8 @@ Proof
       >- (drule_all active_inst_block_lookup >> strip_tac >>
           `(!f t. step_inst f ctx inst s = OK t ==> t.vs_requests = s.vs_requests) /\
            (!f h. step_inst f ctx inst s <> Halt h)` by
-            metis_tac[fragExecMemTheory.decode_stop_head_opcode,
-                      decode_window_no_taint_observations] >>
+            metis_tac[decodeStopReachTheory.decode_stop_head_opcode,
+                      decodeStopReachTheory.decode_window_no_taint_observations] >>
           simp[] >> rpt strip_tac >> res_tac >> gvs[]) >>
       fs[] >> rpt strip_tac >>
       qpat_assum `!fuel. ptr_inst_ok D lo fuel ctx fn G tn inst s`
@@ -928,19 +908,17 @@ Proof
   `gas_cut k vs s0` by gvs[gas_cut_def] >>
   first_x_assum drule_all >> strip_tac >>
   drule_all active_inst_block_lookup >> strip_tac >> gvs[] >>
-  `pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
-   inst.inst_opcode = NOP` by
+  `pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT` by
     (Cases_on `n` >> fs[get_instruction_def, rich_listTheory.DROP_CONS_EL,
                         decodeAbortDefsTheory.pure_decode_run_def,
                         decodeAbortDefsTheory.decode_fault_at_def]) >>
   `(!f t. step_inst f ctx inst s = OK t ==> t.vs_requests = s.vs_requests) /\
    (!f h. step_inst f ctx inst s <> Halt h)` by
-    metis_tac[decode_window_no_taint_observations] >>
+    metis_tac[decodeStopReachTheory.decode_window_no_taint_observations] >>
   `allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s)` by
     (fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
   `inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\ dalloca_no_wrap inst s` by
-    (`pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
-  inst.inst_opcode = NOP ==>
+    (`pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT ==>
       inst_mem_ok_in_fn fn inst s /\ inst_dload_in_section inst s /\ dalloca_no_wrap inst s`
        suffices_by simp[] >>
      POP_ASSUM_LIST (K ALL_TAC) >>

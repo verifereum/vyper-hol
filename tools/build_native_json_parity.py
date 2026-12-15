@@ -39,11 +39,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--no-holbuild", action="store_true",
                         help="use the generated sources already on disk")
-    parser.add_argument("--pin-decode", action="store_true",
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--pin-decode", action="store_true",
                         help="build bytecode_parity_json_pindecode.exe, whose "
                              "compiler has the test copy of the decoder")
+    variant.add_argument("--venom-position", action="store_true",
+                         help="build the JSON runner with Venom pipeline tracing")
     args = parser.parse_args()
-    name = "bytecode_parity_json_pindecode" if args.pin_decode else "bytecode_parity_json"
+    name = "bytecode_parity_json"
+    if args.pin_decode:
+        name += "_pindecode"
+    elif args.venom_position:
+        name += "_venom_position"
     mlb = NATIVE / f"{name}.mlb"
     exe = NATIVE / f"{name}.exe"
     if not args.no_holbuild:

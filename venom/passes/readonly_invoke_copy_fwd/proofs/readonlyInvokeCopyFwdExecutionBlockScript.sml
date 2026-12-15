@@ -119,25 +119,3 @@ Proof
   disch_then SUBST_ALL_TAC >>
   gvs[ircf_dead_def, jump_to_def]
 QED
-
-Theorem ricf_execution_jump_block:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets rt /\
-  retpc_shape_ok fn /\ fn_inst_wf fn /\
-  inst.inst_opcode = JMP /\ inst.inst_operands = [Label lbl] /\
-  active_inst fn inst s /\ step_inst fuel C inst s = OK u /\ ~u.vs_halted /\
-  enters_block fn u s1 /\ active_inst fn next s1 ==>
-  ?v t1. step_inst fuel Ct inst t = OK v /\ enters_block fn v t1 /\
-    ricf_execution_invariant vs C D stk PG (entry_prov fn u G)
-      (entry_taint_vars fn u tn) fn next s1 t1
-      n a U B HP (entry_prov fn u H)
-      (FILTER (\entry. SND entry <> []) ledger) E sites maps targets
-      (entry_taint_vars fn u rt)
-Proof
-  strip_tac >>
-  `is_terminator inst.inst_opcode` by simp[venomInstTheory.is_terminator_def] >>
-  `u = jump_to lbl s` by gvs[step_inst_def, step_inst_base_opcode_eqs] >>
-  drule_all ricf_execution_jump_block_aligned >> strip_tac >>
-  qexistsl_tac [`jump_to lbl t`, `t1`] >>
-  simp[step_inst_def, step_inst_base_opcode_eqs]
-QED

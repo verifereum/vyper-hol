@@ -14,10 +14,14 @@
  *
  * The operand-count and LOG topic-count facts, and the revert
  * forwarding's no-spill fact, are hypotheses where they are consumed.
+ * A decode read in body_ordinary_ok has ranges that are empty, end
+ * within the static region, or start at or above the initial free-memory
+ * pointer.
  *)
 
 Theory fnBlockBodyClasses
 Ancestors
+  decodeAbortBlock[qualified]
   decodeReadGuard
   fnBlockBodySteps fnBlockBodyHelpers fnBlockPlanStatic fnAliasStep
   fnFrameStepsRevertForwardDeep fnSimSpec fnPlanPlace
@@ -31,6 +35,7 @@ Ancestors
   stackPlanTypes planExec reorderSim fnFrameDeepInst fnFrameDeepGas
   fnFrameDeepHalt fnFrameDeepAbort fnFrameDeepRet fnFrameDeepJmp
   fnFrameDeepJnz fnFrameDeepInvoke
+  decodeAbortDefs[qualified]
 
 fun is_body_inv th =
   (fst (dest_const (fst (strip_comb (concl th)))) = "body_inv")
@@ -1283,7 +1288,8 @@ Theorem body_gas_ok_reloc:
       create_safe_prefix lo o2pc prog n as
 Proof
   strip_tac >> gather_reloc_tac >>
-  `~decode_read_at fn inst vs` by simp[decodeAbortDefsTheory.decode_read_at_def] >>
+  `~decode_read_at fn inst vs` by
+    (strip_tac >> drule decodeAbortDefsTheory.decode_read_at_opcode >> simp[]) >>
   `inst.inst_opcode <> INVOKE` by gas_tac >> step_reloc_tac >>
   TRY (qpat_assum `decode_read_at fn inst vs`
     (fn read => qpat_assum `~decode_read_at fn inst vs`
@@ -1365,7 +1371,9 @@ local
                  assert (terminal_inv "body_plan_inv_reloc"));
   val terminal_step_facts_tac =
     drule body_inv_not_in_rf_reloc >> disch_then drule >> strip_tac >>
-    drule_all body_inv_memory_reloc >> strip_tac >>
+    drule_all_then
+      (strip_assume_tac o REWRITE_RULE [ASSUME ``~decode_read_at fn inst vs``])
+      body_inv_memory_reloc >>
     `!e. step_inst fuel ctx inst vs <> Error e` by
       (qpat_x_assum `step_inst fuel ctx inst vs = _` (fn th => simp[th])) >>
     drule body_inv_label_resolve_reloc >> disch_then drule >> disch_then drule >>
@@ -1386,16 +1394,9 @@ Theorem body_halt_step_resource_reloc:
 Proof
   strip_tac >>
   `~decode_read_at fn inst vs` by
-    (strip_tac >>
-     qpat_x_assum `decode_read_at fn inst vs`
-       (strip_assume_tac o REWRITE_RULE [decodeAbortDefsTheory.decode_read_at_def]) >>
-     fs[venomInstTheory.get_instruction_def, AllCaseEqs()] >>
-     gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def,
-         venomExecSemanticsTheory.step_inst_non_invoke]) >>
+    (mp_tac (Q.INST [`s` |-> `vs`, `fuel` |-> `fuel`, `ctx` |-> `ctx`]
+      decodeAbortBlockTheory.nonok_step_not_decode_read) >> simp[]) >>
   terminal_gather_tac >> terminal_step_facts_tac >>
-  TRY (qpat_assum `decode_read_at fn inst vs`
-    (fn read => qpat_assum `~decode_read_at fn inst vs`
-      (fn no_read => CONTR_TAC (MP (NOT_ELIM no_read) read)))) >>
   qspecl_then deep_args mp_tac gen_inst_halt_frame_sim_deep_reloc >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qspec_then `vs1` mp_tac) >>
@@ -1469,16 +1470,9 @@ Theorem body_abort_step_resource_reloc:
 Proof
   strip_tac >>
   `~decode_read_at fn inst vs` by
-    (strip_tac >>
-     qpat_x_assum `decode_read_at fn inst vs`
-       (strip_assume_tac o REWRITE_RULE [decodeAbortDefsTheory.decode_read_at_def]) >>
-     fs[venomInstTheory.get_instruction_def, AllCaseEqs()] >>
-     gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def,
-         venomExecSemanticsTheory.step_inst_non_invoke]) >>
+    (mp_tac (Q.INST [`s` |-> `vs`, `fuel` |-> `fuel`, `ctx` |-> `ctx`]
+      decodeAbortBlockTheory.nonok_step_not_decode_read) >> simp[]) >>
   terminal_gather_tac >> terminal_step_facts_tac >>
-  TRY (qpat_assum `decode_read_at fn inst vs`
-    (fn read => qpat_assum `~decode_read_at fn inst vs`
-      (fn no_read => CONTR_TAC (MP (NOT_ELIM no_read) read)))) >>
   `safe ==> inst_create_size_ok inst vs` by
     (strip_tac >> qpat_x_assum `safe ==> !f inst s. _` drule >>
      disch_then (qspecl_then [`fn`, `inst`, `vs`] mp_tac) >> simp[]) >>

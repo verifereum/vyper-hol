@@ -217,7 +217,7 @@ Theorem ptr_paired_invoke_prefix_normalize_restricted:
         MAP (op_prov TG) ops,FEMPTY,((PT,TG)::saved),
         entries |+ (LENGTH h,LENGTH ht))]) ++ snapshots)
       ((LENGTH h - 1,LENGTH ht - 1)::calls) ws /\
-    (ptr_gap_scan bb n b).po_state.vs_inst_idx = bt.po_state.vs_inst_idx /\
+    (ptr_gap_scan bb n b).po_inst.inst_opcode <> NOP /\
     bt.po_inst = concretize_inst_with_positions (lp f)
       (ptr_gap_scan bb n b).po_inst
 Proof
@@ -298,7 +298,7 @@ Resume ptr_paired_invoke_prefix_normalize_restricted[transcript]:
   `a.po_inst.inst_id = at.po_inst.inst_id` by
     simp[concretize_positions_inst_id] >>
   `R b.po_fn bt.po_fn` by fs[ptr_paired_code_def] >>
-  drule (cj 2 ptr_structural_transcript_rules) >>
+  drule (cj 3 ptr_structural_transcript_rules) >>
   disch_then drule >> disch_then drule >>
   simp[ptr_activation_tokens_def, ptr_activation_registry_def]
 QED
@@ -321,24 +321,12 @@ Resume ptr_paired_invoke_prefix_normalize_restricted[callers]:
   drule ptr_structural_trace_target >> strip_tac >>
   drule ptr_chrono_history_end >> strip_tac >>
   drule ptr_structural_transcript_endpoint >> strip_tac >>
-  `EL (LENGTH h - 1) h = a /\ EL (LENGTH ht - 1) ht = at /\
-   EL (LENGTH h - 1) H = (tokens,registry,births,PT,TG,saved,entries)` by
-    (`H <> []` by (Cases_on `H` >> gvs[]) >>
-     gvs[LAST_EL, PRE_SUB1]) >>
   `at.po_inst.inst_opcode = INVOKE` by simp[concretize_positions_unchanged] >>
   fs[ptr_paired_samples_def, ptr_sample_list_def] >>
-  rewrite_tac[ptr_paired_callers_def] >>
-  fs[ptr_paired_callers_def] >> simp[ptr_observe_def] >>
-  gen_tac >> strip_tac >> Cases_on `k`
-  >- (gvs[Abbr `b`, ptr_observe_def, ptr_paired_call_def,
-       ptr_paired_frame_def, ptr_paired_saved_tags_def, EL_APPEND_EQN]) >>
-  rename1 `SUC k < _` >>
-  `k < LENGTH calls` by simp[] >>
-  qpat_x_assum `!k. k < LENGTH calls ==> _` drule >> strip_tac >>
-  gvs[Abbr `b`, ptr_observe_def] >>
-  Cases_on `EL k calls` >>
-  irule ptr_paired_call_retained >>
-  goal_assum (drule_at Any) >> gvs[ptr_paired_call_def, EVERY_EL]
+  irule ptr_paired_callers_push >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  simp[Abbr `b`, ptr_observe_def, ptr_paired_frame_def] >>
+  metis_tac[EVERY_EL]
 QED
 Resume ptr_paired_invoke_prefix_normalize_restricted[writes]:
   `EVERY (\n. SUC n < LENGTH h) done` by

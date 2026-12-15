@@ -1189,8 +1189,8 @@ Proof
 QED
 
 Theorem frame_intcall_args_accesses[local]:
-  ^safe_accesses A R (accesses_expr (Call ty (IntCall (src,fn)) es drv))
-    (int_calls_expr (Call ty (IntCall (src,fn)) es drv)) ==>
+  ^safe_accesses A R (accesses_expr (Call ty (IntCall abstract (src,fn)) es drv))
+    (int_calls_expr (Call ty (IntCall abstract (src,fn)) es drv)) ==>
   MEM (src,fn) R /\ ^safe_accesses A R (accesses_exprs es) (int_calls_exprs es)
 Proof
   simp[accesses_expr_def, int_calls_expr_def, risky_call_target_def] >> metis_tac[]
@@ -1295,14 +1295,14 @@ Theorem finite_frame_intcall_case[local]:
          "IntCall args length" s3 = (INL x',t3) ==>
        ^frame_call_exprs cx es) ==>
     !A R env st res st'.
-      (well_typed_expr env (Call ty (IntCall (src,fn)) es drv) \/
-       ?vt. type_place_expr env (Call ty (IntCall (src,fn)) es drv) = SOME vt) /\
+      (well_typed_expr env (Call ty (IntCall abstract (src,fn)) es drv) \/
+       ?vt. type_place_expr env (Call ty (IntCall abstract (src,fn)) es drv) = SOME vt) /\
       ^typed_state env cx st /\
-      call_evaluation_safe cx (int_calls_expr (Call ty (IntCall (src,fn)) es drv)) /\
+      call_evaluation_safe cx (int_calls_expr (Call ty (IntCall abstract (src,fn)) es drv)) /\
       ^callable_closed cx A R /\
-      ^safe_accesses A R (accesses_expr (Call ty (IntCall (src,fn)) es drv))
-        (int_calls_expr (Call ty (IntCall (src,fn)) es drv)) /\
-      eval_expr cx (Call ty (IntCall (src,fn)) es drv) st = (res,st') ==>
+      ^safe_accesses A R (accesses_expr (Call ty (IntCall abstract (src,fn)) es drv))
+        (int_calls_expr (Call ty (IntCall abstract (src,fn)) es drv)) /\
+      eval_expr cx (Call ty (IntCall abstract (src,fn)) es drv) st = (res,st') ==>
       ^frame cx A st st'
 Proof
   BETA_TAC >> rpt gen_tac >>
@@ -1316,7 +1316,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule_then assume_tac intcall_call_evaluation_safe_target_not_mem >>
   drule_then assume_tac intcall_call_evaluation_safe_args >>
-  qpat_x_assum `well_typed_expr _ (Call _ (IntCall _) _ _)` mp_tac >>
+  qpat_x_assum `well_typed_expr _ (Call _ (IntCall abstract _) _ _)` mp_tac >>
   rewrite_tac[Once vyperTypeSystemTheory.well_typed_expr_def] >> strip_tac >>
   qpat_x_assum `eval_expr _ _ _ = _` mp_tac >>
   simp[Once evaluate_def, bind_apply, ignore_bind_apply, LET_THM,
@@ -1518,7 +1518,7 @@ Resume finite_frame_intcall_case[run_body]:
   strip_tac >> qpat_x_assum `final_st = st'` (SUBST_ALL_TAC o SYM) >> asm "finished" ACCEPT_TAC
 QED
 
-Finalise finite_frame_intcall_case
+Finalise finite_frame_intcall_case[local]
 
 val frame_expr_case = ``\cx e.
   !A R env st res st'.
@@ -1600,7 +1600,10 @@ Proof
   rename1 `eval_expr cx c st = (INL pv,s1)` >>
   Cases_on `switch_BoolV cx pv (eval_expr cx yes) (eval_expr cx no) s1` >>
   rename1 `switch_BoolV _ _ _ _ _ = (r2,s2)` >> simp[] >> strip_tac >>
-  `st' = s2` by (Cases_on `r2` >> fs[] >> metis_tac[conditional_result_state]) >>
+  `st' = s2` by
+    (fs[switch_BoolV_def, bind_def, COND_RATOR, return_def, raise_def, AllCaseEqs()] >>
+     gvs[bind_def, COND_RATOR, return_def, AllCaseEqs()] >>
+     imp_res_tac read_result_state >> imp_res_tac conditional_result_state >> gvs[]) >>
   qpat_x_assum `st' = s2` SUBST_ALL_TAC >>
   `^typed_state env cx s1` by
     (BETA_TAC >> drule (BETA_RULE frame_expr_post_typed) >>
@@ -1802,7 +1805,7 @@ Proof
   rename1 `type_stmts (extend_local env id ty F) ret_ty bdy = SOME env_after` >>
   `value_has_type tyv v` by (drule_all iterator_result_read_typed >> simp[]) >>
   qabbrev_tac `sp = st with scopes updated_by
-    CONS (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>))` >>
+    CONS (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>))` >>
   `push_scope_with_var id tyv v st = (INL (),sp)` by
     simp[push_scope_with_var_def, return_def, Abbr `sp`] >>
   `^typed_state (extend_local env id ty F) cx sp` by
@@ -2054,6 +2057,13 @@ Resume evaluate_finite_frame[assign_base]:
       gvs[] >>
       drule_all vyperTypeArgFitsTheory.atarget_accepts_well_typed_atarget >>
       strip_tac >> gvs[vyperTypeSystemTheory.well_typed_atarget_def] >>
+      `runtime_consistent env cx st` by
+        simp[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
+      drule_all vyperTypeEvalStoragePreservationTheory.eval_expr_success_storage_facts >>
+      strip_tac >>
+      `value_runtime_typed env (expr_type e) loaded_v` by
+        (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
+         drule_all read_live_result_success_type >> simp[]) >>
       qpat_assum `read_result cx x value_st = _` (fn read_eq =>
         asm_x "target_ih" drule >>
         disch_then (mk_asm "target_frame" o
@@ -2075,17 +2085,6 @@ Resume evaluate_finite_frame[assign_base]:
       gvs[bind_def] >>
       qspecl_then [`cx`,`bt`] (drule_all o CONJUNCT1)
         (cj 8 eval_scc_type_sound_results_mutual) >> strip_tac >>
-      qspecl_then [`cx`,`bt`] (drule_all o cj 2)
-        (cj 8 eval_scc_type_sound_results_mutual) >> strip_tac >>
-      drule (cj 8 vyperImmutableMetadataFrameTheory.eval_metadata_frame_mutual) >>
-      strip_tac >>
-      `eval_result_typed (env,cx,target_st) x (Type (expr_type e))` by
-        (irule eval_result_typed_transport >> qexists_tac `value_st` >> simp[]) >>
-      `runtime_consistent env cx st` by simp[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
-      drule_all vyperTypeEvalStoragePreservationTheory.eval_expr_success_storage_facts >>
-      strip_tac >>
-      gvs[] >> drule_all live_result_transport >> strip_tac >>
-      drule_all typed_result_read_sound >> strip_tac >>
       gvs[] >>
       `value_has_type tv loaded_v` by
         (fs[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
@@ -2142,7 +2141,7 @@ Resume evaluate_finite_frame[assign_tuple]:
   gvs[] >>
   `runtime_consistent env cx st` by simp[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
   drule_all vyperTypeEvalStoragePreservationTheory.eval_expr_success_storage_facts >> strip_tac >>
-  drule_all typed_result_read_sound >> strip_tac >> gvs[] >>
+  drule_all live_result_read_typed >> strip_tac >> gvs[] >>
   drule_all vyperTypeArgFitsTheory.atarget_accepts_well_typed_atarget >> strip_tac >>
   asm_x "tuple_ih" drule >> disch_then (mk_asm "tuple_frame") >>
   irule (BETA_RULE finite_frame_trans) >> qexists_tac `read_st` >>
@@ -2221,7 +2220,7 @@ Resume evaluate_finite_frame[augassign]:
   `runtime_consistent env cx cs` by
     simp[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
   drule_all vyperTypeEvalStoragePreservationTheory.eval_expr_success_storage_facts >>
-  strip_tac >> drule_all typed_result_read_sound >> strip_tac >> gvs[] >>
+  strip_tac >> drule_all live_result_read_typed >> strip_tac >> gvs[] >>
   qmatch_asmsub_abbrev_tac `lift_sum binres rs` >>
   Cases_on `binres`
   >- (gvs[lift_sum_def, return_def] >>
@@ -2229,7 +2228,8 @@ Resume evaluate_finite_frame[augassign]:
       >- (rename1 `write_place cx (StoragePlace b slot leaf) result rs = (res,st')` >>
           `live_memory_result cs (PlaceR (StoragePlace b slot leaf))` by
             simp[live_memory_result_def] >>
-          drule_all live_place_read_sound >> strip_tac >> gvs[] >>
+          drule_all vyperPlaceResultTypingTheory.read_place_live_typed >>
+          strip_tac >> gvs[] >>
           fs[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
           `value_has_type leaf result` by
             (irule vyperTypeBuiltinsTheory.well_typed_binop_success_type >>
@@ -2254,7 +2254,8 @@ Resume evaluate_finite_frame[pop]:
   qpat_x_assum `^callable_closed cx A R` (mk_asm "closure") >>
   gvs[vyperTypeSystemTheory.well_typed_expr_def,
       accesses_expr_def, int_calls_expr_def] >>
-  `well_typed_target env bt (ArrayT v10 (Dynamic n))` by
+  rename1 `eval_expr cx (Pop elem_ty bt) st = _` >>
+  `well_typed_target env bt (ArrayT elem_ty (Dynamic n))` by
     simp[vyperTypeSystemTheory.well_typed_target_def] >>
   Cases_on `eval_target_place cx bt st` >>
   rename1 `eval_target_place cx bt st = (pr,ps)` >>

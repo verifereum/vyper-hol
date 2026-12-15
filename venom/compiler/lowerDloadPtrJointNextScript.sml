@@ -116,6 +116,19 @@ Proof
   qexists_tac `gb` >> simp[EL_MEM, Abbr `gb`]
 QED
 
+Theorem dload_control_match_singleton_expansion:
+  dload_control_match q f g s t i emitted n ==>
+  ~MEM i.inst_opcode [DLOAD; DLOADBYTES] ==>
+  emitted = [i] /\ n = 0
+Proof
+  strip_tac >> strip_tac >>
+  drule dload_control_match_expansion >> strip_tac >>
+  qpat_x_assum `lower_dload_inst_supply _ _ = _` mp_tac >>
+  simp[lower_dload_inst_supply_special] >> strip_tac >>
+  qpat_x_assum `[i] = emitted` (SUBST_ALL_TAC o SYM) >>
+  fs[] >> decide_tac
+QED
+
 Theorem dload_control_singleton_next_fields:
   !q f g s t i s1 t1 j.
     dload_control_match q f g s t i [i] 0 /\

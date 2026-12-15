@@ -12,8 +12,8 @@ Theorem linked_expr_post_type_evaluates:
 Proof
   strip_tac >> drule expr_body_pre_mods_type_evaluates >>
   simp[IS_SOME_EXISTS] >> strip_tac >>
-  Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
-  >- (gvs[] >> rename1 `IntCall fid` >> PairCases_on `fid` >>
+  Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
+  >- (gvs[] >> rename1 `IntCall abstract fid` >> PairCases_on `fid` >>
       drule_then assume_tac expr_body_pre_mods_inv >>
       drule_then assume_tac expr_body_pre_mods_well_typed >>
       fs[Once well_typed_expr_def, expr_type_def] >>

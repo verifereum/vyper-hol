@@ -12,13 +12,13 @@ Theorem inv_abort_interval_witness:
     ~MEM x.inst_opcode
       [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
        SSTORE; TSTORE; LOG]) mid /\
-  MEM w.inst_opcode [SSTORE; TSTORE; LOG] ==>
+  static_abort_terminal_opcode w.inst_opcode ==>
   static_abort_at bb (LENGTH pre)
 Proof
   strip_tac >> simp[static_abort_at_def] >>
   qexists_tac `LENGTH pre + LENGTH mid` >>
   simp[static_abort_pair_def, EL_APPEND_EQN] >>
-  conj_tac >- gvs[] >>
+  conj_tac >- gvs[static_abort_terminal_opcode_def] >>
   rpt gen_tac >> strip_tac >>
   `k - LENGTH pre < LENGTH mid` by decide_tac >>
   `inst = EL (k - LENGTH pre) mid` by
@@ -27,8 +27,8 @@ Proof
 QED
 
 Theorem inv_abort_flip_fields:
-  (MEM (flip_operands x).inst_opcode [SSTORE; TSTORE; LOG] <=>
-   MEM x.inst_opcode [SSTORE; TSTORE; LOG]) /\
+  (static_abort_terminal_opcode (flip_operands x).inst_opcode <=>
+   static_abort_terminal_opcode x.inst_opcode) /\
   ((~is_terminator (flip_operands x).inst_opcode /\
     ~MEM (flip_operands x).inst_opcode
       [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
@@ -43,13 +43,13 @@ Proof
   Cases_on `t` >> simp[] >> Cases_on `t'` >> simp[] >>
   IF_CASES_TAC >> simp[] >>
   Cases_on `x.inst_opcode` >>
-  gvs[flip_comparison_opcode_def, is_terminator_def]
+  gvs[static_abort_terminal_opcode_def, flip_comparison_opcode_def, is_terminator_def]
 QED
 
 Theorem inv_abort_interval_cong:
   LIST_REL (\x y.
-    (MEM x.inst_opcode [SSTORE; TSTORE; LOG] <=>
-     MEM y.inst_opcode [SSTORE; TSTORE; LOG]) /\
+    (static_abort_terminal_opcode x.inst_opcode <=>
+     static_abort_terminal_opcode y.inst_opcode) /\
     ((~is_terminator x.inst_opcode /\
       ~MEM x.inst_opcode
         [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
@@ -61,7 +61,7 @@ Theorem inv_abort_interval_cong:
     bb.bb_instructions bb'.bb_instructions ==>
   (static_abort_at bb n <=> static_abort_at bb' n)
 Proof
-  simp_tac pure_ss [LIST_REL_EL_EQN] >> strip_tac >>
+  simp_tac pure_ss [static_abort_terminal_opcode_def, LIST_REL_EL_EQN] >> strip_tac >>
   simp_tac pure_ss [static_abort_at_def, static_abort_pair_def] >>
   eq_tac >>
   (strip_tac >> qexists_tac `j` >>
@@ -78,8 +78,8 @@ QED
 Theorem inv_abort_from_block_fields:
   ALL_DISTINCT (MAP (\i. i.inst_id) bi) /\ MEM x bi /\
   from_block bi y /\ y.inst_id = x.inst_id ==>
-  (MEM x.inst_opcode [SSTORE; TSTORE; LOG] <=>
-   MEM y.inst_opcode [SSTORE; TSTORE; LOG]) /\
+  (static_abort_terminal_opcode x.inst_opcode <=>
+   static_abort_terminal_opcode y.inst_opcode) /\
   ((~is_terminator x.inst_opcode /\
     ~MEM x.inst_opcode
       [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
@@ -95,7 +95,7 @@ QED
 
 Theorem inv_abort_interval_order_witness:
   bb.bb_instructions = pre ++ tail /\ MEM w tail /\
-  MEM w.inst_opcode [SSTORE; TSTORE; LOG] /\
+  static_abort_terminal_opcode w.inst_opcode /\
   (!x. id_before tail x w ==>
     ~is_terminator x.inst_opcode /\
     ~MEM x.inst_opcode
@@ -103,35 +103,35 @@ Theorem inv_abort_interval_order_witness:
   static_abort_at bb (LENGTH pre)
 Proof
   strip_tac >>
-  Cases_on `SPLITP (\x. MEM x.inst_opcode [SSTORE; TSTORE; LOG]) tail` >>
+  Cases_on `SPLITP (\x. static_abort_terminal_opcode x.inst_opcode) tail` >>
   rename1 `_ = (front, rest)` >>
   `tail = front ++ rest` by metis_tac[SPLITP_JOIN] >>
-  `EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) front /\
-   (~NULL rest ==> MEM (HD rest).inst_opcode [SSTORE; TSTORE; LOG])` by
+  `EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) front /\
+   (~NULL rest ==> static_abort_terminal_opcode (HD rest).inst_opcode)` by
     (drule SPLITP_IMP >> simp[combinTheory.o_DEF]) >>
   `MEM w rest` by (gvs[EVERY_MEM] >> metis_tac[MEM_APPEND]) >>
   Cases_on `rest` >- gvs[] >>
   irule inv_abort_interval_witness >>
   qexistsl [`front`, `t`, `h`] >>
+  conj_tac >- gvs[] >>
   conj_tac >- simp[APPEND_ASSOC] >>
-  reverse conj_tac >- gvs[] >>
   simp_tac pure_ss [EVERY_MEM] >> gen_tac >> disch_tac >>
   `id_before tail x w` by
     (gvs[] >> simp[dftSsaPreserveTheory.id_before_append] >> metis_tac[]) >>
-  first_x_assum drule >> gvs[EVERY_MEM] >> metis_tac[]
+  first_x_assum drule >> gvs[EVERY_MEM, static_abort_terminal_opcode_def] >> metis_tac[]
 QED
 
 Theorem inv_abort_call_effects:
   MEM c.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] ==>
   Eff_MEMORY IN write_effects c.inst_opcode /\
-  (MEM w.inst_opcode [SSTORE; TSTORE; LOG] ==> dft_must_order w c)
+  (static_abort_terminal_opcode w.inst_opcode ==> dft_must_order w c)
 Proof
   strip_tac >> conj_tac
   >- (pop_assum mp_tac >> simp[] >> rpt strip_tac >>
       simp[write_effects_def, all_effects_def]) >>
   `read_effects c.inst_opcode = all_effects` by
     (pop_assum mp_tac >> simp[] >> rpt strip_tac >> simp[read_effects_def]) >>
-  simp[] >> rpt strip_tac >>
+  simp[static_abort_terminal_opcode_def] >> rpt strip_tac >>
   simp[dft_must_order_def, write_effects_def, all_effects_def]
 QED
 
@@ -211,7 +211,7 @@ Theorem inv_abort_normalized_call_exclusion:
     MAP (\i. i.inst_id) (pseudos ++ (consumed ++ obs::later)) /\
   ALL_DISTINCT source /\ PERM (consumed ++ obs::later) source /\
   inv_memory_observation obs.inst_opcode /\
-  MEM w.inst_opcode [SSTORE; TSTORE; LOG] /\
+  static_abort_terminal_opcode w.inst_opcode /\
   id_before (obs::later) x w /\
   (id_before source x obs \/ id_before source w x) ==>
   ~MEM x.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]
@@ -251,11 +251,11 @@ Theorem inv_missing_write_suffix_order:
   ALL_DISTINCT (srcpre ++ obs::srcpost) /\
   PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
   fn' = dft_fn fn /\ EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
-  EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) consumed /\
+  EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) consumed /\
   inv_memory_observation obs.inst_opcode /\
   (?w. MEM w (FILTER (\i. ~MEM i consumed) srcpre) /\
-       MEM w.inst_opcode [SSTORE; TSTORE; LOG]) ==>
-  ?w. MEM w (obs::later) /\ MEM w.inst_opcode [SSTORE; TSTORE; LOG] /\
+       static_abort_terminal_opcode w.inst_opcode) ==>
+  ?w. MEM w (obs::later) /\ static_abort_terminal_opcode w.inst_opcode /\
     (!x. id_before (obs::later) x w ==> ~is_terminator x.inst_opcode /\
       ~MEM x.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2])
 Proof
@@ -285,7 +285,7 @@ Theorem inv_abort_source_order_witness:
   bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
   static_abort_at bb (LENGTH pseudos + LENGTH srcpre) ==>
   ?w. MEM w (srcpre ++ obs::srcpost) /\
-    MEM w.inst_opcode [SSTORE; TSTORE; LOG] /\
+    static_abort_terminal_opcode w.inst_opcode /\
     (!x. MEM x (srcpre ++ obs::srcpost) /\
       MEM x.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] ==>
       id_before (srcpre ++ obs::srcpost) x obs \/
@@ -301,7 +301,7 @@ Proof
      CONV_TAC (LAND_CONV (REWR_CONV EL_APPEND_EQN)) >> simp[]) >>
   qexists_tac `EL (j - LENGTH pseudos) (srcpre ++ obs::srcpost)` >>
   conj_tac >- metis_tac[MEM_EL] >>
-  conj_tac >- metis_tac[] >>
+  conj_tac >- metis_tac[static_abort_terminal_opcode_def] >>
   gen_tac >> strip_tac >>
   `?k. k < LENGTH (srcpre ++ obs::srcpost) /\
        x = EL k (srcpre ++ obs::srcpost)` by metis_tac[MEM_EL] >>
@@ -339,10 +339,10 @@ Theorem inv_source_prefix_suffix_order:
   ALL_DISTINCT (srcpre ++ obs::srcpost) /\
   PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
   fn' = dft_fn fn /\ EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
-  EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) consumed /\
+  EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) consumed /\
   inv_memory_observation obs.inst_opcode /\
   static_abort_at bb (LENGTH pseudos + LENGTH srcpre) ==>
-  ?w. MEM w (obs::later) /\ MEM w.inst_opcode [SSTORE; TSTORE; LOG] /\
+  ?w. MEM w (obs::later) /\ static_abort_terminal_opcode w.inst_opcode /\
     (!x. id_before (obs::later) x w ==> ~is_terminator x.inst_opcode /\
       ~MEM x.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2])
 Proof
@@ -430,14 +430,14 @@ Theorem inv_missing_write_target_abort:
   ALL_DISTINCT (srcpre ++ obs::srcpost) /\
   PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
   fn' = dft_fn fn /\ EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
-  EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) consumed /\
+  EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) consumed /\
   inv_memory_observation obs.inst_opcode /\
   (?w. MEM w (FILTER (\i. ~MEM i consumed) srcpre) /\
-       MEM w.inst_opcode [SSTORE; TSTORE; LOG]) ==>
+       static_abort_terminal_opcode w.inst_opcode) ==>
   static_abort_at bb' (LENGTH pseudos + LENGTH consumed)
 Proof
   strip_tac >>
-  `?w. MEM w (obs::later) /\ MEM w.inst_opcode [SSTORE; TSTORE; LOG] /\
+  `?w. MEM w (obs::later) /\ static_abort_terminal_opcode w.inst_opcode /\
     (!x. id_before (obs::later) x w ==> ~is_terminator x.inst_opcode /\
       ~MEM x.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2])` by
     metis_tac[inv_missing_write_suffix_order] >>
@@ -474,13 +474,13 @@ Theorem inv_source_prefix_target_abort:
   ALL_DISTINCT (srcpre ++ obs::srcpost) /\
   PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
   fn' = dft_fn fn /\ EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
-  EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) consumed /\
+  EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) consumed /\
   inv_memory_observation obs.inst_opcode /\
   static_abort_at bb (LENGTH pseudos + LENGTH srcpre) ==>
   static_abort_at bb' (LENGTH pseudos + LENGTH consumed)
 Proof
   strip_tac >>
-  `?w. MEM w (obs::later) /\ MEM w.inst_opcode [SSTORE; TSTORE; LOG] /\
+  `?w. MEM w (obs::later) /\ static_abort_terminal_opcode w.inst_opcode /\
     (!x. id_before (obs::later) x w ==> ~is_terminator x.inst_opcode /\
       ~MEM x.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2])` by
     metis_tac[inv_source_prefix_suffix_order] >>

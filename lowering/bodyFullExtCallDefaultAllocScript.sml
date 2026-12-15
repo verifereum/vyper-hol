@@ -14,6 +14,7 @@ Theorem extcall_default_alloc_cut:
   n < dimword (:256) /\ sa.cs_next_var <= sm.cs_next_var /\
   sa.cs_next_id <= sm.cs_next_id /\
   (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x) /\
   storage_trace_domain cx st0 ee.storage_trace /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
      vv_post H ctx func cenv cx e es sa sm s0 ee tv vv s /\
@@ -89,6 +90,13 @@ Proof
      qpat_assum `u with <| vs_vars := _; vs_allocas := _;
                            vs_alloca_next := _; vs_inst_idx := _ |> = s`
        (SUBST1_TAC o SYM) >> fs[]) >>
+  `u.vs_labels = s.vs_labels` by
+    (qpat_assum `u with <| vs_vars := _; vs_allocas := _;
+                           vs_alloca_next := _; vs_inst_idx := _ |> = s`
+       (SUBST1_TAC o SYM) >> simp[]) >>
+  `EVERY (\op. eval_operand op u = eval_operand op s) (vv_refs vv)` by
+    (simp[listTheory.EVERY_MEM] >> Cases >> simp[eval_operand_def] >>
+     rpt strip_tac >> res_tac >> simp[]) >>
   `stmt_state_rel (storage_trace_horizon ee.storage_trace)
                   ctx func cenv cx ee u` by
     (qpat_assum `!K. stmt_state_rel K ctx func cenv cx ee s ==>

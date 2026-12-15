@@ -313,6 +313,16 @@ fun sha_memory_success_frame_tac source_value g = (
          simp[precompile_input_def])))
 ) g;
 
+Theorem sha_expr_accesses[local]:
+  expr_accesses mods (Builtin ann Sha256 [e]) = RiskyAcc::expr_accesses mods e
+Proof
+  simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+    vyperSubscriptOverlapTheory.accesses_expr_def,
+    vyperSubscriptOverlapTheory.risky_builtin_def,
+    vyperSubscriptOverlapTheory.reached_functions_def,
+    vyperTypeCallGraphTheory.int_calls_expr_def]
+QED
+
 fun sha_success_post_tac build_post g = (
   rewrite_tac[gas_outcome_full_mods_def] >> qexists `[F]` >>
   disj2_tac >> disj1_tac >>
@@ -352,15 +362,30 @@ fun sha_success_post_tac build_post g = (
       (ACCEPT_TAC o MATCH_MP
         bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o
         CONJUNCT1 o REWRITE_RULE [loweringPostsTheory.vv_post_def])) >>
+  `ctor_immutable_kept lo [] cenv cx s tn1
+     (t with vs_inst_idx := s.vs_inst_idx+LENGTH (emitted_insts sm sn)) tf` by
+    (qpat_assum `ctor_immutable_kept lo [] cenv cx s tn1 t tf` mp_tac >>
+     simp_tac (srw_ss()) [ctor_immutable_kept_def]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0
+     (t with vs_inst_idx := s.vs_inst_idx+LENGTH (emitted_insts sm sn)) tf` by
+    (qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 s tn1`
+       (fn child =>
+          qpat_assum `ctor_immutable_kept lo [] cenv cx s tn1 (t with vs_inst_idx := _) tf`
+            (ACCEPT_TAC o REWRITE_RULE [listTheory.APPEND_NIL] o
+             MATCH_MP ctor_immutable_kept_append o CONJ child))) >>
+  `ctor_immutable_kept lo
+       (expr_accesses cenv.ce_modules (Builtin (BaseT (BytesT (Fixed 32))) Sha256 [e]))
+       cenv cx s0 tn0 (t with vs_inst_idx := s.vs_inst_idx+LENGTH (emitted_insts sm sn)) tf` by
+    (irule ctor_immutable_kept_accesses_mono >>
+     qexists_tac `expr_accesses cenv.ce_modules e` >> simp[sha_expr_accesses]) >>
   simp[vyperASTTheory.expr_type_def, exprSimMemDefsTheory.vv_store_bound_stack_word,
     compileEnvTheory.is_word_type_def, bodyPtrDefsTheory.ptr_vv_ok_def,
     bodyPtrDefsTheory.ptr_val_ok_def, contextTheory.vv_location_def,
     loweringPostsTheory.post_value_type_def, exprSimVVFrameTheory.vv_post_inst_idx,
     ghost_inv_at_inst_idx, vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
-  qpat_assum `s.vs_inst_idx = LENGTH sm.cs_current_insts` (fn idx =>
-    qpat_assum `alloca_history func
-      (t with vs_inst_idx := s.vs_inst_idx+LENGTH (emitted_insts sm sn))`
-      (ACCEPT_TAC o REWRITE_RULE [idx]))
+  qpat_assum `s.vs_inst_idx = LENGTH sm.cs_current_insts`
+    (fn idx => RULE_ASSUM_TAC (REWRITE_RULE [idx])) >>
+  asm_rewrite_tac []
 ) g;
 
 Theorem sha_vv_sim_full:

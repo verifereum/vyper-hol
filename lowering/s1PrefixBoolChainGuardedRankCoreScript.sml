@@ -207,58 +207,58 @@ val stmt_ports =
 val same_step = ``
   !cx h. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
            EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-             (vyperTypeCallGraph$int_calls_expr h)) /\
-         ~(?ann nid args dr. h = Call ann (IntCall nid) args dr) /\
+             (vyperTypeCallGraph$int_calls_expr_when T h)) /\
+         ~(?ann nid args dr abstract. h = Call ann (IntCall abstract nid) args dr) /\
     (!a. expr_size a < expr_size h /\
         (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_expr a)) ==> body_expr_prefix_ok cx a) ==>
+            (vyperTypeCallGraph$int_calls_expr_when T a)) ==> body_expr_prefix_ok cx a) ==>
     body_expr_prefix_ok cx h``;
 
 val selected_step = ``
-  !rank cx ann src name es dr.
+  !rank cx ann src name es dr abstract.
     LENGTH (remcode cx) <= rank /\
     (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
       EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-        (vyperTypeCallGraph$int_calls_expr (Call ann (IntCall (src,name)) es dr))) /\
-    (!a. expr_size a < expr_size (Call ann (IntCall (src,name)) es dr) /\
+        (vyperTypeCallGraph$int_calls_expr_when T (Call ann (IntCall abstract (src,name)) es dr))) /\
+    (!a. expr_size a < expr_size (Call ann (IntCall abstract (src,name)) es dr) /\
        (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
          EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-           (vyperTypeCallGraph$int_calls_expr a)) ==>
+           (vyperTypeCallGraph$int_calls_expr_when T a)) ==>
        body_expr_prefix_ok cx a) /\
     (!c a. LENGTH (remcode c) < rank /\
        (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_expr a)) ==> body_expr_prefix_ok c a) /\
+            (vyperTypeCallGraph$int_calls_expr_when T a)) ==> body_expr_prefix_ok c a) /\
     (!c ys. LENGTH (remcode c) < rank /\
        (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_stmts ys) /\
+            (vyperTypeCallGraph$int_calls_stmts_when T ys) /\
           stmts_loop_calls_ok [(NONE,ts)] ys) ==>
        body_stmts_prefix_ok c ys) ==>
-    body_expr_prefix_ok cx (Call ann (IntCall (src,name)) es dr)``;
+    body_expr_prefix_ok cx (Call ann (IntCall abstract (src,name)) es dr)``;
 
 Theorem ranked_expr_step[local]:
   ^same_step ==> ^selected_step ==>
   ((!c a. LENGTH (remcode c) < rank /\
        (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_expr a)) ==> body_expr_prefix_ok c a) /\
+            (vyperTypeCallGraph$int_calls_expr_when T a)) ==> body_expr_prefix_ok c a) /\
    (!c ys. LENGTH (remcode c) < rank /\
       (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
          EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-           (vyperTypeCallGraph$int_calls_stmts ys) /\
+           (vyperTypeCallGraph$int_calls_stmts_when T ys) /\
          stmts_loop_calls_ok [(NONE,ts)] ys) ==>
       body_stmts_prefix_ok c ys)) ==>
   !cx h. LENGTH (remcode cx) <= rank /\
     (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
        EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-         (vyperTypeCallGraph$int_calls_expr h)) ==> body_expr_prefix_ok cx h
+         (vyperTypeCallGraph$int_calls_expr_when T h)) ==> body_expr_prefix_ok cx h
 Proof
   disch_then (mk_asm "same_step") >> disch_then (mk_asm "selected_step") >>
   strip_tac >> rpt strip_tac >> completeInduct_on `expr_size h` >>
   rpt strip_tac >>
-  Cases_on `?ann nid args dr. h = Call ann (IntCall nid) args dr`
+  Cases_on `?ann nid args dr abstract. h = Call ann (IntCall abstract nid) args dr`
   >- (gvs[] >> PairCases_on `nid` >>
       asm "selected_step" irule >>
       conj_tac
@@ -284,21 +284,21 @@ val stmt_ind = evaluate_ind |> Q.SPECL [
   `\cx s. LENGTH (remcode cx) <= rank /\ ^checked_source cx /\
           (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
                 EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-                  (vyperTypeCallGraph$int_calls_stmt s) /\
+                  (vyperTypeCallGraph$int_calls_stmt_when T s) /\
                 stmt_loop_calls_ok [(NONE,ts)] s) ==> body_stmt_prefix_ok cx s`,
   `\cx ss. LENGTH (remcode cx) <= rank /\ ^checked_source cx /\
            (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-                   (vyperTypeCallGraph$int_calls_stmts ss) /\
+                   (vyperTypeCallGraph$int_calls_stmts_when T ss) /\
                  stmts_loop_calls_ok [(NONE,ts)] ss) ==> body_stmts_prefix_ok cx ss`,
   `\cx it. LENGTH (remcode cx) <= rank /\ ^checked_source cx /\
        (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
          EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-           (vyperTypeCallGraph$int_calls_iterator it)) ==> body_iterator_prefix_ok cx it`,
+           (vyperTypeCallGraph$int_calls_iterator_when T it)) ==> body_iterator_prefix_ok cx it`,
   `\cx ty nm ss cur vs. LENGTH (remcode cx) <= rank /\ ^checked_source cx /\
                     (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
                           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-                            (vyperTypeCallGraph$int_calls_stmts ss) /\
+                            (vyperTypeCallGraph$int_calls_stmts_when T ss) /\
                           stmts_loop_calls_ok [(NONE,ts)] ss) /\
                     (vs = [] \/ ?st. FST (for_index_in_bounds cx cur (PRE (LENGTH vs)) st) = INL T) ==>
                     body_for_prefix_ok cx ty nm ss vs`,
@@ -307,19 +307,19 @@ val stmt_ind = evaluate_ind |> Q.SPECL [
   `\cx t. LENGTH (remcode cx) <= rank /\ ^checked_source cx /\
        (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
          EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-           (vyperTypeCallGraph$int_calls_target t)) ==> body_base_target_prefix_ok cx t`,
+           (vyperTypeCallGraph$int_calls_target_when T t)) ==> body_base_target_prefix_ok cx t`,
   `\cx t. LENGTH (remcode cx) <= rank /\ ^checked_source cx /\
        (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
          EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-           (vyperTypeCallGraph$int_calls_target t)) ==> body_base_target_prefix_ok cx t`,
+           (vyperTypeCallGraph$int_calls_target_when T t)) ==> body_base_target_prefix_ok cx t`,
   `\cx g v. LENGTH (remcode cx) <= rank /\ ^checked_source cx /\
        (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
          EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-           (vyperTypeCallGraph$int_calls_atarget g)) ==> body_tuple_target_prefix_ok cx g v`,
+           (vyperTypeCallGraph$int_calls_atarget_when T g)) ==> body_tuple_target_prefix_ok cx g v`,
   `\cx gs vs. LENGTH (remcode cx) <= rank /\ ^checked_source cx /\
        (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
          EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-           (vyperTypeCallGraph$int_calls_atargets gs)) ==> body_tuple_targets_prefix_ok cx gs vs`]
+           (vyperTypeCallGraph$int_calls_atargets_when T gs)) ==> body_tuple_targets_prefix_ok cx gs vs`]
   |> CONV_RULE (DEPTH_CONV BETA_CONV)
   |> REWRITE_RULE [GSYM CONJ_ASSOC];
 
@@ -385,11 +385,11 @@ Theorem ranked_stmt_step[local]:
   (!cx h. LENGTH (remcode cx) <= rank /\
        (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_expr h)) ==> body_expr_prefix_ok cx h) ==>
+            (vyperTypeCallGraph$int_calls_expr_when T h)) ==> body_expr_prefix_ok cx h) ==>
   !cx ss. LENGTH (remcode cx) <= rank /\
     (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
        EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-         (vyperTypeCallGraph$int_calls_stmts ss) /\
+         (vyperTypeCallGraph$int_calls_stmts_when T ss) /\
        stmts_loop_calls_ok [(NONE,tops)] ss) ==> body_stmts_prefix_ok cx ss
 Proof
   disch_then (mk_asm "stmt_ports") >> strip_tac >>
@@ -471,11 +471,11 @@ Theorem bool_chain_guarded_rank_core:
     (!cx h. LENGTH (remcode cx) <= rank /\
        (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_expr h)) ==> body_expr_prefix_ok cx h) /\
+            (vyperTypeCallGraph$int_calls_expr_when T h)) ==> body_expr_prefix_ok cx h) /\
     (!cx ss. LENGTH (remcode cx) <= rank /\
        (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-            (vyperTypeCallGraph$int_calls_stmts ss) /\
+            (vyperTypeCallGraph$int_calls_stmts_when T ss) /\
           stmts_loop_calls_ok [(NONE,tops)] ss) ==>
        body_stmts_prefix_ok cx ss)
 Proof

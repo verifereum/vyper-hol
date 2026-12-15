@@ -107,10 +107,13 @@ Proof
 QED
 
 Theorem concretize_positions_reachable_list[local]:
-  !xs. MAP (reachable_inst fn lbl) (MAP (concretize_inst_with_positions p) xs) =
-  MAP (concretize_inst_with_positions p) (MAP (reachable_inst fn lbl) xs)
+  !xs. MAP (reachable_inst fn lbl)
+    (FILTER (\i. i.inst_opcode <> NOP) (MAP (concretize_inst_with_positions p) xs)) =
+  FILTER (\i. i.inst_opcode <> NOP)
+    (MAP (concretize_inst_with_positions p) (MAP (reachable_inst fn lbl) xs))
 Proof
-  Induct >> simp[concretize_positions_reachable_inst]
+  Induct >> simp[concretize_positions_reachable_inst, reachable_inst_fields] >>
+  gen_tac >> IF_CASES_TAC >> simp[]
 QED
 
 Theorem concretize_positions_reachable_fn:

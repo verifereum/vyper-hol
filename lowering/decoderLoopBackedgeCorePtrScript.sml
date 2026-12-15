@@ -5,6 +5,7 @@ Ancestors decoderNavigationPtr fragGasOriginPtr fragGasSeqPtr fragGasSeqMem frag
   entryDispatchPtr typedCopyArrayPtr ptrSafeRun ptrDiscipline
   codegenRel emitHelperProps contextCodegenRel exprLoweringProps
   venomExecSemantics venomState venomInst finite_map pred_set words list arithmetic
+  decodeAbortDefs[qualified]
 
 Theorem decoder_index_backedge_ptr_core_uniform_origin_frame:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -195,8 +196,8 @@ Proof
        decode_stop g u fn st)` by
     (rpt strip_tac >>
      `decode_abort_prefix_at bb st` by
-       gvs[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
-     drule fragExecMemTheory.decode_abort_prefix_requires_assert >> strip_tac >>
+       metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
+     drule decodeAbortDefsTheory.decode_abort_prefix_requires_assert >> strip_tac >>
      qpat_x_assum `MEM _ (DROP _ _)` mp_tac >> simp[rich_listTheory.DROP_APPEND2] >>
      strip_tac >> drule rich_listTheory.MEM_DROP_IMP >> strip_tac >>
      qpat_assum `EVERY _ (abi_decode_backedge_insts _ _ _ _ _)`

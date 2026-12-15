@@ -37,16 +37,18 @@ Theorem break_stmt_full_ok:
   !cx. body_stmt_full_ok_mods mods exps cx Break
 Proof
   rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >>
+  drule_then (fn eq => ONCE_REWRITE_TAC [GSYM eq])
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   irule compile_loop_jump_frag_full_action_mods >> simp[]
 QED
 
 Theorem continue_stmt_full_ok:
   !cx. body_stmt_full_ok_mods mods exps cx Continue
 Proof
-  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
-     bodyFullPostsModsTheory.stmt_frag_full_mods_widened,
-     gas_shadow_stmt_def] >>
-  irule compile_loop_jump_frag_full_action >> simp[]
+  rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def] >>
+  drule_then (fn eq => ONCE_REWRITE_TAC [GSYM eq])
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+  irule compile_loop_jump_frag_full_action_mods >> simp[]
 QED
 
 Theorem raise_bare_stmt_full_ok:
@@ -56,6 +58,8 @@ Proof
      gasShadowTheory.gas_shadow_stmt_def,
      gasShadowTheory.gas_shadow_raise_reason_def,
      bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  drule_then (fn eq => ONCE_REWRITE_TAC [GSYM eq])
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   irule bodyFullExitActionsTheory.compile_raise_frag_full_action >> simp[]
 QED
 
@@ -115,6 +119,8 @@ Proof
     (match_mp_tac (Q.INST [`reason` |-> `ak`, `support_tops` |-> `main_module mods`]
        assert_condition_source_pre_mods) >>
      simp[]) >>
+  drule_then (fn eq => ONCE_REWRITE_TAC [GSYM eq])
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   irule compile_assert_frag_full_mods >> simp[] >>
   qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE
@@ -147,6 +153,8 @@ Proof
   rpt gen_tac >> strip_tac >>
   rw[body_stmt_full_ok_mods_def, gas_shadow_stmt_def] >>
   drule_all_then assume_tac expr_stmt_source_pre_mods >>
+  drule_then (fn eq => ONCE_REWRITE_TAC [GSYM eq])
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   irule (REWRITE_RULE [gas_shadow_stmt_def] compile_expr_stmt_frag_mods) >>
   qpat_x_assum `body_expr_full_ok_mods _ _ _ _`
     (strip_assume_tac o ONCE_REWRITE_RULE [body_expr_full_ok_mods_def]) >>
@@ -185,6 +193,8 @@ Proof
   `MEM func ctx.ctx_functions ==>
     !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (strip_tac >> metis_tac[body_inv_no_phi_mods]) >>
+  drule_then (fn eq => ONCE_REWRITE_TAC [GSYM eq])
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   irule compile_if_stmt_frag_full >>
   simp[stmts_env_cs_mono, GSYM bodyFullPostsModsTheory.expr_sim_full_mods_widened] >>
   rpt conj_tac
@@ -223,6 +233,7 @@ Proof
      rewrite_tac[int_calls_stmt_def] >>
      pure_once_rewrite_tac[GSYM listTheory.APPEND_ASSOC] >>
      metis_tac[call_evaluation_safe_append_left, call_evaluation_safe_append_right]) >>
+  drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   Cases_on `b` >> simp[GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
   first_x_assum irule >>
   gvs[stmts_exprs_ok_thm, stmt_exprs_ok_def, supported_stmt_def, type_stmt_def,
@@ -252,13 +263,17 @@ Proof
   gvs[supported_stmt_def, type_stmt_def, AllCaseEqs(), int_calls_stmt_def,
       supported_stmt_expr_exists_def, vyperSubscriptOverlapTheory.accesses_stmt_def] >>
   rename1 `type_stmt env ret_ty s = SOME env1` >>
+  drule_then (fn eq => ONCE_REWRITE_TAC [GSYM eq])
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   irule (REWRITE_RULE [GSYM bodyFullPostsModsTheory.stmt_frag_full_mods_widened, MAP]
                       stmt_frag_full_cons_env) >>
   rpt conj_tac
   >~ [`ctx_has_dalloca ctx /\ MEM func ctx.ctx_functions ==> _`]
   >- (strip_tac >> metis_tac[body_inv_no_phi_mods])
-  >~ [`stmt_frag_full_mods _ _ _ _ _ (stmt_env _ _ _ _) _ _ _`]
-  >- (qpat_assum `body_stmt_full_ok_mods _ _ _ _`
+  >~ [`stmt_frag_full_mods _ _ _ _ _ _ (stmt_env _ _ _ _) _ _ _`]
+  >- (drule_then (fn eq => ONCE_REWRITE_TAC [eq])
+        bodyInvCodePropsTheory.contract_inv_cenv_modules >>
+      qpat_assum `body_stmt_full_ok_mods _ _ _ _`
         (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmt_full_ok_mods_def]) >>
       metis_tac[call_evaluation_safe_append_left]) >>
   rpt strip_tac >> rename1 `stmt_env cenv lctx ret_ty s sa = (c,sm)` >>
@@ -293,6 +308,8 @@ Proof
     fs[same_frame_def, compile_env_component_equality] >>
   `unallocated_bare_global_root c env1 = unallocated_bare_global_root cenv env` by
     (simp[FUN_EQ_THM] >> Cases >> simp[unallocated_bare_global_root_def]) >>
+  qpat_assum `contract_inv mods exps ctx c cx`
+    (fn th => ONCE_REWRITE_TAC [MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules th]) >>
   qpat_x_assum `!st t. _ ==> body_stmts_full_ok_mods _ _ _ _`
     (drule_then (irule o REWRITE_RULE [bodyFullPredsModsTheory.body_stmts_full_ok_mods_def])) >>
   simp[] >> rpt conj_tac

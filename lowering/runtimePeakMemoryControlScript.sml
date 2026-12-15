@@ -102,5 +102,6 @@ Theorem dalloca_windows_stmt_array:
 Proof
   strip_tac >> simp[Once compile_stmt_def] >>
   windows_tac [dalloca_windows_declare_local, dalloca_windows_emit_local_alloca,
-               dalloca_windows_iter_elem_copy, dalloca_windows_jmp_if_live]
+               dalloca_windows_iter_elem_copy, dalloca_windows_store_memory,
+               dalloca_windows_jmp_if_live]
 QED

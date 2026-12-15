@@ -208,48 +208,19 @@ Proof
        operand_outcomes_update, eval_operands_outcomes_update]
 QED
 
-Triviality pure_decode_run_overwrite_outcomes:
-  !xs s os. pure_decode_run xs s ==> pure_decode_run xs (s with vs_outcomes := os)
-Proof
-  Induct >> simp[decodeAbortDefsTheory.pure_decode_run_def] >>
-  rpt gen_tac >> strip_tac
-  >- fs[decodeAbortDefsTheory.decode_fault_at_def] >>
-  `~MEM h.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]` by
-    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def] >>
-  `step_inst_base h (s with vs_outcomes := os) = OK (s' with vs_outcomes := os)` by
-    simp[step_inst_base_outcomes_update, map_result_state_def] >>
-  disj2_tac >> simp[] >>
-  qpat_x_assum `!s os. _` (drule_then (qspec_then `os` mp_tac)) >>
-  simp[venom_state_fupdcanon]
-QED
-
-Triviality pure_decode_run_outcomes_update:
-  pure_decode_run xs (s with vs_outcomes := os) <=> pure_decode_run xs s
-Proof
-  eq_tac >- (
-    qspecl_then [`xs`, `s with vs_outcomes := os`, `s.vs_outcomes`] mp_tac
-      pure_decode_run_overwrite_outcomes >> simp[]) >>
-  metis_tac[pure_decode_run_overwrite_outcomes]
-QED
-
 Triviality decode_abort_prefix_overwrite_outcomes:
   decode_abort_prefix_at bb s ==> decode_abort_prefix_at bb (s with vs_outcomes := os)
 Proof
-  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def, pure_decode_run_outcomes_update] >>
-  IF_CASES_TAC >> simp[] >>
   strip_tac >>
-  qabbrev_tac `inst = EL s.vs_inst_idx bb.bb_instructions` >>
-  `~MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]` by
-    fs[] >>
-  `step_inst_base inst (s with vs_outcomes := os) = OK (s' with vs_outcomes := os)` by
-    simp[step_inst_base_outcomes_update, map_result_state_def] >>
-  qexistsl_tac [`m`, `s' with vs_outcomes := os`, `out`] >> simp[] >>
-  gen_tac >>
-  `pure_decode_run (TAKE (m - s.vs_inst_idx) (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
-    ((update_var out v s' with vs_inst_idx := SUC s.vs_inst_idx) with vs_outcomes := os)` by
-    (irule pure_decode_run_overwrite_outcomes >> simp[]) >>
-  fs[update_var_def, venom_state_fupdcanon]
+  mp_tac (BETA_RULE (Q.INST [`move` |-> `\s. s with vs_outcomes := os`]
+    decodeAbortDefsTheory.decode_abort_prefix_at_state_map)) >>
+  impl_tac
+  >- (simp[decodeAbortDefsTheory.decode_fault_at_def, update_var_def, venom_state_fupdcanon] >>
+      rpt gen_tac >> strip_tac >>
+      `~MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]` by
+        fs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def] >>
+      simp[step_inst_base_outcomes_update, map_result_state_def]) >>
+  disch_then (qspecl_then [`bb`, `s`] mp_tac) >> simp[]
 QED
 
 Theorem decode_abort_prefix_outcomes_update:
@@ -259,6 +230,12 @@ Proof
     mp_tac (Q.INST [`s` |-> `s with vs_outcomes := os`,
       `os` |-> `s.vs_outcomes`] decode_abort_prefix_overwrite_outcomes) >> simp[]) >>
   metis_tac[decode_abort_prefix_overwrite_outcomes]
+QED
+
+Theorem decode_read_at_outcomes_update:
+  decode_read_at fn inst (s with vs_outcomes := os) <=> decode_read_at fn inst s
+Proof
+  simp[decodeAbortDefsTheory.decode_read_at_def, decode_abort_prefix_outcomes_update]
 QED
 
 Theorem decode_stop_outcomes_update:

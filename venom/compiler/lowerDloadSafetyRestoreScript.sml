@@ -93,8 +93,7 @@ Proof
     (rpt strip_tac >>
      `!i. i.inst_opcode = DALLOCA ==>
         ~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
-        ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT /\
-        i.inst_opcode <> NOP` by
+        ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by
        simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      metis_tac[ptr_discipline_upto_nonwindow, allocas_below_fmp_def,
@@ -108,8 +107,7 @@ Proof
   `~retpc_var fn v` by metis_tac[ld_unique_dalloca_not_retpc] >>
   `MEM v (fn_ir_vars fn)` by metis_tac[ld_inst_output_ir, MEM_FILTER, MEM] >>
   `taint_ok fn tn inst s` by (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-      inst.inst_opcode <> NOP` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
        simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      metis_tac[ptr_discipline_upto_nonwindow]) >>

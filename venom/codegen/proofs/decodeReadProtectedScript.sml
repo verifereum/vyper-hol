@@ -15,7 +15,8 @@ QED
 Theorem decode_block_length[local]:
   !bbs. MEM bb bbs ==> LENGTH bb.bb_instructions <= LENGTH (fn_insts_blocks bbs)
 Proof
-  Induct >> simp[fn_insts_blocks_def] >> rpt strip_tac >> gvs[] >> decide_tac
+  simp[venomWfPropsTheory.fn_insts_blocks_flat] >> rpt strip_tac >>
+  irule decode_flat_length >> simp[MEM_MAP] >> metis_tac[]
 QED
 
 Theorem decode_remaining_budget[local]:
@@ -188,17 +189,9 @@ Proof
     fs[body_plan_inv_reloc_def] >>
   `get_instruction bb k = SOME inst` by gvs[decode_read_at_def] >>
   drule_all (SRULE [cost_le_def] (Q.INST [`d` |-> `LENGTH bb.bb_instructions - k`,
-    `q` |-> `NONE`] body_decode_read_empty_revert_reloc)) >>
+    `q` |-> `NONE`] body_decode_read_revert_requests_reloc)) >>
   disch_then (qspec_then `fuel` (qx_choosel_then [`post`, `n`, `out'`] strip_assume_tac)) >>
-  drule_all decode_read_exec_block >>
-  disch_then (qspecl_then [`fuel`, `unit.cu_context`] (qx_choose_then `post'` strip_assume_tac)) >>
-  `post' = post` by fs[] >>
-  qpat_x_assum `post' = post` SUBST_ALL_TAC >>
   `a.as_requests = u.vs_requests` by (drule static_abort_frame_cut >> simp[]) >>
-  `post.vs_requests = u.vs_requests` by
-    (qpat_assum `post = revert_state _`
-       (fn th => mp_tac (AP_TERM ``venom_state_vs_requests`` th)) >>
-     simp[revert_state_def,set_returndata_def]) >>
   qexistsl_tac [`post`,`n`,`out'`] >> simp[block_rest_def] >>
   simp[sym_decode_abort_def] >> qexistsl_tac [`0`,`a`,`ss`] >>
   simp[asm_steps_def,sym_steps_mode_def,sym_steps_def,sym_steps_own_def] >>

@@ -252,6 +252,12 @@
             "node_id": 18,
             "src": "37:1:0",
             "value": 1,
+            "type": {
+              "bits": 256,
+              "is_signed": false,
+              "name": "uint256",
+              "typeclass": "integer"
+            },
             "folded_value": {
               "ast_type": "Int",
               "col_offset": 21,
@@ -267,12 +273,6 @@
                 "name": "uint256",
                 "typeclass": "integer"
               }
-            },
-            "type": {
-              "bits": 256,
-              "is_signed": false,
-              "name": "uint256",
-              "typeclass": "integer"
             }
           },
           "src": "31:8:0",
@@ -327,7 +327,7 @@
     }
   },
   "imports": [],
-  "compiler_pin": "577d2534356903076bb79b5b15ebd4d772994693",
+  "compiler_pin": "a620900cf87844f8b8169cad635c121d6843c751",
   "decimal_numeric_oracle": 1,
   "compiled_bytecode_sha256": "0d0725046878423b762ce2f8e0284ab0ef9a92ce18c38b42a0d304e249490dd4"
 }

@@ -1,6 +1,8 @@
 (* Read bounded raw safety from the actual correlated LowerDload point. *)
 Theory gasFocusLowerDloadRawPointSafety
 Ancestors
+  ptrSafeRun[qualified]
+  decodeStopReach[qualified]
   o1SafeUpto lowerDloadTargetHeadroom contextActiveInstProps
   lowerDloadConfiguredOrigins lowerDloadReachability lowerDloadPtrStatic
   lowerDloadReturnAlignment lowerDloadExpansionEndpoint lowerDloadForwardingCoverage
@@ -139,8 +141,7 @@ Proof
 QED
 
 Theorem ld_focus_pure_decode_raw[local]:
-  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
-   (i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [])) /\
+  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) /\
   t.vs_alloca_next < 2 ** 254 /\ w2n t.vs_initial_fmp <= w2n t.vs_fmp ==>
   raw_mem_ok C fn i t
 Proof
@@ -176,7 +177,7 @@ Proof
   `gas_cut n vs s` by fs[gas_cut_def] >>
   drule ld_sync_source >> strip_tac >>
   `MEM fn C.ctx_functions /\ raw_reachable vs C fn inst s` by
-    metis_tac[frame_reachable_functions_member, ld_frame_reachable_raw] >>
+    metis_tac[ptrSafeRunTheory.frame_reachable_functions_member, ld_frame_reachable_raw] >>
   `f.lf_fn = fn` by (drule ld_sync_active >> simp[]) >>
   `ir_supply_covers_fn f.lf_supply fn` by metis_tac[] >>
   `ALL_DISTINCT (MAP (\g. g.lf_fn) (f::fs))` by
@@ -219,7 +220,7 @@ Proof
         metis_tac[lowerDloadSafetyAmbientTheory.ld_sync_ambient_headroom] >>
       Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
       >- (`decode_read_at (ld_image f) inst t` by
-            (simp[decodeAbortDefsTheory.decode_read_at_def] >> metis_tac[]) >>
+            metis_tac[decodeAbortDefsTheory.decode_read_at_lookup] >>
           simp[raw_mem_ok_def, inst_mem_ok_in_fn_def, dalloca_no_wrap_def]) >>
       irule ld_focus_pure_decode_raw >> simp[] >> metis_tac[]) >>
   drule_all concretizeLayoutCutSafeTheory.ptr_discipline_upto_at >> strip_tac >>
@@ -277,7 +278,7 @@ Proof
      >- (conj_tac >- (irule (BETA_RULE ld_forward_current_raw) >> metis_tac[]) >>
          fs[]) >>
      gvs[] >>
-     drule_all_then assume_tac lowerDloadRawCoverageTheory.ld_pure_decode_head >>
+     drule_all_then (assume_tac o CONJUNCT1) decodeStopReachTheory.decode_suffix_pure_head >>
      irule ld_focus_pure_decode_raw >> simp[]) >>
   pure_rewrite_tac[dload_headroom_ok_def, GSYM ctx_has_dalloca_def] >>
   fs[raw_mem_ok_def]

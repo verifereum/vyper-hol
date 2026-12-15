@@ -84,15 +84,18 @@ Proof
   `lookup_block lbl f.fn_blocks = SOME (HD f.fn_blocks)` by
     (Cases_on `f.fn_blocks` >> gvs[lookup_block_def, FIND_def, INDEX_FIND_def]) >>
   `lookup_block lbl at.po_fn.fn_blocks = SOME
-    (block_map_transform (concretize_inst_with_positions (lp f)) (HD f.fn_blocks))` by
+    (clear_nops_block (block_map_transform
+      (concretize_inst_with_positions (lp f)) (HD f.fn_blocks)))` by
     (simp[concretize_positions_blocks, lookup_block_map,
           concretize_positions_block_label] >> metis_tac[]) >>
   qpat_x_assum `enters_block _ _ _` mp_tac >>
   simp[enters_block_def] >> strip_tac >> gvs[] >>
   `EVERY (\i. i.inst_opcode <> PHI)
-    (block_map_transform (concretize_inst_with_positions (lp f)) (HD f.fn_blocks)).bb_instructions` by
-    (fs[first_block_no_phi_def, block_map_transform_def, EVERY_MAP, EVERY_MEM] >>
-     simp[MEM_MAP] >> metis_tac[concretize_positions_phi]) >>
+    (clear_nops_block (block_map_transform
+      (concretize_inst_with_positions (lp f)) (HD f.fn_blocks))).bb_instructions` by
+    (fs[first_block_no_phi_def, clear_nops_block_def, block_map_transform_def,
+        EVERY_FILTER, EVERY_MAP, EVERY_MEM, concretize_positions_phi] >>
+     simp[MEM_FILTER, MEM_MAP] >> metis_tac[concretize_positions_phi]) >>
   gvs[eval_phis_no_phis, no_phis_phi_prefix_length_zero, ptr_observe_def] >>
   qpat_x_assum `at = _` SUBST1_TAC >> simp[]
 QED
@@ -132,9 +135,16 @@ Proof
     metis_tac[ptr_ledger_alignment_cursor] >>
   `lookup_block (HD f.fn_blocks).bb_label g.fn_blocks = SOME bbt` by metis_tac[] >>
   simp[ptr_paired_cursor_def] >>
-  qexistsl_tac [`HD f.fn_blocks`, `indices`] >> simp[] >>
-  Cases_on `f.fn_blocks` >> gvs[lookup_block_def, FIND_def, INDEX_FIND_def] >>
-  Cases_on `h.bb_instructions` >> gvs[]
+  qexistsl_tac [`HD f.fn_blocks`,`indices`] >> simp[] >>
+  conj_tac
+  >- (Cases_on `f.fn_blocks` >> gvs[lookup_block_def, FIND_def, INDEX_FIND_def]) >>
+  rpt strip_tac >> irule ptr_paired_covered_gap >>
+  conj_tac
+  >- (fs[fn_inst_wf_def, EVERY_MEM, fn_insts_def, fn_insts_blocks_def,
+         MEM_FLAT, MEM_MAP] >> metis_tac[]) >>
+  qexistsl_tac [`indices`,`0`,`lp f`,`bbt.bb_instructions`] >>
+  simp[] >> rpt strip_tac >> first_x_assum irule >>
+  Cases_on `f.fn_blocks` >> gvs[fn_insts_def, fn_insts_blocks_def]
 QED
 
 
@@ -206,7 +216,7 @@ Theorem ptr_paired_root_normalized:
       [] FEMPTY [] (FEMPTY |+ (0,0))
       ([([0],FEMPTY |+ (0,f),ptr_birth_lift 0 a.po_state.vs_allocas,
         [],FEMPTY,[],FEMPTY |+ (0,0))] ++ snapshots) [] [] /\
-    (ptr_gap_scan bb n a).po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
+    (ptr_gap_scan bb n a).po_inst.inst_opcode <> NOP /\
     at.po_inst = concretize_inst_with_positions (lp f)
       (ptr_gap_scan bb n a).po_inst /\
     (ptr_gap_scan bb n a).po_prov = a.po_prov /\

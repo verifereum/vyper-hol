@@ -1,6 +1,6 @@
 Theory decodeReadFrame
 Ancestors
-  decodeReadAlias fnBlockBodyClasses fnBlockBodySteps
+  decodeReadAlias deepInstSim[qualified] fnBlockBodyClasses fnBlockBodySteps
   frameRel contextCodegenRel codegenRel fnPlanLineageInventory unitShapeDefs
   venomInstructionLookup venomState venomInst venomWf decodeAbortDefs
   stackPlanGen stackModel planExec asmSem list finite_map
@@ -45,8 +45,8 @@ Proof
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> ASSIGN /\
     inst.inst_opcode <> JMP /\ inst.inst_opcode <> PHI /\
     inst.inst_opcode <> RETURNDATACOPY` by
-    (qpat_assum `decode_read_at fn inst u` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> simp[decode_read_at_def] >>
+    (drule decodeAbortDefsTheory.decode_read_at_opcode >>
+     POP_ASSUM_LIST (K all_tac) >> simp[] >>
      strip_tac >> simp[is_terminator_def]) >>
   `!j. ~revert_forward_pair bb k j` by
     (simp[revert_forward_pair_def] >> metis_tac[]) >>
@@ -57,13 +57,7 @@ Proof
     (qpat_x_assum `dfg = _` SUBST_ALL_TAC >>
      `!op. MEM op (compute_operands inst) /\ is_var_operand op ==>
        MEM op ps.ps_stack \/ op IN FDOM ps.ps_spilled` by
-       (gen_tac >> disch_tac >>
-        qpat_assum `!op. MEM op (compute_operands inst) /\ is_var_operand op ==> _`
-          (qspec_then `op` mp_tac) >>
-        impl_tac >- first_assum ACCEPT_TAC >>
-        Cases_on `op IN FDOM ps.ps_spilled` >>
-        simp_tac (srw_ss()) [stack_get_depth_is_some, FLOOKUP_DEF] >>
-        simp[]) >>
+       metis_tac[deepInstSimTheory.marked_operand_owned] >>
      `!op. MEM op ps.ps_stack \/ op IN FDOM ps.ps_spilled ==>
        op <> Var out /\ normalize_operand (dfg_build_function fn) [] op <> Var out` by
        (rpt strip_tac >> qpat_assum `!op v. _ ==> ~MEM v _` mp_tac >>

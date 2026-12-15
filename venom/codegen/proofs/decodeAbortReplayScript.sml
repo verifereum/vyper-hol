@@ -4,7 +4,7 @@ Ancestors
   fnBlockBodySteps fnSimSpec blockSimHelpers asmRunBounded asmSem planExec
   venomInstructionLookup venomExecSemantics venomState venomInst codegenRel list rich_list arithmetic
 
-Theorem body_decode_read_empty_revert_reloc:
+Theorem body_decode_read_revert_requests_reloc:
   d = LENGTH bb.bb_instructions - k /\
   vs.vs_inst_idx = k /\ get_instruction bb k = SOME inst /\
   body_plan_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
@@ -13,7 +13,7 @@ Theorem body_decode_read_empty_revert_reloc:
   decode_read_at fn inst vs ==>
   ?post n out.
     exec_block fuel ctx bb vs = Abort Revert_abort post /\
-    post.vs_returndata = [] /\
+    post.vs_returndata = [] /\ post.vs_requests = vs.vs_requests /\
     cost_le (OPTION_MAP (\F. (d + 1) * (LENGTH prog + F unit cpl prog + 8)) q) n /\
     create_safe_prefix lo o2pc prog n ast /\
     asm_steps lo o2pc prog n ast = AsmRevert out /\
@@ -53,6 +53,8 @@ Proof
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
   >- (qpat_assum `source_post = revert_state _` (pure_once_rewrite_tac o single) >>
       simp[revert_state_def, set_returndata_def])
+  >- (qpat_assum `source_post = revert_state _` (pure_once_rewrite_tac o single) >>
+      simp[revert_state_def, set_returndata_def])
   >- (Cases_on `q` >> simp_tac std_ss [optionTheory.OPTION_MAP_DEF, cost_le_def] >>
       `d = SUC (LENGTH (DROP (SUC k) bb.bb_instructions))` by
         (qpat_assum `d = _` (pure_once_rewrite_tac o single) >>
@@ -72,4 +74,25 @@ Proof
   qpat_assum `source_post = revert_state _` (pure_once_rewrite_tac o single) >>
   simp_tac bool_ss [venom_asm_terminal_rel_def, revert_state_def, set_returndata_def,
     update_var_def, venom_state_accfupds]
+QED
+
+Theorem body_decode_read_empty_revert_reloc:
+  d = LENGTH bb.bb_instructions - k /\
+  vs.vs_inst_idx = k /\ get_instruction bb k = SOME inst /\
+  body_plan_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
+    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs ast ra pc_ret rest mem0 /\
+  decode_read_at fn inst vs ==>
+  ?post n out.
+    exec_block fuel ctx bb vs = Abort Revert_abort post /\
+    post.vs_returndata = [] /\
+    cost_le (OPTION_MAP (\F. (d + 1) * (LENGTH prog + F unit cpl prog + 8)) q) n /\
+    create_safe_prefix lo o2pc prog n ast /\
+    asm_steps lo o2pc prog n ast = AsmRevert out /\
+    venom_asm_terminal_rel post out
+Proof
+  strip_tac >> drule_all body_decode_read_revert_requests_reloc >>
+  disch_then (qspecl_then [`q`, `fuel`]
+    (qx_choosel_then [`post`, `n`, `out`] strip_assume_tac)) >>
+  qexistsl_tac [`post`, `n`, `out`] >> asm_rewrite_tac[]
 QED

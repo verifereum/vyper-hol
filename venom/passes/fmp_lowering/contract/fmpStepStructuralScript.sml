@@ -1,6 +1,7 @@
 (* Checked block and entry structure transport for FMP lowering. *)
 Theory fmpStepStructural
 Ancestors
+  o2UnitShapeDefs o2UnitShapeProps
   fmpStepLayout fmpStepReclaim fmpStepRewrite
   fmpStepRewriteSupply fmpStepRewriteOrigin fmpStepRestrictionClosure
   fmpLowerDefs fmpLowerProps venomExecProofs venomWf venomInst o1PassContract
@@ -256,20 +257,29 @@ Proof
   rpt strip_tac >> gvs[inst_wf_def, set_param_index_def]
 QED
 
+Theorem fmp_make_root_layout_shape_ok_at:
+  fmp_make_root_layout ctx fn info runner s =
+    SOME (FmpRootLayout n root pc s') /\ EVERY (inst_shape_ok_at shape) (fn_insts fn) ==>
+  EVERY (inst_shape_ok_at shape) (OPTION_TO_LIST root) /\
+  EVERY (inst_shape_ok_at shape) (OPTION_TO_LIST pc)
+Proof
+  simp[fmp_make_root_layout_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+  drule_all split_fmp_entry_retpc_every >> strip_tac >>
+  fs[callLayoutDefsTheory.OPTION_TO_LIST_def] >>
+  rpt conj_tac >> irule inst_shape_ok_at_from_o1 >>
+  imp_res_tac split_fmp_entry_retpc_opcode >>
+  gvs[mk_inst_def, set_param_index_def, inst_shape_ok_def,
+      is_read0_opcode_def, label_positions_ok_def,
+      stackPlanTypesTheory.is_label_operand_def]
+QED
+
 Theorem fmp_make_root_layout_shape_ok:
   fmp_make_root_layout ctx fn info runner s =
     SOME (FmpRootLayout n root pc s') /\ EVERY inst_shape_ok (fn_insts fn) ==>
   EVERY inst_shape_ok (OPTION_TO_LIST root) /\ EVERY inst_shape_ok (OPTION_TO_LIST pc)
 Proof
-  simp[fmp_make_root_layout_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-  imp_res_tac split_fmp_entry_retpc_opcode >>
-  drule_all split_fmp_entry_retpc_every >>
-  simp[callLayoutDefsTheory.OPTION_TO_LIST_def, set_param_index_def,
-    mk_inst_def, inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def,
-    stackPlanTypesTheory.is_label_operand_def] >>
-  rpt strip_tac >> gvs[inst_shape_ok_def, set_param_index_def,
-    is_read0_opcode_def, label_positions_ok_def,
-    stackPlanTypesTheory.is_label_operand_def]
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_make_root_layout_shape_ok_at))
 QED
 
 Theorem fn_inst_wf_fn_insts:
@@ -303,30 +313,40 @@ Proof
     rpt strip_tac >> first_x_assum irule >> metis_tac[])) >> simp[]
 QED
 
-Theorem fmp_lower_function_inst_shape_ok:
+Theorem fmp_lower_function_inst_shape_ok_at:
   fmp_lower_function ctx s fn = SOME (fn',s') /\
-  EVERY inst_shape_ok (fn_insts fn) ==> EVERY inst_shape_ok (fn_insts fn')
+  EVERY (inst_shape_ok_at shape) (fn_insts fn) ==>
+  EVERY (inst_shape_ok_at shape) (fn_insts fn')
 Proof
   strip_tac >>
   `!labels cfg ends runner t roots t' lbl r.
       fmp_make_entry_roots cfg ends runner t labels = SOME (roots,t') /\
-      FLOOKUP roots lbl = SOME r ==> inst_shape_ok r` by
+      FLOOKUP roots lbl = SOME r ==> inst_shape_ok_at shape r` by
     (Induct >- simp[fmp_make_entry_roots_def, FLOOKUP_EMPTY] >>
      rpt gen_tac >> rename1 `fmp_make_entry_roots _ _ _ _ (head::tail) = _` >>
      simp[fmp_make_entry_roots_def, AllCaseEqs()] >>
      rpt strip_tac >> gvs[FLOOKUP_UPDATE] >> Cases_on `head = lbl`
-     >- gvs[inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def,
-            stackPlanTypesTheory.is_label_operand_def, mk_inst_def] >>
+     >- (gvs[] >> irule inst_shape_ok_at_from_o1 >>
+         simp[inst_shape_ok_def, is_read0_opcode_def, label_positions_ok_def,
+             stackPlanTypesTheory.is_label_operand_def, mk_inst_def]) >>
      gvs[] >> metis_tac[]) >>
   drule fmp_lower_function_every >>
-  disch_then (qspec_then `inst_shape_ok` mp_tac) >>
+  disch_then (qspec_then `inst_shape_ok_at shape` mp_tac) >>
   (impl_tac >- (rpt conj_tac
     >- simp[]
-    >- (rpt strip_tac >> irule fmp_lower_inst_shape_ok >>
+    >- (rpt strip_tac >> irule fmp_lower_inst_shape_ok_at >>
         gvs[EVERY_MEM] >> metis_tac[])
-    >- metis_tac[fmp_emit_restores_shape_ok]
-    >- metis_tac[fmp_make_root_layout_shape_ok] >>
+    >- metis_tac[fmp_emit_restores_shape_ok_at]
+    >- metis_tac[fmp_make_root_layout_shape_ok_at] >>
     rpt strip_tac >> first_x_assum irule >> metis_tac[])) >> simp[]
+QED
+
+Theorem fmp_lower_function_inst_shape_ok:
+  fmp_lower_function ctx s fn = SOME (fn',s') /\
+  EVERY inst_shape_ok (fn_insts fn) ==> EVERY inst_shape_ok (fn_insts fn')
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_function_inst_shape_ok_at))
 QED
 
 Theorem terminal_list_successors_last:

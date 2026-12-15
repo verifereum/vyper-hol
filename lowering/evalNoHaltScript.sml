@@ -596,7 +596,7 @@ Proof
     simp[value_CASE_rator, array_value_CASE_rator, AllCaseEqs(), raise_def] >>
     strip_tac >> gvs[] >> staged_pending_ih) >>
   TRY (rpt strip_tac >>
-    qpat_x_assum `eval_expr cx (Call _ (IntCall _) _ _) _ = _` mp_tac >>
+    qpat_x_assum `eval_expr cx (Call _ (IntCall abstract _) _ _) _ = _` mp_tac >>
     simp_tac std_ss ([Once evaluate_def] @ pending_ss) >>
     rpt strip_tac >>
     TRY staged_pending_ih >>
@@ -632,7 +632,9 @@ Proof
     rule_assum_tac (SIMP_RULE (srw_ss()) []) >>
     first_assum (fn th =>
       if is_forall (concl th) then apply_trace_ih th else NO_TAC)) >>
-  gvs[AllCaseEqs(), recheck_target_indices_nh]
+  gvs[AllCaseEqs(), recheck_target_indices_nh] >>
+  rename1 `(if expr_type arm = ty then conditional_result _ _ else _) _ = _` >>
+  Cases_on `expr_type arm = ty` >> gvs pending_ss
 QED
 
 Theorem eval_stmts_halt_pending_deletions:

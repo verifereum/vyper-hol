@@ -596,7 +596,7 @@ Theorem array_copy_run_declare:
   ?t. run_inst_seq (emitted_insts sa sb) s = OK t /\
     stmt_state_rel H ctx func cenv cx
       (es with scopes :=
-        (sc |+ (id, <|assignable := a; type := tv; value := v; popped := []|>)) :: rest) t /\
+        (sc |+ (id, <|assignable := a; type := tv; value := v|>)) :: rest) t /\
     (t with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory|>) = s /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
     (!b len. b + len <= w2n dw \/ w2n dw + type_memory_size tv <= b ==>
@@ -692,7 +692,7 @@ Theorem array_for_body_entry_run:
       mk_inst j4 ADD [saved_base; Var ov] [ep]] ++ emitted_insts sa sb0) s = OK t /\
     stmt_state_rel H ctx func bc cx
       (es with scopes :=
-        (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>)) :: es.scopes) t /\
+        (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>)) :: es.scopes) t /\
     (t with <|vs_vars := s.vs_vars; vs_memory := s.vs_memory|>) = s /\
     (!x. not_fresh_at sa x /\ x <> ov /\ x <> ep ==>
       lookup_var x t = lookup_var x s) /\
@@ -704,7 +704,7 @@ Theorem array_for_body_entry_run:
       caller.cs_next_id <= ainst.inst_id ==>
       alloca_frame cenv es caller s bc
         (es with scopes :=
-          (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>))
+          (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>))
             :: es.scopes) t)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -765,11 +765,11 @@ QED
 Resume array_for_body_entry_run[entry_frame]:
   `alloca_frame bc (es with scopes := FEMPTY :: es.scopes) caller s1 bc
      (es with scopes :=
-       (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>))
+       (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>))
          :: es.scopes) t` by
     (irule stmtSimDeclComposeTheory.alloca_frame_declare_store >>
      qexistsl_tac [`ainst.inst_id`,
-       `<|assignable := F; type := tv; value := v; popped := []|>`,
+       `<|assignable := F; type := tv; value := v|>`,
        `es with scopes := FEMPTY :: es.scopes`, `id`, `p`, `es.scopes`,
        `s1`, `sa`, `sa`, `FEMPTY`, `dst`, `sz`] >>
      simp[alloca_frame_same] >>
@@ -788,7 +788,7 @@ Resume array_for_body_entry_run[entry_frame]:
      fs[stmt_state_rel_def, venomMemDefsTheory.alloca_inv_def]) >>
   `alloca_frame cenv es caller s1 bc
      (es with scopes :=
-       (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>))
+       (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>))
          :: es.scopes) t` by
     (irule stmtSimDeclComposeTheory.alloca_frame_cenv_pre >>
      qexists_tac `bc` >> simp[GSYM alloca_frame_push_pre] >>
@@ -897,7 +897,7 @@ Theorem array_for_body_entry:
     (!H. valid_horizon cx st0 H es.storage_trace ==>
        stmt_state_rel H ctx func bc cx
          (es with scopes :=
-           (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>)) :: es.scopes) s2) /\
+           (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>)) :: es.scopes) s2) /\
     ret_pc_ok bc st s2 /\ s2.vs_allocas = s.vs_allocas /\
     (!x. not_fresh_at sa x /\ x <> ov /\ x <> ep ==>
       lookup_var x s2 = lookup_var x s) /\
@@ -909,7 +909,7 @@ Theorem array_for_body_entry:
       caller.cs_next_id <= ainst.inst_id ==>
       alloca_frame cenv es caller s bc
         (es with scopes :=
-          (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>))
+          (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>))
             :: es.scopes) s2)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -919,7 +919,7 @@ Proof
   `!H'. valid_horizon cx st0 H' es.storage_trace ==>
      stmt_state_rel H' ctx func bc cx
        (es with scopes :=
-         (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>))
+         (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>))
            :: es.scopes) t` by
     (rpt strip_tac >>
      qpat_x_assum `stmt_state_rel H _ _ cenv _ _ s` kall_tac >>
@@ -936,7 +936,7 @@ Proof
     simp[mk_inst_def] >>
   qspecl_then [`ctx`, `func`, `bc`, `cx`, `st0`,
     `es with scopes :=
-       (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>))
+       (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>))
          :: es.scopes`, `s`, `t`, `sb0`, `bb`, `sb0.cs_current_insts`]
     mp_tac array_body_prefix_continuation >>
   impl_tac >- simp[] >> simp[] >> strip_tac >>
@@ -958,7 +958,7 @@ Theorem push_scope_with_var_zero_exec:
   gas_marked_exec F (ctx,func) (push_scope_with_var id tv v) (es,s) []
     (INL ())
     (es with scopes :=
-      (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>))
+      (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>))
         :: es.scopes) (OK s2)
 Proof
   simp[gas_marked_exec_def, gas_explicit_def, push_scope_with_var_def,
@@ -1072,12 +1072,12 @@ Theorem loop_round_exempt_cert:
   gas_marked_exec memory (ctx,func) (push_scope_with_var id tv v)
     (es,s) [] (INL ())
     (es with scopes :=
-      (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>))
+      (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>))
         :: es.scopes) (OK t) /\
   gas_exempt_cert memory tops (ctx,func)
     (ignore_bind (body : evaluation_state -> unit evaluation_result) (return ()))
     (es with <|scopes :=
-      (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>))
+      (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>))
         :: es.scopes; gas_obs := []|>,t) marks (err,ee) (leaf,finish) /\
   ee.scopes = sc :: rest ==>
   gas_exempt_cert memory tops (ctx,func)
@@ -1176,7 +1176,7 @@ Definition array_entry_ready_def:
   (!H. valid_horizon cx st0 H es.storage_trace ==>
      stmt_state_rel H ctx func bc cx
        (es with scopes :=
-         (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>)) :: es.scopes) s2) /\
+         (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>)) :: es.scopes) s2) /\
   ret_pc_ok bc st s2 /\ s2.vs_allocas = s.vs_allocas /\
   (!x. not_fresh_at sa x /\ x <> ov /\ x <> ep ==>
     lookup_var x s2 = lookup_var x s) /\
@@ -1192,7 +1192,7 @@ Theorem array_entry_inputs_run:
       caller.cs_next_id <= ainst.inst_id ==>
       alloca_frame cenv es caller s bc
         (es with scopes :=
-          (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>))
+          (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>))
             :: es.scopes) s2)
 Proof
   pure_rewrite_tac[array_entry_inputs_def, array_entry_ready_def] >>
@@ -1208,7 +1208,7 @@ Theorem array_round_body_prepare:
     idx saved_base arr_base k stride ov ep j3 j4 bb sb0 /\
   gas_marked_path F ctx func cc 0 (OK s) /\
   ei = es with <|scopes :=
-    (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>))
+    (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>))
       :: es.scopes; gas_obs := []|> /\
   stmt_frag ctx func cx lctx RetQ bc m source ei /\
   m sb0 = (bc',sb1) /\ fn_has_code sb0 sb1 func /\
@@ -1218,7 +1218,7 @@ Theorem array_round_body_prepare:
     gas_marked_exec F (ctx,func) (push_scope_with_var id tv v) (es,cc) []
       (INL ())
       (es with scopes :=
-        (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>))
+        (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>))
           :: es.scopes) (OK s2) /\
     gas_outcome F (cx_tops cx) (ctx,func) cx st0 source (ei,s2)
       (\H. stmt_post H ctx func cx lctx bc bc' sb0 sb1 ei s2)
@@ -1229,7 +1229,7 @@ Theorem array_round_body_prepare:
       caller.cs_next_id <= ainst.inst_id ==>
       alloca_frame cenv es caller s bc
         (es with scopes :=
-          (FEMPTY |+ (id, <|assignable := F; type := tv; value := v; popped := []|>))
+          (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>))
             :: es.scopes) s2)
 Proof
   strip_tac >> drule_all array_entry_inputs_run >> strip_tac >>
@@ -1245,7 +1245,7 @@ Proof
   `!H. valid_horizon cx st0 H es.storage_trace ==>
      stmt_state_rel H ctx func bc cx
        (es with <|scopes := (FEMPTY |+ (id,
-          <|assignable := F; type := tv; value := v; popped := []|>)) :: es.scopes;
+          <|assignable := F; type := tv; value := v|>)) :: es.scopes;
           gas_obs := []|>) s2` by
     (rpt strip_tac >> fs[array_entry_ready_def] >>
      qpat_x_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ bc _ _ s2`
@@ -1653,7 +1653,7 @@ Theorem array_round_prepare:
     not_fresh_at sa x /\ x <> dv /\ x <> ov /\ x <> ep) /\
   (!l. saved_base <> Label l) /\
   entry = es with <|scopes := (FEMPTY |+ (id,
-    <|assignable := F; type := tv; value := EL k vs; popped := []|>)) :: es.scopes;
+    <|assignable := F; type := tv; value := EL k vs|>)) :: es.scopes;
     gas_obs := []|> /\
   stmt_frag ctx func cx (InLoop exit_lbl incr_lbl) RetQ bc
     (stmts_env bc (InLoop exit_lbl incr_lbl) ty stmts) (eval_stmts cx stmts) entry /\
@@ -1672,7 +1672,7 @@ Theorem array_round_prepare:
     gas_marked_exec F (ctx,func) (push_scope_with_var id tv (EL k vs))
       (es,cc) [] (INL ())
       (es with scopes := (FEMPTY |+ (id,
-        <|assignable := F; type := tv; value := EL k vs; popped := []|>)) :: es.scopes)
+        <|assignable := F; type := tv; value := EL k vs|>)) :: es.scopes)
       (OK s2) /\
     gas_outcome F (cx_tops cx) (ctx,func) cx st0 (eval_stmts cx stmts) (entry,s2)
       (\H. stmt_post H ctx func cx (InLoop exit_lbl incr_lbl) bc bc' sb0 sb1
@@ -1710,7 +1710,7 @@ Proof
   drule array_body_compiler_env >> strip_tac >>
   qmatch_asmsub_abbrev_tac `stmt_frag _ _ _ _ _ _ _ _ entry` >>
   `entry = es with <|scopes := (FEMPTY |+ (id,
-    <|assignable := F; type := tv; value := EL k vs; popped := []|>)) :: es.scopes;
+    <|assignable := F; type := tv; value := EL k vs|>)) :: es.scopes;
     gas_obs := []|>` by simp[Abbr `entry`] >>
   qhdtm_x_assum `array_for_code` kall_tac >>
   drule_all array_round_body_prepare >> strip_tac >>
@@ -1776,7 +1776,7 @@ Theorem array_for_round_counted:
   not_fresh_at sb0 idx /\ not_fresh_at sb0 p /\
   (!x. saved_base = Var x ==> not_fresh_at sb0 x) /\ (!l. saved_base <> Label l) /\
   entry = es with <|scopes := (FEMPTY |+ (id,
-    <|assignable := F; type := tv; value := EL k vs; popped := []|>)) :: es.scopes;
+    <|assignable := F; type := tv; value := EL k vs|>)) :: es.scopes;
     gas_obs := []|> /\
   stmt_frag ctx func cx (InLoop exit_lbl incr_lbl) RetQ bc
     (stmts_env bc (InLoop exit_lbl incr_lbl) ty stmts) (eval_stmts cx stmts) entry /\
@@ -2004,11 +2004,11 @@ Theorem array_for_loop_counted:
     stmt_frag ctx func cx (InLoop exit_lbl incr_lbl) RetQ bc
       (stmts_env bc (InLoop exit_lbl incr_lbl) ty stmts) (eval_stmts cx stmts)
       (ei with <|scopes := (FEMPTY |+ (id,
-        <|assignable := F; type := tv; value := EL j vs; popped := []|>)) :: ei.scopes;
+        <|assignable := F; type := tv; value := EL j vs|>)) :: ei.scopes;
         gas_obs := []|>) /\
     (!gs r es2. eval_stmts cx stmts
       (ei with <|scopes := (FEMPTY |+ (id,
-        <|assignable := F; type := tv; value := EL j vs; popped := []|>)) :: ei.scopes;
+        <|assignable := F; type := tv; value := EL j vs|>)) :: ei.scopes;
         gas_obs := gs|>) = (r,es2) ==>
       stmt_res_ok (InLoop exit_lbl incr_lbl) r /\
       ?sc rest. es2.scopes = sc :: rest /\
@@ -2094,7 +2094,7 @@ Resume array_for_loop_counted[round]:
   qpat_assum `!ei j. _` drule_all >> strip_tac >>
   `value_has_type tv (EL j vs) /\ val_wf tv (EL j vs)` by metis_tac[] >>
   qabbrev_tac `entry = ei with <|scopes := (FEMPTY |+ (id,
-    <|assignable := F; type := tv; value := EL j vs; popped := []|>)) :: ei.scopes;
+    <|assignable := F; type := tv; value := EL j vs|>)) :: ei.scopes;
     gas_obs := []|>` >>
   `!gs r es2. eval_stmts cx stmts (entry with gas_obs := gs) = (r,es2) ==>
     stmt_res_ok (InLoop exit_lbl incr_lbl) r /\
@@ -2110,7 +2110,7 @@ Resume array_for_loop_counted[round]:
     val_in_memory tv (EL j vs) (w2n arr_base + j * stride) t.vs_memory /\
     ret_pc_ok bc sb0 t` by metis_tac[] >>
   `entry = ei with <|scopes := (FEMPTY |+ (id,
-    <|assignable := F; type := tv; value := EL j vs; popped := []|>)) :: ei.scopes;
+    <|assignable := F; type := tv; value := EL j vs|>)) :: ei.scopes;
     gas_obs := []|>` by simp[Abbr `entry`] >>
   drule_all array_for_round_counted >> strip_tac >>
   qhdtm_x_assum `gas_outcome` mp_tac >>

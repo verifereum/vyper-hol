@@ -30,19 +30,13 @@ Definition ptr_paired_cursor_def:
       ptr_ledger_block_alignment (local_positions a.po_fn)
         bb.bb_instructions bbt.bb_instructions indices /\
       at.po_state.vs_inst_idx < LENGTH indices /\
-      a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
+      a.po_state.vs_inst_idx <= EL at.po_state.vs_inst_idx indices /\
+      (!k. a.po_state.vs_inst_idx <= k /\
+        k < EL at.po_state.vs_inst_idx indices ==>
+        (EL k bb.bb_instructions).inst_opcode = NOP) /\
       a.po_inst = EL a.po_state.vs_inst_idx bb.bb_instructions /\
       at.po_inst = EL at.po_state.vs_inst_idx bbt.bb_instructions
 End
-
-Theorem ptr_paired_cursor_image:
-  ptr_paired_cursor lp a at ==>
-  a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
-  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst
-Proof
-  simp[ptr_paired_cursor_def, ptr_ledger_block_alignment_def] >>
-  rpt strip_tac >> gvs[LENGTH_COUNT_LIST, EL_MAP]
-QED
 
 Definition ptr_paired_params_def:
   ptr_paired_params positions a at
@@ -200,6 +194,75 @@ Proof
   Cases_on `EL k calls` >> strip_tac >>
   irule ptr_paired_call_retained >>
   goal_assum (drule_at Any) >> gvs[ptr_paired_call_def, EVERY_EL]
+QED
+
+Theorem ptr_paired_callers_push:
+  ptr_paired_callers h ht done H a at saved calls /\
+  LENGTH H = LENGTH h /\ h <> [] /\ LENGTH ht = SUC (LENGTH done) /\
+  LAST H = (tokens,registry,births,PT,TG,saved,entries) /\
+  LAST h = a /\ LAST ht = at /\
+  EVERY (\n. n < LENGTH h) done /\
+  b.po_stack = fr::a.po_stack /\ bt.po_stack = frt::at.po_stack /\
+  ptr_paired_frame fr a /\ ptr_paired_frame frt at /\
+  a.po_inst.inst_opcode = INVOKE /\ at.po_inst.inst_opcode = INVOKE ==>
+  ptr_paired_callers (h ++ [b]) (ht ++ [bt]) (done ++ [LENGTH h - 1])
+    (H ++ [snap]) b bt ((PT,TG)::saved) ((LENGTH h - 1,LENGTH done)::calls)
+Proof
+  strip_tac >>
+  `ptr_paired_callers (h ++ [b]) (ht ++ [bt]) (done ++ [LENGTH h - 1])
+     (H ++ [snap]) a at saved calls` by
+    (irule ptr_paired_callers_retained >> simp[] >> qexistsl_tac [`a`,`at`] >> simp[]) >>
+  fs[ptr_paired_callers_def] >>
+  qx_gen_tac `k` >> Cases_on `k` >> simp[] >- (
+    `LENGTH ht - 1 = LENGTH done /\ H <> [] /\ ht <> []` by
+      (Cases_on `H` >> Cases_on `ht` >> gvs[]) >>
+    `EL (LENGTH h - 1) h = a /\ EL (LENGTH done) ht = at /\
+     EL (LENGTH h - 1) H = (tokens,registry,births,PT,TG,saved,entries)` by
+      (qpat_x_assum `LAST h = a` mp_tac >>
+       qpat_x_assum `LAST ht = at` mp_tac >>
+       qpat_x_assum `LAST H = _` mp_tac >> simp[LAST_EL, PRE_SUB1]) >>
+    `LENGTH h - 1 < LENGTH h /\ LENGTH h - 1 < LENGTH H /\
+     LENGTH done < LENGTH ht` by (Cases_on `h` >> gvs[] >> decide_tac) >>
+    simp[ptr_paired_call_def, ptr_paired_saved_tags_def, EL_APPEND_EQN]) >>
+  simp[]
+QED
+
+Theorem ptr_paired_callers_pop:
+  ptr_paired_callers h ht done H a at saved calls /\ a.po_stack <> [] /\
+  LENGTH H = LENGTH h /\ LENGTH done < LENGTH ht /\
+  EVERY (\n. n < LENGTH h) done /\
+  b.po_stack = TL a.po_stack /\ bt.po_stack = TL at.po_stack ==>
+  ptr_paired_callers (h ++ hs) (ht ++ ts) (done ++ ds)
+    (H ++ snapshots) b bt (TL saved) (TL calls)
+Proof
+  strip_tac >>
+  `ptr_paired_callers (h ++ hs) (ht ++ ts) (done ++ ds)
+     (H ++ snapshots) a at saved calls` by
+    (irule ptr_paired_callers_retained >> simp[] >> metis_tac[]) >>
+  fs[ptr_paired_callers_def] >>
+  Cases_on `calls` >> Cases_on `saved` >>
+  Cases_on `a.po_stack` >> Cases_on `at.po_stack` >> gvs[] >>
+  gen_tac >> strip_tac >>
+  first_x_assum (qspec_then `SUC k` mp_tac) >> simp[]
+QED
+
+Theorem ptr_paired_writes_gap:
+  !ws. ptr_paired_writes lo positions C Ct h ht done H ws /\
+  LENGTH H = LENGTH h /\ EVERY (\n. SUC n < LENGTH h) done ==>
+  ptr_paired_writes lo positions C Ct (h ++ hs) ht done (H ++ snapshots) ws
+Proof
+  rpt gen_tac >> strip_tac >>
+  `EVERY (ptr_paired_write lo positions C Ct (h ++ hs) ht done
+    (H ++ snapshots)) ws` by
+    (drule_all ptr_paired_writes_retained >>
+     disch_then (qspecl_then [`[]`,`snapshots`,`hs`,`[]`] mp_tac) >> simp[]) >>
+  rewrite_tac[ptr_paired_writes_def] >> conj_tac >- simp[] >>
+  conj_tac >- gvs[ptr_paired_writes_def] >>
+  rpt strip_tac >>
+  `SUC (EL j done) < LENGTH h` by gvs[EVERY_EL] >>
+  `EL j done < LENGTH h` by decide_tac >>
+  gvs[EL_APPEND_EQN, ptr_paired_writes_def] >>
+  first_x_assum irule >> simp[]
 QED
 
 (* The optional new ledger entry is local to the departing endpoint. *)

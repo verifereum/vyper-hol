@@ -120,7 +120,8 @@ Theorem slice_builtin_self_vv_full_from_tail:
         ptr_vv_ok cx (BaseT (BytesT (Dynamic n)))
           (Value (BytesV (TAKE k (DROP i code))))
           (LocatedValue (BaseT (BytesT (Dynamic n))) (mk_ptr out LocMemory)) ee HG tm t /\
-        ptr_buf_ok cenv e out HG t /\ ghost_kept_at lo cenv es sa G tn s HG tm)
+        ptr_buf_ok cenv e out HG t /\ ghost_kept_at lo cenv es sa G tn s HG tm /\
+        ctor_immutable_kept lo [] cenv cx s tn t tm)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
          (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))) /\
   (!cenv cx env a n ct addr start len es ee e tops ctx DF lo d shadow_ctx PG func shadow_func ty.
@@ -659,5 +660,20 @@ Proof
         CONJUNCT1 o REWRITE_RULE [loweringPostsTheory.vv_post_def])) >>
   fs[vyperASTTheory.expr_type_def,exprLoweringTheory.lowered_value_type_def,
      contextTheory.mk_ptr_def,contextTheory.vv_location_def,
-     compileEnvTheory.is_bytestring_type_def]
+     compileEnvTheory.is_bytestring_type_def] >>
+  irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >>
+  qexists_tac `expr_accesses cenv.ce_modules start ++ expr_accesses cenv.ce_modules len` >>
+  reverse conj_tac
+  >- (qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules start) cenv cx s0 tn0 t tn1` (fn head =>
+        qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules len) cenv cx t tn1 u tn2` (fn len =>
+          qpat_assum `ctor_immutable_kept lo [] cenv cx u tn2 target tn'` (fn tail =>
+            ACCEPT_TAC (REWRITE_RULE [APPEND_NIL] (MATCH_MP bodyPtrDefsTheory.ctor_immutable_kept_append
+              (CONJ (MATCH_MP bodyPtrDefsTheory.ctor_immutable_kept_append (CONJ head len)) tail))))))) >>
+  simp[NoAsms, vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperSubscriptOverlapTheory.risky_builtin_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def,
+       MEM_nub, MEM_FLAT, MEM_MAP, MAP_APPEND, FLAT_APPEND] >>
+  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
 QED

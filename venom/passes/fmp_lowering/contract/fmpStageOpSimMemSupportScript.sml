@@ -27,65 +27,6 @@ Proof
   drule_all fmpStagePointRangesTheory.fmp_mem_operand_range_point >> simp[]
 QED
 
-Theorem fmp_mem_write_operand_range:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode <> PHI /\ ~in_revert_forward fn s /\
-  mem_write_ops inst = SOME ops /\ ops.iao_ofst = op /\
-  MEM op inst.inst_operands /\ (!v. op = Var v ==> ~retpc_var fn v) /\
-  op_taint tn op = {} /\ eval_operand op s = SOME x /\
-  MEM (w2n x,len) (source_memory_write_ranges inst s) ==>
-  ?y. eval_operand op t = SOME y /\
-    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=eom) \/
-     (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
-       j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
-Proof
-  strip_tac >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
-    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
-     Cases_on `inst.inst_opcode` >>
-     gvs[mem_write_ops_def, decodeAbortDefsTheory.pure_decode_opcode_def,
-         decodeAbortDefsTheory.operand_only_opcode_def]) >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  `wf_function fn` by fs[o1_fn_shape_def] >>
-  `access_ok eom G fn inst s` by metis_tac[] >>
-  drule_all fmpStagePointRangesTheory.fmp_mem_write_operand_range_point >> simp[]
-QED
-
-Theorem fmp_mem_read_operand_range:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
-  inst.inst_opcode <> PHI /\ ~in_revert_forward fn s /\ ~decode_stop G tn fn s /\
-  mem_read_ops inst = SOME ops /\ ops.iao_ofst = op /\
-  MEM op inst.inst_operands /\ (!v. op = Var v ==> ~retpc_var fn v) /\
-  op_taint tn op = {} /\ eval_operand op s = SOME x /\
-  MEM (w2n x,len) (source_memory_read_ranges inst s) ==>
-  ?y. eval_operand op t = SOME y /\
-    (len=0 \/ (w2n x=w2n y /\ w2n x+len<=eom) \/
-     (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
-       j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
-Proof
-  strip_tac >>
-  `~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\ inst.inst_opcode <> NOP` by
-    (Cases_on `inst.inst_opcode` >>
-     gvs[mem_read_ops_def, decodeAbortDefsTheory.pure_decode_opcode_def,
-         decodeAbortDefsTheory.operand_only_opcode_def]) >>
-  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
-    vs C stk PG G tn fn inst s` by
-    (drule decodeStopReachTheory.frame_reachable_until_decode >>
-     strip_tac >> simp[] >>
-     `get_instruction bb s.vs_inst_idx = SOME inst` by
-       (fs[active_inst_def, venomInstTheory.get_instruction_def] >> metis_tac[optionTheory.SOME_11]) >>
-     drule_all decodeStopReachTheory.decode_pure_window >> simp[]) >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  `access_ok eom G fn inst s` by metis_tac[] >>
-  `wf_function fn` by fs[o1_fn_shape_def] >>
-  drule_all fmpStagePointRangesTheory.fmp_mem_read_operand_range_point >> simp[]
-QED
-
 Theorem fmp_mem_clean_read:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\

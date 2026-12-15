@@ -8,7 +8,9 @@ Libs
 (* Declare fixtures relative to this source file so holbuild stages them at
    the same relative path and includes their contents in the cache key. *)
 fun holbuild_extra_deps (_ : string list) = ()
-val () = holbuild_extra_deps ["../tests/fixtures/check_contract"]
+val () = holbuild_extra_deps
+  ["../tests/fixtures/check_contract",
+   "../bytecode/getters-constants/folding/nested_empty.json"]
 
 (* Branch checks for guarded call dispatch; fixture checks below also exercise
    these paths through the contract checker. Deliberately conflicting metadata
@@ -42,10 +44,10 @@ fun check_call label func ret_ty pop_target expected =
 fun check_bool_call label func expected =
   check_call label func ``JT_Named NONE "bool"`` ``NONE : (expr # base_assignment_target) option`` expected;
 fun internal_call nsid name =
-  ``Call (BaseT BoolT) (IntCall (^nsid, ^name)) [^call_arg] NONE``;
+  ``Call (BaseT BoolT) (IntCall F (^nsid, ^name)) [^call_arg] NONE``;
 val override_call_ctx =
-  ``(0, SOME 0, [], [], [], [],
-      [((SOME 0, "compute"), (NONE, "compute"))], [], [], []) :
+  ``(9, SOME 2, [], [], [], [],
+      [((SOME 2, "compute"), (NONE, "compute"))], [], [], []) :
     int # num option # (string # num) list # string list #
     (string # type) list # ((num option # string) # type) list #
     (((num option # string) # (num option # string)) list) #
@@ -56,7 +58,7 @@ val _ = check_call_with override_call_ctx ``JExplicitSource 0``
   "abstract call links to concrete override"
   (call_attr self_name ``"compute"`` ``NONE : string option``)
   ``JT_Named NONE "bool"`` ``NONE : (expr # base_assignment_target) option``
-  (internal_call ``NONE : num option`` ``"compute"``);
+  ``Call (BaseT BoolT) (IntCall T (NONE,"compute")) [^call_arg] NONE``;
 val _ = check_bool_call "interface before builtin"
   (call_name ``"len"`` ``SOME "interface"``) iface_result;
 val _ = app (fn tc => check_bool_call "builtin with negative interface tag"
@@ -179,7 +181,7 @@ val _ = check_call "module struct constructor explicit source"
 val _ = check_call "module function returning struct"
   (call_attr lib_name ``"foo"`` ``NONE : string option``)
   ``JT_Struct NONE "Record"`` ``NONE : (expr # base_assignment_target) option``
-  ``Call (StructT (SOME 9, "Record")) (IntCall (SOME 7, "foo")) [^call_arg] NONE``;
+  ``Call (StructT (SOME 9, "Record")) (IntCall F (SOME 7, "foo")) [^call_arg] NONE``;
 
 (* Abstract functions are compile-time holes. Translation must link calls to
    the concrete override, remove the ellipsis body from executable modules,
@@ -278,7 +280,7 @@ fun constant_default alias =
       "VALUE" NONE NONE NONE JMissingSource (JT_Integer 256 F)``;
 val default_constants =
   ``[JTL_VariableDecl "VALUE" (JT_Integer 256 F) (JTA_Integer 256 F)
-      F F F F (SOME (JE_Int 7 (JT_Integer 256 F)))]``;
+      F F F F (SOME (JE_Int 7 (JT_Integer 256 F))) NONE]``;
 val alias_abstract = default_u256_fn ``["abstract"]`` ``[] : string list``
   (constant_default ``"c1"``);
 val alias_override = default_u256_fn ``["override"]`` ``["base"]``
@@ -369,7 +371,7 @@ val _ = assert_translation "same-named flags from different modules" false
 
 val default_immutable =
   ``JTL_VariableDecl "VALUE" (JT_Integer 256 F) (JTA_Integer 256 F)
-      F T F F NONE``;
+      F T F F NONE NONE``;
 val _ = List.app (fn (label, alias, expected) =>
   assert_translation label expected (abstract_link_ast
     ``[^import_base; ^initialize_base; ^default_immutable;
@@ -443,6 +445,53 @@ QED
 
 val address = ``0w : address``;
 val fixture_dir = "../tests/fixtures/check_contract/";
+
+local
+  open JSONUtil
+  val declaration = [SEL "ast", SEL "body", SUB 0]
+  val array_constant = JSONDecode.decodeFile JSONDecode.raw
+    "../bytecode/getters-constants/folding/nested_empty.json"
+  val base_path = declaration @ [SEL "getter_base"]
+  val base = get (array_constant, base_path)
+  val fields = JSONDecode.decode JSONDecode.rawObject
+    (get (array_constant, declaration))
+  val missing = replace (array_constant, declaration,
+    JSON.OBJECT (List.filter (fn (name, _) => name <> "getter_base") fields))
+  val private = replace (array_constant, declaration @ [SEL "is_public"],
+    JSON.BOOL false)
+  val constants = JSONDecode.decodeFile JSONDecode.raw
+    (fixture_dir ^ "constant_origin.json")
+  val scalar_annotation = get (constants, declaration @ [SEL "annotation"])
+  fun as_scalar ast = replace (ast, declaration @ [SEL "annotation"],
+    scalar_annotation)
+  val function = JSONDecode.decodeFile JSONDecode.raw (fixture_dir ^ "simple.json")
+  fun check expected (label, input) =
+    let
+      val accepted =
+        (ignore (JSONDecode.decode jsonASTLib.annotated_ast input); true)
+        handle JSONDecode.JSONError _ => false
+    in
+      if accepted = expected then ()
+      else raise Fail ("getter_base decoder: " ^ label)
+    end
+in
+  val () = app (check true)
+    [("typed second tree", array_constant),
+     ("annotation-only difference", replace (array_constant, base_path,
+        replace (get (array_constant, declaration @ [SEL "value"]),
+                 [SEL "type"], get (base, [SEL "type"])))),
+     ("private without getter_base", replace (missing,
+        declaration @ [SEL "is_public"], JSON.BOOL false)),
+     ("scalar without getter_base", as_scalar missing),
+     ("ordinary function", function)]
+  val () = app (check false)
+    [("missing getter_base", missing),
+     ("private with getter_base", private),
+     ("scalar with getter_base", as_scalar array_constant),
+     ("different written initializer", replace (array_constant,
+        base_path @ [SEL "elements"], JSON.ARRAY [])),
+     ("function with getter_base", insert (function, declaration, "getter_base", base))]
+end;
 
 (* Generated at VYPER_PIN with vyper -f annotated_ast,layout from the fixture
    root, keeping the builtin IERC20 path relative to ethereum/ercs/. *)
@@ -730,12 +779,28 @@ val _ =
      if String.isSubstring "check_contract returned NONE" message then ()
      else raise Fail message);
 
-fun check_fixture_rejected path =
-  ((check_fixture false path;
+fun check_fixture_rejected_in in_deploy path =
+  ((check_fixture in_deploy path;
     raise Fail ("frontend contract checker accepted " ^ path))
    handle Fail message =>
      if String.isSubstring "check_contract returned NONE" message then ()
      else raise Fail message);
+
+val check_fixture_rejected = check_fixture_rejected_in false;
+
+(* Pinned Vyper accepts these inputs. The checker keeps exact types for
+   non-bytestring defaults, including arrays with wider element strides. *)
+val _ = app (fn (name, accepted) =>
+  let
+    val path = "fitprobe/" ^ name ^ ".json"
+    val check = if accepted then check_fixture else check_fixture_rejected_in
+  in
+    app (fn in_deploy => check in_deploy path) [false, true]
+  end)
+  [("mapkey_name", true), ("eq_name", true), ("extcall_tuple", true),
+   ("custom_error", true), ("default_rv", true), ("default_arg_imm", true),
+   ("array_default", false), ("imm_default40", false),
+   ("const_default40", false)];
 
 (* Both code generators at the pin reject mutating calls in revert reasons.
    The nested calls check traversal through arguments as well as roots. *)
@@ -793,6 +858,22 @@ fun fixture_input path = vyperCheckContractFrontendLib.prepare_check_input
      (fixture_dir ^ path),
    storage_layout = JSONDecode.decodeFile jsonASTLib.storage_layout
      (fixture_dir ^ path)};
+
+local
+  fun expect name matches path = let
+    val verdict = vyperCheckContractLib.check_contract_conv
+      (vyperCheckContractLib.mk_check_contract (fixture_input path))
+  in
+    if matches (rhs (concl verdict))
+    then ignore (save_thm (name, verdict))
+    else raise Fail (name ^ ": unexpected checker verdict")
+  end
+in
+  val () = expect "local_pop_unused_helper_and_folded_key_accepted"
+    optionSyntax.is_some "local_pop_targets.json"
+  val () = expect "local_pop_called_helper_rejected"
+    optionSyntax.is_none "local_pop_targets_called.json"
+end;
 
 (* Vyper reads the denomination from a constant's folded value; the frontend
    substitutes the constant before resolving it, so this one is ether. *)
@@ -928,6 +1009,37 @@ val _ =
      if String.isSubstring "check_contract returned NONE" message then ()
      else raise Fail message);
 
+local
+  val arg = "{\"ast_type\":\"Name\",\"id\":\"arg\"}"
+  val target_receiver = "{\"ast_type\":\"Name\",\"id\":\"xs\"}"
+  val list_receiver = "{\"ast_type\":\"List\",\"elements\":[]}"
+  fun decode method receiver args keywords =
+    JSONDecode.decodeString jsonASTLib.annotated_ast
+      ("{\"ast\":{\"body\":[{\"ast_type\":\"FunctionDef\",\"name\":\"test\",\"decorator_list\":[]," ^
+       "\"args\":{\"ast_type\":\"arguments\",\"args\":[]},\"func_type\":{\"argument_types\":[],\"return_type\":null}," ^
+       "\"body\":[{\"ast_type\":\"Expr\",\"value\":{\"ast_type\":\"Call\",\"func\":{\"ast_type\":\"Attribute\"," ^
+       "\"attr\":\"" ^ method ^ "\",\"type\":{\"name\":\"" ^ method ^ "\",\"typeclass\":\"member_function\"}," ^
+       "\"value\":" ^ receiver ^ "},\"args\":[" ^ args ^ "],\"keywords\":[" ^ keywords ^
+       "]}}]}]}}")
+  fun rejected method receiver (args, keywords) =
+    (decode method receiver args keywords; false) handle JSONDecode.JSONError _ => true
+  fun check (method, constructor) =
+    if not (rejected method list_receiver (arg, "")) then
+      raise Fail ("array member receiver: " ^ method)
+    else if not (null (find_terms (aconv constructor)
+                        (decode method target_receiver arg ""))) andalso
+            List.all (rejected method target_receiver)
+              [("", ""), (arg ^ "," ^ arg, ""),
+               (arg, "{\"arg\":\"value\",\"value\":" ^ arg ^ "}")]
+    then () else raise Fail ("array member arguments: " ^ method)
+in
+  val () =
+    if null (find_terms (aconv ``JS_Expr``) (decode "pop" list_receiver "" ""))
+    then raise Fail "pop on a list should decode as an expression statement"
+    else ()
+  val () = List.app check [("append", ``JS_Append``), ("extend", ``JS_Extend``)]
+end;
+
 (* An ordinary slice keeps the Slice node and folds its closed start and
    length operands. The length determines the result capacity. *)
 val slice_uint_json =
@@ -964,7 +1076,7 @@ val () = if aconv (rhs (concl (bossLib.EVAL
    reentrant, constant and immutable declarations (g37/g38/g39 controls). *)
 Theorem translated_public_variable_getter_flag:
   (case translate_toplevel ni im ec tc nr_default
-     (JTL_VariableDecl name ty ann T imm trans reentrant const_val) of
+     (JTL_VariableDecl name ty ann T imm trans reentrant const_val getter_base) of
      SOME (VariableDecl vis _ _ _ _) => vis
    | _ => Private) =
   Public (nr_default /\ ~reentrant /\ ~imm /\ const_val = NONE)

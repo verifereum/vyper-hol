@@ -99,70 +99,6 @@ Proof
   first_x_assum drule_all >> simp[NoAsms, AC ADD_ASSOC ADD_COMM]
 QED
 
-(* Project a saved owner after the index has preserved its snapshot. *)
-Theorem popped_snapshot_path_in_memory:
-  popped_kept cenv es0 es1 s0 s /\
-  local_region cenv es0.scopes s0 id b sz /\
-  lookup_scopes id es1.scopes = SOME entry /\
-  MEM (prefix,owner) entry.popped /\
-  (!old. lookup_scopes id es0.scopes = SOME old /\
-         MEM (prefix,owner) old.popped ==>
-         snapshot_in old.type b sz (prefix,owner) s0.vs_memory) /\
-  mem_path_offset entry.type prefix = SOME (d,ptv) /\
-  value_has_type ptv owner /\ well_formed_type_value ptv /\
-  evaluate_subscripts ptv owner suffix = INL v /\
-  mem_path_offset ptv suffix = SOME (k,ctv) ==>
-  val_in_memory ctv v (b + d + k) s.vs_memory /\
-  d + k + type_memory_size ctv <= sz
-Proof
-  strip_tac >>
-  `snapshot_in entry.type b sz (prefix,owner) s.vs_memory` by
-    (qpat_x_assum `popped_kept _ _ _ _ _`
-       (mp_tac o REWRITE_RULE [popped_kept_def]) >>
-     disch_then (qspecl_then [`id`,`b`,`sz`,`entry`,`(prefix,owner)`] mp_tac) >>
-     simp[]) >>
-  `d + type_memory_size ptv <= sz /\
-   val_in_memory ptv owner (b + d) s.vs_memory` by
-    (fs[snapshot_in_def] >> gvs[]) >>
-  conj_tac
-  >- (drule_all mem_path_offset_current_value >> simp[ADD_ASSOC]) >>
-  qpat_x_assum `mem_path_offset ptv suffix = SOME (k,ctv)`
-    (strip_assume_tac o MATCH_MP mem_path_offset_sound) >> decide_tac
-QED
-
-Theorem read_popped_snapshot_in_memory:
-  popped_kept cenv es0 es1 s0 s /\
-  local_region cenv es0.scopes s0 id b sz /\
-  lookup_scopes id es1.scopes = SOME entry /\
-  popped_history_typed entry.type entry.popped /\
-  read_popped entry.type path entry.popped = SOME v /\
-  mem_path_offset entry.type path = SOME (k,ctv) /\
-  (!old prefix owner.
-     lookup_scopes id es0.scopes = SOME old /\
-     MEM (prefix,owner) entry.popped /\
-     MEM (prefix,owner) old.popped ==>
-     snapshot_in old.type b sz (prefix,owner) s0.vs_memory) ==>
-  val_in_memory ctv v (b + k) s.vs_memory /\
-  k + type_memory_size ctv <= sz
-Proof
-  strip_tac >>
-  drule read_popped_owner >> strip_tac >> gvs[] >>
-  drule mem_path_offset_append_decompose >> strip_tac >>
-  qpat_assum `mem_path_offset entry.type prefix = SOME _`
-    (mp_then Any strip_assume_tac mem_path_offset_sound) >> gvs[] >>
-  `well_formed_type_value ptv /\ value_has_type ptv owner` by
-    (fs[vyperPlaceInvariantsTheory.popped_history_typed_def] >>
-     res_tac >> gvs[]) >>
-  `!old. lookup_scopes id es0.scopes = SOME old /\
-         MEM (prefix,owner) old.popped ==>
-         snapshot_in old.type b sz (prefix,owner) s0.vs_memory` by
-    (rpt strip_tac >>
-     qpat_x_assum `!old prefix owner. _`
-       (qspecl_then [`old`,`prefix`,`owner`] mp_tac) >> simp[]) >>
-  drule_all popped_snapshot_path_in_memory >>
-  pure_rewrite_tac[ADD_ASSOC] >> disch_then ACCEPT_TAC
-QED
-
 Theorem place_ptr_rel_memory_current_typed:
   !ctx func cenv cx env es s id path entry v w loc ty tv.
     env_consistent env cx es /\ state_well_typed es /\
@@ -295,7 +231,7 @@ Proof
   rpt strip_tac >>
   simp[extend_place_def, place_type_value_def, read_place_def,
        get_scopes_def, bind_def, ignore_bind_def, lift_option_type_def,
-       lift_sum_def, return_def, raise_def, read_memory_path_def,
+       lift_sum_def, return_def, raise_def,
        extend_memory_place_def] >>
   Cases_on `evaluate_subscripts tv v [sb]` >>
   simp[lift_sum_def, bind_def, ignore_bind_def, return_def, raise_def]
@@ -308,7 +244,7 @@ Theorem place_readable_memory_live:
 Proof
   rpt strip_tac >>
   simp[place_readable_def, read_place_def, get_scopes_def, bind_def,
-       lift_option_type_def, lift_sum_def, return_def, read_memory_path_def]
+       lift_option_type_def, lift_sum_def, return_def]
 QED
 
 Theorem extend_place_memory_live:
@@ -322,7 +258,7 @@ Proof
   qpat_x_assum `extend_place _ _ _ _ = _` mp_tac >>
   simp[extend_place_def, place_type_value_def, read_place_def,
        get_scopes_def, bind_def, ignore_bind_def, lift_option_type_def,
-       lift_sum_def, return_def, raise_def, read_memory_path_def,
+       lift_sum_def, return_def, raise_def,
        extend_memory_place_def, AllCaseEqs()] >> strip_tac >>
   Cases_on `subscripts_type entry.type path` >>
   gvs[return_def, raise_def] >>

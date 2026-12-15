@@ -26,7 +26,7 @@ Definition imported_builtin_refs_ok_def:
 End
 
 Definition imported_call_refs_ok_def:
-  imported_call_refs_ok (IntCall id) = (FST id <> NONE \/ SND id <> "__init__") /\
+  imported_call_refs_ok (IntCall _ id) = (FST id <> NONE \/ SND id <> "__init__") /\
   imported_call_refs_ok (ExtCall _ _ (_,args,ret) _) =
     (imported_types_refs_ok args /\ imported_type_refs_ok ret) /\
   imported_call_refs_ok _ = T
@@ -160,7 +160,10 @@ Definition imported_toplevel_refs_ok_def:
      imported_type_refs_ok ret /\ imported_stmts_refs_ok body) /\
   imported_toplevel_refs_ok (VariableDecl _ mut _ ty _) =
     (imported_type_refs_ok ty /\
-     case mut of Constant e => imported_expr_refs_ok e | _ => T) /\
+     case mut of
+     | Constant e gb =>
+         imported_expr_refs_ok e /\ imported_optional_expr_refs_ok gb
+     | _ => T) /\
   imported_toplevel_refs_ok (HashMapDecl _ _ _ key value _) =
     (imported_type_refs_ok key /\ imported_value_type_refs_ok value) /\
   imported_toplevel_refs_ok (StructDecl _ fields) =

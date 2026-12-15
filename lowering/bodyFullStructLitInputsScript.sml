@@ -42,7 +42,7 @@ Proof
   `~is_word_type (expr_type e)` by
     metis_tac[copy_lowered_fits_mods, arg_type_fits_word_type] >>
   `~is_word_type (post_value_type ce e)` by
-    (Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv` >-
+    (Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv` >-
        (gvs[post_value_type_def, vyperASTTheory.expr_type_def] >>
         rw[] >> simp[]) >>
      metis_tac[post_value_type_not_int_call]) >>

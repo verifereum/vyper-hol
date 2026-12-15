@@ -2,19 +2,18 @@
 """Fuzz compile_vyper's bytecode against the pinned Python Vyper compiler.
 
 Generates small random Vyper programs, exports each one as the bytecode
-witness suites do (`vyper -f annotated_ast,layout`, merged by
+witness suites do (the pinned annotated AST/layout export, merged by
 tests/sanitize_check_contract_json.py, and the oracle bytecode from the same
 flags as bytecode/memory_store_witnesses.py), then compiles the
 JSON with the native runner (tools/build_native_json_parity.py) and compares.
 
-Run it with the canonical oracle venv's `vyper` first on PATH (see
+Run it with the canonical oracle venv's Python interpreter (see
 bytecode/README.md). Programs Python Vyper rejects are
 discarded; programs the HOL frontend, check_contract or the compiler rejects
 are coverage gaps, counted separately from divergences, and so are
 mismatches on programs outside supported_program ("outside"). check_contract runs
-through `holbuild run` on bytecode/native/check_programs.sml,
-after the driver brings vyperCheckContractFrontendLib up to date with
-`holbuild build`. Every program that is not a PASS is kept in the output
+through the staged script runner on bytecode/native/check_programs.sml.
+Every program that is not a PASS is kept in the output
 directory with its JSON, oracle, native bytes and verdict. The exit status
 is non-zero if any program is a divergence or a runner error.
 
@@ -38,11 +37,12 @@ import sys
 import tempfile
 
 from bytecode_program import generated_source
+from contract_checker import check_programs
+from pinned_vyper import PinnedVyper
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "bytecode/native/bytecode_parity_json.exe"
 SANITIZER = ROOT / "tests/sanitize_check_contract_json.py"
-CHECKER = ROOT / "bytecode/native/check_programs.sml"
 ORACLE_FLAGS = ["--experimental-codegen", "--evm-version", "prague", "-O", "none",
                 "--disable-bytecode-metadata", "-f", "bytecode,bytecode_runtime"]
 # The hash seeds tried before a mismatch counts as a divergence.
@@ -68,25 +68,21 @@ def run_native(work: Path):
 def checker_rejects(paths):
     """{stem: reason} for the JSON files check_contract rejects, in runtime or
     deploy mode."""
-    listing = paths[0].parent / f"check-{paths[0].stem}.txt"
-    listing.write_text("".join(f"{p}\n" for p in paths))
-    result = subprocess.run(["holbuild", "run", str(CHECKER)], cwd=ROOT, capture_output=True,
-                            stdin=subprocess.DEVNULL, text=True,
-                            env={**os.environ, "CHECK_LIST": str(listing)})
-    listing.unlink()
+    result = check_programs(ROOT, paths)
     lines = [l.split(" ", 1) for l in result.stdout.splitlines() if l.startswith("CHECK")]
-    if len(lines) != len(paths):
+    if result.returncode or len(lines) != len(paths):
         raise SystemExit(f"checker gave {len(lines)} results for {len(paths)} programs:\n"
                          + result.stderr[-2000:])
     return {Path(rest.split(": ", 1)[0]).stem: rest.partition(": ")[2]
             for tag, rest in lines if tag == "CHECKER-REJECT"}
 
 
-def checked_verdict(line, work: Path):
+def checked_verdict(line, work: Path, compiler: PinnedVyper):
     """(name, category, detail) of a runner line, where a mismatch that Vyper
     itself produces under another hash seed is "seed-dependent"."""
     name, category, detail = classify(line)
-    if category == "divergence" and seed_dependent(work / (name + ".vy"), work / "native" / (name + ".hex")):
+    if category == "divergence" and seed_dependent(
+            work / (name + ".vy"), work / "native" / (name + ".hex"), compiler):
         category = "seed-dependent"
     return name, category, detail
 
@@ -95,11 +91,11 @@ def hex_entries(path: Path):
     return dict(line.split("=", 1) for line in path.read_text().split())
 
 
-def seed_dependent(source: Path, native: Path):
+def seed_dependent(source: Path, native: Path, compiler: PinnedVyper):
     """Whether Vyper produces the native bytes under some other hash seed."""
     want = hex_entries(native)
     for seed in OTHER_SEEDS:
-        code = run(["vyper", *ORACLE_FLAGS, str(source.resolve())], seed=seed)
+        code = run(compiler.command(*ORACLE_FLAGS, str(source.resolve())), seed=seed)
         if code.returncode == 0:
             deploy, runtime = code.stdout.split()
             if (deploy.removeprefix("0x"), runtime.removeprefix("0x")) == (want["deploy"], want["runtime"]):
@@ -114,11 +110,11 @@ def vyper_error(stderr):
     return line.removeprefix("vyper.exceptions.")[:100]
 
 
-def export(source: Path):
+def export(source: Path, compiler: PinnedVyper):
     """The witness-suite export of one source, or None if Vyper rejects it."""
     source = source.resolve()  # the sanitizer strips the absolute directory
     stem = source.with_suffix("")
-    raw = run(["vyper", "-f", "annotated_ast,layout", str(source)])
+    raw = run(compiler.annotated_ast_command(source))
     if raw.returncode != 0:
         return [vyper_error(raw.stderr)]
     raw_path = stem.with_suffix(".raw.json")
@@ -128,7 +124,7 @@ def export(source: Path):
     raw_path.unlink()
     if merged.returncode != 0:
         return [merged.stderr.strip()]
-    code = run(["vyper", *ORACLE_FLAGS, str(source)])
+    code = run(compiler.command(*ORACLE_FLAGS, str(source)))
     if code.returncode != 0:
         return [vyper_error(code.stderr)]
     deploy, runtime = code.stdout.split()
@@ -154,19 +150,19 @@ def classify(line):
     return name, "runner-error", detail
 
 
-def verdict(source: Path, work: Path):
+def verdict(source: Path, work: Path, compiler: PinnedVyper):
     """The runner's (category, detail) for one source, or None if Vyper rejects it."""
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     copy = work / source.name
     copy.write_text(source.read_text())
-    if export(copy) is not None:
+    if export(copy, compiler) is not None:
         return None
     lines, _ = run_native(work)
-    return checked_verdict(lines[0], work)[1:] if lines else None
+    return checked_verdict(lines[0], work, compiler)[1:] if lines else None
 
 
-def minimize(source: Path):
+def minimize(source: Path, compiler: PinnedVyper):
     """Delete statements (a line and the block under it) and unwrap if/for/else
     blocks while the program stays a divergence; write <name>.min.vy."""
     work = source.parent / (source.stem + "_minwork")
@@ -175,7 +171,7 @@ def minimize(source: Path):
     def still_diverges(candidate):
         trial = work.parent / (source.stem + "_trial.vy")  # export() uses with_suffix
         trial.write_text("\n".join(candidate) + "\n")
-        v = verdict(trial, work)
+        v = verdict(trial, work, compiler)
         trial.unlink()
         return v is not None and v[0] == "divergence"
     changed = True
@@ -215,25 +211,19 @@ def main():
     args.out = args.out.resolve()  # the checker runs from the repository root
     if not RUNNER.exists():
         raise SystemExit(f"missing {RUNNER}; run tools/build_native_json_parity.py")
-    pin = (ROOT / "VYPER_PIN").read_text().strip()
-    compiler = run(["vyper", "--version"]).stdout.strip()
-    # vyper prints an abbreviated hash, of whatever length git chose.
-    commit = compiler.rpartition("commit.")[2]
-    if len(commit) < 7 or not pin.startswith(commit):
-        raise SystemExit(f"vyper on PATH is {compiler!r}, not VYPER_PIN {pin}")
-    # holbuild run loads the checker's theories as built; stale ones fail to load.
-    subprocess.run(["holbuild", "build", "--skip-checkpoints", "--skip-proof-steps",
-                    "vyperCheckContractFrontendLib"], cwd=ROOT, check=True,
-                   stdin=subprocess.DEVNULL)
+    try:
+        compiler = PinnedVyper.from_current_python(ROOT)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     args.out.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="work-", dir=args.out))  # private to this run
     sources = []
     for i in range(args.count):
         source = work / f"p{args.seed}_{i:05d}.vy"
-        source.write_text(generated_source(f"{args.seed}:{i}"))
+        source.write_text(generated_source(f"{args.seed}:{i}", parity=True))
         sources.append(source)
     with ThreadPoolExecutor(args.jobs) as pool:
-        rejected = dict(zip(sources, pool.map(export, sources)))
+        rejected = dict(zip(sources, pool.map(lambda source: export(source, compiler), sources)))
     counts = Counter()
     vyper_errors = Counter()
     for source, error in rejected.items():
@@ -242,11 +232,10 @@ def main():
             vyper_errors[error[0][:100]] += 1
             source.unlink()
     exported = sorted(work.glob("*.hex"))
-    # One checker process: concurrent `holbuild run`s contend for the project lock.
     unchecked = checker_rejects([p.with_suffix(".json") for p in exported]) if exported else {}
     lines, status = run_native(work)
     with ThreadPoolExecutor(args.jobs) as pool:
-        checked = list(pool.map(lambda l: checked_verdict(l, work), lines))
+        checked = list(pool.map(lambda line: checked_verdict(line, work, compiler), lines))
     verdicts = {name: (category, detail) for name, category, detail in checked}
     for source in exported:  # programs after a runner crash
         verdicts.setdefault(source.stem, ("runner-error", f"no runner verdict (runner exit {status})"))
@@ -267,7 +256,8 @@ def main():
     shutil.rmtree(work)
     if args.minimize and (args.out / "divergence").exists():
         with ThreadPoolExecutor(args.jobs) as pool:
-            list(pool.map(minimize, sorted((args.out / "divergence").glob("*[0-9].vy"))))
+            sources = sorted((args.out / "divergence").glob("*[0-9].vy"))
+            list(pool.map(lambda source: minimize(source, compiler), sources))
     print(json.dumps({"seed": args.seed, "generated": args.count, **counts}, indent=2))
     for error, n in vyper_errors.most_common(5):
         print(f"vyper-reject x{n}: {error}")

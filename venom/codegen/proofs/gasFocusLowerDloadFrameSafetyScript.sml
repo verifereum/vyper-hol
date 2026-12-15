@@ -1,6 +1,7 @@
 (* Correlated source and actual target-frame indices at a bounded cut. *)
 Theory gasFocusLowerDloadFrameSafety
-Ancestors lowerDloadSafetyImmutableWriteCoverage[qualified] lowerDloadPtrJointAlloc[qualified] rich_list[qualified,ignore_grammar] pair[qualified,ignore_grammar]
+Ancestors
+  ptrSafeRun[qualified] lowerDloadSafetyImmutableWriteCoverage[qualified] lowerDloadPtrJointAlloc[qualified] rich_list[qualified,ignore_grammar] pair[qualified,ignore_grammar]
   gasFocusLowerDloadActualEntry gasFocusLowerDloadActualInterior contextActiveInstProps
   gasFocusLowerDloadFrameCallEntry gasFocusLowerDloadIndexedTerminalSafety
   frameReachableAssignAlias o1LowerDloadPtrDiscipline[qualified] decodeAbortDefs[qualified]
@@ -35,7 +36,7 @@ Ancestors lowerDloadSafetyImmutableWriteCoverage[qualified] lowerDloadPtrJointAl
   lowerDloadSafetyTaintWidth lowerDloadSafetyHashLog lowerDloadSafetyImmutableWriteEffects
   lowerDloadSafetyWriteAssembly lowerDloadSafetyValues
   lowerDloadPtrHash[qualified]
-  irSupply venomWf unitShapeDefs unitTransformDefs fmpStepStructural[qualified]
+  irSupply rtaSupplyProofs[qualified] venomWf unitShapeDefs unitTransformDefs fmpStepStructural[qualified]
   gasFocusLowerDloadCutGuards lowerDloadPtrControlInversion lowerDloadPtrBlockEntry
   lowerDloadSafetyKernel lowerDloadPtrRawReachable lowerDloadReturnOrdinary
   lowerDloadSafetyAdvance lowerDloadSafetyLocations lowerDloadSafetyRestore[qualified]
@@ -216,10 +217,9 @@ Proof
   qpat_assum `!fn inst s. raw_reachable vs C fn inst s /\ _ ==> _`
     (drule_all_then strip_assume_tac) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-   inst.inst_opcode <> NOP` by
+   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
-       decodeAbortDefsTheory.operand_only_opcode_def, is_terminator_def] >>
+       decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac
     o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
   `gn = FST (lower_dload_function_supply (Sigma fn.fn_name) fn)` by
@@ -514,8 +514,7 @@ Proof
   namedCases_on `rs1` ["", "r rs2"] >- fs[] >>
   drule ld_sync_source >> strip_tac >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-   inst.inst_opcode <> NOP` by
+   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def] >>
   `taint_ok fn tn inst s` by
@@ -1198,8 +1197,7 @@ Proof
    mem_inv dload_headroom_ok C vs` by
     (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
      `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-      inst.inst_opcode <> NOP` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac
@@ -1537,8 +1535,7 @@ Proof
   `i.inst_outputs = []` by gvs[inst_wf_def] >>
   `taint_ok f tn i s` by
     (`~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT /\
-      i.inst_opcode <> NOP` by
+      ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac
@@ -2268,8 +2265,7 @@ Resume ld_frame_dload_later_rows[clean]:
   rpt strip_tac >>
   `taint_ok f tn i s` by
     (`~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT /\
-      i.inst_opcode <> NOP` by
+      ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac
@@ -2502,27 +2498,6 @@ Proof
   fs[dload_headroom_ok_def] >> decide_tac
 QED
 
-Theorem ld_frame_transport_decode_stop[local]:
-  o1_ctx_shape C /\ frame_reachable vs C cs PG G tn f i s /\
-  decode_stop G tn f s /\ ir_supply_covers_fn q f /\ FDOM G SUBSET fn_pv P f /\
-  dload_boundary_core fl lo fs
-    (set (fn_ir_vars f) DIFF {v | retpc_var f v}) Ws PG PH G H0 tn un0 s t0 cs ds /\
-  dload_control_match q f g s t i emitted n /\
-  dload_prefix_match pfuel C' PH emitted n t0 H0 un0 t H un /\
-  t0.vs_alloca_next < 2 ** 254 ==>
-  decode_stop H un g t
-Proof
-  strip_tac >>
-  `wf_function f` by
-    (drule_all frame_reachable_raw_certificate >> strip_tac >>
-     metis_tac[o1_ctx_shape_function_wf]) >>
-  drule_all lowerDloadPtrJointDispatchTheory.dload_control_decode_supply >> strip_tac >>
-  `FDOM G SUBSET set (fn_ir_vars f)` by metis_tac[fn_pv_ir_vars, SUBSET_TRANS] >>
-  gvs[dload_prefix_zero] >>
-  irule lowerDloadPtrJointDispatchTheory.dload_control_decode_stop >> simp[] >>
-  goal_assum (drule_at (Pat `dload_boundary_core`)) >> metis_tac[]
-QED
-
 val frame_projection_witness = ``\ds PH H un g j t.
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
@@ -2590,7 +2565,7 @@ Proof
   asm_rewrite_tac[] >>
   Cases_on `decode_stop G tn f s`
   >- (disj2_tac >>
-      drule_all (SIMP_RULE bool_ss [EVAL ``2 ** 254 : num``] ld_frame_transport_decode_stop) >>
+      drule_all (SIMP_RULE bool_ss [EVAL ``2 ** 254 : num``] lowerDloadPtrJointDispatchTheory.dload_boundary_transport_decode_stop) >>
       simp[]) >>
   disj1_tac >>
   `access_ok lo H g (EL n emitted) t /\ taint_ok g un (EL n emitted) t`
@@ -2666,7 +2641,7 @@ Resume ld_frame_normal_ptr_rows[below_fmp]:
      strip_tac >> gvs[]) >>
   qpat_assum `dload_prefix_match pfuel C' PH emitted n t0 H0 un0 t H un`
     (mp_then (Pat `dload_prefix_match`) mp_tac lowerDloadPtrJointSafetyTheory.dload_prefix_allocas_below_fmp) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[] >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> asm_simp_tac bool_ss [] >>
   rpt strip_tac >>
   qpat_x_assum `!k. k < n /\ _ ==> k = 0 /\ _` drule_all >>
   strip_tac >> gvs[listTheory.EL]
@@ -2740,8 +2715,7 @@ QED
 Resume ld_frame_normal_ptr_rows[bytes]:
   `access_ok lo G f i s /\ taint_ok f tn i s` by
     (`~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT /\
-      i.inst_opcode <> NOP` by
+      ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac
@@ -2816,8 +2790,7 @@ Resume ld_frame_normal_ptr_rows[early_clean]:
   `fn_ptr_ok P f` by fs[EVERY_MEM] >>
   `taint_ok f tn i s` by
     (`~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT /\
-      i.inst_opcode <> NOP` by
+      ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac
@@ -3329,7 +3302,7 @@ Resume ld_frame_actual_occurrence[next]:
      fs[gas_cut_def]) >>
   `ALL_DISTINCT (fn_labels gn)` by
     (`MEM gn C'.ctx_functions` by
-       metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
+       metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
      qpat_assum `EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions`
        (mp_tac o REWRITE_RULE[EVERY_MEM]) >>
      disch_then (drule_at (Pat `MEM gn _`)) >> simp[]) >>
@@ -3398,7 +3371,7 @@ Resume ld_frame_actual_occurrence[next]:
       >> `~decode_stop G tn fn s` by
            (strip_tac >>
             `decode_stop H un gn t` by
-              (irule ld_frame_transport_decode_stop >>
+              (irule lowerDloadPtrJointDispatchTheory.dload_boundary_transport_decode_stop >>
                goal_assum (drule_at (Pat `dload_boundary_core`)) >>
                goal_assum (drule_at (Pat `dload_prefix_match`)) >>
                qexistsl [`C`, `P`, `inst`, `f.lf_supply`, `vs`] >>
@@ -3425,9 +3398,8 @@ Resume ld_frame_actual_occurrence[dload]:
   qpat_x_assum `gn = ld_image f` SUBST_ALL_TAC >>
   `set (fn_ir_inst_ids fn) = {id | ?i. MEM i (fn_insts fn) /\ i.inst_id = id}` by
     (`fn_ir_inst_ids fn = MAP (\i. i.inst_id) (fn_insts fn)` by
-       (pure_rewrite_tac[fn_ir_inst_ids_def,fn_insts_def] >>
-        qspec_tac (`fn.fn_blocks`,`bs`) >> Induct >>
-        simp[fn_insts_blocks_def,block_ir_inst_ids_def]) >>
+       simp_tac bool_ss [fn_ir_inst_ids_def, fn_insts_def,
+         rtaSupplyProofsTheory.fn_insts_blocks_inst_ids] >>
      simp[EXTENSION,MEM_MAP] >> metis_tac[]) >>
   `r.dr_scratch = FDOM t0.vs_allocas DIFF set (fn_ir_inst_ids fn)` by
     (qpat_x_assum `!k. _ ==> (EL k (r::rs)).dr_scratch = _` (qspec_then `0` mp_tac) >>
@@ -3554,8 +3526,7 @@ Resume ld_frame_actual_occurrence[bytes_frame]:
     (fs[o1_safe_upto_def,o1_ptr_safe_upto_def,ptr_discipline_upto_def] >> (metis_tac[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def])) >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
     (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
-      inst.inst_opcode <> NOP` by
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
        fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
           decodeAbortDefsTheory.operand_only_opcode_def] >>
      drule_all_then strip_assume_tac
@@ -5142,7 +5113,7 @@ QED
 Resume ld_frame_actual_occurrence[singleton_alloca_fresh]:
   `MEM f.lf_fn C.ctx_functions` by
     (qpat_assum `frame_reachable vs C stk PG G tn f.lf_fn inst f.lf_src`
-      (ACCEPT_TAC o CONJUNCT1 o MATCH_MP frameAllocationOwnershipTheory.frame_reachable_functions_member)) >>
+      (ACCEPT_TAC o CONJUNCT1 o MATCH_MP ptrSafeRunTheory.frame_reachable_functions_member)) >>
   `ir_supply_covers_fn f.lf_supply f.lf_fn` by
     (qpat_assum `f.lf_supply = Sigma f.lf_fn.fn_name` SUBST1_TAC >>
      qpat_assum `!fn. MEM fn C.ctx_functions ==> _` (qspec_then `f.lf_fn` mp_tac) >>
@@ -5286,7 +5257,7 @@ Proof
      metis_tac[MEM_EL]) >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by simp[fn_labels_def] >>
   `MEM fn C.ctx_functions` by
-    metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
+    metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   drule ld_sync_active >> simp[] >> strip_tac >>
   `ir_supply_covers_fn f.lf_supply fn` by
     (qpat_assum `f.lf_fn = fn` (fn hf =>
@@ -5400,7 +5371,7 @@ Resume ld_frame_bounded_observations[projection]:
   `ir_supply_covers_fn f.lf_supply fn` by
     (qpat_assum `!fn. MEM fn C.ctx_functions ==> _` (qspec_then `fn` mp_tac) >>
      `MEM fn C.ctx_functions` by
-       metis_tac[frameAllocationOwnershipTheory.frame_reachable_functions_member] >>
+       metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
      simp[] >> metis_tac[]) >>
   drule lowerDloadPtrSupportTheory.frame_reachable_prov_supported >>
   disch_then (qspec_then `P` mp_tac) >>
@@ -5429,24 +5400,17 @@ Theorem ld_frame_decode_tail_taint[local]:
   ^frame_taint_rows D C ti t un
 Proof
   BETA_TAC >> strip_tac >>
-  `active_inst gn ti t ==>
-   decodeAbortDefs$pure_decode_opcode ti.inst_opcode \/ ti.inst_opcode = ASSERT \/
-   (ti.inst_opcode = NOP /\ ti.inst_operands = [] /\ ti.inst_outputs = [])` by
+  `active_inst gn ti t ==> (decodeAbortDefs$pure_decode_opcode ti.inst_opcode \/ ti.inst_opcode = ASSERT)` by
     (strip_tac >>
      `get_instruction bb t.vs_inst_idx = SOME ti` by
        (fs[active_inst_def,get_instruction_def] >> metis_tac[optionTheory.SOME_11]) >>
      drule_all decodeStopReachTheory.decode_pure_window >> simp[]) >>
   conj_tac >> rpt gen_tac >> strip_tac >>
-  qpat_assum `active_inst gn ti t ==> _` (drule_then assume_tac)
-  >- (`step_inst_base ti t = OK u` by metis_tac[step_inst_non_invoke] >>
-      `u = t with vs_vars := u.vs_vars` by
-        metis_tac[decodeAbortBlockTheory.pure_decode_step_fields] >>
-      qpat_assum `u = t with vs_vars := u.vs_vars`
-        (mp_tac o AP_TERM ``\s:venom_state. LENGTH s.vs_requests``) >>
-      simp[] >> decide_tac) >>
-  drule opcodeClassTheory.step_inst_halt_opcodes >>
-  gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
-      decodeAbortDefsTheory.operand_only_opcode_def]
+  qpat_assum `active_inst gn ti t ==> _` (drule_then assume_tac) >>
+  mp_tac (Q.INST [`inst` |-> `ti`, `s` |-> `t`, `ctx` |-> `C`]
+    decodeStopReachTheory.decode_window_no_taint_observations) >>
+  impl_tac >- metis_tac[listTheory.MEM] >>
+  metis_tac[prim_recTheory.LESS_REFL]
 QED
 
 Theorem ld_focus_actual_frame_safety:

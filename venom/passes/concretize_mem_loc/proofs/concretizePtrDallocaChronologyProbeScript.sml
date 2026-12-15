@@ -141,7 +141,18 @@ Proof
   rpt conj_tac >> rpt gen_tac >> strip_tac >> gen_tac >> strip_tac
   >- (simp[ptr_sample_list_def] >> metis_tac[]) >>
   first_x_assum (qspec_then `P` mp_tac) >>
-  (impl_tac >- metis_tac[]) >> strip_tac >>
+  (impl_tac >- metis_tac[]) >> strip_tac
+  >- (conj_asm1_tac
+      >- (qpat_x_assum `!hs x xt snap y snap'.
+            P x xt snap /\ x.po_inst.inst_opcode = NOP /\ _ ==> _` irule >>
+          goal_assum (drule_at Any) >>
+          simp[ptr_snapshot_step_def] >> qexists_tac `h` >> simp[]) >>
+      drule ptr_structural_transcript_erasure >> strip_tac >>
+      drule ptr_structural_trace_target >> strip_tac >>
+      drule ptr_chrono_history_end >> strip_tac >>
+      irule ptr_sample_list_gap >> simp[] >>
+      `EL (LENGTH done) ht = at` by
+        (gvs[ptr_sample_list_def, LAST_EL, PRE_SUB1]) >> simp[]) >>
   (conj_asm1_tac
    >- (qpat_x_assum `!hs x xt snap y yt snap'. _` irule >>
        goal_assum (drule_at Any) >>

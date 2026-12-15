@@ -7,7 +7,7 @@ Ancestors
   vyperTypeCallStackSoundness vyperTypeEvalStoragePreservation
   vyperFiniteStoragePreservation guardMutationTrace
   vyperTypeEvalCaseProofs vyperTypeEvalProofs vyperEvalFrame vyperPlaceFrames pair
-  vyperSubscriptOverlap
+  vyperSubscriptOverlap vyperTypeArgFits
 Libs
   guardSourceSchemaLib
 
@@ -146,7 +146,7 @@ Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   rename1 `eval_stmt cx (Assign (TupleTarget gs) e) st = (res,st')` >>
   qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once type_stmt_def, atarget_accepts_def] >>
+  simp_tac(srw_ss())[Once type_stmt_def] >>
   strip_tac >> BasicProvers.VAR_EQ_TAC >>
   qpat_x_assum `call_evaluation_safe _ (int_calls_stmt _)` mp_tac >>
   pure_rewrite_tac[int_calls_stmt_def] >> strip_tac >>
@@ -186,6 +186,10 @@ Proof
   `value_runtime_typed env (expr_type e) x'` by
     (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
      drule_all read_live_result_success_type >> simp[]) >>
+  qpat_assum `atarget_accepts _ _ _`
+    (qx_choose_then `dest_ty` (map_every assume_tac o CONJUNCTS) o
+       REWRITE_RULE [atarget_accepts_iff]) >>
+  `value_runtime_typed env dest_ty x'` by metis_tac[value_runtime_typed_widens] >>
   `IS_SOME s1.outcomes` by
     (drule (cj 5 eval_outcome_suffix_mutual) >>
      disch_then (mp_tac o MATCH_MP outcome_suffix_modes) >>
@@ -493,7 +497,6 @@ QED
 Finalise finite_prefix_AugAssign
 
 Theorem array_update_after_expr_trace[local]:
-  (!v r t. write v st = (r,t) ==> t.storage_trace = st.storage_trace) /\
   (case (rhs,st) of
      (INL tv,s) =>
        (case read_result cx tv s of
@@ -501,6 +504,7 @@ Theorem array_update_after_expr_trace[local]:
             (do recheck_target_indices cx ancestors; write v od) t
         | (INR err,t) => (INR err,t))
    | (INR err,s) => (INR err,s)) = (res,st') ==>
+  (!v r t. write v st = (r,t) ==> t.storage_trace = st.storage_trace) ==>
   st'.storage_trace = st.storage_trace
 Proof
   Cases_on `rhs` >> simp[] >> strip_tac >>
@@ -516,10 +520,6 @@ Proof
   Cases_on `checked` >> gvs[ignore_bind_def, bind_def] >>
   metis_tac[]
 QED
-
-val array_update_trace = array_update_after_expr_trace
-  |> CONV_RULE (LAND_CONV (REWR_CONV CONJ_COMM))
-  |> REWRITE_RULE [GSYM AND_IMP_INTRO];
 
 fun finite_prefix_array_update statement trace_unchanged =
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
@@ -569,10 +569,10 @@ fun finite_prefix_array_update statement trace_unchanged =
       `st'.storage_trace = st2.storage_trace` by
         (Cases_on `target_argument_rechecks cx bt e`
          >- (asm "update" mp_tac >> asm_rewrite_tac[] >>
-             disch_then (mp_tac o MATCH_MP array_update_trace) >>
+             disch_then (mp_tac o MATCH_MP array_update_after_expr_trace) >>
              metis_tac[trace_unchanged]) >>
          asm "update" mp_tac >> simp[ignore_bind_def, bind_def, return_def] >>
-         disch_then (mp_tac o MATCH_MP (array_update_trace
+         disch_then (mp_tac o MATCH_MP (array_update_after_expr_trace
            |> Q.INST [`ancestors` |-> `[]`]
            |> SIMP_RULE (srw_ss())
              [ignore_bind_def, bind_def, recheck_target_indices_def, return_def])) >>

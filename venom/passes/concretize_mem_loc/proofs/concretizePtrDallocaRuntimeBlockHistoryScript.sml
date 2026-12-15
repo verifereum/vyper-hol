@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaRuntimeBlockHistory
 Ancestors
+  ptrSafeRun[qualified]
   concretizePtrDallocaRuntimeBlock concretizePtrDallocaGhostInterface
   concretizePtrMixedPhi
   concretizePtrPairedPrefix concretizePtrPairedFields concretizePtrStructuralTranscript
@@ -142,7 +143,7 @@ Proof
   `ptr_observation_reachable vs C (EL n0 h)` by
     (drule ptr_chrono_history_reachable >> simp[EVERY_EL] >> metis_tac[]) >>
   `MEM (EL n0 h).po_fn C.ctx_functions` by
-    (fs[ptr_observation_reachable_def] >> metis_tac[frame_reachable_functions_member]) >>
+    (fs[ptr_observation_reachable_def] >> metis_tac[ptrSafeRunTheory.frame_reachable_functions_member]) >>
   `wf_function (EL n0 h).po_fn` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `ptr_paired_alignment R lp positions h ht done H` by fs[ptr_paired_prefix_def] >>
@@ -169,8 +170,8 @@ Proof
         (EL (EL (SUC q) (done ++ [LENGTH h - 1])) h).po_state.vs_current_bb /\
       (EL (SUC n0) h).po_state.vs_prev_bb =
         (EL (EL (SUC q) (done ++ [LENGTH h - 1])) h).po_state.vs_prev_bb` by
-       (drule_then (qspec_then `q` mp_tac) ptr_structural_trace_departure_successor >>
-        simp[]) >>
+       (irule ptr_structural_trace_gap_control >>
+        rpt (goal_assum (drule_at Any)) >> simp[]) >>
      fs[ptr_paired_cursor_def] >> metis_tac[]) >>
   irule (Q.INST [`p` |-> `lp (EL n0 h).po_fn`]
     (SPEC_ALL ptr_dalloca_runtime_chrono_block)) >>

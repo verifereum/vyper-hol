@@ -10,8 +10,8 @@ Ancestors
   exprSimAggregateSource exprSimAggregateLayout gasOutcomeFullStmts
   gasOutcomeFullCompose gasShadowCompileContext exprSimSource
   exprLoweringProps emitHelperProps exprSimHyps exprSimHypsDefs bodySimFull
-  vyperTypeSystem bodyFullPreds stateRelProj vyperStorageTrace
-  bodyFullIfExpReach bodyMemArrayLinkedLayout
+  vyperTypeSystem bodyFullPreds stateRelProj vyperStorageTrace list
+  bodyFullIfExpReach bodyMemArrayLinkedLayout bodyPtrDefs ptrDiscipline
   bodyLiteralWordOperandPre[qualified] exprBodyPreProps[qualified] bodyInvCodeProps[qualified]
   gasOutcomeInitialDomainMods[qualified] gasOutcomeFullMapMods[qualified]
   gasOutcomeFullZeroPrefixMods[qualified] gasOutcomeFullBindMods[qualified]
@@ -280,7 +280,33 @@ Resume make_array_vv_sim_full_conditional[package]:
           compileEnvTheory.is_word_type_def] >> suspend "certificate") >>
   qpat_x_assum `make_array_packaging_ok` mp_tac >>
   rewrite_tac[make_array_packaging_ok_def] >> disch_then drule >>
-  simp[loweringPostsTheory.post_value_type_def,vyperASTTheory.expr_type_def]
+  simp[loweringPostsTheory.post_value_type_def,vyperASTTheory.expr_type_def] >>
+  strip_tac >>
+  simp[NoAsms,contextTheory.vv_location_def,contextTheory.mk_ptr_def] >>
+  `lo <= w2n w` by
+    (qpat_assum `allocas_from lo si` (mp_tac o REWRITE_RULE [allocas_from_def]) >>
+     disch_then drule >> simp[]) >>
+  `lo <= s0.vs_alloca_next` by
+    (`valid_horizon cx st0 (storage_trace_horizon es.storage_trace) es.storage_trace` by
+       fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+     qpat_assum `!H. valid_horizon _ _ _ es.storage_trace ==> stmt_state_rel _ _ _ _ _ _ s0 /\ _`
+       (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
+     (impl_tac >- first_assum ACCEPT_TAC) >>
+     disch_then (ACCEPT_TAC o cj 8 o REWRITE_RULE [ghost_inv_at_def] o CONJUNCT2)) >>
+  `ctor_immutable_kept lo [] cenv cx s0 tn0 sj tnj` by
+    (simp[ctor_immutable_kept_def] >> rpt strip_tac >>
+     `i IN tni.t_mem` by
+       (qpat_assum `tnj.t_mem SUBSET tni.t_mem`
+          (irule o REWRITE_RULE [pred_setTheory.SUBSET_DEF]) >>
+        first_assum ACCEPT_TAC) >>
+     qpat_assum `!i. i IN tni.t_mem <=> _` (mp_tac o Q.SPEC `i`) >>
+     qpat_assum `i IN tni.t_mem` (fn th => simp_tac bool_ss [th]) >>
+     decide_tac) >>
+  irule ctor_immutable_kept_accesses_mono >>
+  qexists_tac `FLAT (MAP (expr_accesses cenv.ce_modules) args)` >>
+  conj_tac >- simp[exprSimAggregateSourceTheory.make_array_arg_accesses] >>
+  irule (SRULE [APPEND] (Q.INST [`as1` |-> `[]`] ctor_immutable_kept_append)) >>
+  qexistsl_tac [`sj`, `tnj`] >> simp[]
 QED
 
 Resume make_array_vv_sim_full_conditional[memory]:

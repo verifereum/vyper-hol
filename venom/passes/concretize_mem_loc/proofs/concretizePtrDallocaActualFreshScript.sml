@@ -17,6 +17,34 @@ Proof
        ptr_core_shared_def, ptr_shared_fields_def]
 QED
 
+Theorem ptr_dalloca_chrono_nop_fmp[local]:
+  !C a b. ptr_chrono_step C a b ==> a.po_inst.inst_opcode = NOP ==>
+    a.po_state.vs_fmp = b.po_state.vs_fmp
+Proof
+  ho_match_mp_tac ptr_chrono_step_ind >> simp[ptr_observe_def] >>
+  rpt strip_tac >> gvs[is_terminator_def, step_inst_non_invoke, step_inst_base_def]
+QED
+
+Theorem ptr_dalloca_chrono_nop_interval_fmp:
+  !hi lo. ptr_chrono_history vs0 C h a /\ lo <= hi /\ hi < LENGTH h /\
+    (!k. lo <= k /\ k < hi ==> (EL k h).po_inst.inst_opcode = NOP) ==>
+    (EL lo h).po_state.vs_fmp = (EL hi h).po_state.vs_fmp
+Proof
+  Induct >> rpt gen_tac >> strip_tac
+  >- (`lo = 0` by decide_tac >> simp[]) >>
+  Cases_on `lo = SUC hi` >- simp[] >>
+  `lo <= hi /\ hi < LENGTH h` by decide_tac >>
+  `ptr_chrono_step C (EL hi h) (EL (SUC hi) h)` by
+    metis_tac[ptr_chrono_history_adjacent] >>
+  `(EL hi h).po_inst.inst_opcode = NOP` by
+    (first_x_assum irule >> decide_tac) >>
+  drule_all ptr_dalloca_chrono_nop_fmp >> strip_tac >>
+  `(EL lo h).po_state.vs_fmp = (EL hi h).po_state.vs_fmp` by
+    (first_x_assum irule >> simp[] >> rpt strip_tac >>
+     first_x_assum irule >> decide_tac) >>
+  metis_tac[]
+QED
+
 Theorem ptr_dalloca_paired_post_fmp:
   ptr_structural_trace R vs0 C Ct h a ht at done tokens registry births PT TG saved entries /\
   ptr_paired_samples positions h ht done H /\ q < LENGTH done ==>
@@ -27,8 +55,9 @@ Proof
   `SUC q < LENGTH ht` by fs[ptr_paired_samples_def, ptr_sample_list_def] >>
   drule_all ptr_paired_samples_history >> strip_tac >>
   drule ptr_dalloca_history_content_fmp >> strip_tac >>
-  drule ptr_structural_trace_departure_successor >>
-  disch_then (qspec_then `q` mp_tac) >> simp[] >> strip_tac >> fs[]
+  drule_all ptr_structural_trace_nop_interval >> strip_tac >>
+  drule ptr_structural_trace_source >> strip_tac >>
+  metis_tac[ptr_dalloca_chrono_nop_interval_fmp]
 QED
 
 Theorem ptr_dalloca_chrono_ordinary_allocas:

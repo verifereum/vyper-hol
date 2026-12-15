@@ -97,9 +97,9 @@ Proof
   strip_tac >> drule expr_body_pre_mods_type_evaluates >> simp[IS_SOME_EXISTS] >> strip_tac >>
   drule_then strip_assume_tac expr_body_pre_mods_runtime_typing >>
   drule_then assume_tac expr_body_pre_mods_inv >>
-  Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
-  >- (gvs[] >> rename1 `IntCall fid` >> PairCases_on `fid` >>
-      `arg_type_fits (lowered_value_type ce (Call ty (IntCall (fid0,fid1)) args drv)) ty` by
+  Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
+  >- (gvs[] >> rename1 `IntCall abstract fid` >> PairCases_on `fid` >>
+      `arg_type_fits (lowered_value_type ce (Call ty (IntCall abstract (fid0,fid1)) args drv)) ty` by
         (drule_all copy_lowered_fits_mods >> simp[expr_type_def]) >>
       fs[Once well_typed_expr_def, expr_type_def] >>
       drule_all expr_sim_inv_mods_return_type >> strip_tac >>

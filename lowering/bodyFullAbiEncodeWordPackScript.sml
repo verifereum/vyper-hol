@@ -63,6 +63,7 @@ Theorem abi_encode_word_pack_origin:
     (!H D. stmt_state_rel (H:(bool # bytes32 # type_value) list # num list) ctx func ce cx ee s /\
       ghost_inv_at D lo ret ce cx ee G tn s ==> ghost_inv_at D lo ret ce cx ee Gt tnt t) /\
     ghost_kept_at lo ce es origin G0 tn0 s0 Gt tnt /\ wb_frame ce es ee origin s0 t /\
+    ctor_immutable_kept lo [] ce cx s tn t tnt /\
     (pure_frame ce func es origin s0 s ==> pure_frame ce func es origin s0 t)
 Proof
   strip_tac >> pure_rewrite_tac [LET_THM] >>
@@ -523,6 +524,7 @@ Resume abi_encode_word_pack_origin[assemble_posts]:
   >- suspend "ghost_window"
   >- suspend "ghost_kept"
   >- suspend "wb_post"
+  >- suspend "ctor_kept"
   >- suspend "pure_post"
 QED
 
@@ -609,6 +611,19 @@ Resume abi_encode_word_pack_origin[pure_post]:
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
   qpat_assum `wb_frame ce es ee origin s0 s`
     (ACCEPT_TAC o cj 1 o MATCH_MP (iffLR wb_frame_def))
+QED
+
+Resume abi_encode_word_pack_origin[ctor_kept]:
+  simp[NoAsms, ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+  conj_tac
+  >- (qpat_assum `!a n. _ ==> mem_bytes_at a n t.vs_memory = _` irule >>
+      decide_tac) >>
+  qpat_assum `tnt.t_mem = _ DIFF _` (fn final =>
+    qpat_assum `tc.t_mem = _ DIFF _` (fn copied =>
+      qpat_assum `tready.t_mem = _ DIFF _` (fn ready =>
+        qpat_assum `!i. i IN ta.t_mem <=> _` (fn allocated =>
+          PURE_REWRITE_TAC [final, copied, ready, pred_setTheory.IN_DIFF, allocated])))) >>
+  rpt strip_tac >> decide_tac
 QED
 
 Resume abi_encode_word_pack_origin[ghost_window]:

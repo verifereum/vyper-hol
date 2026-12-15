@@ -1,6 +1,6 @@
 Theory asmOwnProtectedBoundSplice
 Ancestors
-  asmOwnProtectedBoundTransport asmOwnProtectedSplice asmOwnProtectedSpliceBoundary
+  asmOwnProtectedBoundTransport asmOwnProtectedSplice
   asmOwnProtectedWindow asmOptOwnPruneUnreachable asmOwnSpliceStep asmSpliceWithinOwn
   asmSpliceOwn asmSplice asmSymWithin asmSymPc asmSymSem asmSem asmWf list arithmetic
   asmOwnMarkedChunks asmOwnProtectedWithin asmSymSemWithin finalizerContract
@@ -37,27 +37,6 @@ Proof
   rpt gen_tac >> strip_tac >> first_x_assum drule_all >> strip_tac >> simp[] >>
   mp_tac (Q.INST [`H` |-> `H`] sym_within_ok_gas) >>
   simp[sym_within_ok_def] >> metis_tac[]
-QED
-
-Theorem own_counted_window_straight:
-  pat <> [] /\ LENGTH repl <= 2 /\ LENGTH repl <= 2 * LENGTH pat /\
-  EVERY asm_straight_plain pat /\ EVERY asm_straight_plain repl /\
-  (!env own ss. ss.sym_base.as_pc = LENGTH pre /\ ss.sym_base.as_stack = [] ==>
-     own_window_results pre pat repl post env own ss (LENGTH pat) (LENGTH repl)) ==>
-  own_counted_window pre pat repl post
-Proof
-  strip_tac >> match_mp_tac own_counted_window_plain >> rpt gen_tac >> strip_tac >>
-  `0 < LENGTH pat` by (Cases_on `pat` >> fs[]) >>
-  `own_window_results pre pat repl post env own u (LENGTH pat) (LENGTH repl)` by
-    (qpat_assum `!env own ss. _ ==> _` (qspecl_then [`env`,`own`,`u`] mp_tac) >> simp[]) >>
-  `sym_prefix_all (sym_steps_own (pre ++ pat ++ post) env own)
-    (\i stk. asm_plain_inst i) (\i. F) (pre ++ pat ++ post) (LENGTH pat) u` by
-    (mp_tac (Q.INST [`chunk` |-> `pat`, `ss` |-> `u`] plain_chunk_prefix) >> simp[]) >>
-  `sym_prefix_all (sym_steps_own (pre ++ repl ++ post) env own)
-    (\i stk. asm_plain_inst i) (\i. F) (pre ++ repl ++ post) (LENGTH repl) u` by
-    (mp_tac (Q.INST [`chunk` |-> `repl`, `ss` |-> `u`] plain_chunk_prefix) >> simp[]) >>
-  qexistsl_tac [`LENGTH pat`,`LENGTH repl`] >>
-  fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 fun first_gas_step count =
@@ -100,12 +79,7 @@ Proof
           disch_then ACCEPT_TAC) >>
       simp[asm_own_protected_splice_rel_def] >> decide_tac) >>
   rpt gen_tac >> strip_tac >>
-  `0 < n` by (Cases_on `n` >> fs[sym_steps_own_def, sym_terminal_def]) >>
-  `sym_steps_own (pre ++ pat ++ post) env own d u =
-   sym_steps_own (pre ++ pat ++ post) env own n u` by
-    (qpat_assum `n <= d` (PURE_ONCE_REWRITE_TAC o single o MATCH_MP own_steps_cut) >>
-     qpat_x_assum `sym_terminal (sym_steps_own _ _ _ n u)` mp_tac >>
-     Cases_on `sym_steps_own (pre ++ pat ++ post) env own n u` >> simp[sym_terminal_def]) >>
+  drule_all own_steps_terminal_eq >> strip_tac >>
   `sym_terminal (sym_steps_own (pre ++ pat ++ post) env own d u)` by
     (qpat_assum `sym_steps_own _ _ _ d u = sym_steps_own _ _ _ n u` (PURE_ONCE_REWRITE_TAC o single) >>
      first_assum ACCEPT_TAC) >>
@@ -129,32 +103,19 @@ Triviality protected_splice_outside_gas:
     (asm_own_protected_splice_rel pre pat repl post) u v 1
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `pat <> []` by fs[asm_splice_ok_def] >>
-  SUBGOAL_THEN ``u.sym_base.as_pc < LENGTH (pre:asm_inst list) \/
-     LENGTH pre + LENGTH (pat:asm_inst list) <= u.sym_base.as_pc`` assume_tac
-  >- fs[asm_own_protected_splice_rel_def] >>
-  `v = sym_with_pc (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl)
-                      u.sym_base.as_pc) u /\ v.sym_stack = u.sym_stack` by
-    fs[asm_own_protected_splice_rel_def, sym_with_pc_def] >>
-  `u.sym_base.as_pc < LENGTH (pre ++ pat ++ post) ==>
-   v.sym_base.as_pc < LENGTH (pre ++ repl ++ post) /\
-   EL v.sym_base.as_pc (pre ++ repl ++ post) = EL u.sym_base.as_pc (pre ++ pat ++ post)` by
-    (strip_tac >> qpat_assum `v = sym_with_pc _ _` (PURE_ONCE_REWRITE_TAC o single) >>
-     PURE_REWRITE_TAC[sym_with_pc_def] >> simp_tac (srw_ss()) [] >>
-     mp_tac (Q.INST [`pfx` |-> `pre`, `sfx` |-> `post`, `i` |-> `u.sym_base.as_pc`]
-       (INST_TYPE [alpha |-> ``:asm_inst``] splice_fetch)) >> fs[]) >>
-  match_mp_tac own_gas_chunk_one >> BETA_TAC >> simp[] >>
+  match_mp_tac own_gas_chunk_one >> BETA_TAC >> conj_tac >- decide_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >> conj_tac
+  >- (strip_tac >> drule_all protected_splice_fetch_outside >> simp[]) >>
   conj_tac
   >- (gen_tac >> strip_tac >>
+      `u.sym_base.as_pc < LENGTH pre \/ LENGTH pre + LENGTH pat <= u.sym_base.as_pc` by
+        (fs[asm_own_protected_splice_rel_def] >> metis_tac[]) >>
       mp_tac (Q.INST [`a` |-> `a`, `u` |-> `u`, `v` |-> `v`, `env` |-> `env`,
         `own` |-> `own`] protected_splice_outside_one) >> simp[]) >>
-  Cases_on `u.sym_base.as_pc < LENGTH (pre ++ pat ++ post)`
-  >- (qpat_assum `u.sym_base.as_pc < LENGTH _ ==> _` drule >> strip_tac >>
-      PURE_REWRITE_TAC[sym_steps_own_one, GREATER_EQ, GSYM NOT_LESS] >>
-      pure_asm_rewrite_tac[COND_CLAUSES] >> strip_tac >>
-      qpat_assum `v = sym_with_pc _ _` (PURE_ONCE_REWRITE_TAC o single) >>
-      metis_tac[splice_inst_step_own_terminal, sym_result_rel_terminal]) >>
-  simp[sym_steps_own_one, GREATER_EQ, GSYM NOT_LESS, sym_terminal_def]
+  strip_tac >>
+  drule_all protected_splice_terminal_outside >>
+  disch_then (strip_assume_tac o MATCH_MP sym_result_rel_terminal) >>
+  first_assum ACCEPT_TAC
 QED
 
 Overload gas_protected_program_rel = ``\p q.
@@ -163,28 +124,34 @@ Overload gas_protected_program_rel = ``\p q.
     sym_protected_within (sym_gas_ok H) p env own h k (sym_init start) ==>
     sym_protected_within (sym_gas_ok H) q env own h (c * k) (sym_init start)``
 
+val protected_bounded_run = ``\p (H,env,own,h,start) k.
+  sym_protected_within (sym_gas_ok H) p env own h k (sym_init start)``;
+val protected_bounded_guard = ``\(H:num,env:string |-> word8 list,own:word8 list,h:num,start:asm_state). start.as_pc = 0``;
+
+Theorem gas_protected_scaled[local]:
+  gas_protected_program_rel p q <=>
+    scaled_wf_run_rel ^protected_bounded_guard (\c. 0 < c) ^protected_bounded_run p q
+Proof
+  BETA_TAC >> simp[pairTheory.FORALL_PROD] >> eq_tac >>
+  strip_tac >> strip_tac >> res_tac >> simp[] >>
+  qexists_tac `c` >> simp[] >> metis_tac[]
+QED
+
 Theorem gas_protected_program_refl:
   gas_protected_program_rel p p
 Proof
-  BETA_TAC >> strip_tac >> simp[] >> qexists_tac `1` >> simp[]
+  PURE_REWRITE_TAC [gas_protected_scaled] >>
+  match_mp_tac scaled_wf_run_rel_refl >> simp[]
 QED
 
 Theorem gas_protected_program_trans:
   gas_protected_program_rel p q /\ gas_protected_program_rel q r ==>
   gas_protected_program_rel p r
 Proof
-  BETA_TAC >> strip_tac >> strip_tac >>
-  qpat_assum `asm_static_wf p ==> _` drule >> strip_tac >>
-  qpat_assum `asm_static_wf q ==> _` drule >> strip_tac >> simp[] >>
-  qmatch_asmsub_rename_tac `sym_protected_within _ q _ _ _ (ca * _) _` >>
-  qmatch_asmsub_rename_tac `sym_protected_within _ r _ _ _ (cb * _) _` >>
-  qexists_tac `cb * ca` >> conj_tac >- simp[] >> rpt gen_tac >> strip_tac >>
-  PURE_ONCE_REWRITE_TAC [GSYM MULT_ASSOC] >>
-  qpat_assum `!H env own h k start. _ ==> sym_protected_within _ r _ _ _ _ _`
-    (qspecl_then [`H`,`env`,`own`,`h`,`ca*k`,`start`] mp_tac) >>
-  (impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
-    qpat_assum `!H env own h k start. _ ==> sym_protected_within _ q _ _ _ _ _`
-      (qspecl_then [`H`,`env`,`own`,`h`,`k`,`start`] mp_tac) >> simp[])) >>
+  PURE_REWRITE_TAC [gas_protected_scaled] >> strip_tac >>
+  mp_tac (ISPECL [protected_bounded_guard, ``\(c:num). 0 < c``, protected_bounded_run]
+    scaled_wf_run_rel_trans) >>
+  (impl_tac >- (conj_tac >- simp[] >> conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then ACCEPT_TAC
 QED
 
@@ -195,9 +162,7 @@ Theorem gas_protected_splice_site:
   gas_protected_program_rel (pre ++ pat ++ post) (pre ++ repl ++ post)
 Proof
   strip_tac >> BETA_TAC >> strip_tac >> conj_tac
-  >- (`!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pre ++ repl ++ post))` by
-        (fs[asm_splice_ok_def, asm_label_refs_def] >> metis_tac[]) >>
-      drule_all asm_splice_static_wf >> simp[]) >>
+  >- (drule_all asm_splice_static_wf_src >> simp[]) >>
   qexists_tac `2` >> simp_tac (srw_ss()) [] >> rpt gen_tac >> strip_tac >>
   qpat_assum `asm_static_wf _ ==> own_counted_window _ _ _ _` drule >>
   disch_then assume_tac >>
@@ -228,8 +193,19 @@ Proof
       (irule protected_splice_read_outside >> simp[]) >>
     qexists_tac `stk` >> fs[asm_own_protected_splice_rel_def, sym_with_pc_def])) >>
   disch_then (qspecl_then [`h`,`k`,`sym_init start`,`sym_init start`] mp_tac) >>
-  simp[asm_own_protected_splice_rel_def, sym_with_pc_def, splice_pc_def,
-       sym_init_def, sym_state_labels_in_def, MEM_MAP] >> Cases_on `pre` >> simp[]
+  simp[asm_own_protected_splice_init]
+QED
+
+Theorem gas_protected_plain_splice_site:
+  asm_splice_ok pat repl /\
+  (!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pre ++ pat ++ post))) /\
+  (asm_static_wf (pre ++ pat ++ post) ==> own_plain_window pre pat repl post) ==>
+  gas_protected_program_rel (pre ++ pat ++ post) (pre ++ repl ++ post)
+Proof
+  strip_tac >> match_mp_tac gas_protected_splice_site >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  strip_tac >> match_mp_tac own_counted_window_plain >> simp[]
 QED
 
 Theorem own_counted_window_keep_first:
@@ -249,22 +225,14 @@ Proof
      decide_tac,
      first_assum ACCEPT_TAC,
      first_assum ACCEPT_TAC,
-     rpt strip_tac >>
-     `a.sym_base.as_pc = LENGTH pre + i` by
-       (mp_tac (Q.INST [`p` |-> `pre ++ pat ++ post`, `env` |-> `env`,
-           `own` |-> `own`] own_straight_steps_pc |>
-           Q.SPECL [`i`, `u`, `a`]) >>
-        impl_tac >- (conj_tac >-
-         (qx_gen_tac `j` >> strip_tac >>
-          `SUC j < d` by decide_tac >>
-          qpat_assum `!i. i < d ==> _` (qspec_then `j` mp_tac) >>
-          `j < LENGTH pat` by decide_tac >> simp[EL_APPEND_EQN]) >>
-         first_assum ACCEPT_TAC) >>
-        simp[]) >>
-     `i < LENGTH pat` by decide_tac >>
-     qpat_assum `!i. i < d ==> _`
-       (assume_tac o CONJUNCT1 o C MATCH_MP (ASSUME ``(i:num) < d``) o Q.SPEC `i`) >>
-     fs[EL_APPEND_EQN],
+     rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+     mp_tac (BETA_RULE (Q.INST [`chunk` |-> `pat`, `Mark` |-> `protected_read_op`]
+       own_straight_prefix_unmarked_until)) >>
+     (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+       rpt gen_tac >> strip_tac >>
+       qpat_assum `!i. i < d ==> _` (qspec_then `k` (mp_tac o BETA_RULE)) >>
+       (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >> asm_rewrite_tac[])) >>
+     disch_then ACCEPT_TAC,
      gen_tac >>
      Cases_on `pat` >- fs[] >>
      fs[sym_steps_own_def, EL_APPEND_EQN, arithmeticTheory.ADD_CLAUSES],

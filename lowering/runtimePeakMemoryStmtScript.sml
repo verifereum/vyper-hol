@@ -229,7 +229,7 @@ Theorem peak_replay_call[local]:
   symbolic_frame peak_replay (compile_call cfn ce rt ty target args d)
 Proof
   strip_tac >> Cases_on `target` >>
-  all_tac >~ [`compile_call _ _ _ _ (IntCall _) _ _`] >-
+  all_tac >~ [`compile_call _ _ _ _ (IntCall _ _) _ _`] >-
     (CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
      pure_rewrite_tac[compile_call_def] >>
      peak_frame_tac [peak_replay_intcall_args, oneline as_stack_val_def,
@@ -295,6 +295,8 @@ Proof
      `compile_expr_body cfn bfn tfn ce ty (Builtin t bi args) = bfn ce t ty bi args` by
        simp[FUN_EQ_THM, exprSimHypsDefsTheory.compile_expr_body_builtin_dispatch] >>
      gvs[]) >>
+  all_tac >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _)`] >-
+    (irule symbolic_frame_compile_ifexp_body >> peak_frame_tac []) >>
   CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
   pure_rewrite_tac[compile_expr_body_def] >> peak_frame_tac [peak_replay_call]
 QED
@@ -351,7 +353,7 @@ Proof
   `cs_extends a b /\ cs_extends b c /\ a.cs_next_label <= b.cs_next_label /\
    b.cs_next_label <= c.cs_next_label` by fs[peak_target_emit_step_def] >>
   drule_all peak_added_labels_append >> disch_then SUBST1_TAC >>
-  drule_all peak_added_insts_append >> disch_then SUBST1_TAC >>
+  drule_all compilerInstructionSuffixTheory.added_insts_append >> disch_then SUBST1_TAC >>
   simp[EVERY_APPEND] >>
   imp_res_tac emitHelperPropsTheory.compiler_labels_future_antimono >>
   fs[EVERY_MEM, pred_setTheory.SUBSET_DEF] >> metis_tac[]
@@ -577,6 +579,21 @@ fun peak_stage_step rws =
 
 fun peak_stage_tac rws = rpt (peak_stage_step rws);
 
+Theorem peak_stage_merge_else_edge[local]:
+  !xs ys. peak_expr_stage t {} (merge_else_edge xs ys)
+Proof
+  Induct_on `xs` >> Cases_on `ys` >> simp[merge_else_edge_def] >>
+  peak_stage_tac []
+QED
+
+Theorem peak_stage_merge_then_edge[local]:
+  !vs xs. peak_expr_stage t {} (merge_then_edge vs xs)
+Proof
+  Induct_on `vs` >> Cases_on `xs` >> simp[merge_then_edge_def] >>
+  rpt gen_tac >> rename1 `merge_then_edge (v::vs) (x::xs)` >>
+  Cases_on `v` >> simp[merge_then_edge_def] >> peak_stage_tac []
+QED
+
 Theorem peak_stage_ifexp[local]:
   (!env aty ex. peak_expr_stage {} {} (cfn env aty ex)) /\
   (!env aty ex. peak_expr_stage {} {} (lower_value cfn env aty ex)) /\
@@ -585,8 +602,10 @@ Theorem peak_stage_ifexp[local]:
 Proof
   strip_tac >> CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
   pure_rewrite_tac[compile_expr_body_def] >>
-  simp[LET_THM, GSYM comp_bind_def, SF ETA_ss] >>
-  peak_stage_tac []
+  Cases_on `is_word_type r` >>
+  simp[vyperASTTheory.expr_type_def, LET_THM, GSYM comp_bind_def, SF ETA_ss] >>
+  simp[comp_ignore_bind_def, comp_bind_assoc, fragFuelTheory.comp_bind_return] >>
+  peak_stage_tac [peak_stage_merge_else_edge, peak_stage_merge_then_edge]
 QED
 
 Theorem peak_stage_copy_closed[local]:
@@ -2513,7 +2532,7 @@ QED
 
 (* Declaration scope may update the variable bindings, but must preserve
    the environment policy used to justify the expression callback. *)
-Theorem peak_compile_stmt_policy_mutual[local]:
+Theorem peak_compile_stmt_policy_mutual:
   (!ce ce'. ce'.ce_func_defaults = ce.ce_func_defaults /\
             ce'.ce_ctor_exit_label = ce.ce_ctor_exit_label /\ policy ce ==>
             policy ce') /\

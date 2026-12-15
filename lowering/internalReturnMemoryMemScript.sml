@@ -18,7 +18,7 @@ Ancestors
   externalReturnCopyRecursive exprBodyPreProps vyperTypeEvalCaseProofs
   intCallReturnMem stmtSimReturn intCallResult
   loweringSlice instIdxIndep vyperStorageTrace vyperStatePreservation
-  vyperStorageFootprint
+  vyperStorageFootprint vyperSubscriptOverlap vyperTypeCallGraph finite_map
   ptrSafetyTransport
   fragGasOriginPtrExec fragGasOriginPtr fragGasPathPtr gasPathPtrExec
   fragGasPathMem fragGasPath fragGasSeqMem fragExecMem fragExec
@@ -206,7 +206,8 @@ Theorem return_relayout_suffix_origin_ptr[local]:
     (((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       FST (SND (SND cenv.ce_nonreentrant))) ==>
       tf.t_stor = tn.t_stor /\ tf.t_trans SUBSET tn.t_trans /\ tf.t_imm = tn.t_imm) /\
-    (!i. i < w2n bw ==> (i IN tf.t_mem <=> i IN tn.t_mem))
+    (!i. ~(w2n bw <= i /\ i < w2n bw + type_memory_size tv) ==>
+      (i IN tf.t_mem <=> i IN tn.t_mem))
 Proof
   strip_tac >>
   mp_tac (Q.INST [`sa` |-> `sm`, `s` |-> `t`] return_unlock_origin_ptr_taint) >>
@@ -446,7 +447,8 @@ Theorem return_buffer_relayout_suffix[local]:
     (((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
       FST (SND (SND cenv.ce_nonreentrant))) ==>
       tf.t_stor = tn.t_stor /\ tf.t_trans SUBSET tn.t_trans /\ tf.t_imm = tn.t_imm) /\
-    (!i. i < w2n bw ==> (i IN tf.t_mem <=> i IN tn.t_mem))
+    (!i. ~(w2n bw <= i /\ i < w2n bw + type_memory_size tv) ==>
+      (i IN tf.t_mem <=> i IN tn.t_mem))
 Proof
   strip_tac >>
   mp_tac (Q.INST [`t` |-> `s`]
@@ -465,6 +467,29 @@ Proof
       POP_ASSUM_LIST (K all_tac) >> metis_tac[arithmeticTheory.ADD_COMM]) >>
     strip_tac >> qexistsl_tac [`t`,`Gf`,`tf`] >> simp[return_unlock_frames]) >>
   simp[]
+QED
+
+Triviality return_copy_keeps_immutables:
+  (!src id off ty itv. cenv.ce_is_ctor /\
+     FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
+     cenv.ce_module_var_type (src,id) = SOME ty /\
+     evaluate_type (get_tenv cx) ty = SOME itv /\
+     off + type_memory_size itv <= lo ==>
+     regions_disjoint off (type_memory_size itv) b cap) /\
+  (!a len. a + len <= b \/ b + cap <= a ==>
+    mem_bytes_at a len u.vs_memory = mem_bytes_at a len t.vs_memory) /\
+  (!i. ~(b <= i /\ i < b + cap) ==> (i IN tf.t_mem <=> i IN tn.t_mem)) ==>
+  ctor_immutable_kept lo [] cenv cx t tn u tf
+Proof
+  strip_tac >> rw[ctor_immutable_kept_def]
+  >- (qpat_assum `!src id off ty itv. _ ==> regions_disjoint _ _ _ _`
+        (drule_all_then (strip_assume_tac o REWRITE_RULE [regions_disjoint_def])) >>
+      qpat_assum `!a len. _ ==> mem_bytes_at a len u.vs_memory = _` irule >>
+      decide_tac) >>
+  qpat_assum `!src id off ty itv. _ ==> regions_disjoint _ _ _ _`
+    (drule_all_then (strip_assume_tac o REWRITE_RULE [regions_disjoint_def])) >>
+  qpat_assum `!i. _ ==> (i IN tf.t_mem <=> i IN tn.t_mem)`
+    (qspec_then `i` mp_tac) >> simp[] >> decide_tac
 QED
 
 Theorem internal_return_memory_full_robust_taint:
@@ -510,11 +535,15 @@ Theorem internal_return_memory_full_robust_taint:
         stor_taint_ok_at (DF H) (SND gt) u /\
         (!i. i < lo /\ i IN (SND gt).t_mem ==>
              imm_section_dead (cx_tops cx) (mem_bytes_at 0 lo u.vs_memory) i))) cenv
-    (stmt_env cenv lctx ty (Return (SOME e)))
+    (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))
     (stmt_env (gas_shadow_env T cenv) lctx ty (Return (SOME (gas_shadow_expr e))))
     (eval_stmt cx (Return (SOME e))) es
 Proof
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `stmts_accesses cenv.ce_modules [Return (SOME e)] =
+    expr_accesses cenv.ce_modules e` by
+    simp[stmts_accesses_def,expr_accesses_def,reached_functions_def,
+         accesses_stmt_def,accesses_expr_def,int_calls_stmt_def,int_calls_expr_def] >>
   pure_rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>
   `ce.ce_nonreentrant = cenv.ce_nonreentrant` by
     fs[same_frame_def, compile_env_component_equality] >>
@@ -587,7 +616,9 @@ Proof
      (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G1 t) /\
      t.vs_current_bb = sm.cs_current_bb /\
      t.vs_inst_idx = LENGTH sm.cs_current_insts /\ ~t.vs_halted /\
-     allocas_from (w2n bw + type_memory_size tv) t` >>
+     allocas_from (w2n bw + type_memory_size tv) t /\
+     ctor_immutable_kept lo (expr_accesses cenv.ce_modules e)
+       cenv cx s0 tn0 t tn1` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >> goal_assum (drule_at Any) >>
       simp[] >> conj_tac
@@ -659,15 +690,16 @@ Proof
   `~is_word_type (expr_type e) /\ ~is_word_type (lowered_value_type cenv e)` by
     metis_tac[return_source_word_widens_eq] >>
   `~is_word_type (post_value_type cenv e)` by
-    (Cases_on `?ann fid args drv. e = Call ann (IntCall fid) args drv`
-     >- (qpat_x_assum `?ann fid args drv. e = Call ann (IntCall fid) args drv`
-           (qx_choosel_then [`ann0`,`fid0`,`args0`,`drv0`] SUBST_ALL_TAC) >>
+    (Cases_on `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv`
+     >- (qpat_x_assum `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv`
+           (qx_choosel_then [`ann0`,`abstract0`,`fid0`,`args0`,`drv0`]
+             SUBST_ALL_TAC) >>
          qpat_assum `~is_word_type (expr_type _)` mp_tac >>
          qpat_assum `~is_word_type (lowered_value_type cenv _)` mp_tac >>
          POP_ASSUM_LIST (K all_tac) >>
          simp[post_value_type_def,vyperASTTheory.expr_type_def] >>
          Cases_on `is_bytestring_type ann0` >> simp[]) >>
-     qpat_assum `~(?ann fid args drv. e = Call ann (IntCall fid) args drv)` mp_tac >>
+     qpat_assum `~(?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv)` mp_tac >>
      qpat_assum `~is_word_type (expr_type e)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      metis_tac[post_value_type_not_int_call]) >>
@@ -745,6 +777,30 @@ Proof
     >~ [`acyclic_struct_metadata _`] >- fs[body_inv_def]
     >> metis_tac[typed_copy_bytestring_source])) >> strip_tac >>
   rename1 `val_in_memory tv v (w2n bw) copied.vs_memory` >>
+  `!i. i < w2n bw ==> (i IN tf.t_mem <=> i IN tn1.t_mem)` by
+    (rpt strip_tac >>
+     qpat_assum `!i. ~(w2n bw <= i /\ _) ==> _` (qspec_then `i` mp_tac) >>
+     simp[]) >>
+  `ctor_immutable_kept lo [] cenv cx t tn1 copied tf` by
+    (irule (Q.INST [`b` |-> `w2n (bw:256 word)`, `cap` |-> `type_memory_size tv`]
+       return_copy_keeps_immutables) >>
+     qexistsl_tac [`bw`,`tv`] >> rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO) >>
+     qx_genl_tac [`sid`,`name`,`off`,`ity`,`itv`] >> strip_tac >>
+     `sid = NONE` by
+       (CCONTR_TAC >>
+        qpat_assum `FLOOKUP cenv.ce_module_vars (sid,name) = _` mp_tac >>
+        qpat_assum `cenv.ce_module_vars = _` SUBST1_TAC >>
+        simp[compileVyperTheory.add_immutable_locations_lookup_unchanged] >>
+        strip_tac >>
+        drule_then mp_tac immutableLocationPropsTheory.immutable_module_vars_origin >>
+        simp[FLOOKUP_EMPTY]) >>
+     qpat_assum `cenv.ce_is_ctor ==> !nm io ity itv. _`
+       (drule_then (qspecl_then [`name`,`off`,`ity`,`itv`] mp_tac)) >>
+     gvs[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e)
+      cenv cx s0 tn0 copied tf` by
+    (drule_all_then (ACCEPT_TAC o REWRITE_RULE [APPEND_NIL])
+       ctor_immutable_kept_append) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp copied` by
     (disch_tac >>
      qpat_assum `ctx_has_dalloca ctx` (fn de =>
@@ -767,8 +823,7 @@ Proof
   qexistsl_tac [`Gf`, `mid`, `r`, `tf`] >>
   simp[raise_def,exit_result_def,halt_exit_def] >>
   rpt conj_tac >> asm_rewrite_tac [] >>
-  gen_tac >> disch_tac >>
-  conj_tac
+  gen_tac >> disch_tac >> conj_tac
   >- (gen_tac >> simp[stmt_exit_ptr_def, expr_exit_def] >>
   reverse conj_tac
   >- (rpt gen_tac >> strip_tac >>
@@ -842,6 +897,13 @@ Proof
   irule (SRULE [] return_memory_copy_exit_control) >>
   goal_assum (drule_at Any) >> simp[] >>
   qexistsl_tac [`cenv`, `ctx`, `sm.cs_next_id`, `LENGTH su.cs_current_insts`, `t`] >> gvs[] >> metis_tac[])
+  >> conj_tac
+  >- (qpat_assum `r = IntRet _ _` (fn eq =>
+        simp[NoAsms,eq,ctor_immutable_kept_def]) >>
+      qpat_assum `cenv.ce_modules = [(NONE,cx_tops cx)]` (fn mods_eq =>
+        qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e)
+          cenv cx s0 tn0 copied tf`
+          (ACCEPT_TAC o REWRITE_RULE [ctor_immutable_kept_def,mods_eq])))
   >- (simp[allocas_below_fmp_def] >>
       qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp copied`
         (ACCEPT_TAC o SIMP_RULE (srw_ss()) [allocas_below_fmp_def]))
@@ -936,11 +998,15 @@ Theorem internal_return_memory_relayout_robust_taint:
         stor_taint_ok_at (DF H) (SND gt) u /\
         (!i. i < lo /\ i IN (SND gt).t_mem ==>
              imm_section_dead_mods ce (mem_bytes_at 0 lo u.vs_memory) i))) cenv
-    (stmt_env cenv lctx ty (Return (SOME e)))
+    (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))
     (stmt_env (gas_shadow_env T cenv) lctx ty (Return (SOME (gas_shadow_expr e))))
     (eval_stmt cx (Return (SOME e))) es
 Proof
   rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `stmts_accesses cenv.ce_modules [Return (SOME e)] =
+    expr_accesses cenv.ce_modules e` by
+    simp[stmts_accesses_def,expr_accesses_def,reached_functions_def,
+         accesses_stmt_def,accesses_expr_def,int_calls_stmt_def,int_calls_expr_def] >>
   pure_rewrite_tac[stmt_frag_full_def] >> rpt gen_tac >> strip_tac >>
   `imm_section_dead_mods ce = imm_section_dead_mods cenv` by
     fs[same_frame_def, compile_env_component_equality,
@@ -1016,7 +1082,9 @@ Proof
      (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G1 t) /\
      t.vs_current_bb = sm.cs_current_bb /\
      t.vs_inst_idx = LENGTH sm.cs_current_insts /\ ~t.vs_halted /\
-     allocas_from (w2n bw + type_memory_size tv) t` >>
+     allocas_from (w2n bw + type_memory_size tv) t /\
+     ctor_immutable_kept lo (expr_accesses cenv.ce_modules e)
+       cenv cx s0 tn0 t tn1` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >> goal_assum (drule_at Any) >>
       simp[] >> conj_tac
@@ -1072,15 +1140,16 @@ Proof
   `~is_word_type (expr_type e) /\ ~is_word_type (lowered_value_type cenv e)` by
     metis_tac[return_source_word_widens_eq] >>
   `~is_word_type (post_value_type cenv e)` by
-    (Cases_on `?ann fid args drv. e = Call ann (IntCall fid) args drv`
-     >- (qpat_x_assum `?ann fid args drv. e = Call ann (IntCall fid) args drv`
-           (qx_choosel_then [`ann0`,`fid0`,`args0`,`drv0`] SUBST_ALL_TAC) >>
+    (Cases_on `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv`
+     >- (qpat_x_assum `?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv`
+           (qx_choosel_then [`ann0`,`abstract0`,`fid0`,`args0`,`drv0`]
+             SUBST_ALL_TAC) >>
          qpat_assum `~is_word_type (expr_type _)` mp_tac >>
          qpat_assum `~is_word_type (lowered_value_type cenv _)` mp_tac >>
          POP_ASSUM_LIST (K all_tac) >>
          simp[post_value_type_def,vyperASTTheory.expr_type_def] >>
          Cases_on `is_bytestring_type ann0` >> simp[]) >>
-     qpat_assum `~(?ann fid args drv. e = Call ann (IntCall fid) args drv)` mp_tac >>
+     qpat_assum `~(?ann abstract fid args drv. e = Call ann (IntCall abstract fid) args drv)` mp_tac >>
      qpat_assum `~is_word_type (expr_type e)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      metis_tac[post_value_type_not_int_call]) >>
@@ -1093,7 +1162,7 @@ Proof
        `es`,`sa`,`sm`,`s0`,`mid`,`v`,`op`,`t`,`G1`,`tn1`,
        `lowered_value_type cenv e`,`post_value_type cenv e`,`stv`,`ptv`]
        (INST_TYPE [alpha |-> ``:256``] internal_return_memory_value_inputs_lowered)) >>
-     (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     (impl_tac >- (rpt conj_tac >> asm_rewrite_tac [] >>
                     simp[])) >>
      simp[]) >>
   qpat_x_assum `op = Var src` SUBST_ALL_TAC >>
@@ -1156,6 +1225,19 @@ Proof
     TRY (fs[compile_return_unlock_shape,not_fresh_at_def] >> NO_TAC) >>
     metis_tac[typed_copy_bytestring_source])) >> strip_tac >>
   rename1 `val_in_memory tv v (w2n bw) copied.vs_memory` >>
+  `!i. i < w2n bw ==> (i IN tf.t_mem <=> i IN tn1.t_mem)` by
+    (rpt strip_tac >>
+     qpat_assum `!i. ~(w2n bw <= i /\ _) ==> _` (qspec_then `i` mp_tac) >>
+     simp[]) >>
+  `ctor_immutable_kept lo [] cenv cx t tn1 copied tf` by
+    (irule (Q.INST [`b` |-> `w2n (bw:256 word)`, `cap` |-> `type_memory_size tv`]
+       return_copy_keeps_immutables) >>
+     qexistsl_tac [`bw`,`tv`] >> rpt conj_tac >> asm_rewrite_tac [] >>
+     rpt gen_tac >> strip_tac >> simp[regions_disjoint_def] >> decide_tac) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e)
+      cenv cx s0 tn0 copied tf` by
+    (drule_all_then (ACCEPT_TAC o REWRITE_RULE [APPEND_NIL])
+       ctor_immutable_kept_append) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp copied` by
     (disch_tac >>
      qpat_assum `ctx_has_dalloca ctx` (fn de =>
@@ -1178,8 +1260,7 @@ Proof
   qexistsl_tac [`Gf`, `mid`, `r`, `tf`] >>
   simp[raise_def,exit_result_def,halt_exit_def] >>
   rpt conj_tac >> TRY (asm_rewrite_tac [] >> NO_TAC) >>
-  gen_tac >> disch_tac >>
-  conj_tac
+  gen_tac >> disch_tac >> conj_tac
   >- (gen_tac >> simp[stmt_exit_ptr_def, expr_exit_def] >>
   reverse conj_tac
   >- (rpt gen_tac >> strip_tac >>
@@ -1202,7 +1283,7 @@ Proof
            ghost_inv_at (DF H) lo (SOME (bw,type_memory_size tv))
              cenv cx mid G1 tn1 t`
            (mp_tac o MATCH_MP (GEN_ALL return_unlock_exit_taint))
-         >- (rpt conj_tac >> fs[]) >>
+         >- simp[] >>
          simp[]) >>
       `mem_bytes_at 0 lo copied.vs_memory = mem_bytes_at 0 lo t.vs_memory`
         by simp[] >>
@@ -1241,8 +1322,10 @@ Proof
        fs[dead_lo_ok_def] >>
      mp_tac (Q.INST [`ee` |-> `mid with gas_obs := []`, `entry` |-> `es`,
        `src` |-> `sid`, `b` |-> `w2n (bw:256 word)`,
-       `cap` |-> `type_memory_size tv`] return_buffer_immutable_separation) >>
-     gvs[]) >>
+       `cap` |-> `type_memory_size tv`] return_buffer_immutable_separation)
+     >>> SELECT_LT_THEN (Q.RENAME_TAC [`sid = cenv.ce_module (* a *)`])
+           (qpat_assum `sid = cenv.ce_module` SUBST_ALL_TAC) >>
+     simp[]) >>
   `!x. cenv.ce_imm_alloca = SOME (Var x) ==>
        lookup_var x copied = lookup_var x t` by
     (rpt strip_tac >>
@@ -1257,6 +1340,12 @@ Proof
   irule (SRULE [] return_memory_copy_exit_control) >>
   goal_assum (drule_at Any) >> simp[] >>
   qexistsl_tac [`cenv`, `ctx`, `sm.cs_next_id`, `LENGTH su.cs_current_insts`, `t`] >> gvs[] >> metis_tac[])
+  >> conj_tac
+  >- (qpat_assum `r = IntRet _ _` (fn eq =>
+        simp[NoAsms,eq,ctor_immutable_kept_def]) >>
+      qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e)
+        cenv cx s0 tn0 copied tf`
+        (ACCEPT_TAC o REWRITE_RULE [ctor_immutable_kept_def]))
   >- (simp[allocas_below_fmp_def] >>
       qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp copied`
         (ACCEPT_TAC o SIMP_RULE (srw_ss()) [allocas_below_fmp_def]))
@@ -1299,7 +1388,7 @@ Theorem internal_return_memory_full_robust:
       (!ir u mem. r = IntRet ir u /\
         mem_agree_outside (SND gt).t_mem u.vs_memory mem ==>
         val_in_memory tv v (w2n bw) mem)) cenv
-    (stmt_env cenv lctx ty (Return (SOME e)))
+    (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))
     (stmt_env (gas_shadow_env T cenv) lctx ty (Return (SOME (gas_shadow_expr e))))
     (eval_stmt cx (Return (SOME e))) es
 Proof
@@ -1358,7 +1447,7 @@ Theorem internal_return_memory_full:
   stmt_frag_full
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx (\H v ee gt r. intret_mem_q H func ce cx tv bw v ee r) cenv
-    (stmt_env cenv lctx ty (Return (SOME e)))
+    (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))
     (stmt_env (gas_shadow_env T cenv) lctx ty (Return (SOME (gas_shadow_expr e))))
     (eval_stmt cx (Return (SOME e))) es
 Proof

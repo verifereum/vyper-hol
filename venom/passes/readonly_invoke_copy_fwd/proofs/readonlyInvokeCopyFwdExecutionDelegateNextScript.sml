@@ -207,7 +207,13 @@ Proof
     metis_tac[gasOracleReplayTheory.gas_consume_outcome_readings, pairTheory.SND] >>
   `ricf_opaque_live_stack_agree D (ricf_original_copy_ids C)
     mask maps stk targets r target_state` by
-    (fs[ricf_opaque_live_stack_agree_def, Excl "consume_call_outcome_eq"] >>
+    (qpat_assum
+       `ricf_opaque_live_stack_agree D (ricf_original_copy_ids C) tn maps stk targets s t`
+       (map_every assume_tac o CONJUNCTS o
+        PURE_REWRITE_RULE [ricf_opaque_live_stack_agree_def]) >>
+     PURE_REWRITE_TAC [ricf_opaque_live_stack_agree_def] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
      rpt strip_tac >>
      qpat_x_assum `!j. j < LENGTH stk ==> _` (qspec_then `j` mp_tac) >>
      simp[Excl "consume_call_outcome_eq"] >> strip_tac >>

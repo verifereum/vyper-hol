@@ -208,7 +208,7 @@ Proof
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_ownership >> strip_tac >>
   drule ptr_ownership_overlay_fixed >> strip_tac >>
-  drule (cj 2 ptr_structural_transcript_rules) >>
+  drule (cj 3 ptr_structural_transcript_rules) >>
   disch_then drule >> disch_then drule >>
   simp[ptr_activation_tokens_def, ptr_activation_registry_def]
 QED

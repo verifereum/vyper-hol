@@ -7,10 +7,12 @@ Ancestors emitHelperProps[qualified,ignore_grammar] compileEnv[qualified,ignore_
   exprSimProps valueEncoding valueTypingMemoryProps loweringPosts
   vfmConstants context vyperState venomMemDefs exprSimRawCallCalldata
   exprSimHash exprLowering exprLoweringProps loweringHalt fragExec fragExecMem instIdxIndep
-  words list emitHelper venomInst
+  words list emitHelper venomInst bodyPtrDefs
+  bodyPtrIfExpAllocKept[qualified] stmtSimDeclPath[qualified]
 
 Libs
   monadsyntax
+
 
 (* Both ownership and the store bound come from the row of this very run. *)
 Theorem raw_call_tuple_live_row_post[local]:
@@ -278,7 +280,8 @@ Theorem raw_call_tuple_length_ghost_frame[local]:
   ghost_kept_at lo cenv es0 sf G0 tn0 s0 G tn ==>
   ghost_kept_at lo cenv es0 sf G0 tn0 s0 G1 tn1 /\
   (!D. ghost_inv_at D lo dep cenv cx es G tn s ==>
-       ghost_inv_at D lo dep cenv cx es G1 tn1 u)
+       ghost_inv_at D lo dep cenv cx es G1 tn1 u) /\
+  ctor_immutable_kept lo [] cenv cx s tn u tn1
 Proof
   strip_tac >> drule_all raw_call_tuple_wb_row_exclusions >> strip_tac >>
   `!i. b <= i /\ i < b+32 ==> i < b+k` by decide_tac >>
@@ -306,6 +309,10 @@ Proof
     (simp[Abbr `R`] >> metis_tac[]) >>
   `!name a m i. local_region cenv es0.scopes s0 name a m /\
       a <= i /\ i < a+m ==> i NOTIN R` by (simp[Abbr `R`] >> metis_tac[]) >>
+  `ctor_immutable_kept lo [] cenv cx s tn u tn1` by
+    (irule logStoreDataOriginPtrTheory.ctor_immutable_kept_bytewise >> rpt strip_tac >>
+     `i NOTIN R` by (qpat_assum `!i. i < lo ==> i NOTIN R` drule >> simp[]) >>
+     metis_tac[]) >>
   drule bodyFullRawCallTupleWriteFrameTheory.raw_call_tuple_write_frame >>
   disch_then (drule_at (Pat `ghost_kept_at _ _ _ _ _ _ _ _ _`)) >>
   disch_then (qspecl_then [`tn1`,`u`,`dep`,`R`,`G1`] mp_tac) >>
@@ -453,7 +460,8 @@ Theorem raw_call_tuple_copy_ghost_frame[local]:
   ghost_kept_at lo cenv es0 sf G0 tn0 s0 G tn ==>
   ghost_kept_at lo cenv es0 sf G0 tn0 s0 Gf tnf /\
   (!D. ghost_inv_at D lo dep cenv cx es G tn s ==>
-       ghost_inv_at D lo dep cenv cx es Gf tnf t)
+       ghost_inv_at D lo dep cenv cx es Gf tnf t) /\
+  ctor_immutable_kept lo [] cenv cx s tn t tnf
 Proof
   strip_tac >> drule_all raw_call_tuple_wb_row_exclusions >> strip_tac >>
   `!v. not_fresh_at sf v ==>
@@ -492,6 +500,10 @@ Proof
   `!name a m i. local_region cenv es0.scopes s0 name a m /\
       a <= i /\ i < a+m ==> i NOTIN R` by
     (asm "in_R" (fn th => pure_rewrite_tac[th]) >> first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo [] cenv cx s tn t tnf` by
+    (irule logStoreDataOriginPtrTheory.ctor_immutable_kept_bytewise >> rpt strip_tac >>
+     `i NOTIN R` by (qpat_assum `!i. i < lo ==> i NOTIN R` drule >> simp[]) >>
+     metis_tac[]) >>
   drule bodyFullRawCallTupleWriteFrameTheory.raw_call_tuple_write_frame >>
   disch_then (drule_at (Pat `ghost_kept_at _ _ _ _ _ _ _ _ _`)) >>
   disch_then (qspecl_then [`tnf`,`t`,`dep`,`R`,`Gf`] mp_tac) >>
@@ -541,6 +553,7 @@ Theorem raw_call_positive_tuple_ghosts[local]:
     (!D. ghost_inv_at D lo dep cenv cx es G tn s ==>
       ghost_inv_at D lo dep cenv cx es Gf tnf t) /\
     (!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tnf) /\
+    ctor_immutable_kept lo [] cenv cx s tn t tnf /\
     ?p b. result = Var p /\ lookup_var p t = SOME (n2w b) /\
       b < dimword (:256) /\
       ptr_covers Gf tnf p t (64 + ((n+31) DIV 32)*32) /\
@@ -557,7 +570,8 @@ Proof
   `32 <= 32 + ((n+31) DIV 32)*32` by decide_tac >>
   `ghost_kept_at lo cenv es0 sf G0 tn0 s0 G1 tn1 /\
    (!D. ghost_inv_at D lo dep cenv cx es G tn s ==>
-        ghost_inv_at D lo dep cenv cx es G1 tn1 u)` by
+        ghost_inv_at D lo dep cenv cx es G1 tn1 u) /\
+   ctor_immutable_kept lo [] cenv cx s tn u tn1` by
     (drule_at (Pat `(u with vs_vars := _) = _`) raw_call_tuple_length_ghost_frame >>
      disch_then drule_all >> simp[]) >>
   `u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next` by
@@ -752,7 +766,8 @@ Proof
     (simp[Abbr `i`, venomInstTheory.mk_inst_def, arithmeticTheory.ADD_ASSOC] >> (gvs[])) >>
   `ghost_kept_at lo cenv es0 sf G0 tn0 s0 Gf tnf /\
    (!D. ghost_inv_at D lo dep cenv cx es G2 tn2 u2 ==>
-        ghost_inv_at D lo dep cenv cx es Gf tnf t)` by
+        ghost_inv_at D lo dep cenv cx es Gf tnf t) /\
+   ctor_immutable_kept lo [] cenv cx u2 tn2 t tnf` by
     (qpat_assum `(t with vs_vars := u2.vs_vars) = _`
        (mp_then (Pat `(t with vs_vars := _) = _`) mp_tac raw_call_tuple_copy_ghost_frame) >>
      qpat_assum `MEM i (fn_insts func)`
@@ -778,6 +793,23 @@ Proof
      conj_tac >- (qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ (emitted_insts sa s4) _ _ _` irule) >>
      qpat_assum `emitted_insts s4 s5 = [i]` SUBST1_TAC >>
      qpat_assum `!D j. inst_seq_ptr D _ _ _ _ _ _ [i] _ _ _` irule) >>
+  `ctor_immutable_kept lo [] cenv cx u tn1 u2 tn2` by
+    (irule logStoreDataOriginPtrTheory.ctor_immutable_kept_bytewise >>
+     `u2.vs_memory = u.vs_memory` by
+       (qpat_assum `step_inst_base i u = OK u2` mp_tac >>
+        simp_tac (srw_ss()) [Abbr `i`, venomExecSemanticsTheory.step_inst_base_opcode_eqs,
+          venomInstTheory.mk_inst_def, venomStateTheory.eval_operand_def] >>
+        disch_then (ACCEPT_TAC o MATCH_MP stmtSimDeclPathTheory.exec_alloca_memory)) >>
+     qx_gen_tac `j` >> strip_tac >> simp[Abbr `tn2`, Abbr `i`] >>
+     `j < u.vs_alloca_next` by decide_tac >>
+     drule_all bodyPtrIfExpAllocKeptTheory.alloca_step_taint_below_frontier >> simp[]) >>
+  `ctor_immutable_kept lo [] cenv cx s tn t tnf` by
+    (irule (SIMP_RULE (srw_ss()) [] (Q.INST [`as1` |-> `[]`, `as2` |-> `[]`]
+         ctor_immutable_kept_append)) >>
+     qexistsl_tac [`u2`, `tn2`] >> simp[] >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.INST [`as1` |-> `[]`, `as2` |-> `[]`]
+         ctor_immutable_kept_append)) >>
+     qexistsl_tac [`u`, `tn1`] >> simp[]) >>
   qexistsl_tac [`Gf`,`tnf`] >> conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac
   >- (rpt strip_tac >>
@@ -794,6 +826,7 @@ Proof
       conj_tac >- (qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ (emitted_insts sa s5) _ _ _` irule) >>
       qpat_assum `!D. inst_seq_ptr D _ _ _ _ _ _ (emitted_insts s5 sb) _ _ _` mp_tac >>
       simp_tac bool_ss [Abbr `k`]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`p`,`b`] >> rpt conj_tac
   >- metis_tac[]
   >- (qpat_assum `!v. not_fresh_at s5 v ==> lookup_var v t = _ /\ _`
@@ -885,6 +918,7 @@ Theorem raw_call_positive_tuple_finish_joint[local]:
     ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\ alloca_history func u /\
     ghost_kept_at lo cenv es0 sf G0 tn0 s0 Gf tnf /\
+    ctor_immutable_kept lo [] cenv cx s tn u tnf /\
     (!D. ghost_inv_at D lo dep cenv cx es G tn s ==>
       ghost_inv_at D lo dep cenv cx es Gf tnf u) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
@@ -925,6 +959,9 @@ Proof
   strip_tac >>
   `code ≼ DROP s.vs_inst_idx bb.bb_instructions` by simp[] >>
   `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
+  `ctor_immutable_kept lo [] cenv cx s tn (t with vs_inst_idx := LENGTH sb.cs_current_insts) tnf` by
+    (qpat_assum `ctor_immutable_kept lo [] cenv cx s tn t tnf` mp_tac >>
+     simp_tac (srw_ss()) [ctor_immutable_kept_def]) >>
   rpt conj_tac
   >- simp[]
   >- simp[]
@@ -939,6 +976,7 @@ Proof
       disch_then (qx_choose_then `rest` assume_tac) >>
       irule allocaHistoryFragmentTheory.alloca_history_run_inst_seq >>
       goal_assum (drule_at Any) >> gvs[])
+  >- first_assum ACCEPT_TAC
   >- first_assum ACCEPT_TAC
   >- first_assum ACCEPT_TAC
   >- (rpt gen_tac >>
@@ -1002,6 +1040,7 @@ Theorem raw_call_zero_finish_post[local]:
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\ alloca_history func u /\
     u.vs_alloca_next = s.vs_alloca_next /\
     ghost_kept_at lo cenv es0 sf G0 tn0 s0 Gf tnf /\
+    ctor_immutable_kept lo [] cenv cx s tn u tnf /\
     (!D. ghost_inv_at D lo dep cenv cx es G tn s ==>
       ghost_inv_at D lo dep cenv cx es Gf tnf u) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
@@ -1039,8 +1078,9 @@ Proof
        u.vs_vars = s.vs_vars` by
        (Cases_on `rev` >> simp[Abbr `u`, venomStateTheory.jump_to_def]) >>
      qpat_x_assum `wb_frame cenv es0 es sf s0 s` mp_tac >>
-     asm_rewrite_tac[wb_frame_def, locals_kept_def, popped_kept_def,
+     asm_rewrite_tac[wb_frame_def, locals_kept_def,
        venomStateTheory.lookup_var_def]) >>
+  conj_tac >- (Cases_on `rev` >> simp[Abbr `u`, ctor_immutable_kept_def, venomStateTheory.jump_to_def]) >>
   conj_tac
   >- (Cases_on `rev` >> simp[Abbr `u`, bodyFullSharedTheory.ghost_inv_at_jump]) >>
   `!H:(bool # 256 word # type_value) list # num list.
@@ -1208,7 +1248,7 @@ Resume raw_call_positive_bytes_finish_path[jump]:
     simp[Abbr `j`, venomStateTheory.jump_to_def] >>
   `wb_frame cenv es0 es sf s0 j` by
     (qpat_x_assum `wb_frame cenv es0 es sf s0 s` mp_tac >>
-     asm_rewrite_tac[wb_frame_def, locals_kept_def, popped_kept_def,
+     asm_rewrite_tac[wb_frame_def, locals_kept_def,
        venomStateTheory.lookup_var_def]) >>
   `alloca_history func j` by
     (simp_tac bool_ss [Abbr `j`, venomStateTheory.jump_to_def] >>
@@ -1385,6 +1425,7 @@ Theorem raw_call_positive_bytes_finish_post[local]:
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\ alloca_history func u /\
     u.vs_alloca_next = s.vs_alloca_next /\
     ghost_kept_at lo cenv es0 sf G0 tn0 s0 Gf tnf /\
+    ctor_immutable_kept lo [] cenv cx s tn u tnf /\
     (!D. ghost_inv_at D lo dep cenv cx es G tn s ==>
       ghost_inv_at D lo dep cenv cx es Gf tnf u) /\
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
@@ -1429,6 +1470,12 @@ Proof
      IF_CASES_TAC >> decide_tac) >>
   `val_footprint (BaseTV (BytesT (Dynamic n))) v <= cap` by
     metis_tac[val_footprint_le] >>
+  `lo <= w2n w` by metis_tac[ptrDisciplineTheory.allocas_from_def] >>
+  `ctor_immutable_kept lo [] cenv cx s tn u tnf` by
+    (irule logStoreDataOriginPtrTheory.ctor_immutable_kept_bytewise >> rpt strip_tac
+     >- (qpat_assum `!i. i < w2n w \/ _ ==> _` irule >> decide_tac) >>
+     qpat_assum `tnf.t_mem = _` (fn eq =>
+       qpat_assum `i IN tnf.t_mem` mp_tac >> simp[NoAsms, eq])) >>
   qexistsl_tac [`u`,`Gf`,`tnf`] >> asm_rewrite_tac[] >>
   conj_tac >- suspend "ptr_value" >>
   conj_tac
@@ -1539,6 +1586,7 @@ Theorem raw_call_finish_continuation_full:
        ?u. r = OK u /\ ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
        u.vs_inst_idx = LENGTH sb.cs_current_insts /\ alloca_history func u /\
        ghost_kept_at lo cenv es0 sf G0 tn0 s0 Gf tnf /\
+       ctor_immutable_kept lo [] cenv cx s tn u tnf /\
        (!D. ghost_inv_at D lo dep cenv cx es G tn s ==>
          ghost_inv_at D lo dep cenv cx es Gf tnf u) /\
        ptr_vv_ok cx (post_value_type cenv e) (Value (if n = 0 then (if rev then NoneV else BoolV success)

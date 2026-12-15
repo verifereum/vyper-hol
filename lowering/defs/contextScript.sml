@@ -57,21 +57,29 @@ Datatype:
   ptr = <|
     ptr_operand : operand;
     ptr_location : data_location;
-    ptr_buf : buffer option   (* provenance — SOME for memory, NONE otherwise *)
+    ptr_buf : buffer option;  (* provenance — SOME for memory, NONE otherwise *)
+    ptr_refs : operand list
   |>
 End
+
+(* ptr_refs: the dynamic-array subscripts the pointer was projected through,
+   three operands each: the array, the index and an active flag (1 when
+   unconditional).  Mirrors Python: reference.py ValueReference.indices;
+   only a conditional's merge reads them (merge_then_edge). *)
 
 (* Create a Ptr from a Buffer (always LocMemory, always has provenance).
    Mirrors Python: buffer.py Buffer.base_ptr() *)
 Definition base_ptr_def:
   base_ptr buf = <| ptr_operand := buf.buf_operand;
                     ptr_location := LocMemory;
-                    ptr_buf := SOME buf |>
+                    ptr_buf := SOME buf;
+                    ptr_refs := [] |>
 End
 
 (* Convenience: make a ptr for non-memory locations (no buffer provenance) *)
 Definition mk_ptr_def:
-  mk_ptr op loc = <| ptr_operand := op; ptr_location := loc; ptr_buf := NONE |>
+  mk_ptr op loc = <| ptr_operand := op; ptr_location := loc; ptr_buf := NONE;
+                     ptr_refs := [] |>
 End
 
 (* ===== VyperValue ===== *)
@@ -102,6 +110,18 @@ End
 Definition vv_location_def:
   vv_location (StackValue _ _) = NONE ∧
   vv_location (LocatedValue _ p) = SOME p.ptr_location
+End
+
+(* Get the references (none for stack values) *)
+Definition vv_refs_def:
+  vv_refs (StackValue _ _) = [] ∧
+  vv_refs (LocatedValue _ p) = p.ptr_refs
+End
+
+(* The references a value keeps as a memory value: copying it from another
+   location into memory discharges them. *)
+Definition memory_refs_def:
+  memory_refs vv = if vv_location vv = SOME LocMemory then vv_refs vv else []
 End
 
 (* Is this a stack value? *)
@@ -893,6 +913,13 @@ Definition punnable_def:
      punnable cenv src_ty dst_ty ∧ punnable_list cenv src_tys dst_tys) ∧
   punnable_list cenv _ _ = F
 End
+
+Theorem punnable_reflexive:
+  (!t. punnable ce t t) /\ (!ts. punnable_list ce ts ts)
+Proof
+  ho_match_mp_tac (legacyInduction.mutual_ind_from_ops vyperASTTheory.type_induction) >>
+  simp[punnable_def]
+QED
 
 (* A flat copy of dst_ty's size from memory laid out as src_ty is a valid
    dst_ty value, so the src_ty value can be used as dst_ty without a copy.

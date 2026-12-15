@@ -137,7 +137,7 @@ Proof
   `ptr_structural_transcript R vs C C' (h ++ [b]) b (ht ++ [zt]) zt
     (done ++ [LENGTH h - 1]) tokens registry B PT TG' saved entries
     (H ++ [(tokens,registry,B,PT,TG',saved,entries)])` by
-    (drule (cj 2 ptr_structural_transcript_rules) >> disch_then drule >>
+    (drule (cj 3 ptr_structural_transcript_rules) >> disch_then drule >>
      disch_then drule >> simp[ptr_activation_tokens_def, ptr_activation_registry_def]) >>
   `LAST h = a /\ EVERY (\n. SUC n < LENGTH h) done` by
     (conj_tac

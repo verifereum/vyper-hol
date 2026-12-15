@@ -317,8 +317,8 @@ Resume ptr_paired_prefix_alloca_success_static[cursor]:
     (qpat_x_assum `exec_alloca _ _ _ = OK _` mp_tac >>
      simp[exec_alloca_def, AllCaseEqs()] >> strip_tac >> gvs[update_var_def]) >>
   simp[] >>
-  `SUC at.po_state.vs_inst_idx < LENGTH bb.bb_instructions /\
-   i = EL (SUC at.po_state.vs_inst_idx) bb.bb_instructions` by
+  `SUC a.po_state.vs_inst_idx < LENGTH bb.bb_instructions /\
+   i = EL (SUC a.po_state.vs_inst_idx) bb.bb_instructions` by
     (qpat_assum `active_inst _ i _` mp_tac >>
      qpat_assum `lookup_block _ a.po_fn.fn_blocks = SOME bb` mp_tac >>
      qpat_assum `s'.vs_current_bb = _` mp_tac >>
@@ -336,8 +336,35 @@ Resume ptr_paired_prefix_alloca_success_static[cursor]:
      rpt strip_tac >> rename1 `MEM nextbb at.po_fn.fn_blocks` >>
      `lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME nextbb` by
        (irule MEM_lookup_block >> simp[]) >> gvs[]) >>
-  qexists_tac `indices` >> fs[concretizePtrPrefixLedgerTheory.ptr_ledger_block_alignment_def,
-       rich_listTheory.LENGTH_COUNT_LIST]
+  suspend "cursor_order"
+QED
+Resume ptr_paired_prefix_alloca_success_static[cursor_order]:
+  `a.po_state.vs_inst_idx = EL at.po_state.vs_inst_idx indices` by
+    (spose_not_then assume_tac >>
+     `a.po_state.vs_inst_idx < EL at.po_state.vs_inst_idx indices` by decide_tac >>
+     qpat_x_assum `!k. _ ==> _.inst_opcode = NOP`
+       (qspec_then `a.po_state.vs_inst_idx` mp_tac) >> simp[]) >>
+  `LENGTH bbt.bb_instructions = LENGTH indices` by
+    (drule ptr_ledger_alignment_cursor >> simp[]) >>
+  `SUC at.po_state.vs_inst_idx < LENGTH indices` by decide_tac >>
+  `EL at.po_state.vs_inst_idx indices < EL (SUC at.po_state.vs_inst_idx) indices` by
+    (qpat_assum `ptr_ledger_block_alignment _ _ _ indices` mp_tac >>
+     qpat_assum `SUC at.po_state.vs_inst_idx < LENGTH indices` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
+     irule ptr_ledger_alignment_order >> simp[] >>
+     qexistsl_tac [`lp a.po_fn`,`bb.bb_instructions`,`bbt.bb_instructions`] >> simp[]) >>
+  qexists_tac `indices` >> simp[] >> rpt strip_tac >>
+  `(concretize_inst_with_positions (lp a.po_fn)
+      (EL k bb.bb_instructions)).inst_opcode = NOP` by
+    (irule ptr_ledger_alignment_gap >>
+     qexistsl_tac [`indices`,`SUC at.po_state.vs_inst_idx`,`bbt.bb_instructions`] >>
+     simp[] >> decide_tac) >>
+  `k < LENGTH bb.bb_instructions` by
+    (drule ptr_ledger_alignment_cursor >> strip_tac >>
+     `EL (SUC at.po_state.vs_inst_idx) indices < LENGTH bb.bb_instructions` by
+       (qpat_x_assum `!j. j < LENGTH bbt.bb_instructions ==> _`
+          (qspec_then `SUC at.po_state.vs_inst_idx` mp_tac) >> simp[]) >> decide_tac) >>
+  drule_all ptr_positioned_block_nop_iff >> simp[]
 QED
 Finalise ptr_paired_prefix_alloca_success_static
 
@@ -463,7 +490,7 @@ Resume ptr_paired_prefix_alloca_immediate_static[fields]:
   simp[exec_alloca_def, AllCaseEqs()] >> strip_tac >> gvs[update_var_def]
 QED
 Resume ptr_paired_prefix_alloca_immediate_static[transcript]:
-  drule (cj 2 ptr_structural_transcript_rules) >>
+  drule (cj 3 ptr_structural_transcript_rules) >>
   disch_then drule >> disch_then drule >>
   simp[ptr_activation_tokens_def, ptr_activation_registry_def,
        concretize_positions_inst_id]

@@ -150,7 +150,7 @@ QED
 
 Resume ptr_focus_delegate_structural[transcript]:
   drule ptr_ownership_overlay_fixed >> strip_tac >>
-  drule (cj 2 ptr_structural_transcript_rules) >> disch_then drule >> disch_then drule >>
+  drule (cj 3 ptr_structural_transcript_rules) >> disch_then drule >> disch_then drule >>
   simp[ptr_activation_tokens_def, ptr_activation_registry_def]
 QED
 

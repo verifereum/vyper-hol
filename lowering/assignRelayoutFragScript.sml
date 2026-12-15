@@ -125,7 +125,7 @@ Proof
   impl_tac >- (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, simp[]]) >>
   disch_then (qx_choose_then `t` strip_assume_tac) >>
   qexistsl_tac [`ee with scopes :=
-    pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest`, `t`] >>
+    pre ++ (env |+ (id, entry with value := v)) :: rest`, `t`] >>
   conj_tac >- simp[gas_marked_exec_def] >>
   qx_gen_tac `HH` >> strip_tac >>
   `valid_horizon cx st0 HH (ee with gas_obs := []).storage_trace` by fs[] >>
@@ -136,7 +136,7 @@ Proof
   impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
   `storage_well_formed_on cx
      (ee with scopes :=
-       pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+       pre ++ (env |+ (id, entry with value := v)) :: rest)
      (FST HH)` by
     (`storage_well_formed_on cx (ee with gas_obs := []) (FST HH)` by
        (qpat_x_assum `expr_post HH _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>

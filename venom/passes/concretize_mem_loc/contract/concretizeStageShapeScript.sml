@@ -72,18 +72,20 @@ Proof
 QED
 
 Theorem concretize_positions_block_instruction:
-  MEM inst' (block_map_transform
-    (concretize_inst_with_positions positions) bb).bb_instructions <=>
+  MEM inst' (clear_nops_block (block_map_transform
+    (concretize_inst_with_positions positions) bb)).bb_instructions <=>
   ?inst. MEM inst bb.bb_instructions /\
-    inst' = concretize_inst_with_positions positions inst
+    inst' = concretize_inst_with_positions positions inst /\
+    inst'.inst_opcode <> NOP
 Proof
-  simp[block_map_transform_def, MEM_MAP] >> metis_tac[]
+  simp[clear_nops_block_def, block_map_transform_def, MEM_FILTER, MEM_MAP] >>
+  metis_tac[]
 QED
 
 Theorem concretize_positions_block_phi:
   inst.inst_opcode = PHI ==>
-  (MEM inst (block_map_transform
-     (concretize_inst_with_positions positions) bb).bb_instructions <=>
+  (MEM inst (clear_nops_block (block_map_transform
+     (concretize_inst_with_positions positions) bb)).bb_instructions <=>
    MEM inst bb.bb_instructions)
 Proof
   strip_tac >> simp[concretize_positions_block_instruction] >>
@@ -93,24 +95,32 @@ QED
 Theorem concretize_positions_block_provenance:
   MEM bb' (concretize_function_with_positions positions fn).fn_blocks <=>
   ?bb. MEM bb fn.fn_blocks /\
-    bb' = block_map_transform (concretize_inst_with_positions positions) bb
+    bb' = clear_nops_block
+      (block_map_transform (concretize_inst_with_positions positions) bb)
 Proof
-  simp[concretize_positions_blocks, MEM_MAP] >> metis_tac[]
+  simp[concretize_function_with_positions_def, clear_nops_function_def,
+       function_map_transform_def, MEM_MAP] >> metis_tac[]
 QED
 
 Theorem concretize_positions_insts_blocks[local]:
-  fn_insts_blocks (MAP (block_map_transform
-    (concretize_inst_with_positions positions)) bbs) =
-  MAP (concretize_inst_with_positions positions) (fn_insts_blocks bbs)
+  fn_insts_blocks (MAP (\bb. clear_nops_block
+    (block_map_transform (concretize_inst_with_positions positions) bb)) bbs) =
+  FILTER (\i. i.inst_opcode <> NOP)
+    (MAP (concretize_inst_with_positions positions) (fn_insts_blocks bbs))
 Proof
-  Induct_on `bbs` >> simp[fn_insts_blocks_def, block_map_transform_def, MAP_APPEND]
+  Induct_on `bbs` >>
+  gvs[fn_insts_blocks_def, clear_nops_block_def, block_map_transform_def,
+       MAP_APPEND, FILTER_APPEND]
 QED
 
 Theorem concretize_positions_insts[local]:
   fn_insts (concretize_function_with_positions positions fn) =
-  MAP (concretize_inst_with_positions positions) (fn_insts fn)
+  FILTER (\i. i.inst_opcode <> NOP)
+    (MAP (concretize_inst_with_positions positions) (fn_insts fn))
 Proof
-  simp[fn_insts_def, concretize_positions_blocks, concretize_positions_insts_blocks]
+  simp[fn_insts_def, concretize_function_with_positions_def,
+       clear_nops_function_def, function_map_transform_def, MAP_MAP_o,
+       combinTheory.o_DEF, concretize_positions_insts_blocks]
 QED
 
 Theorem concretize_positions_definition_count:
@@ -121,13 +131,9 @@ Theorem concretize_positions_definition_count:
     (fn_insts (concretize_function_with_positions positions fn))) =
   LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts fn))
 Proof
-  simp[concretize_positions_insts] >>
-  qspec_tac (`fn_insts fn`, `xs`) >>
-  Induct >> simp[] >> rpt strip_tac >>
-  `(concretize_inst_with_positions positions h).inst_outputs = h.inst_outputs`
-    by (irule concretize_inst_positions_outputs >> simp[]) >>
-  Cases_on `MEM v h.inst_outputs` >> simp[] >>
-  first_x_assum irule >> simp[]
+  strip_tac >> simp[concretize_positions_insts] >>
+  drule_all concretize_positions_definition_filter >>
+  disch_then (qspec_then `v` assume_tac) >> simp[]
 QED
 
 Theorem concretize_positions_definition_endpoint:
@@ -202,32 +208,56 @@ Theorem concretize_positions_def_on_paths:
   (!inst. MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA ==>
     IS_SOME (FLOOKUP positions (Allocation inst.inst_id))) /\
   MEM bb fn.fn_blocks /\
+  (case use_opt of NONE => T | SOME inst =>
+    (concretize_inst_with_positions positions inst).inst_opcode <> NOP) /\
   def_on_all_paths fn bb use_opt v ==>
   def_on_all_paths (concretize_function_with_positions positions fn)
-    (block_map_transform (concretize_inst_with_positions positions) bb)
+    (clear_nops_block (block_map_transform
+      (concretize_inst_with_positions positions) bb))
     (OPTION_MAP (concretize_inst_with_positions positions) use_opt) v
 Proof
   strip_tac >>
-  `!b i. MEM b fn.fn_blocks /\ MEM i b.bb_instructions ==>
-    (concretize_inst_with_positions positions i).inst_outputs = i.inst_outputs`
-    by (rpt strip_tac >> irule concretize_inst_positions_outputs >>
-        fs[fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
+  `!b. MEM b fn.fn_blocks ==> EVERY inst_wf b.bb_instructions /\
+    (!inst. MEM inst b.bb_instructions /\ inst.inst_opcode = ALLOCA ==>
+      IS_SOME (FLOOKUP positions (Allocation inst.inst_id)))`
+    by (gvs[fn_inst_wf_def, EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >>
+        metis_tac[]) >>
   gvs[def_on_all_paths_def, concretize_positions_path,
-      concretize_positions_entry_label, block_map_transform_def] >>
+      concretize_positions_entry_label, clear_nops_block_def,
+      block_map_transform_def] >>
   qx_gen_tac `path` >> strip_tac >>
   first_x_assum (qspec_then `path` mp_tac) >> simp[] >>
   disch_then (DISJ_CASES_THEN strip_assume_tac)
   >- (disj1_tac >>
-      qexistsl [`k`, `block_map_transform
-        (concretize_inst_with_positions positions) def_bb`,
+      `EVERY inst_wf def_bb.bb_instructions /\
+       (!inst. MEM inst def_bb.bb_instructions /\ inst.inst_opcode = ALLOCA ==>
+          IS_SOME (FLOOKUP positions (Allocation inst.inst_id)))`
+        by metis_tac[] >>
+      drule_all concretize_positions_definition_filter >>
+      disch_then (qspec_then `v` assume_tac) >>
+      `MEM (concretize_inst_with_positions positions def_inst)
+        (MAP (concretize_inst_with_positions positions)
+          (FILTER (\inst. MEM v inst.inst_outputs) def_bb.bb_instructions))`
+        by (simp[MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
+      qpat_x_assum `FILTER _ _ = _` (fn th => fs[GSYM th, MEM_FILTER]) >>
+      qexistsl [`k`, `clear_nops_block (block_map_transform
+        (concretize_inst_with_positions positions) def_bb)`,
         `concretize_inst_with_positions positions def_inst`] >>
       simp[concretize_positions_block_provenance,
-           concretize_positions_block_instruction, block_map_transform_def] >>
-      metis_tac[MEM_MAP]) >>
-  disj2_tac >> qexists_tac `i` >> simp[EL_MAP] >>
-  `(concretize_inst_with_positions positions (EL i bb.bb_instructions)).inst_outputs =
-    (EL i bb.bb_instructions).inst_outputs` by metis_tac[EL_MEM] >>
-  Cases_on `use_opt` >> gvs[] >> qexists_tac `j` >> simp[EL_MAP]
+           concretize_positions_block_instruction] >>
+      simp[clear_nops_block_def, block_map_transform_def] >> metis_tac[]) >>
+  disj2_tac >>
+  `EVERY inst_wf bb.bb_instructions /\
+   (!inst. MEM inst bb.bb_instructions /\ inst.inst_opcode = ALLOCA ==>
+      IS_SOME (FLOOKUP positions (Allocation inst.inst_id)))`
+    by metis_tac[] >>
+  Cases_on `use_opt` >> gvs[]
+  >- (irule concretize_positions_definition_endpoint >> simp[] >>
+      goal_assum drule >> simp[]) >>
+  `EVERY inst_wf bb.bb_instructions` by metis_tac[] >>
+  drule_all concretize_positions_definition_before_use >>
+  strip_tac >> qexists `i'` >> simp[] >>
+  qexists `j'` >> simp[]
 QED
 
 Theorem concretize_positions_defs_reach_uses:
@@ -499,7 +529,8 @@ Proof
   gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]
 QED
 
-(* Each rewritten instruction keeps its outputs or has none. *)
+(* ssa_form of the output: each rewritten instruction keeps its outputs
+   or has none (a NOP), and dropping NOPs only removes outputs. *)
 Theorem concretize_positions_outputs_cases[local]:
   (concretize_inst_with_positions positions inst).inst_outputs =
     inst.inst_outputs \/
@@ -515,7 +546,8 @@ QED
 
 Theorem concretize_positions_outputs_mem[local]:
   MEM x (FLAT (MAP (\i. i.inst_outputs)
-           (MAP (concretize_inst_with_positions positions) l))) ==>
+           (FILTER (\i. i.inst_opcode <> NOP)
+              (MAP (concretize_inst_with_positions positions) l)))) ==>
   MEM x (FLAT (MAP (\i. i.inst_outputs) l))
 Proof
   rw[MEM_FLAT, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
@@ -581,7 +613,8 @@ Theorem concretize_positions_dalloca_definition[local]:
   FILTER (\i. MEM v i.inst_outputs) insts = [alloc] /\
   alloc.inst_opcode = DALLOCA ==>
   FILTER (\i. MEM v i.inst_outputs)
-    (MAP (concretize_inst_with_positions p) insts) = [alloc]
+    (FILTER (\i. i.inst_opcode <> NOP)
+      (MAP (concretize_inst_with_positions p) insts)) = [alloc]
 Proof
   strip_tac >>
   qpat_x_assum `FILTER _ _ = [_]`
@@ -589,7 +622,8 @@ Proof
   gvs[MAP_APPEND, FILTER_APPEND, concretize_inst_with_positions_def] >>
   `!l. FILTER (\i. MEM v i.inst_outputs) l = [] ==>
        FILTER (\i. MEM v i.inst_outputs)
-         (MAP (concretize_inst_with_positions p) l) = []` by
+         (FILTER (\i. i.inst_opcode <> NOP)
+           (MAP (concretize_inst_with_positions p) l)) = []` by
     (simp[FILTER_EQ_NIL, EVERY_MEM, MEM_FILTER, MEM_MAP] >>
      metis_tac[concretizeStepRetpcTheory.concretize_positions_outputs]) >>
   simp[]

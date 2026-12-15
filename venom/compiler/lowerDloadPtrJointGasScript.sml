@@ -74,11 +74,9 @@ Proof
   CONV_TAC (REDEPTH_CONV BETA_CONV) >> pure_rewrite_tac[AND_CLAUSES] >>
   strip_tac >>
   `emitted = [i] /\ n = 0 /\ j = i` by
-    (drule dload_control_match_expansion >> strip_tac >>
-     qpat_x_assum `lower_dload_inst_supply _ _ = _` mp_tac >>
-     simp[lower_dload_inst_supply_def] >>
-     rpt strip_tac >> gnvs[] >>
-     `n = 0` by decide_tac >> gvs[]) >>
+    (qpat_x_assum `dload_control_match _ _ _ _ _ _ emitted n`
+      (mp_tac o MATCH_MP dload_control_match_singleton_expansion) >>
+     impl_tac >- fs[MEM] >> strip_tac >> gvs[]) >>
   gnvs[dload_prefix_zero] >>
   `MEM i (fn_insts f)` by
     (qpat_x_assum `dload_control_match _ _ _ _ _ _ _ _` mp_tac >>
@@ -159,14 +157,3 @@ Resume dload_joint_tracked_gas_next_static[semantic]:
 QED
 
 Finalise dload_joint_tracked_gas_next_static
-
-Theorem dload_joint_tracked_gas_next:
-  ^dload_joint_tracked_gas_next_header
-Proof
-  CONV_TAC (DEPTH_CONV (REWR_CONV LET_THM THENC BETA_CONV)) >>
-  CONV_TAC (DEPTH_CONV BETA_CONV) >>
-  disch_tac >> match_mp_tac dload_joint_tracked_gas_next_static >>
-  rule_assum_tac (REWRITE_RULE [o1_run_state_ok_def, IMP_CLAUSES, AND_CLAUSES] o
-    CONV_RULE (REDEPTH_CONV BETA_CONV)) >>
-  asm_simp_tac bool_ss [IMP_CLAUSES, AND_CLAUSES]
-QED

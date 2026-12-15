@@ -2,7 +2,7 @@ Theory decodeSuffixOwn
 Ancestors
   decodeAbortBlock decodeSuffixConcrete decodeAbortDefs fnBlockBodyClasses fnBlockBodySteps
   symFrameInstOwn symControlTerminalDischargeOwn staticAbortProtectedActualPrefix
-  symBodyStaticFacts asmOwnProtectedTrace asmSpliceOwn asmSymSem asmSem
+  symBodyStaticFacts asmOwnProtectedBoundTransport asmSpliceWithin asmOwnProtectedTrace asmSpliceOwn asmSymSem asmSem
   asmSymBridge codegenSymRel frameRel contextCodegenRel codegenRel unitShapeDefs
   venomExecProofs venomExecSemantics venomInstructionLookup venomState venomInst
   stackPlanGen planExec asmRunBounded asmSymWithin asmSymSemWithin asmRefinesWithin
@@ -28,8 +28,7 @@ Theorem decode_suffix_frame_step_own[local]:
     u a ra pc_ret rest mem0 /\
   sym_frame_inv_own lo p env own unit.cu_context cpl fn ret srest labs ps a ss /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
-  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
-   inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = []) /\
+  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
   code_labels_agree p lo /\ asm_static_wf p /\
   (if allow_own then label_flow_own_ok unit.cu_context else label_flow_ok unit.cu_context) /\
   sym_unit_static_ok unit /\ (!l. MEM (AsmDataHeader l) p ==> l IN FDOM env) /\
@@ -130,9 +129,7 @@ Resume decode_suffix_frame_step_own[fault]:
   simp[asm_result_sym_def, sym_result_rel_def] >> strip_tac >>
   qexists_tac `n` >> simp[] >>
   fs[venom_asm_terminal_rel_def, revert_state_def, set_returndata_def] >>
-  qpat_assum `sym_obs _ = sym_obs _` (fn th =>
-    map_every (assume_tac o SIMP_RULE (srw_ss()) [sym_obs_def, sym_init_def])
-      [AP_TERM ``asm_state_as_requests`` th, AP_TERM ``asm_state_as_returndata`` th]) >>
+  drule sym_obs_requests_returndata >> simp[sym_init_def] >>
   gvs[]
 QED
 
@@ -152,46 +149,53 @@ Theorem decode_suffix_frame_exit_mode[local]:
     ?n out. sym_steps_mode allow_own p env own n ss = SymRevert out /\
       out.sym_base.as_requests = u.vs_requests /\ out.sym_base.as_returndata = []
 Proof
-  Induct >- simp[pure_decode_run_def] >>
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule get_instruction_drop >> strip_tac >>
-  `k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = h'` by
-    fs[get_instruction_def] >>
-  Cases_on `decode_fault_at h' u`
-  >- (`h'.inst_opcode = ASSERT /\ step_inst 0 unit.cu_context h' u =
-        Abort Revert_abort (revert_state (set_returndata [] u))` by
-        (fs[decode_fault_at_def] >> simp[venomExecProofsTheory.step_inst_assert]) >>
-      mp_tac (Q.INST [`inst` |-> `h'`] decode_suffix_frame_step_own) >>
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.ISPECL [
+    `\k u (pre,suf,plan,st,sy).
+      body_plan_inv_reloc rp unit cpl p unit.cu_context lo (build_offset_to_pc p)
+        fi fn r lv dfg cfg ch growth sb ctr fn_ops ps_end bb ps_l h promised
+        ps_dfs block_ops ps_dfs_after ps_after pre suf k plan pc0
+        u st ra pc_ret rest mem0 /\
+      sym_frame_inv_own lo p env own unit.cu_context cpl fn ret srest labs plan st sy`,
+    `\limit:num u:venom_state (pre:stack_op list,suf:stack_op list,plan:plan_state,st:asm_state,sy:sym_state).
+      ?n out. sym_steps_mode allow_own p env own n sy = SymRevert out /\
+      out.sym_base.as_requests = u.vs_requests /\ out.sym_base.as_returndata = []`]
+    (Q.GENL [`inv_at`, `exit_at`]
+      (Q.INST [`ctx` |-> `unit.cu_context`] decode_suffix_frame_induction))) >>
+  simp[pairTheory.FORALL_PROD, pairTheory.EXISTS_PROD] >>
+  impl_tac
+  >- (rpt conj_tac
+      >- (rpt strip_tac >> fs[body_plan_inv_reloc_def])
+      >- (rpt gen_tac >> strip_tac >>
+          rename1 `decode_fault_at (EL slot bb.bb_instructions) state` >>
+          rename1 `sym_frame_inv_own lo p env own _ _ _ _ _ _ plan st sy` >>
+          rename1 `body_plan_inv_reloc _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+            _ _ _ _ _ prefix remaining slot plan pc0 state st ra pc_ret rest mem0` >>
+          mp_tac (Q.INST [`inst` |-> `EL slot bb.bb_instructions`, `k` |-> `slot`, `ps` |-> `plan`,
+            `u` |-> `state`, `a` |-> `st`, `ss` |-> `sy`,
+            `prefix_ops` |-> `prefix`, `rest_ops` |-> `remaining`] decode_suffix_frame_step_own) >>
+          impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
+          disch_then (irule o CONJUNCT2) >> simp[]) >>
+      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+      rename1 `sym_frame_inv_own lo p env own _ _ _ _ _ _ plan st sy` >>
+      rename1 `step_inst 0 unit.cu_context (EL slot bb.bb_instructions) state = OK next` >>
+      rename1 `body_plan_inv_reloc _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+         _ _ _ _ _ prefix remaining slot plan pc0 state st ra pc_ret rest mem0` >>
+      mp_tac (Q.INST [`inst` |-> `EL slot bb.bb_instructions`, `k` |-> `slot`, `ps` |-> `plan`,
+        `u` |-> `state`, `a` |-> `st`, `ss` |-> `sy`,
+        `prefix_ops` |-> `prefix`, `rest_ops` |-> `remaining`] decode_suffix_frame_step_own) >>
       impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
-      disch_then (irule o CONJUNCT2) >> simp[]) >>
-  qpat_x_assum `pure_decode_run _ u` mp_tac >> simp[pure_decode_run_def] >>
-  disch_then (CONJUNCTS_THEN2 assume_tac
-    (qx_choose_then `v` (map_every assume_tac o CONJUNCTS))) >>
-  `h'.inst_opcode <> INVOKE` by
-    (qpat_assum `pure_decode_opcode h'.inst_opcode \/ _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> simp[pure_decode_opcode_def, operand_only_opcode_def] >>
-     strip_tac >> gvs[]) >>
-  `u.vs_inst_idx = k` by fs[body_plan_inv_reloc_def] >>
-  `step_inst 0 unit.cu_context h' u = OK v` by metis_tac[step_inst_non_invoke] >>
-  mp_tac (Q.INST [`inst` |-> `h'`] decode_suffix_frame_step_own) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[]) >>
-  disch_then (qspec_then `v` mp_tac o CONJUNCT1) >>
-  impl_tac >- first_assum ACCEPT_TAC >>
-  disch_then (qx_choosel_then [`ops`,`remaining_ops`,`final`,`n`,`b`,`bs`]
-    (map_every assume_tac o CONJUNCTS)) >>
-  qpat_x_assum `!k prefix_ops rest_ops ps u a ss. _ ==> _`
-    (qspecl_then [`SUC k`,`prefix_ops ++ ops`,`remaining_ops`,`final`,
-      `v with vs_inst_idx := SUC k`,`b`,`bs`] mp_tac) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-    qpat_assum `u.vs_inst_idx = k` (pure_once_rewrite_tac o single o SYM) >>
-    first_assum ACCEPT_TAC) >>
-  `v = u with vs_vars := v.vs_vars` by metis_tac[pure_decode_step_fields] >>
-  `v.vs_requests = u.vs_requests` by
-    (qpat_assum `v = u with vs_vars := _`
-       (mp_tac o AP_TERM ``venom_state_vs_requests``) >> simp[]) >>
-  simp[] >>
-  disch_then (qx_choosel_then [`m`,`out`] strip_assume_tac) >>
-  qexistsl_tac [`n + m`,`out`] >> simp[sym_steps_mode_add]
+      disch_then (qspec_then `next` mp_tac o CONJUNCT1) >>
+      simp[] >> disch_then (qx_choosel_then [`ops`,`remain`,`final`,`steps`,`mid`,`mid_sym`]
+        (map_every assume_tac o CONJUNCTS)) >>
+      qexistsl_tac [`prefix ++ ops`,`remain`,`final`,`mid`,`mid_sym`] >>
+      simp[] >> disch_then (qx_choosel_then [`suffix_steps`,`out`] strip_assume_tac) >>
+      `next.vs_requests = state.vs_requests` by
+        (qpat_assum `next = state with vs_vars := _`
+          (mp_tac o AP_TERM ``venom_state_vs_requests``) >> simp[]) >>
+      qexistsl_tac [`steps + suffix_steps`,`out`] >> simp[sym_steps_mode_add]) >>
+  disch_then (qspecl_then [`k`,`u`,`prefix_ops`,`rest_ops`,`ps`,`a`,`ss`] mp_tac) >>
+  simp[]
 QED
 
 Theorem decode_suffix_frame_exit_own:
@@ -215,25 +219,34 @@ Proof
   irule decode_steps_own >> simp[] >> qexistsl_tac [`allow_own`,`own`] >> simp[]
 QED
 
-Theorem decode_canonical_within_own[local]:
-  !k ss. sym_run_within_for (sym_step_own p env own) P (\i. F) p k ss /\
-    (!fuel msg. sym_run p env fuel ss <> SymBad msg) ==>
-    sym_run_within_for (sym_step_own p env target_code) P (\i. F) p k ss
+Triviality decode_canonical_within_own:
+  sym_run_within_for (sym_step_own p env own) (sym_gas_ok H) (\i. F) p k ss /\
+  sym_steps p env n ss = SymRevert sout ==>
+  sym_run_within_for (sym_step_own p env target_code) (sym_gas_ok H) (\i. F) p k ss
 Proof
-  Induct >- simp[sym_run_within_for_def] >>
-  gen_tac >> simp[Once sym_run_within_for_def] >> strip_tac >>
-  `!msg. sym_step p env (EL ss.sym_base.as_pc p) ss <> SymBad msg` by
-    (gen_tac >> strip_tac >>
-     qpat_assum `!fuel msg. _` (qspecl_then [`SUC 0`, `msg`] mp_tac) >>
-     pure_once_rewrite_tac[sym_run_SUC] >> simp[]) >>
-  `!bytes. sym_step_own p env bytes (EL ss.sym_base.as_pc p) ss =
-    sym_step p env (EL ss.sym_base.as_pc p) ss` by
-    (gen_tac >> irule sym_step_own_nonbad >> simp[]) >>
-  simp[Once sym_run_within_for_def] >>
-  Cases_on `sym_step p env (EL ss.sym_base.as_pc p) ss` >> gvs[] >>
-  first_x_assum irule >> simp[] >>
-  rpt gen_tac >> qpat_assum `!fuel msg. _`
-    (qspecl_then [`SUC fuel`, `msg`] mp_tac) >> pure_once_rewrite_tac[sym_run_SUC] >> simp[]
+  strip_tac >> drule sym_within_terminal_steps >>
+  disch_then (qx_choose_then `m` strip_assume_tac) >>
+  `!j msg. sym_steps p env j ss <> SymBad msg` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `sym_steps p env n ss = SymRevert sout` mp_tac >>
+     Cases_on `j <= n`
+     >- (`n = j + (n-j)` by decide_tac >> pop_assum SUBST1_TAC >>
+         simp[Once asmSpliceTheory.sym_steps_add]) >>
+     `j = n + (j-n)` by decide_tac >>
+     qpat_x_assum `sym_steps p env j ss = SymBad msg` mp_tac >>
+     pop_assum SUBST1_TAC >> simp[Once asmSpliceTheory.sym_steps_add]) >>
+  `!j code. sym_steps_own p env code j ss = sym_steps p env j ss` by
+    (rpt gen_tac >>
+     mp_tac (Q.INST [`allow_own` |-> `T`, `own` |-> `code`] sym_steps_mode_nonbad) >>
+     disch_then (qspecl_then [`j`, `ss`] mp_tac) >> simp[sym_steps_mode_def]) >>
+  irule sym_run_within_for_mono >> qexists_tac `m` >> simp[] >>
+  match_mp_tac own_gas_steps_within >>
+  conj_tac
+  >- (qpat_assum `!j code. sym_steps_own p env code j ss = _`
+        (assume_tac o Q.SPECL [`m`, `own`]) >>
+      fs[]) >>
+  qpat_assum `own_gas_prefix p env own H m ss` (mp_tac o BETA_RULE) >>
+  BETA_TAC >> simp[] >> metis_tac[]
 QED
 
 Theorem decode_suffix_frame_within_own:
@@ -280,11 +293,5 @@ Proof
      disch_then (qspecl_then [`SUC (LENGTH xs * (LENGTH p + 8))`, `a`, `ss`] mp_tac) >>
      simp[] >> CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
   Cases_on `allow_own` >> gvs[] >>
-  `sym_run p env n ss = SymRevert sout` by
-    (mp_tac (Q.INST [`allow_own` |-> `F`] sym_steps_mode_terminal_run) >>
-     disch_then (qspecl_then [`n`, `ss`, `0`] mp_tac) >>
-     simp[sym_terminal_def, sym_steps_mode_def]) >>
-  `!fuel msg. sym_run p env fuel ss <> SymBad msg` by
-    (irule sym_terminal_not_bad >> qexists_tac `n` >> simp[sym_terminal_def]) >>
-  irule decode_canonical_within_own >> simp[] >> qexists_tac `own` >> simp[]
+  fs[sym_steps_mode_def] >> drule_all decode_canonical_within_own >> simp[]
 QED

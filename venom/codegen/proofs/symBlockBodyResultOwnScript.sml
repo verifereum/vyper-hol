@@ -29,19 +29,6 @@ Proof
   simp[sym_body_result_own_def]
 QED
 
-Theorem sym_body_result_abort_own:
-  (?n as'.
-    ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
-     (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
-    venom_asm_terminal_rel vs as' /\
-    (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
-     sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs)) ==>
-  sym_body_result_own allow_own lo o2pc prog env own cpl ctx fn mem0 pc_ret rest srest labs0
-    as ss (Abort a vs)
-Proof
-  simp[sym_body_result_own_def]
-QED
-
 Theorem sym_body_result_intret_own:
   (?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
     as'.as_pc = pc_ret /\ as'.as_stack = REVERSE rv.iret_values ++ rest /\

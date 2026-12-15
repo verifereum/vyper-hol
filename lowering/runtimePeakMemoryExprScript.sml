@@ -4,6 +4,7 @@ Ancestors
   runtimePeakMemoryCode runtimePeakMemorySourceGate runtimePeakMemoryAbi
   exprValueWrapperStateProps exprLowering exprLoweringProps supportedExprTraverse
   compileEnv context builtinSystem builtinCreate emitHelper venomInst list rich_list
+  compilerFirstEmission[qualified]
 
 fun windows_tac thms =
   rpt (FIRST [
@@ -324,7 +325,7 @@ Theorem dalloca_windows_compile_internal_call:
   (!ct e. MEM e (omitted_defaults cenv (nsid_to_string func_id) (LENGTH args)) ==>
      preserves_dalloca_windows window
        (cfn (cenv_without_defaults cenv (nsid_to_string func_id)) ct e)) ==>
-  preserves_dalloca_windows window (compile_call cfn cenv ret_ty ty (IntCall func_id) args d)
+  preserves_dalloca_windows window (compile_call cfn cenv ret_ty ty (IntCall abstract func_id) args d)
 Proof
   strip_tac >>
   imp_res_tac dalloca_windows_stage_intcall_args >>
@@ -462,6 +463,46 @@ Theorem dalloca_windows_snapshot:
 Proof
   simp[compile_snapshot_vv_def] >>
   windows_tac [dalloca_windows_materialize_vv, dalloca_windows_unwrap_value]
+QED
+
+Theorem dalloca_windows_merge_else_edge[local]:
+  !xs ys. preserves_dalloca_windows window (merge_else_edge xs ys)
+Proof
+  Induct_on `xs` >> Cases_on `ys` >> simp[merge_else_edge_def] >>
+  windows_pure_tac >> simp[]
+QED
+
+Theorem dalloca_windows_merge_then_edge[local]:
+  !slots xs. preserves_dalloca_windows window (merge_then_edge slots xs)
+Proof
+  Induct_on `slots` >> Cases_on `xs` >>
+  simp[merge_then_edge_def, dalloca_windows_return] >>
+  rpt gen_tac >> rename1 `merge_then_edge (slot::slots) (x::xs)` >>
+  Cases_on `slot` >> simp[merge_then_edge_def] >>
+  irule dalloca_windows_ignore_bind >> simp[dalloca_windows_emit_helpers]
+QED
+
+Theorem dalloca_windows_ifexp:
+  preserves_dalloca_windows window (cfn ce (BaseT BoolT) cond) /\
+  preserves_dalloca_windows window (cfn ce ty e1) /\
+  preserves_dalloca_windows window (cfn ce ty e2) ==>
+  preserves_dalloca_windows window (compile_expr_body cfn bfn tfn ce ty (IfExp rt cond e1 e2))
+Proof
+  strip_tac >> Cases_on `is_word_type rt` >>
+  (let
+     val def = SPEC_ALL compile_expr_body_def
+     val body = CONV_RULE (LAND_CONV ETA_CONV) (ABS (rand (lhs (concl def))) def)
+   in
+     PURE_REWRITE_TAC [body, LET_THM]
+   end) >> BETA_TAC >>
+  PURE_REWRITE_TAC [TypeBase.case_def_of ``:expr``, vyperASTTheory.expr_type_def] >>
+  BETA_TAC >> asm_simp_tac bool_ss [] >>
+  CONV_TAC (RAND_CONV
+    (PURE_REWRITE_CONV [compilerFirstEmissionTheory.state_pair_let_bind] THENC
+     DEPTH_CONV ETA_CONV)) >>
+  windows_tac [dalloca_windows_lower_value, dalloca_windows_simple_values,
+               dalloca_windows_merge_else_edge, dalloca_windows_merge_then_edge] >>
+  simp[preserves_dalloca_windows_def]
 QED
 
 Theorem dalloca_windows_ext_call_args:
@@ -682,8 +723,8 @@ Theorem dalloca_windows_compile_call:
   ((!chunk. create_blueprint_dalloca_chunk chunk 1 ==> window chunk 1) \/
    (!raw salted rof order. target <> CreateTarget (CreateFromBlueprint raw) salted rof order)) /\
   (!ct e. MEM e args ==> preserves_dalloca_windows window (cfn cenv ct e)) /\
-  (!ct id e.
-     target = IntCall id /\ MEM e (omitted_defaults cenv (nsid_to_string id) (LENGTH args)) ==>
+  (!ct id e abstract.
+     target = IntCall abstract id /\ MEM e (omitted_defaults cenv (nsid_to_string id) (LENGTH args)) ==>
      preserves_dalloca_windows window (cfn (cenv_without_defaults cenv (nsid_to_string id)) ct e)) /\
   (!ct topics e. MEM topics args /\ MEM e (raw_log_topic_exprs topics) ==>
      preserves_dalloca_windows window (cfn cenv ct e)) ==>
