@@ -429,7 +429,8 @@ Theorem ifexp_selected_arm_step_full_kept:
     (vv_own cenv cx (post_value_type cenv e) sa sm ee tva vv z \/
      (~expr_writes_ok (\_. F) e /\
       post_value_type cenv e = expr_type e /\
-      vv_detached_local cenv cx (post_value_type cenv e) ee v vv z))) /\
+      vv_detached_local cenv cx (post_value_type cenv e) ee v vv z) \/
+     vv_widened_local cenv cx e (post_value_type cenv e) ee v vv z)) /\
   ptr_vv_ok cx (post_value_type cenv e) tva vv ee G tn z /\
   (!t' op0. vv = StackValue t' op0 /\ ~is_word_type (post_value_type cenv e) ==>
      ptr_buf_ok cenv e op0 G z) /\
@@ -460,7 +461,9 @@ Theorem ifexp_selected_arm_step_full_kept:
       ctv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
       (vv_own cenv cx t sa sb ee ctv (LocatedValue t (mk_ptr op LocMemory)) z' \/
        (~expr_writes_ok (\_. F) (IfExp t c a b) /\
-        vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z'))) /\
+        vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z') \/
+       vv_widened_local cenv cx (IfExp t c a b) t ee v
+          (LocatedValue t (mk_ptr op LocMemory)) z')) /\
     expr_store_bound cx t v op z' /\
     z'.vs_current_bb = sb.cs_current_bb /\
     z'.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -1019,6 +1022,22 @@ Proof
   simp[]
 QED
 
+Theorem ifexp_widened_local_assigned_root_frame[local]:
+  vv_widened_local ce cx e ty es v (LocatedValue ty (mk_ptr op LocMemory)) u /\
+  eval_operand op u = SOME w /\ local_ptrs_reserved ce sa /\
+  ss.vs_memory = u.vs_memory /\ lookup_var rv ss = SOME w /\
+  (!x. not_fresh_at sa x ==> lookup_var x ss = lookup_var x u) ==>
+  vv_widened_local ce cx e ty es v
+    (LocatedValue ty (mk_ptr (Var rv) LocMemory with ptr_refs := refs)) ss
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!n b sz. local_region ce es.scopes ss n b sz <=>
+            local_region ce es.scopes u n b sz` by
+    (rpt gen_tac >> irule exprSimCopyTheory.copy_buffer_local_region_frame >>
+     qexists_tac `sa` >> simp[]) >>
+  fs[vv_widened_local_def, mk_ptr_def, eval_operand_def]
+QED
+
 Theorem ifexp_arm_finish_vv_family[local]:
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
   local_ptrs_reserved cenv sa /\
@@ -1045,7 +1064,9 @@ Theorem ifexp_arm_finish_vv_family[local]:
   (!v. tv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
     (vv_own cenv cx t sc sd ee tv (LocatedValue t (mk_ptr op LocMemory)) u \/
          (~expr_writes_ok (\_. F) (IfExp t c a b) /\
-          vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) u))) /\
+          vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) u) \/
+         vv_widened_local cenv cx (IfExp t c a b) t ee v
+            (LocatedValue t (mk_ptr op LocMemory)) u)) /\
   (~expr_has_effect (IfExp t c a b) ==> ~expr_has_effect e) /\
   expr_store_bound cx t v op u /\
   u.vs_current_bb = sd.cs_current_bb /\
@@ -1107,7 +1128,9 @@ Theorem ifexp_arm_finish_vv_family[local]:
           (LocatedValue t ((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs)) z \/
          (~expr_writes_ok (\_. F) (IfExp t c a b) /\
           vv_detached_local cenv cx t ee v
-            (LocatedValue t (mk_ptr (Var rv) LocMemory with ptr_refs := merged_refs rs vs)) z)) /\
+            (LocatedValue t (mk_ptr (Var rv) LocMemory with ptr_refs := merged_refs rs vs)) z) \/
+         vv_widened_local cenv cx (IfExp t c a b) t ee v
+           (LocatedValue t (mk_ptr (Var rv) LocMemory with ptr_refs := merged_refs rs vs)) z) /\
         (!t' p. LocatedValue t ((mk_ptr (Var rv) LocMemory) with ptr_refs := merged_refs rs vs) = LocatedValue t' p ==>
           p.ptr_location = LocMemory \/ (cenv.ce_is_ctor /\ p.ptr_location = LocCode))) /\
       (cenv.ce_is_ctor /\
@@ -1251,16 +1274,22 @@ Proof
          (LocatedValue t (mk_ptr (Var rv) LocMemory with ptr_refs := merged_refs rs vs)) z \/
        (~expr_writes_ok (\_. F) (IfExp t c a b) /\
         vv_detached_local cenv cx t ee v
-          (LocatedValue t (mk_ptr (Var rv) LocMemory with ptr_refs := merged_refs rs vs)) z)` by
+          (LocatedValue t (mk_ptr (Var rv) LocMemory with ptr_refs := merged_refs rs vs)) z) \/
+       vv_widened_local cenv cx (IfExp t c a b) t ee v
+         (LocatedValue t (mk_ptr (Var rv) LocMemory with ptr_refs := merged_refs rs vs)) z` by
     (qx_gen_tac `val0` >> strip_tac >>
      qpat_assum `!v. _ ==> (vv_own _ _ _ sc sd _ _ _ u \/ _)`
        (qspec_then `val0` mp_tac) >> (impl_tac >- simp[]) >>
-     disch_then (DISJ_CASES_THEN strip_assume_tac)
+     disch_then (REPEAT_TCL DISJ_CASES_THEN strip_assume_tac)
      >- (disj1_tac >> irule ifexp_vv_own_assigned_root_frame >>
          qpat_assum `vv_own _ _ _ sc sd _ _ _ u` (irule_at Any) >>
          simp[] >> qexists_tac `sa` >> simp[]) >>
-     disj2_tac >> simp[] >> irule ifexp_detached_local_assigned_root_frame >>
-     qpat_assum `vv_detached_local _ _ _ _ _ _ u` (irule_at Any) >>
+     disj2_tac
+     >- (disj1_tac >> simp[] >> irule ifexp_detached_local_assigned_root_frame >>
+         qpat_assum `vv_detached_local _ _ _ _ _ _ u` (irule_at Any) >>
+         simp[] >> qexists_tac `sa` >> simp[]) >>
+     disj2_tac >> irule ifexp_widened_local_assigned_root_frame >>
+     qpat_assum `vv_widened_local _ _ _ _ _ _ _ u` (irule_at Any) >>
      simp[] >> qexists_tac `sa` >> simp[]) >>
   qunabbrev_tac `bare` >> Cases_on `is_word_type t` >>
   fs[contextTheory.vv_location_def, post_value_type_def, expr_type_def,
@@ -1306,7 +1335,8 @@ Theorem ifexp_vv_full_root_uniform:
     (vv_own cenv cx (post_value_type cenv e) sa sm ee tv av z \/
      (~expr_writes_ok (\_. F) e /\
       post_value_type cenv e = expr_type e /\
-      vv_detached_local cenv cx (post_value_type cenv e) ee v av z))) /\
+      vv_detached_local cenv cx (post_value_type cenv e) ee v av z) \/
+     vv_widened_local cenv cx e (post_value_type cenv e) ee v av z)) /\
       ptr_vv_ok cx (post_value_type cenv e) tv av ee G tn z /\
       (!t' op0. av = StackValue t' op0 /\ ~is_word_type (post_value_type cenv e) ==>
         ptr_buf_ok cenv e op0 G z) /\
@@ -1341,7 +1371,9 @@ Theorem ifexp_vv_full_root_uniform:
       ctv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
       (vv_own cenv cx t sa sb ee ctv (LocatedValue t (mk_ptr op LocMemory)) z' \/
        (~expr_writes_ok (\_. F) (IfExp t c a b) /\
-        vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z'))) /\
+        vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z') \/
+       vv_widened_local cenv cx (IfExp t c a b) t ee v
+          (LocatedValue t (mk_ptr op LocMemory)) z')) /\
         expr_store_bound cx t v op z' /\
         z'.vs_current_bb = sb.cs_current_bb /\
         z'.vs_inst_idx = LENGTH sb.cs_current_insts /\

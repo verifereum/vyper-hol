@@ -189,7 +189,9 @@ Definition expr_vv_sim_full_def:
                 (~expr_writes_ok (\_. F) e /\
                  post_value_type cenv e = expr_type e /\
                  vv_detached_local cenv cx (post_value_type cenv e)
-                   ee v vv t)) /\
+                   ee v vv t) \/
+                vv_widened_local cenv cx e (post_value_type cenv e)
+                  ee v vv t) /\
                (!t' p. vv = LocatedValue t' p ==>
                        (p.ptr_location = LocMemory \/
                         (cenv.ce_is_ctor /\ p.ptr_location = LocCode)))) /\
