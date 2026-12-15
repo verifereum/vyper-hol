@@ -521,6 +521,7 @@ Proof
   Induct >- simp[assign_subscripts_def, evaluate_subscripts_def] >>
   rpt gen_tac >>
   Cases_on `h` >> TRY (rename1 `ValueSubscript x` >> Cases_on `x`) >>
+  simp[assign_subscripts_def] >>
   Cases_on `a` >> simp[assign_subscripts_def] >> strip_tac >>
   gvs[AllCaseEqs()]
   >- (rename1 `array_set_index tv av i vj = INL u` >>

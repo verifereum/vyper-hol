@@ -647,9 +647,9 @@ Theorem memory_dynamic_array_authoritative_read:
 Proof
   simp[runtime_place_typed_memory] >> rpt strip_tac >> gvs[] >>
   `value_has_type entry.type entry.value /\ well_formed_type_value entry.type` by
-    metis_tac[state_well_typed_def, lookup_scopes_well_typed_value_has_type,
-              lookup_scopes_well_typed_type] >>
-  metis_tac[evaluate_subscripts_type]
+    (irule scope_well_typed_lookup_scopes >> goal_assum drule >>
+     gvs[state_well_typed_def]) >>
+  drule_all_then ACCEPT_TAC evaluate_subscripts_type
 QED
 
 Theorem struct_field_slot_exists:

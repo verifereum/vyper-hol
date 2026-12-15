@@ -9,10 +9,8 @@ Triviality target_local_read_to_expr:
   !t. MEM (ReadAcc (LocalRef id)) (accesses_target t) ==>
       MEM (ReadAcc (LocalRef id)) (accesses_expr (target_to_expr t))
 Proof
-  completeInduct_on `base_assignment_target_size t` >> Cases_on `t` >>
-  rw[target_to_expr_def, accesses_expr_def, MEM_APPEND, expr_size_def] >>
-  first_x_assum (qspec_then `base_assignment_target_size b` mp_tac) >>
-  simp[] >> disch_then (qspec_then `b` mp_tac) >> simp[]
+  ho_match_mp_tac targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
+  simp[target_to_expr_def, accesses_expr_def, MEM_APPEND] >> metis_tac[]
 QED
 
 Triviality skipped_target_recheck_local_unwritten:
@@ -93,7 +91,7 @@ Proof
       strip_tac >> gvs[] >>
       drule_all_then strip_assume_tac aug_place_extend_memory_live >>
       gvs[] >> metis_tac[]) >>
-  `value_has_type ptv v` by metis_tac[vyperPlaceStatePreservationTheory.evaluate_subscripts_type] >>
+  `value_has_type ptv v` by (drule_all_then ACCEPT_TAC evaluate_subscripts_type) >>
   drule_all_then strip_assume_tac vyperPlaceResultTypingTheory.evaluate_subscripts_attribute_ready >>
   metis_tac[vyperPlaceResultTypingTheory.evaluate_subscripts_append]
 QED

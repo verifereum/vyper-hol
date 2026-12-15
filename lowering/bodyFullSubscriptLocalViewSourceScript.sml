@@ -31,18 +31,8 @@ Proof
   drule_then strip_assume_tac expr_body_pre_mods_runtime_typing >>
   `env_consistent env cx (es with gas_obs := gs1)` by metis_tac[expr_sim_inv_mods_env] >>
   `env.type_defs = get_tenv cx` by metis_tac[env_consistent_type_defs_get_tenv] >>
-  `well_typed_expr env obj` by
-    (qpat_assum `well_typed_expr env (Subscript _ _ _)` mp_tac >>
-     simp[NoAsms, Once well_typed_expr_def] >> strip_tac >>
-     drule type_place_expr_vtype_annotation >> simp[] >>
-     Cases_on `vt` >> gvs[vtype_annotation_ok_def] >>
-     strip_tac >> gvs[] >> irule type_place_expr_context_value_typed >>
-     conj_tac >- (qexists `ArrayT et bd` >> simp[]) >>
-     qexists `cx` >> fs[env_consistent_def]) >>
-  `call_evaluation_safe cx (int_calls_expr obj)` by
-    (qpat_assum `expr_body_pre_mods _ _ _ _ (Subscript _ _ _) (es with gas_obs := gs1)`
-       (mp_tac o MATCH_MP expr_body_pre_mods_call_evaluation_safe) >>
-     simp[int_calls_expr_def] >> metis_tac[call_evaluation_safe_append_left]) >>
+  drule_then assume_tac expr_body_pre_mods_call_evaluation_safe >>
+  drule_all_then strip_assume_tac array_subscript_children_source_typing >>
   conj_tac
   >- (irule expr_sim_inv_mods_eval_result >> qexists_tac `obj` >>
       qexistsl [`es with gas_obs := gs1`,`INL (PlaceR p)`] >> simp[]) >>
@@ -118,15 +108,7 @@ QED
 
 Resume eval_memory_spine[pop]:
   simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
-  rename1 `pop_place cx bp _ = _` >> Cases_on `bp`
-  >- (rename1 `StoragePlace tr slot tv` >> Cases_on `tv` >>
-      gvs[pop_place_def, bind_def, ignore_bind_def, return_def, raise_def,
-          AllCaseEqs()] >>
-      rename1 `ArrayTV et bd` >> Cases_on `bd` >>
-      gvs[pop_place_def, bind_def, ignore_bind_def, return_def, raise_def,
-          AllCaseEqs()]) >>
-  gvs[pop_place_def, bind_def, ignore_bind_def, return_def, raise_def,
-      UNCURRY, AllCaseEqs()]
+  drule vyperPlaceMutationSoundnessTheory.pop_place_result_live >> simp[]
 QED
 
 Resume eval_memory_spine[call]:
@@ -137,15 +119,10 @@ Resume eval_memory_spine[call]:
   >- (rename1 `IntCall _ nsid` >> PairCases_on `nsid` >>
       gvs[Once evaluate_def, bind_def, ignore_bind_def, return_def,
           raise_def, UNCURRY, AllCaseEqs()])
-  >~ [`eval_send`]
-  >- (drule eval_send_success_value >> simp[])
-  >~ [`eval_ext_call`]
-  >- (drule eval_ext_call_success_value >> simp[])
-  >~ [`eval_raw_call`]
-  >- (drule eval_raw_call_success_value >> simp[])
-  >~ [`eval_raw_call`]
-  >- (drule eval_raw_call_success_value >> simp[])
-  >> drule eval_create_operands_success_value >> simp[]
+  >> FIRST [drule eval_send_success_value,
+            drule eval_ext_call_success_value,
+            drule eval_raw_call_success_value,
+            drule eval_create_operands_success_value] >> simp[]
 QED
 Finalise eval_memory_spine[local]
 
