@@ -581,7 +581,6 @@ Proof
   qpat_x_assum `asg <=> _` SUBST_ALL_TAC >>
   gns[check_function_body_def] >>
   qpat_x_assum `params_ok _ _ /\ _` (map_every assume_tac o CONJUNCTS) >>
-  drule_all params_ok_default_types >> strip_tac >>
   `?ret_tv. evaluate_type (type_env_all_modules mods) ret = SOME ret_tv` by
     (Cases_on `evaluate_type (type_env_all_modules mods) ret` >> gvs[]) >>
   `?env_after_art. type_stmts (function_entry_env art mods entry_src vis args) ret body = SOME env_after_art` by

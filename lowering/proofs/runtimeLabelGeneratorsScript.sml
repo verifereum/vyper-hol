@@ -320,7 +320,8 @@ Proof
   reverse conj_tac >- (irule rb_lower_value_for >> gvs[rb_expr_contract_for_def]) >>
   gen_tac >> strip_tac >> irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
   >- (IF_CASES_TAC >> gvs[rb_emit_void_for] >> IF_CASES_TAC >>
-      gvs[rb_compile_store_bytestring_for, rb_emit_void_for]) >>
+      gvs[rb_compile_store_bytestring_for, rb_emit_void_for] >> IF_CASES_TAC >>
+      gvs[rb_emit_void_for, cj 1 rb_typed_memory_for]) >>
   first_x_assum irule >> gvs[]
 QED
 

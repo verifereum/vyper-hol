@@ -100,7 +100,8 @@ Proof
   ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
   >- (rpt IF_CASES_TAC >>
       simp[gas_shadow_compiles_emit_void,
-           gas_shadow_compiles_store_bytestring]) >>
+           gas_shadow_compiles_store_bytestring,
+           gas_shadow_compiles_store_memory_typed]) >>
   simp[]
 QED
 
