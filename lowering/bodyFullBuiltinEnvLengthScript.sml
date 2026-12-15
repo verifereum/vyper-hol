@@ -162,6 +162,7 @@ QED
 Resume calldatalen_builtin_sim_full[ghosts]:
   reverse conj_tac
   >- (simp[ptr_val_ok_def, is_word_type_def, ghost_kept_at_def,
+          ctor_immutable_kept_def,
           step_prov_def, out_prov_def, set_prov_def, op_prov_def,
           mk_inst_def, FLOOKUP_DRESTRICT,
           step_taint_def, op_taint_def, set_var_taint_def, out_taint_def,

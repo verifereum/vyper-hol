@@ -7,7 +7,7 @@ Ancestors
   vyperStorageFootprint vyperTypeSystem vyperTypeBuiltins vyperAST
   loweringStateRelDefs ptrDiscipline codegenRel contextCodegenRel
   instMemFrontier allocaHistory emitHelperProps compileEnv representationCleanPtr
-  stateRelProj bodyPtrBopInRepresentation
+  stateRelProj bodyPtrBopInRepresentation bodyPtrEnvBuiltinsEdges[qualified]
   vyperInterpreter vyperState venomState venomInst list finite_map
 
 Theorem len_ctor_header_clean[local]:
@@ -96,7 +96,8 @@ Theorem len_full_suffix_ctor:
         alloca_history func z /\ s0.vs_alloca_next <= z.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G2 tn2 z /\
         ptr_val_ok cx (BaseT (UintT 256)) (IntV (&n)) op G2 tn2 z /\
-        ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2 /\
+        ctor_immutable_kept lo [] cenv cx t tn z tn2
 Proof
   rpt gen_tac >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
@@ -140,6 +141,15 @@ Resume len_full_suffix_ctor[direct]:
   qexistsl [`u with vs_inst_idx := SUC t.vs_inst_idx`,
     `step_prov PG G inst u`, `step_taint inst t u tn`] >>
   qx_gen_tac `H` >> strip_tac >>
+  `ctor_immutable_kept lo [] cenv cx t tn
+     (u with vs_inst_idx := SUC t.vs_inst_idx) (step_taint inst t u tn)` by
+    (`(step_taint inst t u tn).t_mem = tn.t_mem` by
+        (irule bodyPtrEnvBuiltinsEdgesTheory.step_taint_no_memory_effect >>
+         simp[Abbr `inst`, Abbr `u`, mk_inst_def, update_var_def,
+              written_taint_def, codegenRelTheory.source_memory_write_ranges_def]) >>
+      simp[ctor_immutable_kept_def, Abbr `u`, update_var_def]) >>
+  qpat_assum `ctor_immutable_kept lo [] cenv cx t tn _ _`
+    (fn th => simp_tac bool_ss [th]) >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
   conj_tac
   >- (`gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (t,G,tn) []
@@ -240,6 +250,19 @@ Resume len_full_suffix_ctor[base]:
   qexistsl [`u2 with vs_inst_idx := SUC s1.vs_inst_idx`,
             `step_prov PG G1 i2 u2`, `step_taint i2 s1 u2 tn1`] >>
   qx_gen_tac `H` >> strip_tac >>
+  `ctor_immutable_kept lo [] cenv cx t tn
+     (u2 with vs_inst_idx := SUC s1.vs_inst_idx) (step_taint i2 s1 u2 tn1)` by
+    (`tn1.t_mem = tn.t_mem` by
+        (simp[Abbr `tn1`] >> irule bodyPtrEnvBuiltinsEdgesTheory.step_taint_no_memory_effect >>
+         simp[Abbr `i1`, Abbr `u1`, mk_inst_def, update_var_def,
+              written_taint_def, codegenRelTheory.source_memory_write_ranges_def]) >>
+      `(step_taint i2 s1 u2 tn1).t_mem = tn1.t_mem` by
+        (irule bodyPtrEnvBuiltinsEdgesTheory.step_taint_no_memory_effect >>
+         simp[Abbr `i2`, Abbr `u2`, mk_inst_def, update_var_def,
+              written_taint_def, codegenRelTheory.source_memory_write_ranges_def]) >>
+      simp[ctor_immutable_kept_def, Abbr `u2`, Abbr `s1`, Abbr `u1`, update_var_def]) >>
+  qpat_assum `ctor_immutable_kept lo [] cenv cx t tn _ _`
+    (fn th => simp_tac bool_ss [th]) >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
   `lo <= t.vs_alloca_next /\ allocas_from lo t` by gvs[ghost_inv_at_def] >>
   `gas_origin_ptr_edge (DF H,lo,explicit,ctx,func,PG) (t,G,tn) [] (OK s1,G1,tn1)` by
@@ -343,7 +366,8 @@ Resume len_full_suffix_ctor[base]:
           qpat_assum `new_site_bytes (update_var out1 w t with vs_inst_idx := _) _ = {}` mp_tac >>
           qpat_assum `t.vs_inst_idx = _` mp_tac >>
           simp[NoAsms, step_taint_def, mem_taint_def, step_writes_def, written_taint_def,
-               range_bytes_def, source_memory_write_ranges_def, update_var_def]) >>
+               range_bytes_def, source_memory_write_ranges_def, update_var_def,
+               new_site_bytes_def, pred_setTheory.EXTENSION] >> metis_tac[]) >>
       simp[NoAsms, step_taint_def, store_taint_def, imm_taint_def, adopt_reset_def]) >>
   conj_tac
   >- (simp[ptr_val_ok_def, op_prov_def, op_taint_def,
@@ -363,8 +387,10 @@ Resume len_full_suffix_ctor[base]:
   simp[ghost_kept_at_def, Abbr `G1`, Abbr `tn1`, Abbr `i1`, Abbr `i2`, venomInstTheory.mk_inst_def] >>
   simp[step_prov_def, set_prov_def, out_prov_def,
        step_taint_def, set_var_taint_def, op_taint_def, mem_taint_def, step_writes_def,
-       written_taint_def, range_bytes_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
-  gvs[update_var_def, first_prov_def, op_prov_def] >> simp[FLOOKUP_DRESTRICT] >> metis_tac[]
+       written_taint_def, range_bytes_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT,
+       source_memory_write_ranges_def] >>
+  gvs[update_var_def, first_prov_def, op_prov_def, new_site_bytes_def] >>
+  simp[FLOOKUP_DRESTRICT, pred_setTheory.EXTENSION] >> metis_tac[]
 QED
 
 Finalise len_full_suffix_ctor

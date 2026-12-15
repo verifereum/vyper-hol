@@ -1,4 +1,4 @@
-(* Source-derived assignment-order validation: checked frontend inputs,
+(* Source-derived assignment-order validation: frontend verdicts,
    supported-program boundaries, exact bytecode parity and interpreter results. *)
 Theory evalAssignmentOrder
 Ancestors
@@ -7,7 +7,8 @@ Ancestors
   supportedProgram supportedStmts
   vyperSmallStep vyperStorageBackend finite_map While alist byte integer_word option
 Libs
-  vyperCheckContractFrontendLib evalCompilerBytecodeLib finite_mapLib
+  vyperCheckContractFrontendLib vyperCheckContractLib
+  evalCompilerBytecodeLib finite_mapLib
   computeLib wordsLib cv_transLib
 
 fun holbuild_extra_deps (_ : string list) = ()
@@ -16,17 +17,16 @@ val () = holbuild_extra_deps
    "../assignment-order/fixtures.txt", "../assignment-order/codegen-rejected"]
 val () = computeLib.upd_compset add_finite_map_compset
 
-fun define_source_fixture_in dir name = let
+fun source_fixture_input dir name = let
   val path = "../assignment-order/" ^ dir ^ "/" ^ name ^ ".json"
   val ast = JSONDecode.decodeFile jsonASTLib.annotated_ast path
   val layout = JSONDecode.decodeFile jsonASTLib.storage_layout path
-  val checked = vyperCheckContractFrontendLib.check_contract_result
-    {in_deploy = false, address = ``0w : address``,
-     annotated_ast = ast, storage_layout = layout}
-  val deploy = vyperCheckContractFrontendLib.check_contract_result
-    {in_deploy = true, address = ``0w : address``,
-     annotated_ast = ast, storage_layout = layout}
-  val input = #input checked
+in
+  fn in_deploy => {in_deploy = in_deploy, address = ``0w : address``,
+    annotated_ast = ast, storage_layout = layout}
+end
+
+fun define_source_fixture name (input : vyperCheckContractLib.check_input) = let
   val modules = #modules input
   val layouts = #layouts input
   val lookup = EVAL ``ALOOKUP ^modules NONE``
@@ -41,9 +41,35 @@ fun define_source_fixture_in dir name = let
   val _ = define "_source_context"
     ``empty_evaluation_context with
       <|sources := [(0w, ^modules)]; layouts := ^layouts|>``
+in () end
+
+fun define_source_fixture_in dir name = let
+  val source = source_fixture_input dir name
+  val checked = vyperCheckContractFrontendLib.check_contract_result (source false)
+  val deploy = vyperCheckContractFrontendLib.check_contract_result (source true)
+  val () = define_source_fixture name (#input checked)
   val _ = save_thm (name ^ "_frontend_checked", #theorem checked)
   val _ = save_thm (name ^ "_frontend_checked_deploy", #theorem deploy)
-in () end;
+in () end
+
+fun define_rejected_memory_fixture name = let
+  val source = source_fixture_input "codegen-rejected" name
+  val runtime = vyperCheckContractFrontendLib.prepare_check_input (source false)
+  val deploy = vyperCheckContractFrontendLib.prepare_check_input (source true)
+  val () = define_source_fixture name runtime
+  fun save_rejection suffix input = let
+    val term = vyperCheckContractLib.mk_check_contract input
+    val theorem = vyperCheckContractLib.check_contract_conv term
+    val theorem_name = name ^ suffix
+  in
+    if optionSyntax.is_none (rhs (concl theorem))
+    then ignore (save_thm (theorem_name, theorem))
+    else raise Fail (theorem_name ^ ": expected check_contract = NONE")
+  end
+in
+  save_rejection "_frontend_rejected" runtime;
+  save_rejection "_frontend_rejected_deploy" deploy
+end;
 
 val fixture_names =
   evalCompilerBytecodeLib.read_all "../assignment-order/fixtures.txt"
@@ -51,9 +77,9 @@ val fixture_names =
   |> List.map evalCompilerBytecodeLib.strip_comment
   |> List.filter (fn name => name <> "");
 val () = List.app (define_source_fixture_in "oracle") fixture_names;
-(* Python rejects these in codegen; their interpreter regressions stay. *)
-val () = List.app (define_source_fixture_in "codegen-rejected")
-  ["aug_storage_shrink", "aug_memory_shrink", "aug_memory_shrink_append"];
+val () = define_source_fixture_in "codegen-rejected" "aug_storage_shrink";
+val () = List.app define_rejected_memory_fixture
+  ["aug_memory_shrink", "aug_memory_shrink_append"];
 
 Definition assignment_empty_state_def:
   assignment_empty_state = empty_state with scopes := [FEMPTY]
@@ -161,20 +187,28 @@ Proof
   CONV_TAC cv_eval
 QED
 
-Theorem augmented_memory_shrink_succeeds:
-  FST (assignment_run aug_memory_shrink_source_context
-    aug_memory_shrink_source_program assignment_empty_state) =
-  INR (ReturnException (IntV 0))
+Theorem augmented_memory_shrink_faults_after_pop:
+  ?st.
+    assignment_run aug_memory_shrink_source_context
+      aug_memory_shrink_source_program assignment_empty_state =
+        (INR (Error (RuntimeError "assign_subscripts array_index")), st) /\
+    OPTION_MAP (\e. e.value) (lookup_scopes "d" st.scopes) =
+      SOME (ArrayV (DynArrayV []))
 Proof
-  CONV_TAC cv_eval
+  CONV_TAC (BINDER_CONV (LAND_CONV (LAND_CONV cv_eval))) >> simp[] >>
+  EVAL_TAC >> simp[]
 QED
 
-Theorem augmented_memory_append_overwrites_stale_slot:
-  FST (assignment_run aug_memory_shrink_append_source_context
-    aug_memory_shrink_append_source_program assignment_empty_state) =
-  INR (ReturnException (IntV 7))
+Theorem augmented_memory_shrink_fault_prevents_append:
+  ?st.
+    assignment_run aug_memory_shrink_append_source_context
+      aug_memory_shrink_append_source_program assignment_empty_state =
+        (INR (Error (RuntimeError "assign_subscripts array_index")), st) /\
+    OPTION_MAP (\e. e.value) (lookup_scopes "d" st.scopes) =
+      SOME (ArrayV (DynArrayV []))
 Proof
-  CONV_TAC cv_eval
+  CONV_TAC (BINDER_CONV (LAND_CONV (LAND_CONV cv_eval))) >> simp[] >>
+  EVAL_TAC >> simp[]
 QED
 
 Definition assignment_pop_argument_state_def:

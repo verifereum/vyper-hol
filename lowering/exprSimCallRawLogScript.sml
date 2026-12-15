@@ -517,7 +517,7 @@ Proof
     (gen_tac >>
      qpat_x_assum `wb_frame cenv es (es2 with logs := _) sa s0 t1` mp_tac >>
      rpt (pop_assum kall_tac) >>
-     simp[wb_frame_def, locals_kept_def, popped_kept_def, lookup_var_def] >>
+     simp[wb_frame_def, locals_kept_def, lookup_var_def] >>
      disch_then strip_assume_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   drule_all hash_run_path >> disch_then (qspec_then `ctx` strip_assume_tac) >>
   irule (REWRITE_RULE [ignore_bind_def] raw_log_tail_summary) >> conj_tac >- simp[dest_BytesV_def] >>
@@ -708,7 +708,7 @@ Proof
     (gen_tac >>
      qpat_x_assum `wb_frame cenv es (es2 with logs := _) sa s0 t1` mp_tac >>
      rpt (pop_assum kall_tac) >>
-     simp[wb_frame_def, locals_kept_def, popped_kept_def, lookup_var_def] >>
+     simp[wb_frame_def, locals_kept_def, lookup_var_def] >>
      disch_then strip_assume_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   drule_all hash_run_path >> disch_then (qspec_then `ctx` strip_assume_tac) >>
   qpat_assum `LENGTH vs <= 4` (fn th =>

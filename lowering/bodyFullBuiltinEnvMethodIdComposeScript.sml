@@ -195,7 +195,7 @@ Proof
     POP_ASSUM_LIST (K ALL_TAC) >>
     simp[expr_post_def, stmt_state_rel_inst_idx,
          expr_val_rel_def, expr_val_at_def, expr_val_own_def, lookup_var_def,
-         eval_operand_def, local_region_def, locals_kept_def, popped_kept_def,
+         eval_operand_def, local_region_def, locals_kept_def,
          storage_well_formed_on_def, oneline vyperStorageBackendTheory.get_storage_def,
          get_storage_backend_def] >> strip_tac >> simp[] >>
     rpt conj_tac >> first_assum ACCEPT_TAC)
@@ -214,7 +214,7 @@ Proof
     simp[base_ptr_def, read_result_def, return_def, vv_post_def,
          vv_holds_def, vv_at_def, vv_own_def, vv_place_ptr_def, vv_storage_live_def,
          stmt_state_rel_inst_idx, expr_val_rel_def, expr_val_at_def,
-         expr_val_own_def, local_region_def, locals_kept_def, popped_kept_def,
+         expr_val_own_def, local_region_def, locals_kept_def,
          storage_well_formed_on_def, oneline vyperStorageBackendTheory.get_storage_def,
          get_storage_backend_def] >> disch_then SUBST1_TAC >> strip_tac >> simp[] >>
     rpt conj_tac >> first_assum ACCEPT_TAC)
@@ -223,7 +223,14 @@ Proof
     simp[vv_store_bound_def, base_ptr_def, read_result_def, return_def])
   >>~- ([`ptr_vv_ok _ _ _ _ _ _ _ _ (* g *)`],
     qpat_x_assum `ptr_vv_ok _ _ _ _ _ _ _ t` mp_tac >>
-    simp[ptr_vv_ok_def, ptr_mem_ok_def, base_ptr_def, read_result_def, return_def]) >>
+    simp[ptr_vv_ok_def, ptr_mem_ok_def, base_ptr_def, read_result_def, return_def])
+  >>~- ([`ctor_immutable_kept _ _ _ _ _ _ _ _ (* g *)`],
+    simp_tac (srw_ss()) [ctor_immutable_kept_def] >>
+    rpt gen_tac >> strip_tac >> conj_tac
+    >- (qpat_assum `u.vs_memory = s0.vs_memory` (once_rewrite_tac o single o SYM) >>
+        qpat_assum `!a len. _ ==> mem_bytes_at a len t.vs_memory = _` irule >>
+        decide_tac) >>
+    fs[]) >>
   qpat_assum `ptr_buf_ok _ _ _ _ t` mp_tac >>
   qpat_assum `buf.buf_operand = _` SUBST1_TAC >>
   simp[NoAsms, ptr_buf_ok_def]

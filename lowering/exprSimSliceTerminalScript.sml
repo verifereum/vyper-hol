@@ -229,7 +229,7 @@ Resume slice_data_bytes_outcome[success]:
   >- (first_x_assum irule >> conj_tac >- first_assum ACCEPT_TAC >>
       qexists_tac `aid` >> simp[]) >>
   qpat_x_assum `locals_kept _ _ _ _ _` mp_tac >>
-  simp[loweringPostsTheory.locals_kept_def, loweringPostsTheory.popped_kept_def]
+  simp[loweringPostsTheory.locals_kept_def]
 QED
 
 Resume slice_data_bytes_outcome[range]:
@@ -348,7 +348,7 @@ Resume slice_data_string_outcome[success]:
   >- (first_x_assum irule >> conj_tac >- first_assum ACCEPT_TAC >>
       qexists_tac `aid` >> simp[]) >>
   qpat_x_assum `locals_kept _ _ _ _ _` mp_tac >>
-  simp[loweringPostsTheory.locals_kept_def, loweringPostsTheory.popped_kept_def]
+  simp[loweringPostsTheory.locals_kept_def]
 QED
 
 Resume slice_data_string_outcome[range]:

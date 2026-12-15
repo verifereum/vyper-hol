@@ -171,7 +171,7 @@ Proof
        vyperStateTheory.lookup_scopes_def, finite_mapTheory.FLOOKUP_UPDATE,
        vyperStateTheory.read_result_def, vyperStateTheory.read_place_def,
        vyperStateTheory.get_scopes_def, vyperStateTheory.lift_option_type_def,
-       vyperStateTheory.lift_sum_def, vyperStateTheory.read_memory_path_def,
+       vyperStateTheory.lift_sum_def,
        vyperStateTheory.evaluate_subscripts_def]
 QED
 

@@ -3,6 +3,7 @@ Ancestors
   staticAbortOptConditionalJumpsArms staticAbortOptConditionalJumpsTable
   staticAbortStraight asmSplice asmIR asmSem finite_map pred_set list
   arithmetic words pair
+  staticAbortTrace
 
 Theorem conditional_jump_phase_receipt:
   !b. b = LENGTH pre ==>
@@ -66,7 +67,7 @@ Theorem conditional_jump_phase_receipt:
     | AsmPushOfst l d => IS_SOME (FLOOKUP (SND(compute_label_offsets p)) l) /\ next (h+1)
     | AsmOp name =>
         if name="INVALID" then stop 0 else if name="REVERT" then stop 2 else
-        if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"] then
+        if static_abort_terminal_asm_opcode name then
           cc.cc_static /\ stop (asm_op_arity name) else
         (case ALOOKUP dup_table name of
            SOME n => n<h /\ next (h+1)
@@ -221,7 +222,7 @@ Proof
      `Tags phase_rho (0,0) 0 = NONE`, `Tags phase_rho (2,0) 1 = NONE`,
      `Tags phase_rho (2,0) 0 = SOME (x,b+1)`, `0 < H`] >>
   simp[NoAsms, Abbr `vp`, Abbr `vh`] >>
-  simp[NoAsms, Abbr `Row`] >>
+  simp[NoAsms, Abbr `Row`, static_abort_terminal_asm_opcode_def] >>
   map_every (fn pat => qpat_assum pat
     (pure_rewrite_tac o single o REWRITE_RULE [markerTheory.Abbrev_def]))
     [`Abbrev (P = _)`, `Abbrev (J = _)`, `Abbrev (VE = _)`, `Abbrev (Target = _)`] >>

@@ -2383,7 +2383,7 @@ Theorem wb_frame_outcomes:
   wb_frame cenv es (es' with outcomes := oc) sa s0 s <=>
   wb_frame cenv es es' sa s0 s
 Proof
-  simp[wb_frame_def, locals_kept_def, popped_kept_def]
+  simp[wb_frame_def, locals_kept_def]
 QED
 
 (* A straight-line suffix protects every older allocation, a stronger frame
@@ -3337,7 +3337,7 @@ Proof
   irule wb_frame_allocating_tail >> simp[] >>
   qexistsl [`s`, `es'.scopes`, `sm`] >> simp[] >>
   `wb_frame cenv es (SND (take_call_outcome NONE 2w bs NONE es')) sa s0 s` by
-    (drule expr_post_frame >> simp[wb_frame_def, locals_kept_def, popped_kept_def] >>
+    (drule expr_post_frame >> simp[wb_frame_def, locals_kept_def] >>
      strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   metis_tac[]
 QED
@@ -3385,7 +3385,7 @@ Proof
   irule wb_frame_allocating_tail >> simp[] >>
   qexistsl [`s`, `es'.scopes`, `sm`] >> simp[] >>
   `wb_frame cenv es (SND (take_call_outcome NONE 2w bs NONE es')) sa s0 s` by
-    (drule expr_post_frame >> simp[wb_frame_def, locals_kept_def, popped_kept_def] >>
+    (drule expr_post_frame >> simp[wb_frame_def, locals_kept_def] >>
      strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   metis_tac[]
 QED

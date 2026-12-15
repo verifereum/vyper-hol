@@ -126,7 +126,7 @@ Theorem intcall_return_ghost_inv:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   intcall_entry_full_mods (DF,lo,d) H mods src callee_tops ctx func cenv cx tenv name es sa sm vv
     s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
-  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv rc rb
+  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv rc (bodyPtrDefs$stmts_accesses mods ss) rb
     sa.cs_next_id sm.cs_next_id t tn (INL v) ee (Gc,tc) (IntRet ir cs) /\
   bind_outputs outs ir.iret_values
     (adopt_return_fmp ir (merge_callee_state t cs)) = SOME out /\
@@ -274,7 +274,7 @@ Theorem intcall_return_ghost_kept:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   intcall_entry_full_mods (DF,lo,d) H mods src callee_tops ctx func cenv cx tenv name es sa sm vv
     s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
-  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv rc rb
+  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv rc (bodyPtrDefs$stmts_accesses mods ss) rb
     sa.cs_next_id sm.cs_next_id t tn (INL v) ee (Gc,tc) (IntRet ir cs) /\
   bind_outputs outs ir.iret_values
     (adopt_return_fmp ir (merge_callee_state t cs)) = SOME out /\
@@ -362,7 +362,7 @@ Theorem intcall_return_stmt_state_rel:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   intcall_entry_full_mods (DF,lo,d) H mods src callee_tops ctx func cenv cx tenv name es sa sm vv
     s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
-  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv rc rb
+  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv rc (bodyPtrDefs$stmts_accesses mods ss) rb
     sa.cs_next_id sm.cs_next_id t tn (INL v) ee (Gc,tc) (IntRet ir cs) /\
   unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),out) /\
   intcall_callee_src_at cx src name mut nr ss (es1 with gas_obs := obs) = (INL v,ee) /\
