@@ -15,7 +15,7 @@ Theorem merge_jumpdests_walk_refines_own_under:
       (FST (merge_jumpdests_walk done rest changed))
 Proof
   strip_tac >>
-  mp_tac (Q.SPEC `asm_refines_own` merge_jumpdests_walk_relation) >>
+  mp_tac (Q.SPEC `asm_refines_own` merge_jumpdests_walk_preserves_preorder) >>
   impl_tac
   >- (rpt conj_tac
       >- simp[asm_refines_own_refl]

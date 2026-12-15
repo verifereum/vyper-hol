@@ -69,7 +69,7 @@ Theorem merge_jumpdests_refines_own_tbl:
 Proof
   gen_tac >>
   mp_tac (Q.SPEC `asm_refines_own_tbl`
-    merge_jumpdests_walk_relation) >>
+    merge_jumpdests_walk_preserves_preorder) >>
   impl_tac
   >- (rpt conj_tac
       >- simp[asm_refines_own_tbl_refl]

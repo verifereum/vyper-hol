@@ -60,7 +60,7 @@ Proof
   disch_then (qspecl_then [`LENGTH p`, `[]`, `p`, `F`] mp_tac) >> simp[]
 QED
 
-Theorem merge_jumpdests_walk_relation:
+Theorem merge_jumpdests_walk_preserves_preorder:
   !R. (!p. R p p) /\
       (!p q r. R p q /\ R q r ==> R p r) /\
       (!pre x y next third more.

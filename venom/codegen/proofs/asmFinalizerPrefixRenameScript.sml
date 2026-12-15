@@ -31,7 +31,7 @@ Theorem merge_jumpdests_prefix_transport_for:
 Proof
   gen_tac >> strip_tac >>
   qspec_then `(\p q. asm_static_wf p ==> asm_static_wf q /\ tr p q)`
-    mp_tac merge_jumpdests_walk_relation >> BETA_TAC >>
+    mp_tac merge_jumpdests_walk_preserves_preorder >> BETA_TAC >>
   (impl_tac >- (rpt conj_tac
     >- simp[]
     >- metis_tac[] >>

@@ -44,7 +44,7 @@ Theorem merge_jumpdests_walk_relation:
 Proof
   gen_tac >> strip_tac >> rpt gen_tac >>
   qspec_then `\p p'. !q. R p' q ==> R p q` mp_tac
-    staticAbortOptMergeJumpdestsWalkTheory.merge_jumpdests_walk_relation >>
+    staticAbortOptMergeJumpdestsWalkTheory.merge_jumpdests_walk_preserves_preorder >>
   BETA_TAC >> impl_tac
   >- (rpt conj_tac
       >- simp[]
