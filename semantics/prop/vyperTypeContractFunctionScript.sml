@@ -574,7 +574,7 @@ Theorem check_function_body_static_maps_transfer_initial[local]:
     (!n b. FLOOKUP env_body.var_assignable n = SOME b ==>
        ?id typ. MEM (id,typ) args /\ n = id) /\
     LIST_REL
-      (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (get_tenv (initial_evaluation_context sources layouts tx src)) t u))
+      (type_widens_to (get_tenv (initial_evaluation_context sources layouts tx src)))
       (MAP expr_type dflts) (MAP SND (DROP (LENGTH args - LENGTH dflts) args))
 Proof
   rpt strip_tac >>

@@ -695,8 +695,7 @@ Theorem checked_external_declaration_static:
   cx = initial_evaluation_context am.sources am.layouts tx src ==>
   ALL_DISTINCT (MAP FST args) /\
   (!arg. MEM arg args ==> ?tv. evaluate_type (type_env_all_modules mods) (SND arg) = SOME tv) /\
-  LIST_REL
-    (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (type_env_all_modules mods) t u))
+  LIST_REL (type_widens_to (type_env_all_modules mods))
     (MAP expr_type dflts) (MAP SND (DROP (LENGTH args - LENGTH dflts) args)) /\
   IS_SOME (evaluate_type (type_env_all_modules mods) ret) /\
   (nr ==> IS_SOME cx.nonreentrant_slot) /\
