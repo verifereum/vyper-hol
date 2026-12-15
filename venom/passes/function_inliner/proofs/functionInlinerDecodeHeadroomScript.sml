@@ -174,7 +174,7 @@ QED
 
 Triviality inl_decode_step_shrinks:
   (pure_decode_opcode inst.inst_opcode \/
-   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
   inst_wf inst /\ execution_equiv discarded s t /\
   (!v. MEM (Var v) inst.inst_operands ==> v NOTIN discarded) /\
   step_inst_base inst s = OK s' ==>
@@ -186,7 +186,7 @@ Proof
     (irule read_window_step_execution_equiv >> simp[] >> qexists_tac `s` >> simp[]) >>
   pop_assum strip_assume_tac >>
   qexists_tac `t'` >> asm_rewrite_tac[] >>
-  Cases_on `inst.inst_opcode = ASSERT \/ inst.inst_opcode = NOP`
+  Cases_on `inst.inst_opcode = ASSERT`
   >- (fs[inst_wf_def, LENGTH_NIL] >> gvs[]) >>
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
     (Cases >> simp[eval_operand_def] >>
@@ -217,7 +217,7 @@ Proof
          metis_tac[]) >>
       once_rewrite_tac[pure_decode_run_def] >> disj1_tac >>
       gvs[decode_fault_at_def]) >>
-  qpat_x_assum `(_ \/ _ \/ _) /\ ?u. step_inst_base _ _ = OK u /\ _`
+  qpat_x_assum `_ /\ ?u. step_inst_base _ _ = OK u /\ _`
     (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_x_assum `?u. step_inst_base _ _ = OK u /\ _` strip_assume_tac >>
   fs[inl_decode_suffix_no_stale_reads_def] >>

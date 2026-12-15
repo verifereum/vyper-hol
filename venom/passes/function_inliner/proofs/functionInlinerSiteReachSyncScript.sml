@@ -493,18 +493,6 @@ Proof
   simp[]
 QED
 
-Triviality inl_reach_decode_retpc_cut:
-  MEM bb fn.fn_blocks ==>
-  (retpc_var (fn with fn_blocks :=
-    (bb with bb_instructions := DROP d bb.bb_instructions)::fn.fn_blocks) v <=>
-   retpc_var fn v)
-Proof
-  strip_tac >> simp[retpc_var_def] >> eq_tac >> strip_tac >>
-  drule copy_phi_var_mono >> disch_then irule >>
-  simp[fn_insts_def, fn_insts_blocks_def, MEM_fn_insts_blocks_iff] >>
-  metis_tac[MEM_DROP_IMP]
-QED
-
 Definition inl_reach_shared_taint_def:
   inl_reach_shared_taint tn tt <=>
     tt.t_stor SUBSET tn.t_stor /\ tt.t_trans SUBSET tn.t_trans /\
@@ -729,9 +717,8 @@ Resume inl_reach_aligned_decode_cut_room[window]:
     (mp_tac (Q.INST [`tG` |-> `t.rc_prov`, `tt` |-> `t.rc_taint`,
          `tn` |-> `tn`, `B` |-> `B`,
          `fl` |-> `dyn_floor C vs`] inl_reach_decode_reloc_window) >>
-     impl_tac >- (rpt conj_tac >>
-       fs[Abbr `f`, Abbr `fs`, Abbr `a`, Abbr `sites`, Abbr `dyn`]) >>
-     fs[Abbr `a`]) >>
+     impl_tac >- simp[] >>
+     simp[]) >>
   conj_tac >- (irule decodeStopReachTheory.decode_prefix_reloc_ok_abort_prefix >>
     qexistsl_tac [`t.rc_prov`, `tf`, `t.rc_taint`] >> simp[]) >>
   simp[]
