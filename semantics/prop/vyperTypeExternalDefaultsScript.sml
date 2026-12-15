@@ -708,7 +708,6 @@ Proof
     (gvs[] >> drule_all checked_explicit_external_body_call_evaluation_safe >> simp[]) >>
   qpat_x_assum `check_function_body _ _ _ _ _ _ _ _ _ _ _ _`
     (map_every assume_tac o CONJUNCTS o SRULE [check_function_body_def, LET_THM]) >>
-  drule_all params_ok_default_types >> strip_tac >>
   gvs[params_ok_def, EVERY_MEM, FORALL_PROD,
       initial_evaluation_context_def] >>
   rpt strip_tac >> first_x_assum drule >>
