@@ -97,7 +97,6 @@ Theorem inl_scoped_headroom_boundary:
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   (inl_room_restore_interior a.ia_fn a.ia_state ==> inl_room_restore_interior fn s) /\
-  (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
   inl_scoped_headroom_at C' a.ia_fn a.ia_inst a.ia_state ==>
   inl_scoped_headroom_at C fn i s
 Proof
@@ -119,6 +118,8 @@ Proof
     (strip_tac >>
      mp_tac (Q.INST [`f` |-> `f`, `a` |-> `a`, `fs` |-> `fs`]
        (SPEC_ALL inl_room_decoder_position_splice)) >> simp[]) >>
+  `ctx_has_dalloca C ==> ctx_has_dalloca C'` by
+    metis_tac[inl_site_layout_has_dalloca] >>
   irule inl_scoped_headroom_monotone >>
   qexistsl_tac [`C'`, `a.ia_state`, `a.ia_fn`, `a.ia_inst`] >>
   fs[inl_room_fmp_position_def] >> metis_tac[]
@@ -129,7 +130,6 @@ Theorem inl_fit_scoped_headroom:
   inl_fit_at vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   (inl_room_restore_interior a.ia_fn a.ia_state ==> inl_room_restore_interior fn s) /\
-  (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
   mem_inv inl_scoped_headroom_at C' vs ==>
   inl_scoped_headroom_at C fn i s
 Proof
@@ -146,7 +146,6 @@ Theorem inl_reach_aligned_scoped_headroom:
   inl_reach_aligned vs C C' lo D site s t w /\
   (inl_room_restore_interior t.rc_fn t.rc_state ==>
    inl_room_restore_interior s.rc_fn s.rc_state) /\
-  (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
   inl_scoped_headroom_at C' t.rc_fn t.rc_inst t.rc_state ==>
   inl_scoped_headroom_at C s.rc_fn s.rc_inst s.rc_state
 Proof
