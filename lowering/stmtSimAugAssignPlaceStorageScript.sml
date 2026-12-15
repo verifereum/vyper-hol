@@ -35,7 +35,7 @@ Ancestors
   stmtSimAssignAttrStorage
   stmtSimAssignMem
   stmtSimAssignTupleTargets
-  memoryLocalRhsProps stmtPoppedKeys exprOpenMain bodyStorageMetadata
+  memoryLocalRhsProps exprOpenMain bodyStorageMetadata
   vyperPureExpr targetPlaceSim targetPlaceSimCases exprSimDefs
   placeStore supportedTargets exprSimProps exprSimSource loweringPosts
   bodyAugPlaceTarget bodySimAugPlaceStore

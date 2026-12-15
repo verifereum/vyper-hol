@@ -376,7 +376,7 @@ Definition extcall_argument_state_def:
       scopes := [FEMPTY |+ ("d",
         <|assignable := T;
           type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-          value := ArrayV (DynArrayV [IntV 1; IntV 2]); popped := []|>)]|>
+          value := ArrayV (DynArrayV [IntV 1; IntV 2])|>)]|>
 End
 
 Definition extcall_argument_expr_def:
@@ -392,12 +392,11 @@ End
 
 Theorem extcall_argument_first_pop[local]:
   pop_place empty_evaluation_context (MemoryPlace "d" []) extcall_argument_state =
-  (INL (PlaceR (MemoryPlace "d" [ValueSubscript (IntV 1)])),
+  (INL (Value (IntV 2)),
    extcall_argument_state with scopes :=
      [FEMPTY |+ ("d", <|assignable := T;
        type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-       value := ArrayV (DynArrayV [IntV 1]);
-       popped := [([ValueSubscript (IntV 1)],IntV 2)]|>)])
+       value := ArrayV (DynArrayV [IntV 1])|>)])
 Proof
   simp[extcall_argument_state_def, empty_state_def,
        empty_evaluation_context_def, counter_outcome_def, failed_outcome_def,
@@ -406,19 +405,16 @@ Proof
 QED
 
 Theorem extcall_argument_second_pop[local]:
-  let s1 = extcall_argument_state with scopes :=
-     [FEMPTY |+ ("d", <|assignable := T;
-       type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-       value := ArrayV (DynArrayV [IntV 1]);
-       popped := [([ValueSubscript (IntV 1)],IntV 2)]|>)] in
-  pop_place empty_evaluation_context (MemoryPlace "d" []) s1 =
-  (INL (PlaceR (MemoryPlace "d" [ValueSubscript (IntV 0)])),
+  pop_place empty_evaluation_context (MemoryPlace "d" [])
+    (extcall_argument_state with scopes :=
+      [FEMPTY |+ ("d", <|assignable := T;
+        type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
+        value := ArrayV (DynArrayV [IntV 1])|>)]) =
+  (INL (Value (IntV 1)),
    extcall_argument_state with scopes :=
      [FEMPTY |+ ("d", <|assignable := T;
        type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-       value := ArrayV (DynArrayV []);
-       popped := [([ValueSubscript (IntV 0)],IntV 1);
-                  ([ValueSubscript (IntV 1)],IntV 2)]|>)])
+       value := ArrayV (DynArrayV [])|>)])
 Proof
   simp[extcall_argument_state_def, empty_state_def,
        empty_evaluation_context_def, counter_outcome_def, failed_outcome_def,
@@ -427,15 +423,16 @@ Proof
 QED
 
 Theorem extcall_argument_keyword_read[local]:
-  let s2 = extcall_argument_state with scopes :=
+  read_result empty_evaluation_context (Value (IntV 1))
+    (extcall_argument_state with scopes :=
+      [FEMPTY |+ ("d", <|assignable := T;
+        type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
+        value := ArrayV (DynArrayV [])|>)]) =
+  (INL (IntV 1),
+   extcall_argument_state with scopes :=
      [FEMPTY |+ ("d", <|assignable := T;
        type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-       value := ArrayV (DynArrayV []);
-       popped := [([ValueSubscript (IntV 0)],IntV 1);
-                  ([ValueSubscript (IntV 1)],IntV 2)]|>)] in
-  read_result empty_evaluation_context
-    (PlaceR (MemoryPlace "d" [ValueSubscript (IntV 0)])) s2 =
-  (INL (IntV 1),s2)
+       value := ArrayV (DynArrayV [])|>)])
 Proof
   simp[extcall_argument_state_def, empty_state_def,
        empty_evaluation_context_def, counter_outcome_def, failed_outcome_def,
@@ -456,12 +453,12 @@ Theorem external_arguments_read_before_later_pops:
 Proof
   simp (extcall_argument_expr_def :: extcall_argument_state_def ::
         FLOOKUP_UPDATE :: get_place_def ::
-        (map (SRULE (LET_THM :: extcall_argument_state_def ::
+        (map (SRULE (extcall_argument_state_def ::
                      EXT_CALL_FIXTURE_SIMP))
           [extcall_argument_first_pop, extcall_argument_second_pop,
            extcall_argument_keyword_read]) @
-        [read_place_def, read_memory_path_def, evaluate_subscripts_def,
-         lift_sum_def, dest_NumV_def, array_index_def, read_popped_def,
+        [read_place_def, evaluate_subscripts_def,
+         lift_sum_def, dest_NumV_def, array_index_def,
          subscripts_type_def, subscript_type_def, oEL_def] @ EXT_CALL_FIXTURE_SIMP) >>
   Cases_on `build_ext_calldata FEMPTY "f"
     [ArrayT (BaseT (UintT 256)) (Dynamic 3); BaseT (UintT 256)]

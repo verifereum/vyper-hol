@@ -137,7 +137,8 @@ Theorem concat_loop_copy_entry:
          (!inst b sz. MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\
             sa.cs_next_id <= inst.inst_id /\ FLOOKUP u.vs_allocas inst.inst_id = SOME (b,sz) ==>
             regions_disjoint p n b sz) ==>
-         mem_bytes_at p n u.vs_memory = mem_bytes_at p n s0.vs_memory))
+         mem_bytes_at p n u.vs_memory = mem_bytes_at p n s0.vs_memory)) /\
+    ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 u tn2
 Proof
   strip_tac >>
   qhdtm_assum `concat_loop_ready`
@@ -260,6 +261,11 @@ Resume concat_loop_copy_entry[ready]:
      irule exprSimPropsTheory.local_region_frame_fwd >>
      qexistsl [`s0`,`sa`,`es.scopes`] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 u tn2` by
+    (qpat_assum `ctor_immutable_kept lo [] cenv cx t tn1 u tn2` (fn suffix =>
+       qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1`
+         (fn child => ACCEPT_TAC (REWRITE_RULE [APPEND_NIL]
+           (MATCH_MP bodyPtrDefsTheory.ctor_immutable_kept_append (CONJ child suffix)))))) >>
   qexistsl [`s2`,`shadow_s2`,`u`,`G2`,`tn2`] >>
   conj_tac
   >- (pure_rewrite_tac [concat_loop_ready_def] >>

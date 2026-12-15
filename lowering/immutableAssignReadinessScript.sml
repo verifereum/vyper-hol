@@ -9,6 +9,7 @@ Ancestors
   annassignRelayoutSource exprSimTypedAlloc placeMemoryTypeInterfaces
   vyperTypeSystem vyperTypeArgFits vyperTypeInvariants
   placeStoreStorage valueEncodingProps exprSimProps exprSimHyps
+  exprSimIfExpCompat[qualified]
 Libs monadsyntax
 
 Theorem immutable_assign_rhs_read:
@@ -73,7 +74,7 @@ Proof
     (fs[expr_val_rel_def] >> metis_tac[]) >>
   drule_all immutable_rhs_normalization_source_range >> strip_tac >>
   `val_footprint stv v = type_memory_size stv` by
-    metis_tac[nonbytes_evaluated_val_footprint] >>
+    metis_tac[exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint] >>
   `w2n sw + type_memory_size stv < dimword (:256)` by
     metis_tac[expr_val_at_bound] >>
   qexistsl_tac [`stv`, `sw`] >> simp[]

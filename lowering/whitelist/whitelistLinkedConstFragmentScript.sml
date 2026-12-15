@@ -144,7 +144,8 @@ Proof
        metis_tac[imported_expr_refs_type, expr_type_def] >>
      irule linked_type_builtin_form >> simp[] >>
      qexists_tac `type_env_all_modules mods` >> simp[] >> metis_tac[])
-  >> gvs[well_typed_expr_def, supported_pure_expr_def] >> metis_tac[]
+  >> gvs[well_typed_expr_def, supported_pure_expr_def] >>
+  metis_tac[checker_agg_ok_fits, type_widens_to_def]
 QED
 
 Theorem closed_typed_const_supported:

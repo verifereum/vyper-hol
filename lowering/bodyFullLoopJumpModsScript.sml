@@ -14,7 +14,7 @@ Theorem compile_loop_jump_frag_full_action_mods:
     (st = Break \/ st = Continue) ==>
     stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ty st) shadow_action
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [st]) (stmt_env cenv lctx ty st) shadow_action
       (eval_stmt cx st) es
 Proof
   rpt gen_tac >> disch_tac >>
@@ -67,6 +67,7 @@ Proof
   >- fs[allocas_below_fmp_def]
   >- (irule ghost_inv_at_mods_exterior_frame >>
       qexistsl_tac [`G0`, `es`, `s0`, `sa`, `tn0`] >>
-      fs[ret_pc_ok_def, lookup_var_def]) >>
-  irule alloca_frame_same >> simp[]
+      fs[ret_pc_ok_def, lookup_var_def])
+  >- (irule alloca_frame_same >> simp[]) >>
+  simp[bodyPtrDefsTheory.ctor_immutable_kept_def]
 QED

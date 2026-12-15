@@ -211,7 +211,7 @@ QED
 Resume intcall_args_prefix[run_supplied]:
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)
-      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv)
+      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,[])
         (es,sa,s0,es0,G0,tn0,st2a)
         (TAKE (LENGTH es) pvs,TAKE (LENGTH es) (MAP SND args),sup_ops,
          [],[],[],[],pin,T,T))
@@ -220,20 +220,20 @@ Resume intcall_args_prefix[run_supplied]:
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)) /\
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)` by
-    (conj_tac >> FIRST
-     [(qpat_assum `cenv.ce_modules = _` (fn m =>
+    (conj_tac >>> TACS_TO_LT
+      [(qpat_assum `cenv.ce_modules = _` (fn m =>
            qpat_assum `cx_tops cx = _` (fn t =>
              REWRITE_TAC [gasOutcomeFullTheory.gas_outcome_full_singleton_def,t,GSYM m])) >>
          MATCH_MP_TAC (Q.SPECL [`es`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
            `func`,`shadow_func`,`tops`,`cenv`,`cx`,`tenv`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
-           `st2`,`st2a`,`sh_st2`,`sh_st2a`,`es0`,`entry`,`Ga`,`tna`,
+           `[]`,`st2`,`st2a`,`sh_st2`,`sh_st2a`,`es0`,`entry`,`Ga`,`tna`,
            `TAKE (LENGTH (es:expr list)) pvs`,`TAKE (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `sup_ops`,`[]`,`[]`,`[]`,`[]`,`[]`,`pin`,`T`,`T`,
            `\r:value list + exception. !err. r = INR err ==> expr_vv_res_ok (INR err)`]
            (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`] intcall_args_stage_left_outcome))),
-      MATCH_MP_TAC (Q.SPECL [`es`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
+       MATCH_MP_TAC (Q.SPECL [`es`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
            `func`,`shadow_func`,`tops`,`cenv`,`cx`,`tenv`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
-           `st2`,`st2a`,`sh_st2`,`sh_st2a`,`es0`,`entry`,`Ga`,`tna`,
+           `[]`,`st2`,`st2a`,`sh_st2`,`sh_st2a`,`es0`,`entry`,`Ga`,`tna`,
            `TAKE (LENGTH (es:expr list)) pvs`,`TAKE (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `sup_ops`,`[]`,`[]`,`[]`,`[]`,`[]`,`pin`,`T`,`T`,
            `\r:value list + exception. !err. r = INR err ==> expr_vv_res_ok (INR err)`]
@@ -452,6 +452,14 @@ Resume intcall_args_prefix[defaults_stage_invariants]:
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `get_tenv cxd = get_tenv cx` by
     simp[Abbr `cxd`,vyperTypeEvalProofsTheory.get_tenv_stk_irrelevant] >>
+  `!accs v tv. ctor_immutable_kept lo accs cenv cxd s0 tn0 v tv <=>
+              ctor_immutable_kept lo accs cenv cx s0 tn0 v tv` by
+    (qpat_assum `get_tenv cxd = get_tenv cx` (fn th =>
+       simp[NoAsms, ctor_immutable_kept_def, th])) >>
+  `ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) es))
+        cenv cxd s0 tn0 t tn1` by
+    (qpat_assum `!accs v tv. ctor_immutable_kept lo accs cenv cxd s0 tn0 v tv <=> _`
+       (pure_rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
   `LENGTH (DROP (LENGTH es) pvs) = LENGTH ds /\
    LENGTH (DROP (LENGTH es) (MAP SND args)) = LENGTH ds` by
     (qpat_assum `LENGTH pvs = LENGTH args` mp_tac >>
@@ -476,7 +484,8 @@ QED
 Resume intcall_args_prefix[run_defaults]:
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cxd) cxd st0 (eval_exprs cxd ds) (ee,t,G1,tn1)
-     (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cxd,envd)
+     (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cxd,envd,
+        FLAT (MAP (expr_accesses cenv.ce_modules) es))
         (ds,sa,s0,es0,G0,tn0,st3)
         (DROP (LENGTH es) pvs,DROP (LENGTH es) (MAP SND args),def_ops,
          sup_ops,xs,TAKE (LENGTH es) (MAP SND args),TAKE (LENGTH es) pvs,pin,T,T))
@@ -485,22 +494,22 @@ Resume intcall_args_prefix[run_defaults]:
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)) /\
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cxd st0 (eval_exprs cxd ds) (ee,t,G1,tn1)` by
-    (conj_tac >> FIRST
-     [(qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn m =>
+    (conj_tac >>> TACS_TO_LT
+      [(qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn m =>
            qpat_assum `cx_tops cxd = cx_tops cx` (fn t =>
              qpat_assum `cx_tops cx = tops` (fn tc =>
                REWRITE_TAC [gasOutcomeFullTheory.gas_outcome_full_singleton_def,t,tc,GSYM m]))) >>
          MATCH_MP_TAC (Q.SPECL [`ds`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
            `func`,`shadow_func`,`tops`,`cenv`,`cxd`,`envd`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
-           `st2a`,`st3`,`sh_st2a`,`sh_st3`,`ee`,`t`,`G1`,`tn1`,
+           `FLAT (MAP (expr_accesses cenv.ce_modules) es)`,`st2a`,`st3`,`sh_st2a`,`sh_st3`,`ee`,`t`,`G1`,`tn1`,
            `DROP (LENGTH (es:expr list)) pvs`,`DROP (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `def_ops`,`sup_ops`,`ws1`,`xs`,`TAKE (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `TAKE (LENGTH (es:expr list)) pvs`,`pin`,`T`,`T`,
            `\r:value list + exception. !err. r = INR err ==> expr_vv_res_ok (INR err)`]
            (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`] intcall_args_stage_left_outcome))),
-      MATCH_MP_TAC (Q.SPECL [`ds`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
+       MATCH_MP_TAC (Q.SPECL [`ds`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
            `func`,`shadow_func`,`tops`,`cenv`,`cxd`,`envd`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
-           `st2a`,`st3`,`sh_st2a`,`sh_st3`,`ee`,`t`,`G1`,`tn1`,
+           `FLAT (MAP (expr_accesses cenv.ce_modules) es)`,`st2a`,`st3`,`sh_st2a`,`sh_st3`,`ee`,`t`,`G1`,`tn1`,
            `DROP (LENGTH (es:expr list)) pvs`,`DROP (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `def_ops`,`sup_ops`,`ws1`,`xs`,`TAKE (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `TAKE (LENGTH (es:expr list)) pvs`,`pin`,`T`,`T`,
@@ -552,6 +561,33 @@ Resume intcall_args_prefix[run_defaults]:
 QED
 
 Resume intcall_args_prefix[entry_data]:
+  `int_calls_exprs ds = int_calls_exprs (DROP length_skip dflts)` by
+    (qpat_assum `ds = DROP length_skip compiled_dflts` (pure_rewrite_tac o single) >>
+     qpat_assum `!k. int_calls_exprs (DROP k compiled_dflts) = _`
+       (qspec_then `length_skip` ACCEPT_TAC)) >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx` by
+    (drule_then ACCEPT_TAC bodySimTheory.body_inv_contract) >>
+  `get_module_code cx NONE = SOME tops` by
+    (drule bodyInvCodePropsTheory.contract_inv_module_codes >>
+     disch_then (qspec_then `NONE` SUBST1_TAC) >> simp[]) >>
+  `ctor_immutable_kept lo
+     (expr_accesses cenv.ce_modules (Call NoneT (IntCall abstract (NONE,name)) es NONE))
+     cenv cx s0 tn0 u tnd` by
+    (irule ctor_immutable_kept_accesses_mono >>
+     qexists_tac `FLAT (MAP (expr_accesses cenv.ce_modules) es) ++
+                   FLAT (MAP (expr_accesses cenv.ce_modules) ds)` >>
+     reverse conj_tac >-
+       (qpat_assum `!accs v tv. ctor_immutable_kept lo accs cenv cxd s0 tn0 v tv <=> _`
+          (fn frame => qpat_assum `ctor_immutable_kept lo _ cenv cxd s0 tn0 u tnd`
+            (ACCEPT_TAC o PURE_REWRITE_RULE [frame]))) >>
+     qpat_assum `cenv.ce_modules = [(NONE,tops)]` (pure_rewrite_tac o single) >>
+     MATCH_MP_TAC (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
+       `src` |-> `NONE`, `n` |-> `length_skip`, `env` |-> `envd`,
+       `cxd` |-> `cxd`, `ee` |-> `ee`, `ctx` |-> `ctx`, `cenv` |-> `cenv`,
+       `cx` |-> `cx`, `mut` |-> `mut`, `nr` |-> `nr`, `args` |-> `args`,
+       `dflts` |-> `dflts`, `ret` |-> `ret`, `ss` |-> `ss`]
+       intcall_args_accesses_subset) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `ds = omitted_defaults cenv (nsid_to_string (NONE,name)) (LENGTH es)` by
     (qpat_assum `ds = DROP _ compiled_dflts` (once_rewrite_tac o single) >>
      qpat_assum `omitted_defaults _ _ _ = DROP _ compiled_dflts`

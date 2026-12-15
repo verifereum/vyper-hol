@@ -317,7 +317,10 @@ Theorem extcall_return_full_default_value:
            (post_value_type cenv
               (Call ann (ExtCall is_static skip (fname,arg_types,ret_type) opts)
                  args dflt)) sa sb (ee with gas_obs := []) tv vv t' /\
-         ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn') \/
+         ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
+         (!i. i < lo ==>
+           mem_bytes_at i 1 t'.vs_memory = mem_bytes_at i 1 t.vs_memory /\
+           (i IN tn'.t_mem ==> i IN tn.t_mem))) \/
          (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))
 Proof
   rpt gen_tac >> strip_tac >>
@@ -962,6 +965,31 @@ Resume extcall_return_full_default_value[default_owned_post]:
        (drule_then strip_assume_tac) >> simp[]) >>
   `wb_frame cenv es ee sa s0 z` by suspend "default_writeback" >>
   `ghost_kept_at lo cenv es sa G0 tn0 s0 Gc tc` by suspend "default_kept" >>
+  `lo <= t.vs_alloca_next` by
+    (qpat_assum `?H. valid_horizon cx st0 H ee.storage_trace`
+       (qx_choose_then `entry_h` assume_tac) >>
+     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> ghost_inv_at _ _ _ _ _ _ G tn t`
+       (drule_then (ACCEPT_TAC o cj 8 o REWRITE_RULE [ghost_inv_at_def]))) >>
+  `!j. j < lo ==>
+    mem_bytes_at j 1 z.vs_memory = mem_bytes_at j 1 t.vs_memory /\
+    (j IN tc.t_mem ==> j IN tn.t_mem)` by
+    (qx_gen_tac `j` >> disch_tac >> conj_tac
+     >- (`j+1 <= w2n dw` by decide_tac >>
+         qpat_assum `!b len. _ ==> mem_bytes_at b len z.vs_memory = _`
+           (qspecl_then [`j`,`1`] mp_tac) >>
+         qpat_assum `u.vs_memory = a.vs_memory` (fn shell =>
+           qpat_assum `a.vs_memory = t.vs_memory` (fn alloc =>
+             qpat_assum `j+1 <= w2n dw` (fn bound =>
+               simp_tac bool_ss [shell,alloc,bound])))) >>
+     disch_tac >>
+     `j IN tu.t_mem` by
+       (`~(w2n dw <= j /\ j < w2n dw+type_memory_size rtv)` by decide_tac >>
+        qpat_x_assum `!i. _ ==> (i IN tc.t_mem <=> _)`
+          (qspec_then `j` mp_tac) >> asm_rewrite_tac[]) >>
+     qpat_x_assum `!i. i IN tm.t_mem <=> _`
+       (qspec_then `j` mp_tac) >>
+     qpat_assum `tu.t_mem = tm.t_mem` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
+     `~(t.vs_alloca_next <= j)` by decide_tac >> asm_rewrite_tac[]) >>
   `sr.cs_next_id < sb.cs_next_id` by
     (`sr.cs_next_id < ar.cs_next_id` by
        (qpat_assum `compile_alloc_buffer _ sr = (buf,ar)`

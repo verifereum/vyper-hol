@@ -110,7 +110,10 @@ Proof
         >- (gvs[Abbr `x`, Abbr `X`] >>
             simp[frame_place_expr_other, Once well_typed_expr_def] >>
             rpt strip_tac >>
-            simp_tac bool_ss [subst_consts_expr_mods_def, Ntimes evaluate_def 2, SF ETA_ss, expr_type_def] >>
+            `expr_type (subst_consts_expr_mods E d) = expr_type d /\
+             expr_type (subst_consts_expr_mods E c) = expr_type c` by metis_tac[] >>
+            simp_tac bool_ss [subst_consts_expr_mods_def, Ntimes evaluate_def 2] >>
+            asm_simp_tac bool_ss [expr_type_def, SF ETA_ss] >>
             `!e u p v. well_typed_expr shadow e /\ const_cells_agree roots u /\
                eval_expr cx e u = (p,v) ==> const_cells_agree roots v` by
               (rpt gen_tac >> strip_tac >>
@@ -118,20 +121,9 @@ Proof
                qpat_assum `eval_expr cx e u = (p,v)` (irule_at Any) >>
                qpat_assum `const_subst_context roots cx shadow [] mods art` (irule_at Any) >>
                simp[]) >>
-            irule const_computations_related_ifexp_eval >> rpt conj_tac
-            >- (rpt strip_tac >> first_x_assum drule_all >> simp[])
-            >- (rpt strip_tac >>
-                gvs[bind_def, switch_BoolV_def, AllCaseEqs()] >>
-                drule read_result_state >> strip_tac >> gvs[] >>
-                rename1 `eval_expr cx a s = (INL v0,mid)` >>
-                `const_cells_agree roots mid` by
-                  (qpat_assum `!e u p v. well_typed_expr shadow e /\ _ ==> _` drule_all >> simp[]) >>
-                qpat_x_assum `(if _ then _ else _) _ = _` mp_tac >>
-                IF_CASES_TAC >- (simp[] >> strip_tac >> qpat_assum `!e u p v. well_typed_expr shadow e /\ _ ==> _` drule_all >> simp[]) >>
-                IF_CASES_TAC >> simp[raise_def] >> strip_tac >>
-                qpat_assum `!e u p v. well_typed_expr shadow e /\ _ ==> _` drule_all >> simp[])
-            >- metis_tac[] >>
-            qexists `expr_type a` >> metis_tac[])
+            irule (Q.INST [`ct` |-> `BaseT BoolT`]
+                     const_computations_related_ifexp_arms) >>
+            rpt conj_tac >> rpt strip_tac >> metis_tac[])
         >~ [`x (StructLit ty ns fs)`]
         >- (PairCases_on `ns` >> simp[Abbr `x`, Abbr `X`, frame_place_expr_other, Once well_typed_expr_def] >>
             rpt strip_tac >>

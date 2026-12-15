@@ -221,7 +221,7 @@ Theorem annassign_word_store_run:
     val_wf tyv v ==>
     ?t. stmt_state_rel H ctx func cenv cx
           (es with scopes :=
-             (sc |+ (id, <|assignable := a; type := tyv; value := v; popped := []|>)) :: rest) t /\
+             (sc |+ (id, <|assignable := a; type := tyv; value := v|>)) :: rest) t /\
         ~t.vs_halted /\ t.vs_current_bb = st'.cs_current_bb /\
         t.vs_inst_idx = LENGTH st'.cs_current_insts /\
         (!x. lookup_var x t = lookup_var x s) /\

@@ -40,10 +40,16 @@ Theorem for_array_expr_finish_mods:
                            (if for_rereads_length cx loop_body then
                               OPTION_MAP (λa. (a,LENGTH vs)) (storage_dynarray_source rv)
                             else NONE) vs)))
-      (em,u,G,tn) Q (for_array_loop_exit ctx cx RetQ)) ==>
+      (em,u,G,tn) Q (\H res ee gt r. for_array_loop_exit ctx cx RetQ H res ee gt r /\
+      (!ir t. r = IntRet ir t ==>
+        ctor_immutable_kept lo (stmts_accesses c.ce_modules [For id typ (Array e) n loop_body])
+          c cx s0 tn0 t (SND gt)))) ==>
   gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     mods cx st0 (eval_stmt cx (For id typ (Array e) n loop_body))
-    (es,s0,G0,tn0) Q (for_array_loop_exit ctx cx RetQ)
+    (es,s0,G0,tn0) Q (\H res ee gt r. for_array_loop_exit ctx cx RetQ H res ee gt r /\
+      (!ir t. r = IntRet ir t ==>
+        ctor_immutable_kept lo (stmts_accesses c.ce_modules [For id typ (Array e) n loop_body])
+          c cx s0 tn0 t (SND gt)))
 Proof
   strip_tac >>
   `eval_stmt cx (For id typ (Array e) n loop_body) =

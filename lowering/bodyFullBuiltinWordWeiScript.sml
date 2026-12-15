@@ -8,7 +8,8 @@ Ancestors
   exprLoweringProps exprSimUnopProps fragExec exprSimDefs gasExemptCert
   vyperStorageTrace vyperStorageFootprint gasStorage compileEnv vyperTypeSystem vyperContext vyperAST list
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
-  gasOutcomeFullBindMods gasExemptCertMods
+  gasOutcomeFullBindMods gasExemptCertMods bodyPtrDefs vyperSubscriptOverlap
+  vyperTypeCallGraph
 
 Theorem word_wei_sim_full:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a bt args es.
@@ -108,16 +109,25 @@ Proof
           `post_value_type cenv e = BaseT (UintT k)` by
             (qspecl_then [`cenv`, `e`] mp_tac loweringPostsTheory.post_value_type_word >>
              asm_rewrite_tac[] >> simp[is_word_type_def]) >>
+          `expr_accesses cenv.ce_modules (Builtin (BaseT (UintT 256)) (AsWeiValue dn) [e]) =
+            expr_accesses cenv.ce_modules e` by
+            simp[expr_accesses_def, accesses_expr_def, reached_functions_def, int_calls_expr_def,
+                 risky_builtin_def] >>
           simp[expr_type_def, is_word_type_def, Abbr `childR`] >>
-          qpat_assum `expr_type e = BaseT (UintT k)`
-            (fn ety => irule (SRULE [ety, GSYM LEFT_EXISTS_AND_THM,
-              GSYM CONJ_ASSOC] as_wei_value_continuation_full)) >>
-          simp[NoAsms] >>
-          asm_rewrite_tac[] >>
-          rpt conj_tac
-          >- (qexists_tac `marks` >> asm_rewrite_tac[])
-          >- (qexistsl_tac [`s1`, `x`] >> simp[] >> gvs[]) >>
-          qexistsl_tac [`env`, `exps`, `mods`, `tops`] >> simp[]) >>
+          irule gas_outcome_full_mods_post_source >>
+          irule_at Any (SRULE [GSYM LEFT_EXISTS_AND_THM, GSYM CONJ_ASSOC]
+            as_wei_value_continuation_full_kept) >>
+          simp[NoAsms] >> asm_rewrite_tac[] >>
+          qexistsl_tac [`x`,`tops`,`tn0`,`sb`,`sa`,`s0`,`s1`,`op`,
+            `mods`,`marks`,`exps`,`es`,`env`,`e`,`d`,`G0`] >>
+          simp[] >> rpt conj_tac
+          >- (rpt strip_tac >>
+              qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
+                (drule_then strip_assume_tac) >> simp[] >>
+              qpat_assum `post_value_type cenv e = BaseT (UintT k)`
+                (fn ety => first_assum (ACCEPT_TAC o REWRITE_RULE [ety]))) >>
+          rpt strip_tac >> qexists_tac `w` >> simp[] >>
+          fs[ctor_immutable_kept_def] >> first_assum ACCEPT_TAC) >>
       irule gas_outcome_full_mods_post_source >>
       qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
       conj_tac >- simp[] >>

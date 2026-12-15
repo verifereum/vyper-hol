@@ -105,7 +105,7 @@ Theorem member_prefix_scalar_observed[local]:
   run_inst_seq (emitted_insts sa sb) s = OK t /\
   u = t with vs_inst_idx := LENGTH sb.cs_current_insts ==>
   (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK u)) /\
-  u.vs_allocas = s.vs_allocas
+  u.vs_allocas = s.vs_allocas /\ u.vs_memory = s.vs_memory
 Proof
   strip_tac >> conj_tac
   >- (drule_then assume_tac bop_scalar_seq_opcodes >> rpt strip_tac >>
@@ -139,6 +139,7 @@ Theorem abi_decode_member_slot_joint_observed[local]:
     off+ao < dimword (:256) /\ off+ao+head_size <= h /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK u)) /\
     tnf.t_mem = tn.t_mem /\ u.vs_allocas = s.vs_allocas /\
+    u.vs_memory = s.vs_memory /\
     (!x. not_fresh_at sa x ==>
        lookup_var x u = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
        op_taint tnf (Var x) = op_taint tn (Var x))
@@ -164,7 +165,7 @@ Proof
   drule_all (BETA_RULE bodyFullAbiDecodeFiniteGuardEffectTheory.abi_decode_scalar_guard_success_joint_effect) >>
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
   `(!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK u)) /\
-   u.vs_allocas = s.vs_allocas` by
+   u.vs_allocas = s.vs_allocas /\ u.vs_memory = s.vs_memory` by
     (drule_all member_prefix_scalar_observed >>
      disch_then (qspec_then `ctx` mp_tac) >> simp[]) >>
   qexistsl_tac [`u`, `Gf`, `tnf`] >> asm_rewrite_tac[] >>
@@ -248,6 +249,7 @@ Theorem abi_decode_member_actual_joint_observed[local]:
     op_prov Gf actual = NONE /\ op_taint tnf actual = {} /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK u)) /\
     tnf.t_mem = tn.t_mem /\ u.vs_allocas = s.vs_allocas /\
+    u.vs_memory = s.vs_memory /\
     (!x. not_fresh_at sa x ==>
       lookup_var x u = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
       op_taint tnf (Var x) = op_taint tn (Var x)))
@@ -285,7 +287,7 @@ Proof
   drule_all (BETA_RULE bodyFullAbiDecodeFiniteGuardEffectTheory.abi_decode_scalar_guard_success_joint_effect) >>
   disch_then (qspecl_then [`explicit`, `PG`] strip_assume_tac) >>
   `(!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK u)) /\
-   u.vs_allocas = s.vs_allocas` by
+   u.vs_allocas = s.vs_allocas /\ u.vs_memory = s.vs_memory` by
     (drule_all member_prefix_scalar_observed >>
      disch_then (qspec_then `ctx` mp_tac) >> simp[]) >>
   qexistsl_tac [`u`, `Gf`, `tnf`] >> asm_rewrite_tac[] >>
@@ -437,6 +439,7 @@ Theorem abi_decode_member_destination_owned_observed[local]:
     (^owned_decoder_state) sb t Gf tnf /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK t)) /\
     tnf.t_mem = tn.t_mem /\ t.vs_allocas = s.vs_allocas /\
+    t.vs_memory = s.vs_memory /\
     (!x. not_fresh_at sa x ==>
       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
       op_taint tnf (Var x) = op_taint tn (Var x))
@@ -620,6 +623,7 @@ Theorem abi_decode_member_select_joint_observed[local]:
       (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK u,Gu,tnu)) /\
       (!obs. fn_has_code start select_end obs ==> gas_path ctx obs s 0 (OK u)) /\
       tnu.t_mem = tn.t_mem /\ u.vs_allocas = s.vs_allocas /\
+      u.vs_memory = s.vs_memory /\
       ~u.vs_halted /\ u.vs_current_bb = select_end.cs_current_bb /\
       u.vs_inst_idx = LENGTH select_end.cs_current_insts /\
       (^owned_decoder_state) select_end u Gu tnu /\
@@ -873,6 +877,7 @@ Proof
      op_prov Gz elem_src = NONE /\ op_taint tnz elem_src = {} /\
      (!obs. fn_has_code load_end select_end obs ==> gas_path ctx obs t 0 (OK z)) /\
      tnz.t_mem = tnl.t_mem /\ z.vs_allocas = t.vs_allocas /\
+     z.vs_memory = t.vs_memory /\
      (!x. not_fresh_at load_end x ==>
        lookup_var x z = lookup_var x t /\ FLOOKUP Gz x = FLOOKUP Gl x /\
        op_taint tnz (Var x) = op_taint tnl (Var x)))` by
@@ -928,6 +933,10 @@ Proof
         `z.vs_allocas = t.vs_allocas`, `t.vs_allocas = u.vs_allocas`,
         `u.vs_allocas = s.vs_allocas`] >>
      REWRITE_TAC[]) >>
+  `z.vs_memory = s.vs_memory` by
+    (MAP_EVERY (fn p => qpat_assum p (fn th => PURE_REWRITE_TAC [th]))
+       [`z.vs_memory = t.vs_memory`,`t.vs_memory = u.vs_memory`,
+        `u.vs_memory = s.vs_memory`] >> REFL_TAC) >>
   `~(?clamp. type_to_abi_dec_info sf ce ty = DecPrimWord clamp)` by
     (qpat_x_assum `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
@@ -939,6 +948,8 @@ Proof
     (assume_tac o BETA_RULE) >>
   BETA_TAC >> asm_rewrite_tac[] >>
   qpat_assum `z.vs_allocas = s.vs_allocas`
+    (fn th => once_rewrite_tac[GSYM th]) >>
+  qpat_assum `z.vs_memory = s.vs_memory`
     (fn th => once_rewrite_tac[GSYM th]) >>
   qpat_assum `alloca_history fn z /\ _`
     (map_every assume_tac o CONJUNCTS) >> first_assum ACCEPT_TAC
@@ -969,6 +980,9 @@ Theorem abi_decode_member_prefix_joint_observed_slice:
        (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
          (s,G,tn) [] (OK u,Gu,tnu)) /\
        (!obs. fn_has_code start head_start obs ==> gas_path ctx obs s 0 (OK u)) /\
+       (!i. i < lo ==> mem_bytes_at i 1 u.vs_memory =
+          mem_bytes_at i 1 s.vs_memory /\
+          (i IN tnu.t_mem ==> i IN tn.t_mem)) /\
        tnu.t_mem = tn.t_mem /\ u.vs_allocas = s.vs_allocas /\
        (^guarded_to_buf_entry) elem_dst elem_src opc base_op hi
          (type_to_abi_dec_info sf ce ty) env sf ty tv live protected
@@ -1147,6 +1161,7 @@ Proof
      (^owned_decoder_state) head_start u Gu tnu /\
      (!obs. fn_has_code select_end head_start obs ==> gas_path ctx obs selected 0 (OK u)) /\
      tnu.t_mem = tns.t_mem /\ u.vs_allocas = selected.vs_allocas /\
+     u.vs_memory = selected.vs_memory /\
      (!x. not_fresh_at select_end x ==>
        lookup_var x u = lookup_var x selected /\ FLOOKUP Gu x = FLOOKUP Gs x /\
        op_taint tnu (Var x) = op_taint tns (Var x))` by
@@ -1198,11 +1213,17 @@ Proof
     (qpat_assum `tnu.t_mem = tns.t_mem` (fn th => rewrite_tac[th]) >>
      qpat_assum `u.vs_allocas = selected.vs_allocas` (fn th => rewrite_tac[th]) >>
      conj_tac >> first_assum ACCEPT_TAC) >>
+  `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnu.t_mem ==> i IN tn.t_mem)` by
+    (MAP_EVERY (fn p => qpat_assum p (fn th => PURE_REWRITE_TAC [th]))
+       [`tnu.t_mem = tn.t_mem`,`u.vs_memory = selected.vs_memory`,
+        `selected.vs_memory = s.vs_memory`] >> simp[]) >>
   disj2_tac >> qexistsl_tac [`u`,`Gu`,`tnu`] >>
   (conj_tac >-
     (qpat_x_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] (OK selected,_,_)` mp_tac >>
      qpat_x_assum `!D. gas_origin_ptr_path _ (selected,_,_) [] (OK u,_,_)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[gas_origin_ptr_path_trans])) >>
+  (conj_tac >- first_assum ACCEPT_TAC) >>
   (conj_tac >- first_assum ACCEPT_TAC) >>
   (conj_tac >- first_assum ACCEPT_TAC) >>
   (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -1389,6 +1410,9 @@ Theorem abi_decode_member_prefix_joint_observed:
        (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
          (s,G,tn) [] (OK u,Gu,tnu)) /\
        (!obs. fn_has_code start head_start obs ==> gas_path ctx obs s 0 (OK u)) /\
+       (!i. i < lo ==> mem_bytes_at i 1 u.vs_memory =
+          mem_bytes_at i 1 s.vs_memory /\
+          (i IN tnu.t_mem ==> i IN tn.t_mem)) /\
        tnu.t_mem = tn.t_mem /\ u.vs_allocas = s.vs_allocas /\
        (^guarded_to_buf_entry) elem_dst elem_src opc base_op hi
          (type_to_abi_dec_info sf ce ty) env sf ty tv live protected

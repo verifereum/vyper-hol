@@ -266,7 +266,7 @@ Theorem for_round_source_cases[local]:
       eval_stmts cx stmts
         (es with <| scopes :=
           (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                             value := v; popped := [] |>)) :: es.scopes;
+                             value := v |>)) :: es.scopes;
                     gas_obs := gs |>) = (r2, es2) /\
       es2.scopes = sc :: rest /\
       MAP FDOM rest = MAP FDOM es.scopes /\
@@ -279,10 +279,10 @@ Proof
   rpt gen_tac >>
   `!x. x with scopes updated_by
          CONS (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                                value := v; popped := [] |>)) =
+                                value := v |>)) =
        x with scopes :=
          (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                            value := v; popped := [] |>)) :: x.scopes` by
+                            value := v |>)) :: x.scopes` by
     simp[evaluation_state_component_equality] >>
   simp[ignore_bind_def, bind_def, push_scope_with_var_def, return_def] >>
   qmatch_goalsub_abbrev_tac `eval_stmts cx stmts entry` >>
@@ -308,7 +308,7 @@ Theorem for_body_gas_admissible[local]:
       (stmt_res_ok (InLoop exit_lbl incr_lbl))
       (es with <| scopes :=
         (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                           value := v; popped := [] |>)) :: es.scopes;
+                           value := v |>)) :: es.scopes;
                   gas_obs := [] |>)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -323,7 +323,7 @@ Theorem for_round_preserves[local]:
        eval_stmts cx stmts
          (ei with <| scopes :=
            (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                              value := IntV (n1 + &k); popped := [] |>)) :: ei.scopes;
+                              value := IntV (n1 + &k) |>)) :: ei.scopes;
                      gas_obs := obs |>) = (r2, es2) /\
        (r2 = INL () \/ r2 = INR ContinueException) /\
        es2.scopes = sc :: rest ==> P (es2 with scopes := rest)) /\
@@ -346,12 +346,12 @@ Theorem for_round_exempt_cert[local]:
       (es,s) [] (INL ())
       (es with scopes :=
         (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                           value := v; popped := [] |>)) :: es.scopes) (OK t) /\
+                           value := v |>)) :: es.scopes) (OK t) /\
     gas_exempt_cert memory tops (ctx,func)
       (ignore_bind (eval_stmts cx stmts) (return ()))
       (es with <| scopes :=
         (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                           value := v; popped := [] |>)) :: es.scopes;
+                           value := v |>)) :: es.scopes;
                   gas_obs := [] |>,t) marks (err,ee) (leaf,finish) ==>
     ?sc rest. ee.scopes = sc :: rest /\
       gas_exempt_cert memory tops (ctx,func)
@@ -464,7 +464,7 @@ Theorem for_body_entry_alloca[local]:
            stmt_state_rel H' ctx func bc cx
              (esk with scopes :=
                 (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                                   value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes)
+                                   value := IntV (n1 + &k) |>)) :: esk.scopes)
              s2) /\
          (!x. x <> dv ==> lookup_var x s2 = lookup_var x cc) /\
          s2.vs_allocas = cc.vs_allocas /\
@@ -473,7 +473,7 @@ Theorem for_body_entry_alloca[local]:
            alloca_frame cenv esk frame_start cc bc
              (esk with scopes :=
                (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                  value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes) s2) /\
+                  value := IntV (n1 + &k) |>)) :: esk.scopes) s2) /\
          !fuel rr. run_from fuel ctx func s2 = rr /\ (!e. rr <> Error e) ==>
                    ?fuel'. run_from fuel' ctx func cc = rr
 Proof
@@ -506,7 +506,7 @@ Proof
      stmt_state_rel H' ctx func bc cx
        (esk with scopes :=
          (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                            value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes)
+                            value := IntV (n1 + &k) |>)) :: esk.scopes)
        (mstore (w2n w) (i2w (n1 + &k)) s1)` by
     (gen_tac >> strip_tac >>
      `stmt_state_rel H' ctx func cenv cx (esk with scopes := FEMPTY :: esk.scopes) s1` by
@@ -576,7 +576,7 @@ Theorem for_body_entry:
          stmt_state_rel H ctx func bc cx
            (esk with scopes :=
               (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                                 value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes)
+                                 value := IntV (n1 + &k) |>)) :: esk.scopes)
            s2 /\
          (!x. x <> dv ==> lookup_var x s2 = lookup_var x cc) /\
          s2.vs_allocas = cc.vs_allocas /\
@@ -840,13 +840,13 @@ Theorem for_round_prepare[local]:
   stmt_frag ctx func cx (InLoop exit_lbl incr_lbl) RetQ bc
     (stmts_env bc (InLoop exit_lbl incr_lbl) ty stmts) (eval_stmts cx stmts)
     (esk with <| scopes := (FEMPTY |+ (id, <| assignable := F; type := tyv;
-      value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes; gas_obs := [] |>) /\
+      value := IntV (n1 + &k) |>)) :: esk.scopes; gas_obs := [] |>) /\
   gas_admissible (eval_for cx tyv id stmts NONE (Value (IntV (n1 + &k)) :: vs))
     (stmt_res_ok lctx) esk ==>
   ?s2. gas_marked_exec F (ctx,func)
       (push_scope_with_var id tyv (IntV (n1 + &k))) (esk,cc) [] (INL ())
       (esk with scopes := (FEMPTY |+ (id, <| assignable := F; type := tyv;
-        value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes) (OK s2) /\
+        value := IntV (n1 + &k) |>)) :: esk.scopes) (OK s2) /\
     (!x v. not_fresh_at st x /\ lookup_var x cc = SOME v ==> lookup_var x s2 = SOME v) /\
     lookup_var cv s2 = SOME (i2w (n1 + &k)) /\
     lookup_var ev s2 = SOME (i2w n2) /\ lookup_var p s2 = SOME w /\
@@ -854,14 +854,14 @@ Theorem for_round_prepare[local]:
     (!frame_start. frame_start.cs_next_id <= ainst.inst_id ==>
       alloca_frame cenv esk frame_start cc bc
         (esk with <| scopes := (FEMPTY |+ (id, <| assignable := F; type := tyv;
-          value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes; gas_obs := [] |>) s2) /\
+          value := IntV (n1 + &k) |>)) :: esk.scopes; gas_obs := [] |>) s2) /\
     gas_outcome F (cx_tops cx) (ctx,func) cx st0 (eval_stmts cx stmts)
       (esk with <| scopes := (FEMPTY |+ (id, <| assignable := F; type := tyv;
-        value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes; gas_obs := [] |>,s2)
+        value := IntV (n1 + &k) |>)) :: esk.scopes; gas_obs := [] |>,s2)
       (\H. stmt_post H ctx func cx (InLoop exit_lbl incr_lbl) bc
         (FST (stmts_env bc (InLoop exit_lbl incr_lbl) ty stmts sb0)) sb0 sb1
         (esk with <| scopes := (FEMPTY |+ (id, <| assignable := F; type := tyv;
-          value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes; gas_obs := [] |>)
+          value := IntV (n1 + &k) |>)) :: esk.scopes; gas_obs := [] |>)
         s2)
       (\H res ee r.
         (!tail. stmt_exit (RetQ H) (ee with gas_obs := tail) res r) /\
@@ -887,7 +887,7 @@ Proof
   `gas_admissible (eval_stmts cx stmts) (stmt_res_ok (InLoop exit_lbl incr_lbl))
     (esk with <| scopes :=
        (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                          value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes;
+                          value := IntV (n1 + &k) |>)) :: esk.scopes;
                  gas_obs := [] |>)` by
     (drule_all for_body_gas_admissible >> simp[]) >>
   qexists_tac `s2` >>
@@ -918,7 +918,7 @@ Theorem for_body_finish[local]:
   st.cs_next_var <= sb0.cs_next_var /\
   (!x. not_fresh_at st x ==> x <> cv /\ x <> nv) /\
   entry.scopes = (FEMPTY |+ (id, <| assignable := F; type := tyv;
-    value := IntV v; popped := [] |>)) :: esk.scopes /\
+    value := IntV v |>)) :: esk.scopes /\
   lookup_scopes id esk.scopes = NONE /\
   preserves_scopes_dom entry ee /\ ee.scopes = sc :: rest /\
   (!n. n IN FDOM sc ==> lookup_scopes n rest = NONE) /\
@@ -1007,7 +1007,7 @@ Theorem for_body_finish_post[local]:
   for_code func cenv bc ty stmts id tyv p sz ainst cv ev dv nv
     cond_lbl exit_lbl body_lbl incr_lbl j1 j2 j3 bbb i1 i2 i3 sb0 sb1 sj /\
   entry.scopes = (FEMPTY |+ (id, <| assignable := F; type := tyv;
-    value := IntV v; popped := [] |>)) :: esk.scopes /\
+    value := IntV v |>)) :: esk.scopes /\
   lookup_scopes id esk.scopes = NONE /\
   preserves_scopes_dom entry ee /\ ee.scopes = sc :: rest /\
   (!n. n IN FDOM sc ==> lookup_scopes n rest = NONE) ==>
@@ -1054,7 +1054,7 @@ Theorem for_iteration_alloca[local]:
       (stmts_env bc (InLoop exit_lbl incr_lbl) ty stmts) (eval_stmts cx stmts)
       (esk with <| scopes :=
          (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                            value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes;
+                            value := IntV (n1 + &k) |>)) :: esk.scopes;
                    gas_obs := [] |>) /\
     gas_admissible (eval_for cx tyv id stmts NONE (Value (IntV (n1 + &k)) :: vs))
       (stmt_res_ok lctx) esk ==>
@@ -1128,7 +1128,7 @@ Resume for_iteration_alloca[ordinary]:
     (qx_choose_then `r` (CONJUNCTS_THEN2 assume_tac mp_tac)))) >>
   `preserves_scopes_dom
       (esk with <| scopes := (FEMPTY |+ (id, <| assignable := F; type := tyv;
-        value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes; gas_obs := [] |>)
+        value := IntV (n1 + &k) |>)) :: esk.scopes; gas_obs := [] |>)
       es_end /\ es_end.scopes <> [] /\
     (!n. n IN FDOM (HD es_end.scopes) ==>
       lookup_scopes n (TL es_end.scopes) = NONE)` by
@@ -1137,7 +1137,7 @@ Resume for_iteration_alloca[ordinary]:
      first_x_assum (qspec_then `[]` mp_tac) >> strip_tac >>
      drule for_body_scopes >>
      disch_then (qspecl_then [`FEMPTY |+ (id, <| assignable := F; type := tyv;
-       value := IntV (n1 + &k); popped := [] |>)`, `esk.scopes`] mp_tac) >>
+       value := IntV (n1 + &k) |>)`, `esk.scopes`] mp_tac) >>
      simp[preserves_scopes_dom_def]) >>
   Cases_on `es_end.scopes` >- gvs[] >>
   rename1 `es_end.scopes = sc :: rest` >>
@@ -1181,7 +1181,7 @@ Resume for_iteration_alloca[normal_finish]:
   `!x. not_fresh_at st x ==> x <> cv /\ x <> nv` by metis_tac[] >>
   `!a b. FLOOKUP cc.vs_allocas a = SOME b ==> FLOOKUP s2.vs_allocas a = SOME b` by simp[] >>
   `entry.scopes = (FEMPTY |+ (id, <| assignable := F; type := tyv;
-    value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes` by simp[Abbr `entry`] >>
+    value := IntV (n1 + &k) |>)) :: esk.scopes` by simp[Abbr `entry`] >>
   `wrapped = INL (res = INR BreakException)` by
     (qpat_x_assum `stmt_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
        (strip_assume_tac o SIMP_RULE (srw_ss()) [stmt_post_def, stmt_lands_def]) >>
@@ -1232,7 +1232,7 @@ Theorem for_iteration:
       (stmts_env bc (InLoop exit_lbl incr_lbl) ty stmts) (eval_stmts cx stmts)
       (esk with <| scopes :=
          (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                            value := IntV (n1 + &k); popped := [] |>)) :: esk.scopes;
+                            value := IntV (n1 + &k) |>)) :: esk.scopes;
                    gas_obs := [] |>) /\
     gas_admissible (eval_for cx tyv id stmts NONE (Value (IntV (n1 + &k)) :: vs))
       (stmt_res_ok lctx) esk ==>
@@ -1270,7 +1270,7 @@ Theorem for_round_exec_preserves[local]:
      eval_stmts cx stmts
        (ei with <| scopes :=
          (FEMPTY |+ (id, <| assignable := F; type := tyv;
-           value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes;
+           value := IntV (n1 + &j) |>)) :: ei.scopes;
          gas_obs := gs |>) = (r2,es2) /\
      (r2 = INL () \/ r2 = INR ContinueException) /\ es2.scopes = sc :: rest ==>
      P (es2 with scopes := rest)) /\
@@ -1317,14 +1317,14 @@ Theorem for_loop_alloca:
          (stmts_env bc (InLoop exit_lbl incr_lbl) ty stmts) (eval_stmts cx stmts)
          (ei with scopes :=
             (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                               value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes)) /\
+                               value := IntV (n1 + &j) |>)) :: ei.scopes)) /\
     (* P holds again after an iteration that goes on, whatever the gas *)
     (!ei j gs r2 es2 sc rest.
        P ei /\ lookup_scopes id ei.scopes = NONE /\ j < Num (n2 - n1) /\
        eval_stmts cx stmts
          (ei with <| scopes :=
             (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                               value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes;
+                               value := IntV (n1 + &j) |>)) :: ei.scopes;
                      gas_obs := gs |>) = (r2, es2) /\
        (r2 = INL () \/ r2 = INR ContinueException) /\
        es2.scopes = sc :: rest ==>
@@ -1446,7 +1446,7 @@ Resume for_loop_alloca[round]:
   `stmt_frag ctx func cx (InLoop exit_lbl incr_lbl) RetQ bc
     (stmts_env bc (InLoop exit_lbl incr_lbl) ty stmts) (eval_stmts cx stmts)
     (es with <|scopes := (FEMPTY |+ (id, <|assignable := F; type := tyv;
-      value := IntV (n1 + &(j+k)); popped := []|>)) :: es.scopes; gas_obs := []|>)` by
+      value := IntV (n1 + &(j+k))|>)) :: es.scopes; gas_obs := []|>)` by
     (qpat_x_assum `!ei j. _ ==> stmt_frag _ _ _ _ _ _ _ _ _` (qspecl_then [`es with gas_obs := []`, `j+k`] mp_tac) >>
      simp[]) >>
   qpat_x_assum `ret_pc_ok cenv st cc` kall_tac >>
@@ -1528,14 +1528,14 @@ Theorem for_loop:
          (stmts_env bc (InLoop exit_lbl incr_lbl) ty stmts) (eval_stmts cx stmts)
          (ei with scopes :=
             (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                               value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes)) /\
+                               value := IntV (n1 + &j) |>)) :: ei.scopes)) /\
     (* P holds again after an iteration that goes on, whatever the gas *)
     (!ei j gs r2 es2 sc rest.
        P ei /\ lookup_scopes id ei.scopes = NONE /\ j < Num (n2 - n1) /\
        eval_stmts cx stmts
          (ei with <| scopes :=
             (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                               value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes;
+                               value := IntV (n1 + &j) |>)) :: ei.scopes;
                      gas_obs := gs |>) = (r2, es2) /\
        (r2 = INL () \/ r2 = INR ContinueException) /\
        es2.scopes = sc :: rest ==>

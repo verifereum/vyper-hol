@@ -3,6 +3,7 @@ Theory bodyFullHashShaFixed
 Ancestors
   bodyFullHashShaStore bodyFullHashKeccakBytes bodyPtrHashBuiltinsShaFixed
   bodyPtrHashBuiltinsAllocFrame bodyPtrHashBuiltinsKeccakFixed instSeqPtrLo
+  bodyPtrHashBuiltinsShaAllocInput wordLoadStorePtr
   bodyPtrHashBuiltinsShaAlloc bodyPtrPrecompileBuiltinsAllocationFrame
   fragGasSeqPtr fragExecMem bodyPtrDefs loweringHalt ptrDiscipline ptrSafeRun
   compileEnv loweringStateRelDefs exprLoweringProps venomState venomInst
@@ -71,7 +72,8 @@ Theorem sha_fixed_prepare_frame_at:
   sm.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sm /\
   sm.cs_next_var = sa.cs_next_var+1 /\ sm.cs_next_id = sa.cs_next_id+2 /\
   (!bs. LENGTH bs = m /\ TAKE m (word_to_bytes_be v) = bs ==>
-    mem_bytes_at (w2n w) m t.vs_memory = bs)
+    mem_bytes_at (w2n w) m t.vs_memory = bs) /\
+  ctor_immutable_kept lo [] cenv cx s tn t tn2
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all hash_fixed_prepare_emission >> strip_tac >>
@@ -116,6 +118,38 @@ Proof
     (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
   `!x k. cenv.ce_return_pc = SOME (PtrVar (Var x) k) ==> not_fresh_at sm x` by
     (rpt strip_tac >> irule not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>
+  `lo <= w2n a` by
+    (qpat_assum `ghost_inv_at D lo d cenv cx es G2 tn2 _`
+       (mp_tac o cj 7 o REWRITE_RULE [ghost_inv_at_def]) >>
+     simp[allocas_from_def, mstore_def, write_memory_with_expansion_def] >>
+     disch_then (qspecl_then [`sa.cs_next_id`, `w2n a`, `32`] mp_tac) >>
+     simp[]) >>
+  `t.vs_memory = s.vs_memory` by
+    (drule alloca_runtime_frames >> simp[]) >>
+  `tn1.t_mem SUBSET tn.t_mem UNION {i | w2n a <= i /\ i < w2n a+32}` by
+    (qpat_assum `tn1 = _` SUBST1_TAC >>
+     `32 < dimword (:256)` by simp[dimword_def] >>
+     qpat_assum `p = STRING _ _` SUBST_ALL_TAC >>
+     drule_all hash_literal_alloc_memory_taint >> simp[]) >>
+  `tn2.t_mem = tn1.t_mem DIFF {i | w2n a <= i /\ i < w2n a+32}` by
+    (qpat_assum `tn2 = _` SUBST1_TAC >>
+     drule_all wordLoadStorePtrTheory.mstore_ghost_frame >> simp[]) >>
+  `!i. i < lo /\ i IN tn2.t_mem ==> i IN tn.t_mem` by
+    (rpt strip_tac >>
+     `i IN tn1.t_mem` by
+       (qpat_assum `i IN tn2.t_mem` mp_tac >>
+        qpat_assum `tn2.t_mem = tn1.t_mem DIFF _`
+          (fn th => simp_tac bool_ss [th, IN_DIFF])) >>
+     qpat_assum `tn1.t_mem SUBSET _`
+       (mp_tac o Q.SPEC `i` o REWRITE_RULE [SUBSET_DEF]) >>
+     qpat_assum `i IN tn1.t_mem` (fn th => simp_tac (srw_ss()) [th]) >>
+     decide_tac) >>
+  `ctor_immutable_kept lo [] cenv cx s tn (mstore (w2n a) v t) tn2` by
+    (simp[ctor_immutable_kept_def] >> rpt strip_tac
+     >- (qpat_assum `t.vs_memory = s.vs_memory` (fn th => ONCE_REWRITE_TAC [GSYM th]) >>
+         irule valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint >> decide_tac) >>
+     qpat_assum `!i. i < lo /\ i IN tn2.t_mem ==> _` irule >>
+     simp[] >> decide_tac) >>
   qexistsl_tac [`mstore (w2n a) v t`, `p`, `a`, `G2`, `tn2`] >>
   qpat_x_assum `p = STRING _ _` SUBST_ALL_TAC >>
   qpat_x_assum `G2 = _` kall_tac >> qpat_x_assum `tn2 = _` kall_tac >>
