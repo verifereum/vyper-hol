@@ -8,7 +8,7 @@ Ancestors
   vyperInterpreter vyperState vyperValueOperation vyperContext vyperValue vyperAST
   allocLimits vyperSubscriptOverlap
   supportedExprTraverse
-  valueEncoding valueEncodingProofs vyperTypeSystem
+  valueEncoding valueEncodingProofs vyperTypeSystem vyperTyping
   venomExecSemantics venomInst venomState vyperLookupStorage vyperStorageBackend vyperStorageFootprint accountsRelProps supportedExprTraverse
   vyperEvalScopesProgress
 Libs
@@ -186,12 +186,30 @@ Definition evaluated_memory_layout_def:
   evaluated_memory_layout tv = tv
 End
 
-(* A path reaches the value's type or a type it can widen in place.
+(* The bound widening allowed by arg_type_fits, on evaluated types.
+   Nominal types can only widen to themselves. *)
+Definition evaluated_type_fits_def:
+  (evaluated_type_fits (BaseTV (BytesT (Dynamic n))) (BaseTV (BytesT (Dynamic m))) <=>
+     n <= m) /\
+  (evaluated_type_fits (BaseTV (StringT n)) (BaseTV (StringT m)) <=> n <= m) /\
+  (evaluated_type_fits (ArrayTV src (Dynamic n)) (ArrayTV dst (Dynamic m)) <=>
+     n <= m /\ evaluated_type_fits src dst) /\
+  (evaluated_type_fits (ArrayTV src (Fixed n)) (ArrayTV dst (Fixed m)) <=>
+     n = m /\ evaluated_type_fits src dst) /\
+  (evaluated_type_fits (TupleTV src) (TupleTV dst) <=>
+     LIST_REL evaluated_type_fits src dst) /\
+  (evaluated_type_fits src dst <=> src = dst)
+Termination
+  WF_REL_TAC `measure (type_value_size o FST)` >>
+  simp[MEM_type_value_size_TupleTV] >> simp[type_value_size_def]
+End
+
+(* A path's type widens to the value's type without changing layout.
    A bytestring conversion can also reuse a path that covers its bytes. *)
 Definition local_val_at_def:
   local_val_at cenv cx n k tv v <=>
-    local_path_at cenv cx n k tv \/
     (?src. local_path_at cenv cx n k src /\
+           evaluated_type_fits src tv /\
            evaluated_memory_layout src = evaluated_memory_layout tv) \/
     ?bt bt0. tv = BaseTV bt /\ local_path_at cenv cx n k (BaseTV bt0) /\
              val_footprint tv v <= type_memory_size (BaseTV bt0)
@@ -261,6 +279,7 @@ Definition vv_widened_local_def:
              snapshot_in entry.type b sz (path,v) s.vs_memory) /\
       mem_path_offset entry.type path = SOME (k,src) /\
       evaluate_type (get_tenv cx) t = SOME dst /\
+      evaluated_type_fits src dst /\
       evaluated_memory_layout src = evaluated_memory_layout dst /\
       local_region cenv es.scopes s id b sz /\
       k + type_memory_size src <= sz /\
