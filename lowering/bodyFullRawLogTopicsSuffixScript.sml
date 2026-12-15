@@ -48,6 +48,7 @@ Theorem raw_log_topics_suffix_full_under_compose:
   ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 u /\
   ptr_val_ok cx (post_value_type cenv e) v op G1 tn1 u /\
   ghost_kept_at lo cenv es sa G0 tn0 s G1 tn1 /\
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s tn0 u tn1 /\
   (!tail. eval_exprs cx rest (mid with gas_obs := ys ++ tail) =
       (INL vs,ee with gas_obs := tail)) /\
   (?ws. INL vs = INL ws /\ LENGTH rest = LENGTH ws /\
@@ -64,6 +65,8 @@ Theorem raw_log_topics_suffix_full_under_compose:
     (~EXISTS expr_has_effect rest ==> pure_frame cenv func mid sm u t) /\
     ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
     ghost_kept_at lo cenv mid sm G1 tn1 u G tn /\
+    ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) rest))
+      cenv cx u tn1 t tn /\
     (!op x. MEM op ops /\ op = Var x ==> not_fresh_at sb x) /\
     (!op l. MEM op ops ==> op <> Label l)) ==>
   (?ws. INL (v::vs) = INL ws /\ LENGTH (e::rest) = LENGTH ws /\
@@ -80,6 +83,8 @@ Theorem raw_log_topics_suffix_full_under_compose:
     (~EXISTS expr_has_effect (e::rest) ==> pure_frame cenv func es sa s t) /\
     ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
     ghost_kept_at lo cenv es sa G0 tn0 s G tn /\
+    ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) (e::rest)))
+      cenv cx s tn0 t tn /\
     (!op' x. MEM op' (op::ops) /\ op' = Var x ==> not_fresh_at sb x) /\
     (!op' l. MEM op' (op::ops) ==> op' <> Label l))) ==>
   !rest pre topics DF lo d PG tops ctx shadow_ctx func shadow_func cenv cx
@@ -139,6 +144,8 @@ Theorem raw_log_topics_suffix_full_under_compose:
       (~EXISTS expr_has_effect rest ==> pure_frame cenv func es sa s t) /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s G tn /\
+      ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) rest))
+        cenv cx s tn0 t tn /\
       (!op x. MEM op ops /\ op = Var x ==> not_fresh_at sb x) /\
       (!op l. MEM op ops ==> op <> Label l))
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r)
@@ -157,7 +164,7 @@ Proof
       simp[eval_exprs_nil] >>
       rpt strip_tac >>
       first_x_assum drule >> strip_tac >>
-      simp[gas_origin_ptr_path_rules] >>
+      simp[gas_origin_ptr_path_rules,ctor_immutable_kept_def] >>
       fs[wb_frame_def, pure_frame_def, ghost_kept_at_def,
          ghost_inv_at_def, vyperStorageFootprintTheory.storage_well_formed_on_def,
          vyperStorageBackendTheory.get_storage_def] >>
@@ -373,6 +380,8 @@ Resume raw_log_topics_suffix_full_under_compose[continue]:
       (~EXISTS expr_has_effect rest ==> pure_frame cenv func mid sm u t) /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv mid sm G1 tn1 u G tn /\
+      ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) rest))
+        cenv cx u tn1 t tn /\
       (!op x. MEM op tailops /\ op = Var x ==> not_fresh_at last x) /\
       (!op l. MEM op tailops ==> op <> Label l))
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r)` by

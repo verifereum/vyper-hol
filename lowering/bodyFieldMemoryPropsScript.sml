@@ -461,7 +461,6 @@ Proof
   disch_then (qspecl_then [`sm.cs_next_id`, `out`] assume_tac) >>
   qexists_tac `update_var out (mload (w2n w) s) s` >>
   simp[run_inst_seq_def, Abbr `out`] >>
-  reverse conj_tac >- simp[update_var_def] >>
   irule expr_post_of_vv_post_load_physical >>
   goal_assum (drule_at Any) >>
   simp[eval_operand_def, lookup_var_update_var,
@@ -598,10 +597,10 @@ Proof
           get_scopes_def, return_def, type_check_def, assert_def,
           check_def, ignore_bind_def, select_result_def, extend_place_def,
           place_type_value_def, read_place_def, lift_option_type_def,
-          lift_sum_def, read_memory_path_def, subscripts_type_def,
+          lift_sum_def, subscripts_type_def,
           evaluate_subscripts_def, extend_memory_place_def] >>
   simp[read_result_def, read_place_def, get_scopes_def, bind_def,
-       lift_option_type_def, lift_sum_def, read_memory_path_def, return_def]
+       lift_option_type_def, lift_sum_def, return_def]
 QED
 
 Theorem body_attribute_name_source:

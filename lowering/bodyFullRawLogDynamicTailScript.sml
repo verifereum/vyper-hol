@@ -35,7 +35,9 @@ Theorem raw_log_dynamic_tail_full:
     eval_operands ops s = SOME (MAP event_value_to_word vals) /\
     EVERY (\op. op_taint tn op = {}) ops /\
     ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
-    s.vs_inst_idx = LENGTH sm.cs_current_insts) ==>
+    s.vs_inst_idx = LENGTH sm.cs_current_insts) /\
+  ((?H. valid_horizon cx st0 H ee.storage_trace) ==>
+    ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx s0 tn0 s tn) ==>
   ?u G2 tn2. !H. valid_horizon cx st0 H ee.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G2,tn2) /\
     expr_post H ctx func cenv cx (Call ann RawLog es_call dflt) es sa sb s0
@@ -50,7 +52,8 @@ Theorem raw_log_dynamic_tail_full:
     ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) NoneV (Lit 0w) G2 tn2 u /\
     (~is_word_type (post_value_type cenv (Call ann RawLog es_call dflt)) ==>
       ptr_buf_ok cenv (Call ann RawLog es_call dflt) (Lit 0w) G2 u) /\
-    ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2 /\
+    ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx s0 tn0 u tn2
 Proof
   strip_tac >>
   drule_all raw_log_dynamic_tail_path >>
@@ -63,5 +66,16 @@ Proof
     (qspec_then `H` mp_tac) >> (impl_tac >- simp[]) >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ _ _ ==> expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >> (impl_tac >- simp[]) >> strip_tac >>
-  drule_all raw_log_dynamic_tail_post_frame >> strip_tac >> simp[]
+  drule_all raw_log_dynamic_tail_post_frame >> strip_tac >> simp[] >>
+  `t.vs_memory = s.vs_memory` by
+    (qpat_assum `(t with vs_vars := _) = s`
+       (mp_tac o Q.AP_TERM `venom_state_vs_memory`) >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx s0 tn0 s tn` by
+    (qpat_assum `(?H. valid_horizon _ _ H _) ==> ctor_immutable_kept _ _ _ _ _ _ _ _` irule >>
+     qexists_tac `H` >> first_assum ACCEPT_TAC) >>
+  qpat_assum `t.vs_memory = s.vs_memory` (fn mem =>
+    qpat_assum `tn1.t_mem = tn.t_mem` (fn taint =>
+      qpat_assum `ctor_immutable_kept lo _ cenv cx s0 tn0 s tn` (fn kept =>
+        simp[NoAsms,ctor_immutable_kept_def,mem,taint] >>
+        ACCEPT_TAC (REWRITE_RULE [ctor_immutable_kept_def] kept))))
 QED

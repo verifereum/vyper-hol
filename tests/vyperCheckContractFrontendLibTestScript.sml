@@ -859,6 +859,22 @@ fun fixture_input path = vyperCheckContractFrontendLib.prepare_check_input
    storage_layout = JSONDecode.decodeFile jsonASTLib.storage_layout
      (fixture_dir ^ path)};
 
+local
+  fun expect name matches path = let
+    val verdict = vyperCheckContractLib.check_contract_conv
+      (vyperCheckContractLib.mk_check_contract (fixture_input path))
+  in
+    if matches (rhs (concl verdict))
+    then ignore (save_thm (name, verdict))
+    else raise Fail (name ^ ": unexpected checker verdict")
+  end
+in
+  val () = expect "local_pop_unused_helper_and_folded_key_accepted"
+    optionSyntax.is_some "local_pop_targets.json"
+  val () = expect "local_pop_called_helper_rejected"
+    optionSyntax.is_none "local_pop_targets_called.json"
+end;
+
 (* Vyper reads the denomination from a constant's folded value; the frontend
    substitutes the constant before resolving it, so this one is ether. *)
 val _ = check_fixture false "aswei_constant_denomination.json";

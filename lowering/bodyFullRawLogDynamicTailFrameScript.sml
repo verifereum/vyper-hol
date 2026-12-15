@@ -58,7 +58,7 @@ Resume raw_log_dynamic_tail_post_frame[post]:
        eval_operand_def, valueEncodingDefsTheory.val_in_memory_def,
        val_footprint_def, valueEncodingTheory.type_memory_size_def,
        valueEncodingDefsTheory.val_wf_def] >>
-  fs[locals_kept_def, popped_kept_def] >> metis_tac[]
+  fs[locals_kept_def] >> metis_tac[]
 QED
 Resume raw_log_dynamic_tail_post_frame[bound]:
   simp[expr_store_bound_def, exprSimPropsTheory.val_store_size_def,

@@ -62,7 +62,7 @@ Proof
   simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
        type_check_def, assert_def, return_def, get_place_def] >>
   simp[read_place_def, place_type_value_def, bind_def, get_scopes_def,
-       lift_option_type_def, return_def, read_memory_path_def,
+       lift_option_type_def, return_def,
        evaluate_subscripts_def, subscripts_type_def, lift_sum_def]
 QED
 
@@ -383,21 +383,19 @@ Proof
   simp[update_var_def] >>
   conj_tac
   >- (irule local_ptrs_reserved_next_var >> qexists_tac `sa` >>
-      gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-          fresh_var_def, fresh_id_def, emit_def]) >>
+      drule emitted_insts_emit_op >> simp[]) >>
   conj_tac
   >- (rpt strip_tac >>
-      gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-          fresh_var_def, fresh_id_def, emit_def, lookup_var_def,
-          FLOOKUP_UPDATE, not_fresh_at_def]) >>
-  gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-      fresh_var_def, fresh_id_def, emit_def, not_fresh_at_def]
+      `rp <> STRING #"%" (toString sa.cs_next_var)` by
+        (qpat_x_assum `not_fresh_at sa rp` mp_tac >>
+         simp[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
+      simp[lookup_var_def, FLOOKUP_UPDATE]) >>
+  drule emitted_insts_emit_op >> simp[not_fresh_at_def]
 QED
 
 Resume augassign_local_load_typed[post]:
   `op = Var (STRING #"%" (toString sa.cs_next_var))` by
-    gvs[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
-        fresh_var_def, fresh_id_def, emit_def] >>
+    (drule emitted_insts_emit_op >> simp[]) >>
   `expr_post H ctx func cenv cx (Name ty id) es sa sb s0
     (es with gas_obs := []) entry.value op
     (update_var (STRING #"%" (toString sa.cs_next_var))
@@ -1147,13 +1145,13 @@ Proof
   `!H. stmt_state_rel H ctx func cenv cx es s ==>
        stmt_state_rel H ctx func cenv cx
          (es with scopes :=
-            pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+            pre ++ (env |+ (id, entry with value := v)) :: rest)
          (mstore (w2n w) (typed_val_to_w256 etv v) s)` by
     (rpt strip_tac >> irule stmt_state_rel_write_local_store >> simp[] >>
      metis_tac[]) >>
   `stmt_state_rel H0 ctx func cenv cx
      (es with scopes :=
-        pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+        pre ++ (env |+ (id, entry with value := v)) :: rest)
      (mstore (w2n w) (typed_val_to_w256 etv v) s)` by metis_tac[] >>
   drule_all emit_mstore_marked_path >> strip_tac >>
   `sf.cs_current_bb = st.cs_current_bb /\
@@ -1174,7 +1172,7 @@ Proof
     (simp[local_region_def] >> metis_tac[]) >>
   `alloca_frame cenv es0 sa s0 cenv
      (es with scopes := pre ++
-       (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+       (env |+ (id, entry with value := v)) :: rest)
      (mstore (w2n w) (typed_val_to_w256 etv v) s with
        vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule alloca_frame_local_store >>
@@ -1197,12 +1195,12 @@ Proof
   rpt strip_tac >>
   `stmt_state_rel H ctx func cenv cx
      (es with scopes :=
-        pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+        pre ++ (env |+ (id, entry with value := v)) :: rest)
      (mstore (w2n w) (typed_val_to_w256 etv v) s)` by
     (irule stmt_state_rel_write_local_store >> simp[] >> metis_tac[]) >>
   `storage_well_formed_on cx
      (es with scopes :=
-        pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+        pre ++ (env |+ (id, entry with value := v)) :: rest)
      (FST H)` by
     (qmatch_goalsub_abbrev_tac `storage_well_formed_on cx es1 _` >>
      `storage_well_formed_on cx es1 (FST H) <=>

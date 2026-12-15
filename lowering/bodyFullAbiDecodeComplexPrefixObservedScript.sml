@@ -25,6 +25,9 @@ Theorem abi_decode_complex_prefix_observed:
     (^empty_member_entry) dst src opc base_op hi infos env' sf' tys tvs live protected
       sb finish t Gf tnf d /\
     (!obs. fn_has_code start sb obs ==> gas_path ctx obs s 0 (OK t)) /\
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+       mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)) /\
     tnf.t_mem = tn.t_mem /\ t.vs_allocas = s.vs_allocas)
 Proof
   BETA_TAC >> gen_tac >>

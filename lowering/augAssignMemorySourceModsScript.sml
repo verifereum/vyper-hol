@@ -1,6 +1,6 @@
 (* The RHS preserves the live path of the captured ordinary memory place. *)
 Theory augAssignMemorySourceMods
-Ancestors augAssignLinkedLoad bodySimAugPlaceLoad bodySimStmtFacts targetOverlapAccess
+Ancestors targetRecheckLocal augAssignLinkedLoad bodySimAugPlaceLoad bodySimStmtFacts targetOverlapAccess
   vyperState vyperValue vyperTypeSystem vyperPlaceFrames exprSimHypsDefs
   compileEnv targetPlaceSim stmtSimAugAssignPlaceMemory allocLimits vyperSubscriptOverlap list
 

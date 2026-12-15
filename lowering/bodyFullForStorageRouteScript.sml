@@ -92,7 +92,7 @@ Theorem compile_for_storage_array_frag_full:
       cx RetQ cenv ret_ty ==>
     stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body]) (stmt_env cenv lctx ret_ty
         (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt
         (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body)))
@@ -129,7 +129,11 @@ Proof
     qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
       (assume_tac o REWRITE_RULE [guard]) >>
     rewrite_tac[guard]) for_storage_guard_agrees >>
-  irule forCapturedStorageContinueTheory.for_captured_storage_continue_full_mods >>
+  irule (PURE_REWRITE_RULE [IMP_CLAUSES]
+    (Q.INST [`c` |-> `cenv`, `mods` |-> `cenv.ce_modules`,
+             `e` |-> `TopLevelName (ArrayT typ bd) (src,name)`,
+             `loop_body` |-> `body'`, `keep_ctor` |-> `T`]
+      forCapturedStorageContinueTheory.for_captured_storage_continue_full_mods_kept)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- (qexists_tac `gas_explicit marks s0.vs_gas_readings` >> first_assum ACCEPT_TAC) >>
   conj_tac >-
@@ -141,6 +145,8 @@ Proof
     (qexistsl [`se`,`vv`] >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
      disj1_tac >> qexists_tac `n2w slot` >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexists_tac `bindings` >> first_assum ACCEPT_TAC) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >-
     (qexists_tac `exps` >>
      rpt gen_tac >> strip_tac >>
@@ -148,7 +154,7 @@ Proof
        (qspecl_then [`vs`] mp_tac) >> simp[]) >>
   conj_tac >- (qexists_tac `tops` >> first_assum ACCEPT_TAC) >>
   conj_tac >-
-    (qexistsl [`bindings`,`env`,`env'`,`ret_ty`,`sha`,`shadow_func`,`shb`,`typ`] >>
+    (qexistsl [`env`,`env'`,`ret_ty`,`sha`,`shadow_func`,`shb`] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   first_assum ACCEPT_TAC
 QED

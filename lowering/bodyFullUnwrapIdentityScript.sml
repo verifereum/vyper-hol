@@ -6,6 +6,7 @@ Ancestors
   exprSimUnwrapProps exprSimUnwrap fragGasOriginPtr bodyPtrDefs
   loweringPosts exprSimMemDefs exprLoweringProps exprLowering compileEnv
   vyperStorageFootprint exprSimWordArgs valueCopyBytes vyperState context
+Libs pureFrameLib
 
 (* vv_post at the compile_expr state, held at a later compile state: vv_at
    and vv_own bound the expression's allocations by the later state's id. *)
@@ -28,7 +29,7 @@ val VV_POST_WIDEN_TAC =
   simp[vv_own_def, expr_val_own_def] >> VV_MONO_TAC;
 
 (* A stack value is forced without code. *)
-Theorem unwrap_stack_origin_ptr:
+Theorem unwrap_stack_origin_ptr_lo_frame:
   vv = StackValue t0 op0 /\
   compile_expr cenv ty e sa = (vv,sm) /\
   sm.cs_next_var <= sb.cs_next_var /\ sm.cs_next_id <= sb.cs_next_id /\
@@ -69,6 +70,9 @@ Theorem unwrap_stack_origin_ptr:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?v z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
+     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     read_result cx tv ee = (INL v, ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
@@ -148,8 +152,12 @@ Proof
   metis_tac[]
 QED
 
+Theorem unwrap_stack_origin_ptr =
+  pureFrameLib.drop_frame unwrap_stack_origin_ptr_lo_frame
+
+
 (* A memory aggregate is forced as its pointer. *)
-Theorem unwrap_memory_origin_ptr:
+Theorem unwrap_memory_origin_ptr_lo_frame:
   vv = LocatedValue t p /\ p.ptr_location = LocMemory /\ ~is_word_type t /\
   compile_expr cenv ty e sa = (vv,sm) /\
   sm.cs_next_var <= sb.cs_next_var /\ sm.cs_next_id <= sb.cs_next_id /\
@@ -190,6 +198,9 @@ Theorem unwrap_memory_origin_ptr:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?v z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
+     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     read_result cx tv ee = (INL v, ee) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
@@ -270,3 +281,6 @@ Proof
   simp[vv_store_bound_def, expr_store_bound_def] >> rpt strip_tac >>
   metis_tac[]
 QED
+
+Theorem unwrap_memory_origin_ptr =
+  pureFrameLib.drop_frame unwrap_memory_origin_ptr_lo_frame

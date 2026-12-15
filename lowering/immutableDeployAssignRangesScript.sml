@@ -3,6 +3,7 @@ Theory immutableDeployAssignRanges
 Ancestors
   immutableDeployAssignFacts exprSimTypedAlloc annassignRelayoutSource
   compileEnv loweringStateRelDefs loweringPosts placeStoreStorage exprSimHyps valueTypingMemoryProps
+  exprSimIfExpCompat[qualified]
 
 Theorem immutable_assign_source_range:
   stmt_state_rel H ctx func cenv cx es s /\
@@ -54,7 +55,7 @@ Theorem immutable_assign_nonbytes_source_owned:
 Proof
   strip_tac >>
   `val_footprint stv v = type_memory_size stv` by
-    (irule nonbytes_evaluated_val_footprint >> metis_tac[]) >>
+    (irule exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint >> metis_tac[]) >>
   fs[expr_val_at_def] >> metis_tac[]
 QED
 

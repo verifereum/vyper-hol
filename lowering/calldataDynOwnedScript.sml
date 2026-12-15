@@ -646,16 +646,16 @@ Proof
   imp_res_tac emitted_insts_emit_op >>
   imp_res_tac abi_decoder_operand_live_emit >>
   `eval_operand (Lit 32w) s = SOME 32w` by simp[eval_operand_def] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `ADD`] calldata_binary_repeat)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `eval_operand idx s1 = SOME (n2w j)` by metis_tac[] >>
   `eval_operand (Lit (n2w stride)) s1 = SOME (n2w stride)` by simp[eval_operand_def] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `MUL`] calldata_binary_repeat)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts c1 c2) s1 = OK s2` >>
   `eval_operand data s2 = SOME ((n2w sb : bytes32)+32w)` by metis_tac[] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `ADD`] calldata_binary_repeat)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts c2 st') s2 = OK t` >>
   `run_inst_seq (emitted_insts st c2) s = OK s2 /\ inst_extends st c2` by
@@ -669,6 +669,9 @@ Proof
       abi_decoder_operand_live c2.cs_next_var op` by
        (conj_tac >> irule abi_decoder_operand_live_mono >>
         qexists_tac `st.cs_next_var` >> simp[]) >> metis_tac[]) >>
+  `t.vs_halted = s.vs_halted` by
+    (qpat_assum `run_inst_seq (emitted_insts st st') s = OK t`
+      (ACCEPT_TAC o MATCH_MP abiDecoderReentryPointerTheory.abi_decoder_sequence_halted)) >>
   qexists_tac `t` >> gvs[word_add_n2w, word_mul_n2w, update_var_def]
 QED
 
@@ -697,7 +700,7 @@ Proof
   drule_all calldata_read_repeat >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `eval_operand data s1 = SOME dp` by metis_tac[] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `ADD`] calldata_binary_repeat)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts c1 st') s1 = OK t` >>
   `run_inst_seq (emitted_insts st st') s = OK t /\ inst_extends st st'` by
@@ -708,6 +711,9 @@ Proof
      `abi_decoder_operand_live c1.cs_next_var op` by
        (irule abi_decoder_operand_live_mono >>
         qexists_tac `st.cs_next_var` >> simp[]) >> metis_tac[]) >>
+  `t.vs_halted = s.vs_halted` by
+    (qpat_assum `run_inst_seq (emitted_insts st st') s = OK t`
+      (ACCEPT_TAC o MATCH_MP abiDecoderReentryPointerTheory.abi_decoder_sequence_halted)) >>
   qexists_tac `t` >> gvs[update_var_def]
 QED
 
@@ -1194,16 +1200,16 @@ Proof
   rename1 `emit_op MUL [idx; Lit (n2w stride)] c1 = (offset,c2)` >>
   imp_res_tac emitted_insts_emit_op >> imp_res_tac abi_decoder_operand_live_emit >>
   `eval_operand (Lit 32w) s = SOME 32w` by simp[eval_operand_def] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `ADD`] calldata_binary_repeat)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `eval_operand idx s1 = SOME (n2w j)` by metis_tac[] >>
   `eval_operand (Lit (n2w stride)) s1 = SOME (n2w stride)` by simp[eval_operand_def] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `MUL`] calldata_binary_repeat)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts c1 c2) s1 = OK s2` >>
   `eval_operand data s2 = SOME ((n2w sb : bytes32)+32w)` by metis_tac[] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `ADD`] calldata_binary_repeat)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts c2 st') s2 = OK t` >>
   `run_inst_seq (emitted_insts st c2) s = OK s2 /\ inst_extends st c2` by
@@ -1222,6 +1228,9 @@ Proof
     (conj_tac >> irule abi_decoder_operand_live_mono >>
      qexists_tac `c1.cs_next_var` >> simp[]) >>
   `eval_operand data t = SOME ((n2w sb : bytes32)+32w)` by metis_tac[] >>
+  `t.vs_halted = s.vs_halted` by
+    (qpat_assum `run_inst_seq (emitted_insts st st') s = OK t`
+      (ACCEPT_TAC o MATCH_MP abiDecoderReentryPointerTheory.abi_decoder_sequence_halted)) >>
   qexists_tac `t` >> gvs[word_add_n2w, word_mul_n2w, update_var_def]
 QED
 

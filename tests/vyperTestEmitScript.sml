@@ -242,6 +242,118 @@ Definition cv_parse_initial_code_def:
   cv_parse_initial_code code = cv_parse_code (cv$Num 0) (cv$Num 0) code
 End
 
+(* Match ApplyVal, RangeK2 and ForK in the CV representation. Small overruns
+   still exercise apply_results in coverage runs. *)
+Definition cv_stepk_native_def:
+  cv_stepk_native ak =
+    let action = cv_fst (cv_snd ak);
+        state_k = cv_snd (cv_snd ak);
+        range_k = cv_snd state_k
+    in
+      if cv_fst action = cv$Num 3 /\ cv_fst range_k = cv$Num 31 /\
+         cv_fst (cv_snd (cv_snd range_k)) = cv$Num 25 then
+        let limits = vyperInterpreterCV$cv_get_range_limits
+                       (cv_fst (cv_snd range_k)) (cv_snd action);
+            range_len = cv_snd (cv_snd limits);
+            bound_body_k = cv_snd (cv_snd (cv_snd (cv_snd (cv_snd range_k))))
+        in
+          if cv_fst limits = cv$Num 0 /\ 64 < cv$c2n range_len /\
+             cv_lt (cv_fst bound_body_k) range_len = cv$Num 1 then
+            cv_apply_exc (cv_fst ak)
+              (from_vyperState_exception (Error (RuntimeError "For too long")))
+              (cv_fst state_k) (cv_snd (cv_snd bound_body_k))
+          else cv_stepk ak
+      else cv_stepk ak
+End
+
+Triviality cv_range_len_acc:
+  !start index acc.
+    cv_std$cv_LEN (cv_genlist_0_lam_Value_IntV_int_a (cv$Num n) start index)
+      (cv$Num acc) = cv$Num (acc + n)
+Proof
+  Induct_on `n` >>
+  simp[Once cv_genlist_0_lam_Value_IntV_int_a_def, cv_if_native,
+       cv_lt_def, c2n_def, cv_sub_def] >>
+  simp[Once cv_stdTheory.cv_LEN_def, cv_if_native, cv_ispair_def, cv_snd_def,
+       c2n_def, cv_add_def, GSYM ADD1, ADD_CLAUSES]
+QED
+
+Triviality cv_range_length:
+  cv_std$cv_LENGTH (cv_genlist_0_lam_Value_IntV_int_a range_len start index) =
+    cv$Num (cv$c2n range_len)
+Proof
+  Cases_on `range_len`
+  >- simp[cv_stdTheory.cv_LENGTH_def, cv_range_len_acc, c2n_def] >>
+  simp[Once cv_genlist_0_lam_Value_IntV_int_a_def, cv_if_native, cv_lt_def, c2n_def] >>
+  simp[cv_stdTheory.cv_LENGTH_def, Once cv_stdTheory.cv_LEN_def,
+       cv_if_native, cv_ispair_def, c2n_def]
+QED
+
+Triviality cv_stepk_range:
+  vyperInterpreterCV$cv_get_range_limits v1 v2 =
+    cv$Pair (cv$Num 0) (cv$Pair start range_len) ==>
+  cv_stepk (cv$Pair cx (cv$Pair (cv$Pair (cv$Num 3) v2)
+      (cv$Pair st (cv$Pair (cv$Num 31) (cv$Pair v1 k))))) =
+    cv$Pair cx (cv$Pair (cv$Pair (cv$Num 5)
+      (cv$Pair (cv$Num 0) (cv_genlist_0_lam_Value_IntV_int_a range_len start (cv$Num 0))))
+      (cv$Pair st k))
+Proof
+  simp[cv_stepk_def, cv_apply_val_def, cv_apply_val_range2_def, cv_if_native,
+       cv_lt_def, cv_ispair_def, cv_fst_def, cv_snd_def, c2n_def,
+       vyperStateTheory.cv_return'_def]
+QED
+
+val range_bound_error = EVAL
+  ``from_vyperState_exception (Error (RuntimeError "For too long"))``;
+
+Triviality cv_stepk_range_over_bound:
+  cv_lt (cv_fst (cv_snd (cv_snd data))) range_len = cv$Num 1 ==>
+  cv_stepk (cv$Pair cx (cv$Pair (cv$Pair (cv$Num 5)
+      (cv$Pair (cv$Num 0) (cv_genlist_0_lam_Value_IntV_int_a range_len start (cv$Num 0))))
+      (cv$Pair st (cv$Pair (cv$Num 25) data)))) =
+    cv_apply_exc cx (from_vyperState_exception (Error (RuntimeError "For too long")))
+      st (cv_snd (cv_snd (cv_snd (cv_snd data))))
+Proof
+  Cases_on `range_len` >> simp[cv_lt_def] >> strip_tac >>
+  simp[cv_stepk_def, cv_apply_results_def, cv_if_native, cv_range_length,
+       vyperValueTheory.cv_compatible_bound_def, cv_ispair_def, cv_fst_def,
+       cv_snd_def, c2n_def, cv_lt_def, cv_sub_def,
+       vyperStateTheory.cv_check_def, vyperStateTheory.cv_assert'_def, range_bound_error]
+QED
+
+Theorem cv_cont_native_eq:
+  cv_cont ak =
+    cv_if (cv_eq (cv_nextk ak) (cv$Num 58)) (cv$Pair (cv$Num 1) ak)
+      (cv_cont (cv_stepk_native ak))
+Proof
+  CONV_TAC (LAND_CONV (REWR_CONV cv_cont_def)) >>
+  simp[cv_if_native, cv_eq_def, c2n_def] >>
+  IF_CASES_TAC >> simp[cv_stepk_native_def] >>
+  rpt IF_CASES_TAC >> gvs[] >>
+  Cases_on `ak` >> gvs[cv_fst_def, cv_snd_def] >>
+  rename1 `cv_cont (cv_stepk (cv$Pair cx action_state)) = _` >>
+  Cases_on `action_state` >> gvs[cv_fst_def, cv_snd_def] >>
+  rename1 `cv_cont (cv_stepk (cv$Pair cx (cv$Pair action state_k))) = _` >>
+  Cases_on `action` >> gvs[cv_fst_def, cv_snd_def] >>
+  Cases_on `state_k` >> gvs[cv_fst_def, cv_snd_def] >>
+  rename1 `cv_fst range_k = cv$Num 31` >>
+  Cases_on `range_k` >> gvs[cv_fst_def, cv_snd_def] >>
+  rename1 `cv_fst (cv_snd range_fields) = cv$Num 25` >>
+  Cases_on `range_fields` >> gvs[cv_fst_def, cv_snd_def] >>
+  rename1 `cv_fst for_k = cv$Num 25` >>
+  Cases_on `for_k` >> gvs[cv_fst_def, cv_snd_def] >>
+  qmatch_goalsub_rename_tac `cv_stepk (cv$Pair _ (cv$Pair (cv$Pair (cv$Num 3) v2)
+    (cv$Pair _ (cv$Pair (cv$Num 31) (cv$Pair v1 (cv$Pair (cv$Num 25) data))))))` >>
+  Cases_on `vyperInterpreterCV$cv_get_range_limits v1 v2` >>
+  gvs[cv_fst_def, cv_snd_def, c2n_def] >>
+  rename1 `vyperInterpreterCV$cv_get_range_limits v1 v2 = cv$Pair (cv$Num 0) sizes` >>
+  Cases_on `sizes` >> gvs[cv_fst_def, cv_snd_def, c2n_def] >>
+  drule_then (fn th => REWRITE_TAC [th]) cv_stepk_range >>
+  CONV_TAC (LAND_CONV (REWR_CONV cv_cont_def)) >>
+  asm_simp_tac (srw_ss()) [cv_nextk_def, cv_if_native, cv_eq_def, c2n_def,
+       cv_ispair_def, cv_snd_def, cv_stepk_range_over_bound]
+QED
+
 val entry = prim_mk_const {Thy = "vyperTestNative", Name = "cv_run_test_native"};
 val frontend = prim_mk_const
   {Thy = "jsonToVyperCV", Name = "cv_translate_annotated_ast"};
@@ -317,15 +429,16 @@ fun register_equation (i,th) = let
 in
   register c name
 end;
-val path_replacements =
-  [(cv_lookup_native_eq, cv_lookup_path_eq), (cv_insert_native_eq, cv_insert_path_eq)];
+val native_replacements =
+  [(cv_lookup_native_eq, cv_lookup_path_eq), (cv_insert_native_eq, cv_insert_path_eq),
+   (cv_cont_native_eq, REWRITE_RULE [range_bound_error] cv_stepk_native_def)];
 val () = List.app register_equation
-  (Lib.enumerate 0 (equations @ List.map snd path_replacements));
+  (Lib.enumerate 0 (equations @ List.map snd native_replacements));
 val () = register parse_initial_code "cv_parse_initial_code";
 val () = TextIO.closeOut names_out;
 val () = List.app (fn (wrapper, _) =>
   if List.exists (has_head [head_of wrapper]) equations then ()
-  else raise Fail "runner no longer emits a sparse-tree operation") path_replacements;
+  else raise Fail ("runner no longer emits " ^ key (head_of wrapper))) native_replacements;
 fun number c name =
   ConstMapML.prim_insert (c, (false, "num", name, type_of c));
 val () = List.app (fn (c,n) => number c n)
@@ -420,7 +533,7 @@ fun print_equations equations = let
   fun native_equations th =
     if has_head [exponent] th then [exponent_equation]
     else
-      case List.find (fn (wrapper, _) => has_head [head_of wrapper] th) path_replacements of
+      case List.find (fn (wrapper, _) => has_head [head_of wrapper] th) native_replacements of
         NONE => [th]
       | SOME (wrapper, loop) => [wrapper, loop]
   val chunks = ref []

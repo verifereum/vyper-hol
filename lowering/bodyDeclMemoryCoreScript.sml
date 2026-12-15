@@ -35,7 +35,7 @@ Theorem body_stmt_state_rel_declare_store_frame:
     val_in_memory tyv v (w2n w) t.vs_memory ==>
     stmt_state_rel H ctx func cenv cx
       (es with scopes :=
-        (sc |+ (id, <|assignable := a; type := tyv; value := v; popped := []|>)) :: rest) t
+        (sc |+ (id, <|assignable := a; type := tyv; value := v|>)) :: rest) t
 Proof
   rpt gen_tac >> strip_tac >>
   `memory_value_rel tyv v (w2n w) t.vs_memory` by
@@ -162,7 +162,7 @@ Theorem annassign_memory_store_body_frag_mem:
     frag_exec_mem ctx sa sb (\u. u = s)
       (\t. stmt_state_rel H ctx func cenv cx
           (es with scopes :=
-            (sc |+ (id, <|assignable := a; type := tyv; value := v; popped := []|>)) :: rest) t /\
+            (sc |+ (id, <|assignable := a; type := tyv; value := v|>)) :: rest) t /\
         alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
         return_buf_frame d cenv sb t /\
         (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
@@ -175,7 +175,7 @@ Proof
   (impl_tac >- simp[]) >> strip_tac >>
   `stmt_state_rel H ctx func cenv cx
      (es with scopes :=
-       (sc |+ (id, <|assignable := a; type := tyv; value := v; popped := []|>)) :: rest) t` by
+       (sc |+ (id, <|assignable := a; type := tyv; value := v|>)) :: rest) t` by
     (irule body_stmt_state_rel_declare_store_frame >> simp[] >>
      qexistsl_tac [`inst`, `s`, `sa`, `w`] >> gs[] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -447,7 +447,7 @@ Theorem annassign_memory_assign_body_frag_mem:
     frag_exec_mem ctx sa sb (\u. u = s)
       (\t. stmt_state_rel H ctx func cenv cx
           (es with scopes :=
-            (sc |+ (id, <|assignable := a; type := tyv; value := v; popped := []|>)) :: rest) t /\
+            (sc |+ (id, <|assignable := a; type := tyv; value := v|>)) :: rest) t /\
         alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
         return_buf_frame d cenv sb t /\
         (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
@@ -631,7 +631,7 @@ Theorem annassign_name_rhs_body_frag_mem:
     frag_exec_mem ctx sa sb (\u. u = s)
       (\t. stmt_state_rel H ctx func cenv cx
           (es with scopes :=
-            (sc |+ (id, <|assignable := a; type := tyv; value := v; popped := []|>)) :: rest) t /\
+            (sc |+ (id, <|assignable := a; type := tyv; value := v|>)) :: rest) t /\
         alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
         return_buf_frame d cenv sb t /\
         (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
