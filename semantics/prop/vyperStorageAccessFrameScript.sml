@@ -1701,7 +1701,10 @@ val frame_stmts_case = ``\cx ss. !A R env ret_ty env' st res st'.
   eval_stmts cx ss st = (res,st') ==> ^frame cx A st st'``;
 
 val frame_for_case = ``\cx tyv id body cur vs. !A R env ret_ty ty env_after st res st'.
-  evaluate_type env.type_defs ty = SOME tyv /\ EVERY (iterator_result_typed tyv) vs /\
+  evaluate_type env.type_defs ty = SOME tyv /\
+  (∃sty stv. type_widens_to env.type_defs sty ty /\
+    evaluate_type env.type_defs sty = SOME stv /\
+    EVERY (iterator_result_typed stv) vs) /\
   id NOTIN FDOM env.var_types /\
   type_stmts (extend_local env id ty F) ret_ty body = SOME env_after /\
   ^typed_state env cx st /\ call_evaluation_safe cx (int_calls_stmts body) /\
@@ -1871,7 +1874,10 @@ Theorem evaluate_finite_frame:
     ^safe_accesses A R (accesses_iterator it) (int_calls_iterator it) /\
     eval_iterator cx it st = (res,st') ==> ^frame cx A st st') /\
   (!cx tyv id body cur vs. !A R env ret_ty ty env_after st res st'.
-    evaluate_type env.type_defs ty = SOME tyv /\ EVERY (iterator_result_typed tyv) vs /\
+    evaluate_type env.type_defs ty = SOME tyv /\
+    (∃sty stv. type_widens_to env.type_defs sty ty /\
+      evaluate_type env.type_defs sty = SOME stv /\
+      EVERY (iterator_result_typed stv) vs) /\
     id NOTIN FDOM env.var_types /\
     type_stmts (extend_local env id ty F) ret_ty body = SOME env_after /\
     ^typed_state env cx st /\ call_evaluation_safe cx (int_calls_stmts body) /\

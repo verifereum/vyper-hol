@@ -481,10 +481,10 @@ Proof
   simp[type_stmt_def] >> BasicProvers.every_case_tac >> simp[]
 QED
 
-Theorem type_stmt_for_array_name_elem:
+Theorem type_stmt_for_array_name_elem_widens:
   type_stmt env ret
     (For x ty (Array (Name (ArrayT elem bd) arr)) n loop_body) = SOME env' ==>
-  elem = ty
+  type_widens_to env.type_defs elem ty
 Proof
   simp[type_stmt_def, well_typed_iterator_def, expr_type_def]
 QED

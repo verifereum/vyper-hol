@@ -398,12 +398,21 @@ Theorem eval_scc_type_sound_results_mutual:
     state_well_typed st' /\ env_consistent env cx st' /\ accounts_well_typed st'.accounts /\
     no_type_error_result res /\
     case res of
-    | INL (_,vs) => ?tyv. evaluate_type env.type_defs ty = SOME tyv /\
-                          EVERY (iterator_result_typed tyv) vs
+    | INL (_,vs) =>
+        ∃tyv sty stv. evaluate_type env.type_defs ty = SOME tyv /\
+          type_widens_to env.type_defs sty ty /\
+          evaluate_type env.type_defs sty = SOME stv /\
+          EVERY (iterator_result_typed stv) vs /\
+          (case it of
+           | Array e => ∃bd. expr_type e = ArrayT sty bd
+           | Range _ _ => sty = ty)
     | INR _ => T) /\
   (!cx tyv id body cur vs. !env ret_ty ty env_after st res st'.
     OPTION_ALL (λa. storage_dynarray_source (FST a) = SOME (FST a)) cur /\
-    evaluate_type env.type_defs ty = SOME tyv /\ EVERY (iterator_result_typed tyv) vs /\
+    evaluate_type env.type_defs ty = SOME tyv /\
+    (∃sty stv. type_widens_to env.type_defs sty ty /\
+      evaluate_type env.type_defs sty = SOME stv /\
+      EVERY (iterator_result_typed stv) vs) /\
     id NOTIN FDOM env.var_types /\
     type_stmts (extend_local env id ty F) ret_ty body = SOME env_after /\
     env_consistent env cx st /\ state_well_typed st /\
