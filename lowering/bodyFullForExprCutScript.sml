@@ -89,7 +89,8 @@ Definition for_array_expr_endpoint_def:
     ptr_vv_ok cx (post_value_type c e) rv vv em G tn u /\
     (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa se em rv vv u /\
+      (vv_own c cx (post_value_type c e) sa se em rv vv u \/
+       vv_widened_local c cx e (post_value_type c e) em v vv u) /\
       (!ty p. vv = LocatedValue ty p ==>
         p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
