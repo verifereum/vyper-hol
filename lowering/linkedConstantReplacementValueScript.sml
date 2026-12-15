@@ -81,6 +81,8 @@ Proof
      >>~- ([`well_typed_expr _ (StructLit _ _ _)`],
            `well_typed_named_exprs env fs` by fs[well_typed_expr_def] >>
            res_tac >> fs[])
+     >>~- ([`well_typed_expr _ (FlagMember _ key _)`],
+           PairCases_on `key` >> gvs[constant_value_def])
      >> suspend "replacement_structure") >>
   suspend "checked_ordered_fold"
 QED
