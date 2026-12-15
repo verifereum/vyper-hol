@@ -29,6 +29,8 @@ Ancestors
   (* contracts of the lowering's interfaces on concrete inputs *)
   targetPlaceTest
   abiEncodeSnapshotTest
+  (* Observed byte ranges for selection and Pop. *)
+  bodyFullSubscriptObservedRobust[qualified] bodyFullSubscriptPopLayout[qualified]
   (* compiled creation code *)
   vyperCtorAliasTest createImmutableBytecodeTest createCompletionProbe
   ctorImmutableAppendTest
