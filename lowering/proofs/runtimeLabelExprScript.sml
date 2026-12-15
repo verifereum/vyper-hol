@@ -166,6 +166,16 @@ Resume rb_compile_type_builtin_dispatch_body_for[decode]:
 QED
 Finalise rb_compile_type_builtin_dispatch_body_for[local]
 
+Theorem rb_compile_shift_for[local]:
+  rb_operand_ok_for source_checks v /\ rb_operand_ok_for source_checks n ==>
+  rb_step_for source_checks (rb_operand_ok_for source_checks) (compile_shift v n signed signed_amount)
+Proof
+  strip_tac >> Cases_on `signed_amount` >> Cases_on `signed` >>
+  simp[builtinMathTheory.compile_shift_def] >>
+  rpt (irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac) >>
+  simp[rb_compile_select_for, rb_emit_op_for, source_codecopy_arity_ok_def]
+QED
+
 Theorem rb_compile_builtin_dispatch_body_for[local]:
   (rb_env_ok_for source_checks) ce /\
   (!env ty e. (rb_env_ok_for source_checks) env ==> (rb_step_for source_checks) (rb_value_ok_for source_checks) (cfn env ty e)) ==>
@@ -190,6 +200,7 @@ Proof
   >~ [`compile_addmod`] >- suspend "addmod"
   >~ [`compile_mulmod`] >- suspend "mulmod"
   >~ [`compile_pow_mod256`] >- suspend "pow"
+  >~ [`compile_shift`] >- suspend "shift"
   >~ [`compile_ecrecover`] >- suspend "ecrecover"
   >~ [`compile_ecadd_points`] >- suspend "ecadd"
   >~ [`compile_ecmul_point`] >- suspend "ecmul"
@@ -277,6 +288,13 @@ Resume rb_compile_builtin_dispatch_body_for[pow]:
     (conj_tac >- (CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >> simp[rb_lower_value_for])) >>
     gen_tac >> strip_tac) >>
   irule rb_as_stack_val_for >> simp[rb_compile_pow_mod256_for]
+QED
+Resume rb_compile_builtin_dispatch_body_for[shift]:
+  rpt (ho_match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]
+    (Q.ISPEC `(rb_operand_ok_for source_checks)` (Q.GEN `P` (CONV_RULE (RAND_CONV (RAND_CONV (REWR_CONV (GSYM ETA_AX) THENC ABS_CONV (REWR_CONV compileEnvTheory.comp_bind_def)))) rb_step_bind_for)))) >> BETA_TAC >>
+    (conj_tac >- (CONV_TAC (RAND_CONV (DEPTH_CONV ETA_CONV)) >> simp[rb_lower_value_for])) >>
+    gen_tac >> strip_tac) >>
+  irule rb_as_stack_val_for >> simp[rb_compile_shift_for]
 QED
 Resume rb_compile_builtin_dispatch_body_for[ecrecover]:
   rpt (ho_match_mp_tac (SIMP_RULE (srw_ss()) [LET_THM, SF ETA_ss]

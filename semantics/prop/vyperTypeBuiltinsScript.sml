@@ -2515,6 +2515,37 @@ Proof
   metis_tac[]
 QED
 
+Theorem shift_integer_operands[local]:
+  well_typed_builtin_app ty Shift ts /\
+  MAP (evaluate_type tenv) ts = MAP SOME tvs /\
+  LIST_REL value_has_type tvs vs ==>
+  (ty = BaseT (UintT 256) \/ ty = BaseT (IntT 256)) /\
+  ?x n. vs = [IntV x; IntV n]
+Proof
+  simp[well_typed_builtin_app_def, LENGTH_EQ_NUM_compute,
+       Excl "is_int_type_def", is_int_type_inv] >>
+  strip_tac >>
+  gvs[evaluate_type_def] >>
+  qpat_x_assum `_ = MAP SOME tvs` (mp_tac o SYM) >>
+  rw[MAP_EQ_CONS, AllCaseEqs()] >>
+  fs[LIST_REL_CONS1]
+QED
+
+Theorem shift_word_values_typed[local]:
+  (!w:bytes32. value_has_type (BaseTV (UintT 256)) (IntV (&(w2n w)))) /\
+  (!w:bytes32. value_has_type (BaseTV (IntT 256)) (IntV (w2i w)))
+Proof
+  conj_tac >- (gen_tac >>
+    mp_tac (Q.ISPEC `w:bytes32` wordsTheory.w2n_lt) >>
+    simp[dimword_256]) >>
+  simp[within_int_bound_signed_int] >> gen_tac >>
+  mp_tac (Q.ISPEC `w:bytes32` integer_wordTheory.w2i_le) >>
+  mp_tac (Q.ISPEC `w:bytes32` integer_wordTheory.w2i_ge) >>
+  simp[wordsTheory.INT_MIN_def, wordsTheory.INT_MAX_def,
+       wordsTheory.dimword_def, wordsTheory.dimword_IS_TWICE_INT_MIN] >>
+  intLib.ARITH_TAC
+QED
+
 Theorem well_typed_builtin_app_no_type_error:
   well_typed_builtin_app ty blt ts ∧ blt ≠ Len ∧
   MAP (evaluate_type (get_tenv cx)) ts = MAP SOME tvs ∧
@@ -2524,7 +2555,10 @@ Theorem well_typed_builtin_app_no_type_error:
   !msg. evaluate_builtin cx acc ty blt ts vs <> INR (TypeError msg)
 Proof
   strip_tac >>
-  Cases_on `blt` >>
+  Cases_on `blt`
+  >~ [`evaluate_builtin _ _ _ Shift _ _`]
+  >- (drule_all shift_integer_operands >> strip_tac >>
+      simp[evaluate_builtin_def]) >>
   fs[] >>
   gvs[well_typed_builtin_app_def, LET_THM,
       LENGTH_EQ_NUM_compute,
@@ -2639,7 +2673,10 @@ Theorem well_typed_builtin_app_success_type:
   evaluate_builtin cx acc ty blt ts vs = INL v ==>
   value_has_type tv v
 Proof
-  strip_tac >> Cases_on `blt` >>
+  strip_tac >> Cases_on `blt`
+  >~ [`evaluate_builtin _ _ _ Shift _ _ = INL _`]
+  >- (drule_all shift_integer_operands >> strip_tac >>
+      gvs[evaluate_type_def, evaluate_builtin_def, shift_word_values_typed]) >>
   gvs[well_typed_builtin_app_def, LET_THM,
       LENGTH_EQ_NUM_compute,
       Excl "is_int_type_def", Excl "is_numeric_type_def", Excl "is_bool_type_def",

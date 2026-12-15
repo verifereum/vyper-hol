@@ -298,6 +298,15 @@ Proof
   rpt strip_tac >> rpt (pairarg_tac >> gvs[]) >> metis_tac[emit_op_safe_operand]
 QED
 
+Theorem compile_shift_safe_operand:
+  compile_shift v n signed signed_amount st = (op,st') ==> safe_operand st' op
+Proof
+  Cases_on `signed_amount` >> Cases_on `signed` >>
+  simp[compile_shift_def, comp_bind_def] >>
+  strip_tac >> rpt (pairarg_tac >> gvs[]) >>
+  metis_tac[compile_select_safe_operand, emit_op_safe_operand]
+QED
+
 Theorem compile_pow_mod256_safe_operand:
   compile_pow_mod256 x y sa = (r,sb) ==> safe_operand sb r
 Proof

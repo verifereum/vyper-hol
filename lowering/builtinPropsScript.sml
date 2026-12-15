@@ -1150,12 +1150,17 @@ Theorem compile_shift_correct:
               else word_lsl v (w2n b))
 Proof
   rpt strip_tac >>
-  Cases_on `is_signed` >> gvs[compile_shift_def, comp_bind_def] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  imp_res_tac emit_op_extends >>
-  imp_res_tac compile_select_extends
-  >- suspend "sar_case"
-  >> suspend "shr_case"
+  Cases_on `signed_amount` >> gvs[compile_shift_def]
+  >- (Cases_on `is_signed` >> gvs[comp_bind_def] >>
+      rpt (pairarg_tac >> gvs[]) >>
+      imp_res_tac emit_op_extends >>
+      imp_res_tac compile_select_extends
+      >- suspend "sar_case"
+      >> suspend "shr_case") >>
+  mp_tac (Q.SPECL [`SHL`, `\n x. word_lsl x (w2n n)`, `bits_op`, `val_op`,
+    `b`, `v`, `st`, `op`, `st'`, `ss`] emit_op_pure2_correct |> BETA_RULE) >>
+  impl_tac >- (asm_rewrite_tac[] >> irule step_SHL >> simp[]) >>
+  metis_tac[]
 QED
 
 Resume compile_shift_correct[sar_case]:

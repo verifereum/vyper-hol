@@ -5,7 +5,7 @@ Ancestors
   emitHelper context exprLowering exprCallBounds exprCallbackContracts
   ctorCallFreeRules ctorCallFreeCallbacks supportedExprTraverse e2eDeployDefs
   exprBopLowering abiBuiltinDispatchCorrect ctorCallFreeValues builtinHashing builtinMisc
-  ctorCallFreeBoolChain
+  ctorCallFreeBoolChain ctorCallFreeOps builtinMath builtinSimple
 
 Theorem builtin_lower_value_child[local]:
   (!e ety st. expr_size e < list_size expr_size args /\
@@ -41,6 +41,35 @@ Proof
   ho_match_mp_tac every_state_insts_lower_value >> simp[] >>
   rpt strip_tac >> first_x_assum irule >>
   metis_tac[extcode_child_bound, expr_shape_extcode_addr, supported_exprs_exists_every, EXISTS_MEM]
+QED
+
+Theorem outcomes_free_compile_shift[local]:
+  (!bop x y ty bas exp st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode)
+      (state_insts (SND (compile_binop bop x y ty bas exp st)))) /\
+  EVERY (\i. P i.inst_opcode) (state_insts s) ==>
+  EVERY (\i. P i.inst_opcode)
+    (state_insts (SND (compile_shift v n signed signed_amount s)))
+Proof
+  strip_tac >>
+  (* These binary operations already require every opcode used by shift. *)
+  `P SLT /\ P SUB /\ P SAR /\ P SHR /\ P SHL /\ P XOR /\ P MUL` by (
+    qpat_assum `!bop x y ty bas exp st. EVERY _ (state_insts st) ==>
+      EVERY _ (state_insts (SND (compile_binop bop x y ty bas exp st)))`
+      (fn frame => MAP_EVERY (fn (bop, ty) =>
+        mp_tac (Q.SPECL [bop, `Lit 0w`, `Lit 0w`, ty,
+          `NONE`, `NONE`, `initial_compile_state ""`] frame))
+        [(`Min`, `BaseT (IntT 256)`), (`UnsafeSub`, `BaseT (UintT 256)`),
+         (`ShR`, `BaseT (IntT 256)`), (`ShR`, `BaseT (UintT 256)`),
+         (`ShL`, `BaseT (UintT 256)`)]) >>
+    simp[NoAsms, outcomes_free_state_insts, vyperCompilerTheory.initial_compile_state_def,
+      compile_binop_def,
+      is_signed_type_def, is_uint256_def, wrap_truncate_def, type_bits_def,
+      compile_select_def, comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def,
+      emit_def, fresh_var_def, fresh_id_def, mk_inst_def]) >>
+  Cases_on `signed_amount` >> Cases_on `signed` >> simp[compile_shift_def] >>
+  rpt (FIRST [irule every_state_insts_bind >> conj_tac, gen_tac, strip_tac,
+    CHANGED_TAC (simp[opcode_every_emit_op, outcomes_free_compile_select])])
 QED
 
 Theorem outcomes_free_precompiles[local]:
@@ -559,6 +588,27 @@ Proof
     all_tac >~ [`compile_builtin_dispatch_body _ _ _ _ AddMod args`] >- branch "mod3" >>
     all_tac >~ [`compile_builtin_dispatch_body _ _ _ _ MulMod args`] >- branch "mod3" >>
     all_tac >~ [`compile_builtin_dispatch_body _ _ _ _ PowMod256 args`] >- branch "mod2" >>
+    all_tac >~ [`compile_builtin_dispatch_body _ _ _ _ Shift args`] >- (
+      Cases_on `args` >- gvs[] >> rename1 `value::rest` >>
+      Cases_on `rest` >- gvs[] >> rename1 `value::amount::rest` >>
+      simp[compile_builtin_dispatch_body_def, as_stack_val_pair] >> rpt strip_tac >>
+      ntac 2 (pairarg_tac >> simp[]) >>
+      irule outcomes_free_compile_shift >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      rename1 `lower_value cfn cenv (expr_type amount) amount st1 = _` >>
+      qpat_assum `!e ety. MEM e _ ==> _`
+        (qspecl_then [`amount`, `expr_type amount`] mp_tac) >>
+      simp[NoAsms, MEM] >> disch_then (qspec_then `st1` mp_tac) >>
+      qpat_assum `lower_value cfn cenv (expr_type amount) amount st1 = _`
+        (fn th => simp[NoAsms, th]) >>
+      disch_then irule >>
+      qpat_assum `!e ety. MEM e _ ==> _`
+        (qspecl_then [`value`, `expr_type value`] mp_tac) >>
+      simp[NoAsms, MEM] >> disch_then (qspec_then `st` mp_tac) >>
+      qpat_assum `lower_value cfn cenv (expr_type value) value st = _`
+        (fn th => simp[NoAsms, th]) >>
+      disch_then irule >> simp[]
+    ) >>
     all_tac >~ [`compile_builtin_dispatch_body _ _ _ _ NamedConst args`] >- (
       Cases_on `args` >- gvs[] >> rename1 `arg::rest` >>
       child_facts [`arg`] >> Cases_on `is_word_type ret_ty` >>

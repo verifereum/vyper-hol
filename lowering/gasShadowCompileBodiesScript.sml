@@ -5,6 +5,7 @@ Ancestors
   gasShadowCompileAbi gasShadowCompileBuiltinAbi gasShadowCompileExternal
   gasShadowCompileBuiltinBytes gasShadowBoolChainOperands gasShadowCompileBoolChainOps
   exprLowering gasShadow gasShadowState compileEnv list pair
+  builtinMath[qualified] gasShadowCompileArith[qualified] gasShadowCompileContext[qualified]
 
 Theorem as_ptr_val_action[local]:
   (\s. as_ptr_val ty loc (f s)) =
@@ -1141,6 +1142,37 @@ Proof
    irule gasShadowCompileArithTheory.gas_shadow_compiles_binop)
 QED
 
+Theorem gas_shadow_compiles_builtin_body_shift[local]:
+  (!cenv ty e sh. gas_shadow_compiles (f cenv ty e)
+    (g (gas_shadow_env sd cenv) ty (if sh then gas_shadow_expr e else e))) ==>
+  gas_shadow_compiles
+    (compile_builtin_dispatch_body f cenv ret_ty ty Shift args)
+    (compile_builtin_dispatch_body g (gas_shadow_env sd cenv) ret_ty ty Shift
+      (if sh then MAP gas_shadow_expr args else args))
+Proof
+  strip_tac >>
+  qspecl_then [`args`, `sh`] (qx_choose_then `sel_x` assume_tac)
+    gas_shadow_HD_alternative >>
+  qspecl_then [`1`, `args`, `sh`] (qx_choose_then `sel_bits` assume_tac)
+    gas_shadow_EL_alternative >>
+  `!e mode. gas_shadow_compiles (lower_value f cenv (expr_type e) e)
+    (lower_value g (gas_shadow_env sd cenv) (expr_type e)
+      (if mode then gas_shadow_expr e else e))`
+    by (rpt gen_tac >> irule gas_shadow_compiles_lower_value_env >> simp[]) >>
+  Cases_on `sel_x` >> Cases_on `sel_bits` >> gvs[] >>
+  CONV_TAC (BINOP_CONV (REWR_CONV (GSYM ETA_AX))) >>
+  simp[compile_builtin_dispatch_body_def, GSYM comp_bind_def, comp_bind_uncurry] >>
+  CONV_TAC (DEPTH_CONV ETA_CONV) >>
+  (ntac 2 (match_mp_tac gas_shadow_compiles_bind >> conj_tac
+    >- metis_tac[COND_CLAUSES] >> gen_tac >> BETA_TAC) >>
+   irule gas_shadow_compiles_as_stack_val >>
+   Cases_on `is_signed_type (expr_type (EL 1 args))` >>
+   Cases_on `is_signed_type (expr_type (HD args))` >>
+   simp[builtinMathTheory.compile_shift_def, gas_shadow_compiles_bind,
+        gasShadowCompileContextTheory.gas_shadow_compiles_emit_op_same,
+        gasShadowCompileArithTheory.gas_shadow_compiles_select])
+QED
+
 Theorem gas_shadow_compiles_builtin_body:
   (!cenv ty e sh. gas_shadow_compiles (f cenv ty e)
     (g (gas_shadow_env sd cenv) ty (if sh then gas_shadow_expr e else e))) ==>
@@ -1153,6 +1185,8 @@ Proof
   strip_tac >> Cases_on `bi`
   >~ [`Env item`] >- irule gas_shadow_compiles_builtin_body_env >>
   simp[gas_shadow_builtin_def]
+  >~ [`compile_builtin_dispatch_body _ _ _ _ Shift _`]
+  >- (irule gas_shadow_compiles_builtin_body_shift >> simp[])
   >~ [`compile_builtin_dispatch_body _ _ _ _ NamedConst _`]
   >- (qspecl_then [`args`, `sh`] (qx_choose_then `selected` assume_tac)
         gas_shadow_HD_alternative >>

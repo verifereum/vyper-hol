@@ -942,7 +942,8 @@ Theorem bound_labels_shift:
   EVERY P (MAP (\bb. bb.bb_label)
     (all_blocks (SND (compile_shift op bits signed signed_amount s))))
 Proof
-  strip_tac >> simp[compile_shift_def] >>
+  strip_tac >> Cases_on `signed_amount` >>
+  simp[compile_shift_def, bound_labels_emit_op] >>
   rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_op, bound_labels_select]),
     gen_tac, strip_tac, irule bound_labels_bind, conj_tac, IF_CASES_TAC])
 QED

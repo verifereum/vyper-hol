@@ -625,6 +625,25 @@ Proof
   fs[runtime_sym_env_def, NOT_EXISTS_THM] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
+Theorem runtime_sym_shift[local]:
+  ~is_label_operand v /\ ~is_label_operand n /\
+  EVERY runtime_sym_inst (state_insts s) /\ compile_shift v n signed signed_amount s = (op,s') ==>
+  EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand op
+Proof
+  Cases_on `signed_amount` >> Cases_on `signed` >>
+  simp[builtinMathTheory.compile_shift_def, compile_select_def, comp_bind_def] >>
+  strip_tac >> rpt (pairarg_tac >> gvs[]) >>
+  rpt (first_x_assum (fn emission =>
+    let
+      val result = MATCH_MP runtime_sym_emit_op_result emission
+      val (pre, _) = dest_imp (concl result)
+    in
+      SUBGOAL_THEN pre (STRIP_ASSUME_TAC o MATCH_MP result)
+      >- simp[is_label_operand_def]
+    end)) >>
+  simp[]
+QED
+
 Theorem runtime_sym_builtin_body:
   runtime_sym_generator_contracts tops /\
   (!e t. expr_size e < list_size expr_size args ==>
@@ -730,6 +749,7 @@ Proof
   >~ [`AddMod`] >- suspend "addmod"
   >~ [`MulMod`] >- suspend "mulmod"
   >~ [`PowMod256`] >- suspend "powmod"
+  >~ [`Shift`] >- suspend "shift"
   >~ [`Sha256`] >- suspend "sha"
   >~ [`BlockHash`] >- suspend "blockhash"
   >~ [`BlobHash`] >- suspend "blobhash"
@@ -887,7 +907,9 @@ Resume runtime_sym_builtin_body[array]:
       simp[runtime_sym_value_def, mk_ptr_def]) >>
   Cases_on `compile_make_array cfn ce args x (type_memory_bytes ce x)
     (case bound of Fixed v2 => F | Dynamic v3 => T) buf_op_alloc.buf_operand st2` >>
-  simp[as_ptr_val_def] >> strip_tac >> gnvs[] >>
+  simp[as_ptr_val_def] >> strip_tac >>
+  qpat_x_assum `LocatedValue _ _ = v` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `r = s'` (SUBST_ALL_TAC o SYM) >>
   qpat_x_assum `!cfn ce es ety stride lw buf s op s'. _`
     (drule_at_then (Pat `compile_make_array _ _ _ _ _ _ _ _ = _`) mp_tac) >>
   simp[runtime_sym_value_def, mk_ptr_def]
@@ -1003,6 +1025,30 @@ Resume runtime_sym_builtin_body[powmod]:
   `EVERY runtime_sym_inst (state_insts st2) /\ ~is_label_operand v2` by
     (qpat_assum `!e t s op s'. _ /\ _ /\ lower_value _ _ _ _ _ = _ ==> _` irule >> simp[] >> metis_tac[]) >>
   qpat_assum `!a b s op s'. _` (drule_at_then (Pat `compile_pow_mod256 _ _ _ = _`) mp_tac) >>
+  simp[runtime_sym_value_def]
+QED
+Resume runtime_sym_builtin_body[shift]:
+  `LENGTH args = 2` by
+    (qpat_x_assum `supported_expr _ _` mp_tac >>
+     namedCases_on `args` ["", "a xs"] >>
+     simp[supported_expr_def, supported_pure_expr_def, supported_effect_expr_def,
+          supported_builtin_form_def, builtin_args_length_ok_def] >>
+     namedCases_on `xs` ["", "b ys"] >> simp[] >>
+     namedCases_on `ys` ["", "c zs"] >> simp[]) >>
+  namedCases_on `args` ["", "a xs"] >> gnvs[] >>
+  namedCases_on `xs` ["", "b ys"] >> gnvs[] >>
+  qpat_x_assum `compile_builtin_dispatch_body _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[compile_builtin_dispatch_body_def] >>
+  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
+  rename1 `lower_value cfn ce (expr_type a) a s = (v1,st1)` >>
+  rename1 `lower_value cfn ce (expr_type b) b st1 = (v2,st2)` >>
+  Cases_on `compile_shift v1 v2 (is_signed_type (expr_type a)) (is_signed_type (expr_type b)) st2` >>
+  simp[as_stack_val_def] >> strip_tac >> gnvs[] >>
+  `EVERY runtime_sym_inst (state_insts st1) /\ ~is_label_operand v1` by
+    (qpat_assum `!e t s op s'. _ /\ _ /\ lower_value _ _ _ _ _ = _ ==> _` irule >> simp[] >> metis_tac[]) >>
+  `EVERY runtime_sym_inst (state_insts st2) /\ ~is_label_operand v2` by
+    (qpat_assum `!e t s op s'. _ /\ _ /\ lower_value _ _ _ _ _ = _ ==> _` irule >> simp[] >> metis_tac[]) >>
+  drule_at (Pat `compile_shift _ _ _ _ _ = _`) runtime_sym_shift >>
   simp[runtime_sym_value_def]
 QED
 Resume runtime_sym_builtin_body[blockhash]:

@@ -1260,6 +1260,9 @@ Proof
     (builtin_stack_var_tac >>
      metis_tac[exprSafeOperandBuiltinsTheory.compile_floor_safe_operand,
                exprSafeOperandTheory.safe_operand_def])
+  >~ [`compile_shift _ _ _ _ _`] >-
+    (builtin_stack_var_tac >>
+     metis_tac[compile_shift_safe_operand, exprSafeOperandTheory.safe_operand_def])
   >~ [`compile_pow_mod256 _ _ _`] >-
     (builtin_stack_var_tac >>
      metis_tac[exprSafeOperandTheory.compile_pow_mod256_safe_operand,
@@ -2608,6 +2611,7 @@ Resume compiler_expr_body_reserved_cong[builtin]:
   >~ [`PowMod256`] >- suspend "builtin_powmod"
   >~ [`NamedConst`] >- suspend "builtin_namedconst"
   >~ [`BoolChain _ _`] >- suspend "builtin_boolchain"
+  >~ [`Builtin _ Shift _`] >- simp[compile_expr_body_def, LET_THM]
 QED
 
 Resume compiler_expr_body_reserved_cong[builtin_namedconst]:

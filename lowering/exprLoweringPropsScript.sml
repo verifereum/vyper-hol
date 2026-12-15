@@ -4921,6 +4921,13 @@ Proof
   ci_mono_chain_tac [ci_mono_emit_inst, ci_mono_new_block, ci_mono_fresh_label]
 QED
 
+Theorem ci_mono_compile_shift[local]:
+  ci_mono st (SND (compile_shift x n signed signed_amount st))
+Proof
+  Cases_on `signed_amount` >> Cases_on `signed` >> simp[builtinMathTheory.compile_shift_def] >>
+  ci_mono_chain_tac [ci_mono_emit_op, ci_mono_compile_select]
+QED
+
 Theorem ci_mono_compile_builtin_dispatch_body[local]:
   (∀ce t e s. ci_mono s (SND (f ce t e s))) ⇒
   ci_mono st (SND (compile_builtin_dispatch_body f cenv ret_ty ty bi args st))
@@ -4941,7 +4948,7 @@ Proof
        >- simp[ci_mono_fresh_var, ci_mono_fresh_label, ci_mono_new_block,
                ci_mono_compile_bool_chain_ops, ci_mono_lower_value_cfn]
        >> rpt gen_tac >> BETA_TAC) >>
-  simp[ci_mono_refl]
+  simp[ci_mono_refl, ci_mono_as_stack_val, ci_mono_compile_shift]
 QED
 
 Theorem ci_mono_compile_type_builtin_dispatch_body[local]:

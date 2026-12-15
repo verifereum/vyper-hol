@@ -3315,6 +3315,17 @@ Proof
        cs_extends_refl, added_labels_def, DROP_LENGTH_TOO_LONG]
 QED
 
+Theorem compile_shift_labels[local]:
+  !v n signed signed_amount s P.
+    cs_extends s (SND (compile_shift v n signed signed_amount s)) /\
+    EVERY P (added_labels s (SND (compile_shift v n signed signed_amount s)))
+Proof
+  rpt gen_tac >> Cases_on `signed_amount` >> Cases_on `signed` >>
+  simp[builtinMathTheory.compile_shift_def, emit_op_labels] >>
+  rpt (irule comp_bind_labels >> simp[emit_op_labels] >> rpt gen_tac) >>
+  simp[compile_select_labels]
+QED
+
 Theorem builtin_scalar_labels:
   (!ce t e s. cs_extends s (SND (f ce t e s)) /\
     EVERY (isPREFIX "@") (added_labels s (SND (f ce t e s)))) ==>
@@ -3335,7 +3346,7 @@ Proof
        compile_builtin_abs_labels, compile_blockhash_labels, compile_blobhash_labels,
        compile_ceil_labels, compile_floor_labels, compile_uint2str_labels,
        compile_slice_calldata_labels, compile_addmod_labels, compile_mulmod_labels,
-       compile_pow_mod256_labels, emit_op_labels]
+       compile_pow_mod256_labels, compile_shift_labels, emit_op_labels]
 QED
 
 Theorem builtin_environment_labels:

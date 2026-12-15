@@ -5604,6 +5604,35 @@ Proof
   strip_tac >> irule lower_value_from_callback_shape_mode >> simp[]
 QED
 
+Theorem compile_shift_shape_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ plain_operand st a /\ plain_operand st b)
+    (compile_shift a b signed signed_amount) (\v st. R st /\ plain_operand st v)
+Proof
+  strip_tac >> Cases_on `~signed_amount` >> gvs[builtinMathTheory.compile_shift_def]
+  >- (shape_under_tac shape_step_emit_op_plain_mode `R` >> shape_opcode_tac) >>
+  Cases_on `signed` >> simp[] >>
+  qabbrev_tac `AB = \st. R st /\ plain_operand st a /\ plain_operand st b` >>
+  `shape_mode_stable static AB` by
+    (simp[Abbr `AB`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
+     mp_tac (Q.SPEC `[a;b]:operand list` shape_stable_plain_operands_mode) >> simp[]) >>
+  shape_scalar_emit_bind_tac `AB` `is_neg` (simp[Abbr `AB`]) >>
+  qabbrev_tac `Sign = \st. AB st /\ plain_operand st is_neg` >>
+  `shape_mode_stable static Sign` by
+    (simp[Abbr `Sign`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
+     mp_tac (Q.SPEC `[is_neg]:operand list` shape_stable_plain_operands_mode) >> simp[]) >>
+  shape_scalar_emit_bind_tac `Sign` `neg_bits` (simp[Abbr `Sign`, Abbr `AB`]) >>
+  shape_scalar_emit_bind_tac `Sign` `right` (simp[Abbr `Sign`, Abbr `AB`]) >>
+  qabbrev_tac `Right = \st. Sign st /\ plain_operand st right` >>
+  `shape_mode_stable static Right` by
+    (simp[Abbr `Right`] >> ho_match_mp_tac shape_stable_conj_mode >> simp[] >>
+     mp_tac (Q.SPEC `[right]:operand list` shape_stable_plain_operands_mode) >> simp[]) >>
+  shape_scalar_emit_bind_tac `Right` `left` (simp[Abbr `Right`, Abbr `Sign`, Abbr `AB`]) >>
+  shape_under_tac compile_select_shape_framed_mode `R` >>
+  simp[Abbr `Right`, Abbr `Sign`, Abbr `AB`]
+QED
+
 Theorem compile_pow_mod256_shape_mode[local]:
   shape_mode_stable static R ==>
   shape_mode_step static internal compiler_label
@@ -9565,6 +9594,7 @@ Proof
   >~ [`compile_builtin_dispatch_body _ _ _ _ AddMod _`] >- suspend "addmod"
   >~ [`compile_builtin_dispatch_body _ _ _ _ MulMod _`] >- suspend "mulmod"
   >~ [`compile_builtin_dispatch_body _ _ _ _ PowMod256 _`] >- suspend "powmod"
+  >~ [`compile_builtin_dispatch_body _ _ _ _ Shift _`] >- suspend "shift"
   >~ [`compile_builtin_dispatch_body _ _ _ _ BlockHash _`] >- suspend "blockhash"
   >~ [`compile_builtin_dispatch_body _ _ _ _ BlobHash _`] >- suspend "blobhash"
   >~ [`compile_builtin_dispatch_body _ _ _ _ MethodId _`] >- suspend "methodid"
@@ -9626,6 +9656,11 @@ Resume compile_builtin_dispatch_body_shape_mode[addmod]:
 QED
 Resume compile_builtin_dispatch_body_shape_mode[mulmod]:
   shape_dispatch_modular_tac compile_mulmod_shape_mode
+QED
+Resume compile_builtin_dispatch_body_shape_mode[shift]:
+  shape_dispatch_binary_prefix_tac >> irule shape_step_as_stack_val_mode >>
+  shape_under_tac compile_shift_shape_mode `\st. T` >>
+  simp[shape_mode_stable_def, Abbr `AFrame`]
 QED
 Resume compile_builtin_dispatch_body_shape_mode[powmod]:
   shape_dispatch_binary_prefix_tac >> irule shape_step_as_stack_val_mode >>

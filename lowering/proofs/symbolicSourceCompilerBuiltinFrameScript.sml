@@ -489,7 +489,7 @@ Theorem symbolic_frame_shift:
   (!opc args. symbolic_frame R (emit_op opc args)) ==>
   symbolic_frame R (compile_shift x y s signed_amount)
 Proof
-  strip_tac >> Cases_on `s` >> simp[compile_shift_def] >> frame_tac
+  strip_tac >> Cases_on `signed_amount` >> Cases_on `s` >> simp[compile_shift_def] >> frame_tac
 QED
 
 Theorem symbolic_frame_bytestring_src:

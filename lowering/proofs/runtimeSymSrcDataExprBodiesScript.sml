@@ -116,6 +116,16 @@ Proof
       simp[emit_inst_def, comp_bind_def, fresh_id_def, emit_def])
 QED
 
+Theorem runtime_data_frame_shift_body[local]:
+  runtime_data_frame (compile_shift x n signed signed_amount)
+Proof
+  Cases_on `signed_amount` >> Cases_on `signed` >>
+  simp[builtinMathTheory.compile_shift_def, builtinSimpleTheory.compile_select_def] >>
+  rpt (match_mp_tac runtime_data_frame_bind >>
+       conj_tac >- simp[] >> gen_tac >> BETA_TAC) >>
+  simp[]
+QED
+
 Theorem runtime_data_frame_builtin_dispatch_body:
   (!t e. runtime_data_frame (lower_value cfn cenv t e)) /\
   (!t e. runtime_data_frame (cfn cenv t e)) /\
@@ -175,7 +185,8 @@ Proof
        REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_emit_inst,
        REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_emit_op,
        REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_emit_void,
-       REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_new_block] >>
+       REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_new_block,
+       REWRITE_RULE [runtime_data_frame_def] runtime_data_frame_shift_body] >>
   all_tac
   >~ [`compile_keccak256_word`]
   >- (Cases_on `expr_type (HD args)` >> simp[] >>

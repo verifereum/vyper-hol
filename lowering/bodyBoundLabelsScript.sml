@@ -1681,7 +1681,7 @@ Proof
        bound_labels_neg, bound_labels_builtin_abs, bound_labels_blockhash,
        bound_labels_blobhash, bound_labels_ceil, bound_labels_floor,
        bound_labels_uint2str, bound_labels_slice_calldata,
-       bound_labels_addmod, bound_labels_mulmod, bound_labels_pow_mod256]
+       bound_labels_addmod, bound_labels_mulmod, bound_labels_pow_mod256, bound_labels_shift]
 QED
 
 Theorem bound_labels_builtin_environment[local]:
