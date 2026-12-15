@@ -801,6 +801,16 @@ fun tdecl ty id e =
   ``VariableDecl Private (Constant ^e NONE) ^(stringSyntax.fromMLstring id) ^ty NONE``
 fun tbop ty bop a b = ``Builtin ^ty (Bop ^bop) [^a; ^b]``
 fun tname ty id = ``TopLevelName ^ty (NONE, ^(stringSyntax.fromMLstring id))``
+val flag_ty = ``FlagT (NONE,"F")``
+val flag_decl = ``FlagDecl "F" ["A";"B"]``
+val second_flag_member = ``FlagMember ^flag_ty (NONE,"F") "B"``
+val () = assert_some (check_constants
+  [flag_decl, tdecl flag_ty "X" second_flag_member])
+val () =
+  if aconv (rhs (concl (EVAL
+      ``constant_value [(NONE,[^flag_decl])] [] ^second_flag_member``)))
+      ``SOME (FlagV 2)`` then ()
+  else raise Fail "the second flag member must fold to bit 1"
 val dec = ``BaseT DecimalT``
 val b32 = ``BaseT (BytesT (Fixed 32))``
 fun dlit n =
