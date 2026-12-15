@@ -1,7 +1,7 @@
 Theory asmOptOwnPruneUnreachableO2
 Ancestors
   asmOptPruneUnreachable staticAbortOptPruneUnreachableWalk
-  asmSpliceOwnO2 asmOwnSpliceStepO2 asmTableDest
+  asmSpliceOwnO2 asmOwnSpliceStepO2
   asmSymTable asmSymSem asmSymPcOwn asmSymPc asmSplice asmSem asmOptimizer asmWf asmIR list
 
 Theorem terminal_word_jump_splice[local]:
@@ -14,22 +14,16 @@ Theorem terminal_word_jump_splice[local]:
 Proof
   strip_tac >>
   `!l. x <> AsmLabel l` by (rpt strip_tac >> gvs[asm_reachable_marker_def]) >>
-  qabbrev_tac `p = pfx ++ [AsmOp "JUMP"; x] ++ rest` >>
-  qabbrev_tac `q = pfx ++ [AsmOp "JUMP"] ++ rest` >>
-  `FILTER is_data_inst p = FILTER is_data_inst q`
-    by simp[Abbr `p`, Abbr `q`, listTheory.FILTER_APPEND_DISTRIB, is_data_inst_def] >>
-  mp_tac (Q.INST [`p` |-> `p`, `q` |-> `q`, `env` |-> `env`, `w` |-> `w`]
-    sym_table_dest_same_slot) >>
-  asm_rewrite_tac[] >> strip_tac >- simp[sym_jump_tbl_def, sym_terminal_def] >>
-  rename1 `sym_table_dest p env w = INDEX_OF (AsmLabel l) p` >>
+  `asm_splice_ok [AsmOp "JUMP"; x] [AsmOp "JUMP"]`
+    by (irule terminal_nondata_splice_ok >> simp[asm_terminal_op_def]) >>
+  Cases_on `sym_table_dest (pfx ++ [AsmOp "JUMP"; x] ++ rest) env w`
+  >- simp[sym_jump_tbl_def, sym_terminal_def] >>
+  rename1 `sym_table_dest (pfx ++ [AsmOp "JUMP"; x] ++ rest) env w = SOME pc` >>
   mp_tac (Q.INST [`pat` |-> `[AsmOp "JUMP"; x]`,
-                  `repl` |-> `[AsmOp "JUMP"]`, `sfx` |-> `rest`,
-                  `l` |-> `l`] splice_index_of_label) >>
-  simp[Abbr `p`, Abbr `q`] >> strip_tac >>
-  Cases_on `INDEX_OF (AsmLabel l) (pfx ++ [AsmOp "JUMP"; x] ++ rest)` >>
-  gvs[sym_jump_tbl_def, sym_terminal_def] >>
-  simp[sym_with_pc_def, sym_state_component_equality,
-       asm_state_component_equality] >> metis_tac[arithmeticTheory.LESS_IMP_LESS_OR_EQ]
+                  `repl` |-> `[AsmOp "JUMP"]`, `sfx` |-> `rest`, `pc` |-> `pc`]
+    splice_table_dest) >>
+  simp[] >> strip_tac >>
+  simp[sym_jump_tbl_def, sym_terminal_def, sym_with_pc_def] >> decide_tac
 QED
 
 Theorem terminal_step_splice_tbl[local]:

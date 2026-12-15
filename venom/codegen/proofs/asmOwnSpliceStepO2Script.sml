@@ -38,7 +38,7 @@ Proof
   metis_tac[sym_step_own_base_stack, sym_step_own_labels_in]
 QED
 
-Theorem splice_table_dest[local]:
+Theorem splice_table_dest:
   asm_splice_ok pat repl /\
   (!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pfx ++ pat ++ sfx))) /\
   sym_table_dest (pfx ++ pat ++ sfx) env w = SOME pc ==>
