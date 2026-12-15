@@ -3671,7 +3671,7 @@ Theorem sue_expand_inst_supply_origins:
     (!j. MEM j out ==>
       (?v op. MEM (v,op) cs /\ j.inst_opcode = ASSIGN /\
         j.inst_outputs = [v] /\ j.inst_operands = [op]) \/
-      (j.inst_opcode = i.inst_opcode /\ j.inst_outputs = i.inst_outputs /\
+      (j.inst_opcode = i.inst_opcode /\ j.inst_id = i.inst_id /\ j.inst_outputs = i.inst_outputs /\
        LIST_REL (\op nop. nop = op \/ ?v. MEM (v,op) cs /\ nop = Var v)
          i.inst_operands j.inst_operands))
 Proof
@@ -3720,7 +3720,7 @@ Theorem sue_expand_insts_supply_origins:
     (!j. MEM j out ==>
       (?v op. MEM (v,op) cs /\ j.inst_opcode = ASSIGN /\
         j.inst_outputs = [v] /\ j.inst_operands = [op]) \/
-      (?i. MEM i insts /\ j.inst_opcode = i.inst_opcode /\
+      (?i. MEM i insts /\ j.inst_opcode = i.inst_opcode /\ j.inst_id = i.inst_id /\
        j.inst_outputs = i.inst_outputs /\
        LIST_REL (\op nop. nop = op \/ ?v. MEM (v,op) cs /\ nop = Var v)
          i.inst_operands j.inst_operands))
@@ -3933,7 +3933,7 @@ Theorem sue_expand_function_supply_origins:
     (!j. MEM j (fn_insts fn') ==>
       (?v op. MEM (v,op) cs /\ j.inst_opcode = ASSIGN /\
         j.inst_outputs = [v] /\ j.inst_operands = [op]) \/
-      (?i. MEM i (fn_insts fn) /\ j.inst_opcode = i.inst_opcode /\
+      (?i. MEM i (fn_insts fn) /\ j.inst_opcode = i.inst_opcode /\ j.inst_id = i.inst_id /\
        j.inst_outputs = i.inst_outputs /\
        LIST_REL (\op nop. nop = op \/ ?v. MEM (v,op) cs /\ nop = Var v)
          i.inst_operands j.inst_operands))
@@ -3966,7 +3966,7 @@ Proof
          simp[rich_listTheory.FRONT_APPEND_NOT_NIL]) >>
       drule_all sue_join_prefix_copy_source >> strip_tac >>
       disj1_tac >> qexistsl [`v`,`op`] >> simp[] >> metis_tac[]) >>
-  `j = LAST (sue_join_segment m i)` by fs[] >>
+  `j = LAST (sue_join_segment m i) /\ j.inst_id = i.inst_id` by fs[sue_seg_syntax_def] >>
   disj2_tac >> qexists_tac `i` >> simp[] >>
   Cases_on `i.inst_opcode = PHI`
   >- (drule_all sue_join_fold_phi_edge_copy >> strip_tac >>
@@ -4035,7 +4035,7 @@ Theorem sue_expand_function_supply_projection_identity:
       (j.inst_opcode = ASSIGN /\ ?v. j.inst_outputs = [v] /\
         MAP (\op. case op of Var w => project w | other => other)
           j.inst_operands = [project v]) \/
-      (?i. MEM i (fn_insts fn) /\ j.inst_opcode = i.inst_opcode /\
+      (?i. MEM i (fn_insts fn) /\ j.inst_opcode = i.inst_opcode /\ j.inst_id = i.inst_id /\
         j.inst_outputs = i.inst_outputs /\
         (!v. MEM v i.inst_outputs ==> project v = Var v) /\
         MAP (\op. case op of Var w => project w | other => other)
@@ -4088,7 +4088,7 @@ Theorem sue_expand_function_supply_projection:
 Proof
   strip_tac >> drule_all sue_expand_function_supply_projection_identity >>
   disch_then (qx_choose_then `project` strip_assume_tac) >>
-  qexists_tac `project` >> asm_rewrite_tac[]
+  qexists_tac `project` >> rpt strip_tac >> first_x_assum drule >> metis_tac[]
 QED
 
 Theorem sue_origin_rel_label_projection:

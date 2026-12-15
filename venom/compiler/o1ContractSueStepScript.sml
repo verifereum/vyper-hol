@@ -802,6 +802,7 @@ Proof
   strip_tac >>
   drule sue_projection_copy_phi_var >>
   disch_then (qspecl_then [`source`,`project`] mp_tac) >>
+  (impl_tac >- (conj_tac >- simp[] >> rpt strip_tac >> first_x_assum drule >> metis_tac[])) >>
   simp[]
 QED
 
@@ -822,6 +823,42 @@ Theorem sue_supply_reachable_inst:
 Proof
   strip_tac >> drule_all sue_supply_reachable_preds >>
   disch_then (qspec_then `lbl` assume_tac) >> simp[reachable_inst_def]
+QED
+
+Theorem sue_related_filter[local]:
+  (!x y. R x y ==> (P x <=> Q y)) /\
+  (!x y. R x y /\ P x ==> rel x y) ==>
+  !xs ys. LIST_REL R xs ys ==> LIST_REL rel (FILTER P xs) (FILTER Q ys)
+Proof
+  strip_tac >> Induct >> Cases_on `ys` >> simp[] >> rpt strip_tac >>
+  rename1 `R x y` >> `P x <=> Q y` by metis_tac[] >>
+  Cases_on `Q y` >> fs[] >> metis_tac[]
+QED
+
+Theorem sue_stage_reachable_phi_copies[local]:
+  i.inst_opcode = PHI /\ phi_well_formed i.inst_operands /\
+  sue_block_seg_rel dfg s fn' i seg ==>
+  LIST_REL (sue_stage_copy (reachable_fn fn'))
+    (filter_phi_ops (reachable_preds fn' lbl) i.inst_operands)
+    (reachable_inst fn' lbl (LAST seg)).inst_operands
+Proof
+  strip_tac >> drule_all sue_block_seg_phi >> strip_tac >>
+  qpat_x_assum `phi_well_formed _ ==> _` (drule_then strip_assume_tac) >>
+  simp[reachable_inst_def] >> irule sue_phi_pair_list_rel >>
+  simp[simplifyCfgShapeTheory.filter_phi_ops_well_formed, sue_stage_copy_def,
+       simplifyCfgPhiRepairTheory.filter_phi_ops_pairs] >>
+  irule sue_related_filter >> goal_assum (drule_at Any) >> simp[] >>
+  conj_tac
+  >- (PairCases >> PairCases >> simp[]) >>
+  PairCases >> PairCases >> simp[] >> rpt strip_tac >> gvs[] >>
+  disj2_tac >> qexists_tac `a` >> simp[] >>
+  irule reachable_fn_mem_inst >>
+  rename1 `lookup_block pred fn'.fn_blocks = SOME sbb` >>
+  `MEM sbb fn'.fn_blocks /\ sbb.bb_label = pred` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  simp[] >> qexists_tac `sbb` >> simp[] >> conj_tac
+  >- metis_tac[sue_stage_front_mem] >>
+  fs[reachable_preds_def, listTheory.MEM_FILTER]
 QED
 
 Theorem sue_stage_skip_last[local]:
@@ -979,6 +1016,129 @@ Proof
   drule_all sue_block_seg_operand_provenance >> strip_tac >>
   irule listTheory.LIST_REL_mono >> goal_assum (drule_at Any) >>
   simp[sue_stage_copy_def] >> metis_tac[]
+QED
+
+Theorem sue_stage_reachable_last_forward[local]:
+  wf_function fn /\ fn_inst_wf fn /\ ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  sue_expand_function_supply s fn = (fn',s') /\ MEM i (fn_insts (reachable_fn fn)) ==>
+  ?j. MEM j (fn_insts (reachable_fn fn')) /\ j.inst_opcode = i.inst_opcode /\
+      j.inst_outputs = i.inst_outputs /\
+      LIST_REL (sue_stage_copy (reachable_fn fn')) i.inst_operands j.inst_operands
+Proof
+  strip_tac >> Cases_on `i.inst_opcode = PHI`
+  >- (drule_all sue_expand_function_supply_reachable >> strip_tac >>
+      drule_all sue_supply_reachable_preds >> strip_tac >>
+      fs[MEM_reachable_fn_insts] >>
+      rename1 `MEM p bb.bb_instructions` >>
+      qpat_x_assum `i = _` SUBST_ALL_TAC >>
+      `p.inst_opcode = PHI` by fs[reachable_inst_fields] >>
+      drule_all sue_stage_segment_forward >> strip_tac >>
+      drule_all listTheory.LIST_REL_MEM_IMP >> strip_tac >>
+      drule sue_block_seg_shape >> strip_tac >>
+      qexists_tac `reachable_inst fn' bb.bb_label (LAST y)` >>
+      simp[reachable_inst_fields] >> conj_tac
+      >- (qexistsl_tac [`bb with bb_instructions := FLAT segs`,`LAST y`] >>
+          simp[listTheory.MEM_FLAT] >> metis_tac[rich_listTheory.MEM_LAST_NOT_NIL]) >>
+      `phi_well_formed p.inst_operands` by
+        metis_tac[venomFnInstsProofsTheory.MEM_fn_insts,
+                  singleUseExpansionJoinUsesTheory.sue_fn_inst_wf_phi] >>
+      simp[reachable_inst_def] >>
+      drule_all sue_stage_reachable_phi_copies >> simp[reachable_inst_def]) >>
+  drule_all sue_supply_reachable_operand_copies >> simp[]
+QED
+
+Theorem sue_supply_reachable_copy_phi_var_forward:
+  !origin target x. copy_phi_var origin target x ==>
+  !s fn fn' s'. target = reachable_fn fn /\ sue_should_skip origin /\
+    wf_function fn /\ fn_inst_wf fn /\ ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+    sue_expand_function_supply s fn = (fn',s') ==>
+    copy_phi_var origin (reachable_fn fn') x
+Proof
+  Induct_on `copy_phi_var` >> rpt strip_tac >> gvs[] >>
+  drule_all sue_stage_reachable_last_forward >> strip_tac >> gvs[]
+  >- metis_tac[copy_phi_var_seed]
+  >- (first_x_assum (qspecl_then [`s`,`fn`,`fn'`,`s'`] mp_tac) >> simp[] >> strip_tac >>
+      drule_all sue_stage_copy_var >> strip_tac >>
+      metis_tac[copy_phi_var_assign]) >>
+  first_x_assum (qspecl_then [`s`,`fn`,`fn'`,`s'`] mp_tac) >> simp[] >> strip_tac >>
+  drule_all listTheory.LIST_REL_MEM_IMP >> strip_tac >>
+  drule_all sue_stage_copy_var >> strip_tac >> metis_tac[copy_phi_var_phi]
+QED
+
+Theorem sue_filter_phi_project[local]:
+  !ops. phi_well_formed ops ==>
+    MAP (\op. case op of Var w => project w | other => other) (filter_phi_ops kept ops) =
+    filter_phi_ops kept (MAP (\op. case op of Var w => project w | other => other) ops)
+Proof
+  recInduct phi_well_formed_ind >>
+  simp[phi_well_formed_def, simplifyCfgDefsTheory.filter_phi_ops_def] >>
+  rpt strip_tac >> IF_CASES_TAC >> simp[simplifyCfgDefsTheory.filter_phi_ops_def]
+QED
+
+Theorem sue_stage_reachable_projection[local]:
+  wf_function fn /\ fn_inst_wf fn /\ ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  sue_expand_function_supply s fn = (fn',s') ==>
+  ?project.
+    (!v. MEM v s.irs_used_vars ==> project v = Var v) /\
+    (!j. MEM j (fn_insts (reachable_fn fn')) ==>
+      (j.inst_opcode = ASSIGN /\ ?v. j.inst_outputs = [v] /\
+        MAP (\op. case op of Var w => project w | other => other)
+          j.inst_operands = [project v]) \/
+      (?i. MEM i (fn_insts (reachable_fn fn)) /\ j.inst_opcode = i.inst_opcode /\
+        j.inst_outputs = i.inst_outputs /\
+        (!v. MEM v i.inst_outputs ==> project v = Var v) /\
+        MAP (\op. case op of Var w => project w | other => other)
+          j.inst_operands = i.inst_operands))
+Proof
+  strip_tac >> drule_all sue_expand_function_supply_projection_identity >> strip_tac >>
+  drule_all sue_supply_reachable_preds >> strip_tac >>
+  drule_all sue_expand_function_supply_reachable >> strip_tac >>
+  qexists_tac `project` >> simp[] >>
+  gen_tac >> rename1 `MEM trimmed (fn_insts (reachable_fn fn'))` >>
+  simp[Once MEM_reachable_fn_insts] >> strip_tac >>
+  rename1 `MEM j bb'.bb_instructions` >>
+  qpat_x_assum `trimmed = _` SUBST_ALL_TAC >>
+  `MEM j (fn_insts fn')` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+  qpat_x_assum `!j. MEM j (fn_insts fn') ==> _` drule >> strip_tac
+  >- (disj1_tac >> fs[reachable_inst_def] >> metis_tac[]) >>
+  `j.inst_opcode = ASSIGN ==> ?v. MEM v j.inst_outputs /\ MEM v s.irs_used_vars` by
+    (strip_tac >>
+     `inst_wf i` by
+       metis_tac[fn_inst_wf_def, venomFnInstsProofsTheory.fn_insts_mem_block] >>
+     `!v. MEM v i.inst_outputs ==> MEM v s.irs_used_vars` by
+       metis_tac[sue_supply_output_covered] >>
+     Cases_on `i.inst_outputs` >> gvs[inst_wf_def]) >>
+  drule_all sue_stage_segment_back >> strip_tac >>
+  drule sue_block_seg_shape >> strip_tac >>
+  rename1 `MEM src bb.bb_instructions` >>
+  `src = i` by
+    metis_tac[wf_function_def, venomInstIdsPropsTheory.fn_inst_ids_distinct_inj,
+              venomFnInstsProofsTheory.MEM_fn_insts] >>
+  disj2_tac >> qexists_tac `reachable_inst fn bb.bb_label i` >>
+  simp[reachable_inst_fields] >> conj_tac
+  >- (simp[Once MEM_reachable_fn_insts] >> qexistsl_tac [`bb`,`i`] >> gvs[]) >>
+  Cases_on `j.inst_opcode = PHI` >> gvs[reachable_inst_def] >>
+  `phi_well_formed i.inst_operands` by
+    metis_tac[singleUseExpansionJoinUsesTheory.sue_fn_inst_wf_phi] >>
+  drule_all sue_block_seg_phi >> strip_tac >>
+  qpat_x_assum `phi_well_formed _ ==> _` (drule_then strip_assume_tac) >>
+  gvs[] >>
+  drule sue_filter_phi_project >>
+  disch_then (qspecl_then [`project`,`reachable_preds fn bb.bb_label`] mp_tac) >>
+  simp[]
+QED
+
+Theorem sue_supply_reachable_copy_phi_var_backward:
+  !origin target x. copy_phi_var origin target x ==>
+  !s fn fn' s'. target = reachable_fn fn' /\ sue_should_skip origin /\ origin <> ASSIGN /\
+    wf_function fn /\ fn_inst_wf fn /\ ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+    sue_expand_function_supply s fn = (fn',s') /\ MEM x s.irs_used_vars ==>
+    copy_phi_var origin (reachable_fn fn) x
+Proof
+  rpt strip_tac >> drule_all sue_stage_reachable_projection >> strip_tac >>
+  drule sue_projection_copy_phi_var >>
+  disch_then (qspecl_then [`reachable_fn fn`,`project`] mp_tac) >>
+  simp[]
 QED
 
 Theorem sue_supply_retpc_old_definition:
