@@ -1,6 +1,7 @@
 Theory asmSymTableBackward
 Ancestors
   asmTableDest asmSymTable asmTableOffsets asmTableLayout asmTableJump asmSymBridge
+  asmOwnSpliceStepO2
   asmSymSem asmSymOwnCode asmSymOwnStep asmSymForwardOwn asmSymExceptionalOwn asmOwnCodeInvariant
   asmRelocDataEnv asmOptimizer asmIR asmSem asmWf symbolResolve stackOpAsmSim
   vfmTypes finite_map list rich_list arithmetic words
@@ -92,11 +93,7 @@ Proof
       fs[asm_sym_rel_def] >> metis_tac[]) >>
   `sym_step_own_tbl p env own (EL cs.as_pc p) ss =
     sym_step_own p env own (EL cs.as_pc p) ss` by
-    (Cases_on `EL cs.as_pc p = AsmOp "JUMP"` >>
-     gvs[sym_step_own_tbl_def, sym_step_own_def, sym_step_op_own_def, sym_step_op_def] >>
-     Cases_on `ss.sym_stack` >> gvs[sym_jump_tbl_def] >>
-     rename1 `ss.sym_stack = v :: tail` >> Cases_on `v` >>
-     gvs[sym_jump_tbl_def]) >>
+    (irule sym_step_own_tbl_agrees >> first_assum ACCEPT_TAC) >>
   simp[] >> irule table_own_step >> simp[EL_MEM]
 QED
 
