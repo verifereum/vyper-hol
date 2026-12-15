@@ -121,7 +121,7 @@ Proof
   rename1 `lookup_scopes id es.scopes = SOME entry` >>
   simp[extend_place_def, place_type_value_def, read_place_def, bind_def,
        get_scopes_def, lift_option_type_def, return_def, raise_def,
-       read_memory_path_def, evaluate_subscripts_def, subscripts_type_def,
+       evaluate_subscripts_def, subscripts_type_def,
        lift_sum_def, extend_memory_place_def, get_place_def] >>
   Cases_on `evaluate_subscripts entry.type entry.value [AttrSubscript fld]` >>
   simp[raise_def, ignore_bind_def, bind_def, return_def, get_place_def] >>
@@ -141,9 +141,7 @@ Theorem write_place_attr_local:
       find_containing_scope id es.scopes = SOME (pre, env, entry, rest) /\
       res = INL () /\
       es' = es with scopes :=
-              pre ++ (env |+ (id, entry with
-                        <|value := StructV (AFUPDKEY fld (K v) vals);
-                          popped := []|>)) :: rest
+              pre ++ (env |+ (id, entry with value := StructV (AFUPDKEY fld (K v) vals))) :: rest
 Proof
   rpt gen_tac >>
   simp[write_place_def, bind_def, ignore_bind_def, get_scopes_def,
@@ -260,8 +258,7 @@ Theorem assign_attr_local_continuation_success:
     entry.value = StructV vals /\ ALOOKUP vals fld = SOME old /\
     write_place cx (MemoryPlace id [AttrSubscript fld]) v ee =
       (INL (), ee with scopes :=
-        pre ++ (env |+ (id, entry with
-          <|value := StructV (AFUPDKEY fld (K v) vals); popped := []|>)) :: rest)
+        pre ++ (env |+ (id, entry with value := StructV (AFUPDKEY fld (K v) vals))) :: rest)
 Proof
   strip_tac >>
   Cases_on `eval_stmt cx (Assign (BaseTarget (AttributeTarget (NameTarget id) fld)) e)
@@ -287,8 +284,7 @@ Theorem assign_attr_local_continuation_all_tails:
     !tail. write_place cx (MemoryPlace id [AttrSubscript fld]) v
       (ee with gas_obs := tail) =
       (INL (), (ee with scopes :=
-        pre ++ (env |+ (id, entry with
-          <|value := StructV (AFUPDKEY fld (K v) vals); popped := []|>)) :: rest)
+        pre ++ (env |+ (id, entry with value := StructV (AFUPDKEY fld (K v) vals))) :: rest)
         with gas_obs := tail)
 Proof
   strip_tac >>
@@ -297,8 +293,7 @@ Proof
     entry.value = StructV vals /\ ALOOKUP vals fld = SOME old /\
     write_place cx (MemoryPlace id [AttrSubscript fld]) v (ee with gas_obs := tail) =
       (INL (), (ee with scopes :=
-        pre ++ (env |+ (id, entry with
-          <|value := StructV (AFUPDKEY fld (K v) vals); popped := []|>)) :: rest)
+        pre ++ (env |+ (id, entry with value := StructV (AFUPDKEY fld (K v) vals))) :: rest)
         with gas_obs := tail)` by
     (gen_tac >> drule assign_attr_local_continuation_success >>
      disch_then (qspecl_then [`v`, `prefix ++ tail`, `ee with gas_obs := tail`] mp_tac) >>
@@ -398,9 +393,7 @@ Theorem stmt_state_rel_write_field:
     ALOOKUP fs fld = SOME ftv /\ store_lays_out etv ftv v ==>
     stmt_state_rel H ctx func cenv cx
       (es with scopes :=
-         pre ++ (env |+ (id, entry with
-                   <|value := StructV (AFUPDKEY fld (K v) vals);
-                     popped := []|>)) :: rest)
+         pre ++ (env |+ (id, entry with value := StructV (AFUPDKEY fld (K v) vals))) :: rest)
       (mstore (w2n w + struct_field_offset flds fld)
          (typed_val_to_w256 etv v) s)
 Proof
@@ -755,9 +748,7 @@ Theorem assign_attr_local_source:
              evaluate_type (get_tenv cx) fty = SOME ftv /\
              store_lays_out ftv ftv v /\
              es' = es1 with scopes :=
-               pre ++ (env1 |+ (id, entry with
-                         <|value := StructV (AFUPDKEY fld (K v) vals);
-                           popped := []|>)) :: rest)
+               pre ++ (env1 |+ (id, entry with value := StructV (AFUPDKEY fld (K v) vals))) :: rest)
 Proof
   rpt gen_tac >> strip_tac >>
   `!m. res <> INR (Error (TypeError m))` by
@@ -808,8 +799,7 @@ Theorem assign_attr_local_store_marked_path:
              vs_inst_idx := SUC t.vs_inst_idx /\
       stmt_state_rel H ctx func cenv cx
         (es1 with scopes :=
-          pre ++ (env1 |+ (id, entry with
-            <|value := StructV (AFUPDKEY fld (K v) vals); popped := []|>)) :: rest) t' /\
+          pre ++ (env1 |+ (id, entry with value := StructV (AFUPDKEY fld (K v) vals))) :: rest) t' /\
       (!ad len. ad + len <= w2n w0 \/ w2n w0 + sz <= ad ==>
          mem_bytes_at ad len t'.vs_memory = mem_bytes_at ad len t.vs_memory) /\
       (!x. lookup_var x t' = lookup_var x t) /\
@@ -915,8 +905,7 @@ Theorem assign_attr_local_normal_source[local]:
     !tail. write_place cx (MemoryPlace id [AttrSubscript fld]) v
       (ee with gas_obs := tail) =
       (INL (), ee with <|scopes := pre ++
-        (env1 |+ (id,entry with <|value := StructV (AFUPDKEY fld (K v) vals);
-          popped := []|>)) :: rest; gas_obs := tail|>)
+        (env1 |+ (id,entry with value := StructV (AFUPDKEY fld (K v) vals))) :: rest; gas_obs := tail|>)
 Proof
   strip_tac >> drule_all assign_attr_local_continuation_all_tails >> strip_tac >>
   Cases_on `eval_stmt cx
@@ -958,8 +947,7 @@ Theorem assign_attr_local_store_post[local]:
   (!tail. write_place cx (MemoryPlace id [AttrSubscript fld]) v
     (ee with gas_obs := tail) =
     (INL (),ee with <|scopes := pre ++
-      (env1 |+ (id,entry with <|value := StructV (AFUPDKEY fld (K v) vals);
-        popped := []|>)) :: rest; gas_obs := tail|>)) ==>
+      (env1 |+ (id,entry with value := StructV (AFUPDKEY fld (K v) vals))) :: rest; gas_obs := tail|>)) ==>
   ?ff t'. gas_marked_exec F (ctx,func)
     (write_place cx (MemoryPlace id [AttrSubscript fld]) v)
     (ee with gas_obs := [],t) [] (INL ()) ff (OK t') /\
@@ -1011,13 +999,11 @@ Proof
     (drule vyperLookupTheory.find_containing_scope_structure >>
      simp[finite_mapTheory.FLOOKUP_DEF]) >>
   `alloca_frame cenv es0 sa s0 cenv (ee with scopes := pre ++
-    (env1 |+ (id,entry with <|value := StructV (AFUPDKEY fld (K v) vals);
-      popped := []|>)) :: rest) t'` by
+    (env1 |+ (id,entry with value := StructV (AFUPDKEY fld (K v) vals))) :: rest) t'` by
     (`local_region cenv ee.scopes t id (w2n w0) sz` by
        (rewrite_tac[local_region_def] >> metis_tac[]) >>
      `MAP FDOM (ee with scopes := pre ++
-        (env1 |+ (id,entry with <|value := StructV (AFUPDKEY fld (K v) vals);
-          popped := []|>)) :: rest).scopes = MAP FDOM ee.scopes` by
+        (env1 |+ (id,entry with value := StructV (AFUPDKEY fld (K v) vals))) :: rest).scopes = MAP FDOM ee.scopes` by
        simp[pred_setTheory.ABSORPTION_RWT] >>
      qpat_assum `alloca_frame cenv es0 sa s0 cenv ee t` (fn th1 =>
        qpat_assum `local_region cenv ee.scopes t id (w2n w0) sz` (fn th2 =>
@@ -1025,8 +1011,7 @@ Proof
            alloca_frame_region_write) th1) th2))) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qexistsl_tac [`ee with scopes := pre ++
-    (env1 |+ (id,entry with <|value := StructV (AFUPDKEY fld (K v) vals);
-      popped := []|>)) :: rest`, `t'`] >>
+    (env1 |+ (id,entry with value := StructV (AFUPDKEY fld (K v) vals))) :: rest`, `t'`] >>
   conj_tac >-
     (simp[gas_marked_exec_def] >>
      qpat_x_assum `gas_marked_path F ctx func t 0 (OK t')` mp_tac >> simp[]) >>
@@ -1036,13 +1021,11 @@ Proof
     (qpat_assum `!H. valid_horizon _ _ H _ ==> _` (qspec_then `H` mp_tac) >>
      impl_tac >- first_assum ACCEPT_TAC >> simp_tac std_ss []) >>
   `stmt_state_rel H ctx func cenv cx (ee with scopes := pre ++
-     (env1 |+ (id,entry with <|value := StructV (AFUPDKEY fld (K v) vals);
-       popped := []|>)) :: rest) t'` by
+     (env1 |+ (id,entry with value := StructV (AFUPDKEY fld (K v) vals))) :: rest) t'` by
     (qpat_x_assum `t' = _` SUBST1_TAC >> simp[stmt_state_rel_inst_idx] >>
      irule stmt_state_rel_write_field >> metis_tac[]) >>
   `storage_well_formed_on cx (ee with scopes := pre ++
-     (env1 |+ (id,entry with <|value := StructV (AFUPDKEY fld (K v) vals);
-       popped := []|>)) :: rest) (FST H)` by
+     (env1 |+ (id,entry with value := StructV (AFUPDKEY fld (K v) vals))) :: rest) (FST H)` by
     fs[vyperStorageFootprintTheory.storage_well_formed_on_def,
        vyperStorageBackendTheory.get_storage_scopes] >>
   simp[stmt_post_def, stmt_lands_def, cenv_top_ext_refl] >>

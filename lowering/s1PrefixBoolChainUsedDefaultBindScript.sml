@@ -82,18 +82,21 @@ Theorem bool_chain_used_default_bind_prefix:
     storage_trace_domain pushed st0 es.storage_trace /\
     gas_admissible (next (svs ++ dvs)) P es /\
     (!H. valid_horizon pushed st0 H es.storage_trace ==>
-      intcall_args_stage_post (DF,lo,d,ctx,func,ce,pushed,tenv with current_src := NONE)
+      intcall_args_stage_post
+        (DF,lo,d,ctx,func,ce,pushed,tenv with current_src := NONE,
+         accs0 ++ FLAT (MAP (expr_accesses ce.ce_modules) ds0))
         ([]:expr list,sa,s0,es0,G0,tn0,sf)
         ([],[],[],sops ++ dops,svs ++ dvs,stys ++ tys0,sflags ++ flags0,pin,clean_words,keep_sites)
         H (INL [] : value list + exception) es G tn s) ==>
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       pushed st0 (next (svs ++ dvs)) (es,s,G,tn)) ==>
   !rs si shi flags dtys ops vals ptys pflags es s G tn.
-  bool_chain_default_ready
-    (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,ce,pushed,tenv with current_src := NONE,st0)
-    (sa,s0,es0,G0,tn0,sf,shf,pin,clean_words,keep_sites) next P rs
-    (si,shi,flags,dtys,ops,vals,ptys,pflags) (es,s,G,tn) /\
   (?done dops dvs fs ts prev.
+    bool_chain_default_ready
+    (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,ce,pushed,tenv with current_src := NONE,st0)
+    (sa,s0,es0,G0,tn0,sf,shf,pin,clean_words,keep_sites,
+     accs0 ++ FLAT (MAP (expr_accesses ce.ce_modules) done)) next P rs
+    (si,shi,flags,dtys,ops,vals,ptys,pflags) (es,s,G,tn) /\
     ds0 = done ++ rs /\ flags0 = fs ++ flags /\ tys0 = ts ++ dtys /\
     LENGTH done = LENGTH fs /\ LENGTH done = LENGTH ts /\
     ops = sops ++ dops /\ vals = svs ++ dvs /\ ptys = stys ++ ts /\ pflags = sflags ++ fs /\
@@ -109,11 +112,12 @@ Theorem bool_chain_used_default_bind_prefix:
 Proof
   strip_tac >>
   qabbrev_tac `ready = \rs (si,shi,flags,dtys,ops,vals,ptys,pflags) (es,s,G,tn).
-    bool_chain_default_ready
-      (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,ce,pushed,tenv with current_src := NONE,st0)
-      (sa,s0,es0,G0,tn0,sf,shf,pin,clean_words,keep_sites) next P rs
-      (si,shi,flags,dtys,ops,vals,ptys,pflags) (es,s,G,tn) /\
     (?done dops dvs fs ts prev.
+      bool_chain_default_ready
+      (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,ce,pushed,tenv with current_src := NONE,st0)
+      (sa,s0,es0,G0,tn0,sf,shf,pin,clean_words,keep_sites,
+       accs0 ++ FLAT (MAP (expr_accesses ce.ce_modules) done)) next P rs
+      (si,shi,flags,dtys,ops,vals,ptys,pflags) (es,s,G,tn) /\
       ds0 = done ++ rs /\ flags0 = fs ++ flags /\ tys0 = ts ++ dtys /\
       LENGTH done = LENGTH fs /\ LENGTH done = LENGTH ts /\
       ops = sops ++ dops /\ vals = svs ++ dvs /\ ptys = stys ++ ts /\ pflags = sflags ++ fs /\
@@ -172,12 +176,14 @@ QED
 
 Resume bool_chain_used_default_bind_prefix[advance]:
   map_every qx_gen_tac [`marks`,`hs`,`mid`,`G1`,`tn1`,`t`] >> strip_tac >>
-  conj_tac
-  >- (qpat_assum `!marks hs mid G1 tn1 t. _ ==> bool_chain_default_ready _ _ _ _ _ _ _`
-        irule >> simp[] >> qexists_tac `marks` >> simp[]) >>
   qexistsl_tac [`done ++ [a]`,`dops ++ [opnd]`,`dvs ++ hs`,
     `fs ++ [flag]`,`ts ++ [dt]`,`prev ++ marks`] >>
-  simp[APPEND_ASSOC,MAP_APPEND] >>
+  simp[APPEND_ASSOC,MAP_APPEND,FLAT_APPEND] >>
+  conj_tac
+  >- (qpat_assum `!marks hs mid G1 tn1 t. _ ==> bool_chain_default_ready _ _ _ _ _ _ _`
+        (qspecl_then [`marks`,`hs`,`mid`,`G1`,`tn1`,`t`] mp_tac) >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      simp[APPEND_ASSOC]) >>
   conj_tac
   >- (irule stage_intcall_args_snoc >> simp[] >> qexists_tac `si` >> simp[]) >>
   conj_tac

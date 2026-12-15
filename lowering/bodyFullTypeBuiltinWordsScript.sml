@@ -32,7 +32,7 @@ Proof
   simp[gas_origin_ptr_path_rules, vv_store_bound_def, vv_location_def,
        expr_type_def, ptr_vv_ok_def, ptr_val_ok_def,
        read_result_def, return_def, op_taint_def,
-       ghost_inv_at_def, ghost_kept_at_def] >>
+       ghost_inv_at_def, ghost_kept_at_def, ctor_immutable_kept_def] >>
   `stmt_state_rel H ctx func cenv cx (es with gas_obs := []) s0` by
     (drule msg_gas_state_frame >>
      disch_then (qspecl_then [`s0.vs_gas_readings`, `s0.vs_inst_idx`, `[]`] mp_tac) >>

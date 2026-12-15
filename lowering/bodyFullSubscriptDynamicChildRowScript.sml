@@ -1,5 +1,4 @@
-(* The in-range child is read from the covered local row at the index cut.
-   The represented parent fixes coordinates, not which owner serves the read. *)
+(* The in-range child is read from the current local row at the index cut. *)
 Theory bodyFullSubscriptDynamicChildRow
 Ancestors
   bodyFullSubscriptLocalCutOrigin bodyFullSubscriptCoveredRow stateRelProj
@@ -72,8 +71,6 @@ Proof
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` drule >> strip_tac >>
   qhdtm_x_assum `vv_post` (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
   qhdtm_x_assum `expr_post` (strip_assume_tac o REWRITE_RULE [expr_post_def]) >>
-  `popped_kept ce es fin s0 u` by
-    (drule_all locals_kept_trans >> simp[locals_kept_def]) >>
   qhdtm_x_assum `place_ptr_rel`
     (strip_assume_tac o REWRITE_RULE [place_ptr_rel_def]) >>
   rename [`FLOOKUP ce.ce_vars id = SOME (PtrVar (Var root) ssz)`,
@@ -137,14 +134,12 @@ Proof
        value_has_type tv v /\ well_formed_type_value tv /\ k + type_memory_size tv <= ssz /\
        !m. mem_agree_outside tni.t_mem u.vs_memory m ==> val_in_memory tv v (w2n child_addr) m` by
     (irule subscript_covered_row_read_robust >>
-     qpat_assum `ghost_inv_at _ _ _ _ _ es G0 tn0 s0` (irule_at Any) >>
      qpat_assum `ghost_inv_at _ _ _ _ _ fin Gi tni u` (irule_at Any) >>
-     qpat_assum `ghost_kept_at _ _ es _ _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `ghost_kept_at _ _ mid _ _ _ _ _ _` (irule_at Any) >>
-     qpat_assum `local_region ce mid.scopes s id _ ssz` (irule_at Any) >>
-     qpat_assum `entry_pop_trace initial events entry` (irule_at Any) >>
+     qpat_assum `mem_path_offset entry.type child = SOME (k,tv)` (irule_at Any) >>
+     qpat_assum `lookup_scopes id fin.scopes = SOME entry` (irule_at Any) >>
+     qpat_assum `FLOOKUP ce.ce_vars id = SOME _` (irule_at Any) >>
      qpat_assum `lookup_var root u = SOME roww` (irule_at Any) >>
-     rpt (goal_assum (drule_at Any)) >> simp[]) >>
+     fs[Abbr `child`]) >>
   `w2n a + 32 + Num i * type_memory_size tv = w2n roww + k` by
     (qpat_assum `w2n a = w2n roww + j` SUBST1_TAC >>
      qunabbrev_tac `k` >> pure_rewrite_tac[ADD_ASSOC] >> REFL_TAC) >>

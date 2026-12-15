@@ -29,7 +29,7 @@ Theorem array_copy_install_state[local]:
   val_in_memory dtv v (w2n dw) t.vs_memory /\ val_wf dtv v /\ value_has_type dtv v ==>
   stmt_state_rel H ctx func bc cx
     (es with scopes :=
-      (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v; popped := []|>)) :: es.scopes) t
+      (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v|>)) :: es.scopes) t
 Proof
   strip_tac >>
   qabbrev_tac `empty = es with scopes := FEMPTY :: es.scopes` >>
@@ -130,7 +130,7 @@ Theorem array_copy_extend_ghost[local]:
     val_in_memory dtv v (w2n dw) mem) ==>
   ghost_inv_at D lo d bc cx
     (es with scopes :=
-      (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v; popped := []|>)) :: es.scopes)
+      (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v|>)) :: es.scopes)
     Gf tf t
 Proof
   strip_tac >>
@@ -185,7 +185,7 @@ Proof
   drule_all_then assume_tac bodyFullForArrayItemReservedTheory.array_item_reserved_at_entry >>
   drule_all_then strip_assume_tac bodyFullForArrayItemReservedTheory.array_item_not_local >>
   qexists_tac `es with scopes :=
-    (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v; popped := []|>)) :: es.scopes` >>
+    (FEMPTY |+ (id,<|assignable := F; type := dtv; value := v|>)) :: es.scopes` >>
   conj_tac >- simp[read_result_def,return_def] >>
   conj_tac >- simp[push_scope_with_var_def,return_def,evaluation_state_component_equality] >>
   rpt gen_tac >> disch_tac >>

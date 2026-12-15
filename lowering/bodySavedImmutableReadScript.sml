@@ -12,21 +12,31 @@ Theorem immutable_held_ctor_read_from_entry:
   immutable_metadata_frame entry ee /\ cenv.ce_is_ctor /\
   state_rel H func cenv cx ee u /\ dead_lo_ok H D lo cenv cx /\
   ghost_inv_at D lo d cenv cx ee Gu tnu u /\
-  immutable_holds cenv cx t tv w ee u ==>
+  immutable_holds cenv cx t tv w ee u /\
+  (immutable_holds (cenv with ce_is_ctor := F) cx t tv w ee u \/
+   (immutable_base_zero cenv u /\
+    !v rt. read_result cx tv ee = (INL v,ee) /\
+      evaluate_type (get_tenv cx) t = SOME rt ==>
+      w2n w + type_memory_size rt <= lo /\
+      (!mem. mem_agree_outside tnu.t_mem u.vs_memory mem ==>
+        val_in_memory rt v (w2n w) mem))) ==>
   ?v. read_result cx tv ee = (INL v,ee) /\
       !rt. evaluate_type (get_tenv cx) t = SOME rt ==>
            w2n w + type_memory_size rt <= lo /\
            (!mem. mem_agree_outside tnu.t_mem u.vs_memory mem ==>
                   val_in_memory rt v (w2n w) mem)
 Proof
-  strip_tac >>
-  qpat_x_assum `immutable_holds _ _ _ _ _ _ _`
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `immutable_holds (cenv with ce_is_ctor := F) cx t tv w ee u`
+  >| [ALL_TAC,
+      fs[] >> qpat_x_assum `immutable_holds cenv _ _ _ _ _ _` mp_tac >>
+      simp[immutable_holds_def] >> strip_tac >> qexists_tac `v` >> simp[]] >>
+  qpat_x_assum `immutable_holds (cenv with ce_is_ctor := F) _ _ _ _ _ _`
     (qx_choosel_then [`src`,`name`,`off`,`itv`,`iv`,`k`,`tvt`,`v`]
       (map_every assume_tac o CONJUNCTS) o REWRITE_RULE[immutable_holds_def]) >>
-  rename1 `FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off)` >>
+  RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >>
   Cases_on `ALOOKUP ee.immutables cx.txn.target`
   >- fs[FLOOKUP_EMPTY] >>
-  rename1 `ALOOKUP ee.immutables cx.txn.target = SOME imms` >>
   RULE_ASSUM_TAC (BETA_RULE o REWRITE_RULE[optionTheory.option_case_def]) >>
   `?oldimms oldv. ALOOKUP entry.immutables cx.txn.target = SOME oldimms /\
       FLOOKUP (get_source_immutables src oldimms) name = SOME (itv,oldv)` by

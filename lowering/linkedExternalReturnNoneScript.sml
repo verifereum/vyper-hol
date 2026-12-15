@@ -24,7 +24,7 @@ Theorem linked_external_return_none_frag:
         (INL NoneV, finalize_pending_deletions
           (abstract_machine_from_state cx.sources caller_exports cx.layouts us),
          us.requests) r)
-    ce (stmt_env ce lctx NoneT (Return NONE))
+    ce (bodyPtrDefs$stmts_accesses ce.ce_modules [Return NONE]) (stmt_env ce lctx NoneT (Return NONE))
     (stmt_env (gas_shadow_env T ce) lctx NoneT (Return NONE))
     (eval_stmt cx (Return NONE)) es
 Proof

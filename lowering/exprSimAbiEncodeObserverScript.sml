@@ -81,7 +81,8 @@ Proof
     (irule abi_encode_alloc_observer_room >> simp[]) >>
   `MEM (mk_inst 0 ALLOCA [Lit n] ["out"])
     (fn_insts (abi_encode_alloc_observer fn n))` by
-    simp[abi_encode_alloc_observer_def, fn_insts_def, fn_insts_blocks_def] >>
+    simp_tac (srw_ss())
+      [abi_encode_alloc_observer_def, fn_insts_def, fn_insts_blocks_def] >>
   `(mk_inst 0 ALLOCA [Lit n] ["out"]).inst_opcode = ALLOCA /\
    (mk_inst 0 ALLOCA [Lit n] ["out"]).inst_operands = [Lit n] /\
    (mk_inst 0 ALLOCA [Lit n] ["out"]).inst_outputs = ["out"] /\

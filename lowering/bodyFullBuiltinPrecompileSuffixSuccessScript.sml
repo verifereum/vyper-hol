@@ -136,7 +136,7 @@ Proof
           (read_memory (w2n wi) (w2n an) s) NONE es)) sf s
       (q with vs_inst_idx := s.vs_inst_idx + 3)` by
     (qpat_assum `wb_frame cenv es _ sf s q` mp_tac >>
-     simp[NoAsms, wb_frame_def, locals_kept_def, popped_kept_def, lookup_var_def] >>
+     simp[NoAsms, wb_frame_def, locals_kept_def, lookup_var_def] >>
      strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   POP_ASSUM_LIST (fn ths => MAP_EVERY assume_tac
     (List.filter (fn th => not (is_eq (concl th) andalso

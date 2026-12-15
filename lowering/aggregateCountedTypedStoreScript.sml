@@ -180,7 +180,7 @@ Proof
       strip_tac >> qexists_tac `q` >>
       gvs[arithmeticTheory.ADD_COMM] >> first_assum MATCH_ACCEPT_TAC) >>
   simp[hash_returndata_state_rel, aggregate_stmt_state_rel_prev_bb,
-       lookup_var_def, locals_kept_def, popped_kept_def] >>
+       lookup_var_def, locals_kept_def] >>
   rpt gen_tac >> strip_tac >> rpt conj_tac >> first_assum MATCH_ACCEPT_TAC
 QED
 
@@ -194,7 +194,7 @@ Resume aggregate_store_body_typed_counted[straight]:
   qexists_tac `su` >>
   goal_assum (drule_at Any) >>
   simp[arithmeticTheory.ADD_COMM] >>
-  simp[hash_returndata_state_rel, lookup_var_def, locals_kept_def, popped_kept_def] >>
+  simp[hash_returndata_state_rel, lookup_var_def, locals_kept_def] >>
   rpt gen_tac >> strip_tac >> rpt conj_tac >> first_assum MATCH_ACCEPT_TAC
 QED
 

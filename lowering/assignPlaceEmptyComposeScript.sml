@@ -212,7 +212,12 @@ Proof
                metis_tac[default_value_has_type_thm] >>
              gvs[write_place_def] >>
              metis_tac[write_storage_slot_succeeds, pairTheory.FST])
-         >- (drule_all placeRelayoutOutcomeTheory.memory_write_admissible_success >> simp[]) >>
+         >- (fs[target_post_def] >>
+             irule placeRelayoutOutcomeTheory.readable_memory_write_admissible_success >>
+             qpat_assum `write_place cx (MemoryPlace _ _) _ (mid with gas_obs := []) = _`
+               (irule_at Any) >>
+             qpat_assum `stmt_res_ok lctx wr` (irule_at Any) >>
+             simp[targetSubscriptSplitTheory.target_subscript_readable_gas_obs]) >>
          fs[target_post_def, place_ptr_rel_def]) >>
       gvs[] >>
       `!id path entry t0.
