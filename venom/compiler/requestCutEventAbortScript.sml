@@ -4,7 +4,7 @@ Ancestors
   dftGasToListReachBoundary[qualified] dftWf[qualified]
   dftGasOracleDefs venomExecSemantics venomInst venomState venomWf list arithmetic
 
-Theorem inv_ev_prefix_split_at:
+Theorem inv_ev_prefix_split_at[local]:
   !m n s t. inv_ev_prefix orc p d ctx bb (m + n) s t ==>
     ?u. inv_ev_prefix orc p d ctx bb m s u /\ inv_ev_prefix orc p d ctx bb n u t
 Proof

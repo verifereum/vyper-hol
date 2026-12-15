@@ -242,7 +242,7 @@ Resume own_gas_chunks_observation[handoff]:
   qexists_tac `e` >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise own_gas_chunks_observation
+Finalise own_gas_chunks_observation[local]
 
 Triviality own_gas_chunks_marked:
   own_gas_chunks c p q env own H R ==>

@@ -1,6 +1,7 @@
 Theory fnPlanLineagePhiSlots
 Ancestors
   livenessDefs finite_map stackModel list rich_list stackPlanGen fnPlanLineagePhiMaps
+  livenessTransferProofs passSharedDefs
 
 (* The trace depends on PHI operand classes, not the selected edge. *)
 Definition phi_slot_step_def:
@@ -101,13 +102,31 @@ Theorem input_vars_from_slot_factor:
   (!v i. MEM v base /\ FLOOKUP op_map v = SOME i ==>
     IS_SOME (FLOOKUP matching i)) ==>
   input_vars_from src instrs base =
-    MAP (phi_slot_realize matching) (phi_slot_trace op_map base)
+    nub_first (MAP (phi_slot_realize matching) (phi_slot_trace op_map base))
 Proof
   qx_gen_tac `live` >> strip_tac >>
+  simp[input_vars_from_def, phi_slot_trace_def] >>
+  simp[Once pairTheory.UNCURRY, input_vars_fold_append_unseen, nub_first_def] >>
   qspecl_then [`live`, `[]`, `[]`] mp_tac phi_slot_fold_factor >>
-  simp[phi_slot_trace_def, input_vars_from_def] >>
-  impl_tac >- first_assum ACCEPT_TAC >>
+  simp[] >> impl_tac >- first_assum ACCEPT_TAC >>
   disch_then SUBST1_TAC >> simp[]
+QED
+
+Theorem phi_slot_realization_distinct:
+  phi_uses_disjoint phis /\
+  build_phi_maps src phis = (op_map, matching) /\
+  ALL_DISTINCT live /\
+  (!v i. MEM v live /\ FLOOKUP op_map v = SOME i ==>
+    IS_SOME (FLOOKUP matching i)) ==>
+  ALL_DISTINCT (MAP (phi_slot_realize matching) (phi_slot_trace op_map live))
+Proof
+  strip_tac >> simp[phi_slot_trace_def] >>
+  qspecl_then [`live`, `[]`, `[]`] mp_tac phi_slot_fold_factor >>
+  simp[] >> impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (mp_tac o Q.AP_TERM `FST`) >>
+  simp[] >> disch_then (SUBST1_TAC o SYM) >>
+  irule input_vars_fold_distinct >> simp[FILTER_ALL_DISTINCT] >>
+  metis_tac[build_phi_maps_matching_operand, pairTheory.FST, pairTheory.SND]
 QED
 
 Theorem slot_realization_predicates:
@@ -142,9 +161,11 @@ Theorem input_vars_from_slot_length:
   build_phi_maps src (collect_phis instrs) = (op_map, matching) /\
   (!v i. MEM v base /\ FLOOKUP op_map v = SOME i ==>
     IS_SOME (FLOOKUP matching i)) ==>
-  LENGTH (input_vars_from src instrs base) = LENGTH (phi_slot_trace op_map base)
+  LENGTH (input_vars_from src instrs base) =
+    CARD (set (MAP (phi_slot_realize matching) (phi_slot_trace op_map base)))
 Proof
-  rpt strip_tac >> drule_all input_vars_from_slot_factor >> simp[]
+  rpt strip_tac >> drule_all input_vars_from_slot_factor >>
+  simp[nub_first_def, GSYM CARD_LIST_TO_SET_EQN]
 QED
 
 (* Local interface audit: repeats within one PHI do not create extra slots.

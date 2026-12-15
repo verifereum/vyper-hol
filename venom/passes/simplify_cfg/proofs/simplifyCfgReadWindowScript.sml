@@ -50,7 +50,7 @@ QED
 
 val window_after_phi_prefix = SIMP_RULE (srw_ss()) [] window_after_phi_prefix;
 
-Triviality scfg_fix_phis_tail_el:
+Triviality scfg_read_window_fix_phis_tail_el:
   bb_well_formed bb /\ phi_prefix_length bb.bb_instructions <= i /\
   i < LENGTH bb.bb_instructions ==>
   i < LENGTH (fix_phis_in_block ps bb).bb_instructions /\
@@ -77,7 +77,7 @@ Proof
     `ys` |-> `(fix_phis_in_block ps bb).bb_instructions`] read_window_anchored_interval) >>
   simp[] >> disch_then irule >> rpt conj_tac
   >- (unabbrev_all_tac >> metis_tac[window_after_phi_prefix]) >>
-  simp[Abbr `n`] >> metis_tac[scfg_fix_phis_tail_el]
+  simp[Abbr `n`] >> metis_tac[scfg_read_window_fix_phis_tail_el]
 QED
 
 Triviality merge_left_window:
@@ -185,7 +185,7 @@ Proof
         qpat_assum `MEM (EL (j + s.vs_inst_idx) bb.bb_instructions).inst_opcode
           [MLOAD; ILOAD; SHA3; ASSERT]` mp_tac >>
         simp_tac (srw_ss()) [MEM]]) >>
-  irule (cj 2 scfg_fix_phis_tail_el) >>
+  irule (cj 2 scfg_read_window_fix_phis_tail_el) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 

@@ -133,7 +133,7 @@ Resume decode_suffix_frame_step_own[fault]:
   gvs[]
 QED
 
-Finalise decode_suffix_frame_step_own
+Finalise decode_suffix_frame_step_own[local]
 
 Theorem decode_suffix_frame_exit_mode[local]:
   !xs k prefix_ops rest_ops ps u a ss.

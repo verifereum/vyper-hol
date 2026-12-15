@@ -69,8 +69,8 @@ Proof
       qexists_tac `memory` >> simp[]) >> metis_tac[]
 QED
 
-Theorem asm_data_env_lo_ok_canonical:
-  asm_static_wf p ⇒
+Theorem asm_data_env_lo_ok_canonical_encoding:
+  asm_encoding_wf p ⇒
   (asm_data_env_lo_ok (SND (compute_label_offsets p)) p env code ⇔
    asm_data_env_ok p env code)
 Proof
@@ -86,13 +86,27 @@ Proof
        gvs[FLOOKUP_DEF] >>
      qexists_tac `off` >> simp[] >>
      `off < 65536` by
-       (fs[asm_static_wf_def, asm_encoding_wf_def, pairTheory.UNCURRY] >>
-        qpat_x_assum `∀lbl off. FLOOKUP _ lbl = SOME off ⇒ _` drule >>
-        simp[symbol_size_def] >> strip_tac >>
-        drule encode_num_bytes_length_bound >> simp[]) >>
+       (drule_all asm_encoding_wf_offset_bound >> simp[]) >>
      simp[dimword_def] >> decide_tac) >>
   simp[asm_data_env_lo_ok_def, asm_data_env_ok_def, sym_data_label_def] >>
   metis_tac[optionTheory.SOME_11]
+QED
+
+Theorem asm_data_env_lo_ok_canonical:
+  asm_static_wf p ⇒
+  (asm_data_env_lo_ok (SND (compute_label_offsets p)) p env code ⇔
+   asm_data_env_ok p env code)
+Proof
+  simp[asm_static_wf_def, asm_data_env_lo_ok_canonical_encoding]
+QED
+
+Theorem asm_sym_rel_own_canonical_encoding:
+  asm_encoding_wf p ⇒
+  (asm_sym_rel_own (SND (compute_label_offsets p)) p env own cs ss ⇔
+   asm_sym_rel p env cs ss ∧ cs.as_code = own)
+Proof
+  strip_tac >> Cases_on `cs.as_code = own` >>
+  gvs[asm_sym_rel_own_def, asm_sym_rel_def, asm_data_env_lo_ok_canonical_encoding]
 QED
 
 Theorem asm_sym_rel_own_canonical:
@@ -100,6 +114,5 @@ Theorem asm_sym_rel_own_canonical:
   (asm_sym_rel_own (SND (compute_label_offsets p)) p env own cs ss ⇔
    asm_sym_rel p env cs ss ∧ cs.as_code = own)
 Proof
-  strip_tac >> Cases_on `cs.as_code = own` >>
-  gvs[asm_sym_rel_own_def, asm_sym_rel_def, asm_data_env_lo_ok_canonical]
+  simp[asm_static_wf_def, asm_sym_rel_own_canonical_encoding]
 QED
