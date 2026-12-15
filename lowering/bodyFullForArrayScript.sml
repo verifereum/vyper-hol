@@ -2009,95 +2009,6 @@ Proof
   qexists_tac `DLOAD` >> simp[] >> decide_tac
 QED
 
-(* The selected memory arm belongs to the set framed by iterator_unmodified. *)
-Theorem eval_iterator_memory_place_access:
-  !e cx es ee root path pending.
-    expr_writes_ok (\_. F) e /\
-    eval_expr cx e es = (INL (PlaceR (MemoryPlace root path)),ee) ==>
-    ?target attrs tail.
-      MEM target (expr_places e) /\
-      place_access target pending = (NameTarget root,attrs) /\
-      path ++ MAP AttrSubscript pending = MAP AttrSubscript attrs ++ tail
-Proof
-  ho_match_mp_tac
-    (vyperASTTheory.expr_induction |> Q.SPEC `P` |> Q.SPEC `\_. T` |>
-     SIMP_RULE (srw_ss()) []) >>
-  rpt conj_tac >> rpt gen_tac >>
-  simp[expr_writes_ok_def] >> rpt strip_tac
-  >~ [`eval_expr _ (Name _ _) _ = _`]
-  >- (qpat_x_assum `eval_expr _ (Name _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, get_scopes_def, type_check_def, assert_def,
-           bind_def, ignore_bind_def, return_def, raise_def, AllCaseEqs(),
-           expr_places_def, place_access_def] >>
-      strip_tac >> gvs[])
-  >~ [`eval_expr _ (TopLevelName _ _) _ = _`]
-  >- (rename1 `eval_expr _ (TopLevelName _ nid) _ = _` >> PairCases_on `nid` >>
-      qpat_x_assum `eval_expr _ (TopLevelName _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, vyperLocalAccessFrameTheory.lookup_global_not_memory])
-  >~ [`eval_expr _ (IfExp _ _ _ _) _ = _`]
-  >- (qpat_x_assum `eval_expr _ (IfExp _ _ _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, switch_BoolV_def, bind_def, return_def,
-           raise_def, COND_RATOR, AllCaseEqs()] >>
-      strip_tac >> gvs[] >>
-      drule exprSimIfExpTheory.ifexp_conditional_result_shape >> simp[] >> strip_tac >> gvs[] >>
-      rename1 `eval_expr cx arm zs = (INL (PlaceR (MemoryPlace root path)),ws)` >>
-      qpat_assum `!cx es ee root path pending. eval_expr cx arm es = _ ==> _`
-        (qspecl_then [`cx`,`zs`,`ws`,`root`,`path`,`pending`] mp_tac) >>
-      simp[] >> strip_tac >>
-      qexistsl [`target`,`attrs`,`tail`] >> simp[expr_places_def])
-  >~ [`eval_expr _ (Subscript _ _ _) _ = _`]
-  >- (qpat_x_assum `eval_expr _ (Subscript _ _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, return_def, COND_RATOR, AllCaseEqs()] >>
-      strip_tac >> gvs[] >>
-      drule exprSimPropsTheory.select_result_memory_place >>
-      disch_then (qspecl_then [`root`,`path`] mp_tac) >>
-      simp[] >> strip_tac >> gvs[] >>
-      rename1 `eval_expr _ obj _ = (INL (PlaceR (MemoryPlace _ path0)),bs)` >>
-      qpat_assum `!cx es ee root path pending. eval_expr cx obj es = _ ==> _`
-        (qspecl_then [`cx`,`es`,`bs`,`root`,`path0`,`[]`] mp_tac) >>
-      simp[] >> strip_tac >>
-      rename1 `select_result _ (expr_type obj) _ (ValueSubscript v) _ = _` >>
-      qexistsl [`SubscriptTarget target e'`,`attrs`,
-                `tail ++ [ValueSubscript v] ++ MAP AttrSubscript pending`] >>
-      simp[expr_places_def, place_access_def, MEM_MAP] >> metis_tac[])
-  >~ [`eval_expr _ (Attribute _ _ _) _ = _`]
-  >- (qpat_x_assum `eval_expr _ (Attribute _ _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, return_def, AllCaseEqs()] >>
-      strip_tac >> gvs[] >>
-      drule exprSimPropsTheory.select_result_memory_place >>
-      disch_then (qspecl_then [`root`,`path`] mp_tac) >>
-      simp[] >> strip_tac >> gvs[] >>
-      rename1 `eval_expr _ obj _ = (INL (PlaceR (MemoryPlace _ path0)),bs)` >>
-      rename1 `select_result cx _ _ (AttrSubscript fld) _ = _` >>
-      qpat_assum `!cx es ee root path pending. eval_expr cx obj es = _ ==> _`
-        (qspecl_then [`cx`,`es`,`bs`,`root`,`path0`,`fld::pending`] mp_tac) >>
-      simp[] >> strip_tac >>
-      qexistsl [`AttributeTarget target fld`,`attrs`,`tail`] >>
-      simp[expr_places_def, place_access_def, MEM_MAP] >> metis_tac[]) >>
-  gvs[Once evaluate_def, bind_def, ignore_bind_def, return_def,
-      type_check_def, check_def, assert_def, lift_option_type_def, AllCaseEqs()]
-  >~ [`lookup_flag_mem cx ns mid es = _`]
-  >- (Cases_on `ns` >>
-      gvs[lookup_flag_mem_def, vyperMiscTheory.option_CASE_rator, return_def, raise_def, AllCaseEqs()])
-  >~ [`eval_expr cx (StructLit ty ns fields) es = _`]
-  >- (Cases_on `ns` >> gvs[Once evaluate_def, bind_def, return_def, AllCaseEqs()]) >>
-  rename1 `eval_expr cx (Call ty target args drv) es = _` >>
-  Cases_on `target` >>
-  TRY (rename1 `IntCall _ fid` >> Cases_on `fid`) >>
-  TRY (rename1 `CreateTarget kind _ _ _` >> Cases_on `kind`) >>
-  gvs[Once evaluate_def, bind_def, ignore_bind_def, return_def,
-      type_check_def, check_def, assert_def, lift_option_type_def, raise_def, AllCaseEqs()]
-  >>~- ([`eval_send`], drule exprSimSendTheory.eval_send_value >> simp[])
-  >>~- ([`eval_raw_call`],
-       qpat_x_assum `eval_raw_call _ _ _ _ _ _ _ = _` mp_tac >>
-       POP_ASSUM_LIST (K all_tac) >>
-       simp[eval_raw_call_def, bind_def, ignore_bind_def, return_def,
-            raise_def, COND_RATOR, AllCaseEqs(), pairTheory.UNCURRY, LET_THM] >> rw[] >> gvs[])
-  >>~- ([`eval_create_operands`],
-       drule vyperLocalAccessFrameTheory.eval_create_operands_success_value >> simp[]) >>
-  drule vyperCallFrameTheory.eval_ext_call_success_value >> simp[]
-QED
-
 (* Non-slot iterator evaluation and its actual conditional length slice. *)
 Theorem for_array_nonslot_source:
   (!tr slot tv b. rv <> PlaceR (StoragePlace tr slot (ArrayTV tv b))) ==>
@@ -2399,7 +2310,7 @@ Resume for_nonslot_array_prefix_full[iterator_live_induction]:
   >- suspend "iterator_live_attribute"
   >~ [`eval_expr _ (IfExp _ _ _ _) _ = _`]
   >- suspend "iterator_live_conditional" >>
-  drule_at (Pat `eval_expr _ _ _ = _`) eval_iterator_memory_place_access >>
+  drule_at (Pat `eval_expr _ _ _ = _`) exprSimIfExpTheory.eval_iterator_memory_place_access >>
   simp[vyperTypeSystemTheory.expr_places_def]
 QED
 

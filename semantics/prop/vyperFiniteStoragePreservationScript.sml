@@ -1399,7 +1399,9 @@ Theorem eval_storage_well_formed_on_mutual:
     storage_well_formed_on cx st' (FST H)) /\
   (!cx tyv id body cur vs. !env ret_ty ty env_after st res st'.
     evaluate_type env.type_defs ty = SOME tyv /\
-    EVERY (iterator_result_typed tyv) vs /\
+    (∃sty stv. type_widens_to env.type_defs sty ty /\
+      evaluate_type env.type_defs sty = SOME stv /\
+      EVERY (iterator_result_typed stv) vs) /\
     id NOTIN FDOM env.var_types /\
     type_stmts (extend_local env id ty F) ret_ty body = SOME env_after /\
     runtime_consistent env cx st /\
@@ -3185,16 +3187,25 @@ Resume eval_storage_well_formed_on_mutual[For]:
       `runtime_consistent env cx st1` by
         (fs[runtime_consistent_def] >>
          drule_all (cj 3 eval_scc_type_sound_mutual) >> simp[]) >>
-      `EVERY (iterator_result_typed iter_tyv) vs` by
+      `?sty stv. type_widens_to env.type_defs sty typ /\
+         evaluate_type env.type_defs sty = SOME stv /\
+         EVERY (iterator_result_typed stv) vs` by
         (fs[runtime_consistent_def] >>
-         drule_all (cj 3 eval_scc_type_sound_mutual) >> simp[]) >>
+         drule_all (cj 3 eval_scc_type_sound_mutual) >> simp[] >>
+         strip_tac >> qexistsl_tac [`sty`, `stv`] >> simp[]) >>
       qpat_x_assum `!a b c d e f. _ /\ check _ _ _ = _ ==> _`
         (qspecl_then [`st`, `arr`, `vs`, `st1`, `st1`, `st1`] mp_tac) >>
       asm_rewrite_tac[] >>
       simp_tac(srw_ss())[check_def, assert_def, return_def, GSYM markerTheory.Abbrev_def] >>
       strip_tac >> fs[] >>
       first_x_assum (qspec_then `env` mp_tac) >> asm_rewrite_tac[] >>
-      strip_tac >> first_x_assum drule_all >> simp[]) >>
+      strip_tac >>
+      qpat_x_assum `!rt ty' ea start result out. evaluate_type _ ty' = _ /\ _ ==> _`
+        (qspecl_then [`ret_ty`, `typ`, `env_after`, `st1`, `res`, `st'`] mp_tac) >>
+      (impl_tac >- (simp[] >> qexistsl_tac [`sty`, `stv`] >>
+        qpat_assum `env.type_defs = get_tenv cx` (fn th => rewrite_tac[GSYM th]) >>
+        simp[])) >>
+      simp[]) >>
   strip_tac >> gvs[] >>
   qpat_x_assum `!a b c d e f. _ /\ check _ _ _ = _ ==> _` kall_tac >>
   first_x_assum drule_all >> simp[]
@@ -3224,8 +3235,10 @@ Resume eval_storage_well_formed_on_mutual[For_cons]:
       BasicProvers.VAR_EQ_TAC >> first_assum ACCEPT_TAC) >>
   rename1 `read_result cx r st = (INL v,st)` >>
   qpat_assum `EVERY _ (r::vs)` (strip_assume_tac o PURE_REWRITE_RULE [EVERY_DEF]) >>
-  `value_has_type tyv v` by
+  `value_has_type stv v` by
     (drule_all vyperTypeEvalProofsTheory.iterator_result_read_typed >> simp[]) >>
+  `value_has_type tyv v` by
+    (drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >> simp[]) >>
   qpat_x_assum `!a b c d e f g h i j k l. _`
     (qspecl_then [`st`,`T`,`st`,`st`,`v`,`st`] mp_tac) >>
   asm_rewrite_tac[] >> strip_tac >>
@@ -3282,11 +3295,17 @@ Resume eval_storage_well_formed_on_mutual[For_cons]:
          fs[runtime_consistent_def] >>
          qpat_assum `eval_for _ _ _ _ NONE [_] _ = _`
            (mp_then Any mp_tac (cj 4 eval_scc_type_sound_mutual)) >>
-         disch_then (drule_all o SRULE [iterator_result_typed_def, optionTheory.OPTION_ALL_def]) >> simp[] >> fs[]) >>
+         disch_then (qspecl_then [`env`, `ret_ty`, `ty`, `env_after`] mp_tac) >>
+         (impl_tac >- (simp[iterator_result_typed_def, optionTheory.OPTION_ALL_def] >>
+           qexistsl_tac [`ty`, `tyv`] >> simp[type_widens_to_def])) >> simp[]) >>
       qpat_x_assum `!a b c d. _`
         (qspecl_then [`st`, `stp`, `stp`, `st_after`] mp_tac) >>
       asm_rewrite_tac[ignore_bind_def] >> strip_tac >>
-      gvs[] >> first_x_assum drule_all >> simp[]) >>
+      gvs[] >>
+      qpat_x_assum `!env rt ty' ea start result out. evaluate_type _ ty' = _ /\ _ ==> _`
+        (qspecl_then [`env`, `ret_ty`, `ty`, `env_after`,
+                      `st_body with scopes := TL st_body.scopes`, `res`, `st'`] mp_tac) >>
+      (impl_tac >- (simp[] >> qexistsl_tac [`sty`, `stv`] >> simp[])) >> simp[]) >>
   gvs[]
 QED
 

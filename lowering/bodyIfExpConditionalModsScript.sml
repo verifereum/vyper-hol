@@ -32,7 +32,8 @@ Theorem ifexp_arm_conditional_from_step_refs:
         (vv_own cenv cx (post_value_type cenv e) sa sm ee tv vv z \/
          (~expr_writes_ok (\_. F) e /\
           post_value_type cenv e = expr_type e /\
-          vv_detached_local cenv cx (post_value_type cenv e) ee v vv z))) /\
+          vv_detached_local cenv cx (post_value_type cenv e) ee v vv z) \/
+         vv_widened_local cenv cx e (post_value_type cenv e) ee v vv z)) /\
     ptr_vv_ok cx (post_value_type cenv e) tv vv ee G tn z /\
     (!t' op0. vv = StackValue t' op0 /\ ~is_word_type (post_value_type cenv e) ==>
       ptr_buf_ok cenv e op0 G z) /\
@@ -67,7 +68,9 @@ Theorem ifexp_arm_conditional_from_step_refs:
         ctv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
         (vv_own cenv cx t sa sb ee ctv (LocatedValue t (mk_ptr op LocMemory)) z' \/
          (~expr_writes_ok (\_. F) (IfExp t c a b) /\
-          vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z'))) /\
+          vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z') \/
+         vv_widened_local cenv cx (IfExp t c a b) t ee v
+            (LocatedValue t (mk_ptr op LocMemory)) z')) /\
       expr_store_bound cx t v op z' /\
       z'.vs_current_bb = sb.cs_current_bb /\
       z'.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -126,7 +129,9 @@ Theorem ifexp_arm_conditional_from_step_refs:
       (!v. tv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
         (vv_own cenv cx t sa sb ee tv (LocatedValue t (mk_ptr op LocMemory)) z \/
          (~expr_writes_ok (\_. F) (IfExp t c a b) /\
-          vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z))) /\
+          vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z) \/
+         vv_widened_local cenv cx (IfExp t c a b) t ee v
+            (LocatedValue t (mk_ptr op LocMemory)) z)) /\
       expr_store_bound cx t v op z /\
       z.vs_current_bb = sb.cs_current_bb /\
       z.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~z.vs_halted /\
@@ -333,7 +338,8 @@ Theorem ifexp_arm_conditional_from_step:
         (vv_own cenv cx (post_value_type cenv e) sa sm ee tv vv z \/
          (~expr_writes_ok (\_. F) e /\
           post_value_type cenv e = expr_type e /\
-          vv_detached_local cenv cx (post_value_type cenv e) ee v vv z))) /\
+          vv_detached_local cenv cx (post_value_type cenv e) ee v vv z) \/
+         vv_widened_local cenv cx e (post_value_type cenv e) ee v vv z)) /\
     ptr_vv_ok cx (post_value_type cenv e) tv vv ee G tn z /\
     (!t' op0. vv = StackValue t' op0 /\ ~is_word_type (post_value_type cenv e) ==>
       ptr_buf_ok cenv e op0 G z) /\
@@ -368,7 +374,9 @@ Theorem ifexp_arm_conditional_from_step:
         ctv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
         (vv_own cenv cx t sa sb ee ctv (LocatedValue t (mk_ptr op LocMemory)) z' \/
          (~expr_writes_ok (\_. F) (IfExp t c a b) /\
-          vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z'))) /\
+          vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z') \/
+         vv_widened_local cenv cx (IfExp t c a b) t ee v
+            (LocatedValue t (mk_ptr op LocMemory)) z')) /\
       expr_store_bound cx t v op z' /\
       z'.vs_current_bb = sb.cs_current_bb /\
       z'.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -427,7 +435,9 @@ Theorem ifexp_arm_conditional_from_step:
       (!v. tv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
         (vv_own cenv cx t sa sb ee tv (LocatedValue t (mk_ptr op LocMemory)) z \/
          (~expr_writes_ok (\_. F) (IfExp t c a b) /\
-          vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z))) /\
+          vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z) \/
+         vv_widened_local cenv cx (IfExp t c a b) t ee v
+            (LocatedValue t (mk_ptr op LocMemory)) z)) /\
       expr_store_bound cx t v op z /\
       z.vs_current_bb = sb.cs_current_bb /\
       z.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~z.vs_halted /\

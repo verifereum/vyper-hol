@@ -2770,6 +2770,11 @@ Proof
   simp[constant_expr_def, int_calls_expr_def] >>
   conj_tac >- simp[getter_context_equiv_eval_TopLevelName] >>
   conj_tac >- simp[Ntimes evaluate_def 2] >>
+  conj_tac >-
+    (rpt gen_tac >> rename1 `eval_expr cx1 (FlagMember _ key _) = _` >>
+     PairCases_on `key` >>
+     fs[getter_context_equiv_def, Ntimes evaluate_def 2, lookup_flag_mem_def,
+        get_module_code_def]) >>
   conj_tac >- (rpt strip_tac >> gvs[] >>
     `!r. read_result cx1 r = read_result cx2 r` by
       (drule getter_context_equiv_read_result >> simp[]) >>
@@ -2780,7 +2785,8 @@ Proof
        `!p. read_place cx1 p = read_place cx2 p` by
          (drule getter_context_equiv_read_place >> simp[]) >> simp[]) >>
     simp[Ntimes evaluate_def 2, switch_BoolV_def]) >>
-  conj_tac >- (rpt gen_tac >> PairCases_on `v5` >>
+  conj_tac >- (rpt gen_tac >> rename1 `eval_expr cx1 (StructLit _ key _) = _` >>
+    PairCases_on `key` >>
     rw[soundness_int_calls_named_exprs_map] >>
     `int_calls_exprs (MAP SND kes) = [] /\
      eval_exprs cx1 (MAP SND kes) = eval_exprs cx2 (MAP SND kes)` by

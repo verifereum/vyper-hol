@@ -2,7 +2,8 @@ Theory exprSimLayoutTransport
 Ancestors
   loweringPosts valueEncodingDefs
   exprSimProps vyperTypeSystem vyperValue valueEncoding vyperTypeArgFits
-  vyperTypeValues context compileEnv valueTypingMemoryProps
+  vyperTypeValues context compileEnv valueTypingMemoryProps valueEncodingProps
+  vyperTypeABI
 
 Theorem expr_val_rel_nonword_transport[local]:
   evaluate_type (get_tenv cx) src = SOME sv /\
@@ -39,6 +40,33 @@ Theorem evaluated_layout_size:
   type_memory_size sv = type_memory_size dv
 Proof
   metis_tac[]
+QED
+
+Theorem compatible_evaluated_memory_layout:
+  (!ty tv. evaluate_type tenv ty = SOME tv ==>
+     type_memory_bytes cenv ty = type_memory_size tv) ==>
+  (!src dst sv dv.
+    arg_type_fits src dst /\ same_memory_layout cenv src dst /\
+    evaluate_type tenv src = SOME sv /\ evaluate_type tenv dst = SOME dv ==>
+    evaluated_memory_layout sv = evaluated_memory_layout dv) /\
+  (!ts us tvs uvs.
+    arg_types_fit ts us /\ punnable_list cenv ts us /\
+    LIST_REL (\t tv. evaluate_type tenv t = SOME tv) ts tvs /\
+    LIST_REL (\t tv. evaluate_type tenv t = SOME tv) us uvs ==>
+    MAP evaluated_memory_layout tvs = MAP evaluated_memory_layout uvs)
+Proof
+  strip_tac >> ho_match_mp_tac arg_type_fits_ind >>
+  rw[arg_type_fits_def] >> gvs[] >>
+  gvs[same_memory_layout_def, punnable_def, evaluate_type_def, AllCaseEqs(),
+      evaluated_memory_layout_def, type_memory_size_def, listTheory.LIST_REL_CONS1] >>
+  gvs[type_memory_bytes_def, vfmConstantsTheory.word_size_def,
+      arithmeticTheory.MULT_RIGHT_CANCEL]
+  >~ [`n = m`]
+  >- (`0 < type_memory_bytes cenv dst` by
+        metis_tac[cj 1 type_memory_size_slots, arithmeticTheory.ZERO_LESS_MULT,
+                  DECIDE ``0n < 32``] >>
+      decide_tac) >>
+  metis_tac[evaluate_types_LIST_REL]
 QED
 
 Theorem compatible_base_memory:
@@ -176,4 +204,48 @@ Proof
   >- metis_tac[compatible_word_type]
   >- metis_tac[compatible_footprint]
   >> metis_tac[value_has_type_memory_wf]
+QED
+
+Theorem expr_val_at_same_layout:
+  (!ty tv. evaluate_type (get_tenv cx) ty = SOME tv ==>
+     type_memory_bytes cenv ty = type_memory_size tv) /\
+  same_memory_layout cenv src dst /\ arg_type_fits src dst /\
+  evaluate_type (get_tenv cx) src = SOME sv /\
+  evaluate_type (get_tenv cx) dst = SOME dv /\ ~is_word_type dst /\
+  value_has_type dv v /\ expr_val_at cenv cx src sa sb es v op s ==>
+  expr_val_at cenv cx dst sa sb es v op s
+Proof
+  strip_tac >>
+  `evaluated_memory_layout sv = evaluated_memory_layout dv` by
+    (qpat_assum `!ty tv. _ ==> _` (mp_tac o MATCH_MP compatible_evaluated_memory_layout) >>
+     metis_tac[]) >>
+  `type_memory_size sv = type_memory_size dv` by
+    metis_tac[evaluated_memory_layout_size] >>
+  `val_footprint sv v = val_footprint dv v` by metis_tac[compatible_footprint] >>
+  `~is_word_type src /\ val_wf dv v` by
+    metis_tac[compatible_word_type, value_has_type_memory_wf] >>
+  fs[expr_val_at_def] >>
+  first_x_assum (qspec_then `sv` mp_tac) >> simp[] >> strip_tac >>
+  qexists_tac `w` >> simp[] >> metis_tac[local_val_at_retag]
+QED
+
+Theorem expr_post_same_layout:
+  (!ty tv. evaluate_type (get_tenv cx) ty = SOME tv ==>
+     type_memory_bytes ce ty = type_memory_size tv) /\
+  same_memory_layout ce (post_value_type ce e) (expr_type out) /\
+  arg_type_fits (post_value_type ce e) (expr_type out) /\
+  evaluate_type (get_tenv cx) (post_value_type ce e) = SOME sv /\
+  evaluate_type (get_tenv cx) (expr_type out) = SOME dv /\
+  ~is_word_type (expr_type out) /\ value_has_type dv v /\
+  (~expr_has_effect out ==> ~expr_has_effect e) /\
+  post_value_type ce out = expr_type out /\
+  expr_post H ctx func ce cx e es sa sb s0 ee v op s ==>
+  expr_post H ctx func ce cx out es sa sb s0 ee v op s
+Proof
+  strip_tac >> fs[expr_post_def] >>
+  `expr_val_rel cx (expr_type out) v op s` by
+    (irule expr_val_rel_layout_transport >> goal_assum (drule_at Any) >> metis_tac[]) >>
+  `expr_val_at ce cx (expr_type out) sa sb ee v op s` by
+    (irule expr_val_at_same_layout >> goal_assum (drule_at Any) >> metis_tac[]) >>
+  simp[] >> metis_tac[]
 QED
