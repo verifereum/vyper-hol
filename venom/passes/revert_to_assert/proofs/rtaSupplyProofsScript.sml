@@ -429,13 +429,6 @@ QED
 
 (* ===== Function-level obligations ===== *)
 
-Triviality rta_outputs_blocks:
-  !bbs. FLAT (MAP (\bb. FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions)) bbs) =
-        FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs))
-Proof
-  Induct >> simp[fn_insts_blocks_def, MAP_APPEND, FLAT_APPEND]
-QED
-
 Theorem rta_transform_function_supply_ssa_form:
   !s fn. ALL_DISTINCT (fn_labels fn) /\ ssa_form fn /\ ir_supply_covers_fn s fn ==>
          ssa_form (FST (rta_transform_function_supply s fn))
@@ -443,11 +436,12 @@ Proof
   rpt strip_tac >> simp[rta_transform_function_supply_def] >>
   Cases_on `rta_transform_blocks_supply fn s fn.fn_blocks` >> simp[] >>
   fs[fn_labels_def] >> drule_all rta_transform_blocks_supply_fresh >>
-  simp[rta_outputs_blocks, rta_fresh_ext_def, ssa_form_def, fn_insts_def] >> strip_tac >>
+  simp[rta_fresh_ext_def] >> strip_tac >>
+  qspec_then `fn.fn_blocks` assume_tac fn_insts_blocks_outputs_ir_vars >>
   fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM, fn_ir_vars_def,
-     ssa_form_def, fn_insts_def] >>
-  qpat_x_assum `(_ ==> ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks _))))`
-    irule >> metis_tac[fn_insts_blocks_outputs_ir_vars]
+     ssa_form_def, fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+     MAP_FLAT, rich_listTheory.FLAT_FLAT, MAP_MAP_o, combinTheory.o_DEF] >>
+  qpat_x_assum `(_ ==> ALL_DISTINCT (FLAT (MAP _ _)))` irule >> metis_tac[]
 QED
 
 Theorem rta_transform_function_supply_wf_function:
