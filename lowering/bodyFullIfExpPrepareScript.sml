@@ -653,21 +653,34 @@ Resume ifexp_selected_arm_step_full_kept[nocopyown]:
              vyperStateTheory.raise_def, vv_at_def, vv_place_ptr_def] >>
          rename1 `read_place cx place ee` >> Cases_on `place` >>
          gvs[slot_loc_def, COND_RATOR, COND_RAND] >> metis_tac[]) >>
-      gvs[] >>
-      IF (qpat_assum `vv_own cenv cx _ sa sm ee (Value v) vv z` (K all_tac))
-        (disj1_tac >> irule ifexp_unwrap_identity_owned >>
+      qpat_x_assum `tva = Value v` SUBST_ALL_TAC >>
+      `vv_holds cenv cx t (Value v) vv ee z` by
+        (qpat_assum `post_value_type cenv e = t` (SUBST1_TAC o SYM) >>
+         first_assum ACCEPT_TAC) >>
+      qpat_assum `!w. Value v = Value w /\ _ ==> _ \/ _`
+        (qspec_then `v` mp_tac) >>
+      (impl_tac >- simp[]) >> strip_tac
+      >- (disj1_tac >> irule ifexp_unwrap_identity_owned >>
           qpat_assum `unwrap_value cenv vv sm = (op,sb)` (irule_at Any) >>
-          simp[] >> fs[] >> metis_tac[])
-        (disj2_tac >> conj_tac
-         >- (fs[vyperTypeSystemTheory.expr_writes_ok_def] >> metis_tac[]) >>
-         Cases_on `vv`
-         >- fs[vv_detached_local_def] >>
-         rename1 `LocatedValue ann p`
-         >> `~is_word_type ann` by
-           (fs[vv_holds_def] >> metis_tac[valueCopyBytesTheory.is_bytestring_word_type])
-         >> irule ifexp_unwrap_identity_detached >>
-         qpat_assum `unwrap_value cenv (LocatedValue ann p) sm = (op,sb)` (irule_at Any) >>
-         simp[vv_operand_def] >> metis_tac[])) >>
+          qexists_tac `z` >> simp[]) >>
+      disj2_tac >> conj_tac
+      >- (qpat_assum `e = a \/ e = b` mp_tac >>
+          qpat_assum `~expr_writes_ok _ e` mp_tac >>
+          POP_ASSUM_LIST (K all_tac) >>
+          simp[vyperTypeSystemTheory.expr_writes_ok_def] >> metis_tac[]) >>
+      Cases_on `vv`
+      >- (qpat_x_assum `vv_detached_local _ _ _ _ _ (StackValue _ _) z` mp_tac >>
+          simp[vv_detached_local_def]) >>
+      rename1 `LocatedValue ann p` >>
+      `~is_word_type ann` by
+        (qpat_assum `vv_holds cenv cx t (Value v) (LocatedValue ann p) ee z`
+           mp_tac >>
+         qpat_assum `~is_word_type t` mp_tac >>
+         qpat_assum `~is_bytestring_type t` mp_tac >>
+         POP_ASSUM_LIST (K all_tac) >> simp[vv_holds_def] >> metis_tac[]) >>
+      irule ifexp_unwrap_identity_detached >>
+      qpat_assum `unwrap_value cenv (LocatedValue ann p) sm = (op,sb)` (irule_at Any) >>
+      qexists_tac `z` >> simp[vv_operand_def]) >>
   disj1_tac >>
   `?ann p. vv = LocatedValue ann p /\ p.ptr_location <> LocMemory` by
     (qpat_assum `~(vv_location vv = NONE \/ vv_location vv = SOME LocMemory)` mp_tac >>
