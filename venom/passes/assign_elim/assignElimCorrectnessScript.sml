@@ -288,3 +288,210 @@ Proof
   >- fs[wf_function_def]
   >> simp[]
 QED
+
+Definition copy_prop_label_absent_def:
+  copy_prop_label_absent name copies <=>
+  Label name NOTIN FRANGE (unwrap_copies copies)
+End
+
+Triviality copy_prop_join_label_absent:
+  copy_prop_label_absent name a /\ copy_prop_label_absent name b ==>
+  copy_prop_label_absent name (copy_prop_join a b)
+Proof
+  Cases_on `a` >> Cases_on `b` >>
+  simp[copy_prop_label_absent_def, copy_prop_join_def, unwrap_copies_def,
+       copy_prop_join_raw_def, FRANGE_FLOOKUP, FLOOKUP_DRESTRICT] >>
+  metis_tac[]
+QED
+
+Triviality copy_prop_transfer_label_absent:
+  (inst.inst_opcode = ASSIGN ==> inst.inst_operands <> [Label name]) /\
+  copy_prop_label_absent name copies ==>
+  copy_prop_label_absent name (copy_prop_transfer pv inst copies)
+Proof
+  Cases_on `copies` >>
+  simp[copy_prop_label_absent_def, copy_prop_transfer_def, LET_THM,
+       unwrap_copies_def, FRANGE_FLOOKUP] >>
+  rpt strip_tac >> BasicProvers.every_case_tac >>
+  gvs[is_forwardable_assign_def, AllCaseEqs(), FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >>
+  metis_tac[]
+QED
+
+Triviality copy_prop_fold_label_absent:
+  (!i. MEM i (fn_insts fn) /\ i.inst_opcode = ASSIGN ==>
+       i.inst_operands <> [Label name]) /\
+  (!k copies. FLOOKUP st.ds_boundary k = SOME copies ==>
+              copy_prop_label_absent name copies) /\
+  df_fold_block Forward (copy_prop_transfer (phi_used_vars fn)) lbl
+    (case lookup_block lbl fn.fn_blocks of NONE => [] | SOME bb => bb.bb_instructions)
+    (df_joined_val Forward NONE copy_prop_join copy_prop_edge_transfer
+      (phi_used_vars fn) (OPTION_MAP (\l. (l, SOME FEMPTY)) (fn_entry_label fn))
+      (cfg_analyze fn) st lbl) = (last, points) ==>
+  copy_prop_label_absent name last /\
+  (!k copies. FLOOKUP points k = SOME copies ==>
+              copy_prop_label_absent name copies)
+Proof
+  strip_tac >>
+  ho_match_mp_tac (INST_TYPE [alpha |-> ``:instruction``]
+    df_fold_block_forward_invariant) >>
+  qexistsl_tac [`copy_prop_transfer (phi_used_vars fn)`, `lbl`,
+    `case lookup_block lbl fn.fn_blocks of NONE => [] | SOME bb => bb.bb_instructions`,
+    `df_joined_val Forward NONE copy_prop_join copy_prop_edge_transfer
+        (phi_used_vars fn) (OPTION_MAP (\l. (l, SOME FEMPTY)) (fn_entry_label fn))
+        (cfg_analyze fn) st lbl`] >>
+  simp[] >> conj_tac
+  >- (match_mp_tac df_joined_val_P >>
+      simp[copy_prop_edge_transfer_def] >>
+      rpt conj_tac
+      >- simp[copy_prop_label_absent_def, unwrap_copies_def]
+      >- (Cases_on `fn_entry_label fn` >>
+          simp[copy_prop_label_absent_def, unwrap_copies_def])
+      >- metis_tac[copy_prop_join_label_absent]
+      >> first_assum ACCEPT_TAC) >>
+  rpt strip_tac >> irule copy_prop_transfer_label_absent >> simp[] >>
+  Cases_on `lookup_block lbl fn.fn_blocks` >> gvs[] >>
+  metis_tac[venomInstTheory.selected_block_mem,
+    venomInstTheory.fmp_fn_insts_blocks_intro, fn_insts_def]
+QED
+
+Triviality copy_prop_process_label_absent:
+  (!i. MEM i (fn_insts fn) /\ i.inst_opcode = ASSIGN ==>
+       i.inst_operands <> [Label name]) /\
+  (!k copies. FLOOKUP st.ds_boundary k = SOME copies ==>
+              copy_prop_label_absent name copies) ==>
+  !k copies.
+    FLOOKUP
+      (df_process_block Forward NONE copy_prop_join copy_prop_transfer
+        copy_prop_edge_transfer (phi_used_vars fn)
+        (OPTION_MAP (\l. (l, SOME FEMPTY)) (fn_entry_label fn))
+        (cfg_analyze fn) fn.fn_blocks lbl st).ds_boundary k = SOME copies ==>
+    copy_prop_label_absent name copies
+Proof
+  strip_tac >>
+  simp_tac std_ss [df_process_block_def, LET_THM] >>
+  pairarg_tac >> simp[] >> IF_CASES_TAC
+  >- metis_tac[] >>
+  simp[] >>
+  sg `copy_prop_label_absent name (df_boundary NONE st lbl)`
+  >- (simp[df_boundary_def] >> CASE_TAC >>
+      fs[copy_prop_label_absent_def, unwrap_copies_def] >> res_tac) >>
+  imp_res_tac copy_prop_fold_label_absent >>
+  rw[FLOOKUP_UPDATE] >> metis_tac[copy_prop_join_label_absent]
+QED
+
+Triviality copy_prop_populate_label_absent:
+  (!i. MEM i (fn_insts fn) /\ i.inst_opcode = ASSIGN ==>
+       i.inst_operands <> [Label name]) /\
+  (!k copies. FLOOKUP st.ds_boundary k = SOME copies ==>
+              copy_prop_label_absent name copies) /\
+  (!k copies. FLOOKUP st.ds_inst k = SOME copies ==>
+              copy_prop_label_absent name copies) ==>
+  !k copies.
+    FLOOKUP (df_populate_inst Forward NONE copy_prop_join copy_prop_transfer
+      copy_prop_edge_transfer (phi_used_vars fn)
+      (OPTION_MAP (\l. (l, SOME FEMPTY)) (fn_entry_label fn)) (cfg_analyze fn)
+      fn.fn_blocks labels st).ds_inst k = SOME copies ==>
+    copy_prop_label_absent name copies
+Proof
+  simp_tac std_ss [df_populate_inst_def] >> strip_tac >>
+  qmatch_goalsub_abbrev_tac `FOLDL add_points _ _` >>
+  sg `!ls acc.
+    (!k v. FLOOKUP acc.ds_inst k = SOME v ==> copy_prop_label_absent name v) ==>
+    !k v. FLOOKUP (FOLDL add_points acc ls).ds_inst k = SOME v ==>
+          copy_prop_label_absent name v`
+  >- (Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+      first_x_assum match_mp_tac >>
+      simp_tac std_ss [Abbr `add_points`, LET_THM] >>
+      pairarg_tac >> gvs[FLOOKUP_FUNION] >>
+      imp_res_tac copy_prop_fold_label_absent >>
+      rpt strip_tac >> gvs[AllCaseEqs()] >> res_tac) >>
+  metis_tac[]
+QED
+
+Triviality copy_prop_at_label_absent:
+  (!i. MEM i (fn_insts fn) /\ i.inst_opcode = ASSIGN ==>
+       i.inst_operands <> [Label name]) ==>
+  copy_prop_label_absent name (df_at NONE (copy_prop_analyze fn) lbl idx)
+Proof
+  strip_tac >>
+  simp_tac std_ss [df_at_def, copy_prop_analyze_def, df_analyze_def,
+                   LET_THM, direction_case_def] >>
+  qmatch_goalsub_abbrev_tac `wl_iterate changed process deps wl0 start` >>
+  qabbrev_tac `P = \st:copy_lattice option df_state.
+    copy_prop_measure_inv fn st /\ st.ds_inst = FEMPTY /\
+    !k copies. FLOOKUP st.ds_boundary k = SOME copies ==>
+               copy_prop_label_absent name copies` >>
+  sg `P (SND (wl_iterate changed process deps wl0 start))`
+  >- (qspecl_then [`copy_prop_measure fn`, `copy_prop_measure_bound fn`,
+        `changed`, `process`, `deps`, `wl0`, `start`, `P`,
+        `\lbl. MEM lbl wl0`] mp_tac
+        (INST_TYPE [alpha |-> ``:copy_lattice option df_state``,
+                    beta |-> ``:string``]
+          worklistProofsTheory.wl_iterate_invariant_process_restricted) >>
+      simp[Abbr `changed`, Abbr `process`, Abbr `P`,
+           SRULE [LET_THM] df_process_changed_equiv,
+           df_process_block_inst_unchanged] >>
+      impl_tac
+      >- (rpt conj_tac
+          >- (rpt strip_tac >> irule copy_prop_measure_monotone >> fs[])
+          >- (rpt strip_tac >>
+              metis_tac[copy_prop_measure_inv_preserved, copy_prop_process_label_absent])
+          >- (qunabbrev_tac `start` >>
+              mp_tac (SPEC_ALL copy_prop_measure_inv_initial) >>
+              Cases_on `fn_entry_label fn` >> simp[])
+          >- (qunabbrev_tac `start` >> Cases_on `fn_entry_label fn` >>
+              simp[init_df_state_def])
+          >- (qunabbrev_tac `start` >> Cases_on `fn_entry_label fn` >>
+              rw[init_df_state_def, FLOOKUP_UPDATE] >>
+              imp_res_tac foldl_fempty_val >>
+              gvs[copy_prop_label_absent_def, unwrap_copies_def])
+          >- (rpt strip_tac >> irule copy_prop_measure_bounded >>
+              fs[copy_prop_measure_inv_def])
+          >- simp[EVERY_MEM]
+          >> simp[Abbr `deps`, Abbr `wl0`, cfgHelpersTheory.cfg_dfs_pre_succs_closed]) >>
+      simp[]) >>
+  fs[Abbr `P`] >>
+  CASE_TAC >- simp[copy_prop_label_absent_def, unwrap_copies_def] >>
+  sg `!k copies.
+        FLOOKUP (SND (wl_iterate changed process deps wl0 start)).ds_inst k =
+          SOME copies ==> copy_prop_label_absent name copies`
+  >- simp[] >>
+  imp_res_tac copy_prop_populate_label_absent
+QED
+
+Triviality assign_elim_inst_label_origin:
+  MEM (Label name)
+    (assign_elim_inst (phi_used_vars fn)
+      (df_at NONE (copy_prop_analyze fn) lbl idx) inst).inst_operands ==>
+  MEM (Label name) inst.inst_operands \/
+  ?i. MEM i (fn_insts fn) /\ i.inst_opcode = ASSIGN /\
+      i.inst_operands = [Label name]
+Proof
+  simp[assign_elim_inst_def, LET_THM, mk_nop_inst_def] >>
+  rpt (IF_CASES_TAC >> simp[]) >> simp[MEM_MAP, PULL_EXISTS] >>
+  rpt strip_tac >>
+  Cases_on `y` >> gvs[subst_op_map_def, AllCaseEqs()] >>
+  CCONTR_TAC >> fs[] >>
+  sg `copy_prop_label_absent name (df_at NONE (copy_prop_analyze fn) lbl idx)`
+  >- (irule copy_prop_at_label_absent >> metis_tac[]) >>
+  fs[copy_prop_label_absent_def, FRANGE_FLOOKUP] >> metis_tac[]
+QED
+
+Theorem assign_elim_function_label_origin:
+  MEM out (fn_insts (assign_elim_function fn)) /\
+  MEM (Label name) out.inst_operands ==>
+  ?inst. MEM inst (fn_insts fn) /\ MEM (Label name) inst.inst_operands
+Proof
+  simp[assign_elim_function_def, LET_THM] >> strip_tac >>
+  drule clear_nops_fn_insts_subset >>
+  gvs[fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+      passTransformTheory.analysis_function_transform_def,
+      passTransformTheory.analysis_block_transform_def,
+      passTransformTheory.function_map_transform_def, indexedListsTheory.MEM_MAPi,
+      MEM_FLAT, PULL_EXISTS, MEM_MAP] >>
+  rpt strip_tac >> gvs[] >>
+  drule assign_elim_inst_label_origin >>
+  simp[fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat,
+       MEM_FLAT, PULL_EXISTS, MEM_MAP] >>
+  metis_tac[MEM, EL_MEM]
+QED
