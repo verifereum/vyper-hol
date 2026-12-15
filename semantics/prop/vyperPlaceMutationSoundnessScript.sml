@@ -11,12 +11,6 @@ Theorem append_nonstorage_place_sound:
   runtime_consistent env cx st /\
   runtime_place_typed cx st p (ArrayTV etv (Dynamic n)) /\
   runtime_place_writable cx st p /\
-  (case p of
-   | MemoryPlace id path =>
-       ?entry fresh old. lookup_scopes id st.scopes = SOME entry /\
-         memory_eval_path entry.type path /\
-         memory_history_region entry fresh old [path]
-   | _ => T) /\
   value_has_type etv v /\ append_place cx p v st = (res,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result res
 Proof
@@ -90,12 +84,6 @@ Theorem append_place_sound:
   runtime_consistent env cx st /\
   runtime_place_typed cx st p (ArrayTV etv (Dynamic n)) /\
   runtime_place_writable cx st p /\
-  (case p of
-   | MemoryPlace id path =>
-       ?entry fresh old. lookup_scopes id st.scopes = SOME entry /\
-         memory_eval_path entry.type path /\
-         memory_history_region entry fresh old [path]
-   | _ => T) /\
   value_has_type etv v /\ append_place cx p v st = (res,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result res
 Proof
@@ -110,12 +98,6 @@ Theorem pop_place_valid_scope_trace:
   runtime_consistent env cx st /\
   runtime_place_typed cx st p (ArrayTV etv (Dynamic n)) /\
   runtime_place_writable cx st p /\
-  (case p of
-   | MemoryPlace id path =>
-       ?entry fresh old. lookup_scopes id st.scopes = SOME entry /\
-         memory_eval_path entry.type path /\
-         memory_history_region entry fresh old [path]
-   | _ => T) /\
   pop_place cx p st = (res,st') ==>
   ?events. scope_pop_trace st.scopes events st'.scopes /\
     EVERY (\ev. entry_pop_event_valid (SND ev)) events
@@ -128,7 +110,7 @@ Proof
   >- (gvs[] >> irule pop_memory_read_typed_trace >> simp[] >>
       qexistsl [`cx`,`s`,`l`,`res`] >> simp[] >>
       rpt gen_tac >> strip_tac >>
-      drule_at (Pat `read_memory_path _ _ = _`)
+      drule_at (Pat `evaluate_subscripts _ _ _ = _`)
         memory_dynamic_array_authoritative_read >>
       simp[] >> metis_tac[]) >>
   `st'.scopes = st.scopes` by metis_tac[pop_nonmemory_scopes, place_distinct] >>
@@ -172,8 +154,6 @@ Theorem pop_memory_place_no_type_error:
   state_well_typed st /\
   runtime_place_typed cx st (MemoryPlace id path) (ArrayTV etv (Dynamic n)) /\
   runtime_place_writable cx st (MemoryPlace id path) /\
-  (?entry fresh old. lookup_scopes id st.scopes = SOME entry /\
-    memory_eval_path entry.type path /\ memory_history_region entry fresh old [path]) /\
   pop_place cx (MemoryPlace id path) st = (res,st') ==>
   no_type_error_result res
 Proof
@@ -187,10 +167,10 @@ Proof
               lookup_scopes_well_typed_type] >>
   `subscripts_type entry.type path = SOME (ArrayTV etv (Dynamic n))` by
     gvs[runtime_place_typed_memory] >>
-  Cases_on `read_memory_path entry path`
-  >- (rename1 `read_memory_path entry path = INL arr` >>
+  Cases_on `evaluate_subscripts entry.type entry.value path`
+  >- (rename1 `evaluate_subscripts entry.type entry.value path = INL arr` >>
       `value_has_type (ArrayTV etv (Dynamic n)) arr` by
-        (drule_at (Pat `read_memory_path _ _ = _`)
+        (drule_at (Pat `evaluate_subscripts _ _ _ = _`)
            memory_dynamic_array_authoritative_read >> simp[] >> metis_tac[]) >>
       Cases_on `arr` >> gvs[value_has_type_def] >>
       Cases_on `a` >> gvs[value_has_type_def] >>
@@ -204,14 +184,12 @@ Proof
            type_check_def, assert_def, check_def, ignore_bind_def, lift_sum_def,
            popped_value_def, pop_element_def, return_def, raise_def] >>
       Cases_on `l = []` >> simp[return_def, raise_def, no_type_error_result_def] >>
-      Cases_on `evaluate_subscripts entry.type entry.value path` >>
-      simp[return_def, raise_def] >>
       gvs[vyperMiscTheory.sum_CASE_rator, vyperMiscTheory.option_CASE_rator,
           AllCaseEqs(), return_def, raise_def, bind_def, set_scopes_def,
           no_type_error_result_def] >>
       strip_tac >> gvs[bind_def, set_scopes_def, return_def, raise_def]) >>
-  rename1 `read_memory_path entry path = INR err` >>
-  `!msg. err <> TypeError msg` by metis_tac[read_memory_path_typed_error] >>
+  rename1 `evaluate_subscripts entry.type entry.value path = INR err` >>
+  `!msg. err <> TypeError msg` by metis_tac[evaluate_subscripts_typed_error] >>
   gvs[pop_place_def, bind_def, get_scopes_def, lift_option_type_def,
       type_check_def, assert_def, ignore_bind_def, lift_sum_def,
       return_def, raise_def, no_type_error_result_def]
@@ -243,7 +221,7 @@ Proof
   `value_has_type next.type next.value` by metis_tac[entry_pop_step_value_type] >>
   `next.type = entry.type /\ next.assignable = entry.assignable` by
     metis_tac[entry_pop_step_metadata] >>
-  `next = entry with <|value := next.value; popped := next.popped|>` by
+  `next = entry with value := next.value` by
     simp[scope_entry_component_equality] >>
   `st with scopes := pre ++ frame::rest = st` by
     simp[evaluation_state_component_equality] >>
@@ -281,9 +259,9 @@ Proof
   PairCases_on `x` >>
   Cases_on `x2.assignable` >>
   simp[type_check_def, assert_def, bind_def, ignore_bind_def, return_def, raise_def] >>
-  Cases_on `read_memory_path x2 path` >>
+  Cases_on `evaluate_subscripts x2.type x2.value path` >>
   simp[lift_sum_def, return_def, raise_def] >>
-  rename1 `read_memory_path x2 path = INL arr` >>
+  rename1 `evaluate_subscripts x2.type x2.value path = INL arr` >>
   Cases_on `arr` >> simp[return_def, raise_def] >>
   Cases_on `a` >> simp[return_def, raise_def] >>
   Cases_on `l = []` >>
@@ -292,7 +270,6 @@ Proof
   simp[return_def, raise_def] >>
   Cases_on `pop_element (ArrayV (DynArrayV l))` >>
   simp[return_def, raise_def] >>
-  Cases_on `evaluate_subscripts x2.type x2.value path` >>
   simp[vyperMiscTheory.sum_CASE_rator, vyperMiscTheory.option_CASE_rator,
        AllCaseEqs(), return_def, raise_def] >>
   rpt strip_tac >> gvs[] >>
@@ -303,8 +280,6 @@ Theorem pop_memory_place_sound:
   runtime_consistent env cx st /\
   runtime_place_typed cx st (MemoryPlace id path) (ArrayTV etv (Dynamic n)) /\
   runtime_place_writable cx st (MemoryPlace id path) /\
-  (?entry fresh old. lookup_scopes id st.scopes = SOME entry /\
-    memory_eval_path entry.type path /\ memory_history_region entry fresh old [path]) /\
   pop_place cx (MemoryPlace id path) st = (res,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result res
 Proof
@@ -322,29 +297,31 @@ QED
 
 Theorem pop_memory_place_success:
   pop_place cx (MemoryPlace id path) st = (INL pv,st') ==>
-  ?pre frame entry rest vs updated history.
+  ?pre frame entry rest vs updated.
     find_containing_scope id st.scopes = SOME (pre,frame,entry,rest) /\
-    read_memory_path entry path = INL (ArrayV (DynArrayV vs)) /\ vs <> [] /\
-    pv = PlaceR (MemoryPlace id (path ++ [ValueSubscript (IntV &(LENGTH vs - 1))])) /\
+    entry.assignable /\
+    evaluate_subscripts entry.type entry.value path = INL (ArrayV (DynArrayV vs)) /\
+    vs <> [] /\
+    assign_subscripts entry.type entry.value path
+      (Replace (ArrayV (DynArrayV (FRONT vs)))) = INL updated /\
+    pv = Value (LAST vs) /\
     st' = st with scopes := pre ++
-      (frame |+ (id,entry with <|value := updated;
-        popped := record_pop path (ArrayV (DynArrayV vs)) (LAST vs) history|>))::rest
+      (frame |+ (id,entry with value := updated))::rest
 Proof
-  simp[pop_place_def, bind_def, get_scopes_def, lift_option_type_def,
-       return_def, raise_def] >>
-  Cases_on `find_containing_scope id st.scopes` >>
-  simp[return_def, raise_def] >> PairCases_on `x` >>
+  simp[pop_place_def, bind_def, get_scopes_def, lift_option_type_def] >>
+  Cases_on `find_containing_scope id st.scopes`
+  >- simp[return_def, raise_def] >>
+  simp[return_def, raise_def] >>
+  PairCases_on `x` >>
   Cases_on `x2.assignable` >>
   simp[type_check_def, assert_def, bind_def, ignore_bind_def, return_def, raise_def] >>
-  Cases_on `read_memory_path x2 path` >>
+  Cases_on `evaluate_subscripts x2.type x2.value path` >>
   simp[lift_sum_def, return_def, raise_def] >>
-  rename1 `read_memory_path x2 path = INL arr` >>
+  rename1 `evaluate_subscripts x2.type x2.value path = INL arr` >>
   Cases_on `arr` >> simp[return_def, raise_def] >>
   Cases_on `a` >> simp[return_def, raise_def] >>
   Cases_on `l = []` >>
-  simp[check_def, assert_def, popped_value_def, pop_element_def,
-       return_def, raise_def] >>
-  Cases_on `evaluate_subscripts x2.type x2.value path` >>
+  simp[check_def, assert_def, popped_value_def, pop_element_def, return_def, raise_def] >>
   simp[vyperMiscTheory.sum_CASE_rator, vyperMiscTheory.option_CASE_rator,
        AllCaseEqs(), return_def, raise_def] >>
   rpt strip_tac >> gvs[] >>
@@ -352,67 +329,20 @@ Proof
   metis_tac[]
 QED
 
-Theorem popped_child_region:
-  subscripts_type entry.type path = SOME (ArrayTV etv (Dynamic n)) /\
-  well_formed_type_value entry.type /\
-  value_has_type (ArrayTV etv (Dynamic n)) (ArrayV (DynArrayV vs)) /\ vs <> [] ==>
-  let child = path ++ [ValueSubscript (IntV &(LENGTH vs - 1))] in
-  subscripts_type entry.type child = SOME etv /\
-  memory_history_region
-    (entry with <|value := updated;
-      popped := record_pop path (ArrayV (DynArrayV vs)) (LAST vs) history|>)
-    [(child,LAST vs)] history [child]
-Proof
-  rpt gen_tac >> strip_tac >> simp[] >>
-  `LENGTH vs - 1 < n` by (gvs[value_has_type_def] >> Cases_on `vs` >> gvs[]) >>
-  `subscripts_type entry.type
-      (path ++ [ValueSubscript (IntV &(LENGTH vs - 1))]) = SOME etv` by
-    (drule vyperPlaceResultTypingTheory.subscripts_type_append >>
-     disch_then (qspec_then `[ValueSubscript (IntV &(LENGTH vs - 1))]` mp_tac) >>
-     simp[subscripts_type_def, subscript_type_def, vyperASTTheory.bound_length_def]) >>
-  `well_formed_type_value etv` by metis_tac[subscripts_type_well_formed] >>
-  `value_has_type etv (LAST vs)` by
-    (gvs[value_has_type_def, all_have_type_EVERY] >>
-     metis_tac[EVERY_MEM, rich_listTheory.MEM_LAST_NOT_NIL]) >>
-  simp[memory_history_region_def, record_pop_def, popped_history_typed_def,
-       memory_path_covered_def, read_popped_def, evaluate_subscripts_def]
-QED
-
 Theorem pop_memory_place_result_typed:
   runtime_consistent env cx st /\
   runtime_place_typed cx st (MemoryPlace id path) (ArrayTV etv (Dynamic n)) /\
-  (?entry fresh old. lookup_scopes id st.scopes = SOME entry /\
-    memory_eval_path entry.type path /\ memory_history_region entry fresh old [path]) /\
   pop_place cx (MemoryPlace id path) st = (INL pv,st') ==>
-  ?id' path' entry' fresh' old'.
-    pv = PlaceR (MemoryPlace id' path') /\
-    runtime_place_typed cx st' (MemoryPlace id' path') etv /\
-    lookup_scopes id' st'.scopes = SOME entry' /\
-    memory_eval_path entry'.type path' /\
-    memory_history_region entry' fresh' old' [path']
+  ?v. pv = Value v /\ value_has_type etv v
 Proof
-  rpt gen_tac >> strip_tac >>
-  drule pop_memory_place_success >> strip_tac >>
-  drule find_containing_scope_structure >> strip_tac >>
+  rpt strip_tac >> drule pop_memory_place_success >> strip_tac >>
   drule find_containing_scope_lookup >> strip_tac >>
-  drule find_containing_scope_pre_none >> strip_tac >> gvs[] >>
   `state_well_typed st` by gvs[runtime_consistent_def] >>
   `value_has_type (ArrayTV etv (Dynamic n)) (ArrayV (DynArrayV vs))` by
-    (drule_at (Pat `read_memory_path _ _ = _`)
+    (drule_at (Pat `evaluate_subscripts _ _ _ = _`)
        memory_dynamic_array_authoritative_read >> simp[] >> metis_tac[]) >>
-  `subscripts_type entry.type path = SOME (ArrayTV etv (Dynamic n))` by
-    gvs[runtime_place_typed_memory] >>
-  `well_formed_type_value entry.type` by
-    metis_tac[state_well_typed_def, lookup_scopes_well_typed_type] >>
-  drule_all popped_child_region >> simp[] >> strip_tac >>
-  `lookup_scopes id (pre ++
-      (frame |+ (id,entry with <|value := updated;
-        popped := record_pop path (ArrayV (DynArrayV vs)) (LAST vs) history|>))::rest) =
-    SOME (entry with <|value := updated;
-      popped := record_pop path (ArrayV (DynArrayV vs)) (LAST vs) history|>)` by
-    (drule_all lookup_scopes_update_existing_value_at_found_scope >> simp[]) >>
-  simp[runtime_place_typed_memory, memory_eval_path_def] >>
-  metis_tac[subscripts_type_well_formed]
+  gvs[value_has_type_def, all_have_type_EVERY] >>
+  metis_tac[EVERY_MEM, rich_listTheory.MEM_LAST_NOT_NIL]
 QED
 
 Theorem pop_immutable_place_sound:
@@ -470,10 +400,6 @@ Theorem pop_place_sound:
   runtime_consistent env cx st /\
   runtime_place_typed cx st p (ArrayTV etv (Dynamic n)) /\
   runtime_place_writable cx st p /\
-  (case p of MemoryPlace id path =>
-     ?entry fresh old. lookup_scopes id st.scopes = SOME entry /\
-       memory_eval_path entry.type path /\ memory_history_region entry fresh old [path]
-   | _ => T) /\
   pop_place cx p st = (res,st') ==>
   runtime_consistent env cx st' /\ no_type_error_result res
 Proof
@@ -488,10 +414,6 @@ Theorem pop_place_result_typed:
   runtime_consistent env cx st /\
   runtime_place_typed cx st p (ArrayTV etv (Dynamic n)) /\
   runtime_place_writable cx st p /\
-  (case p of MemoryPlace id path =>
-     ?entry fresh old. lookup_scopes id st.scopes = SOME entry /\
-       memory_eval_path entry.type path /\ memory_history_region entry fresh old [path]
-   | _ => T) /\
   pop_place cx p st = (INL pv,st') ==>
   (case pv of Value v => value_has_type etv v
    | PlaceR q => runtime_place_typed cx st' q etv
@@ -501,38 +423,26 @@ Proof
   >- (simp[runtime_place_typed_storage] >> rpt gen_tac >> strip_tac >> gvs[] >>
       drule_all pop_storage_place_sound >> simp[] >> strip_tac >> gvs[])
   >- (simp[] >> rpt gen_tac >> strip_tac >>
-      drule_at (Pat `pop_place _ _ _ = _`) pop_memory_place_result_typed >>
-      disch_then (qspecl_then [`n`,`etv`,`env`] mp_tac) >>
-      simp[] >> impl_tac >- metis_tac[] >> strip_tac >> gvs[]) >>
+      drule_all pop_memory_place_result_typed >> strip_tac >> gvs[]) >>
   simp[] >> rpt gen_tac >> strip_tac >>
   drule_all pop_immutable_place_sound >> simp[] >> strip_tac >> gvs[]
 QED
 
 Theorem pop_place_result_live:
-  runtime_consistent env cx st /\
-  runtime_place_typed cx st p (ArrayTV etv (Dynamic n)) /\
-  runtime_place_writable cx st p /\
-  (case p of MemoryPlace id path =>
-     ?entry fresh old. lookup_scopes id st.scopes = SOME entry /\
-       memory_eval_path entry.type path /\ memory_history_region entry fresh old [path]
-   | _ => T) /\
   pop_place cx p st = (INL (PlaceR q),st') ==>
-  (case q of MemoryPlace id path =>
-     ?entry fresh old. lookup_scopes id st'.scopes = SOME entry /\
-       memory_eval_path entry.type path /\ memory_history_region entry fresh old [path]
-   | _ => T)
+  ?tr slot tv. q = StoragePlace tr slot tv
 Proof
   Cases_on `p`
-  >- (simp[runtime_place_typed_storage] >> rpt gen_tac >> strip_tac >> gvs[] >>
-      qpat_x_assum `pop_place _ _ _ = _` mp_tac >>
+  >- (rename1 `pop_place cx (StoragePlace tr slot tv) st = _` >>
+      Cases_on `tv` >>
       simp[pop_place_def, get_storage_backend_eq, bind_def, ignore_bind_def,
-           check_def, assert_def, return_def, raise_def] >>
-      rpt strip_tac >>
-      gvs[vyperMiscTheory.sum_CASE_rator, AllCaseEqs(), return_def, raise_def])
-  >- (simp[] >> rpt gen_tac >> strip_tac >>
-      drule_at (Pat `pop_place _ _ _ = _`) pop_memory_place_result_typed >>
-      disch_then (qspecl_then [`n`,`etv`,`env`] mp_tac) >>
-      simp[] >> impl_tac >- metis_tac[] >> strip_tac >> gvs[] >> metis_tac[]) >>
-  simp[] >> rpt gen_tac >> strip_tac >>
-  drule_all pop_immutable_place_sound >> simp[]
+           check_def, assert_def, return_def, raise_def, AllCaseEqs()] >>
+      rename1 `ArrayTV _ bnd` >> Cases_on `bnd` >>
+      simp[pop_place_def, get_storage_backend_eq, bind_def, ignore_bind_def,
+           check_def, assert_def, return_def, raise_def, AllCaseEqs()] >>
+      rpt strip_tac >> gvs[] >> metis_tac[])
+  >- (strip_tac >> drule pop_memory_place_success >> simp[]) >>
+  simp[pop_place_def, bind_def, ignore_bind_def, lift_option_type_def,
+       lift_sum_def, return_def, raise_def, AllCaseEqs()] >>
+  rpt strip_tac >> gvs[]
 QED

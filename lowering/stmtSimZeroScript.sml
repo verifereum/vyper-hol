@@ -75,7 +75,7 @@ Theorem stmt_frag_nil_full:
   !DF lo d ctx shadow_ctx PG func shadow_func cx lctx RetQ cenv ty es.
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmts_env cenv lctx ty []) (stmts_env (gas_shadow_env T cenv) lctx ty [])
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules []) (stmts_env cenv lctx ty []) (stmts_env (gas_shadow_env T cenv) lctx ty [])
       (eval_stmts cx []) es
 Proof
   rw[stmt_frag_full_def, stmts_env_def, comp_return_def] >>
@@ -104,5 +104,5 @@ Proof
     (qpat_assum `ghost_inv_at (DF H) lo d cenv cx es G0 tn0 s0` mp_tac >>
      simp_tac (srw_ss()) [ghost_inv_at_def] >>
      strip_tac >> first_assum ACCEPT_TAC) >>
-  gvs[stmt_post_def] >> qexists_tac `cenv` >> simp[]
+  gvs[stmt_post_def, ctor_immutable_kept_def]
 QED

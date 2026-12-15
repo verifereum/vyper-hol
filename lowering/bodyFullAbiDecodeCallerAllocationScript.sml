@@ -96,6 +96,9 @@ val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G'
     abi_decoder_operand_live ready.cs_next_var (FST ops) /\
     abi_decoder_operand_live ready.cs_next_var (FST (SND ops)) /\
     abi_decoder_operand_live ready.cs_next_var (SND (SND ops)) /\
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+       mem_bytes_at i 1 s.vs_memory /\
+       (i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     (!x. not_fresh_at st x ==>
       lookup_var x t = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x))``;
@@ -267,6 +270,15 @@ Resume abi_decode_caller_allocation_joint[owned]:
      pure_rewrite_tac[bodyPtrDefsTheory.ghost_inv_at_def] >> strip_tac >>
      asm_rewrite_tac[]) >>
   `lo <= d` by metis_tac[ptrDisciplineTheory.allocas_from_def] >>
+  `v.vs_memory = s.vs_memory` by
+    (drule revertReasonPrefixPtrTheory.alloca_step_data_frame >> simp[]) >>
+  `!i. i < lo ==> mem_bytes_at i 1 v.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN tn1.t_mem ==> i IN tn.t_mem)` by
+    (gen_tac >> disch_tac >> asm_rewrite_tac[] >>
+     `i < u.vs_alloca_next` by decide_tac >>
+     qspecl_then [`u`,`header_st.cs_next_id`,`outsz`,`out`,`v`,`tnh`,`i`]
+       mp_tac bodyPtrIfExpAllocKeptTheory.alloca_step_taint_below_frontier >>
+     simp[]) >>
   `not_local_ptr ce es.scopes out` by metis_tac[exprSimOperandsTheory.fresh_not_local_ptr] >>
   `!k name lb n. local_region ce es.scopes (v with vs_inst_idx := k) name lb n <=>
                  local_region ce es.scopes v name lb n` by
@@ -346,6 +358,7 @@ Resume abi_decode_caller_allocation_joint[owned]:
     (fn th => pure_rewrite_tac[th]) >>
   simp[NoAsms, blockPrefixEquivTheory.lookup_var_set_inst_idx,
        ghostPcTransportPtrTheory.eval_operand_inst_idx,
+       venomStateTheory.venom_state_accfupds,
        exprLoweringPropsTheory.stmt_state_rel_inst_idx,
        ghostPcTransportPtrTheory.ghost_inv_at_inst_idx] >>
   asm_rewrite_tac[] >>

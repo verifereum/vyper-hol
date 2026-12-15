@@ -51,7 +51,6 @@ Proof
   qexistsl [`out`,`t`,`G'`,`tn'`] >>
   gvs[] >>
   (simp[typed_copy_origin_ptr_binop_ghost_frame] >>
-   conj_tac >- (gvs[allocas_from_def, update_var_def] >> metis_tac[]) >>
    rpt strip_tac >> `p <> out` by metis_tac[] >>
    simp[typed_copy_origin_ptr_binop_ghost_frame] >>
    simp[update_var_def, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE])

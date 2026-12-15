@@ -17,17 +17,17 @@ Definition log_pop_args_def:
 End
 
 Definition log_pop_source_state_def:
-  log_pop_source_state vs popped = empty_state with scopes :=
+  log_pop_source_state vs = empty_state with scopes :=
     [FEMPTY |+ ("xs", <| assignable := T;
       type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-      value := ArrayV (DynArrayV vs); popped := popped |>)]
+      value := ArrayV (DynArrayV vs) |>)]
 End
 
 Theorem log_pop_source_arguments:
   !cx.
-    eval_exprs cx log_pop_args (log_pop_source_state [IntV 1; IntV 2] []) =
+    eval_exprs cx log_pop_args (log_pop_source_state [IntV 1; IntV 2]) =
       (INL [ArrayV (DynArrayV [IntV 1; IntV 2]); IntV 2],
-       log_pop_source_state [IntV 1] [([ValueSubscript (IntV 1)], IntV 2)])
+       log_pop_source_state [IntV 1])
 Proof
   gen_tac >> simp[log_pop_args_def, log_pop_source_state_def,
     evaluate_def, bind_def, ignore_bind_def, get_scopes_def,

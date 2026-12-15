@@ -284,6 +284,3 @@ df18737837c55352 bytes decode-guards  # functional/builtins/codegen/test_abi_dec
 e64b671d54bfc235 bytes decode-guards  # functional/builtins/codegen/test_abi_decode::test_returndata_bytestring_at_end_of_buffer
 ea9ae87e99721231 bytes decode-guards  # functional/codegen/storage_variables/test_dynamic_member_writes::test_transient_write_keeps_dead_slots[DynArray[DynArray[uint256, 2], 2]-old5-junk5-new5-expected5]
 f28546364e2a3f4b bytes decode-guards  # functional/codegen/storage_variables/test_dynamic_member_writes::test_transient_write_keeps_dead_slots[DynArray[uint256, 2][2]-old4-junk4-new4-expected4]
-b80faa595bb9f7b9 none vyper-5342  # functional/codegen/features/test_immutable::test_nested_dynarray_immutable_pop_append_complex
-ba8711660c718a96 none vyper-5342  # functional/codegen/features/test_immutable::test_nested_dynarray_immutable_append_one_word_element
-ccdc9fbbbd81708f none vyper-5342  # functional/codegen/features/test_immutable::test_nested_dynarray_immutable_pop_append

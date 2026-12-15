@@ -225,7 +225,7 @@ Theorem annassign_word_store_path:
     ?t. t = mstore (w2n w) wd s with vs_inst_idx := SUC s.vs_inst_idx /\
         stmt_state_rel H ctx func cenv cx
           (es with scopes :=
-             (sc |+ (id, <|assignable := a; type := tyv; value := v; popped := []|>)) :: rest) t /\
+             (sc |+ (id, <|assignable := a; type := tyv; value := v|>)) :: rest) t /\
         ~t.vs_halted /\ t.vs_current_bb = st'.cs_current_bb /\
         t.vs_inst_idx = LENGTH st'.cs_current_insts /\
         (!x. lookup_var x t = lookup_var x s) /\
@@ -268,7 +268,7 @@ Theorem annassign_word_store_post_path:
               vs_inst_idx := SUC s.vs_inst_idx /\
         stmt_state_rel H ctx func cenv cx
           (es1 with scopes :=
-             (sc |+ (id, <|assignable := a; type := tyv; value := v; popped := []|>)) :: rest) t /\
+             (sc |+ (id, <|assignable := a; type := tyv; value := v|>)) :: rest) t /\
         ~t.vs_halted /\ t.vs_current_bb = sf.cs_current_bb /\
         t.vs_inst_idx = LENGTH sf.cs_current_insts /\
         (!x u. not_fresh_at sa x /\ lookup_var x s0 = SOME u ==>

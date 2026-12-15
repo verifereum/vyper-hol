@@ -3,6 +3,7 @@ Theory staticAbortRoleStep
 Ancestors
   staticAbortStraight staticAbortTerminal asmOpSim stackOpAsmSim genBlockSim
   asmIR asmSem asmSymSem asmOptimizer finite_map words list rich_list pred_set arithmetic
+  staticAbortTrace
 
 Theorem straight_preserves_stack_tail[local]:
   static_abort_straight name m /\
@@ -93,7 +94,7 @@ QED
 Theorem role_terminal_dispatch[local]:
   (name = "INVALID" \/
    (name = "REVERT" /\ 2 <= LENGTH t.as_stack) \/
-   (MEM name ["SSTORE"; "TSTORE"; "LOG0"; "LOG1"; "LOG2"; "LOG3"; "LOG4"] /\
+   (static_abort_terminal_asm_opcode name /\
     t.as_call_ctx.cc_static /\ asm_op_arity name <= LENGTH t.as_stack)) ==>
   ?u. (asm_step lo otp (AsmOp name) t = AsmRevert u \/
        asm_step lo otp (AsmOp name) t = AsmFault u) /\
@@ -256,7 +257,7 @@ Theorem pending_role_step:
    | AsmPushOfst l d => IS_SOME (FLOOKUP lo l) /\ fall
    | AsmOp name =>
        (name = "INVALID" \/ (name = "REVERT" /\ 2 <= hi) \/
-        (MEM name ["SSTORE"; "TSTORE"; "LOG0"; "LOG1"; "LOG2"; "LOG3"; "LOG4"] /\
+        (static_abort_terminal_asm_opcode name /\
          cc.cc_static /\ asm_op_arity name <= hi)) \/
        (case ALOOKUP dup_table name of
           SOME n => n < hi /\ fall

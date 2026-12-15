@@ -1,5 +1,6 @@
 Theory staticAbortOptConditionalJumps
 Ancestors
+  staticAbortTrace
   staticAbortOptConditionalJumpsWalk staticAbortOptConditionalJumpsLayout
   staticAbortOptConditionalJumpsEndpoint staticAbortOptConditionalJumpsIngress
   staticAbortOptConditionalJumpsTable staticAbortOptConditionalJumpsRetained
@@ -118,7 +119,7 @@ Theorem optimize_inefficient_jumps_abort_certificate_mode:
        | AsmOp name =>
            if name="INVALID" then stop 0
            else if name="REVERT" then stop 2
-           else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+           else if static_abort_terminal_asm_opcode name
                 then cc.cc_static /\ stop (asm_op_arity name)
            else
              (case ALOOKUP dup_table name of
@@ -267,7 +268,8 @@ Resume optimize_inefficient_jumps_abort_certificate_mode[pending]:
        (?w. edge v w /\ pc w = b+2) /\ (?l i. tag v 0 = SOME(l,i))` by
     (gen_tac >> strip_tac >>
      source_dispatch `v` `pc v = b+1` `EL (b+1) p = _`
-       [EVAL ``ALOOKUP dup_table "JUMPI"``, EVAL ``ALOOKUP swap_table "JUMPI"``] >>
+       [EVAL ``static_abort_terminal_asm_opcode "JUMPI"``,
+        EVAL ``ALOOKUP dup_table "JUMPI"``, EVAL ``ALOOKUP swap_table "JUMPI"``] >>
      conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
      conj_tac >- (qpat_assum `?w. edge v w /\ pc w = _ /\ _`
                     (qx_choose_then `fall` strip_assume_tac) >>
@@ -283,7 +285,8 @@ Resume optimize_inefficient_jumps_abort_certificate_mode[pending]:
   `!v. v IN V /\ pc v = b+3 ==> (?w. edge v w) /\ (?l i. tag v 0 = SOME(l,i))` by
     (gen_tac >> strip_tac >>
      source_dispatch `v` `pc v = b+3` `EL (b+3) p = _`
-       [EVAL ``ALOOKUP dup_table "JUMP"``, EVAL ``ALOOKUP swap_table "JUMP"``] >>
+       [EVAL ``static_abort_terminal_asm_opcode "JUMP"``,
+        EVAL ``ALOOKUP dup_table "JUMP"``, EVAL ``ALOOKUP swap_table "JUMP"``] >>
      qpat_assum `?w. edge v w /\ target p pc tag v w /\ _` mp_tac >>
      qpat_assum `target = _` (fn th => simp[th]) >> metis_tac[]) >>
   `!v. v IN D ==> IS_SOME (FLOOKUP (SND (compute_label_offsets p)) c) /\
@@ -398,7 +401,7 @@ Resume optimize_inefficient_jumps_abort_certificate_mode[pending]:
     | AsmPushOfst l d => IS_SOME (FLOOKUP (SND(compute_label_offsets p)) l) /\ next (h+1)
     | AsmOp name =>
         if name="INVALID" then stop 0 else if name="REVERT" then stop 2 else
-        if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"] then
+        if static_abort_terminal_asm_opcode name then
           cc.cc_static /\ stop (asm_op_arity name) else
         (case ALOOKUP dup_table name of
            SOME n => n<h /\ next (h+1)
@@ -873,7 +876,7 @@ Theorem optimize_inefficient_jumps_abort_certificate:
        | AsmOp name =>
            if name="INVALID" then stop 0
            else if name="REVERT" then stop 2
-           else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+           else if static_abort_terminal_asm_opcode name
                 then cc.cc_static /\ stop (asm_op_arity name)
            else
              (case ALOOKUP dup_table name of

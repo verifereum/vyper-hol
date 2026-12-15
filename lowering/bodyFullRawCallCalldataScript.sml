@@ -24,7 +24,8 @@ Ancestors
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
   bodyFullPostsMods[qualified] bodySimFullMainWidenedFacts[qualified]
   bodyFullBopRestWordSource[qualified] bodySimStmtFacts[qualified]
-  typedMemoryCopy[qualified]
+  typedMemoryCopy[qualified] valueCopy[qualified]
+  vyperSubscriptOverlap vyperTypeCallGraph vyperReadOnlyEval
   gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified] gasFullGeneratedPrefix
 Libs
   monadsyntax
@@ -189,10 +190,10 @@ val calldata_call_full = REWRITE_RULE [post_value_type_def]
     `vv` |-> `if flags.rcf_max_outsize = 0 then StackValue (raw_call_return_type flags) result
       else LocatedValue (raw_call_return_type flags) (mk_ptr result LocMemory)`,
     `bs` |-> `cx.txn.calldata`, `s6` |-> `s3`, `sout` |-> `s4`, `s7` |-> `s5`]
-      raw_call_continuation_full);
+      raw_call_continuation_full_kept);
 val calldata_call_pre = fst (dest_imp (concl calldata_call_full));
 
-Theorem raw_call_calldata_word_success_to_call:
+Theorem raw_call_calldata_word_success_to_call_kept:
   expr_body_pre_mods mods cenv cx env
     (Call (raw_call_return_type flags) (RawCallCalldataTarget flags) (a::kws) NONE) es /\
   type_alloc_ok cenv (raw_call_return_type flags) /\
@@ -248,7 +249,7 @@ Theorem raw_call_calldata_word_success_to_call:
     (!H. valid_horizon cx st0 H esK.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (tg,GG,tnG) [] (OK t7,G7,tn7)) /\
-    (^calldata_call_pre)
+    (^calldata_call_pre) /\ ctor_immutable_kept lo [] cenv cx tk tnK t7 tn7
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `valid_horizon cx st0 (storage_trace_horizon esK.storage_trace)
@@ -358,7 +359,7 @@ Proof
   suspend "output_buffer"
 QED
 
-Resume raw_call_calldata_word_success_to_call[output_buffer]:
+Resume raw_call_calldata_word_success_to_call_kept[output_buffer]:
   `ci_mono s2 s4 /\ ci_mono s3 s5` by metis_tac[ci_mono_trans] >>
   `sa.cs_next_var <= s2.cs_next_var /\ sa.cs_next_var <= s3.cs_next_var /\
     sa.cs_next_var <= s4.cs_next_var /\
@@ -438,10 +439,21 @@ Resume raw_call_calldata_word_success_to_call[output_buffer]:
      rpt strip_tac >> first_x_assum drule >> simp[]) >>
   disch_then (qx_choose_then `Gout` (qx_choose_then `tnout`
     (qx_choose_then `ob` (map_every assume_tac o CONJUNCTS)))) >>
+  `ctor_immutable_kept lo [] cenv cx tk tnK tout tnout` by
+    (rewrite_tac[ctor_immutable_kept_def] >> simp[NoAsms] >>
+     rpt gen_tac >> strip_tac >> conj_tac
+     >- (qpat_assum `tout.vs_memory = tg.vs_memory` (fn eq => rewrite_tac[eq]) >>
+         qpat_assum `tg.vs_memory = tk.vs_memory` (fn eq => rewrite_tac[eq])) >>
+     gen_tac >> strip_tac >>
+     qpat_assum `!i. i IN tnout.t_mem <=> _` (qspec_then `i` mp_tac) >>
+     qpat_assum `tnG.t_mem = tnK.t_mem` (fn eq => rewrite_tac[eq]) >>
+     disch_then (drule_then (DISJ_CASES_THEN ASSUME_TAC) o fst o EQ_IMP_RULE)
+     >- first_assum ACCEPT_TAC >>
+     decide_tac) >>
   suspend "input_buffer"
 QED
 
-Resume raw_call_calldata_word_success_to_call[input_buffer]:
+Resume raw_call_calldata_word_success_to_call_kept[input_buffer]:
   `ctx_has_dalloca ctx` by
     (qpat_assum `compile_expr cenv ty (Call _ (RawCallCalldataTarget flags) _ _) sa = _`
        (mp_then (Pat `compile_expr _ _ _ _ = _`) mp_tac compile_expr_raw_call_calldata_dalloca) >>
@@ -463,6 +475,11 @@ Resume raw_call_calldata_word_success_to_call[input_buffer]:
           (ACCEPT_TAC o CONJUNCT1 o REWRITE_RULE [allocas_below_fmp_def]) >>
      qpat_assum `ghost_inv_at (DF H0) lo dframe cenv cx esK Gout tnout tout`
        (fn th => FIRST (map ACCEPT_TAC (CONJUNCTS (REWRITE_RULE [ghost_inv_at_def] th))))) >>
+  `lo <= w2n tout.vs_fmp` by
+    (qpat_assum `stmt_state_rel H0 ctx func cenv cx esK tout`
+       (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_fmp_room) >>
+     qpat_assum `ctx_has_dalloca ctx` (fn has => simp[NoAsms,fmp_room_def,has]) >>
+     strip_tac >> decide_tac) >>
   `tout.vs_call_ctx.cc_calldata = cx.txn.calldata /\
     LENGTH tout.vs_call_ctx.cc_calldata < dimword (:256)` by
     (qpat_assum `stmt_state_rel H0 ctx func cenv cx esK tout`
@@ -496,6 +513,19 @@ Resume raw_call_calldata_word_success_to_call[input_buffer]:
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choose_then `t7` (qx_choose_then `G7` (qx_choose_then `tn7`
     (qx_choose_then `p` (map_every assume_tac o CONJUNCTS))))) >>
+  `ctor_immutable_kept lo [] cenv cx tout tnout t7 tn7` by
+    (rewrite_tac[ctor_immutable_kept_def] >> simp[NoAsms] >>
+     rpt gen_tac >> strip_tac >> conj_tac
+     >- (qpat_assum `t7.vs_memory = _` (fn eq => rewrite_tac[eq]) >>
+         irule valueCopyTheory.mem_bytes_at_write_disjoint >>
+         simp[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+     gen_tac >> strip_tac >>
+     qpat_assum `tn7.t_mem = _` (fn eq =>
+       qpat_assum `i IN tn7.t_mem` (mp_tac o REWRITE_RULE [eq])) >>
+     simp[NoAsms,IN_DIFF,IN_UNION,GSPECIFICATION] >> decide_tac) >>
+  `ctor_immutable_kept lo [] cenv cx tk tnK t7 tn7` by
+    (irule (REWRITE_RULE [APPEND_NIL] (Q.INST [`as1` |-> `[]`,`as2` |-> `[]`]
+      ctor_immutable_kept_append)) >> qexistsl_tac [`tout`,`tnout`] >> simp[]) >>
   `s0.vs_alloca_next <= tout.vs_alloca_next` by decide_tac >>
   `(!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at s4 x) /\
    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at s4 x)` by
@@ -531,7 +561,7 @@ Resume raw_call_calldata_word_success_to_call[input_buffer]:
   suspend "call"
 QED
 
-Resume raw_call_calldata_word_success_to_call[call]:
+Resume raw_call_calldata_word_success_to_call_kept[call]:
   `t7.vs_alloca_next = tout.vs_alloca_next /\ t7.vs_allocas = tout.vs_allocas /\
     t7.vs_initial_fmp = tout.vs_initial_fmp` by
     (qpat_assum `_ with <|vs_vars := _; vs_inst_idx := _; vs_memory := _; vs_fmp := _|> = _`
@@ -705,7 +735,7 @@ Resume raw_call_calldata_word_success_to_call[call]:
   suspend "continuation"
 QED
 
-Resume raw_call_calldata_word_success_to_call[continuation]:
+Resume raw_call_calldata_word_success_to_call_kept[continuation]:
   qpat_assum `flags.rcf_is_delegate \/ flags.rcf_is_static ==> amount = 0`
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [DISJ_IMP_THM]) >>
   qpat_assum `~(flags.rcf_is_delegate /\ flags.rcf_is_static)`
@@ -748,13 +778,80 @@ Resume raw_call_calldata_word_success_to_call[continuation]:
   PURE_ONCE_REWRITE_TAC
     [Q.SPECL [`32`,`(flags.rcf_max_outsize + 31) DIV 32`] MULT_COMM,
      Q.SPECL [`LENGTH cx.txn.calldata`,`w2n tout.vs_fmp`] ADD_COMM] >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (disj2_tac >> disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> asm_rewrite_tac [] >>
+   disj2_tac >> disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Finalise raw_call_calldata_word_success_to_call_kept
+
+Theorem raw_call_calldata_word_success_to_call:
+  expr_body_pre_mods mods cenv cx env
+    (Call (raw_call_return_type flags) (RawCallCalldataTarget flags) (a::kws) NONE) es /\
+  type_alloc_ok cenv (raw_call_return_type flags) /\
+  flags.rcf_max_outsize < dimword (:256) /\
+  compile_expr cenv ty
+    (Call (raw_call_return_type flags) (RawCallCalldataTarget flags) (a::kws) NONE) sa = (vv,sb) /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ gas_shadow_context ctx shadow_ctx /\
+  gas_shadow_function func shadow_func /\ ctx_inst_ids_distinct ctx /\
+  MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
+  fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+  local_ptrs_reserved cenv sa /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  return_buf_frame dframe cenv sa s0 /\
+  (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0) /\
+  (case go of NONE => emit_op GAS [] s2 | SOME g => (g,s2)) = (gas,s3) /\
+  (case go of NONE => emit_op GAS [] h2 | SOME g => (g,h2)) = (gas,h3) /\
+  gas_shadow_state s2 h2 /\ fn_has_code h2 h3 shadow_func /\
+  vo = ext_call_kwarg EKValue flags.rcf_kws xs /\ go = ext_call_kwarg EKGas flags.rcf_kws xs /\
+  compile_raw_call_outbuf flags.rcf_max_outsize s3 = ((ov,op),s4) /\
+  compile_msg_data_to_memory s4 = ((dp,len),s5) /\
+  compile_raw_call_finish addr dp len gas (case vo of NONE => Lit 0w | SOME v => v)
+    (if flags.rcf_is_delegate then DelegateCall
+     else if flags.rcf_is_static then StaticCall else RegularCall)
+    flags.rcf_max_outsize flags.rcf_revert_on_failure ov op s5 = (result,sb) /\
+  ci_mono sa s2 /\ ci_mono s2 s3 /\ ci_mono s3 s4 /\ ci_mono s4 s5 /\
+  fn_has_code s2 s3 func /\ fn_has_code s3 s4 func /\ fn_has_code s4 s5 func /\
+  EVERY (safe_operand s2) (addr::xs) /\
+  (!tail. eval_exprs cx (a::kws)
+    (es with gas_obs := gas_explicit marksK s0.vs_gas_readings ++ tail) =
+      (INL vs,esK with gas_obs := tail)) /\
+  storage_trace_domain cx st0 esK.storage_trace /\
+  (!H. valid_horizon cx st0 H esK.storage_trace ==>
+    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (s0,G0,tn0) marksK (OK tk,GK,tnK)) /\
+  (!H. valid_horizon cx st0 H esK.storage_trace ==>
+    typed_args_post H ctx func cenv cx es sa s0 esK (a::kws) (addr::xs) vs tk /\
+    ghost_inv_at (DF H) lo dframe cenv cx esK GK tnK tk) /\
+  tk.vs_current_bb = s2.cs_current_bb /\ tk.vs_inst_idx = LENGTH s2.cs_current_insts /\
+  alloca_history func tk /\ s0.vs_alloca_next <= tk.vs_alloca_next /\
+  ghost_kept_at lo cenv es sa G0 tn0 s0 GK tnK /\
+  EVERY (\x. op_taint tnK x = {}) (addr::xs) /\ ~tk.vs_halted /\ esK.gas_obs = [] ==>
+  ?n tg GG tnG t7 G7 tn7 av kvs target amount gw ib ob.
+    vs = av::kvs /\ dest_AddressV av = SOME target /\
+    LENGTH kvs = LENGTH flags.rcf_kws /\ raw_call_value flags.rcf_kws kvs = SOME amount /\
+    (case go of NONE => n = 1 | SOME g => gas = g /\ n = 0) /\
+    (!H. valid_horizon cx st0 H esK.storage_trace ==>
+      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        (tk,GK,tnK) (REPLICATE n F) (OK tg,GG,tnG)) /\
+    (!H. valid_horizon cx st0 H esK.storage_trace ==>
+      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        (tg,GG,tnG) [] (OK t7,G7,tn7)) /\
+    (^calldata_call_pre)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac raw_call_calldata_word_success_to_call_kept >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then
+    [`n`,`tg`,`GG`,`tnG`,`t7`,`G7`,`tn7`,`av`,`kvs`,`target`,`amount`,`gw`,`ib`,`ob`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  qexistsl_tac [`n`,`tg`,`GG`,`tnG`,`t7`,`G7`,`tn7`,`av`,`kvs`,`target`,`amount`,`gw`,`ib`,`ob`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise raw_call_calldata_word_success_to_call
 
 Theorem raw_calldata_operand_body_pre_mods[local]:
   expr_body_pre_mods mods cenv cx env
@@ -942,6 +1039,7 @@ Proof
   disch_then (qx_choosel_then
     [`a`,`kws`,`addr`,`xs`,`vo`,`go`,`gas`,`ov`,`op`,`dp`,`len`,`result`,
      `s2`,`s3`,`s4`,`s5`,`h2`,`h3`] (strip_assume_tac)) >>
+  `cenv.ce_modules = mods` by metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   qpat_x_assum `args = a::kws` SUBST_ALL_TAC >>
   qpat_x_assum `ann = raw_call_return_type flags` SUBST_ALL_TAC >>
   qpat_x_assum `dflt = NONE` SUBST_ALL_TAC >>
@@ -971,10 +1069,12 @@ Proof
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo dframe cenv cx mid G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
-      EVERY (\x. op_taint tn x = {}) (addr::xs)) /\ ~t.vs_halted /\ mid.gas_obs = [])` >>
+      EVERY (\x. op_taint tn x = {}) (addr::xs) /\
+      ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) (a::kws)))
+        cenv cx s0 tn0 t tn) /\ ~t.vs_halted /\ mid.gas_obs = [])` >>
   qexists_tac `PK` >> reverse conj_tac
   >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-      irule_at Any lower_word_args_by_type_sim_full >>
+      irule_at Any lower_word_args_by_type_sim_full_kept >>
       qexistsl_tac [`addr::xs`,`expr_type`,`tops`,`s2`,`h2`,`shadow_sa`,
         `shadow_func`,`sa`,`mods`,`exps`,`env`,`dframe`] >>
       simp[Abbr `PK`,gas_shadow_expr_type] >>
@@ -1002,11 +1102,28 @@ Proof
        (qspec_then `H` mp_tac) >>
      impl_tac >- first_assum ACCEPT_TAC >>
      disch_then strip_assume_tac >> gvs[]) >>
-  mp_tac raw_call_calldata_word_success_to_call >>
+  mp_tac raw_call_calldata_word_success_to_call_kept >>
   impl_tac >- (asm_simp_tac std_ss [] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then
     [`n`,`tg`,`GG`,`tnG`,`t7`,`G7`,`tn7`,`av`,`kvs`,`target`,`amount`,`gw`,`ib`,`ob`]
     (map_every assume_tac o CONJUNCTS)) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules
+     (Call (raw_call_return_type flags) (RawCallCalldataTarget flags) (a::kws) NONE))
+     cenv cx s0 tn0 t7 tn7` by
+    (irule ctor_immutable_kept_accesses_mono >>
+     qexists_tac `FLAT (MAP (expr_accesses cenv.ce_modules) (a::kws))` >>
+     reverse conj_tac
+     >- (irule (REWRITE_RULE [APPEND_NIL] (Q.INST [`as2` |-> `[]`]
+           ctor_immutable_kept_append)) >> qexistsl_tac [`tk`,`tnK`] >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     POP_ASSUM_LIST (K all_tac) >>
+     `!xs e. MEM e xs ==> !acc. MEM acc (accesses_expr e) ==>
+        MEM acc (accesses_exprs xs)` by
+       (Induct >> simp[accesses_expr_def] >> metis_tac[]) >>
+     simp[expr_accesses_def,reached_functions_def,accesses_expr_def,
+          int_calls_expr_def,int_calls_exprs_FLAT_MAP,
+          MEM_nub,MAP_APPEND,FLAT_APPEND,MEM_FLAT,MEM_MAP,PULL_EXISTS] >>
+     metis_tac[]) >>
   disj1_tac >> qexists_tac `vs` >>
   conj_tac >- REFL_TAC >>
   qpat_x_assum `vs = av::kvs` SUBST_ALL_TAC >>
@@ -1028,8 +1145,16 @@ Proof
   conj_tac >- simp[] >>
   mp_tac calldata_call_full >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  simp[lowered_value_type_def,vyperASTTheory.expr_type_def,
-       AC ADD_ASSOC ADD_COMM]
+  qpat_assum `cenv.ce_modules = mods` (fn eq => PURE_REWRITE_TAC [SYM eq]) >>
+  disch_then (mp_then Any irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono) >>
+  Cases_on `flags.rcf_max_outsize = 0` >>
+  simp[lowered_value_type_def,vyperASTTheory.expr_type_def,vv_location_def,mk_ptr_def] >>
+  rpt gen_tac >> disch_then (qx_choose_then `tv` strip_assume_tac) >>
+  qexists_tac `tv` >> simp[] >>
+  irule (REWRITE_RULE [APPEND_NIL] (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
+  qexistsl_tac [`t7`,`tn7`] >>
+  qpat_assum `cenv.ce_modules = mods` (fn eq => pure_rewrite_tac[SYM eq]) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem raw_call_calldata_expr_full_ok:

@@ -17,7 +17,7 @@ Ancestors
 Libs
   monadsyntax
 
-Theorem ecrecover_buffers_full_run:
+Theorem ecrecover_buffers_full_run_kept:
 compile_alloc_buffer 128 sf = (ib,sa) /\
 emit_void MSTORE [ib.buf_operand; h] sa = ((),sb) /\
 (do dst <- emit_op ADD [ib.buf_operand; Lit 32w];
@@ -102,7 +102,8 @@ s.vs_inst_idx = LENGTH sf.cs_current_insts ==>
       aid < sk.cs_next_id ==> off+len <= s.vs_alloca_next) /\
     (!name b len. local_region cenv es0.scopes s0 name b len ==>
       b+len <= s.vs_alloca_next) ==>
-    ghost_kept_at lo cenv es0 sk G0 tn0 s0 Gf tnf)
+    ghost_kept_at lo cenv es0 sk G0 tn0 s0 Gf tnf) /\
+  ctor_immutable_kept lo [] cenv cx s tn t tnf
 
 Proof
   strip_tac >>
@@ -964,7 +965,117 @@ Proof
      mem_bytes_at off len t.vs_memory = mem_bytes_at off len s.vs_memory` by
     (qpat_assum `!aid off len. aid < sf.cs_next_id /\ FLOOKUP s.vs_allocas aid = SOME (off,len) ==> _`
        (fn memory => POP_ASSUM_LIST (K all_tac) >> assume_tac memory) >> metis_tac[]) >>
+  `ctor_immutable_kept lo [] cenv cx s tn t tn4` by
+    (simp[NoAsms,ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >> conj_tac
+     >- (qpat_assum `!b len. regions_disjoint (w2n wi) 128 b len /\
+           regions_disjoint (w2n wo) 32 b len ==>
+           mem_bytes_at b len t.vs_memory = _`
+           (qspecl_then [`off`,`type_memory_size itv`] MATCH_MP_TAC) >>
+         map_every (fn fact => qpat_assum fact mp_tac)
+           [`lo <= w2n wi`,`lo <= w2n wo`,`off + type_memory_size itv <= lo`] >>
+         POP_ASSUM_LIST kall_tac >> simp[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+     rpt strip_tac >>
+     qpat_assum `!i. i < s.vs_alloca_next /\ i IN tn4.t_mem ==> i IN tn.t_mem`
+       (qspec_then `i` MATCH_MP_TAC) >> simp[] >>
+     map_every (fn fact => qpat_assum fact mp_tac)
+       [`i < off + type_memory_size itv`,`off + type_memory_size itv <= lo`,
+        `lo <= s.vs_alloca_next`] >>
+     POP_ASSUM_LIST kall_tac >> decide_tac) >>
   qexistsl_tac [`t`,`G3`,`tn4`,`qi`,`qo`,`wi`,`wo`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
+
+Theorem ecrecover_buffers_full_run:
+compile_alloc_buffer 128 sf = (ib,sa) /\
+emit_void MSTORE [ib.buf_operand; h] sa = ((),sb) /\
+(do dst <- emit_op ADD [ib.buf_operand; Lit 32w];
+    emit_void MSTORE [dst; v] od) sb = ((),sc) /\
+(do dst <- emit_op ADD [ib.buf_operand; Lit 64w];
+    emit_void MSTORE [dst; r] od) sc = ((),sd) /\
+(do dst <- emit_op ADD [ib.buf_operand; Lit 96w];
+    emit_void MSTORE [dst; sig] od) sd = ((),sp) /\
+compile_alloc_buffer 32 sp = (ob,sm) /\
+emit_void MSTORE [ob.buf_operand; Lit 0w] sm = ((),sz) /\
+fn_has_code sf sz func /\ fn_inst_ids_distinct func /\
+local_ptrs_reserved cenv sf /\
+(ctx_has_dalloca ctx ==> allocas_below_fmp s /\
+  s.vs_alloca_next + pending_alloca_size func s <= w2n s.vs_initial_fmp) /\
+(!x n. cenv.ce_return_buf = SOME (PtrVar (Var x) n) ==>
+       not_fresh_at sf x) /\
+(!x n. cenv.ce_return_pc = SOME (PtrVar (Var x) n) ==>
+       not_fresh_at sf x) /\
+storage_trace_domain cx st0 es.storage_trace /\
+(!H. valid_horizon cx st0 H es.storage_trace ==>
+  stmt_state_rel H ctx func cenv cx es s /\
+  storage_well_formed_on cx es (FST H) /\
+  ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
+eval_operand h s = SOME wh /\ eval_operand v s = SOME wv /\
+eval_operand r s = SOME wr /\ eval_operand sig s = SOME ws /\
+EVERY (\x. op_taint tn x = {} /\ (!l. x <> Label l) /\
+  (!q. x = Var q ==> not_fresh_at sf q)) [h;v;r;sig] /\
+alloca_history func s /\ return_buf_frame d cenv sf s /\
+~s.vs_halted /\ s.vs_current_bb = sf.cs_current_bb /\
+s.vs_inst_idx = LENGTH sf.cs_current_insts ==>
+?t Gf tnf qi qo wi wo.
+  ib.buf_operand = Var qi /\ ob.buf_operand = Var qo /\
+  not_fresh_at sz qi /\ not_fresh_at sz qo /\
+  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+    (s,G,tn) [] (OK t,Gf,tnf)) /\
+  ~t.vs_halted /\ t.vs_current_bb = sz.cs_current_bb /\
+  t.vs_inst_idx = LENGTH sz.cs_current_insts /\
+  alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
+  local_ptrs_reserved cenv sz /\ return_buf_frame d cenv sz t /\
+  lookup_var qi t = SOME wi /\ lookup_var qo t = SOME wo /\
+  lo <= w2n wi /\ lo <= w2n wo /\
+  ptr_covers Gf tnf qi t 128 /\ ptr_covers Gf tnf qo t 32 /\
+  FLOOKUP t.vs_allocas sf.cs_next_id = SOME (w2n wi,128) /\
+  FLOOKUP t.vs_allocas sp.cs_next_id = SOME (w2n wo,32) /\
+  w2n wi+128 < dimword (:256) /\ w2n wo+32 < dimword (:256) /\
+  w2n wi+128 <= t.vs_alloca_next /\ w2n wo+32 <= t.vs_alloca_next /\
+  regions_disjoint (w2n wi) 128 (w2n wo) 32 /\
+  mem_bytes_at (w2n wi) 128 t.vs_memory =
+    word_to_bytes wh T ++ word_to_bytes wv T ++
+    word_to_bytes wr T ++ word_to_bytes ws T /\
+  mem_word_at (w2n wo) t.vs_memory = 0w /\
+  (!i. w2n wi <= i /\ i < w2n wi+128 ==> i NOTIN tnf.t_mem) /\
+  (!i. w2n wo <= i /\ i < w2n wo+32 ==> i NOTIN tnf.t_mem) /\
+  (!x. not_fresh_at sf x ==>
+    lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
+    op_taint tnf (Var x) = op_taint tn (Var x)) /\
+  (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
+    FLOOKUP t.vs_allocas aid = SOME entry) /\
+  (!aid off len. aid < sf.cs_next_id /\
+    FLOOKUP s.vs_allocas aid = SOME (off,len) ==>
+    mem_bytes_at off len t.vs_memory = mem_bytes_at off len s.vs_memory) /\
+  wb_frame cenv es es sf s t /\ pure_frame cenv func es sf s t /\
+  (!name b len. local_region cenv es.scopes t name b len ==>
+    regions_disjoint (w2n wo) 32 b len) /\
+  (!aid b len. aid < sf.cs_next_id /\
+    FLOOKUP t.vs_allocas aid = SOME (b,len) ==>
+    regions_disjoint (w2n wo) 32 b len) /\
+  (cenv.ce_is_ctor ==> !src_id name tv iv off.
+    (src_id = cenv.ce_module \/ IS_SOME (ALOOKUP cenv.ce_modules src_id)) /\
+    FLOOKUP cenv.ce_module_vars (src_id,name) = SOME (ImmutableLoc off) /\
+    FLOOKUP (case ALOOKUP es.immutables cx.txn.target of NONE => FEMPTY
+      | SOME imms => get_source_immutables src_id imms) name = SOME (tv,iv) ==>
+    regions_disjoint (w2n wo) 32 off (type_memory_size tv)) /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx es t /\
+    storage_well_formed_on cx es (FST H) /\
+    ghost_inv_at (DF H) lo d cenv cx es Gf tnf t) /\
+  (!es0 sk s0 G0 tn0.
+    sk.cs_next_var <= sf.cs_next_var /\
+    ghost_kept_at lo cenv es0 sk G0 tn0 s0 G tn /\
+    (!aid off len. FLOOKUP s0.vs_allocas aid = SOME (off,len) /\
+      aid < sk.cs_next_id ==> off+len <= s.vs_alloca_next) /\
+    (!name b len. local_region cenv es0.scopes s0 name b len ==>
+      b+len <= s.vs_alloca_next) ==>
+    ghost_kept_at lo cenv es0 sk G0 tn0 s0 Gf tnf)
+
+Proof
+  strip_tac >> drule_all_then
+    (qspecl_then [`explicit`,`PG`] strip_assume_tac) ecrecover_buffers_full_run_kept >>
+  qexistsl_tac [`t`,`Gf`,`tnf`,`qi`,`qo`,`wi`,`wo`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED

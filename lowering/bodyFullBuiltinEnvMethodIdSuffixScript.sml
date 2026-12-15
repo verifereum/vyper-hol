@@ -56,7 +56,8 @@ Theorem method_id_runtime_full_suffix:
         ptr_val_ok cx (post_value_type cenv (Builtin ann MethodId [e])) r op G' tn' z /\
         ptr_vv_ok cx (post_value_type cenv (Builtin ann MethodId [e])) (Value r) (if fixed then StackValue ann op else LocatedValue ann (mk_ptr op LocMemory)) mid G' tn' z /\
         (~fixed ==> ptr_buf_ok cenv (Builtin ann MethodId [e]) op G' z) /\
-        ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn')
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
+        ctor_immutable_kept lo [] cenv cx s tn z tn')
 Proof
   rpt gen_tac >> strip_tac >>
   `expr_body_pre_mods mods cenv cx env e es` by
@@ -152,6 +153,7 @@ Resume method_id_runtime_full_suffix[cut]:
     (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
       FLOOKUP hashed.vs_allocas aid = SOME entry) /\
     locals_kept cenv mid mid s hashed /\ pure_frame cenv func mid sm s hashed /\
+    ctor_immutable_kept lo [] cenv cx s tn hashed tnh /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK hashed,Gh,tnh) /\
       stmt_state_rel H ctx func cenv cx mid hashed /\
@@ -335,6 +337,8 @@ Resume method_id_runtime_full_suffix[selected_frames]:
   `ghost_kept_at lo cenv es sa G0 tn0 s0 Gs tns` by
     (irule ghost_kept_at_clean_suffix >> qexistsl [`Gh`,`tnh`] >> simp[] >>
      metis_tac[not_fresh_at_mono]) >>
+  `ctor_immutable_kept lo [] cenv cx s tn selected tns` by
+    (fs[ctor_immutable_kept_def] >> first_assum ACCEPT_TAC) >>
   `LENGTH (TAKE 4 bs) = 4` by simp[LENGTH_TAKE] >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
@@ -368,9 +372,10 @@ Resume method_id_runtime_full_suffix[fixed_output]:
   `expr_post H ctx func cenv cx (Builtin (BaseT (BytesT (Fixed 4))) MethodId [e])
     es sa sb s0 mid (BytesV (TAKE 4 bs)) op selected` by
     (drule expr_post_of_vv_post_stack >> simp[]) >>
+  `ptr_val_ok cx (BaseT (BytesT (Fixed 4))) (BytesV (TAKE 4 bs)) op Gs tns selected` by
+    (irule ptr_val_ok_word >> simp[is_word_type_def]) >>
   simp[expr_type_def,expr_store_bound_def,vv_store_bound_def,
-    is_word_type_def,ptr_vv_ok_def,read_result_def,return_def] >>
-  irule ptr_val_ok_word >> simp[is_word_type_def]
+    is_word_type_def,ptr_vv_ok_def,read_result_def,return_def]
 QED
 
 Resume method_id_runtime_full_suffix[dynamic_output]:
@@ -482,6 +487,11 @@ Resume method_id_runtime_full_suffix[dynamic_finish]:
        (qspec_then `H` mp_tac) >> (impl_tac >- simp[]) >> strip_tac >>
      metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans]) >>
   `s0.vs_alloca_next <= z.vs_alloca_next` by (gvs[] >> decide_tac) >>
+  `ctor_immutable_kept lo [] cenv cx s tn z tn'` by
+    (`ctor_immutable_kept lo [] cenv cx selected tns z tn'` by
+       (simp[ctor_immutable_kept_def] >> rpt strip_tac >>
+        first_x_assum irule >> decide_tac) >>
+     drule_all ctor_immutable_kept_append >> simp[]) >>
   simp[] >> suspend "dynamic_bounds"
 QED
 

@@ -7,9 +7,10 @@ Ancestors
   abiEncodeValuesRun abiEncodeValuesMetadata abiEncodeValuesPhases abiDecodeRanges
   abiEncoderWindowJointPhases abiEncoderWindowPhase abiEncoderWindowContract
   exprSimAbiEncodeExecFrame exprSimAbiEncodePlanMetadata allocaSiteResource
+  bodyPtrBopRepresentationFrame abiDecodeStaticProps
   exprLoweringProps entryDecodeStaticProps reasonCopySourcePtr
   fragGasOriginPtrLoop fragGasOriginPtr fragExec
-  compileEnv exprLowering context bodyPtrDefs loweringPosts loweringStateRelDefs ptrDiscipline
+  compileEnv exprLowering context bodyPtrDefs loweringPosts loweringStateRelDefs ptrDiscipline stateRelProj
   contractABI vyperABI vyperValue vyperTyping venomState venomInst
   finite_map pred_set list arithmetic pair words
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
@@ -67,6 +68,18 @@ Theorem abi_encode_saved_row_open_pure:
   fn_inst_ids_distinct func /\
   fn_has_code su en func /\
   compile_abi_encode_value_rows ce (Var dst) cursor h [(saved,ty)] su = ((),en) /\
+  (ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\
+   ~vv_holds (ce with ce_is_ctor := F) cx ty raw saved ee s ==>
+   (!op. ce.ce_imm_alloca = SOME op ==> eval_operand op u = eval_operand op s) /\
+   (!base w.
+     (case ce.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+        SOME base /\
+     eval_operand (vv_operand saved) s = SOME w ==>
+     mem_bytes_at (w2n (base + w)) (type_memory_size tv) u.vs_memory =
+       mem_bytes_at (w2n (base + w)) (type_memory_size tv) s.vs_memory /\
+     w2n w + type_memory_size tv <= lo /\
+     (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
+       val_in_memory tv v (w2n (base + w)) mem))) /\
   abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
     shared pbase capacity root dst dst_offset prefix su u Gu tu /\
   abi_encode_values_prefix_at ats avs hl (pbase+dst_offset) cursor loc slot i su u Gu tu /\
@@ -90,6 +103,9 @@ Theorem abi_encode_saved_row_open_pure:
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
       shared pbase capacity root dst dst_offset prefix en z Gz tz /\
     abi_encode_values_prefix_at ats avs hl (pbase+dst_offset) cursor loc slot (SUC i) en z Gz tz /\
+    (!j. j < lo ==> mem_bytes_at j 1 z.vs_memory =
+        mem_bytes_at j 1 u.vs_memory /\
+        (j IN tz.t_mem ==> j IN tu.t_mem)) /\
     !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -116,9 +132,10 @@ Proof
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
       qpat_assum `saved = StackValue tag src` SUBST_ALL_TAC >>
       mp_tac (Q.INST [`a` |-> `su`,`c` |-> `en`]
-        abi_encode_saved_word_row_pure) >>
+        abi_encode_saved_word_row_pure_lo_frame) >>
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      disch_then ACCEPT_TAC) >>
+      disch_then (qx_choosel_then [`z`,`Gz`,`tz`] strip_assume_tac) >>
+      qexistsl [`z`,`Gz`,`tz`] >> asm_rewrite_tac[]) >>
   Cases_on `is_dynamic at`
   >- suspend "dynamic" >>
   suspend "static"
@@ -151,9 +168,29 @@ Resume abi_encode_saved_row_open_pure[dynamic]:
     (irule abi_encode_values_prefix_arith >>
      qpat_assum `window_phase ctx func su su1 {} [] u u1` (irule_at Any) >>
      qexistsl_tac [`tu`,`Gu`] >> asm_rewrite_tac[]) >>
+  `!op. ce.ce_imm_alloca = SOME op ==> eval_operand op u1 = eval_operand op s` by
+    (qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ u1 _ _`
+       (mp_tac o cj 1 o REWRITE_RULE [abi_encode_saved_state_def]) >>
+     disch_then (qspec_then `hz` (drule_then (assume_tac o cj 1))) >>
+     drule_then (assume_tac o REWRITE_RULE [immutable_base_zero_def])
+       stmt_state_rel_immutable_base_zero >>
+     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s`
+       (qspec_then `hz` (drule_then
+         (strip_assume_tac o REWRITE_RULE [immutable_base_zero_def] o
+          MATCH_MP stmt_state_rel_immutable_base_zero))) >>
+     metis_tac[]) >>
   mp_tac (Q.INST [`su` |-> `su1`,`sb` |-> `su2`,`cursor` |-> `Var p`,
-    `u` |-> `u1`,`Gu` |-> `G1`,`tu` |-> `t1`] abi_encode_saved_restore_row_pure) >>
-  impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >> decide_tac) >>
+    `u` |-> `u1`,`Gu` |-> `G1`,`tu` |-> `t1`] abi_encode_saved_restore_row_pure_lo_frame) >>
+  impl_tac
+  >- (rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
+      >~ [`ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\ _ ==> _`]
+      >- (disch_tac >> conj_tac >- ACCEPT_TAC TRUTH >>
+          qpat_assum `u1.vs_memory = u.vs_memory` (fn th => PURE_REWRITE_TAC [th]) >>
+          qpat_assum `t1.t_mem = tu.t_mem` (fn th => PURE_REWRITE_TAC [th]) >>
+          qpat_assum `ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\ _ ==> _`
+            (fn th => qpat_assum `ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\ _`
+              (ACCEPT_TAC o cj 2 o MATCH_MP th))) >>
+      decide_tac) >>
   disch_then (qx_choosel_then [`u2`,`G2`,`t2`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
   qpat_x_assum `head_op = Var hp` SUBST_ALL_TAC >>
   qpat_x_assum `tail_op = Var tp` SUBST_ALL_TAC >>
@@ -213,7 +250,7 @@ Resume abi_encode_saved_row_open_pure[dynamic]:
     `u` |-> `u2`,`Gu` |-> `G2`,`tu` |-> `t2`,`cursor` |-> `p`,
     `head` |-> `hp`,`tail` |-> `tp`,
     `ei` |-> `type_to_abi_enc_info ce.ce_struct_fields ce ty`]
-    abi_encode_saved_store_dynamic_input_pure) >>
+    abi_encode_saved_store_dynamic_input_pure_lo_frame) >>
   `off + LENGTH (enc at av) <= capacity-dst_offset` by
     (qpat_assum `is_dynamic at ==> _` (drule_then ACCEPT_TAC)) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -230,6 +267,20 @@ Resume abi_encode_saved_row_open_pure[dynamic]:
        (INST_TYPE [alpha |-> ``:num # num``] abi_encode_saved_frames_trans)) >>
      asm_simp_tac bool_ss [arithmeticTheory.LESS_EQ_REFL]) >>
   qexistsl_tac [`z`,`Gz`,`tz`] >> asm_rewrite_tac[] >>
+  conj_tac
+  >- (gen_tac >> disch_tac >>
+      qpat_assum `!j. j < lo ==> mem_bytes_at j 1 z.vs_memory = _ /\ _`
+        (drule_then strip_assume_tac) >>
+      qpat_assum `!j. j < lo ==> mem_bytes_at j 1 u2.vs_memory = _ /\ _`
+        (drule_then strip_assume_tac) >>
+      conj_tac
+      >- (qpat_assum `mem_bytes_at j 1 z.vs_memory = _` SUBST1_TAC >>
+          qpat_assum `mem_bytes_at j 1 u2.vs_memory = _` SUBST1_TAC >>
+          qpat_assum `u1.vs_memory = u.vs_memory` (fn th => PURE_REWRITE_TAC [th]) >> REFL_TAC) >>
+      disch_tac >>
+      qpat_assum `t1.t_mem = tu.t_mem` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+      qpat_assum `j IN t2.t_mem ==> j IN t1.t_mem` irule >>
+      qpat_assum `j IN tz.t_mem ==> j IN t2.t_mem` (drule_then ACCEPT_TAC)) >>
   gen_tac >> irule gas_origin_ptr_path_trans >>
   qexistsl_tac [`G1`,`u1`,`t1`] >> asm_rewrite_tac[] >>
   irule gas_origin_ptr_path_trans >> qexistsl_tac [`G2`,`u2`,`t2`] >> asm_rewrite_tac[]
@@ -260,9 +311,29 @@ Resume abi_encode_saved_row_open_pure[static]:
     (irule abi_encode_values_prefix_arith >>
      qpat_assum `window_phase ctx func su su1 {} [] u u1` (irule_at Any) >>
      qexistsl_tac [`tu`,`Gu`] >> asm_rewrite_tac[]) >>
+  `!op. ce.ce_imm_alloca = SOME op ==> eval_operand op u1 = eval_operand op s` by
+    (qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ u1 _ _`
+       (mp_tac o cj 1 o REWRITE_RULE [abi_encode_saved_state_def]) >>
+     disch_then (qspec_then `hz` (drule_then (assume_tac o cj 1))) >>
+     drule_then (assume_tac o REWRITE_RULE [immutable_base_zero_def])
+       stmt_state_rel_immutable_base_zero >>
+     qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s`
+       (qspec_then `hz` (drule_then
+         (strip_assume_tac o REWRITE_RULE [immutable_base_zero_def] o
+          MATCH_MP stmt_state_rel_immutable_base_zero))) >>
+     metis_tac[]) >>
   mp_tac (Q.INST [`su` |-> `su1`,`sb` |-> `su2`,`u` |-> `u1`,
-    `Gu` |-> `G1`,`tu` |-> `t1`] abi_encode_saved_restore_row_pure) >>
-  impl_tac >- (rpt conj_tac >> asm_rewrite_tac[] >> decide_tac) >>
+    `Gu` |-> `G1`,`tu` |-> `t1`] abi_encode_saved_restore_row_pure_lo_frame) >>
+  impl_tac
+  >- (rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
+      >~ [`ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\ _ ==> _`]
+      >- (disch_tac >> conj_tac >- ACCEPT_TAC TRUTH >>
+          qpat_assum `u1.vs_memory = u.vs_memory` (fn th => PURE_REWRITE_TAC [th]) >>
+          qpat_assum `t1.t_mem = tu.t_mem` (fn th => PURE_REWRITE_TAC [th]) >>
+          qpat_assum `ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\ _ ==> _`
+            (fn th => qpat_assum `ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\ _`
+              (ACCEPT_TAC o cj 2 o MATCH_MP th))) >>
+      decide_tac) >>
   disch_then (qx_choosel_then [`u2`,`G2`,`t2`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
   qpat_x_assum `head_op = Var hp` SUBST_ALL_TAC >>
   `eval_operand (Var hp) u2 = SOME (n2w (pbase+dst_offset+h)) /\ ptr_covers G2 t2 hp u2 hs` by
@@ -280,7 +351,7 @@ Resume abi_encode_saved_row_open_pure[static]:
       qexistsl_tac [`first`,`last`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`a` |-> `su2`,`c` |-> `en`,
     `u` |-> `u2`,`Gu` |-> `G2`,`tu` |-> `t2`,`head` |-> `hp`]
-    abi_encode_saved_store_static_pure) >>
+    abi_encode_saved_store_static_pure_lo_frame) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   strip_tac >>
   `(pure_frame ce func ee se u u2 /\ wb_frame ce ee ee se u u2)` by
@@ -295,6 +366,20 @@ Resume abi_encode_saved_row_open_pure[static]:
        (INST_TYPE [alpha |-> ``:num # num``] abi_encode_saved_frames_trans)) >>
      asm_simp_tac bool_ss [arithmeticTheory.LESS_EQ_REFL]) >>
   qexistsl_tac [`z`,`Gz`,`tz`] >> asm_rewrite_tac[] >>
+  conj_tac
+  >- (gen_tac >> disch_tac >>
+      qpat_assum `!j. j < lo ==> mem_bytes_at j 1 z.vs_memory = _ /\ _`
+        (drule_then strip_assume_tac) >>
+      qpat_assum `!j. j < lo ==> mem_bytes_at j 1 u2.vs_memory = _ /\ _`
+        (drule_then strip_assume_tac) >>
+      conj_tac
+      >- (qpat_assum `mem_bytes_at j 1 z.vs_memory = _` SUBST1_TAC >>
+          qpat_assum `mem_bytes_at j 1 u2.vs_memory = _` SUBST1_TAC >>
+          qpat_assum `u1.vs_memory = u.vs_memory` (fn th => PURE_REWRITE_TAC [th]) >> REFL_TAC) >>
+      disch_tac >>
+      qpat_assum `t1.t_mem = tu.t_mem` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+      qpat_assum `j IN t2.t_mem ==> j IN t1.t_mem` irule >>
+      qpat_assum `j IN tz.t_mem ==> j IN t2.t_mem` (drule_then ACCEPT_TAC)) >>
   gen_tac >> irule gas_origin_ptr_path_trans >>
   qexistsl_tac [`G1`,`u1`,`t1`] >> asm_rewrite_tac[] >>
   irule gas_origin_ptr_path_trans >> qexistsl_tac [`G2`,`u2`,`t2`] >> asm_rewrite_tac[]
@@ -335,6 +420,18 @@ Theorem abi_encode_saved_row_pure:
   fn_inst_ids_distinct func /\
   fn_has_code su en func /\
   compile_abi_encode_value_rows ce (Var dst) cursor h [(saved,ty)] su = ((),en) /\
+  (ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\
+   ~vv_holds (ce with ce_is_ctor := F) cx ty raw saved ee s ==>
+   (!op. ce.ce_imm_alloca = SOME op ==> eval_operand op u = eval_operand op s) /\
+   (!base w.
+     (case ce.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+        SOME base /\
+     eval_operand (vv_operand saved) s = SOME w ==>
+     mem_bytes_at (w2n (base + w)) (type_memory_size tv) u.vs_memory =
+       mem_bytes_at (w2n (base + w)) (type_memory_size tv) s.vs_memory /\
+     w2n w + type_memory_size tv <= lo /\
+     (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
+       val_in_memory tv v (w2n (base + w)) mem))) /\
   abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
     shared pbase capacity root dst dst_offset prefix su u Gu tu /\
   abi_encode_values_prefix_at ats avs hl (pbase+dst_offset) cursor loc slot i su u Gu tu /\
@@ -360,6 +457,9 @@ Theorem abi_encode_saved_row_pure:
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
       shared pbase capacity root dst dst_offset prefix en z Gz tz /\
     abi_encode_values_prefix_at ats avs hl (pbase+dst_offset) cursor loc slot (SUC i) en z Gz tz /\
+    (!j. j < lo ==> mem_bytes_at j 1 z.vs_memory =
+        mem_bytes_at j 1 u.vs_memory /\
+        (j IN tz.t_mem ==> j IN tu.t_mem)) /\
     !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -371,145 +471,53 @@ QED
 Theorem abi_encode_saved_row =
   pureFrameLib.drop_frame abi_encode_saved_row_pure
 
-Theorem abi_encode_direct_row:
-  ty = lowered_value_type ce e /\
-  compile_expr ce (expr_type e) e si = (vv,sm) /\
-  compile_snapshot_vv ce copy (ext_call_arg_value ty vv) sm = (saved,ss) /\
-  ((?tag op0. saved = StackValue tag op0) \/
-   (?p. saved = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location = LocMemory) \/
-   (?p. saved = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location <> LocMemory /\
-        ty = expr_type e /\ saved = vv)) /\
-  local_ptrs_reserved ce si /\ sm.cs_next_var <= se.cs_next_var /\ sm.cs_next_id <= se.cs_next_id /\
-  ss.cs_next_var <= se.cs_next_var /\ ss.cs_next_id <= se.cs_next_id /\
-  local_ptrs_reserved ce se /\
-  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
-  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
-  (~is_word_type ty ==> ~is_word_type (expr_type e)) /\
-  (!l. vv_operand saved <> Label l) /\
-  read_result cx raw ee = (INL v,ee) /\
-  evaluate_type (get_tenv cx) ty = SOME tv /\ type_memory_bytes ce ty = type_memory_size tv /\
-  type_memory_size tv < 2**64 /\ value_has_type tv v /\
-  vv_holds ce cx ty raw saved ee s /\ vv_at ce cx ty si ss ee raw saved s /\
-  ptr_vv_ok cx ty raw saved ee G tn s /\ vv_store_bound cx ty ty ee raw saved s /\
-  ((case saved of StackValue tag op0 => ~is_word_type ty
-      | LocatedValue tag p => p.ptr_location = LocMemory) ==>
-    ptr_buf_ok ce e (vv_operand saved) G s) /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    stmt_state_rel H ctx func ce cx ee s /\ vv_storage_live H cx saved ee s) /\
-  (?H. valid_horizon cx st0 H ee.storage_trace) /\
-  (!H. dead_lo_ok H (DF H) lo ce cx) /\
-  (contract_inv mods exps ctx ce cx /\
-     module_body_inv mods ce.ce_module tops ce cx) /\ expr_sim_inv_mods mods ce cx env ee /\
-  storage_trace_domain cx st0 ee.storage_trace /\
-  fn_inst_ids_distinct func /\
-  fn_has_code su en func /\
-  compile_abi_encode_value_rows ce (Var dst) cursor h [(saved,ty)] su = ((),en) /\
-  extcall_direct_state ctx func ce cx st0 ee DF lo d se s G tn
-    se.cs_next_id pbase capacity root dst selector su u Gu tu /\
-  abi_encode_values_prefix_at ats avs hl (pbase+32) cursor loc slot i su u Gu tu /\
-  32 <= capacity /\
-  MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\ inst.inst_id = se.cs_next_id /\
-  inst.inst_outputs = [root] /\ not_local_ptr ce ee.scopes root /\
-  MEM cursor_inst (fn_insts func) /\ cursor_inst.inst_id = loc /\
-  cursor_inst.inst_outputs = [cursor_var] /\ not_local_ptr ce ee.scopes cursor_var /\
-  cursor_inst.inst_opcode = ALLOCA /\ se.cs_next_id < loc /\
-  sfields_tenv_consistent ce.ce_struct_fields (get_tenv cx) /\
-  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
-  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
-  i < LENGTH ats /\ LENGTH ats = LENGTH avs /\ at = EL i ats /\ av = EL i avs /\
-  at = vyper_to_abi_type (get_tenv cx) ty /\ vyper_to_abi (get_tenv cx) ty v = SOME av /\
-  abi_encoder_layout_valid at av /\ LIST_REL abi_encoder_layout_valid (TAKE i ats) (TAKE i avs) /\
-  h = LENGTH (FLAT (abi_tuple_heads hl 0 (TAKE i ats) (TAKE i avs))) /\
-  off = hl + LENGTH (FLAT (abi_tuple_tails (TAKE i ats) (TAKE i avs))) /\
-  h + abi_member_head_size at <= hl /\ off <= capacity-32 /\
-  (is_dynamic at ==> off + LENGTH (enc at av) <= capacity-32) ==>
-  ?z Gz tz.
-    extcall_direct_state ctx func ce cx st0 ee DF lo d se s G tn
-      se.cs_next_id pbase capacity root dst selector en z Gz tz /\
-    abi_encode_values_prefix_at ats avs hl (pbase+32) cursor loc slot (SUC i) en z Gz tz /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
+Theorem abi_encode_saved_row_ctor_frame:
+  immutable_base_zero ce s /\ immutable_base_zero ce u /\ value_has_type tv v /\
+  (!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+    (i IN tu.t_mem ==> i IN tn.t_mem)) /\
+  (ce.ce_is_ctor /\ vv_location saved = SOME LocCode ==>
+   !w. eval_operand (vv_operand saved) s = SOME w ==>
+     w2n w + type_memory_size tv <= lo /\
+     (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+       val_in_memory tv v (w2n w) mem)) ==>
+  (ce.ce_is_ctor /\ vv_location saved = SOME LocCode /\
+   ~vv_holds (ce with ce_is_ctor := F) cx ty raw saved ee s ==>
+   (!op. ce.ce_imm_alloca = SOME op ==> eval_operand op u = eval_operand op s) /\
+   (!base w.
+     (case ce.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) = SOME base /\
+     eval_operand (vv_operand saved) s = SOME w ==>
+     mem_bytes_at (w2n (base + w)) (type_memory_size tv) u.vs_memory =
+       mem_bytes_at (w2n (base + w)) (type_memory_size tv) s.vs_memory /\
+     w2n w + type_memory_size tv <= lo /\
+     (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
+       val_in_memory tv v (w2n (base + w)) mem)))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_assum `32 <= capacity` (fn cap =>
-    drule_then (fn len =>
-      mp_tac (SIMP_RULE bool_ss [MATCH_MP abi_encode_saved_state_extcall len,cap]
-        (Q.INST [`dst_offset` |-> `32`,`prefix` |-> `selector`,
-          `shared` |-> `se.cs_next_id`]
-          (pureFrameLib.drop_frame abi_encode_saved_row_open_pure))))
-      extcall_direct_state_selector_length) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-    disch_tac >> first_assum ACCEPT_TAC) >>
-  disch_then ACCEPT_TAC
-QED
-
-Theorem extcall_direct_row:
-  ty = lowered_value_type ce e /\
-  compile_expr ce (expr_type e) e si = (vv,sm) /\
-  compile_snapshot_vv ce copy (ext_call_arg_value ty vv) sm = (saved,ss) /\
-  ((?tag op0. saved = StackValue tag op0) \/
-   (?p. saved = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location = LocMemory) \/
-   (?p. saved = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location <> LocMemory /\
-        ty = expr_type e /\ saved = vv)) /\
-  local_ptrs_reserved ce si /\ sm.cs_next_var <= se.cs_next_var /\ sm.cs_next_id <= se.cs_next_id /\
-  ss.cs_next_var <= se.cs_next_var /\ ss.cs_next_id <= se.cs_next_id /\
-  local_ptrs_reserved ce se /\
-  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
-  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
-  (~is_word_type ty ==> ~is_word_type (expr_type e)) /\
-  (!l. vv_operand saved <> Label l) /\
-  read_result cx raw ee = (INL v,ee) /\
-  evaluate_type (get_tenv cx) ty = SOME tv /\ type_memory_bytes ce ty = type_memory_size tv /\
-  type_memory_size tv < 2**64 /\ value_has_type tv v /\
-  vv_holds ce cx ty raw saved ee s /\ vv_at ce cx ty si ss ee raw saved s /\
-  ptr_vv_ok cx ty raw saved ee G tn s /\ vv_store_bound cx ty ty ee raw saved s /\
-  ((case saved of StackValue tag op0 => ~is_word_type ty
-      | LocatedValue tag p => p.ptr_location = LocMemory) ==>
-    ptr_buf_ok ce e (vv_operand saved) G s) /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    stmt_state_rel H ctx func ce cx ee s /\ vv_storage_live H cx saved ee s) /\
-  (?H. valid_horizon cx st0 H ee.storage_trace) /\
-  (!H. dead_lo_ok H (DF H) lo ce cx) /\
-  (contract_inv mods exps ctx ce cx /\
-     module_body_inv mods ce.ce_module tops ce cx) /\ expr_sim_inv_mods mods ce cx env ee /\
-  storage_trace_domain cx st0 ee.storage_trace /\
-  fn_inst_ids_distinct func /\
-  fn_has_code su en func /\
-  compile_abi_encode_value_rows ce (Var dst) cursor h [(saved,ty)] su = ((),en) /\
-  extcall_direct_state ctx func ce cx st0 ee DF lo d se s G tn
-    se.cs_next_id pbase capacity root dst selector su u Gu tu /\
-  abi_encode_values_prefix_at ats avs hl (pbase+32) cursor loc slot i su u Gu tu /\
-  32 <= capacity /\
-  MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\ inst.inst_id = se.cs_next_id /\
-  inst.inst_outputs = [root] /\ not_local_ptr ce ee.scopes root /\
-  MEM cursor_inst (fn_insts func) /\ cursor_inst.inst_id = loc /\
-  cursor_inst.inst_outputs = [cursor_var] /\ not_local_ptr ce ee.scopes cursor_var /\
-  cursor_inst.inst_opcode = ALLOCA /\ se.cs_next_id < loc /\
-  sfields_tenv_consistent ce.ce_struct_fields (get_tenv cx) /\
-  abi_enc_plan (get_tenv cx) ty (type_to_abi_enc_info ce.ce_struct_fields ce ty) /\
-  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
-  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
-  i < LENGTH ats /\ LENGTH ats = LENGTH avs /\ at = EL i ats /\ av = EL i avs /\
-  at = vyper_to_abi_type (get_tenv cx) ty /\ vyper_to_abi (get_tenv cx) ty v = SOME av /\
-  abi_encoder_layout_valid at av /\ LIST_REL abi_encoder_layout_valid (TAKE i ats) (TAKE i avs) /\
-  h = LENGTH (FLAT (abi_tuple_heads hl 0 (TAKE i ats) (TAKE i avs))) /\
-  off = hl + LENGTH (FLAT (abi_tuple_tails (TAKE i ats) (TAKE i avs))) /\
-  h + abi_member_head_size at <= hl /\ off <= capacity-32 /\
-  (is_dynamic at ==> off + LENGTH (enc at av) <= capacity-32) ==>
-  ?z Gz tz.
-    extcall_direct_state ctx func ce cx st0 ee DF lo d se s G tn
-      se.cs_next_id pbase capacity root dst selector en z Gz tz /\
-    abi_encode_values_prefix_at ats avs hl (pbase+32) cursor loc slot (SUC i) en z Gz tz /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
-Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_assum `32 <= capacity` (fn cap =>
-    drule_then (fn len =>
-      mp_tac (SIMP_RULE bool_ss [MATCH_MP abi_encode_saved_state_extcall len,cap]
-        (Q.INST [`dst_offset` |-> `32`,`prefix` |-> `selector`,
-          `shared` |-> `se.cs_next_id`]
-          abi_encode_saved_row)))
-      extcall_direct_state_selector_length) >>
-  impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-    disch_tac >> first_assum ACCEPT_TAC) >>
-  disch_then ACCEPT_TAC
+  conj_tac
+  >- (rpt strip_tac >> fs[immutable_base_zero_def]) >>
+  qx_genl_tac [`ib`,`w`] >> strip_tac >>
+  `ib = 0w` by (Cases_on `ce.ce_imm_alloca` >> fs[immutable_base_zero_def]) >>
+  pop_assum SUBST_ALL_TAC >>
+  PURE_REWRITE_TAC [wordsTheory.WORD_ADD_0] >>
+  qpat_assum `ce.ce_is_ctor /\ vv_location saved = SOME LocCode ==> _`
+    (drule_all_then strip_assume_tac) >>
+  `!p n. p+n <= lo ==> mem_bytes_at p n u.vs_memory = mem_bytes_at p n s.vs_memory` by
+    (rpt gen_tac >> disch_tac >> irule mem_bytes_at_bytewise >> rpt strip_tac >>
+     `i < lo` by decide_tac >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`
+       (drule_then (ACCEPT_TAC o cj 1))) >>
+  conj_tac
+  >- (qpat_assum `!p n. p+n <= lo ==> _` irule >> first_assum ACCEPT_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qspecl_then [`tv`,`v`,`w2n (w:bytes32)`,`tn.t_mem`,`tu.t_mem`,`s.vs_memory`,`u.vs_memory`]
+    MATCH_MP_TAC bop_robust_representation_frame >>
+  `val_wf tv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_footprint tv v <= type_memory_size tv` by
+    (irule exprSimPropsTheory.val_footprint_le >> first_assum ACCEPT_TAC) >>
+  rpt conj_tac >> asm_rewrite_tac []
+  >- (qpat_assum `!p n. p+n <= lo ==> _` irule >> decide_tac) >>
+  rpt strip_tac >> `i < lo` by decide_tac >>
+  qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`
+    (drule_then (drule_then ACCEPT_TAC o cj 2))
 QED

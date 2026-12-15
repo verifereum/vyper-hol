@@ -11,6 +11,25 @@ Ancestors
   vyperTypeConstantFold[qualified,ignore_grammar]
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified]
   bodyInvSplit[qualified] exprSimHypsDefs[qualified]
+  exprSimSubscriptArrayOrigin[qualified] bodySimModsProps[qualified]
+
+Theorem held_array_value_not_code[local]:
+  (contract_inv mods exps ctx c cx /\
+   module_body_inv mods c.ce_module tops c cx) /\
+  well_typed_iterator env typ (Array e) /\
+  compile_expr c (expr_type e) e sa = (vv,se) /\
+  eval_expr cx e es = (INL (Value v),ee) ==>
+  vv_location vv <> SOME LocCode
+Proof
+  strip_tac >>
+  `!obj idx. copies_subscript_base c obj idx = subscript_reads_base cx obj idx` by
+    (rpt gen_tac >> drule_all_then MATCH_ACCEPT_TAC bodySimModsPropsTheory.body_inv_copies_subscript_base_mods) >>
+  drule_then assume_tac exprSimSubscriptArrayOriginTheory.write_free_code_expr_not_value >>
+  fs[vyperTypeSystemTheory.well_typed_iterator_def] >>
+  qpat_assum `!e ty sa s v t. _ ==> eval_expr _ _ _ <> _`
+    (qspecl_then [`e`,`expr_type e`,`sa`,`es`,`v`,`ee`] mp_tac) >>
+  simp[]
+QED
 
 Theorem compile_for_storage_subplace_array_frag_full:
   !cx id typ e n body DF lo d PG tops bindings ctx shadow_ctx func
@@ -60,7 +79,7 @@ Theorem compile_for_storage_subplace_array_frag_full:
            lookup_var_slot_from_layout cx tr src name = SOME slot))) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (For id typ (Array e) n body))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [For id typ (Array e) n body]) (stmt_env cenv lctx ret_ty (For id typ (Array e) n body))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n body)))
       (eval_stmt cx (For id typ (Array e) n body)) es
 Proof
@@ -79,13 +98,18 @@ Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `obs = gas_explicit marks s0.vs_gas_readings` >>
   drule_all_then strip_assume_tac for_held_array_reached_eval >>
+  `!v. rv = Value v ==> vv_location vv <> SOME LocCode` by
+    (gen_tac >> disch_tac >>
+     qpat_x_assum `rv = Value v` SUBST_ALL_TAC >>
+     drule_then (assume_tac o cj 3) type_stmt_for_projection >>
+     drule_all_then MATCH_ACCEPT_TAC held_array_value_not_code) >>
   `bound_length bd <= n` by simp[] >>
   `!H. valid_horizon cx st0 H es.storage_trace ==> storage_well_formed_on cx es (FST H)` by
     (gen_tac >> disch_tac >>
      qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
        (drule_then (ACCEPT_TAC o CONJUNCT1 o CONJUNCT2))) >>
   mp_tac (Q.INST [`c` |-> `cenv`, `Gu` |-> `G`, `tu` |-> `tn`]
-    (SPEC_ALL for_held_storage_turn)) >>
+    (SPEC_ALL for_held_storage_turn_kept)) >>
   impl_tac >-
     (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
      rpt gen_tac >> strip_tac >>
@@ -109,22 +133,23 @@ Resume compile_for_storage_subplace_array_frag_full[snapshot]:
     qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
       (assume_tac o SIMP_RULE (srw_ss()) [th]) >>
     simp[NoAsms,th]) >>
-  irule for_array_snapshot_continue_full >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >- (qexists_tac `obs` >> first_assum ACCEPT_TAC) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
+  `!av. read_result cx rv em = (INL (ArrayV av),em) ==>
+     for_nonslot_code_frame mods cenv cx env ctx func id e loop_body
+       (case vv_location vv of NONE => LocMemory | SOME l => l) rv vv av em u` by
+    (rpt strip_tac >>
+     qpat_assum `!v. rv = Value v ==> _` (drule_then assume_tac) >>
+     drule_all_then MATCH_ACCEPT_TAC held_copied_array_code_frame) >>
+  `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0` by
     (gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >- (disj1_tac >> qexists_tac `av` >> first_assum ACCEPT_TAC) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexistsl [`bd`,`bindings`,`env`,`env'`,`exps`,`mods`,`ret_ty`,`se`,`sha`,`shadow_func`,
-            `shb`,`she`,`tops`,`typ`,`vv`] >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >- (rpt strip_tac >> drule_all_then MATCH_ACCEPT_TAC held_copied_array_code_frame) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  mp_tac (Q.INST [`c` |-> `cenv`,`Gu` |-> `G`,`tu` |-> `tn`]
+    (SPEC_ALL for_array_snapshot_continue_full_kept)) >>
+  (impl_tac >-
+    ((rpt conj_tac >>> SELECT_LT (first_assum ACCEPT_TAC))
+     >~ [`(?av. rv = Value (ArrayV av)) \/ _`] >-
+       (disj1_tac >> qexists `av` >> first_assum ACCEPT_TAC))) >>
+  disch_then ACCEPT_TAC
 QED
 
 Finalise compile_for_storage_subplace_array_frag_full
@@ -182,7 +207,7 @@ Proof
     fs[immutable_lookup_cell] >>
   conj_tac >- drule_all_then ACCEPT_TAC immutable_lookup_read_path >>
   simp[] >>
-  irule selected_immutable_value_holds_mods >>
+  irule selected_immutable_value_holds_mods_kept >>
   goal_assum (drule_at (Pat `vv_place_ptr _ _ _ _ _ _`)) >>
   qexistsl [`env`,`mods`,`tv`,`new_root`,`ArrayTV tyv bd`] >> simp[]
 QED
@@ -229,7 +254,7 @@ Theorem compile_for_immutable_subplace_array_frag_full:
        ALOOKUP mods src = SOME ts /\ is_immutable_decl name ts) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (For id typ (Array e) n body))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [For id typ (Array e) n body]) (stmt_env cenv lctx ret_ty (For id typ (Array e) n body))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n body)))
       (eval_stmt cx (For id typ (Array e) n body)) es
 Proof
@@ -246,6 +271,11 @@ Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `obs = gas_explicit marks s0.vs_gas_readings` >>
   drule_all_then strip_assume_tac for_held_array_reached_eval >>
+  `!v. rv = Value v ==> vv_location vv <> SOME LocCode` by
+    (gen_tac >> disch_tac >>
+     qpat_x_assum `rv = Value v` SUBST_ALL_TAC >>
+     drule_then (assume_tac o cj 3) type_stmt_for_projection >>
+     drule_all_then MATCH_ACCEPT_TAC held_array_value_not_code) >>
   `bound_length bd <= n` by simp[] >>
   `post_value_type cenv e = ArrayT typ bd` by (drule iterator_place_post_type >> simp[]) >>
   drule_at_then (Pat `eval_expr cx e _ = _`) drule_all for_held_immutable_capture >>
@@ -261,7 +291,9 @@ Proof
        (DISJ_CASES_THEN2 (qx_choose_then `captured` assume_tac)
           (qx_choosel_then [`path`,`attrs`,`rest`,`rt`,`root`,`av0`,`pav`]
             (map_every assume_tac o CONJUNCTS)))
-     >- (rpt strip_tac >> drule_all_then MATCH_ACCEPT_TAC held_copied_array_code_frame) >>
+     >- (rpt strip_tac >>
+         qpat_assum `!v. rv = Value v ==> _` (drule_then assume_tac) >>
+         drule_all_then MATCH_ACCEPT_TAC held_copied_array_code_frame) >>
      `ALOOKUP cx.sources cx.txn.target = SOME mods` by fs[bodyInvSplitTheory.contract_inv_def] >>
      drule_then strip_assume_tac type_stmt_for_projection >>
      qpat_x_assum `rv = PlaceR _` SUBST_ALL_TAC >>
@@ -273,22 +305,14 @@ Proof
     qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
       (assume_tac o SIMP_RULE (srw_ss()) [th]) >>
     simp[NoAsms,th]) >>
-  irule for_array_snapshot_continue_full >>
-  suspend "snapshot"
-QED
-
-Resume compile_for_immutable_subplace_array_frag_full[snapshot]:
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >- (qexists_tac `obs` >> first_assum ACCEPT_TAC) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
+  `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0` by
     (gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
+     qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> stmt_state_rel H _ _ _ _ _ _ /\ _`
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  qexistsl [`bd`,`bindings`,`env`,`env'`,`exps`,`mods`,`ret_ty`,`se`,`sha`,
-            `shadow_func`,`shb`,`she`,`tops`,`typ`,`vv`] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  mp_tac (Q.INST [`c` |-> `cenv`,`Gu` |-> `G`,`tu` |-> `tn`]
+    (SPEC_ALL for_array_snapshot_continue_full_kept)) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then ACCEPT_TAC
 QED
 
 Finalise compile_for_immutable_subplace_array_frag_full

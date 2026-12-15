@@ -25,23 +25,6 @@ Proof
   simp[Once evaluate_type_def, evaluate_types_OPT_MMAP]
 QED
 
-Theorem tuple_no_popped_cell[local]:
-  popped_keys_indexed ee.scopes /\ env.type_defs = get_tenv cx /\
-  evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
-  eval_result_typed (env,cx,ee) raw (Type (TupleT tys)) ==>
-  ~popped_at_elem raw k ee
-Proof
-  strip_tac >> Cases_on `raw` >> gvs[popped_at_elem_def] >>
-  rename1 `PlaceR p` >> Cases_on `p` >> gvs[popped_at_elem_def] >>
-  gvs[eval_result_typed_def, runtime_place_typed_memory] >>
-  rename1 `subscripts_type entry.type path = SOME (TupleTV tvs)` >>
-  drule_all_then mp_tac lookup_scopes_popped_keys_indexed >>
-  simp[EVERY_MEM, MEM_MAP] >> strip_tac >> rpt strip_tac >>
-  qpat_x_assum `!key. _ ==> _` (qspec_then `path ++ [ValueSubscript (IntV (&k))]` mp_tac) >>
-  (impl_tac >- (goal_assum (drule_at (Pat `MEM _ _`)) >> simp[])) >>
-  simp[APPEND_11_LENGTH]
-QED
-
 Theorem tuple_linked_typed_eval[local]:
   expr_sim_inv_mods mods cenv cx env es /\ well_typed_expr env e /\
   call_evaluation_safe cx (int_calls_expr e) /\ eval_expr cx e es = (res,ee) ==>
@@ -86,10 +69,6 @@ Proof
   drule_then assume_tac expr_body_pre_mods_call_evaluation_safe >>
   `eval_result_typed (env,cx,ee) btv (Type (TupleT tys))` by
     (drule_all_then strip_assume_tac tuple_linked_typed_eval >> gvs[]) >>
-  `~popped_at_elem btv k ee` by
-    (irule tuple_no_popped_cell >> conj_tac
-     >- fs[expr_sim_inv_mods_def] >>
-     qexistsl_tac [`cx`,`env`,`tvs`,`tys`] >> simp[]) >>
   Cases_on `select_result cx (TupleT tys) btv (ValueSubscript (IntV (&k))) ee` >>
   rename1 `select_result _ _ _ _ _ = (res,ef)` >>
   `eval_expr cx (Subscript (EL k tys) obj (Literal ity (IntL (&k))))

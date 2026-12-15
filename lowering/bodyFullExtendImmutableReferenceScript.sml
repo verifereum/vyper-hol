@@ -18,7 +18,7 @@ Ancestors
   vyperTypeInvariants vyperTypeSystem gasShadow bodyFullShared stmtLoweringMono
   fragExec targetPlaceSimCases bodyFullPreds bodyFullPostsMods bodySimFull
   bodyFullTargetImmutableWrite bodyFullSubscriptLiveImmSelect gasExemptCertMods
-  targetSubscriptSplit bodySimStmtFacts exprSimWordArgs wordArgsPtr
+  targetSubscriptSplit bodySimStmtFacts exprSimWordArgs wordArgsPtr vyperSubscriptOverlap
 
 Triviality immutable_reference_compile_project:
   compile_target_reference compile_expr cenv bt sa = ((r,ir),sb) ==>
@@ -211,7 +211,9 @@ Triviality immutable_reference_attribute_step:
                FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
                  | SOME imms => get_source_immutables src imms) id = SOME (itv,iv) ==>
                fixed_shape_path itv path) /\
-            ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+            ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+        ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt))
+          cenv cx s0 tn0 t tn)
         (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
           (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))) /\
   type_place_target env (AttributeTarget bt fld) = SOME (Type ty) /\
@@ -239,7 +241,9 @@ Triviality immutable_reference_attribute_step:
            FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
              | SOME imms => get_source_immutables src imms) id = SOME (itv,iv) ==>
            fixed_shape_path itv path) /\
-        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+        ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (AttributeTarget bt fld)))
+          cenv cx s0 tn0 t tn)
     (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
       (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
 Proof
@@ -355,6 +359,12 @@ Resume immutable_reference_attribute_step[add]:
   gen_tac >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
       gas_origin_ptr_path _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
+  `ctor_immutable_kept lo
+     (expr_accesses cenv.ce_modules (target_to_expr (AttributeTarget bt fld)))
+     cenv cx s0 tn0 u tn'` by
+    (fs[ctor_immutable_kept_def, target_to_expr_def, expr_accesses_def,
+       accesses_expr_def, reached_functions_def, vyperTypeCallGraphTheory.int_calls_expr_def] >>
+    first_assum ACCEPT_TAC) >>
   simp[] >> qexists_tac `tags` >> simp[] >>
   conj_tac
   >- (irule LIST_REL_mono >> qexists_tac `C sm G1 tn1 t` >> simp[] >>
@@ -584,7 +594,9 @@ Triviality immutable_reference_subscript_step:
                FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
                  | SOME imms => get_source_immutables src imms) id = SOME (itv,iv) ==>
                fixed_shape_path itv path) /\
-            ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+            ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+        ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt))
+          cenv cx s0 tn0 t tn)
         (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
           (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))) /\
   type_place_target env (SubscriptTarget bt e) = SOME (Type ty) /\
@@ -612,7 +624,9 @@ Triviality immutable_reference_subscript_step:
            FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
              | SOME imms => get_source_immutables src imms) id = SOME (itv,iv) ==>
            fixed_shape_path itv path) /\
-        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+        ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
+          cenv cx s0 tn0 t tn)
     (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
       (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
 Proof
@@ -997,7 +1011,8 @@ Resume immutable_reference_subscript_step[tail_sim]:
        ghost_inv_at (DF H) lo d cenv cx fin J tj u /\
        target_ptr_ok cenv (PlaceR (ImmutablePlace src id (path ++ [sub])))
          (dst,SOME LocCode,SOME (ValPT et)) J tj u /\
-       op_prov J dst = NONE /\ ghost_kept_at lo cenv mid2 sn G2 tn2 t2 J tj` >>
+       op_prov J dst = NONE /\ ghost_kept_at lo cenv mid2 sn G2 tn2 t2 J tj /\
+       u.vs_memory = t2.vs_memory /\ tj.t_mem = tn2.t_mem` >>
   qabbrev_tac `selR = \(H:(bool # bytes32 # type_value) list # num list) (res:place + exception) fin
        (gt:(string |-> num # num) # taint) r. expr_exit res r /\ halt_exit H cx fin res r /\
        (ctx_has_dalloca ctx ==> !q. r = Halt q ==> allocas_below_fmp q)` >>
@@ -1150,6 +1165,27 @@ Resume immutable_reference_subscript_step[endpoint_frame]:
     (irule immutable_reference_post_reframe >>
      qpat_assum `imm_target_post H ctx func cenv cx mid2 sn sb t2 _ _ _ _ _ _ u` (irule_at Any) >>
      first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
+     cenv cx s0 tn0 u tj` by
+    (qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt))
+                   cenv cx s0 tn0 t1 tn1` (fn left =>
+       qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e)
+                     cenv cx t1 tn1 t2 tn2` (fn right =>
+         assume_tac (MATCH_MP ctor_immutable_kept_append (CONJ left right)))) >>
+     irule ctor_immutable_kept_accesses_mono >>
+     qexists_tac `expr_accesses cenv.ce_modules (target_to_expr bt) ++
+       expr_accesses cenv.ce_modules e` >> conj_tac
+     >~ [`ctor_immutable_kept _ _ _ _ _ _ _ _ (* g *)`]
+     >- (qpat_assum `u.vs_memory = t2.vs_memory` (fn mem =>
+           qpat_assum `tj.t_mem = tn2.t_mem` (fn taint =>
+             simp_tac bool_ss [ctor_immutable_kept_def,mem,taint])) >>
+         qpat_assum `ctor_immutable_kept lo (_ ++ _) cenv cx s0 tn0 t2 tn2`
+           (ACCEPT_TAC o REWRITE_RULE [ctor_immutable_kept_def])) >>
+     POP_ASSUM_LIST kall_tac >>
+     simp[target_to_expr_def, expr_accesses_def, accesses_expr_def,
+          reached_functions_def, vyperTypeCallGraphTheory.int_calls_expr_def,
+          MAP_APPEND, FLAT_APPEND, MEM_APPEND, MEM_FLAT, MEM_MAP] >>
+     metis_tac[]) >>
   `s0.vs_alloca_next <= u.vs_alloca_next` by decide_tac >>
   qexists_tac `tags ++ [last_tag]` >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -1164,7 +1200,7 @@ Resume immutable_reference_subscript_step[endpoint_frame]:
 QED
 
 Resume immutable_reference_subscript_step[fixed_shape]:
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
+  reverse conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
   qx_genl_tac [`rootv`,`rootval`] >> strip_tac >>
   `rootv = itv` by
     (qpat_x_assum `FLOOKUP _ id = SOME (rootv,rootval)` mp_tac >>
@@ -1284,11 +1320,16 @@ Resume immutable_reference_subscript_step[tuple_finish]:
                          `mid1 with gas_obs := []`,`mid1 with gas_obs := []`] >>
          qpat_assum `!gs. extend_place cx _ _ _ = _` (qspec_then `[]` ACCEPT_TAC)) >>
      first_assum ACCEPT_TAC) >>
-  simp[] >> rpt strip_tac >> gvs[] >>
-  irule immutable_target_fixed_snoc >> rpt conj_tac
-  >- (qexistsl_tac [`k`,`TupleTV tvs`] >> simp[])
-  >- (qexistsl_tac [`k+field_off`,`EL (Num n) tvs`] >> simp[Abbr `field_off`]) >>
-  fs[allocLimitsTheory.target_through_dynarray_def]
+  simp[] >> rpt strip_tac >> gvs[]
+  >~ [`fixed_shape_path itv _`]
+  >- (match_mp_tac (Q.INST [`k` |-> `k`,`k'` |-> `field_off+k`,
+        `tv` |-> `TupleTV tvs`,`tv'` |-> `EL (Num n) tvs`]
+        immutable_target_fixed_snoc) >>
+      qpat_assum `~target_through_dynarray cenv (SubscriptTarget bt e)`
+        (mp_tac o ONCE_REWRITE_RULE [allocLimitsTheory.target_through_dynarray_def]) >>
+      simp[] >> strip_tac >> first_assum (drule_then ACCEPT_TAC)) >>
+  irule target_subscript_ctor_immutable_kept >>
+  qexistsl [`t1`,`tn1`] >> simp[ctor_immutable_kept_def]
 QED
 
 Finalise immutable_reference_subscript_step[local]
@@ -1387,7 +1428,9 @@ Theorem body_imm_target_reference_sim_full:
               FLOOKUP (case ALOOKUP ee.immutables cx.txn.target of NONE => FEMPTY
                 | SOME imms => get_source_immutables place_src imms) place_id = SOME (itv,iv) ==>
               fixed_shape_path itv path) /\
-           ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+           ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+           ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt))
+             cenv cx s0 tn0 t tn)
          (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
            (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s)))
 Proof

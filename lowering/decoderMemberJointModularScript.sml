@@ -45,7 +45,8 @@ QED
 
 Resume calldata_member_source_modular[static]:
   `eval_operand (Lit (n2w ao)) s = SOME (n2w ao)` by simp[eval_operand_def] >>
-  drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`] abiDecoderReentryAddressTheory.abi_decoder_binary_reentry)) >>
+  drule_all (SIMP_RULE bool_ss []
+    (Q.INST [`opc` |-> `ADD`] abiDecoderReentryAddressTheory.abi_decoder_binary_reentry)) >>
   strip_tac >> goal_assum (drule_at Any) >>
   gvs[update_var_def] >> metis_tac[]
 QED
@@ -58,7 +59,8 @@ Resume calldata_member_source_modular[dynamic]:
     (imp_res_tac emitted_insts_emit_op >> gvs[]) >>
   `c1.cs_next_var <= limit.cs_next_var` by decide_tac >>
   `eval_operand (Lit (n2w ao)) s = SOME (n2w ao)` by simp[eval_operand_def] >>
-  drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`] abiDecoderReentryAddressTheory.abi_decoder_binary_reentry)) >>
+  drule_all (SIMP_RULE bool_ss []
+    (Q.INST [`opc` |-> `ADD`] abiDecoderReentryAddressTheory.abi_decoder_binary_reentry)) >>
   strip_tac >>
   qmatch_asmsub_abbrev_tac `run_inst_seq (emitted_insts sa c1) s = OK s1` >>
   `c2.cs_next_var <= limit.cs_next_var /\ abi_decode_source_opcode CALLDATALOAD` by
@@ -71,7 +73,8 @@ Resume calldata_member_source_modular[dynamic]:
   `abi_decoder_operand_live c1.cs_next_var src` by
     metis_tac[abi_decoder_operand_live_mono] >>
   `eval_operand src t = SOME p` by metis_tac[] >>
-  drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`] abiDecoderReentryAddressTheory.abi_decoder_binary_reentry)) >>
+  drule_all (SIMP_RULE bool_ss []
+    (Q.INST [`opc` |-> `ADD`] abiDecoderReentryAddressTheory.abi_decoder_binary_reentry)) >>
   strip_tac >>
   `run_inst_seq (emitted_insts sa c2) s = OK t /\ inst_extends sa c2` by
     metis_tac[abiDecoderRangeTheory.abi_decode_sequence_chain] >>
@@ -121,7 +124,8 @@ Proof
   `eval_operand (Var root) t = SOME a /\
    eval_operand (Lit (n2w vo)) t = SOME (n2w vo)` by
     (conj_tac >- metis_tac[eval_operand_def] >> simp[eval_operand_def]) >>
-  drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`] abiDecoderReentryAddressTheory.abi_decoder_binary_reentry)) >>
+  drule_all (SIMP_RULE bool_ss []
+    (Q.INST [`opc` |-> `ADD`] abiDecoderReentryAddressTheory.abi_decoder_binary_reentry)) >>
   strip_tac >>
   drule calldata_member_source_live >> strip_tac >>
   drule_all abiDecoderRangeTheory.abi_decode_sequence_chain >> strip_tac >>

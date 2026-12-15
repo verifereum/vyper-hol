@@ -1,6 +1,7 @@
 (* Transport the protected exception and the covered cut separately. *)
 Theory staticAbortOptMergeJumpdests
 Ancestors
+  staticAbortTrace
   staticAbortOptMergeJumpdestsWalk staticAbortOptMergeJumpdestsAssemble
   staticAbortOptTerminalTransfer staticAbortProtectedActualPrefix asmOptOwnMergeJumpdests asmSymOwnCode
   asmOptMergeJumpdests asmSplice codegenSymRel asmSymBridge asmDataEnv
@@ -169,7 +170,7 @@ Theorem merge_jumpdests_abort_certificate_mode:
        | AsmOp name =>
            if name="INVALID" then stop 0
            else if name="REVERT" then stop 2
-           else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+           else if static_abort_terminal_asm_opcode name
                 then cc.cc_static /\ stop (asm_op_arity name)
            else
              (case ALOOKUP dup_table name of
@@ -431,7 +432,7 @@ Theorem merge_jumpdests_abort_certificate:
        | AsmOp name =>
            if name="INVALID" then stop 0
            else if name="REVERT" then stop 2
-           else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+           else if static_abort_terminal_asm_opcode name
                 then cc.cc_static /\ stop (asm_op_arity name)
            else
              (case ALOOKUP dup_table name of
