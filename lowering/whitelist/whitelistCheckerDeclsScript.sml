@@ -24,7 +24,7 @@
      type_stmt_augassign_supported_binop             (S50)
      type_stmt_for_range_integer_type                (S56)
      type_stmt_for_range_bound_pos                   (S60)
-     type_stmt_for_array_name_elem                   (S62)
+     type_stmt_for_array_name_elem_widens            (S62)
      well_typed_expr_int_calls_main, type_stmts_int_calls_main,
      check_contract_callable_main_calls              (L1: FST c = NONE)
      well_typed_expr_int_calls_internal,

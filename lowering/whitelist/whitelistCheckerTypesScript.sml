@@ -559,12 +559,8 @@ QED
    non-Private arrays retain the visibility restriction of the old clause. *)
 (* ===== For iterators ===== *)
 
-(* An array For the checker accepts is a supported iterator given the
-   residual the checker doesn't decide: the AST bound equals the array's
-   bound (type_stmt doesn't relate them, #1202), a top-level iterable is an
-   immutable, and any other iterable passes the expression gate, has no
-   ternary, is not a place rooted at a top-level name, and an internal call
-   at its top has its callee's declared return type. *)
+(* A checked array iteration is supported if a top-level iterable is an
+   immutable and a general iterable meets the expression and call gates. *)
 Theorem type_stmt_for_array_supported_iterator:
   type_stmt env ret_ty (For id typ (Array e) n ss) = SOME env' /\
   (!t nid. e = TopLevelName t nid ==>
@@ -579,10 +575,9 @@ Theorem type_stmt_for_array_supported_iterator:
         supported_function_decl tops fid Internal = SOME (m,nr,rr,ps,ds,t,b))) ==>
   supported_iterator tops typ (Array e) n
 Proof
-  simp[Once type_stmt_def, well_typed_iterator_def] >> rpt strip_tac >>
-  `bound_length bd = n` by res_tac >>
+  strip_tac >> drule_then strip_assume_tac type_stmt_for_array_source_bound >>
+  `arg_type_fits elem typ` by fs[type_widens_to_def] >>
   Cases_on `e` >> gvs[supported_iterator_def, expr_type_def] >>
-  rename1 `ArrayT typ bd` >> Cases_on `bd` >> gvs[] >>
   Cases_on `c` >> gvs[] >>
   qpat_assum `?m nr rr ps ds b. supported_function_decl _ _ Internal = _`
     strip_assume_tac >>
