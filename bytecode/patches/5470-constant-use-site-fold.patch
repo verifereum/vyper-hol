@@ -1,5 +1,5 @@
 Upstream PR: https://github.com/vyperlang/vyper/pull/5470
-Status: open, not merged, head e77ddda96ceb2de78269259d33791f45866f0188
+Status: open, not merged, head 87014c6c6ae7012274f14b9b4f976eaff3dccef7
 Oracle: bytecode/getters-constants/oracle/c26_const_array_local.json
 
 Give each folded constant use its own typed value.
@@ -372,24 +372,26 @@ index 0000000000..199a94ddd2
 +        for j in range(2):
 +            assert c.C(i, j) == SQUARE[i][j]
 diff --git a/vyper/ast/nodes.py b/vyper/ast/nodes.py
-index 2a6deb2f86..73c46e31f4 100644
+index 2a6deb2f86..9e04265eb4 100644
 --- a/vyper/ast/nodes.py
 +++ b/vyper/ast/nodes.py
-@@ -157,6 +157,13 @@ def _to_node(obj, parent):
+@@ -157,6 +157,15 @@ def _to_node(obj, parent):
      return obj
 
 
-+def _copy_tree(value):
-+    # if value is a Vyper node, copy it
++def _copy_tree(value, keep_metadata):
++    # if value is a Vyper node or a list of them, copy it
 +    if isinstance(value, VyperNode):
-+        return value._copy_tree()
++        return value._copy_tree(keep_metadata)
++    if isinstance(value, list):
++        return [_copy_tree(i, keep_metadata) for i in value]
 +    return value
 +
 +
  def _to_dict(value):
      # if value is a Vyper node, convert to a dict
      if isinstance(value, VyperNode):
-@@ -430,12 +437,45 @@ def _set_folded_value(self, node: "VyperNode") -> None:
+@@ -430,12 +439,58 @@ def _set_folded_value(self, node: "VyperNode") -> None:
          # set the "original node" so that exceptions can point to the original
          # node and not the folded node
          cls = node.__class__
@@ -403,11 +405,18 @@ index 2a6deb2f86..73c46e31f4 100644
 
          self._metadata["folded_value"] = node
 
-+    def _copy_tree(self) -> "VyperNode":
++    def _copy_tree(self, keep_metadata: bool = False) -> "VyperNode":
 +        """
 +        Copy this node and the nodes below it. The copies keep their original
-+        node and share the cache of results which only depend on a node's
-+        contents. `_expr_info` and everything else in `_metadata` are left behind.
++        node. `_expr_info` is left behind.
++
++        By default `_metadata` is left behind too: a use of a constant is
++        annotated afresh. Only the cache of results which depend on nothing
++        but a node's contents is shared with the copy.
++
++        With `keep_metadata`, `_metadata` is kept, with the nodes in it
++        (folded values) copied and the rest (types) shared: the getter of a
++        constant needs the annotations of the declaration.
 +
 +        Unlike `copy.deepcopy`, this does not follow the references of a
 +        node to its parent and to its original node, which reach the whole
@@ -418,32 +427,38 @@ index 2a6deb2f86..73c46e31f4 100644
 +            if not hasattr(self, name):
 +                # e.g. a folded `Dict` has no `keys`
 +                continue
-+            value = getattr(self, name)
-+            if isinstance(value, list):
-+                value = [_copy_tree(i) for i in value]
-+            else:
-+                value = _copy_tree(value)
-+            fields[name] = value
++            fields[name] = _copy_tree(getattr(self, name), keep_metadata)
++        if isinstance(self, Compare):
++            # the constructor takes these two fields as python's ast has them
++            fields["ops"] = [fields.pop("op")]
++            fields["comparators"] = [fields.pop("right")]
 +
 +        ret = type(self)(**fields)
++        # a folded value has no parent, its module is found through this node
 +        ret._original_node = self._original_node
-+        # a place for the results which only depend on the contents of a
-+        # node. they hold for all of its copies (cf. `_TypeSynthesizer.visit`)
-+        ret._metadata["content_cache"] = self._metadata.setdefault("content_cache", {})
++        if keep_metadata:
++            # the types are needed: a number in a tuple has no single type as a literal
++            ret._metadata.update(
++                {k: _copy_tree(v, keep_metadata) for k, v in self._metadata.items()}
++            )
++        else:
++            # a place for the results which only depend on the contents of a
++            # node. they hold for all of its copies (cf. `_TypeSynthesizer.visit`)
++            ret._metadata["content_cache"] = self._metadata.setdefault("content_cache", {})
 +        return ret
 +
      def get_original_node(self) -> "VyperNode":
          return self._original_node or self
 
 diff --git a/vyper/ast/nodes.pyi b/vyper/ast/nodes.pyi
-index ebbdb4ba51..d9d315c5ff 100644
+index ebbdb4ba51..b55bceea6f 100644
 --- a/vyper/ast/nodes.pyi
 +++ b/vyper/ast/nodes.pyi
 @@ -47,6 +47,7 @@ class VyperNode:
      def get_folded_value(self) -> ExprNode: ...
      def reduced(self) -> ExprNode: ...
      def _set_folded_value(self, node: ExprNode) -> None: ...
-+    def _copy_tree(self) -> VyperNode: ...
++    def _copy_tree(self, keep_metadata: bool = ...) -> VyperNode: ...
      @classmethod
      def from_node(cls, node: VyperNode, **kwargs: Any) -> Any: ...
      def to_dict(self) -> dict: ...
@@ -483,6 +498,60 @@ index 0c6e45f8dc..33a60eec93 100644
      def visit_UnaryOp(self, node):
          operand = node.operand.get_folded_value()
 
+diff --git a/vyper/semantics/analysis/getters.py b/vyper/semantics/analysis/getters.py
+index 6e6d205db9..27f7765fbd 100644
+--- a/vyper/semantics/analysis/getters.py
++++ b/vyper/semantics/analysis/getters.py
+@@ -1,40 +1,9 @@
+ import copy
+-from typing import TypeVar
+
+ from vyper import ast as vy_ast
+ from vyper.exceptions import CompilerPanic
+ from vyper.semantics.types.function import ContractFunctionT
+
+-_NodeT = TypeVar("_NodeT", bound=vy_ast.VyperNode)
+-
+-
+-def _copy_node(node: _NodeT) -> _NodeT:
+-    """
+-    Copy a node with its descendants, each with its metadata. The nodes in
+-    the metadata (folded values) are copied, the types are shared.
+-    """
+-
+-    def _copy(value):
+-        if isinstance(value, vy_ast.VyperNode):
+-            return _copy_node(value)
+-        if isinstance(value, list):
+-            return [_copy(i) for i in value]
+-        return value
+-
+-    fields = {k: _copy(getattr(node, k)) for k in node.get_fields()}
+-    if isinstance(node, vy_ast.Compare):
+-        # the constructor takes these two fields as python's ast has them
+-        fields["ops"] = [fields.pop("op")]
+-        fields["comparators"] = [fields.pop("right")]
+-
+-    ret = type(node)(**fields)
+-    # a folded value has no parent, its module is found through this node
+-    ret._original_node = node._original_node
+-    # the types are needed: a number in a tuple has no single type as a literal
+-    ret._metadata.update({k: _copy(v) for k, v in node._metadata.items()})
+-
+-    return ret
+-
+
+ # CMC 2024-02-20 NOTE: it may be beneficial to remove this function; it
+ # causes correctness and performance problems because of copying and mutating
+@@ -64,7 +33,7 @@ def generate_public_variable_getters(vyper_module: vy_ast.Module) -> None:
+             # the getter indexes the value, which types a list literal as a
+             # static array. the other uses of the constant read the type from
+             # the declaration's node, so the getter works on a copy.
+-            return_expr = _copy_node(node.value)
++            return_expr = node.value._copy_tree(keep_metadata=True)
+         else:
+             # the base return statement is an `Attribute` node, e.g.
+             # `self.<var_name>`. for each input type we wrap it in a
 diff --git a/vyper/semantics/analysis/utils.py b/vyper/semantics/analysis/utils.py
 index 68878970f4..f5d100478a 100644
 --- a/vyper/semantics/analysis/utils.py
