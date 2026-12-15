@@ -3,6 +3,7 @@ Theory bodySubscriptTupleVVMods
 Ancestors
   bodySubscriptValueBaseMods bodySubscriptTupleSourceMods bodySubscriptTupleAddMods
   bodySubscriptTuplePostMods bodyAttributeReadOperandMods createSizeRawGasAdmissibleMods
+  vyperTypeSystem[qualified]
   gasOutcomeFullCompose bodySimStmtFacts bodyFullPostsMods exprBodyPreProps exprSimTuple exprSimDefs exprSimAccounts exprSimAttributeProps exprSimUnwrap exprLowering exprLoweringProps bodyPtrDefs fragExec gasShadowCompilePure bodyFullShadowBodyInv gasOutcomeFullBindMods gasOutcomeFullPostMods gasExemptCertMods gasShadowCompileStmtHelpers gasShadowCompile gasShadowState gasShadow vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperState vyperAST vyperTyping context compileEnv list integer
 Libs
   monadsyntax
@@ -32,6 +33,54 @@ Proof
   qpat_assum `compile_expr _ _ (gas_shadow_expr obj) _ = _`
     (strip_assume_tac o MATCH_MP compile_expr_extends) >>
   drule_then strip_assume_tac emit_op_extends_next_var >> simp[]
+QED
+
+Triviality tuple_code_selection_guard:
+  stmt_state_rel H ctx func cenv cx mid t /\
+  expr_sim_inv_mods mods cenv cx env mid /\
+  vv_holds_mods cenv cx (TupleT tys) raw bvv mid t /\
+  eval_operand (vv_operand bvv) t = SOME w /\
+  OPT_MMAP (evaluate_type (get_tenv cx)) tys = SOME tvs /\
+  evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
+  values_have_types tvs vs /\ k < LENGTH tys /\
+  read_result cx raw mid = (INL (ArrayV (TupleV vs)),mid) /\
+  select_result cx (TupleT tys) raw (ValueSubscript (IntV (&k))) mid = (INL raw',mid) /\
+  vv_loc bvv = LocCode ==>
+  immutable_holds_mods (cenv with ce_is_ctor := F) cx (TupleT tys) raw w mid t \/
+  (raw' = Value (EL k vs) /\
+   !ctor_base.
+      (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op t) =
+      SOME ctor_base ==>
+      w2n (ctor_base + w) + tuple_offset cenv tys LocCode k < dimword (:256))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `immutable_holds_mods cenv cx (TupleT tys) raw w mid t` by
+    (Cases_on `bvv` >> fs[vv_holds_mods_def, vv_loc_def, vv_location_def, vv_operand_def]) >>
+  qpat_x_assum `immutable_holds_mods cenv _ _ _ _ _ _`
+    (qx_choosel_then [`module_id`,`tops`] (map_every assume_tac o CONJUNCTS) o
+     REWRITE_RULE [immutable_holds_mods_def]) >>
+  Cases_on `raw`
+  >- (disj2_tac >>
+      fs[read_result_def, return_def] >>
+      reverse conj_tac
+      >- (`(case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op t) = SOME 0w` by
+            (drule stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+             Cases_on `cenv.ce_imm_alloca` >> simp[loweringStateRelDefsTheory.immutable_base_zero_def]) >>
+          simp[wordsTheory.WORD_ADD_0] >>
+          drule_all exprSimCopyTheory.immutable_holds_bounds >> strip_tac >>
+          drule_then (assume_tac o cj 3) internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >>
+          drule_all bodySubscriptTupleGeometryModsTheory.tuple_subscript_geometry_mods >>
+          strip_tac >> decide_tac) >>
+      `k < LENGTH vs` by
+        metis_tac[values_have_types_length, vyperTypeABITheory.OPT_MMAP_LENGTH] >>
+      qpat_x_assum `select_result _ _ _ _ _ = (INL raw',mid)` mp_tac >>
+      simp[select_result_def, evaluate_subscripts_def, vyperValueOperationTheory.array_index_def,
+           bind_def, lift_sum_def, lift_option_type_def, return_def, listTheory.oEL_THM]) >>
+  disj1_tac >>
+  REWRITE_TAC [immutable_holds_mods_def] >>
+  qexistsl_tac [`module_id`,`tops`] >> conj_tac >- simp[] >>
+  qpat_x_assum `immutable_holds (cenv with ce_module := module_id) _ _ _ _ _ _` mp_tac >>
+  simp[loweringPostsTheory.immutable_holds_def, compileEnvTheory.compile_env_fupdcanon]
 QED
 
 Theorem subscript_tuple_vv_sim_full_mods:
@@ -131,8 +180,11 @@ Resume subscript_tuple_vv_sim_full_mods[selected]:
     (qpat_assum `ptr_vv_ok cx (TupleT tys) _ _ _ _ _ _` mp_tac >>
      Cases_on `bvv` >> simp[NoAsms,ptr_vv_ok_def,ptr_val_ok_def,vv_operand_def] >>
      strip_tac >> first_assum ACCEPT_TAC) >>
-  `!v. raw = Value v ==> vv_own cenv cx (TupleT tys) sa sm mid raw bvv s /\
-                        vv_loc bvv = LocMemory` by
+  `!v. raw = Value v ==>
+        (vv_own cenv cx (TupleT tys) sa sm mid raw bvv s \/
+         (~vyperTypeSystem$expr_writes_ok (\_. F) obj /\
+          vv_detached_local cenv cx (TupleT tys) mid v bvv s)) /\
+        (vv_loc bvv = LocMemory \/ cenv.ce_is_ctor /\ vv_loc bvv = LocCode)` by
     (qpat_x_assum `!v. raw = Value v /\ _ ==> _` mp_tac >>
      simp[is_word_type_def,is_bytestring_type_def] >> strip_tac >>
      gen_tac >> disch_tac >> first_x_assum (drule_then strip_assume_tac) >>
@@ -186,7 +238,47 @@ Resume subscript_tuple_vv_sim_full_mods[post]:
       [`vv_store_bound _ (post_value_type cenv obj) _ _ _ _ s`,
        `cenv.ce_is_ctor /\ vv_location bvv = SOME LocCode ==> _`]) >>
   qpat_assum `mid with gas_obs := [] = mid` (fn th => rewrite_tac[th]) >>
-  qexists_tac `raw'` >> simp_tac (srw_ss()) [expr_type_def,mk_ptr_def,arithmeticTheory.ADD_COMM] >>
+  `vv_loc bvv = LocCode ==>
+   immutable_holds_mods (cenv with ce_is_ctor := F) cx (TupleT tys) raw w mid t \/
+   (raw' = Value (EL k vs) /\
+    !ctor_base.
+       (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op t) =
+       SOME ctor_base ==>
+       w2n (ctor_base + w) + tuple_offset cenv tys LocCode k < dimword (:256))` by
+    (strip_tac >> irule (INST_TYPE [alpha |-> ``:256``] tuple_code_selection_guard) >>
+     qpat_assum `vv_post_mods H _ _ _ _ obj _ _ sb _ mid raw bvv t`
+       (strip_assume_tac o REWRITE_RULE [vv_post_mods_def]) >>
+     rpt conj_tac
+     >- first_assum ACCEPT_TAC
+     >- first_assum ACCEPT_TAC
+     >- first_assum ACCEPT_TAC
+     >- (qexists_tac `tvs` >> simp[])
+     >- (qexistsl_tac [`env`,`mods`] >> simp[])
+     >- (qexistsl_tac [`H`,`ctx`,`func`] >> first_assum ACCEPT_TAC) >>
+     qexists_tac `bvv` >> rpt conj_tac
+     >- first_assum ACCEPT_TAC
+     >- first_assum ACCEPT_TAC >>
+     qpat_assum `post_value_type cenv obj = TupleT tys` (fn eq =>
+       qpat_assum `vv_holds_mods cenv cx (post_value_type cenv obj) raw bvv mid t`
+         (ACCEPT_TAC o REWRITE_RULE [eq]))) >>
+  `t.vs_memory = s.vs_memory` by
+    (qpat_assum `t = s with <|vs_vars := _; vs_inst_idx := _|>`
+       (fn th => once_rewrite_tac[th]) >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript (EL k tys) obj (Literal ity (IntL (&k)))))
+       cenv cx s0 tn0 t tn2` by
+    (`expr_accesses cenv.ce_modules (Subscript (EL k tys) obj (Literal ity (IntL (&k)))) =
+      expr_accesses cenv.ce_modules obj` by
+       simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+            vyperSubscriptOverlapTheory.accesses_expr_def,
+            vyperSubscriptOverlapTheory.reached_functions_def,
+            vyperTypeCallGraphTheory.int_calls_expr_def] >>
+     qpat_assum `t.vs_memory = _` (fn mem =>
+       qpat_assum `tn2.t_mem = _` (fn taint =>
+         pop_assum (fn accesses => REWRITE_TAC[ctor_immutable_kept_def, mem, taint, accesses]))) >>
+     qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 s tn1`
+       (ACCEPT_TAC o REWRITE_RULE [ctor_immutable_kept_def])) >>
+  qexists_tac `raw'` >>
+  pop_assum (fn kept => simp_tac (srw_ss()) [kept,expr_type_def,mk_ptr_def,arithmeticTheory.ADD_COMM]) >>
   irule (CONV_RULE (RAND_CONV (SIMP_CONV (srw_ss())
       [LET_THM,expr_type_def,mk_ptr_def,arithmeticTheory.ADD_COMM]))
     (INST_TYPE [alpha |-> ``:256``] tuple_subscript_selected_post_mods)) >>

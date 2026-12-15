@@ -632,7 +632,9 @@ Proof
     rule_assum_tac (SIMP_RULE (srw_ss()) []) >>
     first_assum (fn th =>
       if is_forall (concl th) then apply_trace_ih th else NO_TAC)) >>
-  gvs[AllCaseEqs(), recheck_target_indices_nh]
+  gvs[AllCaseEqs(), recheck_target_indices_nh] >>
+  rename1 `(if expr_type arm = ty then conditional_result _ _ else _) _ = _` >>
+  Cases_on `expr_type arm = ty` >> gvs pending_ss
 QED
 
 Theorem eval_stmts_halt_pending_deletions:

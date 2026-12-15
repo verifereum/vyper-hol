@@ -6,7 +6,7 @@ Ancestors
   bodyPtrDefs vyperStorageFootprint fragExec
 Libs pureFrameLib
 
-Theorem extcall_saved_slot_copy_replay_pure:
+Theorem extcall_saved_slot_copy_replay_pure_lo_frame:
   lowered_value_type ce e = expr_type e /\
   ~is_word_type (expr_type e) /\
   (p.ptr_location = LocStorage \/ p.ptr_location = LocTransient) /\
@@ -31,6 +31,9 @@ Theorem extcall_saved_slot_copy_replay_pure:
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) ==>
   ?z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len t.vs_memory) /\
+     (!j. j < lo /\ j IN tn'.t_mem ==> j IN tn.t_mem)) /\
     pure_frame ce fn ee su t z /\
     gas_origin_ptr_path
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
@@ -69,7 +72,7 @@ Proof
         (drule_at_then (Pat `ghost_kept_at`)
           (mp_tac o Q.INST [`rty` |-> `rt`, `explicit` |-> `explicit`, `PG` |-> `PG`] o SPEC_ALL))
         th))) (SIMP_RULE bool_ss []
-          (Q.INST [`vv` |-> `LocatedValue t p`] (SPEC_ALL unwrap_slot_copy_origin_ptr_no_dead_pure))) >>
+          (Q.INST [`vv` |-> `LocatedValue t p`] (SPEC_ALL unwrap_slot_copy_origin_ptr_no_dead_pure_lo_frame))) >>
   impl_tac
   >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       gvs[contextTheory.vv_operand_def, contextTheory.vv_location_def,
@@ -98,6 +101,9 @@ Proof
       ghost_inv_at (DF H) lo d ce cx ee G' tn' z`
     (qspec_then `H` (drule_then strip_assume_tac)) >> fs[expr_post_def]
 QED
+
+Theorem extcall_saved_slot_copy_replay_pure =
+  pureFrameLib.drop_frame extcall_saved_slot_copy_replay_pure_lo_frame
 
 Theorem extcall_saved_slot_copy_replay =
   pureFrameLib.drop_frame extcall_saved_slot_copy_replay_pure

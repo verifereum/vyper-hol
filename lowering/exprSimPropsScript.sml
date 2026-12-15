@@ -436,19 +436,13 @@ Theorem locals_kept_mem_tail:
     locals_kept cenv es es' s0 t /\ u.vs_memory = t.vs_memory ==>
     locals_kept cenv es es' s0 u
 Proof
-  rw[locals_kept_def, popped_kept_def] >> metis_tac[]
-QED
-
-Theorem popped_kept_refl[simp]:
-  !cenv es es' s. es'.scopes = es.scopes ==> popped_kept cenv es es' s s
-Proof
-  rw[popped_kept_def] >> gvs[] >> metis_tac[]
+  rw[locals_kept_def] >> metis_tac[]
 QED
 
 Theorem locals_kept_refl[simp]:
   !cenv es es' s. es'.scopes = es.scopes ==> locals_kept cenv es es' s s
 Proof
-  rw[locals_kept_def, popped_kept_def] >> gvs[]
+  rw[locals_kept_def] >> gvs[]
 QED
 
 Theorem locals_kept_mem:
@@ -464,7 +458,7 @@ Theorem locals_kept_inst_idx[simp]:
     locals_kept cenv es es' s0 (s with vs_inst_idx := k) <=>
     locals_kept cenv es es' s0 s
 Proof
-  simp[locals_kept_def, popped_kept_def]
+  simp[locals_kept_def]
 QED
 
 Theorem locals_kept_regions_tail:
@@ -483,8 +477,14 @@ Proof
       impl_tac >- decide_tac >> strip_tac >>
       first_x_assum drule_all >> simp[])
   >- (rpt strip_tac >> metis_tac[]) >>
-  fs[popped_kept_def] >> rpt strip_tac >>
-  irule snapshot_in_mem_agree >> metis_tac[]
+  rpt strip_tac >>
+  qpat_x_assum `!n b sz. local_region _ _ _ n b sz ==> _` drule >>
+  strip_tac >>
+  qpat_assum `mem_bytes_at b sz t.vs_memory = _`
+    (mp_tac o MATCH_MP (cj 1 valueEncodingProofsTheory.mem_bytes_at_agree_window)) >>
+  disch_then (qspecl_then [`b+k`, `type_memory_size rt`] mp_tac) >>
+  impl_tac >- decide_tac >> strip_tac >>
+  first_x_assum drule_all >> simp[]
 QED
 
 Theorem locals_kept_regions:
@@ -628,10 +628,11 @@ Proof
 QED
 
 Theorem immutable_holds_memory_cong:
-  s'.vs_memory = s.vs_memory ==>
+  s'.vs_memory = s.vs_memory /\
+  (!op. cenv.ce_imm_alloca = SOME op ==> eval_operand op s' = eval_operand op s) ==>
   (immutable_holds cenv cx t tv w es s' <=> immutable_holds cenv cx t tv w es s)
 Proof
-  simp[immutable_holds_def]
+  Cases_on `cenv.ce_imm_alloca` >> simp[immutable_holds_def]
 QED
 
 (* A value inside the value w points to, j bytes further on (sub_layout),
@@ -643,22 +644,54 @@ Theorem immutable_holds_sub:
     evaluate_type (get_tenv cx) t = SOME stv /\
     sub_layout stv sv j ftv fv /\
     evaluate_type (get_tenv cx) ft = SOME ftv /\ value_has_type ftv fv /\
-    read_result cx tv' es = (INL fv, es) ==>
+    read_result cx tv' es = (INL fv, es) /\
+    (immutable_holds (cenv with ce_is_ctor := F) cx t tv w es s \/
+     (tv' = Value fv /\
+      !base.
+        (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+          SOME base ==>
+        w2n (base + w) + j < dimword (:256))) ==>
     immutable_holds cenv cx ft tv' (w + n2w j) es s
 Proof
-  rpt gen_tac >> rewrite_tac[immutable_holds_def] >>
-  disch_then (CONJUNCTS_THEN2
-    (REPEAT_TCL CHOOSE_THEN (CONJUNCTS_THEN2 assume_tac strip_assume_tac))
-    strip_assume_tac) >>
-  qexistsl [`src`, `name`, `off`, `itv`, `iv`, `k + j`, `ftv`, `fv`] >>
-  asm_simp_tac bool_ss [wordsTheory.word_add_n2w, arithmeticTheory.ADD_ASSOC] >>
-  qpat_x_assum `src = _ \/ _` kall_tac >>
-  gvs[sub_layout_def] >>
+  rpt gen_tac >> strip_tac
+  >| [qpat_x_assum `immutable_holds (cenv with ce_is_ctor := F) _ _ _ _ _ _` mp_tac,
+      qpat_x_assum `immutable_holds cenv _ _ _ _ _ _` mp_tac] >>
+  simp[immutable_holds_def] >>
+  disch_then (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC)) >>
+  rename1 `FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off)` >>
+  rename1 `w = n2w (k + off)` >>
+  rename1 `FLOOKUP _ name = SOME (itv,iv)` >>
+  fs[] >>
+  qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `k + j`] >>
+  simp[word_add_n2w, AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM] >>
+  fs[sub_layout_def] >>
   rpt strip_tac >>
-  `b + (j + k) = (b + k) + j` by decide_tac >>
-  pop_assum SUBST1_TAC >>
-  `val_in_memory stv sv (b + k) mem` by metis_tac[] >>
-  metis_tac[]
+  gvs[] >>>
+  let
+    val layout_tac =
+      disj1_tac >> rpt strip_tac >>
+      `b + (j + k) = (b + k) + j` by decide_tac >>
+      pop_assum SUBST1_TAC >>
+      qpat_assum `!b mem. val_in_memory stv sv b mem ==> _` irule >>
+      qpat_assum `!b mem. val_in_memory itv iv b mem ==> _` irule >>
+      first_assum ACCEPT_TAC
+  in
+    TACS_TO_LT [layout_tac, layout_tac, layout_tac, all_tac, layout_tac, all_tac]
+  end >>
+  disj2_tac >>
+  rename1 `val_in_memory ftv fv (w2n (ctor_base + n2w j + n2w (k + off))) _` >>
+  `j < dimword (:256)` by (simp[] >> decide_tac) >>
+  `w2n (ctor_base + n2w (k + off)) + w2n (n2w j : bytes32) <
+    dimword (:256)` by (simp[] >> decide_tac) >>
+  `w2n (ctor_base + n2w j + n2w (k + off)) =
+    w2n (ctor_base + n2w (k + off)) + j` by
+    (`(ctor_base + n2w j + n2w (k + off) : bytes32) =
+       ctor_base + n2w (k + off) + n2w j` by
+       simp_tac bool_ss [AC WORD_ADD_ASSOC WORD_ADD_COMM] >>
+     pop_assum SUBST1_TAC >>
+     simp[w2n_add_2]) >>
+  qpat_x_assum `!b mem. val_in_memory stv sv b mem ==> _` (drule_then mp_tac) >>
+  simp[]
 QED
 
 Theorem val_footprint_le_store_size:
@@ -1091,7 +1124,7 @@ Theorem vv_post_initial_gas:
   vv_post H ctx func cenv cx e (es with gas_obs := gs) sa sb s0 ee tv vv t <=>
   vv_post H ctx func cenv cx e es sa sb s0 ee tv vv t
 Proof
-  simp[vv_post_def, locals_kept_def, popped_kept_def]
+  simp[vv_post_def, locals_kept_def]
 QED
 
 Theorem eval_expr_literal_value:

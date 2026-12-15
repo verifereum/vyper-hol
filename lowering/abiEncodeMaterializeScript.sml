@@ -100,6 +100,14 @@ Proof
      metis_tac[freshWritesTheory.not_fresh_at_mono]) >>
   qpat_x_assum `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   rewrite_tac[vv_post_def] >> strip_tac >>
+  `!op. cenv.ce_is_ctor /\ cenv.ce_imm_alloca = SOME op ==>
+       eval_operand op t = eval_operand op s` by
+    (rpt strip_tac >>
+     qpat_assum `stmt_state_rel H ctx func cenv cx es' s`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     qpat_assum `stmt_state_rel H ctx func cenv cx es' t`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     fs[immutable_base_zero_def] >> res_tac >> simp[]) >>
   `vv_holds cenv cx (post_value_type cenv e) tv vv es' t` by
     (irule exprSimVVFrameTheory.vv_holds_vars_frame >> qexists_tac `s` >> simp[]) >>
   `vv_at cenv cx (post_value_type cenv e) sa sn es' tv vv t` by

@@ -21,7 +21,7 @@ Theorem for_storage_body_invoke_prefix:
   expr_sim_inv bc cx (extend_local env id typ F)
       (ei with
        scopes :=
-         fmupdate id <|assignable := F; type := tyv; value := v; popped := []|>
+         fmupdate id <|assignable := F; type := tyv; value := v|>
            FEMPTY::ei.scopes) /\
   ce_locals_declared bc (extend_local env id typ F) /\
   locals_alloc_ok bc (extend_local env id typ F) /\
@@ -51,12 +51,12 @@ Theorem for_storage_body_invoke_prefix:
   gas_admissible (eval_stmts cx body) (stmt_res_ok (InLoop exit incr))
       (ei with
        scopes :=
-         fmupdate id <|assignable := F; type := tyv; value := v; popped := []|>
+         fmupdate id <|assignable := F; type := tyv; value := v|>
            FEMPTY::ei.scopes) /\
   return_buf_frame d bc sb0 s /\
   return_buf_sep d bc
       (ei with scopes :=
-        fmupdate id <|assignable := F; type := tyv; value := v; popped := []|>
+        fmupdate id <|assignable := F; type := tyv; value := v|>
           FEMPTY::ei.scopes) s /\
   alloca_history func s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
@@ -65,25 +65,25 @@ Theorem for_storage_body_invoke_prefix:
            (ei with
             scopes :=
               fmupdate id
-                <|assignable := F; type := tyv; value := v; popped := []|>
+                <|assignable := F; type := tyv; value := v|>
                 FEMPTY::ei.scopes).storage_trace ==>
          stmt_state_rel H ctx func bc cx
            (ei with
             scopes :=
               fmupdate id
-                <|assignable := F; type := tyv; value := v; popped := []|>
+                <|assignable := F; type := tyv; value := v|>
                 FEMPTY::ei.scopes) s /\
          storage_well_formed_on cx
            (ei with
             scopes :=
               fmupdate id
-                <|assignable := F; type := tyv; value := v; popped := []|>
+                <|assignable := F; type := tyv; value := v|>
                 FEMPTY::ei.scopes) (FST H) /\
          ghost_inv_at (DF H) lo d bc cx
            (ei with
             scopes :=
               fmupdate id
-                <|assignable := F; type := tyv; value := v; popped := []|>
+                <|assignable := F; type := tyv; value := v|>
                 FEMPTY::ei.scopes) G tn s) /\
   ~s.vs_halted /\
   s.vs_current_bb = sb0.cs_current_bb /\
@@ -99,7 +99,7 @@ Theorem for_storage_body_invoke_prefix:
       cx st0 (eval_stmts cx body)
       (ei with
        scopes :=
-         fmupdate id <|assignable := F; type := tyv; value := v; popped := []|>
+         fmupdate id <|assignable := F; type := tyv; value := v|>
            FEMPTY::ei.scopes,s,G,tn)
 Proof
   rpt gen_tac >>

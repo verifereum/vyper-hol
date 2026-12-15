@@ -5,9 +5,62 @@ Ancestors
   exprLowering
   exprSimProps exprSimDefs loweringPosts freshWrites exprLoweringProps
   compileEnv loweringStateRelDefs venomState venomExecSemantics valueEncoding
-  vyperState vyperValue words list finite_map
+  vyperState vyperValue valueEncodingProofs words list finite_map pred_set
+  vyperEvalPreservesScopes vyperEvalScopesProgress
 
 
+
+Theorem vv_detached_local_inst_idx[simp]:
+  vv_detached_local cenv cx ty es v vv (s with vs_inst_idx := n) <=>
+  vv_detached_local cenv cx ty es v vv s
+Proof
+  `!op. eval_operand op (s with vs_inst_idx := n) = eval_operand op s` by
+    (Cases >> simp[eval_operand_def, lookup_var_def]) >>
+  simp[vv_detached_local_def, local_region_def, lookup_var_def]
+QED
+
+Theorem vv_detached_local_read_buffer:
+  vv_detached_local cenv cx ty es v (LocatedValue ann p) s ==>
+  ?id b sz w rt.
+    local_region cenv es.scopes s id b sz /\
+    eval_operand p.ptr_operand s = SOME w /\
+    evaluate_type (get_tenv cx) ty = SOME rt /\
+    b <= w2n w /\ w2n w + type_memory_size rt <= b + sz /\
+    val_wf rt v /\ val_in_memory rt v (w2n w) s.vs_memory
+Proof
+  rw[vv_detached_local_def, snapshot_in_def] >>
+  gvs[] >> qexistsl_tac [`id`, `b`, `sz`] >> simp[] >> decide_tac
+QED
+
+Theorem vv_detached_local_frame:
+  vv_detached_local cenv cx ty es v (LocatedValue ann p) s /\
+  locals_kept cenv es es' s u /\
+  (!id b sz. local_region cenv es.scopes s id b sz ==>
+             local_region cenv es'.scopes u id b sz) /\
+  p'.ptr_location = LocMemory /\
+  eval_operand p.ptr_operand s = eval_operand p'.ptr_operand u ==>
+  vv_detached_local cenv cx ty es' v (LocatedValue ann' p') u
+Proof
+  simp[vv_detached_local_def, snapshot_in_def] >>
+  strip_tac >> gvs[] >>
+  qpat_x_assum `locals_kept _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [locals_kept_def]) >>
+  `?entry'. lookup_scopes id es'.scopes = SOME entry'` by
+    (Cases_on `lookup_scopes id es'.scopes` >> simp[] >>
+     metis_tac[lookup_scopes_none_map_fdom, optionTheory.NOT_SOME_NONE]) >>
+  `entry'.type = entry.type /\
+   ?err'. evaluate_subscripts entry'.type entry'.value path = INR err'` by
+    (qpat_x_assum `scopes_progress _ _` (mp_tac o REWRITE_RULE [scopes_progress_def]) >>
+     disch_then (qspecl_then [`id`, `entry`, `entry'`] mp_tac) >>
+     simp[] >> strip_tac >> gvs[] >>
+     gvs[PSUBSET_DEF, SUBSET_DEF] >>
+     Cases_on `evaluate_subscripts entry'.type entry'.value path` >> gvs[] >>
+     first_x_assum (qspec_then `path` mp_tac) >> simp[]) >>
+  qpat_x_assum `!id b sz entry path err k rt. _ ==> _` drule_all >> strip_tac >>
+  qexistsl_tac [`id`, `entry'`, `path`, `err'`, `k`, `b`, `sz`] >>
+  simp[] >> irule (cj 1 val_in_memory_mem_agree_proof) >> simp[] >>
+  qexists_tac `s.vs_memory` >> simp[]
+QED
 
 Theorem storage_holds_inst_idx[local]:
   storage_holds cx tr t tv w es (s with vs_inst_idx := n) <=>
@@ -76,13 +129,17 @@ Theorem vv_holds_vars_frame:
   vv_holds cenv cx ty tv vv es s /\ t.vs_memory = s.vs_memory /\
   contract_storage t = contract_storage s /\
   contract_transient t = contract_transient s /\
+  (!op. cenv.ce_is_ctor /\ cenv.ce_imm_alloca = SOME op ==>
+        eval_operand op t = eval_operand op s) /\
   eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s ==>
   vv_holds cenv cx ty tv vv es t
 Proof
   Cases_on `vv` >>
   simp[vv_holds_def, vv_operand_def, expr_val_rel_def, storage_holds_def] >>
   rpt strip_tac >> gvs[] >> BasicProvers.every_case_tac >> gvs[] >>
-  metis_tac[immutable_holds_memory_cong]
+  Cases_on `cenv.ce_is_ctor` >> Cases_on `cenv.ce_imm_alloca` >>
+  fs[immutable_holds_def] >>
+  qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `k`] >> gvs[WORD_ADD_0]
 QED
 
 Theorem vv_at_alloc_mono_frame:
@@ -186,6 +243,10 @@ Proof
      simp[contract_storage_def, contract_transient_def]) >>
   qpat_x_assum `vv_post H ctx _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
+  `!op. cenv.ce_is_ctor /\ cenv.ce_imm_alloca = SOME op ==>
+        eval_operand op t = eval_operand op s` by
+    (imp_res_tac stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+     fs[immutable_base_zero_def]) >>
   `vv_holds cenv cx (post_value_type cenv e) tv vv es' t` by
     (drule_all vv_holds_vars_frame >> simp[]) >>
   `vv_at cenv cx (post_value_type cenv e) sa sn es' tv vv t` by
@@ -317,7 +378,12 @@ Proof
   qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
   `vv_holds ce cx (post_value_type ce e) tv vv ee u` by
-    (irule vv_holds_vars_frame >> goal_assum (drule_at Any) >> simp[]) >>
+    (irule vv_holds_vars_frame >> goal_assum (drule_at Any) >> simp[] >>
+     qpat_assum `stmt_state_rel H ctx func ce cx ee s`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     qpat_assum `stmt_state_rel H ctx func ce cx ee u`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     fs[immutable_base_zero_def]) >>
   `vv_at ce cx (post_value_type ce e) sa sn ee tv vv u` by
     (irule vv_at_alloc_mono_frame >> qexistsl [`s`, `sm`] >> simp[]) >>
   `post_value_type ce e <> expr_type e ==>
@@ -354,5 +420,5 @@ Proof
        loweringPostsTheory.storage_holds_def, loweringPostsTheory.immutable_holds_def,
        venomStateTheory.contract_storage_def, venomStateTheory.contract_transient_def,
        venomStateTheory.jump_to_def, venomStateTheory.eval_operand_def,
-       loweringPostsTheory.locals_kept_def, loweringPostsTheory.popped_kept_def, loweringPostsTheory.pure_frame_def]
+       loweringPostsTheory.locals_kept_def, loweringPostsTheory.pure_frame_def]
 QED

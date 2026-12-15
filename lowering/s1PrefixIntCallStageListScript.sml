@@ -57,7 +57,7 @@ QED
 (* The normal callback is checked separately from the compiler and bind cuts. *)
 Theorem intcall_stage_list_normal_cut[local]:
   (!DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx tenv
-    st0 sa s0 es0 G0 tn0 si sf shadow_si shadow_sf esi s G tn
+    st0 sa s0 es0 G0 tn0 accs0 si sf shadow_si shadow_sf esi s G tn
     flags dtys newops ops ws vals ptys pflags pin clean_words keep_sites P.
     body_inv tops ctx cenv cx /\
     shadow_body_inv tops ctx shadow_ctx /\
@@ -128,6 +128,7 @@ Theorem intcall_stage_list_normal_cut[local]:
        (!n lb sz. local_region cenv esi.scopes s n lb sz ==> b+k <= lb \/ lb+sz <= b)) /\
     wb_frame cenv es0 esi sa s0 s /\
     ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn /\
+    ctor_immutable_kept lo accs0 cenv cx s0 tn0 s tn /\
     alloca_history func s /\ sa.cs_next_id <= si.cs_next_id /\ sa.cs_next_var <= si.cs_next_var /\
     (!n b sz. local_region cenv es0.scopes s0 n b sz <=> local_region cenv esi.scopes s n b sz) /\
     s0.vs_alloca_next <= s.vs_alloca_next /\ MAP FDOM es0.scopes = MAP FDOM esi.scopes /\
@@ -173,7 +174,7 @@ Theorem intcall_stage_list_normal_cut[local]:
   storage_trace_domain cx st0 mid.storage_trace /\
   gas_path ctx func s (LENGTH marks) (OK t) /\
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
-    intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv) ([e],sa,s0,es0,G0,tn0,sm)
+    intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,accs0) ([e],sa,s0,es0,G0,tn0,sm)
       ([flag],[dty],[h],ops,vals,ptys,pflags,pin,clean_words,keep_sites)
       H (INL hs : value list + exception) mid G1 tn1 t) ==>
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -240,7 +241,7 @@ Proof
      Cases_on `res` >> simp[bind_def,return_def]) >>
   drule gas_prefix_full_state_cong >> disch_then (fn th => once_rewrite_tac[th]) >>
   qpat_x_assum `!DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx tenv st0 sa s0 es0 G0 tn0
-     si sf shadow_si shadow_sf esi s G tn flags dtys newops ops ws vals ptys pflags pin clean_words keep_sites P.
+     accs0 si sf shadow_si shadow_sf esi s G tn flags dtys newops ops ws vals ptys pflags pin clean_words keep_sites P.
      _ ==> gas_prefix_full _ _ _ (eval_exprs cx es) _` irule >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   (conj_tac >-
@@ -258,6 +259,7 @@ Proof
   qpat_assum `body_inv tops ctx cenv cx` (irule_at Any) >>
   qpat_assum `body_const_cells_agree _ cx tenv mid` (irule_at Any) >>
   qpat_assum `ghost_kept_at lo cenv es0 sa G0 tn0 s0 G1 tn1` (irule_at Any) >>
+  qpat_assum `ctor_immutable_kept lo _ cenv cx s0 tn0 t tn1` (irule_at Any) >>
   qpat_assum `eval_operands (ops ++ [h]) t = SOME ws1` (irule_at Any) >>
   qexistsl_tac [`vals ++ hs`,`ptys ++ [dty]`,`pin`,`pflags ++ [flag]`,`keep_sites`,`clean_words`] >>
   fs[] >> rpt conj_tac >> asm_rewrite_tac[]
@@ -273,7 +275,7 @@ QED
 
 Theorem intcall_stage_list_prefix:
   !es DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx tenv
-   st0 sa s0 es0 G0 tn0 si sf shadow_si shadow_sf esi s G tn
+   st0 sa s0 es0 G0 tn0 accs0 si sf shadow_si shadow_sf esi s G tn
    flags dtys newops ops ws vals ptys pflags pin clean_words keep_sites P.
     body_inv tops ctx cenv cx /\
     shadow_body_inv tops ctx shadow_ctx /\
@@ -354,6 +356,7 @@ Theorem intcall_stage_list_prefix:
          b+k <= lb \/ lb+sz <= b)) /\
     wb_frame cenv es0 esi sa s0 s /\
     ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn /\
+    ctor_immutable_kept lo accs0 cenv cx s0 tn0 s tn /\
     alloca_history func s /\ sa.cs_next_id <= si.cs_next_id /\
     sa.cs_next_var <= si.cs_next_var /\
     (!n b sz. local_region cenv es0.scopes s0 n b sz <=>
@@ -427,7 +430,7 @@ Resume intcall_stage_list_prefix[outcome_bind]:
   drule_then assume_tac contract_inv_singleton_source_modules >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx [e]) (esi,s,G,tn)
-      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv)
+      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,accs0)
         ([e],sa,s0,es0,G0,tn0,sm)
         ([flag],[dty],[h],ops,vals,ptys,pflags,pin,clean_words,keep_sites))
       (\H res ee gt r. (?err. res = INR err) /\

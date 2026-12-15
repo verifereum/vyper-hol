@@ -30,7 +30,7 @@ Theorem aug_place_extend_memory_live:
 Proof
   rpt strip_tac >>
   gvs[extend_place_def, place_type_value_def, read_place_def,
-      read_memory_path_def, get_scopes_def, bind_def, ignore_bind_def,
+      get_scopes_def, bind_def, ignore_bind_def,
       lift_option_type_def, lift_sum_def, return_def, raise_def,
       extend_memory_place_def, AllCaseEqs()] >>
   gvs[option_CASE_rator, sum_CASE_rator, AllCaseEqs(), return_def, raise_def] >>

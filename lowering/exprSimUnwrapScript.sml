@@ -487,14 +487,12 @@ Theorem immutable_holds_iload:
     ?tvt. evaluate_type (get_tenv cx) t = SOME tvt /\
           mload (w2n w) s = typed_val_to_w256 tvt v
 Proof
-  rw[immutable_holds_def, exprLoweringPropsTheory.stmt_state_rel_def,
-     state_rel_def, immutables_rel_def, read_result_def, return_def] >>
-  gvs[optionTheory.IS_SOME_EXISTS] >> first_x_assum drule_all >> strip_tac >>
-  gvs[sub_layout_def] >> first_x_assum drule >> strip_tac >>
-  `off + k < dimword (:256)` by DECIDE_TAC >>
-  `mem_word_at (off + k) s.vs_memory = typed_val_to_w256 tvt v` by
-    (irule val_in_memory_word_type >> metis_tac[]) >>
-  gvs[valueEncodingDefsTheory.mem_word_at_def, mload_def]
+  rpt gen_tac >> strip_tac >>
+  `?tvt. evaluate_type (get_tenv cx) t = SOME tvt` by fs[immutable_holds_def] >>
+  `value_has_type tvt v` by fs[immutable_holds_def, read_result_def, return_def] >>
+  drule_all exprSimCopyTheory.immutable_holds_memory >> strip_tac >>
+  drule_all val_in_memory_word_type >>
+  simp[valueEncodingDefsTheory.mem_word_at_def, mload_def]
 QED
 
 (* The ILOAD of a constructor immutable word reads memory. *)
@@ -1614,7 +1612,10 @@ Proof
        [STRING #"%" (toString sm.cs_next_var)]) (fn_insts func)` by
     metis_tac[buffer_alloc_code] >>
   `immutable_holds cenv cx t (Value v) a es' u` by
-    metis_tac[immutable_holds_memory_cong] >>
+    (`stmt_state_rel H ctx func cenv cx es' s` by fs[vv_post_def] >>
+     imp_res_tac stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+     fs[immutable_base_zero_def] >>
+     metis_tac[immutable_holds_memory_cong]) >>
   `regions_disjoint (w2n a) (type_memory_size tv)
       (w2n w) (type_memory_size tv)` by
     (irule immutable_holds_alloca_disjoint >>

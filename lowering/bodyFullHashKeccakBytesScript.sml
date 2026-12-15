@@ -89,6 +89,7 @@ Theorem hash_bytes_keccak_joint_run:
         (OK (t with vs_inst_idx := s.vs_inst_idx + LENGTH (emitted_insts sa sb)),Gf,tnf)) /\
       (!z. not_fresh_at sa z ==> lookup_var z t = lookup_var z s) /\
       t.vs_alloca_next = s.vs_alloca_next /\
+      ctor_immutable_kept lo [] cenv cx s tn t tnf /\
       (!H D. stmt_state_rel (H:(bool # 256 word # type_value) list # num list) ctx fn cenv cx es s /\
         ghost_inv_at D lo d cenv cx es G tn s ==>
         stmt_state_rel H ctx fn cenv cx es t /\
@@ -119,7 +120,7 @@ Proof
    t.vs_transient = s.vs_transient /\ t.vs_immutables = s.vs_immutables` by
     (qpat_x_assum `(t with vs_vars := s.vs_vars) = s` mp_tac >>
      simp[venom_state_component_equality] >> metis_tac[]) >>
-  simp[] >> conj_asm1_tac
+  simp[ctor_immutable_kept_def] >> conj_asm1_tac
   >- (rpt gen_tac >> strip_tac >> conj_tac
       >- (drule_all compile_keccak256_bytes_frame >> strip_tac >> gvs[]) >>
       conj_tac

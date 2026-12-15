@@ -8,9 +8,12 @@ Ancestors
   loweringPosts exprSimProps venomState valueEncoding words finite_map list
   exprSimHypsDefs[qualified] bodyFullSubscriptSlotSource bodyFullSubscriptCutTyping
   exprBodyPreTypingProps vyperTypeEvalProofs vyperTypeExprSoundness
-  vyperTypeEvalCaseProofs[qualified]
+  vyperTypeEvalCaseProofs[qualified] exprSimVVFrame exprSimPopNestedLocalMemory
+  vyperPlaceWriteSoundness vyperTyping valueEncodingTyping exprSimCopy
+  exprSimSubscriptArrayFramed stateRelProj context vyperTypeValues vyperState
+  instMemFrontier bodyMemoryDefs
 
-Theorem captured_dynamic_memory_input[local]:
+Theorem captured_dynamic_memory_input:
   ptr_vv_ok cx ty raw (LocatedValue t p) fin G tn u /\
   p.ptr_location = LocMemory /\
   read_result cx raw fin = (INL (ArrayV (DynArrayV vs)),fin) /\
@@ -42,90 +45,104 @@ Proof
   goal_assum (drule_at Any) >> qexistsl [`a`,`b`,`sz`] >> simp[] >> decide_tac
 QED
 
-Theorem subscript_dynamic_header_at_index:
-  expr_body_pre_mods mods ce cx env (Subscript ty obj idx) es /\
-  eval_expr cx obj es = (INL raw,mid) /\
-  expr_type obj = ArrayT et (Dynamic cap) /\
-  post_value_type ce obj = expr_type obj /\
-  evaluate_type (get_tenv cx) (expr_type obj) = SOME (ArrayTV etv (Dynamic cap)) /\
-  vv_post H ctx fn ce cx obj es sa sm s0 mid raw (LocatedValue t p) s /\
-  ptr_vv_ok cx (post_value_type ce obj) raw (LocatedValue t p) mid G tn s /\
-  bind (eval_expr cx idx) (read_result cx) (mid with gas_obs := gs) = (INL key,fin) /\
-  expr_post H ctx fn ce cx idx (mid with gas_obs := gs) sm sn s fin key op u /\
-  ghost_kept_at lo ce (mid with gas_obs := gs) sm G tn s G' tn' /\
-  local_ptrs_reserved ce sm /\
-  (!x. p.ptr_operand = Var x ==> not_fresh_at sm x) /\
-  (!l. p.ptr_operand <> Label l) /\
-  ((?id path. raw = PlaceR (MemoryPlace id path) /\ base_from_pop obj) \/
-   (?v. raw = Value v /\ p.ptr_location = LocMemory /\
-        vv_own ce cx (post_value_type ce obj) sa sm mid raw (LocatedValue t p) s)) ==>
-  p.ptr_location = LocMemory /\
-  ptr_vv_ok cx (expr_type obj) raw (LocatedValue t p) fin G' tn' u /\
-  ?a vs x b sz.
-    read_result cx raw mid = (INL (ArrayV (DynArrayV vs)),mid) /\
-    read_result cx raw fin = (INL (ArrayV (DynArrayV vs)),fin) /\
-    value_has_type (ArrayTV etv (Dynamic cap)) (ArrayV (DynArrayV vs)) /\
-    val_wf (ArrayTV etv (Dynamic cap)) (ArrayV (DynArrayV vs)) /\
-    LENGTH vs <= cap /\
-    eval_operand p.ptr_operand s = SOME a /\ eval_operand p.ptr_operand u = SOME a /\
-    (!mem. mem_agree_outside tn'.t_mem u.vs_memory mem ==>
-       val_in_memory (ArrayTV etv (Dynamic cap)) (ArrayV (DynArrayV vs)) (w2n a) mem) /\
-    mload (w2n a) u = n2w (LENGTH vs) /\
-    mem_word_taint tn'.t_mem (w2n a) = {} /\
-    p.ptr_operand = Var x /\ FLOOKUP G' x = SOME (b,sz) /\ b <= w2n a /\
-    ptr_covers G' tn' x u 32 /\
-    w2n a + 32 + cap * type_memory_size etv <= b + sz /\
-    w2n a + 32 + cap * type_memory_size etv < dimword (:256) /\
-    ((?id path. raw = PlaceR (MemoryPlace id path) /\
-         runtime_place_typed cx fin (MemoryPlace id path) (ArrayTV etv (Dynamic cap)) /\
-         popped_keys_indexed fin.scopes /\
-         vv_place_ptr ce cx fin u raw (LocatedValue t p) /\
-         place_ptr_rel ce cx u raw a (SOME LocMemory) (Type (expr_type obj))) \/
-     (raw = Value (ArrayV (DynArrayV vs)) /\
-         vv_own ce cx (expr_type obj) sa sm fin raw (LocatedValue t p) u))
+Theorem subscript_detached_array_element:
+  vv_detached_local ce cx (ArrayT et bd) es (ArrayV av)
+    (LocatedValue ann (mk_ptr bop LocMemory)) u /\
+  evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV tv bd) /\
+  evaluate_type (get_tenv cx) et = SOME tv /\
+  value_has_type (ArrayTV tv bd) (ArrayV av) /\
+  evaluate_subscripts (ArrayTV tv bd) (ArrayV av) [ValueSubscript (IntV i)] = INL v /\
+  mem_step_offset (ArrayTV tv bd) (ValueSubscript (IntV i)) = SOME (j,tv) /\
+  eval_operand bop u = SOME a /\ eval_operand bop q = SOME a /\
+  eval_operand dst q = SOME w /\ w2n w = w2n a + j /\
+  q.vs_memory = u.vs_memory /\
+  (!nm b sz. local_region ce es.scopes u nm b sz ==> local_region ce es.scopes q nm b sz) ==>
+  vv_detached_local ce cx et es v
+    (LocatedValue et (mk_ptr dst LocMemory with ptr_refs := refs)) q
 Proof
-  DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `evaluate_type (get_tenv cx) (post_value_type ce obj) = SOME (ArrayTV etv (Dynamic cap))` by
-    metis_tac[] >>
-  (* Type the read at the evaluated base, before transporting it past the index. *)
-  `!v. read_result cx raw mid = (INL v,mid) ==>
-       value_has_type (ArrayTV etv (Dynamic cap)) v` by
-    (drule_all_then strip_assume_tac linked_array_subscript_base_typed >>
-     drule_then strip_assume_tac expr_body_pre_mods_runtime_typing >>
-     `eval_expr cx obj (es with gas_obs := es.gas_obs) = (INL raw,mid)` by simp[] >>
-     drule_all_then strip_assume_tac marked_eval_source_typing >>
-     qpat_x_assum `runtime_consistent env cx mid`
-       (strip_assume_tac o REWRITE_RULE [runtime_consistent_def]) >>
-     rpt strip_tac >> drule_all_then mp_tac read_live_result_success_type >>
-     `env.type_defs = get_tenv cx` by
-       metis_tac[vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv] >>
-     pure_rewrite_tac[value_runtime_typed_def] >>
-     strip_tac >> metis_tac[optionTheory.SOME_11]) >>
-  `p.ptr_location = LocMemory /\
-   ptr_vv_ok cx (expr_type obj) raw (LocatedValue t p) fin G' tn' u /\
-   ?a v. read_result cx raw mid = (INL v,mid) /\ read_result cx raw fin = (INL v,fin) /\
-         val_wf (ArrayTV etv (Dynamic cap)) v /\
-         eval_operand p.ptr_operand s = SOME a /\ eval_operand p.ptr_operand u = SOME a /\
-         ((?id path. raw = PlaceR (MemoryPlace id path) /\
-             runtime_place_typed cx fin (MemoryPlace id path) (ArrayTV etv (Dynamic cap)) /\
-             popped_keys_indexed fin.scopes /\
-             vv_place_ptr ce cx fin u raw (LocatedValue t p) /\
-             place_ptr_rel ce cx u raw a (SOME LocMemory) (Type (expr_type obj))) \/
-          (raw = Value v /\ vv_own ce cx (expr_type obj) sa sm fin raw (LocatedValue t p) u))`
-     by (qpat_x_assum `(?id path. _) \/ (?v. _)` strip_assume_tac
-         >- (qpat_x_assum `raw = PlaceR _` SUBST_ALL_TAC >>
-             drule_all_then strip_assume_tac subscript_captured_pop_transport >>
-             gvs[] >> metis_tac[]) >>
-         qpat_x_assum `raw = Value _` SUBST_ALL_TAC >>
-         drule_all_then strip_assume_tac subscript_owned_value_transport >>
-         gvs[vyperStateTheory.read_result_def, vyperStateTheory.return_def] >> metis_tac[]) >>
-  `value_has_type (ArrayTV etv (Dynamic cap)) v` by metis_tac[] >>
-  `w2n a + val_footprint (ArrayTV etv (Dynamic cap)) v < dimword (:256)` by
-    (irule vv_post_memory_footprint_bound >>
-     qpat_assum `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` (irule_at Any) >>
-     metis_tac[]) >>
-  drule_then strip_assume_tac typedMemoryCopyTheory.typed_copy_dynarray_typed_value >>
-  gvs[] >>
-  drule_all_then strip_assume_tac captured_dynamic_memory_input >>
-  qexistsl [`x`,`b`,`sz`] >> gvs[val_footprint_def, type_memory_size_def] >> decide_tac
+  strip_tac >>
+  `vv_detached_local ce cx (ArrayT et bd) es (ArrayV av)
+      (LocatedValue ann (mk_ptr bop LocMemory)) q` by
+    (irule vv_detached_local_frame >>
+     qpat_assum `vv_detached_local _ _ _ _ _ _ u` (irule_at Any) >>
+     simp[mk_ptr_def, locals_kept_mem]) >>
+  irule vv_detached_local_project >>
+  qpat_assum `vv_detached_local _ _ _ _ _ _ q` (irule_at Any) >>
+  qpat_assum `mem_step_offset _ _ = SOME (j,tv)` (irule_at Any) >>
+  simp[mutable_place_path_def] >>
+  metis_tac[evaluate_type_well_formed_type_value]
+QED
+
+Theorem subscript_value_at_index:
+  vv_post H ctx fn ce cx obj es sa sm s0 mid (Value v)
+    (LocatedValue ann (mk_ptr bop LocMemory)) s /\
+  expr_post H ctx fn ce cx idx (mid with gas_obs := gs) sm sn s fin key iop u /\
+  local_ptrs_reserved ce sm /\ eval_operand bop s = eval_operand bop u ==>
+  vv_at ce cx (post_value_type ce obj) sa sm fin (Value v)
+    (LocatedValue ann (mk_ptr bop LocMemory)) u
+Proof
+  strip_tac >> fs[vv_post_def, expr_post_def] >>
+  `MAP FDOM mid.scopes = MAP FDOM fin.scopes` by fs[locals_kept_def] >>
+  `local_ptrs_rel fn ce mid.scopes s` by metis_tac[stmt_state_rel_local_ptrs_alloca] >>
+  `!nm b sz. local_region ce fin.scopes u nm b sz <=> local_region ce mid.scopes s nm b sz` by
+    (rpt gen_tac >> eq_tac >> strip_tac
+     >- (irule local_region_frame >> conj_tac >- metis_tac[] >>
+         qexistsl [`sm`,`fin.scopes`,`u`] >> simp[]) >>
+     irule local_region_frame_fwd >> qexistsl [`s`,`sm`,`mid.scopes`] >> simp[]) >>
+  qpat_assum `vv_at _ _ _ _ _ mid _ _ s` mp_tac >>
+  simp[NoAsms, vv_at_def, mk_ptr_def, read_result_def, return_def] >>
+  disch_then (fn th => gen_tac >> disch_then (strip_assume_tac o MATCH_MP (SPEC_ALL th))) >>
+  `eval_operand bop u = SOME w` by metis_tac[] >>
+  qexists_tac `w` >> simp[]
+  >~ [`FLOOKUP s.vs_allocas aid = SOME (b,sz)`]
+  >- (disj1_tac >> qexistsl [`aid`,`b`,`sz`] >> simp[] >> first_assum ACCEPT_TAC)
+  >~ [`local_region ce mid.scopes s n b sz`]
+  >- (disj2_tac >> disj1_tac >> qexistsl [`n`,`b`,`sz`] >> simp[]) >>
+  simp[]
+QED
+
+Theorem subscript_array_value_at_element:
+  vv_at ce cx (ArrayT et bd) sa sb es (Value (ArrayV av))
+    (LocatedValue ann (mk_ptr bop LocMemory)) q /\
+  evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV tv bd) /\
+  evaluate_type (get_tenv cx) et = SOME tv /\ val_wf tv v /\
+  mem_step_offset (ArrayTV tv bd) (ValueSubscript (IntV i)) = SOME (j,tv) /\
+  eval_operand bop q = SOME a /\ eval_operand dst q = SOME w /\ w2n w = w2n a + j /\
+  j + val_footprint tv v <= val_footprint (ArrayTV tv bd) (ArrayV av) ==>
+  vv_at ce cx et sa sb es (Value v) (LocatedValue et (mk_ptr dst LocMemory)) q
+Proof
+  strip_tac >>
+  qpat_x_assum `vv_at _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[vv_at_def, mk_ptr_def, read_result_def, return_def] >>
+  strip_tac >> gvs[]
+  >- (disj1_tac >> qexistsl [`aid`,`b`,`sz`] >>
+      simp[] >> first_assum ACCEPT_TAC)
+  >- (disj2_tac >> disj1_tac >> qexistsl [`n`,`b`,`sz`] >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- decide_tac >>
+      conj_tac >- decide_tac >>
+      `j + w2n a - b = (w2n a - b) + j` by decide_tac >>
+      pop_assum (fn th => PURE_REWRITE_TAC [th]) >>
+      irule local_val_at_array_element >>
+      qpat_assum `mem_step_offset _ _ = SOME (j,tv)` (irule_at Any) >>
+      qexists_tac `av` >> first_assum ACCEPT_TAC) >>
+  disj2_tac >> disj2_tac >> decide_tac
+QED
+
+Theorem subscript_array_value_frontier:
+  vv_at ce cx (ArrayT et bd) sa sb es (Value (ArrayV av))
+    (LocatedValue ann (mk_ptr bop LocMemory)) u /\
+  stmt_state_rel H ctx fn ce cx es u /\
+  evaluate_type (get_tenv cx) (ArrayT et bd) = SOME (ArrayTV tv bd) /\
+  eval_operand bop u = SOME w /\ type_memory_size (ArrayTV tv bd) <> 0 ==>
+  w2n w + type_memory_size (ArrayTV tv bd) <= u.vs_alloca_next
+Proof
+  strip_tac >>
+  qpat_x_assum `vv_at _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[vv_at_def, mk_ptr_def, read_result_def, return_def, val_footprint_def] >>
+  strip_tac
+  >- (`alloca_next_valid u` by
+        metis_tac[stmt_state_rel_local_ptrs_alloca, venomMemDefsTheory.alloca_inv_def] >>
+      drule_all instMemFrontierTheory.alloca_region_below_frontier >> simp[] >> decide_tac) >>
+  drule_all bodyMemoryDefsTheory.body_local_region_frontier >> decide_tac
 QED

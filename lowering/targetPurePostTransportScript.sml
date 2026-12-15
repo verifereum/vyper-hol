@@ -5,7 +5,7 @@ Ancestors
   loweringPosts exprSimSubscriptArrayFrame exprBopSimProps compileEnv
   context arithmetic valueEncodingProofs valueEncoding targetPureSourceFrame
   exprSimMemorySource vyperState vyperStorageBackend
-  exprSimWordArgs accountsRelProps
+  exprSimWordArgs accountsRelProps stateRelProj valueTypingMemoryProps valueEncodingProps[qualified]
 
 Theorem target_saved_value_region_frame:
   wb_frame cenv es es sm s u /\
@@ -223,6 +223,40 @@ Proof
   gvs[mem_word_at_def, mem_bytes_at_def]
 QED
 
+Triviality saved_immutable_holds_frame:
+  immutable_holds cenv cx ty r w es s /\
+  (cenv.ce_is_ctor /\ ~immutable_holds (cenv with ce_is_ctor := F) cx ty r w es s ==>
+   !base tv v.
+     (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+       SOME base /\
+     evaluate_type (get_tenv cx) ty = SOME tv /\
+     read_result cx r es = (INL v,es) /\ value_has_type tv v /\
+     val_in_memory tv v (w2n (base + w)) s.vs_memory ==>
+     ?base'.
+       (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op u) =
+         SOME base' /\
+       val_in_memory tv v (w2n (base' + w)) u.vs_memory) ==>
+  immutable_holds cenv cx ty r w es u
+Proof
+  strip_tac >>
+  Cases_on `immutable_holds (cenv with ce_is_ctor := F) cx ty r w es s`
+  >- (qpat_x_assum `immutable_holds (_ with ce_is_ctor := F) _ _ _ _ _ _`
+        (strip_assume_tac o SIMP_RULE (srw_ss()) [immutable_holds_def]) >>
+      simp[immutable_holds_def] >>
+      qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `k`] >> simp[]) >>
+  qpat_x_assum `immutable_holds cenv cx ty r w es s`
+    (strip_assume_tac o REWRITE_RULE [immutable_holds_def]) >>
+  simp[immutable_holds_def] >>
+  qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `k`] >> simp[] >>
+  qpat_assum `_ /\ ~immutable_holds _ _ _ _ _ _ _ ==> _`
+    (fn th => mp_tac (MP th (CONJ (ASSUME ``cenv.ce_is_ctor``)
+       (ASSUME ``~immutable_holds (cenv with ce_is_ctor := F) cx ty r w es s``)))) >>
+  disch_then (qspecl_then [`base'`, `tvt`, `v`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choose_then `bu` strip_assume_tac) >>
+  disj2_tac >> qexists_tac `bu` >> gvs[AC ADD_ASSOC ADD_COMM]
+QED
+
 Theorem target_saved_holds_frame:
   vv_holds cenv cx ty r vv es s /\ vv_at cenv cx ty sa sm es r vv s /\
   wb_frame cenv es es sm s u /\
@@ -230,7 +264,17 @@ Theorem target_saved_holds_frame:
        eval_operand (vv_operand vv) u = SOME w) /\
   vv_storage_live H cx vv es s /\
   storage_rel H cx.txn.target es u /\
-  transient_rel H cx.txn.target es u ==>
+  transient_rel H cx.txn.target es u /\
+  (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode /\
+   ~vv_holds (cenv with ce_is_ctor := F) cx ty r vv es s ==>
+   (!op. cenv.ce_imm_alloca = SOME op ==> eval_operand op u = eval_operand op s) /\
+   !base w tv.
+     (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+       SOME base /\
+     eval_operand (vv_operand vv) s = SOME w /\
+     evaluate_type (get_tenv cx) ty = SOME tv ==>
+     mem_bytes_at (w2n (base + w)) (type_memory_size tv) u.vs_memory =
+       mem_bytes_at (w2n (base + w)) (type_memory_size tv) s.vs_memory) ==>
   vv_holds cenv cx ty r vv es u
 Proof
   Cases_on `vv`
@@ -252,7 +296,17 @@ Proof
       conj_tac >- gvs[storage_range_agree_def] >>
       qexistsl_tac [`H`, `T`] >>
       gvs[transient_rel_def, get_storage_def])
-  >- (gvs[vv_location_def, immutable_holds_def] >> metis_tac[]) >>
+  >- (irule saved_immutable_holds_frame >> qexists_tac `s` >> simp[] >>
+      strip_tac >>
+      qpat_assum `_ /\ vv_location _ = SOME LocCode /\ _ ==> _` mp_tac >>
+      simp[vv_location_def] >> strip_tac >>
+      rpt strip_tac >> gvs[vv_location_def] >> rename1 `val_in_memory tv v (w2n (bs + w)) s.vs_memory` >>
+      qexists_tac `bs` >>
+      conj_tac
+      >- (Cases_on `cenv.ce_imm_alloca` >> gvs[vv_location_def]) >>
+      irule valueEncodingPropsTheory.val_in_memory_mem_agree >>
+      conj_tac >- simp[value_has_type_memory_wf] >>
+      qexistsl_tac [`type_memory_size tv`, `s.vs_memory`] >> simp[]) >>
   rpt gen_tac >> disch_tac >>
   irule target_saved_memory_value_frame >> metis_tac[]
 QED
@@ -291,7 +345,13 @@ Theorem target_saved_post_transport_frame:
   sm.cs_next_id <= sb.cs_next_id /\
   stmt_state_rel H ctx func cenv cx es s0 /\
   local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\
-  vv_storage_live H cx vv es1 s ==>
+  vv_storage_live H cx vv es1 s /\
+  (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode /\
+   ~vv_holds (cenv with ce_is_ctor := F) cx (post_value_type cenv e) r vv es1 s ==>
+   !w tv v. eval_operand (vv_operand vv) s = SOME w /\
+     evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME tv /\
+     read_result cx r es1 = (INL v,es1) ==>
+     val_in_memory tv v (w2n w) u.vs_memory) ==>
   vv_post H ctx func cenv cx e ee sa sb u ee r vv u /\
   wb_frame cenv es ee sa s0 u
 Proof
@@ -299,7 +359,7 @@ Proof
   `MAP FDOM es.scopes = MAP FDOM es1.scopes` by
     gvs[vv_post_def, locals_kept_def] >>
   `wb_frame cenv es1 es1 sm s u` by
-    (gvs[wb_frame_def, locals_kept_def, popped_kept_def] >>
+    (gvs[wb_frame_def, locals_kept_def] >>
      metis_tac[]) >>
   `!w. eval_operand (vv_operand vv) s = SOME w ==>
         eval_operand (vv_operand vv) u = SOME w` by
@@ -319,7 +379,17 @@ Proof
   simp[SRULE [] target_saved_holds_oracles,
        SRULE [] target_saved_regions_oracles] >>
   rpt conj_tac
-  >- (irule target_saved_holds_frame >>
+  >- (Cases_on `vv_location vv = SOME LocCode`
+      >- (Cases_on `vv` >> gvs[vv_location_def, vv_holds_def, vv_operand_def] >>
+          irule saved_immutable_holds_frame >> qexists_tac `s` >> simp[] >>
+          strip_tac >>
+          `immutable_base_zero cenv u /\ immutable_base_zero cenv s` by
+            metis_tac[stmt_state_rel_immutable_base_zero] >>
+          Cases_on `cenv.ce_imm_alloca` >> fs[immutable_base_zero_def] >>
+          rpt strip_tac >> gvs[wordsTheory.WORD_ADD_0] >>
+          qpat_assum `!tv v. _ ==> val_in_memory tv v _ u.vs_memory`
+            (qspecl_then [`tv`, `v`] mp_tac) >> simp[]) >>
+      irule target_saved_holds_frame >>
       simp[] >> qexistsl_tac [`H`, `s`, `sa`, `sm`] >> simp[])
   >- (irule (cj 1 target_saved_value_region_frame) >>
       metis_tac[exprLoweringPropsTheory.stmt_state_rel_def, state_rel_def])
