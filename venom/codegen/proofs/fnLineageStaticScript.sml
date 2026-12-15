@@ -480,12 +480,8 @@ Theorem input_vars_placement_mem:
 Proof
   strip_tac >>
   Cases_on `build_phi_maps pred (collect_phis instrs)` >>
-  simp[input_vars_from_def, GSYM phi_place_run_def,
-       pairTheory.LAMBDA_PROD] >>
-  pairarg_tac >> gvs[] >>
-  rename1 `phi_place_run om mt [] [] live = (result,placed)` >>
-  qspec_then `live` mp_tac phi_place_run_mem >>
-  disch_then (qspecl_then [`om`, `mt`, `[]`, `[]`, `v`] mp_tac) >> simp[]
+  simp[input_vars_from_def, Once pairTheory.UNCURRY, input_vars_fold_append_unseen, MEM_nub] >>
+  simp[GSYM phi_place_run_def, phi_place_run_mem]
 QED
 
 Theorem phi_selected_exists:

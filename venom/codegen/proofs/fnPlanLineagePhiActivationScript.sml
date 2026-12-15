@@ -24,10 +24,10 @@ Proof
     IS_SOME (FLOOKUP (SND (build_phi_maps pred (collect_phis insts))) j)` by
     (rpt strip_tac >> drule_all build_phi_maps_matching_total >> simp[]) >>
   `input_vars_from pred insts live =
-    MAP (phi_slot_realize (SND (build_phi_maps pred (collect_phis insts))))
-      (phi_slot_trace (FST (build_phi_maps pred (collect_phis insts))) live)` by
+    nub_first (MAP (phi_slot_realize (SND (build_phi_maps pred (collect_phis insts))))
+      (phi_slot_trace (FST (build_phi_maps pred (collect_phis insts))) live))` by
     (irule input_vars_from_slot_factor >> simp[] >> first_assum ACCEPT_TAC) >>
-  gvs[] >> simp[listTheory.MEM_MAP] >>
+  gvs[] >> simp[passSharedDefsTheory.MEM_nub_first, listTheory.MEM_MAP] >>
   qexists_tac `INR i` >> simp[phi_slot_realize_def]
 QED
 
