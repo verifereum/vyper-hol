@@ -75,6 +75,7 @@ struct Entry:
 
 blob: Bytes[64]
 entries: HashMap[uint256, DynArray[Entry, 2]]
+scratch: transient(String[96])
 
 @external
 def put():
@@ -83,7 +84,7 @@ def put():
 
 @external
 def after_put():
-    pass
+    self.scratch = "abcdefghijklmnopqrstuvwxyz0123456"
 """
 
 
@@ -143,7 +144,7 @@ class StateReplayIntegrationTests(unittest.TestCase):
         plan.write_text(json.dumps({"calls": calls, **deployment}))
         return path, plan
 
-    def test_only_whole_dead_storage_words_are_ignored(self) -> None:
+    def test_live_storage_ignores_only_dead_bytes(self) -> None:
         from eth_utils import keccak
 
         calls = [{"function": "put"}, {"function": "after_put"}]
@@ -153,32 +154,53 @@ class StateReplayIntegrationTests(unittest.TestCase):
         traces = self.load(case, "traces.json")
         deployment = next(row for row in traces if row["trace_type"] == "deployment")
         address = deployment["deployed_address"].lower()
-        layout = deployment["storage_layout"]["storage_layout"]
+        layouts = deployment["storage_layout"]
+        layout = layouts["storage_layout"]
         blob = layout["blob"]["slot"]
+        scratch = layouts["transient_storage_layout"]["scratch"]["slot"]
         array = int.from_bytes(keccak(layout["entries"]["slot"].to_bytes(32, "big")
                                       + (7).to_bytes(32, "big")), "big")
+        first_byte = 1 << 248
         scenarios = (
-            ("bytes tail", (blob + 2,), True),
-            ("nested string tail", (array + 3,), True),
-            ("inactive array element", (array + 5,), True),
-            ("partly live bytes word", (blob + 1,), False),
-            ("bytes length", (blob,), False),
-            ("array length", (array,), False),
-            ("nested string length", (array + 1,), False),
-            ("nested live word", (array + 2,), False),
-            ("unrelated slot", (100,), False),
-            ("bytes tail before differing length", (blob + 2, blob), False),
+            ("storage", ((blob + 2, 1),), True),
+            ("storage", ((array + 3, 1),), True),
+            ("storage", ((array + 5, 1),), True),
+            ("storage", ((blob + 1, 1),), True),
+            ("storage", ((blob + 1, first_byte),), False),
+            ("storage", ((blob, 1),), False),
+            ("storage", ((array, 1),), False),
+            ("storage", ((array + 1, 1),), False),
+            ("storage", ((array + 2, first_byte),), False),
+            ("storage", ((100, 1),), False),
+            ("storage", ((blob + 1, 1), (blob, 1)), False),
+            ("transient_storage", ((scratch + 1, 1),), False),
+            ("transient_storage", ((scratch + 2, 1),), True),
+            ("transient_storage", ((scratch + 2, first_byte),), False),
+            ("transient_storage", ((scratch + 3, 1),), True),
         )
-        for label, slots, dead in scenarios:
-            with self.subTest(word=label):
+        for field, flips, dead in scenarios:
+            with self.subTest(field=field, flips=flips):
                 mutated = deepcopy(traces)
                 state = mutated[-1]
                 self.assertEqual((state["boundary"], state["call_index"]), ("call", 1))
-                account = next(a for a in state["accounts"] if a["address"] == address)
-                words = {word["slot"]: word["value"] for word in account["storage"]}
-                account["storage"] = [
-                    dict(slot=slot, value=words.get(slot, 0) ^ 1) for slot in slots
-                ] + [word for word in account["storage"] if word["slot"] not in slots]
+                transient = field == "transient_storage"
+                container = state if transient else next(
+                    a for a in state["accounts"] if a["address"] == address
+                )
+                cells = container[field]
+                words = {word["slot"]: word["value"] for word in cells
+                         if not transient or word["address"] == address}
+                slots = {slot for slot, _ in flips}
+                changes = [
+                    dict(slot=slot, value=words.get(slot, 0) ^ bit) for slot, bit in flips
+                ]
+                if transient:
+                    for change in changes:
+                        change["address"] = address
+                container[field] = changes + [
+                    word for word in cells
+                    if word["slot"] not in slots or (transient and word["address"] != address)
+                ]
                 raw, live = [
                     subprocess.run([self.binary, *options], input=json.dumps(mutated),
                                    capture_output=True, text=True, timeout=30, check=False)
@@ -187,7 +209,7 @@ class StateReplayIntegrationTests(unittest.TestCase):
                 self.assertEqual(raw.stderr, "")
                 self.assertEqual(live.stderr, "")
                 self.assertEqual(raw.returncode, 1)
-                self.assertIn(f"index=1 address={int(address, 16)} field=storage slot={slots[0]} ",
+                self.assertIn(f"index=1 address={int(address, 16)} field={field} slot={flips[0][0]} ",
                               json.loads(raw.stdout)["error"])
                 if dead:
                     self.assertEqual(live.returncode, 0, live.stdout)
