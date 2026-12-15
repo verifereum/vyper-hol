@@ -964,8 +964,8 @@ QED
 Theorem gas_shadow_compiles_call_int[local]:
   (!cenv ty e sh. gas_shadow_compiles (f cenv ty e)
     (g (gas_shadow_env sd cenv) ty (if sh then gas_shadow_expr e else e))) ==>
-  gas_shadow_compiles (compile_call f cenv ret_ty ty (IntCall fid) args fallback)
-    (compile_call g (gas_shadow_env sd cenv) ret_ty ty (IntCall fid)
+  gas_shadow_compiles (compile_call f cenv ret_ty ty (IntCall abstract fid) args fallback)
+    (compile_call g (gas_shadow_env sd cenv) ret_ty ty (IntCall abstract fid)
       (if sh then MAP gas_shadow_expr args else args)
       (if sh then OPTION_MAP gas_shadow_expr fallback else fallback))
 Proof

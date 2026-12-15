@@ -1,6 +1,7 @@
 Theory affineFoldingCorrectness
 Ancestors
-  affineFoldingProofs
+  affineFoldingProofs affineFoldingBoundary ssaBoundaryState ssaAvailablePred
+  o1PassLift venomExecProofs list finite_map
   venomWf
   passSimulationProps
   affineFoldingDefs
@@ -126,67 +127,132 @@ Proof
      af_transform_inst_phi, af_transform_inst_not_phi]
 QED
 
-(* Affine folding preserves function execution semantics.
-   Preconditions are well-formedness properties trivially satisfied by the
-   venom pipeline (SSA, structural, lattice consistency, no INVOKE). *)
-Theorem af_transform_function_correct:
-  !fuel ctx fn s.
-    (* SSA uniqueness: each variable defined at most once *)
-    (!v i1 i2. MEM i1 (fn_insts fn) /\ MEM i2 (fn_insts fn) /\
-       MEM v i1.inst_outputs /\ MEM v i2.inst_outputs ==> (i1 = i2)) /\
-    (* Structural well-formedness *)
-    fn_inst_wf fn /\
-    (* Lattice soundness for initial state *)
-    vi_alist_sound (af_compute_fn_var_info fn) s /\
-    (* Per-instruction lattice consistency (from FOLDL + SSA) *)
-    (!inst. MEM inst (fn_insts fn) ==>
-       vi_entry_consistent (af_compute_fn_var_info fn) inst) /\
-    (* SSA: output variable not in operands *)
-    (!inst out_var. MEM inst (fn_insts fn) /\
-       inst.inst_outputs = [out_var] ==>
-       ~MEM (Var out_var) inst.inst_operands) /\
-    (* SSA: no cross-variable base references to output *)
-    (!inst out_var v entry. MEM inst (fn_insts fn) /\
-       inst.inst_outputs = [out_var] /\
-       ALOOKUP (af_compute_fn_var_info fn) v = SOME entry /\
-       v <> out_var /\ vi_base entry = SOME (Var out_var) ==> F) /\
-    (* No INVOKE instructions (affine folding is intra-procedural) *)
-    (!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> INVOKE) /\
-    (* Each instruction has 0 or 1 outputs *)
-    (!inst. MEM inst (fn_insts fn) ==>
-       inst.inst_outputs = [] \/
-       ?out_var. inst.inst_outputs = [out_var]) /\
-    (* Bidirectional operand reachability: original operands defined iff transform operands defined.
-       This ensures step equality holds even when operands are undefined (both sides error). *)
-    (!inst st. MEM inst (fn_insts fn) ==>
-       ((!v. MEM (Var v) inst.inst_operands ==> FLOOKUP st.vs_vars v <> NONE) <=>
-        (!v. MEM (Var v) (af_transform_inst (dfg_build_function fn)
-               (af_compute_fn_var_info fn) inst).inst_operands ==>
-             FLOOKUP st.vs_vars v <> NONE))) ==>
-    lift_result (state_equiv {}) (execution_equiv {}) (execution_equiv {})
-      (run_blocks fuel ctx fn s)
-      (run_blocks fuel ctx (af_transform_function fn) s)
+Theorem af_rewrite_step_at_boundary[local]:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  boundary_state fn
+    (\v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==> vi_sound vi v s) s /\
+  af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) inst = SOME result ==>
+  step_inst fuel ctx result s = step_inst fuel ctx inst s
 Proof
-  rpt strip_tac >>
-  `run_blocks fuel ctx (af_transform_function fn) s =
-   run_blocks fuel ctx fn s` suffices_by
-    (disch_then (fn th => REWRITE_TAC[th]) >>
-     irule lift_result_refl >> rw[state_equiv_refl, execution_equiv_refl]) >>
-  `af_transform_function fn =
-   function_map_transform
-     (af_transform_block (dfg_build_function fn)
-        (af_compute_fn_var_info fn)) fn` by
-    simp[af_transform_function_def, function_map_transform_def] >>
-  pop_assum (fn th => REWRITE_TAC[th]) >>
-  qspecl_then
-    [`vi_alist_sound (af_compute_fn_var_info fn)`,
-     `af_transform_block (dfg_build_function fn) (af_compute_fn_var_info fn)`,
-     `fn`, `fuel`, `ctx`, `s`]
-    mp_tac run_blocks_map_inv_eq >>
-  disch_then match_mp_tac >>
-  simp[af_transform_block_label] >>
-  conj_tac
-  >- (rpt strip_tac >> irule af_block_eq_helper >> simp[] >> metis_tac[])
-  >> rpt strip_tac >> irule af_P_preserved_helper >> simp[] >> metis_tac[]
+  strip_tac >>
+  `MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb`
+    by metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+   inst = EL s.vs_inst_idx bb.bb_instructions`
+    by gvs[get_instruction_def, AllCaseEqs()] >>
+  `MEM inst bb.bb_instructions` by metis_tac[EL_MEM] >>
+  drule af_rewrite_inst_cases >> strip_tac >>
+  `!v. MEM (Var v) result.inst_operands ==>
+       def_available_at fn bb (SOME inst) v`
+    by metis_tac[af_rewrite_operands_available] >>
+  `boundary_pred fn bb s.vs_inst_idx
+     (\v. IS_SOME (lookup_var v s) /\
+        !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==> vi_sound vi v s)`
+    by fs[boundary_state_def, fn_boundary_def] >>
+  `!v. MEM (Var v) result.inst_operands ==>
+       IS_SOME (lookup_var v s) /\
+       !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==> vi_sound vi v s`
+    by (rpt gen_tac >> disch_tac >>
+        MATCH_MP_TAC (BETA_RULE (Q.INST [`fn` |-> `fn`, `bb` |-> `bb`,
+                       `n` |-> `s.vs_inst_idx`, `v` |-> `v`,
+                       `P` |-> `\v. IS_SOME (lookup_var v s) /\
+                         !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==>
+                              vi_sound vi v s`] af_available_fact)) >>
+        ASM_REWRITE_TAC [] >> metis_tac[]) >>
+  `!v. MEM (Var v) inst.inst_operands ==> IS_SOME (lookup_var v s)`
+    by (rpt strip_tac >>
+        `inst.inst_opcode <> PHI` by gvs[] >>
+        `MEM (Var v) (EL s.vs_inst_idx bb.bb_instructions).inst_operands /\
+         (EL s.vs_inst_idx bb.bb_instructions).inst_opcode <> PHI` by metis_tac[] >>
+        drule_all boundary_pred_operand >> simp[]) >>
+  drule af_rewrite_inst_no_labels >> strip_tac >>
+  `?v1. eval_operand op1 s = SOME v1`
+    by (irule eval_operand_non_label >> simp[eval_operand_def] >>
+        fs[optionTheory.IS_SOME_EQ_NOT_NONE] >> metis_tac[MEM]) >>
+  `?v2. eval_operand op2 s = SOME v2`
+    by (irule eval_operand_non_label >> simp[eval_operand_def] >>
+        fs[optionTheory.IS_SOME_EQ_NOT_NONE] >> metis_tac[MEM]) >>
+  `?w. step_inst fuel ctx inst s = OK (update_var out_var w s)`
+    by (gvs[step_inst_non_invoke, step_inst_base_ADD, step_inst_base_SUB, exec_pure2_def] >>
+        metis_tac[]) >>
+  `fn_local_fact fn (\v s.
+       !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==> vi_sound vi v s)`
+    by metis_tac[af_local_fact] >>
+  `fn_boundary fn (\v.
+       !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==> vi_sound vi v s) s`
+    by (fs[boundary_state_def, fn_boundary_avail] >> metis_tac[]) >>
+  `vi_sound (VarInfo (SOME vi_b) offset) out_var (update_var out_var w s)`
+    by (fs[fn_local_fact_def] >> metis_tac[MEM]) >>
+  `af_vi_value (VarInfo (SOME vi_b) offset) (update_var out_var w s) w`
+    by (qpat_x_assum `vi_sound _ _ _` mp_tac >>
+        simp[vi_sound_value, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+  `eval_operand vi_b (update_var out_var w s) = eval_operand vi_b s`
+    by (Cases_on `vi_b` >> gvs[eval_operand_def, lookup_var_def, update_var_def,
+                               FLOOKUP_UPDATE]) >>
+  drule af_rewrite_inst_result_sound >>
+  disch_then (qspecl_then [`s`, `out_var`, `vi_b`, `offset`] mp_tac) >>
+  impl_tac >- (simp[eval_operand_def] >> rpt strip_tac >>
+                Cases_on `lookup_var v s` >> gvs[] >> metis_tac[]) >>
+  strip_tac >>
+  gvs[af_vi_value_def, step_inst_non_invoke, step_inst_base_ADD, step_inst_base_ASSIGN,
+      step_inst_base_SUB, exec_pure2_def, eval_operand_def,
+      optionTheory.IS_SOME_EQ_NOT_NONE] >> metis_tac[]
 QED
 
+Theorem af_block_eq_from_boundary[local]:
+  wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  boundary_state fn
+    (\v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==> vi_sound vi v s) s ==>
+  run_block fuel ctx
+    (af_transform_block (dfg_build_function fn) (af_compute_fn_var_info fn) bb) s =
+  run_block fuel ctx bb s
+Proof
+  strip_tac >>
+  simp[af_transform_block_def] >>
+  ONCE_REWRITE_TAC[venomExecSemanticsTheory.run_block_def] >>
+  simp[eval_phis_af_transform_inst, phi_prefix_length_af_transform_inst] >>
+  Cases_on `eval_phis s bb.bb_instructions` >> simp[] >>
+  qabbrev_tac `Q = \v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==>
+                             vi_sound vi v s` >>
+  rename1 `eval_phis s bb.bb_instructions = OK s_phi` >>
+  `s_phi.vs_current_bb = s.vs_current_bb` by metis_tac[eval_phis_preserves_current_bb] >>
+  `fn_local_fact fn Q` by simp[Abbr`Q`, af_local_fact] >>
+  irule exec_block_inst_transform_eq >>
+  simp[affineFoldingProofsTheory.af_transform_inst_terminator] >>
+  qexists_tac `\st. lookup_block st.vs_current_bb fn.fn_blocks = SOME bb /\
+                     boundary_state fn Q st` >>
+  simp[] >>
+  conj_tac >- metis_tac[boundary_state_phis] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      rename1 `step_inst fuel ctx inst s0 = OK s1` >>
+      `s1.vs_current_bb = s0.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+      simp[] >>
+      `inst.inst_opcode <> PHI` by metis_tac[step_inst_ok_imp_not_phi] >>
+      fs[get_instruction_def, AllCaseEqs()] >>
+      metis_tac[boundary_state_step]) >>
+  rpt strip_tac >>
+  rw[af_transform_inst_def] >>
+  Cases_on `af_rewrite_inst (dfg_build_function fn) (af_compute_fn_var_info fn) inst` >>
+  gvs[Abbr`Q`] >>
+  metis_tac[af_rewrite_step_at_boundary]
+QED
+
+Theorem af_transform_function_correct:
+  !fuel ctx fn s.
+    wf_ssa fn /\ wf_function fn /\ fn_inst_wf fn /\ fn_entry_state fn s ==>
+    run_blocks fuel ctx (af_transform_function fn) s =
+    run_blocks fuel ctx fn s
+Proof
+  rpt strip_tac >>
+  simp[af_transform_function_def, GSYM function_map_transform_def] >>
+  irule run_blocks_map_inv_eq >>
+  simp[af_transform_block_label] >>
+  qexists_tac `boundary_state fn
+    (\v s. !vi. ALOOKUP (af_compute_fn_var_info fn) v = SOME vi ==> vi_sound vi v s)` >>
+  simp[af_transform_block_label, boundary_state_entry] >>
+  metis_tac[af_block_eq_from_boundary, boundary_state_block, af_local_fact]
+QED

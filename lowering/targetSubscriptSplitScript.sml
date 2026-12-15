@@ -320,9 +320,9 @@ Proof
   >- (rpt strip_tac >>
       gvs[Once evaluate_def, bind_def, ignore_bind_def,
           switch_BoolV_def, AllCaseEqs(), return_def, raise_def] >>
+      gvs[COND_RATOR, AllCaseEqs(), bind_def, return_def, raise_def] >>
       imp_res_tac read_result_state >>
-      imp_res_tac conditional_result_state >> gvs[] >>
-      gvs[COND_RATOR, AllCaseEqs(), raise_def] >> metis_tac[])
+      imp_res_tac conditional_result_state >> gvs[] >> metis_tac[])
   >- (rpt strip_tac >> gvs[Once evaluate_def, return_def])
   >- (rpt strip_tac >>
       gvs[Once evaluate_def, bind_def, AllCaseEqs(), return_def] >>
@@ -626,7 +626,7 @@ Proof
   simp[read_place_def, get_scopes_def, bind_def, lift_option_type_def,
        lift_sum_def, return_def, raise_def, AllCaseEqs()] >>
   Cases_on `lookup_scopes s es.scopes` >> simp[return_def, raise_def] >>
-  Cases_on `read_memory_path x l` >> simp[return_def, raise_def]
+  Cases_on `evaluate_subscripts x.type x.value l` >> simp[return_def, raise_def]
 QED
 
 Theorem target_subscript_base_exception:
@@ -676,7 +676,7 @@ Proof
           rename1 `subscripts_type entry.type path` >>
           Cases_on `subscripts_type entry.type path` >>
           simp[return_def, raise_def] >>
-          Cases_on `read_memory_path entry path` >>
+          Cases_on `evaluate_subscripts entry.type entry.value path` >>
           simp[return_def, raise_def] >>
           rename1 `evaluate_subscripts tv v [ValueSubscript key]` >>
           Cases_on `evaluate_subscripts tv v [ValueSubscript key]` >>
@@ -1033,7 +1033,7 @@ Proof
   simp[read_place_def, get_scopes_def, bind_def, lift_option_type_def,
        lift_sum_def, return_def, raise_def, AllCaseEqs()] >>
   Cases_on `lookup_scopes s es.scopes` >> simp[return_def, raise_def] >>
-  Cases_on `read_memory_path x l` >> simp[return_def, raise_def]
+  Cases_on `evaluate_subscripts x.type x.value l` >> simp[return_def, raise_def]
 QED
 
 Theorem target_subscript_storage_index_readable:
@@ -1202,7 +1202,7 @@ Proof
     (irule storage_well_formed_on_backends >> simp[]) >>
   `locals_kept cenv es0 (es with gas_obs := gs) s0 u <=>
    locals_kept cenv es0 es s0 u` by
-    simp[locals_kept_def, popped_kept_def] >>
+    simp[locals_kept_def] >>
   simp[target_post_def, stmt_state_rel_start_gas_obs]
 QED
 
@@ -1348,15 +1348,6 @@ Proof
   metis_tac[exprOperandVarTheory.compiler_subscript_ops_var]
 QED
 
-Theorem target_subscript_vtype_well_formed:
-  !tenv base_vt idx_ty result_vt.
-    well_formed_vtype tenv base_vt /\
-    subscript_vtype base_vt idx_ty = SOME result_vt ==>
-    well_formed_vtype tenv result_vt
-Proof
-  ACCEPT_TAC vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt
-QED
-
 Theorem target_subscript_target_well_formed[local]:
   !bt env cx st vt. env_consistent env cx st /\
     type_place_target env bt = SOME vt ==> well_formed_vtype env.type_defs vt
@@ -1375,7 +1366,8 @@ Proof
       metis_tac[])
   >- (simp[type_place_target_SubscriptTarget] >> rpt strip_tac >>
       first_x_assum drule_all >> strip_tac >>
-      metis_tac[target_subscript_vtype_well_formed]) >>
+      drule_all_then ACCEPT_TAC
+        vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt) >>
   simp[type_place_target_AttributeTarget] >> rpt strip_tac >> gvs[] >>
   first_x_assum drule_all >> strip_tac >>
   gvs[well_formed_vtype_def, well_formed_type_def, optionTheory.IS_SOME_EXISTS] >>
@@ -1584,7 +1576,7 @@ Proof
   `well_formed_vtype (get_tenv cx) vt` by
     (`well_formed_vtype (get_tenv cx) bvt` by
        metis_tac[target_subscript_pre_result_well_formed] >>
-     metis_tac[target_subscript_vtype_well_formed]) >>
+     metis_tac[vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt]) >>
   simp[] >> reverse conj_tac >- metis_tac[] >>
   irule lower_compile_expr_not_label >>
   goal_assum (drule_at (Pat `lower_value`)) >>
@@ -1789,16 +1781,21 @@ Proof
   `expr_sim_inv cenv cx env m` by
     (qunabbrev_tac `m` >> drule_all target_subscript_marked_base_inv >> simp[]) >>
   `expr_body_pre cenv cx env e m` by fs[target_pre_def, target_indices_pre_def] >>
+  drule_all exprSimMapKeyTheory.arg_type_fits_hashmap_key >> strip_tac >>
+  `is_bytestring_type (expr_type e)` by simp[] >>
   drule_all target_subscript_literal_key >> strip_tac >>
+  qpat_x_assum `!v. encode_hashmap_key (expr_type e) v = _`
+    (qspec_then `key` assume_tac) >>
+  `h = encode_hashmap_key kt key` by metis_tac[] >>
   `well_formed_vtype (get_tenv cx) mvt` by
     (drule_all target_subscript_pre_result_well_formed >> simp[well_formed_vtype_def]) >>
-  `?pv' out. extend_place cx (HashMapRef tr slot (expr_type e) mvt)
+  `?pv' out. extend_place cx (HashMapRef tr slot kt mvt)
                (ValueSubscript key) m = (INL pv',out)` by
     (Cases_on `mvt` >> gvs[well_formed_vtype_def, well_formed_type_def, optionTheory.IS_SOME_EXISTS]
      >- (drule extend_place_mapping_leaf >> simp[]) >>
      simp[extend_place_nested_mapping]) >>
   `!gs. bind (bind (eval_expr cx e) (read_result cx))
-          (\k. extend_place cx (HashMapRef tr slot (expr_type e) mvt) (ValueSubscript k))
+          (\k. extend_place cx (HashMapRef tr slot kt mvt) (ValueSubscript k))
           (m with gas_obs := gs) = (INL pv',out with gas_obs := gs)` by
     simp[bind_def, target_subscript_extend_gas_obs] >>
   rewrite_tac[gas_outcome_def] >> BETA_TAC >> qexists `[]` >>
@@ -1806,13 +1803,14 @@ Proof
   >- (disj1_tac >> simp[gas_bad_storage_at_def]) >>
   disj2_tac >> disj1_tac >>
   `valid_horizon cx st0 (storage_trace_horizon out.storage_trace) out.storage_trace` by
-    fs[storage_trace_domain_def] >>
+    (qpat_assum `storage_trace_domain cx st0 out.storage_trace`
+       (ACCEPT_TAC o REWRITE_RULE [storage_trace_domain_def])) >>
   `!H. valid_horizon cx st0 H out.storage_trace ==>
        stmt_state_rel H ctx func cenv cx m t /\ storage_well_formed_on cx m (FST H)` by
     (gen_tac >> strip_tac >>
      `valid_horizon cx st0 H m.storage_trace` by
        (irule (INST_TYPE [alpha |-> ``:eval_result``] valid_horizon_frame) >>
-        qexistsl [`extend_place cx (HashMapRef tr slot (expr_type e) mvt) (ValueSubscript key)`,
+        qexistsl [`extend_place cx (HashMapRef tr slot kt mvt) (ValueSubscript key)`,
                   `INL pv'`, `out`] >> simp[storage_trace_frame_extend_place]) >>
      `valid_horizon cx st0 H mid.storage_trace` by fs[Abbr `m`] >>
      qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
@@ -1827,7 +1825,7 @@ Proof
      drule target_subscript_marked_base_nonhalted >> simp[]) >>
   `sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id` by fs[ci_mono_def] >>
   `local_ptrs_reserved cenv sm` by metis_tac[local_ptrs_reserved_next_var] >>
-  `eval_operand (Lit h) t = SOME (encode_hashmap_key (expr_type e) key)` by
+  `eval_operand (Lit h) t = SOME (encode_hashmap_key kt key)` by
     simp[eval_operand_def] >>
   drule_all (targetSubscriptMappingTheory.target_mapping_counted_suffix_horizons
              |> Q.INST [`keyop` |-> `Lit h`] |> SRULE []) >>

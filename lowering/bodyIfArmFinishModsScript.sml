@@ -180,7 +180,8 @@ Theorem if_arm_finish_mods:
              off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn1.t_mem))
          (ee with scopes := sc :: ee.scopes) /\
        !n. n IN FDOM sc ==> lookup_scopes n ee.scopes = NONE) ==>
-    ?v G' tn'. !H. valid_horizon cx st0 H ee.storage_trace ==>
+    ?v G' tn'. v = (if res = INL () then jump_to xl u else u) /\ tn' = tn /\
+      !H. valid_horizon cx st0 H ee.storage_trace ==>
       gas_origin_ptr_path (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         (u,G,tn) [] (OK v,G',tn') /\
       ?cf. stmt_lands lctx sb res v /\ ~v.vs_halted /\
@@ -218,7 +219,7 @@ Proof
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
   simp[] >> strip_tac >>
   qx_genl_tac [`res`, `ee`, `G`, `tn`, `u`] >> strip_tac >>
-  qexistsl_tac [`if res = INL () then jump_to xl u else u`, `G`, `tn`] >>
+  qexists_tac `G` >>
   qx_gen_tac `H` >> strip_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _` drule >>
   simp[] >> disch_then (qx_choose_then `sc` strip_assume_tac) >>

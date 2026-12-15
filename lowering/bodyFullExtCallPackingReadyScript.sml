@@ -6,6 +6,7 @@ Ancestors
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   localPtrsProps abiEncodeValuesMetadata abiDecodeRanges abiDecoderMembers
   bodyFullIntCallReturnFrame bodyPtrBytestringBuiltinsWindowGhost
+  bodyPtrBopRepresentationFrame abiDecodeStaticProps stateRelProj loweringStateRelDefs
   exprLoweringProps exprSimAggregates exprSimWordArgs wordArgsPtr exprSimProps exprSimExtCallCase
   emitHelperProps compileEnv fragGasOriginPtrLoop fragGasOriginPtr list pair words
   bodyInvSplit[qualified] exprSimHypsDefs[qualified]
@@ -65,6 +66,12 @@ Theorem extcall_request_packing_ready:
       (!l. vv_operand sv <> Label l) /\
       read_result cx raw ee = (INL v,ee) /\
       vv_holds cenv cx (lowered_value_type cenv e) raw sv ee s /\
+      (cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==>
+       !w.
+         eval_operand (vv_operand sv) s = SOME w ==>
+         w2n w + type_memory_size tv <= lo /\
+         (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+           val_in_memory tv v (w2n w) mem)) /\
       vv_at cenv cx (lowered_value_type cenv e) si ss ee raw sv s /\
       ptr_vv_ok cx (lowered_value_type cenv e) raw sv ee G tn s /\
       vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) ee raw sv s /\
@@ -125,6 +132,8 @@ Theorem extcall_request_packing_ready:
       FLOOKUP s.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\
       aid < se.cs_next_id)) ==>
   ?calldata t Gf tf.
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+      (i IN tf.t_mem ==> i IN tn.t_mem)) /\
     build_ext_calldata (get_tenv cx) fname arg_types argvs = SOME calldata /\
     extcall_request_ready st0 ctx func cenv cx rt es sa s0 sp stat
       addr value gas ba.buf_operand off len cap target value_opt calldata
@@ -162,7 +171,7 @@ Proof
         qpat_x_assum `(if vals = [] then _ else _) sm = _`
           (mp_tac o REWRITE_RULE [th, compileEnvTheory.comp_return_def, pairTheory.PAIR_EQ])) >>
       disch_then (CONJUNCTS_THEN (SUBST_ALL_TAC o SYM)) >>
-      irule (INST_TYPE [``:'b`` |-> ``:'a``] extcall_selector_packing_ready) >>
+      irule (INST_TYPE [``:'b`` |-> ``:'a``] extcall_selector_packing_ready_lo_frame) >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
       >- (qexists `[]` >> gvs[])
       >- (qexistsl [`abi`,`mid`,`sb`,`se`,`sm`] >>
@@ -249,7 +258,7 @@ Resume extcall_request_packing_ready[nonempty]:
     metis_tac[ci_mono_compile_alloc_buffer, ci_mono_emit_void, ci_mono_emit_op, pairTheory.SND] >>
   `ci_mono se enc_start /\ ci_mono enc_end sp /\ ci_mono se sp` by metis_tac[ci_mono_trans] >>
   mp_tac (Q.INST [`ce` |-> `cenv`, `capacity` |-> `n`, `selector` |-> `bs`,
-    `payload` |-> `dst`, `st` |-> `enc_start`] extcall_direct_request_start) >>
+    `payload` |-> `dst`, `st` |-> `enc_start`] extcall_direct_request_start_lo_frame) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[]) >>
   disch_then (qx_choosel_then [`r`,`p`,`rw`,`u`,`Gu`,`tu`,`inst`] strip_assume_tac) >>
   qpat_x_assum `dst = Var p` SUBST_ALL_TAC >>
@@ -259,10 +268,15 @@ Resume extcall_request_packing_ready[nonempty]:
      simp_tac bool_ss [extcall_direct_state_def] >>
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
      simp[venomStateTheory.eval_operand_def]) >>
+  `abi_encode_saved_state ctx func cenv cx st0 ee DF lo d se s G tn
+    se.cs_next_id (w2n rw) n r p 32 bs enc_start u Gu tu` by
+    (qpat_assum `LENGTH bs = 4` (fn th => PURE_REWRITE_TAC
+       [MATCH_MP abi_encode_saved_state_extcall th]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`ce` |-> `cenv`,`disp` |-> `d`, `shared` |-> `se.cs_next_id`,
     `pbase` |-> `w2n (rw:bytes32)`, `capacity` |-> `n`, `root` |-> `r`, `payload_var` |-> `p`,
-    `selector` |-> `bs`, `st` |-> `enc_start`, `en` |-> `enc_end`]
-    extcall_direct_values_execute) >>
+    `dst_offset` |-> `32`, `prefix` |-> `bs`, `st` |-> `enc_start`, `en` |-> `enc_end`]
+    abi_encode_saved_values_execute) >>
   impl_tac
   >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       qx_gen_tac `ci` >> qx_gen_tac `cursor_var` >>
@@ -321,17 +335,40 @@ Resume extcall_request_packing_ready[nonempty]:
       `compile_abi_encode_value_rows cenv (Var p) cursor h [(sv,lowered_value_type cenv e)] a = ((),c)` by
         (qpat_assum `EL i rows = _` (fn th => rewrite_tac [GSYM th]) >>
          simp_tac bool_ss [Abbr `h`] >> first_assum ACCEPT_TAC) >>
+      qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ vvstate _ _`
+        (strip_assume_tac o PURE_REWRITE_RULE [abi_encode_saved_state_def]) >>
+      `immutable_base_zero cenv s /\ immutable_base_zero cenv vvstate` by
+        (conj_tac
+         >- (qpat_assum `stmt_state_rel HH ctx func cenv cx ee s`
+               (ACCEPT_TAC o MATCH_MP stmt_state_rel_immutable_base_zero)) >>
+         qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func cenv cx ee vvstate /\ _`
+           (qspec_then `HH` (drule_then
+             (ACCEPT_TAC o MATCH_MP stmt_state_rel_immutable_base_zero o cj 1)))) >>
       mp_tac (Q.INST [`ce` |-> `cenv`,`ty` |-> `lowered_value_type cenv e`,
         `pbase` |-> `w2n (rw:bytes32)`, `capacity` |-> `n`,`root` |-> `r`,`dst` |-> `p`,
-        `selector` |-> `bs`, `saved` |-> `sv`,`sm` |-> `smi`,`loc` |-> `enc_start.cs_next_id`,
+        `dst_offset` |-> `32`,`prefix` |-> `bs`,`shared` |-> `se.cs_next_id`,
+        `saved` |-> `sv`,`sm` |-> `smi`,`loc` |-> `enc_start.cs_next_id`,
         `su` |-> `a`,`en` |-> `c`, `u` |-> `vvstate`, `Gu` |-> `Gv`, `tu` |-> `tvstate`,
-        `off` |-> `ofst`, `cursor_inst` |-> `ci`] extcall_direct_row) >>
-      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY REFL_TAC >> simp[Abbr `at`,Abbr `av`]) >>
-      disch_then ACCEPT_TAC) >>
+        `off` |-> `ofst`, `cursor_inst` |-> `ci`] abi_encode_saved_row) >>
+      impl_tac
+      >- (rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
+          >~ [`cenv.ce_is_ctor /\ vv_location sv = SOME LocCode /\ _ ==> _`]
+          >- (mp_tac (Q.INST [`ce` |-> `cenv`,`saved` |-> `sv`,
+                `ty` |-> `lowered_value_type cenv e`,`u` |-> `vvstate`,
+                `tu` |-> `tvstate`] abi_encode_saved_row_ctor_frame) >>
+              impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+              disch_then ACCEPT_TAC) >>
+          asm_simp_tac bool_ss [Abbr `at`,Abbr `av`]) >>
+      disch_then (qx_choosel_then [`z`,`Gz`,`tz`] strip_assume_tac) >>
+      qexistsl [`z`,`Gz`,`tz`] >> asm_rewrite_tac[]) >>
   disch_then (qx_choosel_then [`q`,`Gq`,`tq`] strip_assume_tac) >>
+  drule_all abi_encode_saved_state_resources >> strip_tac >>
   `extcall_direct_state ctx func cenv cx st0 ee DF lo d se s G tn
-    se.cs_next_id (w2n rw) n r p bs enc_end q Gq tq` by first_assum ACCEPT_TAC >>
-  drule_all extcall_direct_state_resources >> strip_tac >>
+    se.cs_next_id (w2n rw) n r p bs enc_end q Gq tq` by
+    (qpat_assum `LENGTH bs = 4` (fn th =>
+       qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ q _ _`
+         (mp_tac o PURE_REWRITE_RULE [MATCH_MP abi_encode_saved_state_extcall th])) >>
+     strip_tac >> first_assum ACCEPT_TAC) >>
   qpat_assum `extcall_direct_state ctx func cenv cx st0 ee DF lo d se s G tn
     se.cs_next_id (w2n rw) n r p bs enc_end q Gq tq`
     (strip_assume_tac o REWRITE_RULE [extcall_direct_state_def]) >>
@@ -369,11 +406,11 @@ Resume extcall_request_packing_ready[nonempty]:
   disch_then (qspecl_then [`explicit`,`PG`] (qx_choosel_then [`x`,`y`,`t`,`Gf`,`tf`] strip_assume_tac)) >>
   mp_tac (Q.INST [`ce` |-> `cenv`,`shared` |-> `se.cs_next_id`,
     `pbase` |-> `w2n (rw:bytes32)`,`capacity` |-> `n`,`root` |-> `r`,`dst` |-> `p`,
-    `selector` |-> `bs`,`a` |-> `enc_end`,`c` |-> `sp`,`u` |-> `q`,`v` |-> `t`,
+    `dst_offset` |-> `32`,`prefix` |-> `bs`,`a` |-> `enc_end`,`c` |-> `sp`,`u` |-> `q`,`v` |-> `t`,
     `Gu` |-> `Gq`,`tu` |-> `tq`,`Gv` |-> `Gf`,`tv` |-> `tf`]
-    extcall_direct_state_arith) >>
+    abi_encode_saved_state_arith) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[]) >>
-  disch_then (strip_assume_tac o REWRITE_RULE [extcall_direct_state_def]) >>
+  disch_then (strip_assume_tac o REWRITE_RULE [abi_encode_saved_state_def]) >>
   `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf)` by
     metis_tac[gas_origin_ptr_path_trans] >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func cenv cx ee t` by

@@ -267,7 +267,7 @@ Resume aug_memory_source_rebuild[rebuild]:
      conj_tac >- (qexistsl_tac [`id`,`sz`] >> simp[] >> decide_tac) >>
      metis_tac[]) >>
   `stmt_state_rel H ctx func cenv cx
-     (es with scopes := pre ++ (env |+ (id,entry with <|value := new; popped := []|>)) :: rest) t`
+     (es with scopes := pre ++ (env |+ (id,entry with value := new)) :: rest) t`
     suffices_by simp[stmt_state_rel_start_gas_obs] >>
   irule stmt_state_rel_write_local >>
   goal_assum (drule_at (Pat `find_containing_scope _ _ = _`)) >>
@@ -510,3 +510,105 @@ Resume augassign_memory_writeback_mods[frames]:
 QED
 
 Finalise augassign_memory_writeback_mods
+
+Theorem augassign_memory_writeback_mods_kept:
+  contract_inv mods exps ctx cenv cx /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  expr_sim_inv_mods mods cenv cx env es /\
+  lookup_scopes id es.scopes = SOME entry /\
+  evaluate_subscripts entry.type entry.value path = INL old /\
+  place_ptr_rel cenv cx s (PlaceR (MemoryPlace id path)) a
+    (SOME LocMemory) (Type ty) /\
+  target_ptr_ok cenv (PlaceR (MemoryPlace id path)) (dst,loc,pty) G tn s /\
+  store_lays_out etv ptv v /\ evaluate_type (get_tenv cx) ty = SOME ptv /\
+  value_has_type ptv v /\
+  write_place cx (MemoryPlace id path) v es = (res,es') /\ stmt_res_ok lctx res /\
+  emit_void MSTORE [dst;op] sa = ((),sb) /\ fn_has_code sa sb func /\
+  eval_operand dst s = SOME a /\
+  eval_operand op s = SOME (typed_val_to_w256 etv v) /\ op_taint tn op = {} /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  u = (mstore (w2n a) (typed_val_to_w256 etv v) s
+        with vs_inst_idx := LENGTH sb.cs_current_insts) /\
+  un = (tn with t_mem := tn.t_mem DIFF {i | w2n a <= i /\ i < w2n a+32}) /\
+  (!H. valid_horizon cx st0 H es'.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx es s /\
+    storage_well_formed_on cx es (FST H) /\
+    ghost_inv_at (DF H) lo d cenv cx es G tn s /\
+    return_buf_frame d cenv sa s /\
+    alloca_history func s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+    s0.vs_alloca_next <= s.vs_alloca_next /\
+    (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==>
+      lookup_var x s = SOME w) /\
+    (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==>
+      FLOOKUP s.vs_allocas aid = SOME b) /\
+    (!x. not_fresh_at sa0 x ==> FLOOKUP G x = FLOOKUP G0 x /\
+       op_taint tn (Var x) = op_taint tn0 (Var x)) /\
+    alloca_frame c0 es0 sa0 s0 cenv es s /\
+    (!aid off sz i.
+      FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa0.cs_next_id /\
+      (!n b sz'. local_region c0 es0.scopes s0 n b sz' ==>
+        off + sz <= b \/ b + sz' <= off) /\
+      off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)) ==>
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+    (write_place cx (MemoryPlace id path) v) (es,s,G,tn)
+    (\H r ee G' tn' t.
+      r = INL () /\ t = u /\ G' = G /\ tn' = un /\
+      stmt_lands lctx sb r t /\ ~t.vs_halted /\ ~block_is_terminated sb /\
+      cenv_top_ext cenv cenv ee.scopes /\
+      stmt_state_rel H ctx func cenv cx ee t /\
+      immutable_frame_mods func cenv cx ee t /\
+      storage_well_formed_on cx ee (FST H) /\
+      return_buf_frame d cenv sb t /\
+      alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_inv_at (DF H) lo d cenv cx ee G' tn' t /\
+      (!x w. not_fresh_at sa0 x /\ lookup_var x s0 = SOME w ==>
+        lookup_var x t = SOME w) /\
+      (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==>
+        FLOOKUP t.vs_allocas aid = SOME b) /\
+      (!x. not_fresh_at sa0 x ==> FLOOKUP G' x = FLOOKUP G0 x /\
+         op_taint tn' (Var x) = op_taint tn0 (Var x)) /\
+      alloca_frame c0 es0 sa0 s0 cenv ee t /\
+      ctor_immutable_kept lo [] cenv cx s tn t tn' /\
+      (!aid off sz i.
+        FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa0.cs_next_id /\
+        (!n b sz'. local_region c0 es0.scopes s0 n b sz' ==>
+          off + sz <= b \/ b + sz' <= off) /\
+        off <= i /\ i < off + sz /\ i IN tn'.t_mem ==> i IN tn0.t_mem)) R
+Proof
+  strip_tac >>
+  drule_all augassign_memory_writeback_mods >>
+  disch_then (qspecl_then [`explicit`,`R`,`PG`] assume_tac) >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  first_assum (irule_at Any) >> simp[] >>
+  rpt gen_tac >> strip_tac >>
+  `ee.storage_trace = es'.storage_trace` by
+    (drule_then assume_tac write_place_storage_trace >>
+     qpat_assum `!tail. write_place _ _ _ _ = _` (qspec_then `[]` mp_tac) >>
+     disch_then (mp_tac o MATCH_MP write_place_storage_trace) >> simp[]) >>
+  `valid_horizon cx st0 H es'.storage_trace` by fs[] >>
+  qpat_assum `!H. valid_horizon _ _ _ _ ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
+    (qspec_then `H` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  `ghost_inv_at_mods (DF H) lo d cenv cx es G tn s` by
+    (irule (iffLR aug_memory_ghost_linked) >> first_assum ACCEPT_TAC) >>
+  drule_all aug_memory_store_resources >>
+  disch_then (qspec_then `sa.cs_next_id` strip_assume_tac) >>
+  `immutable_decl_sep_mods cenv cx es.scopes s.vs_vars s.vs_allocas s.vs_alloca_next` by
+    (qpat_assum `stmt_state_rel H ctx func cenv cx es s`
+       (assume_tac o MATCH_MP bodySimFullMainWidenedFactsTheory.stmt_state_rel_frame_wide) >>
+     fs[immutable_frame_mods_def, immutable_alloca_sep_mods_def,
+        immutable_decl_sep_mods_def, immutable_alloca_sep_def]) >>
+  `dead_lo_ok_mods H (DF H) lo cenv cx` by
+    fs[dead_lo_ok_def,dead_lo_ok_mods_def] >>
+  `0 < sz` by decide_tac >>
+  `lo <= w2n b` by drule_all_then ACCEPT_TAC body_full_local_region_lower_bound_mods >>
+  conj_tac
+  >- (simp_tac bool_ss [ctor_immutable_kept_def, listTheory.MEM] >>
+      rpt gen_tac >> strip_tac >> conj_tac
+      >- (simp[] >> irule mstore_mem_bytes_at_disjoint >>
+          rw[regions_disjoint_def] >> decide_tac) >>
+      simp[]) >>
+  first_assum ACCEPT_TAC
+QED

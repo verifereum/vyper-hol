@@ -128,7 +128,7 @@ Theorem local_memory_store_run_framed:
     ?dw t. lookup_var p s = SOME dw /\
         stmt_state_rel H ctx func cenv cx
           (es with scopes :=
-             pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) ::
+             pre ++ (env |+ (id, entry with value := v)) ::
              rest) t /\
         ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
         t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -221,7 +221,7 @@ Theorem local_memory_store_run:
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t. stmt_state_rel H ctx func cenv cx
           (es with scopes :=
-             pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) ::
+             pre ++ (env |+ (id, entry with value := v)) ::
              rest) t /\
         ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
         t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -262,7 +262,7 @@ Theorem local_memory_assign_run:
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t. stmt_state_rel H ctx func cenv cx
           (es with scopes :=
-             pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) ::
+             pre ++ (env |+ (id, entry with value := v)) ::
              rest) t /\
         ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
         t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -340,7 +340,7 @@ Theorem local_memory_store_horizon_path[local]:
         (!H. valid_horizon cx st0 H es.storage_trace ==>
            stmt_state_rel H ctx func cenv cx
              (es with scopes :=
-                pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) ::
+                pre ++ (env |+ (id, entry with value := v)) ::
                 rest) t) /\
         ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
         t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -352,7 +352,7 @@ Theorem local_memory_store_horizon_path[local]:
            mem_bytes_at a len t.vs_memory = mem_bytes_at a len s.vs_memory) /\
         alloca_frame cenv es sa s cenv
           (es with scopes :=
-             pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t /\
+             pre ++ (env |+ (id, entry with value := v)) :: rest) t /\
         gas_marked_path F ctx func s 0 (OK t)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -381,7 +381,7 @@ Proof
      fs[not_local_ptr_def, local_ptrs_reserved_def] >> metis_tac[]) >>
   qpat_x_assum `entry.type = tyv` (SUBST_ALL_TAC o SYM) >>
   qabbrev_tac `es1 = es with scopes :=
-    pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest` >>
+    pre ++ (env |+ (id, entry with value := v)) :: rest` >>
   `type_memory_size entry.type <= sz` by
     (fs[stmt_state_rel_def, state_rel_def, local_ptrs_rel_def] >> metis_tac[]) >>
   `local_region cenv es.scopes s id (w2n w) sz` by simp[local_region_def] >>
@@ -472,7 +472,7 @@ Theorem local_memory_assign_path:
     ?t. (!H. valid_horizon cx st0 H es.storage_trace ==>
            stmt_state_rel H ctx func cenv cx
           (es with scopes :=
-             pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) ::
+             pre ++ (env |+ (id, entry with value := v)) ::
              rest) t) /\
         ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
         t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -481,7 +481,7 @@ Theorem local_memory_assign_path:
                  FLOOKUP t.vs_allocas aid = SOME b) /\
         alloca_frame cenv es sa s cenv
           (es with scopes :=
-             pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t /\
+             pre ++ (env |+ (id, entry with value := v)) :: rest) t /\
         gas_marked_path F ctx func s 0 (OK t)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -532,7 +532,7 @@ Proof
         (drule_all gas_marked_path_then >> simp[]) >>
       `alloca_frame cenv es sa s cenv
          (es with scopes :=
-            pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t` by
+            pre ++ (env |+ (id, entry with value := v)) :: rest) t` by
         (irule alloca_frame_trans >>
          goal_assum (drule_at (Pat `alloca_frame _ _ _ s _ _ u`)) >>
          goal_assum (drule_at (Pat `alloca_frame _ _ _ u _ _ t`)) >>
@@ -573,14 +573,14 @@ Theorem local_memory_assign_widen_path:
     ?t. (!H. valid_horizon cx st0 H es.storage_trace ==>
            stmt_state_rel H ctx func cenv cx
           (es with scopes :=
-             pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t) /\
+             pre ++ (env |+ (id, entry with value := v)) :: rest) t) /\
         ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
         t.vs_inst_idx = LENGTH sb.cs_current_insts /\
         (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
         (!aid b. FLOOKUP s.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
         alloca_frame cenv es sa s cenv
           (es with scopes :=
-             pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t /\
+             pre ++ (env |+ (id, entry with value := v)) :: rest) t /\
         gas_marked_path F ctx func s 0 (OK t)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -632,7 +632,7 @@ Resume local_memory_assign_widen_path[staged]:
   disch_then (qx_choosel_then [`dw`, `t`] strip_assume_tac) >>
   `alloca_frame cenv es sa s cenv
      (es with scopes :=
-        pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t` by
+        pre ++ (env |+ (id, entry with value := v)) :: rest) t` by
     (irule alloca_frame_trans >>
      goal_assum (drule_at (Pat `alloca_frame _ _ _ s _ _ u`)) >>
      goal_assum (drule_at (Pat `alloca_frame _ _ _ u _ _ t`)) >> simp[] >>
@@ -738,11 +738,11 @@ Proof
   `alloca_frame cenv es sa s0 cenv ee s` by
     (fs[alloca_frame_def] >> first_assum ACCEPT_TAC) >>
   `alloca_frame cenv es sa s0 cenv
-    (ee with scopes := pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t` by
+    (ee with scopes := pre ++ (env |+ (id, entry with value := v)) :: rest) t` by
     (irule alloca_frame_trans >> goal_assum (drule_at Any) >>
      goal_assum (drule_at Any) >> simp[]) >>
   qexistsl_tac [`ee with scopes :=
-    pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest`, `t`] >>
+    pre ++ (env |+ (id, entry with value := v)) :: rest`, `t`] >>
   conj_tac >- simp[gas_marked_exec_def] >>
   qx_gen_tac `H'` >> simp[] >> strip_tac >>
   `expr_post H' ctx func cenv cx e es sa sb s0 (ee with gas_obs := []) v op s` by
@@ -757,12 +757,12 @@ Proof
      pop_assum (fn th => simp_tac (srw_ss())
        [vyperStorageFootprintTheory.storage_well_formed_on_def, th])) >>
   `storage_well_formed_on cx (ee with scopes :=
-     pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+     pre ++ (env |+ (id, entry with value := v)) :: rest)
      (FST H')` by
     fs[vyperStorageFootprintTheory.storage_well_formed_on_def,
        vyperStorageBackendTheory.get_storage_scopes] >>
   `stmt_state_rel H' ctx func cenv cx (ee with scopes :=
-     pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t` by
+     pre ++ (env |+ (id, entry with value := v)) :: rest) t` by
     metis_tac[] >>
   simp[stmt_post_def, stmt_lands_def] >>
   simp[cenv_top_ext_refl] >>
@@ -929,7 +929,7 @@ Theorem local_memory_assign_widen_run:
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t. stmt_state_rel H ctx func cenv cx
           (es with scopes :=
-             pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t /\
+             pre ++ (env |+ (id, entry with value := v)) :: rest) t /\
         ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
         t.vs_inst_idx = LENGTH sb.cs_current_insts /\
         (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
@@ -1090,11 +1090,11 @@ Proof
   `alloca_frame cenv es sa s0 cenv ee s` by
     (fs[alloca_frame_def] >> first_assum ACCEPT_TAC) >>
   `alloca_frame cenv es sa s0 cenv
-    (ee with scopes := pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t` by
+    (ee with scopes := pre ++ (env |+ (id, entry with value := v)) :: rest) t` by
     (irule alloca_frame_trans >> goal_assum (drule_at Any) >>
      goal_assum (drule_at Any) >> simp[]) >>
   qexistsl_tac [`ee with scopes :=
-    pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest`, `t`] >>
+    pre ++ (env |+ (id, entry with value := v)) :: rest`, `t`] >>
   conj_tac >- simp[gas_marked_exec_def] >>
   qx_gen_tac `H'` >> simp[] >> strip_tac >>
   `expr_post H' ctx func cenv cx e es sa sb s0 (ee with gas_obs := []) v op s` by
@@ -1109,12 +1109,12 @@ Proof
      pop_assum (fn th => simp_tac (srw_ss())
        [vyperStorageFootprintTheory.storage_well_formed_on_def, th])) >>
   `storage_well_formed_on cx (ee with scopes :=
-     pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+     pre ++ (env |+ (id, entry with value := v)) :: rest)
      (FST H')` by
     fs[vyperStorageFootprintTheory.storage_well_formed_on_def,
        vyperStorageBackendTheory.get_storage_scopes] >>
   `stmt_state_rel H' ctx func cenv cx (ee with scopes :=
-     pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t` by
+     pre ++ (env |+ (id, entry with value := v)) :: rest) t` by
     metis_tac[] >>
   simp[stmt_post_def, stmt_lands_def, cenv_top_ext_refl] >>
   metis_tac[not_fresh_at_mono]
@@ -1330,7 +1330,7 @@ Theorem local_header_store_state:
     memory_value_rel entry.type v (w2n w) (mstore (w2n w) wd s).vs_memory ==>
     stmt_state_rel H ctx func cenv cx
       (es with scopes := pre ++
-        (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+        (env |+ (id, entry with value := v)) :: rest)
       (mstore (w2n w) wd s)
 Proof
   rpt strip_tac >>
@@ -1377,7 +1377,7 @@ Theorem local_header_store_path:
     ?t. (!H. valid_horizon cx st0 H es.storage_trace ==>
            stmt_state_rel H ctx func cenv cx
              (es with scopes := pre ++
-               (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t) /\
+               (env |+ (id, entry with value := v)) :: rest) t) /\
         ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
         t.vs_inst_idx = LENGTH sb.cs_current_insts /\
         (!x. lookup_var x t = lookup_var x s) /\
@@ -1386,7 +1386,7 @@ Theorem local_header_store_path:
         t.vs_memory = (mstore (w2n w) wd s).vs_memory /\
         alloca_frame cenv es sa s cenv
           (es with scopes :=
-             pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t /\
+             pre ++ (env |+ (id, entry with value := v)) :: rest) t /\
         gas_marked_path F ctx func s 0 (OK t)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -1394,11 +1394,11 @@ Proof
   `!H. valid_horizon cx st0 H es.storage_trace ==>
        stmt_state_rel H ctx func cenv cx
          (es with scopes := pre ++
-           (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+           (env |+ (id, entry with value := v)) :: rest)
          (mstore (w2n w) wd s) /\
        stmt_state_rel H ctx func cenv cx
          (es with scopes := pre ++
-           (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+           (env |+ (id, entry with value := v)) :: rest)
          (mstore (w2n w) wd s with vs_inst_idx := SUC s.vs_inst_idx)` by
     (qx_gen_tac `HH` >> strip_tac >>
      `stmt_state_rel HH ctx func cenv cx es s` by metis_tac[] >>
@@ -1422,11 +1422,11 @@ Proof
     (drule vyperLookupTheory.find_containing_scope_structure >>
      simp[finite_mapTheory.FLOOKUP_DEF]) >>
   `MAP FDOM (es with scopes := pre ++
-    (env |+ (id, entry with <|value := v; popped := []|>)) :: rest).scopes =
+    (env |+ (id, entry with value := v)) :: rest).scopes =
     MAP FDOM es.scopes` by simp[pred_setTheory.ABSORPTION_RWT] >>
   `alloca_frame cenv es sa s cenv
     (es with scopes := pre ++
-      (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+      (env |+ (id, entry with value := v)) :: rest)
     (mstore (w2n w) wd s)` by
     (rewrite_tac[alloca_frame_def] >> rpt gen_tac >> strip_tac >>
      conj_tac
@@ -1442,7 +1442,7 @@ Proof
      fs[optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
   `alloca_frame cenv es sa s cenv
     (es with scopes := pre ++
-      (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+      (env |+ (id, entry with value := v)) :: rest)
     (mstore (w2n w) wd s with vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule alloca_frame_same_state >> goal_assum (drule_at Any) >> simp[]) >>
   qexists_tac `mstore (w2n w) wd s with vs_inst_idx := SUC s.vs_inst_idx` >>
@@ -1479,7 +1479,7 @@ Theorem local_header_store_frag:
     frag_exec ctx sa sb (\t. t = s)
       (\t. stmt_state_rel H ctx func cenv cx
          (es with scopes := pre ++
-           (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t /\
+           (env |+ (id, entry with value := v)) :: rest) t /\
          (!x. lookup_var x t = lookup_var x s) /\
          (!aid b. FLOOKUP s.vs_allocas aid = SOME b ==>
                   FLOOKUP t.vs_allocas aid = SOME b)) R
@@ -1503,7 +1503,7 @@ Theorem assign_local_identity_rhs_all_tails:
     !tail. eval_stmt cx (Assign (BaseTarget (NameTarget id)) e)
       (es with gas_obs := tail) =
       (INL (), (es with scopes :=
-        pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+        pre ++ (env |+ (id, entry with value := v)) :: rest)
         with gas_obs := tail)
 Proof
   strip_tac >>
@@ -1586,16 +1586,16 @@ Proof
     (drule vyperLookupTheory.find_containing_scope_structure >>
      simp[finite_mapTheory.FLOOKUP_DEF]) >>
   `MAP FDOM (es with <|scopes := pre ++
-      (env |+ (id, entry with <|value := default_value entry.type; popped := []|>)) :: rest;
+      (env |+ (id, entry with value := default_value entry.type)) :: rest;
       gas_obs := []|>).scopes = MAP FDOM es.scopes` by
     simp[pred_setTheory.ABSORPTION_RWT] >>
   `alloca_frame cenv es sa s0 cenv (es with <|scopes := pre ++
-      (env |+ (id, entry with <|value := default_value entry.type; popped := []|>)) :: rest;
+      (env |+ (id, entry with value := default_value entry.type)) :: rest;
       gas_obs := []|>) t` by
     (mp_tac (Q.INST [`H` |-> `H0`, `c` |-> `cenv`, `es1` |-> `es`, `s` |-> `s0`,
        `b` |-> `w2n (w:bytes32)`, `z` |-> `sz`, `n0` |-> `32`,
        `ee` |-> `es with <|scopes := pre ++
-          (env |+ (id, entry with <|value := default_value entry.type; popped := []|>)) :: rest;
+          (env |+ (id, entry with value := default_value entry.type)) :: rest;
           gas_obs := []|>`]
        (INST_TYPE [alpha |-> ``:256``] alloca_frame_local_store)) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
@@ -1604,11 +1604,11 @@ Proof
   rewrite_tac[gas_summary_at_def] >>
   qexistsl [`INL ()`,
     `es with scopes := pre ++
-      (env |+ (id, entry with <|value := default_value entry.type; popped := []|>)) :: rest`,
+      (env |+ (id, entry with value := default_value entry.type)) :: rest`,
     `OK t`] >>
   conj_tac >- simp[gas_marked_exec_def] >>
   qabbrev_tac `es2 = es with scopes := pre ++
-      (env |+ (id, entry with <|value := default_value entry.type; popped := []|>)) :: rest` >>
+      (env |+ (id, entry with value := default_value entry.type)) :: rest` >>
   `es2.storage_trace = es.storage_trace` by simp[Abbr `es2`] >>
   disj1_tac >> simp[] >> qx_gen_tac `H'` >> strip_tac >>
   `valid_horizon cx st0 H' es.storage_trace` by fs[] >>

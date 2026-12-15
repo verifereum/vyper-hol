@@ -55,7 +55,7 @@ Proof
   `ghost_inv_at (DF H) lo d cenv cx (es with gas_obs := []) G0 tn0 s0` by
     (fs[ghost_inv_at_def] >> metis_tac[]) >>
   gvs[mk_ptr_def, vv_location_def, vv_operand_def, expr_type_def,
-      ghost_kept_at_def, gas_origin_ptr_path_rules, vv_store_bound_nonmem,
+      ghost_kept_at_def, bodyPtrDefsTheory.ctor_immutable_kept_def, gas_origin_ptr_path_rules, vv_store_bound_nonmem,
       ptr_vv_ok_def, ptrDisciplineTheory.op_taint_def] >>
   qpat_assum `!H. dead_lo_ok H (DF H) _ _ _` (qspec_then `H` assume_tac) >>
   drule_all_then strip_assume_tac immutable_ctor_frame_qualified >>

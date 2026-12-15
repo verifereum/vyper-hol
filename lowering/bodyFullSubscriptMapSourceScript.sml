@@ -31,7 +31,6 @@ Proof
      fs[expr_map_pre_mods_def, expr_sim_inv_mods_def]) >>
   qpat_x_assum `expr_map_pre_mods _ _ _ _ _ _` mp_tac >>
   simp[expr_map_pre_mods_def, expr_sim_inv_mods_def] >> strip_tac >>
-  drule_all eval_expr_popped_keys_indexed >> strip_tac >>
   qspecl_then [`cx`, `e`] (mp_tac o CONJUNCT1)
     (cj 5 eval_scc_type_sound_mutual) >>
   disch_then (qspecl_then [`env`, `es`, `res`, `es'`] mp_tac) >>
@@ -49,7 +48,7 @@ QED
 Theorem mapping_leaf_key_type:
   well_typed_expr env (Subscript ann obj idx) /\
   type_place_expr env obj = SOME (HashMapT kt vt) ==>
-  expr_type idx = kt /\ hashmap_key_type kt /\ vt = Type ann /\
+  arg_type_fits (expr_type idx) kt /\ hashmap_key_type kt /\ vt = Type ann /\
   IS_SOME (evaluate_type env.type_defs ann)
 Proof
   strip_tac >>

@@ -43,9 +43,6 @@
  *   compile_expr_type_builtin_dispatch — compile_expr of a type builtin is
  *                       its dispatcher's
  *   word_value_type   — the types whose values are word_values
- *   popped_keys_indexed — a local's popped history is typed and keyed
- *                       at dynamic-array indices
- *   eval_expr_popped_keys_indexed — evaluation keeps popped_keys_indexed
  *   expr_sim_pre_eval — type soundness: evaluation keeps expr_sim_inv and
  *                       raises no type error
  *   expr_sim_pre_res_ok, expr_sim_pre_word_result — the results of an
@@ -188,16 +185,6 @@
  *   - ~expr_has_evm_run e: no call expr_evm_run_root marks; every
  *     create is one.  The supported subset excludes them
  *     (supported_expr_no_evm_run).
- *   - The popped keys clause (popped_keys_indexed): a local's popped
- *     history is typed, and every key is an index into a dynamic array.
- *     Reading a field or a tuple element of a popped element reads the
- *     history, and a snapshot recorded at the field or element itself
- *     would be read instead of the one the element's snapshot holds, which
- *     memory at the pointer holds.  This is a fact about the source
- *     semantics, not the compiler: pop records the element it removes at
- *     path ++ [ValueSubscript (IntV i)] with a dynamic array at path
- *     (record_pop), a new local starts with no history, and evaluation
- *     changes the scopes only by pops (eval_expr_popped_keys_indexed).
  *   - The map table clauses: the compile environment's ce_hashmap_info
  *     agrees with env's toplevel_vtypes on the declared names
  *     (placeTypingProps's place_map_tables_agree_on_defined, which
@@ -270,11 +257,6 @@ Libs
    ones.  The evaluator only drops outcomes from the front
    (vyperEvalOutcomeSuffix), so this carries from one operand to the next. *)
 
-(* A local's popped history is typed at its paths, and every key is an index
-   into a dynamic array: pop records the element it removes at
-   path ++ [ValueSubscript (IntV i)] where path holds a DynArrayV
-   (record_pop), and replace_popped keeps the keys. *)
-
 (* The source takes external calls from the outcome oracle (state_rel's
    outcomes are SOME).  Storage decoding is not a conjunct: expr_sim's
    horizon hypothesis carries it (storage_well_formed_on), as e2eDefs's
@@ -321,8 +303,8 @@ Theorem post_value_type_widens:
     type_widens_to env.type_defs (post_value_type cenv e) (expr_type e)
 Proof
   rpt strip_tac >>
-  Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
-  >- (gvs[] >> rename1 `IntCall fid` >> PairCases_on `fid` >>
+  Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
+  >- (gvs[] >> rename1 `IntCall abstract fid` >> PairCases_on `fid` >>
       gvs[expr_sim_inv_def, well_typed_expr_def, lowered_value_type_def,
           vyperASTTheory.expr_type_def] >>
       metis_tac[type_widens_to_def]) >>
@@ -579,8 +561,8 @@ Theorem post_type_evaluates:
 Proof
   rpt strip_tac >>
   drule expr_body_pre_type_evaluates >> strip_tac >>
-  Cases_on `?ty fid args drv. e = Call ty (IntCall fid) args drv`
-  >- (gvs[] >> rename1 `IntCall fid` >> PairCases_on `fid` >>
+  Cases_on `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv`
+  >- (gvs[] >> rename1 `IntCall abstract fid` >> PairCases_on `fid` >>
       gvs[expr_body_pre_def, expr_sim_inv_def, well_typed_expr_def,
           lowered_value_type_def, vyperASTTheory.expr_type_def] >>
       `env_context_consistent env cx` by gvs[env_consistent_def] >>
@@ -881,10 +863,10 @@ QED
 (* Physical return facts used by the revised IfExp layout alternative. *)
 Theorem expr_sim_inv_intcall_physical[local]:
   expr_sim_inv ce cx env es /\
-  well_typed_expr env (Call ty (IntCall fid) args drv) ==>
-  arg_type_fits (lowered_value_type ce (Call ty (IntCall fid) args drv)) ty /\
+  well_typed_expr env (Call ty (IntCall abstract fid) args drv) ==>
+  arg_type_fits (lowered_value_type ce (Call ty (IntCall abstract fid) args drv)) ty /\
   ?tvp. evaluate_type (get_tenv cx)
-    (lowered_value_type ce (Call ty (IntCall fid) args drv)) = SOME tvp
+    (lowered_value_type ce (Call ty (IntCall abstract fid) args drv)) = SOME tvp
 Proof
   strip_tac >> PairCases_on `fid` >>
   gvs[expr_sim_inv_def, well_typed_expr_def,
@@ -896,10 +878,10 @@ Proof
 QED
 
 Theorem ifexp_body_pre_intcall_physical:
-  expr_body_pre ce cx env (Call ty (IntCall fid) args drv) es ==>
-  arg_type_fits (lowered_value_type ce (Call ty (IntCall fid) args drv)) ty /\
+  expr_body_pre ce cx env (Call ty (IntCall abstract fid) args drv) es ==>
+  arg_type_fits (lowered_value_type ce (Call ty (IntCall abstract fid) args drv)) ty /\
   ?tvp. evaluate_type (get_tenv cx)
-    (lowered_value_type ce (Call ty (IntCall fid) args drv)) = SOME tvp
+    (lowered_value_type ce (Call ty (IntCall abstract fid) args drv)) = SOME tvp
 Proof
   simp[expr_body_pre_def] >>
   metis_tac[expr_sim_inv_intcall_physical]
@@ -916,7 +898,7 @@ Theorem expr_body_pre_lowered_abi_shape[local]:
      abi_size_bound ce.ce_struct_fields (expr_type e) = 0)
 Proof
   ho_match_mp_tac lowered_value_type_ind >> rpt conj_tac
-  >~ [`Call _ (IntCall _) _ _`]
+  >~ [`Call _ (IntCall _ _) _ _`]
   >- (rpt strip_tac >> drule ifexp_body_pre_intcall_physical >> strip_tac >>
       metis_tac[abi_args_fits_static_shape, abi_args_fits_zero_bound, expr_type_def]) >>
   rpt gen_tac >> strip_tac >>
@@ -1234,19 +1216,19 @@ QED
 
 (* Typed IfExp adapters read an aggregate call at its physical return type. *)
 Theorem ifexp_intcall_copy_source:
-  expr_body_pre ce cx env (Call ty (IntCall fid) args drv) es /\
+  expr_body_pre ce cx env (Call ty (IntCall abstract fid) args drv) es /\
   ~is_word_type ty /\ ~is_bytestring_type ty ==>
-  post_value_type ce (Call ty (IntCall fid) args drv) =
-    lowered_value_type ce (Call ty (IntCall fid) args drv) /\
+  post_value_type ce (Call ty (IntCall abstract fid) args drv) =
+    lowered_value_type ce (Call ty (IntCall abstract fid) args drv) /\
   type_widens_to (get_tenv cx)
-    (lowered_value_type ce (Call ty (IntCall fid) args drv)) ty /\
+    (lowered_value_type ce (Call ty (IntCall abstract fid) args drv)) ty /\
   ?tvp. evaluate_type (get_tenv cx)
-    (lowered_value_type ce (Call ty (IntCall fid) args drv)) = SOME tvp
+    (lowered_value_type ce (Call ty (IntCall abstract fid) args drv)) = SOME tvp
 Proof
   strip_tac >> drule ifexp_body_pre_intcall_physical >> strip_tac >>
   simp[] >>
   `expr_sim_inv ce cx env es /\ well_typed_expr env
-     (Call ty (IntCall fid) args drv)` by gvs[expr_body_pre_def] >>
+     (Call ty (IntCall abstract fid) args drv)` by gvs[expr_body_pre_def] >>
   drule_all post_value_type_widens >>
   `env.type_defs = get_tenv cx` by
     gvs[expr_body_pre_def, expr_sim_inv_def, env_consistent_def,
@@ -1255,11 +1237,11 @@ Proof
 QED
 
 Theorem ifexp_intcall_read_physical_typed:
-  expr_body_pre ce cx env (Call ty (IntCall fid) args drv) es /\
-  (do r <- eval_expr cx (Call ty (IntCall fid) args drv);
+  expr_body_pre ce cx env (Call ty (IntCall abstract fid) args drv) es /\
+  (do r <- eval_expr cx (Call ty (IntCall abstract fid) args drv);
       read_result cx r od) es = (INL v,es') ==>
   ?stv. evaluate_type (get_tenv cx)
-    (lowered_value_type ce (Call ty (IntCall fid) args drv)) = SOME stv /\
+    (lowered_value_type ce (Call ty (IntCall abstract fid) args drv)) = SOME stv /\
     value_has_type stv v
 Proof
   simp[expr_body_pre_def] >>
@@ -1304,7 +1286,7 @@ Theorem expr_sim_inv_physical_type:
     ?tvp. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tvp
 Proof
   ho_match_mp_tac lowered_value_type_ind >> rpt conj_tac
-  >~ [`Call _ (IntCall _) _ _`]
+  >~ [`Call _ (IntCall _ _) _ _`]
   >- (rpt strip_tac >> drule expr_sim_inv_intcall_physical >> simp[expr_type_def])
   >- (rpt gen_tac >> strip_tac >>
       gvs[well_typed_expr_def, well_typed_literal_def,
@@ -1669,7 +1651,7 @@ Proof
           simp[vyperTypingTheory.value_has_type_def, abi_encode_method_id_size_def] >>
           Cases_on `method_id` >> gvs[abi_encode_method_id_bytes_def] >> metis_tac[]) >>
       Cases_on `1 <= LENGTH args` >> simp[return_def, raise_def])
-  >~ [`Call _ (IntCall _) _ _`]
+  >~ [`Call _ (IntCall _ _) _ _`]
   >- (rw[] >> drule_all externalReturnSiteSemanticsTheory.return_intcall_physical_typed >> strip_tac >>
       `env.type_defs = get_tenv cx` by
         gvs[expr_sim_inv_def,
@@ -1694,7 +1676,7 @@ QED
 Theorem lowered_zero_bytestring_read_empty:
   !cenv cx env e es v es'.
     expr_body_pre cenv cx env e es /\
-    (!a f args d. e = Call a (IntCall f) args d ==>
+    (!a abstract f args d. e = Call a (IntCall abstract f) args d ==>
        lowered_value_type cenv e = expr_type e) /\
     (lowered_value_type cenv e = BaseT (BytesT (Dynamic 0)) \/
      lowered_value_type cenv e = BaseT (StringT 0)) /\
@@ -1709,7 +1691,7 @@ QED
 
 Theorem lowered_value_type_bytestring:
   !cenv e.
-    (!a f args d. e = Call a (IntCall f) args d ==>
+    (!a abstract f args d. e = Call a (IntCall abstract f) args d ==>
        lowered_value_type cenv e = expr_type e) /\
     is_bytestring_type (expr_type e) ==>
     is_bytestring_type (lowered_value_type cenv e)
@@ -1756,29 +1738,29 @@ Proof
 QED
 
 Theorem internal_call_annotation_eval:
-  !cx a b id args drv.
-    eval_expr cx (Call a (IntCall id) args drv) =
-    eval_expr cx (Call b (IntCall id) args drv)
+  !cx a b abstract id args drv.
+    eval_expr cx (Call a (IntCall abstract id) args drv) =
+    eval_expr cx (Call b (IntCall abstract id) args drv)
 Proof
   rpt gen_tac >> Cases_on `id` >> once_rewrite_tac[evaluate_def] >> REFL_TAC
 QED
 
 Theorem internal_call_read_signature_typed:
-  !cenv cx env es ann id args drv sig v es'.
-    expr_body_pre cenv cx env (Call ann (IntCall id) args drv) es /\
+  !cenv cx env es ann abstract id args drv sig v es'.
+    expr_body_pre cenv cx env (Call ann (IntCall abstract id) args drv) es /\
     expr_sim_inv cenv cx env es /\ FLOOKUP env.fn_sigs id = SOME sig /\
-    (do r <- eval_expr cx (Call ann (IntCall id) args drv);
+    (do r <- eval_expr cx (Call ann (IntCall abstract id) args drv);
         read_result cx r od) es = (INL v, es') ==>
     value_runtime_typed env sig.ret_ty v
 Proof
   rpt strip_tac >>
   `well_formed_type env.type_defs sig.ret_ty` by
     (drule_all frame_signature_return_well_formed >> simp[]) >>
-  `well_typed_expr env (Call sig.ret_ty (IntCall id) args drv)` by
+  `well_typed_expr env (Call sig.ret_ty (IntCall abstract id) args drv)` by
     (Cases_on `id` >>
      gvs[expr_body_pre_def, well_typed_expr_def, type_widens_to_def] >>
      metis_tac[]) >>
-  `(do r <- eval_expr cx (Call sig.ret_ty (IntCall id) args drv);
+  `(do r <- eval_expr cx (Call sig.ret_ty (IntCall abstract id) args drv);
        read_result cx r od) es = (INL v, es')` by
     metis_tac[internal_call_annotation_eval] >>
   drule_at (Pat `bind _ _ _ = _`) eval_expr_read_type_sound >>
@@ -1795,10 +1777,10 @@ Proof
   rpt strip_tac >>
   Cases_on `post_value_type ce e = expr_type e`
   >- metis_tac[memory_rhs_read_annotation_typed] >>
-  `?ty fid args drv. e = Call ty (IntCall fid) args drv` by
+  `?ty abstract fid args drv. e = Call ty (IntCall abstract fid) args drv` by
     metis_tac[post_value_type_not_int_call] >> gvs[] >>
   `expr_sim_inv ce cx env es /\
-   well_typed_expr env (Call ty (IntCall fid) args drv)` by
+   well_typed_expr env (Call ty (IntCall abstract fid) args drv)` by
     gvs[expr_body_pre_def] >>
   `?sig. FLOOKUP env.fn_sigs fid = SOME sig` by
     (Cases_on `fid` >> gvs[well_typed_expr_def]) >>

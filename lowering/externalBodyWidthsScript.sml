@@ -2,7 +2,7 @@
    body simulation so that internal-call theories can use them. *)
 Theory externalBodyWidths
 Ancestors
-  vyperTypeEvalProofs[qualified]
+  vyperTypeEvalProofs[qualified] vyperTypeArgFits
   externalBodySupport memoryLocalRhsProps stmtSimProps stmtSimDefs
   exprSimDefs exprSimHypsDefs exprSimHyps loweringPosts list pair finite_map
   alist arithmetic combin integer option pred_set rich_list bodySim
@@ -58,13 +58,6 @@ Proof
   rename1 `BaseT bt` >> Cases_on `bt` >>
   simp[type_bits_def, well_formed_type_def, vyperValueTheory.evaluate_type_def] >>
   metis_tac[]
-QED
-
-Theorem subscript_vtype_well_formed:
-  well_formed_vtype tenv vt /\ subscript_vtype vt idx = SOME vt' ==>
-  well_formed_vtype tenv vt'
-Proof
-  MATCH_ACCEPT_TAC vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt
 QED
 
 Theorem vtype_annotation_byte_bits:
@@ -181,7 +174,13 @@ Resume typed_byte_widths_mutual[calls_places]:
   >- (rpt gen_tac >> strip_tac >>
       simp[well_typed_expr_def, byte_widths_expr_def] >>
       rpt strip_tac >> gvs[AllCaseEqs()] >>
-      metis_tac[subscript_vtype_well_formed, vtype_annotation_byte_bits]) >>
+      rpt (qpat_x_assum
+        `(_ /\ (!src id vt. FLOOKUP _ (src,id) = SOME vt ==>
+           well_formed_vtype _ vt)) ==> _`
+        (drule_all_then strip_assume_tac)) >>
+      drule_all_then assume_tac
+        vyperTypeEvalProofsTheory.subscript_vtype_well_formed_stmt >>
+      asm_rewrite_tac[] >> drule_all_then ACCEPT_TAC vtype_annotation_byte_bits) >>
   (* Impossible place expressions and empty containers simplify immediately. *)
   simp[well_typed_expr_def, byte_widths_expr_def] >>
   rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
@@ -342,13 +341,8 @@ Resume type_stmts_byte_widths_mutual[assignments_and_control]:
       gvs[type_stmt_def, supported_stmt_expr_exists_def, AllCaseEqs()] >>
       `~supported_expr_exists (\e. ~byte_widths_expr e) e` by
         metis_tac[typed_expr_excludes_bad_widths] >> simp[] >>
-      Cases_on `tgt`
-      >- (rename1 `atarget_accepts env (BaseTarget bt) _` >>
-          gvs[atarget_accepts_def, supported_assignment_exists_def] >>
-          Cases_on `type_place_target env bt` >> gvs[] >>
-          rename1 `SOME vt` >> Cases_on `vt` >> gvs[] >>
-          metis_tac[type_place_target_byte_widths, cj 2 byte_widths_exclude_bad_widths]) >>
-      gvs[atarget_accepts_def] >>
+      qpat_x_assum `atarget_accepts env tgt _`
+        (strip_assume_tac o REWRITE_RULE [atarget_accepts_iff]) >>
       metis_tac[well_typed_atarget_excludes_bad_widths]) >> conj_tac
   >- (simp[type_stmt_def, supported_stmt_expr_exists_def, well_typed_target_def] >>
       rpt strip_tac >> gvs[AllCaseEqs()] >>

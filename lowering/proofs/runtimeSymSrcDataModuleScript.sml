@@ -192,7 +192,7 @@ Theorem runtime_data_frame_internal_function:
   (!key trans view. runtime_data_frame (compile_nonreentrant_unlock key trans view)) /\
   (!cenv loop ty stmts. runtime_data_frame (compile_stmts cenv loop ty stmts)) ==>
   runtime_data_frame (compile_internal_function cenv params has_buf nr key trans view
-                                               ctor imm_len stmts ret)
+                                               ctor nimm stmts ret)
 Proof
   strip_tac >> simp[compile_internal_function_def, comp_ignore_bind_def] >>
   match_mp_tac runtime_data_frame_bind >> conj_tac
@@ -239,9 +239,9 @@ Proof
 QED
 
 Theorem runtime_data_frame_internal_fn_bodies:
-  (!cenv params has_buf nr key trans view ctor imm_len stmts ret.
+  (!cenv params has_buf nr key trans view ctor nimm stmts ret.
      runtime_data_frame
-       (compile_internal_function cenv params has_buf nr key trans view ctor imm_len stmts ret)) ==>
+       (compile_internal_function cenv params has_buf nr key trans view ctor nimm stmts ret)) ==>
   !fns. runtime_data_frame (compile_internal_fn_bodies fns)
 Proof
   strip_tac >> Induct >> simp[compile_internal_fn_bodies_def] >>

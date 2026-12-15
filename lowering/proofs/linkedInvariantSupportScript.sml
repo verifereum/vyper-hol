@@ -10,6 +10,7 @@ Theorem linked_main_program_from_body_support:
   ALOOKUP (mods : (num option # toplevel list) list) NONE = SOME tops /\
   supported_module_headers tops /\
   supported_declaration_headers tops /\
+  EVERY (supported_pure_expr tops) (public_constant_getter_bases tops) /\
   (!vis mut nr rr name args dflts ret ss.
      MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops ==>
      supported_declaration_body (main_module mods)

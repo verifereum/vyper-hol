@@ -8,6 +8,7 @@ Ancestors
   staticAbortOptMergeIszeroBranchSelector staticAbortOptMergeIszeroBranchControl
   staticAbortOptMergeIszeroBranchDispatch staticAbortOptMergeIszeroBranchFlow
   staticAbortOptMergeIszeroBranchSlots staticAbortOptMergeIszeroBranchActualRoot
+  staticAbortTrace
 
 (* The two tests are the only erased PCs. In particular the fall from
    immediately before the window enters the relocated push. *)
@@ -217,7 +218,7 @@ Theorem merge_iszero_jumpi_cut_table_mode:
       | AsmOp name =>
           (name="INVALID" /\ terminal) \/
           (name="REVERT" /\ 2<=h /\ consumed 2 /\ terminal) \/
-          (MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"] /\
+          (static_abort_terminal_asm_opcode name /\
             cc.cc_static /\ asm_op_arity name<=h /\ consumed (asm_op_arity name) /\ terminal) \/
           (case ALOOKUP dup_table name of
              SOME n => n<h /\ fall /\ out (h+1)
@@ -359,7 +360,7 @@ Resume merge_iszero_jumpi_cut_table_mode[jumpi]:
   simp[NoAsms, Abbr `Rows`] >>
   disch_then (qspec_then `x` (drule_then (mp_tac o CONJUNCT2))) >>
   simp[EVAL ``ALOOKUP dup_table "JUMPI"``, EVAL ``ALOOKUP swap_table "JUMPI"``,
-       static_abort_straight_def]
+       static_abort_straight_def, static_abort_terminal_asm_opcode_def]
 QED
 
 Resume merge_iszero_jumpi_cut_table_mode[push_tag]:
@@ -678,7 +679,7 @@ Theorem merge_iszero_jumpi_cut_table:
       | AsmOp name =>
           (name="INVALID" /\ terminal) \/
           (name="REVERT" /\ 2<=h /\ consumed 2 /\ terminal) \/
-          (MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"] /\
+          (static_abort_terminal_asm_opcode name /\
             cc.cc_static /\ asm_op_arity name<=h /\ consumed (asm_op_arity name) /\ terminal) \/
           (case ALOOKUP dup_table name of
              SOME n => n<h /\ fall /\ out (h+1)

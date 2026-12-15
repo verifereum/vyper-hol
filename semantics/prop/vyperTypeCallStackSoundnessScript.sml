@@ -73,7 +73,7 @@ QED
 
 Theorem calls_follow_int_calls_IntCall[simp]:
   calls_follow_call_graph edges owner
-    (int_calls_expr (Call ty (IntCall callee) args default_ret)) <=>
+    (int_calls_expr (Call ty (IntCall abstract callee) args default_ret)) <=>
   call_edge_rel edges owner callee /\
   calls_follow_call_graph edges owner (int_calls_exprs args)
 Proof

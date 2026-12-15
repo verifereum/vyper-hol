@@ -17,6 +17,7 @@ Ancestors
   bodyPtrDefs exprOperandVar exprLoweringProps compileEnv ptrDiscipline loweringStateRelDefs
   stmtLoweringMono vyperEvalExprPreservesScopesDom exprSimWordArgs
   bodyFullTargetMappingInput bodyInvCodeProps freshWrites
+  bodyFullIfExpSourceTyping[qualified]
 
 Theorem target_mapping_tail_full:
   contract_inv mods exps ctx cenv cx /\
@@ -42,7 +43,14 @@ Resume target_mapping_tail_full[execution]:
   qpat_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid2.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  drule_all (SRULE [] (Q.INST [`kt` |-> `expr_type e`] mapping_index_key_input)) >> strip_tac >>
+  `expr_body_pre_mods cenv.ce_modules cenv cx env e (mid1 with gas_obs := index_gas)` by
+    (qpat_assum `target_pre_mods _ _ _ _ (SubscriptTarget bt e) es`
+       (mp_tac o PURE_REWRITE_RULE [target_pre_mods_def, target_indices_pre_mods_def]) >>
+     strip_tac >>
+     qpat_assum `!st. expr_sim_inv_mods _ _ _ _ st ==> expr_body_pre_mods _ _ _ _ _ st`
+       (qspec_then `mid1 with gas_obs := index_gas` mp_tac) >> simp[]) >>
+  drule_all bodyFullIfExpSourceTypingTheory.ifexp_linked_read_typed >> strip_tac >>
+  drule_all mapping_fitted_index_key_input >> strip_tac >>
   `local_ptrs_reserved cenv sm /\ local_ptrs_reserved cenv sn` by
     metis_tac[local_ptrs_reserved_next_var] >>
   `!x. bop = Var x ==> not_fresh_at sm x` by fs[target_post_def] >>
@@ -63,7 +71,7 @@ Resume target_mapping_tail_full[execution]:
        (qspec_then `H` mp_tac) >>
      (impl_tac >- simp[]) >> strip_tac >> metis_tac[expr_post_state]) >>
   `?t HG tm.
-    eval_operand slot t = SOME (hashmap_slot base_slot (encode_hashmap_key (expr_type e) v)) /\
+    eval_operand slot t = SOME (hashmap_slot base_slot (encode_hashmap_key kt v)) /\
     op_taint tm slot = {} /\ op_prov HG slot = NONE /\
     (!x. slot = Var x ==> not_fresh_at sb x) /\
     (!x. not_fresh_at sn x ==> lookup_var x t = lookup_var x t2 /\
@@ -74,13 +82,14 @@ Resume target_mapping_tail_full[execution]:
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func t /\ allocas_from lo t /\
     t2.vs_alloca_next <= t.vs_alloca_next /\
+    ctor_immutable_kept lo [] cenv cx t2 tn2 t tm /\
     (!H. valid_horizon cx st0 H mid2.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t2,G2,tn2) [] (OK t,HG,tm) /\
       stmt_state_rel H ctx func cenv cx mid2 t /\
       ghost_inv_at (DF H) lo d cenv cx mid2 HG tm t)` by
     (qspecl_then [`iop`, `storage_trace_horizon mid2.storage_trace`]
-       ho_match_mp_tac (Q.GENL [`key`, `H0`] mapping_suffix_full_run) >>
+       ho_match_mp_tac (Q.GENL [`key`, `H0`] mapping_suffix_full_run_kept) >>
      simp[] >> first_assum ACCEPT_TAC) >>
   suspend "frames"
 QED
@@ -106,7 +115,7 @@ Resume target_mapping_tail_full[frames]:
     (qsuff_tac `valid_horizon cx st0 (storage_trace_horizon mid2.storage_trace)
        (es with gas_obs := base_gas).storage_trace` >- simp[] >>
      irule (INST_TYPE [Type.alpha |-> ``:eval_result``] valid_horizon_frame) >>
-     qexistsl_tac [`eval_base_place cx bt`, `INL (HashMapRef tr base_slot (expr_type e) vt)`, `mid1`] >>
+     qexistsl_tac [`eval_base_place cx bt`, `INL (HashMapRef tr base_slot kt vt)`, `mid1`] >>
      simp[evaluate_storage_trace_frame]) >>
   `wb_frame cenv es mid1 sa s0 t1 /\
    wb_frame cenv mid1 mid2 sm t1 t2 /\
@@ -134,13 +143,17 @@ Resume target_mapping_tail_full[frames]:
 QED
 
 Resume target_mapping_tail_full[outcome]:
-  Cases_on `extend_place cx (HashMapRef tr base_slot (expr_type e) vt)
+  Cases_on `extend_place cx (HashMapRef tr base_slot kt vt)
     (ValueSubscript v) mid2` >> rename1 `extend_place _ _ _ _ = (res,ee)` >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
      valid_horizon cx st0 H mid2.storage_trace` by
     metis_tac[valid_horizon_frame, storage_trace_frame_extend_place] >>
   `s0.vs_alloca_next <= t.vs_alloca_next` by decide_tac >>
   qpat_x_assum `r = _` SUBST_ALL_TAC >>
+  `ctor_immutable_kept lo
+      (vyperSubscriptOverlap$expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
+      cenv cx s0 tn0 t tm` by
+    (drule_all_then (ACCEPT_TAC o REWRITE_RULE [listTheory.APPEND_NIL]) ctor_immutable_kept_append) >>
   irule mapping_extension_full_outcome >>
   simp[] >> qexistsl_tac [`HG`, `t`, `tm`] >>
   simp[] >> rpt strip_tac >>

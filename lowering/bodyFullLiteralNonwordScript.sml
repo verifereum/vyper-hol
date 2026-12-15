@@ -89,11 +89,19 @@ Resume literal_buffer_full_vv[posts]:
      strip_tac >> qx_gen_tac `tr` >>
      qpat_x_assum `!b slot tv. _` (qspec_then `tr` mp_tac) >>
      Cases_on `tr` >> simp[vyperStorageBackendTheory.get_storage_def]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Literal ann l)) cenv
+     cx s0 tn0 (t with vs_inst_idx := LENGTH sb.cs_current_insts) tn'` by
+    (simp[NoAsms, ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+     conj_tac
+     >- (qpat_assum `!a len. _ ==> mem_bytes_at a len t.vs_memory = _`
+           (qspecl_then [`off`, `type_memory_size itv`] mp_tac) >>
+         impl_tac >- decide_tac >> simp[]) >>
+     simp[pred_setTheory.IN_DIFF]) >>
   simp[base_ptr_def, contextTheory.vv_location_def] >>
   conj_tac
   >- (`locals_kept cenv es (es with gas_obs := []) s0 t <=>
        locals_kept cenv es es s0 t` by
-        simp[NoAsms, locals_kept_def, popped_kept_def] >>
+        simp[NoAsms, locals_kept_def] >>
       qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ es _ _ _` mp_tac >>
       simp[vv_post_def, vv_holds_def, vv_at_def, vv_own_def,
            base_ptr_def, read_result_def, return_def,
@@ -116,7 +124,7 @@ Resume literal_buffer_full_vv[posts]:
                   `buf`, `s0`, `ctx`]
           (INST_TYPE [alpha |-> ``:256``] literal_bytelike_run))) >>
       (impl_tac >- simp[]) >> strip_tac >> gvs[] >>
-      simp[vv_own_def, base_ptr_def, read_result_def, return_def,
+      simp[expr_writes_ok_def, vv_own_def, base_ptr_def, read_result_def, return_def,
            eval_operand_def, lookup_var_def] >>
       disj1_tac >> qexists_tac `sa.cs_next_id` >>
       simp[] >> qx_genl_tac [`name`, `lb`, `lsz`] >> strip_tac >>

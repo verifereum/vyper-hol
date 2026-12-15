@@ -217,7 +217,9 @@ End
 
 Datatype:
   call_target
-  = IntCall nsid
+  (* IntCall abstract callee: abstract is T when the call names an @abstract
+     function, whose override callee the frontend resolved it to. *)
+  = IntCall bool nsid
   (* ExtCall is_static skip_contract_check sig opts.
      is_static: T for staticcall (read-only), F for extcall.
      Operands, in Vyper's evaluation order:
@@ -386,7 +388,7 @@ Datatype:
 End
 
 Datatype:
-  variable_mutability = Constant expr | Immutable | Transient | Storage
+  variable_mutability = Constant expr (expr option) | Immutable | Transient | Storage
 End
 
 Type argument = “:identifier # type”;
@@ -514,7 +516,7 @@ Theorem base_type_CASE_rator =
     (Option.valOf (TypeBase.read {Thy="vyperAST",Tyop="base_type"}));
 
 Definition is_Constant_def[simp]:
-  is_Constant (Constant _) = T ∧
+  is_Constant (Constant _ _) = T ∧
   is_Constant _ = F
 End
 

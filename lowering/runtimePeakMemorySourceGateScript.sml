@@ -156,15 +156,16 @@ Definition runtime_blueprint_free_def:
 End
 
 Theorem public_getter_blueprint_free[local]:
+  (!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     ~supported_expr_exists blueprint_create_root g) /\
   public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,stmts) ==>
   ~supported_stmts_expr_exists blueprint_create_root stmts /\
   EVERY (\d. ~supported_expr_exists blueprint_create_root d) dflts
 Proof
-  strip_tac >> drule public_getter_defaults >> simp[] >> strip_tac >>
-  drule public_getter_body_shape >> strip_tac >>
-  `!e. blueprint_create_root e ==> expr_shape_root e` by
-    (simp[blueprint_create_root_def, expr_shape_root_def] >> metis_tac[]) >>
-  metis_tac[CONJUNCT2 supported_stmt_expr_exists_mono]
+  strip_tac >> conj_tac
+  >- (irule public_getter_excludes_expr_roots >>
+      simp[blueprint_create_root_def] >> metis_tac[]) >>
+  drule public_getter_defaults >> simp[]
 QED
 
 Theorem classify_external_blueprint_free:
@@ -175,9 +176,18 @@ Theorem classify_external_blueprint_free:
   EVERY (\d. ~supported_expr_exists blueprint_create_root d) dflts
 Proof
   strip_tac >> drule classify_functions_external_source >> strip_tac >>
-  gvs[subst_consts_fn_def] >> irule (GEN_ALL subst_consts_fn_blueprint_free) >>
-  fs[runtime_blueprint_free_def] >>
-  metis_tac[public_getter_blueprint_free, function_visibility_distinct]
+  gvs[subst_consts_fn_def] >> irule (GEN_ALL subst_consts_fn_blueprint_free)
+  >- metis_tac[runtime_blueprint_free_def, function_visibility_distinct] >>
+  `!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     ~supported_expr_exists blueprint_create_root g` by
+    (rpt strip_tac >> gvs[] >>
+     `~supported_expr_exists (expr_raw_shape_root_mode T) g` by
+       (drule_all checked_explicit_getter_guards >> simp[]) >>
+     `!e. blueprint_create_root e ==> expr_raw_shape_root_mode T e` by
+       (simp[blueprint_create_root_def, expr_raw_shape_root_mode_def, expr_raw_shape_root_def] >>
+        metis_tac[]) >>
+     metis_tac[cj 1 supported_expr_exists_mono]) >>
+  metis_tac[public_getter_blueprint_free]
 QED
 
 Theorem classify_internal_blueprint_free:

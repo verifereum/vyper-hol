@@ -10,7 +10,7 @@ Ancestors
   list bodySimFull exprSimHypsDefs loweringPosts compileEnv exprLoweringProps
   loweringShapeDefs vyperState stmtSimDefs vyperValue vyperTyping
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
-  gasOutcomeFullMods[qualified]
+  gasOutcomeFullMods[qualified] bodyPtrDefs
   bodyRawCallOperandPreMods bodyFullBopOperandEntry bodyFullValueBindPoly
   bodyCreateOperandSource[qualified] exprBodyPreProps[qualified]
   exprSimWordArgs[qualified]
@@ -69,7 +69,8 @@ Theorem raw_call_forced_args_full:
       ghost_inv_at (DF H) lo dframe cenv cx esA GA tnA tA /\
       ptr_val_ok cx (post_value_type cenv a) av addr GA tnA tA /\
       (~is_word_type (post_value_type cenv a) ==> ptr_buf_ok cenv a addr GA tA) /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 GA tnA /\ ~tA.vs_halted /\
+      ghost_kept_at lo cenv es sa G0 tn0 s0 GA tnA /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules a) cenv cx s0 tn0 tA tnA /\ ~tA.vs_halted /\
       expr_post H ctx func cenv cx d esA s1 s2 tA esD (BytesV bs) data tD /\
       expr_store_bound cx (post_value_type cenv d) (BytesV bs) data tD /\
       tD.vs_current_bb = s2.cs_current_bb /\
@@ -79,7 +80,8 @@ Theorem raw_call_forced_args_full:
       ghost_inv_at (DF H) lo dframe cenv cx esD GD tnD tD /\
       ptr_val_ok cx (post_value_type cenv d) (BytesV bs) data GD tnD tD /\
       (~is_word_type (post_value_type cenv d) ==> ptr_buf_ok cenv d data GD tD) /\
-      ghost_kept_at lo cenv esA s1 GA tnA tA GD tnD /\ ~tD.vs_halted) ==>
+      ghost_kept_at lo cenv esA s1 GA tnA tA GD tnD /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules d) cenv cx tA tnA tD tnD /\ ~tD.vs_halted) ==>
     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cenv.ce_modules cx st0 (k av (BytesV bs)) (esD,tD,GD,tnD) Q R) ==>
   gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)

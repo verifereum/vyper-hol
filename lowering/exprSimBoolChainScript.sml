@@ -90,7 +90,9 @@ Resume bool_chain_ops_outcome[test]:
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   qpat_x_assum `x = IfExp _ _ _ _` SUBST_ALL_TAC >>
   drule expr_body_pre_ifexp >> strip_tac >>
-  `expr_type tail = BaseT BoolT` by (Cases_on `d` >> fs[]) >>
+  `is_word_type (BaseT BoolT)` by simp[compileEnvTheory.is_word_type_def] >>
+  `expr_type tail = BaseT BoolT` by
+    (Cases_on `d` >> fs[] >> metis_tac[compileEnvTheory.type_widens_to_word]) >>
   `(nocalls ==> int_calls_expr c = []) /\ (nocalls ==> int_calls_expr tail = [])` by
     (Cases_on `d` >> fs[int_calls_expr_def]) >>
   `expr_sim ctx func ce cx (BaseT BoolT) c es` by

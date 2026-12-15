@@ -50,7 +50,7 @@ Proof
    (?n bs. e = Literal (BaseT (BytesT (Dynamic n))) (HexBytesL bs)) \/
    (?ann n args. e = Builtin ann (Concat n) args) \/
    (?ann en method tys args. e = TypeBuiltin ann (AbiEncode en method) tys args) \/
-   (?ann fid args dr. e = Call ann (IntCall fid) args dr)` by
+   (?ann abstract fid args dr. e = Call ann (IntCall abstract fid) args dr)` by
     (qpat_x_assum `lowered_value_type cenv e <> expr_type e` mp_tac >>
      Cases_on `e` >> simp[lowered_value_type_def]
      >~ [`Literal ty lit`]
@@ -199,6 +199,9 @@ Proof
      simp[expr_val_rel_def] >> strip_tac >> qexists `w` >> simp[] >>
      irule bytestring_val_in_memory_transfer >> simp[] >>
      qexistsl [`expr_type e`, `lowered_value_type ce e`, `get_tenv cx`, `sv`] >> simp[]) >>
+  `!tag p. vv = LocatedValue tag p /\ p.ptr_location = LocMemory ==>
+     EVERY (\op. IS_SOME (eval_operand op s)) p.ptr_refs` by
+    (rpt strip_tac >> gvs[vv_at_def]) >>
   gvs[ext_call_arg_value_def, vv_operand_def] >>
   `read_result cx (Value v) ee = (INL v,ee)` by simp[read_result_def, return_def] >>
   (conj_tac >- (simp[vv_holds_def] >> fs[expr_val_rel_def] >> metis_tac[])) >>
@@ -270,6 +273,7 @@ Theorem extcall_pos_aggregate_outcome:
       storage_well_formed_on cx ee (FST H) /\
       return_buf_frame d cenv sb t /\ ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\

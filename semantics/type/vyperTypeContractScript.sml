@@ -15,7 +15,7 @@ Ancestors
   list rich_list arithmetic finite_map option pair pred_set
   vyperAST vyperValue vyperMisc vyperContext vyperState vyperInterpreter
   vyperEvent vyperTypeSystem vyperTypeCallGraph vyperABIEntries constSubstMods
-  vyperSubscriptOverlap vyperImportRefs
+  vyperSubscriptOverlap vyperImportRefs vyperGetter
 Libs
   wordsLib
 
@@ -96,7 +96,7 @@ Definition add_toplevel_static_maps_def:
                     (if in_deploy then flip FUPDATE ((src,id), typ) else I);
                     cta_toplevel_vtypes updated_by
                     (flip FUPDATE ((src,id), Type typ)) |>
-    | VariableDecl _ (Constant e) id typ _ =>
+    | VariableDecl _ (Constant e _) id typ _ =>
         art with <| cta_bare_globals updated_by
                     (flip FUPDATE ((src,id), typ));
                     cta_toplevel_vtypes updated_by
@@ -231,7 +231,7 @@ Definition custom_error_resolved_def:
             case order_custom_error_args params
                    (CustomError (src,name) positional kwargs) of
             | NONE => F
-            | SOME es => MAP expr_type es = MAP SND params
+            | SOME es => arg_types_fit (MAP expr_type es) (MAP SND params)
 End
 
 Definition custom_errors_stmt_ok_def:
@@ -339,9 +339,9 @@ End
 
 Definition declared_constant_def:
   declared_constant mods src id <=>
-    ?tls vis e ty init.
+    ?tls vis e gb ty init.
       MEM (src,tls) mods /\
-      MEM (VariableDecl vis (Constant e) id ty init) tls
+      MEM (VariableDecl vis (Constant e gb) id ty init) tls
 End
 
 Definition constant_expr_def:
@@ -484,7 +484,7 @@ End
 Definition constants_fold_module_def:
   constants_fold_module mods imms src [] acc = SOME acc /\
   constants_fold_module mods imms src
-      (VariableDecl _ (Constant e) id typ _ :: ts) acc =
+      (VariableDecl _ (Constant e _) id typ _ :: ts) acc =
     (case evaluate_type (type_env_all_modules mods) typ of
      | NONE => NONE
      | SOME tv =>
@@ -619,7 +619,7 @@ End
    selfdestruct and the create builtins are rejected in pure and view
    functions by Vyper's code generator (check_is_not_constant). *)
 Definition call_target_mutability_ok_def:
-  call_target_mutability_ok mods mut (IntCall (src,fn)) =
+  call_target_mutability_ok mods mut (IntCall _ (src,fn)) =
     (case ALOOKUP mods src of
      | NONE => T
      | SOME ts =>
@@ -1012,6 +1012,41 @@ Definition check_linked_state_ownership_def:
           | _ => T) tops) mods
 End
 
+Definition check_linked_local_targets_def:
+  check_linked_local_targets mods live =
+    let consts = consts_env_mods mods in
+      EVERY (\(src,tops).
+        EVERY (\tl. case tl of
+          | FunctionDecl vis _ _ _ name args ds _ fn_stmts =>
+              if MEM (src,name) live then
+                let env = function_entry_env
+                  empty_contract_type_artifact mods src vis args in
+                let dflt_ok = expr_writes_ok
+                  (local_target_subscripts_ok (defaults_env env)) in
+                  local_targets_ok env fn_stmts /\
+                  local_targets_ok env (subst_consts_stmts_mods consts fn_stmts) /\
+                  EVERY dflt_ok ds /\
+                  EVERY dflt_ok (subst_consts_exprs_mods consts ds)
+              else T
+          | _ => T) tops) mods
+End
+
+Triviality call_closure_empty_worklist:
+  call_closure edges n seen [] = seen
+Proof
+  Cases_on `n` >> simp[call_closure_def]
+QED
+
+Triviality check_linked_local_targets_no_exports:
+  check_linked_local_targets mods
+    (linked_live_functions_from mods (linked_export_roots []))
+Proof
+  simp[linked_export_roots_def, linked_live_functions_from_def,
+       call_closure_empty_worklist, check_linked_local_targets_def,
+       EVERY_MEM, FORALL_PROD] >>
+  rpt strip_tac >> Cases_on `tl` >> simp[]
+QED
+
 Definition live_artifact_def:
   live_artifact layouts addr mods live art =
     art with <| cta_fn_sigs :=
@@ -1112,12 +1147,27 @@ Definition callee_write_ok_def:
     | _ => T
 End
 
+(* Whether place p lies in an immutable of mods. *)
+Definition immutable_place_def:
+  immutable_place mods p <=>
+    case FST (place_access p []) of
+    | TopLevelNameTarget (src,id) =>
+        (case ALOOKUP mods src of
+         | NONE => F
+         | SOME tls => is_immutable_decl id tls)
+    | _ => F
+End
+
 (* No function reachable from callee, callee included, writes p, in its
-   body or in the default arguments a call evaluates. *)
+   body or in the default arguments a call evaluates.  The reach stops at an
+   unchecked call (unchecked_int_call), except for an immutable p: an
+   immutable place keeps every call. *)
 Definition callee_writes_ok_def:
   callee_writes_ok mods p callee <=>
-    let reached = callee :: reachable_nodes (contract_call_edges mods)
-                              (LENGTH (contract_call_nodes mods)) callee in
+    let reached =
+      callee :: reachable_nodes
+                  (contract_call_edges_when (immutable_place mods p) mods)
+                  (LENGTH (contract_call_nodes mods)) callee in
       EVERY (\(src,tls).
         EVERY (\tl. case tl of
           | FunctionDecl _ _ _ _ fn _ dflts _ body =>
@@ -1145,7 +1195,9 @@ Definition stmt_loop_calls_ok_def:
     ((case it of
       | Array e =>
           (case loop_iterator_place e of
-           | SOME p => EVERY (callee_writes_ok mods p) (int_calls_stmts body)
+           | SOME p =>
+               EVERY (callee_writes_ok mods p)
+                 (int_calls_stmts_when (immutable_place mods p) body)
            | NONE => T)
       | Range _ _ => T) /\
      stmts_loop_calls_ok mods body) /\
@@ -1173,9 +1225,19 @@ Definition check_toplevel_decl_def:
         assignable_type tenv typ
     | VariableDecl vis Immutable id typ _ =>
         vis <> Public T /\ assignable_type tenv typ
-    | VariableDecl vis (Constant e) id typ _ =>
+    | VariableDecl vis (Constant e gb) id typ _ =>
         vis <> Public T /\ assignable_type tenv typ /\
-        well_typed_expr env e /\ expr_type e = typ /\ constant_expr mods e
+        well_typed_expr env e /\ expr_type e = typ /\ constant_expr mods e /\
+        (case gb of
+         | NONE => T
+         | SOME g =>
+             vis = Public F /\ is_ArrayT typ /\ constant_expr mods g /\
+             let (_, _, args, _, ret, body) =
+               variable_getter F src id typ (Constant e gb) in
+             let getter_env = function_entry_env art mods src External args in
+             IS_SOME (type_stmts getter_env ret body) /\
+             IS_SOME (type_stmts getter_env ret
+               (subst_consts_stmts_mods (consts_env_mods mods) body)))
     | HashMapDecl _ is_transient id kt vt _ =>
         well_formed_type tenv kt /\ hashmap_key_type kt /\ check_value_type tenv vt
     | StructDecl id fields =>
@@ -1215,7 +1277,9 @@ Definition check_function_body_def:
       stmts_no_control_escape body /\
       well_typed_exprs (defaults_env env) dflts /\
       EVERY (runtime_constant_expr mods) dflts /\
-      MAP expr_type dflts = MAP SND (DROP (LENGTH args - LENGTH dflts) args) /\
+      LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ arg_type_fits t u))
+        (MAP expr_type dflts)
+        (MAP SND (DROP (LENGTH args - LENGTH dflts) args)) /\
       (* The compiler lowers the constant-substituted body and defaults, so
          they must type too: a constant name can hide a literal that the raw
          checks above would treat more laxly. *)
@@ -1285,6 +1349,8 @@ Definition check_contract_def:
          EVERY (check_module in_deploy layouts addr mods live art) mods /\
          contract_constants_ok mods /\
          check_linked_state_ownership layouts addr mods
+           (linked_live_functions_from mods (linked_main_roots mods)) /\
+         check_linked_local_targets mods
            (linked_live_functions_from mods (linked_main_roots mods))
       then SOME art else NONE
 End
@@ -1307,6 +1373,8 @@ Definition exports_ok_def:
     EVERY (\(name, _).
       ~MEM (NONE, name) (contract_keys self_member_keys_toplevel mods)) exps /\
     check_linked_state_ownership layouts addr mods
+      (linked_live_functions_from mods (linked_export_roots exps)) /\
+    check_linked_local_targets mods
       (linked_live_functions_from mods (linked_export_roots exps))
 End
 
@@ -1467,7 +1535,8 @@ Proof
   drule (check_contract_external_method_ids_distinct
     |> Q.INST [`mods` |-> `[(NONE,tops)]`, `src` |-> `NONE`, `tls` |-> `tops`]) >>
   simp[exports_ok_def, abi_deployed_signatures_def,
-       abi_external_method_ids_def, check_linked_state_ownership_def]
+       abi_external_method_ids_def, check_linked_state_ownership_def,
+       check_linked_local_targets_no_exports]
 QED
 
 Theorem function_header_nonreentrant_view:

@@ -34,8 +34,7 @@ Proof
   conj_tac
   >- (irule fresh_vars_wrt_advance >> simp[] >>
       goal_assum $ drule_at Any >> gvs[]) >>
-  conj_tac >- simp[update_var_def] >>
-  conj_tac >- simp[update_var_def] >> rpt strip_tac >>
+  rpt strip_tac >>
   irule eval_operand_update_fresh >> simp[] >>
   goal_assum $ drule_at Any >> gvs[]
 QED
@@ -2582,17 +2581,21 @@ Theorem lower_value_dynamic_convert:
 Proof
   rpt strip_tac >>
   `~is_bytestring_type t` by metis_tac[is_word_type_not_bytestring] >>
+  Cases_on `compile_expr cenv (expr_type e1) e1 sa` >>
+  rename1 `compile_expr _ _ _ _ = (src,st0)` >>
+  Cases_on `unwrap_value cenv src st0` >>
+  rename1 `unwrap_value _ _ _ = (x,s1)` >>
   qpat_x_assum `lower_value _ _ _ _ _ = _` mp_tac >>
   simp[Once lower_value_def, comp_bind_def] >>
   simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
   simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
        compile_type_builtin_dispatch_body_def] >>
-  CONV_TAC (DEPTH_CONV ETA_CONV) >>
-  simp[exprBopLoweringTheory.lower_value_child_call, vyperASTTheory.expr_size_def,
-       listTheory.list_size_def] >>
+  simp[vyperASTTheory.expr_size_def, listTheory.list_size_def] >>
+  simp[lower_value_def, comp_bind_def] >>
+  IF_CASES_TAC >- simp[unwrap_value_def, comp_return_def] >>
   Cases_on `t` >> gvs[] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  rw[] >> gvs[exprBopLoweringTheory.as_stack_val_pair, unwrap_value_def, comp_return_def]
+  simp[exprBopLoweringTheory.as_stack_val_pair, unwrap_value_def, comp_return_def] >>
+  pairarg_tac >> simp[]
 QED
 
 Theorem dynamic_continuation_summary:
@@ -2694,7 +2697,7 @@ Finalise dynamic_continuation_summary
 Theorem dynamic_convert_lower_case:
   expr_body_pre cenv cx env (TypeBuiltin ann Convert t [e1]) es /\
   is_bytestring_type (expr_type e1) /\ ~is_bytestring_type t /\
-  (!a f args d. e1 = Call a (IntCall f) args d ==>
+  (!a f args d abstract. e1 = Call a (IntCall abstract f) args d ==>
      lowered_value_type cenv e1 = expr_type e1) /\
   expr_sim ctx func cenv cx (expr_type e1) e1 es ==>
   expr_sim ctx func cenv cx ty (TypeBuiltin ann Convert t [e1]) es
@@ -2823,7 +2826,7 @@ Theorem compile_convert_from_bytestring_case:
   !nocalls ctx func cenv cx ann t e1.
     exprs_case nocalls ctx func cenv cx [e1] /\
     is_bytestring_type (expr_type e1) /\ ~is_bytestring_type t /\
-    (!a f args d. e1 = Call a (IntCall f) args d ==>
+    (!a f args d abstract. e1 = Call a (IntCall abstract f) args d ==>
        lowered_value_type cenv e1 = expr_type e1) ==>
     expr_vv_case nocalls ctx func cenv cx (TypeBuiltin ann Convert t [e1])
 Proof

@@ -1,7 +1,7 @@
 Theory fnPlanLineagePhiMaps
 Ancestors
   livenessDefs finite_map list rich_list indexedLists stackPlanGen cfgNormSupplyProofs venomInst
-  removeUnusedSsaProofs cfgNormBase
+  removeUnusedSsaProofs cfgNormBase livenessTransferProofs
 
 Definition phi_operand_map_step_def:
   phi_operand_map_step (m : (string, num) fmap) (i, phi) =
@@ -335,7 +335,7 @@ Proof
   disch_then (qspec_then `i` mp_tac) >> simp[]
 QED
 
-Theorem input_vars_fold_distinct[local]:
+Theorem input_vars_fold_distinct:
   !live acc placed om mm.
     ALL_DISTINCT (FILTER (\v. FLOOKUP om v = NONE) live) /\
     ALL_DISTINCT acc /\
@@ -382,11 +382,8 @@ Proof
   rpt strip_tac >> simp[input_vars_from_def] >>
   IF_CASES_TAC
   >- (gvs[build_phi_maps_def] >> Cases_on `collect_phis insts` >> gvs[]) >>
-  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
-  qspecl_then [`live`, `[]`, `[]`, `op_map`, `matching`] mp_tac
-    input_vars_fold_distinct >> simp[] >>
-  impl_tac >- metis_tac[build_phi_maps_matching_operand, pairTheory.FST, pairTheory.SND] >>
-  simp[]
+  pairarg_tac >> simp[] >>
+  simp[Once pairTheory.UNCURRY, input_vars_fold_append_unseen]
 QED
 
 Theorem input_vars_fold_residual_count[local]:
@@ -421,47 +418,36 @@ Proof
   simp[LIST_ELEM_COUNT_DEF, FILTER_APPEND, LIST_ELEM_COUNT_THM]
 QED
 
+Theorem first_occurrences_count[local]:
+  LIST_ELEM_COUNT v xs <= 1 ==>
+  LIST_ELEM_COUNT v (REVERSE (nub (REVERSE xs))) = LIST_ELEM_COUNT v xs
+Proof
+  strip_tac >>
+  `LIST_ELEM_COUNT v (REVERSE (nub (REVERSE xs))) <= 1` by
+    simp[stackModelTheory.all_distinct_elem_count_le_one] >>
+  `(LIST_ELEM_COUNT v (REVERSE (nub (REVERSE xs))) > 0) <=>
+   LIST_ELEM_COUNT v xs > 0` by
+    (pure_rewrite_tac[LIST_ELEM_COUNT_MEM] >> simp[MEM_nub]) >>
+  decide_tac
+QED
+
 Theorem input_vars_from_residual_count:
   phi_uses_disjoint (collect_phis insts) /\
   om = FST (build_phi_maps p (collect_phis insts)) /\
-  FLOOKUP om v = NONE ==>
+  FLOOKUP om v = NONE /\ ALL_DISTINCT live ==>
   LIST_ELEM_COUNT v (input_vars_from p insts live) = LIST_ELEM_COUNT v live
 Proof
   strip_tac >> simp[input_vars_from_def] >>
   IF_CASES_TAC >- simp[] >>
-  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
+  pairarg_tac >> simp[] >>
+  simp[Once pairTheory.UNCURRY, input_vars_fold_append_unseen] >>
+  rename1 `build_phi_maps p (collect_phis insts) = (op_map, matching)` >>
   qspecl_then [`live`, `[]`, `[]`, `op_map`, `matching`, `v`] mp_tac
     input_vars_fold_residual_count >> simp[LIST_ELEM_COUNT_THM] >>
-  impl_tac >- metis_tac[build_phi_maps_matching_operand, pairTheory.FST, pairTheory.SND] >>
-  simp[]
-QED
-
-Theorem input_vars_fold_selected_count[local]:
-  !live acc placed om mm v i.
-    (!j w. FLOOKUP mm j = SOME w ==> FLOOKUP om w = SOME j) /\
-    FLOOKUP om v = SOME i /\ LIST_ELEM_COUNT v acc <= 1 /\
-    (MEM v acc ==> MEM i placed) ==>
-    LIST_ELEM_COUNT v (FST (FOLDL (\(acc,placed) w.
-      case FLOOKUP om w of
-        SOME j => if MEM j placed then (acc,placed)
-          else (case FLOOKUP mm j of
-                  SOME w => (acc ++ [w],j::placed)
-                | NONE => (acc,placed))
-      | NONE => (acc ++ [w],placed)) (acc,placed) live)) <= 1
-Proof
-  Induct >- simp[] >> rpt gen_tac >> strip_tac >> simp[] >>
-  Cases_on `FLOOKUP om h`
-  >- (simp[] >> first_x_assum irule >> simp[MEM_APPEND] >>
-      `v <> h` by metis_tac[optionTheory.NOT_NONE_SOME] >>
-      gvs[LIST_ELEM_COUNT_DEF, FILTER_APPEND] >> metis_tac[]) >>
-  Cases_on `MEM x placed` >- simp[] >> simp[] >>
-  Cases_on `FLOOKUP mm x` >- simp[] >> simp[] >>
-  `FLOOKUP om x' = SOME x` by metis_tac[] >>
-  qpat_x_assum `!acc placed om mm v i. _` irule >>
-  simp[MEM_APPEND, LIST_ELEM_COUNT_DEF, FILTER_APPEND] >>
-  Cases_on `v = x'` >> gvs[] >>
-  gvs[GSYM LIST_ELEM_COUNT_DEF, GSYM LIST_ELEM_COUNT_MEM] >>
-  metis_tac[]
+  impl_tac
+  >- metis_tac[build_phi_maps_matching_operand, pairTheory.FST, pairTheory.SND] >>
+  strip_tac >> simp[Once first_occurrences_count,
+                    stackModelTheory.all_distinct_elem_count_le_one]
 QED
 
 Theorem input_vars_from_selected_count:
@@ -473,11 +459,9 @@ Proof
   strip_tac >> simp[input_vars_from_def] >>
   IF_CASES_TAC
   >- (gvs[build_phi_maps_def] >> Cases_on `collect_phis insts` >> gvs[]) >>
-  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
-  qspecl_then [`live`, `[]`, `[]`, `op_map`, `matching`, `v`, `i`] mp_tac
-    input_vars_fold_selected_count >> simp[LIST_ELEM_COUNT_THM] >>
-  impl_tac >- metis_tac[build_phi_maps_matching_operand, pairTheory.FST, pairTheory.SND] >>
-  simp[]
+  pairarg_tac >> simp[] >>
+  simp[Once pairTheory.UNCURRY, input_vars_fold_append_unseen,
+                      stackModelTheory.all_distinct_elem_count_le_one]
 QED
 
 Theorem input_vars_from_distinct:

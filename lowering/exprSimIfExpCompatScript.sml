@@ -2,10 +2,10 @@ Theory exprSimIfExpCompat
 Ancestors
   loweringPosts loweringStateRelDefs
   list rich_list finite_map marker exprSimHyps exprSimHypsDefs exprSimSource
-  exprSafeOperand
+  exprSafeOperand memoryLayoutDefs memoryLayoutSource
   exprLowering compileEnv loweringStateRelDefs context vyperAST vyperValue
 Libs
-  pairLib
+  pairLib legacyInduction
 
 Theorem ifexp_sfields_partial[local]:
   sfields_tenv_consistent sf env ==>
@@ -372,11 +372,11 @@ Proof
 QED
 
 Theorem ifexp_intcall_lowered_fits[local]:
-  !ce env ty fid args drv.
-  well_typed_expr env (Call ty (IntCall fid) args drv) /\
+  !ce env ty fid args drv abstract.
+  well_typed_expr env (Call ty (IntCall abstract fid) args drv) /\
   (!fid sig. FLOOKUP env.fn_sigs fid = SOME sig ==>
      ce.ce_func_return_type (nsid_to_string fid) = sig.ret_ty) ==>
-  arg_type_fits (lowered_value_type ce (Call ty (IntCall fid) args drv)) ty
+  arg_type_fits (lowered_value_type ce (Call ty (IntCall abstract fid) args drv)) ty
 Proof
   rpt gen_tac >> PairCases_on `fid` >>
   simp[vyperTypeSystemTheory.well_typed_expr_def, lowered_value_type_def] >>
@@ -392,7 +392,7 @@ Theorem ifexp_classified_fits[local]:
   (lowered_value_type ce e = expr_type e \/
    is_bytestring_type (expr_type e) /\ is_bytestring_type (lowered_value_type ce e) /\
      arg_type_fits (lowered_value_type ce e) (expr_type e) \/
-   (?ty fid args drv. e = Call ty (IntCall fid) args drv)) ==>
+   (?ty fid args drv abstract. e = Call ty (IntCall abstract fid) args drv)) ==>
   arg_type_fits (lowered_value_type ce e) (expr_type e)
 Proof
   rpt strip_tac >> gvs[ifexp_arg_type_fits_refl, expr_type_def] >>
@@ -410,7 +410,7 @@ Theorem ifexp_lowered_type_classify:
   lowered_value_type ce e = expr_type e \/
   is_bytestring_type (expr_type e) /\ is_bytestring_type (lowered_value_type ce e) /\
     arg_type_fits (lowered_value_type ce e) (expr_type e) \/
-  (?ty fid args drv. e = Call ty (IntCall fid) args drv)
+  (?ty fid args drv abstract. e = Call ty (IntCall abstract fid) args drv)
 Proof
   ho_match_mp_tac lowered_value_type_ind >>
   simp[lowered_value_type_def, expr_type_def,
@@ -522,4 +522,50 @@ Proof
   (impl_tac >- metis_tac[]) >> strip_tac >> gvs[] >>
   drule ifexp_body_pre_intcall_physical >>
   gvs[vyperTypeCallGraphTheory.int_calls_expr_def, expr_type_def]
+QED
+
+Theorem punnable_non_aggregate:
+  (!b u. punnable ce u (BaseT b)) /\ (!n u. punnable ce u (StructT n)) /\
+  (!n u. punnable ce u (FlagT n)) /\ (!u. punnable ce u NoneT)
+Proof
+  rpt strip_tac >> Cases_on `u` >> simp[punnable_def]
+QED
+
+Theorem memory_layout_key_punnable:
+  (!t u. memory_layout_key u = memory_layout_key t ==> punnable ce u t) /\
+  (!ts us. MAP memory_layout_key us = MAP memory_layout_key ts ==>
+     punnable_list ce us ts)
+Proof
+  ho_match_mp_tac (legacyInduction.mutual_ind_from_ops type_induction) >>
+  rpt strip_tac >>
+  gvs[memory_layout_key_tuple, memory_layout_key_array,
+    memory_layout_key_tuple_cases, memory_layout_key_array_cases,
+    listTheory.MAP_EQ_CONS, punnable_non_aggregate, punnable_def] >>
+  metis_tac[memory_layout_key_bytes]
+QED
+
+(* An equal-layout tuple pair is already same_memory_layout, so the
+   changed-layout arm never takes compile_store_memory's bulk-copy branch. *)
+Theorem tuple_memory_layout_eq_same_layout:
+  tuple_memory_layout_eq dst src ==> same_memory_layout ce src dst
+Proof
+  strip_tac >> simp[same_memory_layout_def] >>
+  `type_memory_bytes ce src = type_memory_bytes ce dst` by
+    metis_tac[tuple_memory_layout_eq_bytes] >>
+  simp[] >> Cases_on `dst` >> Cases_on `src` >>
+  gvs[tuple_memory_layout_eq_def, punnable_def] >>
+  metis_tac[memory_layout_key_punnable]
+QED
+
+Theorem nonbytes_evaluated_val_footprint:
+  !tenv ty tv v.
+    ~is_bytestring_type ty /\ evaluate_type tenv ty = SOME tv ==>
+    val_footprint tv v = type_memory_size tv
+Proof
+  rpt gen_tac >> strip_tac >> Cases_on `v` >> simp[val_footprint_def] >>
+  Cases_on `ty` >> gvs[evaluate_type_def, is_bytestring_type_def, AllCaseEqs()] >>
+  rename1 `BaseT bt` >> Cases_on `bt` >>
+  gvs[evaluate_type_def, is_bytestring_type_def, AllCaseEqs()] >>
+  rename1 `BytesT bd` >> Cases_on `bd` >>
+  gvs[evaluate_type_def, is_bytestring_type_def]
 QED

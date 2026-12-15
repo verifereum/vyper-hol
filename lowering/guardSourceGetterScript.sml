@@ -7,6 +7,7 @@ Ancestors
   vyperTypeExprSoundness vyperTypeEvalStoragePreservation vyperGetter
   vyperFiniteStoragePreservation vyperTypeExternalDefaults
   vyperInterpreter vyperState vyperContext vyperStorageFootprint vyperStorageTrace
+  vyperTypeContract vyperTypeContractStaticMaps constSubstStmts
 
 val _ = Parse.hide "body";
 
@@ -37,6 +38,13 @@ Theorem getter_call_evaluation_safe[local]:
   ^getter_setup ==> call_evaluation_safe (^getter_context) (int_calls_stmts body)
 Proof
   strip_tac >>
+  drule_all check_contract_toplevel_decl_MEM_checked >> strip_tac >>
+  `!vis e g id ty slot. decl = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     int_calls_expr g = []` by
+    (rpt gen_tac >> disch_then SUBST_ALL_TAC >>
+     qpat_x_assum `check_toplevel_decl _ _ _ _` mp_tac >>
+     simp[check_toplevel_decl_def] >> strip_tac >>
+     metis_tac[cj 1 constant_expr_no_internal_calls]) >>
   `int_calls_stmts body = []` by
     metis_tac[selected_public_getter_body_int_calls_empty] >>
   `ALOOKUP am.sources tx.target = SOME mods` by
@@ -168,11 +176,16 @@ Theorem getter_entry_finite_prefix[local]:
 Proof
   strip_tac >>
   `mut = View /\ dflts = []` by
-    (Cases_on `decl` >> gvs[external_getter_tuple_def]
-     >- (rename1 `VariableDecl vis _ _ _ _` >> Cases_on `vis` >>
-         gvs[external_getter_tuple_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()]) >>
+    (qpat_x_assum `external_getter_tuple _ _ = _` mp_tac >>
+     Cases_on `decl` >> simp[external_getter_tuple_def]
+     >- (rename1 `VariableDecl vis vmut id typ slot` >> Cases_on `vis` >>
+         simp[external_getter_tuple_def, variable_getter_def] >>
+         Cases_on `is_ArrayT typ` >> simp[] >>
+         Cases_on `build_getter (TopLevelName typ (src,id)) (BaseT (UintT 256))
+                     (Type (ArrayT_type typ)) 0` >> Cases_on `r` >>
+         Cases_on `vmut` >> simp[getter_def, AllCaseEqs()] >> metis_tac[]) >>
      rename1 `HashMapDecl vis _ _ _ _ _` >> Cases_on `vis` >>
-     gvs[external_getter_tuple_def, getter_def, pairTheory.UNCURRY, AllCaseEqs()]) >>
+     simp[external_getter_tuple_def, getter_def, pairTheory.UNCURRY]) >>
   qpat_x_assum `ignore_bind _ _ st = _` mp_tac >>
   Cases_on `cx.txn.value = 0` >>
   simp[send_call_value_def, eval_external_defaults_nil, bind_def, ignore_bind_def,

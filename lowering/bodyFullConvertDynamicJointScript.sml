@@ -7,7 +7,7 @@ Ancestors
   bodyCopyReadPhysicalTypeMods[qualified] stateRelProj[qualified]
   haltExitProj typeBuiltinPrereqs
   bodyFullPreds bodyFullSimProjection bodySimFull exprLowering bodyFullOfVV bodyFullExprGeneric
-  bodyFullConvertChildRead bodyFullPathHistory exprSafeOperand bodyPtrSignedConvertSourceTyping
+  bodyFullPathHistory exprSafeOperand bodyPtrSignedConvertSourceTyping
   valueCopyBytes bodyPtrMakeArrayBytesTransport bodyPtrTypeBuiltinsBytesWordInputs
   bodyFullConvertBytesWordSuffix bodyFullConvertDynamicEmpty
   bodyFullConvertScalarSuffix bodyFullConvertScalarFrame bodyFullConvertEndpointPosts
@@ -95,14 +95,12 @@ Proof
     (drule_all dynamic_scalar_type >> simp[]) >>
   `?bt. ann = BaseT bt` by (Cases_on `ann` >> gvs[is_word_type_def]) >>
   gvs[] >>
+  `~is_bytestring_type (BaseT bt)` by metis_tac[is_word_type_not_bytestring] >>
   simp[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `compile_expr cenv ty (TypeBuiltin _ _ _ _) sa = _` mp_tac >>
-  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
-  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
-       compile_type_builtin_dispatch_body_def, exprCallBoundsTheory.expr_child_callback_def] >>
   Cases_on `lower_value compile_expr cenv (expr_type e) e sa` >>
   rename1 `lower_value compile_expr cenv (expr_type e) e sa = (x,sm)` >>
-  simp[exprBopLoweringTheory.lower_value_child_call, SF ETA_ss, expr_type_def] >>
+  simp[compile_convert_nonbytestring_shape] >>
   strip_tac >>
   `?shadow_sm. lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
       (gas_shadow_expr e) shadow_sa = (x,shadow_sm) /\
@@ -119,10 +117,7 @@ Proof
     metis_tac[compile_expr_grows] >>
   qpat_x_assum `compile_expr _ _ (gas_shadow_expr _) _ = _` mp_tac >>
   simp[gasShadowTheory.gas_shadow_expr_def] >>
-  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
-  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
-       compile_type_builtin_dispatch_body_def, exprCallBoundsTheory.expr_child_callback_def] >>
-  simp[exprBopLoweringTheory.lower_value_child_call, SF ETA_ss, expr_type_def] >>
+  simp[compile_convert_nonbytestring_shape] >>
   strip_tac >>
   `cs_extends sm sb /\ cs_extends shadow_sm shadow_sb` by
     (Cases_on `lowered_value_type cenv e = BaseT (BytesT (Dynamic 0)) \/
@@ -159,7 +154,8 @@ Proof
      metis_tac[convert_operand_mods_read_typed]) >>
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     metis_tac[bodyCreateOperandReplayTheory.expr_body_pre_mods_gas_admissible] >>
-  mp_tac (Q.INST [`ty` |-> `expr_type e`] (SPEC_ALL expr_sim_full_of_vv_post_buffer_exit)) >>
+  mp_tac (Q.INST [`ty` |-> `expr_type e`]
+    (SPEC_ALL bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner)) >>
   (impl_tac >- (simp[] >> metis_tac[])) >>
   disch_then (qspecl_then
     [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`x`,`s0`,`G0`,`tn0`] mp_tac) >>
@@ -394,10 +390,23 @@ Resume convert_dynamic_vv_sim_full[unsigned]:
            qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp t` mp_tac >>
            POP_ASSUM_LIST (K all_tac) >>
            simp[ptrDisciplineTheory.allocas_below_fmp_def] >> metis_tac[]) >>
+        `t'.vs_memory = t.vs_memory` by
+          (`t' = (t with vs_inst_idx := t'.vs_inst_idx) with vs_vars := t'.vs_vars` by
+             metis_tac[stateFrameTheory.state_frame_eq_reconstruct] >>
+           pop_assum (fn th => once_rewrite_tac[th]) >> simp[]) >>
+        `ctor_immutable_kept lo
+          (expr_accesses cenv.ce_modules (TypeBuiltin (BaseT bt) Convert (BaseT bt) [e]))
+          cenv cx s0 tn0 t' tnf` by
+          (fs[bodyPtrDefsTheory.ctor_immutable_kept_def,
+              vyperSubscriptOverlapTheory.expr_accesses_def,
+              vyperSubscriptOverlapTheory.accesses_expr_def,
+              vyperSubscriptOverlapTheory.reached_functions_def,
+              vyperTypeCallGraphTheory.int_calls_expr_def] >>
+           first_assum ACCEPT_TAC) >>
         drule_all dynamic_endpoint_vv_posts >>
         disch_then (qspecl_then
           [`lowered_value_type cenv (TypeBuiltin (BaseT bt) Convert (BaseT bt) [e])`] mp_tac) >>
-        simp[contextTheory.vv_location_def]) >> simp[]) >>
+        simp[contextTheory.vv_location_def, expr_type_def]) >> simp[]) >>
   qpat_x_assum `!exc. INR y = INR exc ==> _` (qspec_then `y` mp_tac) >>
   simp[] >> strip_tac >>
   irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit >>
@@ -430,14 +439,20 @@ Resume convert_dynamic_vv_sim_full[zero]:
       (qspec_then `H` mp_tac) >>
     (impl_tac >- simp[]) >> disch_then strip_assume_tac >>
     simp[fragGasOriginPtrTheory.gas_origin_ptr_path_rules,
-      exprSimMemDefsTheory.vv_store_bound_stack_word, contextTheory.vv_location_def] >>
+      exprSimMemDefsTheory.vv_store_bound_stack_word, contextTheory.vv_location_def,
+      expr_type_def] >>
     conj_tac
     >- (irule dynamic_word_vv_post >> simp[] >>
         irule zero_convert_child_post >> metis_tac[]) >>
-    simp[bodyPtrDefsTheory.ptr_vv_ok_def, read_result_def, return_def,
+    fs[bodyPtrDefsTheory.ptr_vv_ok_def, read_result_def, return_def,
       bodyPtrDefsTheory.ptr_val_ok_def, venomStateTheory.eval_operand_def,
       ptrDisciplineTheory.op_taint_def, ptrDisciplineTheory.op_prov_def,
-      loweringPostsTheory.expr_val_rel_def]) >> simp[])
+      loweringPostsTheory.expr_val_rel_def,
+      vyperSubscriptOverlapTheory.expr_accesses_def,
+      vyperSubscriptOverlapTheory.accesses_expr_def,
+      vyperSubscriptOverlapTheory.reached_functions_def,
+      vyperTypeCallGraphTheory.int_calls_expr_def] >>
+    first_assum ACCEPT_TAC) >> simp[])
 QED
 
 Finalise convert_dynamic_vv_sim_full

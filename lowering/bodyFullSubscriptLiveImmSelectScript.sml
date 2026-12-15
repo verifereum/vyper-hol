@@ -32,9 +32,9 @@ Theorem selected_constructor_code_read[local]:
   cenv.ce_is_ctor /\ p.ptr_location = LocCode /\ dead_lo_ok H D lo cenv cx /\
   stmt_state_rel H ctx func cenv cx fin q /\
   ghost_inv_at D lo d cenv cx fin G tn q /\
-  read_result cx raw fin = (INL v,fin) /\
-  vv_holds cenv cx ty raw (LocatedValue ty p) fin q ==>
-  ?val. read_result cx raw fin = (INL val,fin) /\
+  read_result cx (PlaceR (ImmutablePlace src id path)) fin = (INL v,fin) /\
+  vv_holds cenv cx ty (PlaceR (ImmutablePlace src id path)) (LocatedValue ty p) fin q ==>
+  ?val. read_result cx (PlaceR (ImmutablePlace src id path)) fin = (INL val,fin) /\
     !rt w. evaluate_type (get_tenv cx) ty = SOME rt /\
            eval_operand p.ptr_operand q = SOME w ==>
       w2n w + type_memory_size rt <= lo /\
@@ -46,7 +46,18 @@ Proof
   mp_tac (Q.INST [`entry` |-> `fin`, `ee` |-> `fin`, `u` |-> `q`]
                   extcall_request_saved_ctor_read) >>
   simp[arithmeticTheory.ADD_COMM] >>
-  (impl_tac >- (qexists `raw` >> simp[])) >> simp[]
+  impl_tac
+  >- (conj_tac
+      >- (qexists_tac `PlaceR (ImmutablePlace src id path)` >> simp[]) >>
+      rpt strip_tac >>
+      qpat_x_assum `!raw. _ ==> ~immutable_holds _ _ _ _ _ _ _`
+        (qspec_then `PlaceR (ImmutablePlace src id path)` mp_tac) >>
+      simp[] >>
+      `immutable_holds cenv cx ty (PlaceR (ImmutablePlace src id path)) w fin q` by
+        gvs[vv_holds_def] >>
+      qpat_x_assum `immutable_holds cenv _ _ _ _ _ _` mp_tac >>
+      simp[immutable_holds_def]) >>
+  simp[]
 QED
 
 (* A fixed projection can be read from the current root even if the index
@@ -100,6 +111,8 @@ QED
 
 Resume evaluated_immutable_spine[ifexp]:
   simp[Once evaluate_def, bind_def, AllCaseEqs()] >> rpt strip_tac >>
+  gvs[switch_BoolV_def, bind_def, COND_RATOR, return_def, raise_def, AllCaseEqs()] >>
+  gvs[bind_def, COND_RATOR, return_def, raise_def, AllCaseEqs()] >>
   qpat_x_assum `conditional_result _ _ _ = _` mp_tac >>
   rename1 `conditional_result cx raw mid = _` >>
   Cases_on `raw` >> simp[conditional_result_def, return_def, raise_def] >>
@@ -147,8 +160,8 @@ Resume evaluated_immutable_spine[call]:
   rename1 `Call ann call_target call_args call_default` >> Cases_on `call_target` >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, return_def, raise_def,
        AllCaseEqs()] >> rpt strip_tac
-  >~ [`IntCall nsid`]
-  >- (PairCases_on `nsid` >>
+  >~ [`IntCall _ _`]
+  >- (rename1 `IntCall _ nsid` >> PairCases_on `nsid` >>
       gvs[Once evaluate_def, bind_def, ignore_bind_def, return_def,
           raise_def, UNCURRY, AllCaseEqs()])
   >~ [`eval_send`]
@@ -234,18 +247,6 @@ Proof
   drule_then (fn th => simp[th, subscript_overlap_def, any_written_MEM])
     contract_inv_subscript_overlap >>
   metis_tac[listTheory.MEM]
-QED
-
-Theorem find_function_distinct_decl[local]:
-  !tops vis mut nr rr fn args dflts ret body.
-    ALL_DISTINCT (supported_function_names tops) /\
-    MEM (FunctionDecl vis mut nr rr fn args dflts ret body) tops ==>
-    find_function fn tops = SOME (dflts,body)
-Proof
-  Induct_on `tops` >> simp[] >>
-  Cases_on `h` >>
-  simp[supported_function_names_def, find_function_def] >>
-  metis_tac[externalBodyFrameTheory.supported_function_names_mem]
 QED
 
 Theorem immutable_index_callable_closed_mods:
@@ -367,17 +368,6 @@ Proof
      qpat_assum `!s' i' ty tv' v. FLOOKUP env.bare_globals (s',i') = SOME ty /\ _ ==> _`
        drule_all >> simp[]) >>
   gvs[]
-QED
-
-Theorem fixed_shape_path_snoc[local]:
-  fixed_shape_path itv path /\ subscripts_type itv path = SOME tv /\
-  subscripts_type itv (path ++ [sb]) = SOME tv' /\
-  (~(?et n. tv = ArrayTV et (Dynamic n))) ==>
-  fixed_shape_path itv (path ++ [sb])
-Proof
-  simp[fixed_shape_path_append, fixed_shape_path_def,
-       vyperPlaceStatePreservationTheory.subscripts_type_append,
-       subscripts_type_def, AllCaseEqs(), SF CONJ_ss] >> metis_tac[]
 QED
 
 Theorem immutable_annotated_path[local]:
@@ -1126,7 +1116,18 @@ Proof
         (drule vyperAssignPreservesTypeTheory.array_index_has_type >>
          disch_then (qspecl_then [`etv`,`bd`] mp_tac) >>
          simp[] >> metis_tac[vyperTypeValuesTheory.evaluate_type_well_formed_type_value]) >>
-      drule_all exprSimSubscriptArrayFramedTheory.immutable_holds_array_element >>
+      `immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT et bd)
+        (PlaceR (ImmutablePlace src id path)) (n2w (off+k)) fin s` by
+        (qpat_x_assum `immutable_holds cenv _ _ _ _ _ _` mp_tac >>
+         simp[immutable_holds_def]) >>
+      `immutable_holds cenv cx et (PlaceR (ImmutablePlace src id
+         (path ++ [ValueSubscript (IntV i)]))) (n2w (off+k) + n2w
+           ((case bd of Fixed _ => 0 | Dynamic _ => 32) + Num i * type_memory_size etv))
+           fin s` by
+        (irule exprSimSubscriptArrayFramedTheory.immutable_holds_array_element >> simp[] >>
+         qexistsl_tac [`av`, `PlaceR (ImmutablePlace src id path)`] >>
+         once_rewrite_tac[arithmeticTheory.ADD_COMM] >> simp[]) >>
+      qpat_x_assum `immutable_holds cenv cx et _ _ fin s` mp_tac >>
       simp[immutable_holds_def]) >>
   drule_all exprSimSubscriptArraySuffixTheory.array_element_step_offset >> strip_tac >>
   drule_all exprSimPropsTheory.mem_path_offset_snoc >> strip_tac >>
@@ -1206,7 +1207,8 @@ Theorem subscript_live_immutable_select_full:
        (!t' p'. LocatedValue et (mk_ptr dst LocCode) = LocatedValue t' p' /\
           p'.ptr_location = LocMemory ==>
           ptr_buf_ok cenv (Subscript et obj idx) p'.ptr_operand Gz z) /\
-       ghost_kept_at lo cenv es sa G0 tn0 s0 Gz tnz)
+       ghost_kept_at lo cenv es sa G0 tn0 s0 Gz tnz /\
+       z.vs_memory = s.vs_memory /\ tnz.t_mem = tni.t_mem)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !z. r = Halt z ==> allocas_below_fmp z))
 Proof

@@ -17,6 +17,7 @@ Ancestors
   exprSimIfExpWidenedPosts valueCopy emitHelperProps words
   representationCleanPtr valueCopyBytes valueTypingMemoryProps vfmConstants
   vyperTyping valueEncoding venomMemProofs valueEncodingDefs valueEncodingProps exprSimHyps
+  memoryLocalRhsProps[qualified]
 
 (* Conditional ghost boundary for the actual copy endpoint.  The window
    premises are the bytewise consequences of the copy's memory/taint equations;
@@ -123,7 +124,6 @@ Theorem ifexp_widen_copy_endpoint_posts:
   compile_store_bytestring src dst sn = ((),sb) /\
   run_inst_seq (emitted_insts sn sb) s = OK sf /\
   q = sf with vs_inst_idx := idx /\
-  expr_type e = t /\ post_value_type ce e = t /\
   expr_post H ctx func ce cx e es origin sn s0 ee v src s /\
   read_result cx raw ee = (INL v,ee) /\
   is_bytestring_type t /\ ~is_word_type t /\
@@ -356,6 +356,7 @@ Theorem ifexp_widen_vv_post_alloc_frame:
   contract_storage u = contract_storage s /\
   contract_transient u = contract_transient s /\
   eval_operand (vv_operand vv) u = eval_operand (vv_operand vv) s /\
+  EVERY (\op. eval_operand op u = eval_operand op s) (vv_refs vv) /\
   (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s) /\
   (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
     FLOOKUP u.vs_allocas aid = SOME entry) /\
@@ -365,47 +366,22 @@ Theorem ifexp_widen_vv_post_alloc_frame:
   vv_post H ctx func ce cx e es sa sn s0 ee tv vv u
 Proof
   strip_tac >>
-  `!cenv cx ty sa sm es tv vv s t sn.
-    vv_at cenv cx ty sa sm es tv vv s /\
-    (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-      FLOOKUP t.vs_allocas aid = SOME entry) /\
-    eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
-    (!n b sz. local_region cenv es.scopes t n b sz <=>
-              local_region cenv es.scopes s n b sz) /\
-    sm.cs_next_id <= sn.cs_next_id ==>
-    vv_at cenv cx ty sa sn es tv vv t` by
-    (POP_ASSUM_LIST (K all_tac) >> rpt gen_tac >> Cases_on `vv` >>
-     simp[vv_at_def, contextTheory.vv_operand_def, expr_val_at_def] >>
-     rpt strip_tac >> gvs[]
-     >>~- ([`FLOOKUP s.vs_allocas aid = SOME (b,sz)`],
-           disj1_tac >> qexistsl [`aid`, `b`, `sz`] >> simp[] >> metis_tac[]) >>
-     metis_tac[]) >>
-  `!cenv cx ty sa sm es tv vv s t sn.
-    vv_own cenv cx ty sa sm es tv vv s /\
-    (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
-      FLOOKUP t.vs_allocas aid = SOME entry) /\
-    eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
-    (!n b sz. local_region cenv es.scopes t n b sz <=>
-              local_region cenv es.scopes s n b sz) /\
-    sm.cs_next_id <= sn.cs_next_id ==>
-    vv_own cenv cx ty sa sn es tv vv t` by
-    (POP_ASSUM_LIST (K all_tac) >> rpt gen_tac >> Cases_on `vv` >>
-     simp[vv_own_def, contextTheory.vv_operand_def, expr_val_own_def] >>
-     rpt strip_tac >> gvs[]
-     >>~- ([`FLOOKUP s.vs_allocas aid = SOME (b,sz)`],
-           disj1_tac >> qexistsl [`aid`, `b`, `sz`] >> simp[] >> metis_tac[]) >>
-     metis_tac[]) >>
   qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
   `vv_holds ce cx (post_value_type ce e) tv vv ee u` by
-    (irule vv_holds_vars_frame >> goal_assum (drule_at Any) >> simp[]) >>
+    (irule vv_holds_vars_frame >> goal_assum (drule_at Any) >> simp[] >>
+     qpat_assum `stmt_state_rel H ctx func ce cx ee s`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     qpat_assum `stmt_state_rel H ctx func ce cx ee u`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     fs[loweringStateRelDefsTheory.immutable_base_zero_def]) >>
   `vv_at ce cx (post_value_type ce e) sa sn ee tv vv u` by
-    (qpat_assum `!cenv cx ty sa sm es tv vv s t sn. vv_at _ _ _ _ _ _ _ _ _ /\ _ ==> _` irule >>
+    (irule exprSimVVFrameTheory.vv_at_alloc_mono_frame >>
      qexistsl [`s`, `sm`] >> simp[]) >>
   `post_value_type ce e <> expr_type e ==>
     vv_own ce cx (post_value_type ce e) sa sn ee tv vv u` by
     (strip_tac >>
-     qpat_assum `!cenv cx ty sa sm es tv vv s t sn. vv_own _ _ _ _ _ _ _ _ _ /\ _ ==> _` irule >>
+     irule exprSimVVFrameTheory.vv_own_alloc_mono_frame >>
      qexistsl [`s`, `sm`] >> simp[]) >>
   `locals_kept ce es ee s0 u` by
     (irule locals_kept_mem_tail >> goal_assum (drule_at Any) >> simp[]) >>
@@ -424,18 +400,18 @@ QED
 
 Theorem ifexp_widen_alloc_resources_frame:
   compile_ifexp_arm cenv t lt vv sm = (op,sb) /\
-  post_value_type cenv e = t /\ expr_type e = t /\ ~is_word_type t /\
-  evaluate_type (get_tenv cx) t = SOME rty /\
+  ~is_word_type (post_value_type cenv e) /\
+  evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rty /\
   (!v. read_result cx tv ee = (INL v,ee) ==> value_has_type rty v) /\
-  ptr_vv_ok cx t tv vv ee G tn s /\
-  vv_store_bound cx t lt ee tv vv s /\
-  (!t' op0. vv = StackValue t' op0 /\ ~is_word_type t ==>
+  ptr_vv_ok cx (post_value_type cenv e) tv vv ee G tn s /\
+  vv_store_bound cx (post_value_type cenv e) lt ee tv vv s /\
+  (!t' op0. vv = StackValue t' op0 /\ ~is_word_type (post_value_type cenv e) ==>
      ptr_buf_ok cenv e op0 G s) /\
   (!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
      ptr_buf_ok cenv e p.ptr_operand G s) /\
   (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
    ?val. read_result cx tv ee = (INL val,ee) /\
-     !rt w. evaluate_type (get_tenv cx) t = SOME rt /\
+     !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
             eval_operand (vv_operand vv) s = SOME w ==>
        w2n w + type_memory_size rt <= lo /\
        (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
@@ -449,15 +425,15 @@ Theorem ifexp_widen_alloc_resources_frame:
   tq.t_stor = tn.t_stor /\ tq.t_trans = tn.t_trans /\
   s.vs_alloca_next <= q.vs_alloca_next /\ lo <= s.vs_alloca_next /\
   (!i. i < s.vs_alloca_next ==> (i IN tq.t_mem <=> i IN tn.t_mem)) ==>
-  ptr_vv_ok cx t tv vv ee Gq tq q /\
-  vv_store_bound cx t lt ee tv vv q /\
-  (!t' op0. vv = StackValue t' op0 /\ ~is_word_type t ==>
+  ptr_vv_ok cx (post_value_type cenv e) tv vv ee Gq tq q /\
+  vv_store_bound cx (post_value_type cenv e) lt ee tv vv q /\
+  (!t' op0. vv = StackValue t' op0 /\ ~is_word_type (post_value_type cenv e) ==>
      ptr_buf_ok cenv e op0 Gq q) /\
   (!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
      ptr_buf_ok cenv e p.ptr_operand Gq q) /\
   (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
    ?val. read_result cx tv ee = (INL val,ee) /\
-     !rt w. evaluate_type (get_tenv cx) t = SOME rt /\
+     !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
             eval_operand (vv_operand vv) q = SOME w ==>
        w2n w + type_memory_size rt <= lo /\
        (!mem. mem_agree_outside tq.t_mem q.vs_memory mem ==>
@@ -729,6 +705,9 @@ Theorem ifexp_widen_arm_step_full:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
     ?v z G' tn'.
+      ((!off len. off + len <= lo ==>
+         mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
+       (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
       read_result cx tv ee = (INL v, ee) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
          gas_origin_ptr_path (DF H, lo, explicit, ctx, func, PG)
@@ -840,7 +819,11 @@ Theorem ifexp_widen_arm_step_full:
   sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  (e = a \/ e = b) /\ expr_type e = t /\ post_value_type cenv e = t /\
+  (e = a \/ e = b) /\
+  is_bytestring_type (post_value_type cenv e) /\
+  arg_type_fits (post_value_type cenv e) t /\
+  evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME ptv /\
+  (!v. read_result cx tva ee = (INL v,ee) ==> value_has_type ptv v) /\
   (!ty' tvt. evaluate_type (get_tenv cx) ty' = SOME tvt ==>
      type_memory_bytes cenv ty' = type_memory_size tvt) /\
   (!tvt. evaluate_type (get_tenv cx) t = SOME tvt /\ ~is_word_type t ==>
@@ -852,18 +835,18 @@ Theorem ifexp_widen_arm_step_full:
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
      vv_post H ctx func cenv cx e es1 sa sm u ee tva vv z /\
      ghost_inv_at (DF H) lo d cenv cx ee G tn z) /\
-  vv_store_bound cx t (lowered_value_type cenv e) ee tva vv z /\
+  vv_store_bound cx (post_value_type cenv e) (lowered_value_type cenv e) ee tva vv z /\
   z.vs_current_bb = sm.cs_current_bb /\
   z.vs_inst_idx = LENGTH sm.cs_current_insts /\ ~z.vs_halted /\
   alloca_history func z /\ u.vs_alloca_next <= z.vs_alloca_next /\
-  ptr_vv_ok cx t tva vv ee G tn z /\
-  (!t' op0. vv = StackValue t' op0 /\ ~is_word_type t ==>
+  ptr_vv_ok cx (post_value_type cenv e) tva vv ee G tn z /\
+  (!t' op0. vv = StackValue t' op0 /\ ~is_word_type (post_value_type cenv e) ==>
      ptr_buf_ok cenv e op0 G z) /\
   (!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
      ptr_buf_ok cenv e p.ptr_operand G z) /\
   (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
    ?val. read_result cx tva ee = (INL val,ee) /\
-         !rt w. evaluate_type (get_tenv cx) t = SOME rt /\
+         !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
                 eval_operand (vv_operand vv) z = SOME w ==>
                 w2n w + type_memory_size rt <= lo /\
                 (!mem. mem_agree_outside tn.t_mem z.vs_memory mem ==>
@@ -890,7 +873,8 @@ Theorem ifexp_widen_arm_step_full:
             eval_operand op z' = SOME w ==>
             type_memory_size rt = 0 \/
             w2n w + type_memory_size rt <= z'.vs_alloca_next) /\
-    ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf
+    ghost_kept_at lo cenv es1 sa G1 tn1 u Gz tf /\
+    ctor_immutable_kept lo [] cenv cx z tn z' tf
 Proof
   disch_then (CONJUNCTS_THEN2 (mk_asm "unwrap")
     (CONJUNCTS_THEN2 (mk_asm "edge")
@@ -924,6 +908,14 @@ Proof
     (irule local_ptrs_reserved_next_var >> qexists_tac `sa` >> simp[]) >>
   `type_memory_bytes cenv t = type_memory_size rty` by simp[] >>
   `type_memory_size rty < 2 ** 64` by simp[] >>
+  `~is_word_type (post_value_type cenv e)` by metis_tac[is_bytestring_word_type] >>
+  `type_memory_bytes cenv (post_value_type cenv e) = type_memory_size ptv` by simp[] >>
+  `type_memory_size ptv < 2 ** 64` by
+    (mp_tac (Q.SPECL [`cenv`,`post_value_type cenv e`,`t`]
+       memoryLocalRhsPropsTheory.arg_type_fits_bytestring_memory_bytes) >>
+     simp[] >> strip_tac >> irule arithmeticTheory.LESS_EQ_LESS_TRANS >>
+     qexists `type_memory_size rty` >>
+     simp[] >> qpat_assum `type_memory_size rty < 2 ** 64` mp_tac >> simp[NoAsms]) >>
   `type_memory_bytes cenv t < dimword (:256)` by
     (qpat_x_assum `type_memory_size rty < _` mp_tac >>
      qpat_x_assum `type_memory_bytes cenv t = _` mp_tac >>
@@ -997,6 +989,10 @@ Proof
          qexistsl [`sm`, `ee.scopes`, `az`] >> simp[]) >>
      strip_tac >> irule local_region_frame_fwd >>
      qexistsl [`z`, `sm`, `ee.scopes`] >> simp[]) >>
+  `EVERY (\r. eval_operand r az = eval_operand r z) (vv_refs vv)` by
+    (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
+     simp[listTheory.EVERY_MEM] >> strip_tac >>
+     Cases >> simp[eval_operand_def] >> rpt strip_tac >> res_tac) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
        vv_post H ctx func cenv cx e es1 sa sm u ee tva vv az` by
     (gen_tac >> strip_tac >> irule ifexp_widen_vv_post_alloc_frame >>
@@ -1030,21 +1026,21 @@ Proof
        `n` |-> `type_memory_bytes cenv t`,
        `src_ty` |-> `lowered_value_type cenv e`] ifexp_widen_alloc_boundary_general) >>
      simp[Abbr `q`, Abbr `Ga`, Abbr `ta`, Abbr `ai`]) >>
-  `ptr_vv_ok cx t tva vv ee Ga ta q /\
-   vv_store_bound cx t (lowered_value_type cenv e) ee tva vv q /\
-   (!t' op0. vv = StackValue t' op0 /\ ~is_word_type t ==>
+  `ptr_vv_ok cx (post_value_type cenv e) tva vv ee Ga ta q /\
+   vv_store_bound cx (post_value_type cenv e) (lowered_value_type cenv e) ee tva vv q /\
+   (!t' op0. vv = StackValue t' op0 /\ ~is_word_type (post_value_type cenv e) ==>
      ptr_buf_ok cenv e op0 Ga q) /\
    (!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
      ptr_buf_ok cenv e p.ptr_operand Ga q) /\
    (cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
     ?val. read_result cx tva ee = (INL val,ee) /\
-      !rt w. evaluate_type (get_tenv cx) t = SOME rt /\
+      !rt w. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
        eval_operand (vv_operand vv) q = SOME w ==>
        w2n w + type_memory_size rt <= lo /\
        (!mem. mem_agree_outside ta.t_mem q.vs_memory mem ==>
          val_in_memory rt val (w2n w) mem))` by
     (mp_tac (Q.INST [`s` |-> `z`, `Gq` |-> `Ga`, `tq` |-> `ta`,
-       `tv` |-> `tva`, `lt` |-> `lowered_value_type cenv e`]
+       `tv` |-> `tva`, `lt` |-> `lowered_value_type cenv e`, `rty` |-> `ptv`]
        ifexp_widen_alloc_resources_frame) >> simp[]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     vv_post H ctx func cenv cx e es1 sa sm u ee tva vv q /\
@@ -1090,22 +1086,42 @@ Proof
   simp[] >>
   impl_tac
   >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      qpat_x_assum `cenv.ce_is_ctor /\ _ ==> ?val. _ /\ !rt w. _` mp_tac >>
-      simp[]) >>
+      FIRST [
+        (qpat_assum `type_memory_size ptv < 2 ** 64` mp_tac >> simp[NoAsms] >> NO_TAC),
+        (qpat_x_assum `cenv.ce_is_ctor /\ _ ==> ?val. _ /\ !rt w. _ ==>
+            _ /\ !mem. mem_agree_outside ta.t_mem q.vs_memory mem ==> _` mp_tac >>
+         simp[])]) >>
   disch_then (qx_choose_then `v` (qx_choose_then `su`
     (qx_choose_then `Gu` (qx_choose_then `tu`
       (map_every assume_tac o CONJUNCTS))))) >>
-  rename1 `ptr_val_ok cx t v src Gu tu su` >>
+  rename1 `ptr_val_ok cx (post_value_type cenv e) v src Gu tu su` >>
   `expr_post (storage_trace_horizon ee.storage_trace) ctx func cenv cx e es1 sa sn u ee v src su` by
     (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> gas_origin_ptr_path _ _ _ _ /\ _` drule >> simp[]) >>
   `value_has_type rty v` by simp[] >>
-  `expr_val_rel cx t v src su` by
+  `value_has_type ptv v` by simp[] >>
+  `expr_val_rel cx (post_value_type cenv e) v src su` by
     (qpat_assum `expr_post (storage_trace_horizon _) _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-     qpat_assum `post_value_type cenv e = t` (fn th => rewrite_tac[expr_post_def, th]) >>
-     strip_tac >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `expr_val_rel cx t v src su` mp_tac >>
+     simp[NoAsms,expr_post_def]) >>
+  qpat_x_assum `expr_val_rel cx (post_value_type cenv e) v src su` mp_tac >>
   simp[expr_val_rel_def] >> disch_then (qx_choose_then `sw` strip_assume_tac) >>
   drule_all ifexp_widen_source_resources >> strip_tac >>
+  `val_store_size ptv v = val_store_size rty v` by
+    (mp_tac (Q.SPECL [`get_tenv cx`,`post_value_type cenv e`,`t`,`ptv`,`rty`,`v`]
+       bytestring_val_store_size_eq) >> simp[]) >>
+  `val_wf rty v` by simp[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `n = val_store_size rty v` by simp[] >>
+  `n <= type_memory_size rty` by
+    (qpat_assum `n = val_store_size rty v` SUBST1_TAC >> simp[val_store_size_le]) >>
+  `!mem. mem_agree_outside tu.t_mem su.vs_memory mem ==>
+     val_in_memory rty v (w2n sw) mem` by
+    (rpt strip_tac >>
+     mp_tac (Q.SPECL [`get_tenv cx`,`post_value_type cenv e`,`t`,`ptv`,`rty`,
+       `v`,`w2n (sw:256 word)`,`mem`] bytestring_val_in_memory_transfer) >>
+     simp[] >> qpat_x_assum `ptr_val_ok cx (post_value_type cenv e) v src Gu tu su` mp_tac >>
+     simp[ptr_val_ok_def, ptr_mem_ok_def] >>
+     disch_then (qspecl_then [`ptv`,`sw`] mp_tac) >> simp[]) >>
+  `val_in_memory rty v (w2n sw) su.vs_memory` by
+    simp[mem_agree_outside_def] >>
   `salloc.cs_next_var <= sn.cs_next_var /\ salloc.cs_next_id <= sn.cs_next_id` by
     (qspecl_then [`cenv`, `vv`, `salloc`] mp_tac ci_mono_unwrap_value >>
      simp[ci_mono_def]) >>
@@ -1115,8 +1131,8 @@ Proof
     (qpat_x_assum `!x. not_fresh_at salloc x ==> _` (qspec_then `p` mp_tac) >>
      simp[Abbr `q`, GSYM eval_operand_def] >> fs[]) >>
   `w2n sw + n <= su.vs_alloca_next` by
-    (qpat_x_assum `expr_store_bound cx t v src su` mp_tac >>
-     simp[expr_store_bound_def] >> disch_then (qspecl_then [`rty`, `sw`] mp_tac) >>
+    (qpat_x_assum `expr_store_bound cx (post_value_type cenv e) v src su` mp_tac >>
+     simp[expr_store_bound_def] >> disch_then (qspecl_then [`ptv`, `sw`] mp_tac) >>
      simp[] >> decide_tac) >>
   `ptr_covers Ga ta p az (type_memory_bytes cenv t)` by
     (simp[Abbr `Ga`, Abbr `ta`, Abbr `ai`, ptr_covers_def,
@@ -1430,6 +1446,30 @@ Proof
      simp[Abbr `final`] >>
      qexistsl [`cenv`, `lowered_value_type cenv e`, `op`, `sb`, `sm`, `t`, `vv`] >>
      simp[]) >>
+  `ctor_immutable_kept lo [] cenv cx z tn final tnf` by
+    (simp[NoAsms,ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+     conj_tac >-
+       (qpat_assum `!H. valid_horizon _ _ H _ ==>
+         expr_post _ _ _ _ _ (IfExp _ _ _ _) _ _ _ _ _ _ _ _ /\ _`
+         (drule_then strip_assume_tac) >>
+        `mem_bytes_at off (type_memory_size itv) final.vs_memory =
+         mem_bytes_at off (type_memory_size itv) su.vs_memory` by
+          (qpat_assum `!a len. _ ==> mem_bytes_at a len final.vs_memory = _` irule >>
+           disj1_tac >> decide_tac) >>
+        qpat_assum `mem_bytes_at off (type_memory_size itv) final.vs_memory = _`
+          (fn th => pure_once_rewrite_tac [th]) >>
+        qpat_assum `!a len. _ ==> mem_bytes_at a len su.vs_memory = _` irule >>
+        decide_tac) >>
+     rpt strip_tac >>
+     `i < lo` by decide_tac >>
+     qpat_assum `!i. i NOTIN _ ==> mem_bytes_at i 1 final.vs_memory = _ /\ _`
+       (qspec_then `i` mp_tac) >>
+     impl_tac >- (first_assum irule >> first_assum ACCEPT_TAC) >>
+     strip_tac >>
+     `i IN tu.t_mem` by
+       (qpat_assum `i IN tnf.t_mem <=> i IN tu.t_mem`
+          (fn th => pure_once_rewrite_tac [GSYM th]) >> first_assum ACCEPT_TAC) >>
+     qpat_assum `!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem` irule >> simp[]) >>
   `sf with <|vs_vars := su.vs_vars; vs_memory := su.vs_memory|> = su` by
     (qpat_x_assum `!H. valid_horizon _ _ _ _ ==> expr_post _ _ _ _ _ (IfExp _ _ _ _) _ _ _ _ _ _ _ _ /\ _` drule >> simp[]) >>
   `final.vs_allocas = su.vs_allocas /\ final.vs_alloca_next = su.vs_alloca_next /\
@@ -1448,13 +1488,6 @@ Proof
    op_taint tnf (Var p) = {}` by
     (qpat_x_assum `!p. not_fresh_at sn p ==> _` (qspec_then `p` mp_tac) >>
      simp[Abbr `final`, lookup_var_def]) >>
-  `!mem. mem_agree_outside tu.t_mem su.vs_memory mem ==>
-      val_in_memory rty v (w2n sw) mem` by
-    (qpat_x_assum `ptr_val_ok cx t v src Gu tu su` mp_tac >>
-     simp[ptr_val_ok_def, ptr_mem_ok_def] >>
-     disch_then (qspecl_then [`rty`, `sw`] mp_tac) >> simp[]) >>
-  `val_wf rty v` by
-    simp[valueEncodingTypingTheory.value_has_type_val_wf] >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     ghost_inv_at (DF H) lo d cenv cx ee Gf tnf final /\
     ptr_val_ok cx t v (Var p) Gf tnf final /\
@@ -1505,9 +1538,10 @@ Proof
        qpat_x_assum `!old off k. FLOOKUP u.vs_allocas old = _ /\ _ ==> _` drule_all >>
        qpat_x_assum `n <= type_memory_size rty` mp_tac >>
        qpat_x_assum `n = val_store_size rty v` mp_tac >> simp[] >> decide_tac) >>
-     rpt strip_tac >> eq_tac
-     >- (strip_tac >> gvs[] >> decide_tac) >>
-     simp[] >> strip_tac >> gvs[] >> decide_tac) >>
+     simp[val_footprint_le_store_size] >>
+     qpat_x_assum `!i. i NOTIN {j | w2n w <= j /\ j < w2n w+n} ==>
+       mem_bytes_at i 1 final.vs_memory = _ /\ _` mp_tac >>
+     simp[] >> POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (z,G,tn) [] (OK final,Gf,tnf)` by
     (gen_tac >> strip_tac >>

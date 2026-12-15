@@ -11,10 +11,10 @@ Theorem subscript_post_base_type_mods:
   post_value_type cenv obj = expr_type obj
 Proof
   strip_tac >>
-  reverse (Cases_on `?t fid args drv. obj = Call t (IntCall fid) args drv`)
+  reverse (Cases_on `?t abstract fid args drv. obj = Call t (IntCall abstract fid) args drv`)
   >- (irule post_value_type_not_int_call >> metis_tac[]) >>
   gvs[] >>
-  `type_place_expr env (Call t (IntCall fid) args drv) = NONE` by
+  `type_place_expr env (Call t (IntCall abstract fid) args drv) = NONE` by
     simp[Once well_typed_expr_def] >>
   drule expr_body_pre_mods_well_typed >>
   simp[Once well_typed_expr_def] >> strip_tac >>

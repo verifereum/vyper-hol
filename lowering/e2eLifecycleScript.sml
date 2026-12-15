@@ -174,10 +174,8 @@ Theorem check_contract_exports_ok_empty[local]:
   check_contract b layouts addr [(NONE, tops)] = SOME art ==>
   exports_ok layouts2 addr2 [(NONE, tops)] []
 Proof
-  strip_tac >> drule check_contract_external_method_ids_distinct >>
-  disch_then (qspecl_then [`tops`, `NONE`] mp_tac) >>
-  simp[exports_ok_def, abi_deployed_signatures_def,
-       abi_external_method_ids_def, check_linked_state_ownership_def]
+  strip_tac >> drule check_contract_single_module_exports_ok >>
+  simp[exports_ok_def, check_linked_state_ownership_def]
 QED
 
 (* ===== Deployment to call ===== *)

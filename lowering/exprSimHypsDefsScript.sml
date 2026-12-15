@@ -16,24 +16,6 @@ Definition outcomes_accounts_typed_def:
                      accounts_runtime_well_typed oc.co_accounts) os
 End
 
-(* Every local's popped history is typed, each snapshot sits at an element
-   of a dynamic array, and its path is dead in the local's value: a pop
-   records an element it just removed, a pop only shrinks, and every live
-   write clears the history. *)
-Definition popped_keys_indexed_def:
-  popped_keys_indexed (scs : scope list) <=>
-    EVERY (\sc. !id entry. FLOOKUP sc id = SOME entry ==>
-                 popped_history_typed entry.type entry.popped /\
-                 EVERY (\k. ?p i etv n.
-                             k = p ++ [ValueSubscript i] /\
-                             subscripts_type entry.type p =
-                               SOME (ArrayTV etv (Dynamic n)))
-                       (MAP FST entry.popped) /\
-                 EVERY (\k. ?err. evaluate_subscripts entry.type entry.value k =
-                                  INR err)
-                       (MAP FST entry.popped)) scs
-End
-
 (* Every immutable location belongs to a bare global. An assignable
    immutable exists only in the constructor, lowered
    with the constructor's compile env; every immutable has its
@@ -163,7 +145,6 @@ Definition expr_sim_inv_mods_def[nocompute]:
        find_var_decl_by_name id ts = SOME (StorageVarDecl tr typ, id_str) ==>
        cenv.ce_hashmap_info (src,id) = NONE /\
        cenv.ce_module_var_type (src,id) = SOME typ) /\
-    popped_keys_indexed es.scopes /\
     place_map_tables_agree_on_defined cenv env /\
     (!nsid ty. FLOOKUP env.bare_globals nsid = SOME ty ==>
                cenv.ce_hashmap_info nsid = NONE) /\
@@ -231,7 +212,6 @@ Theorem expr_sim_inv_def:
        find_var_decl_by_name id ts = SOME (StorageVarDecl tr typ, id_str) ==>
        cenv.ce_hashmap_info (src,id) = NONE /\
        cenv.ce_module_var_type (src,id) = SOME typ) /\
-    popped_keys_indexed es.scopes /\
     place_map_tables_agree_on_defined cenv env /\
     (!nsid ty. FLOOKUP env.bare_globals nsid = SOME ty ==>
                cenv.ce_hashmap_info nsid = NONE) /\

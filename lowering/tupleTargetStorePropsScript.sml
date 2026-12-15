@@ -6,19 +6,42 @@ Ancestors
   stmtSimAssignStorage stmtSimAssignStorageFacts stmtSimAssignAttrStorage
   tupleLocalStoreRun
   stmtSimAssignTuple   vyperExprNoControl
-  vyperTypeSystem vyperInterpreter vyperState vyperValue vyperTyping vyperLookup
+  vyperTypeSystem vyperTypeArgFits vyperInterpreter vyperState vyperValue vyperTyping vyperLookup
   stmtLowering exprLowering emitHelper compileEnv
 
 Theorem tuple_targets_typing:
   !env ret_ty gs e env'.
     type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' ==>
-    ?tys. expr_type e = TupleT tys /\ well_typed_expr env e /\
+    ?tys. type_widens_to env.type_defs (expr_type e) (TupleT tys) /\
+          well_typed_expr env e /\
           assignable_type env.type_defs (TupleT tys) /\
           LIST_REL (\g ty. well_typed_atarget env g ty) gs tys /\ env' = env
 Proof
-  rpt strip_tac >>
-  gvs[type_stmt_def, atarget_accepts_def, well_typed_atarget_def,
-      AllCaseEqs(), ETA_THM]
+  rpt strip_tac >> gvs[type_stmt_def, AllCaseEqs()] >>
+  drule_all atarget_accepts_well_typed_atarget >> strip_tac >>
+  fs[well_typed_atarget_def] >> metis_tac[]
+QED
+
+Theorem tuple_targets_exact_typing:
+  !env ret_ty gs e env'.
+    type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' /\
+    well_typed_atarget env (TupleTarget gs) (expr_type e) ==>
+    ?tys. expr_type e = TupleT tys /\
+          well_typed_expr env e /\
+          assignable_type env.type_defs (TupleT tys) /\
+          LIST_REL (well_typed_atarget env) gs tys /\ env' = env
+Proof
+  simp[Once type_stmt_def, well_typed_atarget_def, AllCaseEqs()] >>
+  rpt strip_tac >> qexists_tac `tys` >> fs[] >>
+  qpat_assum `LIST_REL _ gs tys` (ACCEPT_TAC o CONV_RULE (DEPTH_CONV ETA_CONV))
+QED
+
+Theorem tuple_targets_rhs_type:
+  type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' ==>
+  ?tys. expr_type e = TupleT tys
+Proof
+  strip_tac >> drule tuple_targets_typing >> strip_tac >>
+  Cases_on `expr_type e` >> gvs[type_widens_to_def, arg_type_fits_def]
 QED
 
 (* Locals and module words reuse the existing zero-instruction pointer
@@ -100,7 +123,7 @@ Theorem tuple_target_local_write_safe:
     entry.assignable ==>
     write_place cx (MemoryPlace id []) v es =
       (INL (), es with scopes :=
-        pre ++ (sc |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+        pre ++ (sc |+ (id, entry with value := v)) :: rest)
 Proof
   simp[write_place_def, bind_def, ignore_bind_def, get_scopes_def,
        lift_option_type_def, type_check_def, assert_def, lift_sum_def,
@@ -149,7 +172,7 @@ Theorem tuple_target_local_preserves_layout:
     find_containing_scope id es.scopes = SOME (pre, sc, entry, rest) ==>
     OPTION_MAP (\e. (e.type, e.assignable))
       (lookup_scopes n
-        (pre ++ (sc |+ (id, entry with <|value := v; popped := []|>)) :: rest)) =
+        (pre ++ (sc |+ (id, entry with value := v)) :: rest)) =
     OPTION_MAP (\e. (e.type, e.assignable)) (lookup_scopes n es.scopes)
 Proof
   rpt strip_tac >> Cases_on `n = id`
@@ -508,7 +531,7 @@ Theorem tuple_target_local_assignment:
     ?pre sc rest.
       find_containing_scope id es.scopes = SOME (pre,sc,entry,rest) /\
       es' = es with scopes :=
-        pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest
+        pre ++ (sc |+ (id,entry with value := v)) :: rest
 Proof
   rpt strip_tac >> drule lookup_scopes_find_containing_scope >> strip_tac >>
   drule_all tuple_target_local_write_safe >> strip_tac >>
@@ -535,7 +558,7 @@ Theorem tuple_target_local_domain_frame:
   !id scopes pre sc entry rest v.
     find_containing_scope id scopes = SOME (pre,sc,entry,rest) ==>
     MAP FDOM scopes =
-      MAP FDOM (pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest)
+      MAP FDOM (pre ++ (sc |+ (id,entry with value := v)) :: rest)
 Proof
   rpt strip_tac >> drule find_containing_scope_structure >>
   simp[FLOOKUP_DEF, pred_setTheory.EXTENSION] >> metis_tac[]

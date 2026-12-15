@@ -4,6 +4,7 @@ Ancestors
   staticAbortOptMergeIszeroBranchTable staticAbortOptMergeIszeroBranchPackage
   asmSplice asmSymPc asmDataEnv asmOptimizer staticAbortStraight
   finite_map words alist list pred_set arithmetic rat
+  staticAbortTrace
 
 (* Normalize naming equalities without unfolding either certificate. *)
 val branch_norm = TOP_DEPTH_CONV (FIRST_CONV
@@ -39,7 +40,7 @@ Triviality branch_dispatch_views:
     | AsmOp name =>
         if name="INVALID" then stop 0
         else if name="REVERT" then stop 2
-        else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+        else if static_abort_terminal_asm_opcode name
              then cc.cc_static /\ stop (asm_op_arity name)
         else (case ALOOKUP dup_table name of
                 SOME n => n<h /\ next (h+1)
@@ -60,7 +61,7 @@ Triviality branch_dispatch_views:
     | AsmOp name =>
         (name="INVALID" /\ terminal) \/
         (name="REVERT" /\ 2<=h /\ consumed 2 /\ terminal) \/
-        (MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"] /\
+        (static_abort_terminal_asm_opcode name /\
           cc.cc_static /\ asm_op_arity name<=h /\ consumed (asm_op_arity name) /\ terminal) \/
         (case ALOOKUP dup_table name of
            SOME n => n<h /\ (?y. edge x y /\ fall y) /\ out (h+1)
@@ -82,9 +83,12 @@ QED
 
 Resume branch_dispatch_views[opcode]:
   map_every (fn opn => Cases_on [QUOTE "name = ", QUOTE opn] >-
-    (simp[asmSemTheory.dup_table_def,asmSemTheory.swap_table_def,static_abort_straight_def] >> metis_tac[]))
-    ["\"INVALID\"","\"REVERT\"","\"SSTORE\"","\"TSTORE\"","\"LOG0\"","\"LOG1\"",
-     "\"LOG2\"","\"LOG3\"","\"LOG4\"","\"JUMP\"","\"JUMPI\""] >>
+    (simp[asmSemTheory.dup_table_def, asmSemTheory.swap_table_def,
+           static_abort_straight_def, static_abort_terminal_asm_opcode_def] >> metis_tac[]))
+    ["\"INVALID\"", "\"REVERT\"", "\"JUMP\"", "\"JUMPI\""] >>
+  Cases_on `static_abort_terminal_asm_opcode name`
+  >- (gvs[static_abort_terminal_asm_opcode_def, asmSemTheory.dup_table_def,
+          asmSemTheory.swap_table_def, static_abort_straight_def] >> metis_tac[]) >>
   reverse (Cases_on `ALOOKUP dup_table name`)
   >- (simp[] >> metis_tac[]) >>
   Cases_on `ALOOKUP swap_table name` >> simp[] >> metis_tac[]
@@ -218,7 +222,7 @@ Theorem merge_iszero_jumpi_cut_rows_mode:
        | AsmOp name =>
            if name="INVALID" then stop 0
            else if name="REVERT" then stop 2
-           else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+           else if static_abort_terminal_asm_opcode name
                 then cc.cc_static /\ stop (asm_op_arity name)
            else (case ALOOKUP dup_table name of
                    SOME n => n<h /\ next (h+1)
@@ -457,7 +461,7 @@ Theorem merge_iszero_jumpi_cut_rows:
        | AsmOp name =>
            if name="INVALID" then stop 0
            else if name="REVERT" then stop 2
-           else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+           else if static_abort_terminal_asm_opcode name
                 then cc.cc_static /\ stop (asm_op_arity name)
            else (case ALOOKUP dup_table name of
                    SOME n => n<h /\ next (h+1)

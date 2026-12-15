@@ -89,7 +89,7 @@ Definition pop_subscript_storage_body_def:
   pop_subscript_storage_body =
     [Return (SOME (Subscript (BaseT (UintT 256))
                      (Pop pop_elem_ty (TopLevelNameTarget (NONE, "a")))
-                     (Call (BaseT (UintT 256)) (IntCall (NONE, "bar")) []
+                     (Call (BaseT (UintT 256)) (IntCall F (NONE, "bar")) []
                         NONE)))]
 End
 

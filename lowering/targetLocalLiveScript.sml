@@ -1,7 +1,6 @@
 (*
  * A target rooted at a local ends on a live place: the path its evaluation
- * returns reads a value out of the local's current value, not only out of
- * its popped history.
+ * returns reads from the local's current value.
  *
  * Each index bt[e] of the target runs after its base bt.  Either bt passes
  * through a dynamic-array element, and then the overlap rejection

@@ -30,7 +30,7 @@ Ancestors
   totalBalanceOverflow
   dallocaBlueprintArgs
   dallocaCreateCopy dallocaCreateGeometry
-  createExprSizeExit
+  createCtorStraightBand createMarkedPath createSizeEdgePC
   rawCallCalldataPeakMemory
   runtimePeakMemoryBound
   loweringRuntimeAllocationHistory loweringRuntimeRawVariantHistory
@@ -67,6 +67,7 @@ Ancestors
   deployFrameReplay asmDataSuffixProps deployEntryLayout deployUnitProducers
   immutableLocationProps
   loweringShapeDefs
+  o2LoweringShape[qualified,ignore_grammar]
   loweringShapeProps
   runtimeUnitShapeMods ctorDeployShapeMods
   ctorShapeProps ctorUnitShape

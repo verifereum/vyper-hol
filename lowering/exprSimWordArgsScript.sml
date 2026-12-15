@@ -320,7 +320,7 @@ Theorem wb_frame_gas_obs:
     wb_frame cenv es (es' with gas_obs := gs) sa s0 s <=>
     wb_frame cenv es es' sa s0 s
 Proof
-  simp[wb_frame_def, locals_kept_def, popped_kept_def]
+  simp[wb_frame_def, locals_kept_def]
 QED
 
 Theorem wb_frame_vars:

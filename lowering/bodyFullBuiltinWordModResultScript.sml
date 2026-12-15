@@ -97,7 +97,8 @@ Theorem modular_parent_result_at:
     alloca_history func u /\ u.vs_alloca_next = t3.vs_alloca_next /\
     u.vs_allocas = t3.vs_allocas /\ u.vs_memory = t3.vs_memory /\
     (!q. not_fresh_at s3 q ==> lookup_var q u = lookup_var q t3) /\
-    ghost_kept_at lo cenv fin s3 G3 tn3 t3 G4 tn4) /\
+    ghost_kept_at lo cenv fin s3 G3 tn3 t3 G4 tn4 /\
+    ctor_immutable_kept lo [] cenv cx t3 tn3 u tn4) /\
   (!H. valid_horizon cx st0 H fin.storage_trace ==> vc <> 0w ==>
     stmt_state_rel H ctx func cenv cx fin u /\ ghost_inv_at (DF H) lo d cenv cx fin G4 tn4 u) /\
   res = builtin_result cx fin.accounts (BaseT (UintT 256)) bt
@@ -135,14 +136,34 @@ Proof
       qpat_assum `stmt_state_rel H1 _ _ _ _ es s0` (irule_at Any) >>
       simp[is_word_type_def, loweringSliceTheory.word_value_def,
         val_to_w256_def, i2w_pos] >> metis_tac[modular_read_scope_frame]) >>
-  irule (foldl (fn (n,th) => horizonTypeLib.at_horizon_named n th)
-    modular_parent_ghost ["H1","H2","H3"]) >>
-  qpat_assum `expr_post H1 _ _ _ _ e1 _ _ _ _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `expr_post H2 _ _ _ _ e2 _ _ _ _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `expr_post H _ _ _ _ e3 _ _ _ _ _ _ _ _` (irule_at Any) >>
-  qpat_assum `stmt_state_rel H1 _ _ _ _ es s0` (irule_at Any) >>
-  qpat_assum `ghost_kept_at lo cenv fin s3 G3 tn3 t3 G4 tn4` (irule_at Any) >>
-  qpat_assum `ghost_kept_at lo cenv ee2 s2 G2 tn2 t2 G3 tn3` (irule_at Any) >>
-  qpat_assum `ghost_kept_at lo cenv ee1 s1 G1 tn1 t1 G2 tn2` (irule_at Any) >>
-  simp[]
+  conj_tac
+  >- (irule (foldl (fn (n,th) => horizonTypeLib.at_horizon_named n th)
+         modular_parent_ghost ["H1","H2","H3"]) >>
+      qpat_assum `expr_post H1 _ _ _ _ e1 _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `expr_post H2 _ _ _ _ e2 _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `expr_post H _ _ _ _ e3 _ _ _ _ _ _ _ _` (irule_at Any) >>
+      qpat_assum `stmt_state_rel H1 _ _ _ _ es s0` (irule_at Any) >>
+      qpat_assum `ghost_kept_at lo cenv fin s3 G3 tn3 t3 G4 tn4` (irule_at Any) >>
+      qpat_assum `ghost_kept_at lo cenv ee2 s2 G2 tn2 t2 G3 tn3` (irule_at Any) >>
+      qpat_assum `ghost_kept_at lo cenv ee1 s1 G1 tn1 t1 G2 tn2` (irule_at Any) >> simp[]) >>
+  simp[ctor_immutable_kept_def] >>
+  qx_genl_tac [`src`,`id`,`off`,`ty`,`itv`] >> strip_tac >>
+  `!a. MEM a (expr_accesses cenv.ce_modules e1) \/
+       MEM a (expr_accesses cenv.ce_modules e2) \/
+       MEM a (expr_accesses cenv.ce_modules e3) ==>
+       MEM a (expr_accesses cenv.ce_modules (Builtin (BaseT (UintT 256)) bt [e1;e2;e3]))` by
+    (simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+          vyperSubscriptOverlapTheory.accesses_expr_def,
+          vyperSubscriptOverlapTheory.reached_functions_def,
+          vyperTypeCallGraphTheory.int_calls_expr_def, listTheory.MEM_FLAT,
+          listTheory.MEM_MAP, listTheory.MEM_nub, boolTheory.PULL_EXISTS] >>
+     metis_tac[]) >>
+  `~MEM (WriteAcc (StateRef (src,id))) (expr_accesses cenv.ce_modules e1) /\
+   ~MEM (WriteAcc (StateRef (src,id))) (expr_accesses cenv.ce_modules e2) /\
+   ~MEM (WriteAcc (StateRef (src,id))) (expr_accesses cenv.ce_modules e3)` by
+    (first_x_assum (qspec_then `WriteAcc (StateRef (src,id))` mp_tac) >> simp[]) >>
+  ntac 4 (qpat_x_assum `ctor_immutable_kept _ _ _ _ _ _ _ _`
+    (mp_tac o Q.SPECL [`src`,`id`,`off`,`ty`,`itv`] o
+     REWRITE_RULE [ctor_immutable_kept_def])) >>
+  simp[] >> metis_tac[]
 QED

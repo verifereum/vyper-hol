@@ -12,7 +12,7 @@ Ancestors
   exprSimSliceSource exprSimSliceOrdinaryFrame exprSimHypsDefs
   exprLowering vyperInterpreter vyperAST list
   fragExec emitHelperProps bodyPtrBytestringBuiltinsSlice
-  bodyPtrBytestringBuiltinsBuffer loweringPosts loweringStateRelDefs
+  bodyPtrBytestringBuiltinsBuffer bodyPtrDefs loweringPosts loweringStateRelDefs
   reasonCodeResourcesPtr bodyPtrAttributeFields bodyFullIfExpReach unitMemInv vyperState
   stateRelProj
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
@@ -89,7 +89,8 @@ Theorem slice_builtin_external_vv_full_from_tail:
         ptr_vv_ok cx (BaseT (BytesT (Dynamic n)))
           (Value (BytesV (TAKE k (DROP i code))))
           (LocatedValue (BaseT (BytesT (Dynamic n))) (mk_ptr out LocMemory)) ee HG tm t /\
-        ptr_buf_ok cenv e out HG t /\ ghost_kept_at lo cenv es sa G tn s HG tm)
+        ptr_buf_ok cenv e out HG t /\ ghost_kept_at lo cenv es sa G tn s HG tm /\
+        ctor_immutable_kept lo [] cenv cx s tn t tm)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
          (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))) /\
   (!cenv cx env a n ct addr start len es ee e tops ctx DF lo d shadow_ctx PG func shadow_func ty.
@@ -753,6 +754,34 @@ Proof
     (qpat_assum `vv_post H ctx func cenv cx _ _ _ _ _ _ _ _ t''`
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o
         CONJUNCT1 o REWRITE_RULE [loweringPostsTheory.vv_post_def])) >>
+  `ctor_immutable_kept lo
+    (expr_accesses cenv.ce_modules start ++
+      (expr_accesses cenv.ce_modules len ++ expr_accesses cenv.ce_modules addr))
+    cenv cx s0 tn0 t'' tn'` by
+    (`ctor_immutable_kept lo (expr_accesses cenv.ce_modules addr)
+       cenv cx u tn2 t'' tn'` by
+       (qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules addr) _ _ _ _ _ _`
+          (fn th => qpat_assum `ctor_immutable_kept lo [] _ _ _ _ _ _`
+            (ACCEPT_TAC o SRULE [APPEND_NIL] o MATCH_MP ctor_immutable_kept_append o CONJ th))) >>
+     irule ctor_immutable_kept_append >> qexistsl_tac [`t`, `tn1`] >> simp[] >>
+     irule ctor_immutable_kept_append >> qexistsl_tac [`u`, `tn2`] >> simp[]) >>
+  `ctor_immutable_kept lo
+    (expr_accesses cenv.ce_modules
+       (Builtin (BaseT (BytesT (Dynamic n))) (Slice n)
+         [Builtin (BaseT (BytesT (Dynamic 24576))) (Acc Code) [addr]; start; len]))
+    cenv cx s0 tn0 t'' tn'` by
+    (irule ctor_immutable_kept_accesses_mono >>
+     qexists_tac `expr_accesses cenv.ce_modules start ++
+       (expr_accesses cenv.ce_modules len ++ expr_accesses cenv.ce_modules addr)` >>
+     reverse conj_tac >- first_assum ACCEPT_TAC >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+          vyperSubscriptOverlapTheory.accesses_expr_def,
+          vyperSubscriptOverlapTheory.risky_builtin_def,
+          vyperSubscriptOverlapTheory.reached_functions_def,
+          vyperTypeCallGraphTheory.int_calls_expr_def,
+          listTheory.MEM_nub, MAP_APPEND, FLAT_APPEND, MEM_APPEND, MEM_FLAT, MEM_MAP] >>
+     metis_tac[]) >>
   fs[vyperASTTheory.expr_type_def,contextTheory.vv_location_def,contextTheory.mk_ptr_def,
      compileEnvTheory.is_bytestring_type_def] >>
   irule (INST_TYPE [``:'b`` |-> ``:256``] wordArgsPtrTheory.ghost_kept_at_wb_trans) >>

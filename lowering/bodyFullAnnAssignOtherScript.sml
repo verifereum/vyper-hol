@@ -135,7 +135,7 @@ Theorem annassign_other_typed_full_execution:
     expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es /\
     expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cx lctx RetQ cenv (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
+    cx lctx RetQ cenv (bodyPtrDefs$stmts_accesses cenv.ce_modules [AnnAssign id typ e]) (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
     (eval_stmt cx (AnnAssign id typ e)) es
 Proof
@@ -184,7 +184,7 @@ Resume annassign_other_typed_full_execution[prefix]:
     [`DF`,`lo`,`d`,`PG`,`ctx`,`shadow_ctx`,`func`,`shadow_func`,
      `cenv`,`cenv'`,`cx`,`es`,`id`,`typ`,`e`,`st0`,`sa`,`r`,`a`,`b`,
      `shadow_a`,`shadow_b`,`p`,`sz`,`op`,`s0`,`G0`,`tn0`,`lctx`]
-    mp_tac annassign_full_alloc_rhs_prefix >>
+    mp_tac annassign_full_alloc_rhs_prefix_kept >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`w`,`entry`,`Ga`,`tna`] (map_every assume_tac o CONJUNCTS)) >>
   `cenv'.ce_modules = cenv.ce_modules` by
@@ -219,9 +219,16 @@ Resume annassign_other_typed_full_execution[compose]:
       qx_genl_tac [`H`,`res`,`ee`,`gt`,`exit`] >>
       Cases_on `res` >- simp[exprSimDefsTheory.expr_exit_def] >>
       strip_tac >> simp[] >>
-      irule augassign_expr_exit_to_stmt_exit >>
-      simp[] >> metis_tac[stmtSimPropsTheory.expr_exit_INR_type,
-                         haltExitProjTheory.halt_exit_INR_type]) >>
+      rename1 `expr_exit (INR exc) exit` >>
+      conj_tac
+      >- (qpat_assum `expr_exit (INR _) _` mp_tac >>
+          simp[stmt_exit_ptr_def, GSYM (Q.INST_TYPE [`:'a` |-> `:value`]
+            stmtSimPropsTheory.expr_exit_INR_type)]) >>
+      fs[exprSimDefsTheory.halt_exit_def] >> rpt strip_tac >> gvs[] >>
+      qpat_assum `expr_exit (INR exc) (IntRet _ _)` mp_tac >>
+      POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `exc` >> simp[exprSimDefsTheory.expr_exit_def] >>
+      rename1 `expr_exit (INR (Error err)) (IntRet _ _)` >>
+      Cases_on `err` >> simp[exprSimDefsTheory.expr_exit_def]) >>
   suspend "continuation"
 QED
 
@@ -237,7 +244,7 @@ Resume annassign_other_typed_full_execution[continuation]:
   disj1_tac >> qexists_tac `v` >> simp[] >>
   drule_all annassign_continuation_all_tails >> strip_tac >>
   qabbrev_tac `out = mid with scopes :=
-    (sc |+ (id,<|assignable := T; type := dtv; value := v; popped := []|>))::rest` >>
+    (sc |+ (id,<|assignable := T; type := dtv; value := v|>))::rest` >>
   `out.gas_obs = []` by simp[Abbr `out`] >>
   `new_variable id dtv v mid = (INL (),out)` by
     (qpat_assum `!tail. new_variable _ _ _ _ = _`
@@ -380,12 +387,18 @@ Resume annassign_other_typed_full_execution[pure]:
        (irule_at Any) >>
      qpat_assum `FLOOKUP u.vs_allocas _ = SOME (w2n w,_)` (irule_at Any) >>
      qexistsl_tac [`st0`,`sc`,`sa`,`s0`,`rest`,`cenv`,`func`,`es`,
-       `<|assignable := T; type := dtv; value := v; popped := []|>`,`cx`,`ctx`] >>
+       `<|assignable := T; type := dtv; value := v|>`,`cx`,`ctx`] >>
      simp[Abbr `out`]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_assum `!aid off len i. FLOOKUP s0.vs_allocas _ = _ /\ _ /\ _ /\ _ /\ _ /\
-    i IN tu.t_mem ==> i IN tn0.t_mem` mp_tac >>
-  POP_ASSUM_LIST (K all_tac) >> metis_tac[arithmeticTheory.ADD_COMM]
+  conj_tac
+  >- (qpat_assum `!aid off len i. FLOOKUP s0.vs_allocas _ = _ /\ _ /\ _ /\ _ /\ _ /\
+         i IN tu.t_mem ==> i IN tn0.t_mem` mp_tac >>
+      POP_ASSUM_LIST (K all_tac) >> metis_tac[arithmeticTheory.ADD_COMM]) >>
+  irule annassign_ctor_immutable_kept >>
+  map_every (fn pat => qpat_assum pat (irule_at Any))
+    [`ctor_immutable_kept lo [] cenv cx s0 tn0 entry tna`,
+     `ctor_immutable_kept lo (expr_accesses cenv'.ce_modules e) cenv' cx entry tna t tn1`,
+     `ctor_immutable_kept lo [] cenv' cx t tn1 u tu`] >> simp[]
 QED
 
 Finalise annassign_other_typed_full_execution

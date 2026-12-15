@@ -1156,7 +1156,10 @@ Resume body_assign_nested_nonempty_immutable_prefix[snapshot]:
      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
      disch_then (qx_choose_then `val` strip_assume_tac) >>
      `val = v` by metis_tac[sumTheory.INL_11,pairTheory.PAIR_EQ] >>
-     qpat_x_assum `val = v` SUBST_ALL_TAC >> first_assum ACCEPT_TAC) >>
+     qpat_x_assum `val = v` SUBST_ALL_TAC >>
+     qpat_assum `!rt w. evaluate_type _ _ = SOME rt /\
+        eval_operand (vv_operand vv0) s = SOME w ==> _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
   (let
      fun from pat k th = qpat_assum pat (mp_then Any k th)
    in

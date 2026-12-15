@@ -563,8 +563,8 @@ Theorem evaluate_immutable_ifexp_case[local]:
 Proof
   BETA_TAC >> rpt strip_tac >>
   qpat_x_assum `eval_expr _ (IfExp _ _ _ _) _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, switch_BoolV_def, AllCaseEqs(),
-       return_def, raise_def] >> strip_tac >>
+  simp[Once evaluate_def, bind_def, switch_BoolV_def, COND_RATOR,
+       AllCaseEqs(), return_def, raise_def] >> strip_tac >>
   fs[accesses_expr_def, int_calls_expr_def, DISJ_IMP_THM, FORALL_AND_THM] >>
   imp_res_tac read_result_state >> imp_res_tac conditional_result_state >>
   rpt (qpat_x_assum `!s r t. eval_expr _ _ _ = _ ==> _` drule_all >> strip_tac) >>
@@ -876,17 +876,15 @@ fun CAPTURE_IMMUTABLE_TARGET_TAC evaluation =
   TRY (rename1 `eval_target_reference cx t st = (INL captured,mid)` >>
        PairCases_on `captured`);
 
-val IMMUTABLE_ARRAY_PREFIX_TAC =
-  Cases_on `target_argument_rechecks cx t e` >>
+val IMMUTABLE_ARRAY_CASES_TAC =
   simp[Once evaluate_def, bind_def, ignore_bind_def, return_def, AllCaseEqs(),
-       pairTheory.FORALL_PROD, pairTheory.UNCURRY] >> strip_tac >>
+       pairTheory.FORALL_PROD, pairTheory.UNCURRY] >> strip_tac;
+
+val IMMUTABLE_ARRAY_STATE_TAC =
   imp_res_tac get_place_state >> imp_res_tac read_result_state >>
   TRY (qpat_assum `recheck_target_indices _ _ _ = _`
     (assume_tac o AP_TERM ``SND : (unit + exception) # evaluation_state -> evaluation_state``)) >>
-  fs[vyperEvalFrameTheory.recheck_target_indices_state] >>
-  gvs[DISJ_IMP_THM, FORALL_AND_THM] >>
-  imp_res_tac (iffRL (CONJUNCT1 eval_base_place_reference_bridge)) >>
-  imp_res_tac (iffRL (cj 2 eval_base_place_reference_bridge));
+  fs[vyperEvalFrameTheory.recheck_target_indices_state];
 
 val IMMUTABLE_ARRAY_IH_TAC =
   rpt (qpat_x_assum `!s pv anc m s' p m'. eval_target_reference _ _ _ = _ /\
@@ -909,7 +907,12 @@ Theorem evaluate_immutable_append_case[local]:
   ^(immutable_stmt_case "Append")
 Proof
   CAPTURE_IMMUTABLE_TARGET_TAC `eval_stmt _ (Append _ _) _ = _` >>
-  IMMUTABLE_ARRAY_PREFIX_TAC >> IMMUTABLE_ARRAY_IH_TAC >>
+  Cases_on `target_argument_rechecks cx t e` >> IMMUTABLE_ARRAY_CASES_TAC >>
+  IMMUTABLE_ARRAY_STATE_TAC >>
+  gvs[DISJ_IMP_THM, FORALL_AND_THM] >>
+  imp_res_tac (iffRL (CONJUNCT1 eval_base_place_reference_bridge)) >>
+  imp_res_tac (iffRL (cj 2 eval_base_place_reference_bridge)) >>
+  IMMUTABLE_ARRAY_IH_TAC >>
   IMMUTABLE_ARRAY_WRITE_TAC `append_place cx p _ _ = _` append_place_key_frame
 QED
 
@@ -917,7 +920,12 @@ Theorem evaluate_immutable_extend_case[local]:
   ^(immutable_stmt_case "Extend")
 Proof
   CAPTURE_IMMUTABLE_TARGET_TAC `eval_stmt _ (Extend _ _) _ = _` >>
-  IMMUTABLE_ARRAY_PREFIX_TAC >> IMMUTABLE_ARRAY_IH_TAC >>
+  Cases_on `target_argument_rechecks cx t e` >> IMMUTABLE_ARRAY_CASES_TAC >>
+  IMMUTABLE_ARRAY_STATE_TAC >>
+  gvs[DISJ_IMP_THM, FORALL_AND_THM] >>
+  imp_res_tac (iffRL (CONJUNCT1 eval_base_place_reference_bridge)) >>
+  imp_res_tac (iffRL (cj 2 eval_base_place_reference_bridge)) >>
+  IMMUTABLE_ARRAY_IH_TAC >>
   IMMUTABLE_ARRAY_WRITE_TAC `extend_array_place cx p _ _ = _` extend_array_place_key_frame
 QED
 
@@ -1342,7 +1350,7 @@ Proof
   drule_all eval_for_cons_read >> disch_then (fn th => simp[th]) >>
   simp[push_scope_with_var_def, ignore_bind_def, return_def, bind_def] >>
   Cases_on `finally (try (ignore_bind (eval_stmts cx body') (return F)) handle_loop_exception) pop_scope
-    (st with scopes updated_by CONS (FEMPTY |+ (nm, <|assignable := F; type := tyv; value := v; popped := []|>)))` >>
+    (st with scopes updated_by CONS (FEMPTY |+ (nm, <|assignable := F; type := tyv; value := v|>)))` >>
   reverse (Cases_on `q`)
   >- (simp[raise_def] >> strip_tac >> gvs[GSYM ignore_bind_def] >>
       qpat_assum `!s r t. finally _ _ _ = _ ==> _` drule_all >>
@@ -1474,7 +1482,7 @@ Theorem evaluate_immutable_intcall_case[local]:
     evaluate_type (get_tenv cx) ret = SOME rtv /\
     lock_if_nr cx nr (is_view_mut mut) sl = (INL x,tl) ==>
     ^im_stmts (cx with stk updated_by CONS (src,fn)) body) ==>
-  ^im_expr cx (Call ty (IntCall (src,fn)) es drv)
+  ^im_expr cx (Call ty (IntCall abstract (src,fn)) es drv)
 Proof
   rpt gen_tac >>
   disch_then (CONJUNCTS_THEN2 (mk_asm "args_ih")

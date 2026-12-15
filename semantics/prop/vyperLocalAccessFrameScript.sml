@@ -185,6 +185,10 @@ QED
 Resume eval_expr_memory_access[ifexp]:
   simp[Once evaluate_def, bind_def, AllCaseEqs(), accesses_expr_def] >>
   rpt strip_tac >>
+  qpat_x_assum `switch_BoolV _ _ _ _ _ = _` mp_tac >>
+  simp[switch_BoolV_def, bind_def, return_def, raise_def,
+       COND_RATOR, AllCaseEqs()] >>
+  rpt strip_tac >>
   rename1 `conditional_result cx raw mid = _` >>
   `raw = PlaceR (MemoryPlace id path)` by
     (qpat_x_assum `conditional_result _ _ _ = _` mp_tac >>
@@ -193,10 +197,6 @@ Resume eval_expr_memory_access[ifexp]:
         AllCaseEqs()] >> gvs[] >> pop_assum mp_tac >> IF_CASES_TAC >>
      simp[bind_def, return_def, AllCaseEqs()] >> rw[] >>
      BasicProvers.every_case_tac >> gvs[]) >> gvs[] >>
-  qpat_x_assum `switch_BoolV _ _ _ _ _ = _` mp_tac >>
-  simp[switch_BoolV_def, bind_def, return_def, raise_def,
-       COND_RATOR, AllCaseEqs()] >>
-  rpt strip_tac >>
   qpat_x_assum `!y. _` (fn th =>
     map_every (fn e => mp_tac (SIMP_RULE (srw_ss()) [] (Q.SPEC e th)))
       [`e0`, `e1`]) >>
@@ -245,7 +245,7 @@ Resume eval_expr_memory_access[call]:
   Cases_on `c` >>
   simp[Once evaluate_def, bind_def, ignore_bind_def, return_def, raise_def,
        AllCaseEqs()] >> rpt strip_tac
-  >~ [`IntCall p`]
+  >~ [`IntCall abstract p`]
   >- (PairCases_on `p` >>
       gvs[Once evaluate_def, bind_def, ignore_bind_def, return_def,
           raise_def, UNCURRY, AllCaseEqs()])
@@ -378,9 +378,9 @@ QED
 Resume evaluate_unwritten_local[ifexp]:
   rpt strip_tac >>
   gvs[Once evaluate_def, bind_def, switch_BoolV_def,
-      AllCaseEqs(), return_def, raise_def] >>
+      COND_RATOR, AllCaseEqs(), return_def, raise_def] >>
   imp_res_tac read_result_state >> imp_res_tac conditional_result_state >>
-  gvs[COND_RATOR, AllCaseEqs(), raise_def] >> metis_tac[]
+  gvs[] >> metis_tac[]
 QED
 Resume evaluate_unwritten_local[struct]:
   rpt strip_tac >>
@@ -604,6 +604,14 @@ Proof
   metis_tac[cj 6 evaluate_unwritten_local]
 QED
 
+Theorem local_read_survives_filter:
+  !mods accs. MEM (ReadAcc (LocalRef id)) accs ==>
+    MEM (LocalRef id) (nonconstant_reads mods accs)
+Proof
+  recInduct nonconstant_reads_ind >> rw[nonconstant_reads_def] >>
+  rpt (CASE_TAC >> gvs[]) >> metis_tac[]
+QED
+
 Theorem subscript_nonoverlap_local_frame:
   !mods cx obj idx es mid res fin id path.
     eval_expr cx obj es = (INL (PlaceR (MemoryPlace id path)),mid) /\
@@ -613,12 +621,8 @@ Theorem subscript_nonoverlap_local_frame:
     lookup_scopes id fin.scopes = lookup_scopes id mid.scopes
 Proof
   rpt gen_tac >> strip_tac >>
-  `!mods accs. MEM (ReadAcc (LocalRef id)) accs ==>
-      MEM (LocalRef id) (nonconstant_reads mods accs)` by
-    (recInduct nonconstant_reads_ind >> rw[nonconstant_reads_def] >>
-     rpt (CASE_TAC >> gvs[]) >> metis_tac[]) >>
   `MEM (LocalRef id) (nonconstant_reads mods (expr_accesses mods obj))` by
-    (first_x_assum irule >> simp[expr_accesses_def] >>
+    (irule local_read_survives_filter >> simp[expr_accesses_def] >>
      metis_tac[eval_expr_memory_access]) >>
   irule eval_expr_unwritten_local >> goal_assum (drule_at Any) >>
   strip_tac >>

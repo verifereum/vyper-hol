@@ -211,7 +211,7 @@ Definition blueprint_runtime_state_def:
   blueprint_runtime_state offset =
     (blueprint_test_state [0w]) with scopes :=
       [FEMPTY |+ ("offset", <|assignable := F; type := BaseTV (UintT 256);
-                            value := IntV (&offset); popped := []|>)]
+                            value := IntV (&offset)|>)]
 End
 
 Definition blueprint_runtime_offset_rejected_def:
@@ -247,7 +247,7 @@ Proof
        vyperStateTheory.read_result_def, vyperStateTheory.return_def,
        vyperStateTheory.read_place_def, vyperStateTheory.bind_def,
        vyperStateTheory.get_scopes_def, vyperStateTheory.lift_option_type_def,
-       vyperStateTheory.lift_sum_def, vyperStateTheory.read_memory_path_def,
+       vyperStateTheory.lift_sum_def,
        vyperStateTheory.evaluate_subscripts_def, vyperStateTheory.lookup_scopes_def,
        blueprint_runtime_state_def, FLOOKUP_UPDATE]
 QED
@@ -306,14 +306,14 @@ Definition blueprint_literal_test_context_def:
   blueprint_literal_test_context = blueprint_test_context with sources :=
     [(41w, [(NONE,
       [VariableDecl Private
-        (Constant (Literal (BaseT (UintT 256)) (IntL (&(2 ** 256 - 1)))))
+        (Constant (Literal (BaseT (UintT 256)) (IntL (&(2 ** 256 - 1)))) NONE)
         "OFFSET" (BaseT (UintT 256)) NONE;
        VariableDecl Private
-        (Constant (Literal (BaseT (StringT 4)) (StringL "f()")))
+        (Constant (Literal (BaseT (StringT 4)) (StringL "f()")) NONE)
         "SIG" (BaseT (StringT 4)) NONE;
        VariableDecl Private
         (Constant (Builtin (BaseT (BytesT (Fixed 4))) MethodId
-          [TopLevelName (BaseT (StringT 4)) (NONE,"SIG")]))
+          [TopLevelName (BaseT (StringT 4)) (NONE,"SIG")]) NONE)
         "SELECTOR" (BaseT (BytesT (Fixed 4))) NONE])])]
 End
 val () = cv_auto_trans blueprint_literal_test_context_def;
@@ -396,7 +396,7 @@ val imported_offset_body = ``[Expr (blueprint_test_offset_expr ^imported_offset)
 val imported_offset_modules =
   ``[(NONE,[FunctionDecl External Nonpayable F F "deploy_blueprint"
              [] [] NoneT ^imported_offset_body]);
-     (SOME 1,[VariableDecl Private (Constant ^literal_offset)
+     (SOME 1,[VariableDecl Private (Constant ^literal_offset NONE)
              "OFFSET" (BaseT (UintT 256)) NONE])]``;
 
 Theorem blueprint_imported_constant_literal_offset:
@@ -420,7 +420,7 @@ Theorem blueprint_imported_constant_offset_executes:
     (blueprint_test_context with sources :=
       [(41w, [(NONE, []);
               (SOME 1, [VariableDecl Private
-                (Constant (Literal (BaseT (UintT 256)) (IntL (&(2 ** 256 - 1)))))
+                (Constant (Literal (BaseT (UintT 256)) (IntL (&(2 ** 256 - 1)))) NONE)
                 "OFFSET" (BaseT (UintT 256)) NONE])])])
     (blueprint_test_offset_expr (TopLevelName (BaseT (UintT 256)) (SOME 1,"OFFSET")))
     ((blueprint_test_state [0w]) with immutables :=
@@ -890,7 +890,7 @@ Definition create_argument_state_def:
       scopes := [FEMPTY |+ ("d",
         <|assignable := T;
           type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-          value := ArrayV (DynArrayV [IntV 1; IntV 2; IntV 3]); popped := []|>)]
+          value := ArrayV (DynArrayV [IntV 1; IntV 2; IntV 3])|>)]
 End
 val () = cv_auto_trans create_argument_state_def;
 

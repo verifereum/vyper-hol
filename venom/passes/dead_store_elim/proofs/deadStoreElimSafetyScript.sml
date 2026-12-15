@@ -5,7 +5,7 @@ Ancestors
   deadStoreElimDefs deadStoreElimMemory basePtrDefs memLocDefs venomMemDefs
   venomInst venomState venomExecSemantics venomMemProps passSharedProps passSharedDefs
   passSimulationDefs
-  passTransform
+  passTransform passTransformProofs
 
 Definition dse_safety_agrees_def:
   dse_safety_agrees s t <=>
@@ -162,14 +162,4 @@ Proof
   rpt strip_tac >> gvs[AllCaseEqs()]
   >- (irule filter_take_lt >> simp[]) >>
   irule filter_take_el >> simp[]
-QED
-
-(* Same-index boundary, extracted unchanged from deadStoreElimProofs. *)
-Theorem get_instruction_block_map_transform:
-  !f bb idx.
-    get_instruction (block_map_transform f bb) idx =
-    case get_instruction bb idx of NONE => NONE | SOME i => SOME (f i)
-Proof
-  simp[get_instruction_def, block_map_transform_def] >>
-  rw[] >> simp[listTheory.EL_MAP]
 QED

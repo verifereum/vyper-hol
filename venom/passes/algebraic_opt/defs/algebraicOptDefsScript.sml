@@ -491,39 +491,16 @@ Definition ao_wrap_lit_def:
     if signed then w2i w else &(w2n w)
 End
 
-(* Range-based comparator optimization.
-   Python: _try_range_cmp. *)
+(* Fold a comparison when both operand ranges determine the result. *)
 Definition ao_opt_cmp_range_def:
-  ao_opt_cmp_range ra lbl idx inst is_gt signed =
+  ao_opt_cmp_range ra lbl idx inst (is_gt:bool) (signed:bool) =
     case inst.inst_operands of
       [op1; op2] =>
-    if is_lit_op op1 /\ ~is_lit_op op2 then
-      let var_range = range_get_range ra lbl idx op2 in
-      if ~ao_range_valid_for_cmp var_range signed then NONE
-      else
-        let lit_val = ao_wrap_lit (THE (case op1 of Lit w => SOME w)) signed in
-        if is_gt then
-          if lit_val > vr_hi var_range then SOME (Lit 1w)
-          else if lit_val <= vr_lo var_range then SOME (Lit 0w)
-          else NONE
-        else
-          if lit_val < vr_lo var_range then SOME (Lit 1w)
-          else if lit_val >= vr_hi var_range then SOME (Lit 0w)
-          else NONE
-    else if ~is_lit_op op1 /\ is_lit_op op2 then
-      let var_range = range_get_range ra lbl idx op1 in
-      if ~ao_range_valid_for_cmp var_range signed then NONE
-      else
-        let lit_val = ao_wrap_lit (THE (case op2 of Lit w => SOME w)) signed in
-        if is_gt then
-          if vr_lo var_range > lit_val then SOME (Lit 1w)
-          else if vr_hi var_range <= lit_val then SOME (Lit 0w)
-          else NONE
-        else
-          if vr_hi var_range < lit_val then SOME (Lit 1w)
-          else if vr_lo var_range >= lit_val then SOME (Lit 0w)
-          else NONE
-    else NONE
+        (case eval_range_compare inst.inst_opcode
+                (range_get_range ra lbl idx op1)
+                (range_get_range ra lbl idx op2) of
+           VR_Range lo hi => if lo = hi then SOME (Lit (i2w lo)) else NONE
+         | _ => NONE)
     | _ => NONE
 End
 
@@ -672,7 +649,7 @@ End
 
 (* ===== Operand Flipping ===== *)
 
-(* Pre-peephole flip: for commutative ops, put literal at op2 (= Python operands[0]).
+(* Pre-peephole flip: for commutative ops and comparators, put a lone literal at op2.
    This matches Python's normalization which puts literal at Python operands[0].
    Since HOL4 op2 = Python operands[0] (reversed order), we flip literal TO op2. *)
 Definition ao_pre_flip_inst_def:
@@ -684,8 +661,31 @@ Definition ao_pre_flip_inst_def:
             inst.inst_opcode = AND \/ inst.inst_opcode = OR \/
             inst.inst_opcode = XOR \/ inst.inst_opcode = EQ) then
           inst with inst_operands := [op2; op1]
+        else if is_lit_op op1 /\ ~is_lit_op op2 /\
+                is_comparator inst.inst_opcode then
+          inst with <| inst_opcode := flip_comparison_opcode inst.inst_opcode;
+                       inst_operands := [op2; op1] |>
         else inst
     | _ => inst
+End
+
+(* The comparator iszero phase needs the pre-peephole literal position. *)
+Definition ao_post_flip_cmp_inst_def:
+  ao_post_flip_cmp_inst inst =
+    case inst.inst_operands of
+      [op1; op2] =>
+        if ~is_lit_op op1 /\ is_lit_op op2 /\ is_comparator inst.inst_opcode then
+          inst with <| inst_opcode := flip_comparison_opcode inst.inst_opcode;
+                       inst_operands := [op2; op1] |>
+        else inst
+    | _ => inst
+End
+
+Definition ao_post_flip_cmp_function_def:
+  ao_post_flip_cmp_function fn =
+    fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions :=
+        MAP ao_post_flip_cmp_inst bb.bb_instructions) fn.fn_blocks
 End
 
 (* Post-peephole flip: for commutative ops, put literal at op1 (= Python operands[1]).
@@ -701,6 +701,14 @@ Definition ao_post_flip_inst_def:
           inst with inst_operands := [op2; op1]
         else inst
     | _ => inst
+End
+
+(* A rewrite lists its inserted instructions before the rewritten one. *)
+Definition ao_post_flip_result_def:
+  ao_post_flip_result [] = [] /\
+  ao_post_flip_result [inst] = [ao_post_flip_inst inst] /\
+  ao_post_flip_result (inst::next::rest) =
+    inst :: ao_post_flip_result (next::rest)
 End
 
 (* ===== Comparator Iszero Flip Mini-Pass ===== *)
@@ -823,11 +831,11 @@ Definition ao_transform_inst_def:
             inst0.inst_opcode = PARAM then [inst0]
     else
       case ao_opt_producer dfg inst0 of
-        SOME result => MAP ao_post_flip_inst result
+        SOME result => ao_post_flip_result result
       | NONE =>
           let inst1 = ao_pre_flip_inst inst0 in
           let result = ao_peephole_inst dfg ra lbl idx fr inst1 in
-          MAP ao_post_flip_inst result
+          ao_post_flip_result result
 End
 
 Definition ao_transform_block_def:
@@ -844,7 +852,7 @@ End
  *   1. Handle offset conversion (add(lit,label) → offset)
  *   2. Compute iszero targets
  *   3. Single rewrite pass: iszero resolution + producer + peephole
- *   4. Comparator iszero flip (separate mini-pass)
+ *   4. Comparator iszero flip (separate mini-pass), then final operand order
  *)
 Definition ao_transform_function_def:
   ao_transform_function fn =
@@ -861,7 +869,7 @@ Definition ao_transform_function_def:
       MAP (ao_transform_block dfg ra targets) fn0.fn_blocks in
     (* Phase 4: comparator iszero flip *)
     let dfg1 = dfg_build_function fn1 in
-    ao_cmp_flip_function dfg1 fn1
+    ao_post_flip_cmp_function (ao_cmp_flip_function dfg1 fn1)
 End
 
 (* ===== Supply-Threaded Transform ===== *)
@@ -941,7 +949,8 @@ Definition ao_transform_function_supply_def:
     case ao_transform_blocks_supply dfg ra targets s fn0.fn_blocks of
       (bbs, s1) =>
         let fn1 = fn0 with fn_blocks := bbs in
-        ao_cmp_flip_function_supply (dfg_build_function fn1) s1 fn1
+        case ao_cmp_flip_function_supply (dfg_build_function fn1) s1 fn1 of
+          (fn2, s2) => (ao_post_flip_cmp_function fn2, s2)
 End
 
 Definition ao_transform_context_def:

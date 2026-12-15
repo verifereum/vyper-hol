@@ -86,7 +86,7 @@ in if size text = 1 then "0" ^ text else text end
 fun hex_list term = String.map Char.toLower
   (String.concat (map hex_byte (#1 (listSyntax.dest_list term))))
 
-fun probe root output_root name = let
+fun probe report root output_root name = let
   fun status message = report ("WITNESS " ^ name ^ " " ^ message)
   val _ = status "FRONTEND"
   val tops = program root name

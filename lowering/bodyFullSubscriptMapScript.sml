@@ -11,7 +11,7 @@ Ancestors vyperTypeInvariants[qualified,ignore_grammar] bodyPtrDefs[qualified,ig
   bodyFullSubscriptMapSource bodyFullExprModsProjection bodyFullSubscriptLinkedPre[qualified]
   bodySimFullMainWidenedFacts[qualified] bodySimStmtFacts[qualified]
   exprBodyPreProps bodyFullMappingSource[qualified]
-  gasOutcomeFullBindMods gasExemptCertMods
+  gasOutcomeFullBindMods gasExemptCertMods bodyFullSubscriptCapturedPlace[qualified]
 
 (* Both selections start by simulating the mapping base. Runtime keys then
    run an index simulation; prehashed literals go directly to the slot code. *)
@@ -348,15 +348,17 @@ val mapping_selection_key_tac =
     (drule expr_sim_inv_mods_env >>
      simp[vyperTypeInvariantsTheory.env_consistent_def,
           vyperTypeInvariantsTheory.env_context_consistent_def]) >>
-  `?tv. evaluate_type (get_tenv cx) kt = SOME tv /\ value_has_type tv v` by
+  `?tv. evaluate_type (get_tenv cx) (expr_type e2) = SOME tv /\ value_has_type tv v` by
     (`vyperTypeExprSoundness$value_runtime_typed env (expr_type e2) v` by metis_tac[] >>
      fs[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >> metis_tac[]) >>
-  `post_value_type cenv e2 = kt` by
-    (`is_word_type kt \/ is_bytestring_type kt` by
-       (qpat_assum `hashmap_key_type kt` mp_tac >>
-        qpat_assum `evaluate_type _ kt = SOME _` mp_tac >>
+  `hashmap_key_type (expr_type e2)` by
+    (drule_all arg_type_fits_hashmap_key >> simp[]) >>
+  `post_value_type cenv e2 = expr_type e2` by
+    (`is_word_type (expr_type e2) \/ is_bytestring_type (expr_type e2)` by
+       (qpat_assum `hashmap_key_type (expr_type e2)` mp_tac >>
+        qpat_assum `evaluate_type _ (expr_type e2) = SOME _` mp_tac >>
         POP_ASSUM_LIST (K all_tac) >>
-        Cases_on `kt` >> simp[vyperTypeSystemTheory.hashmap_key_type_def,
+        Cases_on `(expr_type e2)` >> simp[vyperTypeSystemTheory.hashmap_key_type_def,
           compileEnvTheory.is_word_type_def, compileEnvTheory.is_bytestring_type_def] >>
         rename1 `BaseT bt` >> Cases_on `bt` >>
         simp[vyperTypeSystemTheory.hashmap_key_type_def,
@@ -369,8 +371,8 @@ val mapping_selection_key_tac =
   qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> _`
      (qspec_then `storage_trace_horizon fin.storage_trace` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  `expr_store_bound cx kt v key it` by metis_tac[] >>
-  drule_all mapping_index_key_input >> strip_tac;
+  `expr_store_bound cx (expr_type e2) v key it` by metis_tac[] >>
+  drule_all mapping_fitted_index_key_input >> strip_tac;
 
 val mapping_base_operand_fresh_tac =
   `!z. p.ptr_operand = Var z ==> not_fresh_at sm z` by
@@ -426,14 +428,42 @@ val mapping_suffix_tac =
     ghost_kept_at lo cenv fin sn Gi tni it Gu tnu /\
     u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func u /\ allocas_from lo u /\ it.vs_alloca_next <= u.vs_alloca_next /\
+    ctor_immutable_kept lo [] cenv cx it tni u tnu /\
     (!H. valid_horizon cx st0 H fin.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (it,Gi,tni) [] (OK u,Gu,tnu) /\
       stmt_state_rel H ctx func cenv cx fin u /\ ghost_inv_at (DF H) lo d cenv cx fin Gu tnu u)` by
     (qspecl_then [`key`, `storage_trace_horizon fin.storage_trace`]
        ho_match_mp_tac (Q.GENL [`key`, `H0`]
-         (Q.INST [`bop` |-> `p.ptr_operand`] mapping_suffix_full_run)) >>
+         (Q.INST [`bop` |-> `p.ptr_operand`] mapping_suffix_full_run_kept)) >>
      simp[] >> first_assum ACCEPT_TAC);
+
+val mapping_ctor_selection_tac =
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript ann e1 e2))
+     cenv cx s0 tn0 it tni` by
+    (irule bodyFullSubscriptCapturedPlaceTheory.subscript_ctor_immutable_kept >>
+     qexistsl_tac [`s`,`tn1`] >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript ann e1 e2))
+     cenv cx s0 tn0 u tnu` by
+    (irule (REWRITE_RULE [listTheory.APPEND_NIL]
+       (Q.INST [`as2` |-> `[]`] bodyPtrDefsTheory.ctor_immutable_kept_append)) >>
+     qexistsl_tac [`it`,`tni`] >> simp[]);
+
+val mapping_ctor_literal_tac =
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e1)
+     cenv cx s0 tn0 u tnu` by
+    (irule (REWRITE_RULE [listTheory.APPEND_NIL]
+       (Q.INST [`as2` |-> `[]`] bodyPtrDefsTheory.ctor_immutable_kept_append)) >>
+     qexistsl_tac [`s`,`tn1`] >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript ann e1 e2))
+     cenv cx s0 tn0 u tnu` by
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >>
+     goal_assum (drule_at (Pat `ctor_immutable_kept _ _ _ _ s0 tn0 u tnu`)) >>
+     simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+          vyperSubscriptOverlapTheory.accesses_expr_def,
+          vyperSubscriptOverlapTheory.reached_functions_def,
+          vyperTypeCallGraphTheory.int_calls_expr_def, listTheory.MEM_FLAT, listTheory.MEM_MAP, PULL_EXISTS] >>
+     metis_tac[]);
 
 val mapping_base_wb_tac =
   `wb_frame cenv es mid sa s0 s` by
@@ -523,7 +553,9 @@ val mapping_literal_compile_tac =
      strip_tac >> gvs[contextTheory.vv_operand_def]);
 
 val mapping_literal_key_tac =
-  `is_bytestring_type (expr_type e2)` by simp[] >>
+  `is_bytestring_type (expr_type e2)` by
+    (match_mp_tac (Q.SPECL [`expr_type e2`,`kt`]
+       compileEnvTheory.arg_type_fits_bytestring_source) >> simp[]) >>
   drule exprSimBopBytestringTheory.comparison_hash_literal >>
   disch_then (qspec_then `cx` (qx_choose_then `v`
     (CONJUNCTS_THEN2 assume_tac assume_tac))) >>
@@ -566,13 +598,14 @@ val mapping_literal_run_tac =
     ghost_kept_at lo cenv mid sm G1 tn1 s Gu tnu /\
     u.vs_current_bb = sb.cs_current_bb /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func u /\ allocas_from lo u /\ s.vs_alloca_next <= u.vs_alloca_next /\
+    ctor_immutable_kept lo [] cenv cx s tn1 u tnu /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (s,G1,tn1) [] (OK u,Gu,tnu) /\
       stmt_state_rel H ctx func cenv cx mid u /\ ghost_inv_at (DF H) lo d cenv cx mid Gu tnu u)` by
     (qspecl_then [`storage_trace_horizon mid.storage_trace`] ho_match_mp_tac
        (Q.GEN `H0` (Q.INST [`key` |-> `Lit h`, `bop` |-> `p.ptr_operand`]
-         bodyFullTargetMappingScratchTheory.mapping_slot_full_run)) >>
+         bodyFullTargetMappingScratchTheory.mapping_slot_full_run_kept)) >>
      simp[eval_operand_def, ptrDisciplineTheory.op_taint_def] >>
      qx_gen_tac `H` >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> (stmt_state_rel _ _ _ _ _ _ _ /\ _) /\ _`
@@ -683,10 +716,11 @@ Resume subscript_map_map_full[mapping_selection]:
   mapping_selection_intro_tac >>
   `kt' = kt /\ vt = HashMapT ikt ivt` by
     (drule_all mapping_base_endpoint_types >> simp[]) >>
-  `expr_type e2 = kt /\ hashmap_key_type kt` by
+  `arg_type_fits (expr_type e2) kt /\ hashmap_key_type kt` by
     (drule_all bodyFullMappingSourceTheory.mapping_subscript_nested_types >> simp[]) >>
   mapping_selection_key_tac >>
-  mapping_suffix_tac >> mapping_frames_tac >> mapping_pure_frame_tac >>
+  mapping_suffix_tac >> mapping_ctor_selection_tac >>
+  mapping_frames_tac >> mapping_pure_frame_tac >>
   mapping_map_package_tac `fin`
     (simp[vyperHashMapStorageTheory.select_result_hashmap_nested])
     (qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
@@ -698,15 +732,14 @@ QED
 Resume subscript_map_map_full[mapping_literal]:
   `kt' = kt /\ vt = HashMapT ikt ivt` by
     (drule_all mapping_base_endpoint_types >> simp[]) >>
-  `expr_type e2 = kt` by
+  `arg_type_fits (expr_type e2) kt /\ hashmap_key_type kt` by
     (drule_all bodyFullMappingSourceTheory.mapping_subscript_nested_types >> simp[]) >>
   mapping_literal_compile_tac >>
   mapping_literal_key_tac >>
-  mapping_literal_run_tac >>
+  mapping_literal_run_tac >> mapping_ctor_literal_tac >>
   mapping_literal_frames_tac >>
   `h = encode_hashmap_key kt v` by
-    (qpat_assum `h = encode_hashmap_key (expr_type e2) v` mp_tac >>
-     qpat_assum `expr_type e2 = kt` (fn th => simp[NoAsms, th])) >>
+    (drule_all arg_type_fits_hashmap_key >> simp[]) >>
   pop_assum SUBST_ALL_TAC >>
   mapping_map_package_tac `mid`
     (gen_tac >> qpat_x_assum `kt' = kt` SUBST_ALL_TAC >>
@@ -721,7 +754,7 @@ Finalise subscript_map_map_full
 val mapping_leaf_types_tac =
   `kt' = kt /\ vt = declared_vt` by
     (drule_all mapping_base_endpoint_types >> simp[]) >>
-  `expr_type e2 = kt /\ hashmap_key_type kt /\ declared_vt = Type ann /\
+  `arg_type_fits (expr_type e2) kt /\ hashmap_key_type kt /\ declared_vt = Type ann /\
    IS_SOME (evaluate_type env.type_defs ann)` by
     (qpat_assum `expr_body_pre_mods _ _ _ _ (Subscript _ _ _) _`
        (assume_tac o MATCH_MP expr_body_pre_mods_well_typed) >>
@@ -789,8 +822,7 @@ fun mapping_leaf_post_tac endpoint wf_tac =
     (dep_rewrite.DEP_ONCE_REWRITE_TAC [Q.INST [`st` |-> endpoint]
        vyperStorageFootprintTheory.storage_well_formed_on_backends] >> simp[]) >>
   let
-    val frame_defs = [loweringPostsTheory.wb_frame_def, loweringPostsTheory.locals_kept_def,
-                      loweringPostsTheory.popped_kept_def]
+    val frame_defs = [loweringPostsTheory.wb_frame_def, loweringPostsTheory.locals_kept_def]
   in
     SIMP_TAC (srw_ss()) frame_defs >>
     qpat_assum (`wb_frame cenv es ` @ endpoint @ ` sa s0 u`)
@@ -848,7 +880,8 @@ Resume subscript_map_full[leaf_selection]:
   mapping_selection_intro_tac >>
   mapping_leaf_types_tac >>
   mapping_selection_key_tac >>
-  mapping_suffix_tac >> mapping_frames_tac >> mapping_pure_frame_tac >>
+  mapping_suffix_tac >> mapping_ctor_selection_tac >>
+  mapping_frames_tac >> mapping_pure_frame_tac >>
   mapping_leaf_source_tac `fin`
     (fn th => simp[th, Abbr `leaf_trace`, Abbr `leaf_slot`,
                    vyperStateTheory.evaluation_state_fupdcanon]) >>
@@ -863,11 +896,10 @@ Resume subscript_map_full[leaf_literal]:
   mapping_leaf_types_tac >>
   mapping_literal_compile_tac >>
   mapping_literal_key_tac >>
-  mapping_literal_run_tac >>
+  mapping_literal_run_tac >> mapping_ctor_literal_tac >>
   mapping_literal_frames_tac >>
   `h = encode_hashmap_key kt v` by
-    (qpat_assum `h = encode_hashmap_key (expr_type e2) v` mp_tac >>
-     qpat_assum `expr_type e2 = kt` (fn th => simp[NoAsms, th])) >>
+    (drule_all arg_type_fits_hashmap_key >> simp[]) >>
   pop_assum SUBST_ALL_TAC >>
   `env.type_defs = get_tenv cx` by
     (drule expr_sim_inv_mods_env >>

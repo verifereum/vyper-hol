@@ -77,7 +77,7 @@ Proof
   qexists_tac `update_var (STRING #"%" (toString sm.cs_next_var))
                  (w + n2w off) s` >>
   simp[] >> rpt conj_tac
-  >- (irule vv_post_update_var >> simp[] >> qexists_tac `sm` >>
+  >- (irule exprSimVVFrameTheory.vv_post_fresh_var_update >> simp[] >> qexists_tac `sm` >>
       simp[not_fresh_at_def, ASCIInumbersTheory.toString_11])
   >- (qpat_x_assum `eval_operand (vv_operand vv) s = _` (SUBST1_TAC o SYM) >>
       irule exprSimVVFrameTheory.literal_operand_frame >>
@@ -306,11 +306,21 @@ Theorem body_attribute_name_compile:
       vv = LocatedValue ann (mk_ptr p (vv_loc bvv))
 Proof
   rpt gen_tac >>
+  `!base_vv st1. compile_expr cenv ty (Name (StructT sid) id) st =
+      (base_vv,st1) ==> vv_refs base_vv = []` by
+    (rpt gen_tac >>
+     simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def,
+          compile_name_vv_def] >>
+     rpt BasicProvers.TOP_CASE_TAC >>
+     Cases_on `emit_inst INVALID [] [] st` >>
+     simp[comp_ignore_bind_def, comp_bind_def, comp_return_def, vv_refs_def,
+          mk_ptr_def, pairTheory.PAIR_EQ] >>
+     strip_tac >> gvs[vv_refs_def]) >>
   simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def,
        compile_attribute_def, comp_bind_def, comp_return_def,
        expr_size_def, expr_type_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  gvs[comp_return_def, vv_loc_def, attr_offset_def]
+  res_tac >> gvs[comp_return_def, vv_loc_def, attr_offset_def, mk_ptr_def]
 QED
 
 Theorem body_attribute_name_eval:
@@ -451,7 +461,6 @@ Proof
   disch_then (qspecl_then [`sm.cs_next_id`, `out`] assume_tac) >>
   qexists_tac `update_var out (mload (w2n w) s) s` >>
   simp[run_inst_seq_def, Abbr `out`] >>
-  reverse conj_tac >- simp[update_var_def] >>
   irule expr_post_of_vv_post_load_physical >>
   goal_assum (drule_at Any) >>
   simp[eval_operand_def, lookup_var_update_var,
@@ -588,10 +597,10 @@ Proof
           get_scopes_def, return_def, type_check_def, assert_def,
           check_def, ignore_bind_def, select_result_def, extend_place_def,
           place_type_value_def, read_place_def, lift_option_type_def,
-          lift_sum_def, read_memory_path_def, subscripts_type_def,
+          lift_sum_def, subscripts_type_def,
           evaluate_subscripts_def, extend_memory_place_def] >>
   simp[read_result_def, read_place_def, get_scopes_def, bind_def,
-       lift_option_type_def, lift_sum_def, read_memory_path_def, return_def]
+       lift_option_type_def, lift_sum_def, return_def]
 QED
 
 Theorem body_attribute_name_source:

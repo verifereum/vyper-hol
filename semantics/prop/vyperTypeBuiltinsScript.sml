@@ -357,6 +357,39 @@ QED
    After resolution, evaluate_binop_def reduces to INL or INR(RuntimeError),
    contradicting INR(TypeError msg). NotIn/NotEq: binop_negate preserves
    non-TypeError. *)
+Theorem arg_type_fits_comparable[local]:
+  arg_type_fits t u ==> is_comparable_type t = is_comparable_type u
+Proof
+  `(!t u. arg_type_fits t u ==> is_comparable_type t = is_comparable_type u) /\
+   (!ts us. arg_types_fit ts us ==> T)` suffices_by metis_tac[] >>
+  ho_match_mp_tac arg_type_fits_ind >> simp[arg_type_fits_def]
+QED
+
+Theorem comparable_eq_bool[local]:
+  is_comparable_type t /\ evaluate_type tenv t = SOME ty /\
+  value_has_type ty v1 /\ value_has_type ty v2 ==>
+  ?b. evaluate_binop u tv Eq v1 v2 = INL (BoolV b)
+Proof
+  simp[Excl "is_comparable_type_def", is_comparable_type_inv] >>
+  strip_tac >> gvs[evaluate_type_def, AllCaseEqs()] >>
+  simp[Once evaluate_binop_def]
+QED
+
+Theorem fitted_comparable_eq_bool[local]:
+  (arg_type_fits t1 t2 \/ arg_type_fits t2 t1) /\
+  is_comparable_type t1 /\
+  evaluate_type tenv t1 = SOME tv1 /\ evaluate_type tenv t2 = SOME tv2 /\
+  value_has_type tv1 v1 /\ value_has_type tv2 v2 ==>
+  ?b. evaluate_binop u tv Eq v1 v2 = INL (BoolV b)
+Proof
+  strip_tac
+  >- (drule_all (cj 1 arg_type_fits_value_has_type) >> strip_tac >>
+      drule arg_type_fits_comparable >> strip_tac >>
+      irule comparable_eq_bool >> metis_tac[]) >>
+  drule_all (cj 1 arg_type_fits_value_has_type) >> strip_tac >>
+  irule comparable_eq_bool >> metis_tac[]
+QED
+
 Theorem well_typed_binop_no_type_error:
   well_typed_binop ty bop t1 t2 ∧
   evaluate_type tenv ty = SOME result_tv ∧
@@ -366,7 +399,19 @@ Theorem well_typed_binop_no_type_error:
   !msg. evaluate_binop u tv bop v1 v2 <> INR (TypeError msg)
 Proof
   rpt gen_tac >> strip_tac >>
-  Cases_on `bop` >>
+  Cases_on `bop`
+  >~ [`evaluate_binop _ _ Eq _ _`]
+  >- (qpat_x_assum `well_typed_binop _ _ _ _`
+        (map_every assume_tac o CONJUNCTS o REWRITE_RULE [well_typed_binop_def]) >>
+      `?b. evaluate_binop u tv Eq v1 v2 = INL (BoolV b)`
+        by (irule fitted_comparable_eq_bool >> metis_tac[]) >>
+      simp[])
+  >~ [`evaluate_binop _ _ NotEq _ _`]
+  >- (qpat_x_assum `well_typed_binop _ _ _ _`
+        (map_every assume_tac o CONJUNCTS o REWRITE_RULE [well_typed_binop_def]) >>
+      `?b. evaluate_binop u tv Eq v1 v2 = INL (BoolV b)`
+        by (irule fitted_comparable_eq_bool >> metis_tac[]) >>
+      simp[Once evaluate_binop_def]) >>
   gvs[well_typed_binop_def,
       Excl "is_int_type_def", Excl "is_numeric_type_def", Excl "is_bool_type_def",
       Excl "is_flag_type_def", Excl "is_comparable_type_def",
