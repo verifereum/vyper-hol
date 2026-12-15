@@ -2,7 +2,7 @@
 Theory bodyFullBuiltinWordNeg
 Ancestors
   bodyFullShadowBodyInv bodyFullSimProjection
-  bodyFullGhostFrame bodyFullShared bodyFullPreds bodySimFull
+  bodyFullGhostFrame bodyFullShared bodyFullPreds bodySimFull bodyFullUnwrapRun
   gasOutcomeFullCompose gasOutcomeFullStmts fragGasSeqPtr fragGasEmitCtrl
   exprSimWordBuiltins exprSimUnopProps exprSimSource
   fragExecMem unitTransformDefs memSafeRun fragGasSeqAbort instIdxIndep
@@ -510,7 +510,8 @@ Proof
   irule word_neg_ghost_frame >> metis_tac[]
 QED
 
-Theorem word_neg_continuation_full:
+Theorem word_neg_continuation_kept[local]:
+  !keep_ctor.
   expr_body_pre_mods mods cenv cx env (Builtin (expr_type e) Neg [e]) es /\
   expr_body_pre_mods mods cenv cx env e es /\
   is_numeric_type (expr_type e) /\ ~is_uint_type (expr_type e) /\
@@ -536,7 +537,9 @@ Theorem word_neg_continuation_full:
        s0.vs_alloca_next <= t.vs_alloca_next /\
        ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t /\
        ptr_val_ok cx (expr_type e) v x G1 tn1 t /\
-       ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\ ~t.vs_halted) ==>
+       ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\ ~t.vs_halted) /\
+  (keep_ctor ==> ctor_immutable_kept lo (expr_accesses cenv.ce_modules e)
+    cenv cx s0 tn0 t tn1) ==>
   ?v. res = INL v /\
     gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (\es. (unop_result cx (expr_type e) Neg [expr_type e] v es,es))
@@ -553,11 +556,14 @@ Theorem word_neg_continuation_full:
           ptr_val_ok cx (expr_type (Builtin (expr_type e) Neg [e])) v op G tn t /\
           (~is_word_type (expr_type (Builtin (expr_type e) Neg [e])) ==>
              ptr_buf_ok cenv (Builtin (expr_type e) Neg [e]) op G t) /\
-          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+          (keep_ctor ==> ctor_immutable_kept lo
+            (expr_accesses cenv.ce_modules (Builtin (expr_type e) Neg [e]))
+            cenv cx s0 tn0 t tn))
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
-  strip_tac >>
+  gen_tac >> strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
      mid.storage_trace` by gvs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> _`
@@ -669,9 +675,26 @@ Proof
          qpat_assum `sa.cs_next_var <= s1.cs_next_var` mp_tac >>
          POP_ASSUM_LIST (K all_tac) >>
          simp[loweringStateRelDefsTheory.not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
-      qpat_x_assum `ghost_kept_at _ _ _ _ _ _ _ G1 tn1` mp_tac >>
-      simp[bodyPtrDefsTheory.ghost_kept_at_def] >>
-      metis_tac[]) >>
+      conj_tac
+      >- (irule bodyFullUnwrapRunTheory.ghost_kept_at_clean_suffix >>
+          qexistsl_tac [`G1`,`tn1`] >> simp[] >>
+          rpt strip_tac >>
+          qpat_assum `!z. not_fresh_at s1 z ==> lookup_var z _ = _ /\ _`
+            (drule_then strip_assume_tac) >> fs[]) >>
+      strip_tac >>
+      `expr_accesses cenv.ce_modules (Builtin (expr_type e) Neg [e]) =
+       expr_accesses cenv.ce_modules e` by
+        simp[NoAsms, vyperSubscriptOverlapTheory.expr_accesses_def,
+          vyperSubscriptOverlapTheory.accesses_expr_def,
+          vyperSubscriptOverlapTheory.risky_builtin_def,
+          vyperTypeCallGraphTheory.int_calls_expr_def,
+          vyperSubscriptOverlapTheory.reached_functions_def] >>
+      qpat_assum `keep_ctor ==> ctor_immutable_kept lo _ _ _ _ _ _ _`
+        (drule_then mp_tac) >>
+      `t'.vs_memory = t.vs_memory` by
+        (qpat_assum `t' = t with vs_vars := _` (mp_tac o Q.AP_TERM `\st:venom_state. st.vs_memory`) >>
+         simp[]) >>
+      fs[bodyPtrDefsTheory.ctor_immutable_kept_def]) >>
   drule_all word_neg_run_nonfresh >> strip_tac >>
   `?u. run_inst_seq (emitted_insts s1 sb) t = Abort Revert_abort u` by metis_tac[] >>
   `(ctx_has_dalloca ctx ==> allocas_below_fmp t)` by simp[] >>
@@ -685,6 +708,56 @@ Proof
        fragExecTheory.exit_result_def, exprSimDefsTheory.expr_exit_def,
        exprSimDefsTheory.halt_exit_def, createSizeExitTheory.create_size_exit_ok_def,
        createSizeExitTheory.oversized_create_abort_def]
+QED
+
+Theorem word_neg_continuation_full:
+  expr_body_pre_mods mods cenv cx env (Builtin (expr_type e) Neg [e]) es /\
+  expr_body_pre_mods mods cenv cx env e es /\
+  is_numeric_type (expr_type e) /\ ~is_uint_type (expr_type e) /\
+  is_word_type (expr_type e) /\
+  0 < type_bits (expr_type e) /\ type_bits (expr_type e) <= 256 /\
+  compile_neg x (expr_type e) s1 = (op,sb) /\
+  (!z. x = Var z ==> not_fresh_at s1 z) /\
+  cs_extends sa s1 /\ sa.cs_next_var <= s1.cs_next_var /\
+  fn_has_code s1 sb func /\ local_ptrs_reserved cenv sa /\
+  (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
+  (!z sz. cenv.ce_return_pc = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
+  return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
+  (!tail. bind (eval_expr cx e) (read_result cx)
+     (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
+     (res,mid with gas_obs := tail)) /\
+  storage_trace_domain cx st0 mid.storage_trace /\
+  (!H. valid_horizon cx st0 H mid.storage_trace ==>
+     ?v. res = INL v /\ expr_post H ctx func cenv cx e es sa s1 s0 mid v x t /\
+       expr_store_bound cx (expr_type e) v x t /\
+       t.vs_current_bb = s1.cs_current_bb /\
+       t.vs_inst_idx = LENGTH s1.cs_current_insts /\ alloca_history func t /\
+       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+       s0.vs_alloca_next <= t.vs_alloca_next /\
+       ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t /\
+       ptr_val_ok cx (expr_type e) v x G1 tn1 t /\
+       ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\ ~t.vs_halted) ==>
+  ?v. res = INL v /\
+    gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
+      (\es. (unop_result cx (expr_type e) Neg [expr_type e] v es,es))
+      (mid,t,G1,tn1)
+      (\H res ee G tn t.
+        ?v. res = INL v /\
+          expr_post H ctx func cenv cx (Builtin (expr_type e) Neg [e]) es sa sb s0 ee v op t /\
+          expr_store_bound cx (expr_type (Builtin (expr_type e) Neg [e])) v op t /\
+          t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+          alloca_history func t /\
+          (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+          s0.vs_alloca_next <= t.vs_alloca_next /\
+          ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+          ptr_val_ok cx (expr_type (Builtin (expr_type e) Neg [e])) v op G tn t /\
+          (~is_word_type (expr_type (Builtin (expr_type e) Neg [e])) ==>
+             ptr_buf_ok cenv (Builtin (expr_type e) Neg [e]) op G t) /\
+          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+      (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
+        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
+Proof
+  ACCEPT_TAC (SIMP_RULE bool_ss [] (Q.SPEC `F` word_neg_continuation_kept))
 QED
 
 Theorem word_neg_sim_full:
@@ -818,23 +891,32 @@ Resume word_neg_sim_full[bind]:
       irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
       first_assum (irule_at Any) >> simp[exprSimDefsTheory.expr_exit_def] >>
       rpt strip_tac >> Cases_on `res` >> gvs[exprSimDefsTheory.expr_exit_def]) >>
-  rpt gen_tac >> strip_tac >> disj1_tac >> BETA_TAC >>
+  qx_genl_tac [`marks`, `res`, `mid`, `G1`, `tn1`, `t`] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
+    fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+  qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> _`
+    (qspec_then `storage_trace_horizon mid.storage_trace`
+      (drule_then (mp_tac o BETA_RULE))) >>
+  simp[NoAsms, Abbr `childQ`] >>
+  disch_then (strip_assume_tac o cj 1) >>
+  disj1_tac >> BETA_TAC >>
   `post_value_type cenv (Builtin (expr_type e) Neg [e]) =
      expr_type (Builtin (expr_type e) Neg [e])` by
     (irule loweringPostsTheory.post_value_type_word >> simp[vyperASTTheory.expr_type_def]) >>
   qpat_assum `post_value_type _ (Builtin _ Neg [_]) = _` (rewrite_tac o single) >>
   qunabbrev_tac `childR` >>
-  irule word_neg_continuation_full >>
-  simp[Abbr `childQ`, NoAsms] >> asm_rewrite_tac[] >>
+  irule (SIMP_RULE bool_ss [] (Q.SPEC `T` word_neg_continuation_kept)) >>
+  simp[NoAsms] >> asm_rewrite_tac[] >>
   rpt conj_tac
-  >- (qexists_tac `marks` >> first_assum ACCEPT_TAC)
+  >- (qexists_tac `marks` >> simp[])
   >- (qpat_x_assum `is_numeric_type (expr_type e)` mp_tac >>
       simp[is_numeric_type_def, is_uint_type_def])
   >- (qexistsl_tac [`s1`, `x`] >> simp[] >> rpt strip_tac >>
       qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
         (qspec_then `H` mp_tac) >>
-      simp[loweringPostsTheory.post_value_type_word] >> metis_tac[]) >>
-  qexistsl_tac [`env`, `mods`] >> simp[]
+      simp[loweringPostsTheory.post_value_type_word] >> metis_tac[])
+  >- (qexistsl_tac [`env`, `mods`] >> simp[])
 QED
 
 Finalise word_neg_sim_full

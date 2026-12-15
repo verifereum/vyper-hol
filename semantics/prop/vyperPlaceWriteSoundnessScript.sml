@@ -160,8 +160,7 @@ Proof
   metis_tac[write_storage_slot_no_type_error_from_value_has_type]
 QED
 
-(* Both successful replacement and an unobservable stale-slot write retain
-   the root's static metadata. Only its value and pop history may change. *)
+(* A successful replacement preserves the root metadata. *)
 Theorem replace_memory_entry_metadata:
   replace_memory_entry entry path v = INL entry' ==>
   entry'.type = entry.type /\ entry'.assignable = entry.assignable
@@ -171,11 +170,10 @@ QED
 
 Theorem replace_memory_entry_record:
   replace_memory_entry entry path v = INL entry' ==>
-  ?w ps. entry' = entry with <|value := w; popped := ps|>
+  ?w. entry' = entry with value := w
 Proof
-  strip_tac >> qexistsl_tac [`entry'.value`,`entry'.popped`] >>
-  drule replace_memory_entry_metadata >>
-  simp[scope_entry_component_equality]
+  rw[replace_memory_entry_def, AllCaseEqs()] >> gvs[] >>
+  qexists_tac `new` >> simp[]
 QED
 
 Theorem replace_memory_entry_no_type_error:

@@ -87,10 +87,18 @@ Theorem for_array_prepared_expr_cut_frag_full:
                             (if for_rereads_length cx loop_body then
                                OPTION_MAP (λa. (a,LENGTH vs)) (storage_dynarray_source rv)
                              else NONE) vs)))
-       (em,u,G,tn) (for_array_loop_post (DF,lo,d,ctx,func) cenv cx lctx (es,sa,s0,G0,tn0) sb)
-       (for_array_loop_exit ctx cx RetQ)) ==>
+       (em,u,G,tn)
+       (\H res ee G' tn' t.
+         for_array_loop_post (DF,lo,d,ctx,func) cenv cx lctx (es,sa,s0,G0,tn0) sb
+           H res ee G' tn' t /\
+         ctor_immutable_kept lo (bodyPtrDefs$stmts_accesses cenv.ce_modules
+           [For id typ (Array e) n loop_body]) cenv cx s0 tn0 t tn')
+       (\H res ee gt r. for_array_loop_exit ctx cx RetQ H res ee gt r /\
+         (!ir t. r = IntRet ir t ==>
+           ctor_immutable_kept lo (bodyPtrDefs$stmts_accesses cenv.ce_modules
+             [For id typ (Array e) n loop_body]) cenv cx s0 tn0 t (SND gt)))) ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
-    (stmt_env cenv lctx ret_ty (For id typ (Array e) n loop_body))
+    (bodyPtrDefs$stmts_accesses cenv.ce_modules [For id typ (Array e) n loop_body]) (stmt_env cenv lctx ret_ty (For id typ (Array e) n loop_body))
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n loop_body)))
     (eval_stmt cx (For id typ (Array e) n loop_body)) es
 Proof
@@ -107,6 +115,7 @@ Proof
           comp_bind_def,comp_ignore_bind_def,comp_return_def] >> pairarg_tac >> simp[]) >>
   drule_then assume_tac contract_inv_alloca_locals >>
   drule_then strip_assume_tac type_stmt_for_projection >>
+  `expr_writes_ok (\_. F) e` by fs[vyperTypeSystemTheory.well_typed_iterator_def] >>
   `?bd. expr_type e = ArrayT typ bd /\ bound_length bd = n` by
     (drule_then strip_assume_tac type_stmt_for_array_bound >> simp[]) >>
   `?tyv. evaluate_type (get_tenv cx) typ = SOME tyv` by
@@ -126,19 +135,28 @@ Proof
      drule_then ACCEPT_TAC expr_body_pre_mods_value_admissible) >>
   `gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cenv.ce_modules cx st0 (eval_stmt cx (For id typ (Array e) n loop_body)) (es,s0,G0,tn0)
-     (for_array_loop_post (DF,lo,d,ctx,func) cenv cx lctx (es,sa,s0,G0,tn0) sb)
-     (for_array_loop_exit ctx cx RetQ)` suffices_by
+     (\H res ee G' tn' t.
+        for_array_loop_post (DF,lo,d,ctx,func) cenv cx lctx (es,sa,s0,G0,tn0) sb
+          H res ee G' tn' t /\
+        ctor_immutable_kept lo (bodyPtrDefs$stmts_accesses cenv.ce_modules
+          [For id typ (Array e) n loop_body]) cenv cx s0 tn0 t tn')
+     (\H res ee gt r. for_array_loop_exit ctx cx RetQ H res ee gt r /\
+        (!ir t. r = IntRet ir t ==>
+          ctor_immutable_kept lo (bodyPtrDefs$stmts_accesses cenv.ce_modules
+            [For id typ (Array e) n loop_body]) cenv cx s0 tn0 t (SND gt)))` suffices_by
     (strip_tac >> irule gas_outcome_full_mods_post_mono >> goal_assum (drule_at Any) >>
-     BETA_TAC >> conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC for_array_loop_post_witness) >>
-     rewrite_tac[for_array_loop_exit_def] >> rpt gen_tac >> disch_tac >>
-     first_assum ACCEPT_TAC) >>
+     BETA_TAC >> conj_tac >-
+       (rpt gen_tac >> strip_tac >> drule_then (qx_choose_then `cenv''` strip_assume_tac)
+          for_array_loop_post_witness >> qexists `cenv''` >> asm_rewrite_tac[]) >>
+     rewrite_tac[for_array_loop_exit_def] >> BETA_TAC >>
+     rpt gen_tac >> strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   irule for_array_expr_finish_mods >>
-  qexistsl [`cenv`,`d`,`lctx`,`sa`,`se`,`tyv`,`vv`] >>
+  qexistsl [`d`,`lctx`,`sa`,`se`,`tyv`,`vv`] >>
   conj_tac >- suspend "normal" >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   irule gas_outcome_full_mods_post_source >>
-  drule_all (Q.INST [`sb` |-> `se`,`PG` |-> `PG`] for_array_expr_prefix_full) >>
+  drule_all (Q.INST [`sb` |-> `se`,`PG` |-> `PG`] for_array_expr_prefix_full_root) >>
   disch_then (irule_at Any) >> simp[for_array_expr_endpoint_def] >>
   rpt gen_tac >> strip_tac >> qexists_tac `tv` >> simp[]
 QED

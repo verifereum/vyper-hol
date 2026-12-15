@@ -12,7 +12,7 @@ Ancestors
   bodyRawLocalBytesLayoutMods placeMemoryTypedBase exprSimProps loweringPosts
   vyperTypeABI alist list pair rich_list stateRelProj venomState venomExecSemantics
   words exprLoweringProps valueEncoding valueEncodingDefs vyperLookup
-  loweringStateRelDefs stmtPoppedKeys
+  loweringStateRelDefs vyperEvalScopesProgress vyperPlaceInvariants
 
 Theorem pop_target_source_facts_mods:
   expr_body_pre_mods mods cenv cx env (Pop ann bt) s /\
@@ -118,12 +118,9 @@ Theorem pop_memory_live_suffix_post_mods:
   MAP FDOM es.scopes = MAP FDOM mid.scopes /\
   MAP FDOM mid.scopes = MAP FDOM scopes' /\
   sa.cs_next_var <= sm.cs_next_var /\ sa.cs_next_id <= sm.cs_next_id /\
-  popped_keys_indexed mid.scopes /\
+  scopes_progress mid.scopes scopes' /\
   lookup_scopes id mid.scopes = SOME entry /\
-  lookup_scopes id scopes' =
-    SOME (entry with <|value := updated;
-            popped := (path ++ [ValueSubscript (IntV &(LENGTH vs - 1))], LAST vs)
-                      :: entry.popped|>) /\
+  lookup_scopes id scopes' = SOME (entry with value := updated) /\
   (!j. j <> id ==> lookup_scopes j scopes' = lookup_scopes j mid.scopes) /\
   FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\ lookup_var p s = SOME b /\
   local_region cenv mid.scopes s id (w2n b) sz /\ k + 32 <= sz /\
@@ -148,13 +145,13 @@ Theorem pop_memory_live_suffix_post_mods:
   post_value_type cenv e = expr_type e /\
   eval_operand op u = SOME w /\
   w2n w = w2n b + k + 32 + (LENGTH vs - 1) * type_memory_size etv /\
-  local_place_at cenv cx id (k + 32 + (LENGTH vs - 1) * type_memory_size etv)
-    etv result /\
-  result = PlaceR (MemoryPlace id (path ++ [ValueSubscript (IntV &(LENGTH vs - 1))])) ==>
+  result = Value (LAST vs) ==>
   vv_post H ctx func cenv cx e es sa sb s0 (mid with scopes := scopes') result
+    (LocatedValue (expr_type e) (mk_ptr op LocMemory)) (u with vs_inst_idx := idx) /\
+  vv_detached_local cenv cx (expr_type e) (mid with scopes := scopes') (LAST vs)
     (LocatedValue (expr_type e) (mk_ptr op LocMemory)) (u with vs_inst_idx := idx)
 Proof
-  pure_rewrite_tac[vv_post_inst_idx] >> strip_tac >>
+  pure_rewrite_tac[vv_post_inst_idx, vv_detached_local_inst_idx] >> strip_tac >>
   `local_ptrs_rel func cenv mid.scopes s` by
     metis_tac[stmt_state_rel_local_ptrs_alloca] >>
   `u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next` by
@@ -169,23 +166,15 @@ Proof
     (drule_all pop_path_stmt_state_rel >> simp[]) >>
   `dynarray_len_at cenv id k` by
     (irule mem_path_dynarray_len_at_mods >> metis_tac[]) >>
+  `lookup_scopes id scopes' <> SOME entry` by
+    (drule_all vyperPlaceInvariantsTheory.pop_readable_paths_proper_subset >>
+     CCONTR_TAC >> gvs[scope_entry_component_equality, pred_setTheory.PSUBSET_IRREFL]) >>
   `wb_frame cenv mid (mid with scopes := scopes') sm s u` by
     (qspecl_then [`func`, `cenv`, `mid`, `mid with scopes := scopes'`, `s`, `u`,
                   `id`, `w2n b`, `sz`, `k`, `n2w (LENGTH vs - 1)`, `sm`, `entry`,
-                  `updated`,
-                  `(path ++ [ValueSubscript (IntV &(LENGTH vs - 1))], LAST vs)`,
                   `path`, `ArrayV (DynArrayV vs)`, `etv`, `n`]
        mp_tac pop_path_wb_frame >>
-     impl_tac
-     >- (fs[] >> rpt conj_tac
-         >~ [`snapshot_in`]
-         >- (`k + w2n b = w2n b + k` by decide_tac >>
-             pop_assum (fn th => rewrite_tac[th]) >>
-             irule pop_path_snapshot_in >> simp[] >> metis_tac[])
-         >~ [`EVERY`]
-         >- metis_tac[exprSimSourceTheory.popped_keys_indexed_lookup_dead] >>
-         metis_tac[]) >>
-     simp[]) >>
+     simp[] >> metis_tac[]) >>
   `wb_frame cenv es (mid with scopes := scopes') sa s0 u` by
     (drule_all wb_frame_trans >> simp[]) >>
   `local_region cenv scopes' u id (w2n b) sz` by
@@ -193,16 +182,19 @@ Proof
   `storage_well_formed_on cx (mid with scopes := scopes') (FST H)` by
     fs[vyperStorageFootprintTheory.storage_well_formed_on_def,
        vyperStorageBackendTheory.get_storage_scopes] >>
-  irule pop_path_vv_post >>
+  conj_tac
+  >- (irule pop_path_vv_post >>
+      qpat_assum `mem_path_offset _ _ = _` (irule_at Any) >>
+      qpat_assum `evaluate_subscripts _ _ _ = _` (irule_at Any) >>
+      qpat_assum `val_in_memory entry.type _ _ s.vs_memory` (irule_at Any) >>
+      simp[] >>
+      qpat_assum `local_region _ scopes' u _ _ _` (irule_at Any) >> simp[]) >>
+  irule detached_local_pop >>
   qpat_assum `mem_path_offset _ _ = _` (irule_at Any) >>
   qpat_assum `evaluate_subscripts _ _ _ = _` (irule_at Any) >>
   qpat_assum `val_in_memory entry.type _ _ s.vs_memory` (irule_at Any) >>
-  simp[] >>
-  qpat_assum `local_region _ scopes' u _ _ _` (irule_at Any) >>
-  simp[] >>
-  `k + (type_memory_size etv * (LENGTH vs - 1) + 32) =
-   k + 32 + (LENGTH vs - 1) * type_memory_size etv` by simp[] >>
-  pop_assum SUBST1_TAC >> fs[]
+  qexistsl_tac [`w`,`updated`,`sz`,`id`,`entry with value := updated`] >>
+  simp[] >> decide_tac
 QED
 
 Theorem pop_target_entry_compile_type_mods:

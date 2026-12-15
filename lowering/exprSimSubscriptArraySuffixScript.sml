@@ -196,6 +196,26 @@ Proof
      `vv_place_ptr cenv cx ee q r (LocatedValue ann p)` by
        fs[loweringPostsTheory.vv_post_def] >>
      drule_all array_element_place_ptr >> strip_tac >>
+     `p.ptr_location = LocCode ==>
+      immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT et bd) r w ee q \/
+      child = Value v` by
+       (strip_tac >>
+        Cases_on `r = Value (ArrayV av)`
+        >- gvs[select_result_def, evaluate_subscripts_def, bind_def, lift_sum_def,
+               lift_option_type_def, return_def] >>
+        disj1_tac >>
+        `immutable_holds cenv cx (ArrayT et bd) r w ee q` by
+          gvs[loweringPostsTheory.vv_post_def, loweringPostsTheory.vv_holds_def,
+              vyperASTTheory.expr_type_def] >>
+        qpat_x_assum `immutable_holds cenv _ _ _ _ _ _`
+          (qx_choosel_then [`src`, `name`, `off`, `itv`, `iv`, `k`, `tvt`, `a`]
+             (map_every assume_tac o CONJUNCTS) o
+           REWRITE_RULE [loweringPostsTheory.immutable_holds_def]) >>
+        `loweringPosts$sub_layout itv iv k tvt a` by
+          (qpat_x_assum `loweringPosts$sub_layout _ _ _ _ _ \/ _` strip_assume_tac >>
+           gvs[read_result_def, return_def]) >>
+        PURE_REWRITE_TAC [loweringPostsTheory.immutable_holds_def] >>
+        qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `k`, `tvt`, `a`] >> simp[]) >>
      drule_all vv_post_array_element >> simp[]) >>
   irule select_result_counted_summary >> simp[] >>
   qexists_tac `OK q` >> simp[] >>

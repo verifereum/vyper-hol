@@ -25,24 +25,15 @@
  *   fields_in_memory_field, fields_val_wf_field, struct_field_offset_le,
  *   struct_field_offset_slots_eq — a field of a laid out struct
  *   read_storage_slot_field      — a field of a struct read from storage
- *   popped_at_field, select_attr_read — the source's selection
- *   popped_keys_indexed_not_at_field — popped_at_field never holds where
- *                                  expr_sim_inv does
+ *   select_attr_read          — the source's selection
  *   slot_count_of_memory_size    — a type's slots are its memory size
  *                                  rounded up to words
  *   decode_value_n2w, decode_struct_field,
- *   evaluate_subscripts_snoc_attr, evaluate_subscripts_append_err,
- *   read_popped_snoc_attr, read_memory_path_snoc_attr — steps of the
- *                                  field reads, exported for reuse
+ *   evaluate_subscripts_snoc_attr — the live field read
  *
  * Helpers: fields_layout_zip, read_slots_n2w, select_attr_read_immutable,
  *   alookup_zip_field, tuple_take_memory_bytes,
  *   type_step_offset_mem, fields_layout_alookup, mem_step_offset_type
- *
- * select_attr_read leaves out a local's place that memory no longer holds
- * and whose popped history has a snapshot at the field itself
- * (popped_at_field): read_popped may read the snapshot there, not the field
- * of the struct read at the place.
  *)
 
 Theory exprSimAttributeFields
@@ -450,76 +441,6 @@ Proof
   gvs[AllCaseEqs()] >> res_tac >> simp[]
 QED
 
-Theorem read_popped_snoc_attr:
-  !hist tv path vals id fv.
-    read_popped tv path hist = SOME (StructV vals) /\
-    ALOOKUP vals id = SOME fv /\
-    (!v'. ~MEM (path ++ [AttrSubscript id], v') hist) ==>
-    read_popped tv (path ++ [AttrSubscript id]) hist = SOME fv
-Proof
-  Induct >> simp[read_popped_def] >> PairCases >> rpt gen_tac >>
-  simp[read_popped_def] >> strip_tac >>
-  Cases_on `IS_PREFIX path h0` >> gvs[]
-  >- (`IS_PREFIX (path ++ [AttrSubscript id]) h0` by
-        metis_tac[IS_PREFIX_TRANS, IS_PREFIX_APPEND3] >>
-      `LENGTH h0 <= LENGTH path` by metis_tac[IS_PREFIX_LENGTH] >>
-      simp[DROP_APPEND1] >>
-      Cases_on `subscripts_type tv h0` >> gvs[] >>
-      rename1 `evaluate_subscripts ptv h1 (DROP _ path)` >>
-      Cases_on `evaluate_subscripts ptv h1 (DROP (LENGTH h0) path)` >> gvs[]
-      >- (drule_all evaluate_subscripts_snoc_attr >> simp[]) >>
-      drule evaluate_subscripts_append_err >> simp[]) >>
-  `~IS_PREFIX (path ++ [AttrSubscript id]) h0` by
-    (strip_tac >> gvs[GSYM SNOC_APPEND, isPREFIX_SNOC_EQ] >> metis_tac[]) >>
-  simp[]
-QED
-
-Theorem read_memory_path_snoc_attr:
-  !entry path vals id fv.
-    read_memory_path entry path = INL (StructV vals) /\
-    ALOOKUP vals id = SOME fv /\
-    (!err v'. evaluate_subscripts entry.type entry.value path = INR err ==>
-              ~MEM (path ++ [AttrSubscript id], v') entry.popped) ==>
-    read_memory_path entry (path ++ [AttrSubscript id]) = INL fv
-Proof
-  rpt gen_tac >> simp[read_memory_path_def] >>
-  Cases_on `evaluate_subscripts entry.type entry.value path` >> simp[] >>
-  strip_tac >> gvs[]
-  >- (drule_all evaluate_subscripts_snoc_attr >> simp[]) >>
-  gvs[AllCaseEqs()] >>
-  drule evaluate_subscripts_append_err >> simp[] >> strip_tac >>
-  drule_all read_popped_snoc_attr >> simp[]
-QED
-
-(* The base's result is a local's place that memory no longer holds, so
-   read_memory_path reads the field from the popped history, and that
-   history has a snapshot exactly at the field: read_popped may read the
-   snapshot there. *)
-Definition popped_at_field_def:
-  popped_at_field (PlaceR (MemoryPlace x path)) id (es:evaluation_state) =
-    (?entry err v'. lookup_scopes x es.scopes = SOME entry /\
-                    evaluate_subscripts entry.type entry.value path = INR err /\
-                    MEM (path ++ [AttrSubscript id], v') entry.popped) /\
-  popped_at_field _ _ _ = F
-End
-
-(* Under popped_keys_indexed (an expr_sim_inv clause) no popped key is a
-   field: every key ends in an array index. *)
-Theorem popped_keys_indexed_not_at_field:
-  !tv id es. popped_keys_indexed es.scopes ==> ~popped_at_field tv id es
-Proof
-  rpt gen_tac >> strip_tac >> Cases_on `tv` >> simp[popped_at_field_def] >>
-  rename1 `PlaceR pl` >> Cases_on `pl` >> simp[popped_at_field_def] >>
-  rpt strip_tac >>
-  drule vyperLookupTheory.lookup_scopes_find_containing_scope >> strip_tac >>
-  drule vyperLookupTheory.find_containing_scope_structure >> strip_tac >>
-  gvs[popped_keys_indexed_def] >>
-  qpat_x_assum `!id entry. FLOOKUP env id = _ ==> _` drule >> strip_tac >>
-  qpat_x_assum `EVERY (\k. ?p i etv n. _) (MAP FST _)`
-    (mp_tac o SIMP_RULE (srw_ss()) [EVERY_MEM, MEM_MAP, PULL_EXISTS]) >>
-  disch_then drule >> simp[GSYM SNOC_APPEND, SNOC_11]
-QED
-
 (* select_attr_read for an immutable's place. *)
 Theorem select_attr_read_immutable[local]:
   !cx ty src x path id es vals res es1.
@@ -561,7 +482,6 @@ Theorem select_attr_read:
   !cx ty tv id es vals res es1.
     read_result cx tv es = (INL (StructV vals), es) /\
     select_result cx ty tv (AttrSubscript id) es = (res, es1) /\
-    ~popped_at_field tv id es /\
     (!m. res <> INR (Error (TypeError m))) ==>
     es1 = es /\
     ?tv' fv. res = INL tv' /\ ALOOKUP vals id = SOME fv /\
@@ -593,16 +513,16 @@ Proof
   >- (simp[read_result_def, read_place_def, select_result_def,
            extend_place_def, place_type_value_def, get_scopes_def,
            extend_memory_place_def, bind_def, ignore_bind_def, return_def,
-           lift_option_type_def, lift_sum_def, popped_at_field_def] >>
+           lift_option_type_def, lift_sum_def] >>
       Cases_on `lookup_scopes x es.scopes` >> simp[raise_def] >>
       rename1 `lookup_scopes x es.scopes = SOME entry` >>
-      Cases_on `read_memory_path entry path` >> simp[raise_def, return_def] >>
+      Cases_on `evaluate_subscripts entry.type entry.value path` >> simp[raise_def, return_def] >>
       Cases_on `subscripts_type entry.type path` >>
       simp[raise_def, return_def] >>
       Cases_on `ALOOKUP vals id` >>
       simp[evaluate_subscripts_def, raise_def, return_def] >>
       rpt strip_tac >> gvs[evaluate_subscripts_def, return_def, raise_def] >>
-      drule_all read_memory_path_snoc_attr >>
+      drule_all evaluate_subscripts_snoc_attr >>
       simp[read_result_def, read_place_def, get_scopes_def, bind_def,
            return_def, lift_option_type_def, lift_sum_def]) >>
   rename1 `ImmutablePlace src x path` >> strip_tac >>

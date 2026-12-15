@@ -1045,7 +1045,7 @@ Proof
   `b < dimword (:256)` by decide_tac >>
   `locals_kept ce es es' s0 r` by
     (qpat_x_assum `locals_kept ce es es' t r` mp_tac >>
-     rewrite_tac[locals_kept_def, popped_kept_def] >>
+     rewrite_tac[locals_kept_def] >>
      qpat_assum `!name a n. local_region _ _ t _ _ _ <=> _`
        (fn th => rewrite_tac[th]) >>
      qpat_assum `t.vs_memory = _` (fn th => rewrite_tac[th])) >>

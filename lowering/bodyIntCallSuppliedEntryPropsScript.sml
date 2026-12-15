@@ -30,6 +30,7 @@ Theorem supplied_entry_buffer[local]:
     not_fresh_at sb q /\
     (!x b sz. local_region ce es.scopes t x b sz ==> w2n w + n <= b \/ b + sz <= w2n w) /\
     wb_frame ce es es sa s t /\ ghost_kept_at lo ce es sa G tn s Ga tna /\
+    ctor_immutable_kept lo [] ce cx s tn t tna /\
     alloca_history func t /\ sa.cs_next_var <= sb.cs_next_var /\ s.vs_alloca_next <= t.vs_alloca_next /\
     (!x b sz. local_region ce es.scopes s x b sz <=> local_region ce es.scopes t x b sz) /\
     return_buf_frame d ce sb t /\ ~t.vs_halted /\
@@ -78,6 +79,10 @@ Proof
        (qspecl_then [`sa.cs_next_id`,`w2n w`,`n`] mp_tac o REWRITE_RULE [allocas_from_def]) >>
      disch_then irule >> first_assum ACCEPT_TAC) >>
   `op_taint tna (Var q) = {}` by fs[ptr_covers_def] >>
+  `ctor_immutable_kept lo [] ce cx s tn t tna` by
+    (rw[ctor_immutable_kept_def] >>
+     qpat_assum `!i. i IN tna.t_mem <=> _` (qspec_then `i` mp_tac) >>
+     strip_tac >> fs[] >> decide_tac) >>
   qexistsl_tac [`q`,`w`,`t`,`Ga`,`tna`] >>
   simp[wordsTheory.n2w_w2n] >>
   conj_tac
@@ -116,6 +121,7 @@ Theorem supplied_entry_cut:
        not_fresh_at sb q /\
        (!x lb sz. local_region ce es.scopes t x lb sz ==> b+k <= lb \/ lb+sz <= b)) /\
     wb_frame ce es es sa s t /\ ghost_kept_at lo ce es sa G tn s Ga tna /\
+    ctor_immutable_kept lo [] ce cx s tn t tna /\
     alloca_history func t /\ sa.cs_next_id <= sb.cs_next_id /\ sa.cs_next_var <= sb.cs_next_var /\
     s.vs_alloca_next <= t.vs_alloca_next /\
     (!x b sz. local_region ce es.scopes s x b sz <=> local_region ce es.scopes t x b sz) /\
@@ -131,6 +137,7 @@ Proof
       `sb = sa` by simp[] >>
       qexistsl_tac [`s`,`G`,`tn`,`NONE`] >>
       simp[exprSimWordArgsTheory.wb_frame_refl, ghost_kept_at_refl,
+           ctor_immutable_kept_def,
            cj 1 fragGasOriginPtrTheory.gas_origin_ptr_path_rules]) >>
   `?rb. compile_alloc_buffer n sa = (rb,sb)` by
     (qpat_assum `0 < nr \/ 0 < rbs ==> _` (drule_then ACCEPT_TAC)) >>

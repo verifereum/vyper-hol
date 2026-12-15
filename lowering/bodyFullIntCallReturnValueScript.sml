@@ -164,7 +164,7 @@ Theorem intcall_return_register_value_certificate:
  intcall_entry_full_mods (DF,lo,d) H mods src callee_tops ctx func cenv cx tenv name es sa sm vv
    s0 es0 G0 tn0 (mut,nr,args,ret,ss,rr) prev penv rtv es1 t G tn /\
  cenv.ce_func_info (nsid_to_string (src,name)) = (rc,rbs,pvs) /\ 0 < rc /\
- intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv rc NONE
+ intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv rc (bodyPtrDefs$stmts_accesses mods ss) NONE
    sa.cs_next_id sm.cs_next_id t tn (INL v) ee (Gc,tc) (IntRet ir cs) /\
  safe_cast rtv v = SOME v /\
  FLOOKUP t.vs_allocas sa.cs_next_id = SOME (off,rbuf.buf_size) /\
