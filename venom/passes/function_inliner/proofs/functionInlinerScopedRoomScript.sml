@@ -343,6 +343,19 @@ Proof
   drule_all inl_scoped_headroom_boundary >> simp[]
 QED
 
+Theorem inl_fit_history_close_restore:
+  inl_fit_history vs C C' lo D site opening fs suspended stk U sites saved /\
+  a.ia_fn = opening.ia_fn /\ a.ia_entry = opening.ia_entry /\
+  a.ia_state.vs_params = opening.ia_state.vs_params /\
+  a.ia_state.vs_fmp = opening.ia_state.vs_fmp /\
+  DRESTRICT sites' {id | MEM (FST id) (MAP (\u. u.of_owner) U)} =
+    DRESTRICT sites {id | MEM (FST id) (MAP (\u. u.of_owner) U)} ==>
+  inl_fit_history vs C C' lo D site a fs suspended stk U sites' saved
+Proof
+  strip_tac >> irule inl_fit_history_advance >>
+  qexistsl_tac [`opening`, `saved`, `sites`] >> simp[finite_mapTheory.SUBMAP_REFL]
+QED
+
 Theorem inl_reach_aligned_scoped_headroom:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ wf_function s.rc_fn /\
   inl_site_boundary vs C C' lo D site
@@ -371,6 +384,45 @@ Definition inl_scoped_checked_reachable_def:
       vs C stk PG G tn fn i s
 End
 
+Triviality inl_scoped_while_strengthen:
+  !Q vs C stk PG G tn fn inst s.
+    frame_reachable_while Q vs C stk PG G tn fn inst s ==>
+    (!stk PG G tn fn inst s.
+       frame_reachable vs C stk PG G tn fn inst s /\ Q G tn fn inst s ==>
+       R G tn fn inst s) ==>
+    frame_reachable_while R vs C stk PG G tn fn inst s
+Proof
+  ho_match_mp_tac frame_reachable_while_strongind >>
+  rpt conj_tac >> rpt gen_tac >> rpt strip_tac
+  >- (irule frame_reachable_while_entry >> metis_tac[])
+  >- (irule frame_reachable_while_next >> simp[] >>
+      metis_tac[frame_reachable_while_unrestricted])
+  >- (irule frame_reachable_while_block >> simp[] >>
+      metis_tac[frame_reachable_while_unrestricted])
+  >- (irule frame_reachable_while_call >> simp[] >>
+      metis_tac[frame_reachable_while_unrestricted]) >>
+  irule frame_reachable_while_ret >> simp[] >>
+  metis_tac[frame_reachable_while_unrestricted]
+QED
+
+Theorem inl_scoped_checked_ordinary_access:
+  (!stk PG G tn fn i s.
+     frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+       vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s ==>
+     ptr_state_ok lo G tn fn i s) /\
+  inliner_uncut_rfp_checked lo C vs /\
+  inl_scoped_checked_reachable pending vs C stk PG G tn fn i s /\
+  ~cut_safe_decode_stop G tn fn s /\ ~rfp_cut_safe_at fn s ==>
+  access_ok lo G (fn with fn_blocks := []) i s /\ taint_ok fn tn i s
+Proof
+  simp[inl_scoped_checked_reachable_def, inliner_uncut_rfp_checked_def, ptr_state_ok_def] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+     vs C stk PG G tn fn i s` by
+    (drule inl_scoped_while_strengthen >> disch_then irule >> simp[]) >>
+  metis_tac[]
+QED
+
 Theorem inl_scoped_checked_prefix:
   !path q qc.
     joint_segment C q path qc /\
@@ -398,27 +450,6 @@ Proof
     inl_scoped_headroom_at (pending fn s) C fn i s /\ ~cut_safe_decode_stop G tn fn s`]
     joint_transition_frame_reachable_while)) >>
   Cases_on `q` >> Cases_on `edge1` >> fs[inl_scoped_checked_reachable_def]
-QED
-
-Triviality inl_scoped_while_strengthen:
-  !Q vs C stk PG G tn fn inst s.
-    frame_reachable_while Q vs C stk PG G tn fn inst s ==>
-    (!stk PG G tn fn inst s.
-       frame_reachable vs C stk PG G tn fn inst s /\ Q G tn fn inst s ==>
-       R G tn fn inst s) ==>
-    frame_reachable_while R vs C stk PG G tn fn inst s
-Proof
-  ho_match_mp_tac frame_reachable_while_strongind >>
-  rpt conj_tac >> rpt gen_tac >> rpt strip_tac
-  >- (irule frame_reachable_while_entry >> metis_tac[])
-  >- (irule frame_reachable_while_next >> simp[] >>
-      metis_tac[frame_reachable_while_unrestricted])
-  >- (irule frame_reachable_while_block >> simp[] >>
-      metis_tac[frame_reachable_while_unrestricted])
-  >- (irule frame_reachable_while_call >> simp[] >>
-      metis_tac[frame_reachable_while_unrestricted]) >>
-  irule frame_reachable_while_ret >> simp[] >>
-  metis_tac[frame_reachable_while_unrestricted]
 QED
 
 Theorem inl_scoped_checked_reachable_from_fits:
