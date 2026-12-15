@@ -387,10 +387,12 @@ Proof
   >- (match_mp_tac pending_frame_bind_guarded >> conj_tac
       >- (rewrite_tac[state_rel_frame_result] >> metis_tac[]) >>
       rpt strip_tac >> BETA_TAC >>
-      match_mp_tac pending_frame_bind >> conj_tac
-      >- (irule pending_frame_switch >> conj_tac >>
-          rewrite_tac[state_rel_frame_result] >> metis_tac[]) >>
-      simp[pending_frame_expression_reads])
+      irule pending_frame_switch >> conj_tac >>
+      (match_mp_tac pending_frame_bind >> conj_tac
+       >- (rewrite_tac[state_rel_frame_result] >> metis_tac[]) >>
+       gen_tac >> BETA_TAC >> IF_CASES_TAC >>
+       simp[pending_frame_bind, pending_frame_reads, pending_frame_primitives,
+            pending_frame_expression_reads]))
   >- (simp_tac bool_ss [LET_THM] >>
       match_mp_tac pending_frame_bind >> conj_tac
       >- (rewrite_tac[state_rel_frame_result] >> metis_tac[]) >>

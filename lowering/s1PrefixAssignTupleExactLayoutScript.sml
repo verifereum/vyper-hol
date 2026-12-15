@@ -11,7 +11,7 @@ Ancestors
   vyperStorageTrace vyperStorageFootprint vyperState vyperInterpreter
   bodyTupleExactStoreCursor list bodySim supportedStmtTraverse
 
-Theorem tuple_assign_exact_with_borrowed_frame_prefix:
+Theorem tuple_assign_exact_owned_rhs_prefix:
   !cx gs e DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' tv t s'3' v t'.
        eval_expr cx e s'' = (INL tv,t) /\ read_result cx tv s'3' = (INL v,t') ==>
@@ -37,6 +37,7 @@ Theorem tuple_assign_exact_with_borrowed_frame_prefix:
     call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
     frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
+    well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e) /\
     lowered_value_type cenv e = expr_type e /\
     ~(?ids. gs = MAP (BaseTarget o NameTarget) ids /\ ids <> [] /\
             EVERY (\id. ?ty. FLOOKUP env.var_types id = SOME ty) ids) ==>
@@ -47,7 +48,11 @@ Theorem tuple_assign_exact_with_borrowed_frame_prefix:
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule tuple_targets_typing >> disch_then (qx_choose_then `tys` strip_assume_tac) >>
+  `well_typed_atarget env (TupleTarget gs) (expr_type e)` by fs[] >>
+  drule_all tuple_targets_exact_typing >>
+  disch_then (qx_choose_then `tys` (map_every assume_tac o CONJUNCTS)) >>
+  `LIST_REL (\g ty. well_typed_atarget env g ty) gs tys` by
+    (CONV_TAC (DEPTH_CONV ETA_CONV) >> first_assum ACCEPT_TAC) >>
   qpat_assum `body_inv _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [body_inv_split_def]) >>
   `cenv.ce_module = NONE /\ cenv.ce_modules = [(NONE,tops)]` by
@@ -110,7 +115,7 @@ Proof
   suspend "stores"
 QED
 
-Resume tuple_assign_exact_with_borrowed_frame_prefix[stores]:
+Resume tuple_assign_exact_owned_rhs_prefix[stores]:
   `?tvs vs u Gu tu.
      source_v = ArrayV (TupleV vs) /\
      evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
@@ -188,4 +193,4 @@ Resume tuple_assign_exact_with_borrowed_frame_prefix[stores]:
   simp[evaluate_storage_trace_frame]
 QED
 
-Finalise tuple_assign_exact_with_borrowed_frame_prefix
+Finalise tuple_assign_exact_owned_rhs_prefix

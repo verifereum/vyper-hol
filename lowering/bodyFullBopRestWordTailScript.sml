@@ -9,6 +9,7 @@ Theorem rest_word_membership_tail_const_full:
  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
  (!x. needleop = Var x \/ vv_operand vv = Var x ==> not_fresh_at sm x) /\
+ (!x. MEM (Var x) (vv_refs vv) ==> not_fresh_at sm x) /\
  is_word_type ety /\ expr_type e = ArrayT ety bd /\ post_value_type cenv e = ArrayT ety pbd /\
  (case bd of Fixed n => pbd = Fixed n | Dynamic cap => ?pcap. pbd = Dynamic pcap) /\
  (case bd of Fixed n => n | Dynamic cap => cap) < dimword (:256) /\

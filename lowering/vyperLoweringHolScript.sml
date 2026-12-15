@@ -67,6 +67,7 @@ Ancestors
   deployFrameReplay asmDataSuffixProps deployEntryLayout deployUnitProducers
   immutableLocationProps
   loweringShapeDefs
+  o2LoweringShape[qualified,ignore_grammar]
   loweringShapeProps
   runtimeUnitShapeMods ctorDeployShapeMods
   ctorShapeProps ctorUnitShape

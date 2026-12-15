@@ -136,7 +136,7 @@ End
    A constant's value is substituted with the constants before it. *)
 Definition module_consts_env_mods_def:
   module_consts_env_mods src [] acc = acc /\
-  module_consts_env_mods src (VariableDecl vis (Constant e) id ty slot :: rest)
+  module_consts_env_mods src (VariableDecl vis (Constant e _) id ty slot :: rest)
       acc =
     module_consts_env_mods src rest
       (acc ++ [((src,id),fold_const_expr (subst_consts_expr_mods acc e))]) /\

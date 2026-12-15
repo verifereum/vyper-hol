@@ -214,8 +214,7 @@ Proof
    lookup_scopes id (ei with gas_obs := gs).scopes = NONE` by simp[] >>
   `eval_stmts cx stmts
      ((ei with gas_obs := gs) with scopes :=
-       (FEMPTY |+ (id, <|assignable := F; type := tv; value := EL k vs;
-                         popped := []|>)) :: (ei with gas_obs := gs).scopes) =
+       (FEMPTY |+ (id, <|assignable := F; type := tv; value := EL k vs|>)) :: (ei with gas_obs := gs).scopes) =
      (r, es2)` by simp[] >>
   drule_at (Pat `eval_stmts`) array_body_scope_callback >>
   disch_then drule_all >> simp[] >> metis_tac[]
@@ -252,9 +251,12 @@ Proof
   gvs[Once evaluate_def, bind_def, ignore_bind_def, return_def,
       type_check_def, check_def, assert_def, lift_option_type_def,
       AllCaseEqs()]
-  >~ [`conditional_result _ _ _ = _`]
-  >- (qpat_assum `conditional_result _ _ _ = _`
-        (ACCEPT_TAC o MATCH_MP conditional_iterator_result_kind))
+  >~ [`switch_BoolV _ _ _ _ _ = _`]
+  >- (qpat_x_assum `switch_BoolV _ _ _ _ _ = _` mp_tac >>
+      simp[switch_BoolV_def, bind_def, return_def, raise_def,
+           COND_RATOR, AllCaseEqs()] >>
+      rpt strip_tac >> gvs[] >>
+      drule_then ACCEPT_TAC conditional_iterator_result_kind)
   >~ [`lookup_flag_mem cx ns mid es = (INL rv,ee)`]
   >- (Cases_on `ns` >>
       gvs[lookup_flag_mem_def, option_CASE_rator,

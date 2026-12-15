@@ -120,7 +120,6 @@ Proof
       fs[GSYM lift_sum_def, GSYM lift_option_type_def] >>
       imp_res_tac lift_sum_state >> imp_res_tac lift_option_type_state >>
       gvs[immutable_metadata_frame_refl] >>
-      pairarg_tac >> gvs[bind_def, ignore_bind_def, set_scopes_def, return_def] >>
       irule immutable_metadata_frame_eq >> simp[]) >>
   simp[pop_place_def, bind_def, ignore_bind_def, lift_option_type_def,
        lift_sum_def, vyperMiscTheory.option_CASE_rator,

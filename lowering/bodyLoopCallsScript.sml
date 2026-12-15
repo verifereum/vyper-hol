@@ -136,11 +136,19 @@ Proof
   drule lookup_function_External_cases >> strip_tac
   >- metis_tac[] >>
   Cases_on `decl` >> fs[is_public_getter_decl_def] >>
-  Cases_on `v` >> gvs[is_public_getter_decl_def, external_getter_tuple_def,
-                      getter_def, AllCaseEqs()] >>
-  gvs[stmt_loop_calls_ok_def] >>
-  qpat_x_assum `(\(args,ret,exp). _) (build_getter _ _ _ _) = _` mp_tac >>
-  pairarg_tac >> strip_tac >> gvs[stmt_loop_calls_ok_def]
+  Cases_on `v` >> gvs[is_public_getter_decl_def, external_getter_tuple_def]
+  >- (rename1 `variable_getter _ NONE fn ty vm = _` >>
+      Cases_on `is_ArrayT ty` >> gvs[variable_getter_def, stmt_loop_calls_ok_def] >>
+      qpat_x_assum `(\(gm,gn,as',ds,r,s). _) (getter _ _ _ _) = _` mp_tac >>
+      simp[getter_def] >>
+      Cases_on `build_getter (TopLevelName ty (NONE,fn)) (BaseT (UintT 256))
+                  (Type (ArrayT_type ty)) 0` >>
+      rename1 `build_getter _ _ _ _ = (_, rest)` >> Cases_on `rest` >>
+      Cases_on `vm` >> simp[AllCaseEqs(), stmt_loop_calls_ok_def] >>
+      rpt strip_tac >> gvs[stmt_loop_calls_ok_def]) >>
+  qpat_x_assum `getter _ _ _ _ = _` mp_tac >>
+  simp[getter_def] >> pairarg_tac >> strip_tac >>
+  gvs[stmt_loop_calls_ok_def]
 QED
 
 Theorem checked_deploy_body_loop_calls_ok:

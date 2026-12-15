@@ -226,6 +226,9 @@ Resume compile_rest_word_membership_full[after_array]:
          POP_ASSUM_LIST (K all_tac) >>
          Cases_on `needle` >> simp[ghost_kept_at_def,
            ptrDisciplineTheory.op_prov_def, ptrDisciplineTheory.op_taint_def] >> metis_tac[]) >>
+      `!z. MEM (Var z) (vv_refs vv) ==> not_fresh_at sm z` by
+        (drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >>
+         simp[listTheory.EVERY_MEM]) >>
       `?q Gt Tt. !H. valid_horizon cx st0 H mid'.storage_trace ==>
         gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
           (t',G1',tn1') [] (OK q,Gt,Tt) /\
@@ -325,6 +328,34 @@ Resume compile_rest_word_membership_full[after_array]:
               (fn th => CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [th]))) >>
             simp[ptrDisciplineTheory.allocas_below_fmp_def]) >>
          PURE_ASM_REWRITE_TAC [] >> first_assum ACCEPT_TAC) >>
+      `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e2)
+          cenv cx t tn1 q Tt` by
+        (`arrayQ H (INL x') mid' G1' tn1' t'` by metis_tac[] >>
+         qpat_assum `arrayQ H _ _ _ _ _` mp_tac >>
+         simp_tac bool_ss [Abbr `arrayQ`] >> strip_tac >>
+         `q.vs_memory = t'.vs_memory /\ Tt.t_mem = tn1'.t_mem` by
+           (qpat_assum `membership_loop_frame sm _ _ t' _ _ q`
+              (strip_assume_tac o REWRITE_RULE
+                [bodyPtrBopInLoopContractTheory.membership_loop_frame_def]) >>
+            qpat_assum `q = _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
+         qpat_x_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e2)
+           cenv cx t tn1 t' tn1'` mp_tac >>
+         simp[ctor_immutable_kept_def]) >>
+      `ctor_immutable_kept lo
+          (expr_accesses cenv.ce_modules (Builtin (BaseT BoolT) (Bop bop) [e1; e2]))
+          cenv cx s0 tn0 q Tt` by
+        (irule ctor_immutable_kept_accesses_mono >>
+         qexists_tac `expr_accesses cenv.ce_modules e1 ++ expr_accesses cenv.ce_modules e2` >>
+         reverse conj_tac
+         >- (irule ctor_immutable_kept_append >> qexistsl_tac [`t`, `tn1`] >> simp[]) >>
+         simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+              vyperSubscriptOverlapTheory.accesses_expr_def,
+              vyperSubscriptOverlapTheory.risky_builtin_def,
+              vyperSubscriptOverlapTheory.reached_functions_def,
+              vyperTypeCallGraphTheory.int_calls_expr_def,
+              listTheory.MEM_nub, listTheory.MAP_APPEND, listTheory.FLAT_APPEND,
+              listTheory.MEM_APPEND, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+         metis_tac[]) >>
       qunabbrev_tac `answer` >>
       drule_all (SIMP_RULE bool_ss [post_value_type_def, expr_type_def] rest_word_full_parent_post) >>
       simp[post_value_type_def, expr_type_def]) >>

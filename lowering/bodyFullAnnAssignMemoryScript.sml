@@ -26,6 +26,7 @@ Ancestors
   bodyInvSplit[qualified]
   gasOutcomeFullMods[qualified]
   gasOutcomeFullBindMods bodyAnnAssignRhsTypingMods
+  exprSimIfExpCompat[qualified]
 
 (* The physical source footprint is positive and fits in the destination;
    its runtime type is not identified with the destination runtime type. *)
@@ -113,7 +114,7 @@ Theorem annassign_memory_full_empty_post[local]:
   mid.scopes = sc::rest /\ lookup_scopes id mid.scopes = NONE /\
   out = mid with scopes :=
     (sc |+ (id,<|assignable := T; type := tyv;
-               value := default_value tyv; popped := []|>))::rest /\
+               value := default_value tyv|>))::rest /\
   (!name. name <> id ==> FLOOKUP ce.ce_vars name = FLOOKUP old.ce_vars name) /\
   ce with <|ce_vars := old.ce_vars; ce_var_type := old.ce_var_type;
             ce_dynarray_capacity := old.ce_dynarray_capacity|> = old /\
@@ -170,6 +171,7 @@ Theorem annassign_memory_full_empty_post[local]:
       (!x. not_fresh_at sa x ==>
         FLOOKUP Gf x = FLOOKUP G0 x /\ op_taint tf (Var x) = op_taint tn0 (Var x)) /\
       alloca_frame old es sa s0 ce out t /\
+      ctor_immutable_kept lo [] ce cx s tn t tf /\
       (!aid off len i.
         FLOOKUP s0.vs_allocas aid = SOME (off,len) /\ aid < sa.cs_next_id /\
         (!name a cap. local_region old es.scopes s0 name a cap ==>
@@ -196,16 +198,31 @@ Proof
     metis_tac[typedCopyOriginPtrBaseTheory.typed_copy_state_frame_allocas_below_fmp] >>
   `return_buf_frame d ce sf t` by suspend "return_frame" >>
   `alloca_history func t` by suspend "history" >>
+  `lo <= w2n w` by metis_tac[allocas_from_def] >>
+  `ctor_immutable_kept lo [] ce cx s tn t tf` by
+    (simp[ctor_immutable_kept_def] >>
+     qpat_assum `typed_copy_state_frame _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def,typed_copy_frame_def]) >>
+     rpt gen_tac >> strip_tac >>
+     `off + type_memory_size itv <= w2n w` by decide_tac >>
+     conj_tac >- simp[] >>
+     rpt strip_tac >>
+     `~(w2n w <= i /\ i < w2n w + 32)` by decide_tac >>
+     qpat_assum `!i. _ ==> (i IN tf.t_mem <=> i IN tn.t_mem)`
+       (drule_then (fn th => fs[th]))) >>
   qx_gen_tac `H` >> disch_tac >>
   match_mp_tac
     (let
        val theorem = annassign_memory_full_installation_post
        val (vars, _) = strip_forall (concl theorem)
        val body = UNDISCH (SPECL vars theorem)
+       val posts = CONJUNCTS (CONJUNCT2 (CONJUNCT2 body))
+       val frame = ASSUME ``ctor_immutable_kept lo [] ce cx s tn t tf``
+       val framed = List.take (posts, length posts - 1) @ [frame, List.last posts]
      in
-       GENL vars (DISCH_ALL (CONJUNCT2 (CONJUNCT2 body)))
+       GENL vars (REWRITE_RULE [AND_IMP_INTRO] (DISCH_ALL (LIST_CONJ framed)))
      end) >>
-  qexistsl_tac [`mid`, `b`, `s`, `G`, `tn`, `id`, `p`, `sz`, `w`,
+  qexistsl_tac [`mid`, `b`, `G`, `id`, `p`, `sz`, `w`,
                  `inst`, `32`, `tyv`, `default_value tyv`, `sc`, `rest`] >>
   qpat_x_assum `!H. valid_horizon _ _ _ _ ==> _`
     (drule_then strip_assume_tac) >>
@@ -292,8 +309,8 @@ Theorem annassign_memory_full_raw_rhs_from_entry:
       ptr_vv_ok cx (post_value_type ce e) tv vv mid G tn u /\
       (!v. tv = Value v /\ ~is_word_type (post_value_type ce e) /\
            ~is_bytestring_type (post_value_type ce e) ==>
-        vv_own ce cx (post_value_type ce e) a b mid tv vv u /\
-        (!ann q. vv = LocatedValue ann q ==> q.ptr_location = LocMemory)) /\
+        (!ann q. vv = LocatedValue ann q ==>
+          q.ptr_location = LocMemory \/ (ce.ce_is_ctor /\ q.ptr_location = LocCode))) /\
       (ce.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
         ?val. read_result cx tv mid = (INL val,mid) /\
           !rt sw. evaluate_type (get_tenv cx) (post_value_type ce e) = SOME rt /\
@@ -310,6 +327,7 @@ Theorem annassign_memory_full_raw_rhs_from_entry:
       entry.vs_alloca_next <= u.vs_alloca_next /\
       ghost_inv_at (DF H) lo d ce cx mid G tn u /\
       ghost_kept_at lo ce es a Ga tna entry G tn /\
+      ctor_immutable_kept lo (expr_accesses ce.ce_modules e) ce cx entry tna u tn /\
       return_buf_frame d ce b u /\ MAP FDOM mid.scopes = MAP FDOM es.scopes /\
       lookup_scopes id mid.scopes = NONE /\ not_local_ptr ce mid.scopes p /\
       lookup_var p u = SOME w /\ ptr_covers G tn p u sz /\
@@ -388,6 +406,7 @@ Resume annassign_memory_full_raw_rhs_from_entry[success]:
   fs[vv_post_def,ghost_kept_at_def] >>
   rpt conj_tac >> asm_rewrite_tac[] >> metis_tac[]
 QED
+
 
 Resume annassign_memory_full_raw_rhs_from_entry[horizon]:
   qpat_assum `!tail. eval_expr _ _ _ = _` (qspec_then `[]` mp_tac) >> strip_tac >>
@@ -504,6 +523,7 @@ Theorem annassign_memory_full_physical_rhs_from_entry[local]:
         ptr_val_ok cx (post_value_type ce e) v op G tn u /\
         (~is_word_type (post_value_type ce e) ==> ptr_buf_ok ce e op G u) /\
         ghost_kept_at lo ce es a Ga tna entry G tn /\
+        ctor_immutable_kept lo (expr_accesses ce.ce_modules e) ce cx entry tna u tn /\
         return_buf_frame d ce b u /\
         MAP FDOM mid.scopes = MAP FDOM es.scopes /\
         lookup_scopes id mid.scopes = NONE /\ not_local_ptr ce mid.scopes p /\
@@ -679,7 +699,7 @@ Resume annassign_memory_full_physical_rhs_from_entry[unwrap_arguments]:
        (drule_then mp_tac) >> simp[NoAsms] >>
      rpt strip_tac >> gvs[]) >>
   qpat_assum `compile_expr ce (expr_type e) e a = (vv,sm)`
-    (mp_then Any mp_tac unwrap_value_origin_ptr) >>
+    (mp_then Any mp_tac unwrap_value_origin_ptr_lo_frame) >>
   disch_then (fn th => qpat_assum `unwrap_value ce vv sm = (op,b)`
     (mp_then (Pat `unwrap_value _ _ _ = _`) mp_tac th)) >>
   disch_then (fn th => qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
@@ -803,10 +823,15 @@ Resume annassign_memory_full_physical_rhs_from_entry[physical_post]:
      qpat_assum `!x. not_fresh_at sa x ==> lookup_var x entry = lookup_var x s0 /\ _`
        (drule_then strip_assume_tac) >>
      asm_rewrite_tac[]) >>
+  `ctor_immutable_kept lo (expr_accesses old.ce_modules e) ce cx entry tna z tn'` by
+    (irule ctor_immutable_kept_extend_frame >>
+     qexistsl_tac [`s`,`tn1`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt conj_tac >>
   FIRST [first_assum ACCEPT_TAC,
     first_assum (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM])]
 QED
+
 
 Resume annassign_memory_full_physical_rhs_from_entry[physical_taint]:
   qpat_assum `ghost_kept_at lo old es sa G0 tn0 s0 Ga tna`
@@ -847,7 +872,7 @@ Theorem annassign_memory_full_execution:
     expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty e es) ==>
   stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx RetQ cenv
-    (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
+    (bodyPtrDefs$stmts_accesses cenv.ce_modules [AnnAssign id typ e]) (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
     (eval_stmt cx (AnnAssign id typ e)) es
 Proof
@@ -1005,7 +1030,7 @@ Resume annassign_memory_full_execution[empty_continuation]:
   drule_all annassign_continuation_all_tails >> strip_tac >>
   qabbrev_tac `out = mid with scopes :=
     (sc |+ (id,<|assignable := T; type := tyv;
-      value := default_value tyv; popped := []|>))::rest` >>
+      value := default_value tyv|>))::rest` >>
   `new_variable id tyv (default_value tyv) mid = (INL (),out)` by
     (qpat_assum `!tail. new_variable _ _ _ _ = _`
       (qspec_then `mid.gas_obs` mp_tac) >> simp[Abbr `out`, NoAsms]) >>
@@ -1083,7 +1108,7 @@ Resume annassign_memory_full_execution[empty_continuation]:
      irule annassign_memory_return_buf_sep >>
      qpat_assum `FLOOKUP cenv'.ce_vars id = SOME _` (irule_at Any) >>
      qpat_assum `FLOOKUP t.vs_allocas _ = SOME (w2n w,_)` (irule_at Any) >>
-     qexistsl_tac [`st0`,`sc`,`sa`,`s0`,`rest`,`cenv`,`func`,`es`,`<|assignable := T; type := tyv; value := default_value tyv; popped := []|>`,`cx`,`ctx`] >>
+     qexistsl_tac [`st0`,`sc`,`sa`,`s0`,`rest`,`cenv`,`func`,`es`,`<|assignable := T; type := tyv; value := default_value tyv|>`,`cx`,`ctx`] >>
      simp[Abbr `out`] >> metis_tac[]) >>
   `ghost_inv_at (DF H) lo d cenv' cx (out with gas_obs := []) Gf tf t <=>
    ghost_inv_at (DF H) lo d cenv' cx out Gf tf t` by
@@ -1094,10 +1119,15 @@ Resume annassign_memory_full_execution[empty_continuation]:
   `storage_well_formed_on cx (out with gas_obs := []) (FST H) <=>
    storage_well_formed_on cx out (FST H)` by
     (irule vyperStorageFootprintTheory.storage_well_formed_on_backends >> simp[]) >>
+  `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [AnnAssign id typ e])
+     cenv cx s0 tn0 t tf` by
+    (irule annassign_ctor_immutable_kept >>
+     qexistsl_tac [`cenv'`,`entry`,`tn1`,`tna`,`u`] >> simp[]) >>
   simp[exprLoweringPropsTheory.stmt_state_rel_start_gas_obs, return_buf_sep_gas_obs] >>
   qpat_assum `!aid off len i. _` mp_tac >>
   POP_ASSUM_LIST (K all_tac) >> metis_tac[]
 QED
+
 
 Resume annassign_memory_full_execution[ordinary]:
   qpat_x_assum `if has_length_word typ /\ is_empty_value_expr e then _ else _`
@@ -1158,7 +1188,7 @@ Resume annassign_memory_full_execution[ordinary]:
   disj1_tac >> qexists_tac `v` >> simp_tac (srw_ss()) [] >>
   drule_all annassign_continuation_all_tails >> strip_tac >>
   qabbrev_tac `out = mid with scopes :=
-    (sc |+ (id,<|assignable := T; type := tyv; value := v; popped := []|>))::rest` >>
+    (sc |+ (id,<|assignable := T; type := tyv; value := v|>))::rest` >>
   `new_variable id tyv v mid = (INL (),out)` by
     (qpat_assum `!tail. new_variable _ _ _ _ = _`
       (qspec_then `mid.gas_obs` mp_tac) >> simp[Abbr `out`, NoAsms]) >>
@@ -1311,6 +1341,7 @@ Resume annassign_memory_full_execution[ordinary]:
       (!x. not_fresh_at sa x ==>
         FLOOKUP Gf x = FLOOKUP G0 x /\ op_taint tf (Var x) = op_taint tn0 (Var x)) /\
       alloca_frame cenv es sa s0 cenv' out u /\
+      ctor_immutable_kept lo [] cenv' cx t tn1 u tf /\
       (!aid off len i. FLOOKUP s0.vs_allocas aid = SOME (off,len) /\ aid < sa.cs_next_id /\
         (!name a cap. local_region cenv es.scopes s0 name a cap ==>
           off+len <= a \/ a+cap <= off) /\
@@ -1375,7 +1406,7 @@ Resume annassign_memory_full_execution[ordinary_suffix]:
         metis_tac[type_widens_from_bytestring]) >>
      `val_footprint stv v = type_memory_size stv` by
        (qpat_assum `evaluate_type _ (lowered_value_type cenv' e) = SOME stv`
-         (mp_then Any mp_tac nonbytes_evaluated_val_footprint) >> simp[]) >>
+         (mp_then Any mp_tac exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint) >> simp[]) >>
      `w2n sw + val_footprint stv v <= w2n w \/ w2n w + sz <= w2n sw` by
        (`inst.inst_id < a.cs_next_id` by simp[] >>
         `0 < val_footprint stv v` by simp[] >>
@@ -1405,13 +1436,14 @@ Resume annassign_memory_full_execution[ordinary_suffix]:
      POP_ASSUM_LIST (K all_tac) >> tautLib.TAUT_TAC) >>
   (Cases_on `is_bytestring_type typ /\ vv_location vv <> SOME LocMemory` >|
     [qpat_assum `is_bytestring_type typ /\ vv_location vv <> SOME LocMemory`
-       (map_every assume_tac o CONJUNCTS) >> irule annassign_memory_full_bytes_suffix_post,
+       (map_every assume_tac o CONJUNCTS) >> irule annassign_memory_full_bytes_suffix_post_kept,
      qpat_assum `~(is_bytestring_type typ /\ vv_location vv <> SOME LocMemory)`
        (fn th => qpat_assum `~(is_bytestring_type typ /\ vv_location vv <> SOME LocMemory) ==> _`
          (assume_tac o (fn rule => MATCH_MP rule th))) >>
      irule annassign_memory_full_suffix_post]) >>
   suspend "ordinary_suffix_premises"
 QED
+
 
 Resume annassign_memory_full_execution[ordinary_suffix_premises]:
   markerLib.RESUME_TAC >>
@@ -1476,8 +1508,12 @@ Resume annassign_memory_full_execution[ordinary_pure]:
      irule annassign_memory_return_buf_sep >>
      qpat_assum `FLOOKUP cenv'.ce_vars id = SOME _` (irule_at Any) >>
      qpat_assum `FLOOKUP u.vs_allocas _ = SOME (w2n w,_)` (irule_at Any) >>
-     qexistsl_tac [`st0`,`sc`,`sa`,`s0`,`rest`,`cenv`,`func`,`es`,`<|assignable := T; type := tyv; value := v; popped := []|>`,`cx`,`ctx`] >>
+     qexistsl_tac [`st0`,`sc`,`sa`,`s0`,`rest`,`cenv`,`func`,`es`,`<|assignable := T; type := tyv; value := v|>`,`cx`,`ctx`] >>
      simp[Abbr `out`] >> metis_tac[]) >>
+  `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [AnnAssign id typ e])
+     cenv cx s0 tn0 u tf` by
+    (irule annassign_ctor_immutable_kept >>
+     qexistsl_tac [`cenv'`,`entry`,`tn1`,`tna`,`t`] >> simp[]) >>
   asm_simp_tac bool_ss [] >>
   qpat_assum `!aid off len i. _ ==> i IN tn0.t_mem`
     (fn th => POP_ASSUM_LIST (K all_tac) >> mp_tac th) >>
@@ -1486,5 +1522,6 @@ Resume annassign_memory_full_execution[ordinary_pure]:
   simp[arithmeticTheory.ADD_SYM] >> disch_then irule >>
   rpt strip_tac >> first_x_assum drule >> simp[arithmeticTheory.ADD_SYM]
 QED
+
 
 Finalise annassign_memory_full_execution

@@ -334,6 +334,20 @@ Proof
   simp[LIST_EQ_REWRITE, EL_mem_bytes_at]
 QED
 
+Theorem ctor_immutable_kept_bytewise:
+  (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+                  (i IN tt.t_mem ==> i IN tn.t_mem)) ==>
+  ctor_immutable_kept lo [] cenv cx s tn t tt
+Proof
+  strip_tac >> simp[ctor_immutable_kept_def] >> rpt strip_tac
+  >- (irule mem_agree_outside_window >>
+      qexists_tac `{i | lo <= i}` >>
+      simp[mem_agree_outside_def] >> decide_tac) >>
+  `i < lo` by decide_tac >>
+  qpat_assum `!i. i < lo ==> _` (qspec_then `i` (drule_then strip_assume_tac)) >>
+  first_assum ACCEPT_TAC
+QED
+
 Theorem compile_store_memory_word_origin_ptr_path:
   compile_store_memory cenv src (Var xd) dty sty sa = ((),sb) /\
   is_word_type dty /\ evaluate_type tenv dty = SOME dtv /\ value_has_type dtv v /\

@@ -67,7 +67,9 @@ Theorem rounding_continuation_full:
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
       ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t /\
       ptr_val_ok cx (expr_type e) v x G1 tn1 t /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\ ~t.vs_halted) ==>
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1 /\
+      ~t.vs_halted) ==>
   ?v. res = INL v /\
     gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
       (\es. (unop_result cx (BaseT (IntT 256)) bt [expr_type e] v es,es))
@@ -83,7 +85,8 @@ Theorem rounding_continuation_full:
           s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           ptr_val_ok cx (BaseT (IntT 256)) v op G tn t /\
-          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+          ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
@@ -206,7 +209,7 @@ Resume rounding_continuation_full[rounding_post]:
            (fn th => POP_ASSUM_LIST (K all_tac) >> assume_tac th) >>
          simp[loweringPostsTheory.expr_post_def, loweringPostsTheory.expr_val_at_def,
            loweringPostsTheory.expr_val_own_def, exprSimWordArgsTheory.stmt_state_rel_gas_obs,
-           loweringPostsTheory.locals_kept_def, loweringPostsTheory.popped_kept_def]) >> simp[]) >>
+           loweringPostsTheory.locals_kept_def]) >> simp[]) >>
   `ghost_inv_at (DF H) lo d cenv cx (mid with gas_obs := []) G' tn' z` by
     (qpat_assum `ghost_inv_at _ _ _ _ _ mid G' tn' z`
        (fn th => POP_ASSUM_LIST (K all_tac) >> mp_tac th) >>
@@ -218,13 +221,18 @@ Resume rounding_continuation_full[rounding_post]:
      qpat_assum `u = t with vs_vars := _` (fn th => once_rewrite_tac[th]) >>
      simp[ptrDisciplineTheory.allocas_below_fmp_def] >>
      strip_tac >> fs[ptrDisciplineTheory.allocas_below_fmp_def] >> metis_tac[]) >>
+  `ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'` by
+    (irule bodyFullUnwrapRunTheory.ghost_kept_at_clean_suffix >>
+     qexistsl_tac [`G1`, `tn1`] >> simp[] >>
+     rpt strip_tac >>
+     `not_fresh_at s1 x'` by
+       metis_tac[not_fresh_at_mono] >>
+     metis_tac[]) >>
   qpat_x_assum `z = _` SUBST_ALL_TAC >>
   simp[is_word_type_def, exprSimMemDefsTheory.expr_store_bound_word,
     bodyPtrDefsTheory.ptr_val_ok_def] >>
-  `!n. not_fresh_at sa n ==> not_fresh_at s1 n` by
-    metis_tac[not_fresh_at_mono] >>
-  qpat_x_assum `ghost_kept_at _ _ _ _ _ _ _ G1 tn1` mp_tac >>
-  simp[bodyPtrDefsTheory.ghost_kept_at_def] >> metis_tac[]
+  gvs[arithmeticTheory.ADD_COMM, bodyPtrDefsTheory.ctor_immutable_kept_def] >>
+  first_assum ACCEPT_TAC
 QED
 
 Finalise rounding_continuation_full
@@ -399,6 +407,14 @@ Resume word_rounding_sim_full[bind]:
        (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      simp[Abbr `ChildPost`] >> metis_tac[]) >>
   qunabbrev_tac `ChildExit` >>
+  `expr_accesses cenv.ce_modules (Builtin (BaseT (IntT 256)) bt [e]) =
+   expr_accesses cenv.ce_modules e` by
+    (Cases_on `bt = Ceil` >>
+     gvs[vyperSubscriptOverlapTheory.expr_accesses_def,
+         vyperSubscriptOverlapTheory.accesses_expr_def,
+         vyperSubscriptOverlapTheory.risky_builtin_def,
+         vyperSubscriptOverlapTheory.reached_functions_def,
+         vyperTypeCallGraphTheory.int_calls_expr_def]) >>
   simp[simpLib.AC CONJ_ASSOC CONJ_COMM] >>
   qpat_assum `expr_type e = BaseT DecimalT`
     (fn ty_eq => irule (SIMP_RULE (srw_ss())

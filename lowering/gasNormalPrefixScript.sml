@@ -35,7 +35,7 @@ Theorem gas_value_prefix_start_gas_obs:
 Proof
   PairCases_on `out` >>
   simp[gas_value_prefix_def, gas_marked_exec_def, expr_post_def,
-       locals_kept_def, popped_kept_def, stmt_state_rel_start_gas_obs] >>
+       locals_kept_def, stmt_state_rel_start_gas_obs] >>
   strip_tac >>
   `storage_well_formed_on cx (es with gas_obs := gs) (FST H)` by
     (fs[vyperStorageFootprintTheory.storage_well_formed_on_def] >>

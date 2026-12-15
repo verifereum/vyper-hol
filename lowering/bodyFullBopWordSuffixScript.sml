@@ -123,7 +123,8 @@ Theorem bop_suffix_full_halt:
     ptr_val_ok cx (post_value_type cenv (Builtin ann (Bop bop) [e1;e2])) v op G tn t /\
     (~is_word_type (post_value_type cenv (Builtin ann (Bop bop) [e1;e2])) ==>
       ptr_buf_ok cenv (Builtin ann (Bop bop) [e1;e2]) op G t) /\
-    ghost_kept_at lo cenv es sa G0 tn0 s0 G tn) (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r)
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+    t.vs_memory = u.vs_memory /\ tn.t_mem = tn2.t_mem) (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace /\
@@ -193,6 +194,9 @@ Resume bop_suffix_full_halt[full_success]:
       (qspec_then `[]` mp_tac) >> strip_tac >>
      drule_at (Pat `f st = _`) valid_horizon_frame >>
      simp[] >> disch_then irule >> simp[]) >>
+  `r.vs_memory = u.vs_memory` by
+    (drule_all bodyPtrBopScalarOutcomeTheory.bop_scalar_seq_runtime_frame >>
+     disch_then (mp_tac o Q.AP_TERM `\st. st.vs_memory` o CONJUNCT1) >> simp[]) >>
   mp_tac (Q.INST_TYPE [`:'a` |-> `:256`] bop_suffix_success_post) >>
   (impl_tac >- (rpt conj_tac >> simp[] >> metis_tac[])) >>
   simp[]
@@ -296,7 +300,8 @@ Theorem bop_word_suffix_full_halt:
     ptr_val_ok cx (post_value_type cenv (Builtin ann (Bop bop) [e1;e2])) v op G tn t /\
     (~is_word_type (post_value_type cenv (Builtin ann (Bop bop) [e1;e2])) ==>
       ptr_buf_ok cenv (Builtin ann (Bop bop) [e1;e2]) op G t) /\
-    ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+    t.vs_memory = u.vs_memory /\ tn.t_mem = tn2.t_mem)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof
   pure_rewrite_tac[LET_THM] >> BETA_TAC >> strip_tac >>

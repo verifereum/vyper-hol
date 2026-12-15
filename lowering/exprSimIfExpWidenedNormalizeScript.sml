@@ -89,8 +89,14 @@ Resume compile_bytes_ifexp_post_frag[allocation]:
          qexistsl [`sa`, `ee.scopes`, `u`] >> simp[] >> metis_tac[]) >>
      strip_tac >> irule local_region_frame_fwd >>
      qexistsl [`s`, `sa`, `ee.scopes`] >> simp[] >> metis_tac[]) >>
-  `vv_post H ctx func ce cx e es origin sm s0 ee tvv vv u` by
-    (irule vv_post_alloc_mono_frame >> simp[] >> qexistsl [`s`, `sa`] >> simp[] >>
+  qspec_then `vv` (qx_choose_then `clean` strip_assume_tac)
+    exprSimIfExpTheory.vv_post_unwrap_ref_free >>
+  `vv_post H ctx func ce cx e es origin sa s0 ee tvv clean s` by
+    (first_assum irule >> simp[]) >>
+  `unwrap_value ce clean sm = (src,sn)` by simp[] >>
+  `vv_post H ctx func ce cx e es origin sm s0 ee tvv clean u` by
+    (irule exprSimVVFrameTheory.vv_post_alloc_mono_frame >> simp[] >>
+     qexistsl [`s`, `sa`] >> simp[] >>
      conj_tac
      >- (map_every qx_gen_tac [`id`, `local_var`, `sz`, `old_word`] >> strip_tac >>
          `not_fresh_at sa local_var` by
@@ -104,7 +110,7 @@ Resume compile_bytes_ifexp_post_frag[allocation]:
          qpat_x_assum `!x. not_fresh_at sa x ==> _` irule >>
          irule freshWritesTheory.not_fresh_at_mono >>
          qexists_tac `origin` >> simp[]) >>
-     Cases_on `vv_operand vv` >> simp[eval_operand_def] >>
+     asm_rewrite_tac[] >> Cases_on `vv_operand vv` >> simp[eval_operand_def] >>
      qpat_x_assum `!x. not_fresh_at sa x ==> _` irule >>
      qpat_x_assum `!z. vv_operand vv = Var z ==> _` irule >> simp[]) >>
   `val_wf tvt v` by metis_tac[cj 1 value_has_type_val_wf] >>
@@ -116,7 +122,7 @@ Resume compile_bytes_ifexp_post_frag[allocation]:
   irule frag_exec_pointwise >> qx_gen_tac `r` >> simp[] >> strip_tac >>
   `expr_post H ctx func ce cx e es origin sn s0 ee v src r` by
     (irule vv_post_reattach_expr_post >> simp[] >>
-     qexistsl [`sm`, `tvv`, `u`, `vv`] >> simp[] >> decide_tac) >>
+     qexistsl [`sm`, `tvv`, `u`, `clean`] >> simp[] >> decide_tac) >>
   `lookup_var x u = SOME w` by gvs[eval_operand_def] >>
   `lookup_var x r = SOME w` by metis_tac[expr_post_rebased_lookup] >>
   `!aid entry. FLOOKUP u.vs_allocas aid = SOME entry ==>

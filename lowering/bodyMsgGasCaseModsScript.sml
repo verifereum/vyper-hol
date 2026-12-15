@@ -130,6 +130,7 @@ Theorem msg_gas_landing[local]:
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     s.vs_alloca_next <= t.vs_alloca_next /\
+    t.vs_memory = s.vs_memory /\ tn'.t_mem = tn.t_mem /\
     !H. valid_horizon cx st0 H es.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
         (s,G,tn) [T] (OK t,G',tn') /\
@@ -155,6 +156,11 @@ Proof
   `t.vs_current_bb = sa.cs_current_bb /\ t.vs_inst_idx = SUC (LENGTH sa.cs_current_insts) /\
    t.vs_alloca_next = s.vs_alloca_next /\ allocas_below_fmp t = allocas_below_fmp s` by
     simp[Abbr `t`, Abbr `u`, update_var_def, allocas_below_fmp_def] >>
+  `(step_taint (mk_inst id GAS [] [out]) s u tn).t_mem = tn.t_mem` by
+    (irule step_taint_no_memory_effect >>
+     simp[Abbr `u`, update_var_def, source_memory_write_ranges_def, written_taint_def,
+          mk_inst_def]) >>
+  `t.vs_memory = s.vs_memory` by simp[Abbr `t`, Abbr `u`, update_var_def] >>
   simp[] >> gen_tac >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
   `allocas_from lo s /\ lo <= s.vs_alloca_next` by fs[ghost_inv_at_mods_def] >>
@@ -225,7 +231,7 @@ Proof
   qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
   fs[expr_post_mods_def, expr_store_bound_word, post_value_type_def,
-     expr_type_def, env_item_type_def, is_word_type_def]
+     expr_type_def, env_item_type_def, is_word_type_def, ctor_immutable_kept_def]
 QED
 
 Theorem msg_gas_compile_env[local]:
@@ -257,6 +263,6 @@ Proof
   simp[post_value_type_def, expr_type_def] >> strip_tac >>
   fs[vv_post_mods_def, vv_post_def, vv_holds_mods_def, vv_place_ptr_mods_def,
      expr_type_def, vv_store_bound_stack_word, env_item_type_def, is_word_type_def,
-     ptr_vv_ok_def, ptr_val_ok_def, vv_location_def, read_result_def, return_def] >>
-  first_assum ACCEPT_TAC
+     ptr_vv_ok_def, ptr_val_ok_def, vv_location_def, read_result_def, return_def,
+     ctor_immutable_kept_def]
 QED

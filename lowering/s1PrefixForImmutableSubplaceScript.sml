@@ -6,6 +6,7 @@ Ancestors
   s1PrefixPreds s1PrefixDefs bodyFullForIteratorHeld
   bodyFullForArrayRound bodyFullForExprCut
   bodyFullForFacts contractInvContextProps
+  exprSimSubscriptArrayOrigin[qualified]
   forNestedArrayCapture[qualified,ignore_grammar]
   vyperTypeContract[qualified,ignore_grammar]
 
@@ -271,15 +272,17 @@ Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[frame]:
     (drule_then (DISJ_CASES_THEN2 (qx_choose_then `va` assume_tac)
       (qx_choosel_then [`src`,`name`,`path`,`attrs`,`tail`,`rt`,`root`,`av0`,`pav`]
          (map_every assume_tac o CONJUNCTS))))
-  >- (`valid_horizon cx st0 (storage_trace_horizon em.storage_trace) em.storage_trace` by
-        fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
-      qpat_assum `!H. valid_horizon _ _ H _ ==> for_array_expr_endpoint _ _ _ _ _ _ _ _ _ _ _ _`
-        (drule_then (map_every assume_tac o CONJUNCTS o
-           REWRITE_RULE [for_array_expr_endpoint_def])) >>
-      rewrite_tac[for_nonslot_code_frame_def] >>
-      qpat_assum `!v. rv = Value v /\ _ ==> _` (qspec_then `ArrayV va` mp_tac) >>
-      Cases_on `vv` >> simp[contextTheory.vv_location_def,
-         compileEnvTheory.is_word_type_def,compileEnvTheory.is_bytestring_type_def]) >>
+  >- (`expr_writes_ok (\_. F) e` by
+        (drule_then strip_assume_tac type_stmt_for_projection >>
+         fs[vyperTypeSystemTheory.well_typed_iterator_def]) >>
+      `!obj idx. copies_subscript_base cenv obj idx = subscript_reads_base cx obj idx` by
+        metis_tac[bodySimTheory.body_inv_copies_subscript_base] >>
+      `vv_location vv <> SOME LocCode` by
+        (qpat_assum `!obj idx. copies_subscript_base cenv obj idx = _`
+          (mp_tac o MATCH_MP exprSimSubscriptArrayOriginTheory.write_free_code_expr_not_value) >>
+         disch_then (qspecl_then [`e`,`expr_type e`,`sa`,`start`,`ArrayV va`,`em`] mp_tac) >>
+         simp[]) >>
+      Cases_on `vv_location vv` >> fs[for_nonslot_code_frame_def]) >>
   qpat_x_assum `rv = PlaceR _` SUBST_ALL_TAC >>
   qpat_x_assum `nid = (src,name)` SUBST_ALL_TAC >>
   drule_then strip_assume_tac type_stmt_for_projection >>

@@ -24,9 +24,6 @@ Proof
   `IS_SOME fin.outcomes` by
     (drule_at (Pat `eval_expr _ _ _ = _`) eval_expr_outcomes_some >>
      fs[expr_sim_inv_mods_def]) >>
-  `popped_keys_indexed fin.scopes` by
-    (drule_at (Pat `eval_expr _ _ _ = _`) eval_expr_popped_keys_indexed >>
-     fs[expr_sim_inv_mods_def]) >>
   fs[expr_sim_inv_mods_def, runtime_consistent_def] >>
   conj_tac >> first_assum ACCEPT_TAC
 QED

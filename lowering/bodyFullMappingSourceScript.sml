@@ -10,7 +10,7 @@ Ancestors
 Theorem mapping_subscript_nested_types:
   expr_map_pre_mods mods cenv cx env (Subscript ann obj idx) es /\
   type_place_expr env obj = SOME (HashMapT kt vt) ==>
-  expr_type idx = kt /\ hashmap_key_type kt /\ ?ikt ivt. vt = HashMapT ikt ivt
+  arg_type_fits (expr_type idx) kt /\ hashmap_key_type kt /\ ?ikt ivt. vt = HashMapT ikt ivt
 Proof
   strip_tac >>
   qpat_x_assum `expr_map_pre_mods _ _ _ _ _ _` mp_tac >>

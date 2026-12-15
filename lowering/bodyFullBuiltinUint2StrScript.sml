@@ -223,6 +223,19 @@ Resume uint2str_builtin_sim_full[suffix]:
      `stmt_state_rel (storage_trace_horizon mid.storage_trace) ctx func cenv cx mid u` by
        fs[vv_post_def] >>
      metis_tac[bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp]) >>
+  `ctor_immutable_kept lo
+       (expr_accesses cenv.ce_modules (Builtin (BaseT (StringT n)) (Uint2Str n) [e]))
+       cenv cx s0 tn0 u tm` by
+    (`expr_accesses cenv.ce_modules (Builtin (BaseT (StringT n)) (Uint2Str n) [e]) =
+        expr_accesses cenv.ce_modules e` by
+       simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+         vyperSubscriptOverlapTheory.accesses_expr_def,
+         vyperSubscriptOverlapTheory.risky_builtin_def,
+         vyperSubscriptOverlapTheory.reached_functions_def,
+         vyperTypeCallGraphTheory.int_calls_expr_def] >>
+     simp[] >>
+     irule (SRULE [APPEND_NIL] (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
+     qexistsl_tac [`t`, `tn1`] >> simp[]) >>
   irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
   qexistsl_tac [`HG`, `mid`, `INL (Value (StringV (num_to_dec_string X)))`, `u`, `tm`] >>
   simp[uint2str_source_result] >>

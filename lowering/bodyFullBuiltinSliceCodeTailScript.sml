@@ -91,7 +91,8 @@ Theorem slice_code_tail_full:
         (Value (BytesV (TAKE k (DROP i code))))
         (LocatedValue (BaseT (BytesT (Dynamic n))) (mk_ptr out LocMemory)) ee HG tm t /\
       ptr_buf_ok cenv e out HG t /\
-      ghost_kept_at lo cenv es sa G tn s HG tm)
+      ghost_kept_at lo cenv es sa G tn s HG tm /\
+        ctor_immutable_kept lo [] cenv cx s tn t tm)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
@@ -407,6 +408,15 @@ Resume slice_code_tail_full[post]:
     (conj_tac >- simp[] >>
      qpat_assum `!i. i < lo /\ i IN tm.t_mem ==> i IN tn5.t_mem` mp_tac >>
      qpat_assum `tn5.t_mem = tn.t_mem` (fn th => rewrite_tac[th])) >>
+  `ctor_immutable_kept lo [] cenv cx s tn target tm` by
+    (simp[NoAsms, bodyPtrDefsTheory.ctor_immutable_kept_def] >>
+     rpt gen_tac >> strip_tac >> conj_tac
+     >- (qpat_assum `mem_bytes_at 0 lo target.vs_memory = _`
+           (irule o cj 1 o MATCH_MP valueEncodingProofsTheory.mem_bytes_at_agree_window o SYM) >>
+         simp[]) >>
+     rpt strip_tac >>
+     qpat_assum `!j. j < lo /\ j IN tm.t_mem ==> j IN tn.t_mem` irule >>
+     simp[] >> decide_tac) >>
   suspend "horizon_post"
 QED
 

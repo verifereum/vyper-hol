@@ -397,7 +397,6 @@ Proof
           check_def, set_scopes_def, return_def, raise_def, AllCaseEqs()] >>
       fs[GSYM lift_sum_def, GSYM lift_option_type_def] >>
       imp_res_tac lift_sum_state >> imp_res_tac lift_option_type_state >> gvs[] >>
-      pairarg_tac >> gvs[bind_def, ignore_bind_def, set_scopes_def, return_def] >>
       drule find_containing_scope_map_fdom >> simp[]) >>
   simp[pop_place_def, bind_def, get_immutables_def,
        get_address_immutables_def, lift_option_type_def, lift_sum_def,
@@ -431,7 +430,7 @@ QED
 Theorem push_scope_with_var_creates_singleton_hd:
   ∀nm tv v st res st'.
     push_scope_with_var nm tv v st = (INL (), st') ⇒
-    HD st'.scopes = FEMPTY |+ (nm, <| assignable := F; type := tv; value := v; popped := [] |>) ∧
+    HD st'.scopes = FEMPTY |+ (nm, <| assignable := F; type := tv; value := v |>) ∧
     TL st'.scopes = st.scopes
 Proof
   rw[push_scope_with_var_def, return_def] >> simp[]

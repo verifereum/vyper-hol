@@ -9,20 +9,21 @@ Ancestors
   vyperStorageFootprint gasOutcomeFullCompose bodyMemoryDefs exprLoweringProps
   loweringShapeDefs loweringPosts vyperAST gasOutcomeFull list s1PrefixProps
   bodyFullHashKeccakFixed bodyFullExprsListFacts bodyFullSimProjection
+  bodyMemBopHeldFacts[qualified]
 Libs pairLib
 
 Theorem selected_bytestring_operand_prefix[local]:
   expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-    cenv cx (expr_type e) e es /\ ~s.vs_halted /\
+    cenv cx ty e es /\ ~s.vs_halted /\
   (!m cb. bytestring_literal_hash e = NONE /\
-     lower_value compile_expr cenv (expr_type e) e sa = (m,cb) ==>
+     lower_value compile_expr cenv ty e sa = (m,cb) ==>
      ?shadow_cb. expr_sim_full_pre (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-       cenv cx (expr_type e) e es (st0,sa,cb,shadow_sa,shadow_cb,m,s,G,tn)) ==>
+       cenv cx ty e es (st0,sa,cb,shadow_sa,shadow_cb,m,s,G,tn)) ==>
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
 Proof
   strip_tac >> Cases_on `bytestring_literal_hash e`
-  >- (Cases_on `lower_value compile_expr cenv (expr_type e) e sa` >>
+  >- (Cases_on `lower_value compile_expr cenv ty e sa` >>
       rename1 `lower_value _ _ _ _ _ = (m,cb)` >>
       first_x_assum (qspecl_then [`m`, `cb`] mp_tac) >> simp[] >> strip_tac >>
       qpat_assum `expr_sim_prefix _ _ _ _ _ _`
@@ -89,7 +90,8 @@ Theorem bop_bytestring_eqne_value_prefix:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule expr_body_pre_bop >> strip_tac >>
-  `expr_type e2 = expr_type e1` by metis_tac[well_typed_binop_def] >>
+  drule_all bodyMemBopHeldFactsTheory.held_bytestring_eqne_types >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   simp[expr_sim_prefix_def, expr_sim_full_pre_def] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all bop_bytestring_selected_compile_cuts >> strip_tac >>
@@ -98,13 +100,17 @@ Proof
       lower_value compile_expr (gas_shadow_env T cenv) (expr_type e1) (gas_shadow_expr e1) shadow_sa = (m,cb) ==>
       fn_has_code shadow_sa cb shadow_func) /\
    (!m cb. bytestring_literal_hash e2 = NONE /\
-      lower_value compile_expr (gas_shadow_env T cenv) (expr_type e2) (gas_shadow_expr e2) shadow_sh1 = (m,cb) ==>
+      lower_value compile_expr (gas_shadow_env T cenv) (expr_type e1) (gas_shadow_expr e2) shadow_sh1 = (m,cb) ==>
       fn_has_code shadow_sh1 cb shadow_func)` by
     (qpat_x_assum `lower_value _ _ _ (Builtin _ _ [e1;e2]) _ = _` kall_tac >>
      qpat_x_assum `lower_value _ _ _ (gas_shadow_expr (Builtin _ _ _)) _ = _`
        (assume_tac o SIMP_RULE (srw_ss()) [gas_shadow_expr_def, gas_shadow_builtin_def, MAP]) >>
-     `is_bytestring_type (expr_type (gas_shadow_expr e1)) /\
-      expr_type (gas_shadow_expr e2) = expr_type (gas_shadow_expr e1)` by simp[] >>
+     Q.SUBGOAL_THEN
+       `is_bytestring_type (expr_type (gas_shadow_expr e1)) /\
+        (arg_type_fits (expr_type (gas_shadow_expr e1)) (expr_type (gas_shadow_expr e2)) \/
+         arg_type_fits (expr_type (gas_shadow_expr e2)) (expr_type (gas_shadow_expr e1)))`
+       (map_every assume_tac o CONJUNCTS)
+     >- simp[] >>
      drule_all bop_bytestring_selected_code_intervals >> simp[] >> strip_tac >> simp[]) >>
   `expr_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cenv cx (expr_type e1) e1 es` by
@@ -116,8 +122,9 @@ Proof
      simp[body_exprs_prefix_ok_def] >> metis_tac[body_expr_prefix_ok_def]) >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cx st0 (bind (eval_expr cx e1) (read_result cx)) (es,s0,G0,tn0)` by
-    (irule selected_bytestring_operand_prefix >> simp[] >>
-     qexistsl_tac [`cenv`, `d`, `sa`, `shadow_func`, `shadow_sa`] >>
+    (MATCH_MP_TAC (Q.INST [`ty` |-> `expr_type e1`, `cenv` |-> `cenv`,
+       `d` |-> `d`, `sa` |-> `sa`, `shadow_func` |-> `shadow_func`,
+       `shadow_sa` |-> `shadow_sa`] selected_bytestring_operand_prefix) >>
      simp[expr_sim_full_pre_def] >> rpt gen_tac >> strip_tac >>
      qpat_assum `!m cb. bytestring_literal_hash e1 = NONE /\ _ ==> ?shadow_cb. _` drule_all >>
      strip_tac >> qexists_tac `shadow_cb` >> simp[] >>
@@ -148,7 +155,7 @@ Resume bop_bytestring_eqne_value_prefix[left_outcome]:
     (simp[Abbr `params`] >> irule gasOutcomeFullPostPathModsTheory.gas_outcome_full_mods_post_path >>
      irule_at (Pat `gas_outcome_full_mods _ _ _ _ _ _ _ _`)
        bop_bytestring_selected_child_full_halt >>
-     simp[] >> qexistsl_tac [`tops`, `sh1`, `shadow_func`, `shadow_ctx`, `sa`,
+     simp[] >> qexistsl_tac [`expr_type e1`, `tops`, `sh1`, `shadow_func`, `shadow_ctx`, `sa`,
        `[(NONE,tops)]`, `h1`, `[]`, `env`, `d`] >>
      simp[] >> rpt conj_tac
      >- metis_tac[]
@@ -206,7 +213,7 @@ Resume bop_bytestring_eqne_value_prefix[right_prefix]:
      simp[body_exprs_prefix_ok_def, NoAsms] >> strip_tac >> first_x_assum irule >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any)) >>
   `expr_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx (expr_type e2) e2 mid` by metis_tac[body_expr_prefix_ok_def] >>
+     cenv cx (expr_type e1) e2 mid` by metis_tac[body_expr_prefix_ok_def] >>
   `local_ptrs_reserved cenv sh1` by metis_tac[local_ptrs_reserved_next_var] >>
   `(!x n. cenv.ce_return_buf = SOME (PtrVar (Var x) n) ==> not_fresh_at sh1 x) /\
    (!x n. cenv.ce_return_pc = SOME (PtrVar (Var x) n) ==> not_fresh_at sh1 x)` by
@@ -219,10 +226,9 @@ Resume bop_bytestring_eqne_value_prefix[right_prefix]:
     metis_tac[stmt_state_rel_allocas_below_fmp] >>
   `gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      cx st0 (bind (eval_expr cx e2) (read_result cx)) (mid,t,G1,tn1)` by
-    (irule selected_bytestring_operand_prefix >> simp[] >>
-     qexistsl_tac [`cenv`, `d`, `sh1`, `shadow_func`, `shadow_sh1`] >>
-     qpat_assum `expr_type e2 = expr_type e1` (fn eq =>
-       RULE_ASSUM_TAC (REWRITE_RULE [eq])) >>
+    (MATCH_MP_TAC (Q.INST [`ty` |-> `expr_type e1`, `cenv` |-> `cenv`,
+       `d` |-> `d`, `sa` |-> `sh1`, `shadow_func` |-> `shadow_func`,
+       `shadow_sa` |-> `shadow_sh1`] selected_bytestring_operand_prefix) >>
      simp[expr_sim_full_pre_def] >> rpt gen_tac >> strip_tac >>
      qpat_assum `!m cb. bytestring_literal_hash e2 = NONE /\ _ ==> ?shadow_cb. _` drule_all >>
      strip_tac >> qexists_tac `shadow_cb` >> simp[] >>

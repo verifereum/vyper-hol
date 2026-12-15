@@ -545,13 +545,8 @@ Proof
     `orig.inst_opcode = PHI` by
       (qpat_x_assum `inst.inst_opcode = PHI` mp_tac >> simp[cse_inst_props]) >>
     `inst = orig` by (
-      qspecl_then [`cutoff`, `set (MAP (\i. i.inst_id) bb0.bb_instructions)`,
-                   `compute_canon (dfg_build_function fn) (avail_analyze fn) fn`,
-                   `dfg_build_function fn`,
-                   `df_at NONE (avail_analyze fn) bb0.bb_label k`,
-                   `orig`] strip_assume_tac cse_inst_replay_cases >>
-      qpat_x_assum `orig.inst_opcode = PHI` mp_tac >>
-      qpat_x_assum `inst = cse_inst _ _ _ _ _` mp_tac >> simp[]) >>
+      qpat_x_assum `inst = cse_inst _ _ _ _ _` SUBST1_TAC >>
+      irule (CONJUNCT1 cse_inst_control_shape) >> simp[]) >>
     qpat_x_assum `inst = cse_inst _ _ _ _ _` kall_tac >>
     qpat_x_assum `inst = EL k _` kall_tac >>
     `phi_edge_uses_wf fn bb0 orig` by (

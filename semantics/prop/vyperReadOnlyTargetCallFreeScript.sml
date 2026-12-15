@@ -251,9 +251,10 @@ QED
 Resume target_call_free_evaluate[expr_if]:
   strip_calls >> gvs[Once expr_mutability_ok_def] >> simp[Once evaluate_def] >>
   irule state_rel_frame_bind_guarded >> simp[machine_frame_def] >> conj_tac
-  >- (rpt strip_tac >> BETA_TAC >> match_mp_tac machine_frame_bind >> conj_tac
-      >- (irule machine_frame_switch_BoolV >> metis_tac[]) >>
-      simp[machine_frame_unchanged_reads]) >> metis_tac[]
+  >- (rpt strip_tac >> BETA_TAC >> irule machine_frame_switch_BoolV >>
+      conj_tac >> irule machine_frame_bind >>
+      simp[machine_frame_ifexp_action] >> metis_tac[]) >>
+  metis_tac[]
 QED
 Resume target_call_free_evaluate[expr_stmt]:
   strip_calls >> gvs[Once stmt_mutability_ok_def] >> simp[Once evaluate_def] >>

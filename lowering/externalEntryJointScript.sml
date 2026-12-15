@@ -249,8 +249,11 @@ Proof
   qpat_x_assum `is_public_getter_decl _ _` mp_tac >>
   Cases_on `decl` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
   Cases_on `v` >> simp[is_public_getter_decl_def, external_getter_tuple_def] >>
-  TRY (Cases_on `is_ArrayT t` >> simp[]) >>
-  simp[vyperGetterTheory.getter_def] >> rpt (pairarg_tac >> simp[])
+  simp[vyperGetterTheory.variable_getter_def, vyperGetterTheory.getter_def] >>
+  TRY (COND_CASES_TAC >> simp[]) >>
+  simp[pairTheory.ELIM_UNCURRY] >>
+  BasicProvers.TOP_CASE_TAC >> simp[] >>
+  BasicProvers.TOP_CASE_TAC >> simp[]
 QED
 
 (* An empty path's mark list is independent of which GAS sites are explicit. *)

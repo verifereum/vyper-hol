@@ -107,7 +107,7 @@ Proof
         (drule_all package_constructor_coherent >>
          disch_then assume_tac >> metis_tac[optionTheory.SOME_11]) >>
       drule abi_decoder_coherent_header >> strip_tac >>
-      qexists_tac `<| assignable := T; type := tv; value := EL i vals; popped := [] |>` >>
+      qexists_tac `<| assignable := T; type := tv; value := EL i vals |>` >>
       gvs[vyperStateTheory.lookup_scopes_def, abi_decoder_header_def] >>
       conj_tac >- (drule_all bind_arguments_memory_wf >> simp[]) >>
       qpat_x_assum `!i. _ ==> vyper_to_abi _ _ _ = _`

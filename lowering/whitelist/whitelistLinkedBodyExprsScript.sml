@@ -47,7 +47,7 @@ Proof
       `!ty. assignable_type tenv ty ==> supported_place_type tops ty` by
         fs[linked_body_type_facts_def] >>
       drule_all checked_value_type_supported_hashmap >> simp[supported_hashmap_value_def]) >>
-  metis_tac[check_value_type_subscript_child]
+  drule_all_then ACCEPT_TAC vyperTypeContractGetterTheory.check_value_type_subscript
 QED
 
 Theorem linked_structlit_form[local]:
@@ -400,7 +400,8 @@ Proof
   >~ [`supported_pure_expr _ (IfExp _ _ _ _)`]
   >- (simp[well_typed_expr_def, supported_pure_expr_def, imported_expr_refs_ok_def,
            supported_place_info_def, place_type_def, expr_type_def] >>
-      rpt (disch_then strip_assume_tac) >> res_tac >> gvs[])
+      rpt (disch_then strip_assume_tac) >> res_tac >> gvs[] >>
+      fs[type_widens_to_def] >> metis_tac[checker_agg_ok_fits])
   >~ [`supported_pure_expr _ (Literal _ _)`]
   >- (simp[well_typed_expr_def, supported_pure_expr_def, checker_agg_ok_def,
            supported_place_info_def, place_type_def, expr_type_def] >>

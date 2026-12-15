@@ -100,7 +100,7 @@ Theorem case_IfExp[local]:
 Proof
   rpt strip_tac >>
   gvs[evaluate_def, bind_def, AllCaseEqs(), switch_BoolV_def,
-      pure_expr_def, raise_def] >>
+      pure_expr_def, COND_RATOR, return_def, raise_def] >>
   imp_res_tac read_result_state >>
   imp_res_tac conditional_result_state >> gvs[] >>
   rpt (BasicProvers.FULL_CASE_TAC >> gvs[raise_def]) >>

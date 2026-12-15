@@ -28,6 +28,17 @@ Datatype:
   var_access = ReadAcc var_ref | WriteAcc var_ref | RiskyAcc
 End
 
+Definition target_passes_dynamic_index_def:
+  target_passes_dynamic_index target_ty (SubscriptTarget t e) =
+    ((case target_ty t of
+      | SOME (Type (ArrayT _ (Dynamic _))) => T
+      | _ => F) \/
+     target_passes_dynamic_index target_ty t) /\
+  target_passes_dynamic_index target_ty (AttributeTarget t fld) =
+    target_passes_dynamic_index target_ty t /\
+  target_passes_dynamic_index target_ty _ = F
+End
+
 (* Builtins lowered to call-family opcodes.  Python skips a sha256 its
    constant folder removed; this check has no folder, so such a sha256
    still counts as risky here (vyper-hol#1303).
@@ -417,7 +428,7 @@ End
 
 Definition constant_decl_def:
   constant_decl id [] = F ∧
-  constant_decl id (VariableDecl _ (Constant _) id' _ _ :: tls) =
+  constant_decl id (VariableDecl _ (Constant _ _) id' _ _ :: tls) =
     (id' = id ∨ constant_decl id tls) ∧
   constant_decl id (_ :: tls) = constant_decl id tls
 End

@@ -2383,7 +2383,7 @@ Theorem wb_frame_outcomes:
   wb_frame cenv es (es' with outcomes := oc) sa s0 s <=>
   wb_frame cenv es es' sa s0 s
 Proof
-  simp[wb_frame_def, locals_kept_def, popped_kept_def]
+  simp[wb_frame_def, locals_kept_def]
 QED
 
 (* A straight-line suffix protects every older allocation, a stronger frame
@@ -2565,6 +2565,7 @@ Theorem vv_post_allocated_memory_intro:
   stmt_state_rel H ctx func cenv cx es' s /\
   storage_well_formed_on cx es' (FST H) /\
   p.ptr_location = LocMemory /\ eval_operand p.ptr_operand s = SOME w /\
+  EVERY (\op. IS_SOME (eval_operand op s)) p.ptr_refs /\
   FLOOKUP s.vs_allocas aid = SOME (b,sz) /\
   sa.cs_next_id <= aid /\ aid < sb.cs_next_id /\
   b <= w2n w /\ w2n w + val_footprint tv v <= b + sz /\
@@ -3336,7 +3337,7 @@ Proof
   irule wb_frame_allocating_tail >> simp[] >>
   qexistsl [`s`, `es'.scopes`, `sm`] >> simp[] >>
   `wb_frame cenv es (SND (take_call_outcome NONE 2w bs NONE es')) sa s0 s` by
-    (drule expr_post_frame >> simp[wb_frame_def, locals_kept_def, popped_kept_def] >>
+    (drule expr_post_frame >> simp[wb_frame_def, locals_kept_def] >>
      strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   metis_tac[]
 QED
@@ -3384,7 +3385,7 @@ Proof
   irule wb_frame_allocating_tail >> simp[] >>
   qexistsl [`s`, `es'.scopes`, `sm`] >> simp[] >>
   `wb_frame cenv es (SND (take_call_outcome NONE 2w bs NONE es')) sa s0 s` by
-    (drule expr_post_frame >> simp[wb_frame_def, locals_kept_def, popped_kept_def] >>
+    (drule expr_post_frame >> simp[wb_frame_def, locals_kept_def] >>
      strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   metis_tac[]
 QED
@@ -3773,7 +3774,7 @@ Theorem method_id_dynamic_post_run:
     vv_post H ctx func cenv cx (Builtin (BaseT (BytesT (Dynamic 4))) MethodId [e])
       es sa sb s0 es' (Value (BytesV (TAKE 4 (word_to_bytes w T))))
       (LocatedValue (BaseT (BytesT (Dynamic 4)))
-        <|ptr_location := LocMemory; ptr_operand := buf.buf_operand|>) t
+        (mk_ptr buf.buf_operand LocMemory)) t
 Proof
   strip_tac >> drule_all hash_method_id_mask_cut >> strip_tac >>
   drule_all method_id_dynamic_suffix_frame >> strip_tac >>
@@ -3795,7 +3796,7 @@ Proof
   irule (SRULE [vyperASTTheory.expr_type_def]
     (Q.INST [`e` |-> `Builtin (BaseT (BytesT (Dynamic 4))) MethodId [e]`]
       vv_post_allocated_memory_intro)) >>
-  simp[vyperASTTheory.expr_type_def, is_word_type_def,
+  simp[contextTheory.mk_ptr_def, vyperASTTheory.expr_type_def, is_word_type_def,
        vyperValueTheory.evaluate_type_def, expr_has_effect_thm] >>
   conj_tac
   >- (qexistsl [`sp.cs_next_id`, `w2n p`, `64`] >>
@@ -3932,7 +3933,7 @@ Theorem method_id_runtime_typed_post_run:
       es sa sb s0 es' (Value r)
       (if fixed then StackValue (BaseT (BytesT (Fixed 4))) op else
        LocatedValue (BaseT (BytesT (Dynamic 4)))
-         <|ptr_location := LocMemory; ptr_operand := op|>) t
+         (mk_ptr op LocMemory)) t
 Proof
   strip_tac >> drule_all hash_method_id_runtime_cut >> strip_tac >>
   drule_all hash_method_id_hash_cut >> strip_tac >>
@@ -3992,6 +3993,7 @@ QED
 
 Theorem vv_post_pointer_cong:
   p.ptr_operand = q.ptr_operand /\ p.ptr_location = q.ptr_location /\
+  p.ptr_refs = q.ptr_refs /\
   vv_post H ctx func cenv cx e es sa sb s0 es' r (LocatedValue ty p) t ==>
   vv_post H ctx func cenv cx e es sa sb s0 es' r (LocatedValue ty q) t
 Proof

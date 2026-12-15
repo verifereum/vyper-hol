@@ -18,7 +18,8 @@ Theorem sue_project_fresh_assign[local]:
   MAP (\op. case op of Var x => project x | other => other)
     a.inst_operands = [project v]
 Proof
-  strip_tac >> gvs[] >> metis_tac[ld_original_output_support, MEM]
+  strip_tac >> gvs[] >>
+  metis_tac[lowerDloadPtrClosureTheory.ld_original_output_support, MEM]
 QED
 
 Theorem sue_project_segment[local]:

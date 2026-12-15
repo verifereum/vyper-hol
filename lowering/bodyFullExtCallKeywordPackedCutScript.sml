@@ -8,6 +8,7 @@ Ancestors
   entryReachBodyFirstEmissionExprSupport entryReachBodyFirstEmissionExpr
   externalEntryShape gasShadowState gasShadowCompileConvert list
   bodyInvSplit[qualified] exprSimHypsDefs[qualified]
+  bodyFullExtCallPosList[qualified] bodyFullExtCallPosTransport[qualified]
 Libs
   pairLib
 
@@ -20,7 +21,7 @@ Theorem extcall_request_keyword_packed_cut:
     (Call ann (ExtCall stat skip (fname,ats,rt) opts) (addr::tail) dr) es /\
   xs = TAKE (LENGTH ats) tail /\
   arg_types_fit (MAP expr_type xs) ats /\ ext_call_opts_ok stat opts /\
-  MAP expr_type kw_es = MAP (ext_call_kw_type rt) opts /\
+  arg_types_fit (MAP expr_type kw_es) (MAP (ext_call_kw_type rt) opts) /\
   (!e st. MEM e xs /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
   (!e st. MEM e kw_es /\ expr_sim_inv_mods mods cenv cx env st ==> expr_body_pre_mods mods cenv cx env e st) /\
   lower_value compile_expr cenv (BaseT AddressT) addr sa = (ao,s1) /\
@@ -114,6 +115,8 @@ Theorem extcall_request_keyword_packed_cut:
           w2n w + type_memory_size rt <= lo /\
           (!mem. mem_agree_outside tn2.t_mem u.vs_memory mem ==>
             val_in_memory rt v (w2n w) mem))) (ZIP (xs,av)) vs) /\
+  ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) kw_es))
+    cenv cx u tn2 z tn3 /\
   storage_trace_domain cx st0 ke.storage_trace /\ ke.gas_obs = [] /\
   (!tail. eval_exprs cx kw_es
     (ee with gas_obs := gas_explicit kw_marks u.vs_gas_readings ++ tail) =
@@ -199,6 +202,8 @@ Theorem extcall_request_keyword_packed_cut:
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (z,G3,tn3) (REPLICATE n F) (OK zg,Gg,tng)) /\
     (?calldata t Gf tf.
+      (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 z.vs_memory /\
+        (i IN tf.t_mem ==> i IN tn3.t_mem)) /\
       build_ext_calldata (get_tenv cx) fname ats vs = SOME calldata /\
       extcall_request_ready st0 ctx func cenv cx rt es sa s0 sp stat
         ao value gas buf off len
@@ -385,35 +390,27 @@ Resume extcall_request_keyword_packed_cut[packing_rows]:
     (gen_tac >> disch_tac >> conj_tac >- simp[] >>
      qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
        drule >> simp[]) >>
+  `EVERY (\k. source_body_call_supported cx k /\ context_function_live cx k)
+    (int_calls_exprs kw_es)` by
+    (irule bodyFullExtCallPosListTheory.extcall_argument_calls_supported_live >>
+     qexistsl_tac [`cenv`,`env`,`ee`,`mods`] >> simp[]) >>
+  `~exprs_can_mutate cenv kw_es ==> ctor_immutable_kept lo [] cenv cx u tn2 zg tng` by
+    (disch_tac >>
+     `!key. ~MEM (WriteAcc (StateRef key))
+       (FLAT (MAP (expr_accesses cenv.ce_modules) kw_es))` by
+       (irule bodyFullExtCallPosTransportTheory.nonmutating_exprs_ctor_frame_mods >>
+        conj_tac >- first_assum ACCEPT_TAC >>
+        qexistsl_tac [`ctx`,`cx`,`env`,`ee`,`exps`,`mods`] >> simp[]) >>
+     simp_tac bool_ss [bodyPtrDefsTheory.ctor_immutable_kept_def] >>
+     qpat_assum `zg.vs_memory = z.vs_memory` (fn eq => PURE_REWRITE_TAC [eq]) >>
+     qpat_assum `tng.t_mem = tn3.t_mem` (fn eq => PURE_REWRITE_TAC [eq]) >>
+     PURE_REWRITE_TAC [GSYM bodyPtrDefsTheory.ctor_immutable_kept_def] >>
+     irule bodyFullExtCallPosTransportTheory.ctor_immutable_kept_remove_nonwrites >>
+     qexists_tac `FLAT (MAP (expr_accesses cenv.ce_modules) kw_es)` >> simp[]) >>
   `~exprs_can_mutate cenv kw_es ==>
      ke.scopes = ee.scopes /\ ke.immutables = ee.immutables /\
      (!tr. get_storage cx ke tr = get_storage cx ee tr)` by
     (strip_tac >>
-     `EVERY (\c. source_body_call_supported cx c /\ context_function_live cx c)
-        (int_calls_exprs kw_es)` by
-       (simp[vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP, EVERY_MEM, MEM_FLAT,
-             MEM_MAP, PULL_EXISTS] >>
-        qx_genl_tac [`c`, `e'`] >> strip_tac >>
-        `expr_body_pre_mods mods cenv cx env e' ee` by
-          (qpat_assum `!arg st. MEM arg kw_es /\ _ ==> _`
-             (qspecl_then [`e'`, `ee`] mp_tac) >> simp[]) >>
-        conj_tac
-        >- (qpat_assum `expr_body_pre_mods mods cenv cx env e' ee`
-              (mp_tac o MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_int_calls) >>
-            simp[EVERY_MEM]) >>
-        `fn_sigs_live env.fn_sigs cx` by
-          (qpat_assum `expr_sim_inv_mods mods cenv cx env ee`
-             (mp_tac o MATCH_MP exprBodyPrePropsTheory.expr_sim_inv_mods_env) >>
-           simp[NoAsms, vyperTypeInvariantsTheory.env_consistent_def,
-                vyperTypeInvariantsTheory.env_context_consistent_def]) >>
-        qpat_assum `expr_body_pre_mods mods cenv cx env e' ee`
-          (mp_tac o MATCH_MP (cj 1 whitelistCheckerDeclsTheory.well_typed_int_calls_fn_sigs) o
-           MATCH_MP exprBodyPrePropsTheory.expr_body_pre_mods_well_typed) >>
-        simp[EVERY_MEM] >> strip_tac >>
-        qpat_assum `!c. MEM c (int_calls_expr e') ==> _` (drule_then assume_tac) >>
-        qpat_assum `fn_sigs_live env.fn_sigs cx`
-          (irule o REWRITE_RULE [vyperTypeInvariantsTheory.fn_sigs_live_def]) >>
-        qexists_tac `env.fn_sigs ' c` >> simp[finite_mapTheory.FLOOKUP_DEF]) >>
      `body_const_cells_agree mods cx env
         (ee with gas_obs := gas_explicit kw_marks u.vs_gas_readings)` by simp[] >>
      drule_all targetPureWalkSourceTheory.nonmutating_exprs_source_frame_mods >>
@@ -551,8 +548,9 @@ Resume extcall_request_keyword_packed_cut[packed]:
   `LENGTH kws = LENGTH opts` by
     (qpat_assum `eval_exprs cx kw_es _ = (INL kws,ke)`
        (mp_tac o MATCH_MP vyperInterpreterTheory.eval_exprs_length) >>
-     qpat_assum `MAP expr_type kw_es = _`
-       (mp_tac o AP_TERM ``LENGTH : type list -> num``) >> simp[]) >>
+     qpat_assum `arg_types_fit (MAP expr_type kw_es) (MAP (ext_call_kw_type rt) opts)`
+       (mp_tac o MATCH_MP vyperTypeArgFitsTheory.arg_types_fit_LENGTH) >>
+     simp[]) >>
   mp_tac (BETA_RULE (PURE_REWRITE_RULE [LET_THM]
     (Q.INST [`H0` |-> `entry_h`, `H` |-> `pack_h`,
       `t0` |-> `t`, `target` |-> `w2w (aw:256 word) : 160 word`,
@@ -578,6 +576,8 @@ Resume extcall_request_keyword_packed_cut[packed]:
       POP_ASSUM_LIST (K ALL_TAC) >> Cases_on `vo` >> simp[combinTheory.I_THM])
   >- (simp[NoAsms, Abbr `value_opt`] >> Cases_on `ext_call_kwarg EKValue opts kws` >> simp[NoAsms]) >>
   asm "packed" mp_tac >>
+  qpat_assum `zg.vs_memory = z.vs_memory` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `tng.t_mem = tn3.t_mem` (fn th => PURE_REWRITE_TAC [th]) >>
   simp[Abbr `value_op`, Abbr `value_opt`, Abbr `has_def`, Abbr `def_op`,
        Abbr `def_ty`, Abbr `cap`, Abbr `rty`, Abbr `source_gas`]
 QED

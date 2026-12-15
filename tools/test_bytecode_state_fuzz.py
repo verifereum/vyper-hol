@@ -53,6 +53,61 @@ class StateDriverIntegrationTests(unittest.TestCase):
     def fuzz(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(self.command + list(args), capture_output=True, text=True, timeout=300)
 
+    def run_native_calls(self, source: Path, plan: Path, output: Path) -> Path:
+        result = self.fuzz("--source", str(source), "--calls", str(plan),
+                           "--timeout", "1", "--out", str(output))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return output / "state_000000/traces.json"
+
+    def test_native_left_shift_at_and_above_word_width(self) -> None:
+        source = self.directory / "shift.vy"
+        plan = self.directory / "calls.json"
+        for value_type, value in (("int256", -1), ("bytes32", f"0x{1:064x}")):
+            with self.subTest(value_type=value_type):
+                source.write_text(
+                    f"@external\ndef shl(x: {value_type}, amount: uint256) -> {value_type}:\n"
+                    "    return x << amount\n"
+                )
+                calls = [dict(function="shl", args=[value, amount])
+                         for amount in (255, 256, 2**256 - 1)]
+                plan.write_text(json.dumps(dict(calls=calls)))
+                output = self.output / value_type
+                traces = json.loads(self.run_native_calls(source, plan, output).read_text())
+                outputs = [trace["output"] for trace in traces
+                           if trace["trace_type"] == "call" and trace["call_succeeded"]]
+                self.assertEqual(outputs, [f"{1 << 255:064x}", "0" * 64, "0" * 64])
+
+    def test_native_range_checks_bound_before_allocating_results(self) -> None:
+        source = self.directory / "bounded_range.vy"
+        source.write_text("""\
+@external
+def unsigned_range(stop: uint256) -> uint256:
+    count: uint256 = 0
+    for i: uint256 in range(stop, bound=4):
+        count += 1
+    return count
+
+@external
+def signed_range(start: int256, stop: int256) -> uint256:
+    count: uint256 = 0
+    for i: int256 in range(start, stop, bound=4):
+        count += 1
+    return count
+""")
+        minimum, maximum = -(2**255), 2**255 - 1
+        calls = [dict(function="unsigned_range", args=[stop])
+                 for stop in (0, 4, 5, 2**256 - 1)]
+        calls.extend(dict(function="signed_range", args=[start, stop])
+                     for start, stop in ((minimum, minimum + 4),
+                                         (minimum, maximum), (maximum, minimum)))
+        plan = self.directory / "calls.json"
+        plan.write_text(json.dumps(dict(calls=calls)))
+        traces = json.loads(self.run_native_calls(source, plan, self.output).read_text())
+        self.assertEqual(
+            [trace["call_succeeded"] for trace in traces if trace["trace_type"] == "call"],
+            [True, True, False, False, True, False, False],
+        )
+
     def test_profile_capture_requires_runner_to_write_a_profile(self) -> None:
         result = self.fuzz("--runner", str(RUNNER), "--smoke", "--save-profiles",
                            "--out", str(self.output))

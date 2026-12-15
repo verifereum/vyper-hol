@@ -79,7 +79,7 @@ Proof
   drule_all_then ACCEPT_TAC evaluate_subscripts_type
 QED
 
-Theorem selected_immutable_value_holds_mods:
+Theorem selected_immutable_value_holds_mods_kept:
   expr_sim_inv_mods mods c cx env em /\ expr_sim_inv_mods mods c cx env ep /\
   ~cx_const_name_mods mods (src,id) /\
   vv_place_ptr c cx em u (PlaceR (ImmutablePlace src id path)) vv /\
@@ -88,7 +88,7 @@ Theorem selected_immutable_value_holds_mods:
   evaluate_type (get_tenv cx) ty = SOME tv /\
   lookup_immutable cx ep src id = SOME (re,root) /\
   evaluate_subscripts re root path = INL v ==>
-  immutable_holds c cx ty (Value v) bw ep z
+  immutable_holds (c with ce_is_ctor := F) cx ty (Value v) bw ep z
 Proof
   Cases_on `vv` >- simp[vv_location_def] >>
   simp[vv_location_def,vv_operand_def,vv_place_ptr_def] >>
@@ -116,4 +116,19 @@ Proof
   simp[immutable_holds_def] >>
   qexistsl [`src`,`id`,`off`,`itv`,`root`,`k`,`v`] >>
   simp[GSYM immutable_lookup_cell,read_result_def,return_def]
+QED
+
+Theorem selected_immutable_value_holds_mods:
+  expr_sim_inv_mods mods c cx env em /\ expr_sim_inv_mods mods c cx env ep /\
+  ~cx_const_name_mods mods (src,id) /\
+  vv_place_ptr c cx em u (PlaceR (ImmutablePlace src id path)) vv /\
+  vv_location vv = SOME LocCode /\ eval_operand (vv_operand vv) u = SOME bw /\
+  runtime_place_typed cx em (ImmutablePlace src id path) tv /\
+  evaluate_type (get_tenv cx) ty = SOME tv /\
+  lookup_immutable cx ep src id = SOME (re,root) /\
+  evaluate_subscripts re root path = INL v ==>
+  immutable_holds c cx ty (Value v) bw ep z
+Proof
+  strip_tac >> drule_all_then mp_tac selected_immutable_value_holds_mods_kept >>
+  simp[immutable_holds_def] >> metis_tac[]
 QED
