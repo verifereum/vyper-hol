@@ -4,30 +4,7 @@ Ancestors
   tuplePlaceSourceHead stmtSimAugAssignPlaceMemory bodyAugPlaceTarget
   vyperInterpreter vyperPlaceResultTyping vyperLocalAccessFrame vyperLookup
   vyperState vyperPlaceWriteSoundness vyperTypeExprSoundness vyperStorageBackend
-  vyperTyping exprLoweringProps compileEnv loweringStateRelDefs
-
-Triviality extend_place_current_memory:
-  extend_place cx pv sb s = (INL (PlaceR (MemoryPlace id path)),t) ==>
-  ?entry v. lookup_scopes id t.scopes = SOME entry /\
-    evaluate_subscripts entry.type entry.value path = INL v
-Proof
-  strip_tac >> drule_then strip_assume_tac extend_place_memory_origin >> gvs[] >>
-  qpat_x_assum `extend_place _ _ _ _ = _` mp_tac >>
-  simp[extend_place_def, place_type_value_def, read_place_def, get_scopes_def,
-       bind_def, ignore_bind_def, lift_option_type_def, lift_sum_def,
-       return_def, raise_def, extend_memory_place_def, AllCaseEqs()] >>
-  strip_tac >> gvs[] >> Cases_on `lookup_scopes id s.scopes` >>
-  gvs[return_def, raise_def] >>
-  rename1 `lookup_scopes id s.scopes = SOME entry` >>
-  Cases_on `subscripts_type entry.type path0` >> gvs[return_def, raise_def] >>
-  rename1 `subscripts_type entry.type path0 = SOME tv` >>
-  Cases_on `evaluate_subscripts entry.type entry.value path0` >>
-  gvs[return_def, raise_def] >>
-  rename1 `evaluate_subscripts entry.type entry.value path0 = INL v` >>
-  Cases_on `evaluate_subscripts tv v [sb]` >> gvs[return_def, raise_def] >>
-  drule_all evaluate_subscripts_append >> disch_then (qspec_then `[sb]` mp_tac) >>
-  simp[]
-QED
+  vyperTypeEvalProofs[qualified] vyperTyping exprLoweringProps compileEnv loweringStateRelDefs
 
 Triviality eval_target_place_current_memory:
   eval_target_place cx bt s = (INL (MemoryPlace id path),t) ==>
@@ -41,7 +18,9 @@ Proof
       metis_tac[optionTheory.IS_SOME_EXISTS])
   >- (PairCases_on `p` >> gvs[eval_base_place_eqs] >>
       metis_tac[lookup_global_not_memory]) >>
-  gvs[bind_def, AllCaseEqs()] >> metis_tac[extend_place_current_memory]
+  gvs[bind_def, AllCaseEqs()] >>
+  drule vyperTypeEvalProofsTheory.extend_typed_result_live >>
+  simp[vyperTypeEvalProofsTheory.live_memory_result_def]
 QED
 
 Theorem tuple_place_memory_write_from_target:

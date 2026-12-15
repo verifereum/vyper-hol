@@ -172,16 +172,6 @@ Proof
   gvs[]
 QED
 
-Theorem memory_fixed_shape_snoc[local]:
-  fixed_shape_path root pre /\ subscripts_type root pre = SOME tv /\
-  subscripts_type root (pre ++ [sb]) = SOME tv' /\
-  (~(?et n. tv = ArrayTV et (Dynamic n))) ==>
-  fixed_shape_path root (pre ++ [sb])
-Proof
-  simp[fixed_shape_path_append, fixed_shape_path_def, subscripts_type_append,
-       subscripts_type_def, AllCaseEqs(), SF CONJ_ss] >> metis_tac[]
-QED
-
 Theorem memory_fixed_shape_spine[local]:
   !e env cx es id path fin root_ty root.
     runtime_consistent env cx es /\ functions_well_typed cx /\
@@ -215,7 +205,7 @@ Resume memory_fixed_shape_spine[subscript]:
     (first_x_assum (qspec_then `obj` mp_tac) >> simp[expr_size_def] >> metis_tac[]) >>
   qpat_x_assum `eval_expr cx (Subscript _ _ _) _ = _` kall_tac >>
   drule_all_then strip_assume_tac memory_path_annotation >>
-  irule memory_fixed_shape_snoc >>
+  irule fixed_shape_path_snoc >>
   rpt (goal_assum (drule_at Any)) >>
   Cases_on `expr_type obj` >>
   gvs[vyperValueTheory.evaluate_type_def, AllCaseEqs()]
@@ -229,7 +219,7 @@ Resume memory_fixed_shape_spine[attribute]:
     (first_x_assum (qspec_then `obj` mp_tac) >> simp[expr_size_def] >> metis_tac[]) >>
   qpat_x_assum `eval_expr cx (Attribute _ _ _) _ = _` kall_tac >>
   drule_all_then strip_assume_tac memory_path_annotation >>
-  irule memory_fixed_shape_snoc >>
+  irule fixed_shape_path_snoc >>
   rpt (goal_assum (drule_at Any)) >>
   Cases_on `tv'` >>
   gvs[subscripts_type_append, subscripts_type_def, subscript_type_def]

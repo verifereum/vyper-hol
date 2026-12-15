@@ -95,14 +95,17 @@ Proof
 QED
 
 Theorem tuple_sparse_read_typed_probe:
+  lookup_scopes id st.scopes = SOME entry /\
   entry.type = TupleTV [ArrayTV (BaseTV BoolT) (Fixed 1)] /\
   entry.value = ArrayV (TupleV [ArrayV (SArrayV [])]) ==>
-  evaluate_subscripts entry.type entry.value
-    [ValueSubscript (IntV 0); ValueSubscript (IntV 0)] = INL (BoolV F) /\
+  read_place cx (MemoryPlace id
+    [ValueSubscript (IntV 0); ValueSubscript (IntV 0)]) st = (INL (BoolV F),st) /\
   value_has_type (BaseTV BoolT) (BoolV F)
 Proof
   rpt strip_tac >>
-  gvs[evaluate_subscripts_def, subscripts_type_def, subscript_type_def,
+  gvs[read_place_def, get_scopes_def, lift_option_type_def,
+      bind_def, lift_sum_def, return_def, evaluate_subscripts_def,
+      subscripts_type_def, subscript_type_def,
       vyperValueOperationTheory.array_index_def, oEL_def, value_has_type_def,
       vyperValueTheory.default_value_def]
 QED

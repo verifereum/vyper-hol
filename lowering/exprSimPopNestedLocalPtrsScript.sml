@@ -27,8 +27,7 @@ Proof
   irule FRONT_all_have_type >> simp[]
 QED
 
-(* The scopes interface deliberately ignores the new history: only the live
-   value is encoded by local_ptrs_rel. *)
+(* local_ptrs_rel encodes the shortened local after the length store. *)
 Theorem pop_path_local_ptrs_rel:
   local_ptrs_rel func cenv scopes s /\
   lookup_scopes id scopes = SOME entry /\

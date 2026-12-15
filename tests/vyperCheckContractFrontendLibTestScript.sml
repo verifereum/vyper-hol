@@ -859,6 +859,30 @@ fun fixture_input path = vyperCheckContractFrontendLib.prepare_check_input
    storage_layout = JSONDecode.decodeFile jsonASTLib.storage_layout
      (fixture_dir ^ path)};
 
+local
+  val input = fixture_input "local_pop_targets.json"
+  val [main] = fst (listSyntax.dest_list (#modules input))
+  val (src, tops) = pairSyntax.dest_pair main
+  val entry = ``FunctionDecl External Pure F F "call_overlap" [] []
+    (BaseT (UintT 256))
+    [Return (SOME (Call (BaseT (UintT 256))
+      (IntCall F (NONE,"overlap")) [] NONE))]``
+  val reachable : vyperCheckContractLib.check_input =
+    {in_deploy = false, address = address, modules = ``[(^src,^entry :: ^tops)]``,
+     layouts = #layouts input}
+  fun expect name accepted input = let
+    val verdict = vyperCheckContractLib.check_contract_conv
+      (vyperCheckContractLib.mk_check_contract input)
+  in
+    if optionSyntax.is_some (rhs (concl verdict)) = accepted
+    then ignore (save_thm (name, verdict))
+    else raise Fail (name ^ ": unexpected checker verdict")
+  end
+in
+  val () = expect "local_pop_unused_helper_and_folded_key_accepted" true input
+  val () = expect "local_pop_called_helper_rejected" false reachable
+end;
+
 (* Vyper reads the denomination from a constant's folded value; the frontend
    substitutes the constant before resolving it, so this one is ether. *)
 val _ = check_fixture false "aswei_constant_denomination.json";
