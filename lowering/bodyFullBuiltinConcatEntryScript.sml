@@ -78,7 +78,8 @@ Theorem concat_loop_initial_entry:
       op_taint tn4 (Var x) = op_taint tn0 (Var x)) /\
     (!p n. p+n <= w2n ow \/ w2n ow+32 <= p ==>
       mem_bytes_at p n t4.vs_memory = mem_bytes_at p n s0.vs_memory) /\
-    ghost_kept_at lo cenv es sa G0 tn0 s0 G4 tn4
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G4 tn4 /\
+    ctor_immutable_kept lo [] cenv cx s0 tn0 t4 tn4
 Proof
   strip_tac >>
   `!e st. MEM e args /\ expr_sim_inv_mods mods cenv cx env st ==>

@@ -45,7 +45,7 @@ Theorem augassign_operator_joint_success:
   ?u G' tn'.
     !H. valid_horizon cx st0 H es.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,G',tn') /\
-      stmt_state_rel H ctx func cenv cx es u /\
+      tn'.t_mem = tn.t_mem /\ stmt_state_rel H ctx func cenv cx es u /\
       storage_well_formed_on cx es (FST H) /\
       expr_val_rel cx ty v op u /\ eval_operand op u = SOME (typed_val_to_w256 tv1 v) /\
       (!z w. not_fresh_at sa z /\ lookup_var z s = SOME w ==> lookup_var z u = SOME w) /\
@@ -100,6 +100,7 @@ Proof
   rpt gen_tac >> disch_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` drule >> strip_tac >>
   conj_tac >- (first_x_assum irule >> gvs[ghost_inv_at_def]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   irule augassign_operator_normal_resources >> simp[] >>
   goal_assum (drule_at (Pat `straight_fresh _`)) >>
   goal_assum (drule_at (Pat `compile_binop _ _ _ _ _ _ _ = _`)) >>

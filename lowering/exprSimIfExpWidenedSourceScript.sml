@@ -2,7 +2,7 @@ Theory exprSimIfExpWidenedSource
 Ancestors
   exprSimIfExpWidenedAdapter exprSimHypsDefs exprSimDefs gasContext
   gasSummary loweringPosts vyperState exprSimProps stmtReasonVvMemory exprSimMemorySource
-  stmtSimIfProps vyperInterpreter
+  stmtSimIfProps vyperInterpreter exprSimIfExp
 Libs
   monadsyntax
 
@@ -41,25 +41,12 @@ Proof
   metis_tac[]
 QED
 
-Theorem ifexp_forced_source:
-  eval_expr cx (IfExp ann c a b) =
-  vyperState$bind (vyperState$bind (eval_expr cx c) (read_result cx))
-    (\v. if v = BoolV T then vyperState$bind (eval_expr cx a) (conditional_result cx)
-         else if v = BoolV F then vyperState$bind (eval_expr cx b) (conditional_result cx)
-         else raise (Error (TypeError "not BoolV")))
-Proof
-  simp[Once evaluate_def, switch_BoolV_def, bind_assoc] >>
-  AP_TERM_TAC >> ABS_TAC >> AP_TERM_TAC >> ABS_TAC >>
-  rpt IF_CASES_TAC >> simp[SF ETA_ss] >>
-  simp[FUN_EQ_THM, vyperStateTheory.bind_def, raise_def]
-QED
-
 Theorem ifexp_forced_condition_admissible:
   gas_admissible (eval_expr cx (IfExp ann c a b)) expr_vv_res_ok es ==>
   gas_admissible (vyperState$bind (eval_expr cx c) (read_result cx))
     (\r. expr_res_ok r /\ (!v. r = INL v ==> ?sel. v = BoolV sel)) es
 Proof
-  simp[ifexp_forced_source, gas_admissible_def] >>
+  simp[ifexp_root_eval_forced, gas_admissible_def] >>
   rpt strip_tac >>
   first_x_assum (qspec_then `gs` mp_tac) >> simp[bind_def] >>
   Cases_on `r` >> simp[expr_res_ok_def, expr_vv_res_ok_def] >>
@@ -73,10 +60,12 @@ Theorem ifexp_marked_branch_admissible:
     (vyperState$bind (eval_expr cx c) (read_result cx))
     (es,s0) marks (INL (BoolV sel)) mid (OK t) ==>
   gas_admissible
-    (vyperState$bind (eval_expr cx (if sel then a else b)) (conditional_result cx))
+    (vyperState$bind (eval_expr cx (if sel then a else b))
+      (\r. if expr_type (if sel then a else b) = ann then conditional_result cx r
+           else do w <- read_result cx r; return (Value w) od))
     expr_vv_res_ok (mid with gas_obs := [])
 Proof
-  rewrite_tac[ifexp_forced_source] >> strip_tac >>
+  rewrite_tac[ifexp_root_eval_forced] >> strip_tac >>
   drule_all gas_marked_continuation_admissible >>
   Cases_on `sel` >> simp[]
 QED

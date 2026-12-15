@@ -146,6 +146,7 @@ Theorem extcall_operand_materialized_full:
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
       (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
         lookup_var x t = SOME w) /\
       return_buf_frame d cenv sb t /\ wb_frame cenv es ee sa s0 t /\
@@ -577,6 +578,17 @@ Resume extcall_operand_materialized_full[purity]:
   conj_tac
   >- metis_tac[] >>
   conj_tac
+  >- (`ctor_immutable_kept lo [] cenv cx z tn' u tm` by
+        (simp_tac (srw_ss()) [ctor_immutable_kept_def] >> rpt strip_tac
+         >- (qpat_assum `!a n. _ ==> mem_bytes_at a n u.vs_memory = _`
+               (qspecl_then [`off`,`type_memory_size itv`] mp_tac) >>
+             impl_tac >- decide_tac >> disch_then ACCEPT_TAC) >>
+         qpat_assum `!i. ~(_ <= i /\ i < _) ==> (i IN tm.t_mem <=> i IN tn'.t_mem)`
+           (qspec_then `i` mp_tac) >> impl_tac >- decide_tac >> simp[]) >>
+      drule_all_then ACCEPT_TAC
+        (SIMP_RULE (srw_ss()) [listTheory.APPEND_NIL]
+          (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append))) >>
+  conj_tac
   >- (irule materialize_fresh_store_frame >>
       qpat_assum `FLOOKUP z.vs_allocas sm.cs_next_id = SOME (_,type_memory_size ltv)`
         (irule_at Any) >>
@@ -657,6 +669,7 @@ Theorem extcall_kwarg_default_owned_lookup_full:
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
       (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
         lookup_var x t = SOME w) /\
       return_buf_frame d cenv sb t /\ wb_frame cenv es ee sa s0 t /\

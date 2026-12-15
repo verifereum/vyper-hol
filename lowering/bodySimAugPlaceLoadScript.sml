@@ -84,7 +84,7 @@ Theorem aug_place_entry_pop_step_typed[local]:
   value_has_type final.type final.value /\ well_formed_type_value final.type
 Proof
   simp[entry_pop_step_def] >> rpt strip_tac >> gvs[] >>
-  fs[read_memory_path_def] >>
+  rename1 `evaluate_subscripts entry.type entry.value path = INL live` >>
   `?ptv. subscripts_type entry.type path = SOME ptv /\
           value_has_type ptv live` by
     metis_tac[evaluate_subscripts_declared_type_exists] >>
@@ -368,7 +368,7 @@ Proof
   gvs[] >>
   `cur = v` by
     gvs[read_place_def, get_scopes_def, bind_def, lift_option_type_def,
-        lift_sum_def, return_def, read_memory_path_def] >>
+        lift_sum_def, return_def] >>
   irule aug_place_memory_word >>
   goal_assum (drule_at Any) >> metis_tac[]
 QED
@@ -463,22 +463,4 @@ Proof
   simp[bind_def, AllCaseEqs()] >> disch_then strip_assume_tac >>
   imp_res_tac read_result_state >> gvs[] >>
   metis_tac[eval_expr_unwritten_local]
-QED
-
-Theorem aug_place_rhs_entry_type:
-  bind (eval_expr cx e) (read_result cx) st = (r,st') /\
-  lookup_scopes id st.scopes = SOME entry ==>
-  ?entry'. lookup_scopes id st'.scopes = SOME entry' /\
-           entry'.type = entry.type
-Proof
-  `!res fin. eval_expr cx e st = (res,fin) /\
-     lookup_scopes id st.scopes = SOME entry ==>
-     ?out. lookup_scopes id fin.scopes = SOME out /\ out.type = entry.type` by
-    (rpt strip_tac >>
-     `?events. scope_pop_trace st.scopes events fin.scopes` by
-       metis_tac[eval_mutual_scope_pop_effect, scope_pop_effect_def] >>
-     drule_all scope_pop_trace_lookup >> strip_tac >>
-     drule entry_pop_trace_metadata >> metis_tac[]) >>
-  simp[bind_def, AllCaseEqs()] >> disch_then strip_assume_tac >>
-  imp_res_tac read_result_state >> gvs[] >> metis_tac[]
 QED

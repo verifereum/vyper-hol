@@ -51,7 +51,11 @@ Theorem bop_in_literal_continuation_full_exit_mods:
     ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
     wb_frame cenv es (ee with gas_obs := []) sa s0 s /\
     (~expr_has_effect e1 /\ EVERY ($~ o expr_has_effect) elems ==>
-      pure_frame cenv func es sa s0 s)) ==>
+      pure_frame cenv func es sa s0 s) /\
+    ctor_immutable_kept lo
+      (expr_accesses cenv.ce_modules
+        (Builtin (BaseT BoolT) (Bop bop) [e1; Builtin a (MakeArray t n) elems]))
+      cenv cx s0 tn0 s tn) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
     (return (BoolV (if bop = In then MEM v vs else ~MEM v vs))) (ee,s,G,tn)
     (\H res ee G tn z. ?v. res = INL v /\
@@ -67,7 +71,11 @@ Theorem bop_in_literal_continuation_full_exit_mods:
       (~is_word_type (BaseT BoolT) ==>
        ptr_buf_ok cenv (Builtin (BaseT BoolT) (Bop bop)
          [e1; Builtin a (MakeArray t n) elems]) op G z) /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo
+        (expr_accesses cenv.ce_modules
+          (Builtin (BaseT BoolT) (Bop bop) [e1; Builtin a (MakeArray t n) elems]))
+        cenv cx s0 tn0 z tn)
     R
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -120,5 +128,18 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp z` by
     first_assum (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp o
       CONJUNCT1 o REWRITE_RULE [expr_post_def]) >>
+  `z.vs_memory = s.vs_memory` by
+    (qpat_assum `u with vs_vars := s.vs_vars = s`
+       (mp_tac o Q.AP_TERM `\u. u.vs_memory`) >>
+     simp[Abbr `z`]) >>
+  `tn'.t_mem = tn.t_mem` by
+    (qpat_assum `tn' with t_var := tn.t_var = tn`
+       (mp_tac o Q.AP_TERM `\tn. tn.t_mem`) >> simp[]) >>
+  `ctor_immutable_kept lo
+    (expr_accesses cenv.ce_modules
+      (Builtin (BaseT BoolT) (Bop bop) [e1; Builtin a (MakeArray t n) elems]))
+    cenv cx s0 tn0 z tn'` by
+    (qpat_x_assum `ctor_immutable_kept lo _ cenv cx s0 tn0 s tn` mp_tac >>
+     simp[ctor_immutable_kept_def]) >>
   gvs[is_word_type_def] >> gvs[Abbr `z`]
 QED

@@ -24,7 +24,7 @@ Theorem for_storage_body_post_land_at_mods:
     expr_sim_inv_mods c0.ce_modules c0 cx env ei /\ lookup_scopes id ei.scopes = NONE /\
     ce_locals_declared c0 env /\ locals_alloc_ok c0 env /\
     cenv_top_ext c0 bc (ei with scopes :=
-      (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>))::ei.scopes).scopes /\
+      (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>))::ei.scopes).scopes /\
     local_ptrs_reserved c0 sb0 /\ sa0.cs_next_id <= sb0.cs_next_id /\
     (!x. not_fresh_at sa0 x ==> not_fresh_at sb0 x) /\
     (!x sz. c0.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sb x) /\
@@ -44,7 +44,7 @@ Theorem for_storage_body_post_land_at_mods:
        w2n dst + nb <= b \/ b + sz <= w2n dst) /\
     return_buf_frame d c0 sa0 s /\ ret_pc_ok c0 sa0 s /\
     stmt_state_rel H ctx func bc cx (ei with scopes :=
-      (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>))::ei.scopes) s /\
+      (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>))::ei.scopes) s /\
     (\c ee u GG tt.
       alloca_history func u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
       s0.vs_alloca_next <= u.vs_alloca_next /\
@@ -59,7 +59,7 @@ Theorem for_storage_body_post_land_at_mods:
          (!name b sz'. local_region c0 e0.scopes s0 name b sz' ==>
             off+sz <= b \/ b+sz' <= off) /\ off <= i /\ i < off+sz /\
          i IN tt.t_mem ==> i IN tn0.t_mem)) bc (ei with scopes :=
-      (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>))::ei.scopes) s G tn /\
+      (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>))::ei.scopes) s G tn /\
     (?c3. stmt_lands (InLoop exit incr) sb1 raw t /\ ~t.vs_halted /\
       (raw = INL () ==> ~block_is_terminated sb1 /\ c3 = bc1) /\
       cenv_top_ext bc c3 ef.scopes /\ stmt_state_rel H ctx func c3 cx ef t /\
@@ -72,11 +72,11 @@ Theorem for_storage_body_post_land_at_mods:
       (!x. not_fresh_at sb0 x ==>
          FLOOKUP G1 x = FLOOKUP G x /\ op_taint tn1 (Var x) = op_taint tn (Var x)) /\
       alloca_frame bc (ei with scopes :=
-        (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>))::ei.scopes) sb0 s c3 ef t /\
+        (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>))::ei.scopes) sb0 s c3 ef t /\
       (!aid off sz i.
          FLOOKUP s.vs_allocas aid = SOME (off,sz) /\ aid < sb0.cs_next_id /\
          (!name b sz'. local_region bc (ei with scopes :=
-           (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>))::ei.scopes).scopes s name b sz' ==>
+           (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>))::ei.scopes).scopes s name b sz' ==>
             off+sz <= b \/ b+sz' <= off) /\ off <= i /\ i < off+sz /\
          i IN tn1.t_mem ==> i IN tn.t_mem)) /\
     (lookup_var idx t = lookup_var idx s /\ lookup_var p t = lookup_var p s /\
@@ -87,7 +87,7 @@ Theorem for_storage_body_post_land_at_mods:
      op_taint tn1 (Var p) = op_taint tn (Var p) /\ op_taint tn1 lvo = op_taint tn lvo) /\
     ef.gas_obs = [] /\
     (?xs. !tail. eval_stmts cx stmts ((ei with scopes :=
-      (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>))::ei.scopes)
+      (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>))::ei.scopes)
       with gas_obs := xs ++ tail) = (raw,ef with gas_obs := tail)) ==>
     ?sc rest b. ef.scopes = sc::rest /\
       (case raw of INL _ => INL F | INR ex => FST (handle_loop_exception ex ef)) = INL b /\
@@ -171,7 +171,7 @@ Proof
   `eval_stmts cx stmts
      ((ei with gas_obs := xs) with scopes :=
        (FEMPTY |+ (id, <|assignable := F; type := tyv;
-         value := v; popped := []|>))::(ei with gas_obs := xs).scopes) =
+         value := v|>))::(ei with gas_obs := xs).scopes) =
      (raw,ef)` by
     (qpat_assum `eval_stmts _ _ (eb with gas_obs := xs) = _` mp_tac >>
      simp[NoAsms, Abbr `eb`, evaluation_state_fupdfupds, evaluation_state_fn_updates]) >>

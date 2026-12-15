@@ -1012,6 +1012,41 @@ Definition check_linked_state_ownership_def:
           | _ => T) tops) mods
 End
 
+Definition check_linked_local_targets_def:
+  check_linked_local_targets mods live =
+    let consts = consts_env_mods mods in
+      EVERY (\(src,tops).
+        EVERY (\tl. case tl of
+          | FunctionDecl vis _ _ _ name args ds _ fn_stmts =>
+              if MEM (src,name) live then
+                let env = function_entry_env
+                  empty_contract_type_artifact mods src vis args in
+                let dflt_ok = expr_writes_ok
+                  (local_target_subscripts_ok (defaults_env env)) in
+                  local_targets_ok env fn_stmts /\
+                  local_targets_ok env (subst_consts_stmts_mods consts fn_stmts) /\
+                  EVERY dflt_ok ds /\
+                  EVERY dflt_ok (subst_consts_exprs_mods consts ds)
+              else T
+          | _ => T) tops) mods
+End
+
+Triviality call_closure_empty_worklist:
+  call_closure edges n seen [] = seen
+Proof
+  Cases_on `n` >> simp[call_closure_def]
+QED
+
+Triviality check_linked_local_targets_no_exports:
+  check_linked_local_targets mods
+    (linked_live_functions_from mods (linked_export_roots []))
+Proof
+  simp[linked_export_roots_def, linked_live_functions_from_def,
+       call_closure_empty_worklist, check_linked_local_targets_def,
+       EVERY_MEM, FORALL_PROD] >>
+  rpt strip_tac >> Cases_on `tl` >> simp[]
+QED
+
 Definition live_artifact_def:
   live_artifact layouts addr mods live art =
     art with <| cta_fn_sigs :=
@@ -1314,6 +1349,8 @@ Definition check_contract_def:
          EVERY (check_module in_deploy layouts addr mods live art) mods /\
          contract_constants_ok mods /\
          check_linked_state_ownership layouts addr mods
+           (linked_live_functions_from mods (linked_main_roots mods)) /\
+         check_linked_local_targets mods
            (linked_live_functions_from mods (linked_main_roots mods))
       then SOME art else NONE
 End
@@ -1336,6 +1373,8 @@ Definition exports_ok_def:
     EVERY (\(name, _).
       ~MEM (NONE, name) (contract_keys self_member_keys_toplevel mods)) exps /\
     check_linked_state_ownership layouts addr mods
+      (linked_live_functions_from mods (linked_export_roots exps)) /\
+    check_linked_local_targets mods
       (linked_live_functions_from mods (linked_export_roots exps))
 End
 
@@ -1496,7 +1535,8 @@ Proof
   drule (check_contract_external_method_ids_distinct
     |> Q.INST [`mods` |-> `[(NONE,tops)]`, `src` |-> `NONE`, `tls` |-> `tops`]) >>
   simp[exports_ok_def, abi_deployed_signatures_def,
-       abi_external_method_ids_def, check_linked_state_ownership_def]
+       abi_external_method_ids_def, check_linked_state_ownership_def,
+       check_linked_local_targets_no_exports]
 QED
 
 Theorem function_header_nonreentrant_view:

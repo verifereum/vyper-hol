@@ -121,7 +121,7 @@ Resume for_captured_storage_round_from_head_prefix[body_entry]:
     (qpat_x_assum `body_for_prefix_ok _ _ _ _ _` mp_tac >>
      simp[body_for_prefix_ok_def] >> metis_tac[]) >>
   qabbrev_tac `ei = es with gas_obs := []` >>
-  `eb = ei with scopes := (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>)) :: ei.scopes` by
+  `eb = ei with scopes := (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) :: ei.scopes` by
     simp[for_captured_storage_round_scope_def] >>
   `gas_admissible (eval_stmts cx stmts) (stmt_res_ok (InLoop exit incr)) eb` by
     (qpat_assum `eb = ei with scopes := _` SUBST1_TAC >>

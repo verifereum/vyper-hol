@@ -17,6 +17,7 @@ Ancestors
   bodyFullUnwrapCodeCtorSemantic bodyFullUnwrapCodeCtorFrame loweringStateRelDefs
   exprPtrUnwrapAllocSemantic exprSimStorageCopy localPtrsProps
   exprSimIfExpWidenedProvenance
+Libs pureFrameLib
 
 
 (* The copy retains the concrete allocation site at its selected endpoint. *)
@@ -60,7 +61,7 @@ Proof
 QED
 
 (* Runtime data-section branch. *)
-Theorem unwrap_code_copy_runtime_origin_ptr:
+Theorem unwrap_code_copy_runtime_origin_ptr_lo_frame:
   ~cenv.ce_is_ctor /\
   vv = LocatedValue t p /\ p.ptr_location = LocCode /\ ~is_word_type t /\
   compile_expr cenv ty e sa = (vv,sm) /\
@@ -102,6 +103,9 @@ Theorem unwrap_code_copy_runtime_origin_ptr:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?v z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
+     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     read_result cx tv ee = (INL v, ee) /\
     vv_own cenv cx (post_value_type cenv e) sb sc ee (Value v)
       (LocatedValue (post_value_type cenv e) (mk_ptr op LocMemory)) z /\
@@ -285,6 +289,14 @@ Proof
      qpat_assum `FLOOKUP z.vs_allocas sb.cs_next_id = SOME _` (irule_at Any) >>
      gvs[lookup_var_def] >> metis_tac[]) >>
   qexistsl [`z with vs_inst_idx := LENGTH cs''.cs_current_insts`, `HG`, `tf`] >>
+  conj_tac >-
+    (simp[NoAsms] >> rpt strip_tac >>
+     qpat_assum `!off len. _ ==> mem_bytes_at off len z.vs_memory =
+       mem_bytes_at off len s.vs_memory` irule >> decide_tac) >>
+  conj_tac >-
+    (rpt strip_tac >> qpat_assum `tf.t_mem SUBSET tn.t_mem`
+       (irule o REWRITE_RULE [pred_setTheory.SUBSET_DEF]) >>
+     first_assum ACCEPT_TAC) >>
   simp[] >>
   conj_tac >-
     (rpt strip_tac >> irule gas_origin_ptr_path_from_no_dead >> first_assum ACCEPT_TAC) >>
@@ -335,8 +347,12 @@ Proof
   simp[lookup_var_def] >> metis_tac[lookup_var_def]
 QED
 
+Theorem unwrap_code_copy_runtime_origin_ptr =
+  pureFrameLib.drop_frame unwrap_code_copy_runtime_origin_ptr_lo_frame
+
+
 (* Constructor immutable-memory branch, with a single execution endpoint. *)
-Theorem unwrap_code_copy_ctor_origin_ptr:
+Theorem unwrap_code_copy_ctor_origin_ptr_lo_frame:
   cenv.ce_is_ctor /\
   vv = LocatedValue t p /\ p.ptr_location = LocCode /\ ~is_word_type t /\
   compile_expr cenv ty e sa = (vv,sm) /\
@@ -378,6 +394,9 @@ Theorem unwrap_code_copy_ctor_origin_ptr:
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
   ?v z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
+     (!i. i < lo /\ i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     read_result cx tv ee = (INL v, ee) /\
     vv_own cenv cx (post_value_type cenv e) sb sc ee (Value v)
       (LocatedValue (post_value_type cenv e) (mk_ptr op LocMemory)) z /\
@@ -613,6 +632,17 @@ Proof
      qpat_assum `FLOOKUP z.vs_allocas sb.cs_next_id = SOME _` (irule_at Any) >>
      gvs[lookup_var_def] >> metis_tac[]) >>
   qexistsl [`z with vs_inst_idx := LENGTH cs''.cs_current_insts`, `HG`, `tf`] >>
+  conj_tac >-
+    (simp[NoAsms] >> rpt strip_tac >>
+     qpat_assum `!off len. _ ==> mem_bytes_at off len z.vs_memory =
+       mem_bytes_at off len s.vs_memory` irule >> decide_tac) >>
+  conj_tac >-
+    (rpt strip_tac >>
+     `i < w2n dst` by decide_tac >>
+     qpat_assum `!j. j < w2n dst \/ _ ==> (_ IN tf.t_mem <=> _ IN tn.t_mem)`
+       (qspec_then `i` mp_tac) >>
+     qpat_assum `i < w2n dst` (fn lt =>
+       qpat_assum `i IN tf.t_mem` (fn ht => simp[NoAsms, lt, ht]))) >>
   simp[] >>
   conj_tac >-
     (gen_tac >> disch_tac >>
@@ -647,6 +677,10 @@ Proof
     (rpt strip_tac >> gvs[eval_operand_def, lookup_var_def] >> decide_tac) >>
   simp[lookup_var_def] >> metis_tac[lookup_var_def]
 QED
+
+Theorem unwrap_code_copy_ctor_origin_ptr =
+  pureFrameLib.drop_frame unwrap_code_copy_ctor_origin_ptr_lo_frame
+
 
 (* An immutable aggregate is copied into a fresh buffer. *)
 Theorem unwrap_code_copy_origin_ptr:

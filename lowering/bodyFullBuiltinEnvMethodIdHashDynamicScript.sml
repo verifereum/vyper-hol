@@ -57,7 +57,8 @@ Theorem method_id_hash_dynamic_full_run:
    stmt_state_rel H ctx func cenv cx mid u /\
    storage_well_formed_on cx mid (FST H) /\
    ghost_inv_at (DF H) lo d cenv cx mid Gh tnh u /\
-   ghost_kept_at lo cenv mid sm G tn s Gh tnh)
+   ghost_kept_at lo cenv mid sm G tn s Gh tnh) /\
+ ctor_immutable_kept lo [] cenv cx s tn u tnh
 Proof
  rpt gen_tac >> strip_tac >>
  `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace)
@@ -211,7 +212,8 @@ Resume method_id_hash_dynamic_full_run[endpoint]:
  `~u.vs_halted /\ u.vs_current_bb = sh.cs_current_bb /\
   u.vs_inst_idx = LENGTH sh.cs_current_insts /\ s.vs_alloca_next <= u.vs_alloca_next` by
    fs[Abbr `u`, same_blocks_def] >>
- qexistsl [`u`, `Gh`, `tnh`, `bs`] >> simp[]
+ qexistsl [`u`, `Gh`, `tnh`, `bs`] >>
+ simp[ctor_immutable_kept_def, Abbr `tnh`]
 QED
 
 Resume method_id_hash_dynamic_full_run[payload]:

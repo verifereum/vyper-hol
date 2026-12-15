@@ -13,7 +13,7 @@ Ancestors
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
 Libs horizonTypeLib pureFrameLib
 
-Theorem abi_encode_saved_store_static_pure:
+Theorem abi_encode_saved_store_static_pure_lo_frame:
   abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
     shared pbase capacity root dst dst_offset prefix a u Gu tu /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s) /\
@@ -41,6 +41,8 @@ Theorem abi_encode_saved_store_static_pure:
      (shared < first.cs_next_id \/ last.cs_next_id <= shared)) /\
   compile_store_memory ce src (Var head) ty ty a = ((),c) /\ fn_has_code a c func /\ ci_mono a c ==>
   ?z Gz tz.
+    (!j. j < lo ==> mem_bytes_at j 1 z.vs_memory = mem_bytes_at j 1 u.vs_memory /\
+      (j IN tz.t_mem ==> j IN tu.t_mem)) /\
     (pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z) /\
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
       shared pbase capacity root dst dst_offset prefix c z Gz tz /\
@@ -112,11 +114,13 @@ Proof
     asm_rewrite_tac[]) >>
   qpat_assum `LENGTH (enc at av) = hs` (fn th =>
     disch_then (qx_choosel_then [`z`,`Gz`,`tz`] (strip_assume_tac o PURE_REWRITE_RULE [th]))) >>
-  `(pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z) /\
+  `(!j. j < lo ==> mem_bytes_at j 1 z.vs_memory = mem_bytes_at j 1 u.vs_memory /\
+        (j IN tz.t_mem ==> j IN tu.t_mem)) /\
+    (pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z) /\
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
       shared pbase capacity root dst dst_offset prefix c z Gz tz` by
     (mp_tac (Q.INST [`v` |-> `z`,`Gv` |-> `Gz`,`tv` |-> `tz`,
-         `ids` |-> `{}`,`outs` |-> `[(pbase+dst_offset+h,hs)]`] abi_encode_saved_state_phase_pure) >>
+         `ids` |-> `{}`,`outs` |-> `[(pbase+dst_offset+h,hs)]`] abi_encode_saved_state_phase_pure_lo_frame) >>
       impl_tac >- (simp_tac (srw_ss()) [IN_INSERT, EVERY_DEF] >>
         rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY (decide_tac >> NO_TAC) >>
         TRY (qexistsl_tac [`inst`,`root`] >> asm_rewrite_tac[] >> NO_TAC) >>
@@ -135,54 +139,13 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
+Theorem abi_encode_saved_store_static_pure =
+  pureFrameLib.drop_frame abi_encode_saved_store_static_pure_lo_frame
+
 Theorem abi_encode_saved_store_static =
   pureFrameLib.drop_frame abi_encode_saved_store_static_pure
 
-Theorem extcall_direct_store_static:
-  extcall_direct_state ctx func ce cx st0 ee DF lo d se s G tn
-    shared pbase capacity root dst selector a u Gu tu /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s) /\
-  (?H. valid_horizon cx st0 H ee.storage_trace) /\
-  local_ptrs_reserved ce se /\ fn_inst_ids_distinct func /\ 32 <= capacity /\
-  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
-  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
-  shared <> loc /\
-  MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\ inst.inst_id = shared /\
-  inst.inst_outputs = [root] /\ not_local_ptr ce ee.scopes root /\
-  abi_encode_values_prefix_at ats avs hl (pbase+32) cursor loc slot i a u Gu tu /\
-  i < LENGTH ats /\ LENGTH ats = LENGTH avs /\
-  at = EL i ats /\ av = EL i avs /\ at = vyper_to_abi_type (get_tenv cx) ty /\
-  abi_encoder_layout_valid at av /\ LIST_REL abi_encoder_layout_valid (TAKE i ats) (TAKE i avs) /\
-  h = LENGTH (FLAT (abi_tuple_heads hl 0 (TAKE i ats) (TAKE i avs))) /\
-  off = hl + LENGTH (FLAT (abi_tuple_tails (TAKE i ats) (TAKE i avs))) /\
-  hs = abi_member_head_size at /\ h + hs <= hl /\ off <= capacity-32 /\
-  ~is_word_type ty /\ ~is_abi_dynamic ce.ce_struct_fields ty /\ ~is_dynamic at /\
-  evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v /\
-  vyper_to_abi (get_tenv cx) ty v = SOME av /\ type_memory_bytes ce ty = type_memory_size tv /\
-  eval_operand (Var head) u = SOME (n2w (pbase+32+h)) /\ ptr_covers Gu tu head u hs /\
-  not_fresh_at a head /\ (!x. src = Var x ==> not_fresh_at a x) /\
-  expr_val_rel cx ty v src u /\ ptr_val_ok cx ty v src Gu tu u /\ expr_store_bound cx ty v src u /\
-  (?first last. expr_val_at ce cx ty first last ee v src u /\
-     (shared < first.cs_next_id \/ last.cs_next_id <= shared)) /\
-  compile_store_memory ce src (Var head) ty ty a = ((),c) /\ fn_has_code a c func /\ ci_mono a c ==>
-  ?z Gz tz.
-    extcall_direct_state ctx func ce cx st0 ee DF lo d se s G tn
-      shared pbase capacity root dst selector c z Gz tz /\
-    abi_encode_values_prefix_at ats avs hl (pbase+32) cursor loc slot (SUC i) c z Gz tz /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_assum `32 <= capacity` (fn cap =>
-    drule_then (fn len =>
-      mp_tac (SIMP_RULE bool_ss [MATCH_MP abi_encode_saved_state_extcall len,cap]
-        (Q.INST [`dst_offset` |-> `32`,`prefix` |-> `selector`]
-          abi_encode_saved_store_static)))
-      extcall_direct_state_selector_length) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then ACCEPT_TAC
-QED
-
-Theorem abi_encode_saved_store_dynamic_input_pure:
+Theorem abi_encode_saved_store_dynamic_input_pure_lo_frame:
   abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
     shared pbase capacity root dst dst_offset prefix a u Gu tu /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s) /\
@@ -226,6 +189,8 @@ Theorem abi_encode_saved_store_dynamic_input_pure:
   abi_encode_child_suffix (Var head) (Var cursor) offset len mid = (len,c) /\
   fn_has_code a mid func /\ fn_has_code mid c func /\ ci_mono a c ==>
   ?z Gz tz.
+    (!j. j < lo ==> mem_bytes_at j 1 z.vs_memory = mem_bytes_at j 1 u.vs_memory /\
+      (j IN tz.t_mem ==> j IN tu.t_mem)) /\
     (pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z) /\
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
       shared pbase capacity root dst dst_offset prefix c z Gz tz /\
@@ -319,12 +284,14 @@ Proof
   qunabbrev_tac `sites` >>
   `abi_member_head_size at = 32` by
     (qpat_assum `is_dynamic at` (fn th => simp_tac bool_ss [abi_member_head_size_def,th])) >>
-  `(pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z) /\
+  `(!j. j < lo ==> mem_bytes_at j 1 z.vs_memory = mem_bytes_at j 1 u.vs_memory /\
+        (j IN tz.t_mem ==> j IN tu.t_mem)) /\
+    (pure_frame ce func ee se u z /\ wb_frame ce ee ee se u z) /\
     abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
       shared pbase capacity root dst dst_offset prefix c z Gz tz` by
     (mp_tac (Q.INST [`v` |-> `z`,`Gv` |-> `Gz`,`tv` |-> `tz`,
         `ids` |-> `loc INSERT window_alloca_sites func (frag_ids a mid)`,
-        `outs` |-> `[(pbase+dst_offset+h,32);(pbase+dst_offset+off,LENGTH (enc at av))]`] abi_encode_saved_state_phase_pure) >>
+        `outs` |-> `[(pbase+dst_offset+h,32);(pbase+dst_offset+off,LENGTH (enc at av))]`] abi_encode_saved_state_phase_pure_lo_frame) >>
       impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
         simp_tac (srw_ss()) [EVERY_DEF] >> rpt conj_tac >> TRY (decide_tac >> NO_TAC) >>
         qx_gen_tac `j` >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -335,6 +302,9 @@ Proof
       disch_then ACCEPT_TAC) >>
   qexistsl_tac [`z`,`Gz`,`tz`] >> asm_rewrite_tac[]
 QED
+
+Theorem abi_encode_saved_store_dynamic_input_pure =
+  pureFrameLib.drop_frame abi_encode_saved_store_dynamic_input_pure_lo_frame
 
 Theorem abi_encode_saved_store_dynamic_pure:
   abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
@@ -394,58 +364,3 @@ QED
 
 Theorem abi_encode_saved_store_dynamic =
   pureFrameLib.drop_frame abi_encode_saved_store_dynamic_pure
-
-Theorem extcall_direct_store_dynamic:
-  extcall_direct_state ctx func ce cx st0 ee DF lo d se s G tn
-    shared pbase capacity root dst selector a u Gu tu /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s) /\
-  (?H. valid_horizon cx st0 H ee.storage_trace) /\
-  local_ptrs_reserved ce se /\ fn_inst_ids_distinct func /\ 32 <= capacity /\
-  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
-  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
-  shared <> loc /\
-  MEM cursor_inst (fn_insts func) /\ cursor_inst.inst_opcode = ALLOCA /\
-  cursor_inst.inst_id = loc /\ cursor_inst.inst_outputs = [cursor_var] /\
-  not_local_ptr ce ee.scopes cursor_var /\ se.cs_next_id <= loc /\
-  MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\ inst.inst_id = shared /\
-  inst.inst_outputs = [root] /\ not_local_ptr ce ee.scopes root /\
-  abi_encode_values_prefix_at ats avs hl (pbase+32) (Var cursor) loc slot i a u Gu tu /\
-  i < LENGTH ats /\ LENGTH ats = LENGTH avs /\
-  at = EL i ats /\ av = EL i avs /\ at = vyper_to_abi_type (get_tenv cx) ty /\
-  abi_encoder_layout_valid at av /\ LIST_REL abi_encoder_layout_valid (TAKE i ats) (TAKE i avs) /\
-  h = LENGTH (FLAT (abi_tuple_heads hl 0 (TAKE i ats) (TAKE i avs))) /\
-  off = hl + LENGTH (FLAT (abi_tuple_tails (TAKE i ats) (TAKE i avs))) /\
-  h + abi_member_head_size at <= hl /\
-  off + LENGTH (enc at av) <= capacity-32 /\
-  ~is_word_type ty /\ is_dynamic at /\
-  abi_enc_plan (get_tenv cx) ty ei /\
-  evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type tv v /\
-  vyper_to_abi (get_tenv cx) ty v = SOME av /\ type_memory_bytes ce ty = type_memory_size tv /\
-  eval_operand (Var head) u = SOME (n2w (pbase+32+h)) /\ ptr_covers Gu tu head u 32 /\
-  eval_operand (Var tail) u = SOME (n2w (pbase+32+off)) /\
-  ptr_covers Gu tu tail u (LENGTH (enc at av)) /\
-  eval_operand offset u = SOME (n2w off) /\ op_taint tu offset = {} /\
-  (!x. src = Var x \/ Var head = Var x \/ Var tail = Var x \/ offset = Var x ==>
-    not_fresh_at a x) /\
-  expr_val_rel cx ty v src u /\ ptr_val_ok cx ty v src Gu tu u /\ expr_store_bound cx ty v src u /\
-  (?first last. expr_val_at ce cx ty first last ee v src u /\ last.cs_next_id <= a.cs_next_id /\
-     (shared < first.cs_next_id \/ last.cs_next_id <= shared)) /\
-  compile_abi_encode_to_buf (Var tail) src ei a = (len,mid) /\
-  abi_encode_child_suffix (Var head) (Var cursor) offset len mid = (len,c) /\
-  fn_has_code a mid func /\ fn_has_code mid c func /\ ci_mono a c ==>
-  ?z Gz tz.
-    extcall_direct_state ctx func ce cx st0 ee DF lo d se s G tn
-      shared pbase capacity root dst selector c z Gz tz /\
-    abi_encode_values_prefix_at ats avs hl (pbase+32) (Var cursor) loc slot (SUC i) c z Gz tz /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_assum `32 <= capacity` (fn cap =>
-    drule_then (fn len =>
-      mp_tac (SIMP_RULE bool_ss [MATCH_MP abi_encode_saved_state_extcall len,cap]
-        (Q.INST [`dst_offset` |-> `32`,`prefix` |-> `selector`]
-          abi_encode_saved_store_dynamic)))
-      extcall_direct_state_selector_length) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then ACCEPT_TAC
-QED

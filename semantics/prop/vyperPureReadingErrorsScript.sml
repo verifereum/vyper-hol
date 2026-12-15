@@ -154,13 +154,10 @@ QED
 
 Theorem subscript_read_error_exclusions[local]:
   !msg. ^reserved_msg ==>
-    (!tv v path. evaluate_subscripts tv v path <> INR (RuntimeError msg)) /\
-    (!entry path. read_memory_path entry path <> INR (RuntimeError msg))
+    (!tv v path. evaluate_subscripts tv v path <> INR (RuntimeError msg))
 Proof
   RESERVED_MSG_CASES >>
-  (conj_tac >> rpt strip_tac
-   >- (drule evaluate_subscripts_error_shape >> simp[]) >>
-   drule read_memory_path_error_shape >> simp[])
+  rpt strip_tac >> drule evaluate_subscripts_error_shape >> simp[]
 QED
 
 Theorem subscript_write_error_exclusion[local]:
@@ -189,7 +186,6 @@ Theorem pure_reading_error_exclusions:
     (!cx tb typ tys vs. evaluate_type_builtin cx tb typ tys vs <> INR (RuntimeError ^missing_msg)) /\
     (!env ty bs. evaluate_abi_decode_return env ty bs <> INR ^missing_msg) /\
     (!tv v path. evaluate_subscripts tv v path <> INR (RuntimeError ^missing_msg)) /\
-    (!entry path. read_memory_path entry path <> INR (RuntimeError ^missing_msg)) /\
     (!tv a path ao. assign_subscripts tv a path ao <> INR (RuntimeError ^missing_msg)) /\
     (!entry path v. replace_memory_entry entry path v <> INR (RuntimeError ^missing_msg)) /\
     (!tv a v. append_element tv a v <> INR (RuntimeError ^missing_msg)) /\
@@ -211,7 +207,6 @@ Theorem pure_overflow_error_exclusions:
     (!cx tb typ tys vs. evaluate_type_builtin cx tb typ tys vs <> INR (RuntimeError ^overflow_msg)) /\
     (!env ty bs. evaluate_abi_decode_return env ty bs <> INR ^overflow_msg) /\
     (!tv v path. evaluate_subscripts tv v path <> INR (RuntimeError ^overflow_msg)) /\
-    (!entry path. read_memory_path entry path <> INR (RuntimeError ^overflow_msg)) /\
     (!tv a path ao. assign_subscripts tv a path ao <> INR (RuntimeError ^overflow_msg)) /\
     (!entry path v. replace_memory_entry entry path v <> INR (RuntimeError ^overflow_msg)) /\
     (!tv a v. append_element tv a v <> INR (RuntimeError ^overflow_msg)) /\

@@ -33,6 +33,17 @@ Proof
   simp[fixed_shape_path_def, subscripts_type_def] >> metis_tac[]
 QED
 
+Theorem fixed_shape_path_snoc:
+  fixed_shape_path itv path /\ subscripts_type itv path = SOME tv /\
+  subscripts_type itv (path ++ [sb]) = SOME tv' /\
+  (~(?et n. tv = ArrayTV et (Dynamic n))) ==>
+  fixed_shape_path itv (path ++ [sb])
+Proof
+  simp[fixed_shape_path_append, fixed_shape_path_def,
+       vyperPlaceStatePreservationTheory.subscripts_type_append,
+       subscripts_type_def, AllCaseEqs(), SF CONJ_ss] >> metis_tac[]
+QED
+
 Theorem fixed_shape_step_live[local]:
   !tv sb a et. ~(?t n. tv = ArrayTV t (Dynamic n)) /\
     subscript_type tv sb = SOME et /\
