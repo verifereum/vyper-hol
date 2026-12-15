@@ -61,14 +61,6 @@ Proof
   qpat_x_assum `vs = MAP _ _` SUBST_ALL_TAC >>
   qpat_x_assum `k < LENGTH (MAP _ _)`
     (assume_tac o REWRITE_RULE [LENGTH_MAP]) >>
-  `immutable_holds c cx fty (Value (EL k (array_elements (ArrayTV tv bd) av)))
-     (bw + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) +
-                  k * type_memory_size tv)) es s /\
-   value_has_type tv (EL k (array_elements (ArrayTV tv bd) av)) /\
-   0 < type_memory_size tv` by
-    (irule immutable_iter_element_ready >> simp[] >>
-     qexistsl [`av`,`Value (ArrayV av)`] >>
-     simp[vyperStateTheory.read_result_def,vyperStateTheory.return_def]) >>
   `header + k * bytes + bytes <= type_memory_size (ArrayTV tv bd)` by
     (Cases_on `bd` >> rename1 `ArrayTV tv (_ cap)` >>
      `k < cap` by
@@ -79,6 +71,18 @@ Proof
        simp[LE_MULT_RCANCEL] >>
      pop_assum (assume_tac o PURE_REWRITE_RULE [MULT_CLAUSES]) >>
      fs[type_memory_size_def, AC MULT_ASSOC MULT_COMM] >> decide_tac) >>
+  `immutable_holds c cx fty (Value (EL k (array_elements (ArrayTV tv bd) av)))
+     (bw + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) +
+                  k * type_memory_size tv)) es s /\
+   value_has_type tv (EL k (array_elements (ArrayTV tv bd) av)) /\
+   0 < type_memory_size tv` by
+    (irule immutable_iter_element_ready >> simp[] >>
+     qexistsl [`av`,`Value (ArrayV av)`] >>
+     simp[vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
+     qpat_assum `stmt_state_rel H ctx func c cx es s`
+       (assume_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     Cases_on `c.ce_imm_alloca` >> gvs[immutable_base_zero_def, WORD_ADD_0] >>
+     strip_tac >> decide_tac) >>
   `w2n bw + (header + k * bytes) < dimword (:256)` by decide_tac >>
   `w2n (bw + n2w (header + k * bytes)) = w2n bw + (header + k * bytes)` by
     (irule w2n_add_n2w_lt >> simp[]) >>

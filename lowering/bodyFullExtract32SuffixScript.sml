@@ -161,7 +161,8 @@ Theorem extract32_suffix_full:
       (!t' p'. StackValue (BaseT bt) op = LocatedValue t' p' /\
         p'.ptr_location = LocMemory ==>
         ptr_buf_ok cenv (TypeBuiltin (BaseT bt) Extract32 (BaseT bt) [src;off]) p'.ptr_operand HG t) /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 HG th)
+      ghost_kept_at lo cenv es sa G0 tn0 s0 HG th /\
+      ctor_immutable_kept lo [] cenv cx s tn t th)
     (\H res ee' gt r. expr_exit res r)
 Proof
   strip_tac >>
@@ -232,11 +233,15 @@ Resume extract32_suffix_full[success]:
   simp[] >> strip_tac >>
   `op_prov HG op = NONE /\ op_taint th op = {}` by metis_tac[] >>
   `run_inst_seq (emitted_insts st3 sb) s = OK t` by metis_tac[] >>
+  `t.vs_memory = s.vs_memory` by
+    (`t = s with vs_vars := t.vs_vars` by
+       (irule (cj 1 extract32_suffix_readonly_frame) >> simp[] >> metis_tac[]) >>
+     pop_assum (fn th => once_rewrite_tac[th]) >> simp[]) >>
   drule_all (extract32_suffix_success_frame |> SPEC_ALL |>
     Q.INST [`e` |-> `TypeBuiltin (BaseT bt) Extract32 (BaseT bt) [src;off]`] |>
     SIMP_RULE (srw_ss()) [post_value_type_def, vyperASTTheory.expr_type_def] |> GEN_ALL) >>
-  strip_tac >> simp[vyperASTTheory.expr_type_def, contextTheory.vv_location_def] >>
-  metis_tac[]
+  strip_tac >> simp[vyperASTTheory.expr_type_def, contextTheory.vv_location_def,
+                    ctor_immutable_kept_def]
 QED
 Resume extract32_suffix_full[abort]:
   markerLib.RESUME_TAC >> strip_tac >>

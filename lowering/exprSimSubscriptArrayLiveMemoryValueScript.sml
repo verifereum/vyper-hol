@@ -107,7 +107,9 @@ Proof
   `read_result cx (Value (ArrayV av)) ee = (INL (ArrayV av),ee) /\
    read_result cx (Value v) ee = (INL v,ee)` by simp[read_result_def, return_def] >>
   `vv_holds cenv cx et (Value v) (LocatedValue et (mk_ptr dst LocMemory)) ee q` by
-    metis_tac[vv_holds_array_element] >>
+    (mp_tac (Q.INST [`ann` |-> `ArrayT et bd`, `es` |-> `ee`,
+                     `s` |-> `q`, `r` |-> `Value (ArrayV av)`,
+                     `child` |-> `Value v`] vv_holds_array_element) >> gvs[]) >>
   `vv_at cenv cx et sa sb ee (Value v) (LocatedValue et (mk_ptr dst LocMemory)) q` by
     (irule memory_array_value_element_at >> simp[] >> goal_assum (drule_at Any) >>
      qexistsl_tac [`i`,`w`] >> gvs[]) >>

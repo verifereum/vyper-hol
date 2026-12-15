@@ -222,6 +222,16 @@ Proof
   simp[checker_agg_ok_def]
 QED
 
+Theorem checker_agg_ok_fits:
+  checker_agg_ok tops t /\ arg_type_fits t u ==> checker_agg_ok tops u
+Proof
+  simp[checker_agg_ok_def] >> strip_tac >>
+  `((?elem bd. u = ArrayT elem bd) \/ (?tys. u = TupleT tys)) ==>
+   ((?elem bd. t = ArrayT elem bd) \/ (?tys. t = TupleT tys))` by
+    (Cases_on `t` >> Cases_on `u` >> gvs[arg_type_fits_def]) >>
+  metis_tac[supported_place_type_fits]
+QED
+
 Theorem checker_agg_ok_assignable[local]:
   assignable_type (type_env tops) ty ==> checker_agg_ok tops ty
 Proof
@@ -632,7 +642,8 @@ Proof
   >- rw[well_typed_expr_def, supported_pure_expr_def, every_pure_eta, expr_type_def,
         checker_agg_ok_base]
   >~ [`supported_pure_expr _ (IfExp _ _ _ _)`]
-  >- (rw[well_typed_expr_def, supported_pure_expr_def, every_pure_eta, expr_type_def] >> res_tac >> fs[])
+  >- (rw[well_typed_expr_def, supported_pure_expr_def, every_pure_eta, expr_type_def] >>
+      res_tac >> fs[type_widens_to_def] >> metis_tac[checker_agg_ok_fits])
   >~ [`supported_pure_expr _ (Literal _ _)`]
   >- (rw[well_typed_expr_def, supported_pure_expr_def, every_pure_eta, expr_type_def] >>
       metis_tac[literal_agg_ok])

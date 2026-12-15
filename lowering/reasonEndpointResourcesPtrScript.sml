@@ -43,9 +43,9 @@ Theorem immutable_holds_read_value:
   immutable_holds cenv cx ty (Value v) A es s
 Proof
   simp[immutable_holds_def, read_result_def, return_def] >>
-  rpt strip_tac
-  >- (qexistsl [`src`,`name`,`off`,`itv`,`iv`,`k`,`tvt`] >> gvs[])
-  >- (qexistsl [`src`,`name`,`off`,`itv`,`iv`,`k`,`tvt`] >> gvs[])
+  disch_then (CONJUNCTS_THEN2 (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS))
+    assume_tac) >>
+  qexistsl [`src`, `name`, `off`, `itv`, `iv`, `k`, `tvt`] >> gvs[]
 QED
 
 Theorem compile_expr_old_operand:

@@ -82,9 +82,9 @@ Theorem body_assign_local_word_full_store:
       (mstore (w2n dst) (typed_val_to_w256 etv v) s) tn /\
     gas_origin_ptr_edge (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G,tf) /\
     stmt_state_rel H ctx func cenv cx
-      (es with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) t /\
+      (es with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest) t /\
     ghost_inv_at D lo d cenv cx
-      (es with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) G tf t
+      (es with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest) G tf t
 Proof
   strip_tac >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
@@ -159,7 +159,7 @@ Theorem body_assign_local_word_full_post:
   return_buf_frame d cenv sa s0 /\ s0.vs_alloca_next <= s.vs_alloca_next /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
   find_containing_scope id ee.scopes = SOME (pre,sc,entry,rest) /\
-  ef = ee with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest /\
+  ef = ee with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest /\
   t = (mstore (w2n (dst:256 word)) (typed_val_to_w256 etv v) s) with vs_inst_idx := SUC s.vs_inst_idx /\
   tf.t_var = tn.t_var /\ alloca_history func t /\ ~s.vs_halted /\
   s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts /\
@@ -167,7 +167,7 @@ Theorem body_assign_local_word_full_post:
   ?ce.
     stmt_lands lctx sb (INL ()) t /\ ~t.vs_halted /\
     (~block_is_terminated sb /\ ce = cenv) /\
-    cenv_top_ext cenv ce (pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) /\
+    cenv_top_ext cenv ce (pre ++ (sc |+ (id,entry with value := v)) :: rest) /\
     stmt_state_rel H ctx func ce cx ef t /\
     storage_well_formed_on cx ef (FST H) /\
     return_buf_frame d ce sb t /\ alloca_history func t /\
@@ -259,16 +259,16 @@ Theorem body_assign_local_word_full_tail:
       stmt_lands lctx sb (INL ()) t /\ ~t.vs_halted /\
       (~block_is_terminated sb /\ ce = cenv) /\
       cenv_top_ext cenv ce
-        (pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) /\
+        (pre ++ (sc |+ (id,entry with value := v)) :: rest) /\
       stmt_state_rel H ctx func ce cx
-        (ee with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) t /\
+        (ee with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest) t /\
       storage_well_formed_on cx
-        (ee with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) (FST H) /\
+        (ee with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest) (FST H) /\
       return_buf_frame d ce sb t /\ alloca_history func t /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at D lo d ce cx
-        (ee with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) G tf t /\
+        (ee with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest) G tf t /\
       (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x t = SOME w) /\
       (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP t.vs_allocas aid = SOME b) /\
       (!x. not_fresh_at sa x ==> FLOOKUP G x = FLOOKUP G0 x /\

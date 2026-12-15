@@ -2803,7 +2803,7 @@ Theorem return_valued_frag_full_mods:
       safe_cast tv v = SOME v' /\
       unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),us) /\
       r = Halt ss /\ ReturnR H v' us ss)
-    ce (stmt_env ce lctx ret (Return (SOME e)))
+    ce (bodyPtrDefs$stmts_accesses ce.ce_modules [Return (SOME e)]) (stmt_env ce lctx ret (Return (SOME e)))
     (stmt_env (gas_shadow_env T ce) lctx ret (Return (SOME (gas_shadow_expr e))))
     (eval_stmt cx (Return (SOME e))) es
 Proof
@@ -2922,6 +2922,9 @@ Proof
 QED
 
 Resume return_valued_frag_full_mods[valued_midpoint]:
+  `!accs s tn t tt. ctor_immutable_kept lo accs ce cx s tn t tt` by
+    (qpat_assum `~ce.ce_is_ctor` (fn runtime => simp[ctor_immutable_kept_def,runtime])) >>
+  pop_assum (fn kept => RULE_ASSUM_TAC (REWRITE_RULE [kept]) >> REWRITE_TAC [kept]) >>
   rpt (pop_assum mp_tac) >>
   MATCH_ACCEPT_TAC return_valued_frag_full_mods_valued_midpoint_lifted
 QED

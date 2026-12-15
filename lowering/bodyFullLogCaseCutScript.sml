@@ -26,7 +26,7 @@ Theorem log_frag_full_main:
     cx RetQ cenv ret_ty ==>
   stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
     cx lctx RetQ cenv
-    (stmt_env cenv lctx ret_ty (Log id args))
+    (bodyPtrDefs$stmts_accesses cenv.ce_modules [Log id args]) (stmt_env cenv lctx ret_ty (Log id args))
     (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Log id args)))
     (eval_stmt cx (Log id args)) es
 Proof

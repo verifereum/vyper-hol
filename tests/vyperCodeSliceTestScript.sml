@@ -20,7 +20,7 @@ Definition code_slice_order_state_def:
     <| scopes := [FEMPTY |+ ("addrs",
          <|assignable := T;
            type := ArrayTV (BaseTV AddressT) (Dynamic 1);
-           value := ArrayV (DynArrayV [BytesV (REPLICATE 20 0w)]); popped := []|>)];
+           value := ArrayV (DynArrayV [BytesV (REPLICATE 20 0w)])|>)];
        accounts := (\a. empty_account_state with code := [0w]) |>
 End
 

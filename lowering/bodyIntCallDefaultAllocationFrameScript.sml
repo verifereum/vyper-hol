@@ -98,6 +98,7 @@ Proof
   ho_match_mp_tac allocLimitsTheory.alloc_limits_expr_ind >>
   rpt conj_tac >> rpt gen_tac >> rpt strip_tac >>
   drule compileEnvTheory.type_memory_bytes_frame >> strip_tac >>
+  drule allocLimitsPropsTheory.same_memory_layout_frame >> strip_tac >>
   drule allocLimitsPropsTheory.ext_call_alloc_ok_struct_fields >> strip_tac >>
   qmatch_asmsub_rename_tac `updated.ce_struct_fields = original.ce_struct_fields` >>
   mp_tac (Q.INST [`c'` |-> `updated`, `c` |-> `original`]

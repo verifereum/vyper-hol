@@ -4,6 +4,8 @@ Ancestors
   deploySymSrcBlockFrame deploySymSrcFrameExprHelpers
   stmtLowering moduleLowering compileEnv
 
+val _ = Parse.hide "imm_len";
+
 val _ = augment_srw_ss [rewrites [deploy_blocks_frame_bind,
                                 deploy_blocks_frame_ignore_bind]];
 

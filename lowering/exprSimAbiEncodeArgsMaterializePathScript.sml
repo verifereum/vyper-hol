@@ -31,7 +31,7 @@ Proof
   Cases_on `dst` >>
   simp[materialize_owned_post_def, hash_returndata_state_rel,
        wb_frame_def, expr_val_rel_def, expr_val_at_def,
-       locals_kept_def, popped_kept_def, local_region_def,
+       locals_kept_def, local_region_def,
        loweringPostsTheory.pure_frame_def, venomStateTheory.eval_operand_def,
        venomStateTheory.lookup_var_def]
 QED

@@ -88,7 +88,8 @@ Theorem augassign_rhs_saved_outcome:
       eval_operand (FST place) t = SOME addr /\
       eval_operand old t = SOME word /\
       target_ptr_ok cenv (PlaceR p) place G tn t /\
-      op_taint tn old = {} /\ op_prov G old = NONE)
+      op_taint tn old = {} /\ op_prov G old = NONE /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn)
     (\H res ee gt r.
       expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s) /\

@@ -20,10 +20,26 @@ Ancestors
   emitHelper emitHelperProps words rich_list
   vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperState vyperContext
   vyperCallOutcome vyperCallOutcomeProps
-  vyperAST vyperTyping vyperValue vyperTypeSystem valueEncodingProps list finite_map
+  vyperAST vyperTyping vyperValue vyperTypeSystem valueEncodingProps list finite_map pred_set
   bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+  vyperSubscriptOverlap vyperTypeCallGraph vyperReadOnlyEval
+  bodyPtrPrecompileBuiltinsSuffixFrame[qualified] bodyECRecoverOperandReadyMods[qualified]
 Libs
   monadsyntax
+
+Triviality ecrecover_arg_accesses:
+  !args a acc. MEM a args /\ MEM acc (expr_accesses mods a) ==>
+    MEM acc (expr_accesses mods (Builtin (BaseT AddressT) ECRecover args))
+Proof
+  `!es a acc. MEM a es /\ MEM acc (accesses_expr a) ==> MEM acc (accesses_exprs es)` by
+    (Induct >> simp[accesses_expr_def] >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `MEM acc (expr_accesses mods a)` mp_tac >>
+  simp[NoAsms,expr_accesses_def,accesses_expr_def,int_calls_expr_def,
+       int_calls_exprs_FLAT_MAP,reached_functions_def,risky_call_target_def,
+       MEM_FLAT,MEM_MAP,PULL_EXISTS] >>
+  metis_tac[]
+QED
 
 Theorem ecrecover_expr_sim_full:
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty a args es.
@@ -88,11 +104,18 @@ Proof
   drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_inv >>
   `cenv.ce_modules = mods` by metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
   simp[] >>
+  `!e ee. MEM e args /\ expr_sim_inv_mods mods cenv cx env ee ==>
+     expr_body_pre_mods mods cenv cx env e ee /\ is_word_type (expr_type e)` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `expr_body_pre_mods mods cenv cx env (Builtin _ ECRecover args) es`
+       (strip_assume_tac o MATCH_MP bodyECRecoverOperandReadyModsTheory.ecrecover_operand_ready_mods) >>
+     qpat_assum `!e. MEM e args ==> _` (drule_then strip_assume_tac) >> simp[]) >>
   mp_tac (Q.SPECL [`args`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,`tops`,
-    `func`,`shadow_func`,`cenv`,`env`,`cx`,`ty`,`BaseT AddressT`,`args`,
-    `[]`,`es`,`es`,`st0`,`sa`,`sf`,`shadow_sa`,`shadow_sf`,
-    `[h;v;r;sig]`,`s0`,`G0`,`tn0`] ecrecover_args_suffix_full) >>
-  (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+    `func`,`shadow_func`,`cenv`,`env`,`cx`,`\e. ty`,`es`,`st0`,
+    `sa`,`sf`,`shadow_sa`,`shadow_sf`,`[h;v;r;sig]`,`s0`,`G0`,`tn0`]
+    bodyFullWordArgsTheory.lower_word_args_by_type_sim_full_kept) >>
+  (impl_tac >- (simp[] >> qpat_assum `!e ee. MEM e args /\ _ ==> _`
+    (fn th => metis_tac[th]))) >> strip_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _
     (eval_exprs cx args) _ argsQ argsR` >>
   qpat_assum `LENGTH args = 4`
@@ -147,7 +170,9 @@ Proof
      alloca_history func sarg /\ s0.vs_alloca_next <= sarg.vs_alloca_next /\
      ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 sarg /\
      ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
-     EVERY (\x. op_taint tn1 x = {}) [h;v;r;sig] /\ ~sarg.vs_halted` by
+     EVERY (\x. op_taint tn1 x = {}) [h;v;r;sig] /\ ~sarg.vs_halted /\
+     ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) args))
+       cenv cx s0 tn0 sarg tn1` by
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
        (fn th => qpat_assum `valid_horizon cx st0 H mid.storage_trace`
@@ -265,7 +290,7 @@ Proof
   qpat_assum `ghost_inv_at (DF (storage_trace_horizon _)) _ _ _ _ _ _ _ sarg`
     (fn ghost => let
        val actualDF = rator (hd (snd (strip_comb (concl ghost))));
-       val th = ecrecover_buffers_full_run;
+       val th = ecrecover_buffers_full_run_kept;
        val dv = valOf (List.find (fn v => fst (dest_var v) = "DF")
          (free_vars (concl th)));
        val typed = INST_TYPE (match_type (type_of dv) (type_of actualDF)) th;
@@ -1146,6 +1171,39 @@ Proof
              drule >> simp[]),
            (qpat_assum `sfin.vs_allocas = scall.vs_allocas`
              (fn eq => pure_rewrite_tac[eq]) >> simp[])]) >>
+      `tnc.t_mem SUBSET tnbuf.t_mem` by
+        (mp_tac (Q.INST [`id` |-> `cz.cs_next_id`,`src` |-> `qi`,`dst` |-> `qo`,
+          `addr` |-> `1w`,`an` |-> `128w`,`rn` |-> `32w`,`s` |-> `sbuf`,
+          `v` |-> `vcall`,`G` |-> `Gbuf`,`tn` |-> `tnbuf`,
+          `G2` |-> `Gcall`,`tn2` |-> `tncall`]
+          bodyPtrPrecompileBuiltinsSuffixFrameTheory.suffix_same_endpoint_effects) >>
+         (impl_tac >- (simp[Abbr `gi`,Abbr `ci`,Abbr `ai`,Abbr `Gcall`,Abbr `tncall`] >>
+           rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+         simp[SUBSET_DEF,IN_DIFF]) >>
+      `ctor_immutable_kept lo [] cenv cx sbuf tnbuf sfin tnfin` by
+        (qpat_assum `sfin.vs_memory = scall.vs_memory` (fn eq =>
+           pure_rewrite_tac[ctor_immutable_kept_def,eq]) >>
+         simp[NoAsms] >> rpt gen_tac >> strip_tac >> conj_tac
+         >- (qpat_assum `!off len. regions_disjoint off len (w2n wo) 32 ==> _`
+               (qspecl_then [`off`,`type_memory_size itv`] MATCH_MP_TAC) >>
+             simp[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+         gen_tac >> strip_tac >>
+         qpat_assum `tnc.t_mem SUBSET tnbuf.t_mem`
+           (irule o REWRITE_RULE [SUBSET_DEF]) >>
+         qpat_assum `tnfin.t_mem = tnc.t_mem` (SUBST1_TAC o SYM) >>
+         first_assum ACCEPT_TAC) >>
+      `ctor_immutable_kept lo (expr_accesses mods (Builtin (BaseT AddressT) ECRecover args))
+         cenv cx s0 tn0 sfin tnfin` by
+        (`ctor_immutable_kept lo [] cenv cx sarg tn1 sfin tnfin` by
+           (drule_all_then (ACCEPT_TAC o REWRITE_RULE [APPEND_NIL])
+              ctor_immutable_kept_append) >>
+         irule ctor_immutable_kept_accesses_mono >>
+         qexists_tac `FLAT (MAP (expr_accesses cenv.ce_modules) args)` >>
+         reverse conj_tac
+         >- (drule_all_then (ACCEPT_TAC o REWRITE_RULE [APPEND_NIL])
+               ctor_immutable_kept_append) >>
+         simp[MEM_FLAT,MEM_MAP,PULL_EXISTS] >>
+         rpt strip_tac >> irule ecrecover_arg_accesses >> goal_assum (drule_at Any) >> simp[]) >>
       qabbrev_tac `retval = AddressV
         (case vfmExecution$ecrecover wh (w2n wv) (w2n wr) (w2n ws) of
           NONE => 0w | SOME addr => addr)` >>

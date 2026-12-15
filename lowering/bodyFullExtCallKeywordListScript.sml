@@ -111,6 +111,7 @@ Theorem extcall_keyword_head_outcome:
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
       return_buf_frame d cenv sb t /\ wb_frame cenv es ee sa s0 t /\
       MAP FDOM ee.scopes = MAP FDOM es.scopes /\
       (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
@@ -226,6 +227,8 @@ Theorem extcall_request_keywords_owned_outcome:
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) xs))
+        cenv cx s0 tn0 t tn /\
       return_buf_frame d cenv sb t /\ wb_frame cenv es ee sa s0 t /\
       MAP FDOM ee.scopes = MAP FDOM es.scopes /\
       (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==>
@@ -279,7 +282,8 @@ Proof
         (irule storage_well_formed_on_backends >> simp[]) >>
       qpat_x_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
         (qspec_then `H` mp_tac) >>
-      simp[] >> strip_tac >> gvs[ghost_inv_at_def, wb_frame_refl] >>
+      simp[] >> strip_tac >>
+      gvs[ghost_inv_at_def, wb_frame_refl, ctor_immutable_kept_def] >>
       first_assum ACCEPT_TAC) >>
   suspend "cons"
 QED
@@ -496,6 +500,9 @@ Resume extcall_request_keywords_owned_outcome[frames]:
      `FLOOKUP t.vs_allocas aid = SOME b` by simp[] >> simp[]) >>
   `s0.vs_alloca_next <= u.vs_alloca_next` by
     (irule arithmeticTheory.LESS_EQ_TRANS >> qexists `t.vs_alloca_next` >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e ++
+    FLAT (MAP (expr_accesses cenv.ce_modules) xs)) cenv cx s0 tn0 u tn2` by
+    (irule ctor_immutable_kept_append >> qexistsl_tac [`t`,`tn1`] >> simp[]) >>
   qexists `v::vs` >> simp[sumTheory.SUM_MAP_def] >>
   `!w. eval_operand op t = SOME w ==> eval_operand op u = SOME w` by
     (Cases_on `op` >> gvs[venomStateTheory.eval_operand_def]) >>

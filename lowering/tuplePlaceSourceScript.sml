@@ -4,7 +4,7 @@ Ancestors
   typedCopyCompatibilityPtr vyperTypeArgFits vyperTypeSystem
   targetPlaceSimCases targetPlaceSimCasesBase targetPlaceSim
   exprSimSource exprSimHypsDefs vyperPlaceWriteSoundness vyperPlaceTyping
-  vyperPlaceStoragePreservation stmtPoppedKeys vyperPlaceFrames
+  vyperPlaceStoragePreservation vyperPlaceFrames
   vyperTypeStoragePreservation vyperStorageBackend
   list
 

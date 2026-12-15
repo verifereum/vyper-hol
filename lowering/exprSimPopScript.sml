@@ -6,13 +6,10 @@
  * length word at p, an ASSERT that it is not 0, an MSTORE of the length less
  * one, and the address p + 32 + (len - 1) * type_memory_bytes T of the
  * popped element, handed out as a pointer into memory.  The source
- * (pop_place) shortens x's value, records the popped element in x's pop
- * history, and returns the place of the popped index, which reads back
- * through that history (pop_name_entry); it raises a runtime error on an
- * empty array, where the ASSERT aborts.  The lowering does not clear the
- * popped element, so it stays in x's region, past the new length, and the
- * pointer holds the value read from the place there; x's region holds the
- * shortened array, so the locals stay related (local_ptrs_rel_write_local).
+ * (pop_place) shortens x's value and returns the removed element. An
+ * empty array raises a runtime error, where the ASSERT aborts. The
+ * element's bytes stay in x's region beyond the new length. The pointer
+ * refers to those bytes, and the live array holds the shortened value.
  *
  * TOP-LEVEL:
  *   compile_pop_name_sim — expr_vv_sim of x.pop() on a local
@@ -21,8 +18,7 @@
  *   pop_locals_kept — popping preserves the other live locals' regions
  *   elems_val_wf_EL, elems_val_wf_FRONT, elems_in_memory_FRONT,
  *     elems_in_memory_mstore_before — the array's layout
- *   lookup_scopes_set_other, eval_target_place_name, eval_pop_name,
- *     read_result_pop_name — the source side
+ *   lookup_scopes_set_other, eval_target_place_name, eval_pop_name — the source side
  *   compile_expr_pop_name, dynarray_pop_mem_shape, dynarray_pop_mem_run_empty,
  *     dynarray_pop_mem_run — the lowering and its run
  *   pop_name_facts, pop_ptr_w2n, pop_elem_fits, pop_vv_post — the parts
@@ -40,7 +36,7 @@ Ancestors
   exprSimAggregateEncoding exprLowering exprLoweringProps emitHelper
   emitHelperProps compileEnv loweringStateRelDefs localPtrsProps valueEncoding valueEncodingDefs valueEncodingProps memoryValueEncoding
   vyperAST vyperInterpreter vyperState vyperValue vyperValueOperation
-  vyperLookup vyperTyping vyperTypeSystem vyperTypeInvariants vyperTypeEnv
+  vyperLookup vyperTyping vyperTypeSystem vyperTypeInvariants vyperTypeEnv vyperEvalScopesProgress
   vyperTypeExprResult vyperTypeExprSoundness
   venomExecSemantics venomInst venomState
   gasOutcome gasSummary fragGasMode fragGasPath fragGasSeq fragGasSeqAbort
@@ -106,13 +102,8 @@ Proof
        type_check_def, assert_def, return_def, get_place_def]
 QED
 
-(* The entry after a pop on the variable itself: the shortened array, and the
-   popped element on top of its pop history. *)
 Definition pop_name_entry_def:
-  pop_name_entry entry vs =
-    entry with <| value := ArrayV (DynArrayV (FRONT vs));
-                  popped := ([ValueSubscript (IntV &(LENGTH vs - 1))], LAST vs)
-                            :: entry.popped |>
+  pop_name_entry entry vs = entry with value := ArrayV (DynArrayV (FRONT vs))
 End
 
 Theorem eval_pop_name:
@@ -122,8 +113,7 @@ Theorem eval_pop_name:
     eval_expr cx (Pop ann (NameTarget id)) es = (res, es') ==>
     (vs = [] /\ res = INR (Error (RuntimeError "pop empty memory array"))) \/
     (vs <> [] /\
-     res = INL (PlaceR (MemoryPlace id
-                          [ValueSubscript (IntV &(LENGTH vs - 1))])) /\
+     res = INL (Value (LAST vs)) /\
      ?pre env rest.
        find_containing_scope id es.scopes = SOME (pre, env, entry, rest) /\
        es' = es with scopes :=
@@ -137,30 +127,27 @@ Proof
   drule_then (qspec_then `cx` SUBST1_TAC) eval_target_place_name >>
   simp[pop_place_def, bind_def, ignore_bind_def, get_scopes_def,
        lift_option_type_def, type_check_def, assert_def, return_def,
-       raise_def, lift_sum_def, read_memory_path_def, evaluate_subscripts_def,
+       raise_def, lift_sum_def, evaluate_subscripts_def,
        check_def, popped_value_def, pop_element_def, assign_subscripts_def,
-       set_scopes_def, record_pop_def, pop_name_entry_def] >>
+       set_scopes_def, pop_name_entry_def] >>
   Cases_on `vs = []` >> simp[raise_def, return_def, bind_def] >>
   rw[] >> gvs[]
 QED
 
-(* Reading the popped element's place after the pop: the shortened array
-   has no element there, so the read falls back to the pop history. *)
-Theorem read_result_pop_name:
-  !cx id st entry vs etv n.
-    lookup_scopes id st.scopes = SOME (pop_name_entry entry vs) /\
-    entry.type = ArrayTV etv (Dynamic n) /\ vs <> [] /\ LENGTH vs <= n ==>
-    read_result cx
-      (PlaceR (MemoryPlace id [ValueSubscript (IntV &(LENGTH vs - 1))])) st =
-      (INL (LAST vs), st)
+Theorem eval_pop_name_ok[local]:
+  !cx ann id es entry vs pre env rest.
+    find_containing_scope id es.scopes = SOME (pre, env, entry, rest) /\
+    lookup_scopes id es.scopes = SOME entry /\ entry.assignable /\
+    entry.value = ArrayV (DynArrayV vs) /\ vs <> [] ==>
+    eval_expr cx (Pop ann (NameTarget id)) es =
+      (INL (Value (LAST vs)),
+       es with scopes := pre ++ env |+ (id, pop_name_entry entry vs) :: rest)
 Proof
   rpt strip_tac >>
-  `0 < LENGTH vs` by (Cases_on `vs` >> gvs[]) >>
-  simp[read_result_def, read_place_def, bind_def, get_scopes_def,
-       lift_option_type_def, return_def, lift_sum_def, read_memory_path_def,
-       pop_name_entry_def, evaluate_subscripts_def, array_index_def,
-       read_popped_def, subscripts_type_def, subscript_type_def,
-       bound_length_def, listTheory.oEL_THM, LENGTH_FRONT]
+  Cases_on `eval_expr cx (Pop ann (NameTarget id)) es` >>
+  qspecl_then [`cx`, `ann`, `id`, `es`, `q`, `r`, `entry`, `vs`] mp_tac
+    eval_pop_name >>
+  simp[] >> strip_tac >> gvs[]
 QED
 
 (* ===== The lowering ===== *)
@@ -703,60 +690,39 @@ Proof
   gvs[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac
 QED
 
-(* The store of the new length is a pop step of locals_kept: the popped
-   local is a dynamic array, whose length word is exempt, the other locals'
-   regions are disjoint from its region, the popped element stays in place
-   past the new length, and the older snapshots, at dead paths, are past the
-   length word (mem_path_offset_dead_apart). *)
 Theorem pop_locals_kept[local]:
   !func cenv es es' s0 u id pre envs entry rest p sz w et n etv vs v.
     local_ptrs_rel func cenv es.scopes s0 /\
-    popped_keys_indexed es.scopes /\
     find_containing_scope id es.scopes = SOME (pre, envs, entry, rest) /\
     es'.scopes = pre ++ envs |+ (id, pop_name_entry entry vs) :: rest /\
+    scopes_progress es.scopes es'.scopes /\
     FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
     lookup_var p s0 = SOME w /\ 32 <= sz /\
     cenv.ce_var_type id = SOME (ArrayT et (Dynamic n)) /\
     entry.type = ArrayTV etv (Dynamic n) /\
-    snapshot_in entry.type (w2n w) sz
-      ([ValueSubscript (IntV &(LENGTH vs - 1))], LAST vs) u.vs_memory /\
+    entry.value = ArrayV (DynArrayV vs) /\ vs <> [] /\
     u.vs_memory = (mstore (w2n w) v s0).vs_memory ==>
     locals_kept cenv es es' s0 u
 Proof
   rpt strip_tac >>
   `lookup_scopes id es.scopes = SOME entry` by
     metis_tac[find_containing_scope_lookup] >>
-  `EVERY (\k. ?err. evaluate_subscripts entry.type entry.value k = INR err)
-     (MAP FST entry.popped)` by
-    metis_tac[popped_keys_indexed_lookup_dead] >>
   drule find_containing_scope_pre_none >> strip_tac >>
   drule find_containing_scope_structure >> strip_tac >>
   `id IN FDOM envs` by gvs[finite_mapTheory.FLOOKUP_DEF] >>
   qspecl_then [`func`, `cenv`, `es`, `es'`, `s0`, `u`, `id`, `w2n w`, `sz`,
-               `0`, `v`, `entry`, `pop_name_entry entry vs`,
-               `([ValueSubscript (IntV &(LENGTH vs - 1))], LAST vs)`, `[]`,
-               `entry.value`, `etv`, `n`]
+               `0`, `v`, `entry`, `[]`, `entry.value`, `etv`, `n`]
     mp_tac locals_kept_live_pop >>
   impl_tac
-  >- (rpt conj_tac
-      >- fs[]
-      >- (simp[local_region_def] >> metis_tac[])
-      >- fs[]
-      >- (simp[dynarray_len_at_def] >> qexists_tac `[]` >>
-          simp[type_path_offset_def])
-      >- fs[]
+  >- (simp[evaluate_subscripts_def, mem_path_offset_def, local_region_def] >>
+      rpt conj_tac
+      >- (simp[dynarray_len_at_def] >> qexists_tac `[]` >> simp[type_path_offset_def])
       >- gvs[pred_setTheory.ABSORPTION_RWT]
-      >- fs[]
-      >- (qpat_x_assum `es'.scopes = _` SUBST1_TAC >>
-          irule lookup_scopes_update >> first_assum ACCEPT_TAC)
-      >- (rpt strip_tac >> asm_rewrite_tac[] >>
-          irule lookup_scopes_update_other >> strip_tac >> gvs[])
-      >- simp[pop_name_entry_def]
-      >- simp[pop_name_entry_def]
-      >- (qpat_x_assum `snapshot_in _ _ _ _ _` mp_tac >> asm_rewrite_tac[])
-      >- fs[]
-      >- simp[evaluate_subscripts_def] >>
-      simp[mem_path_offset_def]) >>
+      >- (simp[lookup_scopes_update, pop_name_entry_def] >>
+          disch_then (mp_tac o Q.AP_TERM `\entry:scope_entry. entry.value`) >>
+          simp[] >>
+          disch_then (mp_tac o Q.AP_TERM `LENGTH : value list -> num`) >>
+          Cases_on `vs` >> gvs[rich_listTheory.LENGTH_FRONT])) >>
   simp[]
 QED
 
@@ -765,7 +731,7 @@ Theorem pop_vv_post:
     stmt_state_rel H ctx func cenv cx es s0 /\
     storage_well_formed_on cx es (FST H) /\
     local_ptrs_rel func cenv es.scopes s0 /\
-    popped_keys_indexed es.scopes /\
+    entry.assignable /\ entry.value = ArrayV (DynArrayV vs) /\
     find_containing_scope id es.scopes = SOME (pre, envs, entry, rest) /\
     cenv.ce_var_type id = SOME (ArrayT ann (Dynamic n)) /\
     FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
@@ -792,7 +758,7 @@ Theorem pop_vv_post:
       (es with scopes :=
          pre ++ envs |+ (id, pop_name_entry entry vs)
            :: rest)
-      (PlaceR (MemoryPlace id [ValueSubscript (IntV &(LENGTH vs - 1))]))
+      (Value (LAST vs))
       (LocatedValue ann (mk_ptr (Var x6) LocMemory))
       (u with vs_inst_idx := k)
 Proof
@@ -823,13 +789,15 @@ Proof
     (simp[local_region_def, lookup_scopes_update, lookup_var_inst_idx] >>
      metis_tac[]) >>
   `LENGTH vs - 1 < LENGTH vs` by decide_tac >>
-  `read_result cx
-     (PlaceR (MemoryPlace id [ValueSubscript (IntV &(LENGTH vs - 1))]))
-     (es with scopes := pre ++ envs |+ (id, pop_name_entry entry vs) :: rest) =
-   (INL (LAST vs),
-    es with scopes := pre ++ envs |+ (id, pop_name_entry entry vs) :: rest)` by
-    (irule read_result_pop_name >> fs[lookup_scopes_update] >> metis_tac[]) >>
-  simp[vv_post_def, expr_type_def, expr_has_effect_thm, stmt_state_rel_inst_idx, lookup_var_inst_idx] >>
+  `scopes_progress es.scopes
+      (pre ++ envs |+ (id, pop_name_entry entry vs) :: rest)` by
+    (`eval_expr cx (Pop ann (NameTarget id)) es =
+        (INL (Value (LAST vs)),
+         es with scopes := pre ++ envs |+ (id, pop_name_entry entry vs) :: rest)` by
+       (irule eval_pop_name_ok >> simp[]) >>
+     drule (cj 1 eval_scopes_progress) >> simp[]) >>
+  simp[vv_post_def, vv_place_ptr_def, expr_type_def, expr_has_effect_thm,
+       stmt_state_rel_inst_idx, lookup_var_inst_idx] >>
   rpt conj_tac
   >- (irule pop_stmt_state_rel_scopes >>
       qpat_assum `immutable_base_zero cenv _` (irule_at Any) >>
@@ -850,9 +818,8 @@ Proof
         (irule vyperStorageFootprintTheory.storage_well_formed_on_backends >>
          simp[Abbr `es1`]) >>
       simp[])
-  >- (qpat_assum `read_result _ _ _ = _` (fn th =>
-        simp[vv_holds_def, contextTheory.mk_ptr_def, eval_operand_def,
-             lookup_var_inst_idx, th]) >>
+  >- (simp[vv_holds_def, contextTheory.mk_ptr_def, eval_operand_def,
+            lookup_var_inst_idx, read_result_def, return_def] >>
       `val_in_memory etv (LAST vs)
          (w2n w + 32 + (LENGTH vs - 1) * type_memory_size etv) u.vs_memory` by
         (irule pop_elem_in_memory >> simp[] >> metis_tac[]) >>
@@ -863,9 +830,8 @@ Proof
       >- metis_tac[]
       >- gvs[EVERY_EL, LAST_EL, arithmeticTheory.PRE_SUB1] >>
       qpat_x_assum `val_in_memory etv (LAST vs) _ _` mp_tac >> simp[])
-  >- (qpat_assum `read_result _ _ _ = _` (fn th =>
-        simp[vv_at_def, contextTheory.mk_ptr_def, eval_operand_def,
-             lookup_var_inst_idx, th]) >>
+  >- (simp[vv_at_def, contextTheory.mk_ptr_def, eval_operand_def,
+            lookup_var_inst_idx, read_result_def, return_def] >>
       `val_wf etv (LAST vs)` by
         gvs[LAST_EL, arithmeticTheory.PRE_SUB1, elems_val_wf_EL] >>
       `w2n w + 32 + (LENGTH vs - 1) * type_memory_size etv +
@@ -876,49 +842,15 @@ Proof
         (irule local_path_at_val_at >> simp[local_path_at_def] >>
          qexists_tac `[ValueSubscript (IntV &(LENGTH vs - 1))]` >>
          simp[mem_path_offset_def, mem_step_offset_def]) >>
-      `local_place_at cenv cx id
-         (32 + (LENGTH vs - 1) * type_memory_size etv) etv
-         (PlaceR (MemoryPlace id [ValueSubscript (IntV &(LENGTH vs - 1))]))` by
-        simp[local_place_at_def, mem_path_offset_def, mem_step_offset_def] >>
-      simp[] >> disj2_tac >> disj1_tac >>
+      simp[local_place_at_def] >> disj2_tac >> disj1_tac >>
       qexistsl_tac [`id`, `w2n w`, `sz`] >> fs[] >> gvs[] >>
       fs[local_region_def, lookup_var_inst_idx] >> metis_tac[])
-  >~ [`vv_place_ptr`]
-  >- (`LENGTH vs - 1 < n` by decide_tac >>
-      `n2w (LENGTH vs) - 1w = n2w (LENGTH vs - 1) : bytes32` by
-        (irule (GSYM wordsTheory.n2w_sub) >> decide_tac) >>
-      simp[vv_place_ptr_def, contextTheory.mk_ptr_def, eval_operand_def,
-           mem_path_offset_def, mem_step_offset_def, lookup_var_inst_idx] >>
-      gvs[wordsTheory.word_mul_n2w, wordsTheory.word_add_n2w,
-          GSYM wordsTheory.WORD_ADD_ASSOC] >>
-      metis_tac[])
   >~ [`locals_kept`]
   >- (qspecl_then [`func`, `cenv`, `es`,
                    `es with scopes := pre ++ envs |+ (id, pop_name_entry entry vs) :: rest`,
                    `s0`, `u`, `id`, `pre`, `envs`, `entry`, `rest`, `p`, `sz`, `w`,
                    `ann`, `n`, `etv`, `vs`, `n2w (LENGTH vs) - 1w`]
         mp_tac pop_locals_kept >>
-      impl_tac >- (
-        `val_wf etv (LAST vs)` by
-          gvs[LAST_EL, arithmeticTheory.PRE_SUB1, elems_val_wf_EL] >>
-        `val_in_memory etv (LAST vs)
-           (w2n w + 32 + (LENGTH vs - 1) * type_memory_size etv) u.vs_memory` by
-          (irule pop_elem_in_memory >> simp[] >> metis_tac[]) >>
-        `(LENGTH vs - 1) * type_memory_size etv + type_memory_size etv =
-         LENGTH vs * type_memory_size etv` by
-          (Cases_on `vs` >> gvs[arithmeticTheory.MULT_CLAUSES]) >>
-        `LENGTH vs - 1 < n /\
-         LENGTH vs * type_memory_size etv <= n * type_memory_size etv` by
-          (Cases_on `vs` >> fs[]) >>
-        qpat_x_assum `val_in_memory etv (LAST vs) _ u.vs_memory` mp_tac >>
-        qpat_x_assum `u.vs_memory = _` (fn th => rewrite_tac[th]) >>
-        strip_tac >>
-        simp[snapshot_in_def, mem_path_offset_def, mem_step_offset_def] >>
-        qpat_x_assum `val_in_memory etv (LAST vs) _ _` mp_tac >>
-        `w2n w + (type_memory_size etv * (LENGTH vs - 1) + 32) =
-         w2n w + 32 + (LENGTH vs - 1) * type_memory_size etv` by
-          (rpt (pop_assum kall_tac) >> simp[]) >>
-        pop_assum (fn th => rewrite_tac[th])) >>
       simp[]) >>
   (* the variables and allocations clauses simplified away; the memory
      frame is left *)
@@ -952,24 +884,8 @@ Proof
   drule_then (qspec_then `cx` SUBST1_TAC) eval_target_place_name >>
   simp[pop_place_def, bind_def, ignore_bind_def, get_scopes_def,
        lift_option_type_def, type_check_def, assert_def, return_def,
-       raise_def, lift_sum_def, read_memory_path_def, evaluate_subscripts_def,
+       raise_def, lift_sum_def, evaluate_subscripts_def,
        check_def]
-QED
-
-Theorem eval_pop_name_ok[local]:
-  !cx ann id es entry vs pre env rest.
-    find_containing_scope id es.scopes = SOME (pre, env, entry, rest) /\
-    lookup_scopes id es.scopes = SOME entry /\ entry.assignable /\
-    entry.value = ArrayV (DynArrayV vs) /\ vs <> [] ==>
-    eval_expr cx (Pop ann (NameTarget id)) es =
-      (INL (PlaceR (MemoryPlace id [ValueSubscript (IntV &(LENGTH vs - 1))])),
-       es with scopes := pre ++ env |+ (id, pop_name_entry entry vs) :: rest)
-Proof
-  rpt strip_tac >>
-  Cases_on `eval_expr cx (Pop ann (NameTarget id)) es` >>
-  qspecl_then [`cx`, `ann`, `id`, `es`, `q`, `r`, `entry`, `vs`] mp_tac
-    eval_pop_name >>
-  simp[] >> strip_tac >> gvs[]
 QED
 
 (* TOP-LEVEL *)
@@ -989,7 +905,6 @@ Proof
   `local_ptrs_rel func cenv es.scopes s0` by
     fs[stmt_state_rel_def, state_rel_def] >>
   drule_all pop_name_facts >> strip_tac >>
-  `popped_keys_indexed es.scopes` by fs[expr_sim_pre_def, expr_sim_inv_def] >>
   drule_all compile_expr_pop_name >> strip_tac >> gvs[] >>
   Cases_on `compile_dynarray_pop (Var p) 32 (type_memory_size etv)
               cenv.ce_is_ctor cenv.ce_imm_alloca LocMemory sa` >>
@@ -1076,8 +991,7 @@ Proof
     (qpat_x_assum `u = _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
   simp[gas_outcome_def] >> qexists_tac `[]` >> disj2_tac >> disj1_tac >>
   simp[gas_summary_at_def] >>
-  qexistsl_tac [`INL (PlaceR (MemoryPlace id
-                   [ValueSubscript (IntV &(LENGTH vs - 1))]))`,
+  qexistsl_tac [`INL (Value (LAST vs))`,
                 `es with scopes :=
                    pre ++ envs |+ (id, pop_name_entry entry vs) :: rest`,
                 `OK (u with vs_inst_idx := LENGTH sa.cs_current_insts + 9)`] >>
@@ -1102,9 +1016,11 @@ Proof
         simp[]) >>
      simp[]) >>
   qspecl_then [`H`, `func`, `cenv`, `cx`, `ann`, `id`,
-               `es with gas_obs := []`] mp_tac pop_vv_post >>
-  simp[vv_post_initial_gas] >>
-  disch_then (qspecl_then [`sa`, `sc`, `s0`, `u`, `w`, `vs`, `x6`, `ctx`] mp_tac) >>
+               `es with gas_obs := []`, `sa`, `sc`, `s0`, `u`,
+               `LENGTH sa.cs_current_insts + 9`, `pre`, `envs`, `entry`,
+               `rest`, `p`, `sz`, `w`, `etv`, `n`, `vs`, `x6`, `ctx`]
+    mp_tac pop_vv_post >>
+  PURE_REWRITE_TAC[vv_post_initial_gas] >>
   impl_tac
   >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       qpat_x_assum `u = _` mp_tac >> simp[]) >>
