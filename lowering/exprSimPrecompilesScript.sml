@@ -2311,7 +2311,7 @@ Proof
   `!name b sz. local_region cenv es.scopes t name b sz <=>
                local_region cenv es.scopes s name b sz` by metis_tac[] >>
   qpat_x_assum `wb_frame _ _ _ _ _ _` mp_tac >>
-  rewrite_tac[wb_frame_def, locals_kept_def, popped_kept_def] >>
+  rewrite_tac[wb_frame_def, locals_kept_def] >>
   qpat_assum `!name b sz. _ <=> _` (fn th => rewrite_tac[th]) >>
   qpat_assum `t.vs_allocas = _` (fn th => rewrite_tac[th]) >>
   qpat_assum `t.vs_memory = _` (fn th => rewrite_tac[th]) >>
@@ -2455,7 +2455,7 @@ Proof
      decide_tac) >>
   `wb_frame cenv es (SND (take_call_outcome NONE (w2w target)
       (read_memory (w2n wi) (w2n insz) s) NONE es)) sf sg t` by
-    (gvs[wb_frame_def, locals_kept_def, popped_kept_def] >>
+    (gvs[wb_frame_def, locals_kept_def] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   irule wb_frame_readonly_input >> qexists_tac `sg` >>
   simp[Abbr `sg`, Abbr `s0`, update_var_def] >>
@@ -2888,7 +2888,7 @@ Proof
   irule wb_frame_trans >> conj_tac >- simp[] >>
   conj_tac >- (qexistsl_tac [`es`, `sf`, `t`] >> simp[] >>
       qpat_x_assum `wb_frame _ _ (SND _) _ t tf` mp_tac >>
-      simp[wb_frame_def, locals_kept_def, popped_kept_def, read_memory_def, GSYM mem_bytes_at_def] >>
+      simp[wb_frame_def, locals_kept_def, read_memory_def, GSYM mem_bytes_at_def] >>
       strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qexistsl_tac [`H`, `ctx`, `cx`, `func`] >> simp[]
 QED

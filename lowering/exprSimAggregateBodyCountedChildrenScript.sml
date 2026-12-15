@@ -62,7 +62,7 @@ Proof
   Cases_on `op` >>
   simp[expr_post_def, pure_frame_def, hash_returndata_state_rel, expr_val_rel_def,
        expr_val_at_def, expr_val_own_def, eval_operand_def, lookup_var_def,
-       local_region_def, local_backed_def, locals_kept_def, popped_kept_def]
+       local_region_def, local_backed_def, locals_kept_def]
 QED
 
 Theorem aggregate_body_unwrap_marked:
@@ -250,7 +250,7 @@ Resume aggregate_store_body_rebased_slice_marked[ordinary]:
   disch_then (qspecl_then [`func`, `s`] mp_tac) >>
   simp[] >> impl_tac
   >- (POP_ASSUM_LIST (K all_tac) >>
-      simp[hash_returndata_state_rel, lookup_var_def, locals_kept_def, popped_kept_def] >>
+      simp[hash_returndata_state_rel, lookup_var_def, locals_kept_def] >>
       rpt gen_tac >> strip_tac >> fs[arithmeticTheory.ADD_COMM] >>
       rpt conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
   simp[]

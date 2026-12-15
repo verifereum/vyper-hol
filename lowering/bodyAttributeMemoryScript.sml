@@ -141,11 +141,6 @@ Proof
   >- (rename1 `read_result cx tv ee = (INL v, ee)` >>
       `value_has_type (StructTV fs) v` by metis_tac[] >>
       drule struct_value_shape >> strip_tac >> gvs[] >>
-      `~popped_at_field tv fld ee` by
-        (irule popped_keys_indexed_not_at_field >>
-         qspecl_then [`cenv`, `cx`, `env`, `obj`, `es with gas_obs := gs`,
-                      `INL tv`, `ee`] mp_tac expr_body_pre_eval_result >>
-         simp[expr_sim_inv_def]) >>
       Cases_on `select_result cx (StructT sid) tv (AttrSubscript fld) ee` >>
       rename1 `_ = (sr, ee2)` >>
       `gas_admissible (eval_expr cx (Attribute ann obj fld)) expr_vv_res_ok es`

@@ -101,7 +101,7 @@ Resume literal_buffer_full_vv[posts]:
   conj_tac
   >- (`locals_kept cenv es (es with gas_obs := []) s0 t <=>
        locals_kept cenv es es s0 t` by
-        simp[NoAsms, locals_kept_def, popped_kept_def] >>
+        simp[NoAsms, locals_kept_def] >>
       qpat_x_assum `vv_post H _ _ _ _ _ _ _ _ _ es _ _ _` mp_tac >>
       simp[vv_post_def, vv_holds_def, vv_at_def, vv_own_def,
            base_ptr_def, read_result_def, return_def,
@@ -124,7 +124,7 @@ Resume literal_buffer_full_vv[posts]:
                   `buf`, `s0`, `ctx`]
           (INST_TYPE [alpha |-> ``:256``] literal_bytelike_run))) >>
       (impl_tac >- simp[]) >> strip_tac >> gvs[] >>
-      simp[vv_own_def, base_ptr_def, read_result_def, return_def,
+      simp[expr_writes_ok_def, vv_own_def, base_ptr_def, read_result_def, return_def,
            eval_operand_def, lookup_var_def] >>
       disj1_tac >> qexists_tac `sa.cs_next_id` >>
       simp[] >> qx_genl_tac [`name`, `lb`, `lsz`] >> strip_tac >>

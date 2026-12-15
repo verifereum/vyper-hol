@@ -2865,8 +2865,6 @@ val linked_ctor_source_well_typed_tac =
 val linked_ctor_source_scope_tac =
   `scope_well_typed scope` by
     (drule_then ACCEPT_TAC vyperTypeBindArgumentsTheory.bind_arguments_scope_well_typed_from_success) >>
-  `popped_keys_indexed [scope]` by
-    (drule_then ACCEPT_TAC ctorDeployLoweringFrameTheory.deploy_frame_bound_arguments_indexed) >>
   `state_well_typed es0` by
     (qpat_assum `es0 = _` SUBST1_TAC >>
      qpat_assum `machine_well_typed am_c` mp_tac >>
@@ -3998,10 +3996,8 @@ fun linked_ctor_observed_expr_project_tac frame =
 
 val linked_ctor_observed_expr_finish_tac =
   rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE
-    FIRST [(qpat_assum `es0.scopes = [scope]` SUBST1_TAC >>
-            qpat_assum `popped_keys_indexed [scope]` ACCEPT_TAC),
-           (qpat_assum `!src id ty. FLOOKUP env.bare_globals (src,id) = SOME ty /\ _ ==> _` mp_tac >>
-            POP_ASSUM_LIST (K ALL_TAC) >> simp[])]);
+    (qpat_assum `!src id ty. FLOOKUP env.bare_globals (src,id) = SOME ty /\ _ ==> _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[]));
 
 val linked_ctor_expr_roots_join_tac =
   `!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> accesses_expr r = []` by

@@ -193,7 +193,7 @@ Proof
        vs_alloca_next := _; vs_inst_idx := _ |> = s0`
        mp_tac >> simp[venomStateTheory.venom_state_component_equality] >> metis_tac[]) >>
   `wb_frame cenv es es sa s0 t` by
-    (simp[wb_frame_def, locals_kept_def, popped_kept_def,
+    (simp[wb_frame_def, locals_kept_def,
           vyperEvalScopesProgressTheory.scopes_progress_refl] >> metis_tac[]) >>
   `pure_frame cenv func es sa s0 t` by simp[] >>
   `!aid b sz. FLOOKUP s0.vs_allocas aid = SOME (b,sz) ==>
@@ -650,7 +650,7 @@ Proof
       `!b. get_storage cx (es with gas_obs := []) b = get_storage cx es b` by
         (Cases >> simp[vyperStorageBackendTheory.get_storage_def]) >>
       gvs[storage_well_formed_on_def, bodyPtrDefsTheory.ghost_inv_at_def,
-          wb_frame_def, locals_kept_def, popped_kept_def] >>
+          wb_frame_def, locals_kept_def] >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt gen_tac >> simp_tac bool_ss [expr_sim_full_code_def] >> rpt disch_tac >>
   PairCases_on `h` >> Cases_on `tys` >>
@@ -1862,7 +1862,8 @@ Proof
             qpat_assum `ctor_immutable_kept lo (FLAT _) cenv cx t tn z tz`
               (mp_tac o MATCH_MP ctor_immutable_kept_append o CONJ alloc)) >> simp[]) >>
       simp[structlit_argument_accesses]) >>
-  disj1_tac >> qexistsl_tac [`sa.cs_next_id`, `w2n w`, `type_memory_size_list tvs`] >>
+  disj1_tac >> disj1_tac >>
+  qexistsl_tac [`sa.cs_next_id`, `w2n w`, `type_memory_size_list tvs`] >>
   simp[] >> conj_tac
   >- simp[val_footprint_def, valueEncodingTheory.type_memory_size_def, struct_layout_size_zip] >>
   rpt strip_tac >>

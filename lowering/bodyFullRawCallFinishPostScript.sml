@@ -1078,7 +1078,7 @@ Proof
        u.vs_vars = s.vs_vars` by
        (Cases_on `rev` >> simp[Abbr `u`, venomStateTheory.jump_to_def]) >>
      qpat_x_assum `wb_frame cenv es0 es sf s0 s` mp_tac >>
-     asm_rewrite_tac[wb_frame_def, locals_kept_def, popped_kept_def,
+     asm_rewrite_tac[wb_frame_def, locals_kept_def,
        venomStateTheory.lookup_var_def]) >>
   conj_tac >- (Cases_on `rev` >> simp[Abbr `u`, ctor_immutable_kept_def, venomStateTheory.jump_to_def]) >>
   conj_tac
@@ -1248,7 +1248,7 @@ Resume raw_call_positive_bytes_finish_path[jump]:
     simp[Abbr `j`, venomStateTheory.jump_to_def] >>
   `wb_frame cenv es0 es sf s0 j` by
     (qpat_x_assum `wb_frame cenv es0 es sf s0 s` mp_tac >>
-     asm_rewrite_tac[wb_frame_def, locals_kept_def, popped_kept_def,
+     asm_rewrite_tac[wb_frame_def, locals_kept_def,
        venomStateTheory.lookup_var_def]) >>
   `alloca_history func j` by
     (simp_tac bool_ss [Abbr `j`, venomStateTheory.jump_to_def] >>

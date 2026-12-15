@@ -104,7 +104,7 @@ Proof
         simp[] >> conj_tac >- metis_tac[optionTheory.SOME_11] >>
         qexists `T` >> simp[]) >>
      drule abi_decoder_coherent_header >> strip_tac >>
-     qexists `<| assignable := T; type := tv; value := EL i vals; popped := [] |>` >>
+     qexists `<| assignable := T; type := tv; value := EL i vals |>` >>
      gvs[vyperStateTheory.lookup_scopes_def, abi_decoder_header_def] >>
      conj_tac >- (drule_all bind_arguments_memory_wf >> simp[]) >>
      qpat_x_assum `!i. _ ==> vyper_to_abi _ _ _ = _`

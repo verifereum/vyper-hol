@@ -1565,28 +1565,7 @@ Resume augassign_ordinary_full[ordinary_join_frame]:
       qpat_assum `write_place cx p value ee = _` (irule_at Any) >>
       qexistsl_tac [`Type aty`,`u`,`tnload`,`tnq`,`v`,`st0`,`cc`,`cb`,
                     `ca`,`r`,`q`,`PlaceR p`,`rhsop`,`Gload`,`Gq`] >>
-      simp[] >>
-      conj_tac
-      >- (qx_gen_tac `Hnext` >> disch_tac >>
-          qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==>
-            expr_post H ctx func cenv cx e st cb cc u ee rhs rhsop q /\
-            (( !x. not_fresh_at cb x ==> _) /\ _) /\ _`
-            (qspec_then `Hnext` mp_tac) >>
-          (impl_tac >- first_assum ACCEPT_TAC) >>
-          disch_then (fn th => qpat_assum `u.vs_allocas = v.vs_allocas` (fn allocs =>
-            qpat_assum `tnload.t_mem = tnt.t_mem` (fn taint =>
-              STRIP_ASSUME_TAC (PURE_REWRITE_RULE [allocs,taint] th)))) >>
-          rpt conj_tac >> asm_rewrite_tac[]) >>
-      qx_gen_tac `Hnext` >> disch_tac >>
-      qpat_assum `!H. valid_horizon cx st0 H st.storage_trace ==>
-        target_post H ctx func cenv cx es sa ca s0 st (PlaceR p) (Type aty) r v /\
-        stmt_state_rel H ctx func cenv cx st u /\
-        (( !x. not_fresh_at sa x ==> _) /\ _)`
-        (qspec_then `Hnext` mp_tac) >>
-      (impl_tac >- first_assum ACCEPT_TAC) >> disch_then (fn th =>
-        qpat_assum `tnload.t_mem = tnt.t_mem` (fn eq =>
-          STRIP_ASSUME_TAC (PURE_REWRITE_RULE [eq] th))) >>
-      rpt conj_tac >> asm_rewrite_tac[]) >>
+      simp[NoAsms] >> asm_rewrite_tac[]) >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr t))
      cenv cx s0 tn0 u tnload` by
     (qpat_assum `u.vs_memory = v.vs_memory` (fn mem =>
@@ -1600,7 +1579,9 @@ Resume augassign_ordinary_full[ordinary_join_frame]:
   Cases_on `p`
   >- suspend "ordinary_storage_write"
   >- suspend "ordinary_memory_write" >>
-  fs[target_post_def, place_ptr_rel_def]
+  qpat_assum `target_post _ _ _ _ _ _ _ _ _ _ (PlaceR (ImmutablePlace _ _ _)) _ _ _`
+    (mp_tac o cj 3 o PURE_REWRITE_RULE [target_post_def]) >>
+  simp[NoAsms, place_ptr_rel_def]
 QED
 
 Resume augassign_ordinary_full[ordinary_storage_write]:

@@ -20,7 +20,7 @@ Ancestors venomInstProps[qualified] constSubstMods bodyCallSupport bodyFullShado
   constSubst constSubstStmtsPreserve
   gasOutcomeFull bodyPtrDefs gasShadow gasShadowShape gasContext exprSimHypsDefs
   exprSimIfExpWidenedAdapter exprSimSliceCompose
-  loweringPosts exprSimVVFrame valueEncodingProofs bodyPtrBytestringBuiltinsWindowGhost
+  loweringPosts exprSimVVFrame exprBopSimProps[qualified] valueEncodingProofs bodyPtrBytestringBuiltinsWindowGhost
   exprReasonOperand haltExitProj typedMemoryCopy
   logStoreDataOriginPtr annassignRelayoutSource bodyFullPathHistory
   wideningZeroLayout exprSimHyps exprSimSend aggregateEvaluatedLayout vyperTypeSystem context compileEnv
@@ -1825,48 +1825,6 @@ Proof
   metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]
 QED
 
-(* The completed prefix and the pinned return allocation are proof data only.
-   The source continuation receives just the values read by the remaining list. *)
-Theorem intcall_args_locals_compose[local]:
-  !cenv es es1 es2 s0 s1 s2.
-    (!n b sz. local_region cenv es.scopes s0 n b sz ==>
-               local_region cenv es1.scopes s1 n b sz) /\
-    locals_kept cenv es es1 s0 s1 /\
-    locals_kept cenv es1 es2 s1 s2 ==>
-    locals_kept cenv es es2 s0 s2
-Proof
-  rpt gen_tac >> strip_tac >>
-  fs[loweringPostsTheory.locals_kept_def] >> rpt conj_tac
-  >- metis_tac[]
-  >- metis_tac[vyperEvalScopesProgressTheory.scopes_progress_trans]
-  >- (rpt strip_tac >>
-      `?entry entry1. lookup_scopes n es.scopes = SOME entry /\
-                      lookup_scopes n es1.scopes = SOME entry1` by
-        (gvs[loweringStateRelDefsTheory.local_region_def] >>
-         metis_tac[optionTheory.option_CASES]) >>
-      `entry1 = entry` by
-        (qpat_x_assum `scopes_progress es.scopes _`
-           (qspecl_then [`n`, `entry`, `entry1`] mp_tac o
-             SIMP_RULE std_ss [vyperEvalScopesProgressTheory.scopes_progress_def]) >>
-         qpat_x_assum `scopes_progress es1.scopes _`
-           (qspecl_then [`n`, `entry1`, `entry`] mp_tac o
-             SIMP_RULE std_ss [vyperEvalScopesProgressTheory.scopes_progress_def]) >>
-         gvs[] >> rw[] >> gvs[]) >>
-      gvs[] >> metis_tac[]) >>
-  fs[loweringPostsTheory.popped_kept_def] >> rpt strip_tac >>
-  qpat_x_assum `!n b sz entry' h. local_region _ es1.scopes _ _ _ _ /\ _ ==> _`
-    irule >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexists_tac `n` >> rpt conj_tac
-  >- (rpt strip_tac >>
-      qpat_x_assum `!n b sz entry' h. local_region _ es.scopes _ _ _ _ /\ _ ==> _`
-        irule >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      qexists_tac `n` >> fs[])
-  >- simp[] >>
-  metis_tac[]
-QED
-
 (* Compose the original caller frame once, for both staging branches. *)
 Theorem intcall_args_frame_compose[local]:
   wb_frame cenv es0 esi sa s0 s /\
@@ -1887,7 +1845,7 @@ Proof
     (fs[loweringPostsTheory.wb_frame_def] >>
      conj_tac >-
        (rpt strip_tac >> `aid < si.cs_next_id` by decide_tac >> metis_tac[]) >>
-     irule intcall_args_locals_compose >>
+     irule exprBopSimPropsTheory.locals_kept_trans_regions >>
      qexistsl [`esi`, `s`] >> simp[]) >>
   fs[bodyPtrDefsTheory.ghost_kept_at_def, loweringPostsTheory.wb_frame_def] >>
   conj_tac >-
@@ -4376,8 +4334,7 @@ Proof
       `wb_frame cenv es0 (mid with gas_obs := []) sa s0 wt` by
         (qpat_assum `wb_frame cenv es0 mid sa s0 wt` mp_tac >>
          POP_ASSUM_LIST (K all_tac) >>
-         simp[loweringPostsTheory.wb_frame_def, loweringPostsTheory.locals_kept_def,
-              loweringPostsTheory.popped_kept_def] >> metis_tac[]) >>
+         simp[loweringPostsTheory.wb_frame_def, loweringPostsTheory.locals_kept_def] >> metis_tac[]) >>
       simp[expr_sim_inv_mods_gas_obs] >>
       reverse conj_tac >-
         (conj_tac >-
@@ -9111,7 +9068,7 @@ Proof
     (Induct >> simp[loweringPostsTheory.type_path_offset_def]) >>
   `!st dst a z v. wb_frame (cenv with ce_module := src) st dst a z v =
                     wb_frame cenv st dst a z v` by
-    simp[wb_frame_def, locals_kept_def, loweringPostsTheory.popped_kept_def,
+    simp[wb_frame_def, locals_kept_def,
          loweringPostsTheory.dynarray_len_at_def] >>
   `IS_SOME (FLOOKUP tenv.fn_sigs (src,name))` by
     (qpat_assum `well_typed_expr tenv (Call _ _ _ _)` mp_tac >>
@@ -9851,7 +9808,7 @@ Proof
               evaluate_type (get_tenv cx) (SND (EL i args)) = SOME tv /\
               FLOOKUP ce.ce_vars (FST (EL i params)) = SOME (MemLoc off (type_memory_size tv)) /\
               FLOOKUP penv (FST (EL i params)) = SOME
-                <|assignable := T; type := tv; value := EL i (xs ++ dvs); popped := []|>` by
+                <|assignable := T; type := tv; value := EL i (xs ++ dvs)|>` by
            (rpt strip_tac >>
             `i < LENGTH args` by simp[] >>
             qpat_assum `bind_arguments _ _ _ = SOME penv`
@@ -9899,7 +9856,7 @@ Proof
               (qspecl_then [`i`,`tv`] mp_tac) >>
             (impl_tac >- simp[listTheory.EL_MAP]) >> strip_tac >>
             qexistsl [`off`, `type_memory_size tv`,
-              `<|assignable := T; type := tv; value := EL i (xs ++ dvs); popped := []|>`] >>
+              `<|assignable := T; type := tv; value := EL i (xs ++ dvs)|>`] >>
             simp[IgnAsm `params = ZIP _`, IgnAsm `pvs = compute_pass_via_stack _ _`] >>
             Cases_on `EL i pvs`
             >- (`is_word_type (SND (EL i args))` by
@@ -10891,7 +10848,7 @@ Proof
     (qpat_assum `!sc s n b k. local_region dc sc s n b k <=> _`
        (fn region => qpat_assum `!path ty. type_path_offset dc ty path = _`
          (fn offset => qpat_assum `dc.ce_var_type = _` (fn field =>
-           simp[NoAsms,wb_frame_def,locals_kept_def,loweringPostsTheory.popped_kept_def,
+           simp[NoAsms,wb_frame_def,locals_kept_def,
                 loweringPostsTheory.dynarray_len_at_def,region,offset,field])))) >>
   `!G tn. ghost_kept_at lo dc es0 sa G0 tn0 s0 G tn =
           ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn` by

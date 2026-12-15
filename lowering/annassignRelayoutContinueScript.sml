@@ -45,7 +45,7 @@ Theorem annassign_relayout_effect_path[local]:
     ?t. (!H. valid_horizon cx st0 H es.storage_trace ==>
            stmt_state_rel H ctx func cenv cx
              (es with scopes :=
-               (sc |+ (id, <|assignable := a; type := dtv; value := v; popped := []|>)) :: rest) t) /\
+               (sc |+ (id, <|assignable := a; type := dtv; value := v|>)) :: rest) t) /\
         ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
         t.vs_inst_idx = LENGTH sb.cs_current_insts /\
         (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
@@ -131,7 +131,7 @@ Theorem annassign_relayout_store_post_path:
     ?t. (!H. valid_horizon cx st0 H es1.storage_trace ==>
            stmt_state_rel H ctx func cenv cx
              (es1 with scopes :=
-               (sc |+ (id, <|assignable := a; type := dtv; value := v; popped := []|>)) :: rest) t) /\
+               (sc |+ (id, <|assignable := a; type := dtv; value := v|>)) :: rest) t) /\
         ~t.vs_halted /\ t.vs_current_bb = sf.cs_current_bb /\
         t.vs_inst_idx = LENGTH sf.cs_current_insts /\
         (!x. not_fresh_at sb x ==> lookup_var x t = lookup_var x s) /\

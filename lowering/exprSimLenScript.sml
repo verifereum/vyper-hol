@@ -798,7 +798,7 @@ Proof
       simp[read_place_def, bind_def, get_scopes_def, lift_option_type_def,
            lift_sum_def, return_def, raise_def] >>
       Cases_on `lookup_scopes s st.scopes` >> simp[raise_def] >>
-      Cases_on `read_memory_path x l` >> simp[return_def, raise_def])
+      Cases_on `evaluate_subscripts x.type x.value l` >> simp[return_def, raise_def])
   >- (rpt gen_tac >>
       simp[read_place_def, bind_def, get_immutables_def, get_address_immutables_def,
            lift_option_type_def, lift_sum_def, return_def, raise_def] >>

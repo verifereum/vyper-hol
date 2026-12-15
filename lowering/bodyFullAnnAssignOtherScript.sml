@@ -244,7 +244,7 @@ Resume annassign_other_typed_full_execution[continuation]:
   disj1_tac >> qexists_tac `v` >> simp[] >>
   drule_all annassign_continuation_all_tails >> strip_tac >>
   qabbrev_tac `out = mid with scopes :=
-    (sc |+ (id,<|assignable := T; type := dtv; value := v; popped := []|>))::rest` >>
+    (sc |+ (id,<|assignable := T; type := dtv; value := v|>))::rest` >>
   `out.gas_obs = []` by simp[Abbr `out`] >>
   `new_variable id dtv v mid = (INL (),out)` by
     (qpat_assum `!tail. new_variable _ _ _ _ = _`
@@ -387,7 +387,7 @@ Resume annassign_other_typed_full_execution[pure]:
        (irule_at Any) >>
      qpat_assum `FLOOKUP u.vs_allocas _ = SOME (w2n w,_)` (irule_at Any) >>
      qexistsl_tac [`st0`,`sc`,`sa`,`s0`,`rest`,`cenv`,`func`,`es`,
-       `<|assignable := T; type := dtv; value := v; popped := []|>`,`cx`,`ctx`] >>
+       `<|assignable := T; type := dtv; value := v|>`,`cx`,`ctx`] >>
      simp[Abbr `out`]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac

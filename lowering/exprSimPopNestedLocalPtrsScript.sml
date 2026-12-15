@@ -27,12 +27,11 @@ Proof
   irule FRONT_all_have_type >> simp[]
 QED
 
-(* The scopes interface deliberately ignores the new history: only the live
-   value is encoded by local_ptrs_rel. *)
+(* local_ptrs_rel encodes the shortened local after the length store. *)
 Theorem pop_path_local_ptrs_rel:
   local_ptrs_rel func cenv scopes s /\
   lookup_scopes id scopes = SOME entry /\
-  lookup_scopes id scopes' = SOME (entry with <|value := updated; popped := hist|>) /\
+  lookup_scopes id scopes' = SOME (entry with value := updated) /\
   (!j. j <> id ==> lookup_scopes j scopes' = lookup_scopes j scopes) /\
   FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
   lookup_var p s = SOME w /\
@@ -71,7 +70,7 @@ Proof
   `k + 32 <= sz` by
     (drule mem_path_offset_sound >> simp[type_memory_size_def]) >>
   irule local_ptrs_rel_write_local >>
-  qexistsl_tac [`entry with <|value := updated; popped := hist|>`, `id`,
+  qexistsl_tac [`entry with value := updated`, `id`,
                 `p`, `scopes`, `s`, `sz`, `w`] >>
   simp[] >> conj_tac
   >- (rpt strip_tac >>

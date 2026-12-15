@@ -214,8 +214,7 @@ Proof
    lookup_scopes id (ei with gas_obs := gs).scopes = NONE` by simp[] >>
   `eval_stmts cx stmts
      ((ei with gas_obs := gs) with scopes :=
-       (FEMPTY |+ (id, <|assignable := F; type := tv; value := EL k vs;
-                         popped := []|>)) :: (ei with gas_obs := gs).scopes) =
+       (FEMPTY |+ (id, <|assignable := F; type := tv; value := EL k vs|>)) :: (ei with gas_obs := gs).scopes) =
      (r, es2)` by simp[] >>
   drule_at (Pat `eval_stmts`) array_body_scope_callback >>
   disch_then drule_all >> simp[] >> metis_tac[]

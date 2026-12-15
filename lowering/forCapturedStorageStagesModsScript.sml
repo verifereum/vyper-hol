@@ -25,14 +25,14 @@ Theorem for_captured_storage_cons_from_stages_mods_kept:
      (\H (res:unit + exception) eb G1 tn1 z.
        res = INL () /\ eb.gas_obs = [] /\
        ?v. eb = es with <| scopes := (FEMPTY |+ (id,
-             <|assignable := F; type := tyv; value := v; popped := []|>)) :: es.scopes;
+             <|assignable := F; type := tyv; value := v|>)) :: es.scopes;
              gas_obs := [] |> /\ read_result cx a es = (INL v,es) /\
            Entry H (es with gas_obs := []) v k z G1 tn1 /\
            eval_operand bop z = SOME slot /\ op_taint tn1 bop = {})
      (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)) /\
   (!v eb G1 tn1 z.
      eb = es with <| scopes := (FEMPTY |+ (id,
-       <|assignable := F; type := tyv; value := v; popped := []|>)) :: es.scopes;
+       <|assignable := F; type := tyv; value := v|>)) :: es.scopes;
        gas_obs := [] |> /\ read_result cx a es = (INL v,es) /\ k < len /\
      eval_operand bop z = SOME slot /\ op_taint tn1 bop = {} /\
      (!H. valid_horizon cx st0 H eb.storage_trace ==>
@@ -227,14 +227,14 @@ Theorem for_captured_storage_cons_from_stages_mods:
      (\H (res:unit + exception) eb G1 tn1 z.
        res = INL () /\ eb.gas_obs = [] /\
        ?v. eb = es with <| scopes := (FEMPTY |+ (id,
-             <|assignable := F; type := tyv; value := v; popped := []|>)) :: es.scopes;
+             <|assignable := F; type := tyv; value := v|>)) :: es.scopes;
              gas_obs := [] |> /\ read_result cx a es = (INL v,es) /\
            Entry H (es with gas_obs := []) v k z G1 tn1 /\
            eval_operand bop z = SOME slot /\ op_taint tn1 bop = {})
      (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)) /\
   (!v eb G1 tn1 z.
      eb = es with <| scopes := (FEMPTY |+ (id,
-       <|assignable := F; type := tyv; value := v; popped := []|>)) :: es.scopes;
+       <|assignable := F; type := tyv; value := v|>)) :: es.scopes;
        gas_obs := [] |> /\ read_result cx a es = (INL v,es) /\ k < len /\
      eval_operand bop z = SOME slot /\ op_taint tn1 bop = {} /\
      (!H. valid_horizon cx st0 H eb.storage_trace ==>

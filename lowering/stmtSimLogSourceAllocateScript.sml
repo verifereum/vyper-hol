@@ -3,7 +3,7 @@ Theory stmtSimLogSourceAllocate
 Ancestors
   exprSimDefs exprSimProps exprSimStack loweringPosts
   stmtSimLogAllocate stmtSimLogDataFrame stmtSimLogDataRun stmtSimLogArgs
-  abiBuiltinAllocation abiDecoderReentry exprSimWordArgs 
+  abiBuiltinAllocation abiDecoderReentry exprSimWordArgs vyperEvalScopesProgress
   exprLoweringProps compileEnv loweringStateRelDefs venomState venomMemDefs valueTypingMemoryProps
   valueEncoding supportedTypes finite_map words list arithmetic emitHelperProps ASCIInumbers
 
@@ -12,8 +12,6 @@ Theorem log_allocation_wb_frame[local]:
   wb_frame ce es es st s t
 Proof
   strip_tac >>
-  `popped_kept ce es es s t` by
-    (fs[abi_builtin_allocation_frame_def, popped_kept_def] >> metis_tac[]) >>
   qpat_x_assum `abi_builtin_allocation_frame _ _ _ _ _` mp_tac >>
   simp[abi_builtin_allocation_frame_def, wb_frame_def, locals_kept_def] >>
   strip_tac >> conj_tac

@@ -5,7 +5,7 @@ Ancestors
   vyperStorageBackend vyperTypeInvariants words[qualified]
   exprSimHypsDefs exprSimPopNestedLocalSource vyperPlaceResultTyping
   vyperTargetPlaceWrite vyperPlaceWriteSoundness vyperPlaceTyping
-  stmtPoppedKeys vyperPlaceFrames vyperTypeStoragePreservation
+  vyperPlaceFrames vyperTypeStoragePreservation
   vyperStoragePlaceRegion vyperValue vyperInterpreter vyperState
   finite_map list arithmetic tuplePlaceSource vyperTypeExprSoundness
 

@@ -21,12 +21,6 @@
  *   base_vv_holds_struct, base_vv_at_struct, attr_vv_at_field,
  *   sub_layout_field, immutable_holds_field, attr_vv_post
  *
- * Where the base is a local's place memory no longer holds (a popped
- * element), the source reads the field from the popped history, which
- * holds no snapshot at the field itself: its keys end in array indices
- * (expr_sim_inv's popped_keys_indexed, exprSimAttributeFields's
- * popped_keys_indexed_not_at_field).
- *
  * A base in code (an immutable, LocCode) points into an immutable's data:
  * immutable_holds places the base's value inside the immutable's layout
  * (sub_layout), and the field sits inside the base's at its offset.
@@ -709,7 +703,7 @@ Proof
       rename1 `subscripts_type entry.type path` >>
       Cases_on `subscripts_type entry.type path` >>
       simp[return_def, raise_def] >>
-      Cases_on `read_memory_path entry path` >> simp[return_def, raise_def] >>
+      Cases_on `evaluate_subscripts entry.type entry.value path` >> simp[return_def, raise_def] >>
       rename1 `evaluate_subscripts tv v [AttrSubscript fld]` >>
       Cases_on `evaluate_subscripts tv v [AttrSubscript fld]` >>
       simp[return_def, raise_def]) >>
@@ -775,7 +769,6 @@ Theorem attr_base_facts:
       evaluate_type (get_tenv cx) ann = SOME ftv /\
       (!v. read_result cx btv es1 = (INL v, es1) ==>
            value_has_type (StructTV fs) v) /\
-      ~popped_at_field btv fld es1 /\
       !res es2.
         select_result cx (StructT sid) btv (AttrSubscript fld) es1 =
           (res, es2) ==> !m. res <> INR (Error (TypeError m))
@@ -785,9 +778,6 @@ Proof
   `expr_sim_inv cenv cx env es0` by fs[expr_body_pre_def] >>
   drule_all struct_fields_layout >> strip_tac >> gvs[] >>
   drule_all attribute_type_evaluates >> strip_tac >> simp[] >>
-  conj_tac
-  >- (irule popped_keys_indexed_not_at_field >>
-      drule_all expr_body_pre_eval_result >> simp[expr_sim_inv_def]) >>
   rpt strip_tac >>
   `eval_expr cx (Attribute ann obj fld) es0 = (res, es2)` by
     simp[eval_expr_attribute, bind_def] >>

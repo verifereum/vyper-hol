@@ -196,30 +196,26 @@ Proof
 QED
 
 (* A field of a local's place that reads: unless the extension raises a
-   type error, the place at the field, which reads too.  popped_keys_indexed
-   keeps the popped history off the field itself. *)
+   type error, the place at the field, which reads too. *)
 Theorem extend_place_memory_attr:
   !cx id path fld es res es'.
     extend_place cx (PlaceR (MemoryPlace id path)) (AttrSubscript fld) es =
       (res, es') /\
     place_readable cx es (PlaceR (MemoryPlace id path)) /\
-    popped_keys_indexed es.scopes /\
     (!m. res <> INR (Error (TypeError m))) ==>
     es' = es /\
     res = INL (PlaceR (MemoryPlace id (path ++ [AttrSubscript fld]))) /\
     place_readable cx es (PlaceR (MemoryPlace id (path ++ [AttrSubscript fld])))
 Proof
   rpt gen_tac >> strip_tac >>
-  `~popped_at_field (PlaceR (MemoryPlace id path)) fld es` by
-    metis_tac[popped_keys_indexed_not_at_field] >>
   qpat_x_assum `place_readable _ _ _` mp_tac >>
   simp[place_readable_def, read_place_def, bind_def, get_scopes_def,
        lift_option_type_def] >>
   Cases_on `lookup_scopes id es.scopes` >> simp[raise_def, return_def] >>
   rename1 `lookup_scopes id es.scopes = SOME entry` >>
   simp[lift_sum_def] >>
-  Cases_on `read_memory_path entry path` >> simp[raise_def, return_def] >>
-  rename1 `read_memory_path entry path = INL v` >> strip_tac >>
+  Cases_on `evaluate_subscripts entry.type entry.value path` >> simp[raise_def, return_def] >>
+  rename1 `evaluate_subscripts entry.type entry.value path = INL v` >> strip_tac >>
   qpat_x_assum `extend_place _ _ _ _ = _` mp_tac >>
   simp[extend_place_def, place_type_value_def, read_place_def, bind_def,
        get_scopes_def, lift_option_type_def, return_def, lift_sum_def,
@@ -231,8 +227,8 @@ Proof
   rename1 `ALOOKUP vals fld` >>
   Cases_on `ALOOKUP vals fld` >>
   simp[evaluate_subscripts_def, raise_def, return_def] >>
-  strip_tac >> gvs[popped_at_field_def] >>
-  drule_all read_memory_path_snoc_attr >> simp[return_def]
+  strip_tac >> gvs[] >>
+  drule_all evaluate_subscripts_snoc_attr >> simp[return_def]
 QED
 
 Theorem struct_field_slot_alookup[local]:
@@ -387,7 +383,7 @@ Proof
           rename1 `subscripts_type entry.type path` >>
           Cases_on `subscripts_type entry.type path` >>
           simp[return_def, raise_def] >>
-          Cases_on `read_memory_path entry path` >>
+          Cases_on `evaluate_subscripts entry.type entry.value path` >>
           simp[return_def, raise_def] >>
           rename1 `evaluate_subscripts tv v [AttrSubscript fld]` >>
           Cases_on `evaluate_subscripts tv v [AttrSubscript fld]` >>
@@ -461,7 +457,6 @@ QED
 
 Resume attr_place_step[memory]:
   rename1 `MemoryPlace id path` >>
-  `popped_keys_indexed es1.scopes` by fs[expr_sim_inv_def] >>
   drule_all extend_place_memory_attr >> strip_tac >> gvs[] >>
   drule_all struct_fields_layout >> strip_tac >> gvs[] >>
   drule_all struct_field_type >> strip_tac >>

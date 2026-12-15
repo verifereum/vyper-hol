@@ -127,6 +127,7 @@ Proof
     (drule_then (MATCH_ACCEPT_TAC o MATCH_MP contract_inv_alloca_locals)
        body_inv_contract) >>
   drule_then strip_assume_tac type_stmt_for_projection >>
+  `expr_writes_ok (\_. F) e` by fs[vyperTypeSystemTheory.well_typed_iterator_def] >>
   `?bd. expr_type e = ArrayT typ bd /\ bound_length bd = n` by
     (drule_then strip_assume_tac type_stmt_for_array_bound >> simp[]) >>
   `env.type_defs = get_tenv cx` by

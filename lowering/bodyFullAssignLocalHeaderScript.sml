@@ -115,7 +115,7 @@ QED
 
 Resume assign_local_default_header_full[endpoint]:
   qabbrev_tac `ee = es with scopes := pre ++
-    (env |+ (id,entry with <|value := default_value entry.type; popped := []|>)) :: rest` >>
+    (env |+ (id,entry with value := default_value entry.type)) :: rest` >>
   `ee.storage_trace = es.storage_trace` by simp[Abbr `ee`] >>
   rewrite_tac[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >>
   qexists_tac `[]` >> disj2_tac >> disj1_tac >>

@@ -872,8 +872,11 @@ Definition run_trace_step_def:
             case ALOOKUP am'.sources addr of
             | NONE => rest
             | SOME modules =>
-                (addr,checkpoint_observed_roots observations
-                  (checkpoint_declared_roots modules s_layout))::rest) roots
+                let events = case lookup_nonreentrant_slot am'.layouts addr of
+                      NONE => observations
+                    | SOME slot => StorageLock slot::observations in
+                (addr,checkpoint_observed_roots events
+                  (checkpoint_declared_roots modules (s_layout,t_layout)))::rest) roots
         | INR _ => roots
         else roots
     in

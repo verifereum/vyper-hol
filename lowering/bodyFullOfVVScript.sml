@@ -216,11 +216,11 @@ Resume expr_sim_full_of_vv_with_refs_and_owner[unwrap]:
          Cases_on `tv` >> fs[vv_at_def,vyperStateTheory.read_result_def,
                               vyperStateTheory.return_def,vyperStateTheory.raise_def]) >>
       `expr_val_own cenv cx (post_value_type cenv e) sa sm ee v raw_op s` by
-        (qpat_assum `!v. tv = Value v /\ _ ==> vv_own _ _ _ _ _ _ _ _ _ /\ _`
+        (qpat_assum `!v. tv = Value v /\ _ ==> (vv_own _ _ _ _ _ _ _ _ _ \/ _) /\ _`
            (qspec_then `v` mp_tac) >>
          (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-         disch_then (ACCEPT_TAC o SRULE [vv_own_def,vyperStateTheory.read_result_def,
-                                        vyperStateTheory.return_def] o CONJUNCT1)) >>
+         disch_then (ACCEPT_TAC o SRULE [vv_detached_local_def, vv_own_def,
+           vyperStateTheory.read_result_def, vyperStateTheory.return_def] o CONJUNCT1)) >>
       `local_ptrs_rel func cenv ee.scopes s` by
         (qpat_assum `vv_post H ctx func cenv cx e es sa sm s0 ee tv _ s`
            (ACCEPT_TAC o CONJUNCT1 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca o
