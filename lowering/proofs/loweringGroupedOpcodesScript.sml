@@ -68,11 +68,16 @@ Proof
   ntac 2 strip_tac >> Induct >> simp[compile_init_kwargs_def, every_state_insts_return] >>
   qx_gen_tac `v` >> PairCases_on `v` >> rpt gen_tac >>
   simp[kwarg_defaults_avoid_def] >> strip_tac >> qid_spec_tac `st` >>
-  simp[compile_init_kwargs_def] >>
-  preserve [UNDISCH opcode_every_abi_arg_ptr_guard,
-    cj 1 (UNDISCH opcode_every_abi_decode_opcode), UNDISCH opcode_every_store_bytestring,
-    every_state_insts_lower_value, UNDISCH opcode_every_unwrap_value,
-    GSYM kwarg_defaults_avoid_def] >>
+  `!opc. MEM opc [MLOAD; MSTORE; NOT; ADD; AND; MCOPY; INVALID; ASSIGN;
+                 JMP; LT; ISZERO; JNZ; MUL; GT; ASSERT] ==> P opc` by
+    (simp[] >> rpt strip_tac >> first_x_assum irule >> simp[]) >>
+  qpat_x_assum `!opc. MEM opc _ ==> P opc` (fn allowed =>
+    simp[compile_init_kwargs_def] >>
+    preserve [cj 1 (MATCH_MP outcomes_free_typed_copy allowed),
+      UNDISCH opcode_every_abi_arg_ptr_guard,
+      cj 1 (UNDISCH opcode_every_abi_decode_opcode), UNDISCH opcode_every_store_bytestring,
+      every_state_insts_lower_value, UNDISCH opcode_every_unwrap_value,
+      GSYM kwarg_defaults_avoid_def]) >>
   TRY (irule every_state_insts_lower_value >> simp[] >> conj_tac
        >- (rpt strip_tac >> first_x_assum irule >> simp[]) >>
        simp[UNDISCH opcode_every_unwrap_value]) >>

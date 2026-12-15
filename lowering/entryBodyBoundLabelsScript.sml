@@ -196,6 +196,7 @@ Proof
   rpt gen_tac >> simp[compile_init_kwargs_def] >>
   rpt (FIRST [CHANGED_TAC (simp[bound_labels_emit_op, bound_labels_emit_void,
     bound_labels_lower_default, bound_labels_store_bytestring,
+    cj 1 bound_labels_memory_typed,
     cj 1 bound_labels_abi_decode, comp_return_def]),
     strip_tac, gen_tac, irule bound_labels_bind, irule bound_labels_ignore_bind,
     conj_tac, IF_CASES_TAC]) >>
