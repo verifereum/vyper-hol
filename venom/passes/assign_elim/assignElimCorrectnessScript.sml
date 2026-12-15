@@ -360,12 +360,9 @@ Proof
   gvs[unwrap_copies_def]
 QED
 
-(* Adding SOME FEMPTY to boundary preserves no-label *)
 (* Worklist result has label-free boundaries and empty ds_inst *)
 Triviality copy_prop_wl_boundary_no_label[local]:
-  !fn.
-    wf_function fn /\ fn_inst_wf fn ==>
-    !result.
+  !fn result.
       result = SND (wl_iterate
         (\lbl (old:copy_lattice option df_state) new.
           df_boundary NONE new lbl <> df_boundary NONE old lbl)
@@ -377,7 +374,7 @@ Triviality copy_prop_wl_boundary_no_label[local]:
         (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))) ==>
       boundary_no_label result /\ result.ds_inst = FEMPTY
 Proof
-  rpt gen_tac >> strip_tac >> simp[LET_THM] >>
+  rpt gen_tac >> strip_tac >> gvs[] >>
   qmatch_goalsub_abbrev_tac
     `boundary_no_label (SND (wl_iterate changed process deps wl0 st0))` >>
   `copy_prop_measure_inv fn (SND (wl_iterate changed process deps wl0 st0)) /\
@@ -434,7 +431,6 @@ QED
 (* All ds_inst values of copy_prop_analyze are label-free *)
 Triviality copy_prop_analyze_inst_no_label[local]:
   !fn k' v'.
-    wf_function fn /\ fn_inst_wf fn /\
     FLOOKUP (copy_prop_analyze fn).ds_inst k' = SOME v' ==>
     !k0 w. FLOOKUP (unwrap_copies v') k0 = SOME w ==> !l. w <> Label l
 Proof
@@ -448,8 +444,8 @@ Proof
   strip_tac >>
   `boundary_no_label wl_res /\ wl_res.ds_inst = FEMPTY` by
     (qunabbrev_tac `wl_res` >>
-     mp_tac (SPEC_ALL (SRULE [LET_THM] copy_prop_wl_boundary_no_label)) >>
-     simp[]) >>
+     mp_tac (Q.SPEC `fn` copy_prop_wl_boundary_no_label) >>
+     simp[GSYM CONJ_ASSOC]) >>
   `!k v. FLOOKUP (df_populate_inst Forward NONE copy_prop_join
       copy_prop_transfer copy_prop_edge_transfer pv entry_val cfg
       bbs lbls wl_res).ds_inst k = SOME v ==>
@@ -475,13 +471,11 @@ QED
 (* Main result: copy_prop_analyze never produces Label values *)
 Triviality copy_prop_no_label[local]:
   !fn lbl idx k v.
-    wf_function fn /\ fn_inst_wf fn ==>
     FLOOKUP (unwrap_copies (df_at NONE (copy_prop_analyze fn) lbl idx)) k =
       SOME v ==>
     !l. v <> Label l
 Proof
-  rpt gen_tac >> strip_tac >> rpt gen_tac >>
-  simp[dfAnalyzeDefsTheory.df_at_def] >>
+  rpt gen_tac >> simp[dfAnalyzeDefsTheory.df_at_def] >>
   CASE_TAC >- simp[unwrap_copies_def] >>
   strip_tac >> gen_tac >>
   metis_tac[copy_prop_analyze_inst_no_label]
@@ -496,6 +490,17 @@ Triviality map_get_label_subst[local]:
 Proof
   gen_tac >> Induct >> simp[] >> rpt strip_tac >>
   metis_tac[subst_op_map_preserves_get_label]
+QED
+
+Theorem assign_elim_inst_label_operands:
+  out = assign_elim_inst (phi_used_vars fn)
+    (df_at NONE (copy_prop_analyze fn) lbl idx) inst ==>
+  out.inst_operands = [] \/
+  MAP get_label out.inst_operands = MAP get_label inst.inst_operands
+Proof
+  strip_tac >> gvs[assign_elim_inst_def, LET_THM] >>
+  rpt (IF_CASES_TAC >> gvs[mk_nop_inst_def]) >>
+  disj2_tac >> irule map_get_label_subst >> metis_tac[copy_prop_no_label]
 QED
 
 Triviality aei_get_successors[local]:

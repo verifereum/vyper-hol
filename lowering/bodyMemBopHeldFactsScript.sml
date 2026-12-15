@@ -15,7 +15,8 @@ QED
 Theorem held_bytestring_eqne_types:
   well_typed_binop ann bop t1 t2 /\
   (bop = Eq \/ bop = NotEq) /\ is_bytestring_type t1 ==>
-  ann = BaseT BoolT /\ t2 = t1 /\
+  ann = BaseT BoolT /\
+  (arg_type_fits t1 t2 \/ arg_type_fits t2 t1) /\
   ((?n. t1 = BaseT (BytesT (Dynamic n))) \/
    (?n. t1 = BaseT (StringT n)))
 Proof

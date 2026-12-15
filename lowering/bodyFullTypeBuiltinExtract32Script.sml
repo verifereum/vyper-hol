@@ -509,11 +509,32 @@ Resume extract32_vv_full[suffix_conditions]:
     (asm "offset_post" (mp_tac o MATCH_MP exprSimWordArgsTheory.expr_post_state) >>
      disch_then (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca) >> simp[]) >>
   reverse conj_tac >-
-    (simp[vyperASTTheory.expr_type_def] >> rpt strip_tac >>
+    (simp[vyperASTTheory.expr_type_def,contextTheory.vv_location_def] >> rpt strip_tac >>
      qexists_tac `tv` >> simp[] >>
-     qpat_x_assum `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-     simp[loweringPostsTheory.vv_post_def] >>
-     metis_tac[bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp]) >>
+     conj_tac
+     >- (qpat_assum `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+           (strip_assume_tac o REWRITE_RULE [loweringPostsTheory.vv_post_def]) >>
+         qpat_assum `stmt_state_rel H ctx func cenv cx ee' t'`
+           (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
+     `ctor_immutable_kept lo (expr_accesses cenv.ce_modules src) cenv cx s0 tn0 u tn2` by
+       (qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules src) cenv cx s0 tn0 s tn1` mp_tac >>
+        simp_tac bool_ss [bodyPtrDefsTheory.ctor_immutable_kept_def] >>
+        qpat_assum `u.vs_memory = s.vs_memory` (rewrite_tac o single) >>
+        qpat_assum `tn2.t_mem = tn1.t_mem` (rewrite_tac o single) >> simp[]) >>
+     irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >>
+     qexists_tac `expr_accesses cenv.ce_modules src ++ expr_accesses cenv.ce_modules off` >>
+     reverse conj_tac
+     >- (qpat_assum `ctor_immutable_kept lo [] cenv cx t tn3 t' tn'` (fn suffix =>
+           qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules src) cenv cx s0 tn0 u tn2` (fn head =>
+             qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules off) cenv cx u tn2 t tn3` (fn offset =>
+               ACCEPT_TAC (REWRITE_RULE [listTheory.APPEND_NIL] (MATCH_MP bodyPtrDefsTheory.ctor_immutable_kept_append
+                 (CONJ (MATCH_MP bodyPtrDefsTheory.ctor_immutable_kept_append (CONJ head offset)) suffix))))))) >>
+     simp[NoAsms, vyperSubscriptOverlapTheory.expr_accesses_def,
+          vyperSubscriptOverlapTheory.reached_functions_def,
+          vyperSubscriptOverlapTheory.accesses_expr_def,
+          vyperTypeCallGraphTheory.int_calls_expr_def,
+          listTheory.MEM_nub, listTheory.MEM_FLAT, listTheory.MEM_MAP, listTheory.MAP_APPEND, listTheory.FLAT_APPEND] >>
+     metis_tac[]) >>
   suspend "suffix_join"
 QED
 
@@ -610,7 +631,7 @@ Proof
   rewrite_tac[bodySimFullTheory.expr_sim_full_def] >> rpt strip_tac >>
   qpat_assum `expr_vv_sim_full _ _ _ _ _ _`
     (mp_then (Pat `expr_vv_sim_full _ _ _ _ _ _`) mp_tac
-      (Q.INST [`rty` |-> `BaseTV bt`] (SPEC_ALL expr_sim_full_of_vv_with_buffer))) >>
+      (Q.INST [`rty` |-> `BaseTV bt`] (SPEC_ALL expr_sim_full_of_vv_with_unwrap_owner))) >>
   disch_then (qspecl_then
     [`bt`,`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
   (impl_tac >- (simp[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>

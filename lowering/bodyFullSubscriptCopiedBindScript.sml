@@ -225,6 +225,8 @@ Theorem subscript_copied_bind_caller_frames:
              w2n w + type_memory_size rt <= lo /\
              !m. mem_agree_outside tn1.t_mem s.vs_memory m ==> val_in_memory rt v (w2n w) m) /\
        ghost_kept_at lo ce es sa G0 tn0 s0 G1 tn1 /\
+       ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules obj)
+         ce cx s0 tn0 s tn1 /\
        alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
        ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
        s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
@@ -240,7 +242,10 @@ Theorem subscript_copied_bind_caller_frames:
               (s,G1,tn1) [] (OK u,Gc,tnc) /\
            stmt_state_rel H ctx func ce cx mid u /\ storage_well_formed_on cx mid (FST H) /\
            ghost_inv_at (DF H) lo d ce cx mid Gc tnc u) /\
-         ghost_kept_at lo ce es sa G0 tn0 s0 Gc tnc /\ return_buf_frame d ce sc u /\
+         ghost_kept_at lo ce es sa G0 tn0 s0 Gc tnc /\
+         ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules obj)
+           ce cx s0 tn0 u tnc /\
+         return_buf_frame d ce sc u /\
          local_ptrs_reserved ce sc /\ alloca_history func u /\ allocas_from lo u /\
          (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ s.vs_alloca_next <= u.vs_alloca_next /\
          (!x. not_fresh_at sm x ==> lookup_var x u = lookup_var x s /\
@@ -288,6 +293,8 @@ Theorem subscript_copied_bind_caller_frames:
           expr_post H ctx func ce cx idx mid sc si u fin key iop z /\
           ghost_inv_at (DF H) lo d ce cx fin Gi tni z) /\
        ghost_kept_at lo ce es sa G0 tn0 s0 Gi tni /\
+       ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules (Subscript ann obj idx))
+         ce cx s0 tn0 z tni /\
        ptr_val_ok cx (post_value_type ce idx) key iop Gi tni z /\
        evaluate_type (get_tenv cx) (ArrayT et bd) = SOME atv /\
        val_wf atv saved /\ value_has_type atv saved /\
@@ -318,7 +325,9 @@ Theorem subscript_copied_bind_caller_frames:
              ptr_buf_ok ce (Subscript ann obj idx) op G t) /\
            (!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
              ptr_buf_ok ce (Subscript ann obj idx) p.ptr_operand G t) /\
-           ghost_kept_at lo ce es sa G0 tn0 s0 G tn)
+           ghost_kept_at lo ce es sa G0 tn0 s0 G tn /\
+           ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules (Subscript ann obj idx))
+             ce cx s0 tn0 t tn)
          (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
            (ctx_has_dalloca ctx ==> !t. r = Halt t ==> allocas_below_fmp t))) ==>
     expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) ce cx ty (Subscript ann obj idx) es
@@ -397,7 +406,14 @@ Resume subscript_copied_bind_caller_frames[base_success]:
   qpat_assum `!st sa sm sc bvv cvv shm s0 G0 tn0 gs raw ee saved s G1 tn1. _ ==> ?u. _`
     (qspecl_then [`st0`,`sa`,`sm`,`sc`,`bvv`,`cvv`,`shm`,`s0`,`G0`,`tn0`,
                   `gas_explicit marks s0.vs_gas_readings`,`tv`,`mid`,`saved`,`t`,`G1`,`tn1`] mp_tac) >>
-  impl_tac >- simp[is_word_type_def] >> strip_tac >>
+  impl_tac >-
+   (simp[is_word_type_def] >>
+    qpat_assum `ce.ce_is_ctor /\ vv_location bvv = SOME LocCode ==> ?val. _` mp_tac >>
+    qpat_assum `read_result cx tv mid = (INL saved,mid)` mp_tac >>
+    POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >> strip_tac >> strip_tac >>
+    qpat_x_assum `ce.ce_is_ctor /\ vv_location bvv = SOME LocCode ==> ?val. _` mp_tac >>
+    simp[] >> metis_tac[]) >>
+  strip_tac >>
   `body_expr_full_ok_mods mods exps cx idx` by
     (qpat_assum `!s raw ee saved. eval_expr _ _ _ = _ /\ read_result _ _ _ = _ ==> _`
        drule_all >> simp[]) >>
@@ -586,6 +602,8 @@ Resume subscript_copied_bind_caller_frames[index_success]:
        (assume_tac o cj 1 o REWRITE_RULE [wb_frame_def]) >>
      irule exprSimPropsTheory.pure_frame_trans >> simp[] >>
      qexistsl [`mid`,`sc`,`u`] >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses ce.ce_modules (Subscript ann obj idx)) ce cx s0 tn0 it tni` by
+    (irule subscript_ctor_immutable_kept >> qexistsl_tac [`u`,`tnc`] >> simp[]) >>
   qpat_assum `!st sa sm sc si sb bvv iop dst s0 G0 tn0 gs raw mid saved s ic u
                  key fin z Gi tni q w. _ ==> gas_outcome_full_mods _ _ _ _ _ _ _ _`
     (qspecl_then [`st0`,`sa`,`sm`,`sc`,`si`,`sb`,`bvv`,`iop`,`dst`,`s0`,`G0`,`tn0`,
@@ -593,7 +611,12 @@ Resume subscript_copied_bind_caller_frames[index_success]:
                   `gas_explicit imarks u.vs_gas_readings`,`u`,`v`,`fin`,`it`,
                   `Gi`,`tni`,`q`,`w`] mp_tac) >>
   impl_tac >- fs[contextTheory.mk_ptr_def] >>
-  disch_then ACCEPT_TAC
+  disch_then (mp_then Any irule gas_outcome_full_mods_post_mono) >>
+  conj_tac
+  >- (BETA_TAC >> qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
+      disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+      qexists_tac `child` >> simp[] >> metis_tac[]) >>
+  simp[]
 QED
 
 Finalise subscript_copied_bind_caller_frames

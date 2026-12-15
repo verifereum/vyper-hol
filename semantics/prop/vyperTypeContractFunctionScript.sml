@@ -8,6 +8,7 @@
 
 Theory vyperTypeContractFunction
 Ancestors
+  vyperTypeArgFits
   list rich_list arithmetic finite_map alist option pair
   vyperAST vyperValue vyperMisc vyperContext vyperState vyperInterpreter
   vyperTypeSystem vyperTypeContract vyperTypeInvariants vyperTypeValues vyperTypeBindArguments
@@ -217,14 +218,10 @@ Theorem atarget_accepts_static_maps_transfer_env[local]:
     static_maps_transfer_env env1 env2 /\ atarget_accepts env1 tgt ty ==>
     atarget_accepts env2 tgt ty
 Proof
-  Cases_on `tgt` >> simp[atarget_accepts_def] >> rpt strip_tac
-  >- (
-    Cases_on `type_place_target env1 b` >> gvs[] >>
-    rename1 `type_place_target env1 b = SOME pt` >>
-    Cases_on `pt` >> gvs[] >>
-    drule_all type_place_target_static_maps_transfer_env >>
-    gvs[static_maps_transfer_env_def]) >>
-  metis_tac[well_typed_atarget_static_maps_transfer_env]
+  rw[atarget_accepts_iff] >>
+  drule_all well_typed_atarget_static_maps_transfer_env >> strip_tac >>
+  qexists_tac `ty'` >> simp[] >>
+  fs[static_maps_transfer_env_def]
 QED
 
 Theorem type_stmt_static_maps_transfer_mutual[local]:
@@ -525,6 +522,22 @@ Proof
        FOLDL_extend_local_args_static]
 QED
 
+Theorem params_ok_default_types:
+  params_ok tenv args /\
+  LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ arg_type_fits t u))
+    tys (MAP SND (DROP n args)) ==>
+  LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to tenv t u))
+    tys (MAP SND (DROP n args))
+Proof
+  strip_tac >>
+  `EVERY (well_formed_type tenv) (MAP SND (DROP n args))`
+    by (simp[EVERY_MAP] >> irule EVERY_DROP >>
+        fs[params_ok_def, EVERY_MEM, FORALL_PROD, combinTheory.o_DEF] >>
+        metis_tac[assignable_type_well_formed]) >>
+  fs[LIST_REL_EL_EQN, EVERY_EL, type_widens_to_def] >>
+  metis_tac[]
+QED
+
 Theorem check_function_body_static_maps_transfer_initial[local]:
   !layouts addr mods art sources tx fn_sigs bare_globals bare_global_assignable
    toplevel_vtypes flag_members entry_src vis asg mut nr args dflts ret body.
@@ -558,11 +571,15 @@ Theorem check_function_body_static_maps_transfer_initial[local]:
        ?id. MEM (id,ty) args /\ n = id) /\
     (!n b. FLOOKUP env_body.var_assignable n = SOME b ==>
        ?id typ. MEM (id,typ) args /\ n = id) /\
-    MAP expr_type dflts = MAP SND (DROP (LENGTH args - LENGTH dflts) args)
+    LIST_REL
+      (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (get_tenv (initial_evaluation_context sources layouts tx src)) t u))
+      (MAP expr_type dflts) (MAP SND (DROP (LENGTH args - LENGTH dflts) args))
 Proof
   rpt strip_tac >>
   qpat_x_assum `asg <=> _` SUBST_ALL_TAC >>
   gns[check_function_body_def] >>
+  qpat_x_assum `params_ok _ _ /\ _` (map_every assume_tac o CONJUNCTS) >>
+  drule_all params_ok_default_types >> strip_tac >>
   `?ret_tv. evaluate_type (type_env_all_modules mods) ret = SOME ret_tv` by
     (Cases_on `evaluate_type (type_env_all_modules mods) ret` >> gvs[]) >>
   `?env_after_art. type_stmts (function_entry_env art mods entry_src vis args) ret body = SOME env_after_art` by

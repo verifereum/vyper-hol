@@ -7,7 +7,7 @@ Ancestors
   vyperTypeCallStackSoundness vyperTypeEvalStoragePreservation
   vyperFiniteStoragePreservation guardMutationTrace
   vyperTypeEvalCaseProofs vyperTypeEvalProofs vyperEvalFrame vyperPlaceFrames pair
-  vyperSubscriptOverlap
+  vyperSubscriptOverlap vyperTypeArgFits
 Libs
   guardSourceSchemaLib
 
@@ -146,7 +146,7 @@ Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   rename1 `eval_stmt cx (Assign (TupleTarget gs) e) st = (res,st')` >>
   qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
-  simp_tac(srw_ss())[Once type_stmt_def, atarget_accepts_def] >>
+  simp_tac(srw_ss())[Once type_stmt_def] >>
   strip_tac >> BasicProvers.VAR_EQ_TAC >>
   qpat_x_assum `call_evaluation_safe _ (int_calls_stmt _)` mp_tac >>
   pure_rewrite_tac[int_calls_stmt_def] >> strip_tac >>
@@ -186,6 +186,10 @@ Proof
   `value_runtime_typed env (expr_type e) x'` by
     (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
      drule_all read_live_result_success_type >> simp[]) >>
+  qpat_assum `atarget_accepts _ _ _`
+    (qx_choose_then `dest_ty` (map_every assume_tac o CONJUNCTS) o
+       REWRITE_RULE [atarget_accepts_iff]) >>
+  `value_runtime_typed env dest_ty x'` by metis_tac[value_runtime_typed_widens] >>
   `IS_SOME s1.outcomes` by
     (drule (cj 5 eval_outcome_suffix_mutual) >>
      disch_then (mp_tac o MATCH_MP outcome_suffix_modes) >>

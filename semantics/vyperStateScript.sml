@@ -66,18 +66,12 @@ End
 (* Machinery for managing variables (local, top-level, mutable, immutable), and
 * other stateful data during execution (e.g., EVM account states, logs)*)
 
-(* Local identifiers are the keys of runtime scopes. The live value carries
-   dynamic lengths. Popped snapshots retain contents for locations captured
-   before a shrink; new subscripts still check the live length. Reads prefer
-   live contents, then search retained ancestors newest first. Nested pops
-   update those ancestor views and retain their removed child separately. *)
-
+(* A local's live value carries its current dynamic lengths. *)
 Datatype:
   scope_entry = <|
     assignable: bool
   ; type: type_value
   ; value: value
-  ; popped: (subscript list # value) list
   |>
 End
 
@@ -715,7 +709,7 @@ val () = cv_auto_trans push_scope_def;
 Definition push_scope_with_var_def:
   push_scope_with_var nm tv v st =
     return () $ st with scopes updated_by
-      CONS (FEMPTY |+ (nm, <| assignable := F; type := tv; value := v; popped := [] |>))
+      CONS (FEMPTY |+ (nm, <| assignable := F; type := tv; value := v |>))
 End
 
 val () = cv_auto_trans push_scope_with_var_def;
@@ -736,7 +730,7 @@ Definition new_variable_def:
     env <- get_scopes;
     type_check (IS_NONE (lookup_scopes id env)) "new_variable bound";
     case env of [] => raise $ Error (TypeError "new_variable null")
-    | e::es => set_scopes ((e |+ (id, <| assignable := T; type := tv; value := v; popped := [] |>))::es)
+    | e::es => set_scopes ((e |+ (id, <| assignable := T; type := tv; value := v |>))::es)
   od
 End
 
@@ -751,7 +745,7 @@ Definition set_variable_def:
     (pre, env, entry, rest) <-
       lift_option_type (find_containing_scope id sc) "set_variable not found";
     type_check entry.assignable "set_variable not assignable";
-    set_scopes (pre ++ (env |+ (id, entry with <| value := v; popped := [] |>))::rest)
+    set_scopes (pre ++ (env |+ (id, entry with value := v))::rest)
   od
 End
 
@@ -933,18 +927,6 @@ Proof
        (Rewrite.add_rewrites pre_constructor_rewrites ihs)))
 QED
 
-(* Record the value left in a popped memory slot. Earlier snapshots remain
-   available when a later pop removes an enclosing array. *)
-Definition record_pop_def:
-  record_pop path arr p history =
-    case arr of
-    | ArrayV (DynArrayV vs) =>
-        (path ++ [ValueSubscript (IntV &(LENGTH vs - 1))], p)::history
-    | _ => history
-End
-
-val () = cv_auto_trans record_pop_def;
-
 Definition subscripts_type_def:
   subscripts_type tv [] = SOME tv /\
   subscripts_type tv (sb::path) =
@@ -956,104 +938,12 @@ End
 val () = cv_auto_trans subscripts_type_def;
 
 
-(* Search newest first. A matching popped ancestor may itself lack a later
-   suffix, in which case an older, deeper snapshot still supplies that slot. *)
-Definition read_popped_def:
-  read_popped tv path [] = NONE /\
-  read_popped tv path ((prefix,v)::history) =
-    if IS_PREFIX path prefix then
-      case subscripts_type tv prefix of
-      | NONE => read_popped tv path history
-      | SOME ptv =>
-          (case evaluate_subscripts ptv v (DROP (LENGTH prefix) path) of
-           | INL w => SOME w
-           | INR err => read_popped tv path history)
-    else read_popped tv path history
-End
-
-val read_popped_pre_def = cv_auto_trans_pre "read_popped_pre" read_popped_def;
-
-Theorem read_popped_owner:
-  !history tv path v.
-    read_popped tv path history = SOME v ==>
-    ?prefix owner ptv suffix.
-      MEM (prefix,owner) history /\ path = prefix ++ suffix /\
-      subscripts_type tv prefix = SOME ptv /\
-      evaluate_subscripts ptv owner suffix = INL v
-Proof
-  Induct >> simp[read_popped_def] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp[read_popped_def] >> rpt strip_tac >>
-  gvs[AllCaseEqs()] >>
-  gvs[IS_PREFIX_APPEND, DROP_LENGTH_APPEND] >> metis_tac[]
-QED
-
-Theorem read_popped_pre[cv_pre]:
-  !tv path history. read_popped_pre tv path history
-Proof
-  Induct_on `history` >> rpt gen_tac >>
-  simp[Once read_popped_pre_def]
-QED
-
-(* Follow the same owner selection as read_popped. A pop removes its child
-   from that owner before recording the child, so retained snapshots created
-   by pops have disjoint live contents. Older missing suffixes remain intact. *)
-Definition replace_popped_def:
-  replace_popped tv path replacement [] = NONE /\
-  replace_popped tv path replacement ((prefix,old)::history) =
-    if IS_PREFIX path prefix then
-      case subscripts_type tv prefix of
-      | NONE => OPTION_MAP (CONS (prefix,old))
-          (replace_popped tv path replacement history)
-      | SOME ptv =>
-          (case evaluate_subscripts ptv old (DROP (LENGTH prefix) path) of
-           | INL _ =>
-               (case assign_subscripts ptv old (DROP (LENGTH prefix) path)
-                       (Replace replacement) of
-                | INL updated => SOME ((prefix,updated)::history)
-                | INR _ => NONE)
-           | INR _ => OPTION_MAP (CONS (prefix,old))
-                 (replace_popped tv path replacement history))
-    else OPTION_MAP (CONS (prefix,old))
-      (replace_popped tv path replacement history)
-End
-
-val replace_popped_pre_def = cv_auto_trans_pre "replace_popped_pre" replace_popped_def;
-
-Theorem replace_popped_pre[cv_pre]:
-  !tv path replacement history. replace_popped_pre tv path replacement history
-Proof
-  Induct_on `history` >> rpt gen_tac >>
-  simp[Once replace_popped_pre_def]
-QED
-
-Definition read_memory_path_def:
-  read_memory_path entry path =
-    case evaluate_subscripts entry.type entry.value path of
-    | INL v => INL v
-    | INR err =>
-        (case read_popped entry.type path entry.popped of
-         | SOME v => INL v
-         | NONE => INR err)
-End
-
-Theorem read_memory_path_error_shape:
-  read_memory_path entry path = INR err ==>
-    err = RuntimeError "evaluate_subscripts array_index" \/
-    ?msg. err = TypeError msg
-Proof
-  simp[read_memory_path_def, AllCaseEqs()] >>
-  rpt strip_tac >> drule evaluate_subscripts_error_shape >> simp[]
-QED
-
-val () = cv_auto_trans read_memory_path_def;
-
 Definition read_place_def:
   read_place cx (StoragePlace tr slot tv) = read_storage_slot cx tr slot tv /\
   read_place cx (MemoryPlace id path) = do
     sc <- get_scopes;
     entry <- lift_option_type (lookup_scopes id sc) "read_place local";
-    lift_sum (read_memory_path entry path)
+    lift_sum (evaluate_subscripts entry.type entry.value path)
   od /\
   read_place cx (ImmutablePlace src id path) = do
     imms <- get_immutables cx src;
@@ -1084,16 +974,11 @@ val () = place_type_value_def
   |> SRULE [FUN_EQ_THM, bind_def, LET_THM]
   |> cv_auto_trans;
 
-(* Data-valued replacement keeps the stale-memory no-op separate from the
-   state transformer, and gives consumers a small write boundary. *)
 Definition replace_memory_entry_def:
   replace_memory_entry entry path v =
-    case evaluate_subscripts entry.type entry.value path of
-    | INR err => INL entry
-    | INL old =>
-        (case assign_subscripts entry.type entry.value path (Replace v) of
-         | INR err => INR err
-         | INL new => INL (entry with <|value := new; popped := []|>))
+    case assign_subscripts entry.type entry.value path (Replace v) of
+    | INR err => INR err
+    | INL new => INL (entry with value := new)
 End
 
 val () = cv_auto_trans replace_memory_entry_def;
@@ -1352,26 +1237,16 @@ Definition pop_place_def:
     (pre,env,entry,rest) <- lift_option_type
       (find_containing_scope id sc) "pop_place local";
     type_check entry.assignable "pop_place not assignable";
-    arr <- lift_sum (read_memory_path entry path);
+    arr <- lift_sum (evaluate_subscripts entry.type entry.value path);
     vs <- lift_option_type
       (case arr of ArrayV (DynArrayV vs) => SOME vs | _ => NONE)
       "pop_place not dynamic array";
     check (vs <> []) "pop empty memory array";
     popped <- lift_sum (popped_value arr);
     shortened <- lift_sum (pop_element arr);
-    (updated,prior_history) <- lift_sum
-      (case evaluate_subscripts entry.type entry.value path of
-       | INL _ =>
-           (case assign_subscripts entry.type entry.value path (Replace shortened) of
-            | INL updated => INL (updated,entry.popped)
-            | INR err => INR err)
-       | INR err =>
-           (case replace_popped entry.type path shortened entry.popped of
-            | SOME history => INL (entry.value,history)
-            | NONE => INR err));
-    history <<- record_pop path arr popped prior_history;
-    set_scopes (pre ++ (env |+ (id,entry with <|value := updated; popped := history|>))::rest);
-    return (PlaceR (MemoryPlace id (path ++ [ValueSubscript (IntV &(LENGTH vs - 1))])))
+    updated <- lift_sum (assign_subscripts entry.type entry.value path (Replace shortened));
+    set_scopes (pre ++ (env |+ (id,entry with value := updated))::rest);
+    return (Value popped)
   od /\
   (* The source compiler rejects immutable mutation after initialization. Keep
      the existing value semantics for this checker-accepted extension. *)

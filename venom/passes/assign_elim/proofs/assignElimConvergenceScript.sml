@@ -55,7 +55,6 @@ End
    C5: processed implies boundary exists *)
 Definition copy_prop_measure_inv_def:
   copy_prop_measure_inv fn (st : copy_lattice option df_state) <=>
-    fn_inst_wf fn /\
     copy_prop_state_inv fn st /\
     (let transfer = copy_prop_transfer (phi_used_vars fn) in
      let instrs_of lbl = case lookup_block lbl fn.fn_blocks of
@@ -417,7 +416,6 @@ QED
 (* Transfer preserves FDOM ⊆ bound *)
 Triviality copy_prop_transfer_preserves_fdom[local]:
   !fn lbl inst v.
-    fn_inst_wf fn /\
     MEM inst (case lookup_block lbl fn.fn_blocks of NONE => []
               | SOME bb => bb.bb_instructions) /\
     (case v of NONE => T
@@ -440,7 +438,7 @@ QED
 (* P preserved: processing a block preserves the state invariant *)
 Triviality copy_prop_inv_preserved[local]:
   !fn lbl st.
-    fn_inst_wf fn /\ copy_prop_state_inv fn st ==>
+    copy_prop_state_inv fn st ==>
     copy_prop_state_inv fn
       (df_process_block Forward NONE copy_prop_join copy_prop_transfer
          copy_prop_edge_transfer (phi_used_vars fn)
@@ -482,11 +480,10 @@ QED
 
 (* measure_inv for initial state — C3,C4,C5 vacuously true since ds_inst=FEMPTY *)
 Theorem copy_prop_measure_inv_initial:
-  fn_inst_wf fn ==>
   copy_prop_measure_inv fn
     (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))
 Proof
-  strip_tac >> simp[copy_prop_measure_inv_def, init_df_state_def, LET_THM] >>
+  simp[copy_prop_measure_inv_def, init_df_state_def, LET_THM] >>
   mp_tac (SPEC_ALL copy_prop_init_state_inv) >> simp[init_df_state_def]
 QED
 
@@ -572,7 +569,6 @@ QED
 
 Triviality fold_output_card_bound[local]:
   !fn st lbl instrs joined fv inst_map.
-    fn_inst_wf fn /\
     copy_prop_state_inv fn st /\
     instrs = (case lookup_block lbl fn.fn_blocks of
                 NONE => [] | SOME bb => bb.bb_instructions) /\
@@ -701,7 +697,6 @@ Theorem copy_prop_measure_inv_preserved:
 Proof
   rpt strip_tac >>
   simp[copy_prop_measure_inv_def] >>
-  conj_tac >- fs[copy_prop_measure_inv_def] >>
   conj_tac >- (
     irule copy_prop_inv_preserved >>
     fs[copy_prop_measure_inv_def]) >>

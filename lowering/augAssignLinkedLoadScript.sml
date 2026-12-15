@@ -40,6 +40,7 @@ Theorem augassign_load_joint_mods:
       (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ ~u.vs_halted /\
       u.vs_current_bb = sc.cs_current_bb /\ u.vs_inst_idx = LENGTH sc.cs_current_insts /\
       state_frame u = state_frame (s with vs_inst_idx := u.vs_inst_idx) /\
+      tn1.t_mem = tn.t_mem /\
       (!x. not_fresh_at sb x ==> lookup_var x u = lookup_var x s)
 Proof
   strip_tac >>
@@ -93,7 +94,7 @@ Proof
     metis_tac[mem_path_offset_sound] >>
   `value_has_type tv cur` by metis_tac[evaluate_subscripts_type] >>
   simp[read_place_def, get_scopes_def, bind_def, lift_option_type_def,
-       lift_sum_def, return_def, read_memory_path_def, place_type_value_def]
+       lift_sum_def, return_def, place_type_value_def]
 QED
 
 Theorem augassign_linked_mload_resources[local]:

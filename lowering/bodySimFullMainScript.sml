@@ -48,6 +48,8 @@ Proof
      body_exprs_full_ok_mods [(NONE,tops)] [] cx args` by
     (drule_then (fn th => simp[th])
        bodyFullPredsModsTheory.body_expr_full_ok_mods_singleton >> gvs[]) >>
+  qpat_assum `cenv.ce_modules = [(NONE,tops)]`
+    (PURE_REWRITE_TAC o single o SYM) >>
   irule compile_raise_custom_frag_full >> simp[] >>
   qexistsl_tac [`bindings`,`env`,`env'`,`[]`,`[(NONE,tops)]`,`tops`] >>
   simp[GSYM shadow_body_inv_split_def,
@@ -195,6 +197,8 @@ Proof
   rpt gen_tac >> strip_tac >>
   `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   pop_assum SUBST_ALL_TAC >>
+  drule_then (PURE_REWRITE_TAC o single o SYM)
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   `EVERY (source_body_call_supported cx)
      (int_calls_stmt (Raise (RaiseCustomError err)))` by
     (drule_all_then (mp_tac o CONJUNCT1)
@@ -225,6 +229,8 @@ Proof
   rpt gen_tac >> strip_tac >>
   `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   pop_assum SUBST_ALL_TAC >>
+  drule_then (PURE_REWRITE_TAC o single o SYM)
+    bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   match_mp_tac (Q.SPECL [`cx`,`e`,`err`,`DF`,`lo`,`d`,`PG`,
     `tops`,`bindings`,`ctx`,`shadow_ctx`,`func`,`shadow_func`,`cenv`,
     `env`,`env'`,`ret_ty`,`lctx`,`RetQ`,`es`]
@@ -943,7 +949,7 @@ Theorem body_stmts_sim_full:
       cx RetQ cenv ret_ty ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmts_env cenv lctx ret_ty ss)
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules ss) (stmts_env cenv lctx ret_ty ss)
       (stmts_env (gas_shadow_env T cenv) lctx ret_ty (MAP gas_shadow_stmt ss))
       (eval_stmts cx ss) es
 Proof
@@ -974,6 +980,8 @@ Proof
      `ts = tops` by
        (qpat_x_assum `ALOOKUP _ _ = SOME [(NONE,ts)]` mp_tac >> simp[]) >>
      simp[] >> first_assum ACCEPT_TAC) >>
+  drule_then (PURE_REWRITE_TAC o single o
+    MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules) body_inv_contract >>
   metis_tac[body_sim_full_mutual, body_stmts_full_ok_def]
 QED
 
@@ -1013,7 +1021,7 @@ Theorem body_stmts_sim_full_mods:
       cx RetQ cenv ret_ty ==>
     stmt_frag_full_mods (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmts_env cenv lctx ret_ty ss)
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules ss) (stmts_env cenv lctx ret_ty ss)
       (stmts_env (gas_shadow_env T cenv) lctx ret_ty (MAP gas_shadow_stmt ss))
       (eval_stmts cx ss) es
 Proof
@@ -1024,6 +1032,7 @@ Proof
   `body_stmts_full_ok_mods mods exps cx ss` by
     (irule (cj 2 (Q.SPECL [`mods`, `exps`] body_sim_full_mutual_mods_widened)) >>
      asm_rewrite_tac[]) >>
+  drule_then (PURE_REWRITE_TAC o single) bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   qpat_x_assum `body_stmts_full_ok_mods _ _ _ _`
     (mp_tac o REWRITE_RULE [body_stmts_full_ok_mods_def]) >>
   disch_then irule >> asm_rewrite_tac[] >>

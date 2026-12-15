@@ -3,16 +3,191 @@
  *
  * Exports, through EmitML's printer, the equations that EVAL uses for
  * compile_vyper and the parity fixture programs, so the same equations run as
- * compiled Standard ML.  Nothing here produces a theorem: the generated code is
- * trusted, not kernel-checked.  See README.md in this directory.
+ * compiled Standard ML. The O1 specialization is proved in HOL. The generated
+ * code is trusted, not kernel-checked. See README.md in this directory.
  *)
 Theory compilerNativeEmit
 Ancestors compileVyper compileUnit evalCompiler evalCompilerSubsetAbiBuiltins evalCompilerSubsetAbiEvents
   evalCompilerSubsetAbiExternalCalls evalCompilerSubsetAbiExternal evalCompilerSubsetAbiInternalCalls
   evalCompilerSubsetBuiltins evalCompilerSubsetControlDeploy evalCompilerSubsetScalars evalCompilerSubsetState
   integer_word alist jsonToVyperCV vyperTestRunner supportedProgram asmOptimizer dispatchForTesting
-  decodePinOrder
+  decodePinOrder venomPositionTrace
 Libs EmitML finite_mapLib wordsLib cv_typeLib memoryStoreWitnessLib
+
+val o1_schedules = let
+  val schedule = ``o1_pipeline_spec.ps_fn_passes ::
+    FLAT (MAP (\stage. case stage of PS_MapFunctions pass => [[pass]]
+                                   | PS_DiscardAnalyses => [])
+      (o1_pipeline_spec.ps_pre_walk_stages ++
+       o1_pipeline_spec.ps_post_walk_stages))``
+in fst (listSyntax.dest_list (rhs (concl (EVAL schedule)))) end;
+val o1_passes = Lib.op_mk_set aconv
+  (List.concat (map (fst o listSyntax.dest_list) o1_schedules));
+val o1_pass_list = listSyntax.mk_list (o1_passes, ``:configured_fn_pass``);
+
+(* The native fixture runner exports only O1. Specialize the dispatcher to
+   the pipeline's passes and leave its checked runners in place. *)
+val execute_native_o1_pass_def = let
+  val rpolicy = mk_var ("rpolicy", ``:resolved_compiler_policy``)
+  val pass = mk_var ("pass", ``:configured_fn_pass``)
+  val unit = mk_var ("unit", ``:compilation_unit``)
+  val supply = mk_var ("s", ``:ir_supply``)
+  val ir_fn = mk_var ("fn", ``:ir_function``)
+  val dispatcher = ``execute_configured_fn_pass``
+  val native = mk_var ("execute_native_o1_pass", type_of dispatcher)
+  fun arm (configured, otherwise) = let
+    val call = list_mk_comb (dispatcher, [rpolicy, configured, unit, supply, ir_fn])
+    val result = rhs (concl (SIMP_CONV (srw_ss())
+      [venomPassDispatcherTheory.execute_configured_fn_pass_def] call))
+  in boolSyntax.mk_cond (mk_eq (pass, configured), result, otherwise) end
+  val body = List.foldr arm ``NONE:fn_pass_output option`` o1_passes
+in new_definition ("execute_native_o1_pass_def",
+     mk_eq (list_mk_comb (native, [rpolicy, pass, unit, supply, ir_fn]), body)) end;
+
+Theorem execute_native_o1_pass_correct[local]:
+  MEM pass ^o1_pass_list ==>
+  execute_configured_fn_pass rpolicy pass = execute_native_o1_pass rpolicy pass
+Proof
+  simp[listTheory.MEM] >> strip_tac >>
+  gvs[FUN_EQ_THM, execute_native_o1_pass_def,
+      venomPassDispatcherTheory.execute_configured_fn_pass_def]
+QED
+
+Theorem run_native_o1_fold_correct[local]:
+  !passes unit s fn labels data.
+    EVERY (\pass. runner rpolicy pass = other rpolicy pass) passes ==>
+    run_configured_fn_pass_fold runner rpolicy passes unit s fn labels data =
+    run_configured_fn_pass_fold other rpolicy passes unit s fn labels data
+Proof
+  Induct >> simp[venomFnScheduleRunnerTheory.run_configured_fn_pass_fold_def] >>
+  rw[] >> simp[]
+QED
+
+Theorem run_native_o1_schedules_correct[local]:
+  !names unit s.
+    EVERY (\pass. runner rpolicy pass = other rpolicy pass) passes ==>
+    run_named_fn_schedules runner rpolicy passes names unit s =
+    run_named_fn_schedules other rpolicy passes names unit s
+Proof
+  Induct >- simp[venomPipelineRunnerTheory.run_named_fn_schedules_def] >>
+  rpt strip_tac >>
+  `!fn. run_configured_fn_pass_fold runner rpolicy passes unit s fn [] [] =
+        run_configured_fn_pass_fold other rpolicy passes unit s fn [] []` by
+    (gen_tac >> irule run_native_o1_fold_correct >> first_assum ACCEPT_TAC) >>
+  simp[venomPipelineRunnerTheory.run_named_fn_schedules_def,
+       venomFnScheduleRunnerTheory.run_configured_fn_passes_def]
+QED
+
+Theorem trace_pipeline_stage_hook[local]:
+  run_pipeline_stage rpolicy stage unit s = trace_pipeline_stage rpolicy stage unit s
+Proof
+  Cases_on `stage` >>
+  simp[venomPipelineRunnerTheory.run_pipeline_stage_def,
+       venomPositionTraceTheory.trace_pipeline_stage_def,
+       venomPositionTraceTheory.trace_venom_unit_def] >>
+  BasicProvers.every_case_tac >>
+  gvs[venomPositionTraceTheory.trace_venom_unit_def, pairTheory.pair_CASE_def] >>
+  BasicProvers.TOP_CASE_TAC >> simp[]
+QED
+
+Theorem trace_configured_fn_pass_hook[local]:
+  trace_configured_fn_pass = execute_configured_fn_pass
+Proof
+  simp[FUN_EQ_THM, venomPositionTraceTheory.trace_configured_fn_pass_def] >>
+  rpt gen_tac >> BasicProvers.TOP_CASE_TAC >>
+  simp[venomPositionTraceTheory.trace_venom_function_def]
+QED
+
+Theorem trace_callee_first_hook[local]:
+  run_callee_first rpolicy passes names unit s = trace_callee_first rpolicy passes names unit s
+Proof
+  simp[venomPipelineRunnerTheory.run_callee_first_def,
+       venomPositionTraceTheory.trace_callee_first_def, trace_configured_fn_pass_hook,
+       venomPositionTraceTheory.trace_venom_unit_def, pairTheory.pair_CASE_def] >>
+  BasicProvers.TOP_CASE_TAC >> simp[]
+QED
+
+val trace_native_o1_pass = ``\rpolicy pass unit s fn.
+  OPTION_MAP (\out. out with fpo_function := trace_venom_function out.fpo_function)
+    (execute_native_o1_pass rpolicy pass unit s fn)``;
+
+Theorem trace_native_o1_pass_correct[local]:
+  MEM pass ^o1_pass_list ==>
+  trace_configured_fn_pass rpolicy pass = (^trace_native_o1_pass) rpolicy pass
+Proof
+  strip_tac >> drule execute_native_o1_pass_correct >> strip_tac >>
+  simp[FUN_EQ_THM, venomPositionTraceTheory.trace_configured_fn_pass_def] >>
+  rpt gen_tac >> BasicProvers.TOP_CASE_TAC >> simp[]
+QED
+
+Theorem run_native_o1_schedule[local]:
+  EVERY (\pass. MEM pass ^o1_pass_list) passes ==>
+  run_named_fn_schedules execute_configured_fn_pass rpolicy passes names unit s =
+  run_named_fn_schedules execute_native_o1_pass rpolicy passes names unit s
+Proof
+  strip_tac >> irule run_native_o1_schedules_correct >>
+  pure_rewrite_tac[listTheory.EVERY_MEM] >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  rpt strip_tac >>
+  irule execute_native_o1_pass_correct >>
+  qpat_x_assum `EVERY _ _` (mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >> disch_then irule >>
+  first_assum ACCEPT_TAC
+QED
+
+Theorem run_native_o1_position_schedule[local]:
+  EVERY (\pass. MEM pass ^o1_pass_list) passes ==>
+  run_named_fn_schedules trace_configured_fn_pass rpolicy passes names unit s =
+  run_named_fn_schedules (^trace_native_o1_pass) rpolicy passes names unit s
+Proof
+  strip_tac >> irule run_native_o1_schedules_correct >>
+  pure_rewrite_tac[listTheory.EVERY_MEM] >> CONV_TAC (DEPTH_CONV BETA_CONV) >>
+  rpt strip_tac >>
+  irule (CONV_RULE (DEPTH_CONV BETA_CONV) trace_native_o1_pass_correct) >>
+  qpat_x_assum `EVERY _ _` (mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
+  CONV_TAC (DEPTH_CONV BETA_CONV) >> disch_then irule >>
+  first_assum ACCEPT_TAC
+QED
+
+fun specialize_o1_schedules theorem = let
+  fun specialize passes = let
+    val rule = INST [mk_var ("passes", type_of passes) |-> passes] (SPEC_ALL theorem)
+    val premise = fst (dest_imp (concl rule))
+  in MP rule (EQT_ELIM (EVAL premise)) end
+in map specialize o1_schedules end;
+
+fun specialize_o1_pipeline name rules = let
+  val pipeline = ``run_venom_pipeline (K T) (K T) (K T) rpolicy o1_pipeline_spec unit``
+  val stages = SIMP_CONV (srw_ss())
+    [venomPipelineDriverTheory.run_venom_pipeline_def,
+     venomPassScheduleTheory.o1_pipeline_spec_def,
+     venomPassScheduleTheory.o1_fn_passes_def,
+     venomPipelineRunnerTheory.run_pipeline_stages_def] pipeline
+  val equation = CONV_RULE (RAND_CONV (SIMP_CONV (srw_ss())
+    (venomPipelineRunnerTheory.run_mapped_functions_def ::
+     specialize_o1_schedules run_native_o1_schedule @ rules))) stages
+  val body = rhs (concl equation)
+  val native = mk_var (name, ``:resolved_compiler_policy -> compilation_unit ->
+                  pipeline_output option``)
+  val def = new_definition (name ^ "_def",
+    mk_eq (list_mk_comb (native, [``rpolicy:resolved_compiler_policy``,
+                                ``unit:compilation_unit``]), body))
+  val correct = save_thm (name ^ "_equation",
+    TRANS equation (GSYM (SPEC_ALL def)))
+in (def, correct) end;
+
+val (native_o1_pipeline_def, native_o1_pipeline_equation) =
+  specialize_o1_pipeline "native_o1_pipeline"
+    [venomPipelineRunnerTheory.run_pipeline_stage_def,
+     venomPipelineRunnerTheory.run_callee_first_def];
+val (native_o1_position_pipeline_def, native_o1_position_pipeline_equation) =
+  specialize_o1_pipeline "native_o1_position_pipeline"
+    ([trace_pipeline_stage_hook, venomPositionTraceTheory.trace_pipeline_stage_def,
+      trace_callee_first_hook, venomPositionTraceTheory.trace_callee_first_def,
+      venomPassScheduleTheory.fn_pass_tag_def] @
+     specialize_o1_schedules run_native_o1_position_schedule);
+
+val () = computeLib.add_funs [execute_native_o1_pass_def, native_o1_pipeline_def,
+                             native_o1_position_pipeline_def];
 
 val () = computeLib.upd_compset finite_mapLib.add_finite_map_compset;
 val () = computeLib.upd_compset (computeLib.add_thms [alistTheory.fmap_to_alist_FEMPTY]);
@@ -23,7 +198,8 @@ val () = computeLib.upd_compset (computeLib.add_thms
 
 (* Static annotations read by holbuild; no-ops when the script runs. *)
 fun holbuild_extra_outputs (_ : string list) = ();
-val () = holbuild_extra_outputs ["compilerNativeML.sml", "compilerNativePinDecodeML.sml"];
+val () = holbuild_extra_outputs ["compilerNativeML.sml", "compilerNativePinDecodeML.sml",
+                              "compilerNativePositionML.sml"];
 fun holbuild_extra_deps (_ : string list) = ();
 val () = holbuild_extra_deps
   ["../abi-codegen/oracle",
@@ -360,7 +536,7 @@ val output_dir =
 (* One emission into <module_name>ML.sml, whose structures are named after
    it.  overrides gives, for a constant, the equations to emit instead of its
    own; extra_text is appended to the top structure. *)
-fun emit (module_name, overrides : (key * term list) list, extra_text) = let
+fun emit (module_name, overrides : (key * term list) list, extra_text, position_trace) = let
 
 (* ---------- compset view ---------- *)
 val rules_tab = List.foldl (fn (((n, t), trs), d) =>
@@ -403,7 +579,10 @@ val native_names = [
   ("fcp", ["dimindex"]),
   ("byte", ["byte_index", "get_byte", "set_byte", "word_of_bytes", "word_of_bytes_be",
             "word_to_bytes", "word_to_bytes_aux"]),
-  ("bitstring", ["v2w", "w2v"])];
+  ("bitstring", ["v2w", "w2v"])] @
+  (if position_trace then
+     [("venomPositionTrace", ["trace_venom_unit", "trace_venom_function"])]
+   else []);
 val result_width_names =
   [("words", "concat_word_list"), ("integer_word", "i2w"), ("byte", "word_of_bytes_be"),
    ("bitstring", "v2w")];
@@ -475,7 +654,9 @@ val code_equations = map (fn th => (key (fst (strip_comb (lhs (hd (code_eqs th))
 (* Proved rewrites applied to every right-hand side: they turn set
    inclusions over finite collections and bounded quantifiers into the list
    and finite-map functions that native code computes. *)
-val code_rewrites = [
+val pipeline_equation = if position_trace then native_o1_position_pipeline_equation
+                        else native_o1_pipeline_equation;
+val code_rewrites = [pipeline_equation,
   prove (``FDOM m SUBSET s <=> FEVERY (\kv. FST kv IN s) m``,
     rw[finite_mapTheory.FEVERY_DEF, pred_setTheory.SUBSET_DEF]),
   prove (``set l SUBSET s <=> EVERY (\x. x IN s) l``,
@@ -757,7 +938,34 @@ val entries = [
   ("annotate_sources_slots_mods", annotate_slots_mods_tm),
   ("supported", ``\tops. supported_program tops /\ supported_program_deploy tops``),
   ("cv_num", ``\n. cv$Num n``),
-  ("cv_pair", ``\a b. cv$Pair a b``)];
+  ("cv_pair", ``\a b. cv$Pair a b``)] @
+  (if position_trace then [
+    ("trace_unit_parts", ``\(u : compilation_unit).
+       (u.cu_context.ctx_entry,u.cu_context.ctx_functions,u.cu_data_segment)``),
+    ("trace_fn_parts", ``\(f : ir_function). (f.fn_name,f.fn_blocks)``),
+    ("trace_block_parts", ``\(b : basic_block). (b.bb_label,b.bb_instructions)``),
+    ("trace_inst_parts", ``\(i : instruction).
+       (i.inst_opcode,python_stack_operands i.inst_opcode i.inst_operands,
+        i.inst_outputs)``),
+    ("trace_operand_parts", ``\(arg : operand). case arg of
+       Lit w => ("lit",SOME (w2n w),"")
+     | Var v => ("var",NONE,v)
+     | Label l => ("label",NONE,l)``),
+    ("trace_allocation_escapes", ``\(f : ir_function).
+       let bpr = bp_analyze_fuel (concretize_memloc_fuel f) (cfg_analyze f) f in
+       MAP (\b. MAP (\i.
+         let vars = FILTER (\v. bp_get_ptrs bpr v <> [])
+                      (fmp_escaping_operands i) in
+           ~MEM i.inst_opcode [INVOKE; RET; RETFMP] /\
+           2 <= LENGTH (nub_first vars) /\
+           2 <= LENGTH (nub_first (FLAT
+             (MAP (\v. MAP ptr_base (bp_get_ptrs bpr v)) vars))))
+         b.bb_instructions) f.fn_blocks``),
+    ("trace_section_parts", ``\(d : data_section). (d.ds_label,d.ds_items)``),
+    ("trace_item_parts", ``\(item : data_item). case item of
+       DataBytes bytes => (SOME bytes,"")
+     | DataLabel label => (NONE,label)``)]
+   else []);
 val root_terms = map #2 entries @ map #2 all_fixtures;
 val () = List.app (List.app (visit ("", "ROOT")) o consts_of) root_terms;
 fun users_of k = let val us = Lib.mk_set (Redblackmap.find (!users, k)) handle NotFound => []
@@ -1442,18 +1650,31 @@ fun chunk_name n = module_name ^ "ML_" ^ Int.toString n;
 fun structure_text name n body =
   "structure " ^ name ^ " = struct\nlocal open compilerNativeRuntime " ^
   String.concatWith " " (List.tabulate (n, chunk_name)) ^ "\nin\n\n" ^ body ^ "end\nend;\n\n";
+val trace_hooks = if not position_trace then "" else
+  "datatype venom_event = VenomUnit of hn_num * " ^ ml_ty ``:compilation_unit`` ^
+  " | VenomFunction of " ^ ml_ty ``:ir_function`` ^ "\n" ^
+  "val venom_events = ref ([] : venom_event list)\n" ^
+  "fun hn_trace_venom_unit k u = (venom_events := VenomUnit (k,u) :: !venom_events; u)\n" ^
+  "fun hn_trace_venom_function f = (venom_events := VenomFunction f :: !venom_events; f)\n";
+val trace_entries = if not position_trace then "" else
+  "fun take_trace () = rev (!venom_events) before venom_events := []\n" ^
+  "fun trace_opcode opc = case opc of\n  " ^
+  String.concatWith "\n| " (map (fn con =>
+    ml_name "K" (key con) ^ " => " ^
+    Lib.mlquote (String.map Char.toLower (#2 (key con))))
+    (TypeBase.constructors_of ``:opcode``)) ^ "\n";
 val () = let val o' = TextIO.openOut generated_path in
   TextIO.output (o', "(* Generated by compilerNativeEmitScript.sml.  Do not edit. *)\n" ^
     String.concat (Lib.mapi (fn n => fn texts => structure_text (chunk_name n) n
-      ((if n = 0 then datatype_text ^ lits_text ^ "\n" ^
+      ((if n = 0 then datatype_text ^ trace_hooks ^ lits_text ^ "\n" ^
                       String.concatWith "\n" (rev (!indexed_decls)) ^ "\n\n"
         else "") ^ String.concat texts)) def_chunks) ^
     structure_text (module_name ^ "ML") (length def_chunks)
-      (fixtures_text ^ entries_text ^ extra_text));
+      (fixtures_text ^ entries_text ^ trace_entries ^ extra_text));
   TextIO.closeOut o' end;
 in () end;
 
-val () = emit ("compilerNative", [], "");
+val () = emit ("compilerNative", [], "", false);
 
 (* The swapped emission, for the check that the decoder_divergent fixtures
    and the decode-guards export rows differ only through the bounded decode:
@@ -1465,12 +1686,12 @@ val () = emit ("compilerNative", [], "");
    longer fit main's definition included, becomes a generated file that stops
    the swapped runner's compile with the message.  (A renamed definition that
    this code names is a static error, which fails the theory.) *)
-fun pin_decode_override (thy, name, copy_def) = let
+fun emit_override (thy, name, copy_def) = let
   val eq = snd (strip_forall (concl copy_def))
   val c = prim_mk_const {Thy = thy, Name = name}
 in (key c, [mk_eq (list_mk_comb (c, snd (strip_comb (lhs eq))), rhs eq)]) end;
 fun emit_pin_decode () = let
-  val overrides = map pin_decode_override
+  val overrides = map emit_override
     [("abiEncoder", "compile_abi_decode_to_buf", decodePinOrderTheory.pin_order_decode_entry_def),
      ("builtinAbi", "lower_abi_decode", decodePinOrderTheory.pin_order_lower_abi_decode_def)]
   val main_fingerprint = Portable.md5sum (String.concatWith "\n"
@@ -1482,11 +1703,37 @@ fun emit_pin_decode () = let
   val copy_fingerprint = stringSyntax.fromHOLstring
     (rhs (concl decodePinOrderTheory.pin_order_decode_main_fingerprint_def))
 in emit ("compilerNativePinDecode", overrides,
-     "val decoder_copy_current = " ^ Bool.toString (main_fingerprint = copy_fingerprint) ^ "\n")
+     "val decoder_copy_current = " ^ Bool.toString (main_fingerprint = copy_fingerprint) ^ "\n", false)
 end;
+fun emit_failure module_name reason e = let
+  val o' = TextIO.openOut (OS.Path.concat (output_dir, module_name ^ "ML.sml"))
+in TextIO.output (o', "val () = raise Fail " ^
+     Lib.mlquote (reason ^ ": " ^ General.exnMessage e) ^ ";\n");
+   TextIO.closeOut o' end;
+
 val () = emit_pin_decode ()
-  handle e => let
-    val o' = TextIO.openOut (OS.Path.concat (output_dir, "compilerNativePinDecodeML.sml"))
-  in TextIO.output (o', "val () = raise Fail " ^
-       Lib.mlquote ("the swapped decoder emission failed: " ^ General.exnMessage e) ^ ";\n");
-     TextIO.closeOut o' end;
+  handle e => emit_failure "compilerNativePinDecode" "the swapped decoder emission failed" e;
+
+fun emit_position () = let
+  val spec = REWRITE_RULE [venomPassScheduleTheory.o1_fn_passes_def]
+    venomPassScheduleTheory.o1_pipeline_spec_def
+  val () = if aconv (rhs (concl spec))
+       ``<|ps_pre_walk_stages :=
+             [PS_MapFunctions (CFP_Simple VP_SimplifyCFG);
+              PS_MapFunctions (CFP_Simple VP_DretDesugar);
+              PS_DiscardAnalyses];
+           ps_fn_passes :=
+             [CFP_Simple VP_MakeSSA; CFP_Simple VP_LowerDload;
+              CFP_Simple VP_ConcretizeMemLoc; CFP_Simple VP_FmpLowering;
+              CFP_Simple VP_MakeSSA; CFP_Simple VP_SimplifyCFG;
+              CFP_Simple VP_SingleUseExpansion; CFP_Simple VP_DFT;
+              CFP_Simple VP_CFGNormalization];
+           ps_prune_unreachable := T;
+           ps_require_acyclic_calls := T;
+           ps_post_walk_stages := [];
+           ps_final_assembly := FAP_Optimize|>``
+    then () else raise Fail "update the Venom position trace for the new O1 schedule"
+in emit ("compilerNativePosition", [], "", true) end;
+
+val () = emit_position ()
+  handle e => emit_failure "compilerNativePosition" "the Venom position emission failed" e;

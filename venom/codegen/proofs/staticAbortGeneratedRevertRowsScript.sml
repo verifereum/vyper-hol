@@ -6,6 +6,7 @@ Ancestors
   staticAbortRevertOccurrences staticAbortRevertRowsLink staticAbortStraight codegenSymRel
   asmOpSim stackOpAsmSim stackOpSim asmIR asmSem asmOptimizer planExec
   option rich_list list arithmetic pred_set finite_map words pair
+  staticAbortTrace
 
 (* The ordinary administrative operations do not take the fault alternative
    of the generic straight dispatcher. Keep their exact output count. *)
@@ -256,7 +257,7 @@ Theorem generated_revert_cut_rows_reloc:
         | AsmOp name =>
             if name="INVALID" then stop 0
             else if name="REVERT" then stop 2
-            else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+            else if static_abort_terminal_asm_opcode name
                  then cut.as_call_ctx.cc_static /\ stop (asm_op_arity name)
             else
               (case ALOOKUP dup_table name of
@@ -563,7 +564,7 @@ Resume generated_revert_cut_rows_reloc[rows]:
   >- metis_tac[] >>
   POP_ASSUM_LIST kall_tac >> ntac 2 disch_tac >>
   Cases_on `EL (vpc x) prog` >> pop_assum (fn th => SIMP_TAC (srw_ss()) [th]) >>
-  disch_then strip_assume_tac >> gvs[]
+  disch_then strip_assume_tac >> gvs[static_abort_terminal_asm_opcode_def]
   >- (qmatch_goalsub_rename_tac `ALOOKUP dup_table name` >>
       Cases_on `ALOOKUP dup_table name` >> gvs[]
       >- (Cases_on `ALOOKUP swap_table name` >> gvs[]
@@ -689,7 +690,7 @@ Theorem generated_revert_cut_rows:
         | AsmOp name =>
             if name="INVALID" then stop 0
             else if name="REVERT" then stop 2
-            else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+            else if static_abort_terminal_asm_opcode name
                  then cut.as_call_ctx.cc_static /\ stop (asm_op_arity name)
             else
               (case ALOOKUP dup_table name of

@@ -48,7 +48,8 @@ Theorem u2s_setup_exit_joint:
     FLOOKUP G' (u2s_var a 2) = SOME (b,sz) /\
     op_taint tn' (Var (u2s_var a 2)) = {} /\
     (!j. b+n-LENGTH (num_to_dec_string X) <= j /\ j < b+n+32 ==> j NOTIN tn'.t_mem) /\
-    t.vs_current_bb = u2s_label a 5 /\ t.vs_inst_idx = 0 /\ ~t.vs_halted
+    t.vs_current_bb = u2s_label a 5 /\ t.vs_inst_idx = 0 /\ ~t.vs_halted /\
+    tn'.t_mem SUBSET tn.t_mem
 Proof
   strip_tac >>
   `0 < n` by (Cases_on `num_to_dec_string X` >> gvs[] >> decide_tac) >>

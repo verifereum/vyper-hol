@@ -56,6 +56,7 @@ Proof
       conj_tac
       >- (irule vv_store_bound_stack_value >> simp[]) >>
       strip_tac >>
+      disj1_tac >>
       simp[vv_own_def, read_result_def, return_def, expr_val_own_def] >>
       rpt strip_tac >>
       `post_value_type cenv e = lowered_value_type cenv e` by

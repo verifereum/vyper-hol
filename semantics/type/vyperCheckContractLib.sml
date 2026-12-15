@@ -81,6 +81,14 @@ val checker_defs =
    linked_toplevel_allocated_def,
    linked_state_ref_allocated_def,
    check_linked_state_ownership_def,
+   check_linked_local_targets_def,
+   local_root_popped_def,
+   local_target_subscript_overlap_def,
+   local_aug_assign_overlap_def,
+   overlap_target_type_def,
+   local_target_subscripts_ok_def,
+   local_targets_ok_def,
+   vyperSubscriptOverlapTheory.target_passes_dynamic_index_def,
    vyperSubscriptOverlapTheory.constant_decl_def,
    vyperSubscriptOverlapTheory.accesses_expr_def,
    vyperSubscriptOverlapTheory.accesses_atarget_def,
@@ -278,6 +286,8 @@ val checker_defs =
    pairTheory.SND,
    pairTheory.UNCURRY_DEF,
    listTheory.LIST_REL_def,
+   listTheory.OPT_MMAP_def,
+   optionTheory.OPTION_BIND_def,
    numposrepTheory.l2n_def] @
   (* Constants fold (contract_constants_ok): the constant evaluator, the
      immutables load_contract installs, and the value operations the constant

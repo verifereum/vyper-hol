@@ -87,6 +87,7 @@ Theorem raw_log_topics_post_cons:
   ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 u /\
   ptr_val_ok cx (post_value_type cenv e) v op G1 tn1 u /\
   ghost_kept_at lo cenv es sa G0 tn0 s G1 tn1 /\
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s tn0 u tn1 /\
   (!tail. eval_exprs cx rest (mid with gas_obs := ys ++ tail) =
       (INL vs,ee with gas_obs := tail)) /\
   (?ws. INL vs = INL ws /\ LENGTH rest = LENGTH ws /\
@@ -103,6 +104,8 @@ Theorem raw_log_topics_post_cons:
     (~EXISTS expr_has_effect rest ==> pure_frame cenv func mid sm u t) /\
     ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
     ghost_kept_at lo cenv mid sm G1 tn1 u G tn /\
+    ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) rest))
+      cenv cx u tn1 t tn /\
     (!op x. MEM op ops /\ op = Var x ==> not_fresh_at sb x) /\
     (!op l. MEM op ops ==> op <> Label l)) ==>
   (?ws. INL (v::vs) = INL ws /\ LENGTH (e::rest) = LENGTH ws /\
@@ -119,6 +122,8 @@ Theorem raw_log_topics_post_cons:
     (~EXISTS expr_has_effect (e::rest) ==> pure_frame cenv func es sa s t) /\
     ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
     ghost_kept_at lo cenv es sa G0 tn0 s G tn /\
+    ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) (e::rest)))
+      cenv cx s tn0 t tn /\
     (!op' x. MEM op' (op::ops) /\ op' = Var x ==> not_fresh_at sb x) /\
     (!op' l. MEM op' (op::ops) ==> op' <> Label l))
 Proof
@@ -133,6 +138,9 @@ Proof
      simp[evaluate_type_def]) >>
   `ghost_kept_at lo cenv es sa G0 tn0 s G tn` by
     (drule_all raw_log_topics_ghost_cons >> simp[]) >>
+  `ctor_immutable_kept lo
+      (expr_accesses cenv.ce_modules e ++ FLAT (MAP (expr_accesses cenv.ce_modules) rest))
+      cenv cx s tn0 t tn` by drule_all_then ACCEPT_TAC ctor_immutable_kept_append >>
   `wb_frame cenv es mid sa s u` by
     (qpat_x_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
      pure_rewrite_tac[expr_post_def] >> strip_tac >>

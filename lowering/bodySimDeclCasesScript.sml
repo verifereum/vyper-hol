@@ -7,8 +7,7 @@
  * that the declared name is unbound in the compile env or held through a
  * pointer.  The typing declares only a name not in env.var_types, and
  * ce_locals_declared (bodySim) binds no other local, so the name is
- * unbound (declared_name_unbound).  The loop's scope pop also rests on
- * bodySimStmtCases' eval_stmts_popped_keys_indexed.
+ * unbound (declared_name_unbound).
  *
  * TOP-LEVEL:
  *   declared_name_unbound        — a declared name is unbound
@@ -1278,8 +1277,7 @@ Theorem array_body_fragment_callback:
       (stmts_env bc (InLoop ex inc) ret_ty stmts)
       (eval_stmts cx stmts)
       (ei with scopes :=
-        (FEMPTY |+ (id, <|assignable := F; type := tv; value := v;
-                          popped := []|>)) :: ei.scopes)
+        (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>)) :: ei.scopes)
 Proof
   rpt gen_tac >> strip_tac >>
   `FLOOKUP cenv.ce_vars id = NONE` by
@@ -1311,8 +1309,7 @@ Theorem array_body_scope_shape:
     lookup_scopes id ei.scopes = NONE /\
     eval_stmts cx stmts
       (ei with scopes :=
-        (FEMPTY |+ (id, <|assignable := F; type := tv; value := v;
-                          popped := []|>)) :: ei.scopes) = (r,ef) ==>
+        (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>)) :: ei.scopes) = (r,ef) ==>
     ?sc rest. ef.scopes = sc::rest /\
       (!x. x IN FDOM sc ==> lookup_scopes x rest = NONE)
 Proof
@@ -1336,16 +1333,14 @@ Theorem array_body_result_ok:
     supported_stmts tops bindings stmts /\
     eval_stmts cx stmts
       (ei with scopes :=
-        (FEMPTY |+ (id, <|assignable := F; type := tv; value := v;
-                          popped := []|>)) :: ei.scopes) = (r,ef) ==>
+        (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>)) :: ei.scopes) = (r,ef) ==>
     !ex inc. stmt_res_ok (InLoop ex inc) r
 Proof
   rpt gen_tac >> strip_tac >>
   rule_assum_tac (REWRITE_RULE [scopes_CONS_updated]) >>
   `env_consistent (extend_local env id typ F) cx
      (ei with scopes updated_by
-       CONS (FEMPTY |+ (id, <|assignable := F; type := tv; value := v;
-                              popped := []|>)))` by
+       CONS (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>)))` by
     (irule push_scope_with_var_env_consistent >> fs[expr_sim_inv_def]) >>
   `well_formed_type_value tv` by
     metis_tac[evaluate_type_well_formed_type_value] >>
@@ -1355,8 +1350,7 @@ Proof
   disch_then (qspec_then `id` assume_tac) >>
   `accounts_well_typed
      (ei with scopes updated_by
-       CONS (FEMPTY |+ (id, <|assignable := F; type := tv; value := v;
-                              popped := []|>))).accounts` by simp[] >>
+       CONS (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>))).accounts` by simp[] >>
   drule_all (cj 2 eval_scc_type_sound_mutual) >> strip_tac >>
   Cases_on `r` >> simp[stmtSimDefsTheory.stmt_res_ok_def] >>
   rename1 `no_type_error_result (INR err)` >>
@@ -1375,8 +1369,7 @@ Theorem array_body_direct_snapshot:
     lookup_scopes name ei.scopes = SOME entry /\
     eval_stmts cx stmts
       (ei with scopes :=
-        (FEMPTY |+ (id, <|assignable := F; type := tv; value := v;
-                          popped := []|>)) :: ei.scopes) = (r,ef) /\
+        (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>)) :: ei.scopes) = (r,ef) /\
     ef.scopes = sc::rest ==>
     lookup_scopes name rest = SOME entry
 Proof
@@ -1408,8 +1401,7 @@ Theorem array_body_scope_callback:
     lookup_scopes id ei.scopes = NONE /\
     eval_stmts cx stmts
       (ei with scopes :=
-        (FEMPTY |+ (id, <|assignable := F; type := tv; value := v;
-                          popped := []|>)) :: ei.scopes) = (r,ef) ==>
+        (FEMPTY |+ (id, <|assignable := F; type := tv; value := v|>)) :: ei.scopes) = (r,ef) ==>
     (!ex inc. stmt_res_ok (InLoop ex inc) r) /\
     ?sc rest. ef.scopes = sc::rest /\
       (!x. x IN FDOM sc ==> lookup_scopes x rest = NONE) /\

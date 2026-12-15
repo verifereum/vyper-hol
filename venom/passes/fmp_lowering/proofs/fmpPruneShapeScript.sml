@@ -1,5 +1,6 @@
 Theory fmpPruneShape
 Ancestors
+  o2UnitShapeDefs o2UnitShapeProps o2PassContract
   fmpPruneDefs fmpLowerDefs fmpWfDefs callLayoutDefs dfgAnalysisProps
   venomInst venomWf o1PassContract contextCodegenRel rich_list
   list pred_set arithmetic lowerDloadRevertSuffix[qualified]
@@ -755,19 +756,29 @@ QED
 
 (* ===== Static instruction and parameter restrictions ===== *)
 
-Theorem fmp_prune_kept_inst_static:
+Theorem fmp_prune_kept_inst_static_at:
   (inst_wf i ==> inst_wf (fmp_prune_kept_inst first n i)) /\
-  (inst_shape_ok i ==> inst_shape_ok (fmp_prune_kept_inst first n i)) /\
+  (inst_shape_ok_at shape i ==> inst_shape_ok_at shape (fmp_prune_kept_inst first n i)) /\
   (MEM (Label l) (fmp_prune_kept_inst first n i).inst_operands ==>
    MEM (Label l) i.inst_operands)
 Proof
   reverse (Cases_on `first`) >- simp[fmp_prune_kept_inst_def] >>
   Cases_on `i.inst_opcode = RETPC_PARAM` >>
   gvs[fmp_prune_kept_inst_def, set_param_index_def] >>
-  simp[inst_wf_def, unitShapeDefsTheory.inst_shape_ok_def,
-       unitShapeDefsTheory.is_read0_opcode_def,
-       unitShapeDefsTheory.label_positions_ok_def,
-       stackPlanTypesTheory.is_label_operand_def]
+  simp[inst_wf_def] >> strip_tac >>
+  irule inst_shape_ok_at_from_o1 >>
+  simp[unitShapeDefsTheory.inst_shape_ok_def, unitShapeDefsTheory.is_read0_opcode_def,
+       unitShapeDefsTheory.label_positions_ok_def, stackPlanTypesTheory.is_label_operand_def]
+QED
+
+Theorem fmp_prune_kept_inst_static:
+  (inst_wf i ==> inst_wf (fmp_prune_kept_inst first n i)) /\
+  (inst_shape_ok i ==> inst_shape_ok (fmp_prune_kept_inst first n i)) /\
+  (MEM (Label l) (fmp_prune_kept_inst first n i).inst_operands ==>
+   MEM (Label l) i.inst_operands)
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_prune_kept_inst_static_at))
 QED
 
 Triviality fmp_prune_delete_inst_origin:
@@ -807,22 +818,32 @@ Proof
   metis_tac[]
 QED
 
-Triviality fmp_prune_delete_label_static:
+Triviality fmp_prune_delete_label_static_at:
   fn'.fn_blocks = (fmp_prune_delete fn param removed).fn_blocks /\
   fn_labels fn' = fn_labels fn /\
-  fn_invoke_ok names fn /\ fn_label_refs_ok fn ==>
-  fn_invoke_ok names fn' /\ fn_label_refs_ok fn'
+  fn_invoke_ok names fn /\ fn_label_refs_ok_at shape fn ==>
+  fn_invoke_ok names fn' /\ fn_label_refs_ok_at shape fn'
 Proof
   strip_tac >> conj_tac
   >- (simp[fn_invoke_ok_def] >> rpt strip_tac >>
       drule_all_then strip_assume_tac fmp_prune_delete_inst_origin >>
       gvs[] >> simp[fmp_prune_kept_inst_def] >>
       metis_tac[fn_invoke_ok_def]) >>
-  simp[fn_label_refs_ok_def] >> rpt strip_tac >>
+  fs[fn_label_refs_ok_at_cases] >> rpt strip_tac >>
   drule_all_then strip_assume_tac fmp_prune_delete_inst_origin >>
   gvs[] >>
-  imp_res_tac (CONJUNCT2 (CONJUNCT2 fmp_prune_kept_inst_static)) >>
-  metis_tac[fn_label_refs_ok_def]
+  Cases_on `first /\ i.inst_opcode = RETPC_PARAM` >>
+  gvs[fmp_prune_kept_inst_def, set_param_index_def] >> metis_tac[]
+QED
+
+Triviality fmp_prune_delete_label_static:
+  fn'.fn_blocks = (fmp_prune_delete fn param removed).fn_blocks /\
+  fn_labels fn' = fn_labels fn /\
+  fn_invoke_ok names fn /\ fn_label_refs_ok fn ==>
+  fn_invoke_ok names fn' /\ fn_label_refs_ok fn'
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [fn_label_refs_ok_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] fmp_prune_delete_label_static_at))
 QED
 
 Triviality fmp_prune_delete_entry_static:

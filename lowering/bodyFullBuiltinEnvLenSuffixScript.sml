@@ -54,7 +54,8 @@ Theorem len_full_suffix:
         s0.vs_alloca_next <= z.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G2 tn2 z /\
         ptr_val_ok cx (BaseT (UintT 256)) (IntV (&n)) op G2 tn2 z /\
-        ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2 /\
+        ctor_immutable_kept lo [] cenv cx t tn z tn2
 Proof
   rpt gen_tac >> strip_tac >>
   (Cases_on `cenv.ce_is_ctor /\

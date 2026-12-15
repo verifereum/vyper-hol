@@ -318,7 +318,7 @@ Proof
 QED
 
 Theorem comparison_terminal_summary[local]:
-  (!ss. bop_result cx (BaseT BoolT) bop [ty;ty] v1 v2 ss = INL bv) /\
+  (!ss. bop_result cx (BaseT BoolT) bop [ty;ty'] v1 v2 ss = INL bv) /\
   ee.gas_obs = [] /\
   gas_marked_path F ctx func t 0 (OK z) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
@@ -327,7 +327,7 @@ Theorem comparison_terminal_summary[local]:
   z.vs_current_bb = sh.cs_current_bb /\
   z.vs_inst_idx = LENGTH sh.cs_current_insts + LENGTH (emitted_insts sh sb) ==>
   ?marks. gas_summary_at F (ctx,func) marks
-    (\ss. (bop_result cx (BaseT BoolT) bop [ty;ty] v1 v2 ss,ss)) (ee,t)
+    (\ss. (bop_result cx (BaseT BoolT) bop [ty;ty'] v1 v2 ss,ss)) (ee,t)
     (\res ee z. !H. valid_horizon cx st0 H ee.storage_trace ==>
       ?v. res = INL v /\
       expr_post H ctx func cenv cx (Builtin (BaseT BoolT) (Bop bop) [e1;e2])
@@ -342,6 +342,12 @@ Proof
   qexists_tac `[]` >>
   simp[gas_summary_at_def, gas_marked_exec_def, gas_explicit_def] >>
   qexistsl_tac [`INL bv`, `ee`, `OK z`] >> simp[]
+QED
+
+Theorem comparison_literal_bind[local]:
+  (!es. p es = (INL v,es)) ==> bind p k = k v
+Proof
+  simp[FUN_EQ_THM, bind_def]
 QED
 
 Theorem comparison_operand_outcome_suffix[local]:
@@ -466,6 +472,37 @@ QED
 
 Finalise comparison_operand_outcome_suffix[local]
 
+Theorem comparison_result_value_typed[local]:
+  expr_result_typed env e (Value v) ==> value_runtime_typed env (expr_type e) v
+Proof
+  simp[expr_result_typed_def, expr_runtime_typed_def, value_result_typed_def,
+       value_runtime_typed_def]
+QED
+
+Theorem comparison_fitted_source_values[local]:
+  (bop = Eq \/ bop = NotEq) /\
+  (?cap. t1 = BaseT (BytesT (Dynamic cap)) \/ t1 = BaseT (StringT cap)) /\
+  (arg_type_fits t1 t2 \/ arg_type_fits t2 t1) /\
+  value_runtime_typed env t1 v1 /\ value_runtime_typed env t2 v2 /\
+  ((?bs. v1 = BytesV bs /\ d1 = word_of_bytes T (0w:bytes32) (Keccak_256_w64 bs)) \/
+   (?str. v1 = StringV str /\ d1 = word_of_bytes T (0w:bytes32)
+      (Keccak_256_w64 (MAP (n2w o ORD) str)))) /\
+  ((?bs. v2 = BytesV bs /\ d2 = word_of_bytes T (0w:bytes32) (Keccak_256_w64 bs)) \/
+   (?str. v2 = StringV str /\ d2 = word_of_bytes T (0w:bytes32)
+      (Keccak_256_w64 (MAP (n2w o ORD) str)))) ==>
+  !ss. bop_result cx ann bop [t1;t2] v1 v2 ss =
+    INL (BoolV (if bop = Eq then d1 = d2 else d1 <> d2))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `value_runtime_typed env t1 v1`
+    (qx_choose_then `tv1` strip_assume_tac o REWRITE_RULE [value_runtime_typed_def]) >>
+  qpat_x_assum `value_runtime_typed env t2 v2`
+    (qx_choose_then `tv2` strip_assume_tac o REWRITE_RULE [value_runtime_typed_def]) >>
+  mp_tac (Q.INST [`ty` |-> `t1`, `ty'` |-> `t2`, `tenv` |-> `env.type_defs`,
+                  `tv` |-> `tv1`, `tv'` |-> `tv2`] comparison_source_result_fitted) >>
+  asm_rewrite_tac[]
+QED
+
 Theorem compile_bop_bytestring_eqne_case:
   !nocalls ctx func cenv cx ann bop e1 e2.
     (bop = Eq \/ bop = NotEq) /\ is_bytestring_type (expr_type e1) ==>
@@ -489,8 +526,20 @@ Proof
   `well_typed_binop ann bop (expr_type e1) (expr_type e2)` by
     (qpat_x_assum `expr_body_pre _ _ _ _ _` mp_tac >>
      simp[expr_body_pre_def, well_typed_expr_def, well_typed_builtin_app_def]) >>
-  `ann = BaseT BoolT /\ expr_type e2 = expr_type e1` by
-    metis_tac[well_typed_binop_def] >>
+  Q.SUBGOAL_THEN
+    `ann = BaseT BoolT /\
+     (arg_type_fits (expr_type e1) (expr_type e2) \/
+      arg_type_fits (expr_type e2) (expr_type e1))`
+    (map_every assume_tac o CONJUNCTS)
+  >- (qpat_assum `bop = Eq \/ bop = NotEq` strip_assume_tac >>
+      fs[well_typed_binop_def]) >>
+  Q.SUBGOAL_THEN
+    `(?cap. expr_type e1 = BaseT (BytesT (Dynamic cap)) \/ expr_type e1 = BaseT (StringT cap)) /\
+     (?cap. expr_type e2 = BaseT (BytesT (Dynamic cap)) \/ expr_type e2 = BaseT (StringT cap))`
+    (map_every assume_tac o CONJUNCTS)
+  >- (mp_tac (Q.INST [`ty` |-> `expr_type e1`, `ty'` |-> `expr_type e2`]
+        comparison_fitted_bytestring_types) >>
+      asm_rewrite_tac[] >> disch_then strip_assume_tac >> simp[]) >>
   `expr_body_pre cenv cx env e1 es` by
     (irule expr_body_pre_builtin_arg >>
      (conj_tac >- gvs[expr_body_pre_def]) >>
@@ -503,7 +552,9 @@ Proof
     (qpat_x_assum `expr_sim_case _ _ _ _ _ e1`
        (mp_tac o REWRITE_RULE [expr_sim_case_def]) >>
      disch_then irule >>
-     (conj_tac >- gvs[int_calls_expr_def]) >>
+     (conj_tac >-
+        (match_mp_tac (Q.SPECL [`nocalls`, `ann`, `Bop bop`, `[e1;e2]`, `e1`]
+           int_calls_builtin_arg) >> simp[])) >>
      qexists_tac `env` >> simp[]) >>
   `bop <> In /\ bop <> NotIn` by
     (qpat_x_assum `bop = Eq \/ bop = NotEq` strip_assume_tac >> simp[]) >>
@@ -593,7 +644,9 @@ Proof
         (qpat_x_assum `expr_sim_case _ _ _ _ _ e2`
            (mp_tac o REWRITE_RULE [expr_sim_case_def]) >>
          disch_then irule >>
-         (conj_tac >- gvs[int_calls_expr_def]) >>
+         (conj_tac >-
+        (match_mp_tac (Q.SPECL [`nocalls`, `BaseT BoolT`, `Bop bop`, `[e1;e2]`, `e2`]
+           int_calls_builtin_arg) >> simp[])) >>
          qexists_tac `env` >> simp[]) >>
       `?tv. evaluate_type env.type_defs (expr_type e1) = SOME tv /\
             value_has_type tv v` by
@@ -607,13 +660,6 @@ Proof
       `local_ptrs_reserved cenv sm` by
         (imp_res_tac (cj 2 compile_expr_grows) >>
          metis_tac[local_ptrs_reserved_next_var]) >>
-      Q.SUBGOAL_THEN
-        `?cap. expr_type e1 = BaseT (BytesT (Dynamic cap)) \/
-               expr_type e1 = BaseT (StringT cap)` assume_tac
-      >- (Cases_on `expr_type e1` >> gvs[is_bytestring_type_def] >>
-          rename1 `is_bytestring_type (BaseT bt)` >> Cases_on `bt` >>
-          gvs[is_bytestring_type_def] >> Cases_on `b` >>
-          gvs[is_bytestring_type_def]) >>
       drule comparison_hash_typed >>
       disch_then (qspecl_then [`env.type_defs`, `sh1`, `h1`] mp_tac) >>
       (impl_tac >- (simp[] >> metis_tac[])) >>
@@ -734,16 +780,17 @@ Proof
           drule_all comparison_finish_post >>
           disch_then strip_assume_tac >>
           `!ss. bop_result cx (BaseT BoolT) bop
-             [expr_type e1; expr_type e1] v v2 ss =
+             [expr_type e1;expr_type e2] v v2 ss =
              INL (BoolV (if bop = Eq then d1 = d2 else d1 <> d2))` by
-            (irule comparison_source_result >> simp[] >>
-             qexistsl_tac [`env.type_defs`, `tv`] >> simp[] >>
-             metis_tac[optionTheory.SOME_11]) >>
+            (irule comparison_fitted_source_values >> simp[] >>
+             qexists_tac `env` >> simp[value_runtime_typed_def] >> metis_tac[value_runtime_typed_def]) >>
           `gas_marked_path F ctx func t2 0 (OK z)` by
-            metis_tac[gas_marked_path_then, arithmeticTheory.ADD] >>
-          BETA_TAC >> irule comparison_terminal_summary >>
-          goal_assum (drule_at Any) >> simp[] >>
-          qexists_tac `z` >> simp[]) >>
+            (qpat_assum `gas_marked_path F ctx func t2 0 (OK u)` (fn first =>
+               qpat_assum `gas_marked_path F ctx func u 0 (OK z)`
+                 (mp_tac o MATCH_MP gas_marked_path_then o CONJ first)) >>
+             simp[]) >>
+          BETA_TAC >> irule comparison_terminal_summary >> simp[] >>
+            qexists_tac `z` >> simp[]) >>
       gnvs[] >>
       drule comparison_hash_literal >>
       disch_then (qspec_then `cx`
@@ -752,9 +799,8 @@ Proof
       `bind (eval_expr cx e2) (read_result cx) ee = (INL v2,ee)` by simp[] >>
       `expr_result_typed env e2 (Value v2)` by
         (drule_all (REWRITE_RULE [ETA_AX] expr_body_pre_eval) >> simp[]) >>
-      `value_has_type tv v2` by
-        (gnvs[expr_result_typed_def, expr_runtime_typed_def,
-              value_result_typed_def] >> metis_tac[optionTheory.SOME_11]) >>
+      `value_runtime_typed env (expr_type e2) v2` by
+        first_assum (MATCH_ACCEPT_TAC o MATCH_MP comparison_result_value_typed) >>
       `eval_operand (Lit x) t' = SOME x` by simp[eval_operand_def] >>
       `~expr_has_effect e1 /\ ~expr_has_effect e2 ==>
        pure_frame cenv func es sa s0 t'` by
@@ -769,21 +815,19 @@ Proof
       drule_all comparison_finish_post >>
       disch_then strip_assume_tac >>
       `!ss. bop_result cx (BaseT BoolT) bop
-         [expr_type e1; expr_type e1] v v2 ss =
+         [expr_type e1;expr_type e2] v v2 ss =
          INL (BoolV (if bop = Eq then d1 = x else d1 <> x))` by
-        (irule comparison_source_result >> simp[] >>
-         qexistsl_tac [`env.type_defs`, `tv`] >> simp[]) >>
-      `bind (bind (eval_expr cx e2) (read_result cx))
-         (\v2 ss. (bop_result cx (BaseT BoolT) bop
-           [expr_type e1;expr_type e1] v v2 ss,ss)) =
-       (\ss. (bop_result cx (BaseT BoolT) bop
-           [expr_type e1;expr_type e1] v v2 ss,ss))` by
-        simp[FUN_EQ_THM, vyperStateTheory.bind_def] >>
-      qpat_x_assum `bind (bind _ _) _ = _` (fn th => pure_once_rewrite_tac[th]) >>
+        (irule comparison_fitted_source_values >> simp[] >>
+         qexists_tac `env` >> simp[value_runtime_typed_def] >> metis_tac[value_runtime_typed_def]) >>
       rewrite_tac[gas_outcome_def] >>
       irule_at Any OR_INTRO_THM2 >> irule_at Any OR_INTRO_THM1 >>
-      BETA_TAC >> irule comparison_terminal_summary >>
-      goal_assum (drule_at Any) >> simp[] >>
+      BETA_TAC >>
+      qpat_assum `!ss. bind (eval_expr cx e2) (read_result cx) ss = _`
+        (fn th => pure_once_rewrite_tac[MATCH_MP comparison_literal_bind th]) >>
+      BETA_TAC >>
+      qpat_assum `sb.cs_current_bb = _` (fn th => pure_rewrite_tac[th]) >>
+      qpat_assum `sb.cs_current_insts = _` (fn th => pure_rewrite_tac[th, LENGTH_APPEND]) >>
+      irule comparison_terminal_summary >> simp[] >>
       qexists_tac `z` >> simp[]) >>
   gnvs[] >>
   drule comparison_hash_literal >>
@@ -801,26 +845,17 @@ Proof
     (qpat_x_assum `expr_sim_case _ _ _ _ _ e2`
        (mp_tac o REWRITE_RULE [expr_sim_case_def]) >>
      disch_then irule >>
-     (conj_tac >- gvs[int_calls_expr_def]) >>
+     (conj_tac >-
+        (match_mp_tac (Q.SPECL [`nocalls`, `BaseT BoolT`, `Bop bop`, `[e1;e2]`, `e2`]
+           int_calls_builtin_arg) >> simp[])) >>
      qexists_tac `env` >> simp[]) >>
   `?tv. evaluate_type env.type_defs (expr_type e1) = SOME tv /\
         value_has_type tv v1` by
     gnvs[expr_result_typed_def, expr_runtime_typed_def, value_result_typed_def] >>
-  Q.SUBGOAL_THEN
-    `?cap. expr_type e1 = BaseT (BytesT (Dynamic cap)) \/
-           expr_type e1 = BaseT (StringT cap)` assume_tac
-  >- (Cases_on `expr_type e1` >> gvs[is_bytestring_type_def] >>
-      rename1 `is_bytestring_type (BaseT bt)` >> Cases_on `bt` >>
-      gvs[is_bytestring_type_def] >> Cases_on `b` >> gvs[is_bytestring_type_def]) >>
-  `bind (bind (eval_expr cx e1) (read_result cx))
-     (\v1. bind (bind (eval_expr cx e2) (read_result cx))
-       (\v2 ss. (bop_result cx (BaseT BoolT) bop
-         [expr_type e1;expr_type e1] v1 v2 ss,ss))) =
-   bind (bind (eval_expr cx e2) (read_result cx))
-       (\v2 ss. (bop_result cx (BaseT BoolT) bop
-         [expr_type e1;expr_type e1] v1 v2 ss,ss))` by
-    simp[FUN_EQ_THM, vyperStateTheory.bind_def] >>
-  qpat_x_assum `bind (bind _ _) _ = _` (fn th => pure_once_rewrite_tac[th]) >>
+  BETA_TAC >>
+  qpat_assum `!ss. bind (eval_expr cx e1) (read_result cx) ss = _`
+    (fn th => pure_once_rewrite_tac[MATCH_MP comparison_literal_bind th]) >>
+  BETA_TAC >>
   Cases_on `bytestring_literal_hash e2`
   >- (gnvs[] >>
       qpat_x_assum `?p sm. lower_value _ _ _ e2 sa = _ /\ _` strip_assume_tac >>
@@ -841,10 +876,10 @@ Proof
       `expr_body_pre cenv cx env e2 (es with gas_obs := gs2)` by
         simp[expr_body_pre_gas_obs] >>
       drule_all (REWRITE_RULE [ETA_AX] expr_body_pre_eval) >> strip_tac >>
-      `value_has_type tv v2` by
+      `?tv. evaluate_type env.type_defs (expr_type e2) = SOME tv /\
+            value_has_type tv v2` by
         (qpat_x_assum `!v'. INL v2 = _ ==> _` (qspec_then `v2` mp_tac) >>
-         simp[expr_result_typed_def, expr_runtime_typed_def,
-              value_result_typed_def] >> metis_tac[optionTheory.SOME_11]) >>
+         simp[expr_result_typed_def, expr_runtime_typed_def, value_result_typed_def]) >>
       `!x. p = Var x ==> not_fresh_at sm x` by
         (qpat_assum `lower_value _ _ _ e2 _ = _`
            (mp_then Any mp_tac exprOperandVarTheory.compile_lower_value_var) >> simp[]) >>
@@ -873,17 +908,19 @@ Proof
       drule_all comparison_finish_post >>
       disch_then strip_assume_tac >>
       `!ss. bop_result cx (BaseT BoolT) bop
-         [expr_type e1;expr_type e1] v1 v2 ss =
+         [expr_type e1;expr_type e2] v1 v2 ss =
          INL (BoolV (if bop = Eq then x = d2 else x <> d2))` by
-        (irule comparison_source_result >> simp[] >>
-         qexistsl_tac [`env.type_defs`, `tv`] >> simp[]) >>
+        (irule comparison_fitted_source_values >> simp[] >>
+         qexists_tac `env` >> simp[value_runtime_typed_def] >> metis_tac[value_runtime_typed_def]) >>
       `gas_marked_path F ctx func t2 0 (OK z)` by
-        metis_tac[gas_marked_path_then, arithmeticTheory.ADD] >>
+        (qpat_assum `gas_marked_path F ctx func t2 0 (OK u)` (fn first =>
+           qpat_assum `gas_marked_path F ctx func u 0 (OK z)`
+             (mp_tac o MATCH_MP gas_marked_path_then o CONJ first)) >>
+         simp[]) >>
       qpat_assum `sb.cs_current_bb = _` (fn th => pure_rewrite_tac[th]) >>
       qpat_assum `sb.cs_current_insts = _` (fn th => pure_rewrite_tac[th, LENGTH_APPEND]) >>
-      BETA_TAC >> irule comparison_terminal_summary >>
-      goal_assum (drule_at Any) >> simp[] >>
-      qexists_tac `z` >> simp[]) >>
+      BETA_TAC >> irule comparison_terminal_summary >> simp[] >>
+        qexists_tac `z` >> simp[]) >>
   gnvs[] >>
   qpat_assum `bytestring_literal_hash e2 = SOME x'`
     (mp_then Any mp_tac comparison_hash_literal) >>
@@ -893,9 +930,8 @@ Proof
   `bind (eval_expr cx e2) (read_result cx) es = (INL v2,es)` by simp[] >>
   `expr_result_typed env e2 (Value v2)` by
     (drule_all (REWRITE_RULE [ETA_AX] expr_body_pre_eval) >> simp[]) >>
-  `value_has_type tv v2` by
-    (gnvs[expr_result_typed_def, expr_runtime_typed_def,
-          value_result_typed_def] >> metis_tac[optionTheory.SOME_11]) >>
+  `value_runtime_typed env (expr_type e2) v2` by
+    first_assum (MATCH_ACCEPT_TAC o MATCH_MP comparison_result_value_typed) >>
   `eval_operand (Lit x) s0 = SOME x /\ eval_operand (Lit x') s0 = SOME x'` by
     simp[eval_operand_def] >>
   `!H. valid_horizon cx st0 H (es with gas_obs := []).storage_trace ==>
@@ -918,10 +954,10 @@ Proof
     (irule comparison_finish_post >> simp[] >>
      qexistsl_tac [`Lit x`, `Lit x'`, `sa`] >> simp[]) >>
   `!ss. bop_result cx (BaseT BoolT) bop
-     [expr_type e1;expr_type e1] v1 v2 ss =
+     [expr_type e1;expr_type e2] v1 v2 ss =
      INL (BoolV (if bop = Eq then x = x' else x <> x'))` by
-    (irule comparison_source_result >> simp[] >>
-     qexistsl_tac [`env.type_defs`, `tv`] >> simp[]) >>
+    (irule comparison_fitted_source_values >> simp[] >>
+     qexists_tac `env` >> simp[value_runtime_typed_def] >> metis_tac[value_runtime_typed_def]) >>
   rewrite_tac[gas_outcome_def] >>
   qexists_tac `[]` >> disj2_tac >> disj1_tac >>
   simp[gas_summary_at_def, gas_marked_exec_def, gas_explicit_def] >>

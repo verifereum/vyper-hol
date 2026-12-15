@@ -10,12 +10,21 @@
  *)
 Theory bodyFullIntCallDefs
 Ancestors
+  vyperSubscriptOverlap
   bodyFullPostsMods bodyIntCallSeams bodyPtrDefs ptrDiscipline intCallCallee compileVyper compileUnit
   exprLowering immSectionDead vyperStorageFootprint vyperInterpreter
   vyperState vyperAST venomState venomExecSemantics list
   contextCodegenRel contextRawReachable
 
 val _ = Parse.hide "body";
+
+Theorem expr_accesses_intcall_abstract:
+  expr_accesses mods (Call ty (IntCall abstract key) es dflt) =
+  expr_accesses mods (Call ty (IntCall F key) es dflt)
+Proof
+  simp[expr_accesses_def,reached_functions_def,accesses_expr_def,
+       risky_call_target_def,vyperTypeCallGraphTheory.int_calls_expr_def]
+QED
 
 (* Source, caller frame and two-phase argument staging at the INVOKE, plus:
    - Source: the storage the call reaches is well formed on H's domain.
@@ -180,6 +189,9 @@ Definition intcall_entry_full_mods_def:
        frag_reachable ctx func s0 func inst t) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn /\
+    ctor_immutable_kept lo
+      (expr_accesses cenv.ce_modules (Call NoneT (IntCall F (src,name)) es NONE))
+      cenv cx s0 tn0 t tn /\
     (!ty p buf. vv = LocatedValue ty p /\ p.ptr_buf = SOME buf ==>
        ?x off aid.
          p.ptr_operand = Var x /\ op_taint tn (Var x) = {} /\
@@ -382,6 +394,9 @@ Definition intcall_entry_full_def:
        frag_reachable ctx func s0 func inst t) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn /\
+    ctor_immutable_kept lo
+      (expr_accesses cenv.ce_modules (Call NoneT (IntCall F (NONE,name)) es NONE))
+      cenv cx s0 tn0 t tn /\
     (!ty p buf. vv = LocatedValue ty p /\ p.ptr_buf = SOME buf ==>
        ?x off aid.
          p.ptr_operand = Var x /\ op_taint tn (Var x) = {} /\
@@ -456,13 +471,14 @@ QED
    tainted bytes hold. *)
 Definition intcall_callee_exit_full_mods_def:
   intcall_callee_exit_full_mods mods (DF, lo) H func cenv cx mut nr rtv rc
-      (rb:bytes32 option) (n:num) (m:num) (t:venom_state) (tn:taint) res
+      (accs : var_access list) (rb:bytes32 option) (n:num) (m:num) (t:venom_state) (tn:taint) res
       (ee:evaluation_state) (gt : (string |-> num # num) # taint) r <=>
     intcall_callee_exit_mods mods H func cenv cx mut nr rtv rc rb n m t res ee r /\
     !v ir s'.
       res = INL v /\ r = IntRet ir s' ==>
       (?ee'. unlock_if_nr cx nr (is_view_mut mut) ee = (INL (),ee') /\
              storage_well_formed_on cx ee' (FST H)) /\
+      ctor_immutable_kept lo accs cenv cx t tn s' (SND gt) /\
       stor_taint_ok_at (DF H) (SND gt) s' /\
       (!i. i < lo /\ i IN (SND gt).t_mem ==>
            imm_section_dead_mods (cenv with ce_modules := mods)
@@ -478,9 +494,9 @@ End
 
 Definition intcall_callee_exit_full_singleton_def:
   intcall_callee_exit_full (DF, lo) H func cenv cx mut nr rtv rc
-      rb n m t tn res ee gt r <=>
+      accs rb n m t tn res ee gt r <=>
     intcall_callee_exit_full_mods [(NONE,cx_tops cx)] (DF, lo) H func cenv cx
-      mut nr rtv rc rb n m t tn res ee gt r
+      mut nr rtv rc accs rb n m t tn res ee gt r
 End
 
 Triviality intcall_exit_dead_singleton:

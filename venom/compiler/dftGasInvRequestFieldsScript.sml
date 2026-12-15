@@ -10,6 +10,7 @@ Ancestors
   pred_set list rich_list venomCallOracleDefs dftGasInvInversion
   dftGasInvResidualTrace dftGasInvPrefixRun dftGasInvReachSlice
   dftStaticAbortExtension dftStructural dftCorrectness dftDefs passSharedDefs sorting
+  staticAbortDefs
 Libs
   stepInstBaseLib
 
@@ -265,7 +266,7 @@ Proof
          `inv_ev_ftrace orc p d ctx srcpre s0 sS` by
            (drule_at (Pat `inv_ev_prefix _ _ _ _ _ _ _ _`) inv_ev_prefix_ftrace >>
             simp[DROP_APPEND, TAKE_APPEND, TAKE_LENGTH_TOO_LONG]) >>
-         `EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG])
+         `EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode)
            (FILTER (\i. ~MEM i consumed) srcpre)` by
            (drule_all inv_static_ftrace_no_writes >> simp[EVERY_MEM, MEM_FILTER]) >>
          drule_at (Pat `dft_remaining_inv _ _ _ sT`)

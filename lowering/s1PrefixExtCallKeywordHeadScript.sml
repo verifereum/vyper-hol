@@ -11,7 +11,7 @@ Theorem extcall_keyword_head_prefix:
   shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
   expr_body_pre cenv cx env e es /\
-  expr_type e = ext_call_kw_type rt k /\
+  arg_type_fits (expr_type e) (ext_call_kw_type rt k) /\
   compile_ext_call_kwarg compile_expr cenv rt k e sa = ((op,dt),sb) /\
   compile_ext_call_kwarg compile_expr (gas_shadow_env T cenv) rt k (gas_shadow_expr e)
     shadow_sa = ((op,dt),shadow_sb) /\
@@ -39,7 +39,7 @@ Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
   Cases_on `k = EKDefault /\ ~is_word_type rt`
   >- (gvs[] >>
-      qpat_x_assum `expr_type e = _` kall_tac >>
+      qpat_x_assum `arg_type_fits (expr_type e) _` kall_tac >>
       Cases_on `compile_expr cenv (expr_type e) e sa` >>
       rename1 `compile_expr cenv (expr_type e) e sa = (vv,sm)` >>
       Cases_on `compile_expr (gas_shadow_env T cenv) (expr_type e)

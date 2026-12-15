@@ -2,6 +2,29 @@
 Theory staticAbortTrace
 Ancestors
   asmSem asmIR stackOpSim
+  staticAbortDefs ASCIInumbers
+
+Definition static_abort_terminal_asm_opcode_def:
+  static_abort_terminal_asm_opcode (name : string) <=>
+    MEM name ["SSTORE"; "TSTORE"; "LOG0"; "LOG1"; "LOG2"; "LOG3"; "LOG4"]
+End
+
+Theorem static_abort_terminal_asm_opcode_image:
+  (!opc. static_abort_terminal_opcode opc ==>
+         IS_SOME (venom_to_evm_name opc) \/ opc = LOG) /\
+  (static_abort_terminal_asm_opcode name <=>
+    ?opc. static_abort_terminal_opcode opc /\
+      (venom_to_evm_name opc = SOME name \/
+       opc = LOG /\ ?topics. topics <= 4 /\
+         name = "LOG" ++ num_to_dec_string topics))
+Proof
+  `!topics:num. topics <= 4 <=> topics = 0 \/ topics = 1 \/ topics = 2 \/
+                               topics = 3 \/ topics = 4` by (gen_tac >> decide_tac) >>
+  simp[static_abort_terminal_asm_opcode_def, static_abort_terminal_opcode_def,
+       RIGHT_AND_OVER_OR, EXISTS_OR_THM, DISJ_IMP_THM, FORALL_AND_THM,
+       venom_to_evm_name_def] >>
+  EVAL_TAC
+QED
 
 Definition static_abort_safe_at_def:
   static_abort_safe_at prog s <=>

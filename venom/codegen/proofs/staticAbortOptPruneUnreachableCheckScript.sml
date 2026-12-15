@@ -4,6 +4,7 @@ Ancestors
   asmOptimizer asmSem asmSymSem asmSymBridge asmToBytecodeProofs
   staticAbortStraight symbolResolve finite_map option words arithmetic list
   pred_set combin
+  staticAbortTrace
 
 (* Normalize the two literal opcode patterns without unfolding the row body. *)
 Theorem check_op_dispatch[local]:
@@ -82,7 +83,7 @@ Theorem prune_one_relocated_check:
       | AsmOp "INVALID" => stop 0
       | AsmOp "REVERT" => stop 2
       | AsmOp name =>
-          if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+          if static_abort_terminal_asm_opcode name
           then cc.cc_static /\ stop (asm_op_arity name)
           else
             (case ALOOKUP dup_table name of
@@ -154,7 +155,7 @@ Proof
       let untagged = \a. !k. k<a ==> tag x k=NONE in
       let stop = \a. a<=h /\ untagged a /\ !y. ~edge x y in
       let ordinary = \name.
-        if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+        if static_abort_terminal_asm_opcode name
         then cc.cc_static /\ stop (asm_op_arity name)
         else
           (case ALOOKUP dup_table name of
@@ -196,7 +197,7 @@ Proof
   >- (rename1 `EL (pc v) p = AsmOp name` >>
       Cases_on `name="INVALID"` >- fs[] >>
       Cases_on `name="REVERT"` >- fs[] >>
-      Cases_on `MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]`
+      Cases_on `static_abort_terminal_asm_opcode name`
       >- fs[] >>
       `ALOOKUP dup_table "JUMP" = NONE` by EVAL_TAC >>
       `ALOOKUP swap_table "JUMP" = NONE` by EVAL_TAC >>

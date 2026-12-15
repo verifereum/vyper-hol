@@ -13,6 +13,19 @@ Ancestors
 Libs
   monadsyntax
 
+Triviality copy_effect_immutable_kept:
+  typed_copy_effect ctx func sa sb s t dst len /\ lo <= dst /\
+  (!i. ~(dst <= i /\ i < dst + len) ==> (i IN tf.t_mem <=> i IN tn.t_mem)) ==>
+  ctor_immutable_kept lo [] cenv cx s tn t tf
+Proof
+  simp[ctor_immutable_kept_def,typed_copy_effect_def] >>
+  strip_tac >> qx_genl_tac [`src`,`id`,`off`,`ty`,`itv`] >> strip_tac >>
+  `off + type_memory_size itv <= dst` by decide_tac >>
+  simp[] >> rpt strip_tac >>
+  qpat_assum `!i. _ ==> (i IN tf.t_mem <=> i IN tn.t_mem)`
+    (qspec_then `i` mp_tac) >> simp[] >> decide_tac
+QED
+
 Theorem body_assign_memory_place_execution[local]:
   compile_assign_value cenv (Var xd) LocMemory (Var xs) F loc dty sty bytes sa = ((),sb) /\
   ~is_word_type dty /\ ~is_word_type sty /\
@@ -86,7 +99,8 @@ Theorem body_assign_memory_place_execution[local]:
       (i IN tf.t_mem <=> i IN tu.t_mem)) /\
     alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
-    (!d. return_buf_frame d cenv sa s ==> return_buf_frame d cenv sb t)
+    (!d. return_buf_frame d cenv sa s ==> return_buf_frame d cenv sb t) /\
+    ctor_immutable_kept lo [] cenv cx s tn t tf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `?name b len. local_region _ _ _ _ _ _ /\ _` strip_assume_tac >>
@@ -117,6 +131,9 @@ Proof
     (qpat_assum `typed_copy_state_frame _ _ _ _ _`
       (mp_tac o Q.AP_TERM `\z. z.vs_alloca_next` o CONJUNCT1 o
        REWRITE_RULE [typed_copy_state_frame_def]) >> simp[]) >>
+  `ctor_immutable_kept lo [] cenv cx s tn t tf` by
+    (irule copy_effect_immutable_kept >>
+     goal_assum (drule_at (Pat `typed_copy_effect _ _ _ _ _ _ _ _`)) >> simp[]) >>
   qexistsl_tac [`sa`,`s`,`G`,`tn`,`t`,`Gf`,`tf`] >> simp[] >>
   conj_tac >- (simp[alloca_frame_def] >> metis_tac[]) >>
   conj_tac >- metis_tac[typed_copy_state_frame_allocas_below_fmp] >>
@@ -194,6 +211,13 @@ Resume body_assign_memory_place_execution[staged_finish]:
     (qpat_assum `typed_copy_state_frame _ _ _ _ _`
       (mp_tac o Q.AP_TERM `\z. z.vs_alloca_next` o CONJUNCT1 o
        REWRITE_RULE [typed_copy_state_frame_def]) >> simp[]) >>
+  `ctor_immutable_kept lo [] cenv cx u tu t tf` by
+    (irule copy_effect_immutable_kept >>
+     goal_assum (drule_at (Pat `typed_copy_effect _ _ _ _ _ _ _ _`)) >> simp[]) >>
+  `ctor_immutable_kept lo [] cenv cx s tn t tf` by
+    (irule (SIMP_RULE (srw_ss()) []
+      (Q.INST [`as1` |-> `[]`,`as2` |-> `[]`] ctor_immutable_kept_append)) >>
+     qexistsl_tac [`u`,`tu`] >> simp[]) >>
   qexistsl_tac [`sn`,`u`,`Gu`,`tu`,`t`,`Gf`,`tf`] >> simp[] >>
   conj_tac >- (fs[ci_mono_def] >> decide_tac) >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -270,7 +294,8 @@ Theorem body_assign_memory_place_joint:
       FLOOKUP s.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
       (!name a len. local_region cenv ee.scopes s name a len ==>
         off+sz <= a \/ a+len <= off) /\
-      off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tn.t_mem)
+      off <= i /\ i < off+sz /\ i IN tf.t_mem ==> i IN tn.t_mem) /\
+    ctor_immutable_kept lo [] cenv cx s tn t tf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `state_well_typed ee` by

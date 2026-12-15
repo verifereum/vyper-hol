@@ -1,7 +1,7 @@
 Theory exprSimAbiEncodeArgsFrameRegression
 Ancestors
   valueEncodingDefs
-  loweringPosts valueEncodingProps vyperInterpreter venomState
+  loweringPosts exprSimProps valueEncodingProps vyperInterpreter venomState
 
 (* The old flat witness's root, immediately before and after its pop. *)
 Definition abi_flat_root_tv_def:
@@ -12,8 +12,7 @@ Definition abi_flat_initial_def:
   abi_flat_initial = empty_state with <|
     scopes := [FEMPTY |+ ("root", <|assignable := T;
       type := abi_flat_root_tv;
-      value := ArrayV (DynArrayV [ArrayV (DynArrayV []); ArrayV (DynArrayV [])]);
-      popped := []|>)]; outcomes := SOME []|>
+      value := ArrayV (DynArrayV [ArrayV (DynArrayV []); ArrayV (DynArrayV [])])|>)]; outcomes := SOME []|>
 End
 
 Definition abi_flat_snapshot_def:
@@ -36,9 +35,11 @@ Definition abi_flat_popped_def:
     abi_flat_initial)
 End
 
-Theorem abi_flat_pop_history:
+Theorem abi_flat_pop_leaves_dead_path:
   ?entry. lookup_scopes "root" abi_flat_popped.scopes = SOME entry /\
-    entry.type = abi_flat_root_tv /\ MEM abi_flat_snapshot entry.popped
+    entry.type = abi_flat_root_tv /\
+    evaluate_subscripts entry.type entry.value (FST abi_flat_snapshot) =
+      INR (RuntimeError "evaluate_subscripts array_index")
 Proof
   EVAL_TAC >> simp[] >> EVAL_TAC
 QED
@@ -50,13 +51,12 @@ Theorem abi_flat_old_call_frame_excluded:
     ~wb_frame ce abi_flat_popped abi_flat_popped sa s (mstore (b+96) 1w s)
 Proof
   rpt strip_tac >>
-  mp_tac abi_flat_pop_history >> strip_tac >>
-  gvs[wb_frame_def, locals_kept_def, popped_kept_def] >>
-  first_x_assum (qspecl_then [`"root"`, `b`, `160`, `entry`,
-                             `abi_flat_snapshot`] mp_tac) >>
-  simp[abi_flat_snapshot_overwrite] >>
-  rpt strip_tac >>
-  `entry' = entry` by metis_tac[optionTheory.SOME_11] >> gvs[]
+  `mem_bytes_at b 160 (mstore (b+96) 1w s).vs_memory =
+    mem_bytes_at b 160 s.vs_memory` by
+    (gvs[wb_frame_def, locals_kept_def] >>
+     qpat_x_assum `!n a sz. local_region _ _ _ n a sz ==> _`
+       (drule_then ACCEPT_TAC)) >>
+  metis_tac[abi_flat_snapshot_overwrite, snapshot_in_mem_agree]
 QED
 
 (* At the later call the root length is one and its freed second slot is

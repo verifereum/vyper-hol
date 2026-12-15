@@ -2,12 +2,13 @@ Theory bodyFullBopBytestringCuts
 Ancestors
   exprBopLowering gasShadowCompileStmtHelpers
   gasShadowCompileMembership gasShadowState
-  exprLowering compileEnv gasShadow
+  exprLowering compileEnv vyperTypeSystem gasShadow
 Libs pairLib
 
 Theorem bop_bytestring_selected_compile_cuts:
   (bop = Eq \/ bop = NotEq) /\ is_bytestring_type (expr_type e1) /\
-  expr_type e2 = expr_type e1 /\
+  (arg_type_fits (expr_type e1) (expr_type e2) \/
+   arg_type_fits (expr_type e2) (expr_type e1)) /\
   lower_value compile_expr cenv ty (Builtin ann (Bop bop) [e1;e2]) sa = (op,sb) /\
   gas_shadow_state sa shadow_sa ==>
   ?h1 sh1 h2 sh2 shadow_sh1 shadow_sh2.
@@ -16,8 +17,8 @@ Theorem bop_bytestring_selected_compile_cuts:
        (SND (lower_value compile_expr cenv (expr_type e1) e1 sa))
      | SOME digest => (Lit digest,sa)) = (h1,sh1) /\
     (case bytestring_literal_hash e2 of
-       NONE => compile_bytestring_hash (FST (lower_value compile_expr cenv (expr_type e2) e2 sh1))
-       (SND (lower_value compile_expr cenv (expr_type e2) e2 sh1))
+       NONE => compile_bytestring_hash (FST (lower_value compile_expr cenv (expr_type e1) e2 sh1))
+       (SND (lower_value compile_expr cenv (expr_type e1) e2 sh1))
      | SOME digest => (Lit digest,sh1)) = (h2,sh2) /\
     (case bytestring_literal_hash (gas_shadow_expr e1) of
        NONE => compile_bytestring_hash (FST (lower_value compile_expr (gas_shadow_env T cenv) (expr_type (gas_shadow_expr e1))
@@ -26,9 +27,9 @@ Theorem bop_bytestring_selected_compile_cuts:
            (gas_shadow_expr e1) shadow_sa))
      | SOME digest => (Lit digest,shadow_sa)) = (h1,shadow_sh1) /\
     (case bytestring_literal_hash (gas_shadow_expr e2) of
-       NONE => compile_bytestring_hash (FST (lower_value compile_expr (gas_shadow_env T cenv) (expr_type (gas_shadow_expr e2))
+       NONE => compile_bytestring_hash (FST (lower_value compile_expr (gas_shadow_env T cenv) (expr_type (gas_shadow_expr e1))
            (gas_shadow_expr e2) shadow_sh1))
-       (SND (lower_value compile_expr (gas_shadow_env T cenv) (expr_type (gas_shadow_expr e2))
+       (SND (lower_value compile_expr (gas_shadow_env T cenv) (expr_type (gas_shadow_expr e1))
            (gas_shadow_expr e2) shadow_sh1))
      | SOME digest => (Lit digest,shadow_sh1)) = (h2,shadow_sh2) /\
     gas_shadow_state sh1 shadow_sh1 /\ gas_shadow_state sh2 shadow_sh2 /\
@@ -40,8 +41,8 @@ Theorem bop_bytestring_selected_compile_cuts:
         (gas_shadow_expr e1) shadow_sa = (m,shadow_cb) /\
         gas_shadow_state cb shadow_cb) /\
     (!m cb. bytestring_literal_hash e2 = NONE /\
-      lower_value compile_expr cenv (expr_type e2) e2 sh1 = (m,cb) ==>
-      ?shadow_cb. lower_value compile_expr (gas_shadow_env T cenv) (expr_type e2)
+      lower_value compile_expr cenv (expr_type e1) e2 sh1 = (m,cb) ==>
+      ?shadow_cb. lower_value compile_expr (gas_shadow_env T cenv) (expr_type e1)
         (gas_shadow_expr e2) shadow_sh1 = (m,shadow_cb) /\
         gas_shadow_state cb shadow_cb)
 Proof

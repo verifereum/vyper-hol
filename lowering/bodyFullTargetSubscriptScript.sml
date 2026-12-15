@@ -88,7 +88,10 @@ Definition subscript_tail_full_def:
         ptr_val_ok cx (post_value_type cenv e) v iop G2 tn2 t2 /\
         (~is_word_type (post_value_type cenv e) ==>
          ptr_buf_ok cenv e iop G2 t2) /\
-        ghost_kept_at lo cenv mid1 sm G1 tn1 t1 G2 tn2) ==>
+        ghost_kept_at lo cenv mid1 sm G1 tn1 t1 G2 tn2 /\
+        ctor_immutable_kept lo
+          (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
+          cenv cx s0 tn0 t2 tn2) ==>
       gas_outcome_full_mods
         (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
         cenv.ce_modules cx st0 (extend_place cx pv (ValueSubscript v))
@@ -100,7 +103,10 @@ Definition subscript_tail_full_def:
           alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
           ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
           target_ptr_ok cenv pv' r G tn t /\
-          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+          ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+          ctor_immutable_kept lo
+            (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
+            cenv cx s0 tn0 t tn)
         (\H res ee gt q. expr_exit res q)
 End
 
@@ -197,7 +203,8 @@ Proof
         (Cases_on `bvt`
          >- (rename1 `Type bty` >> Cases_on `bty` >>
              gvs[subscript_vtype_def, expr_type_def, AllCaseEqs()]) >>
-         gvs[subscript_vtype_def, expr_type_def, AllCaseEqs()]) >>
+         gvs[subscript_vtype_def, expr_type_def, AllCaseEqs()] >>
+         metis_tac[exprSimMapKeyTheory.arg_type_fits_hashmap_key]) >>
       Cases_on `ity` >>
       gvs[is_int_type_def, hashmap_key_type_def, post_value_type_def,
           is_word_type_def, is_bytestring_type_def] >>
@@ -274,6 +281,28 @@ QED
 
 (* The ordinary branch actually emits both index intervals.  Start from
    the successful base boundary, retaining replay for arbitrary gas tails. *)
+Theorem target_subscript_ctor_immutable_kept:
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt))
+    cenv cx s tn t tt /\
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx t tt u tu ==>
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
+    cenv cx s tn u tu
+Proof
+  strip_tac >>
+  irule ctor_immutable_kept_accesses_mono >>
+  qexists_tac `expr_accesses cenv.ce_modules (target_to_expr bt) ++
+               expr_accesses cenv.ce_modules e` >>
+  reverse conj_tac >- (irule ctor_immutable_kept_append >> qexistsl_tac [`t`,`tt`] >> simp[]) >>
+  simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.target_to_expr_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def,
+       listTheory.MAP_APPEND, listTheory.FLAT_APPEND,
+       listTheory.MEM_APPEND, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+  metis_tac[]
+QED
+
 Theorem target_subscript_ordinary_cont_full[local]:
   contract_inv mods exps ctx cenv cx /\
   module_body_inv mods cenv.ce_module tops cenv cx /\
@@ -329,7 +358,9 @@ Theorem target_subscript_ordinary_cont_full[local]:
     s0.vs_alloca_next <= t1.vs_alloca_next /\
     ghost_inv_at (DF H) lo d cenv cx mid1 G1 tn1 t1 /\
     target_ptr_ok cenv pv rb G1 tn1 t1 /\
-    ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1) /\
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
+    ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses cenv.ce_modules (target_to_expr bt))
+      cenv cx s0 tn0 t1 tn1) /\
   (!H. valid_horizon cx st0 H mid1.storage_trace ==>
     gas_origin_ptr_path (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
       (s0,G0,tn0) marks (OK t1,G1,tn1)) ==>
@@ -347,7 +378,9 @@ Theorem target_subscript_ordinary_cont_full[local]:
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       target_ptr_ok cenv p r G tn t /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
+        cenv cx s0 tn0 t tn)
     (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
       (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
 Proof
@@ -534,7 +567,10 @@ Resume target_subscript_ordinary_cont_full[pack_tail]:
     target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
         drule >>
       qpat_x_assum `!H. valid_horizon _ _ H mid2.storage_trace ==> _`
-        drule >> simp[])
+        drule >> strip_tac >> strip_tac >>
+      qpat_x_assum `INL v = INL _` (SUBST_ALL_TAC o SIMP_RULE (srw_ss()) []) >>
+      simp[] >> irule target_subscript_ctor_immutable_kept >>
+      qexistsl_tac [`t1`,`tn1`] >> simp[])
   >- (rpt gen_tac >> disch_then (qx_choose_then `p` strip_assume_tac) >>
       qexists_tac `p` >> simp[] >>
       fs[target_post_def] >>
@@ -550,6 +586,7 @@ Resume target_subscript_ordinary_cont_full[pack_tail]:
      Cases_on `y` >> simp[expr_exit_def]) >>
   simp[halt_exit_def] >> metis_tac[]
 QED
+
 
 Finalise target_subscript_ordinary_cont_full[local]
 
@@ -1161,6 +1198,7 @@ Theorem target_subscript_prehash_slot_run[local]:
     wb_frame cenv es es sa s t /\ ghost_kept_at lo cenv es sa G tn s HG tm /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func t /\ allocas_from lo t /\ s.vs_alloca_next <= t.vs_alloca_next /\
+    ctor_immutable_kept lo [] cenv cx s tn t tm /\
     (!H. P H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,HG,tm) /\ stmt_state_rel H ctx func cenv cx es t /\
       ghost_inv_at (DF H) lo d cenv cx es HG tm t)
@@ -1262,6 +1300,19 @@ Resume target_subscript_prehash_slot_run[compose]:
   `allocas_from lo t` by
     (qpat_assum `allocas_from lo u` mp_tac >> qpat_assum `raw.vs_allocas = _` mp_tac >>
      simp[Abbr `t`,allocas_from_def,NoAsms]) >>
+  `ctor_immutable_kept lo [] cenv cx s tn t tm` by
+    (rewrite_tac[ctor_immutable_kept_def, listTheory.MEM] >>
+     rpt gen_tac >> strip_tac >>
+     conj_tac >-
+       (`off + type_memory_size itv <= w2n w` by decide_tac >>
+        qpat_assum `!a n. _ ==> mem_bytes_at _ _ raw.vs_memory = _`
+          (qspecl_then [`off`,`type_memory_size itv`] mp_tac) >>
+        simp[Abbr `t`]) >>
+     rpt strip_tac >>
+     `i < s.vs_alloca_next` by decide_tac >>
+     qpat_assum `tm.t_mem SUBSET tu.t_mem`
+       (assume_tac o REWRITE_RULE [pred_setTheory.SUBSET_DEF]) >>
+     metis_tac[]) >>
   qexistsl_tac [`t`,`HG`,`tm`] >>
   conj_tac >-
     (qpat_assum `slot = _` SUBST1_TAC >> qpat_assum `eval_operand (Var dst) raw = _` mp_tac >>
@@ -1318,6 +1369,7 @@ Theorem target_subscript_prehash_extension_outcome[local]:
   alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
   wb_frame cenv es mid1 sa s0 t /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+  ctor_immutable_kept lo accesses cenv cx s0 tn0 t tn /\
   (!H. valid_horizon cx st0 H mid1.storage_trace ==>
     stmt_state_rel H ctx func cenv cx mid1 t /\
     storage_well_formed_on cx mid1 (FST H) /\
@@ -1337,7 +1389,8 @@ Theorem target_subscript_prehash_extension_outcome[local]:
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       target_ptr_ok cenv pv'
         (slot,SOME (slot_loc tr),SOME (value_type_place vt)) G tn t /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo accesses cenv cx s0 tn0 t tn)
     (\H res ee gt q. expr_exit res q)
 Proof
   strip_tac >>
@@ -1423,7 +1476,9 @@ Theorem target_subscript_prehash_cont_full[local]:
     alloca_history func t1 /\ s0.vs_alloca_next <= t1.vs_alloca_next /\
     ghost_inv_at (DF H) lo d cenv cx mid1 G1 tn1 t1 /\
     target_ptr_ok cenv pv rb G1 tn1 t1 /\
-    ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1) ==>
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
+    ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt))
+      cenv cx s0 tn0 t1 tn1) ==>
   gas_outcome_full_mods
     (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
     cenv.ce_modules cx st0
@@ -1438,7 +1493,9 @@ Theorem target_subscript_prehash_cont_full[local]:
       s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       target_ptr_ok cenv p r G tn t /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
+        cenv cx s0 tn0 t tn)
     (\H res ee gt q. expr_exit res q /\ halt_exit H cx ee res q /\
       (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
 Proof
@@ -1453,10 +1510,11 @@ Proof
   simp[subscript_vtype_def] >> strip_tac >>
   qpat_x_assum `mvt = vt` SUBST_ALL_TAC >>
   MAP_EVERY (fn q => qpat_x_assum q SUBST_ALL_TAC) [`bvt = _`, `pv = _`, `r = _`] >>
-  qpat_x_assum `expr_type e = kt` (SUBST_ALL_TAC o SYM) >>
+  drule_all exprSimMapKeyTheory.arg_type_fits_hashmap_key >> strip_tac >>
+  `is_bytestring_type (expr_type e)` by simp[] >>
   `mid1 with gas_obs := [] = mid1` by simp[evaluation_state_component_equality] >>
   `eval_base_place cx bt (es with gas_obs := gas_explicit marks s0.vs_gas_readings) =
-     (INL (HashMapRef tr base_slot (expr_type e) vt),mid1)` by
+     (INL (HashMapRef tr base_slot kt vt),mid1)` by
     (qpat_assum `!tail. eval_base_place _ _ _ = _` (qspec_then `[]` mp_tac) >>
      REWRITE_TAC[APPEND_NIL] >>
      qpat_assum `mid1 with gas_obs := [] = mid1` (fn th => REWRITE_TAC[th])) >>
@@ -1467,10 +1525,11 @@ Proof
   `expr_body_pre_mods mods cenv cx env e mid1` by
     fs[target_pre_mods_def, target_indices_pre_mods_def] >>
   drule_all target_subscript_prehash_literal >> strip_tac >>
+  `h = encode_hashmap_key kt v` by metis_tac[] >>
   irule gas_outcome_full_mods_source_cong >>
-  qexists_tac `extend_place cx (HashMapRef tr base_slot (expr_type e) vt) (ValueSubscript v)` >>
+  qexists_tac `extend_place cx (HashMapRef tr base_slot kt vt) (ValueSubscript v)` >>
   conj_tac >- simp[Once bind_def] >>
-  `gas_admissible (extend_place cx (HashMapRef tr base_slot (expr_type e) vt)
+  `gas_admissible (extend_place cx (HashMapRef tr base_slot kt vt)
      (ValueSubscript v)) target_res_ok mid1` by
     (simp[gas_admissible_def] >> rpt strip_tac >>
      qpat_assum `gas_admissible (bind (eval_base_place _ _) _) _ _`
@@ -1492,26 +1551,36 @@ Resume target_subscript_prehash_cont_full[slot]:
   `(!x. FST rb = Var x ==> not_fresh_at sm x) /\
    stmt_state_rel H0 ctx func cenv cx mid1 t1 /\
    op_taint tn1 (FST rb) = {} /\ allocas_from lo t1 /\ lo <= t1.vs_alloca_next` by
-    fs[target_post_def, target_ptr_ok_def, ghost_inv_at_def] >>
+    (qpat_assum `target_post H0 _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [target_post_def]) >>
+     qpat_assum `target_ptr_ok _ _ rb G1 tn1 t1`
+       (strip_assume_tac o PURE_REWRITE_RULE [target_ptr_ok_def]) >>
+     qpat_assum `ghost_inv_at (DF H0) lo d cenv cx mid1 G1 tn1 t1`
+       (strip_assume_tac o PURE_REWRITE_RULE [ghost_inv_at_def]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `!H. valid_horizon cx st0 H mid1.storage_trace ==>
     stmt_state_rel H ctx func cenv cx mid1 t1 /\
     ghost_inv_at (DF H) lo d cenv cx mid1 G1 tn1 t1` by
     (gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
-       (drule_then strip_assume_tac) >> fs[target_post_def]) >>
+       (drule_then strip_assume_tac) >>
+     conj_tac >- (qpat_assum `target_post H _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (ACCEPT_TAC o cj 1 o PURE_REWRITE_RULE [target_post_def])) >>
+     first_assum ACCEPT_TAC) >>
   `?t HG tm.
-    eval_operand slot t = SOME (hashmap_slot base_slot (encode_hashmap_key (expr_type e) v)) /\
+    eval_operand slot t = SOME (hashmap_slot base_slot (encode_hashmap_key kt v)) /\
     op_taint tm slot = {} /\ op_prov HG slot = NONE /\
     wb_frame cenv mid1 mid1 sm t1 t /\
     ghost_kept_at lo cenv mid1 sm G1 tn1 t1 HG tm /\
     t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func t /\ allocas_from lo t /\ t1.vs_alloca_next <= t.vs_alloca_next /\
+    ctor_immutable_kept lo [] cenv cx t1 tn1 t tm /\
     (!H. valid_horizon cx st0 H mid1.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
         (t1,G1,tn1) [] (OK t,HG,tm) /\
       stmt_state_rel H ctx func cenv cx mid1 t /\
       ghost_inv_at (DF H) lo d cenv cx mid1 HG tm t)` by
-    (qpat_assum `h = _` (SUBST1_TAC o SYM) >>
+    (qpat_assum `h = encode_hashmap_key kt v` (SUBST1_TAC o SYM) >>
      qspecl_then [`FST rb`, `H0`,
        `\H : (bool # 256 word # type_value) list # num list.
           valid_horizon cx st0 H mid1.storage_trace`]
@@ -1529,7 +1598,7 @@ Resume target_subscript_prehash_cont_full[frames]:
      >- simp[] >>
      irule (INST_TYPE [Type.alpha |-> ``:eval_result``] valid_horizon_frame) >>
      qexistsl_tac [`eval_base_place cx bt`,
-       `INL (HashMapRef tr base_slot (expr_type e) vt)`, `mid1`] >>
+       `INL (HashMapRef tr base_slot kt vt)`, `mid1`] >>
      simp[evaluate_storage_trace_frame]) >>
   `wb_frame cenv es mid1 sa s0 t1` by
     (qpat_assum `target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
@@ -1545,14 +1614,20 @@ Resume target_subscript_prehash_cont_full[frames]:
 QED
 
 Resume target_subscript_prehash_cont_full[outcome]:
-  Cases_on `extend_place cx (HashMapRef tr base_slot (expr_type e) vt)
+  Cases_on `extend_place cx (HashMapRef tr base_slot kt vt)
     (ValueSubscript v) mid1` >> rename1 `extend_place _ _ _ _ = (res,ee)` >>
   `!x. slot = Var x ==> not_fresh_at sb x` by
     metis_tac[target_subscript_prehash_dst] >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
+     cenv cx s0 tn0 t tm` by
+    (irule target_subscript_ctor_immutable_kept >> qexistsl_tac [`t1`,`tn1`] >>
+     simp[] >> irule ctor_immutable_kept_accesses_mono >> qexists_tac `[]` >> simp[]) >>
   irule gas_outcome_full_mods_post_source_exit >>
-  irule_at Any target_subscript_prehash_extension_outcome >>
+  irule_at Any (Q.INST [`accesses` |->
+    `expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e))`]
+    target_subscript_prehash_extension_outcome) >>
   simp[] >>
-  qexistsl_tac [`tn0`,`tm`,`t`,`slot`,`sb`,`sa`,`s0`,`es`,`d`,`G0`,`HG`] >>
+  qexistsl_tac [`tn0`,`tm`,`t`,`slot`,`sb`,`sa`,`s0`,`es`,`e`,`d`,`bt`,`G0`,`HG`] >>
   simp[] >> rpt conj_tac
   >~ [`stmt_state_rel _ _ _ _ _ _ _`] >- suspend "extension_input"
   >~ [`target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`] >- suspend "success_post" >>
@@ -1565,13 +1640,16 @@ Resume target_subscript_prehash_cont_full[extension_input]:
     (drule_then strip_assume_tac) >>
   qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==> target_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
-  fs[target_post_def]
+  qpat_assum `target_post _ _ _ _ _ _ _ _ _ mid1 _ _ _ _`
+    (assume_tac o cj 2 o PURE_REWRITE_RULE [target_post_def]) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Resume target_subscript_prehash_cont_full[success_post]:
   rpt gen_tac >> disch_then (qx_choose_then `p` strip_assume_tac) >>
   qexists_tac `p` >> simp[] >>
-  fs[target_post_def] >>
+  qpat_assum `target_post _ _ _ _ _ _ _ _ _ _ p _ _ _`
+    (assume_tac o cj 1 o PURE_REWRITE_RULE [target_post_def]) >>
   drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp
 QED
 
@@ -1751,8 +1829,9 @@ Resume target_subscript_sim_full[continuation]:
         (Cases_on `SND (SND rb)` >> gvs[] >>
          rename1 `SND (SND rb) = SOME pt` >> Cases_on `pt` >> gvs[]) >>
       irule target_subscript_ordinary_cont_full >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      qexistsl_tac [`bt`,`bvt`,`env`,`exps`,`iop`,`marks`,`mods`,`rb`,
+      rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
+      >- (qexists_tac `marks` >> simp[]) >>
+      qexistsl_tac [`bvt`,`env`,`exps`,`iop`,`mods`,`rb`,
                     `shadow_func`,`shadow_sm`,`shadow_sn`,`sm`,`index_sn`,`tops`] >>
       simp[])
   >- suspend "prehash" >>
@@ -1821,15 +1900,19 @@ Resume target_subscript_sim_full[tuple_add]:
     (qpat_assum `target_post _ _ _ _ _ _ _ _ _ _ _ _ _ u`
        (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp o CONJUNCT1 o
         REWRITE_RULE [target_post_def])) >>
-  fs[value_type_place_def]
+  fs[value_type_place_def] >>
+  irule target_subscript_ctor_immutable_kept >>
+  qexistsl [`t1`,`tn1`] >> simp[ctor_immutable_kept_def]
 QED
+
 
 Resume target_subscript_sim_full[prehash]:
   rename1 `SND (SND rb) = SOME (MapPT kt mvt)` >>
   irule target_subscript_prehash_cont_full >>
   simp[] >>
-  qexistsl_tac [`bt`,`bvt`,`env`,`kt`,`marks`,`mods`,`mvt`,`rb`,`sm`] >>
-  simp[]
+  conj_tac >- (qexists_tac `marks` >> simp[]) >>
+  conj_tac >- (qexists_tac `bvt` >> simp[]) >>
+  qexistsl_tac [`env`,`mods`] >> simp[]
 QED
 
 Finalise target_subscript_sim_full
@@ -2405,6 +2488,12 @@ Resume immutable_target_subscript_sim_full[tail_post]:
      conj_tac >> first_assum ACCEPT_TAC) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   simp[target_root_def] >>
+  reverse conj_tac >- (
+    `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr (SubscriptTarget bt e)))
+       cenv cx s0 tn0 t2 tn2` by
+      (irule target_subscript_ctor_immutable_kept >>
+       qexistsl_tac [`t1`,`tn1`] >> simp[]) >>
+    fs[ctor_immutable_kept_def] >> metis_tac[]) >>
   rpt gen_tac >> strip_tac >>
   qpat_assum `?xs. !tail. _ = (_, ee with gas_obs := tail)`
     (qx_choose_then `xs` assume_tac) >>
@@ -2423,6 +2512,7 @@ Resume immutable_target_subscript_sim_full[tail_post]:
   qpat_assum `target_place_type cenv bt = SOME (ValPT (ArrayT et (Dynamic n)))`
     (fn ty => simp[NoAsms,Once allocLimitsTheory.target_through_dynarray_def,ty])
 QED
+
 
 Resume immutable_target_subscript_sim_full[frames]:
   gen_tac >> strip_tac >>
@@ -2503,11 +2593,16 @@ Resume immutable_target_subscript_sim_full[tuple_add]:
     `u`,`tn'`] >> simp[target_root_def] >> rpt strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
       gas_origin_ptr_path _ _ _ _ /\ _` (drule_then strip_assume_tac) >>
-  simp[allocLimitsTheory.target_through_dynarray_def] >> rpt strip_tac >> gvs[] >>
-  irule immutable_target_fixed_snoc >> rpt conj_tac
-  >- (qexistsl [`k`,`TupleTV tvs`] >> simp[])
-  >- (qexistsl [`k+field_off`,`EL (Num n) tvs`] >> simp[]) >>
-  fs[allocLimitsTheory.target_through_dynarray_def]
+  simp[allocLimitsTheory.target_through_dynarray_def] >> rpt strip_tac >> gvs[]
+  >~ [`fixed_shape_path itv _`]
+  >- (match_mp_tac (Q.INST [`k` |-> `k`,`k'` |-> `field_off+k`,
+        `tv` |-> `TupleTV tvs`,`tv'` |-> `EL (Num n) tvs`]
+        immutable_target_fixed_snoc) >>
+      qpat_assum `~target_through_dynarray cenv (SubscriptTarget bt e)`
+        (mp_tac o ONCE_REWRITE_RULE [allocLimitsTheory.target_through_dynarray_def]) >>
+      simp[] >> strip_tac >> first_assum (drule_then ACCEPT_TAC)) >>
+  irule target_subscript_ctor_immutable_kept >>
+  qexistsl [`t1`,`tn1`] >> simp[ctor_immutable_kept_def]
 QED
 
 Finalise immutable_target_subscript_sim_full

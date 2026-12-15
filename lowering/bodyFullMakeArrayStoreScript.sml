@@ -161,7 +161,9 @@ Theorem make_array_slot_full_bundled:
                   inst.inst_opcode = ALLOCA /\ sa.cs_next_id <= inst.inst_id /\
                   FLOOKUP t.vs_allocas inst.inst_id = SOME (b,sz) ==>
                   loweringStateRelDefs$regions_disjoint p n b sz) ==>
-                mem_bytes_at p n t.vs_memory = mem_bytes_at p n s.vs_memory))
+                mem_bytes_at p n t.vs_memory = mem_bytes_at p n s.vs_memory) /\
+            ctor_immutable_kept lo (expr_accesses cenv.ce_modules e)
+              cenv cx s tn t tnf)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
@@ -400,7 +402,7 @@ Resume make_array_slot_full_bundled[unwrap]:
     `s0` |-> `s`, `G` |-> `Ga`, `tn` |-> `tna`, `Gi` |-> `G`, `ti` |-> `tn`,
     `rty` |-> `ptv`, `ty` |-> `expr_type e`,
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
-    (SPEC_ALL unwrap_value_origin_ptr)) >>
+    (SPEC_ALL unwrap_value_origin_ptr_lo_frame)) >>
   impl_tac >-
     (simp[Abbr `at`,Abbr `au`,update_var_def] >> rpt conj_tac
      >- (qpat_assum `emit_op _ _ sm = _`
@@ -411,9 +413,29 @@ Resume make_array_slot_full_bundled[unwrap]:
            (mp_tac o MATCH_MP bodyFullAssignImmutableFrontierTheory.body_post_type_allocation_bound_mods) >>
          disch_then (qspec_then `ptv` mp_tac) >> simp[])
      >- (qpat_x_assum `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> _` mp_tac >>
-         simp[update_var_def])
+         simp[update_var_def] >>
+         POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[])
      ) >>
   strip_tac >>
+  `ctor_immutable_kept lo [] cenv cx t tn1 z tn'` by
+    (simp[NoAsms,ctor_immutable_kept_def] >>
+     qx_genl_tac [`source`,`id`,`slot_off`,`ity`,`itv`] >> strip_tac >>
+     conj_tac
+     >- (qpat_assum `!off len. off + len <= lo ==> mem_bytes_at off len z.vs_memory = _`
+          (qspecl_then [`slot_off`,`type_memory_size itv`] mp_tac) >>
+         simp[Abbr `at`,Abbr `au`,update_var_def]) >>
+     rpt strip_tac >>
+     `i < lo` by decide_tac >>
+     qpat_assum `tna.t_mem = tn1.t_mem` (fn same =>
+       qpat_assum `!i. i < lo /\ i IN tn'.t_mem ==> i IN tna.t_mem`
+         (qspec_then `i` (fn frame =>
+           qpat_assum `i < lo` (fn low => qpat_assum `i IN tn'.t_mem`
+             (ACCEPT_TAC o REWRITE_RULE [same] o MP frame o CONJ low)))))) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s tn z tn'` by
+    (qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s tn t tn1`
+       (fn child => qpat_assum `ctor_immutable_kept lo [] cenv cx t tn1 z tn'`
+         (ACCEPT_TAC o REWRITE_RULE [listTheory.APPEND_NIL] o
+          MATCH_MP ctor_immutable_kept_append o CONJ child))) >>
   `expr_body_pre_mods mods cenv cx env e (es with gas_obs := gas_explicit marks s.vs_gas_readings)` by
     simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >>
   `bind (eval_expr cx e) (read_result cx)
@@ -984,6 +1006,21 @@ Resume make_array_slot_full_bundled[finish]:
        (qspec_then `DF H` mp_tac) >>
      POP_ASSUM_LIST (K all_tac) >>
      metis_tac[fragGasOriginPtrTheory.gas_origin_ptr_path_append,listTheory.APPEND_NIL]) >>
+  `ctor_immutable_kept lo [] cenv cx z tn' u tnf` by
+    (simp[NoAsms,ctor_immutable_kept_def] >>
+     qx_genl_tac [`source`,`id`,`slot_off`,`ity`,`itv`] >> strip_tac >>
+     conj_tac
+     >- (qpat_assum `!a k. _ ==> mem_bytes_at a k u.vs_memory = mem_bytes_at a k z.vs_memory`
+          (qspecl_then [`slot_off`,`type_memory_size itv`] mp_tac) >>
+         `slot_off + type_memory_size itv <= base+off` by decide_tac >> simp[]) >>
+     rpt strip_tac >>
+     qpat_assum `!i. ~(base+off <= i /\ i < base+off+type_memory_size dtv) ==> _`
+       (qspec_then `i` mp_tac) >> `~(base+off <= i)` by decide_tac >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s tn u tnf` by
+    (qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s tn z tn'`
+       (fn child => qpat_assum `ctor_immutable_kept lo [] cenv cx z tn' u tnf`
+         (ACCEPT_TAC o REWRITE_RULE [listTheory.APPEND_NIL] o
+          MATCH_MP ctor_immutable_kept_append o CONJ child))) >>
   irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl_tac [`Gf`,`ee`,`INL v`,`u`,`tnf`] >>
   conj_tac >- metis_tac[exprSimMemorySourceTheory.read_result_gas_obs] >>
@@ -1548,7 +1585,9 @@ Theorem make_array_slot_full:
                   inst.inst_opcode = ALLOCA /\ sa.cs_next_id <= inst.inst_id /\
                   FLOOKUP t.vs_allocas inst.inst_id = SOME (b,sz) ==>
                   loweringStateRelDefs$regions_disjoint p n b sz) ==>
-                mem_bytes_at p n t.vs_memory = mem_bytes_at p n s.vs_memory))
+                mem_bytes_at p n t.vs_memory = mem_bytes_at p n s.vs_memory) /\
+            ctor_immutable_kept lo (expr_accesses cenv.ce_modules e)
+              cenv cx s tn t tnf)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
