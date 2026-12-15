@@ -132,6 +132,9 @@ val observed_decoder_post = ``\start finish s G tn robust.
        (^input_origin) t /\
        (!i. output_base <= i /\ i < output_base+output_cap /\
          i IN tn'.t_mem ==> i IN tn.t_mem) /\
+       (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+          mem_bytes_at i 1 s.vs_memory /\
+          (i IN tn'.t_mem ==> i IN tn.t_mem)) /\
        robust t tn') \/
      (?t. r = Abort Revert_abort t))``;
 

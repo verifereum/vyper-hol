@@ -411,7 +411,6 @@ Proof
      gvs[expr_map_pre_def, expr_sim_inv_def] >> metis_tac[]) >>
   qpat_x_assum `expr_map_pre _ _ _ _ _` mp_tac >>
   simp[expr_map_pre_def, expr_sim_inv_def] >> strip_tac >>
-  drule_all eval_expr_popped_keys_indexed >> strip_tac >>
   qspecl_then [`cx`, `e`] (mp_tac o CONJUNCT1)
     (cj 5 eval_scc_type_sound_mutual) >>
   disch_then (qspecl_then [`env`, `es`, `res`, `es'`] mp_tac) >>
@@ -1194,7 +1193,7 @@ Proof
   simp[contextTheory.mk_ptr_def, contextTheory.vv_location_def] >>
   qpat_x_assum `selected_state = _` (fn th => ONCE_REWRITE_TAC [th]) >>
   fs[loweringPostsTheory.wb_frame_def, loweringPostsTheory.locals_kept_def,
-     loweringPostsTheory.popped_kept_def, storage_well_formed_on_def,
+     storage_well_formed_on_def,
      boolTheory.FORALL_BOOL, vyperStorageBackendTheory.get_storage_def] >>
   rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `?kv. (!st. bind (eval_expr cx idx) (read_result cx) st = (INL kv,st)) /\
@@ -1256,7 +1255,7 @@ Proof
   simp[contextTheory.mk_ptr_def, contextTheory.vv_location_def] >>
   qpat_x_assum `selected_state = _` (fn th => ONCE_REWRITE_TAC [th]) >>
   fs[loweringPostsTheory.wb_frame_def, loweringPostsTheory.locals_kept_def,
-     loweringPostsTheory.popped_kept_def, storage_well_formed_on_def,
+     storage_well_formed_on_def,
      boolTheory.FORALL_BOOL, vyperStorageBackendTheory.get_storage_def] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED

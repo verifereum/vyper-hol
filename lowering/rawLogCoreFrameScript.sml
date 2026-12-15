@@ -48,7 +48,7 @@ Theorem raw_log_wb_frame:
 Proof
   strip_tac >>
   qpat_x_assum `wb_frame _ _ _ _ _ _` mp_tac >>
-  pure_rewrite_tac[wb_frame_def, locals_kept_def, popped_kept_def] >>
+  pure_rewrite_tac[wb_frame_def, locals_kept_def] >>
   qpat_x_assum `es''.scopes = _` (fn th => pure_rewrite_tac[th]) >>
   simp[lookup_var_def] >> strip_tac >> rpt conj_tac >> first_assum MATCH_ACCEPT_TAC
 QED

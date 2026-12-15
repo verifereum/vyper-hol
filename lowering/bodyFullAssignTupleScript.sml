@@ -149,9 +149,9 @@ Theorem body_assign_tuple_local_copy_snapshot_post[local]:
   (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
     val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) b mem) ==>
   stmt_state_rel H ctx func cenv cx
-    (es with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) t /\
+    (es with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest) t /\
   ghost_inv_at D lo d cenv cx
-    (es with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest)
+    (es with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest)
     Gf tf t /\
   (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
     val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) b mem) /\
@@ -1145,7 +1145,7 @@ Proof
    (is_word_type ty ==> store_lays_out entry.type entry.type v)` by
     (gvs[tuple_target_aligned_local,tuple_target_layout_local]) >>
   `es' = es with scopes := pre ++
-     (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest` by
+     (sc |+ (id,entry with value := v)) :: rest` by
     (drule_all tuple_target_local_assignment >> simp[]) >>
   `not_fresh_at sa p` by metis_tac[local_ptrs_reserved_def] >>
   drule_all tuple_store_local_singleton_code >> strip_tac >>
@@ -1255,7 +1255,7 @@ Resume body_assign_tuple_local_head_full_path[post]:
       disch_then (qspec_then `v` assume_tac) >>
       simp[] >> rpt gen_tac >>
       `local_region cenv
-        (pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest)
+        (pre ++ (sc |+ (id,entry with value := v)) :: rest)
         t name a len <=> local_region cenv es.scopes t name a len` by
         metis_tac[tupleMemoryFrameTheory.local_region_scopes_domain] >>
       asm_rewrite_tac[] >> irule local_region_lookup_cong >>
@@ -1440,6 +1440,7 @@ Theorem body_assign_tuple_store_targets_full_path[local]:
               off + sz <= a \/ a + len <= off) ==>
             mem_bytes_at off sz t.vs_memory = mem_bytes_at off sz s.vs_memory /\
             (!i. off <= i /\ i < off + sz /\ i IN tf.t_mem ==> i IN tn.t_mem)) /\
+          ctor_immutable_kept lo [] cenv cx s tn t tf /\
           (!st0 H. valid_horizon cx st0 H es'.storage_trace /\
             storage_well_formed_on cx es (FST H) ==> storage_well_formed_on cx es' (FST H)) /\
           (!st0 H D d. valid_horizon cx st0 H es'.storage_trace /\
@@ -1455,7 +1456,7 @@ Proof
   >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
       gvs[compile_tuple_store_all_def,comp_return_def] >>
       qexistsl [`INL ()`,`es`,`OK s`,`G`,`tn`] >>
-      simp[Once evaluate_def,return_def,cj 1 gas_origin_ptr_path_rules]) >>
+      simp[Once evaluate_def,return_def,cj 1 gas_origin_ptr_path_rules,ctor_immutable_kept_def]) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `tys` >- fs[] >> Cases_on `tvs` >- fs[] >>
   Cases_on `vs` >- fs[] >> Cases_on `ops` >- fs[] >>
@@ -1542,6 +1543,7 @@ Proof
          off + sz <= a \/ a + len <= off) ==>
        mem_bytes_at off sz smach.vs_memory = mem_bytes_at off sz s.vs_memory /\
        (!i. off <= i /\ i < off + sz /\ i IN tm.t_mem ==> i IN tn.t_mem)) /\
+     ctor_immutable_kept lo [] cenv cx s tn smach tm /\
      (!st0 H. valid_horizon cx st0 H em.storage_trace /\
        storage_well_formed_on cx es (FST H) ==> storage_well_formed_on cx em (FST H)) /\
      (!st0 H D d. valid_horizon cx st0 H em.storage_trace /\
@@ -1703,6 +1705,17 @@ Resume body_assign_tuple_store_targets_full_path[snapshot_member]:
 QED
 
 Resume body_assign_tuple_store_targets_full_path[local_join]:
+  `ctor_immutable_kept lo [] cenv cx s tn smach tm` by
+    (irule ctor_immutable_kept_from_frame >>
+     conj_tac
+     >- (qpat_assum `typed_copy_state_frame st _ _ s smach`
+           (mp_tac o cj 1 o REWRITE_RULE [typed_copy_frame_def] o
+             cj 3 o REWRITE_RULE [typed_copy_state_frame_def]) >>
+         disch_tac >> rpt strip_tac >> first_assum irule >> decide_tac) >>
+     rpt strip_tac >>
+     qpat_assum `!i. ~(_ <= i /\ _) ==> mem_bytes_at i 1 smach.vs_memory = _ /\ _`
+       (qspec_then `i` mp_tac) >>
+     (impl_tac >- decide_tac) >> simp[]) >>
   qpat_assum `typed_copy_state_frame _ _ _ s smach`
     (strip_assume_tac o SRULE [typed_copy_state_frame_def,
                              venomStateTheory.venom_state_component_equality]) >>
@@ -1776,7 +1789,7 @@ Resume body_assign_tuple_store_targets_full_path[nonlocal]:
        rewrite_tac[ptrDisciplineTheory.allocas_from_def,th]) >>
      qpat_assum `allocas_from lo s`
        (ACCEPT_TAC o REWRITE_RULE [ptrDisciplineTheory.allocas_from_def])) >>
-  qexistsl [`smach`,`Gm`,`tm`] >> simp[] >>
+  qexistsl [`smach`,`Gm`,`tm`] >> simp[ctor_immutable_kept_def] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   rpt gen_tac >> strip_tac >> conj_tac
   >- (qpat_assum `!st0 H. valid_horizon cx st0 H em.storage_trace /\ stmt_state_rel _ _ _ _ _ _ _ ==> _`
@@ -1875,6 +1888,10 @@ Resume body_assign_tuple_store_targets_full_path[tail]:
      asm "head_protected" (qspecl_then [`aid`,`off`,`sz`] mp_tac) >> simp[] >>
      (impl_tac >- (first_assum ACCEPT_TAC)) >> strip_tac >>
      simp[] >> rpt strip_tac >> first_x_assum irule >> simp[]) >>
+  conj_tac >-
+    (irule (SIMP_RULE (srw_ss()) [] (Q.INST [`as1` |-> `[]`,`as2` |-> `[]`]
+       ctor_immutable_kept_append)) >>
+     qexistsl_tac [`smach`,`tm`] >> simp[]) >>
   `?obs. ef.storage_trace = em.storage_trace ++ obs` by
     (`storage_trace_frame (assign_tuple_target_list cx gs vs1)` by
        simp[cj 10 vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
@@ -1989,7 +2006,8 @@ Theorem tuple_immutable_normalized_prefix:
     (!i. p <= i /\ i < p+k ==> (i IN tf.t_mem <=> i IN tn.t_mem)) /\
     (!aid a sz i. aid < sa.cs_next_id /\ FLOOKUP s.vs_allocas aid = SOME (a,sz) /\
       a <= i /\ i < a+sz /\ i IN tf.t_mem ==> i IN tn.t_mem) /\
-    alloca_frame ce st sa s ce st t
+    alloca_frame ce st sa s ce st t /\
+    ctor_immutable_kept lo [] ce cx s tn t tf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `?Ha : (bool # 'b word # type_value) list # num list.
@@ -2187,8 +2205,24 @@ Resume tuple_immutable_normalized_prefix[post]:
      simp[loweringStateRelDefsTheory.regions_disjoint_def] >> disch_tac >>
      qpat_assum `!a len. _ ==> mem_bytes_at _ _ t.vs_memory = _`
        (qspecl_then [`off`,`sz`] mp_tac) >> simp[] >> decide_tac) >>
-  drule stmtSimDefsTheory.alloca_frame_of_mem_frame >>
-  disch_then irule >> simp[] >> metis_tac[]
+  `ctor_immutable_kept lo [] ce cx s tn t tf` by
+    (irule ctor_immutable_kept_from_frame >> conj_tac
+     >- (rpt strip_tac >>
+         qpat_assum `u.vs_memory = s.vs_memory` (SUBST1_TAC o SYM) >>
+         qpat_assum `!a len. _ ==> mem_bytes_at _ _ t.vs_memory = _` irule >>
+         disj1_tac >> irule LESS_EQ_TRANS >> qexists_tac `lo` >> simp[]) >>
+     rpt strip_tac >>
+     `i < b` by (irule LESS_LESS_EQ_TRANS >> qexists_tac `lo` >> simp[]) >>
+     qpat_assum `!j. ~(b <= j /\ _) ==> (j IN tn1.t_mem <=> j IN tn.t_mem)`
+       (qspec_then `i` mp_tac) >>
+     qpat_assum `!j. ~(b <= j /\ _) ==> (j IN tf.t_mem <=> j IN tn1.t_mem)`
+       (qspec_then `i` mp_tac) >>
+     simp[arithmeticTheory.NOT_LE]) >>
+  rpt conj_tac
+  >>~- ([`alloca_frame (* sg *)`],
+        drule stmtSimDefsTheory.alloca_frame_of_mem_frame >>
+        disch_then irule >> simp[] >> metis_tac[])
+  >> first_assum ACCEPT_TAC
 QED
 
 Finalise tuple_immutable_normalized_prefix[local]
@@ -2249,7 +2283,7 @@ Theorem body_assign_tuple_targets_word_full:
                     SOME (Type fty) /\ is_word_type fty)) gs ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
@@ -2533,14 +2567,15 @@ Proof
        off <= i /\ i < off+sz /\ i IN nu.t_mem ==> i IN tn1.t_mem) /\
      (stage_guard ==> !name a len. local_region cenv mid.scopes u name a len ==>
                        regions_disjoint (w2n w) (type_memory_size_list tvs) a len) /\
-     (~stage_guard ==> u = t /\ root = xs /\ w = sw /\ sl = su)` by
+     (~stage_guard ==> u = t /\ root = xs /\ w = sw /\ sl = su) /\
+     ctor_immutable_kept lo [] cenv cx t tn1 u nu` by
     (reverse (Cases_on `stage_guard`)
      >- (qpat_assum `(if F then _ else _) su = _`
            (strip_assume_tac o REWRITE_RULE [boolTheory.COND_CLAUSES,comp_return_def, pairTheory.PAIR_EQ]) >>
          qexistsl [`t`,`xs`,`sw`,`G1`,`tn1`] >>
          qpat_x_assum `op = staged` (SUBST_ALL_TAC o SYM) >>
          qpat_x_assum `su = sl` (SUBST_ALL_TAC o SYM) >>
-         simp[cj 1 gas_origin_ptr_path_rules,alloca_frame_def] >>
+         simp[cj 1 gas_origin_ptr_path_rules,alloca_frame_def,ctor_immutable_kept_def] >>
          rpt gen_tac >> disch_then (ACCEPT_TAC o cj 3)) >>
      qpat_x_assum `(if T then _ else _) su = _` mp_tac >>
      simp[comp_bind_def,comp_ignore_bind_def] >>
@@ -2591,7 +2626,8 @@ Proof
        alloca_frame cenv mid su t cenv mid u /\
        (!aid off sz i. FLOOKUP t.vs_allocas aid = SOME (off,sz) /\ aid < su.cs_next_id /\
          (!name a len. local_region cenv mid.scopes t name a len ==> off+sz <= a \/ a+len <= off) /\
-         off <= i /\ i < off+sz /\ i IN nu.t_mem ==> i IN tn1.t_mem)` by
+         off <= i /\ i < off+sz /\ i IN nu.t_mem ==> i IN tn1.t_mem) /\
+       ctor_immutable_kept lo [] cenv cx t tn1 u nu` by
        (irule (INST_TYPE [alpha |-> ``:256``]
           bodyFullMemoryStageTheory.body_full_memory_stage_frame_path) >>
         simp[] >> conj_tac
@@ -2791,6 +2827,13 @@ Proof
       simp[createSizeExitTheory.create_size_exit_ok_def] >>
       qx_gen_tac `H` >> disch_tac >> conj_tac
       >- (qpat_assum `res = INR _` (SUBST1_TAC o SYM) >> simp[]) >>
+      conj_tac >-
+        (rpt strip_tac >>
+         qpat_assum `!H tail. stmt_exit _ _ res r`
+           (qspecl_then [`H`,`[]`] mp_tac) >>
+         qpat_assum `res = INR _` (SUBST1_TAC) >>
+         qpat_assum `r = IntRet _ _` (SUBST1_TAC) >>
+         simp[NoAsms,stmtSimDefsTheory.stmt_exit_def,exprSimDefsTheory.expr_exit_def]) >>
       conj_tac >- (irule haltExitProjTheory.halt_exit_not_halt >> simp[]) >>
       disch_tac >> qpat_assum `!H tail. stmt_exit _ _ res r`
         (qspecl_then [`H`,`[]`] mp_tac) >>
@@ -2966,6 +3009,31 @@ Proof
     (rewrite_tac[stmt_lands_def] >> disj1_tac >>
      rpt conj_tac >> simp[NoAsms] >> first_assum ACCEPT_TAC) >>
   conj_tac >- MATCH_ACCEPT_TAC stmtSimPropsTheory.cenv_top_ext_refl >>
+  `ctor_immutable_kept lo (stmts_accesses mods [Assign (TupleTarget gs) e])
+       cenv cx s0 tn0 sf tf` by
+    (qpat_assum `cenv.ce_modules = mods` (SUBST1_TAC o SYM) >>
+     match_mp_tac (Q.INST [`as1` |-> `expr_accesses cenv.ce_modules e ++ []`]
+       ctor_immutable_kept_accesses_mono) >>
+     reverse conj_tac >-
+       (POP_ASSUM_LIST kall_tac >>
+        simp[stmts_accesses_def,vyperSubscriptOverlapTheory.expr_accesses_def,
+          vyperSubscriptOverlapTheory.reached_functions_def,
+          vyperSubscriptOverlapTheory.accesses_stmt_def,vyperTypeCallGraphTheory.int_calls_stmt_def,
+          MEM_FLAT,MEM_MAP] >> metis_tac[]) >>
+     irule ctor_immutable_kept_append >> qexistsl_tac [`t`,`tn1`] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.INST [`as1` |-> `[]`,`as2` |-> `[]`]
+       ctor_immutable_kept_append)) >>
+     qexistsl_tac [`u`,`nu`] >> conj_tac >- first_assum ACCEPT_TAC >>
+     irule (SIMP_RULE (srw_ss()) [] (Q.INST [`as1` |-> `[]`,`as2` |-> `[]`]
+       ctor_immutable_kept_append)) >>
+     qexistsl_tac [`z`,`nz`] >>
+     conj_tac >-
+       (qpat_assum `state_frame z = _`
+          (mp_tac o AP_TERM ``\s:venom_state. s.vs_memory``) >>
+        simp[NoAsms,state_frame_def,ctor_immutable_kept_def] >>
+        disch_then SUBST1_TAC >> simp[]) >>
+     first_assum ACCEPT_TAC) >>
   rpt conj_tac >>
   FIRST [first_assum ACCEPT_TAC,
          simp_tac (srw_ss()) [stmt_state_rel_start_gas_obs, return_buf_sep_gas_obs] >>
@@ -3028,7 +3096,7 @@ Theorem body_assign_tuple_locals_full:
     lowered_value_type cenv e = expr_type e ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e)))
       (eval_stmt cx (Assign (TupleTarget (MAP (BaseTarget o NameTarget) ids)) e)) es
 Proof
@@ -6228,7 +6296,8 @@ Triviality tuple_immutable_path_store_success:
   mem_bytes_at p n q.vs_memory = mem_bytes_at p n s.vs_memory /\
   (!i. p <= i /\ i < p+n /\ i IN tq.t_mem ==> i IN tn.t_mem) /\
   (!aid a cap i. aid < sa.cs_next_id /\ FLOOKUP s.vs_allocas aid = SOME (a,cap) /\
-      a <= i /\ i < a+cap /\ i IN tq.t_mem ==> i IN tn.t_mem)
+      a <= i /\ i < a+cap /\ i IN tq.t_mem ==> i IN tn.t_mem) /\
+  ctor_immutable_kept lo [WriteAcc (StateRef (msrc,id))] ce cx s tn q tq
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `bodyFullImmutablePathStore$immutable_path_store_post _ _ _ _ _ _ _ _`
@@ -6295,6 +6364,37 @@ Proof
    (!x cap. not_fresh_at sa x /\ ptr_covers G tn x s cap ==> ptr_covers Gq tq x q cap)` by
     (match_mp_tac (Q.INST [`off` |-> `off+k`,`tv` |-> `ptv`] tuple_immutable_path_window) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo [WriteAcc (StateRef (msrc,id))] ce cx s tn q tq` by
+    (qpat_assum `contract_inv mods exps ctx ce cx`
+       (strip_assume_tac o REWRITE_RULE [bodyInvSplitTheory.immutable_section_layout_mods_def] o
+        MATCH_MP bodyInvSplitTheory.contract_inv_immutable_section_layout) >>
+     simp_tac bool_ss [ctor_immutable_kept_def, MEM, vyperSubscriptOverlapTheory.var_access_11,
+       vyperSubscriptOverlapTheory.var_ref_11] >>
+     qx_genl_tac [`src`,`name`,`start`,`root_ty`,`root_rt`] >> strip_tac >>
+     `?width. immutable_region_mods mods src name start width` by metis_tac[] >>
+     `?width. immutable_region_mods mods msrc id off width` by metis_tac[] >>
+     qpat_assum `contract_inv mods exps ctx ce cx` (fn inv =>
+       qpat_assum `expr_sim_inv_mods mods ce cx env mid` (fn sim =>
+         qpat_assum `immutable_region_mods mods src name start width`
+           (strip_assume_tac o MATCH_MP immutableRegionTypingPropsTheory.immutable_region_mods_type o
+            (fn region => LIST_CONJ [inv,sim,region])) >>
+         qpat_assum `immutable_region_mods mods msrc id off width'`
+           (strip_assume_tac o MATCH_MP immutableRegionTypingPropsTheory.immutable_region_mods_type o
+            (fn region => LIST_CONJ [inv,sim,region])))) >>
+     gvs[] >>
+     `regions_disjoint start (type_memory_size root_rt) off (type_memory_size itv)` by
+       (qpat_assum `!a b c d e f g h. _ ==> regions_disjoint c d g h`
+          (qspecl_then [`src`,`name`,`start`,`type_memory_size root_rt`,
+             `msrc`,`id`,`off`,`type_memory_size itv`] MATCH_MP_TAC) >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     drule_then (assume_tac o CONJUNCT2) exprSimPropsTheory.mem_path_offset_sound >>
+     `regions_disjoint start (type_memory_size root_rt) (off+k) (type_memory_size ptv)` by
+       (qpat_assum `regions_disjoint start _ off _` mp_tac >>
+        fs[regions_disjoint_def] >> decide_tac) >>
+     conj_tac >- (first_assum irule >> first_assum ACCEPT_TAC) >>
+     rpt strip_tac >>
+     qpat_assum `!i. _ ==> i IN tn.t_mem` irule >>
+     fs[regions_disjoint_def] >> decide_tac) >>
   simp[] >> metis_tac[]
 QED
 
@@ -6544,8 +6644,6 @@ Proof
     (rw[outcomes_accounts_typed_def] >>
      drule_then irule vyperEvalOutcomeSuffixTheory.outcome_suffix_EVERY >>
      fs[outcomes_accounts_typed_def]) >>
-  `popped_keys_indexed ee.scopes` by
-    (drule_all stmtPoppedKeysTheory.eval_target_place_popped_keys_indexed >> simp[]) >>
   `env.type_defs = get_tenv cx` by
     (drule vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv >> simp[]) >>
   `runtime_place_typed cx ee (ImmutablePlace src id path) tv` by
@@ -6592,6 +6690,89 @@ QED
 
 (* Both tuple layouts use the same target judgment. Add the source typing
    at its actual gas-marked endpoint before the write. *)
+Theorem tuple_immutable_head_target_kept[local]:
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
+  body_base_target_full_ok_mods mods exps cx bt /\ body_const_cells_agree mods cx env es /\
+  expr_sim_inv_mods mods cenv cx env es /\
+  target_indices_pre_mods mods cenv cx env bt /\ cx.in_deploy /\ immutable_root cx bt /\
+  target_root bt = TopLevelNameTarget (msrc,id) /\ ~cx_const_name_mods mods (msrc,id) /\
+  IS_SOME (FLOOKUP cenv.ce_module_vars (msrc,id)) /\
+  well_typed_target env bt ty /\ evaluate_type (get_tenv cx) ty = SOME tv /\
+  call_evaluation_safe cx (int_calls_target bt) /\
+  compile_get_target_ptr compile_expr cenv bt sa = (r,sb) /\
+  compile_get_target_ptr compile_expr (gas_shadow_env T cenv) (gas_shadow_target bt)
+    shadow_sa = (r,shadow_sb) /\
+  gas_shadow_state sa shadow_sa /\ gas_shadow_state sb shadow_sb /\
+  gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
+  gas_shadow_function func shadow_func /\
+  MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
+  fn_has_code sa sb func /\ fn_has_code shadow_sa shadow_sb shadow_func /\
+  fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sa /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  return_buf_frame d cenv sa s /\ alloca_history func s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  (!fn inst u. frag_reachable ctx func s fn inst u ==> dalloca_fmp_headroom inst u) /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==>
+    stmt_state_rel H ctx func cenv cx es s /\
+    storage_well_formed_on cx es (FST H) /\
+    ghost_inv_at (DF H) lo d cenv cx es G tn s) /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+  gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+    cenv.ce_modules cx st0 (eval_target_place cx bt) (es,s,G,tn)
+    (\H res ee G' tn' t. ?path.
+      res = INL (ImmutablePlace msrc id path) /\
+      bodyFullTargetDefs$imm_target_post H ctx func cenv cx es sa sb s ee msrc id path ty r t /\
+      expr_sim_inv_mods mods cenv cx env ee /\ state_well_typed ee /\
+      runtime_place_typed cx ee (ImmutablePlace msrc id path) tv /\
+      runtime_place_writable cx ee (ImmutablePlace msrc id path) /\
+      t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+      alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+      s.vs_alloca_next <= t.vs_alloca_next /\ ~t.vs_halted /\ ee.gas_obs = [] /\
+      ghost_inv_at (DF H) lo d cenv cx ee G' tn' t /\
+      target_ptr_ok cenv (PlaceR (ImmutablePlace msrc id path)) r G' tn' t /\
+      op_prov G' (FST r) = NONE /\
+      ghost_kept_at lo cenv es sa G tn s G' tn' /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt))
+        cenv cx s tn t tn')
+    (\H res ee gt q.
+      expr_exit res q /\ halt_exit H cx ee res q /\
+      (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `type_place_target env bt = SOME (Type ty)` by fs[well_typed_target_def] >>
+  `gas_admissible (eval_target_place cx bt) target_place_res_ok es` by
+    (irule tuplePlaceTargetGasTheory.tuple_place_target_gas_admissible >>
+     fs[expr_sim_inv_mods_def] >> metis_tac[]) >>
+  drule_then assume_tac targetIndexPreProjectionTheory.target_indices_pre_mods_index >>
+  `imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
+       cenv cx env bt es` by
+    (drule_all bodyFullTargetTheory.body_imm_target_place_sim_full >> simp[]) >>
+  pop_assum (mp_tac o REWRITE_RULE [bodyFullTargetDefsTheory.imm_target_place_sim_full_def]) >>
+  disch_then (qspecl_then [`st0`,`ty`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`r`,`s`,`G`,`tn`] mp_tac) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_tac >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
+  goal_assum (drule_at Any) >> reverse conj_tac >- simp[] >>
+  rpt gen_tac >> BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `?xs. !tail. eval_target_place _ _ _ = _`
+    (qx_choose_then `xs` assume_tac) >>
+  qpat_x_assum `?place_src name path. res = INL (ImmutablePlace place_src name path) /\ _`
+    (qx_choosel_then [`place_src`,`name`,`path`] (map_every assume_tac o CONJUNCTS)) >>
+  `place_src = msrc /\ name = id` by
+    (qpat_x_assum `target_root bt = TopLevelNameTarget (place_src,name)` mp_tac >>
+     simp[]) >>
+  gvs[] >>
+  `ee with gas_obs := [] = ee` by simp[evaluation_state_component_equality] >>
+  `eval_target_place cx bt (es with gas_obs := xs) = (INL (ImmutablePlace msrc id path),ee)` by
+    (qpat_x_assum `!tail. eval_target_place cx bt _ = _`
+       (qspec_then `[]` mp_tac) >> asm_simp_tac bool_ss [APPEND_NIL]) >>
+  `expr_sim_inv_mods mods cenv cx env (es with gas_obs := xs)` by simp[] >>
+  drule_all tuple_immutable_target_source_endpoint >> simp[]
+QED
+
 Theorem tuple_immutable_head_target:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
@@ -6641,36 +6822,10 @@ Theorem tuple_immutable_head_target:
       expr_exit res q /\ halt_exit H cx ee res q /\
       (ctx_has_dalloca ctx ==> !s. q = Halt s ==> allocas_below_fmp s))
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `type_place_target env bt = SOME (Type ty)` by fs[well_typed_target_def] >>
-  `gas_admissible (eval_target_place cx bt) target_place_res_ok es` by
-    (irule tuplePlaceTargetGasTheory.tuple_place_target_gas_admissible >>
-     fs[expr_sim_inv_mods_def] >> metis_tac[]) >>
-  drule_then assume_tac targetIndexPreProjectionTheory.target_indices_pre_mods_index >>
-  `imm_target_place_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-       cenv cx env bt es` by
-    (drule_all bodyFullTargetTheory.body_imm_target_place_sim_full >> simp[]) >>
-  pop_assum (mp_tac o REWRITE_RULE [bodyFullTargetDefsTheory.imm_target_place_sim_full_def]) >>
-  disch_then (qspecl_then [`st0`,`ty`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`r`,`s`,`G`,`tn`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_tac >>
-  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
-  goal_assum (drule_at Any) >> reverse conj_tac >- simp[] >>
-  rpt gen_tac >> BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_x_assum `?xs. !tail. eval_target_place _ _ _ = _`
-    (qx_choose_then `xs` assume_tac) >>
-  qpat_x_assum `?place_src name path. res = INL (ImmutablePlace place_src name path) /\ _`
-    (qx_choosel_then [`place_src`,`name`,`path`] (map_every assume_tac o CONJUNCTS)) >>
-  `place_src = msrc /\ name = id` by
-    (qpat_x_assum `target_root bt = TopLevelNameTarget (place_src,name)` mp_tac >>
-     simp[]) >>
-  gvs[] >>
-  `ee with gas_obs := [] = ee` by simp[evaluation_state_component_equality] >>
-  `eval_target_place cx bt (es with gas_obs := xs) = (INL (ImmutablePlace msrc id path),ee)` by
-    (qpat_x_assum `!tail. eval_target_place cx bt _ = _`
-       (qspec_then `[]` mp_tac) >> asm_simp_tac bool_ss [APPEND_NIL]) >>
-  `expr_sim_inv_mods mods cenv cx env (es with gas_obs := xs)` by simp[] >>
-  drule_all tuple_immutable_target_source_endpoint >> simp[]
+  disch_then (mp_tac o MATCH_MP tuple_immutable_head_target_kept) >>
+  disch_tac >> irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  goal_assum (drule_at Any) >> simp_tac bool_ss [] >>
+  rpt gen_tac >> POP_ASSUM_LIST kall_tac >> metis_tac[]
 QED
 
 (* Split the one-head compilation at the target/write boundary. The two
@@ -7119,7 +7274,9 @@ Theorem tuple_assign_exact_store_head_with_support:
           (lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
           (tys,tvs,vs) (todo,tys_tail,tvs_tail,vs_tail,ops_tail,SUC k,p)
           (sm,shadow_sm,fin,q,Gq,tq) /\
-        bodyTupleExactStoreCursor$tuple_exact_cursor_at (cenv,cx) (DF,lo,d,ctx,func) H fin q Gq tq)
+        bodyTupleExactStoreCursor$tuple_exact_cursor_at (cenv,cx) (DF,lo,d,ctx,func) H fin q Gq tq /\
+        ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt) ++
+          accesses_target bt) cenv cx u tu q tq)
       (\H res ee gt r. (?exc. res = INR exc) /\
         (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
         halt_exit H cx ee res r /\
@@ -7205,355 +7362,6 @@ Proof
       (qspec_then `0` (strip_assume_tac o SRULE [])) >>
     rename1 `op0 = Var xmem`) >>>
   HEADGOAL (Cases_on `immutable_root cx bt`) >>>
-  HEADGOAL (Cases_on `?nsid. bt = TopLevelNameTarget nsid`) >>>
-  HEADGOAL (
-    qpat_x_assum `?nsid. bt = TopLevelNameTarget nsid` strip_assume_tac >>
-    PairCases_on `nsid` >> rename1 `bt = TopLevelNameTarget (ns,id)` >>
-    qpat_x_assum `bt = TopLevelNameTarget _` SUBST_ALL_TAC) >>>
-  HEADGOAL (
-    drule_then (SUBST_ALL_TAC o SYM) bodyInvCodePropsTheory.contract_inv_cenv_modules) >>>
-  HEADGOAL (
-    `IS_SOME (FLOOKUP env.bare_global_assignable (ns,id)) ==>
-      IS_SOME (FLOOKUP cenv.ce_module_vars (ns,id))` by
-      (qpat_assum `!src id. target_root _ = _ /\ _ ==> _`
-         (qspecl_then [`ns`,`id`] mp_tac) >> simp[target_root_def])) >>>
-  HEADGOAL (
-    drule_all_then strip_assume_tac tupleExactImmutableRootTheory.tuple_exact_immutable_root) >>>
-  HEADGOAL (
-    `assignable_type (get_tenv cx) sty` by
-      (qpat_assum `EVERY (assignable_type _) (sty::_)` mp_tac >> simp[NoAsms])) >>>
-  HEADGOAL (
-    `~block_is_terminated sm` by
-      (`compile_get_target_ptr compile_expr cenv (TopLevelNameTarget (ns,id)) =
-         comp_return (Lit (n2w off), SOME LocCode, SOME (ValPT sty))` by
-         simp[FUN_EQ_THM, compile_get_target_ptr_def, compile_target_reference_def,
-         comp_bind_def, comp_return_def, LET_THM] >>
-       `compile_assign_value cenv (Lit (n2w off)) LocCode op0 (is_word_type sty)
-          NONE sty sty (type_memory_bytes cenv sty) cur = ((),sm)` suffices_by
-          (disch_then (mp_then Any ACCEPT_TAC immutableAssignOpenTheory.immutable_assign_loccode_open)) >>
-       qpat_x_assum `compile_tuple_store_all _ [_] [_] [_] cur = ((),sm)` mp_tac >>
-       qpat_x_assum `compile_tuple_store_all _ (_::_) (_::_) (_::_) cur = _` kall_tac >>
-       Cases_on `is_word_type sty` >>
-       simp[compile_tuple_store_all_def,comp_ignore_bind_def,comp_return_def,
-         immutableCopyExecutionTheory.immutable_comp_bind_cases,
-         compile_assign_value_def,compile_store_at_loc_def])) >>>
-  HEADGOAL (
-    qpat_assum `!H. valid_horizon cx st0 H src.storage_trace ==> _`
-      (qspec_then `storage_trace_horizon src.storage_trace` mp_tac) >>
-    (impl_tac >- simp[GSYM vyperStorageFootprintTheory.storage_trace_domain_def]) >>
-    strip_tac) >>>
-  HEADGOAL (
-    `allocas_from lo u /\ lo <= u.vs_alloca_next` by
-      (qpat_assum `ghost_inv_at _ _ _ _ _ src Gu tu u`
-        (strip_assume_tac o REWRITE_RULE [ghost_inv_at_def]) >> simp[]) >>
-    `u.vs_alloca_next < dimword (:256)` by
-      (qpat_assum `stmt_state_rel _ ctx func cenv cx src u`
-        (mp_then Any assume_tac stateRelProjTheory.stmt_state_rel_alloca_room) >>
-       drule_then ACCEPT_TAC alloca_room_next_lt)) >>>
-  HEADGOAL (
-    qpat_assum `CONS stv tvs_tail = DROP k tvs`
-      (strip_assume_tac o MATCH_MP fragExecTheory.DROP_EQ_CONS o SYM) >>
-    qpat_assum `CONS vi vs_tail = DROP k vs`
-      (strip_assume_tac o MATCH_MP fragExecTheory.DROP_EQ_CONS o SYM)) >>>
-  HEADGOAL (
-    `SUM (MAP type_memory_size (TAKE k tvs)) + type_memory_size stv <=
-       type_memory_size_list tvs` by
-      (qpat_assum `EL k tvs = stv` (SUBST1_TAC o SYM) >>
-       pure_rewrite_tac [valueEncodingProofsTheory.type_memory_size_list_sum] >>
-       irule abiEncoderInputTheory.abi_encoder_prefix_sum_bound >> simp[]) >>
-    `p + SUM (MAP type_memory_size (TAKE k tvs)) < dimword (:256)` by decide_tac) >>>
-  HEADGOAL (
-    qpat_assum `values_have_types tvs vs`
-      (assume_tac o MATCH_MP vyperTypingTheory.values_have_types_length) >>
-    sg `~is_word_type sty ==> !mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
-       val_in_memory stv vi (p + SUM (MAP type_memory_size (TAKE k tvs))) mem`) >>>
-  HEADGOAL (disch_tac) >>>
-  HEADGOAL (use_tuple_composite_snapshot) >>>
-  HEADGOAL (qx_gen_tac `mm` >> disch_tac) >>>
-  HEADGOAL (
-    `tuple_in_memory vs tvs p mm` by
-      (rewrite_tac [GSYM valueEncodingPropsTheory.val_in_memory_tuple] >>
-       qpat_assum `!m. mem_agree_outside tu.t_mem u.vs_memory m ==> _`
-         irule >> simp[])) >>>
-  HEADGOAL (
-    map_every (fn pat => qpat_assum pat (SUBST1_TAC o SYM))
-      [`EL k tvs = stv`, `EL k vs = vi`]) >>>
-  HEADGOAL (irule tupleMemoryLayoutTheory.tuple_in_memory_element >> simp[]) >>>
-  HEADGOAL (
-    drule_at (Pat `compile_tuple_store_all _ [_] [_] [_] cur = ((),sm)`)
-      (INST_TYPE [alpha |-> ``:256``, beta |-> ``:256``]
-        body_assign_tuple_immutable_head_joint)) >>>
-  HEADGOAL (disch_then (drule_at (Pat `stmt_state_rel _ ctx func cenv cx src u`))) >>>
-  HEADGOAL (disch_then (drule_at (Pat `ghost_inv_at _ lo d cenv cx src Gu tu u`))) >>>
-  HEADGOAL (disch_then (drule_at (Pat `fn_has_code cur sm func`))) >>>
-  HEADGOAL (disch_then (qspecl_then [`vi`,`ts`,`tops`,`stv`,`p`,`cenv.ce_modules`,`lctx`,
-      `type_memory_size_list tvs`,`exps`,`gas_explicit_sites ctx shadow_ctx`,
-      `env`,`sty`,`PG`] mp_tac)) >>>
-  HEADGOAL (impl_tac) >>>
-  HEADGOAL (simp[vyperTypeArgFitsTheory.type_widens_to_refl]) >>>
-  HEADGOAL (
-    qpat_x_assum `if is_word_type sty then lookup_var xmem u = _ /\ _ else _`
-      mp_tac >> ASM_CASES_TAC ``is_word_type sty`` >>
-    simp[exprSimCopyTheory.copy_old_operand_def,eval_operand_def]) >>>
-  HEADGOAL (
-    disch_then (qx_choose_then `fin` (qx_choose_then `dtv`
-      (qx_choose_then `imm_off` (qx_choose_then `q`
-        (qx_choose_then `Gq` (qx_choose_then `tq` strip_assume_tac))))))) >>>
-  HEADGOAL (
-    `fin with gas_obs := [] = fin` by
-      (qpat_assum `src with gas_obs := [] = src`
-         (mp_tac o ONCE_REWRITE_RULE [vyperStateTheory.evaluation_state_component_equality]) >>
-       simp[vyperStateTheory.evaluation_state_component_equality]) >>
-    `assign_tuple_targets cx (BaseTarget (TopLevelNameTarget (ns,id))) vi src = (INL (),fin)` by
-      (qpat_assum `!tail. assign_tuple_targets cx (BaseTarget (TopLevelNameTarget (ns,id))) vi
-          (src with gas_obs := tail) = _`
-         (qspec_then `[]` mp_tac) >>
-       qpat_assum `src with gas_obs := [] = src` (fn th => rewrite_tac[th]) >>
-       qpat_assum `fin with gas_obs := [] = fin` (fn th => rewrite_tac[th]))) >>>
-  HEADGOAL (
-    `body_const_cells_agree cenv.ce_modules cx env fin` by
-      (`writable_atarget env (BaseTarget (TopLevelNameTarget (ns,id)))` by
-         qpat_assum `well_typed_atarget env (BaseTarget (TopLevelNameTarget (ns,id))) sty`
-          (ACCEPT_TAC o MATCH_MP constSubstCorrectTheory.well_typed_atarget_writable) >>
-       irule body_const_cells_agree_assign_tuple >>
-       qpat_assum `assign_tuple_targets cx (BaseTarget (TopLevelNameTarget (ns,id))) vi src = _`
-         (irule_at Any) >> simp[])) >>>
-  HEADGOAL (
-    sg `bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,stops,bindings)
-      (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
-      (tys,tvs,vs) (todo,tys_tail,tvs_tail,vs_tail,ops_tail,SUC k,p)
-      (sm,shadow_sm,fin,q,Gq,tq)`) >>>
-  HEADGOAL (
-    PURE_REWRITE_TAC [bodyTupleExactStoreCursorTheory.tuple_exact_store_cursor_def,
-      bodyTupleExactStoreCursorTheory.tuple_exact_cursor_common_def,
-      bodyTupleExactStoreCursorTheory.tuple_exact_cursor_at_def,tuple_snapshot_obligations]) >>>
-  HEADGOAL (
-    `cur.cs_next_id <= sm.cs_next_id` by
-      (qspecl_then [`cenv`,`[sty]`,`[BaseTarget (TopLevelNameTarget (ns,id))]`,`[op0]`,`cur`] mp_tac
-        (cj 5 stmtLoweringMonoTheory.ci_mono_list_helpers) >> simp[ci_mono_def]) >>
-    `sa.cs_next_id <= sm.cs_next_id` by decide_tac >>
-    `sa.cs_next_var <= sm.cs_next_var` by
-      (irule arithmeticTheory.LESS_EQ_TRANS >> qexists `cur.cs_next_var` >> simp[])) >>>
-  HEADGOAL (
-    `local_ptrs_reserved cenv sm` by
-      (irule local_ptrs_reserved_next_var >> qexists `cur` >> simp[])) >>>
-  HEADGOAL (
-    `!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x` by
-      (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
-       qexists `cur` >> conj_tac >- first_assum ACCEPT_TAC >>
-       qpat_assum `!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at cur x`
-         (drule_then ACCEPT_TAC))) >>>
-  HEADGOAL (
-    `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x` by
-      (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
-       qexists `cur` >> conj_tac >- first_assum ACCEPT_TAC >>
-       qpat_assum `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at cur x`
-         (drule_then ACCEPT_TAC))) >>>
-  HEADGOAL (
-    `return_buf_frame d cenv sm q` by
-      (irule bodyMemoryDefsTheory.return_buf_frame_frame >> qexistsl_tac [`cenv`,`u`,`cur`] >>
-       simp[] >> rpt strip_tac >>
-       qpat_assum `!x. not_fresh_at cur x ==> lookup_var x q = lookup_var x u /\ _`
-         drule >> simp[])) >>>
-  HEADGOAL (
-    qpat_assum `stmt_state_rel _ ctx func cenv cx src u`
-      (assume_tac o MATCH_MP bodyMemBopRestWordPathTheory.rest_word_state_alloca_inv) >>
-    qpat_assum `!D. gas_origin_ptr_path (D,lo,_,ctx,func,PG) (u,Gu,tu) [] (OK q,Gq,tq)`
-      (qspec_then `DF (storage_trace_horizon src.storage_trace)` assume_tac) >>
-    `alloca_history func q` by
-      (qpat_assum `gas_origin_ptr_path _ (u,Gu,tu) [] (OK q,Gq,tq)`
-        (mp_then Any irule bodyFullPathHistoryTheory.body_full_path_alloca_history) >> simp[])) >>>
-  HEADGOAL (sg `!fn inst z. frag_reachable ctx func q fn inst z ==> dalloca_fmp_headroom inst z`) >>>
-  HEADGOAL (
-    tuple_path_no_wrap `gas_origin_ptr_path _ (u,Gu,tu) [] (OK q,Gq,tq)`
-      `!fn inst z. frag_reachable ctx func u fn inst z ==> dalloca_fmp_headroom inst z`) >>>
-  HEADGOAL (sg `~EVERY is_word_type tys ==> !mem. mem_agree_outside tq.t_mem q.vs_memory mem ==>
-       val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) p mem`) >>>
-  HEADGOAL (disch_tac >> use_tuple_snapshot >> rpt strip_tac >>
-    irule robustCopyTransportPtrTheory.robust_val_in_memory_copy_transport >>
-    simp[exprSimPropsTheory.val_footprint_le] >>
-    qexistsl_tac [`u.vs_memory`,`q.vs_memory`,`type_memory_size_list tvs`,
-                  `p`,`tu.t_mem`,`tq.t_mem`] >>
-    simp[valueEncodingTheory.type_memory_size_def]) >>>
-  HEADGOAL (
-    qpat_assum `val_wf (TupleTV tvs) (ArrayV (TupleV vs))`
-      (mp_tac o MATCH_MP exprSimPropsTheory.val_footprint_le) >>
-    simp[valueEncodingTheory.type_memory_size_def]) >>>
-  HEADGOAL (simp[vyperTypeDefaultsTheory.values_have_types_LIST_REL]) >>>
-  HEADGOAL (
-    qpat_assum `!fn inst z. frag_reachable ctx func q fn inst z ==> dalloca_fmp_headroom inst z`
-      (fn th => rewrite_tac[th])) >>>
-  HEADGOAL (sg `!i. i < LENGTH tys_tail ==>
-      ?x. EL i ops_tail = Var x /\ not_fresh_at sm x /\ op_taint tq (Var x) = {} /\
-          if is_word_type (EL i tys_tail) then
-            lookup_var x q = SOME (typed_val_to_w256 (EL i tvs_tail) (EL i vs_tail)) /\
-            op_prov Gq (Var x) = NONE
-          else lookup_var x q =
-                 SOME (n2w (p + SUM (MAP type_memory_size (TAKE (SUC k+i) tvs)))) /\
-               ptr_covers Gq tq x q (type_memory_size (EL i tvs_tail))`) >>>
-  HEADGOAL (
-    rpt strip_tac >>
-    qpat_assum `!i. i < LENGTH (sty::tys_tail) ==> ?x. _ /\ not_fresh_at cur x /\ _`
-      (qspec_then `SUC i` mp_tac) >>
-    (impl_tac >- (simp[NoAsms] >> first_assum ACCEPT_TAC)) >>
-    disch_then (qx_choose_then `xp` strip_assume_tac o SRULE [listTheory.EL])) >>>
-  HEADGOAL (
-    `not_fresh_at sm xp` by
-      (irule freshWritesTheory.not_fresh_at_mono >> qexists `cur` >> simp[]) >>
-    qpat_assum `!x. not_fresh_at cur x ==> lookup_var x q = _ /\ _`
-      (qspec_then `xp` mp_tac) >> (impl_tac >- simp[]) >> strip_tac) >>>
-  HEADGOAL (
-    `k + SUC i = SUC k + i` by decide_tac >>
-    qexists `xp` >>
-    (conj_tac >- first_assum ACCEPT_TAC) >>
-    (conj_tac >- first_assum ACCEPT_TAC) >>
-    (conj_tac >- asm_rewrite_tac[])) >>>
-  HEADGOAL (Cases_on `is_word_type (EL i tys_tail)`) >>>
-  HEADGOAL (
-    qpat_x_assum `if is_word_type (EL i tys_tail) then _ else _` mp_tac >>
-    simp[ptrDisciplineTheory.op_prov_def]) >>>
-  HEADGOAL (
-    qpat_x_assum `if is_word_type (EL i tys_tail) then _ else _` mp_tac >>
-    asm_rewrite_tac[] >> strip_tac >>
-    asm_rewrite_tac[] >>
-    qpat_assum `!x cap. not_fresh_at cur x /\ ptr_covers Gu tu x u cap ==> _`
-      irule >> asm_rewrite_tac[]) >>>
-  HEADGOAL (sg `!aid b cap i. FLOOKUP s0.vs_allocas aid = SOME (b,cap) /\
-      aid < sa.cs_next_id /\
-      (!n c len. local_region cenv es.scopes s0 n c len ==> b + cap <= c \/ c + len <= b) /\
-      b <= i /\ i < b + cap /\ i IN tq.t_mem ==> i IN tn0.t_mem`) >>>
-  HEADGOAL (
-    rpt strip_tac >>
-    `FLOOKUP u.vs_allocas aid = SOME (b,cap)` by
-      (qpat_assum `!a entry. FLOOKUP s0.vs_allocas a = SOME entry ==> _` irule >> simp[]) >>
-    qpat_assum `!a off sz j. FLOOKUP s0.vs_allocas a = SOME (off,sz) /\
-        a < sa.cs_next_id /\
-        (!n c L. local_region cenv es.scopes s0 n c L ==> off + sz <= c \/ c + L <= off) /\
-        off <= j /\ j < off + sz /\ j IN tu.t_mem ==> j IN tn0.t_mem`
-      (qspecl_then [`aid`,`b`,`cap`,`i`] irule) >>
-    (conj_tac >- (qexistsl_tac [`aid`,`b`,`cap`] >> asm_rewrite_tac[]))) >>>
-  HEADGOAL (
-    `aid < cur.cs_next_id` by decide_tac >>
-    qpat_assum `!a b sz j. a < cur.cs_next_id /\ FLOOKUP u.vs_allocas a = SOME (b,sz) /\
-      b <= j /\ j < b+sz /\ j IN tq.t_mem ==> j IN tu.t_mem`
-      (qspecl_then [`aid`,`b`,`cap`,`i`] mp_tac) >> simp[]) >>>
-  HEADGOAL (
-    `EVERY (assignable_type (get_tenv cx)) tys_tail` by
-      (qpat_assum `EVERY (assignable_type _) (sty::_)` mp_tac >> simp[NoAsms])) >>>
-  HEADGOAL (sg `!H. valid_horizon cx st0 H fin.storage_trace ==>
-        stmt_state_rel H ctx func cenv cx fin q /\ storage_well_formed_on cx fin (FST H) /\
-        ghost_inv_at (DF H) lo d cenv cx fin Gq tq q`) >>>
-  HEADGOAL (
-    qx_gen_tac `H` >>
-    qpat_assum `fin.storage_trace = src.storage_trace` (fn th => rewrite_tac[th]) >> disch_tac >>
-    qpat_assum `!H. valid_horizon cx st0 H src.storage_trace ==> _`
-      (drule_then strip_assume_tac) >>
-    qpat_assum `!H. _ ==> stmt_post H ctx func cx lctx cenv cenv cur sm src u (INL ()) fin q`
-      (qspec_then `H` mp_tac) >>
-    impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-    disch_then (strip_assume_tac o REWRITE_RULE [stmt_post_def, boolTheory.TRUTH])) >>>
-  HEADGOAL (qpat_x_assum `cenv' = cenv` SUBST_ALL_TAC) >>>
-  HEADGOAL conj_tac >>>
-  HEADGOAL (first_assum ACCEPT_TAC) >>>
-  HEADGOAL conj_tac >>>
-  HEADGOAL (first_assum ACCEPT_TAC) >>>
-  HEADGOAL (
-    qpat_assum `!H D. _ ==> ghost_inv_at D lo d cenv cx fin Gq tq q`
-      (qspecl_then [`H`,`DF H`] irule)) >>>
-  HEADGOAL (
-    conj_tac >- (qpat_assum `!H. dead_lo_ok H (DF H) lo cenv cx`
-      (qspec_then `H` ACCEPT_TAC)) >>
-    conj_tac >> first_assum ACCEPT_TAC) >>>
-  HEADGOAL (sg `!n b sz. local_region cenv fin.scopes q n b sz <=>
-                              local_region cenv src.scopes u n b sz`) >>>
-  HEADGOAL (
-    `!x v. not_fresh_at cur x /\ lookup_var x u = SOME v ==> lookup_var x q = SOME v` by
-      (rpt strip_tac >>
-       qpat_assum `!x. not_fresh_at cur x ==> lookup_var x q = lookup_var x u /\ _`
-         drule >> simp[]) >>
-    `MAP FDOM src.scopes = MAP FDOM fin.scopes` by simp[] >>
-    map_every (fn pat => qpat_assum pat mp_tac)
-      [`stmt_state_rel _ ctx func cenv cx src u`,
-       `!x v. not_fresh_at cur x /\ lookup_var x u = SOME v ==> lookup_var x q = SOME v`,
-       `MAP FDOM src.scopes = MAP FDOM fin.scopes`, `local_ptrs_reserved cenv cur`] >>
-    POP_ASSUM_LIST kall_tac >>
-    metis_tac[tuplePlaceStepTheory.tuple_place_endpoint_local_regions_some]) >>>
-  HEADGOAL (
-    `~EVERY is_word_type tys ==>
-       type_memory_size_list tvs = 0 \/
-       (?aid b sz. FLOOKUP q.vs_allocas aid = SOME (b,sz) /\ aid < sm.cs_next_id /\
-         b <= p /\ p + type_memory_size_list tvs <= b + sz /\
-         (!n a len. local_region cenv fin.scopes q n a len ==> b + sz <= a \/ a + len <= b))` by
-      (disch_tac >> use_tuple_snapshot >>
-       irule tuple_snapshot_allocation_frame >>
-       qexistsl_tac [`u`,`cur`,`src.scopes`] >> simp[])) >>>
-  HEADGOAL (
-    `alloca_frame cenv es sa s0 cenv fin q` by
-      (irule stmtSimDefsTheory.alloca_frame_trans >>
-       qexistsl_tac [`cenv`,`src`,`u`,`cur`] >> asm_rewrite_tac[])) >>>
-  HEADGOAL (
-    drule_all_then (qx_choosel_then [`imms`,`old`] strip_assume_tac)
-      tupleImmutableCursorSourceTheory.tuple_immutable_source_lookup) >>>
-  HEADGOAL (sg `runtime_place_typed cx src (ImmutablePlace ns id []) stv`) >>>
-  HEADGOAL (rewrite_tac[vyperPlaceTypingTheory.runtime_place_typed_immutable] >> conj_tac) >>>
-  HEADGOAL (
-    irule vyperTypeValuesTheory.evaluate_type_well_formed_type_value >>
-    goal_assum (drule_at Any)) >>>
-  HEADGOAL (
-    qexistsl_tac [`get_source_immutables ns imms`,`stv`,`old`] >>
-    simp[vyperStateTheory.get_immutables_def,
-      vyperStateTheory.get_address_immutables_def,bind_def,lift_option_type_def,
-      return_def,vyperStateTheory.subscripts_type_def]) >>>
-  HEADGOAL (
-    qpat_assum `evaluate_type (get_tenv cx) sty = SOME dtv` mp_tac >>
-    qpat_assum `evaluate_type (get_tenv cx) sty = SOME stv` (fn th => simp[NoAsms,th])) >>>
-  HEADGOAL (
-    `storage_place_region cx (ImmutablePlace ns id [])` by
-      simp[vyperStoragePlaceProvenanceTheory.storage_place_region_def] >>
-    drule_all_then assume_tac tuplePlaceLinkedWriteTheory.tuple_place_linked_write_inv) >>>
-  HEADGOAL (
-    `dtv = stv` by
-      (qpat_assum `evaluate_type (get_tenv cx) sty = SOME dtv` mp_tac >>
-       qpat_assum `evaluate_type (get_tenv cx) sty = SOME stv` (fn th => simp[NoAsms,th]))) >>>
-  HEADGOAL (
-    `!x. not_fresh_at sa x ==> not_fresh_at cur x` by
-      (gen_tac >> disch_tac >> irule freshWritesTheory.not_fresh_at_mono >>
-       qexists_tac `sa` >> asm_rewrite_tac[]) >>
-    `!i:num. i + SUC k = SUC k + i` by decide_tac >>
-    qpat_assum `!i:num. i + SUC k = SUC k + i` (fn th => rewrite_tac[th]) >>
-    qpat_assum `fin.scopes = src.scopes` (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
-    PURE_REWRITE_TAC [GSYM listTheory.NOT_EVERY] >>
-    rpt conj_tac >> FIRST
-      [first_assum ACCEPT_TAC,
-       ALL_TAC]) >>>
-  HEADGOAL (
-    rpt strip_tac >>
-    qpat_assum `!x. not_fresh_at sa x ==> not_fresh_at cur x`
-      drule >> disch_tac >>
-    qpat_assum `!x. not_fresh_at cur x ==> lookup_var x q = _ /\ _`
-      drule >> strip_tac >>
-    qpat_assum `!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x u = SOME w`
-      (qspecl_then [`x`,`w`] mp_tac) >> simp[]) >>>
-  HEADGOAL (
-    gen_tac >> disch_tac >>
-    qpat_assum `!x. not_fresh_at sa x ==> not_fresh_at cur x`
-      drule >> disch_tac >>
-    qpat_assum `!x. not_fresh_at cur x ==> lookup_var x q = _ /\ _`
-      drule >> strip_tac >>
-    qpat_assum `!x. not_fresh_at sa x ==> FLOOKUP Gu x = _ /\ _`
-      drule >> simp[]) >>>
-  HEADGOAL (
-    qpat_assum `fin.storage_trace = src.storage_trace` (fn tr =>
-      qpat_assum `!H. valid_horizon cx st0 H fin.storage_trace ==> _ /\ _ /\ _`
-        (ACCEPT_TAC o PURE_REWRITE_RULE [tr]))) >>>
-  HEADGOAL (
-    irule gasOutcomeFullComposeTheory.gas_outcome_full_mods_pure >>
-    reverse conj_tac >- first_assum ACCEPT_TAC >>
-    qexistsl_tac [`Gq`,`fin`,`INL ()`,`q`,`tq`] >>
-    BETA_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
-    qx_gen_tac `H` >> disch_tac >> conj_tac >- simp[] >>
-    qpat_assum `fin with gas_obs := [] = fin` (fn th => PURE_REWRITE_TAC [th]) >>
-    finish_tuple_exact_cursor_post) >>>
   HEADGOAL (suspend "nested_immutable") >>>
   HEADGOAL (
     drule_then (SUBST_ALL_TAC o SYM) bodyInvCodePropsTheory.contract_inv_cenv_modules >>
@@ -8759,6 +8567,24 @@ Proof
       (drule_then strip_assume_tac) >>
     rpt conj_tac >> first_assum ACCEPT_TAC) >>>
   HEADGOAL (
+    `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt) ++
+      accesses_target bt) cenv cx u tu q tq` by
+      (irule ctor_immutable_kept_append >> qexistsl_tac [`m`,`tmid`] >>
+       conj_tac >- first_assum ACCEPT_TAC >>
+       irule ctor_immutable_kept_accesses_mono >> qexists_tac `[] : var_access list` >>
+       conj_tac >- simp[NoAsms] >>
+       irule ctor_immutable_kept_from_frame >> conj_tac
+       >- (qpat_assum `typed_copy_state_frame target_cs _ _ m q`
+             (strip_assume_tac o REWRITE_RULE [typed_copy_state_frame_def,typed_copy_frame_def]) >>
+           rpt strip_tac >>
+           first_assum irule >> disj1_tac >>
+           qpat_assum `lo <= w2n w'` mp_tac >> decide_tac) >>
+       rpt strip_tac >>
+       `i < w2n w'` by
+         (irule LESS_LESS_EQ_TRANS >> qexists_tac `lo` >> simp[]) >>
+       qpat_assum `!j. ~(w2n w' <= j /\ _) ==> _`
+         (qspec_then `i` mp_tac) >> simp[arithmeticTheory.NOT_LE])) >>>
+  HEADGOAL (
     qexistsl_tac [`Gq`,`q`,`tq`] >>
     gen_tac >> disch_tac >> conj_tac
     >- (qpat_assum `!D. gas_origin_ptr_path _ (m,Gmid,tmid) [] (OK q,Gq,tq)`
@@ -9551,6 +9377,17 @@ Proof
       (qpat_assum `EVERY (assignable_type _) (sty::_)` mp_tac >> simp[NoAsms]) >>
     `values_have_types tvs_tail vs_tail` by simp[vyperTypeDefaultsTheory.values_have_types_LIST_REL]) >>>
   HEADGOAL (
+    `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt) ++
+      accesses_target bt) cenv cx u tu q tq` by
+      (irule ctor_immutable_kept_accesses_mono >>
+       qexists_tac `expr_accesses cenv.ce_modules (target_to_expr bt)` >>
+       conj_tac >- simp[MEM_APPEND] >>
+       qpat_assum `q.vs_memory = m.vs_memory` (fn mem =>
+         qpat_assum `tq.t_mem = tmid.t_mem` (fn taint =>
+           PURE_REWRITE_TAC [ctor_immutable_kept_def,mem,taint])) >>
+       qpat_assum `ctor_immutable_kept lo _ cenv cx u tu m tmid`
+         (ACCEPT_TAC o PURE_REWRITE_RULE [ctor_immutable_kept_def]))) >>>
+  HEADGOAL (
     qexistsl_tac [`Gq`,`q`,`tq`] >>
     gen_tac >> disch_tac >> conj_tac
     >- (qpat_assum `!D. gas_origin_ptr_path _ (m,Gmid,tmid) [] (OK q,Gq,tq)`
@@ -9973,7 +9810,8 @@ Theorem tuple_assign_exact_store_entry_with_support[local]:
       (es,s0,G0,tn0) (tys,tvs,vs) (gs,tys,tvs,vs,elems,0,p)
       (ss,shadow_ss,ee with gas_obs := [],u,Gu,tu) /\
     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-      (v,G',tn') [] (OK u,Gu,tu))
+      (v,G',tn') [] (OK u,Gu,tu)) /\
+    ctor_immutable_kept lo [] cenv cx v tn' u tu
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then assume_tac exprBodyPrePropsTheory.expr_body_pre_mods_well_typed >>
@@ -10485,7 +10323,12 @@ Proof
   HEADGOAL (
     qexistsl_tac [`tvs`,`b'`,`t'`,`Gf'`,`tf'`] >>
     conj_tac >- first_assum ACCEPT_TAC >>
-    reverse conj_tac >- first_assum ACCEPT_TAC) >>>
+    reverse conj_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
+      qpat_assum `t'.vs_memory = t.vs_memory` (fn mem =>
+        qpat_assum `tf'.t_mem = tf.t_mem` (fn taint =>
+          PURE_REWRITE_TAC [ctor_immutable_kept_def,mem,taint])) >>
+      qpat_assum `ctor_immutable_kept lo [] cenv cx v tn' t tf`
+        (ACCEPT_TAC o PURE_REWRITE_RULE [ctor_immutable_kept_def]))) >>>
   HEADGOAL (
     simp[NoAsms,bodyTupleExactStoreCursorTheory.tuple_exact_store_cursor_def,
          bodyTupleExactStoreCursorTheory.tuple_exact_cursor_common_def,
@@ -10840,7 +10683,10 @@ Proof
   HEADGOAL (
     qexistsl_tac [`tvs`,`w2n w`,`t'`,`Gf'`,`tf'`] >>
     conj_tac >- first_assum ACCEPT_TAC >>
-    reverse conj_tac >- first_assum ACCEPT_TAC) >>>
+    reverse conj_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
+      qpat_assum `t'.vs_memory = v.vs_memory` (fn mem =>
+        qpat_assum `tf'.t_mem = tn'.t_mem` (fn taint =>
+          simp[NoAsms,ctor_immutable_kept_def,mem,taint])))) >>>
   HEADGOAL (
     simp[NoAsms,bodyTupleExactStoreCursorTheory.tuple_exact_store_cursor_def,
          bodyTupleExactStoreCursorTheory.tuple_exact_cursor_common_def,
@@ -10946,8 +10792,10 @@ Theorem tuple_assign_exact_store_entry:
     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (v,G',tn') [] (OK u,Gu,tu))
 Proof
-  ACCEPT_TAC (REWRITE_RULE []
-    (Q.INST [`stops` |-> `tops`] tuple_assign_exact_store_entry_with_support))
+  disch_then (mp_tac o MATCH_MP (REWRITE_RULE []
+    (Q.INST [`stops` |-> `tops`] tuple_assign_exact_store_entry_with_support))) >>
+  disch_then (qx_choosel_then [`tvs`,`vs`,`p`,`u`,`Gu`,`tu`] strip_assume_tac) >>
+  qexistsl_tac [`tvs`,`vs`,`p`,`u`,`Gu`,`tu`] >> simp[]
 QED
 
 Resume tuple_assign_exact_store_head_with_support[nested_immutable]:
@@ -10972,7 +10820,7 @@ Resume tuple_assign_exact_store_head_with_support[nested_immutable]:
     disch_then (qx_choosel_then [`target_r`,`target_cs`,`shadow_target_cs`]
       (map_every assume_tac o CONJUNCTS))) >>>
   HEADGOAL (
-    drule_all tuple_immutable_head_target >>
+    drule_all tuple_immutable_head_target_kept >>
     disch_then (qspec_then `PG` assume_tac)) >>>
   HEADGOAL (
     PURE_ONCE_REWRITE_TAC [Once vyperInterpreterTheory.evaluate_def] >>
@@ -11225,7 +11073,8 @@ Resume tuple_assign_exact_store_head_with_support[target_frame]:
         mem_bytes_at p (type_memory_size_list tvs) m.vs_memory /\
       (!i. p <= i /\ i < p+type_memory_size_list tvs /\ i IN tq.t_mem ==> i IN tmid.t_mem) /\
       (!aid a len i. aid < target_cs.cs_next_id /\ FLOOKUP m.vs_allocas aid = SOME (a,len) /\
-        a <= i /\ i < a+len /\ i IN tq.t_mem ==> i IN tmid.t_mem)`) >>>
+        a <= i /\ i < a+len /\ i IN tq.t_mem ==> i IN tmid.t_mem) /\
+    ctor_immutable_kept lo [WriteAcc (StateRef (msrc,id))] cenv cx m tmid q tq`) >>>
   HEADGOAL (suspend "computed_immutable_write") >>>
   HEADGOAL (suspend "suffix_frame")
 QED
@@ -11522,6 +11371,20 @@ Resume tuple_assign_exact_store_head_with_support[suffix_frame]:
        qpat_assum `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at cur x`
          (drule_then ACCEPT_TAC))) >>>
   HEADGOAL (
+    `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr bt) ++
+      accesses_target bt) cenv cx u tu q tq` by
+      (irule ctor_immutable_kept_append >> qexistsl_tac [`m`,`tmid`] >>
+       conj_tac >- first_assum ACCEPT_TAC >>
+       irule ctor_immutable_kept_accesses_mono >>
+       qexists_tac `[WriteAcc (StateRef (msrc,id))]` >>
+       conj_tac >- (simp[vyperSubscriptOverlapTheory.var_access_11,
+           vyperSubscriptOverlapTheory.var_ref_11] >>
+         qpat_assum `target_root bt = TopLevelNameTarget (msrc,id)` mp_tac >>
+         POP_ASSUM_LIST kall_tac >> qid_spec_tac `bt` >>
+         recInduct targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
+         simp[target_root_def,vyperSubscriptOverlapTheory.accesses_expr_def]) >>
+       first_assum ACCEPT_TAC)) >>>
+  HEADGOAL (
     `storage_trace_domain cx st0 fin.storage_trace` by
       (qpat_assum `fin.storage_trace = mid.storage_trace` SUBST1_TAC >>
        first_assum ACCEPT_TAC) >>
@@ -11648,7 +11511,12 @@ Theorem tuple_assign_exact_store_head_outcome:
         halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s \/ (?ir. r = IntRet ir s) ==> allocas_below_fmp s))
 Proof
-  ACCEPT_TAC (Q.INST [`stops` |-> `tops`] tuple_assign_exact_store_head_with_support)
+  disch_then (mp_tac o MATCH_MP
+    (Q.INST [`stops` |-> `tops`] tuple_assign_exact_store_head_with_support)) >>
+  disch_then (qx_choosel_then [`sm`,`shadow_sm`] strip_assume_tac) >>
+  qexistsl_tac [`sm`,`shadow_sm`] >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+  goal_assum (drule_at Any) >> simp[]
 QED
 
 Theorem tuple_exact_rhs_unwrap_ready:
@@ -11687,6 +11555,34 @@ Proof
   metis_tac[allocLimitsTheory.type_alloc_ok_def]
 QED
 
+Triviality tuple_target_write_access:
+  MEM (BaseTarget bt) gs /\
+  MEM (WriteAcc (StateRef (src,id)))
+    (expr_accesses mods (target_to_expr bt) ++ accesses_target bt) ==>
+  MEM (WriteAcc (StateRef (src,id))) (stmts_accesses mods [Assign (TupleTarget gs) e])
+Proof
+  `!bt. int_calls_expr (target_to_expr bt) = int_calls_target bt /\
+     !a. MEM a (accesses_expr (target_to_expr bt)) ==> MEM a (accesses_target bt)` by
+    (recInduct targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
+     simp[vyperSubscriptOverlapTheory.target_to_expr_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def,MEM_APPEND] >> metis_tac[]) >>
+  `!gs bt. MEM (BaseTarget bt) gs ==>
+     (!a. MEM a (accesses_target bt) ==> MEM a (accesses_atargets gs)) /\
+     (!f. MEM f (int_calls_target bt) ==> MEM f (int_calls_atargets gs))` by
+    (Induct >> simp[vyperSubscriptOverlapTheory.accesses_atarget_def,
+       vyperTypeCallGraphTheory.int_calls_atarget_def,MEM_APPEND] >>
+     rpt strip_tac >> gvs[vyperSubscriptOverlapTheory.accesses_atarget_def,
+       vyperTypeCallGraphTheory.int_calls_atarget_def] >> metis_tac[]) >>
+  simp[stmts_accesses_def,vyperSubscriptOverlapTheory.expr_accesses_def,
+    vyperSubscriptOverlapTheory.reached_functions_def,
+    vyperSubscriptOverlapTheory.accesses_stmt_def,
+    vyperSubscriptOverlapTheory.accesses_atarget_def,
+    vyperTypeCallGraphTheory.int_calls_stmt_def,
+    vyperTypeCallGraphTheory.int_calls_atarget_def,MEM_FLAT,MEM_MAP,MEM_APPEND] >>
+  metis_tac[]
+QED
+
 Theorem tuple_assign_exact_with_borrowed_frame[local]:
   !cx gs e DF lo d PG tops stops bindings ctx shadow_ctx func shadow_func cenv env env' ret_ty lctx RetQ es.
     (!s'' tv t s'3' v t'.
@@ -11723,7 +11619,7 @@ Theorem tuple_assign_exact_with_borrowed_frame[local]:
             EVERY (\id. ?ty. FLOOKUP env.var_types id = SOME ty) ids) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
@@ -11838,7 +11734,8 @@ Proof
       (es,s0,G0,tn0) (tys,tvs,vs) (gs,tys,tvs,vs,elems,0,p)
       (ss,shadow_ss,ee with gas_obs := [],t',Gf',tf') /\
     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-      (v,G',tn') [] (OK t',Gf',tf'))`
+      (v,G',tn') [] (OK t',Gf',tf')) /\
+    ctor_immutable_kept lo [] cenv cx v tn' t' tf'`
   >- (`LIST_REL (\g ty. well_typed_atarget env g ty) gs tys` by
         (CONV_TAC (DEPTH_CONV ETA_CONV) >> first_assum ACCEPT_TAC) >>
       irule tuple_assign_exact_store_entry_with_support >>
@@ -11896,15 +11793,18 @@ QED
 
 Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
   qmatch_goalsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ _ storeR` >>
+  qabbrev_tac `accs = stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]` >>
   qabbrev_tac `storeQ = \H (res : unit + vyperState$exception) fin G tn t. res = INL () /\
     (?k. bodyTupleExactStoreCursor$tuple_exact_cursor_common (cenv,cx,env,stops,bindings)
       (lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
       (tys,tvs,vs) ([],[],[],[],[],k,p) (sb,shadow_sb,fin,t,G,tn)) /\
-    bodyTupleExactStoreCursor$tuple_exact_cursor_at (cenv,cx) (DF,lo,d,ctx,func) H fin t G tn` >>
+    bodyTupleExactStoreCursor$tuple_exact_cursor_at (cenv,cx) (DF,lo,d,ctx,func) H fin t G tn /\
+    ctor_immutable_kept lo accs cenv cx s0 tn0 t tn` >>
   sg `!todo tys1 tvs1 vs1 ops1 k cur shadow_cur src u Gu tu.
     bodyTupleExactStoreCursor$tuple_exact_store_cursor (cenv,cx,env,stops,bindings)
       (DF,lo,d,ctx,func,shadow_func,st0) (sa,sb,shadow_sb) (es,s0,G0,tn0)
       (tys,tvs,vs) (todo,tys1,tvs1,vs1,ops1,k,p) (cur,shadow_cur,src,u,Gu,tu) /\
+    ctor_immutable_kept lo accs cenv cx s0 tn0 u tu /\
     (!bt. MEM (BaseTarget bt) todo ==> MEM (BaseTarget bt) gs) /\
     body_tuple_targets_full_ok_mods cenv.ce_modules exps cx todo vs1 ==>
     gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
@@ -11937,7 +11837,9 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
           gen_tac >> disch_tac >> conj_tac >- simp[gas_origin_ptr_path_rules] >>
           qpat_assum `src with gas_obs := [] = src` (fn eq =>
             simp[NoAsms,Abbr `storeQ`,eq]) >>
-          reverse conj_tac >- (first_assum irule >> first_assum ACCEPT_TAC) >>
+          reverse conj_tac >-
+            (conj_tac >- (first_assum irule >> first_assum ACCEPT_TAC) >>
+             first_assum ACCEPT_TAC) >>
           qexists_tac `k` >> first_assum ACCEPT_TAC) >>
       qpat_x_assum `!tys1 tvs1 vs1 ops1 k cur shadow_cur src u Gu tu.
         _ ==> gas_outcome_full_mods _ _ _ _ (assign_tuple_target_list _ todo vs1) _ _ _`
@@ -11994,10 +11896,22 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
       >~ [`storage_trace_frame (assign_tuple_target_list _ _ _)`]
       >- simp[cj 10 vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
       qexists_tac `headQ` >> reverse conj_tac
-      >- (irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+      >- (irule gasOutcomeFullSourceExitModsTheory.gas_outcome_full_mods_post_source_exit >>
           qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ headQ headR` (irule_at Any) >>
           simp[NoAsms,Abbr `headR`,Abbr `storeR`] >>
-          POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
+          rpt gen_tac >> disch_then (map_every strip_assume_tac o CONJUNCTS) >>
+          qpat_x_assum `res = INR exc` SUBST_ALL_TAC >> qexists_tac `exc` >>
+          `no_control_exc exc` by
+            drule_then ACCEPT_TAC vyperExprNoControlTheory.assign_tuple_targets_no_control >>
+          simp[] >> reverse conj_tac >- first_assum ACCEPT_TAC >>
+          rpt gen_tac >> disch_then SUBST_ALL_TAC >>
+          qpat_assum `!tail. stmt_exit_ptr _ _ _ _ _`
+            (qspec_then `[]` mp_tac) >>
+          qpat_assum `no_control_exc exc` mp_tac >> POP_ASSUM_LIST kall_tac >>
+          Cases_on `exc` >>
+          simp[vyperExprNoControlTheory.no_control_exc_def,stmt_exit_ptr_def,expr_exit_def] >>
+          rename1 `expr_exit (INR (Error err)) _ ==> _` >>
+          Cases_on `err` >> simp[expr_exit_def]) >>
       qx_genl_tac [`marks_head`,`res`,`mid`,`Gmid`,`tmid`,`m`] >>
       disch_then (map_every assume_tac o CONJUNCTS) >>
       `valid_horizon cx st0 (storage_trace_horizon mid.storage_trace) mid.storage_trace` by
@@ -12008,6 +11922,17 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
       qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> res = INL () /\ _`
         (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then strip_assume_tac)) >>
       qpat_x_assum `res = INL ()` SUBST_ALL_TAC >>
+      `ctor_immutable_kept lo accs cenv cx s0 tn0 m tmid` by
+        (irule ctor_immutable_kept_accesses_mono >>
+         qexists_tac `accs ++
+           (expr_accesses cenv.ce_modules (target_to_expr bt) ++ accesses_target bt)` >>
+         conj_tac
+         >- (rpt gen_tac >> PURE_ONCE_REWRITE_TAC [MEM_APPEND] >>
+             disch_then DISJ_CASES_TAC >- first_assum ACCEPT_TAC >>
+             (simp[NoAsms,Abbr `accs`] >> irule tuple_target_write_access >>
+              qexists_tac `bt` >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+         irule ctor_immutable_kept_append >>
+         qexistsl_tac [`u`,`tu`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
       `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
       `body_tuple_targets_full_ok_mods cenv.ce_modules exps cx todo vs_tail` by
         (first_x_assum irule >>
@@ -12026,6 +11951,17 @@ Resume tuple_assign_exact_with_borrowed_frame[exact_stores]:
       qx_gen_tac `next_bt` >> disch_tac >>
       qpat_assum `!x. MEM (BaseTarget x) (BaseTarget bt::todo) ==> _`
         (qspec_then `next_bt` mp_tac) >> simp[]) >>
+  `ctor_immutable_kept lo accs cenv cx s0 tn0 t' tf'` by
+    (irule ctor_immutable_kept_accesses_mono >>
+     qexists_tac `expr_accesses cenv.ce_modules e ++ []` >>
+     conj_tac
+     >- (qunabbrev_tac `accs` >> POP_ASSUM_LIST kall_tac >>
+         simp[stmts_accesses_def,vyperSubscriptOverlapTheory.expr_accesses_def,
+           vyperSubscriptOverlapTheory.reached_functions_def,
+           vyperSubscriptOverlapTheory.accesses_stmt_def,vyperTypeCallGraphTheory.int_calls_stmt_def,
+           MEM_FLAT,MEM_MAP] >> metis_tac[]) >>
+     irule ctor_immutable_kept_append >> qexistsl_tac [`v`,`tn'`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `!todo tys1 tvs1 vs1 ops1 k cur shadow_cur src u Gu tu.
     _ ==> gas_outcome_full_mods _ _ _ _ (assign_tuple_target_list _ todo vs1) _ storeQ storeR`
     (qspecl_then [`gs`,`tys`,`tvs`,`vs`,`elems`,`0`,`ss`,`shadow_ss`,`ee`,`t'`,`Gf'`,`tf'`] mp_tac) >>
@@ -12159,7 +12095,7 @@ Theorem body_assign_tuple_other_full:
             EVERY (\id. ?ty. FLOOKUP env.var_types id = SOME ty) ids) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
@@ -12359,7 +12295,7 @@ Proof
   fs[]
 QED
 
-Theorem tuple_widened_load_entry_zero:
+Theorem tuple_widened_load_entry_kept[local]:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ MEM func ctx.ctx_functions /\ fn_inst_ids_distinct func /\
   expr_body_pre_mods mods cenv cx env e es /\
@@ -12417,7 +12353,8 @@ Theorem tuple_widened_load_entry_zero:
       (v,G',tn') [] (OK t,Gf,tf)) /\
     tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
       (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf) 0
-      ss shadow_ss ee t Gf tf []
+      ss shadow_ss ee t Gf tf [] /\
+    ctor_immutable_kept lo [] cenv cx v tn' t tf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `H = storage_trace_horizon ee.storage_trace` >>
@@ -12584,7 +12521,8 @@ Proof
       off <= j /\ j < off + sz /\ j IN tu.t_mem ==> j IN tn'.t_mem) /\
     (?aid b z. FLOOKUP u.vs_allocas aid = SOME (b,z) /\ aid < sl.cs_next_id /\
       b <= w2n uw /\ w2n uw + type_memory_size_list tvs <= b + z /\
-      (!n lb lsz. local_region cenv ee.scopes u n lb lsz ==> b + z <= lb \/ lb + lsz <= b))` by
+      (!n lb lsz. local_region cenv ee.scopes u n lb lsz ==> b + z <= lb \/ lb + lsz <= b)) /\
+    ctor_immutable_kept lo [] cenv cx v tn' u tu` by
     suspend "stage" >>
   qpat_x_assum `staged = Var us` SUBST_ALL_TAC >>
   `local_ptrs_reserved cenv sl` by metis_tac[local_ptrs_reserved_next_var] >>
@@ -12645,11 +12583,17 @@ Proof
     (rewrite_tac[valueEncodingPropsTheory.val_in_memory_tuple] >>
      qpat_assum `!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==> _`
        (ACCEPT_TAC o REWRITE_RULE [ADD_CLAUSES])) >>
+  `ctor_immutable_kept lo [] cenv cx v tn' t tf` by
+    (qpat_assum `t.vs_memory = u.vs_memory` (fn mem =>
+       qpat_assum `tf.t_mem = tu.t_mem` (fn taint =>
+         PURE_REWRITE_TAC [ctor_immutable_kept_def,mem,taint])) >>
+     qpat_assum `ctor_immutable_kept lo [] cenv cx v tn' u tu`
+       (ACCEPT_TAC o PURE_REWRITE_RULE [ctor_immutable_kept_def])) >>
   qexistsl_tac [`dtys`,`tvs`,`vs`,`elems`,`ss`,`shadow_ss`,`uw`,`t`,`Gf`,`tf`] >>
   gvs[]
 QED
 
-Resume tuple_widened_load_entry_zero[rhs_buffer]:
+Resume tuple_widened_load_entry_kept[rhs_buffer]:
   `val_footprint (TupleTV tvs) v' = type_memory_size (TupleTV tvs) /\
    val_store_size (TupleTV tvs) v' = type_memory_size (TupleTV tvs)` by
     (Cases_on `v'` >> simp[val_footprint_def,val_store_size_def]) >>
@@ -12683,7 +12627,7 @@ Resume tuple_widened_load_entry_zero[rhs_buffer]:
   disch_then (qspecl_then [`TupleTV tvs`,`w`] mp_tac) >> simp[] >> metis_tac[]
 QED
 
-Resume tuple_widened_load_entry_zero[stage]:
+Resume tuple_widened_load_entry_kept[stage]:
   Cases_on `stage /\ EXISTS (\t. ~is_word_type t) tys /\
     0 < SUM (MAP (type_memory_bytes cenv) tys)`
   >- suspend "copy_stage" >>
@@ -12709,6 +12653,7 @@ Resume tuple_widened_load_entry_zero[stage]:
         valueEncodingPropsTheory.val_in_memory_tuple, value_eq]) [covers,bound,allocated,contents]))))) >>
   asm_simp_tac (srw_ss()) [
        cj 1 fragGasOriginPtrTheory.gas_origin_ptr_path_rules,alloca_frame_same] >>
+  reverse conj_tac >- simp[ctor_immutable_kept_def] >>
   `expr_val_own cenv cx (post_value_type cenv e) sa su ee v' op v` by
     (qpat_assum `~stage ==> expr_val_own _ _ _ _ _ _ _ _ _`
        (drule_then ACCEPT_TAC)) >>
@@ -12726,7 +12671,7 @@ Resume tuple_widened_load_entry_zero[stage]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Resume tuple_widened_load_entry_zero[copy_stage]:
+Resume tuple_widened_load_entry_kept[copy_stage]:
   qabbrev_tac `n = type_memory_size_list tvs` >>
   `0 < n /\ n < dimword (:256)` by
     (fs[Abbr `n`,valueEncodingTheory.type_memory_size_def] >> decide_tac) >>
@@ -12801,7 +12746,7 @@ Resume tuple_widened_load_entry_zero[copy_stage]:
     simp[arithmeticTheory.ADD_COMM]]
 QED
 
-Resume tuple_widened_load_entry_zero[entry]:
+Resume tuple_widened_load_entry_kept[entry]:
   `!h. valid_horizon cx st0 h ee.storage_trace ==>
      stmt_state_rel h ctx func cenv cx ee t /\
      storage_well_formed_on cx ee (FST h) /\
@@ -12977,7 +12922,74 @@ Resume tuple_widened_load_entry_zero[entry]:
     qexists_tac `sl` >> simp[]]
 QED
 
-Finalise tuple_widened_load_entry_zero
+Finalise tuple_widened_load_entry_kept[local]
+
+Theorem tuple_widened_load_entry_zero:
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ MEM func ctx.ctx_functions /\ fn_inst_ids_distinct func /\
+  expr_body_pre_mods mods cenv cx env e es /\
+  type_stmt env ret_ty (Assign (TupleTarget gs) e) = SOME env' /\
+  (lowered_value_type cenv e <> expr_type e \/
+     ~well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e)) /\
+  (!s p r sp v t. eval_expr cx e s = (INL p,r) /\
+     read_result cx p sp = (INL v,t) ==>
+     body_tuple_target_full_ok_mods mods exps cx (TupleTarget gs) v) /\
+  lower_value compile_expr cenv (expr_type e) e sa = (op,su) /\
+  compile_tuple_unpack cenv (lowered_value_type cenv e) stage gs op su = ((),sb) /\
+  compile_tuple_unpack (gas_shadow_env T cenv) (lowered_value_type cenv e) stage
+    (MAP gas_shadow_assignment gs) op shadow_su = ((),shadow_sb) /\
+  gas_shadow_state su shadow_su /\ cs_extends sa su /\
+  fn_has_code su sb func /\ fn_has_code shadow_su shadow_sb shadow_func /\
+  local_ptrs_reserved cenv sa /\ ~block_is_terminated sa /\ ~block_is_terminated su /\
+  (!x z. cenv.ce_return_buf = SOME (PtrVar (Var x) z) ==> not_fresh_at sa x) /\
+  (!x z. cenv.ce_return_pc = SOME (PtrVar (Var x) z) ==> not_fresh_at sa x) /\
+  return_buf_frame d cenv sa s0 /\ return_buf_sep d cenv es s0 /\
+  (!fn inst z. frag_reachable ctx func s0 fn inst z ==> dalloca_fmp_headroom inst z) /\
+  (!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0) /\
+  (!tail. bind (eval_expr cx e) (read_result cx)
+     (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
+     (INL v',ee with gas_obs := tail)) /\
+  storage_trace_domain cx st0 ee.storage_trace /\ ee.gas_obs = [] /\ ~v.vs_halted /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==>
+    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (s0,G0,tn0) marks (OK v,G',tn') /\
+    expr_post H ctx func cenv cx e es sa su s0 ee v' op v /\
+    (~stage ==> expr_val_own cenv cx (post_value_type cenv e) sa su ee v' op v) /\
+    v.vs_current_bb = su.cs_current_bb /\ v.vs_inst_idx = LENGTH su.cs_current_insts /\
+    alloca_history func v /\ (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
+    s0.vs_alloca_next <= v.vs_alloca_next /\
+    ghost_inv_at (DF H) lo d cenv cx ee G' tn' v /\
+    ptr_val_ok cx (post_value_type cenv e) v' op G' tn' v /\
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
+    (!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) v)) ==>
+  ?tys dtys tvs vs elems ss shadow_ss w t Gf tf.
+    type_widens_to env.type_defs (expr_type e) (TupleT dtys) /\ lowered_value_type cenv e = TupleT tys /\
+    type_widens_to env.type_defs (TupleT tys) (TupleT dtys) /\
+    assignable_type env.type_defs (TupleT dtys) /\
+    LIST_REL (\g ty. well_typed_atarget env g ty) gs dtys /\
+    evaluate_type (get_tenv cx) (TupleT tys) = SOME (TupleTV tvs) /\
+    LIST_REL (\ty tv. evaluate_type (get_tenv cx) ty = SOME tv) tys tvs /\
+    LIST_REL (\ty tv. type_memory_bytes cenv ty = type_memory_size tv) tys tvs /\
+    values_have_types tvs vs /\ val_wf (TupleTV tvs) v' /\
+    v' = ArrayV (TupleV vs) /\
+    LENGTH gs = LENGTH dtys /\ LENGTH tys = LENGTH dtys /\
+    LENGTH tvs = LENGTH tys /\ LENGTH vs = LENGTH tvs /\ LENGTH elems = LENGTH tys /\
+    assign_tuple_targets cx (TupleTarget gs) v' = assign_tuple_target_list cx gs vs /\
+    w2n w + type_memory_size_list tvs < dimword (:256) /\
+    (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
+      val_in_memory (TupleTV tvs) (ArrayV (TupleV vs)) (w2n w) mem) /\
+    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (v,G',tn') [] (OK t,Gf,tf)) /\
+    tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
+      (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf) 0
+      ss shadow_ss ee t Gf tf []
+Proof
+  disch_then (mp_tac o MATCH_MP tuple_widened_load_entry_kept) >>
+  disch_then (qx_choosel_then [`tys`,`dtys`,`tvs`,`vs`,`elems`,`ss`,`shadow_ss`,`w`,`t`,`Gf`,`tf`]
+    strip_assume_tac) >>
+  qexistsl_tac [`tys`,`dtys`,`tvs`,`vs`,`elems`,`ss`,`shadow_ss`,`w`,`t`,`Gf`,`tf`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
 
 Theorem tuple_widened_head_static_with_support[local]:
   (contract_inv mods exps ctx cenv cx /\
@@ -13238,13 +13250,17 @@ Proof
          cenv cx env head src` by
         (irule body_target_place_sim_full >>
          qexistsl_tac [`exps`,`cenv.ce_modules`,`tops`] >> simp[]) >>
-      ho_match_mp_tac (Q.INST [`sa` |-> `c`]
+      qpat_x_assum `target_place_sim_full _ _ _ _ _ _`
+        (mp_tac o REWRITE_RULE [bodyFullTargetDefsTheory.target_place_sim_full_def]) >>
+      disch_then (qspecl_then [`st0`,`EL i dtys`,`c`,`place_cs`,`sh`,
+        `shadow_place_cs`,`r`,`s`,`G`,`tn`] mp_tac) >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      disch_then (mp_then Any (drule_all_then assume_tac)
         gas_outcome_full_mods_return_buf_allocas) >>
-      asm_rewrite_tac[] >>
-      qpat_assum `target_place_sim_full _ _ _ _ _ _`
-        (irule o REWRITE_RULE [bodyFullTargetDefsTheory.target_place_sim_full_def]) >>
-      asm_rewrite_tac[] >> qexistsl_tac [`sh`,`shadow_place_cs`] >>
-      asm_rewrite_tac[]) >>
+      pop_assum (fn th =>
+        irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+        irule_at Any th) >>
+      BETA_TAC >> simp[NoAsms] >> POP_ASSUM_LIST kall_tac >> metis_tac[]) >>
   FIRST [first_assum ACCEPT_TAC, REFL_TAC,
          first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [LET_THM])]
 QED
@@ -13679,7 +13695,7 @@ Theorem tuple_assign_widened_with_immutable_paths[local]:
      ~well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e)) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
@@ -13755,7 +13771,7 @@ QED
 
 (* A successful regular target evaluation leaves a silent write.  Unlike the
    full store-loop induction, this contract stops before the next target. *)
-Theorem tuple_widened_place_write_advance:
+Theorem tuple_widened_place_write_kept[local]:
   tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
     (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf) i c sh src s G tn obs /\
   (contract_inv mods exps ctx cenv cx /\
@@ -13827,6 +13843,7 @@ Theorem tuple_widened_place_write_advance:
       (INL (),ff with gas_obs := tail)) /\
     (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (sp,Gp,tp) [] (OK q,Gq,tq)) /\
+    ctor_immutable_kept lo [] cenv cx sp tp q tq /\
     tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
       (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf)
       (SUC i) write_cs shadow_write_cs ff q Gq tq (obs ++ gas_explicit headmarks s.vs_gas_readings)) \/
@@ -14515,12 +14532,14 @@ Proof
               (!aid off sz j. FLOOKUP sp.vs_allocas aid = SOME (off,sz) /\ aid < place_cs.cs_next_id /\
                  (!n b z. local_region cenv mid.scopes sp n b z ==> off + sz <= b \/ b + z <= off) /\
                  off <= j /\ j < off + sz /\ j IN tq.t_mem ==> j IN tp.t_mem) /\
+              ctor_immutable_kept lo [] cenv cx sp tp q tq /\
               pending (SUC i) write_cs q Gq tq /\ snapshot write_cs ff q tq ==>
               ?ff q Gq tq.
                 (!tail. write_place cx p (EL i vs) (mid with gas_obs := tail) =
                   (INL (),ff with gas_obs := tail)) /\
                 (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
                   (sp,Gp,tp) [] (OK q,Gq,tq)) /\
+                ctor_immutable_kept lo [] cenv cx sp tp q tq /\
                 tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
                   (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf)
                   (SUC i) write_cs shadow_write_cs ff q Gq tq
@@ -15036,6 +15055,15 @@ Proof
                    (drule_then strip_assume_tac) >> simp[]) >>
               `!aid b. FLOOKUP sp.vs_allocas aid = SOME b ==> FLOOKUP q.vs_allocas aid = SOME b` by simp[] >>
               `sp.vs_alloca_next <= q.vs_alloca_next` by simp[] >>
+              `ctor_immutable_kept lo [] cenv cx sp tp q tq` by
+                (irule ctor_immutable_kept_from_frame >> conj_tac
+                 >- (rpt strip_tac >> irule placeMemoryCopyEffectTheory.typed_copy_effect_bytes >>
+                     goal_assum (drule_at (Pat `typed_copy_effect _ _ _ _ _ _ _ _`)) >>
+                     decide_tac) >>
+                 qx_gen_tac `byte` >> strip_tac >>
+                 `~(w2n dw <= byte /\ byte < w2n dw + type_memory_size tv')` by decide_tac >>
+                 qpat_assum `!j. ~(w2n dw <= j /\ j < w2n dw + type_memory_size tv') ==> _`
+                   (drule_then (fn frame => qpat_assum `byte IN tq.t_mem` (ACCEPT_TAC o EQ_MP frame)))) >>
               asm "write_continue" (qspecl_then [`q`,`Gq`,`tq`] mp_tac) >>
               (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
               qpat_assum `!tail. write_place _ _ _ _ = (INL (),_)` (fn th =>
@@ -15241,6 +15269,8 @@ Proof
                 (!n b z. local_region cenv mid.scopes sp n b z ==> off + sz <= b \/ b + z <= off) /\
                 off <= j /\ j < off + sz /\ j IN tq.t_mem ==> j IN tp.t_mem` by
                 simp[IgnAsm `tq = _`] >>
+              `ctor_immutable_kept lo [] cenv cx sp tp q tq` by
+                (irule ctor_immutable_kept_from_frame >> asm_simp_tac bool_ss []) >>
               asm "write_continue" (qspecl_then [`q`,`Gp`,`tq`] mp_tac) >>
               (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
               qpat_assum `!tail. write_place _ _ _ _ = (INL (),_)` (fn th =>
@@ -15558,6 +15588,15 @@ Proof
               `!x a. not_fresh_at place_cs x /\ lookup_var x sp = SOME a ==>
                        lookup_var x q = SOME a` by
                 simp[Abbr `q`,Abbr `u`,venomStateTheory.mstore_def,lookup_var_def] >>
+              `ctor_immutable_kept lo [] cenv cx sp tp q tq` by
+                (irule ctor_immutable_kept_from_frame >> conj_tac
+                 >- (rpt strip_tac >> irule placeMemoryCopyEffectTheory.typed_copy_effect_bytes >>
+                     goal_assum (drule_at (Pat `typed_copy_effect _ _ _ _ _ _ _ _`)) >>
+                     decide_tac) >>
+                 qx_gen_tac `byte` >> strip_tac >>
+                 `~(w2n dw <= byte /\ byte < w2n dw + type_memory_size (EL i dtvs))` by decide_tac >>
+                 qpat_assum `!j. ~(w2n dw <= j /\ j < w2n dw + type_memory_size (EL i dtvs)) ==> _`
+                   (drule_then (fn frame => qpat_assum `byte IN tq.t_mem` (ACCEPT_TAC o EQ_MP frame)))) >>
               asm "write_continue" (qspecl_then [`q`,`Gp`,`tq`] mp_tac) >>
               (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
               qpat_assum `!tail. write_place _ _ _ _ = (INL (),_)` (fn th =>
@@ -15940,6 +15979,8 @@ Proof
           (gen_tac >> disch_tac >>
            qpat_assum `!x. not_fresh_at place_cs x ==> lookup_var x q = _ /\ _ /\ _`
               (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
+        `ctor_immutable_kept lo [] cenv cx sp tp q tq` by
+          (irule ctor_immutable_kept_from_frame >> asm_simp_tac bool_ss []) >>
         asm "write_continue" (qspecl_then [`q`,`Gq`,`tq`] mp_tac) >>
         (impl_tac >- (pure_asm_rewrite_tac[] >> simp[NoAsms])) >>
         qpat_assum `!tail. write_place _ _ _ _ = (INL (),_)` (fn th =>
@@ -16350,6 +16391,9 @@ Proof
           (gen_tac >> disch_tac >>
            qpat_assum `!x. not_fresh_at place_cs x ==> lookup_var x q = _ /\ _ /\ _`
               (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
+        `ctor_immutable_kept lo [] cenv cx sp tp q tq` by
+          (irule ctor_immutable_kept_extend_frame >>
+           qexistsl_tac [`u`,`tu`] >> asm_simp_tac bool_ss []) >>
         asm "write_continue" (qspecl_then [`q`,`Gq`,`tq`] match_mp_tac) >>
         pure_asm_rewrite_tac[] >> simp[NoAsms])
 QED
@@ -16357,7 +16401,99 @@ QED
 
 (* A nested constructor place is writable at its marked midpoint. Both
    physical store branches are silent and advance the same detached tuple. *)
-Theorem tuple_widened_nested_write_advance:
+Theorem tuple_widened_place_write_advance:
+  tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
+    (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf) i c sh src s G tn obs /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ MEM func ctx.ctx_functions /\ fn_inst_ids_distinct func /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  i < LENGTH gs /\ i < LENGTH tys /\ LENGTH gs = LENGTH dtys /\
+  LENGTH tys = LENGTH dtys /\ LENGTH tvs = LENGTH tys /\ LENGTH vs = LENGTH tvs /\
+  LENGTH elems = LENGTH tys /\ values_have_types tvs vs /\
+  EL i gs = BaseTarget head /\ well_typed_target env head (EL i dtys) /\
+  call_evaluation_safe cx (int_calls_target head) /\ target_indices_pre_mods mods cenv cx env head /\
+  ~immutable_root cx head /\
+  ((?st u z. assign_tuple_targets cx (BaseTarget head) (EL i vs) st = (INL u,z)) ==>
+   body_tuple_targets_full_ok_mods mods exps cx (DROP (SUC i) gs) (DROP (SUC i) vs)) /\
+  evaluate_type (get_tenv cx) (EL i dtys) = SOME (EL i dtvs) /\
+  evaluate_type (get_tenv cx) (EL i tys) = SOME (EL i tvs) /\
+  type_widens_to (get_tenv cx) (EL i tys) (EL i dtys) /\
+  assignable_type (get_tenv cx) (EL i dtys) /\ 0 < type_slot_size (EL i dtvs) /\
+  value_has_type (EL i tvs) (EL i vs) /\ value_has_type (EL i dtvs) (EL i vs) /\
+  tuple_assign_alloc_ok cenv tys gs /\
+  w2n w + type_memory_size_list tvs < dimword (:256) /\
+  compile_get_target_ptr compile_expr cenv head c = (place_result,place_cs) /\
+  compile_get_target_ptr compile_expr (gas_shadow_env T cenv) (gas_shadow_target head)
+    sh = (place_result,shadow_place_cs) /\
+  (\ce dty.
+    if is_word_type (EL i tys) then
+      if is_word_type dty then
+        compile_store_at_loc ce.ce_imm_alloca (FST place_result) (EL i elems) (FST (SND place_result))
+      else emit_void INVALID []
+    else compile_assign_value ce (FST place_result)
+      (case FST (SND place_result) of NONE => LocMemory | SOME loc => loc)
+      (EL i elems) (is_word_type dty) NONE dty (EL i tys) (type_memory_bytes ce dty)) = write_head /\
+  write_head cenv
+    (case SND (SND place_result) of SOME (ValPT ty) => ty | _ => EL i tys)
+    place_cs = ((),write_cs) /\
+  write_head (gas_shadow_env T cenv)
+    (case SND (SND place_result) of SOME (ValPT ty) => ty | _ => EL i tys)
+    shadow_place_cs = ((),shadow_write_cs) /\
+  compile_tuple_store_all cenv (DROP (SUC i) tys) (DROP (SUC i) gs)
+    (DROP (SUC i) elems) write_cs = ((),sb) /\
+  compile_tuple_store_all (gas_shadow_env T cenv) (DROP (SUC i) tys)
+    (DROP (SUC i) (MAP gas_shadow_assignment gs)) (DROP (SUC i) elems)
+    shadow_write_cs = ((),shadow_sb) /\
+  cs_extends c place_cs /\ cs_extends place_cs write_cs /\ cs_extends write_cs sb /\
+  c.cs_next_var <= place_cs.cs_next_var /\ place_cs.cs_next_var <= write_cs.cs_next_var /\
+  c.cs_next_id <= place_cs.cs_next_id /\ place_cs.cs_next_id <= write_cs.cs_next_id /\
+  fn_has_code c place_cs func /\ fn_has_code place_cs write_cs func /\
+  fn_has_code write_cs sb func /\ fn_has_code shadow_write_cs shadow_sb shadow_func /\
+  gas_shadow_state place_cs shadow_place_cs /\
+  (!tail. eval_target_place cx head
+    (src with gas_obs := gas_explicit headmarks s.vs_gas_readings ++ tail) =
+    (INL p,mid with gas_obs := tail)) /\
+  storage_trace_domain cx st0 mid.storage_trace /\ ~sp.vs_halted /\ mid.gas_obs = [] /\
+  (!H. valid_horizon cx st0 H mid.storage_trace ==>
+    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (s,G,tn) headmarks (OK sp,Gp,tp) /\
+    target_post H ctx func cenv cx src c place_cs s mid (PlaceR p) (Type (EL i dtys))
+      place_result sp /\
+    (!id path. p = MemoryPlace id path ==>
+      ?entry v. lookup_scopes id mid.scopes = SOME entry /\
+                evaluate_subscripts entry.type entry.value path = INL v) /\
+    sp.vs_current_bb = place_cs.cs_current_bb /\ sp.vs_inst_idx = LENGTH place_cs.cs_current_insts /\
+    alloca_history func sp /\ (ctx_has_dalloca ctx ==> allocas_below_fmp sp) /\
+    s.vs_alloca_next <= sp.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx mid Gp tp sp /\
+    target_ptr_ok cenv (PlaceR p) place_result Gp tp sp /\
+    ghost_kept_at lo cenv src c G tn s Gp tp /\
+    (!bw cap. d = SOME (bw,cap) ==> allocas_from (w2n bw + cap) sp)) ==>
+  (?ff q Gq tq.
+    (!tail. write_place cx p (EL i vs) (mid with gas_obs := tail) =
+      (INL (),ff with gas_obs := tail)) /\
+    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (sp,Gp,tp) [] (OK q,Gq,tq)) /\
+    tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func) (cenv,cx,env,st0,es,ee)
+      (sa,sb,shadow_sb,s0,G0,tn0) (tys,gs,elems,tvs,vs,w,t,tf)
+      (SUC i) write_cs shadow_write_cs ff q Gq tq (obs ++ gas_explicit headmarks s.vs_gas_readings)) \/
+  ((!tail. write_place cx p (EL i vs) (mid with gas_obs := tail) =
+      (INR (Error (RuntimeError "write in static context")),mid with gas_obs := tail)) /\
+    ?q Gq tq. q.vs_call_ctx.cc_static /\
+     !H. valid_horizon cx st0 H mid.storage_trace ==>
+      gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+        (sp,Gp,tp) [] (Abort ExHalt_abort (halt_state (set_returndata [] q)),Gq,tq))
+Proof
+  disch_then (mp_tac o MATCH_MP tuple_widened_place_write_kept) >>
+  disch_then DISJ_CASES_TAC
+  >- (disj1_tac >>
+      qpat_x_assum `?ff q Gq tq. _`
+        (qx_choosel_then [`ff`,`q`,`Gq`,`tq`] strip_assume_tac) >>
+      qexistsl_tac [`ff`,`q`,`Gq`,`tq`] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disj2_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem tuple_widened_nested_write_kept[local]:
   tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func)
     (cenv,cx,env,st0,es,ee) (sa,sb,shadow_sb,s0,G0,tn0)
     (tys,gs,elems,tvs,vs,w,t,tf) i c sh src s G tn obs /\
@@ -16436,7 +16572,8 @@ Theorem tuple_widened_nested_write_advance:
     tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func)
       (cenv,cx,env,st0,es,ee) (sa,sb,shadow_sb,s0,G0,tn0)
       (tys,gs,elems,tvs,vs,w,t,tf) (SUC i) write_cs shadow_write_cs ff q Gq tq
-      (obs ++ gas_explicit headmarks s.vs_gas_readings)
+      (obs ++ gas_explicit headmarks s.vs_gas_readings) /\
+    ctor_immutable_kept lo [WriteAcc (StateRef (msrc,id))] cenv cx sp tp q tq
 Proof
    disch_then (map_every assume_tac o CONJUNCTS) >>
    qpat_x_assum `_ = write_head` (SUBST_ALL_TAC o SYM) >>
@@ -16681,7 +16818,9 @@ Proof
         mem_bytes_at (w2n (w:bytes32)) (type_memory_size_list tvs) sp.vs_memory /\
       (!i. (w2n (w:bytes32)) <= i /\ i < (w2n (w:bytes32))+type_memory_size_list tvs /\ i IN tq.t_mem ==> i IN tp.t_mem) /\
       (!aid a len i. aid < place_cs.cs_next_id /\ FLOOKUP sp.vs_allocas aid = SOME (a,len) /\
-        a <= i /\ i < a+len /\ i IN tq.t_mem ==> i IN tp.t_mem)` >- suspend "computed_immutable_write" >>
+        a <= i /\ i < a+len /\ i IN tq.t_mem ==> i IN tp.t_mem) /\
+      ctor_immutable_kept lo [WriteAcc (StateRef (msrc,id))] cenv cx sp tp q tq`
+   >- suspend "computed_immutable_write" >>
    `!x. not_fresh_at c x ==> not_fresh_at write_cs x` by
      (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
       qexists_tac `c` >> simp[]) >>
@@ -16968,7 +17107,7 @@ Proof
 
 QED
 
-Resume tuple_widened_nested_write_advance[computed_immutable_write]:
+Resume tuple_widened_nested_write_kept[computed_immutable_write]:
    `ptv = EL i dtvs` by
      (qpat_assum `evaluate_type (get_tenv cx) (EL i dtys) = SOME ptv` mp_tac >>
       qpat_assum `evaluate_type (get_tenv cx) (EL i dtys) = SOME (EL i dtvs)`
@@ -17105,7 +17244,7 @@ Resume tuple_widened_nested_write_advance[computed_immutable_write]:
 
 QED
 
-Resume tuple_widened_nested_write_advance[normalized]:
+Resume tuple_widened_nested_write_kept[normalized]:
    qpat_assum `~(EL i tys = EL i dtys \/ is_bytestring_type (EL i dtys))`
      (map_every assume_tac o CONJUNCTS o REWRITE_RULE [boolTheory.DE_MORGAN_THM]) >>
    `~is_word_type (EL i tys)` by
@@ -17291,8 +17430,9 @@ Resume tuple_widened_nested_write_advance[normalized]:
         (qspec_then `byte` mp_tac) >> impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
       disch_then (SUBST1_TAC o SYM) >>
       qpat_assum `!j. w2n w <= j /\ j < w2n w + type_memory_size_list tvs /\ j IN tq.t_mem ==> _`
-        (drule_all_then ACCEPT_TAC)) >>
-   qx_genl_tac [`aid`,`a`,`cap`,`byte`] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+        (drule_all_then ACCEPT_TAC))
+   >-
+     (qx_genl_tac [`aid`,`a`,`cap`,`byte`] >> disch_then (map_every assume_tac o CONJUNCTS) >>
    `aid < norm_cs.cs_next_id` by
      (qpat_assum `ci_mono place_cs norm_cs` (mp_tac o REWRITE_RULE [ci_mono_def]) >> decide_tac) >>
    qpat_assum `!aid entry. FLOOKUP sp.vs_allocas aid = SOME entry ==> _`
@@ -17300,11 +17440,102 @@ Resume tuple_widened_nested_write_advance[normalized]:
    qpat_assum `!aid a cap i. aid < norm_cs.cs_next_id /\ _ ==> i IN tt.t_mem`
      (qspecl_then [`aid`,`a`,`cap`,`byte`] (drule_all_then assume_tac)) >>
    qpat_assum `!aid a cap i. aid < place_cs.cs_next_id /\ _ ==> i IN tp.t_mem`
-     (qspecl_then [`aid`,`a`,`cap`,`byte`] (drule_all_then ACCEPT_TAC))
+     (qspecl_then [`aid`,`a`,`cap`,`byte`] (drule_all_then ACCEPT_TAC))) >>
+(irule (SIMP_RULE (srw_ss()) []
+        (Q.INST [`as1` |-> `[]`] ctor_immutable_kept_append)) >>
+      qexistsl_tac [`norm_state`,`tt`] >> rpt conj_tac >> first_assum ACCEPT_TAC)
 
 QED
 
-Finalise tuple_widened_nested_write_advance
+Finalise tuple_widened_nested_write_kept[local]
+
+Theorem tuple_widened_nested_write_advance:
+  tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func)
+    (cenv,cx,env,st0,es,ee) (sa,sb,shadow_sb,s0,G0,tn0)
+    (tys,gs,elems,tvs,vs,w,t,tf) i c sh src s G tn obs /\
+  (contract_inv mods exps ctx cenv cx /\
+     module_body_inv mods cenv.ce_module tops cenv cx) /\ MEM func ctx.ctx_functions /\ fn_inst_ids_distinct func /\
+  (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  i < LENGTH gs /\ i < LENGTH tys /\ LENGTH gs = LENGTH dtys /\
+  LENGTH tys = LENGTH dtys /\ LENGTH tvs = LENGTH tys /\ LENGTH vs = LENGTH tvs /\
+  LENGTH elems = LENGTH tys /\ values_have_types tvs vs /\
+  (!mem. mem_agree_outside tf.t_mem t.vs_memory mem ==>
+    tuple_in_memory vs tvs (w2n w) mem) /\
+  EL i gs = BaseTarget head /\ well_typed_target env head (EL i dtys) /\
+  call_evaluation_safe cx (int_calls_target head) /\ target_indices_pre_mods mods cenv cx env head /\
+  immutable_root cx head /\ target_root head = TopLevelNameTarget (msrc,id) /\
+  FLOOKUP env.bare_globals (msrc,id) = SOME root_ty /\
+  ~cx_const_name_mods mods (msrc,id) /\ cenv.ce_is_ctor /\
+  ((?u r z. assign_tuple_targets cx (BaseTarget head) (EL i vs) u = (INL r,z)) ==>
+   body_tuple_targets_full_ok_mods mods exps cx (DROP (SUC i) gs) (DROP (SUC i) vs)) /\
+  evaluate_type (get_tenv cx) (EL i dtys) = SOME (EL i dtvs) /\
+  evaluate_type (get_tenv cx) (EL i tys) = SOME (EL i tvs) /\
+  type_widens_to (get_tenv cx) (EL i tys) (EL i dtys) /\
+  assignable_type (get_tenv cx) (EL i dtys) /\
+  value_has_type (EL i tvs) (EL i vs) /\ value_has_type (EL i dtvs) (EL i vs) /\
+  (\ce dty.
+    if is_word_type (EL i tys) then
+      if is_word_type dty then
+        compile_store_at_loc ce.ce_imm_alloca (FST place_result) (EL i elems) (FST (SND place_result))
+      else emit_void INVALID []
+    else compile_assign_value ce (FST place_result)
+      (case FST (SND place_result) of NONE => LocMemory | SOME loc => loc)
+      (EL i elems) (is_word_type dty) NONE dty (EL i tys) (type_memory_bytes ce dty)) = write_head /\
+  write_head cenv
+    (case SND (SND place_result) of SOME (ValPT ty) => ty | _ => EL i tys)
+    place_cs = ((),write_cs) /\
+  write_head (gas_shadow_env T cenv)
+    (case SND (SND place_result) of SOME (ValPT ty) => ty | _ => EL i tys)
+    shadow_place_cs = ((),shadow_write_cs) /\
+  compile_tuple_store_all cenv (DROP (SUC i) tys) (DROP (SUC i) gs)
+    (DROP (SUC i) elems) write_cs = ((),sb) /\
+  compile_tuple_store_all (gas_shadow_env T cenv) (DROP (SUC i) tys)
+    (DROP (SUC i) (MAP gas_shadow_assignment gs)) (DROP (SUC i) elems)
+    shadow_write_cs = ((),shadow_sb) /\
+  cs_extends c place_cs /\ cs_extends place_cs write_cs /\ cs_extends write_cs sb /\
+  c.cs_next_var <= place_cs.cs_next_var /\ place_cs.cs_next_var <= write_cs.cs_next_var /\
+  c.cs_next_id <= place_cs.cs_next_id /\ place_cs.cs_next_id <= write_cs.cs_next_id /\
+  fn_has_code place_cs write_cs func /\
+  fn_has_code write_cs sb func /\ fn_has_code shadow_write_cs shadow_sb shadow_func /\
+  gas_shadow_state place_cs shadow_place_cs /\
+  (!tail. eval_target_place cx head
+    (src with gas_obs := gas_explicit headmarks s.vs_gas_readings ++ tail) =
+    (p_res,mid with gas_obs := tail)) /\
+  storage_trace_domain cx st0 mid.storage_trace /\
+  (!H. valid_horizon cx st0 H mid.storage_trace ==>
+    gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (s,G,tn) headmarks (OK sp,Gp,tp)) /\
+  (!H. valid_horizon cx st0 H mid.storage_trace ==> ?path.
+    p_res = INL (ImmutablePlace msrc id path) /\
+    bodyFullTargetDefs$imm_target_post H ctx func cenv cx src c place_cs s mid
+      msrc id path (EL i dtys) place_result sp /\
+    expr_sim_inv_mods mods cenv cx env mid /\ state_well_typed mid /\
+    runtime_place_typed cx mid (ImmutablePlace msrc id path) (EL i dtvs) /\
+    runtime_place_writable cx mid (ImmutablePlace msrc id path) /\
+    sp.vs_current_bb = place_cs.cs_current_bb /\ sp.vs_inst_idx = LENGTH place_cs.cs_current_insts /\
+    alloca_history func sp /\ (ctx_has_dalloca ctx ==> allocas_below_fmp sp) /\
+    s.vs_alloca_next <= sp.vs_alloca_next /\ ~sp.vs_halted /\ mid.gas_obs = [] /\
+    ghost_inv_at (DF H) lo d cenv cx mid Gp tp sp /\
+    target_ptr_ok cenv (PlaceR (ImmutablePlace msrc id path)) place_result Gp tp sp /\
+    op_prov Gp (FST place_result) = NONE /\ ghost_kept_at lo cenv src c G tn s Gp tp) ==>
+  ?path ff q Gq tq.
+    p_res = INL (ImmutablePlace msrc id path) /\
+    (!tail. write_place cx (ImmutablePlace msrc id path) (EL i vs) (mid with gas_obs := tail) =
+      (INL (),ff with gas_obs := tail)) /\
+    ff.storage_trace = mid.storage_trace /\
+    (!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (sp,Gp,tp) [] (OK q,Gq,tq)) /\
+    tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func)
+      (cenv,cx,env,st0,es,ee) (sa,sb,shadow_sb,s0,G0,tn0)
+      (tys,gs,elems,tvs,vs,w,t,tf) (SUC i) write_cs shadow_write_cs ff q Gq tq
+      (obs ++ gas_explicit headmarks s.vs_gas_readings)
+Proof
+  disch_then (mp_tac o MATCH_MP tuple_widened_nested_write_kept) >>
+  disch_then (qx_choosel_then [`path`,`ff`,`q`,`Gq`,`tq`] strip_assume_tac) >>
+  qexistsl_tac [`path`,`ff`,`q`,`Gq`,`tq`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 
 Resume tuple_assign_widened_with_immutable_paths[rhs]:
   qunabbrev_tac `rhsQ` >> RULE_ASSUM_TAC BETA_RULE >>
@@ -17347,7 +17578,11 @@ Resume tuple_assign_widened_with_immutable_paths[rhs]:
     (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> gas_origin_ptr_path _ _ _ _`
        (drule_then assume_tac) >>
      drule_all_then ACCEPT_TAC tuple_rhs_endpoint_open) >>
-  drule_all tuple_widened_load_entry_zero >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 v tn'` by
+    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> ((?x. _) /\ _) /\ _`
+       (drule_then (strip_assume_tac o SIMP_RULE (srw_ss()) [])) >>
+     first_assum ACCEPT_TAC) >>
+  drule_all tuple_widened_load_entry_kept >>
   disch_then (qx_choosel_then [`tys`,`dtys`,`tvs`,`vs`,`elems`,`ss`,`shadow_ss`,`w`,`t`,`Gf`,`tf`]
     (map_every assume_tac o CONJUNCTS)) >>
   `body_const_cells_agree mods cx env ee` by
@@ -17363,11 +17598,60 @@ Resume tuple_assign_widened_with_immutable_paths[rhs]:
   irule gasOutcomeFullZeroPrefixModsTheory.gas_outcome_full_mods_zero_prefix >>
   qexistsl [`Gf`,`t`,`tf`] >>
   conj_tac >- (gen_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  qmatch_goalsub_abbrev_tac `gas_outcome_full_mods cfg _ _ _ _ _ stmtQ fullR` >>
+  qunabbrev_tac `cfg` >>
+  irule gasOutcomeFullSourceExitModsTheory.gas_outcome_full_mods_post_source_exit >>
+  qexistsl_tac [`stmtQ`,`\H res ee gt r.
+    (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
+    halt_exit H cx ee res r /\
+    (ctx_has_dalloca ctx ==>
+      !z. (r = Halt z \/ ?ir. r = IntRet ir z) ==> allocas_below_fmp z)`] >>
+  BETA_TAC >> rpt conj_tac
+  >- simp[]
+  >- (simp[NoAsms,Abbr `fullR`] >> rpt gen_tac >>
+     disch_then (map_every strip_assume_tac o CONJUNCTS) >>
+     conj_tac >-
+       (rpt gen_tac >> disch_then SUBST_ALL_TAC >>
+        qpat_assum `!tail. stmt_exit_ptr _ _ _ _ _` (qspec_then `[]` mp_tac) >>
+        simp[NoAsms,stmt_exit_ptr_def] >> strip_tac
+        >- (qpat_assum `expr_exit res (IntRet _ _)` mp_tac >>
+            POP_ASSUM_LIST kall_tac >> Cases_on `res` >> simp[expr_exit_def] >>
+            rename1 `expr_exit (INR exc) _ ==> _` >>
+            Cases_on `exc` >> simp[expr_exit_def] >>
+            rename1 `expr_exit (INR (Error err)) _ ==> _` >>
+            Cases_on `err` >> simp[expr_exit_def]) >>
+        rename1 `res = INR (ReturnException rv)` >>
+        `assign_tuple_targets cx (TupleTarget gs) (ArrayV (TupleV vs)) st =
+           (INR (ReturnException rv),st')` by
+          (qpat_assum `assign_tuple_target_list _ _ _ _ = _` mp_tac >>
+           qpat_assum `res = INR (ReturnException _)` (fn eq =>
+             simp[NoAsms,Once evaluate_def,eq])) >>
+        drule vyperExprNoControlTheory.assign_tuple_targets_no_control >>
+        simp[vyperExprNoControlTheory.no_control_exc_def]) >>
+     first_assum ACCEPT_TAC) >>
+  suspend "store_loop"
+QED
+
+Resume tuple_assign_widened_with_immutable_paths[store_loop]:
   qmatch_goalsub_abbrev_tac `gas_outcome_full_mods cfg _ _ _ _ _ stmtQ stmtR` >>
+  qabbrev_tac `accs = stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]` >>
+  `ctor_immutable_kept lo accs cenv cx s0 tn0 t tf` by
+    (irule (SIMP_RULE (srw_ss()) [] (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
+     qexistsl_tac [`v`,`tn'`] >> reverse conj_tac >- first_assum ACCEPT_TAC >>
+     irule ctor_immutable_kept_accesses_mono >>
+     qexists_tac `expr_accesses cenv.ce_modules e` >>
+     conj_tac
+     >- (qunabbrev_tac `accs` >> POP_ASSUM_LIST kall_tac >>
+         simp[stmts_accesses_def,vyperSubscriptOverlapTheory.expr_accesses_def,
+           vyperSubscriptOverlapTheory.reached_functions_def,
+           vyperSubscriptOverlapTheory.accesses_stmt_def,vyperTypeCallGraphTheory.int_calls_stmt_def,
+           MEM_FLAT,MEM_MAP] >> metis_tac[]) >>
+     first_assum ACCEPT_TAC) >>
   `!k i c sh src s G tn obs. i+k = LENGTH gs /\
      tupleWidenedStoreEntry$tuple_widened_store_entry exps (DF,lo,d,ctx,func,shadow_func)
        (cenv,cx,env,st0,es,ee) (sa,sb,shadow_sb,s0,G0,tn0)
-       (tys,gs,elems,tvs,vs,w,t,tf) i c sh src s G tn obs ==>
+       (tys,gs,elems,tvs,vs,w,t,tf) i c sh src s G tn obs /\
+     ctor_immutable_kept lo accs cenv cx s0 tn0 s tn ==>
      gas_outcome_full_mods cfg cenv.ce_modules cx st0
        (assign_tuple_target_list cx (DROP i gs) (DROP i vs)) (src,s,G,tn) stmtQ stmtR` suffices_by
     (disch_then (qspecl_then [`LENGTH gs`,`0`,`ss`,`shadow_ss`,`ee`,`t`,`Gf`,`tf`,`[]`] mp_tac) >> simp[]) >>
@@ -17507,7 +17791,7 @@ Resume tuple_assign_widened_with_immutable_paths[immutable_head]:
        (qspec_then `(msrc,id)` mp_tac) >>
      simp[vyperSubscriptOverlapTheory.accesses_stmt_def,
           vyperSubscriptOverlapTheory.accesses_atarget_def]) >>
-  drule_all tuple_immutable_head_target >> disch_then (qspec_then `PG` assume_tac) >>
+  drule_all tuple_immutable_head_target_kept >> disch_then (qspec_then `PG` assume_tac) >>
   simp_tac bool_ss [Abbr `stmtR`] >>
   irule tupleWidenedStoreBindTheory.tuple_target_write_bind_mods >>
   qpat_assum `gas_outcome_full_mods _ _ _ _ (eval_target_place cx head) _ _ _`
@@ -17534,9 +17818,10 @@ Resume tuple_assign_widened_with_immutable_paths[immutable_head]:
     op_prov Gp (FST place_result) = NONE /\ ghost_kept_at lo cenv src c G tn s Gp tp` by
     (qx_gen_tac `H` >> disch_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> ((?path. _) /\ _)`
-       (drule_then (map_every assume_tac o CONJUNCTS)) >> first_assum ACCEPT_TAC) >>
+       (drule_then (qx_choose_then `path` (map_every assume_tac o CONJUNCTS) o cj 1)) >>
+     qexists_tac `path` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_assum `tupleWidenedStoreEntry$tuple_widened_store_entry _ _ _ _ _ i c sh src s G tn obs`
-    (mp_then (Pos hd) mp_tac tuple_widened_nested_write_advance) >>
+    (mp_then (Pos hd) mp_tac tuple_widened_nested_write_kept) >>
   disch_then (mp_tac o SPEC_ALL) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`path`,`ff`,`q`,`Gq`,`tq`] (map_every assume_tac o CONJUNCTS)) >>
@@ -17544,6 +17829,11 @@ Resume tuple_assign_widened_with_immutable_paths[immutable_head]:
   `~sp.vs_halted` by
     (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> (?path. _) /\ _`
       (drule_then (ACCEPT_TAC o CONJUNCT1 o CONJUNCT2))) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr head))
+     cenv cx s tn sp tp` by
+    (qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> ((?path. _) /\ _)`
+       (drule_then (qx_choose_then `target_path` strip_assume_tac o cj 1)) >>
+     first_assum ACCEPT_TAC) >>
   suspend "immutable_write_success"
 QED
 
@@ -17574,7 +17864,7 @@ Resume tuple_assign_widened_with_immutable_paths[regular_head]:
          (mp_tac o cj 2 o REWRITE_RULE [stmt_exprs_ok_def]) >>
        simp[NoAsms,source,allocLimitsTheory.alloc_limits_stmt_def])) >>
   qpat_assum `tupleWidenedStoreEntry$tuple_widened_store_entry _ _ _ _ _ i c sh src s G tn obs`
-    (mp_then (Pos hd) mp_tac tuple_widened_place_write_advance) >>
+    (mp_then (Pos hd) mp_tac tuple_widened_place_write_kept) >>
   disch_then (mp_tac o SPEC_ALL) >>
   (impl_tac >-
     (asm_simp_tac bool_ss [] >>
@@ -17596,6 +17886,31 @@ val finish_widened_tuple_write =
     (qpat_assum `tupleWidenedStoreEntry$tuple_widened_store_entry _ _ _ _ _ (SUC i) _ _ ff q _ _ _`
        (strip_assume_tac o REWRITE_RULE [tupleWidenedStoreEntryTheory.tuple_widened_store_entry_def]) >>
      first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo accs cenv cx s0 tn0 q tq` by
+    (`MEM (BaseTarget head) gs` by
+       (qpat_assum `EL i gs = BaseTarget head` (SUBST1_TAC o SYM) >>
+        simp[EL_MEM]) >>
+     `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (target_to_expr head) ++
+          accesses_target head) cenv cx s tn q tq` by
+       (irule ctor_immutable_kept_append >> qexistsl_tac [`sp`,`tp`] >>
+        conj_tac >- first_assum ACCEPT_TAC >>
+        irule ctor_immutable_kept_accesses_mono >>
+        qpat_assum `ctor_immutable_kept lo _ cenv cx sp tp q tq` (irule_at Any) >>
+        simp[vyperSubscriptOverlapTheory.var_access_11,vyperSubscriptOverlapTheory.var_ref_11] >>
+        qpat_assum `target_root head = TopLevelNameTarget (msrc,id)` mp_tac >>
+        POP_ASSUM_LIST kall_tac >> qid_spec_tac `head` >>
+        ho_match_mp_tac targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
+        rw[target_root_def,vyperSubscriptOverlapTheory.accesses_expr_def]) >>
+     irule ctor_immutable_kept_accesses_mono >>
+     qexists_tac `accs ++
+       (expr_accesses cenv.ce_modules (target_to_expr head) ++ accesses_target head)` >>
+     conj_tac
+     >- (rpt gen_tac >> PURE_ONCE_REWRITE_TAC [MEM_APPEND] >>
+         disch_then DISJ_CASES_TAC >- first_assum ACCEPT_TAC >>
+         simp[NoAsms,Abbr `accs`] >> irule tuple_target_write_access >>
+         qexists_tac `head` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     irule ctor_immutable_kept_append >> qexistsl_tac [`s`,`tn`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   irule tupleWidenedStoreBindTheory.tuple_silent_store_bind_mods >>
   simp[vyperStorageTraceTheory.storage_trace_frame_write_place,
        cj 10 vyperStorageTraceTheory.evaluate_storage_trace_frame] >>
@@ -17604,7 +17919,7 @@ val finish_widened_tuple_write =
   qpat_assum `!j c sh src s G tn obs. j + k = LENGTH gs /\ _ ==> _`
     (qspecl_then [`SUC i`,`write_cs`,`shadow_write_cs`,`ff`,`q`,`Gq`,`tq`,
       `obs ++ gas_explicit headmarks s.vs_gas_readings`] mp_tac) >>
-  (impl_tac >- (conj_tac >- decide_tac >> first_assum ACCEPT_TAC)) >>
+  (impl_tac >- (conj_tac >- decide_tac >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then ACCEPT_TAC) g
 
 Resume tuple_assign_widened_with_immutable_paths[immutable_write_success]:
@@ -17667,7 +17982,7 @@ Theorem body_assign_tuple_widened_full:
      ~well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e)) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
@@ -17712,7 +18027,7 @@ Theorem body_assign_tuple_nested_immutable_conditional[local]:
                     ~(?nsid. t = TopLevelNameTarget nsid)) gs ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
@@ -17772,7 +18087,7 @@ Theorem body_assign_tuple_nested_immutable_full:
                     ~(?nsid. t = TopLevelNameTarget nsid)) gs ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assign (TupleTarget gs) e]) (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof

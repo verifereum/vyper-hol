@@ -437,6 +437,26 @@ Resume calldata_slice_vv_sim_full[success]:
      qpat_assum `stmt_state_rel H ctx func cenv cx es s0` (irule_at Any) >>
      qpat_assum `wb_frame cenv es mid sa s0 t` (irule_at Any) >>
      simp[]) >>
+  `ctor_immutable_kept lo [] cenv cx t tn1 z tm` by
+    (simp[ctor_immutable_kept_def] >> rpt strip_tac >>
+     qpat_assum `mem_bytes_at 0 lo z.vs_memory = _`
+       (mp_tac o CONJUNCT1 o
+         MATCH_MP valueEncodingProofsTheory.mem_bytes_at_agree_window o SYM) >>
+     simp[] >> disch_then irule >> first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo
+    (expr_accesses cenv.ce_modules
+      (Builtin (BaseT (BytesT (Dynamic m))) (CalldataSlice n) [e]))
+    cenv cx s0 tn0 z tm` by
+    (simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+          vyperSubscriptOverlapTheory.accesses_expr_def,
+          vyperSubscriptOverlapTheory.risky_builtin_def,
+          vyperSubscriptOverlapTheory.reached_functions_def,
+          vyperTypeCallGraphTheory.int_calls_expr_def] >>
+     qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) _ _ _ _ _ _`
+       (fn th => qpat_assum `ctor_immutable_kept lo [] _ _ _ _ _ _`
+         (mp_tac o MATCH_MP ctor_immutable_kept_append o CONJ th)) >>
+     simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+          vyperSubscriptOverlapTheory.reached_functions_def]) >>
   fs[expr_type_def,post_value_type_def,lowered_value_type_def,mk_ptr_def,
      vv_location_def,is_bytestring_type_def] >>
   drule_then ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp
@@ -495,7 +515,7 @@ Proof
   `evaluate_type (get_tenv cx) (post_value_type cenv slice) =
        SOME (BaseTV (BytesT (Dynamic m)))` by simp[] >>
   rewrite_tac[expr_sim_full_def] >> rpt gen_tac >> strip_tac >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`) expr_sim_full_of_vv_with_buffer >>
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`) expr_sim_full_of_vv_with_unwrap_owner >>
   disch_then (qspec_then `BaseTV (BytesT (Dynamic m))`
     (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac)) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>

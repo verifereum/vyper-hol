@@ -81,7 +81,8 @@ Theorem raw_log_dynamic_data_full:
       ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) v (Lit 0w) G tn t /\
       (~is_word_type (post_value_type cenv (Call ann RawLog es_call dflt)) ==>
         ptr_buf_ok cenv (Call ann RawLog es_call dflt) (Lit 0w) G t) /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx s0 tn0 t tn)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r)
 Proof
   strip_tac >>
@@ -249,9 +250,10 @@ Resume raw_log_dynamic_data_full[normal]:
     ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) NoneV (Lit 0w) G2 tn2 u /\
     (~is_word_type (post_value_type cenv (Call ann RawLog es_call dflt)) ==>
       ptr_buf_ok cenv (Call ann RawLog es_call dflt) (Lit 0w) G2 u) /\
-    ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2` by
+    ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2 /\
+    ctor_immutable_kept lo (expr_accesses cenv.ce_modules data) cenv cx s0 tn0 u tn2` by
     (irule raw_log_dynamic_tail_full >> simp[] >>
-     qexistsl_tac [`cap`, `data`, `data_op`, `len_op`, `ops`, `ptr_op`, `s1`, `s2`, `sm`] >>
+     qexistsl_tac [`data_op`, `len_op`, `ops`, `ptr_op`, `s1`, `s2`, `sm`] >>
      fs[EVERY_DEF, compileEnvTheory.is_word_type_def] >>
      gen_tac >> strip_tac >>
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> eval_operands _ _ = _ /\ _`

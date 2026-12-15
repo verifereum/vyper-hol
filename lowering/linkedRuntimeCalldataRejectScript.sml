@@ -2038,8 +2038,6 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
              [simp[NoAsms, Abbr `env`, artifact_env_def] >> NO_TAC,
               qpat_assum `es.outcomes = SOME []`
                 (fn eq => simp[NoAsms, eq, outcomes_accounts_typed_def] >> NO_TAC),
-              qpat_assum `es.scopes = [FEMPTY]`
-                (fn eq => simp[NoAsms, eq, popped_keys_indexed_def] >> NO_TAC),
               rpt gen_tac >> strip_tac >> conj_tac >> first_assum (drule_then ACCEPT_TAC)]) >>
         `gas_origin_ptr_path (ARB,0,EMPTY,unit.cu_context,fn,[])
            (start,FEMPTY,entry_taint) [] (OK u,Gu,tu)` by

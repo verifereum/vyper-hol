@@ -24,7 +24,7 @@ Theorem assign_tuple_target_local:
       find_containing_scope id es.scopes = SOME (pre, env, entry, rest) /\
       res = INL () /\
       es' = es with scopes :=
-              pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) ::
+              pre ++ (env |+ (id, entry with value := v)) ::
               rest
 Proof
   rpt gen_tac >>
@@ -52,7 +52,7 @@ Theorem lookup_scopes_write_local_type:
   !id sc pre env entry rest v n e'.
     find_containing_scope id sc = SOME (pre, env, entry, rest) /\
     lookup_scopes n
-      (pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) =
+      (pre ++ (env |+ (id, entry with value := v)) :: rest) =
       SOME e' ==>
     ?e. lookup_scopes n sc = SOME e /\ e.type = e'.type
 Proof
@@ -61,7 +61,7 @@ Proof
   drule find_containing_scope_structure >> strip_tac >>
   Cases_on `n = id`
   >- (drule find_containing_scope_pre_none >> strip_tac >>
-      drule_then (qspecl_then [`env`, `entry with <|value := v; popped := []|>`,
+      drule_then (qspecl_then [`env`, `entry with value := v`,
                                `rest`] mp_tac) lookup_scopes_update >>
       strip_tac >> gvs[] >> qexists_tac `entry` >>
       REWRITE_TAC [GSYM APPEND_ASSOC, APPEND] >> ASM_REWRITE_TAC []) >>
@@ -156,7 +156,7 @@ Theorem assign_tuple_target_list_local_cons:
     ?pre env entry rest es1.
       find_containing_scope id es.scopes = SOME (pre, env, entry, rest) /\
       es1 = es with scopes :=
-        pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest /\
+        pre ++ (env |+ (id, entry with value := v)) :: rest /\
       assign_tuple_target_list cx (MAP (BaseTarget o NameTarget) ids) vs es1 =
         (INL (), es')
 Proof

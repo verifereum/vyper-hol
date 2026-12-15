@@ -1116,7 +1116,7 @@ Theorem constructor_return_none_frag_full:
          constructor_return_q H func cenv cx
            (LENGTH runtime_bc) (imm_len tops) nr nkey v ee r)
       body_cenv
-      (stmt_env body_cenv lctx NoneT (Return NONE))
+      (bodyPtrDefs$stmts_accesses body_cenv.ce_modules [Return NONE]) (stmt_env body_cenv lctx NoneT (Return NONE))
       (stmt_env (gas_shadow_env T body_cenv) lctx NoneT (Return NONE))
       (eval_stmt cx (Return NONE)) es
 Proof

@@ -646,7 +646,12 @@ Theorem immutable_holds_memory:
 Proof
   rpt strip_tac >>
   qpat_x_assum `immutable_holds _ _ _ _ _ _ _` mp_tac >>
+  `(case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op uu) =
+    SOME 0w` by
+    (drule stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+     Cases_on `cenv.ce_imm_alloca` >> simp[immutable_base_zero_def]) >>
   simp[immutable_holds_def, read_result_def, return_def] >> strip_tac >>
+  fs[wordsTheory.WORD_ADD_0] >>
   `immutables_rel cenv cx.txn.target src cenv.ce_is_ctor es uu` by
     (drule stateRelProjTheory.stmt_state_rel_state_rel >>
      simp[state_rel_def] >> metis_tac[optionTheory.IS_SOME_EXISTS]) >>
@@ -656,7 +661,10 @@ Proof
   fs[sub_layout_def] >>
   `k + off < dimword (:256)` by decide_tac >>
   simp[] >>
-  `k + off = off + k` by decide_tac >> metis_tac[]
+  `k + off = off + k` by decide_tac >>
+  pop_assum SUBST1_TAC >>
+  qpat_assum `!b mem. val_in_memory itv iv b mem ==> _`
+    (qspecl_then [`off`, `uu.vs_memory`] mp_tac) >> simp[]
 QED
 
 Theorem immutable_holds_alloca_disjoint:
@@ -1457,7 +1465,9 @@ Proof
   drule_all alloc_buffer_source_frag_labels >>
   disch_then (qspec_then `R` strip_assume_tac) >>
   `immutable_holds cenv cx t (Value v) a es' u` by
-    metis_tac[immutable_holds_memory_cong] >>
+    (imp_res_tac stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+     fs[immutable_base_zero_def] >>
+     metis_tac[immutable_holds_memory_cong]) >>
   `copy_old_operand mid p.ptr_operand /\ copy_old_operand mid buf.buf_operand` by
     (rw[copy_old_operand_def] >> gvs[] >>
      metis_tac[freshWritesTheory.not_fresh_at_mono]) >>

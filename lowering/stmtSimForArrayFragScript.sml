@@ -711,10 +711,10 @@ Theorem array_code_loop_counted[local]:
     stmt_frag ctx func cx (InLoop exit incr) RetQ bc
       (stmts_env bc (InLoop exit incr) ty stmts) (eval_stmts cx stmts)
       (ei with scopes := (FEMPTY |+ (id,
-        <|assignable := F; type := tv; value := EL k vs; popped := []|>)) :: ei.scopes)) /\
+        <|assignable := F; type := tv; value := EL k vs|>)) :: ei.scopes)) /\
   (!ei k gs r es2. P ei /\ lookup_scopes id ei.scopes = NONE /\ k < LENGTH vs /\
     eval_stmts cx stmts (ei with <|scopes := (FEMPTY |+ (id,
-      <|assignable := F; type := tv; value := EL k vs; popped := []|>)) :: ei.scopes;
+      <|assignable := F; type := tv; value := EL k vs|>)) :: ei.scopes;
       gas_obs := gs|>) = (r,es2) ==>
     (!ex inc. stmt_res_ok (InLoop ex inc) r) /\
     ?sc rest. es2.scopes = sc :: rest /\
@@ -752,11 +752,11 @@ Proof
     stmt_frag ctx func cx (InLoop exit incr) RetQ bc
       (stmts_env bc (InLoop exit incr) ty stmts) (eval_stmts cx stmts)
       (ei with <|scopes := (FEMPTY |+ (id,
-        <|assignable := F; type := tv; value := EL j vs; popped := []|>)) :: ei.scopes;
+        <|assignable := F; type := tv; value := EL j vs|>)) :: ei.scopes;
         gas_obs := []|>) /\
     (!gs r es2. eval_stmts cx stmts
       (ei with <|scopes := (FEMPTY |+ (id,
-        <|assignable := F; type := tv; value := EL j vs; popped := []|>)) :: ei.scopes;
+        <|assignable := F; type := tv; value := EL j vs|>)) :: ei.scopes;
         gas_obs := gs|>) = (r,es2) ==>
       stmt_res_ok (InLoop exit incr) r /\
       ?sc rest. es2.scopes = sc :: rest /\
@@ -905,12 +905,12 @@ Theorem compile_for_array_frag_zero[local]:
     stmt_frag ctx func cx (InLoop ex inc) RetQ bc
       (stmts_env bc (InLoop ex inc) ty stmts) (eval_stmts cx stmts)
       (ei with scopes :=
-        (FEMPTY |+ (id, <|assignable := F; type := tv; value := EL k vs; popped := []|>))
+        (FEMPTY |+ (id, <|assignable := F; type := tv; value := EL k vs|>))
           :: ei.scopes)) /\
   (!ei k gs r es2.
     P ei /\ lookup_scopes id ei.scopes = NONE /\ k < LENGTH vs /\
     eval_stmts cx stmts (ei with <| scopes :=
-      (FEMPTY |+ (id, <|assignable := F; type := tv; value := EL k vs; popped := []|>))
+      (FEMPTY |+ (id, <|assignable := F; type := tv; value := EL k vs|>))
         :: ei.scopes; gas_obs := gs |>) = (r,es2) ==>
     (!ex inc. stmt_res_ok (InLoop ex inc) r) /\
     ?sc rest. es2.scopes = sc :: rest /\
@@ -959,7 +959,7 @@ Proof
     stmt_frag ctx func cx (InLoop exit incr) RetQ bc
       (stmts_env bc (InLoop exit incr) ty stmts) (eval_stmts cx stmts)
       (ei with scopes := (FEMPTY |+ (id,
-        <|assignable := F; type := tv; value := EL k vs; popped := []|>)) :: ei.scopes)` by
+        <|assignable := F; type := tv; value := EL k vs|>)) :: ei.scopes)` by
     (rpt strip_tac >> qpat_assum `!st0 bc sd ex inc ei k. _` drule_all >> simp[]) >>
   `!l. Var arr_ptr <> Label l` by simp[] >>
   `!(H:(bool # bytes32 # type_value) list # num list) ei t. P ei /\ stmt_state_rel H ctx func cenv cx ei t ==>
@@ -1006,12 +1006,12 @@ Theorem compile_for_array_frag:
     stmt_frag ctx func cx (InLoop ex inc) RetQ bc
       (stmts_env bc (InLoop ex inc) ty stmts) (eval_stmts cx stmts)
       (ei with scopes :=
-        (FEMPTY |+ (id, <|assignable := F; type := tv; value := EL k vs; popped := []|>))
+        (FEMPTY |+ (id, <|assignable := F; type := tv; value := EL k vs|>))
           :: ei.scopes)) /\
   (!ei k gs r es2.
     P ei /\ lookup_scopes id ei.scopes = NONE /\ k < LENGTH vs /\
     eval_stmts cx stmts (ei with <| scopes :=
-      (FEMPTY |+ (id, <|assignable := F; type := tv; value := EL k vs; popped := []|>))
+      (FEMPTY |+ (id, <|assignable := F; type := tv; value := EL k vs|>))
         :: ei.scopes; gas_obs := gs |>) = (r,es2) ==>
     (!ex inc. stmt_res_ok (InLoop ex inc) r) /\
     ?sc rest. es2.scopes = sc :: rest /\

@@ -139,5 +139,5 @@ Proof
      simp[]) >>
   gvs[ptr_val_ok_def, ptr_mem_ok_def, ptr_buf_ok_def, ptr_covers_def,
       lowered_value_type_def, vyperASTTheory.expr_type_def, eval_operand_def] >>
-  decide_tac
+  simp[ctor_immutable_kept_def] >> decide_tac
 QED

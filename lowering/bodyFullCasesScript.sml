@@ -47,6 +47,9 @@ Libs
 
 val _ = Parse.hide "body";
 
+fun use_compile_env_accesses () =
+  drule_then (rewrite_tac o single o SYM) contract_inv_cenv_modules;
+
 (* Join the four joint expression leaves. *)
 Theorem body_expr_full_ok_leaf:
   !cx e.
@@ -75,6 +78,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   pop_assum SUBST_ALL_TAC >>
+  use_compile_env_accesses () >>
   irule annassign_frag_full_main >>
   rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -110,6 +114,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   pop_assum SUBST_ALL_TAC >>
+  use_compile_env_accesses () >>
   irule assert_reason_frag_full_main >>
   rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -131,6 +136,7 @@ Proof
   rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
               bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
   rpt gen_tac >> strip_tac >>
+  use_compile_env_accesses () >>
   irule assign_base_frag_full_main >>
   rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -149,6 +155,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   pop_assum SUBST_ALL_TAC >>
+  use_compile_env_accesses () >>
   irule assign_tuple_frag_full_main >>
   rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -169,6 +176,7 @@ Proof
   rewrite_tac[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
               bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
   rpt gen_tac >> strip_tac >>
+  use_compile_env_accesses () >>
   irule augassign_frag_full_main >>
   rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -507,6 +515,23 @@ QED
 (* The joint twin of body_expr_stmt_case_ptr_at (bodyPtrCtrlCases): bodyFullCtrlCases. *)
 
 (* Compose the counted request with its return and ABI decoder outcomes. *)
+Theorem extcall_argument_accesses[local]:
+  MEM acc (FLAT (MAP (expr_accesses mods) args)) ==>
+  MEM acc (expr_accesses mods (Call ann (ExtCall stat skip sig opts) args dflt))
+Proof
+  `accesses_exprs args = FLAT (MAP accesses_expr args)` by
+    (Induct_on `args` >> simp[vyperSubscriptOverlapTheory.accesses_expr_def]) >>
+  simp[MEM_FLAT,MEM_MAP,PULL_EXISTS] >> qx_gen_tac `e` >> strip_tac >>
+  qpat_x_assum `MEM acc (expr_accesses mods e)` mp_tac >>
+  simp[NoAsms,vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def,
+       vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP] >>
+  qpat_assum `accesses_exprs args = _` (rewrite_tac o single) >>
+  simp[MEM_nub,MEM_FLAT,MEM_MAP,PULL_EXISTS,MEM_APPEND] >> metis_tac[]
+QED
+
 Theorem body_extcall_case_full:
   !cx v14 is_static skip_check sig opts es v15.
     (!s'' target t nargs s'3' results t'.
@@ -538,7 +563,7 @@ Proof
   irule (BETA_RULE (Q.SPEC
     `\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r`
     (Q.GEN `R` bodyFullBopInLiteralExitTheory.gas_outcome_full_mods_halt_room))) >>
-  ho_match_mp_tac (GEN_ALL extcall_request_full) >>
+  ho_match_mp_tac (GEN_ALL extcall_request_full_kept) >>
   qexistsl_tac [`vv`, `ty`, `tops`, `shadow_sb`, `shadow_sa`, `shadow_func`,
                 `sb`, `sa`, `mods`, `exps`, `env`, `d`] >>
   conj_tac >- simp[] >>
@@ -547,13 +572,16 @@ Proof
   conj_tac >- (rpt strip_tac >> gvs[arithmeticTheory.ADD_COMM] >> metis_tac[]) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  mp_tac extcall_return_full >>
+  mp_tac extcall_return_full_lo_frame >>
   (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_valid_allocated_joint)) >>
   (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC abi_malformed_allocated_joint)) >>
   disch_then (fn th =>
-    mp_tac extcall_ready_return_outcome >>
+    mp_tac extcall_ready_return_outcome_kept >>
     (impl_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC (SPEC_ALL th)))) >>
-  disch_then ho_match_mp_tac >>
+  disch_then (fn th =>
+    irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+    irule_at Any th) >>
+  BETA_TAC >>
   `TAKE (LENGTH sig1) (vs ++ kws) = vs` by
     (qpat_assum `LENGTH vs = LENGTH sig1` (SUBST1_TAC o SYM) >>
      simp[TAKE_APPEND1,TAKE_LENGTH_ID]) >>
@@ -561,9 +589,20 @@ Proof
     (qpat_assum `LENGTH vs = LENGTH sig1` (SUBST1_TAC o SYM) >>
      simp[DROP_APPEND]) >>
   simp[LENGTH_APPEND] >>
-  qexistsl_tac [`env`, `sp`, `sr`, `u`, `result`, `addr`, `value`, `gas`,
-                `buf`, `off`, `len`, `hasdef`, `def`, `dt`] >>
-  gvs[]
+  qexistsl_tac [`value`, `u`, `tn0`, `sr`, `sp`, `sb`, `sa`, `s0`,
+                `result`, `off`, `len`, `hasdef`, `gas`, `es'`, `env`,
+                `v15`, `dt`, `def`, `d`, `buf`, `es`, `v14`, `addr`, `G0`] >>
+  gvs[] >> reverse conj_tac
+  >- (Cases_on `sig2 = NoneT` >>
+      simp[contextTheory.vv_location_def,contextTheory.mk_ptr_def] >>
+      rpt gen_tac >> strip_tac >>
+      rename1 `res = INL tv` >> qexists_tac `tv` >> simp[] >>
+      rpt strip_tac >> disj1_tac >>
+      qpat_assum `!v'. _ ==> vv_own _ _ _ _ _ _ _ _ _`
+        (irule o SPEC_ALL) >> simp[]) >>
+  irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >>
+  qexists_tac `FLAT (MAP (expr_accesses cenv.ce_modules) es)` >>
+  simp[extcall_argument_accesses]
 QED
 
 (* The joint twin of body_for_case_ptr_at (bodyPtrCtrlCases),
@@ -591,6 +630,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `module_body_inv mods cenv.ce_module tops cenv cx` by
     fs[bodyInvSplitTheory.module_body_inv_def] >>
+  use_compile_env_accesses () >>
   irule compile_for_frag_full >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -709,6 +749,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   pop_assum SUBST_ALL_TAC >>
+  use_compile_env_accesses () >>
   irule log_frag_full_main >>
   rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -718,8 +759,9 @@ Theorem body_pass_case_full:
   !cx. body_stmt_full_ok_mods mods exps cx Pass
 Proof
   simp[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
-       bodyFullPostsModsTheory.stmt_frag_full_mods_widened,
-       gas_shadow_stmt_def, compile_pass_frag_full]
+       bodyFullPostsModsTheory.stmt_frag_full_mods_widened,gas_shadow_stmt_def] >>
+  rpt gen_tac >> strip_tac >> use_compile_env_accesses () >>
+  MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss()) [gas_shadow_stmt_def] compile_pass_frag_full)
 QED
 
 (* The joint twin of body_raise_bare_case_ptr_at (bodyPtrExitCases): bodyFullCtrlCases. *)
@@ -735,6 +777,7 @@ Proof
   rpt gen_tac >> strip_tac >>
   `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
   pop_assum SUBST_ALL_TAC >>
+  use_compile_env_accesses () >>
   irule raise_reason_frag_full_main >>
   rpt (CHANGED_TAC (first_assum (irule_at Any))) >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -791,14 +834,13 @@ Proof
      simp[vyperTypeExprSoundnessTheory.value_runtime_typed_def, vyperASTTheory.expr_type_def]) >>
   rewrite_tac[bodyFullPostsModsTheory.expr_sim_full_mods_widened, expr_sim_full_def] >>
   rpt strip_tac >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`) bodyFullOfVVTheory.expr_sim_full_of_vv_with_buffer >>
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`) bodyFullOfVVTheory.expr_sim_full_of_vv_with_unwrap_owner >>
   disch_then (qspec_then `rty`
     (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac)) >>
   (impl_tac >-
-    (conj_tac
-     >- (simp[loweringPostsTheory.post_value_type_def, vyperASTTheory.expr_type_def] >>
-         first_assum ACCEPT_TAC) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+    (rpt conj_tac >>
+     pure_rewrite_tac[loweringPostsTheory.post_value_type_def, vyperASTTheory.expr_type_def] >>
+     first_assum ACCEPT_TAC)) >> strip_tac >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
   goal_assum (drule_at Any) >> simp[] >>
   rpt strip_tac >> qexists_tac `v` >> simp[]
@@ -846,6 +888,7 @@ Proof
   `expr_body_pre_mods mods cenv cx env e es` by
     (irule return_some_expr_pre_main >>
      rpt (CHANGED_TAC (first_assum (irule_at Any))) >> first_assum ACCEPT_TAC) >>
+  use_compile_env_accesses () >>
   qpat_x_assum `frame_ret_ok_full_mods _ _ _ _ _ _`
     (qspecl_then [`cenv`,`env`,`lctx`,`SOME e`,`es`] mp_tac o
      REWRITE_RULE [bodyFullPostsModsTheory.frame_ret_ok_full_mods_def]) >>
@@ -864,6 +907,7 @@ Theorem body_return_none_case_full:
 Proof
   rw[bodyFullPredsModsTheory.body_stmt_full_ok_mods_def,
      bodyFullPostsModsTheory.frame_ret_ok_full_mods_def, gas_shadow_stmt_def] >>
+  use_compile_env_accesses () >>
   first_x_assum (qspecl_then [`cenv`, `env`, `lctx`, `NONE`, `es`] mp_tac) >>
   simp[same_frame_refl]
 QED
@@ -1440,7 +1484,9 @@ Theorem body_stmts_nil_case_full:
   !cx. body_stmts_full_ok_mods mods exps cx []
 Proof
   simp[bodyFullPredsModsTheory.body_stmts_full_ok_mods_def,
-       bodyFullPostsModsTheory.stmt_frag_full_mods_widened, stmt_frag_nil_full]
+       bodyFullPostsModsTheory.stmt_frag_full_mods_widened] >>
+  rpt gen_tac >> strip_tac >> use_compile_env_accesses () >>
+  MATCH_ACCEPT_TAC stmt_frag_nil_full
 QED
 
 (* Dispatch the joint subscript cases using the same-endpoint unframed array proof. *)

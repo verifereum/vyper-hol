@@ -11,7 +11,7 @@ Theorem if_selected_outcome_mods:
   (!tail. bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs ++ tail) =
        (INL (BoolV b), mid with gas_obs := tail)) /\
   stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
-    (stmts_env cenv lctx ty (if b then yes else no))
+    (bodyPtrDefs$stmts_accesses cenv.ce_modules (if b then yes else no)) (stmts_env cenv lctx ty (if b then yes else no))
     (stmts_env (gas_shadow_env T cenv) lctx ty
        (if b then MAP gas_shadow_stmt yes else MAP gas_shadow_stmt no))
     (eval_stmts cx (if b then yes else no)) (mid with scopes := FEMPTY :: mid.scopes) /\
@@ -71,9 +71,14 @@ Theorem if_selected_outcome_mods:
           FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
           (!n ba sz'. local_region cenv es.scopes s0 n ba sz' ==>
                        off + sz <= ba \/ ba + sz' <= off) /\
-          off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem))
+          off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem) /\
+       ctor_immutable_kept lo (stmts_accesses cenv.ce_modules (if b then yes else no))
+         cenv cx t tn1 v tn)
     (\H res ee gt r.
        (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
+       (!ir u. r = IntRet ir u ==>
+         ctor_immutable_kept lo (stmts_accesses cenv.ce_modules (if b then yes else no))
+           cenv cx t tn1 u (SND gt)) /\
        halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))
 Proof
@@ -103,6 +108,7 @@ Proof
           (ee with gas_obs := tail) with scopes := sc :: ee.scopes` by
            simp[evaluation_state_component_equality] >>
          pop_assum SUBST1_TAC >> simp[stmt_exit_ptr_def]) >>
+     conj_tac >- (fs[ctor_immutable_kept_def, jump_to_def] >> first_assum ACCEPT_TAC) >>
      conj_tac
      >- fs[halt_exit_def, loweringStateRelDefsTheory.halt_rel_def,
            loweringStateRelDefsTheory.accounts_rel_def] >>
@@ -117,7 +123,26 @@ Proof
        s0.vs_alloca_next <= t.vs_alloca_next /\
        ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1` by
     (gen_tac >> disch_tac >> asm_x "condition" (qspec_then `H` mp_tac) >> simp[]) >>
-  BETA_TAC >> rpt gen_tac >> strip_tac >>
-  drule_all (CONV_RULE (DEPTH_CONV BETA_CONV) if_arm_finish_mods) >>
-  disch_then MATCH_ACCEPT_TAC
+  BETA_TAC >> qx_genl_tac [`res`, `ee`, `G`, `tn`, `u`] >> strip_tac >>
+  mp_tac (Q.INST [`lbl` |-> `if b then tl else el`] (BETA_RULE if_arm_finish_mods)) >>
+  (impl_tac >-
+    (simp[] >> gen_tac >> strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> expr_post_mods _ _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+       (drule_then strip_assume_tac) >> simp[])) >>
+  disch_then (qspecl_then [`res`, `ee`, `G`, `tn`, `u`] mp_tac) >>
+  (impl_tac >-
+    (simp[] >> rpt strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> ?sc. _`
+       (drule_then (qx_choose_then `sc` strip_assume_tac)) >>
+     qexists `sc` >> simp[] >> qexists `cb` >> fs[] >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choosel_then [`v`,`G'`,`tn'`] strip_assume_tac) >>
+  qpat_x_assum `tn' = tn` SUBST_ALL_TAC >>
+  `v.vs_memory = u.vs_memory` by (Cases_on `res = INL ()` >> fs[jump_to_def]) >>
+  qexistsl [`v`,`G'`,`tn`] >> qx_gen_tac `H` >> disch_tac >>
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ ?cf. _`
+    (drule_then (CONJUNCTS_THEN2 assume_tac (qx_choose_then `cf` strip_assume_tac))) >>
+  conj_tac >- first_assum ACCEPT_TAC >> qexists `cf` >>
+  qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> ?sc. _`
+    (drule_then (qx_choose_then `sc` strip_assume_tac)) >>
+  fs[ctor_immutable_kept_def, jump_to_def] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED

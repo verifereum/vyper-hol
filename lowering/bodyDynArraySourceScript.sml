@@ -27,7 +27,7 @@ Proof
   rpt strip_tac >>
   simp[Once evaluate_def] >> simp[Once evaluate_def] >>
   simp[array_iterator_results_def, storage_dynarray_source_def, read_result_def, read_place_def,
-       read_memory_path_def, evaluate_subscripts_def, get_scopes_def,
+       evaluate_subscripts_def, get_scopes_def,
        type_check_def, vyperStateTheory.assert_def, lift_option_type_def,
        lift_sum_def, ignore_bind_def, vyperStateTheory.bind_def,
        vyperStateTheory.return_def, expr_type_def, extract_elements_def,

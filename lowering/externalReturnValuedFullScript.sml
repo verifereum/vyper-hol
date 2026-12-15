@@ -127,7 +127,7 @@ Theorem return_selected_valued_frag_full_core[local]:
         (INL v', finalize_pending_deletions
           (abstract_machine_from_state am.sources am.exports am.layouts us),
          us.requests) r)
-    ce (stmt_env ce lctx ret (Return (SOME e)))
+    ce (bodyPtrDefs$stmts_accesses ce.ce_modules [Return (SOME e)]) (stmt_env ce lctx ret (Return (SOME e)))
     (stmt_env (gas_shadow_env T ce) lctx ret (Return (SOME (gas_shadow_expr e))))
     (eval_stmt cx (Return (SOME e))) es
 Proof
@@ -2683,7 +2683,7 @@ Theorem return_selected_valued_frag_full:
         (INL v', finalize_pending_deletions
           (abstract_machine_from_state am.sources am.exports am.layouts ee),
          ee.requests) r)
-    ce (stmt_env ce lctx ret (Return (SOME e)))
+    ce (bodyPtrDefs$stmts_accesses ce.ce_modules [Return (SOME e)]) (stmt_env ce lctx ret (Return (SOME e)))
     (stmt_env (gas_shadow_env T ce) lctx ret (Return (SOME (gas_shadow_expr e))))
     (eval_stmt cx (Return (SOME e))) es
 Proof
@@ -2739,7 +2739,7 @@ Theorem return_selected_valued_frag_full_nr:
         (INL v', finalize_pending_deletions
           (abstract_machine_from_state am.sources am.exports am.layouts us),
          us.requests) r)
-    ce (stmt_env ce lctx ret (Return (SOME e)))
+    ce (bodyPtrDefs$stmts_accesses ce.ce_modules [Return (SOME e)]) (stmt_env ce lctx ret (Return (SOME e)))
     (stmt_env (gas_shadow_env T ce) lctx ret (Return (SOME (gas_shadow_expr e))))
     (eval_stmt cx (Return (SOME e))) es
 Proof
