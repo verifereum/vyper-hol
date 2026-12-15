@@ -1806,7 +1806,10 @@ Proof
       qexists_tac `[]` >> simp[]) >>
   rename1 `read_result cx r st = (INL v,st)` >>
   rename1 `type_stmts (extend_local env id ty F) ret_ty bdy = SOME env_after` >>
-  `value_has_type tyv v` by (drule_all iterator_result_read_typed >> simp[]) >>
+  `value_has_type stv v` by (drule_all iterator_result_read_typed >> simp[]) >>
+  `value_has_type tyv v` by
+    metis_tac[vyperTypeArgFitsTheory.type_widens_to_value_has_type,
+              optionTheory.SOME_11] >>
   qabbrev_tac `sp = st with scopes updated_by
     CONS (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>))` >>
   `push_scope_with_var id tyv v st = (INL (),sp)` by
@@ -1848,7 +1851,13 @@ Proof
   asm_x "tail_ih" (qspecl_then [`st`,`T`,`st`,`st`,`v`,`st`,`st`,`()`,`sp`,`sp`,`F`,`sl`] mp_tac) >>
   (impl_tac >- simp[]) >>
   disch_then (qspecl_then [`A`,`R`,`env`,`ret_ty`,`ty`,`env_after`,`sl`,`res`,`st'`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]
+  (impl_tac >- (
+    SUBGOAL_THEN ``∃source_ty source_tv.
+      type_widens_to env.type_defs source_ty ty /\
+      evaluate_type env.type_defs source_ty = SOME source_tv /\
+      EVERY (iterator_result_typed source_tv) vs`` assume_tac
+    >- (qexistsl_tac [`sty`, `stv`] >> simp[]) >>
+    rpt conj_tac >> first_assum ACCEPT_TAC)) >> simp[]
 QED
 
 Theorem frame_extend_word_boundary[local]:
@@ -2609,6 +2618,12 @@ Resume evaluate_finite_frame[stmt_for]:
   simp[check_def, assert_def, return_def, raise_def, bind_def, ignore_bind_def]
   >- (strip_tac >>
       drule_all (cj 3 eval_scc_type_sound_results_mutual) >> strip_tac >>
+      gvs[] >>
+      `?source_ty source_tv.
+         type_widens_to env.type_defs source_ty typ /\
+         evaluate_type env.type_defs source_ty = SOME source_tv /\
+         EVERY (iterator_result_typed source_tv) vs` by
+        (qexistsl_tac [`sty`, `stv`] >> simp[]) >>
       `env.type_defs = get_tenv cx` by
         fs[env_consistent_def, env_context_consistent_def] >>
       gvs[] >>
@@ -2683,6 +2698,7 @@ Resume evaluate_finite_frame[stmts_cons]:
 QED
 Resume evaluate_finite_frame[iterator_array]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `expr_type e` >>
   gvs[vyperTypeSystemTheory.well_typed_iterator_def, accesses_iterator_def,
       int_calls_iterator_def, Once evaluate_def, bind_def, lift_option_type_def,
       raise_def, return_def, AllCaseEqs()] >>
