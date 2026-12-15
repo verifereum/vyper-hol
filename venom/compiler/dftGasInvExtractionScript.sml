@@ -6,6 +6,7 @@ Ancestors
   dftRunRel dftScheduleOrder dftCorrectness dftAvailability dftBlockSim dftStructural
   venomExecSemantics venomInst venomState list rich_list pred_set sorting
   dftSsaPreserve dftPermSim venomWf dftWf
+  staticAbortDefs
 
 Theorem inv_ftrace_original_representatives:
   !scheduled s t.
@@ -286,7 +287,7 @@ Theorem inv_lookup_normalized_observation_core:
   dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0 /\
   s0.vs_inst_idx = LENGTH pseudos /\
   (~s0.vs_call_ctx.cc_static \/
-   EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) srcpre) /\
+   EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) srcpre) /\
   inv_ev_ftrace orc p d ctx consumed s0 sT /\
   inv_memory_observation obs.inst_opcode ==>
   ?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
@@ -306,7 +307,7 @@ Proof
   drule_all inv_lookup_missing_predecessors >> strip_tac >>
   `sT.vs_call_ctx = s0.vs_call_ctx` by metis_tac[inv_ftrace_call_ctx] >>
   `~sT.vs_call_ctx.cc_static \/
-   EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG])
+   EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode)
      (FILTER (\i. ~MEM i consumed) srcpre)` by
     (asm_rewrite_tac[] >> fs[EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
   `dft_remaining_inv fn bb
@@ -399,7 +400,7 @@ Proof
        (Q.INST [`b` |-> `obs::srcpost`] inv_ev_ftrace_slice) >>
      simp[APPEND_ASSOC]) >>
   `~s0.vs_call_ctx.cc_static \/
-   EVERY (\x. ~MEM x.inst_opcode [SSTORE; TSTORE; LOG]) srcpre` by
+   EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) srcpre` by
     (qpat_assum `inv_ev_ftrace orc p d ctx srcpre s0 sS` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[inv_static_ftrace_no_writes]) >>
   `?other. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 other /\

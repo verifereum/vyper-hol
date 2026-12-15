@@ -19,7 +19,7 @@ Ancestors
 
 (* ===== The three shapes of a transformed block ===== *)
 
-Theorem branch_opt_block_supply_cases[local]:
+Theorem branch_opt_block_supply_cases:
   branch_opt_block_supply dfg live_at s bb = (bb',s') ==>
   (bb' = bb /\ s' = s) \/
   (?front t v f g prev.
@@ -391,6 +391,24 @@ Proof
      metis_tac[]) >>
   `label_positions_ok prev` by gvs[EVERY_MEM] >>
   gvs[inst_wf_def, LENGTH_EQ_NUM_compute, label_positions_ok_def]
+QED
+
+Theorem branch_opt_function_supply_label_origin:
+  fn_inst_wf fn /\ EVERY label_positions_ok (fn_insts fn) /\
+  branch_opt_function_supply live_at s fn = (fn',s') /\
+  MEM j (fn_insts fn') /\ MEM (Label l) j.inst_operands ==>
+  ?i. MEM i (fn_insts fn) /\ MEM (Label l) i.inst_operands
+Proof
+  simp[branch_opt_function_supply_def, AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  qpat_x_assum `MEM j (fn_insts _)` mp_tac >>
+  simp[fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
+  rpt strip_tac >>
+  drule_all branch_opt_blocks_supply_mem >> strip_tac >>
+  drule branch_opt_block_supply_cases >> strip_tac >> gvs[MEM_APPEND] >>
+  imp_res_tac (SIMP_RULE std_ss [AND_IMP_INTRO] iszero_def_operand) >>
+  gvs[is_label_operand_def] >>
+  metis_tac[MEM_APPEND, MEM, is_label_operand_def]
 QED
 
 Theorem fn_ir_inst_ids_flat[local]:

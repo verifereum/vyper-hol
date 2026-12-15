@@ -133,7 +133,7 @@ Proof
     pure_once_rewrite_tac[step_inst_base_def] >>
     qpat_assum `inst.inst_opcode = _` (fn th => pure_rewrite_tac[th]) >>
     simp[exec_read1_def]) >>
-  fs[ld_owned_vars_def] >> conj_tac >- simp[update_var_def] >>
+  fs[ld_owned_vars_def, update_var_def] >>
   qx_gen_tac `v` >> strip_tac >>
   Cases_on `v = out`
   >- (gvs[update_var_def, lookup_var_def, FLOOKUP_UPDATE,

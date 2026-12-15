@@ -34,17 +34,18 @@ Theorem tuple_assign_widened_prefix_from_heads:
   call_evaluation_safe cx (int_calls_stmt (Assign (TupleTarget gs) e)) /\
   frame_ret_ok_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx RetQ cenv ret_ty /\
-  lowered_value_type cenv e <> expr_type e ==>
+  (lowered_value_type cenv e <> expr_type e \/
+     ~well_typed_atarget env (TupleTarget gs) (lowered_value_type cenv e)) ==>
   stmt_frag_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
       (stmt_env cenv lctx ret_ty (Assign (TupleTarget gs) e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assign (TupleTarget gs) e)))
       (eval_stmt cx (Assign (TupleTarget gs) e)) es
 Proof
-  rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   irule tuple_widened_prefix_from_nested_heads >> asm_rewrite_tac[] >>
   qexistsl_tac [`bindings`,`env`,`env'`,`tops`] >> asm_rewrite_tac[] >>
-  rpt gen_tac >> strip_tac >> suspend "nested_head"
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >> suspend "nested_head"
 QED
 
 Resume tuple_assign_widened_prefix_from_heads[nested_head]:
@@ -149,11 +150,10 @@ Resume tuple_assign_widened_prefix_from_heads[paired_place]:
     (drule assignable_type_well_formed >> simp[well_formed_type_def] >>
      Cases_on `evaluate_type (get_tenv cx) (TupleT dtys)` >>
      simp[] >> metis_tac[evaluate_type_TupleT_cases]) >>
-  `tys <> dtys` by metis_tac[] >>
   `arg_types_fit tys dtys` by
     (qpat_assum `type_widens_to env.type_defs (TupleT tys) (TupleT dtys)` mp_tac >>
      simp[NoAsms,type_widens_to_def,cj 5 arg_type_fits_def,TypeBase.one_one_of ``:type``] >>
-     metis_tac[]) >>
+     strip_tac >> simp[]) >>
   `evaluate_type (get_tenv cx) (EL j dtys) = SOME (EL j dtvs) /\
    evaluate_type (get_tenv cx) (EL j tys) = SOME (EL j tvs) /\
    type_widens_to (get_tenv cx) (EL j tys) (EL j dtys) /\

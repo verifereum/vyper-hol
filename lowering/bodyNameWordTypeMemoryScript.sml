@@ -157,8 +157,7 @@ Proof
       qspecl_then [`cx`, `ann`, `id`, `es with gas_obs := tail`, `entry`]
         mp_tac eval_name_word >> simp[] >>
       CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]) >>
-  conj_tac >- (irule body_name_wordtype_post >> simp[] >> metis_tac[]) >>
-  simp[update_var_def]
+  irule body_name_wordtype_post >> simp[] >> metis_tac[]
 QED
 
 Theorem compile_name_wordtype_body_sim_mem:

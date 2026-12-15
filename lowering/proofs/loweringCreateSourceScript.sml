@@ -4,7 +4,8 @@ Ancestors
   list alist option loweringShapeProps loweringShapeSource ctorCallFreeExpr
   vyperTypeSystem vyperTypeContract vyperTypeContractContext supportedExprTraverse
   supportedStmtTraverse compileVyper constSubst constSubstCorrect vyperAST
-  vyperGetter vyperTypeContractStaticMaps
+  vyperGetter vyperTypeContractStaticMaps vyperTypeArgFits
+  vyperTypeBindArguments[qualified]
 
 val _ = Parse.hide "body";
 val _ = Parse.hide "tops";
@@ -54,13 +55,7 @@ Theorem atarget_accepts_no_short_builtin[local]:
   atarget_accepts env tgt t ==>
   ~supported_assignment_exists expr_short_builtin_root tgt
 Proof
-  Cases_on `tgt` >>
-  simp[atarget_accepts_def, supported_assignment_exists_def] >>
-  rpt strip_tac
-  >- (rename1 `type_place_target env b` >>
-      Cases_on `type_place_target env b` >> fs[] >>
-      metis_tac[well_typed_expr_no_short_builtin]) >>
-  metis_tac[well_typed_atarget_no_short_builtin, supported_assignment_exists_def]
+  rw[atarget_accepts_iff] >> metis_tac[cj 1 well_typed_atarget_no_short_builtin]
 QED
 
 Theorem well_typed_iterator_no_short_builtin[local]:
@@ -280,9 +275,7 @@ Proof
      disch_then drule_all >> simp[]) >>
   fs[check_function_body_def, IS_SOME_EXISTS] >>
   `LENGTH dflts <= LENGTH args` by
-    (qpat_assum `MAP expr_type dflts = _`
-       (mp_tac o AP_TERM ``LENGTH : type list -> num``) >>
-     simp[] >> decide_tac) >>
+    (drule_then ACCEPT_TAC vyperTypeBindArgumentsTheory.defaults_relation_length_le) >>
   imp_res_tac (cj 2 type_stmt_no_short_builtin) >>
   imp_res_tac (cj 4 well_typed_expr_no_short_builtin) >>
   fs[create_or_short_builtin_root_split, supported_stmt_expr_exists_disj,

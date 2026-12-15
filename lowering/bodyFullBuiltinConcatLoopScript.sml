@@ -134,7 +134,8 @@ Theorem concat_args_sim_full:
                  sa.cs_next_id <= inst.inst_id /\
                  FLOOKUP t.vs_allocas inst.inst_id = SOME (b,sz) ==>
                  regions_disjoint p n b sz) ==>
-              mem_bytes_at p n t.vs_memory = mem_bytes_at p n s0.vs_memory)))
+              mem_bytes_at p n t.vs_memory = mem_bytes_at p n s0.vs_memory)) /\
+         ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) args)) cenv cx s0 tn0 t tn)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
@@ -159,7 +160,8 @@ Proof
          pure_rewrite_tac[bodyPtrDefsTheory.ghost_inv_at_def] >>
          strip_tac >> simp[NoAsms] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
       asm_simp_tac arith_ss [fragGasOriginPtrTheory.gas_origin_ptr_path_rules,
-        ghost_kept_at_refl,exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs]) >>
+        ghost_kept_at_refl, bodyPtrDefsTheory.ctor_immutable_kept_def,
+        exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs]) >>
   rename1 `EVERY _ (e::args)` >>
   `concat_loop_ready (e::args) P k DF lo d ctx shadow_ctx PG
       mods exps tops func shadow_func cenv cx env st0 es sa sb shadow_sa shadow_sb
@@ -322,6 +324,10 @@ Resume concat_args_sim_full[posts]:
     (irule exprBopSimPropsTheory.locals_kept_trans >>
      qexistsl [`ee`,`sa`,`u`] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e ++
+      FLAT (MAP (expr_accesses cenv.ce_modules) args)) cenv cx s0 tn0 t' tn'` by
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_append >> qexistsl [`u`,`tn2`] >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   qexists `v::vs` >>
   simp_tac bool_ss [sumTheory.INL_11,listTheory.LIST_REL_CONS1,
     listTheory.MAP,listTheory.FLAT,listTheory.LENGTH_APPEND,

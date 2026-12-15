@@ -45,12 +45,12 @@ Proof
   rpt gen_tac >> Cases_on `vs` >> simp[Once bind_arguments_def] >>
   simp[AllCaseEqs(), PULL_EXISTS] >>
   rpt strip_tac
-  >- (qexists_tac `<|assignable := T; type := tv; value := v'; popped := []|>` >>
+  >- (qexists_tac `<|assignable := T; type := tv; value := v'|>` >>
       qpat_x_assum `id = q` SUBST_ALL_TAC >>
       qpat_x_assum `typ = r` SUBST_ALL_TAC >>
       rewrite_tac[FLOOKUP_UPDATE] >> simp[]) >>
   Cases_on `q = id`
-  >- (qexists_tac `<|assignable := T; type := tv; value := v'; popped := []|>` >>
+  >- (qexists_tac `<|assignable := T; type := tv; value := v'|>` >>
       `r = typ` by metis_tac[] >>
       qpat_x_assum `r = typ` SUBST_ALL_TAC >>
       asm_rewrite_tac[FLOOKUP_UPDATE] >> simp[]) >>
@@ -254,6 +254,47 @@ Proof
   gvs[]
 QED
 
+Theorem args_dflts_typed_at[local]:
+  !tenv (params: (string # type) list) args vs dflt_vs needed_dflts.
+    LIST_REL (\v e. ?tv. evaluate_type tenv (expr_type e) = SOME tv /\
+                         value_has_type tv v) vs args /\
+    LIST_REL (\v e. ?tv. evaluate_type tenv (expr_type e) = SOME tv /\
+                         value_has_type tv v) dflt_vs needed_dflts /\
+    LIST_REL (type_widens_to tenv) (MAP expr_type args)
+      (TAKE (LENGTH args) (MAP SND params)) /\
+    LIST_REL (type_widens_to tenv) (MAP expr_type needed_dflts)
+      (MAP SND (DROP (LENGTH args) params)) /\
+    LENGTH args + LENGTH needed_dflts = LENGTH params ==>
+    !i. i < LENGTH params ==>
+        ?tv. evaluate_type tenv (SND (EL i params)) = SOME tv /\
+             value_has_type tv (EL i (vs ++ dflt_vs))
+Proof
+  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+  imp_res_tac LIST_REL_LENGTH >>
+  Cases_on `i < LENGTH args`
+  >- (qpat_x_assum `LIST_REL _ vs args` mp_tac >>
+      simp[LIST_REL_EL_EQN] >> disch_then drule >> strip_tac >>
+      `type_widens_to tenv (expr_type (EL i args)) (SND (EL i params))` by
+        (qpat_x_assum `LIST_REL (type_widens_to _) _ (TAKE _ _)` mp_tac >>
+         simp[LIST_REL_EL_EQN] >> strip_tac >>
+         first_x_assum (qspec_then `i` mp_tac) >>
+         simp[EL_MAP, rich_listTheory.EL_TAKE]) >>
+      drule_all type_widens_to_value_has_type >>
+      simp[rich_listTheory.EL_APPEND1]) >>
+  `i - LENGTH args < LENGTH needed_dflts` by decide_tac >>
+  qpat_x_assum `LIST_REL _ dflt_vs needed_dflts` mp_tac >>
+  simp[LIST_REL_EL_EQN] >> strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  `type_widens_to tenv (expr_type (EL (i - LENGTH args) needed_dflts))
+      (SND (EL i params))` by
+    (qpat_x_assum `LIST_REL (type_widens_to _) _ (MAP SND (DROP _ _))` mp_tac >>
+     simp[LIST_REL_EL_EQN] >> strip_tac >>
+     first_x_assum (qspec_then `i - LENGTH args` mp_tac) >>
+     simp[EL_MAP, EL_DROP]) >>
+  drule_all type_widens_to_value_has_type >>
+  simp[rich_listTheory.EL_APPEND2]
+QED
+
 Theorem args_dflts_typing_to_el_stmt:
   !tenv (params: (string # type) list) args vs dflt_vs needed_dflts.
     LIST_REL (\v e. ?tv. evaluate_type tenv (expr_type e) = SOME tv /\
@@ -262,7 +303,8 @@ Theorem args_dflts_typing_to_el_stmt:
                          value_has_type tv v) dflt_vs needed_dflts /\
     LIST_REL (type_widens_to tenv) (MAP expr_type args)
       (TAKE (LENGTH args) (MAP SND params)) /\
-    MAP expr_type needed_dflts = MAP SND (DROP (LENGTH args) params) /\
+    LIST_REL (type_widens_to tenv) (MAP expr_type needed_dflts)
+      (MAP SND (DROP (LENGTH args) params)) /\
     LENGTH args + LENGTH needed_dflts = LENGTH params ==>
     !i tv. i < LENGTH params /\ i < LENGTH (vs ++ dflt_vs) /\
            evaluate_type tenv (SND (EL i params)) = SOME tv ==>
@@ -270,36 +312,7 @@ Theorem args_dflts_typing_to_el_stmt:
 Proof
   rpt gen_tac >> strip_tac >>
   rpt gen_tac >> strip_tac >>
-  `LENGTH vs = LENGTH args` by
-    (qpat_x_assum `LIST_REL _ vs args` mp_tac >>
-     simp[listTheory.LIST_REL_EL_EQN]) >>
-  `LENGTH dflt_vs = LENGTH needed_dflts` by
-    (qpat_x_assum `LIST_REL _ dflt_vs needed_dflts` mp_tac >>
-     simp[listTheory.LIST_REL_EL_EQN]) >>
-  Cases_on `i < LENGTH args`
-  >- (simp[rich_listTheory.EL_APPEND1] >>
-      qpat_x_assum `LIST_REL _ vs args` mp_tac >>
-      simp[listTheory.LIST_REL_EL_EQN] >> strip_tac >>
-      first_x_assum drule >> strip_tac >>
-      `type_widens_to tenv (expr_type (EL i args)) (SND (EL i params))` by (
-        qpat_x_assum `LIST_REL (type_widens_to _) _ _` mp_tac >>
-        simp[listTheory.LIST_REL_EL_EQN] >> strip_tac >>
-        first_x_assum (qspec_then `i` mp_tac) >>
-        simp[listTheory.EL_MAP, rich_listTheory.EL_TAKE]) >>
-      drule_all type_widens_to_value_has_type >> strip_tac >> gvs[]) >>
-  `i >= LENGTH vs` by simp[] >>
-  `i - LENGTH vs < LENGTH dflt_vs` by decide_tac >>
-  simp[rich_listTheory.EL_APPEND2] >>
-  qpat_x_assum `LIST_REL _ dflt_vs needed_dflts` mp_tac >>
-  simp[listTheory.LIST_REL_EL_EQN] >> strip_tac >> gvs[] >>
-  `expr_type (EL (i - LENGTH vs) needed_dflts) = SND (EL i params)` by (
-    `EL (i - LENGTH args) (MAP expr_type needed_dflts) =
-     EL (i - LENGTH args) (MAP SND (DROP (LENGTH args) params))` by
-      metis_tac[] >>
-    gvs[listTheory.EL_MAP, listTheory.EL_DROP]) >>
-  first_x_assum (qspec_then `i - LENGTH args` mp_tac) >>
-  impl_tac >- simp[] >>
-  strip_tac >> gvs[]
+  drule_all args_dflts_typed_at >> strip_tac >> gvs[]
 QED
 
 Theorem bind_arguments_succeeds_stmt:
@@ -331,33 +344,15 @@ Theorem args_dflts_bind_arguments_stmt:
                          value_has_type tv v) dflt_vs needed_dflts /\
     LIST_REL (type_widens_to tenv) (MAP expr_type args)
       (TAKE (LENGTH args) (MAP SND params)) /\
-    MAP expr_type needed_dflts = MAP SND (DROP (LENGTH args) params) /\
+    LIST_REL (type_widens_to tenv) (MAP expr_type needed_dflts)
+      (MAP SND (DROP (LENGTH args) params)) /\
     LENGTH args + LENGTH needed_dflts = LENGTH params ==>
     ?sc. bind_arguments tenv params (vs ++ dflt_vs) = SOME sc
 Proof
-  rpt strip_tac >>
-  imp_res_tac LIST_REL_LENGTH >>
+  rpt gen_tac >> strip_tac >>
   irule bind_arguments_succeeds_stmt >>
-  reverse conj_tac >- simp[LENGTH_APPEND] >>
-  gen_tac >> strip_tac >>
-  Cases_on `i < LENGTH args`
-  >- (qpat_x_assum `LIST_REL _ vs args` mp_tac >>
-      simp[listTheory.LIST_REL_EL_EQN] >> disch_then drule >> strip_tac >>
-      `type_widens_to tenv (expr_type (EL i args)) (SND (EL i params))` by (
-        qpat_x_assum `LIST_REL (type_widens_to _) _ _` mp_tac >>
-        simp[listTheory.LIST_REL_EL_EQN] >> strip_tac >>
-        first_x_assum (qspec_then `i` mp_tac) >>
-        simp[listTheory.EL_MAP, rich_listTheory.EL_TAKE]) >>
-      drule_all type_widens_to_value_has_type >> strip_tac >>
-      qexists_tac `tu` >> gvs[rich_listTheory.EL_APPEND1]) >>
-  `i - LENGTH args < LENGTH needed_dflts` by decide_tac >>
-  qpat_x_assum `LIST_REL _ dflt_vs needed_dflts` mp_tac >>
-  simp[listTheory.LIST_REL_EL_EQN] >> strip_tac >>
-  first_x_assum drule >> strip_tac >>
-  `EL (i - LENGTH args) (MAP expr_type needed_dflts) =
-   EL (i - LENGTH args) (MAP SND (DROP (LENGTH args) params))` by simp[] >>
-  qexists_tac `tv` >>
-  gvs[listTheory.EL_MAP, listTheory.EL_DROP, rich_listTheory.EL_APPEND2]
+  reverse conj_tac >- (imp_res_tac LIST_REL_LENGTH >> simp[LENGTH_APPEND]) >>
+  gen_tac >> strip_tac >> drule_all args_dflts_typed_at >> simp[]
 QED
 
 Theorem intcall_defaults_map_param_types_length_le:
@@ -387,6 +382,35 @@ Proof
   simp[]
 QED
 
+Theorem default_types_widen:
+  LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to tenv t u)) ts us ==>
+  LIST_REL (type_widens_to tenv) ts us
+Proof
+  rw[LIST_REL_EL_EQN] >> metis_tac[type_widens_to_refl]
+QED
+
+Theorem defaults_relation_length_le:
+  LIST_REL R (MAP expr_type dflts) (MAP SND (DROP (LENGTH params - LENGTH dflts) params)) ==>
+  LENGTH dflts <= LENGTH params
+Proof
+  strip_tac >> drule LIST_REL_LENGTH >> simp[LENGTH_DROP] >> decide_tac
+QED
+
+Theorem defaults_relation_drop:
+  LIST_REL R (MAP expr_type dflts) (MAP SND (DROP (LENGTH params - LENGTH dflts) params)) /\
+  m <= LENGTH params /\ LENGTH params - m <= LENGTH dflts ==>
+  LIST_REL R (MAP expr_type (DROP (LENGTH dflts - (LENGTH params - m)) dflts))
+    (MAP SND (DROP m params))
+Proof
+  strip_tac >> drule defaults_relation_length_le >> strip_tac >>
+  drule rich_listTheory.LIST_REL_DROP >>
+  disch_then (qspec_then `LENGTH dflts - (LENGTH params - m)` mp_tac) >>
+  REWRITE_TAC [GSYM MAP_DROP, rich_listTheory.DROP_DROP_T] >>
+  `LENGTH params - LENGTH dflts + (LENGTH dflts - (LENGTH params - m)) = m`
+    by decide_tac >>
+  simp[]
+QED
+
 Theorem intcall_needed_defaults_length:
   !(params: (string # type) list) (dflts: expr list) (es: expr list) (needed_dflts: expr list).
     needed_dflts = DROP (LENGTH dflts - (LENGTH params - LENGTH es)) dflts /\
@@ -403,7 +427,8 @@ Theorem intcall_bind_arguments_from_runtime_typed:
     env.type_defs = get_tenv cx /\ env_body.type_defs = get_tenv cx /\
     LIST_REL (type_widens_to (get_tenv cx)) (MAP expr_type es)
       (TAKE (LENGTH es) (MAP SND params)) /\
-    MAP expr_type dflts = MAP SND (DROP (LENGTH params - LENGTH dflts) params) /\
+    LIST_REL (type_widens_to (get_tenv cx)) (MAP expr_type dflts)
+      (MAP SND (DROP (LENGTH params - LENGTH dflts) params)) /\
     needed_dflts = DROP (LENGTH dflts - (LENGTH params - LENGTH es)) dflts /\
     LENGTH es <= LENGTH params /\ LENGTH params - LENGTH es <= LENGTH dflts /\
     (!id typ. MEM (id,typ) params ==>
@@ -419,12 +444,9 @@ Theorem intcall_bind_arguments_from_runtime_typed:
       env_scopes_consistent env_body cx (st with scopes := [call_env])
 Proof
   rpt strip_tac >>
-  `LENGTH dflts <= LENGTH params` by
-    metis_tac[intcall_defaults_map_param_types_length_le] >>
-  mp_tac (Q.SPECL [`params : (string # type) list`, `dflts : expr list`,
-                     `es : expr list`, `needed_dflts : expr list`]
-            intcall_needed_defaults_param_types) >>
-  (impl_tac >- simp[]) >> strip_tac >>
+  `LIST_REL (type_widens_to (get_tenv cx)) (MAP expr_type needed_dflts)
+       (MAP SND (DROP (LENGTH es) params))` by
+    (drule_all defaults_relation_drop >> simp[]) >>
   mp_tac (Q.SPECL [`params : (string # type) list`, `dflts : expr list`,
                      `es : expr list`, `needed_dflts : expr list`]
             intcall_needed_defaults_length) >>

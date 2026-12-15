@@ -11,6 +11,7 @@ Theorem append_linked_storage_target:
   type_place_target env (TopLevelNameTarget (src,id)) =
     SOME (Type (ArrayT elem (Dynamic cap))) /\
   stmt_exprs_ok cenv (Append (TopLevelNameTarget (src,id)) e) /\
+  type_stmt env ret_ty (Append (TopLevelNameTarget (src,id)) e) = SOME env' /\
   (!key. MEM (WriteAcc (StateRef key))
             (accesses_stmt (Append (TopLevelNameTarget (src,id)) e)) /\
          IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
@@ -21,25 +22,18 @@ Theorem append_linked_storage_target:
     lookup_var_slot_from_layout cx tr src id = SOME slot /\
     evaluate_type (get_tenv cx) (ArrayT elem (Dynamic cap)) = SOME (ArrayTV tv (Dynamic cap))
 Proof
-  strip_tac >> drule_then assume_tac expr_sim_inv_mods_env >>
-  fs[type_place_target_TopLevelNameTarget]
-  >- (
-    `IS_SOME (FLOOKUP cenv.ce_module_vars (src,id))` by
-      (first_x_assum irule >> simp[accesses_stmt_def, accesses_expr_def]) >>
-    `FLOOKUP env.bare_globals (src,id) = SOME (ArrayT elem (Dynamic cap))` by
-      (qpat_assum `env_consistent env cx es`
-         (strip_assume_tac o REWRITE_RULE [env_consistent_def, env_context_consistent_def]) >>
-       qpat_assum `!src id ty. FLOOKUP env.bare_global_assignable _ = SOME _ ==> _`
-         (drule_then strip_assume_tac) >> first_assum ACCEPT_TAC) >>
-    `?off. FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off)` by
-      (qpat_assum `expr_sim_inv_mods _ _ _ _ _`
-         (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
-       qpat_assum `!src id ty. FLOOKUP env.bare_globals _ = SOME _ /\ _ ==> _`
-         (qspecl_then [`src`,`id`,`ArrayT elem (Dynamic cap)`] mp_tac) >>
-       (impl_tac >- simp[]) >> disch_then (mp_tac o CONJUNCT2) >>
-       (impl_tac >- first_assum ACCEPT_TAC) >>
-       POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
-    fs[stmt_exprs_ok_def, alloc_limits_stmt_def, target_in_immutables_def]) >>
+  strip_tac >>
+  `FLOOKUP env.bare_globals (src,id) = NONE` by
+    (qpat_assum `type_stmt _ _ _ = SOME _`
+       (mp_tac o ONCE_REWRITE_RULE [vyperTypeSystemTheory.type_stmt_def]) >>
+     asm_rewrite_tac[vyperTypeSystemTheory.target_mutable_def] >> simp[]) >>
+  drule_then assume_tac expr_sim_inv_mods_env >>
+  `FLOOKUP env.bare_global_assignable (src,id) = NONE` by
+    (Cases_on `FLOOKUP env.bare_global_assignable (src,id)` >> simp[] >>
+     fs[env_consistent_def, env_context_consistent_def] >>
+     qpat_x_assum `!src id ty. FLOOKUP env.bare_global_assignable _ = _ ==> _`
+       (qspecl_then [`src`,`id`,`x`] mp_tac) >> simp[]) >>
+  fs[type_place_target_TopLevelNameTarget] >>
   drule_all_then strip_assume_tac env_consistent_toplevel_storage_static >>
   gvs[optionTheory.IS_SOME_EXISTS] >>
   drule_then strip_assume_tac find_var_decl_storage_mem >>

@@ -1043,9 +1043,9 @@ Proof
 QED
 
 Theorem stmt_frag_full_retq_weaken:
-  stmt_frag_full ps cx lctx RetQ cenv m shadow_m source es /\
+  stmt_frag_full ps cx lctx RetQ cenv accs m shadow_m source es /\
   (!H v ee gt r. RetQ H v ee gt r ==> RetQ' H v ee gt r) ==>
-  stmt_frag_full ps cx lctx RetQ' cenv m shadow_m source es
+  stmt_frag_full ps cx lctx RetQ' cenv accs m shadow_m source es
 Proof
   PairCases_on `ps` >>
   pure_rewrite_tac[stmt_frag_full_def] >>
@@ -1074,7 +1074,7 @@ Theorem compile_return_none_int_frag_full_taint:
           (!i. i < lo /\ i IN (SND gt).t_mem ==>
                imm_section_dead_mods cenv (mem_bytes_at 0 lo u.vs_memory) i))
       cenv
-      (stmt_env cenv lctx ty (Return NONE))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return NONE]) (stmt_env cenv lctx ty (Return NONE))
       (stmt_env (gas_shadow_env T cenv) lctx ty (Return NONE))
       (eval_stmt cx (Return NONE)) es
 Proof
@@ -1090,6 +1090,7 @@ Proof
   `?G' tn'. !H. valid_horizon cx st0 H es.storage_trace ==>
      gas_origin_ptr_path (DF H, lo, gas_explicit_sites ctx shadow_ctx, ctx,
                           func, PG) (s0, G0, tn0) [] (r, G', tn') /\
+     tn'.t_mem = tn0.t_mem /\
      (((FST cenv.ce_nonreentrant /\ ~SND (SND (SND cenv.ce_nonreentrant))) ==>
          FST (SND (SND cenv.ce_nonreentrant))) ==>
        stor_taint_ok_at (DF H) tn' (return_unlock_state cenv s0) /\
@@ -1109,8 +1110,8 @@ Proof
      disch_then (strip_assume_tac o
        Q.INST [`tn` |-> `tn0`, `G` |-> `G0`,
                `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] o SPEC_ALL) >>
-     qexistsl_tac [`G'`, `tn'`] >> gen_tac >> disch_tac >> conj_tac
-     >- simp[Abbr `r`] >>
+     qexistsl_tac [`G'`, `tn'`] >> gen_tac >> disch_tac >>
+     simp[Abbr `r`] >>
      disch_tac >> rename1 `valid_horizon cx st0 Hret es.storage_trace` >>
      `ghost_inv_at (DF Hret) lo d cenv cx es G0 tn0 s0` by
        (qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
@@ -1133,7 +1134,7 @@ Proof
     (drule_then strip_assume_tac) >>
   qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
-  simp[] >> gen_tac >> simp[stmt_exit_ptr_def] >>
+  simp[ctor_immutable_kept_def] >> gen_tac >> simp[stmt_exit_ptr_def] >>
   disj2_tac >>
   `es with <|scopes := []; gas_obs := tail|> =
    (es with scopes := []) with gas_obs := tail` by simp[] >>
@@ -1157,7 +1158,7 @@ Theorem compile_return_none_int_frag_full:
       cx lctx
       (\H v ee gt r. intret_q H func cenv cx ret_tv v ee r)
       cenv
-      (stmt_env cenv lctx ty (Return NONE))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return NONE]) (stmt_env cenv lctx ty (Return NONE))
       (stmt_env (gas_shadow_env T cenv) lctx ty (Return NONE))
       (eval_stmt cx (Return NONE)) es
 Proof
@@ -1410,7 +1411,7 @@ Theorem compile_return_word_int_frag_full_taint:
          stor_taint_ok_at (DF H) (SND gt) u /\
          (!i. i < lo /\ i IN (SND gt).t_mem ==>
               imm_section_dead_mods cenv (mem_bytes_at 0 lo u.vs_memory) i)) cenv
-     (stmt_env cenv lctx ty (Return (SOME e)))
+     (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))
      (stmt_env (gas_shadow_env T cenv) lctx ty (Return (SOME (gas_shadow_expr e))))
      (eval_stmt cx (Return (SOME e))) es
 Proof
@@ -1453,6 +1454,7 @@ Proof
      ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t /\
      ptr_val_ok cx (post_value_type cenv e) v shadow_op G1 tn1 t /\
      (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+     ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1 /\
      t.vs_current_bb = sm.cs_current_bb /\
      t.vs_inst_idx = LENGTH sm.cs_current_insts /\ ~t.vs_halted` >>
   rpt conj_tac
@@ -1500,6 +1502,16 @@ Resume compile_return_word_int_frag_full_taint[word_return_suffix]:
   disch_then (strip_assume_tac o
     Q.INST [`tn` |-> `tn1`, `G` |-> `G1`,
             `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] o SPEC_ALL) >>
+  `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Return (SOME e)])
+     cenv cx s0 tn0 (return_unlock_state cenv t) tn'` by
+    (qpat_assum `ctor_immutable_kept lo _ cenv cx s0 tn0 t tn1` mp_tac >>
+     qpat_assum `tn'.t_mem = tn1.t_mem` (fn th =>
+     simp[NoAsms, th, stmts_accesses_def, vyperSubscriptOverlapTheory.expr_accesses_def,
+          vyperSubscriptOverlapTheory.reached_functions_def,
+          vyperSubscriptOverlapTheory.accesses_stmt_def,
+          vyperSubscriptOverlapTheory.accesses_expr_def,
+          vyperTypeCallGraphTheory.int_calls_stmt_def,
+          vyperTypeCallGraphTheory.int_calls_expr_def, ctor_immutable_kept_def])) >>
   irule (Q.INST [`res` |-> `INR (ReturnException v)`, `ee` |-> `mid`]
            gasOutcomeFullComposeTheory.gas_outcome_full_mods_exit) >>
   simp[raise_def] >>
@@ -1564,7 +1576,7 @@ Theorem compile_return_word_int_frag_full:
    ==>
    stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx
      (\H v ee gt r. intret_q H func cenv cx tv v ee r) cenv
-     (stmt_env cenv lctx ty (Return (SOME e)))
+     (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))
      (stmt_env (gas_shadow_env T cenv) lctx ty (Return (SOME (gas_shadow_expr e))))
      (eval_stmt cx (Return (SOME e))) es
 Proof

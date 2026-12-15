@@ -37,10 +37,11 @@ val row22_kw_alloc = groupedRejectSlotsLib.row22_kw_alloc;
 val row22_kw_initialized = groupedRejectSlotsLib.row22_kw_initialized;
 val checked_default_expr = runtimeDefaultRejectSyntaxLib.checked_default_expr;
 val row22_cut_facts = groupedRejectCutLib.row22_cut_facts;
+val row22_stopped = groupedRejectCutLib.row22_stopped;
 
 Triviality initializer_prefix_fmp:
   ^row22_cut_facts ctx fn cut a entry /\
-  ^(groupedRejectCutLib.row22_stopped) ctx fn cut a w ==>
+  ^row22_stopped ctx fn cut a w ==>
   w.vs_fmp = a.vs_fmp
 Proof
   BETA_TAC >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -657,7 +658,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
              pure_rewrite_tac[GSYM LENGTH_NIL, GSYM eq]) >> simp[NoAsms]) >>
          first_assum ACCEPT_TAC) >>
       `LENGTH ds <= LENGTH args /\
-       MAP expr_type ds = MAP SND (DROP npos args) /\
+       LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (type_env_all_modules mods) t u)) (MAP expr_type ds) (MAP SND (DROP npos args)) /\
        EVERY (runtime_constant_expr mods) ds /\ well_typed_exprs (artifact_env art mods src) ds` by
         (qunabbrev_tac `npos` >>
          qpat_assum `Abbrev (ds = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
@@ -1580,7 +1581,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            rpt conj_tac >> first_assum ACCEPT_TAC) >>
         `MAP (\(n,_,ty,e). (n,ty,e)) vars = specs` by
           drule_then ACCEPT_TAC groupedKeywordDecodeTheory.compile_create_kwarg_allocas_preserves_specs >>
-        `!n dst ty e. MEM (n,dst,ty,e) vars ==> MEM (n,ty) args /\ expr_type e = ty` by
+        `!n dst ty e. MEM (n,dst,ty,e) vars ==> MEM (n,ty) args /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty))` by
           (rpt gen_tac >> strip_tac >>
            `MEM (n,ty,e) (MAP (\(n,_,ty,e). (n,ty,e)) vars)` by
              (simp[NoAsms, MEM_MAP] >> qexists `(n,dst,ty,e)` >> simp[NoAsms] >>
@@ -1601,11 +1602,12 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            conj_tac
            >- (irule rich_listTheory.MEM_DROP_IMP >> qexists `npos` >>
                pure_rewrite_tac [MEM_EL] >> qexists `j` >> conj_tac >> first_assum ACCEPT_TAC) >>
-           qpat_assum `MAP expr_type ds = MAP SND (DROP npos args)`
-             (mp_tac o Q.AP_TERM `EL j`) >>
+           qpat_assum `LIST_REL _ (MAP expr_type ds) (MAP SND (DROP npos args))`
+             (qspec_then `j` mp_tac o cj 2 o REWRITE_RULE [LIST_REL_EL_EQN]) >>
            qpat_assum `j < LENGTH ds` (fn jd =>
              qpat_assum `j < LENGTH (DROP npos args)` (fn ja => simp[NoAsms, EL_MAP, jd, ja])) >>
-           qpat_assum `(n,ty) = EL j _` (fn arg =>
+           qpat_assum `get_tenv cx = type_env_all_modules mods` (PURE_REWRITE_TAC o single) >>
+           qpat_assum `(n,ty) = EL j (DROP npos args)` (fn arg =>
              qpat_assum `e = EL j ds` (fn expr => simp[NoAsms, GSYM arg, GSYM expr]))) >>
         `!n ty. MEM (n,ty) args ==> type_memory_bytes common.ec_env ty < 2 ** 64` by
           (qabbrev_tac `alloc_env = build_compile_env_unit mods src Internal mut name args ret code F` >>
@@ -1625,7 +1627,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            qpat_assum `no_sha256_exprs ds` mp_tac >>
            simp[NoAsms, constSubstTheory.no_sha256_collections, rich_listTheory.EVERY_DROP]) >>
         `LIST_REL (\(n,dst,ty,e) (aid,p,base,tv).
-           dst = Var p /\ runtime_constant_expr mods e /\ expr_type e = ty /\
+           dst = Var p /\ runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
            (!es'. expr_sim_inv_mods mods ce0 cx env es' ==> expr_body_pre_mods mods ce0 cx env e es') /\
            lower_value compile_expr ce0 ty e = lower_value compile_expr common.ec_env ty e /\
            lower_value compile_expr (gas_shadow_env T ce0) ty (gas_shadow_expr e) =
@@ -1644,8 +1646,9 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
              (pure_rewrite_tac [MEM_EL] >> qexists `j` >>
               conj_tac >- first_assum ACCEPT_TAC >> sym_tac >> first_assum ACCEPT_TAC) >>
            `MEM (nm,dst,ty,e) vars` by drule_then ACCEPT_TAC rich_listTheory.MEM_DROP_IMP >>
-           `MEM (nm,ty) args /\ expr_type e = ty` by
-             (qpat_assum `!n dst ty e. MEM (n,dst,ty,e) vars ==> _` (drule_then ACCEPT_TAC)) >>
+           qpat_assum `!n dst ty e. MEM (n,dst,ty,e) vars ==> _`
+             (qspecl_then [`nm`,`dst`,`ty`,`e`]
+               (drule_then (map_every assume_tac o CONJUNCTS))) >>
            `MEM e (DROP k ds)` by
              (qpat_assum `MAP _ (DROP k vars) = DROP k ds` (SUBST1_TAC o SYM) >>
               simp[NoAsms, MEM_MAP] >> qexists `(nm,dst,ty,e)` >>
@@ -2035,8 +2038,6 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
              [simp[NoAsms, Abbr `env`, artifact_env_def] >> NO_TAC,
               qpat_assum `es.outcomes = SOME []`
                 (fn eq => simp[NoAsms, eq, outcomes_accounts_typed_def] >> NO_TAC),
-              qpat_assum `es.scopes = [FEMPTY]`
-                (fn eq => simp[NoAsms, eq, popped_keys_indexed_def] >> NO_TAC),
               rpt gen_tac >> strip_tac >> conj_tac >> first_assum (drule_then ACCEPT_TAC)]) >>
         `gas_origin_ptr_path (ARB,0,EMPTY,unit.cu_context,fn,[])
            (start,FEMPTY,entry_taint) [] (OK u,Gu,tu)` by
@@ -2559,7 +2560,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
           `(?z J tj tags. z.vs_returndata = [] /\
               !D. gas_origin_ptr_path (D,0,EMPTY,unit.cu_context,fn,[]) (a,Ga,ta) tags
                      (Abort Revert_abort z,J,tj)) \/
-           (?w J tj tags. ^(groupedRejectCutLib.row22_stopped) unit.cu_context fn cut a w /\
+           (?w J tj tags. ^row22_stopped unit.cu_context fn cut a w /\
               at_point cut w /\ fresh_vars_wrt entry w /\
               w.vs_call_ctx = a.vs_call_ctx /\
               (!id e. FLOOKUP w.vs_allocas id = SOME e ==> id < entry.cs_next_id) /\
@@ -2611,7 +2612,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            executing any free-memory-pointer operation. *)
         `w.vs_fmp = a.vs_fmp` by
           (qpat_assum `^row22_cut_facts unit.cu_context fn cut a entry` (fn facts =>
-           qpat_assum `^(groupedRejectCutLib.row22_stopped) unit.cu_context fn cut a w` (fn stopped =>
+           qpat_assum `^row22_stopped unit.cu_context fn cut a w` (fn stopped =>
              ACCEPT_TAC (MATCH_MP (BETA_RULE initializer_prefix_fmp)
                (CONJ (BETA_RULE facts) (BETA_RULE stopped)))))) >>
         `a.vs_fmp = start.vs_fmp` by

@@ -664,7 +664,7 @@ Proof
   simp[mk_dloadbytes_inst_def, venomInstTheory.is_terminator_def]
 QED
 
-Theorem mm_dload_operand_origin[local]:
+Theorem mm_dload_operand_origin:
   MEM bb fn.fn_blocks /\
   pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
   MEM i (fn_insts fn) /\

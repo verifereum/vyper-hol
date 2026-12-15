@@ -2101,7 +2101,7 @@ Theorem intcall_callee_expr_inv_mods[local]:
   module_body_inv mods src tops body_ce (cx with stk updated_by CONS (src,name)) /\
   expr_sim_inv_mods mods caller cx tenv (es with scopes := prev) /\
   env_consistent env (cx with stk updated_by CONS (src,name)) locked /\
-  state_well_typed locked /\ popped_keys_indexed locked.scopes /\
+  state_well_typed locked /\
   locked.accounts = es.accounts /\ locked.outcomes = es.outcomes /\
   env.fn_sigs = tenv.fn_sigs /\ env.bare_globals = tenv.bare_globals /\
   env.bare_global_assignable = tenv.bare_global_assignable /\
@@ -2487,7 +2487,7 @@ Theorem intcall_callee_buffered_return_relayout[local]:
   stmt_frag_full
     (DF,lo,SOME (bw,type_memory_size tv),ctx,shadow_ctx,PG,func,shadow_func)
     cx lctx RetQ cenv
-    (stmt_env cenv lctx ty (Return (SOME e)))
+    (bodyPtrDefs$stmts_accesses cenv.ce_modules [Return (SOME e)]) (stmt_env cenv lctx ty (Return (SOME e)))
     (stmt_env (gas_shadow_env T cenv) lctx ty (Return (SOME (gas_shadow_expr e))))
     (eval_stmt cx (Return (SOME e))) es
 Proof
@@ -2677,10 +2677,10 @@ QED
 
 Theorem intcall_return_retq_weaken[local]:
   stmt_frag_full_mods (DF,lo,d,ctx,shctx,PG,func,shfunc)
-    cx lctx Q ce m shm src es /\
+    cx lctx Q ce accs m shm src es /\
   (!H v ee gt r. ee.scopes = [] /\ Q H v ee gt r ==> R H v ee gt r) ==>
   stmt_frag_full_mods (DF,lo,d,ctx,shctx,PG,func,shfunc)
-    cx lctx R ce m shm src es
+    cx lctx R ce accs m shm src es
 Proof
   pure_rewrite_tac[stmt_frag_full_mods_def] >> strip_tac >>
   rpt gen_tac >> strip_tac >>
@@ -2805,7 +2805,9 @@ Proof
       `ce.ce_returns_count = 0` by fs[returns_stack_count_def] >>
       gvs[] >>
       irule intcall_return_retq_weaken >> qexists `^intcall_frame_plain_retq` >>
-      simp[] >> irule selected_void_return_frag_mods >> simp[] >>
+      simp[] >>
+      qpat_assum `site.ce_modules = ce.ce_modules` (once_rewrite_tac o single o SYM) >>
+      irule selected_void_return_frag_mods >> simp[] >>
       rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
       `FST site.ce_nonreentrant /\ ~SND (SND (SND site.ce_nonreentrant)) ==>
          FST (SND (SND site.ce_nonreentrant))` by simp[] >>
@@ -2820,6 +2822,7 @@ Proof
       conj_tac
       >- (rpt gen_tac >> BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
           drule_all_then strip_assume_tac intcall_return_word_rebase >> simp[]) >>
+      qpat_assum `site.ce_modules = ce.ce_modules` (once_rewrite_tac o single o SYM) >>
       irule selected_word_return_frag_mods >> simp[] >> conj_tac
       >- (rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
           drule_all selected_unlock_exit_taint_mods >> simp[]) >>
@@ -2828,7 +2831,9 @@ Proof
     (conj_tac >- (CCONTR_TAC >> gvs[]) >> simp[]) >>
   gvs[] >>
   irule intcall_return_retq_weaken >> qexists `^intcall_frame_plain_retq` >>
-  simp[] >> irule selected_stack_return_frag_mods >>
+  simp[] >>
+  qpat_assum `site.ce_modules = ce.ce_modules` (once_rewrite_tac o single o SYM) >>
+  irule selected_stack_return_frag_mods >>
   simp[] >> qexistsl [`env`, `mods`] >> simp[]
 QED
 
@@ -3048,7 +3053,7 @@ val intcall_callee_full_with_prefix_statement = ``
         (\H res ee G' tn' t'. F)
         (\H res ee gt r.
            intcall_callee_exit_full_mods mods (DF, lo) H func cenv cx mut nr rtv rc
-             (if rc = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
+             (bodyPtrDefs$stmts_accesses mods ss) (if rc = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
              sa.cs_next_id sb.cs_next_id t tn res ee gt r) /\
       ((((nr /\ ~is_view_mut mut ==> ~cx.txn.is_static) ==>
           B (cx with stk updated_by CONS (src,name))
@@ -3185,7 +3190,7 @@ val intcall_callee_full_statement = ``
         (\H res ee G' tn' t'. F)
         (\H res ee gt r.
            intcall_callee_exit_full_mods mods (DF, lo) H func cenv cx mut nr rtv rc
-             (if rc = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
+             (bodyPtrDefs$stmts_accesses mods ss) (if rc = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
              sa.cs_next_id sb.cs_next_id t tn res ee gt r)``;
 
 Theorem intcall_callee_body_replay_mods[local]:
@@ -3347,7 +3352,7 @@ Theorem intcall_callee_lock_abort_mods[local]:
   gas_outcome_full_mods (DF,lo,explicit,ctx,callee,PG) mods cx st0
     (intcall_callee_src_at cx src name mut nr ss) (es,s,G,tn) Q
     (\H res ee gt r. intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr
-      rtv retc rb n m t tn0 res ee gt r)
+      rtv retc accs rb n m t tn0 res ee gt r)
 Proof
   strip_tac >>
   drule_then strip_assume_tac intcall_callee_lock_fields >>
@@ -3642,7 +3647,7 @@ Theorem intcall_callee_body_error_exit_mods[local]:
   vres = ((case (res : unit + exception) of INL _ => INL NoneV
                       | INR err => FST (handle_function err ee))) /\
   expr_exit res r /\ halt_exit H pushed (ee with gas_obs := []) res r ==>
-  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv ret_count rb n m t tn
+  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv ret_count accs rb n m t tn
       vres (ee with gas_obs := []) gt r
 Proof
   strip_tac >>
@@ -3769,6 +3774,7 @@ Theorem intcall_callee_exit_assemble_mods[local]:
      (!aid off asz. FLOOKUP t.vs_allocas aid = SOME (off,asz) /\
        n <= aid /\ aid < m ==> regions_disjoint b sz off asz) ==>
      mem_bytes_at b sz s.vs_memory = mem_bytes_at b sz t.vs_memory) /\
+  ctor_immutable_kept lo accs cenv cx t tn s tn' /\
   stor_taint_ok_at (DF H) tn' s /\
   (!i. i < lo /\ i IN tn'.t_mem ==>
      imm_section_dead_mods (cenv with ce_modules := mods) (mem_bytes_at 0 lo s.vs_memory) i) /\
@@ -3778,7 +3784,7 @@ Theorem intcall_callee_exit_assemble_mods[local]:
   (!p. rb = SOME p ==>
      !mem. mem_agree_outside tn'.t_mem s.vs_memory mem ==>
      val_in_memory rtv v (w2n p) mem) ==>
-  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv ret_count rb n m t tn
+  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv ret_count accs rb n m t tn
     (INL v) ee (G',tn') (IntRet ir s)
 Proof
   strip_tac >>
@@ -3808,6 +3814,7 @@ Theorem intcall_callee_return_to_caller_mods[local]:
      (!aid off asz. FLOOKUP t.vs_allocas aid = SOME (off,asz) /\
        n <= aid /\ aid < m ==> regions_disjoint b sz off asz) ==>
      mem_bytes_at b sz s.vs_memory = mem_bytes_at b sz t.vs_memory) /\
+  ctor_immutable_kept lo accs cenv cx t tn s tn' /\
   stor_taint_ok_at (DF H) tn' s /\
   (!i. i < lo /\ i IN tn'.t_mem ==>
      imm_section_dead_mods cenv (mem_bytes_at 0 lo s.vs_memory) i) /\
@@ -3817,7 +3824,7 @@ Theorem intcall_callee_return_to_caller_mods[local]:
   (!p. rb = SOME p ==>
      !mem. mem_agree_outside tn'.t_mem s.vs_memory mem ==>
      val_in_memory rtv v (w2n p) mem) ==>
-  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv ret_count rb n m t tn
+  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv ret_count accs rb n m t tn
     (INL v) ee (G',tn') (IntRet ir s)
 Proof
   strip_tac >>
@@ -4021,12 +4028,13 @@ Theorem intcall_callee_return_from_path_mods[local]:
   (nr /\ ~view ==> MEM (StorageLock global_nonreentrant_slot) locked.storage_trace) /\
   storage_well_formed_on cx ee (FST H) /\
   intret_q H callee ce pushed rtv v (ee with scopes := []) (IntRet ir u) /\
+  ctor_immutable_kept lo accs cenv cx t tn u tn' /\
   stor_taint_ok_at (DF H) tn' u /\
   (!i. i < lo /\ i IN tn'.t_mem ==>
     imm_section_dead_mods ce (mem_bytes_at 0 lo u.vs_memory) i) /\
   (!p. rb = SOME p ==> !mem. mem_agree_outside tn'.t_mem u.vs_memory mem ==>
      val_in_memory rtv v (w2n p) mem) ==>
-  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv ret_count rb
+  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv ret_count accs rb
     n m t tn (INL v) ee (G',tn') (IntRet ir u)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -4048,9 +4056,9 @@ Proof
 QED
 
 Theorem intcall_callee_exit_intret_gas_obs_mods[local]:
-  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv ret_count rb n m t tn
+  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv ret_count accs rb n m t tn
     (INL v) ee gt (IntRet ir s) ==>
-  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv ret_count rb n m t tn
+  intcall_callee_exit_full_mods mods (DF,lo) H func cenv cx mut nr rtv ret_count accs rb n m t tn
     (INL v) (ee with gas_obs := obs) gt (IntRet ir s)
 Proof
   simp[intcall_callee_exit_full_mods_def, bodyIntCallSeamsTheory.intcall_callee_exit_mods_def,
@@ -5619,6 +5627,7 @@ Proof
    at_body.vs_current_bb = a.cs_current_bb /\
    at_body.vs_inst_idx = LENGTH a.cs_current_insts /\
    at_body.vs_allocas = at_pro.vs_allocas /\
+   at_body.vs_memory = at_pro.vs_memory /\
    (!x. not_fresh_at prologue x ==> lookup_var x at_body = lookup_var x at_pro) /\
    (!H. valid_horizon cx st0 H locked.storage_trace ==>
      stmt_state_rel H ctx callee body_ce cx locked at_body)` by
@@ -5711,6 +5720,7 @@ Proof
         simp[NoAsms]) >>
      simp[]) >>
   `!H. valid_horizon cx st0 H locked.storage_trace ==>
+     tnl.t_mem = tnpro.t_mem /\
      ghost_inv_at (DF H) lo ret_dest body_ce cx locked Gl tnl at_body` by
     (gen_tac >> disch_tac >>
      Cases_on `nr`
@@ -5738,6 +5748,7 @@ Proof
               (pure_rewrite_tac o single o cj 3 o SIMP_RULE bool_ss []) >>
             qpat_assum `~view ==> ~cx.txn.is_static` irule >> first_assum ACCEPT_TAC) >>
          drule_all intcall_callee_lock_success_ghost_fields >> strip_tac >>
+         conj_tac >- first_assum ACCEPT_TAC >>
          `at_pro.vs_call_ctx.cc_address = cx.txn.target` by
            (qpat_assum `!H. valid_horizon cx st0 H es1.storage_trace ==> state_rel H callee body_ce cx es1 at_pro`
               (qspec_then `H` mp_tac) >>
@@ -5778,10 +5789,32 @@ Proof
          qpat_assum `at_body = at_pro` (pure_rewrite_tac o single) >>
          qpat_assum `Gl = Gpro` (pure_rewrite_tac o single) >>
          qpat_assum `tnl = tnpro` (pure_rewrite_tac o single) >>
+         conj_tac >- REFL_TAC >>
          qpat_assum `!H. valid_horizon cx st0 H es1.storage_trace ==>
               ghost_inv_at (DF H) lo ret_dest body_ce cx es1 Gpro tnpro at_pro` irule >>
          qpat_assum `locked = es1` (pure_rewrite_tac o single o SYM) >>
          first_assum ACCEPT_TAC)) >>
+  `ctor_immutable_kept lo [] cenv cx t tn at_body tnl` by
+    (`tnl.t_mem = tnpro.t_mem` by
+       (qpat_assum `!H. valid_horizon cx st0 H locked.storage_trace ==>
+          tnl.t_mem = tnpro.t_mem /\ _`
+          (qspec_then `Hlock` mp_tac) >> simp[]) >>
+     map_every (fn p => qpat_assum p mp_tac)
+       [`!off n. off + n <= t.vs_alloca_next ==> _`, `lo <= t.vs_alloca_next`,
+        `at_body.vs_memory = at_pro.vs_memory`, `tnl.t_mem = tnpro.t_mem`,
+        `!i. i IN tnpro.t_mem <=> _`, `lo <= at_mat.vs_alloca_next`,
+        `!i. i < lo ==> (_ IN tnmat.t_mem <=> _ IN tnres.t_mem)`,
+        `tnres.t_mem = tn.t_mem`] >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[bodyPtrDefsTheory.ctor_immutable_kept_def] >> rpt strip_tac >>
+     `i < lo` by decide_tac >>
+     `~(at_mat.vs_alloca_next <= i)` by decide_tac >>
+     metis_tac[]) >>
+  `!H. valid_horizon cx st0 H locked.storage_trace ==>
+     ghost_inv_at (DF H) lo ret_dest body_ce cx locked Gl tnl at_body` by
+    (rpt strip_tac >>
+     qpat_assum `!H. valid_horizon cx st0 H locked.storage_trace ==>
+        tnl.t_mem = tnpro.t_mem /\ _` (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
   `MEM callee ctx.ctx_functions` by
     (qpat_assum `lookup_function lbl ctx.ctx_functions = SOME callee`
        (ACCEPT_TAC o MATCH_MP venomInstTheory.lookup_function_MEM)) >>
@@ -5994,7 +6027,7 @@ Proof
        (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def,
           env_consistent_def]) >>
      conj_tac >> first_assum ACCEPT_TAC) >>
-  `state_well_typed locked /\ popped_keys_indexed locked.scopes` by
+  `state_well_typed locked` by
     (qpat_assum `locked.scopes = es1.scopes` (fn scopes =>
        qpat_assum `es1.scopes = [penv]` (fn bound =>
          qpat_assum `locked.immutables = es1.immutables` (fn imms =>
@@ -6002,8 +6035,7 @@ Proof
            simp[NoAsms, state_well_typed_def, scopes, bound, imms]))) >>
      qpat_assum `bind_arguments (get_tenv cx) args _ = SOME penv`
        (fn bind => simp[NoAsms,
-         MATCH_MP vyperTypeBindArgumentsTheory.bind_arguments_scope_well_typed_from_success bind,
-         MATCH_MP external_bind_arguments_popped bind])) >>
+         MATCH_MP vyperTypeBindArgumentsTheory.bind_arguments_scope_well_typed_from_success bind])) >>
   `env_consistent env pushed locked` by
     (simp[NoAsms, env_consistent_def] >>
      conj_tac >- first_assum ACCEPT_TAC >>
@@ -6198,6 +6230,45 @@ Proof
      qhdtm_assum `intcall_entry_full_mods`
        (mp_tac o ONCE_REWRITE_RULE [intcall_entry_full_mods_def]) >>
      disch_then (ACCEPT_TAC o cj 4)) >>
+  `!u tu. ctor_immutable_kept lo (stmts_accesses mods compiled_ss)
+      body_ce pushed at_body tnl u tu ==>
+    ctor_immutable_kept lo (stmts_accesses mods ss) cenv cx t tn u tu` by
+    (`!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> accesses_expr r = []` by
+       (qpat_assum `body_const_cells_agree mods pushed env locked`
+          (strip_assume_tac o REWRITE_RULE [body_const_cells_agree_def]) >>
+        qpat_assum `frame_maps _ _`
+          (strip_assume_tac o REWRITE_RULE [constSubstCorrectTheory.frame_maps_def]) >>
+        PairCases >> rpt strip_tac >>
+        qpat_assum `!sid id r. ALOOKUP (consts_env_mods _) (sid,id) = SOME r ==> _`
+          (drule_then strip_assume_tac) >>
+        first_assum ACCEPT_TAC) >>
+     `!a. MEM a (stmts_accesses mods compiled_ss) ==> MEM a (stmts_accesses mods ss)` by
+       (qpat_assum `compiled_ss = subst_consts_stmts_mods _ _` (pure_rewrite_tac o single) >>
+        qpat_assum `check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art`
+          (fn checked => PURE_REWRITE_TAC
+            [bodyPtrDefsTheory.stmts_accesses_def, LET_THM,
+             cj 2 (MATCH_MP linkedBodyLoopCallsTheory.checked_subst_consts_int_calls_mods checked)]) >>
+        qpat_assum `!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> _`
+          (mp_tac o cj 2 o MATCH_MP linkedConstAccessSubsetTheory.linked_subst_accesses_subset) >>
+        simp[NoAsms, listTheory.MEM_APPEND] >>
+        strip_tac >> gen_tac >> disch_then DISJ_CASES_TAC
+        >- (disj1_tac >> first_assum irule >> first_assum ACCEPT_TAC)
+        >> disj2_tac >> first_assum ACCEPT_TAC) >>
+     rpt gen_tac >> disch_tac >>
+     irule (SIMP_RULE bool_ss [listTheory.APPEND] (Q.INST [`as1` |-> `[]`]
+       bodyPtrDefsTheory.ctor_immutable_kept_append)) >>
+     qexistsl_tac [`at_body`,`tnl`] >>
+     reverse conj_tac >- first_assum ACCEPT_TAC >>
+     irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >>
+     qexists_tac `stmts_accesses mods compiled_ss` >>
+     conj_tac >- (rpt strip_tac >> first_assum irule >> first_assum ACCEPT_TAC) >>
+     qpat_assum `ctor_immutable_kept lo (stmts_accesses mods compiled_ss) body_ce _ _ _ _ _` mp_tac >>
+     simp[NoAsms, bodyPtrDefsTheory.ctor_immutable_kept_def, Abbr `pushed`,
+          get_tenv_stk_irrelevant] >>
+     map_every (fn p => qpat_assum p (PURE_ONCE_REWRITE_TAC o single))
+       [`body_ce.ce_is_ctor <=> cenv.ce_is_ctor`, `body_ce.ce_module_vars = cenv.ce_module_vars`,
+        `body_ce.ce_module_var_type = cenv.ce_module_var_type`] >>
+     simp[NoAsms]) >>
   `body_ce.ce_is_ctor = cenv.ce_is_ctor /\
    body_ce.ce_struct_fields = cenv.ce_struct_fields` by
     (`pushed.in_deploy = cx.in_deploy` by simp[Abbr `pushed`] >>
@@ -6377,7 +6448,7 @@ Proof
      qpat_assum `nr /\ ~is_view_mut mut ==> ~cx.txn.is_static` mp_tac >>
      simp[NoAsms,is_view_mut_def,DE_MORGAN_THM])) >>
   `stmt_frag_full_mods (DF,lo,ret_dest,ctx,shadow_ctx,MAP (op_prov G) arg_ops,callee,sf)
-      pushed NoLoop RetQ body_ce
+      pushed NoLoop RetQ body_ce (stmts_accesses mods compiled_ss)
       (stmts_env body_ce NoLoop ret compiled_ss)
       (stmts_env (gas_shadow_env T body_ce) NoLoop ret (MAP gas_shadow_stmt compiled_ss))
       (eval_stmts pushed compiled_ss) locked` by
@@ -6392,7 +6463,7 @@ Proof
      qpat_assum `compiled_ss = subst_consts_stmts_mods _ _`
        (pure_rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
   `stmt_frag_full (DF,lo,ret_dest,ctx,shadow_ctx,MAP (op_prov G) arg_ops,callee,sf)
-      pushed NoLoop RetQ body_ce
+      pushed NoLoop RetQ body_ce (stmts_accesses mods compiled_ss)
       (stmts_env body_ce NoLoop ret compiled_ss)
       (stmts_env (gas_shadow_env T body_ce) NoLoop ret (MAP gas_shadow_stmt compiled_ss))
       (eval_stmts pushed ss) locked` by
@@ -6402,7 +6473,7 @@ Proof
      >- (qpat_assum `compiled_ss = subst_consts_stmts_mods _ _`
            (pure_rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
      rewrite_tac[GSYM stmt_frag_full_mods_widened] >> first_assum ACCEPT_TAC) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _`
+  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _ _`
     (mp_tac o REWRITE_RULE [bodySimFullTheory.stmt_frag_full_def]) >>
   disch_then (qspecl_then [`st0`,`a`,`b`,`aS`,`bS`,`at_body`,`Gl`,`tnl`,`body_out`] mp_tac) >>
   impl_tac >-
@@ -6632,7 +6703,8 @@ Proof
       pure_rewrite_tac[bodyPtrDefsTheory.stmt_exit_ptr_def] >> strip_tac
       >- (mp_tac (Q.INST [`n` |-> `sa.cs_next_id`, `m` |-> `sb.cs_next_id`,
              `ret_count` |-> `rc'`, `rb` |-> `if rc' = 0 /\ 0 < rbs then SOME (HD argv) else NONE`,
-             `H` |-> `Hfinal`, `gt` |-> `(G',tn')`] (INST_TYPE [Type.alpha |-> ``:256``] intcall_callee_body_error_exit_mods)) >>
+             `accs` |-> `stmts_accesses mods ss`, `H` |-> `Hfinal`,
+             `gt` |-> `(G',tn')`] (INST_TYPE [Type.alpha |-> ``:256``] intcall_callee_body_error_exit_mods)) >>
           impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
                        TRY (qpat_assum `Abbrev (pushed = _)`
                               (ACCEPT_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >> NO_TAC) >>
@@ -6660,6 +6732,12 @@ Proof
       qpat_assum `!ir u. r = IntRet ir u ==> _`
         (qspecl_then [`ir`,`sret`] mp_tac) >>
       (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+      `ctor_immutable_kept lo (stmts_accesses mods ss) cenv cx t tn sret tn'` by
+        (first_assum irule >>
+         qpat_assum `!ir u. r = IntRet ir u ==>
+            ctor_immutable_kept lo (stmts_accesses mods compiled_ss) _ _ _ _ _ _`
+           (qspecl_then [`ir`, `sret`] mp_tac) >>
+         qpat_assum `r = IntRet ir sret` (fn eq => simp[NoAsms, eq])) >>
       `intret_q Hfinal callee body_ce pushed rtv v (ee with scopes := []) (IntRet ir sret)` by
         (`ee with <|scopes := []; gas_obs := []|> =
           (ee with scopes := []) with gas_obs := []` by
@@ -6673,7 +6751,7 @@ Proof
       qpat_assum `vres = INL v` (pure_rewrite_tac o single) >>
       mp_tac (Q.INST [`ret_count` |-> `rc'`, `ce` |-> `body_ce`,
         `H` |-> `Hfinal`, `n` |-> `sa.cs_next_id`, `m` |-> `sb.cs_next_id`,
-        `u` |-> `sret`, `view` |-> `view`, `rb` |->
+        `accs` |-> `stmts_accesses mods ss`, `u` |-> `sret`, `view` |-> `view`, `rb` |->
           `if rc' = 0 /\ 0 < rbs then SOME (HD argv) else NONE`]
         (INST_TYPE [Type.alpha |-> ``:256``] intcall_callee_return_from_path_mods)) >>
       qpat_assum `Abbrev (pushed = _)`
@@ -6872,6 +6950,13 @@ Proof
          gas_origin_ptr_path _ (entered,_,_) marks (OK body_state,G',tn') /\ _`
         (qspec_then `Hfinal` mp_tac) >>
       impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+      `ctor_immutable_kept lo (stmts_accesses mods ss) cenv cx t tn ret_state tnend` by
+        (`ctor_immutable_kept lo (stmts_accesses mods ss) cenv cx t tn body_state tn'` by
+           (first_assum irule >> first_assum ACCEPT_TAC) >>
+         qpat_assum `ctor_immutable_kept lo (stmts_accesses mods ss) cenv cx t tn body_state tn'` mp_tac >>
+         qpat_assum `tnend.t_mem = tn'.t_mem` (fn taint =>
+           simp[NoAsms, bodyPtrDefsTheory.ctor_immutable_kept_def, Abbr `ret_state`,
+                stmtSimReturnTheory.return_unlock_frames, taint])) >>
       `gas_origin_ptr_path (DF Hfinal,lo,gas_explicit_sites ctx shadow_ctx,ctx,callee,
         MAP (op_prov G) arg_ops) (entered,FEMPTY,tn with t_var := FEMPTY) marks
         (IntRet iret ret_state,Gend,tnend)` by
@@ -6890,6 +6975,7 @@ Proof
       mp_tac (Q.INST [`ce` |-> `body_out`, `H` |-> `Hfinal`,
         `ret_count` |-> `rc'`, `ir` |-> `iret`, `u` |-> `ret_state`, `v` |-> `NoneV`,
         `n` |-> `sa.cs_next_id`, `m` |-> `sb.cs_next_id`,
+        `accs` |-> `stmts_accesses mods ss`,
         `G'` |-> `Gend`, `tn'` |-> `tnend`, `rb` |->
           `if rc' = 0 /\ 0 < rbs then SOME (HD argv) else NONE`]
         (INST_TYPE [Type.alpha |-> ``:256``] intcall_callee_return_from_path_mods)) >>
@@ -6965,7 +7051,7 @@ Theorem intcall_callee_full_singleton:
         (\H res ee G' tn' t'. F)
         (\H res ee gt r.
            intcall_callee_exit_full (DF, lo) H func cenv cx mut nr rtv ret_count
-             (if ret_count = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
+             (bodyPtrDefs$stmts_accesses [(NONE,tops)] ss) (if ret_count = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
              sa.cs_next_id sb.cs_next_id t tn res ee gt r)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -7037,7 +7123,7 @@ Theorem intcall_callee_full_with_prefix_singleton:
         (\H res ee G' tn' t'. F)
         (\H res ee gt r.
            intcall_callee_exit_full (DF, lo) H func cenv cx mut nr rtv ret_count
-             (if ret_count = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
+             (bodyPtrDefs$stmts_accesses [(NONE,tops)] ss) (if ret_count = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
              sa.cs_next_id sb.cs_next_id t tn res ee gt r) /\
       ((((nr /\ ~is_view_mut mut ==> ~cx.txn.is_static) ==>
           B (cx with stk updated_by CONS (NONE,name))

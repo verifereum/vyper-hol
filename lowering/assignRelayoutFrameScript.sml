@@ -34,7 +34,7 @@ Theorem stmt_state_rel_write_local_copy_effect:
     val_in_memory entry.type v (w2n dw) t.vs_memory ==>
     stmt_state_rel H ctx func cenv cx
       (es with scopes := pre ++
-        (scope |+ (id, entry with <|value := v; popped := []|>)) :: rest) t
+        (scope |+ (id, entry with value := v)) :: rest) t
 Proof
   rpt gen_tac >> strip_tac >>
   `lookup_scopes id es.scopes = SOME entry` by
@@ -66,7 +66,7 @@ Proof
     metis_tac[val_in_memory_memory_value_rel] >>
   `stmt_state_rel H ctx func cenv cx
       (es with scopes := pre ++
-        (scope |+ (id, entry with <|value := v; popped := []|>)) :: rest) u` by
+        (scope |+ (id, entry with value := v)) :: rest) u` by
     (irule stmt_state_rel_write_local >>
      simp[] >>
      qexistsl_tac [`s`,`dw`] >>
@@ -105,7 +105,7 @@ Theorem local_memory_relayout_store_path:
     s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
     ?t. stmt_state_rel H ctx func cenv cx
         (es with scopes := pre ++
-          (scope |+ (id, entry with <|value := v; popped := []|>)) :: rest) t /\
+          (scope |+ (id, entry with value := v)) :: rest) t /\
       typed_copy_effect ctx func sa sb s t (w2n dw) (type_memory_size dtv)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>

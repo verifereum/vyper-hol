@@ -54,6 +54,7 @@ Theorem extcall_kwarg_scalar_full:
       ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
       (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G t) /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
       return_buf_frame d cenv sb t /\
       (expr_type e = BaseT (UintT 256) /\ post_value_type cenv e = expr_type e ==>
        ?w. eval_operand op t = SOME w /\ dest_NumV v = SOME (w2n w)))

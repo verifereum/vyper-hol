@@ -5,7 +5,7 @@ Ancestors
   vyperTypeScopePop vyperTypeInvariants vyperTypeEnvPreservation
   vyperTypeEnvExtension exprOracleStorageInterfaces vyperTypeExprSoundness
   vyperTypeSystem vyperTypeCallGraph vyperTypeValues vyperInterpreter vyperState
-  vyperEvalOutcomeSuffix vyperCallOutcomeStorage stmtPoppedKeys finite_map list
+  vyperEvalOutcomeSuffix vyperCallOutcomeStorage finite_map list
 
 Theorem expr_sim_inv_mods_for_pop:
   expr_sim_inv_mods mods cenv cx env es /\ id NOTIN FDOM env.var_types /\
@@ -14,8 +14,7 @@ Theorem expr_sim_inv_mods_for_pop:
   call_evaluation_safe cx (int_calls_stmts stmts) /\
   eval_stmts cx stmts
     (es with scopes :=
-       (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v;
-                         popped := []|>)) :: es.scopes) = (r2, es2) /\
+       (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)) :: es.scopes) = (r2, es2) /\
   (r2 = INL () \/ r2 = INR ContinueException) /\ es2.scopes = sc :: rest ==>
   expr_sim_inv_mods mods cenv cx env (es2 with scopes := rest)
 Proof
@@ -25,14 +24,14 @@ Proof
     (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >>
   `env_consistent (extend_local env id fty F) cx
     (es with scopes updated_by CONS
-      (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>)))` by
+      (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)))` by
     (irule push_scope_with_var_env_consistent >> simp[]) >>
   `well_formed_type_value tyv` by metis_tac[evaluate_type_well_formed_type_value] >>
   drule_all for_pushed_state_well_typed >>
   disch_then (qspec_then `id` assume_tac) >>
   `accounts_well_typed
     (es with scopes updated_by CONS
-      (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>))).accounts` by
+      (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>))).accounts` by
     simp[] >>
   drule_all (cj 2 eval_scc_type_sound_mutual) >> strip_tac >>
   `env_maps_wf env` by metis_tac[env_consistent_env_maps_wf] >>
@@ -51,13 +50,6 @@ Proof
   `IS_SOME es2.outcomes` by
     (irule outcome_suffix_IS_SOME >>
      goal_assum (drule_at (Pat `outcome_suffix _ _`)) >> simp[]) >>
-  `popped_keys_indexed es2.scopes` by
-    (irule (cj 2 eval_stmts_popped_keys_indexed) >>
-     goal_assum (drule_at (Pat `eval_stmts _ _ _ = _`)) >>
-     goal_assum (drule_at (Pat `type_stmts _ _ _ = _`)) >>
-     simp[runtime_consistent_def, popped_keys_indexed_def, FLOOKUP_UPDATE] >>
-     qpat_assum `popped_keys_indexed es.scopes`
-       (ACCEPT_TAC o REWRITE_RULE [popped_keys_indexed_def])) >>
-  gvs[expr_sim_inv_mods_def, popped_keys_indexed_def] >>
+  gvs[expr_sim_inv_mods_def] >>
   conj_tac >> first_assum ACCEPT_TAC
 QED

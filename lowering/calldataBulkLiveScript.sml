@@ -32,19 +32,19 @@ Proof
   imp_res_tac emitted_insts_emit_op >>
   imp_res_tac abi_decoder_operand_live_emit >>
   `eval_operand (Lit (n2w mem_sz)) s = SOME (n2w mem_sz)` by simp[eval_operand_def] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `MUL`] calldata_binary_repeat)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `eval_operand src s1 = SOME p` by metis_tac[] >>
   `eval_operand (Lit 32w) s1 = SOME 32w` by simp[eval_operand_def] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `ADD`] calldata_binary_repeat)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts c1 c2) s1 = OK s2` >>
   `abi_decoder_operand_live c1.cs_next_var dst` by
     (irule abi_decoder_operand_live_mono >> qexists_tac `st.cs_next_var` >> simp[]) >>
   `eval_operand dst s2 = SOME (n2w d)` by metis_tac[] >>
   `eval_operand (Lit 32w) s2 = SOME 32w` by simp[eval_operand_def] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `ADD`] calldata_binary_repeat)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts c2 c3) s2 = OK s3` >>
   `abi_decoder_operand_live c2.cs_next_var sz_op` by
@@ -254,19 +254,19 @@ Proof
   imp_res_tac emitted_insts_emit_op >>
   imp_res_tac abi_decoder_operand_live_emit >>
   `eval_operand (Lit (n2w mem_sz)) s = SOME (n2w mem_sz)` by simp[eval_operand_def] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `MUL`] calldata_binary_repeat)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `eval_operand src s1 = SOME p` by metis_tac[] >>
   `eval_operand (Lit 32w) s1 = SOME 32w` by simp[eval_operand_def] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `ADD`] calldata_binary_repeat)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts c1 c2) s1 = OK s2` >>
   `abi_decoder_operand_live c1.cs_next_var dst` by
     (irule abi_decoder_operand_live_mono >> qexists_tac `st.cs_next_var` >> simp[]) >>
   `eval_operand dst s2 = SOME (n2w d)` by metis_tac[] >>
   `eval_operand (Lit 32w) s2 = SOME 32w` by simp[eval_operand_def] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `ADD`] calldata_binary_repeat)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts c2 c3) s2 = OK s3` >>
   `run_inst_seq (emitted_insts c1 c3) s1 = OK s3 /\ inst_extends c1 c3` by

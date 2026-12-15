@@ -43,7 +43,7 @@ Theorem compile_if_stmt_frag_prefix:
          (INL (BoolV b), es1) ==>
        stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cx lctx RetQ cenv
-         (stmts_env cenv lctx ty (if b then ss1 else ss2))
+         (bodyPtrDefs$stmts_accesses cenv.ce_modules (if b then ss1 else ss2)) (stmts_env cenv lctx ty (if b then ss1 else ss2))
          (stmts_env (gas_shadow_env T cenv) lctx ty
             (if b then MAP gas_shadow_stmt ss1 else MAP gas_shadow_stmt ss2))
          (eval_stmts cx (if b then ss1 else ss2))

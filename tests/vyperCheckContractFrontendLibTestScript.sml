@@ -779,12 +779,28 @@ val _ =
      if String.isSubstring "check_contract returned NONE" message then ()
      else raise Fail message);
 
-fun check_fixture_rejected path =
-  ((check_fixture false path;
+fun check_fixture_rejected_in in_deploy path =
+  ((check_fixture in_deploy path;
     raise Fail ("frontend contract checker accepted " ^ path))
    handle Fail message =>
      if String.isSubstring "check_contract returned NONE" message then ()
      else raise Fail message);
+
+val check_fixture_rejected = check_fixture_rejected_in false;
+
+(* Pinned Vyper accepts these inputs. The checker keeps exact types for
+   non-bytestring defaults, including arrays with wider element strides. *)
+val _ = app (fn (name, accepted) =>
+  let
+    val path = "fitprobe/" ^ name ^ ".json"
+    val check = if accepted then check_fixture else check_fixture_rejected_in
+  in
+    app (fn in_deploy => check in_deploy path) [false, true]
+  end)
+  [("mapkey_name", true), ("eq_name", true), ("extcall_tuple", true),
+   ("custom_error", true), ("default_rv", true), ("default_arg_imm", true),
+   ("array_default", false), ("imm_default40", false),
+   ("const_default40", false)];
 
 (* Both code generators at the pin reject mutating calls in revert reasons.
    The nested calls check traversal through arguments as well as roots. *)
@@ -842,6 +858,22 @@ fun fixture_input path = vyperCheckContractFrontendLib.prepare_check_input
      (fixture_dir ^ path),
    storage_layout = JSONDecode.decodeFile jsonASTLib.storage_layout
      (fixture_dir ^ path)};
+
+local
+  fun expect name matches path = let
+    val verdict = vyperCheckContractLib.check_contract_conv
+      (vyperCheckContractLib.mk_check_contract (fixture_input path))
+  in
+    if matches (rhs (concl verdict))
+    then ignore (save_thm (name, verdict))
+    else raise Fail (name ^ ": unexpected checker verdict")
+  end
+in
+  val () = expect "local_pop_unused_helper_and_folded_key_accepted"
+    optionSyntax.is_some "local_pop_targets.json"
+  val () = expect "local_pop_called_helper_rejected"
+    optionSyntax.is_none "local_pop_targets_called.json"
+end;
 
 (* Vyper reads the denomination from a constant's folded value; the frontend
    substitutes the constant before resolving it, so this one is ether. *)

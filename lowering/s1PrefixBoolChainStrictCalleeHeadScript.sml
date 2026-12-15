@@ -122,10 +122,20 @@ Resume bool_chain_strict_callee_head_prefix[raw]:
   irule (bool_chain_used_default_bind_prefix |> SPEC_ALL |> Q.GEN `P`
     |> Q.ISPEC `expr_vv_res_ok`) >>
   qpat_x_assum `envd = _` SUBST_ALL_TAC >>
-  qhdtm_assum `bool_chain_default_ready` (irule_at Any) >>
+  `bool_chain_default_ready
+     (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,dc,pushed,env with current_src := NONE,st0)
+     (sa,s0,es0,G0,tn0,sf,sh_sf,pin,T,T,
+      FLAT (MAP (expr_accesses cenv.ce_modules) es) ++
+      FLAT (MAP (expr_accesses dc.ce_modules) ([]:expr list)))
+     next expr_vv_res_ok ds
+     (si,sh_si,DROP (LENGTH es) pvs,DROP (LENGTH es) (MAP SND args),sup_ops,svs,
+      TAKE (LENGTH es) (MAP SND args),TAKE (LENGTH es) pvs)
+     (at_defaults,t,G,tn)` by
+    (pure_rewrite_tac [MAP, FLAT, APPEND_NIL] >> first_assum ACCEPT_TAC) >>
+  pop_assum (irule_at Any) >>
   qexistsl [`DROP (LENGTH es) (MAP SND args)`,`[]`,`svs`,`TAKE (LENGTH es) (MAP SND args)`,
     `t`,`at_defaults`,`sup_ops`,`sh_si`,`TAKE (LENGTH es) pvs`,`rank`,`[]`,`[]`,
-    `DROP (LENGTH es) pvs`,`[]`,`ds`,`[]`,`[]`,`si`] >>
+    `DROP (LENGTH es) pvs`,`[]`,`ds`,`[]`,`si`] >>
   simp[NoAsms,compile_stage_intcall_args_def,comp_return_def,gas_explicit_nil] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
   TRY (qpat_assum `ds = DROP _ (subst_consts_exprs _ _)` SUBST1_TAC >>
@@ -170,7 +180,14 @@ Resume bool_chain_strict_callee_head_prefix[invoke]:
     FORALL_SIMP,AND_CLAUSES,IMP_CLAUSES,TAKE_DROP] >>
   qexistsl [`tna`,`tn0`,`t`,`svs`,`sup_ops`,`st2`,`si`,`sf`,`sb`,`s0`,`rr`,`rank`,
     `pin`,`vv'`,`marks`,`entry`,`at_defaults`,`dvs`,`dm`,`def_ops`,`d`,`Ga`,`G0`] >>
+  `dc.ce_modules = cenv.ce_modules` by simp[cenv_without_defaults_def] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  all_tac >>~- ([`intcall_args_stage_post (* sg *)`],
+    qpat_assum `dc = cenv_without_defaults cenv name` (pure_rewrite_tac o single o SYM) >>
+    qpat_assum `ds = DROP _ (subst_consts_exprs _ _)` (pure_rewrite_tac o single o SYM) >>
+    qpat_assum `dc.ce_modules = cenv.ce_modules` (fn modules =>
+      PURE_REWRITE_TAC [modules,MAP_APPEND,FLAT_APPEND] >>
+      first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [modules]))) >>
   TRY (simp[Abbr `after_args`,bodyFullIntCallTheory.bind_return_right,nsid_to_string_def] >> NO_TAC) >>
   TRY (gvs[nsid_to_string_def] >> NO_TAC) >>
   `TAKE (LENGTH args) (MAP SND args) = MAP SND args` by simp[] >>
@@ -180,6 +197,7 @@ Resume bool_chain_strict_callee_head_prefix[invoke]:
   qpat_assum `ds = omitted_defaults _ _ _` (pure_rewrite_tac o single o SYM) >>
   pure_rewrite_tac[nsid_to_string_def] >>
   qpat_assum `dc = cenv_without_defaults cenv name` (pure_rewrite_tac o single o SYM) >>
+  qpat_assum `ds = DROP _ (subst_consts_exprs _ _)` (pure_rewrite_tac o single o SYM) >>
   first_assum ACCEPT_TAC
 QED
 
