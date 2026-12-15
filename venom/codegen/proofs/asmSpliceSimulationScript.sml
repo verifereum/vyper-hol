@@ -26,7 +26,7 @@ Proof
   Cases_on `stepFn (EL ss.sym_base.as_pc p) ss` >> simp[]
 QED
 
-Theorem splice_steps_compose[local]:
+Theorem splice_steps_compose:
   splice_steps_equations p stepFn steps ==>
   !m n ss. steps (m + n) ss =
     case steps m ss of SymOK a => steps n a | r => r
