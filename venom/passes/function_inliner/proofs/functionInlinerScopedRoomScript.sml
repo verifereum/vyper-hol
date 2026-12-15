@@ -5,7 +5,8 @@ Ancestors
   functionInlinerSiteInv functionInlinerRestoreDiscipline
   functionInlinerSiteLayout functionInlinerDefs
   functionInlinerDecodeHeadroom functionInlinerContract functionInlinerSiteGuard
-  loweringCallBudgetHistory loweringBudgetDallocaWindows decodeAbortDefs decodeStopReach ptrDiscipline
+  loweringCallBudgetHistory loweringBudgetDallocaWindows loweringBudgetRecorderOutcomes
+  o1LowerDloadShared decodeAbortDefs decodeStopReach ptrDiscipline
   unitMemInv unitTransformDefs contextRawReachable frameRawProjection
   venomInst venomState venomWf list arithmetic words
 
@@ -96,6 +97,28 @@ Proof
   fs[inline_inst_fields_def, clone_instruction_def, clone_operand_def,
      inl_map_operand_def] >>
   CONV_TAC (LAND_CONV (RATOR_CONV (RAND_CONV ETA_CONV))) >> REFL_TAC
+QED
+
+Theorem inl_room_aligned_history_counts:
+  lower_budget_path F (D,lo,explicit,C) root h marks q /\
+  lower_budget_path F (D,lo,explicit,C') root' h' marks' q' /\
+  root.bp_state.vs_outcomes = root'.bp_state.vs_outcomes /\
+  f.if_state = q.bp_state /\
+  inl_R lo D tn sites dyn clone_ids (f::fs) q'.bp_state ==>
+  lower_history_count h = lower_history_count h'
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `q.bp_state.vs_outcomes = q'.bp_state.vs_outcomes` by
+    (qpat_assum `f.if_state = q.bp_state` (SUBST1_TAC o SYM) >>
+     fs[inl_R_def, LET_THM, ld_shared_agree_def]) >>
+  imp_res_tac lower_budget_path_outcomes >>
+  imp_res_tac lower_budget_path_count_le_outcomes >>
+  `LENGTH (DROP (lower_history_count h) root.bp_state.vs_outcomes) =
+   LENGTH (DROP (lower_history_count h') root'.bp_state.vs_outcomes)` by
+    metis_tac[] >>
+  `LENGTH root.bp_state.vs_outcomes = LENGTH root'.bp_state.vs_outcomes` by
+    simp[] >>
+  fs[LENGTH_DROP] >> decide_tac
 QED
 
 Definition inl_room_fmp_position_def:
