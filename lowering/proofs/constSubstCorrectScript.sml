@@ -236,7 +236,9 @@ Proof
   simp[const_local_refs_def, constant_expr_def, constant_value_def] >>
   rpt strip_tac >> gvs[SF ETA_ss] >>
   rpt (first_x_assum (qspecl_then [`imms`,`imms'`] assume_tac)) >>
-  gvs[] >>
+  gvs[]
+  >~ [`constant_value _ _ (FlagMember _ key _)`] >-
+    (PairCases_on `key` >> simp[constant_value_def]) >>
   rename1 `TopLevelName ty ns` >> PairCases_on `ns` >> Cases_on `ns0` >>
   gvs[const_local_refs_def, constant_value_def]
 QED
@@ -3421,6 +3423,7 @@ Proof
     no_sha256_collections, EVERY_DEF]) >> rpt strip_tac
   >~ [`TopLevelName`] >- suspend "name"
   >~ [`Literal`] >- suspend "literal"
+  >~ [`FlagMember`] >- suspend "flag_member"
   >~ [`IfExp`] >- suspend "conditional"
   >~ [`StructLit`] >- suspend "struct"
   >~ [`Subscript`] >- suspend "subscript"
@@ -3443,6 +3446,19 @@ Resume constant_expr_replay_aux[literal]:
   simp[const_cells_agree_def, constant_roots_provenance_def,
        const_result_at_def, Once evaluate_def, return_def] >>
   gvs[vyperTypeExprSoundnessTheory.value_runtime_typed_def, artifact_env_def, get_tenv_sources]
+QED
+
+Resume constant_expr_replay_aux[flag_member]:
+  drule_all constant_value_eval_expr_observation >>
+  disch_then (qspec_then `sc` strip_assume_tac) >>
+  `get_tenv cx = type_env_all_modules mods` by metis_tac[get_tenv_sources] >>
+  gvs[constant_value_def, AllCaseEqs()] >>
+  rename1 `INDEX_OF mid members = SOME ix` >>
+  qexistsl [`Value (FlagV (2 ** ix))`, `[]`] >>
+  simp[const_cells_agree_def, constant_roots_provenance_def,
+       const_result_at_def, Once evaluate_def, lookup_flag_mem_def,
+       get_module_code_def, return_def] >>
+  gvs[vyperTypeExprSoundnessTheory.value_runtime_typed_def, artifact_env_def]
 QED
 
 Resume constant_expr_replay_aux[name]:
@@ -5429,6 +5445,10 @@ Proof
   >- (Cases_on `src` >> gvs[] >>
       gvs[Once evaluate_def] >>
       drule vyperBareGlobalNameTheory.lookup_global_immutable_root >> simp[])
+  >~ [`eval_expr cx (FlagMember _ key _) st = _`]
+  >- (PairCases_on `key` >>
+      gvs[Once evaluate_def, lookup_flag_mem_def, option_CASE_rator,
+          return_def, raise_def, AllCaseEqs()])
   >~ [`eval_expr cx (IfExp _ _ _ _) st = _`]
   >- (gvs[Once evaluate_def, switch_BoolV_def, bind_def, COND_RATOR,
           return_def, raise_def, AllCaseEqs()] >>
