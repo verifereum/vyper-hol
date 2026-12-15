@@ -217,15 +217,6 @@ Proof
 QED
 
 (* Structural decomposition of transform_jnz = SOME *)
-Triviality rta_first_revert_target_sound:
-  rta_first_revert_target fn nz z = SOME lbl ==>
-  (lbl = nz \/ lbl = z) /\ is_revert_label fn lbl
-Proof
-  simp[rta_first_revert_target_def, AllCaseEqs()] >> strip_tac >>
-  imp_res_tac FIND_MEM >> imp_res_tac FIND_P >>
-  gvs[rta_revert_blocks_def, listTheory.MEM_FILTER, is_revert_label_def]
-QED
-
 Triviality transform_jnz_SOME:
   !fn inst x.
     transform_jnz fn inst = SOME x ==>
@@ -234,12 +225,12 @@ Triviality transform_jnz_SOME:
       inst.inst_operands = [cond_op; Label if_nonzero; Label if_zero] /\
       ((is_revert_label fn if_nonzero /\
         x = transform_pattern1 inst cond_op if_zero) \/
-       (is_revert_label fn if_zero /\
+       (~is_revert_label fn if_nonzero /\
+        is_revert_label fn if_zero /\
         x = transform_pattern2 inst cond_op if_nonzero))
 Proof
   rw[transform_jnz_def] >>
-  BasicProvers.every_case_tac >> gvs[] >>
-  drule rta_first_revert_target_sound >> strip_tac >> gvs[]
+  BasicProvers.every_case_tac >> fs[]
 QED
 
 (* A fresh_iszero_var for an instruction in the function is in fresh *)
@@ -248,20 +239,17 @@ Triviality fresh_iszero_var_in_fresh:
     fresh_vars_in_function fn SUBSET fresh /\
     MEM bb fn.fn_blocks /\
     MEM inst bb.bb_instructions /\
+    transform_jnz fn inst <> NONE /\
     inst.inst_operands = [cond_op; Label if_nonzero; Label if_zero] /\
-    transform_jnz fn inst = SOME (transform_pattern1 inst cond_op if_zero)
+    is_revert_label fn if_nonzero
   ==>
     fresh_iszero_var inst.inst_id IN fresh
 Proof
-  rpt strip_tac >>
-  `rta_first_revert_target fn if_nonzero if_zero = SOME if_nonzero` by
-    gvs[transform_jnz_def, AllCaseEqs(),
-        transform_pattern1_def, transform_pattern2_def] >>
-  fs[SUBSET_DEF] >> first_x_assum irule >>
+  rw[SUBSET_DEF] >> first_x_assum irule >>
   rw[fresh_vars_in_function_def, PULL_EXISTS] >>
   qexists_tac `bb` >> simp[] >>
   rw[fresh_vars_in_block_def, PULL_EXISTS] >>
-  qexistsl [`inst`, `cond_op`, `if_nonzero`, `if_zero`] >> simp[]
+  metis_tac[]
 QED
 
 (* When transform_jnz fires at index idx, the transformed list is at least

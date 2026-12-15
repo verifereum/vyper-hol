@@ -131,17 +131,6 @@ QED
 
 (* ===== Instruction lists ===== *)
 
-Triviality rta_transform_insts_supply_append:
-  !xs s ys. ys <> [] ==>
-    rta_transform_insts_supply fn s (xs ++ ys) =
-    (case rta_transform_insts_supply fn s ys of (out,s') => (xs ++ out,s'))
-Proof
-  rpt gen_tac >> Cases_on `ys` using SNOC_CASES >>
-  gvs[GSYM SNOC_APPEND, rta_transform_insts_supply_def] >>
-  Cases_on `rta_transform_inst_supply fn s (LAST (SNOC x l))` >>
-  gvs[]
-QED
-
 Theorem rta_transform_insts_supply_fresh:
   !insts s out s'.
     rta_transform_insts_supply fn s insts = (out,s') ==>
@@ -153,15 +142,21 @@ Theorem rta_transform_insts_supply_fresh:
      rta_fresh_ext s.irs_used_inst_ids s'.irs_used_inst_ids
        (MAP (\i. i.inst_id) insts) (MAP (\i. i.inst_id) out))
 Proof
-  Induct using SNOC_INDUCT >-
-    simp[rta_transform_insts_supply_def, rta_fresh_ext_refl] >>
-  simp[SNOC_APPEND, rta_transform_insts_supply_append] >>
-  rpt gen_tac >>
-  simp[Once rta_transform_insts_supply_def] >>
-  Cases_on `rta_transform_inst_supply fn s x` >> simp[] >> strip_tac >> gvs[] >>
+  Induct >- simp[rta_transform_insts_supply_def, rta_fresh_ext_refl] >>
+  rpt gen_tac >> simp[rta_transform_insts_supply_def] >>
+  Cases_on `rta_transform_inst_supply fn s h` >> rename1 `rta_transform_inst_supply fn s h = (o1,s1)` >>
+  Cases_on `rta_transform_insts_supply fn s1 insts` >>
+  rename1 `rta_transform_insts_supply fn s1 insts = (outs,s2)` >> simp[] >> strip_tac >> gvs[] >>
   drule rta_transform_inst_supply_fresh >> strip_tac >>
-  simp[MAP_APPEND, FLAT_APPEND] >>
-  metis_tac[rta_fresh_ext_append, rta_fresh_ext_refl]
+  first_x_assum drule >> strip_tac >>
+  conj_tac
+  >- (simp[MAP_APPEND, FLAT_APPEND] >>
+      irule rta_fresh_ext_append >> metis_tac[]) >>
+  strip_tac >> gvs[] >>
+  qpat_x_assum `rta_fresh_ext s.irs_used_inst_ids _ _ _` (fn th1 =>
+    qpat_x_assum `rta_fresh_ext s1.irs_used_inst_ids _ _ _` (fn th2 =>
+      mp_tac (MATCH_MP rta_fresh_ext_append (CONJ th1 th2)))) >>
+  simp[MAP_APPEND]
 QED
 
 Theorem rta_transform_insts_supply_nonempty:
@@ -169,12 +164,12 @@ Theorem rta_transform_insts_supply_nonempty:
     rta_transform_insts_supply fn s insts = (out,s') ==>
     (out = [] <=> insts = [])
 Proof
-  Cases using SNOC_CASES >>
-  simp[rta_transform_insts_supply_def] >>
-  rpt gen_tac >>
-  Cases_on `rta_transform_inst_supply fn s x` >> simp[] >> strip_tac >> gvs[] >>
-  drule rta_transform_inst_supply_shape >> strip_tac >> simp[] >>
-  Cases_on `q` >> gvs[list_terminal_def]
+  Induct >> simp[rta_transform_insts_supply_def] >>
+  rpt gen_tac >> Cases_on `rta_transform_inst_supply fn s h` >> rename1 `rta_transform_inst_supply fn s h = (o1,s1)` >>
+  Cases_on `rta_transform_insts_supply fn s1 insts` >>
+  rename1 `rta_transform_insts_supply fn s1 insts = (outs,s2)` >> simp[] >> strip_tac >> gvs[] >>
+  drule rta_transform_inst_supply_shape >> strip_tac >>
+  gvs[list_terminal_def] >> Cases_on `o1` >> gvs[list_terminal_def]
 QED
 
 Theorem rta_transform_insts_supply_no_phi:
@@ -183,12 +178,12 @@ Theorem rta_transform_insts_supply_no_phi:
     EVERY (\j. j.inst_opcode <> PHI) insts ==>
     EVERY (\j. j.inst_opcode <> PHI) out
 Proof
-  Cases using SNOC_CASES >>
-  simp[SNOC_APPEND, rta_transform_insts_supply_append] >>
-  rpt gen_tac >> simp[Once rta_transform_insts_supply_def] >>
-  Cases_on `rta_transform_inst_supply fn s x` >> simp[] >>
-  strip_tac >> gvs[] >>
-  drule rta_transform_inst_supply_shape >> strip_tac >> gvs[]
+  Induct >> simp[rta_transform_insts_supply_def] >>
+  rpt gen_tac >> Cases_on `rta_transform_inst_supply fn s h` >> rename1 `rta_transform_inst_supply fn s h = (o1,s1)` >>
+  Cases_on `rta_transform_insts_supply fn s1 insts` >>
+  rename1 `rta_transform_insts_supply fn s1 insts = (outs,s2)` >> simp[] >> strip_tac >> gvs[] >>
+  drule rta_transform_inst_supply_shape >> strip_tac >> gvs[] >>
+  metis_tac[]
 QED
 
 Theorem rta_transform_insts_supply_phi_prefix:
@@ -197,14 +192,17 @@ Theorem rta_transform_insts_supply_phi_prefix:
     list_prefix (\j. j.inst_opcode = PHI) insts ==>
     list_prefix (\j. j.inst_opcode = PHI) out
 Proof
-  Cases using SNOC_CASES >>
-  simp[SNOC_APPEND, rta_transform_insts_supply_append] >>
-  rpt gen_tac >> simp[Once rta_transform_insts_supply_def] >>
-  Cases_on `rta_transform_inst_supply fn s x` >> simp[] >>
-  strip_tac >> gvs[list_prefix_append, list_prefix_def] >>
-  drule rta_transform_inst_supply_shape >> strip_tac >> gvs[list_prefix_def] >>
-  simp[list_prefix_append, EVERY_MEM] >>
-  metis_tac[list_prefix_none, EVERY_MEM]
+  Induct >> simp[rta_transform_insts_supply_def] >>
+  rpt gen_tac >> Cases_on `rta_transform_inst_supply fn s h` >> rename1 `rta_transform_inst_supply fn s h = (o1,s1)` >>
+  Cases_on `rta_transform_insts_supply fn s1 insts` >>
+  rename1 `rta_transform_insts_supply fn s1 insts = (outs,s2)` >> simp[] >>
+  simp[list_prefix_def] >> strip_tac >> gvs[list_prefix_append] >>
+  first_x_assum drule_all >> strip_tac >>
+  drule rta_transform_inst_supply_shape >> strip_tac >> gvs[list_prefix_def]
+  >- (strip_tac >> irule rta_transform_insts_supply_no_phi >> metis_tac[])
+  >> conj_tac
+  >- (irule list_prefix_none >> gvs[EVERY_MEM])
+  >> strip_tac >> irule rta_transform_insts_supply_no_phi >> metis_tac[]
 QED
 
 Theorem rta_transform_insts_supply_terminal:
@@ -215,15 +213,22 @@ Theorem rta_transform_insts_supply_terminal:
     !l. MEM l (get_successors (LAST out)) ==>
         MEM l (get_successors (LAST insts))
 Proof
-  Cases using SNOC_CASES >> simp[list_terminal_def] >>
-  simp[SNOC_APPEND, rta_transform_insts_supply_append, list_terminal_append,
-       list_terminal_def] >>
-  rpt gen_tac >> simp[Once rta_transform_insts_supply_def] >>
-  Cases_on `rta_transform_inst_supply fn s x` >> simp[] >>
-  strip_tac >> gvs[] >>
-  drule rta_transform_inst_supply_shape >> strip_tac >> gvs[list_terminal_def, list_terminal_append] >>
-  rename1 `rta_transform_inst_supply fn s x = (out,s')` >>
-  Cases_on `out` >> gvs[list_terminal_def, list_terminal_append]
+  Induct >> simp[rta_transform_insts_supply_def] >>
+  rpt gen_tac >> Cases_on `rta_transform_inst_supply fn s h` >> rename1 `rta_transform_inst_supply fn s h = (o1,s1)` >>
+  Cases_on `rta_transform_insts_supply fn s1 insts` >>
+  rename1 `rta_transform_insts_supply fn s1 insts = (outs,s2)` >> simp[] >> strip_tac >> gvs[] >>
+  Cases_on `insts = []`
+  >- (gvs[rta_transform_insts_supply_def, list_terminal_def] >>
+      drule rta_transform_inst_supply_shape >> strip_tac >>
+      gvs[list_terminal_def]) >>
+  gvs[list_terminal_def] >>
+  `rta_transform_inst_supply fn s h = ([h],s)` by
+    (irule rta_transform_inst_supply_non_jnz >> strip_tac >>
+     gvs[is_terminator_def]) >>
+  gvs[] >> first_x_assum drule_all >> strip_tac >>
+  `outs <> []` by metis_tac[rta_transform_insts_supply_nonempty] >>
+  Cases_on `outs` >> gvs[list_terminal_def, LAST_DEF] >>
+  Cases_on `insts` >> gvs[LAST_DEF]
 QED
 
 (* ===== Blocks ===== *)
@@ -242,29 +247,37 @@ Proof
   Cases_on `bb.bb_instructions` >> gvs[list_terminal_def, MEM_nub]
 QED
 
-Triviality rta_transform_blocks_supply_insts:
+Theorem rta_transform_insts_supply_append:
+  !xs s ys.
+    rta_transform_insts_supply fn s (xs ++ ys) =
+    case rta_transform_insts_supply fn s xs of (a,s1) =>
+    case rta_transform_insts_supply fn s1 ys of (b,s2) => (a ++ b,s2)
+Proof
+  Induct
+  >- (simp[rta_transform_insts_supply_def] >> rpt gen_tac >>
+      Cases_on `rta_transform_insts_supply fn s ys` >> simp[]) >>
+  simp[rta_transform_insts_supply_def] >> rpt gen_tac >>
+  Cases_on `rta_transform_inst_supply fn s h` >> simp[] >>
+  rename1 `rta_transform_insts_supply fn s1 xs` >>
+  Cases_on `rta_transform_insts_supply fn s1 xs` >> simp[] >>
+  rename1 `rta_transform_insts_supply fn s2 ys` >>
+  Cases_on `rta_transform_insts_supply fn s2 ys` >> simp[]
+QED
+
+Theorem rta_transform_blocks_supply_insts:
   !bbs s bbs' s'.
     rta_transform_blocks_supply fn s bbs = (bbs',s') ==>
-    rta_fresh_ext s.irs_used_vars s'.irs_used_vars
-      (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs)))
-      (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs'))) /\
-    (ir_supply_inst_ok s ==>
-     ir_supply_inst_ok s' /\
-     rta_fresh_ext s.irs_used_inst_ids s'.irs_used_inst_ids
-       (MAP (\i. i.inst_id) (fn_insts_blocks bbs))
-       (MAP (\i. i.inst_id) (fn_insts_blocks bbs')))
+    rta_transform_insts_supply fn s (fn_insts_blocks bbs) =
+      (fn_insts_blocks bbs',s')
 Proof
-  Induct >> simp[rta_transform_blocks_supply_def, fn_insts_blocks_def,
-                 rta_fresh_ext_refl] >>
-  rpt gen_tac >>
-  Cases_on `rta_transform_insts_supply fn s h.bb_instructions` >>
-  rename1 `_ = (is1,s1)` >>
+  Induct >> simp[rta_transform_blocks_supply_def, rta_transform_insts_supply_def,
+                 fn_insts_blocks_def] >>
+  rpt gen_tac >> Cases_on `rta_transform_insts_supply fn s h.bb_instructions` >>
+  rename1 `rta_transform_insts_supply fn s h.bb_instructions = (is1,s1)` >>
   Cases_on `rta_transform_blocks_supply fn s1 bbs` >>
-  rename1 `_ = (bbs1,s2)` >> simp[] >> strip_tac >> gvs[] >>
-  drule rta_transform_insts_supply_fresh >> strip_tac >>
+  rename1 `rta_transform_blocks_supply fn s1 bbs = (bbs1,s2)` >> simp[] >> strip_tac >> gvs[] >>
   first_x_assum drule >> strip_tac >>
-  simp[fn_insts_blocks_def, MAP_APPEND, FLAT_APPEND] >>
-  metis_tac[rta_fresh_ext_append]
+  gvs[fn_insts_blocks_def, rta_transform_insts_supply_append]
 QED
 
 Theorem rta_transform_blocks_supply_rel:
@@ -319,94 +332,18 @@ QED
 
 (* ===== Function-level obligations ===== *)
 
-Triviality rta_fresh_ext_trans:
-  rta_fresh_ext u u1 xs ys /\ rta_fresh_ext u1 u2 ys zs ==>
-  rta_fresh_ext u u2 xs zs
-Proof
-  rewrite_tac[rta_fresh_ext_def] >> strip_tac >>
-  rpt conj_tac
-  >- metis_tac[]
-  >- metis_tac[]
-  >> strip_tac >>
-  `ALL_DISTINCT ys /\ (!v. MEM v ys ==> MEM v u1)` by metis_tac[] >>
-  metis_tac[]
-QED
-
-Triviality rta_revert_fold_fresh:
-  !rs bbs s bbs' s'.
-    FOLDL (\(blocks,sup) revert_bb.
-      rta_transform_blocks_supply (fn with fn_blocks := [revert_bb]) sup blocks)
-      (bbs,s) rs = (bbs',s') ==>
-    rta_fresh_ext s.irs_used_vars s'.irs_used_vars
-      (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs)))
-      (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks bbs'))) /\
-    (ir_supply_inst_ok s ==>
-     ir_supply_inst_ok s' /\
-     rta_fresh_ext s.irs_used_inst_ids s'.irs_used_inst_ids
-       (MAP (\i. i.inst_id) (fn_insts_blocks bbs))
-       (MAP (\i. i.inst_id) (fn_insts_blocks bbs')))
-Proof
-  Induct >> simp[rta_fresh_ext_refl] >>
-  rpt gen_tac >>
-  Cases_on `rta_transform_blocks_supply (fn with fn_blocks := [h]) s bbs` >>
-  rename1 `_ = (mid,smid)` >>
-  strip_tac >>
-  drule rta_transform_blocks_supply_insts >> strip_tac >>
-  first_x_assum drule >> strip_tac >>
-  metis_tac[rta_fresh_ext_trans]
-QED
-
 Theorem rta_transform_function_supply_ssa_form:
   !s fn. ssa_form fn /\ ir_supply_covers_fn s fn ==>
          ssa_form (FST (rta_transform_function_supply s fn))
 Proof
   rpt strip_tac >> simp[rta_transform_function_supply_def] >>
-  gvs[AllCaseEqs()] >> pairarg_tac >> simp[] >>
-  drule rta_revert_fold_fresh >> simp[rta_fresh_ext_def] >>
+  Cases_on `rta_transform_blocks_supply fn s fn.fn_blocks` >> simp[] >>
+  drule rta_transform_blocks_supply_insts >> strip_tac >>
+  drule rta_transform_insts_supply_fresh >> simp[rta_fresh_ext_def] >>
   strip_tac >> gvs[ssa_form_def, fn_insts_def] >>
   first_x_assum irule >> simp[] >>
   gvs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM, fn_ir_vars_def] >>
   metis_tac[fn_insts_blocks_outputs_ir_vars]
-QED
-
-Triviality rta_transform_blocks_supply_cfg:
-  rta_transform_blocks_supply source s bbs = (bbs',s') /\
-  (!bb. MEM bb bbs ==> bb_well_formed bb) /\
-  fn_succs_closed (fn with fn_blocks := bbs) ==>
-  MAP (\bb. bb.bb_label) bbs' = MAP (\bb. bb.bb_label) bbs /\
-  (!bb. MEM bb bbs' ==> bb_well_formed bb) /\
-  fn_succs_closed (fn with fn_blocks := bbs')
-Proof
-  strip_tac >>
-  drule rta_transform_blocks_supply_rel >> strip_tac >>
-  `MAP (\bb. bb.bb_label) bbs' = MAP (\bb. bb.bb_label) bbs` by
-    (drule rta_list_rel_labels >> simp[]) >>
-  `!bb'. MEM bb' bbs' ==>
-         bb_well_formed bb' /\
-         ?bb. MEM bb bbs /\ !l. MEM l (bb_succs bb') ==> MEM l (bb_succs bb)` by
-    (rpt strip_tac >>
-     drule_all LIST_REL_MEM_IMP_R >> strip_tac >> gvs[] >>
-     `bb_well_formed x` by metis_tac[] >>
-     drule_all rta_transform_insts_supply_bb_well_formed >> metis_tac[]) >>
-  gvs[fn_succs_closed_def, fn_labels_def] >> metis_tac[]
-QED
-
-Triviality rta_revert_fold_cfg:
-  !rs bbs s bbs' s'.
-    FOLDL (\(blocks,sup) revert_bb.
-      rta_transform_blocks_supply (fn with fn_blocks := [revert_bb]) sup blocks)
-      (bbs,s) rs = (bbs',s') /\
-    (!bb. MEM bb bbs ==> bb_well_formed bb) /\
-    fn_succs_closed (fn with fn_blocks := bbs) ==>
-    MAP (\bb. bb.bb_label) bbs' = MAP (\bb. bb.bb_label) bbs /\
-    (!bb. MEM bb bbs' ==> bb_well_formed bb) /\
-    fn_succs_closed (fn with fn_blocks := bbs')
-Proof
-  Induct >> simp[] >> rpt gen_tac >>
-  Cases_on `rta_transform_blocks_supply (fn with fn_blocks := [h]) s bbs` >>
-  rpt strip_tac >>
-  drule_all rta_transform_blocks_supply_cfg >> strip_tac >>
-  first_x_assum drule_all >> simp[]
 QED
 
 Theorem rta_transform_function_supply_wf_function:
@@ -414,16 +351,30 @@ Theorem rta_transform_function_supply_wf_function:
          wf_function (FST (rta_transform_function_supply s fn))
 Proof
   rpt strip_tac >> simp[rta_transform_function_supply_def] >>
-  pairarg_tac >> simp[] >>
-  drule rta_revert_fold_fresh >> strip_tac >>
-  gvs[wf_function_def, fn_has_entry_def, fn_labels_def] >>
-  qspecl_then [`rta_revert_blocks fn`, `fn.fn_blocks`, `s`, `bbs`, `s1`]
-    mp_tac rta_revert_fold_cfg >>
-  impl_tac >- simp[] >> strip_tac >>
-  `bbs <> []` by (strip_tac >> gvs[]) >>
+  Cases_on `rta_transform_blocks_supply fn s fn.fn_blocks` >> simp[] >>
+  rename1 `_ = (bbs',s')` >>
+  drule rta_transform_blocks_supply_rel >> strip_tac >>
+  `MAP (\bb. bb.bb_label) bbs' = MAP (\bb. bb.bb_label) fn.fn_blocks` by
+    (drule rta_list_rel_labels >> simp[]) >>
+  `!bb'. MEM bb' bbs' ==>
+         bb_well_formed bb' /\
+         ?bb. MEM bb fn.fn_blocks /\
+              !l. MEM l (bb_succs bb') ==> MEM l (bb_succs bb)` by
+    (rpt strip_tac >>
+     drule_all LIST_REL_MEM_IMP_R >> strip_tac >> gvs[] >>
+     `bb_well_formed x` by gvs[wf_function_def] >>
+     drule_all rta_transform_insts_supply_bb_well_formed >> metis_tac[]) >>
+  gvs[wf_function_def, fn_labels_def, fn_has_entry_def] >>
+  `bbs' <> []` by (strip_tac >> gvs[]) >>
+  `!bb'. MEM bb' bbs' ==> bb_well_formed bb'` by metis_tac[] >>
+  `fn_succs_closed (fn with fn_blocks := bbs')` by
+    (gvs[fn_succs_closed_def, fn_labels_def] >> metis_tac[]) >>
   simp[] >>
-  gvs[fn_inst_ids_distinct_def, rta_inst_ids_blocks, fn_insts_blocks_inst_ids,
-      ir_supply_covers_fn_def, list_subset_def, EVERY_MEM, fn_ir_inst_ids_def,
-      rta_fresh_ext_def] >>
-  metis_tac[]
+  drule rta_transform_blocks_supply_insts >> strip_tac >>
+  drule rta_transform_insts_supply_fresh >> simp[rta_fresh_ext_def] >>
+  strip_tac >> gvs[] >>
+  qpat_x_assum `ALL_DISTINCT (MAP _ (fn_insts_blocks fn.fn_blocks)) /\ _ ==> _`
+    mp_tac >>
+  fs[fn_inst_ids_distinct_def, rta_inst_ids_blocks, fn_insts_blocks_inst_ids,
+     ir_supply_covers_fn_def, list_subset_def, EVERY_MEM, fn_ir_inst_ids_def]
 QED
