@@ -101,9 +101,14 @@ threshold gains nothing more.
 ## Programs from annotated-AST JSON
 
 `bytecode_parity_json.exe` compiles programs read at run time instead of
-compiled-in fixtures. Its input is a directory of `<name>.json` files, the
-`vyper -f annotated_ast,layout` exports the witness suites store, each with
-its `<name>.hex` oracle:
+compiled-in fixtures. It reads a directory of `<name>.json` files with their
+matching `<name>.hex` oracles. Export the annotated AST and layout with
+[`tools/vyper_annotated_ast.py`](../../tools/vyper_annotated_ast.py) using the
+pinned Vyper environment. Python tools can use `PinnedVyper.annotated_ast_command()`
+from [`tools/pinned_vyper.py`](../../tools/pinned_vyper.py). The exporter includes
+the `getter_base` field required for public array constants. Run
+[`tests/sanitize_check_contract_json.py`](../../tests/sanitize_check_contract_json.py)
+on the export to merge the two JSON objects into one `<name>.json` fixture.
 
 ```sh
 python3 tools/build_native_json_parity.py   # from the repository root
@@ -169,7 +174,8 @@ Given other arguments, the runner works as `bytecode_parity_json.exe`.
 `compilerNativeJson.sml` does natively what the witness theories do by
 `EVAL` in `vyperCheckContractFrontendLib.prepare_check_input` and
 `memoryStoreWitnessLib.program`. It doesn't run `check_contract`;
-`check_programs.sml` does that, by `EVAL`, under `holbuild run`. The steps:
+`check_programs.sml` does that by `EVAL` through the staged script runner.
+The steps:
 
 - decode the JSON with `JsonASTDecodeFn (JsonImportCV)`;
 - translate it with the cv-translated `translate_annotated_ast` that

@@ -4,6 +4,7 @@ Ancestors
   bodyFullExtCallSlotWrite bodyFullExtCallDefaultBytesStore bodyDeclMemoryCore
   annassignRelayoutSource exprSimMemDefs exprSimProps loweringPosts exprLowering context typedMemoryCopy
   bodyPtrDefs fragGasOriginPtr compileEnv valueCopyBytes vyperTyping venomState arithmetic
+  exprSimIfExpCompat[qualified]
 
 Theorem grouped_keyword_store_value:
   (if is_word_type ty then emit_void MSTORE [Var dst;src]
@@ -66,7 +67,7 @@ QED
 
 Resume grouped_keyword_store_value[flat]:
   `val_store_size tv v = type_memory_size tv /\ val_footprint tv v = type_memory_size tv` by
-    metis_tac[val_store_size_non_bytestring, nonbytes_evaluated_val_footprint] >>
+    metis_tac[val_store_size_non_bytestring, exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint] >>
   irule extcall_tuple_slot_write >>
   asm_rewrite_tac[] >> qexistsl_tac [`ce`,`cx`,`dst`,`src`,`ty`] >>
   asm_rewrite_tac[] >> simp[] >>

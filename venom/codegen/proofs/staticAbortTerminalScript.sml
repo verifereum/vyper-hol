@@ -4,11 +4,11 @@ Ancestors
   staticAbortTrace asmSymSem asmSem asmIR stackOpSim list arithmetic
 
 Theorem static_abort_terminal_dispatch:
-  MEM name ["SSTORE"; "TSTORE"; "LOG0"; "LOG1"; "LOG2"; "LOG3"; "LOG4"] /\
+  static_abort_terminal_asm_opcode name /\
   s.as_call_ctx.cc_static /\ asm_op_arity name <= LENGTH s.as_stack ==>
   asm_step lo o2pc (AsmOp name) s = AsmFault (s with as_returndata := [])
 Proof
-  simp[] >> strip_tac >> gvs[] >>
+  simp[static_abort_terminal_asm_opcode_def] >> strip_tac >> gvs[] >>
   qpat_x_assum `_ <= LENGTH _` mp_tac >>
   CONV_TAC (LAND_CONV (LAND_CONV EVAL)) >> strip_tac >>
   simp[asm_step_def, asm_step_op_def] >>
@@ -22,7 +22,7 @@ Proof
 QED
 
 Theorem static_abort_terminal_step:
-  MEM name ["SSTORE"; "TSTORE"; "LOG0"; "LOG1"; "LOG2"; "LOG3"; "LOG4"] /\
+  static_abort_terminal_asm_opcode name /\
   s.as_call_ctx.cc_static /\ asm_op_arity name <= LENGTH s.as_stack /\
   asm_block_at prog s.as_pc [AsmOp name] ==>
   ?t. static_abort_exception lo o2pc prog 1 s t
@@ -32,7 +32,8 @@ Proof
     fs[asm_block_at_cons] >>
   `static_abort_safe_at prog s` by
     (simp[static_abort_safe_at_def] >>
-     qpat_x_assum `MEM name _` mp_tac >> simp[] >> strip_tac >> gvs[] >> EVAL_TAC) >>
+     qpat_x_assum `static_abort_terminal_asm_opcode name` mp_tac >>
+     simp[static_abort_terminal_asm_opcode_def] >> strip_tac >> gvs[] >> EVAL_TAC) >>
   `static_abort_trace lo o2pc prog 1 s` by
     simp[static_abort_trace_def, asm_steps_def] >>
   drule_all static_abort_terminal_dispatch >>

@@ -11,6 +11,7 @@ Ancestors
   gasShadowCompileStmtHelpers abiBuiltinEncodeWord stmtSimAppendStorageCompose abiTupleProps
   bodyPtrDefs supportedTypes valueEncoding valueEncodingProps valueEncodingDefs
   vyperValue vyperTyping vyperAST vyperState venomState finite_map list words arithmetic
+  vyperSubscriptOverlap vyperTypeCallGraph
   abiDecodeStaticProps entryDecodeStaticProps appendStorageStageTransportPtr bodyMemoryDefs
   dynCopyExec loweringShapeDefs ptrDiscipline stateFrame valueEncodingProofs
   valueEncodingTyping vyperLookup
@@ -405,7 +406,7 @@ Resume body_append_local_primitive_full[append_suffix]:
     (rpt strip_tac >>
      simp[place_type_value_def, read_place_def, get_scopes_def,
           lift_option_type_def, lift_option_def, bind_def, return_def,
-          subscripts_type_def, read_memory_path_def, evaluate_subscripts_def,
+          subscripts_type_def, evaluate_subscripts_def,
           lift_sum_def]) >>
   `!st. st.scopes = mid.scopes ==>
      append_place cx (MemoryPlace id []) v st =
@@ -637,7 +638,7 @@ Resume body_append_local_primitive_full[append_success]:
         (qspec_then `id` mp_tac) >> simp[] >> strip_tac >> gvs[]) >>
   drule vyperLookupTheory.lookup_scopes_find_containing_scope >> strip_tac >>
   qabbrev_tac `ff = mid with scopes := pre ++
-    (env'' |+ (id,entry' with <|value := ArrayV (DynArrayV (vs ++ [v])); popped := []|>)) :: rest` >>
+    (env'' |+ (id,entry' with value := ArrayV (DynArrayV (vs ++ [v])))) :: rest` >>
   `!tail. write_place cx (MemoryPlace id []) (ArrayV (DynArrayV (vs ++ [v])))
       (mid with gas_obs := tail) = (INL (),ff with gas_obs := tail)` by
     simp[write_place_def, bind_def, ignore_bind_def, get_scopes_def,
@@ -830,18 +831,49 @@ Resume body_append_local_primitive_full[append_success]:
   >- suspend "success_alloca_frame" >>
   all_tac >~ [`FLOOKUP _.vs_allocas _ = SOME _`]
   >- (fs[expr_post_def] >> metis_tac[]) >>
-  simp[] >>
-  qpat_assum `ghost_kept_at lo cenv _ sa G0 tn0 s0 G1 tn1`
-    (mp_tac o CONJUNCT1 o CONJUNCT2 o REWRITE_RULE [ghost_kept_at_def]) >>
-  qpat_assum `tnf.t_mem SUBSET tn1.t_mem` mp_tac >>
-  map_every (fn q => qpat_assum q mp_tac)
-    [`FLOOKUP s0.vs_allocas _ = SOME (_,_)`, `_ < sa.cs_next_id`,
-     `!n b sz'. local_region cenv es.scopes s0 n b sz' ==> _`,
-     `_ <= i`, `i < _`, `i IN tn1.t_mem`] >>
-  rpt (pop_assum kall_tac) >>
-  simp[pred_setTheory.SUBSET_DEF] >> metis_tac[]
+  all_tac
+  >>~- ([`i IN tn0.t_mem (* g *)`],
+      `i IN tn1.t_mem` by
+       (qpat_assum `tnf.t_mem SUBSET tn1.t_mem`
+          (mp_tac o REWRITE_RULE [pred_setTheory.SUBSET_DEF]) >> simp[]) >>
+     qpat_assum `ghost_kept_at lo cenv _ sa G0 tn0 s0 G1 tn1`
+       (qspecl_then [`aid`, `off`, `sz'`, `i`] MATCH_MP_TAC o
+         CONJUNCT1 o CONJUNCT2 o REWRITE_RULE [ghost_kept_at_def]) >>
+     simp[] >> first_assum ACCEPT_TAC) >>
+  `cenv.ce_modules = mods` by metis_tac[bodyInvCodePropsTheory.contract_inv_cenv_modules] >>
+  `lo <= w2n (bp:bytes32)` by
+    (`local_region cenv mid.scopes t id (w2n bp) sz` by
+       (simp[loweringStateRelDefsTheory.local_region_def] >> metis_tac[]) >>
+     `dead_lo_ok_mods H (DF H) lo cenv cx` by
+       (qpat_assum `!H. dead_lo_ok H (DF H) lo cenv cx` (qspec_then `H` mp_tac) >>
+        simp[NoAsms, bodyFullShadowBodyInvTheory.dead_lo_ok_mods_def, dead_lo_ok_def]) >>
+     `0 < sz` by decide_tac >>
+     `immutable_decl_sep_mods cenv cx mid.scopes t.vs_vars t.vs_allocas t.vs_alloca_next` by
+       (rw[bodyInvSplitTheory.immutable_decl_sep_mods_def] >>
+        `immutable_alloca_sep func (cenv with ce_module := src') cx mid t` by
+          (irule (INST_TYPE [alpha |-> ``:256``]
+             placeMemoryProtectedFrameTheory.stmt_state_rel_immutable_alloca_sep_source) >>
+           simp[] >> qexistsl_tac [`storage_trace_horizon mid.storage_trace`,`ctx`] >> simp[]) >>
+        qpat_assum `immutable_alloca_sep _ _ _ _ _`
+          (mp_tac o REWRITE_RULE [immutable_alloca_sep_def]) >> simp[]) >>
+     drule_all body_full_local_region_lower_bound_mods >> simp[]) >>
+  match_mp_tac (Q.INST [`as1` |-> `expr_accesses cenv.ce_modules e ++ []`]
+    ctor_immutable_kept_accesses_mono) >>
+  conj_tac
+  >- (irule ctor_immutable_kept_append >>
+      qexistsl_tac [`t`, `tn1`] >> conj_tac >- first_assum ACCEPT_TAC >>
+      simp[ctor_immutable_kept_def] >> rpt strip_tac
+      >- (qpat_assum `state_frame u = _`
+            (mp_tac o AP_TERM ``\s:venom_state. s.vs_memory``) >>
+          simp_tac (srw_ss()) [stateFrameTheory.state_frame_def] >>
+          disch_then SUBST1_TAC >>
+          simp[valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint]) >>
+      qpat_assum `tnf.t_mem SUBSET tn1.t_mem`
+        (mp_tac o REWRITE_RULE [pred_setTheory.SUBSET_DEF]) >> simp[]) >>
+  simp[stmts_accesses_def, expr_accesses_def, reached_functions_def,
+       accesses_stmt_def, accesses_expr_def, int_calls_stmt_def,
+       int_calls_expr_def, MEM_APPEND]
 QED
-
 Resume body_append_local_primitive_full[scope_old_vars]:
   gen_tac >> strip_tac >>
   `not_fresh_at sm x` by
@@ -960,7 +992,7 @@ Resume body_append_local_primitive_full[success_alloca_frame]:
      simp[] >>
      qexistsl_tac [`H`, `ctx`, `cx`, `e`, `func`, `shadow_op`, `sm`, `v`] >>
      simp[] >> fs[expr_post_def] >>
-     conj_tac >- first_assum ACCEPT_TAC >> fs[locals_kept_def, popped_kept_def] >>
+     conj_tac >- first_assum ACCEPT_TAC >> fs[locals_kept_def] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `local_region cenv mid.scopes t id (w2n bp) sz` by
     (simp[loweringStateRelDefsTheory.local_region_def] >> metis_tac[]) >>

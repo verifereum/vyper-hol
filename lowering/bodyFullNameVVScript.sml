@@ -44,7 +44,7 @@ Proof
   >- (simp[expr_type_def, lowered_value_type_def] >>
       irule name_vv_store_bound >> qexistsl [`entry`, `sz`, `w`] >>
       fs[eval_operand_def]) >>
-  simp[ghost_kept_at_def, mk_ptr_def, vv_location_def, expr_type_def] >>
+  simp[ghost_kept_at_def, ctor_immutable_kept_def, mk_ptr_def, vv_location_def, expr_type_def] >>
   conj_tac >- (fs[ghost_inv_at_def] >> first_assum MATCH_ACCEPT_TAC) >>
   `ptr_covers G0 tn0 p s0 sz /\
    !mem. mem_agree_outside tn0.t_mem s0.vs_memory mem ==>

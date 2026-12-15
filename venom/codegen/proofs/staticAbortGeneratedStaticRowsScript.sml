@@ -10,6 +10,7 @@ Ancestors staticAbortEmitRows[qualified,ignore_grammar] staticAbortChunk[qualifi
   staticAbortEmit staticAbortStraight symbolResolve staticAbortInst staticAbortDefs
   stackPlanGen planExec venomInst asmIR asmSem asmSymSem list rich_list
   arithmetic pred_set finite_map words pair option alist rat[qualified,ignore_grammar]
+  staticAbortTrace
 
 (* Quoted interfaces, not logical constants. *)
 val flow_tm = ``
@@ -95,7 +96,7 @@ val rows_tm = ``\Flow p cc V X (rank:num#num->num) pc height need tag boolean ed
     | AsmOp name =>
         if name="INVALID" then stop 0
         else if name="REVERT" then stop 2
-        else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+        else if static_abort_terminal_asm_opcode name
              then cc.cc_static /\ stop (asm_op_arity name)
         else
           (case ALOOKUP dup_table name of
@@ -175,13 +176,14 @@ QED
 
 Resume static_admin_rows[opcode]:
   `name <> "INVALID" /\ name <> "REVERT" /\
-   ~MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"] /\
+   ~static_abort_terminal_asm_opcode name /\
    name <> "JUMP" /\ name <> "JUMPI"` by
     (qpat_assum `(?n. ALOOKUP dup_table name = SOME n /\ _) \/ _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> simp[] >> strip_tac >>
-     rpt conj_tac >> strip_tac >> gvs[] >> fs[dup_table_def,swap_table_def]) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[static_abort_terminal_asm_opcode_def] >>
+     strip_tac >> rpt conj_tac >> strip_tac >> gvs[] >>
+     fs[dup_table_def, swap_table_def]) >>
   `name <> "SSTORE" /\ name <> "TSTORE" /\ name <> "LOG0" /\
-   name <> "LOG1" /\ name <> "LOG2" /\ name <> "LOG3" /\ name <> "LOG4"` by fs[] >>
+   name <> "LOG1" /\ name <> "LOG2" /\ name <> "LOG3" /\ name <> "LOG4"` by fs[static_abort_terminal_asm_opcode_def] >>
   Cases_on `ALOOKUP dup_table name` >>
   NO_STRIP_FULL_SIMP_TAC bool_ss [option_case_def,optionTheory.NOT_NONE_SOME] >>
   Cases_on `ALOOKUP swap_table name` >>
@@ -260,9 +262,9 @@ Theorem static_placed_rows[local]:
      ?V e z rank I edge.
        ^table_tm p cc f V {z} e rank I edge /\ I e = iface b H /\
        I z = iface (b+LENGTH code) (H-nin+nout)) /\
-  (MEM inst.inst_opcode [SSTORE;TSTORE;LOG] /\
+  (static_abort_terminal_opcode inst.inst_opcode /\
    (inst.inst_opcode = LOG ==> topics <= 4) /\
-   (if inst.inst_opcode = LOG then 2+topics else 2) <= H /\ cc.cc_static ==>
+   (static_abort_terminal_arity inst.inst_opcode topics) <= H /\ cc.cc_static ==>
      ?e rank I edge.
        ^table_tm p cc f {e} {} e rank I edge /\ I e = iface b H)
 Proof
@@ -435,7 +437,7 @@ Resume static_interval_rows[terminal_head]:
       lets >> qpat_assum `prefix_end_len _ _ pre=m` (fn len =>
         disch_then (ACCEPT_TAC o PURE_REWRITE_RULE [len] o norm_lets))) >>
   qpat_x_assum `i=j ==> _` drule >> strip_tac >>
-  `(if inst.inst_opcode=LOG then 2+topics else 2) <= m+extra` by (gvs[staticAbortGeneratedStaticFactorsTheory.generated_static_head_factors, staticAbortInstTheory.static_abort_inst_terminal, staticAbortInstTheory.static_abort_inst_progress, staticAbortPlacedEmitRowsTheory.placed_static_emit_rows, staticAbortInstTheory.static_abort_regular_inst_terminal, staticAbortInstTheory.static_abort_regular_inst_progress, staticAbortEmitRowsTheory.pending_static_emit_rows, staticAbortChunkTheory.static_abort_chunk_terminal, markerTheory.Abbrev_def, staticAbortDefsTheory.static_abort_pair_def, staticAbortEmitTheory.static_abort_emit_io_def, asmOptimizerTheory.asm_returns_zero_or_one_def, staticAbortStraightTheory.static_abort_straight_def, asmSemTheory.dup_table_def, asmSemTheory.swap_table_def, asmSymSemTheory.asm_op_arity_def]) >>
+  `(static_abort_terminal_arity inst.inst_opcode topics) <= m+extra` by (gvs[staticAbortGeneratedStaticFactorsTheory.generated_static_head_factors, staticAbortInstTheory.static_abort_inst_terminal, staticAbortInstTheory.static_abort_inst_progress, staticAbortPlacedEmitRowsTheory.placed_static_emit_rows, staticAbortInstTheory.static_abort_regular_inst_terminal, staticAbortInstTheory.static_abort_regular_inst_progress, staticAbortEmitRowsTheory.pending_static_emit_rows, staticAbortChunkTheory.static_abort_chunk_terminal, markerTheory.Abbrev_def, staticAbortDefsTheory.static_abort_pair_def, staticAbortEmitTheory.static_abort_emit_io_def, asmOptimizerTheory.asm_returns_zero_or_one_def, staticAbortStraightTheory.static_abort_straight_def, asmSemTheory.dup_table_def, asmSemTheory.swap_table_def, asmSymSemTheory.asm_op_arity_def]) >>
   drule_all (norm_lets static_placed_rows) >>
   disch_then (qspecl_then [`f`,`cc`,`m+extra`] (mp_tac o CONJUNCT2)) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -625,8 +627,10 @@ Proof
 QED
 
 Resume static_row_edge_control[opcode]:
-  Cases_on `name="JUMP"` >- simp[dup_table_def,swap_table_def] >>
-  Cases_on `name="JUMPI"` >- simp[dup_table_def,swap_table_def] >>
+  Cases_on `name="JUMP"` >-
+    simp[dup_table_def, swap_table_def, static_abort_terminal_asm_opcode_def] >>
+  Cases_on `name="JUMPI"` >-
+    simp[dup_table_def, swap_table_def, static_abort_terminal_asm_opcode_def] >>
   simp[Excl "MEM"] >>
   Cases_on `name="INVALID"` >- (simp[Excl "MEM"] >> metis_tac[]) >>
   Cases_on `name="REVERT"` >- (simp[Excl "MEM"] >> metis_tac[]) >>

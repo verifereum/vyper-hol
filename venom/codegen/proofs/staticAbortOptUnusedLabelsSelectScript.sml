@@ -3,6 +3,7 @@ Ancestors arithmetic[qualified,ignore_grammar]
   staticAbortOptUnusedLabelsArms staticAbortOptUnusedLabelsSource
   staticAbortStraight asmSplice asmWf asmSymSem asmSem asmIR asmOptimizer
   symbolResolve list rich_list finite_map pred_set words
+  staticAbortTrace
 
 Theorem unused_label_one_selected_control:
   !p pre l tail cc req V e (rank:(num#num)->rat) pc height need tag boolean edge.
@@ -127,7 +128,7 @@ Theorem unused_label_one_selected_control:
        | AsmOp name =>
            if name="INVALID" then stop 0
            else if name="REVERT" then stop 2
-           else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+           else if static_abort_terminal_asm_opcode name
                 then cc.cc_static /\ stop (arity name)
            else
              (case ALOOKUP dup_table name of
@@ -271,8 +272,7 @@ Proof
      in
        Cases_on `name = "INVALID"` >> simp[] >> TRY stop >>
        Cases_on `name = "REVERT"` >> simp[] >> TRY stop >>
-       Cases_on `name = "SSTORE" \/ name = "TSTORE" \/ name = "LOG0" \/
-                 name = "LOG1" \/ name = "LOG2" \/ name = "LOG3" \/ name = "LOG4"` >>
+       Cases_on `static_abort_terminal_asm_opcode name` >>
        simp[] >> TRY stop >>
        Cases_on `ALOOKUP dup_table name` >> simp[] >-
          (Cases_on `ALOOKUP swap_table name` >> simp[] >-

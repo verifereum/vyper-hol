@@ -24,7 +24,7 @@ Proof
   simp_tac (srw_ss()) [Abbr `z`, update_var_def, mstore_def, LET_THM]
 QED
 
-Theorem mapping_slot_full_run:
+Theorem mapping_slot_full_run_kept:
   compile_mapping_subscript bop key sa = (op,sb) /\
   (!x. bop = Var x \/ key = Var x ==> not_fresh_at sa x) /\
   eval_operand bop s = SOME w0 /\ eval_operand key s = SOME w1 /\
@@ -52,6 +52,7 @@ Theorem mapping_slot_full_run:
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     alloca_history func t /\ allocas_from lo t /\
     s.vs_alloca_next <= t.vs_alloca_next /\
+    ctor_immutable_kept lo [] cenv cx s tn t tm /\
     (!H. P H ==>
        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK t,HG,tm) /\
@@ -75,7 +76,7 @@ Proof
   suspend "tail"
 QED
 
-Resume mapping_slot_full_run[tail]:
+Resume mapping_slot_full_run_kept[tail]:
   rename1 `lookup_var q t = SOME w` >>
   qabbrev_tac `qr = STRING #"%" (toString sm.cs_next_var)` >>
   qabbrev_tac `hr = STRING #"%" (toString (sm.cs_next_var+1))` >>
@@ -95,7 +96,7 @@ Resume mapping_slot_full_run[tail]:
      rpt strip_tac >> gvs[Abbr `qr`, Abbr `hr`, Abbr `code`, APPEND_ASSOC]) >>
   suspend "allocated"
 QED
-Resume mapping_slot_full_run[allocated]:
+Resume mapping_slot_full_run_kept[allocated]:
   `ALL_DISTINCT [q;qr;hr] /\
    (!x. not_fresh_at sm x ==> x <> qr /\ x <> hr)` by
     (gvs[ALL_DISTINCT, Abbr `qr`, Abbr `hr`, not_fresh_at_def, toString_inj] >>
@@ -133,7 +134,7 @@ Resume mapping_slot_full_run[allocated]:
      simp[]) >>
   suspend "apply_tail"
 QED
-Resume mapping_slot_full_run[apply_tail]:
+Resume mapping_slot_full_run_kept[apply_tail]:
   `MEM (mk_inst sa.cs_next_id ALLOCA [Lit 64w]
       [STRING #"%" (toString sa.cs_next_var)]) (fn_insts func)` by
     metis_tac[exprSimAllocTheory.buffer_alloc_code] >>
@@ -166,7 +167,7 @@ Resume mapping_slot_full_run[apply_tail]:
                 simp[eval_operand_def, lookup_var_def]) >>
   suspend "frames"
 QED
-Resume mapping_slot_full_run[frames]:
+Resume mapping_slot_full_run_kept[frames]:
   `u with <|vs_vars := t.vs_vars; vs_memory := t.vs_memory|> = t` by
     (irule mapping_scratch_runtime_restore >> metis_tac[]) >>
   `u.vs_current_bb = t.vs_current_bb /\
@@ -185,12 +186,17 @@ Resume mapping_slot_full_run[frames]:
     (rpt gen_tac >> irule local_region_lookup_cong >>
      rpt strip_tac >>
      `not_fresh_at sa p` by metis_tac[local_ptrs_reserved_def] >> metis_tac[]) >>
+  `!i. i IN tm.t_mem /\ i < s.vs_alloca_next ==> i IN tn.t_mem` by
+    (qpat_assum `tm = _` (fn th => rewrite_tac[th]) >>
+     simp_tac (srw_ss()) [IN_DIFF] >>
+     qpat_assum `!i. i IN tn'.t_mem <=> _` (fn th => rewrite_tac[th]) >>
+     rpt strip_tac >> decide_tac) >>
   conj_tac >- suspend "wb" >>
   conj_tac >- suspend "pure" >>
   conj_tac >- suspend "kept" >>
   suspend "runtime"
 QED
-Resume mapping_slot_full_run[wb]:
+Resume mapping_slot_full_run_kept[wb]:
   rewrite_tac[wb_frame_def] >>
   conj_tac >- metis_tac[] >>
   conj_tac >- (simp_tac (srw_ss()) [] >> metis_tac[]) >>
@@ -204,7 +210,7 @@ Resume mapping_slot_full_run[wb]:
   `b+sz <= w2n w \/ w2n w+64 <= b` by metis_tac[loweringStateRelDefsTheory.regions_disjoint_def] >>
   simp_tac (srw_ss()) [] >> metis_tac[]
 QED
-Resume mapping_slot_full_run[pure]:
+Resume mapping_slot_full_run_kept[pure]:
   rewrite_tac[pure_frame_def] >> conj_tac
   >- (rpt strip_tac >>
       `regions_disjoint (w2n w) 64 b sz` by metis_tac[] >>
@@ -221,12 +227,7 @@ Resume mapping_slot_full_run[pure]:
   `off+len <= w2n w \/ w2n w+64 <= off` by metis_tac[loweringStateRelDefsTheory.regions_disjoint_def] >>
   simp_tac (srw_ss()) [] >> metis_tac[]
 QED
-Resume mapping_slot_full_run[kept]:
-  `!i. i IN tm.t_mem /\ i < s.vs_alloca_next ==> i IN tn.t_mem` by
-    (qpat_assum `tm = _` (fn th => rewrite_tac[th]) >>
-     simp_tac (srw_ss()) [IN_DIFF] >>
-     qpat_assum `!i. i IN tn'.t_mem <=> _` (fn th => rewrite_tac[th]) >>
-     rpt strip_tac >> decide_tac) >>
+Resume mapping_slot_full_run_kept[kept]:
   `!aid off sz. FLOOKUP s.vs_allocas aid = SOME (off,sz) ==>
       off+sz <= s.vs_alloca_next` by
     (qpat_assum `stmt_state_rel H0 _ _ _ _ _ _` mp_tac >>
@@ -242,7 +243,7 @@ Resume mapping_slot_full_run[kept]:
   rpt strip_tac >>
   `i < s.vs_alloca_next` by (res_tac >> decide_tac) >> metis_tac[]
 QED
-Resume mapping_slot_full_run[runtime]:
+Resume mapping_slot_full_run_kept[runtime]:
   conj_tac >- (simp_tac (srw_ss()) [] >> metis_tac[]) >>
   conj_tac >- simp_tac (srw_ss()) [] >>
   conj_tac >-
@@ -256,6 +257,7 @@ Resume mapping_slot_full_run[runtime]:
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   conj_tac >- (simp[allocas_from_def] >> metis_tac[allocas_from_def]) >>
   conj_tac >- simp[] >>
+  conj_tac >- suspend "immutable_frame" >>
   gen_tac >> disch_tac >>
   qpat_assum `!H. P H ==> gas_origin_ptr_path _ _ _ _ /\ _` drule >>
   strip_tac >>
@@ -264,4 +266,45 @@ Resume mapping_slot_full_run[runtime]:
      metis_tac[]) >>
   metis_tac[]
 QED
-Finalise mapping_slot_full_run
+Resume mapping_slot_full_run_kept[immutable_frame]:
+  simp[ctor_immutable_kept_def]
+QED
+Finalise mapping_slot_full_run_kept
+
+Theorem mapping_slot_full_run:
+  compile_mapping_subscript bop key sa = (op,sb) /\
+  (!x. bop = Var x \/ key = Var x ==> not_fresh_at sa x) /\
+  eval_operand bop s = SOME w0 /\ eval_operand key s = SOME w1 /\
+  op_taint tn bop = {} /\ op_taint tn key = {} /\
+  fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+  local_ptrs_reserved cenv sa /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  stmt_state_rel (H0 : (bool # 'a word # type_value) list # num list)
+    ctx func cenv cx es s /\ alloca_history func s /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  (!H : (bool # 'a word # type_value) list # num list.
+     P H ==> stmt_state_rel H ctx func cenv cx es s /\
+                 ghost_inv_at (DF H) lo d cenv cx es G tn s) ==>
+  ?t HG tm.
+    eval_operand op t = SOME (hashmap_slot w0 w1) /\
+    op_taint tm op = {} /\ op_prov HG op = NONE /\
+    (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
+       FLOOKUP HG x = FLOOKUP G x /\ op_taint tm (Var x) = op_taint tn (Var x)) /\
+    wb_frame cenv es es sa s t /\ pure_frame cenv func es sa s t /\
+    ghost_kept_at lo cenv es sa G tn s HG tm /\
+    t.vs_current_bb = sb.cs_current_bb /\
+    t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    alloca_history func t /\ allocas_from lo t /\
+    s.vs_alloca_next <= t.vs_alloca_next /\
+    (!H. P H ==>
+       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
+          (OK t,HG,tm) /\
+       stmt_state_rel H ctx func cenv cx es t /\
+       ghost_inv_at (DF H) lo d cenv cx es HG tm t)
+Proof
+  disch_then (strip_assume_tac o MATCH_MP mapping_slot_full_run_kept) >>
+  qexistsl_tac [`t`, `HG`, `tm`] >> simp[]
+QED

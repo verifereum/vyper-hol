@@ -43,9 +43,6 @@
  *   compile_expr_type_builtin_dispatch — compile_expr of a type builtin is
  *                       its dispatcher's
  *   word_value_type   — the types whose values are word_values
- *   popped_keys_indexed — a local's popped history is typed and keyed
- *                       at dynamic-array indices
- *   eval_expr_popped_keys_indexed — evaluation keeps popped_keys_indexed
  *   expr_sim_pre_eval — type soundness: evaluation keeps expr_sim_inv and
  *                       raises no type error
  *   expr_sim_pre_res_ok, expr_sim_pre_word_result — the results of an
@@ -188,16 +185,6 @@
  *   - ~expr_has_evm_run e: no call expr_evm_run_root marks; every
  *     create is one.  The supported subset excludes them
  *     (supported_expr_no_evm_run).
- *   - The popped keys clause (popped_keys_indexed): a local's popped
- *     history is typed, and every key is an index into a dynamic array.
- *     Reading a field or a tuple element of a popped element reads the
- *     history, and a snapshot recorded at the field or element itself
- *     would be read instead of the one the element's snapshot holds, which
- *     memory at the pointer holds.  This is a fact about the source
- *     semantics, not the compiler: pop records the element it removes at
- *     path ++ [ValueSubscript (IntV i)] with a dynamic array at path
- *     (record_pop), a new local starts with no history, and evaluation
- *     changes the scopes only by pops (eval_expr_popped_keys_indexed).
  *   - The map table clauses: the compile environment's ce_hashmap_info
  *     agrees with env's toplevel_vtypes on the declared names
  *     (placeTypingProps's place_map_tables_agree_on_defined, which
@@ -269,11 +256,6 @@ Libs
    runtime well typed, as e2eDefs's call_outcomes_ok asks of the initial
    ones.  The evaluator only drops outcomes from the front
    (vyperEvalOutcomeSuffix), so this carries from one operand to the next. *)
-
-(* A local's popped history is typed at its paths, and every key is an index
-   into a dynamic array: pop records the element it removes at
-   path ++ [ValueSubscript (IntV i)] where path holds a DynArrayV
-   (record_pop), and replace_popped keeps the keys. *)
 
 (* The source takes external calls from the outcome oracle (state_rel's
    outcomes are SOME).  Storage decoding is not a conjunct: expr_sim's

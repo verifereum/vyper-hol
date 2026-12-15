@@ -53,6 +53,8 @@ Theorem subscript_copied_children_prefix:
              w2n w + type_memory_size rt <= lo /\
              !m. mem_agree_outside tn1.t_mem s.vs_memory m ==> val_in_memory rt v (w2n w) m) /\
        ghost_kept_at lo ce es sa G0 tn0 s0 G1 tn1 /\
+       bodyPtrDefs$ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules obj)
+         ce cx s0 tn0 s tn1 /\
        alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
        ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
        s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
@@ -181,7 +183,13 @@ Resume subscript_copied_children_prefix[snapshot]:
   qpat_assum `!st sa sm sc bvv cvv shm s0 G0 tn0 gs raw ee saved s G1 tn1. _ ==> ?u. _`
     (qspecl_then [`st0`,`sa`,`sm`,`sc`,`bvv`,`cvv`,`shm`,`s0`,`G0`,`tn0`,
                   `gas_explicit marks s0.vs_gas_readings`,`raw`,`mid`,`saved`,`t`,`G1`,`tn1`] mp_tac) >>
-  (impl_tac >- simp[is_word_type_def]) >> strip_tac >>
+  impl_tac >-
+   (simp[is_word_type_def] >>
+    qpat_assum `ce.ce_is_ctor /\ vv_location bvv = SOME LocCode ==> ?val. _` mp_tac >>
+    qpat_assum `read_result cx raw mid = (INL saved,mid)` mp_tac >>
+    POP_ASSUM_LIST (K ALL_TAC) >>
+    metis_tac[sumTheory.INL_11,pairTheory.PAIR_EQ]) >>
+  strip_tac >>
   suspend "index"
 QED
 

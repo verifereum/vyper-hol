@@ -32,7 +32,7 @@ Proof
              evaluate_storage_trace_frame] >>
      simp[] >> qexistsl_tac [`Gf`,`t`,`tnf`] >> simp[]) >>
   `eb = es with scopes := (FEMPTY |+ (id,
-      <|assignable := F; type := dtv; value := v; popped := []|>))::es.scopes` by
+      <|assignable := F; type := dtv; value := v|>))::es.scopes` by
     gvs[push_scope_with_var_def, return_def, evaluation_state_component_equality] >>
   `!gs. bind (read_result cx (Value v))
        (\w. ignore_bind (push_scope_with_var id dtv w) clean)

@@ -48,7 +48,8 @@ Theorem uint2str_suffix_joint_full:
     vv_location vv = SOME LocMemory /\
     ptr_buf_ok cenv (Builtin (BaseT (StringT n)) (Uint2Str n) [e]) (vv_operand vv) G' t /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
-    s.vs_alloca_next <= t.vs_alloca_next
+    s.vs_alloca_next <= t.vs_alloca_next /\
+    ctor_immutable_kept lo [] cenv cx s tn t tn'
 Proof
   strip_tac >>
   Cases_on `compile_uint2str op n (type_memory_bytes cenv (BaseT (StringT n))) sm` >>
@@ -165,6 +166,21 @@ Resume uint2str_suffix_joint_full[numeric_exit]:
   `t.vs_alloca_next = ready.vs_alloca_next /\ t.vs_allocas = ready.vs_allocas` by
     (fs[u2s_frame_def, venom_state_component_equality]) >>
   `s.vs_alloca_next <= t.vs_alloca_next` by decide_tac >>
+  `lo <= w2n w` by
+    (qpat_assum `allocas_from lo ready` mp_tac >>
+     pure_rewrite_tac[allocas_from_def] >> disch_then drule >> simp[]) >>
+  `ready.vs_memory = s.vs_memory` by
+    (qpat_assum `ready with <|vs_vars := _; vs_allocas := _; vs_alloca_next := _; vs_inst_idx := _|> = s`
+       (mp_tac o Q.AP_TERM `\v. v.vs_memory`) >> simp[]) >>
+  `ctor_immutable_kept lo [] cenv cx s tn t tn'` by
+    (simp[ctor_immutable_kept_def] >> rpt strip_tac
+     >- (qpat_assum `u2s_frame a _ _ ready t`
+           (strip_assume_tac o REWRITE_RULE [u2s_frame_def]) >>
+         qpat_assum `ready.vs_memory = s.vs_memory` (fn th => ONCE_REWRITE_TAC [GSYM th]) >>
+         first_assum irule >> decide_tac) >>
+     `i IN tr.t_mem` by fs[pred_setTheory.SUBSET_DEF] >>
+     qpat_assum `!i. i IN tr.t_mem <=> _` (qspec_then `i` mp_tac) >>
+     simp[] >> decide_tac) >>
   conj_tac >- suspend "uniform_post" >>
   conj_tac >- suspend "store_bound" >>
   conj_tac >- suspend "pointer_post" >>

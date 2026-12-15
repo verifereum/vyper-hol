@@ -125,7 +125,7 @@ Proof
        (EL i avs) (EL i vals)` by
        (irule (Q.INST [`sf` |-> `ce.ce_struct_fields`]
           abi_decoder_coherent_root_metadata) >> asm_rewrite_tac[]) >>
-     qexists_tac `<|assignable := T; type := tv; value := EL i vals; popped := []|>` >>
+     qexists_tac `<|assignable := T; type := tv; value := EL i vals|>` >>
      qpat_assum `FLOOKUP scope (FST (EL i formals)) = _` (fn binding =>
        qpat_assum `val_wf tv (EL i vals)` (fn well_formed =>
          qpat_assum `type_memory_bytes ce (SND (EL i formals)) = _` (fn size =>

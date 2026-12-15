@@ -90,7 +90,7 @@ Proof
             shared pbase capacity root payload_var dst_offset prefix a v Gv tv`]
     abi_encode_values_execute) >>
   pop_assum (assume_tac o BETA_RULE) >>
-  pop_assum (mp_tac o SIMP_RULE bool_ss [GSYM CONJ_ASSOC]) >>
+  pop_assum (mp_tac o PURE_REWRITE_RULE [GSYM CONJ_ASSOC]) >>
   impl_tac
   >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
       >- simp[pure_frame_refl, wb_frame_refl]
@@ -115,7 +115,9 @@ Proof
             (qpat_assum `ids SUBSET {st.cs_next_id}`
               (ACCEPT_TAC o SIMP_RULE bool_ss [SUBSET_DEF, IN_SING])) >>
           `shared NOTIN ids /\ (!aid. aid IN ids ==> se.cs_next_id <= aid)` by
-            (rpt conj_tac >> rpt strip_tac >> res_tac >> decide_tac) >>
+            (rpt conj_tac >> rpt strip_tac >>
+             qpat_assum `!aid. aid IN ids ==> aid = st.cs_next_id`
+               (drule_then assume_tac) >> decide_tac) >>
           `(pure_frame ce func ee se u' v /\ wb_frame ce ee ee se u' v) /\
             abi_encode_saved_state ctx func ce cx st0 ee DF lo disp se s G tn
               shared pbase capacity root payload_var dst_offset prefix c v Gv tv` by
@@ -164,53 +166,3 @@ Theorem abi_encode_saved_values_execute =
 Theorem abi_encode_saved_values_execute_pure =
   PURE_REWRITE_RULE [boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES]
     (Q.INST [`track_frame` |-> `T`] abi_encode_saved_values_execute_with_frame)
-
-
-Theorem extcall_direct_values_execute:
-  extcall_direct_state ctx func ce cx st0 ee DF lo disp se s G tn
-    shared pbase capacity root payload_var selector st u Gu tu /\
-  (!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func ce cx ee s) /\
-  (?H. valid_horizon cx st0 H ee.storage_trace) /\
-  local_ptrs_reserved ce se /\ fn_inst_ids_distinct func /\ 32 <= capacity /\
-  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
-  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
-  MEM inst (fn_insts func) /\ inst.inst_opcode = ALLOCA /\ inst.inst_id = shared /\
-  inst.inst_outputs = [root] /\ not_local_ptr ce ee.scopes root /\
-  compile_abi_encode_values_to_buf ce (Var payload_var) rows st = (alen,en) /\ fn_has_code st en func /\
-  LIST_REL (\row at. abi_embedded_static_size ce.ce_struct_fields (SND row) =
-    abi_member_head_size at) rows ats /\ LIST_REL abi_encoder_layout_valid ats avs /\
-  hl = head_lengths ats 0 /\ bytes = enc (Tuple ats) (ListV avs) /\
-  (!ci r. MEM ci (fn_insts func) /\ ci.inst_id = st.cs_next_id /\
-    ci.inst_opcode = ALLOCA /\ ci.inst_outputs = [r] /\ not_local_ptr ce ee.scopes r ==>
-    !i a c v Gv tv cursor slot.
-    i < LENGTH rows /\
-    extcall_direct_state ctx func ce cx st0 ee DF lo disp se s G tn
-      shared pbase capacity root payload_var selector a v Gv tv /\
-    abi_encode_values_prefix_at ats avs hl (pbase+32) cursor st.cs_next_id slot i a v Gv tv /\
-    compile_abi_encode_value_rows ce (Var payload_var) cursor
-      (SUM (MAP (abi_embedded_static_size ce.ce_struct_fields o SND) (TAKE i rows)))
-      [EL i rows] a = ((),c) /\ fn_has_code a c func ==>
-    ?z Gz tz.
-      extcall_direct_state ctx func ce cx st0 ee DF lo disp se s G tn
-        shared pbase capacity root payload_var selector c z Gz tz /\
-      abi_encode_values_prefix_at ats avs hl (pbase+32) cursor st.cs_next_id slot (SUC i) c z Gz tz /\
-      !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (v,Gv,tv) [] (OK z,Gz,tz)) ==>
-  ?z Gz tz.
-    extcall_direct_state ctx func ce cx st0 ee DF lo disp se s G tn
-      shared pbase capacity root payload_var selector en z Gz tz /\
-    eval_operand alen z = SOME (n2w (LENGTH bytes)) /\ op_taint tz alen = {} /\
-    (!x. alen = Var x ==> not_fresh_at en x) /\
-    mem_bytes_at (pbase+32) (LENGTH bytes) z.vs_memory = bytes /\
-    (!j. pbase+32 <= j /\ j < pbase+32 + LENGTH bytes ==> j NOTIN tz.t_mem) /\
-    !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (u,Gu,tu) [] (OK z,Gz,tz)
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_assum `32 <= capacity` (fn cap =>
-    drule_then (fn len =>
-      mp_tac (SIMP_RULE bool_ss [MATCH_MP abi_encode_saved_state_extcall len,cap]
-        (Q.INST [`dst_offset` |-> `32`,`prefix` |-> `selector`]
-          abi_encode_saved_values_execute)))
-      extcall_direct_state_selector_length) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  asm_rewrite_tac[]
-QED

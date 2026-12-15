@@ -17,7 +17,7 @@ Theorem stmt_frag_prefix_cons_env:
       !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
   stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ty stmt)
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [stmt]) (stmt_env cenv lctx ty stmt)
       (stmt_env (gas_shadow_env T cenv) lctx ty (gas_shadow_stmt stmt))
       (eval_stmt cx stmt) es /\
   stmt_frag_prefix (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
@@ -31,7 +31,7 @@ Theorem stmt_frag_prefix_cons_env:
        cenv_top_ext cenv c es1.scopes ==>
        stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
          cx lctx RetQ c
-         (stmts_env c lctx ty ss)
+         (bodyPtrDefs$stmts_accesses c.ce_modules ss) (stmts_env c lctx ty ss)
          (stmts_env (gas_shadow_env T c) lctx ty (MAP gas_shadow_stmt ss))
          (eval_stmts cx ss) es1) /\
   (!gs es1 c sa sm.
@@ -101,7 +101,7 @@ Proof
      disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,
                              `s0`,`G0`,`tn0`,`c`] mp_tac) >>
      simp[] >> (impl_tac >- first_assum ACCEPT_TAC) >> simp[]) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ (stmt_env _ _ _ _) _ _ _` mp_tac >>
+  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ (stmt_env _ _ _ _) _ _ _` mp_tac >>
   simp[stmt_frag_full_def] >>
   disch_then (qspecl_then [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,
                           `s0`,`G0`,`tn0`,`c`] mp_tac) >>

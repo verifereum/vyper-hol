@@ -34,7 +34,8 @@ Theorem sha_fixed_success_frame_at:
     ghost_inv_at D lo d cenv cx (es with outcomes := SOME rest) Gf tf
       (t with vs_inst_idx := s.vs_inst_idx+7) /\
     ghost_kept_at lo cenv es sa G tn s Gf tf /\ op_taint tf op = {} /\
-    op_prov Gf op = NONE
+    op_prov Gf op = NONE /\
+    ctor_immutable_kept lo [] cenv cx s tn t tf
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule hash_sha256_fixed_parts >> strip_tac >>
@@ -136,6 +137,17 @@ Resume sha_fixed_success_frame_at[compose]:
      qpat_assum `ghost_kept_at lo cenv es sm G2 tn2 a Gf tf` mp_tac >>
      rpt (pop_assum kall_tac) >>
      simp[ghost_kept_at_def, ghost_kept_def] >> metis_tac[]) >>
+  `ctor_immutable_kept lo [] cenv cx s tn a tn2` by
+    (qpat_assum `ctor_immutable_kept lo [] cenv cx s tn t tn2` mp_tac >>
+     simp_tac (srw_ss()) [ctor_immutable_kept_def, Abbr `a`]) >>
+  `ctor_immutable_kept lo [] cenv cx s tn t' tf` by
+    (irule (SRULE [listTheory.APPEND] (Q.INST [`as1` |-> `[]`, `as2` |-> `[]`]
+       ctor_immutable_kept_append)) >>
+     qexistsl_tac [`a`, `tn2`] >> asm_rewrite_tac[]) >>
+  `ctor_immutable_kept lo [] cenv cx s tn u tf` by
+    (qpat_assum `ctor_immutable_kept lo [] cenv cx s tn t' tf` mp_tac >>
+     qpat_assum `t' = u with vs_inst_idx := _` (fn th =>
+       simp_tac (srw_ss()) [th, ctor_immutable_kept_def])) >>
   qpat_x_assum `t' = u with vs_inst_idx := _` SUBST_ALL_TAC >>
   qexistsl_tac [`u`, `Gf`, `tf`] >> conj_tac
   >- (qpat_assum `run_inst_seq (emitted_insts sa sm) s = OK t`

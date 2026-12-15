@@ -10,7 +10,7 @@ Ancestors
   vyperTypeEvalSoundness vyperTypeInvariants vyperTypeAssignContext
   vyperTypeValues vyperTypeScopePop vyperTypeEnvExtension
   vyperTypeStoragePreservation vyperStorageLayoutSafety vyperStorageBackend
-  vyperEvalOutcomeSuffix stmtPoppedKeys placeTypingProps
+  vyperEvalOutcomeSuffix placeTypingProps
   finite_map list exprLoweringProps compileVyper
   exprSimHypsDefs gasContext vyperABI
   bodyLinkedCallResolution bodyCallSupport bodyInvSplit bodySingletonCallSupport whitelistCheckerDecls
@@ -727,28 +727,6 @@ QED
 
 (* ===== The source state after a statement ===== *)
 
-(* Evaluating a statement keeps popped_keys_indexed, as
-   eval_expr_popped_keys_indexed shows for an expression: stmtPoppedKeys. *)
-Theorem eval_stmts_popped_keys_indexed:
-  (!cx s env ret_ty env' es res es'.
-     type_stmt env ret_ty s = SOME env' /\
-     runtime_consistent env cx es /\ functions_well_typed cx /\
-     call_evaluation_safe cx (int_calls_stmt s) /\
-     eval_stmt cx s es = (res, es') /\
-     popped_keys_indexed es.scopes ==>
-     popped_keys_indexed es'.scopes) /\
-  (!cx ss env ret_ty env' es res es'.
-     type_stmts env ret_ty ss = SOME env' /\
-     runtime_consistent env cx es /\ functions_well_typed cx /\
-     call_evaluation_safe cx (int_calls_stmts ss) /\
-     eval_stmts cx ss es = (res, es') /\
-     popped_keys_indexed es.scopes ==>
-     popped_keys_indexed es'.scopes)
-Proof
-  metis_tac[cj 1 eval_statement_loop_popped_keys_indexed,
-            cj 2 eval_statement_loop_popped_keys_indexed]
-QED
-
 (* The storage conjuncts of expr_sim_inv do not look at the scopes. *)
 Theorem storage_conjs_scopes:
   !cx es f.
@@ -772,20 +750,9 @@ Theorem for_pushed_state_well_typed:
     well_formed_type_value tyv ==>
     state_well_typed
       (st with scopes updated_by
-         CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v;
-                                popped := []|>)))
+         CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)))
 Proof
   rw[state_well_typed_def, scope_well_typed_def, FLOOKUP_UPDATE]
-QED
-
-Theorem for_pushed_popped_keys[local]:
-  !scs id tyv v.
-    popped_keys_indexed scs ==>
-    popped_keys_indexed
-      (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v;
-                        popped := []|>) :: scs)
-Proof
-  rw[popped_keys_indexed_def, FLOOKUP_UPDATE] >> gvs[]
 QED
 
 Theorem scopes_CONS_updated:
@@ -801,14 +768,12 @@ Theorem expr_sim_inv_for_scope:
     declare_local cenv id fty st = (c, st1) /\ cenv.ce_alloca_locals ==>
     expr_sim_inv c cx (extend_local env id fty F)
       (es with scopes :=
-         (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v;
-                           popped := []|>)) :: es.scopes)
+         (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)) :: es.scopes)
 Proof
   rpt strip_tac >> REWRITE_TAC [scopes_CONS_updated] >>
   `env_consistent (extend_local env id fty F) cx
      (es with scopes updated_by
-        CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v;
-                               popped := []|>)))` by
+        CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)))` by
     (irule push_scope_with_var_env_consistent >> fs[expr_sim_inv_def]) >>
   `well_formed_type_value tyv` by
     metis_tac[evaluate_type_well_formed_type_value] >>
@@ -816,10 +781,6 @@ Proof
     (strip_assume_tac o REWRITE_RULE [expr_sim_inv_def]) >>
   drule_all for_pushed_state_well_typed >>
   disch_then (qspec_then `id` assume_tac) >>
-  `popped_keys_indexed
-     (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v;
-                       popped := []|>) :: es.scopes)` by
-    simp[for_pushed_popped_keys] >>
   drule_all declare_local_ptr >> strip_tac >>
   `c.ce_var_type = (id =+ SOME fty) cenv.ce_var_type` by
     (qpat_x_assum `declare_local _ _ _ _ = _` mp_tac >>
@@ -862,8 +823,7 @@ Theorem expr_sim_inv_for_pop:
     call_evaluation_safe cx (int_calls_stmts body) /\
     eval_stmts cx body
       (es with scopes :=
-         (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v;
-                           popped := []|>)) :: es.scopes) = (r2, es2) /\
+         (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)) :: es.scopes) = (r2, es2) /\
     (r2 = INL () \/ r2 = INR ContinueException) /\
     es2.scopes = sc :: rest /\
     supported_program tops /\ get_module_code cx NONE = SOME tops /\
@@ -874,8 +834,7 @@ Proof
   RULE_ASSUM_TAC (REWRITE_RULE [scopes_CONS_updated]) >>
   `env_consistent (extend_local env id fty F) cx
      (es with scopes updated_by
-        CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v;
-                               popped := []|>)))` by
+        CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)))` by
     (irule push_scope_with_var_env_consistent >> fs[expr_sim_inv_def]) >>
   `well_formed_type_value tyv` by
     metis_tac[evaluate_type_well_formed_type_value] >>
@@ -885,8 +844,7 @@ Proof
   disch_then (qspec_then `id` assume_tac) >>
   `accounts_well_typed
      (es with scopes updated_by
-        CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v;
-                               popped := []|>))).accounts` by simp[] >>
+        CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>))).accounts` by simp[] >>
   drule_all (cj 2 eval_scc_type_sound_mutual) >> strip_tac >>
   `env_maps_wf env` by metis_tac[env_consistent_env_maps_wf] >>
   `env_consistent env cx (es2 with scopes := TL es2.scopes)` by
@@ -902,19 +860,6 @@ Proof
      drule (cj 2 eval_outcome_suffix_mutual) >> strip_tac >>
      drule_then irule outcome_suffix_EVERY >>
      gvs[outcomes_accounts_typed_def]) >>
-  `popped_keys_indexed es2.scopes` by
-    (`runtime_consistent (extend_local env id fty F) cx
-        (es with scopes updated_by
-          CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v;
-                                 popped := []|>)))` by
-       simp[runtime_consistent_def] >>
-     `popped_keys_indexed
-        (es with scopes updated_by
-          CONS (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v;
-                                 popped := []|>))).scopes` by
-       simp[for_pushed_popped_keys] >>
-     drule_all (cj 2 eval_stmts_popped_keys_indexed) >> simp[]) >>
-  `popped_keys_indexed rest` by gvs[popped_keys_indexed_def] >>
   `IS_SOME es2.outcomes` by
     (drule (cj 2 eval_outcome_suffix_mutual) >>
      rw[outcome_suffix_def] >> gvs[]) >>
@@ -939,8 +884,6 @@ Proof
     (irule push_scope_env_consistent >> simp[]) >>
   `state_well_typed (es with scopes updated_by CONS FEMPTY)` by
     fs[state_well_typed_def, scope_well_typed_def] >>
-  `popped_keys_indexed (es with scopes updated_by CONS FEMPTY).scopes` by
-    fs[popped_keys_indexed_def] >>
   ASM_REWRITE_TAC [expr_sim_inv_def] >> simp[]
 QED
 
@@ -971,11 +914,6 @@ Proof
      drule (cj 1 eval_outcome_suffix_mutual) >> strip_tac >>
      drule_then irule outcome_suffix_EVERY >>
      gvs[expr_sim_inv_def, outcomes_accounts_typed_def]) >>
-  `popped_keys_indexed es1.scopes` by
-    (`runtime_consistent env cx es` by
-       fs[expr_sim_inv_def, runtime_consistent_def] >>
-     fs[expr_sim_inv_def] >>
-     drule_all (cj 1 eval_stmts_popped_keys_indexed) >> simp[]) >>
   Cases_on `?id typ e. s = AnnAssign id typ e`
   >- (gvs[type_stmt_def, declare_stmt_local_def] >>
       drule_all declare_local_ptr >> strip_tac >>

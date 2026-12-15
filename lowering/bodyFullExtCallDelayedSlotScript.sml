@@ -118,8 +118,15 @@ Theorem extcall_slot_nonmemory_rebase[local]:
     (LocatedValue (expr_type e) p) t
 Proof
   strip_tac >> simp[vv_post_def, vv_at_def] >>
+  Cases_on `p.ptr_location = LocCode`
+  >- (gvs[vv_holds_def] >>
+      qpat_x_assum `immutable_holds _ _ _ raw _ _ _`
+        (qx_choosel_then [`src`,`name`,`off`,`itv`,`iv`,`k`,`tvt`,`v'`]
+           (MAP_EVERY assume_tac o CONJUNCTS) o REWRITE_RULE [immutable_holds_def]) >>
+      simp[immutable_holds_def, vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
+      qexistsl_tac [`src`,`name`,`off`,`itv`,`iv`,`k`] >> gvs[]) >>
   Cases_on `p.ptr_location` >>
-  gvs[vv_holds_def, storage_holds_def, immutable_holds_def,
+  gvs[vv_holds_def, storage_holds_def,
       vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
   metis_tac[]
 QED
@@ -156,6 +163,9 @@ Theorem extcall_slot_nonmemory_unwrap_pure[local]:
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) ==>
   ?z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len t.vs_memory) /\
+     (!j. j < lo /\ j IN tn'.t_mem ==> j IN tn.t_mem)) /\
     pure_frame ce fn ee su t z /\
     gas_origin_ptr_path
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
@@ -194,13 +204,13 @@ Proof
       simp[exprSimUnwrapTheory.vv_post_calldata]) >>
   Cases_on `p.ptr_location = LocCode`
   >- (Cases_on `ce.ce_is_ctor`
-      >- (irule extcall_saved_ctor_copy_replay_pure >> simp[] >>
+      >- (irule extcall_saved_ctor_copy_replay_pure_lo_frame >> simp[] >>
           qexistsl [`p`,`si`,`sm`] >> fs[]) >>
-      irule extcall_saved_runtime_copy_replay_pure >> simp[] >>
+      irule extcall_saved_runtime_copy_replay_pure_lo_frame >> simp[] >>
       qexistsl [`p`,`si`,`sm`] >> simp[]) >>
   `p.ptr_location = LocStorage \/ p.ptr_location = LocTransient` by
     (Cases_on `p.ptr_location` >> fs[]) >>
-  irule extcall_saved_slot_copy_replay_pure >> simp[] >>
+  irule extcall_saved_slot_copy_replay_pure_lo_frame >> simp[] >>
   qexistsl [`p`,`si`,`sm`] >> simp[]
 QED
 
@@ -271,6 +281,8 @@ Theorem extcall_slot_vv_transport[local]:
   op_taint tn1 (vv_operand saved) = op_taint tn (vv_operand saved) /\
   op_prov G1 (vv_operand saved) = op_prov G (vv_operand saved) /\
   (!x. vv_operand saved = Var x ==> FLOOKUP G1 x = FLOOKUP G x) /\
+  (!op. ce.ce_imm_alloca = SOME op ==>
+    eval_operand op t = eval_operand op s) /\
   t.vs_memory = s.vs_memory /\ t.vs_alloca_next = s.vs_alloca_next /\
   contract_storage t = contract_storage s /\ contract_transient t = contract_transient s /\
   t.vs_accounts = s.vs_accounts /\ t.vs_call_ctx = s.vs_call_ctx /\
@@ -281,7 +293,7 @@ Theorem extcall_slot_vv_transport[local]:
   (!H. vv_storage_live H cx saved ee s ==> vv_storage_live H cx saved ee t)
 Proof
   strip_tac >> conj_tac
-  >- metis_tac[vv_holds_vars_frame] >>
+  >- (irule vv_holds_vars_frame >> qexists_tac `s` >> simp[]) >>
   reverse conj_tac
   >- (conj_tac >- (irule vv_store_bound_frame_mem_src >> qexists_tac `s` >> simp[]) >>
       Cases_on `saved` >> gvs[contextTheory.vv_operand_def]) >>
@@ -292,7 +304,7 @@ QED
 
 (* The unwrap returns a store input at a single physical endpoint.  The
    retained interval [si,sm) is used only for a non-memory saved value. *)
-Theorem extcall_slot_unwrap_pure:
+Theorem extcall_slot_unwrap_pure_lo_frame:
   ty = lowered_value_type ce e /\
   ((?tag op0. saved = StackValue tag op0) \/
    (?p. saved = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location = LocMemory) \/
@@ -329,6 +341,9 @@ Theorem extcall_slot_unwrap_pure:
   alloca_history fn t /\ ~t.vs_halted /\ t.vs_current_bb = su.cs_current_bb /\
   t.vs_inst_idx = LENGTH su.cs_current_insts ==>
   ?z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len t.vs_memory) /\
+     (!j. j < lo /\ j IN tn'.t_mem ==> j IN tn.t_mem)) /\
     pure_frame ce fn ee su t z /\
     gas_origin_ptr_path
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
@@ -378,6 +393,9 @@ Proof
   fs[contextTheory.vv_operand_def, contextTheory.vv_location_def]
 QED
 
+Theorem extcall_slot_unwrap_pure =
+  pureFrameLib.drop_frame extcall_slot_unwrap_pure_lo_frame
+
 Theorem extcall_slot_unwrap =
   pureFrameLib.drop_frame extcall_slot_unwrap_pure
 
@@ -400,7 +418,7 @@ Proof
 QED
 
 (* Both the horizon post and the unrestricted path use the same exit. *)
-Theorem extcall_saved_slot_prepare_all_dead:
+Theorem extcall_saved_slot_prepare_all_dead_lo_frame:
   emit_op ADD [Var root; Lit (n2w off)] sa = (dst,su) /\
   unwrap_value ce saved su = (src,sb) /\
   fn_has_code sa su fn /\ fn_has_code su sb fn /\ fn_inst_ids_distinct fn /\
@@ -444,6 +462,9 @@ Theorem extcall_saved_slot_prepare_all_dead:
     stmt_state_rel H ctx fn ce cx ee s /\ storage_well_formed_on cx ee (FST H) /\
     vv_storage_live H cx saved ee s /\ ghost_inv_at (DF H) lo d ce cx ee G tn s) ==>
   ?p z G2 tn2.
+    ((!a n. a + n <= lo ==>
+      mem_bytes_at a n z.vs_memory = mem_bytes_at a n s.vs_memory) /\
+     (!j. j < lo /\ j IN tn2.t_mem ==> j IN tn.t_mem)) /\
     dst = Var p /\ not_fresh_at sb p /\
     lookup_var p z = SOME (n2w (w2n bw + off)) /\ ptr_covers G2 tn2 p z n /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
@@ -503,12 +524,17 @@ Proof
    op_prov G1 (vv_operand saved) = op_prov G (vv_operand saved) /\
    op_taint tn1 (vv_operand saved) = op_taint tn (vv_operand saved)` by metis_tac[] >>
   `!x. vv_operand saved = Var x ==> FLOOKUP G1 x = FLOOKUP G x` by metis_tac[] >>
+  `!op. ce.ce_imm_alloca = SOME op ==> eval_operand op t = eval_operand op s` by
+    (rpt strip_tac >>
+     qpat_assum `!op. (!x. op = Var x ==> _) ==> eval_operand op t = _ /\ _`
+       (qspec_then `op` mp_tac) >>
+     impl_tac >- fs[local_ptrs_reserved_def] >> simp[]) >>
   drule_all (Q.INST_TYPE [`:'a` |-> `:256`] extcall_slot_vv_transport) >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   suspend "unwrap"
 QED
 
-Resume extcall_saved_slot_prepare_all_dead[unwrap]:
+Resume extcall_saved_slot_prepare_all_dead_lo_frame[unwrap]:
   qpat_x_assum `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace`
     kall_tac >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
@@ -548,7 +574,7 @@ Resume extcall_saved_slot_prepare_all_dead[unwrap]:
         (!mem. mem_agree_outside tn1.t_mem t.vs_memory mem ==>
           val_in_memory rt v (w2n w) mem))` by
     (simp[] >> metis_tac[]) >>
-  drule_all extcall_slot_unwrap >>
+  drule_all extcall_slot_unwrap_pure_lo_frame >>
   disch_then (qspecl_then [`explicit`,`PG`] (qx_choose_then `z`
     (qx_choose_then `G2` (qx_choose_then `tn2`
       (REPEAT_TCL CONJUNCTS_THEN assume_tac))))) >>
@@ -577,12 +603,19 @@ Resume extcall_saved_slot_prepare_all_dead[unwrap]:
        (mp_then Any (irule o SRULE []) gas_origin_ptr_path_append) >>
      irule gas_origin_ptr_path_from_no_dead >> first_assum ACCEPT_TAC) >>
   qexistsl [`p`,`z`,`G2`,`tn2`] >> simp[] >>
+  conj_tac >-
+    (qpat_assum `tn1.t_mem = tn.t_mem` (fn mem_eq =>
+       qpat_assum `!j. j < lo /\ j IN tn2.t_mem ==> j IN tn1.t_mem`
+         (ACCEPT_TAC o REWRITE_RULE [mem_eq]))) >>
   qx_gen_tac `x` >> disch_tac >>
   `not_fresh_at su x` by metis_tac[freshWritesTheory.not_fresh_at_mono] >>
   simp[]
 QED
 
-Finalise extcall_saved_slot_prepare_all_dead
+Finalise extcall_saved_slot_prepare_all_dead_lo_frame
+
+Theorem extcall_saved_slot_prepare_all_dead =
+  pureFrameLib.drop_frame extcall_saved_slot_prepare_all_dead_lo_frame
 
 Theorem extcall_saved_slot_prepare:
   emit_op ADD [Var root; Lit (n2w off)] sa = (dst,su) /\

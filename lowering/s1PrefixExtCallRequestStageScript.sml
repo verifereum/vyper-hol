@@ -431,6 +431,16 @@ Resume extcall_request_prefix[keywords]:
   qx_genl_tac [`kw_marks`,`kws`,`ke`,`G3`,`tn3`,`z`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `xs = TAKE (LENGTH ats) tail` by simp[Abbr `xs`] >>
+  `valid_horizon cx st0 (storage_trace_horizon ke.storage_trace) ke.storage_trace` by
+    (qpat_assum `storage_trace_domain cx st0 ke.storage_trace`
+       (ACCEPT_TAC o REWRITE_RULE
+         [vyperStorageFootprintTheory.storage_trace_domain_def])) >>
+  `ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) kw_es))
+    cenv cx u tn2 z tn3` by
+    (qpat_assum `!H. valid_horizon _ _ H ke.storage_trace ==> _`
+       (drule_then strip_assume_tac) >>
+     qpat_assum `cenv.ce_modules = [(NONE,tops)]` (once_rewrite_tac o single) >>
+     first_assum ACCEPT_TAC) >>
   pure_once_rewrite_tac [GSYM gasOutcomeFullTheory.gas_outcome_full_singleton_def] >>
   mp_tac (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`]
     extcall_request_keyword_packed_cut) >>
@@ -461,6 +471,9 @@ QED
 
 Resume extcall_request_prefix[physical]:
   qpat_x_assum `vv = if _ then StackValue _ result' else _` kall_tac >>
+  qpat_x_assum `?calldata t Gf tf. _`
+    (qx_choosel_then [`calldata`,`t_pack`,`Gf`,`tf`]
+      (strip_assume_tac o CONJUNCT2)) >>
   conj_tac
   >- (irule bodyFullRawCallGeneratedPrefixTheory.raw_call_generated_prefix_full >>
       conj_tac >- irule vyperStorageTraceTheory.storage_trace_frame_ext_call >>
@@ -476,8 +489,12 @@ Resume extcall_request_prefix[physical]:
           `hasdef` |-> `has_def`, `def` |-> `def_op`, `dt` |-> `def_ty`,
           `u` |-> `u_ret`] bodyFullExtCallRequestPackingContinuationTheory.extcall_request_packing_continuation))) >>
       (impl_tac >-
-        (simp[NoAsms, SF ETA_ss] >> rpt conj_tac >>
-         first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [SF ETA_ss]))) >>
+        (rpt conj_tac >> ASSUM_LIST (fn ths => PURE_REWRITE_TAC (map EQT_INTRO ths)) >>
+         all_tac
+         >- (qexistsl [`calldata`,`t_pack`,`Gf`,`tf`] >> asm_rewrite_tac[]) >>
+         simp[NoAsms, SF ETA_ss] >>
+         qpat_assum `ext_call_opts_ok stat opts` (fn opts_ok =>
+           first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [SF ETA_ss, opts_ok])))) >>
       qpat_assum `cx_tops cx = tops` (fn th => simp[NoAsms, SF ETA_ss, th])) >>
   qexistsl [`n`,`zg`,`Gg`,`tng`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
@@ -485,8 +502,12 @@ Resume extcall_request_prefix[physical]:
      `hasdef` |-> `has_def`, `def` |-> `def_op`, `dt` |-> `def_ty`,
      `u` |-> `u_ret`] extcall_request_packing_continuation_prefix)) >>
   (impl_tac >-
-    (simp[NoAsms, SF ETA_ss] >> rpt conj_tac >>
-     first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [SF ETA_ss]))) >>
+    (rpt conj_tac >> ASSUM_LIST (fn ths => PURE_REWRITE_TAC (map EQT_INTRO ths)) >>
+     all_tac
+     >- (qexistsl [`calldata`,`t_pack`,`Gf`,`tf`] >> asm_rewrite_tac[]) >>
+     simp[NoAsms, SF ETA_ss] >>
+     qpat_assum `ext_call_opts_ok stat opts` (fn opts_ok =>
+       first_assum (ACCEPT_TAC o SIMP_RULE (srw_ss()) [SF ETA_ss, opts_ok])))) >>
   simp[NoAsms, SF ETA_ss]
 QED
 
