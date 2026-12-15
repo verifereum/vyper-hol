@@ -406,8 +406,9 @@ End
 
 Definition transform_function_def:
   transform_function fn =
+    let next_id = SUC (FOLDL (\highest inst. MAX highest inst.inst_id)
+                         0 (fn_insts fn)) in
     FST (transform_function_with
-      (\inst st. (inst.inst_id,
-         STRCAT "__mm_dload_" (num_to_dec_string inst.inst_id), st))
-      (\dfg st bb. (transform_block dfg bb, st)) () fn)
+      (\_ id. (id, STRCAT "__mm_dload_" (num_to_dec_string id), SUC id))
+      (\dfg id bb. (transform_block dfg bb, id)) next_id fn)
 End
