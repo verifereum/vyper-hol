@@ -229,7 +229,7 @@ Definition checkpoint_native_first_difference_def:
            (checkpoint_index_lookup (checkpoint_key key) other) of
     | NONE => checkpoint_native_first_difference mask reversed other cells
     | SOME diff =>
-        if checkpoint_skip_storage mask key
+        if checkpoint_skip_storage mask key diff
         then checkpoint_native_first_difference mask reversed other cells
         else SOME (key,diff)
 End
@@ -258,11 +258,12 @@ QED
 
 Definition compare_state_checkpoint_native_with_storage_def:
   compare_state_checkpoint_native_with_storage roots ignored_code (am:abstract_machine) cp =
-    let accounts = checkpoint_accounts am.accounts in
+    let accounts = checkpoint_accounts am.accounts;
+        transient = checkpoint_transient am.tStorage in
     let expected = checkpoint_cells ignored_code cp.cpAccounts cp.cpTransient cp.cpLogs;
-        actual = checkpoint_cells ignored_code accounts (checkpoint_transient am.tStorage)
+        actual = checkpoint_cells ignored_code accounts transient
           (MAP (λe. (e.logger,e.topics,e.data)) am.logs);
-        mask = OPTION_MAP (λrs. (rs,cp.cpAccounts,accounts)) roots in
+        mask = OPTION_MAP (λrs. (rs,(cp.cpAccounts,cp.cpTransient),(accounts,transient))) roots in
     case (checkpoint_native_index expected IndexEmpty,checkpoint_native_index actual IndexEmpty) of
     | (SOME expected_tree,SOME actual_tree) =>
         OPTION_MAP (checkpoint_message cp)
