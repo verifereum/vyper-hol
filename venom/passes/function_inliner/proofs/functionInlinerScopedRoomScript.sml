@@ -15,7 +15,8 @@ Definition inl_room_decoder_position_def:
       s.vs_inst_idx <= m /\ m < LENGTH bb.bb_instructions /\
       (EL m bb.bb_instructions).inst_opcode = ASSERT /\
       !k. s.vs_inst_idx <= k /\ k < m ==>
-        inl_decode_suffix_opcode (EL k bb.bb_instructions) \/
+        pure_decode_opcode (EL k bb.bb_instructions).inst_opcode \/
+        (EL k bb.bb_instructions).inst_opcode = ASSERT \/
         (k = s.vs_inst_idx /\
          MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3])
 End
@@ -50,15 +51,12 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   fs[inl_room_decoder_position_def] >>
   `!k. f.if_state.vs_inst_idx <= k /\ k <= m ==>
-      (pure_decode_opcode (EL k bb.bb_instructions).inst_opcode \/
-       MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) \/
-      ((EL k bb.bb_instructions).inst_opcode = NOP /\
-       (EL k bb.bb_instructions).inst_operands = [] /\
-       (EL k bb.bb_instructions).inst_outputs = [])` by
+      pure_decode_opcode (EL k bb.bb_instructions).inst_opcode \/
+      MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` by
     (rpt strip_tac >> Cases_on `k = m` >> simp[] >>
      `k < m` by decide_tac >>
      qpat_x_assum `!k. _ ==> _` (qspec_then `k` mp_tac) >>
-     simp[inl_decode_suffix_opcode_def] >> metis_tac[]) >>
+     simp[] >> metis_tac[]) >>
   drule_all inl_site_decode_window_layout >> strip_tac >>
   qexistsl_tac [`tb`, `m - cut`] >>
   `m - cut < LENGTH tb.bb_instructions /\
@@ -71,15 +69,15 @@ Proof
   qabbrev_tac `j = k + cut` >>
   `f.if_state.vs_inst_idx <= j /\ j < m /\ j - cut = k` by
     (fs[Abbr `j`] >> decide_tac) >>
-  `inl_decode_suffix_opcode (EL j bb.bb_instructions) \/
+  `pure_decode_opcode (EL j bb.bb_instructions).inst_opcode \/
+    (EL j bb.bb_instructions).inst_opcode = ASSERT \/
     (j = f.if_state.vs_inst_idx /\
      MEM (EL j bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3])` by
     (qpat_assum `!k. f.if_state.vs_inst_idx <= k /\ k < m ==> _`
        (qspec_then `j` mp_tac) >> simp[]) >>
   qpat_assum `!k. cut <= k /\ k <= m ==> _` (qspec_then `j` mp_tac) >>
   `cut <= j /\ j <= m` by decide_tac >>
-  simp[inl_decode_suffix_opcode_def, inl_operands_mapped_def] >>
-  fs[inl_decode_suffix_opcode_def, inl_operands_mapped_def] >>
+  simp[] >> fs[] >>
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
