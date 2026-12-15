@@ -14,15 +14,14 @@ Theorem range_body_pop_typing_mods:
   call_evaluation_safe cx (int_calls_stmts body) /\
   eval_stmts cx body
     ((es with scopes :=
-       (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v;
-                         popped := []|>)) :: es.scopes) with gas_obs := gs) = (raw,pre) /\
+       (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)) :: es.scopes) with gas_obs := gs) = (raw,pre) /\
   pre.scopes = sc :: rest /\ (raw = INL () \/ raw = INR ContinueException) ==>
   expr_sim_inv_mods mods cenv cx env (pre with scopes := rest) /\
   lookup_scopes id rest = NONE
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >> conj_tac
   >- (qabbrev_tac `binding =
-        FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>)` >>
+        FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)` >>
       `((es with scopes := binding :: es.scopes) with gas_obs := gs) =
        (es with gas_obs := gs) with scopes updated_by CONS binding` by
         simp[evaluation_state_component_equality] >>

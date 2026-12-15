@@ -72,7 +72,7 @@ Proof
   simp[target_post_def, value_type_place_def, stmt_state_rel_start_gas_obs] >>
   simp[eval_operand_def, place_ptr_rel_def, mem_path_offset_def,
        place_readable_def, read_place_def, bind_def, get_scopes_def,
-       lift_option_type_def, return_def, lift_sum_def, read_memory_path_def,
+       lift_option_type_def, return_def, lift_sum_def,
        evaluate_subscripts_def, wordsTheory.WORD_ADD_0]
 QED
 

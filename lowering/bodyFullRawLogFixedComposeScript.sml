@@ -593,7 +593,7 @@ Resume raw_log_fixed_data_full_from_endpoints[data_next]:
   qpat_x_assum `!H. valid_horizon cx st0 H mid.storage_trace ==> gas_origin_ptr_path _ (t,G1,tn1) [] (OK uf,Gf,tnf) /\ _`
     (qspec_then `H` mp_tac) >>
   simp[expr_post_def, expr_val_at_def, expr_val_own_def,
-       locals_kept_def, popped_kept_def, ghost_inv_at_def] >>
+       locals_kept_def, ghost_inv_at_def] >>
   strip_tac >>
   `stmt_state_rel H ctx func cenv cx
      (mid with <|logs := mid.logs ++ [encode_raw_event_values cx.txn.target vals bs]; gas_obs := []|>) uf` by

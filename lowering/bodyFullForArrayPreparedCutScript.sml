@@ -115,6 +115,7 @@ Proof
           comp_bind_def,comp_ignore_bind_def,comp_return_def] >> pairarg_tac >> simp[]) >>
   drule_then assume_tac contract_inv_alloca_locals >>
   drule_then strip_assume_tac type_stmt_for_projection >>
+  `expr_writes_ok (\_. F) e` by fs[vyperTypeSystemTheory.well_typed_iterator_def] >>
   `?bd. expr_type e = ArrayT typ bd /\ bound_length bd = n` by
     (drule_then strip_assume_tac type_stmt_for_array_bound >> simp[]) >>
   `?tyv. evaluate_type (get_tenv cx) typ = SOME tyv` by

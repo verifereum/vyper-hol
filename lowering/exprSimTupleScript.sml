@@ -11,11 +11,6 @@
  *
  * TOP-LEVEL:
  *   tuple_offset              — the offset compile_subscript adds
- *   popped_at_elem            — the base's result is a local's place memory
- *                               no longer holds, with a popped snapshot at
- *                               the element itself
- *   tuple_popped_clash        — popped_at_elem of the evaluated base
- *   tuple_popped_clash_unreachable — never under expr_body_pre
  *   select_tuple_read         — the source's selection reads the element
  *   compile_subscript_tuple_sim — expr_vv_case of a tuple subscript from
  *                               its base's
@@ -26,14 +21,13 @@
  *   tuple_in_memory_elem, decode_tuple_elem, read_storage_slot_tuple_elem,
  *   decode_tuple_length, read_storage_slot_tuple_length,
  *   read_storage_slot_array_not_tuple, evaluate_subscripts_snoc_tuple,
- *   read_popped_snoc_tuple, read_memory_path_snoc_tuple,
  *   select_tuple_read_immutable, evaluate_tuple_type, tuple_pre_base,
  *   eval_expr_tuple_subscript, base_vv_holds_loc, base_vv_at_mem,
  *   tuple_elem_ptr, tuple_vv_at_elem, sub_layout_tuple_elem,
  *   immutable_holds_tuple_elem, tuple_slots_in_range_el,
  *   tuple_elem_slots_in_range, tuple_prefix_el_bound,
  *   storage_range_agree_tuple_elem, tuple_vv_holds_elem, tuple_base_read,
- *   tuple_vv_post, lookup_scopes_popped_keys_indexed,
+ *   tuple_vv_post,
  *   tuple_memory_no_snapshot
  *
  * A base in code (an immutable, LocCode) points into an immutable's data:
@@ -41,11 +35,6 @@
  * (sub_layout), and the element sits inside the base's at its byte offset,
  * as for attributes (exprSimAttribute).
  *
- * A popped snapshot recorded at the element itself (tuple_popped_clash)
- * would be read instead of the element of the base's snapshot.  It never
- * is: expr_sim_inv's popped_keys_indexed keys every snapshot at an index
- * into a dynamic array, and the element's path indexes a tuple
- * (tuple_popped_clash_unreachable).
  *)
 
 Theory exprSimTuple
@@ -312,62 +301,6 @@ Proof
   gvs[AllCaseEqs()] >> res_tac >> simp[]
 QED
 
-Theorem read_popped_snoc_tuple[local]:
-  !hist tv path vs k.
-    read_popped tv path hist = SOME (ArrayV (TupleV vs)) /\
-    k < LENGTH vs /\
-    (!v'. ~MEM (path ++ [ValueSubscript (IntV (&k))], v') hist) ==>
-    read_popped tv (path ++ [ValueSubscript (IntV (&k))]) hist =
-      SOME (EL k vs)
-Proof
-  Induct >> simp[read_popped_def] >> PairCases >> rpt gen_tac >>
-  simp[read_popped_def] >> strip_tac >>
-  Cases_on `IS_PREFIX path h0` >> gvs[]
-  >- (`IS_PREFIX (path ++ [ValueSubscript (IntV (&k))]) h0` by
-        metis_tac[IS_PREFIX_TRANS, IS_PREFIX_APPEND3] >>
-      `LENGTH h0 <= LENGTH path` by metis_tac[IS_PREFIX_LENGTH] >>
-      simp[DROP_APPEND1] >>
-      Cases_on `subscripts_type tv h0` >> gvs[] >>
-      rename1 `evaluate_subscripts ptv h1 (DROP _ path)` >>
-      Cases_on `evaluate_subscripts ptv h1 (DROP (LENGTH h0) path)` >> gvs[]
-      >- (drule_all evaluate_subscripts_snoc_tuple >> simp[]) >>
-      drule exprSimPopNestedLocalPathTheory.evaluate_subscripts_append_err >> simp[]) >>
-  `~IS_PREFIX (path ++ [ValueSubscript (IntV (&k))]) h0` by
-    (strip_tac >> gvs[GSYM SNOC_APPEND, isPREFIX_SNOC_EQ] >> metis_tac[]) >>
-  simp[]
-QED
-
-Theorem read_memory_path_snoc_tuple[local]:
-  !entry path vs k.
-    read_memory_path entry path = INL (ArrayV (TupleV vs)) /\
-    k < LENGTH vs /\
-    (!err v'. evaluate_subscripts entry.type entry.value path = INR err ==>
-              ~MEM (path ++ [ValueSubscript (IntV (&k))], v') entry.popped) ==>
-    read_memory_path entry (path ++ [ValueSubscript (IntV (&k))]) =
-      INL (EL k vs)
-Proof
-  rpt gen_tac >> simp[read_memory_path_def] >>
-  Cases_on `evaluate_subscripts entry.type entry.value path` >> simp[] >>
-  strip_tac >> gvs[]
-  >- (drule_all evaluate_subscripts_snoc_tuple >> simp[]) >>
-  gvs[AllCaseEqs()] >>
-  drule exprSimPopNestedLocalPathTheory.evaluate_subscripts_append_err >> simp[] >> strip_tac >>
-  drule_all read_popped_snoc_tuple >> simp[]
-QED
-
-(* The base's result is a local's place that memory no longer holds, so
-   read_memory_path reads the element from the popped history, and that
-   history has a snapshot exactly at the element: read_popped may read the
-   snapshot there. *)
-Definition popped_at_elem_def:
-  popped_at_elem (PlaceR (MemoryPlace x path)) (k:num) (es:evaluation_state) =
-    (?entry err v'. lookup_scopes x es.scopes = SOME entry /\
-                    evaluate_subscripts entry.type entry.value path = INR err /\
-                    MEM (path ++ [ValueSubscript (IntV (&k))], v')
-                      entry.popped) /\
-  popped_at_elem _ _ _ = F
-End
-
 Theorem select_tuple_read_immutable[local]:
   !cx ty src x path k es vs res es1.
     read_result cx (PlaceR (ImmutablePlace src x path)) es =
@@ -407,7 +340,6 @@ Theorem select_tuple_read:
     read_result cx tv es = (INL (ArrayV (TupleV vs)), es) /\
     k < LENGTH vs /\
     select_result cx ty tv (ValueSubscript (IntV (&k))) es = (res, es1) /\
-    ~popped_at_elem tv k es /\
     (!m. res <> INR (Error (TypeError m))) ==>
     es1 = es /\
     ?tv'. res = INL tv' /\ read_result cx tv' es = (INL (EL k vs), es)
@@ -438,15 +370,15 @@ Proof
   >- (simp[read_result_def, read_place_def, select_result_def,
            extend_place_def, place_type_value_def, get_scopes_def,
            extend_memory_place_def, bind_def, ignore_bind_def, return_def,
-           lift_option_type_def, lift_sum_def, popped_at_elem_def] >>
+           lift_option_type_def, lift_sum_def] >>
       Cases_on `lookup_scopes x es.scopes` >> simp[raise_def] >>
       rename1 `lookup_scopes x es.scopes = SOME entry` >>
-      Cases_on `read_memory_path entry path` >> simp[raise_def, return_def] >>
+      Cases_on `evaluate_subscripts entry.type entry.value path` >> simp[raise_def, return_def] >>
       Cases_on `subscripts_type entry.type path` >>
       simp[raise_def, return_def] >>
       simp[evaluate_subscripts_def, array_index_def, oEL_THM, return_def] >>
       rpt strip_tac >> gvs[return_def] >>
-      drule_all read_memory_path_snoc_tuple >>
+      drule_all evaluate_subscripts_snoc_tuple >>
       simp[read_result_def, read_place_def, get_scopes_def, bind_def,
            return_def, lift_option_type_def, lift_sum_def]) >>
   rename1 `ImmutablePlace src x path` >> strip_tac >>
@@ -1087,65 +1019,6 @@ QED
 
 (* ===== The simulation ===== *)
 
-(* The base evaluates to a local's place memory no longer holds, with a
-   popped snapshot at the element (popped_at_elem). *)
-Definition tuple_popped_clash_def:
-  tuple_popped_clash cx obj idx es <=>
-    ?r es1. eval_expr cx obj es = (INL r, es1) /\
-            popped_at_elem r (literal_int_index idx) es1
-End
-
-Theorem lookup_scopes_popped_keys_indexed[local]:
-  !sc id entry. popped_keys_indexed sc /\
-    lookup_scopes id sc = SOME entry ==>
-    EVERY (\k. ?p i etv n. k = p ++ [ValueSubscript i] /\
-      subscripts_type entry.type p = SOME (ArrayTV etv (Dynamic n)))
-      (MAP FST entry.popped)
-Proof
-  Induct >> simp[lookup_scopes_def, popped_keys_indexed_def] >>
-  rpt gen_tac >> Cases_on `FLOOKUP h id` >>
-  simp[] >> rpt strip_tac >> gvs[] >> metis_tac[popped_keys_indexed_def]
-QED
-
-Theorem tuple_memory_no_snapshot[local]:
-  popped_keys_indexed es.scopes /\
-  runtime_place_typed cx es (MemoryPlace id path) (TupleTV tvs) /\
-  lookup_scopes id es.scopes = SOME entry ==>
-  ~MEM (path ++ [ValueSubscript i],v) entry.popped
-Proof
-  strip_tac >>
-  drule_all lookup_scopes_popped_keys_indexed >>
-  simp[EVERY_MEM, MEM_MAP] >> strip_tac >>
-  gvs[vyperPlaceTypingTheory.runtime_place_typed_memory] >>
-  strip_tac >>
-  `?p j etv n. path ++ [ValueSubscript i] = p ++ [ValueSubscript j] /\
-      subscripts_type entry.type p = SOME (ArrayTV etv (Dynamic n))` by
-    (first_x_assum irule >> goal_assum (drule_at Any) >> simp[]) >>
-  gvs[rich_listTheory.APPEND_11_LENGTH]
-QED
-
-(* Never under expr_body_pre: the base's place has its tuple type
-   (eval_expr's type soundness), while expr_sim_inv's popped_keys_indexed
-   keys every snapshot at an index into a dynamic array, which the clash's
-   key path ++ [i] would make path's type. *)
-Theorem tuple_popped_clash_unreachable:
-  !cenv cx env ann obj idx es tys.
-    expr_body_pre cenv cx env (Subscript ann obj idx) es /\
-    expr_type obj = TupleT tys ==>
-    ~tuple_popped_clash cx obj idx es
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all tuple_pre_base >> strip_tac >>
-  simp[tuple_popped_clash_def] >> rpt strip_tac >>
-  drule_all expr_body_pre_eval_result >> strip_tac >>
-  `popped_keys_indexed es1.scopes` by gvs[expr_sim_inv_def] >>
-  Cases_on `r` >> gvs[popped_at_elem_def] >>
-  rename1 `PlaceR place` >> Cases_on `place` >> gvs[popped_at_elem_def] >>
-  gvs[vyperTypeInvariantsTheory.eval_result_typed_def] >>
-  drule evaluate_tuple_type >> strip_tac >> gvs[] >>
-  drule_all tuple_memory_no_snapshot >> metis_tac[]
-QED
-
 (* The element's selection reads no gas observation. *)
 Theorem tuple_select_gas_obs:
   !cx ty tv i ee r.
@@ -1244,7 +1117,6 @@ Theorem tuple_base_facts:
       LENGTH tvs = LENGTH tys /\
       (!v. read_result cx btv es1 = (INL v, es1) ==>
            value_has_type (TupleTV tvs) v) /\
-      ~popped_at_elem btv k es1 /\
       !res es2.
         select_result cx (TupleT tys) btv (ValueSubscript (IntV (&k))) es1 =
           (res, es2) ==> !m. res <> INR (Error (TypeError m))
@@ -1253,9 +1125,6 @@ Proof
   drule_all expr_body_pre_runtime_typed >> strip_tac >> gvs[] >>
   drule evaluate_tuple_type >> strip_tac >> gvs[] >>
   conj_tac >- (drule vyperTypeABITheory.OPT_MMAP_LENGTH >> simp[]) >>
-  conj_tac
-  >- (drule_all tuple_popped_clash_unreachable >>
-      simp[tuple_popped_clash_def, literal_int_index_def] >> metis_tac[]) >>
   rpt strip_tac >>
   `eval_expr cx (Subscript (EL k tys) obj (Literal ity (IntL (&k)))) es0 =
      (res, es2)` by simp[eval_expr_tuple_subscript, bind_def] >>

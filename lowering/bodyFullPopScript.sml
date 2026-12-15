@@ -21,7 +21,7 @@ Ancestors
   abiEncodeOwnership valueEncodingProps wordLoadStorePtr mstoreRestorePtr bodyPtrBopScalarStep
   typedCopyPtr bodyPtrAttributeAdd bodyPtrBopScalarSeq
   exprSimMemoryTransport exprSimPopNestedLocalMemory exprSimPopNestedLocalSuffix
-  stmtPoppedKeys vyperEvalExprPreservesScopesDom
+  vyperEvalExprPreservesScopesDom vyperEvalScopesProgress vyperPlaceInvariants
   bodyFullUnwrapRun bodyFullGhostFrame bodyAugPlaceTarget[qualified]
   loweringStateRelDefs bodyFullMemoryFrames
   stmtAppendStorageRunPtr payloadLoadStorePtr appendStorageGhostPtr
@@ -2623,8 +2623,6 @@ Resume pop_vv_full_of_target[memory_suffix]:
     `find_containing_scope local_name mid.scopes = SOME (pre,local_scope,entry,rest)` >>
   drule_all exprSimPopNestedLocalPropsTheory.pop_memory_live_transition >>
   disch_then (qspec_then `cx` strip_assume_tac) >>
-  qpat_x_assum `let t = _ in _`
-    (strip_assume_tac o BETA_RULE o REWRITE_RULE [LET_THM]) >>
   drule_all pop_array_element_layout_mods >> strip_tac >>
   `val_wf (ArrayTV etv (Dynamic capacity)) (ArrayV (DynArrayV vs))` by
     (drule_all val_in_memory_mutable_path >> simp[]) >>
@@ -2701,9 +2699,8 @@ Resume pop_vv_full_of_target[memory_suffix]:
      goal_assum (drule_at Any) >>
      drule memory_byte_agree_window >> simp[]) >>
   qmatch_asmsub_abbrev_tac `pop_place cx _ mid = (INL result,fin)` >>
-  qabbrev_tac `updated_scopes = pre ++ local_scope |+ (local_name,entry with
-    <|value := updated; popped := record_pop local_path
-      (ArrayV (DynArrayV vs)) (LAST vs) entry.popped|>) :: rest` >>
+  qabbrev_tac `updated_scopes = pre ++
+    (local_scope |+ (local_name,entry with value := updated)) :: rest` >>
   `fin = mid with scopes := updated_scopes` by
     simp[Abbr `fin`, Abbr `updated_scopes`, evaluation_state_component_equality] >>
   `read_result cx result fin = (INL (LAST vs),fin)` by
@@ -2720,9 +2717,7 @@ Resume pop_vv_full_of_target[memory_suffix]:
      simp[NoAsms, Abbr `updated_scopes`, FDOM_FUPDATE] >>
      qpat_x_assum `local_name IN FDOM local_scope` mp_tac >>
      rpt (pop_assum kall_tac) >> SET_TAC[]) >>
-  `lookup_scopes local_name updated_scopes = SOME (entry with
-      <|value := updated; popped := record_pop local_path
-          (ArrayV (DynArrayV vs)) (LAST vs) entry.popped|>)` by
+  `lookup_scopes local_name updated_scopes = SOME (entry with value := updated)` by
     simp[Abbr `updated_scopes`, Abbr `fin`, lookup_scopes_update] >>
   `!j. j <> local_name ==>
       lookup_scopes j updated_scopes = lookup_scopes j mid.scopes` by
@@ -2734,13 +2729,16 @@ Resume pop_vv_full_of_target[memory_suffix]:
       `INL (MemoryPlace local_name local_path)`, `mid`]
       vyperEvalExprPreservesScopesDomTheory.eval_target_place_preserves_scopes_dom) >>
      simp[]) >>
-  `popped_keys_indexed mid.scopes` by
-    (mp_tac (Q.SPECL [`cx`, `bt`,
-      `es with gas_obs := gas_explicit marks s0.vs_gas_readings`,
-      `INL (MemoryPlace local_name local_path)`, `mid`]
-      stmtPoppedKeysTheory.eval_target_place_popped_keys_indexed) >>
-     qpat_assum `expr_sim_inv_mods mods cenv cx env es`
-       (strip_assume_tac o REWRITE_RULE [expr_sim_inv_mods_def]) >> simp[]) >>
+  `scopes_progress mid.scopes updated_scopes` by
+    (simp[Abbr `updated_scopes`] >>
+     irule (MP_CANON scopes_progress_update) >>
+     qexists_tac `entry` >>
+     conj_tac
+     >- (qpat_assum `find_containing_scope local_name mid.scopes = SOME _` mp_tac >>
+         qpat_assum `mid.scopes = pre ++ local_scope::rest`
+           (fn th => PURE_REWRITE_TAC [th]) >> simp[]) >>
+     simp[] >> disj2_tac >>
+     drule_all pop_readable_paths_proper_subset >> simp[]) >>
   `local_ptrs_reserved cenv sm` by
     (irule local_ptrs_reserved_next_var >>
      qexists_tac `sa` >>
@@ -2774,23 +2772,6 @@ Resume pop_vv_full_of_target[memory_suffix]:
      `not_fresh_at sm q` by
        (irule loweringShapeDefsTheory.not_fresh_at_mono >>
         qexists_tac `sa` >> simp[]) >> simp[]) >>
-  `local_place_at cenv cx local_name
-     (k + 32 + (LENGTH vs - 1) * type_memory_size etv) etv result` by
-    (`mem_step_offset (ArrayTV etv (Dynamic capacity))
-        (ValueSubscript (IntV &(LENGTH vs - 1))) =
-       SOME (32 + (LENGTH vs - 1) * type_memory_size etv,etv)` by
-       (simp[mem_step_offset_def] >>
-        qpat_assum `val_wf (ArrayTV etv (Dynamic capacity)) (ArrayV (DynArrayV vs))`
-          mp_tac >>
-        qpat_assum `vs <> []` mp_tac >> rpt (pop_assum kall_tac) >>
-        Cases_on `vs` >> simp[valueEncodingDefsTheory.val_wf_def] >>
-        rpt strip_tac >> decide_tac) >>
-     `mem_path_offset entry.type
-        (local_path ++ [ValueSubscript (IntV &(LENGTH vs - 1))]) =
-       SOME (k + 32 + (LENGTH vs - 1) * type_memory_size etv,etv)` by
-       (drule_all exprSimPropsTheory.mem_path_offset_snoc >> simp[]) >>
-     simp[Abbr `result`, local_place_at_def] >>
-     qexistsl_tac [`root_ty`, `entry.type`] >> simp[]) >>
   `fin.storage_trace = mid.storage_trace /\ (fin with gas_obs := []) = fin` by
     simp[Abbr `fin`, evaluation_state_component_equality] >>
   `!tail. pop_place cx (MemoryPlace local_name local_path)
@@ -2815,8 +2796,9 @@ Resume pop_vv_full_of_target[memory_suffix]:
   >- (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
         (qspec_then `DF H` ACCEPT_TAC)) >>
   `valid_horizon cx st0 H mid.storage_trace` by
-    (qpat_assum `valid_horizon cx st0 H fin.storage_trace` mp_tac >>
-     simp[NoAsms, Abbr `fin`]) >>
+    (qpat_assum `fin.storage_trace = mid.storage_trace`
+       (fn th => qpat_assum `valid_horizon cx st0 H fin.storage_trace`
+         (ACCEPT_TAC o REWRITE_RULE [th]))) >>
   `valid_horizon cx st0 H es.storage_trace` by
     (qpat_assum `valid_horizon cx st0 H mid.storage_trace` mp_tac >>
      qpat_assum `eval_target_place cx bt _ =
@@ -2836,16 +2818,19 @@ Resume pop_vv_full_of_target[memory_suffix]:
     (qpat_x_assum `target_post H _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
      PURE_REWRITE_TAC [target_post_def] >> rpt strip_tac >>
      first_assum ACCEPT_TAC) >>
-  conj_tac
-  >- (PURE_REWRITE_TAC [exprSimVVFrameTheory.vv_post_inst_idx] >>
-      qpat_assum `fin = mid with scopes := updated_scopes`
+  `vv_post H ctx func cenv cx (Pop ann bt) es sa sb s0 fin result
+      (LocatedValue ann (mk_ptr (Var x6) LocMemory))
+      (u with vs_inst_idx := t.vs_inst_idx + 9) /\
+   vv_detached_local cenv cx ann fin (LAST vs)
+      (LocatedValue ann (mk_ptr (Var x6) LocMemory))
+      (u with vs_inst_idx := t.vs_inst_idx + 9)` by
+    (qpat_assum `fin = mid with scopes := updated_scopes`
         (fn th => PURE_REWRITE_TAC [th]) >>
       qpat_assum `Abbrev (result = _)`
         (fn th => PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>
       irule (pop_memory_live_suffix_post_mods |>
         Q.INST [`e` |-> `Pop ann bt`] |>
-        SRULE [exprSimVVFrameTheory.vv_post_inst_idx, expr_type_def,
-          loweringPostsTheory.expr_has_effect_thm]) >>
+        REWRITE_RULE [expr_type_def, loweringPostsTheory.expr_has_effect_thm]) >>
       qpat_assum `expr_sim_inv_mods mods cenv cx env es` (irule_at Any) >>
       qpat_assum `mem_path_offset entry.type local_path =
         SOME (k,ArrayTV etv (Dynamic capacity))` (irule_at Any) >>
@@ -2855,7 +2840,7 @@ Resume pop_vv_full_of_target[memory_suffix]:
         INL (ArrayV (DynArrayV vs))` (irule_at Any) >>
       qpat_assum `wb_frame cenv es mid sa s0 t` (irule_at Any) >>
       qpat_assum `local_ptrs_reserved cenv sm` (irule_at Any) >>
-      simp[record_pop_def, Abbr `fin`, Abbr `updated_scopes`, Abbr `result`] >>
+      simp[expr_type_def, Abbr `fin`, Abbr `updated_scopes`, Abbr `result`] >>
       conj_tac
       >- (qpat_assum `w2n (b + n2w k + 32w + _) = _` mp_tac >>
           SIMP_TAC pure_ss [wordsTheory.word_sub_def,
@@ -2866,6 +2851,9 @@ Resume pop_vv_full_of_target[memory_suffix]:
       qpat_assum `mid.scopes = pre ++ local_scope::rest`
         (fn sc => qpat_assum `local_region cenv mid.scopes t local_name (w2n b) sz`
           (ACCEPT_TAC o REWRITE_RULE [sc]))) >>
+  conj_tac
+  >- (qpat_assum `vv_post H _ _ _ _ (Pop ann bt) _ _ _ _ fin result _ _`
+        (ACCEPT_TAC o REWRITE_RULE [exprSimVVFrameTheory.vv_post_inst_idx])) >>
   conj_tac >- suspend "memory_store_bound" >>
   conj_tac
   >- (qpat_assum `u = t with <|vs_vars := _; vs_memory := _|>`
@@ -2905,7 +2893,14 @@ Resume pop_vv_full_of_target[memory_suffix]:
      qexistsl_tac [`ctx`, `env`, `es`, `exps`, `mods`] >> simp[]) >>
   conj_tac >- suspend "memory_ghost" >>
   conj_tac >- suspend "memory_pointer" >>
-  conj_tac >- simp[Abbr `result`, NoAsms] >>
+  conj_tac
+  >- (simp[Abbr `result`, contextTheory.mk_ptr_def, expr_type_def,
+           post_value_type_def, vyperTypeSystemTheory.expr_writes_ok_def] >>
+      strip_tac >> disj2_tac >>
+      qpat_assum `fin = mid with scopes := updated_scopes` (fn eq =>
+        qpat_assum `vv_detached_local cenv cx ann fin (LAST vs) _ _`
+          (ACCEPT_TAC o REWRITE_RULE [eq, contextTheory.mk_ptr_def,
+             exprSimVVFrameTheory.vv_detached_local_inst_idx]))) >>
   simp[contextTheory.vv_location_def, contextTheory.mk_ptr_def] >>
   conj_tac >- suspend "memory_buffer" >>
   conj_tac
@@ -3061,7 +3056,9 @@ Resume pop_vv_full_of_target[memory_ghost]:
      >- (qx_genl_tac [`new_name`, `updated_entry`, `local_var`, `local_size`] >>
          strip_tac >>
          `lookup_scopes new_name updated_scopes = SOME updated_entry` by
-           fs[Abbr `fin`, Abbr `updated_scopes`] >>
+           (qpat_assum `fin = mid with scopes := updated_scopes` (fn eq =>
+              qpat_assum `lookup_scopes new_name fin.scopes = SOME updated_entry`
+                (ACCEPT_TAC o SRULE [eq]))) >>
          qpat_assum `!name new_entry q cap.
            lookup_scopes name updated_scopes = SOME new_entry /\ _ ==> _`
            (qspecl_then [`new_name`, `updated_entry`, `local_var`, `local_size`] mp_tac) >>

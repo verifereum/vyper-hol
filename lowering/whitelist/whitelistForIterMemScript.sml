@@ -494,19 +494,10 @@ Proof
   imp_res_tac vyperStatePreservationTheory.lift_sum_state >>
   imp_res_tac vyperStatePreservationTheory.lift_option_type_state >>
   gvs[] >>
-  pairarg_tac >>
-  gvs[bind_def, ignore_bind_def, set_scopes_def, return_def, lift_sum_def,
-      raise_def, AllCaseEqs(), FLOOKUP_UPDATE] >>
-  Cases_on `evaluate_subscripts entry.type entry.value
-              (MAP AttrSubscript ws ++ tail)` >>
-  gvs[]
-  >- (Cases_on `assign_subscripts entry.type entry.value
-                  (MAP AttrSubscript ws ++ tail) (Replace shortened)` >>
-      gvs[return_def, raise_def] >>
-      imp_res_tac assign_subscripts_divergent_attrs >> gvs[]) >>
-  Cases_on `replace_popped entry.type (MAP AttrSubscript ws ++ tail)
-              shortened entry.popped` >>
-  gvs[return_def, raise_def]
+  Cases_on `assign_subscripts entry.type entry.value
+              (MAP AttrSubscript ws ++ tail) (Replace shortened)` >>
+  gvs[lift_sum_def, return_def, raise_def, FLOOKUP_UPDATE] >>
+  imp_res_tac assign_subscripts_divergent_attrs >> gvs[]
 QED
 
 (* The attribute instance of the evaluator frame: the projection reads only

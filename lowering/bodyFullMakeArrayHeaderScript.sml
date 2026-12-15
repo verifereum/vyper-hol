@@ -201,7 +201,7 @@ QED
 Resume make_array_header_full[wb]:
   `wb_frame cenv ebase es csbase sbase (mstore base (n2w len) s)` suffices_by
     (strip_tac >> fs[loweringPostsTheory.wb_frame_def,
-      loweringPostsTheory.locals_kept_def, loweringPostsTheory.popped_kept_def,
+      loweringPostsTheory.locals_kept_def,
       loweringStateRelDefsTheory.local_region_def, lookup_var_def] >>
      rpt conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
   irule raw_log_mstore_frame >> conj_tac

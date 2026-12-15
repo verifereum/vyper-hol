@@ -611,7 +611,12 @@ Resume subscript_copied_bind_caller_frames[index_success]:
                   `gas_explicit imarks u.vs_gas_readings`,`u`,`v`,`fin`,`it`,
                   `Gi`,`tni`,`q`,`w`] mp_tac) >>
   impl_tac >- fs[contextTheory.mk_ptr_def] >>
-  disch_then ACCEPT_TAC
+  disch_then (mp_then Any irule gas_outcome_full_mods_post_mono) >>
+  conj_tac
+  >- (BETA_TAC >> qx_genl_tac [`H`,`res`,`ee`,`Gf`,`tf`,`sf`] >>
+      disch_then (qx_choose_then `child` (map_every assume_tac o CONJUNCTS)) >>
+      qexists_tac `child` >> simp[] >> metis_tac[]) >>
+  simp[]
 QED
 
 Finalise subscript_copied_bind_caller_frames

@@ -6,7 +6,8 @@ and compiler provenance. `codegen-rejected/` holds three augmented assignments
 whose right-hand side shrinks the target array (`aug_*_shrink*`): the pinned
 Vyper rejects them in code generation, so they have no bytecode, and their
 annotated AST/layout exports come from Vyper `9362e36b`, the last pin that
-compiled them. The interpreter regressions still check them.
+compiled them. The interpreter regressions run all three. The two memory
+fixtures use raw frontend preparation so execution can observe the fault.
 The frozen 101-fixture corpus has its own provenance.
 
 Run the HOL validation from the repository root:
@@ -18,7 +19,9 @@ holbuild build evalAssignmentOrderChecksTheory
 `evalAssignmentOrderChecksTheory` builds the frontend and interpreter checks
 in `evalAssignmentOrderTheory` and the per-fixture compiler checks:
 
-- Runtime and deployment frontend acceptance for all 13 source-derived inputs.
+- Runtime and deployment checker acceptance for the 10 compiled witnesses and
+  `aug_storage_shrink`, and checker refusal in both modes for
+  `aug_memory_shrink` and `aug_memory_shrink_append`.
 - Supported-program acceptance and exact deployment/runtime bytecode equality
   for c08, c09, g6, x04 and g19.
 - s11 is supported and compiles, but differs from its oracle by the bounded
@@ -27,9 +30,11 @@ in `evalAssignmentOrderTheory` and the per-fixture compiler checks:
   the build.
 - Flat tuple assignment support, nested tuple rejection, and exclusion of the
   nested-pop compiler form.
-- Nine interpreter regressions: assignment side effects, delayed storage and
-  popped reads, nested pops, augmented assignment reads, storage and memory
-  shrinking, append after shrinking, and x03's target-bounds error.
+- Nine interpreter regressions cover assignment side effects, delayed storage
+  and popped reads, nested pops, augmented assignment reads, storage shrinking,
+  and x03's target-bounds error. The two memory fixtures assert that Pop leaves
+  the local array empty and the stale write faults, before append in the
+  second fixture.
 
 Check the expected reference behavior independently in an EVM:
 

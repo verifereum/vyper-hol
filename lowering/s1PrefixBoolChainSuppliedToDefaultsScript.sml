@@ -469,7 +469,7 @@ Resume bool_chain_supplied_to_defaults[rebase_post]:
     (qpat_assum `!path ty. type_path_offset dc ty path = _` (fn off =>
       qpat_assum `!sc s n b k. local_region dc sc s n b k = _` (fn loc =>
         simp_tac bool_ss [off,loc,wb_frame_def,locals_kept_def,
-          popped_kept_def,dynarray_len_at_def])) >>
+          dynarray_len_at_def])) >>
      simp[NoAsms,Abbr `dc`,exprLoweringTheory.cenv_without_defaults_def]) >>
   `!G tn. ghost_kept_at lo dc es0 sa G0 tn0 s0 G tn = ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn` by
     (qpat_assum `!sc s n b k. local_region dc sc s n b k = _` (fn th =>

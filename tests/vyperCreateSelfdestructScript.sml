@@ -211,7 +211,7 @@ Definition blueprint_runtime_state_def:
   blueprint_runtime_state offset =
     (blueprint_test_state [0w]) with scopes :=
       [FEMPTY |+ ("offset", <|assignable := F; type := BaseTV (UintT 256);
-                            value := IntV (&offset); popped := []|>)]
+                            value := IntV (&offset)|>)]
 End
 
 Definition blueprint_runtime_offset_rejected_def:
@@ -247,7 +247,7 @@ Proof
        vyperStateTheory.read_result_def, vyperStateTheory.return_def,
        vyperStateTheory.read_place_def, vyperStateTheory.bind_def,
        vyperStateTheory.get_scopes_def, vyperStateTheory.lift_option_type_def,
-       vyperStateTheory.lift_sum_def, vyperStateTheory.read_memory_path_def,
+       vyperStateTheory.lift_sum_def,
        vyperStateTheory.evaluate_subscripts_def, vyperStateTheory.lookup_scopes_def,
        blueprint_runtime_state_def, FLOOKUP_UPDATE]
 QED
@@ -890,7 +890,7 @@ Definition create_argument_state_def:
       scopes := [FEMPTY |+ ("d",
         <|assignable := T;
           type := ArrayTV (BaseTV (UintT 256)) (Dynamic 3);
-          value := ArrayV (DynArrayV [IntV 1; IntV 2; IntV 3]); popped := []|>)]
+          value := ArrayV (DynArrayV [IntV 1; IntV 2; IntV 3])|>)]
 End
 val () = cv_auto_trans create_argument_state_def;
 

@@ -29,7 +29,10 @@ Theorem ifexp_arm_conditional_from_step_refs:
     alloca_history func z /\ u.vs_alloca_next <= z.vs_alloca_next /\
     (!v. tv = Value v /\ ~is_word_type (post_value_type cenv e) /\
       ~is_bytestring_type (post_value_type cenv e) ==>
-        vv_own cenv cx (post_value_type cenv e) sa sm ee tv vv z) /\
+        (vv_own cenv cx (post_value_type cenv e) sa sm ee tv vv z \/
+         (~expr_writes_ok (\_. F) e /\
+          post_value_type cenv e = expr_type e /\
+          vv_detached_local cenv cx (post_value_type cenv e) ee v vv z))) /\
     ptr_vv_ok cx (post_value_type cenv e) tv vv ee G tn z /\
     (!t' op0. vv = StackValue t' op0 /\ ~is_word_type (post_value_type cenv e) ==>
       ptr_buf_ok cenv e op0 G z) /\
@@ -62,8 +65,9 @@ Theorem ifexp_arm_conditional_from_step_refs:
       (!ctv v. (if expr_type e = t then conditional_result cx
                 else \r. bind (read_result cx r) (\v. return (Value v))) tv ee = (INL ctv,ee) /\
         ctv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
-        vv_own cenv cx t sa sb ee ctv
-          (LocatedValue t (mk_ptr op LocMemory)) z') /\
+        (vv_own cenv cx t sa sb ee ctv (LocatedValue t (mk_ptr op LocMemory)) z' \/
+         (~expr_writes_ok (\_. F) (IfExp t c a b) /\
+          vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z'))) /\
       expr_store_bound cx t v op z' /\
       z'.vs_current_bb = sb.cs_current_bb /\
       z'.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -120,7 +124,9 @@ Theorem ifexp_arm_conditional_from_step_refs:
       (~is_word_type t ==>
         vv_place_ptr cenv cx ee z tv (LocatedValue t (mk_ptr op LocMemory))) /\
       (!v. tv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
-        vv_own cenv cx t sa sb ee tv (LocatedValue t (mk_ptr op LocMemory)) z) /\
+        (vv_own cenv cx t sa sb ee tv (LocatedValue t (mk_ptr op LocMemory)) z \/
+         (~expr_writes_ok (\_. F) (IfExp t c a b) /\
+          vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z))) /\
       expr_store_bound cx t v op z /\
       z.vs_current_bb = sb.cs_current_bb /\
       z.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~z.vs_halted /\
@@ -293,7 +299,7 @@ Resume ifexp_arm_conditional_from_step_refs[post]:
   >- (strip_tac >> gvs[vv_place_ptr_def,mk_ptr_def] >> metis_tac[]) >>
   conj_tac
   >- (qx_gen_tac `cv` >> strip_tac >>
-      qpat_assum `!ctv v. _ ==> vv_own _ _ _ _ _ _ ctv _ _`
+      qpat_assum `!ctv v. _ ==> (vv_own _ _ _ _ _ _ ctv _ _ \/ _)`
         (qspecl_then [`ctv`,`cv`] mp_tac) >> gvs[]) >>
   strip_tac >> qx_genl_tac [`result_ty`,`addr`] >> strip_tac >>
   qpat_assum `~is_word_type t ==> !rt w. _`
@@ -324,7 +330,10 @@ Theorem ifexp_arm_conditional_from_step:
     alloca_history func z /\ u.vs_alloca_next <= z.vs_alloca_next /\
     (!v. tv = Value v /\ ~is_word_type (post_value_type cenv e) /\
       ~is_bytestring_type (post_value_type cenv e) ==>
-        vv_own cenv cx (post_value_type cenv e) sa sm ee tv vv z) /\
+        (vv_own cenv cx (post_value_type cenv e) sa sm ee tv vv z \/
+         (~expr_writes_ok (\_. F) e /\
+          post_value_type cenv e = expr_type e /\
+          vv_detached_local cenv cx (post_value_type cenv e) ee v vv z))) /\
     ptr_vv_ok cx (post_value_type cenv e) tv vv ee G tn z /\
     (!t' op0. vv = StackValue t' op0 /\ ~is_word_type (post_value_type cenv e) ==>
       ptr_buf_ok cenv e op0 G z) /\
@@ -357,8 +366,9 @@ Theorem ifexp_arm_conditional_from_step:
       (!ctv v. (if expr_type e = t then conditional_result cx
                 else \r. bind (read_result cx r) (\v. return (Value v))) tv ee = (INL ctv,ee) /\
         ctv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
-        vv_own cenv cx t sa sb ee ctv
-          (LocatedValue t (mk_ptr op LocMemory)) z') /\
+        (vv_own cenv cx t sa sb ee ctv (LocatedValue t (mk_ptr op LocMemory)) z' \/
+         (~expr_writes_ok (\_. F) (IfExp t c a b) /\
+          vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z'))) /\
       expr_store_bound cx t v op z' /\
       z'.vs_current_bb = sb.cs_current_bb /\
       z'.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -415,7 +425,9 @@ Theorem ifexp_arm_conditional_from_step:
       (~is_word_type t ==>
         vv_place_ptr cenv cx ee z tv (LocatedValue t (mk_ptr op LocMemory))) /\
       (!v. tv = Value v /\ ~is_word_type t /\ ~is_bytestring_type t ==>
-        vv_own cenv cx t sa sb ee tv (LocatedValue t (mk_ptr op LocMemory)) z) /\
+        (vv_own cenv cx t sa sb ee tv (LocatedValue t (mk_ptr op LocMemory)) z \/
+         (~expr_writes_ok (\_. F) (IfExp t c a b) /\
+          vv_detached_local cenv cx t ee v (LocatedValue t (mk_ptr op LocMemory)) z))) /\
       expr_store_bound cx t v op z /\
       z.vs_current_bb = sb.cs_current_bb /\
       z.vs_inst_idx = LENGTH sb.cs_current_insts /\ ~z.vs_halted /\

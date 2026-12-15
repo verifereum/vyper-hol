@@ -198,6 +198,7 @@ Proof
       vv_own_def, vv_store_bound_def, ptr_vv_ok_def, ptr_buf_ok_def, expr_type_def] >>
   asm_rewrite_tac[] >>
   rpt strip_tac >>
+  fs[expr_writes_ok_def, vv_detached_local_def] >>
   metis_tac[]
 QED
 

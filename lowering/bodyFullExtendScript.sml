@@ -3031,11 +3031,23 @@ Resume body_extend_case_full[memory_source_view]:
   `valid_horizon cx st0 H mid.storage_trace` by simp[] >>
   qpat_assum `!hh. valid_horizon _ _ hh mid.storage_trace ==> stmt_state_rel hh _ _ _ _ mid target_state /\ _`
     (qspec_then `H` (drule_then (map_every assume_tac o CONJUNCTS))) >>
+  `eval_target_reference cx t gas_target = (INL (PlaceR (MemoryPlace id path),src),mid)` by simp[] >>
+  `(if target_argument_rechecks cx t e then recheck_target_indices cx src else return ()) rhs_state =
+      (INL (),rhs_state)` by
+    (`(rhs_state with gas_obs := rhs_state.gas_obs) = rhs_state` by
+       simp[evaluation_state_component_equality] >>
+     qpat_assum `!tail. (if _ then recheck_target_indices cx src else return ())
+                         (rhs_state with gas_obs := tail) = _`
+       (qspec_then `rhs_state.gas_obs` mp_tac) >>
+     qpat_assum `(rhs_state with gas_obs := rhs_state.gas_obs) = rhs_state`
+       (fn same => PURE_REWRITE_TAC [same]) >>
+     qpat_assum `target_argument_rechecks cx t e <=> _`
+       (fn guard => simp[NoAsms, guard])) >>
   `?entry xs.
       lookup_scopes id rhs_state.scopes = SOME entry /\
       entry.type = initial.type /\
       subscripts_type entry.type path = SOME (ArrayTV dtv (Dynamic cap)) /\
-      read_memory_path entry path = INL (ArrayV (DynArrayV xs)) /\
+      evaluate_subscripts entry.type entry.value path = INL (ArrayV (DynArrayV xs)) /\
       value_has_type (ArrayTV dtv (Dynamic cap)) (ArrayV (DynArrayV xs)) /\
       lo <= w2n addr /\ w2n addr + 32 + cap * type_memory_size dtv <= unwrapped.vs_alloca_next /\
       (!mem. mem_agree_outside tu.t_mem unwrapped.vs_memory mem ==>
@@ -3043,8 +3055,10 @@ Resume body_extend_case_full[memory_source_view]:
     (irule (INST_TYPE [alpha |-> ``:256``] append_nested_memory_rhs_view_mods) >>
      qpat_assum `expr_post H ctx func cenv cx e mid sp after_unwrap target_state rhs_state
        (ArrayV (DynArrayV ys)) read_op unwrapped` (irule_at Any) >>
-     qpat_assum `ghost_kept_at lo cenv mid sp Gm tm target_state Gu tu` (irule_at Any) >>
-     qpat_assum `ghost_inv_at (DF H) lo d cenv cx mid Gm tm target_state` (irule_at Any) >>
+     qpat_assum `ghost_inv_at (DF H) lo d cenv cx rhs_state Gu tu unwrapped` (irule_at Any) >>
+     qpat_assum `eval_target_reference cx t gas_target = (INL (PlaceR (MemoryPlace id path),src),mid)`
+       (irule_at Any) >>
+     qpat_assum `(if target_argument_rechecks cx t e then _ else _) rhs_state = _` (irule_at Any) >>
      qpat_assum `lookup_scopes id mid.scopes = SOME initial` (irule_at Any) >>
      simp[] >> qexistsl_tac [`cenv.ce_modules`,`gas_in.gas_obs`,`env`] >> simp[Abbr `gas_in`]) >>
   suspend "memory_pointer"
@@ -3251,8 +3265,10 @@ Resume body_extend_case_full[memory_success]:
   Cases_on `write_place cx (MemoryPlace id path) (ArrayV (DynArrayV (xs ++ ys))) rhs_state` >>
   rename1 `write_place _ _ _ _ = (res,ff)` >>
   `res = INL ()` by
-    (irule memory_write_admissible_success >>
+    (irule stmtSimAugAssignPlaceMemoryTheory.aug_place_memory_write_success >>
      qpat_assum `write_place _ _ _ rhs_state = (res,ff)` (irule_at Any) >>
+     qpat_assum `lookup_scopes id rhs_state.scopes = SOME entry` (irule_at Any) >>
+     qpat_assum `evaluate_subscripts entry.type entry.value path = INL _` (irule_at Any) >>
      qexists_tac `lctx` >>
      qpat_assum `gas_admissible (extend_array_place _ _ _) _ _`
        (qspecl_then [`[]`,`res`,`ff`] mp_tac o REWRITE_RULE [gas_admissible_def]) >> simp[]) >>

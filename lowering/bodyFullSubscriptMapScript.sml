@@ -822,8 +822,7 @@ fun mapping_leaf_post_tac endpoint wf_tac =
     (dep_rewrite.DEP_ONCE_REWRITE_TAC [Q.INST [`st` |-> endpoint]
        vyperStorageFootprintTheory.storage_well_formed_on_backends] >> simp[]) >>
   let
-    val frame_defs = [loweringPostsTheory.wb_frame_def, loweringPostsTheory.locals_kept_def,
-                      loweringPostsTheory.popped_kept_def]
+    val frame_defs = [loweringPostsTheory.wb_frame_def, loweringPostsTheory.locals_kept_def]
   in
     SIMP_TAC (srw_ss()) frame_defs >>
     qpat_assum (`wb_frame cenv es ` @ endpoint @ ` sa s0 u`)

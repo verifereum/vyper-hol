@@ -369,7 +369,7 @@ Theorem immutable_iter_copy_declare_rel:
   ?z. copy_runtime_frame sa s sb z /\
     stmt_state_rel H ctx func cenv cx
       (es with scopes :=
-        (sc |+ (id, <|assignable := assign; type := tv; value := v; popped := []|>)) :: rest) z /\
+        (sc |+ (id, <|assignable := assign; type := tv; value := v|>)) :: rest) z /\
     immutables_rel cenv cx.txn.target cenv.ce_module cenv.ce_is_ctor es z /\
     LENGTH s.vs_memory <= LENGTH z.vs_memory /\
     (!off len. off + len <= w2n w \/ w2n w + bytes <= off ==>

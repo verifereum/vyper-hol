@@ -5,13 +5,11 @@ Ancestors
   localPtrsProps compileEnv loweringStateRelDefs valueEncodingProps venomState
   finite_map arithmetic exprSimPop exprSimAggregateLayout
   vyperPlaceStatePreservation vyperTyping valueEncoding valueEncodingDefs
-  vyperState vyperTypeInvariants list rich_list stmtSimAssignStore
-  loweringSlice exprLoweringProps
+  vyperState vyperTypeInvariants list rich_list
+  loweringSlice exprLoweringProps exprSimPopNestedLocalPath context
 
-(* A nested pop's header write, with its snapshot recorded in the local's
-   history, is a frame step (locals_kept_live_pop). *)
 Theorem pop_path_wb_frame:
-  !func cenv es es' s u id locbase sz k w sa entry updated hnew path arr etv n.
+  !func cenv es es' s u id locbase sz k w sa entry path arr etv n.
   local_ptrs_rel func cenv es.scopes s /\
   local_region cenv es.scopes s id locbase sz /\ k + 32 <= sz /\
   dynarray_len_at cenv id k /\
@@ -20,31 +18,21 @@ Theorem pop_path_wb_frame:
   (!x v. not_fresh_at sa x /\ lookup_var x s = SOME v ==>
          lookup_var x u = SOME v) /\
   MAP FDOM es'.scopes = MAP FDOM es.scopes /\
+  scopes_progress es.scopes es'.scopes /\
   lookup_scopes id es.scopes = SOME entry /\
-  lookup_scopes id es'.scopes =
-    SOME (entry with <|value := updated; popped := hnew :: entry.popped|>) /\
-  (!j. j <> id ==> lookup_scopes j es'.scopes = lookup_scopes j es.scopes) /\
-  snapshot_in entry.type locbase sz hnew u.vs_memory /\
-  EVERY (\q. ?err. evaluate_subscripts entry.type entry.value q = INR err)
-    (MAP FST entry.popped) /\
+  lookup_scopes id es'.scopes <> SOME entry /\
   evaluate_subscripts entry.type entry.value path = INL arr /\
   mem_path_offset entry.type path = SOME (k, ArrayTV etv (Dynamic n)) ==>
   wb_frame cenv es es' sa s u
 Proof
   rpt gen_tac >> strip_tac >>
-  qspecl_then [`func`, `cenv`, `es`, `es'`, `s`, `u`, `id`, `locbase`, `sz`,
-               `k`, `w`, `entry`,
-               `entry with <|value := updated; popped := hnew :: entry.popped|>`,
-               `hnew`, `path`, `arr`, `etv`, `n`] mp_tac locals_kept_live_pop >>
-  impl_tac >- fs[] >> strip_tac >>
+  drule_all locals_kept_live_pop >> strip_tac >>
   simp[wb_frame_def] >> rpt strip_tac >>
   irule mstore_mem_bytes_at_disjoint >>
   qpat_x_assum `!n b sz'. local_region _ _ _ _ _ _ ==> _` drule_all >>
   strip_tac >> decide_tac
 QED
 
-(* A memory value in a live local's region, including a recorded popped
-   element, supplies both value and location parts of the post. *)
 Theorem local_memory_vv_post:
   expr_has_effect e /\
   post_value_type cenv e = expr_type e /\
@@ -59,30 +47,20 @@ Theorem local_memory_vv_post:
   local_region cenv es'.scopes u id locbase sz /\
   locbase <= w2n w /\ w2n w + val_footprint tv v <= locbase + sz /\
   local_val_at cenv cx id (w2n w - locbase) tv v /\
-  local_place_at cenv cx id (w2n w - locbase) tv result /\
-  (?pth. result = PlaceR (MemoryPlace id pth)) ==>
+  result = Value v ==>
   vv_post H ctx func cenv cx e es sa sb s0 es' result
     (LocatedValue (expr_type e) (mk_ptr op LocMemory)) u
 Proof
   strip_tac >>
-  qpat_x_assum `result = PlaceR _` (assume_tac o GSYM) >>
-  `vv_place_ptr cenv cx es' u result
-     (LocatedValue (expr_type e) (mk_ptr op LocMemory))` by
-    (gvs[local_place_at_def, local_region_def] >>
-     rename1 `lookup_var pv u = SOME bw` >>
-     `bw + n2w (w2n w - w2n bw) = w` by
-       (qpat_x_assum `w2n bw <= w2n w` mp_tac >>
-        Cases_on `w` >> Cases_on `bw` >> simp[wordsTheory.word_add_n2w]) >>
-     simp[vv_place_ptr_def, contextTheory.mk_ptr_def] >> metis_tac[]) >>
-  simp[vv_post_def] >>
+  simp[vv_post_def, vv_place_ptr_def] >>
   qpat_assum `post_value_type _ _ = _` (fn th => simp[th]) >>
   conj_tac
-  >- (simp[vv_holds_def, contextTheory.mk_ptr_def] >>
+  >- (simp[vv_holds_def, contextTheory.mk_ptr_def, read_result_def, return_def] >>
       strip_tac >> drule_all val_in_memory_word_type >> simp[]) >>
   conj_tac
-  >- (simp[vv_at_def, contextTheory.mk_ptr_def] >>
+  >- (simp[vv_at_def, contextTheory.mk_ptr_def, read_result_def, return_def] >>
       disj2_tac >> disj1_tac >>
-      qexistsl_tac [`id`, `locbase`, `sz`] >> simp[]) >>
+      qexistsl_tac [`id`, `locbase`, `sz`] >> simp[local_place_at_def]) >>
   qpat_x_assum `wb_frame _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [wb_frame_def]) >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
@@ -161,6 +139,44 @@ Proof
   pop_assum (fn th => rewrite_tac[th]) >> first_assum ACCEPT_TAC
 QED
 
+Theorem detached_local_pop:
+  mutable_place_path tv path /\ value_has_type tv a /\
+  well_formed_type_value tv /\ val_wf tv a /\
+  val_in_memory tv a b s.vs_memory /\
+  mem_path_offset tv path = SOME (k,ArrayTV etv (Dynamic n)) /\
+  evaluate_subscripts tv a path = INL (ArrayV (DynArrayV vs)) /\ vs <> [] /\
+  type_memory_size tv <= sz /\
+  assign_subscripts tv a path (Replace (ArrayV (DynArrayV (FRONT vs)))) = INL updated /\
+  lookup_scopes id es.scopes = SOME entry /\ entry.type = tv /\ entry.value = updated /\
+  evaluate_type (get_tenv cx) t = SOME etv /\
+  local_region ce es.scopes u id b sz /\
+  u.vs_memory = (mstore (b + k) (n2w (LENGTH vs - 1)) s).vs_memory /\
+  eval_operand op u = SOME w /\
+  w2n w = b + (k + (32 + (LENGTH vs - 1) * type_memory_size etv)) ==>
+  vv_detached_local ce cx t es (LAST vs) (LocatedValue ann (mk_ptr op LocMemory)) u
+Proof
+  strip_tac >>
+  qpat_assum `mem_path_offset tv path = SOME (k,ArrayTV etv (Dynamic n))`
+    (strip_assume_tac o MATCH_MP mem_path_offset_sound) >>
+  drule_all assign_subscripts_shorten_readback >> strip_tac >> gvs[] >>
+  drule_all pop_path_snapshot_in >> strip_tac >>
+  qpat_assum `snapshot_in _ _ _ _ _`
+    (strip_assume_tac o SRULE [snapshot_in_def]) >>
+  rename1 `mem_path_offset _ (path ++ [_]) = SOME (j,rt)` >>
+  `value_has_type (ArrayTV etv (Dynamic n)) (ArrayV (DynArrayV vs))` by
+    (drule_all evaluate_subscripts_type >> simp[]) >>
+  `LENGTH vs - 1 < n` by
+    (gvs[value_has_type_def] >> Cases_on `vs` >> gvs[]) >>
+  `mem_path_offset entry.type (path ++ [ValueSubscript (IntV &(LENGTH vs - 1))]) =
+     SOME (k + (32 + (LENGTH vs - 1) * type_memory_size etv),etv)` by
+    (irule mem_path_offset_snoc >> simp[mem_step_offset_def]) >>
+  simp[vv_detached_local_def, mk_ptr_def] >>
+  qexistsl_tac [`id`, `entry`, `path ++ [ValueSubscript (IntV &(LENGTH vs - 1))]`,
+               `RuntimeError "evaluate_subscripts array_index"`,
+               `k + (32 + (LENGTH vs - 1) * type_memory_size etv)`, `b`, `sz`] >>
+  simp[]
+QED
+
 (* Reuse the general local-store immutable frame and the existing state
    relation scope wrapper; no field-by-field state relation expansion. *)
 Theorem pop_path_stmt_state_rel:
@@ -216,8 +232,6 @@ Proof
   drule_all local_path_at_step >> pure_rewrite_tac[ADD_ASSOC] >> simp[]
 QED
 
-(* Post assembly uses only the live root encoding before the store.  The
-   source transition supplies read_result, including its history fallback. *)
 Theorem pop_path_vv_post:
   expr_has_effect e /\
   post_value_type cenv e = expr_type e /\
@@ -236,14 +250,11 @@ Theorem pop_path_vv_post:
   u.vs_memory = (mstore (locbase + k) (n2w (LENGTH vs - 1)) s).vs_memory /\
   eval_operand op u = SOME w /\
   w2n w = locbase + k + 32 + (LENGTH vs - 1) * type_memory_size etv /\
-  local_place_at cenv cx id (k + 32 + (LENGTH vs - 1) * type_memory_size etv)
-    etv result /\
-  result = PlaceR (MemoryPlace id (path ++ [ValueSubscript (IntV &(LENGTH vs - 1))])) ==>
+  result = Value (LAST vs) ==>
   vv_post H ctx func cenv cx e es sa sb s0 es' result
     (LocatedValue (expr_type e) (mk_ptr op LocMemory)) u
 Proof
   strip_tac >>
-  qpat_x_assum `result = PlaceR _` (assume_tac o GSYM) >>
   `value_has_type etv (LAST vs) /\ val_wf etv (LAST vs) /\
    k + 32 + (LENGTH vs - 1) * type_memory_size etv +
      val_footprint etv (LAST vs) <= sz` by
@@ -259,10 +270,6 @@ Proof
     (simp[local_val_at_def] >> disj1_tac >>
      drule_all local_path_at_dynamic_element >>
      pure_rewrite_tac[ADD_ASSOC] >> simp[]) >>
-  `local_place_at cenv cx id (w2n w - locbase) etv result` by
-    (`w2n w - locbase = k + 32 + (LENGTH vs - 1) * type_memory_size etv` by
-       decide_tac >>
-     pop_assum SUBST1_TAC >> first_assum ACCEPT_TAC) >>
   irule local_memory_vv_post >> simp[] >>
   qexistsl_tac [`id`, `locbase`, `sz`] >> gvs[] >> decide_tac
 QED

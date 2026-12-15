@@ -55,13 +55,13 @@ Proof
   reverse (Cases_on `x2.assignable`)
   >- (simp[] >> rpt strip_tac >> gvs[]) >>
   simp[] >>
-  reverse (Cases_on `read_memory_path x2 path`)
+  reverse (Cases_on `evaluate_subscripts x2.type x2.value path`)
   >- (simp[raise_def] >> rpt strip_tac >> gvs[]) >>
   simp[return_def] >> rename1 `popped_value arr` >>
   Cases_on `(case arr of ArrayV (DynArrayV vs) => SOME vs | _ => NONE)`
   >- (simp[raise_def] >> rpt strip_tac >> gvs[]) >>
   simp[return_def] >>
-  rename1 `LENGTH vs` >>
+  rename1 `vs <> []` >>
   Cases_on `vs = []`
   >- (simp[] >> rpt strip_tac >> gvs[]) >>
   simp[] >>
@@ -71,10 +71,8 @@ Proof
   reverse (Cases_on `pop_element arr`)
   >- (simp[raise_def] >> rpt strip_tac >> gvs[]) >>
   simp[return_def] >>
-  (* The update/history calculation is pure; split its result as a whole. *)
-  qmatch_goalsub_abbrev_tac
-    `(case update of INL v => return v | INR e => raise (Error e))` >>
-  reverse (Cases_on `update`)
+  rename1 `pop_element arr = INL shortened` >>
+  reverse (Cases_on `assign_subscripts x2.type x2.value path (Replace shortened)`)
   >- (simp[raise_def] >> rpt strip_tac >> gvs[]) >>
   simp[return_def] >> rpt strip_tac >> gvs[get_storage_scopes]
 QED

@@ -1230,17 +1230,9 @@ Proof
   rpt gen_tac >> Cases_on `p`
   >- (strip_tac >> irule protected_cell_frame_eq >>
       metis_tac[pop_storage_place_scopes_immutables])
-  >- (rename1 `MemoryPlace nm path` >> strip_tac >>
-      Cases_on `find_containing_scope nm st.scopes` >>
-      gvs[pop_place_def, bind_def, get_scopes_def, lift_option_type_def,
-          return_def, raise_def] >> PairCases_on `x` >>
-      gvs[bind_def, ignore_bind_def, lift_sum_def, type_check_def, assert_def,
-          check_def, set_scopes_def, return_def, raise_def, AllCaseEqs()] >>
-      fs[GSYM lift_sum_def, GSYM lift_option_type_def] >>
-      imp_res_tac lift_sum_state >> imp_res_tac lift_option_type_state >>
-      gvs[] >> pairarg_tac >>
-      gvs[bind_def, ignore_bind_def, set_scopes_def, return_def] >>
-      irule protected_cell_frame_eq >> simp[]) >>
+  >- (strip_tac >> irule protected_cell_frame_eq >>
+      metis_tac[REWRITE_RULE [state_rel_frame_result, machine_frame_def]
+        machine_frame_pop_memory_place]) >>
   simp[place_excludes_cell_def, pop_place_def, bind_def, ignore_bind_def,
        lift_option_type_def, lift_sum_def, vyperMiscTheory.option_CASE_rator,
        vyperMiscTheory.sum_CASE_rator, return_def, raise_def, AllCaseEqs()] >>
