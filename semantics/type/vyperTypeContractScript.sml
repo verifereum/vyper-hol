@@ -347,6 +347,7 @@ End
 Definition constant_expr_def:
   constant_expr mods (TopLevelName _ (src,id)) = declared_constant mods src id /\
   constant_expr mods (Literal _ _) = T /\
+  constant_expr mods (FlagMember _ _ _) = T /\
   constant_expr mods (IfExp _ c x y) =
     (constant_expr mods c /\ constant_expr mods x /\ constant_expr mods y) /\
   constant_expr mods (StructLit _ _ kes) =
@@ -402,6 +403,13 @@ Definition constant_value_def:
          if IS_SOME (find_var_decl_by_name id ts) then NONE
          else OPTION_MAP SND (FLOOKUP (get_source_immutables src imms) id)) /\
   constant_value mods imms (Literal _ l) = SOME (evaluate_literal l) /\
+  constant_value mods imms (FlagMember _ (src,fid) mid) =
+    (case ALOOKUP mods src of
+     | NONE => NONE
+     | SOME ts =>
+         case lookup_flag fid ts of
+         | NONE => NONE
+         | SOME ls => OPTION_MAP (\i. FlagV (2 ** i)) (INDEX_OF mid ls)) /\
   constant_value mods imms (IfExp _ c x y) =
     (case (constant_value mods imms c, constant_value mods imms x,
            constant_value mods imms y) of
@@ -525,7 +533,7 @@ End
    frontend turns into an IfExp with a literal branch), tuple, list and struct
    literals, environment reads other than `self`, account reads of such an
    address, constants, immutables and their subscripts and fields, and
-   empty(T).  Storage, transient and HashMap reads, flag members,
+   flag members and empty(T).  Storage, transient and HashMap reads,
    non-constant ternaries and all other calls are excluded; for example
    `self.x`, `self.balance`,
    `len(msg.data)`, `max(block.number, 3)` and
@@ -559,6 +567,7 @@ Definition runtime_constant_expr_def:
   runtime_constant_expr mods (TopLevelName _ (src,id)) =
     (declared_constant mods src id \/ declared_immutable mods src id) /\
   runtime_constant_expr mods (Literal _ _) = T /\
+  runtime_constant_expr mods (FlagMember _ _ _) = T /\
   runtime_constant_expr mods (StructLit _ _ kes) =
     EVERY (runtime_constant_expr mods) (MAP SND kes) /\
   runtime_constant_expr mods (Subscript _ e1 e2) =
