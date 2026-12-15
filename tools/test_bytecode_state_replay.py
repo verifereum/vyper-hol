@@ -79,7 +79,7 @@ scratch: transient(String[96])
 
 @external
 def put():
-    self.blob = b"x"
+    self.blob = b"xyz"
     self.entries[7].append(Entry(labels=[Label(text="y")], number=5))
 
 @external
@@ -161,11 +161,15 @@ class StateReplayIntegrationTests(unittest.TestCase):
         array = int.from_bytes(keccak(layout["entries"]["slot"].to_bytes(32, "big")
                                       + (7).to_bytes(32, "big")), "big")
         first_byte = 1 << 248
+        last_live_blob_byte = 1 << (8 * (32 - len(b"xyz")))
+        blob_dead_tail = last_live_blob_byte - 1
         scenarios = (
             ("storage", ((blob + 2, 1),), True),
             ("storage", ((array + 3, 1),), True),
             ("storage", ((array + 5, 1),), True),
             ("storage", ((blob + 1, 1),), True),
+            ("storage", ((blob + 1, blob_dead_tail),), True),
+            ("storage", ((blob + 1, blob_dead_tail | last_live_blob_byte),), False),
             ("storage", ((blob + 1, first_byte),), False),
             ("storage", ((blob, 1),), False),
             ("storage", ((array, 1),), False),
@@ -173,6 +177,7 @@ class StateReplayIntegrationTests(unittest.TestCase):
             ("storage", ((array + 2, first_byte),), False),
             ("storage", ((100, 1),), False),
             ("storage", ((blob + 1, 1), (blob, 1)), False),
+            ("storage", ((blob + 2, 1), (blob, 1)), False),
             ("transient_storage", ((scratch + 1, 1),), False),
             ("transient_storage", ((scratch + 2, 1),), True),
             ("transient_storage", ((scratch + 2, first_byte),), False),
@@ -192,7 +197,7 @@ class StateReplayIntegrationTests(unittest.TestCase):
                          if not transient or word["address"] == address}
                 slots = {slot for slot, _ in flips}
                 changes = [
-                    dict(slot=slot, value=words.get(slot, 0) ^ bit) for slot, bit in flips
+                    dict(slot=slot, value=words.get(slot, 0) ^ mask) for slot, mask in flips
                 ]
                 if transient:
                     for change in changes:
