@@ -111,11 +111,10 @@ Theorem sym_steps_own_add:
     case sym_steps_own p env own m ss of
       SymOK mid => sym_steps_own p env own n mid | r => r
 Proof
-  ntac 3 gen_tac >> Induct >- simp[sym_steps_own_def] >>
-  rpt gen_tac >>
-  pure_rewrite_tac[arithmeticTheory.ADD_CLAUSES, sym_steps_own_def] >>
-  Cases_on `ss.sym_base.as_pc >= LENGTH p` >> simp[] >>
-  Cases_on `sym_step_own p env own (EL ss.sym_base.as_pc p) ss` >> simp[]
+  ntac 3 gen_tac >>
+  mp_tac (Q.INST [`stepFn` |-> `sym_step_own p env own`,
+                 `steps` |-> `sym_steps_own p env own`] splice_steps_compose) >>
+  simp[sym_steps_own_def]
 QED
 
 Theorem sym_steps_own_eq_without_code_reads:
