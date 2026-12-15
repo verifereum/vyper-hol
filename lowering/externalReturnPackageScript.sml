@@ -172,21 +172,6 @@ Proof
   drule type_memory_bytes_frame >> simp[]
 QED
 
-Theorem return_runtime_function_size:
-  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
-  classify_functions tops = (exts,ints,fb,ctor) /\
-  (MEM (mut,nr,rr,fname,args,dflts,ret,ss) exts \/
-   MEM (mut,nr,rr,fname,args,dflts,ret,ss) ints \/
-   fb = SOME (mut,nr,rr,fname,args,dflts,ret,ss)) /\
-  cenv.ce_struct_fields = make_struct_fields_map tops ==>
-  type_memory_bytes cenv ret < 2 ** 64
-Proof
-  strip_tac >>
-  `fn_allocs_ok tops (mut,nr,rr,fname,args,dflts,ret,ss)` by
-    (irule lower_vyper_runtime_unit_allocs_ok >> metis_tac[]) >>
-  drule_all return_fn_alloc_size >> simp[]
-QED
-
 Theorem return_selected_lookup_size:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
   supported_program tops /\
@@ -198,7 +183,11 @@ Proof
   drule lookup_function_external_classified >>
   simp[constSubstTheory.subst_consts_fn_def] >> strip_tac >>
   Cases_on `classify_functions tops` >> PairCases_on `r` >> gvs[] >>
-  irule (SRULE [] return_runtime_function_size) >> metis_tac[]
+  `fn_allocs_ok tops
+     (mut,nr,rr,name,args,subst_consts_exprs (module_consts_env tops []) dflts,ret,
+      subst_consts_stmts (module_consts_env tops []) fbody)` by
+    (irule lower_vyper_runtime_unit_allocs_ok >> metis_tac[]) >>
+  drule_all return_fn_alloc_size >> simp[]
 QED
 
 Theorem return_selected_package_size:
