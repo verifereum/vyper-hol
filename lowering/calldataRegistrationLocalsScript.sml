@@ -22,7 +22,7 @@ Theorem decoded_arguments_scope_lookup:
   ALL_DISTINCT (MAP FST args) /\ FLOOKUP env name = SOME entry ==>
   ?i tv. i < LENGTH args /\ FST (EL i args) = name /\
     evaluate_type tenv (SND (EL i args)) = SOME tv /\
-    entry = <| assignable := T; type := tv; value := EL i vals; popped := [] |>
+    entry = <| assignable := T; type := tv; value := EL i vals |>
 Proof
   strip_tac >> drule vyperCallTheory.bind_arguments_fdom >> strip_tac >>
   `MEM name (MAP FST args)` by gvs[finite_mapTheory.FLOOKUP_DEF] >>

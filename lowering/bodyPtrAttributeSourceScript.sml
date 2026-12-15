@@ -45,9 +45,6 @@ Proof
   drule attribute_vv_holds_read_operand >> strip_tac >>
   `value_has_type (StructTV fs) v` by metis_tac[] >>
   drule struct_value_shape >> strip_tac >> gvs[] >>
-  `~popped_at_field btv fld ee` by
-    (irule popped_keys_indexed_not_at_field >>
-     drule_all expr_body_pre_eval_result >> simp[expr_sim_inv_def]) >>
   Cases_on `select_result cx (StructT sid) btv (AttrSubscript fld) ee` >>
   rename1 `_ = (sres,es2)` >>
   `!m. sres <> INR (Error (TypeError m))` by

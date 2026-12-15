@@ -92,6 +92,13 @@ Theorem post_gas_indexed_rows:
       (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
       read_result cx raw ee = (INL v,ee) /\
       vv_holds cenv cx (lowered_value_type cenv e) raw sv ee t /\
+      (cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==>
+       !tv w.
+         evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME tv /\
+         eval_operand (vv_operand sv) t = SOME w ==>
+         w2n w + type_memory_size tv <= lo /\
+         (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==>
+           val_in_memory tv v (w2n w) mem)) /\
       vv_at cenv cx (lowered_value_type cenv e) si ss ee raw sv t /\
       ptr_vv_ok cx (lowered_value_type cenv e) raw sv ee G tn t /\
       vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) ee raw sv t /\
@@ -126,6 +133,12 @@ Theorem post_gas_indexed_rows:
       (!l. vv_operand sv <> Label l) /\
       read_result cx raw ee = (INL v,ee) /\
       vv_holds cenv cx (lowered_value_type cenv e) raw sv ee t /\
+      (cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==>
+       !w.
+         eval_operand (vv_operand sv) t = SOME w ==>
+         w2n w + type_memory_size tv <= lo /\
+         (!mem. mem_agree_outside tn.t_mem t.vs_memory mem ==>
+           val_in_memory tv v (w2n w) mem)) /\
       vv_at cenv cx (lowered_value_type cenv e) si ss ee raw sv t /\
       ptr_vv_ok cx (lowered_value_type cenv e) raw sv ee G tn t /\
       vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) ee raw sv t /\
@@ -157,8 +170,15 @@ Proof
     (qpat_assum `EVERY _ ats` (mp_tac o REWRITE_RULE [listTheory.EVERY_EL]) >> simp[]) >>
   drule_all post_gas_row_type_facts >>
   disch_then (qx_choosel_then [`tv`,`param_tv`] (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
-  qexistsl [`e`,`sv`,`v`,`raw`,`si`,`sm`,`ss`,`vv`,`tv`,`param_tv`,`copy`] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  qpat_x_assum `e = EL i xs` SUBST_ALL_TAC >>
+  qpat_x_assum `sv = EL i av` SUBST_ALL_TAC >>
+  qpat_x_assum `v = EL i vs` SUBST_ALL_TAC >>
+  qexistsl [`EL i xs`,`EL i av`,`EL i vs`,`raw`,`si`,`sm`,`ss`,`vv`,`tv`,`param_tv`,`copy`] >>
+  asm_rewrite_tac[] >>
+  map_every (fn pat => qpat_assum pat mp_tac)
+    [`evaluate_type (get_tenv cx) (lowered_value_type cenv (EL i xs)) = SOME tv`,
+     `cenv.ce_is_ctor /\ vv_location (EL i av) = SOME LocCode ==> !tv w. _`] >>
+  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
 QED
 
 (* Use the size-indexed encoder plan, which supports qualified structs. *)
@@ -613,6 +633,13 @@ Theorem extcall_request_post_gas_packing:
       (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
       read_result cx raw ke = (INL v,ke) /\
       vv_holds cenv cx (lowered_value_type cenv e) raw sv ke zg /\
+      (cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==>
+       !tv w.
+         evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME tv /\
+         eval_operand (vv_operand sv) zg = SOME w ==>
+         w2n w + type_memory_size tv <= lo /\
+         (!mem. mem_agree_outside tng.t_mem zg.vs_memory mem ==>
+           val_in_memory tv v (w2n w) mem)) /\
       vv_at cenv cx (lowered_value_type cenv e) si ss ke raw sv zg /\
       ptr_vv_ok cx (lowered_value_type cenv e) raw sv ke Gg tng zg /\
       vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) ke raw sv zg /\
@@ -701,6 +728,8 @@ Theorem extcall_request_post_gas_packing:
   (!x. not_fresh_at s3 x ==> lookup_var x zg = lookup_var x z /\
        FLOOKUP Gg x = FLOOKUP G3 x /\ op_taint tng (Var x) = op_taint tn3 (Var x)) ==>
   ?calldata t Gf tf.
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 zg.vs_memory /\
+      (i IN tf.t_mem ==> i IN tng.t_mem)) /\
     build_ext_calldata (get_tenv cx) fname ats vs = SOME calldata /\
     extcall_request_ready st0 ctx func cenv cx rt es sa s0 sp stat
       ao (option_CASE vo (Lit 0w) I) gas ba.buf_operand off len

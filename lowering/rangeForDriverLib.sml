@@ -478,7 +478,12 @@ val range_checked_operands_tac = range_checked_operands_with_tac
 
 (* Prepares a single invariant and its full round continuations for either driver. *)
 
-fun range_join_rounds_invariants_with_tac inv_static =
+fun range_join_rounds_invariants_framed_tac inv_static normal_frames exit_frames =
+  let
+    fun frame clauses = List.concat (map (fn clause => clause @ ` /\`) clauses)
+    val normal = frame normal_frames
+    val exit = frame exit_frames
+  in
   qabbrev_tac (`Inv = \H rs ee G tn s. ?k.
     k + LENGTH rs = Num (n2 - n1) /\
     rs = GENLIST (\j. Value (IntV (n1 + &(k+j)))) (LENGTH rs) /\ ` @
@@ -486,7 +491,7 @@ fun range_join_rounds_invariants_with_tac inv_static =
     s.vs_current_bb = cond_lbl /\ s.vs_inst_idx = 0 /\ ~s.vs_halted /\
     stmt_state_rel H ctx func cenv cx ee s /\ storage_well_formed_on cx ee (FST H) /\
     ret_pc_ok cenv sa s /\ return_buf_frame d cenv sb0 s /\ return_buf_sep d cenv ee s /\
-    ghost_inv_at (DF H) lo d cenv cx ee G tn s /\
+    ghost_inv_at (DF H) lo d cenv cx ee G tn s /\ ` @ normal @ `
     lookup_var cv s = SOME (i2w (n1 + &k)) /\ lookup_var ev s = SOME (i2w n2) /\
     lookup_var p s = SOME w /\ FLOOKUP s.vs_allocas ainst.inst_id = SOME (w2n w,sz) /\
     ptr_covers G tn p s sz /\ op_taint tn (Var cv) = {} /\ op_prov G (Var cv) = NONE /\
@@ -503,11 +508,11 @@ fun range_join_rounds_invariants_with_tac inv_static =
     (!aid off z i. FLOOKUP s0.vs_allocas aid = SOME (off,z) /\ aid < sa.cs_next_id /\
       (!nm b z'. local_region cenv es.scopes s0 nm b z' ==> off+z <= b \/ b+z' <= off) /\
       off <= i /\ i < off+z /\ i IN tn.t_mem ==> i IN tn0.t_mem)`) >>
-  qabbrev_tac `Done = \H ee G tn s.
+  qabbrev_tac (`Done = \H ee G tn s.
     stmt_lands lctx sb (INL ()) s /\ ~s.vs_halted /\ ~block_is_terminated sb /\
     cenv_top_ext cenv cenv ee.scopes /\ stmt_state_rel H ctx func cenv cx ee s /\
     storage_well_formed_on cx ee (FST H) /\ return_buf_frame d cenv sb s /\
-    return_buf_sep d cenv ee s /\ ghost_inv_at (DF H) lo d cenv cx ee G tn s /\
+    return_buf_sep d cenv ee s /\ ghost_inv_at (DF H) lo d cenv cx ee G tn s /\ ` @ normal @ `
     alloca_history func s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
     s0.vs_alloca_next <= s.vs_alloca_next /\
     (!x v. not_fresh_at sa x /\ lookup_var x s0 = SOME v ==> lookup_var x s = SOME v) /\
@@ -517,12 +522,16 @@ fun range_join_rounds_invariants_with_tac inv_static =
     alloca_frame cenv es sa s0 cenv ee s /\
     (!aid off z i. FLOOKUP s0.vs_allocas aid = SOME (off,z) /\ aid < sa.cs_next_id /\
       (!nm b z'. local_region cenv es.scopes s0 nm b z' ==> off+z <= b \/ b+z' <= off) /\
-      off <= i /\ i < off+z /\ i IN tn.t_mem ==> i IN tn0.t_mem)` >>
-  qabbrev_tac `R = \H ex ee gt r.
+      off <= i /\ i < off+z /\ i IN tn.t_mem ==> i IN tn0.t_mem)`) >>
+  qabbrev_tac (`R = \H ex ee gt r.
     (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) (INR ex : unit + exception) gt r) /\
-    halt_exit H cx ee (INR ex : unit + exception) r /\
+    halt_exit H cx ee (INR ex : unit + exception) r /\ ` @ exit @ `
     (ctx_has_dalloca ctx ==> !s.
-      (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s)`;
+      (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s)`)
+  end;
+
+fun range_join_rounds_invariants_with_tac inv_static =
+  range_join_rounds_invariants_framed_tac inv_static [] [];
 
 val range_join_rounds_invariants_tac =
   range_join_rounds_invariants_with_tac

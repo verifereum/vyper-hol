@@ -1,10 +1,10 @@
 (* check_contract, in deploy mode, on each annotated-AST JSON file
-   listed (one path per line) in the file named by $CHECK_LIST, as
+   listed in the staged check-list.txt, as
    memoryStoreWitnessLib.program checks a witness before compiling it.
    Prints "CHECKED <path>" or "CHECKER-REJECT <path>: <reason>" per file; the
    reason starts with "frontend: " when the JSON could not be read or
    translated, so check_contract never ran.  tools/bytecode_fuzz.py and
-   tools/native_export_parity.py run it with `holbuild run`. *)
+   tools/native_export_parity.py call it through the staged script runner. *)
 load "vyperCheckContractFrontendLib";
 
 (* holbuild run starts with no current theory, and TAC_PROOF refuses to prove
@@ -33,6 +33,8 @@ handle e => "CHECKER-REJECT " ^ path ^ ": " ^
     (case e of Frontend s => "frontend: " ^ s | _ => General.exnMessage e)
 
 val paths = String.tokens (fn c => c = #"\n")
-  (TextIO.inputAll (TextIO.openIn (valOf (OS.Process.getEnv "CHECK_LIST"))))
-val () = List.app (fn p => (print (check p ^ "\n"); TextIO.flushOut TextIO.stdOut)) paths
+  (let val listing = TextIO.openIn (OS.Path.concat (holInputDir, "check-list.txt"))
+   in TextIO.inputAll listing before TextIO.closeIn listing end)
+val () = List.app (fn p =>
+  (print (check (OS.Path.concat (holInputDir, p)) ^ "\n"); TextIO.flushOut TextIO.stdOut)) paths
 val () = OS.Process.exit OS.Process.success

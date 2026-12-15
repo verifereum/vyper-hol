@@ -2,7 +2,7 @@
  * immutable. The owner of the immutable need not be the active module. *)
 Theory tupleImmutableCursorSource
 Ancestors exprSimHypsDefs exprBodyPreProps tuplePlaceSource vyperPlaceWriteSoundness
-  vyperPlaceTyping vyperPlaceStoragePreservation stmtPoppedKeys
+  vyperPlaceTyping vyperPlaceStoragePreservation
   vyperTypeStoragePreservation compileEnv finite_map vyperState vyperTypeInvariants alist
 
 Theorem tuple_immutable_source_lookup:

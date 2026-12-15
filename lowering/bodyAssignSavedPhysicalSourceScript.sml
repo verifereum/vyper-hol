@@ -6,6 +6,7 @@ Ancestors
   vyperTypeArgFits valueCopyBytes exprLowering venomState
   annassignRelayoutSource bodyPtrEnvBuiltinsLen bodyPtrDefs compileEnv
   loweringStateRelDefs finite_map arithmetic words vyperTypeSystem ptrDiscipline
+  exprSimIfExpCompat[qualified]
 
 Theorem saved_nonword_physical_post:
   ~is_word_type (lowered_value_type ce e) /\
@@ -62,7 +63,7 @@ Proof
             simp[is_bytestring_type_def,is_sized_type_def] >> Cases_on `b'` >>
             simp[is_bytestring_type_def,is_sized_type_def]) >>
          drule_all_then (qspec_then `v` mp_tac) sized_val_footprint_header >> decide_tac) >>
-     drule_all_then (qspec_then `v` SUBST1_TAC) nonbytes_evaluated_val_footprint >> simp[]) >>
+     drule_all_then (qspec_then `v` SUBST1_TAC) exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint >> simp[]) >>
   qpat_assum `expr_val_at _ _ _ _ _ _ _ _ _`
     (qspec_then `tv` mp_tac o REWRITE_RULE[expr_val_at_def]) >>
   simp[] >> disch_then strip_assume_tac

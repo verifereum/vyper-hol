@@ -394,6 +394,29 @@ Proof
     (qpat_assum `back = jump_to hdr _` (fn th => rewrite_tac[th]) >>
      simp[jump_to_def, venomStateTheory.mstore_def, update_var_def]) >>
   ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  `!i. i < lo ==> mem_bytes_at i 1 back.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnb.t_mem ==> i IN tn.t_mem)` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = _ /\ _`
+       (qspec_then `i` (strip_assume_tac o UNDISCH)) >>
+     conj_tac >-
+       (MATCH_MP_TAC EQ_TRANS >> qexists_tac `mem_bytes_at i 1 t.vs_memory` >>
+        reverse conj_tac >-
+          (qpat_assum `u.vs_memory = s.vs_memory` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+           first_assum ACCEPT_TAC) >>
+        qpat_assum `back = jump_to hdr _` SUBST1_TAC >>
+        simp[NoAsms,jump_to_def] >>
+        MATCH_MP_TAC EQ_TRANS >>
+        qexists_tac `mem_bytes_at i 1 (update_var nv (n2w (SUC j)) t).vs_memory` >>
+        reverse conj_tac >- simp[NoAsms,update_var_def] >>
+        MATCH_MP_TAC valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint >>
+        disj1_tac >>
+        qpat_assum `i < lo` mp_tac >> qpat_assum `lo <= cell` mp_tac >>
+        POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
+     qpat_assum `tnb.t_mem SUBSET tn'.t_mem` (mp_tac o REWRITE_RULE [SUBSET_DEF]) >>
+     qpat_assum `i IN tn'.t_mem ==> i IN tnu.t_mem` mp_tac >>
+     qpat_assum `tnu.t_mem = tn.t_mem` (fn th => PURE_REWRITE_TAC [th]) >>
+     disch_tac >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
   qpat_x_assum `back = jump_to hdr _` kall_tac >>
   conj_asm2_tac >- suspend "success_resource" >>
   conj_tac >- suspend "success_frame" >>
@@ -404,7 +427,8 @@ Proof
     (qpat_assum `EVERY (\(a,bytes). mem_bytes_at a (LENGTH bytes) back.vs_memory = bytes) snapshots` mp_tac >>
      qpat_assum `Abbrev (snapshots = _)` (fn th => rewrite_tac[REWRITE_RULE[markerTheory.Abbrev_def] th]) >>
      POP_ASSUM_LIST (K all_tac) >> simp[EVERY_DEF,LENGTH_mem_bytes_at]) >>
-  BETA_TAC >> conj_tac >- suspend "success_robust" >>
+  BETA_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- suspend "success_robust" >>
   suspend "success_length"
 QED
 

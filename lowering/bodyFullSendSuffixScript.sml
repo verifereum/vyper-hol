@@ -45,7 +45,8 @@ Theorem send_tail_expr_outcome_linked:
       s0.vs_alloca_next <= z.vs_alloca_next /\ ghost_inv_at (DF H) lo d cenv cx ee G' tn' z /\
       ptr_val_ok cx NoneT v (Lit 0w) G' tn' z /\
       (~is_word_type NoneT ==> ptr_buf_ok cenv (Call NoneT (Send has_gas) args dflt) (Lit 0w) G' z) /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn')
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
+      ctor_immutable_kept lo [] cenv cx s tn z tn')
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
@@ -64,7 +65,7 @@ Proof
   map_every qexists [`value`,`success`,`sm`,`sb`,`sa`,`s3`,`s0`,`gw`,`gas`,
     `es`,`e`,`d`,`aw`,`addr`] >>
   simp[expr_store_bound_none,ptr_val_ok_none] >>
-  rpt gen_tac >> strip_tac >> conj_tac
+  rpt gen_tac >> strip_tac >> asm_rewrite_tac[] >> conj_tac
   >- (strip_tac >> irule ptr_buf_ok_zero_type >>
       simp[Abbr `e`,send_none_buffer_size]) >>
   `MAP finite_map$FDOM es.scopes = MAP finite_map$FDOM es1.scopes` by

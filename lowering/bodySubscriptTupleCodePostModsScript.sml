@@ -41,13 +41,33 @@ Theorem code_tuple_owner_slice[local]:
   read_result cx raw ee = (INL (ArrayV (TupleV vs)),ee) /\
   read_result cx raw' ee = (INL (EL k vs),ee) /\
   value_has_type (EL k tvs) (EL k vs) /\
-  sub_layout (TupleTV tvs) (ArrayV (TupleV vs)) off (EL k tvs) (EL k vs) ==>
+  sub_layout (TupleTV tvs) (ArrayV (TupleV vs)) off (EL k tvs) (EL k vs) /\
+  (immutable_holds_mods (cenv with ce_is_ctor := F) cx (TupleT tys) raw w ee t \/
+   (raw' = Value (EL k vs) /\
+    !base.
+      (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op t) =
+        SOME base ==>
+      w2n (base + w) + off < dimword (:256))) ==>
   immutable_holds_mods cenv cx (EL k tys) raw' (w + n2w off) ee t
 Proof
-  simp[immutable_holds_mods_def] >> strip_tac >>
-  qexistsl_tac [`src`,`tops`] >> simp[] >>
-  irule immutable_holds_sub >> goal_assum (drule_at Any) >>
-  qexistsl_tac [`TupleT tys`,`raw`] >> simp[]
+  simp[immutable_holds_mods_def] >> strip_tac
+  >- (rename1 `immutable_holds ((cenv with ce_is_ctor := F) with ce_module := owner)
+                 cx (TupleT tys) raw w ee t` >>
+      qexistsl_tac [`owner`, `tops'`] >> simp[] >>
+      irule immutable_holds_sub >>
+      qexistsl_tac [`EL k tvs`, `EL k vs`, `TupleTV tvs`, `ArrayV (TupleV vs)`,
+                    `TupleT tys`, `raw`] >> simp[] >>
+      `((cenv with ce_module := owner) with ce_is_ctor := F) =
+       ((cenv with ce_is_ctor := F) with ce_module := owner)` by
+        simp[compileEnvTheory.compile_env_component_equality] >>
+      simp[] >>
+      qpat_x_assum `immutable_holds ((cenv with ce_is_ctor := F) with ce_module := owner)
+                     _ _ _ _ _ _` mp_tac >>
+      simp[immutable_holds_def] >> metis_tac[]) >>
+  qexistsl_tac [`src`, `tops`] >> simp[] >>
+  irule immutable_holds_sub >>
+  qexistsl_tac [`EL k tvs`, `EL k vs`, `TupleTV tvs`, `ArrayV (TupleV vs)`,
+                `TupleT tys`, `raw`] >> simp[vyperStateTheory.read_result_def, vyperStateTheory.return_def]
 QED
 
 Theorem code_tuple_no_provenance[local]:
@@ -90,6 +110,12 @@ Theorem tuple_subscript_code_post_mods:
   values_have_types tvs vs /\ k < LENGTH tvs /\
   off = SUM (MAP type_memory_size (TAKE k tvs)) /\
   off + type_memory_size (EL k tvs) <= type_memory_size (TupleTV tvs) /\
+  (immutable_holds_mods (cenv with ce_is_ctor := F) cx (TupleT tys) raw w ee t \/
+   (raw' = Value (EL k vs) /\
+    !base.
+      (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op t) =
+        SOME base ==>
+      w2n (base + w) + off < dimword (:256))) /\
   eval_operand (vv_operand bvv) s = SOME w /\
   eval_operand (vv_operand bvv) t = SOME w /\
   eval_operand dst t = SOME (w + n2w off) /\
@@ -114,7 +140,8 @@ Theorem tuple_subscript_code_post_mods:
               (!mem. mem_agree_outside tn'.t_mem t.vs_memory mem ==>
                      val_in_memory rt v (w2n a) mem))
 Proof
-  strip_tac >> drule_all_then strip_assume_tac code_tuple_base >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all_then strip_assume_tac code_tuple_base >>
   drule_all_then strip_assume_tac code_tuple_slice >>
   drule_all_then assume_tac code_tuple_owner_slice >>
   drule_all_then assume_tac code_tuple_no_provenance >>

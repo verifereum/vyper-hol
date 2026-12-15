@@ -370,8 +370,5 @@ Proof
   simp[ignore_bind_def] >>
   rpt (simp[] >> match_mp_tac machine_frame_bind >> conj_tac
        >- simp[machine_frame_primitives] >> gen_tac) >>
-  qmatch_goalsub_abbrev_tac `UNCURRY continuation parts` >>
-  PairCases_on `parts` >> simp[Abbr `continuation`] >>
-  match_mp_tac machine_frame_bind >>
   simp[machine_frame_primitives, state_rel_frame_def, return_def]
 QED

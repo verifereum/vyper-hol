@@ -63,7 +63,7 @@ Proof
   drule_all copy_ctor_run >> strip_tac >> fs[copy_runtime_frame_def] >> metis_tac[]
 QED
 
-Theorem extcall_saved_ctor_copy_replay_pure:
+Theorem extcall_saved_ctor_copy_replay_pure_lo_frame:
   lowered_value_type ce e = expr_type e /\
   ~is_word_type (expr_type e) /\ p.ptr_location = LocCode /\ ce.ce_is_ctor /\
   compile_expr ce (expr_type e) e si = (LocatedValue (expr_type e) p,sm) /\
@@ -90,6 +90,9 @@ Theorem extcall_saved_ctor_copy_replay_pure:
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) ==>
   ?z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len t.vs_memory) /\
+     (!j. j < lo /\ j IN tn'.t_mem ==> j IN tn.t_mem)) /\
     pure_frame ce fn ee su t z /\
     gas_origin_ptr_path
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
@@ -284,7 +287,20 @@ Proof
        (mp_tac o cj 4 o REWRITE_RULE [expr_post_def]) >>
      simp[expr_val_at_def, instIdxIndepTheory.eval_op_inst_idx,
        local_region_def, venomStateTheory.lookup_var_def]) >>
+  `!off len. off + len <= lo ==> mem_bytes_at off len z.vs_memory = mem_bytes_at off len t.vs_memory` by
+    (rpt strip_tac >>
+     qpat_assum `!off len. _ ==> mem_bytes_at off len z.vs_memory = _` irule >>
+     decide_tac) >>
+  `!j. j < lo /\ j IN tf.t_mem ==> j IN tn.t_mem` by
+    (rpt strip_tac >>
+     qpat_assum `!j. _ ==> (j IN tf.t_mem <=> j IN tn.t_mem)`
+       (qspec_then `j` mp_tac) >>
+     impl_tac >- decide_tac >> simp[]) >>
   qexistsl [`z with vs_inst_idx := LENGTH sb.cs_current_insts`,`HG`,`tf`] >>
+  conj_tac >- (pure_rewrite_tac[venom_state_accfupds] >>
+      conj_tac >-
+        (once_rewrite_tac[arithmeticTheory.ADD_COMM] >> first_assum ACCEPT_TAC) >>
+      first_assum ACCEPT_TAC) >>
   asm_rewrite_tac[] >> simp[] >>
   conj_tac >-
     (gen_tac >> disch_tac >>
@@ -299,6 +315,9 @@ Proof
   simp[expr_store_bound_def, blockPrefixEquivTheory.lookup_var_set_inst_idx] >>
   gvs[] >> decide_tac
 QED
+
+Theorem extcall_saved_ctor_copy_replay_pure =
+  pureFrameLib.drop_frame extcall_saved_ctor_copy_replay_pure_lo_frame
 
 Theorem extcall_saved_ctor_copy_replay =
   pureFrameLib.drop_frame extcall_saved_ctor_copy_replay_pure

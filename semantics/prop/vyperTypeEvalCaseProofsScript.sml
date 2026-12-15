@@ -117,7 +117,7 @@ QED
 Theorem select_ordinary_subscript_sound:
   !env cx st base ct ie rt idx res st'.
   env_consistent env cx st /\ state_well_typed st /\
-  eval_result_typed (env,cx,st) base (Type ct) /\ live_memory_result st base /\
+  eval_result_typed (env,cx,st) base (Type ct) /\
   subscript_type_ok ct ie rt /\ subscript_index_matches ct ie idx /\
   value_runtime_typed env (expr_type ie) idx /\
   select_result cx ct base (ValueSubscript idx) st = (res,st') ==>
@@ -174,7 +174,7 @@ QED
 Theorem select_projection_subscript_sound:
   !env cx st bp bvt ct ie out idx res st'.
   env_consistent env cx st /\ state_well_typed st /\
-  eval_result_typed (env,cx,st) bp bvt /\ live_memory_result st bp /\
+  eval_result_typed (env,cx,st) bp bvt /\
   well_formed_vtype env.type_defs bvt /\ vtype_annotation_ok bvt ct /\
   subscript_vtype bvt ie = SOME out /\ subscript_index_matches ct ie idx /\
   value_runtime_typed env (expr_type ie) idx /\
@@ -1978,30 +1978,6 @@ Theorem raw_log_well_typed_args:
 Proof
   rewrite_tac[Once well_typed_expr_def] >> strip_tac >>
   gvs[bound_at_most_def]
-QED
-
-Theorem typed_result_read_sound:
-  state_well_typed st /\
-  eval_result_typed (env,cx,st) pv (Type ty) /\ live_memory_result st pv /\
-  read_result cx pv st = (res,st') ==>
-  st' = st /\ no_type_error_result res /\
-  case res of INL v => value_runtime_typed env ty v | INR _ => T
-Proof
-  rpt strip_tac >> imp_res_tac read_result_state >> gvs[] >>
-  Cases_on `res` >> simp[no_type_error_result_def] >>
-  metis_tac[read_live_result_success_type, read_typed_result_error]
-QED
-
-Theorem live_place_read_sound:
-  state_well_typed st /\ runtime_place_typed cx st p tv /\
-  live_memory_result st (PlaceR p) /\ read_place cx p st = (res,st') ==>
-  st' = st /\ no_type_error_result res /\
-  case res of INL v => value_has_type tv v | INR _ => T
-Proof
-  rpt gen_tac >> strip_tac >> imp_res_tac read_place_preserves_state >> gvs[] >>
-  Cases_on `res` >> simp[no_type_error_result_def]
-  >- (drule_all read_live_place_success_type >> simp[]) >>
-  drule_all read_place_typed_error >> simp[]
 QED
 
 Theorem typed_target_place_write_sound:

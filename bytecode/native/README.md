@@ -174,7 +174,8 @@ Given other arguments, the runner works as `bytecode_parity_json.exe`.
 `compilerNativeJson.sml` does natively what the witness theories do by
 `EVAL` in `vyperCheckContractFrontendLib.prepare_check_input` and
 `memoryStoreWitnessLib.program`. It doesn't run `check_contract`;
-`check_programs.sml` does that, by `EVAL`, under `holbuild run`. The steps:
+`check_programs.sml` does that by `EVAL` through the staged script runner.
+The steps:
 
 - decode the JSON with `JsonASTDecodeFn (JsonImportCV)`;
 - translate it with the cv-translated `translate_annotated_ast` that

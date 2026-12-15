@@ -244,7 +244,16 @@ Resume convert_scalar_vv_sim_full[success]:
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp t` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      simp[ptrDisciplineTheory.allocas_below_fmp_def] >> metis_tac[]) >>
-  simp[contextTheory.vv_location_def, expr_type_def]
+  `t'.vs_memory = t.vs_memory` by
+    (`t' = (t with vs_inst_idx := t'.vs_inst_idx) with vs_vars := t'.vs_vars` by
+       metis_tac[stateFrameTheory.state_frame_eq_reconstruct] >>
+     pop_assum (fn th => once_rewrite_tac[th]) >> simp[]) >>
+  fs[contextTheory.vv_location_def, expr_type_def, bodyPtrDefsTheory.ctor_immutable_kept_def,
+       vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.accesses_expr_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperTypeCallGraphTheory.int_calls_expr_def] >>
+  first_assum ACCEPT_TAC
 QED
 
 Resume convert_scalar_vv_sim_full[error]:

@@ -6,6 +6,7 @@ Ancestors
   exprSimHypsDefs exprSimProps stmtSimDefs compileEnv words
   annassignRelayoutSource loweringPosts exprLoweringProps
   placeMemoryStateRebuild allocLimitsProps
+  exprSimIfExpCompat[qualified]
 
 Theorem nonbytes_expr_val_at_memory_separation:
   ~is_word_type sty /\ ~is_bytestring_type sty /\ sty <> dty /\
@@ -26,7 +27,7 @@ Proof
      evaluate_type (get_tenv cx) t0 = SOME entry.type` by
     (rpt strip_tac >> metis_tac[aug_place_entry_type_agrees]) >>
   drule_all memory_place_live_region >> strip_tac >>
-  drule_all nonbytes_evaluated_val_footprint >> strip_tac >>
+  drule_all exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint >> strip_tac >>
   qpat_x_assum `expr_val_at _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[expr_val_at_def] >> strip_tac >> gvs[]
   >- (first_x_assum (drule_all_then strip_assume_tac) >> decide_tac)

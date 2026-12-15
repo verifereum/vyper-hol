@@ -69,7 +69,7 @@ Theorem assign_local_continuation_success:
     entry.assignable /\
     write_place cx (MemoryPlace id []) v ee =
       (INL (), ee with scopes :=
-        pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+        pre ++ (env |+ (id, entry with value := v)) :: rest)
 Proof
   strip_tac >>
   `stmt_res_ok lctx (FST (write_place cx (MemoryPlace id []) v ee))` by
@@ -110,7 +110,7 @@ Theorem assign_local_continuation_all_tails:
     entry.assignable /\
     !tail. write_place cx (MemoryPlace id []) v (ee with gas_obs := tail) =
       (INL (), (ee with scopes :=
-        pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+        pre ++ (env |+ (id, entry with value := v)) :: rest)
         with gas_obs := tail)
 Proof
   strip_tac >> first_x_assum (qspec_then `[]` assume_tac) >>
