@@ -172,6 +172,9 @@ val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G'
     abi_decoder_operand_live ready.cs_next_var (FST ops) /\
     abi_decoder_operand_live ready.cs_next_var (FST (SND ops)) /\
     abi_decoder_operand_live ready.cs_next_var (SND (SND ops)) /\
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+       mem_bytes_at i 1 s.vs_memory /\
+       (i IN tn'.t_mem ==> i IN tn.t_mem)) /\
     (!x. not_fresh_at st x ==>
       lookup_var x t = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
       op_taint tn' (Var x) = op_taint tn (Var x))``;
@@ -231,6 +234,9 @@ val caller_guarded_post = ``\start cut s G tn tv d r G' tn'.
        (^caller_input_origin) t input_word output_id /\
        (!i. output_base <= i /\ i < output_base+output_cap /\
          i IN tn'.t_mem ==> i IN tn.t_mem) /\
+       (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+          mem_bytes_at i 1 s.vs_memory /\
+          (i IN tn'.t_mem ==> i IN tn.t_mem)) /\
        (^caller_output_robust) tv d t tn') \/
      (?t. r = Abort Revert_abort t))``;
 
@@ -563,7 +569,8 @@ Theorem abi_decode_caller_full_conditional:
       (!t' p. (LocatedValue ann (mk_ptr out LocMemory)) = LocatedValue t' p /\ p.ptr_location = LocMemory
         ==>
         ptr_buf_ok ce (TypeBuiltin ann (AbiDecode unwrap) ty [e]) p.ptr_operand G' t) /\
-      ghost_kept_at lo ce es sa G0 tn0 s0 G' tn')
+      ghost_kept_at lo ce es sa G0 tn0 s0 G' tn' /\
+      ctor_immutable_kept lo [] ce cx s tn t tn')
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
@@ -913,6 +920,36 @@ Resume abi_decode_caller_full_conditional[normal_post]:
            (abi_static_size ce.ce_struct_fields (if wrapped then TupleT [ty] else ty))
            (abi_size_bound ce.ce_struct_fields (if wrapped then TupleT [ty] else ty))`,
            `d`, `cap`] >> simp[] >> (gvs[]))) >>
+      `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+           (i IN tnf.t_mem ==> i IN tn.t_mem)` by
+        (gen_tac >> disch_tac >>
+         qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = _ /\ _`
+           (qspec_then `i` (mp_tac o UNDISCH)) >>
+         qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`
+           (qspec_then `i` (mp_tac o UNDISCH)) >>
+         simp[NoAsms] >> metis_tac[NoAsms]) >>
+      `ctor_immutable_kept lo [] ce cx s tn t tnf` by
+        (simp_tac bool_ss [ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+         conj_tac >-
+           (irule listTheory.LIST_EQ >> simp[NoAsms,LENGTH_mem_bytes_at] >>
+            qx_gen_tac `i` >> disch_tac >>
+            `off+i < lo` by
+              (qpat_assum `off + type_memory_size itv <= lo` mp_tac >>
+               qpat_assum `i < type_memory_size itv` mp_tac >>
+               POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+            qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\ _`
+              (qspec_then `off+i` (mp_tac o Q.AP_TERM `EL 0` o
+                CONJUNCT1 o UNDISCH)) >>
+            qpat_assum `i < type_memory_size itv` (fn bound =>
+              simp[NoAsms,valueEncodingProofsTheory.EL_mem_bytes_at,bound,
+                AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM])) >>
+         qx_gen_tac `i` >> strip_tac >>
+         `i < lo` by
+           (qpat_assum `off + type_memory_size itv <= lo` mp_tac >>
+            qpat_assum `i < off + type_memory_size itv` mp_tac >>
+            POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+         qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\ _`
+           (qspec_then `i` (mp_tac o CONJUNCT2 o UNDISCH)) >> simp[]) >>
       irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>
       qexistsl [`Gf`, `es1`, `INL (Value v)`, `t`, `tnf`] >>
       conj_tac >- simp[lift_sum_def, bind_def, return_def] >>

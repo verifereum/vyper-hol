@@ -27,6 +27,8 @@ Theorem custom_error_encode_payload:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ expr_sim_inv_mods mods cenv cx env ee /\
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
+  (!ty. MEM ty tys ==> abi_enc_plan (get_tenv cx) ty
+    (type_to_abi_enc_info cenv.ce_struct_fields cenv ty)) /\
   (!i. i < LENGTH xs ==>
     ?e sv v raw si sm ss vv tv param_tv copy.
       e = EL i xs /\ sv = EL i vals /\ v = EL i argvs /\
@@ -58,6 +60,11 @@ Theorem custom_error_encode_payload:
       vv_at cenv cx (lowered_value_type cenv e) si ss ee raw sv s /\
       ptr_vv_ok cx (lowered_value_type cenv e) raw sv ee G tn s /\
       vv_store_bound cx (lowered_value_type cenv e) (lowered_value_type cenv e) ee raw sv s /\
+      (cenv.ce_is_ctor /\ vv_location sv = SOME LocCode ==>
+       !w. eval_operand (vv_operand sv) s = SOME w ==>
+         w2n w + type_memory_size tv <= lo /\
+         (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+           val_in_memory tv v (w2n w) mem)) /\
       (!H. valid_horizon cx st0 H ee.storage_trace ==> vv_storage_live H cx sv ee s) /\
       ((case sv of StackValue tag op0 => ~is_word_type (lowered_value_type cenv e)
         | LocatedValue tag p => p.ptr_location = LocMemory) ==>
@@ -157,7 +164,7 @@ Proof
     metis_tac[ci_mono_compile_alloc_buffer, ci_mono_emit_void, ci_mono_emit_op, pairTheory.SND] >>
   `ci_mono se enc_start` by metis_tac[ci_mono_trans] >>
   mp_tac (Q.INST [`ce` |-> `cenv`, `capacity` |-> `n`, `selector` |-> `bs`,
-    `payload` |-> `dst`, `st` |-> `enc_start`] extcall_direct_request_start) >>
+    `payload` |-> `dst`, `st` |-> `enc_start`] extcall_direct_request_start_lo_frame) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> metis_tac[]) >>
   disch_then (qx_choosel_then [`r`,`p`,`rw`,`u`,`Gu`,`tu`,`inst`] strip_assume_tac) >>
   qpat_x_assum `dst = Var p` SUBST_ALL_TAC >>
@@ -167,10 +174,15 @@ Proof
      simp_tac bool_ss [extcall_direct_state_def] >>
      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
      simp[venomStateTheory.eval_operand_def]) >>
+  `abi_encode_saved_state ctx func cenv cx st0 ee DF lo d se s G tn
+    se.cs_next_id (w2n rw) n r p 32 bs enc_start u Gu tu` by
+    (qpat_assum `LENGTH bs = 4` (fn th => PURE_REWRITE_TAC
+       [MATCH_MP abi_encode_saved_state_extcall th]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   mp_tac (Q.INST [`ce` |-> `cenv`,`disp` |-> `d`, `shared` |-> `se.cs_next_id`,
     `pbase` |-> `w2n (rw:bytes32)`, `capacity` |-> `n`, `root` |-> `r`, `payload_var` |-> `p`,
-    `selector` |-> `bs`, `st` |-> `enc_start`, `en` |-> `enc_end`]
-    extcall_direct_values_execute) >>
+    `dst_offset` |-> `32`, `prefix` |-> `bs`, `st` |-> `enc_start`, `en` |-> `enc_end`]
+    abi_encode_saved_values_execute) >>
   impl_tac
   >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       qx_gen_tac `ci` >> qx_gen_tac `cursor_var` >>
@@ -223,16 +235,44 @@ Proof
       `compile_abi_encode_value_rows cenv (Var p) cursor h [(sv,lowered_value_type cenv e)] a = ((),c)` by
         (qpat_assum `EL i rows = _` (fn th => rewrite_tac [GSYM th]) >>
          simp_tac bool_ss [Abbr `h`] >> first_assum ACCEPT_TAC) >>
+      `abi_enc_plan (get_tenv cx) (lowered_value_type cenv e)
+        (type_to_abi_enc_info cenv.ce_struct_fields cenv (lowered_value_type cenv e))` by
+        (qpat_assum `!ty. MEM ty tys ==> _` irule >>
+         simp_tac bool_ss [MEM_EL] >> qexists_tac `i` >>
+         conj_tac >- first_assum ACCEPT_TAC >> sym_tac >> first_assum ACCEPT_TAC) >>
+      qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ vvstate _ _`
+        (strip_assume_tac o PURE_REWRITE_RULE [abi_encode_saved_state_def]) >>
+      `immutable_base_zero cenv s /\ immutable_base_zero cenv vvstate` by
+        (conj_tac
+         >- (qpat_assum `stmt_state_rel HH ctx func cenv cx ee s`
+               (ACCEPT_TAC o MATCH_MP stmt_state_rel_immutable_base_zero)) >>
+         qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> stmt_state_rel H ctx func cenv cx ee vvstate /\ _`
+           (qspec_then `HH` (drule_then
+             (ACCEPT_TAC o MATCH_MP stmt_state_rel_immutable_base_zero o cj 1)))) >>
       mp_tac (Q.INST [`ce` |-> `cenv`,`ty` |-> `lowered_value_type cenv e`,
         `pbase` |-> `w2n (rw:bytes32)`, `capacity` |-> `n`,`root` |-> `r`,`dst` |-> `p`,
-        `selector` |-> `bs`, `saved` |-> `sv`,`sm` |-> `smi`,`loc` |-> `enc_start.cs_next_id`,
+        `dst_offset` |-> `32`,`prefix` |-> `bs`,`shared` |-> `se.cs_next_id`,
+        `saved` |-> `sv`,`sm` |-> `smi`,`loc` |-> `enc_start.cs_next_id`,
         `su` |-> `a`,`en` |-> `c`, `u` |-> `vvstate`, `Gu` |-> `Gv`, `tu` |-> `tvstate`,
-        `off` |-> `ofst`, `cursor_inst` |-> `ci`] abi_encode_direct_row) >>
-      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> TRY REFL_TAC >> simp[Abbr `at`,Abbr `av`]) >>
-      disch_then ACCEPT_TAC) >>
+        `off` |-> `ofst`, `cursor_inst` |-> `ci`] abi_encode_saved_row) >>
+      impl_tac
+      >- (rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
+          >~ [`cenv.ce_is_ctor /\ vv_location sv = SOME LocCode /\ _ ==> _`]
+          >- (mp_tac (Q.INST [`ce` |-> `cenv`,`saved` |-> `sv`,
+                `ty` |-> `lowered_value_type cenv e`,`u` |-> `vvstate`,
+                `tu` |-> `tvstate`] abi_encode_saved_row_ctor_frame) >>
+              impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+              disch_then ACCEPT_TAC) >>
+          asm_simp_tac bool_ss [Abbr `at`,Abbr `av`]) >>
+      disch_then (qx_choosel_then [`z`,`Gz`,`tz`] strip_assume_tac) >>
+      qexistsl [`z`,`Gz`,`tz`] >> asm_rewrite_tac[]) >>
   disch_then (qx_choosel_then [`q`,`Gq`,`tq`] strip_assume_tac) >>
   `extcall_direct_state ctx func cenv cx st0 ee DF lo d se s G tn
-    se.cs_next_id (w2n rw) n r p bs enc_end q Gq tq` by first_assum ACCEPT_TAC >>
+    se.cs_next_id (w2n rw) n r p bs enc_end q Gq tq` by
+    (qpat_assum `LENGTH bs = 4` (fn th =>
+       qpat_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ q _ _`
+         (mp_tac o PURE_REWRITE_RULE [MATCH_MP abi_encode_saved_state_extcall th])) >>
+     strip_tac >> first_assum ACCEPT_TAC) >>
   drule_all extcall_direct_state_resources >> strip_tac >>
   qpat_assum `extcall_direct_state ctx func cenv cx st0 ee DF lo d se s G tn
     se.cs_next_id (w2n rw) n r p bs enc_end q Gq tq`

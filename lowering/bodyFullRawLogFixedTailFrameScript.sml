@@ -94,7 +94,7 @@ Resume raw_log_fixed_tail_post_frame[post]:
   `wb_frame cenv es (ee with logs := ee.logs ++
      [encode_raw_event_values cx.txn.target vals bs]) sa s0 u` by
     (qpat_x_assum `wb_frame _ _ _ _ _ (mstore _ _ _)` mp_tac >>
-     simp[wb_frame_def, locals_kept_def, popped_kept_def, lookup_var_def, mstore_def] >>
+     simp[wb_frame_def, locals_kept_def, lookup_var_def, mstore_def] >>
      strip_tac >> rpt conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
   fs[expr_post_def, wb_frame_def] >>
   simp[expr_val_rel_def, expr_val_at_def, is_word_type_def,

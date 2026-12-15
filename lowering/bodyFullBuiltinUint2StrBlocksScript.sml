@@ -399,7 +399,8 @@ Theorem u2s_body_joint_step:
     LENGTH (CHR (48+x MOD 10)::str) <= n /\
     (!j. b+n+32-LENGTH (CHR (48+x MOD 10)::str) <= j /\ j < b+n+32 ==>
          j NOTIN tn'.t_mem) /\
-    t.vs_current_bb = u2s_label a 1 /\ t.vs_inst_idx = 0 /\ ~t.vs_halted
+    t.vs_current_bb = u2s_label a 1 /\ t.vs_inst_idx = 0 /\ ~t.vs_halted /\
+    tn'.t_mem SUBSET tn.t_mem
 Proof
   strip_tac >>
   `u2s_safe H0 ctx fn cenv cx es a (Var p) b sz inst sr s` by metis_tac[] >>
@@ -702,7 +703,8 @@ Theorem u2s_zero_joint_result:
     FLOOKUP G' (u2s_var a 2) = SOME (b,sz) /\
     op_taint tn' (Var (u2s_var a 2)) = {} /\
     (!j. b+n-1 <= j /\ j < b+n+32 ==> j NOTIN tn'.t_mem) /\
-    t.vs_current_bb = u2s_label a 5 /\ t.vs_inst_idx = 0 /\ ~t.vs_halted
+    t.vs_current_bb = u2s_label a 5 /\ t.vs_inst_idx = 0 /\ ~t.vs_halted /\
+    tn'.t_mem SUBSET tn.t_mem
 Proof
   strip_tac >>
   `u2s_safe H0 ctx fn cenv cx es a (Var p) b sz inst sr s` by metis_tac[] >>
@@ -766,7 +768,7 @@ Proof
   conj_tac
   >- (irule ghost_kept_at_clean_suffix >>
       qexistsl_tac [`G`, `tn`] >> simp[SUBSET_DEF] >> metis_tac[]) >>
-  fs[jump_to_def, eval_operand_def, lookup_var_def] >>
+  fs[jump_to_def, eval_operand_def, lookup_var_def, SUBSET_DEF] >>
   rpt strip_tac >> decide_tac
 QED
 
@@ -887,7 +889,8 @@ Theorem u2s_final_joint_result:
     FLOOKUP G' (u2s_var a 2) = SOME (b,sz) /\
     op_taint tn' (Var (u2s_var a 2)) = {} /\
     (!j. b+n-LENGTH str <= j /\ j < b+n+32 ==> j NOTIN tn'.t_mem) /\
-    t.vs_current_bb = u2s_label a 5 /\ t.vs_inst_idx = 0 /\ ~t.vs_halted
+    t.vs_current_bb = u2s_label a 5 /\ t.vs_inst_idx = 0 /\ ~t.vs_halted /\
+    tn'.t_mem SUBSET tn.t_mem
 Proof
   strip_tac >>
   `u2s_safe H0 ctx fn cenv cx es a (Var p) b sz inst sr s` by metis_tac[] >>

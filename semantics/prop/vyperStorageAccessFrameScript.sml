@@ -1600,7 +1600,10 @@ Proof
   rename1 `eval_expr cx c st = (INL pv,s1)` >>
   Cases_on `switch_BoolV cx pv (eval_expr cx yes) (eval_expr cx no) s1` >>
   rename1 `switch_BoolV _ _ _ _ _ = (r2,s2)` >> simp[] >> strip_tac >>
-  `st' = s2` by (Cases_on `r2` >> fs[] >> metis_tac[conditional_result_state]) >>
+  `st' = s2` by
+    (fs[switch_BoolV_def, bind_def, COND_RATOR, return_def, raise_def, AllCaseEqs()] >>
+     gvs[bind_def, COND_RATOR, return_def, AllCaseEqs()] >>
+     imp_res_tac read_result_state >> imp_res_tac conditional_result_state >> gvs[]) >>
   qpat_x_assum `st' = s2` SUBST_ALL_TAC >>
   `^typed_state env cx s1` by
     (BETA_TAC >> drule (BETA_RULE frame_expr_post_typed) >>
@@ -1802,7 +1805,7 @@ Proof
   rename1 `type_stmts (extend_local env id ty F) ret_ty bdy = SOME env_after` >>
   `value_has_type tyv v` by (drule_all iterator_result_read_typed >> simp[]) >>
   qabbrev_tac `sp = st with scopes updated_by
-    CONS (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v; popped := []|>))` >>
+    CONS (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>))` >>
   `push_scope_with_var id tyv v st = (INL (),sp)` by
     simp[push_scope_with_var_def, return_def, Abbr `sp`] >>
   `^typed_state (extend_local env id ty F) cx sp` by
@@ -2054,6 +2057,13 @@ Resume evaluate_finite_frame[assign_base]:
       gvs[] >>
       drule_all vyperTypeArgFitsTheory.atarget_accepts_well_typed_atarget >>
       strip_tac >> gvs[vyperTypeSystemTheory.well_typed_atarget_def] >>
+      `runtime_consistent env cx st` by
+        simp[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
+      drule_all vyperTypeEvalStoragePreservationTheory.eval_expr_success_storage_facts >>
+      strip_tac >>
+      `value_runtime_typed env (expr_type e) loaded_v` by
+        (fs[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
+         drule_all read_live_result_success_type >> simp[]) >>
       qpat_assum `read_result cx x value_st = _` (fn read_eq =>
         asm_x "target_ih" drule >>
         disch_then (mk_asm "target_frame" o
@@ -2075,17 +2085,6 @@ Resume evaluate_finite_frame[assign_base]:
       gvs[bind_def] >>
       qspecl_then [`cx`,`bt`] (drule_all o CONJUNCT1)
         (cj 8 eval_scc_type_sound_results_mutual) >> strip_tac >>
-      qspecl_then [`cx`,`bt`] (drule_all o cj 2)
-        (cj 8 eval_scc_type_sound_results_mutual) >> strip_tac >>
-      drule (cj 8 vyperImmutableMetadataFrameTheory.eval_metadata_frame_mutual) >>
-      strip_tac >>
-      `eval_result_typed (env,cx,target_st) x (Type (expr_type e))` by
-        (irule eval_result_typed_transport >> qexists_tac `value_st` >> simp[]) >>
-      `runtime_consistent env cx st` by simp[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
-      drule_all vyperTypeEvalStoragePreservationTheory.eval_expr_success_storage_facts >>
-      strip_tac >>
-      gvs[] >> drule_all live_result_transport >> strip_tac >>
-      drule_all typed_result_read_sound >> strip_tac >>
       gvs[] >>
       `value_has_type tv loaded_v` by
         (fs[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
@@ -2142,7 +2141,7 @@ Resume evaluate_finite_frame[assign_tuple]:
   gvs[] >>
   `runtime_consistent env cx st` by simp[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
   drule_all vyperTypeEvalStoragePreservationTheory.eval_expr_success_storage_facts >> strip_tac >>
-  drule_all typed_result_read_sound >> strip_tac >> gvs[] >>
+  drule_all live_result_read_typed >> strip_tac >> gvs[] >>
   drule_all vyperTypeArgFitsTheory.atarget_accepts_well_typed_atarget >> strip_tac >>
   asm_x "tuple_ih" drule >> disch_then (mk_asm "tuple_frame") >>
   irule (BETA_RULE finite_frame_trans) >> qexists_tac `read_st` >>
@@ -2221,7 +2220,7 @@ Resume evaluate_finite_frame[augassign]:
   `runtime_consistent env cx cs` by
     simp[vyperTypeExprSoundnessTheory.runtime_consistent_def] >>
   drule_all vyperTypeEvalStoragePreservationTheory.eval_expr_success_storage_facts >>
-  strip_tac >> drule_all typed_result_read_sound >> strip_tac >> gvs[] >>
+  strip_tac >> drule_all live_result_read_typed >> strip_tac >> gvs[] >>
   qmatch_asmsub_abbrev_tac `lift_sum binres rs` >>
   Cases_on `binres`
   >- (gvs[lift_sum_def, return_def] >>
@@ -2229,7 +2228,8 @@ Resume evaluate_finite_frame[augassign]:
       >- (rename1 `write_place cx (StoragePlace b slot leaf) result rs = (res,st')` >>
           `live_memory_result cs (PlaceR (StoragePlace b slot leaf))` by
             simp[live_memory_result_def] >>
-          drule_all live_place_read_sound >> strip_tac >> gvs[] >>
+          drule_all vyperPlaceResultTypingTheory.read_place_live_typed >>
+          strip_tac >> gvs[] >>
           fs[vyperTypeExprSoundnessTheory.value_runtime_typed_def] >>
           `value_has_type leaf result` by
             (irule vyperTypeBuiltinsTheory.well_typed_binop_success_type >>
@@ -2254,7 +2254,8 @@ Resume evaluate_finite_frame[pop]:
   qpat_x_assum `^callable_closed cx A R` (mk_asm "closure") >>
   gvs[vyperTypeSystemTheory.well_typed_expr_def,
       accesses_expr_def, int_calls_expr_def] >>
-  `well_typed_target env bt (ArrayT v10 (Dynamic n))` by
+  rename1 `eval_expr cx (Pop elem_ty bt) st = _` >>
+  `well_typed_target env bt (ArrayT elem_ty (Dynamic n))` by
     simp[vyperTypeSystemTheory.well_typed_target_def] >>
   Cases_on `eval_target_place cx bt st` >>
   rename1 `eval_target_place cx bt st = (pr,ps)` >>

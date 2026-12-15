@@ -138,7 +138,6 @@ Proof
     (strip_assume_tac o REWRITE_RULE [env_consistent_def,env_context_consistent_def]) >>
   qpat_assum `dec_cenv_agrees _ _`
     (strip_assume_tac o REWRITE_RULE [dec_cenv_agrees_def]) >>
-  `popped_keys_indexed es.scopes` by simp[popped_keys_indexed_def] >>
   `body_inv tops unit.cu_context ce cx` by
     (qpat_assum `Abbrev (cx = _)`
       (fn th => pure_rewrite_tac [REWRITE_RULE [markerTheory.Abbrev_def] th]) >>

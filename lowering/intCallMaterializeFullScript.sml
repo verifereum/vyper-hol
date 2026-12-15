@@ -489,6 +489,7 @@ Theorem materialize_params_full:
       t.vs_alloca_next = s.vs_alloca_next +
         internal_stack_size cenv (MAP (\c. (FST c,FST (SND c))) caps) /\
       (!D. D IN Ds ==> ghost_inv_at D lo d cenv' cx es G' tn' t) /\
+      (!i. i < lo ==> (i IN tn'.t_mem <=> i IN tn.t_mem)) /\
       (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
         (OK (t with vs_inst_idx := LENGTH st'.cs_current_insts),G',tn'))
 
@@ -513,6 +514,7 @@ Proof
          not_fresh_at cs x) /\
       (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
          not_fresh_at cs x) /\
+      (!i. i < lo ==> (i IN qt.t_mem <=> i IN tn.t_mem)) /\
       EVERY (\c. op_taint qt (SND (SND c)) = {} /\
         (!p off sz entry.
            ~FST (SND c) /\ SND (SND c) = Var p /\
@@ -538,6 +540,7 @@ Proof
   disch_then (qx_choose_then `code` (qx_choose_then `J`
     (qx_choose_then `qt` strip_assume_tac))) >>
   qexistsl_tac [`J`, `qt`] >> conj_tac
+  >- (first_assum ACCEPT_TAC) >> conj_tac
   >- (first_assum ACCEPT_TAC) >> gen_tac >>
   `inst_seq_ptr D lo ctx func PG G tn code s J qt` by
     (qpat_x_assum `!D k. inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
@@ -577,6 +580,7 @@ Resume materialize_params_full[memory]:
       Cases_on `key = nm` >> gvs[FLOOKUP_UPDATE] >>
       qpat_x_assum `!nm p sz. FLOOKUP ce.ce_vars nm = SOME (PtrVar (Var p) sz) ==> _`
         (qspecl_then [`key`, `q`, `span`] mp_tac) >> simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   qpat_x_assum `EVERY (\c. op_taint qt (SND (SND c)) = {} /\ _) tail`
     (mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
   simp[listTheory.EVERY_MEM] >> strip_tac >> qx_gen_tac `cap` >> strip_tac >>
@@ -764,6 +768,12 @@ Resume materialize_params_full[stack_pending]:
      simp[Abbr `J2`, Abbr `qt2`, op_taint_def, FLOOKUP_UPDATE] >>
      rpt strip_tac >>
      simp[pred_setTheory.IN_UNION, pred_setTheory.IN_DIFF] >> decide_tac) >>
+  conj_tac >-
+    (qx_gen_tac `i` >> strip_tac >>
+     `i < us.vs_alloca_next` by decide_tac >>
+     qpat_assum `!i. i < us.vs_alloca_next ==> _` (qspec_then `i` mp_tac) >>
+     qpat_assum `!i. i < lo ==> (_ IN qt.t_mem <=> _ IN tn.t_mem)`
+       (qspec_then `i` mp_tac) >> simp[]) >>
   suspend "stack_pending_values"
 QED
 

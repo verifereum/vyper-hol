@@ -1471,7 +1471,8 @@ Theorem target_array_suffix_full:
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       target_ptr_ok cenv pv' r G tn t /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      t.vs_memory = t2.vs_memory /\ tn.t_mem = tn2.t_mem)
     (\H res ee gt q. expr_exit res q)
 Proof
   strip_tac >> drule array_tail_packet_finite_source >>
@@ -1496,6 +1497,9 @@ Proof
       `target_ptr_ok cenv child r G3 tn3 t3` by
         (irule array_tail_packet_child_ptr_ok >> simp[] >>
          goal_assum (drule_at (Pos List.last)) >> simp[] >> metis_tac[]) >>
+      `t3.vs_memory = t2.vs_memory` by
+        (qpat_assum `t3 with <|vs_vars := _; vs_inst_idx := _|> = t2`
+           (mp_tac o AP_TERM ``\s:venom_state. s.vs_memory``) >> simp[]) >>
       simp[] >> drule_all array_tail_packet_alloca_frame >> simp[]) >>
   simp[fragExecTheory.exit_result_def, expr_exit_def]
 QED

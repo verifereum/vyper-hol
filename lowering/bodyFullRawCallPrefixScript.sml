@@ -2,7 +2,7 @@
 Theory bodyFullRawCallPrefix
 Ancestors
   bodyFullShadowBodyInv
-  bodyFullPreds bodySimFull bodyFullWordArgs bodyFullIfExpReach stateRelProj
+  bodyFullPreds bodySimFull bodyPtrDefs bodyFullWordArgs bodyFullIfExpReach stateRelProj
   bodyFullRawCallForcedArgs bodyFullIntCallReturnFrame
   bodyFullRawCallHeader bodyFullRawCallGas bodyFullRawCallOutbuf bodyFullHashKeccakFixed
   bodyFullRawCallGeneratedPrefix bodyFullRawCallPreparedEntry bodyFullRawCallKeywordSuffix
@@ -268,6 +268,9 @@ Theorem raw_call_prefix_prepared_full:
      s0.vs_alloca_next<=t7.vs_alloca_next /\ lo<=t7.vs_alloca_next /\ allocas_from lo t7 /\
      ghost_inv_at (DF H) lo dframe cenv cx esK G7 tn7 t7 /\
      ghost_kept_at lo cenv es sa G0 tn0 s0 G7 tn7 /\
+     lo <= ob /\
+     ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Call ann (RawCallTarget flags)
+       (a::d::kws) NONE)) cenv cx s0 tn0 t7 tn7 /\
      EVERY (safe_operand s7)
        [addr;len;ptr;gas;(case vo of NONE=>Lit 0w | SOME v=>v);ov;op] /\
      (!x. MEM (Var x)
@@ -319,7 +322,7 @@ Proof
   qx_genl_tac [`gsA`,`av`,`esA`,`tA`,`GA`,`tnA`,`gsD`,`bs`,`esD`,`tD`,`GD`,`tnD`] >>
   strip_tac >>
   rename1 `expr_type d = BaseT (BytesT (Dynamic cap))` >>
-  irule raw_call_forced_data_kwargs_full_from_action >>
+  irule raw_call_forced_data_kwargs_full_from_action_kept >>
   first_assum (irule_at (Pat `emit_op MLOAD _ _ = _`)) >>
   first_assum (irule_at (Pat `expr_body_pre_mods _ _ _ _ (Call _ _ _ _) _`)) >>
   first_assum (irule_at (Pat `contract_inv _ _ _ _ _`)) >>
@@ -353,7 +356,7 @@ Resume raw_call_prefix_prepared_full[keyword_entry]:
        (rpt gen_tac >> strip_tac >>
         qpat_assum `!H. valid_horizon _ _ H esD.storage_trace ==> _` drule >> simp[]) >>
      mp_tac (Q.INST [`gsK` |-> `gasSummary$gas_explicit marksK t4.vs_gas_readings`]
-       bodyFullRawCallPreparedEntryTheory.raw_call_kwargs_prepared_entry) >>
+       bodyFullRawCallPreparedEntryTheory.raw_call_kwargs_prepared_entry_kept) >>
      impl_tac >-
        (rpt conj_tac >> PURE_ASM_REWRITE_TAC [] >> simp[NoAsms]
         >- (gen_tac >> disch_tac >>
@@ -398,6 +401,39 @@ Resume raw_call_prefix_prepared_full[prepared_action]:
        (assume_tac o SIMP_RULE (srw_ss()) []) >>
      qpat_assum `LENGTH bs <> 0 ==> _`
        (assume_tac o SIMP_RULE (srw_ss()) []) >>
+     `ctor_immutable_kept lo (expr_accesses cenv.ce_modules d) cenv cx tA tnA t4 tn4` by
+       (qpat_assum `ctor_immutable_kept lo (expr_accesses _ d) cenv cx tA tnA tD tnD` mp_tac >>
+        qpat_assum `t4.vs_memory = tD.vs_memory` (fn mem_eq =>
+          qpat_assum `tn4.t_mem = tnD.t_mem` (fn taint_eq =>
+            simp_tac (srw_ss()) [ctor_immutable_kept_def, mem_eq, taint_eq]))) >>
+     `ctor_immutable_kept lo
+       (expr_accesses cenv.ce_modules a ++ expr_accesses cenv.ce_modules d)
+       cenv cx s0 tn0 t4 tn4` by
+       (irule ctor_immutable_kept_append >> qexistsl_tac [`tA`, `tnA`] >> simp[]) >>
+     `ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) kws))
+       cenv cx t4 tn4 t7 tn7` by
+       (irule (SIMP_RULE (srw_ss()) [APPEND_NIL] (Q.INST [`as2` |-> `[]`]
+          ctor_immutable_kept_append)) >>
+        qexistsl_tac [`tk`, `tnK`] >> simp[]) >>
+     `ctor_immutable_kept lo
+       ((expr_accesses cenv.ce_modules a ++ expr_accesses cenv.ce_modules d) ++
+        FLAT (MAP (expr_accesses cenv.ce_modules) kws)) cenv cx s0 tn0 t7 tn7` by
+       (irule ctor_immutable_kept_append >> qexistsl_tac [`t4`, `tn4`] >> simp[]) >>
+     `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Call ann (RawCallTarget flags)
+          (a::d::kws) NONE)) cenv cx s0 tn0 t7 tn7` by
+       (irule ctor_immutable_kept_accesses_mono >>
+        qpat_assum `ctor_immutable_kept lo ((_ ++ _) ++ _) cenv cx s0 tn0 t7 tn7` (irule_at Any) >>
+        POP_ASSUM_LIST (K all_tac) >>
+        `!xs e. MEM e xs ==> !acc. MEM acc (accesses_expr e) ==>
+            MEM acc (accesses_exprs xs)` by
+          (Induct >> simp[vyperSubscriptOverlapTheory.accesses_expr_def, MEM_APPEND] >>
+           metis_tac[]) >>
+        simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+             vyperSubscriptOverlapTheory.reached_functions_def,
+             vyperSubscriptOverlapTheory.accesses_expr_def,
+             vyperTypeCallGraphTheory.int_calls_expr_def, vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP,
+             MEM_nub, MAP_APPEND, FLAT_APPEND, MEM_APPEND, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+        metis_tac[]) >>
      `b + LENGTH bs + 32 = b + 32 + LENGTH bs` by decide_tac >>
      rpt conj_tac >> PURE_ASM_REWRITE_TAC [] >> simp[NoAsms] >>
      PURE_REWRITE_TAC[arithmeticTheory.ADD_ASSOC, Q.SPEC `32` arithmeticTheory.MULT_COMM] >>

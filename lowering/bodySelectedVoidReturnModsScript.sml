@@ -91,7 +91,7 @@ Theorem selected_void_return_frag_mods:
         stor_taint_ok_at (DF H) (SND gt) u /\
         !i. i < lo /\ i IN (SND gt).t_mem ==>
           imm_section_dead_mods ce (mem_bytes_at 0 lo u.vs_memory) i)
-    site (stmt_env site lctx NoneT (Return NONE))
+    site (bodyPtrDefs$stmts_accesses site.ce_modules [Return NONE]) (stmt_env site lctx NoneT (Return NONE))
     (stmt_env (gas_shadow_env T site) lctx NoneT (Return NONE))
     (eval_stmt cx (Return NONE)) es
 Proof
@@ -135,17 +135,18 @@ Proof
   gen_tac >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ _ _ ==> _` (drule_then strip_assume_tac) >>
   conj_tac >- metis_tac[] >>
-  simp[stmt_exit_ptr_def, return_unlock_state_frames] >> gen_tac >> disj2_tac >>
-  conj_tac
-  >- (drule_then assume_tac stmt_state_rel_state_rel >>
-      irule void_return_result >> goal_assum (drule_at Any) >> simp[]) >>
-  conj_tac
-  >- (irule void_return_immutable_frame >> goal_assum (drule_at Any) >> simp[]) >>
   rename1 `valid_horizon cx st0 H es.storage_trace` >>
   `tn'.t_stor = tn0.t_stor /\ tn'.t_trans SUBSET tn0.t_trans /\
    tn'.t_imm = tn0.t_imm /\ tn'.t_mem = tn0.t_mem` by
     (qpat_x_assum `(?H. valid_horizon _ _ H _) ==> _` irule >>
      qexists_tac `H` >> simp[]) >>
+  simp[stmt_exit_ptr_def, return_unlock_state_frames,
+       bodyPtrDefsTheory.ctor_immutable_kept_def] >> gen_tac >> disj2_tac >>
+  conj_tac
+  >- (drule_then assume_tac stmt_state_rel_state_rel >>
+      irule void_return_result >> goal_assum (drule_at Any) >> simp[]) >>
+  conj_tac
+  >- (irule void_return_immutable_frame >> goal_assum (drule_at Any) >> simp[]) >>
   qpat_x_assum `!H G tn tf s. _ ==> stor_taint_ok_at _ _ _ /\ _`
     (qspecl_then [`H`,`G0`,`tn0`,`tn'`,`s0`] mp_tac) >>
   simp[]

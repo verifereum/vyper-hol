@@ -172,11 +172,12 @@ QED
 
 Resume grouped_default_eval_source_frame[ifexp]:
   rpt strip_tac >>
-  gvs[evaluate_def, bind_def, AllCaseEqs(), switch_BoolV_def, raise_def] >>
+  gvs[evaluate_def, switch_BoolV_def, bind_def, COND_RATOR,
+      return_def, raise_def, AllCaseEqs()] >>
+  gvs[bind_def, COND_RATOR, return_def, raise_def, AllCaseEqs()] >>
   imp_res_tac read_result_state >>
   imp_res_tac conditional_result_state >>
   imp_res_tac grouped_default_conditional_no_mapping >> gvs[] >>
-  rpt (BasicProvers.FULL_CASE_TAC >> gvs[raise_def]) >>
   metis_tac[evaluation_state_component_equality]
 QED
 

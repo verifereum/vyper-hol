@@ -345,8 +345,8 @@ Proof
   impl_tac
   >- (simp[decodeAbortDefsTheory.decode_fault_at_def, update_var_def, venom_state_fupdcanon] >>
       rpt gen_tac >> strip_tac >>
-      mp_tac (Q.INST [`s` |-> `s`] decode_step_fmp_fields) >>
-      simp[exec_result_map_def, venom_state_fupdcanon]) >>
+      simp[PURE_REWRITE_RULE [venom_state_fupdcanon] decode_step_fmp_fields,
+           exec_result_map_def]) >>
   disch_then (qspecl_then [`bb`, `s`] mp_tac) >> simp[]
 QED
 

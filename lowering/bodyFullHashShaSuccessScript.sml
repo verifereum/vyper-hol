@@ -42,7 +42,8 @@ Theorem sha_alloc_success_frame_at:
     ghost_inv_at D lo d cenv cx (es with outcomes := SOME rest) Gf tf
       (t with vs_inst_idx := s.vs_inst_idx+5) /\
     ghost_kept_at lo cenv es sa G tn s Gf tf /\ op_taint tf op = {} /\
-    op_prov Gf op = NONE
+    op_prov Gf op = NONE /\
+    ctor_immutable_kept lo [] cenv cx s tn t tf
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `32 < dimword (:256)` by simp[dimword_def] >>
@@ -104,5 +105,22 @@ Proof
     (irule (Q.SPECL [`emitted_insts sa sb`, `D`, `D`, `lo`,
        `ctx`, `fn`, `PG`, `G`, `tn`, `s`, `Gf`, `tf`] inst_seq_ptr_zero_to_lo) >>
      gvs[ghost_inv_at_def, arithmeticTheory.ADD_ASSOC]) >>
+  `q = STRING #"%" (toString sa.cs_next_var)` by metis_tac[operand_11] >>
+  `ctor_immutable_kept lo [] cenv cx s tn t tn1` by
+    (`tn1.t_mem SUBSET tn.t_mem UNION {i | w2n v <= i /\ i < w2n v+32}` by
+       (qpat_assum `tn1 = _` SUBST1_TAC >>
+        qpat_assum `q = STRING _ _` SUBST_ALL_TAC >>
+        drule_all hash_literal_alloc_memory_taint >> simp[]) >>
+     simp[ctor_immutable_kept_def] >> rpt strip_tac >>
+     qpat_assum `tn1.t_mem SUBSET _`
+       (mp_tac o Q.SPEC `i` o REWRITE_RULE [SUBSET_DEF]) >>
+     simp[] >> decide_tac) >>
+  `ctor_immutable_kept lo [] cenv cx t tn1 t' tf` by
+    (qpat_assum `ctor_immutable_kept lo [] cenv cx t tn1 (t' with vs_inst_idx := _) tf`
+       mp_tac >> simp_tac (srw_ss()) [ctor_immutable_kept_def]) >>
+  `ctor_immutable_kept lo [] cenv cx s tn t' tf` by
+    (irule (SRULE [listTheory.APPEND] (Q.INST [`as1` |-> `[]`, `as2` |-> `[]`]
+       ctor_immutable_kept_append)) >>
+     qexistsl_tac [`t`, `tn1`] >> asm_rewrite_tac[]) >>
   qexistsl_tac [`t'`, `Gf`, `tf`] >> simp[ghost_inv_at_inst_idx]
 QED

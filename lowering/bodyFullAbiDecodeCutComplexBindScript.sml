@@ -158,6 +158,14 @@ Proof
         (qpat_assum `tnf.t_mem = tn.t_mem` (fn th =>
            qpat_assum `!i. _ /\ _ /\ i IN tn'.t_mem ==> i IN tnf.t_mem`
              (ACCEPT_TAC o REWRITE_RULE [th]))) >>
+      `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+           (i IN tn'.t_mem ==> i IN tn.t_mem)` by
+        (gen_tac >> disch_tac >>
+         qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`
+           (qspec_then `i` (mp_tac o UNDISCH)) >>
+         qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = _ /\ _`
+           (qspec_then `i` (mp_tac o UNDISCH)) >>
+         simp[]) >>
       asm_rewrite_tac[] >> suspend "aggregate_robust") >>
   disj2_tac >> qexists `u` >> simp[]
 QED

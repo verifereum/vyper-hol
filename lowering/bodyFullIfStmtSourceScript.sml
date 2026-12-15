@@ -54,7 +54,5 @@ Proof
     (irule push_scope_env_consistent >> simp[]) >>
   `state_well_typed (es with scopes updated_by CONS FEMPTY)` by
     fs[state_well_typed_def, scope_well_typed_def] >>
-  `popped_keys_indexed (es with scopes updated_by CONS FEMPTY).scopes` by
-    fs[popped_keys_indexed_def] >>
   ASM_REWRITE_TAC [expr_sim_inv_mods_def] >> simp[]
 QED

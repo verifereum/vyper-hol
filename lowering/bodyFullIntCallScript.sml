@@ -9,8 +9,10 @@ Ancestors bodyFullShadowBodyInv
   bodySimFull exprLowering compileEnv exprSimDefs vyperStorageTrace
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
   gasOutcomeFullMods[qualified] bodyFullPostsMods constSubstMods
+  gasOutcomeFullBindMods[qualified]
   bodyFullIntCallCallee[qualified] bodyPtrDefs[qualified]
   bodyInvCodeProps[qualified] contractInvContextProps[qualified]
+  exprSimAggregateChildren[qualified]
 Libs
   pairLib
 
@@ -339,10 +341,13 @@ Proof
      `vv2 = vv /\ gas_shadow_state sm shadow_sm` by
        (drule_all shadow_compile_same >> simp[]) >>
      qpat_x_assum `vv2 = vv` SUBST_ALL_TAC >>
-     apply_linked_return intcall_return_full `sm` `shadow_sm` >>
+     apply_linked_return intcall_return_full_owned_kept `sm` `shadow_sm` >>
      disch_then (qspecl_then [`op`,`sb`,`shadow_sb`] mp_tac o CONJUNCT2) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     disch_then ACCEPT_TAC) >>
+     disch_then (fn outcome =>
+       irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+       irule_at Any outcome) >>
+     simp[] >> rpt strip_tac >> qexists_tac `v` >> simp[]) >>
   disch_then ACCEPT_TAC
 QED
 
@@ -390,6 +395,14 @@ Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rewrite_tac[expr_vv_sim_full_mods_def, ghost_inv_at_mods_eq, dead_lo_ok_mods_eq] >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `vv_location vv <> SOME LocCode` by
+    (qpat_assum `compile_expr cenv ty (Call ann (IntCall abstract (src,name)) es dflt) sa = (vv,sb)`
+       mp_tac >>
+     simp[Once compile_expr_def, NoAsms] >>
+     disch_then (mp_tac o MATCH_MP exprSimAggregateChildrenTheory.aggregate_intcall_result_location) >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `vv` >> simp[contextTheory.vv_location_def] >>
+     metis_tac[compileEnvTheory.data_location_distinct]) >>
   `?nrc nrbs npvs. cenv.ce_func_info (nsid_to_string (src,name)) =
                   (nrc,nrbs,npvs)` by metis_tac[pairTheory.ABS_PAIR_THM] >>
   `!v : eval_result. storage_trace_frame (return v)` by
@@ -410,9 +423,12 @@ Proof
        (strip_assume_tac o SIMP_RULE std_ss [comp_return_def, pairTheory.PAIR_EQ]) >>
      qpat_x_assum `_ = vv` SUBST_ALL_TAC >>
      qpat_x_assum `_ = sb` SUBST_ALL_TAC >>
-     apply_linked_return intcall_return_full_owned `sb` `shadow_sb` >>
+     apply_linked_return intcall_return_full_owned_kept `sb` `shadow_sb` >>
      disch_then (mp_tac o CONJUNCT1) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     disch_then ACCEPT_TAC) >>
+     disch_then (fn outcome =>
+       irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
+       irule_at Any outcome) >>
+     simp[] >> rpt strip_tac >> qexists_tac `tv` >> simp[]) >>
   disch_then ACCEPT_TAC
 QED

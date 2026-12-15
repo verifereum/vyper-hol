@@ -214,23 +214,17 @@ Definition snapshot_in_def:
             val_wf ptv pv /\ val_in_memory ptv pv (b + k) mem
 End
 
-(* Code run from s0 to s, taking the source from es to es', keeps the
-   popped history of the locals in memory: a snapshot a pop recorded on the
-   way sits in memory at s, and one the history had at es, and which sat in
-   memory at s0, still does.  Snapshots from before es need not sit in
-   memory (a write through a stale pointer, x[0][x.pop()[0]] = 5, writes
-   the bytes of one and leaves the history alone), so only the ones that
-   did are kept.  An expression writes a local only by popping a live
-   array, at its length word, which no dead snapshot's bytes contain, and
-   every live write clears the history. *)
-Definition popped_kept_def:
-  popped_kept cenv es es' s0 (s:venom_state) <=>
-    !n b sz entry' h.
-      local_region cenv es.scopes s0 n b sz /\
-      lookup_scopes n es'.scopes = SOME entry' /\ MEM h entry'.popped /\
-      (!entry. lookup_scopes n es.scopes = SOME entry /\ MEM h entry.popped ==>
-               snapshot_in entry.type b sz h s0.vs_memory) ==>
-      snapshot_in entry'.type b sz h s.vs_memory
+Definition vv_detached_local_def:
+  vv_detached_local cenv cx t es v vv s <=>
+    ?id entry path err k rt b sz t' p w.
+      vv = LocatedValue t' p /\ p.ptr_location = LocMemory /\
+      lookup_scopes id es.scopes = SOME entry /\
+      evaluate_subscripts entry.type entry.value path = INR err /\
+      mem_path_offset entry.type path = SOME (k,rt) /\
+      evaluate_type (get_tenv cx) t = SOME rt /\
+      local_region cenv es.scopes s id b sz /\
+      eval_operand p.ptr_operand s = SOME w /\ w2n w = b + k /\
+      snapshot_in entry.type b sz (path,v) s.vs_memory
 End
 
 (* Code run from s0 to s, taking the source from es to es', leaves the
@@ -239,11 +233,8 @@ End
    is the length word of the array a pop pops (exprSimPop for a local
    x.pop(); a pop on a nested place, x.f.pop(), x[i].pop() or x[0].pop()
    on a tuple x, writes the length word at its offset in x's declared
-   type).  A pop records the
-   popped element in the local's history, so the history only grows
-   (scopes_progress), and a local whose entry is the same at es and es'
-   was not popped: it keeps its whole region, length words included.  The
-   history the pops recorded is in memory (popped_kept). *)
+   type). A local with the same entry keeps its whole region. A typed
+   path that is already dead keeps its full interval, including padding. *)
 Definition locals_kept_def:
   locals_kept cenv es es' s0 s <=>
     (!n b sz off len.
@@ -257,7 +248,13 @@ Definition locals_kept_def:
        local_region cenv es.scopes s0 n b sz /\
        lookup_scopes n es'.scopes = lookup_scopes n es.scopes ==>
        mem_bytes_at b sz s.vs_memory = mem_bytes_at b sz s0.vs_memory) /\
-    popped_kept cenv es es' s0 s
+    (!id b sz entry path err k rt.
+       local_region cenv es.scopes s0 id b sz /\
+       lookup_scopes id es.scopes = SOME entry /\
+       evaluate_subscripts entry.type entry.value path = INR err /\
+       mem_path_offset entry.type path = SOME (k,rt) /\ k + type_memory_size rt <= sz ==>
+       mem_bytes_at (b+k) (type_memory_size rt) s.vs_memory =
+       mem_bytes_at (b+k) (type_memory_size rt) s0.vs_memory)
 End
 
 (* Where the value v of an expression of type t, lowered from compile state
@@ -536,10 +533,10 @@ End
 (* w points k bytes into the data of an immutable of the module being
    lowered, and tv is the value of type t that sits there, inside the
    immutable's value at es (sub_layout), where immutables_rel says the
-   Venom state keeps it.  It does not read s: a pop() of an immutable's
-   member, whose element would be left past the array's new length, is
-   rejected (allocLimits' target_in_immutables).  The immutable's bytes
-   end below 2 ** 256, so a load reads at off + k itself.  No invariant gives that bound yet:
+   Venom state keeps it. A constructor pop may leave the returned value
+   past the new length, so its physical constructor memory can witness it.
+   The immutable's bytes end below 2 ** 256, so a load reads at off + k itself.
+   No invariant gives that bound yet:
    immutables_rel at runtime bounds the offset only by the data section's
    length, so a producer of a code pointer needs a compile-env clause
    bounding ImmutableLoc offsets. *)
@@ -556,7 +553,13 @@ Definition immutable_holds_def:
                | SOME imms => get_source_immutables src imms)
               name = SOME (itv, iv) /\
       evaluate_type (get_tenv cx) t = SOME tvt /\
-      sub_layout itv iv k tvt v /\
+      (sub_layout itv iv k tvt v \/
+       cenv.ce_is_ctor /\ tv = Value v /\
+       k + type_memory_size tvt <= type_memory_size itv /\
+       (?base.
+          (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+            SOME base /\
+          val_in_memory tvt v (w2n (base + w)) s.vs_memory)) /\
       value_has_type tvt v /\
       read_result cx tv es = (INL v, es)
 End
