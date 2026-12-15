@@ -532,12 +532,13 @@ End
    It admits operators (BinOp/Compare/UnaryOp, and BoolOp, which the
    frontend turns into an IfExp with a literal branch), tuple, list and struct
    literals, environment reads other than `self`, account reads of such an
-   address, constants, immutables and their subscripts and fields, and
-   flag members and empty(T).  Storage, transient and HashMap reads,
-   non-constant ternaries and all other calls are excluded; for example
-   `self.x`, `self.balance`,
+   address, constants and immutables with their subscripts and fields,
+   flag members, and empty(T). HOL accepts constant ternaries, including
+   unfolded flag and struct cases rejected by the pinned Vyper compiler.
+   It excludes storage, transient and HashMap reads, non-constant
+   ternaries and all other calls. Examples include `self.x`, `self.balance`,
    `len(msg.data)`, `max(block.number, 3)` and
-   `block.number if msg.value > 0 else 2` are rejected by Vyper and here. *)
+   `block.number if msg.value > 0 else 2`. *)
 Definition declared_immutable_def:
   declared_immutable mods src id <=>
     ?tls vis ty init.
