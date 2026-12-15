@@ -21,7 +21,7 @@ Ancestors
   calldataSelectorProps selectorCompilerProps
   venomMemDefs venomMemProps vyperTypeABI groupedInternalLabels
   ctorCallFreeRules supportedExprTraverse vyperTypeContract vyperTypeContractContext
-  vyperTypeContractGetter loweringShapeSource constSubst constSubstCorrect
+  vyperTypeContractGetter loweringShapeSource constSubst constSubstCorrect vyperTypeBindArguments[qualified]
   whitelistCheckerConsts
   moduleLoweringProps exprLoweringProps emitHelper emitHelperProps rich_list
   loweringStateRelDefs
@@ -58,15 +58,6 @@ Proof
   drule_all step_inst_base_preserves_all >> simp[]
 QED
 
-Theorem enters_block_fmp[local]:
-  enters_block fn s t ==> t.vs_fmp = s.vs_fmp
-Proof
-  simp[enters_block_def] >> rpt strip_tac >>
-  drule eval_phis_only_updates_vs_vars >>
-  disch_then (mp_tac o AP_TERM (Term `\u:venom_state. u.vs_fmp`)) >>
-  simp[]
-QED
-
 Theorem raw_reachable_fmp_unchanged[local]:
   !vs0 ctx fn inst s. raw_reachable vs0 ctx fn inst s ==>
     (!f i u. raw_reachable vs0 ctx f i u ==>
@@ -75,9 +66,9 @@ Theorem raw_reachable_fmp_unchanged[local]:
 Proof
   ho_match_mp_tac raw_reachable_strongind >> rpt conj_tac >>
   rpt gen_tac >> strip_tac >> strip_tac
-  >- (drule enters_block_fmp >> simp[])
+  >- (drule fmpStageReclaimSoundTheory.fmp_enters_block_frontier >> simp[])
   >- (simp[] >> imp_res_tac no_raw_fmp_step >> metis_tac[])
-  >- (imp_res_tac enters_block_fmp >> imp_res_tac no_raw_fmp_step >> metis_tac[])
+  >- (imp_res_tac fmpStageReclaimSoundTheory.fmp_enters_block_frontier >> imp_res_tac no_raw_fmp_step >> metis_tac[])
   >> metis_tac[]
 QED
 
@@ -3049,9 +3040,7 @@ Proof
          qexistsl_tac [`name`,`raw`] >> simp[]) >>
       fs[check_function_body_def, vyperContextTheory.type_env_all_modules_def,
          vyperContextTheory.type_env_def, FUNION_FEMPTY_2] >>
-      qpat_assum `MAP expr_type defaults = _`
-        (mp_tac o AP_TERM (Term `LENGTH : type list -> num`)) >>
-      simp[LENGTH_DROP] >> decide_tac) >>
+      drule_then ACCEPT_TAC vyperTypeBindArgumentsTheory.defaults_relation_length_le) >>
   metis_tac[vyperReadOnlySyntaxTheory.external_getter_defaults]
 QED
 

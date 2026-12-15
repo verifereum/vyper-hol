@@ -9,7 +9,7 @@ Ancestors bodyFullPreds linkedExprListReplay constSubstCorrect constSubstStmts
 Triviality checked_selected_function_body:
   check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
   frame_maps env art /\
-  well_typed_expr env (Call ty (IntCall (src,fn)) es drv) /\
+  well_typed_expr env (Call ty (IntCall abstract (src,fn)) es drv) /\
   ALOOKUP mods src = SOME tops /\
   lookup_callable_function cx.in_deploy fn tops = SOME (mut,nr,args,dflts,ret,ss) ==>
   ?vis. check_function_body cx.layouts cx.txn.target mods art src vis mut nr args dflts ret ss
@@ -44,9 +44,21 @@ Proof
   `EVERY (\ty. ty <> NoneT) (MAP SND args)` by
     (gvs[params_ok_def, EVERY_MAP, EVERY_MEM, FORALL_PROD] >>
      metis_tac[assignable_type_not_NoneT]) >>
-  `EVERY (\ty. ty <> NoneT) (MAP expr_type dflts)` by
+  `EVERY (\ty. ty <> NoneT) (MAP SND (DROP (LENGTH args - LENGTH dflts) args))` by
     (simp[MAP_DROP] >> irule EVERY_DROP >> simp[]) >>
-  fs[EVERY_MAP]
+  `!t. arg_type_fits NoneT t ==> t = NoneT` by (Cases >> simp[arg_type_fits_def]) >>
+  simp[EVERY_EL] >> qx_gen_tac `i` >> strip_tac >>
+  qpat_assum `LIST_REL _ (MAP expr_type dflts) _`
+    (strip_assume_tac o REWRITE_RULE [LIST_REL_EL_EQN]) >>
+  `i < LENGTH (MAP SND (DROP (LENGTH args - LENGTH dflts) args))` by fs[] >>
+  CCONTR_TAC >> gvs[] >>
+  qpat_assum `!j. j < LENGTH dflts ==> _`
+    (qspec_then `i` mp_tac) >>
+  simp[EL_MAP] >>
+  qpat_assum `EVERY _ (MAP SND (DROP _ args))`
+    (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+  `i < LENGTH (DROP (LENGTH args - LENGTH dflts) args)` by fs[] >>
+  simp[EL_MAP] >> metis_tac[]
 QED
 
 Triviality defaults_entry_static_fields:
@@ -82,7 +94,7 @@ QED
 Theorem body_intcall_defaults_replay_mods:
   ALOOKUP mods src = SOME tops /\
   body_const_cells_agree mods cx env st /\
-  well_typed_expr env (Call ann (IntCall (src,name)) es dflt) /\
+  well_typed_expr env (Call ann (IntCall abstract (src,name)) es dflt) /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) ==>
   !gs. eval_exprs (cx with stk updated_by CONS (src,name))
           (DROP k (constSubstMods$subst_consts_exprs_mods (constSubstMods$consts_env_mods mods) dflts))

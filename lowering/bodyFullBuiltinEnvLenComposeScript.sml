@@ -64,7 +64,8 @@ Theorem len_full_compose:
         s0.vs_alloca_next <= z.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G2 tn2 z /\
         ptr_val_ok cx (BaseT (UintT 256)) (IntV (&n)) op G2 tn2 z /\
-        ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2) ==>
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2 /\
+        ctor_immutable_kept lo [] cenv cx t tn z tn2) ==>
   !DF lo d explicit ctx func PG cenv cx env e es st0 sa sm sb s0
     G0 tn0 vv op.
     expr_body_pre_mods mods cenv cx env (Builtin (BaseT (UintT 256)) Len [e]) es /\
@@ -96,7 +97,8 @@ Theorem len_full_compose:
            ptr_buf_ok cenv e op G t) /\
         (!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
            ptr_buf_ok cenv e p.ptr_operand G t) /\
-        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+        ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)) ==>
     gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) cenv.ce_modules cx st0
@@ -113,7 +115,10 @@ Theorem len_full_compose:
         ptr_val_ok cx (post_value_type cenv (Builtin (BaseT (UintT 256)) Len [e])) v op G tn t /\
         (~is_word_type (post_value_type cenv (Builtin (BaseT (UintT 256)) Len [e])) ==>
           ptr_buf_ok cenv (Builtin (BaseT (UintT 256)) Len [e]) op G t) /\
-        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+        ctor_immutable_kept lo
+          (expr_accesses cenv.ce_modules (Builtin (BaseT (UintT 256)) Len [e]))
+          cenv cx s0 tn0 t tn)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
@@ -167,7 +172,8 @@ Resume len_full_compose[continuation]:
        s0.vs_alloca_next <= z.vs_alloca_next /\
        ghost_inv_at (DF H) lo d cenv cx mid G2 tn2 z /\
        ptr_val_ok cx (BaseT (UintT 256)) (IntV (&n)) op G2 tn2 z /\
-       ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2` by
+       ghost_kept_at lo cenv es sa G0 tn0 s0 G2 tn2 /\
+       ctor_immutable_kept lo [] cenv cx t tn1 z tn2` by
     (qpat_assum `!DF lo. _` irule >>
      simp[] >> conj_tac
      >- (qexistsl_tac [`sm`,`vv`] >> simp[] >>
@@ -188,7 +194,18 @@ Resume len_full_compose[continuation]:
   rpt strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
     (qspec_then `H` mp_tac) >>
-  simp[NoAsms] >> strip_tac >>
+  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  `ctor_immutable_kept lo
+    (expr_accesses cenv.ce_modules (Builtin (BaseT (UintT 256)) Len [e]))
+    cenv cx s0 tn0 z tn2` by
+    (qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1`
+       (fn th => qpat_assum `ctor_immutable_kept lo [] cenv cx t tn1 z tn2`
+         (mp_tac o MATCH_MP ctor_immutable_kept_append o CONJ th)) >>
+     simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+          vyperSubscriptOverlapTheory.accesses_expr_def,
+          vyperSubscriptOverlapTheory.risky_builtin_def,
+          vyperSubscriptOverlapTheory.reached_functions_def,
+          vyperTypeCallGraphTheory.int_calls_expr_def]) >>
   `mid with gas_obs := [] = mid` by simp[vyperStateTheory.evaluation_state_component_equality] >>
   gvs[Abbr `Qend`, expr_type_def, is_word_type_def]
 QED

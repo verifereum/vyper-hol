@@ -49,7 +49,7 @@ Theorem compile_assert_reason_frag_full_from_raise:
       cx RetQ cenv ret_ty ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Raise (RaiseReason e)))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise (RaiseReason e)]) (stmt_env cenv lctx ret_ty (Raise (RaiseReason e)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Raise (RaiseReason e))))
       (eval_stmt cx (Raise (RaiseReason e))) es) ==>
   !cx e se DF lo d PG tops support_tops bindings ctx shadow_ctx func
@@ -76,7 +76,7 @@ Theorem compile_assert_reason_frag_full_from_raise:
       cx RetQ cenv ret_ty ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Assert e (AssertReason se)))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assert e (AssertReason se)]) (stmt_env cenv lctx ret_ty (Assert e (AssertReason se)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assert e (AssertReason se))))
       (eval_stmt cx (Assert e (AssertReason se))) es
 Proof
@@ -145,12 +145,15 @@ Proof
   conj_tac >- simp[] >>
   simp[Abbr `condR`] >> rpt strip_tac >>
   Cases_on `res` >- fs[expr_exit_def] >>
-  simp[stmt_exit_ptr_def] >>
-  conj_tac >- (gen_tac >> disj1_tac >>
-    qpat_x_assum `expr_exit _ _` mp_tac >> rpt (pop_assum kall_tac) >>
-    metis_tac[expr_exit_INR_type]) >>
-  conj_tac >- gvs[halt_exit_def] >>
-  Cases_on `r` >> gvs[expr_exit_def]
+  `!ir u. r <> IntRet ir u` by
+    (rpt strip_tac >> gvs[] >>
+     qpat_assum `expr_exit (INR y) (IntRet _ _)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `y` >> simp[expr_exit_def] >>
+     rename1 `expr_exit (INR (Error err)) (IntRet _ _)` >>
+     Cases_on `err` >> simp[expr_exit_def]) >>
+  fs[stmt_exit_ptr_def, halt_exit_def,
+     GSYM (Q.INST_TYPE [`:'a` |-> `:value`] expr_exit_INR_type)]
 QED
 
 Resume compile_assert_reason_frag_full_from_raise[selected]:
@@ -230,7 +233,22 @@ Resume compile_assert_reason_frag_full_from_raise[true]:
   gvs[ghost_kept_at_def] >>
   drule_all assert_reason_true_post_full >> strip_tac >>
   fs[return_buf_sep_gas_obs] >>
-  rpt conj_tac >>
+  rpt conj_tac
+  >~ [`ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [Assert e (AssertReason se)])
+         cenv cx s0 tn0 (jump_to sb.cs_current_bb t) tn1`]
+  >- (irule ctor_immutable_kept_accesses_mono >>
+      qexists_tac `expr_accesses cenv.ce_modules e` >> reverse conj_tac
+      >- (simp[NoAsms, ctor_immutable_kept_def, jump_to_def] >>
+          qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1`
+            (ACCEPT_TAC o SIMP_RULE (srw_ss()) [ctor_immutable_kept_def])) >>
+      simp[NoAsms, stmts_accesses_def, vyperSubscriptOverlapTheory.expr_accesses_def,
+           vyperSubscriptOverlapTheory.reached_functions_def,
+           vyperSubscriptOverlapTheory.accesses_stmt_def,
+           vyperSubscriptOverlapTheory.accesses_assert_reason_def,
+           vyperTypeCallGraphTheory.int_calls_stmt_def,
+           vyperTypeCallGraphTheory.int_calls_assert_reason_def,
+           MEM_nub, MEM_FLAT, MEM_MAP, MAP_APPEND, FLAT_APPEND] >>
+      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
   FIRST [first_assum ACCEPT_TAC,
          irule alloca_frame_same_state >> qexists_tac `t` >>
          simp[jump_to_def] >> first_assum ACCEPT_TAC,
@@ -266,12 +284,12 @@ Resume compile_assert_reason_frag_full_from_raise[false]:
      irule body_const_cells_agree_expr_read >>
      goal_assum (drule_at (Pat `bind (eval_expr _ _) _ _ = _`)) >> simp[]) >>
   `stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
-     cx lctx RetQ cenv
+     cx lctx RetQ cenv (stmts_accesses cenv.ce_modules [Raise (RaiseReason se)])
      (stmt_env cenv lctx ret_ty (Raise (RaiseReason se)))
      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Raise (RaiseReason se))))
      (eval_stmt cx (Raise (RaiseReason se))) (mid with gas_obs := [])` by
     (asm "producer" irule >> metis_tac[]) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _ _` mp_tac >>
   rewrite_tac[stmt_frag_full_def] >>
   disch_then (qspecl_then [`st0`, `entry`, `last`, `sentry`, `slast`,
     `jump_to entry.cs_current_bb t`, `G1`, `tn1`, `cenv`] mp_tac) >>
@@ -280,7 +298,7 @@ Resume compile_assert_reason_frag_full_from_raise[false]:
   pop_assum (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
   irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_source >>
   qpat_assum `gas_outcome_full_mods _ _ _ _ _ _ _ _` (irule_at Any) >>
-  conj_tac >- suspend "post" >> simp[]
+  conj_tac >- suspend "post" >> simp[] >> suspend "exit"
 QED
 
 Resume compile_assert_reason_frag_full_from_raise[entry]:
@@ -373,6 +391,30 @@ Resume compile_assert_reason_frag_full_from_raise[post]:
   gvs[stmt_lands_def]
 QED
 
+Resume compile_assert_reason_frag_full_from_raise[exit]:
+  rpt gen_tac >> strip_tac >> asm_rewrite_tac[] >> rpt gen_tac >> strip_tac >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0
+     (jump_to entry.cs_current_bb t) tn1` by
+    (simp[NoAsms, ctor_immutable_kept_def, jump_to_def] >>
+     qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn1`
+       (ACCEPT_TAC o SIMP_RULE (srw_ss()) [ctor_immutable_kept_def])) >>
+  irule ctor_immutable_kept_accesses_mono >>
+  qexists_tac `expr_accesses cenv.ce_modules e ++
+    stmts_accesses cenv.ce_modules [Raise (RaiseReason se)]` >> reverse conj_tac
+  >- (irule ctor_immutable_kept_append >>
+      qexistsl_tac [`jump_to entry.cs_current_bb t`,`tn1`] >> simp[]) >>
+  simp[NoAsms, stmts_accesses_def, vyperSubscriptOverlapTheory.expr_accesses_def,
+       vyperSubscriptOverlapTheory.reached_functions_def,
+       vyperSubscriptOverlapTheory.accesses_stmt_def,
+       vyperSubscriptOverlapTheory.accesses_assert_reason_def,
+       vyperSubscriptOverlapTheory.accesses_raise_reason_def,
+       vyperTypeCallGraphTheory.int_calls_stmt_def,
+       vyperTypeCallGraphTheory.int_calls_assert_reason_def,
+       vyperTypeCallGraphTheory.int_calls_raise_reason_def,
+       MEM_nub, MEM_FLAT, MEM_MAP, MAP_APPEND, FLAT_APPEND] >>
+  POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
+QED
+
 Finalise compile_assert_reason_frag_full_from_raise
 
 Theorem compile_assert_reason_frag_full:
@@ -400,7 +442,7 @@ Theorem compile_assert_reason_frag_full:
       cx RetQ cenv ret_ty ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Assert e (AssertReason se)))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Assert e (AssertReason se)]) (stmt_env cenv lctx ret_ty (Assert e (AssertReason se)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (Assert e (AssertReason se))))
       (eval_stmt cx (Assert e (AssertReason se))) es
 Proof

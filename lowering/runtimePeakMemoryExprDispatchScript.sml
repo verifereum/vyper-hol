@@ -259,6 +259,8 @@ Proof
        simp[FUN_EQ_THM, compile_expr_body_def, expr_type_def] >>
      pop_assum SUBST1_TAC >> irule dalloca_windows_expr_call >> metis_tac[]) >>
   gvs[supported_expr_exists_def] >>
+  all_tac >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _)`] >-
+    (irule dalloca_windows_ifexp >> rpt conj_tac >> first_assum irule >> simp[]) >>
   simp[dalloca_windows_result_state] >>
   all_tac >~ [`compile_expr_body _ _ _ _ _ (Builtin ann bi args) _`] >-
     (Cases_on `names_builtin bi args` >-
@@ -269,10 +271,6 @@ Proof
              SIMP_RULE (srw_ss()) [dalloca_windows_result_state]
                dalloca_windows_modular_names]) >>
      simp[compile_expr_body_builtin_dispatch] >> finish_window_state []) >>
-  all_tac >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _) _`] >-
-    (simp[compile_expr_body_def, expr_type_def, LET_THM, pairTheory.UNCURRY] >>
-     rpt strip_tac >> COND_CASES_TAC >> simp[] >>
-     finish_window_state [cj 3 dalloca_windows_simple_values]) >>
   all_tac >~ [`compile_expr_body _ _ _ _ _ (TopLevelName _ _) _`] >-
     (simp[compile_expr_body_def, expr_type_def, LET_THM, pairTheory.UNCURRY] >>
      rpt strip_tac >> windows_tac [] >> finish_window_state []) >>

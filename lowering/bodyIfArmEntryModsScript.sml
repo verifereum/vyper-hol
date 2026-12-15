@@ -15,7 +15,7 @@ Theorem if_arm_entry_run_mods:
   (!tail. bind (eval_expr cx e) (read_result cx) (es with gas_obs := gs ++ tail) =
        (INL (BoolV b), mid with gas_obs := tail)) /\
   stmt_frag_full_mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
-    (stmts_env cenv lctx ty (if b then yes else no))
+    (bodyPtrDefs$stmts_accesses cenv.ce_modules (if b then yes else no)) (stmts_env cenv lctx ty (if b then yes else no))
     (stmts_env (gas_shadow_env T cenv) lctx ty
        (if b then MAP gas_shadow_stmt yes else MAP gas_shadow_stmt no))
     (eval_stmts cx (if b then yes else no)) (mid with scopes := FEMPTY :: mid.scopes) /\
@@ -63,6 +63,8 @@ Theorem if_arm_entry_run_mods:
         (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
           (jump_to (if b then tl else el) t).vs_alloca_next <= v.vs_alloca_next /\
         ghost_inv_at_mods (DF H) lo d cb cx ee G tn v /\
+        ctor_immutable_kept lo (stmts_accesses cenv.ce_modules (if b then yes else no))
+          cenv cx (jump_to (if b then tl else el) t) tn1 v tn /\
         (!x w. not_fresh_at entry x /\
           lookup_var x (jump_to (if b then tl else el) t) = SOME w ==> lookup_var x v = SOME w) /\
         (!aid ba. FLOOKUP (jump_to (if b then tl else el) t).vs_allocas aid = SOME ba ==> FLOOKUP v.vs_allocas aid = SOME ba) /\
@@ -78,6 +80,9 @@ Theorem if_arm_entry_run_mods:
       (\H res ee gt r.
         (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
         halt_exit H cx ee res r /\
+        (!ir u. r = IntRet ir u ==>
+          ctor_immutable_kept lo (stmts_accesses cenv.ce_modules (if b then yes else no))
+            cenv cx (jump_to (if b then tl else el) t) tn1 u (SND gt)) /\
         (ctx_has_dalloca ctx ==>
           !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s)))
 Proof
@@ -96,11 +101,12 @@ Proof
     (gen_tac >> irule emit_jnz_origin_ptr >> simp[] >>
      qexistsl_tac [`op`, `pre`, `post`] >> simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `stmt_frag_full_mods _ _ _ _ _ _ _ _ _` mp_tac >>
+  qpat_x_assum `stmt_frag_full_mods _ _ _ _ _ _ _ _ _ _` mp_tac >>
   rewrite_tac[stmt_frag_full_mods_def] >>
   disch_then (qspecl_then [`st0`, `entry`, `last`, `sentry`, `slast`,
     `jump_to (if b then tl else el) t`, `G1`, `tn1`, `cenvb`] mp_tac) >>
-  (impl_tac >- suspend "inputs") >> simp[]
+  (impl_tac >- suspend "inputs") >>
+  simp[] >> simp_tac bool_ss [AC CONJ_ASSOC CONJ_COMM]
 QED
 
 Theorem if_entry_headroom:

@@ -40,19 +40,14 @@ Theorem normal_stmt_runtime_mods[local]:
   eval_stmt cx s es = (INL (),es1) /\
   env_consistent env cx es /\ state_well_typed es /\
   accounts_well_typed es.accounts /\ context_well_typed cx /\
-  functions_well_typed cx /\ popped_keys_indexed es.scopes /\
+  functions_well_typed cx /\
   outcomes_accounts_typed es.outcomes /\ IS_SOME es.outcomes ==>
   env_consistent env1 cx es1 /\ state_well_typed es1 /\
-  accounts_well_typed es1.accounts /\ popped_keys_indexed es1.scopes /\
+  accounts_well_typed es1.accounts /\
   outcomes_accounts_typed es1.outcomes /\ IS_SOME es1.outcomes
 Proof
   strip_tac >> drule_all_then strip_assume_tac (cj 1 eval_scc_type_sound_mutual) >>
   fs[] >>
-  `popped_keys_indexed es1.scopes` by
-    (irule (cj 1 eval_stmts_popped_keys_indexed) >>
-     goal_assum (drule_at (Pat `eval_stmt _ _ _ = _`)) >>
-     goal_assum (drule_at (Pat `type_stmt _ _ _ = _`)) >>
-     simp[runtime_consistent_def]) >>
   drule_then assume_tac (cj 1 eval_outcome_suffix_mutual) >>
   `outcomes_accounts_typed es1.outcomes` by
     (rw[outcomes_accounts_typed_def] >>

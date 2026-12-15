@@ -14,8 +14,8 @@ Theorem attribute_struct_post_type_mods[local]:
   expr_type obj = StructT sid ==>
   post_value_type cenv obj = StructT sid
 Proof
-  strip_tac >> Cases_on `?ty fid args drv. obj = Call ty (IntCall fid) args drv`
-  >- (gvs[] >> rename1 `IntCall fid` >> PairCases_on `fid` >>
+  strip_tac >> Cases_on `?ty abstract fid args drv. obj = Call ty (IntCall abstract fid) args drv`
+  >- (gvs[] >> rename1 `IntCall abstract fid` >> PairCases_on `fid` >>
       gvs[expr_sim_inv_mods_def, well_typed_expr_def, post_value_type_def,
           lowered_value_type_def, expr_type_def, is_word_type_def, is_bytestring_type_def] >>
       drule typed_memory_struct_widening >> metis_tac[]) >>
@@ -85,7 +85,5 @@ Proof
   drule_all_then strip_assume_tac attribute_fields_layout_mods >> gvs[] >>
   drule_all_then strip_assume_tac attribute_type_evaluates >>
   drule_then strip_assume_tac struct_value_shape >> gvs[] >>
-  `~popped_at_field raw fld ee` by
-    (irule popped_keys_indexed_not_at_field >> fs[expr_sim_inv_mods_def]) >>
   (metis_tac [select_attr_read, sumTheory.INR_INL_11, sumTheory.INR_neq_INL])
 QED

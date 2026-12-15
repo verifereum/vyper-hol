@@ -61,6 +61,14 @@ Proof
   simp[cfg_analyze_succs, build_succs_def, strip_dalloca_restores_def]
 QED
 
+Theorem fmp_strip_cfg_path:
+  RTC (\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)) lbl next ==>
+  RTC (\a b. MEM b (cfg_succs_of (cfg_analyze (strip_dalloca_restores fn)) a)) lbl next
+Proof
+  strip_tac >> irule RTC_MONOTONE >>
+  goal_assum (drule_at Any) >> simp[fmp_strip_cfg_edge]
+QED
+
 Definition fmp_entry_touch_blocks_def:
   fmp_entry_touch_blocks infos fn =
     FILTER (\bb.

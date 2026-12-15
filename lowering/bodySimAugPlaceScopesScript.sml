@@ -85,7 +85,7 @@ QED
 Theorem aug_place_intcall_scopes:
   (!s0 r0 s1. eval_exprs cx es s0 = (r0,s1) ==>
     s1.scopes = s0.scopes) /\
-  eval_expr cx (Call ty (IntCall id) es kw) s = (r,s') ==>
+  eval_expr cx (Call ty (IntCall abstract id) es kw) s = (r,s') ==>
   s'.scopes = s.scopes
 Proof
   PairCases_on `id` >> strip_tac >>

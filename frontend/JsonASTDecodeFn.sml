@@ -323,11 +323,11 @@ fun mk_JTL_FunctionDef
      func_type,
      ret_ann,
      mk_list(body, json_stmt_ty)])
-fun mk_JTL_VariableDecl (name, ty, ann_ty, is_public, is_immutable, is_transient, is_reentrant, valopt) =
+fun mk_JTL_VariableDecl (name, ty, ann_ty, is_public, is_immutable, is_transient, is_reentrant, valopt, getter_base) =
   list_mk_comb(JTL_VariableDecl_tm,
     [fromMLstring name, ty, ann_ty, mk_bool is_public, mk_bool is_immutable,
      mk_bool is_transient, mk_bool is_reentrant,
-     lift_option json_expr_ty I valopt])
+     lift_option json_expr_ty I valopt, lift_option json_expr_ty I getter_base])
 fun mk_JTL_HashMapDecl (name, kt, vt, is_public, is_transient, is_reentrant) =
   list_mk_comb(JTL_HashMapDecl_tm,
     [fromMLstring name, kt, vt, mk_bool is_public, mk_bool is_transient,
@@ -964,32 +964,30 @@ val json_iter : term decoder = achoose "iter" [
 
 (* ===== Statement Decoder ===== *)
 
+val array_member_name =
+  check_ast_type "Call" $
+    field "func" $ field "type" $
+    check_field "typeclass" "member_function" $ field "name" string
+
+fun array_member_stmt make =
+  andThen
+    (tuple3 (field "func" $ field "value" json_base_target,
+             field "args" (array json_expr),
+             fieldD "keywords" (array raw) []))
+    (fn (target, [arg], []) => succeed (make (target, arg))
+      | _ => fail "array member call requires one positional argument and no keywords")
+
 fun d_json_stmt () : term decoder = achoose "stmt" [
   check_ast_type "Pass" $ succeed JS_Pass_tm,
   check_ast_type "Break" $ succeed JS_Break_tm,
   check_ast_type "Continue" $ succeed JS_Continue_tm,
 
-  (* Expr (including append which shows up as Call inside Expr) *)
   check_ast_type "Expr" $
     field "value" $
-    achoose "expr stmt" [
-      (* append call *)
-      check_ast_type "Call" $
-        check (field "func" $ field "type" $ tuple2 (field "name" string, field "typeclass" string))
-              (fn p => p = ("append", "member_function")) "not append" $
-        JSONDecode.map (fn (tgt, e) => mk_JS_Append(tgt, e)) $
-        tuple2 (field "func" $ field "value" json_base_target,
-                field "args" $ sub 0 json_expr),
-      (* extend call *)
-      check_ast_type "Call" $
-        check (field "func" $ field "type" $ tuple2 (field "name" string, field "typeclass" string))
-              (fn p => p = ("extend", "member_function")) "not extend" $
-        JSONDecode.map (fn (tgt, e) => mk_JS_Extend(tgt, e)) $
-        tuple2 (field "func" $ field "value" json_base_target,
-                field "args" $ sub 0 json_expr),
-      (* other expression statement *)
-      JSONDecode.map mk_JS_Expr json_expr
-    ],
+    andThen (try array_member_name)
+      (fn SOME "append" => array_member_stmt mk_JS_Append
+        | SOME "extend" => array_member_stmt mk_JS_Extend
+        | _ => JSONDecode.map mk_JS_Expr json_expr),
 
   (* Return *)
   check_ast_type "Return" $
@@ -1280,7 +1278,56 @@ fun function_defaults stub =
   if stub then orElse (fieldD "defaults" (array json_expr) [], succeed [])
   else fieldD "defaults" (array json_expr) []
 
-val json_toplevel : term decoder = achoose "toplevel" [
+fun source_fields fields =
+  List.filter (fn (key, _) => not (List.exists (fn field => field = key)
+    ["type", "node_id", "src", "lineno", "col_offset", "end_lineno",
+     "end_col_offset", "folded_value", "variable_reads", "variable_writes",
+     "type_decl_node", "decl_node"])) fields
+
+fun same_written_expr (JSON.OBJECT left, JSON.OBJECT right) =
+    let
+      fun same_fields ([], right) = List.null right
+        | same_fields ((key, value) :: left, right) =
+            let
+              fun has_key (name, _) = name = key
+              val (left_values, left_rest) = List.partition has_key left
+              val (right_values, right_rest) = List.partition has_key right
+            in
+              ListPair.allEq same_written_expr
+                (value :: List.map snd left_values, List.map snd right_values)
+              andalso same_fields (left_rest, right_rest)
+            end
+    in
+      same_fields (source_fields left, source_fields right)
+    end
+  | same_written_expr (JSON.ARRAY left, JSON.ARRAY right) =
+      ListPair.allEq same_written_expr (left, right)
+  | same_written_expr (JSON.NULL, JSON.NULL) = true
+  | same_written_expr (JSON.BOOL x, JSON.BOOL y) = (x = y)
+  | same_written_expr (JSON.INT x, JSON.INT y) = (x = y)
+  | same_written_expr (JSON.FLOAT x, JSON.FLOAT y) = Real.== (x, y)
+  | same_written_expr (JSON.STRING x, JSON.STRING y) = (x = y)
+  | same_written_expr _ = false
+
+val getter_base_field = JSONDecode.map
+  (fn value => JSONUtil.findField value "getter_base") raw
+
+fun decode_getter_base required =
+  if required then
+    check (tuple2 (field "value" raw, field "getter_base" raw))
+      same_written_expr "getter_base differs from the written initializer" $
+    JSONDecode.map SOME (field "getter_base" json_expr)
+  else
+    check getter_base_field (fn NONE => true | SOME _ => false)
+      "getter_base on a declaration other than a public array constant" $
+    succeed NONE
+
+val json_toplevel : term decoder =
+  check raw (fn node =>
+    not (JSONUtil.hasField "getter_base" node) orelse
+    JSONUtil.testField "ast_type" (fn JSON.STRING "VariableDecl" => true | _ => false) node)
+    "getter_base on a declaration other than a public array constant" $
+  achoose "toplevel" [
   (* FunctionDef *)
   check_ast_type "FunctionDef" $
     andThen interface_stub (fn stub =>
@@ -1312,6 +1359,7 @@ val json_toplevel : term decoder = achoose "toplevel" [
   check_ast_type "VariableDecl" $
     check (field "target" $ field "type" $ field "typeclass" string)
           (fn s => s = "hashmap") "not hashmap" $
+    andThen (decode_getter_base false) (fn _ =>
     JSONDecode.map (fn (n, k, (v, p), (t, r)) =>
       mk_JTL_HashMapDecl(n, k, v, p, t, r)) $
     tuple4 (
@@ -1323,28 +1371,35 @@ val json_toplevel : term decoder = achoose "toplevel" [
       ),
       tuple2 (field "is_transient" bool,
         fieldD "is_reentrant" bool false)
-    ),
+    )),
 
   (* VariableDecl (non-hashmap) *)
   check_ast_type "VariableDecl" $
-    JSONDecode.map (fn ((n, t), ann_ty, (p, i), ((tr, r), v)) =>
-      mk_JTL_VariableDecl(n, t, ann_ty, p, i, tr, r, v)) $
-    tuple4 (
-      tuple2 (
-        field "target" $ check_ast_type "Name" $ field "id" string,
-        field "target" $ field "type" json_type
-      ),
+    andThen (tuple4 (
+      tuple2 (field "target" $ check_ast_type "Name" $ field "id" string,
+              field "target" $ field "type" json_type),
       fieldD "annotation" ast_type JTA_None_tm,
-      tuple2 (field "is_public" bool, field "is_immutable" bool),
-      tuple2 (
-        tuple2 (field "is_transient" bool,
-          fieldD "is_reentrant" bool false),
-        andThen (field "is_constant" bool) (fn is_const =>
-          if is_const
-          then JSONDecode.map SOME (field "value" json_expr)
-          else succeed NONE)
-      )
-    ),
+      tuple4 (field "is_public" bool, field "is_immutable" bool,
+              field "is_transient" bool, fieldD "is_reentrant" bool false),
+      field "is_constant" bool
+    )) (fn ((name, ty), ann, (public, immutable, transient, reentrant), constant) =>
+      let
+        val (ty_head, _) = strip_comb ty
+        val (ann_head, _) = strip_comb ann
+        val array =
+          if aconv ann JTA_None_tm then
+            aconv ty_head JT_StaticArray_tm orelse aconv ty_head JT_DynArray_tm
+          else
+            aconv ann_head JTA_StaticArray_tm orelse aconv ann_head JTA_DynArray_tm
+      in
+        JSONDecode.map (fn (value, getter_base) =>
+          mk_JTL_VariableDecl (name, ty, ann, public, immutable, transient,
+                              reentrant, value, getter_base)) $
+        tuple2 (if constant then JSONDecode.map SOME (field "value" json_expr)
+                else succeed NONE,
+                decode_getter_base (constant andalso not immutable andalso
+                                    not transient andalso public andalso array))
+      end),
 
   (* EventDef — detect indexed(type) annotations *)
   let

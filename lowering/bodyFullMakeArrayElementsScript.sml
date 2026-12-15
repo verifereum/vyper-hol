@@ -118,7 +118,9 @@ Theorem make_array_elements_full:
                 inst.inst_opcode = ALLOCA /\ sa.cs_next_id <= inst.inst_id /\
                 FLOOKUP t.vs_allocas inst.inst_id = SOME (b,sz) ==>
                 loweringStateRelDefs$regions_disjoint p n b sz) ==>
-              mem_bytes_at p n t.vs_memory = mem_bytes_at p n s.vs_memory))
+              mem_bytes_at p n t.vs_memory = mem_bytes_at p n s.vs_memory) /\
+          ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) args))
+            cenv cx s tn t tnf)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
@@ -157,6 +159,5 @@ Proof
     (qpat_assum `LIST_REL value_has_type _ vs` (mp_tac o MATCH_MP LIST_REL_LENGTH) >> simp[]) >>
   qexists_tac `vs` >>
   simp[GSYM tuple_in_memory_replicate_elems] >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  first_assum ACCEPT_TAC
+  asm_rewrite_tac[]
 QED

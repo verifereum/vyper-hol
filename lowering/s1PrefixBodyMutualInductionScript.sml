@@ -76,7 +76,7 @@ val outstanding_cases = ``
   (!cx ty bt es.
     (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
       EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-        (vyperTypeCallGraph$int_calls_expr (Builtin ty bt es))) /\
+        (vyperTypeCallGraph$int_calls_expr_when T (Builtin ty bt es))) /\
         (!s'' x t v code_ty addr tail_s tail_vs t'.
          type_check (builtin_args_length_ok bt (LENGTH es)) "Builtin args" s'' =
          (INL x,t) /\ bt <> Len /\
@@ -122,7 +122,7 @@ val outstanding_cases = ``
          (INL x,t) /\ bt = Len ==>
          body_expr_prefix_ok cx (HD es)) ==>
     body_expr_prefix_ok cx (Builtin ty bt es)) /\
-  (!cx v16 src_id_opt fn es v17.
+  (!cx v16 src_id_opt fn es v17 abstract.
     (!ts mut nr args dflts ret ss.
        ~MEM (src_id_opt,fn) cx.stk /\
        get_module_code cx src_id_opt = SOME ts /\
@@ -169,7 +169,7 @@ val outstanding_cases = ``
          (LENGTH es <= LENGTH args /\ LENGTH args - LENGTH es <= LENGTH dflts)
          "IntCall args length" s'5' = (INL x',t'3') ==>
        body_exprs_prefix_ok cx es) ==>
-    body_expr_prefix_ok cx (Call v16 (IntCall (src_id_opt,fn)) es v17)) /\
+    body_expr_prefix_ok cx (Call v16 (IntCall abstract (src_id_opt,fn)) es v17)) /\
   (!cx ty flags es v19.
     body_exprs_full_ok cx es /\
     body_exprs_prefix_ok cx es ==>
@@ -189,19 +189,19 @@ val prefix_ind = evaluate_ind
               (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                 ^source_conditions cx tops /\
                 EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                  (vyperTypeCallGraph$int_calls_stmt s) /\ stmt_loop_calls_ok [(NONE,tops)] s) ==>
+                  (vyperTypeCallGraph$int_calls_stmt_when T s) /\ stmt_loop_calls_ok [(NONE,tops)] s) ==>
               body_stmt_prefix_ok cx s`,
      `\cx ss. LENGTH (remcode cx) <= rank /\
                (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  ^source_conditions cx tops /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_stmts ss) /\ stmts_loop_calls_ok [(NONE,tops)] ss) ==>
+                   (vyperTypeCallGraph$int_calls_stmts_when T ss) /\ stmts_loop_calls_ok [(NONE,tops)] ss) ==>
                body_stmts_prefix_ok cx ss`,
      `\cx it. LENGTH (remcode cx) <= rank /\
                (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  ^source_conditions cx tops /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_iterator it)) ==>
+                   (vyperTypeCallGraph$int_calls_iterator_when T it)) ==>
                body_iterator_prefix_ok cx it`,
      `\cx tyv nm body cur vs.
                (vs = [] \/ ?st. FST (for_index_in_bounds cx cur (PRE (LENGTH vs)) st) = INL T) ==>
@@ -209,43 +209,43 @@ val prefix_ind = evaluate_ind
                (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  ^source_conditions cx tops /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_stmts body) /\ stmts_loop_calls_ok [(NONE,tops)] body) ==>
+                   (vyperTypeCallGraph$int_calls_stmts_when T body) /\ stmts_loop_calls_ok [(NONE,tops)] body) ==>
                body_for_prefix_ok cx tyv nm body vs`,
      `\cx e. LENGTH (remcode cx) <= rank /\
               (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                 ^source_conditions cx tops /\
                 EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                  (vyperTypeCallGraph$int_calls_expr e)) ==>
+                  (vyperTypeCallGraph$int_calls_expr_when T e)) ==>
               body_expr_prefix_ok cx e`,
      `\cx es. LENGTH (remcode cx) <= rank /\
                (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  ^source_conditions cx tops /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_exprs es)) ==>
+                   (vyperTypeCallGraph$int_calls_exprs_when T es)) ==>
                body_exprs_prefix_ok cx es`,
      `\cx t. LENGTH (remcode cx) <= rank /\
               (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                 ^source_conditions cx tops /\
                 EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                  (vyperTypeCallGraph$int_calls_target t)) ==>
+                  (vyperTypeCallGraph$int_calls_target_when T t)) ==>
               body_base_target_prefix_ok cx t`,
      `\cx t. LENGTH (remcode cx) <= rank /\
               (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                 ^source_conditions cx tops /\
                 EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                  (vyperTypeCallGraph$int_calls_target t)) ==>
+                  (vyperTypeCallGraph$int_calls_target_when T t)) ==>
               body_base_target_prefix_ok cx t`,
      `\cx g v. LENGTH (remcode cx) <= rank /\
                 (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                   ^source_conditions cx tops /\
                   EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                    (vyperTypeCallGraph$int_calls_atarget g)) ==>
+                    (vyperTypeCallGraph$int_calls_atarget_when T g)) ==>
                 body_tuple_target_prefix_ok cx g v`,
      `\cx gs vs. LENGTH (remcode cx) <= rank /\
                   (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                     ^source_conditions cx tops /\
                     EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                      (vyperTypeCallGraph$int_calls_atargets gs)) ==>
+                      (vyperTypeCallGraph$int_calls_atargets_when T gs)) ==>
                   body_tuple_targets_prefix_ok cx gs vs`]
   |> CONV_RULE (DEPTH_CONV BETA_CONV)
   |> REWRITE_RULE [GSYM CONJ_ASSOC];
@@ -447,7 +447,7 @@ Resume body_sim_prefix_mutual_ranked[intcall]:
        gen_tac >> disch_tac >>
        qpat_assum `!xs. ALOOKUP cx.sources _ = SOME [(NONE,xs)] ==> _`
          (drule_then strip_assume_tac) >>
-       qpat_x_assum `EVERY _ (int_calls_expr (Call _ (IntCall _) _ _))`
+       qpat_x_assum `EVERY _ (int_calls_expr (Call _ (IntCall _ _) _ _))`
          (strip_assume_tac o SIMP_RULE bool_ss [int_calls_expr_def, EVERY_DEF]) >>
        `cx_tops cx = tops` by fs[cx_tops_def, get_module_code_def, ALOOKUP_def] >>
        asm_rewrite_tac[] >> rpt conj_tac >>
@@ -495,7 +495,7 @@ Theorem body_sim_prefix_mutual_from_cases:
   ((!cx s. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_stmt s) /\
+                   (vyperTypeCallGraph$int_calls_stmt_when T s) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -506,7 +506,7 @@ Theorem body_sim_prefix_mutual_from_cases:
   (!cx ss. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_stmts ss) /\
+                   (vyperTypeCallGraph$int_calls_stmts_when T ss) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -517,7 +517,7 @@ Theorem body_sim_prefix_mutual_from_cases:
   (!cx it. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_iterator it) /\
+                   (vyperTypeCallGraph$int_calls_iterator_when T it) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -527,7 +527,7 @@ Theorem body_sim_prefix_mutual_from_cases:
   (!cx tyv nm body vs. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_stmts body) /\
+                   (vyperTypeCallGraph$int_calls_stmts_when T body) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -538,7 +538,7 @@ Theorem body_sim_prefix_mutual_from_cases:
   (!cx e. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_expr e) /\
+                   (vyperTypeCallGraph$int_calls_expr_when T e) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -548,7 +548,7 @@ Theorem body_sim_prefix_mutual_from_cases:
   (!cx es. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_exprs es) /\
+                   (vyperTypeCallGraph$int_calls_exprs_when T es) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -558,7 +558,7 @@ Theorem body_sim_prefix_mutual_from_cases:
   (!cx t. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_target t) /\
+                   (vyperTypeCallGraph$int_calls_target_when T t) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -568,7 +568,7 @@ Theorem body_sim_prefix_mutual_from_cases:
   (!cx g v. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_atarget g) /\
+                   (vyperTypeCallGraph$int_calls_atarget_when T g) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>
@@ -578,7 +578,7 @@ Theorem body_sim_prefix_mutual_from_cases:
   (!cx gs vs. (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
                  IS_SOME (vyperTypeContract$check_contract F cx.layouts cx.txn.target [(NONE,tops)]) /\
                  EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-                   (vyperTypeCallGraph$int_calls_atargets gs) /\
+                   (vyperTypeCallGraph$int_calls_atargets_when T gs) /\
                  struct_args_unique tops /\
                  (!vis mut nr raw fn args dflts ret ss.
                     MEM (FunctionDecl vis mut nr raw fn args dflts ret ss) tops ==>

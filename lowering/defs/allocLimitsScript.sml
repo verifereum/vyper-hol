@@ -17,15 +17,13 @@
  * pop_subscript_overlap for a subscript of a pop() result
  * (vyperlang/vyper#5350), and target_subscript_overlap for a target
  * subscript whose base passes through a dynamic-array element
- * (vyperlang/vyper#5280); target_in_immutables rejects a pop() of, and
- * (in alloc_limits_stmt) an append() to, an immutable's member, where
- * Python's Venom codegen panics; and aug_assign_overlap (in
+ * (vyperlang/vyper#5280). The aug_assign_overlap check (in
  * alloc_limits_stmt) rejects an augmented assignment whose value can
  * invalidate its target, Python's GHSA-4w26-8p97-f4jp panic.
  *)
 Theory allocLimits
 Ancestors
-  stmtLowering compileEnv vyperAST vyperSubscriptOverlap vfmConstants list pair
+  stmtLowering context compileEnv vyperAST vyperSubscriptOverlap vfmConstants list pair
 
 (* The buffer the lowering allocates for a bytes or string literal, its
    length word and its data rounded up to whole words, is below 2 ** 64
@@ -189,30 +187,6 @@ Definition target_subscript_overlap_def:
         any_written reads idx_as \/ MEM RiskyAcc idx_as
 End
 
-(* Whether the target lies in an immutable: its root is a module variable
-   that mvars (a compile env's ce_module_vars) places at an ImmutableLoc,
-   which compile_get_target_ptr gives LocCode.  A pop() of, or an
-   append() to, such a target is rejected.  A local root is never in one: compile_get_target_ptr's
-   ImmutableLoc case for a NameTarget is unreachable, since every
-   producer of ce_vars (allocate_args, declare_local, the parameter and
-   kwarg registrations) binds a MemLoc or PtrVar.
-   Mirrors Python: expr.py _lower_dynarray_pop and
-   _lower_dynarray_append, whose length load
-   builder.load(darray_ptr, data_loc) raises CompilerPanic ("Cannot load
-   from location: immutables", venom/builder.py) for an array in
-   IMMUTABLES *)
-Definition target_in_immutables_def:
-  target_in_immutables mvars (NameTarget _) = F /\
-  target_in_immutables mvars (TopLevelNameTarget nsid) =
-    (case FLOOKUP mvars nsid of
-       SOME (ImmutableLoc _) => T
-     | _ => F) /\
-  target_in_immutables mvars (SubscriptTarget bt _) =
-    target_in_immutables mvars bt /\
-  target_in_immutables mvars (AttributeTarget bt _) =
-    target_in_immutables mvars bt
-End
-
 (* A storage or transient array variable.  As a subscript base Python reads
    it in place (_lower_array_subscript lowers it to a pointer) and never
    copies it to memory: it is not derived from a dynamic-array element, so
@@ -242,7 +216,11 @@ Definition alloc_limits_expr_def:
   alloc_limits_expr cenv (FlagMember t _ _) = type_alloc_ok cenv t /\
   alloc_limits_expr cenv (IfExp t c x y) =
     (type_alloc_ok cenv t /\ alloc_limits_expr cenv c /\
-     alloc_limits_expr cenv x /\ alloc_limits_expr cenv y) /\
+     alloc_limits_expr cenv x /\ alloc_limits_expr cenv y /\
+     ~(expr_type x <> t /\ ~is_word_type t /\ ~is_bytestring_type t /\
+       same_memory_layout cenv (expr_type x) t) /\
+     ~(expr_type y <> t /\ ~is_word_type t /\ ~is_bytestring_type t /\
+       same_memory_layout cenv (expr_type y) t)) /\
   alloc_limits_expr cenv (Literal t l) =
     (type_alloc_ok cenv t /\ literal_alloc_ok l) /\
   alloc_limits_expr cenv (StructLit t nsid kes) =
@@ -303,8 +281,7 @@ Definition alloc_limits_expr_def:
       | _ => T) /\
      alloc_limits_exprs cenv es) /\
   alloc_limits_expr cenv (Pop t tgt) =
-    (type_alloc_ok cenv t /\ alloc_limits_target cenv tgt /\
-     ~target_in_immutables cenv.ce_module_vars tgt) /\
+    (type_alloc_ok cenv t /\ alloc_limits_target cenv tgt) /\
   alloc_limits_expr cenv (Call t ct es dflt) =
     (type_alloc_ok cenv t /\ ext_call_alloc_ok cenv ct es /\
      alloc_limits_exprs cenv es /\ alloc_limits_opt cenv dflt) /\
@@ -509,8 +486,8 @@ End
    and bounds-checked before e runs, so e could invalidate it.  A constant is
    neither written nor a state variable, so nonconstant_reads loses
    nothing.
-   Mirrors Python: stmt.py lower_AugAssign (GHSA-4w26-8p97-f4jp), lines
-   414-424 at VYPER_PIN 577d25343 *)
+   Mirrors `lower_AugAssign` in the pinned compiler's
+   vyper/codegen_venom/stmt.py *)
 Definition aug_assign_overlap_def:
   aug_assign_overlap cenv tgt e <=>
     let mods = cenv.ce_modules;
@@ -581,7 +558,6 @@ Definition alloc_limits_stmt_def:
      ¬aug_assign_overlap cenv tgt e) ∧
   alloc_limits_stmt cenv (Append tgt e) =
     (alloc_limits_target cenv tgt ∧ alloc_limits_expr cenv e ∧
-     ¬target_in_immutables cenv.ce_module_vars tgt ∧
      (case target_place_type cenv tgt of
         SOME (ValPT (ArrayT t _)) =>
           ¬is_word_type t ⇒ type_memory_bytes cenv t < 2 ** 64

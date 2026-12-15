@@ -268,6 +268,7 @@ QED
 Theorem extend_rhs_recheck_frame:
   ci_mono sa sm /\ ci_mono sm sr /\ local_ptrs_reserved cenv sm /\
   (!x. vv_operand vv = Var x ==> not_fresh_at sm x) /\
+  EVERY (\op. !x. op = Var x ==> not_fresh_at sm x) (vv_refs vv) /\
   typed_copy_state_frame sm 0 0 s t /\ t.vs_memory = s.vs_memory /\
   tf.t_mem = tn.t_mem /\ tf.t_stor = tn.t_stor /\ tf.t_trans = tn.t_trans /\
   (!x. not_fresh_at sm x ==> FLOOKUP J x = FLOOKUP G x /\
@@ -308,11 +309,23 @@ Proof
   `!id b sz. local_region cenv ee.scopes t id b sz <=>
               local_region cenv ee.scopes s id b sz` by
     (irule local_region_lookup_cong >> metis_tac[]) >>
+  `EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv)` by
+    (qpat_assum `EVERY _ (vv_refs vv)` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     simp[EVERY_MEM] >> strip_tac >> Cases >> simp[eval_operand_def] >>
+     strip_tac >> rename1 `lookup_var x t = lookup_var x s` >>
+     qpat_assum `!x. not_fresh_at sm x ==> lookup_var x t = lookup_var x s`
+       (irule o Q.SPEC `x`) >>
+     qpat_assum `!op. MEM op (vv_refs vv) ==> _` (qspec_then `Var x` mp_tac) >>
+     simp[]) >>
   rpt conj_tac
   >- (irule vv_post_alloc_mono_frame >>
       qpat_assum `vv_post H ctx func cenv cx e es sa sm s0 ee raw vv s` (irule_at Any) >>
       simp[venomStateTheory.contract_storage_def,venomStateTheory.contract_transient_def] >>
-      metis_tac[exprOperandVarTheory.compiler_ci_mono_not_fresh])
+      conj_tac >-
+        (rpt strip_tac >>
+         qpat_assum `!id p sz. FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) ==> _`
+           (drule_then SUBST1_TAC) >> asm_rewrite_tac[]) >>
+      rpt strip_tac >> drule_all_then assume_tac compiler_ci_mono_not_fresh >> simp[])
   >- (irule vv_store_bound_frame_mem_src >> qexists_tac `s` >> simp[])
   >- (qpat_x_assum `ptr_vv_ok cx _ raw vv ee G tn s` mp_tac >>
       Cases_on `vv` >>
@@ -396,7 +409,10 @@ Theorem extend_unwrap_and_stage_rhs:
       FLOOKUP Gf p = FLOOKUP Gu p /\ op_taint tf (Var p) = op_taint tu (Var p)) /\
     (!dst_cap m. mem_agree_outside tf.t_mem t.vs_memory m ==>
        val_in_memory (ArrayTV dtv (Dynamic dst_cap))
-         (ArrayV (DynArrayV vs)) (w2n z.vs_fmp) m)
+         (ArrayV (DynArrayV vs)) (w2n z.vs_fmp) m) /\
+    (!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len s.vs_memory) /\
+    (!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then assume_tac body_post_type_allocation_bound_mods >>
@@ -416,7 +432,7 @@ Proof
    sm.cs_next_var <= sb.cs_next_var /\ sm.cs_next_id <= sb.cs_next_id` by
     fs[ci_mono_def] >>
   mp_tac (Q.INST [`ty` |-> `expr_type e`,`tv` |-> `raw`,
-    `rty` |-> `ArrayTV stv (Dynamic cap)`] unwrap_value_origin_ptr) >>
+    `rty` |-> `ArrayTV stv (Dynamic cap)`] unwrap_value_origin_ptr_lo_frame) >>
   impl_tac >-
     (asm_rewrite_tac[] >> rpt conj_tac
      >- (rpt strip_tac >> fs[vv_location_def,vv_operand_def])

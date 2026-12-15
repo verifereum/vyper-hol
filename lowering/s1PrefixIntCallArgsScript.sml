@@ -11,11 +11,11 @@ Ancestors
 
 Theorem intcall_args_prefix:
   !DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx tenv ty ann name
- es dflt es0 mut nr args ret ss rr dflts.
+ es dflt es0 mut nr args ret ss rr dflts abstract.
   body_inv tops ctx cenv cx /\
   shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx tenv es0 /\
-  expr_body_pre cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
+  expr_body_pre cenv cx tenv (Call ann (IntCall abstract (NONE,name)) es dflt) es0 /\
   lookup_callable_function cx.in_deploy name tops =
     SOME (mut,nr,args,dflts,ret,ss) /\
   MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
@@ -38,11 +38,11 @@ Theorem intcall_args_prefix:
   !st0 sa sb shadow_sa shadow_sb s0 G0 tn0 kc out f P Q R.
     (!v. storage_trace_frame (f v)) /\
     (!v. cs_appends (kc v)) /\
-    comp_bind (compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt))
+    comp_bind (compile_expr cenv ty (Call ann (IntCall abstract (NONE,name)) es dflt))
       kc sa = (out, sb) /\
     comp_bind
       (compile_expr (gas_shadow_env T cenv) ty
-         (gas_shadow_expr (Call ann (IntCall (NONE,name)) es dflt)))
+         (gas_shadow_expr (Call ann (IntCall abstract (NONE,name)) es dflt)))
       kc shadow_sa = (out, shadow_sb) /\
     gas_shadow_state sa shadow_sa /\
     gas_shadow_state sb shadow_sb /\
@@ -63,7 +63,7 @@ Theorem intcall_args_prefix:
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==>
             not_fresh_at sa x) /\
     gas_admissible
-      (bind (eval_expr cx (Call ann (IntCall (NONE,name)) es dflt)) f)
+      (bind (eval_expr cx (Call ann (IntCall abstract (NONE,name)) es dflt)) f)
       P es0 /\
     (!e. P (INR e) ==> expr_vv_res_ok (INR e)) /\
     return_buf_frame d cenv sa s0 /\
@@ -80,7 +80,7 @@ Theorem intcall_args_prefix:
        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s) ==>
        R H res ee gt r) /\
     (!vv sm prev penv rtv es1 t G tn.
-       compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa =
+       compile_expr cenv ty (Call ann (IntCall abstract (NONE,name)) es dflt) sa =
          (vv, sm) /\
        kc vv sm = (out, sb) /\
        (!H. valid_horizon cx st0 H es1.storage_trace ==>
@@ -98,7 +98,7 @@ Theorem intcall_args_prefix:
          (bind (intcall_rest cx name mut nr ss prev rtv) f) (es1, t, G, tn)
          Q R) /\
     (!vv sm prev penv rtv es1 t G tn.
-       compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa =
+       compile_expr cenv ty (Call ann (IntCall abstract (NONE,name)) es dflt) sa =
          (vv, sm) /\
        kc vv sm = (out, sb) /\
        (!H. valid_horizon cx st0 H es1.storage_trace ==>
@@ -114,12 +114,12 @@ Theorem intcall_args_prefix:
     cx st0 (bind (intcall_rest cx name mut nr ss prev rtv) f)
     (es1, t, G, tn)) ==>
   gas_prefix_full (DF, lo, gas_explicit_sites ctx shadow_ctx, ctx, func, PG)
-    cx st0 (bind (eval_expr cx (Call ann (IntCall (NONE,name)) es dflt)) f)
+    cx st0 (bind (eval_expr cx (Call ann (IntCall abstract (NONE,name)) es dflt)) f)
     (es0, s0, G0, tn0)
 Proof
   rpt strip_tac >>
   `storage_trace_frame
-     (bind (eval_expr cx (Call ann (IntCall (NONE,name)) es dflt)) f)` by
+     (bind (eval_expr cx (Call ann (IntCall abstract (NONE,name)) es dflt)) f)` by
     (irule storage_trace_frame_bind_all >> simp[evaluate_storage_trace_frame]) >>
   reverse (Cases_on `storage_trace_domain cx st0 es0.storage_trace`)
   >- (irule gas_prefix_full_invalid_trace_domain >> simp[]) >>
@@ -143,7 +143,7 @@ Proof
   qexistsl_tac [`Ga`,`entry`,`tna`] >>
   conj_tac >- (rpt strip_tac >> first_assum MATCH_ACCEPT_TAC) >>
   drule_all intcall_args_supplied_source >>
-  disch_then (qspecl_then [`dflt`,`ann`] SUBST_ALL_TAC) >>
+  disch_then (qspecl_then [`dflt`,`ann`,`abstract`] SUBST_ALL_TAC) >>
   pure_rewrite_tac[bind_assoc] >>
   qpat_x_assum `gas_admissible _ P es0`
     (assume_tac o PURE_REWRITE_RULE [bind_assoc]) >>
@@ -211,7 +211,7 @@ QED
 Resume intcall_args_prefix[run_supplied]:
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)
-      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv)
+      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,[])
         (es,sa,s0,es0,G0,tn0,st2a)
         (TAKE (LENGTH es) pvs,TAKE (LENGTH es) (MAP SND args),sup_ops,
          [],[],[],[],pin,T,T))
@@ -220,20 +220,20 @@ Resume intcall_args_prefix[run_supplied]:
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)) /\
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)` by
-    (conj_tac >> FIRST
-     [(qpat_assum `cenv.ce_modules = _` (fn m =>
+    (conj_tac >>> TACS_TO_LT
+      [(qpat_assum `cenv.ce_modules = _` (fn m =>
            qpat_assum `cx_tops cx = _` (fn t =>
              REWRITE_TAC [gasOutcomeFullTheory.gas_outcome_full_singleton_def,t,GSYM m])) >>
          MATCH_MP_TAC (Q.SPECL [`es`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
            `func`,`shadow_func`,`tops`,`cenv`,`cx`,`tenv`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
-           `st2`,`st2a`,`sh_st2`,`sh_st2a`,`es0`,`entry`,`Ga`,`tna`,
+           `[]`,`st2`,`st2a`,`sh_st2`,`sh_st2a`,`es0`,`entry`,`Ga`,`tna`,
            `TAKE (LENGTH (es:expr list)) pvs`,`TAKE (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `sup_ops`,`[]`,`[]`,`[]`,`[]`,`[]`,`pin`,`T`,`T`,
            `\r:value list + exception. !err. r = INR err ==> expr_vv_res_ok (INR err)`]
            (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`] intcall_args_stage_left_outcome))),
-      MATCH_MP_TAC (Q.SPECL [`es`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
+       MATCH_MP_TAC (Q.SPECL [`es`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
            `func`,`shadow_func`,`tops`,`cenv`,`cx`,`tenv`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
-           `st2`,`st2a`,`sh_st2`,`sh_st2a`,`es0`,`entry`,`Ga`,`tna`,
+           `[]`,`st2`,`st2a`,`sh_st2`,`sh_st2a`,`es0`,`entry`,`Ga`,`tna`,
            `TAKE (LENGTH (es:expr list)) pvs`,`TAKE (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `sup_ops`,`[]`,`[]`,`[]`,`[]`,`[]`,`pin`,`T`,`T`,
            `\r:value list + exception. !err. r = INR err ==> expr_vv_res_ok (INR err)`]
@@ -430,7 +430,7 @@ Resume intcall_args_prefix[defaults_stage_invariants]:
      simp[NoAsms, Abbr `length_skip`] >>
      qpat_assum `LENGTH args - LENGTH es <= LENGTH dflts` mp_tac >>
      qpat_assum `LENGTH compiled_dflts = LENGTH dflts` mp_tac >> decide_tac) >>
-  `well_typed_expr tenv (Call ann (IntCall (NONE,name)) es dflt)` by
+  `well_typed_expr tenv (Call ann (IntCall abstract (NONE,name)) es dflt)` by
     (drule expr_body_pre_static_facts >> strip_tac >> first_assum ACCEPT_TAC) >>
   `IS_SOME (FLOOKUP tenv.fn_sigs (NONE,name))` by
     (qpat_assum `well_typed_expr tenv (Call _ _ _ _)` mp_tac >>
@@ -442,25 +442,32 @@ Resume intcall_args_prefix[defaults_stage_invariants]:
   disch_then (CONJUNCTS_THEN2 assume_tac
     (qx_choosel_then [`env_body`,`ret_tv`,`env_after`]
       (map_every assume_tac o CONJUNCTS))) >>
-  `MAP expr_type ds = DROP (LENGTH es) (MAP SND args)` by
-    (qpat_assum `ds = DROP length_skip compiled_dflts` SUBST1_TAC >>
-     simp_tac bool_ss [listTheory.MAP_DROP] >>
-     qpat_assum `MAP expr_type compiled_dflts = _` SUBST1_TAC >>
-     qpat_assum `MAP expr_type dflts = _`
-       (fn th => pure_rewrite_tac[th,listTheory.MAP_DROP,rich_listTheory.DROP_DROP_T]) >>
-     `LENGTH dflts <= LENGTH args` by
-       (drule_then ACCEPT_TAC vyperTypeBindArgumentsTheory.intcall_defaults_map_param_types_length_le) >>
-     `length_skip + (LENGTH args - LENGTH dflts) = LENGTH es` by
-       (qunabbrev_tac `length_skip` >> decide_tac) >> simp[]) >>
+  `LIST_REL (type_widens_to (get_tenv cx)) (MAP expr_type ds)
+      (DROP (LENGTH es) (MAP SND args))` by
+    (`LENGTH args - LENGTH es <= LENGTH dflts` by decide_tac >>
+     qpat_assum `ds = DROP length_skip compiled_dflts` SUBST1_TAC >>
+     simp_tac bool_ss [Abbr `length_skip`] >>
+     match_mp_tac (Q.INST [`dflts` |-> `dflts`]
+       bodyIntCallSuppliedDefaultsPropsTheory.compiled_defaults_widen) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `get_tenv cxd = get_tenv cx` by
     simp[Abbr `cxd`,vyperTypeEvalProofsTheory.get_tenv_stk_irrelevant] >>
+  `!accs v tv. ctor_immutable_kept lo accs cenv cxd s0 tn0 v tv <=>
+              ctor_immutable_kept lo accs cenv cx s0 tn0 v tv` by
+    (qpat_assum `get_tenv cxd = get_tenv cx` (fn th =>
+       simp[NoAsms, ctor_immutable_kept_def, th])) >>
+  `ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) es))
+        cenv cxd s0 tn0 t tn1` by
+    (qpat_assum `!accs v tv. ctor_immutable_kept lo accs cenv cxd s0 tn0 v tv <=> _`
+       (pure_rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
   `LENGTH (DROP (LENGTH es) pvs) = LENGTH ds /\
    LENGTH (DROP (LENGTH es) (MAP SND args)) = LENGTH ds` by
     (qpat_assum `LENGTH pvs = LENGTH args` mp_tac >>
      qpat_assum `LENGTH ds = LENGTH args - LENGTH es` mp_tac >> simp[NoAsms]) >>
   `LIST_REL (type_widens_to (get_tenv cxd)) (MAP expr_type ds)
       (DROP (LENGTH es) (MAP SND args))` by
-    simp[listTheory.EVERY2_refl, vyperTypeArgFitsTheory.type_widens_to_refl] >>
+    (qpat_assum `get_tenv cxd = get_tenv cx` (PURE_REWRITE_TAC o single) >>
+     first_assum ACCEPT_TAC) >>
   `!j. j < LENGTH ds /\ EL j (DROP (LENGTH es) pvs) ==>
        is_word_type (EL j (DROP (LENGTH es) (MAP SND args)))` by
     (qx_gen_tac `j` >> strip_tac >>
@@ -477,7 +484,8 @@ QED
 Resume intcall_args_prefix[run_defaults]:
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
      (cx_tops cxd) cxd st0 (eval_exprs cxd ds) (ee,t,G1,tn1)
-     (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cxd,envd)
+     (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cxd,envd,
+        FLAT (MAP (expr_accesses cenv.ce_modules) es))
         (ds,sa,s0,es0,G0,tn0,st3)
         (DROP (LENGTH es) pvs,DROP (LENGTH es) (MAP SND args),def_ops,
          sup_ops,xs,TAKE (LENGTH es) (MAP SND args),TAKE (LENGTH es) pvs,pin,T,T))
@@ -486,22 +494,22 @@ Resume intcall_args_prefix[run_defaults]:
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s)) /\
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       cxd st0 (eval_exprs cxd ds) (ee,t,G1,tn1)` by
-    (conj_tac >> FIRST
-     [(qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn m =>
+    (conj_tac >>> TACS_TO_LT
+      [(qpat_assum `cenv.ce_modules = [(NONE,tops)]` (fn m =>
            qpat_assum `cx_tops cxd = cx_tops cx` (fn t =>
              qpat_assum `cx_tops cx = tops` (fn tc =>
                REWRITE_TAC [gasOutcomeFullTheory.gas_outcome_full_singleton_def,t,tc,GSYM m]))) >>
          MATCH_MP_TAC (Q.SPECL [`ds`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
            `func`,`shadow_func`,`tops`,`cenv`,`cxd`,`envd`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
-           `st2a`,`st3`,`sh_st2a`,`sh_st3`,`ee`,`t`,`G1`,`tn1`,
+           `FLAT (MAP (expr_accesses cenv.ce_modules) es)`,`st2a`,`st3`,`sh_st2a`,`sh_st3`,`ee`,`t`,`G1`,`tn1`,
            `DROP (LENGTH (es:expr list)) pvs`,`DROP (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `def_ops`,`sup_ops`,`ws1`,`xs`,`TAKE (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `TAKE (LENGTH (es:expr list)) pvs`,`pin`,`T`,`T`,
            `\r:value list + exception. !err. r = INR err ==> expr_vv_res_ok (INR err)`]
            (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`] intcall_args_stage_left_outcome))),
-      MATCH_MP_TAC (Q.SPECL [`ds`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
+       MATCH_MP_TAC (Q.SPECL [`ds`,`DF`,`lo`,`d`,`ctx`,`shadow_ctx`,`PG`,
            `func`,`shadow_func`,`tops`,`cenv`,`cxd`,`envd`,`st0`,`sa`,`s0`,`es0`,`G0`,`tn0`,
-           `st2a`,`st3`,`sh_st2a`,`sh_st3`,`ee`,`t`,`G1`,`tn1`,
+           `FLAT (MAP (expr_accesses cenv.ce_modules) es)`,`st2a`,`st3`,`sh_st2a`,`sh_st3`,`ee`,`t`,`G1`,`tn1`,
            `DROP (LENGTH (es:expr list)) pvs`,`DROP (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `def_ops`,`sup_ops`,`ws1`,`xs`,`TAKE (LENGTH (es:expr list)) (MAP SND (args:(string # type) list))`,
            `TAKE (LENGTH (es:expr list)) pvs`,`pin`,`T`,`T`,
@@ -553,6 +561,33 @@ Resume intcall_args_prefix[run_defaults]:
 QED
 
 Resume intcall_args_prefix[entry_data]:
+  `int_calls_exprs ds = int_calls_exprs (DROP length_skip dflts)` by
+    (qpat_assum `ds = DROP length_skip compiled_dflts` (pure_rewrite_tac o single) >>
+     qpat_assum `!k. int_calls_exprs (DROP k compiled_dflts) = _`
+       (qspec_then `length_skip` ACCEPT_TAC)) >>
+  `contract_inv [(NONE,tops)] [] ctx cenv cx` by
+    (drule_then ACCEPT_TAC bodySimTheory.body_inv_contract) >>
+  `get_module_code cx NONE = SOME tops` by
+    (drule bodyInvCodePropsTheory.contract_inv_module_codes >>
+     disch_then (qspec_then `NONE` SUBST1_TAC) >> simp[]) >>
+  `ctor_immutable_kept lo
+     (expr_accesses cenv.ce_modules (Call NoneT (IntCall abstract (NONE,name)) es NONE))
+     cenv cx s0 tn0 u tnd` by
+    (irule ctor_immutable_kept_accesses_mono >>
+     qexists_tac `FLAT (MAP (expr_accesses cenv.ce_modules) es) ++
+                   FLAT (MAP (expr_accesses cenv.ce_modules) ds)` >>
+     reverse conj_tac >-
+       (qpat_assum `!accs v tv. ctor_immutable_kept lo accs cenv cxd s0 tn0 v tv <=> _`
+          (fn frame => qpat_assum `ctor_immutable_kept lo _ cenv cxd s0 tn0 u tnd`
+            (ACCEPT_TAC o PURE_REWRITE_RULE [frame]))) >>
+     qpat_assum `cenv.ce_modules = [(NONE,tops)]` (pure_rewrite_tac o single) >>
+     MATCH_MP_TAC (Q.INST [`mods` |-> `[(NONE,tops)]`, `exps` |-> `[]`,
+       `src` |-> `NONE`, `n` |-> `length_skip`, `env` |-> `envd`,
+       `cxd` |-> `cxd`, `ee` |-> `ee`, `ctx` |-> `ctx`, `cenv` |-> `cenv`,
+       `cx` |-> `cx`, `mut` |-> `mut`, `nr` |-> `nr`, `args` |-> `args`,
+       `dflts` |-> `dflts`, `ret` |-> `ret`, `ss` |-> `ss`]
+       intcall_args_accesses_subset) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `ds = omitted_defaults cenv (nsid_to_string (NONE,name)) (LENGTH es)` by
     (qpat_assum `ds = DROP _ compiled_dflts` (once_rewrite_tac o single) >>
      qpat_assum `omitted_defaults _ _ _ = DROP _ compiled_dflts`

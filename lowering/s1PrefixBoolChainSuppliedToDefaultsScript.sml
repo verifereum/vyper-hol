@@ -16,16 +16,16 @@ val _ = temp_overload_on ("return", ``vyperState$return``)
 Theorem bool_chain_supplied_to_defaults:
   body_inv tops ctx cenv cx /\ shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx tenv es0 /\
-  expr_body_pre cenv cx tenv (Call ann (IntCall (NONE,name)) es dflt) es0 /\
+  expr_body_pre cenv cx tenv (Call ann (IntCall abstract (NONE,name)) es dflt) es0 /\
   lookup_callable_function cx.in_deploy name tops = SOME (mut,nr,args,dflts,ret,ss) /\
   MEM (FunctionDecl Internal mut nr rr name args dflts ret ss) tops /\
   LENGTH args - LENGTH dflts <= LENGTH es /\ LENGTH es <= LENGTH args /\
   (~MEM (NONE,name) cx.stk ==> body_exprs_full_ok cx es /\ body_exprs_prefix_ok cx es) /\
   (!v. storage_trace_frame ((f : eval_result -> evaluation_state -> ('b + exception) # evaluation_state) v)) /\
   (!v. cs_appends (kc v)) /\
-  comp_bind (compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt)) kc sa = (out,sb) /\
+  comp_bind (compile_expr cenv ty (Call ann (IntCall abstract (NONE,name)) es dflt)) kc sa = (out,sb) /\
   comp_bind (compile_expr (gas_shadow_env T cenv) ty
-    (gas_shadow_expr (Call ann (IntCall (NONE,name)) es dflt))) kc sha = (out,shb) /\
+    (gas_shadow_expr (Call ann (IntCall abstract (NONE,name)) es dflt))) kc sha = (out,shb) /\
   gas_shadow_state sa sha /\ gas_shadow_context ctx shadow_ctx /\
   ctx_inst_ids_distinct ctx /\ gas_shadow_function func shadow_func /\
   MEM func ctx.ctx_functions /\ MEM shadow_func shadow_ctx.ctx_functions /\
@@ -43,7 +43,7 @@ Theorem bool_chain_supplied_to_defaults:
     ghost_inv_at (DF H) lo d cenv cx es0 G0 tn0 s0) /\
   ~s0.vs_halted /\ s0.vs_current_bb = sa.cs_current_bb /\
   s0.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  gas_admissible (bind (eval_expr cx (Call ann (IntCall (NONE,name)) es dflt)) f) P es0 /\
+  gas_admissible (bind (eval_expr cx (Call ann (IntCall abstract (NONE,name)) es dflt)) f) P es0 /\
   (!err. P (INR err) ==> expr_vv_res_ok (INR err)) /\
   after_args = (\prev vals.
     bind (bind (lift_option_type (bind_arguments (get_tenv cx) args vals)
@@ -67,7 +67,7 @@ Theorem bool_chain_supplied_to_defaults:
     ds = DROP (LENGTH dflts - (LENGTH args - LENGTH es))
       (subst_consts_exprs (module_consts_env tops []) dflts) /\
     ds = omitted_defaults cenv (nsid_to_string (NONE,name)) (LENGTH es) /\
-    compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa = (vv,sm) /\
+    compile_expr cenv ty (Call ann (IntCall abstract (NONE,name)) es dflt) sa = (vv,sm) /\
     kc vv sm = (out,sb) /\
     cenv.ce_func_info (nsid_to_string (NONE,name)) = (rc,rbs,pvs) /\
     cenv.ce_func_param_types (nsid_to_string (NONE,name)) = MAP SND args /\
@@ -86,7 +86,7 @@ Theorem bool_chain_supplied_to_defaults:
       (INL svs,at_defaults with gas_obs := tail)) /\
     gas_path ctx func entry (LENGTH marks) (OK t) /\
     (!H. valid_horizon cx st0 H at_defaults.storage_trace ==>
-      intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv)
+      intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,[])
         (es,sa,s0,es0,G0,tn0,si)
         (TAKE (LENGTH es) pvs,TAKE (LENGTH es) (MAP SND args),sup_ops,[],[],[],[],pin,T,T)
         H (INL svs : value list + exception) at_defaults G tn t) /\
@@ -100,7 +100,7 @@ Theorem bool_chain_supplied_to_defaults:
     (!tail. eval_exprs pushed [] (at_defaults with gas_obs := tail) =
       (INL [],at_defaults with gas_obs := tail)) /\
     bool_chain_default_ready (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,dc,pushed,envd,st0)
-      (sa,s0,es0,G0,tn0,sf,sh_sf,pin,T,T) next P ds
+      (sa,s0,es0,G0,tn0,sf,sh_sf,pin,T,T,FLAT (MAP (expr_accesses cenv.ce_modules) es)) next P ds
       (si,sh_si,DROP (LENGTH es) pvs,DROP (LENGTH es) (MAP SND args),sup_ops,svs,
        TAKE (LENGTH es) (MAP SND args),TAKE (LENGTH es) pvs) (at_defaults,t,G,tn) /\
     (!vals. storage_trace_frame (next vals)) /\
@@ -146,10 +146,10 @@ Theorem bool_chain_supplied_to_defaults:
     gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       pushed st0 (bind (eval_exprs pushed ds) (\dvs. next (svs ++ dvs))) (at_defaults,t,G,tn)) ==>
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
-    cx st0 (bind (eval_expr cx (Call ann (IntCall (NONE,name)) es dflt)) f) (es0,s0,G0,tn0)
+    cx st0 (bind (eval_expr cx (Call ann (IntCall abstract (NONE,name)) es dflt)) f) (es0,s0,G0,tn0)
 Proof
   strip_tac >>
-  `storage_trace_frame (bind (eval_expr cx (Call ann (IntCall (NONE,name)) es dflt)) f)` by
+  `storage_trace_frame (bind (eval_expr cx (Call ann (IntCall abstract (NONE,name)) es dflt)) f)` by
     (irule storage_trace_frame_bind_all >> simp[evaluate_storage_trace_frame]) >>
   reverse (Cases_on `storage_trace_domain cx st0 es0.storage_trace`)
   >- (irule gas_prefix_full_invalid_trace_domain >> simp[]) >>
@@ -174,7 +174,7 @@ Proof
   qexistsl_tac [`Ga`,`entry`,`tna`] >>
   conj_tac >- (rpt strip_tac >> first_assum MATCH_ACCEPT_TAC) >>
   drule_all intcall_args_supplied_source >>
-  disch_then (qspecl_then [`dflt`,`ann`] SUBST_ALL_TAC) >>
+  disch_then (qspecl_then [`dflt`,`ann`,`abstract`] SUBST_ALL_TAC) >>
   pure_rewrite_tac[bind_assoc] >>
   qpat_x_assum `gas_admissible _ P es0`
     (assume_tac o PURE_REWRITE_RULE [bind_assoc]) >>
@@ -219,7 +219,7 @@ Resume bool_chain_supplied_to_defaults[supplied_run]:
        (qspec_then `j` mp_tac) >> simp[]) >>
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       tops cx st0 (eval_exprs cx es) (es0,entry,Ga,tna)
-      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv)
+      (intcall_args_stage_post (DF,lo,d,ctx,func,cenv,cx,tenv,[])
         (es,sa,s0,es0,G0,tn0,st2a)
         (TAKE (LENGTH es) pvs,TAKE (LENGTH es) (MAP SND args),sup_ops,[],[],[],[],pin,T,T))
       (\H res ee gt r. (?err. res = INR err) /\ expr_exit res r /\ halt_exit H cx ee res r /\
@@ -370,7 +370,7 @@ Resume bool_chain_supplied_to_defaults[readiness]:
        simp_tac bool_ss [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
      qpat_assum `body_inv tops ctx dc cxd` (fn th =>
         simp_tac bool_ss [MATCH_MP body_inv_expr_body_pre_iff th])) >>
-  `well_typed_expr tenv (Call ann (IntCall (NONE,name)) es dflt)` by
+  `well_typed_expr tenv (Call ann (IntCall abstract (NONE,name)) es dflt)` by
     drule_then ACCEPT_TAC expr_body_pre_mods_well_typed >>
   `IS_SOME (FLOOKUP tenv.fn_sigs (NONE,name))` by
     (qpat_assum `well_typed_expr tenv (Call _ _ _ _)` mp_tac >>
@@ -390,12 +390,12 @@ Resume bool_chain_supplied_to_defaults[readiness]:
      simp_tac bool_ss [Abbr `next`,storage_trace_frame_def,evaluation_state_accfupds] >>
      rpt gen_tac >> first_assum (irule o REWRITE_RULE [storage_trace_frame_def])) >>
   `bool_chain_default_ready (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,dc,cxd,envd,st0)
-      (sa,s0,es0,G0,tn0,st3,sh_st3,pin,T,T) next P ds
+      (sa,s0,es0,G0,tn0,st3,sh_st3,pin,T,T,FLAT (MAP (expr_accesses cenv.ce_modules) es)) next P ds
       (st2a,sh_st2a,DROP (LENGTH es) pvs,DROP (LENGTH es) (MAP SND args),sup_ops,svs,
        TAKE (LENGTH es) (MAP SND args),TAKE (LENGTH es) pvs) (ee,t,G,tn)` by
     suspend "initial_fields" >>
   qpat_assum `!vv sm rc rbs. _` irule >>
-  qpat_assum `compile_expr cenv ty (Call ann (IntCall (NONE,name)) es dflt) sa = _` (irule_at Any) >>
+  qpat_assum `compile_expr cenv ty (Call ann (IntCall abstract (NONE,name)) es dflt) sa = _` (irule_at Any) >>
   qpat_assum `bool_chain_default_ready _ _ _ _ ds _ _` (irule_at Any) >>
   qexistsl [`tna`,`st2`,`rc'`,`rbs`,`marks`,`entry`,`def_ops`,`Ga`] >>
   suspend "callback_fields"
@@ -406,18 +406,17 @@ Resume bool_chain_supplied_to_defaults[initial_fields]:
   `LENGTH ds = LENGTH args - LENGTH es` by
     (qpat_assum `ds = DROP _ compiled_dflts` SUBST1_TAC >>
      qpat_assum `omitted_defaults cenv _ _ = _` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-  `MAP expr_type ds = DROP (LENGTH es) (MAP SND args)` by
-    (`LENGTH dflts <= LENGTH args` by
-       (qpat_assum `MAP expr_type dflts = _` (mp_tac o Q.AP_TERM `LENGTH : type list -> num`) >>
-        simp[NoAsms] >> decide_tac) >>
-     `length_skip + (LENGTH args - LENGTH dflts) = LENGTH es` by
-       (qpat_assum `Abbrev (length_skip = _)` (mp_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >> decide_tac) >>
-     qpat_assum `ds = DROP _ compiled_dflts` SUBST1_TAC >>
-     simp_tac bool_ss [MAP_DROP,DROP_DROP_T] >>
-     qpat_assum `MAP expr_type compiled_dflts = _` SUBST1_TAC >>
-     qpat_assum `MAP expr_type dflts = _` SUBST1_TAC >>
-     simp_tac bool_ss [MAP_DROP,DROP_DROP_T] >>
-     qpat_assum `length_skip + _ = LENGTH es` (fn th => simp[NoAsms,th])) >>
+  `get_tenv cxd = get_tenv cx` by
+    simp[Abbr `cxd`, vyperTypeEvalProofsTheory.get_tenv_stk_irrelevant] >>
+  `LIST_REL (type_widens_to (get_tenv cxd)) (MAP expr_type ds)
+      (DROP (LENGTH es) (MAP SND args))` by
+    (`LENGTH args - LENGTH es <= LENGTH dflts` by decide_tac >>
+     qpat_assum `ds = DROP length_skip compiled_dflts` SUBST1_TAC >>
+     qpat_assum `get_tenv cxd = get_tenv cx`
+       (fn th => simp_tac bool_ss [Abbr `length_skip`, th]) >>
+     match_mp_tac (Q.INST [`dflts` |-> `dflts`]
+       bodyIntCallSuppliedDefaultsPropsTheory.compiled_defaults_widen) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `type_memory_bytes dc = type_memory_bytes cenv` by
     (irule type_memory_bytes_frame >> simp[NoAsms,Abbr `dc`,exprLoweringTheory.cenv_without_defaults_def]) >>
   simp_tac bool_ss [bool_chain_default_ready_def] >>
@@ -427,7 +426,6 @@ Resume bool_chain_supplied_to_defaults[initial_fields]:
       first_assum (ACCEPT_TAC o SYM))
   >- (simp_tac bool_ss [LENGTH_DROP,LENGTH_MAP] >> first_assum (ACCEPT_TAC o SYM))
   >- (qpat_assum `type_memory_bytes dc = _` SUBST1_TAC >> irule EVERY_DROP >> first_assum ACCEPT_TAC)
-  >- (qpat_assum `MAP expr_type ds = _` SUBST1_TAC >> simp[NoAsms,EVERY2_refl,type_widens_to_refl])
   >- (qx_gen_tac `j` >> strip_tac >> qpat_assum `EL j (DROP (LENGTH es) pvs)` mp_tac >>
       `j + LENGTH es < LENGTH args` by decide_tac >>
       qpat_assum `!i. i < LENGTH args /\ EL i pvs ==> _` (qspec_then `j + LENGTH es` mp_tac) >>
@@ -471,7 +469,7 @@ Resume bool_chain_supplied_to_defaults[rebase_post]:
     (qpat_assum `!path ty. type_path_offset dc ty path = _` (fn off =>
       qpat_assum `!sc s n b k. local_region dc sc s n b k = _` (fn loc =>
         simp_tac bool_ss [off,loc,wb_frame_def,locals_kept_def,
-          popped_kept_def,dynarray_len_at_def])) >>
+          dynarray_len_at_def])) >>
      simp[NoAsms,Abbr `dc`,exprLoweringTheory.cenv_without_defaults_def]) >>
   `!G tn. ghost_kept_at lo dc es0 sa G0 tn0 s0 G tn = ghost_kept_at lo cenv es0 sa G0 tn0 s0 G tn` by
     (qpat_assum `!sc s n b k. local_region dc sc s n b k = _` (fn th =>
@@ -482,7 +480,7 @@ Resume bool_chain_supplied_to_defaults[rebase_post]:
        qpat_assum `valid_horizon cxd st0 H _` (ACCEPT_TAC o REWRITE_RULE [th]))) >>
   qpat_assum `!H. valid_horizon cx st0 H ee.storage_trace ==> intcall_args_stage_post _ _ _ H _ _ _ _ _`
     (qspec_then `H` (drule_then mp_tac)) >>
-  simp_tac bool_ss [intcall_args_stage_post_def,APPEND,APPEND_NIL,LENGTH,sumTheory.INL_11,UNWIND_THM2] >>
+  simp_tac bool_ss [intcall_args_stage_post_def,APPEND,APPEND_NIL,LENGTH,MAP,FLAT,sumTheory.INL_11,UNWIND_THM2] >>
   strip_tac >>
   qpat_assum `!H. valid_horizon cxd st0 H _ ==> stmt_state_rel _ _ _ _ _ _ _ /\ _`
     (drule_then strip_assume_tac) >>
@@ -499,6 +497,12 @@ Resume bool_chain_supplied_to_defaults[rebase_post]:
                         bodyIntCallDefaultViewTheory.expr_sim_inv_mods_defaults_view)) >>
      qpat_assum `cenv with ce_module := NONE = cenv` (fn repin =>
        simp[NoAsms,repin,Abbr `dc`,Abbr `cxd`,Abbr `envd`])) >>
+  `ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) es))
+      dc cxd s0 tn0 t tn` by
+    (qpat_assum `ctor_immutable_kept lo _ cenv cx s0 tn0 t tn` mp_tac >>
+     simp[NoAsms,ctor_immutable_kept_def,Abbr `dc`,
+          exprLoweringTheory.cenv_without_defaults_def] >>
+     qpat_assum `get_tenv cxd = get_tenv cx` (fn th => REWRITE_TAC [th])) >>
   `return_buf_frame d dc st2a t` by
     (`return_buf_frame d dc st2a t = return_buf_frame d (cenv with ce_module := NONE) st2a t` by
        (Cases_on `d` >> simp[NoAsms,Abbr `dc`,return_buf_frame_def,
@@ -518,10 +522,13 @@ Resume bool_chain_supplied_to_defaults[rebase_post]:
              bodyInvSplitTheory.imm_section_dead_mods_def,exprLoweringTheory.cenv_without_defaults_def] >>
         rename1 `SOME p` >> PairCases_on `p` >> simp[NoAsms,return_buf_ptr_def]) >>
      pop_assum SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-  (rpt conj_tac >> FIRST [REFL_TAC, first_assum ACCEPT_TAC, all_tac] >>
-   qpat_assum `eval_operands sup_ops t = SOME _` (irule_at Any) >>
-   rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, all_tac] >>
-   qpat_assum `LENGTH svs = LENGTH es` (fn th => asm_simp_tac bool_ss [GSYM th]))
+  (rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)
+   >~ [`venomState$eval_operands sup_ops t = SOME _`]
+   >- (qmatch_asmsub_rename_tac `venomState$eval_operands sup_ops t = SOME packed_words` >>
+       qexists_tac `packed_words` >>
+       rpt conj_tac >> ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO) >>
+       qpat_assum `LENGTH svs = LENGTH es` (fn th => asm_simp_tac bool_ss [GSYM th])) >>
+   simp[APPEND_NIL, listTheory.MAP, listTheory.FLAT])
 QED
 
 Resume bool_chain_supplied_to_defaults[callback_fields]:

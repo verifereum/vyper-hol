@@ -16,6 +16,23 @@ Ancestors
   bodyCopyReadPhysicalTypeMods[qualified] bodyCreateOperandReplay[qualified]
   gasOutcomeFullBindMods[qualified] gasExemptCertMods[qualified]
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
+  vyperSubscriptOverlap vyperTypeCallGraph vyperReadOnlyEval list pred_set
+  valueCopy[qualified] taintAgree[qualified] bodyPtrDefs[qualified]
+  bodyFullOfVV[qualified] exprOperandRefs[qualified]
+  exprSimCapturedIndexRefs[qualified] exprSimVVFrame[qualified]
+
+Triviality convert_kept:
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
+  ctor_immutable_kept lo [] cenv cx t tn u tf ==>
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules (TypeBuiltin ann Convert ann [e]))
+    cenv cx s0 tn0 u tf
+Proof
+  strip_tac >> irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >>
+  qexists_tac `expr_accesses cenv.ce_modules e` >> reverse conj_tac
+  >- (irule (REWRITE_RULE [APPEND_NIL] (Q.INST [`as2` |-> `[]`] bodyPtrDefsTheory.ctor_immutable_kept_append)) >>
+      qexistsl_tac [`t`,`tn`] >> simp[]) >>
+  simp[NoAsms,expr_accesses_def,accesses_expr_def,int_calls_expr_def,reached_functions_def]
+QED
 
 Theorem convert_memory_vv_post[local]:
   expr_post H ctx func cenv cx (TypeBuiltin typ Convert typ [e])
@@ -269,6 +286,33 @@ Proof
   qexistsl_tac [`b`,`sz`] >> simp[] >> decide_tac
 QED
 
+(* The cast extends the unwrap's state only with fresh variables. *)
+Theorem cast_preserves_memory_refs[local]:
+  compile_expr cenv ty e sa = (vv,raw_sm) /\ local_ptrs_reserved cenv sa /\
+  unwrap_value cenv vv raw_sm = (op,sm) /\
+  state_frame u = state_frame (t with vs_inst_idx := u.vs_inst_idx) /\
+  (!z. not_fresh_at sm z ==> lookup_var z u = lookup_var z t) /\
+  EVERY (\r. IS_SOME (eval_operand r t)) (memory_refs vv) ==>
+  EVERY (\r. IS_SOME (eval_operand r u)) (memory_refs vv)
+Proof
+  strip_tac >>
+  drule_all exprOperandRefsTheory.compiler_compile_refs_not_fresh >> strip_tac >>
+  `raw_sm.cs_next_var <= sm.cs_next_var` by
+    (mp_tac (Q.SPECL [`cenv`,`vv`,`raw_sm`] ci_mono_unwrap_value) >>
+     simp[ci_mono_def]) >>
+  `!z. MEM (Var z) (memory_refs vv) ==> not_fresh_at sm z` by
+    (simp[contextTheory.memory_refs_def] >> IF_CASES_TAC >> simp[] >>
+     fs[listTheory.EVERY_MEM] >> metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]) >>
+  `u.vs_labels = t.vs_labels` by
+    (qpat_assum `state_frame u = _`
+       (mp_tac o AP_TERM ``\s:venom_state. s.vs_labels``) >>
+     simp[stateFrameTheory.state_frame_def, NoAsms]) >>
+  `EVERY (\r. eval_operand r u = eval_operand r t) (memory_refs vv)` by
+    (irule exprSimCapturedIndexRefsTheory.refs_eval_operand_frame >> simp[] >>
+     qexists_tac `sm` >> metis_tac[]) >>
+  fs[listTheory.EVERY_MEM] >> metis_tac[]
+QED
+
 Theorem convert_bytes_vv_sim_full:
   (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\
@@ -292,47 +336,60 @@ Proof
      rename1 `BytesT bd` >> Cases_on `bd` >>
      gvs[is_bytestring_type_def, is_word_type_def]) >>
   simp[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>
+  Cases_on `compile_expr cenv (expr_type e) e sa` >> rename1 `_ = (src_vv,raw_sm)` >>
+  Cases_on `unwrap_value cenv src_vv raw_sm` >> rename1 `_ = (x,sm)` >>
   qpat_x_assum `compile_expr cenv ty (TypeBuiltin _ _ _ _) sa = _` mp_tac >>
-  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
-  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
-       compile_type_builtin_dispatch_body_def, exprCallBoundsTheory.expr_child_callback_def] >>
-  Cases_on `lower_value compile_expr cenv (expr_type e) e sa` >>
-  rename1 `lower_value compile_expr cenv (expr_type e) e sa = (x,sm)` >>
-  simp[exprBopLoweringTheory.lower_value_child_call, SF ETA_ss, expr_type_def] >>
-  strip_tac >>
-  `?out. vv = LocatedValue ann (mk_ptr out LocMemory) /\
+  simp[Once compile_convert_bytestring_shape] >> strip_tac >>
+  `?out. vv = LocatedValue ann
+      (if type_memory_bytes cenv (lowered_value_type cenv e) < type_memory_bytes cenv ann
+       then mk_ptr out LocMemory else (mk_ptr out LocMemory) with ptr_refs := memory_refs src_vv) /\
     (if type_memory_bytes cenv (lowered_value_type cenv e) < type_memory_bytes cenv ann
      then compile_bytestring_widen_copy (type_memory_bytes cenv ann) x
        (type_memory_bytes cenv (lowered_value_type cenv e)) sm
      else compile_type_convert x (mk_convert_op (expr_type e) ann) sm) = (out,sb)` by
-    (Cases_on `type_memory_bytes cenv (lowered_value_type cenv e) < type_memory_bytes cenv ann` >>
-     gvs[oneline as_ptr_val_def, AllCaseEqs()] >>
-     metis_tac[pairTheory.PAIR]) >> gvs[] >>
-  `?shadow_sm. lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
-      (gas_shadow_expr e) shadow_sa = (x,shadow_sm) /\
-      gas_shadow_state sm shadow_sm` by
-    (`gas_shadow_compiles (lower_value compile_expr cenv (expr_type e) e)
-       (lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
-         (gas_shadow_expr e))` by
-       irule gasShadowCompileStmtHelpersTheory.gas_shadow_stmt_lower_value_env >>
+    (Cases_on `type_memory_bytes cenv (lowered_value_type cenv e) < type_memory_bytes cenv ann`
+     >- (Cases_on `compile_bytestring_widen_copy (type_memory_bytes cenv ann) x
+             (type_memory_bytes cenv (lowered_value_type cenv e)) sm` >>
+         gvs[as_ptr_val_def]) >>
+     Cases_on `compile_type_convert x (mk_convert_op (expr_type e) ann) sm` >> gvs[]) >>
+  `?sh_raw. compile_expr (gas_shadow_env T cenv) (expr_type e)
+      (gas_shadow_expr e) shadow_sa = (src_vv,sh_raw) /\
+      gas_shadow_state raw_sm sh_raw` by
+    (`gas_shadow_compiles (compile_expr cenv (expr_type e) e)
+       (compile_expr (gas_shadow_env T cenv) (expr_type e) (gas_shadow_expr e))` by
+       irule gasShadowCompileStmtHelpersTheory.gas_shadow_stmt_compile_expr_env >>
      pop_assum (qspecl_then [`sa`,`shadow_sa`] mp_tac o
                 REWRITE_RULE [gas_shadow_compiles_def]) >>
-     Cases_on `lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
+     Cases_on `compile_expr (gas_shadow_env T cenv) (expr_type e)
        (gas_shadow_expr e) shadow_sa` >> simp[]) >>
+  `?shadow_sm. unwrap_value cenv src_vv sh_raw = (x,shadow_sm) /\
+      gas_shadow_state sm shadow_sm` by
+    (mp_tac (Q.INST [`vv` |-> `src_vv`]
+       gasShadowCompileConvertTheory.gas_shadow_compiles_unwrap_value) >>
+     simp[gas_shadow_compiles_def] >>
+     disch_then (qspecl_then [`raw_sm`,`sh_raw`] mp_tac) >>
+     Cases_on `unwrap_value cenv src_vv sh_raw` >> simp[]) >>
+  `lower_value compile_expr cenv (expr_type e) e sa = (x,sm) /\
+   lower_value compile_expr (gas_shadow_env T cenv) (expr_type e)
+      (gas_shadow_expr e) shadow_sa = (x,shadow_sm)` by
+    simp[lower_value_def, comp_bind_def] >>
   `cs_extends sa sm /\ cs_extends shadow_sa shadow_sm` by
     metis_tac[compile_expr_grows] >>
-  qpat_x_assum `compile_expr _ _ (gas_shadow_expr _) _ = _` mp_tac >>
-  simp[gasShadowTheory.gas_shadow_expr_def] >>
-  simp[Once (CONJUNCT1 compile_expr_raw_def), compile_expr_body_def] >>
-  simp[Once (CONJUNCT2 (CONJUNCT2 compile_expr_raw_def)),
-       compile_type_builtin_dispatch_body_def, exprCallBoundsTheory.expr_child_callback_def] >>
-  simp[exprBopLoweringTheory.lower_value_child_call, SF ETA_ss, expr_type_def] >>
+  qpat_x_assum `compile_expr _ _ (gas_shadow_expr (TypeBuiltin _ Convert _ [_])) _ = _`
+    mp_tac >>
+  simp[gasShadowTheory.gas_shadow_expr_def, Once compile_convert_bytestring_shape] >>
   strip_tac >>
   `cs_extends sm sb /\ cs_extends shadow_sm shadow_sb` by
-    (Cases_on `type_memory_bytes cenv (lowered_value_type cenv e) < type_memory_bytes cenv ann` >>
-     gs[oneline as_ptr_val_def, AllCaseEqs()] >>
-     metis_tac[cj 1 externalEntryShapeTheory.compile_type_convert_labels,
-       cj 1 externalEntryShapeTheory.compile_bytestring_widen_copy_labels, pairTheory.SND]) >>
+    (Cases_on `type_memory_bytes cenv (lowered_value_type cenv e) < type_memory_bytes cenv ann`
+     >- (Cases_on `compile_bytestring_widen_copy (type_memory_bytes cenv ann) x
+             (type_memory_bytes cenv (lowered_value_type cenv e)) shadow_sm` >>
+         gvs[as_ptr_val_def] >>
+         metis_tac[cj 1 externalEntryShapeTheory.compile_bytestring_widen_copy_labels,
+                   pairTheory.SND]) >>
+     Cases_on `compile_type_convert x (mk_convert_op (expr_type e) ann) shadow_sm` >>
+     gvs[] >>
+     metis_tac[cj 1 externalEntryShapeTheory.compile_type_convert_labels, pairTheory.SND]) >>
+  qpat_x_assum `vv = LocatedValue ann _` SUBST_ALL_TAC >>
   `fn_has_code sa sm func /\ fn_has_code shadow_sa shadow_sm shadow_func` by
     metis_tac[fragExecTheory.fn_has_code_split] >>
   `post_value_type cenv e = expr_type e` by simp[] >>
@@ -356,11 +413,12 @@ Proof
   `gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es` by
     (qpat_assum `expr_body_pre_mods _ _ _ _ e _`
        (ACCEPT_TAC o MATCH_MP bodyCreateOperandReplayTheory.expr_body_pre_mods_gas_admissible)) >>
-  mp_tac (Q.INST [`ty` |-> `expr_type e`] (SPEC_ALL expr_sim_full_of_vv_post_buffer_exit)) >>
+  mp_tac (Q.INST [`ty` |-> `expr_type e`]
+    (SPEC_ALL bodyFullOfVVTheory.expr_sim_full_of_vv_with_refs_and_owner)) >>
   (impl_tac >- (simp[] >> rpt strip_tac >>
     qpat_assum `!gs tv ee v. _` (qspecl_then [`gs`,`tv`,`ee`,`v`] mp_tac) >> simp[])) >>
   disch_then (qspecl_then
-    [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`x`,`s0`,`G0`,`tn0`] mp_tac) >>
+    [`st0`,`sa`,`sm`,`shadow_sa`,`shadow_sm`,`x`,`s0`,`G0`,`tn0`,`src_vv`,`raw_sm`] mp_tac) >>
   (impl_tac >- (simp[] >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
   qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ _ childQ childR` >>
@@ -535,6 +593,19 @@ QED
 Resume convert_bytes_vv_sim_full[cast_success]:
   markerLib.RESUME_TAC >> (
   qpat_x_assum `L <= n ==> _` drule >> strip_tac >>
+  `EVERY (\r. IS_SOME (eval_operand r t')) (memory_refs src_vv)` by
+    (qpat_assum `compile_expr cenv _ e sa = _` (mp_then Any mp_tac cast_preserves_memory_refs) >>
+     disch_then (qspecl_then [`t'`,`t`,`sm`,`Var src`] mp_tac) >>
+     (impl_tac >-
+        (conj_tac >- first_assum ACCEPT_TAC >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         conj_tac >-
+           (gen_tac >> strip_tac >>
+            qpat_assum `!p. not_fresh_at sm p ==> _ /\ _`
+              (qspec_then `z` mp_tac) >> simp[]) >>
+         first_assum ACCEPT_TAC)) >>
+     disch_then ACCEPT_TAC) >>
   `?vout. convert_result cx (expr_type e) ann v = INL vout` by
     (qpat_assum `(expr_type e = _ \/ _) /\ _` mp_tac >>
      rpt strip_tac >> simp
@@ -581,8 +652,28 @@ Resume convert_bytes_vv_sim_full[cast_success]:
          (strip_assume_tac o REWRITE_RULE [loweringPostsTheory.vv_post_def]) >>
        first_assum (ACCEPT_TAC o MATCH_MP
          bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
-    gvs[lowered_value_type_def, expr_type_def, contextTheory.vv_location_def,
-        contextTheory.vv_operand_def, contextTheory.mk_ptr_def]) >> simp[])
+    `t'.vs_memory = t.vs_memory` by
+      (`t' = (t with vs_inst_idx := t'.vs_inst_idx) with vs_vars := t'.vs_vars` by
+         metis_tac[stateFrameTheory.state_frame_eq_reconstruct] >>
+       pop_assum (mp_tac o AP_TERM ``\s:venom_state. s.vs_memory``) >> simp[NoAsms]) >>
+    `ctor_immutable_kept lo [] cenv cx t tn1 t' th` by
+      (qpat_assum `t'.vs_memory = t.vs_memory` (fn mem =>
+         qpat_assum `th.t_mem = tn1.t_mem` (fn taint =>
+           simp[NoAsms,bodyPtrDefsTheory.ctor_immutable_kept_def,mem,taint]))) >>
+    `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (TypeBuiltin ann Convert ann [e]))
+       cenv cx s0 tn0 t' th` by
+      (MATCH_MP_TAC (Q.INST [`t` |-> `t`,`tn` |-> `tn1`] convert_kept) >>
+       rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    `vv_post H' ctx func cenv cx (TypeBuiltin ann Convert ann [e]) es sa sb s0 mid
+       (Value vout) (LocatedValue ann
+          ((mk_ptr (Var src) LocMemory) with ptr_refs := memory_refs src_vv)) t'` by
+      (irule exprSimVVFrameTheory.vv_post_mk_ptr_refs >> simp[]) >>
+    conj_tac >- first_assum ACCEPT_TAC >>
+    qpat_x_assum `vv_store_bound _ _ _ _ _ (LocatedValue _ (mk_ptr _ _)) _` mp_tac >>
+    qpat_x_assum `ptr_vv_ok _ _ _ (LocatedValue _ (mk_ptr _ _)) _ _ _ _` mp_tac >>
+    simp[lowered_value_type_def, expr_type_def, contextTheory.vv_location_def,
+         contextTheory.vv_operand_def, contextTheory.mk_ptr_def,
+         exprSimMemDefsTheory.vv_store_bound_def, bodyPtrDefsTheory.ptr_vv_ok_def]) >> simp[])
 QED
 
 Resume convert_bytes_vv_sim_full[widen]:
@@ -607,6 +698,8 @@ Resume convert_bytes_vv_sim_full[widen]:
       (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
      simp[bodyPtrDefsTheory.ghost_inv_at_def, NoAsms] >>
      (impl_tac >- simp[]) >> rpt strip_tac >> simp[]) >>
+  `type_memory_size tv < dimword(:256)` by
+    (simp[wordsTheory.dimword_def] >> decide_tac) >>
   `type_memory_size tout < dimword(:256)` by
     (simp[wordsTheory.dimword_def] >> decide_tac) >>
   `0 < type_memory_size tv /\ type_memory_size tv <= type_memory_size tout` by decide_tac >>
@@ -725,6 +818,40 @@ Resume convert_bytes_vv_sim_full[widen]:
      qpat_assum `q = (mcopy _ _ _ z) with vs_inst_idx := _` SUBST1_TAC >>
      simp[lowered_value_type_def, expr_type_def,
           bodyPtrIfExpAllocSourceTheory.ptr_buf_ok_inst_idx, NoAsms]) >>
+  `lo <= w2n dw` by metis_tac[ptrDisciplineTheory.allocas_from_def] >>
+  `z.vs_memory = t.vs_memory` by
+    (qpat_assum `z with <|vs_vars := _;vs_allocas := _;vs_alloca_next := _;vs_inst_idx := _|> = t`
+       (mp_tac o AP_TERM ``\s:venom_state. s.vs_memory``) >> simp[NoAsms]) >>
+  `tnf.t_mem = (tna.t_mem DIFF {i | w2n dw <= i /\ i < w2n dw + type_memory_size tv}) UNION
+      {w2n dw+j | j < type_memory_size tv /\ w2n a+j IN tna.t_mem}` by
+    (qpat_assum `tnf = step_taint _ z _ tna` (fn eq => rewrite_tac[eq]) >>
+     mp_tac (Q.SPECL [`mk_inst sc.cs_next_id MCOPY
+           [Var dst;Var src;Lit (n2w (type_memory_size tv))] []`,
+       `Var dst`,`Var src`,`Lit (n2w (type_memory_size tv))`,
+       `z`,`dw`,`a`,`n2w (type_memory_size tv)`,`tna`]
+       (Q.GENL [`inst`,`dop`,`rop`,`lop`,`s`,`d`,`r`,`z`,`tn`]
+         taintAgreeTheory.step_taint_mcopy)) >>
+     simp[venomInstTheory.mk_inst_def,venomStateTheory.eval_operand_def,wordsTheory.w2n_n2w]) >>
+  `ctor_immutable_kept lo [] cenv cx t tn1 q tnf` by
+    (simp[NoAsms,bodyPtrDefsTheory.ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >> conj_tac
+     >- (qpat_assum `q = (mcopy _ _ _ z) with vs_inst_idx := _` (fn eq =>
+           qpat_assum `z.vs_memory = t.vs_memory` (fn mem =>
+             simp[NoAsms,eq,SYM mem])) >>
+         irule valueCopyTheory.mem_bytes_at_mcopy_disjoint >> decide_tac) >>
+     gen_tac >> strip_tac >>
+     qpat_assum `tnf.t_mem = _` (fn eq => qpat_assum `i IN tnf.t_mem`
+       (mp_tac o REWRITE_RULE [eq])) >>
+     qpat_assum `!i. i IN tna.t_mem <=> _` (qspec_then `i` mp_tac) >>
+     qpat_assum `lo <= w2n dw` mp_tac >>
+     qpat_assum `lo <= t.vs_alloca_next` mp_tac >>
+     qpat_assum `off + type_memory_size itv <= lo` mp_tac >>
+     qpat_assum `i < off + type_memory_size itv` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[IN_DIFF,IN_UNION,GSPECIFICATION] >> decide_tac) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (TypeBuiltin ann Convert ann [e]))
+     cenv cx s0 tn0 q tnf` by
+    (MATCH_MP_TAC (Q.INST [`t` |-> `t`,`tn` |-> `tn1`] convert_kept) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `mid with gas_obs := [] = mid` by
     (qpat_assum `mid.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >>
   pop_assum SUBST1_TAC >>

@@ -203,7 +203,7 @@ Proof
     (w + n2w off) s` >>
   conj_tac >- asm_rewrite_tac[] >>
   conj_tac
-  >- (irule vv_post_update_var >> simp[] >> qexists_tac `sm` >> simp[] >>
+  >- (irule exprSimVVFrameTheory.vv_post_fresh_var_update >> simp[] >> qexists_tac `sm` >> simp[] >>
       conj_tac
       >- metis_tac[CONJUNCT1 compiler_compile_var] >>
       simp[not_fresh_at_def, toString_11]) >>
@@ -1014,6 +1014,7 @@ Theorem buffer_loop_memory_vv_post:
   storage_well_formed_on cx es' (FST H) /\
   p.ptr_location = LocMemory /\
   eval_operand p.ptr_operand r = SOME (n2w b) /\
+  EVERY (\op. IS_SOME (eval_operand op r)) p.ptr_refs /\
   ci_mono sa sm /\ ci_mono sm sb /\ sa.cs_next_id < sm.cs_next_id /\
   b + sz < dimword (:256) /\
   (!name lb len. local_region ce es'.scopes r name lb len ==>
@@ -1044,7 +1045,7 @@ Proof
   `b < dimword (:256)` by decide_tac >>
   `locals_kept ce es es' s0 r` by
     (qpat_x_assum `locals_kept ce es es' t r` mp_tac >>
-     rewrite_tac[locals_kept_def, popped_kept_def] >>
+     rewrite_tac[locals_kept_def] >>
      qpat_assum `!name a n. local_region _ _ t _ _ _ <=> _`
        (fn th => rewrite_tac[th]) >>
      qpat_assum `t.vs_memory = _` (fn th => rewrite_tac[th])) >>
@@ -1622,7 +1623,7 @@ Proof
 QED
 
 Theorem aggregate_intcall_result_location:
-  compile_call cfn ce rt ty (IntCall fid) args drv sa = (vv,sb) ==>
+  compile_call cfn ce rt ty (IntCall abstract fid) args drv sa = (vv,sb) ==>
   !t p. vv = LocatedValue t p ==> p.ptr_location = LocMemory
 Proof
   simp[exprLoweringTheory.compile_call_def, LET_THM] >>
@@ -1638,7 +1639,7 @@ Theorem aggregate_unequal_post_result_location:
   !t p. vv = LocatedValue t p ==> p.ptr_location = LocMemory
 Proof
   strip_tac >>
-  `?et fid args drv. e = Call et (IntCall fid) args drv` by
+  `?et fid args drv abstract. e = Call et (IntCall abstract fid) args drv` by
     metis_tac[post_value_type_not_int_call] >>
   qpat_x_assum `e = _` SUBST_ALL_TAC >>
   qpat_x_assum `compile_expr _ _ _ _ = _` mp_tac >>

@@ -171,7 +171,7 @@ Proof
        vyperStateTheory.lookup_scopes_def, finite_mapTheory.FLOOKUP_UPDATE,
        vyperStateTheory.read_result_def, vyperStateTheory.read_place_def,
        vyperStateTheory.get_scopes_def, vyperStateTheory.lift_option_type_def,
-       vyperStateTheory.lift_sum_def, vyperStateTheory.read_memory_path_def,
+       vyperStateTheory.lift_sum_def,
        vyperStateTheory.evaluate_subscripts_def]
 QED
 
@@ -206,7 +206,7 @@ val () = regression "e20_internal_log" true
      FunctionDecl Internal Nonpayable F F "g" [("x",^u256)] [] NoneT
        [Log (NONE,"E") [Name ^u256 "x"]];
      FunctionDecl External Nonpayable F F "f" [("x",^u256)] [] NoneT
-       [Expr (Call NoneT (IntCall (NONE,"g")) [Name ^u256 "x"] NONE)]])]
+       [Expr (Call NoneT (IntCall F (NONE,"g")) [Name ^u256 "x"] NONE)]])]
     : (num option # toplevel list) list``;
 val () = List.app (fn (label,ty,fields) => regression label true
   ``[(NONE,[StructDecl "S" ^fields;

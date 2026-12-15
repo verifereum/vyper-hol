@@ -35,7 +35,8 @@ Theorem sha_tail_success_frame_at:
     ghost_inv_at D lo d cenv cx (es with outcomes := SOME rest) Gf tf
       (t with vs_inst_idx := s.vs_inst_idx+4) /\
     ghost_kept_at lo cenv es sa G tn s Gf tf /\ op_taint tf (Var out) = {} /\
-    op_prov Gf (Var out) = NONE
+    op_prov Gf (Var out) = NONE /\
+    ctor_immutable_kept lo [] cenv cx s tn (t with vs_inst_idx := s.vs_inst_idx+4) tf
 Proof
   rpt gen_tac >> strip_tac >>
   `run_inst_seq [mk_inst i0 GAS [] [gv];
@@ -52,6 +53,15 @@ Proof
     (irule sha256_tail_run >> simp[] >> metis_tac[]) >>
   `ghost_inv_at D lo d cenv cx es Gf tf t /\
    ghost_kept_at lo cenv es sa G tn s Gf tf` by suspend "frame" >>
+  `ctor_immutable_kept lo [] cenv cx s tn
+     (t with vs_inst_idx := s.vs_inst_idx+4) tf` by
+    (qpat_assum `run_inst_seq _ s = OK t` (fn th =>
+       qpat_assum `run_inst_seq _ s = OK (update_var _ _ _)`
+         (SUBST1_TAC o SRULE [th])) >>
+     qpat_assum `tf = _` SUBST1_TAC >>
+     simp[ctor_immutable_kept_def, update_var_def] >> rpt strip_tac >>
+     `off + type_memory_size itv <= w2n r` by decide_tac >>
+     simp[Once mem_bytes_at_write_disjoint]) >>
   simp[ghost_inv_at_inst_idx, sha_ghost_inv_at_outcomes] >>
   gvs[op_taint_def, FLOOKUP_UPDATE, op_prov_def, FLOOKUP_DRESTRICT]
 QED

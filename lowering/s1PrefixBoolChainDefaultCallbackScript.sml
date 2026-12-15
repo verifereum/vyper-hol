@@ -13,7 +13,7 @@ Ancestors
 
 Definition bool_chain_default_ready_def:
   bool_chain_default_ready (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,ce,cx,env,st0)
-    (sa,s0,es0,G0,tn0,sf,shf,pin,clean_words,keep_sites) next P ds
+    (sa,s0,es0,G0,tn0,sf,shf,pin,clean_words,keep_sites,accs0) next P ds
     (si,shi,flags,dtys,ops,vals,ptys,pflags) (es,s,G,tn) <=>
     body_const_cells_agree [(NONE,tops)] cx env es /\
     EVERY (\a. expr_body_pre ce cx env a es) ds /\
@@ -32,7 +32,7 @@ Definition bool_chain_default_ready_def:
     gas_admissible (bind (eval_exprs cx ds) (\vs. next (vals ++ vs))) P es /\
     storage_trace_domain cx st0 es.storage_trace /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
-      intcall_args_stage_post (DF,lo,d,ctx,func,ce,cx,env)
+      intcall_args_stage_post (DF,lo,d,ctx,func,ce,cx,env,accs0)
         ([]:expr list,sa,s0,es0,G0,tn0,si)
         ([],[],[],ops,vals,ptys,pflags,pin,clean_words,keep_sites)
         H (INL [] : value list + exception) es G tn s)
@@ -50,7 +50,7 @@ QED
    observation is needed from the smaller-context proof. *)
 Theorem bool_chain_default_singleton_callback:
   EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-    (vyperTypeCallGraph$int_calls_expr a) /\
+    (vyperTypeCallGraph$int_calls_expr_when T a) /\
   body_inv tops ctx ce cx /\ shadow_body_inv tops ctx shadow_ctx /\
   gas_shadow_context ctx shadow_ctx /\ ctx_inst_ids_distinct ctx /\
   gas_shadow_function func shadow_func /\ gas_shadow_state sf shf /\
@@ -58,7 +58,7 @@ Theorem bool_chain_default_singleton_callback:
   fn_inst_ids_distinct func /\ (!H. dead_lo_ok H (DF H) lo ce cx) /\
   (!err. P (INR err) ==> expr_vv_res_ok (INR err)) /\
   bool_chain_default_ready (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,ce,cx,env,st0)
-    (sa,s0,es0,G0,tn0,sf,shf,pin,clean_words,keep_sites) next P (a::rs)
+    (sa,s0,es0,G0,tn0,sf,shf,pin,clean_words,keep_sites,accs0) next P (a::rs)
     (si,shi,flags,dtys,ops,vals,ptys,pflags) (es,s,G,tn) /\
   (HD flags ==> !opnd sm shm.
     compile_stage_intcall_args compile_expr ce [a] [T] [HD dtys] si = ([opnd],sm) /\
@@ -93,7 +93,8 @@ Theorem bool_chain_default_singleton_callback:
       gas_path ctx func s (LENGTH marks) (OK t) /\
       (!H. valid_horizon cx st0 H mid.storage_trace ==> Q H (INL hs) mid G1 tn1 t) ==>
       bool_chain_default_ready (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,ce,cx,env,st0)
-        (sa,s0,es0,G0,tn0,sf,shf,pin,clean_words,keep_sites) next P rs
+        (sa,s0,es0,G0,tn0,sf,shf,pin,clean_words,keep_sites,
+         accs0 ++ expr_accesses ce.ce_modules a) next P rs
         (sm,shm,fs,ts,ops ++ [opnd],vals ++ hs,ptys ++ [dt],pflags ++ [flag])
         (mid,t,G1,tn1))
 Proof
@@ -147,7 +148,7 @@ QED
 Resume bool_chain_default_singleton_callback[outcome]:
   `gas_outcome_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
       (cx_tops cx) cx st0 (eval_exprs cx [a]) (es,s,G,tn)
-      (intcall_args_stage_post (DF,lo,d,ctx,func,ce,cx,env)
+      (intcall_args_stage_post (DF,lo,d,ctx,func,ce,cx,env,accs0)
         ([a],sa,s0,es0,G0,tn0,sm)
         ([flag],[dt],[opnd],ops,vals,ptys,pflags,pin,clean_words,keep_sites))
       (\H res ee gt r. (?err. res = INR err) /\
@@ -183,7 +184,11 @@ Resume bool_chain_default_singleton_callback[outcome]:
            type_widens_to (get_tenv cx) (expr_type e) dty ==>
            vv_type vv = lowered_value_type ce e`]
      >- (rpt strip_tac >> drule_all intcall_args_aggregate_physical_type_mods >> simp[])
-     >> first_assum ACCEPT_TAC) >>
+     >> asm_rewrite_tac []
+     >~ [`ctor_immutable_kept _ _ _ _ _ _ _ _`]
+     >- (qpat_assum `ctor_immutable_kept _ (accs0 ++ _) _ _ _ _ _ _`
+           (ACCEPT_TAC o SIMP_RULE bool_ss [MAP, FLAT, APPEND_NIL])) >>
+     first_assum ACCEPT_TAC) >>
   pop_assum (irule_at Any) >> simp[] >> conj_tac
   >- suspend "prefix"
   >> (conj_tac >- (rpt gen_tac >> strip_tac >> simp[]) >> suspend "advance")
@@ -253,7 +258,10 @@ Resume bool_chain_default_singleton_callback[advance]:
     (qspec_then `H` (drule_then mp_tac)) >>
   simp[NoAsms,intcall_args_stage_post_def] >> strip_tac >>
   qpat_assum `eval_operands (ops ++ [opnd]) t = SOME _` (irule_at Any) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  simp[NoAsms] >>
+  rpt conj_tac >> asm_rewrite_tac [] >>
+  qpat_assum `ce.ce_modules = _` (fn pin => rewrite_tac[GSYM pin]) >>
+  first_assum ACCEPT_TAC
 QED
 
 Finalise bool_chain_default_singleton_callback

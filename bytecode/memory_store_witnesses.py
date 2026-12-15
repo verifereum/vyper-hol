@@ -11,10 +11,20 @@ import argparse
 import hashlib
 import json
 import platform
+import shutil
 import subprocess
+import sys
+import tarfile
+import tempfile
 from importlib.metadata import version
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from hol_script import HolScript
+from pinned_vyper import PinnedVyper
+
+WITNESS_TIMEOUT = 900
+ARTIFACT_EXTENSIONS = (".hex", ".term", ".residual")
 
 def run(arguments: list[str], *, cwd: Path | None = None) -> str:
     return subprocess.run(arguments, cwd=cwd, check=True, text=True,
@@ -35,10 +45,7 @@ def first_difference(left: bytes, right: bytes) -> int | None:
 
 def prepare(repo: Path, corpus: Path, output: Path, *, check: bool) -> None:
     """Export independent pinned-Vyper AST, layout and bytecode inputs."""
-    pin = (repo / "VYPER_PIN").read_text().strip()
-    compiler = run(["vyper", "--version"]).strip()
-    if not compiler.endswith("commit." + pin[:8]):
-        raise ValueError(f"Vyper {compiler} does not match VYPER_PIN {pin}")
+    compiler = PinnedVyper.from_current_python(repo)
     output.mkdir(parents=True, exist_ok=True)
     # Sources the pinned compiler rejects keep oracles from another version.
     rejects_file = corpus / "compiler-rejects.txt"
@@ -46,23 +53,23 @@ def prepare(repo: Path, corpus: Path, output: Path, *, check: bool) -> None:
     for source in sorted((corpus / "sources").glob("*.vy")):
         stem = source.stem
         if stem in rejects:
-            if subprocess.run([
-                    "vyper", "--experimental-codegen", "--evm-version",
-                    "prague", "-O", "none", str(source)],
+            if subprocess.run(compiler.command(
+                    "--experimental-codegen", "--evm-version",
+                    "prague", "-O", "none", str(source)),
                     capture_output=True).returncode == 0:
                 raise ValueError(f"{source.name} now compiles: regenerate it "
                                  f"and remove it from {rejects_file.name}")
             continue
         raw = output / (stem + ".raw.json")
-        raw.write_text(run(["vyper", "-f", "annotated_ast,layout", str(source)]))
-        run(["python3", str(repo / "tests/sanitize_check_contract_json.py"),
+        raw.write_text(run(compiler.annotated_ast_command(source)))
+        run([sys.executable, str(repo / "tests/sanitize_check_contract_json.py"),
              str(raw), str(output / (stem + ".json")), "--replace",
              str(source.parent) + "/="])
         raw.unlink()
-        deploy, runtime = run([
-            "vyper", "--experimental-codegen", "--evm-version", "prague",
+        deploy, runtime = run(compiler.command(
+            "--experimental-codegen", "--evm-version", "prague",
             "-O", "none", "--disable-bytecode-metadata", "-f",
-            "bytecode,bytecode_runtime", str(source)]).splitlines()
+            "bytecode,bytecode_runtime", str(source))).splitlines()
         (output / (stem + ".hex")).write_text(
             f"deploy={deploy.removeprefix('0x')}\n"
             f"runtime={runtime.removeprefix('0x')}\n")
@@ -74,8 +81,8 @@ def prepare(repo: Path, corpus: Path, output: Path, *, check: bool) -> None:
                     raise ValueError(f"independent oracle changed: {expected.name}")
     provenance = {
         "producer": "pinned Python Vyper",
-        "vyper_commit": pin,
-        "vyper_version": compiler,
+        "vyper_commit": compiler.commit,
+        "vyper_version": compiler.version,
         "python_version": platform.python_version(),
         "dependencies": {
             package: version(package)
@@ -114,6 +121,79 @@ def prepare(repo: Path, corpus: Path, output: Path, *, check: bool) -> None:
             raise ValueError("independent oracle provenance changed")
 
 
+def _probe_source(probe_id: str, selected: list[str]) -> str:
+    helper = Path(__file__).with_name("eval")
+    # Include the attempt ID in the script so cached results cannot mask fresh timeouts or errors.
+    return f"""(* {probe_id} *)
+fun tar args =
+  if OS.Process.isSuccess (Unix.reap (Unix.execute ("/bin/tar", args))) then ()
+  else raise Fail "tar failed for witness probe";
+val fixtures = OS.Path.concat (holInputDir, "fixtures");
+val artifacts = OS.Path.concat (holOutputDir, "artifacts");
+val () = OS.FileSys.mkDir fixtures;
+val () = OS.FileSys.mkDir artifacts;
+val () = tar ["-xf", OS.Path.concat (holInputDir, "fixtures.tar"), "-C", fixtures];
+val probeLog = TextIO.openOut (OS.Path.concat (holOutputDir, "probe.log"));
+fun report text = List.app (fn stream =>
+  (TextIO.output (stream, text ^ "\\n"); TextIO.flushOut stream))
+  [TextIO.stdErr, probeLog];
+fun loading name = (report ("LOAD " ^ name); load name);
+val _ = List.app loading ["compileVyperTheory", "supportedProgramTheory",
+  "concretizeMemLocDefsTheory", "codegenReadyComputeTheory", "byteTheory", "optionTheory",
+  "vyperCheckContractFrontendLib", "jsonASTLib", "finite_mapLib", "wordsLib", "Timeout"];
+open HolKernel Parse boolLib bossLib;
+val _ = Theory.new_theory "memory_store_probe";
+val _ = computeLib.upd_compset finite_mapLib.add_finite_map_compset;
+val _ = computeLib.upd_compset (computeLib.add_thms
+  [alistTheory.fmap_to_alist_FEMPTY, integer_wordTheory.i2w_pos]);
+{(helper / "evalCompilerBytecodeLib.sml").read_text()};
+{(helper / "memoryStoreWitnessLib.sml").read_text()};
+fun bounded name =
+  (Timeout.apply (Time.fromSeconds {WITNESS_TIMEOUT})
+   (memoryStoreWitnessLib.probe report fixtures artifacts) name
+   handle exn => report ("WITNESS " ^ name ^ " ERROR=" ^ General.exnMessage exn));
+val _ = List.app bounded {json.dumps(selected)};
+val () = TextIO.closeOut probeLog;
+val () = tar ["-cf", OS.Path.concat (holOutputDir, "witnesses.tar"), "-C", artifacts, "."];
+"""
+
+
+def _run_probe(repo: Path, fixtures: Path, output: Path, selected: list[str]) -> None:
+    with tempfile.TemporaryDirectory(prefix="vyper-witness-") as directory:
+        session = HolScript(repo, Path(directory))
+        inputs = session.inputs / "fixtures.tar"
+        paths = (fixtures / (name + extension) for name in selected for extension in (".json", ".hex"))
+        with tarfile.open(inputs, "w", dereference=True) as bundle:
+            for path in paths:
+                if path.exists():
+                    bundle.add(path, arcname=path.name)
+        result = session.run(
+            _probe_source(session.directory.name, selected),
+            support=[inputs], loads=["vyperCheckContractFrontendLib"],
+            stages=["compileVyperTheory", "supportedProgramTheory",
+                    "concretizeMemLocDefsTheory", "codegenReadyComputeTheory"],
+            outputs=["probe.log", "witnesses.tar"],
+            timeout=WITNESS_TIMEOUT * len(selected) + 300,
+        )
+        log = output / "probe.log"
+        if result.returncode:
+            log.write_text(result.stdout + result.stderr)
+            raise RuntimeError(f"HOL probe failed: {log}")
+        report = (session.outputs / log.name).read_text()
+        progress_lines = set(report.splitlines(keepends=True))
+        diagnostics = "".join(line for line in result.stderr.splitlines(keepends=True)
+                              if line not in progress_lines)
+        log.write_text(report + result.stdout + diagnostics)
+        expected = {name + extension for name in selected for extension in ARTIFACT_EXTENSIONS}
+        with tarfile.open(session.outputs / "witnesses.tar") as bundle:
+            for artifact in bundle:
+                filename = artifact.name.removeprefix("./")
+                if filename not in expected or not artifact.isfile():
+                    continue
+                with bundle.extractfile(artifact) as data, (output / filename).open("wb") as target:
+                    shutil.copyfileobj(data, target)
+
+
 def probe(repo: Path, corpus: Path, fixtures: Path, output: Path,
           selected: list[str]) -> None:
     """Evaluate stock checker/compiler libraries and retain every outcome."""
@@ -129,9 +209,9 @@ def probe(repo: Path, corpus: Path, fixtures: Path, output: Path,
     for stem in selected:
         if not stem or Path(stem).name != stem:
             raise ValueError(f"witness name must be a file stem: {stem}")
-        for extension in (".hex", ".term", ".residual"):
+        for extension in ARTIFACT_EXTENSIONS:
             (output / (stem + extension)).unlink(missing_ok=True)
-    for filename in ("status.json", "summary.txt"):
+    for filename in ("probe.log", "status.json", "summary.txt"):
         (output / filename).unlink(missing_ok=True)
     metadata = {
         "commit": run(["git", "rev-parse", "HEAD"], cwd=repo).strip(),
@@ -142,45 +222,15 @@ def probe(repo: Path, corpus: Path, fixtures: Path, output: Path,
             for name in ("contextScript.sml", "exprLoweringScript.sml",
                          "stmtLoweringScript.sml")
         },
-        "diagnostic_timeout_seconds": 900,
+        "diagnostic_timeout_seconds": WITNESS_TIMEOUT,
         "fixtures": selected,
     }
     (output / "run.json").write_text(json.dumps(metadata, indent=2) + "\n")
-    helper = Path(__file__).with_name("eval")
-    script_id = hashlib.sha256(str(output.resolve()).encode()).hexdigest()
-    script = repo / f".memory_store_{script_id}.sml"
-    script.write_text(
-        'fun loading name = (TextIO.output (TextIO.stdErr, "LOAD " ^ name ^ "\\n");\n'
-        ' TextIO.flushOut TextIO.stdErr; load name);\n'
-        'val _ = List.app loading ["compileVyperTheory", "supportedProgramTheory",\n'
-        ' "concretizeMemLocDefsTheory", "codegenReadyComputeTheory",\n'
-        ' "byteTheory", "optionTheory",\n'
-        ' "vyperCheckContractFrontendLib",\n'
-        ' "jsonASTLib", "finite_mapLib", "wordsLib", "Timeout"];\n'
-        'open HolKernel Parse boolLib bossLib;\n'
-        # holbuild run has no current theory, which the frontend's cv
-        # translation of record literals needs to prove its lemmas.
-        'val _ = Theory.new_theory "memory_store_probe";\n'
-        'val _ = computeLib.upd_compset finite_mapLib.add_finite_map_compset;\n'
-        'val _ = computeLib.upd_compset (computeLib.add_thms\n'
-        ' [alistTheory.fmap_to_alist_FEMPTY, integer_wordTheory.i2w_pos]);\n' +
-        (helper / "evalCompilerBytecodeLib.sml").read_text() + ";\n" +
-        (helper / "memoryStoreWitnessLib.sml").read_text() + ";\n" +
-        'fun bounded name =\n'
-        ' (Timeout.apply (Time.fromSeconds 900)\n'
-        f'  (memoryStoreWitnessLib.probe {json.dumps(str(fixtures))}\n'
-        f'   {json.dumps(str(output))}) name\n'
-        '  handle exn => memoryStoreWitnessLib.report\n'
-        '   ("WITNESS " ^ name ^ " ERROR=" ^ General.exnMessage exn));\n'
-        f'val _ = List.app bounded {json.dumps(selected)};\n')
-    try:
-        with (output / "probe.log").open("w") as log:
-            completed = subprocess.run(["holbuild", "run", script.name], cwd=repo,
-                                       stdout=log, stderr=subprocess.STDOUT)
-    finally:
-        script.unlink(missing_ok=True)
-    if completed.returncode:
-        raise RuntimeError(f"HOL probe failed: {output / 'probe.log'}")
+    _run_probe(repo, fixtures, output, selected)
+    _summarize_probe(fixtures, output, selected)
+
+
+def _summarize_probe(fixtures: Path, output: Path, selected: list[str]) -> None:
     statuses: dict[str, list[str]] = {}
     for line in (output / "probe.log").read_text().splitlines():
         if line.startswith("WITNESS "):

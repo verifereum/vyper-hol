@@ -563,11 +563,24 @@ Theorem outcomes_frame_extend_array_place[local]:
 Proof
   map_every qid_spec_tac [`v`, `p`, `cx`] >>
   ho_match_mp_tac extend_array_place_ind >> rpt conj_tac >> rpt strip_tac >>
-  simp_tac bool_ss [Once extend_array_place_def, LET_THM] >>
-  rpt (FIRST [CHANGED_TAC (simp_tac bool_ss
-      [outcomes_frame_places, outcomes_frame_write_place,
-       outcomes_frame_extend_storage_array]),
-    ASSIGN_OUTCOMES_FRAME_STEP])
+  simp_tac bool_ss [Once extend_array_place_def, LET_THM, outcomes_frame_raise]
+  >~ [`get_storage_backend _ _`]
+  >- simp_tac bool_ss [outcomes_frame_bind, outcomes_frame_ignore_bind,
+                       outcomes_frame_primitives, outcomes_frame_extend_storage_array] >>
+  match_mp_tac outcomes_frame_bind >> simp_tac bool_ss [outcomes_frame_places] >>
+  qx_gen_tac `target_tv` >> match_mp_tac outcomes_frame_bind >>
+  simp_tac bool_ss [outcomes_frame_places] >> qx_gen_tac `old_value` >>
+  Cases_on `old_value` >>
+  simp_tac bool_ss [pair_case_thm, vyperValueTheory.value_case_def,
+                   outcomes_frame_raise] >>
+  Cases_on `target_tv` >>
+  simp_tac bool_ss [vyperValueTheory.type_value_case_def, outcomes_frame_raise] >>
+  BasicProvers.PURE_TOP_CASE_TAC >>
+  simp_tac bool_ss [vyperValueTheory.array_value_case_def, outcomes_frame_raise] >>
+  BasicProvers.PURE_TOP_CASE_TAC >>
+  simp_tac bool_ss [vyperASTTheory.bound_case_def, outcomes_frame_raise,
+                   outcomes_frame_ignore_bind, outcomes_frame_primitives,
+                   outcomes_frame_write_place]
 QED
 
 Theorem outcomes_frame_storage_observations[local]:

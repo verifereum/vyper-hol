@@ -103,7 +103,16 @@ Proof
      qpat_assum `!H. P H ==> _` (qspec_then `H` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
      irule vv_post_array_element >> simp[] >>
-     qexistsl_tac [`ann`,`av`,`i`,`PlaceR (ImmutablePlace src id path)`] >> simp[]) >>
+     qexistsl_tac [`ann`,`av`,`i`,`PlaceR (ImmutablePlace src id path)`] >> simp[] >>
+     `immutable_holds cenv cx (ArrayT et bd)
+        (PlaceR (ImmutablePlace src id path)) w ee q` by
+       gvs[vv_post_def, vv_holds_def, vyperASTTheory.expr_type_def] >>
+     qpat_x_assum `immutable_holds cenv _ _ _ _ _ _`
+       (qx_choosel_then [`owner`, `name`, `start`, `btv`, `bv`, `shift`, `tvt`, `a`]
+          (map_every assume_tac o CONJUNCTS) o REWRITE_RULE [immutable_holds_def]) >>
+     PURE_REWRITE_TAC [immutable_holds_def] >>
+     qexistsl_tac [`owner`, `name`, `start`, `btv`, `bv`, `shift`, `tvt`, `a`] >>
+     gvs[]) >>
   irule select_result_counted_summary >> simp[] >>
   qexists_tac `OK q` >> simp[] >>
   `ee with gas_obs := [] = ee` by

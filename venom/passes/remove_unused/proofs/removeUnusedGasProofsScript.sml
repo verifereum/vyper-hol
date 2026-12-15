@@ -412,7 +412,7 @@ QED
 Theorem remove_unused_deleted_gas_continuation:
   !inst live out V s t m (src_cont:venom_state -> exec_result) dst_cont.
     inst.inst_opcode = GAS /\ inst.inst_outputs = [out] /\ out IN V /\
-    remove_unused_inst live inst = mk_nop_inst inst /\
+    remove_unused_inst_with preserve live inst = mk_nop_inst inst /\
     s.vs_inst_idx = t.vs_inst_idx /\
     state_equiv V (s with vs_gas_readings := t.vs_gas_readings) t /\
     gas_replay_at m dst_cont t /\ ~(?e. dst_cont t = Error e) /\
@@ -433,11 +433,12 @@ Theorem remove_unused_deleted_gas_continuation:
       LENGTH (FILTER (\w. w <> 0w) p) <=
         LENGTH (FILTER (\w. w <> 0w) (gas_prefix m t.vs_gas_readings)) /\
       !tail.
-        let r = case exec_gas inst (s with vs_gas_readings := p ++ tail) of
-                  OK a => src_cont a | other => other in
-        (?e. e <> "out of fuel" /\ r = Error e) \/
+        (?e. e <> "out of fuel" /\
+          gas_bind_ok (exec_gas inst (s with vs_gas_readings := p ++ tail))
+            src_cont = Error e) \/
         lift_result (state_equiv V) (execution_equiv V) (execution_equiv V)
-          r (dst_cont (t with vs_gas_readings :=
+          (gas_bind_ok (exec_gas inst (s with vs_gas_readings := p ++ tail))
+            src_cont) (dst_cont (t with vs_gas_readings :=
             gas_prefix m t.vs_gas_readings ++ tail))
 Proof
   rpt strip_tac >>
@@ -449,7 +450,7 @@ Proof
      simp[update_var_state_equiv]) >>
   first_x_assum (qspecl_then [`t`, `update_var out 0w s`, `m`] mp_tac) >>
   impl_tac >- metis_tac[] >> strip_tac >>
-  qexists_tac `0w::q` >> simp[exec_gas_def, gas_update_var]
+  qexists_tac `0w::q` >> simp[gas_bind_ok_def, exec_gas_def, gas_update_var]
 QED
 
 Theorem remove_unused_retained_gas_continuation:
@@ -1814,13 +1815,14 @@ Finalise remove_unused_retained_invoke_continuation_aligned
 
 Theorem remove_unused_block_prefix_reconstruction_aligned:
   !N ctx lr V bb s t n.
-    block_nop_outputs lr bb SUBSET V /\
+    preserve ALLOCA /\ preserve DALLOCA /\ preserve SETFMP /\
+    block_nop_outputs preserve lr bb SUBSET V /\
     (!inst v. MEM inst bb.bb_instructions /\ MEM (Var v) inst.inst_operands ==>
               v NOTIN V) /\
     s.vs_inst_idx = t.vs_inst_idx /\
     state_equiv V (s with vs_gas_readings := t.vs_gas_readings) t /\
-    gas_replay_at n (exec_block N ctx (remove_unused_block lr bb)) t /\
-    ~(?e. exec_block N ctx (remove_unused_block lr bb) t = Error e) ==>
+    gas_replay_at n (exec_block N ctx (remove_unused_block_with preserve lr bb)) t /\
+    ~(?e. exec_block N ctx (remove_unused_block_with preserve lr bb) t = Error e) ==>
     ?p:(256 word) list.
       LENGTH (FILTER (\w. w <> 0w) p) <=
         LENGTH (FILTER (\w. w <> 0w) (gas_prefix n t.vs_gas_readings)) /\
@@ -1829,10 +1831,10 @@ Theorem remove_unused_block_prefix_reconstruction_aligned:
           exec_block N ctx bb (s with vs_gas_readings := p ++ tail) = Error e) \/
         lift_result (state_equiv V) (execution_equiv V) (execution_equiv V)
           (exec_block N ctx bb (s with vs_gas_readings := p ++ tail))
-          (exec_block N ctx (remove_unused_block lr bb)
+          (exec_block N ctx (remove_unused_block_with preserve lr bb)
             (t with vs_gas_readings := gas_prefix n t.vs_gas_readings ++ tail))) /\
       (!tail k. k <= N /\
-        (?e. exec_block k ctx (remove_unused_block lr bb)
+        (?e. exec_block k ctx (remove_unused_block_with preserve lr bb)
           (t with vs_gas_readings := gas_prefix n t.vs_gas_readings ++ tail) = Error e) ==>
         ?e. exec_block k ctx bb (s with vs_gas_readings := p ++ tail) = Error e)
 Proof
@@ -1849,15 +1851,15 @@ Resume remove_unused_block_prefix_reconstruction_aligned[in_range]:
   qabbrev_tac `inst = EL i bb.bb_instructions` >>
   qabbrev_tac `live = live_after_at lr bb.bb_label i (LENGTH bb.bb_instructions)` >>
   `get_instruction bb i = SOME inst /\
-   get_instruction (remove_unused_block lr bb) i =
-     SOME (remove_unused_inst live inst)` by
+   get_instruction (remove_unused_block_with preserve lr bb) i =
+     SOME (remove_unused_inst_with preserve live inst)` by
     simp[venomInstTheory.get_instruction_def, get_instruction_remove_unused,
          Abbr `inst`, Abbr `live`] >>
   `MEM inst bb.bb_instructions` by simp[Abbr `inst`, EL_MEM] >>
   `!x. MEM (Var x) inst.inst_operands ==> x NOTIN V` by metis_tac[] >>
   qabbrev_tac `src_cont = \k a. exec_block k ctx bb
     (a with vs_inst_idx := SUC i)` >>
-  qabbrev_tac `dst_cont = \k a. exec_block k ctx (remove_unused_block lr bb)
+  qabbrev_tac `dst_cont = \k a. exec_block k ctx (remove_unused_block_with preserve lr bb)
     (a with vs_inst_idx := SUC i)` >>
   `!a b j.
     state_equiv V (b with vs_gas_readings := a.vs_gas_readings) a /\
@@ -1888,7 +1890,7 @@ Resume remove_unused_block_prefix_reconstruction_aligned[in_range]:
          gvs[Abbr `dst_cont`]) >>
      simp[Abbr `src_cont`, Abbr `dst_cont`]) >>
   qpat_x_assum `!y. LENGTH bb.bb_instructions < _ ==> _` kall_tac >>
-  Cases_on `remove_unused_inst live inst = inst`
+  Cases_on `remove_unused_inst_with preserve live inst = inst`
   >- suspend "retained" >>
   suspend "deleted"
 QED
@@ -1899,10 +1901,10 @@ Resume remove_unused_block_prefix_reconstruction_aligned[retained]:
   `!k gs. exec_block k ctx bb (s with vs_gas_readings := gs) =
     gas_bind_ok (step_inst k ctx inst (s with vs_gas_readings := gs)) (src_cont k)` by
     (rpt gen_tac >> simp[Once exec_block_def, Abbr `i`, Abbr `src_cont`, gas_bind_ok_def]) >>
-  `!k gs. exec_block k ctx (remove_unused_block lr bb) (t with vs_gas_readings := gs) =
+  `!k gs. exec_block k ctx (remove_unused_block_with preserve lr bb) (t with vs_gas_readings := gs) =
     gas_bind_ok (step_inst k ctx inst (t with vs_gas_readings := gs)) (dst_cont k)` by
     (rpt gen_tac >> simp[Once exec_block_def, Abbr `i`, Abbr `dst_cont`, gas_bind_ok_def]) >>
-  `exec_block N ctx (remove_unused_block lr bb) t =
+  `exec_block N ctx (remove_unused_block_with preserve lr bb) t =
     gas_bind_ok (step_inst N ctx inst t) (dst_cont N)` by
     (first_x_assum (qspecl_then [`N`, `t.vs_gas_readings`] mp_tac) >> simp[]) >>
   Cases_on `inst.inst_opcode = INVOKE`
@@ -1926,7 +1928,7 @@ Resume remove_unused_block_prefix_reconstruction_aligned[invoke]:
       rename1 `gas_replay_at j (step_inst N ctx inst) t` >>
       `gas_replay_at (j + m) (\v. gas_bind_ok (step_inst N ctx inst v) (dst_cont N)) t` by
         (drule_all remove_unused_replay_bind_ok_count >> simp[]) >>
-      `gas_replay_at (j + m) (exec_block N ctx (remove_unused_block lr bb)) t` by
+      `gas_replay_at (j + m) (exec_block N ctx (remove_unused_block_with preserve lr bb)) t` by
         (irule remove_unused_replay_count_cong >>
          qexists_tac `\v. gas_bind_ok (step_inst N ctx inst v) (dst_cont N)` >> simp[]) >>
       `n = j + m` by (irule remove_unused_replay_count_unique >> metis_tac[]) >>
@@ -1937,7 +1939,7 @@ Resume remove_unused_block_prefix_reconstruction_aligned[invoke]:
   fs[gas_replay_def] >> rename1 `gas_replay_at j (step_inst N ctx inst) t` >>
   `gas_replay_at j (\v. gas_bind_ok (step_inst N ctx inst v) (dst_cont N)) t` by
     (drule_all (SRULE [] remove_unused_replay_bind_terminal_count) >> simp[]) >>
-  `gas_replay_at j (exec_block N ctx (remove_unused_block lr bb)) t` by
+  `gas_replay_at j (exec_block N ctx (remove_unused_block_with preserve lr bb)) t` by
     (irule remove_unused_replay_count_cong >>
      qexists_tac `\v. gas_bind_ok (step_inst N ctx inst v) (dst_cont N)` >> simp[]) >>
   `n = j` by (irule remove_unused_replay_count_unique >> metis_tac[]) >> gvs[] >>
@@ -1947,24 +1949,24 @@ Resume remove_unused_block_prefix_reconstruction_aligned[invoke]:
 QED
 
 Resume remove_unused_block_prefix_reconstruction_aligned[deleted]:
-  `remove_unused_inst live inst = mk_nop_inst inst` by
+  `remove_unused_inst_with preserve live inst = mk_nop_inst inst` by
     metis_tac[remove_unused_inst_cases] >>
   `~is_terminator inst.inst_opcode` by
     metis_tac[remove_unused_inst_nop_not_terminator] >>
   `set inst.inst_outputs SUBSET V` by
-    (irule SUBSET_TRANS >> qexists_tac `block_nop_outputs lr bb` >> simp[] >>
+    (irule SUBSET_TRANS >> qexists_tac `block_nop_outputs preserve lr bb` >> simp[] >>
      irule nop_outputs_in_block_nop_outputs >> qexists_tac `i` >>
      simp[Abbr `inst`, Abbr `live`]) >>
-  `!k gs. exec_block k ctx (remove_unused_block lr bb) (t with vs_gas_readings := gs) =
+  `!k gs. exec_block k ctx (remove_unused_block_with preserve lr bb) (t with vs_gas_readings := gs) =
      dst_cont k (t with vs_gas_readings := gs)` by
     (rpt gen_tac >> simp[Once exec_block_def, Abbr `dst_cont`, Abbr `i`,
       passSharedDefsTheory.mk_nop_inst_def, step_inst_def,
       step_inst_base_opcode_eqs, venomInstTheory.is_terminator_def]) >>
-  `exec_block N ctx (remove_unused_block lr bb) t = dst_cont N t` by
+  `exec_block N ctx (remove_unused_block_with preserve lr bb) t = dst_cont N t` by
     (first_x_assum (qspecl_then [`N`, `t.vs_gas_readings`] mp_tac) >> simp[]) >>
   `gas_replay_at n (dst_cont N) t` by
     (irule remove_unused_replay_count_cong >>
-     qexists_tac `exec_block N ctx (remove_unused_block lr bb)` >> simp[]) >>
+     qexists_tac `exec_block N ctx (remove_unused_block_with preserve lr bb)` >> simp[]) >>
   `~(?e. dst_cont N t = Error e)` by metis_tac[] >>
   Cases_on `inst.inst_opcode = GAS`
   >- suspend "deleted_gas" >>
@@ -2042,7 +2044,7 @@ Resume remove_unused_block_prefix_reconstruction_aligned[base_ok]:
   `gas_replay_at 0 (step_inst_base inst) t` by simp[gas_base_non_gas] >>
   `gas_replay_at (0 + m) (\v. gas_bind_ok (step_inst_base inst v) (dst_cont N)) t` by
     (drule_all remove_unused_replay_bind_ok_count >> simp[]) >>
-  `gas_replay_at m (exec_block N ctx (remove_unused_block lr bb)) t` by
+  `gas_replay_at m (exec_block N ctx (remove_unused_block_with preserve lr bb)) t` by
     (irule remove_unused_replay_count_cong >>
      qexists_tac `\v. gas_bind_ok (step_inst_base inst v) (dst_cont N)` >> fs[step_inst_def]) >>
   `n = m` by (irule remove_unused_replay_count_unique >> metis_tac[]) >> gvs[] >>
@@ -2084,7 +2086,7 @@ Resume remove_unused_block_prefix_reconstruction_aligned[gas]:
   `gas_replay_at 1 (exec_gas inst) t` by simp[gas_exec_gas] >>
   `gas_replay_at (1 + m) (\v. gas_bind_ok (exec_gas inst v) (dst_cont N)) t` by
     (drule_all remove_unused_replay_bind_ok_count >> simp[]) >>
-  `gas_replay_at (SUC m) (exec_block N ctx (remove_unused_block lr bb)) t` by
+  `gas_replay_at (SUC m) (exec_block N ctx (remove_unused_block_with preserve lr bb)) t` by
     (irule remove_unused_replay_count_cong >>
      qexists_tac `\v. gas_bind_ok (exec_gas inst v) (dst_cont N)` >>
      fs[step_inst_def, step_inst_base_opcode_eqs, ADD1]) >>
@@ -2118,7 +2120,7 @@ Resume remove_unused_block_prefix_reconstruction_aligned[base_terminal]:
   `gas_replay_at 0 (step_inst_base inst) t` by simp[gas_base_non_gas] >>
   `gas_replay_at 0 (\v. gas_bind_ok (step_inst_base inst v) (dst_cont N)) t` by
     (drule_all remove_unused_replay_bind_terminal_count >> simp[]) >>
-  `gas_replay_at 0 (exec_block N ctx (remove_unused_block lr bb)) t` by
+  `gas_replay_at 0 (exec_block N ctx (remove_unused_block_with preserve lr bb)) t` by
     (irule remove_unused_replay_count_cong >>
      qexists_tac `\v. gas_bind_ok (step_inst_base inst v) (dst_cont N)` >> fs[step_inst_def]) >>
   `n = 0` by (irule remove_unused_replay_count_unique >> metis_tac[]) >> gvs[] >>
@@ -2130,7 +2132,7 @@ Resume remove_unused_block_prefix_reconstruction_aligned[base_terminal]:
      simp[lift_result_def]) >>
   `!k gs. lift_result (state_equiv V) (execution_equiv V) (execution_equiv V)
     (exec_block k ctx bb (s with vs_gas_readings := gs))
-    (exec_block k ctx (remove_unused_block lr bb) (t with vs_gas_readings := gs))` by
+    (exec_block k ctx (remove_unused_block_with preserve lr bb) (t with vs_gas_readings := gs))` by
     (rpt gen_tac >> asm_rewrite_tac[] >>
      drule_all remove_unused_retained_base_transport >>
      disch_then (qspec_then `gs` mp_tac) >>
@@ -2154,12 +2156,12 @@ Resume remove_unused_block_prefix_reconstruction_aligned[terminator]:
       (\a. if a.vs_halted then Halt a else OK a)` by
     (rpt gen_tac >> simp[Once exec_block_def, Abbr `i`, step_inst_def, gas_bind_ok_def] >>
      Cases_on `step_inst_base inst (s with vs_gas_readings := gs)` >> simp[]) >>
-  `!k gs. exec_block k ctx (remove_unused_block lr bb) (t with vs_gas_readings := gs) =
+  `!k gs. exec_block k ctx (remove_unused_block_with preserve lr bb) (t with vs_gas_readings := gs) =
     gas_bind_ok (step_inst_base inst (t with vs_gas_readings := gs))
       (\a. if a.vs_halted then Halt a else OK a)` by
     (rpt gen_tac >> simp[Once exec_block_def, Abbr `i`, step_inst_def, gas_bind_ok_def] >>
      Cases_on `step_inst_base inst (t with vs_gas_readings := gs)` >> simp[]) >>
-  `exec_block N ctx (remove_unused_block lr bb) t =
+  `exec_block N ctx (remove_unused_block_with preserve lr bb) t =
     gas_bind_ok (step_inst_base inst t) (\a. if a.vs_halted then Halt a else OK a)` by
     (first_x_assum (qspecl_then [`N`, `t.vs_gas_readings`] mp_tac) >> simp[]) >>
   `gas_replay_at 0 (step_inst_base inst) t` by simp[gas_base_non_gas] >>
@@ -2172,7 +2174,7 @@ Resume remove_unused_block_prefix_reconstruction_aligned[terminator]:
      Cases_on `step_inst_base inst (t with vs_gas_readings := tail)` >>
      simp[lift_result_def, gas_bind_ok_def] >> rpt strip_tac >> gvs[] >>
      rpt IF_CASES_TAC >> simp[lift_result_def]) >>
-  `gas_replay_at 0 (exec_block N ctx (remove_unused_block lr bb)) t` by
+  `gas_replay_at 0 (exec_block N ctx (remove_unused_block_with preserve lr bb)) t` by
     (irule remove_unused_replay_count_cong >>
      qexists_tac `\v. gas_bind_ok (step_inst_base inst v)
        (\a. if a.vs_halted then Halt a else OK a)` >> simp[]) >>
@@ -2183,7 +2185,7 @@ QED
 Resume remove_unused_block_prefix_reconstruction_aligned[terminator_finish]:
   `!gs. lift_result (state_equiv V) (execution_equiv V) (execution_equiv V)
     (exec_block N ctx bb (s with vs_gas_readings := gs))
-    (exec_block N ctx (remove_unused_block lr bb) (t with vs_gas_readings := gs))` by
+    (exec_block N ctx (remove_unused_block_with preserve lr bb) (t with vs_gas_readings := gs))` by
     (gen_tac >> asm_rewrite_tac[] >>
      drule_all remove_unused_retained_base_transport >>
      disch_then (qspec_then `gs` mp_tac) >>
@@ -2208,13 +2210,14 @@ Finalise remove_unused_block_prefix_reconstruction_aligned
 (* The original fixed-fuel interface is now a projection of the aligned proof. *)
 Theorem remove_unused_block_prefix_reconstruction:
   !fuel ctx lr V bb s t n.
-    block_nop_outputs lr bb SUBSET V /\
+    preserve ALLOCA /\ preserve DALLOCA /\ preserve SETFMP /\
+    block_nop_outputs preserve lr bb SUBSET V /\
     (!inst v. MEM inst bb.bb_instructions /\ MEM (Var v) inst.inst_operands ==>
               v NOTIN V) /\
     s.vs_inst_idx = t.vs_inst_idx /\
     state_equiv V (s with vs_gas_readings := t.vs_gas_readings) t /\
-    gas_replay_at n (exec_block fuel ctx (remove_unused_block lr bb)) t /\
-    ~(?e. exec_block fuel ctx (remove_unused_block lr bb) t = Error e) ==>
+    gas_replay_at n (exec_block fuel ctx (remove_unused_block_with preserve lr bb)) t /\
+    ~(?e. exec_block fuel ctx (remove_unused_block_with preserve lr bb) t = Error e) ==>
     ?p:(256 word) list.
       LENGTH (FILTER (\w. w <> 0w) p) <=
         LENGTH (FILTER (\w. w <> 0w) (gas_prefix n t.vs_gas_readings)) /\
@@ -2223,7 +2226,7 @@ Theorem remove_unused_block_prefix_reconstruction:
           exec_block fuel ctx bb (s with vs_gas_readings := p ++ tail) = Error e) \/
         lift_result (state_equiv V) (execution_equiv V) (execution_equiv V)
           (exec_block fuel ctx bb (s with vs_gas_readings := p ++ tail))
-          (exec_block fuel ctx (remove_unused_block lr bb)
+          (exec_block fuel ctx (remove_unused_block_with preserve lr bb)
             (t with vs_gas_readings := gas_prefix n t.vs_gas_readings ++ tail))
 Proof
   rpt strip_tac >> drule_all remove_unused_block_prefix_reconstruction_aligned >>
@@ -2365,16 +2368,17 @@ QED
 
 Theorem remove_unused_run_block_prefix_reconstruction_aligned:
   !N ctx lr V bb s t n.
+    preserve ALLOCA /\ preserve DALLOCA /\ preserve SETFMP /\
     (!i j. i < j /\ j < LENGTH bb.bb_instructions /\
       (EL j bb.bb_instructions).inst_opcode = PHI ==>
       (EL i bb.bb_instructions).inst_opcode = PHI) /\
-    block_nop_outputs lr bb SUBSET V /\
+    block_nop_outputs preserve lr bb SUBSET V /\
     (!inst v. MEM inst bb.bb_instructions /\ MEM (Var v) inst.inst_operands ==>
               v NOTIN V) /\
     s.vs_inst_idx = 0 /\ t.vs_inst_idx = 0 /\
     state_equiv V (s with vs_gas_readings := t.vs_gas_readings) t /\
-    gas_replay_at n (run_block N ctx (clear_nops_block (remove_unused_block lr bb))) t /\
-    ~(?e. run_block N ctx (clear_nops_block (remove_unused_block lr bb)) t = Error e) ==>
+    gas_replay_at n (run_block N ctx (clear_nops_block (remove_unused_block_with preserve lr bb))) t /\
+    ~(?e. run_block N ctx (clear_nops_block (remove_unused_block_with preserve lr bb)) t = Error e) ==>
     ?p:(256 word) list.
       LENGTH (FILTER (\w. w <> 0w) p) <=
         LENGTH (FILTER (\w. w <> 0w) (gas_prefix n t.vs_gas_readings)) /\
@@ -2383,10 +2387,10 @@ Theorem remove_unused_run_block_prefix_reconstruction_aligned:
           run_block N ctx bb (s with vs_gas_readings := p ++ tail) = Error e) \/
         lift_result (state_equiv V) (execution_equiv V) (execution_equiv V)
           (run_block N ctx bb (s with vs_gas_readings := p ++ tail))
-          (run_block N ctx (clear_nops_block (remove_unused_block lr bb))
+          (run_block N ctx (clear_nops_block (remove_unused_block_with preserve lr bb))
             (t with vs_gas_readings := gas_prefix n t.vs_gas_readings ++ tail))) /\
       (!tail k. k <= N /\
-        (?e. run_block k ctx (clear_nops_block (remove_unused_block lr bb))
+        (?e. run_block k ctx (clear_nops_block (remove_unused_block_with preserve lr bb))
           (t with vs_gas_readings := gas_prefix n t.vs_gas_readings ++ tail) = Error e) ==>
         ?e. run_block k ctx bb (s with vs_gas_readings := p ++ tail) = Error e)
 Proof
@@ -2404,7 +2408,7 @@ Resume remove_unused_run_block_prefix_reconstruction_aligned[phi_success]:
   drule remove_unused_phi_replay_ok >> strip_tac >>
   `?tp. eval_phis t
       (FILTER (\inst. inst.inst_opcode <> NOP)
-        (MAPi (\idx inst. remove_unused_inst
+        (MAPi (\idx inst. remove_unused_inst_with preserve
           (live_after_at lr bb.bb_label idx (LENGTH bb.bb_instructions)) inst)
           bb.bb_instructions)) = OK tp /\
       state_equiv V (sp with vs_gas_readings := t.vs_gas_readings) tp` by
@@ -2412,22 +2416,22 @@ Resume remove_unused_run_block_prefix_reconstruction_aligned[phi_success]:
      qexists_tac `s with vs_gas_readings := t.vs_gas_readings` >>
      simp[] >> conj_tac >- metis_tac[] >> conj_tac
      >- (rpt strip_tac >>
-         `set (EL idx bb.bb_instructions).inst_outputs SUBSET block_nop_outputs lr bb` by
+         `set (EL idx bb.bb_instructions).inst_outputs SUBSET block_nop_outputs preserve lr bb` by
            (irule nop_outputs_in_block_nop_outputs >> qexists_tac `idx` >> simp[]) >>
          metis_tac[SUBSET_TRANS]) >>
      metis_tac[]) >>
-  qabbrev_tac `mb = remove_unused_block lr bb` >>
+  qabbrev_tac `mb = remove_unused_block_with preserve lr bb` >>
   qabbrev_tac `cb = clear_nops_block mb` >>
   `eval_phis t cb.bb_instructions = OK tp` by
     gvs[Abbr `cb`, Abbr `mb`, passSharedDefsTheory.clear_nops_block_def,
-        removeUnusedDefsTheory.remove_unused_block_def] >>
+        removeUnusedProofsTheory.remove_unused_block_with_def] >>
   drule remove_unused_phi_replay_ok >> strip_tac >>
   qabbrev_tac `i = phi_prefix_length bb.bb_instructions` >>
   qabbrev_tac `j = phi_prefix_length cb.bb_instructions` >>
   `j = LENGTH (FILTER (\inst. inst.inst_opcode <> NOP)
         (TAKE i mb.bb_instructions))` by
     (simp[Abbr `i`, Abbr `j`, Abbr `cb`, Abbr `mb`,
-       passSharedDefsTheory.clear_nops_block_def, removeUnusedDefsTheory.remove_unused_block_def] >>
+       passSharedDefsTheory.clear_nops_block_def, removeUnusedProofsTheory.remove_unused_block_with_def] >>
      ho_match_mp_tac phi_prefix_length_remove_unused_clear >> metis_tac[]) >>
   `!k gs. run_block k ctx bb (s with vs_gas_readings := gs) =
      exec_block k ctx bb ((sp with vs_inst_idx := i) with vs_gas_readings := gs)` by
@@ -2488,14 +2492,14 @@ Resume remove_unused_run_block_prefix_reconstruction_aligned[entry_compose]:
   rpt (qpat_x_assum `eval_phis _ _ = _` kall_tac) >>
   rpt (qpat_x_assum `!gs. eval_phis _ _ = _` kall_tac) >>
   rpt (qpat_x_assum `~(?e. _ = Error e)` kall_tac) >>
-  qpat_x_assum `block_nop_outputs _ _ SUBSET _` kall_tac >>
+  qpat_x_assum `block_nop_outputs preserve _ _ SUBSET _` kall_tac >>
   qpat_x_assum `!inst v. MEM inst _ /\ _ ==> _` kall_tac >>
   conj_tac
   >- (gen_tac >> qpat_x_assum `!tail. (?e. _ /\ _) \/ _`
         (qspec_then `tail` mp_tac) >>
       strip_tac >- metis_tac[] >> disj2_tac >>
       irule lift_result_compose_result_equiv >>
-      qexists_tac `exec_block N ctx (remove_unused_block lr bb)
+      qexists_tac `exec_block N ctx (remove_unused_block_with preserve lr bb)
         ((tp with vs_inst_idx := i) with vs_gas_readings :=
           gas_prefix n t.vs_gas_readings ++ tail)` >>
       conj_tac
@@ -2508,7 +2512,7 @@ Resume remove_unused_run_block_prefix_reconstruction_aligned[entry_compose]:
     qpat_x_assum `!k gs. result_equiv {} _ _`
       (qspecl_then [`k`, `gas_prefix n t.vs_gas_readings ++ tail`] mp_tac) >>
     simp[] >>
-    Cases_on `exec_block k ctx (remove_unused_block lr bb)
+    Cases_on `exec_block k ctx (remove_unused_block_with preserve lr bb)
       (tp with <|vs_inst_idx := i;
         vs_gas_readings := gas_prefix n t.vs_gas_readings ++ tail|>)` >>
     simp[result_equiv_def, lift_result_def])) >> simp[]
@@ -2807,14 +2811,15 @@ in
 
 Theorem remove_unused_run_blocks_prefix_reconstruction_aligned:
   !N ctx lr V fn fn' s t n.
+    preserve ALLOCA /\ preserve DALLOCA /\ preserve SETFMP /\
     (!lbl. lookup_block lbl fn'.fn_blocks =
-      OPTION_MAP (\bb. clear_nops_block (remove_unused_block lr bb))
+      OPTION_MAP (\bb. clear_nops_block (remove_unused_block_with preserve lr bb))
         (lookup_block lbl fn.fn_blocks)) /\
     (!bb. MEM bb fn.fn_blocks ==>
       (!i j. i < j /\ j < LENGTH bb.bb_instructions /\
         (EL j bb.bb_instructions).inst_opcode = PHI ==>
         (EL i bb.bb_instructions).inst_opcode = PHI) /\
-      block_nop_outputs lr bb SUBSET V) /\
+      block_nop_outputs preserve lr bb SUBSET V) /\
     (!bb inst v. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
       MEM (Var v) inst.inst_operands ==> v NOTIN V) /\
     s.vs_inst_idx = 0 /\ t.vs_inst_idx = 0 /\
@@ -2845,7 +2850,7 @@ Proof
   >- (qpat_x_assum `~(?e. run_blocks _ _ _ _ = Error e)` mp_tac >>
       simp[Once run_blocks_unfold]) >>
   rename1 `lookup_block t.vs_current_bb fn.fn_blocks = SOME bb` >>
-  qabbrev_tac `cb = clear_nops_block (remove_unused_block lr bb)` >>
+  qabbrev_tac `cb = clear_nops_block (remove_unused_block_with preserve lr bb)` >>
   `lookup_block t.vs_current_bb fn'.fn_blocks = SOME cb` by simp[Abbr `cb`] >>
   `MEM bb fn.fn_blocks` by metis_tac[venomExecPropsTheory.lookup_block_MEM] >>
   `~(?e. run_block N ctx cb t = Error e)` by
@@ -2880,14 +2885,14 @@ end
 (* Structural interfaces for the concrete protected-liveness pass. *)
 Theorem remove_unused_single_pass_lookup_block:
   !lbl fn.
-    lookup_block lbl (remove_unused_single_pass fn).fn_blocks =
+    lookup_block lbl (remove_unused_single_pass_with preserve fn).fn_blocks =
       OPTION_MAP (\bb. clear_nops_block
-        (remove_unused_block (protect_liveness fn (remove_unused_phi_vars fn)
+        (remove_unused_block_with preserve (protect_liveness fn (remove_unused_phi_vars fn)
           (liveness_analyze fn)) bb))
         (lookup_block lbl fn.fn_blocks)
 Proof
   rpt gen_tac >>
-  simp[removeUnusedDefsTheory.remove_unused_single_pass_def,
+  simp[removeUnusedProofsTheory.remove_unused_single_pass_with_def,
        passSharedDefsTheory.clear_nops_function_def,
        passTransformTheory.function_map_transform_def,
        listTheory.MAP_MAP_o, combinTheory.o_DEF] >>
@@ -2906,26 +2911,27 @@ QED
 
 Theorem remove_unused_single_pass_prefix_reconstruction_aligned:
   !N ctx fn s t n.
+    preserve ALLOCA /\ preserve DALLOCA /\ preserve SETFMP /\
     wf_function fn /\ wf_ssa fn /\ ssa_form fn /\
     s.vs_inst_idx = 0 /\ t.vs_inst_idx = 0 /\
-    state_equiv (single_pass_nop_outputs fn)
+    state_equiv (single_pass_nop_outputs preserve fn)
       (s with vs_gas_readings := t.vs_gas_readings) t /\
-    gas_replay_at n (run_blocks N ctx (remove_unused_single_pass fn)) t /\
-    ~(?e. run_blocks N ctx (remove_unused_single_pass fn) t = Error e) ==>
+    gas_replay_at n (run_blocks N ctx (remove_unused_single_pass_with preserve fn)) t /\
+    ~(?e. run_blocks N ctx (remove_unused_single_pass_with preserve fn) t = Error e) ==>
     ?p:(256 word) list.
       LENGTH (FILTER (\w. w <> 0w) p) <=
         LENGTH (FILTER (\w. w <> 0w) (gas_prefix n t.vs_gas_readings)) /\
       (!tail.
         (!fuel. ?e.
           run_blocks fuel ctx fn (s with vs_gas_readings := p ++ tail) = Error e) \/
-        lift_result (state_equiv (single_pass_nop_outputs fn))
-          (execution_equiv (single_pass_nop_outputs fn))
-          (execution_equiv (single_pass_nop_outputs fn))
+        lift_result (state_equiv (single_pass_nop_outputs preserve fn))
+          (execution_equiv (single_pass_nop_outputs preserve fn))
+          (execution_equiv (single_pass_nop_outputs preserve fn))
           (run_blocks N ctx fn (s with vs_gas_readings := p ++ tail))
-          (run_blocks N ctx (remove_unused_single_pass fn)
+          (run_blocks N ctx (remove_unused_single_pass_with preserve fn)
             (t with vs_gas_readings := gas_prefix n t.vs_gas_readings ++ tail))) /\
       (!tail k. k <= N /\
-        (?e. run_blocks k ctx (remove_unused_single_pass fn)
+        (?e. run_blocks k ctx (remove_unused_single_pass_with preserve fn)
           (t with vs_gas_readings := gas_prefix n t.vs_gas_readings ++ tail) = Error e) ==>
         ?e. run_blocks k ctx fn (s with vs_gas_readings := p ++ tail) = Error e)
 Proof
@@ -2981,40 +2987,39 @@ QED
 
 Theorem remove_unused_single_pass_finite_reconstruction:
   !N ctx fn s t.
+    preserve ALLOCA /\ preserve DALLOCA /\ preserve SETFMP /\
     wf_function fn /\ wf_ssa fn /\ ssa_form fn /\
     s.vs_inst_idx = 0 /\ t.vs_inst_idx = 0 /\
-    state_equiv (single_pass_nop_outputs fn)
+    state_equiv (single_pass_nop_outputs preserve fn)
       (s with vs_gas_readings := t.vs_gas_readings) t /\
-    ~(?e. run_blocks N ctx (remove_unused_single_pass fn) t = Error e) ==>
+    ~(?e. run_blocks N ctx (remove_unused_single_pass_with preserve fn) t = Error e) ==>
     ?gs:(256 word) list.
       LENGTH (FILTER (\w. w <> 0w) gs) <=
         LENGTH (FILTER (\w. w <> 0w) t.vs_gas_readings) /\
       ((!fuel. ?e. run_blocks fuel ctx fn (s with vs_gas_readings := gs) = Error e) \/
-        lift_result (state_equiv (single_pass_nop_outputs fn))
-          (execution_equiv (single_pass_nop_outputs fn))
-          (execution_equiv (single_pass_nop_outputs fn))
+        lift_result (state_equiv (single_pass_nop_outputs preserve fn))
+          (execution_equiv (single_pass_nop_outputs preserve fn))
+          (execution_equiv (single_pass_nop_outputs preserve fn))
           (run_blocks N ctx fn (s with vs_gas_readings := gs))
-          (run_blocks N ctx (remove_unused_single_pass fn) t)) /\
+          (run_blocks N ctx (remove_unused_single_pass_with preserve fn) t)) /\
       (!k. k <= N /\
-        (?e. run_blocks k ctx (remove_unused_single_pass fn) t = Error e) ==>
+        (?e. run_blocks k ctx (remove_unused_single_pass_with preserve fn) t = Error e) ==>
         ?e. run_blocks k ctx fn (s with vs_gas_readings := gs) = Error e)
 Proof
   rpt gen_tac >> strip_tac >>
-  `gas_replay_at (gas_count_blocks N ctx (remove_unused_single_pass fn) t)
-    (run_blocks N ctx (remove_unused_single_pass fn)) t` by
-      (irule remove_unused_blocks_successful_replay_count >> metis_tac[]) >>
+  drule remove_unused_blocks_successful_replay_count >> strip_tac >>
   drule_all remove_unused_single_pass_prefix_reconstruction_aligned >>
   disch_then (qx_choose_then `p` strip_assume_tac) >>
-  qexists_tac `p ++ DROP (gas_count_blocks N ctx (remove_unused_single_pass fn) t) t.vs_gas_readings` >>
+  qexists_tac `p ++ DROP (gas_count_blocks N ctx (remove_unused_single_pass_with preserve fn) t) t.vs_gas_readings` >>
   conj_tac
-  >- (qspec_then `gas_count_blocks N ctx (remove_unused_single_pass fn) t`
+  >- (qspec_then `gas_count_blocks N ctx (remove_unused_single_pass_with preserve fn) t`
         (qspec_then `t.vs_gas_readings` mp_tac) remove_unused_actual_oracle_nonzero >>
       simp[FILTER_APPEND] >> decide_tac) >>
   conj_tac
   >- (drule remove_unused_blocks_actual_oracle_replay >>
       disch_then (fn th => rewrite_tac[GSYM th]) >>
       first_x_assum (qspec_then
-        `DROP (gas_count_blocks N ctx (remove_unused_single_pass fn) t) t.vs_gas_readings` mp_tac) >>
+        `DROP (gas_count_blocks N ctx (remove_unused_single_pass_with preserve fn) t) t.vs_gas_readings` mp_tac) >>
       simp[]) >>
   rpt strip_tac >>
   drule_all remove_unused_blocks_actual_oracle_error >>
@@ -3254,12 +3259,13 @@ QED
 
 Theorem remove_unused_block_error_reconstruction:
   !N ctx lr V bb s t.
-    block_nop_outputs lr bb SUBSET V /\
+    preserve ALLOCA /\ preserve DALLOCA /\ preserve SETFMP /\
+    block_nop_outputs preserve lr bb SUBSET V /\
     (!inst v. MEM inst bb.bb_instructions /\ MEM (Var v) inst.inst_operands ==>
               v NOTIN V) /\
     s.vs_inst_idx = t.vs_inst_idx /\
     state_equiv V (s with vs_gas_readings := t.vs_gas_readings) t /\
-    (?e. exec_block N ctx (remove_unused_block lr bb) t = Error e) ==>
+    (?e. exec_block N ctx (remove_unused_block_with preserve lr bb) t = Error e) ==>
     ?gs:(256 word) list.
       LENGTH (FILTER (\w. w <> 0w) gs) <=
         LENGTH (FILTER (\w. w <> 0w) t.vs_gas_readings) /\
@@ -3277,15 +3283,15 @@ Resume remove_unused_block_error_reconstruction[in_range]:
   qabbrev_tac `inst = EL i bb.bb_instructions` >>
   qabbrev_tac `live = live_after_at lr bb.bb_label i (LENGTH bb.bb_instructions)` >>
   `get_instruction bb i = SOME inst /\
-   get_instruction (remove_unused_block lr bb) i =
-     SOME (remove_unused_inst live inst)` by
+   get_instruction (remove_unused_block_with preserve lr bb) i =
+     SOME (remove_unused_inst_with preserve live inst)` by
     simp[venomInstTheory.get_instruction_def, get_instruction_remove_unused,
          Abbr `inst`, Abbr `live`] >>
   `MEM inst bb.bb_instructions` by simp[Abbr `inst`, EL_MEM] >>
   `!x. MEM (Var x) inst.inst_operands ==> x NOTIN V` by metis_tac[] >>
   qabbrev_tac `src_cont = \a. exec_block N ctx bb
     (a with vs_inst_idx := SUC i)` >>
-  qabbrev_tac `dst_cont = \a. exec_block N ctx (remove_unused_block lr bb)
+  qabbrev_tac `dst_cont = \a. exec_block N ctx (remove_unused_block_with preserve lr bb)
     (a with vs_inst_idx := SUC i)` >>
   `!a b.
     state_equiv V (b with vs_gas_readings := a.vs_gas_readings) a /\
@@ -3305,7 +3311,7 @@ Resume remove_unused_block_error_reconstruction[in_range]:
          irule execEquivProofsTheory.state_equiv_inst_idx >> simp[]) >>
      simp[Abbr `src_cont`, Abbr `dst_cont`]) >>
   qpat_x_assum `!y. LENGTH bb.bb_instructions < _ ==> _` kall_tac >>
-  Cases_on `remove_unused_inst live inst = inst`
+  Cases_on `remove_unused_inst_with preserve live inst = inst`
   >- suspend "retained" >>
   suspend "deleted"
 QED
@@ -3316,10 +3322,10 @@ Resume remove_unused_block_error_reconstruction[retained]:
   `!gs. exec_block N ctx bb (s with vs_gas_readings := gs) =
     gas_bind_ok (step_inst N ctx inst (s with vs_gas_readings := gs)) src_cont` by
     (gen_tac >> simp[Once exec_block_def, Abbr `i`, Abbr `src_cont`, gas_bind_ok_def]) >>
-  `!gs. exec_block N ctx (remove_unused_block lr bb) (t with vs_gas_readings := gs) =
+  `!gs. exec_block N ctx (remove_unused_block_with preserve lr bb) (t with vs_gas_readings := gs) =
     gas_bind_ok (step_inst N ctx inst (t with vs_gas_readings := gs)) dst_cont` by
     (gen_tac >> simp[Once exec_block_def, Abbr `i`, Abbr `dst_cont`, gas_bind_ok_def]) >>
-  `exec_block N ctx (remove_unused_block lr bb) t =
+  `exec_block N ctx (remove_unused_block_with preserve lr bb) t =
     gas_bind_ok (step_inst N ctx inst t) dst_cont` by
     (first_x_assum (qspec_then `t.vs_gas_readings` mp_tac) >> simp[]) >>
   Cases_on `inst.inst_opcode = INVOKE`
@@ -3365,7 +3371,7 @@ Resume remove_unused_block_error_reconstruction[terminator]:
   `inst.inst_opcode <> GAS /\ inst.inst_opcode <> INVOKE` by
     (Cases_on `inst.inst_opcode` >> gvs[venomInstTheory.is_terminator_def]) >>
   `?err. step_inst_base inst t = Error err` by
-    (qpat_x_assum `exec_block N ctx (remove_unused_block lr bb) t = Error e` mp_tac >>
+    (qpat_x_assum `exec_block N ctx (remove_unused_block_with preserve lr bb) t = Error e` mp_tac >>
      simp[Once exec_block_def, Abbr `i`, step_inst_def] >>
      Cases_on `step_inst_base inst t` >> simp[] >>
      IF_CASES_TAC >> simp[]) >>
@@ -3378,16 +3384,16 @@ Resume remove_unused_block_error_reconstruction[terminator]:
 QED
 
 Resume remove_unused_block_error_reconstruction[deleted]:
-  `remove_unused_inst live inst = mk_nop_inst inst` by
+  `remove_unused_inst_with preserve live inst = mk_nop_inst inst` by
     metis_tac[remove_unused_inst_cases] >>
   `~is_terminator inst.inst_opcode` by
     metis_tac[remove_unused_inst_nop_not_terminator] >>
   `set inst.inst_outputs SUBSET V` by
-    (irule SUBSET_TRANS >> qexists_tac `block_nop_outputs lr bb` >> simp[] >>
+    (irule SUBSET_TRANS >> qexists_tac `block_nop_outputs preserve lr bb` >> simp[] >>
      irule nop_outputs_in_block_nop_outputs >> qexists_tac `i` >>
      simp[Abbr `inst`, Abbr `live`]) >>
   `dst_cont t = Error e` by
-    (qpat_x_assum `exec_block N ctx (remove_unused_block lr bb) t = Error e` mp_tac >>
+    (qpat_x_assum `exec_block N ctx (remove_unused_block_with preserve lr bb) t = Error e` mp_tac >>
      simp[Once exec_block_def, Abbr `dst_cont`, Abbr `i`,
        passSharedDefsTheory.mk_nop_inst_def, step_inst_def,
        step_inst_base_opcode_eqs, venomInstTheory.is_terminator_def]) >>
@@ -3416,15 +3422,16 @@ Finalise remove_unused_block_error_reconstruction
 
 Theorem remove_unused_run_block_error_reconstruction:
   !N ctx lr V bb s t.
+    preserve ALLOCA /\ preserve DALLOCA /\ preserve SETFMP /\
     (!i j. i < j /\ j < LENGTH bb.bb_instructions /\
       (EL j bb.bb_instructions).inst_opcode = PHI ==>
       (EL i bb.bb_instructions).inst_opcode = PHI) /\
-    block_nop_outputs lr bb SUBSET V /\
+    block_nop_outputs preserve lr bb SUBSET V /\
     (!inst v. MEM inst bb.bb_instructions /\ MEM (Var v) inst.inst_operands ==>
               v NOTIN V) /\
     s.vs_inst_idx = 0 /\ t.vs_inst_idx = 0 /\
     state_equiv V (s with vs_gas_readings := t.vs_gas_readings) t /\
-    (?e. run_block N ctx (clear_nops_block (remove_unused_block lr bb)) t = Error e) ==>
+    (?e. run_block N ctx (clear_nops_block (remove_unused_block_with preserve lr bb)) t = Error e) ==>
     ?gs:(256 word) list.
       LENGTH (FILTER (\w. w <> 0w) gs) <=
         LENGTH (FILTER (\w. w <> 0w) t.vs_gas_readings) /\
@@ -3444,7 +3451,7 @@ Resume remove_unused_run_block_error_reconstruction[phi_success]:
   drule remove_unused_phi_replay_ok >> strip_tac >>
   `?tp. eval_phis t
       (FILTER (\inst. inst.inst_opcode <> NOP)
-        (MAPi (\idx inst. remove_unused_inst
+        (MAPi (\idx inst. remove_unused_inst_with preserve
           (live_after_at lr bb.bb_label idx (LENGTH bb.bb_instructions)) inst)
           bb.bb_instructions)) = OK tp /\
       state_equiv V (sp with vs_gas_readings := t.vs_gas_readings) tp` by
@@ -3452,22 +3459,22 @@ Resume remove_unused_run_block_error_reconstruction[phi_success]:
      qexists_tac `s with vs_gas_readings := t.vs_gas_readings` >>
      simp[] >> conj_tac >- metis_tac[] >> conj_tac
      >- (rpt strip_tac >>
-         `set (EL idx bb.bb_instructions).inst_outputs SUBSET block_nop_outputs lr bb` by
+         `set (EL idx bb.bb_instructions).inst_outputs SUBSET block_nop_outputs preserve lr bb` by
            (irule nop_outputs_in_block_nop_outputs >> qexists_tac `idx` >> simp[]) >>
          metis_tac[SUBSET_TRANS]) >>
      metis_tac[]) >>
-  qabbrev_tac `mb = remove_unused_block lr bb` >>
+  qabbrev_tac `mb = remove_unused_block_with preserve lr bb` >>
   qabbrev_tac `cb = clear_nops_block mb` >>
   `eval_phis t cb.bb_instructions = OK tp` by
     gvs[Abbr `cb`, Abbr `mb`, passSharedDefsTheory.clear_nops_block_def,
-        removeUnusedDefsTheory.remove_unused_block_def] >>
+        removeUnusedProofsTheory.remove_unused_block_with_def] >>
   drule remove_unused_phi_replay_ok >> strip_tac >>
   qabbrev_tac `i = phi_prefix_length bb.bb_instructions` >>
   qabbrev_tac `j = phi_prefix_length cb.bb_instructions` >>
   `j = LENGTH (FILTER (\inst. inst.inst_opcode <> NOP)
         (TAKE i mb.bb_instructions))` by
     (simp[Abbr `i`, Abbr `j`, Abbr `cb`, Abbr `mb`,
-       passSharedDefsTheory.clear_nops_block_def, removeUnusedDefsTheory.remove_unused_block_def] >>
+       passSharedDefsTheory.clear_nops_block_def, removeUnusedProofsTheory.remove_unused_block_with_def] >>
      ho_match_mp_tac phi_prefix_length_remove_unused_clear >> metis_tac[]) >>
   `!gs. run_block N ctx bb (s with vs_gas_readings := gs) =
      exec_block N ctx bb ((sp with vs_inst_idx := i) with vs_gas_readings := gs)` by
@@ -3503,14 +3510,15 @@ Finalise remove_unused_run_block_error_reconstruction
 
 Theorem remove_unused_run_blocks_error_reconstruction:
   !N ctx lr V fn fn' s t.
+    preserve ALLOCA /\ preserve DALLOCA /\ preserve SETFMP /\
     (!lbl. lookup_block lbl fn'.fn_blocks =
-      OPTION_MAP (\bb. clear_nops_block (remove_unused_block lr bb))
+      OPTION_MAP (\bb. clear_nops_block (remove_unused_block_with preserve lr bb))
         (lookup_block lbl fn.fn_blocks)) /\
     (!bb. MEM bb fn.fn_blocks ==>
       (!i j. i < j /\ j < LENGTH bb.bb_instructions /\
         (EL j bb.bb_instructions).inst_opcode = PHI ==>
         (EL i bb.bb_instructions).inst_opcode = PHI) /\
-      block_nop_outputs lr bb SUBSET V) /\
+      block_nop_outputs preserve lr bb SUBSET V) /\
     (!bb inst v. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
       MEM (Var v) inst.inst_operands ==> v NOTIN V) /\
     s.vs_inst_idx = 0 /\ t.vs_inst_idx = 0 /\
@@ -3529,7 +3537,7 @@ Proof
   Cases_on `lookup_block t.vs_current_bb fn.fn_blocks`
   >- (qexists_tac `[]` >> simp[Once run_blocks_unfold]) >>
   rename1 `lookup_block t.vs_current_bb fn.fn_blocks = SOME bb` >>
-  qabbrev_tac `cb = clear_nops_block (remove_unused_block lr bb)` >>
+  qabbrev_tac `cb = clear_nops_block (remove_unused_block_with preserve lr bb)` >>
   `lookup_block t.vs_current_bb fn'.fn_blocks = SOME cb` by simp[Abbr `cb`] >>
   `MEM bb fn.fn_blocks` by metis_tac[venomExecPropsTheory.lookup_block_MEM] >>
   Cases_on `?e. run_block N ctx cb t = Error e`
@@ -3623,11 +3631,12 @@ Finalise remove_unused_run_blocks_error_reconstruction
 
 Theorem remove_unused_single_pass_error_reconstruction:
   !N ctx fn s t.
+    preserve ALLOCA /\ preserve DALLOCA /\ preserve SETFMP /\
     wf_function fn /\ wf_ssa fn /\ ssa_form fn /\
     s.vs_inst_idx = 0 /\ t.vs_inst_idx = 0 /\
-    state_equiv (single_pass_nop_outputs fn)
+    state_equiv (single_pass_nop_outputs preserve fn)
       (s with vs_gas_readings := t.vs_gas_readings) t /\
-    (?e. run_blocks N ctx (remove_unused_single_pass fn) t = Error e) ==>
+    (?e. run_blocks N ctx (remove_unused_single_pass_with preserve fn) t = Error e) ==>
     ?gs:(256 word) list.
       LENGTH (FILTER (\w. w <> 0w) gs) <=
         LENGTH (FILTER (\w. w <> 0w) t.vs_gas_readings) /\
@@ -3635,7 +3644,7 @@ Theorem remove_unused_single_pass_error_reconstruction:
 Proof
   rpt gen_tac >> strip_tac >>
   irule remove_unused_run_blocks_error_reconstruction >> simp[] >>
-  qexistsl [`single_pass_nop_outputs fn`, `remove_unused_single_pass fn`,
+  qexistsl [`single_pass_nop_outputs preserve fn`, `remove_unused_single_pass_with preserve fn`,
     `protect_liveness fn (remove_unused_phi_vars fn) (liveness_analyze fn)`] >>
   simp[remove_unused_single_pass_lookup_block] >>
   metis_tac[remove_unused_wf_phi_prefix, block_nop_outputs_subset_single_pass,
@@ -3653,11 +3662,12 @@ QED
 
 Theorem remove_unused_single_pass_permanent_error_reconstruction:
   !ctx fn s t.
+    preserve ALLOCA /\ preserve DALLOCA /\ preserve SETFMP /\
     wf_function fn /\ wf_ssa fn /\ ssa_form fn /\
     s.vs_inst_idx = 0 /\ t.vs_inst_idx = 0 /\
-    state_equiv (single_pass_nop_outputs fn)
+    state_equiv (single_pass_nop_outputs preserve fn)
       (s with vs_gas_readings := t.vs_gas_readings) t /\
-    (!fuel. ?e. run_blocks fuel ctx (remove_unused_single_pass fn) t = Error e) ==>
+    (!fuel. ?e. run_blocks fuel ctx (remove_unused_single_pass_with preserve fn) t = Error e) ==>
     ?gs:(256 word) list.
       LENGTH (FILTER (\w. w <> 0w) gs) <=
         LENGTH (FILTER (\w. w <> 0w) t.vs_gas_readings) /\
@@ -3671,7 +3681,7 @@ Proof
            LENGTH (FILTER (\w. w <> 0w) t.vs_gas_readings) /\
          ?e. run_blocks n ctx fn (s with vs_gas_readings := gs) = Error e` by
         (irule remove_unused_single_pass_error_reconstruction >> simp[] >>
-         qexists_tac `t` >> simp[]) >>
+         qexists_tac `preserve` >> simp[]) >>
       qexists_tac `gs` >> simp[] >> rpt strip_tac >>
       irule remove_unused_run_blocks_error_downward >>
       qexists_tac `n` >> simp[]) >>

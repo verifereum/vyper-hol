@@ -50,13 +50,20 @@ Theorem membership_array_immutable_index:
   is_word_type ty /\ evaluate_type (get_tenv cx) ty = SOME et /\
   value_has_type (ArrayTV et bd) (ArrayV av) /\
   i < array_length (ArrayTV et bd) av /\
-  array_index (ArrayTV et bd) av (&i) = SOME v ==>
+  array_index (ArrayTV et bd) av (&i) = SOME v /\
+  (immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT ty bd)
+      (Value (ArrayV av)) w es s \/
+   !base.
+     (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) =
+       SOME base ==>
+     w2n (base + w) + ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32) <
+       dimword (:256)) ==>
   immutable_holds cenv cx ty (Value v)
     (w + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32)) es s
 Proof
   strip_tac >>
   `evaluate_type (get_tenv cx) (ArrayT ty bd) = SOME (ArrayTV et bd)` by
-    (fs[immutable_holds_def, evaluate_type_def, AllCaseEqs()]) >>
+    gvs[immutable_holds_def, evaluate_type_def, AllCaseEqs()] >>
   irule immutable_holds_sub >>
   `type_memory_size et = 32` by metis_tac[word_tv_memory_size] >>
   `well_formed_type_value et` by metis_tac[evaluate_type_well_formed] >>
@@ -64,10 +71,9 @@ Proof
   `sub_layout (ArrayTV et bd) (ArrayV av)
      ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32) et v` by
     (irule membership_array_sub_layout >> simp[]) >>
-  qpat_assum `immutable_holds _ _ _ _ _ _ _` (irule_at Any) >>
-  simp[vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
-  qpat_x_assum `sub_layout _ _ _ _ _` mp_tac >>
-  simp_tac bool_ss [arithmeticTheory.MULT_COMM, arithmeticTheory.ADD_COMM]
+  qexistsl_tac [`et`, `v`, `ArrayTV et bd`, `ArrayV av`, `ArrayT ty bd`,
+                `Value (ArrayV av)`] >>
+  simp[vyperStateTheory.read_result_def, vyperStateTheory.return_def]
 QED
 
 Theorem membership_array_immutable_dload:
@@ -82,6 +88,13 @@ Theorem membership_array_immutable_dload:
       ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32)))
       s.vs_data_section ++ REPLICATE 32 0w)) = typed_val_to_w256 et v
 Proof
-  strip_tac >> drule_all membership_array_immutable_index >> strip_tac >>
+  strip_tac >>
+  `cenv with ce_is_ctor := F = cenv` by
+    simp[compileEnvTheory.compile_env_component_equality] >>
+  `immutable_holds cenv cx ty (Value v)
+     (w + n2w ((case bd of Fixed _ => 0 | Dynamic _ => 32) + i * 32)) es s` by
+    (irule membership_array_immutable_index >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`av`, `et`] >> simp[]) >>
   drule_all immutable_holds_dload >> simp[]
 QED

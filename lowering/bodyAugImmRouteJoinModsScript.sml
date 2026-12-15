@@ -55,7 +55,8 @@ Theorem augassign_immutable_route_join_mods:
       alloca_frame cenv es sa s0 ce fin t /\
       (!aid off sz i. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\ aid < sa.cs_next_id /\
         (!n b len. local_region cenv es.scopes s0 n b len ==> off+sz <= b \/ b+len <= off) /\
-        off <= i /\ i < off+sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)) R
+        off <= i /\ i < off+sz /\ i IN tn.t_mem ==> i IN tn0.t_mem) /\
+      ctor_immutable_kept lo [WriteAcc (StateRef (owner,id))] cenv cx w tnw t tn) R
 Proof
   strip_tac >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by

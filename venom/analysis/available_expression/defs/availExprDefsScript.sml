@@ -196,11 +196,12 @@ End
 (* ===== Transfer Function ===== *)
 
 (* Matches Python available_expression.py NONIDEMPOTENT_INSTRUCTIONS:
-   opcodes writing LOG/BALANCE/EXTCODE/FMP plus STATICCALL and GAS.
+   opcodes writing LOG/BALANCE/EXTCODE/FMP plus STATICCALL, GAS and ALLOCA.
    (Terminators such as SELFDESTRUCT are already excluded by is_terminator.) *)
 Definition avail_nonidempotent_def:
   avail_nonidempotent op <=>
-    is_nonidempotent op \/ op = GAS \/ op = SETFMP \/ op = DALLOCA \/ op = BUMP
+    is_nonidempotent op \/ op = GAS \/ op = SETFMP \/
+    op = ALLOCA \/ op = DALLOCA \/ op = BUMP
 End
 
 Definition avail_transfer_inst_def:

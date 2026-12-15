@@ -22,7 +22,7 @@ QED
 Theorem default_wb_frame[local]:
   wb_frame (cenv_without_defaults ce tag) a b sa s t = wb_frame ce a b sa s t
 Proof
-  simp[wb_frame_def, locals_kept_def, popped_kept_def, dynarray_len_at_def,
+  simp[wb_frame_def, locals_kept_def, dynarray_len_at_def,
        local_region_def, default_type_path_offset, cenv_without_defaults_def]
 QED
 

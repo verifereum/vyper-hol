@@ -20,7 +20,7 @@ Theorem make_array_add_original_post:
       (update_var (STRING #"%" (toString sm.cs_next_var)) (w + n2w off) s)
 Proof
   rpt strip_tac >>
-  irule vv_post_update_var >>
+  irule exprSimVVFrameTheory.vv_post_fresh_var_update >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexists_tac `sm` >>
   simp[not_fresh_at_def] >>

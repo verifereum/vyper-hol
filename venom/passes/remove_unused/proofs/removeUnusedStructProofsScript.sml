@@ -6,7 +6,6 @@
  *   rusp_preserves_entry_label             — fn_entry_label unchanged (pass never relabels the entry block)
  *   rusp_preserves_labels                  — fn_labels unchanged (every block retains its label)
  *   rusp_preserves_fn_inst_wf              — fn_inst_wf survives (NOP is still well-formed)
- *   rusp_preserves_alloca_pointer_confined — alloca_pointer_confined survives
  *   rusp_preserves_all                     — composite: all structural + SSA properties preserved in one step
  *
  * Also exports helpers needed by removeUnusedSsaPreservation:
@@ -26,13 +25,13 @@ Ancestors
   list rich_list combin
   passTransform
 
-(* ===== Structural preservation: remove_unused_single_pass ===== *)
+(* ===== Structural preservation: remove_unused_single_pass_with preserve ===== *)
 
 (* Entry label unchanged: pass never relabels the entry block *)
 Theorem rusp_preserves_entry_label:
-  !fn. fn_entry_label (remove_unused_single_pass fn) = fn_entry_label fn
+  !fn. fn_entry_label (remove_unused_single_pass_with preserve fn) = fn_entry_label fn
 Proof
-  rw[remove_unused_single_pass_def, LET_THM,
+  rw[remove_unused_single_pass_with_def, LET_THM,
      clear_nops_function_def, function_map_transform_def,
      fn_entry_label_def, entry_block_def] >>
   Cases_on `fn.fn_blocks` >> simp[] >>
@@ -41,9 +40,9 @@ QED
 
 (* Block labels unchanged: every block retains its label through the transform *)
 Theorem rusp_preserves_labels:
-  !fn. fn_labels (remove_unused_single_pass fn) = fn_labels fn
+  !fn. fn_labels (remove_unused_single_pass_with preserve fn) = fn_labels fn
 Proof
-  rw[remove_unused_single_pass_def, LET_THM,
+  rw[remove_unused_single_pass_with_def, LET_THM,
      clear_nops_function_def, function_map_transform_def,
      fn_labels_def, MAP_MAP_o, combinTheory.o_DEF] >>
   irule MAP_CONG >> simp[] >>
@@ -51,33 +50,8 @@ Proof
   simp[clear_nops_block_def, remove_unused_block_label]
 QED
 
-Theorem rusp_preserves_inst_property[local]:
-  !P fn.
-    (!inst. P inst ==> P (mk_nop_inst inst)) /\
-    (!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
-               P inst) ==>
-    (!bb inst. MEM bb (remove_unused_single_pass fn).fn_blocks /\
-               MEM inst bb.bb_instructions ==> P inst)
-Proof
-  rpt strip_tac >>
-  gvs[remove_unused_single_pass_def, LET_THM,
-      clear_nops_function_def, function_map_transform_def,
-      MEM_MAP, clear_nops_block_def, remove_unused_block_def,
-      MEM_FILTER, MEM_MAPi] >>
-  metis_tac[remove_unused_inst_cases, EL_MEM]
-QED
-
-Theorem rusp_preserves_fn_inst_wf:
-  !fn. fn_inst_wf fn ==> fn_inst_wf (remove_unused_single_pass fn)
-Proof
-  rw[fn_inst_wf_def] >>
-  irule rusp_preserves_inst_property >>
-  conj_tac >- simp[mk_nop_inst_def, inst_wf_def] >>
-  metis_tac[]
-QED
-
 Theorem rui_preserves_inst_id[local]:
-  !live inst. (remove_unused_inst live inst).inst_id = inst.inst_id
+  !live inst. (remove_unused_inst_with preserve live inst).inst_id = inst.inst_id
 Proof
   rpt strip_tac >>
   qspecl_then [`live`, `inst`] strip_assume_tac
@@ -88,9 +62,9 @@ QED
 Theorem rui_identity_on_terminator[local]:
   !live inst.
     is_terminator inst.inst_opcode ==>
-    remove_unused_inst live inst = inst
+    remove_unused_inst_with preserve live inst = inst
 Proof
-  rw[remove_unused_inst_def, is_removable_def]
+  rw[remove_unused_inst_with_def, is_removable_def]
 QED
 
 (* Exported: FILTER index correspondence *)
@@ -171,11 +145,11 @@ Theorem rui_mapi_only_last_terminator[local]:
   !lr insts.
     (!i. i < LENGTH insts /\ is_terminator (EL i insts).inst_opcode ==>
          i = PRE (LENGTH insts)) ==>
-    !i. i < LENGTH (MAPi (\idx inst. remove_unused_inst
+    !i. i < LENGTH (MAPi (\idx inst. remove_unused_inst_with preserve
             (lr idx) inst) insts) /\
-        is_terminator (EL i (MAPi (\idx inst. remove_unused_inst
+        is_terminator (EL i (MAPi (\idx inst. remove_unused_inst_with preserve
             (lr idx) inst) insts)).inst_opcode ==>
-        i = PRE (LENGTH (MAPi (\idx inst. remove_unused_inst
+        i = PRE (LENGTH (MAPi (\idx inst. remove_unused_inst_with preserve
             (lr idx) inst) insts))
 Proof
   rpt strip_tac >> gvs[EL_MAPi, LENGTH_MAPi] >>
@@ -189,16 +163,15 @@ Theorem filter_rui_preserves_phi_prefix[local]:
     (!i j. i < j /\ j < LENGTH insts /\
            (EL j insts).inst_opcode = PHI ==>
            (EL i insts).inst_opcode = PHI) ==>
-    let mapped = MAPi (\idx inst. remove_unused_inst
-                    (lr idx) inst) insts in
-    let filtered = FILTER (\inst. inst.inst_opcode <> NOP) mapped in
+    !filtered. filtered = FILTER (\inst. inst.inst_opcode <> NOP)
+      (MAPi (\idx inst. remove_unused_inst_with preserve (lr idx) inst) insts) ==>
     !i j. i < j /\ j < LENGTH filtered /\
           (EL j filtered).inst_opcode = PHI ==>
           (EL i filtered).inst_opcode = PHI
 Proof
-  rpt strip_tac >> gvs[LET_THM] >> rpt strip_tac >>
+  rpt strip_tac >> gvs[] >>
   drule_all filter_el_mono >> strip_tac >>
-  `(EL j2 (MAPi (\idx inst. remove_unused_inst (lr idx) inst)
+  `(EL j2 (MAPi (\idx inst. remove_unused_inst_with preserve (lr idx) inst)
       insts)).inst_opcode = PHI` by metis_tac[] >>
   gvs[EL_MAPi, LENGTH_MAPi] >>
   qspecl_then [`lr j2`, `EL j2 insts`] strip_assume_tac
@@ -209,9 +182,9 @@ Proof
   qspecl_then [`lr j1`, `EL j1 insts`] strip_assume_tac
     remove_unused_inst_cases >> gvs[mk_nop_inst_def] >>
   `MEM (EL i (FILTER (\inst. inst.inst_opcode <> NOP)
-      (MAPi (\idx inst. remove_unused_inst (lr idx) inst) insts)))
+      (MAPi (\idx inst. remove_unused_inst_with preserve (lr idx) inst) insts)))
     (FILTER (\inst. inst.inst_opcode <> NOP)
-      (MAPi (\idx inst. remove_unused_inst (lr idx) inst) insts))`
+      (MAPi (\idx inst. remove_unused_inst_with preserve (lr idx) inst) insts))`
     by (irule EL_MEM >> gvs[]) >>
   gvs[MEM_FILTER]
 QED
@@ -220,12 +193,12 @@ Theorem rui_mapi_preserves_last[local]:
   !lr insts.
     insts <> [] /\
     is_terminator (LAST insts).inst_opcode ==>
-    LAST (MAPi (\idx inst. remove_unused_inst
+    LAST (MAPi (\idx inst. remove_unused_inst_with preserve
             (lr idx) inst) insts) = LAST insts
 Proof
   rpt strip_tac >>
   `0 < LENGTH insts` by (Cases_on `insts` >> gvs[]) >>
-  `MAPi (\idx inst. remove_unused_inst (lr idx) inst) insts <> []`
+  `MAPi (\idx inst. remove_unused_inst_with preserve (lr idx) inst) insts <> []`
     by (Cases_on `insts` >> gvs[]) >>
   simp[LAST_EL, LENGTH_MAPi] >>
   simp[EL_MAPi] >>
@@ -237,20 +210,18 @@ Theorem rui_filter_nonempty_last[local]:
   !lr insts.
     insts <> [] /\ is_terminator (LAST insts).inst_opcode ==>
     FILTER (\inst. inst.inst_opcode <> NOP)
-      (MAPi (\idx inst. remove_unused_inst (lr idx) inst) insts)
+      (MAPi (\idx inst. remove_unused_inst_with preserve (lr idx) inst) insts)
       <> [] /\
     LAST (FILTER (\inst. inst.inst_opcode <> NOP)
-      (MAPi (\idx inst. remove_unused_inst (lr idx) inst) insts))
+      (MAPi (\idx inst. remove_unused_inst_with preserve (lr idx) inst) insts))
       = LAST insts
 Proof
   rpt gen_tac >> strip_tac >>
-  `LAST (MAPi (\idx inst. remove_unused_inst (lr idx) inst) insts)
+  `LAST (MAPi (\idx inst. remove_unused_inst_with preserve (lr idx) inst) insts)
     = LAST insts` by (irule rui_mapi_preserves_last >> simp[]) >>
-  `MAPi (\idx inst. remove_unused_inst (lr idx) inst) insts <> []`
+  `MAPi (\idx inst. remove_unused_inst_with preserve (lr idx) inst) insts <> []`
     by (Cases_on `insts` >> gvs[]) >>
-  `LAST insts = LAST (MAPi (\idx inst. remove_unused_inst
-    (lr idx) inst) insts)` by gvs[] >>
-  pop_assum (fn th => rewrite_tac [th]) >>
+  qpat_assum `LAST (MAPi _ insts) = LAST insts` (SUBST1_TAC o SYM) >>
   irule filter_last_when_last_passes >>
   gvs[] >> CCONTR_TAC >> gvs[EVAL ``is_terminator NOP``]
 QED
@@ -264,9 +235,8 @@ Theorem filter_rui_bb_wf[local]:
     (!i j. i < j /\ j < LENGTH insts /\
            (EL j insts).inst_opcode = PHI ==>
            (EL i insts).inst_opcode = PHI) ==>
-    let result = FILTER (\inst. inst.inst_opcode <> NOP)
-                   (MAPi (\idx inst. remove_unused_inst
-                     (lr idx) inst) insts) in
+    !result. result = FILTER (\inst. inst.inst_opcode <> NOP)
+      (MAPi (\idx inst. remove_unused_inst_with preserve (lr idx) inst) insts) ==>
     result <> [] /\
     is_terminator (LAST result).inst_opcode /\
     (!i. i < LENGTH result /\ is_terminator (EL i result).inst_opcode ==>
@@ -275,14 +245,14 @@ Theorem filter_rui_bb_wf[local]:
            (EL j result).inst_opcode = PHI ==>
            (EL i result).inst_opcode = PHI)
 Proof
-  rpt strip_tac >> simp[LET_THM] >>
+  rpt gen_tac >> strip_tac >> gen_tac >> disch_then SUBST1_TAC >> simp[] >>
   mp_tac (Q.SPECL [`lr`, `insts`] rui_filter_nonempty_last) >>
   simp[] >> strip_tac >>
   conj_tac
   >- (match_mp_tac filter_nop_preserves_only_last_terminator >> conj_tac
       >- (simp[LENGTH_NIL, LENGTH_MAPi] >> Cases_on `insts` >> gvs[])
       >- (match_mp_tac rui_mapi_only_last_terminator >> simp[]))
-  >- (mp_tac (SRULE [LET_THM] (Q.SPECL [`lr`, `insts`]
+  >- (mp_tac (SRULE [] (Q.SPECL [`lr`, `insts`]
         filter_rui_preserves_phi_prefix)) >>
       simp[] >> disch_then match_mp_tac >> metis_tac[])
 QED
@@ -291,12 +261,12 @@ Theorem bb_wf_preserved[local]:
   !lr bb.
     bb_well_formed bb ==>
     bb_well_formed
-      (clear_nops_block (remove_unused_block lr bb))
+      (clear_nops_block (remove_unused_block_with preserve lr bb))
 Proof
   rpt strip_tac >> fs[bb_well_formed_def] >>
-  simp[clear_nops_block_def, remove_unused_block_def, LET_THM,
+  simp[clear_nops_block_def, remove_unused_block_with_def, LET_THM,
        bb_well_formed_def] >>
-  mp_tac (SRULE [LET_THM] (Q.SPECL [`\idx. live_after_at lr bb.bb_label idx
+  mp_tac (SRULE [] (Q.SPECL [`\idx. live_after_at lr bb.bb_label idx
       (LENGTH bb.bb_instructions)`, `bb.bb_instructions`]
     filter_rui_bb_wf)) >>
   disch_then irule >> metis_tac[]
@@ -305,34 +275,34 @@ QED
 Theorem rusp_preserves_bb_succs[local]:
   !lr bb.
     bb_well_formed bb ==>
-    bb_succs (clear_nops_block (remove_unused_block lr bb)) =
+    bb_succs (clear_nops_block (remove_unused_block_with preserve lr bb)) =
     bb_succs bb
 Proof
   rw[bb_succs_def, bb_well_formed_def,
-     clear_nops_block_def, remove_unused_block_def, LET_THM] >>
+     clear_nops_block_def, remove_unused_block_with_def, LET_THM] >>
   mp_tac (Q.SPECL [`\idx. live_after_at lr bb.bb_label idx
     (LENGTH bb.bb_instructions)`, `bb.bb_instructions`]
     rui_filter_nonempty_last) >>
   simp[] >> strip_tac >>
   Cases_on `bb.bb_instructions` >> gvs[] >>
   Cases_on `FILTER (\inst. inst.inst_opcode <> NOP)
-    (MAPi (\idx inst. remove_unused_inst
+    (MAPi (\idx inst. remove_unused_inst_with preserve
       (live_after_at lr bb.bb_label idx (LENGTH (h::t)))
       inst) (h::t))` >> gvs[]
 QED
 
 Theorem rusp_preserves_fn_succs_closed[local]:
   !fn. wf_function fn ==>
-       fn_succs_closed (remove_unused_single_pass fn)
+       fn_succs_closed (remove_unused_single_pass_with preserve fn)
 Proof
-  rw[fn_succs_closed_def, remove_unused_single_pass_def, LET_THM,
+  rw[fn_succs_closed_def, remove_unused_single_pass_with_def, LET_THM,
      clear_nops_function_def, function_map_transform_def,
      MEM_MAP, fn_labels_def, MAP_MAP_o] >>
   rpt strip_tac >> gvs[] >>
   fs[wf_function_def, fn_succs_closed_def] >>
   `bb_well_formed y` by metis_tac[] >>
   `bb_succs (clear_nops_block
-      (remove_unused_block
+      (remove_unused_block_with preserve
         (protect_liveness fn (remove_unused_phi_vars fn) (liveness_analyze fn))
         y)) =
    bb_succs y` by
@@ -367,7 +337,7 @@ QED
 Theorem map_inst_id_mapi_rui:
   !lr lbl n insts.
     MAP (\i. i.inst_id)
-      (MAPi (\idx inst. remove_unused_inst
+      (MAPi (\idx inst. remove_unused_inst_with preserve
         (live_after_at lr lbl idx n) inst) insts) =
     MAP (\i. i.inst_id) insts
 Proof
@@ -379,13 +349,13 @@ QED
 Theorem rusp_block_inst_ids_sublist[local]:
   !lr bb.
     sublist (MAP (\i. i.inst_id)
-               (clear_nops_block (remove_unused_block lr bb)).bb_instructions)
+               (clear_nops_block (remove_unused_block_with preserve lr bb)).bb_instructions)
             (MAP (\i. i.inst_id) bb.bb_instructions)
 Proof
-  rw[clear_nops_block_def, remove_unused_block_def, LET_THM] >>
+  rw[clear_nops_block_def, remove_unused_block_with_def, LET_THM] >>
   irule sublist_trans >>
   qexists_tac `MAP (\i. i.inst_id)
-    (MAPi (\idx inst. remove_unused_inst
+    (MAPi (\idx inst. remove_unused_inst_with preserve
       (live_after_at lr bb.bb_label idx (LENGTH bb.bb_instructions))
       inst) bb.bb_instructions)` >>
   conj_tac
@@ -395,9 +365,9 @@ QED
 
 Theorem rusp_preserves_fn_inst_ids_distinct[local]:
   !fn. fn_inst_ids_distinct fn ==>
-       fn_inst_ids_distinct (remove_unused_single_pass fn)
+       fn_inst_ids_distinct (remove_unused_single_pass_with preserve fn)
 Proof
-  rw[fn_inst_ids_distinct_def, remove_unused_single_pass_def, LET_THM,
+  rw[fn_inst_ids_distinct_def, remove_unused_single_pass_with_def, LET_THM,
      clear_nops_function_def, function_map_transform_def, MAP_MAP_o] >>
   irule all_distinct_flat_sublist >>
   qexists_tac `\bb. MAP (\i. i.inst_id) bb.bb_instructions` >>
@@ -406,10 +376,10 @@ Proof
 QED
 
 Theorem rusp_preserves_fn_has_entry[local]:
-  !fn. fn_has_entry fn ==> fn_has_entry (remove_unused_single_pass fn)
+  !fn. fn_has_entry fn ==> fn_has_entry (remove_unused_single_pass_with preserve fn)
 Proof
   rpt strip_tac >>
-  gvs[fn_has_entry_def, remove_unused_single_pass_def, LET_THM,
+  gvs[fn_has_entry_def, remove_unused_single_pass_with_def, LET_THM,
       clear_nops_function_def, function_map_transform_def] >>
   Cases_on `fn.fn_blocks` >> gvs[]
 QED
@@ -417,18 +387,18 @@ QED
 Theorem rusp_preserves_blocks_wf[local]:
   !fn bb.
     (!bb. MEM bb fn.fn_blocks ==> bb_well_formed bb) /\
-    MEM bb (remove_unused_single_pass fn).fn_blocks ==>
+    MEM bb (remove_unused_single_pass_with preserve fn).fn_blocks ==>
     bb_well_formed bb
 Proof
   rpt strip_tac >>
-  gvs[remove_unused_single_pass_def, LET_THM,
+  gvs[remove_unused_single_pass_with_def, LET_THM,
       clear_nops_function_def, function_map_transform_def, MEM_MAP] >>
   rpt strip_tac >> gvs[] >>
   irule bb_wf_preserved >> metis_tac[]
 QED
 
 Theorem rusp_preserves_wf_function:
-  !fn. wf_function fn ==> wf_function (remove_unused_single_pass fn)
+  !fn. wf_function fn ==> wf_function (remove_unused_single_pass_with preserve fn)
 Proof
   metis_tac[wf_function_def, rusp_preserves_labels,
             rusp_preserves_fn_has_entry, rusp_preserves_blocks_wf,
@@ -475,10 +445,10 @@ QED
 Theorem rusp_block_insts_sublist[local]:
   !lr bb.
     sublist
-      (clear_nops_block (remove_unused_block lr bb)).bb_instructions
+      (clear_nops_block (remove_unused_block_with preserve lr bb)).bb_instructions
       bb.bb_instructions
 Proof
-  rw[clear_nops_block_def, remove_unused_block_def, LET_THM] >>
+  rw[clear_nops_block_def, remove_unused_block_with_def, LET_THM] >>
   irule filter_mapi_sublist >>
   rpt strip_tac >>
   qspecl_then [`live_after_at lr bb.bb_label i (LENGTH bb.bb_instructions)`,
@@ -490,10 +460,10 @@ QED
 (* Exported *)
 Theorem rusp_preserves_ssa_form:
   !fn. ssa_form fn ==>
-       ssa_form (remove_unused_single_pass fn)
+       ssa_form (remove_unused_single_pass_with preserve fn)
 Proof
   rw[ssa_form_def, fn_insts_def, fn_insts_blocks_flat,
-     remove_unused_single_pass_def, LET_THM,
+     remove_unused_single_pass_with_def, LET_THM,
      clear_nops_function_def, function_map_transform_def] >>
   `!bbs. FLAT (MAP (\i:instruction. i.inst_outputs)
      (FLAT (MAP (\bb:basic_block. bb.bb_instructions) bbs))) =
@@ -510,9 +480,9 @@ QED
 
 Theorem rusp_cfg_edge_eq[local]:
   !fn. wf_function fn ==>
-       fn_cfg_edge (remove_unused_single_pass fn) = fn_cfg_edge fn
+       fn_cfg_edge (remove_unused_single_pass_with preserve fn) = fn_cfg_edge fn
 Proof
-  rw[FUN_EQ_THM, fn_cfg_edge_def, remove_unused_single_pass_def, LET_THM,
+  rw[FUN_EQ_THM, fn_cfg_edge_def, remove_unused_single_pass_with_def, LET_THM,
      clear_nops_function_def, function_map_transform_def, MEM_MAP,
      PULL_EXISTS] >>
   rpt gen_tac >> eq_tac >> strip_tac >> gvs[] >|
@@ -526,11 +496,11 @@ QED
 
 Theorem rusp_reachable_eq[local]:
   !fn. wf_function fn ==>
-       fn_reachable (remove_unused_single_pass fn) = fn_reachable fn
+       fn_reachable (remove_unused_single_pass_with preserve fn) = fn_reachable fn
 Proof
   rpt strip_tac >>
   simp[FUN_EQ_THM, fn_reachable_def, rusp_preserves_entry_label] >>
-  `fn_cfg_edge (remove_unused_single_pass fn) = fn_cfg_edge fn` by
+  `fn_cfg_edge (remove_unused_single_pass_with preserve fn) = fn_cfg_edge fn` by
     metis_tac[rusp_cfg_edge_eq] >>
   simp[]
 QED
@@ -538,12 +508,12 @@ QED
 (* Exported *)
 Theorem rusp_dominates_eq:
   !fn. wf_function fn ==>
-       fn_dominates (remove_unused_single_pass fn) = fn_dominates fn
+       fn_dominates (remove_unused_single_pass_with preserve fn) = fn_dominates fn
 Proof
   rpt strip_tac >>
-  `fn_cfg_edge (remove_unused_single_pass fn) = fn_cfg_edge fn` by
+  `fn_cfg_edge (remove_unused_single_pass_with preserve fn) = fn_cfg_edge fn` by
     metis_tac[rusp_cfg_edge_eq] >>
-  `!path. is_fn_path (remove_unused_single_pass fn) path <=>
+  `!path. is_fn_path (remove_unused_single_pass_with preserve fn) path <=>
           is_fn_path fn path` by
     (Induct >> simp[is_fn_path_def] >>
      Cases_on `path` >> gvs[is_fn_path_def]) >>
@@ -555,17 +525,17 @@ QED
 Theorem rusp_block_image[local]:
   !fn bb.
     MEM bb fn.fn_blocks ==>
-    ?bb'. MEM bb' (remove_unused_single_pass fn).fn_blocks /\
+    ?bb'. MEM bb' (remove_unused_single_pass_with preserve fn).fn_blocks /\
           bb'.bb_label = bb.bb_label
 Proof
-  rw[remove_unused_single_pass_def, LET_THM,
+  rw[remove_unused_single_pass_with_def, LET_THM,
      clear_nops_function_def, function_map_transform_def, MEM_MAP] >>
   qexists_tac `clear_nops_block
-    (remove_unused_block
+    (remove_unused_block_with preserve
       (protect_liveness fn (remove_unused_phi_vars fn) (liveness_analyze fn))
       bb)` >>
   simp[clear_nops_block_def, remove_unused_block_label] >>
-  qexists_tac `remove_unused_block
+  qexists_tac `remove_unused_block_with preserve
     (protect_liveness fn (remove_unused_phi_vars fn) (liveness_analyze fn))
     bb` >> simp[] >>
   qexists_tac `bb` >> simp[]
@@ -573,16 +543,16 @@ QED
 
 Theorem rusp_mem_inst_original:
   !fn bb' inst.
-    MEM bb' (remove_unused_single_pass fn).fn_blocks /\
+    MEM bb' (remove_unused_single_pass_with preserve fn).fn_blocks /\
     MEM inst bb'.bb_instructions ==>
     ?bb. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
          bb'.bb_label = bb.bb_label
 Proof
-  rw[remove_unused_single_pass_def, LET_THM,
+  rw[remove_unused_single_pass_with_def, LET_THM,
      clear_nops_function_def, function_map_transform_def, MEM_MAP] >>
   rename1 `MEM bk _.fn_blocks` >> qexists_tac `bk` >>
   simp[clear_nops_block_def, remove_unused_block_label] >>
-  gvs[clear_nops_block_def, remove_unused_block_def, LET_THM,
+  gvs[clear_nops_block_def, remove_unused_block_with_def, LET_THM,
       MEM_FILTER, MEM_MAPi] >>
   qspecl_then [`live_after_at
     (protect_liveness fn (remove_unused_phi_vars fn) (liveness_analyze fn))
@@ -593,67 +563,7 @@ Proof
   metis_tac[MEM_EL]
 QED
 
-(* ===== alloca_pointer_confined preservation ===== *)
-
-(* ALLOCA, DALLOCA and SETFMP survive the pass unchanged. *)
-Theorem rusp_keeps_preserved_inst[local]:
-  !fn bb inst.
-    MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
-    remove_unused_must_preserve_op inst.inst_opcode ==>
-    ?bb'. MEM bb' (remove_unused_single_pass fn).fn_blocks /\
-          MEM inst bb'.bb_instructions
-Proof
-  rw[remove_unused_single_pass_def, LET_THM, clear_nops_function_def,
-     function_map_transform_def, MEM_MAP, PULL_EXISTS] >>
-  qexists_tac `bb` >>
-  simp[clear_nops_block_def, remove_unused_block_def, MEM_FILTER,
-       MEM_MAPi] >>
-  conj_tac >- gvs[remove_unused_must_preserve_op_def] >>
-  qpat_x_assum `MEM inst _` (strip_assume_tac o SRULE [MEM_EL]) >>
-  qexists_tac `n` >> gvs[remove_unused_inst_def]
-QED
-
-Theorem rusp_alloca_roots_eq[local]:
-  !fn. alloca_roots (remove_unused_single_pass fn) = alloca_roots fn
-Proof
-  rw[alloca_roots_def, pred_setTheory.EXTENSION, fn_insts_def, fn_insts_blocks_flat,
-     MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-  eq_tac >> rpt strip_tac >> gvs[]
-  >- (drule_all rusp_mem_inst_original >> metis_tac[])
-  >- (qspecl_then [`fn`, `bb`, `inst`] mp_tac rusp_keeps_preserved_inst >>
-      simp[remove_unused_must_preserve_op_def] >> metis_tac[])
-QED
-
-(* The pass keeps every ALLOCA and only drops instructions, so the
-   pointer-derived variables of the result are among those of the input. *)
-Theorem rusp_pointer_use_vars_sub[local]:
-  !fn vars v.
-    MEM v (pointer_use_vars (remove_unused_single_pass fn) vars) ==>
-    v IN set (pointer_use_vars fn vars)
-Proof
-  rpt gen_tac >> qid_spec_tac `v` >>
-  match_mp_tac pointer_use_vars_least >>
-  simp[pointer_use_vars_initial] >> rpt strip_tac >>
-  drule_all rusp_mem_inst_original >> strip_tac >>
-  irule pointer_use_vars_closed >> metis_tac[]
-QED
-
-Theorem rusp_preserves_alloca_pointer_confined:
-  !fn. alloca_pointer_confined fn ==> alloca_pointer_confined (remove_unused_single_pass fn)
-Proof
-  rw[alloca_pointer_confined_def, rusp_alloca_roots_eq, pointer_confined_def,
-     pointer_derived_vars_def] >>
-  drule_all rusp_mem_inst_original >>
-  disch_then (qx_choose_then `bb0` strip_assume_tac) >>
-  drule rusp_pointer_use_vars_sub >> simp[] >> strip_tac >>
-  first_x_assum (qspecl_then [`bb0`, `inst`, `v`] mp_tac) >> simp[] >>
-  strip_tac >> simp[] >>
-  (* only the pointer-preserving case is left: its outputs stay derived *)
-  rpt DISJ2_TAC >> simp[pred_setTheory.SUBSET_DEF] >> rpt strip_tac >>
-  irule pointer_use_vars_closed >> metis_tac[]
-QED
-
-(* ===== SSA preservation by remove_unused_single_pass ===== *)
+(* ===== SSA preservation by remove_unused_single_pass_with preserve ===== *)
 
 (* FILTER preserves relative order of surviving elements (forward direction). *)
 Theorem filter_preserves_el_order[local]:
@@ -684,23 +594,23 @@ Definition nop_outputs_empty_def:
 End
 
 Theorem rusp_nop_outputs_empty[local]:
-  !func. nop_outputs_empty (remove_unused_single_pass func)
+  !func. nop_outputs_empty (remove_unused_single_pass_with preserve func)
 Proof
   rw[nop_outputs_empty_def] >> rpt strip_tac >>
-  gvs[remove_unused_single_pass_def, LET_THM,
+  gvs[remove_unused_single_pass_with_def, LET_THM,
       clear_nops_function_def, function_map_transform_def, MEM_MAP,
       clear_nops_block_def] >>
   gvs[MEM_FILTER]
 QED
 
-(* Key contrapositive: if a variable's output is NOT in single_pass_nop_outputs,
+(* Key contrapositive: if a variable's output is NOT in single_pass_nop_outputs preserve,
    then rui at that variable's defining position returns the instruction unchanged. *)
 Theorem rui_identity_when_output_not_nopd[local]:
   !func bb k v.
     MEM bb func.fn_blocks /\ k < LENGTH bb.bb_instructions /\
     MEM v (EL k bb.bb_instructions).inst_outputs /\
-    v NOTIN single_pass_nop_outputs func ==>
-    remove_unused_inst
+    v NOTIN single_pass_nop_outputs preserve func ==>
+    remove_unused_inst_with preserve
       (live_after_at
         (protect_liveness func (remove_unused_phi_vars func)
           (liveness_analyze func))
@@ -722,7 +632,7 @@ Proof
   simp[block_nop_outputs_def, LET_THM] >>
   simp[MEM_FLAT, MEM_MAPi, PULL_EXISTS] >>
   qexists_tac `k` >> simp[] >>
-  gvs[remove_unused_inst_def] >>
+  gvs[remove_unused_inst_with_def] >>
   Cases_on `is_removable (EL k bb.bb_instructions)` >> gvs[mk_nop_inst_def] >>
   rpt IF_CASES_TAC >> gvs[] >>
   qpat_x_assum `(if _ then _ else _) = _` mp_tac >>
@@ -735,20 +645,20 @@ Theorem inst_with_used_var_survives[local]:
   !func ob k v.
     MEM ob func.fn_blocks /\ k < LENGTH ob.bb_instructions /\
     MEM v (EL k ob.bb_instructions).inst_outputs /\
-    v NOTIN single_pass_nop_outputs func /\
+    v NOTIN single_pass_nop_outputs preserve func /\
     (EL k ob.bb_instructions).inst_opcode <> NOP ==>
-    ?bk. MEM bk (remove_unused_single_pass func).fn_blocks /\
+    ?bk. MEM bk (remove_unused_single_pass_with preserve func).fn_blocks /\
          MEM (EL k ob.bb_instructions) bk.bb_instructions /\
          bk.bb_label = ob.bb_label
 Proof
-  rw[remove_unused_single_pass_def, LET_THM,
+  rw[remove_unused_single_pass_with_def, LET_THM,
      clear_nops_function_def, function_map_transform_def, MEM_MAP,
-     clear_nops_block_def, remove_unused_block_def] >>
+     clear_nops_block_def, remove_unused_block_with_def] >>
   rpt strip_tac >>
   drule_all rui_identity_when_output_not_nopd >> strip_tac >>
   qexists_tac `ob with bb_instructions :=
     FILTER (\i. i.inst_opcode <> NOP)
-      (MAPi (\idx i. remove_unused_inst
+      (MAPi (\idx i. remove_unused_inst_with preserve
         (live_after_at
           (protect_liveness func (remove_unused_phi_vars func)
             (liveness_analyze func))
@@ -757,7 +667,7 @@ Proof
   simp[MEM_FILTER, MEM_MAPi] >>
   conj_tac >- (
     qexists_tac `ob with bb_instructions :=
-      MAPi (\idx i. remove_unused_inst
+      MAPi (\idx i. remove_unused_inst_with preserve
         (live_after_at
           (protect_liveness func (remove_unused_phi_vars func)
             (liveness_analyze func))
@@ -787,11 +697,11 @@ Theorem rusp_preserves_def_dominates_uses[local]:
   !func.
     wf_function func /\ wf_ssa func /\ ssa_form func /\
     nop_outputs_empty func ==>
-    def_dominates_uses (remove_unused_single_pass func)
+    def_dominates_uses (remove_unused_single_pass_with preserve func)
 Proof
   rpt strip_tac >>
   simp[def_dominates_uses_def] >> rpt strip_tac >>
-  rename1 `MEM bb' (remove_unused_single_pass _).fn_blocks` >>
+  rename1 `MEM bb' (remove_unused_single_pass_with preserve _).fn_blocks` >>
   drule_all rusp_mem_inst_original >> strip_tac >>
   rename1 `MEM bb_orig func.fn_blocks` >>
   (`def_dominates_uses func` by gvs[wf_ssa_def]) >>
@@ -801,7 +711,7 @@ Proof
   >- (
     simp[] >> strip_tac >>
     fs[phi_edge_uses_wf_def] >> conj_tac
-    >- (`fn_cfg_edge (remove_unused_single_pass func) = fn_cfg_edge func` by
+    >- (`fn_cfg_edge (remove_unused_single_pass_with preserve func) = fn_cfg_edge func` by
           metis_tac[rusp_cfg_edge_eq] >> gvs[])
     >- (rpt strip_tac >>
         qpat_x_assum `!pred v. MEM (pred,v) _ ==> _`
@@ -809,14 +719,15 @@ Proof
         strip_tac >>
         rename1 `MEM pred_orig func.fn_blocks` >>
             rename1 `def_available_at func pred_orig NONE v` >>
-            drule rusp_block_image >> strip_tac >>
-            rename1 `MEM pred_new (remove_unused_single_pass func).fn_blocks` >>
+            drule rusp_block_image >>
+            disch_then (qspec_then `preserve` strip_assume_tac) >>
+            rename1 `MEM pred_new (remove_unused_single_pass_with preserve func).fn_blocks` >>
             qexists_tac `pred_new` >> simp[] >>
             conj_tac >- metis_tac[rusp_cfg_edge_eq] >>
             fs[def_available_at_def] >>
             rename1 `MEM def_bb func.fn_blocks` >>
             rename1 `MEM def_inst def_bb.bb_instructions` >>
-            `v NOTIN single_pass_nop_outputs func` by (
+            `v NOTIN single_pass_nop_outputs preserve func` by (
               CCONTR_TAC >> gvs[GSYM pred_setTheory.IN_COMPL] >>
               metis_tac[nop_output_not_used_as_operand,
                         phi_pairs_mem_var_rusp]) >>
@@ -830,9 +741,9 @@ Proof
               inst_with_used_var_survives >>
             impl_tac >- gvs[] >> strip_tac >>
             rename1 `MEM def_new
-              (remove_unused_single_pass func).fn_blocks` >>
+              (remove_unused_single_pass_with preserve func).fn_blocks` >>
             qexistsl_tac [`def_new`, `def_inst`] >> simp[] >>
-            `fn_dominates (remove_unused_single_pass func) =
+            `fn_dominates (remove_unused_single_pass_with preserve func) =
              fn_dominates func` by metis_tac[rusp_dominates_eq] >>
             gvs[])) >>
   simp[] >> rpt strip_tac >>
@@ -843,7 +754,7 @@ Proof
   rename1 `MEM def_inst def_bb.bb_instructions` >>
   (`def_inst.inst_opcode <> NOP` by (
     CCONTR_TAC >> gvs[nop_outputs_empty_def] >> res_tac >> gvs[MEM])) >>
-  (`v NOTIN single_pass_nop_outputs func` by (
+  (`v NOTIN single_pass_nop_outputs preserve func` by (
     CCONTR_TAC >> gvs[GSYM pred_setTheory.IN_COMPL] >>
     metis_tac[nop_output_not_used_as_operand])) >>
   (`?k_def. k_def < LENGTH def_bb.bb_instructions /\
@@ -851,37 +762,35 @@ Proof
   qspecl_then [`func`, `def_bb`, `k_def`, `v`] mp_tac
     inst_with_used_var_survives >>
   (impl_tac >- gvs[]) >> strip_tac >>
-  rename1 `MEM bk (remove_unused_single_pass func).fn_blocks` >>
+  rename1 `MEM bk (remove_unused_single_pass_with preserve func).fn_blocks` >>
   qexistsl_tac [`bk`, `def_inst`] >> simp[] >>
   conj_tac >- (
-    (`fn_dominates (remove_unused_single_pass func) = fn_dominates func` by
+    (`fn_dominates (remove_unused_single_pass_with preserve func) = fn_dominates func` by
       (irule rusp_dominates_eq >> gvs[])) >> gvs[]) >>
   strip_tac >>
   (`ALL_DISTINCT (MAP (\b. b.bb_label) func.fn_blocks)` by
     gvs[wf_function_def, fn_labels_def]) >>
+  `wf_function (remove_unused_single_pass_with preserve func)` by
+    (irule rusp_preserves_wf_function >> gvs[]) >>
   (`def_bb = bb_orig` by (
-    (`wf_function (remove_unused_single_pass func)` by
-      (irule rusp_preserves_wf_function >> gvs[])) >>
     gvs[wf_function_def, fn_labels_def] >>
     metis_tac[all_distinct_map_inj_mem])) >>
   `bk = bb'` by (
-    (`wf_function (remove_unused_single_pass func)` by
-      (irule rusp_preserves_wf_function >> gvs[])) >>
     gvs[wf_function_def, fn_labels_def] >>
     metis_tac[all_distinct_map_inj_mem]) >>
   gvs[] >>
   (`bb'.bb_instructions = FILTER (\i. i.inst_opcode <> NOP)
-    (MAPi (\idx i. remove_unused_inst
+    (MAPi (\idx i. remove_unused_inst_with preserve
       (live_after_at
         (protect_liveness func (remove_unused_phi_vars func)
           (liveness_analyze func))
         bb_orig.bb_label idx (LENGTH bb_orig.bb_instructions)) i)
     bb_orig.bb_instructions)` by (
-    gvs[remove_unused_single_pass_def, LET_THM,
+    gvs[remove_unused_single_pass_with_def, LET_THM,
         clear_nops_function_def, function_map_transform_def, MEM_MAP,
-        clear_nops_block_def, remove_unused_block_def] >>
+        clear_nops_block_def, remove_unused_block_with_def] >>
     metis_tac[all_distinct_map_inj_mem])) >>
-  qabbrev_tac `mapi_list = MAPi (\idx i. remove_unused_inst
+  qabbrev_tac `mapi_list = MAPi (\idx i. remove_unused_inst_with preserve
     (live_after_at
       (protect_liveness func (remove_unused_phi_vars func)
         (liveness_analyze func))
@@ -935,29 +844,68 @@ QED
 Theorem rusp_preserves_wf_ssa[local]:
   !fn. wf_function fn /\ wf_ssa fn /\ ssa_form fn /\
        nop_outputs_empty fn ==>
-       wf_ssa (remove_unused_single_pass fn)
+       wf_ssa (remove_unused_single_pass_with preserve fn)
 Proof
   rpt strip_tac >> simp[wf_ssa_def] >> rpt conj_tac
   >- metis_tac[rusp_preserves_ssa_form, wf_ssa_def]
   >- metis_tac[rusp_preserves_def_dominates_uses]
 QED
 
+Theorem remove_unused_single_pass_with_every:
+  !preserve property fn.
+    EVERY property (fn_insts fn) ==>
+    EVERY property (fn_insts (remove_unused_single_pass_with preserve fn))
+Proof
+  simp[EVERY_MEM] >>
+  metis_tac[venomFnInstsProofsTheory.fn_insts_mem_block,
+            rusp_mem_inst_original, venomFnInstsProofsTheory.MEM_fn_insts]
+QED
+
+Theorem rusp_preserves_fn_inst_wf:
+  !fn. fn_inst_wf fn ==> fn_inst_wf (remove_unused_single_pass_with preserve fn)
+Proof
+  `!func. fn_inst_wf func <=> EVERY inst_wf (fn_insts func)` by
+    (simp[fn_inst_wf_def, EVERY_MEM] >>
+     metis_tac[venomFnInstsProofsTheory.fn_insts_mem_block,
+               venomFnInstsProofsTheory.MEM_fn_insts]) >>
+  pop_assum (fn th => simp[th, remove_unused_single_pass_with_every])
+QED
+
 (* Forward preservation: all structural + SSA properties are preserved
-   by remove_unused_single_pass in one step *)
+   by remove_unused_single_pass_with preserve in one step *)
 Theorem rusp_preserves_all:
   !fn.
     wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\
-    ssa_form fn /\ nop_outputs_empty fn /\ alloca_pointer_confined fn ==>
-    wf_function (remove_unused_single_pass fn) /\
-    fn_inst_wf (remove_unused_single_pass fn) /\
-    wf_ssa (remove_unused_single_pass fn) /\
-    ssa_form (remove_unused_single_pass fn) /\
-    nop_outputs_empty (remove_unused_single_pass fn) /\
-    alloca_pointer_confined (remove_unused_single_pass fn)
+    ssa_form fn /\ nop_outputs_empty fn ==>
+    wf_function (remove_unused_single_pass_with preserve fn) /\
+    fn_inst_wf (remove_unused_single_pass_with preserve fn) /\
+    wf_ssa (remove_unused_single_pass_with preserve fn) /\
+    ssa_form (remove_unused_single_pass_with preserve fn) /\
+    nop_outputs_empty (remove_unused_single_pass_with preserve fn)
 Proof
-  rpt strip_tac >>
-  metis_tac[rusp_preserves_wf_function, rusp_preserves_fn_inst_wf,
-            rusp_preserves_wf_ssa, rusp_preserves_ssa_form,
-            rusp_nop_outputs_empty, rusp_preserves_alloca_pointer_confined]
+  gen_tac >> strip_tac >>
+  simp[rusp_preserves_wf_function, rusp_preserves_fn_inst_wf,
+       rusp_preserves_wf_ssa, rusp_preserves_ssa_form,
+       rusp_nop_outputs_empty]
 QED
 
+
+Theorem remove_unused_single_pass_with_cong:
+  !p1 p2 fn.
+    EVERY (\i. p1 i.inst_opcode = p2 i.inst_opcode) (fn_insts fn) ==>
+    remove_unused_single_pass_with p1 fn = remove_unused_single_pass_with p2 fn
+Proof
+  rpt gen_tac >>
+  simp[EVERY_MEM, fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP,
+       PULL_EXISTS] >>
+  strip_tac >>
+  simp[remove_unused_single_pass_with_def, LET_THM, function_map_transform_def] >>
+  AP_TERM_TAC >>
+  simp[ir_function_component_equality] >>
+  irule MAP_CONG >> simp[] >> rpt strip_tac >>
+  simp[remove_unused_block_with_def, LET_THM, basic_block_component_equality] >>
+  irule MAPi_CONG >> simp[] >> rpt strip_tac >>
+  rename1 `MEM inst bb.bb_instructions` >>
+  `p1 inst.inst_opcode = p2 inst.inst_opcode` by metis_tac[] >>
+  simp[remove_unused_inst_with_def]
+QED

@@ -381,10 +381,12 @@ Proof
           GSYM wordsTheory.WORD_LO, wordsTheory.WORD_GREATER]) >>
    `in_range (range_get_range ra lbl idx a) x /\
     in_range (range_get_range ra lbl idx b) y` by metis_tac[] >>
-   drule ao_opt_cmp_range_value >> disch_then drule >>
-   disch_then drule >>
-   disch_then (drule_at (Pat `ao_opt_cmp_range _ _ _ _ _ _ = SOME _`)) >>
-   simp[] >> strip_tac >>
+   rename1 `ao_opt_cmp_range ra lbl idx inst _ _ = SOME folded` >>
+   mp_tac (Q.SPECL [`ra`, `lbl`, `idx`, `inst`,
+     `inst.inst_opcode = GT \/ inst.inst_opcode = SGT`,
+     `inst.inst_opcode = SGT \/ inst.inst_opcode = SLT`,
+     `folded`, `a`, `b`, `x`, `y`, `s`] ao_opt_cmp_range_value) >>
+   (impl_tac >- simp[passSharedDefsTheory.is_comparator_def]) >> strip_tac >>
    gvs[ao_opt_comparator_def, ao_wrap_lit_def, bool_to_word_def,
        wordsTheory.WORD_GREATER, integer_wordTheory.WORD_LTi] >>
    simp[ao_cmp_exec_chunk_single, step_inst_non_invoke,

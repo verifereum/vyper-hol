@@ -126,7 +126,7 @@ Proof
     (int_calls_expr e = [] \/
      same_memory_layout cenv (lowered_value_type cenv e) (expr_type e)) /\
     post_value_type cenv e = expr_type e`
-  >- (irule compile_ifexp_case >> simp[] >> metis_tac[body_expr_ok_case]) >>
+  >- (irule compile_ifexp_case >> simp[] >> metis_tac[body_expr_ok_case, body_inv_acyclic]) >>
   rw[expr_sim_case_def, expr_vv_case_def] >>
   metis_tac[body_ifexp_widened_call_arm]
 QED
@@ -156,14 +156,14 @@ Theorem expr_body_pre_subscript_base_type:
     post_value_type cenv e1 = expr_type e1
 Proof
   rpt strip_tac >>
-  reverse (Cases_on `?t fid args drv. e1 = Call t (IntCall fid) args drv`)
+  reverse (Cases_on `?t abstract fid args drv. e1 = Call t (IntCall abstract fid) args drv`)
   >- (irule loweringPostsTheory.post_value_type_not_int_call >> metis_tac[]) >>
   gvs[] >>
-  `well_typed_expr env (Subscript ty (Call t (IntCall fid) args drv) e2)` by
+  `well_typed_expr env (Subscript ty (Call t (IntCall abstract fid) args drv) e2)` by
     fs[expr_body_pre_def] >>
-  `type_place_expr env (Call t (IntCall fid) args drv) = NONE` by
+  `type_place_expr env (Call t (IntCall abstract fid) args drv) = NONE` by
     simp[Once vyperTypeSystemTheory.well_typed_expr_def] >>
-  `subscript_base_type_exact env (Call t (IntCall fid) args drv)` by
+  `subscript_base_type_exact env (Call t (IntCall abstract fid) args drv)` by
     (qpat_x_assum `well_typed_expr _ (Subscript _ _ _)` mp_tac >>
      simp[Once vyperTypeSystemTheory.well_typed_expr_def]) >>
   fs[vyperTypeSystemTheory.subscript_base_type_exact_def] >>

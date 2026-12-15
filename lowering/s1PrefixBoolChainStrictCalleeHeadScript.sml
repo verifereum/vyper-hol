@@ -15,8 +15,8 @@ val _ = temp_overload_on ("bind", ``vyperState$bind``)
 val _ = temp_overload_on ("return", ``vyperState$return``)
 
 Theorem intcall_supplied_smaller[local]:
-  !ys e ann src name dr. MEM e ys ==>
-    expr_size e < expr_size (Call ann (IntCall (src,name)) ys dr)
+  !ys e ann src name dr abstract. MEM e ys ==>
+    expr_size e < expr_size (Call ann (IntCall abstract (src,name)) ys dr)
 Proof
   Induct >> simp[expr_size_def] >> rpt strip_tac >> gvs[] >>
   first_x_assum (qspecl_then [`e`,`ann`,`src`,`name`,`dr`] mp_tac) >>
@@ -24,27 +24,27 @@ Proof
 QED
 
 Theorem bool_chain_strict_callee_head_prefix:
-  !rank cx ann src name es dr.
+  !rank cx ann src name es dr abstract.
     LENGTH (remcode cx) <= rank /\
     (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
       EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-        (vyperTypeCallGraph$int_calls_expr (Call ann (IntCall (src,name)) es dr))) /\
-    (!a. expr_size a < expr_size (Call ann (IntCall (src,name)) es dr) /\
+        (vyperTypeCallGraph$int_calls_expr_when T (Call ann (IntCall abstract (src,name)) es dr))) /\
+    (!a. expr_size a < expr_size (Call ann (IntCall abstract (src,name)) es dr) /\
        (!ts. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,ts)] ==>
          EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-           (vyperTypeCallGraph$int_calls_expr a)) ==>
+           (vyperTypeCallGraph$int_calls_expr_when T a)) ==>
        body_expr_prefix_ok cx a) /\
     (!c a. LENGTH (remcode c) < rank /\
        (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_expr a)) ==> body_expr_prefix_ok c a) /\
+            (vyperTypeCallGraph$int_calls_expr_when T a)) ==> body_expr_prefix_ok c a) /\
     (!c ys. LENGTH (remcode c) < rank /\
        (!ts. ALOOKUP c.sources c.txn.target = SOME [(NONE,ts)] ==>
           EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,ts)] []))
-            (vyperTypeCallGraph$int_calls_stmts ys) /\
+            (vyperTypeCallGraph$int_calls_stmts_when T ys) /\
           stmts_loop_calls_ok [(NONE,ts)] ys) ==>
        body_stmts_prefix_ok c ys) ==>
-    body_expr_prefix_ok cx (Call ann (IntCall (src,name)) es dr)
+    body_expr_prefix_ok cx (Call ann (IntCall abstract (src,name)) es dr)
 Proof
   rpt gen_tac >> strip_tac >>
   once_rewrite_tac[body_expr_prefix_ok_def] >> simp[] >>
@@ -79,7 +79,7 @@ Proof
     (fs[optionTheory.IS_SOME_EXISTS] >>
      drule_all_then ACCEPT_TAC callable_compiled_calls_live) >>
   `expr_vv_sim_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
-     cenv cx ty (Call ann (IntCall (NONE,name)) es dr) es0` by
+     cenv cx ty (Call ann (IntCall abstract (NONE,name)) es dr) es0` by
     suspend "raw" >>
   conj_tac >- (irule expr_sim_prefix_of_vv >> first_assum ACCEPT_TAC) >>
   first_assum ACCEPT_TAC
@@ -122,10 +122,20 @@ Resume bool_chain_strict_callee_head_prefix[raw]:
   irule (bool_chain_used_default_bind_prefix |> SPEC_ALL |> Q.GEN `P`
     |> Q.ISPEC `expr_vv_res_ok`) >>
   qpat_x_assum `envd = _` SUBST_ALL_TAC >>
-  qhdtm_assum `bool_chain_default_ready` (irule_at Any) >>
+  `bool_chain_default_ready
+     (DF,lo,d,ctx,shadow_ctx,func,shadow_func,tops,dc,pushed,env with current_src := NONE,st0)
+     (sa,s0,es0,G0,tn0,sf,sh_sf,pin,T,T,
+      FLAT (MAP (expr_accesses cenv.ce_modules) es) ++
+      FLAT (MAP (expr_accesses dc.ce_modules) ([]:expr list)))
+     next expr_vv_res_ok ds
+     (si,sh_si,DROP (LENGTH es) pvs,DROP (LENGTH es) (MAP SND args),sup_ops,svs,
+      TAKE (LENGTH es) (MAP SND args),TAKE (LENGTH es) pvs)
+     (at_defaults,t,G,tn)` by
+    (pure_rewrite_tac [MAP, FLAT, APPEND_NIL] >> first_assum ACCEPT_TAC) >>
+  pop_assum (irule_at Any) >>
   qexistsl [`DROP (LENGTH es) (MAP SND args)`,`[]`,`svs`,`TAKE (LENGTH es) (MAP SND args)`,
     `t`,`at_defaults`,`sup_ops`,`sh_si`,`TAKE (LENGTH es) pvs`,`rank`,`[]`,`[]`,
-    `DROP (LENGTH es) pvs`,`[]`,`ds`,`[]`,`[]`,`si`] >>
+    `DROP (LENGTH es) pvs`,`[]`,`ds`,`[]`,`si`] >>
   simp[NoAsms,compile_stage_intcall_args_def,comp_return_def,gas_explicit_nil] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
   TRY (qpat_assum `ds = DROP _ (subst_consts_exprs _ _)` SUBST1_TAC >>
@@ -170,7 +180,14 @@ Resume bool_chain_strict_callee_head_prefix[invoke]:
     FORALL_SIMP,AND_CLAUSES,IMP_CLAUSES,TAKE_DROP] >>
   qexistsl [`tna`,`tn0`,`t`,`svs`,`sup_ops`,`st2`,`si`,`sf`,`sb`,`s0`,`rr`,`rank`,
     `pin`,`vv'`,`marks`,`entry`,`at_defaults`,`dvs`,`dm`,`def_ops`,`d`,`Ga`,`G0`] >>
+  `dc.ce_modules = cenv.ce_modules` by simp[cenv_without_defaults_def] >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  all_tac >>~- ([`intcall_args_stage_post (* sg *)`],
+    qpat_assum `dc = cenv_without_defaults cenv name` (pure_rewrite_tac o single o SYM) >>
+    qpat_assum `ds = DROP _ (subst_consts_exprs _ _)` (pure_rewrite_tac o single o SYM) >>
+    qpat_assum `dc.ce_modules = cenv.ce_modules` (fn modules =>
+      PURE_REWRITE_TAC [modules,MAP_APPEND,FLAT_APPEND] >>
+      first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [modules]))) >>
   TRY (simp[Abbr `after_args`,bodyFullIntCallTheory.bind_return_right,nsid_to_string_def] >> NO_TAC) >>
   TRY (gvs[nsid_to_string_def] >> NO_TAC) >>
   `TAKE (LENGTH args) (MAP SND args) = MAP SND args` by simp[] >>
@@ -180,6 +197,7 @@ Resume bool_chain_strict_callee_head_prefix[invoke]:
   qpat_assum `ds = omitted_defaults _ _ _` (pure_rewrite_tac o single o SYM) >>
   pure_rewrite_tac[nsid_to_string_def] >>
   qpat_assum `dc = cenv_without_defaults cenv name` (pure_rewrite_tac o single o SYM) >>
+  qpat_assum `ds = DROP _ (subst_consts_exprs _ _)` (pure_rewrite_tac o single o SYM) >>
   first_assum ACCEPT_TAC
 QED
 

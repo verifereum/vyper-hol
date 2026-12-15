@@ -420,22 +420,6 @@ Proof
   gvs[supported_function_body_def] >> metis_tac[]
 QED
 
-Theorem external_bind_arguments_popped:
-  !args tenv vals env.
-    bind_arguments tenv args vals = SOME env ==>
-    popped_keys_indexed [env]
-Proof
-  Induct >> simp[Once bind_arguments_def]
-  >- (Cases_on `vals` >>
-      simp[bind_arguments_def, popped_keys_indexed_def]) >>
-  Cases_on `h` >> Cases_on `vals` >>
-  simp[Once bind_arguments_def] >> rpt strip_tac >>
-  gvs[AllCaseEqs()] >> first_x_assum drule >>
-  simp[popped_keys_indexed_def, FLOOKUP_UPDATE] >>
-  rpt strip_tac >> gvs[AllCaseEqs(), popped_history_typed_def] >>
-  metis_tac[]
-QED
-
 Theorem external_selected_args_distinct:
   supported_program tops /\ source_typing_ok tops am tx /\
   lookup_function NONE tx.function_name External tops =
@@ -1022,19 +1006,20 @@ Proof
   pop_assum strip_assume_tac >>
   `env_t.type_defs = type_env_all_modules [(NONE,tops)]` by
     fs[checked_contract_runtime_ready_def, get_tenv_def, initial_evaluation_context_def] >>
-  `!id ty. MEM (id,ty) args ==> FLOOKUP env_t.var_types id = SOME ty` by metis_tac[] >>
+  `!id ty. MEM (id,ty) args ==> FLOOKUP env_t.var_types id = SOME ty` by
+    (qpat_assum `!id ty. MEM (id,ty) args ==> _ /\ _` mp_tac >> simp[]) >>
   `?env_compiled.
      type_stmts env_t ret (subst_consts_stmts (module_consts_env tops []) fbody) =
        SOME env_compiled` by
     (drule_all compiled_selected_external_body_typing >>
-     metis_tac[optionTheory.IS_SOME_EXISTS]) >>
+     simp[optionTheory.IS_SOME_EXISTS]) >>
   pop_assum strip_assume_tac >>
   `int_calls_stmts (subst_consts_stmts (module_consts_env tops []) fbody) =
      int_calls_stmts fbody` by
     (irule (INST_TYPE [alpha |-> ``:160 word``] checked_const_substitution_int_calls) >>
      qexistsl [`A`, `tx.target`, `art`, `account_immutables am tx.target`,
        `am.layouts`, `F`, `[(NONE,tops)]`] >> simp[]) >>
-  `machine_well_typed am` by gvs[source_typing_ok_def] >>
+  `machine_well_typed am` by fs[source_typing_ok_def] >>
   drule_all external_entry_bound_source_frame >> strip_tac >>
   drule_all external_source_body_const_cells >> strip_tac >>
   qpat_x_assum `env_t = function_entry_env _ _ _ _ _` kall_tac >>
@@ -1061,9 +1046,7 @@ Proof
     `nkey` |-> `nkey`, `iv` |-> `iv`, `ut'` |-> `ut`, `rt` |-> `rt`, `cenv` |-> `cenv`]
     (INST_TYPE [alpha |-> ``:expr``] (SPEC_ALL external_package_bare_globals))) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
-  `supported_function_body tops External args
-     (subst_consts_stmts (module_consts_env tops []) fbody)` by
-    metis_tac[supported_selected_external_body] >>
+  drule_all supported_selected_external_body >> strip_tac >>
   `ALL_DISTINCT (MAP FST args)` by
     (drule_all external_selected_args_distinct >> simp[]) >>
   `EVERY (\(n,ty). assignable_type env_t.type_defs ty) args` by
@@ -1090,7 +1073,7 @@ Proof
           type_env_all_modules_def, type_env_def, FUNION_FEMPTY_2]) >>
   `env_context_consistent env_t
      (initial_evaluation_context am.sources am.layouts tx NONE)` by
-    gvs[env_consistent_def] >>
+    fs[env_consistent_def] >>
   `stmts_valued_return (subst_consts_stmts (module_consts_env tops []) fbody) /\
    cenv.ce_is_external /\ ~cenv.ce_raw_return ==> return_buffer_ok cenv` by
     (strip_tac >> drule external_source_return_buffer_ok >>
@@ -1103,15 +1086,14 @@ Proof
      simp[subst_consts_fn_def, subst_consts_expr_def] >> strip_tac >>
      Cases_on `classify_functions tops` >> PairCases_on `r` >> gvs[] >>
      qexists `rr` >> irule lower_vyper_runtime_unit_allocs_ok >>
-     metis_tac[]) >>
+     simp[] >> qexistsl [`rpolicy`, `unit`] >> simp[]) >>
   `~supported_stmts_expr_exists (const_name_root_mods cenv.ce_modules)
      (subst_consts_stmts (module_consts_env tops []) fbody)` by
     (qpat_assum `body_inv tops _ cenv _`
        (fn inv => REWRITE_TAC
          [MATCH_MP contract_inv_cenv_modules (MATCH_MP body_inv_contract inv)]) >>
-     irule (INST_TYPE [alpha |-> ``:160 word``]
-       checked_const_substitution_const_name_free) >>
-     metis_tac[]) >>
+     drule_all (INST_TYPE [alpha |-> ``:160 word``]
+       checked_const_substitution_const_name_free) >> simp[]) >>
   `qualified_stmts_decls_ok cenv.ce_modules
      (subst_consts_stmts (module_consts_env tops []) fbody)` by
     (qpat_assum `body_inv tops _ cenv _`
@@ -1129,12 +1111,17 @@ Proof
            (Q.INST [`mods` |-> `[(NONE,tops)]`]
              checked_qualified_body_decl_resolution)) >> simp[]) >>
      `?exp. fbody = [Return (SOME exp)]` by
-       (Cases_on `decl` >>
-        gvs[is_public_getter_decl_def, external_getter_tuple_def] >>
-        Cases_on `v` >>
-        gvs[external_getter_tuple_def, getter_def, AllCaseEqs()] >>
-        rpt (pairarg_tac >> gvs[]) >> metis_tac[]) >>
-     gvs[subst_consts_stmt_def]) >>
+       (qpat_x_assum `external_getter_tuple _ _ = _` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >>
+        Cases_on `decl` >> simp[external_getter_tuple_def] >>
+        (qmatch_goalsub_rename_tac `VariableDecl vis _ _ _ _` ORELSE
+         qmatch_goalsub_rename_tac `HashMapDecl vis _ _ _ _ _`) >>
+        Cases_on `vis` >> simp[external_getter_tuple_def, variable_getter_def, getter_def] >>
+        qmatch_goalsub_rename_tac `build_getter root key value 0` >>
+        Cases_on `build_getter root key value 0` >>
+        rename1 `build_getter _ _ _ _ = (_,rest)` >> Cases_on `rest` >>
+        rw[AllCaseEqs()] >> metis_tac[]) >>
+     pop_assum strip_assume_tac >> simp[subst_consts_stmt_def]) >>
   drule_all external_body_support_bounds_from_allocs >> strip_tac >>
   `ce_locals_declared cenv env_t` by
     (rw[ce_locals_declared_def] >>
@@ -1165,9 +1152,10 @@ Proof
           simp[build_func_return_type_mods_singleton]) >>
       qpat_x_assum `env_t.fn_sigs = art.cta_fn_sigs` (SUBST_ALL_TAC o SYM) >>
       first_assum ACCEPT_TAC)
-  >- (rpt strip_tac >> irule external_source_flag_member_id >>
+  >- (rpt strip_tac >>
       drule_then assume_tac intcall_args_body_inv_pins >>
-      metis_tac[source_typing_ok_type_def_keys_distinct])
+      drule_then assume_tac source_typing_ok_type_def_keys_distinct >>
+      drule_all external_source_flag_member_id >> simp[])
   >- gvs[dec_cenv_agrees_def]
   >- (drule_all external_package_method_id >> simp[])
   >- gvs[dec_cenv_agrees_def]
@@ -1178,20 +1166,20 @@ Proof
          (initial_evaluation_context am.sources am.layouts tx NONE) src =
          SOME ts ==> src = NONE` by
         (qpat_assum `body_inv tops _ cenv _`
-           (mp_tac o MATCH_MP external_body_inv_source) >> metis_tac[]) >>
+           (mp_tac o MATCH_MP external_body_inv_source) >>
+         simp[get_module_code_def]) >>
       drule body_inv_storage_var_types >> disch_then drule >>
       strip_tac >> rpt gen_tac >> strip_tac >>
       first_x_assum drule_all >> simp[])
-  >- (simp[] >> irule external_bind_arguments_popped >> goal_assum (drule_at Any))
   >- (rpt strip_tac >>
       qpat_assum `env_t.bare_globals = art.cta_bare_globals` (SUBST_ALL_TAC o SYM) >>
       first_x_assum drule >> simp[]) >>
   simp[bare_globals_layout_def] >> rpt conj_tac
-  >~ [`ALOOKUP cenv.ce_modules`] >- metis_tac[body_inv_modules_aligned]
+  >~ [`ALOOKUP cenv.ce_modules`] >- (drule body_inv_modules_aligned >> simp[])
   >~ [`ALL_DISTINCT (MAP FST cenv.ce_modules)`]
-  >- metis_tac[body_inv_modules_aligned]
+  >- (drule body_inv_modules_aligned >> simp[])
   >~ [`ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel _) _))`]
-  >- metis_tac[body_inv_modules_aligned]
+  >- (drule body_inv_modules_aligned >> simp[])
   >- (rpt strip_tac >>
       drule_then strip_assume_tac body_inv_module_locations >>
       `get_module_code (initial_evaluation_context am.sources am.layouts tx NONE)
@@ -1215,7 +1203,13 @@ Proof
    FLOOKUP env_t.bare_globals (src,id2) = SOME ty2` by simp[] >>
   `src = NONE /\ cenv.ce_module_var_type (src,id1) = SOME ty1 /\
    cenv.ce_module_var_type (src,id2) = SOME ty2` by
-    metis_tac[body_inv_bare_global_type] >>
+    (drule body_inv_bare_global_type >> disch_then (drule_then assume_tac) >>
+     qpat_assum `!src id ty. FLOOKUP env_t.bare_globals (src,id) = SOME ty ==> _`
+       (fn th =>
+         qpat_assum `FLOOKUP env_t.bare_globals (src,id1) = SOME ty1`
+           (strip_assume_tac o MATCH_MP th) >>
+         qpat_assum `FLOOKUP env_t.bare_globals (src,id2) = SOME ty2`
+           (strip_assume_tac o MATCH_MP th)) >> simp[]) >>
   `ALL_DISTINCT (FLAT (MAP (type_def_keys_toplevel (NONE:num option)) tops))` by
     (qpat_assum `check_contract F _ _ _ = SOME _` mp_tac >>
      simp_tac std_ss [check_contract_def, LET_THM] >>

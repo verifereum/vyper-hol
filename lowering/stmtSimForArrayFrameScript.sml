@@ -356,7 +356,7 @@ Proof
 QED
 Theorem intcall_scopes_after_args[local]:
   !cx ty src fn es drv st res st'.
-  eval_expr cx (Call ty (IntCall (src,fn)) es drv) st = (res,st') ==>
+  eval_expr cx (Call ty (IntCall abstract (src,fn)) es drv) st = (res,st') ==>
   st'.scopes = st.scopes \/
   ?ts tup r1 s1. ~MEM (src,fn) cx.stk /\ get_module_code cx src = SOME ts /\
     lookup_callable_function cx.in_deploy fn ts = SOME tup /\
@@ -430,7 +430,7 @@ Proof
   qpat_x_assum `!c s. obs c s = _`
     (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]) >> REWRITE_TAC [th]) >>
   qpat_x_assum `!c s t. s.scopes = t.scopes /\ _ ==> _` kall_tac
-  >~ [`eval_expr _ (Call _ (IntCall _) _ _) _ = _`] >- suspend "IntCall"
+  >~ [`eval_expr _ (Call _ (IntCall abstract _) _ _) _ = _`] >- suspend "IntCall"
   >~ [`eval_expr _ (Call _ (ExtCall _ _ _ _) _ _) _ = _`] >- suspend "ExtCall"
   >~ [`eval_expr _ (Call _ (CreateTarget _ _ _ _) _ _) _ = _`] >- suspend "Create"
   >~ [`eval_expr _ (Builtin _ _ _) _ = _`] >- suspend "Builtin"
@@ -489,11 +489,11 @@ QED
 Resume eval_observation_frame_reference_pred[IfExp]:
   qpat_x_assum `_ \/ !e. _` kall_tac >>
   qpat_x_assum `!c tgt s p s' res t. ok tgt /\ _ ==> _` kall_tac >>
-  gvs[Once evaluate_def, bind_def, switch_BoolV_def, AllCaseEqs(),
-      return_def, raise_def, expr_writes_ok_def, supported_expr_exists_def,
-      SF ETA_ss] >>
+  gvs[Once evaluate_def, bind_def, switch_BoolV_def, COND_RATOR,
+      AllCaseEqs(), return_def, raise_def, expr_writes_ok_def,
+      supported_expr_exists_def, SF ETA_ss] >>
   imp_res_tac read_result_state >> imp_res_tac conditional_result_state >>
-  gvs[COND_RATOR, AllCaseEqs(), raise_def] >> res_tac >> gvs[]
+  gvs[] >> res_tac >> gvs[]
 QED
 
 Resume eval_observation_frame_reference_pred[Pop]:
@@ -686,7 +686,7 @@ Theorem eval_name_projection_reference_mutual[local]:
 Proof
   gen_tac >> ho_match_mp_tac evaluate_ind >> rpt conj_tac >>
   simp[] >> rpt gen_tac >> rpt strip_tac
-  >~ [`eval_expr _ (Call _ (IntCall _) _ _) _ = _`] >- suspend "IntCall"
+  >~ [`eval_expr _ (Call _ (IntCall abstract _) _ _) _ = _`] >- suspend "IntCall"
   >~ [`eval_expr _ (Call _ (ExtCall _ _ _ _) _ _) _ = _`] >- suspend "ExtCall"
   >~ [`eval_expr _ (Call _ (CreateTarget _ _ _ _) _ _) _ = _`] >- suspend "Create"
   >~ [`eval_expr _ (Builtin _ _ _) _ = _`] >- suspend "Builtin"
@@ -733,10 +733,10 @@ Resume eval_name_projection_reference_mutual[StructLit]:
 QED
 
 Resume eval_name_projection_reference_mutual[IfExp]:
-  gvs[Once evaluate_def, bind_def, switch_BoolV_def, AllCaseEqs(),
-      return_def, raise_def, expr_writes_ok_def, SF ETA_ss] >>
+  gvs[Once evaluate_def, bind_def, switch_BoolV_def, COND_RATOR,
+      AllCaseEqs(), return_def, raise_def, expr_writes_ok_def, SF ETA_ss] >>
   imp_res_tac read_result_state >> imp_res_tac conditional_result_state >>
-  gvs[COND_RATOR, AllCaseEqs(), raise_def] >> res_tac >> gvs[]
+  gvs[] >> res_tac >> gvs[]
 QED
 
 Resume eval_name_projection_reference_mutual[Pop]:
@@ -1378,15 +1378,6 @@ Proof
   metis_tac[projection_length]
 QED
 
-Theorem extend_storage_array_scopes[local]:
-  !vs slot s r t. extend_storage_array cx tr slot tv vs s = (r,t) ==>
-    t.scopes = s.scopes
-Proof
-  Induct >> simp[extend_storage_array_def, return_def] >>
-  rw[extend_storage_array_def, AllCaseEqs()] >>
-  imp_res_tac write_storage_slot_scopes >> gvs[] >> metis_tac[]
-QED
-
 Theorem extend_array_place_name_projection[local]:
   (!root path. p = MemoryPlace root path ==> root <> name) /\
   extend_array_place cx p v es = (res,es') ==>
@@ -1401,7 +1392,7 @@ Proof
      return_def, raise_def, COND_RATOR, vyperValueTheory.type_value_CASE_rator, vyperValueTheory.value_CASE_rator,
      vyperValueTheory.array_value_CASE_rator, vyperASTTheory.bound_CASE_rator, AllCaseEqs()] >>
   map_every imp_res_tac
-    [vyperStorageBackendTheory.get_storage_backend_scopes, extend_storage_array_scopes,
+    [vyperStorageBackendTheory.get_storage_backend_scopes, vyperEvalPreservesScopesTheory.extend_storage_array_scopes,
      write_storage_slot_scopes, read_place_state, place_type_value_state] >>
   trace_scopes_tac >> gvs[] >>
   drule_at (Pat `write_place _ _ _ _ = _`) write_guarded_place_projection >> simp[]

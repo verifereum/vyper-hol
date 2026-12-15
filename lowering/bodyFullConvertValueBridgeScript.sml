@@ -25,7 +25,7 @@ Proof
         (read_result cx) (es with gas_obs := gs) = (INL v,ee)` by simp[bind_def] >>
      drule_all bodyAnnAssignRhsTypingModsTheory.annassign_rhs_read_type_mods >> simp[]) >>
   rewrite_tac[bodySimFullTheory.expr_sim_full_def] >> rpt strip_tac >>
-  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`) expr_sim_full_of_vv_with_buffer >>
+  drule_at (Pat `expr_vv_sim_full _ _ _ _ _ _`) expr_sim_full_of_vv_with_unwrap_owner >>
   disch_then (qspec_then `rt`
     (qspecl_then [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac)) >>
   (impl_tac >-

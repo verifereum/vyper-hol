@@ -30,7 +30,7 @@ Theorem operand_constant_fold_domain[local]:
   !mods imms src ts acc out.
     constants_fold_module mods imms src ts acc = SOME out ==>
     FDOM out SUBSET (FDOM acc UNION
-      {id | ?vis e ty slot. MEM (VariableDecl vis (Constant e) id ty slot) ts})
+      {id | ?vis e gb ty slot. MEM (VariableDecl vis (Constant e gb) id ty slot) ts})
 Proof
   ho_match_mp_tac constants_fold_module_ind >>
   rw[constants_fold_module_def] >>
@@ -43,7 +43,7 @@ Theorem create_operand_decl_const[local]:
   ALOOKUP cx.sources cx.txn.target = SOME mods /\
   ALL_DISTINCT (MAP FST mods) /\ MEM (src,ts) mods ==>
   !vis e id ty slot.
-    MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+    MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
     constant_expr mods e
 Proof
   strip_tac >> rpt strip_tac >>
@@ -53,8 +53,8 @@ QED
 
 Theorem create_operand_fold_frame[local]:
   ALL_DISTINCT (MAP FST mods) /\ MEM (src,ts) mods /\
-  (!vis e id ty slot.
-    MEM (VariableDecl vis (Constant e) id ty slot) ts ==>
+  (!vis e gb id ty slot.
+    MEM (VariableDecl vis (Constant e gb) id ty slot) ts ==>
     constant_expr mods e) /\
   constants_fold_module mods ref src ts FEMPTY = SOME A /\
   A SUBMAP get_source_immutables src ref /\

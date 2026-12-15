@@ -114,11 +114,11 @@ Theorem tuple_local_store_head_path:
     ?dw t. lookup_var p s = SOME dw /\
       stmt_state_rel H ctx func cenv cx
         (es with scopes :=
-          pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t /\
+          pre ++ (env |+ (id, entry with value := v)) :: rest) t /\
       (!H'. stmt_state_rel H' ctx func cenv cx es s ==>
         stmt_state_rel H' ctx func cenv cx
           (es with scopes :=
-            pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t) /\
+            pre ++ (env |+ (id, entry with value := v)) :: rest) t) /\
       ~t.vs_halted /\ t.vs_current_bb = st'.cs_current_bb /\
       t.vs_inst_idx = LENGTH st'.cs_current_insts /\
       (!x. (~m \/ not_fresh_at st x) ==> lookup_var x t = lookup_var x s) /\
@@ -132,7 +132,7 @@ Theorem tuple_local_store_head_path:
       (!c0 e0 sa0 s0. alloca_frame c0 e0 sa0 s0 cenv es s ==>
         alloca_frame c0 e0 sa0 s0 cenv
           (es with scopes :=
-            pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t)
+            pre ++ (env |+ (id, entry with value := v)) :: rest) t)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `is_word_type ty`
@@ -216,7 +216,7 @@ Theorem tuple_store_layout_write_local:
                  value_has_type e.type (EL i vs)) ==>
     !i e. i < LENGTH ids /\
       lookup_scopes (EL i ids)
-        (pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) = SOME e ==>
+        (pre ++ (env |+ (id, entry with value := v)) :: rest) = SOME e ==>
       if is_word_type (EL i tys) then
         store_lays_out (EL i tvs) e.type (EL i vs)
       else ?vt. cenv.ce_var_type (EL i ids) = SOME vt /\
@@ -674,7 +674,7 @@ Theorem tuple_local_store_head_run:
     ?dw t. lookup_var p s = SOME dw /\
       stmt_state_rel H ctx func cenv cx
         (es with scopes :=
-          pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t /\
+          pre ++ (env |+ (id, entry with value := v)) :: rest) t /\
       ~t.vs_halted /\ t.vs_current_bb = st'.cs_current_bb /\
       t.vs_inst_idx = LENGTH st'.cs_current_insts /\
       (!x. (~m \/ not_fresh_at st x) ==> lookup_var x t = lookup_var x s) /\

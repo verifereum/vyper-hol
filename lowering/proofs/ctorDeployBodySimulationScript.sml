@@ -55,7 +55,7 @@ Theorem deploy_ctor_body_frag_full_base[local]:
       (\H v ee gt r. constructor_return_q H func cenv
         (deploy_evaluation_context tops am tx) (LENGTH runtime_bc)
         (imm_len tops) nr nkey v ee r)
-      cenv (stmts_env cenv NoLoop NoneT body)
+      cenv (bodyPtrDefs$stmts_accesses cenv.ce_modules body) (stmts_env cenv NoLoop NoneT body)
       (stmts_env (gas_shadow_env T cenv) NoLoop NoneT (MAP gas_shadow_stmt body))
       (eval_stmts (deploy_evaluation_context tops am tx) body)
       (es0 with outcomes := SOME vs.vs_outcomes)
@@ -122,7 +122,7 @@ Proof
     simp[deploy_evaluation_context_def, initial_evaluation_context_def,
          optionTheory.IS_SOME_EXISTS] >>
   `EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-      (vyperTypeCallGraph$int_calls_stmts body)` by
+      (vyperTypeCallGraph$int_calls_stmts_when T body)` by
     (`body = subst_consts_stmts (module_consts_env tops []) source_body` by
        metis_tac[deploy_ctor_entry_selection_agrees] >>
      qpat_assum `body = subst_consts_stmts _ source_body` SUBST1_TAC >>
@@ -165,7 +165,7 @@ Theorem deploy_ctor_body_internal_constant_defaults:
       (\H v ee gt r. constructor_return_q H func cenv
         (deploy_evaluation_context tops am tx) (LENGTH runtime_bc)
         (imm_len tops) nr nkey v ee r)
-      cenv (stmts_env cenv NoLoop NoneT body)
+      cenv (bodyPtrDefs$stmts_accesses cenv.ce_modules body) (stmts_env cenv NoLoop NoneT body)
       (stmts_env (gas_shadow_env T cenv) NoLoop NoneT (MAP gas_shadow_stmt body))
       (eval_stmts (deploy_evaluation_context tops am tx) body)
       (es0 with outcomes := SOME vs.vs_outcomes)
@@ -195,7 +195,7 @@ Theorem deploy_ctor_body_frag_full:
       (\H v ee gt r. constructor_return_q H func cenv
         (deploy_evaluation_context tops am tx) (LENGTH runtime_bc)
         (imm_len tops) nr nkey v ee r)
-      cenv (stmts_env cenv NoLoop NoneT body)
+      cenv (bodyPtrDefs$stmts_accesses cenv.ce_modules body) (stmts_env cenv NoLoop NoneT body)
       (stmts_env (gas_shadow_env T cenv) NoLoop NoneT (MAP gas_shadow_stmt body))
       (eval_stmts (deploy_evaluation_context tops am tx) body)
       (es0 with outcomes := SOME vs.vs_outcomes)

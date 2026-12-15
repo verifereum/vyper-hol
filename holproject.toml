@@ -35,6 +35,9 @@ objects = ["compilerNativeParity"]
 [actions.compilerNativeParity]
 deps = ["compilerNativeEmitTheory"]
 
+[actions.frontendConstantParityTheory]
+extra_deps = ["tests/fixtures/*.json", "bytecode/*.json"]
+
 [dependencies.verifereum]
 git = "https://github.com/verifereum/verifereum.git"
 rev = "daba75f7c571c8be6e9605e681d495a65bb94b34"

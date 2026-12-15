@@ -4,14 +4,15 @@ Ancestors
   bodyFullPostsMods bodyForRangeScalarFrameMods bodyFullUnwrapRun
   exprSimVVFrame bodyPtrDefs ptrDiscipline loweringStateRelDefs
   context venomState compileEnv finite_map
-  bodyPtrSignedConvertSourceFrame loweringPosts exprSimProps
+  bodyPtrSignedConvertSourceFrame loweringPosts exprSimProps stateRelProj[qualified]
 
 Theorem make_slot_vv_readonly_post_mods:
   vv_post_mods H ctx func ce cx e es sa sm s0 ee raw vv s /\
   local_ptrs_reserved ce sa /\ sm.cs_next_id <= sn.cs_next_id /\
   t = s with <|vs_vars := t.vs_vars; vs_inst_idx := t.vs_inst_idx|> /\
   (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
-  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s ==>
+  eval_operand (vv_operand vv) t = eval_operand (vv_operand vv) s /\
+  EVERY (\op. eval_operand op t = eval_operand op s) (vv_refs vv) ==>
   vv_post_mods H ctx func ce cx e es sa sn s0 ee raw vv t
 Proof
   strip_tac >>
@@ -34,11 +35,19 @@ Proof
      first_x_assum drule >> simp[]) >>
   `immutable_frame_mods func ce cx ee t` by
     (irule immutable_frame_mods_exterior_frame >> qexistsl [`ee`,`s`,`sa`] >> simp[]) >>
+  `!op. ce.ce_imm_alloca = SOME op ==>
+        eval_operand op t = eval_operand op s` by
+    (qpat_assum `stmt_state_rel H ctx func ce cx ee t`
+       (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     qpat_assum `stmt_state_rel H ctx func ce cx ee s`
+       (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>
+     simp[immutable_base_zero_def] >> metis_tac[]) >>
   `vv_holds_mods ce cx (post_value_type ce e) raw vv ee t` by
     (Cases_on `vv` >> fs[vv_holds_mods_def,vv_operand_def]
      >- (irule vv_holds_vars_frame >> qexists `s` >> simp[vv_operand_def]) >>
      Cases_on `p.ptr_location = LocCode` >> fs[vv_holds_mods_def]
      >- (qpat_x_assum `immutable_holds_mods _ _ _ _ _ _ s` mp_tac >>
+         Cases_on `ce.ce_imm_alloca` >>
          simp[immutable_holds_mods_def,immutable_holds_def]) >>
      irule vv_holds_vars_frame >> qexists `s` >> simp[vv_operand_def]) >>
   `vv_place_ptr_mods ce cx ee t raw vv` by

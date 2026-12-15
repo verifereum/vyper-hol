@@ -563,6 +563,37 @@ Proof
   Cases_on `bbs` >> gvs[]
 QED
 
+Theorem ao_post_flip_cmp_block_shape[local]:
+  (bb_well_formed (bb with bb_instructions :=
+    MAP ao_post_flip_cmp_inst bb.bb_instructions) <=> bb_well_formed bb) /\
+  bb_succs (bb with bb_instructions :=
+    MAP ao_post_flip_cmp_inst bb.bb_instructions) = bb_succs bb
+Proof
+  conj_tac
+  >- (Cases_on `bb.bb_instructions = []` >>
+      simp[bb_well_formed_def, ao_post_flip_cmp_inst_shape] >>
+      `!i. i < LENGTH bb.bb_instructions ==>
+        (is_terminator (EL i (MAP ao_post_flip_cmp_inst bb.bb_instructions)).inst_opcode =
+         is_terminator (EL i bb.bb_instructions).inst_opcode) /\
+        ((EL i (MAP ao_post_flip_cmp_inst bb.bb_instructions)).inst_opcode = PHI <=>
+         (EL i bb.bb_instructions).inst_opcode = PHI)` by
+        simp[EL_MAP, ao_post_flip_cmp_inst_shape] >>
+      eq_tac >> rw[] >> metis_tac[arithmeticTheory.LESS_TRANS]) >>
+  Cases_on `bb.bb_instructions` >> simp[bb_succs_def] >>
+  pure_once_rewrite_tac[GSYM (CONJUNCT2 MAP)] >>
+  simp[ao_post_flip_cmp_inst_shape]
+QED
+
+Theorem ao_post_flip_cmp_function_wf[local]:
+  wf_function (ao_post_flip_cmp_function fn) <=> wf_function fn
+Proof
+  simp[wf_function_def, ao_post_flip_cmp_function_def,
+       fn_labels_def, fn_has_entry_def, fn_succs_closed_def,
+       fn_inst_ids_distinct_def, MAP_MAP_o, combinTheory.o_DEF,
+       ao_post_flip_cmp_inst_shape, MEM_MAP, ao_post_flip_cmp_block_shape] >>
+  metis_tac[ao_post_flip_cmp_block_shape]
+QED
+
 Theorem ao_preserves_wf_function_proof:
   !sup fn fn' sup'.
     wf_function fn /\
@@ -577,14 +608,21 @@ Proof
   qpat_x_assum `ao_transform_function_supply _ _ = _` mp_tac >>
   simp[ao_transform_function_supply_def] >>
   qmatch_goalsub_abbrev_tac `dfg_build_function fn0` >>
+  qmatch_goalsub_abbrev_tac `ao_transform_blocks_supply (dfg_build_function fn0)
+    (range_analyze fn0) (ao_compute_fn_iszero_targets fn0) s bbs` >>
   Cases_on `ao_transform_blocks_supply (dfg_build_function fn0) (range_analyze fn0)
-    (ao_compute_fn_iszero_targets fn0) s fn0.fn_blocks` >>
-  simp[] >> disch_tac >>
-  qspecl_then [`fn`, `fn0`, `s`, `q`, `r`, `fn0 with fn_blocks := q`]
+    (ao_compute_fn_iszero_targets fn0) s bbs` >>
+  rename1 `ao_transform_blocks_supply _ _ _ s bbs = (blocks,supply1)` >>
+  simp[] >>
+  qmatch_goalsub_abbrev_tac `ao_cmp_flip_function_supply dfg1 supply1 mid` >>
+  Cases_on `ao_cmp_flip_function_supply dfg1 supply1 mid` >>
+  rename1 `ao_cmp_flip_function_supply dfg1 supply1 mid = (compared,supply')` >>
+  simp[] >> disch_tac >> gvs[ao_post_flip_cmp_function_wf] >>
+  qspecl_then [`fn`, `fn0`, `s`, `blocks`, `supply1`, `fn0 with fn_blocks := blocks`]
     mp_tac ao_main_function_wf_and_bound >>
-  impl_tac >- simp[Abbr `fn0`] >>
+  impl_tac >- simp[Abbr `fn0`, Abbr `bbs`] >>
   strip_tac >>
   irule ao_cmp_flip_function_supply_well_formed >>
   goal_assum (drule_at Any) >> simp[] >>
-  qexists `sfinal` >> gvs[Abbr `fn0`]
+  gvs[Abbr `fn0`, Abbr `mid`, Abbr `dfg1`] >> goal_assum (drule_at Any)
 QED

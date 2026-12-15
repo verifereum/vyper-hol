@@ -40,7 +40,7 @@ Theorem linked_replay_call_case:
 Proof
   strip_tac >> simp[frame_place_expr_other, expr_type_def] >> strip_tac >>
   `well_typed_exprs env es` by
-    (Cases_on `ct` >> gvs[well_typed_expr_def] >~ [`IntCall p`] >-
+    (Cases_on `ct` >> gvs[well_typed_expr_def] >~ [`IntCall _ p`] >-
        (PairCases_on `p` >> gvs[well_typed_expr_def]) >>
      rename1 `ExtCall _ _ sig _` >> PairCases_on `sig` >> gvs[well_typed_expr_def]) >>
   `!xs. subst_consts_exprs_mods E xs = MAP (subst_consts_expr_mods E) xs` by
@@ -53,7 +53,7 @@ Proof
   (* The evaluator ignores the separate optional operand. For external calls,
      the default return value is evaluated in the keyword operand slice. *)
   Cases_on `ct`
-  >~ [`IntCall p`] >- suspend "internal"
+  >~ [`IntCall _ p`] >- suspend "internal"
   >~ [`ExtCall _ _ _ _`] >- suspend "external"
   >~ [`CreateTarget _ _ _ _`] >- suspend "creation"
   >~ [`Send _`] >- suspend "send"

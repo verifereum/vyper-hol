@@ -192,9 +192,7 @@ Proof
           cfg_analyze_dfs_pre, cfg_analyze_succs] >>
      disch_then (irule o MATCH_MP dfs_pre_walk_sound_thm)) >>
   `RTC (\a b. MEM b (cfg_succs_of (cfg_analyze efn) a)) eentry.bb_label bb.bb_label` by
-    (irule RTC_MONOTONE >> simp[] >>
-     qexists_tac `\a b. MEM b (cfg_succs_of (cfg_analyze fn) a)` >>
-     simp[Abbr `efn`, fmp_strip_cfg_edge]) >>
+    (qunabbrev_tac `efn` >> irule fmp_strip_cfg_path >> simp[]) >>
   `MEM bb.bb_label (cfg_analyze efn).cfg_dfs_pre` by
     (mp_tac (Q.INST [`P` |-> `\l. MEM l (cfg_analyze efn).cfg_dfs_pre`,
                      `R` |-> `\a b. MEM b (cfg_succs_of (cfg_analyze efn) a)`]
@@ -253,8 +251,7 @@ Proof
   `MEM succ (cfg_succs_of (cfg_analyze (strip_dalloca_restores fn)) bb.bb_label)` by
     metis_tac[fmp_strip_cfg_edge] >>
   `RTC (\a b. MEM b (cfg_succs_of (cfg_analyze (strip_dalloca_restores fn)) a)) succ lbl` by
-    (irule RTC_MONOTONE >> goal_assum (drule_at Any) >>
-     simp[fmp_strip_cfg_edge]) >>
+    (irule fmp_strip_cfg_path >> first_assum ACCEPT_TAC) >>
   drule_all fmp_control_touch_or_after_use >> strip_tac
   >- (irule fmp_entry_after_use_closed >>
       qexists_tac `bb.bb_label` >> simp[] >>

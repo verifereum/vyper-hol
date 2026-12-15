@@ -287,7 +287,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
             IF_CASES_TAC >> simp[abi_function_signatures_def, MEM_MAP, EXISTS_PROD] >>
             strip_tac >> gvs[] >> metis_tac[])
         >- (Cases_on `v` >> simp[abi_decl_signatures_def, public_getter_src_def] >>
-            rpt strip_tac >> gvs[] >> IF_CASES_TAC >> simp[] >> pairarg_tac >> simp[]) >>
+            rpt strip_tac >> gvs[] >> pairarg_tac >> simp[]) >>
         Cases_on `v` >> simp[abi_decl_signatures_def, public_getter_src_def] >>
         rpt strip_tac >> gvs[] >> pairarg_tac >> simp[])) >>
      `abi_decl_signatures top = abi_function_signatures name args dflts` by
@@ -658,7 +658,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
              pure_rewrite_tac[GSYM LENGTH_NIL, GSYM eq]) >> simp[NoAsms]) >>
          first_assum ACCEPT_TAC) >>
       `LENGTH ds <= LENGTH args /\
-       MAP expr_type ds = MAP SND (DROP npos args) /\
+       LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (type_env_all_modules mods) t u)) (MAP expr_type ds) (MAP SND (DROP npos args)) /\
        EVERY (runtime_constant_expr mods) ds /\ well_typed_exprs (artifact_env art mods src) ds` by
         (qunabbrev_tac `npos` >>
          qpat_assum `Abbrev (ds = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
@@ -1415,31 +1415,31 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            qpat_assum `!xs a. MEM a (accesses_exprs (subst_consts_exprs_mods E xs)) ==> _`
              (qspecl_then [`dflts`,`ReadAcc (StateRef read_key)`] irule) >>
            first_assum ACCEPT_TAC) >>
-        `!isrc ts v init id ty sl.
-           ALOOKUP mods isrc = SOME ts /\ MEM (VariableDecl v (Constant init) id ty sl) ts ==>
+        `!isrc ts v init gb id ty sl.
+           ALOOKUP mods isrc = SOME ts /\ MEM (VariableDecl v (Constant init gb) id ty sl) ts ==>
            ALOOKUP (consts_env_mods mods) (isrc,id) <> NONE` by
           (`!s ts E key. MEM key (MAP FST E) \/
-              (?v init id ty sl. key = (s,id) /\ MEM (VariableDecl v (Constant init) id ty sl) ts) ==>
+              (?v init gb id ty sl. key = (s,id) /\ MEM (VariableDecl v (Constant init gb) id ty sl) ts) ==>
             MEM key (MAP FST (module_consts_env_mods s ts E))` by
              (rpt (pop_assum kall_tac) >> ho_match_mp_tac module_consts_env_mods_ind >>
               simp[module_consts_env_mods_def, MEM_APPEND] >> metis_tac[]) >>
            `!ms E key. MEM key (MAP FST E) \/
-              (?s ts v init id ty sl. key = (s,id) /\ MEM (s,ts) ms /\
-                  MEM (VariableDecl v (Constant init) id ty sl) ts) ==>
+              (?s ts v init gb id ty sl. key = (s,id) /\ MEM (s,ts) ms /\
+                  MEM (VariableDecl v (Constant init gb) id ty sl) ts) ==>
             MEM key (MAP FST (consts_env_mods_acc ms E))` by
              (pop_assum mp_tac >> rpt (pop_assum kall_tac) >> disch_tac >>
               Induct >> simp[consts_env_mods_acc_def, FORALL_PROD] >>
               rpt strip_tac >> first_x_assum irule >> metis_tac[]) >>
-           map_every qx_gen_tac [`isrc`,`ts`,`cv`,`init`,`id`,`ty`,`sl`] >> rpt strip_tac >>
+           map_every qx_gen_tac [`isrc`,`ts`,`cv`,`init`,`gb`,`id`,`ty`,`sl`] >> rpt strip_tac >>
            `MEM (isrc,id) (MAP FST (consts_env_mods mods))` by
              (simp[NoAsms, consts_env_mods_def, consts_env_modules_order_eq] >>
               first_x_assum irule >> simp[NoAsms, MEM_constants_order] >>
               drule ALOOKUP_MEM >> strip_tac >>
-              qexistsl [`ts`,`cv`,`init`,`ty`,`sl`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+              qexistsl [`ts`,`cv`,`init`,`gb`,`ty`,`sl`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
            qpat_assum `ALOOKUP (consts_env_mods mods) (isrc,id) = NONE` mp_tac >>
            qpat_assum `MEM (isrc,id) _` (fn mem => simp[NoAsms, ALOOKUP_NONE, mem])) >>
         `!ts acc id. MEM id (MAP FST (module_consts_env ts acc)) ==>
-           MEM id (MAP FST acc) \/ ?v c ty sl. MEM (VariableDecl v (Constant c) id ty sl) ts` by
+           MEM id (MAP FST acc) \/ ?v c gb ty sl. MEM (VariableDecl v (Constant c gb) id ty sl) ts` by
           (rpt (pop_assum kall_tac) >> recInduct constSubstTheory.module_consts_env_ind >> rw[constSubstTheory.module_consts_env_def] >>
            res_tac >> gvs[] >> metis_tac[]) >>
         `!read_key. MEM (ReadAcc (StateRef read_key)) (accesses_exprs dflts) ==>
@@ -1482,7 +1482,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
                  (strip_assume_tac o REWRITE_RULE [cx_const_name_mods_def]) >>
                qpat_assum `!ts acc id. MEM id (MAP FST (module_consts_env ts acc)) ==> _`
                  drule >> simp[NoAsms] >> strip_tac >>
-               qpat_assum `!isrc ts v init id ty sl. _ ==> ALOOKUP _ _ <> NONE` mp_tac >>
+               qpat_assum `!isrc ts v init gb id ty sl. _ ==> ALOOKUP _ _ <> NONE` mp_tac >>
                qpat_assum `ALOOKUP mods read_key0 = SOME _` mp_tac >>
                qpat_assum `ALOOKUP (consts_env_mods mods) (read_key0,read_key1) = NONE` mp_tac >>
                rpt (pop_assum kall_tac) >> metis_tac[]) >>
@@ -1531,10 +1531,10 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
                qpat_assum `FLOOKUP ce0.ce_module_vars (read_key0,id_str) = SOME _` mp_tac >>
                qpat_assum `FLOOKUP ce0.ce_module_vars (read_key0,id_str) = NONE`
                  (fn eq => simp[NoAsms, eq])) >>
-           qpat_assum `!isrc ts v init id ty sl. _ ==> ALOOKUP _ _ <> NONE` mp_tac >>
+           qpat_assum `!isrc ts v init gb id ty sl. _ ==> ALOOKUP _ _ <> NONE` mp_tac >>
            qpat_assum `ALOOKUP mods read_key0 = SOME _` mp_tac >>
            qpat_assum `ALOOKUP (consts_env_mods mods) (read_key0,id_str) = NONE` mp_tac >>
-           qpat_assum `MEM (VariableDecl _ (Constant _) id_str _ _) _` mp_tac >>
+           qpat_assum `MEM (VariableDecl _ (Constant _ _) id_str _ _) _` mp_tac >>
            rpt (pop_assum kall_tac) >> metis_tac[]) >>
         `get_tenv cx = type_env_all_modules mods` by
           drule_then ACCEPT_TAC vyperTypeConstantFoldTheory.get_tenv_sources >>
@@ -1581,7 +1581,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            rpt conj_tac >> first_assum ACCEPT_TAC) >>
         `MAP (\(n,_,ty,e). (n,ty,e)) vars = specs` by
           drule_then ACCEPT_TAC groupedKeywordDecodeTheory.compile_create_kwarg_allocas_preserves_specs >>
-        `!n dst ty e. MEM (n,dst,ty,e) vars ==> MEM (n,ty) args /\ expr_type e = ty` by
+        `!n dst ty e. MEM (n,dst,ty,e) vars ==> MEM (n,ty) args /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty))` by
           (rpt gen_tac >> strip_tac >>
            `MEM (n,ty,e) (MAP (\(n,_,ty,e). (n,ty,e)) vars)` by
              (simp[NoAsms, MEM_MAP] >> qexists `(n,dst,ty,e)` >> simp[NoAsms] >>
@@ -1602,11 +1602,12 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            conj_tac
            >- (irule rich_listTheory.MEM_DROP_IMP >> qexists `npos` >>
                pure_rewrite_tac [MEM_EL] >> qexists `j` >> conj_tac >> first_assum ACCEPT_TAC) >>
-           qpat_assum `MAP expr_type ds = MAP SND (DROP npos args)`
-             (mp_tac o Q.AP_TERM `EL j`) >>
+           qpat_assum `LIST_REL _ (MAP expr_type ds) (MAP SND (DROP npos args))`
+             (qspec_then `j` mp_tac o cj 2 o REWRITE_RULE [LIST_REL_EL_EQN]) >>
            qpat_assum `j < LENGTH ds` (fn jd =>
              qpat_assum `j < LENGTH (DROP npos args)` (fn ja => simp[NoAsms, EL_MAP, jd, ja])) >>
-           qpat_assum `(n,ty) = EL j _` (fn arg =>
+           qpat_assum `get_tenv cx = type_env_all_modules mods` (PURE_REWRITE_TAC o single) >>
+           qpat_assum `(n,ty) = EL j (DROP npos args)` (fn arg =>
              qpat_assum `e = EL j ds` (fn expr => simp[NoAsms, GSYM arg, GSYM expr]))) >>
         `!n ty. MEM (n,ty) args ==> type_memory_bytes common.ec_env ty < 2 ** 64` by
           (qabbrev_tac `alloc_env = build_compile_env_unit mods src Internal mut name args ret code F` >>
@@ -1626,7 +1627,7 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            qpat_assum `no_sha256_exprs ds` mp_tac >>
            simp[NoAsms, constSubstTheory.no_sha256_collections, rich_listTheory.EVERY_DROP]) >>
         `LIST_REL (\(n,dst,ty,e) (aid,p,base,tv).
-           dst = Var p /\ runtime_constant_expr mods e /\ expr_type e = ty /\
+           dst = Var p /\ runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
            (!es'. expr_sim_inv_mods mods ce0 cx env es' ==> expr_body_pre_mods mods ce0 cx env e es') /\
            lower_value compile_expr ce0 ty e = lower_value compile_expr common.ec_env ty e /\
            lower_value compile_expr (gas_shadow_env T ce0) ty (gas_shadow_expr e) =
@@ -1645,8 +1646,9 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
              (pure_rewrite_tac [MEM_EL] >> qexists `j` >>
               conj_tac >- first_assum ACCEPT_TAC >> sym_tac >> first_assum ACCEPT_TAC) >>
            `MEM (nm,dst,ty,e) vars` by drule_then ACCEPT_TAC rich_listTheory.MEM_DROP_IMP >>
-           `MEM (nm,ty) args /\ expr_type e = ty` by
-             (qpat_assum `!n dst ty e. MEM (n,dst,ty,e) vars ==> _` (drule_then ACCEPT_TAC)) >>
+           qpat_assum `!n dst ty e. MEM (n,dst,ty,e) vars ==> _`
+             (qspecl_then [`nm`,`dst`,`ty`,`e`]
+               (drule_then (map_every assume_tac o CONJUNCTS))) >>
            `MEM e (DROP k ds)` by
              (qpat_assum `MAP _ (DROP k vars) = DROP k ds` (SUBST1_TAC o SYM) >>
               simp[NoAsms, MEM_MAP] >> qexists `(nm,dst,ty,e)` >>
@@ -2036,8 +2038,6 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
              [simp[NoAsms, Abbr `env`, artifact_env_def] >> NO_TAC,
               qpat_assum `es.outcomes = SOME []`
                 (fn eq => simp[NoAsms, eq, outcomes_accounts_typed_def] >> NO_TAC),
-              qpat_assum `es.scopes = [FEMPTY]`
-                (fn eq => simp[NoAsms, eq, popped_keys_indexed_def] >> NO_TAC),
               rpt gen_tac >> strip_tac >> conj_tac >> first_assum (drule_then ACCEPT_TAC)]) >>
         `gas_origin_ptr_path (ARB,0,EMPTY,unit.cu_context,fn,[])
            (start,FEMPTY,entry_taint) [] (OK u,Gu,tu)` by
@@ -2455,13 +2455,13 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
            disch_then (CONJUNCTS_THEN2 (DISJ_CASES_THEN assume_tac) mp_tac)
            >- (qpat_assum `declared_constant mods read_key0 read_key1`
                  (strip_assume_tac o REWRITE_RULE [declared_constant_def]) >>
-               rename1 `MEM (VariableDecl _ (Constant _) read_key1 _ _) itops` >>
+               rename1 `MEM (VariableDecl _ (Constant _ _) read_key1 _ _) itops` >>
                `ALOOKUP mods read_key0 = SOME itops` by
                  (irule ALOOKUP_ALL_DISTINCT_MEM >> conj_tac >> first_assum ACCEPT_TAC) >>
-               qpat_assum `!isrc ts v init id ty sl. _ ==> ALOOKUP _ _ <> NONE` mp_tac >>
+               qpat_assum `!isrc ts v init gb id ty sl. _ ==> ALOOKUP _ _ <> NONE` mp_tac >>
                qpat_assum `ALOOKUP mods read_key0 = SOME itops` mp_tac >>
                qpat_assum `ALOOKUP (consts_env_mods mods) (read_key0,read_key1) = NONE` mp_tac >>
-               qpat_assum `MEM (VariableDecl _ (Constant _) read_key1 _ _) itops` mp_tac >>
+               qpat_assum `MEM (VariableDecl _ (Constant _ _) read_key1 _ _) itops` mp_tac >>
                rpt (pop_assum kall_tac) >> metis_tac[]) >>
            qpat_assum `!owner id. declared_immutable mods owner id /\ _ ==> _`
              (drule_all_then strip_assume_tac) >>

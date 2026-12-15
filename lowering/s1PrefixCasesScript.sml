@@ -33,7 +33,7 @@ Theorem body_builtin_case_prefix:
   !cx ty bt es.
   (!tops. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)] ==>
     EVERY (\k. MEM k (vyperTypeContract$linked_live_functions [(NONE,tops)] []))
-      (vyperTypeCallGraph$int_calls_expr (Builtin ty bt es))) /\
+      (vyperTypeCallGraph$int_calls_expr_when T (Builtin ty bt es))) /\
   (!s'' x t v code_ty addr tail_s tail_vs t'.
        type_check (builtin_args_length_ok bt (LENGTH es)) "Builtin args" s'' =
        (INL x,t) /\ bt <> Len /\
@@ -314,7 +314,7 @@ Proof
 QED
 
 Theorem body_intcall_case_prefix:
-  !cx v16 src_id_opt fn es v17.
+  !cx v16 src_id_opt fn es v17 abstract.
     (!ts mut nr args dflts ret ss.
        ~MEM (src_id_opt,fn) cx.stk /\
        get_module_code cx src_id_opt = SOME ts /\
@@ -361,7 +361,7 @@ Theorem body_intcall_case_prefix:
          (LENGTH es <= LENGTH args /\ LENGTH args - LENGTH es <= LENGTH dflts)
          "IntCall args length" s'5' = (INL x',t'3') ==>
        body_exprs_prefix_ok cx es) ==>
-    body_expr_prefix_ok cx (Call v16 (IntCall (src_id_opt,fn)) es v17)
+    body_expr_prefix_ok cx (Call v16 (IntCall abstract (src_id_opt,fn)) es v17)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   ONCE_REWRITE_TAC[body_expr_prefix_ok_def] >> simp[] >>

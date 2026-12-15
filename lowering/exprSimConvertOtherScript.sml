@@ -30,13 +30,13 @@ Theorem compile_convert_other_case:
   !nocalls ctx func cenv cx ann t args.
     exprs_case nocalls ctx func cenv cx args /\
     ~(?e1. args = [e1] /\ int_convert_pair (expr_type e1) t) /\
-    (~nocalls ==> !e1 a f cargs d. args = [e1] /\ e1 = Call a (IntCall f) cargs d ==>
+    (~nocalls ==> !e1 a f cargs d abstract. args = [e1] /\ e1 = Call a (IntCall abstract f) cargs d ==>
        lowered_value_type cenv e1 = expr_type e1) ==>
     expr_vv_case nocalls ctx func cenv cx (TypeBuiltin ann Convert t args)
 Proof
   rpt strip_tac >> Cases_on `?e1. args = [e1]`
   >- (gvs[] >> rw[expr_vv_case_def] >>
-      `!a f cargs d. e1 = Call a (IntCall f) cargs d ==>
+      `!a f cargs d abstract. e1 = Call a (IntCall abstract f) cargs d ==>
          lowered_value_type cenv e1 = expr_type e1` by
         (rpt strip_tac >> Cases_on `nocalls` >> gvs[vyperTypeCallGraphTheory.int_calls_expr_def]) >>
       Cases_on `is_bytestring_type t`

@@ -6,7 +6,22 @@ Ancestors
   exprSimSource bodyExprPreFacts supportedProgram supportedExprTraverse whitelistCheckerConsts
   vyperTypeContractContext vyperTypeContractStaticMaps
   vyperTypeContract vyperTypeCallGraph vyperTypeSystem vyperAST vyperState
-  finite_map alist pair list rich_list
+  finite_map alist pair list rich_list vyperTypeBindArguments[qualified]
+
+Theorem compiled_defaults_widen:
+  LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to tenv t u))
+    (MAP expr_type dflts) (MAP SND (DROP (LENGTH args - LENGTH dflts) args)) /\
+  MAP expr_type compiled_dflts = MAP expr_type dflts /\
+  m <= LENGTH args /\ LENGTH args - m <= LENGTH dflts ==>
+  LIST_REL (type_widens_to tenv)
+    (MAP expr_type (DROP (LENGTH dflts - (LENGTH args - m)) compiled_dflts))
+    (DROP m (MAP SND args))
+Proof
+  strip_tac >>
+  drule_all vyperTypeBindArgumentsTheory.defaults_relation_drop >>
+  disch_then (mp_tac o MATCH_MP vyperTypeBindArgumentsTheory.default_types_widen) >>
+  simp[MAP_DROP]
+QED
 
 Triviality linked_default_annotation:
   (!id r. ALOOKUP E id = SOME r ==>
@@ -39,7 +54,7 @@ Theorem checked_selected_defaults_domain:
   ALOOKUP mods src = SOME tops /\
   MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops /\
   (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
-  well_typed_expr env (Call ann (IntCall (src,name)) es dflt) ==>
+  well_typed_expr env (Call ann (IntCall abstract (src,name)) es dflt) ==>
   MAP expr_type (subst_consts_exprs_mods (consts_env_mods mods) dflts) = MAP expr_type dflts /\
   EVERY (runtime_constant_expr mods) dflts /\
   EVERY (runtime_constant_expr mods) (subst_consts_exprs_mods (consts_env_mods mods) dflts) /\

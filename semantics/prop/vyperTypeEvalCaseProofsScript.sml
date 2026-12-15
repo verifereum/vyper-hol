@@ -117,7 +117,7 @@ QED
 Theorem select_ordinary_subscript_sound:
   !env cx st base ct ie rt idx res st'.
   env_consistent env cx st /\ state_well_typed st /\
-  eval_result_typed (env,cx,st) base (Type ct) /\ live_memory_result st base /\
+  eval_result_typed (env,cx,st) base (Type ct) /\
   subscript_type_ok ct ie rt /\ subscript_index_matches ct ie idx /\
   value_runtime_typed env (expr_type ie) idx /\
   select_result cx ct base (ValueSubscript idx) st = (res,st') ==>
@@ -174,7 +174,7 @@ QED
 Theorem select_projection_subscript_sound:
   !env cx st bp bvt ct ie out idx res st'.
   env_consistent env cx st /\ state_well_typed st /\
-  eval_result_typed (env,cx,st) bp bvt /\ live_memory_result st bp /\
+  eval_result_typed (env,cx,st) bp bvt /\
   well_formed_vtype env.type_defs bvt /\ vtype_annotation_ok bvt ct /\
   subscript_vtype bvt ie = SOME out /\ subscript_index_matches ct ie idx /\
   value_runtime_typed env (expr_type ie) idx /\
@@ -243,22 +243,6 @@ Proof
   qpat_x_assum `type_place_expr _ _ = SOME _` mp_tac >>
   simp[Once well_typed_expr_def, vtype_annotation_ok_def, AllCaseEqs()] >>
   metis_tac[]
-QED
-
-Theorem hashmap_place_expr_no_early_read[local]:
-  !env e kt vt. type_place_expr env e = SOME (HashMapT kt vt) ==>
-    ~base_through_dynarray e
-Proof
-  measureInduct_on `expr_size e` >> rpt strip_tac >> Cases_on `e` >>
-  gvs[Once well_typed_expr_def, AllCaseEqs(), base_through_dynarray_def] >>
-  (Cases_on `vt'`
-   >- (rename1 `subscript_vtype (Type bt) _ = _` >>
-       Cases_on `bt` >> gvs[subscript_vtype_def, AllCaseEqs()]) >>
-   gvs[subscript_vtype_def, AllCaseEqs()] >>
-   drule type_place_expr_annotation_ok_stmt >>
-   simp[vtype_annotation_ok_def] >> strip_tac >> gvs[] >>
-   qpat_x_assum `!y. _` (qspec_then `e'` mp_tac) >>
-   simp[expr_size_def] >> metis_tac[])
 QED
 
 Theorem place_optional_read_result_live_typed:
@@ -1429,12 +1413,12 @@ QED
 
 Theorem intcall_safe_cast_expr_result_typed[local]:
   !env loc src_id_opt fn es extra ret_ty ret_tv rv crv.
-    well_typed_expr env (Call loc (IntCall (src_id_opt,fn)) es extra) /\
-    type_widens_to env.type_defs ret_ty (expr_type (Call loc (IntCall (src_id_opt,fn)) es extra)) /\
+    well_typed_expr env (Call loc (IntCall abstract (src_id_opt,fn)) es extra) /\
+    type_widens_to env.type_defs ret_ty (expr_type (Call loc (IntCall abstract (src_id_opt,fn)) es extra)) /\
     evaluate_type env.type_defs ret_ty = SOME ret_tv /\
     value_has_type ret_tv rv /\
     safe_cast ret_tv rv = SOME crv ==>
-    expr_result_typed env (Call loc (IntCall (src_id_opt,fn)) es extra) (Value crv)
+    expr_result_typed env (Call loc (IntCall abstract (src_id_opt,fn)) es extra) (Value crv)
 Proof
   rpt strip_tac >>
   `value_has_type ret_tv crv` by
@@ -1467,8 +1451,8 @@ Theorem intcall_default_success_post_push_sound[local]:
              env_extends env1 env_exn /\
              env_consistent env_exn (cx with stk updated_by CONS (env_body.current_src,fn)) st0' /\
              return_exception_typed env_exn ret_ty1 exn) /\
-    well_typed_expr env (Call loc (IntCall (src_id_opt,fn)) es extra) /\
-    type_widens_to env.type_defs ret (expr_type (Call loc (IntCall (src_id_opt,fn)) es extra)) /\
+    well_typed_expr env (Call loc (IntCall abstract (src_id_opt,fn)) es extra) /\
+    type_widens_to env.type_defs ret (expr_type (Call loc (IntCall abstract (src_id_opt,fn)) es extra)) /\
     evaluate_type env_body.type_defs ret = SOME rtv /\
     type_stmts env_body ret body = SOME env_after /\
     (ret = NoneT \/ stmts_no_fallthrough body) /\
@@ -1514,7 +1498,7 @@ Theorem intcall_default_success_post_push_sound[local]:
     state_well_typed st' /\ env_consistent env cx st' /\
     accounts_well_typed st'.accounts /\ no_type_error_result res /\
     case res of
-    | INL tv => expr_result_typed env (Call loc (IntCall (src_id_opt,fn)) es extra) tv
+    | INL tv => expr_result_typed env (Call loc (IntCall abstract (src_id_opt,fn)) es extra) tv
     | INR _ => T
 Proof
   rpt gen_tac >> disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
@@ -1810,8 +1794,8 @@ Theorem intcall_successful_defaults_lock_success_sound_from_body_ih[local]:
              env_extends env1 env_exn /\
              env_consistent env_exn (cx with stk updated_by CONS (env_body.current_src,fn_name)) st0' /\
              return_exception_typed env_exn ret_ty1 exn) /\
-    well_typed_expr env (Call loc (IntCall (src_id_opt,fn_name)) es extra) /\
-    type_widens_to env.type_defs ret (expr_type (Call loc (IntCall (src_id_opt,fn_name)) es extra)) /\
+    well_typed_expr env (Call loc (IntCall abstract (src_id_opt,fn_name)) es extra) /\
+    type_widens_to env.type_defs ret (expr_type (Call loc (IntCall abstract (src_id_opt,fn_name)) es extra)) /\
     evaluate_type (get_tenv cx) ret = SOME ret_tv /\
     type_stmts env_body ret body = SOME env_after /\
     (ret = NoneT \/ stmts_no_fallthrough body) /\
@@ -1853,7 +1837,7 @@ Theorem intcall_successful_defaults_lock_success_sound_from_body_ih[local]:
     state_well_typed st' /\ env_consistent env cx st' /\
     accounts_well_typed st'.accounts /\ no_type_error_result res /\
     case res of
-    | INL tv => expr_result_typed env (Call loc (IntCall (src_id_opt,fn_name)) es extra) tv
+    | INL tv => expr_result_typed env (Call loc (IntCall abstract (src_id_opt,fn_name)) es extra) tv
     | INR _ => T
 Proof
   rpt gen_tac >> disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
@@ -1920,8 +1904,8 @@ Theorem intcall_post_read_continuation_sound:
       | INR exn => ?env_exn. env_extends env1 env_exn /\
           env_consistent env_exn (cx with stk updated_by CONS (env_body.current_src,fn)) st0' /\
           return_exception_typed env_exn ret_ty1 exn)) /\
-  well_typed_expr env (Call loc (IntCall (src_id_opt,fn)) es extra) /\
-  type_widens_to env.type_defs ret (expr_type (Call loc (IntCall (src_id_opt,fn)) es extra)) /\
+  well_typed_expr env (Call loc (IntCall abstract (src_id_opt,fn)) es extra) /\
+  type_widens_to env.type_defs ret (expr_type (Call loc (IntCall abstract (src_id_opt,fn)) es extra)) /\
   evaluate_type (get_tenv cx) ret = SOME ret_tv /\
   type_stmts env_body ret body = SOME env_after /\
   (ret = NoneT \/ stmts_no_fallthrough body) /\ stmts_no_control_escape body /\
@@ -1963,7 +1947,7 @@ Theorem intcall_post_read_continuation_sound:
    | INR exn => (INR exn,lock_st)) = (res,st') ==>
   state_well_typed st' /\ env_consistent env cx st' /\
   accounts_well_typed st'.accounts /\ no_type_error_result res /\
-  (case res of INL tv => expr_result_typed env (Call loc (IntCall (src_id_opt,fn)) es extra) tv
+  (case res of INL tv => expr_result_typed env (Call loc (IntCall abstract (src_id_opt,fn)) es extra) tv
              | INR _ => T)
 Proof
   rpt gen_tac >> disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
@@ -1980,7 +1964,7 @@ QED
 
 Theorem type_place_expr_Call_IntCall_NONE:
   !env ty src_id_opt fn es drv.
-    type_place_expr env (Call ty (IntCall (src_id_opt,fn)) es drv) = NONE
+    type_place_expr env (Call ty (IntCall abstract (src_id_opt,fn)) es drv) = NONE
 Proof
   simp[Once well_typed_expr_def]
 QED
@@ -1994,30 +1978,6 @@ Theorem raw_log_well_typed_args:
 Proof
   rewrite_tac[Once well_typed_expr_def] >> strip_tac >>
   gvs[bound_at_most_def]
-QED
-
-Theorem typed_result_read_sound:
-  state_well_typed st /\
-  eval_result_typed (env,cx,st) pv (Type ty) /\ live_memory_result st pv /\
-  read_result cx pv st = (res,st') ==>
-  st' = st /\ no_type_error_result res /\
-  case res of INL v => value_runtime_typed env ty v | INR _ => T
-Proof
-  rpt strip_tac >> imp_res_tac read_result_state >> gvs[] >>
-  Cases_on `res` >> simp[no_type_error_result_def] >>
-  metis_tac[read_live_result_success_type, read_typed_result_error]
-QED
-
-Theorem live_place_read_sound:
-  state_well_typed st /\ runtime_place_typed cx st p tv /\
-  live_memory_result st (PlaceR p) /\ read_place cx p st = (res,st') ==>
-  st' = st /\ no_type_error_result res /\
-  case res of INL v => value_has_type tv v | INR _ => T
-Proof
-  rpt gen_tac >> strip_tac >> imp_res_tac read_place_preserves_state >> gvs[] >>
-  Cases_on `res` >> simp[no_type_error_result_def]
-  >- (drule_all read_live_place_success_type >> simp[]) >>
-  drule_all read_place_typed_error >> simp[]
 QED
 
 Theorem typed_target_place_write_sound:
@@ -2050,6 +2010,7 @@ QED
 Theorem subscript_vtype_result_step_type:
   subscript_vtype bvt e = SOME out /\
   value_runtime_typed env (expr_type e) key /\
+  (case bvt of HashMapT kt _ => well_formed_type env.type_defs kt | Type _ => T) /\
   (case bvt of Type ty => subscript_index_matches ty e key | _ => T) ==>
   target_path_step_type env bvt (ValueSubscript key) out
 Proof
@@ -2060,9 +2021,7 @@ Proof
       Cases_on `expr_type e` >>
       gvs[is_int_type_def, value_runtime_typed_def, evaluate_type_def, AllCaseEqs()] >>
       Cases_on `key` >> gvs[value_has_type_def, target_path_step_type_def]) >>
-  Cases_on `expr_type e` >>
-  gvs[hashmap_key_type_def, value_runtime_typed_def, evaluate_type_def, AllCaseEqs(), LET_THM] >>
-  Cases_on `key` >>
-  gvs[value_has_type_def, target_path_step_type_def, hashmap_key_type_def,
-      value_runtime_typed_def, evaluate_type_def, value_has_type_def]
+  gvs[AllCaseEqs(), target_path_step_type_def, well_formed_type_def, IS_SOME_EXISTS,
+      value_runtime_typed_def] >>
+  metis_tac[cj 1 arg_type_fits_value_has_type]
 QED

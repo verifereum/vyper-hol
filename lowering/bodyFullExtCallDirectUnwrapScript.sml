@@ -9,7 +9,7 @@ Libs pureFrameLib
 
 (* The row consumes the original saved value. A code-free unwrap retains
    its source allocation interval, while a copy owns its new interval. *)
-Theorem extcall_direct_saved_unwrap_pure:
+Theorem extcall_direct_saved_unwrap_pure_lo_frame:
   ty = lowered_value_type ce e /\
   ((?tag op0. saved = StackValue tag op0) \/
    (?p. saved = LocatedValue ty p /\ ~is_word_type ty /\ p.ptr_location = LocMemory) \/
@@ -48,6 +48,9 @@ Theorem extcall_direct_saved_unwrap_pure:
   alloca_history fn t /\ ~t.vs_halted /\ t.vs_current_bb = su.cs_current_bb /\
   t.vs_inst_idx = LENGTH su.cs_current_insts ==>
   ?z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len t.vs_memory) /\
+     (!j. j < lo /\ j IN tn'.t_mem ==> j IN tn.t_mem)) /\
     pure_frame ce fn ee su t z /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG) (t,G,tn) [] (OK z,G',tn') /\
@@ -71,7 +74,7 @@ Theorem extcall_direct_saved_unwrap_pure:
        expr_val_at ce cx ty su sb ee v src z))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all extcall_slot_unwrap_pure >>
+  drule_all extcall_slot_unwrap_pure_lo_frame >>
   disch_then (qspecl_then [`explicit`,`PG`]
     (qx_choosel_then [`z`,`G'`,`tn'`] strip_assume_tac)) >>
   `!x. src = Var x ==> not_fresh_at sb x` by
@@ -91,6 +94,9 @@ Proof
      metis_tac[]) >>
   qexistsl_tac [`z`,`G'`,`tn'`] >> asm_rewrite_tac[]
 QED
+
+Theorem extcall_direct_saved_unwrap_pure =
+  pureFrameLib.drop_frame extcall_direct_saved_unwrap_pure_lo_frame
 
 Theorem extcall_direct_saved_unwrap =
   pureFrameLib.drop_frame extcall_direct_saved_unwrap_pure
