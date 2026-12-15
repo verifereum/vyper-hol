@@ -94,7 +94,7 @@ Proof
        combinTheory.o_DEF] >>
   pure_rewrite_tac[GSYM rich_listTheory.LIST_ELEM_COUNT_DEF] >>
   conj_tac
-  >- (strip_tac >> irule input_vars_from_residual_count >> simp[]) >>
+  >- (strip_tac >> irule input_vars_from_residual_count >> simp[ready_live_vars_at_distinct]) >>
   rpt strip_tac >> irule input_vars_from_selected_count >> simp[] >>
   metis_tac[]
 QED
