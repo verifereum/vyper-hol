@@ -4,8 +4,9 @@ Theory loweringPosts
 Ancestors
   list rich_list finite_map pred_set pair words
   fragExec varsExt loweringSlice localPtrsProps venomMemDefs
-  exprLowering stmtLowering emitHelper emitHelperProps exprLoweringProps compileEnv
+  exprLowering stmtLowering emitHelper emitHelperProps exprLoweringProps compileEnv context
   vyperInterpreter vyperState vyperValueOperation vyperContext vyperValue vyperAST
+  allocLimits vyperSubscriptOverlap
   supportedExprTraverse
   valueEncoding valueEncodingProofs vyperTypeSystem
   venomExecSemantics venomInst venomState vyperLookupStorage vyperStorageBackend vyperStorageFootprint accountsRelProps supportedExprTraverse
@@ -171,13 +172,27 @@ Definition local_path_at_def:
       mem_path_offset tv0 path = SOME (k, tv)
 End
 
-(* A value v of type tv sits at offset k of the local n's region: where
-   local_path_at puts tv, or, for a base value (a bytestring convert
-   reinterprets one in place), where it puts a base type whose bytes cover
-   v's. *)
+(* Normalize the bounds that can change without changing an evaluated layout.
+   Structs retain their fields since widening preserves the struct type. *)
+Definition evaluated_memory_layout_def:
+  evaluated_memory_layout (BaseTV (BytesT (Dynamic n))) =
+    BaseTV (BytesT (Dynamic (32 * word_size n))) /\
+  evaluated_memory_layout (BaseTV (StringT n)) =
+    BaseTV (StringT (32 * word_size n)) /\
+  evaluated_memory_layout (ArrayTV tv bd) =
+    ArrayTV (evaluated_memory_layout tv) bd /\
+  evaluated_memory_layout (TupleTV tvs) =
+    TupleTV (MAP evaluated_memory_layout tvs) /\
+  evaluated_memory_layout tv = tv
+End
+
+(* A path reaches the value's type or a type it can widen in place.
+   A bytestring conversion can also reuse a path that covers its bytes. *)
 Definition local_val_at_def:
   local_val_at cenv cx n k tv v <=>
     local_path_at cenv cx n k tv \/
+    (?src. local_path_at cenv cx n k src /\
+           evaluated_memory_layout src = evaluated_memory_layout tv) \/
     ?bt bt0. tv = BaseTV bt /\ local_path_at cenv cx n k (BaseTV bt0) /\
              val_footprint tv v <= type_memory_size (BaseTV bt0)
 End
@@ -225,6 +240,31 @@ Definition vv_detached_local_def:
       local_region cenv es.scopes s id b sz /\
       eval_operand p.ptr_operand s = SOME w /\ w2n w = b + k /\
       snapshot_in entry.type b sz (path,v) s.vs_memory
+End
+
+(* A value whose widened result reuses a path's local memory pointer. *)
+Definition vv_widened_local_def:
+  vv_widened_local cenv cx e t es v vv s <=>
+    base_from_widened_ifexp cenv e /\
+    ?id entry path k src dst b sz tag p w.
+      vv = LocatedValue tag p /\ p.ptr_location = LocMemory /\
+      lookup_scopes id es.scopes = SOME entry /\
+      (evaluate_subscripts entry.type entry.value path = INL v /\
+       MEM (ReadAcc (LocalRef id)) (accesses_expr e) /\
+       (expr_writes_ok (\_. F) e ==>
+        !pending. ?target attrs tail.
+          MEM target (expr_places e) /\
+          place_access target pending = (NameTarget id,attrs) /\
+          path ++ MAP AttrSubscript pending = MAP AttrSubscript attrs ++ tail) \/
+       ~expr_writes_ok (\_. F) e /\
+       ?err. evaluate_subscripts entry.type entry.value path = INR err /\
+             snapshot_in entry.type b sz (path,v) s.vs_memory) /\
+      mem_path_offset entry.type path = SOME (k,src) /\
+      evaluate_type (get_tenv cx) t = SOME dst /\
+      evaluated_memory_layout src = evaluated_memory_layout dst /\
+      local_region cenv es.scopes s id b sz /\
+      k + type_memory_size src <= sz /\
+      eval_operand p.ptr_operand s = SOME w /\ w2n w = b + k
 End
 
 (* Code run from s0 to s, taking the source from es to es', leaves the

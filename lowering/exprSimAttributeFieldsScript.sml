@@ -314,7 +314,10 @@ Theorem local_val_at_dynarray_apart:
 Proof
   rw[local_val_at_def]
   >- (drule_all local_path_at_dynarray_apart >> drule val_footprint_le >>
-      decide_tac) >>
+      decide_tac)
+  >- (`dynarray_free src` by metis_tac[evaluated_memory_layout_dynarray_free] >>
+      `type_memory_size src = type_memory_size tv` by metis_tac[evaluated_memory_layout_size] >>
+      drule_all local_path_at_dynarray_apart >> drule val_footprint_le >> decide_tac) >>
   `dynarray_free (BaseTV bt0)` by simp[dynarray_free_base] >>
   drule_all local_path_at_dynarray_apart >> decide_tac
 QED

@@ -242,18 +242,15 @@ Theorem base_vv_at_struct[local]:
                               b + sz <= lb \/ lb + lsz <= b)) \/
      (?n b sz. local_region cenv es.scopes s n b sz /\
                b <= w2n w /\ w2n w + val_footprint stv v <= b + sz /\
-               local_path_at cenv cx n (w2n w - b) stv /\
+               local_val_at cenv cx n (w2n w - b) stv v /\
                local_place_at cenv cx n (w2n w - b) stv tv) \/
      val_footprint stv v = 0)
 Proof
   rpt gen_tac >> Cases_on `vv` >>
   simp[vv_at_def, vv_loc_def, vv_location_def, vv_operand_def,
-       expr_val_at_def, is_word_type_def, local_val_at_def] >>
+       expr_val_at_def, is_word_type_def] >>
   rpt strip_tac >> gvs[] >>
   TRY (first_x_assum drule_all >> strip_tac >> gvs[]) >>
-  TRY (qpat_x_assum `evaluate_type _ (StructT _) = SOME (BaseTV _)` mp_tac >>
-       simp[vyperValueTheory.evaluate_type_def, AllCaseEqs(), LET_THM] >>
-       NO_TAC) >>
   gvs[local_place_at_def] >> metis_tac[]
 QED
 
@@ -323,8 +320,11 @@ Proof
       `local_place_at cenv cx n (w2n w - b + struct_field_offset fields fld)
          ftv tv'` by
         (irule local_place_at_step >> metis_tac[]) >>
-      drule_all exprSimPropsTheory.local_path_at_step >>
-      gvs[local_path_at_val_at] >> decide_tac) >>
+      `local_val_at cenv cx n (w2n w - b + struct_field_offset fields fld) ftv fv` by
+        (irule exprSimPropsTheory.local_val_at_step >>
+         goal_assum (drule_at (Pat `mem_step_offset _ _ = _`)) >>
+         goal_assum (drule_at (Pat `local_val_at _ _ _ _ _ _`))) >>
+      gvs[] >> decide_tac) >>
   disj2_tac >> disj2_tac >> decide_tac
 QED
 
