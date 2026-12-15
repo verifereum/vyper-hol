@@ -62,7 +62,8 @@ Theorem concat_prefix_full:
     (!(H:(bool # bytes32 # type_value) list # num list).
       stmt_state_rel H ctx func cenv cx es s ==> stmt_state_rel H ctx func cenv cx es t) /\
     (!D. ghost_inv_at D lo d cenv cx es G tn s ==> ghost_inv_at D lo d cenv cx es G' tn' t) /\
-    ghost_kept_at lo cenv es sa G tn s G' tn'
+    ghost_kept_at lo cenv es sa G tn s G' tn' /\
+    ctor_immutable_kept lo [] cenv cx s tn t tn'
 Proof
   strip_tac >>
   `cs_extends sa s1 /\ cs_extends s1 s2 /\
@@ -388,8 +389,28 @@ Resume concat_prefix_full[kept]:
       alloc_buffer_ghost_kept_at) >>
      qexistsl [`G2`, `ow`, `t2`, `tn2`] >> simp[] >>
      metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
-  irule ghost_kept_at_clean_suffix >> qexistsl [`G3`, `tn3`] >>
-  simp[ptrDisciplineTheory.op_taint_def, pred_setTheory.DIFF_SUBSET]
+  conj_tac
+  >- (irule ghost_kept_at_clean_suffix >> qexistsl [`G3`, `tn3`] >>
+      simp[ptrDisciplineTheory.op_taint_def, pred_setTheory.DIFF_SUBSET]) >>
+  simp[NoAsms, bodyPtrDefsTheory.ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+  conj_tac
+  >- (qpat_assum `!p n. _ ==> mem_bytes_at p n t.vs_memory = _`
+        (qspecl_then [`off`,`type_memory_size itv`] mp_tac) >>
+      `off + type_memory_size itv <= w2n ow` by decide_tac >> simp[]) >>
+  rpt strip_tac >>
+  `i < s.vs_alloca_next /\ i < t1.vs_alloca_next` by decide_tac >>
+  qpat_assum `tn'.t_mem = _` (fn th => fs[th]) >>
+  `~(t1.vs_alloca_next <= i) /\ ~(s.vs_alloca_next <= i)` by decide_tac >>
+  pop_assum strip_assume_tac >>
+  `i IN tn2.t_mem` by
+    (qpat_assum `!i. i IN tn3.t_mem <=> _` (qspec_then `i` mp_tac) >> simp[]) >>
+  `i IN tn1.t_mem` by
+    (qpat_assum `tn2.t_mem = tn1.t_mem` (fn same =>
+       qpat_assum `i IN tn2.t_mem` (ACCEPT_TAC o REWRITE_RULE [same]))) >>
+  qpat_assum `!i. i IN tn1.t_mem <=> _` (qspec_then `i` (fn membership =>
+    qpat_assum `~(s.vs_alloca_next <= i)` (fn below =>
+      qpat_assum `i IN tn1.t_mem`
+        (ACCEPT_TAC o EQ_MP (SIMP_RULE bool_ss [below] membership)))))
 QED
 
 Finalise concat_prefix_full

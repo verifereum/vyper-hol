@@ -12,9 +12,8 @@ bytecode/README.md). Programs Python Vyper rejects are
 discarded; programs the HOL frontend, check_contract or the compiler rejects
 are coverage gaps, counted separately from divergences, and so are
 mismatches on programs outside supported_program ("outside"). check_contract runs
-through `holbuild run` on bytecode/native/check_programs.sml,
-after the driver brings vyperCheckContractFrontendLib up to date with
-`holbuild build`. Every program that is not a PASS is kept in the output
+through the staged script runner on bytecode/native/check_programs.sml.
+Every program that is not a PASS is kept in the output
 directory with its JSON, oracle, native bytes and verdict. The exit status
 is non-zero if any program is a divergence or a runner error.
 
@@ -38,12 +37,12 @@ import sys
 import tempfile
 
 from bytecode_program import generated_source
+from contract_checker import check_programs
 from pinned_vyper import PinnedVyper
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "bytecode/native/bytecode_parity_json.exe"
 SANITIZER = ROOT / "tests/sanitize_check_contract_json.py"
-CHECKER = ROOT / "bytecode/native/check_programs.sml"
 ORACLE_FLAGS = ["--experimental-codegen", "--evm-version", "prague", "-O", "none",
                 "--disable-bytecode-metadata", "-f", "bytecode,bytecode_runtime"]
 # The hash seeds tried before a mismatch counts as a divergence.
@@ -69,14 +68,9 @@ def run_native(work: Path):
 def checker_rejects(paths):
     """{stem: reason} for the JSON files check_contract rejects, in runtime or
     deploy mode."""
-    listing = paths[0].parent / f"check-{paths[0].stem}.txt"
-    listing.write_text("".join(f"{p}\n" for p in paths))
-    result = subprocess.run(["holbuild", "run", str(CHECKER)], cwd=ROOT, capture_output=True,
-                            stdin=subprocess.DEVNULL, text=True,
-                            env={**os.environ, "CHECK_LIST": str(listing)})
-    listing.unlink()
+    result = check_programs(ROOT, paths)
     lines = [l.split(" ", 1) for l in result.stdout.splitlines() if l.startswith("CHECK")]
-    if len(lines) != len(paths):
+    if result.returncode or len(lines) != len(paths):
         raise SystemExit(f"checker gave {len(lines)} results for {len(paths)} programs:\n"
                          + result.stderr[-2000:])
     return {Path(rest.split(": ", 1)[0]).stem: rest.partition(": ")[2]
@@ -221,10 +215,6 @@ def main():
         compiler = PinnedVyper.from_current_python(ROOT)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
-    # holbuild run loads the checker's theories as built; stale ones fail to load.
-    subprocess.run(["holbuild", "build", "--skip-checkpoints", "--skip-proof-steps",
-                    "vyperCheckContractFrontendLib"], cwd=ROOT, check=True,
-                   stdin=subprocess.DEVNULL)
     args.out.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="work-", dir=args.out))  # private to this run
     sources = []
@@ -242,7 +232,6 @@ def main():
             vyper_errors[error[0][:100]] += 1
             source.unlink()
     exported = sorted(work.glob("*.hex"))
-    # One checker process: concurrent `holbuild run`s contend for the project lock.
     unchecked = checker_rejects([p.with_suffix(".json") for p in exported]) if exported else {}
     lines, status = run_native(work)
     with ThreadPoolExecutor(args.jobs) as pool:

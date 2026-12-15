@@ -13,6 +13,7 @@ Ancestors
   fragExec rich_list compileEnv loweringStateRelDefs ptrDiscipline bodyFullShadowBodyInv
   bodyInvSplit bodyInvCodeProps fragGasOriginPtr vyperStorageFootprint vyperState
   exprSimHypsDefs valueEncodingProps valueEncodingDefs freshWrites stmtSimDefs bodySim list
+  immutableRegionTypingProps vyperSubscriptOverlap
 
 Theorem immutable_word_base_operand[local]:
   stmt_state_rel (H : (bool # bytes32 # type_value) list # num list) ctx func cenv cx es s /\
@@ -77,7 +78,8 @@ Theorem immutable_word_writeback_mods:
        alloca_frame c0 es0 sa0 s0 cenv ee q /\
        (!aid a n i. FLOOKUP s0.vs_allocas aid = SOME (a,n) /\ aid < sa0.cs_next_id /\
         (!name b cap. local_region c0 es0.scopes s0 name b cap ==> a+n <= b \/ b+cap <= a) /\
-        a <= i /\ i < a+n /\ i IN tf.t_mem ==> i IN tn0.t_mem)) R
+        a <= i /\ i < a+n /\ i IN tf.t_mem ==> i IN tn0.t_mem) /\
+       ctor_immutable_kept lo [WriteAcc (StateRef (owner,id))] cenv cx s tn q tf) R
 Proof
   strip_tac >>
   drule_all_then strip_assume_tac immutable_path_write_source >>
@@ -435,9 +437,29 @@ Resume immutable_word_writeback_mods[caller]:
      strip_tac >> first_assum ACCEPT_TAC) >>
   `q.vs_inst_idx = LENGTH sb.cs_current_insts` by simp[Abbr `q`] >>
   simp[stmt_lands_def,stmtSimPropsTheory.cenv_top_ext_refl] >>
-  rpt gen_tac >> strip_tac >>
-  qpat_assum `!aid a n i. FLOOKUP s0.vs_allocas aid = SOME (a,n) /\ _ ==> i IN tn0.t_mem`
-    (drule_all_then ACCEPT_TAC)
+  conj_tac >-
+    (rpt gen_tac >> strip_tac >>
+     qpat_assum `!aid a n i. FLOOKUP s0.vs_allocas aid = SOME (a,n) /\ _ ==> i IN tn0.t_mem`
+       (drule_all_then ACCEPT_TAC)) >>
+  qpat_assum `contract_inv mods exps ctx cenv cx`
+    (strip_assume_tac o REWRITE_RULE [immutable_section_layout_mods_def] o
+     MATCH_MP contract_inv_immutable_section_layout) >>
+  simp_tac bool_ss [ctor_immutable_kept_def, listTheory.MEM, var_access_11, var_ref_11] >>
+  qx_genl_tac [`src`,`name`,`start`,`root_ty`,`root_rt`] >> strip_tac >>
+  qpat_assum `!src id off. FLOOKUP cenv.ce_module_vars (src,id) = _ <=> _`
+    (drule_then (qx_choose_then `width` assume_tac) o iffLR o SPEC_ALL) >>
+  qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
+    qpat_assum `expr_sim_inv_mods mods cenv cx env es` (fn sim =>
+      qpat_assum `immutable_region_mods mods src name start width` (fn region =>
+        strip_assume_tac (MATCH_MP immutable_region_mods_type (LIST_CONJ [inv,sim,region]))))) >>
+  gvs[] >>
+  `regions_disjoint start (type_memory_size root_rt) off (type_memory_size itv)` by
+    (qpat_assum `!a b c d e f g h. _ ==> regions_disjoint c d g h`
+       (qspecl_then [`src`,`name`,`start`,`type_memory_size root_rt`,
+          `owner`,`id`,`off`,`type_memory_size itv`] MATCH_MP_TAC) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  irule mstore_mem_bytes_at_disjoint >>
+  fs[regions_disjoint_def] >> decide_tac
 QED
 
 Finalise immutable_word_writeback_mods

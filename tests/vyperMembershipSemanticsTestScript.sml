@@ -10,8 +10,7 @@ Theorem read_local_value[local]:
 Proof
   simp[lookup_scopes_val_SOME] >> strip_tac >>
   simp[read_result_def, read_place_def, get_scopes_def, bind_def,
-       lift_option_type_def, lift_option_def, return_def, lift_sum_def,
-       read_memory_path_def, evaluate_subscripts_def]
+       lift_option_type_def, lift_option_def, return_def, lift_sum_def, evaluate_subscripts_def]
 QED
 
 Theorem lookup_local_exists[local]:

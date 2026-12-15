@@ -45,19 +45,6 @@ Proof
      goal_assum (drule_at (Pat `eval_expr _ _ _ = _`)) >>
      metis_tac[expr_body_pre_mods_inv, expr_body_pre_mods_call_evaluation_safe,
                expr_body_pre_mods_well_typed]) >>
-  `~popped_at_elem btv k ee` by
-    (`env.type_defs = get_tenv cx` by
-       metis_tac[expr_sim_inv_mods_env, env_consistent_type_defs_get_tenv] >>
-     `popped_keys_indexed ee.scopes` by fs[expr_sim_inv_mods_def] >>
-     Cases_on `btv` >> gvs[popped_at_elem_def] >>
-     rename1 `PlaceR place` >> Cases_on `place` >> gvs[popped_at_elem_def] >>
-     gvs[eval_result_typed_def, runtime_place_typed_memory] >> rpt strip_tac >> gvs[] >>
-     rename1 `subscripts_type entry.type path = SOME (TupleTV tvs)` >>
-     drule_all lookup_scopes_popped_keys_indexed >>
-     disch_then (qspec_then `path ++ [ValueSubscript (IntV (&k))]` mp_tac o
-                 REWRITE_RULE [EVERY_MEM, MEM_MAP]) >>
-     impl_tac >- (qexists `(path ++ [ValueSubscript (IntV (&k))],v')` >> simp[]) >>
-     strip_tac >> gvs[APPEND_11_LENGTH]) >>
   Cases_on `select_result cx (TupleT tys) btv (ValueSubscript (IntV (&k))) ee` >>
   rename1 `select_result _ _ _ _ _ = (res,ef)` >>
   `eval_expr cx (Subscript (EL k tys) obj (Literal ity (IntL (&k))))

@@ -62,7 +62,7 @@ Proof
   simp[Once eval_base_place_eqs, Once evaluate_def, bind_def, ignore_bind_def, get_scopes_def,
        type_check_def, assert_def, return_def, get_place_def] >>
   simp[read_place_def, place_type_value_def, bind_def, get_scopes_def,
-       lift_option_type_def, return_def, read_memory_path_def,
+       lift_option_type_def, return_def,
        evaluate_subscripts_def, subscripts_type_def, lift_sum_def]
 QED
 
@@ -1145,13 +1145,13 @@ Proof
   `!H. stmt_state_rel H ctx func cenv cx es s ==>
        stmt_state_rel H ctx func cenv cx
          (es with scopes :=
-            pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+            pre ++ (env |+ (id, entry with value := v)) :: rest)
          (mstore (w2n w) (typed_val_to_w256 etv v) s)` by
     (rpt strip_tac >> irule stmt_state_rel_write_local_store >> simp[] >>
      metis_tac[]) >>
   `stmt_state_rel H0 ctx func cenv cx
      (es with scopes :=
-        pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+        pre ++ (env |+ (id, entry with value := v)) :: rest)
      (mstore (w2n w) (typed_val_to_w256 etv v) s)` by metis_tac[] >>
   drule_all emit_mstore_marked_path >> strip_tac >>
   `sf.cs_current_bb = st.cs_current_bb /\
@@ -1172,7 +1172,7 @@ Proof
     (simp[local_region_def] >> metis_tac[]) >>
   `alloca_frame cenv es0 sa s0 cenv
      (es with scopes := pre ++
-       (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+       (env |+ (id, entry with value := v)) :: rest)
      (mstore (w2n w) (typed_val_to_w256 etv v) s with
        vs_inst_idx := SUC s.vs_inst_idx)` by
     (irule alloca_frame_local_store >>
@@ -1195,12 +1195,12 @@ Proof
   rpt strip_tac >>
   `stmt_state_rel H ctx func cenv cx
      (es with scopes :=
-        pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+        pre ++ (env |+ (id, entry with value := v)) :: rest)
      (mstore (w2n w) (typed_val_to_w256 etv v) s)` by
     (irule stmt_state_rel_write_local_store >> simp[] >> metis_tac[]) >>
   `storage_well_formed_on cx
      (es with scopes :=
-        pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+        pre ++ (env |+ (id, entry with value := v)) :: rest)
      (FST H)` by
     (qmatch_goalsub_abbrev_tac `storage_well_formed_on cx es1 _` >>
      `storage_well_formed_on cx es1 (FST H) <=>

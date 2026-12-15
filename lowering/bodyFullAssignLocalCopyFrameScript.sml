@@ -70,7 +70,9 @@ Theorem body_assign_local_memory_rhs_frontier:
        (~is_word_type (post_value_type cenv e) ==>
           !rt w. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rt /\
                  eval_operand op u = SOME w ==>
-                 type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= u.vs_alloca_next))
+                 type_memory_size rt = 0 \/ w2n w + type_memory_size rt <= u.vs_alloca_next) /\
+       bodyPtrDefs$ctor_immutable_kept lo
+         (vyperSubscriptOverlap$expr_accesses cenv.ce_modules e) cenv cx s0 tn0 u tn)
     (\H res ee gt r.
        expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
@@ -159,13 +161,20 @@ Resume body_assign_local_memory_rhs_frontier[read]:
   mp_tac (Q.INST [`sb` |-> `sV`, `sc` |-> `sB`, `G` |-> `G1`,
     `tn` |-> `tn1`, `Gi` |-> `G0`, `ti` |-> `tn0`, `sm` |-> `sV`,
     `ty` |-> `expr_type e`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
-    (SPEC_ALL unwrap_value_origin_ptr)) >>
-  (impl_tac >- simp[]) >>
+    (SPEC_ALL unwrap_value_origin_ptr_lo_frame)) >>
+  impl_tac >-
+   (simp[] >>
+    qpat_assum `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> ?val. _` mp_tac >>
+    POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
   suspend "unwrap"
 QED
 
 Resume body_assign_local_memory_rhs_frontier[unwrap]:
-  strip_tac >> irule gas_outcome_full_mods_pure >> simp[] >>
+  strip_tac >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 z tn'` by
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_extend_frame >>
+     qexistsl_tac [`s`,`tn1`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl_tac [`G'`,`ee`,`INL v`,`z`,`tn'`] >>
   conj_tac >- metis_tac[exprSimMemorySourceTheory.read_result_gas_obs] >>
   rpt strip_tac >> first_x_assum drule >> simp[] >> strip_tac >>

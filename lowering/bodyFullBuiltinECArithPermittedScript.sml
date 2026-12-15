@@ -238,7 +238,8 @@ Theorem ec_arith_permitted_tail_full:
         ptr_buf_ok cenv (Builtin a bt [e1;e2]) op G t) /\
       (!ty' p. vv = LocatedValue ty' p /\ p.ptr_location = LocMemory ==>
         ptr_buf_ok cenv (Builtin a bt [e1;e2]) p.ptr_operand G t) /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo [] cenv cx u tnu t tn)
     (\H rr ee gt r. expr_exit rr r /\ halt_exit H cx ee rr r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
@@ -624,6 +625,22 @@ Resume ec_arith_permitted_tail_full[success_owned]:
        simp[NoAsms, annotation, evaluate_type_def, type_slot_size_def,
          wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``])) >>
   `w2n wo + 64 <= ec_tail_end.vs_alloca_next` by simp[] >>
+  `lo <= w2n wo` by
+    (qpat_assum `allocas_from lo u` (mp_tac o REWRITE_RULE [ptrDisciplineTheory.allocas_from_def]) >>
+     disch_then irule >> goal_assum (drule_at Any)) >>
+  `tnout.t_mem SUBSET tnu.t_mem` by
+    (mp_tac (Q.INST [`s` |-> `u`, `u` |-> `sg`, `v` |-> `sc`,
+       `G` |-> `Gu`, `tn` |-> `tnu`, `G2` |-> `Gout`, `tn2` |-> `tnout`, `rn` |-> `64w`]
+       bodyPtrPrecompileBuiltinsSuffixFrameTheory.suffix_same_endpoint_effects) >>
+     simp[pred_setTheory.DIFF_SUBSET]) >>
+  `ctor_immutable_kept lo [] cenv cx u tnu ec_tail_end tnout` by
+    (simp[NoAsms,bodyPtrDefsTheory.ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+     conj_tac
+     >- (qpat_assum `ec_tail_end.vs_memory = _` (rewrite_tac o single) >>
+         irule valueCopyTheory.mem_bytes_at_write_disjoint >> decide_tac) >>
+     rpt strip_tac >>
+     qpat_assum `tnout.t_mem SUBSET tnu.t_mem`
+       (irule o REWRITE_RULE [pred_setTheory.SUBSET_DEF]) >> first_assum ACCEPT_TAC) >>
   `vv_store_bound cx a a ee (Value (mk_ec_result (rx,ry))) vv ec_tail_end` by
     (qpat_assum `vv = StackValue a _` (pure_rewrite_tac o single) >>
      qpat_assum `a = ArrayT _ _` (fn annotation =>

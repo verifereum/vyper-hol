@@ -160,7 +160,12 @@ Resume target_tuple_tail_full[outcome]:
   rpt strip_tac >>
   `mid with gas_obs := [] = mid` by simp[evaluation_state_component_equality] >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
-    (drule_then strip_assume_tac) >> fs[value_type_place_def]
+    (drule_then strip_assume_tac) >> fs[value_type_place_def] >>
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==>
+      target_post _ _ _ _ _ _ _ _ _ _ _ _ _ t1 /\ _`
+    (drule_then (assume_tac o List.last o CONJUNCTS)) >>
+  irule ctor_immutable_kept_extend_frame >>
+  qexistsl [`t2`,`tn2`] >> simp[]
 QED
 
 Finalise target_tuple_tail_full[local]

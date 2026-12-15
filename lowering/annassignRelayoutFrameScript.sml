@@ -21,7 +21,7 @@ Theorem stmt_state_rel_declare_copy_effect:
     val_in_memory tyv v (w2n w) t.vs_memory ==>
     stmt_state_rel H ctx func cenv cx
       (es with scopes :=
-        (sc |+ (id, <|assignable := a; type := tyv; value := v; popped := []|>)) :: rest) t
+        (sc |+ (id, <|assignable := a; type := tyv; value := v|>)) :: rest) t
 Proof
   rpt gen_tac >> strip_tac >>
   drule typed_copy_effect_record >>

@@ -151,18 +151,18 @@ Theorem annassign_store_continuation:
     FLOOKUP s0.vs_allocas inst.inst_id = SOME (w2n w, sz) /\ 32 <= sz /\
     ~block_is_terminated sf /\
     cenv_top_ext old cenv
-      ((sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest) /\
+      ((sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest) /\
     (!tail. new_variable id tyv v (es1 with gas_obs := tail) =
       (INL (), (es1 with scopes :=
-        (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest)
+        (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest)
         with gas_obs := tail)) ==>
     gas_marked_exec F (ctx,func) (new_variable id tyv v) (es1,s)
       [] (INL ()) (es1 with scopes :=
-        (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest)
+        (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest)
       (OK (mstore (w2n w) (typed_val_to_w256 etv v) s with vs_inst_idx := SUC s.vs_inst_idx)) /\
     stmt_post H ctx func cx lctx old cenv sa0 sf es s0 (INL ())
       (es1 with scopes :=
-        (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest)
+        (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest)
       (mstore (w2n w) (typed_val_to_w256 etv v) s with vs_inst_idx := SUC s.vs_inst_idx)
 Proof
   rpt gen_tac >> strip_tac >>
@@ -180,11 +180,11 @@ Proof
     (qpat_x_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[expr_post_def] >> metis_tac[]) >>
   `alloca_frame old es sa0 s0 cenv (es1 with scopes :=
-      (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest) t` by
+      (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest) t` by
     (mp_tac (Q.INST [`c` |-> `cenv`, `aid0` |-> `inst.inst_id`, `z` |-> `sz`,
-       `entry` |-> `<|assignable := T; type := tyv; value := v; popped := []|>`,
+       `entry` |-> `<|assignable := T; type := tyv; value := v|>`,
        `sa1` |-> `sa`, `ee` |-> `es1 with scopes :=
-         (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest`]
+         (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest`]
        alloca_frame_declare_local_store) >>
      disch_then irule >> simp[] >>
      mp_tac (Q.SPECL [`s`, `inst.inst_id`, `w`, `sz`] mstore_alloca_others) >>
@@ -192,7 +192,7 @@ Proof
      first_x_assum irule >> qexists_tac `aid` >> simp[]) >>
   `storage_well_formed_on cx es1 (FST H)` by fs[expr_post_def] >>
   `storage_well_formed_on cx (es1 with scopes :=
-      (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest)
+      (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest)
      (FST H)` by
     fs[vyperStorageFootprintTheory.storage_well_formed_on_def,
        vyperStorageBackendTheory.get_storage_scopes] >>
@@ -352,7 +352,7 @@ Proof
   `not_local_ptr c (ee with gas_obs := []).scopes p` by
     (irule local_ptrs_reserved_not_live >> simp[] >> metis_tac[]) >>
   `cenv_top_ext old c
-    ((sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest)` by
+    ((sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest)` by
     (irule cenv_top_ext_declare_local >> simp[] >>
      qexistsl_tac [`id`, `sa0`, `st`, `typ`] >>
      gvs[lookup_scopes_def, AllCaseEqs()]) >>
@@ -364,12 +364,12 @@ Proof
      gas_marked_exec F (ctx,func) (new_variable id tyv v) (ee with gas_obs := [],s)
        [] (INL ())
        ((ee with gas_obs := []) with scopes :=
-          (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest)
+          (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest)
        (OK (mstore (w2n w) (typed_val_to_w256 etv v) s with
               vs_inst_idx := SUC s.vs_inst_idx)) /\
      stmt_post H ctx func cx lctx old c sa0 sf es salloc (INL ())
        ((ee with gas_obs := []) with scopes :=
-          (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest)
+          (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest)
        (mstore (w2n w) (typed_val_to_w256 etv v) s with
           vs_inst_idx := SUC s.vs_inst_idx)` by
     (qx_gen_tac `HH` >> strip_tac >>
@@ -388,7 +388,7 @@ Proof
      drule annassign_store_continuation >> disch_then irule >>
      gvs[] >> qexists_tac `inst` >> simp[] >> metis_tac[]) >>
   qexistsl_tac [`(ee with gas_obs := []) with scopes :=
-      (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest`,
+      (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest`,
     `mstore (w2n w) (typed_val_to_w256 etv v) s with
        vs_inst_idx := SUC s.vs_inst_idx`] >>
   conj_tac >- metis_tac[] >>

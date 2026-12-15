@@ -8,34 +8,16 @@ Ancestors
   vyperInterpreter vyperState vyperTypeSystem vyperTypeValues vyperAST
   vyperValue vyperValueOperation vyperTyping vyperStorageFootprint alist
 
-(* Typing recovers the live path at entry. The no-write iterator premise
-   preserves its scope entry, so the reached read takes the live branch. *)
 Theorem nonslot_iterator_live_read[local]:
-  expr_body_pre_mods mods c cx env e es /\
-  well_typed_iterator env typ (Array e) /\
-  eval_expr cx e (es with gas_obs := obs) = (INL (PlaceR (MemoryPlace name path)),em) /\
   read_result cx (PlaceR (MemoryPlace name path)) em = (INL v,em) ==>
   ?ent. lookup_scopes name em.scopes = SOME ent /\
         evaluate_subscripts ent.type ent.value path = INL v
 Proof
-  strip_tac >>
-  `runtime_consistent env cx es /\ functions_well_typed cx /\
-   popped_keys_indexed es.scopes /\ well_typed_expr env e /\
-   call_evaluation_safe cx (int_calls_expr e)` by
-    fs[expr_body_pre_mods_def, expr_sim_inv_mods_def, runtime_consistent_def] >>
-  drule_all marked_eval_initial_memory_path >> strip_tac >>
-  `expr_writes_ok (\w. FST (place_access w []) <> NameTarget name) e` by
-    (qpat_assum `well_typed_expr env e` (mp_then Any mp_tac (cj 1 writes_ok_typed_mono)) >>
-     disch_then (qspecl_then [`\_. F`, `\w. FST (place_access w []) <> NameTarget name`] mp_tac) >>
-     fs[well_typed_iterator_def]) >>
-  `lookup_scopes name em.scopes = lookup_scopes name es.scopes` by
-    (irule scope_projection_lookup >>
-     qspecl_then [`cx`,`e`] mp_tac (cj 5 (Q.SPEC `name` eval_name_projection_mutual)) >>
-     impl_tac >- first_assum ACCEPT_TAC >>
-     disch_then drule >> simp[]) >>
-  qpat_x_assum `read_result _ _ _ = _` mp_tac >>
-  simp[read_result_def, read_place_def, read_memory_path_def, get_scopes_def,
-       bind_def, lift_option_type_def, lift_sum_def, return_def]
+  Cases_on `lookup_scopes name em.scopes` >>
+  simp[read_result_def, read_place_def, get_scopes_def, bind_def,
+       lift_option_type_def, lift_sum_def, return_def, raise_def] >>
+  rename1 `lookup_scopes name em.scopes = SOME ent` >>
+  Cases_on `evaluate_subscripts ent.type ent.value path` >> simp[return_def, raise_def]
 QED
 
 Theorem nonslot_reached_array_read:
@@ -98,9 +80,15 @@ Proof
       ?name path. rv = PlaceR (MemoryPlace name path))` (map_every assume_tac o CONJUNCTS)
   >- (qpat_assum `vv_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
         (strip_assume_tac o REWRITE_RULE [vv_post_def]) >>
+      Cases_on `loc = LocCode`
+      >- (qpat_assum `(?src id. rv = _) \/ _` mp_tac >>
+          rpt strip_tac >> gvs[]) >>
       irule for_array_iterator_location >>
       conj_tac >- first_assum ACCEPT_TAC >>
-      goal_assum (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >> simp[]) >>
+      goal_assum (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >> simp[] >>
+      rpt strip_tac >>
+      qpat_assum `!v. rv = Value v /\ _ ==> _` (qspec_then `v` mp_tac) >>
+      fs[vv_location_def] >> rpt strip_tac >> gvs[vv_location_def]) >>
   drule_then assume_tac read_result_gas_obs >>
   qpat_x_assum `loc = _` (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
   `env.type_defs = get_tenv cx` by

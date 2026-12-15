@@ -20,7 +20,7 @@ Theorem assign_local_word_store_path:
     store_lays_out etv entry.type v ==>
     ?t. stmt_state_rel H ctx func cenv cx
           (es with scopes :=
-            pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t /\
+            pre ++ (env |+ (id, entry with value := v)) :: rest) t /\
         ~t.vs_halted /\ t.vs_current_bb = st'.cs_current_bb /\
         t.vs_inst_idx = LENGTH st'.cs_current_insts /\
         (!x. lookup_var x t = lookup_var x s) /\
@@ -142,13 +142,13 @@ Proof
      irule valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint >>
      decide_tac) >>
   `alloca_frame cenv es sa s0 cenv (ee with scopes :=
-     pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t` by
+     pre ++ (env |+ (id, entry with value := v)) :: rest) t` by
     (qspecl_then [`H`, `ctx`, `func`, `cx`] mp_tac
        (Q.GENL [`H`, `ctx`, `func`, `cx`]
          (Q.INST [`c` |-> `cenv`, `es1` |-> `ee with gas_obs := []`,
            `b` |-> `w2n (w:bytes32)`, `z` |-> `sz`, `n0` |-> `32`,
            `ee` |-> `ee with scopes :=
-              pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest`]
+              pre ++ (env |+ (id, entry with value := v)) :: rest`]
            alloca_frame_local_store)) >>
      impl_tac >- (simp[pred_setTheory.ABSORPTION_RWT] >> rpt conj_tac
        >- (qpat_assum `ee.scopes = _` (fn th =>
@@ -160,7 +160,7 @@ Proof
        >> first_assum ACCEPT_TAC) >>
      simp[]) >>
   qexistsl [`ee with scopes :=
-    pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest`, `t`] >>
+    pre ++ (env |+ (id, entry with value := v)) :: rest`, `t`] >>
   conj_tac >- simp[gas_marked_exec_def] >>
   qx_gen_tac `H'` >> simp[] >> strip_tac >>
   `valid_horizon cx st0 H' es.storage_trace` by metis_tac[] >>
@@ -181,9 +181,9 @@ Proof
      pop_assum (fn th => simp_tac (srw_ss())
        [vyperStorageFootprintTheory.storage_well_formed_on_def, th])) >>
   `stmt_state_rel H' ctx func cenv cx (ee with scopes :=
-     pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t` by
+     pre ++ (env |+ (id, entry with value := v)) :: rest) t` by
     (`stmt_state_rel H' ctx func cenv cx (ee with scopes :=
-        pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+        pre ++ (env |+ (id, entry with value := v)) :: rest)
         (mstore (w2n w) (typed_val_to_w256 etv v) s)` by
        (irule stmt_state_rel_write_local_store >> simp[] >> metis_tac[]) >>
      `t = mstore (w2n w) (typed_val_to_w256 etv v) s with
@@ -192,7 +192,7 @@ Proof
         first_assum ACCEPT_TAC) >>
      simp[stmt_state_rel_inst_idx]) >>
   `storage_well_formed_on cx (ee with scopes :=
-     pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+     pre ++ (env |+ (id, entry with value := v)) :: rest)
      (FST H')` by
     fs[vyperStorageFootprintTheory.storage_well_formed_on_def,
        vyperStorageBackendTheory.get_storage_scopes] >>

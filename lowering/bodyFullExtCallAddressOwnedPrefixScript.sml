@@ -92,6 +92,8 @@ Theorem extcall_request_guarded_operand_prefix_address_owned_bundled:
     (!aid b. FLOOKUP t.vs_allocas aid = SOME b ==> FLOOKUP u.vs_allocas aid = SOME b) /\
     (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x u = SOME w) /\
     (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP u.vs_allocas aid = SOME b) /\
+    ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) (addr::xs)))
+      cenv cx s0 tn0 u tn2 /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       stmt_state_rel H ctx func cenv cx ee u /\
       storage_well_formed_on cx ee (FST H) /\
@@ -161,7 +163,7 @@ Proof
     (drule (REWRITE_RULE [GSYM AND_IMP_INTRO] body_inv_no_phi_mods) >>
      disch_then (qspec_then `func` mp_tac) >> simp[]) >>
   operand_bind_tac >>
-  irule_at Any extcall_request_head_halt_outcome >>
+  irule_at Any extcall_request_head_halt_outcome_kept >>
   qexistsl [`tops`,`shadow_sm`,`shadow_sa`,`shadow_func`,`sm`,`sa`,
             `cenv.ce_modules`,`exps`,`env`,`d`,`ao`] >>
   asm_rewrite_tac[] >> simp[] >>
@@ -214,7 +216,7 @@ Resume extcall_request_guarded_operand_prefix_address_owned_bundled[address_cut]
      qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
        (qspec_then `H` (drule_then strip_assume_tac)) >> gvs[expr_post_def]) >>
   operand_bind_tac >>
-  irule_at Any extcall_request_positional_packing_outcome >>
+  irule_at Any extcall_request_positional_packing_outcome_kept >>
   qexistsl [`tops`,`svs`,`shadow_sb`,`shadow_sm`,`shadow_func`,`sb`,`sm`,
             `cenv.ce_modules`,`kws`,`exps`,`env`,`d`] >>
   asm_rewrite_tac[] >> simp[] >>
@@ -256,8 +258,13 @@ Resume extcall_request_guarded_operand_prefix_address_owned_bundled[positional_c
    (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP u.vs_allocas aid = SOME b)` by
     (conj_tac >> rpt strip_tac >> metis_tac[freshWritesTheory.not_fresh_at_mono]) >>
   `s0.vs_alloca_next <= u.vs_alloca_next` by decide_tac >>
+  `ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) (addr::xs)))
+      cenv cx s0 tn0 u tn2` by
+    (simp[] >> irule bodyPtrDefsTheory.ctor_immutable_kept_append >>
+     qexistsl_tac [`t`,`tn1`] >> simp[]) >>
   qpat_assum `!obs1 obs2. _` irule >>
   rpt (goal_assum (drule_at Any)) >> simp[] >>
+  reverse conj_tac >- gvs[] >>
   qexistsl [`G1`,`mid`,`gas_explicit marks1 s0.vs_gas_readings`,
             `gas_explicit marks2 t.vs_gas_readings`,`t`,`tn1`] >>
   simp[] >> gen_tac >> strip_tac >>
@@ -340,6 +347,8 @@ Theorem extcall_request_guarded_operand_prefix_address_owned:
     (!aid b. FLOOKUP t.vs_allocas aid = SOME b ==> FLOOKUP u.vs_allocas aid = SOME b) /\
     (!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x u = SOME w) /\
     (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP u.vs_allocas aid = SOME b) /\
+    ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) (addr::xs)))
+      cenv cx s0 tn0 u tn2 /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       stmt_state_rel H ctx func cenv cx ee u /\
       storage_well_formed_on cx ee (FST H) /\

@@ -5,7 +5,7 @@ Ancestors
   vyperStorageBackend vyperTypeInvariants words[qualified]
   exprSimHypsDefs exprSimPopNestedLocalSource vyperPlaceResultTyping
   vyperTargetPlaceWrite vyperPlaceWriteSoundness vyperPlaceTyping
-  stmtPoppedKeys vyperPlaceFrames vyperTypeStoragePreservation
+  vyperPlaceFrames vyperTypeStoragePreservation
   vyperStoragePlaceRegion vyperValue vyperInterpreter vyperState
   finite_map list arithmetic tuplePlaceSource vyperTypeExprSoundness
 
@@ -62,7 +62,7 @@ Proof
   Cases_on `p`
   >- (Cases_on `cx.txn.is_static` >>
       gvs[write_place_def, write_storage_slot_eq, AllCaseEqs(), no_type_error_result_def])
-  >- metis_tac[tuple_place_memory_write_result] >>
+  >- metis_tac[tuple_place_memory_write_from_target] >>
   drule tuple_place_target_base_inversion >> strip_tac >>
   drule bodyAugPlaceTargetTheory.aug_place_base_immutable_origin >> simp[]
 QED

@@ -72,6 +72,41 @@ Proof
   simp[] >> drule_all attribute_nonmemory_endpoint_ptr >> simp[]
 QED
 
+Theorem attribute_code_selection_guard:
+  vv_post H ctx func cenv cx obj es sa sn s0 ee btv bvv t /\
+  post_value_type cenv obj = StructT sid /\ vv_loc bvv = LocCode /\
+  eval_operand (vv_operand bvv) t = SOME w /\
+  ~immutable_holds (cenv with ce_is_ctor := F) cx (StructT sid) btv w ee t /\
+  evaluate_type (get_tenv cx) (StructT sid) = SOME (StructTV fs) /\
+  fields_layout (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid)) fs /\
+  ALOOKUP fs fld = SOME ftv /\
+  read_result cx btv ee = (INL (StructV vals),ee) /\ ALOOKUP vals fld = SOME fv /\
+  select_result cx (StructT sid) btv (AttrSubscript fld) ee = (INL tv',ee) ==>
+  tv' = Value fv /\ w2n w + attr_offset cenv (StructT sid) LocCode fld < dimword (:256)
+Proof
+  strip_tac >>
+  `immutable_holds cenv cx (StructT sid) btv w ee t` by
+    (Cases_on `bvv` >>
+     gvs[vv_post_def, vv_holds_def, vv_loc_def, vv_location_def, vv_operand_def]) >>
+  `btv = Value (StructV vals)` by
+    (qpat_x_assum `immutable_holds cenv _ _ _ _ _ _`
+       (qx_choosel_then [`src`, `name`, `off`, `itv`, `iv`, `k`, `tvt`, `v`]
+          (map_every assume_tac o CONJUNCTS) o REWRITE_RULE [immutable_holds_def]) >>
+     qpat_x_assum `sub_layout _ _ _ _ _ \/ _` strip_assume_tac
+     >- (qpat_assum `~immutable_holds _ _ _ _ _ _ _`
+           (fn th => SUBGOAL_THEN (dest_neg (concl th))
+             (fn held => CONTR_TAC (MP (NOT_ELIM th) held))) >>
+         PURE_REWRITE_TAC [immutable_holds_def] >>
+         qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `k`, `tvt`, `v`] >> simp[]) >>
+     gvs[vyperStateTheory.read_result_def, vyperStateTheory.return_def]) >>
+  gvs[vyperStateTheory.select_result_def, vyperStateTheory.evaluate_subscripts_def,
+      vyperStateTheory.bind_def, vyperStateTheory.lift_sum_def,
+      vyperStateTheory.lift_option_type_def, vyperStateTheory.return_def] >>
+  drule_all exprSimCopyTheory.immutable_holds_bounds >> strip_tac >>
+  drule_all struct_field_offset_le >>
+  fs[attr_offset_def, valueEncodingTheory.type_memory_size_def] >> decide_tac
+QED
+
 Theorem attribute_selected_vv_post:
   expr_body_pre cenv cx env (Attribute ann obj fld) es0 /\
   eval_expr cx obj es0 = (INL btv,ee) /\
@@ -105,5 +140,6 @@ Proof
     (assume_tac o MATCH_MP exprSimPropsTheory.select_result_memory_place) >>
   irule attr_vv_post >> conj_tac >- gs[] >>
   goal_assum (drule_at Any) >> simp[] >>
-  qexists_tac `btv` >> simp[] >> rpt strip_tac >> gvs[]
+  qexists_tac `btv` >> simp[] >> rpt strip_tac >> gvs[] >>
+  drule_all attribute_code_selection_guard >> simp[]
 QED

@@ -126,8 +126,7 @@ Theorem annassign_copy_post_path_mem:
       (!H. valid_horizon cx st0 H ee.storage_trace ==>
          stmt_state_rel H ctx func cenv cx
            (ee with scopes :=
-             (sc |+ (id, <|assignable := a; type := tyv; value := v;
-                           popped := []|>)) :: rest) t) /\
+             (sc |+ (id, <|assignable := a; type := tyv; value := v|>)) :: rest) t) /\
       alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
       return_buf_frame d cenv sf t /\
       (!x. not_fresh_at sb x ==> lookup_var x t = lookup_var x s) /\
@@ -177,8 +176,7 @@ Proof
          t.vs_inst_idx = LENGTH sf.cs_current_insts /\
          stmt_state_rel H ctx func cenv cx
            (ee with scopes :=
-             (sc |+ (id, <|assignable := a; type := tyv; value := v;
-                           popped := []|>)) :: rest) t /\
+             (sc |+ (id, <|assignable := a; type := tyv; value := v|>)) :: rest) t /\
          alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
          return_buf_frame d cenv sf t /\
          (!x. not_fresh_at sb x ==> lookup_var x t = lookup_var x s) /\
@@ -207,8 +205,7 @@ Proof
          t.vs_inst_idx = LENGTH sf.cs_current_insts /\
          stmt_state_rel H ctx func cenv cx
            (ee with scopes :=
-             (sc |+ (id, <|assignable := a; type := tyv; value := v;
-                           popped := []|>)) :: rest) t /\
+             (sc |+ (id, <|assignable := a; type := tyv; value := v|>)) :: rest) t /\
          alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
          return_buf_frame d cenv sf t /\
          (!x. not_fresh_at sb x ==> lookup_var x t = lookup_var x s) /\
@@ -226,12 +223,10 @@ Proof
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
        stmt_state_rel H ctx func cenv cx
          (ee with scopes :=
-           (sc |+ (id, <|assignable := a; type := tyv; value := v;
-                         popped := []|>)) :: rest) t0` by
+           (sc |+ (id, <|assignable := a; type := tyv; value := v|>)) :: rest) t0` by
     (mp_tac (Q.SPECL [`cx`, `st0`, `ee.storage_trace`, `ctx`, `func`, `cenv`,
        `ee with scopes :=
-          (sc |+ (id, <|assignable := a; type := tyv; value := v;
-                        popped := []|>)) :: rest`, `s`, `t0`, `H0`]
+          (sc |+ (id, <|assignable := a; type := tyv; value := v|>)) :: rest`, `s`, `t0`, `H0`]
        (INST_TYPE [alpha |-> ``:256``] stmt_state_rel_lift_family)) >>
      impl_tac
      >- (rpt conj_tac
@@ -429,7 +424,7 @@ Proof
   >- (simp[] >> fs[]) >>
   disch_then (qx_choose_then `tf:venom_state` strip_assume_tac) >>
   qabbrev_tac `ee' = ee with scopes :=
-    (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest` >>
+    (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest` >>
   qexistsl_tac [`ee'`, `tf`] >>
   conj_tac
   >- (simp[gas_marked_exec_def, gas_explicit_def, gas_marked_path_def] >>

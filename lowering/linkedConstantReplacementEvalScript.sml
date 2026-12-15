@@ -47,7 +47,7 @@ Proof
      gvs[constant_value_def, constant_expr_def, accesses_expr_def, AllCaseEqs()] >>
      res_tac >>
      simp[Once evaluate_def, bind_def, switch_BoolV_def,
-          conditional_result_def, read_result_def, return_def])
+          conditional_result_def, read_result_def, return_def, COND_RATOR])
   >~ [`StructLit`] >-
     (rename1 `constant_value mods _ (StructLit ty sid kes) = SOME _` >>
      gvs[constant_value_def, constant_expr_def, accesses_expr_def, AllCaseEqs()] >>
