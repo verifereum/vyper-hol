@@ -760,11 +760,13 @@ Definition lower_vyper_runtime_unit_mods_def:
     let external_fns =
           MAP (set_external_package_target rpolicy.rpol_target o
                package_external_fn_unit mods use_trans nkey_map) ext_fns in
+    let ordered_int_fns =
+          order_internals_unit
+            (runtime_internal_order_unit exported main int_fns) int_fns in
     let runtime_int_fns =
           MAP (set_internal_package_target rpolicy.rpol_target o
                package_internal_fn_unit mods use_trans nkey_map F 0)
-              (order_internals_unit
-                 (runtime_internal_order_unit exported main int_fns) int_fns) in
+              ordered_int_fns in
     let fallback_fn =
           set_fallback_package_target rpolicy.rpol_target
             (package_fallback_fn_unit mods use_trans nkey_map fb_fn) in
@@ -778,7 +780,7 @@ Definition lower_vyper_runtime_unit_mods_def:
                         ret_opt))
          fallback_fn ∧
        EVERY (fn_allocs_ok_unit mods)
-         (ext_fns ++ int_fns ++
+         (ext_fns ++ ordered_int_fns ++
           (case fb_fn of NONE => [] | SOME sf => [sf])) ∧
        EVERY (no_sha256_expr o SND) (consts_env_mods mods) ∧
        EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) ∧
@@ -812,16 +814,17 @@ Definition lower_vyper_deploy_unit_mods_def:
           classify_functions_unit mods exps in
     let int_fns = int_fns0 ++ imp_ctors in
     let has_constructor = IS_SOME ctor_fn in
+    let ordered_int_fns =
+          order_internals_unit (deploy_internal_order_unit ctor_fn int_fns) int_fns in
     let deploy_int_fns =
           if has_constructor then
             MAP (set_internal_package_target rpolicy.rpol_target o
                  package_internal_fn_unit mods use_trans nkey_map T immutables_len)
-                (order_internals_unit (deploy_internal_order_unit ctor_fn int_fns)
-                   int_fns)
+                ordered_int_fns
           else [] in
     if ¬(immutables_len < 0x6000) ∨
        ¬EVERY (fn_allocs_ok_unit mods)
-          (int_fns ++ (case ctor_fn of NONE => [] | SOME f => [(NONE, f)])) ∨
+          (ordered_int_fns ++ (case ctor_fn of NONE => [] | SOME f => [(NONE, f)])) ∨
        ¬EVERY (no_sha256_expr o SND) (consts_env_mods mods) ∨
        ¬EVERY (no_neg_exp_expr o SND) (consts_env_mods mods) ∨
        ¬EVERY (no_neg_exp_fn o SND)
