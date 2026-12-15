@@ -3,7 +3,7 @@ Ancestors
   list vyperAST vyperInterpreter vyperLocalAccessFrame vyperState
   vyperStatePreservation vyperSubscriptOverlap vyperEvalFrame vyperTyping
   vyperPlaceStatePreservation vyperPlaceResultTyping bodySimAugPlaceMemory
-  vyperEvalExprPreservesScopesDom
+  vyperEvalExprPreservesScopesDom targetOverlapAccess
 
 Triviality target_local_read_to_expr:
   !t. MEM (ReadAcc (LocalRef id)) (accesses_target t) ==>
@@ -13,21 +13,6 @@ Proof
   rw[target_to_expr_def, accesses_expr_def, MEM_APPEND, expr_size_def] >>
   first_x_assum (qspec_then `base_assignment_target_size b` mp_tac) >>
   simp[] >> disch_then (qspec_then `b` mp_tac) >> simp[]
-QED
-
-Triviality local_read_survives_filter:
-  !mods accs. MEM (ReadAcc (LocalRef id)) accs ==>
-    MEM (LocalRef id) (nonconstant_reads mods accs)
-Proof
-  recInduct nonconstant_reads_ind >> rw[nonconstant_reads_def] >>
-  rpt (CASE_TAC >> gvs[]) >> metis_tac[]
-QED
-
-Triviality local_write_overlaps_read:
-  !reads. MEM (LocalRef id) reads /\ MEM (WriteAcc (LocalRef id)) accs ==>
-    any_written reads accs
-Proof
-  Induct >> simp[any_written_def] >> metis_tac[]
 QED
 
 Triviality skipped_target_recheck_local_unwritten:
@@ -40,7 +25,7 @@ Proof
     (irule local_read_survives_filter >> simp[expr_accesses_def]) >>
   `any_written (nonconstant_reads mods (expr_accesses mods (target_to_expr t)))
        (expr_accesses mods e)` by
-    (irule local_write_overlaps_read >> qexists_tac `id` >> fs[expr_accesses_def]) >>
+    (simp[any_written_MEM] >> qexists_tac `LocalRef id` >> fs[expr_accesses_def]) >>
   gvs[target_argument_overlap_def] >>
   Cases_on `nonconstant_reads mods (expr_accesses mods (target_to_expr t))` >> gvs[]
 QED

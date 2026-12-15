@@ -250,12 +250,8 @@ Theorem subscript_nonoverlap_local_unwritten[local]:
   ~MEM (WriteAcc (LocalRef id)) (accesses_expr idx)
 Proof
   strip_tac >>
-  `!mods accs. MEM (ReadAcc (LocalRef id)) accs ==>
-     MEM (LocalRef id) (nonconstant_reads mods accs)` by
-    (recInduct nonconstant_reads_ind >> rw[nonconstant_reads_def] >>
-     rpt (CASE_TAC >> gvs[]) >> metis_tac[]) >>
   `!mods. MEM (LocalRef id) (nonconstant_reads mods (expr_accesses mods obj))` by
-    (gen_tac >> first_x_assum irule >> simp[expr_accesses_def] >>
+    (gen_tac >> irule local_read_survives_filter >> simp[expr_accesses_def] >>
      metis_tac[eval_expr_memory_access]) >>
   strip_tac >>
   qabbrev_tac `mods = case ALOOKUP cx.sources cx.txn.target of NONE => [] | SOME ms => ms` >>

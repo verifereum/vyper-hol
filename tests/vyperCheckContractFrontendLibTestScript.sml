@@ -860,27 +860,19 @@ fun fixture_input path = vyperCheckContractFrontendLib.prepare_check_input
      (fixture_dir ^ path)};
 
 local
-  val input = fixture_input "local_pop_targets.json"
-  val [main] = fst (listSyntax.dest_list (#modules input))
-  val (src, tops) = pairSyntax.dest_pair main
-  val entry = ``FunctionDecl External Pure F F "call_overlap" [] []
-    (BaseT (UintT 256))
-    [Return (SOME (Call (BaseT (UintT 256))
-      (IntCall F (NONE,"overlap")) [] NONE))]``
-  val reachable : vyperCheckContractLib.check_input =
-    {in_deploy = false, address = address, modules = ``[(^src,^entry :: ^tops)]``,
-     layouts = #layouts input}
-  fun expect name accepted input = let
+  fun expect name matches path = let
     val verdict = vyperCheckContractLib.check_contract_conv
-      (vyperCheckContractLib.mk_check_contract input)
+      (vyperCheckContractLib.mk_check_contract (fixture_input path))
   in
-    if optionSyntax.is_some (rhs (concl verdict)) = accepted
+    if matches (rhs (concl verdict))
     then ignore (save_thm (name, verdict))
     else raise Fail (name ^ ": unexpected checker verdict")
   end
 in
-  val () = expect "local_pop_unused_helper_and_folded_key_accepted" true input
-  val () = expect "local_pop_called_helper_rejected" false reachable
+  val () = expect "local_pop_unused_helper_and_folded_key_accepted"
+    optionSyntax.is_some "local_pop_targets.json"
+  val () = expect "local_pop_called_helper_rejected"
+    optionSyntax.is_none "local_pop_targets_called.json"
 end;
 
 (* Vyper reads the denomination from a constant's folded value; the frontend
