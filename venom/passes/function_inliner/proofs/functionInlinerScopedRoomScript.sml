@@ -2,11 +2,11 @@ Theory functionInlinerScopedRoom
 Ancestors
   functionInlinerSiteFitHistory functionInlinerSiteFitStatic
   functionInlinerSiteReachSync functionInlinerSiteRun functionInlinerSiteRel
-  functionInlinerSiteInv functionInlinerRestoreDiscipline
+  functionInlinerSiteInv functionInlinerRestoreDiscipline functionInlinerSiteShape
   functionInlinerSiteLayout functionInlinerDefs
   functionInlinerDecodeHeadroom functionInlinerContract functionInlinerSiteGuard
   loweringCallBudgetHistory loweringBudgetDallocaWindows loweringBudgetRecorderOutcomes
-  o1LowerDloadShared decodeAbortDefs decodeStopReach ptrDiscipline
+  o1LowerDloadShared o1LowerDloadOccurrence decodeAbortDefs decodeStopReach ptrDiscipline
   unitMemInv unitTransformDefs contextRawReachable frameRawProjection
   venomInst venomState venomWf list arithmetic words
 
@@ -119,6 +119,84 @@ Proof
   `LENGTH root.bp_state.vs_outcomes = LENGTH root'.bp_state.vs_outcomes` by
     simp[] >>
   fs[LENGTH_DROP] >> decide_tac
+QED
+
+Triviality inl_room_record_value_step:
+  lower_budget_path F (D,lo,explicit,C) root h marks p /\
+  active_inst p.bp_fn i p.bp_state /\
+  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  step_inst fuel C i p.bp_state = OK post /\
+  active_inst p.bp_fn next (post with vs_inst_idx := SUC p.bp_state.vs_inst_idx) ==>
+  ?marks' q.
+    lower_budget_path F (D,lo,explicit,C) root
+      (h ++ [BudgetStep (LENGTH h) p i fuel (OK post) q]) marks' q /\
+    q.bp_fn = p.bp_fn /\ q.bp_stack = p.bp_stack /\
+    q.bp_state = post with vs_inst_idx := SUC p.bp_state.vs_inst_idx
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qabbrev_tac `q = p with <|
+    bp_state := post with vs_inst_idx := SUC p.bp_state.vs_inst_idx;
+    bp_prov := step_prov p.bp_params p.bp_prov i post;
+    bp_taint := step_taint i p.bp_state post p.bp_taint |>` >>
+  `q.bp_fn = p.bp_fn /\ q.bp_stack = p.bp_stack /\
+   q.bp_state = post with vs_inst_idx := SUC p.bp_state.vs_inst_idx` by
+    simp[Abbr `q`] >>
+  mp_tac (Q.INST [`j` |-> `next`, `t` |-> `post`, `ctx` |-> `C`,
+                  `checked` |-> `F`] (SPEC_ALL lower_budget_path_next)) >>
+  impl_tac >- simp[Abbr `q`] >>
+  disch_tac >> goal_assum drule >> simp[]
+QED
+
+Theorem inl_room_aligned_record_value_step:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs hist)
+    n owner U B HP H f fs a suspended sites dyn /\
+  p.bp_fn = fn /\ p.bp_state = s /\
+  tp.bp_fn = a.ia_fn /\ tp.bp_state = a.ia_state /\
+  lower_budget_path F (D,lo,explicit,C) root h marks p /\
+  lower_budget_path F (D,lo,explicit,C') troot th tmarks tp /\
+  ~MEM i.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP] /\
+  ~is_param_opcode i.inst_opcode /\ ~is_terminator i.inst_opcode /\
+  step_inst fuel C i s = OK post /\
+  step_inst tfuel C' a.ia_inst a.ia_state = OK tpost /\
+  active_inst fn next (post with vs_inst_idx := SUC s.vs_inst_idx) /\
+  active_inst a.ia_fn tnext (tpost with vs_inst_idx := SUC a.ia_state.vs_inst_idx) ==>
+  ?marks' tmarks' q tq.
+    lower_budget_path F (D,lo,explicit,C) root
+      (h ++ [BudgetStep (LENGTH h) p i fuel (OK post) q]) marks' q /\
+    lower_budget_path F (D,lo,explicit,C') troot
+      (th ++ [BudgetStep (LENGTH th) tp a.ia_inst tfuel (OK tpost) tq]) tmarks' tq /\
+    q.bp_fn = fn /\ q.bp_stack = p.bp_stack /\
+    q.bp_state = post with vs_inst_idx := SUC s.vs_inst_idx /\
+    tq.bp_fn = a.ia_fn /\ tq.bp_stack = tp.bp_stack /\
+    tq.bp_state = tpost with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
+    (lower_event_allocates (BudgetStep (LENGTH h) p i fuel (OK post) q) <=>
+     lower_event_allocates (BudgetStep (LENGTH th) tp a.ia_inst tfuel (OK tpost) tq)) /\
+    (lower_event_consumes (BudgetStep (LENGTH h) p i fuel (OK post) q) <=>
+     lower_event_consumes (BudgetStep (LENGTH th) tp a.ia_inst tfuel (OK tpost) tq)) /\
+    (lower_event_sets_fmp (BudgetStep (LENGTH h) p i fuel (OK post) q) <=>
+     lower_event_sets_fmp (BudgetStep (LENGTH th) tp a.ia_inst tfuel (OK tpost) tq))
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_fit_boundary_value_inst >> strip_tac >>
+  `active_inst fn i s` by
+    (`EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
+     fs[inl_site_boundary_def] >>
+     metis_tac[occ_frame_reachable_projection, frame_reachable_raw, raw_reachable_active]) >>
+  `active_inst a.ia_fn a.ia_inst a.ia_state` by metis_tac[raw_reachable_active] >>
+  mp_tac (Q.INST [`C` |-> `C`, `p` |-> `p`, `h` |-> `h`, `root` |-> `root`,
+                  `marks` |-> `marks`, `next` |-> `next`]
+    (SPEC_ALL inl_room_record_value_step)) >>
+  impl_tac >- fs[] >>
+  disch_then (qx_choosel_then [`marks'`,`q`] strip_assume_tac) >>
+  mp_tac (Q.INST [`C` |-> `C'`, `p` |-> `tp`, `h` |-> `th`, `root` |-> `troot`,
+                  `marks` |-> `tmarks`, `i` |-> `a.ia_inst`, `fuel` |-> `tfuel`,
+                  `post` |-> `tpost`, `next` |-> `tnext`]
+    (SPEC_ALL inl_room_record_value_step)) >>
+  impl_tac >- fs[] >>
+  disch_then (qx_choosel_then [`tmarks'`,`tq`] strip_assume_tac) >>
+  qexistsl_tac [`marks'`,`tmarks'`,`q`,`tq`] >>
+  simp[lower_event_allocates_def, lower_event_consumes_def, lower_event_sets_fmp_def]
 QED
 
 Definition inl_room_fmp_position_def:
