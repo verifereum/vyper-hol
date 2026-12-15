@@ -303,6 +303,7 @@ Definition contract_failure_messages_def:
     "evaluate_block_hash"; "evaluate_extract32 start";
     "evaluate_extract32 bytesM"; "evaluate_extract32 address clamp";
     "Neg operand bound"; "ECAdd invalid point"; "ECMul invalid point";
+    "calldata slice overflow";
     (* semantics/vyperABIScript.sml, abi_decode *)
     "abi_decode invalid"; "abi_decode conversion";
     (* semantics/vyperStateScript.sml *)
