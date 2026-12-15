@@ -604,6 +604,14 @@ Proof
   metis_tac[cj 6 evaluate_unwritten_local]
 QED
 
+Theorem local_read_survives_filter:
+  !mods accs. MEM (ReadAcc (LocalRef id)) accs ==>
+    MEM (LocalRef id) (nonconstant_reads mods accs)
+Proof
+  recInduct nonconstant_reads_ind >> rw[nonconstant_reads_def] >>
+  rpt (CASE_TAC >> gvs[]) >> metis_tac[]
+QED
+
 Theorem subscript_nonoverlap_local_frame:
   !mods cx obj idx es mid res fin id path.
     eval_expr cx obj es = (INL (PlaceR (MemoryPlace id path)),mid) /\
@@ -613,12 +621,8 @@ Theorem subscript_nonoverlap_local_frame:
     lookup_scopes id fin.scopes = lookup_scopes id mid.scopes
 Proof
   rpt gen_tac >> strip_tac >>
-  `!mods accs. MEM (ReadAcc (LocalRef id)) accs ==>
-      MEM (LocalRef id) (nonconstant_reads mods accs)` by
-    (recInduct nonconstant_reads_ind >> rw[nonconstant_reads_def] >>
-     rpt (CASE_TAC >> gvs[]) >> metis_tac[]) >>
   `MEM (LocalRef id) (nonconstant_reads mods (expr_accesses mods obj))` by
-    (first_x_assum irule >> simp[expr_accesses_def] >>
+    (irule local_read_survives_filter >> simp[expr_accesses_def] >>
      metis_tac[eval_expr_memory_access]) >>
   irule eval_expr_unwritten_local >> goal_assum (drule_at Any) >>
   strip_tac >>

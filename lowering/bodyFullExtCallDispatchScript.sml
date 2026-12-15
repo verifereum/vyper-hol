@@ -87,7 +87,7 @@ Proof
        stmt_state_rel_inst_idx] >>
   conj_tac >- (qexists_tac `H` >> first_assum ACCEPT_TAC) >>
   conj_tac
-  >- (gvs[wb_frame_def, locals_kept_def, popped_kept_def, jump_to_def,
+  >- (gvs[wb_frame_def, locals_kept_def, jump_to_def,
           lookup_var_def] >> metis_tac[]) >>
   `extcall_default_ready cx ret_type has_default default_op default_ty
      default_opt (jump_to cont_lbl (v with vs_inst_idx := v.vs_inst_idx + 1))` by
@@ -590,7 +590,7 @@ Proof
          qpat_assum `!aid b sz. _ ==> regions_disjoint _ _ _ _` drule_all >>
          simp[regions_disjoint_def] >> decide_tac) >>
       qpat_assum `wb_frame cenv es ee sa s0 u` mp_tac >>
-      PURE_REWRITE_TAC[wb_frame_def,locals_kept_def,popped_kept_def] >>
+      PURE_REWRITE_TAC[wb_frame_def,locals_kept_def] >>
       qpat_assum `ee'.scopes = ee.scopes` (fn th => REWRITE_TAC[th])) >>
   qpat_assum `extcall_default_ready _ _ _ _ _ _ s`
     (strip_assume_tac o REWRITE_RULE [extcall_default_ready_def]) >>

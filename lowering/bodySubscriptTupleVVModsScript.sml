@@ -3,6 +3,7 @@ Theory bodySubscriptTupleVVMods
 Ancestors
   bodySubscriptValueBaseMods bodySubscriptTupleSourceMods bodySubscriptTupleAddMods
   bodySubscriptTuplePostMods bodyAttributeReadOperandMods createSizeRawGasAdmissibleMods
+  vyperTypeSystem[qualified]
   gasOutcomeFullCompose bodySimStmtFacts bodyFullPostsMods exprBodyPreProps exprSimTuple exprSimDefs exprSimAccounts exprSimAttributeProps exprSimUnwrap exprLowering exprLoweringProps bodyPtrDefs fragExec gasShadowCompilePure bodyFullShadowBodyInv gasOutcomeFullBindMods gasOutcomeFullPostMods gasExemptCertMods gasShadowCompileStmtHelpers gasShadowCompile gasShadowState gasShadow vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperState vyperAST vyperTyping context compileEnv list integer
 Libs
   monadsyntax
@@ -179,9 +180,11 @@ Resume subscript_tuple_vv_sim_full_mods[selected]:
     (qpat_assum `ptr_vv_ok cx (TupleT tys) _ _ _ _ _ _` mp_tac >>
      Cases_on `bvv` >> simp[NoAsms,ptr_vv_ok_def,ptr_val_ok_def,vv_operand_def] >>
      strip_tac >> first_assum ACCEPT_TAC) >>
-  `!v. raw = Value v ==> vv_own cenv cx (TupleT tys) sa sm mid raw bvv s /\
-                        (vv_loc bvv = LocMemory \/
-                         cenv.ce_is_ctor /\ vv_loc bvv = LocCode)` by
+  `!v. raw = Value v ==>
+        (vv_own cenv cx (TupleT tys) sa sm mid raw bvv s \/
+         (~vyperTypeSystem$expr_writes_ok (\_. F) obj /\
+          vv_detached_local cenv cx (TupleT tys) mid v bvv s)) /\
+        (vv_loc bvv = LocMemory \/ cenv.ce_is_ctor /\ vv_loc bvv = LocCode)` by
     (qpat_x_assum `!v. raw = Value v /\ _ ==> _` mp_tac >>
      simp[is_word_type_def,is_bytestring_type_def] >> strip_tac >>
      gen_tac >> disch_tac >> first_x_assum (drule_then strip_assume_tac) >>

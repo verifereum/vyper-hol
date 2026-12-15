@@ -180,45 +180,6 @@ Proof
   gvs[subscript_type_def] >> metis_tac[]
 QED
 
-Theorem read_popped_type:
-  !history tv path ptv v.
-    popped_history_typed tv history /\
-    subscripts_type tv path = SOME ptv /\
-    read_popped tv path history = SOME v ==> value_has_type ptv v
-Proof
-  Induct >> simp[read_popped_def] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp[popped_history_typed_cons, read_popped_def] >>
-  rpt strip_tac >> gvs[AllCaseEqs()] >>
-  TRY (first_x_assum irule >> goal_assum (drule_at Any) >> simp[] >> NO_TAC) >>
-  `path = h0 ++ DROP (LENGTH h0) path` by
-    (gvs[IS_PREFIX_APPEND] >> simp[DROP_LENGTH_APPEND]) >>
-  `subscripts_type ptv' (DROP (LENGTH h0) path) = SOME ptv` by
-    (qpat_x_assum `subscripts_type tv path = SOME ptv` mp_tac >>
-     once_asm_rewrite_tac[] >> simp[subscripts_type_append, DROP_LENGTH_APPEND]) >>
-  metis_tac[evaluate_subscripts_type]
-QED
-
-Theorem record_pop_history_typed_at_path:
-  popped_history_typed tv history /\
-  subscripts_type tv path = SOME (ArrayTV etv (Dynamic n)) /\
-  well_formed_type_value etv /\
-  value_has_type (ArrayTV etv (Dynamic n)) arr /\
-  popped_value arr = INL p ==>
-  popped_history_typed tv (record_pop path arr p history)
-Proof
-  strip_tac >>
-  `value_has_type etv p` by
-    metis_tac[vyperTypeStatePreservationTheory.popped_value_well_typed] >>
-  Cases_on `arr` >> gvs[vyperValueOperationTheory.popped_value_def] >>
-  Cases_on `a` >> gvs[vyperValueOperationTheory.popped_value_def] >>
-  gvs[record_pop_def, popped_history_typed_cons, value_has_type_def] >>
-  qexists_tac `etv` >>
-  simp[subscripts_type_append, subscripts_type_def, subscript_type_def,
-       vyperASTTheory.bound_length_def] >>
-  `0 < n` by (Cases_on `l` >> gvs[] >> decide_tac) >> simp[]
-QED
-
 Theorem array_set_index_type_metadata[local]:
   !tv mtv av i etv v r.
     (mtv = tv \/ mtv = NoneTV) /\ value_has_type tv (ArrayV av) /\
@@ -305,25 +266,4 @@ Proof
   rw[replace_memory_entry_def, AllCaseEqs()] >>
   gvs[scope_entry_accfupds] >>
   metis_tac[assign_subscripts_replace_type_metadata]
-QED
-
-
-Theorem record_pop_history_typed:
-  popped_history_typed tv history /\ value_has_type tv old /\
-  well_formed_type_value tv /\ evaluate_subscripts tv old path = INL arr /\
-  popped_value arr = INL p ==>
-  popped_history_typed tv (record_pop path arr p history)
-Proof
-  strip_tac >>
-  `?ptv. subscripts_type tv path = SOME ptv /\
-         well_formed_type_value ptv /\ value_has_type ptv arr` by
-    metis_tac[evaluate_subscripts_declared_type_exists] >>
-  Cases_on `arr` >> gvs[vyperValueOperationTheory.popped_value_def] >>
-  Cases_on `a` >> gvs[vyperValueOperationTheory.popped_value_def] >>
-  Cases_on `ptv` >> gvs[value_has_type_def] >>
-  Cases_on `b` >> gvs[value_has_type_def, well_formed_type_value_def] >>
-  irule record_pop_history_typed_at_path >>
-  goal_assum (drule_at Any) >>
-  simp[value_has_type_def, vyperValueOperationTheory.popped_value_def] >>
-  metis_tac[]
 QED

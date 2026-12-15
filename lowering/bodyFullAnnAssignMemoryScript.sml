@@ -114,7 +114,7 @@ Theorem annassign_memory_full_empty_post[local]:
   mid.scopes = sc::rest /\ lookup_scopes id mid.scopes = NONE /\
   out = mid with scopes :=
     (sc |+ (id,<|assignable := T; type := tyv;
-               value := default_value tyv; popped := []|>))::rest /\
+               value := default_value tyv|>))::rest /\
   (!name. name <> id ==> FLOOKUP ce.ce_vars name = FLOOKUP old.ce_vars name) /\
   ce with <|ce_vars := old.ce_vars; ce_var_type := old.ce_var_type;
             ce_dynarray_capacity := old.ce_dynarray_capacity|> = old /\
@@ -309,7 +309,6 @@ Theorem annassign_memory_full_raw_rhs_from_entry:
       ptr_vv_ok cx (post_value_type ce e) tv vv mid G tn u /\
       (!v. tv = Value v /\ ~is_word_type (post_value_type ce e) /\
            ~is_bytestring_type (post_value_type ce e) ==>
-        vv_own ce cx (post_value_type ce e) a b mid tv vv u /\
         (!ann q. vv = LocatedValue ann q ==>
           q.ptr_location = LocMemory \/ (ce.ce_is_ctor /\ q.ptr_location = LocCode))) /\
       (ce.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -1031,7 +1030,7 @@ Resume annassign_memory_full_execution[empty_continuation]:
   drule_all annassign_continuation_all_tails >> strip_tac >>
   qabbrev_tac `out = mid with scopes :=
     (sc |+ (id,<|assignable := T; type := tyv;
-      value := default_value tyv; popped := []|>))::rest` >>
+      value := default_value tyv|>))::rest` >>
   `new_variable id tyv (default_value tyv) mid = (INL (),out)` by
     (qpat_assum `!tail. new_variable _ _ _ _ = _`
       (qspec_then `mid.gas_obs` mp_tac) >> simp[Abbr `out`, NoAsms]) >>
@@ -1109,7 +1108,7 @@ Resume annassign_memory_full_execution[empty_continuation]:
      irule annassign_memory_return_buf_sep >>
      qpat_assum `FLOOKUP cenv'.ce_vars id = SOME _` (irule_at Any) >>
      qpat_assum `FLOOKUP t.vs_allocas _ = SOME (w2n w,_)` (irule_at Any) >>
-     qexistsl_tac [`st0`,`sc`,`sa`,`s0`,`rest`,`cenv`,`func`,`es`,`<|assignable := T; type := tyv; value := default_value tyv; popped := []|>`,`cx`,`ctx`] >>
+     qexistsl_tac [`st0`,`sc`,`sa`,`s0`,`rest`,`cenv`,`func`,`es`,`<|assignable := T; type := tyv; value := default_value tyv|>`,`cx`,`ctx`] >>
      simp[Abbr `out`] >> metis_tac[]) >>
   `ghost_inv_at (DF H) lo d cenv' cx (out with gas_obs := []) Gf tf t <=>
    ghost_inv_at (DF H) lo d cenv' cx out Gf tf t` by
@@ -1189,7 +1188,7 @@ Resume annassign_memory_full_execution[ordinary]:
   disj1_tac >> qexists_tac `v` >> simp_tac (srw_ss()) [] >>
   drule_all annassign_continuation_all_tails >> strip_tac >>
   qabbrev_tac `out = mid with scopes :=
-    (sc |+ (id,<|assignable := T; type := tyv; value := v; popped := []|>))::rest` >>
+    (sc |+ (id,<|assignable := T; type := tyv; value := v|>))::rest` >>
   `new_variable id tyv v mid = (INL (),out)` by
     (qpat_assum `!tail. new_variable _ _ _ _ = _`
       (qspec_then `mid.gas_obs` mp_tac) >> simp[Abbr `out`, NoAsms]) >>
@@ -1509,7 +1508,7 @@ Resume annassign_memory_full_execution[ordinary_pure]:
      irule annassign_memory_return_buf_sep >>
      qpat_assum `FLOOKUP cenv'.ce_vars id = SOME _` (irule_at Any) >>
      qpat_assum `FLOOKUP u.vs_allocas _ = SOME (w2n w,_)` (irule_at Any) >>
-     qexistsl_tac [`st0`,`sc`,`sa`,`s0`,`rest`,`cenv`,`func`,`es`,`<|assignable := T; type := tyv; value := v; popped := []|>`,`cx`,`ctx`] >>
+     qexistsl_tac [`st0`,`sc`,`sa`,`s0`,`rest`,`cenv`,`func`,`es`,`<|assignable := T; type := tyv; value := v|>`,`cx`,`ctx`] >>
      simp[Abbr `out`] >> metis_tac[]) >>
   `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules [AnnAssign id typ e])
      cenv cx s0 tn0 u tf` by

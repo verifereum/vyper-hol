@@ -107,7 +107,7 @@ Proof
      goal_assum (drule_at (Pat `alloca_frame ce es a entry ce mid u`)) >>
      goal_assum (drule_at (Pat `FLOOKUP u.vs_allocas _ = SOME (_,32)`)) >>
      qexistsl_tac [`H`, `b`, `ctx`, `cx`,
-       `<|assignable := T; type := tyv; value := v; popped := []|>`,
+       `<|assignable := T; type := tyv; value := v|>`,
        `func`, `id`, `p`] >>
      fs[loweringPostsTheory.expr_post_def]) >>
   `!aid off sz i.
@@ -144,7 +144,7 @@ Proof
      qexistsl_tac [`sa`,`s0`,`func`,`es`,`cx`,`ctx`,`old`,`J`] >>
      simp[] >> rpt strip_tac >>
      `out = mid with scopes :=
-       (sc |+ (id,<|assignable := T; type := tyv; value := v; popped := []|>)) :: rest` by
+       (sc |+ (id,<|assignable := T; type := tyv; value := v|>)) :: rest` by
        metis_tac[pairTheory.PAIR_EQ] >>
      `MAP FDOM (sc :: rest) = MAP FDOM es.scopes` by metis_tac[] >>
      fs[] >>
@@ -170,7 +170,7 @@ Theorem annassign_word_full_success[local]:
   ?sc rest. mid.scopes = sc::rest /\ lookup_scopes id mid.scopes = NONE /\
     !tail. new_variable id tyv v (mid with gas_obs := tail) =
       (INL (), (mid with scopes :=
-        (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>))::rest)
+        (sc |+ (id, <|assignable := T; type := tyv; value := v|>))::rest)
           with gas_obs := tail)
 Proof
   strip_tac >>
@@ -304,7 +304,7 @@ Theorem annassign_word_full_store_ready[local]:
     res = INL v /\ mid.scopes = sc::rest /\ lookup_scopes id mid.scopes = NONE /\
     (!tail. new_variable id tyv v (mid with gas_obs := tail) =
       (INL (),mid with <|scopes :=
-        (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>))::rest;
+        (sc |+ (id, <|assignable := T; type := tyv; value := v|>))::rest;
         gas_obs := tail|>)) /\
     (!H. valid_horizon cx st0 H mid.storage_trace ==>
       expr_post H ctx func ce cx e es a b entry mid v op u /\
@@ -628,7 +628,7 @@ Proof
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`, `PG`]
     (qx_choosel_then [`t'`, `Gf`, `tnf`] strip_assume_tac)) >>
   qabbrev_tac `out = mid with scopes :=
-    (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>))::rest` >>
+    (sc |+ (id, <|assignable := T; type := tyv; value := v|>))::rest` >>
   `!tail. new_variable id tyv v (mid with gas_obs := tail) =
     (INL (),out with gas_obs := tail)` by simp[Abbr `out`] >>
   `out with gas_obs := [] = out /\ out.storage_trace = mid.storage_trace` by

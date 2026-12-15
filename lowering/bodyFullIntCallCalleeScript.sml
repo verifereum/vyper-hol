@@ -2101,7 +2101,7 @@ Theorem intcall_callee_expr_inv_mods[local]:
   module_body_inv mods src tops body_ce (cx with stk updated_by CONS (src,name)) /\
   expr_sim_inv_mods mods caller cx tenv (es with scopes := prev) /\
   env_consistent env (cx with stk updated_by CONS (src,name)) locked /\
-  state_well_typed locked /\ popped_keys_indexed locked.scopes /\
+  state_well_typed locked /\
   locked.accounts = es.accounts /\ locked.outcomes = es.outcomes /\
   env.fn_sigs = tenv.fn_sigs /\ env.bare_globals = tenv.bare_globals /\
   env.bare_global_assignable = tenv.bare_global_assignable /\
@@ -6027,7 +6027,7 @@ Proof
        (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def,
           env_consistent_def]) >>
      conj_tac >> first_assum ACCEPT_TAC) >>
-  `state_well_typed locked /\ popped_keys_indexed locked.scopes` by
+  `state_well_typed locked` by
     (qpat_assum `locked.scopes = es1.scopes` (fn scopes =>
        qpat_assum `es1.scopes = [penv]` (fn bound =>
          qpat_assum `locked.immutables = es1.immutables` (fn imms =>
@@ -6035,8 +6035,7 @@ Proof
            simp[NoAsms, state_well_typed_def, scopes, bound, imms]))) >>
      qpat_assum `bind_arguments (get_tenv cx) args _ = SOME penv`
        (fn bind => simp[NoAsms,
-         MATCH_MP vyperTypeBindArgumentsTheory.bind_arguments_scope_well_typed_from_success bind,
-         MATCH_MP external_bind_arguments_popped bind])) >>
+         MATCH_MP vyperTypeBindArgumentsTheory.bind_arguments_scope_well_typed_from_success bind])) >>
   `env_consistent env pushed locked` by
     (simp[NoAsms, env_consistent_def] >>
      conj_tac >- first_assum ACCEPT_TAC >>

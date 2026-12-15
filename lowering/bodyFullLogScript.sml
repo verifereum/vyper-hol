@@ -738,7 +738,7 @@ Theorem log_emit_wb_frame[local]:
   wb_frame ce es (mid with logs := events) sa s0
     (u with <|vs_logs := target_logs; vs_inst_idx := idx|>)
 Proof
-  simp[wb_frame_def, locals_kept_def, popped_kept_def, lookup_var_def] >>
+  simp[wb_frame_def, locals_kept_def, lookup_var_def] >>
   strip_tac >> asm_rewrite_tac[]
 QED
 

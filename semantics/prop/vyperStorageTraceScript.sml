@@ -730,8 +730,7 @@ Proof
       irule storage_trace_frame_bind_all >> simp[storage_trace_frame_lifts] >>
       gen_tac >> irule storage_trace_frame_bind_all >> simp[storage_trace_frame_lifts] >>
       gen_tac >> irule storage_trace_frame_bind_all >> simp[storage_trace_frame_lifts] >>
-      qx_gen_tac `updated` >> PairCases_on `updated` >> simp[] >>
-      irule storage_trace_frame_ignore_bind >>
+      gen_tac >> irule storage_trace_frame_ignore_bind >>
       simp[storage_trace_frame_state_updates, storage_trace_frame_return])
   >- (irule storage_trace_frame_bind_all >> simp[storage_trace_frame_get_immutables] >>
       gen_tac >> irule storage_trace_frame_bind_all >> simp[storage_trace_frame_lifts] >>

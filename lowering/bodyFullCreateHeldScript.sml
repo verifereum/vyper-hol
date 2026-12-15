@@ -1949,7 +1949,7 @@ Resume create_dispatch_outcome_full[expr_post]:
        loweringPostsTheory.expr_val_rel_def,loweringPostsTheory.expr_val_at_def,
        loweringPostsTheory.expr_val_own_def,is_word_type_def,
        vyperValueTheory.evaluate_type_def,convertScalarBytesTheory.scalar_typed_address_word,
-       loweringPostsTheory.locals_kept_def,loweringPostsTheory.popped_kept_def] >>
+       loweringPostsTheory.locals_kept_def] >>
   strip_tac >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 Finalise create_dispatch_outcome_full

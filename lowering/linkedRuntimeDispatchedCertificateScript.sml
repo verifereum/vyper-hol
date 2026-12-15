@@ -987,7 +987,6 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
   (es0.requests = []) ⇒
   (state_well_typed es0) ⇒
   (accounts_well_typed es0.accounts) ⇒
-  (popped_keys_indexed es0.scopes) ⇒
   (module_allocated am.layouts tx.target src tops) ⇒
   (int_calls_stmts body_code = int_calls_stmts fbody) ⇒
   (Abbrev (entry_types = function_entry_env art mods src External args)) ⇒
@@ -1998,7 +1997,6 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
   (es0.requests = []) ⇒
   (state_well_typed es0) ⇒
   (accounts_well_typed es0.accounts) ⇒
-  (popped_keys_indexed es0.scopes) ⇒
   (module_allocated am.layouts tx.target src tops) ⇒
   (int_calls_stmts body_code = int_calls_stmts fbody) ⇒
   (MEM shadow_fn shadow_unit.cu_context.ctx_functions) ⇒
@@ -2738,10 +2736,7 @@ val linked_positional_source_frame_tac =
   `es0.scopes = [env] /\ es0.immutables = am.immutables /\
    es0.outcomes = SOME vs.vs_outcomes /\ es0.requests = [] /\
    state_well_typed es0 /\ accounts_well_typed es0.accounts` by
-    drule_all_then ACCEPT_TAC external_body_prefix_state >>
-  `popped_keys_indexed es0.scopes` by
-    (qpat_assum `es0.scopes = [env]` SUBST1_TAC >>
-     drule_then ACCEPT_TAC external_bind_arguments_popped);
+    drule_all_then ACCEPT_TAC external_body_prefix_state;
 
 val linked_positional_module_alloc_tac =
   `module_allocated am.layouts tx.target src tops` by
@@ -6952,10 +6947,6 @@ val linked_empty_source_frame_tac =
     es0.outcomes = SOME vs.vs_outcomes /\ es0.requests = [] /\
     state_well_typed es0 /\ accounts_well_typed es0.accounts` by
     drule_all_then ACCEPT_TAC external_body_prefix_state >>
-  `popped_keys_indexed es0.scopes` by
-    (qpat_assum `es0.scopes = [env]` SUBST1_TAC >>
-     qpat_assum `env = FEMPTY` SUBST1_TAC >>
-     simp[NoAsms, popped_keys_indexed_def]) >>
   `module_allocated am.layouts tx.target src tops` by
     (qpat_assum `module_body_inv mods src tops ce cx`
        (map_every assume_tac o CONJUNCTS o REWRITE_RULE [module_body_inv_def]) >>
@@ -10576,11 +10567,9 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
        simp[NoAsms, Abbr `initializer_env`, frame_maps_def, artifact_env_def, tenv])) >>
   `imm_len_mods mods < 24576` by
     (PURE_ONCE_REWRITE_TAC [imm_len_mods_def] >> first_assum ACCEPT_TAC) >>
-  `popped_keys_indexed seed.scopes /\ IS_SOME seed.outcomes /\
-    outcomes_accounts_typed seed.outcomes` by
-    (qpat_assum `seed.scopes = [FEMPTY]` (fn scopes =>
-       qpat_assum `seed.outcomes = SOME vs.vs_outcomes` (fn outcomes =>
-         simp[NoAsms, scopes, outcomes, popped_keys_indexed_def])) >>
+  `IS_SOME seed.outcomes /\ outcomes_accounts_typed seed.outcomes` by
+    (qpat_assum `seed.outcomes = SOME vs.vs_outcomes` (fn outcomes =>
+       simp[NoAsms, outcomes]) >>
     first_assum ACCEPT_TAC) >>
   `body_const_cells_agree mods cx initializer_env seed` by
     (`(case ALOOKUP seed.immutables cx.txn.target of
@@ -13609,9 +13598,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_loc
      simp[NoAsms, Abbr `tenv`]) >>
   `es_lock.scopes = [envb]` by
     (qpat_assum `es_lock.scopes = es0.scopes` mp_tac >> simp[NoAsms, Abbr `es0`]) >>
-  `state_well_typed es_lock /\ popped_keys_indexed es_lock.scopes` by
+  `state_well_typed es_lock` by
     (`scope_well_typed envb` by drule_then ACCEPT_TAC bind_arguments_scope_well_typed_from_success >>
-     `popped_keys_indexed [envb]` by drule_then ACCEPT_TAC external_bind_arguments_popped >>
      PURE_REWRITE_TAC [state_well_typed_def] >>
      qpat_assum `es_lock.scopes = [envb]` SUBST1_TAC >>
      qpat_assum `es_lock.immutables = seed.immutables` SUBST1_TAC >>

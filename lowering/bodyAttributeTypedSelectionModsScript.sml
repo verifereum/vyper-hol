@@ -85,7 +85,5 @@ Proof
   drule_all_then strip_assume_tac attribute_fields_layout_mods >> gvs[] >>
   drule_all_then strip_assume_tac attribute_type_evaluates >>
   drule_then strip_assume_tac struct_value_shape >> gvs[] >>
-  `~popped_at_field raw fld ee` by
-    (irule popped_keys_indexed_not_at_field >> fs[expr_sim_inv_mods_def]) >>
   (metis_tac [select_attr_read, sumTheory.INR_INL_11, sumTheory.INR_neq_INL])
 QED

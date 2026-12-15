@@ -406,7 +406,7 @@ Resume body_append_local_primitive_full[append_suffix]:
     (rpt strip_tac >>
      simp[place_type_value_def, read_place_def, get_scopes_def,
           lift_option_type_def, lift_option_def, bind_def, return_def,
-          subscripts_type_def, read_memory_path_def, evaluate_subscripts_def,
+          subscripts_type_def, evaluate_subscripts_def,
           lift_sum_def]) >>
   `!st. st.scopes = mid.scopes ==>
      append_place cx (MemoryPlace id []) v st =
@@ -638,7 +638,7 @@ Resume body_append_local_primitive_full[append_success]:
         (qspec_then `id` mp_tac) >> simp[] >> strip_tac >> gvs[]) >>
   drule vyperLookupTheory.lookup_scopes_find_containing_scope >> strip_tac >>
   qabbrev_tac `ff = mid with scopes := pre ++
-    (env'' |+ (id,entry' with <|value := ArrayV (DynArrayV (vs ++ [v])); popped := []|>)) :: rest` >>
+    (env'' |+ (id,entry' with value := ArrayV (DynArrayV (vs ++ [v])))) :: rest` >>
   `!tail. write_place cx (MemoryPlace id []) (ArrayV (DynArrayV (vs ++ [v])))
       (mid with gas_obs := tail) = (INL (),ff with gas_obs := tail)` by
     simp[write_place_def, bind_def, ignore_bind_def, get_scopes_def,
@@ -992,7 +992,7 @@ Resume body_append_local_primitive_full[success_alloca_frame]:
      simp[] >>
      qexistsl_tac [`H`, `ctx`, `cx`, `e`, `func`, `shadow_op`, `sm`, `v`] >>
      simp[] >> fs[expr_post_def] >>
-     conj_tac >- first_assum ACCEPT_TAC >> fs[locals_kept_def, popped_kept_def] >>
+     conj_tac >- first_assum ACCEPT_TAC >> fs[locals_kept_def] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `local_region cenv mid.scopes t id (w2n bp) sz` by
     (simp[loweringStateRelDefsTheory.local_region_def] >> metis_tac[]) >>

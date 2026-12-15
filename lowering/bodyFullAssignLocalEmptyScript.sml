@@ -364,7 +364,7 @@ Proof
   disch_then (qx_choose_then `t` (qx_choose_then `Gf` (qx_choose_then `tf`
     (map_every assume_tac o CONJUNCTS o SRULE [])))) >>
   qabbrev_tac `ee = es with scopes := pre ++
-    (env'' |+ (id,entry with <|value := default_value entry.type; popped := []|>)) :: rest` >>
+    (env'' |+ (id,entry with value := default_value entry.type)) :: rest` >>
   `ee.storage_trace = es.storage_trace` by simp[Abbr `ee`] >>
   rewrite_tac[gasOutcomeFullModsTheory.gas_outcome_full_mods_def] >>
   qexists_tac `[]` >> disj2_tac >> disj1_tac >>
