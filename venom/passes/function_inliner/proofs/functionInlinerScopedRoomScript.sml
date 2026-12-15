@@ -3,8 +3,9 @@ Ancestors
   functionInlinerSiteFitHistory functionInlinerSiteFitStatic
   functionInlinerSiteReachSync functionInlinerSiteRun functionInlinerSiteRel
   functionInlinerSiteInv functionInlinerRestoreDiscipline
+  functionInlinerSiteLayout functionInlinerDefs
   functionInlinerDecodeHeadroom functionInlinerContract functionInlinerSiteGuard
-  loweringCallBudgetHistory decodeAbortDefs decodeStopReach ptrDiscipline
+  loweringCallBudgetHistory loweringBudgetDallocaWindows decodeAbortDefs decodeStopReach ptrDiscipline
   unitMemInv unitTransformDefs contextRawReachable frameRawProjection
   venomInst venomState venomWf list arithmetic words
 
@@ -21,24 +22,92 @@ Definition inl_room_decoder_position_def:
          MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3])
 End
 
-Definition inl_room_restore_interior_def:
-  inl_room_restore_interior fn s <=>
-    ?bb opening a mids closing r.
-      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-      extend_restore_ok fn.fn_blocks opening a mids closing r /\
-      inl_restore_inside opening a mids closing r bb s.vs_inst_idx
+Definition inl_room_history_restore_def:
+  inl_room_history_restore h pair q n opening a mids closing r <=>
+    lower_history_restore_pending h q n /\ pair n = LENGTH h /\
+    extend_restore_ok q.bp_fn.fn_blocks opening a mids closing r /\
+    ?p i fuel t next bb.
+      EL n h = BudgetStep n p i fuel (OK t) next /\
+      p.bp_fn = q.bp_fn /\ p.bp_stack = q.bp_stack /\
+      p.bp_state.vs_inst_idx = a /\
+      lookup_block p.bp_state.vs_current_bb p.bp_fn.fn_blocks = SOME opening /\
+      get_instruction opening a = SOME i /\
+      lookup_block q.bp_state.vs_current_bb q.bp_fn.fn_blocks = SOME bb /\
+      q.bp_state.vs_inst_idx < LENGTH bb.bb_instructions /\
+      inl_restore_inside opening a mids closing r bb q.bp_state.vs_inst_idx
 End
 
+Theorem inl_room_history_restore_ordinal_unique:
+  lower_history_pairs h pair /\
+  inl_room_history_restore h pair q n opening a mids closing r /\
+  inl_room_history_restore h pair q n' opening' a' mids' closing' r' ==>
+  n = n'
+Proof
+  strip_tac >>
+  qpat_x_assum `lower_history_pairs h pair`
+    (assume_tac o (fn th => List.nth (CONJUNCTS th,2)) o
+     PURE_REWRITE_RULE [lower_history_pairs_def]) >>
+  fs[inl_room_history_restore_def, lower_history_restore_pending_def] >>
+  qpat_assum `!x y. _ ==> x = y` (qspecl_then [`n`,`n'`] mp_tac) >> simp[]
+QED
+
+Theorem inl_room_history_restore_walk:
+  inl_room_history_restore h pair q n opening a mids closing r /\
+  extend_decode_window_ok q.bp_fn opening a mids closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] /\
+  discarded SUBSET pointer_derived_vars q.bp_fn {v} ==>
+  ?bb. lookup_block q.bp_state.vs_current_bb q.bp_fn.fn_blocks = SOME bb /\
+       inl_decode_no_stale_reads discarded
+         (DROP q.bp_state.vs_inst_idx bb.bb_instructions)
+Proof
+  simp[inl_room_history_restore_def] >> metis_tac[inl_extend_window_decode_walk]
+QED
+
+Theorem inl_room_history_restore_splice_window:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ inl_site_frame_position site f fs act /\
+  f.if_fn = q.bp_fn /\ inl_room_history_restore h pair q n opening a mids closing r ==>
+  ?topening ta tmids tclosing tr.
+    extend_restore_ok act.ia_fn.fn_blocks topening ta tmids tclosing tr /\
+    (EL ta topening.bb_instructions).inst_outputs =
+      MAP f.if_var (EL a opening.bb_instructions).inst_outputs /\
+    (EL tr tclosing.bb_instructions).inst_operands =
+      MAP (inl_map_operand f.if_var) (EL r closing.bb_instructions).inst_operands
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `extend_restore_ok q.bp_fn.fn_blocks opening a mids closing r` by
+    fs[inl_room_history_restore_def] >>
+  `?v. (EL r closing.bb_instructions).inst_operands = [Var v]` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  qpat_assum `inl_site_layout _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
+  Cases_on `fs`
+  >- (fs[inl_site_frame_position_def] >> Cases_on `q.bp_fn = site.site_caller`
+      >- (fs[] >> drule_all inl_restore_splice_caller_window >> strip_tac >>
+          qexistsl_tac [`topening`,`ta`,`tmids`,`tclosing`,`tr`] >>
+          simp[inl_map_operand_id]) >>
+      fs[] >> qexistsl_tac [`opening`,`a`,`mids`,`closing`,`r`] >>
+      simp[inl_map_operand_id]) >>
+  fs[inl_site_frame_position_def] >>
+  `extend_restore_ok site.site_callee.fn_blocks opening a mids closing r` by
+    metis_tac[] >>
+  drule_all inl_restore_splice_callee_window >> strip_tac >>
+  qexistsl_tac [`topening`,`ta`,`tmids`,`tclosing`,`tr`] >>
+  fs[inline_inst_fields_def, clone_instruction_def, clone_operand_def,
+     inl_map_operand_def] >>
+  CONV_TAC (LAND_CONV (RATOR_CONV (RAND_CONV ETA_CONV))) >> REFL_TAC
+QED
+
 Definition inl_room_fmp_position_def:
-  inl_room_fmp_position fn inst s <=>
+  inl_room_fmp_position pending_extend fn inst s <=>
     inst.inst_opcode = DALLOCA \/
-    (inl_room_decoder_position fn s /\ ~inl_room_restore_interior fn s)
+    (inl_room_decoder_position fn s /\ ~pending_extend)
 End
 
 Definition inl_scoped_headroom_at_def:
-  inl_scoped_headroom_at C fn inst s <=>
+  inl_scoped_headroom_at pending_extend C fn inst s <=>
     s.vs_alloca_next < 2 ** 254 /\
-    (ctx_has_dalloca C /\ inl_room_fmp_position fn inst s ==>
+    (ctx_has_dalloca C /\ inl_room_fmp_position pending_extend fn inst s ==>
      w2n s.vs_fmp < 2 ** 254)
 End
 
@@ -84,9 +153,9 @@ QED
 Triviality inl_scoped_headroom_monotone:
   s.vs_alloca_next <= t.vs_alloca_next /\ w2n s.vs_fmp <= w2n t.vs_fmp /\
   (ctx_has_dalloca C ==> ctx_has_dalloca C') /\
-  (inl_room_fmp_position fn inst s ==> inl_room_fmp_position tfn ti t) /\
-  inl_scoped_headroom_at C' tfn ti t ==>
-  inl_scoped_headroom_at C fn inst s
+  (inl_room_fmp_position pending fn inst s ==> inl_room_fmp_position pending tfn ti t) /\
+  inl_scoped_headroom_at pending C' tfn ti t ==>
+  inl_scoped_headroom_at pending C fn inst s
 Proof
   simp[inl_scoped_headroom_at_def] >> metis_tac[LESS_EQ_LESS_TRANS]
 QED
@@ -96,9 +165,8 @@ Theorem inl_scoped_headroom_boundary:
   inl_site_boundary vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  (inl_room_restore_interior a.ia_fn a.ia_state ==> inl_room_restore_interior fn s) /\
-  inl_scoped_headroom_at C' a.ia_fn a.ia_inst a.ia_state ==>
-  inl_scoped_headroom_at C fn i s
+  inl_scoped_headroom_at pending C' a.ia_fn a.ia_inst a.ia_state ==>
+  inl_scoped_headroom_at pending C fn i s
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule inl_site_boundary_frontier >> strip_tac >>
@@ -129,42 +197,34 @@ Theorem inl_fit_scoped_headroom:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ wf_function fn /\
   inl_fit_at vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
-  (inl_room_restore_interior a.ia_fn a.ia_state ==> inl_room_restore_interior fn s) /\
-  mem_inv inl_scoped_headroom_at C' vs ==>
-  inl_scoped_headroom_at C fn i s
+  inl_scoped_headroom_at pending C' a.ia_fn a.ia_inst a.ia_state ==>
+  inl_scoped_headroom_at pending C fn i s
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   fs[inl_fit_at_def] >>
-  drule inl_site_boundary_frontier >> strip_tac >>
-  `inl_scoped_headroom_at C' a.ia_fn a.ia_inst a.ia_state` by
-    (fs[mem_inv_raw_reachable] >> metis_tac[]) >>
   drule_all inl_scoped_headroom_boundary >> simp[]
 QED
 
 Theorem inl_reach_aligned_scoped_headroom:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ wf_function s.rc_fn /\
   inl_reach_aligned vs C C' lo D site s t w /\
-  (inl_room_restore_interior t.rc_fn t.rc_state ==>
-   inl_room_restore_interior s.rc_fn s.rc_state) /\
-  inl_scoped_headroom_at C' t.rc_fn t.rc_inst t.rc_state ==>
-  inl_scoped_headroom_at C s.rc_fn s.rc_inst s.rc_state
+  inl_scoped_headroom_at pending C' t.rc_fn t.rc_inst t.rc_state ==>
+  inl_scoped_headroom_at pending C s.rc_fn s.rc_inst s.rc_state
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   fs[inl_reach_aligned_def] >>
-  `inl_room_restore_interior w.rw_activation.ia_fn w.rw_activation.ia_state ==>
-   inl_room_restore_interior s.rc_fn s.rc_state` by simp[] >>
-  `inl_scoped_headroom_at C' w.rw_activation.ia_fn w.rw_activation.ia_inst
+  `inl_scoped_headroom_at pending C' w.rw_activation.ia_fn w.rw_activation.ia_inst
      w.rw_activation.ia_state` by simp[] >>
   drule_all inl_scoped_headroom_boundary >> simp[]
 QED
 
 Definition inl_scoped_checked_reachable_def:
-  inl_scoped_checked_reachable vs C stk PG G tn fn i s <=>
+  inl_scoped_checked_reachable pending vs C stk PG G tn fn i s <=>
     vs.vs_alloca_next < dimword (:256) /\
     (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp) /\
     frame_reachable_while
       (\G tn fn inst s. inliner_allocation_fits vs C inst s /\
-        inl_scoped_headroom_at C fn inst s /\ ~cut_safe_decode_stop G tn fn s)
+        inl_scoped_headroom_at (pending fn s) C fn inst s /\ ~cut_safe_decode_stop G tn fn s)
       vs C stk PG G tn fn i s
 End
 
@@ -191,18 +251,18 @@ QED
 
 Theorem inl_scoped_checked_reachable_from_fits:
   EVERY wf_function C.ctx_functions /\ inlined_frames_fit vs C /\
-  inlined_dallocas_fit vs C /\ mem_inv inl_scoped_headroom_at C vs /\
+  inlined_dallocas_fit vs C /\ mem_inv (\C f i s. inl_scoped_headroom_at (pending f s) C f i s) C vs /\
   frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
     vs C stk PG G tn fn i s ==>
-  inl_scoped_checked_reachable vs C stk PG G tn fn i s /\
-  inl_scoped_headroom_at C fn i s
+  inl_scoped_checked_reachable pending vs C stk PG G tn fn i s /\
+  inl_scoped_headroom_at (pending fn s) C fn i s
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `!a b c d f j t. frame_reachable vs C a b c d f j t ==>
       raw_reachable vs C f j t` by metis_tac[frameRawProjectionTheory.frame_reachable_raw] >>
   `raw_reachable vs C fn i s` by metis_tac[frame_reachable_while_unrestricted] >>
   `!f j t. raw_reachable vs C f j t ==>
-      inliner_allocation_fits vs C j t /\ inl_scoped_headroom_at C f j t` by
+      inliner_allocation_fits vs C j t /\ inl_scoped_headroom_at (pending f t) C f j t` by
     (fs[inlined_frames_fit_def, inlined_dallocas_fit_def, inliner_allocation_fits_def,
         mem_inv_raw_reachable] >> metis_tac[]) >>
   `vs.vs_alloca_next < dimword (:256) /\
