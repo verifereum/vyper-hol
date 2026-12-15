@@ -17,8 +17,7 @@
  *   transform_function_with  — update DLOAD pairs globally, then each block
  *   transform_function       — instantiate the ordered function traversal
  *
- * Models concrete memory and single-use DLOAD pairs. Python's memory_abstract
- * mode and multi-use DLOAD optimization are outside this implementation.
+ * Models concrete memory.
  *)
 
 Theory mmTransform
@@ -106,7 +105,7 @@ Definition nop_ids_of_group_def:
           pin <> SOME id /\
           (case dfg_get_inst_by_id dfg id of
             SOME inst =>
-              if inst.inst_opcode IN {MLOAD; CALLDATALOAD; DLOAD} then
+              if inst.inst_opcode = mode_load_opcode mode then
                 (* Load: only nop if all uses are within group *)
                 case inst.inst_outputs of
                   [out_var] => load_safe_to_nop dfg out_var cg.cg_inst_ids
@@ -188,14 +187,48 @@ End
 
 (* ===== Block-level transforms ===== *)
 
+Definition mm_replace_dfg_insts_def:
+  mm_replace_dfg_insts dfg old_insts new_insts =
+    let dfg' = FOLDL (\g inst.
+      let g' = FOLDL (\a v. dfg_remove_use a v inst.inst_id)
+                  g (operand_vars inst.inst_operands) in
+      FOLDL dfg_remove_def g' inst.inst_outputs) dfg old_insts in
+    FOLDL dfg_add_inst dfg' new_insts
+End
+
+(* Rewrite the representative before deciding which loads still have users.
+   Each later group sees the DFG left by the preceding groups. *)
+Definition mm_apply_copy_group_def:
+  mm_apply_copy_group apply mode (insts, dfg, st) cg =
+    case FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE insts) of
+      NONE => (insts, dfg, st)
+    | SOME rep =>
+        let (replacement, st') = apply mode [(rep.inst_id, cg)] st rep in
+        let dfg' = mm_replace_dfg_insts dfg [rep] replacement in
+        let nop_ids = nop_ids_of_group dfg' mode insts cg in
+        let removed = FILTER (\i. MEM i.inst_id nop_ids) insts in
+        let insts' = FLAT (MAP (\i.
+          if i.inst_id = rep.inst_id then replacement
+          else if MEM i.inst_id nop_ids then [mk_nop_from i]
+          else [i]) insts) in
+        (insts', mm_replace_dfg_insts dfg' removed (MAP mk_nop_from removed),
+         st')
+End
+
+Definition mm_transform_mode_def:
+  mm_transform_mode apply mode (bb, dfg, st) =
+    let groups = (scan_block dfg mode bb).ss_flushed in
+    let (insts, dfg', st') =
+      FOLDL (mm_apply_copy_group apply mode) (bb.bb_instructions, dfg, st)
+        groups in
+    (bb with bb_instructions := insts, dfg', st')
+End
+
 Definition transform_block_mode_def:
   transform_block_mode dfg mode bb =
-    let scan_result = scan_block dfg mode bb in
-    let groups = scan_result.ss_flushed in
-    let nop_set = nop_ids_of_groups dfg mode bb.bb_instructions groups in
-    let rep_map = rep_map_of_groups bb.bb_instructions groups in
-    bb with bb_instructions :=
-      FLAT (MAP (apply_groups_inst mode nop_set rep_map) bb.bb_instructions)
+    FST (mm_transform_mode
+      (\m reps st inst. (apply_groups_inst m [] reps inst, st))
+      mode (bb, dfg, ()))
 End
 
 (* Memzero transform.
@@ -248,14 +281,20 @@ Definition apply_memzero_inst_def:
       | NONE => [inst]
 End
 
+(* Memzero keeps the last instruction in copy merge order. *)
+Definition memzero_group_edits_def:
+  memzero_group_edits groups =
+    FOLDL (\(nops, reps) cg.
+      case REVERSE cg.cg_inst_ids of
+        [] => (nops, reps)
+      | id :: earlier => (REVERSE earlier ++ nops, (id, cg) :: reps))
+      ([], []) groups
+End
+
 Definition transform_block_memzero_def:
   transform_block_memzero dfg bb =
-    let scan_result = scan_block_memzero dfg bb in
-    let groups = scan_result.mz_flushed in
-    (* Mem2Mem as dummy mode: memzero groups have no loads, so pin
-       logic in nop_ids_of_group never fires regardless of mode. *)
-    let nop_set = nop_ids_of_groups dfg Mem2Mem bb.bb_instructions groups in
-    let rep_map = rep_map_of_groups bb.bb_instructions groups in
+    let (nop_set, rep_map) =
+      memzero_group_edits (scan_block_memzero dfg bb).mz_flushed in
     bb with bb_instructions :=
       FLAT (MAP (apply_memzero_inst nop_set rep_map) bb.bb_instructions)
 End
@@ -278,31 +317,86 @@ End
 
 (* ===== Full transform: all sub-passes composed ===== *)
 
-(* The block-local sub-passes follow the function-wide DLOAD update. *)
+Definition mm_transform_block_def:
+  mm_transform_block memzero apply dfg st bb =
+    let (zeroed, st') = memzero dfg st bb in
+    let dfg' = mm_replace_dfg_insts dfg bb.bb_instructions
+                 zeroed.bb_instructions in
+    let (out, _, st'') =
+      FOLDL (\acc mode. mm_transform_mode apply mode acc)
+        (zeroed, dfg', st') [CalldataMerge; DloadMerge; Mem2Mem] in
+    (out, st'')
+End
+
 Definition transform_block_def:
   transform_block dfg bb =
-    let bb2 = transform_block_memzero dfg bb in
-    let bb3 = transform_block_mode dfg CalldataMerge bb2 in
-    let bb4 = transform_block_mode dfg DloadMerge bb3 in
-    transform_block_mode dfg Mem2Mem bb4
+    FST (mm_transform_block
+      (\g st b. (transform_block_memzero g b, st))
+      (\mode reps st inst. (apply_groups_inst mode [] reps inst, st))
+      dfg () bb)
 End
 
 (* ===== Function-level transform ===== *)
+
+Definition mm_dload_multi_inst_def:
+  mm_dload_multi_inst dload_id store_id old_var src dst id out_var inst =
+    if inst.inst_id = dload_id then [mk_nop_from inst]
+    else if inst.inst_id = store_id then
+      [mk_dloadbytes_inst (inst with inst_id := id) src dst;
+       inst with <| inst_opcode := MLOAD;
+                    inst_operands := [dst]; inst_outputs := [out_var] |>]
+    else
+      [inst with inst_operands :=
+         MAP (\op. if op = Var old_var then Var out_var else op)
+             inst.inst_operands]
+End
+
+Definition mm_merge_dload_def:
+  mm_merge_dload fresh index (fn, st) inst_id =
+    let dfg = dfg_build_function fn in
+    case dfg_get_inst_by_id dfg inst_id of
+      NONE => (fn, st)
+    | SOME inst =>
+        case find_dload_mstore_pair dfg inst of
+          SOME dp =>
+            (fn with fn_blocks := MAP (transform_block_dload [dp]) fn.fn_blocks,
+             st)
+        | NONE =>
+            case (inst.inst_operands, inst.inst_outputs) of
+              ([src], [out_var]) =>
+                (case dfg_get_uses dfg out_var of
+                   _ :: _ :: _ =>
+                     (case FIND (\i. MEM out_var (operand_vars i.inst_operands))
+                             (EL index fn.fn_blocks).bb_instructions of
+                        NONE => (fn, st)
+                      | SOME store =>
+                          (case dload_store_destination out_var store of
+                             NONE => (fn, st)
+                           | SOME dst =>
+                               let (id, new_var, st') = fresh store st in
+                               let rewrite = mm_dload_multi_inst inst_id
+                                 store.inst_id out_var src dst id new_var in
+                               (fn with fn_blocks := MAP (\bb.
+                                  bb with bb_instructions :=
+                                    FLAT (MAP rewrite bb.bb_instructions))
+                                  fn.fn_blocks, st')))
+                 | _ => (fn, st))
+            | _ => (fn, st)
+End
 
 (* Python visits blocks in stored order. A DLOAD can update a store in
    an earlier block; that block is not rescanned. Share this traversal
    between the plain transform and the supply-threaded transform. *)
 Definition transform_function_with_def:
-  transform_function_with block_transform state fn =
+  transform_function_with fresh block_transform state fn =
     FOLDL (\(current, st) index.
       if index < LENGTH current.fn_blocks then
           let bb = EL index current.fn_blocks in
-          let pairs = find_dload_pairs (dfg_build_function current)
-                        bb.bb_instructions in
-          let updated = current with fn_blocks :=
-            MAP (transform_block_dload pairs) current.fn_blocks in
-          case block_transform (dfg_build_function updated) st
-                 (transform_block_dload pairs bb) of
+          let dloads = FILTER (\i. i.inst_opcode = DLOAD) bb.bb_instructions in
+          let (updated, st') = FOLDL (mm_merge_dload fresh index) (current, st)
+            (MAP (\i. i.inst_id) dloads) in
+          case block_transform (dfg_build_function updated) st'
+                 (EL index updated.fn_blocks) of
             (bb', st') =>
               (updated with fn_blocks :=
                  LUPDATE bb' index updated.fn_blocks, st')
@@ -313,5 +407,7 @@ End
 Definition transform_function_def:
   transform_function fn =
     FST (transform_function_with
+      (\inst st. (inst.inst_id,
+         STRCAT "__mm_dload_" (num_to_dec_string inst.inst_id), st))
       (\dfg st bb. (transform_block dfg bb, st)) () fn)
 End
