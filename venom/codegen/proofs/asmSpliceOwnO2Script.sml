@@ -73,7 +73,10 @@ Proof
       >- (rpt gen_tac >> strip_tac >> irule splice_inst_step_own_tbl_ok >>
           simp[] >> goal_assum (drule_at Any) >> simp[])
       >- (rpt strip_tac >> irule splice_inst_step_own_tbl_terminal >> simp[])
-      >- metis_tac[]
+      >- (rpt strip_tac >>
+          qpat_x_assum `asm_static_wf_tbl _ ==> _` mp_tac >>
+          impl_tac >- asm_rewrite_tac[] >>
+          disch_then irule >> asm_rewrite_tac[])
       >> (rpt gen_tac >> simp[Once sym_run_own_tbl_def, sym_init_def,
             sym_state_labels_in_def, MEM_MAP])) >>
   simp[]
