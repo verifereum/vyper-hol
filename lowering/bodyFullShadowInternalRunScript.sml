@@ -7,6 +7,7 @@ Ancestors
   bodyInternalFunctionIntervalProps internalBlockPackagingProps compileUnit
   constSubstMods groupedInternalLabels intCallLookup alist pair externalEntryShape
   externalEntryChecks context ctorDeployDefs constSubst bodySim[qualified]
+  bodyImportedCtorArgAllocMods
 Libs
   monadsyntax
 
@@ -473,15 +474,14 @@ Proof
     (package_constructor_unit mods T (K global_nonreentrant_slot) constructor)` >>
   rename1 `set_constructor_package_target _ _ = cpkg` >>
   PairCases_on `cpkg` >>
-  `EVERY (fn_allocs_ok_unit mods) (order_internals_unit
-     (deploy_internal_order_unit (SOME constructor) (ints ++ ctors)) (ints ++ ctors)) /\
-   run_deploy_lowering T rp bc (imm_len_mods mods) cpkg1 0 ips
+  `run_deploy_lowering T rp bc (imm_len_mods mods) cpkg1 0 ips
      cpkg0 cpkg6 cpkg2 cpkg3 cpkg4 cpkg5 "__deploy" = SOME unit` by
     (qpat_x_assum `lower_vyper_deploy_unit_mods _ _ _ _ = _` mp_tac >>
      simp[lower_vyper_deploy_unit_mods_def, GSYM imm_len_mods_def, AllCaseEqs(),
           EVERY_APPEND] >>
      simp[EVERY_MEM]) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac
+  >- (rw[EVERY_MEM] >> drule_all_then ACCEPT_TAC selected_imported_ctor_alloc_mods) >>
   drule deploy_internal_run_labels >> strip_tac >>
   `raw.ctx_functions = unit.cu_context.ctx_functions` by
     fs[install_immutable_reservation_def] >>
