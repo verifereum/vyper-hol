@@ -8,6 +8,7 @@ Ancestors
   loweringCallBudgetHistory loweringBudgetDallocaWindows loweringBudgetRecorderOutcomes
   o1LowerDloadShared o1LowerDloadOccurrence decodeAbortDefs decodeStopReach ptrDiscipline
   unitMemInv unitTransformDefs contextRawReachable frameRawProjection
+  frameJointTransition frameFiniteJointDecoration
   venomInst venomState venomWf list arithmetic words
 
 Definition inl_room_decoder_position_def:
@@ -62,6 +63,42 @@ Theorem inl_room_history_restore_walk:
          (DROP q.bp_state.vs_inst_idx bb.bb_instructions)
 Proof
   simp[inl_room_history_restore_def] >> metis_tac[inl_extend_window_decode_walk]
+QED
+
+Theorem inl_room_history_restore_advance:
+  inl_room_history_restore h pair p n opening a mids closing r /\
+  q.bp_fn = p.bp_fn /\ q.bp_stack = p.bp_stack /\
+  (!j. active_inst q.bp_fn j q.bp_state ==> j.inst_opcode <> DALLOCA) /\
+  lookup_block q.bp_state.vs_current_bb q.bp_fn.fn_blocks = SOME bb /\
+  q.bp_state.vs_inst_idx < LENGTH bb.bb_instructions /\
+  inl_restore_inside opening a mids closing r bb q.bp_state.vs_inst_idx /\
+  ~MEM i.inst_opcode [DALLOCA; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; SETFMP] ==>
+  inl_room_history_restore (h ++ [BudgetStep (LENGTH h) p i fuel (OK post) q])
+    (\k. if k = n then SUC (LENGTH h) else pair k) q n opening a mids closing r
+Proof
+  simp[inl_room_history_restore_def, lower_history_restore_pending_def, EL_APPEND_EQN] >>
+  disch_then (MAP_EVERY strip_assume_tac o CONJUNCTS) >> simp[] >>
+  qx_gen_tac `j` >> strip_tac >> Cases_on `j < LENGTH h`
+  >- (simp[] >> metis_tac[]) >>
+  `j = LENGTH h` by decide_tac >>
+  fs[lower_event_allocates_def, lower_event_consumes_def, lower_event_sets_fmp_def]
+QED
+
+Theorem inl_room_history_restore_close:
+  inl_room_history_restore h pair p n opening a mids closing r /\
+  EL n h = BudgetStep n alloc ai alloc_fuel (OK after_alloc) enter /\
+  i.inst_opcode = SETFMP /\
+  eval_operands i.inst_operands p.bp_state = SOME [alloc.bp_state.vs_fmp] /\
+  post.vs_fmp = alloc.bp_state.vs_fmp /\ q.bp_state.vs_fmp = alloc.bp_state.vs_fmp ==>
+  lower_history_restored (h ++ [BudgetStep (LENGTH h) p i fuel (OK post) q]) n (LENGTH h)
+Proof
+  simp[inl_room_history_restore_def, lower_history_restore_pending_def] >>
+  disch_then (MAP_EVERY strip_assume_tac o CONJUNCTS) >>
+  fs[lower_event_allocates_def] >>
+  simp[lower_history_restored_def, EL_APPEND_EQN] >>
+  qexistsl_tac [`alloc`, `ai`, `alloc_fuel`, `after_alloc`, `enter`,
+                `p`, `i`, `fuel`, `post`, `q`] >>
+  asm_rewrite_tac[] >> fs[] >> metis_tac[]
 QED
 
 Theorem inl_room_history_restore_splice_window:
@@ -308,12 +345,17 @@ QED
 
 Theorem inl_reach_aligned_scoped_headroom:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ wf_function s.rc_fn /\
-  inl_reach_aligned vs C C' lo D site s t w /\
+  inl_site_boundary vs C C' lo D site
+    (JointConfig s.rc_stack s.rc_params s.rc_prov s.rc_taint s.rc_fn
+      s.rc_inst s.rc_state [] FEMPTY [] [])
+    w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params w.rw_occ
+    w.rw_frame w.rw_coframes w.rw_activation w.rw_suspended w.rw_sites w.rw_dyn /\
+  w.rw_activation.ia_fn = t.rc_fn /\ w.rw_activation.ia_inst = t.rc_inst /\
+  w.rw_activation.ia_state = t.rc_state /\
   inl_scoped_headroom_at pending C' t.rc_fn t.rc_inst t.rc_state ==>
   inl_scoped_headroom_at pending C s.rc_fn s.rc_inst s.rc_state
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  fs[inl_reach_aligned_def] >>
   `inl_scoped_headroom_at pending C' w.rw_activation.ia_fn w.rw_activation.ia_inst
      w.rw_activation.ia_state` by simp[] >>
   drule_all inl_scoped_headroom_boundary >> simp[]
@@ -328,6 +370,35 @@ Definition inl_scoped_checked_reachable_def:
         inl_scoped_headroom_at (pending fn s) C fn inst s /\ ~cut_safe_decode_stop G tn fn s)
       vs C stk PG G tn fn i s
 End
+
+Theorem inl_scoped_checked_prefix:
+  !path q qc.
+    joint_segment C q path qc /\
+    (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+       inl_scoped_checked_reachable pending vs C stk PG G tn fn i s) /\
+    (!k. k < LENGTH path ==>
+      case EL k (q::MAP SND path) of JointConfig stk PG G tn fn i s oms om hs h =>
+        inliner_allocation_fits vs C i s /\
+        inl_scoped_headroom_at (pending fn s) C fn i s /\
+        ~cut_safe_decode_stop G tn fn s) ==>
+    case qc of JointConfig stk PG G tn fn i s oms om hs h =>
+      inl_scoped_checked_reachable pending vs C stk PG G tn fn i s
+Proof
+  Induct >- simp[joint_segment_def] >>
+  qx_gen_tac `edge` >> PairCases_on `edge` >>
+  simp[joint_segment_def] >> rpt gen_tac >> strip_tac >>
+  first_x_assum irule >> qexists_tac `edge1` >> simp[] >> conj_tac
+  >- (gen_tac >> strip_tac >>
+      qpat_x_assum `!k. k < SUC _ ==> _` (qspec_then `SUC k` mp_tac) >> simp[EL]) >>
+  qpat_x_assum `!k. k < SUC _ ==> _` (qspec_then `0` mp_tac) >> simp[EL] >>
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`q` |-> `q`, `q'` |-> `edge1`, `ev` |-> `edge0`,
+    `Q` |-> `\G tn fn i s.
+    inliner_allocation_fits vs C i s /\
+    inl_scoped_headroom_at (pending fn s) C fn i s /\ ~cut_safe_decode_stop G tn fn s`]
+    joint_transition_frame_reachable_while)) >>
+  Cases_on `q` >> Cases_on `edge1` >> fs[inl_scoped_checked_reachable_def]
+QED
 
 Triviality inl_scoped_while_strengthen:
   !Q vs C stk PG G tn fn inst s.
