@@ -273,15 +273,6 @@ Proof
       stackPlanTypesTheory.is_label_operand_def]
 QED
 
-Theorem fmp_make_root_layout_shape_ok:
-  fmp_make_root_layout ctx fn info runner s =
-    SOME (FmpRootLayout n root pc s') /\ EVERY inst_shape_ok (fn_insts fn) ==>
-  EVERY inst_shape_ok (OPTION_TO_LIST root) /\ EVERY inst_shape_ok (OPTION_TO_LIST pc)
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] fmp_make_root_layout_shape_ok_at))
-QED
-
 Theorem fn_inst_wf_fn_insts:
   fn_inst_wf fn <=> EVERY inst_wf (fn_insts fn)
 Proof

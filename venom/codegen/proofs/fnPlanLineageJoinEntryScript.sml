@@ -64,12 +64,8 @@ Proof
     (input_vars_from q sb.bb_instructions (live_vars_at (liveness_analyze fn) succ 0))` by
     (irule generate_block_plan_join_edge_suffix >> goal_assum (drule_at Any) >> simp[]) >>
   `phi_uses_disjoint (collect_phis sb.bb_instructions)` by
-    (`MEM sb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
-     `~EVERY (\b. NULL (collect_phis b.bb_instructions)) fn.fn_blocks` by
-       (simp[listTheory.EVERY_MEM, listTheory.EXISTS_MEM, combinTheory.o_DEF] >>
-        qexists_tac `sb` >> simp[]) >>
-     gvs[codegen_ready_fn_def, phi_operands_ready_def, phi_block_ready_def,
-         listTheory.EVERY_MEM] >> metis_tac[]) >>
+    (irule fnPlanLineagePhiClassesTheory.ready_block_phi_uses_disjoint >>
+     metis_tac[lookup_block_MEM]) >>
   `!v i. FLOOKUP (FST (build_phi_maps p (collect_phis sb.bb_instructions))) v = SOME i ==>
     IS_SOME (FLOOKUP (SND (build_phi_maps p (collect_phis sb.bb_instructions))) i)` by
     (rpt strip_tac >> irule analyzed_edge_phi_matching_total >>
@@ -91,10 +87,12 @@ Proof
   conj_tac >- (simp[Abbr `cells`] >> irule native_slot_cells_classes >> simp[] >> metis_tac[]) >>
   `MAP (phi_cell_value T) cells = MAP Var
     (input_vars_from p sb.bb_instructions (live_vars_at (liveness_analyze fn) succ 0))` by
-    (simp[Abbr `cells`] >> irule input_vars_from_cells_projection >> simp[] >> metis_tac[]) >>
+    (simp[Abbr `cells`] >> irule input_vars_from_cells_projection >>
+     simp[fnPlanLineageDistinctTheory.ready_live_vars_at_distinct] >> metis_tac[]) >>
   `MAP (phi_cell_value F) cells = MAP Var
     (input_vars_from q sb.bb_instructions (live_vars_at (liveness_analyze fn) succ 0))` by
     (simp[Abbr `cells`] >> irule input_vars_from_cells_projection >>
+     simp[fnPlanLineageDistinctTheory.ready_live_vars_at_distinct] >>
      conj_tac >- metis_tac[] >>
      `FST (build_phi_maps p (collect_phis sb.bb_instructions)) =
       FST (build_phi_maps q (collect_phis sb.bb_instructions))` by
