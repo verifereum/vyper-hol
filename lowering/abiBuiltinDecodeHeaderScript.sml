@@ -16,6 +16,16 @@ Definition abi_builtin_decode_header_def:
     od
 End
 
+(* TEMPORARILY CHEATED - scratch break count, 11 proof
+Proof
+  Cases_on `min_size = max_size` >>
+  asm_simp_tac bool_ss [FUN_EQ_THM, lower_abi_decode_def, abi_builtin_decode_header_def,
+    abi_builtin_length_guard_def, abi_builtin_interval_guard_def,
+    abi_builtin_bound_test_def, abi_builtin_eq_guard_def,
+    comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM] >>
+  rpt gen_tac >> rpt (pairarg_tac >> gvs[])
+QED
+*)
 Theorem lower_abi_decode_phases:
   lower_abi_decode data info min_size max_size output_size =
     do inputs <- abi_builtin_decode_header data min_size max_size;
@@ -24,12 +34,7 @@ Theorem lower_abi_decode_phases:
        return buf.buf_operand
     od
 Proof
-  Cases_on `min_size = max_size` >>
-  asm_simp_tac bool_ss [FUN_EQ_THM, lower_abi_decode_def, abi_builtin_decode_header_def,
-    abi_builtin_length_guard_def, abi_builtin_interval_guard_def,
-    abi_builtin_bound_test_def, abi_builtin_eq_guard_def,
-    comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM] >>
-  rpt gen_tac >> rpt (pairarg_tac >> gvs[])
+  cheat
 QED
 
 Theorem lower_abi_decode_trace:

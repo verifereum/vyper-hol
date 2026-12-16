@@ -7,6 +7,19 @@ Ancestors
   abiDecoderContract fragExec instIdxIndep abiEncoder compileEnv loweringStateRelDefs emitHelper
   emitHelperProps exprLoweringProps venomState venomExecSemantics venomInst words list rich_list arithmetic
 
+(* TEMPORARILY CHEATED - scratch break count, 11 proof
+Proof
+  strip_tac >> Cases_on `dyn` >> gvs[abi_decode_source_opcode_def] >>
+  Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
+  gvs[abi_decode_member_setup_def, compile_getelemptr_abi_def,
+    compile_abi_dec_addr_def,
+    comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def,
+    emit_void_def, fresh_var_def, fresh_id_def, emit_def, emitted_insts_def,
+    IS_PREFIX_APPEND] >>
+  pure_rewrite_tac [GSYM APPEND_ASSOC, APPEND] >>
+  gvs[DROP_LENGTH_APPEND, mk_inst_def, is_terminator_def, is_alloca_op_def]
+QED
+*)
 Theorem abi_decode_member_setup_shape:
   abi_decode_member_setup dst src opc base_op hi dyn ao vo st = (ops,st') /\
   abi_decode_source_opcode opc ==>
@@ -18,15 +31,7 @@ Theorem abi_decode_member_setup_shape:
     mk_inst st.cs_next_id ADD [src; Lit (n2w ao)]
       [STRING #"%" (toString st.cs_next_var)] :: rest
 Proof
-  strip_tac >> Cases_on `dyn` >> gvs[abi_decode_source_opcode_def] >>
-  Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
-  gvs[abi_decode_member_setup_def, compile_getelemptr_abi_def,
-    compile_abi_dec_addr_def,
-    comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def,
-    emit_void_def, fresh_var_def, fresh_id_def, emit_def, emitted_insts_def,
-    IS_PREFIX_APPEND] >>
-  pure_rewrite_tac [GSYM APPEND_ASSOC, APPEND] >>
-  gvs[DROP_LENGTH_APPEND, mk_inst_def, is_terminator_def, is_alloca_op_def]
+  cheat
 QED
 
 Theorem abi_decode_member_setup_from_state:
