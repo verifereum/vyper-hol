@@ -762,6 +762,28 @@ Proof
   drule_all mm_local_phase_supply_dfg >> metis_tac[]
 QED
 
+Theorem mm_supply_dfg_inv_init:
+  wf_function fn /\ ssa_form fn /\
+  EVERY (\id. id < s.irs_next_inst) (fn_ir_inst_ids fn) /\
+  list_subset (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) s.irs_used_vars /\
+  PERM (fn_insts fn) (xs ++ rest) ==>
+  mm_supply_dfg_inv rest (xs,dfg_build_function fn,s)
+Proof
+  strip_tac >>
+  `mm_supply_dfg_inv [] (fn_insts fn,dfg_build_function fn,s)` by
+    (simp[mm_supply_dfg_inv_def] >> rpt conj_tac
+     >- metis_tac[mm_dfg_build_matches]
+     >- metis_tac[wf_function_def, venomInstIdsPropsTheory.fn_inst_ids_distinct_all_distinct]
+     >- (`MAP (\i. i.inst_id) (fn_insts fn) = fn_ir_inst_ids fn` by
+          (simp[fn_ir_inst_ids_def, fn_insts_def, fn_insts_blocks_map_id] >>
+           AP_TERM_TAC >> irule MAP_CONG >> simp[block_ir_inst_ids_def]) >>
+         qpat_assum `MAP _ _ = fn_ir_inst_ids fn` (fn eq =>
+           qpat_x_assum `EVERY _ (fn_ir_inst_ids fn)` (mp_tac o REWRITE_RULE [GSYM eq])) >>
+         simp[EVERY_MAP, combinTheory.o_DEF]) >>
+     fs[ssa_form_def]) >>
+  metis_tac[mm_supply_dfg_inv_perm, APPEND_NIL]
+QED
+
 Theorem mm_local_prefix_dfg_matches:
   wf_function fn0 /\ ssa_form fn0 /\ ir_supply_covers_fn supply fn0 /\
   index < LENGTH fn0.fn_blocks /\ mm_local_prefix fn0 supply index k = (bb,sk) ==>
@@ -790,19 +812,7 @@ Proof
          (ACCEPT_TAC o REWRITE_RULE [eq])))) >>
   `mm_supply_dfg_inv rest ((EL index fn0.fn_blocks).bb_instructions,
                            dfg_build_function fn0,supply)` by
-    (`mm_supply_dfg_inv [] (fn_insts fn0,dfg_build_function fn0,supply)` by
-      (simp[mm_supply_dfg_inv_def] >> rpt conj_tac
-       >- metis_tac[mm_dfg_build_matches]
-       >- metis_tac[wf_function_def, venomInstIdsPropsTheory.fn_inst_ids_distinct_all_distinct]
-       >- (`MAP (\i. i.inst_id) (fn_insts fn0) = fn_ir_inst_ids fn0` by
-            (simp[fn_ir_inst_ids_def, fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_map_id] >>
-             AP_TERM_TAC >> irule MAP_CONG >> simp[block_ir_inst_ids_def]) >>
-           `EVERY (\id. id < supply.irs_next_inst)
-              (MAP (\i. i.inst_id) (fn_insts fn0))` by fs[ir_supply_covers_fn_def] >>
-           fs[EVERY_MAP, combinTheory.o_DEF])
-       >- fs[ssa_form_def] >>
-       metis_tac[mm_outputs_covered_fn]) >>
-     metis_tac[mm_supply_dfg_inv_perm, APPEND_NIL]) >>
+    metis_tac[mm_supply_dfg_inv_init, mm_outputs_covered_fn, ir_supply_covers_fn_def] >>
   qabbrev_tac `state = mm_local_prefix_state fn0 supply index k` >>
   PairCases_on `state` >>
   qpat_x_assum `Abbrev _` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>

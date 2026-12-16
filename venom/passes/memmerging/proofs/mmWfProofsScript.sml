@@ -135,7 +135,7 @@ QED
 (* ===== Structural helpers for wf preservation ===== *)
 
 (* General: LAST of FLAT MAP when last element maps to singleton *)
-Theorem last_flat_map_singleton[local]:
+Theorem last_flat_map_singleton:
   !f l. l <> [] /\ (!x. f x <> []) /\ f (LAST l) = [LAST l] ==>
         LAST (FLAT (MAP f l)) = LAST l
 Proof
@@ -311,7 +311,7 @@ Proof
   simp[EL_APPEND2]
 QED
 
-Theorem flat_map_bb_well_formed[local]:
+Theorem flat_map_bb_well_formed:
   !f bb.
     bb_well_formed bb /\
     (!inst. f inst <> []) /\
@@ -358,7 +358,7 @@ QED
 (* ===== Scan ID tracking: IDs in scan results come from fn_insts ===== *)
 
 (* find_dload_mstore_pair results come from DLOAD instructions *)
-Theorem find_dload_pair_dload_id[local]:
+Theorem find_dload_pair_dload_id:
   !dfg inst dp. find_dload_mstore_pair dfg inst = SOME dp ==>
     dp.dp_dload_id = inst.inst_id /\ inst.inst_opcode = DLOAD
 Proof
@@ -366,7 +366,7 @@ Proof
 QED
 
 (* find_dload_mstore_pair: dp_mstore_id comes from dfg_get_uses *)
-Theorem find_dload_pair_mstore_in_uses[local]:
+Theorem find_dload_pair_mstore_in_uses:
   !dfg inst dp. find_dload_mstore_pair dfg inst = SOME dp ==>
     ?use_inst out_var. dfg_get_uses dfg out_var = [use_inst] /\
       use_inst.inst_opcode = MSTORE /\ dp.dp_mstore_id = use_inst.inst_id
@@ -1114,7 +1114,7 @@ Proof
   rpt CASE_TAC >> gvs[mk_dloadbytes_inst_def]
 QED
 
-Theorem transform_dload_inst_unchanged[local]:
+Theorem transform_dload_inst_unchanged:
   !pairs inst.
     (!dp. MEM dp pairs ==> dp.dp_dload_id <> inst.inst_id /\
                               dp.dp_mstore_id <> inst.inst_id) ==>
@@ -1461,6 +1461,24 @@ Proof
   metis_tac[]
 QED
 
+Theorem mm_scan_group_id_source:
+  MEM cg (scan_block dfg mode bb).ss_flushed /\
+  MEM id cg.cg_inst_ids ==>
+  (?i. MEM i bb.bb_instructions /\ i.inst_id = id /\
+       (i.inst_opcode = MSTORE \/ i.inst_opcode = mode_copy_opcode mode)) \/
+  (?v i load. dfg_get_def dfg v = SOME i /\ i.inst_id = id /\
+      MEM load bb.bb_instructions /\ load.inst_opcode = mode_load_opcode mode /\
+      MEM v load.inst_outputs)
+Proof
+  rw[scan_block_def, LET_THM] >>
+  `scan_has_id (hard_barrier (FOLDL (scan_inst dfg mode)
+    empty_scan_state bb.bb_instructions)) id` by
+    (fs[scan_has_id_def, hard_barrier_def, MEM_APPEND] >> metis_tac[]) >>
+  gvs[hard_barrier_has_id] >>
+  drule scan_foldl_ids_inv_strong >>
+  simp[scan_has_id_def, empty_scan_state_def, FDOM_FEMPTY] >> metis_tac[]
+QED
+
 (* Scan block IDs: strong version with opcode + ss_loads connection *)
 Theorem scan_block_ids_from_fn_strong[local]:
   !dfg mode fn bb cg id.
@@ -1476,17 +1494,9 @@ Theorem scan_block_ids_from_fn_strong[local]:
               load_inst.inst_opcode = mode_load_opcode mode /\
               MEM v load_inst.inst_outputs)
 Proof
-  rpt strip_tac >> gvs[scan_block_def, LET_THM] >>
-  `scan_has_id (hard_barrier (FOLDL (scan_inst (dfg_build_function fn) mode)
-    empty_scan_state bb.bb_instructions)) id` by (
-    fs[scan_has_id_def, hard_barrier_def, MEM_APPEND] >>
-    metis_tac[]) >>
-  gvs[hard_barrier_has_id] >>
-  drule scan_foldl_ids_inv_strong >> strip_tac
-  >- gvs[scan_has_id_def, empty_scan_state_def]
-  >- metis_tac[]
-  >> (imp_res_tac dfg_build_function_correct >>
-      gvs[empty_scan_state_def, FDOM_FEMPTY] >> metis_tac[])
+  rpt strip_tac >> gvs[] >>
+  drule_all mm_scan_group_id_source >> strip_tac >> gvs[] >>
+  imp_res_tac dfg_build_function_correct >> metis_tac[]
 QED
 
 (* FOLDL version for memzero *)
@@ -1621,7 +1631,7 @@ Proof
 QED
 
 Theorem mm_memzero_groups_protected:
-  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+  (!i. MEM i bb.bb_instructions /\ i.inst_id = inst.inst_id ==> i = inst) /\
   MEM inst bb.bb_instructions /\
   (inst.inst_opcode = PHI \/ is_terminator inst.inst_opcode) /\
   MEM cg (scan_block_memzero dfg bb).mz_flushed ==>
@@ -1629,7 +1639,7 @@ Theorem mm_memzero_groups_protected:
 Proof
   rpt strip_tac >>
   drule_all scan_block_memzero_ids_from_bb_strong >> strip_tac >>
-  `inst' = inst` by metis_tac[all_distinct_map_inv] >>
+  `inst' = inst` by metis_tac[] >>
   gvs[is_terminator_def]
 QED
 
@@ -1657,11 +1667,11 @@ Proof
     `apply_memzero_inst ns rs inst = [inst]` suffices_by simp[] >>
     irule apply_memzero_inst_identity >>
     irule mm_memzero_group_edits_avoids >>
-    goal_assum (drule_at Any) >> metis_tac[mm_memzero_groups_protected],
+    goal_assum (drule_at Any) >> metis_tac[mm_memzero_groups_protected, all_distinct_map_inv],
     rpt strip_tac >> irule apply_memzero_inst_identity >>
     irule mm_memzero_group_edits_avoids >>
     goal_assum (drule_at Any) >>
-    metis_tac[mm_memzero_groups_protected, MEM_LAST_NOT_NIL]
+    metis_tac[mm_memzero_groups_protected, all_distinct_map_inv, MEM_LAST_NOT_NIL]
   ]
 QED
 
