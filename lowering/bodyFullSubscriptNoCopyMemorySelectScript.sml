@@ -291,7 +291,9 @@ Resume subscript_nocopy_memory_place_select_full[fixed]:
        qpat_assum `mem_path_offset _ path = SOME (j,_)`
          (assume_tac o REWRITE_RULE [eq])) >>
      qpat_x_assum `rt = entry.type` SUBST_ALL_TAC >>
-     simp[IgnAsm `j = k`] >> qexists `path` >> simp[IgnAsm `j = k`]) >>
+     simp[IgnAsm `j = k`] >> qexists_tac `ArrayTV etv (Fixed n)` >>
+     simp[evaluated_type_fits_refl, IgnAsm `j = k`] >>
+     qexists_tac `path` >> simp[IgnAsm `j = k`]) >>
   `type_memory_size etv <> 0 ==>
      ?b sz. op_prov Gi p.ptr_operand = SOME (b,sz) /\ b <= w2n a /\
             w2n a + n * type_memory_size etv <= b + sz` by

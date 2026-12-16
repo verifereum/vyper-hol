@@ -90,7 +90,8 @@ Theorem subscript_nocopy_bind_full:
            ~is_bytestring_type (post_value_type cenv e1) ==>
            (vv_own cenv cx (post_value_type cenv e1) sa sm mid raw bvv s \/
             (~expr_writes_ok (\_. F) e1 /\ post_value_type cenv e1 = expr_type e1 /\
-             vv_detached_local cenv cx (post_value_type cenv e1) mid v bvv s)) /\
+             vv_detached_local cenv cx (post_value_type cenv e1) mid v bvv s) \/
+            vv_widened_local cenv cx e1 (post_value_type cenv e1) mid v bvv s) /\
            (!t p. bvv = LocatedValue t p ==>
              p.ptr_location = LocMemory \/ (cenv.ce_is_ctor /\ p.ptr_location = LocCode))) /\
       (cenv.ce_is_ctor /\ vv_location bvv = SOME LocCode ==>
@@ -152,7 +153,10 @@ Theorem subscript_nocopy_bind_full:
                 (~expr_writes_ok (\_. F) (Subscript ann e1 e2) /\
                  post_value_type cenv (Subscript ann e1 e2) = expr_type (Subscript ann e1 e2) /\
                  vv_detached_local cenv cx (post_value_type cenv (Subscript ann e1 e2))
-                   ee v (LocatedValue ann (mk_ptr dst loc)) t)) /\
+                   ee v (LocatedValue ann (mk_ptr dst loc)) t) \/
+                vv_widened_local cenv cx (Subscript ann e1 e2)
+                  (post_value_type cenv (Subscript ann e1 e2))
+                  ee v (LocatedValue ann (mk_ptr dst loc)) t) /\
                (!t' p. (LocatedValue ann (mk_ptr dst loc)) = LocatedValue t' p ==>
                  p.ptr_location = LocMemory \/ (cenv.ce_is_ctor /\ p.ptr_location = LocCode))) /\
           (cenv.ce_is_ctor /\ vv_location (LocatedValue ann (mk_ptr dst loc)) = SOME LocCode ==>
@@ -493,7 +497,7 @@ Resume subscript_nocopy_bind_full[other_selection]:
         (qspec_then `child_value` mp_tac) >>
       (impl_tac >- simp[]) >>
       disch_then (mp_tac o CONJUNCT1) >>
-      simp[NoAsms, vv_detached_local_def, contextTheory.mk_ptr_def]) >>
+      simp[NoAsms, vv_detached_local_def, vv_widened_local_def, contextTheory.mk_ptr_def]) >>
   qpat_assum `cenv.ce_is_ctor /\ vv_location (LocatedValue ann (mk_ptr dst loc)) = SOME LocCode ==> _`
     (ACCEPT_TAC o SRULE [contextTheory.vv_location_def, contextTheory.vv_operand_def])
 QED

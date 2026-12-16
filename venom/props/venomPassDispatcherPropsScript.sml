@@ -12,6 +12,7 @@ Ancestors
   algebraicOptWfProofs[qualified,ignore_grammar]
   algebraicOptShapeProofs[qualified,ignore_grammar]
   assignElimCorrectness[qualified,ignore_grammar]
+  rtaSupplyProofs[qualified,ignore_grammar]
 
 Theorem strip_dalloca_restores_scan[local]:
   fcg_scan_function (strip_dalloca_restores fn) = fcg_scan_function fn
@@ -71,6 +72,19 @@ Theorem sue_fn_invoke_labels_eq_scan[local]:
 Proof
   simp[sue_fn_invoke_labels_def, fcgDefsTheory.fcg_scan_function_def,
        venomInstTheory.fn_insts_def, sue_blocks_invoke_labels_eq_scan]
+QED
+
+Triviality mem2var_supply_updates_blocks:
+  mem2varDefs$m2v_transform_function_supply s fn = SOME (out,s') ==>
+  ?bbs. out = fn with fn_blocks := bbs
+Proof
+  simp[mem2varDefsTheory.m2v_transform_function_supply_def,
+       mem2varDefsTheory.m2v_transform_function_supply_checked_def,
+       mem2varDefsTheory.m2v_transform_function_supply_raw_def,
+       LET_THM] >>
+  Cases_on `mem2varDefs$m2v_rewrite_blocks_supply
+             (mem2varDefs$m2v_promo_list fn) s fn.fn_blocks` >>
+  simp[AllCaseEqs()] >> metis_tac[]
 QED
 
 Triviality remove_unused_iterate_blocks:
@@ -149,7 +163,15 @@ Proof
       fn_static_layout_effect_holds_def, fn_abi_effect_holds_def,
       fn_pass_metadata_effect_def, fn_pass_static_layout_effect_def,
       fn_pass_abi_effect_def, AllCaseEqs()] >>
-  strip_tac >> gvs[] >>
+  strip_tac >> gvs[]
+  >~ [`mem2varDefs$m2v_transform_function_supply _ _ = SOME _`]
+  >- (rename1 `mem2varDefs$m2v_transform_function_supply _ _ = SOME result` >>
+      PairCases_on `result` >> gvs[] >>
+      drule_then strip_assume_tac mem2var_supply_updates_blocks >>
+      gvs[venomInstTheory.fn_identity_metadata_eq_def,
+          venomInstTheory.fn_static_input_eq_def,
+          venomInstTheory.fn_static_layout_eq_def,
+          venomInstTheory.fn_fmp_convention_eq_def]) >>
   imp_res_tac concretize_function_fuel_metadata_transition >>
   imp_res_tac concretize_function_fuel_in_context_metadata_transition >>
   imp_res_tac concretize_function_fuel_sets_eom >>
@@ -385,25 +407,16 @@ Proof
     rtaDefsTheory.mk_assert_inst_def, rtaDefsTheory.mk_jmp_inst_def, MEM]
 QED
 
-Triviality rta_transform_insts_supply_invoke:
-  !insts s out s' i.
-    rtaDefs$rta_transform_insts_supply fn s insts = (out,s') /\
-    MEM i out /\ i.inst_opcode = INVOKE ==> MEM i insts
-Proof
-  Induct >> simp[rtaDefsTheory.rta_transform_insts_supply_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  metis_tac[rta_transform_inst_supply_invoke]
-QED
-
 Triviality rta_transform_blocks_supply_invoke:
   !bbs s out s' i bb.
     rtaDefs$rta_transform_blocks_supply fn s bbs = (out,s') /\
     MEM bb out /\ MEM i bb.bb_instructions /\ i.inst_opcode = INVOKE ==>
     ?source. MEM source bbs /\ MEM i source.bb_instructions
 Proof
-  Induct >> simp[rtaDefsTheory.rta_transform_blocks_supply_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  metis_tac[rta_transform_insts_supply_invoke]
+  rpt strip_tac >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.INST [`Q` |-> `\j. j = i`]
+    rtaSupplyProofsTheory.rta_transform_blocks_supply_property_origin)) >>
+  metis_tac[rta_transform_inst_supply_invoke]
 QED
 
 Triviality ac_merge_inst_invoke:
@@ -1103,6 +1116,65 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+Triviality mem2var_rewrite_inst_origin:
+  MEM j (FST (mem2varDefs$m2v_rewrite_inst_supply promos s i)) ==>
+  (j.inst_opcode = INVOKE ==> j = i) /\
+  (!l. MEM (Label l) j.inst_operands ==> MEM (Label l) i.inst_operands)
+Proof
+  simp[mem2varDefsTheory.m2v_rewrite_inst_supply_def] >>
+  CASE_TAC >> simp[] >>
+  rename1 `FIND _ promos = SOME promotion` >>
+  PairCases_on `promotion` >>
+  simp[mem2varDefsTheory.m2v_promote_inst_supply_def,
+       mem2varDefsTheory.m2v_promote_inst_def] >>
+  rpt (CASE_TAC >> gvs[]) >>
+  rw[] >> gvs[]
+QED
+
+Triviality mem2var_rewrite_insts_origin:
+  !insts s out s' j.
+    mem2varDefs$m2v_rewrite_insts_supply promos s insts = (out,s') /\
+    MEM j out ==>
+    ?i. MEM i insts /\ (j.inst_opcode = INVOKE ==> j = i) /\
+        (!l. MEM (Label l) j.inst_operands ==> MEM (Label l) i.inst_operands)
+Proof
+  Induct >>
+  simp[mem2varDefsTheory.m2v_rewrite_insts_supply_def, CaseEq "prod",
+       MEM_APPEND, PULL_EXISTS] >>
+  rpt strip_tac >> gvs[] >>
+  metis_tac[mem2var_rewrite_inst_origin, pairTheory.FST]
+QED
+
+Triviality mem2var_rewrite_blocks_origin:
+  !bbs s out s' j.
+    mem2varDefs$m2v_rewrite_blocks_supply promos s bbs = (out,s') /\
+    MEM j (fn_insts_blocks out) ==>
+    ?i. MEM i (fn_insts_blocks bbs) /\ (j.inst_opcode = INVOKE ==> j = i) /\
+        (!l. MEM (Label l) j.inst_operands ==> MEM (Label l) i.inst_operands)
+Proof
+  Induct >>
+  simp[mem2varDefsTheory.m2v_rewrite_blocks_supply_def,
+       venomInstTheory.fn_insts_blocks_def, CaseEq "prod", MEM_APPEND, PULL_EXISTS] >>
+  rpt strip_tac >> gvs[] >>
+  metis_tac[mem2var_rewrite_insts_origin]
+QED
+
+Theorem mem2var_supply_inst_origin:
+  mem2varDefs$m2v_transform_function_supply s fn = SOME (out,s') /\
+  MEM j (fn_insts out) ==>
+  ?i. MEM i (fn_insts fn) /\ (j.inst_opcode = INVOKE ==> j = i) /\
+      (!l. MEM (Label l) j.inst_operands ==> MEM (Label l) i.inst_operands)
+Proof
+  Cases_on `mem2varDefs$m2v_rewrite_blocks_supply
+             (mem2varDefs$m2v_promo_list fn) s fn.fn_blocks` >>
+  simp[mem2varDefsTheory.m2v_transform_function_supply_def,
+       mem2varDefsTheory.m2v_transform_function_supply_checked_def,
+       mem2varDefsTheory.m2v_transform_function_supply_raw_def, AllCaseEqs(),
+       venomInstTheory.fn_insts_def, LET_THM] >>
+  rpt strip_tac >> gvs[] >>
+  metis_tac[mem2var_rewrite_blocks_origin]
+QED
+
 Theorem execute_configured_fn_pass_introduces_no_invoke_edges:
   execute_configured_fn_pass rpolicy pass unit s fn = SOME out ==>
   introduces_no_invoke_edges fn out.fpo_function
@@ -1121,7 +1193,6 @@ Proof
   imp_res_tac lower_dload_function_supply_invoke_targets >>
   imp_res_tac make_ssa_current_fn_invoke_targets_subset >>
   imp_res_tac simplify_cfg_fn_with_labels_invoke_subset >>
-  imp_res_tac sue_expand_function_supply_structural >>
   gvs[dft_fn_invoke_subset, strip_dalloca_restores_scan,
       simplify_cfg_fn_with_labels_invoke_subset,
       simplify_cfg_invoke_subset_def,
@@ -1132,7 +1203,10 @@ Proof
          (FST (simplify_cfg_fn_with_labels fn)) fn` by
         simp[simplify_cfg_fn_with_labels_invoke_subset] >>
       gvs[simplify_cfg_invoke_subset_def,
-          simplify_cfg_fn_invoke_labels_def]) >>
+          simplify_cfg_fn_invoke_labels_def])
+  >~ [`sue_expand_function_supply _ _ = _`]
+  >- metis_tac[sue_expand_function_supply_invoke_labels_subset,
+               sue_fn_invoke_labels_eq_scan] >>
   simp[fcgDefsTheory.fcg_scan_function_def, invoke_target_member,
        venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat] >>
   TRY (MATCH_ACCEPT_TAC (SIMP_RULE (srw_ss())
@@ -1181,6 +1255,13 @@ Proof
         [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
         (SIMP_RULE (srw_ss()) [AND_IMP_INTRO] fmp_prune_operand_origin)) >>
       disch_then drule >> simp[] >> metis_tac[])
+  >~ [`mem2varDefs$m2v_transform_function_supply _ _ = SOME _`]
+  >- (rename1 `mem2varDefs$m2v_transform_function_supply _ _ = SOME result` >>
+      PairCases_on `result` >> gvs[] >> rw[] >>
+      drule_all (SIMP_RULE (srw_ss())
+        [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+        mem2var_supply_inst_origin) >>
+      metis_tac[])
   >~ [`branchOptDefs$branch_opt_function_supply _ _ _ = _`]
   >- (gvs[branchOptDefsTheory.branch_opt_function_supply_def,
            AllCaseEqs(), MEM_FLAT, PULL_EXISTS, MEM_MAP] >>

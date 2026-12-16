@@ -251,8 +251,8 @@ Proof
     off = w2n y /\ MEM (w2n x,len) ranges_s` by
     (irule ptr_current_descriptor_range_reflection >> metis_tac[]) >>
   `MEM ops.iao_ofst inst.inst_operands` by
-    (Cases_on `inst.inst_opcode` >>
-     gvs[mem_read_ops_def, mem_write_ops_def, AllCaseEqs()]) >>
+    (irule (cj 1 lowerDloadDescriptorObservationTheory.ld_descriptor_offset_operand) >>
+     qpat_x_assum `mops = SOME ops` mp_tac >> simp[]) >>
   `ptr_nonopaque_operand fn ops.iao_ofst` by metis_tac[EVERY_MEM] >>
   `op_taint tn ops.iao_ofst = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>

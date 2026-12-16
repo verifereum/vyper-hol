@@ -49,14 +49,9 @@ Proof
      `!k. dynarray_len_at cenv name k ==>
           b+32+LENGTH bs <= off+k \/ off+k+32 <= b+32` by
        (rpt strip_tac >>
-        qpat_x_assum `local_val_at _ _ _ _ _ _` mp_tac >>
-        simp[local_val_at_def] >> strip_tac
-        >- (`dynarray_free (BaseTV (BytesT (Dynamic cap)))` by simp[dynarray_free_base] >>
-            drule_all localPathLengthSeparationModsTheory.local_path_at_dynarray_apart_mods >>
-            drule val_footprint_le >> simp[val_footprint_def] >> decide_tac) >>
-        `dynarray_free (BaseTV bt0)` by simp[dynarray_free_base] >>
-        drule_all localPathLengthSeparationModsTheory.local_path_at_dynarray_apart_mods >>
-        fs[val_footprint_def] >> decide_tac) >>
+        `dynarray_free (BaseTV (BytesT (Dynamic cap)))` by simp[dynarray_free_base] >>
+        drule_all localPathLengthSeparationModsTheory.local_val_at_dynarray_apart_mods >>
+        simp[val_footprint_def] >> decide_tac) >>
      fs[wb_frame_def, locals_kept_def] >>
      qpat_x_assum `!n b sz off len. _ ==> _` drule >>
      disch_then (qspecl_then [`b+32`, `LENGTH bs`] mp_tac) >>

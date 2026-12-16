@@ -402,7 +402,13 @@ Resume focus_cut_owned_writer_path[post_write]:
         simp[ptr_owner_erases_def, EQ_SYM_EQ]) >>
      Cases_on `tok = token /\ bid = aid`
      >- (`db = b /\ pb = pa` by gvs[] >>
-         `db + (pa + (x-b) - pb) = x` by decide_tac >> fs[]) >>
+         `db + (pa + (x-b) - pb) = x` by
+           (qpat_assum `db = b` SUBST1_TAC >>
+            qpat_assum `pb = pa` SUBST1_TAC >>
+            pure_rewrite_tac[arithmeticTheory.ADD_SUB2] >>
+            pure_once_rewrite_tac[arithmeticTheory.ADD_COMM] >>
+            irule arithmeticTheory.SUB_ADD >> first_assum ACCEPT_TAC) >>
+         fs[]) >>
      `?e owner output.
        e <= LENGTH (EL (EL j done) h).po_stack /\
        EL (LENGTH (EL (EL j done) h).po_stack - e) tsj = tok /\
