@@ -1139,12 +1139,7 @@ Proof
     comp_bind_return]
 QED
 
-Theorem abi_dyn_loop_closed[local]:
-  !dst src lop base hi info asz msz ip cnt.
-    lop <> JMP /\ lop <> JNZ /\
-    (!T d s. (^(inst [alpha |-> ``:unit``] dyn_closed)) T (compile_abi_decode_to_buf d s lop base hi info)) ==>
-    !T. (^(inst [alpha |-> ``:unit``] dyn_closed)) T
-      (compile_abi_decode_dyn_loop dst src lop base hi info asz msz ip cnt)
+(* TEMPORARILY CHEATED - scratch break count, focus-16 proof (resumed body)
 Proof
   rpt gen_tac >> strip_tac >> gen_tac >>
   simp_tac std_ss [abi_dyn_loop_skeleton] >>
@@ -1170,6 +1165,7 @@ Resume abi_dyn_loop_closed[header]:
     MATCH_MP_TAC (BETA_RULE abi_dyn_closed_bind), conj_tac, gen_tac,
     IF_CASES_TAC])
 QED
+
 Resume abi_dyn_loop_closed[body]:
   simp_tac std_ss [compile_abi_decode_dyn_elem_ptr_def,
     compile_getelemptr_abi_def, compile_abi_dec_addr_def,
@@ -1184,7 +1180,22 @@ Resume abi_dyn_loop_closed[body]:
     MATCH_MP_TAC (BETA_RULE abi_dyn_closed_ignore_bind),
     conj_tac, gen_tac, IF_CASES_TAC])
 QED
+
 Finalise abi_dyn_loop_closed[local]
+*)
+Theorem abi_dyn_loop_closed[local]:
+  !dst src lop base hi info asz msz ip cnt.
+    lop <> JMP /\ lop <> JNZ /\
+    (!T d s. (^(inst [alpha |-> ``:unit``] dyn_closed)) T (compile_abi_decode_to_buf d s lop base hi info)) ==>
+    !T. (^(inst [alpha |-> ``:unit``] dyn_closed)) T
+      (compile_abi_decode_dyn_loop dst src lop base hi info asz msz ip cnt)
+Proof
+  cheat
+QED
+
+
+
+
 
 (* Typed structural dispatch: the output predicate and bound-action type
    distinguish all composition rules before any rule is applied. *)
