@@ -164,14 +164,6 @@ Proof
   simp[execution_equiv_def, execution_frame_def, lookup_var_def]
 QED
 
-Triviality inl_decode_equiv_write:
-  execution_equiv discarded s t ==>
-  execution_equiv (discarded DELETE out) (update_var out w s) (update_var out w t)
-Proof
-  simp[execution_equiv_def, execution_frame_def, lookup_var_def, update_var_def,
-       FLOOKUP_UPDATE] >> metis_tac[]
-QED
-
 Triviality inl_decode_step_shrinks:
   (pure_decode_opcode inst.inst_opcode \/
    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\

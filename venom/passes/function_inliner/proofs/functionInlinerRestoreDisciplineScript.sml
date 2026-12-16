@@ -8,6 +8,7 @@ Ancestors
   simplifyCfgMergeExec simplifyCfgShapeCore simplifyCfgStaticInterface
   simplifyCfgDefs simplifyCfgDataflow simplifyCfgPhiProps simplifyCfgStruct
   simplifyCfgBypassClosure simplifyCfgBypassDataflow simplifyCfgBypassPrecondition
+  simplifyCfgBypassShape
   simplifyCfgShape simplifyCfgMergePaths simplifyCfgMergeAvailability simplifyCfgMergeClosure
   simplifyCfgCollapseSemantics simplifyCfgBypassWrapper simplifyCfgGeneratedSubst
   simplifyCfgRoundSemantics o1ContractSimplifyCfgSrcStatic
@@ -4481,24 +4482,6 @@ Proof
   rpt IF_CASES_TAC >> fs[update_phi_bypass_opcode]
 QED
 
-Theorem inl_restore_bypass_image_vars[local]:
-  MEM (Var v) (scfg_bypass_image A B target l i).inst_operands ==>
-  MEM (Var v) i.inst_operands
-Proof
-  simp[scfg_bypass_image_def, scfg_bypass_term_def] >>
-  rpt IF_CASES_TAC >>
-  metis_tac[update_phi_bypass_var_subset, canon_jnz_inst_var_subset,
-            simplifyCfgBypassShapeTheory.scfg_subst_label_inst_var]
-QED
-
-Theorem inl_restore_bypass_image_nonterm[local]:
-  ~is_terminator i.inst_opcode /\ i.inst_opcode <> PHI ==>
-  scfg_bypass_image A B target l i = i
-Proof
-  simp[scfg_bypass_image_def, scfg_bypass_term_def, update_phi_bypass_def] >>
-  rpt IF_CASES_TAC >> simp[]
-QED
-
 Theorem inl_restore_term_is_last[local]:
   bb_well_formed bb /\ get_instruction bb k = SOME i /\ is_terminator i.inst_opcode ==>
   k = PRE (LENGTH bb.bb_instructions) /\ i = LAST bb.bb_instructions
@@ -4790,7 +4773,7 @@ Proof
       `bb_well_formed b` by metis_tac[venomExecProofsTheory.wf_function_bb_well_formed] >>
       `k = 0` by fs[] >>
       Cases_on `b.bb_instructions` >> gvs[bb_well_formed_def, LENGTH_EQ_NUM_compute]) >>
-  simp[scfg_bypass_block_def, EL_MAP, inl_restore_bypass_image_nonterm]
+  simp[scfg_bypass_block_def, EL_MAP, scfg_bypass_image_ordinary]
 QED
 
 Theorem inl_restore_bypass_region[local]:
@@ -4916,7 +4899,7 @@ Proof
         `target` |-> `HD (bb_succs b)`, `l` |-> `bb.bb_label`, `i` |-> `old`]
         inl_restore_bypass_image) >>
       strip_tac >> fs[is_pointer_preserving_op_def]) >>
-  metis_tac[inl_restore_bypass_image_vars]
+  metis_tac[scfg_bypass_image_var]
 QED
 
 Theorem inl_restore_bypass_redefined[local]:
@@ -4931,7 +4914,7 @@ Proof
      metis_tac[inl_restore_bypass_step, RTC_RTC]) >>
   drule_all inl_restore_bypass_lookup_index >> strip_tac >>
   `v IN roots` by fs[SUBSET_DEF] >>
-  metis_tac[inl_restore_bypass_image_vars]
+  metis_tac[scfg_bypass_image_var]
 QED
 
 Theorem inl_restore_bypass_confined[local]:
@@ -4971,7 +4954,7 @@ Proof
      metis_tac[venomExecProofsTheory.same_label_same_block]) >>
   `w IN pointer_derived_vars fn {v}` by
     (mp_tac (Q.INST [`v` |-> `v:string`] inl_restore_bypass_derived) >> simp[SUBSET_DEF]) >>
-  `MEM (Var w) old.inst_operands` by metis_tac[inl_restore_bypass_image_vars] >>
+  `MEM (Var w) old.inst_operands` by metis_tac[scfg_bypass_image_var] >>
   `MEM old src.bb_instructions` by metis_tac[EL_MEM] >>
   qpat_x_assum `inl_restore_confined fn _ _ _ _ _` mp_tac >>
   simp[inl_restore_confined_def, fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
@@ -5001,7 +4984,7 @@ Proof
        `target` |-> `HD (bb_succs b)`, `l` |-> `src.bb_label`, `i` |-> `EL r src.bb_instructions`]
        inl_restore_bypass_image) >>
      simp[] >> strip_tac >>
-     irule inl_restore_bypass_image_nonterm >> simp[is_terminator_def]) >>
+     irule scfg_bypass_image_ordinary >> simp[is_terminator_def]) >>
   `(EL r src.bb_instructions).inst_opcode = SETFMP` by metis_tac[] >>
   qpat_x_assum `inl_restore_discipline fn` (mp_tac o REWRITE_RULE [inl_restore_discipline_def]) >>
   disch_then (qspecl_then [`src`, `r`] mp_tac) >> simp[] >> strip_tac >>
@@ -5080,12 +5063,14 @@ Theorem inl_restore_chain_region_labels[local]:
   (!x y. fn_cfg_edge fn x y ==> (y IN close_lbl INSERT mid_labels <=> x = open_lbl \/ x IN mid_labels)) ==>
   inl_restore_chain_label a.bb_label b.bb_label open_lbl <>
     inl_restore_chain_label a.bb_label b.bb_label close_lbl ==>
-  let label = inl_restore_chain_label a.bb_label b.bb_label in
-  let ms = IMAGE label mid_labels DIFF {label open_lbl; label close_lbl} in
+  !label ms.
+    label = inl_restore_chain_label a.bb_label b.bb_label /\
+    ms = IMAGE label mid_labels DIFF {label open_lbl; label close_lbl} ==>
     entry_lbl NOTIN label close_lbl INSERT ms /\
     !x y. fn_cfg_edge (scfg_chain fn a b) x y ==>
       (y IN label close_lbl INSERT ms <=> x = label open_lbl \/ x IN ms)
 Proof
+  CONV_TAC (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) >>
   strip_tac >>
   `a.bb_label <> b.bb_label /\ entry_lbl <> b.bb_label` by
     metis_tac[scfg_chain_hyp_def, scfg_normalized_static, scfg_static_first_no_preds,
@@ -5127,21 +5112,21 @@ Theorem inl_restore_chain_inside_labels[local]:
     (b_lbl = close_lbl \/ b_lbl IN mid_labels <=> a_lbl = open_lbl \/ a_lbl IN mid_labels)) /\
   (open_lbl = a_lbl ==> j < width) /\ (close_lbl = a_lbl ==> r < width) /\
   (src_lbl = a_lbl ==> k < width) ==>
-  let new_label = inl_restore_chain_label a_lbl b_lbl in
-  let new_index = \l n. if l = b_lbl then width + n else n in
-  let open' = new_label open_lbl in
-  let close' = new_label close_lbl in
-  let src' = new_label src_lbl in
-  let mids' = IMAGE new_label mid_labels DIFF {open';close'} in
-  let j' = new_index open_lbl j in
-  let r' = new_index close_lbl r in
-  let k' = new_index src_lbl k in
-  (if open' = close' then src' = open' /\ j' < k' /\ k' < r'
-   else (src' = open' /\ j' < k') \/ src' IN mids' \/ (src' = close' /\ k' < r')) <=>
-  (if open_lbl = close_lbl then src_lbl = open_lbl /\ j < k /\ k < r
-   else (src_lbl = open_lbl /\ j < k) \/ src_lbl IN mid_labels \/ (src_lbl = close_lbl /\ k < r))
+  !new_label new_index open' close' src' mids' j' r' k'.
+    new_label = inl_restore_chain_label a_lbl b_lbl /\
+    new_index = (\l n. if l = b_lbl then width + n else n) /\
+    open' = new_label open_lbl /\ close' = new_label close_lbl /\
+    src' = new_label src_lbl /\
+    mids' = IMAGE new_label mid_labels DIFF {open';close'} /\
+    j' = new_index open_lbl j /\ r' = new_index close_lbl r /\
+    k' = new_index src_lbl k ==>
+    ((if open' = close' then src' = open' /\ j' < k' /\ k' < r'
+      else (src' = open' /\ j' < k') \/ src' IN mids' \/ (src' = close' /\ k' < r')) <=>
+     (if open_lbl = close_lbl then src_lbl = open_lbl /\ j < k /\ k < r
+      else (src_lbl = open_lbl /\ j < k) \/ src_lbl IN mid_labels \/ (src_lbl = close_lbl /\ k < r)))
 Proof
-  strip_tac >> pure_rewrite_tac[LET_THM] >> BETA_TAC >>
+  CONV_TAC (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) >>
+  strip_tac >> BETA_TAC >>
   `inl_restore_chain_label a_lbl b_lbl src_lbl <> b_lbl` by
     (simp[inl_restore_chain_label_def] >> IF_CASES_TAC >> simp[]) >>
   asm_simp_tac bool_ss [IN_INSERT, IN_DIFF, inl_restore_chain_image_member] >>
@@ -5370,7 +5355,8 @@ Proof
   mp_tac (Q.INST [`a_lbl` |-> `a.bb_label`, `b_lbl` |-> `b.bb_label`,
     `open_lbl` |-> `opening.bb_label`, `close_lbl` |-> `closing.bb_label`, `src_lbl` |-> `src.bb_label`,
     `mid_labels` |-> `set (MAP (\bb. bb.bb_label) mids)`, `width` |-> `LENGTH (FRONT a.bb_instructions)`]
-    (INST_TYPE [alpha |-> ``:string``] inl_restore_chain_inside_labels)) >>
+    (INST_TYPE [alpha |-> ``:string``]
+      (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) inl_restore_chain_inside_labels))) >>
   impl_tac
   >- (simp[] >> strip_tac >>
       qpat_x_assum `opening.bb_label <> closing.bb_label ==> _` mp_tac >>
@@ -5439,7 +5425,8 @@ Proof
   disch_then (fn th => REWRITE_TAC[th]) >>
   mp_tac (Q.INST [`open_lbl` |-> `opening.bb_label`, `close_lbl` |-> `closing.bb_label`,
     `mid_labels` |-> `set (MAP (\bb. bb.bb_label) mids)`,
-    `entry_lbl` |-> `(HD fn.fn_blocks).bb_label`] inl_restore_chain_region_labels) >>
+    `entry_lbl` |-> `(HD fn.fn_blocks).bb_label`]
+    (CONV_RULE (TOP_DEPTH_CONV Unwind.UNWIND_FORALL_CONV) inl_restore_chain_region_labels)) >>
   impl_tac
   >- (qpat_x_assum `opening.bb_label <> closing.bb_label ==> _` mp_tac >>
       simp[IN_INSERT] >> strip_tac >> simp[] >>

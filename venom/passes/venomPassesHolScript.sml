@@ -63,6 +63,8 @@ Ancestors
   functionInliner functionInlinerSiteInv
   functionInlinerNamespace functionInlinerPhiTransport functionInlinerSourcePrefix
   functionInlinerPassCorrect
+  functionInlinerScopedFit functionInlinerScopedTerminal
+  functionInlinerLoweredSeedHistory functionInlinerBlueprintSuffix
   (* configured pipeline runner structural guarantees *)
   venomPipelineRunnerProps venomPipelineData
   (* dead function traversal *)

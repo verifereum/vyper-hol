@@ -384,27 +384,6 @@ Definition inl_scoped_checked_reachable_def:
       vs C stk PG G tn fn i s
 End
 
-Triviality inl_scoped_while_strengthen:
-  !Q vs C stk PG G tn fn inst s.
-    frame_reachable_while Q vs C stk PG G tn fn inst s ==>
-    (!stk PG G tn fn inst s.
-       frame_reachable vs C stk PG G tn fn inst s /\ Q G tn fn inst s ==>
-       R G tn fn inst s) ==>
-    frame_reachable_while R vs C stk PG G tn fn inst s
-Proof
-  ho_match_mp_tac frame_reachable_while_strongind >>
-  rpt conj_tac >> rpt gen_tac >> rpt strip_tac
-  >- (irule frame_reachable_while_entry >> metis_tac[])
-  >- (irule frame_reachable_while_next >> simp[] >>
-      metis_tac[frame_reachable_while_unrestricted])
-  >- (irule frame_reachable_while_block >> simp[] >>
-      metis_tac[frame_reachable_while_unrestricted])
-  >- (irule frame_reachable_while_call >> simp[] >>
-      metis_tac[frame_reachable_while_unrestricted]) >>
-  irule frame_reachable_while_ret >> simp[] >>
-  metis_tac[frame_reachable_while_unrestricted]
-QED
-
 Theorem inl_scoped_checked_ordinary_access:
   (!stk PG G tn fn i s.
      frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
@@ -419,7 +398,7 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
      vs C stk PG G tn fn i s` by
-    (drule inl_scoped_while_strengthen >> disch_then irule >> simp[]) >>
+    (drule inl_reach_strengthen >> disch_then irule >> simp[]) >>
   metis_tac[]
 QED
 
@@ -472,5 +451,5 @@ Proof
    (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp)` by
     (fs[inlined_frames_fit_def] >> metis_tac[]) >>
   simp[inl_scoped_checked_reachable_def] >>
-  drule inl_scoped_while_strengthen >> disch_then irule >> metis_tac[]
+  drule inl_reach_strengthen >> disch_then irule >> metis_tac[]
 QED
