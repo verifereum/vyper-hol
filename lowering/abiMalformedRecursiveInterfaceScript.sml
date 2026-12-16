@@ -308,6 +308,20 @@ Definition abi_malformed_entry_def:
     EVERY (abi_decoder_operand_live st.cs_next_var) [base_op;hi;src;dst]
 End
 
+Theorem abi_malformed_entry_nowrap:
+  abi_malformed_entry H ctx func cenv cx es st sites dstid live
+    base_op hi src dst B L xs p d n s /\ p <= L ==> p+n < dimword (:256)
+Proof
+  strip_tac >>
+  fs[abi_malformed_entry_def, abi_malformed_allocated_window_def,
+     abi_malformed_destination_def, stmt_state_rel_def, alloca_inv_def] >>
+  `B+cap <= s.vs_alloca_next /\ b+sz <= s.vs_alloca_next` by
+    (fs[alloca_next_valid_def] >> metis_tac[]) >>
+  `s.vs_alloca_next < 2**254` by fs[alloca_room_def] >>
+  `2*2**254 <= dimword (:256)` by simp[dimword_def] >>
+  decide_tac
+QED
+
 Definition abi_malformed_reflected_post_def:
   abi_malformed_reflected_post env ty bytes ctx func cenv cx es
       next sites dstid s t <=>

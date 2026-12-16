@@ -8,7 +8,7 @@ Ancestors
   abiDecoderCoherence valueEncoding exprLowering vyperTypeSystem
   exprSimAbiDecodeOwnedContext exprSimAbiDecodeOwnedRows
   exprSimAbiDecodeSiteProvenance abiDecoderComplexGuard abiDecoderFiniteControl
-  abiDecoderSiteEffect abiEncoder compileEnv emitHelper exprLoweringProps
+  actualDecoderSites abiDecoderSiteEffect abiEncoder compileEnv emitHelper exprLoweringProps
   abiValidAggregateHeads abiValidMembers vyperABIValid vyperABI contractABI
   vyperValue words list rich_list arithmetic
 
@@ -255,18 +255,26 @@ Proof
       abi_tuple_row_code_def, REPLICATE_GENLIST] >>
   simp_tac bool_ss [abi_decode_owned_child_contract_def] >>
   rpt gen_tac >> strip_tac >>
-  `type_memory_bytes ce (ArrayT ty (Fixed n)) < dimword (:256)` by
-    (fs[abi_decode_context_pre_def] >> decide_tac) >>
-  `SUM(MAP abi_tuple_row_abi_width rows) < dimword (:256)` by
-    metis_tac[LESS_EQ_LESS_TRANS] >>
-  `hi <> Lit 0w /\ eval_operand src s = SOME(n2w pos) /\
-    eval_operand hi s = SOME(n2w(LENGTH bs)) /\ pos < dimword(:256) /\
-    LENGTH bs < dimword(:256) /\
-    SUM(MAP abi_tuple_row_abi_width rows) < dimword(:256) /\
+  `abi_decode_source_origin base_op B <= B` by
+    (Cases_on `base_op = Lit 0w` >> simp[abi_decode_source_origin_def]) >>
+  `s.vs_alloca_next < 2**254` by
+    fs[abi_decode_context_pre_def, decode_site_resources_def, alloca_room_def] >>
+  `d+SUM(MAP abi_tuple_row_mem_width rows) <= s.vs_alloca_next` by
+    (qpat_assum `SUM(MAP abi_tuple_row_mem_width rows) = _` (fn th => PURE_REWRITE_TAC [th]) >>
+     metis_tac[abi_decode_owned_def]) >>
+  `2*2**254 <= dimword(:256)` by simp[dimword_def] >>
+  `B+LENGTH bs <= s.vs_alloca_next /\ pos <= LENGTH bs` by fs[abi_decode_context_pre_def] >>
+  `abi_decode_source_origin base_op B+pos+SUM(MAP abi_tuple_row_abi_width rows) < dimword(:256)` by
+    decide_tac >>
+  `hi <> Lit 0w /\ eval_operand src s = SOME(n2w(abi_decode_source_origin base_op B+pos)) /\
+    eval_operand hi s = SOME(n2w(abi_decode_source_origin base_op B+LENGTH bs)) /\
+    abi_decode_source_origin base_op B+LENGTH bs < dimword(:256) /\
+    abi_decode_source_origin base_op B+pos+SUM(MAP abi_tuple_row_abi_width rows) < dimword(:256) /\
     abi_decoder_operand_live st.cs_next_var src /\
     abi_decoder_operand_live st.cs_next_var hi /\
     fresh_vars_wrt limit_st s /\ abi_decode_entry st s` by
-    (fs[abi_decode_context_pre_def, EVERY_DEF] >> decide_tac) >>
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     fs[abi_decode_context_pre_def, EVERY_DEF] >> decide_tac) >>
   suspend "execute"
 QED
 
@@ -282,24 +290,21 @@ Resume abi_decode_fixed_array_owned_contract[execute]:
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
   qpat_assum `type_to_abi_dec_info _ _ (ArrayT _ _) = _`
     (fn th => pure_rewrite_tac [th]) >>
-  pure_rewrite_tac [abi_decode_complex_phases, comp_ignore_bind_def, comp_bind_def] >>
-  qpat_assum `hi <> Lit 0w` (fn th => simp_tac bool_ss [th]) >>
+  qpat_assum `hi <> Lit 0w` (fn th =>
+    simp_tac bool_ss [abi_decode_memory_complex_phases, comp_ignore_bind_def, comp_bind_def, th]) >>
   qpat_assum `FOLDR _ _ _ = _` (fn th => pure_rewrite_tac [th]) >>
-  Cases_on `abi_decode_complex_head_guard src hi
+  Cases_on `abi_decode_complex_end_guard src hi
     (SUM(MAP abi_tuple_row_abi_width rows)) st` >>
-  rename1 `abi_decode_complex_head_guard src hi _ st = (u,ready)` >>
-  Cases_on `u` >> asm_simp_tac bool_ss [] >> strip_tac >>
+  rename1 `abi_decode_complex_end_guard src hi _ st = (u,ready)` >>
+  Cases_on `u` >>
+  qpat_assum `abi_decode_complex_end_guard _ _ _ _ = ((),ready)`
+    (fn th => simp_tac bool_ss [th, LET_THM, pairTheory.UNCURRY_DEF]) >> strip_tac >>
   `pos+SUM(MAP abi_tuple_row_abi_width rows) <= LENGTH bs ==>
     abi_decode_owned_rows_pre ctx func ce env limit_st next scratch sites
       st dst src base_op hi B bs pos d 0 0 rows s` by
     (strip_tac >> irule abi_decode_constructor_rows_pre >>
      asm_simp_tac bool_ss [] >>
      qexistsl_tac [`env`,`atv`,`ArrayT ty (Fixed n)`] >> simp[]) >>
-  qpat_x_assum `LET _ _ = ((),last)` mp_tac >>
-  qpat_assum `FOLDR _ _ _ = _` (fn th => pure_rewrite_tac [th]) >>
-  qpat_assum `abi_decode_complex_head_guard _ _ _ _ = _`
-    (fn th => pure_rewrite_tac [th, LET_THM, pairTheory.UNCURRY_DEF]) >>
-  BETA_TAC >> strip_tac >>
   drule_all abi_decode_guarded_owned_rows_outcome >> strip_tac
   >- suspend "short_head"
   >- suspend "accept"
@@ -321,8 +326,8 @@ Resume abi_decode_fixed_array_owned_contract[accept]:
     (drule abi_decode_schema_row_count_bound >> strip_tac >>
      `n < dimword(:256)` by
        ( `LENGTH rows = n` by simp[Abbr `rows`] >>
-         metis_tac[LESS_EQ_LESS_TRANS]) >>
-     gvs[LENGTH_DROP] >> decide_tac) >>
+         decide_tac) >>
+     simp_tac bool_ss [LENGTH_DROP] >> decide_tac) >>
   `!v. abi_decode_source_accepts env (ArrayT ty (Fixed n))
     (abi_decode_source_view (vyper_to_abi_type env (ArrayT ty (Fixed n))) bs pos) v <=>
     ?vs. abi_tuple_rows_accept env (DROP pos bs) 0 rows vs /\
@@ -348,8 +353,8 @@ Resume abi_decode_fixed_array_owned_contract[reject]:
     (drule abi_decode_schema_row_count_bound >> strip_tac >>
      `n < dimword(:256)` by
        (`LENGTH rows = n` by simp[Abbr `rows`] >>
-        metis_tac[LESS_EQ_LESS_TRANS]) >>
-     gvs[LENGTH_DROP] >> decide_tac) >>
+        decide_tac) >>
+     simp_tac bool_ss [LENGTH_DROP] >> decide_tac) >>
   `!v. abi_decode_source_accepts env (ArrayT ty (Fixed n))
     (abi_decode_source_view (vyper_to_abi_type env (ArrayT ty (Fixed n))) bs pos) v <=>
     ?vs. abi_tuple_rows_accept env (DROP pos bs) 0 rows vs /\

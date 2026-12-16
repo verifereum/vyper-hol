@@ -2,7 +2,7 @@
 Theory exprSimAbiDecodeBulkOwned
 Ancestors
   loweringStateRelDefs valueEncodingDefs
-  exprSimAbiDecodeArrayFetched exprSimAbiDecodeArrayPrepareReentry
+  exprSimAbiDecodeArrayFetched exprSimAbiDecodeArrayPrepareReentry abiDecoderDynarrayMemoryPrefix
   exprSimAbiDecodePrimitiveOwned exprSimAbiDecodeArrayClosure exprSimAbiDecodeMemberExecute
   abiDecoderReentry abiDecoderReentryPointer abiDecoderVarExtend
   abiDecoderBulkExecute abiDecoderBulk abiDecoderSiteEffect
@@ -14,7 +14,7 @@ Ancestors
   abiDecoderSequenceReach abiDecoderFiniteControl exprLoweringProps fragExec
   exprLowering vyperValue vyperAST vyperTypeSystem exprSimAbiDecodeWidthBoundary
   valueEncodingProps valueEncodingProofs abiDecoderFrame pred_set
-  exprSimAbiDecodeSiteProvenance
+  exprSimAbiDecodeSiteProvenance actualDecoderSites words
 
 Theorem abi_decode_array_bulk_success_reentry:
   compile_abi_decode_to_buf dst src MLOAD base_op hi
@@ -111,9 +111,9 @@ Theorem abi_decode_array_bulk_source_reentry_by_count:
   eval_operand base_op s = SOME(n2w b) /\ eval_operand hi s = SOME(n2w h) /\
   n = w2n (mem_word_at (b+pos) s.vs_memory) /\
   bs = mem_bytes_at (b+pos) (h-pos) s.vs_memory /\
-  pos < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
+  pos <= h /\ pos < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
   maxn < dimword(:256) /\
-  (n <= maxn ==> n*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)) /\
+  (n <= maxn ==> pos+32+n*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)) /\
   d+32 < dimword(:256) /\ (b+h <= d \/ d+32 <= b+pos+32) /\
   EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op;hi] /\
   st'.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s /\
@@ -193,7 +193,7 @@ Resume abi_decode_array_bulk_source_reentry_by_count[reject]:
     (type_memory_bytes ce ty) cs' = ((),st')` by
     (qpat_x_assum `(\(addr,cs'). _) _ = _` mp_tac >> simp[]) >>
   drule_all abi_decode_bulk_body_shape >> strip_tac >>
-  drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+  drule_all abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
   drule_all run_inst_seq_abort_extends >> strip_tac >>
   disj2_tac >> qexists `t` >>
   gvs[abi_decode_source_accepts_def, vyper_to_abi_type_def]
@@ -213,9 +213,9 @@ Theorem abi_decode_array_bulk_source_reentry:
   eval_operand base_op s = SOME(n2w b) /\ eval_operand hi s = SOME(n2w h) /\
   n = w2n (mem_word_at (b+pos) s.vs_memory) /\
   bs = mem_bytes_at (b+pos) (h-pos) s.vs_memory /\
-  pos < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
+  pos <= h /\ pos < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
   maxn < dimword(:256) /\ type_memory_bytes ce ty < dimword(:256) /\
-  (n <= maxn ==> n*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)) /\
+  (n <= maxn ==> pos+32+n*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)) /\
   d+32 < dimword(:256) /\ (b+h <= d \/ d+32 <= b+pos+32) /\
   EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op;hi] /\
   st'.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s /\
@@ -248,9 +248,9 @@ Theorem abi_decode_array_bulk_fetched_reentry_by_count[local]:
   eval_operand base_op s = SOME(n2w b) /\ eval_operand hi s = SOME(n2w h) /\
   n = w2n (mem_word_at (b+pos) s.vs_memory) /\
   bs = mem_bytes_at (b+pos) (h-pos) s.vs_memory /\
-  pos < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
+  pos <= h /\ pos < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
   maxn < dimword(:256) /\
-  (n <= maxn ==> n*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)) /\
+  (n <= maxn ==> pos+32+n*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)) /\
   d+32 < dimword(:256) /\ (b+h <= d \/ d+32 <= b+pos+32) /\
   EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op;hi] /\
   st'.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s /\
@@ -300,9 +300,9 @@ Theorem abi_decode_array_bulk_fetched_reentry:
   eval_operand base_op s = SOME(n2w b) /\ eval_operand hi s = SOME(n2w h) /\
   n = w2n (mem_word_at (b+pos) s.vs_memory) /\
   bs = mem_bytes_at (b+pos) (h-pos) s.vs_memory /\
-  pos < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
+  pos <= h /\ pos < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
   maxn < dimword(:256) /\ type_memory_bytes ce ty < dimword(:256) /\
-  (n <= maxn ==> n*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)) /\
+  (n <= maxn ==> pos+32+n*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)) /\
   d+32 < dimword(:256) /\ (b+h <= d \/ d+32 <= b+pos+32) /\
   EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op;hi] /\
   st'.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s /\
@@ -353,13 +353,27 @@ Proof
        (simp[LE_MULT_CANCEL_LBARE] >> decide_tac) >> decide_tac) >>
   `abi_embedded_static_size ce.ce_struct_fields ty <= type_memory_bytes ce ty` by
     metis_tac[abi_decode_embedded_head_le_memory] >>
-  `!n. n <= maxn ==> n*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)` by
+  `abi_decode_source_origin base_op B <= B` by
+    (Cases_on `base_op = Lit 0w` >> simp[abi_decode_source_origin_def]) >>
+  `d+type_memory_bytes ce (ArrayT ty (Dynamic maxn)) <= s.vs_alloca_next` by
+    fs[abi_decode_owned_def] >>
+  `s.vs_alloca_next < 2**254` by fs[decode_site_resources_def, alloca_room_def] >>
+  `2*2**254 <= dimword(:256)` by simp[dimword_def] >>
+  `!n. n <= maxn ==> abi_decode_source_origin base_op B+pos+32+
+      n*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)` by
     (rpt strip_tac >>
      `n*abi_member_head_size (vyper_to_abi_type env ty) <= maxn*type_memory_bytes ce ty` by
        (irule LESS_MONO_MULT2 >> metis_tac[]) >>
      fs[type_memory_bytes_def] >> decide_tac) >>
-  `d+32 < dimword(:256) /\ LENGTH bs < dimword(:256)` by
+  `d+32 < dimword(:256) /\
+   abi_decode_source_origin base_op B+LENGTH bs < dimword(:256) /\
+   abi_decode_source_origin base_op B+pos < dimword(:256) /\
+   B+LENGTH bs < dimword(:256)` by
     (fs[type_memory_bytes_def] >> decide_tac) >>
+  `B - abi_decode_source_origin base_op B + (abi_decode_source_origin base_op B + pos) = B+pos /\
+   B - abi_decode_source_origin base_op B + (abi_decode_source_origin base_op B + LENGTH bs) = B+LENGTH bs /\
+   (abi_decode_source_origin base_op B + LENGTH bs) -
+      (abi_decode_source_origin base_op B + pos) = LENGTH bs-pos` by decide_tac >>
   `abi_decode_source_view (vyper_to_abi_type env (ArrayT ty (Dynamic maxn))) bs pos =
     mem_bytes_at (B+pos) (LENGTH bs-pos) s.vs_memory` by
     (simp[abi_decode_source_view_def, vyper_to_abi_type_def, is_dynamic_def, IgnAsm `bs = _`] >>
@@ -370,42 +384,46 @@ Proof
      `pos + x < LENGTH bs /\ x + pos < LENGTH bs /\ pos <= LENGTH bs` by decide_tac >>
      asm_simp_tac (srw_ss()) [EL_DROP, EL_mem_bytes_at, LENGTH_mem_bytes_at, ADD_ASSOC] >>
      simp_tac (srw_ss()) [AC ADD_ASSOC ADD_COMM]) >>
-  `B+LENGTH bs <= d \/ d+32 <= B+pos+32` by
-    (qhdtm_x_assum `abi_footprint_disjoint` mp_tac >>
+  Q.SUBGOAL_THEN `B+LENGTH bs <= d \/ d+32 <= B+pos+32` assume_tac
+  >- (qhdtm_x_assum `abi_footprint_disjoint` mp_tac >>
      simp[abi_footprint_disjoint_def, type_memory_bytes_def] >> decide_tac) >>
   `!n. n <= maxn ==> {a | d <= a /\ a < d+32+n*type_memory_bytes ce ty} SUBSET
     (scratch UNION {a | d <= a /\ a < d+type_memory_bytes ce (ArrayT ty (Dynamic maxn))})` by
     (rpt strip_tac >>
      `n*type_memory_bytes ce ty <= maxn*type_memory_bytes ce ty` by simp[] >>
      simp[type_memory_bytes_def, SUBSET_DEF] >> rpt strip_tac >> disj2_tac >> decide_tac) >>
+  `type_memory_bytes ce (ArrayT ty (Dynamic maxn)) = 32+maxn*type_memory_bytes ce ty` by
+    simp[Once type_memory_bytes_def] >>
   `!n. n <= maxn ==> d+32+n*type_memory_bytes ce ty <= s.vs_alloca_next` by
     (rpt strip_tac >>
      `n*type_memory_bytes ce ty <= maxn*type_memory_bytes ce ty` by simp[] >>
-     qpat_x_assum `abi_decode_owned _ _ _ _ _` mp_tac >>
-     simp[abi_decode_owned_def, type_memory_bytes_def] >> rpt strip_tac >> decide_tac) >>
+     qpat_assum `d+type_memory_bytes ce (ArrayT ty (Dynamic maxn)) <= _` mp_tac >>
+     qpat_assum `type_memory_bytes ce (ArrayT ty (Dynamic maxn)) = _`
+       (fn th => PURE_REWRITE_TAC [th]) >> decide_tac) >>
   `EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op;hi]` by fs[EVERY_DEF] >>
   `fn_has_code st last fn /\ ~s.vs_halted /\
    s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts` by
     fs[abi_decode_code_context_def, abi_decode_entry_def] >>
-  (drule abi_decode_array_bulk_fetched_reentry_by_count >>
-  disch_then (drule_at (Pat `eval_operand src _ = _`)) >>
-  disch_then (drule_at (Pat `eval_operand dst _ = _`)) >>
-  disch_then (drule_at (Pat `eval_operand base_op _ = _`)) >>
-  disch_then (drule_at (Pat `eval_operand hi _ = _`)) >>
-  disch_then (drule_at (Pat `fresh_vars_wrt _ _`)) >>
-  disch_then (drule_at (Pat `decode_site_resources _ _ _`)) >>
-  disch_then (drule_at (Pat `abi_decoder_coherent _ _ _ _ _`)) >>
-  disch_then (drule_at (Pat `fn_has_code _ _ _`)) >>
-  disch_then (drule_at (Pat `next <= _`)) >>
-  disch_then (qspecl_then [
-    `scratch UNION {a | d <= a /\ a < d+type_memory_bytes ce (ArrayT ty (Dynamic maxn))}`,
-    `w2n (mem_word_at (B+pos) s.vs_memory)`,
-    `mem_bytes_at (B+pos) (LENGTH bs-pos) s.vs_memory`] mp_tac) >>
-  (impl_tac >- (asm_simp_tac bool_ss [] >> metis_tac[])) >>
+  mp_tac (Q.INST [
+    `sf` |-> `ce.ce_struct_fields`, `st'` |-> `last`,
+    `b` |-> `B - abi_decode_source_origin base_op B`,
+    `pos` |-> `abi_decode_source_origin base_op B + pos`,
+    `h` |-> `abi_decode_source_origin base_op B + LENGTH bs`,
+    `writes` |-> `scratch UNION {a | d <= a /\ a < d+type_memory_bytes ce (ArrayT ty (Dynamic maxn))}`,
+    `n` |-> `w2n (mem_word_at (B+pos) s.vs_memory)`,
+    `bs` |-> `mem_bytes_at (B+pos) (LENGTH bs-pos) s.vs_memory`]
+    abi_decode_array_bulk_fetched_reentry_by_count) >>
+  (impl_tac >- (asm_simp_tac bool_ss [] >> rpt conj_tac >>
+     TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+     TRY (first_x_assum ACCEPT_TAC >> NO_TAC) >>
+     TRY (disj1_tac >> first_assum ACCEPT_TAC >> NO_TAC) >>
+     TRY (disj2_tac >> first_assum ACCEPT_TAC >> NO_TAC) >> decide_tac)) >>
+  qpat_assum `abi_decode_source_view _ _ _ = _`
+    (fn th => pure_rewrite_tac [GSYM th]) >>
   simp_tac bool_ss [abi_decode_context_result_def] >> strip_tac
   >- (disj1_tac >> qexistsl_tac [`t`, `v`] >>
       asm_simp_tac bool_ss [] >>
       gvs[abi_decode_alloc_progress_def, vyper_to_abi_type_def] >>
       rpt strip_tac >> gvs[]) >>
-  disj2_tac >> qexists `u` >> asm_simp_tac bool_ss [])
+  disj2_tac >> qexists `u` >> asm_simp_tac bool_ss []
 QED
