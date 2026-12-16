@@ -671,3 +671,46 @@ Proof
            jump_label_ok_def]) >>
   simp[lowered_internal_package_labels]
 QED
+
+Theorem source_linear_selectors_have_packages:
+  EVERY (\p. IS_SOME (ALOOKUP
+    (MAP (set_external_package_target rp.rpol_target o
+      package_external_fn tops T (K global_nonreentrant_slot))
+      (FST (classify_functions tops))) (SND p)))
+    (MAP (\(sel,lbl,z). (sel,lbl))
+      (build_selectors (type_env tops) (FST (classify_functions tops))))
+Proof
+  irule linear_selectors_have_packages >>
+  simp[MAP_MAP_o, combinTheory.o_DEF] >>
+  AP_THM_TAC >> AP_TERM_TAC >>
+  simp[FUN_EQ_THM, pairTheory.FORALL_PROD,
+       package_external_fn_def, set_external_package_target_def]
+QED
+
+Theorem source_runtime_linear_dispatch_code:
+  lower_vyper_runtime_unit tops rp = SOME unit /\
+  ~EXISTS external_has_defaults (FST (classify_functions tops)) /\
+  lookup_function "__entry" unit.cu_context.ctx_functions = SOME efn /\
+  linear_runtime_dispatch_prefix fl sf mid sd ==>
+  ?sc.
+    linear_runtime_fallback_open
+      (MAP (\(sel,lbl,z). (sel,lbl))
+        (build_selectors (type_env tops) (FST (classify_functions tops))))
+      (MAP (set_external_package_target rp.rpol_target o
+        package_external_fn tops T (K global_nonreentrant_slot))
+        (FST (classify_functions tops)))
+      fl mid sd sc /\
+    fn_has_code sf sc efn
+Proof
+  strip_tac >>
+  Cases_on `classify_functions tops` >> PairCases_on `r` >>
+  fs[FST] >>
+  `~EXISTS external_has_defaults q` by simp[] >>
+  drule_all lower_vyper_runtime_legacy_packages >> strip_tac >>
+  drule_all run_lowering_linear_dispatch_code >>
+  disch_then (qx_choosel_then [`f'`,`s'`,`m'`,`d'`,`sc`] strip_assume_tac) >>
+  `fl = f' /\ sf = s' /\ mid = m' /\ sd = d'` by
+    (fs[linear_runtime_dispatch_prefix_def] >>
+     qpat_x_assum `(_,_) = fresh_label _ _` (assume_tac o SYM) >> gvs[]) >>
+  qexists_tac `sc` >> simp[]
+QED

@@ -603,6 +603,39 @@ Proof
        bool_to_word_def]
 QED
 
+Theorem selector_hit_label_mem[local]:
+  !sels. selector_hit m sels = SOME lbl ==> MEM lbl (MAP SND sels)
+Proof
+  Induct >> simp[selector_hit_def] >> Cases >>
+  simp[selector_hit_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem linear_selected_open_head_counter[local]:
+  linear_runtime_selected_open ((sel,FST pkg)::sels) packages mid st pkg opened ==>
+  opened.cs_next_var = SUC st.cs_next_var
+Proof
+  simp[linear_runtime_selected_open_def] >> rpt strip_tac >>
+  Cases_on `pre` >>
+  gvs[compile_linear_fn_checks_def, comp_return_def] >>
+  gvs[emitHelperTheory.emit_op_def, emitHelperTheory.emit_inst_def, comp_bind_def, comp_ignore_bind_def,
+      comp_return_def, emit_def, fresh_var_def, fresh_id_def, fresh_label_def,
+      new_block_def, LET_THM, arithmeticTheory.ADD1]
+QED
+
+Theorem linear_selected_open_tail[local]:
+  linear_runtime_selected_open ((sel,lbl)::sels) packages mid st pkg opened /\
+  lbl <> FST pkg /\
+  ALOOKUP packages lbl = SOME ext /\
+  compile_selector_case mid sel lbl (compile_external_fn_body ext) st = ((),tail) ==>
+  linear_runtime_selected_open sels packages mid tail pkg opened
+Proof
+  simp[linear_runtime_selected_open_def] >> rpt strip_tac >>
+  Cases_on `pre` >>
+  gvs[Once compile_linear_fn_checks_def, pairTheory.ELIM_UNCURRY,
+      comp_ignore_bind_def, comp_bind_def] >>
+  metis_tac[]
+QED
+
 Theorem compile_linear_fn_checks_ptr_endpoint[local]:
   !sels st fin.
     compile_linear_fn_checks mid sels packages st = ((),fin) /\
@@ -627,6 +660,10 @@ Theorem compile_linear_fn_checks_ptr_endpoint[local]:
            SOME lbl => t.vs_current_bb = lbl /\ t.vs_inst_idx = 0
          | NONE => t.vs_current_bb = fin.cs_current_bb /\
                    t.vs_inst_idx = LENGTH fin.cs_current_insts) /\
+        (!pkg opened. ALL_DISTINCT (MAP SND sels) /\
+          selector_hit m sels = SOME (FST pkg) /\
+          linear_runtime_selected_open sels packages mid st pkg opened ==>
+          fresh_vars_wrt opened t) /\
         !D. (!fuel. case selector_hit m sels of
            SOME lbl => ptr_safe_blocks D lo fuel ctx fn PG G' tn' t
          | NONE => ptr_safe_run D lo fuel ctx fn PG G' tn' t) ==>
@@ -663,7 +700,13 @@ Proof
      simp[arithmeticTheory.ADD1]) >>
   Cases_on `m = n2w h0`
   >- (qexistsl_tac [`u`,`G1`,`tn1`] >> simp[selector_hit_def] >>
-      irule fresh_vars_wrt_mono >> qexists_tac `tail` >> fs[ci_mono_def]) >>
+      conj_tac
+      >- (irule fresh_vars_wrt_mono >> qexists_tac `tail` >> fs[ci_mono_def]) >>
+      rpt strip_tac >>
+      `opened.cs_next_var = SUC st.cs_next_var` by
+        (gvs[] >> drule linear_selected_open_head_counter >> simp[]) >>
+      irule fresh_vars_wrt_mono >>
+      qexists_tac `st with cs_next_var := SUC st.cs_next_var` >> simp[]) >>
   `u.vs_current_bb = tail.cs_current_bb` by fs[] >>
   qpat_x_assum `!st fin. compile_linear_fn_checks _ _ _ st = ((),fin) ==> _`
     (qspecl_then [`tail`,`fin`] mp_tac) >>
@@ -677,6 +720,13 @@ Proof
     (s,G,tn) [] (OK t,G2,tn2)` by metis_tac[dispatch_joint_then] >>
   `vars_pc_only s t` by metis_tac[vars_pc_only_trans] >>
   qexistsl_tac [`t`,`G2`,`tn2`] >> simp[selector_hit_def] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `MEM (FST pkg') (MAP SND sels)` by metis_tac[selector_hit_label_mem] >>
+      `h1 <> FST pkg'` by metis_tac[] >>
+      `linear_runtime_selected_open sels packages mid tail pkg' opened` by
+        (irule linear_selected_open_tail >> metis_tac[]) >>
+      first_x_assum irule >> simp[] >> qexists_tac `pkg'` >> simp[]) >>
   rpt strip_tac >>
   qpat_assum `!D. _ ==> !fuel. ptr_safe_run _ _ _ _ _ _ G tn s` (qspec_then `D` irule) >>
   `?bb. lookup_block tail.cs_current_bb fn.fn_blocks = SOME bb /\
@@ -1008,6 +1058,12 @@ Theorem linear_runtime_dispatch_ptr_endpoint:
     tt.vs_inst_idx = 0 /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+    (!pkg opened. 4 <= LENGTH ss.vs_call_ctx.cc_calldata /\
+      ALL_DISTINCT (MAP SND selectors) /\
+      selector_hit (calldata_method_id ss.vs_call_ctx.cc_calldata) selectors =
+        SOME (FST pkg) /\
+      linear_runtime_selected_open selectors packages mid ds pkg opened ==>
+      fresh_vars_wrt opened tt) /\
     !D. (!fuel. ptr_safe_blocks D lo fuel ctx fn PG G' tn' tt) ==>
         !fuel. ptr_safe_run D lo fuel ctx fn PG G tn ss
 Proof

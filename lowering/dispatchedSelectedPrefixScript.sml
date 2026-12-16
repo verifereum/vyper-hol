@@ -8,8 +8,8 @@ Ancestors
   sourceValueRejection loweringShapeSource loweringShapeProps o1PipelineCorrect
   supportedNames supportedProgramProps
   loweringShapeDefs unitShapeDefs venomExecProofs entryValueRevertPtr
-  entryDispatchPtr actualRegistrationCode entryLocals
-  actualEntryAllocationFrame runtimeBodyStartDefs entryDispatchProps
+  entryDispatchPtr entryRejectCode actualRegistrationCode entryLocals
+  actualEntryAllocationFrame runtimeBodyStartDefs entryDispatchProps externalEntryChecks
   moduleLoweringProps stmtLoweringProps exprLoweringProps vyperInterpreter
   vyperContext venomExecSemantics venomState compileEnv loweringStateRelDefs
   e2eDefs supportedProgram compileVyper fragExec venomInst contextCodegenRel
@@ -129,12 +129,23 @@ Resume dispatched_selected_registration_prefix_nr[dispatch]:
   `!lbl bb. lookup_block lbl efn.fn_blocks = SOME bb ==>
      phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> drule_all lower_vyper_runtime_unit_block_phi >> simp[]) >>
-  drule compile_selector_dispatch_linear_ptr_endpoint >>
-  disch_then (qspecl_then [`entry_taint`, `ss`, `0`, `efn`, `unit.cu_context`,
-    `[]`, `FEMPTY`] mp_tac) >>
-  (impl_tac >- (simp[Abbr `ss`] >> metis_tac[])) >> strip_tac >>
-  rename1 `vars_pc_only ss tt` >> rename1 `tn1.t_mem = entry_taint.t_mem` >>
-  rename1 `ptr_safe_blocks _ _ _ _ _ _ G1 tn1 tt` >>
+  drule_all source_runtime_linear_dispatch_code >> simp[] >> strip_tac >>
+  qpat_assum `linear_runtime_dispatch_prefix _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [linear_runtime_dispatch_prefix_def]) >>
+  qabbrev_tac `sels = MAP (\(sel,lbl,z). (sel,lbl))
+    (build_selectors (type_env tops) (FST (classify_functions tops)))` >>
+  qabbrev_tac `packs = MAP (set_external_package_target rpolicy.rpol_target o
+    package_external_fn tops T (K global_nonreentrant_slot))
+    (FST (classify_functions tops))` >>
+  mp_tac (Q.INST [`fallback` |-> `fb`, `st` |-> `ds`, `ds` |-> `de`,
+    `selectors` |-> `sels`, `packages` |-> `packs`, `fb_st` |-> `sc`,
+    `ss` |-> `ss`, `fn` |-> `efn`, `ctx` |-> `unit.cu_context`,
+    `lo` |-> `0`, `PG` |-> `[]`, `G` |-> `FEMPTY`, `tn` |-> `entry_taint`]
+    linear_runtime_dispatch_ptr_endpoint) >>
+  impl_tac >-
+    (simp[Abbr `ss`, Abbr `sels`, Abbr `packs`, source_linear_selectors_have_packages] >>
+     metis_tac[]) >>
+  disch_then (qx_choosel_then [`tt`,`G1`,`tn1`,`fin`] strip_assume_tac) >>
   `ALL_DISTINCT (MAP FST (build_selectors (type_env tops)
       (FST (classify_functions tops))))` by
     fs[supported_program_def, supported_declaration_names_def,
@@ -144,11 +155,40 @@ Resume dispatched_selected_registration_prefix_nr[dispatch]:
     (assume_tac o SIMP_RULE std_ss
       [constSubstTheory.subst_consts_fn_def, constSubstTheory.subst_consts_expr_def]) >>
   drule_all default_raw_selected_target >> strip_tac >>
+  `ALL_DISTINCT (MAP SND sels)` by
+    (`MAP SND sels = MAP (FST o SND)
+        (build_selectors (type_env tops) (FST (classify_functions tops)))` by
+       (simp[Abbr `sels`, MAP_MAP_o] >> AP_THM_TAC >> AP_TERM_TAC >>
+        simp[FUN_EQ_THM, pairTheory.FORALL_PROD]) >>
+     `MAP (FST o SND)
+           (build_selectors (type_env tops) (FST (classify_functions tops))) =
+        MAP FST packs` by
+       simp[Abbr `packs`, runtime_external_selector_labels] >>
+     PURE_ASM_REWRITE_TAC [] >> simp[Abbr `packs`, runtime_external_selector_labels] >>
+     drule classified_external_labels_distinct >>
+     simp[stringTheory.STRCAT_EQNS]) >>
+  `selector_hit (calldata_method_id vs.vs_call_ctx.cc_calldata) sels =
+       SOME ("fn_" ++ tx.function_name)` by
+    (`linear_dispatch_target vs.vs_call_ctx.cc_calldata sels "" =
+       "fn_" ++ tx.function_name` by
+       simp[Abbr `sels`, stringTheory.STRCAT_EQNS] >>
+     `EVERY (\(sel,lbl). sel < 2 ** 32) sels` by
+       simp[Abbr `sels`, entryDispatchPropsTheory.linear_selectors_lt] >>
+     qspecl_then [`sels`,`vs.vs_call_ctx.cc_calldata`,`""`] mp_tac
+       linear_dispatch_target_selector_hit >>
+     simp[] >>
+     Cases_on `selector_hit (calldata_method_id vs.vs_call_ctx.cc_calldata) sels` >>
+     fs[stringTheory.STRCAT_EQNS]) >>
+  `fresh_vars_wrt opened tt` by
+    (qpat_assum `!pkg opened. _ ==> fresh_vars_wrt opened tt` irule >>
+     fs[Abbr `ss`] >>
+     qexists_tac `("fn_" ++ tx.function_name,pkg1,pkg2,pkg3,mut = Payable,nr,
+       pkg6,pkg7,pkg8,subst_consts_stmts (module_consts_env tops []) fbody,pkg10)` >>
+     fs[Abbr `sels`, Abbr `packs`, stringTheory.STRCAT_EQNS]) >>
   `tt.vs_current_bb = opened.cs_current_bb /\
-   tt.vs_call_ctx = vs.vs_call_ctx /\ fresh_vars_wrt opened tt` by
-    (imp_res_tac vars_pc_only_fields >> fs[Abbr `ss`] >>
-     irule emitHelperPropsTheory.fresh_vars_wrt_mono >>
-     qexists_tac `de` >> simp[]) >>
+   tt.vs_call_ctx = vs.vs_call_ctx` by
+    (imp_res_tac vars_pc_only_fields >>
+     fs[Abbr `ss`, Abbr `sels`, stringTheory.STRCAT_EQNS]) >>
   suspend "checks"
 QED
 
@@ -191,7 +231,7 @@ Resume dispatched_selected_registration_prefix_nr[checks]:
   drule_all fn_has_code_start >> strip_tac >>
   `phi_prefix_length bb.bb_instructions = 0` by metis_tac[] >>
   gen_tac >> disch_tac >>
-  drule_all compile_selector_dispatch_linear_layout >> strip_tac >>
+  drule_all compile_linear_dispatch_prefix_layout >> strip_tac >>
   rename1 `get_instruction entrybb (LENGTH ds.cs_current_insts) =
     SOME (mk_inst ds.cs_next_id CALLDATASIZE [] _)` >>
   irule ptr_safe_blocks_nonphi_run >>

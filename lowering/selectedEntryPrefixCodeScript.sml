@@ -56,6 +56,14 @@ Theorem classified_entry_prefix_code:
     runtime_selected_body_start tops rpolicy
       (lbl,cenv0,pos_args,min_cds,is_payable,nr,nkey,ut',iv,pbody,rt) st /\
     linear_runtime_dispatch_prefix fb ds mid de /\
+    linear_runtime_selected_open
+      (MAP (\(sel,lbl,z). (sel,lbl))
+        (build_selectors (type_env tops) (FST (classify_functions tops))))
+      (MAP (set_external_package_target rpolicy.rpol_target o
+        package_external_fn tops T (K global_nonreentrant_slot))
+        (FST (classify_functions tops)))
+      mid de (lbl,cenv0,pos_args,min_cds,is_payable,nr,nkey,ut',iv,pbody,rt)
+      opened /\
     compile_entry_checks min_cds is_payable opened = ((),st) /\
     compile_register_positional_args cenv0 pos_args 4 st = (cenv,sa) /\
     compile_guarded_body cenv nr nkey ut' iv pbody rt sa = ((),st') /\
@@ -137,6 +145,14 @@ Theorem classified_entry_prefix_structure:
     runtime_selected_body_start tops rpolicy
       (lbl,cenv0,pos_args,min_cds,is_payable,nr,nkey,ut',iv,pbody,rt) st /\
     linear_runtime_dispatch_prefix fb ds mid de /\
+    linear_runtime_selected_open
+      (MAP (\(sel,lbl,z). (sel,lbl))
+        (build_selectors (type_env tops) (FST (classify_functions tops))))
+      (MAP (set_external_package_target rpolicy.rpol_target o
+        package_external_fn tops T (K global_nonreentrant_slot))
+        (FST (classify_functions tops)))
+      mid de (lbl,cenv0,pos_args,min_cds,is_payable,nr,nkey,ut',iv,pbody,rt)
+      opened /\
     compile_entry_checks min_cds is_payable opened = ((),st) /\
     compile_register_positional_args cenv0 pos_args 4 st = (cenv,sa) /\
     compile_guarded_body cenv nr nkey ut' iv pbody rt sa = ((),st') /\
@@ -194,5 +210,7 @@ Theorem source_selected_entry_prefix_structure_nr:
 Proof
   strip_tac >>
   drule_all lookup_function_external_raw_member >> strip_tac >>
-  drule_all_then ACCEPT_TAC classified_entry_prefix_structure
+  drule_all classified_entry_prefix_structure >> strip_tac >>
+  qexistsl_tac [`fb`,`ds`,`mid`,`de`,`opened`,`st`,`cenv`,`sa`,`st'`] >>
+  simp[]
 QED
