@@ -78,6 +78,13 @@ Proof
   simp[gas_shadow_compiles_unwrap_value, gas_shadow_compile_tuple_unpack]
 QED
 
+Theorem gas_shadow_compiles_empty_revert[local]:
+  gas_shadow_compiles compile_empty_revert compile_empty_revert
+Proof
+  simp[compile_empty_revert_def, gas_shadow_compiles_bind,
+       gas_shadow_compiles_alloc_buffer, gas_shadow_compiles_emit_inst]
+QED
+
 Theorem gas_shadow_stmt_assert:
   gas_shadow_compiles (compile_stmt cenv lctx ty (Assert e a))
     (compile_stmt (gas_shadow_env sd cenv) lctx ty (gas_shadow_stmt (Assert e a)))
@@ -90,7 +97,8 @@ Proof
                gas_shadow_compiles_emit_inst, gas_shadow_compiles_new_block,
                gas_shadow_compiles_return, gas_shadow_compile_reason_message_env,
                gas_shadow_compiles_revert_with_reason,
-               gas_shadow_compile_revert_with_custom_error] >> gen_tac) >>
+               gas_shadow_compile_revert_with_custom_error,
+               gas_shadow_compiles_empty_revert] >> gen_tac) >>
   simp[gas_shadow_compiles_return]
 QED
 
@@ -100,7 +108,8 @@ Theorem gas_shadow_stmt_raise_env:
 Proof
   Cases_on `r` >>
   simp[gas_shadow_stmt_def, gas_shadow_raise_reason_def, compile_stmt_def,
-       gas_shadow_compiles_emit_inst, gas_shadow_compile_revert_with_custom_error,
+       gas_shadow_compiles_emit_inst, gas_shadow_compiles_empty_revert,
+       gas_shadow_compile_revert_with_custom_error,
        comp_ignore_bind_def,
        gas_shadow_compiles_bind, gas_shadow_compiles_return] >>
   ho_match_mp_tac gas_shadow_compiles_bind >>
@@ -390,6 +399,16 @@ Theorem gas_shadow_stmt_for_range:
 Proof
   strip_tac >> simp[gas_shadow_stmt_def, gas_shadow_iterator_def,
                     compile_stmt_def, comp_ignore_bind_def] >>
+  ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+  >- simp[gas_shadow_stmt_lower_value_env] >> gen_tac >>
+  ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+  >- simp[gas_shadow_stmt_lower_value_env] >> gen_tac >>
+  ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+  >- (Cases_on `a` >> Cases_on `z` >>
+      simp[gas_shadow_expr_def, gas_shadow_compiles_emit_op] >>
+      Cases_on `l` >> Cases_on `l'` >>
+      simp[gas_shadow_compiles_emit_op, gas_shadow_compiles_return]) >>
+  gen_tac >>
   rpt ((ho_match_mp_tac gas_shadow_compiles_env_bind >> conj_tac
         >- simp[gas_shadow_compiles_env_declare_local] >> gen_tac) ORELSE
        (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
@@ -398,11 +417,6 @@ Proof
                gas_shadow_compiles_fresh_var, gas_shadow_compiles_emit_inst,
                gas_shadow_compiles_new_block] >> gen_tac)) >>
   ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
-  >- (Cases_on `a` >> Cases_on `z` >>
-      simp[gas_shadow_expr_def, gas_shadow_compiles_emit_op] >>
-      Cases_on `l` >> Cases_on `l'` >>
-      simp[gas_shadow_compiles_emit_op, gas_shadow_compiles_return]) >>
-  gen_tac >> ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
   >- (Cases_on `a` >> Cases_on `z` >>
       simp[gas_shadow_expr_def, gas_shadow_compiles_range_bound_checks] >>
       Cases_on `l` >> Cases_on `l'` >>
