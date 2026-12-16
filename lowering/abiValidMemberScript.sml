@@ -163,6 +163,13 @@ Proof
     (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_decoder_ranges_def]) >>
   drule_all abi_valid_member_window >> simp_tac bool_ss [LET_THM] >> strip_tac >>
   drule_all abi_valid_decoded_metadata >> strip_tac >>
+  SUBGOAL_THEN ``hi = Lit 0w \/ ?hb. eval_operand hi initial = SOME (n2w hb) /\
+    sb + abi_decode_member_offset (vyper_to_abi_type env ty) bs
+      (SUM (MAP abi_member_head_size pre)) <= hb /\ hb < dimword (:256)`` assume_tac
+  >- (qpat_x_assum `hi = Lit 0w \/ _`
+        (DISJ_CASES_THEN2 assume_tac (qx_choose_then `h` strip_assume_tac))
+      >- (disj1_tac >> first_assum ACCEPT_TAC) >>
+      disj2_tac >> qexists_tac `h` >> asm_simp_tac bool_ss [] >> decide_tac) >>
   SUBGOAL_THEN ``is_dynamic (vyper_to_abi_type env ty) ==>
     eval_operand base_op initial = SOME (n2w B) /\
     abi_decode_load opc (n2w (B + (sb + SUM (MAP abi_member_head_size pre))):bytes32) initial =
@@ -177,7 +184,7 @@ Proof
     `dyn` |-> `is_dynamic (vyper_to_abi_type env ty)`, `st'` |-> `ready`,
     `payload_off` |-> `abi_decode_member_offset (vyper_to_abi_type env ty) bs
       (SUM (MAP abi_member_head_size pre))`] abi_decode_member_setup_reach) >>
-  impl_tac >- asm_simp_tac bool_ss [] >> strip_tac >>
+  impl_tac >- (asm_simp_tac bool_ss [] >> metis_tac[]) >> strip_tac >>
   rename1 `abi_decode_sim ctx func initial prepared` >>
   `eval_operand (FST ops) prepared = SOME (n2w (sb +
      abi_decode_member_offset (vyper_to_abi_type env ty) bs (SUM (MAP abi_member_head_size pre))))` by

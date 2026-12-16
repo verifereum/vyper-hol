@@ -1,6 +1,7 @@
 Theory abiDecoderPrimitiveArrayReentry
 Ancestors
   abiDecoderArrayInit abiDecoderArrayLoopInit abiDecoderLoopEmit
+  abiDecoderPrimitiveArrayMemoryInit
   abiDecoderPrimitiveLoopInvariant abiDecoderPrimitiveLoopLayout abiDecoderAppend abiDecoderCode
   abiDecoderContract fragExec exprLoweringProps emitHelperProps compileEnv venomState words list
   arithmetic abiDecoderPrimitiveArrayFacts abiDecoderPrimitiveLoopContext
@@ -42,7 +43,8 @@ Theorem abi_decoder_primitive_array_code:
   dec_info_needs_clamp (DecPrimWord clamp) /\ abi_decode_source_opcode opc /\
   fn_has_code st end_st fn ==>
   ?setup loop_st.
-    abi_decode_array_loop_init dst src opc base_op hi maxn 32 st = (setup,loop_st) /\
+    (if opc = MLOAD then abi_decode_memory_array_loop_init dst src base_op hi maxn 32 st
+     else abi_decode_array_loop_init dst src opc base_op hi maxn 32 st) = (setup,loop_st) /\
     compile_abi_decode_dyn_loop dst src opc base_op hi (DecPrimWord clamp) 32 32 (FST setup) (SND setup)
       loop_st = ((),end_st) /\
     fn_has_code st loop_st fn /\ fn_has_code loop_st end_st fn /\
@@ -50,10 +52,14 @@ Theorem abi_decoder_primitive_array_code:
     end_st.cs_current_insts = [] /\
     end_st.cs_current_bb = fresh_label_output "dec_dyn_exit" (loop_st.cs_next_label + 2)
 Proof
-  strip_tac >>
-  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`elem_dyn` |-> `F`] abi_decode_loop_array_trace)) >>
-  strip_tac >>
-  drule_all abi_decode_array_loop_init_shape >> strip_tac >>
+  strip_tac >> Cases_on `opc = MLOAD` >> gvs[] >>
+  FIRST
+    [drule_all (SIMP_RULE (srw_ss()) []
+       (Q.INST [`elem_dyn` |-> `F`] abi_decode_memory_loop_array_trace)) >>
+     strip_tac >> drule_all abi_decode_memory_array_loop_init_shape,
+     drule_all (SIMP_RULE (srw_ss()) []
+       (Q.INST [`elem_dyn` |-> `F`] abi_decode_loop_array_trace)) >>
+     strip_tac >> drule_all abi_decode_array_loop_init_shape] >> strip_tac >>
   drule_all abi_decoder_primitive_loop_end >> strip_tac >>
   `cs_extends st loop_st` by (irule cs_extends_same_block >> simp[]) >>
   drule_all fn_has_code_split >> strip_tac >>
@@ -79,7 +85,8 @@ Proof
 QED
 
 Theorem abi_decoder_primitive_array_initialize:
-  abi_decode_array_loop_init dst src opc base_op hi maxn 32 st = (setup,loop_st) /\
+  (if opc = MLOAD then abi_decode_memory_array_loop_init dst src base_op hi maxn 32 st
+   else abi_decode_array_loop_init dst src opc base_op hi maxn 32 st) = (setup,loop_st) /\
   abi_decoder_recursive_pre ce env sf (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn))
     (DecDynArray (DecPrimWord clamp) 32 32 F maxn) (ListV avs) (ArrayV (DynArrayV vs))
     st end_st.cs_next_id src dst opc base_op hi B sb d b cap initial /\
@@ -107,11 +114,13 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all abi_decoder_primitive_dynarray_pre_facts >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all abi_decode_array_loop_init_allocation_floor >> strip_tac >>
-  `st.cs_next_id <= loop_st.cs_next_id - 2` by
-    (fs[abi_decoder_entry_floor_def] >> decide_tac) >>
-  drule_all (SIMP_RULE (srw_ss()) []
-    (Q.INST [`first` |-> `st.cs_next_id`] abi_decode_array_loop_init_from_state)) >>
+  drule_all abi_decode_array_loop_selected_counters >> strip_tac >>
+  Cases_on `opc = MLOAD` >> TRY (qpat_x_assum `opc = MLOAD` SUBST_ALL_TAC) >>
+  qpat_x_assum `(if _ then _ else _) = _` mp_tac >>
+  asm_simp_tac bool_ss [] >> disch_tac >>
+  FIRST
+    [drule_all (Q.INST [`first` |-> `st.cs_next_id`] abi_decode_memory_array_loop_init_from_state),
+     drule_all (Q.INST [`first` |-> `st.cs_next_id`] abi_decode_array_loop_init_from_state)] >>
   disch_then (qspec_then `ctx` assume_tac) >>
   drule abi_decode_sim_from_fragment >> disch_then drule >> simp[] >> strip_tac >>
   rename1 `abi_decode_sim ctx fn initial prepared` >>
@@ -172,7 +181,8 @@ Proof
 QED
 
 Theorem abi_decoder_primitive_array_reentry_initialize:
-  abi_decode_array_loop_init dst src opc base_op hi maxn 32 st = (setup,loop_st) /\
+  (if opc = MLOAD then abi_decode_memory_array_loop_init dst src base_op hi maxn 32 st
+   else abi_decode_array_loop_init dst src opc base_op hi maxn 32 st) = (setup,loop_st) /\
   abi_decoder_recursive_pre ce env sf (ArrayT ty (Dynamic maxn)) (ArrayTV tv (Dynamic maxn))
     (DecDynArray (DecPrimWord clamp) 32 32 F maxn) (ListV avs) (ArrayV (DynArrayV vs))
     st last src dst opc base_op hi B sb d b cap (abi_decoder_prune_vars st.cs_next_var initial) /\
@@ -203,22 +213,25 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all abi_decoder_primitive_array_reentry_pre_facts >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all abi_decode_array_loop_init_shape >> strip_tac >>
-  drule_all abi_decode_array_loop_init_allocation_floor >> strip_tac >>
+  drule_all abi_decode_array_loop_selected_counters >> strip_tac >>
   `first <= loop_st.cs_next_id - 2` by decide_tac >>
-  drule_all abi_decode_array_loop_init_reentry_from_state >>
+  Cases_on `opc = MLOAD` >> TRY (qpat_x_assum `opc = MLOAD` SUBST_ALL_TAC) >>
+  qpat_x_assum `(if _ then _ else _) = _` mp_tac >>
+  asm_simp_tac bool_ss [] >> disch_tac >>
+  FIRST
+    [drule_all abi_decode_memory_array_loop_init_reentry_from_state,
+     drule_all abi_decode_array_loop_init_reentry_from_state] >>
   disch_then (qspec_then `ctx` assume_tac) >>
   drule abi_decode_sim_from_fragment >> disch_then drule >> simp[] >> strip_tac >>
   rename1 `abi_decode_sim ctx fn initial prepared` >>
   qpat_assum `abi_decoder_array_init_post _ _ _ _ _ _ _ _ _ _ _ _`
     (strip_assume_tac o PURE_REWRITE_RULE [abi_decoder_array_init_post_def]) >>
   rename1 `mload slot prepared = 0w` >>
-  mp_tac (Q.INST [`s` |-> `abi_decoder_prune_vars st.cs_next_var initial`,
-    `t` |-> `prepared:venom_state`] abi_decoder_array_init_memory) >>
-  impl_tac >- asm_simp_tac bool_ss [abi_decoder_footprint_prune_before] >> strip_tac >>
+  `abi_decode_footprint_frame [(d,32);(b,cap)] (abi_decoder_prune_vars st.cs_next_var initial) prepared`
+    by simp[] >>
+  drule_all abi_decoder_array_init_memory >> strip_tac >>
   `eval_operand src prepared = SOME (n2w sb) /\ eval_operand dst prepared = SOME (n2w d)`
     by metis_tac[] >>
-  drule abi_decode_array_loop_index_live >> strip_tac >>
   `abi_decoder_loop_inputs loop_st.cs_next_var (FST setup) src dst base_op B sb d slot prepared` by
     (simp_tac bool_ss [abi_decoder_loop_inputs_def] >> metis_tac[abi_decoder_operand_live_mono]) >>
   qexistsl_tac [`prepared`, `slot`] >> gvs[Excl "enc_def"]
@@ -254,7 +267,7 @@ Theorem abi_decoder_clamped_array:
     t.vs_inst_idx = LENGTH end_st.cs_current_insts /\ ~t.vs_halted /\
     abi_decode_sim ctx fn initial t
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  strip_tac >>
   drule_all abi_decoder_primitive_array_pre_ranges >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all abi_decoder_primitive_dynarray_pre_facts >>
@@ -346,9 +359,7 @@ Proof
   drule_all abi_decoder_primitive_array_reentry_pre_facts >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all abi_decoder_primitive_array_code >> strip_tac >>
-  drule_all abi_decode_array_loop_init_shape >> strip_tac >>
-  drule_all abi_decode_array_loop_init_site_bounds >> strip_tac >>
-  drule_all abi_decode_array_loop_init_allocation_floor >> strip_tac >>
+  drule_all abi_decode_array_loop_selected_counters >> strip_tac >>
   `loop_st.cs_next_id <= last /\ loop_st.cs_next_var <= limit_st.cs_next_var` by decide_tac >>
   drule_all abi_decoder_primitive_array_reentry_initialize >>
   disch_then (qspec_then `ctx` strip_assume_tac) >>

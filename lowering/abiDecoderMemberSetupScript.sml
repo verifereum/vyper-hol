@@ -32,7 +32,7 @@ QED
 
 Theorem abi_decode_member_setup_counters:
   abi_decode_member_setup dst src opc base_op hi dyn ao vo st = (ops,st') ==>
-  st'.cs_next_var = st.cs_next_var + (if dyn then (if hi = Lit 0w then 4 else 6) +
+  st'.cs_next_var = st.cs_next_var + (if dyn then (if hi = Lit 0w then 4 else 8) +
     (if base_op = Lit 0w then 0 else 1) else 2) /\
   abi_decoder_operand_live st'.cs_next_var (FST ops) /\
   abi_decoder_operand_live st'.cs_next_var (SND ops)
@@ -54,7 +54,10 @@ Theorem abi_decode_member_setup_reentry:
   eval_operand src s = SOME (n2w sb) /\ eval_operand dst s = SOME (n2w d) /\
   (dyn ==> eval_operand base_op s = SOME (n2w B) /\
     abi_decode_load opc (n2w (B + (sb + ao)) : bytes32) s = n2w payload_off /\
-    sb + payload_off < dimword (:256)) /\
+    sb + payload_off < dimword (:256) /\
+    (hi = Lit 0w \/ ?hb. eval_operand hi s = SOME (n2w hb) /\
+      sb + payload_off <= hb /\ hb < dimword (:256))) /\
+  (dyn /\ hi <> Lit 0w ==> abi_decoder_operand_live st.cs_next_var hi) /\
   abi_decoder_operand_live st.cs_next_var src /\ abi_decoder_operand_live st.cs_next_var dst /\
   abi_decoder_operand_live st.cs_next_var base_op /\
   st'.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s ==>

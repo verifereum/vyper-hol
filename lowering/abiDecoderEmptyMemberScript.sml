@@ -23,10 +23,25 @@ Proof
   drule cs_extends_abi_decode >> strip_tac >>
   mp_tac (Q.SPECL [`st`, `middle`, `end_st`, `func`] fn_has_code_split) >>
   asm_simp_tac bool_ss [] >> strip_tac >>
-  `abi_decode_complex_head_guard (FST ops) hi 0 middle = ((),end_st)` by
-    fs[abi_decode_empty_complex_phases] >>
-  drule abi_decoder_complex_guard_code >> strip_tac >>
-  asm_simp_tac arith_ss []
+  Cases_on `opc = MLOAD`
+  >- (Cases_on `hi = Lit 0w`
+      >- (qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
+          asm_simp_tac bool_ss [abi_decode_empty_complex_phases] >> strip_tac >>
+          drule abi_decoder_complex_guard_code >> strip_tac >>
+          asm_simp_tac arith_ss [])
+      >- (qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
+          asm_simp_tac bool_ss [abi_decode_empty_complex_phases] >> strip_tac >>
+          drule abi_decoder_complex_end_guard_code >> strip_tac >>
+          asm_simp_tac arith_ss []))
+  >- (Cases_on `hi = Lit 0w`
+      >- (qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
+          asm_simp_tac bool_ss [abi_decode_empty_complex_phases] >> strip_tac >>
+          drule abi_decoder_complex_guard_code >> strip_tac >>
+          asm_simp_tac arith_ss [])
+      >- (qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
+          asm_simp_tac bool_ss [abi_decode_empty_complex_phases] >> strip_tac >>
+          drule abi_decoder_complex_guard_code >> strip_tac >>
+          asm_simp_tac arith_ss []))
 QED
 
 Theorem abi_decode_empty_member_reach:

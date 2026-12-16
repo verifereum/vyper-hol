@@ -142,11 +142,16 @@ Proof
   pairarg_tac >> strip_tac >> gvs[] >> rpt (pairarg_tac >> gvs[]) >>
   rename1 `emit_op MLOAD [data] st = (len,c1)` >>
   rename1 `emit_op ADD [data;Lit 32w] c1 = (src,c2)` >>
-  rename1 `abi_builtin_length_guard len lo hi c2 = ((),last)` >>
+  rename1 `emit_op ADD [src;len] c2 = (hi',c3)` >>
+  rename1 `abi_builtin_length_guard len lo hi c3 = ((),last)` >>
   imp_res_tac emitted_insts_emit_op >> imp_res_tac abi_decoder_operand_live_emit >>
   drule abi_builtin_length_guard_shape >> strip_tac >>
-  `c1.cs_next_var <= limit_st.cs_next_var /\ c2.cs_next_var <= limit_st.cs_next_var /\
-   st.cs_next_var <= c1.cs_next_var` by decide_tac >>
+  `c1.cs_next_var <= limit_st.cs_next_var /\
+   c2.cs_next_var <= limit_st.cs_next_var /\
+   c3.cs_next_var <= limit_st.cs_next_var /\
+   st.cs_next_var <= c1.cs_next_var /\
+   c1.cs_next_var <= c2.cs_next_var /\
+   c2.cs_next_var <= c3.cs_next_var` by decide_tac >>
   drule_all abi_builtin_emit_load >> strip_tac >>
   rename1 `abi_builtin_prefix st c1 limit_st s s1` >>
   `eval_operand data s1 = SOME p /\ fresh_vars_wrt limit_st s1` by
@@ -157,16 +162,27 @@ Proof
      qexistsl_tac [`data`, `Lit 32w`] >> simp[eval_operand_def]) >>
   `eval_operand len s2 = SOME(n2w cnt) /\ fresh_vars_wrt limit_st s2` by
     fs[abi_builtin_prefix_def, abi_decoder_address_frame_def] >>
-  `abi_builtin_prefix st c2 limit_st s s2` by metis_tac[abi_builtin_prefix_chain] >>
   `abi_decoder_operand_live c2.cs_next_var len` by
     (irule abi_decoder_operand_live_mono >> qexists_tac `c1.cs_next_var` >> simp[]) >>
-  `?t. run_inst_seq (emitted_insts c2 last) s2 = Abort Revert_abort t` by
+  `?s3. eval_operand hi' s3 = SOME(p+32w+n2w cnt) /\
+    abi_builtin_prefix c2 c3 limit_st s2 s3` by
+    (irule abi_builtin_emit_add >> simp[] >>
+     qexistsl_tac [`src`, `len`] >> simp[]) >>
+  `eval_operand len s3 = SOME(n2w cnt) /\ fresh_vars_wrt limit_st s3` by
+    (fs[abi_builtin_prefix_def, abi_decoder_address_frame_def] >>
+     metis_tac[]) >>
+  `abi_builtin_prefix st c3 limit_st s s3` by
+    (irule abi_builtin_prefix_chain >> qexistsl_tac [`c1`, `s1`] >> simp[] >>
+     irule abi_builtin_prefix_chain >> qexistsl_tac [`c2`, `s2`] >> simp[]) >>
+  `abi_decoder_operand_live c3.cs_next_var len` by
+    (irule abi_decoder_operand_live_mono >> qexists_tac `c1.cs_next_var` >> simp[]) >>
+  `?t. run_inst_seq (emitted_insts c3 last) s3 = Abort Revert_abort t` by
     (irule abi_decode_builtin_length_guard_revert >>
      (reverse conj_tac >- (qexists_tac `limit_st` >> simp[])) >>
      qexistsl_tac [`cnt`, `hi`, `len`, `lo`] >> simp[] >> decide_tac) >>
   fs[abi_builtin_prefix_def] >>
   `run_inst_seq (emitted_insts st last) s =
-   run_inst_seq (emitted_insts c2 last) s2` by
+   run_inst_seq (emitted_insts c3 last) s3` by
     (irule run_inst_seq_emit_extend >> simp[]) >> metis_tac[]
 QED
 

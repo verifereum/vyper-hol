@@ -44,13 +44,14 @@ Proof
 QED
 
 Resume decode_certificate_mutual[bytes]:
-  Cases_on `hi = Lit 0w` >> Cases_on `bop = Lit 0w` >>
+  Cases_on `hi = Lit 0w` >> Cases_on `bop = Lit 0w` >> Cases_on `opc = MLOAD` >>
   once_rewrite_tac[compile_abi_decode_to_buf_def] >>
   simp[LET_THM, comp_ignore_bind_def] >>
   rpt (pure_rewrite_tac[comp_bind_assoc] >> BETA_TAC >>
        match_mp_tac decode_certificate_bind >> conj_tac
        >- simp[decode_certificate_abi_dec_addr,
                decode_certificate_abi_decode_range_check, decode_certificate_emit_op,
+               decode_certificate_abi_decode_end_check,
                decode_certificate_emit_void, decode_certificate_return]
        >> gen_tac >> BETA_TAC) >>
   simp[decode_certificate_copy, decode_certificate_emit_void]
@@ -58,6 +59,7 @@ QED
 
 Resume decode_certificate_mutual[array]:
   strip_tac >> Cases_on `hi = Lit 0w` >> Cases_on `bop = Lit 0w` >>
+  Cases_on `opc = MLOAD` >>
   Cases_on `~elem_is_dyn /\ ~dec_info_needs_clamp info` >>
   once_rewrite_tac[compile_abi_decode_to_buf_def] >>
   pure_rewrite_tac[LET_THM] >> BETA_TAC >> asm_rewrite_tac[] >>
@@ -66,6 +68,7 @@ Resume decode_certificate_mutual[array]:
        match_mp_tac decode_certificate_bind >> conj_tac
        >- simp[decode_certificate_abi_dec_addr,
                decode_certificate_abi_decode_range_check, decode_certificate_emit_op,
+               decode_certificate_abi_decode_end_check,
                decode_certificate_emit_void, decode_certificate_return,
                decode_certificate_alloc_buffer]
        >> gen_tac >> BETA_TAC) >>
@@ -73,11 +76,12 @@ Resume decode_certificate_mutual[array]:
 QED
 
 Resume decode_certificate_mutual[complex]:
-  strip_tac >> Cases_on `hi = Lit 0w` >> gvs[] >>
+  strip_tac >> Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >> gvs[] >>
   once_rewrite_tac[compile_abi_decode_to_buf_def] >>
   simp[LET_THM, comp_ignore_bind_def] >>
   rpt (match_mp_tac decode_certificate_bind >> conj_tac
        >- simp[decode_certificate_abi_decode_range_check,
+               decode_certificate_abi_decode_end_check,
                decode_certificate_emit_op] >> gen_tac >> BETA_TAC) >> simp[]
 QED
 

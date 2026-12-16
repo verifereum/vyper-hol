@@ -1,9 +1,12 @@
 Theory abiDecoderEmpty
 Ancestors
   abiDecoderCoherence abiDecoderOffset abiDecoderComplexHead abiDecoderTypedContract
-  abiDecoderContract abiEncoder compileEnv emitHelper valueEncoding valueEncodingDefs vyperABI vyperValue
+  abiDecoderContract abiEncoder compileEnv emitHelper emitHelperProps exprLoweringProps
+  abiDecoderBytesBound abiDecoderRange valueEncoding valueEncodingDefs vyperABI vyperValue
   contractABI venomState venomExecSemantics words list abiDecoderComplexGuard abiDecoderReentry
-  abiDecoderLoop fragExec
+  abiDecoderLoop abiDecoderVarSequence abiDecoderReentryPointer abiDecoderVarExtend
+  abiDecoderReservation abiDecoderDynamicLoopSetup loweringStateRelDefs instIdxIndep
+  rich_list venomInst fragExec arithmetic
 
 (* ===== Decoder Empty ===== *)
 
@@ -12,15 +15,61 @@ Ancestors
 
 Theorem abi_decode_empty_complex_phases:
   compile_abi_decode_to_buf dst src opc base_op hi (DecComplex dynamic []) =
-    abi_decode_complex_head_guard src hi 0
+    (if (opc = MLOAD) /\ (hi <> Lit 0w) then
+       abi_decode_complex_end_guard src hi 0
+     else
+       abi_decode_complex_head_guard src hi 0)
 Proof
-  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [compile_abi_decode_to_buf_def])) >>
+  rewrite_tac [abiDecoderComplexGuardTheory.abi_decode_complex_phases] >>
   Cases_on `hi = Lit 0w` >>
-  simp[FUN_EQ_THM, abi_decode_complex_head_guard_def,
-    abiDecoderGuardTheory.abi_decode_le_guard_def,
-    compile_abi_decode_to_buf_def, comp_bind_def, comp_ignore_bind_def,
-    comp_return_def] >>
+  simp[abi_decode_complex_end_guard_def, abi_decode_complex_head_guard_def,
+    compile_abi_decode_to_buf_def, compile_abi_decode_end_check_def,
+    compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
+    comp_return_def, emit_op_def, emit_void_def] >>
+  Cases_on `opc = MLOAD` >>
+  CONV_TAC FUN_EQ_CONV >>
+  simp[abi_decode_complex_end_guard_def, abi_decode_complex_head_guard_def,
+    compile_abi_decode_to_buf_def, compile_abi_decode_end_check_def,
+    compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
+    comp_return_def, emit_op_def, emit_void_def] >>
   rpt gen_tac >> rpt (pairarg_tac >> gvs[])
+QED
+
+Theorem abi_decode_complex_end_guard_bounded_sequence:
+  abi_decode_complex_end_guard src hi head_sz st = ((),st') /\
+  eval_operand src s = SOME (n2w sb) /\
+  eval_operand hi s = SOME (n2w hb) /\
+  sb + head_sz <= hb /\ hb < dimword (:256) /\
+  fresh_vars_wrt st s ==>
+  ?t. run_inst_seq (emitted_insts st st') s = OK t /\
+    fresh_vars_wrt st' t /\
+    (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w) /\
+    t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
+    t.vs_data_section = s.vs_data_section /\ inst_extends st st'
+Proof
+  Cases_on `hi = Lit 0w`
+  >- (simp[abi_decode_complex_end_guard_def, comp_return_def] >> strip_tac >>
+      gvs[] >> qexists_tac `s` >> simp[emitted_insts_def, run_inst_seq_def,
+        inst_extends_refl]) >>
+  simp[abi_decode_complex_end_guard_def, comp_bind_def] >>
+  pairarg_tac >> strip_tac >> gvs[] >>
+  rename1 `emit_op ADD [src; Lit (n2w head_sz)] st = (end_op,c1)` >>
+  `eval_operand (Lit (n2w head_sz)) s = SOME (n2w head_sz)` by
+    simp[eval_operand_def] >>
+  drule_all abi_decode_add_sequence >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
+  gvs[word_add_n2w, ADD_COMM] >>
+  `eval_operand hi s1 = SOME (n2w hb)` by metis_tac[] >>
+  `eval_operand end_op s1 = SOME (n2w (sb + head_sz))` by
+    metis_tac[ADD_COMM] >>
+  `sb + head_sz < dimword (:256)` by decide_tac >>
+  `w2n (n2w (sb + head_sz) : bytes32) <= w2n (n2w hb : bytes32)` by
+    simp[w2n_n2w] >>
+  drule_all compile_abi_decode_end_check_sequence >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts c1 st') s1 = OK t` >>
+  drule compile_abi_decode_end_check_shape >> strip_tac >>
+  drule_all abi_decode_sequence_chain >> strip_tac >>
+  qexists_tac `t` >> gvs[] >> metis_tac[]
 QED
 
 Theorem abi_decode_empty_complex_sequence:
@@ -34,10 +83,18 @@ Theorem abi_decode_empty_complex_sequence:
     t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
     t.vs_data_section = s.vs_data_section /\ inst_extends st st'
 Proof
+  Cases_on `opc = MLOAD` >> Cases_on `hi = Lit 0w` >>
   simp_tac bool_ss [abi_decode_empty_complex_phases] >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`head_sz` |-> `0:num`] abi_decode_complex_head_guard_sequence) >>
-  impl_tac >- asm_simp_tac (srw_ss()) [] >> simp[]
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> gvs[]
+  >- (mp_tac (Q.INST [`head_sz` |-> `0:num`, `hi` |-> `Lit 0w`] abi_decode_complex_head_guard_sequence) >>
+      impl_tac >- simp[] >> simp[])
+  >- (mp_tac (Q.INST [`head_sz` |-> `0:num`] abi_decode_complex_end_guard_bounded_sequence) >>
+      impl_tac >- asm_simp_tac (srw_ss()) [] >> simp[])
+  >- (mp_tac (Q.INST [`head_sz` |-> `0:num`, `hi` |-> `Lit 0w`] abi_decode_complex_head_guard_sequence) >>
+      impl_tac >- simp[] >> simp[])
+  >- (mp_tac (Q.INST [`head_sz` |-> `0:num`] abi_decode_complex_head_guard_sequence) >>
+      impl_tac >- (asm_simp_tac (srw_ss()) [] >>
+        qexists_tac `hb` >> simp[]) >> simp[])
 QED
 
 Theorem abi_decoder_empty_fixed_array_value:
@@ -95,6 +152,63 @@ QED
 (* TOP-LEVEL: execute an empty child at an inline head pointer, including
    repeated execution and continuation simulation of the actual code. *)
 
+Theorem abi_decoder_complex_end_guard_code:
+  abi_decode_complex_end_guard src hi head_sz st = ((),st') ==>
+  st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
+  isPREFIX st.cs_current_insts st'.cs_current_insts /\
+  st'.cs_next_var = st.cs_next_var + (if hi = Lit 0w then 0 else 3) /\
+  st.cs_next_id <= st'.cs_next_id /\
+  EVERY (\i. ~is_terminator i.inst_opcode /\ ~is_alloca_op i.inst_opcode)
+    (emitted_insts st st') /\
+  EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode /\ i.inst_opcode <> INVOKE)
+    (emitted_insts st st')
+Proof
+  Cases_on `hi = Lit 0w` >>
+  simp[abi_decode_complex_end_guard_def, compile_abi_decode_end_check_def,
+    comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def,
+    emit_void_def, fresh_var_def, fresh_id_def, emit_def, emitted_insts_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+  pure_rewrite_tac [GSYM APPEND_ASSOC] >>
+  gvs[DROP_LENGTH_APPEND, IS_PREFIX_APPEND, abi_decoder_reentry_opcode_def, mk_inst_def,
+    is_terminator_def, is_alloca_op_def]
+QED
+
+Theorem abi_decode_complex_end_guard_reentry:
+  abi_decode_complex_end_guard src hi head_sz st = ((),st') /\
+  eval_operand src initial = SOME (n2w sb) /\
+  eval_operand hi initial = SOME (n2w hb) /\
+  sb + head_sz <= hb /\ hb < dimword (:256) /\
+  abi_decoder_operand_live st.cs_next_var src /\
+  abi_decoder_operand_live st.cs_next_var hi /\
+  st'.cs_next_var <= limit_st.cs_next_var /\
+  fresh_vars_wrt limit_st initial ==>
+  ?actual. run_inst_seq (emitted_insts st st') initial = OK actual /\
+    fresh_vars_wrt limit_st actual /\
+    abi_decoder_address_frame st.cs_next_var initial actual /\
+    inst_extends st st'
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `eval_operand src (abi_decoder_prune_vars st.cs_next_var initial) = SOME (n2w sb)`
+    by asm_simp_tac bool_ss [abi_decoder_prune_eval] >>
+  `eval_operand hi (abi_decoder_prune_vars st.cs_next_var initial) = SOME (n2w hb)`
+    by asm_simp_tac bool_ss [abi_decoder_prune_eval] >>
+  `fresh_vars_wrt st (abi_decoder_prune_vars st.cs_next_var initial)`
+    by irule abi_decoder_prune_fresh >>
+  mp_tac (Q.INST [`s` |-> `abi_decoder_prune_vars st.cs_next_var initial`]
+    abi_decode_complex_end_guard_bounded_sequence) >>
+  impl_tac >- asm_simp_tac bool_ss [abi_decoder_prune_eval] >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts st st') (abi_decoder_prune_vars st.cs_next_var initial) = OK clean` >>
+  drule abi_decoder_complex_end_guard_code >> strip_tac >>
+  `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode)
+    (emitted_insts st st')` by fs[EVERY_CONJ] >>
+  drule_all abi_decoder_sequence_reentry_prefix >> strip_tac >>
+  rename1 `abi_decoder_vars_extend initial.vs_vars clean actual` >>
+  drule_all abi_decoder_vars_extend_observations >> strip_tac >>
+  drule_all abi_decode_sequence_allocation_frame >> strip_tac >>
+  qexists_tac `actual` >> gvs[abi_decoder_address_frame_def, abi_decoder_prune_vars_def]
+QED
+
+
 Theorem abi_decode_empty_complex_reentry:
   compile_abi_decode_to_buf dst src opc base_op hi (DecComplex dynamic []) st = ((),st') /\
   eval_operand src initial = SOME (n2w sb) /\
@@ -106,10 +220,64 @@ Theorem abi_decode_empty_complex_reentry:
     fresh_vars_wrt limit_st actual /\ abi_decoder_address_frame st.cs_next_var initial actual /\
     inst_extends st st'
 Proof
+  Cases_on `opc = MLOAD` >> Cases_on `hi = Lit 0w` >>
   simp_tac bool_ss [abi_decode_empty_complex_phases] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> gvs[]
+  >- (mp_tac (Q.INST [`head_sz` |-> `0:num`, `hi` |-> `Lit 0w`] abi_decoder_complex_guard_reentry) >>
+      impl_tac >- simp[] >> simp[])
+  >- (mp_tac (Q.INST [`head_sz` |-> `0:num`] abi_decode_complex_end_guard_reentry) >>
+      impl_tac >- asm_simp_tac (srw_ss()) [] >> simp[])
+  >- (mp_tac (Q.INST [`head_sz` |-> `0:num`, `hi` |-> `Lit 0w`] abi_decoder_complex_guard_reentry) >>
+      impl_tac >- simp[] >> simp[])
+  >- (mp_tac (Q.INST [`head_sz` |-> `0:num`] abi_decoder_complex_guard_reentry) >>
+      impl_tac >- (asm_simp_tac (srw_ss()) [] >> qexists_tac `hb` >> simp[]) >> simp[])
+QED
+
+Theorem abi_decode_complex_end_guard_from_state:
+  abi_decode_complex_end_guard src hi head_sz st = ((),st') /\
+  eval_operand src initial = SOME (n2w sb) /\
+  eval_operand hi initial = SOME (n2w hb) /\
+  sb + head_sz <= hb /\ hb < dimword (:256) /\
+  abi_decoder_operand_live st.cs_next_var src /\
+  abi_decoder_operand_live st.cs_next_var hi /\
+  st'.cs_next_var <= limit_st.cs_next_var /\
+  fresh_vars_wrt limit_st initial ==>
+  frag_exec ctx st st' (\s. s = initial)
+    (\t. fresh_vars_wrt limit_st t /\ abi_decoder_address_frame st.cs_next_var initial t) (K F)
+Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`head_sz` |-> `0:num`] abi_decoder_complex_guard_reentry) >>
-  impl_tac >- asm_simp_tac (srw_ss()) [] >> simp[]
+  drule abi_decoder_complex_end_guard_code >> strip_tac >>
+  `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+    (emitted_insts st st')` by fs[EVERY_CONJ] >>
+  irule frag_exec_run_inst_seq >> simp[] >>
+  drule_all abi_decode_complex_end_guard_reentry >> strip_tac >>
+  qexists_tac `actual` >> gvs[abi_decoder_address_frame_def, fresh_vars_wrt_def,
+    eval_op_inst_idx]
+QED
+
+Theorem abi_decode_complex_end_guard_reach:
+  abi_decode_complex_end_guard src hi head_sz st = ((),st') /\ fn_has_code st st' func /\
+  eval_operand src initial = SOME (n2w sb) /\
+  eval_operand hi initial = SOME (n2w hb) /\
+  sb + head_sz <= hb /\ hb < dimword (:256) /\
+  abi_decoder_operand_live st.cs_next_var src /\
+  abi_decoder_operand_live st.cs_next_var hi /\
+  st'.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st initial /\
+  ~initial.vs_halted /\ initial.vs_current_bb = st.cs_current_bb /\
+  initial.vs_inst_idx = LENGTH st.cs_current_insts ==>
+  ?t. fresh_vars_wrt limit_st t /\
+    abi_decoder_address_frame st.cs_next_var initial t /\
+    t.vs_current_bb = st'.cs_current_bb /\
+    t.vs_inst_idx = LENGTH st'.cs_current_insts /\ ~t.vs_halted /\
+    abi_decode_sim ctx func initial t
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all abi_decode_complex_end_guard_from_state >>
+  disch_then (qspec_then `ctx` assume_tac) >>
+  drule abi_decode_sim_from_fragment >> disch_then drule >> simp[] >> strip_tac >>
+  rename1 `abi_decode_sim ctx func initial t` >>
+  `~t.vs_halted` by fs[abi_decoder_address_frame_def] >>
+  qexists_tac `t` >> asm_simp_tac bool_ss []
 QED
 
 Theorem abi_decode_empty_complex_reach:
@@ -127,8 +295,15 @@ Theorem abi_decode_empty_complex_reach:
     actual.vs_inst_idx = LENGTH st'.cs_current_insts /\ ~actual.vs_halted /\
     abi_decode_sim ctx func initial actual
 Proof
+  Cases_on `opc = MLOAD` >> Cases_on `hi = Lit 0w` >>
   simp_tac bool_ss [abi_decode_empty_complex_phases] >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`head_sz` |-> `0:num`] abi_decode_complex_head_guard_reach) >>
-  impl_tac >- asm_simp_tac (srw_ss()) [] >> simp[]
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> gvs[]
+  >- (mp_tac (Q.INST [`head_sz` |-> `0:num`, `hi` |-> `Lit 0w`] abi_decode_complex_head_guard_reach) >>
+      impl_tac >- simp[] >> simp[])
+  >- (mp_tac (Q.INST [`head_sz` |-> `0:num`] abi_decode_complex_end_guard_reach) >>
+      impl_tac >- asm_simp_tac (srw_ss()) [] >> simp[])
+  >- (mp_tac (Q.INST [`head_sz` |-> `0:num`, `hi` |-> `Lit 0w`] abi_decode_complex_head_guard_reach) >>
+      impl_tac >- simp[] >> simp[])
+  >- (mp_tac (Q.INST [`head_sz` |-> `0:num`] abi_decode_complex_head_guard_reach) >>
+      impl_tac >- (asm_simp_tac (srw_ss()) [] >> qexists_tac `hb` >> simp[]) >> simp[])
 QED
