@@ -2,9 +2,125 @@ Theory forCapturedStorageHead
 Ancestors
   forCapturedStorageHeadPrefix forIterCondition bodyFullForStorage bodyFullShared bodySimFull
   forCapturedStorageLive slotCopyExecution freshWrites bodyFullPreds
+  bodyFullForMemoryElementDispatch typedMemoryCopy venomMemDefs loweringPosts valueEncodingProps
   bodyPtrDefs stmtSimDefs compileEnv emitHelper venomState venomExecSemantics
   ptrDiscipline venomInst vyperStorageFootprint vyperStoragePlaceObserved
   vyperInterpreter vyperState vyperTypeValues words finite_map list
+
+Theorem for_captured_storage_element_staged:
+  evaluate_type (get_tenv cx) sty = SOME stv /\
+  evaluate_type (get_tenv cx) typ = SOME dtv /\
+  type_widens_to (get_tenv cx) sty typ /\ ~is_word_type typ /\
+  value_has_type stv v /\
+  read_result cx (PlaceR (StoragePlace tr addr stv)) es = (INL v,es) /\
+  acyclic_struct_metadata c.ce_struct_fields /\
+  sfields_tenv_consistent c.ce_struct_fields (get_tenv cx) /\
+  (!name fields. FLOOKUP c.ce_struct_fields name = SOME fields ==>
+    ALL_DISTINCT (MAP FST fields) /\
+    EVERY (\(fname,fty,sz). !tv. evaluate_type (get_tenv cx) fty = SOME tv ==>
+      sz = type_memory_size tv) fields) /\
+  type_memory_bytes c typ = type_memory_size dtv /\ type_memory_size dtv <= nb /\
+  compile_iter_elem_copy c (Var ep) (Var scratch) (type_slot_size stv)
+    (slot_loc tr) T sty sty sa = ((),sm) /\
+  compile_slot_to_memory (Var ep) (Var scratch) (type_slot_size stv)
+    (slot_loc tr) sa = (slot_copy_body sa,sm) /\
+  compile_store_memory c (Var scratch) (Var p) typ sty sm = ((),sb) /\
+  ci_mono sa sm /\ fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
+  storage_holds cx tr sty (PlaceR (StoragePlace tr addr stv)) addr es s /\
+  ptr_vv_ok cx sty (PlaceR (StoragePlace tr addr stv))
+    (LocatedValue sty (mk_ptr (Var ep) (slot_loc tr))) es G tn s /\
+  eval_operand (Var ep) s = SOME addr /\ op_taint tn (Var ep) = {} /\
+  slot_copy_external sa (Var ep) /\ not_fresh_at sa scratch /\
+  lookup_var scratch s = SOME sw /\ ptr_covers G tn scratch s (type_memory_size stv) /\
+  alloca_inv s /\ s.vs_alloca_next < dimword (:256) /\ aidStage <> aidItem /\
+  FLOOKUP s.vs_allocas aidStage = SOME (w2n sw,type_memory_size stv) /\
+  FLOOKUP s.vs_allocas aidItem = SOME (w2n dw,nb) /\
+  not_fresh_at sa p /\ lookup_var p s = SOME dw /\ ptr_covers G tn p s nb /\
+  s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted /\
+  lookup_block sa.cs_current_bb func.fn_blocks =
+    SOME <|bb_label := sa.cs_current_bb;
+           bb_instructions := sa.cs_current_insts ++ slot_copy_init_insts sa|> /\
+  lookup_block (slot_copy_cond sa) func.fn_blocks =
+    SOME <|bb_label := slot_copy_cond sa;
+           bb_instructions := slot_copy_cond_insts sa (type_slot_size stv)|> /\
+  lookup_block (slot_copy_body sa) func.fn_blocks =
+    SOME <|bb_label := slot_copy_body sa;
+           bb_instructions := slot_copy_body_insts sa (Var ep) (Var scratch)
+             (if tr then TLOAD else SLOAD)|> /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  ?m Gm tnm t Gf tnf.
+    value_has_type dtv v /\ val_wf dtv v /\
+    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK m,Gm,tnm)) /\
+    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (m,Gm,tnm) [] (OK t,Gf,tnf)) /\
+    ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    (!mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>
+      val_in_memory dtv v (w2n dw) mem) /\
+    FLOOKUP t.vs_allocas aidItem = SOME (w2n dw,nb) /\
+    lookup_var p t = SOME dw /\ ptr_covers Gf tnf p t nb /\
+    typed_copy_state_frame sa (w2n sw) (type_memory_size stv) s m /\
+    typed_copy_state_frame sm (w2n dw) nb m t /\
+    (!i. ~(w2n sw <= i /\ i < w2n sw + type_memory_size stv) ==>
+      (i IN tnm.t_mem <=> i IN tn.t_mem)) /\
+    (!i. ~(w2n dw <= i /\ i < w2n dw + nb) ==> (i IN tnf.t_mem <=> i IN tnm.t_mem)) /\
+    tnm.t_stor = tn.t_stor /\ tnm.t_trans = tn.t_trans /\ tnm.t_imm = tn.t_imm /\
+    tnf.t_stor = tnm.t_stor /\ tnf.t_trans = tnm.t_trans /\ tnf.t_imm = tnm.t_imm /\
+    (!x. not_fresh_at sa x ==> FLOOKUP Gm x = FLOOKUP G x /\
+       op_taint tnm (Var x) = op_taint tn (Var x)) /\
+    (!x. not_fresh_at sm x ==> FLOOKUP Gf x = FLOOKUP Gm x /\
+       op_taint tnf (Var x) = op_taint tnm (Var x))
+Proof
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  `w2n sw + type_memory_size stv <= s.vs_alloca_next` by
+    (irule allocaSiteResourceTheory.alloca_site_registered_below >> simp[] >>
+     qexists_tac `aidStage` >> first_assum ACCEPT_TAC) >>
+  `w2n sw + type_memory_size stv < dimword (:256) /\ type_slot_size stv < dimword (:256)` by
+    (qpat_assum `w2n sw + type_memory_size stv <= s.vs_alloca_next` mp_tac >>
+     qpat_assum `s.vs_alloca_next < dimword (:256)` mp_tac >>
+     simp[NoAsms, type_memory_size_slots] >> decide_tac) >>
+  drule_all for_storage_source_copy_to_scratch >>
+  disch_then (qspec_then `PG`
+    (qx_choosel_then [`v'`,`m`,`Gm`,`tnm`] (map_every assume_tac o CONJUNCTS))) >>
+  `v' = v` by
+    (qpat_assum `read_result cx _ es = (INL v',es)` mp_tac >>
+     qpat_assum `read_result cx _ es = (INL v,es)` (pure_rewrite_tac o single) >> simp[NoAsms]) >>
+  pop_assum SUBST_ALL_TAC >>
+  `m.vs_allocas = s.vs_allocas /\ m.vs_alloca_next = s.vs_alloca_next /\
+   (!x. not_fresh_at sa x ==> lookup_var x m = lookup_var x s)` by
+    (qpat_assum `typed_copy_state_frame _ _ _ _ _`
+       (mp_tac o REWRITE_RULE [typed_copy_state_frame_def]) >>
+     simp[NoAsms,venom_state_component_equality]) >>
+  `alloca_inv m /\ m.vs_alloca_next < dimword (:256)` by
+    (rewrite_tac[alloca_inv_def,alloca_next_valid_def,allocas_non_overlapping_def] >>
+     qpat_assum `m.vs_allocas = s.vs_allocas` (pure_rewrite_tac o single) >>
+     qpat_assum `m.vs_alloca_next = s.vs_alloca_next` (pure_rewrite_tac o single) >>
+     conj_tac >-
+       qpat_assum `alloca_inv s` (ACCEPT_TAC o
+         REWRITE_RULE [alloca_inv_def,alloca_next_valid_def,allocas_non_overlapping_def]) >>
+     first_assum ACCEPT_TAC) >>
+  `not_fresh_at sm scratch /\ not_fresh_at sm p` by
+    (conj_tac >> irule exprOperandVarTheory.compiler_ci_mono_not_fresh >>
+     qexists_tac `sa` >> simp[]) >>
+  `ptr_covers Gm tnm p m nb /\ lookup_var p m = SOME dw` by
+    (conj_tac >-
+      (irule assignTuplePtrCopyLenTheory.ptr_covers_lookup_frame >>
+       qexistsl [`G`,`s`,`tn`] >> simp[]) >>
+     simp[]) >>
+  qpat_assum `compile_store_memory _ _ _ _ _ _ = _`
+    (mp_then Any mp_tac bodyFullForMemoryElementDispatchTheory.for_staged_element_store_frame) >>
+  disch_then (qspecl_then [`v`,`tnm`,`get_tenv cx`,`sw`,`stv`,`m`,`lo`,`func`,`explicit`,
+    `dw`,`dtv`,`ctx`,`nb`,`aidStage`,`aidItem`,`PG`,`Gm`] mp_tac) >>
+  impl_tac >-
+    ((rpt conj_tac >>> SELECT_LT (first_assum ACCEPT_TAC)) >> simp[]) >>
+  disch_then (qx_choosel_then [`t`,`Gf`,`tnf`] (map_every assume_tac o CONJUNCTS)) >>
+  qexistsl [`m`,`Gm`,`tnm`,`t`,`Gf`,`tnf`] >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >-
+    (gen_tac >> qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK m,Gm,tnm)`
+      (qspecl_then [`D`,`explicit`] ACCEPT_TAC)) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
 
 (* The scalar head and the copy meet at the actual copy-start state. *)
 
