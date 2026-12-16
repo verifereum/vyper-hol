@@ -23,6 +23,8 @@ Proof
     (irule body_expr_full_ok_leaf >> simp[])
   >~ [`body_expr_full_ok_mods _ _ _ (Literal _ _)`] >-
     (irule body_expr_full_ok_leaf >> simp[])
+  >~ [`body_expr_full_ok_mods _ _ _ (FlagMember _ _ _)`] >-
+    simp[bodyFullExprCoreTheory.flag_member_expr_full_ok]
   >~ [`body_expr_full_ok_mods _ _ _ (IfExp _ _ _ _)`] >-
     (irule bodyFullIfExpTheory.ifexp_expr_full_ok >> rpt strip_tac >> first_x_assum irule >> simp[])
   >~ [`body_expr_full_ok_mods _ _ _ (IfExp _ _ _ _)`] >-
