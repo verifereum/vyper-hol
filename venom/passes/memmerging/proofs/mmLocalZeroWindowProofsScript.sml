@@ -1785,3 +1785,171 @@ Proof
   rpt (conj_tac >- metis_tac[]) >>
   simp[contextCodegenRelTheory.reachability_closed_def, contextCodegenRelTheory.fn_entry_inv_def]
 QED
+
+Theorem mm_local_zero_run_block_pair:
+  wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
+  ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
+  bb = EL index fn0.fn_blocks /\ dfg = dfg_build_function fn0 /\
+  is = bb.bb_instructions /\ gs = (scan_block_memzero dfg bb).mz_flushed /\
+  h = phi_prefix_length is /\
+  transform_block_memzero_supply dfg supply bb = (bb',supply') /\
+  fn' = fn0 with fn_blocks := LUPDATE bb' index fn0.fn_blocks /\
+  state_equiv excluded (s with vs_inst_idx := 0) (t0 with vs_inst_idx := 0) /\
+  s.vs_current_bb = bb.bb_label /\
+  lookup_block s.vs_current_bb fn0.fn_blocks = SOME bb /\
+  (!v. v NOTIN excluded ==> MEM v supply.irs_used_vars) /\
+  (!i v. MEM i is /\ MEM (Var v) i.inst_operands ==> v NOTIN excluded) /\
+  eom < dimword (:256) /\
+  EVERY (\((p,d',id),fn,i,t). p = [] ==> static_mem_ok eom ctx fn i t)
+    (trace_blocks [] d (SUC fuel) ctx fn0 s) /\
+  ~(?err. run_block fuel ctx bb s = Error err) /\
+  (!sp n H. eval_phis s is = OK sp /\
+    h <= n /\ n < LENGTH is /\ H h = sp with vs_inst_idx := h /\
+    (!q. h <= q /\ q <= n ==> (H q).vs_inst_idx = q) /\
+    (!q. h <= q /\ q < n ==>
+      ~is_terminator (EL q is).inst_opcode /\
+      ?u. step_inst fuel ctx (EL q is) (H q) = OK u /\
+        H (SUC q) = u with vs_inst_idx := SUC q) /\
+    (!q. h <= q /\ q <= n ==> static_mem_ok eom ctx fn0 (EL q is) (H q)) /\
+    (is_terminator (EL n is).inst_opcode \/
+      ~(?u. step_inst fuel ctx (EL n is) (H n) = OK u)) /\
+    exec_block fuel ctx bb (sp with vs_inst_idx := h) =
+      dft_exec_suffix fuel ctx [EL n is] (H n) ==>
+    (!j. h <= j /\ j <= n ==>
+      LENGTH (H j).vs_call_ctx.cc_calldata < dimword (:256)) /\
+    (!j dst v len. h <= j /\ j < n /\
+      is_calldatasize_copy dfg (EL j is) /\
+      (EL j is).inst_operands = [Lit dst; Var v; Lit len] ==>
+      lookup_var v (H j) = SOME (n2w (LENGTH (H j).vs_call_ctx.cc_calldata)) /\
+      LENGTH (H j).vs_call_ctx.cc_calldata < dimword (:256))) ==>
+  lift_result
+    (\u v. state_equiv excluded (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
+    (execution_equiv excluded) revert_equiv
+    (run_block fuel ctx bb s) (run_block fuel ctx bb' t0) /\
+  EVERY (\((p,d',id),fn,i,t). p = [] ==> mm_mem_ok (bb.bb_label INSERT L) eom ctx fn i t)
+    (case eval_phis t0 bb'.bb_instructions of
+       OK sp' => trace_block [] (SUC d) fuel ctx fn' bb'
+         (sp' with vs_inst_idx := phi_prefix_length bb'.bb_instructions)
+     | _ => [])
+Proof
+  disch_then (EVERY o map ASSUME_TAC o CONJUNCTS) >>
+  `MEM bb fn0.fn_blocks` by metis_tac[EL_MEM] >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\ bb_well_formed bb` by
+    metis_tac[wf_function_def, venomFnInstsProofsTheory.fn_inst_ids_block_distinct] >>
+  `EVERY (\i. i.inst_opcode <> PHI) (DROP h is)` by
+    (qpat_assum `bb_well_formed bb` mp_tac >>
+     qpat_assum `is = _` (fn th => pure_rewrite_tac[bb_well_formed_def, GSYM th]) >>
+     strip_tac >>
+     qpat_assum `h = _` SUBST1_TAC >>
+     irule simplifyCfgFixupStaticTheory.scfg_phi_suffix_nonphi >>
+     first_assum ACCEPT_TAC) >>
+  Cases_on `memzero_group_edits gs` >>
+  rename1 `memzero_group_edits gs = (ns,rs)` >>
+  `memzero_group_edits (scan_block_memzero dfg bb).mz_flushed = (ns,rs)` by metis_tac[] >>
+  qabbrev_tac `f = apply_memzero_inst_supply ns rs` >>
+  `f = apply_memzero_inst_supply ns rs` by simp[Abbr `f`] >>
+  `mm_flat_map_supply f supply (TAKE h is) = (TAKE h is,supply)` by
+    metis_tac[mm_zero_window_phi_prefix] >>
+  Cases_on `mm_flat_map_supply f supply (DROP h is)` >>
+  rename1 `mm_flat_map_supply f supply (DROP h is) = (out,es)` >>
+  `EVERY (\i. i.inst_opcode <> PHI) out` by
+    (simp[NoAsms, EVERY_MEM] >> rpt strip_tac >>
+     `MEM i (DROP h is)` by
+       (irule (Q.ISPECL [`f:ir_supply -> instruction -> instruction list # ir_supply`,
+         `\i:instruction. i.inst_opcode = PHI`] mm_flat_map_supply_origin) >>
+        metis_tac[apply_memzero_inst_supply_phi_origin]) >>
+     qpat_assum `EVERY _ (DROP h is)` (mp_tac o REWRITE_RULE[EVERY_MEM]) >>
+     disch_then (qspec_then `i` mp_tac) >> BETA_TAC >>
+     asm_rewrite_tac[]) >>
+  `bb'.bb_instructions = TAKE h is ++ out` by
+    (`mm_flat_map_supply f supply is = (TAKE h is ++ out,es)` by
+       (drule_all mm_local_flat_map_supply_append >> pure_rewrite_tac[TAKE_DROP] >>
+        simp[NoAsms]) >>
+     qpat_assum `transform_block_memzero_supply _ _ _ = _` mp_tac >>
+     qpat_assum `is = bb.bb_instructions` (fn th => pure_rewrite_tac
+       [transform_block_memzero_supply_def, GSYM th]) >>
+     qpat_assum `memzero_group_edits (scan_block_memzero dfg bb).mz_flushed = _`
+       (fn th => pure_rewrite_tac [th]) >>
+     simp[NoAsms] >>
+     qpat_assum `f = _` (fn th => pure_rewrite_tac[GSYM th]) >>
+     qpat_assum `mm_flat_map_supply f supply is = _` (fn th => simp[NoAsms, th]) >>
+     strip_tac >>
+     qpat_assum `_ = bb'` (fn th => simp[NoAsms, GSYM th])) >>
+  `phi_prefix_length bb'.bb_instructions = h /\
+    (!u. eval_phis u bb'.bb_instructions = eval_phis u is)` by
+    (qpat_assum `bb'.bb_instructions = _` SUBST1_TAC >>
+     conj_tac
+     >- (`phi_prefix_length (TAKE h is ++ out) = phi_prefix_length (TAKE h is)` by
+           (irule dftIndexedExecTheory.dft_phi_prefix_append >> first_assum ACCEPT_TAC) >>
+         qpat_assum `phi_prefix_length (TAKE h is ++ out) = _` SUBST1_TAC >>
+         qspecl_then [`TAKE h is`,`DROP h is`] mp_tac dftIndexedExecTheory.dft_phi_prefix_append >>
+         pure_rewrite_tac[TAKE_DROP] >>
+         qpat_assum `EVERY _ (DROP h is)` (fn th => simp[NoAsms, th]) >>
+         qpat_assum `h = phi_prefix_length is` (fn th => metis_tac[th])) >>
+     qx_gen_tac `u` >>
+     `eval_phis u (TAKE h is ++ out) = eval_phis u (TAKE h is)` by
+       (irule dftIndexedExecTheory.dft_eval_phis_append >> first_assum ACCEPT_TAC) >>
+     qpat_assum `eval_phis u (TAKE h is ++ out) = _` SUBST1_TAC >>
+     qspecl_then [`TAKE h is`,`DROP h is`,`u`] mp_tac dftIndexedExecTheory.dft_eval_phis_append >>
+     pure_rewrite_tac[TAKE_DROP] >>
+     qpat_assum `EVERY _ (DROP h is)` (fn th => simp[NoAsms, th]) >>
+     metis_tac[]) >>
+  MATCH_MP_TAC (BETA_RULE (Q.INST [`bb` |-> `bb`,`bb'` |-> `bb'`,`ctx` |-> `ctx`,
+    `d` |-> `SUC d`,`fn'` |-> `fn'`,`fuel` |-> `fuel`,`s` |-> `s`,`t` |-> `t0`,
+    `P` |-> `\((p,d',id),fn,i,t). p = [] ==> mm_mem_ok (bb.bb_label INSERT L) eom ctx fn i t`,
+    `R` |-> `\u v. state_equiv excluded (u with vs_inst_idx := 0) (v with vs_inst_idx := 0)`,
+    `Rt` |-> `execution_equiv excluded`,`Ra` |-> `revert_equiv`] run_block_pair)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qx_gen_tac `sp` >> strip_tac >>
+  `eval_phis s is = OK sp` by metis_tac[] >>
+  `?tp. eval_phis t0 is = OK tp /\
+    state_equiv excluded (sp with vs_inst_idx := h) (tp with vs_inst_idx := h)` by
+    (irule phi_entry_pair >> conj_tac
+     >- (simp[NoAsms, EVERY_MEM] >> metis_tac[]) >>
+     qexists `s` >> asm_rewrite_tac[]) >>
+  rename1 `eval_phis t0 is = OK tp` >>
+  qexists `tp` >> conj_tac >- metis_tac[] >>
+  `(sp with vs_inst_idx := h).vs_current_bb = bb.bb_label` by
+    (simp[NoAsms] >> metis_tac[venomExecProofsTheory.eval_phis_preserves_current_bb]) >>
+  `lookup_block bb.bb_label fn0.fn_blocks = SOME bb` by metis_tac[] >>
+  `EVERY (\((p,d',id),fn,i,t). p = [] ==> static_mem_ok eom ctx fn i t)
+       (trace_block [] (SUC d) fuel ctx fn0 bb (sp with vs_inst_idx := h))` by
+    (mp_tac (Q.INST [`p` |-> `[]`,`d` |-> `d`,`fn` |-> `fn0`,`s` |-> `s`,`sp` |-> `sp`,
+       `bb` |-> `bb`,`ctx` |-> `ctx`,`fuel` |-> `fuel`]
+       dftGasFromListTraceDefsTheory.trace_blocks_enter) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then (fn th =>
+       qpat_assum `EVERY _ (trace_blocks _ _ _ _ _ _)` (mp_tac o REWRITE_RULE[th])) >>
+     qpat_assum `is = _` (fn th => pure_rewrite_tac[GSYM th]) >>
+     qpat_assum `h = _` (fn th => pure_rewrite_tac[GSYM th, EVERY_APPEND]) >>
+     simp[NoAsms]) >>
+  `~(?err. exec_block fuel ctx bb (sp with vs_inst_idx := h) = Error err)` by
+    (qpat_assum `~(?err. run_block fuel ctx bb s = Error err)` mp_tac >>
+     pure_rewrite_tac[run_block_def] >>
+     qpat_assum `eval_phis s bb.bb_instructions = OK sp` (fn th => pure_rewrite_tac[th]) >>
+     qpat_assum `is = _` (fn th => pure_rewrite_tac[GSYM th]) >>
+     qpat_assum `h = _` (fn th => simp[NoAsms, GSYM th])) >>
+  `(sp with vs_inst_idx := h).vs_inst_idx = h /\
+   (tp with vs_inst_idx := h).vs_inst_idx = h` by simp[NoAsms] >>
+  mp_tac (Q.INST [`s` |-> `sp with vs_inst_idx := h`,
+    `t0` |-> `tp with vs_inst_idx := h`,`d` |-> `SUC d`] mm_local_zero_early_post_phi) >>
+  impl_tac
+  >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      qpat_assum `!sp n H. _` (qspec_then `sp` mp_tac) >>
+      qpat_assum `eval_phis s is = OK sp` (fn th => simp[NoAsms, th])) >>
+  disch_then (EVERY o map ASSUME_TAC o CONJUNCTS) >>
+  qpat_assum `phi_prefix_length bb'.bb_instructions = h` SUBST1_TAC >>
+  qpat_assum `is = bb.bb_instructions` (fn th => pure_rewrite_tac [GSYM th]) >>
+  qpat_assum `h = phi_prefix_length is` (fn th => pure_rewrite_tac [GSYM th]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  `{bb.bb_label} SUBSET bb.bb_label INSERT L` by simp[] >>
+  simp[NoAsms, EVERY_MEM, pairTheory.FORALL_PROD] >>
+  rpt gen_tac >>
+  disch_then (fn member =>
+    qpat_assum `EVERY _ (trace_block [] (SUC d) fuel ctx fn' bb' _)`
+      (assume_tac o SIMP_RULE (srw_ss()) [] o
+       C MATCH_MP member o REWRITE_RULE [EVERY_MEM])) >>
+  irule mm_mem_ok_mono >>
+  qexists `{bb.bb_label}` >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
