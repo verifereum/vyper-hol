@@ -136,15 +136,17 @@ Theorem compile_selector_checks_cons_layout:
     lookup_block match fn.fn_blocks = SOME mb /\
     mb.bb_instructions = [mk_inst (st.cs_next_id + 2) JMP [Label lbl] []]
 Proof
-  simp[compile_selector_checks_def, comp_bind_def, comp_ignore_bind_def] >>
+  simp[compile_selector_checks_def, compile_selector_case_def,
+       comp_ignore_bind_def, comp_bind_assoc] >>
+  simp[comp_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> fs[]) >> strip_tac >>
   rename1 `new_block next_lbl s6 = (_, s7)` >>
   rename1 `emit_inst JMP _ _ s5 = (_, s6)` >>
   rename1 `new_block match_lbl s4 = (_, s5)` >>
   rename1 `emit_inst JNZ _ _ s3 = (_, s4)` >>
   rename1 `fresh_label "next" s2 = (_, s3)` >>
-  rename1 `fresh_label "match" s1 = (_, s2)` >>
-  rename1 `emit_op EQ _ st = (_, s1)` >>
+  rename1 `emit_op EQ _ s1 = (_, s2)` >>
+  rename1 `fresh_label "match" st = (_, s1)` >>
   `cs_extends st s1 /\ cs_extends s1 s2 /\ cs_extends s2 s3 /\
    cs_extends s3 s4 /\ cs_extends s4 s5 /\ cs_extends s5 s6 /\
    cs_extends s6 s7 /\ cs_extends s7 st'` by
@@ -386,8 +388,9 @@ Theorem compile_selector_dispatch_linear_layout:
       SOME (mk_inst r.cs_next_id JMP [Label fallback] []) /\
     (r.cs_current_insts = [] ==> phi_prefix_length br.bb_instructions = 0)
 Proof
-  simp[compile_selector_dispatch_linear_def, comp_bind_def,
-       comp_ignore_bind_def] >>
+  simp[compile_selector_dispatch_linear_def, compile_linear_dispatch_prefix_def,
+       comp_ignore_bind_def, comp_bind_assoc] >>
+  simp[comp_bind_def] >>
   rpt (pairarg_tac >> fs[]) >> strip_tac >>
   rename1 `emit_inst JMP _ _ a9 = (_, st')` >>
   rename1 `compile_selector_checks _ _ a8 = (_, a9)` >>

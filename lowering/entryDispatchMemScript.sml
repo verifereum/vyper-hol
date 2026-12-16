@@ -83,8 +83,8 @@ Proof
 QED
 
 Theorem selector_clause_code[local]:
-  emit_op EQ [mid; Lit (n2w sel)] st = (op, s1) /\
-  fresh_label "match" s1 = (yes, s2) /\
+  fresh_label "match" st = (yes, s1) /\
+  emit_op EQ [mid; Lit (n2w sel)] s1 = (op, s2) /\
   fresh_label "next" s2 = (no, s3) /\
   emit_inst JNZ [op; Label yes; Label no] [] s3 = ((), s4) /\
   new_block yes s4 = (old, s5) /\
@@ -178,8 +178,8 @@ Proof
 QED
 
 Theorem selector_clause_mem_safe[local]:
-  emit_op EQ [mid; Lit (n2w sel)] st = (op, s1) /\
-  fresh_label "match" s1 = (yes, s2) /\
+  fresh_label "match" st = (yes, s1) /\
+  emit_op EQ [mid; Lit (n2w sel)] s1 = (op, s2) /\
   fresh_label "next" s2 = (no, s3) /\
   emit_inst JNZ [op; Label yes; Label no] [] s3 = ((), s4) /\
   new_block yes s4 = (old, s5) /\
@@ -227,15 +227,17 @@ Theorem selector_checks_entry_no_phi[local]:
        phi_prefix_length bb.bb_instructions = 0
 Proof
   rpt gen_tac >>
-  simp[Once compile_selector_checks_def, comp_bind_def, comp_ignore_bind_def] >>
+  simp[Once compile_selector_checks_def, compile_selector_case_def,
+       comp_ignore_bind_def, comp_bind_assoc] >>
+  simp[comp_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> fs[]) >> strip_tac >>
   rename1 `new_block next s6 = (_, s7)` >>
   rename1 `emit_inst JMP _ _ s5 = (_, s6)` >>
   rename1 `new_block yes s4 = (_, s5)` >>
   rename1 `emit_inst JNZ _ _ s3 = (_, s4)` >>
   rename1 `fresh_label "next" s2 = (_, s3)` >>
-  rename1 `fresh_label "match" s1 = (_, s2)` >>
-  rename1 `emit_op EQ _ st = (_, s1)` >>
+  rename1 `emit_op EQ _ s1 = (_, s2)` >>
+  rename1 `fresh_label "match" st = (_, s1)` >>
   imp_res_tac (SRULE [cs_appends_def] cs_appends_emit_helpers) >>
   imp_res_tac (SRULE [cs_appends_def] cs_appends_prims) >>
   imp_res_tac (SRULE [cs_appends_def] compile_selector_checks_appends) >>
@@ -293,7 +295,9 @@ Proof
      `ss.vs_inst_idx = 0` by simp[] >>
      drule_all selector_checks_entry_safe >> simp[]) >>
   qpat_x_assum `compile_selector_checks _ _ _ = _` mp_tac >>
-  simp[Once compile_selector_checks_def, comp_bind_def, comp_ignore_bind_def] >>
+  simp[Once compile_selector_checks_def, compile_selector_case_def,
+       comp_ignore_bind_def, comp_bind_assoc] >>
+  simp[comp_bind_def, comp_return_def] >>
   pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
   pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
   pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
@@ -303,8 +307,8 @@ Proof
   rename1 `new_block yes s4 = (_, s5)` >>
   rename1 `emit_inst JNZ _ _ s3 = (_, s4)` >>
   rename1 `fresh_label "next" s2 = (_, s3)` >>
-  rename1 `fresh_label "match" s1 = (_, s2)` >>
-  rename1 `emit_op EQ _ st = (_, s1)` >>
+  rename1 `emit_op EQ _ s1 = (_, s2)` >>
+  rename1 `fresh_label "match" st = (_, s1)` >>
   rename1 `emit_inst JNZ _ _ s3 = (u, s4)` >> Cases_on `u` >>
   rename1 `emit_inst JMP _ _ s5 = (u, s6)` >> Cases_on `u` >>
   imp_res_tac (SRULE [cs_appends_def] cs_appends_emit_helpers) >>
@@ -374,7 +378,9 @@ Theorem linear_dispatch_decompose[local]:
     compile_selector_checks mid sels a8 = ((),a9) /\
     emit_inst JMP [Label fallback] [] a9 = ((),st')
 Proof
-  simp[compile_selector_dispatch_linear_def, comp_bind_def, comp_ignore_bind_def] >>
+  simp[compile_selector_dispatch_linear_def, compile_linear_dispatch_prefix_def,
+       comp_ignore_bind_def, comp_bind_assoc] >>
+  simp[comp_bind_def] >>
   pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
   pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
   pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
