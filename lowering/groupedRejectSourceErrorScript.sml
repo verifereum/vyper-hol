@@ -363,10 +363,13 @@ Proof
   TRY (rpt gen_tac >> disch_tac >> simp[vyperStateTheory.return_def] >> NO_TAC) >>
   TRY (rename1 `read_result _ _ _ <> _` >> disch_tac >>
        drule_then (qspec_then `tops` mp_tac) gasExemptCertTheory.read_result_no_exempt_error >> simp[]) >>
-  qx_gen_tac `w` >> rpt gen_tac >> disch_tac >> Cases_on `w` >>
-  simp[NoAsms, vyperValueTheory.array_value_CASE_rator, vyperStateTheory.return_def,
-       vyperStateTheory.raise_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[unspecified_behaviour_exempt_def]
+  qx_gen_tac `w` >> rpt gen_tac >> disch_tac >>
+  `err <> TypeError "result_array_length"` by
+    (qpat_x_assum `unspecified_behaviour_exempt _ _` mp_tac >>
+     simp[unspecified_behaviour_exempt_def]) >>
+  Cases_on `w` >> simp[vyperStateTheory.return_def, vyperStateTheory.raise_def] >>
+  qmatch_goalsub_rename_tac `array_value_CASE av _ _ _` >> Cases_on `av` >>
+  simp[vyperStateTheory.return_def]
 QED
 
 Theorem grouped_default_read_error_rules[local]:
