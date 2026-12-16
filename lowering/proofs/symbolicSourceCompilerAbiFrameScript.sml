@@ -126,14 +126,11 @@ Theorem symbolic_frame_getelemptr_abi[simp]:
   (!opc args. symbolic_frame R (emit_void opc args)) ==>
   symbolic_frame R (compile_getelemptr_abi src dyn off opc bop hi)
 Proof
-  strip_tac >>
-  simp[compile_getelemptr_abi_def, comp_ignore_bind_def] >>
-  rpt (irule symbolic_frame_bind >>
-       reverse conj_tac >- simp[] >> gen_tac >> BETA_TAC) >>
-  rpt IF_CASES_TAC >> simp[comp_ignore_bind_def] >>
-  rpt (irule symbolic_frame_bind >>
-       reverse conj_tac >- simp[] >> gen_tac >> BETA_TAC) >>
-  rpt IF_CASES_TAC >> simp[]
+  strip_tac >> Cases_on `dyn` >> Cases_on `hi = Lit 0w` >>
+  simp[compile_getelemptr_abi_def, compile_abi_decode_ptr_bound_def,
+       comp_ignore_bind_def] >>
+  rpt (FIRST [irule symbolic_frame_bind >> conj_tac,
+              gen_tac, CHANGED_TAC (simp[comp_ignore_bind_def])])
 QED
 
 Theorem symbolic_frame_abi_decode_dyn_elem_ptr[simp]:
@@ -142,14 +139,9 @@ Theorem symbolic_frame_abi_decode_dyn_elem_ptr[simp]:
   symbolic_frame R
     (compile_abi_decode_dyn_elem_ptr opc bop elem src hi sz)
 Proof
-  strip_tac >>
-  simp[compile_abi_decode_dyn_elem_ptr_def, comp_ignore_bind_def] >>
-  rpt (irule symbolic_frame_bind >>
-       reverse conj_tac >- simp[] >> gen_tac >> BETA_TAC) >>
-  rpt IF_CASES_TAC >> simp[comp_ignore_bind_def] >>
-  rpt (irule symbolic_frame_bind >>
-       reverse conj_tac >- simp[] >> gen_tac >> BETA_TAC) >>
-  rpt IF_CASES_TAC >> simp[] >>
+  strip_tac >> Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >>
+  simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_decode_ptr_bound_def,
+       comp_ignore_bind_def] >>
   rpt (FIRST [irule symbolic_frame_bind >> conj_tac,
               gen_tac, CHANGED_TAC (simp[comp_ignore_bind_def])])
 QED

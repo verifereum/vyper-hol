@@ -122,6 +122,46 @@ Proof
   metis_tac[]
 QED
 
+Theorem compile_abi_decode_end_check_shape:
+  compile_abi_decode_end_check e hi st = ((),st') ==> inst_extends st st'
+Proof
+  simp[compile_abi_decode_end_check_def, comp_bind_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  imp_res_tac inst_extends_emit_op >> imp_res_tac inst_extends_emit_void >>
+  metis_tac[inst_extends_trans]
+QED
+
+Theorem compile_abi_decode_end_check_sequence:
+  compile_abi_decode_end_check e hi st = ((),st') /\
+  fresh_vars_wrt st s /\ eval_operand e s = SOME q /\
+  eval_operand hi s = SOME h /\ w2n q <= w2n h ==>
+  ?t. run_inst_seq (emitted_insts st st') s = OK t /\ fresh_vars_wrt st' t /\
+    (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w) /\
+    t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
+    t.vs_data_section = s.vs_data_section
+Proof
+  simp[compile_abi_decode_end_check_def, comp_bind_def] >>
+  pairarg_tac >> strip_tac >> gvs[] >>
+  rpt (pairarg_tac >> gvs[]) >>
+  rename1 `emit_op GT [e;hi] st = (oob,c1)` >>
+  rename1 `emit_op ISZERO [oob] c1 = (in_bounds,c2)` >>
+  drule_all emit_op_GT_correct >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
+  gvs[bool_to_word_def] >>
+  drule_all emit_op_ISZERO_correct >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts c1 c2) s1 = OK s2` >>
+  gvs[bool_to_word_def] >> `(1w:bytes32) <> 0w` by simp[] >>
+  drule_all emit_void_ASSERT_ok_full >> simp[] >> strip_tac >> gvs[] >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`opc` |-> `GT`] abi_decode_pure_emit_frame)) >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`opc` |-> `ISZERO`, `st` |-> `c1`] abi_decode_pure_emit_frame)) >>
+  strip_tac >>
+  imp_res_tac inst_extends_emit_op >> imp_res_tac inst_extends_emit_void >>
+  ntac 2 (drule_all abi_decode_sequence_chain >> strip_tac) >>
+  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+QED
+
 Theorem compile_abi_decode_range_check_fragment_shape:
   compile_abi_decode_range_check src e hi st = ((),st') ==>
   st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
@@ -130,6 +170,21 @@ Theorem compile_abi_decode_range_check_fragment_shape:
 Proof
   strip_tac >> drule compile_abi_decode_range_check_shape >> strip_tac >>
   gvs[compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
+      comp_return_def, emit_op_def, emit_void_def, fresh_var_def,
+      fresh_id_def, emit_def, emitted_insts_def,
+      rich_listTheory.DROP_LENGTH_APPEND, is_terminator_def] >>
+  pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC] >>
+  simp[rich_listTheory.DROP_LENGTH_APPEND, is_terminator_def, mk_inst_def]
+QED
+
+Theorem compile_abi_decode_end_check_fragment_shape:
+  compile_abi_decode_end_check e hi st = ((),st') ==>
+  st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
+  EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+    (emitted_insts st st') /\ inst_extends st st'
+Proof
+  strip_tac >> drule compile_abi_decode_end_check_shape >> strip_tac >>
+  gvs[compile_abi_decode_end_check_def, comp_bind_def, comp_ignore_bind_def,
       comp_return_def, emit_op_def, emit_void_def, fresh_var_def,
       fresh_id_def, emit_def, emitted_insts_def,
       rich_listTheory.DROP_LENGTH_APPEND, is_terminator_def] >>
