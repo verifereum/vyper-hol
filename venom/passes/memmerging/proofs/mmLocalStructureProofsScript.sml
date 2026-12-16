@@ -1781,3 +1781,56 @@ Proof
   first_x_assum irule >>
   metis_tac[mm_local_zero_inst_certificate]
 QED
+
+Theorem mm_local_zero_producer_emit:
+  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+  MEM q bb.bb_instructions /\ inst_wf q /\ q.inst_outputs <> [] ==>
+  UNCURRY apply_memzero_inst_supply
+    (memzero_group_edits (scan_block_memzero dfg bb).mz_flushed) r q = ([q],r)
+Proof
+  strip_tac >>
+  `!cg. MEM cg (scan_block_memzero dfg bb).mz_flushed ==>
+    ~MEM q.inst_id cg.cg_inst_ids` by
+    (rpt strip_tac >> drule_all mm_local_memzero_group_roles >> strip_tac >>
+     `i = q` by metis_tac[mmWfProofsTheory.all_distinct_map_inv] >>
+     gvs[is_zero_store_def, is_calldatasize_copy_def, inst_wf_def]) >>
+  Cases_on `memzero_group_edits (scan_block_memzero dfg bb).mz_flushed` >>
+  drule_all mmWfProofsTheory.mm_memzero_group_edits_avoids >>
+  simp[apply_memzero_inst_supply_def]
+QED
+
+Theorem mm_local_zero_uses_transport:
+  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+  EVERY inst_wf bb.bb_instructions /\ mm_local_phase dfg NONE (bb,s) = (cc,t) ==>
+  (!j v. j < LENGTH cc.bb_instructions /\ MEM v (inst_uses (EL j cc.bb_instructions)) ==>
+    (?a. a < j /\ MEM v (EL a cc.bb_instructions).inst_outputs) \/
+    (?b. b < LENGTH bb.bb_instructions /\ EL j cc.bb_instructions = EL b bb.bb_instructions /\
+      !a. a < b /\ MEM v (EL a bb.bb_instructions).inst_outputs ==>
+          ?k. k < j /\ EL k cc.bb_instructions = EL a bb.bb_instructions)) /\
+  (!q v. MEM q bb.bb_instructions /\ MEM v q.inst_outputs ==>
+    MEM q cc.bb_instructions)
+Proof
+  strip_tac >>
+  drule (cj 1 mm_local_phase_expansion) >> simp[] >>
+  qabbrev_tac `emit = UNCURRY apply_memzero_inst_supply
+    (memzero_group_edits (scan_block_memzero dfg bb).mz_flushed)` >>
+  strip_tac >>
+  `!q v. MEM q bb.bb_instructions /\ MEM v q.inst_outputs ==>
+     !r. emit r q = ([q],r)` by
+    (rpt strip_tac >> simp[Abbr `emit`] >> irule mm_local_zero_producer_emit >>
+     fs[EVERY_MEM] >> metis_tac[MEM]) >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      irule (INST_TYPE [alpha |-> ``:ir_supply``] mm_local_use_order_transport) >>
+      simp[] >> qexistsl_tac [`emit`, `s`, `t`] >> simp[] >> conj_tac
+      >- (rpt strip_tac >>
+          qpat_assum `!q v. MEM q bb.bb_instructions /\ _ ==> _` drule_all >>
+          disch_then (qspec_then `r` mp_tac) >> simp[]) >>
+      simp[Abbr `emit`] >>
+      Cases_on `memzero_group_edits (scan_block_memzero dfg bb).mz_flushed` >>
+      simp[] >> rpt strip_tac >> drule_all mm_local_memzero_chunk_use >> simp[]) >>
+  rpt strip_tac >>
+  `!r. emit r q = ([q],r)` by metis_tac[] >>
+  drule mm_local_flat_map_supply_member >>
+  disch_then (qspec_then `q` mp_tac) >> simp[]
+QED
