@@ -3525,3 +3525,125 @@ Proof
   qexistsl_tac [`g`,`na`] >> asm_rewrite_tac[] >>
   fs[inl_available_def, next_inst_def, lookup_var_def, EVERY_MEM]
 QED
+
+Theorem inl_first_cut_replay_restore:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_site_boundary_projected discarded0 vs C C' lo D site
+    (JointConfig stk PG G0 tn0 fn i0 s0 oms0 om0 hs0 h0)
+    n owner U B0 HP H0 f0 fs opn suspended sites0 saved /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  vs.vs_vars = FEMPTY /\ wf_function fn /\ canonical_param_prefix fn /\
+  inst_wf i /\ extend_restore_ok fn.fn_blocks ob k mids cb r /\
+  (EL k ob.bb_instructions).inst_outputs = [v] /\
+  removed = pointer_derived_vars fn {v} /\
+  inl_restore_live_execution C C' site PG HP ob k mids cb r fs
+    (f0,opn.ia_state,saved) (f,a.ia_state,dyn) /\
+  i.inst_opcode = SETFMP /\ i.inst_operands = [Var restore] /\ i.inst_outputs = [] /\
+  lookup_var restore s = SOME s0.vs_fmp /\
+  lookup_var (f.if_var restore) a.ia_state = SOME opn.ia_state.vs_fmp /\
+  a.ia_fn = opn.ia_fn /\ a.ia_entry = opn.ia_entry /\
+  s.vs_params = s0.vs_params /\ a.ia_state.vs_params = opn.ia_state.vs_params /\
+  (!u. MEM u U ==> discarded u.of_owner = discarded0 u.of_owner) /\
+  sites0 SUBMAP sites /\ saved SUBMAP dyn /\ w2n s0.vs_fmp <= w2n s.vs_fmp /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel post)) q' ==>
+  ?g na.
+    step_inst 0 C' a.ia_inst a.ia_state = OK (a.ia_state with vs_fmp := opn.ia_state.vs_fmp) /\
+    a.ia_inst.inst_opcode = i.inst_opcode /\ na.ia_fn = a.ia_fn /\
+    na.ia_state = (a.ia_state with vs_fmp := opn.ia_state.vs_fmp) with
+      vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
+    inl_site_boundary_projected
+      (\serial. if serial = owner then discarded owner UNION removed else discarded serial)
+      vs C C' lo D site q' n owner U B HP H g fs na suspended sites saved
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `active_inst fn i s /\
+    ?ni oms' om' hs' h'.
+      active_inst fn ni (post with vs_inst_idx := SUC s.vs_inst_idx) /\
+      step_inst fuel C i s = OK post /\
+      q' = JointConfig stk PG (step_prov PG G i post) (step_taint i s post tn)
+             fn ni (post with vs_inst_idx := SUC s.vs_inst_idx) oms' om' hs' h'` by
+    (qpat_assum `joint_transition _ _ _ _` mp_tac >>
+     simp_tac (srw_ss()) [joint_transition_ordinary, PULL_EXISTS] >>
+     metis_tac[]) >>
+  `step_inst_base i s = OK (s with vs_fmp := s0.vs_fmp)` by
+    simp[step_inst_base_opcode_eqs, eval_operand_def] >>
+  `post = s with vs_fmp := s0.vs_fmp` by
+    (`i.inst_opcode <> INVOKE` by simp[] >>
+     qpat_assum `i.inst_opcode <> INVOKE` (fn th =>
+       qpat_assum `step_inst fuel C i s = OK post`
+         (mp_tac o REWRITE_RULE [MATCH_MP (Q.SPECL [`fuel`,`C`,`i`,`s`] step_inst_non_invoke) th])) >>
+     qpat_assum `step_inst_base i s = OK _` (fn th => simp_tac (srw_ss()) [th, EQ_SYM_EQ])) >>
+  `a.ia_inst.inst_opcode = SETFMP /\
+    a.ia_inst.inst_operands = [Var (f.if_var restore)] /\ a.ia_inst.inst_outputs = []` by
+    (qpat_assum `inl_site_boundary_projected discarded _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] inl_first_cut_mapped_value_inst)) >>
+     simp[inl_operands_mapped_def, inl_effect_outputs_def, inl_map_operand_def, is_param_opcode_def]) >>
+  qpat_assum `inl_site_boundary_projected discarded _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  qpat_assum `inl_site_boundary_projected discarded0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  `fs = [] ==> a.ia_inst = i` by
+    (disch_then SUBST_ALL_TAC >>
+     qpat_assum `inl_frame_projection (discarded owner) f _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [inl_frame_projection_def]) >>
+     mp_tac (SPEC_ALL inl_site_replay_retained_code) >>
+     asm_simp_tac (srw_ss()) []) >>
+  `w2n s0.vs_fmp <= w2n opn.ia_state.vs_fmp` by
+    (qpat_assum `inl_R lo D tn0 _ _ _ _ _`
+      (mp_tac o PURE_REWRITE_RULE [inl_R_def]) >> simp[LET_THM] >>
+     qpat_assum `inl_frame_projection (discarded0 owner) f0 _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [inl_frame_projection_def]) >>
+     simp[]) >>
+  qabbrev_tac `omitted = discarded owner` >>
+  mp_tac (Q.INST [`discarded` |-> `omitted`, `b` |-> `s0.vs_fmp`,
+    `c` |-> `opn.ia_state.vs_fmp`, `tfuel` |-> `0`]
+    (SPEC_ALL inl_first_cut_close_projected_frame)) >>
+  impl_tac
+  >- (asm_simp_tac (srw_ss()) [Abbr `omitted`, next_inst_def, arithmeticTheory.ADD1] >>
+      qpat_assum `active_inst fn ni _` (mp_tac o REWRITE_RULE [arithmeticTheory.ADD1]) >> simp[]) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`g`,`na`] strip_assume_tac))) >>
+  `step_prov PG G i post = G /\ step_taint i s post tn = tn /\
+    occurrence_step owner HP H i post = H /\ occurrence_sites_step owner B i post = B` by
+    (`new_site_bytes s post = {}` by
+       (simp[new_site_bytes_def, EXTENSION, FLOOKUP_DEF] >> decide_tac) >>
+     Cases_on `tn` >>
+     simp[step_prov_def, set_prov_def, occurrence_step_def, occurrence_sites_step_def,
+       step_taint_def, LET_THM, set_var_taint_def, mem_taint_def, store_taint_def,
+       imm_taint_def, adopt_reset_def, step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
+       range_bytes_def, EXTENSION, written_taint_def, DRESTRICT_UNIV, taint_component_equality]) >>
+  `occ_frame_reachable vs C stk PG G tn fn ni (next_inst post) n owner U B HP H` by
+    (mp_tac (Q.INST [`inst` |-> `i`, `inst'` |-> `ni`, `s'` |-> `post`,
+        `ctx` |-> `C`, `vs0` |-> `vs`, `a` |-> `owner`]
+      (SPEC_ALL occ_frame_reachable_next)) >>
+     asm_simp_tac (srw_ss()) [next_inst_def, is_terminator_def, arithmeticTheory.ADD1]) >>
+  `!u. MEM u U ==> u.of_owner <> owner` by
+    (drule occ_frame_reachable_owner_fresh >> simp[MEM_MAP] >> metis_tac[]) >>
+  `inl_dynamic_geometry (dyn_floor C vs) saved (next_inst post) na.ia_state` by
+    (`na.ia_state.vs_fmp = opn.ia_state.vs_fmp` by simp[next_inst_def] >>
+     `(next_inst post).vs_fmp = s0.vs_fmp` by simp[next_inst_def] >>
+     qpat_assum `inl_dynamic_geometry _ saved s0 opn.ia_state` mp_tac >>
+     PURE_REWRITE_TAC [inl_dynamic_geometry_def] >>
+     qpat_assum `na.ia_state.vs_fmp = _` (fn th =>
+       qpat_assum `(next_inst post).vs_fmp = _` (fn eq => REWRITE_TAC [th,eq]))) >>
+  qexistsl_tac [`g`,`na`] >>
+  asm_simp_tac (srw_ss()) [next_inst_def, arithmeticTheory.ADD1] >>
+  qpat_x_assum `q' = _` (SUBST1_TAC o SIMP_RULE (srw_ss()) []) >>
+  mp_tac (Q.INST [
+    `B` |-> `B0`, `G` |-> `G0`, `H` |-> `H0`, `a` |-> `opn`,
+    `discarded` |-> `discarded0`, `dyn` |-> `saved`, `f` |-> `f0`,
+    `h` |-> `h0`, `hs` |-> `hs0`, `i` |-> `i0`, `om` |-> `om0`, `oms` |-> `oms0`,
+    `s` |-> `s0`, `sites` |-> `sites0`, `tn` |-> `tn0`,
+    `B'` |-> `B`, `G'` |-> `G`, `H'` |-> `H`, `a'` |-> `na`,
+    `discarded'` |-> `\serial. if serial = owner then discarded owner UNION removed else discarded serial`,
+    `dyn'` |-> `saved`, `f'` |-> `g`, `h'` |-> `h'`, `hs'` |-> `hs'`,
+    `j` |-> `ni`, `om'` |-> `om'`, `oms'` |-> `oms'`, `s'` |-> `next_inst post`,
+    `sites'` |-> `sites`, `tn'` |-> `tn`] (SPEC_ALL inl_first_cut_reassemble_advance)) >>
+  impl_tac
+  >- (qpat_x_assum `inl_frame_projection (omitted UNION removed) g _ _ _ _` mp_tac >>
+      asm_simp_tac (srw_ss()) [Abbr `omitted`, next_inst_def, arithmeticTheory.ADD1, SUBMAP_REFL]) >>
+  simp[next_inst_def, arithmeticTheory.ADD1]
+QED
