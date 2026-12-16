@@ -1713,3 +1713,82 @@ Proof
   `LENGTH (TAKE r h) = r` by simp[LENGTH_TAKE] >>
   metis_tac[extend_restore_prefix, TAKE_DROP]
 QED
+
+Theorem lower_budget_extend_next_control:
+  extend_restore_ok fn.fn_blocks b0 a mids bk r /\
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\
+  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  step_inst fuel ctx i s = OK u /\ t = u with vs_inst_idx := SUC s.vs_inst_idx ==>
+  (^extend_protected_quote fn b0 a mids bk r t <=>
+    ^extend_at_quote fn b0 a s \/
+    (^extend_protected_quote fn b0 a mids bk r s /\ ~(^extend_at_quote fn bk r s))) /\
+  (!v. (EL a b0.bb_instructions).inst_outputs = [v] /\
+    ^extend_protected_quote fn b0 a mids bk r s /\ ~(^extend_at_quote fn bk r s) ==>
+    ^extend_clean_quote v i /\ lookup_var v t = lookup_var v s)
+Proof
+  BETA_TAC >> strip_tac >>
+  qpat_x_assum `extend_restore_ok _ _ _ _ _ _`
+    (strip_assume_tac o MATCH_MP (BETA_RULE extend_static_region)) >>
+  mp_tac (BETA_RULE (SPEC_ALL extend_next_observations)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (assume_tac o CONJUNCT2 o CONJUNCT2)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qx_gen_tac `w` >> strip_tac >> `w = v` by metis_tac[listTheory.CONS_11] >>
+  qpat_x_assum `t = _` SUBST_ALL_TAC >>
+  qpat_x_assum `w = v` SUBST_ALL_TAC >> fs[]
+QED
+
+Theorem lower_budget_extend_block_control:
+  extend_restore_ok fn.fn_blocks b0 a mids bk r /\
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\
+  is_terminator i.inst_opcode /\ step_inst fuel ctx i s = OK u /\
+  ~u.vs_halted /\ enters_block fn u t ==>
+  (^extend_protected_quote fn b0 a mids bk r s <=>
+    ^extend_protected_quote fn b0 a mids bk r t) /\
+  (^extend_protected_quote fn b0 a mids bk r t ==>
+    t.vs_vars = u.vs_vars /\
+    ?dst. lookup_block u.vs_current_bb fn.fn_blocks = SOME dst /\
+      b0 <> bk /\ (MEM dst mids \/ dst = bk))
+Proof
+  BETA_TAC >> strip_tac >>
+  qpat_x_assum `extend_restore_ok _ _ _ _ _ _`
+    (strip_assume_tac o MATCH_MP (BETA_RULE extend_static_region)) >>
+  mp_tac (BETA_RULE (SPEC_ALL extend_jump_protected)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  strip_tac >> qpat_assum `enters_block _ _ _` (strip_assume_tac o MATCH_MP extend_enter_control) >>
+  rename1 `lookup_block t.vs_current_bb fn.fn_blocks = SOME dst` >>
+  mp_tac (BETA_RULE (Q.INST [`b` |-> `dst`, `s` |-> `u`] (SPEC_ALL extend_entered_protected))) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  strip_tac >> conj_tac >- metis_tac[optionTheory.SOME_11] >>
+  qexists_tac `dst` >> metis_tac[MEM]
+QED
+
+Theorem lower_budget_extend_entry_outside:
+  extend_restore_ok fn.fn_blocks b0 a mids bk r /\
+  ALL_DISTINCT (fn_labels fn) /\ fn_entry_label fn = SOME s.vs_current_bb /\
+  enters_block fn s t ==>
+  ~(^extend_protected_quote fn b0 a mids bk r t)
+Proof
+  BETA_TAC >> strip_tac >>
+  qpat_x_assum `extend_restore_ok _ _ _ _ _ _`
+    (strip_assume_tac o MATCH_MP (BETA_RULE extend_static_region)) >>
+  mp_tac (BETA_RULE (SPEC_ALL extend_function_entry_outside)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
+QED
+
+Theorem lower_budget_extend_call_resume_outside:
+  extend_restore_ok fn.fn_blocks b0 a mids bk r /\
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn call_inst s /\
+  call_inst.inst_opcode = INVOKE /\
+  t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = SUC s.vs_inst_idx ==>
+  ~(^extend_protected_quote fn b0 a mids bk r t)
+Proof
+  BETA_TAC >> strip_tac >>
+  qpat_x_assum `extend_restore_ok _ _ _ _ _ _`
+    (strip_assume_tac o MATCH_MP (BETA_RULE extend_static_region)) >>
+  mp_tac (BETA_RULE (SPEC_ALL extend_invoke_next_outside)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
+QED
