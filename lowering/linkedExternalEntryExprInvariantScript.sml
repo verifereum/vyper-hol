@@ -23,7 +23,7 @@ Theorem linked_external_entry_expr_sim_inv_mods:
   env_consistent entry_types cx es /\ state_well_typed es /\
   accounts_well_typed es.accounts /\ context_well_typed cx /\
   functions_well_typed cx /\ outcomes_accounts_typed es.outcomes /\
-  IS_SOME es.outcomes /\ popped_keys_indexed es.scopes /\
+  IS_SOME es.outcomes /\
   (!id ty. FLOOKUP entry_types.var_types id = SOME ty ==>
      ?p sz. FLOOKUP registered_env.ce_vars id = SOME (PtrVar (Var p) sz)) /\
   (!id ty. FLOOKUP entry_types.var_types id = SOME ty ==>

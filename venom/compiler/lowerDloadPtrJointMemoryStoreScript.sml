@@ -27,6 +27,8 @@ val dload_joint_tracked_mstore8_next_header = ``
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   (?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
+    ~decode_stop G tn f s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -68,6 +70,7 @@ val dload_joint_tracked_mstore8_next_header = ``
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -152,9 +155,12 @@ Proof
   qpat_assum `step_inst fuel C' i t0 = OK t1`
     (mp_then Any mp_tac dload_mstore8_step_fields) >> simp[] >> strip_tac >>
   drule_all dload_singleton_reachable_next_fields >> strip_tac >>
+  qpat_x_assum `_ /\ _ ==> frame_reachable_while _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   qpat_x_assum `dload_boundary_core _ _ _ _ _ _ _ G _ _ _ _ _ _ _` kall_tac >>
   drule_at (Pat `dload_boundary_core`) dload_normal_unchanged_successor >>
   disch_then (drule_at (Pat `frame_reachable`)) >>
+  disch_then (drule_at (Pat `frame_reachable_while`)) >>
   disch_then (drule_at (Pat `dload_control_match`)) >>
   disch_then (qspecl_then [`t0`,`s`,`next`,`P`,`C'`] mp_tac) >>
   simp[EVERY_MEM, EL] >>
@@ -166,8 +172,13 @@ Resume dload_joint_tracked_mstore8_next_static[semantic]:
   `fn_ptr_ok P f` by
     (qpat_x_assum `EVERY (fn_ptr_ok P) _` mp_tac >> simp[EVERY_MEM]) >>
   `access_ok lo G f i s /\ taint_ok f tn i s` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >> first_x_assum drule >> simp[]) >>
+    (`active_inst f i s` by metis_tac[dload_control_match_boundary] >>
+     `~(pure_decode_opcode i.inst_opcode \/
+        MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
+     simp[]) >>
   `s.vs_labels = t0.vs_labels` by
     (drule dload_boundary_environment >> metis_tac[dload_equal_environment_code]) >>
   `opaque_use_ok f` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>
@@ -238,6 +249,8 @@ val dload_joint_tracked_mstore_next_header = ``
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   (?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
+    ~decode_stop G tn f s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -279,6 +292,7 @@ val dload_joint_tracked_mstore_next_header = ``
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -365,9 +379,12 @@ Proof
   qpat_assum `step_inst fuel C' i t0 = OK t1`
     (mp_then Any mp_tac dload_mstore_step_fields) >> simp[] >> strip_tac >>
   drule_all dload_singleton_reachable_next_fields >> strip_tac >>
+  qpat_x_assum `_ /\ _ ==> frame_reachable_while _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   qpat_x_assum `dload_boundary_core _ _ _ _ _ _ _ G _ _ _ _ _ _ _` kall_tac >>
   drule_at (Pat `dload_boundary_core`) dload_normal_unchanged_successor >>
   disch_then (drule_at (Pat `frame_reachable`)) >>
+  disch_then (drule_at (Pat `frame_reachable_while`)) >>
   disch_then (drule_at (Pat `dload_control_match`)) >>
   disch_then (qspecl_then [`t0`,`s`,`next`,`P`,`C'`] mp_tac) >>
   simp[EVERY_MEM, EL] >>
@@ -379,8 +396,13 @@ Resume dload_joint_tracked_mstore_next_static[semantic]:
   `fn_ptr_ok P f` by
     (qpat_x_assum `EVERY (fn_ptr_ok P) _` mp_tac >> simp[EVERY_MEM]) >>
   `access_ok lo G f i s /\ taint_ok f tn i s` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >> first_x_assum drule >> simp[]) >>
+    (`active_inst f i s` by metis_tac[dload_control_match_boundary] >>
+     `~(pure_decode_opcode i.inst_opcode \/
+        MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
+     simp[]) >>
   `s.vs_labels = t0.vs_labels` by
     (drule dload_boundary_environment >> metis_tac[dload_equal_environment_code]) >>
   `opaque_use_ok f` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>
@@ -453,6 +475,8 @@ val dload_joint_tracked_mcopy_next_header = ``
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   (?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
+    ~decode_stop G tn f s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -494,6 +518,7 @@ val dload_joint_tracked_mcopy_next_header = ``
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -578,9 +603,12 @@ Proof
   qpat_assum `step_inst fuel C' i t0 = OK t1`
     (mp_then Any mp_tac dload_mcopy_step_fields) >> simp[] >> strip_tac >>
   drule_all dload_singleton_reachable_next_fields >> strip_tac >>
+  qpat_x_assum `_ /\ _ ==> frame_reachable_while _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   qpat_x_assum `dload_boundary_core _ _ _ _ _ _ _ G _ _ _ _ _ _ _` kall_tac >>
   drule_at (Pat `dload_boundary_core`) dload_normal_unchanged_successor >>
   disch_then (drule_at (Pat `frame_reachable`)) >>
+  disch_then (drule_at (Pat `frame_reachable_while`)) >>
   disch_then (drule_at (Pat `dload_control_match`)) >>
   disch_then (qspecl_then [`t0`,`s`,`next`,`P`,`C'`] mp_tac) >>
   simp[EVERY_MEM, EL] >>
@@ -592,8 +620,13 @@ Resume dload_joint_tracked_mcopy_next_static[semantic]:
   `fn_ptr_ok P f` by
     (qpat_x_assum `EVERY (fn_ptr_ok P) _` mp_tac >> simp[EVERY_MEM]) >>
   `access_ok lo G f i s /\ taint_ok f tn i s` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >> first_x_assum drule >> simp[]) >>
+    (`active_inst f i s` by metis_tac[dload_control_match_boundary] >>
+     `~(pure_decode_opcode i.inst_opcode \/
+        MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
+     simp[]) >>
   `s.vs_labels = t0.vs_labels` by
     (drule dload_boundary_environment >> metis_tac[dload_equal_environment_code]) >>
   `opaque_use_ok f` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>

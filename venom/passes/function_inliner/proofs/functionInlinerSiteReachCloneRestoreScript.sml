@@ -210,6 +210,7 @@ Theorem inl_reach_clone_rollback_tail_advance[local]:
   t'.rc_stack = t.rc_stack /\ w'.rw_activation.ia_fn = w.rw_activation.ia_fn /\
   w'.rw_activation.ia_entry = w.rw_activation.ia_entry /\
   t'.rc_params = t.rc_params /\ t'.rc_state.vs_params = t.rc_state.vs_params /\
+  w2n t.rc_state.vs_fmp <= w2n t'.rc_state.vs_fmp /\
   DRESTRICT w'.rw_sites {id | FST id <> w'.rw_owner} =
     DRESTRICT w.rw_sites {id | FST id <> w.rw_owner} /\
   w.rw_dyn SUBMAP w'.rw_dyn ==>
@@ -247,6 +248,7 @@ Theorem inl_reach_clone_ledger_advance:
   t'.rc_stack = t.rc_stack /\ w'.rw_activation.ia_fn = w.rw_activation.ia_fn /\
   w'.rw_activation.ia_entry = w.rw_activation.ia_entry /\
   t'.rc_params = t.rc_params /\ t'.rc_state.vs_params = t.rc_state.vs_params /\
+  w2n t.rc_state.vs_fmp <= w2n t'.rc_state.vs_fmp /\
   DRESTRICT w'.rw_sites {id | FST id <> w'.rw_owner} =
     DRESTRICT w.rw_sites {id | FST id <> w.rw_owner} /\
   w.rw_dyn SUBMAP w'.rw_dyn ==>
@@ -296,6 +298,7 @@ Theorem inl_reach_clone_ledger_pop:
   t'.rc_stack = q.rc_stack /\ w'.rw_activation.ia_fn = v.rw_activation.ia_fn /\
   w'.rw_activation.ia_entry = v.rw_activation.ia_entry /\
   t'.rc_params = q.rc_params /\ t'.rc_state.vs_params = q.rc_state.vs_params /\
+  w2n q.rc_state.vs_fmp <= w2n t'.rc_state.vs_fmp /\
   w'.rw_owner = v.rw_owner /\ w'.rw_sites = v.rw_sites /\ w'.rw_dyn = v.rw_dyn ==>
   ?snap A0. A = snap::A0 /\
     inl_reach_live_clone_ledger vs C C' lo D site s' t' w' L A0 snap

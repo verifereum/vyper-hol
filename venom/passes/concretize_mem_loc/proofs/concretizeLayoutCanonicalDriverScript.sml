@@ -5,7 +5,7 @@ Ancestors concretizeLayoutCanonicalIndex concretizeLayoutScopedRun
   concretizeLayoutCallResult concretizeLayoutCompletedJump
   frameSelectedSimulation frameControlAgreement concretizeLayoutPhaseOrigin
   concretizeLayoutRunState concretizeLayoutBlockEntry concretizeLayoutPhaseCompose
-  venomExecSemantics list arithmetic
+  venomExecSemantics concretizeLayoutCutSafe list arithmetic
 
 (* All ordinary witnesses, including ending RET witnesses, are indexed in the
    ONE ambient decoration.  No canonical fact is attached to the ignored g of
@@ -69,6 +69,7 @@ End
 Definition layout_canonical_block_witness_def:
   (layout_canonical_block_witness D lo vs0 C C' q0 es qs ass qend q n bb s bb' t (INL a) <=>
     layout_driver_indexed es ass a /\
+    (!m. m < n ==> ~layout_decode_stop_config (EL m (q0::qs))) /\
     ?fn fn' positions. decoration_entry fn s q /\
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       MEM fn C.ctx_functions /\
@@ -80,10 +81,27 @@ Definition layout_canonical_block_witness_def:
     a.ltp_origin.lbo_target = bb' /\ layout_corridor_entry C a s t)
 End
 
+Definition layout_canonical_decode_entry_def:
+  layout_canonical_decode_entry q bb s bb' t <=>
+    ?fn fn'. decoration_entry fn s q /\
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+      decode_abort_prefix_at bb s /\ decode_abort_prefix_at bb' t
+End
+
 Definition layout_canonical_EB_def:
   layout_canonical_EB D lo vs0 C C' q0 es qs ass qend q n bb s bb' t <=>
-    ?a. layout_canonical_block_witness D lo vs0 C C' q0 es qs ass qend
-      q n bb s bb' t a
+    (?a. layout_canonical_block_witness D lo vs0 C C' q0 es qs ass qend
+       q n bb s bb' t a) \/ layout_canonical_decode_entry q bb s bb' t
+End
+
+Definition layout_canonical_EB_ready_def:
+  layout_canonical_EB_ready D lo vs0 C C' q0 es qs ass qend q n bb s bb' t <=>
+    (?a. layout_canonical_block_witness D lo vs0 C C' q0 es qs ass qend
+       q n bb s bb' t a) /\
+    (layout_decode_stop_config q ==>
+      !a. ~layout_canonical_block_witness D lo vs0 C C' q0 es qs ass qend
+             q n bb s bb' t (INL a))
 End
 
 (* Virtual NOP is deliberately not a target lookup. *)
@@ -92,7 +110,8 @@ Definition layout_canonical_step_witness_def:
     ?bb bb'. layout_canonical_block_witness D lo vs0 C C' q0 es qs ass qend
       q n bb s bb' t a /\ get_instruction bb s.vs_inst_idx = SOME i /\
       (case a of
-        INL g => ?fn fn' positions. decoration_entry fn s q /\
+        INL g => ~layout_decode_stop_config q /\
+          ?fn fn' positions. decoration_entry fn s q /\
           layout_driver_row C' fn fn' positions /\
           layout_block_pair positions bb bb' s.vs_inst_idx t.vs_inst_idx /\
           ((i.inst_opcode = NOP /\ j = i) \/
@@ -101,10 +120,21 @@ Definition layout_canonical_step_witness_def:
       | INR g => get_instruction bb' t.vs_inst_idx = SOME j)
 End
 
+Definition layout_decode_virtual_inst_def:
+  layout_decode_virtual_inst i s =
+    case step_inst_base i s of
+      OK post => i with inst_opcode := NOP
+    | _ => i with <| inst_opcode := ASSERT; inst_operands := [Lit 0w];
+                     inst_outputs := [] |>
+End
+
 Definition layout_canonical_ES_def:
   layout_canonical_ES D lo vs0 C C' q0 path es qs ass qend q n i s j t <=>
     layout_base_lookahead C q0 path q n i s /\
-    ?a. layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend q n i s j t a
+    ((?a. layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend q n i s j t a) \/
+     (?bb fn. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+       get_instruction bb s.vs_inst_idx = SOME i /\ decode_abort_prefix_at bb s /\
+       j = layout_decode_virtual_inst i s))
 End
 
 (* Base OK awaits OriginOrdinary at m; INVOKE OK has already consumed the

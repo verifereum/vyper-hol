@@ -307,8 +307,11 @@ Resume modular_sim_full_from_suffix[result]:
      simp[Abbr `bresult`,arithmeticTheory.GREATER_EQ] >> rpt conj_tac
      >- (qpat_assum `bind (eval_expr cx e1) _ _ = _` (irule_at Any)) >>
      qexistsl [`val_to_w256 v1`,`val_to_w256 v2`,`val_to_w256 v3`] >>
-     simp[] >> strip_tac >>
-     qpat_assum `val_to_w256 v3 = 0w ==> _`
+     simp[] >> conj_tac
+     >- (strip_tac >>
+         qpat_assum `val_to_w256 v3 <> 0w ==> _` (drule_then strip_assume_tac) >>
+         simp[bodyPtrDefsTheory.ctor_immutable_kept_def]) >>
+     strip_tac >> qpat_assum `val_to_w256 v3 = 0w ==> _`
        (fn th => qpat_assum `val_to_w256 v3 = 0w`
          (fn wz => mp_tac (REWRITE_RULE [wz] (MP th wz)))) >>
      strip_tac >> gvs[]) >>

@@ -21,21 +21,23 @@ Proof
   qexistsl_tac [`0`, `ss`] >> simp[sym_steps_own_def, sym_terminal_def]
 QED
 
-Theorem inefficient_window_within_own[local]:
+val pat = ``[AsmPushLabel x; AsmOp "JUMPI"; AsmPushLabel y; AsmOp "JUMP"]``;
+val repl = ``[AsmOp "ISZERO"; AsmPushLabel y; AsmOp "JUMPI"]``;
+val aft = ``AsmLabel x :: rest``;
+
+Theorem inefficient_own_plain_certificate:
   asm_static_wf
     (pre ++ [AsmPushLabel x; AsmOp "JUMPI"; AsmPushLabel y; AsmOp "JUMP"] ++ AsmLabel x :: rest) ==>
-  own_window_within pre [AsmPushLabel x; AsmOp "JUMPI"; AsmPushLabel y; AsmOp "JUMP"]
-    [AsmOp "ISZERO"; AsmPushLabel y; AsmOp "JUMPI"] (AsmLabel x :: rest)
+  !env own ss. ss.sym_base.as_pc = LENGTH pre /\ ss.sym_base.as_stack = [] ==>
+    ?j j'. 0 < j /\ j' <= 2 * j /\
+      own_window_results pre ^pat ^repl ^aft env own ss j j' /\
+      sym_prefix_all (sym_steps_own (pre ++ ^pat ++ ^aft) env own)
+        (λi stk. asm_plain_inst i) (λi. F) (pre ++ ^pat ++ ^aft) j ss /\
+      sym_prefix_all (sym_steps_own (pre ++ ^repl ++ ^aft) env own)
+        (λi stk. asm_plain_inst i) (λi. F) (pre ++ ^repl ++ ^aft) j' ss /\
+      (sym_terminal (sym_steps_own (pre ++ ^pat ++ ^aft) env own j ss) ==> j' <= 2)
 Proof
-  disch_tac >>
-  mp_tac (Q.INST [
-    `pat` |-> `[AsmPushLabel x; AsmOp "JUMPI"; AsmPushLabel y; AsmOp "JUMP"]`,
-    `repl` |-> `[AsmOp "ISZERO"; AsmPushLabel y; AsmOp "JUMPI"]`,
-    `post` |-> `AsmLabel x :: rest`] own_window_plain_within) >>
-  (impl_tac >- suspend "certificate") >> disch_then ACCEPT_TAC
-QED
-
-Resume inefficient_window_within_own[certificate]:
+  strip_tac >>
   rpt gen_tac >> strip_tac >>
   qabbrev_tac `p = pre ++ [AsmPushLabel x; AsmOp "JUMPI"; AsmPushLabel y; AsmOp "JUMP"] ++
     AsmLabel x :: rest` >>
@@ -97,7 +99,16 @@ Resume inefficient_window_within_own[certificate]:
   metis_tac[]
 QED
 
-Finalise inefficient_window_within_own[local]
+Theorem inefficient_window_within_own[local]:
+  asm_static_wf
+    (pre ++ [AsmPushLabel x; AsmOp "JUMPI"; AsmPushLabel y; AsmOp "JUMP"] ++ AsmLabel x :: rest) ==>
+  own_window_within pre [AsmPushLabel x; AsmOp "JUMPI"; AsmPushLabel y; AsmOp "JUMP"]
+    [AsmOp "ISZERO"; AsmPushLabel y; AsmOp "JUMPI"] (AsmLabel x :: rest)
+Proof
+  disch_tac >> match_mp_tac own_window_plain_within >>
+  qpat_assum `asm_static_wf _` (ACCEPT_TAC o MATCH_MP inefficient_own_plain_certificate)
+QED
+
 
 Theorem optimize_inefficient_jumps_within_own:
   asm_within_own p (FST (optimize_inefficient_jumps p))

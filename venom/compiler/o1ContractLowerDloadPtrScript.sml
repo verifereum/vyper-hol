@@ -36,7 +36,8 @@ Proof
   rpt gen_tac >> strip_tac >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by
     (gvs[EVERY_MEM] >> metis_tac[]) >>
-  drule_all lower_dload_stage_dynamic_safety_static >> simp[]
+  drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
+  drule_all lower_dload_stage_dynamic_safety_static >> simp[ptr_state_ok_def]
 QED
 
 Theorem lower_dload_stage_ptr:

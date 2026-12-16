@@ -7,6 +7,7 @@ Ancestors
   s1PrefixPreds s1PrefixDefs bodyFullForIteratorHeld bodyFullForFacts
   bodyFullForArray bodyFullForArrayRound bodyFullForExprCut
   forNestedArrayCapture[qualified,ignore_grammar]
+  exprSimSubscriptArrayOrigin[qualified]
   vyperTypeContract[qualified,ignore_grammar]
   vyperTypeSystem vyperState vyperInterpreter vyperStorageFootprint vyperAST
   bodyFullShadowBodyInv bodySimFull bodySim
@@ -272,9 +273,18 @@ Resume compile_for_storage_subplace_array_frag_prefix_from_cuts[snapshot]:
   >- (disj1_tac >> qexists `av` >> REFL_TAC) >>
   qexistsl [`G0`,`s0`,`sa`,`sb`,`se`,`sha`,`shb`,`she`,`tn0`,`vv`] >>
   fs[] >>
-  rewrite_tac[for_nonslot_code_frame_def] >>
-  qpat_assum `!v. rv = Value v /\ _ ==> _` (qspec_then `ArrayV av` mp_tac) >>
-  Cases_on `vv` >> simp[vv_location_def,is_word_type_def,is_bytestring_type_def]
+  `expr_writes_ok (\_. F) e` by
+    (drule_then strip_assume_tac type_stmt_for_projection >>
+     fs[vyperTypeSystemTheory.well_typed_iterator_def]) >>
+  `!obj idx. copies_subscript_base cenv obj idx = subscript_reads_base cx obj idx` by
+    (qpat_assum `body_inv tops ctx cenv cx`
+       (ACCEPT_TAC o MATCH_MP bodySimTheory.body_inv_copies_subscript_base)) >>
+  `vv_location vv <> SOME LocCode` by
+    (qpat_assum `!obj idx. copies_subscript_base cenv obj idx = _`
+      (mp_tac o MATCH_MP exprSimSubscriptArrayOriginTheory.write_free_code_expr_not_value) >>
+     disch_then (qspecl_then [`e`,`expr_type e`,`sa`,`es with gas_obs := obs`,`ArrayV av`,`em`] mp_tac) >>
+     simp[]) >>
+  Cases_on `vv_location vv` >> fs[for_nonslot_code_frame_def]
 QED
 
 Resume compile_for_storage_subplace_array_frag_prefix_from_cuts[storage]:

@@ -44,7 +44,7 @@ QED
 
 (* A captured subvalue needs only its own representation.  When evaluation
    leaves its root local unchanged, locals_kept preserves the entire region,
-   including values read through the local's popped history. *)
+   using the current value in the local. *)
 Theorem subscript_nonoverlap_memory_value:
   !mods cx obj idx es mid res fin id path cenv u u' b sz off tv v.
     eval_expr cx obj es = (INL (PlaceR (MemoryPlace id path)),mid) /\

@@ -17,5 +17,8 @@ Proof
        immutables_rel_def, logs_rel_eq, get_module_code_stk_irrelevant,
        get_tenv_stk_irrelevant, vyperTypeInvariantsTheory.lookup_var_slot_from_layout_context,
        cenv_without_defaults_def] >>
-  metis_tac[]
+  strip_tac >>
+  qpat_assum `!src' tops'. ALOOKUP ce.ce_modules src' = SOME tops' ==> _`
+    (qspecl_then [`ce.ce_module`,`tops`] mp_tac) >>
+  asm_rewrite_tac[] >> metis_tac[]
 QED

@@ -272,26 +272,6 @@ Proof
   gvs[] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]
 QED
 
-Theorem deploy_frame_bind_arguments_popped:
-  !args tenv vals env.
-    bind_arguments tenv args vals = SOME env ==>
-    !n entry. FLOOKUP env n = SOME entry ==> entry.popped = []
-Proof
-  Induct >- (Cases_on `vals` >> simp[bind_arguments_def]) >>
-  PairCases >> rpt gen_tac >> Cases_on `vals` >>
-  simp[bind_arguments_def, AllCaseEqs()] >> rpt strip_tac >>
-  gvs[] >> fs[FLOOKUP_UPDATE] >> Cases_on `n = h0` >> gvs[] >>
-  metis_tac[]
-QED
-
-Theorem deploy_frame_bound_arguments_indexed:
-  bind_arguments tenv args vals = SOME env ==> popped_keys_indexed [env]
-Proof
-  strip_tac >> simp[exprSimHypsDefsTheory.popped_keys_indexed_def] >>
-  rpt strip_tac >> drule_all deploy_frame_bind_arguments_popped >>
-  simp[popped_history_typed_def]
-QED
-
 Theorem deploy_frame_send_value_scopes:
   send_call_value mut cx st = (res,st') ==> st'.scopes = st.scopes
 Proof
@@ -369,10 +349,10 @@ Proof
   metis_tac[deploy_frame_module_constants_accounts]
 QED
 
-Theorem deploy_frame_ctor_start_scopes:
+Theorem deploy_frame_ctor_start_tStorage:
   !tops am tx mut body am_c es0.
     deploy_ctor_start tops am tx (mut,F,body,am_c,es0) ==>
-    popped_keys_indexed es0.scopes /\ es0.tStorage = am.tStorage
+    es0.tStorage = am.tStorage
 Proof
   rpt gen_tac >> simp[deploy_ctor_start_def] >> strip_tac >>
   qpat_x_assum `ignore_bind _ _ _ = _` mp_tac >>
@@ -380,9 +360,7 @@ Proof
   strip_tac >> gvs[] >>
   drule deploy_frame_send_value_scopes >> disch_then assume_tac >>
   drule deploy_frame_send_value_tStorage >> disch_then assume_tac >>
-  gvs[initial_state_def] >> conj_tac
-  >- (irule deploy_frame_bound_arguments_indexed >>
-      goal_assum (drule_at Any)) >>
+  gvs[initial_state_def] >>
   drule deploy_frame_all_constants_tStorage >> simp[]
 QED
 
@@ -594,14 +572,13 @@ Theorem deploy_frame_semantic_setup:
     accounts_well_typed es0.accounts /\
     context_well_typed (deploy_evaluation_context tops am tx) /\
     functions_well_typed (deploy_evaluation_context tops am tx) /\
-    popped_keys_indexed es0.scopes /\
     outcomes_accounts_typed (SOME vs.vs_outcomes)
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all deploy_frame_source_start_setup >> strip_tac >>
   `nr = F` by metis_tac[deploy_ctor_not_nonreentrant] >>
   qpat_x_assum `nr = F` SUBST_ALL_TAC >>
-  drule deploy_frame_ctor_start_scopes >> strip_tac >>
+  drule deploy_frame_ctor_start_tStorage >> strip_tac >>
   `supported_program_deploy tops` by gvs[deploy_source_ok_def] >>
   drule_all deploy_frame_supported_body >> strip_tac >>
   `outcomes_accounts_typed (SOME vs.vs_outcomes)` by
@@ -1614,8 +1591,9 @@ Proof
      drule contract_namespaces_ok_module_type_def_keys >>
      disch_then (qspecl_then [`tops`, `NONE`] mp_tac) >> simp[]) >>
   `get_tenv (deploy_evaluation_context tops am tx) = type_env tops` by
-    simp[get_tenv_def, deploy_evaluation_context_def, initial_evaluation_context_def,
-         type_env_all_modules_def, type_env_def, FUNION_FEMPTY_2] >>
+    (simp[NoAsms, get_tenv_def, deploy_evaluation_context_def,
+         initial_evaluation_context_def, type_env_all_modules_def, type_env_def,
+         FUNION_FEMPTY_2]) >>
   `cenv_module_pins tops cenv /\
    ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (NONE:num option)) tops))` by
     fs[body_inv_def] >>

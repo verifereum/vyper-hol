@@ -33,7 +33,11 @@ Proof
     fun discharge rule =
       mp_tac rule >>
       (impl_tac >- (
-        conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC slice_code_tail_full) >>
+        conj_tac >-
+          (rpt gen_tac >>
+           disch_then (mp_tac o MATCH_MP (GEN_ALL slice_code_tail_full)) >>
+           disch_then (fn tail => irule gasOutcomeFullTheory.gas_outcome_full_post_mono >>
+             irule_at (Pos last) tail) >> BETA_TAC >> simp[]) >>
         conj_tac >- MATCH_ACCEPT_TAC slice_code_child_full_singleton >>
         rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
         drule_all slice_code_child_body_pre >> strip_tac >>

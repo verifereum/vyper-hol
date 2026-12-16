@@ -1,5 +1,6 @@
 Theory o1CreateSizeTransport
 Ancestors
+  decodeStopReach[qualified] decodeAbortDefs[qualified]
   o1ContractCfgNormJointCursors o1ContractCfgNormCursors
   o1ContractCfgNorm cfgNormSupplySim cfgNormDefs
   jointRequestCut frameRawProjection frameJointTrace frameJointTransition
@@ -416,7 +417,7 @@ Triviality concretize_reached_create_size:
   ctx_pass_stage rp (CFP_Simple VP_ConcretizeMemLoc) (o1_walk_view rp 2) C CT /\
   o1_ctx_shape C /\ o1_ctx_shape CT /\ o1_initial_state_ok v /\
   v.vs_fmp = v.vs_initial_fmp /\ code_layout_valid v /\
-  o1_inv D 2 C v /\ max_live_eom CT = SOME eom /\
+  o1_inv D 2 C v /\ max_live_eom CT = SOME eom /\ eom < 2 ** 254 /\
   (ctx_has_dalloca C ==> eom <= w2n v.vs_initial_fmp) /\
   raw_reachable v CT fnT i t /\
   ((i.inst_opcode = CREATE /\ i.inst_operands = [value;off;sz]) \/
@@ -462,8 +463,13 @@ Proof
   `o1_fn_shape C a.po_fn` by (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `opaque_use_ok a.po_fn` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
   `ptr_use_ok P (fn_pv P a.po_fn) i` by (fs[fn_ptr_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (qpat_assum `(i.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `taint_ok a.po_fn a.po_taint i a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+    (drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
   `EVERY (ptr_nonopaque_operand a.po_fn) i.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> fs[MEM]) >>
   `a.po_state.vs_labels = t.vs_labels` by metis_tac[ptr_history_content_labels] >>
@@ -628,6 +634,8 @@ Proof
       [`1`, `6`]) >>
   `fmp_variant_room (SOME fmp) (stage 4) clip7` by
     fs[fmp_variant_room_def, o1_fn_passes_def, Abbr `clip7`] >>
+  `eom < 2 ** 254` by
+    (fs[fmp_variant_room_def, Excl "EXP"] >> metis_tac[]) >>
   `eom <= w2n clip.vs_initial_fmp` by
     (simp[] >> metis_tac[fmp_variant_room_raw_eom]) >>
   `fmp_stage_ctx rp D (stage 3) (stage 4) clip clip7 fmp eom` by

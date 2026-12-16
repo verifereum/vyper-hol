@@ -476,7 +476,7 @@ Proof
      simp[]) >>
   simp[target_post_def] >>
   qpat_assum `es'' = _` (fn th => once_rewrite_tac[th]) >>
-  gvs[wb_frame_def, locals_kept_def, popped_kept_def] >>
+  gvs[wb_frame_def, locals_kept_def] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 

@@ -1,5 +1,6 @@
 Theory dftGasInvFlexibleTrace
 Ancestors
+  dftGasInvPrefixReach[qualified]
   dftGasInvCallExchange dftGasInvCallPartner dftGasInvResidualTrace dftGasInvPrefixRun
   dftGasOracleDefs dftRunRel dftPermSim dftShape dftStructural dftDefs venomExecSemantics venomInst venomState venomEffects passSharedDefs list
 
@@ -26,6 +27,15 @@ Theorem inv_ev_ftrace_append:
         inv_ev_ftrace orc p d ctx ys u t
 Proof
   Induct >> simp[inv_ev_ftrace_def] >> metis_tac[]
+QED
+
+Theorem inv_ev_ftrace_current_bb:
+  !xs s t. inv_ev_ftrace orc p d ctx xs s t ==>
+    t.vs_current_bb = s.vs_current_bb
+Proof
+  Induct >> simp[inv_ev_ftrace_def] >> rpt strip_tac >>
+  drule_all dftGasInvPrefixReachTheory.ev_step_nonterm_current_bb >> strip_tac >>
+  first_x_assum drule >> simp[]
 QED
 
 Theorem inv_ev_ftrace_idx:

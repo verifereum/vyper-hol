@@ -52,7 +52,7 @@ Theorem new_variable_admissible_success:
     ee.scopes = sc :: rest /\ lookup_scopes id ee.scopes = NONE /\
     new_variable id tyv v ee =
       (INL (), ee with scopes :=
-        (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest)
+        (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest)
 Proof
   simp[new_variable_def, bind_def, ignore_bind_def, get_scopes_def,
        type_check_def, assert_def] >>
@@ -70,7 +70,7 @@ Theorem annassign_continuation_success:
     ee.scopes = sc :: rest /\ lookup_scopes id ee.scopes = NONE /\
     new_variable id tyv v ee =
       (INL (), ee with scopes :=
-        (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest)
+        (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest)
 Proof
   strip_tac >> irule new_variable_admissible_success >>
   qexists `lctx` >>
@@ -103,7 +103,7 @@ Theorem annassign_continuation_all_tails:
     ee.scopes = sc :: rest /\ lookup_scopes id ee.scopes = NONE /\
     !tail. new_variable id tyv v (ee with gas_obs := tail) =
       (INL (), (ee with scopes :=
-        (sc |+ (id, <|assignable := T; type := tyv; value := v; popped := []|>)) :: rest)
+        (sc |+ (id, <|assignable := T; type := tyv; value := v|>)) :: rest)
         with gas_obs := tail)
 Proof
   strip_tac >>

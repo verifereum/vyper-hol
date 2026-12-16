@@ -38,7 +38,12 @@ Proof
      simp[contract_storage_def, contract_transient_def]) >>
   `stmt_state_rel H ctx fn cenv cx ee t` by suspend "state" >>
   `vv_holds cenv cx (post_value_type cenv e) tv vv ee t` by
-    (irule vv_holds_vars_frame >> qexists_tac `u` >> fs[vv_post_def]) >>
+    (irule vv_holds_vars_frame >> qexists_tac `u` >> fs[vv_post_def] >>
+     rpt strip_tac >>
+     drule_at (Pat `membership_loop_frame _ _ _ _ _ _ _`)
+       (cj 1 membership_loop_frame_operand) >>
+     disch_then irule >>
+     metis_tac[local_ptrs_reserved_imm_base]) >>
   `vv_at cenv cx (post_value_type cenv e) sa sm ee tv vv t` by
     (irule vv_at_vars_frame >> qexistsl_tac [`u`,`sm`] >> fs[vv_post_def]) >>
   `vv_place_ptr cenv cx ee t tv vv` by

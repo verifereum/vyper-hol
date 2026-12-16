@@ -15,6 +15,19 @@ Definition ptr_owner_view_def:
     else EL (LENGTH obs.po_stack - d - 1) obs.po_stack
 End
 
+Theorem ptr_owner_view_stack_pair:
+  d <= LENGTH a.po_stack ==>
+  EL (LENGTH a.po_stack - d)
+    ((a.po_fn,a.po_state) :: MAP (\f. (f.cf_fn,f.cf_state)) a.po_stack) =
+  ((ptr_owner_view d a).cf_fn,(ptr_owner_view d a).cf_state)
+Proof
+  strip_tac >> Cases_on `d = LENGTH a.po_stack` >> simp[ptr_owner_view_def] >>
+  `?i. LENGTH a.po_stack - d = SUC i /\
+       LENGTH a.po_stack - (d+1) = i /\ i < LENGTH a.po_stack` by
+    (qexists_tac `LENGTH a.po_stack - (d+1)` >> decide_tac) >>
+  asm_rewrite_tac[] >> simp[EL_MAP]
+QED
+
 Theorem ptr_owner_view_current[simp]:
   ptr_owner_view (LENGTH obs.po_stack) obs =
     <| cf_fn := obs.po_fn; cf_inst := obs.po_inst; cf_state := obs.po_state;

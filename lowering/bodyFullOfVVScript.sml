@@ -12,14 +12,14 @@ Ancestors
   exprSimSubscriptArrayFrame[qualified] stateRelProj[qualified]
   fragGasOriginPtr[qualified] fragGasOrigin[qualified] fragGasMode[qualified] fragGasPath[qualified]
   exprLoweringProps loweringPosts compileEnv context vyperTypeSystem
-  vyperAST vyperInterpreter vyperState venomState
+  vyperAST vyperInterpreter vyperState venomState bodyPtrDefs
   exprSimVVFrame[qualified]
   gasOutcomeFullBindMods gasExemptCertMods[qualified] gasOriginPtrLabels[qualified]
 
 val _ = Parse.hide "body";
 
 (* Keep the buffer bound and the dynamic allocation frame from the same read. *)
-Theorem expr_sim_full_of_vv_with_refs_and_owner[local]:
+Theorem expr_sim_full_of_vv_with_refs_and_owner:
   (!rt. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
         ~is_word_type (post_value_type cenv e) ==>
         type_memory_bytes cenv (post_value_type cenv e) = type_memory_size rt /\
@@ -62,6 +62,7 @@ Theorem expr_sim_full_of_vv_with_refs_and_owner[local]:
         ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
         (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G t) /\
         ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+        ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
         (~is_word_type (post_value_type cenv e) ==>
          !rt w. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rt /\
                 eval_operand op t = SOME w ==>
@@ -166,7 +167,7 @@ Resume expr_sim_full_of_vv_with_refs_and_owner[read]:
        (qspec_then `storage_trace_horizon ee.storage_trace` drule) >>
      strip_tac >> drule exprSimVVFrameTheory.vv_post_memory_refs_defined >> simp[]) >>
   qpat_assum `compile_expr cenv ty e sa = (vv,sm)`
-    (mp_then Any mp_tac unwrap_value_origin_ptr) >>
+    (mp_then Any mp_tac unwrap_value_origin_ptr_lo_frame) >>
   disch_then (fn th => qpat_assum `unwrap_value cenv vv sm = (op,sb)`
     (mp_then (Pat `unwrap_value _ _ _ = _`) mp_tac th)) >>
   disch_then (fn th => qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
@@ -175,12 +176,22 @@ Resume expr_sim_full_of_vv_with_refs_and_owner[read]:
   disch_then (drule_at (Pat `ghost_kept_at _ _ _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `evaluate_type _ (post_value_type cenv e) = SOME _`)) >>
   disch_then (qspecl_then [`gas_explicit_sites ctx shadow_ctx`,`PG`] mp_tac) >>
-  (impl_tac >- simp[]) >>
+  impl_tac >-
+    (simp[] >>
+     qpat_assum `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> ?val. _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
   suspend "unwrap"
 QED
 
 Resume expr_sim_full_of_vv_with_refs_and_owner[unwrap]:
   strip_tac >>
+  `ctor_immutable_kept lo [] cenv cx s tn1 z tn'` by
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_from_frame >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 z tn'` by
+    (qpat_assum `ctor_immutable_kept _ [] _ _ s tn1 z tn'` (fn unwrap =>
+       qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 s tn1` (fn child =>
+         mp_tac (MATCH_MP ctor_immutable_kept_append (CONJ child unwrap)))) >>
+     simp[]) >>
   `EVERY (\r. IS_SOME (eval_operand r z)) (memory_refs vv)` by
     (qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon ee.storage_trace` drule) >>
@@ -205,11 +216,11 @@ Resume expr_sim_full_of_vv_with_refs_and_owner[unwrap]:
          Cases_on `tv` >> fs[vv_at_def,vyperStateTheory.read_result_def,
                               vyperStateTheory.return_def,vyperStateTheory.raise_def]) >>
       `expr_val_own cenv cx (post_value_type cenv e) sa sm ee v raw_op s` by
-        (qpat_assum `!v. tv = Value v /\ _ ==> vv_own _ _ _ _ _ _ _ _ _ /\ _`
+        (qpat_assum `!v. tv = Value v /\ _ ==> (vv_own _ _ _ _ _ _ _ _ _ \/ _) /\ _`
            (qspec_then `v` mp_tac) >>
          (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-         disch_then (ACCEPT_TAC o SRULE [vv_own_def,vyperStateTheory.read_result_def,
-                                        vyperStateTheory.return_def] o CONJUNCT1)) >>
+         disch_then (ACCEPT_TAC o SRULE [vv_detached_local_def, vv_own_def,
+           vyperStateTheory.read_result_def, vyperStateTheory.return_def] o CONJUNCT1)) >>
       `local_ptrs_rel func cenv ee.scopes s` by
         (qpat_assum `vv_post H ctx func cenv cx e es sa sm s0 ee tv _ s`
            (ACCEPT_TAC o CONJUNCT1 o MATCH_MP stateRelProjTheory.stmt_state_rel_local_ptrs_alloca o
@@ -252,7 +263,7 @@ Resume expr_sim_full_of_vv_with_refs_and_owner[unwrap]:
   rpt strip_tac >> first_assum drule >> simp[]
 QED
 
-Finalise expr_sim_full_of_vv_with_refs_and_owner[local]
+Finalise expr_sim_full_of_vv_with_refs_and_owner
 
 Theorem expr_sim_full_of_vv_with_buffer_refs:
   (!rt. evaluate_type (get_tenv cx) (post_value_type cenv e) = SOME rt /\
@@ -358,6 +369,7 @@ Theorem expr_sim_full_of_vv_with_unwrap_owner:
         ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
         (~is_word_type (post_value_type cenv e) ==> ptr_buf_ok cenv e op G t) /\
         ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+        ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 t tn /\
         (~is_word_type (post_value_type cenv e) ==>
          !rt w. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rt /\
                 eval_operand op t = SOME w ==>
@@ -455,10 +467,11 @@ Theorem expr_sim_full_of_vv:
   expr_sim_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func) cenv cx ty e es
 Proof
   strip_tac >> rewrite_tac[expr_sim_full_def] >> rpt strip_tac >>
-  mp_tac (SPEC_ALL expr_sim_full_of_vv_with_buffer) >>
+  Cases_on `compile_expr cenv ty e sa` >> rename1 `_ = (vv,sm)` >>
+  mp_tac (SPEC_ALL expr_sim_full_of_vv_with_refs_and_owner) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qspecl_then
-    [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`] mp_tac) >>
+    [`st0`,`sa`,`sb`,`shadow_sa`,`shadow_sb`,`op`,`s0`,`G0`,`tn0`,`vv`,`sm`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   strip_tac >>
   irule gas_outcome_full_mods_post_mono >>

@@ -25,7 +25,32 @@ Proof
   gvs[]
 QED
 
+Theorem ld_decode_positive_occurrence:
+  occurrence_env_ok floor B owners H G /\ ld_joint_geometry sites X lo owners /\
+  (floor < dimword (:256) ==> ld_dyn_floor_ok floor lo sites X) /\
+  (!w id. FLOOKUP G w = SOME (b,z) /\ FLOOKUP H w = SOME id ==>
+          ?c. FLOOKUP sites id = SOME (b,c,z)) /\
+  FLOOKUP G u = SOME (b,z) /\ FLOOKUP G v = SOME (b,z) /\ 0 < z ==>
+  (FLOOKUP H u = NONE /\ FLOOKUP H v = NONE) \/
+  (?id c. FLOOKUP H u = SOME id /\ FLOOKUP H v = SOME id /\
+          FLOOKUP sites id = SOME (b,c,z))
+Proof
+  strip_tac >>
+  `!w id c. FLOOKUP G w = SOME (b,z) /\ FLOOKUP H w = NONE /\
+      FLOOKUP sites id = SOME (b,c,z) ==> F` by
+    (rpt strip_tac >>
+     `floor <= b /\ b + z < dimword (:256)` by
+       metis_tac[occurrence_env_ok_def] >>
+     `floor < dimword (:256)` by decide_tac >>
+     `b + z <= floor` by metis_tac[ld_dyn_floor_ok_def] >>
+     decide_tac) >>
+  Cases_on `FLOOKUP H u` >> Cases_on `FLOOKUP H v` >> simp[] >>
+  metis_tac[ld_joint_geometry_positive_source_unique]
+QED
+
 Theorem ld_joint_compare_operand_results:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
@@ -39,7 +64,7 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    metis_tac[ptr_discipline_upto_def] >>
+    (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
   `op_taint tn p = {} /\ op_taint tn q = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
      gvs[taint_ok_def, MEM] >> metis_tac[]) >>
@@ -73,7 +98,9 @@ Proof
      `MEM inst (fn_insts fn)` by
        (fs[active_inst_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
         metis_tac[MEM_EL]) >>
-     irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[EVERY_MEM, MEM]) >>
+     mp_tac (Q.INST [`P` |-> `P`, `fn` |-> `fn`, `inst` |-> `inst`]
+       fn_ptr_ok_non_setfmp) >>
+     impl_tac >- fs[EVERY_MEM, MEM] >> simp[]) >>
   `?u w. p = Var u /\ q = Var w /\
      (u IN FDOM G \/ w IN FDOM G)` by
     (Cases_on `p` >> Cases_on `q` >>
@@ -127,6 +154,8 @@ Proof
 QED
 
 Theorem ld_joint_compare_step:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
@@ -160,6 +189,8 @@ Proof
 QED
 
 Theorem ld_joint_compare_next:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\
   ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\

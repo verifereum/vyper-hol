@@ -4,6 +4,7 @@ Ancestors
   placeMemoryLiveRegion placeMemoryTypeInterfaces stateRelProj
   placeMemoryStateRebuild annassignRelayoutSource exprSimProps
   loweringPosts loweringStateRelDefs allocLimitsProps words
+  exprSimIfExpCompat[qualified]
 
 (* Separation of windows uses only the scope entry's type, not a
    single-module expression invariant. *)
@@ -26,7 +27,7 @@ Theorem nonbytes_expr_val_at_memory_window_separation:
 Proof
   strip_tac >>
   drule_all memory_place_live_region >> strip_tac >>
-  drule_all nonbytes_evaluated_val_footprint >> strip_tac >>
+  drule_all exprSimIfExpCompatTheory.nonbytes_evaluated_val_footprint >> strip_tac >>
   qpat_x_assum `expr_val_at _ _ _ _ _ _ _ _ _` mp_tac >>
   simp[expr_val_at_def] >> strip_tac >> gvs[]
   >- (first_x_assum (drule_all_then strip_assume_tac) >> decide_tac) >>

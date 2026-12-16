@@ -94,12 +94,12 @@ Theorem local_memory_store_path:
     ?dw t. lookup_var p s = SOME dw /\
         stmt_state_rel H ctx func cenv cx
           (es with scopes :=
-             pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) ::
+             pre ++ (env |+ (id, entry with value := v)) ::
              rest) t /\
         (!H'. stmt_state_rel H' ctx func cenv cx es s ==>
            stmt_state_rel H' ctx func cenv cx
              (es with scopes :=
-                pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) ::
+                pre ++ (env |+ (id, entry with value := v)) ::
                 rest) t) /\
         ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
         t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -111,7 +111,7 @@ Theorem local_memory_store_path:
            mem_bytes_at a len t.vs_memory = mem_bytes_at a len s.vs_memory) /\
         alloca_frame cenv es sa s cenv
           (es with scopes :=
-             pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t /\
+             pre ++ (env |+ (id, entry with value := v)) :: rest) t /\
         gas_marked_path F ctx func s 0 (OK t)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>

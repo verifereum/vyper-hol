@@ -26,7 +26,7 @@
  *)
 Theory bodyPtrDefs
 Ancestors
-  sourceUnitExecution
+  sourceUnitExecution loweringPosts vyperSubscriptOverlap vyperTypeCallGraph
   fragGasPathPtr gasContext bodySim immSectionDead stmtSimDefs exprSimDefs exprSimProps exprSimHypsDefs fragExec ptrSafeRun ptrDiscipline
   compileEnv valueEncoding exprLowering exprLoweringProps context
   venomState venomExecSemantics vyperInterpreter vyperTypeSystem list
@@ -212,6 +212,33 @@ Definition ghost_kept_at_def:
        b <= i /\ i < b + sz /\
        i IN tn.t_mem ==>
        i IN tn0.t_mem)
+End
+
+(* Bytes and taint for each constructor immutable that the step does not write. *)
+Definition ctor_immutable_kept_def:
+  ctor_immutable_kept lo accesses cenv cx (s0:venom_state) (tn0:taint)
+    (s:venom_state) (tn:taint) <=>
+    !src id off ty itv.
+      cenv.ce_is_ctor /\
+      FLOOKUP cenv.ce_module_vars (src,id) = SOME (ImmutableLoc off) /\
+      cenv.ce_module_var_type (src,id) = SOME ty /\
+      evaluate_type (get_tenv cx) ty = SOME itv /\
+      off + type_memory_size itv <= lo /\
+      ~MEM (WriteAcc (StateRef (src,id))) accesses ==>
+      mem_bytes_at off (type_memory_size itv) s.vs_memory =
+        mem_bytes_at off (type_memory_size itv) s0.vs_memory /\
+      (!i. off <= i /\ i < off + type_memory_size itv /\ i IN tn.t_mem ==>
+           i IN tn0.t_mem)
+End
+
+Definition stmts_accesses_def:
+  stmts_accesses mods ss =
+    let edges = contract_call_edges mods;
+        direct = int_calls_stmts ss;
+        reached = nub (direct ++
+          FLAT (MAP (reachable_nodes edges (LENGTH (contract_call_nodes mods)))
+                    direct)) in
+    accesses_stmts ss ++ FLAT (MAP (function_accesses mods) reached)
 End
 
 Definition ghost_kept_zero:
@@ -739,4 +766,49 @@ Proof
   `~cenv'.ce_is_ctor` by metis_tac[same_frame_is_ctor] >>
   first_x_assum (qspecl_then [`cenv'`, `env`, `lctx`, `eo`, `es`] mp_tac) >>
   fs[stmt_frag_ptr_cx_dead, expr_sim_ptr_cx_dead, expr_vv_sim_ptr_cx_dead]
+QED
+
+Theorem ctor_immutable_kept_from_frame:
+  (!p n. p+n <= lo ==> mem_bytes_at p n u.vs_memory = mem_bytes_at p n s.vs_memory) /\
+  (!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem) ==>
+  ctor_immutable_kept lo [] cenv cx s tn u tu
+Proof
+  rw[ctor_immutable_kept_def] >>
+  first_assum irule >> simp[] >> decide_tac
+QED
+
+Theorem ctor_immutable_kept_extend_frame:
+  ctor_immutable_kept lo accs cenv cx s0 tn0 s tn /\
+  (!off len. off + len <= lo ==>
+     mem_bytes_at off len u.vs_memory = mem_bytes_at off len s.vs_memory) /\
+  (!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem) ==>
+  ctor_immutable_kept lo accs cenv cx s0 tn0 u tu
+Proof
+  pure_rewrite_tac[ctor_immutable_kept_def] >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  qpat_assum `!src id off ty itv. _ ==> _` (drule_all_then strip_assume_tac) >>
+  conj_tac
+  >- (qpat_assum `mem_bytes_at off (type_memory_size itv) s.vs_memory =
+                    mem_bytes_at _ _ s0.vs_memory` (SUBST1_TAC o SYM) >>
+      first_assum irule >> first_assum ACCEPT_TAC) >>
+  rpt strip_tac >>
+  qpat_assum `!i. off <= i /\ _ ==> i IN tn0.t_mem` irule >> simp[] >>
+  first_assum irule >> simp[] >> decide_tac
+QED
+
+Theorem ctor_immutable_kept_append:
+  ctor_immutable_kept lo as1 cenv cx s tn t tt /\
+  ctor_immutable_kept lo as2 cenv cx t tt u tu ==>
+  ctor_immutable_kept lo (as1 ++ as2) cenv cx s tn u tu
+Proof
+  simp[ctor_immutable_kept_def, MEM_APPEND] >> metis_tac[]
+QED
+
+Theorem ctor_immutable_kept_accesses_mono:
+  ctor_immutable_kept lo as1 cenv cx s tn t tt /\
+  (!src id. MEM (WriteAcc (StateRef (src,id))) as1 ==>
+    MEM (WriteAcc (StateRef (src,id))) as2) ==>
+  ctor_immutable_kept lo as2 cenv cx s tn t tt
+Proof
+  simp[ctor_immutable_kept_def] >> metis_tac[]
 QED

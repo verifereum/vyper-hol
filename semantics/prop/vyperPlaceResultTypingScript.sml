@@ -53,64 +53,6 @@ Proof
   simp[eval_result_typed_def]
 QED
 
-(* A metadata frame intentionally makes no bounds claim. *)
-(* Only the prefix created in a live-place region is trusted. *)
-Definition memory_path_covered_def:
-  memory_path_covered tv current fresh path <=>
-    (?v. evaluate_subscripts tv current path = INL v) \/
-    (?v. read_popped tv path fresh = SOME v)
-End
-
-Definition memory_history_region_def:
-  memory_history_region entry fresh old paths <=>
-    entry.popped = fresh ++ old /\
-    popped_history_typed entry.type fresh /\
-    EVERY (memory_path_covered entry.type entry.value fresh) paths
-End
-
-Theorem read_popped_prefix_noninterference:
-  !fresh tv path v old.
-    read_popped tv path fresh = SOME v ==>
-    read_popped tv path (fresh ++ old) = SOME v
-Proof
-  Induct >> simp[read_popped_def] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp[read_popped_def] >> rpt strip_tac >>
-  gvs[AllCaseEqs()] >> metis_tac[]
-QED
-
-Theorem fresh_path_covered[simp]:
-  memory_path_covered tv current [] path <=>
-  ?v. evaluate_subscripts tv current path = INL v
-Proof
-  simp[memory_path_covered_def, read_popped_def]
-QED
-
-Theorem covered_memory_read:
-  value_has_type entry.type entry.value /\ well_formed_type_value entry.type /\
-  memory_history_region entry fresh old paths /\ MEM path paths /\
-  subscripts_type entry.type path = SOME tv ==>
-  ?v. read_memory_path entry path = INL v /\ value_has_type tv v
-Proof
-  simp[memory_history_region_def, EVERY_MEM] >> rpt strip_tac >>
-  first_x_assum (drule_then mp_tac) >>
-  simp[memory_path_covered_def] >> strip_tac
-  >- (simp[read_memory_path_def] >> metis_tac[evaluate_subscripts_type]) >>
-  Cases_on `evaluate_subscripts entry.type entry.value path` >>
-  simp[read_memory_path_def]
-  >- metis_tac[evaluate_subscripts_type] >>
-  drule_all read_popped_prefix_noninterference >>
-  disch_then (qspec_then `old` assume_tac) >>
-  simp[] >> metis_tac[read_popped_type]
-QED
-Theorem record_pop_prefix_split:
-  record_pop path arr p (fresh ++ old) =
-  record_pop path arr p fresh ++ old
-Proof
-  Cases_on `arr` >> simp[record_pop_def] >>
-  Cases_on `a` >> simp[]
-QED
-
 (* Proof-only alias: all declared paths, including tuple indices. *)
 Definition memory_eval_path_def:
   memory_eval_path tv path <=> ?ptv. subscripts_type tv path = SOME ptv
@@ -153,421 +95,12 @@ Proof
   drule subscripts_type_append >> simp[]
 QED
 
-Theorem read_popped_snapshot_extend:
-  subscripts_type tv path = SOME ptv /\
-  IS_PREFIX path prefix /\ subscripts_type tv prefix = SOME prefix_tv /\
-  evaluate_subscripts prefix_tv saved (DROP (LENGTH prefix) path) = INL v /\
-  evaluate_subscripts ptv v suffix = INL w ==>
-  IS_PREFIX (path ++ suffix) prefix /\
-  evaluate_subscripts prefix_tv saved
-    (DROP (LENGTH prefix) (path ++ suffix)) = INL w
-Proof
-  simp[rich_listTheory.IS_PREFIX_APPEND] >> rpt strip_tac >> gvs[] >>
-  gvs[rich_listTheory.DROP_LENGTH_APPEND] >>
-  drule_all subscripts_type_append >> strip_tac >> gvs[] >>
-  pure_rewrite_tac[GSYM APPEND_ASSOC, rich_listTheory.DROP_LENGTH_APPEND] >>
-  drule_all evaluate_subscripts_append >> simp[]
-QED
-
-Theorem read_popped_success_extend:
-  !fresh tv path ptv v suffix w wtv.
-    popped_history_typed tv fresh /\
-    subscripts_type tv path = SOME ptv /\
-    subscripts_type ptv suffix = SOME wtv /\
-    read_popped tv path fresh = SOME v /\
-    evaluate_subscripts ptv v suffix = INL w ==>
-    ?z. read_popped tv (path ++ suffix) fresh = SOME z
-Proof
-  Induct >- simp[read_popped_def] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp[read_popped_def] >> rpt strip_tac >>
-  `popped_history_typed tv fresh` by
-    gvs[popped_history_typed_def] >>
-  `?htv. subscripts_type tv h0 = SOME htv /\
-          well_formed_type_value htv /\ value_has_type htv h1` by
-    gvs[popped_history_typed_def] >>
-  `subscripts_type tv (path ++ suffix) = SOME wtv` by
-    metis_tac[subscripts_type_append] >>
-  gvs[AllCaseEqs()] >>
-  TRY (drule_all read_popped_snapshot_extend >> strip_tac >>
-       simp[] >> NO_TAC) >>
-  first_x_assum drule_all >> strip_tac >>
-  Cases_on `IS_PREFIX (path ++ suffix) h0` >> simp[] >>
-  TRY (qexists_tac `z` >> simp[] >> NO_TAC) >>
-  Cases_on `subscripts_type tv h0` >> gvs[] >>
-  TRY (qexists_tac `z` >> simp[] >> NO_TAC) >>
-  rename1 `subscripts_type tv h0 = SOME htv` >>
-  Cases_on `evaluate_subscripts htv h1 (DROP (LENGTH h0) (path ++ suffix))` >>
-  simp[] >> metis_tac[]
-QED
-
-Theorem memory_history_region_extend:
-  value_has_type entry.type entry.value /\ well_formed_type_value entry.type /\
-  subscripts_type entry.type path = SOME ptv /\
-  memory_history_region entry fresh old paths /\ MEM path paths /\
-  read_memory_path entry path = INL v /\
-  evaluate_subscripts ptv v suffix = INL w ==>
-  memory_history_region entry fresh old ((path ++ suffix)::paths)
-Proof
-  rpt strip_tac >>
-  `value_has_type ptv v` by
-    (drule_all covered_memory_read >> strip_tac >> gvs[]) >>
-  `well_formed_type_value ptv` by metis_tac[subscripts_type_well_formed] >>
-  `?wtv. subscripts_type ptv suffix = SOME wtv` by
-    metis_tac[evaluate_subscripts_declared_type_exists] >>
-  gvs[memory_history_region_def, EVERY_MEM] >>
-  simp[] >> rpt strip_tac >> gvs[] >>
-  TRY (first_x_assum irule >> simp[] >> NO_TAC) >>
-  qpat_x_assum `!x. MEM x paths ==> _` (qspec_then `path` mp_tac) >>
-  simp[memory_path_covered_def] >> strip_tac
-  >- (gvs[read_memory_path_def] >>
-      disj1_tac >> metis_tac[evaluate_subscripts_append]) >>
-  Cases_on `evaluate_subscripts entry.type entry.value path`
-  >- (gvs[read_memory_path_def] >>
-      disj1_tac >> metis_tac[evaluate_subscripts_append]) >>
-  drule_all read_popped_prefix_noninterference >>
-  disch_then (qspec_then `old` assume_tac) >>
-  gvs[read_memory_path_def] >> disj2_tac >>
-  qpat_x_assum `read_popped _ _ (fresh ++ old) = _` kall_tac >>
-  drule_all read_popped_success_extend >> simp[]
-QED
-
 (* Typechecks the actual twelve predicate slots without changing soundness. *)
-Theorem read_popped_new_snapshot:
-  subscripts_type tv prefix = SOME ptv /\ IS_PREFIX path prefix /\
-  evaluate_subscripts ptv p (DROP (LENGTH prefix) path) = INL v ==>
-  read_popped tv path ((prefix,p)::history) = SOME v
-Proof
-  simp[read_popped_def]
-QED
-
-Theorem root_pop_removed_element:
-  LENGTH xs < n /\ evaluate_subscripts etv p path = INL v ==>
-  read_popped (ArrayTV etv (Dynamic n))
-    (ValueSubscript (IntV &(LENGTH xs))::path)
-    (record_pop [] (ArrayV (DynArrayV (SNOC p xs))) p history) = SOME v
-Proof
-  simp[record_pop_def, evaluate_subscripts_def, LENGTH_SNOC] >> strip_tac >>
-  irule read_popped_new_snapshot >>
-  simp[subscripts_type_def, subscript_type_def, vyperASTTheory.bound_length_def]
-QED
-
-Theorem root_pop_current_survives:
-  LENGTH xs < n /\
-  evaluate_subscripts (ArrayTV etv (Dynamic n))
-    (ArrayV (DynArrayV (SNOC p xs))) path = INL v ==>
-  (?w. evaluate_subscripts (ArrayTV etv (Dynamic n))
-         (ArrayV (DynArrayV xs)) path = INL w) \/
-  (?w. read_popped (ArrayTV etv (Dynamic n)) path
-         (record_pop [] (ArrayV (DynArrayV (SNOC p xs))) p []) = SOME w)
-Proof
-  Cases_on `path` >- simp[evaluate_subscripts_def] >>
-  rename1 `sb::rest` >> Cases_on `sb` >>
-  simp[evaluate_subscripts_def] >>
-  rename1 `ValueSubscript a` >> Cases_on `a` >>
-  simp[evaluate_subscripts_def] >>
-  rename1 `IntV i` >>
-  simp[vyperValueOperationTheory.array_index_def, oEL_THM,
-    AllCaseEqs()] >> rpt strip_tac >>
-  Cases_on `Num i < LENGTH xs`
-  >- (disj1_tac >> qexists_tac `v` >> gvs[EL_SNOC]) >>
-  `Num i = LENGTH xs` by decide_tac >>
-  `i = &(LENGTH xs)` by intLib.ARITH_TAC >> gvs[EL_SNOC] >>
-  qexists_tac `v` >> irule root_pop_removed_element >> simp[] >>
-  gvs[SNOC_APPEND, EL_APPEND_EQN]
-QED
-
-Theorem record_pop_rebase:
-  record_pop (sb::popPath) arr p [] =
-    MAP (\(path,v). (sb::path,v)) (record_pop popPath arr p [])
-Proof
-  Cases_on `arr` >> simp[record_pop_def] >>
-  Cases_on `a` >> simp[]
-QED
-
-Theorem dynamic_root_pop_survival:
-  LENGTH vs <= n /\
-  assign_subscripts (ArrayTV etv (Dynamic n)) (ArrayV (DynArrayV vs)) [] PopOp = INL current' /\
-  popped_value (ArrayV (DynArrayV vs)) = INL p /\
-  evaluate_subscripts (ArrayTV etv (Dynamic n)) (ArrayV (DynArrayV vs)) path = INL v ==>
-  (?w. evaluate_subscripts (ArrayTV etv (Dynamic n)) current' path = INL w) \/
-  (?w. read_popped (ArrayTV etv (Dynamic n)) path
-         (record_pop [] (ArrayV (DynArrayV vs)) p []) = SOME w)
-Proof
-  Cases_on `vs` using SNOC_CASES
-  >- simp[assign_subscripts_def, vyperValueOperationTheory.pop_element_def] >>
-  simp[assign_subscripts_def, vyperValueOperationTheory.pop_element_def,
-    vyperValueOperationTheory.popped_value_def] >>
-  rpt strip_tac >> gvs[] >> irule root_pop_current_survives >>
-  simp[] >> metis_tac[]
-QED
-
-Theorem read_popped_rebase:
-  !history tv etv sb path.
-    subscript_type tv sb = SOME etv ==>
-    read_popped tv (sb::path) (MAP (\(prefix,p). (sb::prefix,p)) history) =
-    read_popped etv path history
-Proof
-  Induct >- simp[read_popped_def] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >> strip_tac >>
-  first_x_assum (qspecl_then [`tv`,`etv`,`sb`,`path`] mp_tac) >>
-  simp[] >> disch_tac >> simp[read_popped_def, subscripts_type_def]
-QED
-
-Theorem subscript_child_path_survival[local]:
-  array_index tv av i = SOME child /\
-  array_set_index tv av i child' = INL (ArrayV av') /\
-  subscript_type tv (ValueSubscript (IntV i)) = SOME etv /\
-  (!path v. evaluate_subscripts etv child path = INL v ==>
-    (?w. evaluate_subscripts etv child' path = INL w) \/
-    (?w. read_popped etv path history = SOME w)) /\
-  evaluate_subscripts tv (ArrayV av) path = INL v ==>
-  (?w. evaluate_subscripts tv (ArrayV av') path = INL w) \/
-  (?w. read_popped tv path
-      (MAP (\(prefix,p). (ValueSubscript (IntV i)::prefix,p)) history) = SOME w)
-Proof
-  strip_tac >>
-  Cases_on `path` >- simp[evaluate_subscripts_def] >>
-  rename1 `sb::rest` >> Cases_on `sb` >> gvs[evaluate_subscripts_def] >>
-  rename1 `ValueSubscript a` >> Cases_on `a` >> gvs[evaluate_subscripts_def] >>
-  rename1 `IntV j` >> Cases_on `i = j`
-  >- (gvs[] >> drule array_index_after_set_same >> strip_tac >> gvs[AllCaseEqs()] >>
-      `(case tv of ArrayTV t _ => t | _ => etv) = etv` by
-        (Cases_on `tv` >> gvs[subscript_type_def, AllCaseEqs()]) >>
-      gvs[] >>
-      first_x_assum drule >> strip_tac
-      >- metis_tac[] >>
-      disj2_tac >> drule read_popped_rebase >>
-      disch_then (qspecl_then [`history`,`rest`] mp_tac) >> simp[]) >>
-  drule_all array_index_after_set_other >> strip_tac >> gvs[] >>
-  disj1_tac >> metis_tac[]
-QED
-
-Theorem array_child_path_survival:
-  array_index (ArrayTV etv bd) av i = SOME child /\
-  array_set_index (ArrayTV etv bd) av i child' = INL (ArrayV av') /\
-  subscript_type (ArrayTV etv bd) (ValueSubscript (IntV i)) = SOME etv /\
-  (!path v. evaluate_subscripts etv child path = INL v ==>
-    (?w. evaluate_subscripts etv child' path = INL w) \/
-    (?w. read_popped etv path history = SOME w)) /\
-  evaluate_subscripts (ArrayTV etv bd) (ArrayV av) path = INL v ==>
-  (?w. evaluate_subscripts (ArrayTV etv bd) (ArrayV av') path = INL w) \/
-  (?w. read_popped (ArrayTV etv bd) path
-      (MAP (\(prefix,p). (ValueSubscript (IntV i)::prefix,p)) history) = SOME w)
-Proof
-  MATCH_ACCEPT_TAC subscript_child_path_survival
-QED
-
-Theorem struct_child_path_survival:
-  ALOOKUP fields id = SOME etv /\ ALOOKUP al id = SOME child /\
-  (!path v. evaluate_subscripts etv child path = INL v ==>
-    (?w. evaluate_subscripts etv child' path = INL w) \/
-    (?w. read_popped etv path history = SOME w)) /\
-  evaluate_subscripts (StructTV fields) (StructV al) path = INL v ==>
-  (?w. evaluate_subscripts (StructTV fields)
-         (StructV (AFUPDKEY id (K child') al)) path = INL w) \/
-  (?w. read_popped (StructTV fields) path
-      (MAP (\(prefix,p). (AttrSubscript id::prefix,p)) history) = SOME w)
-Proof
-  strip_tac >> Cases_on `path` >- simp[evaluate_subscripts_def] >>
-  rename1 `sb::rest` >> Cases_on `sb`
-  >- (rename1 `ValueSubscript a` >> Cases_on `a` >> gvs[evaluate_subscripts_def]) >>
-  gvs[evaluate_subscripts_def] >>
-  rename1 `AttrSubscript key` >> Cases_on `key = id`
-  >- (gvs[evaluate_subscripts_def, alistTheory.AFUPDKEY_ALOOKUP,
-        AllCaseEqs()] >> first_x_assum drule >> strip_tac
-      >- metis_tac[] >>
-      disj2_tac >>
-      `subscript_type (StructTV fields) (AttrSubscript id) = SOME etv` by
-        simp[subscript_type_def] >>
-      drule read_popped_rebase >>
-      disch_then (qspecl_then [`history`,`rest`] mp_tac) >> simp[]) >>
-  simp[alistTheory.AFUPDKEY_ALOOKUP] >>
-  Cases_on `ALOOKUP al key` >> gvs[] >> disj1_tac >> metis_tac[]
-QED
-
 Theorem array_set_result_shape:
   array_set_index tv av i child = INL result ==> ?av'. result = ArrayV av'
 Proof
   Cases_on `av` >> simp[vyperValueOperationTheory.array_set_index_def,
     AllCaseEqs()] >> rpt strip_tac >> gvs[]
-QED
-
-Theorem pop_current_path_survival:
-  !popPath tv current etv n current' arr p path v.
-  value_has_type tv current /\ well_formed_type_value tv /\
-  subscripts_type tv popPath = SOME (ArrayTV etv (Dynamic n)) /\
-  assign_subscripts tv current popPath PopOp = INL current' /\
-  evaluate_subscripts tv current popPath = INL arr /\ popped_value arr = INL p /\
-  evaluate_subscripts tv current path = INL v ==>
-  (?w. evaluate_subscripts tv current' path = INL w) \/
-  (?w. read_popped tv path (record_pop popPath arr p []) = SOME w)
-Proof
-  Induct >> rpt gen_tac >> strip_tac
-  >- (gvs[subscripts_type_def, evaluate_subscripts_def, assign_subscripts_def] >>
-      Cases_on `arr` >>
-      gvs[vyperValueOperationTheory.pop_element_def,
-          vyperValueOperationTheory.popped_value_def] >>
-      rename1 `ArrayV av` >> Cases_on `av` >>
-      gvs[vyperValueOperationTheory.pop_element_def,
-          vyperValueOperationTheory.popped_value_def] >>
-      irule dynamic_root_pop_survival >>
-      simp[assign_subscripts_def, vyperValueOperationTheory.pop_element_def,
-        vyperValueOperationTheory.popped_value_def] >>
-      gvs[value_has_type_def] >> metis_tac[]) >>
-  Cases_on `h`
-  >- suspend "ArrayStep"
-  >> suspend "StructStep"
-QED
-
-Resume pop_current_path_survival[ArrayStep]:
-  rename1 `ValueSubscript index` >>
-  gvs[subscripts_type_def, AllCaseEqs()] >>
-  drule subscript_type_value_int_shape >> strip_tac >> gvs[] >>
-  rename1 `subscript_type tv (ValueSubscript (IntV i)) = SOME ctv` >>
-  Cases_on `current` >>
-  gvs[Once assign_subscripts_def, Once evaluate_subscripts_def] >>
-  `(case tv of ArrayTV t _ => t | _ => ctv) = ctv` by
-    (Cases_on `tv` >> gvs[subscript_type_def, AllCaseEqs()]) >>
-  gvs[AllCaseEqs()] >>
-  drule array_set_result_shape >> strip_tac >> gvs[] >>
-  rename1 `array_index tv av i = SOME child` >>
-  `value_has_type ctv child` by metis_tac[array_index_type_metadata] >>
-  `record_pop (ValueSubscript (IntV i)::popPath) arr p [] =
-   MAP (\(prefix,p). (ValueSubscript (IntV i)::prefix,p))
-       (record_pop popPath arr p [])` by
-    (irule record_pop_rebase >> simp[evaluate_subscripts_def]) >>
-  `!query answer. evaluate_subscripts ctv child query = INL answer ==>
-     (?w. evaluate_subscripts ctv vj query = INL w) \/
-     (?w. read_popped ctv query (record_pop popPath arr p []) = SOME w)` by
-    (rpt strip_tac >> first_x_assum irule >>
-     metis_tac[subscript_type_well_formed]) >>
-  asm_rewrite_tac[] >> drule_all subscript_child_path_survival >> simp[]
-QED
-
-Resume pop_current_path_survival[StructStep]:
-  Cases_on `tv` >> gvs[subscripts_type_def, subscript_type_def] >>
-  Cases_on `current` >> gvs[assign_subscripts_def, evaluate_subscripts_def,
-    AllCaseEqs()] >>
-  rename [`value_has_type (StructTV fields) (StructV al)`,
-    `ALOOKUP fields s = SOME child_tv`, `ALOOKUP al s = SOME child`] >>
-  `subscript_type (StructTV fields) (AttrSubscript s) = SOME child_tv` by
-    simp[subscript_type_def] >>
-  `value_has_type child_tv child` by
-    (irule evaluate_subscripts_type >>
-     qexistsl_tac [`StructV al`,`[AttrSubscript s]`,`StructTV fields`] >>
-     simp[subscripts_type_def, evaluate_subscripts_def]) >>
-  `record_pop (AttrSubscript s::popPath) arr p [] =
-   MAP (\(prefix,p). (AttrSubscript s::prefix,p))
-       (record_pop popPath arr p [])` by
-    (irule record_pop_rebase >> simp[evaluate_subscripts_def]) >>
-  asm_rewrite_tac[] >> irule struct_child_path_survival >> conj_tac
-  >- (qexistsl_tac [`child`,`child_tv`] >> simp[] >>
-      rpt strip_tac >> first_x_assum irule >>
-      metis_tac[subscript_type_well_formed]) >>
-  metis_tac[]
-QED
-
-Finalise pop_current_path_survival
-
-Theorem read_popped_declared_type_exists:
-  !history tv path v.
-    popped_history_typed tv history /\ read_popped tv path history = SOME v ==>
-    ?ptv. subscripts_type tv path = SOME ptv
-Proof
-  Induct >> simp[read_popped_def] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >> strip_tac >>
-  `popped_history_typed tv history` by gvs[popped_history_typed_def] >>
-  `?htv. subscripts_type tv h0 = SOME htv /\
-          well_formed_type_value htv /\ value_has_type htv h1` by
-    gvs[popped_history_typed_def] >>
-  gvs[read_popped_def, AllCaseEqs()] >>
-  TRY (first_x_assum drule_all >> strip_tac >> goal_assum (drule_at Any) >> NO_TAC) >>
-  `?suffix_tv. subscripts_type htv (DROP (LENGTH h0) path) = SOME suffix_tv` by
-    metis_tac[evaluate_subscripts_declared_type_exists] >>
-  gvs[rich_listTheory.IS_PREFIX_APPEND, rich_listTheory.DROP_LENGTH_APPEND] >>
-  metis_tac[subscripts_type_append]
-QED
-
-Theorem read_popped_older_success:
-  !fresh tv path old v ptv.
-    popped_history_typed tv fresh /\ subscripts_type tv path = SOME ptv /\
-    read_popped tv path old = SOME v ==>
-    ?w. read_popped tv path (fresh ++ old) = SOME w
-Proof
-  Induct >- simp[] >> gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  strip_tac >>
-  `popped_history_typed tv fresh` by gvs[popped_history_typed_def] >>
-  `?htv. subscripts_type tv h0 = SOME htv /\
-          well_formed_type_value htv /\ value_has_type htv h1` by
-    gvs[popped_history_typed_def] >>
-  first_x_assum drule_all >> strip_tac >>
-  simp[read_popped_def] >>
-  Cases_on `IS_PREFIX path h0` >> simp[] >>
-  Cases_on `evaluate_subscripts htv h1 (DROP (LENGTH h0) path)` >> simp[] >>
-  metis_tac[]
-QED
-
-Theorem record_pop_preserves_covered:
-  popped_history_typed tv fresh /\
-  value_has_type tv current /\ well_formed_type_value tv /\
-  subscripts_type tv popPath = SOME (ArrayTV etv (Dynamic n)) /\
-  assign_subscripts tv current popPath PopOp = INL current' /\
-  evaluate_subscripts tv current popPath = INL arr /\ popped_value arr = INL p /\
-  memory_path_covered tv current fresh path ==>
-  memory_path_covered tv current' (record_pop popPath arr p fresh) path
-Proof
-  simp[memory_path_covered_def] >> strip_tac
-  >- (drule_all pop_current_path_survival >> strip_tac
-      >- metis_tac[] >>
-      disj2_tac >>
-      `record_pop popPath arr p fresh =
-       record_pop popPath arr p [] ++ fresh` by
-        metis_tac[record_pop_prefix_split, APPEND] >>
-      metis_tac[read_popped_prefix_noninterference]) >>
-  disj2_tac >>
-  `record_pop popPath arr p fresh =
-   record_pop popPath arr p [] ++ fresh` by
-    metis_tac[record_pop_prefix_split, APPEND] >>
-  `?ptv. subscripts_type tv path = SOME ptv` by
-    metis_tac[read_popped_declared_type_exists] >>
-  `popped_history_typed tv (record_pop popPath arr p [])` by
-    (irule record_pop_history_typed >>
-     goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
-     simp[popped_history_typed_def] >> metis_tac[]) >>
-  metis_tac[read_popped_older_success]
-QED
-
-Theorem read_popped_prefix_rebase:
-  !prefix tv htv path history.
-    subscripts_type tv prefix = SOME htv ==>
-    read_popped tv (prefix ++ path)
-      (MAP (\(q,v). (prefix ++ q,v)) history) =
-    read_popped htv path history
-Proof
-  Induct
-  >- (simp[subscripts_type_def] >> rpt gen_tac >>
-      AP_TERM_TAC >> Induct_on `history` >>
-      simp[pairTheory.FORALL_PROD]) >>
-  rpt gen_tac >> simp[subscripts_type_def, AllCaseEqs()] >> strip_tac >>
-  gvs[] >>
-  `MAP (\(q,v). (h::(prefix ++ q),v)) history =
-   MAP (\(q,v). (h::q,v)) (MAP (\(q,v). (prefix ++ q,v)) history)` by
-    (simp[MAP_COMPOSE, combinTheory.o_DEF, pairTheory.UNCURRY] >>
-     AP_THM_TAC >> AP_TERM_TAC >>
-     simp[FUN_EQ_THM, pairTheory.FORALL_PROD]) >>
-  asm_rewrite_tac[] >>
-  drule read_popped_rebase >> disch_then (fn th => rewrite_tac[th]) >>
-  first_x_assum irule >> simp[]
-QED
-
-Theorem record_pop_prefix_rebase:
-  !prefix suffix arr p.
-    record_pop (prefix ++ suffix) arr p [] =
-    MAP (\(q,v). (prefix ++ q,v)) (record_pop suffix arr p [])
-Proof
-  rpt gen_tac >> Cases_on `arr` >> simp[record_pop_def] >>
-  Cases_on `a` >> simp[APPEND_ASSOC]
 QED
 
 Theorem selected_snapshot_pop_typed:
@@ -582,224 +115,6 @@ Proof
   simp[] >> qexistsl_tac [`snapshot`,`PopOp`,`suffix`] >> simp[]
 QED
 
-Theorem selected_snapshot_pop_survival:
-  subscripts_type tv prefix = SOME htv /\
-  well_formed_type_value htv /\ value_has_type htv snapshot /\
-  subscripts_type htv suffix = SOME (ArrayTV etv (Dynamic n)) /\
-  evaluate_subscripts htv snapshot suffix = INL arr /\
-  pop_element arr = INL shortened /\ popped_value arr = INL p /\
-  assign_subscripts htv snapshot suffix (Replace shortened) = INL updated /\
-  evaluate_subscripts htv snapshot path = INL v ==>
-  (?w. evaluate_subscripts htv updated path = INL w) \/
-  (?w. read_popped tv (prefix ++ path)
-    (record_pop (prefix ++ suffix) arr p []) = SOME w)
-Proof
-  rpt strip_tac >> drule_all vyperLookupTheory.assign_subscripts_pop_replace >> strip_tac >>
-  `assign_subscripts htv snapshot suffix PopOp = INL updated` by simp[] >>
-  drule_all pop_current_path_survival >> strip_tac
-  >- metis_tac[] >>
-  disj2_tac >> simp[record_pop_prefix_rebase] >>
-  qpat_assum `subscripts_type tv prefix = SOME htv`
-    (mp_then Any mp_tac read_popped_prefix_rebase) >>
-  disch_then (qspecl_then [`path`,`record_pop suffix arr p []`] mp_tac) >>
-  simp[]
-QED
-
-Theorem read_popped_typed_success_iff:
-  !history tv path ptv.
-  popped_history_typed tv history /\ subscripts_type tv path = SOME ptv ==>
-  ((?w. read_popped tv path history = SOME w) <=>
-   ?prefix snapshot htv w. MEM (prefix,snapshot) history /\
-     IS_PREFIX path prefix /\ subscripts_type tv prefix = SOME htv /\
-     evaluate_subscripts htv snapshot (DROP (LENGTH prefix) path) = INL w)
-Proof
-  Induct >- simp[read_popped_def] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >> strip_tac >>
-  `popped_history_typed tv history` by gvs[popped_history_typed_def] >>
-  `?htv. subscripts_type tv h0 = SOME htv /\
-    well_formed_type_value htv /\ value_has_type htv h1` by
-    gvs[popped_history_typed_def] >>
-  first_x_assum (qspecl_then [`tv`,`path`,`ptv`] mp_tac) >>
-  simp[] >> disch_tac >>
-  Cases_on `IS_PREFIX path h0`
-  >- (Cases_on `evaluate_subscripts htv h1 (DROP (LENGTH h0) path)`
-      >- (gvs[read_popped_def] >> metis_tac[]) >>
-      gvs[read_popped_def] >> dsimp[]) >>
-  gvs[read_popped_def] >> dsimp[]
-QED
-
-Theorem read_popped_typed_append_success:
-  popped_history_typed tv (left ++ right) /\ subscripts_type tv path = SOME ptv ==>
-  ((?w. read_popped tv path (left ++ right) = SOME w) <=>
-    (?w. read_popped tv path left = SOME w) \/
-    (?w. read_popped tv path right = SOME w))
-Proof
-  rpt strip_tac >>
-  `popped_history_typed tv left /\ popped_history_typed tv right` by
-    gvs[popped_history_typed_def, MEM_APPEND] >>
-  simp[read_popped_typed_success_iff, MEM_APPEND] >> metis_tac[]
-QED
-
-Theorem replace_popped_trusted_prefix_transport:
-  !fresh tv old popPath etv n arr shortened p history.
-  popped_history_typed tv fresh /\ well_formed_type_value tv /\
-  subscripts_type tv popPath = SOME (ArrayTV etv (Dynamic n)) /\
-  read_popped tv popPath (fresh ++ old) = SOME arr /\
-  value_has_type (ArrayTV etv (Dynamic n)) arr /\
-  pop_element arr = INL shortened /\ popped_value arr = INL p /\
-  replace_popped tv popPath shortened (fresh ++ old) = SOME history ==>
-  ?fresh' old'. history = fresh' ++ old' /\
-    popped_history_typed tv (record_pop popPath arr p fresh') /\
-    (!path v. read_popped tv path fresh = SOME v ==>
-      ?w. read_popped tv path (record_pop popPath arr p fresh') = SOME w)
-Proof
-  Induct
-  >- (rpt gen_tac >> strip_tac >> qexistsl_tac [`[]`,`history`] >>
-      simp[read_popped_def] >>
-      irule record_pop_history_typed_at_path >>
-      simp[popped_history_typed_def] >>
-      `well_formed_type_value (ArrayTV etv (Dynamic n))` by
-        metis_tac[subscripts_type_well_formed] >>
-      gvs[well_formed_type_value_def]) >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >> strip_tac >>
-  `popped_history_typed tv fresh` by gvs[popped_history_typed_def] >>
-  `?htv. subscripts_type tv h0 = SOME htv /\
-    well_formed_type_value htv /\ value_has_type htv h1` by
-    gvs[popped_history_typed_def] >>
-  Cases_on `IS_PREFIX popPath h0`
-  >- (Cases_on `evaluate_subscripts htv h1 (DROP (LENGTH h0) popPath)`
-      >- suspend "Selected"
-      >> suspend "SkippedPrefix") >>
-  suspend "SkippedPrefix"
-QED
-
-Resume replace_popped_trusted_prefix_transport[SkippedPrefix]:
-  markerLib.RESUME_TAC >> (
-  gvs[Once replace_popped_def, Once read_popped_def, AllCaseEqs()] >>
-  first_x_assum drule_all >> strip_tac >>
-  qexistsl_tac [`(h0,h1)::fresh'`,`old'`] >>
-  simp[] >>
-  `record_pop popPath arr p ((h0,h1)::fresh') =
-    record_pop popPath arr p [] ++ [(h0,h1)] ++ fresh'` by
-    (Cases_on `arr` >> simp[record_pop_def] >>
-     Cases_on `a` >> simp[]) >>
-  `popped_history_typed tv
-      (record_pop popPath arr p ((h0,h1)::fresh'))` by
-    (Cases_on `arr` >> gvs[vyperValueOperationTheory.popped_value_def] >>
-     Cases_on `a` >> gvs[vyperValueOperationTheory.popped_value_def] >>
-     gvs[record_pop_def, popped_history_typed_cons]) >>
-  simp[] >> rpt strip_tac >>
-  `?vt. subscripts_type tv path = SOME vt` by
-    (irule read_popped_declared_type_exists >>
-     goal_assum (drule_at Any) >>
-     simp[popped_history_typed_cons] >> metis_tac[]) >>
-  `popped_history_typed tv ((h0,h1)::fresh)` by
-    simp[popped_history_typed_cons] >>
-  `(?w. read_popped tv path [(h0,h1)] = SOME w) \/
-   (?w. read_popped tv path fresh = SOME w)` by
-    (`popped_history_typed tv ([(h0,h1)] ++ fresh)` by simp[] >>
-     drule_all read_popped_typed_append_success >>
-     simp[] >> metis_tac[])
-  >- (`popped_history_typed tv [(h0,h1)]` by
-        simp[popped_history_typed_cons, popped_history_typed_def] >>
-      `?w. read_popped tv path [(h0,h1)] = SOME w` by metis_tac[] >>
-      `popped_history_typed tv
-        (record_pop popPath arr p [] ++ [(h0,h1)] ++ fresh')` by metis_tac[] >>
-      qspecl_then [`[(h0,h1)]`,`tv`,`path`,`vt`] mp_tac
-        read_popped_typed_success_iff >>
-      simp[] >> strip_tac >>
-      simp[read_popped_typed_success_iff, MEM_APPEND] >> metis_tac[]) >>
-  `?w. read_popped tv path (record_pop popPath arr p fresh') = SOME w` by
-    metis_tac[] >>
-  `record_pop popPath arr p fresh' = record_pop popPath arr p [] ++ fresh'` by
-    (Cases_on `arr` >> simp[record_pop_def] >> Cases_on `a` >> simp[]) >>
-  `popped_history_typed tv
-    (record_pop popPath arr p [] ++ [(h0,h1)] ++ fresh')` by metis_tac[] >>
-  qspecl_then [`record_pop popPath arr p [] ++ fresh'`,`tv`,`path`,`vt`]
-    mp_tac read_popped_typed_success_iff >>
-  simp[] >> strip_tac >>
-  simp[read_popped_typed_success_iff, MEM_APPEND] >> metis_tac[])
-QED
-
-Resume replace_popped_trusted_prefix_transport[Selected]:
-  qpat_x_assum `!tv old popPath etv n arr shortened p history. _` kall_tac >>
-  gvs[Once read_popped_def, Once replace_popped_def, AllCaseEqs()] >>
-  rename1 `assign_subscripts htv h1 (DROP (LENGTH h0) popPath)
-    (Replace shortened) = INL updated` >>
-  qexistsl_tac [`(h0,updated)::fresh`,`old`] >> simp[] >>
-  `value_has_type htv updated` by
-    (irule selected_snapshot_pop_typed >> goal_assum (drule_at Any) >>
-     goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
-  `popped_history_typed tv ((h0,updated)::fresh)` by
-    (simp[popped_history_typed_cons] >> metis_tac[]) >>
-  conj_tac
-  >- (irule record_pop_history_typed_at_path >> simp[] >>
-      `well_formed_type_value (ArrayTV etv (Dynamic n))` by
-        metis_tac[subscripts_type_well_formed] >>
-      gvs[well_formed_type_value_def]) >>
-  `popped_history_typed tv (record_pop popPath arr p ((h0,updated)::fresh))` by
-    (irule record_pop_history_typed_at_path >> simp[] >>
-     `well_formed_type_value (ArrayTV etv (Dynamic n))` by
-       metis_tac[subscripts_type_well_formed] >>
-     gvs[well_formed_type_value_def]) >>
-  rpt strip_tac >>
-  `?vt. subscripts_type tv path = SOME vt` by
-    (irule read_popped_declared_type_exists >> goal_assum (drule_at Any) >>
-     simp[] >> metis_tac[]) >>
-  qspecl_then [`(h0,h1)::fresh`,`tv`,`path`,`vt`] mp_tac
-    read_popped_typed_success_iff >> simp[] >> strip_tac
-  >- (gvs[] >>
-      gvs[rich_listTheory.IS_PREFIX_APPEND, rich_listTheory.DROP_LENGTH_APPEND] >>
-      `subscripts_type htv l = SOME (ArrayTV etv (Dynamic n))` by
-        metis_tac[subscripts_type_append] >>
-      drule_all selected_snapshot_pop_survival >> strip_tac
-      >- (simp[read_popped_typed_success_iff] >>
-          qexistsl_tac [`h0`,`updated`,`htv`,`w'`] >>
-          Cases_on `arr` >> gvs[vyperValueOperationTheory.popped_value_def] >>
-          Cases_on `a` >> gvs[vyperValueOperationTheory.popped_value_def] >>
-          simp[record_pop_def, rich_listTheory.IS_PREFIX_APPEND,
-               rich_listTheory.DROP_LENGTH_APPEND]) >>
-      `popped_history_typed tv (record_pop (h0 ++ l) arr p [])` by
-        (Cases_on `arr` >> simp[record_pop_def] >>
-         Cases_on `a` >> fs[record_pop_def, popped_history_typed_cons,
-                           popped_history_typed_def]) >>
-      qspecl_then [`record_pop (h0 ++ l) arr p []`,`tv`,`h0 ++ l'`,`vt`]
-        mp_tac read_popped_typed_success_iff >> simp[] >> strip_tac >>
-      simp[read_popped_typed_success_iff] >>
-      qexistsl_tac [`prefix`,`snapshot`,`htv'`,`w''`] >>
-      Cases_on `arr` >> gvs[vyperValueOperationTheory.popped_value_def] >>
-      Cases_on `a` >> gvs[vyperValueOperationTheory.popped_value_def] >>
-      gvs[record_pop_def]) >>
-  simp[read_popped_typed_success_iff] >>
-  qexistsl_tac [`prefix`,`snapshot`,`htv'`,`w`] >>
-  Cases_on `arr` >> gvs[vyperValueOperationTheory.popped_value_def] >>
-  Cases_on `a` >> gvs[vyperValueOperationTheory.popped_value_def] >>
-  simp[record_pop_def]
-QED
-
-Finalise replace_popped_trusted_prefix_transport
-
-Theorem memory_history_region_pop:
-  memory_history_region entry fresh old paths /\
-  value_has_type entry.type entry.value /\ well_formed_type_value entry.type /\
-  subscripts_type entry.type popPath = SOME (ArrayTV etv (Dynamic n)) /\
-  assign_subscripts entry.type entry.value popPath PopOp = INL current' /\
-  evaluate_subscripts entry.type entry.value popPath = INL arr /\
-  popped_value arr = INL p ==>
-  memory_history_region
-    (entry with <|value := current';
-      popped := record_pop popPath arr p entry.popped|>)
-    (record_pop popPath arr p fresh) old paths
-Proof
-  simp[memory_history_region_def, EVERY_MEM] >> rpt strip_tac
-  >- simp[record_pop_prefix_split]
-  >- metis_tac[record_pop_history_typed] >>
-  first_x_assum drule >> strip_tac >>
-  irule record_pop_preserves_covered >>
-  goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[] >>
-  metis_tac[]
-QED
-
 Definition entry_pop_trace_def:
   (entry_pop_trace entry [] final <=> final = entry) /\
   (entry_pop_trace entry ((source,popPath)::events) final <=>
@@ -812,7 +127,7 @@ Definition entry_pop_event_valid_def:
     value_has_type entry.type entry.value /\ well_formed_type_value entry.type /\
     ?etv n arr.
       subscripts_type entry.type popPath = SOME (ArrayTV etv (Dynamic n)) /\
-      read_memory_path entry popPath = INL arr /\
+      evaluate_subscripts entry.type entry.value popPath = INL arr /\
       value_has_type (ArrayTV etv (Dynamic n)) arr
 End
 
@@ -837,44 +152,6 @@ Theorem entry_pop_trace_valid_append[simp]:
   entry_pop_trace_valid xs /\ entry_pop_trace_valid ys
 Proof
   simp[entry_pop_trace_valid_def, EVERY_APPEND]
-QED
-
-Theorem entry_pop_step_region:
-  entry_pop_step entry popPath entry' /\
-  entry_pop_event_valid (entry,popPath) /\
-  memory_history_region entry fresh old paths ==>
-  ?fresh' old'. memory_history_region entry' fresh' old' paths
-Proof
-  simp[entry_pop_step_def, entry_pop_event_valid_def] >> rpt strip_tac >> gvs[]
-  >- (`arr = live` by gvs[read_memory_path_def] >> gvs[] >>
-      `assign_subscripts entry.type entry.value popPath PopOp = INL current'` by
-        (drule_all vyperLookupTheory.assign_subscripts_pop_replace >> simp[]) >>
-      qexistsl_tac [`record_pop popPath arr p fresh`,`old`] >>
-      irule memory_history_region_pop >>
-      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[] >>
-      metis_tac[]) >>
-  `read_popped entry.type popPath entry.popped = SOME arr` by
-    gvs[read_memory_path_def, AllCaseEqs()] >>
-  gvs[memory_history_region_def] >>
-  drule_all replace_popped_trusted_prefix_transport >> strip_tac >>
-  qexistsl_tac [`record_pop popPath arr p fresh'`,`old'`] >>
-  simp[record_pop_prefix_split] >>
-  gvs[EVERY_MEM, memory_path_covered_def] >>
-  metis_tac[]
-QED
-
-Theorem entry_pop_trace_region:
-  !events entry final fresh old paths.
-  entry_pop_trace entry events final /\ entry_pop_trace_valid events /\
-  memory_history_region entry fresh old paths ==>
-  ?fresh' old'. memory_history_region final fresh' old' paths
-Proof
-  Induct >- (simp[entry_pop_trace_def] >> metis_tac[]) >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp[entry_pop_trace_def, entry_pop_trace_valid_def] >> rpt strip_tac >> gvs[] >>
-  drule_all entry_pop_step_region >> strip_tac >>
-  first_x_assum irule >> simp[entry_pop_trace_valid_def] >>
-  goal_assum (drule_at Any) >> goal_assum (drule_at Any)
 QED
 
 Theorem entry_pop_trace_metadata:
@@ -942,21 +219,10 @@ Proof
   first_x_assum irule >> metis_tac[]
 QED
 
-Theorem scope_pop_trace_region:
-  scope_pop_trace sc events final /\ lookup_scopes id sc = SOME entry /\
-  entry_pop_trace_valid (entry_events id events) /\
-  memory_history_region entry fresh old paths ==>
-  ?entry' fresh' old'. lookup_scopes id final = SOME entry' /\
-    memory_history_region entry' fresh' old' paths
-Proof
-  rpt strip_tac >> drule_all scope_pop_trace_lookup >> strip_tac >>
-  drule_all entry_pop_trace_region >> strip_tac >> metis_tac[]
-QED
-
 Theorem pop_memory_read_typed_trace:
   state_well_typed st /\
   (!entry arr. lookup_scopes id st.scopes = SOME entry /\
-     read_memory_path entry path = INL arr ==>
+     evaluate_subscripts entry.type entry.value path = INL arr ==>
      ?etv n. subscripts_type entry.type path = SOME (ArrayTV etv (Dynamic n)) /\
        value_has_type (ArrayTV etv (Dynamic n)) arr) /\
   pop_place cx (MemoryPlace id path) st = (res,st') ==>
@@ -982,44 +248,6 @@ Proof
   simp[entry_events_def, entry_pop_trace_valid_def] >>
   rpt strip_tac >> IF_CASES_TAC >> simp[] >>
   metis_tac[entry_pop_trace_valid_def]
-QED
-
-Theorem typed_scope_trace_live_region:
-  scope_pop_trace st.scopes events st'.scopes /\
-  EVERY (\ev. entry_pop_event_valid (SND ev)) events /\
-  lookup_scopes id st.scopes = SOME entry /\
-  memory_history_region entry fresh old paths ==>
-  ?entry' fresh' old'. lookup_scopes id st'.scopes = SOME entry' /\
-    memory_history_region entry' fresh' old' paths
-Proof
-  rpt strip_tac >>
-  drule entry_events_valid >> disch_then (qspec_then `id` assume_tac) >>
-  drule_all scope_pop_trace_region >> simp[]
-QED
-
-Theorem typed_scope_trace_memory_read:
-  scope_pop_trace st.scopes events st'.scopes /\
-  EVERY (\ev. entry_pop_event_valid (SND ev)) events /\
-  state_well_typed st' /\ lookup_scopes id st.scopes = SOME entry /\
-  memory_history_region entry fresh old [path] /\
-  subscripts_type entry.type path = SOME tv ==>
-  ?v. read_place cx (MemoryPlace id path) st' = (INL v,st') /\
-      value_has_type tv v
-Proof
-  rpt strip_tac >>
-  drule_all typed_scope_trace_live_region >> strip_tac >>
-  drule_all scope_pop_trace_lookup >> strip_tac >>
-  drule entry_pop_trace_metadata >> strip_tac >> gvs[] >>
-  `value_has_type entry'.type entry'.value /\
-   well_formed_type_value entry'.type` by
-    metis_tac[state_well_typed_def, lookup_scopes_well_typed_value_has_type,
-      lookup_scopes_well_typed_type] >>
-  `subscripts_type entry'.type path = SOME tv` by simp[] >>
-  `MEM path [path]` by simp[] >>
-  drule_all covered_memory_read >> strip_tac >>
-  qexists_tac `v` >>
-  simp[read_place_def, get_scopes_def, bind_def, lift_option_type_def,
-    lift_sum_def, return_def]
 QED
 
 Theorem typed_scope_trace_append:
@@ -1321,17 +549,6 @@ Proof
   goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
-Theorem read_memory_path_typed_error:
-  value_has_type entry.type entry.value /\ well_formed_type_value entry.type /\
-  subscripts_type entry.type path = SOME tv /\
-  read_memory_path entry path = INR err ==>
-  !msg. err <> TypeError msg
-Proof
-  simp[read_memory_path_def, AllCaseEqs()] >> rpt strip_tac >>
-  drule_at (Pat `evaluate_subscripts _ _ _ = _`) evaluate_subscripts_typed_error >>
-  simp[] >> metis_tac[]
-QED
-
 Theorem read_place_typed_error:
   state_well_typed st /\ runtime_place_typed cx st p tv /\
   read_place cx p st = (INR err,st') ==>
@@ -1347,7 +564,8 @@ Proof
       `value_has_type entry.type entry.value /\ well_formed_type_value entry.type` by
         metis_tac[state_well_typed_def, lookup_scopes_well_typed_value_has_type,
                   lookup_scopes_well_typed_type] >>
-      drule_all read_memory_path_typed_error >> simp[]) >>
+      drule_at (Pat `evaluate_subscripts _ _ _ = _`) evaluate_subscripts_typed_error >>
+      simp[] >> metis_tac[]) >>
   simp[runtime_place_typed_immutable] >> rpt strip_tac >>
   gvs[read_place_def, bind_def, lift_option_type_def, lift_sum_def,
       vyperMiscTheory.sum_CASE_rator, return_def, raise_def, AllCaseEqs()] >>
@@ -1375,12 +593,6 @@ QED
 
 Theorem read_place_live_typed:
   state_well_typed st /\ runtime_place_typed cx st p tv /\
-  (case p of
-   | MemoryPlace id path =>
-       ?entry fresh old. lookup_scopes id st.scopes = SOME entry /\
-         memory_eval_path entry.type path /\
-         memory_history_region entry fresh old [path]
-   | _ => T) /\
   read_place cx p st = (res,st') ==>
   st' = st /\ no_type_error_result res /\
   (case res of INL v => value_has_type tv v | INR _ => T)
@@ -1389,36 +601,55 @@ Proof
   >- metis_tac[read_place_preserves_state]
   >- (Cases_on `res` >> simp[no_type_error_result_def] >>
       metis_tac[read_place_typed_error]) >>
-  Cases_on `res` >> simp[] >> rename1 `INL v` >>
+  Cases_on `res` >> simp[] >>
   Cases_on `p`
   >- metis_tac[read_nonmemory_place_success_type, place_distinct]
-  >- (gvs[runtime_place_typed_memory] >>
+  >- (rename1 `read_place cx (MemoryPlace id path) st = _` >>
+      gvs[runtime_place_typed_memory, read_place_def, get_scopes_def,
+          bind_def, lift_option_type_def, lift_sum_def, return_def, raise_def,
+          AllCaseEqs()] >>
       `value_has_type entry.type entry.value /\ well_formed_type_value entry.type` by
         metis_tac[state_well_typed_def, lookup_scopes_well_typed_value_has_type,
                   lookup_scopes_well_typed_type] >>
-      `?w. read_memory_path entry l = INL w /\ value_has_type tv w` by
-        metis_tac[covered_memory_read, MEM] >>
-      gvs[read_place_def, bind_def, get_scopes_def, lift_option_type_def,
-          lift_sum_def, return_def]) >>
+      Cases_on `evaluate_subscripts entry.type entry.value path` >>
+      gvs[return_def, raise_def] >>
+      drule_all evaluate_subscripts_type >> simp[]) >>
   metis_tac[read_nonmemory_place_success_type, place_distinct]
+QED
+
+Theorem typed_scope_trace_memory_read:
+  scope_pop_trace st.scopes events st'.scopes /\
+  EVERY (\ev. entry_pop_event_valid (SND ev)) events /\
+  state_well_typed st' /\ lookup_scopes id st.scopes = SOME entry /\
+  subscripts_type entry.type path = SOME tv /\
+  lookup_scopes id st'.scopes = SOME entry' /\
+  evaluate_subscripts entry'.type entry'.value path = INL v ==>
+  read_place cx (MemoryPlace id path) st' = (INL v,st') /\
+  value_has_type tv v
+Proof
+  rpt strip_tac >> drule_all scope_pop_trace_lookup >> strip_tac >> gvs[] >>
+  drule entry_pop_trace_metadata >> strip_tac >> gvs[] >>
+  simp[read_place_def, get_scopes_def, bind_def, lift_option_type_def,
+       lift_sum_def, return_def] >>
+  `value_has_type entry'.type entry'.value /\ well_formed_type_value entry'.type` by
+    (irule scope_well_typed_lookup_scopes >> goal_assum drule >>
+     gvs[state_well_typed_def]) >>
+  metis_tac[evaluate_subscripts_type]
 QED
 
 Theorem memory_dynamic_array_authoritative_read:
   state_well_typed st /\
   runtime_place_typed cx st (MemoryPlace id path) (ArrayTV etv (Dynamic n)) /\
-  (?source fresh old. lookup_scopes id st.scopes = SOME source /\
-     memory_eval_path source.type path /\
-     memory_history_region source fresh old [path]) /\
   lookup_scopes id st.scopes = SOME entry /\
-  read_memory_path entry path = INL arr ==>
+  evaluate_subscripts entry.type entry.value path = INL arr ==>
   subscripts_type entry.type path = SOME (ArrayTV etv (Dynamic n)) /\
   value_has_type (ArrayTV etv (Dynamic n)) arr
 Proof
   simp[runtime_place_typed_memory] >> rpt strip_tac >> gvs[] >>
   `value_has_type entry.type entry.value /\ well_formed_type_value entry.type` by
-    metis_tac[state_well_typed_def, lookup_scopes_well_typed_value_has_type,
-              lookup_scopes_well_typed_type] >>
-  metis_tac[covered_memory_read, MEM, sumTheory.INL_11]
+    (irule scope_well_typed_lookup_scopes >> goal_assum drule >>
+     gvs[state_well_typed_def]) >>
+  drule_all_then ACCEPT_TAC evaluate_subscripts_type
 QED
 
 Theorem struct_field_slot_exists:
@@ -1466,10 +697,9 @@ End
 Definition sparse_public_state_def:
   sparse_public_state = empty_state with scopes :=
     [FEMPTY |+ ("x",<| type := TupleTV [ArrayTV (BaseTV BoolT) (Fixed 1)];
-      value := ArrayV (TupleV [ArrayV (SArrayV [])]); assignable := T;
-      popped := [([ValueSubscript (IntV 0);ValueSubscript (IntV 0)],IntV 7)] |> )
+      value := ArrayV (TupleV [ArrayV (SArrayV [])]); assignable := T |> )
     |+ ("y",<| type := BaseTV BoolT; value := BoolV F;
-                assignable := T; popped := [] |>)]
+                assignable := T |>)]
 End
 
 Definition sparse_public_stmt_def:
@@ -1484,7 +714,7 @@ End
 Theorem sparse_public_source_typing:
   type_stmt sparse_public_env NoneT sparse_public_stmt = SOME sparse_public_env
 Proof
-  EVAL_TAC
+  EVAL_TAC >> simp[]
 QED
 
 Theorem sparse_public_env_consistent:
@@ -1559,7 +789,14 @@ Theorem sparse_public_repaired_execution:
   eval_stmt sparse_public_cx sparse_public_stmt sparse_public_state =
     (INL (),sparse_public_repaired_after)
 Proof
-  EVAL_TAC >> simp[FUPDATE_EQ]
+  EVAL_TAC >>
+  simp[select_result_def, extend_place_def, place_type_value_def,
+       get_place_def, read_result_def, read_place_def, write_place_def,
+       bind_def, ignore_bind_def, get_scopes_def, set_scopes_def,
+       lift_sum_def, lift_option_type_def, replace_memory_entry_def,
+       return_def, raise_def] >>
+  rpt (CHANGED_TAC EVAL_TAC ORELSE
+       CHANGED_TAC (simp[FUPDATE_EQ, return_def, raise_def]))
 QED
 
 Theorem sparse_public_repaired_post_typed:
@@ -1589,28 +826,18 @@ QED
 
 (* Non-pop errors cannot be repaired by unrelated historical values. *)
 Theorem classified_nonpop_history_regressions:
-  read_memory_path
-    <|type := BaseTV BoolT; value := BoolV F; assignable := T;
-      popped := [([ValueSubscript (IntV 0)], IntV 7)]|>
+  evaluate_subscripts (BaseTV BoolT) (BoolV F)
     [ValueSubscript (IntV 0)] =
       INR (TypeError "evaluate_subscripts type") /\
-  read_memory_path
-    <|type := ArrayTV (BaseTV BoolT) (Fixed 1);
-      value := ArrayV (SArrayV []); assignable := T;
-      popped := [([ValueSubscript (IntV 1)], IntV 7)]|>
-    [ValueSubscript (IntV 1)] =
+  evaluate_subscripts (ArrayTV (BaseTV BoolT) (Fixed 1))
+    (ArrayV (SArrayV [])) [ValueSubscript (IntV 1)] =
       INR (RuntimeError "evaluate_subscripts array_index") /\
-  read_memory_path
-    <|type := ArrayTV (BaseTV BoolT) (Dynamic 1);
-      value := ArrayV (DynArrayV []); assignable := T;
-      popped := [([ValueSubscript (IntV (-1))], IntV 7)]|>
-    [ValueSubscript (IntV (-1))] =
+  evaluate_subscripts (ArrayTV (BaseTV BoolT) (Dynamic 1))
+    (ArrayV (DynArrayV [])) [ValueSubscript (IntV (-1))] =
       INR (RuntimeError "evaluate_subscripts array_index") /\
-  read_memory_path
-    <|type := ArrayTV (BaseTV BoolT) (Dynamic 1);
-      value := ArrayV (DynArrayV []); assignable := T;
-      popped := [([AttrSubscript "f"], IntV 7)]|>
-    [AttrSubscript "f"] = INR (TypeError "evaluate_subscripts")
+  evaluate_subscripts (ArrayTV (BaseTV BoolT) (Dynamic 1))
+    (ArrayV (DynArrayV [])) [AttrSubscript "f"] =
+      INR (TypeError "evaluate_subscripts")
 Proof
   EVAL_TAC
 QED

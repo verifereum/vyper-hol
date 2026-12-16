@@ -1335,13 +1335,13 @@ Proof
      `j < LENGTH (non_param_insts (HD fn.fn_blocks))` by decide_tac >>
      drule_all ready_block_suffix_index >> disch_then SUBST1_TAC >>
      conj_tac
-     >- (gvs[bb_well_formed_def] >>
-         `LENGTH (get_params (HD fn.fn_blocks).bb_instructions) + j <
-          LENGTH (HD fn.fn_blocks).bb_instructions` by decide_tac >>
-         CCONTR_TAC >> fs[] >>
-         qpat_x_assum `!i. _ /\ is_terminator _ ==> _`
-           (qspec_then `j + LENGTH (get_params (HD fn.fn_blocks).bb_instructions)` mp_tac) >>
-         asm_simp_tac std_ss [is_terminator_def] >> decide_tac) >>
+     >- (`wf_function fn` by metis_tac[codegen_ready_fn_def] >>
+         strip_tac >>
+         drule passSimulationPropsTheory.wf_non_terminator_prefix >>
+         disch_then (qspecl_then
+           [`HD fn.fn_blocks`, `LENGTH (get_params (HD fn.fn_blocks).bb_instructions) + j`] mp_tac) >>
+         impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >> decide_tac) >>
+         asm_simp_tac std_ss [is_terminator_def]) >>
      irule well_formed_no_collected_phi >> simp[] >> decide_tac) >>
   qpat_x_assum `prepare_params_plan _ _ _ = _` (mp_tac o AP_TERM ``SND : stack_op list # plan_state -> plan_state``) >>
   simp[] >> disch_then (SUBST_ALL_TAC o SYM) >>

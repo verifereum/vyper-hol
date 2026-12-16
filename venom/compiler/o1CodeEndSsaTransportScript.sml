@@ -1,5 +1,6 @@
 Theory o1CodeEndSsaTransport
 Ancestors
+  o1ContractMakeSsaReplay
   o1FrameLockstep o1ContractMakeSsa o1PassContract
   venomPassSchedule unitTransformDefs
   concretizePtrCoverageStaticMemReachability frameRawProjection

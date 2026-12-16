@@ -31,9 +31,13 @@ Proof
   `dload_offset_ok C fn inst s` by
     (first_x_assum (qspecl_then [`fn`,`inst`,`s`] mp_tac) >> simp[]) >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    (qpat_x_assum `o1_ptr_safe_upto _ _ _ _ _` mp_tac >>
-     simp[o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> strip_tac >>
-     first_x_assum (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`] mp_tac) >> simp[]) >>
+    (fs[o1_ptr_safe_upto_def] >>
+     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   drule ld_sync_active >> simp[] >> strip_tac >>
   drule_all ld_sync_fn_shape >> disch_then (strip_assume_tac o MATCH_MP o1_fn_shape_components) >>
   drule_all ld_dloadbytes_envelope_temporary >> strip_tac >>

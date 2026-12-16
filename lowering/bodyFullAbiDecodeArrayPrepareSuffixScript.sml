@@ -343,6 +343,9 @@ Theorem abi_decode_array_prepare_suffix_width_joint:
        (!i. w2n dw <= i /\ i < w2n dw+32 ==> i NOTIN tnp.t_mem) /\
        (!x. not_fresh_at count_st x ==> lookup_var x t = lookup_var x u /\
          FLOOKUP Gp x = FLOOKUP Gu x /\ op_taint tnp (Var x) = op_taint tnu (Var x)) /\
+       (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+          mem_bytes_at i 1 u.vs_memory /\
+          (i IN tnp.t_mem ==> i IN tnu.t_mem)) /\
        (!i. output_base <= i /\ i < output_base+output_cap /\ i IN tnp.t_mem ==>
          i IN tnu.t_mem)))
 Proof
@@ -481,6 +484,20 @@ Resume abi_decode_array_prepare_suffix_width_joint[certificate]:
     (qpat_assum `tnp.t_mem SUBSET tnw.t_mem` mp_tac >>
      qpat_assum `tnw.t_mem = tnv.t_mem` (rewrite_tac o single) >>
      qpat_assum `tnv.t_mem = tnu.t_mem` (rewrite_tac o single)) >>
+  `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 u.vs_memory /\
+       (i IN tnp.t_mem ==> i IN tnu.t_mem)` by
+    (gen_tac >> disch_tac >> conj_tac
+     >- (`i+1 <= w2n dw` by
+           (map_every (fn p => qpat_assum p mp_tac)
+              [`i < lo`,`lo <= output_base`,`output_base <= w2n dw`] >>
+            POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
+         qpat_assum `t = _` SUBST1_TAC >>
+         `w.vs_memory = u.vs_memory` by simp[] >>
+         simp[NoAsms] >>
+         qpat_assum `w.vs_memory = u.vs_memory` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+         MATCH_MP_TAC valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint >> simp[]) >>
+     qpat_assum `tnp.t_mem SUBSET tnu.t_mem`
+       (ACCEPT_TAC o Q.SPEC `i` o REWRITE_RULE [SUBSET_DEF])) >>
   qpat_x_assum `t = _` kall_tac >>
   qpat_x_assum `tnp.t_mem = _` kall_tac >>
   qpat_x_assum `Gp = _` kall_tac >>

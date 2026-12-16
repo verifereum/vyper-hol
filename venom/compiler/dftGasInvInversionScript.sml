@@ -1,7 +1,7 @@
 Theory dftGasInvInversion
 Ancestors
   dftGasInvContractBoundary dftGasInvFlexibleTrace dftGasInvResidualTrace
-  dftRunRel dftScheduleOrder dftBlockSim dftStructural dftCorrectness venomWf
+  dftRunRel dftScheduleOrder dftSsaPreserve dftBlockSim dftStructural dftCorrectness venomWf
   dftWf sorting
   dftGasInvSSAProbe dftGasInvCallPartner dftGasOracleDefs ctxLookupAgreeHelpers
   venomExecSemantics venomInstProofs1
@@ -55,6 +55,27 @@ Proof
     metis_tac[dft_inversion_compatible] >>
   drule_all inv_dft_fn_rel_block_no_alloca >> strip_tac >>
   irule dft_crossing_swap_pair >> gvs[dft_fn_rel_def] >> metis_tac[]
+QED
+
+Theorem inv_lookup_slice_swap:
+  dft_fn_rel sf tf /\ MEM bb sf.fn_blocks /\
+  lookup_block name sf.fn_blocks = SOME bb /\ lookup_block name tf.fn_blocks = SOME bt /\
+  bb.bb_instructions = ps ++ source ++ source_tail /\ EVERY (\i. ~is_pseudo i.inst_opcode) source /\
+  MAP (\i. i.inst_id) bt.bb_instructions = MAP (\i. i.inst_id) ps ++ MAP (\i. i.inst_id) target ++ target_tail /\
+  id_before source x y /\ id_before target y x ==>
+  dft_gas_swap_pair x y /\ inst_wf x /\ inst_wf y
+Proof
+  strip_tac >>
+  `MEM x source /\ MEM y source` by metis_tac[id_before_mem] >>
+  `MEM x bb.bb_instructions /\ MEM y bb.bb_instructions /\
+   ~is_pseudo x.inst_opcode /\ ~is_pseudo y.inst_opcode` by
+    (fs[EVERY_MEM, MEM_APPEND] >> metis_tac[]) >>
+  `id_before (MAP (\i. i.inst_id) bb.bb_instructions) x.inst_id y.inst_id /\
+   id_before (MAP (\i. i.inst_id) bt.bb_instructions) y.inst_id x.inst_id` by
+    (`id_before (MAP (\i. i.inst_id) source) x.inst_id y.inst_id /\
+      id_before (MAP (\i. i.inst_id) target) y.inst_id x.inst_id` by metis_tac[dftSsaPreserveTheory.id_before_map] >>
+     PURE_ASM_REWRITE_TAC [MAP_APPEND] >> metis_tac[dftSsaPreserveTheory.id_before_append]) >>
+  drule_all inv_lookup_inversion_swap >> simp[]
 QED
 
 Theorem inv_ev_step_initial_fmp:

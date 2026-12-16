@@ -34,7 +34,7 @@ local
     in (static_vars, static, layout_vars, pkg) end
   val entry_statement = concl range_full_body_entry
   val (entry_static_vars, _, entry_layout_vars, entry) = boundary entry_statement
-  val (full_helpers, full_result) = dest_imp (concl range_full_round)
+  val (full_helpers, full_result) = dest_imp (concl (PURE_REWRITE_RULE [boolTheory.IMP_CLAUSES, boolTheory.AND_CLAUSES] (Q.INST [`keep_ctor` |-> `F`] range_full_round)))
   val _ = require (List.exists (aconv entry_statement)
                     (strip_conj full_helpers)) "wrong full entry assumption"
   val (static_vars, static, layout_vars, full_pkg) = boundary full_result
@@ -201,31 +201,33 @@ QED
 Resume range_cons_prefix[body_contracts]:
   `stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
        cx (InLoop exit_lbl incr_lbl) RetQ bc
+       (bodyPtrDefs$stmts_accesses [(NONE,tops)] body)
        (stmts_env bc (InLoop exit_lbl incr_lbl) ret_ty body)
        (stmts_env (gas_shadow_env T bc) (InLoop exit_lbl incr_lbl) ret_ty
           (MAP gas_shadow_stmt body)) (eval_stmts cx body) ep` by
     (qpat_assum `body_stmts_full_ok cx body`
        (irule o MATCH_MP s1PrefixStmtFullApplyTheory.body_stmts_full_ok_apply) >>
-     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-     conj_tac >-
-       (qexistsl_tac [`bindings`, `extend_local env id typ F`, `body_env'`, `tops`] >>
-        simp[NoAsms, body_const_cells_agree_extend_local] >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     first_assum ACCEPT_TAC) >>
+     rpt conj_tac >> asm_rewrite_tac []
+     >~ [`supported_stmts tops _ body`]
+     >- (qexists_tac `bindings` >> first_assum ACCEPT_TAC) >>
+     qexistsl_tac [`extend_local env id typ F`, `body_env'`] >>
+     simp[NoAsms, body_const_cells_agree_extend_local] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `stmt_frag_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
      cx (InLoop exit_lbl incr_lbl) RetQ bc
      (stmts_env bc (InLoop exit_lbl incr_lbl) ret_ty body)
      (stmts_env (gas_shadow_env T bc) (InLoop exit_lbl incr_lbl) ret_ty
         (MAP gas_shadow_stmt body)) (eval_stmts cx body) ep` by
     (qpat_assum `body_stmts_prefix_ok cx body`
-       (irule o PURE_ONCE_REWRITE_RULE [body_stmts_prefix_ok_def]) >>
-     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-     conj_tac >-
-       (qexistsl_tac [`bindings`, `extend_local env id typ F`, `body_env'`, `tops`] >>
-        simp[NoAsms, body_const_cells_agree_extend_local] >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     first_assum ACCEPT_TAC) >>
-  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _`
+       (mp_tac o Q.SPECL [`DF`,`lo`,`d`,`PG`,`tops`,`bindings`,`ctx`,`shadow_ctx`,
+          `func`,`shadow_func`,`bc`,`extend_local env id typ F`,`body_env'`,
+          `ret_ty`,`InLoop exit_lbl incr_lbl`,`RetQ`,`ep`]
+        o PURE_ONCE_REWRITE_RULE [body_stmts_prefix_ok_def]) >>
+     impl_tac
+     >- (simp[NoAsms, body_const_cells_agree_extend_local] >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC) >>
+  qpat_x_assum `stmt_frag_full _ _ _ _ _ _ _ _ _ _`
     (qspecl_then [`st0`,`sb0`,`sb1`,`shadow_sb0`,`shadow_sb1`,`t`,`Gentry`,`tt`,`body_cenv`]
        mp_tac o PURE_ONCE_REWRITE_RULE [bodySimFullTheory.stmt_frag_full_def]) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>

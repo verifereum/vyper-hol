@@ -64,7 +64,8 @@ Theorem method_id_runtime_joint_outcome_from_suffix:
         ptr_val_ok cx (post_value_type cenv (Builtin ann MethodId [e])) r op G' tn' z /\
         ptr_vv_ok cx (post_value_type cenv (Builtin ann MethodId [e])) (Value r) (if fixed then StackValue ann op else LocatedValue ann (mk_ptr op LocMemory)) mid G' tn' z /\
         (~fixed ==> ptr_buf_ok cenv (Builtin ann MethodId [e]) op G' z) /\
-        ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn'))
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
+        ctor_immutable_kept lo [] cenv cx s tn z tn'))
   ==>
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ann e es
     st0 sa sm sb shadow_sa ss shadow_sb x op fixed s0 G0 tn0.
@@ -113,7 +114,9 @@ Theorem method_id_runtime_joint_outcome_from_suffix:
         vv_post H ctx func cenv cx (Builtin ann MethodId [e]) es sa sb s0 ee (Value v) (if fixed then StackValue ann op else LocatedValue ann (mk_ptr op LocMemory)) t /\
         vv_store_bound cx (expr_type (Builtin ann MethodId [e])) (lowered_value_type cenv (Builtin ann MethodId [e])) ee (Value v) (if fixed then StackValue ann op else LocatedValue ann (mk_ptr op LocMemory)) t /\
         ptr_vv_ok cx (post_value_type cenv (Builtin ann MethodId [e])) (Value v) (if fixed then StackValue ann op else LocatedValue ann (mk_ptr op LocMemory)) ee G tn t /\
-        (~fixed ==> ptr_buf_ok cenv (Builtin ann MethodId [e]) op G t))
+        (~fixed ==> ptr_buf_ok cenv (Builtin ann MethodId [e]) op G t) /\
+        ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Builtin ann MethodId [e]))
+          cenv cx s0 tn0 t tn)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
@@ -233,7 +236,17 @@ Resume method_id_runtime_joint_outcome_from_suffix[successful_suffix]:
   conj_tac >- (gen_tac >> gvs[]) >>
   qx_gen_tac `H` >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> gas_origin_ptr_path _ _ _ _ /\ _`
-    (qspec_then `H` mp_tac) >>
+    (qspec_then `H` mp_tac) >> simp[] >> strip_tac >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Builtin ann MethodId [e]))
+      cenv cx s0 tn0 z tn'` by
+    (qpat_assum `ctor_immutable_kept _ _ _ _ s0 tn0 t tn1` (fn before_suffix =>
+       qpat_assum `ctor_immutable_kept _ [] _ _ t tn1 z tn'` (fn suffix =>
+         mp_tac (MATCH_MP ctor_immutable_kept_append (CONJ before_suffix suffix)))) >>
+     simp[vyperSubscriptOverlapTheory.expr_accesses_def,
+          vyperSubscriptOverlapTheory.accesses_expr_def,
+          vyperSubscriptOverlapTheory.risky_builtin_def,
+          vyperSubscriptOverlapTheory.reached_functions_def,
+          vyperTypeCallGraphTheory.int_calls_expr_def]) >>
   Cases_on `fixed` >> gvs[expr_type_def, is_word_type_def]
 QED
 
@@ -280,7 +293,8 @@ Theorem method_id_runtime_sim_full_from_suffix:
         ptr_val_ok cx (post_value_type cenv (Builtin ann MethodId [e])) r op G' tn' z /\
         ptr_vv_ok cx (post_value_type cenv (Builtin ann MethodId [e])) (Value r) (if fixed then StackValue ann op else LocatedValue ann (mk_ptr op LocMemory)) mid G' tn' z /\
         (~fixed ==> ptr_buf_ok cenv (Builtin ann MethodId [e]) op G' z) /\
-        ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn')) ==>
+        ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
+        ctor_immutable_kept lo [] cenv cx s tn z tn')) ==>
   !DF lo d ctx shadow_ctx PG tops func shadow_func cenv env cx ty ann e es.
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\

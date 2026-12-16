@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from collections import Counter
 import importlib.util
+import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -13,6 +15,7 @@ import unittest.mock
 from unittest.mock import patch
 
 import native_export_parity as nep
+from hol_script import HolScript
 
 
 def deployment(source: str, **changes: object) -> dict:
@@ -120,6 +123,23 @@ class NativeFrontendTests(unittest.TestCase):
 
 
 class CheckerTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("holbuild") and not os.getenv("HOLBUILD_REMOTE_EXEC_CURL_CONFIG"),
+                         "requires standalone holbuild")
+    def test_real_cli_without_a_coordinator_selects_local_run(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            session = HolScript(nep.ROOT, Path(directory))
+            driver = session.inputs / "probe.sml"
+            driver.write_text("val _ = ();")
+            result = subprocess.run(
+                ["holbuild", "run-action", "--script", str(driver), "--streams",
+                 "--outputs-dir", str(session.outputs), "hol:bool"],
+                cwd=nep.ROOT, capture_output=True, text=True, timeout=30,
+            )
+            local = subprocess.CompletedProcess([], 0, "", "")
+            with patch.object(subprocess, "run", side_effect=[None, result, local]) as calls:
+                session.run("val _ = ();", support=[], loads=[], timeout=1)
+            self.assertEqual(calls.call_args.args[0][:2], ["holbuild", "run"], result.stderr)
+
     def test_check_kind(self) -> None:
         self.assertEqual(nep.check_kind('Fail "check_contract returned NONE"'), "reject")
         self.assertEqual(nep.check_kind('Fail "check_contract returned if x then SOME a else NONE"'),
@@ -133,7 +153,7 @@ class CheckerTests(unittest.TestCase):
                "CHECKER-REJECT /w/b.json: Fail \"check_contract returned NONE\"\n"
                "CHECKER-REJECT /w/c.json: frontend: JSONError\n")
         done = unittest.mock.Mock(stdout=out, stderr="", returncode=0)
-        with tempfile.TemporaryDirectory() as d, patch.object(nep.subprocess, "run", return_value=done):
+        with tempfile.TemporaryDirectory() as d, patch.object(nep, "check_programs", return_value=done):
             self.assertEqual(nep.check_contracts(Path(d), ["a", "b", "c"]),
                              {"a": "accept", "b": "reject", "c": "frontend"})
             with self.assertRaises(SystemExit):
