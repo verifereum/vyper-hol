@@ -51,6 +51,28 @@ Theorem ctor_actual_empty_complex_narrow_reach:
 Proof
   simp_tac bool_ss [abi_decode_empty_complex_phases] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Cases_on `opc = MLOAD /\ hi <> Lit 0w`
+  >- (gvs[] >>
+      `sb+0 <= hb` by simp[] >>
+      drule_all abi_decode_complex_end_guard_reentry >> strip_tac >>
+      drule abi_decoder_complex_end_guard_code >> strip_tac >>
+      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+        (emitted_insts st st') /\ EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode)
+        (emitted_insts st st')` by fs[EVERY_CONJ] >>
+      drule_all ctor_actual_sequence_world >> strip_tac >>
+      `abi_encoder_registered_effect {} [] initial actual` by
+        (irule ctor_actual_empty_effect >> gvs[abi_decoder_address_frame_def]) >>
+      `frag_exec ctx st st' (\s. s = initial)
+        (\t. fresh_vars_wrt limit_st t /\ abi_decoder_address_frame st.cs_next_var initial t /\
+          abi_encoder_registered_effect {} [] initial t) (K F)` by
+        (irule frag_exec_run_inst_seq >> simp[] >>
+         gvs[abi_decoder_address_frame_def, fresh_vars_wrt_def, eval_op_inst_idx,
+             abi_encoder_registered_effect_def]) >>
+      drule abi_decode_sim_from_fragment >> disch_then drule >> simp[] >> strip_tac >>
+      rename1 `abi_decode_sim ctx func initial reached` >>
+      qexists_tac `reached` >> gvs[abi_decoder_address_frame_def]) >>
+  qpat_x_assum `(if _ then _ else _) st = _` mp_tac >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
   mp_tac (Q.INST [`head_sz` |-> `0:num`] ctor_actual_complex_guard_narrow_fragment) >>
   (impl_tac >- simp[]) >> disch_then assume_tac >>
   drule abi_decode_sim_from_fragment >> disch_then drule >> simp[] >> strip_tac >>
