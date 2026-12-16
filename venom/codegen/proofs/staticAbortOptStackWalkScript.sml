@@ -133,3 +133,41 @@ Proof
   disch_then (qspecl_then [`p`, `[]`, `q`, `ch`] mp_tac) >>
   simp_tac (srw_ss()) [APPEND]
 QED
+
+(* The ordered walk is parametric in its contextual semantic relation. *)
+Theorem peephole_walk_relation:
+  !R.
+    (!p. R p p) /\
+    (!p q r. R p q /\ R q r ==> R p r) /\
+    (!pre rest. R
+      (pre ++ AsmOp "DUP1" :: AsmOp "SWAP2" :: AsmOp "SWAP1" :: rest)
+      (pre ++ AsmOp "SWAP1" :: AsmOp "DUP2" :: rest)) /\
+    (!pre rest. R
+      (pre ++ AsmOp "DUP1" :: AsmOp "SWAP1" :: AsmOp "POP" :: rest)
+      (pre ++ rest)) /\
+    (!pre rest. R
+      (pre ++ AsmOp "SWAP1" :: AsmOp "POP" :: AsmOp "POP" :: rest)
+      (pre ++ AsmOp "POP" :: AsmOp "POP" :: rest)) /\
+    (!pre rest name. isPREFIX "SWAP" name ==>
+      R (pre ++ AsmOp name :: AsmOp name :: rest) (pre ++ rest)) /\
+    (!pre rest y. asm_commutative_op y ==>
+      R (pre ++ AsmOp "SWAP1" :: y :: rest) (pre ++ y :: rest)) /\
+    (!pre rest. R (pre ++ AsmOp "DUP1" :: AsmOp "SWAP1" :: rest)
+      (pre ++ AsmOp "DUP1" :: rest)) ==>
+    !asm pre out ch. stack_peephole_opts asm = SOME(out,ch) ==>
+      R (pre ++ asm) (pre ++ out)
+Proof
+  gen_tac >> strip_tac >> rpt gen_tac >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `R ((pre:asmIR$asm_inst list) ++ asm)`]
+    stack_peephole_walk_preserves_contextual_under)) >>
+  impl_tac
+  >- (rpt conj_tac >> rpt strip_tac >>
+      qpat_x_assum `!p q r. R p q /\ R q r ==> _` irule >>
+      goal_assum (drule_at Any) >> simp[]
+      >~ [`R (_ ++ a::a::_) _`]
+      >- (Cases_on `a` >> gvs[asm_swap_op_def] >>
+          first_assum irule >> simp[]) >>
+      first_assum irule >> simp[]) >>
+  disch_then (qspecl_then [`asm`, `pre`, `out`, `ch`] mp_tac) >>
+  simp[]
+QED
