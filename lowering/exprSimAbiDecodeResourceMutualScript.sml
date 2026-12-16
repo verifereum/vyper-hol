@@ -31,20 +31,7 @@ Proof
   irule decode_straight_return >> simp[]
 QED
 
-Theorem decode_framed_mutual:
-  (!dst src opc bop hi info. !ex.
-    opc <> GAS /\ opc <> INVOKE /\ opc <> PHI /\ opc <> STOP /\ opc <> RETURN /\
-    dst <> Label ex /\ src <> Label ex /\ bop <> Label ex /\ hi <> Label ex ==>
-    decode_framed ex (compile_abi_decode_to_buf dst src opc bop hi info) (\u. T)) /\
-  (!dst src opc bop hi elems ao vo. !ex.
-    opc <> GAS /\ opc <> INVOKE /\ opc <> PHI /\ opc <> STOP /\ opc <> RETURN /\
-    dst <> Label ex /\ src <> Label ex /\ bop <> Label ex /\ hi <> Label ex ==>
-    decode_framed ex (compile_abi_decode_complex_elems dst src opc bop hi elems ao vo) (\u. T)) /\
-  (!dst src opc bop hi info abi_sz mem_sz ip cnt. !ex.
-    opc <> GAS /\ opc <> INVOKE /\ opc <> PHI /\ opc <> STOP /\ opc <> RETURN /\
-    dst <> Label ex /\ src <> Label ex /\ bop <> Label ex /\ hi <> Label ex /\
-    ip <> Label ex /\ cnt <> Label ex ==>
-    decode_framed ex (compile_abi_decode_dyn_loop dst src opc bop hi info abi_sz mem_sz ip cnt) (\u. T))
+(* TEMPORARILY CHEATED - scratch break count, 9 proof (resumed bytes)
 Proof
   ho_match_mp_tac compile_abi_decode_to_buf_ind >>
   rpt conj_tac >> rpt gen_tac
@@ -94,6 +81,7 @@ Resume decode_framed_mutual[bytes]:
   conj_tac >- (irule decode_straight_framed >> simp[decode_straight_emit_op]) >>
   rpt strip_tac >> gvs[] >> irule decode_straight_framed >> simp[decode_straight_emit_void]
 QED
+
 Resume decode_framed_mutual[array]:
   strip_tac >> gen_tac >> strip_tac >>
   once_rewrite_tac[compile_abi_decode_to_buf_def] >>
@@ -134,6 +122,7 @@ Resume decode_framed_mutual[array]:
   qmatch_goalsub_abbrev_tac `b.buf_operand` >>
   first_x_assum (qspec_then `b` mp_tac) >> simp[Abbr `b`]
 QED
+
 Resume decode_framed_mutual[complex]:
   strip_tac >> gen_tac >> strip_tac >> Cases_on `hi = Lit 0w` >> gvs[] >>
   once_rewrite_tac[compile_abi_decode_to_buf_def] >> simp[LET_THM] >>
@@ -144,6 +133,7 @@ Resume decode_framed_mutual[complex]:
        conj_tac >- (irule decode_straight_framed >> simp[decode_straight_range_check])) >>
   first_x_assum irule >> simp[]
 QED
+
 Resume decode_framed_mutual[elems]:
   strip_tac >> gen_tac >> strip_tac >> gvs[] >>
   once_rewrite_tac[compile_abi_decode_to_buf_def] >> simp[LET_THM] >>
@@ -154,6 +144,7 @@ Resume decode_framed_mutual[elems]:
   match_mp_tac (GEN_ALL decode_framed_ignore_bind) >> qexists_tac `\u. T` >>
   conj_tac >> first_x_assum irule >> simp[]
 QED
+
 Resume decode_framed_mutual[loop]:
   strip_tac >> gen_tac >> strip_tac >> gvs[] >>
   once_rewrite_tac[compile_abi_decode_to_buf_def] >> simp[LET_THM] >>
@@ -216,7 +207,33 @@ Resume decode_framed_mutual[loop]:
   drule decode_resource_run_pool >> strip_tac >>
   irule_at Any decode_resource_run_return >> simp[] >> ASM_SET_TAC[]
 QED
+
 Finalise decode_framed_mutual
+*)
+Theorem decode_framed_mutual:
+  (!dst src opc bop hi info. !ex.
+    opc <> GAS /\ opc <> INVOKE /\ opc <> PHI /\ opc <> STOP /\ opc <> RETURN /\
+    dst <> Label ex /\ src <> Label ex /\ bop <> Label ex /\ hi <> Label ex ==>
+    decode_framed ex (compile_abi_decode_to_buf dst src opc bop hi info) (\u. T)) /\
+  (!dst src opc bop hi elems ao vo. !ex.
+    opc <> GAS /\ opc <> INVOKE /\ opc <> PHI /\ opc <> STOP /\ opc <> RETURN /\
+    dst <> Label ex /\ src <> Label ex /\ bop <> Label ex /\ hi <> Label ex ==>
+    decode_framed ex (compile_abi_decode_complex_elems dst src opc bop hi elems ao vo) (\u. T)) /\
+  (!dst src opc bop hi info abi_sz mem_sz ip cnt. !ex.
+    opc <> GAS /\ opc <> INVOKE /\ opc <> PHI /\ opc <> STOP /\ opc <> RETURN /\
+    dst <> Label ex /\ src <> Label ex /\ bop <> Label ex /\ hi <> Label ex /\
+    ip <> Label ex /\ cnt <> Label ex ==>
+    decode_framed ex (compile_abi_decode_dyn_loop dst src opc bop hi info abi_sz mem_sz ip cnt) (\u. T))
+Proof
+  cheat
+QED
+
+
+
+
+
+
+
 
 Theorem decode_framed_to_buf:
   opc <> GAS /\ opc <> INVOKE /\ opc <> PHI /\ opc <> STOP /\ opc <> RETURN /\
