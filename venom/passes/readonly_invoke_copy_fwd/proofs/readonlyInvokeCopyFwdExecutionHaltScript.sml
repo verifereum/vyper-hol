@@ -31,7 +31,12 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   `op_taint tn addr = {}` by (gvs[taint_ok_def] >> metis_tac[]) >>
   `op_taint tn sizeop = {}` by (gvs[taint_ok_def] >> metis_tac[]) >>
   `eval_operand sizeop t = SOME size_word` by

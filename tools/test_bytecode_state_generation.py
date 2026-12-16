@@ -36,10 +36,12 @@ def python_tree(source: str) -> ast.Module:
     in_declaration = False
     for line in lines:
         if not line.startswith(" "):
-            in_declaration = line.startswith(("struct ", "error "))
+            in_declaration = line.startswith(("struct ", "error ", "event ", "flag ", "interface "))
         kept.append("" if in_declaration else line)
     normalized = "\n".join(kept)
     normalized = re.sub(r"(?m)^(\s*for\s+[a-z]\d+):\s*.*?(\s+in\s+)", r"\1\2", normalized)
+    normalized = re.sub(r"(?m)^([ \t]*)log ", r"\1", normalized)
+    normalized = re.sub(r"\b(?:extcall|staticcall) ", "", normalized)
     return ast.parse(normalized)
 
 
@@ -159,6 +161,23 @@ class FamilyRotationTests(unittest.TestCase):
         self.assertEqual([call["function"] for call in plan],
                          ["state_fund", "state_send", "state_create",
                           "state_sequence_seed", "state_sequence_update"])
+
+    def test_contract_witness_is_called_once_with_bounded_value(self) -> None:
+        abi = [
+            {"type": "function", "name": "f1", "inputs": [], "stateMutability": "payable"},
+            {"type": "function", "name": "state_contract_case", "stateMutability": "payable",
+             "inputs": [{"type": "uint8"}]},
+            {"type": "function", "name": "state_contract_write", "inputs": [],
+             "stateMutability": "payable"},
+        ]
+        plan = plan_calls(abi, "0:0", 15, ("0x01", "0x02"), generated=True)
+        self.assertEqual(len(plan), 15)
+        self.assertEqual([call["function"] for call in plan].count("state_contract_case"), 1)
+        self.assertEqual(plan[-1]["function"], "state_contract_case")
+        self.assertLessEqual(plan[-1]["value"], 32)
+        self.assertNotIn("state_contract_write", [call["function"] for call in plan])
+        self.assertTrue(all(0 <= call["value"] <= 32
+                            for call in plan if call["function"] == "f1"))
 
     def test_seeded_programs_include_control_flow_and_failure_entries(self) -> None:
         required = {

@@ -46,6 +46,8 @@ Theorem layout_guard_abort_step:
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE; SELFDESTRUCT] /\

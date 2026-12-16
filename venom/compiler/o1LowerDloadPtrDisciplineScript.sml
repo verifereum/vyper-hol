@@ -9,14 +9,16 @@ Theorem ptr_discipline_fn_ptr_ok:
   lo <= vs.vs_alloca_next /\
   ?P. EVERY (fn_ptr_ok P) ctx.ctx_functions /\
       !stk PG G tn fn inst s.
-        frame_reachable vs ctx stk PG G tn fn inst s ==>
-        access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
+        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+          vs ctx stk PG G tn fn inst s ==>
+        (~decode_stop G tn fn s ==>
+         access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
         allocas_from lo s /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp s)
 Proof
   rewrite_tac[ptr_discipline_def] >> strip_tac >> asm_rewrite_tac[] >>
   qexists_tac `P` >> asm_rewrite_tac[] >>
-  fs[EVERY_MEM]
+  fs[EVERY_MEM, ptr_state_ok_def] >> metis_tac[]
 QED
 
 Theorem ptr_discipline_upto_fn_ptr_ok:
@@ -24,14 +26,16 @@ Theorem ptr_discipline_upto_fn_ptr_ok:
   lo <= vs.vs_alloca_next /\
   ?P. EVERY (fn_ptr_ok P) ctx.ctx_functions /\
       !stk PG G tn fn inst s.
-        frame_reachable vs ctx stk PG G tn fn inst s /\ gas_cut n vs s ==>
-        access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
+        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+          vs ctx stk PG G tn fn inst s /\ gas_cut n vs s ==>
+        (~decode_stop G tn fn s ==>
+         access_ok lo G fn inst s /\ taint_ok fn tn inst s) /\
         allocas_from lo s /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp s)
 Proof
   rewrite_tac[ptr_discipline_upto_def] >> strip_tac >> asm_rewrite_tac[] >>
   qexists_tac `P` >> asm_rewrite_tac[] >>
-  fs[EVERY_MEM]
+  fs[EVERY_MEM, ptr_state_ok_def] >> metis_tac[]
 QED
 
 Theorem ptr_discipline_inst_opcode_exclusions:
@@ -52,4 +56,35 @@ Proof
   drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
   `MEM alloc (fn_insts fn)` by metis_tac[MEM_FILTER, MEM] >>
   fs[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]
+QED
+
+Theorem ptr_discipline_upto_nonwindow:
+  ptr_discipline_upto lo n C vs /\
+  frame_reachable vs C stk PG G tn fn inst s /\ gas_cut n vs s /\
+  ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
+  access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
+  (ctx_has_dalloca C ==> allocas_below_fmp s)
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+  fs[ptr_discipline_upto_def, ptr_state_ok_def] >>
+  metis_tac[]
+QED
+
+Theorem ld_frame_reachable_before_read:
+  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  mem_read_ops inst <> NONE ==>
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s
+Proof
+  strip_tac >>
+  drule decodeStopReachTheory.frame_reachable_until_decode >>
+  strip_tac >> simp[] >>
+  `get_instruction bb s.vs_inst_idx = SOME inst` by
+    metis_tac[decodeStopReachTheory.active_inst_selected_block] >>
+  drule_all decodeStopReachTheory.decode_pure_window >>
+  fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+     decodeAbortDefsTheory.operand_only_opcode_def] >>
+  strip_tac >> gvs[memLocDefsTheory.mem_read_ops_def]
 QED

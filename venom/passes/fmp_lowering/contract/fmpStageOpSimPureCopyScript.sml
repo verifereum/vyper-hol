@@ -10,6 +10,8 @@ val copies = ``[PARAM; ASSIGN; NOP; ASSERT; ASSERT_UNREACHABLE]``;
 Theorem fmp_copy_assert_operand[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
   MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
@@ -21,6 +23,7 @@ Proof
   `fn_static_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
     (irule fmp_static_use_retained >> fs[MEM]) >>
+  `taint_ok fn tn inst s` by metis_tac[] >>
   `op_prov G op = NONE /\ op_taint tn op = {}` by
     (Cases_on `op` >>
      gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_static_ok_def,
@@ -31,7 +34,7 @@ Proof
      `opaque_use_ok fn` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>
      gvs[] >> drule_all opaque_use_ok_retpc_use >>
      gvs[retpc_use_ok_def, MEM]) >>
-  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by gvs[MEM] >>
+  `inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP` by fs[MEM] >>
   drule_all fmp_stage_operand >>
   simp[fmp_value_rel_def, ld_value_agree_scalar] >>
   metis_tac[ld_value_agree_clean, ld_value_agree_scalar]
@@ -195,6 +198,8 @@ QED
 Theorem fmp_copy_idle_step[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   MEM inst.inst_opcode [NOP; ASSERT; ASSERT_UNREACHABLE] /\
   step_inst k C inst s = r /\ terminates r ==>
@@ -261,6 +266,8 @@ Theorem fmp_stage_sim_copy:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~in_revert_forward fn s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   MEM inst.inst_opcode ^copies /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   step_inst k C inst s = r /\ terminates r ==>

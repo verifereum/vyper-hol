@@ -6,7 +6,7 @@ Ancestors
   venomWf venomExecProps list relation simplifyCfgPhiSemantics
   simplifyCfgAvailability simplifyCfgPhiConsumer unitShapeDefs unitLabelMapIdentity
   simplifyCfgStruct
-  simplifyCfgDataflow
+  simplifyCfgDataflow decodeAbortDefs[qualified]
 
 Theorem scfg_restriction_mem:
   fn_entry_label fn = SOME e ==>
@@ -28,6 +28,15 @@ Proof
     (Cases_on `fn_entry_label fn` >>
      gvs[remove_unreachable_blocks_def, MEM_FILTER]) >>
   irule MEM_lookup_block >> gvs[fn_labels_def]
+QED
+
+Theorem scfg_restriction_decode_read:
+  ALL_DISTINCT (fn_labels fn) /\
+  lookup_block s.vs_current_bb (remove_unreachable_blocks fn).fn_blocks = SOME bb ==>
+  (decode_read_at (remove_unreachable_blocks fn) inst s <=> decode_read_at fn inst s)
+Proof
+  strip_tac >> drule_all scfg_restriction_lookup_back >>
+  simp[decodeAbortDefsTheory.decode_read_at_def]
 QED
 
 Theorem scfg_restriction_lookup_reachable:

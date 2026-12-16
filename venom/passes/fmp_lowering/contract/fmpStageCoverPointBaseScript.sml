@@ -52,6 +52,7 @@ Theorem fmp_cov_endpoint_next:
   t.vs_current_bb = u.vs_current_bb /\ u.vs_inst_idx = t.vs_inst_idx + n /\
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~s.vs_halted /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
                is_terminator inst.inst_opcode) /\
@@ -93,6 +94,7 @@ QED
 Theorem fmp_cov_endpoint_zero:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   active_inst fn inst s /\ ~s.vs_halted /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
                is_terminator inst.inst_opcode) /\

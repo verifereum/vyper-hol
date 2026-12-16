@@ -51,7 +51,11 @@ Proof
   `!v. off = Var v ==> v NOTIN fn_pv P fn` by
     metis_tac[ld_load_offset_not_pointer] >>
   `ld_op_prov AG off = NONE` by metis_tac[ld_annotated_scalar_prov] >>
-  drule_all ld_annotated_taint_ok >> strip_tac >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+     MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all ld_annotated_taint_ok_nonwindow >> strip_tac >>
   `op_taint tn off = {}` by
     (drule ld_taint_operand_clean >> simp[]) >>
   `!v. off = Var v ==> v <> av` by metis_tac[] >>

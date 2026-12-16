@@ -14,19 +14,20 @@ Ancestors
 Theorem scfg_request_cut_frame_rows:
   scfg_context_trace C C' /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   ptr_discipline_rq_upto lo k C vs /\ (ctx_has_dalloca C' ==> ctx_has_dalloca C) /\
-  frame_reachable vs C' stk PG G tn g j t /\ request_cut k t ==>
-  access_ok lo G g j t /\ taint_ok g tn j t /\ allocas_from lo t /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C' stk PG G tn g j t /\ request_cut k t ==>
+  (access_ok lo G g j t /\ taint_ok g tn j t \/ decode_stop G tn g t) /\
+  allocas_from lo t /\
   (ctx_has_dalloca C' ==> allocas_below_fmp t)
 Proof
-  strip_tac >> drule_all scfg_context_trace_live_frame_back >> strip_tac >>
-  `request_cut k s` by
-    fs[request_cut_def, scfg_data_agree_def, execution_frame_def,
-       venom_state_component_equality] >>
-  `access_ok lo G f i s /\ taint_ok f tn i s /\ allocas_from lo s /\
-   (ctx_has_dalloca C ==> allocas_below_fmp s)` by
-    metis_tac[ptr_discipline_rq_upto_def] >>
-  metis_tac[scfg_live_position_access_ok, scfg_live_position_trace_taint,
-            scfg_data_agree_allocas]
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `request_cut k`] scfg_context_trace_frame_rows_guarded)) >>
+  impl_tac
+  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      >- (rpt strip_tac >> fs[request_cut_def, scfg_data_agree_def, execution_frame_def,
+                             venom_state_component_equality]) >>
+      metis_tac[ptr_discipline_rq_upto_def]) >>
+  simp[]
 QED
 
 Theorem scfg_request_cut_taint:
@@ -115,7 +116,7 @@ Proof
   >- (fs[ptr_discipline_rq_upto_def] >> conj_tac
       >- (qexists_tac `P` >> fs[EVERY_MEM]) >>
       rpt gen_tac >> strip_tac >>
-      drule_all frame_reachable_ctx_agree_back >> strip_tac >>
+      drule_all frame_reachable_while_ctx_agree_back >> strip_tac >>
       first_x_assum drule_all >> strip_tac >> simp[] >>
       strip_tac >> first_x_assum irule >>
       fs[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
@@ -161,6 +162,47 @@ Proof
   qexists_tac `fcg_is_reachable (fcg_analyze unit.cu_context)` >> simp[]
 QED
 
+Triviality scfg_optional_restrict_decode_read:
+  scfg_optional_restrict_pos f i s g j t /\ wf_function f /\
+  active_inst g j t /\ decode_read_at f i s ==>
+  decode_read_at g j t
+Proof
+  simp[scfg_optional_restrict_pos_def, scfg_optional_restrict_pair_def] >>
+  rpt strip_tac >> gvs[] >>
+  `ALL_DISTINCT (fn_labels f)` by fs[venomWfTheory.wf_function_def] >>
+  `ALL_DISTINCT (fn_labels (remove_unreachable_blocks f))` by
+    metis_tac[simplifyCfgLabelPropsTheory.fn_labels_remove_unreachable_all_distinct] >>
+  drule_all_then strip_assume_tac
+    lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
+  metis_tac[simplifyCfgRestrictionTheory.scfg_restriction_decode_read]
+QED
+
+Triviality scfg_live_edge_decode_read:
+  scfg_live_position_edge (f,i,s) (g,j,t) /\ decode_read_at f i s ==>
+  decode_read_at g j t
+Proof
+  simp[scfg_live_position_edge_def, scfg_position_edge_def] >> strip_tac
+  >- (fs[scfg_merge_pos_def] >>
+      metis_tac[simplifyCfgReadWindowTheory.scfg_chain_segment_decode_read])
+  >- (fs[scfg_bypass_pos_def] >>
+      metis_tac[simplifyCfgReadWindowTheory.scfg_bypass_aligned_decode_read]) >>
+  metis_tac[scfg_optional_restrict_decode_read]
+QED
+
+Triviality scfg_live_position_decode_read:
+  scfg_live_position_trace f i s g j t /\ decode_read_at f i s ==>
+  decode_read_at g j t
+Proof
+  simp[scfg_live_position_trace_def] >>
+  qsuff_tac `!p q. RTC scfg_live_position_edge p q ==>
+    decode_read_at (FST p) (FST (SND p)) (SND (SND p)) ==>
+    decode_read_at (FST q) (FST (SND q)) (SND (SND q))`
+  >- (disch_then (qspecl_then [`(f,i,s)`, `(g,j,t)`] mp_tac) >> simp[]) >>
+  ho_match_mp_tac relationTheory.RTC_INDUCT >> rpt strip_tac >>
+  PairCases_on `p` >> PairCases_on `p'` >> fs[] >>
+  metis_tac[scfg_live_edge_decode_read]
+QED
+
 Theorem scfg_request_cut_raw_memory[local]:
   scfg_live_position_trace f i s g j t /\ scfg_data_agree s t /\
   raw_mem_ok C f i s /\ dload_offset_ok C f i s /\ inst_dload_in_section i s ==>
@@ -182,6 +224,8 @@ Proof
      metis_tac[scfg_data_agree_read_ranges, scfg_data_agree_write_ranges]) >>
   `in_revert_forward f s ==> in_revert_forward g t` by
     metis_tac[scfg_live_position_trace_revert] >>
+  `decode_read_at f j s ==> decode_read_at g j t` by
+    metis_tac[scfg_live_position_decode_read] >>
   `scfg_payload s t` by metis_tac[scfg_data_agree_payload] >>
   `dload_offset_ok C' g j t` by
     metis_tac[scfg_payload_dload_offset_ok] >>
@@ -216,7 +260,7 @@ Proof
         >- (qexists_tac `P` >> simp[EVERY_MAP, EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
             gen_tac >> strip_tac >> irule simplify_cfg_fn_shape_ptr_ok >>
             fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
-        metis_tac[scfg_request_cut_frame_rows])
+        metis_tac[scfg_request_cut_frame_rows, ptr_state_ok_def])
     >- metis_tac[scfg_request_cut_taint] >>
     rpt strip_tac >> gvs[] >> drule_all scfg_request_cut_replay >> strip_tac >>
     rename1 `raw_reachable vs C _ _ source` >>

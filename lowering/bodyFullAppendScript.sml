@@ -11723,7 +11723,8 @@ Resume body_append_nested_frag_full[immutable_append_source]:
     (qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
        (qspec_then `storage_trace_horizon es.storage_trace` mp_tac) >>
      `valid_horizon cx st0 (storage_trace_horizon es.storage_trace) es.storage_trace` by
-       fs[vyperStorageFootprintTheory.storage_trace_domain_def] >>
+       (qpat_assum `storage_trace_domain cx st0 es.storage_trace`
+          (ACCEPT_TAC o PURE_REWRITE_RULE [storage_trace_domain_def])) >>
      disch_then (drule_then (strip_assume_tac o cj 3)) >>
      qpat_assum `ghost_inv_at _ lo d cenv cx es G0 tn0 s0`
        (mp_tac o REWRITE_RULE [ghost_inv_at_def]) >> simp[NoAsms]) >>

@@ -15,6 +15,7 @@ Definition inl_reach_clone_snapshot_def:
     w.rw_activation.ia_fn = v.rw_activation.ia_fn /\
     w.rw_activation.ia_entry = v.rw_activation.ia_entry /\
     t.rc_params = z.rc_params /\ t.rc_state.vs_params = z.rc_state.vs_params /\
+    w2n z.rc_state.vs_fmp <= w2n t.rc_state.vs_fmp /\
     v.rw_sites = DRESTRICT w.rw_sites {id | FST id <> w.rw_owner} /\
     v.rw_dyn SUBMAP w.rw_dyn
 End
@@ -27,6 +28,7 @@ Theorem inl_reach_clone_snapshot_push:
   w.rw_activation.ia_fn = v.rw_activation.ia_fn /\
   w.rw_activation.ia_entry = v.rw_activation.ia_entry /\
   t.rc_params = z.rc_params /\ t.rc_state.vs_params = z.rc_state.vs_params /\
+  w2n z.rc_state.vs_fmp <= w2n t.rc_state.vs_fmp /\
   w.rw_owner = v.rw_next /\ w.rw_sites = v.rw_sites /\ w.rw_dyn = v.rw_dyn ==>
   inl_reach_clone_snapshot vs C C' lo D site s t w (p,z,v)
 Proof
@@ -48,12 +50,13 @@ Theorem inl_reach_clone_snapshot_advance:
   t'.rc_stack = t.rc_stack /\ w'.rw_activation.ia_fn = w.rw_activation.ia_fn /\
   w'.rw_activation.ia_entry = w.rw_activation.ia_entry /\
   t'.rc_params = t.rc_params /\ t'.rc_state.vs_params = t.rc_state.vs_params /\
+  w2n t.rc_state.vs_fmp <= w2n t'.rc_state.vs_fmp /\
   DRESTRICT w'.rw_sites {id | FST id <> w'.rw_owner} =
     DRESTRICT w.rw_sites {id | FST id <> w.rw_owner} /\
   v.rw_dyn SUBMAP w'.rw_dyn ==>
   inl_reach_clone_snapshot vs C C' lo D site s' t' w' (p,z,v)
 Proof
-  simp[inl_reach_clone_snapshot_def] >> metis_tac[]
+  simp[inl_reach_clone_snapshot_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]
 QED
 
 Definition inl_reach_clone_resumed_def:

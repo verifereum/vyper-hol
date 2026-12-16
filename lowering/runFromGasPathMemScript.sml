@@ -13,8 +13,12 @@ Theorem safe_exit_edge[local]:
   mem_safe_run fuel ctx fn s /\ step_inst fuel ctx inst s = r /\
   exit_result r ==> ?n. gas_path_mem_edge ctx fn s n r
 Proof
-  strip_tac >> drule_all mem_safe_run_head >> strip_tac >>
-  simp[gas_path_mem_edge_def] >> metis_tac[]
+  strip_tac >>
+  qexists_tac `gas_count_step fuel ctx inst s` >>
+  rewrite_tac[gas_path_mem_edge_def] >> conj_tac >- simp[] >>
+  qexistsl_tac [`fuel`, `bb`, `inst`, `r`] >>
+  simp[] >> irule (SIMP_RULE (srw_ss()) [] mem_safe_run_head) >> simp[] >>
+  qexists_tac `fn` >> simp[]
 QED
 
 Theorem safe_halt_edge[local]:
@@ -24,8 +28,12 @@ Theorem safe_halt_edge[local]:
   is_terminator inst.inst_opcode /\ t.vs_halted ==>
   ?n. gas_path_mem_edge ctx fn s n (Halt t)
 Proof
-  strip_tac >> drule_all mem_safe_run_head >> strip_tac >>
-  simp[gas_path_mem_edge_def] >> metis_tac[]
+  strip_tac >>
+  qexists_tac `gas_count_step fuel ctx inst s` >>
+  rewrite_tac[gas_path_mem_edge_def] >> conj_tac >- simp[] >>
+  qexistsl_tac [`fuel`, `bb`, `inst`, `OK t`] >>
+  simp[] >> irule (SIMP_RULE (srw_ss()) [] mem_safe_run_head) >> simp[] >>
+  qexists_tac `fn` >> simp[]
 QED
 
 Theorem safe_next_edge[local]:
@@ -56,7 +64,9 @@ Proof
   `s.vs_inst_idx < LENGTH bb.bb_instructions` by
     (gvs[get_instruction_def, AllCaseEqs()]) >>
   qexists_tac `gas_count_step fuel ctx inst s` >>
-  simp[] >> simp[gas_path_mem_edge_def] >> metis_tac[]
+  simp[gas_path_mem_edge_def] >> conj_tac
+  >- (qexists_tac `fuel` >> fs[]) >>
+  fs[]
 QED
 Theorem safe_jump_edge[local]:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -86,10 +96,13 @@ Proof
       drule_all mem_safe_blocks_run >> strip_tac >>
       `~entered.vs_halted` by
         metis_tac[venomExecProofsTheory.eval_phis_preserves_halted] >>
+      `gas_path_mem_edge ctx fn s (gas_count_step (SUC fuel') ctx inst s)
+        (OK (entered with vs_inst_idx := phi_prefix_length target.bb_instructions))` by
+        (simp[gas_path_mem_edge_def] >> qexists_tac `SUC fuel'` >> fs[]) >>
       qexistsl_tac [`fuel'`,
         `entered with vs_inst_idx := phi_prefix_length target.bb_instructions`,
         `gas_count_step (SUC fuel') ctx inst s`] >>
-      simp[] >> simp[gas_path_mem_edge_def] >> metis_tac[]) >>
+      fs[]) >>
   gvs[Once run_blocks_def] >> metis_tac[exit_result_not_error]
 QED
 

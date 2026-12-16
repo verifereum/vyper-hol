@@ -188,14 +188,18 @@ Proof
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
       qpat_x_assum `ptr_safe_block _ _ _ _ _ _ _ _ _ _` mp_tac >>
       ONCE_REWRITE_TAC [ptr_safe_block_def] >>
+      Cases_on `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+                decode_stop G tn fn s` >> simp[] >>
       Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
       rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
-      Cases_on `step_inst fuel ctx inst s` >> simp[] >>
-      rename1 `step_inst fuel ctx inst s = OK s'` >>
-      `allocas_from lo s' /\ lo <= s'.vs_alloca_next` by
-        metis_tac[step_inst_allocas_from] >>
-      Cases_on `is_terminator inst.inst_opcode` >> simp[] >>
-      rpt strip_tac >> gvs[allocas_from_def] >> metis_tac[])
+      Cases_on `step_inst fuel ctx inst s` >> simp[]
+      >~ [`step_inst fuel ctx inst s = OK _`]
+      >- (rename1 `step_inst fuel ctx inst s = OK u` >>
+          `allocas_from lo u /\ lo <= u.vs_alloca_next` by
+            metis_tac[step_inst_allocas_from] >>
+          Cases_on `is_terminator inst.inst_opcode` >> simp[] >>
+          rpt strip_tac >> gvs[allocas_from_def] >> metis_tac[]) >>
+      metis_tac[])
   >> rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `ptr_safe_blocks _ _ _ _ _ _ _ _ _` mp_tac >>
   ONCE_REWRITE_TAC [ptr_safe_blocks_def] >>

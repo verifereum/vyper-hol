@@ -48,6 +48,9 @@ Theorem dload_actual_alloca_next:
     step_inst fuel C i s = OK s1 /\
     frame_reachable vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
+      f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     dload_control_match q f g
       (s1 with vs_inst_idx := SUC s.vs_inst_idx)
       (t1 with vs_inst_idx := SUC t.vs_inst_idx) i' emitted' 0 /\
@@ -75,7 +78,14 @@ Proof
     (gvs[exec_alloca_def, update_var_def, AllCaseEqs()]) >>
   `~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE` by
     simp[is_terminator_def] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     vs C cs PG G tn f i s /\ ~decode_stop G tn f s` by
+    (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
   drule_all dload_singleton_reachable_next_fields >> strip_tac >>
+  qpat_x_assum `_ /\ _ ==> frame_reachable_while _ _ _ _ _ _ _ _ _ _` mp_tac >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   `active_inst f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
     (qpat_x_assum `dload_control_match _ _ _ _ _ i' _ _` mp_tac >>
      simp[dload_control_match_def] >> metis_tac[]) >>
@@ -156,6 +166,9 @@ Theorem dload_actual_alloca_boundary_next:
   ?s1 r1 i' emitted'.
     step_inst fuel C i s = OK s1 /\
     frame_reachable vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
+      f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
       f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
     dload_control_match q f g
       (s1 with vs_inst_idx := SUC s.vs_inst_idx)

@@ -1,6 +1,8 @@
 (* Exhaustive raw target-prefix coverage. *)
 Theory lowerDloadRawCoverage
 Ancestors
+  decodeAbortDefs[qualified]
+  decodeStopReach[qualified]
   lowerDloadStageAmbient lowerDloadOwnedTransitions lowerDloadOwnedCalls
   lowerDloadOwnedTransitionBoundary lowerDloadLiveAllocation list contextCodegenRel
   lowerDloadOwnedForwarding lowerDloadCurrentSafety contextRawReachable
@@ -10,6 +12,65 @@ Ancestors
 Libs
   lowerDloadOwnedTransitionPackageLib lowerDloadReturnPackageLib
   lowerDloadForwardingPackageLib
+
+Triviality ld_decode_abort_next:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  decode_abort_prefix_at bb s /\ step_inst fuel C inst s = OK u ==>
+  u.vs_current_bb = s.vs_current_bb /\ u.vs_alloca_next = s.vs_alloca_next /\
+  u.vs_initial_fmp = s.vs_initial_fmp /\ u.vs_fmp = s.vs_fmp /\
+  pure_decode_run (DROP (SUC s.vs_inst_idx) bb.bb_instructions)
+    (u with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >> drule_all decodeStopReachTheory.decode_abort_prefix_step_ok >>
+  strip_tac >>
+  rpt (conj_tac >- (qpat_assum `u = _ with vs_vars := _`
+    (pure_once_rewrite_tac o single) >> simp[])) >>
+  first_assum ACCEPT_TAC
+QED
+
+Theorem ld_decode_tail_next:
+  ^ld_decode_tail C' fn' ti t /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) fn'.fn_blocks) /\
+  step_inst fuel C' ti t = OK u /\
+  active_inst fn' next (u with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  ^ld_decode_tail C' fn' next (u with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  simp[] >> strip_tac >>
+  `decode_abort_prefix_at bb t` by
+    metis_tac[decodeAbortDefsTheory.pure_decode_run_abort_prefix_at] >>
+  drule_all ld_decode_abort_next >> strip_tac >>
+  drule_all ld_active_lookup >> simp[get_instruction_def] >> metis_tac[]
+QED
+
+Theorem ld_sync_cut_next:
+  o1_ctx_shape C /\ raw_mem_ok C fn inst s /\
+  mem_inv dload_headroom_ok C vs /\
+  ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
+  ld_global lo A (f::fs) /\ ir_supply_covers_fn f.lf_supply fn /\
+  decode_stop G tn fn s /\ fn' = ld_image f /\
+  step_inst fuel C' inst t = OK u /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) fn'.fn_blocks) /\
+  active_inst fn' next (u with vs_inst_idx := SUC t.vs_inst_idx) /\
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) ==>
+  ^ld_decode_tail C' fn' next (u with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  strip_tac >> drule_all ld_sync_decode_abort_prefix >> strip_tac >>
+  drule_all ld_decode_abort_next >> strip_tac >>
+  drule_all ld_active_lookup >> strip_tac >>
+  drule ld_sync_frontier >> strip_tac >>
+  `dload_headroom_ok C fn inst s` by metis_tac[ld_sync_source_mem_inv] >>
+  `t.vs_alloca_next < 2 ** 254` by
+    (fs[lowerDloadDefsTheory.dload_headroom_ok_def] >> decide_tac) >>
+  `ctx_has_dalloca C' ==> t.vs_alloca_next <= w2n t.vs_initial_fmp` by
+    (strip_tac >> `ctx_has_dalloca C` by metis_tac[] >>
+     drule_all ld_sync_dalloca_room >> decide_tac) >>
+  `w2n t.vs_initial_fmp <= w2n t.vs_fmp` by
+    (drule ld_sync_memory >> strip_tac >>
+     fs[ld_nonghost_def, raw_mem_ok_def] >> metis_tac[]) >>
+  gvs[get_instruction_def]
+QED
+
 Theorem ld_raw_fixed_ambient_static:
   (!fn. MEM fn C.ctx_functions ==>
     ^ld_covered_ambient_static lo C C' vs Sigma names fn
@@ -37,6 +98,8 @@ Theorem ld_raw_owned_elim_static:
   ^ld_owned lo P C C' vs Sigma names fn' ti t ==>
   ?stk PG G tn fn inst s t0 A f fs N X p h.
     ld_sync lo P C vs stk PG G tn fn inst s t0 A (f::fs) N /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
     ^ld_probe_stable lo P Sigma names fs f A A (f::fs) /\
     ^ld_covered_ambient_static lo C C' vs Sigma names fn fn' /\
     fn' = ld_image f /\
@@ -56,6 +119,24 @@ Proof
   simp[] >> metis_tac[ld_image_def]
 QED
 
+Triviality ld_raw_owned_labels_static:
+  callee_first names C.ctx_functions /\
+  (!fn. MEM fn C.ctx_functions ==>
+    ^ld_covered_ambient_static lo C C' vs Sigma names fn
+      (FST (lower_dload_function_supply (Sigma fn.fn_name) fn))) /\
+  ^ld_owned lo P C C' vs Sigma names fn' ti t ==>
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) fn'.fn_blocks)
+Proof
+  strip_tac >> drule_all ld_raw_owned_elim_static >> strip_tac >>
+  `o1_ctx_shape C` by fs[] >>
+  drule_all ld_sync_fn_shape >>
+  disch_then (strip_assume_tac o MATCH_MP o1_fn_shape_components) >>
+  `f.lf_fn = fn` by (drule ld_sync_active >> simp[]) >>
+  simp[ld_image_def] >>
+  Cases_on `lower_dload_function_supply f.lf_supply fn` >>
+  drule lower_dload_function_supply_labels >> simp[fn_labels_def]
+QED
+
 Theorem ld_raw_next_closed_static:
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   (!fn. MEM fn C.ctx_functions ==>
@@ -71,11 +152,12 @@ Theorem ld_raw_next_closed_static:
   (^ld_owned lo P C C' vs Sigma names fn' next
       (u with vs_inst_idx := SUC t.vs_inst_idx) \/
    (^ld_forward C' fn' next (u with vs_inst_idx := SUC t.vs_inst_idx) /\
-    ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)))
+    ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)) \/
+   ^ld_decode_tail C' fn' next (u with vs_inst_idx := SUC t.vs_inst_idx))
 Proof
   strip_tac
   >- suspend "owned"
-  >> disj2_tac >> conj_tac
+  >> disj2_tac >> disj1_tac >> conj_tac
   >- (drule_all ld_forward_next >> simp[])
   >> first_assum ACCEPT_TAC
 QED
@@ -98,11 +180,38 @@ Resume ld_raw_next_closed_static[owned]:
      qpat_x_assum `fn' = FST _` (fn th => rewrite_tac[th]) >>
      Cases_on `lower_dload_function_supply f.lf_supply source` >>
      drule lower_dload_function_supply_labels >> simp[fn_labels_def]) >>
-  Cases_on `in_revert_forward source s`
+  Cases_on `decode_stop G tn source s`
+  >- suspend "decode_cut"
+  >> Cases_on `in_revert_forward source s`
   >- suspend "forward_entry"
   >> Cases_on `inst.inst_opcode = INVOKE`
   >- suspend "invoke"
   >> suspend "ordinary"
+QED
+Resume ld_raw_next_closed_static[decode_cut]:
+  qpat_x_assum `^ld_owned lo P C C' vs Sigma names fn' ti t` kall_tac >>
+  `active_inst source inst s` by metis_tac[ld_sync_source] >>
+  `inst.inst_opcode <> DLOAD /\ inst.inst_opcode <> DLOADBYTES` by
+    (mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`, `fn` |-> `source`]
+        decodeStopReachTheory.decode_frame_window) >>
+     impl_tac >- simp[] >>
+     disch_then (mp_tac o CONJUNCT1) >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >> strip_tac >> gvs[]) >>
+  `X = [inst]` by (irule ld_envelope_ordinary >> metis_tac[]) >>
+  `h = 0` by (drule ld_prefix_bound >> simp[]) >>
+  gvs[ld_prefix_zero] >>
+  `f.lf_fn = source` by (drule ld_sync_active >> simp[]) >>
+  `MEM source C.ctx_functions` by
+    (drule ld_sync_head >> metis_tac[]) >>
+  `ir_supply_covers_fn f.lf_supply source` by metis_tac[] >>
+  qpat_assum `ld_image f = FST _` (assume_tac o SYM) >>
+  `raw_mem_ok C source inst s` by metis_tac[ld_sync_source_mem_inv] >>
+  drule_all ld_sync_cut_next >>
+  disch_then (assume_tac o SRULE [] o BETA_RULE) >>
+  qunabbrev_tac `Goal` >> disj2_tac >> disj2_tac >>
+  first_assum ACCEPT_TAC
 QED
 Resume ld_raw_next_closed_static[forward_entry]:
   `^ld_forward C' fn' ti t` by
@@ -122,7 +231,7 @@ Resume ld_raw_next_closed_static[forward_entry]:
         disch_then (qspec_then `Sigma` mp_tac) >>
         (impl_tac >- fs[]) >> simp[]) >>
      drule_all (SRULE [] (Q.INST [`frames` |-> `f::fs`] ld_selected_forwarding)) >> simp[]) >>
-  simp[Abbr `Goal`] >> disj2_tac >> simp[] >>
+  simp[Abbr `Goal`] >> disj2_tac >> disj1_tac >> simp[] >>
   drule_all ld_forward_next >> simp[]
 QED
 Resume ld_raw_next_closed_static[invoke]:
@@ -200,6 +309,30 @@ QED
 Finalise ld_raw_next_closed_static
 
 
+Triviality ld_raw_next_live_static:
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  (!fn. MEM fn C.ctx_functions ==>
+    ^ld_covered_ambient_static lo C C' vs Sigma names fn
+      (FST (lower_dload_function_supply (Sigma fn.fn_name) fn))) /\
+  mem_inv raw_mem_ok C vs /\
+  (^ld_owned lo P C C' vs Sigma names fn' ti t \/
+   (^ld_forward C' fn' ti t /\
+    ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks))) /\
+  ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks) /\
+  ~is_terminator ti.inst_opcode /\ step_inst fuel C' ti t = OK u /\
+  active_inst fn' next (u with vs_inst_idx := SUC t.vs_inst_idx) /\
+  (ctx_has_dalloca C' ==> ctx_has_dalloca C) ==>
+  (^ld_owned lo P C C' vs Sigma names fn' next
+      (u with vs_inst_idx := SUC t.vs_inst_idx) \/
+   (^ld_forward C' fn' next (u with vs_inst_idx := SUC t.vs_inst_idx) /\
+    ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)) \/
+   (^ld_decode_tail C' fn' next (u with vs_inst_idx := SUC t.vs_inst_idx) /\
+    ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all ld_raw_next_closed_static >> simp[]
+QED
+
 Theorem ld_raw_coverage_fixed_static:
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   (!fn. MEM fn C.ctx_functions ==>
@@ -209,13 +342,16 @@ Theorem ld_raw_coverage_fixed_static:
   (ctx_has_dalloca C' ==> ctx_has_dalloca C) ==>
   !fn' ti t. raw_reachable vs C' fn' ti t ==>
     (^ld_owned lo P C C' vs Sigma names fn' ti t \/
-     ^ld_forward C' fn' ti t)
+     ^ld_forward C' fn' ti t \/
+     ^ld_decode_tail C' fn' ti t)
 Proof
   strip_tac >>
   `!v ctx fn' ti t. raw_reachable v ctx fn' ti t ==>
      v = vs /\ ctx = C' ==>
      (^ld_owned lo P C C' vs Sigma names fn' ti t \/
       (^ld_forward C' fn' ti t /\
+       ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)) \/
+      (^ld_decode_tail C' fn' ti t /\
        ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)))` suffices_by
     (disch_then (qspecl_then [`vs`,`C'`] assume_tac) >>
      rpt gen_tac >> disch_tac >> first_x_assum drule >>
@@ -236,26 +372,40 @@ QED
 
 Resume ld_raw_coverage_fixed_static[next]:
   rpt gen_tac >> strip_tac >>
-  disch_then (CONJUNCTS_THEN SUBST_ALL_TAC) >> BETA_TAC >>
-  irule (BETA_RULE ld_raw_next_closed_static) >>
-  goal_assum (drule_at Any) >> simp[] >>
-  conj_tac
-  >- (qpat_x_assum `!fn. MEM fn C.ctx_functions ==> _` mp_tac >> simp[]) >>
-  qpat_assum `step_inst fuel C' ti t = OK s'` (irule_at Any) >>
-  simp[] >>
+  disch_then (CONJUNCTS_THEN SUBST_ALL_TAC) >>
   qpat_x_assum `vs = vs /\ C' = C' ==> _`
-    (mp_tac o REWRITE_RULE []) >> simp[]
+    (mp_tac o REWRITE_RULE []) >>
+  disch_then (DISJ_CASES_THEN2 assume_tac mp_tac)
+  >- (`ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)` by
+        (drule_all ld_raw_fixed_ambient_static >> strip_tac >>
+         `callee_first names C.ctx_functions` by fs[] >>
+         drule_all ld_raw_owned_labels_static >> simp[]) >>
+      irule ld_raw_next_live_static >>
+      asm_rewrite_tac[] >> qexistsl_tac [`fuel`,`ti`] >> asm_rewrite_tac[]) >>
+  disch_then (DISJ_CASES_THEN2 strip_assume_tac strip_assume_tac)
+  >- (irule ld_raw_next_live_static >>
+      asm_rewrite_tac[] >> qexistsl_tac [`fuel`,`ti`] >> asm_rewrite_tac[]) >>
+  drule_all ld_decode_tail_next >> simp[]
 QED
 
 Resume ld_raw_coverage_fixed_static[block]:
   rpt gen_tac >> strip_tac >>
   disch_then (CONJUNCTS_THEN SUBST_ALL_TAC) >>
   qpat_x_assum `vs = vs /\ C' = C' ==> _`
-    (strip_assume_tac o REWRITE_RULE [])
+    (mp_tac o REWRITE_RULE []) >>
+  disch_then (DISJ_CASES_THEN2 assume_tac mp_tac)
   >- suspend "block_owned"
-  >> RULE_ASSUM_TAC BETA_RULE >>
-  drule_all (BETA_RULE ld_forward_no_terminator_ok) >>
-  disch_then (qspecl_then [`s'`,`fuel`] mp_tac) >> simp[]
+  >> disch_then (DISJ_CASES_THEN strip_assume_tac)
+  >- (drule_all ld_forward_no_terminator_ok >>
+      disch_then (qspecl_then [`s'`,`fuel`] mp_tac) >> simp[]) >>
+  qpat_x_assum `^ld_decode_tail C' fn' ti t` (strip_assume_tac o BETA_RULE) >>
+  `F` suffices_by rewrite_tac[] >>
+  drule_all_then (mp_tac o CONJUNCT1) decodeStopReachTheory.decode_suffix_pure_head >>
+  qpat_x_assum `is_terminator ti.inst_opcode` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  Cases_on `ti.inst_opcode` >>
+  simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def, is_terminator_def]
 QED
 Resume ld_raw_coverage_fixed_static[block_owned]:
   drule_all ld_raw_fixed_ambient_static >> strip_tac >>
@@ -293,10 +443,15 @@ Resume ld_raw_coverage_fixed_static[callee]:
   rpt gen_tac >> strip_tac >>
   disch_then (CONJUNCTS_THEN SUBST_ALL_TAC) >>
   qpat_x_assum `vs = vs /\ C' = C' ==> _`
-    (strip_assume_tac o REWRITE_RULE [])
+    (mp_tac o REWRITE_RULE []) >>
+  disch_then (DISJ_CASES_THEN2 assume_tac mp_tac)
   >- suspend "callee_owned"
-  >> RULE_ASSUM_TAC BETA_RULE >>
-  drule (BETA_RULE ld_forward_no_invoke) >> simp[]
+  >> disch_then (DISJ_CASES_THEN strip_assume_tac)
+  >- (drule ld_forward_no_invoke >> simp[]) >>
+  qpat_x_assum `^ld_decode_tail C' fn' ti t` (strip_assume_tac o BETA_RULE) >>
+  drule_all_then (mp_tac o CONJUNCT1) decodeStopReachTheory.decode_suffix_pure_head >>
+  simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def]
 QED
 Resume ld_raw_coverage_fixed_static[callee_owned]:
   drule_all ld_raw_fixed_ambient_static >> strip_tac >>
@@ -375,45 +530,4 @@ Proof
      drule_all frame_reachable_live_functions >> simp[pred_setTheory.SUBSET_DEF]) >>
   `f.lf_fn = fn` by (drule ld_sync_active >> simp[]) >>
   gvs[ld_image_def] >> metis_tac[]
-QED
-
-Theorem ld_raw_next_closed:
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  (!fn. MEM fn C.ctx_functions ==>
-    ^ld_covered_ambient lo C C' vs Sigma names fn
-      (FST (lower_dload_function_supply (Sigma fn.fn_name) fn))) /\
-  mem_inv raw_mem_ok C vs /\
-  (^ld_owned lo P C C' vs Sigma names fn' ti t \/
-   (^ld_forward C' fn' ti t /\
-    ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks))) /\
-  ~is_terminator ti.inst_opcode /\ step_inst fuel C' ti t = OK u /\
-  active_inst fn' next (u with vs_inst_idx := SUC t.vs_inst_idx) /\
-  (ctx_has_dalloca C' ==> ctx_has_dalloca C) ==>
-  (^ld_owned lo P C C' vs Sigma names fn' next
-      (u with vs_inst_idx := SUC t.vs_inst_idx) \/
-   (^ld_forward C' fn' next (u with vs_inst_idx := SUC t.vs_inst_idx) /\
-    ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)))
-Proof
-  CONV_TAC (DEPTH_CONV BETA_CONV) >>
-  disch_then (strip_assume_tac o PURE_REWRITE_RULE [CONJ_ASSOC]) >>
-  mp_tac (BETA_RULE ld_raw_next_closed_static) >>
-  (impl_tac >- (simp[] >> rpt strip_tac >>
-    metis_tac[o1_run_state_ok_def])) >> simp[]
-QED
-
-Theorem ld_raw_coverage_fixed:
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  (!fn. MEM fn C.ctx_functions ==>
-    ^ld_covered_ambient lo C C' vs Sigma names fn
-      (FST (lower_dload_function_supply (Sigma fn.fn_name) fn))) /\
-  mem_inv raw_mem_ok C vs /\ C'.ctx_entry = C.ctx_entry /\
-  (ctx_has_dalloca C' ==> ctx_has_dalloca C) ==>
-  !fn' ti t. raw_reachable vs C' fn' ti t ==>
-    (^ld_owned lo P C C' vs Sigma names fn' ti t \/
-     ^ld_forward C' fn' ti t)
-Proof
-  strip_tac >> mp_tac (BETA_RULE ld_raw_coverage_fixed_static) >>
-  (impl_tac >- (gvs[o1_run_state_ok_def] >> rpt strip_tac >>
-    first_x_assum drule >> simp[o1_run_state_ok_def])) >>
-  CONV_TAC (DEPTH_CONV BETA_CONV) >> disch_then ACCEPT_TAC
 QED

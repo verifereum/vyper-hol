@@ -1,5 +1,6 @@
 Theory functionInlinerSiteFitOrdinaryNext
 Ancestors
+  taintAgree
   functionInlinerSiteFitOrdinarySupport functionInlinerSiteFitAllocNext
   functionInlinerSiteFitHistory functionInlinerSiteFitBoundary
   functionInlinerSiteReplayAdvanceCode
@@ -35,6 +36,8 @@ Triviality inl_fit_ordinary_mapped_effect:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\ o1_run_state_ok vs /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) /\
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   inst_wf i /\ inst_shape_ok i /\ opaque_use_ok fn /\ active_inst fn i s /\
   ~is_terminator i.inst_opcode /\ pre_fmp_opcode i.inst_opcode /\
   ~MEM i.inst_opcode [INVOKE;PHI;ALLOCA;DALLOCA;MEMTOP;OFFSET] /\
@@ -97,6 +100,8 @@ Triviality inl_fit_ordinary_effect:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\ o1_run_state_ok vs /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) /\
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   wf_function fn /\ inst_wf i /\ inst_shape_ok i /\ opaque_use_ok fn /\ active_inst fn i s /\
   ~is_terminator i.inst_opcode /\ pre_fmp_opcode i.inst_opcode /\
   ~MEM i.inst_opcode [INVOKE;PHI;ALLOCA;DALLOCA;MEMTOP;OFFSET] /\
@@ -223,12 +228,15 @@ Triviality inl_fit_ordinary_next_at:
     n owner U B HP H f fs a suspended sites dyn /\
   i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) /\
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
     (SOME (OriginOrdinary fuel post)) q' ==>
   ?f' a'. inl_fit_at vs C C' lo D site q'
             n owner U B HP (occurrence_step owner HP H i post) f' fs a' suspended sites dyn /\
           a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
-          a'.ia_state.vs_params = a.ia_state.vs_params
+          a'.ia_state.vs_params = a.ia_state.vs_params /\
+          a'.ia_state.vs_fmp = a.ia_state.vs_fmp
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   qhdtm_assum `inl_fit_at` (strip_assume_tac o PURE_REWRITE_RULE [inl_fit_at_def]) >>
@@ -282,6 +290,8 @@ Proof
   drule_all inl_fit_ordinary_finish_at >> strip_tac >>
   qpat_x_assum `na = a with <|ia_inst := na.ia_inst; ia_state := _|>` kall_tac >>
   `tp.vs_params = a.ia_state.vs_params` by metis_tac[step_preserves_params] >>
+  `tp.vs_fmp = a.ia_state.vs_fmp` by
+    metis_tac[taintAgreeTheory.step_inst_base_OK_fmp_frame, MEM] >>
   qexistsl_tac [`f'`,`na`] >>
   qpat_x_assum `q' = _` SUBST1_TAC >> pure_rewrite_tac[inl_fit_at_def] >>
   conj_tac >- (first_assum MATCH_ACCEPT_TAC) >>
@@ -294,6 +304,8 @@ Theorem inl_fit_live_history_ordinary_next:
   inl_fit_live_history vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) /\
   i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) /\
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
     (SOME (OriginOrdinary fuel post)) q' ==>
   inl_fit_live_history vs C C' lo D site q'
@@ -303,5 +315,8 @@ Proof
   qpat_x_assum `?n owner U B HP H f fs a suspended sites dyn. _` strip_assume_tac >>
   rename1 `inl_fit_history vs C C' lo D site a fs suspended stk U sites dyn` >>
   drule_all inl_fit_ordinary_next_at >> strip_tac >>
-  metis_tac[inl_fit_live_history_advance, SUBMAP_REFL]
+  `w2n a.ia_state.vs_fmp <= w2n a'.ia_state.vs_fmp` by simp[] >>
+  drule_all (SIMP_RULE (srw_ss()) [SUBMAP_REFL]
+    (Q.INST [`sites'` |-> `sites`, `dyn'` |-> `dyn`]
+      (SPEC_ALL inl_fit_live_history_advance))) >> simp[]
 QED
