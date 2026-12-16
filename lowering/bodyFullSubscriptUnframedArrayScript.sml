@@ -515,9 +515,10 @@ Resume subscript_unframed_array_vv_full[value]:
           (drule_then mp_tac) >>
         simp[optionTheory.IS_SOME_EXISTS, vyperStateTheory.get_source_immutables_def] >>
         disch_then (qx_choose_then `entry` assume_tac) >>
-        PairCases_on `entry` >> gvs[vyperStateTheory.get_source_immutables_def] >>
+        PairCases_on `entry` >>
         qpat_assum `!src id ty tv v. FLOOKUP env.bare_globals _ = SOME ty /\ _ ==> _`
-          (qspecl_then [`src`,`id`,`root_ty`,`entry0`,`entry1`] mp_tac) >> simp[]) >>
+          (qspecl_then [`src`,`id`,`root_ty`,`entry0`,`entry1`] mp_tac) >>
+        simp[vyperStateTheory.get_source_immutables_def]) >>
      `IS_SOME (ALOOKUP cenv.ce_modules src)` by
        (drule bodyInvCodePropsTheory.contract_inv_cenv_modules >>
         qpat_assum `immutable_region_mods mods src id off _`
@@ -565,9 +566,15 @@ Resume subscript_unframed_array_vv_full[value]:
   `compile_array_subscript (vv_operand bvv) iop dyn (if dyn then 0 else cnt) 32
       (type_memory_size etv) (is_signed_type (expr_type e2))
       (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocCode) st2 = (dst,sb)` by
-    (Cases_on `bd` >> fs[Abbr `dyn`, Abbr `cnt`, word_scale_def, elem_size_in_location_def,
-      is_slot_addressed_def, vyperValueOperationTheory.array_length_def] >>
-     Cases_on `av` >> gvs[vyperTypingTheory.value_has_type_def, vyperValueOperationTheory.array_length_def])
+    (qpat_assum `compile_array_subscript _ _ _ _ _ _ _ _ st2 = _` mp_tac >>
+     qpat_assum `type_memory_bytes cenv et = _` mp_tac >>
+     qpat_assum `value_has_type (ArrayTV etv bd) (ArrayV av)` mp_tac >>
+     simp[NoAsms, Abbr `dyn`, Abbr `cnt`, word_scale_def,
+          elem_size_in_location_def, is_slot_addressed_def] >>
+     Cases_on `bd` >> simp[NoAsms] >>
+     Cases_on `av` >>
+     simp[NoAsms, vyperTypingTheory.value_has_type_def,
+          vyperValueOperationTheory.array_length_def])
   >>
   suspend "value_code_run"
 QED
