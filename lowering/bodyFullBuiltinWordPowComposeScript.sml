@@ -401,6 +401,27 @@ Resume pow_mod256_sim_full_from_suffix[parent]:
     (irule (INST_TYPE [beta |-> ``:256``] wordArgsPtrTheory.ghost_kept_at_wb_trans) >> simp[] >> conj_tac
      >- (qexistsl [`storage_trace_horizon mid.storage_trace`, `ctx`, `cx`, `func`] >> simp[]) >>
      qexistsl [`G2`, `fin`, `fin`, `t2`, `s2`, `tn2`] >> simp[]) >>
+  `ctor_immutable_kept lo
+     (expr_accesses cenv.ce_modules x0 ++ expr_accesses cenv.ce_modules x0')
+     cenv cx s0 tn0 t2 tn2` by
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_append >> qexistsl_tac [`t`,`tn1`] >> simp[]) >>
+  `ctor_immutable_kept lo
+     (expr_accesses cenv.ce_modules (Builtin (BaseT (UintT 256)) PowMod256 [x0;x0']))
+     cenv cx s0 tn0 t2 tn2` by
+    (irule bodyPtrDefsTheory.ctor_immutable_kept_accesses_mono >> goal_assum (drule_at Any) >>
+     simp[NoAsms, vyperSubscriptOverlapTheory.expr_accesses_def,
+          vyperSubscriptOverlapTheory.reached_functions_def,
+          vyperSubscriptOverlapTheory.accesses_expr_def,
+          vyperTypeCallGraphTheory.int_calls_expr_def,
+          MEM_nub, MEM_FLAT, MEM_MAP, MAP_APPEND, FLAT_APPEND] >>
+     metis_tac[]) >>
+  `ctor_immutable_kept lo
+     (expr_accesses cenv.ce_modules (Builtin (BaseT (UintT 256)) PowMod256 [x0;x0']))
+     cenv cx s0 tn0 u tn3` by
+    (qpat_assum `u.vs_memory = t2.vs_memory` (fn mem =>
+       qpat_assum `tn3.t_mem = tn2.t_mem` (fn taint =>
+         PURE_REWRITE_TAC [bodyPtrDefsTheory.ctor_immutable_kept_def, mem, taint])) >>
+     first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [bodyPtrDefsTheory.ctor_immutable_kept_def])) >>
   irule gas_outcome_full_mods_intro >>
   qexistsl [`G3`, `fin`, `[]`, `OK u`,
     `INL (IntV (&w2n (word_exp (val_to_w256 v) (val_to_w256 w))))`, `tn3`] >>

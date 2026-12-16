@@ -456,7 +456,7 @@ Theorem runtime_selected_body_frag_full[local]:
       cx RetQ cenv ret_ty ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmts_env cenv lctx ret_ty ss)
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules ss) (stmts_env cenv lctx ret_ty ss)
       (stmts_env (gas_shadow_env T cenv) lctx ret_ty (MAP gas_shadow_stmt ss))
       (eval_stmts cx ss) es
 Proof

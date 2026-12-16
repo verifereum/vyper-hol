@@ -42,8 +42,6 @@ Proof
      qexistsl_tac [`obj`,`es with gas_obs := gs`,`INL raw`] >>
      fs[expr_body_pre_mods_def, expr_sim_inv_mods_def] >>
      conj_tac >> first_assum ACCEPT_TAC) >>
-  `~popped_at_field raw fld ee` by
-    (irule popped_keys_indexed_not_at_field >> fs[expr_sim_inv_mods_def]) >>
   Cases_on `select_result cx (StructT sid) raw (AttrSubscript fld) ee` >>
   rename1 `_ = (res,es1)` >>
   `eval_expr cx (Attribute ann obj fld) (es with gas_obs := gs) = (res,es1)` by

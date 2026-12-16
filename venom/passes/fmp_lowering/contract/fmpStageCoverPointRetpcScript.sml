@@ -39,6 +39,7 @@ Theorem fmp_cov_point_retpc:
     (!k. fmp_target_run k C' fn.fn_name t n u) /\
     t.vs_current_bb = u.vs_current_bb /\ u.vs_inst_idx = t.vs_inst_idx + n /\
     frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
     ~s.vs_halted /\
     (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst.inst_opcode) /\
     fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
@@ -68,6 +69,7 @@ Theorem fmp_cov_point_retpc:
   step_inst fuel C' ti t = OK t2 /\
   active_inst fn' ti' (t2 with vs_inst_idx := SUC t.vs_inst_idx) /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode = RETPC_PARAM /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
     stk PG G tn fn s lo t ts /\
@@ -118,6 +120,14 @@ Proof
   qpat_assum `!rpolicy D C C' vs vs' fmp eom stk PG G tn fn inst s fuel s1. _`
     (drule_all_then strip_assume_tac) >>
   `s1.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+  `~decode_stop G tn fn s` by
+    (mp_tac (Q.INST [`fn` |-> `fn`, `inst` |-> `inst`, `s` |-> `s`, `G` |-> `G`,
+                     `tn` |-> `tn`] decodeStopReachTheory.decode_frame_window) >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG
+    (step_prov PG G inst s1) (step_taint inst s s1 tn) fn inst2
+    (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (irule frame_reachable_while_next >> simp[] >> metis_tac[]) >>
   qpat_assum `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _
       (s1 with vs_inst_idx := _) _ _ _`
     (mp_tac) >>
@@ -154,7 +164,8 @@ Proof
         fmp_retpc_successor_tidx) >> simp[])) >>
   `?bb. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
     get_instruction bb t.vs_inst_idx = SOME ti` by
-    (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> simp[]) >>
+    (irule lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `!i. SUC t.vs_inst_idx <= i /\ i < u.vs_inst_idx ==>
        i < LENGTH bb.bb_instructions /\
        fmp_inserted_op (EL i bb.bb_instructions).inst_opcode` by

@@ -13,7 +13,14 @@ Theorem ld_joint_branch_operands_clean[local]:
   MEM inst.inst_opcode [JMP; JNZ; DJMP] ==>
   !op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t
 Proof
-  strip_tac >> drule ld_joint_scalar_operands_clean >>
+  strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (qpat_x_assum `MEM inst.inst_opcode _` (strip_assume_tac o REWRITE_RULE [MEM]) >>
+     irule ld_joint_nonwindow_before_decode >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+  drule ld_joint_scalar_operands_clean >>
   gvs[MEM, is_pointer_preserving_op_def, mem_read_ops_def,
       mem_write_ops_def, retpc_use_ok_def, taint_ok_def] >> metis_tac[]
 QED

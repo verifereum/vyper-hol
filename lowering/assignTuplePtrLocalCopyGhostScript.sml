@@ -8,7 +8,7 @@ Ancestors
 Theorem local_copy_scope_lookup_ptr:
   find_containing_scope id es.scopes = SOME (pre,sc,entry,rest) /\
   lookup_scopes name
-    (pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) = SOME e ==>
+    (pre ++ (sc |+ (id,entry with value := v)) :: rest) = SOME e ==>
   (?old. lookup_scopes name es.scopes = SOME old) /\
   (name = id ==> e.type = entry.type /\ e.value = v) /\
   (name <> id ==> lookup_scopes name es.scopes = SOME e)
@@ -47,7 +47,7 @@ Theorem local_copy_ghost_update_ptr:
   stor_taint_ok H cx tn' t ==>
   ghost_inv H d cenv cx
     (es with scopes := pre ++
-      (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) G' tn' t
+      (sc |+ (id,entry with value := v)) :: rest) G' tn' t
 Proof
   strip_tac >>
   `!name x cap. FLOOKUP cenv.ce_vars name = SOME (PtrVar (Var x) cap) ==>

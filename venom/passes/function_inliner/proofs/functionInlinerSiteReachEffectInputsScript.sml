@@ -41,6 +41,7 @@ Theorem aligned_effect_qualify[local]:
   inl_site_layout C C' id ist ist' site /\ o1_run_state_ok vs /\
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
   MEM t.rc_inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] ==>
   t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\ inst_wf s.rc_inst /\
   t.rc_inst.inst_operands = MAP (inl_map_operand w.rw_frame.if_var) s.rc_inst.inst_operands /\
@@ -69,7 +70,13 @@ Proof
     (strip_assume_tac o REWRITE_RULE[inl_reach_aligned_def, inl_site_boundary_def]) >>
   `access_ok lo s.rc_prov s.rc_fn s.rc_inst s.rc_state /\
    taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
-    metis_tac[inliner_guarded_access_def] >>
+    (`frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+         s.rc_fn s.rc_inst s.rc_state` by
+       metis_tac[inl_reach_guarded_def, guarded_frame_reachable_plain] >>
+     drule inliner_nonwindow_checked_reach >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+     strip_tac >> metis_tac[inl_reach_guarded_def, inliner_guarded_frame_access]) >>
   drule occ_frame_reachable_projection >> strip_tac >>
   drule_all inl_reach_nonphi_source >> strip_tac >>
   `MEM s.rc_inst.inst_opcode [RETURN;SELFDESTRUCT;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[] >>
@@ -266,6 +273,7 @@ Theorem inl_reach_aligned_effect_inputs:
   o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
   MEM t.rc_inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
   step_inst fuel C' t.rc_inst t.rc_state = OK tp ==>
   t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\

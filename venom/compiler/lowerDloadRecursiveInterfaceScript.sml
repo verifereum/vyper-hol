@@ -14,9 +14,106 @@ Ancestors
   lowerDloadNormalDalloca
   lowerDloadSourceInterface venomInstProps lowerDloadRequestObservation
   lowerDloadCoverageInvariant lowerDloadSharedState lowerDloadExternalInputs
+  lowerDloadSafetyLocations
   lowerDloadIndexedStageEntry lowerDloadTopEntryControl ctxLookupAgreeHelpers
   contextCodegenRel venomExecSemantics venomInst venomExecProofs venomWf
   ptrDiscipline list rich_list finite_map pred_set words o1ContractSimplifyCfg
+
+
+Triviality ld_recursive_decode_cut:
+  o1_ctx_shape CS /\ mem_inv dload_headroom_ok CS vs0 /\
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  callee_first names CS.ctx_functions /\ ld_stack_origin vs0 CS stk fn s0 /\
+  LIST_REL (\A g. FINITE A /\
+    CARD A <= LENGTH (FILTER (\i. i.inst_opcode = DLOAD) (fn_insts g)))
+    (A::suspended) (fn::MAP (\f. f.cf_fn) stk) /\
+  (!g. MEM g CS.ctx_functions ==> fn_ptr_ok P g) /\
+  ld_normal_data CS fn (set (fn_ir_vars fn))
+    {v | MEM v (fn_ir_vars fn) /\ ~retpc_var fn v} lo E L H AP BP AG BH tn un s t
+    astk live keys d A suspended gstk f /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 CS stack PG G tn fn i s /\ decode_stop G tn fn s /\
+  (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+  (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+    FLOOKUP G v = NONE \/ ?b z. FLOOKUP G v = SOME (b,z) /\
+      dyn_floor CS vs0 <= b /\ b + z < dimword (:256)) /\
+  active_inst fn i s /\ fn_pass_step rpolicy (CFP_Simple VP_LowerDload) observed fa fn out /\
+  lower_dload_blocks_supply fa bpre = (qpre,a0) /\
+  lower_dload_block_supply a0 bb = (gb,a3) /\
+  lower_dload_insts_supply a0 pre = (p,a1) /\
+  lower_dload_inst_supply a1 i = (code,a2) /\
+  bb.bb_instructions = pre ++ i::post /\ gb.bb_instructions = p ++ code ++ tail /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block t.vs_current_bb gn.fn_blocks = SOME gb /\
+  s.vs_inst_idx = LENGTH pre /\ t.vs_inst_idx = LENGTH p ==>
+  code = [i] /\ get_instruction gb t.vs_inst_idx = SOME i /\ decode_abort_prefix_at gb t
+Proof
+  strip_tac >>
+  `dload_headroom_ok CS fn i s` by
+    (drule_all lowerDloadObservationBoundsTheory.ld_annotated_headroom >> simp[]) >>
+  `ld_alloc_account keys d A s t /\ d = 32 * SUM (MAP CARD suspended)` by
+    (drule ld_normal_data_geometry >> simp[]) >>
+  `t.vs_alloca_next < 2 ** 254` by
+    (drule_all lowerDloadTargetGeometryTheory.ld_charged_frontier_budget >>
+     disch_then (assume_tac o CONJUNCT1) >>
+     qpat_assum `dload_headroom_ok _ _ _ _`
+       (mp_tac o CONJUNCT1 o REWRITE_RULE [dload_headroom_ok_def]) >>
+     decide_tac) >>
+  `dyn_floor CS s = dyn_floor CS vs0` by
+    (drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
+     drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >>
+     simp[dyn_floor_def]) >>
+  `FDOM AG SUBSET set (fn_ir_vars fn)` by
+    (drule_all lowerDloadProvenanceSupportTheory.ld_annotated_prov_ir_vars >> simp[]) >>
+  `!v. FLOOKUP (ld_erase AG) v = NONE ==>
+    FLOOKUP G v = NONE \/ ?b z. FLOOKUP G v = SOME (b,z) /\
+      dyn_floor CS s <= b /\ b + z < dimword (:256)` by asm_rewrite_tac[] >>
+  drule_all ld_normal_decode_probe >>
+  disch_then (qx_choose_then `probe` strip_assume_tac) >>
+  `i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES` by
+    (mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`, `inst` |-> `i`] decodeStopReachTheory.decode_frame_window) >>
+     impl_tac >- simp[] >> disch_then (strip_assume_tac o CONJUNCT1) >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `code = [i]` by
+    (qpat_x_assum `lower_dload_inst_supply a1 i = _` mp_tac >>
+     simp[lower_dload_inst_supply_def]) >>
+  `get_instruction gb t.vs_inst_idx = SOME i /\
+    get_instruction bb s.vs_inst_idx = SOME i /\
+    s.vs_inst_idx < LENGTH bb.bb_instructions` by simp[get_instruction_def, EL_APPEND_EQN] >>
+  `TAKE s.vs_inst_idx bb.bb_instructions = pre` by
+    simp[TAKE_APPEND, TAKE_LENGTH_TOO_LONG] >>
+  `lower_dload_insts_supply a0 bb.bb_instructions = (gb.bb_instructions,a3)` by
+    (Cases_on `lower_dload_insts_supply a0 bb.bb_instructions` >>
+     gvs[lower_dload_block_supply_def]) >>
+  `ir_supply_covers_fn fa fn` by
+    (drule lowerDloadPtrStaticTheory.fn_pass_step_input_covers_fn >> simp[]) >>
+  `!h x. h < LENGTH bb.bb_instructions /\
+    MEM (Var x) (EL h bb.bb_instructions).inst_operands ==>
+    MEM x (fn_ir_vars fn) /\ MEM x a0.irs_used_vars` by
+    (rpt gen_tac >> strip_tac >>
+     `MEM (EL h bb.bb_instructions) (fn_insts fn)` by
+       (simp[NoAsms, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
+        qexists_tac `bb` >> conj_tac
+        >- (qpat_assum `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb`
+              (ACCEPT_TAC o MATCH_MP venomExecProofsTheory.lookup_block_MEM)) >>
+        irule EL_MEM >> first_assum ACCEPT_TAC) >>
+     `MEM x (fn_ir_vars fn)` by
+       (drule_all lowerDloadPtrStaticTheory.fn_ir_vars_operand >> simp[]) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     `MEM x fa.irs_used_vars` by
+       (qpat_assum `ir_supply_covers_fn fa fn` mp_tac >>
+        simp[NoAsms, venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+             venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM] >>
+        metis_tac[]) >>
+     drule_all lowerDloadConfiguredOriginsTheory.lower_dload_blocks_supply_used_vars_mono >>
+     simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  irule ld_decode_abort_prefix_supply >>
+  goal_assum (drule_at (Pat `decode_abort_prefix_at _ _`)) >>
+  goal_assum (drule_at (Pat `lower_dload_insts_supply _ _ = (_,a3)`)) >>
+  asm_rewrite_tac[] >> metis_tac[]
+QED
 
 (* Diagnostic quotation only: not a definition, theorem, or closure claim.
    CS, lo, rpolicy and view are fixed environmental parameters. Context
@@ -411,23 +508,139 @@ fun ld_refine_saved candidate =
     val _ = if aconv (snd(dest_disj result)) exceptional then ()
             else raise Fail "changed exceptional arm"
   in refined end;
-val ld_historical_combined_candidate =
+val ld_source_guard =
+  let val (_,body) = dest_forall (concl ld_normal_ordinary_next_backward)
+  in List.nth (strip_conj (fst (dest_imp body)),1) end;
+
+val ld_source_parameters = ``LIST_REL
+  (\p q. (!x. p = SOME x ==> q = SOME x) /\
+    (p = NONE ==> q = NONE \/ ?b z. q = SOME (b,z) /\
+      dyn_floor CS vs0 <= b /\ b + z < dimword (:256)))
+  (MAP (OPTION_MAP SND) (AP:((num # num) # num # num) option list)) PG``;
+
+fun ld_source_history at_cut =
+  let
+    val (ws,b) = strip_exists ld_source_guard
+    val [reach,off_cut,known,unknown] = strip_conj b
+    val terms = if at_cut then [reach,off_cut,known,unknown]
+                else [reach,known,unknown]
+  in list_mk_exists(ws, list_mk_conj (terms @ [ld_source_parameters])) end;
+val ld_stopped_source = ld_source_history false;
+val ld_guarded_source = ld_source_history true;
+
+fun ld_bind_source bindings tm =
+  let fun bind v = case List.find (fn w => fst(dest_var v) = fst(dest_var w)) bindings of
+        SOME w => v |-> w | NONE => v |-> v
+  in subst (map bind (free_vars tm)) tm end;
+
+Theorem ld_source_history_after_nonwindow[local]:
+  ptr_discipline lo CS vs0 /\
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  (!n. s.vs_inst_idx = SUC n ==>
+    ~(pure_decode_opcode (EL n bb.bb_instructions).inst_opcode \/
+      MEM (EL n bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])) ==>
+  ^ld_stopped_source
+Proof
+  strip_tac >>
+  drule lowerDloadReachableDisciplineTheory.ld_annotated_ghosts >>
+  disch_then drule >> strip_tac >>
+  qexistsl_tac [`stk`, `PG`, `G`] >>
+  asm_rewrite_tac[] >>
+  drule_all decodeStopReachTheory.frame_reachable_after_nonwindow_while_not_decode_stop >>
+  disch_then ACCEPT_TAC
+QED
+
+Triviality ld_source_history_after_next:
+  ptr_discipline lo CS vs0 /\
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i
+    (z with vs_inst_idx := SUC idx) /\
+  lookup_block z.vs_current_bb fn.fn_blocks = SOME bb /\
+  bb.bb_instructions = pre ++ prev::post /\ idx = LENGTH pre /\
+  ~(pure_decode_opcode prev.inst_opcode \/
+    MEM prev.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+  ^(subst [``s:venom_state`` |-> ``(z:venom_state) with vs_inst_idx := SUC idx``]
+    ld_stopped_source)
+Proof
+  strip_tac >>
+  `lookup_block (z with vs_inst_idx := SUC idx).vs_current_bb fn.fn_blocks = SOME bb` by simp[] >>
+  `!n. (z with vs_inst_idx := SUC idx).vs_inst_idx = SUC n ==>
+    ~(pure_decode_opcode (EL n bb.bb_instructions).inst_opcode \/
+      MEM (EL n bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (qpat_assum `bb.bb_instructions = _` SUBST1_TAC >>
+     qpat_assum `idx = LENGTH pre` SUBST1_TAC >>
+     qpat_x_assum `~(pure_decode_opcode prev.inst_opcode \/ _)` mp_tac >>
+     simp[NoAsms, EL_APPEND2]) >>
+  drule_all ld_source_history_after_nonwindow >> disch_then ACCEPT_TAC
+QED
+
+Triviality ld_source_history_after_entry:
+  ptr_discipline lo CS vs0 /\
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  enters_block fn before s ==>
+  ^ld_stopped_source
+Proof
+  strip_tac >>
+  qpat_x_assum `enters_block fn before s` mp_tac >>
+  simp[NoAsms, enters_block_def] >> strip_tac >>
+  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+    (drule eval_phis_preserves_current_bb >> simp[]) >>
+  `!n. s.vs_inst_idx = SUC n ==>
+    ~(pure_decode_opcode (EL n bb.bb_instructions).inst_opcode \/
+      MEM (EL n bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (rpt strip_tac >>
+     `n < phi_prefix_length bb.bb_instructions` by
+       (qpat_x_assum `s.vs_inst_idx = SUC n` mp_tac >> simp[] >> decide_tac) >>
+     drule phi_prefix_length_el_phi >>
+     disch_then (fn th => fs[th, decodeAbortDefsTheory.pure_decode_opcode_def,
+                              decodeAbortDefsTheory.operand_only_opcode_def])) >>
+  drule_all ld_source_history_after_nonwindow >> simp[ld_erase_lookup]
+QED
+
+Theorem ld_source_guard_nonwindow[local]:
+  ptr_discipline lo CS vs0 /\
+  ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  ~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+  ^ld_guarded_source
+Proof
+  strip_tac >>
+  drule lowerDloadReachableDisciplineTheory.ld_annotated_ghosts >>
+  disch_then drule >> strip_tac >>
+  `~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
+   ~pure_decode_opcode i.inst_opcode /\ i.inst_opcode <> ASSERT` by fs[] >>
+  drule_all decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+  strip_tac >>
+  qexistsl_tac [`stk`, `PG`, `G`] >> asm_rewrite_tac[]
+QED
+
+fun ld_map_combined_normal add candidate =
+  let
+    val (args,body) = strip_abs candidate
+    val [current,saved,alternatives] = strip_conj body
+    val (normal,exceptional) = dest_disj alternatives
+    val (ws,b) = strip_exists normal
+    val refined = list_mk_exists(ws, mk_conj(b, ld_bind_source (args @ ws) add))
+  in list_mk_abs(args,list_mk_conj [current,saved,mk_disj(refined,exceptional)]) end;
+
+val ld_historical_combined_base =
   ld_refine_geometry (ld_refine_saved ld_recursive_candidate);
-val ld_historical_combined_entry_goal =
+val ld_historical_combined_candidate =
+  ld_map_combined_normal ``(s:venom_state).vs_inst_idx = 0`` ld_historical_combined_base;
+fun ld_historical_combined_entry_goal candidate =
   let
     val (p,body) = dest_forall (concl ld_frame_reachable_projected_ind)
     val (clauses,_) = dest_imp body
-    val clause = subst [p |-> ld_historical_combined_candidate] (hd(strip_conj clauses))
+    val clause = subst [p |-> candidate] (hd(strip_conj clauses))
     val (v0::ct::rest,b) = strip_forall clause
   in subst [v0 |-> mk_var("vs0",type_of v0),
             ct |-> mk_var("CT",type_of ct)] (list_mk_forall(rest,b)) end;
 
-val ld_historical_entry_header = ``
+fun ld_historical_entry_header candidate = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view CS CT /\
   dead_wf D /\ o1_ctx_shape CS /\ o1_run_state_ok vs0 /\
   o1_src_inv D CS vs0 /\ callee_first names CS.ctx_functions /\
   lo = vs0.vs_alloca_next ==>
-  ^ld_historical_combined_entry_goal``;
+  ^(ld_historical_combined_entry_goal candidate)``;
 
 val ld_static_run = ``\s. o1_initial_state_ok s /\
   s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s``;
@@ -435,7 +648,7 @@ fun ld_static_header tm = rhs (concl (DEPTH_CONV BETA_CONV
   (subst [``o1_run_state_ok`` |-> ld_static_run] tm)));
 
 Theorem ld_historical_combined_entry_clause_static[local]:
-  ^(ld_static_header ld_historical_entry_header)
+  ^(ld_static_header (ld_historical_entry_header ld_historical_combined_candidate))
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
   drule_all lower_dload_stage_lookup_indexed >> strip_tac >>
@@ -500,6 +713,8 @@ Resume ld_historical_combined_entry_clause_static[normal]:
     `a`, `a`, `amid`, `aend`, `[]`, `post'`, `[]`, `code`, `tail`,
     `[]`, `TL f.fn_blocks`, `[]`, `TL fn.fn_blocks`, `[]`, `[]`, `z`, `0`] >>
   simp[NoAsms, lower_dload_blocks_supply_def, lower_dload_insts_supply_def] >>
+  reverse conj_tac
+  >- (qpat_x_assum `s1 = z` SUBST_ALL_TAC >> simp[Abbr `z`]) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac
   >- (irule ld_annotated_reachable_entry >>
@@ -593,12 +808,18 @@ QED
 Finalise ld_historical_combined_entry_clause_static[local]
 
 Theorem ld_historical_combined_entry_clause[local]:
-  ^ld_historical_entry_header
+  ^(ld_historical_entry_header ld_historical_combined_base)
 Proof
-  CONV_TAC (DEPTH_CONV BETA_CONV) >> disch_tac >>
-  match_mp_tac ld_historical_combined_entry_clause_static >>
+  disch_tac >> mp_tac ld_historical_combined_entry_clause_static >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
-  asm_simp_tac bool_ss []
+  (impl_tac >- asm_rewrite_tac[]) >>
+  BETA_TAC >> rpt (ho_match_mp_tac MONO_ALL >> gen_tac) >>
+  ho_match_mp_tac MONO_IMP >> conj_tac >- simp[] >>
+  ho_match_mp_tac MONO_AND >> conj_tac >- simp[] >>
+  ho_match_mp_tac MONO_AND >> conj_tac >- simp[] >>
+  ho_match_mp_tac MONO_OR >> reverse conj_tac >- simp[] >>
+  rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
+  disch_then (ACCEPT_TAC o CONJUNCT1)
 QED
 val _ = save_thm ("ld_historical_combined_entry_clause",
                   ld_historical_combined_entry_clause);
@@ -621,8 +842,10 @@ Proof
   ho_match_mp_tac MONO_AND >> conj_tac >- simp[] >>
   ho_match_mp_tac MONO_OR >> conj_tac
   >- (rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
-      disch_then (fn th => assume_tac (CONJUNCT1 (CONJUNCT1 th)) >>
-        assume_tac (CONJUNCT2 th)) >>
+      disch_then (fn th =>
+        let val old = CONJUNCT1 th in
+          assume_tac (CONJUNCT1 (CONJUNCT1 old)) >> assume_tac (CONJUNCT2 old)
+        end) >>
       conj_tac >> first_assum ACCEPT_TAC) >>
   simp[]
 QED
@@ -813,7 +1036,7 @@ val ld_recursive_witness_normal =
     val (args,body) = strip_abs ld_recursive_candidate
     val (ws,b) = strip_exists (fst(dest_disj body))
     fun named s = hd (filter (fn v => fst(dest_var v) = s) ws)
-    val fixed = map named ["E","astk","gstk","savedkeys","ta"]
+    val fixed = map named ["E","astk","gstk","savedkeys","ta","AP","AG","tn","fn","i","s"]
     val q = mk_var("Q",type_of (list_mk_abs(fixed,``T``)))
   in list_mk_abs(q::args,
        list_mk_exists(ws,mk_conj(b,list_mk_comb(q,fixed)))) end;
@@ -895,7 +1118,7 @@ Theorem ld_recursive_anchor_prefix_next[local]:
     (z with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   gen_tac >>
-  qspec_then `\E astk gstk savedkeys ta. P ta` mp_tac
+  qspec_then `\E astk gstk savedkeys ta AP AG tn fn i s. P ta` mp_tac
     ld_recursive_witness_prefix_next >>
   CONV_TAC (REDEPTH_CONV BETA_CONV) >> disch_then ACCEPT_TAC
 QED
@@ -1167,7 +1390,9 @@ Proof
   simp[EL_APPEND2] >> metis_tac[lookup_block_MEM,lookup_block_label]
 QED
 
-fun ld_recursive_opcode_zero allowed =
+val ld_external_opcodes = ``[CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]``;
+
+fun ld_restrict_opcode_zero allowed guard =
   let
     val (args,body) = strip_abs ld_recursive_candidate
     val (normal,_) = dest_disj body
@@ -1177,12 +1402,13 @@ fun ld_recursive_opcode_zero allowed =
     val n = named "n"
     val i = named "i"
     val fnv = named "fn"
-    val restricted = list_mk_exists(ws,
-      list_mk_conj [b, ``^n = 0``, ``MEM ^i.inst_opcode ^allowed``,
-                   ``opaque_use_ok ^fnv``])
+    val read_guard = ld_bind_source (args @ ws) guard
+    val restriction = [``^n = 0``, ``MEM ^i.inst_opcode ^allowed``, ``opaque_use_ok ^fnv``]
+    val restricted = list_mk_exists(ws, list_mk_conj
+      (b :: restriction @ (if aconv read_guard boolSyntax.T then [] else [read_guard])))
   in list_mk_abs(args,restricted) end;
 
-
+fun ld_recursive_opcode_zero allowed = ld_restrict_opcode_zero allowed ld_guarded_source;
 val ld_ordinary_opcodes =
   let val (_,b) = dest_forall (concl ld_normal_ordinary_next_backward)
       val (pre,_) = dest_imp b
@@ -1191,14 +1417,14 @@ val ld_ordinary_opcodes =
         (strip_conj pre))
   in find_term listSyntax.is_list member end;
 val ld_recursive_ordinary_zero = ld_recursive_opcode_zero ld_ordinary_opcodes;
-val ld_recursive_external_zero = ld_recursive_opcode_zero
-  ``[CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]``;
+val ld_recursive_external_zero = ld_restrict_opcode_zero ld_external_opcodes ``T``;
 val ld_recursive_singleton_zero = ld_recursive_opcode_zero ``ops:opcode list``;
 
 (* The callback is universally closed independently of the configured witnesses. *)
 val ld_singleton_next_callback =
   let val tm = ``!nt.
     ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+    ^ld_source_guard /\
     ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
     mem_inv dload_headroom_ok CS vs0 /\
     callee_first names CS.ctx_functions /\ ld_stack_origin vs0 CS stk fn s0 /\
@@ -1224,6 +1450,21 @@ val ld_singleton_next_callback =
         astk live keys d A suspended gstk f``
   in list_mk_forall(filter (fn v => fst(dest_var v) <> "ops") (free_vars tm),tm) end;
 
+Triviality ld_external_next_callback:
+  ^(subst [``ops:opcode list`` |-> ld_external_opcodes] ld_singleton_next_callback)
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all ld_normal_external_next_backward >> disch_then irule
+QED
+
+Triviality ld_external_opcode_nonwindow:
+  MEM i.inst_opcode ^ld_external_opcodes ==>
+  ~(pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])
+Proof
+  simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def] >>
+  rpt strip_tac >> gvs[]
+QED
+
 (* R observes only the unchanged saved indices; Q observes the new anchor. *)
 fun ld_retain_saved_normal normal =
   let
@@ -1242,6 +1483,23 @@ val ld_recursive_ordinary_witness_post =
        (list_mk_abs(args,mk_disj(ld_retain_saved_normal normal,exceptional)))
        ``Q:venom_state -> bool`` end;
 
+fun ld_retain_stopped_normal args normal =
+  let val (ws,b) = strip_exists normal
+  in list_mk_exists(ws,mk_conj(b,ld_bind_source (args @ ws) ld_stopped_source)) end;
+val ld_recursive_singleton_witness_post =
+  let val (args,b) = strip_abs ld_recursive_ordinary_witness_post
+      val (normal,exceptional) = dest_disj b
+  in list_mk_abs(args,mk_disj(ld_retain_stopped_normal args normal,exceptional)) end;
+
+Theorem ld_singleton_witness_forget[local]:
+  (^ld_recursive_singleton_witness_post) vs0 CT stk un gn j t ==>
+  (^ld_recursive_ordinary_witness_post) vs0 CT stk un gn j t
+Proof
+  BETA_TAC >> ho_match_mp_tac MONO_OR >> reverse conj_tac >- simp[] >>
+  rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
+  disch_then (ACCEPT_TAC o CONJUNCT1)
+QED
+
 val ld_recursive_singleton_witness_zero =
   let val (args,b) = strip_abs ld_recursive_singleton_zero
   in list_mk_abs(args,ld_retain_saved_normal b) end;
@@ -1251,7 +1509,7 @@ val ld_recursive_external_witness_zero =
 
 Theorem ld_recursive_singleton_next_witness[local]:
   !ops. (^ld_singleton_next_callback) /\
-  (!op. MEM op ops ==> op <> DLOAD /\ op <> DLOADBYTES) ==>
+  (!op. MEM op ops ==> op <> DLOAD /\ op <> DLOADBYTES /\ op <> INVOKE) ==>
   !R Q. ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
   mem_inv dload_headroom_ok CS vs0 /\
   callee_first names CS.ctx_functions /\
@@ -1260,7 +1518,7 @@ Theorem ld_recursive_singleton_next_witness[local]:
   ~is_terminator j.inst_opcode /\ step_inst fuel CT j t = OK z /\
   active_inst gn j' (z with vs_inst_idx := SUC t.vs_inst_idx) /\
   Q (z with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  (^ld_recursive_ordinary_witness_post) vs0 CT stk (step_taint j t z un) gn j'
+  (^ld_recursive_singleton_witness_post) vs0 CT stk (step_taint j t z un) gn j'
     (z with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   gen_tac >> disch_then (CONJUNCTS_THEN2 (mk_asm "next") assume_tac) >>
@@ -1268,7 +1526,8 @@ Proof
   TRY (qpat_x_assum `0 < n` mp_tac >>
        qpat_x_assum `n = 0` SUBST1_TAC >> simp[] >> NO_TAC) >>
   qpat_x_assum `!q. q < LENGTH astk ==> _` (mk_asm "saved") >>
-  `i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES` by
+  `i.inst_opcode <> DLOAD /\ i.inst_opcode <> DLOADBYTES /\
+    i.inst_opcode <> INVOKE` by
     (first_x_assum irule >> first_assum ACCEPT_TAC) >>
   `code = [i] /\ a2 = a1` by
     (qpat_x_assum `lower_dload_inst_supply a1 i = _` mp_tac >>
@@ -1319,8 +1578,24 @@ Proof
     (qpat_assum `LIST_REL _ (A::suspended) _`
        (strip_assume_tac o SRULE []) >>
      simp[MAP_MAP_o,ld_erase_frame_def,combinTheory.o_DEF]) >>
+  Q.SUBGOAL_THEN `^ld_source_guard` ASSUME_TAC
+  >- (qexistsl_tac [`stk'`, `PG`, `G`] >> asm_rewrite_tac []) >>
   asm_x "next" drule_all >>
   disch_then (qspec_then `SUC t.vs_inst_idx` mp_tac) >> strip_tac >>
+  `ld_erase L = s'.vs_allocas` by
+    (qpat_assum `ld_annotated_reachable _ _ _ _ L AP _ _ _ i' _`
+       (mp_tac o MATCH_MP lowerDloadOwnershipTheory.ld_annotated_local_maps) >>
+     simp[]) >>
+  `active_inst fn i' (s' with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (qpat_assum `!s'. step_inst fuel CS i s = OK s' ==> _` drule >> simp[]) >>
+  Q.SUBGOAL_THEN
+    `^(subst [hd (List.filter (fn v => fst(dest_var v) = "AG") (free_vars ld_stopped_source)) |-> ``ld_step_prov AP AG L i``,
+        ``tn:taint`` |-> ``step_taint i s s' tn``,
+        ``i:instruction`` |-> ``i':instruction``,
+        ``s:venom_state`` |-> ``s' with vs_inst_idx := SUC s.vs_inst_idx``]
+      ld_stopped_source)` ASSUME_TAC
+  >- (drule_all lowerDloadReachableDisciplineTheory.ld_annotated_while_next >>
+      disch_then ACCEPT_TAC) >>
   `s'.vs_current_bb = s.vs_current_bb /\
    s'.vs_prev_bb = s.vs_prev_bb /\
    z.vs_current_bb = t.vs_current_bb /\
@@ -1370,6 +1645,7 @@ Proof
     `s0`, `0`] >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
   asm "saved" (fn th => asm_rewrite_tac [th]) >>
   conj_tac
   >- (qexistsl_tac [`cpre`, `cpost`, `gpre`, `gpost`, `observed`, `out`] >>
@@ -1378,10 +1654,7 @@ Proof
   conj_tac
   >- (qpat_x_assum `lookup_block s.vs_current_bb _ = SOME bb` mp_tac >>
       asm_rewrite_tac []) >>
-  conj_tac
-  >- (qpat_x_assum `lookup_block t.vs_current_bb _ = SOME gb` mp_tac >>
-      asm_rewrite_tac []) >>
-  qpat_x_assum `!s'. step_inst fuel CS i s = OK s' ==> _` drule >>
+  qpat_x_assum `lookup_block t.vs_current_bb _ = SOME gb` mp_tac >>
   asm_rewrite_tac []
 QED
 
@@ -1431,27 +1704,9 @@ Proof
   (impl_tac >-
     (conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC ld_normal_ordinary_next_backward) >>
      simp[MEM] >> rpt strip_tac >> gvs[])) >>
-  disch_then ACCEPT_TAC
-QED
-
-Theorem ld_recursive_external_next_witness[local]:
-  !R Q. ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
-  mem_inv dload_headroom_ok CS vs0 /\
-  callee_first names CS.ctx_functions /\
-  (!g. MEM g CS.ctx_functions ==> fn_ptr_ok P g) /\
-  (^ld_recursive_external_witness_zero) vs0 CT stk un gn j t /\
-  ~is_terminator j.inst_opcode /\ step_inst fuel CT j t = OK z /\
-  active_inst gn j' (z with vs_inst_idx := SUC t.vs_inst_idx) /\
-  Q (z with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  (^ld_recursive_ordinary_witness_post) vs0 CT stk (step_taint j t z un) gn j'
-    (z with vs_inst_idx := SUC t.vs_inst_idx)
-Proof
-  qspec_then `[CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` mp_tac
-    ld_recursive_singleton_next_witness >>
-  (impl_tac >-
-    (conj_tac >- (rpt gen_tac >> MATCH_ACCEPT_TAC ld_normal_external_next_backward) >>
-     simp[MEM] >> rpt strip_tac >> gvs[])) >>
-  disch_then ACCEPT_TAC
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  irule ld_singleton_witness_forget >>
+  first_x_assum irule >> asm_rewrite_tac[]
 QED
 
 Theorem ld_recursive_ordinary_next_anchor[local]:
@@ -1522,7 +1777,7 @@ Theorem ld_recursive_alloca_next_witness[local]:
   step_inst fuel CT j t = OK z /\
   active_inst gn j' (z with vs_inst_idx := SUC t.vs_inst_idx) /\
   Q (z with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  (^ld_recursive_ordinary_witness_post) vs0 CT stk (step_taint j t z un) gn j'
+  (^ld_recursive_singleton_witness_post) vs0 CT stk (step_taint j t z un) gn j'
     (z with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   rpt gen_tac >> BETA_TAC >> strip_tac >>
@@ -1664,6 +1919,15 @@ Proof
     `nexta`, `a3`, `pre ++ [i]`, `rest`, `p ++ [i]`, `nextcode`,
     `nexttail`, `bpre`, `bpost`, `qpre`, `qpost`, `supports`, `savedkeys`,
     `s0`, `0`] >>
+  reverse conj_tac
+  >- (`lookup_block s'.vs_current_bb fn.fn_blocks = SOME bb` by
+        (qpat_assum `s'.vs_current_bb = s.vs_current_bb` SUBST1_TAC >>
+         first_assum ACCEPT_TAC) >>
+      `~(pure_decode_opcode i.inst_opcode \/
+         MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+        simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+             decodeAbortDefsTheory.operand_only_opcode_def] >>
+      drule_all ld_source_history_after_next >> disch_then ACCEPT_TAC) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   asm_rewrite_tac [] >>
@@ -1742,10 +2006,13 @@ Theorem ld_recursive_alloca_next_anchor[local]:
   (^ld_recursive_post_anchor) vs0 CT stk (step_taint j t z un) gn j'
     (z with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
-  gen_tac >> qspecl_then [`\E astk gstk savedkeys. T`, `Q`]
-    mp_tac ld_recursive_alloca_next_witness >>
+  gen_tac >>
+  qspecl_then [`\E astk gstk savedkeys. T`, `Q`] mp_tac ld_recursive_alloca_next_witness >>
   BETA_TAC >> simp_tac pure_ss [AND_CLAUSES, IMP_CLAUSES, FORALL_SIMP] >>
-  disch_then ACCEPT_TAC
+  disch_then (fn th => disch_then (mp_tac o MATCH_MP th)) >>
+  ho_match_mp_tac MONO_OR >> reverse conj_tac >- simp[] >>
+  rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
+  disch_then (ACCEPT_TAC o CONJUNCT1)
 QED
 
 Theorem ld_recursive_alloca_next:
@@ -1854,7 +2121,7 @@ val ld_recursive_block_witness_anchor_goal =
     val (prem,post) = dest_imp body
     val target = List.last (snd(strip_comb post))
     val prem' = subst [ld_recursive_candidate |-> ld_recursive_block_witness_candidate] prem
-    val post' = subst [ld_recursive_candidate |-> ld_recursive_ordinary_witness_post] post
+    val post' = subst [ld_recursive_candidate |-> ld_recursive_singleton_witness_post] post
   in list_mk_forall(args,mk_imp(mk_conj(prem',
        mk_comb(mk_var("Q", ``:venom_state -> bool``),target)),post')) end;
 
@@ -2051,6 +2318,8 @@ Proof
     `TAKE s1'.vs_inst_idx bb'.bb_instructions`,`post0`,
     `TAKE s1'.vs_inst_idx bb'.bb_instructions`,`entrycode`,`entrytail`,
     `pre'`,`post'`,`gp`,`gt`,`supports`,`savedkeys`,`s0`,`0`] >>
+  (reverse conj_tac >-
+    (drule_all ld_source_history_after_entry >> disch_then ACCEPT_TAC)) >>
   (reverse conj_tac >- first_assum ACCEPT_TAC) >>
   (reverse conj_tac >- first_assum ACCEPT_TAC) >>
   rpt conj_tac >>
@@ -2083,7 +2352,13 @@ Theorem ld_recursive_block_clause_anchor_static[local]:
 Proof
   gen_tac >> qspecl_then [`\E astk gstk savedkeys. T`, `Q`]
     mp_tac ld_recursive_block_clause_witness_static >>
-  BETA_TAC >> pure_rewrite_tac [AND_CLAUSES] >> simp[]
+  BETA_TAC >> pure_rewrite_tac [AND_CLAUSES] >>
+  disch_then (fn th => disch_then (mp_tac o MATCH_MP th)) >>
+  rpt (ho_match_mp_tac MONO_ALL >> gen_tac) >>
+  ho_match_mp_tac MONO_IMP >> conj_tac >- simp[] >>
+  ho_match_mp_tac MONO_OR >> reverse conj_tac >- simp[] >>
+  rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
+  disch_then (ACCEPT_TAC o CONJUNCT1)
 QED
 
 val ld_block_header = ``
@@ -2127,7 +2402,7 @@ val ld_recursive_bytes_witness_complete =
   let val (args,b) = strip_abs ld_recursive_bytes_complete
   in list_mk_abs(args,ld_retain_saved_normal b) end;
 
-val ld_bytes_witness_header = ``
+fun ld_bytes_witness_formula post = ``
   !R Q. ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\ o1_run_state_ok vs0 /\
   mem_inv dload_offset_ok CS vs0 /\
   callee_first names CS.ctx_functions /\
@@ -2136,11 +2411,14 @@ val ld_bytes_witness_header = ``
   step_inst fuel CT j t = OK z /\
   active_inst gn j' (z with vs_inst_idx := SUC t.vs_inst_idx) /\
   Q (z with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  (^ld_recursive_ordinary_witness_post) vs0 CT stk (step_taint j t z un) gn j'
+  (^post) vs0 CT stk (step_taint j t z un) gn j'
     (z with vs_inst_idx := SUC t.vs_inst_idx)``;
 
+val ld_bytes_witness_header = ld_bytes_witness_formula ld_recursive_ordinary_witness_post;
+val ld_bytes_stopped_header = ld_bytes_witness_formula ld_recursive_singleton_witness_post;
+
 Theorem ld_recursive_bytes_next_witness_static[local]:
-  ^(subst [``o1_run_state_ok`` |-> ld_static_run] ld_bytes_witness_header)
+  ^(subst [``o1_run_state_ok`` |-> ld_static_run] ld_bytes_stopped_header)
 Proof
   rpt gen_tac >> BETA_TAC >> strip_tac >>
   qpat_x_assum `!q. q < LENGTH astk ==> _` (mk_asm "saved") >>
@@ -2343,6 +2621,15 @@ Proof
     `nexta`, `a3`, `pre ++ [i]`, `rest`, `p ++ [a;c]`, `nextcode`,
     `nexttail`, `bpre`, `bpost`, `qpre`, `qpost`, `supports`, `savedkeys`,
     `s0`, `0`] >>
+  reverse conj_tac
+  >- (`lookup_block zs.vs_current_bb fn.fn_blocks = SOME bb` by
+        (qpat_assum `zs.vs_current_bb = s.vs_current_bb` SUBST1_TAC >>
+         first_assum ACCEPT_TAC) >>
+      `~(pure_decode_opcode i.inst_opcode \/
+         MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+        simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+             decodeAbortDefsTheory.operand_only_opcode_def] >>
+      drule_all ld_source_history_after_next >> disch_then ACCEPT_TAC) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   asm "saved" (fn th => asm_rewrite_tac [th]) >>
@@ -2383,6 +2670,7 @@ Theorem ld_recursive_bytes_next_witness[local]:
   ^ld_bytes_witness_header
 Proof
   rpt gen_tac >> CONV_TAC (DEPTH_CONV BETA_CONV) >> disch_tac >>
+  match_mp_tac (BETA_RULE ld_singleton_witness_forget) >>
   match_mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV) ld_recursive_bytes_next_witness_static) >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
   asm_simp_tac bool_ss []
@@ -2406,9 +2694,12 @@ Theorem ld_recursive_bytes_next_anchor_static[local]:
   ^(subst [``o1_run_state_ok`` |-> ld_static_run] ld_bytes_anchor_header)
 Proof
   gen_tac >>
-  qspecl_then [`\E astk gstk savedkeys. T`,`Q`] mp_tac
-    ld_recursive_bytes_next_witness_static >>
-  BETA_TAC >> pure_rewrite_tac [AND_CLAUSES] >> simp[]
+  qspecl_then [`\E astk gstk savedkeys. T`, `Q`] mp_tac ld_recursive_bytes_next_witness_static >>
+  BETA_TAC >> simp_tac pure_ss [AND_CLAUSES, IMP_CLAUSES, FORALL_SIMP] >>
+  disch_then (fn th => disch_then (mp_tac o MATCH_MP th)) >>
+  ho_match_mp_tac MONO_OR >> reverse conj_tac >- simp[] >>
+  rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
+  disch_then (ACCEPT_TAC o CONJUNCT1)
 QED
 
 val ld_bytes_next_header = ``
@@ -2931,7 +3222,7 @@ val ld_recursive_load_witness_candidate =
   in list_mk_abs(args,list_mk_conj [current,saved,
        mk_disj(ld_retain_saved_normal normal,exceptional)]) end;
 
-val ld_geometry_load_witness_header = ``
+fun ld_geometry_load_witness_formula post = ``
   !R. ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\ o1_run_state_ok vs0 /\
   mem_inv dload_offset_ok CS vs0 /\ mem_inv dload_headroom_ok CS vs0 /\
   callee_first names CS.ctx_functions /\
@@ -2939,11 +3230,30 @@ val ld_geometry_load_witness_header = ``
   (^ld_recursive_load_witness_complete) vs0 CT stk un gn j t /\
   step_inst fuel CT j t = OK z /\
   active_inst gn j' (z with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  (^ld_recursive_load_witness_candidate) vs0 CT stk (step_taint j t z un) gn j'
+  (^post) vs0 CT stk (step_taint j t z un) gn j'
     (z with vs_inst_idx := SUC t.vs_inst_idx)``;
 
+val ld_recursive_load_stopped_candidate =
+  ld_map_combined_normal ld_stopped_source ld_recursive_load_witness_candidate;
+val ld_geometry_load_witness_header =
+  ld_geometry_load_witness_formula ld_recursive_load_witness_candidate;
+val ld_geometry_load_stopped_header =
+  ld_geometry_load_witness_formula ld_recursive_load_stopped_candidate;
+
+Triviality ld_load_stopped_forget:
+  (^ld_recursive_load_stopped_candidate) vs0 CT stk un gn j t ==>
+  (^ld_recursive_load_witness_candidate) vs0 CT stk un gn j t
+Proof
+  BETA_TAC >>
+  ho_match_mp_tac MONO_AND >> conj_tac >- simp[] >>
+  ho_match_mp_tac MONO_AND >> conj_tac >- simp[] >>
+  ho_match_mp_tac MONO_OR >> reverse conj_tac >- simp[] >>
+  rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
+  disch_then (ACCEPT_TAC o CONJUNCT1)
+QED
+
 Theorem ld_recursive_geometry_load_next_witness_static[local]:
-  ^(subst [``o1_run_state_ok`` |-> ld_static_run] ld_geometry_load_witness_header)
+  ^(subst [``o1_run_state_ok`` |-> ld_static_run] ld_geometry_load_stopped_header)
 Proof
   gen_tac >> BETA_TAC >> strip_tac >>
   qpat_x_assum `!q. q < LENGTH astk ==> _` (mk_asm "saved") >>
@@ -3233,6 +3543,15 @@ Proof
     `nexta`, `a3`, `pre ++ [i]`, `rest`, `p ++ [a;b;c;d]`, `nextcode`,
     `nexttail`, `bpre`, `bpost`, `qpre`, `qpost`, `supports`, `savedkeys`,
     `s0`, `0`] >>
+  reverse conj_tac
+  >- (`lookup_block zs.vs_current_bb fn.fn_blocks = SOME bb` by
+        (qpat_assum `zs.vs_current_bb = s.vs_current_bb` SUBST1_TAC >>
+         first_assum ACCEPT_TAC) >>
+      `~(pure_decode_opcode i.inst_opcode \/
+         MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+        simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+             decodeAbortDefsTheory.operand_only_opcode_def] >>
+      drule_all ld_source_history_after_next >> disch_then ACCEPT_TAC) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   asm "saved" (fn th => asm_rewrite_tac [th]) >>
   (conj_tac
@@ -3302,10 +3621,10 @@ Theorem ld_recursive_geometry_load_next_witness[local]:
   ^ld_geometry_load_witness_header
 Proof
   rpt gen_tac >> CONV_TAC (DEPTH_CONV BETA_CONV) >> disch_tac >>
+  match_mp_tac (BETA_RULE ld_load_stopped_forget) >>
   match_mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV) ld_recursive_geometry_load_next_witness_static) >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
-  first_x_assum (map_every assume_tac o CONJUNCTS) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  RULE_L_ASSUM_TAC CONJUNCTS >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 val _ = save_thm ("ld_recursive_geometry_load_next_witness",
                   ld_recursive_geometry_load_next_witness);
@@ -3324,9 +3643,14 @@ val ld_geometry_load_header = ``
 Theorem ld_recursive_geometry_load_next_static:
   ^(subst [``o1_run_state_ok`` |-> ld_static_run] ld_geometry_load_header)
 Proof
-  qspec_then `\E astk gstk savedkeys. T` mp_tac
-    ld_recursive_geometry_load_next_witness_static >>
-  BETA_TAC >> pure_rewrite_tac [AND_CLAUSES] >> simp[]
+  qspec_then `\E astk gstk savedkeys. T` mp_tac ld_recursive_geometry_load_next_witness_static >>
+  BETA_TAC >> simp_tac pure_ss [AND_CLAUSES, IMP_CLAUSES, FORALL_SIMP] >>
+  disch_then (fn th => disch_then (mp_tac o MATCH_MP th)) >>
+  ho_match_mp_tac MONO_AND >> conj_tac >- simp[] >>
+  ho_match_mp_tac MONO_AND >> conj_tac >- simp[] >>
+  ho_match_mp_tac MONO_OR >> reverse conj_tac >- simp[] >>
+  rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
+  disch_then (ACCEPT_TAC o CONJUNCT1)
 QED
 
 Theorem ld_recursive_geometry_load_next:
@@ -3560,24 +3884,32 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-val ld_recursive_guarded_call_goal =
+fun ld_recursive_guarded_call_goal result =
   let
     val (p,body) = dest_forall (concl ld_frame_reachable_projected_ind)
     val (clauses,_) = dest_imp body
     val clause = subst [p |-> ld_recursive_guarded_candidate]
       (List.nth(strip_conj clauses,3))
     val (v0::ct::rest,b) = strip_forall clause
+    val (premise,post) = dest_imp b
+    val (_,post_args) = strip_comb post
+    val conclusion = list_mk_comb(result,post_args)
   in subst [v0 |-> mk_var("vs0",type_of v0),
-            ct |-> mk_var("CT",type_of ct)] (list_mk_forall(rest,b)) end;
+            ct |-> mk_var("CT",type_of ct)] (list_mk_forall(rest,mk_imp(premise,conclusion))) end;
 
-val ld_guarded_call_header = ``
+fun ld_guarded_call_header_for result = ``
   ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view CS CT /\
   dead_wf D /\ o1_ctx_shape CS /\ o1_run_state_ok vs0 /\
   o1_src_inv D CS vs0 /\ callee_first names CS.ctx_functions /\
-  lo = vs0.vs_alloca_next ==> ^ld_recursive_guarded_call_goal``;
+  lo = vs0.vs_alloca_next ==> ^(ld_recursive_guarded_call_goal result)``;
+
+val ld_guarded_call_header = ld_guarded_call_header_for ld_recursive_guarded_candidate;
+val ld_stopped_call_result =
+  ld_map_combined_normal ``need_history ==> ^ld_stopped_source`` ld_recursive_guarded_candidate;
+val ld_stopped_call_header = ld_guarded_call_header_for ld_stopped_call_result;
 
 Theorem ld_recursive_guarded_call_clause_static[local]:
-  ^(subst [``o1_run_state_ok`` |-> ld_static_run] ld_guarded_call_header)
+  ^(subst [``o1_run_state_ok`` |-> ld_static_run] ld_stopped_call_header)
 Proof
   strip_tac >> rule_assum_tac BETA_RULE >> rpt gen_tac >> strip_tac >>
   drule_all ld_recursive_guarded_call_anchor >>
@@ -3613,8 +3945,12 @@ Proof
     (qpat_assum `o1_src_inv D CS vs0` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      simp[o1PassContractTheory.o1_src_inv_def] >> metis_tac[]) >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
   `taint_ok fn tn' i s''` by
-    (drule_all lowerDloadReachableDisciplineTheory.ld_annotated_taint_ok >> simp[]) >>
+    (drule_all lowerDloadReachableDisciplineTheory.ld_annotated_taint_ok_nonwindow >> simp[]) >>
   drule_at (Pat `ld_normal_data _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)
     lowerDloadCallNormalEntryTheory.ld_call_normal_entry_backward >>
   simp[] >>
@@ -3733,6 +4069,12 @@ Proof
     `s.vs_alloca_next`, `supply`, `raw`, `bb'`, `gb'`, `supply`, `supply`,
     `amid`, `aend`, `[]`, `post''`, `[]`, `code`, `tail'`, `[]`, `bpost'`,
     `[]`, `qpost'`, `V::supports`, `keys::savedkeys`, `ss`, `0`] >>
+  reverse conj_tac >-
+    (disch_tac >>
+     `ptr_discipline vs0.vs_alloca_next CS vs0` by
+       (drule_all lowerDloadReachableFloorTheory.ld_o1_src_inv_frontier_discipline_static >>
+        disch_then ACCEPT_TAC) >>
+     drule_all ld_source_history_after_entry >> disch_then ACCEPT_TAC) >>
   reverse conj_tac >- (first_assum ACCEPT_TAC) >>
   reverse conj_tac >-
     (disch_tac >>
@@ -3797,7 +4139,8 @@ Theorem ld_recursive_guarded_call_clause[local]:
   ^ld_guarded_call_header
 Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >> disch_tac >>
-  match_mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV) ld_recursive_guarded_call_clause_static) >>
+  match_mp_tac (SIMP_RULE pure_ss [IMP_CLAUSES, AND_CLAUSES] (BETA_RULE
+    (Q.INST [`need_history` |-> `F`] ld_recursive_guarded_call_clause_static))) >>
   rule_assum_tac (REWRITE_RULE [o1PassContractTheory.o1_run_state_ok_def]) >>
   asm_simp_tac bool_ss []
 QED
@@ -3813,7 +4156,7 @@ val ld_geometry_call_header = ``
 Theorem ld_recursive_geometry_call_clause_static:
   ^(subst [``o1_run_state_ok`` |-> ld_static_run] ld_geometry_call_header)
 Proof
-  mp_tac (Q.INST [`b` |-> `F`] ld_recursive_guarded_call_clause_static) >>
+  mp_tac (Q.INST [`b` |-> `F`, `need_history` |-> `F`] ld_recursive_guarded_call_clause_static) >>
   CONV_TAC (REDEPTH_CONV BETA_CONV) >>
   pure_rewrite_tac [IMP_CLAUSES, AND_CLAUSES] >> disch_then ACCEPT_TAC
 QED
@@ -4102,39 +4445,80 @@ val _ = if length ld_recursive_saved_clause_goals = 5 andalso
 
 (* Sole combined prospective closure candidate: geometry and saved slices
    share the normal arm's witnesses. Clause terms below are not proofs. *)
+val ld_recursive_decode_tail = ``\gn j t.
+  ?bb. lookup_block t.vs_current_bb gn.fn_blocks = SOME bb /\
+    get_instruction bb t.vs_inst_idx = SOME j /\ decode_abort_prefix_at bb t``;
+
+val ld_recursive_combined_base = ld_refine_geometry ld_recursive_saved_candidate;
+
 val ld_recursive_combined_candidate =
-  ld_refine_geometry ld_recursive_saved_candidate;
+  let
+    val (args,body) = strip_abs ld_recursive_combined_base
+    val [current,saved,alternatives] = strip_conj body
+    val (normal,exceptional) = dest_disj alternatives
+    val tail = list_mk_comb(ld_recursive_decode_tail,List.drop(args,4))
+  in list_mk_abs(args,list_mk_conj [current,saved,
+       list_mk_disj [ld_retain_stopped_normal args normal, exceptional, rhs (concl (DEPTH_CONV BETA_CONV tail))]]) end;
+
+Theorem ld_recursive_decode_tail_window:
+  (^ld_recursive_decode_tail) gn j t ==>
+  (MEM j.inst_opcode [MLOAD; ILOAD; SHA3] \/
+    pure_decode_opcode j.inst_opcode \/ j.inst_opcode = ASSERT) /\
+  ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE
+Proof
+  BETA_TAC >> strip_tac >> drule_all decodeStopReachTheory.decode_abort_window >>
+  disch_then (assume_tac o CONJUNCT1) >>
+  gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+      decodeAbortDefsTheory.operand_only_opcode_def, is_terminator_def]
+QED
+
+Theorem ld_recursive_decode_tail_next[local]:
+  ALL_DISTINCT (MAP (\b. b.bb_label) gn.fn_blocks) /\
+  (^ld_recursive_decode_tail) gn j t /\
+  step_inst fuel CT j t = OK z /\
+  active_inst gn j' (z with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  (^ld_recursive_decode_tail) gn j' (z with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  BETA_TAC >> strip_tac >>
+  drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
+  qpat_x_assum `!fuel ctx t'. step_inst _ _ _ _ = OK _ ==> _` drule_all >>
+  strip_tac >> qexists_tac `bb` >> simp[] >>
+  qpat_assum `active_inst gn j' _` mp_tac >>
+  simp[NoAsms, active_inst_def] >> strip_tac >>
+  `lookup_block t.vs_current_bb gn.fn_blocks = SOME bb'` by
+    (irule MEM_lookup_block >> asm_rewrite_tac []) >>
+  gvs[get_instruction_def]
+QED
+
+Theorem ld_recursive_combined_base_forget[local]:
+  !vs0 CT stk un gn j t.
+    (^ld_recursive_combined_candidate) vs0 CT stk un gn j t /\
+    ~(^ld_recursive_decode_tail) gn j t ==>
+    (^ld_recursive_combined_base) vs0 CT stk un gn j t
+Proof
+  rpt gen_tac >> BETA_TAC >>
+  disch_then (CONJUNCTS_THEN2 (REPEAT_TCL CONJUNCTS_THEN assume_tac) assume_tac) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `(?astk gstk. _) \/ _` (DISJ_CASES_THEN2 mp_tac mp_tac)
+  >- (disch_tac >> disj1_tac >> pop_assum mp_tac >> rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
+      disch_then (ACCEPT_TAC o CONJUNCT1)) >>
+  disch_then (DISJ_CASES_THEN2 (fn th => disj2_tac >> ACCEPT_TAC th)
+    (fn yes => qpat_x_assum `~(?bb. _)`
+      (fn no => CONTR_TAC (MP (NOT_ELIM no) yes))))
+QED
 
 Theorem ld_recursive_combined_saved_forget:
   !vs0 CT stk un gn j t.
-    (^ld_recursive_combined_candidate) vs0 CT stk un gn j t ==>
+    (^ld_recursive_combined_candidate) vs0 CT stk un gn j t /\
+    ~(^ld_recursive_decode_tail) gn j t ==>
     (^ld_recursive_saved_candidate) vs0 CT stk un gn j t
 Proof
-  rpt gen_tac >> BETA_TAC >>
-  disch_then (mp_tac o CONJUNCT2 o CONJUNCT2) >>
-  disch_then (DISJ_CASES_THEN2 mp_tac mp_tac)
-  >- (disch_tac >> disj1_tac >> pop_assum mp_tac >>
-      rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >> simp[]) >>
-  disch_tac >> disj2_tac >> first_assum ACCEPT_TAC
-QED
-
-Theorem ld_recursive_combined_geometry_forget:
-  !vs0 CT stk un gn j t.
-    (^ld_recursive_combined_candidate) vs0 CT stk un gn j t ==>
-    (^ld_recursive_geometry_candidate) vs0 CT stk un gn j t
-Proof
-  rpt gen_tac >> BETA_TAC >>
-  disch_then (fn th => assume_tac (CONJUNCT1 th) >>
-    assume_tac (CONJUNCT1 (CONJUNCT2 th)) >>
-    mp_tac (CONJUNCT2 (CONJUNCT2 th))) >>
-  disch_then (DISJ_CASES_THEN2 mp_tac mp_tac)
-  >- (disch_tac >> conj_tac >- first_assum ACCEPT_TAC >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      disj1_tac >> pop_assum mp_tac >>
-      rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >> simp[]) >>
-  disch_tac >> conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  disj2_tac >> first_assum ACCEPT_TAC
+  rpt gen_tac >> disch_then (mp_tac o MATCH_MP ld_recursive_combined_base_forget) >>
+  BETA_TAC >> disch_then (mp_tac o CONJUNCT2 o CONJUNCT2) >>
+  disch_then (DISJ_CASES_THEN2 mp_tac (fn th => disj2_tac >> ACCEPT_TAC th)) >>
+  disch_tac >> disj1_tac >> pop_assum mp_tac >> rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
+  disch_then (ACCEPT_TAC o CONJUNCT1)
 QED
 
 val ld_recursive_combined_clause_goals =
@@ -4169,8 +4553,9 @@ Theorem ld_recursive_combined_prefix_next:
     (z with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   BETA_TAC >> disch_tac >> RULE_L_ASSUM_TAC CONJUNCTS >>
-  qspec_then `\E astk gstk savedkeys ta.
-    (^ld_indexed_saved_geometry) lo E astk gstk savedkeys /\ alloca_inv ta`
+  qspec_then `\E astk gstk savedkeys ta AP AG tn fn i s.
+    (^ld_indexed_saved_geometry) lo E astk gstk savedkeys /\ alloca_inv ta /\
+    ^ld_stopped_source`
     mp_tac ld_recursive_witness_prefix_next >>
   CONV_TAC (REDEPTH_CONV BETA_CONV) >>
   (impl_tac >-
@@ -4195,16 +4580,30 @@ QED
 
 
 Theorem ld_historical_combined_operational[local]:
+  ptr_discipline lo CS vs0 /\
   (^ld_historical_combined_candidate) vs0 CT stk un gn j t ==>
   (^ld_recursive_combined_candidate) vs0 CT stk un gn j t
 Proof
-  BETA_TAC >>
-  rpt (FIRST [disch_then ACCEPT_TAC,
-              disch_then (ACCEPT_TAC o CONJUNCT2),
-              ho_match_mp_tac MONO_OR, ho_match_mp_tac MONO_AND,
-              ho_match_mp_tac MONO_EXISTS, ho_match_mp_tac MONO_ALL,
-              ho_match_mp_tac MONO_IMP, conj_tac, gen_tac]) >>
-  simp[]
+  disch_then (CONJUNCTS_THEN2 assume_tac mp_tac) >> BETA_TAC >>
+  ho_match_mp_tac MONO_AND >> conj_tac >- simp[] >>
+  ho_match_mp_tac MONO_AND >> conj_tac >- simp[] >>
+  disch_then (DISJ_CASES_THEN2 assume_tac assume_tac)
+  >- (disj1_tac >> pop_assum mp_tac >> rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
+      disch_then (fn th => assume_tac (CONJUNCT1 th) >>
+        assume_tac (CONJUNCT2 th)) >>
+      conj_tac
+      >- (qpat_assum `(_ /\ _) /\ alloca_inv ta` mp_tac >>
+          rpt (FIRST [disch_then ACCEPT_TAC,
+                      disch_then (ACCEPT_TAC o CONJUNCT2),
+                      ho_match_mp_tac MONO_AND, ho_match_mp_tac MONO_EXISTS,
+                      ho_match_mp_tac MONO_ALL, ho_match_mp_tac MONO_IMP,
+                      conj_tac, gen_tac])) >>
+      RULE_L_ASSUM_TAC CONJUNCTS >>
+      `!n. s.vs_inst_idx = SUC n ==>
+        ~(pure_decode_opcode (EL n bb.bb_instructions).inst_opcode \/
+          MEM (EL n bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by simp[] >>
+      drule_all ld_source_history_after_nonwindow >> disch_then ACCEPT_TAC) >>
+  disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC
 QED
 
 (* As with ld_entry_geometry_history_goal, specialize only the rule's two
@@ -4224,11 +4623,15 @@ val ld_combined_entry_header = ``
 Theorem ld_recursive_combined_entry_clause_static:
   ^(subst [``o1_run_state_ok`` |-> ld_static_run] ld_combined_entry_header)
 Proof
-  strip_tac >> rule_assum_tac BETA_RULE >>
+  strip_tac >> rule_assum_tac BETA_RULE >> RULE_L_ASSUM_TAC CONJUNCTS >>
   mp_tac ld_historical_combined_entry_clause_static >>
   (impl_tac >- simp[]) >>
   disch_tac >> rpt gen_tac >> strip_tac >>
   irule ld_historical_combined_operational >> BETA_TAC >>
+  conj_tac
+  >- (qpat_assum `lo = vs0.vs_alloca_next` SUBST1_TAC >>
+      irule lowerDloadReachableFloorTheory.ld_o1_src_inv_frontier_discipline_static >>
+      simp[] >> qexists_tac `D` >> first_assum ACCEPT_TAC) >>
   first_x_assum irule >> simp[]
 QED
 
@@ -4249,20 +4652,20 @@ fun ld_combined_restriction restriction =
     val (args,body) = strip_abs ld_recursive_combined_candidate
     val [current,saved,alternatives] = strip_conj body
     val (ws,b) = strip_exists (fst(dest_disj alternatives))
-    val (base_saved,anchor) = dest_conj b
+    val ((base_saved,anchor),stopped) = (dest_conj (fst(dest_conj b)),snd(dest_conj b))
     val (base,slice) = dest_conj base_saved
     val (_,ordinary) = strip_abs restriction
     val (_,ob) = strip_exists ordinary
     val restriction = snd(dest_conj ob)
   in list_mk_abs(args,list_mk_conj [current,saved,
-       list_mk_exists(ws,mk_conj(mk_conj(mk_conj(base,restriction),slice),anchor))]) end;
+       list_mk_exists(ws,mk_conj(mk_conj(mk_conj(mk_conj(base,restriction),slice),anchor),stopped))]) end;
 
 val ld_recursive_combined_ordinary_zero =
   ld_combined_restriction ld_recursive_ordinary_zero;
 
 Theorem ld_recursive_combined_singleton_next[local]:
   !ops. (^ld_singleton_next_callback) /\
-  (!op. MEM op ops ==> op <> DLOAD /\ op <> DLOADBYTES) ==>
+  (!op. MEM op ops ==> op <> DLOAD /\ op <> DLOADBYTES /\ op <> INVOKE) ==>
   ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
   mem_inv dload_headroom_ok CS vs0 /\
   callee_first names CS.ctx_functions /\
@@ -4288,12 +4691,13 @@ Proof
     (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
       qpat_assum `?astk gstk. _` mp_tac >>
       rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
-      disch_then (ACCEPT_TAC o CONJUNCT1)])) >>
+      disch_then (ACCEPT_TAC o CONJUNCT1 o CONJUNCT1)])) >>
   disch_tac >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   pop_assum mp_tac >> pure_rewrite_tac [CONJ_ASSOC] >>
-  disch_then ACCEPT_TAC
+  disch_then (DISJ_CASES_THEN2 (fn th => disj1_tac >> ACCEPT_TAC th) assume_tac) >>
+  disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem ld_recursive_combined_ordinary_next:
@@ -4321,7 +4725,7 @@ val ld_recursive_combined_restore_ordinary_zero =
 Theorem ld_restore_ordinary_next_callback[local]:
   ^(subst [``ops:opcode list`` |-> ld_restore_ordinary_opcodes] ld_singleton_next_callback)
 Proof
-  rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   Cases_on `i.inst_opcode = SETFMP`
   >- (drule_all ld_normal_restore_backward >> strip_tac >>
       qexists_tac `s'` >> simp[] >>
@@ -4362,24 +4766,21 @@ Theorem ld_recursive_combined_external_next:
   (^ld_recursive_combined_candidate) vs0 CT stk (step_taint j t z un) gn j'
     (z with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
-  BETA_TAC >> disch_tac >> RULE_L_ASSUM_TAC CONJUNCTS >>
-  `alloca_inv (z with vs_inst_idx := SUC t.vs_inst_idx)` by
-    (irule ld_step_next_alloca_inv >> goal_assum (drule_at Any) >>
-     goal_assum (drule_at Any)) >>
-  qspecl_then [`\E astk gstk savedkeys.
-    (^ld_indexed_saved_geometry) lo E astk gstk savedkeys`, `alloca_inv`]
-    mp_tac ld_recursive_external_next_witness >>
-  CONV_TAC (REDEPTH_CONV BETA_CONV) >>
+  qspec_then `^ld_external_opcodes` mp_tac ld_recursive_combined_singleton_next >>
   (impl_tac >-
-    (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
-      qpat_assum `?astk gstk. _` mp_tac >>
-      rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
-      disch_then (ACCEPT_TAC o CONJUNCT1)])) >>
-  disch_tac >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  pop_assum mp_tac >> pure_rewrite_tac [CONJ_ASSOC] >>
-  disch_then ACCEPT_TAC
+    (conj_tac >- ACCEPT_TAC ld_external_next_callback >>
+     simp[MEM] >> rpt strip_tac >> gvs[])) >>
+  disch_tac >> strip_tac >> first_x_assum irule >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qpat_x_assum `(^ld_recursive_combined_external_zero) _ _ _ _ _ _ _` mp_tac >>
+  BETA_TAC >>
+  ho_match_mp_tac MONO_AND >> conj_tac >- simp[] >>
+  ho_match_mp_tac MONO_AND >> conj_tac >- simp[] >>
+  rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  asm_rewrite_tac[] >>
+  drule ld_external_opcode_nonwindow >> strip_tac >>
+  drule_all ld_source_guard_nonwindow >> disch_then ACCEPT_TAC
 QED
 
 val ld_recursive_combined_bytes_complete =
@@ -4411,12 +4812,13 @@ Proof
     (rpt conj_tac >> FIRST [first_assum ACCEPT_TAC,
       qpat_assum `?astk gstk. _` mp_tac >>
       rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
-      disch_then (ACCEPT_TAC o CONJUNCT1)])) >>
+      disch_then (ACCEPT_TAC o CONJUNCT1 o CONJUNCT1)])) >>
   disch_tac >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   pop_assum mp_tac >> pure_rewrite_tac [CONJ_ASSOC] >>
-  disch_then ACCEPT_TAC
+  disch_then (DISJ_CASES_THEN2 (fn th => disj1_tac >> ACCEPT_TAC th) assume_tac) >>
+  disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem ld_recursive_combined_bytes_next:
@@ -4471,12 +4873,12 @@ Proof
   BETA_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `(?astk gstk. _) \/ _` mp_tac >>
-  ho_match_mp_tac MONO_OR >> conj_tac
-  >- (rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
+  qpat_x_assum `(?astk gstk. _) \/ _`
+    (DISJ_CASES_THEN2 assume_tac assume_tac)
+  >- (disj1_tac >> pop_assum mp_tac >> rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
       disch_tac >> RULE_L_ASSUM_TAC CONJUNCTS >>
       rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then ACCEPT_TAC
+  disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem ld_recursive_combined_load_next:
@@ -4505,7 +4907,9 @@ Theorem ld_recursive_combined_block_clause_static:
   ^(subst [``o1_run_state_ok`` |-> ld_static_run] ld_combined_block_header)
 Proof
   strip_tac >> rule_assum_tac BETA_RULE >> rpt gen_tac >> strip_tac >>
-  drule ld_recursive_combined_saved_forget >> disch_tac >>
+  `~(^ld_recursive_decode_tail) fn inst s` by
+    (strip_tac >> drule ld_recursive_decode_tail_window >> simp[]) >>
+  drule_all ld_recursive_combined_saved_forget >> disch_tac >>
   `alloca_inv s /\ (!f i st tv. MEM (f,i,st,tv) stk ==> alloca_inv st)` by
     (qpat_assum `(^ld_recursive_combined_candidate) _ _ _ _ _ _ _`
        (mp_tac o BETA_RULE) >>
@@ -4532,7 +4936,9 @@ Proof
   disch_tac >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  first_assum ACCEPT_TAC
+  pop_assum mp_tac >> pure_rewrite_tac [CONJ_ASSOC] >>
+  disch_then (DISJ_CASES_THEN2 (fn th => disj1_tac >> ACCEPT_TAC th) assume_tac) >>
+  disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem ld_recursive_combined_block_clause:
@@ -4570,7 +4976,7 @@ Proof
       qpat_assum `?astk gstk. _` mp_tac >>
       rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
       CONV_TAC (REDEPTH_CONV BETA_CONV) >>
-      disch_then (assume_tac o CONJUNCT1) >>
+      disch_then (assume_tac o CONJUNCT1 o CONJUNCT1) >>
       conj_tac >- first_assum ACCEPT_TAC >>
       gen_tac >> disch_tac >>
       ho_match_mp_tac lowerDloadReturnSnapshotTheory.ld_indexed_saved_geometry_transport >>
@@ -4582,7 +4988,9 @@ Proof
   disch_tac >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  first_assum ACCEPT_TAC
+  pop_assum mp_tac >> pure_rewrite_tac [CONJ_ASSOC] >>
+  disch_then (DISJ_CASES_THEN2 (fn th => disj1_tac >> ACCEPT_TAC th) assume_tac) >>
+  disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC
 QED
 
 val ld_recursive_combined_call_fixed_goal =
@@ -4599,10 +5007,29 @@ val ld_combined_call_header = ``
 Theorem ld_recursive_combined_call_clause_static:
   ^(subst [``o1_run_state_ok`` |-> ld_static_run] ld_combined_call_header)
 Proof
-  CONV_TAC (REDEPTH_CONV BETA_CONV) >>
-  mp_tac (Q.INST [`b` |-> `T`] ld_recursive_guarded_call_clause_static) >>
-  CONV_TAC (REDEPTH_CONV BETA_CONV) >>
-  pure_rewrite_tac [IMP_CLAUSES, AND_CLAUSES] >> disch_then ACCEPT_TAC
+  BETA_TAC >> strip_tac >>
+  mp_tac (SIMP_RULE pure_ss [IMP_CLAUSES, AND_CLAUSES] (BETA_RULE
+    (Q.INST [`b` |-> `T`, `need_history` |-> `T`]
+       ld_recursive_guarded_call_clause_static))) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_tac >>
+  rpt gen_tac >> disch_tac >> RULE_L_ASSUM_TAC CONJUNCTS >>
+  `~(^ld_recursive_decode_tail) caller inv' s` by
+    (strip_tac >> drule ld_recursive_decode_tail_window >> simp[]) >>
+  qspecl_then [`vs0`, `CT`, `stk`, `tn`, `caller`, `inv'`, `s`]
+    (mp_tac o BETA_RULE) ld_recursive_combined_base_forget >>
+  RULE_ASSUM_TAC BETA_RULE >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_tac >>
+  rule_assum_tac BETA_RULE >>
+  qpat_x_assum `!stk tn caller inv s nm ops callee args cs s1 inst. _`
+    (qspecl_then [`stk`, `tn`, `caller`, `inv'`, `s`, `nm`, `ops`, `callee`,
+      `args`, `cs`, `s1`, `inst`] mp_tac) >>
+  impl_tac >- (asm_rewrite_tac[]) >>
+  disch_tac >> RULE_L_ASSUM_TAC CONJUNCTS >> BETA_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `(?astk gstk. _) \/ _`
+    (DISJ_CASES_THEN2 (fn th => disj1_tac >> ACCEPT_TAC th) assume_tac) >>
+  disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem ld_recursive_combined_call_clause:
@@ -4614,7 +5041,7 @@ Proof
   asm_simp_tac bool_ss []
 QED
 
-val ld_recursive_combined_return_zero = ld_call_zero ld_recursive_combined_candidate;
+val ld_recursive_combined_return_zero = ld_call_zero ld_recursive_combined_base;
 
 (* Opcode/supply inversion only: independent of recursive witness packaging. *)
 Theorem ld_supply_intret_anchor[local]:
@@ -4664,6 +5091,11 @@ Theorem ld_recursive_combined_return_anchor_static:
 Proof
   reverse (BETA_TAC >> strip_tac >>
     drule o1ContractSimplifyCfgSrcFrameTheory.step_inst_intret_opcodes >> strip_tac)
+  >- (`(^ld_recursive_decode_tail) gn j t` by
+        (BETA_TAC >> qexists_tac `bb` >> asm_rewrite_tac[]) >>
+      drule ld_recursive_decode_tail_window >>
+      fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def])
   >- (drule_all ld_revert_pair_interval_step >>
       disch_then (qspecl_then [`t`, `tend`, `ret`, `fuel`, `CT`] mp_tac) >>
       simp[]) >>
@@ -4773,8 +5205,12 @@ Proof
      POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
      fs[o1PassContractTheory.o1_ctx_shape_def, EVERY_MEM,
        o1PassContractTheory.o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def]) >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
   `taint_ok fn tn i s` by
-    (drule_all lowerDloadReachableDisciplineTheory.ld_annotated_taint_ok >> simp[]) >>
+    (drule_all lowerDloadReachableDisciplineTheory.ld_annotated_taint_ok_nonwindow >> simp[]) >>
   `?P. !g. MEM g CS.ctx_functions ==> fn_ptr_ok P g` by
     (qpat_assum `ptr_discipline floor CS vs0` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
@@ -5509,6 +5945,25 @@ Proof
     `a`, `d`, `nd`, `b`, `pre' ++ [sf.lf_inst]`, `rest`,
     `p' ++ [tf.lf_inst]`, `nextcode`, `nexttail`, `bpre'`, `bpost'`, `gp`, `gt`,
     `TL supports`, `TL savedkeys`, `origin`, `0`] >>
+  `ptr_discipline lo CS vs0` by
+    (qpat_assum `lo = vs0.vs_alloca_next` SUBST1_TAC >>
+     RULE_L_ASSUM_TAC (CONJUNCTS o BETA_RULE) >>
+     drule_all lowerDloadReachableFloorTheory.ld_o1_src_inv_frontier_discipline_static >>
+     disch_then ACCEPT_TAC) >>
+  `lookup_block s'.vs_current_bb sf.lf_fn.fn_blocks = SOME bs` by
+    (qpat_assum `s'.vs_current_bb = sf.lf_state.vs_current_bb` SUBST1_TAC >>
+     first_assum ACCEPT_TAC) >>
+  `bs.bb_instructions = pre' ++ sf.lf_inst::ni::rest` by
+    asm_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+  `~(pure_decode_opcode sf.lf_inst.inst_opcode \/
+     MEM sf.lf_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >>
+  qpat_assum `!inst'. active_inst sf.lf_fn inst' _ ==> _`
+    (qspec_then `ni` (fn th => assume_tac (MP th
+      (ASSUME ``active_inst sf.lf_fn ni
+        (s' with vs_inst_idx := SUC sf.lf_state.vs_inst_idx)``)))) >>
+  drule_all ld_source_history_after_next >> disch_tac >>
   conj_tac
   >- (qpat_x_assum `!inst'. active_inst sf.lf_fn inst' _ ==> _` irule >>
       first_assum ACCEPT_TAC) >>
@@ -5539,10 +5994,13 @@ Proof
                POP_ASSUM_LIST (K ALL_TAC) >> simp[LENGTH_TL]) >>
   conj_tac >- suspend "tail_saved" >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  qpat_x_assum `alloca_inv t'` mp_tac >>
-  simp[venomMemDefsTheory.alloca_inv_def,
-       venomMemDefsTheory.allocas_non_overlapping_def,
-       venomMemDefsTheory.alloca_next_valid_def]
+  conj_tac
+  >- (qpat_x_assum `alloca_inv t'` mp_tac >>
+      simp[venomMemDefsTheory.alloca_inv_def,
+           venomMemDefsTheory.allocas_non_overlapping_def,
+           venomMemDefsTheory.alloca_next_valid_def]) >>
+  qpat_x_assum `?stk PG G. frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _`
+    (ACCEPT_TAC o SIMP_RULE (srw_ss()) [])
 QED
 
 Resume ld_recursive_return_restore_static[normal_data_position]:
@@ -5648,7 +6106,7 @@ Resume ld_recursive_return_restore_static[revert_successor]:
      simp_tac (srw_ss()) [] >> first_assum ACCEPT_TAC)) >>
   CONV_TAC (REDEPTH_CONV BETA_CONV) >>
   disch_then (strip_assume_tac o SIMP_RULE (srw_ss()) []) >>
-  disj2_tac >> qexistsl [`gb'`,`copypos`,`endpos`] >>
+  disj2_tac >> disj1_tac >> qexistsl [`gb'`,`copypos`,`endpos`] >>
   simp_tac (srw_ss()) [] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
@@ -5898,7 +6356,12 @@ Theorem ld_recursive_combined_request_observation:
     (t.vs_transient t.vs_call_ctx.cc_address)
 Proof
   strip_tac >>
-  drule ld_recursive_combined_saved_forget >>
+  `~(^ld_recursive_decode_tail) gn j t` by
+    (BETA_TAC >> strip_tac >>
+     drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
+     qpat_x_assum `!fuel ctx t'. step_inst _ _ _ _ = OK _ ==> _` drule_all >>
+     strip_tac >> gvs[]) >>
+  drule_all ld_recursive_combined_saved_forget >>
   disch_then (mp_tac o MATCH_MP ld_recursive_saved_forget) >>
   qpat_x_assum `(^ld_recursive_combined_candidate) _ _ _ _ _ _ _` kall_tac >>
   BETA_TAC >> disch_then (DISJ_CASES_THEN2 mp_tac mp_tac)
@@ -5947,6 +6410,23 @@ Proof
           qpat_x_assum `V = set (fn_ir_vars fn)` (fn th => rewrite_tac[th]) >>
             metis_tac[]]) >> simp[]) >>
   strip_tac >> drule_all ld_revert_interval_requests >> strip_tac >> gvs[]
+QED
+
+Triviality ld_recursive_combined_decode_next:
+  alloca_inv t /\ (!f i st tv. MEM (f,i,st,tv) stk ==> alloca_inv st) /\
+  ALL_DISTINCT (MAP (\b. b.bb_label) gn.fn_blocks) /\
+  (^ld_recursive_decode_tail) gn j t /\ step_inst fuel CT j t = OK z /\
+  active_inst gn j' (z with vs_inst_idx := SUC t.vs_inst_idx) ==>
+  (^ld_recursive_combined_candidate) vs0 CT stk (step_taint j t z un) gn j'
+    (z with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  drule_all ld_recursive_decode_tail_next >> disch_tac >>
+  BETA_TAC >> conj_tac
+  >- (irule ld_step_next_alloca_inv >> goal_assum (drule_at Any) >>
+      goal_assum (drule_at Any)) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  disj2_tac >> disj2_tac >> first_assum (ACCEPT_TAC o BETA_RULE)
 QED
 
 Theorem ld_recursive_combined_exceptional_next[local]:
@@ -6180,7 +6660,8 @@ Proof
 QED
 
 Theorem ld_completion_reassociate[local]:
-  (((b /\ s) /\ a) /\ c) /\ r <=> ((b /\ (r /\ c)) /\ s) /\ a
+  ((((b /\ s) /\ a) /\ h) /\ c) /\ r <=>
+  (((b /\ (r /\ c)) /\ s) /\ a) /\ h
 Proof
   metis_tac[]
 QED
@@ -6221,13 +6702,13 @@ val ld_recursive_combined_singleton_choice =
     val [current,saved,normal] = strip_conj body
     val (ws,bc) = strip_exists normal
     val b = fst(dest_conj bc)
-    val (base_saved,anchor) = dest_conj b
-    val (base,slice) = dest_conj base_saved
     fun restrict tm =
       let val (_,body) = strip_abs tm
           val (_,nb) = strip_exists (last (strip_conj body))
-          val (br,_) = dest_conj (fst(dest_conj nb))
-      in snd(dest_conj br) end
+          val anchored = fst(dest_conj nb)
+          val sliced = fst(dest_conj anchored)
+          val restricted = fst(dest_conj sliced)
+      in snd(dest_conj restricted) end
     val rs = map restrict [ld_recursive_combined_restore_ordinary_zero,
       ld_recursive_combined_external_zero,ld_recursive_combined_alloca_zero]
   in list_mk_abs(args,list_mk_conj [current,saved,
@@ -6247,7 +6728,8 @@ Proof
 QED
 
 Theorem ld_recursive_combined_singleton_choice_intro[local]:
-  o1_ctx_shape CS /\
+  o1_ctx_shape CS /\ mem_inv dload_headroom_ok CS vs0 /\
+  callee_first names CS.ctx_functions /\ ~(^ld_recursive_decode_tail) gn j t /\
   (!g. MEM g CS.ctx_functions ==> fn_ptr_ok P g) /\
   ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel CT j t = OK z ==>
@@ -6260,12 +6742,21 @@ Proof
   rpt (ho_match_mp_tac MONO_EXISTS >> gen_tac) >>
   disch_tac >> conj_tac
   >- (pop_assum (ACCEPT_TAC o CONJUNCT1 o CONJUNCT1)) >>
-  pop_assum strip_assume_tac >>
+  RULE_L_ASSUM_TAC CONJUNCTS >>
+  qpat_x_assum `?cpre cpost gpre gpost observed out. _`
+    (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
+  qpat_x_assum `?stk PG G. frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _`
+    (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN assume_tac)) >>
   `code = [i]` by
     (qpat_x_assum `lower_dload_inst_supply a1 i = _` mp_tac >>
      simp[lower_dload_inst_supply_def]) >>
-  `n = 0` by gvs[] >>
-  `j = i` by gvs[] >>
+  `n = 0` by
+    (qpat_assum `SUC n = LENGTH code` mp_tac >>
+     qpat_assum `code = [i]` SUBST1_TAC >> simp[NoAsms]) >>
+  `t = ta /\ un = ua /\ j = i` by
+    (qpat_assum `(n = 0 /\ t = ta /\ _) \/ _` mp_tac >>
+     qpat_assum `n = 0` SUBST1_TAC >> qpat_assum `code = [i]` SUBST1_TAC >>
+     simp[NoAsms]) >>
   `opaque_use_ok fn` by
     (qpat_assum `o1_ctx_shape CS` mp_tac >>
      qpat_assum `CS.ctx_functions = _` mp_tac >>
@@ -6290,27 +6781,45 @@ Proof
      qpat_assum `j = i` mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >>
      rpt strip_tac >> gvs[venomExecSemanticsTheory.step_inst_def,
        venomExecSemanticsTheory.step_inst_base_def]) >>
-  map_every (fn q => qpat_assum q mp_tac)
-    [`n = 0`, `opaque_use_ok fn`, `j = i`, `~is_terminator j.inst_opcode`,
-     `j.inst_opcode <> INVOKE`, `i.inst_opcode <> DLOAD`,
-     `i.inst_opcode <> DLOADBYTES`, `i.inst_opcode <> MEMTOP`,
-     `i.inst_opcode <> FMP_PARAM`, `i.inst_opcode <> GETFMP`,
-     `i.inst_opcode <> PHI`] >>
-  POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
-  qpat_x_assum `j = i` SUBST_ALL_TAC >>
-  qspec_then `i.inst_opcode` mp_tac ld_singleton_opcode_class >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  strip_tac >> asm_rewrite_tac[]
+  Q.SUBGOAL_THEN `MEM i.inst_opcode ^ld_restore_ordinary_opcodes \/
+    MEM i.inst_opcode ^ld_external_opcodes \/ i.inst_opcode = ALLOCA` ASSUME_TAC
+  >- (qpat_assum `j = i` SUBST_ALL_TAC >>
+     qspec_then `i.inst_opcode` mp_tac ld_singleton_opcode_class >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC) >>
+  `LIST_REL (\A g. FINITE A /\
+     CARD A <= LENGTH (FILTER (\ii. ii.inst_opcode = DLOAD) (fn_insts g)))
+     (A::suspended) (fn::MAP (\f. f.cf_fn) (MAP ld_erase_frame astk))` by
+    (qpat_assum `LIST_REL _ (A::suspended) _` mp_tac >>
+     simp[NoAsms, MAP_MAP_o, combinTheory.o_DEF, ld_erase_frame_def]) >>
+  Q.SUBGOAL_THEN `^ld_guarded_source` ASSUME_TAC
+  >- (Cases_on `decode_stop G tn fn s`
+     >- (qpat_x_assum `~(^ld_recursive_decode_tail) gn j t` mp_tac >>
+         qpat_assum `j = i` SUBST1_TAC >> BETA_TAC >>
+         qpat_assum `t = ta` SUBST_ALL_TAC >>
+         qpat_assum `V = set (fn_ir_vars fn)` SUBST_ALL_TAC >>
+         qpat_assum `U = _` SUBST_ALL_TAC >>
+         drule_all ld_recursive_decode_cut >> strip_tac >>
+         Q.SUBGOAL_THEN `?bb. lookup_block ta.vs_current_bb gn.fn_blocks = SOME bb /\
+            get_instruction bb ta.vs_inst_idx = SOME i /\
+            decode_abort_prefix_at bb ta` ASSUME_TAC
+         >- (qexists_tac `gb` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         disch_then (fn no => first_assum (CONTR_TAC o MP (NOT_ELIM no)))) >>
+     qexistsl_tac [`stk'`, `PG`, `G`] >> asm_rewrite_tac[]) >>
+  qpat_x_assum `MEM i.inst_opcode ^ld_restore_ordinary_opcodes \/ _`
+    (DISJ_CASES_THEN2 assume_tac (DISJ_CASES_THEN assume_tac)) >>
+  asm_rewrite_tac[]
 QED
 
 Theorem ld_singleton_reassociate[local]:
-  ((b /\ s) /\ a) /\ r <=> ((b /\ r) /\ s) /\ a
+  (((b /\ s) /\ a) /\ h) /\ r <=> (((b /\ r) /\ s) /\ a) /\ h
 Proof
   metis_tac[]
 QED
 
 Theorem ld_recursive_combined_singleton_split[local]:
-  o1_ctx_shape CS /\
+  o1_ctx_shape CS /\ mem_inv dload_headroom_ok CS vs0 /\
+  callee_first names CS.ctx_functions /\ ~(^ld_recursive_decode_tail) gn j t /\
   (!g. MEM g CS.ctx_functions ==> fn_ptr_ok P g) /\
   ~is_terminator j.inst_opcode /\ j.inst_opcode <> INVOKE /\
   step_inst fuel CT j t = OK z ==>
@@ -6359,6 +6868,10 @@ Proof
   CONV_TAC ld_member_beta_conv >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `(^ld_recursive_combined_candidate) _ _ _ _ _ _ _`
+    (fn th => let val candidate = BETA_RULE th in
+        assume_tac (CONJUNCT1 candidate) >>
+        assume_tac (CONJUNCT1 (CONJUNCT2 candidate)) end) >>
   drule ld_recursive_combined_phase_split >>
   disch_then (DISJ_CASES_THEN2 assume_tac mp_tac)
   >- (irule ld_recursive_combined_prefix_next >>
@@ -6366,15 +6879,23 @@ Proof
   disch_then (DISJ_CASES_THEN2 assume_tac assume_tac)
   >- suspend "complete" >>
   qpat_x_assum `(^ld_recursive_combined_exceptional) _ _ _ _ _ _ _`
-    (strip_assume_tac o BETA_RULE) >>
+    (mp_tac o CONJUNCT2 o CONJUNCT2 o BETA_RULE) >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
     (drule_all ld_stage_member_distinct_labels >> disch_then ACCEPT_TAC) >>
-  irule ld_recursive_combined_exceptional_next >>
-  goal_assum (drule_at Any) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >- (qexists_tac `fuel` >> first_assum ACCEPT_TAC) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  qexistsl [`gb`, `copypos`, `endpos`] >> rpt conj_tac >> first_assum ACCEPT_TAC
+  disch_then (DISJ_CASES_THEN2 strip_assume_tac assume_tac)
+  >- (irule ld_recursive_combined_exceptional_next >>
+      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac >- (qexists_tac `fuel` >> first_assum ACCEPT_TAC) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl [`gb`, `copypos`, `endpos`] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  suspend "decode_tail"
+QED
+
+Resume ld_recursive_member_next_clause_static[decode_tail]:
+  irule ld_recursive_combined_decode_next >> rpt conj_tac >>
+  FIRST [first_assum ACCEPT_TAC, BETA_TAC >> first_assum ACCEPT_TAC,
+         qexists_tac `fuel` >> first_assum ACCEPT_TAC]
 QED
 
 Resume ld_recursive_member_next_clause_static[complete]:
@@ -6403,6 +6924,11 @@ Resume ld_recursive_member_next_clause_static[complete]:
   suspend "nonmacro"
 QED
 Resume ld_recursive_member_next_clause_static[nonmacro]:
+  Cases_on `(^ld_recursive_decode_tail) fn inst s`
+  >- (`ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
+        (drule_all ld_stage_member_distinct_labels >> disch_then ACCEPT_TAC) >>
+      irule ld_recursive_combined_decode_next >> rpt conj_tac >>
+      FIRST [first_assum ACCEPT_TAC, qexists_tac `fuel` >> first_assum ACCEPT_TAC]) >>
   drule_all ld_recursive_combined_singleton_split >>
   disch_then (DISJ_CASES_THEN2 assume_tac mp_tac)
   >- (irule ld_recursive_combined_restore_ordinary_next >>
@@ -6659,7 +7185,7 @@ QED
 (* Same normal witness, strengthened only at its existential boundary. *)
 val ld_recursive_halt_zero =
   let
-    val (args,body) = strip_abs ld_recursive_combined_candidate
+    val (args,body) = strip_abs ld_recursive_combined_base
     val (g1,rest) = dest_conj body
     val (g2,alts) = dest_conj rest
     val (ws,b) = strip_exists (fst (dest_disj alts))
@@ -6676,7 +7202,15 @@ Theorem ld_recursive_combined_halt_anchor:
   j.inst_opcode <> INVOKE /\ step_inst fuel CT j t = Halt h ==>
   (^ld_recursive_halt_zero) vs0 CT stk un gn j t
 Proof
-  BETA_TAC >> disch_tac >> RULE_L_ASSUM_TAC CONJUNCTS >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `~(^ld_recursive_decode_tail) gn j t` by
+    (disch_tac >> drule ld_recursive_decode_tail_window >> strip_tac >>
+     qpat_assum `~is_terminator j.inst_opcode` mp_tac >>
+     qpat_assum `j.inst_opcode <> INVOKE` mp_tac >>
+     drule opcodeClassTheory.step_inst_halt_opcodes >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >> gvs[is_terminator_def]) >>
+  drule_all ld_recursive_combined_base_forget >>
+  disch_then (map_every assume_tac o CONJUNCTS o BETA_RULE) >> BETA_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qpat_x_assum `(?astk gstk. _) \/ _`

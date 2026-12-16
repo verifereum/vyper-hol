@@ -12,7 +12,6 @@ Theorem target_field_source_ptr:
   (!name fields. FLOOKUP cenv.ce_struct_fields name = SOME fields ==>
       EVERY (\(fname, fty, sz). !tv. evaluate_type (get_tenv cx) fty = SOME tv ==>
                                sz = type_memory_size tv) fields) /\
-  popped_keys_indexed es.scopes /\
   place_ptr_rel cenv cx t pv w0 (FST (SND rb)) (Type (StructT sid)) /\
   SND (SND rb) = SOME (ValPT (StructT sid)) /\
   place_readable cx es pv /\
@@ -83,9 +82,9 @@ Resume target_field_source_ptr[memory]:
   Cases_on `subscripts_type entry.type path` >>
   simp[raise_def, return_def] >>
   rename1 `subscripts_type entry.type path = SOME ptv` >>
-  Cases_on `read_memory_path entry path` >>
+  Cases_on `evaluate_subscripts entry.type entry.value path` >>
   simp[raise_def, return_def] >>
-  rename1 `read_memory_path entry path = INL current` >>
+  rename1 `evaluate_subscripts entry.type entry.value path = INL current` >>
   Cases_on `evaluate_subscripts ptv current [AttrSubscript fld]` >>
   simp[raise_def, return_def]
 QED

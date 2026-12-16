@@ -324,7 +324,8 @@ Theorem concat_head_arm_full:
            (t,G1,tn1) [] (OK u,G2,tn2) /\
          stmt_state_rel H ctx func cenv cx ee u /\
          storage_well_formed_on cx ee (FST H) /\
-         ghost_inv_at (DF H) lo d cenv cx ee G2 tn2 u)
+         ghost_inv_at (DF H) lo d cenv cx ee G2 tn2 u) /\
+      ctor_immutable_kept lo [] cenv cx t tn1 u tn2
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `valid_horizon cx st0 (storage_trace_horizon ee.storage_trace) ee.storage_trace` by
@@ -761,6 +762,14 @@ Proof
   `!aid a. FLOOKUP s.vs_allocas aid = SOME a ==> FLOOKUP u.vs_allocas aid = SOME a` by
     (qpat_assum `u.vs_allocas = t.vs_allocas` (fn th => rewrite_tac[th]) >>
      first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo [] cenv cx t tn1 u tn2` by
+    (simp[NoAsms,bodyPtrDefsTheory.ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >>
+     conj_tac
+     >- (qpat_assum `!p n. _ ==> mem_bytes_at p n u.vs_memory = mem_bytes_at p n t.vs_memory`
+           (qspecl_then [`off`,`type_memory_size itv`] mp_tac) >>
+         `off + type_memory_size itv <= B /\ off + type_memory_size itv <= w2n ow` by decide_tac >> simp[]) >>
+     rpt strip_tac >> qpat_assum `tn2.t_mem SUBSET tn1.t_mem`
+       (irule o REWRITE_RULE [SUBSET_DEF]) >> first_assum ACCEPT_TAC) >>
   qexistsl_tac [`s2`,`shadow_s2`,`u`,`V`,`G2`,`tn2`] >>
   qpat_x_assum `Abbrev (bs = _)`
     (fn th => rewrite_tac[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>

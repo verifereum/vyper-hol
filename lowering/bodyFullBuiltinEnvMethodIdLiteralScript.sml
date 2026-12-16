@@ -37,7 +37,7 @@ Proof
       qx_gen_tac `H` >> strip_tac >> first_x_assum drule >> strip_tac >>
       simp[gas_origin_ptr_path_rules, expr_store_bound_def,
            expr_type_def, is_word_type_def, ptr_val_ok_def, op_taint_def,
-           ghost_kept_at_def] >>
+           ghost_kept_at_def, ctor_immutable_kept_def] >>
       conj_tac
       >- (irule expr_post_typed_stack_intro >>
           simp[expr_type_def, is_word_type_def, evaluate_type_def,

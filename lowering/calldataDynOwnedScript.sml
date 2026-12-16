@@ -669,6 +669,9 @@ Proof
       abi_decoder_operand_live c2.cs_next_var op` by
        (conj_tac >> irule abi_decoder_operand_live_mono >>
         qexists_tac `st.cs_next_var` >> simp[]) >> metis_tac[]) >>
+  `t.vs_halted = s.vs_halted` by
+    (qpat_assum `run_inst_seq (emitted_insts st st') s = OK t`
+      (ACCEPT_TAC o MATCH_MP abiDecoderReentryPointerTheory.abi_decoder_sequence_halted)) >>
   qexists_tac `t` >> gvs[word_add_n2w, word_mul_n2w, update_var_def]
 QED
 
@@ -708,6 +711,9 @@ Proof
      `abi_decoder_operand_live c1.cs_next_var op` by
        (irule abi_decoder_operand_live_mono >>
         qexists_tac `st.cs_next_var` >> simp[]) >> metis_tac[]) >>
+  `t.vs_halted = s.vs_halted` by
+    (qpat_assum `run_inst_seq (emitted_insts st st') s = OK t`
+      (ACCEPT_TAC o MATCH_MP abiDecoderReentryPointerTheory.abi_decoder_sequence_halted)) >>
   qexists_tac `t` >> gvs[update_var_def]
 QED
 
@@ -1222,6 +1228,9 @@ Proof
     (conj_tac >> irule abi_decoder_operand_live_mono >>
      qexists_tac `c1.cs_next_var` >> simp[]) >>
   `eval_operand data t = SOME ((n2w sb : bytes32)+32w)` by metis_tac[] >>
+  `t.vs_halted = s.vs_halted` by
+    (qpat_assum `run_inst_seq (emitted_insts st st') s = OK t`
+      (ACCEPT_TAC o MATCH_MP abiDecoderReentryPointerTheory.abi_decoder_sequence_halted)) >>
   qexists_tac `t` >> gvs[word_add_n2w, word_mul_n2w, update_var_def]
 QED
 

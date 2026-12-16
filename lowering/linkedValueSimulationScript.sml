@@ -36,7 +36,7 @@ Proof
   `?tops. ALOOKUP cenv.ce_modules src = SOME tops` by
     metis_tac[IS_SOME_EXISTS] >>
   qexistsl_tac [`src`, `tops`] >> simp[] >>
-  qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `k`] >> simp[]
+  qexistsl_tac [`src`, `name`, `off`, `itv`, `iv`, `k`] >> gvs[]
 QED
 
 Theorem linked_vv_holds[local]:

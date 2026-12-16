@@ -64,7 +64,14 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_def] >>
+  `source_memory_write_ranges inst s <> []` by (strip_tac >> fs[]) >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    (drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >>
+     strip_tac >> simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   `~ricf_is_zero_prov (op_prov G addr)` by
     (strip_tac >> fs[ricf_is_zero_prov_def] >>
      `?v b. addr = Var v /\ FLOOKUP G v = SOME (b,0)` by
@@ -155,11 +162,20 @@ Proof
   strip_tac >>
   `occ_frame_reachable vs C stk PG G tn fn inst s n a U B HP H` by
     fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
+  `frame_reachable vs C stk PG G tn fn inst s` by
+    metis_tac[occ_frame_reachable_projection] >>
+  `source_memory_write_ranges inst s <> []` by (strip_tac >> fs[]) >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    (drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >>
+     strip_tac >> simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
   `occurrence_natural_geometry lo a U B stk s /\
    occurrence_env_ok (dimword (:256)) B (a::MAP (\u. u.of_owner) U) H G /\ access_ok lo G fn inst s` by
     (drule occ_frame_reachable_annotation_static >>
      simp[occurrence_annotation_ok_def] >> strip_tac >>
-     metis_tac[occ_frame_reachable_geometry, ptr_discipline_def,
+     metis_tac[occ_frame_reachable_geometry, ptr_discipline_def, ptr_state_ok_def,
        occ_frame_reachable_projection]) >>
   `?ctxP log. ctxP.icf_rma = readonly_mem_analyze C /\
     ricf_aligned_translation_origin vs C ctxP log stk PG G tn fn inst s U B
@@ -210,13 +226,22 @@ Proof
     (fs[EVERY_MEM, wf_ssa_def, wf_function_def, fn_inst_ids_distinct_def,
        fn_insts_def, fn_insts_blocks_flat, MAP_FLAT, MAP_MAP_o,
        combinTheory.o_DEF] >> metis_tac[]) >>
+  `frame_reachable vs C stk PG G tn fn inst s` by
+    metis_tac[occ_frame_reachable_projection] >>
+  `source_memory_write_ranges inst s <> []` by (strip_tac >> fs[]) >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    (drule contextCodegenRelPropsTheory.source_memory_write_ranges_opcode_coverage >>
+     strip_tac >> simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
   `occurrence_annotation_ok (dimword (:256)) n a U B HP H stk PG G s /\
    occurrence_syntax_origin fn a H /\
    occurrence_natural_geometry lo a U B stk s /\ access_ok lo G fn inst s` by
     metis_tac[occ_frame_reachable_annotation_static,
       occ_frame_reachable_origin_certificate, occurrence_origin_certificate_def,
       occ_frame_reachable_geometry, occ_frame_reachable_projection,
-      ptr_discipline_def] >>
+      ptr_discipline_def, ptr_state_ok_def] >>
   gvs[] >> `0 < p.rpe_size` by decide_tac >>
   mp_tac (Q.INST [`ctx0` |-> `ctxP`, `log` |-> `logP`, `fn` |-> `p.rpe_fn`,
     `db` |-> `p.rpe_db`, `sb` |-> `p.rpe_sb`, `z` |-> `p.rpe_size`]

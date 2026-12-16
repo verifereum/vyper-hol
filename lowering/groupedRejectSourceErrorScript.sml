@@ -88,6 +88,11 @@ Proof
   >~ [`eval_expr _ (TopLevelName _ _) _`]
   >- (rename1 `TopLevelName _ nsid` >> Cases_on `nsid` >>
       simp[Once vyperInterpreterTheory.evaluate_def])
+  >~ [`eval_expr _ (FlagMember _ _ _) _`]
+  >- (rename1 `FlagMember _ nsid _` >> PairCases_on `nsid` >>
+      gvs[unspecified_behaviour_exempt_def, Once vyperInterpreterTheory.evaluate_def,
+          vyperStateTheory.lookup_flag_mem_def] >>
+      rpt CASE_TAC >> simp[vyperStateTheory.return_def, vyperStateTheory.raise_def])
   >> TRY (qmatch_goalsub_rename_tac `eval_expr _ (IfExp _ _ _ _) _` >>
           suspend "ifexp")
   >~ [`eval_expr _ (StructLit _ _ _) _`]
@@ -104,12 +109,25 @@ QED
 
 Resume grouped_default_error_descent_if[ifexp]:
   markerLib.RESUME_TAC >>
+  rename1 `eval_expr cx (IfExp ann cond left right) st` >>
+  `(!a b. eval_expr cx left a <> (INR (Error err),b)) /\
+   (!a b. eval_expr cx right a <> (INR (Error err),b))` by
+    (conj_tac >> rpt gen_tac >>
+     qpat_assum `!c a b. expr_size c < _ /\ _ ==> _` irule >>
+     simp[] >> decide_tac) >>
+  `!ty v a b. (if ty = ann then conditional_result cx v
+                else bind (read_result cx v) (\w. return (Value w))) a <>
+               (INR (Error err),b)` by
+    (rpt gen_tac >> IF_CASES_TAC >> simp[] >>
+     irule grouped_default_bind_error >> simp[vyperStateTheory.return_def]) >>
+  `TypeError "not BoolV" <> err` by fs[unspecified_behaviour_exempt_def] >>
   simp[Once vyperInterpreterTheory.evaluate_def, vyperInterpreterTheory.switch_BoolV_def] >>
   irule grouped_default_bind_error >> simp[] >>
   rpt gen_tac >> irule grouped_default_bind_error >> simp[] >>
-  rpt gen_tac >> irule grouped_default_bind_error >> simp[] >>
-  rpt gen_tac >> simp[COND_RATOR, vyperStateTheory.raise_def, AllCaseEqs()] >>
-  fs[unspecified_behaviour_exempt_def]
+  rpt gen_tac >> rename1 `(if test = BoolV T then _ else _) mid` >>
+  Cases_on `test = BoolV T` >> Cases_on `test = BoolV F` >>
+  simp[vyperStateTheory.raise_def] >>
+  irule grouped_default_bind_error >> simp[]
 QED
 
 Resume grouped_default_error_descent_if[struct]:

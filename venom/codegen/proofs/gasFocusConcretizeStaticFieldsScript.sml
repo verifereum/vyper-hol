@@ -18,7 +18,7 @@ Theorem ptr_focus_paired_static_fields:
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   o1_ctx_shape C /\ raw_mem_ok C a.po_fn a.po_inst a.po_state /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
-  taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
+  (a.po_inst.inst_opcode = DALLOCA ==> taint_ok a.po_fn a.po_taint a.po_inst a.po_state) /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
   w2n at.po_state.vs_initial_fmp <= w2n at.po_state.vs_fmp /\
   dalloca_no_wrap at.po_inst at.po_state
@@ -47,6 +47,7 @@ Proof
 QED
 
 Resume ptr_focus_paired_static_fields[dalloca]:
+  `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by simp[] >>
   `frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
      a.po_fn a.po_inst a.po_state` by
     (drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>

@@ -60,8 +60,12 @@ Theorem ld_sync_memory_write_effect:
     (!a. a IN FRANGE f.lf_H ==> a IN FDOM A)
 Proof
   strip_tac >>
-  `access_ok lo G fn inst s` by metis_tac[ld_sync_access_ok] >>
-  `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok] >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  `access_ok lo G fn inst s` by metis_tac[ld_sync_access_ok_nonwindow] >>
+  `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok_nonwindow] >>
   `FDOM A = ld_slots A (f::fs) /\ EVERY (ld_maps A) (f::fs)` by
     (qpat_assum `ld_sync _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
      pure_rewrite_tac[ld_sync_def] >> simp[EVERY_MEM] >>

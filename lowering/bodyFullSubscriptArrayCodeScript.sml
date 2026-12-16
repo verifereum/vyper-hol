@@ -45,7 +45,9 @@ Proof
   simp[expr_type_def] >> strip_tac >>
   `vv_holds cenv cx (ArrayT et bd) tv (LocatedValue (ArrayT et bd) p) fin sf` by
     (irule vv_holds_vars_frame >> qexists_tac `it` >>
-     gvs[vv_post_def, expr_type_def, contextTheory.vv_operand_def]) >>
+     fs[vv_post_def, expr_type_def, contextTheory.vv_operand_def] >>
+     imp_res_tac stateRelProjTheory.stmt_state_rel_immutable_base_zero >>
+     fs[loweringStateRelDefsTheory.immutable_base_zero_def]) >>
   `locals_kept cenv es fin s0 sf` by
     (irule locals_kept_mem_tail >> qexists_tac `it` >> gvs[vv_post_def]) >>
   `pure_frame cenv func es sa s0 sf <=> pure_frame cenv func es sa s0 it` by
@@ -61,7 +63,7 @@ QED
 Theorem code_array_selected_post_tail[local]:
   vv_post H ctx func cenv cx (Subscript (ArrayT et bd) obj idx)
     es sa st2 s0 fin tv (LocatedValue (ArrayT et bd) p) it /\
-  p.ptr_location = LocCode /\
+  p.ptr_location = LocCode /\ ~cenv.ce_is_ctor /\
   sf.vs_memory = it.vs_memory /\ sf.vs_allocas = it.vs_allocas /\
   contract_storage sf = contract_storage it /\
   contract_transient sf = contract_transient it /\
@@ -108,9 +110,19 @@ Proof
      goal_assum (drule_at (Pat `select_result _ _ _ _ _ = _`)) >>
      goal_assum (drule_at (Pat `eval_result_typed _ _ _`)) >> simp[] >>
      qexistsl_tac [`ArrayT et bd`, `p`] >> simp[]) >>
+  `cenv with ce_is_ctor := F = cenv` by
+    simp[compileEnvTheory.compile_env_component_equality] >>
+  `immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT et bd) tv w fin sf` by
+    (qpat_assum `vv_post _ _ _ _ _ _ _ _ sb _ _ _ _ sf` mp_tac >>
+     simp[NoAsms, vv_post_def, vv_holds_def, post_value_type_def, expr_type_def] >>
+     gvs[]) >>
   `LocCode = p.ptr_location` by simp[] >> pop_assum SUBST1_TAC >>
   irule vv_post_array_element >> simp[] >>
-  qexistsl_tac [`ArrayT et bd`, `av`, `i`, `tv`] >> simp[]
+  qexistsl_tac [`ArrayT et bd`, `av`, `i`, `tv`] >> simp[] >>
+  disj1_tac >>
+  qpat_assum `cenv with ce_is_ctor := F = cenv`
+    (fn eq => qpat_assum `immutable_holds (cenv with ce_is_ctor := F) _ _ _ _ _ _`
+       (ACCEPT_TAC o REWRITE_RULE [eq]))
 QED
 
 Theorem code_array_ghost_readonly_tail[local]:
@@ -141,7 +153,7 @@ Proof
 QED
 
 Theorem code_array_selected_outcome_tail[local]:
-  ~it.vs_halted /\ fin.gas_obs = [] /\
+  ~cenv.ce_is_ctor /\ ~it.vs_halted /\ fin.gas_obs = [] /\
   (!tail. select_result cx (ArrayT et bd) tv (ValueSubscript (IntV i))
      (fin with gas_obs := tail) = (INL child,fin with gas_obs := tail)) /\
   (!v. child <> Value v) /\
@@ -179,7 +191,8 @@ Theorem code_array_selected_outcome_tail[local]:
         ((mk_ptr out LocCode) with ptr_refs := refs).ptr_location = LocMemory) /\
       (((mk_ptr out LocCode) with ptr_refs := refs).ptr_location = LocMemory ==>
         ptr_buf_ok cenv (Subscript et obj idx) ((mk_ptr out LocCode) with ptr_refs := refs).ptr_operand G t') /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn) R
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Subscript et obj idx)) cenv cx s0 tn0 t' tn) R
 Proof
   strip_tac >> irule gas_outcome_full_pure >>
   reverse conj_tac >- simp[] >>
@@ -197,7 +210,7 @@ Proof
     (qpat_x_assum `fin.gas_obs = []` (SUBST1_TAC o SYM) >> simp[]) >>
   pop_assum SUBST1_TAC >>
   simp[expr_type_def, contextTheory.mk_ptr_def,
-       exprSimMemDefsTheory.vv_store_bound_nonmem, ptr_vv_ok_def] >>
+       exprSimMemDefsTheory.vv_store_bound_nonmem, ptr_vv_ok_def, ctor_immutable_kept_def] >>
   metis_tac[]
 QED
 
@@ -769,7 +782,7 @@ Resume subscript_array_framed_code_full[fixed_selection]:
        (qspec_then `H` mp_tac) >>
      (impl_tac >- simp[]) >>
      disch_tac >> irule code_array_selected_post_tail >>
-     conj_tac >- simp[] >>
+     rpt (conj_tac >- simp[]) >>
      qexistsl_tac [`av`, `Fixed n`, `env`, `etv`,
        `if is_signed_type (expr_type e2) then w2i iw else &w2n iw`, `it`,
        `w2n iw * type_memory_size etv`, `mid`, `mods`, `p`, `st2`,
@@ -908,7 +921,12 @@ Resume subscript_array_framed_code_full[dynamic_selection]:
      gvs[venomStateTheory.eval_operand_def, ptrDisciplineTheory.op_prov_def,
          ptrDisciplineTheory.op_taint_def] >> metis_tac[]) >>
   `eval_operand iop ib = SOME iw /\ op_taint tnb iop = {} /\ op_prov Gb iop = NONE` by
-    (Cases_on `iop` >>
+    (Cases_on `iop`
+     >- (qpat_assum `eval_operand (Lit _) it = SOME iw`
+           (SUBST1_TAC o PURE_REWRITE_RULE
+              [venomStateTheory.eval_operand_def, optionTheory.SOME_11]) >>
+         simp[venomStateTheory.eval_operand_def, ptrDisciplineTheory.op_prov_def,
+              ptrDisciplineTheory.op_taint_def]) >>
      gvs[venomStateTheory.eval_operand_def, ptrDisciplineTheory.op_prov_def,
          ptrDisciplineTheory.op_taint_def] >> metis_tac[]) >>
   `fn_has_code cs'' sb func` by metis_tac[fn_has_code_split, cs_extends_trans] >>
@@ -983,7 +1001,7 @@ Resume subscript_array_framed_code_full[dynamic_selection]:
        (qspec_then `H` mp_tac) >>
      (impl_tac >- simp[]) >>
      disch_tac >> irule code_array_selected_post_tail >>
-     conj_tac >- simp[] >>
+     rpt (conj_tac >- simp[]) >>
      qexistsl_tac [`av`, `Dynamic n`, `env`, `etv`,
        `if is_signed_type (expr_type e2) then w2i iw else &w2n iw`, `it`,
        `32 + w2n iw * type_memory_size etv`, `mid`, `mods`, `p`, `st2`,

@@ -347,6 +347,7 @@ End
 Definition constant_expr_def:
   constant_expr mods (TopLevelName _ (src,id)) = declared_constant mods src id /\
   constant_expr mods (Literal _ _) = T /\
+  constant_expr mods (FlagMember _ _ _) = T /\
   constant_expr mods (IfExp _ c x y) =
     (constant_expr mods c /\ constant_expr mods x /\ constant_expr mods y) /\
   constant_expr mods (StructLit _ _ kes) =
@@ -402,6 +403,13 @@ Definition constant_value_def:
          if IS_SOME (find_var_decl_by_name id ts) then NONE
          else OPTION_MAP SND (FLOOKUP (get_source_immutables src imms) id)) /\
   constant_value mods imms (Literal _ l) = SOME (evaluate_literal l) /\
+  constant_value mods imms (FlagMember _ (src,fid) mid) =
+    (case ALOOKUP mods src of
+     | NONE => NONE
+     | SOME ts =>
+         case lookup_flag fid ts of
+         | NONE => NONE
+         | SOME ls => OPTION_MAP (\i. FlagV (2 ** i)) (INDEX_OF mid ls)) /\
   constant_value mods imms (IfExp _ c x y) =
     (case (constant_value mods imms c, constant_value mods imms x,
            constant_value mods imms y) of
@@ -524,12 +532,13 @@ End
    It admits operators (BinOp/Compare/UnaryOp, and BoolOp, which the
    frontend turns into an IfExp with a literal branch), tuple, list and struct
    literals, environment reads other than `self`, account reads of such an
-   address, constants, immutables and their subscripts and fields, and
-   empty(T).  Storage, transient and HashMap reads, flag members,
-   non-constant ternaries and all other calls are excluded; for example
-   `self.x`, `self.balance`,
+   address, constants and immutables with their subscripts and fields,
+   flag members, and empty(T). HOL accepts constant ternaries, including
+   unfolded flag and struct cases rejected by the pinned Vyper compiler.
+   It excludes storage, transient and HashMap reads, non-constant
+   ternaries and all other calls. Examples include `self.x`, `self.balance`,
    `len(msg.data)`, `max(block.number, 3)` and
-   `block.number if msg.value > 0 else 2` are rejected by Vyper and here. *)
+   `block.number if msg.value > 0 else 2`. *)
 Definition declared_immutable_def:
   declared_immutable mods src id <=>
     ?tls vis ty init.
@@ -559,6 +568,7 @@ Definition runtime_constant_expr_def:
   runtime_constant_expr mods (TopLevelName _ (src,id)) =
     (declared_constant mods src id \/ declared_immutable mods src id) /\
   runtime_constant_expr mods (Literal _ _) = T /\
+  runtime_constant_expr mods (FlagMember _ _ _) = T /\
   runtime_constant_expr mods (StructLit _ _ kes) =
     EVERY (runtime_constant_expr mods) (MAP SND kes) /\
   runtime_constant_expr mods (Subscript _ e1 e2) =
@@ -1012,6 +1022,41 @@ Definition check_linked_state_ownership_def:
           | _ => T) tops) mods
 End
 
+Definition check_linked_local_targets_def:
+  check_linked_local_targets mods live =
+    let consts = consts_env_mods mods in
+      EVERY (\(src,tops).
+        EVERY (\tl. case tl of
+          | FunctionDecl vis _ _ _ name args ds _ fn_stmts =>
+              if MEM (src,name) live then
+                let env = function_entry_env
+                  empty_contract_type_artifact mods src vis args in
+                let dflt_ok = expr_writes_ok
+                  (local_target_subscripts_ok (defaults_env env)) in
+                  local_targets_ok env fn_stmts /\
+                  local_targets_ok env (subst_consts_stmts_mods consts fn_stmts) /\
+                  EVERY dflt_ok ds /\
+                  EVERY dflt_ok (subst_consts_exprs_mods consts ds)
+              else T
+          | _ => T) tops) mods
+End
+
+Triviality call_closure_empty_worklist:
+  call_closure edges n seen [] = seen
+Proof
+  Cases_on `n` >> simp[call_closure_def]
+QED
+
+Triviality check_linked_local_targets_no_exports:
+  check_linked_local_targets mods
+    (linked_live_functions_from mods (linked_export_roots []))
+Proof
+  simp[linked_export_roots_def, linked_live_functions_from_def,
+       call_closure_empty_worklist, check_linked_local_targets_def,
+       EVERY_MEM, FORALL_PROD] >>
+  rpt strip_tac >> Cases_on `tl` >> simp[]
+QED
+
 Definition live_artifact_def:
   live_artifact layouts addr mods live art =
     art with <| cta_fn_sigs :=
@@ -1314,6 +1359,8 @@ Definition check_contract_def:
          EVERY (check_module in_deploy layouts addr mods live art) mods /\
          contract_constants_ok mods /\
          check_linked_state_ownership layouts addr mods
+           (linked_live_functions_from mods (linked_main_roots mods)) /\
+         check_linked_local_targets mods
            (linked_live_functions_from mods (linked_main_roots mods))
       then SOME art else NONE
 End
@@ -1336,6 +1383,8 @@ Definition exports_ok_def:
     EVERY (\(name, _).
       ~MEM (NONE, name) (contract_keys self_member_keys_toplevel mods)) exps /\
     check_linked_state_ownership layouts addr mods
+      (linked_live_functions_from mods (linked_export_roots exps)) /\
+    check_linked_local_targets mods
       (linked_live_functions_from mods (linked_export_roots exps))
 End
 
@@ -1496,7 +1545,8 @@ Proof
   drule (check_contract_external_method_ids_distinct
     |> Q.INST [`mods` |-> `[(NONE,tops)]`, `src` |-> `NONE`, `tls` |-> `tops`]) >>
   simp[exports_ok_def, abi_deployed_signatures_def,
-       abi_external_method_ids_def, check_linked_state_ownership_def]
+       abi_external_method_ids_def, check_linked_state_ownership_def,
+       check_linked_local_targets_no_exports]
 QED
 
 Theorem function_header_nonreentrant_view:

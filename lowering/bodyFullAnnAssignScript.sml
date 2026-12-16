@@ -182,7 +182,7 @@ Theorem body_annassign_word_full:
     is_word_type typ ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [AnnAssign id typ e]) (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
       (eval_stmt cx (AnnAssign id typ e)) es
 Proof
@@ -242,13 +242,15 @@ Proof
     (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
     (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s)` by
     metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi_mods] >>
-  drule_all annassign_word_full_execution_sep >>
+  drule_all annassign_word_full_execution_sep_kept >>
   disch_then (qspec_then `RetQ` assume_tac) >>
   drule_all gas_outcome_full_mods_return_buf_allocas >>
   disch_then (fn th => irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono >>
     irule_at Any th) >>
-  simp[] >> rpt strip_tac >> qexists_tac `ce` >> simp[] >>
-  metis_tac[bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp]
+  conj_tac
+  >- (simp[] >> rpt strip_tac >> qexists_tac `ce` >> simp[] >>
+      metis_tac[bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp]) >>
+  simp[] >> metis_tac[]
 QED
 
 (* A memory local whose source is stored at its own layout. *)
@@ -288,7 +290,7 @@ Theorem body_annassign_memory_full:
      arg_type_fits (lowered_value_type cenv e) (expr_type e)) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [AnnAssign id typ e]) (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
       (eval_stmt cx (AnnAssign id typ e)) es
 Proof
@@ -372,7 +374,7 @@ Theorem body_annassign_widened_full:
      arg_type_fits (lowered_value_type cenv e) (expr_type e)) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [AnnAssign id typ e]) (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
       (eval_stmt cx (AnnAssign id typ e)) es
 Proof
@@ -449,7 +451,7 @@ Theorem body_annassign_other_full:
       has_length_word typ /\ is_empty_value_expr e) ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [AnnAssign id typ e]) (stmt_env cenv lctx ret_ty (AnnAssign id typ e))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (AnnAssign id typ e)))
       (eval_stmt cx (AnnAssign id typ e)) es
 Proof

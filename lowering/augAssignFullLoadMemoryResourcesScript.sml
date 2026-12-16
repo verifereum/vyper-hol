@@ -81,7 +81,7 @@ QED
 
 Resume augassign_memory_load_resources[source]:
   gvs[read_place_def, get_scopes_def, bind_def, lift_option_type_def,
-      lift_sum_def, return_def, read_memory_path_def, place_type_value_def]
+      lift_sum_def, return_def, place_type_value_def]
 QED
 
 Resume augassign_memory_load_resources[bounds]:

@@ -127,6 +127,9 @@ Proof
   ho_match_mp_tac subst_consts_expr_mods_ind >>
   simp[runtime_constant_expr_def, frame_place_expr_other] >>
   rpt conj_tac >> rpt gen_tac >> rpt strip_tac >> gvs[EVERY_DEF]
+  >>~- ([`eval_expr cx (FlagMember _ _ _)`],
+      simp[subst_consts_expr_mods_def, const_computations_related_refl,
+           const_results_related_def])
   >>~- ([`eval_expr cx (TopLevelName ty (src,id))`],
       Cases_on `ALOOKUP E (src,id)` >>
       simp[subst_consts_expr_mods_def, const_computations_related_refl,
@@ -173,36 +176,19 @@ Proof
   >>~- ([`eval_expr cx (IfExp _ _ _ _)`],
       qmatch_goalsub_rename_tac `eval_expr cx (IfExp ty guard yes no)` >>
       fs[well_typed_expr_def] >>
-      simp_tac bool_ss [subst_consts_expr_mods_def, Ntimes evaluate_def 2,
-        expr_type_def, SF ETA_ss] >>
+      `expr_type (subst_consts_expr_mods E yes) = expr_type yes /\
+       expr_type (subst_consts_expr_mods E no) = expr_type no` by metis_tac[] >>
+      simp_tac bool_ss [subst_consts_expr_mods_def, Ntimes evaluate_def 2] >>
+      asm_simp_tac bool_ss [expr_type_def, SF ETA_ss] >>
       `!e a r b. eval_expr cx e a = (r,b) /\
           const_cells_agree roots a /\ well_typed_expr env e ==>
           const_cells_agree roots b` by
         (qpat_assum `!addr src id tv root. _` mp_tac >>
          POP_ASSUM_LIST (K ALL_TAC) >>
          metis_tac[checked_eval_expr_const_cells_agree]) >>
-      irule const_computations_related_ifexp_eval >>
-      rpt conj_tac
-      >- (rpt strip_tac >>
-          qpat_assum `!e a r b. _` (drule_then irule) >> simp[])
-      >- (rpt strip_tac >>
-          gvs[bind_def, switch_BoolV_def, AllCaseEqs()] >>
-          drule read_result_state >> strip_tac >> gvs[] >>
-          qmatch_asmsub_rename_tac `read_result cx guard_place mid = (INL bv,mid)` >>
-          `const_cells_agree roots mid` by
-            (qpat_assum `!e a r b. _` (qspec_then `guard` mp_tac) >>
-             simp[] >> strip_tac >>
-             qpat_assum `eval_expr cx guard _ = _`
-               (fn run => first_assum (mp_tac o (fn th => MATCH_MP
-                 (REWRITE_RULE [GSYM AND_IMP_INTRO] th) run))) >> simp[]) >>
-          qpat_x_assum `(if _ then _ else _) _ = _` mp_tac >>
-          IF_CASES_TAC
-          >- (simp[] >> strip_tac >>
-              qpat_assum `!e a r b. _` (drule_then irule) >> simp[]) >>
-          IF_CASES_TAC >> simp[raise_def] >> strip_tac >>
-          qpat_assum `!e a r b. _` (drule_then irule) >> simp[])
-      >- fs[]
-      >- (qexists_tac `expr_type guard` >> fs[]))
+      irule (Q.INST [`ct` |-> `BaseT BoolT`]
+               const_computations_related_ifexp_arms) >>
+      rpt conj_tac >> rpt strip_tac >> metis_tac[])
   >>~- ([`eval_expr cx (Attribute ty e fld)`],
       fs[well_typed_expr_def] >>
       `expr_type (subst_consts_expr_mods E e) = expr_type e` by

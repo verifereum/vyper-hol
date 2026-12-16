@@ -2,31 +2,23 @@ Theory placeRelayoutOutcome
 Ancestors
   placeRelayoutStaticExit stmtSimAugAssignPlaceMemory vyperPlaceFrames
 
-Theorem memory_write_admissible_success:
+Theorem readable_memory_write_admissible_success:
+  place_readable cx st (PlaceR (MemoryPlace id path)) /\
   write_place cx (MemoryPlace id path) v st = (res,st') /\
   stmt_res_ok lctx res ==> res = INL ()
 Proof
   strip_tac >>
-  qpat_x_assum `write_place _ _ _ _ = _` mp_tac >>
-  simp[vyperStateTheory.write_place_def, vyperStateTheory.get_scopes_def,
-    vyperStateTheory.bind_def, vyperStateTheory.lift_option_type_def,
-    vyperStateTheory.type_check_def, vyperStateTheory.assert_def,
-    vyperStateTheory.lift_sum_def, vyperStateTheory.set_scopes_def,
-    vyperStateTheory.return_def, vyperStateTheory.raise_def, AllCaseEqs()] >>
-  Cases_on `find_containing_scope id st.scopes` >>
-  gvs[vyperStateTheory.return_def, vyperStateTheory.raise_def,
-      stmtSimDefsTheory.stmt_res_ok_def] >>
-  rename1 `find_containing_scope id st.scopes = SOME fc` >> PairCases_on `fc` >>
-  gvs[vyperStateTheory.ignore_bind_def, vyperStateTheory.bind_def,
-      vyperStateTheory.assert_def, vyperStateTheory.return_def,
-      vyperStateTheory.raise_def, vyperStateTheory.set_scopes_def,
-      vyperStateTheory.replace_memory_entry_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  Cases_on `evaluate_subscripts fc2.type fc2.value path` >>
+  qpat_x_assum `place_readable _ _ _` mp_tac >>
+  simp[loweringPostsTheory.place_readable_def, vyperStateTheory.read_place_def,
+       vyperStateTheory.get_scopes_def, vyperStateTheory.bind_def,
+       vyperStateTheory.lift_option_type_def, vyperStateTheory.lift_sum_def,
+       vyperStateTheory.return_def, vyperStateTheory.raise_def] >>
+  Cases_on `lookup_scopes id st.scopes` >>
   gvs[vyperStateTheory.return_def, vyperStateTheory.raise_def] >>
-  Cases_on `assign_subscripts fc2.type fc2.value path (Replace v)` >>
+  rename1 `lookup_scopes id st.scopes = SOME entry` >>
+  Cases_on `evaluate_subscripts entry.type entry.value path` >>
   gvs[vyperStateTheory.return_def, vyperStateTheory.raise_def] >>
-  drule_all stmtSimAugAssignPlaceMemoryTheory.aug_place_replace_read_error >> simp[]
+  drule_all_then ACCEPT_TAC stmtSimAugAssignPlaceMemoryTheory.aug_place_memory_write_success
 QED
 
 Theorem owned_target_relayout_store_outcome:
@@ -104,7 +96,8 @@ Proof
          `~cx.txn.is_static` by fs[] >>
          gvs[vyperPlaceFramesTheory.write_storage_place_eq, AllCaseEqs(),
              stmtSimDefsTheory.stmt_res_ok_def])
-     >- metis_tac[memory_write_admissible_success] >>
+     >- (fs[loweringPostsTheory.target_post_def] >>
+         metis_tac[readable_memory_write_admissible_success]) >>
      fs[loweringPostsTheory.target_post_def, loweringPostsTheory.place_ptr_rel_def]) >>
   qpat_x_assum `res = INL ()` SUBST_ALL_TAC >>
   drule_all placeRelayoutContinuationTheory.owned_target_relayout_store_run >>

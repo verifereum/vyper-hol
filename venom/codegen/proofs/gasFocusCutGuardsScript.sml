@@ -20,6 +20,7 @@ Ancestors
   finite_map list rich_list words arithmetic
   o1ContractCfgNormCursors o1ContractCfgNorm cfgNormSupplySim
   o1LabelFlowLateCfgNorm o1LabelFlowLateDft lowerDloadPtrStatic codegenEntrySim
+  decodeAbortDefs[qualified]
 
 Theorem focus_split_old_code_end[local]:
   !g x. code_end_var g x ==>
@@ -202,6 +203,8 @@ Theorem focus_cut_replay_ranges[local]:
   inst.inst_opcode <> DRET /\ ~in_revert_forward fn s /\
   (~in_revert_forward fn s ==> ~in_revert_forward sf u) /\
   lowered_mem_fact eom C7 sf inst u /\
+  (decode_read_at sf inst u ==>
+   decode_read_at fn inst s \/ inst_mem_ranges inst s = []) /\
   (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op s) /\
   u.vs_initial_fmp = s.vs_initial_fmp ==>
   lowered_mem_fact eom C8 fn inst s
@@ -210,6 +213,21 @@ Proof
   `inst_mem_ranges inst u = inst_mem_ranges inst s` by
     (irule inv_non_dret_ranges_cong >> simp[]) >>
   gvs[lowered_mem_fact_def, lowered_mem_ok_def]
+QED
+
+Triviality focus_cfg_norm_decode_read_writes_disjoint:
+  cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
+    (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
+    (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
+  decode_read_at fn8 inst8 s8 ==>
+  context_source_memory_writes_disjoint cpl inst9 s9
+Proof
+  strip_tac >>
+  drule_all_then strip_assume_tac
+    cfgNormCursorDecodeReadTheory.cfg_norm_joint_cursor_decode_read >>
+  drule decodeAbortDefsTheory.decode_read_at_opcode >> strip_tac >>
+  gvs[context_source_memory_writes_disjoint_def,
+      codegenRelTheory.source_memory_write_ranges_def]
 QED
 
 Theorem focus_current_point_ranges_for[local]:
@@ -240,16 +258,21 @@ Theorem focus_current_point_ranges_for[local]:
       lowered_mem_fact cpl.cp_max_static_eom C7 sf src_inst u /\
       (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
       (IS_SOME body_entry ==>
+        (decode_read_at sf src_inst u ==>
+          decode_read_at fn8 inst8 s8 \/ inst_mem_ranges inst8 s8 = []) /\
         (!op. MEM op inst8.inst_operands ==> eval_operand op u = eval_operand op s8) /\
         u.vs_initial_fmp = s8.vs_initial_fmp)) ==>
-  source_memory_reads_disjoint
-    (cpl with cp_regions := FILTER
-      (\r. r.sr_spill_end <= cpl.cp_initial_fmp) cpl.cp_regions) inst9 s9 /\
+  (decode_read_at fn8 inst8 s8 \/
+   source_memory_reads_disjoint
+     (cpl with cp_regions := FILTER
+       (\r. r.sr_spill_end <= cpl.cp_initial_fmp) cpl.cp_regions) inst9 s9) /\
   context_source_memory_writes_disjoint
     (cpl with cp_regions := FILTER
       (\r. r.sr_spill_end <= cpl.cp_initial_fmp) cpl.cp_regions) inst9 s9
 Proof
   strip_tac >>
+  Cases_on `decode_read_at fn8 inst8 s8`
+  >- (drule_all focus_cfg_norm_decode_read_writes_disjoint >> simp[]) >>
   `source_memory_reads_disjoint cpl inst9 s9 /\
    context_source_memory_writes_disjoint cpl inst9 s9` suffices_by
     (simp[source_memory_reads_disjoint_def, context_source_memory_writes_disjoint_def,
@@ -364,11 +387,13 @@ Theorem focus_current_witness_guard_for[local]:
       code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) C7) /\
     (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
     (inv_memory_observation inst8.inst_opcode ==>
+      (IS_SOME body_entry /\ decode_read_at sf src_inst u ==>
+       decode_read_at fn8 inst8 s8 \/ inst_mem_ranges inst8 s8 = []) /\
       (!op. MEM op inst8.inst_operands ==> eval_operand op u = eval_operand op s8) /\
       u.vs_initial_fmp = s8.vs_initial_fmp)) ==>
   ~in_revert_forward fn9 s9 /\
   (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
-   source_memory_reads_disjoint cpl inst9 s9 /\
+   (decode_read_at fn8 inst8 s8 \/ source_memory_reads_disjoint cpl inst9 s9) /\
    context_source_memory_writes_disjoint cpl inst9 s9) /\
   (fin = asm_opt_finalizer ==>
    !dst x sz src off.
@@ -392,13 +417,16 @@ Proof
   simp[NoAsms, APPEND_ASSOC] >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   conj_tac >- first_assum ACCEPT_TAC >> conj_tac
   >- (strip_tac >>
-      `source_memory_reads_disjoint
+      `(decode_read_at fn8 inst8 s8 \/ source_memory_reads_disjoint
          (cpl with cp_regions := FILTER
-           (\r. r.sr_spill_end <= cpl.cp_initial_fmp) cpl.cp_regions) inst9 s9 /\
+           (\r. r.sr_spill_end <= cpl.cp_initial_fmp) cpl.cp_regions) inst9 s9) /\
        context_source_memory_writes_disjoint
          (cpl with cp_regions := FILTER
            (\r. r.sr_spill_end <= cpl.cp_initial_fmp) cpl.cp_regions) inst9 s9` suffices_by
-        (strip_tac >> drule_all_then ACCEPT_TAC generated_plan_spill_disjoint_unfilter) >>
+        (strip_tac
+         >- (drule_all focus_cfg_norm_decode_read_writes_disjoint >> simp[]) >>
+         drule_all_then strip_assume_tac generated_plan_spill_disjoint_unfilter >>
+         simp[]) >>
       irule focus_current_point_ranges_for >>
       qhdtm_assum `dft_focus_packet_rel` (irule_at Any) >>
       qpat_assum `cfg_norm_joint_cursors _ _ _ _ _` (irule_at Any) >>
@@ -659,12 +687,15 @@ Theorem focus_cut_guard_or_stop_for:
       inst_dload_in_section src_inst u /\
       code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) (stage 7)) /\
     (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
+    (IS_SOME body_entry /\ inv_memory_observation inst8.inst_opcode /\
+     decode_read_at sf src_inst u ==>
+      decode_read_at fn8 inst8 s8 \/ inst_mem_ranges inst8 s8 = []) /\
     (inv_memory_observation inst8.inst_opcode ==>
       (!op. MEM op inst8.inst_operands ==> eval_operand op u = eval_operand op s8) /\
       u.vs_initial_fmp = s8.vs_initial_fmp)) /\
   ((~in_revert_forward fn9 s9 /\
       (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
-       source_memory_reads_disjoint cpl inst9 s9 /\
+       (decode_read_at fn8 inst8 s8 \/ source_memory_reads_disjoint cpl inst9 s9) /\
        context_source_memory_writes_disjoint cpl inst9 s9) /\
       (fin = asm_opt_finalizer ==>
        !dst x sz src off.
@@ -1114,12 +1145,15 @@ Theorem focus_cut_guard_or_stop:
       inst_dload_in_section src_inst u /\
       code_end_offset_ok (\ctx fn i s. fn = sf /\ i = src_inst /\ s = u) (stage 7)) /\
     (~in_revert_forward fn8 s8 ==> ~in_revert_forward sf u) /\
+    (IS_SOME body_entry /\ inv_memory_observation inst8.inst_opcode /\
+     decode_read_at sf src_inst u ==>
+      decode_read_at fn8 inst8 s8 \/ inst_mem_ranges inst8 s8 = []) /\
     (inv_memory_observation inst8.inst_opcode ==>
       (!op. MEM op inst8.inst_operands ==> eval_operand op u = eval_operand op s8) /\
       u.vs_initial_fmp = s8.vs_initial_fmp)) /\
   ((~in_revert_forward fn9 s9 /\
       (inst9.inst_opcode <> INVOKE /\ ~is_terminator inst9.inst_opcode ==>
-       source_memory_reads_disjoint cpl inst9 s9 /\
+       (decode_read_at fn8 inst8 s8 \/ source_memory_reads_disjoint cpl inst9 s9) /\
        context_source_memory_writes_disjoint cpl inst9 s9) /\
       (fin = asm_opt_finalizer ==>
        !dst x sz src off.

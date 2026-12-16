@@ -1,6 +1,6 @@
 (* Named instruction composition shared by canonical and relocated execution. *)
 Theory symInstNamedOwn
-Ancestors symInstPiecesFacts symInstPrefixOwn symEmitOwn symEmitDischargeOwn
+Ancestors symInstPiecesFacts generatedPrefixSim[qualified] symInstPrefixOwn symEmitOwn symEmitDischargeOwn
   symEmitNamedOwn asmSymModeOwn asmSymForwardOwn asmSymOwnStep
   symPostfixSim symPlannerSim stackPlanGen stackPlanOps stackModel asmSplice
   planExec codegenSymRel asmSymSem doSwapSim genBlockSim symEmitSim fnFrameDeepInst
@@ -314,7 +314,8 @@ Resume sym_named_inst_symbolic_run_mode_core[restore]:
          simp[asmSymSemTheory.asm_op_arity_def, asmSymSemTheory.asm_op_arity_table_def]) >>
      drule_all named_suffix_emission_arity >> strip_tac >>
      qpat_assum `venom_asm_rel lo arranged _ mid`
-       (mp_then (Pat `venom_asm_rel _ _ _ _`) mp_tac prepared_suffix_concrete_height) >>
+       (mp_then (Pat `venom_asm_rel _ _ _ _`) mp_tac
+         generatedPrefixSimTheory.prepared_suffix_concrete_height) >>
      disch_then (qspecl_then [`selected`, `stack_pop (LENGTH selected) arranged.ps_stack`] mp_tac) >>
      (impl_tac >- (qpat_x_assum `arranged.ps_stack = _` mp_tac >>
        simp[listTheory.APPEND_ASSOC, IgnAsm `emitted = _`, IgnAsm `ops = _`])) >>

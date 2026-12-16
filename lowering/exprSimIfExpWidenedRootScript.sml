@@ -55,7 +55,7 @@ Proof
      simp[gas_admissible_def] >> metis_tac[]) >>
   qpat_x_assum `expr_sim _ _ _ _ _ _ _` mp_tac >>
   simp[expr_sim_def] >> disch_then drule_all >> strip_tac >>
-  rewrite_tac[ifexp_forced_source] >>
+  asm_simp_tac bool_ss [ifexp_root_eval_forced, SF ETA_ss] >>
   irule (INST_TYPE [alpha |-> ``:eval_result``]
     stmtReasonVvMemoryTheory.gas_outcome_bind_value) >>
   conj_tac >- (gen_tac >> simp[] >> rpt IF_CASES_TAC >>
@@ -104,7 +104,9 @@ Proof
   `gas_admissible
      (vyperState$bind (eval_expr cx (if sel then a else b)) (conditional_result cx))
      expr_vv_res_ok (mid with gas_obs := [])` by
-    (irule ifexp_marked_branch_admissible >> metis_tac[]) >>
+    (mp_tac (Q.INST [`t` |-> `expr_type b`, `mid` |-> `mid`, `sel` |-> `sel`,
+       `xs` |-> `gas_explicit marks s0.vs_gas_readings`] ifexp_root_branch_admissible) >>
+     Cases_on `sel` >> fs[gas_marked_exec_def, SF ETA_ss]) >>
   `expr_body_pre ce cx env (if sel then a else b) (mid with gas_obs := []) /\
    expr_vv_sim ctx func ce cx ty (if sel then a else b) (mid with gas_obs := [])` by
     metis_tac[] >>

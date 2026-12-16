@@ -6,7 +6,7 @@
  *     Extend-free and blueprint-free gates on Deploy/Internal declarations covering
  *     the Venom-bounded DALLOCA forms (raw_call forwarding msg.data and
  *     create_copy_of).
- *   - D2 (lower_vyper_deploy_unit_memory_ptr_dynamic_companion) is unchanged.
+ *   - D2 uses the shared raw-memory invariant.
  *   - D3 (deploy_ctor_frag_dalloca_no_wrap) is the constructor body
  *     frag_reachable corollary of D1.
  *)
@@ -105,9 +105,7 @@ val lower_vyper_deploy_unit_memory_ptr_dynamic_companion_quote : term = “
     raw_variant fmp vs0 vs /\
     (!f i s.
        raw_reachable vs0 dunit.cu_context f i s ==>
-       (inst_mem_below_frontiers i s \/
-        ?bb. lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
-             revert_forward_at bb s.vs_inst_idx) /\
+       inst_mem_ok_in_fn f i s /\
        w2n s.vs_initial_fmp <= w2n s.vs_fmp /\
        (i.inst_opcode = DALLOCA ==>
         !sz_op sz.
@@ -215,7 +213,7 @@ val expected_constant_owners =
                  "CreateTarget", "CreateFromBlueprint"]),
    ("supportedStmtTraverse", ["supported_stmts_expr_exists"]),
    ("supportedExprTraverse", ["supported_expr_exists"]),
-   ("venomInst", ["lookup_function", "lookup_block", "fn_entry_label",
+   ("venomInst", ["lookup_function", "fn_entry_label",
                   "DALLOCA"]),
    ("fragGasPath", ["gas_path"]),
    ("vyperCompiler", ["unit_alloca_budget"]),
@@ -227,9 +225,8 @@ val expected_constant_owners =
    ("venomState", ["eval_operand"]),
    ("venomLayout", ["ceil32"]),
    ("venomExecSemantics", ["OK"]),
-   ("unitTransformDefs", ["inst_mem_below_frontiers", "raw_unit_memory_ok",
+   ("unitTransformDefs", ["inst_mem_ok_in_fn", "raw_unit_memory_ok",
                           "dalloca_no_wrap"]),
-   ("contextCodegenRel", ["revert_forward_at"]),
    ("ptrSafeRun", ["ptr_safe_blocks"]),
    ("ptrDiscipline", ["entry_taint", "fixed_region_reserved",
                       "ptr_discipline", "taint_within"])];

@@ -480,7 +480,7 @@ Proof
        (drule eval_send_read >> strip_tac >>
         drule eval_send_preserves_non_accounts >> simp[]) >>
      qpat_x_assum `wb_frame cenv es es1 sa s0 t` mp_tac >>
-     pure_rewrite_tac[wb_frame_def, locals_kept_def, popped_kept_def] >>
+     pure_rewrite_tac[wb_frame_def, locals_kept_def] >>
      qpat_x_assum `es'.scopes = es1.scopes` (fn th => pure_rewrite_tac[th]) >>
      disch_then ACCEPT_TAC) >>
   irule wb_frame_readonly_tail >>
@@ -721,7 +721,7 @@ Proof
        (drule eval_send_read >> strip_tac >>
         drule eval_send_preserves_non_accounts >> simp[]) >>
      qpat_x_assum `wb_frame cenv es es1 sa s0 t` mp_tac >>
-     pure_rewrite_tac[wb_frame_def, locals_kept_def, popped_kept_def] >>
+     pure_rewrite_tac[wb_frame_def, locals_kept_def] >>
      qpat_x_assum `es'.scopes = es1.scopes` (fn th => pure_rewrite_tac[th]) >>
      disch_then ACCEPT_TAC) >>
   irule wb_frame_readonly_tail >>

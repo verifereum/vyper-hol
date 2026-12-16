@@ -345,7 +345,7 @@ Theorem selected_stack_return_frag_mods:
         stor_taint_ok_at (DF H) (SND gt) u /\
         !i. i < lo /\ i IN (SND gt).t_mem ==>
           imm_section_dead_mods frame (mem_bytes_at 0 lo u.vs_memory) i)
-    ce (stmt_env ce lctx ty (Return (SOME e)))
+    ce (bodyPtrDefs$stmts_accesses ce.ce_modules [Return (SOME e)]) (stmt_env ce lctx ty (Return (SOME e)))
     (stmt_env (gas_shadow_env T ce) lctx ty (Return (SOME (gas_shadow_expr e))))
     (eval_stmt cx (Return (SOME e))) es
 Proof
@@ -441,7 +441,10 @@ Resume selected_stack_return_frag_mods[reached]:
   simp[raise_def, exit_result_def, halt_exit_def, stmt_exit_ptr_def, expr_exit_def] >>
   gen_tac >> disch_tac >>
   reverse conj_tac
-  >- (disch_tac >> qpat_assum `fin = _` (once_rewrite_tac o single) >>
+  >- (conj_tac
+      >- (qpat_assum `fin = _` (once_rewrite_tac o single) >>
+          simp[ctor_immutable_kept_def]) >>
+      disch_tac >> qpat_assum `fin = _` (once_rewrite_tac o single) >>
       `allocas_below_fmp (return_unlock_state ce t with
         <|vs_vars := fin.vs_vars; vs_inst_idx := fin.vs_inst_idx|>) =
        allocas_below_fmp (return_unlock_state ce t)` by

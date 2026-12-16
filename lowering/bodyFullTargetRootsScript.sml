@@ -59,19 +59,20 @@ Proof
     (drule msg_gas_state_frame >>
      disch_then (qspecl_then [`s0.vs_gas_readings`, `s0.vs_inst_idx`, `[]`] mp_tac) >>
      simp[NoAsms]) >>
-  simp[gas_origin_ptr_path_rules, ghost_kept_at_def, ghost_inv_at_gas_obs] >>
-  rpt conj_tac >>
-  TRY (qmatch_goalsub_rename_tac `target_ptr_ok _ _ _ _ _ _` >>
-       qpat_x_assum `ghost_inv_at _ _ _ _ _ _ _ _ _` mp_tac >>
-       simp[ghost_inv_at_def, ptr_covers_def, target_ptr_ok_def, op_prov_def] >>
-       strip_tac >>
-       qpat_x_assum `!name entry p sz. lookup_scopes _ _ = _ /\ _ ==> _`
-         (qspecl_then [`id`, `entry`, `p`, `sz`] mp_tac) >>
-       simp[] >> NO_TAC) >>
+  simp[gas_origin_ptr_path_rules, ctor_immutable_kept_def, ghost_kept_at_def,
+       ghost_inv_at_gas_obs] >>
+  rpt conj_tac
+  >~ [`target_ptr_ok _ _ _ _ _ _`] >-
+    (qpat_x_assum `ghost_inv_at _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[ghost_inv_at_def, ptr_covers_def, target_ptr_ok_def, op_prov_def] >>
+     strip_tac >>
+     qpat_x_assum `!name entry p sz. lookup_scopes _ _ = _ /\ _ ==> _`
+       (qspecl_then [`id`, `entry`, `p`, `sz`] mp_tac) >>
+     simp[]) >>
   simp[target_post_def, value_type_place_def, stmt_state_rel_start_gas_obs] >>
   simp[eval_operand_def, place_ptr_rel_def, mem_path_offset_def,
        place_readable_def, read_place_def, bind_def, get_scopes_def,
-       lift_option_type_def, return_def, lift_sum_def, read_memory_path_def,
+       lift_option_type_def, return_def, lift_sum_def,
        evaluate_subscripts_def, wordsTheory.WORD_ADD_0]
 QED
 
@@ -123,7 +124,7 @@ Resume target_toplevel_sim_full[storage]:
   simp[compile_get_target_ptr_def, compile_target_reference_def,
        comp_bind_def, comp_return_def, LET_THM] >>
   strip_tac >> gvs[] >>
-  simp[gas_origin_ptr_path_rules, ghost_kept_at_def, target_post_def,
+  simp[gas_origin_ptr_path_rules, ctor_immutable_kept_def, ghost_kept_at_def, target_post_def,
        stmt_state_rel_start_gas_obs, Abbr `es1`, eval_operand_def,
        place_ptr_rel_def, slot_loc_def, value_type_place_def,
        place_readable_def, target_ptr_ok_def, op_taint_def, op_prov_def] >>
@@ -159,7 +160,7 @@ Resume target_toplevel_sim_full[mapping]:
   simp[compile_get_target_ptr_def, compile_target_reference_def,
        comp_bind_def, comp_return_def, LET_THM] >>
   strip_tac >> gvs[] >>
-  simp[gas_origin_ptr_path_rules, ghost_kept_at_def, target_post_def,
+  simp[gas_origin_ptr_path_rules, ctor_immutable_kept_def, ghost_kept_at_def, target_post_def,
        stmt_state_rel_start_gas_obs, eval_operand_def,
        place_ptr_rel_def, slot_loc_def, value_type_place_def,
        place_readable_def, target_ptr_ok_def, op_taint_def, op_prov_def] >>
@@ -280,7 +281,7 @@ Proof
     (fs[vyperStorageFootprintTheory.storage_well_formed_on_def] >>
      rpt strip_tac >> res_tac >>
      Cases_on `b` >> fs[vyperStorageBackendTheory.get_storage_def]) >>
-  simp[imm_target_post_def, gas_origin_ptr_path_rules, ghost_kept_at_def,
+  simp[imm_target_post_def, gas_origin_ptr_path_rules, ctor_immutable_kept_def, ghost_kept_at_def,
        ghost_inv_at_gas_obs, target_ptr_ok_def, op_taint_def, op_prov_def,
        stmt_state_rel_start_gas_obs, eval_operand_def, target_root_def,
        mem_path_offset_def, evaluate_subscripts_def, fixed_shape_path_def]

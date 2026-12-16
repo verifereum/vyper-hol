@@ -764,7 +764,9 @@ Resume runtime_sym_builtin_body[bop]:
   Cases_on `compile_binop bop v1 v2 (expr_type a)
     (if bop = Exp then expr_int_literal a else NONE)
     (if bop = Exp then expr_int_literal b else NONE) st2` >>
-  simp[as_stack_val_def] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
+  simp[as_stack_val_def] >> strip_tac >>
+  qpat_x_assum `StackValue _ _ = v` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `_ = s'` (SUBST_ALL_TAC o SYM) >>
   `EVERY runtime_sym_inst (state_insts st1) /\ ~is_label_operand v1` by
     (qpat_assum `!e t s op s'. _ /\ _ /\ lower_value _ _ _ _ _ = _ ==> _` irule >> simp[] >> metis_tac[]) >>
   `EVERY runtime_sym_inst (state_insts st2) /\ ~is_label_operand v2` by

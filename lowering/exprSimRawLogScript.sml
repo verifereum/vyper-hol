@@ -129,7 +129,7 @@ Proof
   strip_tac >> irule wb_frame_readonly_tail >>
   qexistsl_tac [`sa`, `s`] >> simp[lookup_var_def] >>
   qpat_x_assum `wb_frame _ _ _ _ _ _` mp_tac >>
-  pure_rewrite_tac[wb_frame_def, locals_kept_def, popped_kept_def] >>
+  pure_rewrite_tac[wb_frame_def, locals_kept_def] >>
   qpat_x_assum `es''.scopes = _` (fn th => pure_rewrite_tac[th]) >>
   disch_then ACCEPT_TAC
 QED

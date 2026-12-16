@@ -604,8 +604,7 @@ Proof
       irule outcomes_replace_bind >> simp[outcomes_replace_lifts] >>
       gen_tac >> irule outcomes_replace_bind >> simp[outcomes_replace_lifts] >>
       gen_tac >> irule outcomes_replace_bind >> simp[outcomes_replace_lifts] >>
-      qx_gen_tac `tup` >> PairCases_on `tup` >> simp[] >>
-      irule outcomes_replace_bind >> simp[outcomes_replace_basic, return_def])
+      gen_tac >> irule outcomes_replace_bind >> simp[outcomes_replace_basic, return_def])
   >> rewrite_tac[pop_place_def, ignore_bind_def] >>
   irule outcomes_replace_bind >> simp[outcomes_replace_get_immutables] >>
   gen_tac >> irule outcomes_replace_bind >> simp[outcomes_replace_lifts] >>

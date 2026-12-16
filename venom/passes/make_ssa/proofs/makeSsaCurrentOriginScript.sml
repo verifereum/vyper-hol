@@ -28,6 +28,54 @@ Proof
   drule lookup_blocks_filter_MEM >> strip_tac >> metis_tac[]
 QED
 
+Theorem make_ssa_current_rename_origins:
+  wf_function fn /\ fn_inst_wf fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  add_phi_nodes_supply s df predmap live fn.fn_blocks
+    (compute_defs (MAP THE (FILTER IS_SOME
+      (MAP (\lbl. lookup_block lbl fn.fn_blocks) labels)))) = (bbs1,s1) /\
+  rename_current_blocks s1
+    (init_current_rename_state (compute_defs (MAP THE (FILTER IS_SOME
+      (MAP (\lbl. lookup_block lbl fn.fn_blocks) labels))))) bbs1 succs tree =
+    (ctrs,s2,bbs2) ==>
+  ?orig. EVERY (\bb. EVERY (origin_before_cleanup fn orig) bb.bb_instructions) bbs2
+Proof
+  strip_tac >>
+  qabbrev_tac `ordered = MAP THE (FILTER IS_SOME
+    (MAP (\lbl. lookup_block lbl fn.fn_blocks) labels))` >>
+  qabbrev_tac `defs = compute_defs ordered` >>
+  `ssa_vars_covered s (FLAT (MAP block_ir_vars fn.fn_blocks))` by
+    gvs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+        venomFnScheduleRunnerTheory.list_subset_def, ssa_vars_covered_def, fn_ir_vars_def, EVERY_MEM] >>
+  `ssa_vars_covered s (MAP FST defs)` by
+    (simp[Abbr `defs`, Abbr `ordered`] >>
+     irule compute_defs_lookup_blocks_vars_covered >> simp[]) >>
+  `EVERY (\p. ?inst. MEM inst (fn_insts fn) /\ MEM (FST p) inst.inst_outputs) defs` by
+    simp[Abbr `defs`, Abbr `ordered`, origin_ordered_defs] >>
+  `EVERY (\bb. EVERY (origin_before_cleanup fn I) bb.bb_instructions) bbs1` by
+    (irule origin_add_phi_nodes >> goal_assum (drule_at Any) >>
+     simp[origin_input_blocks]) >>
+  `ssa_ids_supply_ok s (FLAT (MAP block_ir_inst_ids fn.fn_blocks))
+     (FLAT (MAP block_ir_inst_ids bbs1)) s1 /\
+   MAP basic_block_bb_label bbs1 = MAP basic_block_bb_label fn.fn_blocks /\
+   ssa_vars_covered s1 (FLAT (MAP block_ir_vars bbs1))` by
+    (irule add_phi_nodes_supply_ok >> goal_assum (drule_at Any) >>
+     gvs[wf_function_def, fn_inst_ids_distinct_def, fn_labels_def,
+         fn_ir_inst_ids_def, venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
+         venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM,
+         block_ir_inst_ids_def] >>
+     once_rewrite_tac[GSYM bb_label_eta] >>
+     gvs[GSYM (lambdify block_ir_inst_ids_def)] >> metis_tac[]) >>
+  `ssa_supply_extends s s1` by metis_tac[ssa_ids_supply_ok_extends] >>
+  `origin_stacks_covered s1 (SND (init_current_rename_state defs))` by
+    (irule origin_init_covered >>
+     gvs[ssa_vars_covered_def, EVERY_MEM, MEM_MAP, ssa_supply_extends_def] >>
+     metis_tac[]) >>
+  drule (cj 1 origin_rename_tree) >>
+  disch_then (qspecl_then [`fn`, `I`] mp_tac) >>
+  (impl_tac >- simp[origin_blocks_covered_iff, origin_init_coherent]) >> strip_tac >>
+  qexists_tac `orig'` >> simp[]
+QED
+
 (* Intuition (the prover may ignore it).
    - orig starts as the identity.  The only new names are the fresh
      formal_var_<n> that push_current_name takes for a variable v when its
@@ -92,39 +140,8 @@ Proof
   >- (strip_tac >> gvs[] >> qexists_tac `I` >> rpt strip_tac >>
       irule origin_before_after >> irule origin_input_identity >> simp[]) >>
   pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >> strip_tac >> gvs[] >>
-  qmatch_asmsub_abbrev_tac `compute_defs ordered` >>
-  qabbrev_tac `defs = compute_defs ordered` >>
-  `ssa_vars_covered s (FLAT (MAP block_ir_vars fn.fn_blocks))` by
-    gvs[venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
-        venomFnScheduleRunnerTheory.list_subset_def, ssa_vars_covered_def, fn_ir_vars_def, EVERY_MEM] >>
-  `ssa_vars_covered s (MAP FST defs)` by
-    (simp[Abbr `defs`, Abbr `ordered`] >>
-     irule compute_defs_lookup_blocks_vars_covered >> simp[]) >>
-  `EVERY (\p. ?inst. MEM inst (fn_insts fn) /\ MEM (FST p) inst.inst_outputs) defs` by
-    simp[Abbr `defs`, Abbr `ordered`, origin_ordered_defs] >>
-  `EVERY (\bb. EVERY (origin_before_cleanup fn I) bb.bb_instructions) bbs1` by
-    (irule origin_add_phi_nodes >> goal_assum (drule_at Any) >>
-     simp[origin_input_blocks]) >>
-  `ssa_ids_supply_ok s (FLAT (MAP block_ir_inst_ids fn.fn_blocks))
-     (FLAT (MAP block_ir_inst_ids bbs1)) s1 /\
-   MAP basic_block_bb_label bbs1 = MAP basic_block_bb_label fn.fn_blocks /\
-   ssa_vars_covered s1 (FLAT (MAP block_ir_vars bbs1))` by
-    (irule add_phi_nodes_supply_ok >> goal_assum (drule_at Any) >>
-     gvs[wf_function_def, fn_inst_ids_distinct_def, fn_labels_def,
-         fn_ir_inst_ids_def, venomFnScheduleRunnerTheory.ir_supply_covers_fn_def,
-         venomFnScheduleRunnerTheory.list_subset_def, EVERY_MEM,
-         block_ir_inst_ids_def] >>
-     once_rewrite_tac[GSYM bb_label_eta] >>
-     gvs[GSYM (lambdify block_ir_inst_ids_def)] >> metis_tac[]) >>
-  `ssa_supply_extends s s1` by metis_tac[ssa_ids_supply_ok_extends] >>
-  `origin_stacks_covered s1 (SND (init_current_rename_state defs))` by
-    (irule origin_init_covered >>
-     gvs[ssa_vars_covered_def, EVERY_MEM, MEM_MAP, ssa_supply_extends_def] >>
-     metis_tac[]) >>
-  drule (cj 1 origin_rename_tree) >>
-  disch_then (qspecl_then [`fn`, `I`] mp_tac) >>
-  (impl_tac >- simp[origin_blocks_covered_iff, origin_init_coherent]) >> strip_tac >>
+  drule_all make_ssa_current_rename_origins >> strip_tac >>
   drule origin_cleanup_blocks >> disch_then (qspec_then `blocks_have_leading_phi fn.fn_blocks` mp_tac) >>
-  strip_tac >> qexists_tac `orig'` >>
+  strip_tac >> qexists_tac `orig` >>
   gvs[EVERY_MEM, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]
 QED

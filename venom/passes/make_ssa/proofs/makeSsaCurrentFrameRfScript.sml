@@ -1,15 +1,12 @@
 (*
- * The revert-forward half of MakeSSA's frame simulation: a state of an
- * output frame that touches memory away from a revert-forward copy
- * corresponds to one of the input frame that is not at a revert-forward
- * copy either.  o1PassLift needs it, beside frame_sim, to carry memory
- * facts that exempt revert forwarding (raw_mem_ok, static_mem_ok).
+ * MakeSSA's memory frame simulation preserves the revert-forward
+ * and decode-read exemptions.
  *)
 Theory makeSsaCurrentFrameRf
 Ancestors
   o1PassLift makeSsaDefs venomWf cfgWf venomInst irSupply
   unitShapeDefs o1PassContract o1FrameLockstep makeSsaCurrentLockstep
-  makeSsaCurrentLockstepRf makeSsaCurrentRevertForward
+  makeSsaCurrentLockstepRf makeSsaCurrentRevertForward makeSsaReadWindow
 
 Theorem make_ssa_current_fn_frame_sim_rf:
   ctx_bisim C C' /\
@@ -20,12 +17,22 @@ Theorem make_ssa_current_fn_frame_sim_rf:
   frame_sim_rf L C C' fn fn'
 Proof
   strip_tac >>
-  drule_all make_ssa_current_fn_frame_lockstep >>
-  disch_then (qspec_then `L` mp_tac) >>
-  rw[frame_lockstep_def] >>
+  `?eb. entry_block fn = SOME eb` by
+    (Cases_on `fn.fn_blocks` >>
+     fs[wf_function_def, fn_has_entry_def, entry_block_def]) >>
+  drule_all make_ssa_lockstep_phi_context >> strip_tac >>
+  `lockstep_sim L C C' fn fn' (make_ssa_pos fn fn')
+      (current_lockstep_rel fn fn' A renamed H events)` by
+    (irule current_lockstep_sim >> metis_tac[]) >>
   irule lockstep_frame_sim_rf >>
-  qexistsl [`R`, `make_ssa_pos fn fn'`] >> simp[] >> conj_tac
+  qexistsl [`current_lockstep_rel fn fn' A renamed H events`, `make_ssa_pos fn fn'`] >>
+  qpat_assum `lockstep_sim _ _ _ _ _ _ _`
+    (fn th => PURE_REWRITE_TAC [th, AND_CLAUSES]) >>
+  conj_tac
   >- (rpt strip_tac >> simp[make_ssa_pos_def] >>
       drule_all make_ssa_current_fn_revert_forward_at >> simp[]) >>
+  conj_tac
+  >- (rpt strip_tac >> irule make_ssa_current_fn_decode_read >>
+      fs[make_ssa_input_ok_def] >> metis_tac[]) >>
   rpt strip_tac >> irule frame_reach_lockstep_rel >> metis_tac[]
 QED

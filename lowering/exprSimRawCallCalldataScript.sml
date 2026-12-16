@@ -903,7 +903,7 @@ QED
 Theorem raw_call_wb_frame_inst_idx:
   wb_frame cenv es es' sf s0 (s with vs_inst_idx := k) = wb_frame cenv es es' sf s0 s
 Proof
-  simp[wb_frame_def, locals_kept_def, popped_kept_def, lookup_var_def]
+  simp[wb_frame_def, locals_kept_def, lookup_var_def]
 QED
 
 Theorem raw_call_output_prefix_ready:
@@ -959,7 +959,7 @@ Proof
      >- (disch_tac >> drule_all raw_call_output_restore_wb_frame >> simp[]) >>
      qexists_tac `vars` >> simp[]) >>
   `wb_frame cenv es0 es sf s0 (t with vs_fmp := saved) = wb_frame cenv es0 es sf s0 t` by
-    simp[NoAsms, wb_frame_def, locals_kept_def, popped_kept_def, lookup_var_def] >>
+    simp[NoAsms, wb_frame_def, locals_kept_def, lookup_var_def] >>
   `t.vs_fmp = s.vs_fmp /\ t.vs_allocas = s.vs_allocas` by
     gvs[mstore_def, write_memory_with_expansion_def] >>
   qexists_tac `t` >> simp[] >> gvs[]
@@ -981,7 +981,7 @@ QED
 Theorem raw_call_wb_frame_fmp[local]:
   wb_frame cenv es es' sf s0 (s with vs_fmp := saved) <=> wb_frame cenv es es' sf s0 s
 Proof
-  simp[wb_frame_def, locals_kept_def, popped_kept_def, lookup_var_def, local_region_def]
+  simp[wb_frame_def, locals_kept_def, lookup_var_def, local_region_def]
 QED
 
 (* The non-reverting result is an inline pair, not a pair of pointers.

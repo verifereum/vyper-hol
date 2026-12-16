@@ -127,7 +127,8 @@ Theorem make_array_header_full:
     (!p n. p+n <= base \/ base+(if header then 32 else 0) <= p ==>
       mem_bytes_at p n t.vs_memory = mem_bytes_at p n s.vs_memory) /\
     (!name b n. local_region cenv es.scopes s name b n ==>
-      mem_bytes_at b n t.vs_memory = mem_bytes_at b n s.vs_memory)
+      mem_bytes_at b n t.vs_memory = mem_bytes_at b n s.vs_memory) /\
+    tnf.t_mem SUBSET tn.t_mem
 Proof
   strip_tac >> reverse (Cases_on `header`)
   >- (gvs[compileEnvTheory.comp_return_def] >>
@@ -200,7 +201,7 @@ QED
 Resume make_array_header_full[wb]:
   `wb_frame cenv ebase es csbase sbase (mstore base (n2w len) s)` suffices_by
     (strip_tac >> fs[loweringPostsTheory.wb_frame_def,
-      loweringPostsTheory.locals_kept_def, loweringPostsTheory.popped_kept_def,
+      loweringPostsTheory.locals_kept_def,
       loweringStateRelDefsTheory.local_region_def, lookup_var_def] >>
      rpt conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
   irule raw_log_mstore_frame >> conj_tac

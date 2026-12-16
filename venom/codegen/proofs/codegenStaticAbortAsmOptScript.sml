@@ -5,11 +5,11 @@
    terminal run inside that window. *)
 Theory codegenStaticAbortAsmOpt
 Ancestors
-  staticAbortMixedSeed staticAbortMixedObserve
+  staticAbortMixedSeed staticAbortMixedObserve asmOptProtectedAbort asmOwnProtectedTrace
   staticAbortOptPruneUnreachable staticAbortOptMergeIszero
   staticAbortOptMergeJumpdests staticAbortOptPruneJumps
   staticAbortOptConditionalJumps staticAbortOptUnusedLabels staticAbortOptStack
-  asmOptNonemptyCompose asmSymOwnCode asmSymOwnStep asmDataEnv
+  asmOptNonemptyCompose asmSymOwnCode asmSymOwnStep asmDataEnv asmSymSem
   codegenLabelDisciplined asmOptFinalizerOwn asmRelocDataEnv codegenAsmStaticWf
   fnPlanPlaceRevertPostamble
   codegenEntrySim codegenSymRel contextStaticAbortRel asmOptimizer asmSem symbolResolve
@@ -21,6 +21,11 @@ val outer_lets = REPEATC (REWR_CONV LET_THM THENC BETA_CONV);
 val certificate_nf =
   REDEPTH_CONV (FIRST_CONV [REWR_CONV LET_THM, BETA_CONV]) THENC
   PURE_REWRITE_CONV [pred_setTheory.DIFF_EMPTY, GSYM CONJ_ASSOC];
+
+fun split_protected_seed th =
+  case List.rev (CONJUNCTS th) of
+    seed :: common => map_every assume_tac (List.rev common) >> DISJ_CASES_TAC seed
+  | [] => NO_TAC;
 
 Theorem codegen_entry_asm_sim_abort_asm_opt:
   !fuel rpolicy unit cp prog prog' Inv vs s a vs'.
@@ -54,6 +59,29 @@ Theorem codegen_entry_asm_sim_abort_asm_opt:
       ast.as_requests <<= vs'.vs_requests
 Proof
   rpt gen_tac >> strip_tac >>
+  qspecl_then [`fuel`, `rpolicy`, `unit`, `cp`, `prog`, `Inv`, `vs`, `s`, `a`, `vs'`]
+    (mp_tac o CONV_RULE (RAND_CONV
+      (SIMP_CONV (bool_ss ++ boolSimps.UNWIND_ss) [] THENC
+       certificate_nf THENC SIMP_CONV bool_ss []))) codegen_entry_abort_mixed_seed >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then split_protected_seed
+  >- (qabbrev_tac `start = s with as_code := assemble prog' ++ vs.vs_data_section` >>
+      `asm_static_wf prog' /\ FILTER is_data_inst prog' = FILTER is_data_inst prog` by
+        (drule asm_opt_finalizer_refines_own >> simp[asm_refines_own_def]) >>
+      `asm_data_env prog' start.as_code = asm_data_env prog (assemble prog ++ vs.vs_data_section)` by
+        (simp[Abbr `start`] >> sym_tac >> irule asm_data_env_agree >> simp[]) >>
+      `sym_init start = sym_init s` by simp[Abbr `start`, sym_init_def] >>
+      `asm_own_protected_trace prog (asm_data_env prog' start.as_code) start.as_code
+        vs'.vs_requests 1 (sym_init start)` by
+        (qpat_assum `asm_data_env prog' start.as_code = _` (pure_once_rewrite_tac o single) >>
+         qpat_assum `sym_init start = _` (pure_once_rewrite_tac o single) >>
+         first_assum (qspec_then `start.as_code` ACCEPT_TAC)) >>
+      `start.as_pc = 0` by simp[Abbr `start`] >>
+      drule_all (SIMP_RULE bool_ss [] (Q.INST
+        [`env` |-> `asm_data_env prog' start.as_code`, `start` |-> `start`, `q` |-> `prog'`]
+        asm_opt_finalizer_protected_abort)) >>
+      simp[Abbr `start`] >> strip_tac >> qexistsl [`n`, `out`] >>
+      simp[rich_listTheory.IS_PREFIX_REFL]) >>
   qspecl_then [`prog`, `s`, `vs.vs_data_section`, `vs'.vs_requests`, `prog'`]
     (mp_tac o CONV_RULE (outer_lets THENC
        SIMP_CONV (bool_ss ++ boolSimps.UNWIND_ss) [])) mixed_certificate_exception >>
@@ -94,12 +122,7 @@ Proof
       qpat_x_assum `Abbrev (M_R = _)` (rewrite_tac o single o
         REWRITE_RULE [markerTheory.Abbrev_def]) >>
       CONV_TAC (certificate_nf THENC SIMP_CONV bool_ss []) >>
-      qspecl_then [`fuel`, `rpolicy`, `unit`, `cp`, `prog`, `Inv`, `vs`, `s`, `a`, `vs'`]
-        (mp_tac o CONV_RULE (RAND_CONV
-          (SIMP_CONV (bool_ss ++ boolSimps.UNWIND_ss) [] THENC
-           certificate_nf THENC SIMP_CONV bool_ss []))) codegen_entry_abort_mixed_seed >>
-      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      disch_then ACCEPT_TAC)) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC)) >>
     disch_then ACCEPT_TAC)) >>
   disch_then ACCEPT_TAC
 QED
@@ -169,6 +192,22 @@ Proof
   `s.as_code = assemble installed ++ vs.vs_data_section /\
    vs.vs_code = assemble installed ++ vs.vs_data_section` by simp[Abbr `installed`] >>
   pop_assum (map_every assume_tac o CONJUNCTS) >>
+  qspecl_then [`fuel`, `rpolicy`, `unit`, `cp`, `prog`,
+                `lo_reloc prog installed`, `asm_data_env installed vs.vs_code`,
+                `Inv`, `vs`, `s`, `a`, `vs'`]
+    (mp_tac o CONV_RULE (RAND_CONV
+      (SIMP_CONV (bool_ss ++ boolSimps.UNWIND_ss) [] THENC
+       certificate_nf THENC SIMP_CONV bool_ss []))) codegen_entry_abort_mixed_seed_own >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then split_protected_seed
+  >- (`asm_own_protected_trace prog (asm_data_env installed s.as_code) s.as_code
+        vs'.vs_requests 1 (sym_init s)` by
+        (qpat_assum `s.as_code = vs.vs_code` (pure_once_rewrite_tac o single) >>
+         first_assum ACCEPT_TAC) >>
+      drule_all (SIMP_RULE bool_ss [] (Q.INST
+        [`env` |-> `asm_data_env installed s.as_code`, `start` |-> `s`, `q` |-> `installed`]
+        asm_opt_finalizer_protected_abort)) >>
+      strip_tac >> qexistsl [`n`, `out`] >> simp[rich_listTheory.IS_PREFIX_REFL]) >>
   (* Keep the installed program fixed when abstracting the current program. *)
   qspecl_then [`installed`, `s`, `vs.vs_data_section`, `vs'.vs_requests`, `prog'`]
     (fn th => qpat_assum `Abbrev (installed = _)` (fn eq =>
@@ -201,19 +240,12 @@ Proof
         REWRITE_RULE [markerTheory.Abbrev_def]) >>
       CONV_TAC own_certificate_nf >>
       qunabbrev_tac `installed` >>
-      qspecl_then [`fuel`, `rpolicy`, `unit`, `cp`, `prog`,
-                   `lo_reloc prog prog'`, `asm_data_env prog' vs.vs_code`,
-                   `Inv`, `vs`, `s`, `a`, `vs'`]
-        (mp_tac o CONV_RULE (RAND_CONV
-          (SIMP_CONV (bool_ss ++ boolSimps.UNWIND_ss) [] THENC
-           certificate_nf THENC SIMP_CONV bool_ss []))) codegen_entry_abort_mixed_seed_own >>
-      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      qpat_assum `vs.vs_code = assemble prog' ++ vs.vs_data_section` (pure_rewrite_tac o single) >>
-      qpat_assum `s.as_code = assemble prog' ++ vs.vs_data_section` (pure_rewrite_tac o single) >>
-      disch_then (fn th =>
-        let val packet = CONJUNCTS th in
-          rpt (FIRST [first_assum ACCEPT_TAC, FIRST (map ACCEPT_TAC packet), conj_tac])
-        end))) >>
+      qpat_assum `vs.vs_code = assemble prog' ++ vs.vs_data_section` (fn bytes =>
+        qpat_assum `s.as_code = assemble prog' ++ vs.vs_data_section` (fn code =>
+          qpat_assum `(?n out. _) \/ _`
+            (assume_tac o PURE_REWRITE_RULE [bytes, code]) >>
+          pure_rewrite_tac [bytes, code])) >>
+      rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE REFL_TAC))) >>
     disch_then ACCEPT_TAC)) >>
   qunabbrev_tac `installed` >> simp[lo_reloc_refl]
 QED
