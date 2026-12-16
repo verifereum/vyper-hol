@@ -1020,7 +1020,7 @@ Proof
                 `marks'`,`ts`,`tq`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Theorem inl_first_cut_close_restore:
+Triviality inl_boundary_close_restore:
   active_inst fn i s /\ f.if_fn = fn /\
   inl_live_frame_projection omitted f s G H tn.t_var /\
   inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
@@ -1032,7 +1032,7 @@ Theorem inl_first_cut_close_restore:
   extend_restore_ok fn.fn_blocks ob k mids cb r /\
   (EL k ob.bb_instructions).inst_outputs = [v] /\
   removed = pointer_derived_vars fn {v} /\
-  inl_R lo D tn0 sites saved (inl_site_clone_ids site) (f0::fs) opn.ia_state /\
+  inl_R lo D tn0 sites0 saved (inl_site_clone_ids site) (f0::fs) opn.ia_state /\
   f0.if_fn = fn /\
   inl_restore_live_execution C C' site PG HP ob k mids cb r fs
     (f0,opn.ia_state,saved) (f,a.ia_state,dyn) /\
@@ -1082,6 +1082,47 @@ Proof
   fs[Abbr `live`, inl_scratch_pop_frame_def] >>
   Cases_on `fs` >>
   gvs[inl_site_frame_position_def, inl_caller_pc_def, inl_clone_pc_def, next_inst_def]
+QED
+
+Theorem inl_first_cut_close_restore:
+  active_inst fn i s /\ f.if_fn = fn /\
+  inl_live_frame_projection omitted f s G H tn.t_var /\
+  inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
+  inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) a.ia_state /\
+  EVERY (\g. inl_available g.if_var g.if_state a.ia_state) (f::fs) /\
+  inl_available f.if_var s a.ia_state /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ wf_function fn /\ canonical_param_prefix fn /\
+  extend_restore_ok fn.fn_blocks ob k mids cb r /\
+  (EL k ob.bb_instructions).inst_outputs = [v] /\
+  removed = pointer_derived_vars fn {v} /\
+  inl_R lo D tn0 sites saved (inl_site_clone_ids site) (f0::fs) opn.ia_state /\
+  f0.if_fn = fn /\
+  inl_restore_live_execution C C' site PG HP ob k mids cb r fs
+    (f0,opn.ia_state,saved) (f,a.ia_state,dyn) /\
+  i.inst_opcode = SETFMP /\ i.inst_operands = [Var restore] /\ i.inst_outputs = [] /\
+  a.ia_inst.inst_opcode = SETFMP /\
+  a.ia_inst.inst_operands = [Var (f.if_var restore)] /\ a.ia_inst.inst_outputs = [] /\
+  (fs = [] ==> a.ia_inst = i) /\
+  lookup_var restore f.if_state = SOME b /\
+  lookup_var (f.if_var restore) a.ia_state = SOME c /\
+  w2n b <= w2n c /\ saved SUBMAP dyn /\
+  opn.ia_state.vs_fmp = c /\
+  active_inst fn ni (next_inst (s with vs_fmp := b)) ==>
+  step_inst fuel C i s = OK (s with vs_fmp := b) /\
+  step_inst tfuel C' a.ia_inst a.ia_state = OK (a.ia_state with vs_fmp := c) /\
+  ?g na.
+    na.ia_state = next_inst (a.ia_state with vs_fmp := c) /\
+    na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\ inl_at_activation vs C' na /\
+    inl_site_frame_position site g fs na /\
+    inl_frame_projection (omitted UNION removed) g (next_inst (s with vs_fmp := b))
+      G H tn.t_var /\
+    g.if_fn = f.if_fn /\ g.if_owner = f.if_owner /\
+    g.if_var = f.if_var /\ g.if_alloca_id = f.if_alloca_id /\
+    inl_available g.if_var g.if_state na.ia_state /\
+    inl_R lo D tn sites saved (inl_site_clone_ids site) (g::fs) na.ia_state
+Proof
+  strip_tac >> drule_all inl_boundary_close_restore >> simp[]
 QED
 
 Triviality inl_boundary_entry_projection:
@@ -3413,4 +3454,74 @@ Proof
     (qpat_assum `tq.bp_fn = tp.bp_fn` (fn th =>
        qpat_assum `tp.bp_fn = a.ia_fn` (fn eq =>
          qpat_assum `b.ia_fn = a.ia_fn` (ACCEPT_TAC o TRANS (TRANS th eq) o GSYM)))))
+QED
+
+Triviality inl_boundary_mask_union:
+  s.vs_vars = s'.vs_vars ==>
+  inl_decode_mask_tvar removed s' (inl_decode_mask_tvar discarded s tv) =
+  inl_decode_mask_tvar (discarded UNION removed) s' tv
+Proof
+  strip_tac >>
+  asm_simp_tac (srw_ss()) [inl_decode_mask_tvar_def, FLOOKUP_EXT, FUN_EQ_THM,
+    FLOOKUP_FUNION, FLOOKUP_FUN_FMAP] >>
+  gen_tac >> rpt (COND_CASES_TAC >> fs[])
+QED
+
+Theorem inl_first_cut_close_projected_frame:
+  active_inst fn i s /\ f.if_fn = fn /\
+  inl_frame_projection discarded f s G H tn.t_var /\
+  inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
+  inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) a.ia_state /\
+  EVERY (\g. inl_available g.if_var g.if_state a.ia_state) (f::fs) /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ wf_function fn /\ canonical_param_prefix fn /\
+  extend_restore_ok fn.fn_blocks ob k mids cb r /\
+  (EL k ob.bb_instructions).inst_outputs = [v] /\
+  removed = pointer_derived_vars fn {v} /\
+  inl_R lo D tn0 sites0 saved (inl_site_clone_ids site) (f0::fs) opn.ia_state /\
+  f0.if_fn = fn /\
+  inl_restore_live_execution C C' site PG HP ob k mids cb r fs
+    (f0,opn.ia_state,saved) (f,a.ia_state,dyn) /\
+  i.inst_opcode = SETFMP /\ i.inst_operands = [Var restore] /\ i.inst_outputs = [] /\
+  a.ia_inst.inst_opcode = SETFMP /\
+  a.ia_inst.inst_operands = [Var (f.if_var restore)] /\ a.ia_inst.inst_outputs = [] /\
+  (fs = [] ==> a.ia_inst = i) /\
+  lookup_var restore s = SOME b /\
+  lookup_var (f.if_var restore) a.ia_state = SOME c /\
+  w2n b <= w2n c /\ saved SUBMAP dyn /\
+  opn.ia_state.vs_fmp = c /\
+  active_inst fn ni (next_inst (s with vs_fmp := b)) ==>
+  step_inst fuel C i s = OK (s with vs_fmp := b) /\
+  step_inst tfuel C' a.ia_inst a.ia_state = OK (a.ia_state with vs_fmp := c) /\
+  ?g na.
+    na.ia_state = next_inst (a.ia_state with vs_fmp := c) /\
+    na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\ inl_at_activation vs C' na /\
+    inl_site_frame_position site g fs na /\
+    inl_frame_projection (discarded UNION removed) g (next_inst (s with vs_fmp := b))
+      G H tn.t_var /\
+    g.if_fn = f.if_fn /\ g.if_owner = f.if_owner /\
+    g.if_var = f.if_var /\ g.if_alloca_id = f.if_alloca_id /\
+    EVERY (\p. inl_available p.if_var p.if_state na.ia_state) (g::fs) /\
+    inl_R lo D tn sites saved (inl_site_clone_ids site) (g::fs) na.ia_state
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `inl_frame_projection _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_frame_projection_def]) >>
+  `inl_live_frame_projection {} f s f.if_prov f.if_occ f.if_tvar` by
+    simp[inl_live_frame_projection_def, DRESTRICT_UNIV] >>
+  `inl_R lo D (tn with t_var := f.if_tvar) sites dyn (inl_site_clone_ids site) (f::fs) a.ia_state` by
+    simp[inl_R_var_taint] >>
+  mp_tac (Q.INST [`omitted` |-> `{}:string set`, `G` |-> `f.if_prov`, `H` |-> `f.if_occ`,
+      `tn` |-> `tn with t_var := f.if_tvar`] (SPEC_ALL inl_boundary_close_restore)) >>
+  impl_tac >- (simp[] >> fs[EVERY_MEM] >> metis_tac[]) >>
+  simp_tac (srw_ss()) [inl_R_var_taint] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`g`,`na`] strip_assume_tac))) >>
+  `inl_frame_projection (discarded UNION removed) g (next_inst (s with vs_fmp := b))
+      G H tn.t_var` by
+    (qpat_assum `inl_frame_projection removed g _ _ _ _` mp_tac >>
+     simp_tac (srw_ss()) [inl_frame_projection_def, next_inst_def] >>
+     fs[DRESTRICT_DRESTRICT, COMPL_UNION, INTER_COMM, inl_boundary_mask_union]) >>
+  qexistsl_tac [`g`,`na`] >> asm_rewrite_tac[] >>
+  fs[inl_available_def, next_inst_def, lookup_var_def, EVERY_MEM]
 QED
