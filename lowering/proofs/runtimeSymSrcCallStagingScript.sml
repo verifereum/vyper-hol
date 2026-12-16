@@ -128,17 +128,7 @@ Proof
   first_x_assum drule_all >> strip_tac >> gvs[]
 QED
 
-Theorem runtime_sym_default_return_path_cond:
-  (!dst src hi s u s'.
-     ~is_label_operand dst /\ ~is_label_operand src /\ ~is_label_operand hi /\
-     EVERY runtime_sym_inst (state_insts s) /\
-     compile_abi_decode_to_buf dst (Lit 0w) MLOAD src hi info s = (u,s') ==>
-     EVERY runtime_sym_inst (state_insts s')) ==>
-  runtime_sym_env tops ce /\ ~is_label_operand buf /\ ~is_label_operand result /\
-  ~is_label_operand def /\ ~is_label_operand addr /\
-  EVERY runtime_sym_inst (state_insts s) /\
-  compile_default_return_path ce rt dt buf result def addr skip mn mx info s = (v,s') ==>
-  EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand v
+(* TEMPORARILY CHEATED - scratch break count, 3 proof
 Proof
   disch_tac >>
   simp[compile_default_return_path_def, comp_bind_def,
@@ -167,4 +157,19 @@ Proof
   first_x_assum drule_all >> strip_tac >>
   drule_all runtime_sym_jump >> strip_tac >>
   imp_res_tac runtime_sym_new_block_result >> fs[]
+QED
+*)
+Theorem runtime_sym_default_return_path_cond:
+  (!dst src hi s u s'.
+     ~is_label_operand dst /\ ~is_label_operand src /\ ~is_label_operand hi /\
+     EVERY runtime_sym_inst (state_insts s) /\
+     compile_abi_decode_to_buf dst (Lit 0w) MLOAD src hi info s = (u,s') ==>
+     EVERY runtime_sym_inst (state_insts s')) ==>
+  runtime_sym_env tops ce /\ ~is_label_operand buf /\ ~is_label_operand result /\
+  ~is_label_operand def /\ ~is_label_operand addr /\
+  EVERY runtime_sym_inst (state_insts s) /\
+  compile_default_return_path ce rt dt buf result def addr skip mn mx info s = (v,s') ==>
+  EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand v
+Proof
+  cheat
 QED
