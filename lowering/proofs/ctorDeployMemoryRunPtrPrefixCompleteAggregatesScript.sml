@@ -99,8 +99,8 @@ Proof
   `vyper_to_abi_type env (TupleT tys) = Tuple (MAP (vyper_to_abi_type env) tys)` by
     simp[Once vyper_to_abi_type_def, vyper_to_abi_types_MAP] >>
   drule abi_decoder_complex_trace >> strip_tac >>
-  qpat_x_assum `abi_decode_complex_head_guard _ _ _ _ = _`
-    (SUBST_ALL_TAC o SYM o SIMP_RULE (srw_ss()) [abi_decode_complex_head_guard_def, comp_return_def]) >>
+  qpat_x_assum `(if _ then _ else _) _ = ((),_)`
+    (SUBST_ALL_TAC o SYM o SIMP_RULE (srw_ss()) [abi_decode_complex_head_guard_def, abi_decode_complex_end_guard_def, comp_return_def]) >>
   asm_x "members" (mp_tac o SIMP_RULE bool_ss [MAP, SUM, APPEND, ADD_CLAUSES] o
     Q.INST [`final` |-> `st'`, `pretys` |-> `[]`, `pretvs` |-> `[]`,
       `preavs` |-> `[]`, `prevs` |-> `[]`] o SPEC_ALL o BETA_RULE) >>
@@ -155,8 +155,8 @@ Proof
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac bool_ss [] >> disch_then assume_tac >>
   drule abi_decoder_complex_trace >> strip_tac >>
-  qpat_x_assum `abi_decode_complex_head_guard _ _ _ _ = _`
-    (SUBST_ALL_TAC o SYM o SIMP_RULE (srw_ss()) [abi_decode_complex_head_guard_def, comp_return_def]) >>
+  qpat_x_assum `(if _ then _ else _) _ = ((),_)`
+    (SUBST_ALL_TAC o SYM o SIMP_RULE (srw_ss()) [abi_decode_complex_head_guard_def, abi_decode_complex_end_guard_def, comp_return_def]) >>
   asm_x "members" (mp_tac o SIMP_RULE bool_ss [MAP, SUM, APPEND, ADD_CLAUSES] o
     Q.INST [`final` |-> `st'`, `pretys` |-> `[]`, `pretvs` |-> `[]`,
       `preavs` |-> `[]`, `prevs` |-> `[]`,
@@ -209,9 +209,9 @@ Proof
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`
     (assume_tac o PURE_REWRITE_RULE [abi_decoder_fixed_array_infos]) >>
   drule abi_decoder_complex_trace >> strip_tac >>
-  qpat_x_assum `abi_decode_complex_head_guard _ _ _ _ = _`
+  qpat_x_assum `(if _ then _ else _) _ = ((),_)`
     (SUBST_ALL_TAC o SYM o SIMP_RULE (srw_ss())
-      [abi_decode_complex_head_guard_def, comp_return_def]) >>
+      [abi_decode_complex_head_guard_def, abi_decode_complex_end_guard_def, comp_return_def]) >>
   asm_x "members" (mp_tac o SIMP_RULE bool_ss
     [MAP, SUM, APPEND, ADD_CLAUSES, map_replicate, SUM_REPLICATE] o
     Q.INST [`final` |-> `st'`, `pretys` |-> `[]`, `pretvs` |-> `[]`,

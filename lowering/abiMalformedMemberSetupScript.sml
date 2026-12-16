@@ -7,18 +7,18 @@ Ancestors
   abiEncoder emitHelper emitHelperProps exprLoweringProps compileEnv loweringStateRelDefs
   venomExecSemantics venomState venomInst valueEncoding finite_map
   words list rich_list arithmetic abiDecodeRanges contractABI vyperValue vyperABI
-  abiDecoderMemberCode instIdxIndep fragExec
+  abiDecoderMemberCode exprSimAbiDecodeCompositePrefix instIdxIndep fragExec
 
 Theorem abi_malformed_member_setup_instructions:
   abi_decode_member_setup dst src MLOAD base_op hi dyn ao vo st = (ops,en) ==>
   EVERY (\inst. MEM inst.inst_opcode
-    [MLOAD; ADD; MUL; SUB; LT; GT; EQ; ISZERO; AND; ASSERT] /\
+    [MLOAD; ADD; MUL; SUB; LT; GT; EQ; ISZERO; AND; OR; ASSERT] /\
     EVERY (\x. ~not_fresh_at st x) inst.inst_outputs) (emitted_insts st en)
 Proof
   Cases_on `dyn` >> Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
   asm_simp_tac bool_ss [abi_decode_member_setup_def, compile_getelemptr_abi_def,
     compile_abi_dec_addr_def,
-    comp_bind_def, comp_return_def, comp_ignore_bind_def,
+    compile_abi_decode_ptr_bound_def, comp_bind_def, comp_return_def, comp_ignore_bind_def,
     emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def, LET_THM] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
   simp[emitted_insts_def] >> pure_rewrite_tac [GSYM APPEND_ASSOC] >>
@@ -55,10 +55,10 @@ Theorem abi_malformed_member_setup_total:
   abi_decode_member_setup dst src MLOAD base_op hi dyn ao vo st = (ops,en) /\
   hi <> Lit 0w /\
   eval_operand src s = SOME (n2w p) /\ eval_operand dst s = SOME (n2w d) /\
-  eval_operand base_op s = SOME (n2w B) /\
+  eval_operand base_op s = SOME (n2w B) /\ eval_operand hi s = SOME h /\
   (dyn ==> abi_decode_load MLOAD (n2w (B + (p + ao)):bytes32) s = n2w off) /\
   p < dimword (:256) /\ off < dimword (:256) /\
-  EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op] /\
+  EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op;hi] /\
   en.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s ==>
   (?t. run_inst_seq (emitted_insts st en) s = Abort Revert_abort t) \/
   (p + (if dyn then off else ao) < dimword (:256) \/ ~dyn) /\
@@ -67,18 +67,21 @@ Theorem abi_malformed_member_setup_total:
     eval_operand (SND ops) t = SOME (n2w (d + vo)) /\
     fresh_vars_wrt ceiling t /\ abi_decoder_address_frame st.cs_next_var s t
 Proof
-  strip_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   `(?t. run_inst_seq (emitted_insts st en) s = Abort Revert_abort t) \/
-   (dyn ==> p + off < dimword (:256))` suffices_by
+   (dyn ==> p + off <= w2n h)` suffices_by
     (strip_tac >- (disj1_tac >> metis_tac[]) >>
-     disj2_tac >> conj_tac >- (Cases_on `dyn` >> fs[ADD_COMM]) >>
+     disj2_tac >> conj_tac >- (Cases_on `dyn` >> fs[ADD_COMM] >> metis_tac[w2n_lt, LESS_EQ_LESS_TRANS]) >>
      fs[EVERY_DEF] >>
      drule abi_decode_member_setup_reentry >>
      disch_then (drule_at (Pat `eval_operand _ _ = SOME (n2w _)`)) >>
      disch_then (drule_at (Pat `eval_operand _ _ = SOME (n2w _)`)) >>
      disch_then (qspecl_then [`off`, `ceiling`, `B`] mp_tac) >>
-     impl_tac >- (Cases_on `dyn` >> fs[AC ADD_ASSOC ADD_COMM]) >>
+     impl_tac >- (Cases_on `dyn` >> fs[AC ADD_ASSOC ADD_COMM] >>
+       conj_tac
+       >- (irule LESS_EQ_LESS_TRANS >> qexists_tac `w2n (h:bytes32)` >> simp[w2n_lt]) >>
+       qexists_tac `w2n (h:bytes32)` >> simp[w2n_lt]) >>
      strip_tac >> goal_assum (drule_at Any) >> simp[]) >>
   Cases_on `dyn` >> simp[] >>
   qpat_assum `abi_decode_member_setup _ _ _ _ _ _ _ _ _ = _` mp_tac >>
@@ -93,14 +96,7 @@ Proof
   strip_tac
   >- (disj1_tac >>
       `inst_extends st middle` by
-        (qpat_x_assum `compile_getelemptr_abi _ _ _ _ _ _ _ = _` mp_tac >>
-         Cases_on `base_op = Lit 0w` >>
-         asm_simp_tac bool_ss [compile_getelemptr_abi_def, compile_abi_dec_addr_def,
-           comp_bind_def, comp_ignore_bind_def, comp_return_def,
-           emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def, LET_THM] >>
-         rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[inst_extends_def] >>
-         simp_tac (srw_ss()) [emitted_insts_def] >>
-         pure_rewrite_tac [GSYM APPEND_ASSOC] >> simp[DROP_LENGTH_APPEND]) >>
+        (drule abi_decode_member_pointer_prefix_shape >> simp[]) >>
       `!u. run_inst_seq (emitted_insts st middle) s <> OK u` by simp[] >>
       drule inst_extends_emit_op >> strip_tac >>
       drule_all run_inst_seq_emit_extend_err >> metis_tac[]) >>
@@ -161,8 +157,8 @@ Proof
   `hi <> Lit 0w /\ p < dimword (:256) /\ B+L < dimword (:256) /\
    mem_bytes_at B L (abi_decode_source MLOAD s) = xs /\
    eval_operand src s = SOME (n2w p) /\ eval_operand dst s = SOME (n2w d) /\
-   eval_operand base_op s = SOME (n2w B) /\
-   EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op]` by
+   eval_operand base_op s = SOME (n2w B) /\ eval_operand hi s = SOME (n2w L) /\
+   EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op;hi]` by
     fs[abi_malformed_entry_def, abi_malformed_allocated_window_def,
        abi_decode_source_def] >>
   `dyn ==> abi_decode_load MLOAD (n2w (B+(p+ao)):bytes32) s =
