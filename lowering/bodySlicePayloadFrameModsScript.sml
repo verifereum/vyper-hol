@@ -11,13 +11,7 @@ Proof
   drule vyperTypeValuesTheory.evaluate_type_BaseT_cases >> strip_tac >>
   gvs[] >>
   `dynarray_free (BaseTV btv)` by simp[dynarray_free_base] >>
-  fs[local_val_at_def]
-  >- (drule_all localPathLengthSeparationModsTheory.local_path_at_dynarray_apart_mods >>
-      drule val_footprint_le >> decide_tac) >>
-  rename1 `local_path_at cenv cx n j (BaseTV bt0)` >>
-  `dynarray_free (BaseTV bt0)` by simp[dynarray_free_base] >>
-  drule_all localPathLengthSeparationModsTheory.local_path_at_dynarray_apart_mods >>
-  decide_tac
+  drule_all_then ACCEPT_TAC localPathLengthSeparationModsTheory.local_val_at_dynarray_apart_mods
 QED
 
 Triviality slice_payload_kept:

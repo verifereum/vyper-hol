@@ -26,7 +26,7 @@ Theorem sccp_function_fn_name:
   !f f'. sccp_function f = SOME f' ==> f'.fn_name = f.fn_name
 Proof
   rw[sccp_function_def, AllCaseEqs()] >>
-  simp[clear_nops_function_def, analysis_function_transform_def,
+  simp[analysis_function_transform_def,
        function_map_transform_def]
 QED
 
@@ -90,7 +90,6 @@ Proof
     metis_tac[fn_cfg_edge_in_dfs_pre]) >>
   metis_tac[entry_label_in_dfs_pre]
 QED
-
 
 (* ================================================================= *)
 (*  Part 6: Block-level execution equality                           *)
@@ -185,37 +184,31 @@ Definition sccp_fn_def:
   sccp_fn f = case sccp_function f of NONE => f | SOME f' => f'
 End
 
-(* The sccp block transform preserves labels *)
 Theorem sccp_block_transform_label:
-  !f bb. (clear_nops_block (analysis_block_transform sccp_bottom
-           (sccp_df_analyze f)
-           (\lat inst. [sccp_inst lat.sl_vals inst]) bb)).bb_label =
-        bb.bb_label
+  !f bb. (analysis_block_transform sccp_bottom (sccp_df_analyze f)
+    (\lat inst. [if lat.sl_executable then sccp_inst lat.sl_vals inst else inst])
+    bb).bb_label = bb.bb_label
 Proof
-  simp[clear_nops_block_def, analysis_block_transform_def]
+  simp[analysis_block_transform_def]
 QED
 
-(* Abbreviation for the per-block transform *)
-val sccp_transform_block_def = Define `
+Definition sccp_transform_block_def:
   sccp_transform_block f bb =
-    clear_nops_block (analysis_block_transform sccp_bottom
-      (sccp_df_analyze f)
-      (\lat inst. [sccp_inst lat.sl_vals inst]) bb)`;
+    analysis_block_transform sccp_bottom (sccp_df_analyze f)
+      (\lat inst. [if lat.sl_executable then sccp_inst lat.sl_vals inst else inst]) bb
+End
 
-(* Master structural lemma: sccp_fn blocks *)
 Theorem sccp_fn_blocks:
   !f. (sccp_fn f).fn_blocks =
       case sccp_function f of
         NONE => f.fn_blocks
       | SOME _ => MAP (sccp_transform_block f) f.fn_blocks
 Proof
-  rw[sccp_fn_def] >>
-  Cases_on `sccp_function f` >> simp[] >>
+  rpt gen_tac >> Cases_on `sccp_function f` >> simp[sccp_fn_def] >>
   gvs[sccp_function_def, AllCaseEqs(), LET_THM,
-      clear_nops_function_def, analysis_function_transform_def,
-      function_map_transform_def] >>
-  rw[MAP_MAP_o, combinTheory.o_DEF] >>
-  irule listTheory.MAP_CONG >> simp[sccp_transform_block_def]
+      analysis_function_transform_def, function_map_transform_def,
+      sccp_transform_block_def] >>
+  irule MAP_CONG >> simp[sccp_transform_block_def]
 QED
 
 (* sccp_fn preserves fn_name *)
@@ -235,10 +228,10 @@ Proof
   Cases_on `sccp_function f` >> simp[] >>
   gvs[sccp_function_def, AllCaseEqs(), LET_THM] >>
   simp[fn_entry_label_def, entry_block_def,
-       clear_nops_function_def, analysis_function_transform_def,
+       analysis_function_transform_def,
        function_map_transform_def, NULL_MAP] >>
   Cases_on `f.fn_blocks` >> gvs[] >>
-  simp[clear_nops_block_def, analysis_block_transform_def]
+  simp[analysis_block_transform_def]
 QED
 
 (* sccp_fn preserves block non-emptiness *)
@@ -258,10 +251,10 @@ Proof
   rw[sccp_fn_def] >>
   Cases_on `sccp_function f` >> simp[] >>
   gvs[setup_callee_def, sccp_function_def, AllCaseEqs(), LET_THM] >>
-  simp[clear_nops_function_def, analysis_function_transform_def,
+  simp[analysis_function_transform_def,
        function_map_transform_def, NULL_MAP] >>
   Cases_on `f.fn_blocks` >> gvs[] >>
-  simp[clear_nops_block_def, analysis_block_transform_def]
+  simp[analysis_block_transform_def]
 QED
 
 (* lookup_block NONE correspondence for sccp_fn *)
@@ -362,7 +355,7 @@ Proof
     `NULL (sccp_fn f_callee).fn_blocks` by (
       simp[sccp_fn_def] >> Cases_on `sccp_function f_callee` >> simp[] >>
       gvs[sccp_function_def, AllCaseEqs(), LET_THM,
-          clear_nops_function_def, analysis_function_transform_def,
+          analysis_function_transform_def,
           function_map_transform_def, NULL_EQ]) >>
     simp[setup_callee_def, result_equiv_def])
   >>
@@ -517,16 +510,8 @@ Proof
     metis_tac[])
 QED
 
-(* Under sound lattice + wf_ssa, sccp_inst_step_correct_cond gives exact
-   equality at each instruction. This propagates to block-level equality
-   between the original block and the analysis_block_transform block.
-   Key advantage over sccp_per_block_sim_nophi: no Error∨ escape.
-
-   Uses nophi-style hypotheses (not cond_const_sound) so it can be called
-   from idx=0 where cond_const_sound may not hold for phi outputs.
-   At non-PHI instructions, cond_const_sound is derived via
-   nophi_phi_bottom_imp_cond (since all preceding PHIs have CL_Bottom
-   by the phi_bottom tracker and bb_well_formed ensures PHIs are a prefix). *)
+(* At a non-PHI instruction, SSA ensures that each variable read was defined
+   by a strict dominator or an earlier instruction in this block. *)
 Theorem sccp_exec_block_eq:
   !n fuel ctx f bb s.
     n = LENGTH bb.bb_instructions - s.vs_inst_idx /\
@@ -535,198 +520,62 @@ Theorem sccp_exec_block_eq:
     MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
     strict_dom_vars_defined f s /\
     s.vs_inst_idx < LENGTH bb.bb_instructions /\
-    (* nophi_sound at current idx *)
-    (!x c. FLOOKUP (df_at sccp_bottom (sccp_df_analyze f)
-              bb.bb_label s.vs_inst_idx).sl_vals x
-              = SOME (CL_Const c) /\
-           x IN FDOM s.vs_vars /\
-           ~is_phi_output_of_block f.fn_blocks bb.bb_label x ==>
-           FLOOKUP s.vs_vars x = SOME c) /\
-    (* phi_bottom tracker *)
-    (!k y. k < s.vs_inst_idx /\
-           (EL k bb.bb_instructions).inst_opcode = PHI /\
-           MEM y (EL k bb.bb_instructions).inst_outputs ==>
-           FLOOKUP (df_at sccp_bottom (sccp_df_analyze f)
-              bb.bb_label s.vs_inst_idx).sl_vals y = SOME CL_Bottom) /\
-    (* FDOM tracker *)
-    (!j v. j < s.vs_inst_idx /\
-           MEM v (EL j bb.bb_instructions).inst_outputs ==>
+    ((df_at sccp_bottom (sccp_df_analyze f) bb.bb_label s.vs_inst_idx).sl_executable ==>
+      cond_const_sound
+        (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label s.vs_inst_idx).sl_vals s) /\
+    (!j v. j < s.vs_inst_idx /\ MEM v (EL j bb.bb_instructions).inst_outputs ==>
            v IN FDOM s.vs_vars) /\
     lookup_block bb.bb_label f.fn_blocks = SOME bb ==>
-    exec_block fuel ctx bb s =
-    exec_block fuel ctx
-      (analysis_block_transform sccp_bottom (sccp_df_analyze f)
-        (\lat inst. [sccp_inst lat.sl_vals inst]) bb) s
+    exec_block fuel ctx bb s = exec_block fuel ctx (sccp_transform_block f bb) s
 Proof
-  Induct >> rpt gen_tac >> strip_tac
-  >- (
-    (* n = 0: inst_idx >= LENGTH — contradiction *)
-    `s.vs_inst_idx >= LENGTH bb.bb_instructions` by simp[] >> fs[])
-  >>
-  qabbrev_tac `abt_bb = analysis_block_transform sccp_bottom
-    (sccp_df_analyze f) (\lat inst. [sccp_inst lat.sl_vals inst]) bb` >>
-  `bb_well_formed bb` by
-    (drule_all wf_function_bb_well_formed >> simp[]) >>
-  `inst_wf (EL s.vs_inst_idx bb.bb_instructions)` by
-    (fs[fn_inst_wf_def] >> metis_tac[MEM_EL]) >>
-  `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode <> PHI ==>
-   !v. MEM (Var v) (EL s.vs_inst_idx bb.bb_instructions).inst_operands ==>
-       v IN FDOM s.vs_vars` by (
-    strip_tac >>
+  Induct >> rpt gen_tac >> strip_tac >- fs[] >>
+  qabbrev_tac `idx = s.vs_inst_idx` >>
+  qabbrev_tac `inst = EL idx bb.bb_instructions` >>
+  qabbrev_tac `lat = df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx` >>
+  qabbrev_tac `inst' = if lat.sl_executable then sccp_inst lat.sl_vals inst else inst` >>
+  `bb_well_formed bb` by metis_tac[wf_function_bb_well_formed] >>
+  `inst_wf inst` by
+    (simp[Abbr `inst`] >> fs[fn_inst_wf_def] >> metis_tac[MEM_EL]) >>
+  `step_inst fuel ctx inst' s = step_inst fuel ctx inst s` by (
+    simp[Abbr `inst'`] >> IF_CASES_TAC >> simp[] >>
+    Cases_on `inst.inst_opcode = PHI` >- simp[sccp_inst_phi_identity] >>
+    irule sccp_inst_step_correct_cond >>
+    `cond_const_sound lat.sl_vals s` by metis_tac[markerTheory.Abbrev_def] >>
+    simp[] >> unabbrev_all_tac >>
     mp_tac (Q.SPECL [`f`, `bb`, `s.vs_inst_idx`, `s`] operand_vars_in_fdom) >>
     simp[] >> metis_tac[]) >>
-  `LENGTH abt_bb.bb_instructions = LENGTH bb.bb_instructions` by
-    simp[Abbr `abt_bb`, sccp_bt_length] >>
-  `abt_bb.bb_label = bb.bb_label` by
-    simp[Abbr `abt_bb`, analysis_block_transform_def] >>
-  (* Step equality: sccp_inst produces same step_inst result.
-     For PHI: sccp_inst is identity.
-     For non-PHI: derive cond_const_sound via nophi_phi_bottom_imp_cond. *)
-  `step_inst fuel ctx
-     (sccp_inst (df_at sccp_bottom (sccp_df_analyze f)
-        bb.bb_label s.vs_inst_idx).sl_vals
-        (EL s.vs_inst_idx bb.bb_instructions)) s =
-   step_inst fuel ctx (EL s.vs_inst_idx bb.bb_instructions) s` by
-    metis_tac[sccp_step_eq_nophi] >>
-  `is_terminator
-     (sccp_inst (df_at sccp_bottom (sccp_df_analyze f)
-        bb.bb_label s.vs_inst_idx).sl_vals
-        (EL s.vs_inst_idx bb.bb_instructions)).inst_opcode =
-   is_terminator (EL s.vs_inst_idx bb.bb_instructions).inst_opcode` by
-    simp[sccp_inst_is_terminator] >>
-  (* Unfold exec_block on both sides.
-     Remove bb.bb_label = s.vs_current_bb to prevent simp from rewriting
-     bb.bb_label -> s.vs_current_bb in the expanded abt_bb term. *)
-  qpat_x_assum `bb.bb_label = s.vs_current_bb` (fn lbl_eq =>
-    ONCE_REWRITE_TAC[exec_block_def] >>
-    simp[get_instruction_def, Abbr `abt_bb`, sccp_bt_el, sccp_bt_length] >>
-    assume_tac lbl_eq) >>
-  Cases_on `step_inst fuel ctx (EL s.vs_inst_idx bb.bb_instructions) s` >>
-  simp[]
-  >- (
-    (* OK case *)
-    Cases_on `is_terminator (EL s.vs_inst_idx bb.bb_instructions).inst_opcode`
-    >- simp[]
-    >- (
-      simp[] >>
-      `v.vs_current_bb = s.vs_current_bb` by
-        metis_tac[step_preserves_control_flow] >>
-      `SUC s.vs_inst_idx < LENGTH bb.bb_instructions` by (
-        irule non_terminator_not_last >> simp[]) >>
-      (* Establish common facts for IH application *)
-      `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode ≠ PHI` by
-        metis_tac[step_inst_ok_imp_not_phi] >>
-      `FDOM v.vs_vars = FDOM s.vs_vars UNION
-         set (EL s.vs_inst_idx bb.bb_instructions).inst_outputs` by
-        metis_tac[step_inst_fdom] >>
-      `df_at sccp_bottom (sccp_df_analyze f) bb.bb_label
-         (SUC s.vs_inst_idx) =
-       sccp_transfer_inst f (EL s.vs_inst_idx bb.bb_instructions)
-         (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label
-            s.vs_inst_idx)` by (
-        irule sccp_intra_fwd >> simp[]) >>
-      first_x_assum irule >> simp[] >>
-      rpt conj_tac
-      >- suspend "nophi"
-      >- suspend "phibot"
-      >- suspend "fdom"
-      >- suspend "sdom"))
+  `is_terminator inst'.inst_opcode = is_terminator inst.inst_opcode` by
+    (simp[Abbr `inst'`] >> IF_CASES_TAC >> simp[sccp_inst_is_terminator]) >>
+  `get_instruction bb idx = SOME inst /\
+    get_instruction (sccp_transform_block f bb) idx = SOME inst'` by
+    simp[Abbr `inst'`, Abbr `lat`, Abbr `inst`, get_instruction_def,
+         sccp_transform_block_def, sccp_bt_el, sccp_bt_length] >>
+  ONCE_REWRITE_TAC[exec_block_def] >>
+  `s.vs_inst_idx = idx` by simp[Abbr `idx`] >>
+  simp[] >>
+  Cases_on `step_inst fuel ctx inst s` >> simp[] >>
+  Cases_on `is_terminator inst.inst_opcode` >> simp[] >>
+  `v.vs_current_bb = s.vs_current_bb` by metis_tac[step_preserves_control_flow] >>
+  `SUC idx < LENGTH bb.bb_instructions` by
+    (irule non_terminator_not_last >> fs[Abbr `inst`]) >>
+  `FDOM v.vs_vars = FDOM s.vs_vars UNION set inst.inst_outputs` by
+    metis_tac[step_inst_fdom, step_inst_ok_imp_not_phi] >>
+  `df_at sccp_bottom (sccp_df_analyze f) bb.bb_label (SUC idx) =
+    sccp_transfer_inst f inst lat` by
+    (simp[Abbr `inst`, Abbr `lat`] >> irule sccp_intra_fwd >> simp[] >> metis_tac[]) >>
+  `(sccp_transfer_inst f inst lat).sl_executable ==>
+    cond_const_sound (sccp_transfer_inst f inst lat).sl_vals
+      (v with vs_inst_idx := SUC idx)` by (
+    mp_tac (Q.SPEC `f` sccp_transfer_sound_cond) >>
+    simp[transfer_sound_wf_def] >>
+    disch_then (qspecl_then [`fuel`, `ctx`, `lat`, `inst`, `s`, `v`] mp_tac) >>
+    simp[cond_const_sound_def]) >>
+  `strict_dom_vars_defined f (v with vs_inst_idx := SUC idx)` by
+    (fs[strict_dom_vars_defined_def, pred_setTheory.IN_UNION] >> metis_tac[]) >>
+  first_x_assum irule >> simp[] >>
+  rpt strip_tac >> Cases_on `j = idx` >> gvs[markerTheory.Abbrev_def] >>
+  `j < s.vs_inst_idx` by decide_tac >> metis_tac[]
 QED
-
-Resume sccp_exec_block_eq[nophi]:
-  (* nophi_sound at SUC idx.
-     Rewrite s.vs_current_bb -> bb.bb_label first *)
-  qpat_x_assum `bb.bb_label = s.vs_current_bb` (fn eq =>
-    PURE_REWRITE_TAC[GSYM eq] >> assume_tac eq) >>
-  (* Strip universals but keep antecedent as single assumption *)
-  rpt gen_tac >> DISCH_TAC >>
-  (* Extract FLOOKUP from df_at (SUC idx) = transfer ... *)
-  `FLOOKUP (sccp_transfer_inst f (EL s.vs_inst_idx bb.bb_instructions)
-      (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label s.vs_inst_idx)).sl_vals
-      x = SOME (CL_Const c)` by (fs[] >> metis_tac[]) >>
-  Cases_on `MEM x (EL s.vs_inst_idx bb.bb_instructions).inst_outputs`
-  >- suspend "nophi_mem"
-  >- (
-    (* x is NOT an output: lattice and state preserved for non-outputs *)
-    `FLOOKUP (df_at sccp_bottom (sccp_df_analyze f)
-        bb.bb_label s.vs_inst_idx).sl_vals x
-       = SOME (CL_Const c)` by
-      metis_tac[sccp_transfer_non_output_flookup] >>
-    `x IN FDOM s.vs_vars` by (fs[] >> metis_tac[]) >>
-    `lookup_var x v = lookup_var x s` by
-      (irule step_preserves_non_output_vars >> metis_tac[]) >>
-    `FLOOKUP s.vs_vars x = SOME c` by metis_tac[] >>
-    fs[lookup_var_def])
-QED
-
-Resume sccp_exec_block_eq[phibot]:
-  (* phi_bottom tracker at SUC s.vs_inst_idx *)
-  rpt strip_tac >>
-  qpat_x_assum `bb.bb_label = s.vs_current_bb` (fn eq =>
-    PURE_REWRITE_TAC[GSYM eq] >> assume_tac eq) >>
-  qpat_x_assum `df_at _ _ _ (SUC _) = _` (fn eq =>
-    PURE_REWRITE_TAC[eq]) >>
-  Cases_on `k = s.vs_inst_idx`
-  >- (
-    (* k = idx: current instruction is PHI, transfer maps outputs to CL_Bottom *)
-    gvs[] >>
-    simp[sccp_transfer_inst_def] >>
-    imp_res_tac (cj 1 foldl_fupdate_bottom) >> simp[])
-  >- (
-    (* k < idx: preserved from previous *)
-    `k < s.vs_inst_idx` by simp[] >>
-    `FLOOKUP (df_at sccp_bottom (sccp_df_analyze f)
-        bb.bb_label s.vs_inst_idx).sl_vals y
-       = SOME CL_Bottom` by metis_tac[] >>
-    `ssa_form f` by fs[wf_ssa_def] >>
-    `~MEM y (EL s.vs_inst_idx bb.bb_instructions).inst_outputs` by (
-      `k < LENGTH bb.bb_instructions` by simp[] >>
-      metis_tac[ssa_no_output_overlap_inst]) >>
-    metis_tac[sccp_transfer_non_output_flookup])
-QED
-
-Resume sccp_exec_block_eq[fdom]:
-  (* FDOM tracker *)
-  rpt strip_tac >>
-  Cases_on `j < s.vs_inst_idx`
-  >- metis_tac[]
-  >- (`j = s.vs_inst_idx` by simp[] >> gvs[])
-QED
-
-Resume sccp_exec_block_eq[sdom]:
-  (* strict_dom_vars_defined preserved *)
-  fs[strict_dom_vars_defined_def] >>
-  rpt strip_tac >>
-  fs[pred_setTheory.IN_UNION] >> res_tac >> simp[]
-QED
-
-Resume sccp_exec_block_eq[nophi_mem]:
-  (* x IS an output of the current instruction.
-     Case split: PHI gives contradiction, non-PHI uses cond_const_sound *)
-  Cases_on `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = PHI`
-  >- (
-    (* PHI case is contradictory: step_inst_ok_imp_not_phi gives ≠ PHI,
-       but Cases_on gives = PHI *)
-    gvs[])
-  >- (
-    (* non-PHI + MEM x outputs: use cond_const_sound + transfer_sound *)
-    `cond_const_sound
-       (df_at sccp_bottom (sccp_df_analyze f)
-          bb.bb_label s.vs_inst_idx).sl_vals s` by (
-      irule nophi_derive_cond_const_sound >>
-      qexistsl_tac [`bb`, `f`, `s.vs_inst_idx`] >>
-      simp[] >> metis_tac[]) >>
-    `cond_const_sound
-       (sccp_transfer_inst f (EL s.vs_inst_idx bb.bb_instructions)
-          (df_at sccp_bottom (sccp_df_analyze f)
-             bb.bb_label s.vs_inst_idx)).sl_vals v` by (
-      irule (SIMP_RULE (srw_ss()) [transfer_sound_wf_def]
-        (SPEC ``f:ir_function`` sccp_transfer_sound_cond)) >>
-      metis_tac[]) >>
-    fs[cond_const_sound_def])
-QED
-
-Finalise sccp_exec_block_eq;
 
 (* Handle the case when inst_idx = 0 and block may be empty *)
 Theorem sccp_exec_block_eq_entry:
@@ -740,19 +589,26 @@ Theorem sccp_exec_block_eq_entry:
     exec_block fuel ctx bb s =
     exec_block fuel ctx
       (analysis_block_transform sccp_bottom (sccp_df_analyze f)
-        (\lat inst. [sccp_inst lat.sl_vals inst]) bb) s
+        (\lat inst. [if lat.sl_executable then sccp_inst lat.sl_vals inst else inst]) bb) s
 Proof
   rpt strip_tac >>
-  Cases_on `bb.bb_instructions`
-  >- (
-    (* Empty block — both sides behave the same *)
-    ONCE_REWRITE_TAC[exec_block_def] >>
-    simp[get_instruction_def, analysis_block_transform_def])
-  >>
-  (* Non-empty block *)
-  `0 < LENGTH bb.bb_instructions` by simp[] >>
-  irule sccp_exec_block_eq >> simp[] >>
-  fs[nophi_inv_def]
+  `bb_well_formed bb` by metis_tac[wf_function_bb_well_formed] >>
+  `0 < LENGTH bb.bb_instructions` by
+    (Cases_on `bb.bb_instructions` >> gvs[bb_well_formed_def]) >>
+  Cases_on `(EL 0 bb.bb_instructions).inst_opcode = PHI`
+  >- (ONCE_REWRITE_TAC[exec_block_def] >>
+      fs[get_instruction_def, sccp_bt_el, sccp_bt_length, sccp_inst_phi_identity,
+         step_inst_phi_error])
+  >> `!x. ~is_phi_output_of_block f.fn_blocks bb.bb_label x` by (
+    rpt strip_tac >> gvs[is_phi_output_of_block_def] >>
+    `?k. k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst` by
+      metis_tac[MEM_EL] >>
+    Cases_on `k = 0` >- gvs[] >>
+    `0 < k` by decide_tac >> fs[bb_well_formed_def] >>
+    qpat_x_assum `!i j. _ ==> _` (qspecl_then [`0`, `k`] mp_tac) >> simp[]) >>
+  ONCE_REWRITE_TAC[GSYM sccp_transform_block_def] >>
+  irule sccp_exec_block_eq >> simp[cond_const_sound_def] >>
+  fs[nophi_inv_def] >> metis_tac[]
 QED
 
 (* ================================================================= *)
@@ -809,25 +665,9 @@ Proof
   rpt strip_tac >>
   `lookup_block bb.bb_label f.fn_blocks = SOME bb` by
     (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
-  qabbrev_tac `abt_bb = analysis_block_transform sccp_bottom
-    (sccp_df_analyze f) (\lat inst. [sccp_inst lat.sl_vals inst]) bb` >>
-  (* Phase 1: exact equality *)
-  `exec_block fuel ctx bb s = exec_block fuel ctx abt_bb s` by (
-    qunabbrev_tac `abt_bb` >>
-    irule sccp_exec_block_eq_entry >> simp[]) >>
-  (* Phase 1.5: clear_nops gives result_equiv *)
-  `result_equiv {} (exec_block fuel ctx abt_bb s)
-    (exec_block fuel ctx (sccp_transform_block f bb) s)` by (
-    `sccp_transform_block f bb = clear_nops_block abt_bb` by
-      simp[Abbr `abt_bb`, sccp_transform_block_def] >>
-    simp[] >> irule clear_nops_block_correct >> simp[]) >>
-  (* Phase 2: ctx change gives result_equiv *)
-  `result_equiv {} (exec_block fuel ctx (sccp_transform_block f bb) s)
-    (exec_block fuel (sccp_context ctx) (sccp_transform_block f bb) s)` by (
-    irule exec_block_ctx_change >>
-    first_x_assum ACCEPT_TAC) >>
-  (* Compose *)
-  metis_tac[result_equiv_trans]
+  `exec_block fuel ctx bb s = exec_block fuel ctx (sccp_transform_block f bb) s` by
+    (simp[sccp_transform_block_def] >> irule sccp_exec_block_eq_entry >> metis_tac[]) >>
+  simp[] >> irule exec_block_ctx_change >> first_assum ACCEPT_TAC
 QED
 
 Triviality sccp_inst_phi_iff[local]:
@@ -841,19 +681,19 @@ Triviality sccp_analysis_block_phi_prefix_length[local]:
   !f bb.
     phi_prefix_length
       (analysis_block_transform sccp_bottom (sccp_df_analyze f)
-        (\lat inst. [sccp_inst lat.sl_vals inst]) bb).bb_instructions =
+        (\lat inst. [if lat.sl_executable then sccp_inst lat.sl_vals inst else inst]) bb).bb_instructions =
     phi_prefix_length bb.bb_instructions
 Proof
   rpt strip_tac >> irule phi_prefix_length_eq_by_el_phi >>
   simp[sccp_bt_length] >> rpt strip_tac >>
-  simp[sccp_bt_el, sccp_inst_phi_iff]
+  simp[sccp_bt_el] >> IF_CASES_TAC >> simp[sccp_inst_phi_iff]
 QED
 
 Triviality sccp_analysis_block_eval_phis[local]:
   !s f bb.
     eval_phis s
       (analysis_block_transform sccp_bottom (sccp_df_analyze f)
-        (\lat inst. [sccp_inst lat.sl_vals inst]) bb).bb_instructions =
+        (\lat inst. [if lat.sl_executable then sccp_inst lat.sl_vals inst else inst]) bb).bb_instructions =
     eval_phis s bb.bb_instructions
 Proof
   rpt strip_tac >> irule EQ_SYM >> irule eval_phis_same_phi_prefix >>
@@ -863,11 +703,7 @@ Proof
        metis_tac[phi_prefix_length_le] >> decide_tac) >>
   `((EL i bb.bb_instructions).inst_opcode = PHI)` by
     metis_tac[phi_prefix_length_el_phi] >>
-  `EL i (analysis_block_transform sccp_bottom (sccp_df_analyze f)
-      (\lat inst. [sccp_inst lat.sl_vals inst]) bb).bb_instructions =
-    sccp_inst (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label i).sl_vals
-      (EL i bb.bb_instructions)` by simp[sccp_bt_el] >>
-  simp[sccp_inst_phi_identity]
+  simp[sccp_bt_el, sccp_inst_phi_identity]
 QED
 
 Triviality strict_dom_vars_defined_eval_phis[local]:
@@ -882,85 +718,27 @@ Proof
   metis_tac[pred_setTheory.SUBSET_DEF]
 QED
 
-Triviality not_phi_output_of_block_imp_not_phi_output_insts2[local]:
-  !f bb x inst.
-    lookup_block bb.bb_label f.fn_blocks = SOME bb /\
-    ~is_phi_output_of_block f.fn_blocks bb.bb_label x /\
-    MEM inst bb.bb_instructions /\ inst.inst_opcode = PHI ==>
-    ~MEM x inst.inst_outputs
-Proof
-  rpt strip_tac >> CCONTR_TAC >>
-  fs[is_phi_output_of_block_def] >> metis_tac[]
-QED
-
-Triviality sccp_phi_prefix_df_non_phi[local]:
-  !idx f bb x.
+Triviality sccp_phi_prefix_df_eq[local]:
+  !idx f bb.
     wf_function f /\ MEM bb f.fn_blocks /\
     MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
     lookup_block bb.bb_label f.fn_blocks = SOME bb /\
-    idx <= phi_prefix_length bb.bb_instructions /\
-    ~is_phi_output_of_block f.fn_blocks bb.bb_label x ==>
-    FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals x =
-    FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0).sl_vals x
+    idx <= phi_prefix_length bb.bb_instructions ==>
+    df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx =
+    df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0
 Proof
-  Induct >> rpt strip_tac >- simp[] >>
-  `idx < phi_prefix_length bb.bb_instructions` by simp[] >>
-  `idx < LENGTH bb.bb_instructions` by
-    (`phi_prefix_length bb.bb_instructions <= LENGTH bb.bb_instructions` by
-       metis_tac[phi_prefix_length_le] >> decide_tac) >>
-  `MEM (EL idx bb.bb_instructions) bb.bb_instructions` by metis_tac[MEM_EL] >>
-  `~MEM x (EL idx bb.bb_instructions).inst_outputs` by (
-    CCONTR_TAC >> fs[is_phi_output_of_block_def] >>
-    metis_tac[phi_prefix_length_el_phi]) >>
+  Induct >> simp[] >> rpt strip_tac >>
+  `phi_prefix_length bb.bb_instructions <= LENGTH bb.bb_instructions` by
+    simp[phi_prefix_length_le] >>
+  `idx < LENGTH bb.bb_instructions` by decide_tac >>
+  `idx < phi_prefix_length bb.bb_instructions` by decide_tac >>
+  `(EL idx bb.bb_instructions).inst_opcode = PHI` by
+    metis_tac[phi_prefix_length_el_phi] >>
   `df_at sccp_bottom (sccp_df_analyze f) bb.bb_label (SUC idx) =
-   sccp_transfer_inst f (EL idx bb.bb_instructions)
-     (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx)` by
-    (irule sccp_intra_fwd >> simp[] >> decide_tac) >>
-  simp[] >>
-  `FLOOKUP (sccp_transfer_inst f (EL idx bb.bb_instructions)
-      (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx)).sl_vals x =
-   FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals x` by
-    metis_tac[sccp_transfer_non_output_flookup] >>
-  simp[] >> first_x_assum irule >> simp[]
-QED
-
-Triviality sccp_phi_prefix_df_phi_bottom[local]:
-  !idx f bb k y.
-    wf_function f /\ wf_ssa f /\ MEM bb f.fn_blocks /\
-    MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
-    lookup_block bb.bb_label f.fn_blocks = SOME bb /\
-    idx <= phi_prefix_length bb.bb_instructions /\
-    k < idx /\ (EL k bb.bb_instructions).inst_opcode = PHI /\
-    MEM y (EL k bb.bb_instructions).inst_outputs ==>
-    FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals y = SOME CL_Bottom
-Proof
-  Induct >> rpt strip_tac >> gvs[] >>
-  `idx < phi_prefix_length bb.bb_instructions` by simp[] >>
-  `idx < LENGTH bb.bb_instructions` by
-    (`phi_prefix_length bb.bb_instructions <= LENGTH bb.bb_instructions` by
-       metis_tac[phi_prefix_length_le] >> decide_tac) >>
-  `df_at sccp_bottom (sccp_df_analyze f) bb.bb_label (SUC idx) =
-   sccp_transfer_inst f (EL idx bb.bb_instructions)
-     (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx)` by
-    (irule sccp_intra_fwd >> simp[] >> decide_tac) >>
-  simp[] >>
-  Cases_on `k = idx`
-  >- (
-    `((EL idx bb.bb_instructions).inst_opcode = PHI)` by gvs[] >>
-    metis_tac[sccp_transfer_phi_bottom]) >>
-  `k < idx` by simp[] >>
-  first_x_assum (qspecl_then [`f`, `bb`, `k`, `y`] mp_tac) >>
-  simp[] >> strip_tac >>
-  `~MEM y (EL idx bb.bb_instructions).inst_outputs` by (
-    `idx < LENGTH bb.bb_instructions` by simp[] >>
-    `k < LENGTH bb.bb_instructions` by decide_tac >>
-    `ssa_form f` by fs[wf_ssa_def] >>
-    metis_tac[ssa_no_output_overlap_inst]) >>
-  `FLOOKUP (sccp_transfer_inst f (EL idx bb.bb_instructions)
-      (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx)).sl_vals y =
-   FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals y` by
-    metis_tac[sccp_transfer_non_output_flookup] >>
-  simp[]
+    sccp_transfer_inst f (EL idx bb.bb_instructions)
+      (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx)` by
+    (irule sccp_intra_fwd >> simp[]) >>
+  simp[sccp_transfer_phi_bottom]
 QED
 
 Triviality sccp_phi_prefix_outputs_in_fdom[local]:
@@ -979,118 +757,6 @@ Proof
     simp[MEM_EL] >> qexists_tac `j` >>
     simp[EL_TAKE, phi_prefix_length_le]) >>
   simp[]
-QED
-
-Triviality sccp_nophi_inv_after_eval_phis_prefix[local]:
-  !idx f bb s s_phi x c.
-    wf_function f /\ MEM bb f.fn_blocks /\
-    MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
-    lookup_block bb.bb_label f.fn_blocks = SOME bb /\
-    idx <= phi_prefix_length bb.bb_instructions /\
-    bb.bb_label = s.vs_current_bb /\
-    nophi_inv f s /\
-    eval_phis s bb.bb_instructions = OK s_phi /\
-    FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals x =
-      SOME (CL_Const c) /\
-    x IN FDOM s_phi.vs_vars /\
-    ~is_phi_output_of_block f.fn_blocks bb.bb_label x ==>
-    FLOOKUP s_phi.vs_vars x = SOME c
-Proof
-  rpt strip_tac >>
-  `FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals x =
-   FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0).sl_vals x` by (
-    irule sccp_phi_prefix_df_non_phi >> simp[]) >>
-  `FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0).sl_vals x =
-     SOME (CL_Const c)` by fs[] >>
-  `!inst. MEM inst bb.bb_instructions ==> inst.inst_opcode = PHI ==>
-          ~MEM x inst.inst_outputs` by
-    metis_tac[not_phi_output_of_block_imp_not_phi_output_insts2] >>
-  `FLOOKUP s_phi.vs_vars x = FLOOKUP s.vs_vars x` by
-    (drule_all eval_phis_flookup_not_phi_output >> simp[]) >>
-  `x IN FDOM s.vs_vars` by (CCONTR_TAC >> fs[FLOOKUP_DEF]) >>
-  fs[nophi_inv_def] >>
-  qpat_x_assum `!x c. _ ==> FLOOKUP s.vs_vars x = SOME c`
-    (qspecl_then [`x`, `c`] mp_tac) >>
-  disch_then irule >> gvs[]
-QED
-
-Triviality sccp_nophi_inv_after_eval_phis_prefix_post[local]:
-  !idx f bb s s_phi.
-    wf_function f /\ MEM bb f.fn_blocks /\
-    MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
-    lookup_block bb.bb_label f.fn_blocks = SOME bb /\
-    idx <= phi_prefix_length bb.bb_instructions /\
-    bb.bb_label = s.vs_current_bb /\
-    nophi_inv f s /\
-    eval_phis s bb.bb_instructions = OK s_phi ==>
-    !x c.
-      FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals x =
-        SOME (CL_Const c) /\
-      x IN FDOM (s_phi with vs_inst_idx := idx).vs_vars /\
-      ~is_phi_output_of_block f.fn_blocks bb.bb_label x ==>
-      FLOOKUP (s_phi with vs_inst_idx := idx).vs_vars x = SOME c
-Proof
-  rpt strip_tac >>
-  mp_tac (Q.SPECL [`idx`, `f`, `bb`, `s`, `s_phi`, `x`, `c`]
-    sccp_nophi_inv_after_eval_phis_prefix) >>
-  gvs[]
-QED
-
-Triviality sccp_nophi_coverage_after_eval_phis_prefix_post[local]:
-  !idx f bb s s_phi.
-    wf_function f /\ MEM bb f.fn_blocks /\
-    MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
-    lookup_block bb.bb_label f.fn_blocks = SOME bb /\
-    idx <= phi_prefix_length bb.bb_instructions /\
-    bb.bb_label = s.vs_current_bb /\
-    nophi_inv f s /\
-    eval_phis s bb.bb_instructions = OK s_phi ==>
-    !x.
-      x IN FDOM (s_phi with vs_inst_idx := idx).vs_vars /\
-      ~is_phi_output_of_block f.fn_blocks bb.bb_label x ==>
-      x IN FDOM (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals /\
-      FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals x
-        <> SOME CL_Top
-Proof
-  rpt strip_tac >>
-  `FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals x =
-   FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0).sl_vals x` by (
-    irule sccp_phi_prefix_df_non_phi >> simp[]) >>
-  `!inst. MEM inst bb.bb_instructions ==> inst.inst_opcode = PHI ==>
-          ~MEM x inst.inst_outputs` by
-    metis_tac[not_phi_output_of_block_imp_not_phi_output_insts2] >>
-  `FLOOKUP s_phi.vs_vars x = FLOOKUP s.vs_vars x` by
-    (drule_all eval_phis_flookup_not_phi_output >> simp[]) >>
-  `x IN FDOM s.vs_vars` by (CCONTR_TAC >> fs[FLOOKUP_DEF]) >>
-  fs[nophi_inv_def] >>
-  `x IN FDOM (df_at sccp_bottom (sccp_df_analyze f) s.vs_current_bb 0).sl_vals /\
-   FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) s.vs_current_bb 0).sl_vals x <> SOME CL_Top` by (
-    qpat_x_assum `!x. x IN FDOM s.vs_vars /\ _ ==> _`
-      (qspec_then `x` mp_tac) >>
-    gvs[]) >>
-  ALL_TAC >- (
-    CCONTR_TAC >> gvs[flookup_thm, finite_mapTheory.FLOOKUP_DEF] >>
-    qpat_x_assum `!x'. x' IN FDOM s.vs_vars /\ _ ==> _`
-      (qspec_then `x` mp_tac) >>
-    gvs[]) >>
-  metis_tac[]
-QED
-
-Triviality sccp_phi_prefix_df_phi_bottom_post[local]:
-  !idx f bb s_phi.
-    wf_function f /\ wf_ssa f /\ MEM bb f.fn_blocks /\
-    MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
-    lookup_block bb.bb_label f.fn_blocks = SOME bb /\
-    idx <= phi_prefix_length bb.bb_instructions ==>
-    !k y. k < (s_phi with vs_inst_idx := idx).vs_inst_idx /\
-      (EL k bb.bb_instructions).inst_opcode = PHI /\
-      MEM y (EL k bb.bb_instructions).inst_outputs ==>
-      FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals y = SOME CL_Bottom
-Proof
-  rpt strip_tac >>
-  mp_tac (Q.SPECL [`idx`, `f`, `bb`, `k`, `y`]
-    sccp_phi_prefix_df_phi_bottom) >>
-  gvs[]
 QED
 
 Triviality sccp_phi_prefix_outputs_in_fdom_post[local]:
@@ -1112,65 +778,34 @@ Triviality sccp_exec_block_eq_after_eval_phis[local]:
     wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
     MEM bb f.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
     MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
-    strict_dom_vars_defined f s /\ nophi_inv f s /\
+    strict_dom_vars_defined f s /\
     eval_phis s bb.bb_instructions = OK s_phi /\
+    cond_const_sound (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0).sl_vals s_phi /\
     lookup_block bb.bb_label f.fn_blocks = SOME bb ==>
     exec_block fuel ctx bb
       (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions) =
     exec_block fuel ctx
       (analysis_block_transform sccp_bottom (sccp_df_analyze f)
-        (\lat inst. [sccp_inst lat.sl_vals inst]) bb)
+        (\lat inst. [if lat.sl_executable then sccp_inst lat.sl_vals inst else inst]) bb)
       (s_phi with vs_inst_idx := phi_prefix_length bb.bb_instructions)
 Proof
   rpt strip_tac >>
   qabbrev_tac `idx = phi_prefix_length bb.bb_instructions` >>
-  Cases_on `idx < LENGTH bb.bb_instructions`
-  >- (
-    `bb.bb_label = (s_phi with vs_inst_idx := idx).vs_current_bb` by
-      (drule eval_phis_preserves_current_bb >> simp[]) >>
-    `strict_dom_vars_defined f (s_phi with vs_inst_idx := idx)` by (
-      drule_all strict_dom_vars_defined_eval_phis >>
-      simp[strict_dom_vars_defined_def]) >>
-    `!x c.
-       FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals x =
-         SOME (CL_Const c) /\
-       x IN FDOM (s_phi with vs_inst_idx := idx).vs_vars /\
-       ~is_phi_output_of_block f.fn_blocks bb.bb_label x ==>
-       FLOOKUP (s_phi with vs_inst_idx := idx).vs_vars x = SOME c` by (
-      mp_tac (Q.SPECL [`idx`, `f`, `bb`, `s`, `s_phi`]
-        sccp_nophi_inv_after_eval_phis_prefix_post) >>
-      gvs[Abbr `idx`]) >>
-    `!k y. k < (s_phi with vs_inst_idx := idx).vs_inst_idx /\
-       (EL k bb.bb_instructions).inst_opcode = PHI /\
-       MEM y (EL k bb.bb_instructions).inst_outputs ==>
-       FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals y = SOME CL_Bottom` by (
-      mp_tac (Q.SPECL [`idx`, `f`, `bb`, `s_phi`]
-        sccp_phi_prefix_df_phi_bottom_post) >>
-      gvs[Abbr `idx`]) >>
-    `!j v. j < (s_phi with vs_inst_idx := idx).vs_inst_idx /\
-       MEM v (EL j bb.bb_instructions).inst_outputs ==>
-       v IN FDOM (s_phi with vs_inst_idx := idx).vs_vars` by (
-      mp_tac (Q.SPECL [`idx`, `f`, `bb`, `s`, `s_phi`]
-        sccp_phi_prefix_outputs_in_fdom_post) >>
-      gvs[Abbr `idx`]) >>
-    irule sccp_exec_block_eq >> gvs[Abbr `idx`] >>
-    rpt conj_tac
-    >- (
-      rpt strip_tac >>
-      qpat_x_assum `!k y. _ ==> FLOOKUP _ y = SOME CL_Bottom`
-        (qspecl_then [`k`, `y`] mp_tac) >>
-      simp[])
-    >- (
-      rpt strip_tac >>
-      qpat_x_assum `!j v. _ ==> v IN FDOM s_phi.vs_vars`
-        (qspecl_then [`j`, `v`] mp_tac) >>
-      simp[]))
-  >- (
-    `idx = LENGTH bb.bb_instructions` by
-      (`phi_prefix_length bb.bb_instructions <= LENGTH bb.bb_instructions` by
-         metis_tac[phi_prefix_length_le] >> simp[Abbr `idx`] >> decide_tac) >>
-    ONCE_REWRITE_TAC[exec_block_def] >>
-    simp[get_instruction_def, sccp_bt_length, Abbr `idx`])
+  `bb_well_formed bb` by metis_tac[wf_function_bb_well_formed] >>
+  `idx < LENGTH bb.bb_instructions` by simp[Abbr `idx`, phi_prefix_length_lt_wf] >>
+  `bb.bb_label = s_phi.vs_current_bb` by metis_tac[eval_phis_preserves_current_bb] >>
+  `strict_dom_vars_defined f (s_phi with vs_inst_idx := idx)` by (
+    drule_all strict_dom_vars_defined_eval_phis >> simp[strict_dom_vars_defined_def]) >>
+  `df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx =
+    df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0` by
+    (irule sccp_phi_prefix_df_eq >> simp[Abbr `idx`] >> metis_tac[]) >>
+  `cond_const_sound (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals
+     (s_phi with vs_inst_idx := idx)` by fs[cond_const_sound_def] >>
+  ONCE_REWRITE_TAC[GSYM sccp_transform_block_def] >>
+  irule sccp_exec_block_eq >> simp[] >>
+  mp_tac (Q.SPECL [`idx`, `f`, `bb`, `s`, `s_phi`]
+    sccp_phi_prefix_outputs_in_fdom_post) >>
+  gvs[Abbr `idx`] >> metis_tac[]
 QED
 
 Triviality result_equiv_refl_local[local]:
@@ -1179,77 +814,25 @@ Proof
   Cases_on `r` >> simp[result_equiv_def, state_equiv_refl, execution_equiv_refl]
 QED
 
-Triviality sccp_analysis_block_well_formed[local]:
-  !f bb.
-    bb_well_formed bb ==>
-    bb_well_formed
-      (analysis_block_transform sccp_bottom (sccp_df_analyze f)
-        (\lat inst. [sccp_inst lat.sl_vals inst]) bb)
-Proof
-  rpt strip_tac >>
-  `LENGTH (analysis_block_transform sccp_bottom (sccp_df_analyze f)
-      (\lat inst. [sccp_inst lat.sl_vals inst]) bb).bb_instructions =
-   LENGTH bb.bb_instructions` by simp[sccp_bt_length] >>
-  fs[bb_well_formed_def] >>
-  simp[bb_well_formed_def] >> rpt conj_tac
-  >- (CCONTR_TAC >> gvs[])
-  >- (
-    `LAST (analysis_block_transform sccp_bottom (sccp_df_analyze f)
-        (\lat inst. [sccp_inst lat.sl_vals inst]) bb).bb_instructions =
-     EL (PRE (LENGTH bb.bb_instructions))
-       (analysis_block_transform sccp_bottom (sccp_df_analyze f)
-        (\lat inst. [sccp_inst lat.sl_vals inst]) bb).bb_instructions` by (
-      `(analysis_block_transform sccp_bottom (sccp_df_analyze f)
-          (\lat inst. [sccp_inst lat.sl_vals inst]) bb).bb_instructions <> []` by
-        (CCONTR_TAC >> gvs[]) >>
-      `PRE (LENGTH (analysis_block_transform sccp_bottom (sccp_df_analyze f)
-          (\lat inst. [sccp_inst lat.sl_vals inst]) bb).bb_instructions) =
-       PRE (LENGTH bb.bb_instructions)` by simp[] >>
-      gvs[LAST_EL]) >>
-    pop_assum SUBST1_TAC >>
-    `PRE (LENGTH bb.bb_instructions) < LENGTH bb.bb_instructions` by
-      (Cases_on `bb.bb_instructions` >> gvs[]) >>
-    simp[sccp_bt_el, sccp_inst_is_terminator] >>
-    `LAST bb.bb_instructions =
-     EL (PRE (LENGTH bb.bb_instructions)) bb.bb_instructions` by
-      (simp[LAST_EL] >> Cases_on `bb.bb_instructions` >> gvs[]) >>
-    gvs[])
-  >- (
-    rpt strip_tac >>
-    `is_terminator (EL i bb.bb_instructions).inst_opcode` by
-      gvs[sccp_bt_el, sccp_inst_is_terminator] >>
-    qpat_x_assum `!i. i < LENGTH bb.bb_instructions /\
-        is_terminator (EL i bb.bb_instructions).inst_opcode ==> _`
-      (qspec_then `i` mp_tac) >>
-    simp[])
-  >- (
-    rpt strip_tac >>
-    `i < LENGTH bb.bb_instructions /\ j < LENGTH bb.bb_instructions` by simp[] >>
-    `(EL j bb.bb_instructions).inst_opcode = PHI` by
-      gvs[sccp_bt_el, sccp_inst_phi_iff] >>
-    `((EL i bb.bb_instructions).inst_opcode = PHI)` by (
-      qpat_x_assum `!i j. i < j /\ j < LENGTH bb.bb_instructions /\
-        (EL j bb.bb_instructions).inst_opcode = PHI ==> _`
-        (qspecl_then [`i`, `j`] mp_tac) >> simp[]) >>
-    simp[sccp_bt_el, sccp_inst_phi_iff])
-QED
-
 Triviality sccp_run_block_analysis_equiv[local]:
   !fuel ctx f bb s.
     MEM bb f.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
     MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
     wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
-    nophi_inv f s /\ strict_dom_vars_defined f s /\
+    strict_dom_vars_defined f s /\
+    (!s_phi. eval_phis s bb.bb_instructions = OK s_phi ==>
+      cond_const_sound
+        (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0).sl_vals s_phi) /\
     lookup_block bb.bb_label f.fn_blocks = SOME bb ==>
     result_equiv {}
       (run_block fuel ctx bb s)
       (run_block fuel ctx
         (analysis_block_transform sccp_bottom (sccp_df_analyze f)
-          (\lat inst. [sccp_inst lat.sl_vals inst]) bb) s)
+          (\lat inst. [if lat.sl_executable then sccp_inst lat.sl_vals inst else inst]) bb) s)
 Proof
   rpt strip_tac >>
   qabbrev_tac `abt_bb = analysis_block_transform sccp_bottom
-    (sccp_df_analyze f) (\lat inst. [sccp_inst lat.sl_vals inst]) bb` >>
+    (sccp_df_analyze f) (\lat inst. [if lat.sl_executable then sccp_inst lat.sl_vals inst else inst]) bb` >>
   match_mp_tac (Q.SPECL [`{}`, `fuel`, `ctx`, `bb`, `abt_bb`, `s`]
     run_block_lift_result_equiv) >>
   simp[Abbr `abt_bb`, sccp_analysis_block_phi_prefix_length,
@@ -1288,7 +871,10 @@ Triviality sccp_run_block_result_equiv_some[local]:
     s.vs_inst_idx = 0 /\ MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
     wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
     bb_well_formed bb /\ EVERY inst_wf bb.bb_instructions /\
-    nophi_inv f s /\ strict_dom_vars_defined f s /\
+    strict_dom_vars_defined f s /\
+    (!s_phi. eval_phis s bb.bb_instructions = OK s_phi ==>
+      cond_const_sound
+        (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0).sl_vals s_phi) /\
     sccp_function f <> NONE /\
     (!f' callee_s.
       MEM f' ctx.ctx_functions /\ callee_s.vs_inst_idx = 0 /\
@@ -1304,22 +890,526 @@ Proof
   rpt strip_tac >>
   `lookup_block bb.bb_label f.fn_blocks = SOME bb` by
     (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
-  qabbrev_tac `abt_bb = analysis_block_transform sccp_bottom
-    (sccp_df_analyze f) (\lat inst. [sccp_inst lat.sl_vals inst]) bb` >>
-  `result_equiv {} (run_block fuel ctx bb s) (run_block fuel ctx abt_bb s)` by (
-    qunabbrev_tac `abt_bb` >>
-    irule sccp_run_block_analysis_equiv >> simp[]) >>
-  `result_equiv {} (run_block fuel ctx abt_bb s)
-     (run_block fuel ctx (clear_nops_block abt_bb) s)` by (
-    irule clear_nops_run_block_equiv >>
-    qunabbrev_tac `abt_bb` >>
-    irule sccp_analysis_block_well_formed >> simp[]) >>
-  `sccp_transform_block f bb = clear_nops_block abt_bb` by
-    simp[Abbr `abt_bb`, sccp_transform_block_def] >>
-  `result_equiv {} (run_block fuel ctx (clear_nops_block abt_bb) s)
-     (run_block fuel (sccp_context ctx) (clear_nops_block abt_bb) s)` by
+  `result_equiv {} (run_block fuel ctx bb s)
+    (run_block fuel ctx (sccp_transform_block f bb) s)` by (
+    simp[sccp_transform_block_def] >>
+    irule sccp_run_block_analysis_equiv >> metis_tac[]) >>
+  `result_equiv {} (run_block fuel ctx (sccp_transform_block f bb) s)
+    (run_block fuel (sccp_context ctx) (sccp_transform_block f bb) s)` by
     (irule sccp_run_block_ctx_change >> simp[]) >>
   metis_tac[result_equiv_trans]
+QED
+
+(* An abstract value must cover every defined concrete value. Labels denote
+   addresses in the concrete state's label map. *)
+Definition sccp_value_agrees_def:
+  sccp_value_agrees CL_Top labels w = F /\
+  sccp_value_agrees CL_Bottom labels w = T /\
+  sccp_value_agrees (CL_Const c) labels w = (c = w) /\
+  sccp_value_agrees (CL_Label lbl) labels w = (FLOOKUP labels lbl = SOME w)
+End
+
+Definition sccp_values_agree_def:
+  sccp_values_agree vals s <=>
+    !x w. FLOOKUP s.vs_vars x = SOME w ==>
+      sccp_value_agrees (const_lookup vals x) s.vs_labels w
+End
+
+Triviality sccp_agree_meet[local]:
+  !a b labels w.
+    sccp_value_agrees a labels w \/ sccp_value_agrees b labels w ==>
+    sccp_value_agrees (const_meet a b) labels w
+Proof
+  Cases >> Cases >> simp[const_meet_def, sccp_value_agrees_def] >>
+  rw[] >> gvs[sccp_value_agrees_def]
+QED
+
+Triviality sccp_agree_cond_const[local]:
+  !vals s. sccp_values_agree vals s ==> cond_const_sound vals s
+Proof
+  rw[sccp_values_agree_def, cond_const_sound_def] >>
+  Cases_on `FLOOKUP s.vs_vars x` >- fs[flookup_thm] >>
+  res_tac >> gvs[const_lookup_def, sccp_value_agrees_def]
+QED
+
+Triviality sccp_agree_coverage[local]:
+  !vals s. sccp_values_agree vals s ==>
+    !x. x IN FDOM s.vs_vars ==> x IN FDOM vals /\ FLOOKUP vals x <> SOME CL_Top
+Proof
+  rw[sccp_values_agree_def] >>
+  Cases_on `FLOOKUP s.vs_vars x` >- fs[flookup_thm] >>
+  res_tac >> Cases_on `FLOOKUP vals x` >>
+  gvs[const_lookup_def, sccp_value_agrees_def, flookup_thm] >>
+  strip_tac >> fs[sccp_value_agrees_def]
+QED
+
+Triviality sccp_operand_agrees[local]:
+  !vals s op w.
+    sccp_values_agree vals s /\ eval_operand op s = SOME w ==>
+    sccp_value_agrees (const_eval_operand vals op) s.vs_labels w
+Proof
+  Cases_on `op` >> simp[eval_operand_def, lookup_var_def, const_eval_operand_def,
+                        sccp_value_agrees_def, sccp_values_agree_def] >>
+  metis_tac[]
+QED
+
+Triviality sccp_operand_agrees_label[local]:
+  !vals s op lbl.
+    sccp_values_agree vals s /\ const_eval_operand vals op = CL_Label lbl ==>
+    eval_operand op s = NONE \/ eval_operand op s = FLOOKUP s.vs_labels lbl
+Proof
+  rpt strip_tac >> Cases_on `eval_operand op s` >> simp[] >>
+  drule_all sccp_operand_agrees >> simp[sccp_value_agrees_def]
+QED
+
+Triviality sccp_transfer_label_output[local]:
+  !f inst lat x lbl.
+    inst_wf inst /\ lat.sl_executable /\ MEM x inst.inst_outputs /\
+    ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> PHI /\
+    FLOOKUP (sccp_transfer_inst f inst lat).sl_vals x = SOME (CL_Label lbl) ==>
+    ?op. inst.inst_opcode = ASSIGN /\ inst.inst_outputs = [x] /\
+         inst.inst_operands = [op] /\ const_eval_operand lat.sl_vals op = CL_Label lbl
+Proof
+  rpt strip_tac >>
+  Cases_on `inst.inst_opcode = ASSIGN`
+  >- (gvs[inst_wf_def, sccp_transfer_inst_def, LENGTH_EQ_NUM_compute,
+          FLOOKUP_UPDATE] >> metis_tac[]) >>
+  Cases_on `inst.inst_outputs` >- fs[] >>
+  Cases_on `t`
+  >- (Cases_on `is_sccp_foldable inst.inst_opcode` >>
+      gvs[sccp_transfer_inst_def, FLOOKUP_UPDATE, const_try_fold_def, AllCaseEqs()]) >>
+  `FLOOKUP (FOLDL (\m v. m |+ (v, CL_Bottom)) lat.sl_vals inst.inst_outputs) x =
+     SOME CL_Bottom` by metis_tac[cj 1 foldl_fupdate_bottom] >>
+  gvs[sccp_transfer_inst_def]
+QED
+
+Triviality sccp_transfer_labels_agree[local]:
+  !f inst lat fuel ctx s v x lbl w.
+    inst_wf inst /\ lat.sl_executable /\ sccp_values_agree lat.sl_vals s /\
+    step_inst fuel ctx inst s = OK v /\
+    FLOOKUP (sccp_transfer_inst f inst lat).sl_vals x = SOME (CL_Label lbl) /\
+    FLOOKUP v.vs_vars x = SOME w ==>
+    FLOOKUP v.vs_labels lbl = SOME w
+Proof
+  rpt strip_tac >>
+  `v.vs_labels = s.vs_labels` by metis_tac[step_inst_preserves_labels_always] >>
+  Cases_on `is_terminator inst.inst_opcode`
+  >- (fs[sccp_transfer_terminator_vals] >>
+      `FLOOKUP v.vs_vars x = FLOOKUP s.vs_vars x` by
+        metis_tac[step_terminator_preserves_vars, lookup_var_def] >>
+      qpat_x_assum `sccp_values_agree _ _` (mp_tac o REWRITE_RULE [sccp_values_agree_def]) >>
+      disch_then (qspecl_then [`x`, `w`] mp_tac) >>
+      gvs[const_lookup_def, sccp_value_agrees_def]) >>
+  reverse (Cases_on `MEM x inst.inst_outputs`)
+  >- (imp_res_tac sccp_transfer_non_output_flookup >>
+      `lookup_var x v = lookup_var x s` by metis_tac[step_preserves_non_output_vars] >>
+      qpat_x_assum `sccp_values_agree _ _` (mp_tac o REWRITE_RULE [sccp_values_agree_def]) >>
+      disch_then (qspecl_then [`x`, `w`] mp_tac) >>
+      gvs[lookup_var_def, const_lookup_def, sccp_value_agrees_def]) >>
+  `inst.inst_opcode <> PHI` by metis_tac[step_inst_ok_imp_not_phi] >>
+  drule_all sccp_transfer_label_output >> strip_tac >>
+  drule_all step_assign_result >> strip_tac >>
+  gvs[update_var_def, FLOOKUP_UPDATE] >>
+  drule_all sccp_operand_agrees >> simp[sccp_value_agrees_def]
+QED
+
+Triviality sccp_transfer_values_agree[local]:
+  !f inst lat fuel ctx s v.
+    inst_wf inst /\ lat.sl_executable /\ sccp_values_agree lat.sl_vals s /\
+    step_inst fuel ctx inst s = OK v ==>
+    sccp_values_agree (sccp_transfer_inst f inst lat).sl_vals v
+Proof
+  rpt strip_tac >>
+  `cond_const_sound lat.sl_vals s` by metis_tac[sccp_agree_cond_const] >>
+  `!x. x IN FDOM s.vs_vars ==> x IN FDOM lat.sl_vals /\
+       FLOOKUP lat.sl_vals x <> SOME CL_Top` by metis_tac[sccp_agree_coverage] >>
+  `cond_const_sound (sccp_transfer_inst f inst lat).sl_vals v` by (
+    mp_tac (Q.SPEC `f` sccp_transfer_sound_cond) >> simp[transfer_sound_wf_def] >>
+    disch_then (qspecl_then [`fuel`, `ctx`, `lat`, `inst`, `s`, `v`] mp_tac) >>
+    simp[sccp_transfer_executable]) >>
+  `!x. x IN FDOM v.vs_vars ==> x IN FDOM (sccp_transfer_inst f inst lat).sl_vals /\
+       FLOOKUP (sccp_transfer_inst f inst lat).sl_vals x <> SOME CL_Top` by (
+    mp_tac (Q.SPEC `f` sccp_transfer_sound_fdom) >> simp[transfer_sound_wf_def] >>
+    disch_then (qspecl_then [`fuel`, `ctx`, `lat`, `inst`, `s`, `v`] mp_tac) >>
+    simp[sccp_transfer_executable]) >>
+  rw[sccp_values_agree_def] >>
+  `x IN FDOM v.vs_vars` by metis_tac[flookup_thm] >>
+  qabbrev_tac `vals = (sccp_transfer_inst f inst lat).sl_vals` >>
+  `x IN FDOM vals /\ FLOOKUP vals x <> SOME CL_Top` by metis_tac[] >>
+  Cases_on `FLOOKUP vals x` >- fs[flookup_thm] >>
+  rename1 `FLOOKUP vals x = SOME cv` >>
+  Cases_on `cv` >> gvs[const_lookup_def, sccp_value_agrees_def] >>
+  qpat_x_assum `Abbrev (vals = _)` (SUBST_ALL_TAC o REWRITE_RULE [markerTheory.Abbrev_def])
+  >- (qpat_x_assum `cond_const_sound (sccp_transfer_inst _ _ _).sl_vals _`
+        (mp_tac o REWRITE_RULE [cond_const_sound_def]) >>
+      disch_then (qspecl_then [`x`, `c`] mp_tac) >> simp[])
+  >> drule_all sccp_transfer_labels_agree >> simp[]
+QED
+
+Triviality sccp_values_agree_index[simp,local]:
+  sccp_values_agree vals (s with vs_inst_idx := idx) = sccp_values_agree vals s
+Proof
+  simp[sccp_values_agree_def]
+QED
+
+Triviality sccp_term_successor[local]:
+  !f lat inst fuel ctx s v.
+    inst_wf inst /\ is_terminator inst.inst_opcode /\
+    lat.sl_executable /\ sccp_values_agree lat.sl_vals s /\
+    step_inst fuel ctx inst s = OK v ==>
+    v.vs_current_bb IN FDOM (sccp_transfer_inst f inst lat).sl_targets
+Proof
+  rpt strip_tac >>
+  `inst.inst_opcode <> INVOKE` by
+    (strip_tac >> fs[is_terminator_def]) >>
+  `step_inst_base inst s = OK v` by metis_tac[step_inst_non_invoke] >>
+  `cond_const_sound lat.sl_vals s` by metis_tac[sccp_agree_cond_const] >>
+  irule sccp_transfer_term_succ_in_targets >> simp[] >>
+  qexists_tac `s` >> simp[] >> rpt strip_tac >>
+  drule_all sccp_operand_agrees_label >>
+  strip_tac >> simp[] >>
+  qpat_x_assum `step_inst_base inst s = OK v` mp_tac >>
+  simp[Once step_inst_base_def]
+QED
+
+Triviality sccp_block_exit_values_agree[local]:
+  !n f bb fuel ctx s v.
+    n = LENGTH bb.bb_instructions - s.vs_inst_idx /\
+    wf_function f /\ fn_inst_wf f /\ MEM bb f.fn_blocks /\
+    lookup_block bb.bb_label f.fn_blocks = SOME bb /\
+    MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
+    s.vs_inst_idx <= LENGTH bb.bb_instructions /\
+    (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label s.vs_inst_idx).sl_executable /\
+    sccp_values_agree
+      (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label s.vs_inst_idx).sl_vals s /\
+    exec_block fuel ctx bb s = OK v ==>
+    (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label (LENGTH bb.bb_instructions)).sl_executable /\
+    sccp_values_agree
+      (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label (LENGTH bb.bb_instructions)).sl_vals v /\
+    v.vs_current_bb IN FDOM
+      (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label (LENGTH bb.bb_instructions)).sl_targets
+Proof
+  Induct >> rpt gen_tac >> strip_tac
+  >- (`s.vs_inst_idx = LENGTH bb.bb_instructions` by decide_tac >>
+      qpat_x_assum `exec_block _ _ _ _ = OK _` mp_tac >>
+      simp[Once exec_block_def, get_instruction_def]) >>
+  qabbrev_tac `idx = s.vs_inst_idx` >>
+  `idx < LENGTH bb.bb_instructions` by decide_tac >>
+  qabbrev_tac `inst = EL idx bb.bb_instructions` >>
+  qabbrev_tac `lat = df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx` >>
+  `inst_wf inst` by (fs[fn_inst_wf_def, Abbr `inst`] >> metis_tac[MEM_EL]) >>
+  `df_at sccp_bottom (sccp_df_analyze f) bb.bb_label (SUC idx) =
+     sccp_transfer_inst f inst lat` by
+    (simp[Abbr `inst`, Abbr `lat`] >> irule sccp_intra_fwd >> simp[]) >>
+  `get_instruction bb idx = SOME inst` by simp[Abbr `inst`, get_instruction_def] >>
+  qpat_x_assum `exec_block _ _ _ _ = OK _` mp_tac >>
+  `s.vs_inst_idx = idx` by simp[Abbr `idx`] >>
+  simp[Once exec_block_def] >>
+  Cases_on `step_inst fuel ctx inst s` >> simp[] >>
+  rename1 `step_inst fuel ctx inst s = OK t` >>
+  `sccp_values_agree (sccp_transfer_inst f inst lat).sl_vals t` by
+    metis_tac[sccp_transfer_values_agree] >>
+  Cases_on `is_terminator inst.inst_opcode` >> simp[]
+  >- (Cases_on `t.vs_halted` >> simp[] >> strip_tac >>
+      `bb_well_formed bb` by metis_tac[wf_function_bb_well_formed] >>
+      `idx = PRE (LENGTH bb.bb_instructions)` by (
+        qpat_x_assum `bb_well_formed bb` (mp_tac o REWRITE_RULE [bb_well_formed_def]) >>
+        strip_tac >> qpat_x_assum `!i. _ /\ is_terminator _ ==> _` (qspec_then `idx` mp_tac) >>
+        simp[] >> metis_tac[markerTheory.Abbrev_def]) >>
+      `LENGTH bb.bb_instructions = SUC idx` by decide_tac >>
+      `v.vs_current_bb IN FDOM (sccp_transfer_inst f inst lat).sl_targets` by
+        metis_tac[sccp_term_successor] >>
+      metis_tac[sccp_transfer_executable]) >>
+  strip_tac >>
+  first_x_assum irule >> simp[] >>
+  qexistsl_tac [`ctx`, `fuel`, `t with vs_inst_idx := SUC idx`] >>
+  simp[sccp_transfer_executable] >> decide_tac
+QED
+
+Triviality sccp_phi_pairs_resolve[local]:
+  !pred ops.
+    resolve_phi pred ops =
+      OPTION_MAP SND (FIND (\(lbl, op). lbl = pred) (sccp_phi_pairs ops))
+Proof
+  recInduct resolve_phi_ind >>
+  rw[resolve_phi_def, sccp_phi_pairs_def, FIND_thm]
+QED
+
+Triviality sccp_phi_value_agrees[local]:
+  !s inst out w pred vals.
+    eval_one_phi s inst = SOME (out,w) /\ s.vs_prev_bb = SOME pred /\
+    sccp_values_agree vals s ==>
+    ?cv. sccp_eval_phi_for_edge pred vals inst = SOME (out,cv) /\
+         sccp_value_agrees cv s.vs_labels w
+Proof
+  rpt strip_tac >>
+  fs[eval_one_phi_def, AllCaseEqs()] >>
+  simp[sccp_eval_phi_for_edge_def] >>
+  qpat_x_assum `resolve_phi _ _ = SOME _` mp_tac >>
+  simp[sccp_phi_pairs_resolve] >> BasicProvers.EVERY_CASE_TAC >>
+  gvs[] >> metis_tac[sccp_operand_agrees]
+QED
+
+Triviality sccp_eval_phis_agrees_at[local]:
+  !insts s u pred src_vals lat x w.
+    (!i j. i < j /\ j < LENGTH insts /\ (EL j insts).inst_opcode = PHI ==>
+       (EL i insts).inst_opcode = PHI) /\
+    ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) insts)) /\
+    eval_phis s insts = OK u /\ s.vs_prev_bb = SOME pred /\
+    sccp_values_agree src_vals s /\
+    (!v. FLOOKUP s.vs_vars x = SOME v ==>
+         sccp_value_agrees (const_lookup lat.sl_vals x) s.vs_labels v) /\
+    FLOOKUP u.vs_vars x = SOME w ==>
+    sccp_value_agrees
+      (const_lookup (sccp_eval_phis_for_edge pred src_vals insts lat).sl_vals x)
+      s.vs_labels w
+Proof
+  Induct >- simp[eval_phis_def, sccp_eval_phis_for_edge_def] >>
+  simp[eval_phis_def] >> rpt gen_tac >> strip_tac >>
+  reverse (Cases_on `h.inst_opcode = PHI`)
+  >- (`!inst. MEM inst insts /\ inst.inst_opcode = PHI ==> ~MEM x inst.inst_outputs` by (
+        rpt strip_tac >>
+        `?i. i < LENGTH insts /\ EL i insts = inst` by metis_tac[MEM_EL] >>
+        qpat_x_assum `!i j. _ ==> _` (qspecl_then [`0`, `SUC i`] mp_tac) >>
+        simp[]) >>
+      qpat_x_assum `(if _ then _ else _) = OK _` mp_tac >>
+      simp[sccp_eval_phis_cons, const_lookup_def, sccp_eval_phis_preserves_non_phi] >>
+      strip_tac >> gvs[const_lookup_def] >> metis_tac[]) >>
+  `?out v s'. eval_one_phi s h = SOME (out,v) /\ eval_phis s insts = OK s' /\
+     u = update_var out v s'` by
+    (fs[AllCaseEqs()] >> every_case_tac >> gvs[]) >>
+  drule_all sccp_phi_value_agrees >> strip_tac >>
+  simp[sccp_eval_phis_cons] >>
+  Cases_on `x = out`
+  >- (gvs[update_var_def, FLOOKUP_UPDATE] >>
+      `MEM out h.inst_outputs` by metis_tac[eval_one_phi_output_mem] >>
+      `!inst. MEM inst insts /\ inst.inst_opcode = PHI ==> ~MEM out inst.inst_outputs` by
+        (fs[ALL_DISTINCT_APPEND, MEM_FLAT, MEM_MAP] >> metis_tac[]) >>
+      simp[const_lookup_def, sccp_eval_phis_preserves_non_phi, FLOOKUP_UPDATE]) >>
+  `!i j. i < j /\ j < LENGTH insts /\ (EL j insts).inst_opcode = PHI ==>
+     (EL i insts).inst_opcode = PHI` by (
+    rpt strip_tac >>
+    qpat_x_assum `!i j. _ ==> _` (qspecl_then [`SUC i`, `SUC j`] mp_tac) >> simp[]) >>
+  qpat_x_assum `!s u pred vals lat x w. _ ==> _`
+    (qspecl_then [`s`, `s'`, `pred`, `src_vals`,
+      `lat with sl_vals := lat.sl_vals |+ (out,cv)`, `x`, `w`] mp_tac) >>
+  gvs[update_var_def, FLOOKUP_UPDATE, const_lookup_def, ALL_DISTINCT_APPEND] >>
+  metis_tac[]
+QED
+
+Definition sccp_lattice_agrees_def:
+  sccp_lattice_agrees lat s <=> lat.sl_executable /\ sccp_values_agree lat.sl_vals s
+End
+
+Triviality sccp_join_agrees[local]:
+  !a b s. sccp_lattice_agrees a s \/ sccp_lattice_agrees b s ==>
+    sccp_lattice_agrees (sccp_join a b) s
+Proof
+  simp[sccp_lattice_agrees_def, sccp_values_agree_def, const_lookup_sccp_join] >>
+  rpt gen_tac >> strip_tac >> simp[sccp_join_def] >> rpt strip_tac >>
+  irule sccp_agree_meet >> metis_tac[]
+QED
+
+Triviality sccp_fold_join_agrees[local]:
+  !edges acc s.
+    (sccp_lattice_agrees acc s \/ ?e. MEM e edges /\ sccp_lattice_agrees e s) ==>
+    sccp_lattice_agrees (FOLDL sccp_join acc edges) s
+Proof
+  Induct >> simp[] >> rpt strip_tac >>
+  first_x_assum irule >> metis_tac[sccp_join_agrees]
+QED
+
+Triviality sccp_joined_agrees[local]:
+  !f st src dst s.
+    MEM src (cfg_preds_of (cfg_analyze f) dst) /\
+    sccp_lattice_agrees
+      (sccp_edge_transfer f src dst (df_boundary sccp_bottom st src)) s ==>
+    sccp_lattice_agrees (sccp_joined f st dst) s
+Proof
+  rpt strip_tac >>
+  qabbrev_tac `edges = MAP (\p. sccp_edge_transfer f p dst (df_boundary sccp_bottom st p))
+    (cfg_preds_of (cfg_analyze f) dst)` >>
+  `?e. MEM e edges /\ sccp_lattice_agrees e s` by (
+    qexists_tac `sccp_edge_transfer f src dst (df_boundary sccp_bottom st src)` >>
+    simp[Abbr `edges`, MEM_MAP] >> metis_tac[]) >>
+  `sccp_lattice_agrees (FOLDL sccp_join sccp_bottom edges) s` by
+    metis_tac[sccp_fold_join_agrees] >>
+  ONCE_REWRITE_TAC[sccp_joined_def] >> simp[LET_THM] >>
+  `edges = MAP (\p. sccp_edge_transfer f p dst (df_boundary sccp_bottom st p))
+    (cfg_preds_of (cfg_analyze f) dst)` by simp[Abbr `edges`] >>
+  pop_assum (fn th => REWRITE_TAC[GSYM th]) >>
+  Cases_on `edges` >> fs[] >>
+  Cases_on `fn_entry_label f` >> simp[] >> IF_CASES_TAC >> simp[] >>
+  irule sccp_join_agrees >> simp[]
+QED
+
+Triviality sccp_edge_phis_executable[local]:
+  !insts pred vals lat.
+    (sccp_eval_phis_for_edge pred vals insts lat).sl_executable = lat.sl_executable
+Proof
+  Induct >- simp[sccp_eval_phis_for_edge_def] >>
+  simp[sccp_eval_phis_cons] >> rpt gen_tac >>
+  IF_CASES_TAC >> simp[] >> every_case_tac >> simp[]
+QED
+
+Triviality sccp_selected_edge_agrees[local]:
+  !f bb src lat s u.
+    wf_ssa f /\ MEM bb f.fn_blocks /\ bb_well_formed bb /\
+    lookup_block bb.bb_label f.fn_blocks = SOME bb /\
+    bb.bb_label IN FDOM lat.sl_targets /\ s.vs_prev_bb = SOME src /\
+    sccp_lattice_agrees lat s /\ eval_phis s bb.bb_instructions = OK u ==>
+    sccp_lattice_agrees (sccp_edge_transfer f src bb.bb_label lat) u
+Proof
+  rpt strip_tac >>
+  `FLOOKUP lat.sl_targets bb.bb_label <> NONE` by simp[flookup_thm] >>
+  `u.vs_labels = s.vs_labels` by
+    (drule eval_phis_only_updates_vs_vars >>
+     disch_then (mp_tac o AP_TERM ``\u:venom_state. u.vs_labels``) >> simp[]) >>
+  `ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions))` by
+    metis_tac[wf_ssa_def, ssa_form_block_outputs_distinct] >>
+  fs[sccp_lattice_agrees_def] >>
+  simp[sccp_edge_transfer_def, sccp_lattice_agrees_def, sccp_edge_phis_executable,
+       sccp_values_agree_def] >>
+  rpt strip_tac >>
+  mp_tac (Q.SPECL [`bb.bb_instructions`, `s`, `u`, `src`, `lat.sl_vals`,
+    `lat with sl_targets := FEMPTY`, `x`, `w`] sccp_eval_phis_agrees_at) >>
+  fs[bb_well_formed_def, sccp_values_agree_def] >> metis_tac[]
+QED
+
+Triviality sccp_boundary_exit_agrees[local]:
+  !f bb s.
+    wf_function f /\ lookup_block bb.bb_label f.fn_blocks = SOME bb /\
+    MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre /\
+    sccp_lattice_agrees
+      (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label (LENGTH bb.bb_instructions)) s /\
+    s.vs_current_bb IN FDOM
+      (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label (LENGTH bb.bb_instructions)).sl_targets ==>
+    sccp_lattice_agrees (df_boundary sccp_bottom (sccp_df_analyze f) bb.bb_label) s /\
+    s.vs_current_bb IN FDOM
+      (df_boundary sccp_bottom (sccp_df_analyze f) bb.bb_label).sl_targets
+Proof
+  rpt strip_tac >>
+  qabbrev_tac `boundary = df_boundary sccp_bottom (sccp_df_analyze f) bb.bb_label` >>
+  qabbrev_tac `exit = df_at sccp_bottom (sccp_df_analyze f) bb.bb_label
+      (LENGTH bb.bb_instructions)` >>
+  `sccp_join boundary exit = boundary` by
+    (unabbrev_all_tac >> metis_tac[sccp_boundary_fixpoint]) >>
+  ALL_TAC >- metis_tac[sccp_join_agrees] >>
+  `FDOM (sccp_join boundary exit).sl_targets = FDOM boundary.sl_targets` by simp[] >>
+  fs[sccp_join_def] >> metis_tac[pred_setTheory.IN_UNION]
+QED
+
+Definition sccp_state_agrees_def:
+  sccp_state_agrees f s <=>
+    MEM s.vs_current_bb (cfg_analyze f).cfg_dfs_pre /\
+    !bb u. lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+      eval_phis s bb.bb_instructions = OK u ==>
+      sccp_lattice_agrees (df_at sccp_bottom (sccp_df_analyze f) s.vs_current_bb 0) u
+End
+
+Triviality sccp_state_agrees_entry[local]:
+  !f s.
+    wf_function f /\ fn_inst_wf f /\ fn_entry_label f = SOME s.vs_current_bb /\
+    FDOM s.vs_vars = {} ==> sccp_state_agrees f s
+Proof
+  rw[sccp_state_agrees_def]
+  >- metis_tac[entry_label_in_dfs_pre] >>
+  `MEM s.vs_current_bb (cfg_analyze f).cfg_dfs_pre` by metis_tac[entry_label_in_dfs_pre] >>
+  `bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_label] >>
+  `df_at sccp_bottom (sccp_df_analyze f) s.vs_current_bb 0 =
+     sccp_joined f (sccp_df_analyze f) s.vs_current_bb` by
+    (irule sccp_inter_fwd >> metis_tac[]) >>
+  `EVERY inst_wf bb.bb_instructions` by
+    (fs[EVERY_MEM, fn_inst_wf_def] >> metis_tac[lookup_block_MEM]) >>
+  `u = s` by (
+    Cases_on `bb.bb_instructions` >> gvs[eval_phis_def] >>
+    Cases_on `h.inst_opcode = PHI` >> gvs[AllCaseEqs(), eval_one_phi_def, inst_wf_def] >>
+    drule_all resolve_phi_well_formed >> strip_tac >>
+    gvs[eval_operand_def, lookup_var_def, flookup_thm]) >>
+  simp[sccp_lattice_agrees_def, sccp_joined_def, sccp_join_def, sccp_values_agree_def,
+       flookup_thm]
+QED
+
+Triviality sccp_state_agrees_step[local]:
+  !f ctx s t bb fuel.
+    wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
+    lookup_block s.vs_current_bb f.fn_blocks = SOME bb /\
+    run_block fuel ctx bb s = OK t /\ sccp_state_agrees f s ==>
+    sccp_state_agrees f t
+Proof
+  rpt strip_tac >>
+  `bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_label] >>
+  `MEM bb f.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `bb_well_formed bb` by metis_tac[wf_function_bb_well_formed] >>
+  `EVERY inst_wf bb.bb_instructions` by
+    (simp[EVERY_MEM] >> metis_tac[fn_inst_wf_def]) >>
+  `bb.bb_instructions <> [] /\
+    (!i. i < LENGTH bb.bb_instructions - 1 ==>
+        ~is_terminator (EL i bb.bb_instructions).inst_opcode)` by (
+    fs[bb_well_formed_def] >> rpt strip_tac >>
+    `i = PRE (LENGTH bb.bb_instructions)` by (first_x_assum irule >> simp[]) >>
+    decide_tac) >>
+  `MEM t.vs_current_bb (bb_succs bb)` by metis_tac[run_block_current_bb_in_succs] >>
+  `t.vs_prev_bb = SOME s.vs_current_bb` by metis_tac[run_block_ok_prev_bb_exact] >>
+  `MEM t.vs_current_bb (cfg_succs_of (cfg_analyze f) s.vs_current_bb)` by
+    metis_tac[cfgAnalysisPropsTheory.bb_succs_in_cfg_succs, wf_function_def] >>
+  `MEM s.vs_current_bb (cfg_preds_of (cfg_analyze f) t.vs_current_bb)` by
+    metis_tac[cfgAnalysisPropsTheory.cfg_edge_symmetry_uncond] >>
+  fs[sccp_state_agrees_def] >>
+  `MEM t.vs_current_bb (cfg_analyze f).cfg_dfs_pre` by
+    (imp_res_tac cfgHelpersTheory.cfg_dfs_pre_succs_closed >> fs[EVERY_MEM]) >>
+  qabbrev_tac `idx = phi_prefix_length bb.bb_instructions` >>
+  `idx < LENGTH bb.bb_instructions` by simp[Abbr `idx`, phi_prefix_length_lt_wf] >>
+  `?u. eval_phis s bb.bb_instructions = OK u /\
+      exec_block fuel ctx bb (u with vs_inst_idx := idx) = OK t` by
+    (qpat_x_assum `run_block _ _ _ _ = OK _` mp_tac >>
+     qspecl_then [`s`, `bb.bb_instructions`] strip_assume_tac eval_phis_ok_or_error_defs >>
+     simp[Once run_block_def, Abbr `idx`]) >>
+  `sccp_lattice_agrees (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0) u` by
+    metis_tac[] >>
+  `df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx =
+    df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0` by
+    (irule sccp_phi_prefix_df_eq >> simp[Abbr `idx`] >> metis_tac[]) >>
+  `sccp_lattice_agrees
+      (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label (LENGTH bb.bb_instructions)) t /\
+    t.vs_current_bb IN FDOM
+      (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label (LENGTH bb.bb_instructions)).sl_targets` by (
+    mp_tac (Q.SPECL [`LENGTH bb.bb_instructions - idx`, `f`, `bb`, `fuel`, `ctx`,
+      `u with vs_inst_idx := idx`, `t`] sccp_block_exit_values_agree) >>
+    gvs[sccp_lattice_agrees_def]) >>
+  mp_tac (Q.SPECL [`f`, `bb`, `t`] sccp_boundary_exit_agrees) >>
+  (impl_tac >- metis_tac[]) >> strip_tac >> simp[] >>
+  rpt strip_tac >> rename1 `lookup_block t.vs_current_bb f.fn_blocks = SOME next_bb` >>
+  `next_bb.bb_label = t.vs_current_bb` by metis_tac[lookup_block_label] >>
+  `MEM next_bb f.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `bb_well_formed next_bb` by metis_tac[wf_function_bb_well_formed] >>
+  `df_at sccp_bottom (sccp_df_analyze f) t.vs_current_bb 0 =
+     sccp_joined f (sccp_df_analyze f) t.vs_current_bb` by
+    (irule sccp_inter_fwd >> metis_tac[]) >>
+  simp[] >> irule sccp_joined_agrees >>
+  qexists_tac `s.vs_current_bb` >> simp[] >>
+  mp_tac (Q.SPECL [`f`, `next_bb`, `s.vs_current_bb`,
+    `df_boundary sccp_bottom (sccp_df_analyze f) bb.bb_label`, `t`, `u'`]
+    sccp_selected_edge_agrees) >> gvs[]
+QED
+
+Triviality sccp_state_agrees_trace[local]:
+  !f ctx entry s.
+    wf_function f /\ wf_ssa f /\ fn_inst_wf f /\
+    fn_entry_label f = SOME entry.vs_current_bb /\ FDOM entry.vs_vars = {} /\
+    RTC (\a b. ?bb steps.
+      lookup_block a.vs_current_bb f.fn_blocks = SOME bb /\
+      run_block steps ctx bb a = OK b /\ ~b.vs_halted) entry s ==>
+    sccp_state_agrees f s
+Proof
+  rpt strip_tac >>
+  irule relationTheory.RTC_ALT_RIGHT_INDUCT >>
+  qexistsl_tac [`\a b. ?bb steps.
+    lookup_block a.vs_current_bb f.fn_blocks = SOME bb /\
+    run_block steps ctx bb a = OK b /\ ~b.vs_halted`, `entry`] >>
+  simp[] >> conj_tac
+  >- metis_tac[sccp_state_agrees_entry]
+  >> rpt strip_tac >> irule sccp_state_agrees_step >> metis_tac[]
 QED
 
 Triviality run_block_fdom_mono_local[local]:
@@ -1430,9 +1520,14 @@ Theorem sccp_run_blocks_equiv:
     !f s.
       MEM f ctx.ctx_functions /\
       s.vs_inst_idx = 0 /\
-      nophi_inv f s /\
       strict_dom_vars_defined f s /\
-      fn_reachable f s.vs_current_bb ==>
+      fn_reachable f s.vs_current_bb /\
+      (?entry_s.
+        fn_entry_label f = SOME entry_s.vs_current_bb /\
+        entry_s.vs_inst_idx = 0 /\ FDOM entry_s.vs_vars = {} /\
+        RTC (\a b. ?bb steps.
+          lookup_block a.vs_current_bb f.fn_blocks = SOME bb /\
+          run_block steps ctx bb a = OK b /\ ~b.vs_halted) entry_s s) ==>
       result_equiv {}
         (run_blocks fuel ctx f s)
         (run_blocks fuel (sccp_context ctx) (sccp_fn f) s)
@@ -1471,16 +1566,17 @@ Proof
   (* Block in dfs_pre *)
   `MEM bb.bb_label (cfg_analyze f).cfg_dfs_pre` by
     metis_tac[fn_reachable_in_dfs_pre] >>
-  (* Specialize IH to current ctx, keeping the general form too *)
   `!f' s'. MEM f' ctx.ctx_functions /\ s'.vs_inst_idx = 0 /\
-    nophi_inv f' s' /\ strict_dom_vars_defined f' s' /\
-    fn_reachable f' s'.vs_current_bb ==>
+    strict_dom_vars_defined f' s' /\ fn_reachable f' s'.vs_current_bb /\
+    (?entry_s. fn_entry_label f' = SOME entry_s.vs_current_bb /\
+      entry_s.vs_inst_idx = 0 /\ FDOM entry_s.vs_vars = {} /\
+      RTC (\a b. ?bb steps. lookup_block a.vs_current_bb f'.fn_blocks = SOME bb /\
+        run_block steps ctx bb a = OK b /\ ~b.vs_halted) entry_s s') ==>
     result_equiv {} (run_blocks fuel ctx f' s')
       (run_blocks fuel (sccp_context ctx) (sccp_fn f') s')` by (
     rpt strip_tac >>
-    first_x_assum (qspec_then `ctx` mp_tac) >>
-    (impl_tac >- simp[]) >>
-    disch_then (qspecl_then [`f'`, `s'`] mp_tac) >> simp[]) >>
+    first_x_assum (qspec_then `ctx` mp_tac) >> simp[] >>
+    disch_then (qspecl_then [`f'`, `s'`] mp_tac) >> simp[] >> metis_tac[]) >>
   (* Callee result_equiv — needed by exec_block_ctx_change *)
   `!f' callee_s. MEM f' ctx.ctx_functions /\
     callee_s.vs_inst_idx = 0 /\ FDOM callee_s.vs_vars = EMPTY /\
@@ -1490,12 +1586,18 @@ Proof
     rpt strip_tac >>
     `wf_function f'` by fs[venom_wf_def] >>
     `wf_ssa f'` by metis_tac[] >>
-    `nophi_inv f' callee_s /\ strict_dom_vars_defined f' callee_s /\
-     fn_reachable f' callee_s.vs_current_bb` by
+    `strict_dom_vars_defined f' callee_s /\ fn_reachable f' callee_s.vs_current_bb` by
       metis_tac[callee_entry_preconditions] >>
-    qpat_assum `!f' s'. MEM f' ctx.ctx_functions /\
-      s'.vs_inst_idx = 0 /\ nophi_inv f' s' /\ _ ==> _`
-      (qspecl_then [`f'`, `callee_s`] mp_tac) >> simp[]) >>
+    qpat_assum `!f' s'. MEM f' ctx.ctx_functions /\ _ ==> _`
+      (qspecl_then [`f'`, `callee_s`] irule) >>
+    rpt conj_tac >> simp[relationTheory.RTC_REFL] >>
+    qexists_tac `callee_s` >> simp[relationTheory.RTC_REFL]) >>
+  `sccp_state_agrees f s` by
+    (irule sccp_state_agrees_trace >> metis_tac[]) >>
+  `!s_phi. eval_phis s bb.bb_instructions = OK s_phi ==>
+    cond_const_sound (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label 0).sl_vals s_phi` by (
+    fs[sccp_state_agrees_def, sccp_lattice_agrees_def] >>
+    metis_tac[sccp_agree_cond_const]) >>
   (* Establish result_equiv for the run_block wrapper. *)
   `result_equiv {} (run_block fuel ctx bb s)
     (run_block fuel (sccp_context ctx) bt_bb s)` by (
@@ -1520,59 +1622,6 @@ Proof
     >- simp[result_equiv_def, execution_equiv_refl]
     >>
     `s'.vs_inst_idx = 0` by metis_tac[run_block_OK_inst_idx_0] >>
-    `nophi_inv f s'` by (
-      qpat_x_assum `run_block_entry fuel ctx bb s = OK s'` mp_tac >>
-      ONCE_REWRITE_TAC[run_block_def] >>
-      DISJ_CASES_TAC (Q.SPECL [`s`, `bb.bb_instructions`] eval_phis_ok_or_error_defs) >>
-      gvs[] >> rename1 `eval_phis s bb.bb_instructions = OK s_phi` >> strip_tac >>
-      qabbrev_tac `idx = phi_prefix_length bb.bb_instructions` >>
-      `idx <= PRE (LENGTH bb.bb_instructions)` by (
-        `idx < LENGTH bb.bb_instructions` by
-          (qunabbrev_tac `idx` >> irule phi_prefix_length_lt_wf >> simp[]) >>
-        decide_tac) >>
-      `!x c. FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals x =
-             SOME (CL_Const c) /\
-             x IN FDOM (s_phi with vs_inst_idx := idx).vs_vars /\
-             ~is_phi_output_of_block f.fn_blocks bb.bb_label x ==>
-             FLOOKUP (s_phi with vs_inst_idx := idx).vs_vars x = SOME c` by (
-        mp_tac (Q.SPECL [`idx`, `f`, `bb`, `s`, `s_phi`]
-          sccp_nophi_inv_after_eval_phis_prefix_post) >>
-        gvs[Abbr `idx`]) >>
-      `!k y. k < (s_phi with vs_inst_idx := idx).vs_inst_idx /\
-             k < LENGTH bb.bb_instructions /\
-             (EL k bb.bb_instructions).inst_opcode = PHI /\
-             MEM y (EL k bb.bb_instructions).inst_outputs ==>
-             FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals y = SOME CL_Bottom` by (
-        rpt strip_tac >>
-        mp_tac (Q.SPECL [`idx`, `f`, `bb`, `s_phi`]
-          sccp_phi_prefix_df_phi_bottom_post) >>
-        impl_tac >- gvs[Abbr `idx`] >>
-        disch_then (qspecl_then [`k`, `y`] mp_tac) >>
-        gvs[]) >>
-      `!x. x IN FDOM (s_phi with vs_inst_idx := idx).vs_vars /\
-           ~is_phi_output_of_block f.fn_blocks bb.bb_label x ==>
-           x IN FDOM (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals /\
-           FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) bb.bb_label idx).sl_vals x <> SOME CL_Top` by (
-        mp_tac (Q.SPECL [`idx`, `f`, `bb`, `s`, `s_phi`]
-          sccp_nophi_coverage_after_eval_phis_prefix_post) >>
-        gvs[Abbr `idx`]) >>
-      `s_phi.vs_current_bb = s.vs_current_bb` by
-        metis_tac[eval_phis_preserves_current_bb] >>
-      `(!x c. FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) s'.vs_current_bb 0).sl_vals x =
-                SOME (CL_Const c) /\
-              x IN FDOM s'.vs_vars /\
-              ~is_phi_output_of_block f.fn_blocks s'.vs_current_bb x ==>
-              FLOOKUP s'.vs_vars x = SOME c) /\
-       (!x. x IN FDOM s'.vs_vars /\
-            ~is_phi_output_of_block f.fn_blocks s'.vs_current_bb x ==>
-            x IN FDOM (df_at sccp_bottom (sccp_df_analyze f) s'.vs_current_bb 0).sl_vals /\
-            FLOOKUP (df_at sccp_bottom (sccp_df_analyze f) s'.vs_current_bb 0).sl_vals x <> SOME CL_Top) /\
-       MEM s'.vs_current_bb (cfg_analyze f).cfg_dfs_pre` by (
-        mp_tac (Q.SPECL [`f`, `bb`, `fuel`, `ctx`,
-          `s_phi with vs_inst_idx := idx`, `s'`] sccp_cross_block_inv) >>
-        impl_tac >- (rpt conj_tac >> gvs[Abbr `idx`] >> metis_tac[]) >>
-        simp[]) >>
-      gvs[nophi_inv_def]) >>
     `strict_dom_vars_defined f s'` by (
       mp_tac (Q.SPECL [`f`, `bb`, `s`, `s'`, `fuel`, `ctx`]
         strict_dom_vars_defined_preserved_run_block) >>
@@ -1582,20 +1631,22 @@ Proof
         run_block_current_bb_in_succs) >>
       simp[] >> disch_then irule >>
       fs[bb_well_formed_def] >>
-      rpt strip_tac >> CCONTR_TAC >> fs[] >> res_tac >> fs[]) >>
+      rpt strip_tac >>
+      `i = PRE (LENGTH bb.bb_instructions)` by
+        (qpat_x_assum `!i. _ /\ is_terminator _ ==> _` irule >> simp[]) >>
+      decide_tac) >>
     `fn_reachable f s'.vs_current_bb` by (
       irule fn_reachable_step >> qexists_tac `s.vs_current_bb` >> simp[] >>
       simp[fn_cfg_edge_def] >> qexists_tac `bb` >> simp[]) >>
-    (* Apply the specialized IH (not the callee fact). *)
-    qpat_assum `!f' s'. MEM f' ctx.ctx_functions /\
-      s'.vs_inst_idx = 0 /\ nophi_inv f' s' /\ _ ==> _`
-      (qspecl_then [`f`, `s'`] mp_tac) >>
-    simp[])
+    qpat_assum `!f' s'. MEM f' ctx.ctx_functions /\ s'.vs_inst_idx = 0 /\
+      strict_dom_vars_defined f' s' /\ _ ==> _`
+      (qspecl_then [`f`, `s'`] irule) >> simp[] >>
+    qexists_tac `entry_s` >> simp[] >>
+    irule (cj 2 relationTheory.RTC_RULES_RIGHT1) >> simp[] >>
+    qexists_tac `s` >> simp[] >>
+    metis_tac[])
+  >> simp[result_equiv_def, execution_equiv_refl]
 QED
-
-(* ================================================================= *)
-(*  Entry block propagation through sccp_fn                          *)
-(* ================================================================= *)
 
 Theorem entry_block_sccp_fn_none:
   !fn. entry_block fn = NONE ==> entry_block (sccp_fn fn) = NONE
@@ -1683,9 +1734,9 @@ Proof
     simp[] >>
     (impl_tac >- (
       rpt conj_tac
-      >- metis_tac[nophi_inv_entry]
-      >- (irule strict_dom_vars_defined_entry >> metis_tac[])
-      >- (simp[fn_reachable_def] >> metis_tac[relationTheory.RTC_REFL]))) >>
+      >- metis_tac[callee_entry_preconditions]
+      >- metis_tac[callee_entry_preconditions]
+      >> qexists_tac `s` >> simp[relationTheory.RTC_REFL])) >>
     simp[result_equiv_is_lift_result])
 QED
 
@@ -1727,5 +1778,3 @@ Proof
   first_x_assum irule >>
   gvs[fn_entry_label_def, entry_block_def, listTheory.NULL_EQ]
 QED
-
-

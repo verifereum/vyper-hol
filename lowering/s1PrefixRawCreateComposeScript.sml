@@ -449,8 +449,12 @@ Resume raw_create_expr_prefix_from_dispatch[ctor]:
   qpat_assum `ptr_covers Gz tz src z (LENGTH bs)` (irule_at Any) >>
   qpat_assum `read_memory (pbase+32) (LENGTH bs) z = bs` (irule_at Any) >>
   qexistsl [`tops`,`shadow_func`] >>
-  simp[storage_trace_frame_return] >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qpat_assum `ctor <> []` (fn nonempty =>
+    qpat_assum `ctor <> [] ==> bd + abi_size_bound _ _ < 2 ** 64`
+      (irule_at Any o C MP nonempty)) >>
+  qpat_assum `cenv.ce_module = NONE` (PURE_REWRITE_TAC o single) >>
+  simp[NoAsms, storage_trace_frame_return] >>
+  rpt (conj_tac >- FIRST [first_assum ACCEPT_TAC, simp[] >> NO_TAC]) >>
   qx_genl_tac [`cvs`,`ctor_bytes`,`eu`,`Gu`,`tu`,`u`,`ctor_marks`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `expr_sim_inv cenv cx env eu` by (first_assum irule >> first_assum ACCEPT_TAC) >>

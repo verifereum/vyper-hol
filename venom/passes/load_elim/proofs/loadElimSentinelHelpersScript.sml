@@ -93,11 +93,11 @@ Theorem le_sentinel_bp_bounded:
   bp_ptrs_bounded bp fn s /\
   (!bb inst ops. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
      (mem_write_ops inst = SOME ops \/ mem_read_ops inst = SOME ops) ==>
-     (bp_segment_from_ops bp ops).ml_alloca <> SOME (Allocation j)) ==>
+     (bp_segment_from_ops (dfg_build_function fn) bp ops).ml_alloca <> SOME (Allocation j)) ==>
   bp_ptrs_bounded bp fn (le_sentinel s j B)
 Proof
   rw[bp_ptrs_bounded_def] >>
-  `(bp_segment_from_ops bp ops).ml_alloca <> SOME (Allocation j)` by
+  `(bp_segment_from_ops (dfg_build_function fn) bp ops).ml_alloca <> SOME (Allocation j)` by
     metis_tac[] >>
   simp[le_sentinel_memloc] >> metis_tac[]
 QED
@@ -105,7 +105,8 @@ QED
 (* Finite access support, including unresolved offsets. *)
 Definition le_access_ids_def:
   le_access_ids bp fn =
-    MAP (\ops. case (bp_segment_from_ops bp ops).ml_alloca of
+    let dfg = dfg_build_function fn in
+    MAP (\ops. case (bp_segment_from_ops dfg bp ops).ml_alloca of
                  NONE => 0 | SOME (Allocation a) => a)
       (FLAT (MAP (\inst. OPTION_TO_LIST (mem_write_ops inst) ++
                          OPTION_TO_LIST (mem_read_ops inst)) (fn_insts fn)))
@@ -114,7 +115,7 @@ End
 Theorem le_access_ids_covers:
   MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
   (mem_write_ops inst = SOME ops \/ mem_read_ops inst = SOME ops) /\
-  (bp_segment_from_ops bp ops).ml_alloca = SOME (Allocation j) ==>
+  (bp_segment_from_ops (dfg_build_function fn) bp ops).ml_alloca = SOME (Allocation j) ==>
   MEM j (le_access_ids bp fn)
 Proof
   rpt strip_tac >>

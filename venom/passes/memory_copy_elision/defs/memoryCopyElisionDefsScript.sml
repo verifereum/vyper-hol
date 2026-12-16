@@ -49,8 +49,8 @@ Ancestors
 (* Compute mem_loc from offset + size operands using base pointer analysis.
    Shared helper for copy read/write locations. *)
 Definition ce_memloc_from_ops_def:
-  ce_memloc_from_ops bp ofst sz =
-    bp_segment_from_ops bp
+  ce_memloc_from_ops dfg bp ofst sz =
+    bp_segment_from_ops dfg bp
       <| iao_ofst := ofst; iao_size := SOME sz; iao_max_size := SOME sz |>
 End
 
@@ -137,7 +137,7 @@ End
    source (for mcopy only) may_alias the write location.
    If write_loc is not fixed, clear all copies (Python: copies.clear()). *)
 Definition copy_fact_invalidate_def:
-  copy_fact_invalidate (aliases : alias_sets) (bp : bp_result)
+  copy_fact_invalidate dfg (aliases : alias_sets) (bp : bp_result)
                        (cfl : copy_fact_lattice_raw) (write_loc : mem_loc) =
     if ~ml_is_fixed write_loc then FEMPTY  (* unknown loc: kill all *)
     else DRESTRICT cfl
@@ -151,7 +151,7 @@ Definition copy_fact_invalidate_def:
             (case FLOOKUP cfl k of
                SOME cf =>
                  if cf.cf_opcode = MCOPY then
-                   let src_loc = ce_memloc_from_ops bp cf.cf_source cf.cf_size in
+                   let src_loc = ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size in
                    ~ma_may_alias aliases src_loc write_loc
                  else T
              | NONE => T) }
@@ -165,7 +165,7 @@ Definition copy_fact_resolve_def:
   copy_fact_resolve (bp : bp_result) dfg (cfl : copy_fact_lattice_raw)
                     inst_opcode src sz =
     if inst_opcode = MCOPY then
-      let read_loc = ce_memloc_from_ops bp src sz in
+      let read_loc = ce_memloc_from_ops dfg bp src sz in
       case FLOOKUP cfl read_loc of
         SOME src_cf =>
           (* Size match is guaranteed by MemoryLocation key equality —
@@ -212,7 +212,7 @@ Definition copy_fact_transfer_def:
       case inst.inst_operands of
         [dst; src; sz] =>
           (* Compute write location as MemoryLocation *)
-          let write_loc = ce_memloc_from_ops ctx.ce_bp dst sz in
+          let write_loc = ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp dst sz in
           (* Check if this MCOPY is redundant: dest already has same data.
              Python: _try_elide_redundant_copy → continue (skip invalidation).
              If redundant, state is unchanged — no invalidation needed. *)
@@ -231,7 +231,7 @@ Definition copy_fact_transfer_def:
             copy_fact_resolve ctx.ce_bp ctx.ce_dfg
               cfl inst.inst_opcode src sz in
           (* Invalidate facts aliasing the write destination *)
-          let cfl' = copy_fact_invalidate ctx.ce_aliases ctx.ce_bp
+          let cfl' = copy_fact_invalidate ctx.ce_dfg ctx.ce_aliases ctx.ce_bp
                        cfl write_loc in
           (* Only track if write location is fixed and source is not
              a Label.  Python's _traverse_assign_chain always returns
@@ -239,9 +239,9 @@ Definition copy_fact_transfer_def:
              is more permissive so we guard here. *)
           if ml_is_fixed write_loc ∧ (∀l. final_src ≠ Label l) ∧
              (final_op = MCOPY ⇒
-                ml_is_fixed (ce_memloc_from_ops ctx.ce_bp final_src sz) ∧
+                ml_is_fixed (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp final_src sz) ∧
                 ¬ma_may_alias ctx.ce_aliases write_loc
-                  (ce_memloc_from_ops ctx.ce_bp final_src sz))
+                  (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp final_src sz))
           then
             cfl' |+ (write_loc, <| cf_opcode := final_op;
                                     cf_source := final_src;
@@ -252,8 +252,8 @@ Definition copy_fact_transfer_def:
       | _ => FEMPTY
     else if inst.inst_opcode = MSTORE then
       (* MSTORE writes to memory — alias-based invalidation *)
-      let write_loc = bp_get_write_location ctx.ce_bp inst AddrSp_Memory in
-      copy_fact_invalidate ctx.ce_aliases ctx.ce_bp cfl write_loc
+      let write_loc = bp_get_write_location ctx.ce_dfg ctx.ce_bp inst AddrSp_Memory in
+      copy_fact_invalidate ctx.ce_dfg ctx.ce_aliases ctx.ce_bp cfl write_loc
     else if Eff_MEMORY IN write_effects inst.inst_opcode \/
             is_alloca_op inst.inst_opcode \/
             is_ext_call_op inst.inst_opcode then
@@ -305,8 +305,8 @@ Definition copy_elision_inst_def:
     else if inst.inst_opcode = MCOPY then
       case inst.inst_operands of
         [dst; src; sz] =>
-          let write_loc = ce_memloc_from_ops bp dst sz in
-          let read_loc = ce_memloc_from_ops bp src sz in
+          let write_loc = ce_memloc_from_ops dfg bp dst sz in
+          let read_loc = ce_memloc_from_ops dfg bp src sz in
           (* 1. Redundant copy: dest already has same data.
              Matches Python _try_elide_redundant_copy +
              _copies_equivalent using operand_equiv. *)
@@ -431,14 +431,14 @@ End
    Elision: compares write_loc == load_loc (equality, not alias).
    Invalidation: uses may_alias, scoped to matching address space. *)
 Definition load_store_step_def:
-  load_store_step (aliases : alias_sets) (bp : bp_result)
+  load_store_step dfg (aliases : alias_sets) (bp : bp_result)
                   (use_counts : string -> num)
                   (lf : (string, load_fact) fmap, inst) =
     (* 1. Record loads *)
     if is_load_fact_opcode inst.inst_opcode then
       (case (inst.inst_operands, inst.inst_outputs) of
          ([addr], [out]) =>
-           let read_loc = bp_get_read_location bp inst
+           let read_loc = bp_get_read_location dfg bp inst
                             (load_opcode_addr_space inst.inst_opcode) in
            if ml_is_fixed read_loc then
              (lf |+ (out, <| lf_memloc := read_loc;
@@ -448,7 +448,7 @@ Definition load_store_step_def:
     (* 2. Stores: try elide + invalidate in store's address space *)
     else if is_store_opcode inst.inst_opcode then
       let store_space = store_opcode_addr_space inst.inst_opcode in
-      let write_loc = bp_get_write_location bp inst store_space in
+      let write_loc = bp_get_write_location dfg bp inst store_space in
       (* Try elide: only for Var values *)
       let result =
         (case inst.inst_operands of
@@ -468,7 +468,7 @@ Definition load_store_step_def:
       (lf', result)
     (* 3. Copy opcodes: alias-invalidate MEMORY loads only *)
     else if is_copy_opcode inst.inst_opcode then
-      let write_loc = bp_get_write_location bp inst AddrSp_Memory in
+      let write_loc = bp_get_write_location dfg bp inst AddrSp_Memory in
       let lf' = invalidate_loads aliases lf write_loc AddrSp_Memory in
       (lf', inst)
     (* 4. Other writers: clear loads for every address space whose
@@ -485,11 +485,11 @@ Definition load_store_step_def:
 End
 
 Definition load_store_elim_block_def:
-  load_store_elim_block (aliases : alias_sets) (bp : bp_result)
+  load_store_elim_block dfg (aliases : alias_sets) (bp : bp_result)
                         (uc : string -> num) bb =
     let (_, new_insts) =
       FOLDL (\(lf, acc) inst.
-        let (lf', inst') = load_store_step aliases bp uc (lf, inst) in
+        let (lf', inst') = load_store_step dfg aliases bp uc (lf, inst) in
         (lf', acc ++ [inst']))
       (FEMPTY, []) bb.bb_instructions in
     bb with bb_instructions := new_insts
@@ -514,5 +514,5 @@ Definition copy_elision_function_def:
        enabling load-store elision that Python would also perform. *)
     let uc = (\v. count_var_uses v fn1) in
     clear_nops_function
-      (function_map_transform (load_store_elim_block aliases bp uc) fn1)
+      (function_map_transform (load_store_elim_block dfg aliases bp uc) fn1)
 End
