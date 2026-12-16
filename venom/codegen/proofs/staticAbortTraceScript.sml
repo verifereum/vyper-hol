@@ -6,7 +6,9 @@ Ancestors
 
 Definition static_abort_terminal_asm_opcode_def:
   static_abort_terminal_asm_opcode (name : string) <=>
-    MEM name ["SSTORE"; "TSTORE"; "LOG0"; "LOG1"; "LOG2"; "LOG3"; "LOG4"]
+    MEM name
+      ["SSTORE"; "TSTORE"; "LOG0"; "LOG1"; "LOG2"; "LOG3"; "LOG4";
+       "CREATE"; "CREATE2"]
 End
 
 Theorem static_abort_terminal_asm_opcode_image:
@@ -23,7 +25,7 @@ Proof
   simp[static_abort_terminal_asm_opcode_def, static_abort_terminal_opcode_def,
        RIGHT_AND_OVER_OR, EXISTS_OR_THM, DISJ_IMP_THM, FORALL_AND_THM,
        venom_to_evm_name_def] >>
-  EVAL_TAC
+  EVAL_TAC >> simp[DISJ_ASSOC]
 QED
 
 Definition static_abort_safe_at_def:
@@ -32,7 +34,8 @@ Definition static_abort_safe_at_def:
     case EL s.as_pc prog of
       AsmOp name => IS_SOME (evm_opcode_byte name) /\
         ~MEM name ["CALL"; "CALLCODE"; "STATICCALL"; "DELEGATECALL";
-                   "CREATE"; "CREATE2"; "SELFDESTRUCT"]
+                   "SELFDESTRUCT"] /\
+        (MEM name ["CREATE"; "CREATE2"] ==> s.as_call_ctx.cc_static)
     | AsmDataHeader _ => F
     | AsmDataItem _ => F
     | AsmDataLabel _ => F
