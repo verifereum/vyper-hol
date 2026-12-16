@@ -1,14 +1,14 @@
 (* Local memmerging phase: captured source replay and emission. *)
 Theory mmLocalReplayProofs
 Ancestors
-  mmDfgProofs mmSupplySsaProofs mmLocalCopyGroupShapeProofs
+  mmDfgProofs mmSupplySsaProofs
   venomFnInstsProofs venomInst memoryReadRel
   mmSupplyWfProofs mmTransformSupply mmCopyEquiv dftGasFromListTraceDefs unitMemInv o1PassLift
   venomFnScheduleRunner allocaRemapSSA o1MakeSsaCfg makeSsaCurrentWfSsa
   cfgWf venomWf stateEquiv rich_list mmTransform mmScan mmCopy list sorting
   simplifyCfgPhiSemantics simplifyCfgFixupStatic basePtrProofs mmTraceProofs frameViewMemory dftCommutation
   regularMemorySim rangeAnalysisProofs dftIndexedExec removeUnusedProofs analysisSimProofsBase
-  mmLocalPrefix mmLocalPhaseWfProofs mmLocalStructureProofs
+  mmLocalPrefix mmLocalStructureProofs
   mmLocalCaptureProofs
   mmLocalPendingProofs
   venomTransformStructureProps venomWriteReplayProps venomExecutionReplayProps irSupplyFreshProps

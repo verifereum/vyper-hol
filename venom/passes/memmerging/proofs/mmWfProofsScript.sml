@@ -1007,18 +1007,6 @@ Proof
   metis_tac[]
 QED
 
-(* ALL_DISTINCT implies terminator ID uniqueness *)
-Theorem all_distinct_term_unique[local]:
-  !insts.
-    ALL_DISTINCT (MAP (\i. i.inst_id) insts) /\
-    insts <> [] ==>
-    !i. MEM i insts /\ i.inst_id = (LAST insts).inst_id ==> i = LAST insts
-Proof
-  rpt strip_tac >>
-  `MEM (LAST insts) insts` by metis_tac[MEM_LAST_NOT_NIL] >>
-  CCONTR_TAC >> imp_res_tac all_distinct_map_neq >> gvs[]
-QED
-
 (* Weakened memzero scan: terminator ID not in scan results *)
 Theorem term_id_not_in_memzero_scan_weak:
   !dfg bb.
@@ -1583,23 +1571,6 @@ Proof
     fs[]) >>
   gvs[] >>
   Cases_on `mode` >> gvs[mode_load_opcode_def]
-QED
-
-(* PHI IDs never appear in memzero scan groups *)
-Theorem phi_id_not_in_memzero_scan[local]:
-  !dfg bb cg id.
-    ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
-    MEM cg (scan_block_memzero dfg bb).mz_flushed /\
-    MEM id cg.cg_inst_ids ==>
-    !phi_inst. MEM phi_inst bb.bb_instructions /\
-               phi_inst.inst_opcode = PHI ==>
-    phi_inst.inst_id <> id
-Proof
-  rpt strip_tac >>
-  drule_all scan_block_memzero_ids_from_bb_strong >>
-  strip_tac >> CCONTR_TAC >> gvs[] >>
-  `inst = phi_inst` by metis_tac[all_distinct_map_inv] >>
-  gvs[]
 QED
 
 Theorem mm_memzero_group_edits_avoids:

@@ -35,6 +35,30 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
+Theorem apply_groups_inst_supply_identity:
+  !mode nops reps s i out t.
+    apply_groups_inst_supply mode nops reps s i = (out,t) /\
+    apply_groups_inst mode nops reps i = [i] ==> out = [i]
+Proof
+  rpt gen_tac >>
+  simp[apply_groups_inst_supply_def, apply_groups_inst_def] >>
+  Cases_on `MEM i.inst_id nops` >> simp[] >>
+  Cases_on `ALOOKUP reps i.inst_id` >> simp[] >>
+  rpt (IF_CASES_TAC >> simp[]) >> rpt strip_tac >> gvs[]
+QED
+
+Theorem apply_memzero_inst_supply_identity:
+  !nops reps s i out t.
+    apply_memzero_inst_supply nops reps s i = (out,t) /\
+    apply_memzero_inst nops reps i = [i] ==> out = [i]
+Proof
+  rpt gen_tac >>
+  simp[apply_memzero_inst_supply_def, apply_memzero_inst_def] >>
+  Cases_on `MEM i.inst_id nops` >> simp[] >>
+  Cases_on `ALOOKUP reps i.inst_id` >> simp[] >>
+  rpt (IF_CASES_TAC >> simp[]) >> rpt strip_tac >> gvs[]
+QED
+
 Theorem apply_memzero_inst_supply_load_origin:
   !nops reps s i out t j mode.
     apply_memzero_inst_supply nops reps s i = (out,t) /\
@@ -615,29 +639,58 @@ Proof
   drule_all mm_transform_modes_inst_wf >> simp[]
 QED
 
-Theorem mm_local_prefix_inst_wf:
-  !fn0 supply index k bb sk.
-  fn_inst_wf fn0 /\ index < LENGTH fn0.fn_blocks /\ k <= 4 /\
-  mm_local_prefix fn0 supply index k = (bb,sk) ==>
-  fn_inst_wf (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)
+(* Supply invariant: only output names need coverage for later SSA freshness. *)
+Definition mm_supply_wf_inv_def:
+  mm_supply_wf_inv s fn <=>
+    fn_inst_wf fn /\ wf_function fn /\ ssa_form fn /\
+    EVERY (\id. id < s.irs_next_inst) (fn_ir_inst_ids fn) /\
+    list_subset (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) s.irs_used_vars
+End
+
+Theorem indexed_supply_outputs:
+  wf_function fn /\
+  EVERY (\id. id < s.irs_next_inst) (fn_ir_inst_ids fn) /\
+  n < LENGTH fn.fn_blocks /\ ssa_form fn /\
+  list_subset (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn))) s.irs_used_vars /\
+  transform_block_supply (dfg_build_function fn) s (EL n fn.fn_blocks) = (cc,t) ==>
+  ssa_form (fn with fn_blocks := LUPDATE cc n fn.fn_blocks) /\
+  list_subset (FLAT (MAP (\i. i.inst_outputs)
+    (fn_insts (fn with fn_blocks := LUPDATE cc n fn.fn_blocks)))) t.irs_used_vars
 Proof
-  ntac 3 gen_tac >> Induct_on `k`
-  >- simp[mm_local_prefix_zero, LUPDATE_SAME] >>
-  rpt gen_tac >> strip_tac >>
-  `k < 4` by decide_tac >>
-  Cases_on `mm_local_prefix fn0 supply index k` >>
-  rename1 `mm_local_prefix fn0 supply index k = (prev,sp)` >>
-  `fn_inst_wf (fn0 with fn_blocks := LUPDATE prev index fn0.fn_blocks)` by
-    (first_x_assum irule >> simp[]) >>
-  `EVERY inst_wf prev.bb_instructions` by
-    (gvs[fn_inst_wf_compute, EVERY_MEM] >> metis_tac[MEM_LUPDATE]) >>
-  `mm_local_phase (mm_local_prefix_dfg fn0 supply index k)
-    (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
-    (prev,sp) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
-  `EVERY inst_wf bb.bb_instructions` by
-    (Cases_on `EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]` >>
-     gvs[mm_local_phase_def] >>
-     metis_tac[transform_block_mode_supply_inst_wf,
-       transform_block_memzero_supply_inst_wf]) >>
-  gvs[fn_inst_wf_compute, EVERY_MEM, MEM_LUPDATE] >> metis_tac[]
+  simp[ssa_form_def, fn_insts_def] >> strip_tac >>
+  drule_at (Pat `transform_block_supply _ _ _ = _`) mm_index_supply_block_context >>
+  fs[mm_supply_context_def, wf_function_def, fn_inst_ids_distinct_def,
+     venomFnInstsProofsTheory.fn_insts_blocks_map_id,
+     SIMP_RULE std_ss [lambdify block_ir_inst_ids_def] fn_ir_inst_ids_def]
 QED
+
+Theorem selected_dload_supply_inv:
+  mm_supply_wf_inv s fn /\ MEM src fn.fn_blocks /\
+  (!i. MEM i insts ==> MEM i src.bb_instructions) ==>
+  mm_supply_wf_inv s (fn with fn_blocks := MAP (transform_block_dload
+    (find_dload_pairs (dfg_build_function fn) insts)) fn.fn_blocks)
+Proof
+  simp[mm_supply_wf_inv_def] >> strip_tac >>
+  drule_all selected_dload_function_wf >> strip_tac >>
+  fs[dload_function_inst_wf, dload_function_ssa,
+     (SIMP_RULE std_ss [lambdify block_ir_inst_ids_def] fn_ir_inst_ids_def),
+     MAP_MAP_o, combinTheory.o_DEF, dload_preserves_ids] >>
+  fs[list_subset_def, EVERY_MEM] >> metis_tac[dload_function_output_mem]
+QED
+
+Definition supply_step_def:
+  supply_step (fn,s) n =
+    if n < LENGTH fn.fn_blocks then
+      let bb = EL n fn.fn_blocks in
+      let ids = MAP (\i. i.inst_id)
+                  (FILTER (\i. i.inst_opcode = DLOAD) bb.bb_instructions) in
+      let (updated,s1) =
+        FOLDL (mm_merge_dload
+                 (\_ st. let (id,st') = fresh_inst_id st in
+                         let (var,st'') = fresh_ir_var st' in (id,var,st''))
+                 n) (fn,s) ids in
+      case transform_block_supply (dfg_build_function updated) s1
+             (EL n updated.fn_blocks) of
+        (cc,t) => (updated with fn_blocks := LUPDATE cc n updated.fn_blocks,t)
+    else (fn,s)
+End

@@ -1,6 +1,6 @@
 Theory mmLocalCopyChunkProofs
 Ancestors
-  mmLocalCopyGroupShapeProofs mmLocalStructureProofs mmSupplySsaProofs
+  mmLocalStructureProofs mmSupplySsaProofs
   mmDfgProofs mmWfProofs mmTransformSupply mmTransform mmScan mmCopy
   irSupplyFreshProps irSupply venomFnScheduleRunner venomInst venomWf
   fmpStepList[qualified] list rich_list alist arithmetic

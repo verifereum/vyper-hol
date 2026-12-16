@@ -3,10 +3,10 @@ Ancestors
   mmTransformSupply mmTransform dfgDefs venomFnInstsProofs list rich_list
 
 Definition mm_local_phase_def:
-  mm_local_phase dfg phase (bb,s) =
+  mm_local_phase dfg phase (b,t) =
     case phase of
-      NONE => transform_block_memzero_supply dfg s bb
-    | SOME mode => transform_block_mode_supply dfg mode s bb
+      NONE => transform_block_memzero_supply dfg t b
+    | SOME m => transform_block_mode_supply dfg m t b
 End
 
 Definition mm_local_phase_step_def:
@@ -50,26 +50,6 @@ Theorem mm_local_prefix_zero:
   mm_local_prefix fn0 supply index 0 = (EL index fn0.fn_blocks,supply)
 Proof
   simp[mm_local_prefix_def, mm_local_prefix_state_def]
-QED
-
-Theorem mm_local_prefix_suc:
-  k < 4 ==>
-  mm_local_prefix fn0 supply index (SUC k) =
-  mm_local_phase (mm_local_prefix_dfg fn0 supply index k)
-    (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
-    (mm_local_prefix fn0 supply index k)
-Proof
-  strip_tac >>
-  simp[mm_local_prefix_def, mm_local_prefix_dfg_def] >>
-  qpat_abbrev_tac `prev = mm_local_prefix_state fn0 supply index k` >>
-  `mm_local_prefix_state fn0 supply index (SUC k) =
-     mm_local_phase_step prev
-       (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])`
-    by simp[Abbr `prev`, mm_local_prefix_state_def, TAKE_SUC_BY_TAKE, FOLDL_SNOC] >>
-  PairCases_on `prev` >>
-  Cases_on `EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]` >>
-  simp[mm_local_phase_step_def, mm_local_phase_def, transform_block_mode_supply_def] >>
-  pairarg_tac >> simp[]
 QED
 
 Theorem mm_local_prefix_inst_members:

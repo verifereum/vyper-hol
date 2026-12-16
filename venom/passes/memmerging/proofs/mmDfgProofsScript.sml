@@ -223,7 +223,7 @@ Proof
   gvs[mm_dfg_matches_def, MEM_APPEND] >> metis_tac[]
 QED
 
-Theorem build_ids_key[local]:
+Theorem build_ids_key:
   !xs dfg.
   (!id i. dfg_get_inst_by_id dfg id = SOME i ==> i.inst_id = id) ==>
   !id i. dfg_get_inst_by_id (dfg_build_insts_rev dfg xs) id = SOME i ==>

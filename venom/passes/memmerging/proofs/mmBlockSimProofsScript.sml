@@ -2,7 +2,8 @@
 Theory mmBlockSimProofs
 Ancestors
   mmCorrectnessProofs mmTraceProofs mmDloadProofs mmLocalScanProofs mmLocalPrefix
-  mmSupplyWalkWfProofs mmSupplyWfProofs mmLocalZeroExecutionProofs
+  mmLocalStructureProofs
+  mmSupplyWalkWfProofs mmSupplyWfProofs mmLocalPayloadExecutionProofs
   mmTransformSupply dftCorrectnessFinal passSimulationDefs passSimulationProofs
   stateEquiv stateEquivProofs cfgWf mmWfProofs venomInst venomWf irSupply list rich_list
 

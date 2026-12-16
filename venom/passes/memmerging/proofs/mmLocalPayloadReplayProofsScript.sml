@@ -8,7 +8,7 @@ Ancestors
   cfgWf venomWf stateEquiv rich_list mmTransform mmScan mmCopy list sorting
   simplifyCfgPhiSemantics simplifyCfgFixupStatic basePtrProofs mmTraceProofs frameViewMemory dftCommutation
   regularMemorySim rangeAnalysisProofs dftIndexedExec removeUnusedProofs analysisSimProofsBase
-  mmLocalPhaseWfProofs mmLocalStructureProofs mmLocalPrefix
+  mmLocalStructureProofs mmLocalPrefix
   mmLocalCaptureProofs
   mmLocalPendingProofs
   mmLocalReplayProofs
@@ -75,7 +75,7 @@ Proof
     copyFwdEquivTheory.mcopy_data_length]
 QED
 
-Definition mm_local_payload_capture_def[local]:
+Definition mm_local_payload_capture_def:
   mm_local_payload_capture mode is H n j =
     if j < n /\ j < LENGTH is then
       if (EL j is).inst_opcode = mode_copy_opcode mode then
@@ -124,7 +124,7 @@ Proof
     venomMemPropsTheory.mstore_eq_write_mem] >> strip_tac >> gvs[]
 QED
 
-Definition mm_local_payload_cut_def[local]:
+Definition mm_local_payload_cut_def:
   mm_local_payload_cut cap is gs H n excluded pc t <=>
     t.vs_inst_idx = pc /\
     mm_local_nonmemory_frame (H n) = mm_local_nonmemory_frame t /\
@@ -2523,7 +2523,3 @@ Proof
     (fn th => pure_rewrite_tac[th]) >>
   first_assum ACCEPT_TAC
 QED
-
-(* Keep the replay abbreviations internal to this proof. *)
-val _ = Theory.delete_binding "mm_local_payload_capture_def"
-val _ = Theory.delete_binding "mm_local_payload_cut_def"

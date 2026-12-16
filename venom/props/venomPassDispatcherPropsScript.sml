@@ -119,7 +119,7 @@ Proof
   `same_fields (FOLDL mm_step (fn,state) indices)` suffices_by simp[Abbr `same_fields`] >>
   irule FOLDL_preserves >>
   simp[Abbr `same_fields`, Abbr `mm_step`, pairTheory.FORALL_PROD,
-       mmSupplyWalkWfProofsTheory.supply_step_def] >>
+       mmSupplyWfProofsTheory.supply_step_def] >>
   rpt gen_tac >> strip_tac >> IF_CASES_TAC >> simp[] >>
   qmatch_goalsub_abbrev_tac `FOLDL dload_visit dload_init ids` >>
   Cases_on `FOLDL dload_visit dload_init ids` >> simp[] >>
@@ -742,7 +742,7 @@ Proof
     (simp[Abbr `origin`] >> metis_tac[]) >>
   irule FOLDL_preserves >>
   simp[Abbr `origin`, Abbr `mm_visit`, pairTheory.FORALL_PROD,
-       mmSupplyWalkWfProofsTheory.supply_step_def] >>
+       mmSupplyWfProofsTheory.supply_step_def] >>
   conj_tac >- metis_tac[] >>
   rpt gen_tac >> strip_tac >> IF_CASES_TAC >> simp[] >>
   TRY (first_assum ACCEPT_TAC) >>

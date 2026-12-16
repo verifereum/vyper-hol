@@ -7,8 +7,8 @@ Ancestors
   cfgWf venomWf stateEquiv rich_list mmTransform mmScan mmCopy list sorting
   simplifyCfgPhiSemantics simplifyCfgFixupStatic basePtrProofs mmTraceProofs frameViewMemory dftCommutation
   regularMemorySim rangeAnalysisProofs dftIndexedExec removeUnusedProofs analysisSimProofsBase
-  mmLocalPhaseWfProofs mmLocalStructureProofs mmLocalPrefix mmDfgProofs mmSupplySsaProofs
-  mmLocalModeExecutionProofs mmLocalZeroExecutionProofs
+  mmLocalStructureProofs mmLocalPrefix mmDfgProofs mmSupplySsaProofs
+  mmLocalPayloadExecutionProofs
   venomTransformStructureProps venomWriteReplayProps venomExecutionReplayProps irSupplyFreshProps
 Libs
   wordsLib finite_mapLib stepInstBaseLib
