@@ -13,7 +13,7 @@ Ancestors
   exprSimAlloc venomExecSemantics venomMemProps
   abiDecoderLoop fragExec abiMalformedMemberSetup instIdxIndep abiDecoderArrayInit
   abiDecoderRecursiveLoopEntry abiDecoderPrimitiveLoopEntry abiMalformedTraversal
-  abiDecoderRecursiveArray
+  abiDecoderRecursiveArray abiDecoderPrimitiveArrayMemoryInit abiDecoderDynarrayMemoryPrefix
   finite_map pred_set words list arithmetic
 
 Theorem abi_valid_allocated_array_init_fresh_run:
@@ -254,7 +254,8 @@ Proof
 QED
 
 Theorem abi_valid_allocated_array_init_fresh_effect:
-  abi_decode_array_loop_init dst src MLOAD base_op hi maxn stride st = (setup,en) /\
+  (abi_decode_array_loop_init dst src MLOAD base_op hi maxn stride st = (setup,en) \/
+   abi_decode_memory_array_loop_init dst src base_op hi maxn stride st = (setup,en)) /\
   abi_malformed_entry H ctx func cenv cx es st sites dstid live
     base_op hi src dst B L xs p d outsz s /\
   fn_inst_ids_distinct func /\ fresh_vars_wrt st s /\
@@ -272,12 +273,8 @@ Theorem abi_valid_allocated_array_init_fresh_effect:
       slot+32 < dimword (:256) /\
       FLOOKUP t.vs_allocas (en.cs_next_id-2) = SOME (slot,32)
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule abi_decode_array_loop_init_trace >> strip_tac >>
-  drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
-  drule_all abi_decode_array_header_shape >> strip_tac >>
-  drule abi_decode_index_init_shape >> strip_tac >>
   `eval_operand src s = SOME (n2w p) /\
    eval_operand base_op s = SOME (n2w B) /\
    eval_operand hi s = SOME (n2w L) /\ B+L < dimword (:256) /\
@@ -287,14 +284,53 @@ Proof
   `p+32 <= L /\ L < dimword (:256)` by decide_tac >>
   `abi_decode_load MLOAD (n2w (B+p):bytes32) s = n2w n` by
     (drule_all abi_checked_offset_load >> strip_tac >> fs[]) >>
-  drule_at (Pat `abi_decode_dynarray_position_prefix _ _ _ _ _ _ _ = _`)
-    abi_decode_dynarray_position_prefix_sequence >>
-  disch_then (qspecl_then [`s`, `p`, `n`, `B`] mp_tac) >>
-  (impl_tac >- (simp[] >> disj2_tac >> qexists_tac `L` >> simp[] >> gvs[MULT_COMM])) >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts st guard_st) s = OK guarded` >>
-  `abi_malformed_entry H ctx func cenv cx es guard_st sites dstid live
-    base_op hi src dst B L xs p d outsz guarded` by
-    (drule_all abi_malformed_dynarray_prefix_entry >> simp[]) >>
+  `?addr guard_st guarded cnt header_st ip.
+    abi_decode_array_header dst addr MLOAD guard_st = (cnt,header_st) /\
+    abi_decode_index_init header_st = (ip,en) /\ setup = (ip,cnt) /\
+    run_inst_seq (emitted_insts st guard_st) s = OK guarded /\
+    eval_operand addr guarded = SOME (n2w (B+p)) /\
+    fresh_vars_wrt guard_st guarded /\
+    abi_decode_load MLOAD (n2w (B+p):bytes32) guarded = n2w n /\
+    inst_extends st guard_st /\ st.cs_next_var <= guard_st.cs_next_var /\
+    abi_malformed_entry H ctx func cenv cx es guard_st sites dstid live
+      base_op hi src dst B L xs p d outsz guarded /\
+    abi_valid_allocated_effect ctx func cenv cx es st.cs_next_var
+      sites dstid d outsz s guarded` by
+    (qpat_x_assum `_ \/ _` strip_assume_tac
+     >- (drule abi_decode_array_loop_init_trace >> strip_tac >>
+         drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+         drule_at (Pat `abi_decode_dynarray_position_prefix _ _ _ _ _ _ _ = _`)
+           abi_decode_dynarray_position_prefix_sequence >>
+         disch_then (qspecl_then [`s`, `p`, `n`, `B`] mp_tac) >>
+         impl_tac >- (simp[] >> disj2_tac >> qexists_tac `L` >> simp[] >> gvs[MULT_COMM]) >>
+         strip_tac >>
+         drule_all abi_malformed_dynarray_prefix_entry >> strip_tac >>
+         drule_all abi_valid_allocated_array_guard_effect >> strip_tac >>
+         rename1 `run_inst_seq (emitted_insts st guard_st) s = OK guarded` >>
+         qexistsl [`addr`, `guard_st`, `guarded`, `cnt`, `header_st`, `ip`] >>
+         simp[] >>
+         qpat_assum `abi_decode_load MLOAD _ s = _` mp_tac >>
+         simp_tac bool_ss [abi_decode_load_def, mload_def] >> simp[]) >>
+     drule abi_decode_memory_array_loop_init_trace >> strip_tac >>
+     drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
+     drule abi_decode_memory_prefix_shape >> strip_tac >>
+     Q.SUBGOAL_THEN
+       `hi = Lit 0w \/ ?h. eval_operand hi s = SOME (n2w h) /\
+                              p+32+n*stride <= h /\ h < dimword (:256)` assume_tac
+     >- metis_tac[] >>
+     drule_all abi_decode_dynarray_memory_prefix_sequence >> strip_tac >>
+     drule_all abi_malformed_memory_prefix_success >> strip_tac >>
+     `abi_valid_allocated_frame sites d outsz s t` by
+       (qpat_assum `t = _` SUBST1_TAC >> simp[abi_valid_allocated_frame_def]) >>
+     `t.vs_allocas = s.vs_allocas` by
+       (qpat_assum `t = _` (fn th => once_rewrite_tac [th]) >> simp[]) >>
+     `abi_decode_load MLOAD (n2w (B+p):bytes32) t = n2w n` by
+       (qpat_assum `abi_decode_load MLOAD _ s = _` mp_tac >>
+        simp_tac bool_ss [abi_decode_load_def, mload_def] >> simp[]) >>
+     qexistsl [`addr`, `guard_st`, `t`, `cnt`, `header_st`, `ip`] >>
+     simp[abi_valid_allocated_effect_def]) >>
+  drule_all abi_decode_array_header_shape >> strip_tac >>
+  drule abi_decode_index_init_shape >> strip_tac >>
   drule_all abi_valid_allocated_array_header_effect >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts guard_st header_st) guarded = OK prepared` >>
   `local_ptrs_reserved cenv header_st` by
@@ -319,9 +355,6 @@ Proof
 QED
 
 Resume abi_valid_allocated_array_init_fresh_effect[compose]:
-  `abi_valid_allocated_effect ctx func cenv cx es st.cs_next_var
-     sites dstid d outsz s guarded` by
-    (drule_all abi_valid_allocated_array_guard_effect >> simp[]) >>
   `abi_valid_allocated_effect ctx func cenv cx es st.cs_next_var
      sites dstid d outsz guarded prepared` by
     (irule abi_valid_allocated_effect_weaken >>
@@ -382,7 +415,8 @@ QED
 Finalise abi_valid_allocated_array_init_fresh_effect
 
 Theorem abi_valid_allocated_array_init_effect:
-  abi_decode_array_loop_init dst src MLOAD base_op hi maxn stride st = (setup,en) /\
+  (abi_decode_array_loop_init dst src MLOAD base_op hi maxn stride st = (setup,en) \/
+   abi_decode_memory_array_loop_init dst src base_op hi maxn stride st = (setup,en)) /\
   abi_malformed_entry H ctx func cenv cx es st sites dstid live
     base_op hi src dst B L xs p d outsz s /\
   fn_inst_ids_distinct func /\ fresh_vars_wrt ceiling s /\
@@ -401,9 +435,10 @@ Theorem abi_valid_allocated_array_init_effect:
     slot+32 < dimword (:256) /\
     FLOOKUP t.vs_allocas (en.cs_next_id-2) = SOME (slot,32)
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decode_array_loop_init_reentry_code >> strip_tac >>
+  `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts st en)` by
+    metis_tac[abi_decode_array_loop_init_reentry_code, abi_decode_memory_array_init_reentry_code] >>
   drule abi_malformed_entry_prune >> strip_tac >>
   mp_tac (Q.INST [`s` |-> `abi_decoder_prune_vars st.cs_next_var s`]
     abi_valid_allocated_array_init_fresh_effect) >>
@@ -415,11 +450,9 @@ Proof
   `!x. not_fresh_at st x ==> lookup_var x actual = lookup_var x clean` by
     (rpt strip_tac >>
      `lookup_var x actual = lookup_var x s` by
-       (drule abi_malformed_init_lookup >> disch_then drule >> simp[]) >>
+       (irule abi_malformed_init_lookup_either >> metis_tac[]) >>
      `lookup_var x clean = lookup_var x (abi_decoder_prune_vars st.cs_next_var s)` by
-       (qpat_assum `run_inst_seq _ (abi_decoder_prune_vars _ _) = OK clean`
-          (mp_then Any mp_tac abi_malformed_init_lookup) >>
-        disch_then drule >> simp[]) >>
+       (irule abi_malformed_init_lookup_either >> metis_tac[]) >>
      fs[abi_decoder_prune_vars_def, lookup_var_def, FLOOKUP_DRESTRICT,
         abi_decoder_older_vars_def, not_fresh_at_def]) >>
   `local_ptrs_reserved cenv st` by fs[abi_malformed_entry_def] >>
@@ -458,7 +491,12 @@ Theorem abi_valid_allocated_array_init_fragment:
       slot+32 < dimword (:256) /\
       FLOOKUP t.vs_allocas (en.cs_next_id-2) = SOME (slot,32)) (K F)
 Proof
-  strip_tac >> drule_all abi_valid_allocated_array_init_effect >> strip_tac >>
+  strip_tac >>
+  Q.SUBGOAL_THEN
+    `abi_decode_array_loop_init dst src MLOAD base_op hi maxn stride st = (setup,en) \/
+     abi_decode_memory_array_loop_init dst src base_op hi maxn stride st = (setup,en)` assume_tac
+  >- simp[] >>
+  drule_all abi_valid_allocated_array_init_effect >> strip_tac >>
   drule abi_malformed_init_shape >> strip_tac >>
   irule frag_exec_run_inst_seq >> fs[inst_extends_def] >>
   rpt strip_tac >> gvs[] >>

@@ -13,16 +13,42 @@ Ancestors
   allocaSiteResource stateRelProj abiDecodeStaticProps
   bodyPtrBopHashSuffix fragGasOriginPtr freshWrites
   abiDecoderArrayLoopInit abiDecoderDynarrayPrefix abiDecoderIndexInit abiDecoderContract
+  abiDecoderDynarrayMemoryPrefix abiDecoderPrimitiveArrayMemoryInit
   emitHelperProps exprLoweringProps compileEnv fragExec instIdxIndep
   ptrDiscipline ghostPcTransportPtr venomState venomExecSemantics venomInst
   finite_map pred_set words list rich_list arithmetic
 
+Theorem finite_init_trace[local]:
+  (abi_decode_array_loop_init (Var output) pos MLOAD (Var source) hi maxn stride st =
+     (setup,ls) \/ abi_decode_memory_array_loop_init (Var output) pos (Var source) hi maxn stride st =
+     (setup,ls)) ==>
+  ?addr gs hs ip cnt.
+    (abi_decode_dynarray_position_prefix pos MLOAD (Var source) hi maxn stride st = (addr,gs) \/
+     abi_decode_dynarray_memory_prefix pos (Var source) hi maxn stride st = (addr,gs)) /\
+    abi_decode_array_header (Var output) addr MLOAD gs = (cnt,hs) /\
+    abi_decode_index_init hs = (ip,ls) /\ setup = (ip,cnt) /\
+    inst_extends st gs /\ gs.cs_blocks = st.cs_blocks /\ gs.cs_current_bb = st.cs_current_bb /\
+    st.cs_next_var <= gs.cs_next_var
+Proof
+  strip_tac
+  >- (drule abi_decode_array_loop_init_trace >> strip_tac >>
+      `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
+      drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >> metis_tac[]) >>
+  drule abi_decode_memory_array_loop_init_trace >> strip_tac >>
+  drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
+  drule abi_decode_memory_prefix_shape >> strip_tac >>
+  metis_tac[]
+QED
+
 Theorem finite_init_cuts[local]:
-  abi_decode_array_loop_init (Var output) pos MLOAD (Var source) hi maxn stride st =
-    ((ip,cnt),ls) /\ fn_has_code st ls func /\
+  (abi_decode_array_loop_init (Var output) pos MLOAD (Var source) hi maxn stride st =
+      ((ip,cnt),ls) \/
+   abi_decode_memory_array_loop_init (Var output) pos (Var source) hi maxn stride st =
+      ((ip,cnt),ls)) /\ fn_has_code st ls func /\
   run_inst_seq (emitted_insts st ls) s = OK t ==>
   ?a gs hs g u.
-    abi_decode_dynarray_position_prefix pos MLOAD (Var source) hi maxn stride st = (a,gs) /\
+    (abi_decode_dynarray_position_prefix pos MLOAD (Var source) hi maxn stride st = (a,gs) \/
+     abi_decode_dynarray_memory_prefix pos (Var source) hi maxn stride st = (a,gs)) /\
     abi_decode_array_header (Var output) a MLOAD gs = (cnt,hs) /\
     abi_decode_index_init hs = (ip,ls) /\
     fn_has_code st gs func /\ fn_has_code gs hs func /\ fn_has_code hs ls func /\
@@ -34,9 +60,13 @@ Theorem finite_init_cuts[local]:
     run_inst_seq (emitted_insts hs ls) (u with vs_inst_idx := LENGTH hs.cs_current_insts) =
       OK (t with vs_inst_idx := LENGTH hs.cs_current_insts)
 Proof
-  strip_tac >> drule abi_decode_array_loop_init_trace >> strip_tac >> gvs[] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule finite_init_trace >>
+  disch_then (qx_choosel_then [`a`, `gs`, `hs`, `ip'`, `cnt'`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `(ip,cnt) = (ip',cnt')`
+    (map_every SUBST_ALL_TAC o CONJUNCTS o REWRITE_RULE [pairTheory.PAIR_EQ]) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
   drule_all abi_decode_array_header_shape >> strip_tac >>
   drule abi_decode_index_init_shape >> strip_tac >>
   rename1 `abi_decode_index_init hs = (_,ls)` >>
@@ -56,7 +86,7 @@ Proof
         run_inst_seq (emitted_insts hs ls) u = OK t` by
     (qpat_x_assum `run_inst_seq (emitted_insts st ls) s = OK t` mp_tac >>
      simp[bop_run_inst_seq_append_ok] >> metis_tac[]) >>
-  qexistsl_tac [`g`,`u`] >>
+  qexistsl_tac [`a`,`gs`,`hs`,`g`,`u`] >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts gs hs) /\
    EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts hs ls)` by fs[EVERY_MEM] >>
   simp[run_inst_seq_inst_idx, instIdxIndepTheory.exec_result_map_def]
@@ -64,7 +94,8 @@ QED
 
 (* Compose the count setup at the actual cursor left by the guard. *)
 Theorem finite_init_header_cut[local]:
-  abi_decode_dynarray_position_prefix pos MLOAD (Var source) hi maxn stride st = (addr,gs) /\
+  (abi_decode_dynarray_position_prefix pos MLOAD (Var source) hi maxn stride st = (addr,gs) \/
+   abi_decode_dynarray_memory_prefix pos (Var source) hi maxn stride st = (addr,gs)) /\
   abi_decode_array_header (Var output) addr MLOAD gs = (cnt,hs) /\
   run_inst_seq (emitted_insts st gs) s = OK g /\
   run_inst_seq (emitted_insts gs hs)
@@ -96,14 +127,33 @@ Theorem finite_init_header_cut[local]:
     u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next /\
     ~u.vs_halted /\ u.vs_current_bb = hs.cs_current_bb /\ allocas_from lo u
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
   drule_all abi_decode_array_header_shape >> strip_tac >>
+  `st.cs_next_var <= gs.cs_next_var /\ gs.cs_current_bb = st.cs_current_bb` by
+    metis_tac[abi_decode_dynarray_position_prefix_shape, abi_decode_memory_prefix_shape,
+              abi_decode_dynarray_memory_prefix_shape] >>
   `p < dimword (:256) /\ B+p+32 < dimword (:256) /\ B+p+32 <= s.vs_alloca_next`
     by decide_tac >>
-  drule_all abi_decode_dynarray_position_prefix_success_joint >>
-  disch_then (qspec_then `PG` (qx_choosel_then [`ar`,`Gg`,`tg`] strip_assume_tac)) >>
+  `?ar Gg tg. addr = Var ar /\
+     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+       (OK (g with vs_inst_idx := LENGTH gs.cs_current_insts),Gg,tg)) /\
+     g = s with vs_vars := g.vs_vars /\
+     abi_decode_ptr_window Gg tg g source (n2w B) L /\
+     abi_decode_ptr_window Gg tg g ar (n2w (B+p)) 32 /\
+     not_fresh_at gs ar /\
+     (!x. not_fresh_at st x ==> lookup_var x g = lookup_var x s /\
+       FLOOKUP Gg x = FLOOKUP G x /\ op_taint tg (Var x) = op_taint tn (Var x)) /\
+     tg.t_mem = tn.t_mem /\ tg.t_stor = tn.t_stor /\
+     tg.t_trans = tn.t_trans /\ tg.t_imm = tn.t_imm /\ allocas_from lo g` by
+    (qpat_x_assum `abi_decode_dynarray_position_prefix _ _ _ _ _ _ _ = _ \/ _`
+       strip_assume_tac
+     >- (mp_tac (Q.INST [`sa` |-> `st`, `sb` |-> `gs`, `u` |-> `g`]
+            abi_decode_dynarray_position_prefix_success_joint) >>
+         (impl_tac >- simp[]) >> strip_tac >>
+         qexistsl [`ar`, `G'`, `tn'`] >> simp[]) >>
+     mp_tac (Q.INST [`sa` |-> `st`, `sb` |-> `gs`, `u` |-> `g`]
+       abi_decode_dynarray_memory_prefix_success_joint) >> simp[]) >>
   gvs[] >>
   qabbrev_tac `g0 = g with vs_inst_idx := LENGTH gs.cs_current_insts` >>
   `~g0.vs_halted /\ g0.vs_current_bb = gs.cs_current_bb /\
@@ -229,8 +279,10 @@ QED
 
 (* Move the physical post along the same emitted entry jump used for replay. *)
 Theorem finite_init_physical_head[local]:
-  abi_decode_array_loop_init (Var output) pos MLOAD (Var source) hi maxn stride st =
-    ((ip,cnt),ls) /\
+  (abi_decode_array_loop_init (Var output) pos MLOAD (Var source) hi maxn stride st =
+      ((ip,cnt),ls) \/
+   abi_decode_memory_array_loop_init (Var output) pos (Var source) hi maxn stride st =
+      ((ip,cnt),ls)) /\
   compile_abi_decode_dyn_loop (Var output) pos MLOAD (Var source) hi di stride memsz ip cnt ls =
     ((),en) /\ fn_has_code st ls func /\ fn_has_code ls en func /\
   abi_malformed_entry H ctx func cenv cx es st sites dstid live
@@ -256,9 +308,13 @@ Theorem finite_init_physical_head[local]:
       vs s 0 (jump_to (fresh_label_output "dec_dyn_hdr" ls.cs_next_label) (t with vs_inst_idx :=
       LENGTH ls.cs_current_insts))
 Proof
-  strip_tac >> simp[] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >> simp[] >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decode_array_loop_init_shape >> strip_tac >>
+  `ls.cs_current_bb = st.cs_current_bb /\ ls.cs_blocks = st.cs_blocks /\
+   isPREFIX st.cs_current_insts ls.cs_current_insts /\ inst_extends st ls /\
+   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+     (emitted_insts st ls)` by
+    metis_tac[abi_decode_array_loop_init_shape, abi_decode_memory_array_loop_init_shape] >>
   drule_all abi_decoder_recursive_entry_code >> strip_tac >>
   qabbrev_tac `t0 = t with vs_inst_idx := LENGTH ls.cs_current_insts` >>
   `frag_exec ctx st ls (\r. r = s) (\r. r = t0) (K F)` by
@@ -276,12 +332,12 @@ Proof
   drule_all abi_malformed_resource_window >> strip_tac >>
   drule_all abi_malformed_resource_destination >> strip_tac >>
   `not_local_ptr cenv es.scopes (STRING #"%" (toString (ls.cs_next_var-1)))` by
-    (drule abi_decode_array_loop_init_trace >> strip_tac >>
-     drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+    (drule finite_init_trace >>
+     disch_then (qx_choosel_then [`addr`, `gs`, `hs`, `ip'`, `cnt'`]
+       (map_every assume_tac o CONJUNCTS)) >>
      drule_all abi_decode_array_header_shape >> strip_tac >>
      drule abi_decode_index_init_shape >> strip_tac >>
-     irule local_ptrs_reserved_fresh >> qexists_tac `header_st` >> simp[] >>
-     irule local_ptrs_reserved_next_var >> qexists_tac `st` >>
+     irule local_ptrs_reserved_fresh >> qexists_tac `st` >>
      fs[abi_malformed_entry_def] >> decide_tac) >>
   `abi_malformed_entry H ctx func cenv cx es st sites dstid live
      (Var source) hi pos (Var output) B L xs p d outsz t` by
@@ -305,8 +361,10 @@ QED
 
 (* Stop at the loop header, before executing the first counter test. *)
 Theorem abi_valid_allocated_finite_init_joint:
-  abi_decode_array_loop_init (Var output) pos MLOAD (Var source) hi maxn stride st =
-    ((ip,cnt),ls) /\
+  (abi_decode_array_loop_init (Var output) pos MLOAD (Var source) hi maxn stride st =
+      ((ip,cnt),ls) \/
+   abi_decode_memory_array_loop_init (Var output) pos (Var source) hi maxn stride st =
+      ((ip,cnt),ls)) /\
   compile_abi_decode_dyn_loop (Var output) pos MLOAD (Var source) hi di stride memsz ip cnt ls =
     ((),en) /\ fn_has_code st en func /\ fn_inst_ids_distinct func /\
   abi_malformed_entry H ctx func cenv cx es st sites dstid live
@@ -354,9 +412,13 @@ Theorem abi_valid_allocated_finite_init_joint:
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
        (s,G,tn) [] (OK h,Gh,th))
 Proof
-  strip_tac >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decode_array_loop_init_shape >> strip_tac >>
+  `ls.cs_current_bb = st.cs_current_bb /\ ls.cs_blocks = st.cs_blocks /\
+   isPREFIX st.cs_current_insts ls.cs_current_insts /\ inst_extends st ls /\
+   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+     (emitted_insts st ls)` by
+    metis_tac[abi_decode_array_loop_init_shape, abi_decode_memory_array_loop_init_shape] >>
   drule_all abi_decoder_recursive_loop_end >> strip_tac >>
   `cs_extends st ls` by (irule cs_extends_same_block >> simp[]) >>
   `fn_has_code st ls func /\ fn_has_code ls en func` by metis_tac[fn_has_code_split] >>
@@ -365,9 +427,10 @@ Proof
   disch_then (qx_choosel_then [`t`,`slot`] (strip_assume_tac o SRULE [])) >>
   `mem_word_at d t.vs_memory = n2w (LENGTH vs)` by simp[] >>
   drule_all (Q.INST [`tv` |-> `tv`, `vs` |-> `vs`] finite_init_physical_head) >>
-  disch_then (strip_assume_tac o SRULE []) >>
+  disch_then (qspec_then `tv` (strip_assume_tac o SRULE [])) >>
   drule_all finite_init_cuts >>
-  disch_then (qx_choosel_then [`addr`,`gs`,`hs`,`g`,`u`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`addr`,`gs`,`hs`,`g`,`u`]
+    (map_every assume_tac o CONJUNCTS)) >>
   `stmt_state_rel H ctx func cenv cx es s /\
    abi_malformed_allocated_window live B L xs s /\ live <> dstid /\
    abi_malformed_destination func cenv es.scopes dstid d outsz s /\
@@ -405,13 +468,21 @@ Proof
     (fs[Abbr `u0`, allocas_from_def] >> first_assum ACCEPT_TAC) >>
   `!aid e. FLOOKUP s.vs_allocas aid = SOME e ==> FLOOKUP t.vs_allocas aid = SOME e` by
     fs[abi_valid_allocated_effect_def, abi_malformed_resource_post_def] >>
+  `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts st ls)` by
+    metis_tac[abi_decode_array_loop_init_reentry_code, abi_decode_memory_array_init_reentry_code] >>
   `t.vs_fmp = s.vs_fmp /\ u.vs_fmp = s.vs_fmp /\
    u.vs_initial_fmp = s.vs_initial_fmp` by
-    (drule_all abi_decode_array_loop_init_reentry_code >> strip_tac >>
-     drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+    (`inst_extends st gs` by
+       (qpat_assum `abi_decode_dynarray_position_prefix _ _ _ _ _ _ _ = _ \/ _` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >>
+        rpt strip_tac
+        >- (drule abi_decode_dynarray_position_prefix_shape >>
+            simp[abi_decode_source_opcode_def]) >>
+        drule abi_decode_dynarray_memory_prefix_shape >> simp[]) >>
      drule_all abi_decode_array_header_shape >> strip_tac >>
      drule abi_decode_index_init_shape >> strip_tac >>
-     `inst_extends st hs` by metis_tac[inst_extends_trans] >>
+     `inst_extends st hs` by
+       (irule inst_extends_trans >> qexists_tac `gs` >> simp[]) >>
      `emitted_insts st ls = emitted_insts st hs ++ emitted_insts hs ls` by
        (irule emitted_insts_append >> fs[inst_extends_def]) >>
      `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts hs ls)` by fs[] >>
@@ -482,7 +553,6 @@ Proof
      `s.vs_alloca_next <= t.vs_alloca_next` by
        fs[abi_valid_allocated_effect_def, abi_malformed_resource_post_def] >>
      simp[Abbr `head`, Abbr `t0`, jump_to_def] >> decide_tac) >>
-  drule_all abi_decode_array_loop_init_reentry_code >> strip_tac >>
   drule_all ctor_actual_sequence_world >> strip_tac >>
   drule_all abi_valid_allocated_sequence_static >> strip_tac >>
   `!x. not_fresh_at st x ==> lookup_var x head = lookup_var x s /\
@@ -548,8 +618,6 @@ Proof
   `ptr_covers J tj q head 32` by
     (irule ptr_covers_frame >> qexistsl_tac [`J`,`t`,`tj`] >>
      simp[Abbr `head`, Abbr `t0`, jump_to_def, lookup_var_def]) >>
-  qpat_x_assum `!v. abi_decode_sim ctx func s _ /\ _`
-    (qspec_then `tv` strip_assume_tac) >>
   `eval_operand cnt head = SOME (n2w (LENGTH vs))` by
     (fs[Abbr `head`, Abbr `t0`, jump_to_def, eval_operand_def, lookup_var_def]) >>
   `head.vs_accounts = s.vs_accounts /\ head.vs_transient = s.vs_transient /\
@@ -559,5 +627,9 @@ Proof
   qexistsl_tac [`head`,`slot`,`J`,`tj`] >>
   simp[abiDecoderReentryTheory.abi_decoder_operand_live_def,
        abiDecoderReentryTheory.abi_decoder_older_vars_def, GSYM not_fresh_at_def] >>
-  gs[Abbr `head`, Abbr `t0`]
+  `q = STRING #"%" (toString (gs.cs_next_var+1))` by
+    (qpat_assum `q = _` (fn th => once_rewrite_tac [th]) >>
+     AP_TERM_TAC >> AP_TERM_TAC >> decide_tac) >>
+  qpat_assum `q = STRING #"%" (toString (gs.cs_next_var+1))` (fn th => once_rewrite_tac [GSYM th]) >>
+  first_assum ACCEPT_TAC
 QED
