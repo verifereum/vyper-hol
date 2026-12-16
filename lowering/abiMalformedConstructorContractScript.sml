@@ -366,6 +366,23 @@ Proof
   metis_tac[LESS_EQ_REFL, LESS_EQ_ADD]
 QED
 
+Theorem abi_malformed_complex_end_guard_writes[local]:
+  abi_decode_complex_end_guard src hi H st = ((),en) ==>
+  EVERY (\i. (fresh_write_op i.inst_opcode \/
+               abi_decode_source_opcode i.inst_opcode) /\
+             EVERY (\x. ~not_fresh_at st x) i.inst_outputs)
+    (emitted_insts st en)
+Proof
+  Cases_on `hi = Lit 0w` >>
+  simp[abi_decode_complex_end_guard_def, compile_abi_decode_end_check_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       emit_op_def, emit_void_def, fresh_var_def, fresh_id_def,
+       emit_def, emitted_insts_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+  pure_rewrite_tac[GSYM APPEND_ASSOC] >>
+  simp[DROP_LENGTH_APPEND, fresh_write_op_def, mk_inst_def, not_fresh_at_def]
+QED
+
 Theorem abi_malformed_read_sequence_resource:
   EVERY (\i. (fresh_write_op i.inst_opcode \/
                abi_decode_source_opcode i.inst_opcode) /\
@@ -406,32 +423,32 @@ Proof
    abi_decoder_operand_live st.cs_next_var src /\
    abi_decoder_operand_live st.cs_next_var hi` by
     (fs[abi_malformed_entry_def, abi_malformed_allocated_window_def] >> decide_tac) >>
-  drule abi_decoder_complex_guard_code >> strip_tac >>
+  fs[] >>
+  Cases_on `p <= L`
+  >- (drule_all (SIMP_RULE (srw_ss()) []
+         (Q.INST [`head_sz` |-> `0:num`] abi_decode_complex_end_guard_reentry)) >>
+      strip_tac >>
+      `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s actual` by
+        (`stmt_state_rel HZ ctx func cenv cx es s` by fs[abi_malformed_entry_def] >>
+         first_assum (mp_then (Pat `stmt_state_rel _ _ _ _ _ _ _`)
+           irule abi_malformed_read_sequence_resource) >>
+         conj_tac
+         >- (qexists_tac `emitted_insts st en` >> simp[] >>
+             drule abi_malformed_complex_end_guard_writes >> simp[]) >>
+         fs[abi_malformed_entry_def]) >>
+      disj2_tac >> goal_assum (drule_at Any) >> simp[]) >>
+  drule abi_decoder_complex_end_guard_code >> strip_tac >>
   `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts st en)` by
     fs[EVERY_CONJ] >>
   `eval_operand src (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w p) /\
    eval_operand hi (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w L) /\
    fresh_vars_wrt st (abi_decoder_prune_vars st.cs_next_var s)` by
     simp[abi_decoder_prune_eval, abi_decoder_prune_fresh] >>
-  `comp_bind (emit_op ADD [src; Lit 0w])
-      (\e. compile_abi_decode_range_check src e hi) st = ((),en)` by
-    fs[abi_decode_complex_head_guard_def] >>
-  `0 < dimword (:256) /\
-   eval_operand (Lit 0w) (abi_decoder_prune_vars st.cs_next_var s) =
-     SOME (n2w 0 : bytes32)` by simp[eval_operand_def] >>
-  drule_all (Q.INST [`H` |-> `0`, `s` |-> `abi_decoder_prune_vars st.cs_next_var s`,
-      `sz` |-> `Lit 0w`] abi_aggregate_head_guard_total) >> simp[] >> strip_tac
-  >- (disj1_tac >> drule_all abi_decoder_sequence_revert_reentry >> simp[]) >>
-  `p <= L` by fs[w2n_n2w] >>
-  drule_all abi_decoder_sequence_reentry_prefix >> strip_tac >>
-  `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s actual` by
-    (`stmt_state_rel HZ ctx func cenv cx es s` by fs[abi_malformed_entry_def] >>
-     first_assum (mp_then (Pat `stmt_state_rel _ _ _ _ _ _ _`) irule abi_malformed_read_sequence_resource) >>
-     conj_tac
-     >- (qexists_tac `emitted_insts st en` >> simp[] >>
-         drule_all abi_malformed_complex_guard_writes >> simp[]) >>
-     fs[abi_malformed_entry_def]) >>
-  disj2_tac >> goal_assum (drule_at Any) >> simp[]
+  `L < p` by decide_tac >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`k` |-> `0:num`, `s` |-> `abi_decoder_prune_vars st.cs_next_var s`]
+      abi_decode_complex_end_revert)) >> strip_tac >>
+  disj1_tac >> drule_all abi_decoder_sequence_revert_reentry >> simp[]
 QED
 
 Theorem abi_malformed_empty_source:
@@ -470,12 +487,14 @@ Theorem abi_malformed_empty_constructor:
     base_op hi src dst outsz
 Proof
   strip_tac >> simp[abi_malformed_constructor_def] >> rpt strip_tac >>
-  `abi_decode_complex_head_guard src hi 0 st = ((),en)` by
-    fs[abi_decode_empty_complex_phases] >>
-  drule abi_decoder_complex_guard_code >> strip_tac >>
-  drule abi_decode_complex_head_guard_shape >> strip_tac >>
-  `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
-      (emitted_insts st en)` by fs[EVERY_CONJ] >>
+  `en.cs_blocks = st.cs_blocks /\ en.cs_current_bb = st.cs_current_bb /\
+   isPREFIX st.cs_current_insts en.cs_current_insts /\
+   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+     (emitted_insts st en)` by
+    (Cases_on `hi = Lit 0w` >> fs[abi_decode_empty_complex_phases]
+     >- (fs[abi_decode_complex_head_guard_def, comp_return_def, emitted_insts_def] >>
+         simp[]) >>
+     drule abi_decoder_complex_end_guard_code >> simp[EVERY_CONJ]) >>
   irule frag_exec_run_inst_seq >> simp[] >> rpt strip_tac >> gvs[] >>
   `en.cs_next_var <= ceiling.cs_next_var` by fs[] >>
   drule_all abi_malformed_empty_reflected_run >> strip_tac
