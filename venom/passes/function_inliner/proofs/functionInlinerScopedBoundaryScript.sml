@@ -69,7 +69,7 @@ Overload inl_boundary_unwritten[local] =
       v IN roots /\ inl_restore_redefined_before_use fn closing r roots /\
       RTC (inl_restore_unwritten_edge fn v) (closing.bb_label,SUC r) (lbl,k)``
 
-Theorem inl_first_cut_unwritten_next:
+Triviality inl_first_cut_unwritten_next:
   inl_boundary_unwritten fn lbl k discarded /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ get_instruction bb k = SOME i /\
   ~is_terminator i.inst_opcode ==>
@@ -93,7 +93,7 @@ Proof
   metis_tac[RTC_RULES_RIGHT1]
 QED
 
-Theorem inl_first_cut_projected_operands:
+Triviality inl_first_cut_projected_operands:
   inl_frame_projection discarded f s G H tv /\
   (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) ==>
   !op. MEM op i.inst_operands ==>
@@ -243,7 +243,7 @@ Proof
   qexists_tac `entered` >> simp[]
 QED
 
-Theorem inl_first_cut_record_return_tail:
+Triviality inl_first_cut_record_return_tail:
   (!C i s r. finite_step C i s r ==> T) /\
   (!C bb s r. finite_block C bb s r ==>
     !fn post entered next D lo explicit root h marks p.
@@ -317,7 +317,7 @@ Proof
      LET_THM, EVERY_APPEND] >> simp[EVERY_MEM]
 QED
 
-Theorem inl_first_cut_record_flat_return:
+Triviality inl_first_cut_record_flat_return:
   inl_splice_recorded_path C C' site root troot h th p tp links /\
   lower_budget_path F (D,lo,explicit,C) root
     (h ++ [BudgetReturn (LENGTH h) p i fuel ret post bound q]) marks q /\
@@ -379,7 +379,7 @@ Proof
   fs[]
 QED
 
-Theorem inl_first_cut_record_flat_call:
+Triviality inl_first_cut_record_flat_call:
   inl_splice_recorded_path C C' site root troot h th p tp links /\
   lower_budget_path F (D,lo,explicit,C) root
     (h ++ [BudgetCall (LENGTH h) p i callee cs q]) marks q /\
@@ -413,7 +413,7 @@ Proof
   rpt gen_tac >> strip_tac >> gvs[]
 QED
 
-Theorem inl_first_cut_record_value:
+Triviality inl_first_cut_record_value:
   inl_splice_recorded_path C C' site root troot h th p tp links /\
   lower_budget_path F (D,lo,explicit,C) root
     (h ++ [BudgetStep (LENGTH h) p i fuel (OK post) q]) marks q /\
@@ -563,7 +563,7 @@ Proof
   fs[inl_target_call_def]
 QED
 
-Theorem inl_first_cut_splice_position:
+Triviality inl_first_cut_splice_position:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -649,7 +649,7 @@ Proof
   first_x_assum irule >> fs[SUBSET_DEF]
 QED
 
-Theorem inl_first_cut_reassemble_value:
+Triviality inl_first_cut_reassemble_value:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -712,7 +712,7 @@ Proof
   strip_tac >> drule_all inl_first_cut_projected_names >> simp[inl_effect_outputs_def]
 QED
 
-Theorem inl_first_cut_mapped_value_inst:
+Triviality inl_first_cut_mapped_value_inst:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -878,7 +878,7 @@ Proof
   fs[Abbr `omitted`]
 QED
 
-Theorem inl_first_cut_replay_value:
+Triviality inl_first_cut_replay_value:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -938,7 +938,7 @@ Proof
         (ACCEPT_TAC o REWRITE_RULE [eq,config])))
 QED
 
-Theorem inl_first_cut_record_projected_value:
+Triviality inl_first_cut_record_projected_value:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -1091,50 +1091,6 @@ Proof
   gvs[inl_site_frame_position_def, inl_caller_pc_def, inl_clone_pc_def, next_inst_def]
 QED
 
-Theorem inl_first_cut_close_restore:
-  active_inst fn i s /\ f.if_fn = fn /\
-  inl_live_frame_projection omitted f s G H tn.t_var /\
-  inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
-  inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) a.ia_state /\
-  EVERY (\g. inl_available g.if_var g.if_state a.ia_state) (f::fs) /\
-  inl_available f.if_var s a.ia_state /\
-  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  inliner_site_fresh C ist /\ wf_function fn /\ canonical_param_prefix fn /\
-  extend_restore_ok fn.fn_blocks ob k mids cb r /\
-  (EL k ob.bb_instructions).inst_outputs = [v] /\
-  removed = pointer_derived_vars fn {v} /\
-  inl_R lo D tn0 sites saved (inl_site_clone_ids site) (f0::fs) opn.ia_state /\
-  f0.if_fn = fn /\
-  inl_restore_live_execution C C' site PG HP ob k mids cb r fs
-    (f0,opn.ia_state,saved) (f,a.ia_state,dyn) /\
-  i.inst_opcode = SETFMP /\ i.inst_operands = [Var restore] /\ i.inst_outputs = [] /\
-  a.ia_inst.inst_opcode = SETFMP /\
-  a.ia_inst.inst_operands = [Var (f.if_var restore)] /\ a.ia_inst.inst_outputs = [] /\
-  (fs = [] ==> a.ia_inst = i) /\
-  lookup_var restore f.if_state = SOME b /\
-  lookup_var (f.if_var restore) a.ia_state = SOME c /\
-  w2n b <= w2n c /\ saved SUBMAP dyn /\
-  opn.ia_state.vs_fmp = c /\
-  active_inst fn ni (next_inst (s with vs_fmp := b)) ==>
-  step_inst fuel C i s = OK (s with vs_fmp := b) /\
-  step_inst tfuel C' a.ia_inst a.ia_state = OK (a.ia_state with vs_fmp := c) /\
-  ?g na.
-    na.ia_state = next_inst (a.ia_state with vs_fmp := c) /\
-    na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\ inl_at_activation vs C' na /\
-    inl_site_frame_position site g fs na /\
-    inl_frame_projection (omitted UNION removed) g (next_inst (s with vs_fmp := b))
-      G H tn.t_var /\
-    g.if_fn = f.if_fn /\ g.if_owner = f.if_owner /\
-    g.if_var = f.if_var /\ g.if_alloca_id = f.if_alloca_id /\
-    inl_available g.if_var g.if_state na.ia_state /\
-    inl_R lo D tn sites saved (inl_site_clone_ids site) (g::fs) na.ia_state
-Proof
-  strip_tac >>
-  mp_tac (Q.INST [`live_tv` |-> `f.if_tvar`, `sites0` |-> `sites`]
-    (SPEC_ALL inl_boundary_close_restore)) >>
-  simp[]
-QED
-
 Triviality inl_boundary_entry_projection:
   joint_initial vs C start /\ inl_site_layout C C' id ist ist' site /\
   vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY /\
@@ -1160,7 +1116,7 @@ Proof
      inl_saved_activations_projected_def, DRESTRICT_UNIV]
 QED
 
-Theorem inl_first_cut_projected_entry:
+Triviality inl_first_cut_projected_entry:
   joint_initial vs C start /\ inl_site_layout C C' id ist ist' site /\
   o1_run_state_ok vs /\ inliner_shape_ok C /\ ptr_discipline lo C vs /\
   inlined_frames_fit vs C' ==>
@@ -1293,7 +1249,7 @@ Proof
   gvs[] >> irule frame_reachable_while_entry >> metis_tac[]
 QED
 
-Theorem inl_first_cut_source_access:
+Triviality inl_first_cut_source_access:
   joint_initial vs C start /\
   joint_segment C start pre (JointConfig stk PG G tn fn i s oms om hs h) /\
   (!k. k < LENGTH pre ==>
@@ -1357,7 +1313,7 @@ Proof
   rpt strip_tac >> metis_tac[]
 QED
 
-Theorem inl_first_cut_ordinary_access:
+Triviality inl_first_cut_ordinary_access:
   joint_initial vs C start /\
   joint_segment C start pre (JointConfig stk PG G tn fn i s oms om hs h) /\
   (!k. k < LENGTH pre ==>
@@ -1403,7 +1359,7 @@ Proof
   gvs[AllCaseEqs()] >> metis_tac[]
 QED
 
-Theorem inl_first_cut_memory_effect:
+Triviality inl_first_cut_memory_effect:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -1488,7 +1444,7 @@ Proof
   simp[Abbr`owners`, inl_fit_geometry_empty_cache, inl_fit_floor_empty_cache]
 QED
 
-Theorem inl_first_cut_scalar_effect:
+Triviality inl_first_cut_scalar_effect:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -1591,7 +1547,7 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-Theorem inl_first_cut_replay_mapped_value:
+Triviality inl_first_cut_replay_mapped_value:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -1778,7 +1734,7 @@ QED
 
 Finalise inl_first_cut_cloned_param_effect
 
-Theorem inl_first_cut_replay_param:
+Triviality inl_first_cut_replay_param:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -1865,7 +1821,7 @@ Proof
   gvs[inl_value_agree_def, word_agree_except_empty]
 QED
 
-Theorem inl_first_cut_replay_dalloca:
+Triviality inl_first_cut_replay_dalloca:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -2026,7 +1982,7 @@ Proof
   drule_all inl_frontier_cached_alloca >> gvs[]
 QED
 
-Theorem inl_first_cut_replay_alloca:
+Triviality inl_first_cut_replay_alloca:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -2204,7 +2160,7 @@ Proof
   rpt conj_tac >> gen_tac >> rpt (COND_CASES_TAC >> fs[])
 QED
 
-Theorem inl_first_cut_replay_branch:
+Triviality inl_first_cut_replay_branch:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -2367,7 +2323,7 @@ QED
 
 Finalise inl_first_cut_replay_branch
 
-Theorem inl_first_cut_record_projected_block:
+Triviality inl_first_cut_record_projected_block:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -2439,95 +2395,6 @@ Proof
   gvs[lower_event_allocates_def, lower_event_consumes_def, lower_event_sets_fmp_def]
 QED
 
-Theorem inl_first_cut_source_record_edge:
-  joint_transition C src ev dst /\
-  lower_budget_path F (D,lo,explicit,C) root h marks (inl_source_point src) ==>
-  ?event marks'.
-    lower_budget_path F (D,lo,explicit,C) root (h ++ [event]) marks' (inl_source_point dst)
-Proof
-  PURE_ONCE_REWRITE_TAC [joint_transition_cases] >>
-  disch_then (CONJUNCTS_THEN2
-    (REPEAT_TCL DISJ_CASES_THEN (REPEAT_TCL CHOOSE_THEN STRIP_ASSUME_TAC))
-    assume_tac) >> gvs[] >>
-  qmatch_asmsub_abbrev_tac `lower_budget_path F (D,lo,explicit,C) root h marks p`
-  >- (rename1 `step_inst fuel C i s = OK post` >>
-      rename1 `active_inst fn j (post with vs_inst_idx := SUC s.vs_inst_idx)` >>
-      irule_at (Pos last) lower_budget_path_next >>
-      qexistsl_tac [`post`,`p`,`marks`,`j`,`i`,`fuel`] >> simp[Abbr`p`])
-  >- (rename1 `step_inst fuel C i s = OK post` >>
-      rename1 `enters_block fn post entered` >>
-      rename1 `active_inst fn j entered` >>
-      irule_at (Pos last) lower_budget_path_block >>
-      qexistsl_tac [`post`,`p`,`marks`,`j`,`i`,`fuel`,`entered`] >>
-      simp[Abbr`p`])
-  >- (rename1 `setup_callee callee args s = SOME cs` >>
-      rename1 `active_inst callee j s1` >>
-      irule_at (Pos last) lower_budget_path_call >> simp[] >>
-      qexistsl_tac [`p`,`marks`,`j`,`cs`,`args`] >> simp[Abbr`p`]) >>
-  rename1 `step_inst fuel C rinst s = IntRet ret s_end` >>
-  rename1 `bind_outputs _ ret.iret_values _ = SOME s'` >>
-  rename1 `active_inst f.cf_fn j (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` >>
-  irule_at (Pos last) lower_budget_path_ret >> simp[] >>
-  qexistsl_tac [`s_end`,`s'`,`ret`,`p`,`marks`,`j`,`rinst`,`fuel`,`f`] >>
-  simp[Abbr`p`]
-QED
-
-Triviality inl_boundary_occurrence_edge:
-  joint_transition C q ev next /\
-  (case q of JointConfig stk PG G tn fn i s oms om hs h =>
-    ?n owner U B HP H. occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H) ==>
-  case next of JointConfig stk PG G tn fn i s oms om hs h =>
-    ?n owner U B HP H. occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H
-Proof
-  PURE_ONCE_REWRITE_TAC [joint_transition_cases] >>
-  disch_then (CONJUNCTS_THEN2
-    (REPEAT_TCL DISJ_CASES_THEN (REPEAT_TCL CHOOSE_THEN STRIP_ASSUME_TAC))
-    assume_tac) >> gvs[]
-  >- (irule_at (Pos last) occ_frame_reachable_next >> simp[] >>
-      goal_assum drule >> simp[] >> qexists_tac `fuel` >> simp[])
-  >- (irule_at (Pos last) occ_frame_reachable_block >>
-      goal_assum drule >> simp[] >> metis_tac[])
-  >- (irule_at (Pos last) occ_frame_reachable_call >>
-      goal_assum drule >> simp[] >> metis_tac[]) >>
-  `LENGTH U = LENGTH (f::stk)` by metis_tac[occ_frame_reachable_stack_length] >>
-  Cases_on `U` >> fs[] >>
-  irule_at (Pos last) occ_frame_reachable_ret >> simp[] >> goal_assum drule >> simp[] >>
-  qexistsl_tac [`s_end`,`ret`,`fuel`] >> simp[]
-QED
-
-Theorem inl_first_cut_source_segment:
-  !pre start stop src marks.
-    joint_segment C start pre stop /\
-    lower_budget_path F (D,lo,explicit,C) root src marks (inl_source_point start) /\
-    (case start of JointConfig stk PG G tn fn i s oms om hs h =>
-      ?n owner U B HP H. occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H) /\
-    vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs ==>
-    ?suffix marks'.
-      LENGTH suffix = LENGTH pre /\
-      lower_budget_path F (D,lo,explicit,C) root (src ++ suffix) marks' (inl_source_point stop) /\
-      case stop of JointConfig stk PG G tn fn i s oms om hs h =>
-        ?n owner U B HP H.
-          occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
-          occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s
-Proof
-  Induct
-  >- (simp[joint_segment_def] >> rpt gen_tac >> Cases_on `start` >> simp[] >>
-      strip_tac >> qexists_tac `marks` >> simp[] >>
-      drule occ_frame_reachable_annotation >> simp[] >> metis_tac[]) >>
-  qx_gen_tac `edge` >> PairCases_on `edge` >>
-  simp[joint_segment_def] >> rpt gen_tac >>
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_first_cut_source_record_edge >> strip_tac >>
-  rename1 `lower_budget_path F _ root (src ++ [e]) em (inl_source_point edge1)` >>
-  drule_all inl_boundary_occurrence_edge >> strip_tac >>
-  first_x_assum (qspecl_then [`edge1`,`stop`,`src ++ [e]`,`em`] mp_tac) >>
-  impl_tac >- simp[] >>
-  disch_then (qx_choosel_then [`suffix`,`done`] strip_assume_tac) >>
-  qexistsl_tac [`e::suffix`,`done`] >> simp[] >>
-  qpat_x_assum `lower_budget_path F _ root ((src ++ [_]) ++ suffix) done _`
-    (ACCEPT_TAC o REWRITE_RULE [APPEND] o ONCE_REWRITE_RULE [GSYM APPEND_ASSOC])
-QED
-
 Triviality inl_first_cut_save_call:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn ci s oms om hs h) n owner U B HP H
@@ -2551,7 +2418,7 @@ Proof
   qexistsl_tac [`a`, `discarded`, `dyn`, `sites`] >> simp[] >> metis_tac[]
 QED
 
-Theorem inl_first_cut_replay_call:
+Triviality inl_first_cut_replay_call:
   inl_site_boundary_projected omitted_frames vs C C' lo D site
     (JointConfig stk PG G tn fn ci s oms om hs h) n owner U B HP H
     f fs a suspended sites dyn /\
@@ -2781,7 +2648,7 @@ Proof
   metis_tac[inl_at_activation_def,execution_prefix_active]
 QED
 
-Theorem inl_first_cut_record_projected_call:
+Triviality inl_first_cut_record_projected_call:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn ci s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -2978,7 +2845,7 @@ Proof
   rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[]) >> metis_tac[]
 QED
 
-Theorem inl_first_cut_record_retained_return:
+Triviality inl_first_cut_record_retained_return:
   inl_site_boundary_projected discarded vs C C' lo D site current
     n owner U B HP H f [] a suspended sites dyn /\
   inl_site_boundary_projected discarded' vs C C' lo D site next
@@ -3060,7 +2927,7 @@ Proof
   metis_tac[FLOOKUP_SUBMAP]
 QED
 
-Theorem inl_first_cut_replay_retained_return:
+Triviality inl_first_cut_replay_retained_return:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig (cf::stk) PG G tn fn i s oms om hs h)
     n owner (u::U) B HP H f [] a ((g,gs,a0)::saved) sites dyn /\
@@ -3234,7 +3101,7 @@ QED
 
 Finalise inl_first_cut_replay_retained_return
 
-Theorem inl_first_cut_replay_flat_return:
+Triviality inl_first_cut_replay_flat_return:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig (cf::stk) PG G tn fn i s oms om hs h)
     n owner (u::U) B HP H f [g] a saved sites dyn /\
@@ -3412,7 +3279,7 @@ QED
 
 Finalise inl_first_cut_replay_flat_return
 
-Theorem inl_first_cut_record_projected_flat_return:
+Triviality inl_first_cut_record_projected_flat_return:
   inl_site_boundary_projected discarded vs C C' lo D site current
     n owner U B HP H f [g] a saved sites dyn /\
   inl_site_boundary_projected discarded' vs C C' lo D site successor
@@ -3492,7 +3359,7 @@ Proof
   gen_tac >> rpt (COND_CASES_TAC >> fs[])
 QED
 
-Theorem inl_first_cut_close_projected_frame:
+Triviality inl_first_cut_close_projected_frame:
   active_inst fn i s /\ f.if_fn = fn /\
   inl_frame_projection discarded f s G H tn.t_var /\
   inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
@@ -3551,7 +3418,7 @@ Proof
   fs[inl_available_def, next_inst_def, lookup_var_def, EVERY_MEM]
 QED
 
-Theorem inl_first_cut_replay_restore:
+Triviality inl_first_cut_replay_restore:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -3692,7 +3559,7 @@ Proof
   disch_then (qspecl_then [`v`,`lbl`,`k`,`bb`,`i`] mp_tac) >> simp[]
 QED
 
-Theorem inl_first_cut_discarded_next:
+Triviality inl_first_cut_discarded_next:
   inl_boundary_discarded fn lbl k discarded /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ get_instruction bb k = SOME i /\
   ~is_terminator i.inst_opcode ==>
@@ -3726,7 +3593,7 @@ Proof
   qpat_assum `!y. MEM (Var y) j.inst_operands ==> _` (qspec_then `w` mp_tac) >> simp[]
 QED
 
-Theorem inl_first_cut_discarded_restore:
+Triviality inl_first_cut_discarded_restore:
   inl_boundary_discarded fn lbl r discarded /\
   lookup_block lbl fn.fn_blocks = SOME closing /\
   get_instruction closing r = SOME i /\ i.inst_opcode = SETFMP /\ i.inst_outputs = [] /\
@@ -3774,7 +3641,7 @@ Proof
   metis_tac[frameOriginHistoryCompletedWritesTheory.origin_phi_writes_index]
 QED
 
-Theorem inl_first_cut_discarded_block:
+Triviality inl_first_cut_discarded_block:
   inl_boundary_discarded fn lbl k discarded /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ get_instruction bb k = SOME i /\
   is_terminator i.inst_opcode /\ i.inst_outputs = [] /\
@@ -5750,8 +5617,6 @@ Resume inl_boundary_prefix_return[retained]:
   qpat_x_assum `fs = []` SUBST_ALL_TAC >>
   qpat_x_assum `if [] = [] then _ else _` (strip_assume_tac o SIMP_RULE bool_ss []) >>
   qpat_x_assum `suspended = _` SUBST_ALL_TAC >>
-  qpat_assum `q' = JointConfig _ _ _ _ _ _ _ _ _ _ _`
-    (fn eq => ASSUME_TAC eq) >>
   mp_tac (Q.INST [`before` |-> `prior`, `stk` |-> `rest`,
     `ros` |-> `prev_oms`, `ro` |-> `DRESTRICT caller_om keep`, `rhs` |-> `prev_hs`,
     `rh` |-> `caller_h ++ [OriginResume fuel fn i s ret send post; OriginObserve
@@ -5777,7 +5642,6 @@ Resume inl_boundary_prefix_return[retained]:
        MAP (\(g,gs,a). (a.ia_fn,a.ia_inst,a.ia_state)) saved` by
     (qpat_assum `MAP _ tp.bp_stack = MAP _ ((g,gs,a0)::saved)` mp_tac >>
      Cases_on `tp.bp_stack` >> simp_tac (srw_ss()) [listTheory.MAP] >> metis_tac[]) >>
-
   mp_tac (Q.INST [`U` |-> `u::U`, `n'` |-> `n`, `owner'` |-> `u.of_owner`,
     `U'` |-> `U`, `HP'` |-> `u.of_params`, `fs'` |-> `gs`, `suspended` |-> `(g,gs,a0)::saved`,
     `suspended'` |-> `saved`, `sites'` |-> `sites0`, `dyn'` |-> `dyn0`,
