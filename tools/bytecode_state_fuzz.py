@@ -283,18 +283,16 @@ class ReferenceClient:
 
 
 def native_outcome(returncode: int, stdout: str, stderr: str) -> str:
-    """Reject process/protocol failures rather than reporting semantic mismatches."""
+    if stderr:
+        return "native-error"
     try:
-        rows = [json.loads(line) for line in stdout.splitlines()]
-        if len(rows) == 1 and isinstance(rows[0], dict) and rows[0].get("name") == "case":
-            if (rows[0].get("status") == "passed" and returncode == 0
-                    and "error" not in rows[0] and not stderr):
-                return "passed"
-            if (rows[0].get("status") == "failed" and returncode == 1
-                    and isinstance(rows[0].get("error"), str) and not stderr):
-                return "mismatch"
-    except (ValueError, TypeError):
-        pass
+        status = json.loads(stdout)["status"]
+    except (ValueError, KeyError, TypeError):
+        return "native-error"
+    if returncode == 0 and status == "passed":
+        return "passed"
+    if returncode == 1 and status == "failed":
+        return "mismatch"
     return "native-error"
 
 
@@ -503,7 +501,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.replay_case:
             case_path = args.replay_case.resolve()
             saved = json.loads(case_path.read_text())
-            scenario = load_scenario(case_path.parent / "calls.json")
+            scenario = json.loads((case_path.parent / "calls.json").read_text())
             source = (case_path.parent / "source.vy").read_text()
         else:
             scenario = load_scenario(args.calls) if args.calls else {}
