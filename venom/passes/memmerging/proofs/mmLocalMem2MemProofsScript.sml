@@ -1686,65 +1686,6 @@ Proof
   metis_tac[mm_local_cut_empty_state_equiv]
 QED
 
-Theorem mm_local_mem2mem_phi_emission:
-  !xs es. wf_ssa fn0 /\ ir_supply_covers_fn supply fn0 /\
-  index < LENGTH fn0.fn_blocks /\ k <= 4 /\
-  mm_local_prefix fn0 supply index k = (bb,sk) /\
-  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
-  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
-  gs = (scan_block phase_dfg mode bb).ss_flushed /\
-  ns = nop_ids_of_groups phase_dfg mode bb.bb_instructions gs /\
-  rs = rep_map_of_groups bb.bb_instructions gs /\
-  EVERY (\i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI) xs ==>
-  mm_flat_map_supply (apply_groups_inst_supply mode ns rs) es xs = (xs,es)
-Proof
-  Induct_on `xs` >- simp[mm_flat_map_supply_def] >>
-  rpt strip_tac >> fs[] >>
-  `!r. apply_groups_inst_supply mode ns rs r h = ([h],r)` by
-    (gvs[] >> irule mm_local_prefix_nonselected_unchanged >>
-     Cases_on `mode` >>
-     simp[mode_copy_opcode_def, mode_load_opcode_def] >> metis_tac[]) >>
-  simp[mm_flat_map_supply_def] >> gvs[]
-QED
-
-Theorem mm_local_mem2mem_phi_boundary:
-  wf_ssa fn0 /\ ir_supply_covers_fn supply fn0 /\
-  index < LENGTH fn0.fn_blocks /\ k <= 4 /\
-  mm_local_prefix fn0 supply index k = (bb,sk) /\
-  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
-  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
-  gs = (scan_block phase_dfg mode bb).ss_flushed /\
-  ns = nop_ids_of_groups phase_dfg mode bb.bb_instructions gs /\
-  rs = rep_map_of_groups bb.bb_instructions gs /\
-  bb.bb_instructions = phis ++ tail_insts /\
-  EVERY (\i. i.inst_opcode = PHI) phis /\
-  EVERY (\i. i.inst_opcode <> PHI) tail_insts /\
-  mm_flat_map_supply (apply_groups_inst_supply mode ns rs) sk tail_insts = (out,es) ==>
-  mm_flat_map_supply (apply_groups_inst_supply mode ns rs) sk bb.bb_instructions =
-    (phis ++ out,es) /\
-  EVERY (\i. i.inst_opcode <> PHI) out /\
-  phi_prefix_length (phis ++ out) = phi_prefix_length bb.bb_instructions /\
-  (!s. eval_phis s (phis ++ out) = eval_phis s bb.bb_instructions)
-Proof
-  strip_tac >>
-  `mm_flat_map_supply (apply_groups_inst_supply mode ns rs) sk phis = (phis,sk)` by
-    (irule mm_local_mem2mem_phi_emission >>
-     qexistsl [`bb`, `fn0`, `gs`, `index`, `k`, `phase_dfg`, `sk`, `supply`] >>
-     simp[EVERY_MEM, MEM_APPEND] >> gvs[EVERY_MEM]) >>
-  `EVERY (\i. i.inst_opcode <> PHI) out` by
-    (simp[EVERY_MEM] >> rpt strip_tac >>
-     `MEM i tail_insts` by
-       (irule (Q.ISPECL [`apply_groups_inst_supply mode ns rs`,
-           `\i:instruction. i.inst_opcode = PHI`]
-          mmSupplyWfProofsTheory.mm_flat_map_supply_origin) >>
-        metis_tac[mmSupplyWfProofsTheory.apply_groups_inst_supply_phi_origin]) >>
-     gvs[EVERY_MEM]) >>
-  conj_tac >- (qpat_x_assum `bb.bb_instructions = _` SUBST_ALL_TAC >>
-    irule mm_local_flat_map_supply_append >> metis_tac[]) >>
-  simp[dftIndexedExecTheory.dft_phi_prefix_append,
-    dftIndexedExecTheory.dft_eval_phis_append]
-QED
-
 Theorem mm_local_cut_noninvoke_abort[local]:
   mm_local_cut is gs H n excluded pc t /\
   (!v. MEM (Var v) i.inst_operands ==> v NOTIN excluded) /\
@@ -2093,4 +2034,3 @@ Proof
   simp[mm_local_pending_indices_def, listTheory.FILTER_EQ_NIL, EVERY_MEM,
     MEM_COUNT_LIST]
 QED
-
