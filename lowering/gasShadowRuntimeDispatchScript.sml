@@ -2,7 +2,8 @@
 Theory gasShadowRuntimeDispatch
 Ancestors
   gasShadowModuleArgs gasShadow gasShadowRuntimeOps gasShadowCompileContext gasShadowState moduleLowering
-  gasShadowRuntimeBodies gasShadowModuleDefs compileEnv emitHelper list alist
+  gasShadowRuntimeBodies gasShadowModuleDefs runtimeBodyStartDefs
+  compileEnv emitHelper list alist
 
 fun shadow_binds facts =
   rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
@@ -108,6 +109,74 @@ Proof
       irule gas_shadow_compiles_selector_case >>
       simp[gas_shadow_compiles_external_fn_body]) >>
   simp[]
+QED
+
+val shadow_cut_tac = fn th => fn cuts =>
+  qspecl_then cuts mp_tac (REWRITE_RULE [gas_shadow_compiles_def] th) >>
+  asm_simp_tac (srw_ss()) [] >> strip_tac;
+
+Theorem gas_shadow_linear_selected_open:
+  linear_runtime_selected_open sels packages mid ds pkg checks ==>
+  ?shadow_checks.
+    linear_runtime_selected_open sels (MAP gas_shadow_external_package packages)
+      mid ds (gas_shadow_external_package pkg) shadow_checks /\
+    gas_shadow_state checks shadow_checks
+Proof
+  PairCases_on `pkg` >> simp[linear_runtime_selected_open_def] >> strip_tac >>
+  Cases_on `compile_linear_fn_checks mid pre (MAP gas_shadow_external_package packages) ds` >>
+  rename1 `_ = (answer,shadow_cut)` >>
+  shadow_cut_tac
+    (Q.SPECL [`pre`,`mid`,`packages`] gas_shadow_compiles_linear_fn_checks)
+    [`ds`,`ds`] >>
+  gvs[gas_shadow_state_refl] >>
+  Cases_on `emit_op EQ [mid; Lit (n2w sel)] shadow_cut` >>
+  rename1 `_ = (shadow_match,shadow_cmp)` >>
+  shadow_cut_tac (Q.INST [`opc` |-> `EQ`, `ops` |-> `[mid; Lit (n2w sel)]`]
+    gas_shadow_compiles_emit_op_same) [`cut`,`shadow_cut`] >> gvs[] >>
+  Cases_on `fresh_label "next" shadow_cmp` >>
+  rename1 `_ = (shadow_next,shadow_named)` >>
+  shadow_cut_tac (Q.INST [`suffix` |-> `"next"`] gas_shadow_compiles_fresh_label)
+    [`cmp`,`shadow_cmp`] >> gvs[] >>
+  Cases_on `emit_inst JNZ [matched; Label pkg0; Label next] [] shadow_named` >>
+  rename1 `_ = (answer,shadow_branch)` >>
+  shadow_cut_tac (Q.INST [`opc` |-> `JNZ`,
+    `ops` |-> `[matched; Label pkg0; Label next]`, `outs` |-> `[]`]
+    gas_shadow_compiles_emit_inst) [`named`,`shadow_named`] >> gvs[] >>
+  shadow_cut_tac (Q.INST [`label` |-> `pkg0`] gas_shadow_compiles_new_block)
+    [`branch`,`shadow_branch`] >>
+  qexists_tac `SND (new_block pkg0 shadow_branch)` >>
+  reverse conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+  qexistsl_tac
+    [`pre`, `sel`, `post`,
+     `shadow_cut`, `matched`, `shadow_cmp`, `next`, `shadow_named`, `shadow_branch`] >>
+  simp[gas_shadow_external_package_def, gas_shadow_external_package_lookup,
+       new_block_def, LET_THM]
+QED
+
+Theorem gas_shadow_linear_fallback_open:
+  linear_runtime_fallback_open sels packages fb mid ds checks ==>
+  ?shadow_checks.
+    linear_runtime_fallback_open sels (MAP gas_shadow_external_package packages)
+      fb mid ds shadow_checks /\
+    gas_shadow_state checks shadow_checks
+Proof
+  simp[linear_runtime_fallback_open_def] >> strip_tac >>
+  Cases_on `compile_linear_fn_checks mid sels (MAP gas_shadow_external_package packages) ds` >>
+  rename1 `_ = (answer,shadow_last)` >>
+  shadow_cut_tac
+    (Q.SPECL [`sels`,`mid`,`packages`] gas_shadow_compiles_linear_fn_checks)
+    [`ds`,`ds`] >>
+  gvs[gas_shadow_state_refl] >>
+  Cases_on `emit_inst JMP [Label fb] [] shadow_last` >>
+  rename1 `_ = (answer,shadow_jump)` >>
+  shadow_cut_tac (Q.INST [`opc` |-> `JMP`, `ops` |-> `[Label fb]`,
+    `outs` |-> `[]`] gas_shadow_compiles_emit_inst) [`last`,`shadow_last`] >>
+  gvs[] >>
+  shadow_cut_tac (Q.INST [`label` |-> `fb`] gas_shadow_compiles_new_block)
+    [`jump`,`shadow_jump`] >>
+  qexists_tac `SND (new_block fb shadow_jump)` >>
+  reverse conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
+  simp[new_block_def, LET_THM]
 QED
 
 Theorem gas_shadow_compiles_compile_selector_dispatch_linear:

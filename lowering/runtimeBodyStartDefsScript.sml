@@ -85,7 +85,7 @@ Proof
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
-Theorem linear_runtime_selected_open_unique[local]:
+Theorem linear_runtime_selected_open_unique:
   linear_runtime_selected_open sels packages mid dispatch_st pkg a /\
   linear_runtime_selected_open sels packages mid dispatch_st pkg b ==> a = b
 Proof
