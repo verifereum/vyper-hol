@@ -2,6 +2,7 @@ Theory abiDecoderRange
 Ancestors
   abiEncoder emitHelperProps exprLoweringProps compileEnv emitHelper
   venomExecSemantics venomExecProofs venomInst venomState words arithmetic list rich_list
+  ptrDiscipline finite_map venomLayout
 
 Theorem abi_decode_pure_emit_frame:
   emit_op opc ops st = (v,st') /\
@@ -277,4 +278,41 @@ Proof
   drule_all (SIMP_RULE (srw_ss()) []
     (Q.INST [`opc` |-> `ADD`] abi_decode_pure_emit_frame)) >> strip_tac >>
   goal_assum (drule_at Any) >> simp[word_add_n2w]
+QED
+
+
+Triviality reloc_var_val_offset:
+  FLOOKUP G v = SOME (b,cap) ==>
+  (reloc_var_val G reloc v (n2w (b+off)):bytes32) = n2w (reloc v+off)
+Proof
+  strip_tac >> simp[reloc_var_val_def] >>
+  REWRITE_TAC [WORD_EQ_SUB_RADD, word_add_n2w] >> AP_TERM_TAC >> decide_tac
+QED
+
+Theorem abi_decode_end_reloc:
+  FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\
+  0 < cap /\ src_off <= cap /\ hi_off <= cap /\
+  b+cap < 2 ** 254 /\ len <= max_len /\ max_len < 2 ** 254 /\
+  (!v. FLOOKUP G v = SOME (b,cap) ==> reloc v+cap < 2 ** 254) /\
+  (!u v. FLOOKUP G u = SOME (b,cap) /\ FLOOKUP G v = SOME (b,cap) ==>
+         reloc u = reloc v) ==>
+  w2n (n2w (b+src_off) + 32w + n2w len : bytes32) = b+src_off+32+len /\
+  w2n (reloc_var_val G reloc src (n2w (b+src_off)) + 32w + n2w len) =
+    reloc src+src_off+32+len /\
+  (w2n (reloc_var_val G reloc src (n2w (b+src_off)) + 32w + n2w len) >
+   w2n (reloc_var_val G reloc hi (n2w (b+hi_off))) <=>
+   b+src_off+32+len > b+hi_off)
+Proof
+  strip_tac >>
+  `reloc src+cap < 2 ** 254 /\ reloc src = reloc hi` by simp[] >>
+  `b+src_off+32+len < dimword(:256) /\
+   reloc src+src_off+32+len < dimword(:256) /\
+   reloc hi+hi_off < dimword(:256)` by
+    (fs[dimword_def, dimindex_256] >> decide_tac) >>
+  `reloc_var_val G reloc src (n2w (b+src_off)) = n2w (reloc src+src_off)` by
+    (irule reloc_var_val_offset >> simp[]) >>
+  `reloc_var_val G reloc hi (n2w (b+hi_off)) = n2w (reloc hi+hi_off)` by
+    (irule reloc_var_val_offset >> simp[]) >>
+  qpat_x_assum `reloc src = reloc hi` SUBST_ALL_TAC >>
+  simp[word_add_n2w, w2n_n2w, LESS_MOD] >> decide_tac
 QED
