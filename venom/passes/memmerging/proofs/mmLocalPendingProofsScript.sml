@@ -710,58 +710,6 @@ Proof
   rpt strip_tac >> gvs[operand_lit_val_def]
 QED
 
-Theorem mm_local_zero_inst_certificate[local]:
-  SORTED (\a b. a.cg_dst <= b.cg_dst) mz.mz_copies /\
-  EVERY P (mz.mz_flushed ++ mz.mz_copies) /\
-  (!cs c. SORTED (\a b. a.cg_dst <= b.cg_dst) cs /\
-    EVERY P cs /\ P c ==> EVERY P (add_copy cs c)) /\
-  (!dst. is_zero_store i /\ i.inst_operands = [Lit dst; Lit 0w] ==>
-    P (copy_memzero (w2n dst) 32 [i.inst_id])) /\
-  (!dst v len. is_calldatasize_copy dfg i /\
-    i.inst_operands = [Lit dst; Var v; Lit len] ==>
-    P (copy_memzero (w2n dst) (w2n len) [i.inst_id])) ==>
-  SORTED (\a b. a.cg_dst <= b.cg_dst) (scan_inst_memzero dfg mz i).mz_copies /\
-  EVERY P ((scan_inst_memzero dfg mz i).mz_flushed ++
-    (scan_inst_memzero dfg mz i).mz_copies)
-Proof
-  strip_tac >> simp[scan_inst_memzero_def] >>
-  Cases_on `is_zero_store i`
-  >- (fs[is_zero_store_def] >>
-      rpt (CASE_TAC >> gvs[operand_lit_val_def, memzero_barrier_def, EVERY_APPEND]) >>
-      gvs[oneline operand_lit_val_def, AllCaseEqs()] >>
-      metis_tac[mm_local_add_copy_order]) >>
-  Cases_on `is_calldatasize_copy dfg i`
-  >- (fs[is_calldatasize_copy_def] >>
-      rpt (CASE_TAC >> gvs[operand_lit_val_def, memzero_barrier_def, EVERY_APPEND]) >>
-      gvs[oneline operand_lit_val_def, oneline operand_var_def, AllCaseEqs()] >>
-      rename1 `i.inst_operands = [Lit dst; src; Lit len]` >>
-      Cases_on `src` >> gvs[] >> metis_tac[mm_local_add_copy_order]) >>
-  gvs[] >> IF_CASES_TAC >>
-  gvs[memzero_barrier_def, EVERY_APPEND]
-QED
-
-Theorem mm_local_zero_fold_certificate[local]:
-  !xs mz. SORTED (\a b. a.cg_dst <= b.cg_dst) mz.mz_copies /\
-  EVERY P (mz.mz_flushed ++ mz.mz_copies) /\
-  (!cs c. SORTED (\a b. a.cg_dst <= b.cg_dst) cs /\
-    EVERY P cs /\ P c ==> EVERY P (add_copy cs c)) /\
-  EVERY (\i.
-    (!dst. is_zero_store i /\ i.inst_operands = [Lit dst; Lit 0w] ==>
-      P (copy_memzero (w2n dst) 32 [i.inst_id])) /\
-    (!dst v len. is_calldatasize_copy dfg i /\
-      i.inst_operands = [Lit dst; Var v; Lit len] ==>
-      P (copy_memzero (w2n dst) (w2n len) [i.inst_id]))) xs ==>
-  SORTED (\a b. a.cg_dst <= b.cg_dst)
-    (FOLDL (scan_inst_memzero dfg) mz xs).mz_copies /\
-  EVERY P ((FOLDL (scan_inst_memzero dfg) mz xs).mz_flushed ++
-    (FOLDL (scan_inst_memzero dfg) mz xs).mz_copies)
-Proof
-  Induct_on `xs` >- simp[] >>
-  pure_rewrite_tac[FOLDL, EVERY_DEF] >> rpt gen_tac >> strip_tac >>
-  first_x_assum irule >>
-  metis_tac[mm_local_zero_inst_certificate]
-QED
-
 Theorem mm_local_zero_prefix_certificate[local]:
   ALL_DISTINCT (MAP (\i. i.inst_id) is) ==>
   SORTED (\a b. a.cg_dst <= b.cg_dst)

@@ -310,7 +310,7 @@ Proof
   simp[memzero_barrier_def, APPEND_ASSOC]
 QED
 
-Theorem mm_local_memzero_barrier_localization[local]:
+Theorem mm_local_memzero_barrier_localization:
   bb.bb_instructions = pre ++ [i] ++ post /\
   is_volatile_memory i /\ ~is_zero_store i /\
   ~is_calldatasize_copy dfg i /\
@@ -808,7 +808,7 @@ Proof
   metis_tac[mm_local_retained_store_rep_or_pin]
 QED
 
-Theorem mm_local_deleted_unpinned[local]:
+Theorem mm_local_deleted_unpinned:
   MEM id (nop_ids_of_group dfg mode insts cg) ==>
   ?rep. rep_of_group insts cg = SOME (rep,cg) /\
         rep_pin_id dfg mode rep cg <> SOME id
@@ -818,7 +818,7 @@ Proof
   simp[MEM_FILTER] >> metis_tac[]
 QED
 
-Theorem mm_local_deleted_load_users[local]:
+Theorem mm_local_deleted_load_users:
   dfg_get_inst_by_id dfg id = SOME load /\
   load.inst_opcode = mode_load_opcode mode /\
   load.inst_outputs = [v] /\
@@ -1646,4 +1646,110 @@ Proof
   PairCases_on `result` >> gvs[] >>
   drule mm_local_rep_member >> strip_tac >> gvs[] >>
   metis_tac[mm_local_prefix_load_not_rep]
+QED
+
+Theorem mm_local_insert_sorted_mem:
+  !cs c h. MEM h (insert_sorted cs c) <=> h = c \/ MEM h cs
+Proof
+  Induct >> simp[insert_sorted_def] >> rpt gen_tac >>
+  IF_CASES_TAC >> simp[] >> metis_tac[]
+QED
+
+Theorem mm_local_insert_sorted_order:
+  !cs c. SORTED (\a b. a.cg_dst <= b.cg_dst) cs ==>
+    SORTED (\a b. a.cg_dst <= b.cg_dst) (insert_sorted cs c)
+Proof
+  Induct >> simp[insert_sorted_def] >>
+  rpt gen_tac >>
+  simp[sortingTheory.SORTED_EQ, relationTheory.transitive_def] >>
+  strip_tac >> IF_CASES_TAC >>
+  simp[sortingTheory.SORTED_EQ, relationTheory.transitive_def,
+       mm_local_insert_sorted_mem] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS,
+       arithmeticTheory.LESS_IMP_LESS_OR_EQ, arithmeticTheory.NOT_LESS]
+QED
+
+Theorem mm_local_merge_adjacent_lower_bound[local]:
+  !cs. EVERY (\g. d <= g.cg_dst) cs ==>
+    EVERY (\g. d <= g.cg_dst) (merge_adjacent cs)
+Proof
+  ho_match_mp_tac mm_local_merge_every >> simp[copy_merge_def]
+QED
+
+Theorem mm_local_merge_adjacent_order[local]:
+  !cs. SORTED (\a b. a.cg_dst <= b.cg_dst) cs ==>
+    SORTED (\a b. a.cg_dst <= b.cg_dst) (merge_adjacent cs)
+Proof
+  recInduct merge_adjacent_ind >> simp[merge_adjacent_def] >>
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  Cases_on `copy_can_merge c1 c2`
+  >- (gvs[] >> first_x_assum match_mp_tac >>
+      gvs[sortingTheory.SORTED_EQ, relationTheory.transitive_def,
+          copy_merge_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+  gvs[] >>
+  simp[sortingTheory.SORTED_EQ, relationTheory.transitive_def] >>
+  mp_tac (Q.SPEC `c2::rest`
+    (Q.INST [`d` |-> `c1.cg_dst`] mm_local_merge_adjacent_lower_bound)) >>
+  simp[EVERY_MEM] >>
+  gvs[sortingTheory.SORTED_EQ, relationTheory.transitive_def] >>
+  metis_tac[arithmeticTheory.LESS_EQ_TRANS]
+QED
+
+Theorem mm_local_add_copy_order:
+  SORTED (\a b. a.cg_dst <= b.cg_dst) cs ==>
+  SORTED (\a b. a.cg_dst <= b.cg_dst) (add_copy cs c)
+Proof
+  simp[add_copy_def] >>
+  metis_tac[mm_local_insert_sorted_order, mm_local_merge_adjacent_order]
+QED
+
+Theorem mm_local_zero_inst_certificate[local]:
+  SORTED (\a b. a.cg_dst <= b.cg_dst) mz.mz_copies /\
+  EVERY P (mz.mz_flushed ++ mz.mz_copies) /\
+  (!cs c. SORTED (\a b. a.cg_dst <= b.cg_dst) cs /\
+    EVERY P cs /\ P c ==> EVERY P (add_copy cs c)) /\
+  (!dst. is_zero_store i /\ i.inst_operands = [Lit dst; Lit 0w] ==>
+    P (copy_memzero (w2n dst) 32 [i.inst_id])) /\
+  (!dst v len. is_calldatasize_copy dfg i /\
+    i.inst_operands = [Lit dst; Var v; Lit len] ==>
+    P (copy_memzero (w2n dst) (w2n len) [i.inst_id])) ==>
+  SORTED (\a b. a.cg_dst <= b.cg_dst) (scan_inst_memzero dfg mz i).mz_copies /\
+  EVERY P ((scan_inst_memzero dfg mz i).mz_flushed ++
+    (scan_inst_memzero dfg mz i).mz_copies)
+Proof
+  strip_tac >> simp[scan_inst_memzero_def] >>
+  Cases_on `is_zero_store i`
+  >- (fs[is_zero_store_def] >>
+      rpt (CASE_TAC >> gvs[operand_lit_val_def, memzero_barrier_def, EVERY_APPEND]) >>
+      gvs[oneline operand_lit_val_def, AllCaseEqs()] >>
+      metis_tac[mm_local_add_copy_order]) >>
+  Cases_on `is_calldatasize_copy dfg i`
+  >- (fs[is_calldatasize_copy_def] >>
+      rpt (CASE_TAC >> gvs[operand_lit_val_def, memzero_barrier_def, EVERY_APPEND]) >>
+      gvs[oneline operand_lit_val_def, oneline operand_var_def, AllCaseEqs()] >>
+      rename1 `i.inst_operands = [Lit dst; src; Lit len]` >>
+      Cases_on `src` >> gvs[] >> metis_tac[mm_local_add_copy_order]) >>
+  gvs[] >> IF_CASES_TAC >>
+  gvs[memzero_barrier_def, EVERY_APPEND]
+QED
+
+Theorem mm_local_zero_fold_certificate:
+  !xs mz. SORTED (\a b. a.cg_dst <= b.cg_dst) mz.mz_copies /\
+  EVERY P (mz.mz_flushed ++ mz.mz_copies) /\
+  (!cs c. SORTED (\a b. a.cg_dst <= b.cg_dst) cs /\
+    EVERY P cs /\ P c ==> EVERY P (add_copy cs c)) /\
+  EVERY (\i.
+    (!dst. is_zero_store i /\ i.inst_operands = [Lit dst; Lit 0w] ==>
+      P (copy_memzero (w2n dst) 32 [i.inst_id])) /\
+    (!dst v len. is_calldatasize_copy dfg i /\
+      i.inst_operands = [Lit dst; Var v; Lit len] ==>
+      P (copy_memzero (w2n dst) (w2n len) [i.inst_id]))) xs ==>
+  SORTED (\a b. a.cg_dst <= b.cg_dst)
+    (FOLDL (scan_inst_memzero dfg) mz xs).mz_copies /\
+  EVERY P ((FOLDL (scan_inst_memzero dfg) mz xs).mz_flushed ++
+    (FOLDL (scan_inst_memzero dfg) mz xs).mz_copies)
+Proof
+  Induct_on `xs` >- simp[] >>
+  pure_rewrite_tac[FOLDL, EVERY_DEF] >> rpt gen_tac >> strip_tac >>
+  first_x_assum irule >>
+  metis_tac[mm_local_zero_inst_certificate]
 QED

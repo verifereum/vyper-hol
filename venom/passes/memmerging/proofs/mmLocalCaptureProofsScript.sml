@@ -45,52 +45,6 @@ Proof
   simp[arithmeticTheory.MAX_DEF] >> decide_tac
 QED
 
-Theorem mm_local_insert_sorted_mem:
-  !cs c h. MEM h (insert_sorted cs c) <=> h = c \/ MEM h cs
-Proof
-  Induct >> simp[insert_sorted_def] >> rpt gen_tac >>
-  IF_CASES_TAC >> simp[] >> metis_tac[]
-QED
-
-Theorem mm_local_insert_sorted_order:
-  !cs c. SORTED (\a b. a.cg_dst <= b.cg_dst) cs ==>
-    SORTED (\a b. a.cg_dst <= b.cg_dst) (insert_sorted cs c)
-Proof
-  Induct >> simp[insert_sorted_def] >>
-  rpt gen_tac >>
-  simp[sortingTheory.SORTED_EQ, relationTheory.transitive_def] >>
-  strip_tac >> IF_CASES_TAC >>
-  simp[sortingTheory.SORTED_EQ, relationTheory.transitive_def,
-       mm_local_insert_sorted_mem] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS,
-       arithmeticTheory.LESS_IMP_LESS_OR_EQ, arithmeticTheory.NOT_LESS]
-QED
-
-Theorem mm_local_merge_adjacent_lower_bound[local]:
-  !cs. EVERY (\g. d <= g.cg_dst) cs ==>
-    EVERY (\g. d <= g.cg_dst) (merge_adjacent cs)
-Proof
-  ho_match_mp_tac mm_local_merge_every >> simp[copy_merge_def]
-QED
-
-Theorem mm_local_merge_adjacent_order[local]:
-  !cs. SORTED (\a b. a.cg_dst <= b.cg_dst) cs ==>
-    SORTED (\a b. a.cg_dst <= b.cg_dst) (merge_adjacent cs)
-Proof
-  recInduct merge_adjacent_ind >> simp[merge_adjacent_def] >>
-  rpt gen_tac >> strip_tac >> strip_tac >>
-  Cases_on `copy_can_merge c1 c2`
-  >- (gvs[] >> first_x_assum match_mp_tac >>
-      gvs[sortingTheory.SORTED_EQ, relationTheory.transitive_def,
-          copy_merge_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
-  gvs[] >>
-  simp[sortingTheory.SORTED_EQ, relationTheory.transitive_def] >>
-  mp_tac (Q.SPEC `c2::rest`
-    (Q.INST [`d` |-> `c1.cg_dst`] mm_local_merge_adjacent_lower_bound)) >>
-  simp[EVERY_MEM] >>
-  gvs[sortingTheory.SORTED_EQ, relationTheory.transitive_def] >>
-  metis_tac[arithmeticTheory.LESS_EQ_TRANS]
-QED
-
 Theorem mm_local_merge_adjacent_ancestry[local]:
   !cs. SORTED (\a b. a.cg_dst <= b.cg_dst) cs ==>
     !h. MEM h cs ==> ?g. MEM g (merge_adjacent cs) /\
@@ -109,14 +63,6 @@ Proof
       drule_all mm_local_copy_merge_ancestors >> strip_tac >>
       metis_tac[mm_local_copy_ancestor_trans]) >>
   gvs[] >> metis_tac[mm_local_copy_ancestor_refl]
-QED
-
-Theorem mm_local_add_copy_order:
-  SORTED (\a b. a.cg_dst <= b.cg_dst) cs ==>
-  SORTED (\a b. a.cg_dst <= b.cg_dst) (add_copy cs c)
-Proof
-  simp[add_copy_def] >>
-  metis_tac[mm_local_insert_sorted_order, mm_local_merge_adjacent_order]
 QED
 
 Theorem mm_local_add_copy_ancestry[local]:
