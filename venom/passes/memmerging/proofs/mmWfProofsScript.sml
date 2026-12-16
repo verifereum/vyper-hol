@@ -922,11 +922,12 @@ QED
 
 (* PHI ID not in dload_nops: PHI opcode ≠ DLOAD *)
 Theorem phi_id_not_in_dload_nops:
-  !dfg fn bb inst.
+  !dfg fn bb insts inst.
     fn_inst_ids_distinct fn /\ MEM bb fn.fn_blocks /\
+    (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
     MEM inst bb.bb_instructions /\ inst.inst_opcode = PHI ==>
     ~MEM inst.inst_id
-      (MAP (\dp. dp.dp_dload_id) (find_dload_pairs dfg bb.bb_instructions))
+      (MAP (\dp. dp.dp_dload_id) (find_dload_pairs dfg insts))
 Proof
   rpt strip_tac >> gvs[MEM_MAP] >>
   imp_res_tac find_dload_pairs_mem >>
@@ -937,11 +938,12 @@ QED
 
 (* PHI ID not in mstore_map: PHI opcode ≠ MSTORE *)
 Theorem phi_id_not_in_mstore_map:
-  !fn bb phi_inst.
+  !fn bb insts phi_inst.
     fn_inst_ids_distinct fn /\ MEM bb fn.fn_blocks /\
+    (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
     MEM phi_inst bb.bb_instructions /\ phi_inst.inst_opcode = PHI ==>
     ALOOKUP (MAP (\dp. (dp.dp_mstore_id, dp))
-      (find_dload_pairs (dfg_build_function fn) bb.bb_instructions))
+      (find_dload_pairs (dfg_build_function fn) insts))
       phi_inst.inst_id = NONE
 Proof
   rpt strip_tac >> SPOSE_NOT_THEN strip_assume_tac >>
@@ -1157,12 +1159,13 @@ Proof
 QED
 
 Theorem selected_dload_inst_unchanged:
-  !fn src inst.
+  !fn src insts inst.
     fn_inst_ids_distinct fn /\ MEM src fn.fn_blocks /\
+    (!i. MEM i insts ==> MEM i src.bb_instructions) /\
     MEM inst (fn_insts fn) /\ inst.inst_opcode <> DLOAD /\
     inst.inst_opcode <> MSTORE ==>
     transform_dload_inst
-      (find_dload_pairs (dfg_build_function fn) src.bb_instructions) inst = inst
+      (find_dload_pairs (dfg_build_function fn) insts) inst = inst
 Proof
   rpt strip_tac >> irule transform_dload_inst_unchanged >>
   gen_tac >> disch_tac >> conj_tac
@@ -1178,11 +1181,12 @@ Proof
 QED
 
 Theorem transform_block_dload_last:
-  !fn src bb.
+  !fn src insts bb.
     fn_inst_ids_distinct fn /\ MEM src fn.fn_blocks /\
+    (!i. MEM i insts ==> MEM i src.bb_instructions) /\
     MEM bb fn.fn_blocks /\ bb_well_formed bb ==>
     LAST (transform_block_dload
-      (find_dload_pairs (dfg_build_function fn) src.bb_instructions) bb).bb_instructions =
+      (find_dload_pairs (dfg_build_function fn) insts) bb).bb_instructions =
     LAST bb.bb_instructions
 Proof
   rpt strip_tac >>
@@ -1291,11 +1295,12 @@ Proof
 QED
 
 Theorem transform_block_dload_wf:
-  !fn src bb.
+  !fn src insts bb.
     fn_inst_ids_distinct fn /\ MEM src fn.fn_blocks /\
+    (!i. MEM i insts ==> MEM i src.bb_instructions) /\
     MEM bb fn.fn_blocks /\ bb_well_formed bb ==>
     bb_well_formed (transform_block_dload
-      (find_dload_pairs (dfg_build_function fn) src.bb_instructions) bb)
+      (find_dload_pairs (dfg_build_function fn) insts) bb)
 Proof
   rpt strip_tac >> simp[transform_block_dload_def] >>
   irule map_bb_well_formed >> simp[] >> rpt conj_tac
@@ -1368,11 +1373,12 @@ Proof
 QED
 
 Theorem selected_dload_succs:
-  !fn src bb.
+  !fn src insts bb.
     fn_inst_ids_distinct fn /\ MEM src fn.fn_blocks /\
+    (!i. MEM i insts ==> MEM i src.bb_instructions) /\
     MEM bb fn.fn_blocks /\ bb_well_formed bb ==>
     bb_succs (transform_block_dload
-      (find_dload_pairs (dfg_build_function fn) src.bb_instructions) bb) = bb_succs bb
+      (find_dload_pairs (dfg_build_function fn) insts) bb) = bb_succs bb
 Proof
   rpt strip_tac >> irule bb_succs_same_last_general >>
   `LAST (transform_block_dload
@@ -1382,10 +1388,11 @@ Proof
 QED
 
 Theorem selected_dload_all_reachable:
-  wf_function fn /\ all_reachable fn /\ MEM src fn.fn_blocks ==>
+  wf_function fn /\ all_reachable fn /\ MEM src fn.fn_blocks /\
+  (!i. MEM i insts ==> MEM i src.bb_instructions) ==>
   all_reachable (fn with fn_blocks := MAP
     (transform_block_dload
-      (find_dload_pairs (dfg_build_function fn) src.bb_instructions)) fn.fn_blocks)
+      (find_dload_pairs (dfg_build_function fn) insts)) fn.fn_blocks)
 Proof
   strip_tac >>
   qabbrev_tac `bt = transform_block_dload
@@ -1404,11 +1411,12 @@ Proof
 QED
 
 Theorem selected_dload_function_wf:
-  !fn src.
-    wf_function fn /\ MEM src fn.fn_blocks ==>
+  !fn src insts.
+    wf_function fn /\ MEM src fn.fn_blocks /\
+    (!i. MEM i insts ==> MEM i src.bb_instructions) ==>
     wf_function (fn with fn_blocks := MAP
       (transform_block_dload
-        (find_dload_pairs (dfg_build_function fn) src.bb_instructions)) fn.fn_blocks)
+        (find_dload_pairs (dfg_build_function fn) insts)) fn.fn_blocks)
 Proof
   rpt strip_tac >>
   fs[wf_function_def] >>
@@ -1954,10 +1962,10 @@ QED
 
 (* PHI in dload output came from input — dload is MAP, identity on PHI *)
 Theorem dload_phi_from:
-  !fn src bb inst.
+  !fn bb insts inst.
     fn_inst_ids_distinct fn /\ MEM bb fn.fn_blocks /\
     MEM inst (transform_block_dload
-      (find_dload_pairs (dfg_build_function fn) src.bb_instructions) bb).bb_instructions /\
+      (find_dload_pairs (dfg_build_function fn) insts) bb).bb_instructions /\
     inst.inst_opcode = PHI ==>
     MEM inst bb.bb_instructions
 Proof
@@ -2090,10 +2098,10 @@ QED
 
 (* Dload doesn't create mode_load opcodes with non-empty outputs *)
 Theorem dload_mode_load_passthrough:
-  !fn src bb inst m.
+  !fn bb insts inst m.
     fn_inst_ids_distinct fn /\ MEM bb fn.fn_blocks /\
     MEM inst (transform_block_dload
-      (find_dload_pairs (dfg_build_function fn) src.bb_instructions) bb).bb_instructions /\
+      (find_dload_pairs (dfg_build_function fn) insts) bb).bb_instructions /\
     inst.inst_opcode = mode_load_opcode m /\ inst.inst_outputs <> [] ==>
     MEM inst bb.bb_instructions
 Proof
@@ -2472,54 +2480,51 @@ Proof
 QED
 
 Definition plain_step_def:
-  plain_step fn n =
+  plain_step (fn,id) n =
     if n < LENGTH fn.fn_blocks then
       let bb = EL n fn.fn_blocks in
-      let pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions in
-      let updated = fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks in
-      updated with fn_blocks := LUPDATE
-        (transform_block (dfg_build_function updated) (transform_block_dload pairs bb))
-        n updated.fn_blocks
-    else fn
+      let ids = MAP (\i. i.inst_id)
+                  (FILTER (\i. i.inst_opcode = DLOAD) bb.bb_instructions) in
+      let (updated,id1) =
+        FOLDL (mm_merge_dload
+                 (\_ id. (id, STRCAT "__mm_dload_" (num_to_dec_string id), SUC id))
+                 n) (fn,id) ids in
+      (updated with fn_blocks := LUPDATE
+         (transform_block (dfg_build_function updated) (EL n updated.fn_blocks))
+         n updated.fn_blocks, id1)
+    else (fn,id)
 End
 
 Theorem plain_fold_projection[local]:
-  !ns fn.
-    FST (FOLDL (\(current, st:unit) n.
+  !ns fn id.
+    FST (FOLDL (\(current, id) n.
       if n < LENGTH current.fn_blocks then
-        ((current with fn_blocks :=
-            MAP (transform_block_dload
-              (find_dload_pairs (dfg_build_function current)
-                (EL n current.fn_blocks).bb_instructions)) current.fn_blocks)
-          with fn_blocks := LUPDATE
-            (transform_block
-              (dfg_build_function (current with fn_blocks :=
-                MAP (transform_block_dload
-                  (find_dload_pairs (dfg_build_function current)
-                    (EL n current.fn_blocks).bb_instructions)) current.fn_blocks))
-              (transform_block_dload
-                (find_dload_pairs (dfg_build_function current)
-                  (EL n current.fn_blocks).bb_instructions)
-                (EL n current.fn_blocks)))
-            n (current with fn_blocks :=
-              MAP (transform_block_dload
-                (find_dload_pairs (dfg_build_function current)
-                  (EL n current.fn_blocks).bb_instructions)) current.fn_blocks).fn_blocks, ())
-      else (current, ())) (fn, ()) ns) = FOLDL plain_step fn ns
+        (\(updated,id1). (updated with fn_blocks := LUPDATE
+          (transform_block (dfg_build_function updated) (EL n updated.fn_blocks))
+          n updated.fn_blocks, id1))
+          (FOLDL
+            (mm_merge_dload
+              (\_ id. (id, STRCAT "__mm_dload_" (num_to_dec_string id), SUC id)) n)
+            (current,id) (MAP (\i. i.inst_id)
+              (FILTER (\i. i.inst_opcode = DLOAD) (EL n current.fn_blocks).bb_instructions)))
+      else (current,id)) (fn,id) ns) = FST (FOLDL plain_step (fn,id) ns)
 Proof
   Induct >> simp[] >> rpt gen_tac >>
   simp[plain_step_def, LET_THM] >> IF_CASES_TAC >> gvs[]
 QED
 
 Theorem transform_function_fold:
-  !fn. transform_function fn = FOLDL plain_step fn (COUNT_LIST (LENGTH fn.fn_blocks))
+  !fn. transform_function fn =
+    FST (FOLDL plain_step
+      (fn, SUC (FOLDL (\highest inst. MAX highest inst.inst_id) 0 (fn_insts fn)))
+      (COUNT_LIST (LENGTH fn.fn_blocks)))
 Proof
   simp[transform_function_def, transform_function_with_def, LET_THM,
        SRULE [LET_THM] plain_fold_projection]
 QED
 
 Theorem plain_step_ids_persist:
-  !fn n. rich_list$sublist (fn_ir_inst_ids fn) (fn_ir_inst_ids (plain_step fn n))
+  !fn id n. rich_list$sublist (fn_ir_inst_ids fn) (fn_ir_inst_ids (FST (plain_step (fn,id) n)))
 Proof
   rpt gen_tac >> simp[plain_step_def] >>
   IF_CASES_TAC >- (
@@ -2538,14 +2543,14 @@ Proof
 QED
 
 Theorem plain_fold_ids_persist:
-  !ns fn. rich_list$sublist (fn_ir_inst_ids fn) (fn_ir_inst_ids (FOLDL plain_step fn ns))
+  !ns fn id. rich_list$sublist (fn_ir_inst_ids fn) (fn_ir_inst_ids (FST (FOLDL plain_step (fn,id) ns)))
 Proof
   Induct >> simp[rich_listTheory.sublist_refl] >>
   metis_tac[plain_step_ids_persist, rich_listTheory.sublist_trans]
 QED
 
 Theorem plain_fold_ids_backward:
-  !ns fn. fn_inst_ids_distinct (FOLDL plain_step fn ns) ==> fn_inst_ids_distinct fn
+  !ns fn id. fn_inst_ids_distinct (FST (FOLDL plain_step (fn,id) ns)) ==> fn_inst_ids_distinct fn
 Proof
   simp[fn_inst_ids_distinct_def, GSYM (SIMP_RULE std_ss [lambdify block_ir_inst_ids_def] fn_ir_inst_ids_def)] >>
   metis_tac[plain_fold_ids_persist, rich_listTheory.sublist_ALL_DISTINCT]
@@ -2648,8 +2653,8 @@ Proof
 QED
 
 Theorem plain_step_ssa:
-  !fn n. ssa_form fn /\ fn_inst_ids_distinct (plain_step fn n) ==>
-    ssa_form (plain_step fn n)
+  !fn id n. ssa_form fn /\ fn_inst_ids_distinct (FST (plain_step (fn,id) n)) ==>
+    ssa_form (FST (plain_step (fn,id) n))
 Proof
   rpt gen_tac >> Cases_on `n < LENGTH fn.fn_blocks` >>
   simp[plain_step_def, LET_THM] >> strip_tac >>
@@ -2699,7 +2704,7 @@ Proof
 QED
 
 Theorem plain_step_inst_wf:
-  !fn n. fn_inst_wf fn ==> fn_inst_wf (plain_step fn n)
+  !fn id n. fn_inst_wf fn ==> fn_inst_wf (FST (plain_step (fn,id) n))
 Proof
   rpt gen_tac >> Cases_on `n < LENGTH fn.fn_blocks` >>
   simp[plain_step_def, LET_THM] >> strip_tac >>
@@ -2716,8 +2721,8 @@ Proof
 QED
 
 Theorem plain_step_wf:
-  !fn n. fn_inst_wf fn /\ wf_function fn /\ ssa_form fn /\
-    fn_inst_ids_distinct (plain_step fn n) ==> wf_function (plain_step fn n)
+  !fn id n. fn_inst_wf fn /\ wf_function fn /\ ssa_form fn /\
+    fn_inst_ids_distinct (FST (plain_step (fn,id) n)) ==> wf_function (FST (plain_step (fn,id) n))
 Proof
   rpt gen_tac >> Cases_on `n < LENGTH fn.fn_blocks` >>
   simp[plain_step_def, LET_THM] >> strip_tac >>
@@ -2745,9 +2750,9 @@ Proof
 QED
 
 Theorem plain_fold_wf:
-  !ns fn. fn_inst_wf fn /\ wf_function fn /\ ssa_form fn /\
-    fn_inst_ids_distinct (FOLDL plain_step fn ns) ==>
-    wf_function (FOLDL plain_step fn ns)
+  !ns fn id. fn_inst_wf fn /\ wf_function fn /\ ssa_form fn /\
+    fn_inst_ids_distinct (FST (FOLDL plain_step (fn,id) ns)) ==>
+    wf_function (FST (FOLDL plain_step (fn,id) ns))
 Proof
   Induct >> simp[] >> rpt strip_tac >>
   `fn_inst_ids_distinct (plain_step fn h)` by
