@@ -580,13 +580,15 @@ fun range_init_outcome_tac initializer states select_code =
 
 fun range_computed_pre_init_tac computed_bound =
   `local_ptrs_reserved cenv st` by
-    (irule local_ptrs_reserved_next_var >> qexists_tac `sa` >> simp[]) >>
+    (irule local_ptrs_reserved_next_var >> qexists_tac `sa` >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   `ret_pc_ok cenv sa t2` by
     (irule ret_pc_ok_frame >>
      qpat_assum `ret_pc_ok cenv sa s0` (irule_at Any) >>
      asm_rewrite_tac [arithmeticTheory.LESS_EQ_REFL]) >>
   `sa.cs_next_var <= spre.cs_next_var` by
-    (irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `s1.cs_next_var` >> simp[]) >>
+    (irule arithmeticTheory.LESS_EQ_TRANS >> qexists_tac `s1.cs_next_var` >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
   `return_buf_frame d cenv spre t2` by
     (irule return_buf_frame_frame >>
      qpat_assum `return_buf_frame d cenv sa s0` (irule_at Any) >>
@@ -601,8 +603,13 @@ fun range_computed_pre_init_tac computed_bound =
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `n < dimword (:256)` by
     (qpat_assum `type_stmt env ret_ty (For id typ (Range e1 e2) n body) = SOME env'`
-       (mp_then Any mp_tac computed_bound) >> asm_rewrite_tac []) >>
-  range_init_size_tac;
+       (mp_then Any mp_tac computed_bound) >>
+     impl_tac >- first_assum ACCEPT_TAC >> disch_then ACCEPT_TAC) >>
+  `type_memory_bytes cenv typ < dimword (:256)` by
+    (irule arithmeticTheory.LESS_TRANS >> qexists_tac `2 ** 64` >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     simp[NoAsms, wordsTheory.dimword_def, venomMemPropsTheory.dimindex_256,
+          bitTheory.TWOEXP_MONO]);
 
 val range_computed_sub_reservations_tac =
   `local_ptrs_reserved cenv spre` by
