@@ -203,7 +203,14 @@ Resume stopped_block_body_from_lower_fuel_mode[protected]:
   qpat_x_assum `~(_ \/ _ \/ _)`
     (strip_assume_tac o REWRITE_RULE[DE_MORGAN_THM, NOT_EXISTS_THM]) >>
   `vs.vs_inst_idx = k` by
-    (Cases_on `allow_own` >> fs[body_inv_abort_def, body_inv_abort_reloc_def]) >>
+    (qpat_assum `(if allow_own then body_inv_abort_reloc else body_inv_abort)
+       rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch growth
+       spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
+       ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs ast Inv
+       ra pc_ret rest mem0` mp_tac >>
+     Cases_on `allow_own` >>
+     pure_rewrite_tac[COND_CLAUSES, body_inv_abort_def, body_inv_abort_reloc_def] >>
+     disch_then (FIRST o map ACCEPT_TAC o CONJUNCTS)) >>
   Cases_on `k < LENGTH bb.bb_instructions`
   >- (Cases_on `(EL k bb.bb_instructions).inst_opcode = INVOKE`
       >- suspend "invoke"
