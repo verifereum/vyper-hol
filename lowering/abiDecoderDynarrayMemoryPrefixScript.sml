@@ -6,7 +6,7 @@ Ancestors
   abiEncoder compileEnv emitHelper emitHelperProps exprLoweringProps
   venomInst venomState words arithmetic
 
-Theorem abi_decode_dynarray_memory_end_guard_eq[local]:
+Theorem abi_decode_dynarray_memory_end_guard_eq:
   abi_decode_dynarray_memory_end_guard src cnt abi_sz hi =
   abi_decode_dynarray_end_guard src cnt abi_sz hi
 Proof
@@ -32,7 +32,7 @@ Proof
       rich_listTheory.DROP_LENGTH_APPEND, mk_inst_def, is_terminator_def]
 QED
 
-Theorem abi_decode_dynarray_memory_prefix_trace[local]:
+Theorem abi_decode_dynarray_memory_prefix_trace:
   abi_decode_dynarray_memory_prefix src base_op hi maxn abi_sz st = (addr,st') <=>
   ?cnt addr_st count_st.
     compile_abi_dec_addr base_op src st = (addr,addr_st) /\
@@ -91,7 +91,7 @@ Proof
   qexists_tac `t` >> simp[] >> metis_tac[]
 QED
 
-Theorem abi_decode_dynarray_memory_end_guard_fragment_shape[local]:
+Theorem abi_decode_dynarray_memory_end_guard_fragment_shape:
   abi_decode_dynarray_memory_end_guard src cnt abi_sz hi st = ((),st') ==>
   st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)

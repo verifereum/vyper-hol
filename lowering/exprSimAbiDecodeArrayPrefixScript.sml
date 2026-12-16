@@ -5,6 +5,7 @@ Ancestors
   abiDecoderArrayInitExec abiDecoderArrayHeader abiDecoderArrayLoopInit abiDecoderFrame valueEncoding
   exprSimAbiDecodeArraySource abiEncoder abiDecoderDynarrayPrefix abiDecoderBytestringOutcome abiDecoderDynarrayBound
   abiDecoderBytesBound abiDecoderGuards abiDecoderRange abiDecoderGuard abiDecoderContract
+  abiDecoderDynarrayMemoryPrefix
   compileEnv emitHelper emitHelperProps exprLoweringProps venomExecSemantics venomState words list
 
 Theorem abi_decode_dynarray_payload_guard_revert:
@@ -254,16 +255,76 @@ Proof
   metis_tac[run_inst_seq_abort_extends]
 QED
 
+Theorem abi_decode_dynarray_memory_prefix_revert[local]:
+  abi_decode_dynarray_memory_prefix src base_op hi maxn abi_sz st = (addr,st') /\
+  hi <> Lit 0w /\ eval_operand src s = SOME(n2w p) /\
+  eval_operand base_op s = SOME(n2w b) /\ eval_operand hi s = SOME(n2w h) /\
+  abi_decode_load MLOAD (n2w(b+p):bytes32) s = n2w n /\
+  n < dimword(:256) /\ h < dimword(:256) /\ maxn < dimword(:256) /\
+  (maxn < n \/ h < w2n(n2w(p + 32 + n*abi_sz):bytes32)) /\
+  fresh_vars_wrt st s ==>
+  ?t. run_inst_seq (emitted_insts st st') s = Abort Revert_abort t
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `abi_decode_dynarray_memory_prefix _ _ _ _ _ _ = _`
+    (strip_assume_tac o PURE_REWRITE_RULE [abi_decode_dynarray_memory_prefix_trace]) >>
+  rename1 `compile_abi_dec_addr base_op src st = (addr,addr_st)` >>
+  rename1 `abi_decode_count_guard MLOAD addr maxn addr_st = (cnt,count_st)` >>
+  `inst_extends st addr_st` by
+    (Cases_on `base_op = Lit 0w` >>
+     fs[compile_abi_dec_addr_def, comp_return_def, inst_extends_refl] >>
+     metis_tac[inst_extends_emit_op]) >>
+  drule_all compile_abi_dec_addr_sequence >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts st addr_st) s = OK s1` >>
+  `abi_decode_load MLOAD (n2w(b+p):bytes32) s1 = n2w n` by fs[abi_decode_load_def, mload_def] >>
+  `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
+  drule abi_decode_dynarray_memory_end_guard_fragment_shape >> strip_tac >>
+  RULE_ASSUM_TAC (REWRITE_RULE [abi_decode_dynarray_memory_end_guard_eq]) >>
+  Cases_on `maxn < n`
+  >- (drule_all abi_decode_count_guard_revert >> strip_tac >>
+      drule abi_decode_count_guard_shape >> strip_tac >>
+      `inst_extends addr_st st'` by metis_tac[inst_extends_trans] >>
+      `run_inst_seq (emitted_insts st st') s = run_inst_seq (emitted_insts addr_st st') s1` by
+        (irule run_inst_seq_emit_extend >> simp[]) >>
+      metis_tac[run_inst_seq_abort_extends]) >>
+  `n <= maxn` by decide_tac >>
+  drule_all abi_decode_count_guard_sequence >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts addr_st count_st) s1 = OK s2` >>
+  `eval_operand src s2 = SOME(n2w p) /\ eval_operand hi s2 = SOME(n2w h)` by metis_tac[] >>
+  qpat_x_assum `abi_decode_dynarray_end_guard _ _ _ _ _ = _` mp_tac >>
+  asm_simp_tac bool_ss [abi_decode_dynarray_end_guard_def, comp_bind_def, LET_THM] >>
+  pairarg_tac >> strip_tac >> gvs[] >>
+  rename1 `abi_decode_dynarray_end src cnt abi_sz count_st = (end_op,end_st)` >>
+  `eval_operand src s2 = SOME(n2w p) /\ eval_operand hi s2 = SOME(n2w h)` by metis_tac[] >>
+  drule_all abi_decode_dynarray_end_sequence >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts count_st end_st) s2 = OK s3` >>
+  `eval_operand hi s3 = SOME(n2w h)` by metis_tac[] >>
+  `w2n(n2w h:bytes32) < w2n(n2w(p+32+n*abi_sz):bytes32)` by
+    fs[wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD] >>
+  drule_all abi_decode_le_guard_revert >> strip_tac >>
+  drule abi_decode_le_guard_shape >> strip_tac >>
+  drule abi_decode_count_guard_shape >> strip_tac >>
+  `inst_extends addr_st st'` by
+    (irule inst_extends_trans >> qexists_tac `count_st` >> asm_simp_tac bool_ss []) >>
+  `run_inst_seq (emitted_insts st st') s = run_inst_seq (emitted_insts addr_st st') s1` by
+    (irule run_inst_seq_emit_extend >> simp[]) >>
+  `run_inst_seq (emitted_insts addr_st st') s1 = run_inst_seq (emitted_insts count_st st') s2` by
+    (irule run_inst_seq_emit_extend >> simp[]) >>
+  `run_inst_seq (emitted_insts count_st st') s2 = run_inst_seq (emitted_insts end_st st') s3` by
+    (irule run_inst_seq_emit_extend >> simp[]) >>
+  metis_tac[]
+QED
+
 Theorem abi_decode_dynarray_memory_prefix_source_outcome:
-  abi_decode_dynarray_position_prefix src MLOAD base_op hi maxn
+  abi_decode_dynarray_memory_prefix src base_op hi maxn
     (abi_member_head_size at) st = (addr,st') /\ hi <> Lit 0w /\
   eval_operand src s = SOME(n2w p) /\
   eval_operand base_op s = SOME(n2w b) /\ eval_operand hi s = SOME(n2w h) /\
   n = w2n (mem_word_at (b+p) s.vs_memory) /\
   bs = mem_bytes_at (b+p) (h-p) s.vs_memory /\
-  p < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
+  p <= h /\ p < dimword(:256) /\ h < dimword(:256) /\ b+h < dimword(:256) /\
   maxn < dimword(:256) /\
-  (n <= maxn ==> n*abi_member_head_size at < dimword(:256)) /\
+  (n <= maxn ==> p+32+n*abi_member_head_size at < dimword(:256)) /\
   fresh_vars_wrt st s ==>
   (n <= maxn /\ p+32+n*abi_member_head_size at <= h /\
    ?t. run_inst_seq (emitted_insts st st') s = OK t /\
@@ -276,17 +337,35 @@ Theorem abi_decode_dynarray_memory_prefix_source_outcome:
          ?v. abi_to_vyper env (ArrayT ty (Dynamic maxn))
                (dec (Array NONE at) bs) = SOME v))
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  Cases_on `h < p+32`
-  >- (disj2_tac >> drule_all abi_decode_dynarray_position_prefix_head_revert >>
-      strip_tac >> goal_assum (drule_at Any) >>
-      irule abi_decode_dynarray_suffix_guard_reject >>
-      goal_assum (drule_at Any) >> qexists `n` >> asm_rewrite_tac[]) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `b+p < dimword(:256)` by decide_tac >>
+  `n < dimword(:256)` by simp[wordsTheory.w2n_lt] >>
   `abi_decode_load MLOAD (n2w (b+p):bytes32) s = n2w n` by
     simp[abi_decode_load_def, abi_decode_source_def, mload_def,
          mem_word_at_def, mem_bytes_at_def] >>
-  drule_all abi_decode_dynarray_position_prefix_source_outcome >>
-  disch_then (qspecl_then [`ty`, `env`] mp_tac) >> simp[]
+  Cases_on `n <= maxn /\ p+32+n*abi_member_head_size at <= h`
+  >- (disj1_tac >> asm_simp_tac bool_ss [] >>
+      irule abi_decode_dynarray_memory_prefix_sequence >> asm_simp_tac bool_ss [] >>
+      qexistsl_tac [`abi_member_head_size at`,`base_op`,`hi`,`maxn`,`n`,`src`] >>
+      asm_simp_tac bool_ss [] >>
+      qexists `h` >>
+      qpat_x_assum `n = _` (rewrite_tac o single o SYM) >>
+      qpat_assum `n <= maxn /\ _` (MAP_EVERY assume_tac o CONJUNCTS) >>
+      asm_simp_tac bool_ss []) >>
+  `?t. run_inst_seq (emitted_insts st st') s = Abort Revert_abort t` by
+    (irule abi_decode_dynarray_memory_prefix_revert >> asm_simp_tac bool_ss [] >>
+     qexistsl_tac [`abi_member_head_size at`, `addr`, `b`, `base_op`, `h`,
+                   `hi`, `maxn`, `n`, `p`, `src`] >>
+     qpat_x_assum `n = _` (K ALL_TAC) >>
+     asm_simp_tac bool_ss [] >>
+     Cases_on `maxn < n` >> asm_simp_tac bool_ss [] >>
+     `p+32+n*abi_member_head_size at < dimword(:256)` by decide_tac >>
+     asm_simp_tac bool_ss [wordsTheory.w2n_n2w, arithmeticTheory.LESS_MOD] >>
+     decide_tac) >>
+  disj2_tac >> qexists `t` >> conj_tac >- first_assum ACCEPT_TAC >>
+  mp_tac (Q.INST [`mem` |-> `s.vs_memory`] abi_decode_dynarray_suffix_guard_reject) >>
+  impl_tac >-
+    (conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >> decide_tac) >>
+  disch_then ACCEPT_TAC
 QED
