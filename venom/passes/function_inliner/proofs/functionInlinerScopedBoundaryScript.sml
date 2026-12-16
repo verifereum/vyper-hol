@@ -1732,7 +1732,7 @@ Resume inl_first_cut_cloned_param_effect[return_pc]:
   irule inl_fit_cloned_param_write >> simp[inl_R_var_taint, eval_operand_def]
 QED
 
-Finalise inl_first_cut_cloned_param_effect
+Finalise inl_first_cut_cloned_param_effect[local]
 
 Triviality inl_first_cut_replay_param:
   inl_site_boundary_projected discarded vs C C' lo D site
@@ -2321,7 +2321,7 @@ Resume inl_first_cut_replay_branch[entry]:
     simp[]) >> simp[]
 QED
 
-Finalise inl_first_cut_replay_branch
+Finalise inl_first_cut_replay_branch[local]
 
 Triviality inl_first_cut_record_projected_block:
   inl_site_boundary_projected discarded vs C C' lo D site
@@ -2593,7 +2593,7 @@ Resume inl_first_cut_replay_call[retain]:
     (qpat_x_assum `~(fs = [] /\ _)` mp_tac >> simp_tac (srw_ss()) []))
 QED
 
-Finalise inl_first_cut_replay_call
+Finalise inl_first_cut_replay_call[local]
 
 Triviality inl_first_cut_recorded_position:
   inl_site_boundary_projected discarded vs C C' lo D site q
@@ -2738,7 +2738,7 @@ Resume inl_first_cut_record_projected_call[retain]:
   (first_assum ACCEPT_TAC ORELSE (disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC))
 QED
 
-Finalise inl_first_cut_record_projected_call
+Finalise inl_first_cut_record_projected_call[local]
 
 Triviality inl_first_cut_return_projection:
   inl_frame_projection discarded f s G H tv /\
@@ -3099,7 +3099,7 @@ Resume inl_first_cut_replay_retained_return[resume]:
   simp[]
 QED
 
-Finalise inl_first_cut_replay_retained_return
+Finalise inl_first_cut_replay_retained_return[local]
 
 Triviality inl_first_cut_replay_flat_return:
   inl_site_boundary_projected discarded vs C C' lo D site
@@ -3277,7 +3277,7 @@ Resume inl_first_cut_replay_flat_return[resume]:
   simp[]
 QED
 
-Finalise inl_first_cut_replay_flat_return
+Finalise inl_first_cut_replay_flat_return[local]
 
 Triviality inl_first_cut_record_projected_flat_return:
   inl_site_boundary_projected discarded vs C C' lo D site current
@@ -5729,7 +5729,7 @@ Resume inl_boundary_prefix_return[return_finish]:
   simp[LENGTH_APPEND]
 QED
 
-Finalise inl_boundary_prefix_return
+Finalise inl_boundary_prefix_return[local]
 
 Overload inl_before_first_cut[local] =
   ``\cfg. case cfg of JointConfig stk PG G tn fn i s oms om hs h =>
