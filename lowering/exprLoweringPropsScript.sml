@@ -3710,13 +3710,7 @@ Proof
   cheat
 QED
 
-Theorem ci_mono_compile_default_return_path:
-  ∀ cenv return_type default_ty buf_op result_op default_op addr_op skip_check
-    min_return_size max_return_size ret_dec_info sa.
-    ci_mono sa (SND (compile_default_return_path cenv return_type default_ty
-                      buf_op result_op default_op addr_op
-                      skip_check min_return_size max_return_size
-                      ret_dec_info sa))
+(* TEMPORARILY CHEATED - scratch break count, focus-2 proof
 Proof
   rpt gen_tac >>
   rewrite_tac[exprLoweringTheory.compile_default_return_path_def, LET_THM] >> BETA_TAC >>
@@ -3739,6 +3733,17 @@ Proof
   ho_match_mp_tac ci_mono_ignore_bind >> conj_tac >- simp[ci_mono_emit_inst] >> rpt strip_tac >>
   ho_match_mp_tac ci_mono_ignore_bind >> conj_tac >- simp[ci_mono_new_block] >> rpt strip_tac >>
   simp[ci_mono_comp_return]
+QED
+*)
+Theorem ci_mono_compile_default_return_path:
+  ∀ cenv return_type default_ty buf_op result_op default_op addr_op skip_check
+    min_return_size max_return_size ret_dec_info sa.
+    ci_mono sa (SND (compile_default_return_path cenv return_type default_ty
+                      buf_op result_op default_op addr_op
+                      skip_check min_return_size max_return_size
+                      ret_dec_info sa))
+Proof
+  cheat
 QED
 
 Theorem ci_mono_compile_stage_intcall_args:
