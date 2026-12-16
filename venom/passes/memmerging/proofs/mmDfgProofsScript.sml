@@ -162,7 +162,7 @@ Proof
   Induct_on `xs` >> rw[FIND_thm] >> metis_tac[]
 QED
 
-Theorem mm_dfg_find_none[local]:
+Theorem mm_dfg_find_none:
   !xs. FIND P xs = NONE <=> ~EXISTS P xs
 Proof
   Induct >> simp[FIND_thm] >> IF_CASES_TAC >> simp[]
