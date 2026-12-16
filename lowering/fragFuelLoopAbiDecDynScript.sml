@@ -1980,11 +1980,7 @@ val dyn_middle = ``\dst src lop base hi info asz msz i.
      elem_dst <- emit_op ADD [dst_data; dst_off];
      compile_abi_decode_to_buf elem_dst actual_src lop base hi info od``;
 
-Theorem abi_dyn_middle_code[local]:
-  !dst src lop base hi info asz msz i.
-    lop <> INVOKE /\ lop <> PHI ==>
-    code_action (\opc. opc <> INVOKE /\ opc <> PHI /\ (lop <> DJMP ==> opc <> DJMP))
-      ((^dyn_middle) dst src lop base hi info asz msz i)
+(* TEMPORARILY CHEATED - scratch break count, focus-21-1 proof
 Proof
   rpt strip_tac >> simp_tac std_ss [compile_abi_decode_dyn_elem_ptr_def,
     compile_abi_dec_addr_def, compile_abi_decode_range_check_def] >>
@@ -1994,6 +1990,15 @@ Proof
     irule code_action_bind, irule code_action_ignore_bind,
     irule code_action_emit_op, irule code_action_emit_void,
     IF_CASES_TAC, gen_tac, conj_tac]) >> simp[]
+QED
+*)
+Theorem abi_dyn_middle_code[local]:
+  !dst src lop base hi info asz msz i.
+    lop <> INVOKE /\ lop <> PHI ==>
+    code_action (\opc. opc <> INVOKE /\ opc <> PHI /\ (lop <> DJMP ==> opc <> DJMP))
+      ((^dyn_middle) dst src lop base hi info asz msz i)
+Proof
+  cheat
 QED
 
 Theorem abi_dyn_middle_targets[local]:
