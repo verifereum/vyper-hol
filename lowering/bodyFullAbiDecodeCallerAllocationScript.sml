@@ -73,12 +73,12 @@ val caller_setup_pre = ``\data min_size max_size outsz st ready ops s G tn b dat
    FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) =
      SOME (d,outsz))``;
 
-val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G' tn' d.
+val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G' tn' d hi_prov hi_taint.
   ?output input.
     ~t.vs_halted /\ t.vs_current_bb = ready.cs_current_bb /\
     t.vs_inst_idx = LENGTH ready.cs_current_insts /\
     FST ops = Var output /\ FST (SND ops) = Var input /\
-    eval_operand (SND (SND ops)) t = SOME (n2w (LENGTH input_bytes)) /\
+    eval_operand (SND (SND ops)) t = SOME (n2w (b+32+LENGTH input_bytes)) /\
     min_size <= LENGTH input_bytes /\ LENGTH input_bytes <= max_size /\
     (\live protected input_word output_base output_cap output_id.
        (^owned_decoder_state) ready t G' tn')
@@ -90,9 +90,9 @@ val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G'
         d = s.vs_alloca_next) \/
      FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) =
        SOME (d,outsz)) /\
-    op_prov G' (SND (SND ops)) = NONE /\
+    op_prov G' (SND (SND ops)) = hi_prov /\
     op_taint tn' (FST ops) = {} /\ op_taint tn' (FST (SND ops)) = {} /\
-    op_taint tn' (SND (SND ops)) = {} /\
+    op_taint tn' (SND (SND ops)) = hi_taint /\
     abi_decoder_operand_live ready.cs_next_var (FST ops) /\
     abi_decoder_operand_live ready.cs_next_var (FST (SND ops)) /\
     abi_decoder_operand_live ready.cs_next_var (SND (SND ops)) /\
@@ -107,17 +107,16 @@ Theorem abi_decode_caller_allocation_joint:
   (^caller_setup_pre) data min_size max_size outsz st ready ops s G tn b data_var d /\
   abi_builtin_decode_header data min_size max_size st = (inputs,header_st) /\
   compile_alloc_buffer outsz header_st = (buf,ready) /\
-  ops = (buf.buf_operand,SND inputs,FST inputs) /\
+  ops = (buf.buf_operand,FST (SND inputs),SND (SND inputs)) /\
   ~u.vs_halted /\ u.vs_current_bb = header_st.cs_current_bb /\
   u.vs_inst_idx = LENGTH header_st.cs_current_insts /\
-  SND inputs = Var input /\
-  eval_operand (FST inputs) u = SOME (n2w (LENGTH input_bytes)) /\
+  FST (SND inputs) = Var input /\
+  eval_operand (SND (SND inputs)) u = SOME (n2w (b+32+LENGTH input_bytes)) /\
   min_size <= LENGTH input_bytes /\ LENGTH input_bytes <= max_size /\
   abi_decode_ptr_window Gh tnh u input (n2w (b+32)) (LENGTH input_bytes) /\
-  op_prov Gh (FST inputs) = NONE /\
-  op_taint tnh (FST inputs) = {} /\ op_taint tnh (SND inputs) = {} /\
-  abi_decoder_operand_live header_st.cs_next_var (FST inputs) /\
-  abi_decoder_operand_live header_st.cs_next_var (SND inputs) /\
+  op_taint tnh (FST (SND inputs)) = {} /\
+  abi_decoder_operand_live header_st.cs_next_var (SND (SND inputs)) /\
+  abi_decoder_operand_live header_st.cs_next_var (FST (SND inputs)) /\
   u.vs_memory = s.vs_memory /\ u.vs_allocas = s.vs_allocas /\
   u.vs_alloca_next = s.vs_alloca_next /\
   state_frame u = state_frame (s with vs_inst_idx := u.vs_inst_idx) /\
@@ -136,6 +135,7 @@ Theorem abi_decode_caller_allocation_joint:
       (u,Gh,tnh) [] (OK t,G',tn')) /\
     (!obs. fn_has_code header_st ready obs ==> gas_path ctx obs u 0 (OK t)) /\
     (^caller_setup_success) st ready ops s G tn b min_size max_size outsz t G' tn' d
+      (op_prov Gh (SND (SND inputs))) (op_taint tnh (SND (SND inputs)))
 Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >> strip_tac >>
   drule abi_builtin_decode_header_shape >> strip_tac >>
@@ -251,7 +251,7 @@ Resume abi_decode_caller_allocation_joint[owned]:
   `!x. not_fresh_at st x ==> x <> out` by
     (`st.cs_next_var <= header_st.cs_next_var` by simp[] >>
      metis_tac[stmtFragPtrTheory.not_fresh_at_mono]) >>
-  `FST inputs <> Var out` by
+  `SND (SND inputs) <> Var out` by
     (strip_tac >>
      gvs[abiDecoderReentryTheory.abi_decoder_operand_live_def,
          abiDecoderReentryTheory.abi_decoder_older_vars_def, not_fresh_at_def]) >>
@@ -290,16 +290,15 @@ Resume abi_decode_caller_allocation_joint[owned]:
      gs[abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def, venomStateTheory.lookup_var_def]) >>
   qpat_assum `!h. V h ==> ghost_inv_at _ _ _ _ _ _ G1 tn1 v /\ _`
     (drule o cj 4) >> strip_tac >>
-  `eval_operand (FST inputs) v = SOME (n2w (LENGTH input_bytes))` by
+  `eval_operand (SND (SND inputs)) v = SOME (n2w (b+32+LENGTH input_bytes))` by
     (drule allocationPtrTheory.alloca_step_operand_preserved >>
-     disch_then (qspec_then `FST inputs` mp_tac) >> simp[]) >>
-  `op_prov G1 (FST inputs) = NONE /\ op_taint tn1 (FST inputs) = {}` by
-    (qpat_assum `op_prov Gh (FST inputs) = NONE` mp_tac >>
-     qpat_assum `op_taint tnh (FST inputs) = {}` mp_tac >>
-     qpat_assum `FST inputs <> Var out` mp_tac >>
+     disch_then (qspec_then `SND (SND inputs)` mp_tac) >> simp[]) >>
+  `op_prov G1 (SND (SND inputs)) = op_prov Gh (SND (SND inputs)) /\
+   op_taint tn1 (SND (SND inputs)) = op_taint tnh (SND (SND inputs))` by
+    (qpat_assum `SND (SND inputs) <> Var out` mp_tac >>
      qpat_assum `!x. x <> out ==> lookup_var x v = lookup_var x u /\ _` mp_tac >>
      rpt (pop_assum kall_tac) >>
-     Cases_on `FST inputs` >>
+     Cases_on `SND (SND inputs)` >>
      simp[ptrDisciplineTheory.op_prov_def, ptrDisciplineTheory.op_taint_def]) >>
   `op_taint tn1 (Var out) = {} /\ op_taint tn1 (Var input) = {}` by
     metis_tac[bodyPtrDefsTheory.ptr_covers_def] >>
@@ -325,7 +324,7 @@ Resume abi_decode_caller_allocation_joint[owned]:
   `header_st.cs_next_var <= ready.cs_next_var` by simp[] >>
   `abi_decoder_operand_live ready.cs_next_var (Var out) /\
    abi_decoder_operand_live ready.cs_next_var (Var input) /\
-   abi_decoder_operand_live ready.cs_next_var (FST inputs)` by
+   abi_decoder_operand_live ready.cs_next_var (SND (SND inputs))` by
     (conj_tac
      >- (qpat_assum `not_fresh_at ready out` mp_tac >>
          rpt (pop_assum kall_tac) >>
