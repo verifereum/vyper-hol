@@ -61,13 +61,14 @@ QED
 
 (* Cloning renames only labels of this function; the selected destination
    is one of those labels, as witnessed by the actual source block entry. *)
-Theorem inl_fit_branch_fetch:
+Theorem inl_fit_branch_fetch_outputs:
   inl_site_layout C C' id ist ist' site /\
   inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
   wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
   i.inst_opcode <> INVOKE /\ i.inst_opcode <> PHI /\
   ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP ==>
   a.ia_inst.inst_opcode = i.inst_opcode /\
+  a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
   a.ia_inst.inst_operands = MAP
     (\op. case op of Label l => Label
        (if fs <> [] /\ MEM l (fn_labels f.if_fn) then STRCAT site.site_prefix l else l)
@@ -91,7 +92,23 @@ Proof
   `a.ia_inst = j` by
     (fs[inl_clone_pc_def] >> metis_tac[active_inst_block_lookup, optionTheory.SOME_11]) >>
   fs[inline_inst_fields_def, clone_instruction_def] >>
+  conj_tac >- (irule MAP_CONG >> simp[]) >>
   irule MAP_CONG >> simp[inl_clone_operand_case]
+QED
+
+Theorem inl_fit_branch_fetch:
+  inl_site_layout C C' id ist ist' site /\
+  inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
+  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  i.inst_opcode <> INVOKE /\ i.inst_opcode <> PHI /\
+  ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP ==>
+  a.ia_inst.inst_opcode = i.inst_opcode /\
+  a.ia_inst.inst_operands = MAP
+    (\op. case op of Label l => Label
+       (if fs <> [] /\ MEM l (fn_labels f.if_fn) then STRCAT site.site_prefix l else l)
+     | _ => inl_map_operand f.if_var op) i.inst_operands
+Proof
+  strip_tac >> drule_all inl_fit_branch_fetch_outputs >> simp[]
 QED
 
 Triviality inl_fit_branch_jump:

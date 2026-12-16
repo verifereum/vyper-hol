@@ -1161,7 +1161,7 @@ Proof
   metis_tac[lookup_block_label]
 QED
 
-Theorem extend_step_target[local]:
+Theorem extend_step_target:
   MEM i.inst_opcode [JMP; JNZ; DJMP] /\ step_inst fuel ctx i s = OK t ==>
   MEM t.vs_current_bb (extend_window_targets i)
 Proof

@@ -2214,11 +2214,14 @@ Theorem inl_first_cut_replay_branch:
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
     (SOME (OriginBlock fuel sp)) q' ==>
   ?f' a' t.
+    MEM i.inst_opcode [JMP;JNZ] /\
     is_terminator a.ia_inst.inst_opcode /\
     a.ia_inst.inst_opcode = i.inst_opcode /\
     step_inst 0 C' a.ia_inst a.ia_state = OK t /\ ~t.vs_halted /\
     enters_block a.ia_fn t a'.ia_state /\
     a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
+    a'.ia_state.vs_params = a.ia_state.vs_params /\
+    a'.ia_state.vs_fmp = a.ia_state.vs_fmp /\
     inl_site_boundary_projected
       (\serial. if serial = owner then discarded owner DIFF origin_entry_writes fn sp
                 else discarded serial)
@@ -4933,4 +4936,232 @@ Proof
   simp[Abbr `discarded'`] >>
   qpat_assum `na.ia_state = next_inst tp` (fn eq => PURE_REWRITE_TAC [GSYM eq]) >>
   first_assum ACCEPT_TAC
+QED
+
+Triviality inl_boundary_windows_block:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_site_boundary_projected discarded' vs C C' lo D site
+    (JointConfig stk PG (entry_prov fn sp G) (entry_taint_vars fn sp tn) fn j sn ros ro rhs rh)
+    n owner U B HP (entry_prov fn sp H) g fs na suspended sites dyn /\
+  inl_boundary_windows discarded vs C C' lo D site stk PG fn n owner U HP fs
+    suspended sites dyn f a /\
+  inl_site_layout C C' id ist ist' site /\ inliner_site_fresh C ist /\
+  vs.vs_vars = FEMPTY /\ inliner_shape_ok C /\ is_terminator i.inst_opcode /\ MEM i.inst_opcode [JMP;JNZ] /\
+  step_inst fuel C i s = OK sp /\ step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
+  a.ia_inst.inst_opcode = i.inst_opcode /\ ~sp.vs_halted /\ ~tp.vs_halted /\
+  enters_block fn sp sn /\ enters_block a.ia_fn tp na.ia_state /\
+  a.ia_fn = na.ia_fn /\ a.ia_entry = na.ia_entry /\
+  sn.vs_fmp = s.vs_fmp /\ sn.vs_params = s.vs_params /\
+  na.ia_state.vs_params = a.ia_state.vs_params /\
+  discarded' owner = discarded owner DIFF origin_entry_writes fn sp /\
+  (!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner) ==>
+  inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
+    suspended sites dyn g na
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (SPEC_ALL inl_boundary_source_shape) >> impl_tac
+  >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  qpat_assum `inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H f fs a suspended sites dyn`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  qpat_assum `inl_site_boundary_projected discarded' vs C C' lo D site
+    (JointConfig stk PG _ _ fn j sn ros ro rhs rh) n owner U B HP _ g fs na suspended sites dyn`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  `f.if_state = s /\ g.if_state = sn` by fs[inl_frame_projection_def] >>
+  `f.if_var = g.if_var` by metis_tac[inl_boundary_same_frame_position_maps] >>
+  `step_inst_base i s = OK sp /\ step_inst_base a.ia_inst a.ia_state = OK tp` by
+    (qpat_assum `MEM i.inst_opcode [JMP;JNZ]`
+       (DISJ_CASES_THEN assume_tac o SIMP_RULE (srw_ss()) []) >> fs[step_inst_non_invoke]) >>
+  BETA_TAC >> qx_genl_tac [`ob`,`k`,`mids`,`cb`,`r`] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (assume_tac o BETA_RULE)) >>
+  mp_tac (BETA_RULE (Q.INST [`b0` |-> `ob`, `a` |-> `k`, `bk` |-> `cb`,
+    `ctx` |-> `C`, `u` |-> `sp`, `t` |-> `sn`]
+    (SPEC_ALL lower_budget_extend_block_control))) >>
+  impl_tac >- simp[] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac mp_tac) >>
+  impl_tac >- (qpat_assum `g.if_state = sn` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+    first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `dst` (MAP_EVERY assume_tac o CONJUNCTS))) >>
+  SUBGOAL_THEN ``inl_boundary_window_cursor fn ob k mids cb r s`` (assume_tac o BETA_RULE)
+  >- (BETA_TAC >> qpat_assum `_ <=> _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+      qpat_assum `g.if_state = sn` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+      first_assum ACCEPT_TAC) >>
+  `~(lookup_block s.vs_current_bb fn.fn_blocks = SOME cb /\ s.vs_inst_idx = r)` by
+    (mp_tac (BETA_RULE (Q.INST [`b0` |-> `ob`, `a` |-> `k`, `bk` |-> `cb`]
+       (SPEC_ALL lower_budget_extend_cursor_opcodes))) >>
+     impl_tac >- simp[] >> strip_tac >>
+     strip_tac >> `i.inst_opcode = SETFMP` by simp[] >> fs[MEM]) >>
+  mp_tac (BETA_RULE (SPEC_ALL inl_boundary_window_inside)) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `bb` (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  `inl_restore_live_cut C C' site fs bb s.vs_inst_idx f a i` by
+    (mp_tac (Q.INST [`k` |-> `s.vs_inst_idx`] (SPEC_ALL inl_boundary_live_cut)) >> simp[]) >>
+  `inl_effect_outputs f fs i a.ia_inst` by
+    (`i.inst_opcode <> INVOKE /\ i.inst_opcode <> PHI /\
+       ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP` by
+       fs[MEM, is_param_opcode_def] >>
+     `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state` by simp[] >>
+     drule_all inl_fit_branch_fetch_outputs >> strip_tac >>
+     drule_all_then ACCEPT_TAC inl_first_cut_projected_outputs) >>
+  `phi_prefix_length dst.bb_instructions = 0` by
+    (mp_tac (Q.INST [`opening` |-> `ob`, `a` |-> `k`, `closing` |-> `cb`]
+       (SPEC_ALL inl_restore_branch_source_phi)) >> fs[]) >>
+  `sn.vs_inst_idx = 0` by
+    (qpat_x_assum `enters_block fn sp sn` mp_tac >>
+     simp[enters_block_def, analysisSimProofsBaseTheory.phi_prefix_length_zero_eval_phis_ok] >> strip_tac >> simp[]) >>
+  `na.ia_state.vs_inst_idx = 0` by
+    (qpat_x_assum `inl_site_frame_position site g fs na` mp_tac >>
+     Cases_on `fs` >> Cases_on `fn = site.site_caller` >>
+     simp[inl_site_frame_position_def, inl_clone_pc_def, inl_caller_pc_def, LET_THM]) >>
+  `na.ia_state.vs_vars = tp.vs_vars` by
+    (qpat_x_assum `enters_block a.ia_fn tp na.ia_state` mp_tac >>
+     PURE_REWRITE_TAC [enters_block_def] >>
+     disch_then (qx_choosel_then [`tb`,`tphi`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+     `phi_prefix_length tb.bb_instructions = 0` by
+       (qpat_assum `na.ia_state = _` (mp_tac o AP_TERM ``venom_state_vs_inst_idx``) >> simp[]) >>
+     qpat_x_assum `eval_phis tp tb.bb_instructions = OK tphi` mp_tac >>
+     simp[analysisSimProofsBaseTheory.phi_prefix_length_zero_eval_phis_ok]) >>
+  `!v. lookup_var v g.if_state = lookup_var v f.if_state /\
+      lookup_var (f.if_var v) na.ia_state = lookup_var (f.if_var v) a.ia_state` by
+    (`!v. lookup_var v tp = lookup_var v a.ia_state` by metis_tac[step_terminator_preserves_vars] >>
+     `!v. lookup_var v sp = lookup_var v s` by metis_tac[step_terminator_preserves_vars] >>
+     qx_gen_tac `w` >>
+     qpat_assum `!v. lookup_var v tp = lookup_var v a.ia_state`
+       (assume_tac o REWRITE_RULE [lookup_var_def, ASSUME ``f.if_var = g.if_var``] o Q.SPEC `f.if_var w`) >>
+     qpat_assum `!v. lookup_var v sp = lookup_var v s`
+       (assume_tac o REWRITE_RULE [lookup_var_def] o Q.SPEC `w`) >>
+     simp[lookup_var_def]) >>
+  `!live_tv. ?tv'. inl_restore_live_step C C' site PG HP ob k mids cb r fs
+    (f with if_tvar := live_tv,a.ia_state) (g with if_tvar := tv',na.ia_state)` by
+    (qx_gen_tac `live_tv` >> qexists_tac `live_tv` >>
+     mp_tac (INST [mk_var ("discarded", ``:string set``) |->
+       ``(discarded:num -> string set) owner``]
+      (Q.INST [`j` |-> `s.vs_inst_idx`] (SPEC_ALL inl_boundary_live_block_edge))) >>
+     simp[MEM] >>
+     qpat_assum `discarded' owner = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >> simp[] >>
+     impl_tac >- (qpat_assum `MEM i.inst_opcode [JMP;JNZ]`
+       (DISJ_CASES_THEN (fn th => simp_tac (srw_ss()) [th]) o SIMP_RULE (srw_ss()) [])) >>
+     disch_then ACCEPT_TAC) >>
+  mp_tac (BETA_RULE (Q.INST [`sites'` |-> `sites`] (SPEC_ALL inl_boundary_pending_advance))) >>
+  impl_tac >- (simp[SUBMAP_REFL] >>
+    qpat_assum `inl_boundary_windows discarded vs C C' lo D site stk PG fn n owner U HP fs
+       suspended sites dyn f a` (mp_tac o BETA_RULE) >>
+    disch_then (qspecl_then [`ob`,`k`,`mids`,`cb`,`r`] mp_tac) >>
+    impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
+      qpat_assum `f.if_state = s` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+    disch_then (mp_tac o BETA_RULE) >> simp[]) >>
+  disch_then ACCEPT_TAC
+QED
+
+Triviality inl_boundary_block_saved:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_boundary_saved discarded vs C C' lo D site stk U fs a suspended sites dyn /\
+  inl_boundary_windows discarded vs C C' lo D site stk PG fn n owner U HP fs
+    suspended sites dyn f a /\
+  inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  taint_ok fn tn i s /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginBlock fuel sp)) q' ==>
+  ?g na tp discarded'.
+    a.ia_inst.inst_opcode = i.inst_opcode /\
+    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\ ~tp.vs_halted /\
+    enters_block a.ia_fn tp na.ia_state /\ na.ia_fn = a.ia_fn /\
+    inl_site_boundary_projected discarded' vs C C' lo D site q'
+      n owner U B HP (entry_prov fn sp H) g fs na suspended sites dyn /\
+    inl_boundary_saved discarded' vs C C' lo D site stk U fs na suspended sites dyn /\
+    inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
+      suspended sites dyn g na /\
+    inl_boundary_discarded fn g.if_state.vs_current_bb g.if_state.vs_inst_idx (discarded' owner)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_boundary_source_shape >> strip_tac >>
+  drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >> strip_tac >>
+  mp_tac (INST [mk_var ("discarded", ``:string set``) |->
+      ``(discarded:num -> string set) owner``]
+    (Q.INST [`lbl` |-> `s.vs_current_bb`, `k` |-> `s.vs_inst_idx`]
+      (SPEC_ALL inl_boundary_discarded_reads))) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> disch_then assume_tac >>
+  `!v j. v IN discarded owner /\ MEM j (fn_insts fn) /\ j.inst_opcode = PHI ==>
+     ~MEM (Var v) j.inst_operands` by first_assum ACCEPT_TAC >>
+  mp_tac (SPEC_ALL inl_first_cut_replay_branch) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`g`,`na`,`tp`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qabbrev_tac `discarded' = \serial:num. if serial = owner
+    then discarded owner DIFF origin_entry_writes fn sp else discarded serial` >>
+  `inl_site_boundary_projected discarded' vs C C' lo D site q'
+      n owner U B HP (entry_prov fn sp H) g fs na suspended sites dyn` by
+    simp[Abbr `discarded'`] >>
+  qpat_assum `joint_transition _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_block_iff]) >>
+  rename1 `enters_block fn sp sn` >>
+  `sn.vs_current_bb = sp.vs_current_bb` by metis_tac[ptrDisciplineControlTheory.enters_block_current_bb] >>
+  `sp.vs_params = s.vs_params` by metis_tac[inl_replay_term_fields] >>
+  `i.inst_outputs = [] /\ step_inst_base i s = OK sp /\
+    MEM i.inst_opcode [JMP;JNZ;DJMP] /\
+    i.inst_opcode <> DALLOCA /\ i.inst_opcode <> SETFMP /\ i.inst_opcode <> DRET` by
+    (qpat_assum `MEM i.inst_opcode [JMP;JNZ]`
+      (DISJ_CASES_THEN assume_tac o SIMP_RULE (srw_ss()) []) >>
+     fs[inst_wf_def, step_inst_non_invoke, LENGTH_NIL]) >>
+  `sp.vs_fmp = s.vs_fmp` by metis_tac[step_inst_base_OK_fmp_frame] >>
+  `sn.vs_fmp = s.vs_fmp /\ sn.vs_params = s.vs_params` by
+    (qpat_assum `enters_block fn sp sn` (mp_tac o MATCH_MP inl_replay_enter_fields) >> simp[]) >>
+  `MEM sp.vs_current_bb (extend_window_targets i)` by
+    (drule_all_then ACCEPT_TAC extend_step_target) >>
+  `?dest. lookup_block sp.vs_current_bb fn.fn_blocks = SOME dest /\
+    bb_well_formed dest /\ sn.vs_inst_idx = phi_prefix_length dest.bb_instructions /\
+    phi_prefix_length dest.bb_instructions < LENGTH dest.bb_instructions` by
+    (qpat_assum `enters_block fn sp sn` (strip_assume_tac o PURE_REWRITE_RULE [enters_block_def]) >>
+     rename1 `lookup_block sp.vs_current_bb fn.fn_blocks = SOME dest` >>
+     qexists_tac `dest` >> conj_tac >- first_assum ACCEPT_TAC >>
+     `MEM dest fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+     `bb_well_formed dest` by fs[wf_function_def, EVERY_MEM] >>
+     `sn.vs_inst_idx = phi_prefix_length dest.bb_instructions` by simp[] >>
+     simp[] >>
+     rename1 `active_inst fn j sn` >>
+     mp_tac (Q.INST [`s` |-> `sn`, `inst` |-> `j`]
+       (SPEC_ALL lowerDloadPtrRawReachableTheory.active_inst_block_lookup)) >>
+     simp[get_instruction_def]) >>
+  pop_assum strip_assume_tac >>
+  `inl_boundary_discarded fn sn.vs_current_bb sn.vs_inst_idx (discarded' owner)` by
+    (mp_tac (INST [mk_var ("discarded", ``:string set``) |->
+        ``(discarded:num -> string set) owner``]
+       (Q.INST [`lbl` |-> `s.vs_current_bb`, `k` |-> `s.vs_inst_idx`]
+        (SPEC_ALL inl_first_cut_discarded_block))) >>
+     simp[Abbr `discarded'`]) >>
+  qpat_assum `q' = JointConfig _ _ _ _ _ _ _ _ _ _ _` SUBST_ALL_TAC >>
+  `g.if_state = sn /\ !u. MEM u U ==> u.of_owner <> owner` by
+    (qpat_assum `inl_site_boundary_projected discarded' _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+     conj_tac >- fs[inl_frame_projection_def] >>
+     drule occ_frame_reachable_owner_fresh >> simp[MEM_MAP] >> metis_tac[]) >>
+  `!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner` by
+    simp[Abbr `discarded'`, EQ_SYM_EQ] >>
+  `inl_boundary_saved discarded vs C C' lo D site stk U fs na suspended sites dyn` by
+    (irule inl_boundary_saved_advance_maps >> qexistsl_tac [`a`,`dyn`,`sites`] >>
+     simp[SUBMAP_REFL]) >>
+  `inl_boundary_saved discarded' vs C C' lo D site stk U fs na suspended sites dyn` by
+    (irule inl_boundary_saved_mask_cong >> qexists_tac `discarded` >> simp[]) >>
+  `inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
+      suspended sites dyn g na` by
+    (mp_tac (BETA_RULE (Q.INST [`j` |-> `inst'`, `ros` |-> `oms`,
+       `ro` |-> `origin_entry fn sp om`, `rhs` |-> `hs`,
+       `rh` |-> `h ++ [OriginBlock fuel sp; OriginObserve
+          (OriginSnapshot fn PG (entry_prov fn sp G) (origin_entry fn sp om) inst' sn)]`]
+       (SPEC_ALL inl_boundary_windows_block))) >>
+     impl_tac >- simp[Abbr `discarded'`] >> disch_then ACCEPT_TAC) >>
+  qexistsl_tac [`g`,`na`,`tp`,`discarded'`] >>
+  simp[] >>
+  qpat_assum `inl_boundary_unwritten fn sn.vs_current_bb sn.vs_inst_idx _`
+    (ACCEPT_TAC o PURE_REWRITE_RULE
+      [ASSUME ``sn.vs_current_bb = sp.vs_current_bb``,
+       ASSUME ``sn.vs_inst_idx = phi_prefix_length dest.bb_instructions``])
 QED
