@@ -115,6 +115,8 @@ Theorem for_captured_storage_code:
                    else [done_var;ov;ep])) /\
       (!x. MEM x (if (case bd of Fixed _ => F | Dynamic _ => T) then [done_var;ov;tot;ep]
                   else [done_var;ov;ep]) ==> ~not_fresh_at sa0 x) /\
+      (!x. not_fresh_at sa x ==>
+        ~MEM x (if (case bd of Fixed _ => F | Dynamic _ => T) then [ov;tot;ep] else [ov;ep])) /\
       (case FST (nonslot_iter_stage c loc sty fty saA) of
          NONE =>
            compile_slot_to_memory (Var ep) (Var xd) stride (slot_loc tr) saCopy =
