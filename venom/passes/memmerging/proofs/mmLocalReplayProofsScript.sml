@@ -1495,6 +1495,35 @@ Proof
   simp[] >> rpt strip_tac >> metis_tac[MEM_APPEND]
 QED
 
+Theorem mm_local_copy_retained_operand:
+  wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
+  ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k <= 4 /\
+  mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
+  transform_block_mode_supply phase_dfg mode sk bb = (cc,t) /\
+  deleted = {v | (?q. MEM q bb.bb_instructions /\ MEM v q.inst_outputs) /\
+                 ~(?q. MEM q cc.bb_instructions /\ MEM v q.inst_outputs)} /\
+  excluded = {v | ~MEM v sk.irs_used_vars \/ v IN deleted} /\
+  MEM inst bb.bb_instructions /\ MEM inst cc.bb_instructions /\
+  MEM (Var v) inst.inst_operands ==>
+  v NOTIN excluded
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `MEM v (inst_uses inst)` by metis_tac[venomWfPropsTheory.operand_var_in_inst_uses] >>
+  drule_all mm_local_mode_demands_exclude_deleted >> strip_tac >>
+  `v NOTIN deleted` by metis_tac[] >>
+  `ir_supply_covers_fn sk (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)` by
+    metis_tac[mm_local_prefix_supply_covers] >>
+  `MEM bb (LUPDATE bb index fn0.fn_blocks)` by
+    (simp[MEM_EL] >> qexists_tac `index` >> simp[EL_LUPDATE]) >>
+  `mm_local_inst_covered sk inst` by
+    (fs[mm_local_supply_coverage, EVERY_MEM] >> metis_tac[]) >>
+  `MEM v sk.irs_used_vars` by
+    (fs[mm_local_inst_covered_def, irSupplyTheory.inst_ir_vars_def,
+      list_subset_def, EVERY_MEM] >> metis_tac[]) >>
+  qpat_assum `excluded = _` (fn th => simp[NoAsms, th]) >> metis_tac[]
+QED
+
 Theorem mm_local_mem2mem_word_runtime:
   ~MEM inst.inst_id nop_set /\ ALOOKUP rep_map inst.inst_id = SOME g /\
   g.cg_length = 32 /\ inst.inst_opcode <> MSTORE /\
