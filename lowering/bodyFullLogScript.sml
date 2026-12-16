@@ -551,93 +551,6 @@ Proof
   strip_tac >> gvs[]
 QED
 
-Theorem log_data_buffer[local]:
-  compile_alloc_buffer n a = (buf,b) /\ n < dimword (:256) /\ fn_has_code a b func /\
-  fn_inst_ids_distinct func /\ local_ptrs_reserved cenv a /\
-  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at a x) /\
-  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at a x) /\
-  alloca_history func s /\ ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
-  s.vs_inst_idx = LENGTH a.cs_current_insts /\
-  (?H. valid_horizon cx st0 H es.storage_trace) /\
-  (!H. valid_horizon cx st0 H es.storage_trace ==>
-    stmt_state_rel H ctx func cenv cx es s /\ storage_well_formed_on cx es (FST H) /\
-    ghost_inv_at (DF H) lo d cenv cx es G tn s) ==>
-  ?p w u Gu tu inst.
-    buf.buf_operand = Var p /\ not_fresh_at b p /\ MEM inst (fn_insts func) /\
-    inst.inst_opcode = ALLOCA /\ inst.inst_id = a.cs_next_id /\
-    inst.inst_outputs = [p] /\ not_local_ptr cenv es.scopes p /\
-    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tu)) /\
-    (!H. valid_horizon cx st0 H es.storage_trace ==>
-      stmt_state_rel H ctx func cenv cx es u /\ storage_well_formed_on cx es (FST H) /\
-      ghost_inv_at (DF H) lo d cenv cx es Gu tu u) /\
-    u.vs_current_bb = b.cs_current_bb /\ u.vs_inst_idx = LENGTH b.cs_current_insts /\ ~u.vs_halted /\
-    a.cs_next_var <= b.cs_next_var /\ a.cs_next_id < b.cs_next_id /\
-    alloca_history func u /\ s.vs_alloca_next <= u.vs_alloca_next /\
-    wb_frame cenv es es a s u /\ ghost_kept_at lo cenv es a G tn s Gu tu /\
-    eval_operand (Var p) u = SOME w /\ ptr_covers Gu tu p u n /\
-    FLOOKUP u.vs_allocas a.cs_next_id = SOME (w2n w,n) /\
-    w2n w + n < dimword (:256) /\ w2n w + n <= u.vs_alloca_next /\
-    (!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = mem_bytes_at j 1 s.vs_memory /\
-                     (j IN tu.t_mem ==> j IN tn.t_mem))
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qpat_x_assum `?H. valid_horizon cx st0 H es.storage_trace` (qx_choose_then `hz` assume_tac) >>
-  qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
-    (qspec_then `hz` (drule_then strip_assume_tac)) >>
-  `allocas_from lo s /\ lo <= s.vs_alloca_next` by fs[ghost_inv_at_def] >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
-    (qpat_assum `stmt_state_rel hz ctx func cenv cx es s`
-       (ACCEPT_TAC o MATCH_MP stmt_state_rel_allocas_below_fmp)) >>
-  drule_all (INST_TYPE [``:'b`` |-> ``:256``] (SPEC_ALL alloc_buffer_origin_ptr_path_exact)) >>
-  disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`]
-    (qx_choosel_then [`p`,`w`,`u`,`Gu`,`tu`] strip_assume_tac)) >>
-  `p = STRING #"%" (toString a.cs_next_var) /\
-   a.cs_next_var <= b.cs_next_var /\ a.cs_next_id < b.cs_next_id` by
-    (drule abi_builtin_alloc_buffer_shape >> strip_tac >>
-     drule emitted_insts_emit_op >> strip_tac >> gvs[]) >>
-  `not_local_ptr cenv es.scopes p` by
-    (simp[] >> irule local_ptrs_reserved_fresh >> qexists_tac `a` >> simp[]) >>
-  `u.vs_memory = s.vs_memory /\ ~u.vs_halted` by
-    (qpat_assum `u with <|vs_vars := _; vs_allocas := _; vs_alloca_next := _; vs_inst_idx := _|> = s`
-       (mp_tac o SIMP_RULE (srw_ss()) [venom_state_component_equality]) >> simp[]) >>
-  `!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = mem_bytes_at j 1 s.vs_memory /\
-                   (j IN tu.t_mem ==> j IN tn.t_mem)` by
-    (gen_tac >> disch_tac >> asm_rewrite_tac[] >> decide_tac) >>
-  `wb_frame cenv es es a s u` by simp[wb_frame_def, locals_kept_mem] >>
-  `!aid off sz. FLOOKUP s.vs_allocas aid = SOME (off,sz) ==>
-    off + sz <= s.vs_alloca_next` by
-    (qpat_assum `stmt_state_rel hz ctx func cenv cx es s`
-       (assume_tac o cj 2 o MATCH_MP stmt_state_rel_local_ptrs_alloca) >>
-     rpt strip_tac >> irule alloca_site_registered_below >> simp[] >>
-     qexists_tac `aid` >> simp[]) >>
-  `!name off sz. local_region cenv es.scopes s name off sz ==>
-    off + sz <= s.vs_alloca_next` by
-    (rpt strip_tac >> irule (horizonTypeLib.at_horizon_named "H" body_local_region_frontier) >>
-     qexistsl_tac [`hz`,`cenv`,`ctx`,`cx`,`es`,`func`,`name`] >>
-     asm_rewrite_tac[]) >>
-  `ghost_kept_at lo cenv es a G tn s Gu tu` by
-    (irule alloc_buffer_ghost_kept_at >>
-     qexistsl_tac [`G`,`w2n w+n`,`s`,`tn`] >>
-     simp[ghost_kept_at_refl] >> metis_tac[]) >>
-  `!H. valid_horizon cx st0 H es.storage_trace ==>
-    stmt_state_rel H ctx func cenv cx es u /\ storage_well_formed_on cx es (FST H) /\
-    ghost_inv_at (DF H) lo d cenv cx es Gu tu u` by
-    (gen_tac >> disch_tac >>
-     qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==> _`
-       (drule_then strip_assume_tac) >>
-     simp[] >>
-     mp_tac (Q.INST [`e` |-> `w2n (w:bytes32) + n`,`D` |-> `DF H`,
-       `sa` |-> `a`,`t` |-> `u`,`G'` |-> `Gu`,`tn'` |-> `tu`]
-       (horizonTypeLib.at_horizon_named "H" alloc_buffer_ghost_inv_at)) >>
-     asm_rewrite_tac[]) >>
-  `MEM (mk_inst a.cs_next_id ALLOCA [Lit (n2w n)] [p]) (fn_insts func)` by
-    (drule_all buffer_alloc_code >> simp[]) >>
-  qexistsl_tac [`p`,`w`,`u`,`Gu`,`tu`,`mk_inst a.cs_next_id ALLOCA [Lit (n2w n)] [p]`] >>
-  fs[mk_inst_def, eval_operand_def] >>
-  qpat_assum `p = STRING #"%" (toString a.cs_next_var)` (fn eq =>
-    qpat_assum `MEM _ (fn_insts func)` (ACCEPT_TAC o PURE_REWRITE_RULE [eq]))
-QED
-
 (* A static LOG still checks the pointer discipline before aborting. *)
 Theorem compile_log_emit_static_origin_ptr_path:
   emit_inst LOG (Lit (n2w (LENGTH topic_ops)) :: REVERSE topic_ops ++
@@ -1667,7 +1580,7 @@ Resume compile_log_frag_full_from_arguments[empty_data]:
   mp_tac (Q.INST [`n` |-> `0`,`a` |-> `se`,`b` |-> `alloc_end`,
     `es` |-> `mid`,`s` |-> `tp`,`G` |-> `Gp`,`tn` |-> `tnp`,
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
-    (SPEC_ALL log_data_buffer)) >>
+    (SPEC_ALL alloc_buffer_full_path)) >>
   impl_tac >-
     (rpt conj_tac
      >~ [`0 < dimword (:256) (* g *)`] >- simp[wordsTheory.dimword_def] >>
@@ -1699,27 +1612,13 @@ Resume compile_log_frag_full_from_arguments[empty_data]:
       (t,G1,tn1) [] (OK u,Gu,tu)` by
     (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gp`,`tp`,`tnp`] >>
      simp[]) >>
-  qpat_assum `wb_frame cenv mid mid se tp u`
-    (assume_tac o cj 1 o REWRITE_RULE [wb_frame_def]) >>
-  `!x. not_fresh_at se x ==> op_taint tu (Var x) = op_taint tnp (Var x)` by
-    (gen_tac >> disch_tac >>
-     qpat_assum `ghost_kept_at lo cenv mid se Gp tnp tp Gu tu`
-       (qspec_then `x` (drule_then (ACCEPT_TAC o cj 2)) o cj 1 o
-        REWRITE_RULE [ghost_kept_at_def])) >>
   `LIST_REL (\op w. safe_operand se op /\ eval_operand op u = SOME w /\
      op_taint tu op = {}) all_ops (n2w h::topics)` by
     (irule LIST_REL_mono >>
      qpat_assum `LIST_REL (\op w. safe_operand se op /\ eval_operand op tp = SOME w /\
           op_taint tnp op = {}) all_ops _`
        (irule_at (Pat `LIST_REL _ _ _`)) >>
-     simp[safe_operand_def] >> rpt strip_tac
-     >- (qspecl_then [`x`,`se`,`tp`,`u`,`y`] mp_tac exprBopSimPropsTheory.eval_operand_frame >>
-         impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-         disch_then ACCEPT_TAC)
-     >- (mp_tac (Q.INST [`op` |-> `x`,`st` |-> `se`,`tn'` |-> `tu`,`tn` |-> `tnp`]
-           emittedSeqComposePtrTheory.old_operand_taint_frame) >>
-         impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-         disch_then (fn eq => PURE_REWRITE_TAC [eq] >> first_assum ACCEPT_TAC))) >>
+     simp[safe_operand_def, EQ_IMP_THM]) >>
   qpat_assum `LIST_REL (\op w. safe_operand se op /\ eval_operand op u = SOME w /\
       op_taint tu op = {}) all_ops _`
     (strip_assume_tac o MATCH_MP log_topics_values) >>
@@ -1820,7 +1719,7 @@ Resume compile_log_frag_full_from_arguments[direct_data]:
   mp_tac (Q.INST [`n` |-> `capacity`,`a` |-> `se`,`b` |-> `alloc_end`,
     `es` |-> `mid`,`s` |-> `tp`,`G` |-> `Gp`,`tn` |-> `tnp`,
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
-    (SPEC_ALL log_data_buffer)) >>
+    (SPEC_ALL alloc_buffer_full_path)) >>
   impl_tac >-
     (rpt conj_tac
      >~ [`?H. valid_horizon cx st0 H mid.storage_trace`]
