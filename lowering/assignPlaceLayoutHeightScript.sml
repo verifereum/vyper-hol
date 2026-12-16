@@ -17,11 +17,20 @@ Definition layout_height_def:
     MAX (layout_height tv) (layout_height_fields fields)
 End
 
+Theorem evaluated_memory_layout_height:
+  !tv. layout_height (evaluated_memory_layout tv) = layout_height tv
+Proof
+  ho_match_mp_tac evaluated_memory_layout_ind >>
+  simp[evaluated_memory_layout_def, layout_height_def] >>
+  Induct >> simp[layout_height_def] >> metis_tac[]
+QED
+
 Theorem nonbytes_nonword_local_val_path:
   ~is_word_type t /\ ~is_bytestring_type t /\
   evaluate_type (get_tenv cx) t = SOME tv /\
   local_val_at cenv cx n k tv v ==>
-  local_path_at cenv cx n k tv
+  ?src. local_path_at cenv cx n k src /\ evaluated_type_fits src tv /\
+        evaluated_memory_layout src = evaluated_memory_layout tv
 Proof
   Cases_on `t`
   >- (rename1 `BaseT bt` >> Cases_on `bt` >>
@@ -29,7 +38,8 @@ Proof
       rename1 `BytesT bd` >> Cases_on `bd` >>
       simp[evaluate_type_def, is_word_type_def, is_bytestring_type_def] >>
       rpt strip_tac >> gvs[]) >>
-  rpt strip_tac >> gvs[evaluate_type_def, local_val_at_def, AllCaseEqs()]
+  rpt strip_tac >> gvs[evaluate_type_def, local_val_at_def, AllCaseEqs()] >>
+  metis_tac[]
 QED
 
 Theorem arg_type_fits_layout_height:

@@ -48,7 +48,7 @@ Proof
   simp[local_region_def, local_val_at_def, local_path_at_def, local_place_at_def] >>
   `val_footprint tv v <= type_memory_size tv` by metis_tac[val_footprint_le] >>
   conj_tac >- decide_tac >>
-  metis_tac[]
+  disj1_tac >> qexists_tac `tv` >> simp[] >> qexists_tac `path` >> simp[]
 QED
 
 Theorem live_memory_place_holds[local]:

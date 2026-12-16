@@ -10,24 +10,26 @@ Ancestors
   exprLoweringProps compileEnv context venomState list arithmetic
   vyperValue vyperValueOperation loweringPosts stmtSimDefs bodySimFull ptrDiscipline
 
-Theorem snapshot_owned_location[local]:
+Theorem snapshot_value_location[local]:
   (loc = case vv_location vv of NONE => LocMemory | SOME l => l) /\
   for_nonslot_code_frame mods c cx env ctx func id e loop_body loc rv vv av em t /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
     ~is_bytestring_type (post_value_type c e) ==>
-    vv_own c cx (post_value_type c e) sa se em rv vv t /\
+    (vv_own c cx (post_value_type c e) sa se em rv vv t \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local c cx e (post_value_type c e) em v vv t) /\
     (!ty p. vv = LocatedValue ty p ==>
       p.ptr_location = LocMemory \/ c.ce_is_ctor /\ p.ptr_location = LocCode)) ==>
   !v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
     ~is_bytestring_type (post_value_type c e) ==>
-    vv_own c cx (post_value_type c e) sa se em rv vv t /\
+    (vv_own c cx (post_value_type c e) sa se em rv vv t \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local c cx e (post_value_type c e) em v vv t) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)
 Proof
   strip_tac >> gen_tac >> strip_tac >>
-  `vv_own c cx (post_value_type c e) sa se em rv vv t /\
-   (!ty p. vv = LocatedValue ty p ==>
-     p.ptr_location = LocMemory \/ c.ce_is_ctor /\ p.ptr_location = LocCode)` by
-    (qpat_assum `!v. rv = Value v /\ _ ==> _` drule >> simp[]) >>
+  qpat_assum `!v. rv = Value v /\ _ ==> (_ \/ _) /\ _`
+    (drule_all_then (map_every assume_tac o CONJUNCTS)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   rpt gen_tac >> strip_tac >>
   qpat_assum `!ty p. vv = LocatedValue ty p ==> _` drule >> strip_tac >> simp[] >>
@@ -108,7 +110,9 @@ Theorem for_array_snapshot_length_setup_mods_kept:
     ptr_vv_ok cx (post_value_type c e) rv vv em GL tnL tL /\
     (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa se em rv vv tL /\
+      (vv_own c cx (post_value_type c e) sa se em rv vv tL \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) em v vv tL) /\
       (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
       !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -161,9 +165,11 @@ Proof
     (qpat_assum `loc = case vv_location vv of NONE => LocMemory | SOME l => l` SUBST1_TAC >> simp[]) >>
   `!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa se em rv vv u /\
+      (vv_own c cx (post_value_type c e) sa se em rv vv u \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) em v vv u) /\
       (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)` by
-    (mp_tac (Q.INST [`t` |-> `u`] snapshot_owned_location) >>
+    (mp_tac (Q.INST [`t` |-> `u`] snapshot_value_location) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
   drule_at_then (Pat `loc = _`) drule_all snapshot_location_mods >>
@@ -210,9 +216,11 @@ QED
 Resume for_array_snapshot_length_setup_mods_kept[package]:
   `!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa se em rv vv tL /\
+      (vv_own c cx (post_value_type c e) sa se em rv vv tL \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) em v vv tL) /\
       (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)` by
-    (mp_tac (Q.INST [`t` |-> `tL`] snapshot_owned_location) >>
+    (mp_tac (Q.INST [`t` |-> `tL`] snapshot_value_location) >>
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
   `vs = MAP Value xs` by simp[Abbr `vs`] >>
@@ -302,7 +310,9 @@ Theorem for_array_snapshot_length_setup_mods:
     ptr_vv_ok cx (post_value_type c e) rv vv em GL tnL tL /\
     (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa se em rv vv tL /\
+      (vv_own c cx (post_value_type c e) sa se em rv vv tL \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) em v vv tL) /\
       (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
       !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\

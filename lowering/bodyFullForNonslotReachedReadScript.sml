@@ -86,9 +86,14 @@ Proof
       irule for_array_iterator_location >>
       conj_tac >- first_assum ACCEPT_TAC >>
       goal_assum (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >> simp[] >>
-      rpt strip_tac >>
+      qx_genl_tac [`v`,`ann`,`lptr`] >> strip_tac >>
       qpat_assum `!v. rv = Value v /\ _ ==> _` (qspec_then `v` mp_tac) >>
-      fs[vv_location_def] >> rpt strip_tac >> gvs[vv_location_def]) >>
+      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+      disch_then (qspecl_then [`ann`,`lptr`] mp_tac o CONJUNCT2) >>
+      (impl_tac >- first_assum ACCEPT_TAC) >>
+      disch_then (DISJ_CASES_THEN2 ACCEPT_TAC strip_assume_tac) >>
+      `loc = LocCode` by fs[vv_location_def] >>
+      fs[]) >>
   drule_then assume_tac read_result_gas_obs >>
   qpat_x_assum `loc = _` (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
   `env.type_defs = get_tenv cx` by

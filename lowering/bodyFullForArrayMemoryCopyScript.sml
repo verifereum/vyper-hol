@@ -3,8 +3,9 @@
 Theory bodyFullForArrayMemoryCopy
 Ancestors
   bodyFullForMemoryElementDispatch bodyFullForArray bodyInvCodeProps
-  bodyFullForArrayItemReserved[qualified]
+  bodyFullForArrayItemReserved[qualified] forArrayIteratorSource
   exprSimHypsDefs[qualified] exprLoweringProps exprSimProps stateRelProj
+  exprSimLayoutTransport stmtSimForArray bodyDynArraySource vyperTypeValues
   loweringPosts loweringStateRelDefs localPtrsProps bodyPtrDefs
   stmtSimDefs localValueStoreProps typedMemoryCopy venomMemDefs
   fragGasOriginPtr ptrDiscipline context stmtLowering compileEnv
@@ -325,6 +326,120 @@ QED
 
 Finalise nonslot_live_place_memory_child[local]
 
+Theorem nonslot_array_element_typed[local]:
+  value_has_type (ArrayTV tv bd) (ArrayV av) /\
+  well_formed_type_value (ArrayTV tv bd) /\
+  k < LENGTH (array_elements (ArrayTV tv bd) av) ==>
+  value_has_type tv (EL k (array_elements (ArrayTV tv bd) av)) /\
+  val_wf tv (EL k (array_elements (ArrayTV tv bd) av))
+Proof
+  Cases_on `bd` >> Cases_on `av` >>
+  simp[value_has_type_inv] >> strip_tac
+  >- (irule fixed_array_elements_typed >> fs[array_elements_def, value_has_type_inv]) >>
+  gvs[array_elements_def] >>
+  irule dynarray_elements_typed >> fs[value_has_type_inv] >>
+  qexists_tac `n` >> simp[]
+QED
+
+Theorem nonslot_widened_memory_child[local]:
+  vv_widened_local c cx e (post_value_type c e) em (ArrayV av) vv u /\
+  expr_writes_ok (λ_. F) e /\
+  evaluate_type (get_tenv cx) (post_value_type c e) = SOME (ArrayTV tv bd) /\
+  value_has_type (ArrayTV tv bd) (ArrayV av) /\
+  expr_sim_inv_mods mods c cx env es /\
+  (!name path. for_array_local_path e (Value (ArrayV av)) em name path ==>
+    OPTION_MAP (\entry. (entry.type,evaluate_subscripts entry.type entry.value path))
+      (lookup_scopes name es.scopes) =
+    OPTION_MAP (\entry. (entry.type,evaluate_subscripts entry.type entry.value path))
+      (lookup_scopes name em.scopes)) /\
+  vs = MAP Value (array_elements (ArrayTV tv bd) av) /\ k < LENGTH vs /\
+  eval_operand (vv_operand vv) u = SOME bw /\
+  (!name root room rw. FLOOKUP c.ce_vars name = SOME (PtrVar (Var root) room) /\
+    lookup_var root u = SOME rw ==> lookup_var root s = SOME rw) /\
+  ghost_inv_at D lo d c cx es G tn s /\ stmt_state_rel H ctx func c cx es s /\
+  fn_inst_ids_distinct func /\
+  (?inst. MEM inst (fn_insts func) /\ inst.inst_outputs = [xd] /\ inst.inst_id = aidItem) /\
+  not_local_ptr c es.scopes xd /\ FLOOKUP s.vs_allocas aidItem = SOME (dst,capacity) ==>
+  compatible_bound bd (LENGTH vs) /\
+  w2n bw + type_memory_size (ArrayTV tv bd) <= s.vs_alloca_next /\
+  (w2n bw + type_memory_size (ArrayTV tv bd) <= dst \/ dst + capacity <= w2n bw) /\
+  ?v. EL k vs = Value v /\ value_has_type tv v /\ val_wf tv v /\
+      (!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
+        val_in_memory tv v
+          (w2n bw + (case bd of Fixed _ => 0 | Dynamic _ => 32) + k * type_memory_size tv) m)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all for_array_widened_local_path >>
+  disch_then (qx_choosel_then [`name`,`path`,`captured`,`root`,`room`,`rw`,`delta`,`src`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  qpat_assum `!name path. for_array_local_path _ _ _ _ _ ==> _`
+    (drule_then assume_tac) >>
+  `?entry. lookup_scopes name es.scopes = SOME entry /\
+    entry.type = captured.type /\ evaluate_subscripts entry.type entry.value path = INL (ArrayV av)` by
+    (Cases_on `lookup_scopes name es.scopes` >> gvs[]) >>
+  `?ty. c.ce_var_type name = SOME ty` by
+    (qpat_assum `expr_sim_inv_mods _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
+     qpat_assum `env_consistent _ _ _`
+       (strip_assume_tac o REWRITE_RULE [vyperTypeInvariantsTheory.env_consistent_def,
+                                       vyperTypeInvariantsTheory.env_scopes_consistent_def]) >>
+     `IS_SOME (FLOOKUP env.var_types name)` by
+       (qpat_assum `!id ent. lookup_scopes id es.scopes = SOME ent ==> IS_SOME _`
+          (drule_then ACCEPT_TAC)) >>
+     Cases_on `FLOOKUP env.var_types name` >> gvs[] >> metis_tac[]) >>
+  drule_all nonslot_place_root_type >> strip_tac >>
+  `lookup_var root s = SOME rw` by metis_tac[] >>
+  `mem_path_offset entry.type path = SOME (delta,ArrayTV src bd)` by simp[] >>
+  qabbrev_tac `xs = array_elements (ArrayTV tv bd) av` >>
+  `xs = array_elements (ArrayTV src bd) av` by
+    simp[Abbr `xs`, array_elements_same_evaluated_layout, EQ_SYM_EQ] >>
+  `k < LENGTH xs` by
+    (qpat_assum `k < LENGTH vs` mp_tac >>
+     qpat_assum `vs = MAP Value xs` (fn th => simp[NoAsms, th, listTheory.LENGTH_MAP])) >>
+  drule_all for_local_place_array_current_child >> strip_tac >>
+  drule_then strip_assume_tac stmt_state_rel_local_ptrs_alloca >>
+  drule_all nonslot_place_alloca_extent >> strip_tac >>
+  `type_memory_size src = type_memory_size tv /\
+    type_memory_size (ArrayTV src bd) = type_memory_size (ArrayTV tv bd)` by
+    metis_tac[evaluated_memory_layout_size, evaluated_memory_layout_def] >>
+  `w2n bw + type_memory_size (ArrayTV tv bd) <= s.vs_alloca_next` by decide_tac >>
+  `w2n bw + type_memory_size (ArrayTV tv bd) <= dst \/ dst + capacity <= w2n bw` by decide_tac >>
+  `compatible_bound bd (LENGTH vs)` by
+    (qpat_assum `vs = MAP Value xs` (fn th => simp[NoAsms, th, listTheory.LENGTH_MAP]) >>
+     first_assum ACCEPT_TAC) >>
+  `?v. EL k vs = Value v /\ value_has_type tv v /\ val_wf tv v /\
+     (!m. mem_agree_outside tn.t_mem s.vs_memory m ==>
+       val_in_memory tv v
+         (w2n bw + (case bd of Fixed _ => 0 | Dynamic _ => 32) + k * type_memory_size tv) m)` by
+    (qexists_tac `EL k xs` >>
+     conj_tac >-
+       (qpat_assum `vs = MAP Value xs` (fn th => simp[NoAsms, th]) >>
+        simp[EL_MAP]) >>
+     `value_has_type tv (EL k xs) /\ val_wf tv (EL k xs)` by
+       (qunabbrev_tac `xs` >> irule nonslot_array_element_typed >>
+        simp[] >> metis_tac[evaluate_type_well_formed_type_value]) >>
+     simp[] >> rpt strip_tac >>
+     irule val_in_memory_same_evaluated_layout >>
+     conj_tac >-
+       (qpat_assum `value_has_type tv (EL k xs)` mp_tac >> simp[NoAsms] >>
+        qpat_assum `xs = array_elements (ArrayTV src bd) av` SUBST_ALL_TAC >>
+        simp[]) >>
+     qexists_tac `src` >> rpt conj_tac
+     >- first_assum ACCEPT_TAC
+     >- (qpat_assum `xs = array_elements (ArrayTV src bd) av` (SUBST1_TAC o SYM) >>
+         first_assum ACCEPT_TAC) >>
+     qpat_assum `xs = array_elements (ArrayTV src bd) av` (SUBST1_TAC o SYM) >>
+     qpat_assum `type_memory_size src = type_memory_size tv` (SUBST1_TAC o SYM) >>
+     qpat_assum `!mem. mem_agree_outside _ _ mem ==> val_in_memory src _ _ mem`
+       (drule_then mp_tac) >>
+     simp[NoAsms, AC ADD_ASSOC ADD_COMM]) >>
+  (qpat_assum `compatible_bound bd (LENGTH vs)` (fn th => REWRITE_TAC[th])) >>
+  (qpat_assum `w2n bw + type_memory_size (ArrayTV tv bd) <= s.vs_alloca_next`
+    (fn th => REWRITE_TAC[th])) >>
+  (conj_tac >- asm_rewrite_tac[] >>
+   qexists_tac `v` >> asm_rewrite_tac[])
+QED
+
 (* With explicit stride and type equalities, the actual code is SameTy.
    Source certification uses one reached state's relation and ghosts;
    the execution witnesses below are independent of all dead masks. *)
@@ -343,11 +458,13 @@ Theorem for_nonslot_array_memory_copy_reached:
   vs = MAP Value (array_elements (ArrayTV stv bd) av) /\ k < LENGTH vs /\
   ptr_vv_ok cx (post_value_type c e) rv vv em Gu tu u /\
   (rv = Value (ArrayV av) ==>
-    vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u /\
+    (vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local c cx e (post_value_type c e) em (ArrayV av) vv u) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
   (vv_location vv = NONE \/ vv_location vv = SOME LocMemory) /\
   (rv = Value (ArrayV av) \/ ?name path. rv = PlaceR (MemoryPlace name path)) /\
-  (!name path. rv = PlaceR (MemoryPlace name path) ==>
+  (!name path. for_array_local_path e rv em name path ==>
     OPTION_MAP (\entry. (entry.type,evaluate_subscripts entry.type entry.value path))
       (lookup_scopes name es.scopes) =
     OPTION_MAP (\entry. (entry.type,evaluate_subscripts entry.type entry.value path))
@@ -357,8 +474,7 @@ Theorem for_nonslot_array_memory_copy_reached:
   (!name path. rv = PlaceR (MemoryPlace name path) ==>
     ?entry. lookup_scopes name em.scopes = SOME entry /\
       evaluate_subscripts entry.type entry.value path = INL (ArrayV av)) /\
-  (!name path root sz w. rv = PlaceR (MemoryPlace name path) /\
-    FLOOKUP c.ce_vars name = SOME (PtrVar (Var root) sz) /\
+  (!name root sz w. FLOOKUP c.ce_vars name = SOME (PtrVar (Var root) sz) /\
     lookup_var root u = SOME w ==> lookup_var root s = SOME w) /\
   alloca_frame c em sbExpr u c es s /\
   (!aid r. FLOOKUP u.vs_allocas aid = SOME r ==> FLOOKUP s.vs_allocas aid = SOME r) /\
@@ -432,11 +548,14 @@ Proof
 QED
 
 Resume for_nonslot_array_memory_copy_reached[source]:
-  qpat_x_assum `rv = Value (ArrayV av) \/ _` DISJ_CASES_TAC
-  >- suspend "owned" >>
-  pop_assum (qx_choosel_then [`name`,`path`] SUBST_ALL_TAC) >>
   `not_local_ptr c es.scopes xd` by
     (drule_all_then (ACCEPT_TAC o cj 1) bodyFullForArrayItemReservedTheory.array_item_not_local) >>
+  qpat_x_assum `rv = Value (ArrayV av) \/ _` DISJ_CASES_TAC
+  >- (qpat_assum `rv = Value (ArrayV av) ==> (_ \/ _) /\ _`
+        (drule_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac o cj 1))
+      >- suspend "owned" >>
+      suspend "widened") >>
+  pop_assum (qx_choosel_then [`name`,`path`] SUBST_ALL_TAC) >>
   suspend "placed"
 QED
 
@@ -453,15 +572,24 @@ Resume for_nonslot_array_memory_copy_reached[owned]:
   pure_rewrite_tac[ADD_ASSOC] >> simp[NoAsms]
 QED
 
+Resume for_nonslot_array_memory_copy_reached[widened]:
+  qpat_x_assum `rv = Value (ArrayV av)` SUBST_ALL_TAC >>
+  `evaluate_type (get_tenv cx) (post_value_type c e) = SOME (ArrayTV dtv bd)` by simp[] >>
+  `value_has_type (ArrayTV dtv bd) (ArrayV av)` by simp[] >>
+  drule_all nonslot_widened_memory_child >>
+  unabbrev_all_tac >> qpat_assum `stride = _` SUBST1_TAC >>
+  pure_rewrite_tac[ADD_ASSOC] >> simp[NoAsms]
+QED
+
 Resume for_nonslot_array_memory_copy_reached[placed]:
-  qpat_x_assum `!n p. PlaceR _ = PlaceR _ ==> OPTION_MAP _ _ = _`
-    (assume_tac o SRULE [] o Q.SPECL [`name`,`path`]) >>
+  qpat_x_assum `!n p. for_array_local_path _ _ _ n p ==> OPTION_MAP _ _ = _`
+    (assume_tac o SRULE [for_array_local_path_def] o Q.SPECL [`name`,`path`]) >>
   qpat_x_assum `!n p. PlaceR _ = PlaceR _ ==> runtime_place_typed _ _ _ _`
     (assume_tac o SRULE [] o Q.SPECL [`name`,`path`]) >>
   qpat_x_assum `!n p. PlaceR _ = PlaceR _ ==> ?en. _`
     (assume_tac o SRULE [] o Q.SPECL [`name`,`path`]) >>
-  qpat_x_assum `!n p r z w. PlaceR _ = PlaceR _ /\ _ ==> _`
-    (assume_tac o SRULE [] o Q.SPECL [`name`,`path`]) >>
+  qpat_assum `!n r z w. FLOOKUP _.ce_vars n = _ /\ _ ==> _`
+    (assume_tac o Q.SPEC `name`) >>
   drule_all nonslot_live_place_memory_child >>
   unabbrev_all_tac >> qpat_assum `stride = _` SUBST1_TAC >>
   pure_rewrite_tac[ADD_ASSOC] >> simp[NoAsms]

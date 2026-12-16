@@ -3,7 +3,7 @@ Ancestors
   loweringPosts valueEncodingDefs
   exprSimProps vyperTypeSystem vyperValue valueEncoding vyperTypeArgFits
   vyperTypeValues context compileEnv valueTypingMemoryProps valueEncodingProps
-  vyperTypeABI
+  vyperTypeABI memoryLayoutRel memoryValueEncoding vyperValueOperation
 
 Theorem expr_val_rel_nonword_transport[local]:
   evaluate_type (get_tenv cx) src = SOME sv /\
@@ -219,6 +219,7 @@ Proof
   `evaluated_memory_layout sv = evaluated_memory_layout dv` by
     (qpat_assum `!ty tv. _ ==> _` (mp_tac o MATCH_MP compatible_evaluated_memory_layout) >>
      metis_tac[]) >>
+  `evaluated_type_fits sv dv` by metis_tac[arg_type_fits_evaluated] >>
   `type_memory_size sv = type_memory_size dv` by
     metis_tac[evaluated_memory_layout_size] >>
   `val_footprint sv v = val_footprint dv v` by metis_tac[compatible_footprint] >>
@@ -248,4 +249,60 @@ Proof
   `expr_val_at ce cx (expr_type out) sa sb ee v op s` by
     (irule expr_val_at_same_layout >> goal_assum (drule_at Any) >> metis_tac[]) >>
   simp[] >> metis_tac[]
+QED
+
+Theorem evaluated_memory_layout_word_size[local]:
+  (32 * word_size n + 31) DIV 32 = (n + 31) DIV 32
+Proof
+  `word_size (32 * word_size n) = word_size n` by
+    simp[Once vfmConstantsTheory.word_size_def, arithmeticTheory.ADD_COMM,
+         arithmeticTheory.ADD_DIV_ADD_DIV] >>
+  fs[vfmConstantsTheory.word_size_def]
+QED
+
+Theorem evaluated_memory_layout_rel[local]:
+  !tv. memory_layout_rel tv (evaluated_memory_layout tv)
+Proof
+  ho_match_mp_tac evaluated_memory_layout_ind >>
+  simp[evaluated_memory_layout_def, memory_layout_rel_bytestring,
+       evaluated_memory_layout_word_size, memory_layout_rel_array] >>
+  rpt strip_tac >> irule memory_layout_rel_tuple >>
+  Induct_on `tvs` >>
+  simp[memory_layouts_rel_nil, memory_layouts_rel_cons] >>
+  metis_tac[]
+QED
+
+Theorem equal_evaluated_memory_layout_rel:
+  evaluated_memory_layout src = evaluated_memory_layout dst ==>
+  memory_layout_rel src dst
+Proof
+  strip_tac >>
+  qspecl_then [`src`] assume_tac evaluated_memory_layout_rel >>
+  qspecl_then [`dst`] assume_tac evaluated_memory_layout_rel >>
+  fs[memory_layout_rel_def] >> metis_tac[]
+QED
+
+Theorem val_in_memory_same_evaluated_layout:
+  evaluated_memory_layout src = evaluated_memory_layout dst /\
+  value_has_type src v /\ value_has_type dst v /\
+  val_in_memory src v off mem ==>
+  val_in_memory dst v off mem
+Proof
+  strip_tac >>
+  drule equal_evaluated_memory_layout_rel >>
+  simp[memoryLayoutRelTheory.memory_layout_rel_def] >> strip_tac >>
+  irule memory_value_rel_val_in_memory >>
+  simp[] >>
+  qpat_assum `!v off mem. memory_value_rel _ _ _ _ = _`
+    (once_rewrite_tac o single o GSYM) >>
+  irule val_in_memory_memory_value_rel >> simp[]
+QED
+
+Theorem array_elements_same_evaluated_layout:
+  evaluated_memory_layout src = evaluated_memory_layout dst ==>
+  array_elements (ArrayTV src bd) av = array_elements (ArrayTV dst bd) av
+Proof
+  strip_tac >> drule equal_evaluated_memory_layout_rel >>
+  simp[memoryLayoutRelTheory.memory_layout_rel_def] >> strip_tac >>
+  Cases_on `av` >> Cases_on `bd` >> simp[array_elements_def]
 QED
