@@ -73,7 +73,7 @@ Proof
   rpt strip_tac >> gvs[]
 QED
 
-Theorem register_abi_arg_allocation[local]:
+Theorem register_abi_arg_allocation:
   compile_register_abi_arg ce name prim dyn info msz off opc hi adj st = (ce',fin) ==>
   ?buf alloc sa.
     compile_alloc_buffer msz alloc = (buf,sa) /\

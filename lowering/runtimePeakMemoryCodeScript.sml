@@ -2688,7 +2688,8 @@ Proof
   simp[extract_context_with_internals_def, compiler_dalloca_windows_def,
        AllCaseEqs()] >> strip_tac >> gvs[] >>
   drule package_internal_blocks_subset >> strip_tac >>
-  gvs[mk_venom_context_def, mk_raw_function_def, EVERY_MEM] >>
+  gvs[mk_venom_context_def, mk_raw_function_def, order_abi_encode_blocks_mem,
+      EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
   `MEM bb st.cs_blocks \/
     bb = <|bb_label := st.cs_current_bb; bb_instructions := st.cs_current_insts|>`
       by metis_tac[MEM_APPEND, MEM_REVERSE, MEM] >>
