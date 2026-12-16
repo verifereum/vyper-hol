@@ -2,7 +2,7 @@ Theory dftGasInvExtraction
 Ancestors
   o2UnitShapeDefs dftGasInvTraceOrder
   dftGasInvInversion dftGasInvFlexibleTrace dftGasInvResidualTrace dftGasInvCrossingProbe
-  dftGasInvSSAProbe dftGasInvOracleFrame dftGasOracleDefs dftStaticAbortExtension
+  dftGasInvSSAProbe dftGasInvOracleFrame dftGasOracleDefs dftStaticAbortTrace
   dftRunRel dftScheduleOrder dftCorrectness dftAvailability dftBlockSim dftStructural
   venomExecSemantics venomInst venomState list rich_list pred_set sorting
   dftSsaPreserve dftPermSim venomWf dftWf

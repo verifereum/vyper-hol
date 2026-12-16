@@ -5,7 +5,7 @@ Ancestors
   dftGasInvForwardActive dftGasInvCrossingProbe dftGasInvPairedHistory
   dftGasOracleDefs dftRunRel dftScheduleOrder dftDefs o1PassContract
   unitMemInv unitShapeDefs contextCodegenRel venomExecSemantics
-  dftStaticAbortCompletion dftStaticAbortInterval dftStaticAbortExtension
+  dftStaticAbortCompletion dftStaticAbortInterval dftStaticAbortExtension dftStaticAbortTrace
   dftGasInvOracleFrame staticAbortDefs staticShadowEventReachable
   dftGasInvFlexibleTrace dftGasToListReachBoundary venomInst venomState list
 

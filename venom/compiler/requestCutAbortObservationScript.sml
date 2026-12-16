@@ -1,6 +1,6 @@
 Theory requestCutAbortObservation
 Ancestors
-  requestCutEventAbort requestCutNativeEventCover dftStaticAbortCompletion dftStaticAbortExtension
+  requestCutEventAbort requestCutNativeEventCover dftStaticAbortCompletion dftStaticAbortExtension dftStaticAbortTrace
   dftGasOracleInv[qualified] dftDecodePairedRead[qualified]
   decodeAbortDefs[qualified]
   dftGasInvMemoryObservation dftGasToListReachBoundary dftGasOracleDefs

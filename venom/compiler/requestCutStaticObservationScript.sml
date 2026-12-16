@@ -1,6 +1,6 @@
 Theory requestCutStaticObservation
 Ancestors
-  dftStaticAbortCompletion dftStaticAbortExtension dftGasInvMemoryObservation
+  dftStaticAbortCompletion dftStaticAbortExtension dftStaticAbortTrace dftGasInvMemoryObservation
   dftGasInvPairedHistory dftGasInvFlexibleTrace dftGasInvTerminalReach dftGasOracleDefs dftRunRel dftDefs
   o1PassContract staticAbortDefs venomInst venomState list
 

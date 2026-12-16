@@ -9,7 +9,7 @@ Ancestors
   venomExecProps venomExecProofs venomInstProofs oracleExecProps opcodeClass venomState venomInst
   pred_set list rich_list venomCallOracleDefs dftGasInvInversion
   dftGasInvResidualTrace dftGasInvPrefixRun dftGasInvReachSlice
-  dftStaticAbortExtension dftStructural dftCorrectness dftDefs passSharedDefs sorting
+  dftStaticAbortExtension dftStaticAbortTrace dftStructural dftCorrectness dftDefs passSharedDefs sorting
   staticAbortDefs
 Libs
   stepInstBaseLib
