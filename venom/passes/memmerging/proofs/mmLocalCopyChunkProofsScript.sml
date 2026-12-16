@@ -3,7 +3,7 @@ Ancestors
   mmLocalCopyGroupShapeProofs mmLocalStructureProofs mmSupplySsaProofs
   mmDfgProofs mmWfProofs mmTransformSupply mmTransform mmScan mmCopy
   irSupplyFreshProps irSupply venomFnScheduleRunner venomInst venomWf
-  list rich_list alist arithmetic
+  fmpStepList[qualified] list rich_list alist arithmetic
 
 Triviality copy_chunk_supply:
   apply_groups_inst_supply mode [] [(i.inst_id,cg)] s i = (out,t) ==>
@@ -43,19 +43,6 @@ Proof
   metis_tac[LESS_LESS_EQ_TRANS, MEM]
 QED
 
-Triviality copy_chunk_compose:
-  FLAT (MAP f (FLAT (MAP chunk xs))) =
-    FLAT (MAP (\i. FLAT (MAP f (chunk i))) xs)
-Proof
-  Induct_on `xs` >> simp[MAP_APPEND]
-QED
-
-Triviality copy_chunk_singletons:
-  !xs. FLAT (MAP (\i. [i]) xs) = xs
-Proof
-  Induct >> simp[]
-QED
-
 Triviality copy_chunk_keep:
   (!j. MEM j ch ==> j.inst_id = i.inst_id \/ lo <= j.inst_id) /\
   rep.inst_id < lo /\ EVERY (\id. id < lo) ns /\
@@ -73,7 +60,7 @@ Proof
      `x.inst_id = i.inst_id \/ lo <= x.inst_id` by metis_tac[] >>
      `x.inst_id <> rep.inst_id /\ ~MEM x.inst_id ns` by
        metis_tac[NOT_LESS_EQUAL] >> simp[]) >>
-  pop_assum SUBST1_TAC >> simp[copy_chunk_singletons]
+  pop_assum SUBST1_TAC >> simp[fmpStepListTheory.list_expand_identity]
 QED
 
 Triviality copy_chunk_lookup_source:
@@ -108,12 +95,6 @@ Proof
   metis_tac[]
 QED
 
-Triviality copy_chunk_find_absent:
-  !xs. FIND P xs = NONE <=> EVERY (\i. ~P i) xs
-Proof
-  Induct >> simp[FIND_thm] >> rw[]
-QED
-
 Triviality copy_chunk_id_projection:
   EVERY (\i. i.inst_id < lo) orig /\
   FILTER (\id. id < lo) (MAP (\i. i.inst_id) xs) = MAP (\i. i.inst_id) orig /\
@@ -135,7 +116,7 @@ Proof
   `cg.cg_inst_ids = []` by
     (Cases_on `cg.cg_inst_ids` >> simp[] >>
      qpat_x_assum `FIND _ _ = NONE` mp_tac >>
-     simp[copy_chunk_find_absent, EVERY_MEM, MEM_REVERSE] >>
+     simp[mm_dfg_find_none, EXISTS_MEM, MEM_REVERSE] >>
      qpat_x_assum `FILTER _ (MAP _ xs) = MAP _ orig` (mp_tac o AP_TERM ``MEM (h:num)``) >>
      simp[NoAsms, MEM_FILTER, MEM_MAP] >> metis_tac[MEM]) >>
   simp[rep_of_group_def, sort_ids_by_block_def, FILTER_EQ_NIL, EVERY_MEM]
@@ -286,8 +267,6 @@ Proof
   simp[MEM_APPEND] >> disj1_tac >> simp[] >>
   irule copy_chunk_keep >> qexistsl_tac [`i`, `lo`] >> asm_rewrite_tac[]
 QED
-
-
 Triviality copy_chunk_group_geometry:
   mm_supply_dfg_inv rest (xs,dfg,s) /\ EVERY inst_wf orig /\
   rep_of_group xs cg = rep_of_group orig cg /\
@@ -349,6 +328,7 @@ Proof
   rpt strip_tac >> metis_tac[LESS_EQ_TRANS]
 QED
 
+(* Each processed group contributes its own NOP decisions and prefix supply. *)
 Triviality copy_chunks_fold:
   mm_supply_dfg_inv rest (orig,seed,sk) /\ EVERY inst_wf orig ==>
   !groups ys g t.
@@ -374,7 +354,7 @@ Triviality copy_chunks_fold:
              ==> MEM i.inst_id ns)
         | SOME cg =>
             ~MEM i.inst_id ns /\
-            ?pre suf xs graph alloc alloc' .
+            ?pre suf xs graph alloc alloc'.
               groups = pre ++ cg::suf /\
               FOLDL (mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps) mode)
                 (orig,seed,sk) pre = (xs,graph,alloc) /\
@@ -391,7 +371,7 @@ Proof
   ho_match_mp_tac SNOC_INDUCT >> conj_tac
   >- (simp[FILTER_EQ_ID, EVERY_MAP, combinTheory.o_DEF, rep_map_of_groups_def,
            ir_supply_extends_refl, mm_local_group_ids_def] >>
-      qexistsl_tac [`[]`, `\i. [i]`] >> simp[copy_chunk_singletons]) >>
+      qexistsl_tac [`[]`, `\i. [i]`] >> simp[fmpStepListTheory.list_expand_identity]) >>
   qx_gen_tac `pre` >>
   disch_then (markerLib.hide_tac "copyChunksIH") >>
   qx_gen_tac `cg` >>
@@ -466,7 +446,9 @@ Proof
                         else [j]) (chunk i))`] >>
   conj_tac
   >- (qpat_x_assum `mm_apply_copy_group _ _ _ _ = _` mp_tac >>
-      simp[mm_apply_copy_group_def, Abbr `fresh_nops`, GSYM copy_chunk_compose]) >>
+      simp[mm_apply_copy_group_def, Abbr `fresh_nops`] >>
+      PURE_REWRITE_TAC[GSYM LIST_BIND_def] >>
+      simp[NoAsms, LIST_BIND_LIST_BIND, combinTheory.C_DEF, combinTheory.o_DEF]) >>
   conj_tac
   >- (simp[NoAsms, MEM_APPEND] >> metis_tac[]) >>
   qpat_x_assum `fresh_nops = nop_ids_of_group _ _ _ _` kall_tac >>
