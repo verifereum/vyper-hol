@@ -10,7 +10,7 @@ Libs
 
 Theorem probe_source_entry:
   !input static.
-    MEM input [probe_a; probe_b; probe_c; probe_d; probe_static] ==>
+    MEM input [probe_a; probe_b; probe_c; probe_d] ==>
     !orc vs ctx p d fn inst t.
       ev_reachable orc vs ctx p d fn inst t ==>
       vs = probe_initial static /\ ctx = probe_ctx (probe_fn input) ==>
@@ -38,7 +38,7 @@ val target_entry_tac =
 
 Theorem probe_target_entry:
   !input static.
-    MEM input [probe_a; probe_c; probe_d; probe_static] ==>
+    MEM input [probe_a; probe_c; probe_d] ==>
     ev_reachable (K 0w) (probe_initial static)
       (probe_ctx (dft_fn (probe_fn input))) [] 1
       (dft_fn (probe_fn input)) (HD (HD (dft_fn (probe_fn input)).fn_blocks).bb_instructions)
@@ -60,14 +60,13 @@ Theorem probe_shapes:
   o1_ctx_shape (probe_ctx (probe_fn probe_a)) /\
   o1_ctx_shape (probe_ctx (probe_fn probe_b)) /\
   o1_ctx_shape (probe_ctx (probe_fn probe_c)) /\
-  o1_ctx_shape (probe_ctx (probe_fn probe_d)) /\
-  o1_ctx_shape (probe_ctx (probe_fn probe_static))
+  o1_ctx_shape (probe_ctx (probe_fn probe_d))
 Proof
   rpt conj_tac >> irule o1_ctx_shape_check_sound >> EVAL_TAC
 QED
 
 Theorem probe_input_wf:
-  !input. MEM input [probe_a; probe_b; probe_c; probe_d; probe_static] ==>
+  !input. MEM input [probe_a; probe_b; probe_c; probe_d] ==>
     wf_function (probe_fn input) /\ fn_inst_wf (probe_fn input) /\
     fn_pseudos_prefix (probe_fn input) /\
     EVERY (\i. i.inst_opcode <> ALLOCA) (fn_insts (probe_fn input))
@@ -84,7 +83,7 @@ Proof
 QED
 
 Theorem probe_input_ssa:
-  !input. MEM input [probe_a; probe_b; probe_c; probe_d; probe_static] ==>
+  !input. MEM input [probe_a; probe_b; probe_c; probe_d] ==>
     wf_ssa (probe_fn input)
 Proof
   `!path. path <> [] /\ HD path = "entry" ==> MEM "entry" path` by
@@ -95,7 +94,7 @@ Proof
 QED
 
 Theorem probe_dft_fn_rel:
-  !input. MEM input [probe_a; probe_b; probe_c; probe_d; probe_static] ==>
+  !input. MEM input [probe_a; probe_b; probe_c; probe_d] ==>
     dft_fn_rel (probe_fn input) (dft_fn (probe_fn input))
 Proof
   rpt strip_tac >>

@@ -71,16 +71,8 @@ Definition probe_d_def:
      mk_inst 8 STOP [] []]
 End
 
-Definition probe_static_def:
-  probe_static =
-    [mk_inst 0 CREATE ^create_args ["created"];
-     mk_inst 1 MLOAD [Lit 64w] ["word"];
-     mk_inst 2 CREATE [Var "created"; Lit 0w; Var "word"] ["last"];
-     mk_inst 3 STOP [] []]
-End
-
 val probe_inputs =
-  [``probe_a``, ``probe_b``, ``probe_c``, ``probe_d``, ``probe_static``];
+  [``probe_a``, ``probe_b``, ``probe_c``, ``probe_d``];
 
 val probe_schedules = save_thm ("probe_schedules", LIST_CONJ
   (map (fn input => EVAL ``dft_fn (probe_fn ^input)``) probe_inputs));

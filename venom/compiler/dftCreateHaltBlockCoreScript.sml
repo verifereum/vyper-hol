@@ -1,11 +1,11 @@
-Theory dftCreateHaltBlockD
+Theory dftCreateHaltBlockCore
 Ancestors
   dftCreateHaltBlockProbe dftCreateHaltBlockFacts dftDefs
   createHaltDefs decodeAbortDefs dftGasOracleDefs dftGasAheadDefs dftRunRel
   lowerDloadDefs o1PassContract unitMemInv unitTransformDefs
   contextCodegenRel venomExecSemantics venomInst venomState finite_map words list
 Libs
-  numLib wordsLib
+  wordsLib
 
 val core = ``
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
@@ -50,13 +50,13 @@ val (d_premises, d_conclusion) =
 val d_source = ``probe_fn probe_d``;
 val d_target = ``dft_fn ^d_source``;
 
-Theorem probe_d_decode_word_source_unreachable:
+Theorem probe_d_word_source_unreachable:
   (?p d fn s. ev_reachable (K 0w) (probe_initial F) (probe_ctx ^d_source)
     p d fn (EL 4 probe_d) s) = F
 Proof
   simp[] >> rpt strip_tac >>
   drule (MP (Q.SPECL [`probe_d`, `F`] probe_source_entry)
-    (EQT_ELIM (EVAL ``MEM probe_d [probe_a; probe_b; probe_c; probe_d; probe_static]``))) >>
+    (EQT_ELIM (EVAL ``MEM probe_d [probe_a; probe_b; probe_c; probe_d]``))) >>
   simp[] >> EVAL_TAC
 QED
 
@@ -135,7 +135,7 @@ fun premise_values premises values =
 fun source_entry input =
   let
     val membership = EQT_ELIM (EVAL
-      ``MEM ^input [probe_a; probe_b; probe_c; probe_d; probe_static]``)
+      ``MEM ^input [probe_a; probe_b; probe_c; probe_d]``)
   in
     MP (ISPECL [input, F] probe_source_entry) membership
   end;
@@ -273,3 +273,153 @@ val premise_names =
 val _ = ListPair.appEq (fn (name, thm) =>
   ignore (save_thm ("probe_d_" ^ name, thm)))
   (premise_names, CONJUNCTS probe_d_premises);
+
+val a_source = ``probe_fn probe_a``;
+val a_target = ``dft_fn ^a_source``;
+val b_source = ``probe_fn probe_b``;
+val b_target = ``dft_fn ^b_source``;
+val c_source = ``probe_fn probe_c``;
+val c_target = ``dft_fn ^c_source``;
+
+Definition probe_b_word_state_def:
+  probe_b_word_state = update_var "created" 1w (probe_initial F) with vs_inst_idx := 2
+End
+
+val initial = ``probe_initial F``;
+val (a_premises, _) = instantiate_core (``probe_a``, ``1:num``, initial, ``0:num``);
+val (b_premises, _) =
+  instantiate_core (``probe_b``, ``2:num``, ``probe_b_word_state``, ``0:num``);
+val (c_premises, _) = instantiate_core (``probe_c``, ``1:num``, initial, ``0:num``);
+
+fun word_unreachable source read =
+  ``(?p d fn s. ev_reachable (K 0w) (probe_initial F) (probe_ctx ^source) p d fn ^read s) = F``;
+
+fun source_unreachable_tac input =
+  simp[] >> rpt strip_tac >> drule (source_entry input) >> simp[] >> EVAL_TAC;
+
+val a_word_unreachable = word_unreachable a_source ``EL 1 probe_a``;
+val b_word_unreachable = word_unreachable b_source ``EL 2 probe_b``;
+val c_word_unreachable = word_unreachable c_source ``EL 1 probe_c``;
+
+Theorem probe_a_word_source_unreachable:
+  ^a_word_unreachable
+Proof
+  source_unreachable_tac ``probe_a``
+QED
+
+Theorem probe_b_word_source_unreachable:
+  ^b_word_unreachable
+Proof
+  source_unreachable_tac ``probe_b``
+QED
+
+Theorem probe_c_word_source_unreachable:
+  ^c_word_unreachable
+Proof
+  source_unreachable_tac ``probe_c``
+QED
+
+val mul_zero_decode_tac =
+  decode_at_tac >> qexists_tac `2` >> simp[] >> conj_tac
+  >- (rewrite_tac[read_window_anchored_def] >> EVAL_TAC >>
+      rpt strip_tac >> sg `p = 1 \/ p = 2` >- decide_tac >>
+      gvs[] >> EVAL_TAC >> rw[] >> DISJ1_TAC >>
+      FIRST [qexists_tac `0` >> EVAL_TAC >> NO_TAC, qexists_tac `1` >> EVAL_TAC]) >>
+  pure_decode_tac;
+
+Theorem probe_a_decode_word_target:
+  decode_read_at ^a_target (EL 1 probe_a) (probe_initial F) = T
+Proof
+  mul_zero_decode_tac
+QED
+
+Theorem probe_c_decode_word_target:
+  decode_read_at ^c_target (EL 1 probe_c) (probe_initial F) = T
+Proof
+  mul_zero_decode_tac
+QED
+
+Theorem probe_b_schedule_unchanged:
+  ^b_target = ^b_source
+Proof
+  rewrite_tac[probe_schedules] >> EVAL_TAC
+QED
+
+Theorem probe_b_word_target_unreachable:
+  ^(word_unreachable b_target ``EL 2 probe_b``)
+Proof
+  rewrite_tac[probe_b_schedule_unchanged] >> ACCEPT_TAC (EQF_ELIM probe_b_word_source_unreachable)
+QED
+
+Theorem probe_b_decode_word_at_cut:
+  decode_read_at ^b_target (EL 2 probe_b) probe_b_word_state = T
+Proof
+  decode_at_tac >> qexists_tac `5` >> simp[] >> conj_tac
+  >- (rewrite_tac[read_window_anchored_def] >> EVAL_TAC >>
+      rpt strip_tac >> sg `p = 3 \/ p = 4 \/ p = 5` >- decide_tac >>
+      gvs[] >> EVAL_TAC >> rw[] >>
+      FIRST [DISJ1_TAC >> qexists_tac `2` >> EVAL_TAC >> NO_TAC,
+             DISJ1_TAC >> qexists_tac `3` >> EVAL_TAC >> NO_TAC,
+             DISJ1_TAC >> qexists_tac `4` >> EVAL_TAC >> NO_TAC,
+             DISJ2_TAC >> irule (CONJUNCT1 anchored_before_rules) >>
+             qexistsl_tac [`1`, `1`] >> EVAL_TAC >> simp[relationTheory.RTC_REFL] >>
+             gen_tac >> Cases_on `i = 1` >> Cases_on `i = 2` >>
+             gvs[] >> EVAL_TAC >> decide_tac]) >>
+  simp_tac std_ss [Once pure_decode_run_def] >>
+  EVAL_TAC >> simp[WORD_MULT_CLAUSES, eval_operand_def, lookup_var_def, FLOOKUP_UPDATE] >>
+  EVAL_TAC >> pure_decode_tac
+QED
+
+fun false_premises premises indices =
+  premise_values premises (List.tabulate (14, fn i =>
+    if List.exists (fn j => i + 1 = j) indices then F else T));
+
+fun target_entry_tac input =
+  mp_tac (ISPECL [input, F] probe_target_entry) >>
+  EVAL_TAC >> simp[probe_schedules];
+
+val decode_memory_tac = fn decode =>
+  simp[lowered_mem_fact_def, lowered_mem_ok_def, decode];
+
+fun common_premises_tac input reach decode =
+  rpt conj_tac
+  >- schedule_tac
+  >- schedule_tac
+  >- EVAL_TAC
+  >- simp[probe_shapes]
+  >- labels_tac
+  >- EVAL_TAC
+  >- EVAL_TAC
+  >- layout_tac
+  >- EVAL_TAC
+  >- source_memory_tac input
+  >- reach
+  >- gas_tac
+  >- EVAL_TAC >>
+  decode_memory_tac decode;
+
+Theorem probe_a_premises:
+  ^(false_premises a_premises [14])
+Proof
+  common_premises_tac ``probe_a`` (target_entry_tac ``probe_a``) probe_a_decode_word_target
+QED
+
+Theorem probe_b_premises:
+  ^(false_premises b_premises [11, 14])
+Proof
+  common_premises_tac ``probe_b``
+    (simp[probe_b_schedule_unchanged] >> source_unreachable_tac ``probe_b``)
+    probe_b_decode_word_at_cut
+QED
+
+Theorem probe_c_premises:
+  ^(false_premises c_premises [14])
+Proof
+  common_premises_tac ``probe_c`` (target_entry_tac ``probe_c``) probe_c_decode_word_target
+QED
+
+val _ = List.app (fn (block, results) =>
+  ListPair.appEq (fn (name, thm) =>
+    ignore (save_thm ("probe_" ^ block ^ "_" ^ name, thm)))
+    (premise_names, CONJUNCTS results))
+  [("a", probe_a_premises), ("b", probe_b_premises), ("c", probe_c_premises)];
