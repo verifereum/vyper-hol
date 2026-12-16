@@ -613,7 +613,7 @@ Proof
   Cases_on `clamp` >> disch_then strip_assume_tac >> gvs[] >>
   simp[compile_abi_clamp_basetype_def, compile_abi_int_clamp_def,
        compile_abi_bytes_clamp_def, compile_abi_arg_ptr_guard_def,
-       compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] >>
+       compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def, compile_abi_decode_ptr_bound_def] >>
   runtime_region_tac [runtime_region_abi_addr_range]
 QED
 

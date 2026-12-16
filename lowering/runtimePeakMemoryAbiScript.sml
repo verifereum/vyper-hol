@@ -72,7 +72,7 @@ Proof
   Cases_on `clamp` >> rpt conj_tac >>
   simp[compile_abi_clamp_basetype_def, compile_abi_int_clamp_def,
        compile_abi_bytes_clamp_def, compile_getelemptr_abi_def,
-       compile_abi_decode_dyn_elem_ptr_def] >>
+       compile_abi_decode_dyn_elem_ptr_def, compile_abi_decode_ptr_bound_def] >>
   rpt strip_tac >> windows_tac []
 QED
 
@@ -88,7 +88,8 @@ Theorem dalloca_windows_abi_decode:
 Proof
   ho_match_mp_tac compile_abi_decode_to_buf_ind >>
   rpt conj_tac >> rpt gen_tac >> rpt strip_tac >>
-  simp[Once compile_abi_decode_to_buf_def, compile_abi_decode_static_def]
+  simp[Once compile_abi_decode_to_buf_def, compile_abi_decode_static_def,
+       compile_abi_decode_end_check_def]
   >>> SPLIT_LT 2 (ALL_LT, ALLGOALS (windows_tac [dalloca_windows_abi_decode_helpers]))
   >>> SPLIT_LT 1 (ALL_LT,
         SPLIT_LT 1 (ALLGOALS (windows_tac [dalloca_windows_abi_decode_helpers]), ALL_LT))
