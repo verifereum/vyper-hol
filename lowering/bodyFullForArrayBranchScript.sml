@@ -228,12 +228,14 @@ Resume compile_for_nonslot_array_frag_full[rounds]:
      simp[]) >>
   `!v. rv = Value v /\ ~is_word_type (post_value_type cenv e) /\
     ~is_bytestring_type (post_value_type cenv e) ==>
-    vv_own cenv cx (post_value_type cenv e) sa se em rv vv tL /\
+    (vv_own cenv cx (post_value_type cenv e) sa se em rv vv tL \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local cenv cx e (post_value_type cenv e) em v vv tL) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)` by
     (gen_tac >> strip_tac >>
-     qpat_assum `!v. rv = Value v /\ _ ==> vv_own _ _ _ _ _ _ _ _ tL /\ _`
-       (drule_all_then strip_assume_tac) >>
-     simp[] >> rpt strip_tac >>
+     qpat_assum `!v. rv = Value v /\ _ ==> (_ \/ _) /\ _`
+       (drule_all_then (map_every assume_tac o CONJUNCTS)) >>
+     conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
      qpat_assum `!ty p. vv = LocatedValue ty p ==> _` (drule_then mp_tac) >>
      qpat_assum `!v. rv = Value v ==> vv_location vv <> SOME LocCode`
        (drule_then mp_tac) >>

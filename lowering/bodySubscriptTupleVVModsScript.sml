@@ -183,7 +183,8 @@ Resume subscript_tuple_vv_sim_full_mods[selected]:
   `!v. raw = Value v ==>
         (vv_own cenv cx (TupleT tys) sa sm mid raw bvv s \/
          (~vyperTypeSystem$expr_writes_ok (\_. F) obj /\
-          vv_detached_local cenv cx (TupleT tys) mid v bvv s)) /\
+          vv_detached_local cenv cx (TupleT tys) mid v bvv s) \/
+         vv_widened_local cenv cx obj (TupleT tys) mid v bvv s) /\
         (vv_loc bvv = LocMemory \/ cenv.ce_is_ctor /\ vv_loc bvv = LocCode)` by
     (qpat_x_assum `!v. raw = Value v /\ _ ==> _` mp_tac >>
      simp[is_word_type_def,is_bytestring_type_def] >> strip_tac >>

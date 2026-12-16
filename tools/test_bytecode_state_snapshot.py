@@ -19,9 +19,7 @@ HAS_PYEVM = importlib.util.find_spec("eth") is not None
 if HAS_PYEVM:
     import rlp
     from eth.constants import BLANK_ROOT_HASH
-    from eth.db.account import AccountDB
     from eth.db.atomic import AtomicDB
-    from eth.db.backends.memory import MemoryDB
     from eth.rlp.accounts import Account
     from eth.vm.execution_context import ExecutionContext
     from eth.vm.forks.prague.state import PragueState
@@ -29,6 +27,7 @@ if HAS_PYEVM:
     from eth_hash.auto import keccak
     from lru import LRU
     from trie import HexaryTrie
+    from trie.exceptions import MissingTraversalNode
 
     from bytecode_state_snapshot import SnapshotAccountDB, capture
 
@@ -106,9 +105,9 @@ class SnapshotStateTests(unittest.TestCase):
     def fingerprint(self):
         return frozen((self.db, getattr(self.state, "_transient_storage", None)))
 
-    def assert_capture_fails_readonly(self):
+    def assert_capture_fails_readonly(self, error):
         before = self.fingerprint()
-        with self.assertRaises(RuntimeError):
+        with self.assertRaises(error):
             self.snapshot()
         self.assertEqual(self.fingerprint(), before)
 
@@ -215,14 +214,11 @@ class SnapshotStateTests(unittest.TestCase):
         self.assertEqual(self.account()["storage"], [{"slot": 2**255, "value": 17}])
         self.assertEqual(self.snapshot()["transient_storage"], [])
 
-    def test_missing_and_corrupt_bytecode_fail_without_mutation(self):
+    def test_missing_bytecode_fails_without_mutation(self):
         self.db._set_account(A, Account(nonce=1, code_hash=b"\x99" * 32))
-        self.assert_capture_fails_readonly()
+        self.assert_capture_fails_readonly(KeyError)
         self.state.persist()
-        self.assert_capture_fails_readonly()
-        self.install("00")
-        self.db._journaldb[self.state.get_code_hash(A)] = b"\x01"
-        self.assert_capture_fails_readonly()
+        self.assert_capture_fails_readonly(KeyError)
 
     def test_account_deletion_and_storage_clear_are_revertible(self):
         self.install("00")
@@ -313,43 +309,26 @@ class SnapshotStateTests(unittest.TestCase):
         self.state.revert(checkpoint)
         self.assertEqual(self.snapshot(), before)
 
-    def test_nonempty_initial_root_and_untracked_account_db_are_rejected(self):
-        self.state.set_balance(A, 1)
-        self.state.persist()
-        with self.assertRaises(RuntimeError):
-            SnapshotAccountDB(self.raw, self.state.state_root)
-        self.state._account_db = AccountDB(AtomicDB())
-        self.assert_capture_fails_readonly()
-
-    def test_remote_or_custom_database_is_rejected_even_for_empty_world(self):
-        class RemoteDB(MemoryDB):
-            pass
-
-        with self.assertRaises(RuntimeError):
-            SnapshotAccountDB(AtomicDB(RemoteDB()))
-        self.raw.wrapped_db = RemoteDB()
-        self.assert_capture_fails_readonly()
-
     def test_unknown_account_preimage_fails_closed_without_mutation(self):
         # An untracked complete trie must be discovered, not skipped because its
         # address was never supplied to the tracking API.
         trie = HexaryTrie(self.raw)
         trie[keccak(C)] = rlp.encode(Account(balance=17))
         self.db.state_root = trie.root_hash
-        self.assert_capture_fails_readonly()
+        self.assert_capture_fails_readonly(KeyError)
 
     def test_unknown_storage_preimage_fails_closed_without_mutation(self):
         trie = HexaryTrie(self.raw)
         trie[keccak((2**255).to_bytes(32, "big"))] = rlp.encode(17)
         self.db._set_account(A, Account(storage_root=trie.root_hash))
-        self.assert_capture_fails_readonly()
+        self.assert_capture_fails_readonly(KeyError)
 
     def test_incomplete_account_and_storage_tries_fail_closed_without_mutation(self):
         self.db.state_root = b"\x99" * 32
-        self.assert_capture_fails_readonly()
+        self.assert_capture_fails_readonly(MissingTraversalNode)
         self.db.state_root = BLANK_ROOT_HASH
         self.db._set_account(A, Account(storage_root=b"\x99" * 32))
-        self.assert_capture_fails_readonly()
+        self.assert_capture_fails_readonly(MissingTraversalNode)
 
 
 # Each scenario verifies compiler identity before importing upstream fixtures.

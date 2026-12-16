@@ -110,7 +110,9 @@ Proof
     simp[FUN_EQ_THM, allocLimitsTheory.type_alloc_ok_def] >>
   `array_slot_base updated = array_slot_base original` by
     metis_tac[allocLimitsPropsTheory.array_slot_base_frame] >>
+  drule_all_then assume_tac allocLimitsPropsTheory.base_from_widened_ifexp_frame >>
   gvs[allocLimitsTheory.alloc_limits_expr_def, allocLimitsTheory.type_alloc_ok_def,
+       allocLimitsTheory.widened_ifexp_subscript_overlap_def,
        exprLoweringTheory.copies_subscript_base_def,
        supportedExprTraverseTheory.supported_expr_exists_def, constSubstCorrectTheory.base_target_root_def] >>
   TRY COND_CASES_TAC >> gvs[] >>
