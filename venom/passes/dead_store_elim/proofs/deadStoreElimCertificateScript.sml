@@ -112,6 +112,36 @@ Proof
   simp[mk_nop_inst_def, mem_write_ops_def, mem_read_ops_def]
 QED
 
+Theorem bp_guard_preserved_by_producer_lookup[local]:
+  !d e b. (!v i. dfg_get_def d v = SOME i ==> dfg_get_def e v = SOME i) ==>
+     !seen v. ~bp_may_include_untracked_root d b seen v ==>
+              ~bp_may_include_untracked_root e b seen v
+Proof
+  rpt gen_tac >> disch_tac >>
+  `!n seen v. n = CARD (FDOM d.dfg_defs DIFF set seen) ==>
+     ~bp_may_include_untracked_root d b seen v ==>
+     ~bp_may_include_untracked_root e b seen v` suffices_by metis_tac[] >>
+  completeInduct_on `n` >> rpt gen_tac >> disch_tac >>
+  once_rewrite_tac[bp_may_include_untracked_root_def] >>
+  Cases_on `MEM v seen \/ bp_get_ptrs b v = []` >> simp[] >>
+  Cases_on `dfg_get_def d v` >> simp[] >>
+  rename1 `dfg_get_def d v = SOME i` >>
+  `dfg_get_def e v = SOME i` by metis_tac[] >> simp[] >>
+  `CARD (FDOM d.dfg_defs DIFF set (v::seen)) < n` by
+    (qpat_x_assum `n = _` SUBST1_TAC >> simp[Excl "CARD_DIFF"] >>
+     irule pred_setTheory.CARD_PSUBSET >>
+     simp[pred_setTheory.FINITE_DIFF, pred_setTheory.PSUBSET_DEF,
+          pred_setTheory.SUBSET_DEF, pred_setTheory.EXTENSION] >>
+     qexists_tac `v` >> fs[dfgDefsTheory.dfg_get_def_def, FLOOKUP_DEF]) >>
+  `!u. ~bp_may_include_untracked_root d b (v::seen) u ==>
+       ~bp_may_include_untracked_root e b (v::seen) u` by metis_tac[] >>
+  Cases_on `i.inst_opcode` >> simp[EXISTS_MEM]
+  >~ [`i.inst_opcode = ASSIGN`]
+  >- (namedCases_on `i.inst_operands` ["", "src rest"] >> simp[] >>
+      Cases_on `src` >> simp[] >> Cases_on `rest` >> simp[]) >>
+  metis_tac[]
+QED
+
 Theorem bp_ptrs_bounded_dse:
   (!bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
              inst.inst_id IN ids ==> inst.inst_outputs = []) /\
@@ -148,32 +178,6 @@ Proof
           GSYM MAP_REVERSE] >>
      first_x_assum irule >> simp[] >>
      metis_tac[venomFnInstsProofsTheory.fn_insts_mem_block]) >>
-  `!d e b. (!v i. dfg_get_def d v = SOME i ==> dfg_get_def e v = SOME i) ==>
-     !seen v. ~bp_may_include_untracked_root d b seen v ==>
-              ~bp_may_include_untracked_root e b seen v` by
-    (rpt gen_tac >> disch_tac >>
-     `!n seen v. n = CARD (FDOM d.dfg_defs DIFF set seen) ==>
-        ~bp_may_include_untracked_root d b seen v ==>
-        ~bp_may_include_untracked_root e b seen v` suffices_by metis_tac[] >>
-     completeInduct_on `n` >> rpt gen_tac >> disch_tac >>
-     once_rewrite_tac[bp_may_include_untracked_root_def] >>
-     Cases_on `MEM v seen \/ bp_get_ptrs b v = []` >> simp[] >>
-     Cases_on `dfg_get_def d v` >> simp[] >>
-     rename1 `dfg_get_def d v = SOME i` >>
-     `dfg_get_def e v = SOME i` by metis_tac[] >> simp[] >>
-     `CARD (FDOM d.dfg_defs DIFF set (v::seen)) < n` by
-       (qpat_x_assum `n = _` SUBST1_TAC >> simp[Excl "CARD_DIFF"] >>
-        irule pred_setTheory.CARD_PSUBSET >>
-        simp[pred_setTheory.FINITE_DIFF, pred_setTheory.PSUBSET_DEF,
-             pred_setTheory.SUBSET_DEF, pred_setTheory.EXTENSION] >>
-        qexists_tac `v` >> fs[dfgDefsTheory.dfg_get_def_def, FLOOKUP_DEF]) >>
-     `!u. ~bp_may_include_untracked_root d b (v::seen) u ==>
-          ~bp_may_include_untracked_root e b (v::seen) u` by metis_tac[] >>
-     Cases_on `i.inst_opcode` >> simp[EXISTS_MEM]
-     >~ [`i.inst_opcode = ASSIGN`]
-     >- (namedCases_on `i.inst_operands` ["", "src rest"] >> simp[] >>
-         Cases_on `src` >> simp[] >> Cases_on `rest` >> simp[]) >>
-     metis_tac[]) >>
   `!ops. IS_SOME (bp_segment_from_ops (dfg_build_function (dse_single_pass ids sp fn)) bp ops).ml_alloca ==>
      bp_segment_from_ops (dfg_build_function (dse_single_pass ids sp fn)) bp ops =
      bp_segment_from_ops (dfg_build_function fn) bp ops` by
@@ -182,7 +186,8 @@ Proof
      `!v. ~bp_may_include_untracked_root d bp [] v ==>
           ~bp_may_include_untracked_root e bp [] v` by
        (`!v i. dfg_get_def d v = SOME i ==> dfg_get_def e v = SOME i` by
-          simp[dfgDefsTheory.dfg_get_def_def] >> metis_tac[]) >>
+          simp[dfgDefsTheory.dfg_get_def_def] >>
+        metis_tac[bp_guard_preserved_by_producer_lookup]) >>
      gen_tac >> Cases_on `ops.iao_ofst` >> simp[bp_segment_from_ops_def, ml_undefined_def] >>
      rename1 `ops.iao_ofst = Var v` >>
      Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
@@ -512,30 +517,9 @@ Proof
      bp_segment_from_ops (dfg_build_function fn) bp ops` by
     (qabbrev_tac `d = dfg_build_function (clear_nops_function fn)` >>
      qabbrev_tac `e = dfg_build_function fn` >>
-     `!seen v. ~bp_may_include_untracked_root d bp seen v ==>
-               ~bp_may_include_untracked_root e bp seen v` by
-       (`!n seen v. n = CARD (FDOM d.dfg_defs DIFF set seen) ==>
-          ~bp_may_include_untracked_root d bp seen v ==>
-          ~bp_may_include_untracked_root e bp seen v` suffices_by metis_tac[] >>
-        completeInduct_on `n` >> rpt gen_tac >> disch_tac >>
-        once_rewrite_tac[bp_may_include_untracked_root_def] >>
-        Cases_on `MEM v seen \/ bp_get_ptrs bp v = []` >> simp[] >>
-        Cases_on `dfg_get_def d v` >> simp[] >>
-        rename1 `dfg_get_def d v = SOME i` >>
-        `dfg_get_def e v = SOME i` by metis_tac[] >> simp[] >>
-        `CARD (FDOM d.dfg_defs DIFF set (v::seen)) < n` by
-          (qpat_x_assum `n = _` SUBST1_TAC >> simp[Excl "CARD_DIFF"] >>
-           irule pred_setTheory.CARD_PSUBSET >>
-           simp[pred_setTheory.FINITE_DIFF, pred_setTheory.PSUBSET_DEF,
-                pred_setTheory.SUBSET_DEF, pred_setTheory.EXTENSION] >>
-           qexists_tac `v` >> fs[dfgDefsTheory.dfg_get_def_def, FLOOKUP_DEF]) >>
-        `!u. ~bp_may_include_untracked_root d bp (v::seen) u ==>
-             ~bp_may_include_untracked_root e bp (v::seen) u` by metis_tac[] >>
-        Cases_on `i.inst_opcode` >> simp[EXISTS_MEM]
-        >~ [`i.inst_opcode = ASSIGN`]
-        >- (namedCases_on `i.inst_operands` ["", "src rest"] >> simp[] >>
-            Cases_on `src` >> simp[] >> Cases_on `rest` >> simp[]) >>
-        metis_tac[]) >>
+     `!v. ~bp_may_include_untracked_root d bp [] v ==>
+          ~bp_may_include_untracked_root e bp [] v` by
+       metis_tac[bp_guard_preserved_by_producer_lookup] >>
      gen_tac >> Cases_on `ops.iao_ofst` >> simp[bp_segment_from_ops_def, ml_undefined_def] >>
      rename1 `ops.iao_ofst = Var v` >>
      Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
