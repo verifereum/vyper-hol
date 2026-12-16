@@ -494,45 +494,45 @@ Proof
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >>
      metis_tac[immutable_copy_ghost_frame_allocas]) >>
-  drule_all toplevel_immutable_load_frame >>
-  disch_then (qspecl_then [`fn`,`PG`,`G1`,`D`] strip_assume_tac) >>
-  rename1 `compile_imm_load_word F imm sop s1 = (value,s2)` >>
-  rename1 `immutable_copy_ghost_frame s1 t1 G1 tn1 s2 t2 G2 tn2 _ _ _` >>
-  `immutable_copy_ghost_frame sa s G tn s2 t2 G2 tn2 0 0 0w /\
-   (!pc. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa s2)
-     (s with vs_inst_idx := pc) G2 tn2)` by
-    (irule toplevel_immutable_frame_append >>
-     qexistsl_tac [`G1`,`s1`,`t1`,`tn1`] >> simp[] >>
-     metis_tac[toplevel_immutable_offset_nonterminators]) >>
-  `not_fresh_at s2 root /\ lookup_var root t2 = SOME b /\
-   ptr_covers G2 tn2 root t2 capacity` by
+  `not_fresh_at s1 root /\ lookup_var root t1 = SOME b /\
+   ptr_covers G1 tn1 root t1 capacity` by
     (conj_tac
      >- (gvs[immutable_copy_ghost_frame_def, copy_runtime_frame_def,
              not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
      conj_tac
-     >- (drule_at Any immutable_copy_ghost_frame_operand >>
-         disch_then (qspec_then `Var root` mp_tac) >>
+     >- (qpat_assum `immutable_copy_ghost_frame sa s _ _ s1 t1 _ _ _ _ _`
+           (mp_then Any mp_tac (Q.INST [`op` |-> `Var root`]
+             immutable_copy_ghost_frame_operand)) >>
          simp[copy_old_operand_def, eval_operand_def]) >>
      metis_tac[immutable_copy_ghost_frame_covers]) >>
   `w2n b+capacity < dimword (:256)` by decide_tac >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp t2` by
-    (qpat_assum `immutable_copy_ghost_frame _ s _ _ _ t2 _ _ _ _ _` mp_tac >>
-     qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     metis_tac[immutable_copy_ghost_frame_allocas]) >>
   drule_all toplevel_immutable_destination_frame >>
   disch_then (qspecl_then [`fn`,`PG`,`D`] strip_assume_tac) >>
-  gvs[] >> suspend "store_and_compose"
+  gvs[] >>
+  rename1 `immutable_copy_ghost_frame s1 t1 G1 tn1 s2 t2 G2 tn2 0 0 0w` >>
+  `copy_old_operand s2 sop /\ eval_operand sop t2 = SOME (a+n2w off) /\
+   op_taint tn2 sop = {}` by
+    metis_tac[copy_old_operand_mono, immutable_copy_ghost_frame_operand,
+              immutable_copy_ghost_frame_def, copy_runtime_frame_def] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp t2` by
+    metis_tac[immutable_copy_ghost_frame_allocas] >>
+  drule_all toplevel_immutable_load_frame >>
+  disch_then (qspecl_then [`fn`,`PG`,`G2`,`D`] strip_assume_tac) >>
+  suspend "store_and_compose"
 QED
 
 Resume toplevel_immutable_one_frame[store_and_compose]:
   rename1 `immutable_copy_ghost_frame s2 t2 G2 tn2 s3 t3 G3 tn3 0 0 0w` >>
-  `copy_old_operand s3 value` by
-    metis_tac[copy_old_operand_mono, immutable_copy_ghost_frame_def,
-              copy_runtime_frame_def] >>
-  `eval_operand value t3 = SOME (immutable_copy_read F (a+n2w off) t1) /\
-   op_taint tn3 value = {}` by
-    metis_tac[immutable_copy_ghost_frame_operand] >>
+  rename1 `ptr_covers G2 tn2 dst t2 32` >>
+  `copy_old_operand s3 (Var dst) /\ lookup_var dst t3 = SOME (b+n2w off) /\
+   ptr_covers G3 tn3 dst t3 32` by
+    (conj_tac
+     >- metis_tac[copy_old_operand_mono, immutable_copy_ghost_frame_def,
+                  copy_runtime_frame_def] >>
+     conj_tac
+     >- (fs[immutable_copy_ghost_frame_def, copy_runtime_frame_def,
+         copy_old_operand_def] >> metis_tac[]) >>
+     metis_tac[copy_old_operand_def, immutable_copy_ghost_frame_covers]) >>
   `w2n (b+n2w off) = w2n b+off` by
     (Cases_on `b` >> gvs[wordsTheory.word_add_n2w] >> decide_tac) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp t3` by
@@ -544,14 +544,14 @@ Resume toplevel_immutable_one_frame[store_and_compose]:
   disch_then (qspecl_then [`fn`,`PG`,`D`] strip_assume_tac) >>
   qmatch_asmsub_abbrev_tac `immutable_copy_ghost_frame s3 t3 G3 tn3 sb t4 G3 tn4 off 32 b` >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts s2 s3)` by
-    metis_tac[toplevel_immutable_offset_nonterminators] >>
+    metis_tac[toplevel_immutable_load_nonterminators] >>
   `immutable_copy_ghost_frame s2 t2 G2 tn2 sb t4 G3 tn4 off 32 b /\
    (!pc. inst_seq_ptr D 0 ctx fn PG G2 tn2 (emitted_insts s2 sb)
      (t2 with vs_inst_idx := pc) G3 tn4)` by
     (irule toplevel_immutable_frame_append >>
      qexistsl_tac [`G3`,`s3`,`t3`,`tn3`] >> simp[]) >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts s1 s2)` by
-    metis_tac[toplevel_immutable_load_nonterminators] >>
+    metis_tac[toplevel_immutable_offset_nonterminators] >>
   `immutable_copy_ghost_frame s1 t1 G1 tn1 sb t4 G3 tn4 off 32 b /\
    (!pc. inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts s1 sb)
      (t1 with vs_inst_idx := pc) G3 tn4)` by
