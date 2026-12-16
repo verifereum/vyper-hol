@@ -86,7 +86,12 @@ Proof
   `gas_cut n vs s` by fs[gas_cut_def] >>
   qhdtm_x_assum `o1_safe_upto`
     (strip_assume_tac o REWRITE_RULE [o1_safe_upto_def, o1_ptr_safe_upto_def]) >>
-  drule_all ptr_discipline_upto_at >> strip_tac >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+    decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all_then strip_assume_tac
+    o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
   drule_then assume_tac dload_boundary_shared_store >>
   suspend "calls"
 QED

@@ -676,6 +676,17 @@ Proof
   simp[asm_static_wf_def]
 QED
 
+Theorem asm_splice_static_wf_src:
+  asm_splice_ok pat repl /\ asm_static_wf (pre ++ pat ++ post) /\
+  (!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pre ++ pat ++ post))) ==>
+  asm_static_wf (pre ++ repl ++ post)
+Proof
+  strip_tac >>
+  `!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pre ++ repl ++ post))` by
+    (gvs[asm_splice_ok_def, label_refs_append] >> metis_tac[]) >>
+  drule_all asm_splice_static_wf >> simp[]
+QED
+
 (* ===== Labels the state holds ===== *)
 
 (* Every label in a stack value or a memory byte is in refs. With refs the

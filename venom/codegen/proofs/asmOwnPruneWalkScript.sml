@@ -2,7 +2,7 @@
    Only the window definitions, not the general splice theorem, are used. *)
 Theory asmOwnPruneWalk
 Ancestors
-  staticAbortOptUnusedLabelsWalk asmSpliceOwn finalizerContractOwn asmSymPcOwn
+  asmOptOwnPruneUnreachable staticAbortOptUnusedLabelsWalk asmSymPcOwn asmSpliceOwn finalizerContractOwn asmSymOwnCode
   asmSpliceSimulation asmSplice asmSymPc asmSymSem asmOptimizer asmWf asmSem
 
 Theorem unused_label_steps:
@@ -21,19 +21,25 @@ Proof
        asm_state_component_equality]
 QED
 
+Theorem unused_label_window_results:
+  u.sym_base.as_pc = LENGTH pre /\ u.sym_base.as_stack = [] ==>
+  own_window_results pre [AsmLabel l] [] post env own u 1 0
+Proof
+  strip_tac >> BETA_TAC >>
+  simp[sym_steps_own_def, sym_steps_own_one, listTheory.EL_APPEND_EQN, sym_step_own_eq,
+       sym_step_def, sym_lift_def, asm_step_def, asm_next_def, sym_terminal_def,
+       sym_with_pc_def, splice_pc_def, sym_state_component_equality,
+       asm_state_component_equality]
+QED
+
 Theorem unused_label_window_refines_own:
   asm_window_refines_own pfx [AsmLabel l] [] sfx
 Proof
-  rw[asm_window_refines_own_def] >>
-  mp_tac (Q.INST
-    [`p` |-> `pfx ++ [AsmLabel l] ++ sfx`,
-     `srcStep` |-> `sym_step_own (pfx ++ [AsmLabel l] ++ sfx) env own`,
-     `srcSteps` |-> `sym_steps_own (pfx ++ [AsmLabel l] ++ sfx) env own`]
-    unused_label_steps) >>
-  impl_tac >- simp[sym_step_own_eq, sym_steps_own_def] >>
-  disch_then (qx_choose_then `a` strip_assume_tac) >>
-  qexistsl_tac [`SUC 0`, `0`] >>
-  simp[sym_steps_own_def, sym_terminal_def, splice_pc_def]
+  match_mp_tac (Q.INST [`j` |-> `1`, `j'` |-> `0`] own_window_results_refines) >>
+  conj_tac >- simp[] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`pre` |-> `pfx`, `post` |-> `sfx`, `u` |-> `ss`]
+    unused_label_window_results) >> simp[]
 QED
 
 Theorem filter_unused_refines_own_under:

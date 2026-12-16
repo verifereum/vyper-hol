@@ -17,7 +17,7 @@ val transport = ``\p q.
        MAP sval_val b.sym_stack = MAP sval_val a.sym_stack /\
        FDOM b.sym_mem_labels = FDOM a.sym_mem_labels)``;
 
-Theorem merge_jumpdests_prefix_transport_for:
+Theorem merge_jumpdests_prefix_transport_wf_for:
   !tr. (!p. tr p p) /\
   (!pre x y next third more.
     (next = AsmLabel y /\ y <> x \/
@@ -27,7 +27,8 @@ Theorem merge_jumpdests_prefix_transport_for:
       (MAP (rename_push_label x y)
         (pre ++ AsmLabel x :: next :: third :: more))) /\
   (!p q r. tr p q /\ tr q r ==> tr p r) ==>
-  !p. asm_static_wf p ==> tr p (FST (merge_jumpdests p))
+  !p. asm_static_wf p ==>
+    asm_static_wf (FST (merge_jumpdests p)) /\ tr p (FST (merge_jumpdests p))
 Proof
   gen_tac >> strip_tac >>
   qspec_then `(\p q. asm_static_wf p ==> asm_static_wf q /\ tr p q)`
@@ -44,6 +45,23 @@ Proof
   qpat_x_assum `!n done rest changed. _`
     (qspecl_then [`LENGTH p`, `[]`, `p`, `F`] mp_tac) >>
   simp[merge_jumpdests_def]
+QED
+
+Theorem merge_jumpdests_prefix_transport_for:
+  !tr. (!p. tr p p) /\
+  (!pre x y next third more.
+    (next = AsmLabel y /\ y <> x \/
+     next = AsmPushLabel y /\ third = AsmOp "JUMP") /\
+    asm_static_wf (pre ++ AsmLabel x :: next :: third :: more) ==>
+    tr (pre ++ AsmLabel x :: next :: third :: more)
+      (MAP (rename_push_label x y)
+        (pre ++ AsmLabel x :: next :: third :: more))) /\
+  (!p q r. tr p q /\ tr q r ==> tr p r) ==>
+  !p. asm_static_wf p ==> tr p (FST (merge_jumpdests p))
+Proof
+  gen_tac >> disch_tac >>
+  pop_assum (mp_tac o MATCH_MP (Q.SPEC `tr` merge_jumpdests_prefix_transport_wf_for)) >>
+  disch_then (fn th => gen_tac >> mp_tac (Q.SPEC `p` th)) >> simp[]
 QED
 
 Theorem merge_jumpdests_prefix_transport_conditional:

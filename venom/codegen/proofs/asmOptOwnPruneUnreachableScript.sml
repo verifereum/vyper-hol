@@ -2,7 +2,7 @@
    programs read the same fixed own-code bytes. *)
 Theory asmOptOwnPruneUnreachable
 Ancestors symbolResolve[qualified,ignore_grammar]
-  asmOptPruneUnreachable staticAbortOptPruneUnreachableWalk
+  asmOptPruneUnreachable asmFinalizerPrefixUnreachable asmOwnSpliceStep staticAbortOptPruneUnreachableWalk
   asmSpliceOwn asmSymPcOwn finalizerContractOwn
   asmSplice asmSymPc asmSymOwnCode asmSymSem asmOptimizer asmWf asmSem list
 
@@ -15,15 +15,41 @@ Proof
   CASE_TAC >> simp[]
 QED
 
+Theorem terminal_delete_window_results:
+  asm_terminal_op t /\ ~asm_reachable_marker x /\
+  asm_static_wf (pre ++ [t;x] ++ post) /\
+  u.sym_base.as_pc = LENGTH pre /\ u.sym_base.as_stack = [] ==>
+  own_window_results pre [t;x] [t] post env own u 1 1
+Proof
+  strip_tac >> `asm_splice_ok [t;x] [t]` by metis_tac[terminal_prefix_splice_ok] >>
+  BETA_TAC >> conj_tac
+  >- (`t <> AsmOp "CODESIZE" /\ t <> AsmOp "CODECOPY"` by fs[asm_terminal_op_def] >>
+      `sym_steps_own (pre ++ [t;x] ++ post) env own 1 u =
+         sym_steps (pre ++ [t;x] ++ post) env 1 u /\
+       sym_steps_own (pre ++ [t] ++ post) env own 1 u =
+         sym_steps (pre ++ [t] ++ post) env 1 u` by
+        (simp[sym_steps_own_one, sym_steps_pos, sym_steps_def, EL_APPEND_EQN,
+              sym_step_own_eq] >> conj_tac >> CASE_TAC >> simp[]) >>
+      drule_all terminal_prefix_window >>
+      disch_then (qspecl_then [`post`, `env`] (assume_tac o CONJUNCT2)) >>
+      simp[] >> metis_tac[]) >>
+  `sym_with_pc (LENGTH pre) u = u` by
+    (qpat_assum `u.sym_base.as_pc = LENGTH pre` (fn th => rewrite_tac[GSYM th]) >>
+     simp[sym_with_pc_def]) >>
+  simp[sym_steps_own_one, EL_APPEND_EQN] >> strip_tac >>
+  qpat_assum `sym_with_pc (LENGTH pre) u = u`
+    (fn th => CONV_TAC (RAND_CONV (RAND_CONV (REWR_CONV (GSYM th))))) >>
+  irule splice_inst_step_own_terminal >> simp[]
+QED
+
 Theorem terminal_window_refines_own:
   asm_terminal_op t ∧ ¬asm_reachable_marker x ⇒
   asm_window_refines_own pfx [t; x] [t] rest
 Proof
+  strip_tac >>
   rw[asm_window_refines_own_def] >>
-  `t <> AsmOp "CODESIZE" /\ t <> AsmOp "CODECOPY"` by fs[asm_terminal_op_def] >>
   qexistsl_tac [`1`, `1`] >>
-  simp[sym_steps_own_one, EL_APPEND_EQN, sym_step_own_eq] >>
-  irule terminal_step_splice >> simp[]
+  mp_tac (Q.INST [`pre` |-> `pfx`, `post` |-> `rest`, `u` |-> `ss`] terminal_delete_window_results) >> simp[]
 QED
 
 Theorem prune_one_refines_own:

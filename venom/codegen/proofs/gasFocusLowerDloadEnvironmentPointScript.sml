@@ -75,7 +75,14 @@ Proof
     (qpat_x_assum `gas_cut n vs q` mp_tac >>
      simp[Abbr `q`, gas_cut_def] >> decide_tac) >>
   `taint_ok fn tn inst s` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
+    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     fs[ptr_discipline_upto_def]) >>
   `step_inst_base inst t = OK u` by metis_tac[step_inst_non_invoke] >>
   qpat_assum `ld_vars P A f`
     (mp_then Any mp_tac (Q.INST [`PG` |-> `MAP (OPTION_MAP (ld_erase A)) f.lf_Q`]

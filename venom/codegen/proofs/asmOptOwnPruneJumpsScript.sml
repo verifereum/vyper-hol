@@ -1,26 +1,31 @@
 (* Deleting a jump to the next label preserves runs over fixed own bytes. *)
 Theory asmOptOwnPruneJumps
 Ancestors
-  asmOptPruneJumpsWindow staticAbortOptPruneJumpsWalk asmSpliceOwn asmSymPcOwn finalizerContractOwn
+  asmFinalizerPrefixJumpDelete asmOptPruneJumpsWindow staticAbortOptPruneJumpsWalk asmSpliceOwn asmSymPcOwn finalizerContractOwn
   asmSplice asmSymPc asmSpliceSimulation asmSymOwnCode asmSymSem asmOptimizer asmWf
+
+Theorem jump_delete_window_results:
+  asm_static_wf (pre ++ [AsmPushLabel x; AsmOp "JUMP"] ++ AsmLabel x :: rest) /\
+  u.sym_base.as_pc = LENGTH pre /\ u.sym_base.as_stack = [] ==>
+  own_window_results pre [AsmPushLabel x; AsmOp "JUMP"] [] (AsmLabel x :: rest) env own u 2 0
+Proof
+  strip_tac >> BETA_TAC >>
+  `sym_steps_own (pre ++ [AsmPushLabel x; AsmOp "JUMP"] ++ AsmLabel x :: rest)
+     env own 2 u = sym_steps (pre ++ [AsmPushLabel x; AsmOp "JUMP"] ++
+                             AsmLabel x :: rest) env 2 u` by
+    (irule sym_steps_own_agree_on_chunk >> simp[]) >>
+  drule_all jump_delete_prefix_chunk >> strip_tac >>
+  simp[sym_steps_own_def, sym_terminal_def, sym_with_pc_def, splice_pc_def,
+       sym_state_component_equality, asmSemTheory.asm_state_component_equality]
+QED
 
 Theorem jump_to_next_window_refines_own:
   asm_window_refines_own pfx [AsmPushLabel x; AsmOp "JUMP"] []
     (AsmLabel x :: rest)
 Proof
-  rw[asm_window_refines_own_def, asm_static_wf_def] >>
-  RULE_ASSUM_TAC (REWRITE_RULE [GSYM listTheory.APPEND_ASSOC, listTheory.APPEND]) >>
-  pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >>
-  mp_tac (Q.INST
-    [`p` |-> `pfx ++ AsmPushLabel x :: AsmOp "JUMP" :: AsmLabel x :: rest`,
-     `srcStep` |-> `sym_step_own (pfx ++ AsmPushLabel x :: AsmOp "JUMP" :: AsmLabel x :: rest) env own`,
-     `srcSteps` |-> `sym_steps_own (pfx ++ AsmPushLabel x :: AsmOp "JUMP" :: AsmLabel x :: rest) env own`]
-    jump_to_next_steps) >>
-  impl_tac
-  >- simp[sym_step_own_eq, sym_steps_own_def] >>
-  disch_then (qx_choose_then `a` strip_assume_tac) >>
-  qexistsl_tac [`SUC (SUC 0)`, `0`] >>
-  simp[sym_steps_own_def, sym_terminal_def, splice_pc_def]
+  rw[asm_window_refines_own_def] >>
+  qexistsl_tac [`2`, `0`] >>
+  mp_tac (Q.INST [`pre` |-> `pfx`, `u` |-> `ss`] jump_delete_window_results) >> simp[]
 QED
 
 Theorem prune_inefficient_jumps_refines_own_under:

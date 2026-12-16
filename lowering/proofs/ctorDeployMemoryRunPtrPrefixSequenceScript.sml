@@ -45,7 +45,8 @@ Proof
      gvs[get_instruction_def] >>
      qspecl_then [`0`,`k`,`bb.bb_instructions`] mp_tac EL_DROP >>
      gvs[]) >>
-  simp[Once ptr_safe_block_def] >> gvs[ADD_CLAUSES, ADD_COMM]
+  simp[Once ptr_safe_block_def] >> gvs[ADD_CLAUSES, ADD_COMM] >>
+  fs[ptr_safe_step_def, ptr_inst_ok_def]
 QED
 
 Theorem prefix_trace_ptr_safe_block:

@@ -10,6 +10,8 @@ Ancestors
 Theorem fmp_compare_operand[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   MEM inst.inst_opcode [LT; GT; EQ] /\ MEM op inst.inst_operands /\
   eval_operand op s = SOME x ==>
@@ -24,7 +26,7 @@ Proof
        gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
      gvs[] >> drule_all unitShapeDefsTheory.opaque_use_ok_retpc_use >>
      gvs[unitShapeDefsTheory.retpc_use_ok_def, MEM]) >>
-  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by gvs[MEM] >>
+  `inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP` by fs[MEM] >>
   drule_all fmp_stage_operand >> simp[]
 QED
 
@@ -47,6 +49,8 @@ QED
 Theorem fmp_compare_operand_results[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   MEM inst.inst_opcode [LT;GT;EQ] /\ inst.inst_operands = [p;q] /\
   eval_operand p s = SOME x /\ eval_operand q s = SOME y ==>
@@ -70,13 +74,14 @@ Proof
   `fn_static_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
   `?u w. p = Var u /\ q = Var w /\ (u IN FDOM G \/ w IN FDOM G)` by
     metis_tac[fmp_compare_variable_operands] >> gvs[] >>
+  `access_ok eom G fn inst s` by metis_tac[] >>
   `?b z. FLOOKUP G u = SOME (b,z) /\ FLOOKUP G w = SOME (b,z) /\
       0 < z /\ b <= w2n x /\ w2n x <= b+z /\
       b <= w2n y /\ w2n y <= b+z` by
     (qpat_x_assum `access_ok _ _ _ _ _` mp_tac >>
      gvs[access_ok_def, MEM] >> metis_tac[]) >>
-  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp` by fs[fmp_stage_rel_def] >>
-  `lo < dimword (:256)` by metis_tac[fmp_mem_frontier_bound] >>
+  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256)` by
+    metis_tac[fmp_stage_rel_def, fmp_mem_frontier_bound] >>
   `z <> 0` by decide_tac >>
   gvs[op_prov_def, fmp_value_rel_def, ld_value_agree_pointer,
       FLOOKUP_fmp_ld_sites, AllCaseEqs()] >>
@@ -95,6 +100,8 @@ QED
 Theorem fmp_compare_step[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   MEM inst.inst_opcode [LT;GT;EQ] /\ step_inst k C inst s = OK s1 ==>
   ?out x p q. inst.inst_outputs = [out] /\ inst.inst_operands = [p;q] /\
@@ -217,6 +224,8 @@ Theorem fmp_stage_sim_compare:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~in_revert_forward fn s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   MEM inst.inst_opcode [LT; GT; EQ] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   step_inst k C inst s = r /\ terminates r ==>

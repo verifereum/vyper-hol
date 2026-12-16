@@ -1,6 +1,7 @@
 (* External calls at the FMP boundary. *)
 Theory fmpStageOpSimMemCalls
 Ancestors
+  decodeStopReach decodeAbortDefs
   fmpStagePointRanges fmpStageOpSimMemSupport fmpStageOpSimMemReads fmpStageOpBase fmpStageRel
   o1LowerDloadExternalOracle o1LowerDloadExternalEffects o1LowerDloadPrecompileEffects o1LowerDloadShared
   o1LowerDloadRangeTransport o1LowerDloadRelocationKernel o1PassContract
@@ -19,6 +20,12 @@ Theorem fmp_mem_external_scalar_clean:
   op_prov G op = NONE /\ op_taint tn op = {}
 Proof
   strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   `MEM fn C.ctx_functions /\ MEM inst (fn_insts fn) /\
    (?P. EVERY (fn_static_ptr_ok P) C.ctx_functions) /\ taint_ok fn tn inst s` by
     metis_tac[fmp_stage_frame_facts] >>
@@ -68,6 +75,11 @@ Theorem fmp_mem_external_input:
     read_memory (w2n x) len s = read_memory (w2n y) len t
 Proof
   strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn op = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
   `inst.inst_opcode <> PHI /\ (!v. ~retpc_use_ok inst v)` by gvs[retpc_use_ok_def] >>
@@ -128,7 +140,13 @@ Theorem fmp_mem_call_operands[local]:
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\ j+w2n rs<=z /\
                     w2n ro=b+j /\ w2n ro'=c+j))
 Proof
-  strip_tac >> (
+  strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+  (
   conj_tac
   >- (rpt strip_tac >> irule fmp_mem_external_scalar >>
       goal_assum (drule_at (Pat `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
@@ -441,6 +459,11 @@ Theorem fmp_mem_calls_ok[local]:
     t1.vs_initial_fmp = t.vs_initial_fmp /\ t1.vs_fmp = t.vs_fmp
 Proof
   strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   `out_taint tn inst s = {} /\ written_taint tn inst s = {}` by
     metis_tac[fmp_mem_call_clean_taint] >>
   drule_all fmp_stage_frame_point_rel >>
@@ -539,7 +562,13 @@ Theorem fmp_mem_calls_dead[local]:
   step_inst k C' inst t = Abort ExHalt_abort (halt_state (set_returndata [] t)) /\
   r = Abort ExHalt_abort (halt_state (set_returndata [] s))
 Proof
-  strip_tac >> drule_all fmp_mem_call_exception >> strip_tac >>
+  strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+  drule_all fmp_mem_call_exception >> strip_tac >>
   `!op. MEM op prefix ==> ?w. eval_operand op s = SOME w` by
     (gvs[] >> metis_tac[]) >>
   drule_all fmp_stage_frame_point_rel >>

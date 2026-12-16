@@ -28,7 +28,9 @@ Proof
   `LENGTH X = 1` by metis_tac[ld_forward_envelope_singleton] >>
   `h = 0` by (drule ld_prefix_bound >> simp[] >> decide_tac) >>
   `t = t0` by fs[ld_prefix_zero] >>
-  `t.vs_alloca_next < dimword (:256)` by metis_tac[ld_sync_target_headroom] >>
+  `t.vs_alloca_next < 2 ** 254` by
+    (drule ld_sync_frontier >> strip_tac >>
+     fs[lowerDloadDefsTheory.dload_headroom_ok_def] >> decide_tac) >>
   `w2n t.vs_initial_fmp <= w2n t.vs_fmp` by
     (`w2n s.vs_initial_fmp <= w2n s.vs_fmp` by fs[unitMemInvTheory.raw_mem_ok_def] >>
      `ld_nonghost tn s t0` by fs[ld_sync_def] >>

@@ -236,6 +236,45 @@ Proof
   drule_all sym_step_own_labels_in >> simp[]
 QED
 
+Theorem splice_steps_own_outside_ok:
+  !pre pat repl post env own u a.
+    asm_splice_ok pat repl /\
+    (!l. MEM (AsmLabel l) pat ==>
+         ~MEM l (asm_label_refs (pre ++ pat ++ post))) /\
+    sym_state_labels_in (asm_label_refs (pre ++ pat ++ post)) u /\
+    (u.sym_base.as_pc < LENGTH pre \/
+     LENGTH pre + LENGTH pat <= u.sym_base.as_pc) /\
+    u.sym_base.as_pc < LENGTH (pre ++ pat ++ post) /\
+    sym_step_own (pre ++ pat ++ post) env own
+      (EL u.sym_base.as_pc (pre ++ pat ++ post)) u = SymOK a ==>
+    (a.sym_base.as_pc <= LENGTH pre \/
+     LENGTH pre + LENGTH pat <= a.sym_base.as_pc) /\
+    sym_steps_own (pre ++ repl ++ post) env own 1
+      (sym_with_pc
+        (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl)
+          u.sym_base.as_pc) u) =
+      SymOK (sym_with_pc
+        (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl)
+          a.sym_base.as_pc) a)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `pat <> []` by fs[asm_splice_ok_def] >>
+  `splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) u.sym_base.as_pc <
+     LENGTH (pre ++ repl ++ post) /\
+   EL (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) u.sym_base.as_pc)
+      (pre ++ repl ++ post) = EL u.sym_base.as_pc (pre ++ pat ++ post)`
+    by (irule splice_fetch >> asm_rewrite_tac[]) >>
+  `!pc s. (sym_with_pc pc s).sym_base.as_pc = pc` by simp[sym_with_pc_def] >>
+  `~(splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) u.sym_base.as_pc >=
+      LENGTH (pre ++ repl ++ post))` by decide_tac >>
+  drule_all splice_inst_step_own_ok >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  PURE_REWRITE_TAC[arithmeticTheory.ONE, sym_steps_own_def] >>
+  PURE_ASM_REWRITE_TAC[COND_CLAUSES] >>
+  simp[]
+QED
+
 Theorem splice_own_steps_outside[local]:
   !env own n u a.
   asm_splice_ok pat repl /\ asm_static_wf (pre ++ pat ++ post) /\
@@ -267,20 +306,9 @@ Proof
      simp[Once sym_steps_own_pos] >>
      Cases_on `sym_step_own (pre ++ pat ++ post) env own
        (EL u.sym_base.as_pc (pre ++ pat ++ post)) u` >> simp[]) >>
-  drule_all splice_inst_step_own_ok >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `pat <> []` by metis_tac[asm_splice_ok_def] >>
-  drule_all splice_fetch >> disch_then (qspec_then `repl` strip_assume_tac) >>
-  `sym_steps_own (pre ++ repl ++ post) env own 1
-      (sym_with_pc (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl)
-        u.sym_base.as_pc) u) = SymOK
-      (sym_with_pc (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl)
-        mid.sym_base.as_pc) mid)` by
-    (rewrite_tac[arithmeticTheory.ONE, sym_steps_own_def] >>
-     simp[sym_with_pc_def] >>
-     qpat_x_assum `sym_step_own (pre ++ repl ++ post) _ _ _ _ = _` mp_tac >>
-     simp[sym_with_pc_def, sym_steps_own_def] >>
-     fs[listTheory.LENGTH_APPEND]) >>
+  mp_tac (Q.SPECL [`pre`, `pat`, `repl`, `post`, `env`, `own`, `u`, `mid`]
+    splice_steps_own_outside_ok) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qexists_tac `mid` >> simp[] >>
   simp[Once sym_steps_own_pos, sym_steps_own_def] >> fs[]
 QED

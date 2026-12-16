@@ -64,13 +64,13 @@ Proof
   qpat_assum `!v x. FLOOKUP post.vs_vars v = SOME x /\ _ ==> _`
     (drule_all_then (qx_choose_then `y` strip_assume_tac)) >>
   qexists_tac `y` >> simp[] >>
-  Cases_on `MEM v outs` >- fs[inl_value_agree_def] >>
+  Cases_on `MEM v outs` >- fs[inl_value_agree_bounded_def, inl_value_agree_def] >>
   `lookup_var v post = lookup_var v (merge_callee_state g.if_state s)` by
     metis_tac[bind_outputs_lookup_outside] >>
   fs[lookup_var_def,merge_callee_state_def] >>
   qpat_assum `!v x. FLOOKUP g.if_state.vs_vars v = SOME x /\ _ ==> _`
     (drule_all_then strip_assume_tac) >>
-  metis_tac[inl_replay_value_saved_maps]
+  fs[inl_value_agree_bounded_def] >> metis_tac[inl_replay_value_saved_maps]
 QED
 
 Triviality inl_fit_clone_relation_pop:
@@ -239,6 +239,7 @@ Triviality inl_fit_clone_reclose:
   small = DRESTRICT sites {id | MEM (FST id) (MAP (\u. u.of_owner) (u::U))} /\
   old SUBMAP dyn /\
   a.ia_fn = a0.ia_fn /\ a.ia_entry = a0.ia_entry /\ a.ia_state.vs_params = a0.ia_state.vs_params /\
+  w2n a0.ia_state.vs_fmp <= w2n a.ia_state.vs_fmp /\
   a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
   a'.ia_state.vs_fmp = a.ia_state.vs_fmp /\ a'.ia_state.vs_params = a.ia_state.vs_params /\
   bind_outputs cf.cf_inst.inst_outputs ret.iret_values (merge_callee_state g.if_state s) = SOME post /\
@@ -306,10 +307,13 @@ Proof
       if_prov := DRESTRICT g.if_prov (COMPL (set cf.cf_inst.inst_outputs));
       if_tvar := DRESTRICT g.if_tvar (COMPL (set cf.cf_inst.inst_outputs))|>`,
     `[]`,`a'`,`ss`,`small`,`old`] >>
-  gvs[inl_fit_at_def,inl_site_boundary_def,inl_saved_frame_def] >> metis_tac[]
+  gvs[inl_fit_at_def,inl_site_boundary_def,inl_saved_frame_def] >>
+  metis_tac[inl_param_values_extend_maps, SUBMAP_REFL]
 QED
 
 Theorem inl_fit_history_pop_clone_at:
+  inliner_checked_reachable vs C (cf::stk) PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   inl_site_layout C C' id ist ist' site /\
   inliner_shape_ok C /\ fmp_free_ctx C /\ o1_run_state_ok vs /\
   inliner_guarded_access lo C vs /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
@@ -357,9 +361,7 @@ Proof
   `raw_reachable vs C fn i s` by metis_tac[frame_reachable_raw] >>
   drule_all inliner_raw_prefix_shape >> strip_tac >>
   `taint_ok fn tn i s` by
-    (qhdtm_assum `inliner_guarded_access` (strip_assume_tac o REWRITE_RULE[inliner_guarded_access_def]) >>
-     qpat_assum `guarded_frame_reachable _ _ (cf::stk) _ _ _ _ _ _`
-       (fn th => first_assum (mp_tac o C MATCH_MP th)) >> simp[]) >>
+    (drule_all_then (ACCEPT_TAC o CONJUNCT2) inliner_guarded_frame_access) >>
   `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) (u::U)) H G` by
     fs[occurrence_annotation_ok_def] >>
   drule_all inl_fit_ret_operands >> strip_tac >>

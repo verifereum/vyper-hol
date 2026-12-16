@@ -1032,6 +1032,8 @@ Proof
   ho_match_mp_tac constant_expr_ind >>
   rw[constant_expr_def] >> simp[evaluate_def]
   >~ [`lookup_global`] >- simp[lookup_global_stk]
+  >~ [`lookup_flag_mem _ key _`] >-
+    (PairCases_on `key` >> simp[lookup_flag_mem_def, get_module_code_def])
   >~ [`conditional_result`]
   >- (`conditional_result (cx with stk := s) = conditional_result cx` by
         simp[FUN_EQ_THM, oneline conditional_result_def, oneline read_place_def,

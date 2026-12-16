@@ -70,6 +70,9 @@ Proof
     metis_tac[dload_no_phi_entry] >>
   `frame_reachable vs C [] [] FEMPTY entry_taint fn inst s1` by
     (irule frame_reachable_entry >> metis_tac[]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     vs C [] [] FEMPTY entry_taint fn inst s1` by
+    (irule frame_reachable_while_entry >> metis_tac[]) >>
   `t.vs_current_bb = lbl /\ t.vs_inst_idx = 0` by simp[] >>
   irule fmp_cov_of_initial_prefix >>
   conj_tac >- metis_tac[] >>
@@ -104,8 +107,21 @@ Proof
              drule_all_then ACCEPT_TAC fmp_cov_run_step) >>
           rpt conj_tac >> rpt (goal_assum (drule_at Any)) >> simp[]) >>
       `t.vs_inst_idx < t1.vs_inst_idx` by decide_tac >>
-      drule_all_then ACCEPT_TAC fmp_cov_prefix_next) >>
-  irule fmp_cov_tail_next >> simp[] >>
-  conj_tac >- (qexistsl_tac [`fuel`, `ti`] >> simp[]) >>
-  qexistsl_tac [`j`, `p`] >> simp[]
+      drule_all_then ACCEPT_TAC fmp_cov_prefix_next)
+  >- (irule fmp_cov_tail_next >> simp[] >>
+      conj_tac >- (qexistsl_tac [`fuel`, `ti`] >> simp[]) >>
+      qexistsl_tac [`j`, `p`] >> simp[]) >>
+  `get_instruction bb' t.vs_inst_idx = SOME ti` by
+    metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup, optionTheory.SOME_11] >>
+  `~MEM ti.inst_opcode [MLOAD; ILOAD; SHA3]` by
+    (mp_tac (Q.INST [`n` |-> `LENGTH (DROP t.vs_inst_idx bb'.bb_instructions)`, `s` |-> `t`,
+       `bb` |-> `bb'`, `inst` |-> `ti`] decodeStopReachTheory.decode_pure_window) >>
+     simp[] >> disch_then (strip_assume_tac o CONJUNCT1) >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `decode_abort_prefix_at bb' t` by
+    gvs[decodeAbortDefsTheory.decode_abort_prefix_at_def, get_instruction_def, AllCaseEqs()] >>
+  irule fmp_cov_decode_next >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`bb'`, `fuel`, `ti`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED

@@ -114,10 +114,16 @@ Theorem ptr_paired_historical_event_memory_static:
     ptr_history_content (EL (EL q done) h).po_taint
       (EL (EL q done) h).po_state (EL q ht).po_state /\
     ptr_observation_reachable vs C (EL (EL q done) h) /\
-    access_ok lo (EL (EL q done) h).po_prov (EL (EL q done) h).po_fn
-      (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
-    taint_ok (EL (EL q done) h).po_fn (EL (EL q done) h).po_taint
-      (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
+    ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs C (EL (EL q done) h).po_stack (EL (EL q done) h).po_params
+        (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint (EL (EL q done) h).po_fn
+        (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
+      ~decode_stop (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint
+        (EL (EL q done) h).po_fn (EL (EL q done) h).po_state) ==>
+     access_ok lo (EL (EL q done) h).po_prov (EL (EL q done) h).po_fn
+       (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
+     taint_ok (EL (EL q done) h).po_fn (EL (EL q done) h).po_taint
+       (EL (EL q done) h).po_inst (EL (EL q done) h).po_state) /\
     ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
     (EL q ht).po_inst = concretize_inst_with_positions
       (lp (EL (EL q done) h).po_fn) (EL (EL q done) h).po_inst
@@ -156,11 +162,17 @@ Proof
      simp[EVERY_MEM] >> strip_tac >>
      first_x_assum irule >> simp[Abbr `aa`, MEM_EL] >>
      qexists_tac `EL q done` >> simp[]) >>
-  `access_ok lo aa.po_prov aa.po_fn aa.po_inst aa.po_state /\
+  `(frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C aa.po_stack aa.po_params aa.po_prov aa.po_taint
+      aa.po_fn aa.po_inst aa.po_state /\
+    ~decode_stop aa.po_prov aa.po_taint aa.po_fn aa.po_state) ==>
+   access_ok lo aa.po_prov aa.po_fn aa.po_inst aa.po_state /\
    taint_ok aa.po_fn aa.po_taint aa.po_inst aa.po_state` by
-    (fs[ptr_observation_reachable_def, ptr_discipline_def] >>
-     qpat_x_assum `!stk PG G tn fn inst s. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
-       drule >> simp[]) >>
+    (strip_tac >>
+     qpat_assum `ptr_discipline _ _ _`
+       (strip_assume_tac o REWRITE_RULE [ptr_discipline_def]) >>
+     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ ==> _`
+       drule >> simp[ptr_state_ok_def]) >>
 
   `aa.po_inst.inst_id = (EL q ht).po_inst.inst_id` by
     (drule ptr_trace_departed_inst_ids >>
@@ -174,50 +186,6 @@ Proof
   `(EL q ht).po_inst = concretize_inst_with_positions (lp aa.po_fn) aa.po_inst` by
     (irule ptr_departed_cursor_instruction >> simp[]) >>
   simp[ptr_snapshot_step_def]
-QED
-
-Theorem ptr_paired_historical_event_memory:
-  ptr_paired_memory_prefix R lp positions lo vs C C'
-    h endpoint ht at done tokens registry births PT TG saved entries H ws /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  max_live_eom C' = SOME eom /\
-  ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
-  q < LENGTH done ==>
-  ?tsj rj bj PTj TGj sj ej next.
-    EL (EL q done) H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
-    next = EL (SUC (EL q done)) H /\
-    SUC (EL q done) < LENGTH h /\ SUC q < LENGTH ht /\
-    ptr_structural_transcript R vs C C' h endpoint ht at done tokens registry
-      births PT TG saved entries H /\ ptr_stage_placements C' positions /\
-    ptr_snapshot_step C (TAKE (SUC (EL q done)) h)
-      (EL (EL q done) h) (EL (SUC (EL q done)) h)
-      (tsj,rj,bj,PTj,TGj,sj,ej) next /\
-    ptr_mixed_vars bj positions TGj (EL (EL q done) h).po_taint
-      (EL (EL q done) h).po_fn (EL q ht).po_fn
-      (EL (EL q done) h).po_state (EL q ht).po_state /\
-    ptr_history_content (EL (EL q done) h).po_taint
-      (EL (EL q done) h).po_state (EL q ht).po_state /\
-    ptr_observation_reachable vs C (EL (EL q done) h) /\
-    access_ok lo (EL (EL q done) h).po_prov (EL (EL q done) h).po_fn
-      (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
-    taint_ok (EL (EL q done) h).po_fn (EL (EL q done) h).po_taint
-      (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
-    ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
-    (EL q ht).po_inst = concretize_inst_with_positions
-      (lp (EL (EL q done) h).po_fn) (EL (EL q done) h).po_inst
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_paired_historical_event_memory_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
 QED
 
 Theorem ptr_paired_historical_event_static:
@@ -251,10 +219,16 @@ Theorem ptr_paired_historical_event_static:
     ptr_history_content (EL (EL q done) h).po_taint
       (EL (EL q done) h).po_state (EL q ht).po_state /\
     ptr_observation_reachable vs C (EL (EL q done) h) /\
-    access_ok lo (EL (EL q done) h).po_prov (EL (EL q done) h).po_fn
-      (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
-    taint_ok (EL (EL q done) h).po_fn (EL (EL q done) h).po_taint
-      (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
+    ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs C (EL (EL q done) h).po_stack (EL (EL q done) h).po_params
+        (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint (EL (EL q done) h).po_fn
+        (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
+      ~decode_stop (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint
+        (EL (EL q done) h).po_fn (EL (EL q done) h).po_state) ==>
+     access_ok lo (EL (EL q done) h).po_prov (EL (EL q done) h).po_fn
+       (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
+     taint_ok (EL (EL q done) h).po_fn (EL (EL q done) h).po_taint
+       (EL (EL q done) h).po_inst (EL (EL q done) h).po_state) /\
     ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
     (EL q ht).po_inst = concretize_inst_with_positions
       (lp (EL (EL q done) h).po_fn) (EL (EL q done) h).po_inst
@@ -294,10 +268,16 @@ Theorem ptr_paired_historical_event:
     ptr_history_content (EL (EL q done) h).po_taint
       (EL (EL q done) h).po_state (EL q ht).po_state /\
     ptr_observation_reachable vs C (EL (EL q done) h) /\
-    access_ok lo (EL (EL q done) h).po_prov (EL (EL q done) h).po_fn
-      (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
-    taint_ok (EL (EL q done) h).po_fn (EL (EL q done) h).po_taint
-      (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
+    ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs C (EL (EL q done) h).po_stack (EL (EL q done) h).po_params
+        (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint (EL (EL q done) h).po_fn
+        (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
+      ~decode_stop (EL (EL q done) h).po_prov (EL (EL q done) h).po_taint
+        (EL (EL q done) h).po_fn (EL (EL q done) h).po_state) ==>
+     access_ok lo (EL (EL q done) h).po_prov (EL (EL q done) h).po_fn
+       (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
+     taint_ok (EL (EL q done) h).po_fn (EL (EL q done) h).po_taint
+       (EL (EL q done) h).po_inst (EL (EL q done) h).po_state) /\
     ~in_revert_forward (EL (EL q done) h).po_fn (EL (EL q done) h).po_state /\
     (EL q ht).po_inst = concretize_inst_with_positions
       (lp (EL (EL q done) h).po_fn) (EL (EL q done) h).po_inst
@@ -527,6 +507,15 @@ Proof
   `tat.po_inst = aa.po_inst` by metis_tac[concretize_positions_unchanged] >>
   qpat_x_assum `tat.po_inst = concretize_inst_with_positions _ _` kall_tac >>
   gvs[] >>
+  `access_ok lo aa.po_prov aa.po_fn aa.po_inst aa.po_state /\
+   taint_ok aa.po_fn aa.po_taint aa.po_inst aa.po_state` by
+    (qpat_assum `(_ /\ ~decode_stop _ _ _ _) ==> _` irule >>
+     once_rewrite_tac[CONJ_COMM] >>
+     irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     drule ptr_step_write_opcode >> simp[ptr_observation_reachable_def] >>
+     strip_tac >> gvs[ptr_observation_reachable_def,
+       decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `~is_terminator aa.po_inst.inst_opcode /\ aa.po_inst.inst_opcode <> INVOKE` by
     (drule ptr_step_write_opcode >> simp[] >> strip_tac >>
      gvs[is_terminator_def]) >>

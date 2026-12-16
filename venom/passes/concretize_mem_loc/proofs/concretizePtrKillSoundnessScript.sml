@@ -33,8 +33,16 @@ Proof
   `sz <> 0` by decide_tac >>
   `?vals. eval_operands inst.inst_operands s = SOME vals` by
     metis_tac[ptr_successful_kill_operands_ready] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     vs ctx stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     simp[] >>
+     qpat_assum `mem_write_ops inst = SOME ops` mp_tac >>
+     Cases_on `inst.inst_opcode` >>
+     gvs[mem_write_ops_def, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `access_ok lo G fn inst s` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+    (fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
   `eval_operand ops.iao_ofst s = SOME w` by simp[eval_operand_def] >>
   `(\a. if context_alloca_size fn imports a = 0 then NONE
         else SOME (context_alloca_size fn imports a)) (Allocation aid) = SOME sz` by simp[] >>

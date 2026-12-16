@@ -12,6 +12,8 @@ Theorem inl_reach_prefix_branch_aligned:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
+  ~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state /\
   inl_reach_live_clone_ledger vs C C' lo D site s t w L A snap /\
   is_terminator t.rc_inst.inst_opcode /\ step_inst fuel C' t.rc_inst t.rc_state = OK raw /\
   ~raw.vs_halted /\ enters_block t.rc_fn raw post /\ active_inst t.rc_fn ti post ==>

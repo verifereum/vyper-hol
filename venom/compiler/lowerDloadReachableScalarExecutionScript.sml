@@ -56,6 +56,13 @@ Theorem ld_annotated_clean_scalar_backward:
   (!f. MEM f ctx.ctx_functions ==> fn_ptr_ok P f) /\
   ptr_discipline lo ctx vs0 /\
   ld_annotated_reachable vs0 ctx astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 ctx stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor ctx vs0 <= b /\
+            b + z < dimword (:256))) /\
   MEM i.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
     SLT; SGT; ISZERO; AND; OR; XOR; NOT] /\
   i.inst_outputs = [out] /\ ld_owned_vars V E AG AH tn un s t /\
@@ -65,8 +72,8 @@ Theorem ld_annotated_clean_scalar_backward:
     ld_owned_vars V E (ld_step_prov AP AG L i) (ld_step_prov AQ AH M i)
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
 Proof
-  strip_tac >>
-  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  `taint_ok fn tn i s` by (drule_all ld_annotated_taint_ok >> simp[]) >>
   Cases_on `i.inst_opcode = MUL`
   >- suspend "mul" >>
   `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by

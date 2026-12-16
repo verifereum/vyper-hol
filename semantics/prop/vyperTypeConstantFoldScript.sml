@@ -612,6 +612,21 @@ Proof
          eval_result_typed_def, value_runtime_typed_def, constant_result_shape_def] >>
     gvs[expr_type_def, well_formed_type_def, IS_SOME_EXISTS] >>
     metis_tac[well_typed_literal_sound])
+  >~ [`FlagMember`] >- (
+    gvs[constant_value_def, AllCaseEqs()] >>
+    rename1 `lookup_flag fid ts = SOME members` >>
+    rename1 `INDEX_OF mid members = SOME ix` >>
+    drule lookup_flag_SOME_MEM_FlagDecl >> strip_tac >>
+    `FLOOKUP (type_env_all_modules mods) (src,fid) =
+       SOME (FlagArgs (LENGTH members))` by
+      metis_tac[flag_decl_type_env_all_modules, check_contract_runtime_namespaces] >>
+    qexists `Value (FlagV (2 ** ix))` >>
+    fs[Once evaluate_def, lookup_flag_mem_def, get_module_code_def,
+       return_def, read_result_def, expr_type_def, eval_result_typed_def,
+       value_runtime_typed_def, constant_result_shape_def, artifact_env_def] >>
+    gvs[well_typed_expr_def, well_formed_type_def, evaluate_type_def,
+        value_has_type_def, INDEX_OF_eq_SOME] >>
+    irule bitTheory.TWOEXP_MONO >> simp[])
   >~ [`IfExp`] >- (
     rename1 `constant_value mods _ (IfExp ty cond yes no) = SOME v` >>
     qpat_x_assum `well_typed_expr _ (IfExp _ _ _ _)` mp_tac >>
@@ -1045,6 +1060,19 @@ Proof
     (rpt gen_tac >> strip_tac >>
      gvs[Once evaluate_def, return_def, constant_result_shape_def,
          read_result_def, constant_value_def])
+  >~ [`FlagMember`] >-
+    (rpt gen_tac >> strip_tac >>
+     rename1 `eval_expr cx (FlagMember _ ns mid) _ = _` >>
+     PairCases_on `ns` >>
+     Cases_on `ALOOKUP mods ns0`
+     >- gvs[Once evaluate_def, lookup_flag_mem_def, get_module_code_def, raise_def] >>
+     rename1 `ALOOKUP mods ns0 = SOME ts` >>
+     Cases_on `lookup_flag ns1 ts`
+     >- gvs[Once evaluate_def, lookup_flag_mem_def, get_module_code_def, raise_def] >>
+     rename1 `lookup_flag ns1 ts = SOME members` >>
+     Cases_on `INDEX_OF mid members` >>
+     gvs[Once evaluate_def, lookup_flag_mem_def, get_module_code_def, return_def,
+         raise_def, constant_result_shape_def, read_result_def, constant_value_def])
   >~ [`StructLit`] >-
     (strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
      `well_typed_exprs (artifact_env artifact mods current_src) (MAP SND kes)` by
@@ -1377,6 +1405,28 @@ Proof
           read_result_def, constant_result_shape_def, eval_result_typed_def,
           value_runtime_typed_def, well_formed_type_def, IS_SOME_EXISTS] >>
       metis_tac[well_typed_literal_sound])
+    >~ [`FlagMember`] >- (
+      rpt gen_tac >> strip_tac >>
+      rename1 `eval_expr cx (FlagMember ann ns mid) _ = _` >>
+      PairCases_on `ns` >>
+      Cases_on `ALOOKUP mods ns0`
+      >- gvs[Once evaluate_def, lookup_flag_mem_def, get_module_code_def, raise_def] >>
+      rename1 `ALOOKUP mods ns0 = SOME ts` >>
+      Cases_on `lookup_flag ns1 ts`
+      >- gvs[Once evaluate_def, lookup_flag_mem_def, get_module_code_def, raise_def] >>
+      rename1 `lookup_flag ns1 ts = SOME members` >>
+      Cases_on `INDEX_OF mid members`
+      >- gvs[Once evaluate_def, lookup_flag_mem_def, get_module_code_def, raise_def] >>
+      rename1 `INDEX_OF mid members = SOME ix` >>
+      drule lookup_flag_SOME_MEM_FlagDecl >> strip_tac >>
+      `FLOOKUP (type_env_all_modules mods) (ns0,ns1) =
+         SOME (FlagArgs (LENGTH members))` by
+        metis_tac[flag_decl_type_env_all_modules, check_contract_runtime_namespaces] >>
+      gvs[Once evaluate_def, lookup_flag_mem_def, get_module_code_def, return_def,
+          read_result_def, expr_type_def, eval_result_typed_def, value_runtime_typed_def,
+          constant_result_shape_def, artifact_env_def, well_typed_expr_def,
+          well_formed_type_def, evaluate_type_def, value_has_type_def, INDEX_OF_eq_SOME] >>
+      simp[bitTheory.TWOEXP_MONO])
     >~ [`IfExp`] >- suspend "ifexp"
     >~ [`Attribute`] >- (
       rpt (FIRST [gen_tac, disch_then strip_assume_tac]) >>

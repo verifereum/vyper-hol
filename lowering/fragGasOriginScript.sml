@@ -16,6 +16,8 @@ Definition gas_origin_edge_def:
       marks = MAP (\key. key IN explicit)
         (gas_events_step fuel ctx func.fn_name inst s) /\
       (memory ==> revert_forward_at bb s.vs_inst_idx \/
+                  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+                  decode_abort_prefix_at bb s \/
                   mem_safe_step fuel ctx inst s) /\
       ((?t. middle = OK t /\ ~is_terminator inst.inst_opcode /\
             ~t.vs_halted /\
