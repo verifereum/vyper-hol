@@ -4,25 +4,20 @@ Ancestors
   actualRegistrationCode calldataRecursiveExecution allocLimitsProps
   abiCallerBuiltinInput compileVyper finite_map moduleLowering compileEnv
   venomInst fragExec compilerFirstEmission exprLowering abiDecoderCoherence context
+  entryArgPtrs entryDecodeStructure moduleLoweringProps loweringHalt emitHelperProps
+  exprLoweringProps
 
 Theorem register_singleton_allocated_boundary:
   compile_register_positional_args ce [(name,prim,dyn,sz,info)] off st =
     (cef,stf) /\
   FLOOKUP ce.ce_vars name = SOME loc /\
   var_location_memory_size loc = SOME mem_size ==>
-  ?buf allocated.
-    compile_alloc_buffer mem_size st = (buf,allocated) /\
-    cef = ce with ce_vars updated_by
-      (\m. m |+ (name,PtrVar buf.buf_operand mem_size)) /\
-    compile_decode_args cef [(name,prim,dyn,sz,info)] off
-      CALLDATALOAD (Lit 0w) 4 allocated = ((),stf)
+  compile_register_abi_arg ce name prim dyn info mem_size off
+    CALLDATALOAD (Lit 0w) 4 st = (cef,stf)
 Proof
   strip_tac >>
-  qpat_x_assum `compile_register_positional_args _ _ _ _ = _` mp_tac >>
-  simp[compile_register_positional_args_def, comp_bind_def,
-    comp_ignore_bind_def, comp_return_def] >>
-  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
-  goal_assum $ drule_at Any >> simp[]
+  gvs[compile_register_positional_args_def, comp_bind_def, comp_return_def]
+  >> pairarg_tac >> gvs[]
 QED
 
 Theorem decode_singleton_aggregate_prelude:
@@ -50,17 +45,25 @@ Proof
   rpt (goal_assum $ drule_at Any) >> simp[]
 QED
 
-Theorem first_emission_alloc_buffer_strong[local]:
-  compile_alloc_buffer n a = (x,b) ==>
-  cs_extends a b /\
-  (!fn. fn_has_code a b fn ==> ?bb i.
-    lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
-    isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI)
+Theorem registration_address_tail_mono[local]:
+  (if dyn /\ ~prim then
+     ?offset after_load after_src.
+       emit_op CALLDATALOAD [head] after_head = (offset,after_load) /\
+       emit_op ADD [Lit 4w; offset] after_load = (src,after_src) /\
+       compile_abi_arg_ptr_guard CALLDATALOAD src (Lit 4w) after_src =
+         ((),prepared)
+   else src = head /\ prepared = after_head) ==>
+  ci_mono after_head prepared
 Proof
-  simp_tac bool_ss [compile_alloc_buffer_def, comp_bind_def, comp_return_def] >>
-  Cases_on `emit_op ALLOCA [Lit (n2w n)] a` >>
-  simp_tac (srw_ss()) [LET_THM] >> strip_tac >> gvs[] >>
-  drule_at Any (CONJUNCT2 (CONJUNCT2 first_emission_emit_helpers)) >> simp[]
+  Cases_on `dyn /\ ~prim` >> simp[ci_mono_refl] >> strip_tac >>
+  `!s. ci_mono s (SND (compile_abi_arg_ptr_guard CALLDATALOAD src (Lit 4w) s))` by
+    (simp[compile_abi_arg_ptr_guard_def] >>
+     rpt (irule ci_mono_bind >> simp[ci_mono_emit_op] >> gen_tac) >>
+     simp[ci_mono_emit_void]) >>
+  `ci_mono after_head after_load /\ ci_mono after_load after_src` by
+    metis_tac[ci_mono_emit_op, pairTheory.SND] >>
+  `ci_mono after_src prepared` by metis_tac[pairTheory.SND] >>
+  metis_tac[ci_mono_trans]
 QED
 
 Theorem first_emission_register_positional_args:
@@ -80,17 +83,20 @@ Proof
   >- metis_tac[] >>
   Cases_on `var_location_memory_size x'` >> simp_tac (srw_ss()) []
   >- metis_tac[] >>
-  simp_tac bool_ss [comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  Cases_on `compile_alloc_buffer x'' a` >>
-  simp_tac (srw_ss()) [LET_THM] >>
-  pairarg_tac >> simp_tac (srw_ss()) [] >> strip_tac >>
-  gvs[pairTheory.FORALL_PROD] >>
-  drule first_emission_alloc_buffer_strong >> strip_tac >>
-  drule decode_args_suffix_extends >> disch_tac >>
-  drule register_positional_args_suffix_extends >> disch_tac >>
-  (conj_tac >- metis_tac[cs_extends_trans]) >> disj2_tac >>
-  `cs_extends r z` by metis_tac[cs_extends_trans] >>
-  rpt strip_tac >> drule_all fn_has_code_split >> strip_tac >> metis_tac[]
+  simp_tac bool_ss [comp_bind_def] >>
+  Cases_on `compile_register_abi_arg ce h0 h1 h2 h4 x'' off CALLDATALOAD (Lit 0w) 4 a` >>
+  simp[] >> strip_tac >>
+  drule compile_register_abi_arg_phases >> strip_tac >>
+  drule registration_address_tail_mono >> simp[ci_mono_def] >> strip_tac >>
+  drule_at Any (CONJUNCT2 (CONJUNCT2 first_emission_emit_helpers)) >>
+  simp[] >> strip_tac >>
+  `cs_extends before_alloc alloc_st` by metis_tac[compile_alloc_buffer_extends] >>
+  `cs_extends alloc_st r` by
+    metis_tac[cj 1 ci_mono_compile_abi_decode, ci_mono_def, pairTheory.SND] >>
+  `cs_extends r z` by metis_tac[register_positional_args_suffix_extends] >>
+  `cs_extends after_head z` by metis_tac[cs_extends_trans] >>
+  (conj_tac >- metis_tac[cs_extends_trans]) >>
+  disj2_tac >> rpt strip_tac >> metis_tac[fn_has_code_split]
 QED
 
 (* A suffix either emits a non-PHI first instruction or leaves its entry
@@ -266,17 +272,26 @@ Theorem register_singleton_alloca_output:
   ?vname ins.
     FLOOKUP cef.ce_vars name = SOME (PtrVar (Var vname) n) /\
     MEM ins (fn_insts fn) /\ ins.inst_opcode = ALLOCA /\
-    ins.inst_outputs = [vname] /\ ins.inst_id = st.cs_next_id
+    ins.inst_outputs = [vname] /\
+    st.cs_next_id < ins.inst_id /\ ins.inst_id < final.cs_next_id /\
+    ?prepared buf allocated.
+      compile_alloc_buffer n prepared = (buf,allocated) /\
+      ins.inst_id = prepared.cs_next_id
 Proof
   strip_tac >>
-  drule_all register_singleton_allocated_boundary >> strip_tac >>
-  `cs_extends st allocated /\ cs_extends allocated final` by
-    metis_tac[loweringHaltTheory.compile_alloc_buffer_extends,
-      actualRegistrationCodeTheory.decode_args_suffix_extends] >>
-  `fn_has_code st allocated fn` by metis_tac[fn_has_code_split] >>
-  drule loweringHaltTheory.compile_alloc_buffer_emission >> strip_tac >>
-  `fn_has_code sx allocated fn` by metis_tac[fn_has_code_split] >>
-  drule_all loweringHaltTheory.emit_inst_fn_member >> strip_tac >>
-  qexistsl_tac [`p`,`mk_inst st.cs_next_id ALLOCA [Lit (n2w n)] [p]`] >>
-  gvs[FLOOKUP_UPDATE, mk_inst_def]
+  drule_all register_singleton_allocated_boundary >>
+  disch_then (strip_assume_tac o MATCH_MP compile_register_abi_arg_phases) >>
+  drule registration_address_tail_mono >> strip_tac >>
+  `ci_mono st after_head` by metis_tac[ci_mono_emit_op, pairTheory.SND] >>
+  `ci_mono alloc_st final` by metis_tac[cj 1 ci_mono_compile_abi_decode, pairTheory.SND] >>
+  drule compile_alloc_buffer_emission >> strip_tac >>
+  drule emit_inst_extends >> strip_tac >>
+  `cs_extends st sx` by metis_tac[ci_mono_def, cs_extends_trans] >>
+  `cs_extends sx final` by metis_tac[ci_mono_def, cs_extends_trans] >>
+  `fn_has_code sx alloc_st fn` by metis_tac[ci_mono_def, fn_has_code_split] >>
+  drule_all emit_inst_fn_member >> strip_tac >>
+  drule emit_op_next_id >> strip_tac >>
+  qexistsl_tac [`p`,`mk_inst sx.cs_next_id ALLOCA [Lit (n2w n)] [p]`] >>
+  fs[ci_mono_def] >> gvs[FLOOKUP_UPDATE, mk_inst_def] >>
+  goal_assum $ drule_at Any >> simp[]
 QED
