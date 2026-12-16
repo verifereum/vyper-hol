@@ -49,6 +49,89 @@ Proof
   strip_tac >> gen_tac >> Cases_on `v IN removed` >> simp[]
 QED
 
+Theorem inl_scoped_fit_restore_frame_next:
+  active_inst fn i s /\ f.if_fn = fn /\
+  inl_live_frame_projection omitted f s G H tn.t_var /\
+  inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
+  inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) a.ia_state /\
+  EVERY (\g. inl_available g.if_var g.if_state a.ia_state) (f::fs) /\
+  inl_site_layout C C' id ist ist' site /\ wf_function fn /\
+  i.inst_opcode = SETFMP /\ i.inst_operands = [Var v] /\ i.inst_outputs = [] /\
+  a.ia_inst.inst_opcode = SETFMP /\
+  a.ia_inst.inst_operands = [Var (f.if_var v)] /\ a.ia_inst.inst_outputs = [] /\
+  (fs = [] ==> a.ia_inst = i) /\
+  lookup_var v f.if_state = SOME b /\ lookup_var (f.if_var v) a.ia_state = SOME c /\
+  w2n b <= w2n c /\ saved SUBMAP dyn /\
+  inl_scratch_live_values removed saved dyn f a.ia_state c /\
+  EVERY (\g. inl_scratch_live_values {} saved dyn g a.ia_state c) fs /\
+  active_inst fn ni (next_inst s) ==>
+  step_inst fuel C i s = OK (s with vs_fmp := b) /\
+  step_inst tfuel C' a.ia_inst a.ia_state = OK (a.ia_state with vs_fmp := c) /\
+  ?na. na.ia_state = next_inst (a.ia_state with vs_fmp := c) /\
+       na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
+       inl_at_activation vs C' na /\
+       inl_site_frame_position site
+         ((inl_scratch_pop_frame removed b f) with
+           if_state := next_inst (inl_scratch_pop_frame removed b f).if_state) fs na /\
+       inl_live_frame_projection (omitted UNION removed)
+         ((inl_scratch_pop_frame removed b f) with
+           if_state := next_inst (inl_scratch_pop_frame removed b f).if_state)
+         (next_inst (s with vs_fmp := b)) G H tn.t_var /\
+       inl_R lo D tn sites saved (inl_site_clone_ids site)
+         (((inl_scratch_pop_frame removed b f) with
+           if_state := next_inst (inl_scratch_pop_frame removed b f).if_state)::fs)
+         na.ia_state /\
+       EVERY (\p. inl_available p.if_var p.if_state na.ia_state)
+         (((inl_scratch_pop_frame removed b f) with
+           if_state := next_inst (inl_scratch_pop_frame removed b f).if_state)::fs)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_R_scratch_restore_step >> strip_tac >>
+  `lookup_var v s = SOME b` by
+    gvs[inl_live_frame_projection_def, lookup_var_def, FLOOKUP_DRESTRICT,
+        AllCaseEqs()] >>
+  `step_inst fuel C i s = OK (s with vs_fmp := b)` by
+    simp[step_inst_non_invoke, step_inst_base_opcode_eqs, eval_operand_def] >>
+  simp[] >>
+  conj_tac
+  >- simp[step_inst_non_invoke] >>
+  `active_inst f.if_fn i f.if_state /\
+   active_inst fn ni (next_inst (f.if_state with vs_fmp := b))` by
+    (gvs[inl_live_frame_projection_def, next_inst_def, active_inst_def] >>
+     metis_tac[]) >>
+  `?na. inl_at_activation vs C' na /\
+        inl_site_frame_position site
+          (f with if_state := next_inst (f.if_state with vs_fmp := b)) fs na /\
+        na.ia_state = next_inst (a.ia_state with vs_fmp := c) /\
+        na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry` by
+    (mp_tac (Q.INST [
+       `C` |-> `C`, `C'` |-> `C'`, `id` |-> `id`, `ist` |-> `ist`,
+       `ist'` |-> `ist'`, `site` |-> `site`, `vs` |-> `vs`, `a` |-> `a`,
+       `f` |-> `f`, `fs` |-> `fs`, `i` |-> `i`, `fuel` |-> `fuel`,
+       `tfuel` |-> `tfuel`, `ni` |-> `ni`,
+       `sp` |-> `f.if_state with vs_fmp := b`,
+       `tp` |-> `a.ia_state with vs_fmp := c`]
+       (SPEC_ALL inl_fit_value_next_position)) >>
+     fs[next_inst_def, ADD1, step_inst_non_invoke, is_terminator_def]) >>
+  qexists_tac `na` >> simp[] >>
+  `inl_live_frame_projection (omitted UNION removed)
+    ((inl_scratch_pop_frame removed b f) with
+      if_state := next_inst (inl_scratch_pop_frame removed b f).if_state)
+    (next_inst (s with vs_fmp := b)) G H tn.t_var`
+    by metis_tac[inl_live_frame_next_restore] >>
+  `EVERY (\g. inl_available g.if_var g.if_state (next_inst (a.ia_state with vs_fmp := c)))
+    (((inl_scratch_pop_frame removed b f) with
+      if_state := next_inst (inl_scratch_pop_frame removed b f).if_state)::fs)`
+    by (irule inl_scoped_fit_available_restore >> simp[]) >>
+  qpat_assum `inl_R _ _ _ _ saved _ (inl_scratch_pop_frame _ _ _::_) _`
+    (assume_tac o MATCH_MP inl_R_next_inst) >>
+  gvs[] >>
+  Cases_on `fs` >>
+  fs[inl_scratch_pop_frame_def, inl_site_frame_position_def,
+     inl_caller_pc_def, inl_clone_pc_def, next_inst_def] >>
+  gvs[AllCaseEqs()]
+QED
+
 Theorem inl_scoped_fit_restore_next:
   inl_scoped_fit omitted vs C C' lo D site stk tn fn entry i s G H
     f fs a suspended U sites dyn /\
@@ -78,57 +161,17 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   fs[inl_scoped_fit_def] >>
   drule execution_prefix_active >> strip_tac >>
-  drule_all inl_R_scratch_restore_step >> strip_tac >>
-  `lookup_var v s = SOME b` by
-    gvs[inl_live_frame_projection_def, lookup_var_def, FLOOKUP_DRESTRICT,
-        AllCaseEqs()] >>
-  `step_inst fuel C i s = OK (s with vs_fmp := b)` by
-    simp[step_inst_non_invoke, step_inst_base_opcode_eqs, eval_operand_def] >>
+  mp_tac (SPEC_ALL inl_scoped_fit_restore_frame_next) >>
+  impl_tac >- simp[] >>
+  strip_tac >>
   simp[] >>
-  conj_tac
-  >- simp[step_inst_non_invoke] >>
-  `active_inst f.if_fn i f.if_state /\
-   active_inst fn ni (next_inst (f.if_state with vs_fmp := b))` by
-    (gvs[inl_live_frame_projection_def, next_inst_def, active_inst_def] >>
-     metis_tac[]) >>
-  `?na. inl_at_activation vs C' na /\
-        inl_site_frame_position site
-          (f with if_state := next_inst (f.if_state with vs_fmp := b)) fs na /\
-        na.ia_state = next_inst (a.ia_state with vs_fmp := c) /\
-        na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry` by
-    (mp_tac (Q.INST [
-       `C` |-> `C`, `C'` |-> `C'`, `id` |-> `id`, `ist` |-> `ist`,
-       `ist'` |-> `ist'`, `site` |-> `site`, `vs` |-> `vs`, `a` |-> `a`,
-       `f` |-> `f`, `fs` |-> `fs`, `i` |-> `i`, `fuel` |-> `fuel`,
-       `tfuel` |-> `tfuel`, `ni` |-> `ni`,
-       `sp` |-> `f.if_state with vs_fmp := b`,
-       `tp` |-> `a.ia_state with vs_fmp := c`]
-       (SPEC_ALL inl_fit_value_next_position)) >>
-     fs[next_inst_def, ADD1, step_inst_non_invoke, is_terminator_def]) >>
   `execution_prefix C fn entry ni (next_inst (s with vs_fmp := b))` by
     (mp_tac (Q.SPECL [`C`, `fn`, `entry`, `i`, `s`, `ni`,
        `s with vs_fmp := b`, `fuel`] execution_prefix_next) >>
      fs[next_inst_def, ADD1, active_inst_def, is_terminator_def] >> metis_tac[]) >>
-  qexists_tac `na` >> simp[inl_scoped_fit_def] >>
-  `inl_fit_history vs C C' lo D site na fs suspended stk U sites saved` by
-    (irule inl_fit_history_close_restore >>
-     qexistsl_tac [`opening`, `sites`] >> simp[next_inst_def]) >>
-  `inl_live_frame_projection (omitted UNION removed)
-    ((inl_scratch_pop_frame removed b f) with
-      if_state := next_inst (inl_scratch_pop_frame removed b f).if_state)
-    (next_inst (s with vs_fmp := b)) G H tn.t_var`
-    by metis_tac[inl_live_frame_next_restore] >>
-  `EVERY (\g. inl_available g.if_var g.if_state (next_inst (a.ia_state with vs_fmp := c)))
-    (((inl_scratch_pop_frame removed b f) with
-      if_state := next_inst (inl_scratch_pop_frame removed b f).if_state)::fs)`
-    by (irule inl_scoped_fit_available_restore >> simp[]) >>
-  qpat_assum `inl_R _ _ _ _ saved _ (inl_scratch_pop_frame _ _ _::_) _`
-    (assume_tac o MATCH_MP inl_R_next_inst) >>
-  gvs[] >>
-  Cases_on `fs` >>
-  fs[inl_scratch_pop_frame_def, inl_site_frame_position_def,
-     inl_caller_pc_def, inl_clone_pc_def, next_inst_def] >>
-  gvs[AllCaseEqs()]
+  qexists_tac `na` >> gvs[inl_scoped_fit_def, inl_scratch_pop_frame_def] >>
+  irule inl_fit_history_close_restore >>
+  qexistsl_tac [`opening`, `sites`] >> simp[next_inst_def]
 QED
 
 Theorem inl_scoped_fit_nop_next:

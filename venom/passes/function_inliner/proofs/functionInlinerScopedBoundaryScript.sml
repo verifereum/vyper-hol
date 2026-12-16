@@ -436,8 +436,11 @@ Proof
 QED
 
 Theorem inl_first_cut_close_restore:
-  inl_scoped_fit omitted vs C C' lo D site stk tn fn entry i s G H
-    f fs a suspended U sites dyn /\
+  active_inst fn i s /\ f.if_fn = fn /\
+  inl_live_frame_projection omitted f s G H tn.t_var /\
+  inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
+  inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) a.ia_state /\
+  EVERY (\g. inl_available g.if_var g.if_state a.ia_state) (f::fs) /\
   inl_available f.if_var s a.ia_state /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_site_fresh C ist /\ wf_function fn /\ canonical_param_prefix fn /\
@@ -455,9 +458,7 @@ Theorem inl_first_cut_close_restore:
   lookup_var restore f.if_state = SOME b /\
   lookup_var (f.if_var restore) a.ia_state = SOME c /\
   w2n b <= w2n c /\ saved SUBMAP dyn /\
-  inl_fit_history vs C C' lo D site opn fs suspended stk U sites saved /\
-  opn.ia_fn = a.ia_fn /\ opn.ia_entry = a.ia_entry /\
-  opn.ia_state.vs_params = a.ia_state.vs_params /\ opn.ia_state.vs_fmp = c /\
+  opn.ia_state.vs_fmp = c /\
   active_inst fn ni (next_inst (s with vs_fmp := b)) ==>
   step_inst fuel C i s = OK (s with vs_fmp := b) /\
   step_inst tfuel C' a.ia_inst a.ia_state = OK (a.ia_state with vs_fmp := c) /\
@@ -476,17 +477,14 @@ Proof
   drule_all inl_restore_window_closing_live_values >>
   qpat_assum `opn.ia_state.vs_fmp = c` (fn eq =>
     disch_then (strip_assume_tac o REWRITE_RULE [eq])) >>
-  mp_tac (Q.INST [`opening` |-> `opn`, `v` |-> `restore`]
-    (SPEC_ALL inl_scoped_fit_restore_next)) >>
-  impl_tac >- (fs[next_inst_def, active_inst_def] >> qexists_tac `bb` >> simp[]) >>
+  mp_tac (Q.INST [`v` |-> `restore`]
+    (SPEC_ALL inl_scoped_fit_restore_frame_next)) >>
+  impl_tac >- (simp[] >> fs[next_inst_def, active_inst_def] >> metis_tac[]) >>
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
     (qx_choose_then `na` strip_assume_tac))) >>
   qpat_x_assum `removed = pointer_derived_vars _ _` SUBST_ALL_TAC >> simp[] >>
-  qpat_x_assum `inl_scoped_fit omitted vs C C' lo D site stk tn fn entry i s G H
-    f fs a suspended U sites dyn` (strip_assume_tac o REWRITE_RULE [inl_scoped_fit_def]) >>
   qpat_x_assum `inl_live_frame_projection omitted f _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [inl_live_frame_projection_def]) >>
-  qhdtm_x_assum `inl_scoped_fit` (strip_assume_tac o REWRITE_RULE [inl_scoped_fit_def]) >>
   qabbrev_tac `live = (inl_scratch_pop_frame (pointer_derived_vars fn {v}) b f) with
     if_state := next_inst (inl_scratch_pop_frame (pointer_derived_vars fn {v}) b f).if_state` >>
   `inl_available live.if_var (next_inst (s with vs_fmp := b)) na.ia_state` by
