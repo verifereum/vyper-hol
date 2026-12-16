@@ -27,7 +27,7 @@ Ancestors
   ctorDeployLoweringCode fragFuelCtx passSimulationDefs venomExecProps
   venomExecSemantics fragFuelStmtBase fragFuelExprHelpers fragFuelRuntimeBody
   fragFuelFunction fragFuelStmt fragFuelUnit finite_map option list
-  ctorDeployLoweringCodeShape ctorUnitShape
+  ctorDeployLoweringCodeShape ctorUnitShape entryArgPtrs fragFuelAbi
 Libs
   fragFuelLib
 
@@ -358,13 +358,6 @@ QED
 
 (* ===== Constructor argument registration ===== *)
 
-Theorem fuel_ok_decode_dload[local]:
-  !cenv args off hi adj Wv E.
-    fuel_ok Wv {} E (compile_decode_args cenv args off DLOAD hi adj)
-Proof
-  rpt gen_tac >> irule fuel_ok_compile_decode_args >> simp[is_terminator_def]
-QED
-
 Theorem fuel_ok_compile_register_constructor_args:
   !args cenv off sz Wv E.
     fuel_ok Wv {} E (compile_register_constructor_args cenv args off sz)
@@ -377,7 +370,7 @@ Proof
   TRY (rename1 `FLOOKUP _ _ = SOME loc` >>
        Cases_on `var_location_memory_size loc` >>
        simp_tac std_ss [option_case_def]) >>
-  fuel_auto [fuel_ok_return, fuel_ok_compile_alloc_buffer, fuel_ok_decode_dload]
+  fuel_auto [fuel_ok_compile_register_abi_arg] >> simp[is_terminator_def]
 QED
 
 (* The registered arguments' buffers are allocated by the end. *)
@@ -398,15 +391,21 @@ Proof
   >- (strip_tac >> first_x_assum drule_all >> simp[]) >>
   simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> simp[]) >> strip_tac >>
-  rename1 `compile_alloc_buffer _ st = (buf, s1)` >>
-  rename1 `compile_decode_args _ _ _ _ _ _ s1 = (u, s2)` >>
+  drule compile_register_abi_arg_phases_source >> strip_tac >>
   drule compile_alloc_buffer_var >> strip_tac >>
-  `s1.cs_next_var <= s2.cs_next_var` by
-    metis_tac[fuel_ok_next, fuel_ok_decode_dload] >>
+  `fuel_ok Wv {} E (compile_register_abi_arg cenv h0 h1 h2 h4 x off
+       DLOAD (Lit (n2w sz)) 0)` by
+    simp[fuel_ok_compile_register_abi_arg, is_terminator_def] >>
+  `st.cs_next_var <= cs'.cs_next_var` by metis_tac[fuel_ok_next] >>
+  `alloc_st.cs_next_var <= cs'.cs_next_var` by
+    (drule_at (Pos last) fuel_ok_next >>
+     disch_then (qspecl_then [`Wv`, `{}:string set`, `E`] mp_tac) >>
+     simp[fuel_ok_compile_abi_decode_to_buf, is_terminator_def]) >>
   first_x_assum drule >> impl_tac
-  >- (match_mp_tac cenv_ptrs_below_update >>
-      qexists_tac `st.cs_next_var` >> rpt conj_tac >> simp[] >>
-      metis_tac[var_below_le]) >>
+  >- (qpat_assum `cenv' = _` (fn th => REWRITE_TAC[th]) >>
+      irule cenv_ptrs_below_update >> conj_tac
+      >- metis_tac[var_below_le] >>
+      qexists_tac `st.cs_next_var` >> simp[]) >>
   simp[]
 QED
 

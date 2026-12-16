@@ -5,7 +5,7 @@ Ancestors
   loweringShapeProps loweringShapeDefs venomInst list
   loweringShapeSource supportedProgram supportedNames compileVyper
   ctorDeployDefs e2eDeployDefs context ctorDeployLoweringCode compileEnv
-  ctorDeployEntryLabels intCallLookup deployUnitProducers
+  ctorDeployEntryLabels intCallLookup deployUnitProducers loweringPackageInsts
 
 Theorem ctor_checked_package_head:
   !ds bb bs p fs.
@@ -40,7 +40,7 @@ Proof
   gvs[] >> drule ctor_checked_package_head >> simp[] >> strip_tac >>
   gvs[install_immutable_reservation_def, mk_venom_context_def,
       lookup_function_def, FIND_thm, mk_raw_function_def,
-      fn_entry_label_def, entry_block_def]
+      fn_entry_label_def, entry_block_def, NULL_EQ, order_abi_encode_blocks_entry]
 QED
 
 Theorem ctor_checked_source_run:
@@ -93,15 +93,28 @@ Proof
   strip_tac >>
   `?desc. MEM desc (internal_fn_descriptors internals) /\
           internal_fn_matches_descriptor desc fn` by
-    (fs[LIST_REL_EL_EQN, MEM_EL] >> metis_tac[]) >>
+    (fs[LIST_REL_EL_EQN, MEM_EL] >>
+     qexists_tac `EL n (internal_fn_descriptors internals)` >>
+     conj_tac >- metis_tac[] >>
+     simp[EL_MAP] >>
+     `internal_fn_matches_descriptor (EL n (internal_fn_descriptors internals))
+        (EL n functions)` by simp[] >>
+     qmatch_goalsub_abbrev_tac `internal_fn_matches_descriptor d _` >>
+     PairCases_on `d` >> fs[internal_fn_matches_descriptor_def]) >>
   PairCases_on `desc` >> drule_all package_internal_blocks_mem >>
   strip_tac >> fs[internal_fn_matches_descriptor_def] >>
-  `mk_internal_function desc0 fbs desc1 desc2 = fn` by
-    (drule_at (Pat `ALL_DISTINCT _`) lookup_function_self >>
-     disch_then (qspec_then `mk_internal_function desc0 fbs desc1 desc2` mp_tac) >>
-     gvs[mk_internal_function_metadata, lookup_function_def, FIND_thm]) >>
-  qpat_x_assum `mk_internal_function _ _ _ _ = fn` (SUBST_ALL_TAC o SYM) >>
-  Cases_on `fbs` >> gvs[mk_internal_function_metadata, fn_entry_label_def, entry_block_def]
+  qabbrev_tac `ordered = mk_internal_function desc0
+    (order_abi_encode_blocks fbs) desc1 desc2` >>
+  `MEM ordered (MAP (\func. func with fn_blocks :=
+    order_abi_encode_blocks func.fn_blocks) functions)` by
+    (simp[MEM_MAP, Abbr `ordered`] >>
+     qexists_tac `mk_internal_function desc0 fbs desc1 desc2` >>
+     simp[mk_internal_function_def, mk_raw_function_def]) >>
+  `ordered.fn_name = desc0` by simp[Abbr `ordered`, mk_internal_function_metadata] >>
+  `ordered = fn` by metis_tac[distinct_function_names_unique] >>
+  qpat_x_assum `ordered = fn` (SUBST_ALL_TAC o SYM) >>
+  simp[Abbr `ordered`, mk_internal_function_metadata, fn_entry_label_def,
+    entry_block_def, NULL_EQ, order_abi_encode_blocks_entry]
 QED
 
 Theorem ctor_checked_member_entry_label:
