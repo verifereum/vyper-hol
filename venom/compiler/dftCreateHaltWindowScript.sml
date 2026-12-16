@@ -4,6 +4,7 @@ Ancestors
   dftGasSimLocalBoundary dftBlockSim passSharedFrame stateEquiv stateFrame
   requestCutOracleReplay venomCallOracleDefs dftGasOracleDefs
   o1PassContract instIdxIndep venomExecSemantics venomInst venomState venomEffects
+  decodeAbortDefs unitMemInv o1ContractCfgNorm contextCodegenRel
   venomWf venomExecProofs venomInstProofs1 venomVarDomain oracleExecProps finite_map pred_set list rich_list arithmetic
 Libs
   stepInstBaseLib
@@ -181,6 +182,29 @@ Proof
   metis_tac[]))
 QED
 
+Triviality window_decode_witness_wf:
+  read_window_anchored (front ++ h::(ws ++ c::back)) (LENGTH front) m /\
+  MEM c.inst_opcode [CREATE; CREATE2] /\ EVERY inst_wf ws ==>
+  EVERY inst_wf (TAKE (m - LENGTH front) (DROP (SUC (LENGTH front))
+    (front ++ h::(ws ++ c::back))))
+Proof
+  strip_tac >>
+  `EL (SUC (LENGTH front) + LENGTH ws) (front ++ h::(ws ++ c::back)) = c` by
+    (`SUC (LENGTH front) + LENGTH ws - LENGTH front = SUC (LENGTH ws)` by decide_tac >>
+     `~(SUC (LENGTH front) + LENGTH ws < LENGTH front)` by decide_tac >>
+     simp[EL_APPEND_EQN, EL_CONS]) >>
+  `m < SUC (LENGTH front) + LENGTH ws` by
+    (CCONTR_TAC >>
+     qpat_x_assum `read_window_anchored _ _ _`
+        (strip_assume_tac o REWRITE_RULE [read_window_anchored_def]) >>
+     first_x_assum (qspec_then `SUC (LENGTH front) + LENGTH ws` mp_tac) >>
+     `LENGTH front < SUC (LENGTH front) + LENGTH ws /\
+      SUC (LENGTH front) + LENGTH ws <= m` by decide_tac >>
+     simp[pure_decode_opcode_def, operand_only_opcode_def] >> fs[]) >>
+  `m - LENGTH front <= LENGTH ws` by decide_tac >>
+  simp[DROP_APPEND2, TAKE_APPEND1, EVERY_TAKE, ADD1]
+QED
+
 Theorem create_halt_run_window:
   !ws front s r tv n.
     (!i. kept i <=> ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
@@ -209,11 +233,24 @@ Theorem create_halt_run_window:
        v IN FDOM s.vs_vars \/ EXISTS (\x. MEM v x.inst_outputs) a) /\
     (!i l. MEM i (ws ++ [c]) /\ MEM (Label l) i.inst_operands ==>
            l IN FDOM s.vs_labels) /\
-    (!a i b ra. ws = a ++ i :: b /\ kept i /\
+    (!a i b ra cut. ws = a ++ i :: b /\ kept i /\
        Eff_MEMORY IN read_effects i.inst_opcode /\
-       inv_ev_ftrace orc p d C (FILTER kept a) r ra ==>
-       lowered_mem_fact eom C' fn i
-         (ra with vs_inst_idx := LENGTH front + LENGTH a)) /\
+       inv_ev_ftrace orc p d C (FILTER kept a) r ra /\
+       cut = (ra with vs_inst_idx := LENGTH front + LENGTH a) ==>
+       in_revert_forward fn cut \/
+       EVERY (\(off,len). len = 0 \/ off + len <= eom \/
+                         w2n cut.vs_initial_fmp <= off) (inst_mem_ranges i cut) \/
+       (MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\
+        ?m u out. read_window_anchored bb.bb_instructions cut.vs_inst_idx m /\
+          step_inst_base i cut = OK u /\ i.inst_outputs = [out] /\
+          (!w. pure_decode_run
+            (TAKE (m - cut.vs_inst_idx) (DROP (SUC cut.vs_inst_idx) bb.bb_instructions))
+            (update_var out w u with vs_inst_idx := SUC cut.vs_inst_idx)) /\
+          (!p v. cut.vs_inst_idx < p /\ p <= m /\
+             MEM (Var v) (EL p bb.bb_instructions).inst_operands /\
+             ~(?q. cut.vs_inst_idx <= q /\ q < p /\
+                   MEM v (EL q bb.bb_instructions).inst_outputs) ==>
+             v NOTIN dirty))) /\
     MEM c.inst_opcode [CREATE; CREATE2] /\ DISJOINT (set (inst_uses c)) dirty /\
     (?rc. inv_ev_ftrace orc p d C (FILTER kept ws) r rc /\
           lowered_mem_fact eom C' fn c (rc with vs_inst_idx := j) /\
@@ -233,7 +270,9 @@ Proof
       `!op. MEM op c.inst_operands ==> eval_operand op s = eval_operand op r` by
         (metis_tac[create_halt_window_clean_operands]) >>
       `lowered_mem_fact eom C' fn c s` by
-        (irule create_halt_window_memory_fact >> metis_tac[]) >>
+        (irule create_halt_window_memory_fact >>
+         qexistsl_tac [`j`, `r`] >>
+         gvs[decode_read_at_def]) >>
       `?u. step_inst_base c s = Abort ExHalt_abort u` by
         (`!op. MEM op c.inst_operands ==>
            eval_operand op s = eval_operand op (r with vs_outcomes := TAKE n r.vs_outcomes)` by
@@ -293,11 +332,12 @@ Proof
            simp[] >> fs[SUBSET_DEF] >> metis_tac[])
        >- (fs[MEM_APPEND, MEM] >> metis_tac[])
        >- (rpt gen_tac >> strip_tac >>
-           qpat_x_assum `!a i b ra. _`
-             (qspecl_then [`h::a`, `i`, `b`, `ra`] mp_tac) >>
+           qpat_x_assum `!a i b ra cut. _`
+             (qspecl_then [`h::a`, `i`, `b`, `ra`,
+               `ra with vs_inst_idx := LENGTH front + LENGTH (h::a)`] mp_tac) >>
            `inv_ev_ftrace orc p d C (FILTER kept (h::a)) r ra` by
               (asm_simp_tac bool_ss []) >>
-           simp[ADD1] >> metis_tac[])
+           simp[ADD1])
        >> qpat_assum `inv_ev_ftrace orc p d C (FILTER kept (h::ws)) r _`
           (exists_tac o rand o concl) >>
        `n - LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) [h]) -
@@ -457,12 +497,59 @@ Proof
        (qpat_assum `s with <|vs_vars := _; vs_inst_idx := _; vs_outcomes := _;
                               vs_gas_readings := _|> = r`
           (mp_tac o REWRITE_RULE [venom_state_component_equality]) >> simp[]) >>
-     `lowered_mem_fact eom C' fn h (r with vs_inst_idx := LENGTH front)` by
-       (qpat_x_assum `!a i b ra. _` (qspecl_then [`[]:instruction list`, `h`, `ws`, `r`] mp_tac) >>
-        simp[inv_ev_ftrace_def]) >>
-     irule create_halt_window_memory_fact >>
-     qexistsl_tac [`LENGTH front`, `r`] >> simp[] >>
-     metis_tac[create_halt_window_clean_operands]) >>
+     `!op. MEM op h.inst_operands ==> eval_operand op s = eval_operand op r` by
+       metis_tac[create_halt_window_clean_operands] >>
+     qabbrev_tac `cut = r with vs_inst_idx := LENGTH front` >>
+     `cut.vs_inst_idx = s.vs_inst_idx /\ cut.vs_labels = s.vs_labels /\
+      cut.vs_current_bb = s.vs_current_bb /\ cut.vs_initial_fmp = s.vs_initial_fmp /\
+      cut.vs_call_entry_fmp = s.vs_call_entry_fmp /\
+      (!v. v NOTIN dirty ==> lookup_var v s = lookup_var v cut)` by
+       simp[Abbr `cut`, lookup_var_def] >>
+     qpat_x_assum `!a i b ra cut. _`
+       (qspecl_then [`[]:instruction list`, `h`, `ws`, `r`, `cut`] mp_tac) >>
+     `cut = (r with vs_inst_idx := LENGTH front)` by simp[Abbr `cut`] >>
+     PURE_REWRITE_TAC [APPEND, LENGTH, FILTER, ADD_0, inv_ev_ftrace_def] >>
+     impl_tac >- (rpt conj_tac >> (REFL_TAC ORELSE first_assum ACCEPT_TAC)) >>
+     qpat_x_assum `cut = _` kall_tac >>
+     disch_then strip_assume_tac
+     >- (PURE_REWRITE_TAC [lowered_mem_fact_def, lowered_mem_ok_def] >>
+         disj1_tac >>
+         qpat_assum `in_revert_forward fn cut`
+           (mp_tac o PURE_REWRITE_RULE [in_revert_forward_def]) >>
+         PURE_REWRITE_TAC [in_revert_forward_def] >>
+         MAP_EVERY (fn pat => qpat_assum pat (fn th => PURE_REWRITE_TAC [th]))
+           [`cut.vs_inst_idx = s.vs_inst_idx`, `cut.vs_current_bb = s.vs_current_bb`] >>
+         DISCH_THEN ACCEPT_TAC)
+     >- (`inst_mem_ranges h s = inst_mem_ranges h cut` by
+           (irule supply_inst_mem_ranges_cong >> simp[Abbr `cut`, eval_op_inst_idx]) >>
+         PURE_REWRITE_TAC [lowered_mem_fact_def, lowered_mem_ok_def] >>
+         disj2_tac >> disj2_tac >>
+         qpat_assum `cut.vs_initial_fmp = s.vs_initial_fmp`
+           (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+         qpat_assum `inst_mem_ranges h s = _` (fn th => PURE_REWRITE_TAC [th]) >>
+         first_assum ACCEPT_TAC) >>
+     `EVERY inst_wf (TAKE (m - cut.vs_inst_idx) (DROP (SUC cut.vs_inst_idx) bb.bb_instructions))` by
+       (`EVERY inst_wf ws` by
+          (qpat_assum `EVERY (\i. inst_wf i /\ _) (h::ws)` mp_tac >>
+           simp_tac (srw_ss()) [EVERY_MEM] >> metis_tac[]) >>
+        `cut.vs_inst_idx = LENGTH front` by metis_tac[] >>
+        `bb.bb_instructions = front ++ h::(ws ++ c::back)` by
+          (qpat_assum `bb.bb_instructions = _`
+             (ACCEPT_TAC o PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND])) >>
+        qpat_assum `bb.bb_instructions = front ++ h::(ws ++ c::back)`
+          (fn bl => qpat_assum `cut.vs_inst_idx = LENGTH front`
+            (fn ix =>
+              PURE_REWRITE_TAC [bl, ix] >>
+              match_mp_tac window_decode_witness_wf >>
+              qpat_assum `read_window_anchored _ cut.vs_inst_idx m`
+                (assume_tac o PURE_REWRITE_RULE [bl, ix]))) >>
+        rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     rename1 `step_inst_base h cut = OK read_ref` >>
+     `decode_read_at fn h s` by
+       (match_mp_tac (Q.INST [`i` |-> `h`, `r` |-> `cut`, `ru` |-> `read_ref`]
+          create_halt_window_decode_witness) >>
+        rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE (sym_tac >> first_assum ACCEPT_TAC))) >>
+     simp[lowered_mem_fact_def, lowered_mem_ok_def]) >>
   `(MEM h.inst_opcode [CREATE; CREATE2] \/ write_effects h.inst_opcode <> empty_effects) ==>
    ~(?v. MEM (Var v) h.inst_operands /\ v IN tv)` by
     (strip_tac >> spose_not_then strip_assume_tac >>

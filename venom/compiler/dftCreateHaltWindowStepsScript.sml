@@ -4,6 +4,7 @@ Ancestors
   venomWf dftGasOracleDefs dftScheduleOrder dftShape dftStructural dftDefs
   o1PassContract passSharedDefs venomExecProofs finite_map pred_set rich_list list arithmetic
   instIdxIndep contextCodegenRel unitMemInv o1ContractCfgNorm
+  decodeAbortDefs readWindowTransport blockPrefixEquiv
 Libs
   stepInstBaseLib
 
@@ -159,20 +160,141 @@ Proof
   metis_tac[operand_var_in_inst_uses]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof stop
+Theorem create_halt_window_memory_fact:
+  s.vs_initial_fmp = r.vs_initial_fmp /\ s.vs_current_bb = r.vs_current_bb /\
+  s.vs_inst_idx = j /\ s.vs_call_entry_fmp = r.vs_call_entry_fmp /\
+  (!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op r) /\
+  (decode_read_at fn i (r with vs_inst_idx := j) ==> decode_read_at fn i s) /\
+  lowered_mem_fact eom C fn i (r with vs_inst_idx := j) ==>
+  lowered_mem_fact eom C fn i s
 Proof
   strip_tac >>
   `inst_mem_ranges i s = inst_mem_ranges i (r with vs_inst_idx := j)` by
     (irule supply_inst_mem_ranges_cong >> simp[eval_op_inst_idx]) >>
   gvs[lowered_mem_fact_def, lowered_mem_ok_def, in_revert_forward_def]
 QED
-*)
-Theorem create_halt_window_memory_fact:
-  s.vs_initial_fmp = r.vs_initial_fmp /\ s.vs_current_bb = r.vs_current_bb /\
-  s.vs_inst_idx = j /\ s.vs_call_entry_fmp = r.vs_call_entry_fmp /\
-  (!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op r) /\
-  lowered_mem_fact eom C fn i (r with vs_inst_idx := j) ==>
-  lowered_mem_fact eom C fn i s
+
+Triviality clean_decode_operands:
+  s.vs_labels = t.vs_labels /\
+  (!v. MEM (Var v) i.inst_operands ==> lookup_var v s = lookup_var v t) ==>
+  !op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t
 Proof
-  cheat
+  strip_tac >> Cases >> simp[eval_operand_def]
+QED
+
+Triviality clean_decode_step:
+  pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT] ==>
+  (!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t) /\
+  step_inst_base i s = OK u ==>
+  (i.inst_opcode = ASSERT /\ u = s /\ step_inst_base i t = OK t) \/
+  ?out r r'. i.inst_outputs = [out] /\ u = update_var out r s /\
+    step_inst_base i t = OK (update_var out r' t) /\
+    (~MEM i.inst_opcode [MLOAD; ILOAD; SHA3] ==> r' = r)
+Proof
+  disch_then assume_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`i'` |-> `i`, `u` |-> `s`, `u1` |-> `u`]
+    decode_window_step_operand_values) >>
+  impl_tac >- (simp[LIST_REL_EL_EQN] >> rpt strip_tac >>
+               fs[MEM_EL] >> metis_tac[]) >>
+  strip_tac
+  >- (disj1_tac >> simp[]) >>
+  disj2_tac >> qexistsl_tac [`out`, `r`, `r'`] >> fs[] >>
+  metis_tac[]
+QED
+
+Triviality pure_decode_clean_live_ins:
+  !xs s t.
+    s.vs_labels = t.vs_labels /\ EVERY inst_wf xs /\
+    (!a i b v. xs = a ++ i::b /\ MEM (Var v) i.inst_operands /\
+       ~EXISTS (\h. MEM v h.inst_outputs) a ==> lookup_var v s = lookup_var v t) /\
+    pure_decode_run xs s ==> pure_decode_run xs t
+Proof
+  Induct >- simp[pure_decode_run_def] >>
+  rpt gen_tac >> strip_tac >> fs[EVERY_DEF] >>
+  `!op. MEM op h.inst_operands ==> eval_operand op s = eval_operand op t` by
+    (mp_tac (Q.INST [`i` |-> `h`] clean_decode_operands) >> simp[] >>
+     impl_tac >- (rpt strip_tac >>
+       qpat_x_assum `!a i b v. h::xs = _ /\ _ ==> _`
+         (qspecl_then [`[]:instruction list`, `h`, `xs`, `v`] mp_tac) >> simp[]) >>
+     simp[]) >>
+  qpat_x_assum `pure_decode_run (h::xs) s` mp_tac >>
+  simp_tac std_ss [Once pure_decode_run_def] >>
+  disch_then (DISJ_CASES_THEN2 assume_tac
+    (CONJUNCTS_THEN2 assume_tac strip_assume_tac))
+  >- (simp[Once pure_decode_run_def, decode_fault_at_def] >>
+      fs[decode_fault_at_def] >> metis_tac[MEM]) >>
+  `~MEM h.inst_opcode [MLOAD; ILOAD; SHA3]` by
+    fs[pure_decode_opcode_def, operand_only_opcode_def] >>
+  mp_tac (Q.INST [`i` |-> `h`, `u` |-> `s'`] clean_decode_step) >>
+  simp[] >> impl_tac >- metis_tac[] >> disch_then strip_assume_tac >>
+  simp[Once pure_decode_run_def]
+  >- (disj2_tac >> first_x_assum irule >>
+      qexists_tac `s with vs_inst_idx := SUC s.vs_inst_idx` >>
+      `h.inst_outputs = []` by fs[inst_wf_def] >>
+      simp[lookup_var_set_inst_idx] >> rpt strip_tac >>
+      qpat_x_assum `!a i b v. h::xs = _ /\ _ ==> _`
+         (qspecl_then [`h::a`, `i`, `b`, `v`] mp_tac) >>
+      fs[] >> metis_tac[]) >>
+  disj2_tac >> first_x_assum irule >>
+  qpat_assum `pure_decode_run xs _` (exists_tac o rand o concl) >>
+  simp[lookup_var_set_inst_idx, update_var_def] >> rpt strip_tac >>
+  Cases_on `v = out` >> simp[lookup_var_def, FLOOKUP_UPDATE] >>
+  qpat_x_assum `!a i b v. h::xs = _ /\ _ ==> _`
+     (qspecl_then [`h::a`, `i`, `b`, `v`] mp_tac) >>
+  fs[lookup_var_def]
+QED
+
+Theorem create_halt_window_decode_witness:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  s.vs_inst_idx = r.vs_inst_idx /\ s.vs_labels = r.vs_labels /\
+  (!v. v NOTIN dirty ==> lookup_var v s = lookup_var v r) /\
+  MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\ i.inst_outputs = [out] /\
+  step_inst_base i r = OK ru /\ step_inst_base i s = OK su /\
+  read_window_anchored bb.bb_instructions r.vs_inst_idx m /\
+  EVERY inst_wf (TAKE (m - r.vs_inst_idx) (DROP (SUC r.vs_inst_idx) bb.bb_instructions)) /\
+  (!w. pure_decode_run
+      (TAKE (m - r.vs_inst_idx) (DROP (SUC r.vs_inst_idx) bb.bb_instructions))
+      (update_var out w ru with vs_inst_idx := SUC r.vs_inst_idx)) /\
+  (!p v. r.vs_inst_idx < p /\ p <= m /\
+     MEM (Var v) (EL p bb.bb_instructions).inst_operands /\
+     ~(?q. r.vs_inst_idx <= q /\ q < p /\
+           MEM v (EL q bb.bb_instructions).inst_outputs) ==> v NOTIN dirty) ==>
+  decode_read_at fn i s
+Proof
+  strip_tac >>
+  drule_all_then (fn th => ONCE_REWRITE_TAC [th]) decode_read_at_window >>
+  simp[] >> qexists_tac `m` >> simp[] >>
+  `?w. ru = update_var out w r` by metis_tac[decode_read_step_result] >>
+  `?w. su = update_var out w s` by metis_tac[decode_read_step_result] >>
+  gen_tac >> rename1 `pure_decode_run _ (update_var out word su with vs_inst_idx := _)` >>
+  irule pure_decode_clean_live_ins >> simp[] >>
+  qexists_tac `update_var out word ru with vs_inst_idx := SUC r.vs_inst_idx` >>
+  simp[lookup_var_set_inst_idx, update_var_def] >>
+  rpt strip_tac >>
+  Cases_on `v = out` >> simp[lookup_var_def, FLOOKUP_UPDATE] >>
+  qabbrev_tac `k = r.vs_inst_idx` >>
+  qabbrev_tac `p = SUC k + LENGTH a` >>
+  `p <= m /\ p < LENGTH bb.bb_instructions` by
+    (qpat_x_assum `TAKE _ _ = a ++ [i'] ++ b` (mp_tac o AP_TERM ``LENGTH:instruction list -> num``) >>
+     fs[Abbr `p`, read_window_anchored_def, LENGTH_TAKE, LENGTH_DROP] >> decide_tac) >>
+  `EL p bb.bb_instructions = i'` by
+    (qpat_x_assum `TAKE _ _ = a ++ [i'] ++ b` (mp_tac o Q.AP_TERM `EL (LENGTH (a:instruction list)):instruction list -> instruction`) >>
+     simp[EL_APPEND_EQN, Abbr `p`] >>
+     rw[EL_TAKE, EL_DROP, ADD_COMM]) >>
+  `~(?q. k <= q /\ q < p /\ MEM v (EL q bb.bb_instructions).inst_outputs)` by
+    (spose_not_then strip_assume_tac >>
+     Cases_on `q = k`
+     >- (`EL k bb.bb_instructions = i` by fs[get_instruction_def] >> gvs[]) >>
+     `q - SUC k < LENGTH a /\ (q - SUC k) + SUC k = q` by
+       (fs[Abbr `p`] >> decide_tac) >>
+     `EL (q - SUC k) a = EL q bb.bb_instructions` by
+       (qpat_x_assum `TAKE _ _ = a ++ [i'] ++ b`
+          (mp_tac o Q.AP_TERM `EL (q - SUC k):instruction list -> instruction`) >>
+        simp[EL_APPEND_EQN] >> rw[EL_TAKE, EL_DROP]) >>
+     `MEM (EL (q - SUC k) a) a` by (simp[MEM_EL] >> metis_tac[]) >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
+  qpat_x_assum `!p v. _ ==> v NOTIN dirty`
+    (qspecl_then [`p`, `v`] mp_tac) >>
+  simp[] >> impl_tac >- (fs[Abbr `p`] >> decide_tac) >> fs[lookup_var_def] >> metis_tac[]
 QED
