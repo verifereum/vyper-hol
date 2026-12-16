@@ -4,15 +4,20 @@ Ancestors
   functionInlinerRestoreLive extendRestoreGeometry pointerConfinedDefs
   functionInlinerRestoreContract relation
   functionInlinerSiteFitEntry functionInlinerSiteFitOrdinaryNext
-  functionInlinerSiteFitOrdinarySupport functionInlinerSiteStep taintAgree
+  functionInlinerSiteFitOrdinarySupport functionInlinerSiteFitVarSupport
+  functionInlinerSiteFitMemoryWrites functionInlinerSiteFitObservedEffects
+  functionInlinerSiteFitStorageEffects functionInlinerSiteReplayAdvanceMemoryArgs
+  functionInlinerSiteReplayAdvanceCode functionInlinerSiteStep functionInlinerSiteShape
+  frameRawProjection contextRawReachable lowerDloadPtrRawReachable taintAgree
   frameFiniteExecution frameFiniteControl
   functionInlinerDefs functionInlinerSiteLayout indexedLists rich_list
   o1LowerDloadOccurrence
   functionInlinerSiteRun functionInlinerSiteGuard functionInlinerSiteRel functionInlinerSiteInv
   functionInlinerContract functionInlinerDecodeHeadroom functionInlinerOrigin
-  frameJointTransition frameExecutionPrefix frameSelectedDecoration
+  frameJointTransition frameJointRevert memSafeRun frameExecutionPrefix frameSelectedDecoration
+  lowerDloadDescriptorObservation memLocDefs
   frameFiniteJointDecoration loweringCallBudgetHistory o1PassLift
-  o1LowerDloadShared
+  o1LowerDloadShared o1LowerDloadJointRelation
   o1PassContract ptrDiscipline contextCodegenRel unitTransformDefs ctxLookupAgreeHelpers
   venomExecSemantics venomInstProps venomInst venomState venomExecProofs venomWf finite_map pred_set list words
 
@@ -536,6 +541,49 @@ Proof
   first_x_assum irule >> fs[SUBSET_DEF]
 QED
 
+Theorem inl_first_cut_mapped_value_inst:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ inst_wf i /\
+  ~MEM i.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP] /\ ~is_param_opcode i.inst_opcode ==>
+  inst_wf a.ia_inst /\ a.ia_inst.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i a.ia_inst /\ inl_effect_outputs f fs i a.ia_inst /\
+  (i.inst_opcode = ALLOCA ==> a.ia_inst.inst_id = f.if_alloca_id i.inst_id)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qhdtm_x_assum `inl_site_boundary_projected`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
+  `wf_function f.if_fn /\ active_inst f.if_fn i f.if_state` by
+    (drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
+     drule raw_reachable_members >> fs[EVERY_MEM] >> metis_tac[raw_reachable_active]) >>
+  drule_all inl_site_position_wf >> strip_tac >>
+  drule_all inl_site_layout_value_inst >> strip_tac >>
+  `active_inst a.ia_fn a.ia_inst a.ia_state` by
+    metis_tac[inl_at_activation_def, execution_prefix_active] >>
+  `j = a.ia_inst` by metis_tac[wf_function_def, active_inst_block_lookup, optionTheory.SOME_11] >>
+  qpat_x_assum `j = a.ia_inst` SUBST_ALL_TAC >>
+  `inst_wf a.ia_inst` by
+    (`i.inst_opcode <> PHI /\ i.inst_opcode <> INVOKE` by fs[MEM] >>
+     Cases_on `fs`
+     >- (`a.ia_inst = i` by (drule_all inl_site_replay_retained_code >> fs[MEM]) >> simp[]) >>
+     `a.ia_fn = site.site_target` by fs[inl_site_frame_position_def] >>
+     `fn_inst_wf site.site_target` by
+       (fs[inl_site_layout_def, LET_THM] >> metis_tac[inline_one_site_syntax_from_context]) >>
+     fs[fn_inst_wf_def, active_inst_def] >> metis_tac[MEM_EL]) >>
+  simp[inl_effect_outputs_def] >>
+  Cases_on `fs` >- simp[] >>
+  fs[inl_site_frame_position_def] >>
+  drule_all frame_reachable_saved_raw >> strip_tac >>
+  gvs[inl_saved_frame_projected_def, inl_frame_projection_def] >>
+  drule_all inl_fit_raw_var_support >> simp[SUBSET_DEF] >>
+  metis_tac[inl_fit_caller_namespace]
+QED
+
 Theorem inl_first_cut_replay_value:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
@@ -892,6 +940,180 @@ Proof
   drule_all inl_boundary_stopped_segment >> simp[] >>
   strip_tac >>
   fs[ptr_state_ok_def, inliner_uncut_rfp_checked_def] >> metis_tac[]
+QED
+
+Triviality inl_boundary_projected_access:
+  inl_frame_projection discarded f s G H tn.t_var /\
+  (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) /\
+  access_ok lo G fn i s /\ taint_ok (source_fn:ir_function) tn i s ==>
+  access_ok lo f.if_prov fn i f.if_state /\
+  taint_ok source_fn (tn with t_var := f.if_tvar) i f.if_state
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`tv` |-> `tn.t_var`] (SPEC_ALL inl_first_cut_projected_operands)) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `!v. MEM (Var v) i.inst_operands ==> FLOOKUP f.if_prov v = FLOOKUP G v` by
+    (gen_tac >> disch_tac >> first_x_assum drule >> simp[op_prov_def]) >>
+  `!op. MEM op i.inst_operands ==> op_taint (tn with t_var := f.if_tvar) op = op_taint tn op` by
+    (rpt strip_tac >> first_x_assum drule >> Cases_on `op` >> simp[op_taint_def]) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  simp[] >> conj_tac
+  >- (qpat_x_assum `access_ok _ _ _ _ _` mp_tac >>
+      simp[access_ok_def] >> strip_tac >> conj_tac
+      >- (strip_tac >> first_x_assum drule >> simp[] >> strip_tac >>
+          conj_tac
+          >- (rpt strip_tac >>
+              qpat_assum `!off len. MEM (off,len) (source_memory_write_ranges i s) /\ _ ==> _`
+                (qspecl_then [`off`,`len`] mp_tac) >>
+              impl_tac >- (simp[] >> metis_tac[ld_descriptor_offset_operand]) >>
+              strip_tac >> metis_tac[ld_descriptor_offset_operand]) >>
+          rpt strip_tac >>
+          qpat_assum `!off len. MEM (off,len) (source_memory_read_ranges i s) /\ _ ==> _`
+            (qspecl_then [`off`,`len`] mp_tac) >>
+          impl_tac >- (simp[] >> metis_tac[ld_descriptor_offset_operand]) >>
+          strip_tac >> metis_tac[ld_descriptor_offset_operand]) >>
+      rpt strip_tac >>
+      qpat_x_assum `!u w. _ ==> ?b sz x y. _` (qspecl_then [`u`,`w`] mp_tac) >>
+      `u NOTIN discarded /\ w NOTIN discarded` by metis_tac[MEM] >>
+      gvs[inl_frame_projection_def, FDOM_DRESTRICT, FLOOKUP_DRESTRICT]) >>
+  qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
+  simp[taint_ok_def] >> strip_tac >> conj_tac
+  >- (rpt strip_tac >>
+      qpat_x_assum `!op. MEM op i.inst_operands /\ op_taint tn op <> {} ==> _`
+        (qspec_then `op` mp_tac) >>
+      impl_tac >- metis_tac[] >> strip_tac >> gvs[MEM] >> metis_tac[]) >>
+  rpt strip_tac >> metis_tac[]
+QED
+
+Theorem inl_first_cut_ordinary_access:
+  joint_initial vs C start /\
+  joint_segment C start pre (JointConfig stk PG G tn fn i s oms om hs h) /\
+  (!k. k < LENGTH pre ==>
+    case EL k (start::MAP SND pre) of JointConfig ks KP K kt kfn ki st kos ko khs kh =>
+      ~cut_safe_decode_stop K kt kfn st) /\
+  (!ks KP K kt kfn ki st.
+    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+      vs C ks KP K kt kfn ki st ==>
+    ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
+  inliner_uncut_rfp_checked lo C vs /\
+  ~cut_safe_decode_stop G tn fn s /\
+  ~(i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s /\ rfp_cut_safe_at fn s) /\
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\ ~is_terminator i.inst_opcode /\
+  inl_frame_projection discarded f s G H tn.t_var /\
+  (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) ==>
+  access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
+  taint_ok fn (tn with t_var := f.if_tvar) i f.if_state
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (SPEC_ALL inl_first_cut_source_access) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `access_ok lo G (fn with fn_blocks := []) i s` by
+    (Cases_on `in_revert_forward fn s`
+     >- (spose_not_then assume_tac >>
+         `rfp_cut_safe_at fn s` by metis_tac[] >>
+         `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+             revert_forward_at bb s.vs_inst_idx` by fs[in_revert_forward_def] >>
+         drule_all forwarding_active_lookup >> strip_tac >>
+         drule_all revert_forward_at_opcode >>
+         disch_then (DISJ_CASES_THEN ASSUME_TAC) >> fs[is_terminator_def]) >>
+     qpat_x_assum `access_ok lo G fn i s` mp_tac >>
+     simp[access_ok_def, in_revert_forward_def, lookup_block_def, FIND_def, INDEX_FIND_def]) >>
+  mp_tac (Q.INST [`fn` |-> `fn with fn_blocks := []`, `source_fn` |-> `fn`]
+    (SPEC_ALL inl_boundary_projected_access)) >>
+  simp[]
+QED
+
+Triviality inl_boundary_occurrence_env:
+  occurrence_env_ok fl B owners H G /\ inl_frame_projection discarded f s G H tv ==>
+  occurrence_env_ok fl B owners f.if_occ f.if_prov
+Proof
+  rw[inl_frame_projection_def, occurrence_env_ok_def, FLOOKUP_DRESTRICT] >>
+  gvs[AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem inl_first_cut_memory_effect:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  taint_within D C vs /\ active_inst fn i s /\ opaque_use_ok fn /\
+  inst_wf i /\ step_inst_base i s = OK post /\
+  access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
+  taint_ok fn (tn with t_var := f.if_tvar) i f.if_state /\
+  a.ia_inst.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i a.ia_inst /\ inl_effect_outputs f fs i a.ia_inst /\
+  MEM i.inst_opcode [MLOAD;MSTORE;MCOPY;MSTORE8;CALLDATACOPY;CODECOPY;
+    RETURNDATACOPY;DLOADBYTES;EXTCODECOPY;SLOAD;SSTORE;TLOAD;TSTORE;ILOAD;ISTORE;
+    SHA3;LOG;CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL] ==>
+  inl_effect_result lo D (tn with t_var := f.if_tvar) sites dyn
+    (inl_site_clone_ids site) f fs HP PG i (OK post)
+    (step_inst_base a.ia_inst a.ia_state)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qhdtm_x_assum `inl_site_boundary_projected`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) H G` by
+    fs[occurrence_annotation_ok_def] >>
+  drule_all inl_boundary_occurrence_env >> strip_tac >>
+  qabbrev_tac `owners = owner::MAP (\u. u.of_owner) U` >>
+  `inl_R lo D (tn with t_var := f.if_tvar) sites dyn (inl_site_clone_ids site)
+     (f::fs) a.ia_state` by simp[inl_R_var_taint] >>
+  `!op. MEM op i.inst_operands ==>
+    op_prov f.if_prov op = op_prov G op /\ op_prov f.if_occ op = op_prov H op` by
+    (qpat_assum `inl_frame_projection _ _ _ _ _ _` (fn proj =>
+       qpat_assum `!v. v IN discarded owner ==> _` (fn clean =>
+         mp_tac (MATCH_MP inl_first_cut_projected_operands (CONJ proj clean)))) >>
+     metis_tac[]) >>
+  qpat_assum `f.if_state = s` (fn eq =>
+    RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq]) >> assume_tac eq) >>
+  Cases_on `i.inst_opcode = MLOAD`
+  >- (irule inl_advance_mload_effect >> simp[] >>
+      qexistsl_tac [`B`,`dyn_floor C vs`,`owners`] >>
+      simp[inl_fit_geometry_empty_cache]) >>
+  Cases_on `MEM i.inst_opcode [SLOAD;SSTORE;TLOAD;TSTORE;ILOAD;ISTORE]`
+  >- (irule inl_fit_storage_immutable_effect_operands >> simp[] >>
+      conj_tac
+      >- (rpt strip_tac >>
+          `op_prov G op = NONE /\ op_prov H op = NONE` by
+            (mp_tac (SPEC_ALL inl_fit_storage_operand_prov) >> simp[Abbr`owners`]) >>
+          res_tac >> simp[]) >>
+      qexistsl_tac [`B`,`C`,`U`,`vs`] >>
+      simp[Abbr`owners`, inl_fit_geometry_empty_cache, inl_fit_floor_empty_cache]) >>
+  `~MEM i.inst_opcode [INVOKE;LT;GT;EQ;SETFMP] /\
+   ~is_pointer_preserving_op i.inst_opcode` by fs[MEM, is_pointer_preserving_op_def] >>
+  `!op. MEM op i.inst_operands /\
+    (FILTER ($= op) i.inst_operands = [op] ==>
+     !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op) ==>
+    op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE` by
+    (gen_tac >> strip_tac >>
+     `op_prov G op = NONE /\ op_prov H op = NONE` by
+       (mp_tac (Q.INST [`inst` |-> `i`, `a:num` |-> `owner`]
+          (SPEC_ALL inl_scalar_operand_provenance)) >> simp[Abbr`owners`] >>
+         metis_tac[]) >>
+     res_tac >> simp[]) >>
+  Cases_on `MEM i.inst_opcode [MSTORE;MCOPY;MSTORE8;CALLDATACOPY;CODECOPY;
+     RETURNDATACOPY;DLOADBYTES;EXTCODECOPY]`
+  >- (irule inl_fit_memory_write_effect_operands >> simp[] >>
+      conj_tac
+      >- (qpat_assum `!op. MEM op _ /\ (_ ==> _) ==> _` mp_tac >> simp[]) >>
+      qexistsl_tac [`B`,`C`,`U`,`vs`] >>
+      simp[Abbr`owners`, inl_fit_geometry_empty_cache, inl_fit_floor_empty_cache]) >>
+  `MEM i.inst_opcode [SHA3;LOG;CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL]` by
+    fs[MEM] >>
+  `inl_effect_request_scope D (tn with t_var := f.if_tvar) s (OK post)` by
+    (`frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+     `i.inst_opcode <> INVOKE` by fs[MEM] >>
+     qpat_x_assum `taint_within D C vs` (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_within_def]) >>
+     disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`0`,`post`] mp_tac) >>
+     simp[inl_effect_request_scope_def, step_inst_non_invoke]) >>
+  irule inl_fit_observed_request_effect_operands >> simp[] >>
+  conj_tac
+      >- (qpat_assum `!op. MEM op _ /\ (_ ==> _) ==> _` mp_tac >> simp[]) >>
+  qexistsl_tac [`B`,`C`,`U`,`vs`] >>
+  simp[Abbr`owners`, inl_fit_geometry_empty_cache, inl_fit_floor_empty_cache]
 QED
 
 Theorem inl_first_cut_source_record_edge:

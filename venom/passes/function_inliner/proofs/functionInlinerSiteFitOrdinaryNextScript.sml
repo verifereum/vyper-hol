@@ -15,14 +15,14 @@ Ancestors
   venomState lowerDloadDefs unitTransformDefs o1LowerDloadJointRelation finite_map pred_set list
   functionInlinerSiteReplayAdvanceMemoryArgs
 
-Triviality inl_fit_geometry_empty_cache:
+Theorem inl_fit_geometry_empty_cache:
   ld_joint_geometry sites (FEMPTY : num # num |-> 'aid # num) lo owners <=>
   ld_joint_geometry sites (FEMPTY : num # num |-> num # num) lo owners
 Proof
   simp[ld_joint_geometry_def]
 QED
 
-Triviality inl_fit_floor_empty_cache:
+Theorem inl_fit_floor_empty_cache:
   ld_dyn_floor_ok floor lo sites (FEMPTY : 'id |-> 'aid # num) <=>
   ld_dyn_floor_ok floor lo sites (FEMPTY : num # num |-> num # num)
 Proof

@@ -98,7 +98,7 @@ fun observed_read opq lenq outq defs =
     (qspecl_then [opq,lenq,outq] irule) >>
   simp ([MEM,mem_read_ops_def,source_memory_read_ranges_def,memory_range_of_operands_def] @ defs);
 
-Theorem inl_fit_observed_request_effect:
+Theorem inl_fit_observed_request_effect_operands:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
   inl_operands_mapped f.if_var i j /\ inst_wf i /\
@@ -106,12 +106,11 @@ Theorem inl_fit_observed_request_effect:
   active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
   access_ok lo f.if_prov (f.if_fn with fn_blocks := []) i f.if_state /\
   taint_ok f.if_fn tn i f.if_state /\
-  inliner_guarded_taint D C vs /\
-  inliner_checked_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state /\
-  inliner_headroom_at C f.if_state /\
-  occ_frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state
-    n f.if_owner U B HP f.if_occ /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  inl_effect_request_scope D tn f.if_state (OK post) /\
+  (!op. MEM op i.inst_operands /\
+    (FILTER ($= op) i.inst_operands = [op] ==>
+     !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op) ==>
+    op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE) /\
   occurrence_env_ok (dyn_floor C vs) B (f.if_owner::MAP (\u. u.of_owner) U)
     f.if_occ f.if_prov /\ ld_joint_erasure sites B /\
   ld_joint_geometry sites FEMPTY lo (f.if_owner::MAP (\u. u.of_owner) U) /\
@@ -129,8 +128,6 @@ Proof
    ~is_pointer_preserving_op i.inst_opcode` by
     (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> pure_rewrite_tac[MEM] >>
      strip_tac >> simp[is_pointer_preserving_op_def]) >>
-  `inl_effect_request_scope D tn f.if_state (OK post)` by
-    metis_tac[inl_fit_request_scope] >>
   `!a b a' b'. inl_memory_demand sites dyn lo {} a b /\
                  inl_memory_demand sites dyn lo {} a' b' ==> (a = a' <=> b = b')` by
     metis_tac[inl_empty_mask_injective] >>
@@ -158,9 +155,7 @@ Proof
         !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op) ==>
        eval_operand (inl_map_operand f.if_var op) t = SOME (w op)` by
     (rpt gen_tac >> strip_tac >>
-     `op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE` by
-       (drule inl_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >>
-        simp[] >> metis_tac[]) >>
+     res_tac >>
      qpat_assum `!op. MEM op _ ==> ?y. _` drule >>
      strip_tac >> metis_tac[inl_fit_value_no_prov, word_agree_except_empty]) >>
   `!op (l:256 word) q mask. inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op) {} (w op) q /\
@@ -194,7 +189,7 @@ Proof
   suspend "call"
 QED
 
-Resume inl_fit_observed_request_effect[sha3]:
+Resume inl_fit_observed_request_effect_operands[sha3]:
   `?a l out. i.inst_operands = [a;l] /\ i.inst_outputs = [out]` by
     (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def,LENGTH_EQ_NUM_compute] >> metis_tac[]) >>
   `eval_operand (inl_map_operand f.if_var l) t = SOME (w l)` by observed_scalar `l` >>
@@ -204,7 +199,7 @@ Resume inl_fit_observed_request_effect[sha3]:
   irule inl_memory_observation_step >> simp[eval_operands_def,MEM]
 QED
 
-Resume inl_fit_observed_request_effect[log]:
+Resume inl_fit_observed_request_effect_operands[log]:
   drule_all inl_fit_log_shape >>
   disch_then (qx_choose_then `tc` (qx_choose_then `ops`
     (qx_choose_then `l` (qx_choose_then `a` strip_assume_tac)))) >>
@@ -238,7 +233,7 @@ Resume inl_fit_observed_request_effect[log]:
   simp[eval_operands_append,eval_operands_def,MEM_APPEND]
 QED
 
-Resume inl_fit_observed_request_effect[create]:
+Resume inl_fit_observed_request_effect_operands[create]:
   qpat_x_assum `MEM i.inst_opcode [CREATE;CREATE2]` mp_tac >>
   pure_rewrite_tac[MEM] >> strip_tac
   >- (`?v a l out. i.inst_operands = [v;a;l] /\ i.inst_outputs = [out]` by observed_syntax >>
@@ -255,7 +250,7 @@ QED
 
 (* CALL's output buffer is a separate demand, with an empty mask.
    No assumption about overlap with the input buffer is needed. *)
-Resume inl_fit_observed_request_effect[call]:
+Resume inl_fit_observed_request_effect_operands[call]:
   `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]` by fs[MEM] >>
   qpat_x_assum `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]` mp_tac >>
   ((pure_rewrite_tac[MEM] >> strip_tac) >>>
@@ -279,4 +274,49 @@ Resume inl_fit_observed_request_effect[call]:
   once_rewrite_tac[ADD_COMM] >> first_assum ACCEPT_TAC
 QED
 
-Finalise inl_fit_observed_request_effect
+Finalise inl_fit_observed_request_effect_operands
+
+Theorem inl_fit_observed_request_effect:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i j /\ inst_wf i /\
+  MEM i.inst_opcode [SHA3; LOG; CREATE; CREATE2; CALL; STATICCALL; DELEGATECALL] /\
+  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
+  access_ok lo f.if_prov (f.if_fn with fn_blocks := []) i f.if_state /\
+  taint_ok f.if_fn tn i f.if_state /\
+  inliner_guarded_taint D C vs /\
+  inliner_checked_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state /\
+  inliner_headroom_at C f.if_state /\
+  occ_frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state
+    n f.if_owner U B HP f.if_occ /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (f.if_owner::MAP (\u. u.of_owner) U)
+    f.if_occ f.if_prov /\ ld_joint_erasure sites B /\
+  ld_joint_geometry sites FEMPTY lo (f.if_owner::MAP (\u. u.of_owner) U) /\
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites FEMPTY) /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn f.if_state t /\
+  step_inst_base i f.if_state = OK post ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (step_inst_base j t)
+Proof
+  strip_tac >>
+  `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
+   ~MEM i.inst_opcode [INVOKE;LT;GT;EQ;SETFMP] /\
+   ~MEM i.inst_opcode [MLOAD;ILOAD;MCOPY;RETURN] /\
+   ~MEM i.inst_opcode [MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE] /\
+   i.inst_opcode <> ASSIGN /\ i.inst_opcode <> INVOKE /\
+   ~is_pointer_preserving_op i.inst_opcode` by
+    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> pure_rewrite_tac[MEM] >>
+     strip_tac >> simp[is_pointer_preserving_op_def]) >>
+  `inl_effect_request_scope D tn f.if_state (OK post)` by
+    metis_tac[inl_fit_request_scope] >>
+  `!op. MEM op i.inst_operands /\
+    (FILTER ($= op) i.inst_operands = [op] ==>
+     !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op) ==>
+    op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE` by
+    (rpt gen_tac >> strip_tac >>
+     drule inl_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >>
+     simp[] >> metis_tac[]) >>
+  irule inl_fit_observed_request_effect_operands >> simp[] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`B`,`C`,`U`,`vs`] >> simp[]
+QED
