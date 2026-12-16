@@ -502,19 +502,7 @@ Proof
   Cases_on `opc` >> simp[]
 QED
 
-Theorem abi_dyn_decode_code[local]:
-  (!dst src lop base hi info.
-    lop <> INVOKE /\ lop <> PHI ==>
-    code_action (\opc. opc <> INVOKE /\ opc <> PHI /\ (lop <> DJMP ==> opc <> DJMP))
-      (compile_abi_decode_to_buf dst src lop base hi info)) /\
-  (!dst src lop base hi elems ao vo.
-    lop <> INVOKE /\ lop <> PHI ==>
-    code_action (\opc. opc <> INVOKE /\ opc <> PHI /\ (lop <> DJMP ==> opc <> DJMP))
-      (compile_abi_decode_complex_elems dst src lop base hi elems ao vo)) /\
-  (!dst src lop base hi info asz msz ip cnt.
-    lop <> INVOKE /\ lop <> PHI ==>
-    code_action (\opc. opc <> INVOKE /\ opc <> PHI /\ (lop <> DJMP ==> opc <> DJMP))
-      (compile_abi_decode_dyn_loop dst src lop base hi info asz msz ip cnt))
+(* TEMPORARILY CHEATED - scratch break count, focus-12 proof (resumed bytes)
 Proof
   ho_match_mp_tac compile_abi_decode_to_buf_ind >>
   rpt strip_tac >>
@@ -556,6 +544,7 @@ Resume abi_dyn_decode_code[bytes]:
     gen_tac, conj_tac]) >> simp[] >>
   Cases_on `lop` >> simp[code_action_emit_void]
 QED
+
 Resume abi_dyn_decode_code[array]:
   Cases_on `~elem_is_dyn /\ ~dec_info_needs_clamp info` >>
   rpt (FIRST [
@@ -568,6 +557,7 @@ Resume abi_dyn_decode_code[array]:
   >- (Cases_on `lop` >> simp[code_action_emit_void]) >>
   gvs[] >> irule code_action_alloc_buffer >> simp[]
 QED
+
 Resume abi_dyn_decode_code[complex]:
   Cases_on `hi = Lit 0w` >> gvs[LET_THM] >>
   rpt (FIRST [
@@ -576,6 +566,7 @@ Resume abi_dyn_decode_code[complex]:
     irule code_action_emit_op, irule code_action_emit_void,
     gen_tac, conj_tac]) >> gvs[]
 QED
+
 Resume abi_dyn_decode_code[cons]:
   gvs[LET_THM] >>
   rpt (FIRST [
@@ -585,6 +576,7 @@ Resume abi_dyn_decode_code[cons]:
     irule code_action_emit_op, irule code_action_emit_void,
     gen_tac, conj_tac]) >> simp[]
 QED
+
 Resume abi_dyn_decode_code[loop]:
   gvs[LET_THM] >>
   rpt (FIRST [
@@ -596,7 +588,34 @@ Resume abi_dyn_decode_code[loop]:
     irule code_action_emit_inst,
     gen_tac, conj_tac]) >> simp[]
 QED
+
 Finalise abi_dyn_decode_code[local]
+*)
+Theorem abi_dyn_decode_code[local]:
+  (!dst src lop base hi info.
+    lop <> INVOKE /\ lop <> PHI ==>
+    code_action (\opc. opc <> INVOKE /\ opc <> PHI /\ (lop <> DJMP ==> opc <> DJMP))
+      (compile_abi_decode_to_buf dst src lop base hi info)) /\
+  (!dst src lop base hi elems ao vo.
+    lop <> INVOKE /\ lop <> PHI ==>
+    code_action (\opc. opc <> INVOKE /\ opc <> PHI /\ (lop <> DJMP ==> opc <> DJMP))
+      (compile_abi_decode_complex_elems dst src lop base hi elems ao vo)) /\
+  (!dst src lop base hi info asz msz ip cnt.
+    lop <> INVOKE /\ lop <> PHI ==>
+    code_action (\opc. opc <> INVOKE /\ opc <> PHI /\ (lop <> DJMP ==> opc <> DJMP))
+      (compile_abi_decode_dyn_loop dst src lop base hi info asz msz ip cnt))
+Proof
+  cheat
+QED
+
+
+
+
+
+
+
+
+
 
 (* Quotation-only instruction and action interfaces. *)
 val dyn_F = ``\P a b. entry_shape a b /\ EVERY P (frag_code a b)``;

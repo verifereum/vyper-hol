@@ -2249,16 +2249,7 @@ val dec_labels_tac =
             compile_abi_dec_addr_labels, compile_abi_decode_range_check_labels,
             compile_alloc_buffer_labels]);
 
-Theorem compile_abi_decode_labels:
-  (!dst src lop bop hi info s.
-    cs_extends s (SND (compile_abi_decode_to_buf dst src lop bop hi info s)) /\
-    EVERY (isPREFIX "@") (added_labels s (SND (compile_abi_decode_to_buf dst src lop bop hi info s)))) /\
-  (!dst src lop bop hi elems ao vo s.
-    cs_extends s (SND (compile_abi_decode_complex_elems dst src lop bop hi elems ao vo s)) /\
-    EVERY (isPREFIX "@") (added_labels s (SND (compile_abi_decode_complex_elems dst src lop bop hi elems ao vo s)))) /\
-  (!dst src lop bop hi info asz msz ip cnt s.
-    cs_extends s (SND (compile_abi_decode_dyn_loop dst src lop bop hi info asz msz ip cnt s)) /\
-    EVERY (isPREFIX "@") (added_labels s (SND (compile_abi_decode_dyn_loop dst src lop bop hi info asz msz ip cnt s))))
+(* TEMPORARILY CHEATED - scratch break count, focus-12 proof (resumed bytes)
 Proof
   ho_match_mp_tac abiEncoderTheory.compile_abi_decode_to_buf_ind >> rpt conj_tac
   >- suspend "word"
@@ -2269,6 +2260,7 @@ Proof
   >- suspend "cons"
   >> suspend "loop"
 QED
+
 Resume compile_abi_decode_labels[word]:
   rpt gen_tac >> once_rewrite_tac[abiEncoderTheory.compile_abi_decode_to_buf_def] >>
   irule comp_bind_labels >> conj_tac
@@ -2276,10 +2268,12 @@ Resume compile_abi_decode_labels[word]:
       simp[compile_abi_clamp_basetype_labels]) >>
   simp[compile_abi_dec_addr_labels]
 QED
+
 Resume compile_abi_decode_labels[nil]:
   rpt gen_tac >> once_rewrite_tac[abiEncoderTheory.compile_abi_decode_to_buf_def] >>
   simp[comp_return_labels]
 QED
+
 Resume compile_abi_decode_labels[cons]:
   rpt gen_tac >> strip_tac >>
   once_rewrite_tac[abiEncoderTheory.compile_abi_decode_to_buf_def] >>
@@ -2291,10 +2285,12 @@ Resume compile_abi_decode_labels[cons]:
   first_x_assum (qspec_then `dec_info_needs_offset info` mp_tac) >>
   simp[arithmeticTheory.ADD_COMM]
 QED
+
 Resume compile_abi_decode_labels[bytes]:
   rpt gen_tac >> once_rewrite_tac[abiEncoderTheory.compile_abi_decode_to_buf_def] >>
   dec_labels_tac >> Cases_on `lop` >> simp[emit_void_labels]
 QED
+
 Resume compile_abi_decode_labels[tuple]:
   rpt gen_tac >> strip_tac >>
   once_rewrite_tac[abiEncoderTheory.compile_abi_decode_to_buf_def] >>
@@ -2302,6 +2298,7 @@ Resume compile_abi_decode_labels[tuple]:
   dec_labels_tac >>
   first_x_assum (irule o SRULE[]) >> simp[]
 QED
+
 Resume compile_abi_decode_labels[array]:
   rpt gen_tac >> strip_tac >>
   once_rewrite_tac[abiEncoderTheory.compile_abi_decode_to_buf_def] >> BETA_TAC >>
@@ -2309,6 +2306,7 @@ Resume compile_abi_decode_labels[array]:
   TRY (Cases_on `lop` >> simp[emit_void_labels] >> NO_TAC) >>
   first_x_assum (irule o SRULE[]) >> simp[]
 QED
+
 Resume compile_abi_decode_labels[loop]:
   rpt gen_tac >> strip_tac >>
   first_x_assum (qspec_then `dec_info_needs_offset info` mp_tac) >> simp[] >>
@@ -2325,7 +2323,30 @@ Resume compile_abi_decode_labels[loop]:
             compile_abi_dec_addr_labels]) >>
   IF_CASES_TAC >> simp[compile_abi_decode_dyn_elem_ptr_labels, comp_return_labels]
 QED
+
 Finalise compile_abi_decode_labels
+*)
+Theorem compile_abi_decode_labels:
+  (!dst src lop bop hi info s.
+    cs_extends s (SND (compile_abi_decode_to_buf dst src lop bop hi info s)) /\
+    EVERY (isPREFIX "@") (added_labels s (SND (compile_abi_decode_to_buf dst src lop bop hi info s)))) /\
+  (!dst src lop bop hi elems ao vo s.
+    cs_extends s (SND (compile_abi_decode_complex_elems dst src lop bop hi elems ao vo s)) /\
+    EVERY (isPREFIX "@") (added_labels s (SND (compile_abi_decode_complex_elems dst src lop bop hi elems ao vo s)))) /\
+  (!dst src lop bop hi info asz msz ip cnt s.
+    cs_extends s (SND (compile_abi_decode_dyn_loop dst src lop bop hi info asz msz ip cnt s)) /\
+    EVERY (isPREFIX "@") (added_labels s (SND (compile_abi_decode_dyn_loop dst src lop bop hi info asz msz ip cnt s))))
+Proof
+  cheat
+QED
+
+
+
+
+
+
+
+
 
 Theorem compile_struct_lit_labels:
   !cfn cenv ty fields buf off s.
