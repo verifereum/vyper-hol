@@ -104,7 +104,7 @@ QED
 Theorem abi_array_pointer_guard_phases:
   hi <> Lit 0w ==>
   abi_decode_array_pointer_guard child_op src_data hi abi_sz =
-    do abi_decode_ge_guard child_op src_data;
+    do compile_abi_decode_ptr_bound child_op src_data hi;
        abi_decode_complex_head_guard child_op hi abi_sz
     od
 Proof
@@ -129,19 +129,21 @@ Proof
   asm_simp_tac bool_ss [abi_array_pointer_guard_phases, comp_bind_def,
     comp_ignore_bind_def, LET_THM] >>
   pairarg_tac >> strip_tac >> gnvs[] >>
-  rename1 `abi_decode_ge_guard child_op src_data st = (u,middle)` >>
+  rename1 `compile_abi_decode_ptr_bound child_op src_data hi st = (u,middle)` >>
   Cases_on `u` >> gnvs[] >>
-  drule abi_decode_ge_guard_shape >> strip_tac >>
+  drule abi_decode_ptr_bound_extends >> strip_tac >>
   drule abi_decode_complex_head_guard_prefix_shape >> strip_tac >>
-  Cases_on `child_base < data_base`
-  >- (`w2n(n2w child_base:bytes32) < w2n(n2w data_base:bytes32)` by
-        simp[w2n_n2w] >>
-      drule_all abi_decode_ge_guard_revert >> strip_tac >>
+  Cases_on `child_base < data_base \/ H < child_base`
+  >- (SUBGOAL_THEN ``w2n(n2w child_base:bytes32) < w2n(n2w data_base:bytes32) \/
+        w2n(n2w H:bytes32) < w2n(n2w child_base:bytes32)`` assume_tac
+      >- simp[w2n_n2w] >>
+      drule_all abi_decode_ptr_bound_revert >> strip_tac >>
       `!u. run_inst_seq (emitted_insts st middle) s <> OK u` by simp[] >>
       drule_all run_inst_seq_emit_extend_err >> simp[]) >>
-  `w2n(n2w data_base:bytes32) <= w2n(n2w child_base:bytes32)` by
-    simp[w2n_n2w] >>
-  drule_all abi_decode_ge_guard_sequence >> strip_tac >>
+  `w2n(n2w data_base:bytes32) <= w2n(n2w child_base:bytes32) /\
+    w2n(n2w child_base:bytes32) <= w2n(n2w H:bytes32)` by
+    (simp[w2n_n2w] >> decide_tac) >>
+  drule_all compile_abi_decode_ptr_bound_sequence >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st middle) s = OK s1` >>
   `eval_operand child_op s1 = SOME(n2w child_base) /\
    eval_operand hi s1 = SOME(n2w H)` by metis_tac[] >>
@@ -158,9 +160,9 @@ Proof
   asm_simp_tac bool_ss [abi_array_pointer_guard_phases, comp_bind_def,
     comp_ignore_bind_def, LET_THM] >>
   pairarg_tac >> strip_tac >> gvs[] >>
-  rename1 `abi_decode_ge_guard child_op src_data st = (u,middle)` >>
+  rename1 `compile_abi_decode_ptr_bound child_op src_data hi st = (u,middle)` >>
   Cases_on `u` >> gvs[] >>
-  metis_tac[abi_decode_ge_guard_shape, abi_decode_complex_head_guard_prefix_shape,
+  metis_tac[abi_decode_ptr_bound_extends, abi_decode_complex_head_guard_prefix_shape,
     inst_extends_trans]
 QED
 
@@ -174,7 +176,7 @@ Theorem abi_array_bounded_pointer_revert:
   eval_operand hi s = SOME(n2w H) /\
   data_base < dimword(:256) /\ abi_sz < dimword(:256) /\ H < dimword(:256) /\
   (w2n(n2w(data_base+child_off):bytes32) < data_base \/
-   H < w2n(n2w(data_base+child_off):bytes32)+abi_sz) /\
+   H < w2n(n2w(data_base+child_off):bytes32)+(if opc = MLOAD then 0 else abi_sz)) /\
   fresh_vars_wrt st s ==>
   ?t. run_inst_seq (emitted_insts st last) s = Abort Revert_abort t /\
     inst_extends st last
@@ -186,13 +188,28 @@ Proof
   pairarg_tac >> strip_tac >> gnvs[] >> pairarg_tac >> gnvs[] >>
   rename1 `compile_abi_decode_dyn_elem_ptr opc base_op elem_src src_data (Lit 0w)
     abi_sz st = (child_op,middle)` >>
-  rename1 `abi_decode_array_pointer_guard child_op src_data hi abi_sz middle = (u,last)` >>
-  Cases_on `u` >> gnvs[] >>
   drule_all abi_decode_array_pointer_sentinel >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st middle) s = OK s1` >>
   `eval_operand child_op s1 = SOME(n2w(w2n(n2w(data_base+child_off):bytes32))) /\
    eval_operand src_data s1 = SOME(n2w data_base) /\
    eval_operand hi s1 = SOME(n2w H)` by simp[] >>
+  Cases_on `opc = MLOAD`
+  >- (gs[] >> rename1 `compile_abi_decode_ptr_bound child_op src_data hi middle = ((),last)` >>
+      drule abi_decode_ptr_bound_extends >> strip_tac >>
+      `eval_operand src_data s1 = SOME(n2w data_base) /\
+       eval_operand hi s1 = SOME(n2w H)` by metis_tac[] >>
+      `?t. run_inst_seq (emitted_insts middle last) s1 = Abort Revert_abort t` by
+        (irule (Q.INST [`hi` |-> `hi`, `parent` |-> `src_data`,
+           `ptr_op` |-> `child_op`, `p` |-> `n2w data_base`,
+           `q` |-> `n2w(child_off+data_base)`, `h` |-> `n2w H`]
+           abi_decode_ptr_bound_revert) >>
+         asm_simp_tac bool_ss [] >>
+         qexistsl_tac [`H`, `child_off`, `child_op`, `data_base`, `hi`, `src_data`] >>
+         asm_simp_tac bool_ss [w2n_n2w, LESS_MOD]) >>
+      drule_all run_inst_seq_emit_extend >> strip_tac >>
+      metis_tac[inst_extends_trans]) >>
+  gs[] >> rename1 `abi_decode_array_pointer_guard child_op src_data hi abi_sz middle = (u,last)` >>
+  Cases_on `u` >> gnvs[] >>
   drule abi_array_pointer_guard_revert >>
   disch_then (qspecl_then [`s1`,`data_base`,
     `w2n(n2w(data_base+child_off):bytes32)`,`H`] mp_tac) >>
@@ -204,12 +221,12 @@ QED
 
 Theorem abi_array_pointer_reentry_opcodes:
   compile_abi_decode_dyn_elem_ptr MLOAD base_op elem_src src_data hi abi_sz st = (child,last) ==>
-  EVERY (\i. MEM i.inst_opcode [ADD; LT; GT; AND; ISZERO; MLOAD; ASSERT])
+  EVERY (\i. MEM i.inst_opcode [ADD; LT; GT; OR; ISZERO; MLOAD; ASSERT])
     (emitted_insts st last)
 Proof
   Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
   simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def,
-    compile_abi_decode_range_check_def,
+    compile_abi_decode_ptr_bound_def,
     comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def,
     emit_void_def, fresh_var_def, fresh_id_def, emit_def, emitted_insts_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
@@ -226,7 +243,7 @@ Theorem abi_array_bounded_pointer_revert_reentry:
   eval_operand hi s = SOME(n2w H) /\
   data_base < dimword(:256) /\ abi_sz < dimword(:256) /\ H < dimword(:256) /\
   (w2n(n2w(data_base+child_off):bytes32) < data_base \/
-   H < w2n(n2w(data_base+child_off):bytes32)+abi_sz) /\
+   H < w2n(n2w(data_base+child_off):bytes32)) /\
   EVERY (abi_decoder_operand_live st.cs_next_var) [elem_src;base_op;src_data;hi] /\
   last.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s ==>
   ?t. run_inst_seq (emitted_insts st last) s = Abort Revert_abort t /\
@@ -244,14 +261,15 @@ Proof
     (abi_decoder_prune_vars st.cs_next_var s) = n2w child_off` by
     fs[abi_decode_load_def, abi_decode_source_def, abi_decoder_prune_vars_def, mload_def] >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_array_bounded_pointer_revert >> strip_tac >>
+  drule_all (SIMP_RULE bool_ss [COND_CLAUSES, ADD_CLAUSES, REFL_CLAUSE]
+    (Q.INST [`opc` |-> `MLOAD`] abi_array_bounded_pointer_revert)) >> strip_tac >>
   `abi_decoder_vars_extend s.vs_vars (abi_decoder_prune_vars st.cs_next_var s) s` by
     irule abi_decoder_prune_extension >>
   drule abi_array_pointer_reentry_opcodes >> strip_tac >>
-  `EVERY (\i. MEM i.inst_opcode [ADD; MUL; LT; GT; AND; ISZERO; MLOAD; ASSERT])
+  `EVERY (\i. MEM i.inst_opcode [ADD; MUL; LT; GT; AND; OR; ISZERO; MLOAD; ASSERT])
     (emitted_insts st last)` by
     (fs[EVERY_MEM] >> metis_tac[MEM]) >>
-  drule_all abi_decode_guard_sequence_vars_extend_abort >> simp[]
+  drule_all abi_decode_guard_sequence_vars_extend_abort_with_or >> simp[]
 QED
 
 Theorem abi_array_source_setup_revert_reentry:
@@ -262,7 +280,7 @@ Theorem abi_array_source_setup_revert_reentry:
   abi_decode_load MLOAD (n2w(B+(p+32+j*abi_sz)):bytes32) s = n2w child_off /\
   p+32 < dimword(:256) /\ abi_sz < dimword(:256) /\ H < dimword(:256) /\
   (w2n(n2w(p+32+child_off):bytes32) < p+32 \/
-   H < w2n(n2w(p+32+child_off):bytes32)+abi_sz) /\
+   H < w2n(n2w(p+32+child_off):bytes32)) /\
   EVERY (abi_decoder_operand_live st.cs_next_var) [src;base_op;hi] /\
   last.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s ==>
   ?t. run_inst_seq (emitted_insts st last) s = Abort Revert_abort t /\
@@ -301,7 +319,7 @@ Theorem abi_array_dynamic_element_setup_revert_reentry:
   abi_decode_load MLOAD (n2w(B+(p+32+j*abi_sz)):bytes32) s = n2w child_off /\
   p+32 < dimword(:256) /\ abi_sz < dimword(:256) /\ H < dimword(:256) /\
   (w2n(n2w(p+32+child_off):bytes32) < p+32 \/
-   H < w2n(n2w(p+32+child_off):bytes32)+abi_sz) /\
+   H < w2n(n2w(p+32+child_off):bytes32)) /\
   EVERY (abi_decoder_operand_live st.cs_next_var) [src;base_op;hi] /\
   last.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s ==>
   ?t. run_inst_seq (emitted_insts st last) s = Abort Revert_abort t /\
@@ -355,7 +373,7 @@ Proof
   simp[abi_decode_array_element_setup_def, abi_decode_indexed_coordinates_def,
     abi_decode_indexed_address_def,
     compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def,
-    compile_abi_decode_range_check_def,
+    compile_abi_decode_ptr_bound_def,
     comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def,
     emit_void_def, fresh_var_def, fresh_id_def, emit_def, emitted_insts_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
@@ -368,16 +386,16 @@ Theorem abi_array_dynamic_element_setup_reject:
   abi_decode_array_element_setup ip src dst MLOAD base_op hi di 32 mem_sz st = (ops,last) /\
   dec_info_needs_offset di /\ hi <> Lit 0w /\
   eval_operand ip s = SOME slotword /\ mload (w2n slotword) s = n2w j /\
-  eval_operand src s = SOME(n2w p) /\ eval_operand base_op s = SOME(n2w B) /\
+  eval_operand src s = SOME(n2w (off+p)) /\ eval_operand base_op s = SOME(n2w B) /\
   eval_operand hi s = SOME(n2w H) /\
-  abi_decode_load MLOAD (n2w(B+(p+32+j*32)):bytes32) s = n2w delta /\
-  p+32 < dimword(:256) /\ H < dimword(:256) /\ LENGTH bs <= H /\
+  abi_decode_load MLOAD (n2w(B+(off+p+32+j*32)):bytes32) s = n2w delta /\
+  off+p+32 < dimword(:256) /\ H < dimword(:256) /\ off+LENGTH bs <= H /\
   is_dynamic (vyper_to_abi_type env ty) /\
   (!elem. vyper_to_abi_type env ty <> Array (SOME 0) elem) /\
   delta = abi_head_word (DROP (j * abi_member_head_size (vyper_to_abi_type env ty))
     (DROP (p+32) bs)) /\
-  (w2n(n2w(p+32+delta):bytes32) < p+32 \/
-   H < w2n(n2w(p+32+delta):bytes32)+32) /\
+  (w2n(n2w(off+p+32+delta):bytes32) < off+p+32 \/
+   H < w2n(n2w(off+p+32+delta):bytes32)) /\
   EVERY (abi_decoder_operand_live st.cs_next_var) [src;base_op;hi] /\
   last.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s /\
   fn_has_code st last fn /\ ~s.vs_halted /\
@@ -389,8 +407,15 @@ Theorem abi_array_dynamic_element_setup_reject:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   reverse conj_tac
-  >- (drule_all abi_array_dynamic_pointer_source_reject >>
-      simp[abi_decode_source_accepts_def]) >>
+  >- (simp_tac bool_ss [abi_decode_source_accepts_def] >> rpt strip_tac >>
+      `32 <= LENGTH (abi_array_member_view (vyper_to_abi_type env ty) bs p j)` by
+        metis_tac[abi_valid_dynamic_head_min] >>
+      `abi_array_member_view (vyper_to_abi_type env ty) bs p j = DROP delta (DROP (p+32) bs)` by
+        simp[abi_array_member_view_def, abi_decode_member_bytes_def] >>
+      `off+p+32+delta <= H` by (fs[LENGTH_DROP] >> decide_tac) >>
+      `off+p+32+delta < dimword(:256)` by decide_tac >>
+      fs[w2n_n2w] >> decide_tac) >>
+  `abi_decode_load MLOAD (n2w(B+((off+p)+32+j*32)):bytes32) s = n2w delta` by simp[] >>
   `32 < dimword(:256)` by simp[] >>
   drule_all abi_array_dynamic_element_setup_revert_reentry >> strip_tac >>
   drule abi_array_element_setup_straight >> strip_tac >>
@@ -432,7 +457,7 @@ Theorem abi_array_dynamic_element_setup_sequence_outcome:
   EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op;hi] /\
   last.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s ==>
   (?t. run_inst_seq (emitted_insts st last) s = OK t /\
-    p+32+delta+abi_sz <= H /\
+    p+32+delta <= H /\
     eval_operand (FST ops) t = SOME(n2w j) /\
     eval_operand (FST (SND ops)) t = SOME(n2w(p+32+delta)) /\
     eval_operand (SND (SND ops)) t = SOME(n2w(d+32+j*mem_sz)) /\
@@ -442,23 +467,26 @@ Theorem abi_array_dynamic_element_setup_sequence_outcome:
     inst_extends st last) \/
   (?t. run_inst_seq (emitted_insts st last) s = Abort Revert_abort t /\
     (w2n(n2w(p+32+delta):bytes32) < p+32 \/
-     H < w2n(n2w(p+32+delta):bytes32)+abi_sz) /\ inst_extends st last)
+     H < w2n(n2w(p+32+delta):bytes32)) /\ inst_extends st last)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `w2n(n2w(p+32+delta):bytes32) < p+32 \/
-    H < w2n(n2w(p+32+delta):bytes32)+abi_sz`
+    H < w2n(n2w(p+32+delta):bytes32)`
   >- (disj2_tac >>
       `EVERY (abi_decoder_operand_live st.cs_next_var) [src;base_op;hi]` by fs[] >>
       drule_all abi_array_dynamic_element_setup_revert_reentry >> metis_tac[]) >>
   disj1_tac >>
-  `p+32+delta+abi_sz <= H` by
-    (drule_all abi_array_pointer_check_bounds >> simp[]) >>
+  `p+32+delta <= H` by
+    (mp_tac (Q.INST [`sz` |-> `0:num`, `data_base` |-> `p+32`,
+       `delta` |-> `delta`, `H` |-> `H`] abi_array_pointer_check_bounds) >>
+     fs[DE_MORGAN_THM] >> asm_simp_tac bool_ss [ADD_CLAUSES]) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   SUBGOAL_THEN ``hi = Lit 0w \/ ?hb. eval_operand hi s = SOME(n2w hb) /\
-    p+32+delta+abi_sz <= hb /\ hb < dimword(:256)`` assume_tac
+    p+32+delta <= hb /\ hb < dimword(:256)`` assume_tac
   >- metis_tac[] >>
   qpat_x_assum `EVERY _ _` (strip_assume_tac o REWRITE_RULE [EVERY_DEF]) >>
-  drule_all abi_decode_dynamic_element_setup_reentry >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`opc` |-> `MLOAD`]
+    abi_decode_dynamic_element_setup_reentry_exact)) >> strip_tac >>
   qexists_tac `t` >> simp[]
 QED
 
@@ -472,7 +500,7 @@ Proof
   simp[abi_decode_array_element_setup_def, abi_decode_indexed_coordinates_def,
     abi_decode_indexed_address_def,
     compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def,
-    compile_abi_decode_range_check_def,
+    compile_abi_decode_ptr_bound_def,
     comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def,
     emit_void_def, fresh_var_def, fresh_id_def, emit_def, emitted_insts_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
@@ -536,10 +564,10 @@ Theorem abi_array_setup_child_context:
   decode_site_effect ctx func st.cs_next_var writes s t /\
   st.cs_next_var <= middle.cs_next_var /\ middle.cs_next_var <= limit_st.cs_next_var /\
   EVERY (abi_decoder_operand_live middle.cs_next_var) [child_dst;child_src] /\
-  eval_operand child_src t = SOME(n2w pos) /\
+  eval_operand child_src t = SOME(n2w(abi_decode_source_origin base_op B+pos)) /\
   eval_operand child_dst t = SOME(n2w(d+32+j*type_memory_bytes ce ty)) /\
   fresh_vars_wrt limit_st t /\ abi_decode_entry middle t /\
-  j < n /\ pos < dimword(:256) /\
+  j < n /\ pos < dimword(:256) /\ pos <= LENGTH bs /\
   (!clamp. type_to_abi_dec_info ce.ce_struct_fields ce ty = DecPrimWord clamp ==>
     pos+32 <= LENGTH bs) /\
   child_scratch SUBSET scratch /\
@@ -563,8 +591,8 @@ Proof
    abi_decoder_operand_live middle.cs_next_var hi` by
     (fs[] >> conj_tac >> irule abi_decoder_operand_live_mono >>
      qexists_tac `st.cs_next_var` >> simp[]) >>
-  `eval_operand base_op t = SOME(n2w B) /\
-   eval_operand hi t = SOME(n2w(LENGTH bs))` by
+  `eval_operand base_op t = SOME(n2w(B-abi_decode_source_origin base_op B)) /\
+   eval_operand hi t = SOME(n2w(abi_decode_source_origin base_op B+LENGTH bs))` by
     (fs[abi_decoder_address_frame_def] >> metis_tac[]) >>
   `abi_array_cell d (type_memory_bytes ce ty) j =
     {a | d+32+j*type_memory_bytes ce ty <= a /\
@@ -629,11 +657,11 @@ Theorem abi_array_ready_dynamic_setup_outcome:
   middle.cs_next_var <= limit_st.cs_next_var /\ fn_has_code st middle fn ==>
   (?t pos. Dreach ctx fn s t /\ abi_decode_entry middle t /\
     eval_operand (FST ops) t = SOME(n2w j) /\
-    eval_operand (FST (SND ops)) t = SOME(n2w pos) /\
+    eval_operand (FST (SND ops)) t = SOME(n2w(abi_decode_source_origin base_op B+pos)) /\
     eval_operand (SND (SND ops)) t = SOME(n2w(d+32+j*type_memory_bytes ce ty)) /\
     EVERY (abi_decoder_operand_live middle.cs_next_var)
       [FST ops; FST (SND ops); SND (SND ops)] /\
-    pos+32 <= LENGTH bs /\ fresh_vars_wrt limit_st t /\
+    pos <= LENGTH bs /\ fresh_vars_wrt limit_st t /\
     abi_decoder_address_frame st.cs_next_var s t /\
     decode_site_effect ctx func st.cs_next_var
       (abi_array_child_scratch sites origin UNION abi_array_cell d (type_memory_bytes ce ty) j) s t /\
@@ -664,14 +692,21 @@ Proof
    EVERY (abi_decoder_operand_live st.cs_next_var) [src;base_op;hi]` by fs[] >>
   `mload (w2n(n2w slot:bytes32)) s = n2w j /\ LENGTH bs <= LENGTH bs /\
    32 < dimword(:256)` by simp[] >>
-  Cases_on `w2n(n2w(p+32+delta):bytes32) < p+32 \/
-    LENGTH bs < w2n(n2w(p+32+delta):bytes32)+32`
+  qabbrev_tac `off = abi_decode_source_origin base_op B` >>
+  `off <= B` by (unabbrev_all_tac >> rw[abi_decode_source_origin_def]) >>
+  `off+p+32 < dimword(:256) /\ off+LENGTH bs < dimword(:256)` by decide_tac >>
+  `B-off+(off+p+32+j*32) = B+(p+32+j*32)` by decide_tac >>
+  `abi_decode_load MLOAD (n2w(B-off+(off+p+32+j*32)):bytes32) s = n2w delta` by
+    asm_simp_tac bool_ss [] >>
+  Cases_on `w2n(n2w(off+p+32+delta):bytes32) < off+p+32 \/
+    off+LENGTH bs < w2n(n2w(off+p+32+delta):bytes32)`
   >- (disj2_tac >>
       `delta = abi_head_word (DROP (j*abi_member_head_size (vyper_to_abi_type env ty))
         (DROP (p+32) bs))` by simp[Abbr `delta`] >>
       `~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
        s.vs_inst_idx = LENGTH st.cs_current_insts` by
         (drule abi_array_ready_entry >> simp_tac bool_ss [abi_decode_entry_def]) >>
+      `off+LENGTH bs <= off+LENGTH bs` by simp[] >>
       drule_all abi_array_dynamic_element_setup_reject >> metis_tac[]) >>
   drule_all abi_array_dynamic_element_setup_sequence_outcome >>
   disch_then (DISJ_CASES_THEN strip_assume_tac)
@@ -684,7 +719,9 @@ Proof
       rename1 `Dreach ctx fn s actual` >>
       `!op. eval_operand op actual = eval_operand op t` by
         (Cases >> simp_tac bool_ss [eval_operand_def, lookup_var_def] >> asm_rewrite_tac []) >>
-      qexistsl_tac [`actual`, `p+32+delta`] >> asm_simp_tac bool_ss [] >>
+      `p+32+delta <= LENGTH bs` by decide_tac >>
+      qexistsl_tac [`actual`, `p+32+delta`] >>
+      asm_simp_tac bool_ss [ADD_ASSOC] >>
       mp_tac (Q.INST [`at` |-> `vyper_to_abi_type env ty`] abi_array_member_setup_view) >>
       asm_simp_tac bool_ss [] >> disch_then irule >> simp[Abbr `delta`]) >>
   fs[]
@@ -741,7 +778,8 @@ Proof
       `EVERY (abi_decoder_operand_live middle.cs_next_var)
          [SND (SND ops); FST (SND ops)]` by fs[] >>
       `!clamp. type_to_abi_dec_info ce.ce_struct_fields ce ty = DecPrimWord clamp ==>
-        pos+32 <= LENGTH bs` by metis_tac[] >>
+        pos+32 <= LENGTH bs` by
+        metis_tac[exprSimAbiDecodeChildBoundsTheory.abi_decode_scalar_member_head] >>
       drule_all abi_array_setup_child_context >> strip_tac >>
       `abi_array_cell d (type_memory_bytes ce ty) j =
         {a | d+32+j*type_memory_bytes ce ty <= a /\
@@ -871,7 +909,10 @@ Proof
     (abi_array_child_scratch sites origin UNION abi_array_cell d (type_memory_bytes ce ty) j)
     {(slot,32)}` by metis_tac[abi_array_loop_data_protect_slot] >>
   drule_all abi_array_ready_child_source_word >> strip_tac >>
-  `Ldata ctx func first writes origin idx slot ip src MLOAD base_op B p n j t` by
+  `B-abi_decode_source_origin base_op B+(abi_decode_source_origin base_op B+p) = B+p` by
+    (Cases_on `base_op = Lit 0w` >> simp[abi_decode_source_origin_def]) >>
+  `Ldata ctx func first writes origin idx slot ip src MLOAD base_op
+     (B-abi_decode_source_origin base_op B) (abi_decode_source_origin base_op B+p) n j t` by
     (irule Ldata_child_preserved >>
      simp_tac bool_ss [abi_decode_source_opcode_def] >>
      qexistsl_tac [`abi_array_child_scratch sites origin UNION abi_array_cell d (type_memory_bytes ce ty) j`,
@@ -938,7 +979,8 @@ Theorem abi_array_ready_static_setup:
   ?t. Dreach ctx fn s t /\ abi_decode_entry middle t /\
     eval_operand (FST ops) t = SOME(n2w j) /\
     eval_operand (FST (SND ops)) t =
-      SOME(n2w(p+32+j*abi_member_head_size (vyper_to_abi_type env ty))) /\
+      SOME(n2w(abi_decode_source_origin base_op B+
+        (p+32+j*abi_member_head_size (vyper_to_abi_type env ty)))) /\
     eval_operand (SND (SND ops)) t = SOME(n2w(d+32+j*type_memory_bytes ce ty)) /\
     EVERY (abi_decoder_operand_live middle.cs_next_var)
       [FST ops; FST (SND ops); SND (SND ops)] /\
@@ -965,7 +1007,7 @@ Proof
   rename1 `Dreach ctx fn s actual` >>
   `!op. eval_operand op actual = eval_operand op t` by
     (Cases >> simp_tac bool_ss [eval_operand_def, lookup_var_def] >> asm_rewrite_tac []) >>
-  qexists_tac `actual` >> asm_simp_tac bool_ss [EVERY_DEF]
+  qexists_tac `actual` >> asm_simp_tac bool_ss [ADD_ASSOC, EVERY_DEF]
 QED
 
 Theorem abi_array_ready_static_child_outcome:
@@ -1012,7 +1054,8 @@ Proof
     (drule abi_array_ready_loop_data >>
      simp_tac bool_ss [abi_array_loop_data_def] >> strip_tac >>
      metis_tac[abi_array_child_scratch_subset, abi_decode_owned_def]) >>
-  `p+32+j*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)` by
+  `p+32+j*abi_member_head_size (vyper_to_abi_type env ty) <= LENGTH bs /\
+   p+32+j*abi_member_head_size (vyper_to_abi_type env ty) < dimword(:256)` by
     (drule_all abi_array_current_head_span >> decide_tac) >>
   `EVERY (abi_decoder_operand_live middle.cs_next_var)
     [SND (SND ops); FST (SND ops)]` by fs[] >>
