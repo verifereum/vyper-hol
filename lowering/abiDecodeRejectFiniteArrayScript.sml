@@ -2,7 +2,8 @@
 Theory abiDecodeRejectFiniteArray
 Ancestors abiDecoderIndexInit[qualified,ignore_grammar]
   loweringHalt[qualified,ignore_grammar] abiDecoderArrayLoopInit[qualified,ignore_grammar]
-  abiDecoderRecursiveArray[qualified,ignore_grammar] abiDecoderDynarrayPrefix[qualified,ignore_grammar]
+  abiDecoderRecursiveArray[qualified,ignore_grammar]
+  abiDecoderPrimitiveArrayMemoryInit abiDecoderDynarrayMemoryPrefix
   abiWidthInhabited abiMalformedBoundedContract abiDecoderOffset abiDecoderCoherence
   abiValidAllocatedArraySource exprSimAbiDecodePrimitiveOwned vyperTypeSystem
   exprLowering
@@ -63,7 +64,8 @@ Proof
   drule stmt_state_rel_local_ptrs_alloca >> strip_tac >>
   drule stmt_state_rel_alloca_room >> strip_tac >>
   `slot+32 <= u.vs_alloca_next` by metis_tac[alloca_site_registered_below] >>
-  `slot+32 < dimword (:256)` by fs[alloca_room_def] >>
+  drule alloca_room_next_lt >> strip_tac >>
+  `slot+32 < dimword (:256)` by decide_tac >>
   qabbrev_tac `P = {a | w2n (n2w B:bytes32) <= a /\ a < w2n (n2w B:bytes32)+L}` >>
   `DISJOINT P tn.t_mem` by fs[Abbr `P`, abi_decode_ptr_window_def, DISJOINT_ALT] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
@@ -128,8 +130,9 @@ Proof
     (conj_tac >- (drule_all alloca_site_registered_below >> decide_tac) >>
      metis_tac[alloca_site_registered_below]) >>
   drule stmt_state_rel_alloca_room >> strip_tac >>
-  `w2n (n2w slot:bytes32) = slot` by
-    (fs[alloca_room_def] >> simp[w2n_n2w,LESS_MOD]) >>
+  drule alloca_room_next_lt >> strip_tac >>
+  `slot < dimword (:256)` by decide_tac >>
+  `w2n (n2w slot:bytes32) = slot` by simp[w2n_n2w,LESS_MOD] >>
   `not_fresh_at ls source /\ not_fresh_at ls output /\
    (!x. pos = Var x \/ hi = Var x ==> not_fresh_at ls x)` by
     (Cases_on `pos` >> Cases_on `hi` >>
@@ -215,7 +218,7 @@ val read_layout = ``\cut t H z data head.
       op_taint z off = {} /\ op_prov H off = NONE /\
       abi_decoder_operand_live cut.cs_next_var off /\
       emit_op ADD [data;off] cut = (child,cmp) /\
-      abi_decode_array_pointer_guard child data hi stride cmp = ((),nav) /\
+      compile_abi_decode_ptr_bound child data hi cmp = ((),nav) /\
       fn_has_code cut nav func /\ fn_has_code nav sb func /\
       abi_decode_indexed_address (Var output) idx memsz nav = (dstop,sb)
   else child = head /\ abi_decode_indexed_address (Var output) idx memsz cut = (dstop,sb)``;
@@ -259,7 +262,9 @@ Proof
     (conj_tac >- (drule_all alloca_site_registered_below >> decide_tac) >>
      metis_tac[alloca_site_registered_below]) >>
   drule stmt_state_rel_alloca_room >> strip_tac >>
-  `w2n (n2w slot:bytes32) = slot` by (fs[alloca_room_def] >> simp[w2n_n2w,LESS_MOD]) >>
+  drule alloca_room_next_lt >> strip_tac >>
+  `slot < dimword (:256)` by decide_tac >>
+  `w2n (n2w slot:bytes32) = slot` by simp[w2n_n2w,LESS_MOD] >>
   `not_fresh_at sa source /\ not_fresh_at sa output /\
    abi_decoder_operand_live sa.cs_next_var pos` by
     (fs[GSYM calldata_operand_live_not_fresh] >> metis_tac[abi_decoder_operand_live_mono]) >>
@@ -304,13 +309,13 @@ val (scalar_abort_lift, _) =
 val pass_mode = ``\cut nav cmp off data delta q t H z.
   if dec_info_needs_offset di then
     emit_op ADD [data;off] cut = (child,cmp) /\
-    abi_decode_array_pointer_guard child data hi stride cmp = ((),nav) /\
+    compile_abi_decode_ptr_bound child data hi cmp = ((),nav) /\
     fn_has_code cut nav func /\
     eval_operand data t = SOME (n2w (p+32)) /\ eval_operand off t = SOME (n2w delta) /\
     abi_decoder_operand_live cut.cs_next_var data /\
     p+32 < dimword (:256) /\ delta < dimword (:256) /\
     ~(w2n (n2w (p+32+delta):bytes32) < p+32 \/
-      L < w2n (n2w (p+32+delta):bytes32) + stride) /\
+      L < w2n (n2w (p+32+delta):bytes32)) /\
     (!op. op IN {data;off;hi} ==> op_prov H op = NONE /\ op_taint z op = {}) /\
     q = p+32+delta
   else nav = cut /\ q = p+32+j*stride /\ q < dimword (:256) /\
@@ -383,12 +388,11 @@ QED
 (* The indirect arm only extends the compiler's variable counter. *)
 Theorem finite_reject_guard_counter[local]:
   emit_op ADD [data;off] cut = (child,cmp) /\
-  abi_decode_array_pointer_guard child data hi stride cmp = ((),nav) ==>
+  compile_abi_decode_ptr_bound child data hi cmp = ((),nav) ==>
   cut.cs_next_var <= nav.cs_next_var
 Proof
-  `dynamic_straight_fresh (abi_decode_array_pointer_guard child data hi stride)` by
-    (simp[abi_decode_array_pointer_guard_def,abi_decode_ge_guard_def,
-          compile_abi_decode_range_check_def] >>
+  `dynamic_straight_fresh (compile_abi_decode_ptr_bound child data hi)` by
+    (simp[compile_abi_decode_ptr_bound_def] >>
      rpt (FIRST [CHANGED_TAC BETA_TAC,irule dynamic_straight_fresh_bind,
                  irule dynamic_straight_fresh_ignore_bind,gen_tac,conj_tac]) >>
      simp[dynamic_straight_fresh_return,dynamic_straight_fresh_emit_op,
@@ -416,8 +420,7 @@ Theorem finite_reject_after_indexed_reads[local]:
   (!a. slot <= a /\ a < slot+32 ==> a NOTIN z.t_mem) /\
   p+32+j*stride+stride <= L /\ stride < dimword (:256) ==>
   (^abort) t H z \/ ?u Gu tu.
-    (p+32 + if dec_info_needs_offset di then abi_head_word (DROP (p+32+j*stride) xs) else
-      j*stride)+stride <= L /\
+    (case di of DecPrimWord clamp => p+32+j*stride+stride <= L | _ => T) /\
     (^child_cut) (p+32 + if dec_info_needs_offset di then abi_head_word (DROP (p+32+j*stride) xs) else
       j*stride) t H z u Gu tu
 Proof
@@ -440,7 +443,7 @@ Proof
     (BETA_TAC >> Cases_on `dec_info_needs_offset di` >>
      qpat_x_assum `if _ then _ else _` mp_tac >> pure_asm_rewrite_tac[COND_CLAUSES] >> strip_tac
      >- (Cases_on `w2n (n2w (p+32+delta):bytes32) < p+32 \/
-                       L < w2n (n2w (p+32+delta):bytes32) + stride`
+                       L < w2n (n2w (p+32+delta):bytes32)`
          >- (disj1_tac >>
              `EVERY (abi_decoder_operand_live cut.cs_next_var) [data;off;hi]` by simp[] >>
              `!op. MEM op [data;off;hi] ==> op_prov H op = NONE /\ op_taint z op = {}` by
@@ -459,15 +462,10 @@ Proof
   disj2_tac >>
   `nav.cs_next_var <= ceiling.cs_next_var` by
     (drule abi_decode_indexed_address_counters >> decide_tac) >>
-  `q+stride <= L` by
-    (Cases_on `dec_info_needs_offset di` >>
-     fs[Abbr `q`] >>
-     mp_tac (Q.INST [`data_base` |-> `p+32`, `H` |-> `L`, `sz` |-> `stride`]
-       abi_array_pointer_check_bounds) >> simp[]) >>
   mp_tac (BETA_RULE finite_reject_indexed_pass_boundary) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`u`,`Gu`,`tu`] assume_tac) >>
-  qexistsl [`u`,`Gu`,`tu`] >> gvs[Abbr `q`, Abbr `delta`]
+  qexistsl [`u`,`Gu`,`tu`] >> simp[Abbr `q`, Abbr `delta`] >> Cases_on `di` >> simp[]
 QED
 
 (* Splice execution up to the child, with an early exit for a failed guard. *)
@@ -487,8 +485,7 @@ Theorem finite_reject_to_child[local]:
   (dec_info_needs_offset di ==> 32 <= stride) /\ stride < dimword (:256) /\
   32+n*memsz <= outsz ==>
   (^abort) h Gh th \/ ?u Gu tu.
-    (p+32 + if dec_info_needs_offset di then abi_head_word (DROP (p+32+j*stride) xs) else
-      j*stride)+stride <= L /\
+    (case di of DecPrimWord clamp => p+32+j*stride+stride <= L | _ => T) /\
     (^child_cut) (p+32 + if dec_info_needs_offset di then abi_head_word (DROP (p+32+j*stride) xs) else
       j*stride) h Gh th u Gu tu
 Proof
@@ -731,9 +728,9 @@ Proof
     (CONJUNCTS_THEN2 assume_tac assume_tac))) >>
   Cases_on `j = i`
   >- (`(case di of DecPrimWord clamp => q+32 <= L | _ => T)` by
-        (qpat_assum `q+stride <= L` mp_tac >>
+        (qpat_assum `(case di of DecPrimWord clamp => p+32+j*stride+stride <= L | _ => T)` mp_tac >>
          qpat_assum `(case di of DecPrimWord clamp => 32 <= stride | _ => T)` mp_tac >>
-         Cases_on `di` >> simp_tac (srw_ss()) [] >> decide_tac) >>
+         Cases_on `di` >> simp_tac (srw_ss()) [Abbr `q`, dec_info_needs_offset_def] >> decide_tac) >>
       Q.SUBGOAL_THEN `(^malformed_view) ty ((^source_view) ty q)`
         (assume_tac o SIMP_RULE bool_ss [])
       >- (qpat_assum `j = i` (fn th => simp_tac bool_ss [Abbr `q`,th]) >>
@@ -809,7 +806,7 @@ Proof
 QED
 
 Theorem finite_reject_enter_loop[local]:
-  abi_decode_array_loop_init (Var output) pos MLOAD (Var source) hi maxn stride st =
+  abi_decode_memory_array_loop_init (Var output) pos (Var source) hi maxn stride st =
     ((Var ip,cnt),ls) /\
   compile_abi_decode_dyn_loop (Var output) pos MLOAD (Var source) hi di stride memsz
     (Var ip) cnt ls = ((),en) /\ fn_has_code st en func /\ fn_inst_ids_distinct func /\
@@ -846,7 +843,7 @@ Theorem finite_reject_initializer_layout[local]:
   (dyn \/ dec_info_needs_clamp di) /\ fn_has_code st en func /\
   local_ptrs_reserved cenv st /\ sites = abi_malformed_scratch_sites st en func ==>
   ?ip cnt ls inst.
-    abi_decode_array_loop_init (Var output) pos MLOAD (Var source) hi maxn stride st =
+    abi_decode_memory_array_loop_init (Var output) pos (Var source) hi maxn stride st =
       ((Var ip,cnt),ls) /\
     compile_abi_decode_dyn_loop (Var output) pos MLOAD (Var source) hi di stride memsz
       (Var ip) cnt ls = ((),en) /\ fn_has_code ls en func /\
@@ -861,10 +858,12 @@ Proof
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   drule_all abiDecoderRecursiveArrayTheory.abi_decoder_recursive_array_code >>
   disch_then (qx_choosel_then [`setup`,`loop_st`] strip_assume_tac) >>
-  drule abiDecoderArrayLoopInitTheory.abi_decode_array_loop_init_trace >>
+  gvs[] >>
+  drule abi_decode_memory_array_loop_init_trace >>
   disch_then (qx_choosel_then [`guard_st`,`header_st`,`ctop`,`ip`,`addr`] strip_assume_tac) >>
   drule abiDecoderIndexInitTheory.abi_decode_index_init_shape >> strip_tac >>
-  drule_all abiDecoderDynarrayPrefixTheory.abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+  drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
+  drule abi_decode_memory_prefix_shape >> strip_tac >>
   drule_all abiDecoderArrayLoopInitTheory.abi_decode_array_header_shape >> strip_tac >>
   drule abiDecoderIndexInitTheory.abi_decode_index_init_trace >>
   disch_then (qx_choosel_then [`buf`,`allocation_st`] strip_assume_tac) >>
@@ -887,8 +886,7 @@ Proof
   `st.cs_next_var <= header_st.cs_next_var /\ st.cs_next_id <= loop_st.cs_next_id` by decide_tac >>
   `not_local_ptr cenv scopes (STRING #"%" (toString header_st.cs_next_var))` by
     (irule local_ptrs_reserved_fresh >> qexists `st` >> simp[]) >>
-  qexistsl [`STRING #"%" (toString header_st.cs_next_var)`,`ctop`,`loop_st`,
-    `mk_inst header_st.cs_next_id ALLOCA [Lit 32w] [STRING #"%" (toString header_st.cs_next_var)]`] >>
+  qexists_tac `ctop` >>
   gvs[not_fresh_at_def, abi_malformed_scratch_sites_def, venomInstTheory.mk_inst_def] >>
   goal_assum (drule_at Any) >> simp[]
 QED

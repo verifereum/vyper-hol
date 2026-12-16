@@ -199,6 +199,25 @@ Proof
   drule_all abi_malformed_read_prefix_entry >> simp[]
 QED
 
+Theorem abi_malformed_memory_prefix_success:
+  abi_decode_dynarray_memory_prefix src base_op hi maxn stride st = (addr,en) /\
+  run_inst_seq (emitted_insts st en) s = OK t /\
+  abi_malformed_entry H ctx func cenv cx es st sites dstid live
+    base_op hi src dst B L xs p d outsz s ==>
+  abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s t /\
+  abi_malformed_entry H ctx func cenv cx es en sites dstid live
+    base_op hi src dst B L xs p d outsz t /\
+  t = s with vs_vars := t.vs_vars
+Proof
+  strip_tac >> drule abi_malformed_memory_prefix_code >> strip_tac >>
+  `stmt_state_rel H ctx func cenv cx es s /\ local_ptrs_reserved cenv st`
+    by fs[abi_malformed_entry_def] >>
+  drule_all abi_malformed_read_sequence_resource >>
+  disch_then (qspecl_then [`sites`, `dstid`] strip_assume_tac) >>
+  drule_all abi_malformed_read_prefix_entry >> strip_tac >>
+  drule_all abi_malformed_read_sequence_frame >> simp[]
+QED
+
 Theorem abi_malformed_memory_prefix_total:
   abi_decode_dynarray_memory_prefix src base_op hi maxn stride st = (addr,en) /\
   maxn < dimword (:256) /\ 32 + maxn * stride <= outsz /\

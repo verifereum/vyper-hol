@@ -202,7 +202,7 @@ Proof
   rpt strip_tac >> irule abi_malformed_init_protected_outputs_either >> metis_tac[]
 QED
 
-Theorem abi_malformed_init_lookup_either[local]:
+Theorem abi_malformed_init_lookup_either:
   (abi_decode_array_loop_init dst src MLOAD base_op hi maxn stride st = (setup,en) \/
    abi_decode_memory_array_loop_init dst src base_op hi maxn stride st = (setup,en)) /\
   run_inst_seq (emitted_insts st en) s = OK t ==>
