@@ -142,7 +142,7 @@ Theorem source_stopping_history:
   xs = DROP h bb.bb_instructions /\ h = s.vs_inst_idx /\
   h <= LENGTH bb.bb_instructions /\
   r = exec_block fuel ctx bb s /\ ~(?err. r = Error err) /\
-  EVERY (\((p,d',id),f,i,t). p = [] ==> static_mem_ok eom ctx f i t)
+  EVERY (\((p,d',id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
     (trace_block [] d fuel ctx fn bb s) ==>
   ?n H. h <= n /\ n < LENGTH bb.bb_instructions /\ H h = s /\
     (!q. h <= q /\ q <= n ==> (H q).vs_inst_idx = q) /\
@@ -151,7 +151,7 @@ Theorem source_stopping_history:
       ?u. step_inst fuel ctx (EL q bb.bb_instructions) (H q) = OK u /\
         H (SUC q) = u with vs_inst_idx := SUC q) /\
     (!q. h <= q /\ q <= n ==>
-      static_mem_ok eom ctx fn (EL q bb.bb_instructions) (H q)) /\
+      mm_mem_ok L eom ctx fn (EL q bb.bb_instructions) (H q)) /\
     (is_terminator (EL n bb.bb_instructions).inst_opcode \/
       ~(?u. step_inst fuel ctx (EL n bb.bb_instructions) (H n) = OK u)) /\
     r = dft_exec_suffix fuel ctx [EL n bb.bb_instructions] (H n)
@@ -791,9 +791,11 @@ Theorem same_block_trace:
     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
     (!inst v. MEM inst bb.bb_instructions /\
        MEM (Var v) inst.inst_operands ==> v NOTIN excluded) /\
-    EVERY (\((p,d',id),f,i,u). p = [] ==> static_mem_ok eom ctx f i u)
+    (!inst. MEM inst bb.bb_instructions /\ mm_zero_write fn inst ==>
+       mm_zero_write fn' inst) /\
+    EVERY (\((p,d',id),f,i,u). p = [] ==> mm_mem_ok L eom ctx f i u)
       (trace_block [] d fuel ctx fn bb s) ==>
-    EVERY (\((p,d',id),f,i,u). p = [] ==> static_mem_ok eom ctx f i u)
+    EVERY (\((p,d',id),f,i,u). p = [] ==> mm_mem_ok L eom ctx f i u)
       (trace_block [] d fuel ctx fn' bb t)
 Proof
   measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
@@ -805,8 +807,10 @@ Proof
       asm_rewrite_tac[] >>
       simp[optionTheory.option_case_def, listTheory.EVERY_DEF]) >>
   rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+  `MEM inst bb.bb_instructions` by
+    (gvs[venomInstTheory.get_instruction_def] >> simp[EL_MEM]) >>
   `!v. MEM (Var v) inst.inst_operands ==> v NOTIN excluded` by
-    (gvs[venomInstTheory.get_instruction_def] >> metis_tac[EL_MEM]) >>
+    metis_tac[] >>
   `reachability_closed (\ctx fn inst s. T) ctx` by
     simp[contextCodegenRelTheory.reachability_closed_def,
          contextCodegenRelTheory.fn_entry_inv_def] >>
@@ -816,7 +820,11 @@ Proof
   `get_instruction bb t.vs_inst_idx = SOME inst` by metis_tac[] >>
   drule_all (Q.INST [`s` |-> `t`, `fn` |-> `fn'`] trace_visit_root_every) >>
   disch_then (fn th => rewrite_tac[th]) >> conj_tac
-  >- (irule same_block_static >> metis_tac[]) >>
+  >- (irule mm_mem_ok_transport >>
+      qexistsl [`fn`, `inst`, `s`] >>
+      `t.vs_current_bb = s.vs_current_bb` by
+        fs[state_equiv_def, execution_equiv_def] >>
+      simp[] >> metis_tac[same_block_static]) >>
   Cases_on `is_terminator inst.inst_opcode`
   >- (Cases_on `step_inst fuel ctx inst t` >> simp[]) >>
   `result_equiv excluded (step_inst fuel ctx inst s) (step_inst fuel ctx inst t)` by
@@ -843,13 +851,15 @@ Theorem same_run_block_correct:
   lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
   (!inst v. MEM inst bb.bb_instructions /\
     MEM (Var v) inst.inst_operands ==> v NOTIN excluded) /\
-  EVERY (\((p,d',id),f,i,u). p = [] ==> static_mem_ok eom ctx f i u)
+  (!inst. MEM inst bb.bb_instructions /\ mm_zero_write fn inst ==>
+     mm_zero_write fn' inst) /\
+  EVERY (\((p,d',id),f,i,u). p = [] ==> mm_mem_ok L eom ctx f i u)
     (trace_blocks [] d (SUC fuel) ctx fn s) ==>
   lift_result
     (\u v. state_equiv excluded (u with vs_inst_idx := 0) (v with vs_inst_idx := 0))
     (execution_equiv excluded) revert_equiv
     (run_block fuel ctx bb s) (run_block fuel ctx bb t) /\
-  EVERY (\((p,d',id),f,i,u). p = [] ==> static_mem_ok eom ctx f i u)
+  EVERY (\((p,d',id),f,i,u). p = [] ==> mm_mem_ok L eom ctx f i u)
     (case eval_phis t bb.bb_instructions of
       OK tp => trace_block [] (SUC d) fuel ctx fn' bb
         (tp with vs_inst_idx := phi_prefix_length bb.bb_instructions)
