@@ -656,7 +656,7 @@ Proof
   qpat_assum `i.inst_opcode = ALLOCA` (fn th => simp_tac (srw_ss()) [th]) >>
   conj_tac >- metis_tac[] >>
   qexistsl_tac [`dyn`,`f`,`sites`,`0`,`tp`,`v`,`n2w b`,`n2w c`] >>
-  asm_simp_tac (srw_ss()) [SUBMAP_REFL]
+  asm_rewrite_tac[SUBMAP_REFL, arithmeticTheory.LESS_EQ_REFL]
 QED
 
 (* The certificates are consumed at the exact live occurrence, before the
