@@ -103,6 +103,7 @@ Theorem calldata_bytes_accepted_live:
 Proof
   strip_tac >>
   `abi_decode_source_opcode CALLDATALOAD` by simp[abi_decode_source_opcode_def] >>
+  `CALLDATALOAD <> MLOAD` by simp[] >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ (Lit 0w) _ _ _ = _` mp_tac >>
   asm_simp_tac bool_ss [abi_decode_bytes_sentinel, compile_abi_dec_addr_zero, comp_bind_def,
     pairTheory.UNCURRY_DEF, LET_THM] >>
@@ -136,6 +137,7 @@ Theorem calldata_bytes_rejected_live:
 Proof
   strip_tac >>
   `abi_decode_source_opcode CALLDATALOAD` by simp[abi_decode_source_opcode_def] >>
+  `CALLDATALOAD <> MLOAD` by simp[] >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ (Lit 0w) _ _ _ = _` mp_tac >>
   asm_simp_tac bool_ss [abi_decode_bytes_sentinel, compile_abi_dec_addr_zero, comp_bind_def,
     pairTheory.UNCURRY_DEF, LET_THM] >>
@@ -160,6 +162,7 @@ Theorem calldata_bytes_prefix_live:
 Proof
   strip_tac >>
   `abi_decode_source_opcode CALLDATALOAD` by simp[abi_decode_source_opcode_def] >>
+  `CALLDATALOAD <> MLOAD` by simp[] >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ (Lit 0w) _ _ _ = _` mp_tac >>
   asm_simp_tac bool_ss [abi_decode_bytes_sentinel, compile_abi_dec_addr_zero, comp_bind_def,
     pairTheory.UNCURRY_DEF, LET_THM] >>
