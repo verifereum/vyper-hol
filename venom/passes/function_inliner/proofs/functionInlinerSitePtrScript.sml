@@ -1193,7 +1193,15 @@ Proof
       qpat_x_assum `MAP f i.inst_operands = [_; _]` mp_tac >>
       simp[MAP_EQ_CONS, PULL_EXISTS] >> rpt strip_tac >> gvs[] >>
       qpat_assum `!op v. f op = Var v ==> _` imp_res_tac >> gvs[])
-  >- (strip_tac >> gvs[] >> simp[MEM_MAP] >> metis_tac[])
+  >- (strip_tac >> gvs[] >> simp[MEM_MAP] >> map_every (fn pat => qpat_assum pat mp_tac)
+          [`((?v. MEM (Var v) i.inst_operands /\ v IN fn_pv P fn) ==> _)`,
+           `!op v. f op = Var (r v) <=> op = Var v`,
+           `!op. (?w. f op = Label w) <=> (?l. op = Label l)`,
+           `!v. MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs ==>
+                (r v IN fn_pv P g <=> v IN fn_pv P fn)`,
+           `!v. MEM v i.inst_outputs /\ r v IN fn_obs g ==> v IN fn_obs fn`,
+           `MEM (Var u) i.inst_operands`, `u IN fn_pv P fn`] >>
+        POP_ASSUM_LIST kall_tac >> metis_tac[])
   >- (rpt strip_tac >> drule_all_then strip_assume_tac inline_ptr_mapped_write >>
       metis_tac[])
   >> simp[MEM_MAP, PULL_EXISTS] >> gen_tac >> strip_tac >>

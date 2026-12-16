@@ -1,6 +1,6 @@
 Theory asmTableJump
 Ancestors
-  asmSymTable codegenSymO2Mode asmSpliceOwn asmIR asmSem asmWf
+  asmTableDest asmSymTable codegenSymO2Mode asmSpliceOwn asmIR asmSem asmWf
   asmToBytecodeProofs symbolResolve arithmetic finite_map list rich_list
   pair words vfmTypes byte cv_std divides indexedLists stackOpAsmSim
   symInstPiecesFacts
@@ -40,16 +40,6 @@ Proof
   `m < dimword (:256) /\ n < dimword (:256)` by
     fs[symbol_size_def, dimword_def] >>
   simp[word_of_bytes_pad_encode_roundtrip, compute_divides, n2w_11, LESS_MOD]
-QED
-
-Theorem data_label_slots_mem_label[local]:
-  !p h k. MEM (header, off, l) (data_label_slots h k p) ==>
-          MEM (AsmDataLabel l) p
-Proof
-  Induct_on `p` >> simp[data_label_slots_def] >>
-  rpt gen_tac >> rename1 `data_label_slots _ _ (inst :: _)` >>
-  Cases_on `inst` >>
-  simp[data_label_slots_def] >> metis_tac[]
 QED
 
 Theorem static_table_slot_has_label[local]:

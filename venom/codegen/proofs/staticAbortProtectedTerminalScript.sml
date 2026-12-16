@@ -122,7 +122,20 @@ Proof
     (strip_tac >>
      qspecl_then [`rpolicy`, `unit`, `cpl`, `prog`, `ctx`, `lo`, `o2pc`]
        mp_tac revert_postamble_placed_reloc >> simp[]) >>
-  drule_all sym_abort_frame_sim_deep_own >> simp[]
+  rename1 `generate_inst_plan liveness dfg cfg fn inst _ _ _ bb.bb_label ps =
+    SOME (inst_ops, next_ps)` >>
+  qspecl_then
+    [`fuel`, `ctx`, `cpl`, `lo`, `o2pc`, `prog`, `liveness`, `dfg`, `cfg`, `fn`, `inst`,
+     `live_vars_at liveness bb.bb_label (k + 1)`, `bb_is_halting bb`,
+     `k + 1 < LENGTH bb.bb_instructions /\
+      is_terminator (EL (k + 1) bb.bb_instructions).inst_opcode`,
+     `bb.bb_label`, `spill_base`, `ps`, `vs`, `as`, `inst_ops`, `next_ps`,
+     `r`, `ra`, `rest`, `mem0`, `env`, `ret`, `srest`, `labs0`, `ss`, `allow_own`, `own`]
+    mp_tac sym_abort_frame_sim_deep_own >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qspecl_then [`a`, `vs1`] mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  simp[]
 QED
 
 Theorem sym_abort_protected_abort_step:
