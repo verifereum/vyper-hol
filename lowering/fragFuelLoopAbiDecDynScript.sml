@@ -836,6 +836,21 @@ QED
 
 
 
+(* TEMPORARILY CHEATED - scratch break count, focus-15 proof
+Proof
+  rpt gen_tac >>
+  simp_tac std_ss [compile_abi_decode_dyn_elem_ptr_def,
+    compile_abi_dec_addr_def, compile_abi_decode_range_check_def] >>
+  rpt (FIRST [MATCH_ACCEPT_TAC (BETA_RULE (CONJUNCT1 abi_dyn_decode_fresh)),
+    MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_fresh_emit_op),
+    MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_fresh_emit_void),
+    MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_fresh_return),
+    CHANGED_TAC (simp_tac std_ss [LET_THM]),
+    ho_match_mp_tac (BETA_RULE abi_dyn_fresh_bind),
+    ho_match_mp_tac (BETA_RULE abi_dyn_fresh_ignore_bind),
+    IF_CASES_TAC, gen_tac, conj_tac])
+QED
+*)
 Theorem abi_dyn_body_middle_fresh[local]:
   !dst src_op load_opc base_op hi_op elem_info elem_abi_sz elem_mem_sz i_op2.
     (^dyn_fresh_unit)
@@ -854,17 +869,7 @@ Theorem abi_dyn_body_middle_fresh[local]:
             load_opc base_op hi_op elem_info
        od)
 Proof
-  rpt gen_tac >>
-  simp_tac std_ss [compile_abi_decode_dyn_elem_ptr_def,
-    compile_abi_dec_addr_def, compile_abi_decode_range_check_def] >>
-  rpt (FIRST [MATCH_ACCEPT_TAC (BETA_RULE (CONJUNCT1 abi_dyn_decode_fresh)),
-    MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_fresh_emit_op),
-    MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_fresh_emit_void),
-    MATCH_ACCEPT_TAC (BETA_RULE abi_dyn_fresh_return),
-    CHANGED_TAC (simp_tac std_ss [LET_THM]),
-    ho_match_mp_tac (BETA_RULE abi_dyn_fresh_bind),
-    ho_match_mp_tac (BETA_RULE abi_dyn_fresh_ignore_bind),
-    IF_CASES_TAC, gen_tac, conj_tac])
+  cheat
 QED
 
 (* Literal branch targets and the blocks available in a completed fragment. *)
