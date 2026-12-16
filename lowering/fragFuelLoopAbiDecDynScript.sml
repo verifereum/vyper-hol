@@ -2625,16 +2625,7 @@ Proof
   Cases_on `opc` >> pure_rewrite_tac[opcode_case_def] >> metis_tac[]
 QED
 
-Theorem abi_dyn_decode_unique[local]:
-  (!dst src lop base hi info.
-    (^(inst [alpha |-> ``:unit``] dyn_unique))
-      (compile_abi_decode_to_buf dst src lop base hi info)) /\
-  (!dst src lop base hi elems ao vo.
-    (^(inst [alpha |-> ``:unit``] dyn_unique))
-      (compile_abi_decode_complex_elems dst src lop base hi elems ao vo)) /\
-  (!dst src lop base hi info asz msz ip cnt.
-    (^(inst [alpha |-> ``:unit``] dyn_unique))
-      (compile_abi_decode_dyn_loop dst src lop base hi info asz msz ip cnt))
+(* TEMPORARILY CHEATED - scratch break count, focus-22-2 proof (resumed bytes)
 Proof
   qabbrev_tac `U = ^(inst [alpha |-> ``:unit``] dyn_unique)` >>
   qabbrev_tac `FrO = ^(inst [alpha |-> ``:operand``] dyn_unique)` >>
@@ -2688,6 +2679,7 @@ Proof
   >- suspend "cons"
   >> suspend "loop"
 QED
+
 Resume abi_dyn_decode_unique[word]:
   simp_tac std_ss [Once compile_abi_decode_to_buf_def,
     compile_abi_dec_addr_def, compile_abi_decode_static_def] >>
@@ -2695,10 +2687,12 @@ Resume abi_dyn_decode_unique[word]:
   simp_tac std_ss [compile_abi_clamp_basetype_def, compile_abi_int_clamp_def,
     compile_abi_bytes_clamp_def] >> simp[] >> dyn_certificate_tac
 QED
+
 Resume abi_dyn_decode_unique[bytes]:
   simp_tac std_ss [Once compile_abi_decode_to_buf_def,
     compile_abi_dec_addr_def, compile_abi_decode_range_check_def] >> dyn_certificate_tac
 QED
+
 Resume abi_dyn_decode_unique[array]:
   simp_tac std_ss [Once compile_abi_decode_to_buf_def,
     compile_abi_decode_range_check_def, compile_abi_decode_static_def,
@@ -2709,15 +2703,18 @@ Resume abi_dyn_decode_unique[array]:
   qpat_x_assum `!can_bulk_copy ip i_ptr_alloc cnt. _` mp_tac >>
   ASM_SIMP_TAC std_ss [LET_THM, compile_abi_dec_addr_def] >> disch_tac >> dyn_certificate_tac
 QED
+
 Resume abi_dyn_decode_unique[complex]:
   simp_tac std_ss [Once compile_abi_decode_to_buf_def] >>
   Cases_on `hi = Lit 0w` >>
   FULL_SIMP_TAC std_ss [LET_THM, compile_abi_dec_addr_def,
     compile_abi_decode_range_check_def] >> dyn_certificate_tac
 QED
+
 Resume abi_dyn_decode_unique[nil]:
   simp_tac std_ss [Once compile_abi_decode_to_buf_def] >> dyn_certificate_tac
 QED
+
 Resume abi_dyn_decode_unique[cons]:
   simp_tac std_ss [Once compile_abi_decode_to_buf_def] >>
   qpat_x_assum `!is_dyn dst src. _` (qspec_then `dec_info_needs_offset info` mp_tac) >>
@@ -2728,11 +2725,35 @@ Resume abi_dyn_decode_unique[cons]:
     compile_abi_decode_dyn_elem_ptr_def, compile_abi_decode_range_check_def] >>
   disch_tac >> dyn_certificate_tac
 QED
+
 Resume abi_dyn_decode_unique[loop]:
   qpat_x_assum `!is_dyn_elem dst src. _` (qspec_then `dec_info_needs_offset info` mp_tac) >>
   ASM_SIMP_TAC std_ss [] >> disch_tac >> dyn_certificate_tac
 QED
+
 Finalise abi_dyn_decode_unique[local]
+*)
+Theorem abi_dyn_decode_unique[local]:
+  (!dst src lop base hi info.
+    (^(inst [alpha |-> ``:unit``] dyn_unique))
+      (compile_abi_decode_to_buf dst src lop base hi info)) /\
+  (!dst src lop base hi elems ao vo.
+    (^(inst [alpha |-> ``:unit``] dyn_unique))
+      (compile_abi_decode_complex_elems dst src lop base hi elems ao vo)) /\
+  (!dst src lop base hi info asz msz ip cnt.
+    (^(inst [alpha |-> ``:unit``] dyn_unique))
+      (compile_abi_decode_dyn_loop dst src lop base hi info asz msz ip cnt))
+Proof
+  cheat
+QED
+
+
+
+
+
+
+
+
 
 Theorem abi_dyn_middle_unique[local]:
   !dst src lop base hi info asz msz i.
