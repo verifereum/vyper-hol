@@ -1,7 +1,7 @@
 Theory bodySelectedCheckedBodySupportMods
 Ancestors
   bodySelectedCalleeEnvMods bodySelectedMaterializedFormalsMods
-  bodySelectedBodyAllocBoundsMods intCallAllocationProps
+  bodySelectedBodyAllocBoundsMods
   bodySelectedCheckedSyntaxMods bodySelectedCheckedBodySupportEnvMods
   bodyIntCallDefaultSliceConstRootsMods bodyInvExecutionProps
   bodyLinkedSubstAbiTargetsMods bodyLinkedSubstConstRootsMods
@@ -104,11 +104,8 @@ Theorem selected_checked_body_support_alloc_mods:
   compile_internal_entry_prefix ce params has_rb entry = ((ce1,caps,rpc),capture) /\
   materialize_internal_params ce1 caps reserved = (ce2,materialized) /\
   body_ce = ce2 with <|ce_imm_alloca := imm; ce_alloca_locals := T|> /\
-  classify_functions_unit mods exps = (exts,ints,fb,ctor_decl,imp_ctors) /\
-  (MEM (src,subst_consts_fn_mods (consts_env_mods mods)
-          (mut,nr,raw,name,args,dflts,ret,ss)) ints \/
-   (cx.in_deploy /\ MEM (src,subst_consts_fn_mods (consts_env_mods mods)
-          (mut,nr,raw,name,args,dflts,ret,ss)) imp_ctors)) /\
+  fn_allocs_ok_unit mods (src,subst_consts_fn_mods (consts_env_mods mods)
+    (mut,nr,raw,name,args,dflts,ret,ss)) /\
   check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
   check_function_body cx.layouts cx.txn.target mods art src vis mut nr args dflts ret ss /\
   MEM (FunctionDecl vis mut nr raw name args dflts ret ss) tops /\
@@ -139,7 +136,6 @@ Proof
     (pure_rewrite_tac[bodySimTheory.ce_locals_declared_def] >> rpt strip_tac >>
      drule_all selected_materialized_formal_domain_mods >> simp[]) >>
   qpat_x_assum `body_ce = _` kall_tac >>
-  drule_all_then assume_tac selected_classified_allocs >>
   drule_then SUBST_ALL_TAC selected_package_body_eq >>
   qabbrev_tac `b = subst_consts_stmts_mods (consts_env_mods mods) ss` >>
   qabbrev_tac `p = cx with stk updated_by CONS (src,name)` >>

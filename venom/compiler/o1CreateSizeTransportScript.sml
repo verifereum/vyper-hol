@@ -632,7 +632,11 @@ Proof
   `fmp_variant_room (SOME fmp) (stage 4) clip7` by
     fs[fmp_variant_room_def, o1_fn_passes_def, Abbr `clip7`] >>
   `eom < 2 ** 254` by
-    (fs[fmp_variant_room_def, Excl "EXP"] >> metis_tac[]) >>
+    (qpat_assum `fmp_variant_room (SOME fmp) (stage 4) clip7`
+       (mp_tac o CONJUNCT2 o PURE_REWRITE_RULE [fmp_variant_room_def]) >>
+     disch_then (qspec_then `eom` mp_tac) >>
+     qpat_assum `max_live_eom (stage 4) = max_live_eom (stage 3)` SUBST1_TAC >>
+     simp[Excl "EXP"]) >>
   `eom <= w2n clip.vs_initial_fmp` by
     (simp[] >> metis_tac[fmp_variant_room_raw_eom]) >>
   `fmp_stage_ctx rp D (stage 3) (stage 4) clip clip7 fmp eom` by
