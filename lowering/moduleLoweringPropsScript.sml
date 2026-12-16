@@ -745,6 +745,20 @@ Proof
   simp[compile_decode_args_def, comp_return_def, comp_bind_def, comp_ignore_bind_def]
 QED
 
+Theorem cs_appends_register_abi_arg:
+  cs_appends (compile_register_abi_arg cenv name prim dyn info sz off opc hi base_adj)
+Proof
+  simp[compile_register_abi_arg_def] >>
+  ho_match_mp_tac cs_appends_bind >> conj_tac >- simp[cs_appends_emit_helpers] >>
+  gen_tac >> ho_match_mp_tac cs_appends_bind >> conj_tac
+  >- (IF_CASES_TAC >> simp[cs_appends_return] >>
+      ntac 2 (ho_match_mp_tac cs_appends_bind >> conj_tac
+        >- simp[cs_appends_emit_helpers] >> gen_tac) >>
+      irule cs_appends_ignore_bind >> simp[cs_appends_abi_arg_ptr_guard, cs_appends_return]) >>
+  gen_tac >> ho_match_mp_tac cs_appends_bind >> conj_tac >- simp[cs_appends_abi_alloc_buffer] >>
+  gen_tac >> irule cs_appends_ignore_bind >> simp[cs_appends_abi_decode_mutual, cs_appends_return]
+QED
+
 Theorem compile_init_kwargs_nil:
   ∀ cenv offset from_cd hi_op st.
     compile_init_kwargs cenv [] offset from_cd hi_op st = ((), st)

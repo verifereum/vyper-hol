@@ -4,8 +4,8 @@
  *
  * The ends are forced with read_result and lowered as values (expr_sim),
  * then the loop variable's
- * ALLOCA and the entry block, which with nonliteral ends computes the
- * number of rounds and checks the range (compile_range_bound_checks):
+ * round count, ALLOCA and entry block, which checks the range
+ * (compile_range_bound_checks):
  * start <= end, signed or unsigned, and rounds <= the loop's bound, each
  * an ASSERT.  The source raises a runtime error in the same two cases
  * ("no range", "For too long"), which an ASSERT's revert exits as.  From
@@ -354,18 +354,18 @@ Theorem for_entry_checked_path:
       SOME <| bb_label := lbl;
               bb_instructions :=
                 [mk_inst i ASSIGN [op1] [cv];
-                 mk_inst (i + 1) SUB [op2; op1] [rv];
-                 mk_inst (i + 2) cmp [op1; op2] [g1];
-                 mk_inst (i + 3) ISZERO [Var g1] [z1];
-                 mk_inst (i + 4) ASSERT [Var z1] [];
-                 mk_inst (i + 5) GT [Var rv; Lit (n2w bound)] [g2];
-                 mk_inst (i + 6) ISZERO [Var g2] [z2];
-                 mk_inst (i + 7) ASSERT [Var z2] [];
-                 mk_inst (i + 8) ADD [op1; Var rv] [ev];
-                 mk_inst (i + 9) JMP [Label cond_lbl] []] |> /\
+                 mk_inst (i + 1) cmp [op1; op2] [g1];
+                 mk_inst (i + 2) ISZERO [Var g1] [z1];
+                 mk_inst (i + 3) ASSERT [Var z1] [];
+                 mk_inst (i + 4) GT [Var rv; Lit (n2w bound)] [g2];
+                 mk_inst (i + 5) ISZERO [Var g2] [z2];
+                 mk_inst (i + 6) ASSERT [Var z2] [];
+                 mk_inst (i + 7) ADD [op1; Var rv] [ev];
+                 mk_inst (i + 8) JMP [Label cond_lbl] []] |> /\
     MEM cmp [SGT; GT] /\
     ee.vs_current_bb = lbl /\ ee.vs_inst_idx = 0 /\ ~ee.vs_halted /\
     eval_operand op1 ee = SOME a /\ eval_operand op2 ee = SOME b /\
+    eval_operand (Var rv) ee = SOME (b - a) /\
     ALL_DISTINCT [cv; rv; g1; z1; g2; z2; ev] /\
     (!x. op1 = Var x \/ op2 = Var x ==> ~MEM x [cv; rv; g1; z1; g2; z2; ev]) ==>
     (((if cmp = SGT then word_gt a b else w2n a > w2n b) \/
@@ -386,18 +386,16 @@ Proof
   qabbrev_tac `bb = <| bb_label := lbl;
               bb_instructions :=
                 [mk_inst i ASSIGN [op1] [cv];
-                 mk_inst (i + 1) SUB [op2; op1] [rv];
-                 mk_inst (i + 2) cmp [op1; op2] [g1];
-                 mk_inst (i + 3) ISZERO [Var g1] [z1];
-                 mk_inst (i + 4) ASSERT [Var z1] [];
-                 mk_inst (i + 5) GT [Var rv; Lit (n2w bound)] [g2];
-                 mk_inst (i + 6) ISZERO [Var g2] [z2];
-                 mk_inst (i + 7) ASSERT [Var z2] [];
-                 mk_inst (i + 8) ADD [op1; Var rv] [ev];
-                 mk_inst (i + 9) JMP [Label cond_lbl] []] |>` >>
+                 mk_inst (i + 1) cmp [op1; op2] [g1];
+                 mk_inst (i + 2) ISZERO [Var g1] [z1];
+                 mk_inst (i + 3) ASSERT [Var z1] [];
+                 mk_inst (i + 4) GT [Var rv; Lit (n2w bound)] [g2];
+                 mk_inst (i + 5) ISZERO [Var g2] [z2];
+                 mk_inst (i + 6) ASSERT [Var z2] [];
+                 mk_inst (i + 7) ADD [op1; Var rv] [ev];
+                 mk_inst (i + 8) JMP [Label cond_lbl] []] |>` >>
   qabbrev_tac `s1 = update_var cv a ee` >>
-  qabbrev_tac `s2 = update_var rv (b - a) s1` >>
-  qabbrev_tac `s3 = update_var g1 (bool_to_word bad1) s2` >>
+  qabbrev_tac `s3 = update_var g1 (bool_to_word bad1) s1` >>
   qabbrev_tac `s4 = update_var z1 (bool_to_word (bool_to_word bad1 = 0w)) s3` >>
   qabbrev_tac `s5 = update_var g2 (bool_to_word bad2) s4` >>
   qabbrev_tac `s6 = update_var z2 (bool_to_word (bool_to_word bad2 = 0w)) s5` >>
@@ -406,12 +404,11 @@ Proof
            eval_operand op1 (update_var x w s) = eval_operand op1 s /\
            eval_operand op2 (update_var x w s) = eval_operand op2 s` by
     (rpt strip_tac >> irule eval_operand_update_other_op >> metis_tac[]) >>
-  `!s. (s = s1 \/ s = s2 \/ s = s3 \/ s = s4 \/ s = s5 \/ s = s6) ==>
+  `!s. (s = s1 \/ s = s3 \/ s = s4 \/ s = s5 \/ s = s6) ==>
        eval_operand op1 s = SOME a /\ eval_operand op2 s = SOME b` by
     (rpt strip_tac >> first_x_assum SUBST1_TAC >>
-     simp[Abbr `s6`, Abbr `s5`, Abbr `s4`, Abbr `s3`, Abbr `s2`,
-          Abbr `s1`]) >>
-  `eval_operand (Var rv) s2 = SOME (b - a) /\
+     simp[Abbr `s6`, Abbr `s5`, Abbr `s4`, Abbr `s3`, Abbr `s1`]) >>
+  `eval_operand (Var rv) s1 = SOME (b - a) /\
    eval_operand (Var rv) s6 = SOME (b - a) /\
    eval_operand (Var g1) s3 = SOME (bool_to_word bad1) /\
    eval_operand (Var z1) s4 = SOME (bool_to_word (bool_to_word bad1 = 0w)) /\
@@ -423,17 +420,15 @@ Proof
 QED
 
 Resume for_entry_checked_path[steps]:
-  `step_inst_base (mk_inst (i + 2) cmp [op1; op2] [g1]) s2 = OK s3` by
+  `step_inst_base (mk_inst (i + 1) cmp [op1; op2] [g1]) s1 = OK s3` by
     (simp[Abbr `s3`, Abbr `bad1`] >> Cases_on `cmp = SGT`
      >- (gvs[] >> irule step_SGT >> metis_tac[]) >>
      gvs[] >> irule step_GT >> metis_tac[]) >>
   `step_inst_base (mk_inst i ASSIGN [op1] [cv]) ee = OK s1` by
     simp[Abbr `s1`, step_ASSIGN_op] >>
-  `step_inst_base (mk_inst (i + 1) SUB [op2; op1] [rv]) s1 = OK s2` by
-    (qunabbrev_tac `s2` >> irule step_SUB >> metis_tac[]) >>
-  `step_inst_base (mk_inst (i + 3) ISZERO [Var g1] [z1]) s3 = OK s4` by
+  `step_inst_base (mk_inst (i + 2) ISZERO [Var g1] [z1]) s3 = OK s4` by
     (qunabbrev_tac `s4` >> irule step_ISZERO >> fs[]) >>
-  `run_inst_seq (TAKE 4 bb.bb_instructions) ee = OK s4` by
+  `run_inst_seq (TAKE 3 bb.bb_instructions) ee = OK s4` by
     simp[Abbr `bb`, run_inst_seq_def] >>
   suspend "runs"
 QED
@@ -441,7 +436,7 @@ QED
 Resume for_entry_checked_path[runs]:
   `lookup_block ee.vs_current_bb func.fn_blocks = SOME bb` by
     simp[Abbr `bb`] >>
-  `!k. k <= 9 ==>
+  `!k. k <= 8 ==>
        isPREFIX (TAKE k bb.bb_instructions) bb.bb_instructions /\
        EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
          (TAKE k bb.bb_instructions)` by
@@ -449,12 +444,12 @@ Resume for_entry_checked_path[runs]:
      >- (simp[IS_PREFIX_APPEND] >> qexists `DROP k bb.bb_instructions` >>
          simp[TAKE_DROP]) >>
      `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
-        (TAKE 9 bb.bb_instructions)` by
+        (TAKE 8 bb.bb_instructions)` by
        (simp[Abbr `bb`, venomInstTheory.mk_inst_def, is_terminator_def] >>
         gvs[is_terminator_def]) >>
-     `TAKE k bb.bb_instructions = TAKE k (TAKE 9 bb.bb_instructions)` by
+     `TAKE k bb.bb_instructions = TAKE k (TAKE 8 bb.bb_instructions)` by
        (simp[TAKE_TAKE_MIN, arithmeticTheory.MIN_DEF] >> rw[] >>
-        `k = 9` by decide_tac >> simp[]) >>
+        `k = 8` by decide_tac >> simp[]) >>
      pop_assum SUBST1_TAC >> irule EVERY_TAKE >> simp[]) >>
   Cases_on `bad1` >> simp[]
   >- suspend "first_abort" >>
@@ -462,16 +457,16 @@ Resume for_entry_checked_path[runs]:
 QED
 
 Resume for_entry_checked_path[first_abort]:
-  (`step_inst_base (mk_inst (i + 4) ASSERT [Var z1] []) s4 =
+  (`step_inst_base (mk_inst (i + 3) ASSERT [Var z1] []) s4 =
          Abort Revert_abort (revert_state (set_returndata [] s4))` by
         (irule step_ASSERT_revert >> gvs[bool_to_word_def]) >>
-      `run_inst_seq (TAKE 5 bb.bb_instructions) ee =
+      `run_inst_seq (TAKE 4 bb.bb_instructions) ee =
          Abort Revert_abort (revert_state (set_returndata [] s4))` by
-        (`TAKE 5 bb.bb_instructions =
-            TAKE 4 bb.bb_instructions ++ [mk_inst (i + 4) ASSERT [Var z1] []]`
+        (`TAKE 4 bb.bb_instructions =
+            TAKE 3 bb.bb_instructions ++ [mk_inst (i + 3) ASSERT [Var z1] []]`
            by simp[Abbr `bb`] >>
          pop_assum SUBST1_TAC >>
-         qpat_assum `run_inst_seq (TAKE 4 _) _ = _`
+         qpat_assum `run_inst_seq (TAKE 3 _) _ = _`
            (mp_tac o MATCH_MP run_inst_seq_append) >>
          simp[run_inst_seq_def]) >>
       drule_at (Pat `run_inst_seq _ _ = Abort _ _`) run_inst_seq_abort_zero_path >>
@@ -483,23 +478,23 @@ Resume for_entry_checked_path[first_abort]:
 QED
 
 Resume for_entry_checked_path[first_ok]:
-  `step_inst_base (mk_inst (i + 4) ASSERT [Var z1] []) s4 = OK s4` by
+  `step_inst_base (mk_inst (i + 3) ASSERT [Var z1] []) s4 = OK s4` by
     (irule step_ASSERT_ok >> gvs[bool_to_word_def]) >>
-  `step_inst_base (mk_inst (i + 5) GT [Var rv; Lit (n2w bound)] [g2]) s4 =
+  `step_inst_base (mk_inst (i + 4) GT [Var rv; Lit (n2w bound)] [g2]) s4 =
      OK s5` by
     (qunabbrev_tac `s5` >> qunabbrev_tac `bad2` >> irule step_GT >>
      gvs[markerTheory.Abbrev_def, eval_operand_def, lookup_var_update_var,
          ALL_DISTINCT]) >>
-  `step_inst_base (mk_inst (i + 6) ISZERO [Var g2] [z2]) s5 = OK s6` by
+  `step_inst_base (mk_inst (i + 5) ISZERO [Var g2] [z2]) s5 = OK s6` by
     (qunabbrev_tac `s6` >> irule step_ISZERO >> fs[]) >>
-  `run_inst_seq (TAKE 7 bb.bb_instructions) ee = OK s6` by
-    (`TAKE 7 bb.bb_instructions =
-        TAKE 4 bb.bb_instructions ++
-        [mk_inst (i + 4) ASSERT [Var z1] [];
-         mk_inst (i + 5) GT [Var rv; Lit (n2w bound)] [g2];
-         mk_inst (i + 6) ISZERO [Var g2] [z2]]` by simp[Abbr `bb`] >>
+  `run_inst_seq (TAKE 6 bb.bb_instructions) ee = OK s6` by
+    (`TAKE 6 bb.bb_instructions =
+        TAKE 3 bb.bb_instructions ++
+        [mk_inst (i + 3) ASSERT [Var z1] [];
+         mk_inst (i + 4) GT [Var rv; Lit (n2w bound)] [g2];
+         mk_inst (i + 5) ISZERO [Var g2] [z2]]` by simp[Abbr `bb`] >>
      pop_assum SUBST1_TAC >>
-     qpat_assum `run_inst_seq (TAKE 4 _) _ = _`
+     qpat_assum `run_inst_seq (TAKE 3 _) _ = _`
        (mp_tac o MATCH_MP run_inst_seq_append) >>
      simp[run_inst_seq_def]) >>
   Cases_on `bad2` >> simp[]
@@ -508,16 +503,16 @@ Resume for_entry_checked_path[first_ok]:
 QED
 
 Resume for_entry_checked_path[second_abort]:
-  (`step_inst_base (mk_inst (i + 7) ASSERT [Var z2] []) s6 =
+  (`step_inst_base (mk_inst (i + 6) ASSERT [Var z2] []) s6 =
          Abort Revert_abort (revert_state (set_returndata [] s6))` by
         (irule step_ASSERT_revert >> gvs[bool_to_word_def]) >>
-      `run_inst_seq (TAKE 8 bb.bb_instructions) ee =
+      `run_inst_seq (TAKE 7 bb.bb_instructions) ee =
          Abort Revert_abort (revert_state (set_returndata [] s6))` by
-        (`TAKE 8 bb.bb_instructions =
-            TAKE 7 bb.bb_instructions ++ [mk_inst (i + 7) ASSERT [Var z2] []]`
+        (`TAKE 7 bb.bb_instructions =
+            TAKE 6 bb.bb_instructions ++ [mk_inst (i + 6) ASSERT [Var z2] []]`
            by simp[Abbr `bb`] >>
          pop_assum SUBST1_TAC >>
-         qpat_assum `run_inst_seq (TAKE 7 _) _ = _`
+         qpat_assum `run_inst_seq (TAKE 6 _) _ = _`
            (mp_tac o MATCH_MP run_inst_seq_append) >>
          simp[run_inst_seq_def]) >>
       drule_at (Pat `run_inst_seq _ _ = Abort _ _`) run_inst_seq_abort_zero_path >>
@@ -529,29 +524,28 @@ Resume for_entry_checked_path[second_abort]:
 QED
 
 Resume for_entry_checked_path[second_ok]:
-  `step_inst_base (mk_inst (i + 7) ASSERT [Var z2] []) s6 = OK s6` by
+  `step_inst_base (mk_inst (i + 6) ASSERT [Var z2] []) s6 = OK s6` by
     (irule step_ASSERT_ok >> gvs[bool_to_word_def]) >>
-  `step_inst_base (mk_inst (i + 8) ADD [op1; Var rv] [ev]) s6 = OK s7` by
+  `step_inst_base (mk_inst (i + 7) ADD [op1; Var rv] [ev]) s6 = OK s7` by
     (simp[Abbr `s7`] >> irule step_ADD >> metis_tac[]) >>
-  `run_inst_seq (TAKE 9 bb.bb_instructions) ee = OK s7` by
-    (`TAKE 9 bb.bb_instructions =
-        TAKE 7 bb.bb_instructions ++
-        [mk_inst (i + 7) ASSERT [Var z2] [];
-         mk_inst (i + 8) ADD [op1; Var rv] [ev]]` by simp[Abbr `bb`] >>
+  `run_inst_seq (TAKE 8 bb.bb_instructions) ee = OK s7` by
+    (`TAKE 8 bb.bb_instructions =
+        TAKE 6 bb.bb_instructions ++
+        [mk_inst (i + 6) ASSERT [Var z2] [];
+         mk_inst (i + 7) ADD [op1; Var rv] [ev]]` by simp[Abbr `bb`] >>
      pop_assum SUBST1_TAC >>
-     qpat_assum `run_inst_seq (TAKE 7 _) _ = _`
+     qpat_assum `run_inst_seq (TAKE 6 _) _ = _`
        (mp_tac o MATCH_MP run_inst_seq_append) >>
      simp[run_inst_seq_def]) >>
-  `LENGTH bb.bb_instructions = 10` by simp[Abbr `bb`] >>
-  `gas_path ctx func ee 0 (OK (s7 with vs_inst_idx := 9))` by
+  `LENGTH bb.bb_instructions = 9` by simp[Abbr `bb`] >>
+  `gas_path ctx func ee 0 (OK (s7 with vs_inst_idx := 8))` by
     (drule_at (Pos last) tuple_run_inst_seq_gas_path >>
      disch_then (qspecl_then [`ctx`, `func`, `bb`] mp_tac) >>
      impl_tac
-     >- (simp[] >> first_x_assum (qspec_then `9` mp_tac) >> simp[]) >>
+     >- (simp[] >> first_x_assum (qspec_then `8` mp_tac) >> simp[]) >>
      simp[Abbr `bb`, mk_inst_def] >> gvs[]) >>
   `ee with vs_vars := s7.vs_vars = s7` by
-    simp[Abbr `s7`, Abbr `s6`, Abbr `s5`, Abbr `s4`, Abbr `s3`, Abbr `s2`,
-         Abbr `s1`, update_var_def, venom_state_component_equality] >>
+    simp[Abbr `s7`, Abbr `s6`, Abbr `s5`, Abbr `s4`, Abbr `s3`, Abbr `s1`, update_var_def, venom_state_component_equality] >>
   `~s7.vs_halted` by
     gvs[markerTheory.Abbrev_def, update_var_def] >>
   suspend "normal_finish"
@@ -567,16 +561,16 @@ Resume for_entry_checked_path[normal_finish]:
   rewrite_tac[gas_marked_path_def] >>
   `s7.vs_current_bb = lbl` by
     simp[Abbr `s7`, Abbr `s6`, Abbr `s5`, Abbr `s4`, Abbr `s3`,
-         Abbr `s2`, Abbr `s1`, update_var_def] >>
-  `gas_path_edge ctx func (s7 with vs_inst_idx := 9) 0
+         Abbr `s1`, update_var_def] >>
+  `gas_path_edge ctx func (s7 with vs_inst_idx := 8) 0
      (OK (jump_to cond_lbl s7))` by
     (rewrite_tac[gas_path_edge_def] >> simp[] >> qexists_tac `0` >>
-     qexists_tac `mk_inst (i + 9) JMP [Label cond_lbl] []` >>
+     qexists_tac `mk_inst (i + 8) JMP [Label cond_lbl] []` >>
      simp[Abbr `bb`, get_instruction_def, mk_inst_def,
           step_inst_non_invoke, step_jmp_behavior, jump_to_def,
           gas_count_step_def, is_terminator_def] >>
      disj2_tac >> disj1_tac >> qexists_tac `cond_lbl` >> simp[]) >>
-  `gas_path ctx func (s7 with vs_inst_idx := 9) 0
+  `gas_path ctx func (s7 with vs_inst_idx := 8) 0
      (OK (jump_to cond_lbl s7))` by
     (drule (cj 2 gas_path_rules) >> disch_then (qspec_then `0` mp_tac) >>
      simp[] >> disch_then irule >> irule (cj 1 gas_path_rules) >>
@@ -591,18 +585,18 @@ Theorem for_entry_checked_block:
       SOME <| bb_label := lbl;
               bb_instructions :=
                 [mk_inst i ASSIGN [op1] [cv];
-                 mk_inst (i + 1) SUB [op2; op1] [rv];
-                 mk_inst (i + 2) cmp [op1; op2] [g1];
-                 mk_inst (i + 3) ISZERO [Var g1] [z1];
-                 mk_inst (i + 4) ASSERT [Var z1] [];
-                 mk_inst (i + 5) GT [Var rv; Lit (n2w bound)] [g2];
-                 mk_inst (i + 6) ISZERO [Var g2] [z2];
-                 mk_inst (i + 7) ASSERT [Var z2] [];
-                 mk_inst (i + 8) ADD [op1; Var rv] [ev];
-                 mk_inst (i + 9) JMP [Label cond_lbl] []] |> /\
+                 mk_inst (i + 1) cmp [op1; op2] [g1];
+                 mk_inst (i + 2) ISZERO [Var g1] [z1];
+                 mk_inst (i + 3) ASSERT [Var z1] [];
+                 mk_inst (i + 4) GT [Var rv; Lit (n2w bound)] [g2];
+                 mk_inst (i + 5) ISZERO [Var g2] [z2];
+                 mk_inst (i + 6) ASSERT [Var z2] [];
+                 mk_inst (i + 7) ADD [op1; Var rv] [ev];
+                 mk_inst (i + 8) JMP [Label cond_lbl] []] |> /\
     MEM cmp [SGT; GT] /\
     ee.vs_current_bb = lbl /\ ee.vs_inst_idx = 0 /\ ~ee.vs_halted /\
     eval_operand op1 ee = SOME a /\ eval_operand op2 ee = SOME b /\
+    eval_operand (Var rv) ee = SOME (b - a) /\
     ALL_DISTINCT [cv; rv; g1; z1; g2; z2; ev] /\
     (!x. op1 = Var x \/ op2 = Var x ==> ~MEM x [cv; rv; g1; z1; g2; z2; ev]) ==>
     (((if cmp = SGT then word_gt a b else w2n a > w2n b) \/
@@ -644,7 +638,8 @@ QED
    are not both literals: the rounds are computed and the range checked. *)
 Definition for_range_checked_code_def:
   for_range_checked_code cenv lctx ty id fty bound body start_op end_op =
-    do body_cenv <- declare_local cenv id fty;
+    do rounds <- emit_op SUB [end_op; start_op];
+       body_cenv <- declare_local cenv id fty;
        emit_local_alloca body_cenv id;
        entry_lbl <- fresh_label "for_entry";
        cond_lbl <- fresh_label "for_cond";
@@ -655,7 +650,6 @@ Definition for_range_checked_code_def:
        new_block entry_lbl;
        counter_var <- fresh_var;
        emit_inst ASSIGN [start_op] [counter_var];
-       rounds <- emit_op SUB [end_op; start_op];
        compile_range_bound_checks start_op end_op rounds bound
          (is_signed_type fty);
        end_val <- emit_op ADD [start_op; rounds];
@@ -728,9 +722,9 @@ Theorem for_range_checked_parts:
                   cs_extends sa sb) ==>
     ?p cv rv g1 z1 g2 z2 ev dv entry_lbl cond_lbl body_lbl incr_lbl exit_lbl
      bc sb0 sb1 sj nv.
-      p = STRING #"%" (toString st.cs_next_var) /\
-      cv = STRING #"%" (toString (st.cs_next_var + 1)) /\
-      rv = STRING #"%" (toString (st.cs_next_var + 2)) /\
+      p = STRING #"%" (toString (st.cs_next_var + 1)) /\
+      cv = STRING #"%" (toString (st.cs_next_var + 2)) /\
+      rv = STRING #"%" (toString st.cs_next_var) /\
       g1 = STRING #"%" (toString (st.cs_next_var + 3)) /\
       z1 = STRING #"%" (toString (st.cs_next_var + 4)) /\
       g2 = STRING #"%" (toString (st.cs_next_var + 5)) /\
@@ -742,8 +736,8 @@ Theorem for_range_checked_parts:
       body_lbl = fresh_label_output "for_body" (st.cs_next_label + 2) /\
       incr_lbl = fresh_label_output "for_incr" (st.cs_next_label + 3) /\
       exit_lbl = fresh_label_output "for_exit" (st.cs_next_label + 4) /\
-      declare_local cenv id fty st =
-        (bc, st with cs_next_var := st.cs_next_var + 1) /\
+      declare_local cenv id fty (st with cs_next_var := st.cs_next_var + 1) =
+        (bc, st with cs_next_var := st.cs_next_var + 2) /\
       sb0.cs_current_bb = body_lbl /\
       sb0.cs_current_insts =
         [mk_inst (st.cs_next_id + 14) MSTORE [Var p; Var cv] []] /\
@@ -755,14 +749,14 @@ Theorem for_range_checked_parts:
         SOME <| bb_label := st.cs_current_bb;
                 bb_instructions :=
                   st.cs_current_insts ++
-                  [mk_inst st.cs_next_id ALLOCA
+                  [mk_inst st.cs_next_id SUB [op2; op1] [rv];
+                   mk_inst (st.cs_next_id + 1) ALLOCA
                      [Lit (n2w (type_memory_bytes cenv fty))] [p];
-                   mk_inst (st.cs_next_id + 1) JMP [Label entry_lbl] []] |> /\
+                   mk_inst (st.cs_next_id + 2) JMP [Label entry_lbl] []] |> /\
       lookup_block entry_lbl func.fn_blocks =
         SOME <| bb_label := entry_lbl;
                 bb_instructions :=
-                  [mk_inst (st.cs_next_id + 2) ASSIGN [op1] [cv];
-                   mk_inst (st.cs_next_id + 3) SUB [op2; op1] [rv];
+                  [mk_inst (st.cs_next_id + 3) ASSIGN [op1] [cv];
                    mk_inst (st.cs_next_id + 4)
                      (if is_signed_type fty then SGT else GT) [op1; op2] [g1];
                    mk_inst (st.cs_next_id + 5) ISZERO [Var g1] [z1];
@@ -803,11 +797,10 @@ Proof
   simp[for_range_checked_code_def, compile_range_bound_checks_def,
        emit_op_if, comp_bind_def, comp_ignore_bind_def, comp_return_def,
        LET_THM] >>
-  Cases_on `declare_local cenv id fty st` >> rename1 `_ = (bc, st1)` >>
-  drule_all declare_local_ptr >> strip_tac >> gvs[] >>
+  simp[declare_local_def] >>
   simp[emit_local_alloca_def, fresh_label_def, emit_inst_def, emit_op_def,
        emit_void_def, fresh_id_def, emit_def, new_block_def, fresh_var_def,
-       emit_jmp_if_not_terminated_def, comp_get_def, comp_bind_def,
+       emit_jmp_if_not_terminated_def, comp_get_def, comp_bind_def, FLOOKUP_UPDATE,
        comp_ignore_bind_def, comp_return_def, LET_THM] >>
   rpt (pairarg_tac >> gvs[]) >>
   rename1 `compile_stmts bc _ ty stmts _ = ((), sb1)` >>
@@ -1119,7 +1112,7 @@ Theorem for_range_checked_tail_outcome[local]:
   value_has_type tyv (IntV n1) /\ value_has_type tyv (IntV n2) /\
   P (es with gas_obs := []) /\
   (!c st1 ex inc ei j.
-     declare_local cenv id fty st = (c, st1) /\
+     declare_local cenv id fty (st with cs_next_var := st.cs_next_var + 1) = (c, st1) /\
      n1 <= n2 /\ Num (n2 - n1) <= bound /\
      P ei /\ lookup_scopes id ei.scopes = NONE /\
      j < Num (n2 - n1) ==>
@@ -1177,7 +1170,27 @@ QED
 
 Resume for_range_checked_tail_outcome[allocation]:
   qabbrev_tac `sz = type_memory_bytes cenv fty` >>
-  qabbrev_tac `A = mk_inst st.cs_next_id ALLOCA [Lit (n2w sz)] [p]` >>
+  qabbrev_tac `sub = mk_inst st.cs_next_id SUB [op2; op1] [rv]` >>
+  qabbrev_tac `sR = update_var rv (i2w n2 - i2w n1) t0
+                    with vs_inst_idx := SUC t0.vs_inst_idx` >>
+  `not_local_ptr cenv es.scopes (STRING #"%" (toString st.cs_next_var))` by
+    (irule reserved_fresh_not_local >> qexists_tac `st` >> simp[]) >>
+  `!(H :(bool # bytes32 # type_value) list # num list).
+      stmt_state_rel H ctx func cenv cx es t0 ==>
+      stmt_state_rel H ctx func cenv cx es sR` by
+    (rpt strip_tac >> simp[Abbr `sR`, stmt_state_rel_inst_idx] >>
+     irule stmt_state_rel_update_var >> fs[]) >>
+  `sR.vs_current_bb = st.cs_current_bb /\ ~sR.vs_halted /\
+    sR.vs_inst_idx = LENGTH (st.cs_current_insts ++ [sub])` by
+    simp[Abbr `sR`, update_var_def] >>
+  `gas_path_edge ctx func t0 0 (OK sR)` by
+    (`step_inst_base sub t0 = OK (update_var rv (i2w n2 - i2w n1) t0)` by
+       (simp[Abbr `sub`] >> irule step_SUB >> simp[]) >>
+     simp[gas_path_edge_def] >> qexists_tac `0` >>
+     gvs[get_instruction_def, EL_LENGTH_APPEND, step_inst_non_invoke,
+         gas_count_step_def, is_terminator_def, Abbr `sR`, Abbr `sub`, mk_inst_def,
+         update_var_def]) >>
+  qabbrev_tac `A = mk_inst (st.cs_next_id + 1) ALLOCA [Lit (n2w sz)] [p]` >>
   `MEM A (fn_insts func)` by
     (qpat_assum `lookup_block st.cs_current_bb _ = _`
        (mp_tac o MATCH_MP
@@ -1187,17 +1200,34 @@ Resume for_range_checked_tail_outcome[allocation]:
     (qpat_assum `p = _` SUBST1_TAC >> irule reserved_fresh_not_local >>
      qexists_tac `st` >> simp[]) >>
   `A.inst_opcode = ALLOCA /\ A.inst_operands = [Lit (n2w sz)] /\
-   A.inst_outputs = [p] /\ A.inst_id = st.cs_next_id` by
+   A.inst_outputs = [p] /\ A.inst_id = st.cs_next_id + 1` by
     simp[Abbr `A`, mk_inst_def] >>
-  `step_inst_base A t0 = exec_alloca A t0 (n2w sz : bytes32)` by
+  `step_inst_base A sR = exec_alloca A sR (n2w sz : bytes32)` by
     simp[step_inst_base_def, eval_operand_def] >>
-  `stmt_state_rel H0 ctx func cenv cx es t0` by metis_tac[] >>
-  drule_all for_alloca_state >> strip_tac >> rename1 `step_inst_base A t0 = OK sA` >>
-  `exec_alloca A t0 (n2w sz : bytes32) = OK sA` by metis_tac[] >>
+  `stmt_state_rel H0 ctx func cenv cx es sR` by metis_tac[] >>
+  drule_all for_alloca_state >> strip_tac >> rename1 `step_inst_base A sR = OK sA` >>
+  `exec_alloca A sR (n2w sz : bytes32) = OK sA` by metis_tac[] >>
+  `rv <> p` by simp[ASCIInumbersTheory.toString_inj] >>
+  `lookup_var rv sA = SOME (i2w n2 - i2w n1)` by
+    (qpat_assum `!x. x <> p ==> lookup_var x sA = _` (qspec_then `rv` mp_tac) >>
+     simp[Abbr `sR`, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+  `!x. x <> p /\ x <> rv ==> lookup_var x sA = lookup_var x t0` by
+    (rpt strip_tac >>
+     qpat_assum `!x. x <> p ==> lookup_var x sA = _` (qspec_then `x` mp_tac) >>
+     simp[Abbr `sR`, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
+     IF_CASES_TAC >> gvs[]) >>
+  `!(H :(bool # bytes32 # type_value) list # num list).
+      stmt_state_rel H ctx func cenv cx es t0 ==>
+      stmt_state_rel H ctx func cenv cx es sA` by metis_tac[] >>
   `w2n (n2w sz : bytes32) = sz` by simp[Abbr `sz`] >>
+  `gas_marked_path F ctx func sR 0 (OK (jump_to entry_lbl sA))` by
+    (irule (Q.INST [`pre` |-> `st.cs_current_insts ++ [sub]`]
+       (SPEC_ALL for_start_zero_path)) >> simp[] >>
+     qexistsl_tac [`st.cs_next_id + 2`, `st`] >>
+     simp[Abbr `sub`, APPEND_ASSOC]) >>
   `gas_marked_path F ctx func t0 0 (OK (jump_to entry_lbl sA))` by
-    (irule for_start_zero_path >> simp[] >>
-     qexists_tac `st.cs_next_id + 1` >> simp[]) >>
+    (fs[gas_marked_path_def] >>
+     drule (cj 2 gas_path_rules) >> disch_then drule >> simp[]) >>
   suspend "checked_entry"
 QED
 
@@ -1211,11 +1241,27 @@ Resume for_range_checked_tail_outcome[checked_entry]:
      fs[not_fresh_at_def] >> rw[] >> first_x_assum irule >> simp[]) >>
   `eval_operand op1 (jump_to entry_lbl sA) = SOME (i2w n1) /\
    eval_operand op2 (jump_to entry_lbl sA) = SOME (i2w n2)` by
-    (conj_tac >> irule eval_operand_jump_to_frame >>
-     simp[] >> metis_tac[]) >>
+    (conj_tac >>
+     (match_mp_tac (Q.SPECL [`op1`, `t0`, `sA`, `entry_lbl`, `i2w n1`]
+        eval_operand_jump_to_frame) ORELSE
+      match_mp_tac (Q.SPECL [`op2`, `t0`, `sA`, `entry_lbl`, `i2w n2`]
+        eval_operand_jump_to_frame)) >>
+     simp[] >> rpt strip_tac >>
+     `x <> rv` by
+       (qpat_assum `!x. op1 = Var x \/ op2 = Var x ==> x <> p /\ _`
+          (qspec_then `x` (fn fresh =>
+            SUBGOAL_THEN (fst (dest_imp (concl fresh)))
+              (mp_tac o CONJUNCT2 o MATCH_MP fresh)))
+        >- simp[] >>
+        simp_tac std_ss [listTheory.MEM, DE_MORGAN_THM]) >>
+     qpat_assum `x <> rv` (fn neq => simp_tac (srw_ss())
+       [Abbr `sR`, lookup_var_def, update_var_def, FLOOKUP_UPDATE, EQ_SYM_EQ, neq])) >>
+  `eval_operand (Var rv) (jump_to entry_lbl sA) = SOME (i2w n2 - i2w n1)` by
+    (qpat_assum `lookup_var rv sA = _` mp_tac >>
+     simp_tac (srw_ss()) [eval_operand_def, jump_to_def, lookup_var_def]) >>
   drule_at (Pat `lookup_block _ _ = _`)
     (for_entry_checked_path |> SPEC_ALL |>
-     Q.INST [`i` |-> `st.cs_next_id + 2`] |> SRULE [GSYM arithmeticTheory.ADD_ASSOC]) >>
+     Q.INST [`i` |-> `st.cs_next_id + 3`] |> SRULE [GSYM arithmeticTheory.ADD_ASSOC]) >>
   disch_then (qspecl_then [`jump_to entry_lbl sA`, `ctx`, `i2w n2`, `i2w n1`] mp_tac) >>
   (impl_tac >-
     (simp[jump_to_def, ASCIInumbersTheory.toString_inj] >>
@@ -1312,7 +1358,12 @@ Resume for_range_checked_tail_outcome[loop_parameters]:
   `!x v. not_fresh_at st x /\ lookup_var x t0 = SOME v ==>
          lookup_var x cc = SOME v` by
     (rpt strip_tac >> `x <> p /\ ~MEM x [cv; rv; g1; z1; g2; z2; ev]` by
-       metis_tac[] >> metis_tac[]) >>
+       metis_tac[] >>
+     `x <> rv` by
+       (qpat_assum `~MEM x _` mp_tac >> simp_tac std_ss [listTheory.MEM, DE_MORGAN_THM]) >>
+     qpat_assum `!x. ~MEM x _ ==> lookup_var x cc = _` (qspec_then `x` mp_tac) >>
+     qpat_assum `!x. x <> p /\ x <> rv ==> lookup_var x sA = _` (qspec_then `x` mp_tac) >>
+     simp[]) >>
   `ret_pc_ok cenv st cc` by
     (irule ret_pc_ok_frame >> qexistsl_tac [`cenv`, `t0`, `st`] >> simp[]) >>
   `cc.vs_current_bb = cond_lbl /\ cc.vs_inst_idx = 0 /\ ~cc.vs_halted /\
@@ -1331,8 +1382,9 @@ Resume for_range_checked_tail_outcome[loop_code]:
   `sb0.cs_next_var <= sb1.cs_next_var` by metis_tac[] >>
   `local_ptrs_reserved bc sb0` by
     (irule local_ptrs_reserved_next_var >>
-     qexists_tac `st with cs_next_var := st.cs_next_var + 1` >> simp[] >>
-     irule declare_local_reserved >> metis_tac[]) >>
+     qexists_tac `st with cs_next_var := st.cs_next_var + 2` >> simp[] >>
+     drule declare_local_reserved >> disch_then irule >>
+     irule local_ptrs_reserved_next_var >> qexists_tac `st` >> simp[]) >>
   `type_memory_size tyv = 32` by
     (drule_all is_int_type_memory_size >> simp[]) >>
   `word_memory_type tyv` by
@@ -1416,7 +1468,8 @@ Resume for_range_checked_tail_outcome[loop_frames]:
   conj_tac >- simp[block_is_terminated_def] >>
   conj_tac
   >- (rpt strip_tac >>
-      qpat_x_assum `!a b. FLOOKUP t0.vs_allocas a = SOME b ==> _`
+      `FLOOKUP sR.vs_allocas aid = SOME b` by simp[Abbr `sR`, update_var_def] >>
+      qpat_x_assum `!a b. FLOOKUP sR.vs_allocas a = SOME b ==> _`
         (drule_then assume_tac) >>
       qpat_x_assum `!a b. FLOOKUP _ a = SOME b ==> FLOOKUP t.vs_allocas a = SOME b`
         irule >>
@@ -1425,14 +1478,17 @@ Resume for_range_checked_tail_outcome[loop_frames]:
     (irule (INST_TYPE [alpha |-> ``:256``] alloca_frame_of_mem_frame) >>
      simp[] >>
      reverse conj_tac >- (qexistsl_tac [`H0`, `ctx`, `cx`, `func`] >>
-                          first_assum ACCEPT_TAC) >>
-     `sA.vs_memory = t0.vs_memory` by
-       metis_tac[stmtSimDeclPathTheory.exec_alloca_memory] >>
-     simp[Abbr `cc`, jump_to_def]) >>
+       qpat_assum `!H. valid_horizon cx st0 H es.storage_trace ==>
+                      stmt_state_rel H ctx func cenv cx es t0 /\ _`
+         (qspec_then `H0` mp_tac) >> simp[]) >>
+     drule stmtSimDeclPathTheory.exec_alloca_memory >>
+     simp[Abbr `cc`, Abbr `sR`, jump_to_def, update_var_def]) >>
   irule alloca_frame_trans >>
   qexistsl_tac [`cenv`, `es`, `cc`, `st`] >>
   simp[] >>
-  rpt strip_tac >> simp[jump_to_def] >> metis_tac[]
+  rpt strip_tac >> simp[jump_to_def] >>
+  qpat_assum `!a b. FLOOKUP sR.vs_allocas a = SOME b ==> _` irule >>
+  simp[Abbr `sR`, update_var_def]
 QED
 
 Resume for_range_checked_tail_outcome[bad_bound]:
@@ -1454,7 +1510,7 @@ Resume for_range_checked_tail_outcome[bad_order]:
   `?t. gas_marked_path F ctx func (jump_to entry_lbl sA) 0
         (Abort Revert_abort t)` by
     (qpat_x_assum `_ \/ _ ==> ?t. _` irule >>
-     disj1_tac >> intLib.ARITH_TAC) >>
+     disj1_tac >> fs[integerTheory.INT_NOT_LE]) >>
   `gas_marked_path F ctx func t0 0 (Abort Revert_abort t)` by
     (irule (gas_marked_path_then |> Q.INST [`n` |-> `0`, `m` |-> `0`] |> SRULE []) >>
      qexists_tac `jump_to entry_lbl sA` >> simp[]) >>
@@ -1723,7 +1779,8 @@ Resume compile_for_range_checked_frag_active[tail_hyps]:
       `Q` by (first_x_assum irule >> simp[] >> decide_tac) >>
       `value_has_type tyv (IntV (n1 + &j))` by
         (drule_all range_value_has_type >> simp[]) >>
-      first_x_assum irule >> simp[] >> qexists_tac `s2` >> simp[]) >>
+      first_x_assum irule >> simp[] >>
+      qexists_tac `s2 with cs_next_var := s2.cs_next_var + 1` >> simp[]) >>
   conj_tac >- metis_tac[] >>
   rpt strip_tac >>
   `Q` by (first_x_assum irule >> simp[] >> decide_tac) >>
