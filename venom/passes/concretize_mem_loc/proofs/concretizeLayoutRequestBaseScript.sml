@@ -81,7 +81,9 @@ Proof
     metis_tac[layout_request_ES_forget] >>
   `j.inst_opcode <> INVOKE` by
     (fs[layout_canonical_ES_def] >>
-     metis_tac[layout_canonical_step_witness_not_invoke]) >>
+     first_x_assum strip_assume_tac
+     >- metis_tac[layout_canonical_step_witness_not_invoke] >>
+     Cases_on `r` >> simp[layout_decode_virtual_inst_def]) >>
   first_x_assum drule_all >>
   rewrite_tac[selected_step_match_fuel_def] >> strip_tac >>
   rename1 `finite_step C' j t r'` >>
@@ -91,6 +93,31 @@ Proof
   rewrite_tac[selected_step_match_fuel_def] >>
   qexists `r'` >> simp[layout_request_OS_def] >>
   first_x_assum irule >> fs[] >> metis_tac[]
+QED
+
+Triviality layout_decode_step_request_guard:
+  get_instruction bb s.vs_inst_idx = SOME i /\ decode_abort_prefix_at bb s /\
+  layout_request_state D s t /\ step_inst_base i s = r /\
+  step_inst_base (layout_decode_virtual_inst i s) t = r' /\
+  (!inst s a post. step_inst_base inst s = Abort a post ==>
+    post.vs_requests = s.vs_requests) ==>
+  layout_request_guard D r r'
+Proof
+  strip_tac >>
+  drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
+  Cases_on `r` >>
+  qpat_x_assum `step_inst_base (layout_decode_virtual_inst i s) t = _` mp_tac >>
+  simp[layout_decode_virtual_inst_def] >>
+  simp[step_inst_base_opcode_eqs, venomStateTheory.eval_operand_def,
+    layout_request_guard_def] >>
+  strip_tac >> gvs[layout_request_guard_def]
+  >- (qpat_x_assum `!fuel ctx t. step_inst fuel ctx i s = OK t ==> _`
+        (qspecl_then [`0`, `ARB:venom_context`, `v`] mp_tac) >>
+      simp[step_inst_non_invoke] >> strip_tac >> fs[layout_request_state_def]) >>
+  qpat_x_assum `!inst s a post. step_inst_base inst s = Abort a post ==> _`
+    drule >> strip_tac >>
+  fs[layout_request_state_def, venomStateTheory.revert_state_def,
+    venomStateTheory.set_returndata_def]
 QED
 
 Theorem layout_request_base_certificate_fuel_headroom_static:
@@ -130,8 +157,10 @@ Proof
   `layout_request_state D s t` by metis_tac[layout_request_ES_requests] >>
   `layout_canonical_ES D lo vs0 C C' q0 path es qs ass qend q n i s j t` by
     metis_tac[layout_request_ES_forget] >>
-  qpat_x_assum `layout_canonical_ES _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [layout_canonical_ES_def]) >>
+  reverse (qhdtm_x_assum `layout_canonical_ES`
+    (strip_assume_tac o REWRITE_RULE [layout_canonical_ES_def]))
+  >- (gvs[] >> irule layout_decode_step_request_guard >>
+      goal_assum (drule_at Any) >> metis_tac[]) >>
   Cases_on `r` >> Cases_on `r'` >>
   gvs[layout_request_guard_def, concretizeLayoutCanonicalDeferredTheory.layout_deferred_noninvoke,
       layout_canonical_OS_def, layout_canonical_result_def]

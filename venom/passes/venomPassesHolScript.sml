@@ -3,7 +3,7 @@ Theory venomPassesHol
 Ancestors
   venomPassDispatcherProps
   (* phi elimination *)
-  phiElim
+  phiElim o2ContractPhiElimination
   (* revert-to-assert *)
   rta
   (* simple rewrite passes *)
@@ -22,7 +22,6 @@ Ancestors
   fmpPruneSim
   (* lower dload/dloadbytes *)
   lowerDload
-  lowerDloadCoverageOrdinary
   (* branch optimization *)
   branchOpt
   (* single use expansion *)

@@ -169,7 +169,7 @@ Resume proxy_expr_prefix_from_dispatch[salt_cut]:
     by (irule body_inv_expr_body_pre_mods >> conj_tac >- (qexists `ctx` >> simp[]) >> simp[]) >>
   fs[Once body_exprs_full_ok_cons,Once body_exprs_prefix_ok_def] >>
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
-    metis_tac[bodyFullIfExpReachTheory.body_inv_no_phi] >>
+    (rpt strip_tac >> drule_all_then ACCEPT_TAC bodyFullIfExpReachTheory.body_inv_no_phi) >>
   `!fn i z. frag_reachable ctx func sbuf fn i z ==> dalloca_fmp_headroom i z` by
     (rpt gen_tac >> strip_tac >>
      qpat_assum `!D. gas_origin_ptr_path _ _ _ (OK sbuf,Gbuf,tnb)`

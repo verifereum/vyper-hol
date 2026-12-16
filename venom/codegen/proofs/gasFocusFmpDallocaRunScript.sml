@@ -89,7 +89,7 @@ Proof
     metis_tac[fmp_dalloca_not_before_root] >>
   `~MEM runner (fn_ir_vars fn)` by metis_tac[fmp_stage_runner_fresh] >>
   `MEM out (fn_ir_vars fn)` by
-    (simp[fn_ir_vars_member] >> qexistsl [`bb`, `inst`] >>
+    (simp[irSupplyTheory.fn_ir_vars_member] >> qexistsl [`bb`, `inst`] >>
      simp[] >> metis_tac[MEM_EL]) >>
   `runner <> out` by metis_tac[] >>
   `s.vs_inst_idx <= LENGTH bb.bb_instructions` by decide_tac >>

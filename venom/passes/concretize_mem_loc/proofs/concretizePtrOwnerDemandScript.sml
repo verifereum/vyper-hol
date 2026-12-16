@@ -40,6 +40,15 @@ Proof
   drule_all ptr_chrono_ordinary_step_success >> simp[]
 QED
 
+Theorem ptr_suspended_owner_no_kill:
+  ptr_observation_reachable vs C a /\ d < LENGTH a.po_stack ==>
+  ~ptr_ml_can_kill alloc bp sizes (ptr_owner_view d a).cf_inst
+Proof
+  strip_tac >> `d <= LENGTH a.po_stack` by decide_tac >>
+  drule_all ptr_owner_view_active >> strip_tac >>
+  simp[concretizePtrReadCoverageTheory.ptr_ml_can_kill_def, inst_write_size_def, mem_write_ops_def]
+QED
+
 Theorem ptr_owner_interval_no_kill_static[local]:
   ptr_chrono_history vs C h endpoint /\ i <= j /\ j < LENGTH h /\
   (!k. i <= k /\ k <= j ==> d <= LENGTH (EL k h).po_stack) /\
@@ -71,9 +80,7 @@ Proof
   `ptr_observation_reachable vs C (EL k h)` by
     (drule ptr_chrono_history_reachable >> simp[EVERY_EL] >> metis_tac[]) >>
   Cases_on `d < LENGTH (EL k h).po_stack`
-  >- (drule_all ptr_owner_view_active >> strip_tac >>
-      simp[concretizePtrReadCoverageTheory.ptr_ml_can_kill_def,
-           inst_write_size_def, mem_write_ops_def]) >>
+  >- metis_tac[ptr_suspended_owner_no_kill] >>
   `d = LENGTH (EL k h).po_stack` by decide_tac >>
   `(ptr_owner_view d (EL i h)).cf_fn =
    (ptr_owner_view d (EL k h)).cf_fn` by

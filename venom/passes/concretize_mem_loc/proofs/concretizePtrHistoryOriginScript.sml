@@ -27,7 +27,13 @@ Proof
   qpat_assum `ptr_discipline _ _ _`
     (strip_assume_tac o REWRITE_RULE [ptr_discipline_def]) >>
   `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
-  `access_ok lo G0 fn j t` by metis_tac[] >>
+  `source_memory_write_ranges j t <> []` by (strip_tac >> fs[range_bytes_def]) >>
+  drule_all_then strip_assume_tac concretizeLayoutCutSafeTheory.frame_reachable_write_while >>
+  `access_ok lo G0 fn j t` by
+    (qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ ==> _`
+       (qspecl_then [`stk0`, `PG`, `G0`, `tn0`, `fn`, `j`, `t`] mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     strip_tac >> gvs[ptr_state_ok_def]) >>
   mp_tac (Q.INST [`G` |-> `G0`, `stk` |-> `stk0`, `tn` |-> `tn0`,
                   `inst` |-> `j`, `s` |-> `t`, `lo'` |-> `lo`]
             (SPEC_ALL ptr_frame_write_byte_origin)) >>
@@ -84,13 +90,6 @@ Proof
   `ptr_history_realized vs0 ctx (EL n stk).cf_fn (EL n stk).cf_params (EL n hs)` by
     (drule ptr_history_realized_invariant >> simp[LIST_REL_EL_EQN]) >>
   irule ptr_history_write_origin >> simp[] >> metis_tac[]
-QED
-
-Theorem ptr_history_observation_allocas_from:
-  ptr_history_realized vs0 ctx fn PG h /\ MEM (j,t) h /\
-  ptr_discipline lo ctx vs0 ==> allocas_from lo t
-Proof
-  simp[ptr_history_realized_def, ptr_discipline_def] >> metis_tac[]
 QED
 
 (* Classification is conditional on a non-revert observation, structural

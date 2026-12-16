@@ -12,8 +12,10 @@ Proof
   `source_memory_read_ranges inst s = source_memory_read_ranges inst t` by
     (irule supply_read_ranges_cong >> simp[]) >>
   simp[inst_mem_ranges_def] >>
+  pure_rewrite_tac[source_memory_write_ranges_def] >>
   Cases_on `inst.inst_opcode` >>
-  gvs[source_memory_write_ranges_def] >>
+  qpat_assum `inst.inst_opcode = _` (fn eq => pure_rewrite_tac[eq]) >>
+  pure_rewrite_tac[TypeBase.case_def_of ``:opcode``] >>
   simp[fixed_source_write_range_def, sized_source_write_range_def] >>
   namedCases_on `inst.inst_operands` ["", "o1 os1"] >> gvs[] >>
   namedCases_on `os1` ["", "o2 os2"] >> gvs[DISJ_IMP_THM, FORALL_AND_THM] >>

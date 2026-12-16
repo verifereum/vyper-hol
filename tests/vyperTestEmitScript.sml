@@ -14,6 +14,7 @@ val () = holbuild_extra_deps ["emit/cvRuntime.sml"];
 fun holbuild_extra_outputs (_ : string list) = ();
 val () = holbuild_extra_outputs
   [".emit/RunTestML.sig", ".emit/RunTestML.sml", ".emit/RunTestML.names.tsv",
+   ".emit/RunTestML.results.tsv",
    ".emit/JsonConstructors.sml", ".emit/json-libs.mlb",
    ".emit/json/JSON.sml", ".emit/json/JSONSource.sml",
    ".emit/json/JSONParser.sig", ".emit/json/JSONParser.sml",
@@ -520,34 +521,60 @@ val () = print ("Emitting run_test: " ^ Int.toString (length equations) ^
 fun key c = let val {Thy,Name,...} = dest_thy_const c
   in Thy ^ "." ^ Name end;
 
+fun result_type ty =
+  case total dom_rng ty of NONE => ty | SOME (_,r) => result_type r;
+
+fun coverage_result c = let
+  val err = mk_thy_type {Thy = "vyperValueOperation", Tyop = "error", Args = []}
+  val exn = mk_thy_type {Thy = "vyperState", Tyop = "exception", Args = []}
+  val continuation =
+    mk_thy_type {Thy = "vyperSmallStep", Tyop = "apply_continuation", Args = []}
+  val ty = result_type (type_of c)
+  fun right_is expected t =
+    case total sumSyntax.dest_sum t of
+        SOME (_,actual) => actual = expected
+      | NONE => false
+in
+  if ty = continuation then SOME "continuation"
+  else if right_is err ty then SOME "error_sum"
+  else case total pairSyntax.dest_prod ty of
+      SOME (outcome,_) =>
+        if right_is exn outcome then SOME "exception_state" else NONE
+    | NONE => NONE
+end;
+
 fun source_pair (hol,th) = let
   val source = fst (strip_comb hol)
   val cv = fst (strip_comb (cv_rep_cv_tm (concl (UNDISCH_ALL th))))
 in
   if is_const source andalso is_const cv andalso
      #Name (dest_thy_const cv) = "cv_" ^ #Name (dest_thy_const source)
-  then SOME (key cv, key source)
+  then SOME (cv, source)
   else NONE
 end;
 fun add_source ((cv,source), names) = let
-  val name = case Redblackmap.peek (names, cv) of
+  val name = case Redblackmap.peek (names, key cv) of
       NONE => source
-    | SOME previous => if previous = source then source else cv
+    | SOME previous => if aconv previous source then source else cv
 in
-  Redblackmap.insert (names, cv, name)
+  Redblackmap.insert (names, key cv, name)
 end;
 val source_names = List.foldl add_source (Redblackmap.mkDict String.compare)
   (List.mapPartial source_pair (cv_memLib.cv_rep_thms ()));
-fun source_name cv = Option.getOpt (Redblackmap.peek (source_names, cv), cv);
+fun source_of cv = Option.getOpt (Redblackmap.peek (source_names, key cv), cv);
 
 val names_out = TextIO.openOut ".emit/RunTestML.names.tsv";
+val results_out = TextIO.openOut ".emit/RunTestML.results.tsv";
 val () = TextIO.output (names_out, "sml_symbol\tcv_constant\thol_constant\n");
 fun register c name = let
-  val cv = key c
+  val source = source_of c
+  val symbol = "RunTestML." ^ name
 in
   ConstMapML.prim_insert (c, (false, "RunTest", name, type_of c));
-  TextIO.output (names_out, "RunTestML." ^ name ^ "\t" ^ cv ^ "\t" ^
-                            source_name cv ^ "\n")
+  TextIO.output (names_out, symbol ^ "\t" ^ key c ^ "\t" ^ key source ^ "\n");
+  case coverage_result source of
+      SOME kind => TextIO.output (results_out, symbol ^ "\t" ^ kind ^ "\n")
+    | NONE => ()
 end;
 
 (* Stable distinct SML names also avoid punctuation in record accessor names. *)
@@ -565,6 +592,7 @@ val () = List.app register_equation
   (Lib.enumerate 0 (equations @ List.map snd native_replacements));
 val () = register parse_initial_code "cv_parse_initial_code";
 val () = TextIO.closeOut names_out;
+val () = TextIO.closeOut results_out;
 val () = List.app (fn (wrapper, _) =>
   if List.exists (has_head [head_of wrapper]) equations then ()
   else raise Fail ("runner no longer emits " ^ key (head_of wrapper))) native_replacements;
@@ -701,8 +729,6 @@ val () = emitML ".emit" ("RunTest",
 val constructors_out = TextIO.openOut ".emit/JsonConstructors.sml";
 fun put s = TextIO.output (constructors_out,s);
 fun quoted s = "\"" ^ String.toString s ^ "\"";
-fun result_type ty =
-  case total dom_rng ty of NONE => ty | SOME (_,r) => result_type r;
 fun argument_types ty =
   case total dom_rng ty of NONE => [] | SOME (a,r) => a :: argument_types r;
 fun symbolic vars value = let

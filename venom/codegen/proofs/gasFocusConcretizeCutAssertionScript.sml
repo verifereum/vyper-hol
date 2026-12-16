@@ -45,6 +45,9 @@ Theorem ptr_focus_assertion_step:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ EVERY (\f. f.fn_eom = NONE) C.ctx_functions /\
   ptr_discipline_upto lo n C vs /\ gas_cut n vs at.po_state /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   MEM a.po_inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
   ptr_chrono_step C' at zt ==>
@@ -56,6 +59,9 @@ Theorem ptr_focus_assertion_step:
 Proof
   strip_tac >>
   drule_all ptr_paired_endpoint_cut_safety >> strip_tac >>
+  `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
+    (qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+       (drule_all_then strip_assume_tac) >> simp[]) >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>

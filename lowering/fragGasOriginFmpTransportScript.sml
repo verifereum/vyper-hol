@@ -4,7 +4,7 @@ Theory fragGasOriginFmpTransport
 Ancestors
   fragGasOriginPtr fragGasPathPtr ptrDiscipline fragFuel instIdxIndep unitShapeDefs ctxLookupAgreeHelpers
   venomExecProofs gasEvents venomInst venomState list fragGasOrigin fragExec
-  venomExecSemantics rawFmpTransportDefs
+  venomExecSemantics rawFmpTransportDefs ptrSafeFmpTransport[qualified]
 
 Theorem gas_events_fmp_update_under_execution:
   (!fuel ctx inst s p i e.
@@ -145,9 +145,11 @@ Proof
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>))` by
     metis_tac[] >>
   `memory ==> revert_forward_at bb s.vs_inst_idx \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+    decode_abort_prefix_at bb (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) \/
     mem_safe_step fuel ctx inst
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)` by
-    metis_tac[] >>
+    metis_tac[ptrSafeFmpTransportTheory.decode_abort_prefix_at_fmp_fields] >>
   gvs[]
   >- (qexists_tac `fuel` >> simp[])
   >- (qexists_tac `Halt (t with <|vs_fmp := p; vs_initial_fmp := i;
@@ -239,9 +241,11 @@ Proof
     metis_tac[] >>
   (SUBGOAL_THEN
     ``revert_forward_at bb s.vs_inst_idx \/
+      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      decode_abort_prefix_at bb (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) \/
       mem_safe_step fuel ctx inst
         (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)``
-    assume_tac >- metis_tac[]) >>
+    assume_tac >- metis_tac[ptrSafeFmpTransportTheory.decode_abort_prefix_at_fmp_fields]) >>
   `ptr_safe_step D lo fuel ctx fn PG G tn inst
       (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)` by
     metis_tac[] >>

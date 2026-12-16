@@ -7,6 +7,7 @@
  *)
 Theory ctorDeployMemoryRunPtrNoCtor
 Ancestors
+  decodeStopReach[qualified]
   ctorDeployDefs ctorDeployMemoryRunMemNoCtor ctorDeployImmBudget
   ctorDeployShape deployDynamicMemory loweringShapeSource
   gasSummary ptrSafeRun ptrDiscipline venomInst
@@ -41,6 +42,10 @@ Proof
   qabbrev_tac `bb = <| bb_label := "__deploy";
                        bb_instructions := [i0; i1; i2] |>` >>
   qabbrev_tac `fn = mk_raw_function "__deploy" [bb]` >>
+  `!G tn u. ~decode_stop G tn fn u` by
+    (rpt gen_tac >> irule decodeStopReachTheory.decode_stop_without_assert >>
+     simp[Abbr `fn`, Abbr `bb`, Abbr `i0`, Abbr `i1`, Abbr `i2`,
+          mk_raw_function_def, mk_inst_def]) >>
   qabbrev_tac `t0 = s with <| vs_prev_bb := NONE; vs_current_bb := "__deploy";
                                vs_inst_idx := 0 |>` >>
   qabbrev_tac `b = s.vs_alloca_next` >> qabbrev_tac `N = w2n szword` >>
@@ -68,6 +73,8 @@ Proof
   `~is_terminator i0.inst_opcode` by
     simp[Abbr `i0`, mk_inst_def, is_terminator_def] >>
   drule_all ptr_safe_block_step >> disch_then (fn th => rewrite_tac [th]) >>
+  qpat_assum `!G tn u. ~decode_stop G tn fn u`
+    (fn th => rewrite_tac [th, AND_CLAUSES, COND_CLAUSES]) >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def] >>
       simp[Abbr `i0`, mk_inst_def, access_ok_def, taint_ok_def,
@@ -173,7 +180,9 @@ Proof
      rw[] >~ [`Lit szword`] >- (Cases_on `op` >> gvs[]) >>
      gvs[entry_taint_def, step_taint_def, store_taint_def, imm_taint_def,
          adopt_reset_def, ret_taint_def, eval_operand_def]) >>
-  simp[] >> BasicProvers.every_case_tac >> gvs[]
+  asm_rewrite_tac[] >>
+  Cases_on `step_inst n ctx i2 t3` >> simp[] >>
+  qpat_x_assum `!u. OK v <> OK u` (qspec_then `v` mp_tac) >> simp[]
 QED
 
 Theorem deploy_no_ctor_run_ptr_safe:

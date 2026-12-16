@@ -1199,6 +1199,7 @@ Theorem dload_normal_copied_safety:
   o1_ctx_shape C /\ EVERY fn_shape_ok C'.ctx_functions /\ ptr_discipline lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   frame_reachable vs C cs PG G tn f i s /\
+  access_ok lo G f i s /\ taint_ok f tn i s /\
   frame_reachable vs C' ds PH H un g i t /\
   dload_boundary_core fl lo fs
     (set (fn_ir_vars f) DIFF {v | retpc_var f v})
@@ -1210,7 +1211,6 @@ Theorem dload_normal_copied_safety:
   access_ok lo H g i t /\ taint_ok g un i t
 Proof
   strip_tac >>
-  drule_all ptr_discipline_reachable_safety >> strip_tac >>
   `MEM f C.ctx_functions /\ FDOM G SUBSET fn_pv P f` by
     (qpat_assum `frame_reachable vs C cs PG G tn f i s`
        (mp_tac o MATCH_MP frame_reachable_prov_supported) >>

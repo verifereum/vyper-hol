@@ -306,6 +306,8 @@ Resume runtime_default_compile_vars[expr]:
     (once_rewrite_tac[compile_expr_body_def] >> simp[expr_type_def])
   >~ [`compile_expr_body _ _ _ _ _ (Literal _ _) _`] >-
     (once_rewrite_tac[compile_expr_body_def] >> simp[expr_type_def])
+  >~ [`compile_expr_body _ _ _ _ _ (FlagMember _ _ _) _`] >-
+    (once_rewrite_tac[compile_expr_body_def] >> simp[expr_type_def])
   >~ [`compile_expr_body _ _ _ _ _ (Builtin _ _ _) _`] >-
     suspend "expr_builtin"
   >~ [`compile_expr_body _ _ _ _ _ (Builtin _ _ _) _`] >-

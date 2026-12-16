@@ -68,10 +68,13 @@ Proof
      >- gvs[MEM, written_taint_def] >>
      Cases_on `more` >> gvs[MEM, written_taint_def]) >>
   gvs[MEM] >>
-  (simp[step_taint_def, mem_taint_def, update_var_def,
-        new_site_bytes_def, step_writes_def, range_bytes_def,
-        source_memory_write_ranges_def, store_taint_def, adopt_reset_def,
-        imm_taint_def, FLOOKUP_DEF, taint_component_equality] >> SET_TAC[])
+  (`step_writes inst s (update_var v x s) = []` by
+     (qpat_assum `inst.inst_opcode = _` (fn eq =>
+        simp[NoAsms, step_writes_def, source_memory_write_ranges_def, eq])) >>
+   simp[step_taint_def, mem_taint_def, store_taint_def, adopt_reset_def,
+        imm_taint_def, taint_component_equality] >>
+   simp[NoAsms, update_var_def, new_site_bytes_def, range_bytes_def, FLOOKUP_DEF] >>
+   SET_TAC[])
 QED
 
 (* GAS pops the next reading, so its states differ from an environment
