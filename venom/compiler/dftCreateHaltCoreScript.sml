@@ -7,7 +7,7 @@ Ancestors
   dftGasInvPairedHistory dftGasInvCrossingProbe dftGasInvOracleFrame
   dftGasInvFlexibleTrace dftGasInvResidualTrace dftGasSimLocalBoundary dftGasSimSwapStop dftGasOracleDefs
   dftRunRel dftScheduleOrder dftSsaPreserve dftWf dftDefs
-  dftWaveStaticMemoryInv decodeAbortDefs[qualified]
+  dftDecodePairedRead decodeAbortDefs[qualified]
   o1PassContract o1ContractCfgNorm unitMemInv unitShapeDefs decodeAbortProps[qualified]
   dretDesugarDefs contextCodegenRel passSimulationDefs
   venomExecSemantics venomExecProofs venomInstProofs1 venomEffects venomInst venomState venomWf

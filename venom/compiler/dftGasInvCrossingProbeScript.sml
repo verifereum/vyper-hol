@@ -190,18 +190,6 @@ Proof
   simp[exec_create_def] >> rpt IF_CASES_TAC >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof stop
-Proof
-  strip_tac >>
-  drule inv_crossing_candidate_necessary >> strip_tac >>
-  drule_all inv_fallible_crossing_classification >> strip_tac
-  >- (disj1_tac >> Cases_on `x.inst_opcode = ALLOCA`
-      >- metis_tac[inv_oracle_alloca_total] >>
-      irule inv_oracle_nofail_total >> simp[])
-  >- (disj1_tac >> irule inv_oracle_static_class_total >> simp[]) >>
-  simp[] >> irule inv_oracle_create_step >> simp[]
-QED
-*)
 Theorem inv_crossed_predecessor_total:
   inst_wf x /\ inst_shape_ok x /\
   ~is_pseudo x.inst_opcode /\ ~is_terminator x.inst_opcode /\
@@ -216,5 +204,13 @@ Theorem inv_crossed_predecessor_total:
     ?sz. eval_operand (EL 2 x.inst_operands) s = SOME sz /\
          w2n sz > 2 * max_code_size))
 Proof
-  cheat
+  strip_tac >>
+  drule inv_crossing_candidate_necessary >> strip_tac >>
+  drule_all inv_fallible_crossing_classification >> strip_tac
+  >- (disj1_tac >> Cases_on `x.inst_opcode = ALLOCA`
+      >- metis_tac[inv_oracle_alloca_total] >>
+      irule inv_oracle_nofail_total >> simp[])
+  >- (disj1_tac >> irule inv_oracle_static_class_total >>
+      fs[static_abort_terminal_opcode_def]) >>
+  drule_all inv_oracle_create_step >> strip_tac >> simp[]
 QED

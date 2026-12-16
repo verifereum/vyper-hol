@@ -1,7 +1,7 @@
 Theory requestCutAbortObservation
 Ancestors
   requestCutEventAbort requestCutNativeEventCover dftStaticAbortCompletion dftStaticAbortExtension
-  dftGasOracleInv[qualified] dftWaveStaticMemoryInv[qualified]
+  dftGasOracleInv[qualified] dftDecodePairedRead[qualified]
   decodeAbortDefs[qualified]
   dftGasInvMemoryObservation dftGasToListReachBoundary dftGasOracleDefs
   dftContractGas dftRunRel dftWf dftCorrectness o1PassContract unitShapeDefs
@@ -43,7 +43,7 @@ Proof
             `fn` |-> `fn`, `pseudos` |-> `pseudos`, `srcpre` |-> `srcpre`,
             `srcpost` |-> `srcpost`, `consumed` |-> `consumed`, `later` |-> `later`,
             `orc` |-> `orc`, `p` |-> `p`, `d` |-> `d`]
-              dftWaveStaticMemoryInvTheory.inv_static_observation_decode_read) >>
+              dftDecodePairedReadTheory.inv_static_observation_decode_read) >>
           impl_tac >-
             (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE ALL_TAC) >>
              asm_simp_tac bool_ss [GSYM APPEND_ASSOC, APPEND, MAP_APPEND, MAP,
