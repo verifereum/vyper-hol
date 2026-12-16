@@ -1,30 +1,20 @@
 (* Supply-independent operand-label origin for SUE. *)
 Theory singleUseExpansionSupplyLabels
 Ancestors
-  singleUseExpansionSupplyProofs singleUseExpansionDefs venomInst list
-
-Theorem sue_operand_label_mem[local]:
-  !ops l. MEM (SOME l) (MAP sue_operand_label ops) <=> MEM (Label l) ops
-Proof
-  Induct >> simp[sue_operand_label_def] >> Cases_on `h` >>
-  simp[sue_operand_label_def]
-QED
+  singleUseExpansionSupplyProofs singleUseExpansionOperandSyntax
+  singleUseExpansionDefs singleUseExpansionJoinFold singleUseExpansionJoinOrigin
+  venomInst list
 
 Theorem sue_expand_inst_supply_label_origin[local]:
   sue_expand_inst_supply dfg s inst = (out,s') /\
   MEM i out /\ MEM (Label l) i.inst_operands ==>
   MEM (Label l) inst.inst_operands
 Proof
-  Cases_on `sue_should_skip inst.inst_opcode`
-  >- (rpt strip_tac >> gvs[sue_expand_inst_supply_def]) >>
-  Cases_on `sue_expand_ops_supply dfg inst s inst.inst_operands 0` >>
-  PairCases_on `r` >>
-  drule sue_expand_ops_supply_operand_labels >>
-  drule sue_expand_ops_supply_copies >>
-  simp[EVERY_MEM] >> rpt strip_tac >>
-  gvs[sue_expand_inst_supply_def, MEM_APPEND]
-  >- (first_x_assum drule >> strip_tac >> gvs[]) >>
-  metis_tac[sue_operand_label_mem]
+  rpt strip_tac >> drule sue_expand_inst_supply_syntax >> strip_tac >>
+  gvs[MEM_APPEND]
+  >- (fs[EVERY_MEM] >> first_x_assum drule >>
+      rpt strip_tac >> gvs[]) >>
+  drule sue_label_rel_mem >> disch_then (qspec_then `l` mp_tac) >> simp[]
 QED
 
 Theorem sue_expand_insts_supply_label_origin[local]:
@@ -71,7 +61,15 @@ Theorem sue_expand_function_supply_label_origin:
   MEM i (fn_insts fn') /\ MEM (Label l) i.inst_operands ==>
   ?j. MEM j (fn_insts fn) /\ MEM (Label l) j.inst_operands
 Proof
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  rpt strip_tac >> gvs[sue_expand_function_supply_def, fn_insts_def] >>
-  metis_tac[sue_expand_blocks_supply_label_origin]
+  strip_tac >> Cases_on `EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)`
+  >- (Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
+      gvs[sue_expand_function_supply_def, fn_insts_def] >>
+      drule_all sue_expand_blocks_supply_label_origin >> simp[]) >>
+  Cases_on `sue_join_fold fn s` >> PairCases_on `r` >>
+  drule_all sue_expand_function_supply_join >> strip_tac >>
+  gvs[sue_join_project_fn_insts, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  drule_all sue_join_fold_segment_origin >> strip_tac >>
+  gvs[MEM_APPEND]
+  >- (fs[EVERY_MEM] >> first_x_assum drule >> rpt strip_tac >> gvs[]) >>
+  metis_tac[]
 QED

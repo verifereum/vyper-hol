@@ -65,7 +65,9 @@ Theorem for_array_snapshot_loop_prefix:
   ptr_vv_ok cx (post_value_type c e) rv vv em GL tnL tL /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
     ~is_bytestring_type (post_value_type c e) ==>
-    vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv tL /\
+    (vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv tL \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local c cx e (post_value_type c e) em v vv tL) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
   (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
     !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\

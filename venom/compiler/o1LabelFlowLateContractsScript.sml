@@ -46,7 +46,11 @@ Theorem o1_late_row_label_flow_ok:
 Proof
   strip_tac >> gvs[]
   >- metis_tac[simplify_cfg_row5_label_flow_ok]
-  >- metis_tac[sue_row_label_flow_ok]
+  >- (`MEM f observed.cu_context.ctx_functions` by
+        metis_tac[fn_pass_step_def, lookup_unique_function_member] >>
+      `wf_function f` by gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
+      `fn_inst_ids_distinct f` by fs[venomWfTheory.wf_function_def] >>
+      drule_all sue_row_label_flow_ok >> simp[])
   >- metis_tac[dft_row7_label_flow_ok] >>
   `MEM f observed.cu_context.ctx_functions` by
     metis_tac[fn_pass_step_def, lookup_unique_function_member] >>

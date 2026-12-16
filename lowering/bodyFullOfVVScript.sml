@@ -219,7 +219,7 @@ Resume expr_sim_full_of_vv_with_refs_and_owner[unwrap]:
         (qpat_assum `!v. tv = Value v /\ _ ==> (vv_own _ _ _ _ _ _ _ _ _ \/ _) /\ _`
            (qspec_then `v` mp_tac) >>
          (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-         disch_then (ACCEPT_TAC o SRULE [vv_detached_local_def, vv_own_def,
+         disch_then (ACCEPT_TAC o SRULE [vv_detached_local_def, vv_widened_local_def, vv_own_def,
            vyperStateTheory.read_result_def, vyperStateTheory.return_def] o CONJUNCT1)) >>
       `local_ptrs_rel func cenv ee.scopes s` by
         (qpat_assum `vv_post H ctx func cenv cx e es sa sm s0 ee tv _ s`

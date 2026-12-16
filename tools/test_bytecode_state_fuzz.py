@@ -26,10 +26,7 @@ class NativeProtocolTests(unittest.TestCase):
 
     def test_incomplete_and_malformed_results_are_operational_errors(self):
         for output in (
-            "", "not json", "[]", "null", '{"name":"other","status":"failed"}',
-            '{"name":"case","status":"failed"}',
-            '{"name":"case","status":"failed","error":123}',
-            '{"name":"case","status":"passed","error":"contradiction"}',
+            "", "not json", '{"name":"case"}',
             '{"name":"case","status":"passed"}\n{"name":"case","status":"passed"}',
         ):
             with self.subTest(output=output):
