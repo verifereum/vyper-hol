@@ -143,7 +143,11 @@ Theorem concretize_return_read_agreement_headroom_static:
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `~joint_read_exempt (EL c (q0::qs))` by
-    (simp[joint_read_exempt_def] >>
+    (`~decode_stop G tn fn s` by
+       (irule layout_active_nonwindow_not_decode_stop >> qexists_tac `inst` >>
+        gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def, MEM]) >>
+     simp[joint_read_exempt_def] >>
      Cases_on `inst.inst_opcode = RETURN` >> fs[] >>
      irule active_inst_not_revert_forward >>
      conj_tac >- fs[o1_fn_shape_def, wf_function_def] >>
@@ -155,7 +159,13 @@ Proof
   `frame_reachable vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `taint_ok fn tn inst s` by metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
+  `taint_ok fn tn inst s` by
+    (drule_all layout_cut_safe_ptr_at >> simp[]) >>
   `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
     (drule resolved_config_current >> simp[] >> strip_tac >>
      rpt strip_tac >> irule reachable_resolved_support >>

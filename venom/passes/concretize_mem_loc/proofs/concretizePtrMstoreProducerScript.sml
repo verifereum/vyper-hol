@@ -227,7 +227,12 @@ QED
 Resume ptr_mstore_write_producer_static[certificate]:
   `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
    taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+    (irule decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _`
+       (mp_tac o ONCE_REWRITE_RULE [frame_reachable_cases]) >>
+     metis_tac[]) >>
   `opaque_use_ok a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn)` by
     suspend "shape" >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by

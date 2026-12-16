@@ -15,6 +15,8 @@ Libs
 Theorem ld_focus_classified_read_body_next:
   o1_ctx_shape C /\ o1_safe_upto D lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (f::fs) /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] p /\ t.vs_inst_idx = p /\
   lookup_block t.vs_current_bb (ld_image f).fn_blocks = SOME bb /\
@@ -72,7 +74,7 @@ Proof
   `gas_cut n vs s` by
     (irule gas_cut_readings_mono >> qexists_tac `q` >> simp[Abbr `q`]) >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
+    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
   `!k b c sz. FLOOKUP A k = SOME (b,c,sz) ==>
       b+sz <= dyn_floor C vs /\ c+sz < dimword(:256)` by suspend "slots" >>
   `MEM inst.inst_opcode [MLOAD;ILOAD] ==> ~in_revert_forward fn s` by suspend "guard" >>
@@ -85,10 +87,16 @@ Resume ld_focus_classified_read_body_next[slots]:
   `s.vs_initial_fmp = vs.vs_initial_fmp` by
     (drule_all ld_frame_raw_reachable >> metis_tac[raw_reachable_initial_fmp]) >>
   drule ld_sync_frontier >> strip_tac >>
-  `t.vs_alloca_next <= dyn_floor C vs` by
-    (simp[dyn_floor_def] >> IF_CASES_TAC >>
-     gvs[dload_headroom_ok_def, ctx_has_dalloca_def] >> decide_tac) >>
   `t.vs_alloca_next < dimword(:256)` by metis_tac[ld_sync_target_headroom] >>
+  `t.vs_alloca_next <= dyn_floor C vs` by
+    (simp[NoAsms, dyn_floor_def] >> IF_CASES_TAC
+     >- (qpat_assum `s.vs_initial_fmp = vs.vs_initial_fmp` (SUBST1_TAC o SYM) >>
+         qpat_assum `t.vs_alloca_next = _` SUBST1_TAC >>
+         qpat_x_assum `dload_headroom_ok C fn inst s` mp_tac >>
+         asm_simp_tac bool_ss [dload_headroom_ok_def, GSYM ctx_has_dalloca_def] >>
+         qpat_assum `ld_charge (f::fs) <= ctx_dload_count C` mp_tac >>
+         decide_tac) >>
+     irule LESS_IMP_LESS_OR_EQ >> first_assum ACCEPT_TAC) >>
   drule ld_sync_slots >> strip_tac >>
   drule ld_sync_maps >> strip_tac >>
   rpt gen_tac >> strip_tac >>
@@ -159,7 +167,9 @@ Resume ld_focus_classified_read_body_next[assemble]:
      (conj_tac >- first_assum ACCEPT_TAC) >>
      qpat_assum `ss.vs_gas_readings = u.vs_gas_readings` SUBST1_TAC >>
      irule LESS_EQ_TRANS >> qexists_tac `LENGTH t.vs_gas_readings` >>
-     conj_tac >> gvs[]) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `s.vs_gas_readings = t.vs_gas_readings` (SUBST1_TAC o SYM) >>
+     first_assum ACCEPT_TAC) >>
   `j = HD Y` by fs[CONJUNCT1 EL] >>
   `ld_prefix C' (ld_image g) Y (SUC t.vs_inst_idx) 0 q q` by
     (simp[ld_prefix_zero, CONJUNCT1 EL] >> metis_tac[]) >>

@@ -54,8 +54,10 @@ Proof
      rpt strip_tac >> first_x_assum drule >> metis_tac[]) >>
   `gas_events_blocks m C' fn' st = gas_events_blocks m C' fn st` by
     (irule sue_function_supply_gas_events >>
+     `strict_dom_vars_defined fn st` by
+       metis_tac[strict_dom_vars_defined_entry, fn_entry_state_def] >>
      fs[fn_entry_state_def, fn_reachable_def] >>
-     metis_tac[strict_dom_vars_defined_entry]) >>
+     qexistsl [`t`,`t'`] >> simp[sue_function_phi_ready_no_prev]) >>
   qexistsl_tac [`m`, `extra`] >> simp[] >> strip_tac >>
   `frame_result_rel (run_blocks n C fn st) (run_blocks m C' fn st)` by fs[] >>
   `terminates (run_blocks m C' fn st)` by metis_tac[frame_result_rel_terminates] >>

@@ -2,16 +2,6 @@ Theory fmpStageFmpStepsDallocaSaved
 Ancestors fmpStageRel fmpStageReclaimSound fmpLedgerProps
   o1LowerDloadRelocationKernel finite_map list
 
-Theorem fmp_dalloca_value_extend:
-  (!k v. FLOOKUP sm k = SOME v ==> FLOOKUP sm' k = SOME v) /\
-  fmp_value_rel sm h m x y ==> fmp_value_rel sm' h m x y
-Proof
-  Cases_on `h` >- simp[fmp_value_rel_def, ld_value_agree_def] >>
-  rename1 `SOME site` >> PairCases_on `site` >>
-  simp[fmp_value_rel_def, ld_value_agree_def, FLOOKUP_fmp_ld_sites] >>
-  rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
-QED
-
 Theorem fmp_dalloca_env_extend[local]:
   (!k v. FLOOKUP sm k = SOME v ==> FLOOKUP sm' k = SOME v) /\
   fmp_env_rel sm fn live G tv s t ==> fmp_env_rel sm' fn live G tv s t

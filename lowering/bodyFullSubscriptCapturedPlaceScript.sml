@@ -5,7 +5,8 @@ Ancestors
   bodyPtrDefs bodyPtrBopHashFootprint loweringPosts
   loweringStateRelDefs ptrDiscipline valueEncodingDefs valueEncodingProofs
   vyperEvalExprPreservesScopesDom vyperState vyperAST vyperValue
-  vyperTypeCallGraph vyperSubscriptOverlap context venomState
+  vyperTypeCallGraph vyperSubscriptOverlap vyperLocalAccessFrame
+  allocLimits targetOverlapAccess context venomState
   pair list finite_map arithmetic words
 
 Theorem captured_ptr_vv_footprint_frame[local]:
@@ -180,4 +181,94 @@ Proof
   qpat_assum `ptr_vv_ok cx ty (Value v) (LocatedValue ann p) mid G tn s` (irule_at Any) >>
   qpat_assum `ghost_kept_at _ _ _ _ _ _ _ _ _` (irule_at Any) >>
   simp[read_result_def, return_def] >> metis_tac[]
+QED
+
+Theorem subscript_widened_value_transport:
+  vv_widened_local ce cx obj ty mid v (LocatedValue ann p) s /\
+  ptr_vv_ok cx ty (Value v) (LocatedValue ann p) mid G tn s /\
+  is_ArrayT (expr_type obj) /\
+  ~copies_subscript_base ce obj idx /\
+  ~widened_ifexp_subscript_overlap ce obj idx /\
+  evaluate_type (get_tenv cx) ty = SOME tv /\ val_wf tv v /\
+  bind (eval_expr cx idx) (read_result cx) (mid with gas_obs := gs) = (INL key,fin) /\
+  expr_post H ctx fn ce cx idx (mid with gas_obs := gs) sm sn s fin key op u /\
+  ghost_kept_at lo ce (mid with gas_obs := gs) sm G tn s G' tn' /\
+  local_ptrs_reserved ce sm /\
+  (!x. p.ptr_operand = Var x ==> not_fresh_at sm x) /\
+  (!l. p.ptr_operand <> Label l) ==>
+  vv_widened_local ce cx obj ty fin v (LocatedValue ann p) u /\
+  ptr_vv_ok cx ty (Value v) (LocatedValue ann p) fin G' tn' u /\
+  ?w. eval_operand p.ptr_operand s = SOME w /\ eval_operand p.ptr_operand u = SOME w
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `base_from_widened_ifexp ce obj /\ p.ptr_location = LocMemory` by
+    fs[vv_widened_local_def] >>
+  `!id. MEM (ReadAcc (LocalRef id)) (accesses_expr obj) ==>
+        lookup_scopes id fin.scopes = lookup_scopes id mid.scopes` by
+    (gen_tac >> strip_tac >>
+     `MEM (LocalRef id) (nonconstant_reads ce.ce_modules (expr_accesses ce.ce_modules obj))` by
+       (irule local_read_survives_filter >> simp[expr_accesses_def]) >>
+     `~MEM (WriteAcc (LocalRef id)) (accesses_expr idx)` by
+       (strip_tac >>
+        `nonconstant_reads ce.ce_modules (expr_accesses ce.ce_modules obj) <> []` by
+          (strip_tac >> gvs[]) >>
+        `MEM (WriteAcc (LocalRef id)) (expr_accesses ce.ce_modules idx)` by
+          simp[expr_accesses_def] >>
+        qpat_x_assum `~widened_ifexp_subscript_overlap _ _ _` mp_tac >>
+        simp[widened_ifexp_subscript_overlap_def, any_written_MEM, LET_THM] >>
+        disj1_tac >> qexists_tac `LocalRef id` >> simp[]) >>
+     qpat_assum `bind (eval_expr cx idx) _ _ = _`
+       (strip_assume_tac o MATCH_MP (REWRITE_RULE [ETA_AX] eval_expr_read_INL)) >>
+     drule_then SUBST_ALL_TAC read_result_state >>
+     drule_all eval_expr_unwritten_local >> simp[]) >>
+  `locals_kept ce mid fin s u /\
+    (!x a. not_fresh_at sm x /\ lookup_var x s = SOME a ==> lookup_var x u = SOME a)` by
+    (qpat_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o REWRITE_RULE [expr_post_def, locals_kept_def]) >>
+     simp[locals_kept_def] >> strip_tac >> asm_rewrite_tac[]) >>
+  `MAP FDOM mid.scopes = MAP FDOM fin.scopes` by metis_tac[locals_kept_def] >>
+  `?id b sz w.
+     local_region ce mid.scopes s id b sz /\ eval_operand p.ptr_operand s = SOME w /\
+     b <= w2n w /\ w2n w + type_memory_size tv <= b + sz /\
+     mem_bytes_at (w2n w) (type_memory_size tv) u.vs_memory =
+     mem_bytes_at (w2n w) (type_memory_size tv) s.vs_memory` by
+    (qpat_assum `vv_widened_local _ _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [vv_widened_local_def]) >>
+     `type_memory_size src = type_memory_size tv` by
+       metis_tac[evaluated_memory_layout_size, optionTheory.SOME_11] >>
+     qexistsl_tac [`id`,`b`,`sz`,`w`] >> gvs[] >>
+     qpat_x_assum `locals_kept _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [locals_kept_def])
+     >- (qpat_assum `!id. MEM (ReadAcc (LocalRef id)) _ ==> _`
+           (drule_then assume_tac) >>
+         qpat_assum `!n b sz. local_region _ _ _ _ _ _ /\ _ ==> mem_bytes_at b sz _ = _`
+           (qspecl_then [`id`,`b`,`sz`] mp_tac) >>
+         (impl_tac >- simp[]) >>
+         disch_then (mp_tac o cj 1 o MATCH_MP valueEncodingProofsTheory.mem_bytes_at_agree_window) >>
+         simp[] >> disch_then irule >> simp[] >> decide_tac) >>
+     qpat_assum `!id b sz entry path err k rt. local_region _ _ _ _ _ _ /\ _ ==> _`
+       (qspecl_then [`id`, `b`, `sz`, `entry`, `path`, `err`, `k`, `src`] mp_tac) >>
+     simp[]) >>
+  `eval_operand p.ptr_operand u = SOME w` by
+    (irule eval_operand_frame >> conj_tac >- simp[] >>
+     qexistsl_tac [`sm`,`s`] >> simp[]) >>
+  conj_tac
+  >- (irule vv_widened_local_unwritten_frame >>
+      qpat_assum `vv_widened_local _ _ _ _ _ _ _ s` (irule_at Any) >>
+      simp[] >> rpt strip_tac >>
+      irule local_region_frame_fwd >> goal_assum (drule_at Any) >>
+      qexists_tac `sm` >> simp[]) >>
+  reverse conj_tac >- simp[] >>
+  irule captured_ptr_vv_footprint_frame >>
+  qpat_assum `ptr_vv_ok cx ty (Value v) (LocatedValue ann p) mid G tn s` (irule_at Any) >>
+  qpat_assum `ghost_kept_at _ _ _ _ _ _ _ _ _` (irule_at Any) >>
+  qexistsl_tac [`w`,`v`,`tv`] >> simp[read_result_def, return_def] >>
+  `val_footprint tv v <= type_memory_size tv` by metis_tac[val_footprint_le] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `b <= i /\ i < b + sz` by decide_tac >>
+      fs[ghost_kept_at_def] >> metis_tac[]) >>
+  qpat_assum `mem_bytes_at (w2n w) (type_memory_size tv) _ = _`
+    (mp_tac o cj 1 o MATCH_MP valueEncodingProofsTheory.mem_bytes_at_agree_window o SYM) >>
+  disch_then irule >> simp[]
 QED

@@ -88,7 +88,8 @@ Resume dse_nonterminator_step[deleted]:
              Cases_on `sp` >> simp[is_memory_def_opcode_def, write_effects_def,
                empty_effects_def]) >>
           qpat_x_assum `sp = AddrSp_Memory` SUBST_ALL_TAC >>
-          drule_all dse_local_agrees_mstore_deleted_step >> strip_tac >>
+          drule_all (Q.SPEC `dfg_build_function fn`
+            dse_local_agrees_mstore_deleted_step) >> strip_tac >>
           qexistsl_tac [`P1`, `t`] >>
           simp[mk_nop_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
       Cases_on `inst.inst_opcode IN {SSTORE; TSTORE}`
@@ -101,7 +102,7 @@ Resume dse_nonterminator_step[deleted]:
                empty_effects_def]) >>
           qpat_x_assum `sp = _` SUBST_ALL_TAC >>
           drule_at (Pat `dse_local_agrees _ _ _ _`)
-            dse_local_agrees_key_store_deleted_step >>
+            (Q.SPEC `dfg_build_function fn` dse_local_agrees_key_store_deleted_step) >>
           disch_then (drule_at (Pat `dse_pending_at _ _ _ _ _ _ _ _`)) >>
           disch_then (drule_at (Pat `step_inst _ _ _ _ = OK _`)) >>
           simp[] >> strip_tac >>
@@ -123,11 +124,13 @@ Resume dse_nonterminator_step[deleted_copy]:
            empty_effects_def]) >>
       qpat_x_assum `sp = AddrSp_Memory` SUBST_ALL_TAC >>
       Cases_on `inst.inst_opcode = MCOPY`
-      >- (drule_all dse_local_agrees_mcopy_deleted_step >> strip_tac >>
+      >- (drule_all (Q.SPEC `dfg_build_function fn`
+            dse_local_agrees_mcopy_deleted_step) >> strip_tac >>
           qexistsl_tac [`P1`, `t`] >>
           simp[mk_nop_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
       `inst.inst_opcode IN {CALLDATACOPY; CODECOPY; DLOADBYTES}` by fs[] >>
-      drule_all dse_local_agrees_external_copy_deleted_step >> strip_tac >>
+      drule_all (Q.SPEC `dfg_build_function fn`
+        dse_local_agrees_external_copy_deleted_step) >> strip_tac >>
       qexistsl_tac [`P1`, `t`] >>
       simp[mk_nop_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs]
 QED

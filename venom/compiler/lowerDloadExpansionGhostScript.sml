@@ -37,7 +37,7 @@ Proof
       gvs[exec_alloca_def, AllCaseEqs(), update_var_def] >>
       gvs[ld_nonghost_def]) >>
   qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
-  simp[step_inst_non_invoke, Once step_inst_base_def] >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >>
   simp[exec_pure2_def, exec_read1_def] >>
   strip_tac >> gvs[AllCaseEqs()] >>
   gvs[update_var_def, write_memory_with_expansion_def, ld_nonghost_def]

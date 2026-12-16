@@ -39,9 +39,6 @@ in CONV_RULE
      (cv_rep_cv_tm_conv (cv_compute (cv_eqs_for encoded))) representation
 end
 
-fun encode_traces traces =
-  cv_rep_cv_tm (concl (trace_representation traces))
-
 fun replay (name,traces) = let
   val source = mk_comb (run_test_tm,traces)
   val input = trace_representation traces
@@ -58,7 +55,7 @@ fun replay (name,traces) = let
   val () =
     if aconv left source andalso null (Thm.hyp theorem) then ()
     else raise Fail (name ^ ": replay is not an exact conversion")
-in (name,theorem) end
+in (name,cv_rep_cv_tm (concl input),theorem) end
 
 fun replay_file path = List.map replay (prepare_file path)
 

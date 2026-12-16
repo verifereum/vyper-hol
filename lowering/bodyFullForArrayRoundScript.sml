@@ -3,7 +3,7 @@ Theory bodyFullForArrayRound
 Ancestors
   compileUnit gasContext[qualified,ignore_grammar] bodyFullShared[qualified,ignore_grammar] stmtSimProps[qualified,ignore_grammar]
   bodyFullShadowBodyInv
-  bodyFullForArray
+  bodyFullForArray forArrayIteratorSource exprSimIfExp[qualified,ignore_grammar]
   bodyFullForArrayAddress[qualified,ignore_grammar]
   bodyFullForArrayAddressEntry[qualified,ignore_grammar]
   bodyFullForArrayReachedCopy[qualified,ignore_grammar]
@@ -175,7 +175,9 @@ Definition for_nonslot_live_def:
     ptr_vv_ok cx (post_value_type c e) rv vv em Gu tu u /\
     (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u /\
+      (vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) em v vv u) /\
       (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
       !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -187,7 +189,7 @@ Definition for_nonslot_live_def:
       ptr_buf_ok c e op Gu u) /\
     (!ty p. vv = LocatedValue ty p /\ p.ptr_location = LocMemory ==>
       ptr_buf_ok c e p.ptr_operand Gu u) /\
-    (loc = LocMemory ==> !name path. rv = PlaceR (MemoryPlace name path) ==>
+    (loc = LocMemory ==> !name path. for_array_local_path e rv em name path ==>
       OPTION_MAP (\entry. (entry.type,evaluate_subscripts entry.type entry.value path))
         (lookup_scopes name es.scopes) =
       OPTION_MAP (\entry. (entry.type,evaluate_subscripts entry.type entry.value path))
@@ -839,7 +841,7 @@ Proof
   PURE_REWRITE_TAC [pairTheory.PAIR_EQ] >> strip_tac >>
   EVERY (map (fn eq => qpat_x_assum eq (SUBST_ALL_TAC o SYM))
     [`_ = entry`,`_ = cond`,`_ = bod`,`_ = incr`,`_ = exit`,`_ = idx`,`_ = sa`]) >>
-  simp[GSYM ADD_ASSOC] >>
+  pure_rewrite_tac [GSYM ADD_ASSOC] >> simp_tac bool_ss [] >>
   simp[iter_condition_insts_def, iter_checked_prefix_def, GSYM ADD_ASSOC] >>
   rpt conj_tac >> strip_tac >>
   drule fresh_label_output_inj >> simp[]
@@ -1856,7 +1858,9 @@ Theorem for_nonslot_array_entry_full_kept:
   ptr_vv_ok cx (post_value_type c e) rv vv em Gu tu u /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
     ~is_bytestring_type (post_value_type c e) ==>
-    vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u /\
+    (vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local c cx e (post_value_type c e) em v vv u) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
   (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
     !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -2420,7 +2424,9 @@ Theorem for_nonslot_array_entry_full:
   ptr_vv_ok cx (post_value_type c e) rv vv em Gu tu u /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
     ~is_bytestring_type (post_value_type c e) ==>
-    vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u /\
+    (vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local c cx e (post_value_type c e) em v vv u) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
   (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
     !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -2999,7 +3005,7 @@ Resume for_nonslot_array_reached_head_full[reached_copy_memory]:
     (disch_tac >> qpat_assum `stv = dtv` (pure_rewrite_tac o single o SYM) >>
      first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  conj_tac >- (qpat_assum `!v. rv = Value v /\ _ ==> vv_own c cx _ sa0 sbExpr em _ vv u /\ _`
+  conj_tac >- (qpat_assum `!v. rv = Value v /\ _ ==> (_ \/ _) /\ _`
                  (qspec_then `ArrayV av` mp_tac) >>
                qpat_assum `post_value_type c e = ArrayT fty bd` (pure_rewrite_tac o single) >>
                simp[NoAsms,is_word_type_def,is_bytestring_type_def] >>
@@ -3019,8 +3025,11 @@ Resume for_nonslot_array_reached_head_full[reached_copy_memory]:
     (rpt strip_tac >>
      `not_fresh_at saL root` by
        (qpat_assum `!n root sz. FLOOKUP c.ce_vars n = _ ==> _` (drule_then ACCEPT_TAC)) >>
-     qpat_assum `!name path root sz w. _ ==> lookup_var root s = SOME w`
-       (drule_all_then assume_tac) >> simp[]) >>
+     `lookup_var root s = SOME w` by
+       (qpat_assum `!x w. not_fresh_at saL x /\ lookup_var x u = _ ==> lookup_var x s = _`
+          (drule_all_then ACCEPT_TAC)) >>
+     qpat_assum `!x. not_fresh_at saL x ==> lookup_var x p = lookup_var x s /\ _`
+       (drule_then strip_assume_tac) >> simp[]) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >-
     (qpat_assum `p.vs_allocas = s.vs_allocas` (pure_rewrite_tac o single) >>
@@ -4352,25 +4361,38 @@ QED
 
 Resume for_nonslot_array_scoped_body_at[continue_memory_observation]:
   rpt strip_tac >>
-  qspecl_then [`e`,`cx`,`start`,`em`,`name`,`path`,`[]`] mp_tac
-    eval_iterator_memory_place_access >>
-  impl_tac >- simp[] >>
-  simp[] >> disch_then (qx_choosel_then [`btIter`,`attrs`,`suffix`] strip_assume_tac) >>
+  `(?btIter attrs suffix.
+      MEM btIter (expr_places e) /\
+      place_access btIter [] = (NameTarget name,attrs) /\
+      path = MAP AttrSubscript attrs ++ suffix) /\
+    (?entry. lookup_scopes name em.scopes = SOME entry /\
+      evaluate_subscripts entry.type entry.value path = INL (ArrayV av))` by
+    (qpat_assum `for_array_local_path e rv em name path`
+       (mp_tac o REWRITE_RULE [for_array_local_path_def]) >>
+     disch_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac)
+     >- (conj_tac
+         >- (qspecl_then [`e`,`cx`,`start`,`em`,`name`,`path`,`[]`] mp_tac
+               exprSimIfExpTheory.eval_iterator_memory_place_access >>
+             impl_tac >- simp[] >> simp[]) >>
+         qpat_assum `!nm p. rv = PlaceR (MemoryPlace nm p) ==> ?entry. _`
+           (qspecl_then [`name`,`path`] (drule_then ACCEPT_TAC))) >>
+     rename1 `rv = Value captured_value` >>
+     `captured_value = ArrayV av` by fs[read_result_def,return_def] >>
+     conj_tac >- (qexistsl_tac [`target`,`attrs`,`suffix`] >> simp[]) >>
+     qexists_tac `entry` >> simp[]) >>
   `OPTION_MAP (\entry. (entry.type,evaluate_subscripts entry.type entry.value path))
        (lookup_scopes name es.scopes) =
      OPTION_MAP (\entry. (entry.type,evaluate_subscripts entry.type entry.value path))
        (lookup_scopes name em.scopes)` by
     (qpat_assum `loc = LocMemory ==> !nm p.
-         rv = PlaceR (MemoryPlace nm p) ==> OPTION_MAP _ (lookup_scopes nm es.scopes) = _`
+         for_array_local_path e rv em nm p ==> OPTION_MAP _ (lookup_scopes nm es.scopes) = _`
        (fn frame => qpat_assum `loc = LocMemory` (fn locMem =>
-          qpat_assum `rv = PlaceR (MemoryPlace name path)`
+          qpat_assum `for_array_local_path e rv em name path`
             (ACCEPT_TAC o MP (Q.SPECL [`name`,`path`] (MP frame locMem)))))) >>
+  rename1 `lookup_scopes name em.scopes = SOME captured` >>
   `?entry. lookup_scopes name es.scopes = SOME entry /\
           evaluate_subscripts entry.type entry.value path = INL (ArrayV av)` by
-    (qpat_assum `!nm p. rv = PlaceR (MemoryPlace nm p) ==> ?entry. _`
-       (qspecl_then [`name`,`path`]
-         (drule_then (qx_choose_then `captured` strip_assume_tac))) >>
-     qpat_assum `lookup_scopes name em.scopes = SOME captured` (fn lookup =>
+    (qpat_assum `lookup_scopes name em.scopes = SOME captured` (fn lookup =>
        qpat_assum `evaluate_subscripts captured.type captured.value path = INL (ArrayV av)`
          (fn read => qpat_assum `OPTION_MAP _ (lookup_scopes name es.scopes) =
             OPTION_MAP _ (lookup_scopes name em.scopes)`
@@ -4856,7 +4878,9 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix_kept:
   ptr_vv_ok cx (post_value_type c e) rv vv em Gu tu u /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
     ~is_bytestring_type (post_value_type c e) ==>
-    vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u /\
+    (vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local c cx e (post_value_type c e) em v vv u) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
   (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
     !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -5619,7 +5643,9 @@ Theorem for_nonslot_array_round_contracts_at_with_prefix:
   ptr_vv_ok cx (post_value_type c e) rv vv em Gu tu u /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
     ~is_bytestring_type (post_value_type c e) ==>
-    vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u /\
+    (vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local c cx e (post_value_type c e) em v vv u) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
   (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
     !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -5818,7 +5844,9 @@ Theorem for_nonslot_array_round_contracts_at:
   ptr_vv_ok cx (post_value_type c e) rv vv em Gu tu u /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
     ~is_bytestring_type (post_value_type c e) ==>
-    vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u /\
+    (vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local c cx e (post_value_type c e) em v vv u) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
   (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
     !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -5948,7 +5976,9 @@ Theorem for_nonslot_array_round_contracts_at_kept:
   ptr_vv_ok cx (post_value_type c e) rv vv em Gu tu u /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
     ~is_bytestring_type (post_value_type c e) ==>
-    vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u /\
+    (vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local c cx e (post_value_type c e) em v vv u) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
   (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
     !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -6038,7 +6068,9 @@ Theorem for_nonslot_array_round_source_pre:
   vv_post (storage_trace_horizon em.storage_trace) ctx func c cx e es0 sa0 sbExpr s0 em rv vv u /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
     ~is_bytestring_type (post_value_type c e) ==>
-    vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u /\
+    (vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local c cx e (post_value_type c e) em v vv u) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) ==>
   body_const_cells_agree mods cx env em /\
   for_nonslot_code_frame mods c cx env ctx func id e loop_body loc rv vv av em u
@@ -6167,7 +6199,9 @@ Theorem for_nonslot_array_round_contracts_kept:
   ptr_vv_ok cx (post_value_type c e) rv vv em Gu tu u /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
     ~is_bytestring_type (post_value_type c e) ==>
-    vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u /\
+    (vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local c cx e (post_value_type c e) em v vv u) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
   (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
     !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -6318,7 +6352,9 @@ Theorem for_nonslot_array_round_contracts:
   ptr_vv_ok cx (post_value_type c e) rv vv em Gu tu u /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
     ~is_bytestring_type (post_value_type c e) ==>
-    vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u /\
+    (vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local c cx e (post_value_type c e) em v vv u) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
   (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
     !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\

@@ -112,7 +112,11 @@ Theorem lower_dload_sync_codecopy_bound:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all ld_sync_source_mem_inv >> simp[] >> strip_tac >>
-  `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok] >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+     MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok_nonwindow] >>
   `LENGTH s.vs_data_section < dimword(:256) DIV 2` by simp[] >>
   drule_all lower_dload_sync_codecopy_bound_at >> simp[]
 QED

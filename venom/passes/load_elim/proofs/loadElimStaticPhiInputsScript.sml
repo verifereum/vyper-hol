@@ -52,7 +52,7 @@ Proof
      simp[MEM_MAP] >> qexists `(pred,v)` >> simp[]) >>
   `FLOOKUP (unwrap_load_lattice
     (df_boundary NONE (load_analyze ctx fn) pred))
-    (load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+    (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) inst) = SOME [Var v]` by
     (fs[EVERY_MEM] >> first_x_assum drule >> simp[]) >>
   `MEM pred (fn_labels fn)` by metis_tac[cfg_analyze_pred_labels] >>

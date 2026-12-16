@@ -303,6 +303,7 @@ Definition contract_failure_messages_def:
     "evaluate_block_hash"; "evaluate_extract32 start";
     "evaluate_extract32 bytesM"; "evaluate_extract32 address clamp";
     "Neg operand bound"; "ECAdd invalid point"; "ECMul invalid point";
+    "calldata slice overflow";
     (* semantics/vyperABIScript.sml, abi_decode *)
     "abi_decode invalid"; "abi_decode conversion";
     (* semantics/vyperStateScript.sml *)
@@ -872,8 +873,11 @@ Definition run_trace_step_def:
             case ALOOKUP am'.sources addr of
             | NONE => rest
             | SOME modules =>
-                (addr,checkpoint_observed_roots observations
-                  (checkpoint_declared_roots modules s_layout))::rest) roots
+                let events = case lookup_nonreentrant_slot am'.layouts addr of
+                      NONE => observations
+                    | SOME slot => StorageLock slot::observations in
+                (addr,checkpoint_observed_roots events
+                  (checkpoint_declared_roots modules (s_layout,t_layout)))::rest) roots
         | INR _ => roots
         else roots
     in

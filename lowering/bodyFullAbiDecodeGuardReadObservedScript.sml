@@ -37,10 +37,14 @@ Proof
        ASCIInumbersTheory.toString_inj, word_add_n2w] >>
   Cases_on `src` >> Cases_on `hi` >>
   fs[abiDecoderReentryTheory.abi_decoder_operand_live_def,
-      abiDecoderReentryTheory.abi_decoder_older_vars_def, eval_operand_def,
-      lookup_var_update_var, ASCIInumbersTheory.toString_inj,
-      bool_to_word_def] >>
-  IF_CASES_TAC >>
+      abiDecoderReentryTheory.abi_decoder_older_vars_def, eval_operand_def] >>
+  simp[NoAsms, lookup_var_update_var, ASCIInumbersTheory.toString_inj] >>
+  asm_rewrite_tac [] >>
+  simp[blockPrefixEquivTheory.lookup_var_update_var_same,
+       blockPrefixEquivTheory.lookup_var_update_var_other,
+       ASCIInumbersTheory.toString_inj] >>
+  simp[NoAsms, bool_to_word_def] >>
+  TRY IF_CASES_TAC >>
   gvs[lookup_var_update_var, ASCIInumbersTheory.toString_inj]
 QED
 

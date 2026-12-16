@@ -73,7 +73,8 @@ QED
 
 Theorem input_vars_from_cells_projection:
   !live src instrs op_map lm rm left.
-  ~NULL (collect_phis instrs) /\
+  ~NULL (collect_phis instrs) /\ phi_uses_disjoint (collect_phis instrs) /\
+  ALL_DISTINCT live /\
   build_phi_maps src (collect_phis instrs) =
     (op_map, if left then lm else rm) /\
   (!v i. MEM v live /\ FLOOKUP op_map v = SOME i ==>
@@ -83,8 +84,14 @@ Theorem input_vars_from_cells_projection:
   MAP Var (input_vars_from src instrs live)
 Proof
   rpt gen_tac >> strip_tac >>
+  `ALL_DISTINCT
+    (MAP (phi_slot_realize (if left then lm else rm)) (phi_slot_trace op_map live))` by
+    (irule phi_slot_realization_distinct >> simp[] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`collect_phis instrs`, `src`] >> simp[]) >>
   drule_all input_vars_from_slot_factor >>
-  simp[phi_slot_cells_projection]
+  simp[phi_slot_cells_projection, passSharedDefsTheory.nub_first_def,
+       all_distinct_nub_id]
 QED
 
 (* This equivalence fixes the orientation: slot order is bottom-to-top,
@@ -92,7 +99,8 @@ QED
    lower prefix is not certified by this logical realization theorem. *)
 Theorem input_vars_from_cells_suffix:
   !live src instrs op_map lm rm left stk prefix.
-  ~NULL (collect_phis instrs) /\
+  ~NULL (collect_phis instrs) /\ phi_uses_disjoint (collect_phis instrs) /\
+  ALL_DISTINCT live /\
   build_phi_maps src (collect_phis instrs) =
     (op_map, if left then lm else rm) /\
   (!v i. MEM v live /\ FLOOKUP op_map v = SOME i ==>

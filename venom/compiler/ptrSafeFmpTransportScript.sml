@@ -318,6 +318,61 @@ Proof
   gvs[exec_result_map_def]
 QED
 
+Triviality decode_step_fmp_fields:
+  (pure_decode_opcode inst.inst_opcode \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+  step_inst_base inst
+    (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
+  exec_result_map
+    (\t. t with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)
+    (step_inst_base inst s)
+Proof
+  strip_tac >>
+  irule step_inst_base_fmp_update >>
+  fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+     decodeAbortDefsTheory.operand_only_opcode_def, raw_opcode_ok_def] >>
+  gvs[]
+QED
+
+Triviality decode_abort_prefix_overwrite_fmp_fields:
+  decode_abort_prefix_at bb s ==> decode_abort_prefix_at bb
+    (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>)
+Proof
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`move` |->
+    `\s. s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>`]
+    decodeAbortDefsTheory.decode_abort_prefix_at_state_map)) >>
+  impl_tac
+  >- (simp[decodeAbortDefsTheory.decode_fault_at_def, update_var_def, venom_state_fupdcanon] >>
+      rpt gen_tac >> strip_tac >>
+      simp[PURE_REWRITE_RULE [venom_state_fupdcanon] decode_step_fmp_fields,
+           exec_result_map_def]) >>
+  disch_then (qspecl_then [`bb`, `s`] mp_tac) >> simp[]
+QED
+
+Theorem decode_abort_prefix_at_fmp_fields:
+  decode_abort_prefix_at bb
+    (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) <=>
+  decode_abort_prefix_at bb s
+Proof
+  eq_tac
+  >- (mp_tac (Q.INST [`s` |->
+       `s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>`,
+       `p` |-> `s.vs_fmp`, `i` |-> `s.vs_initial_fmp`, `e` |-> `s.vs_call_entry_fmp`]
+       decode_abort_prefix_overwrite_fmp_fields) >> simp[venom_state_fupdcanon]) >>
+  simp[decode_abort_prefix_overwrite_fmp_fields]
+QED
+
+Triviality decode_stop_fmp_fields:
+  decode_stop G tn fn
+    (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) <=>
+  decode_stop G tn fn s
+Proof
+  simp[decode_stop_def, decode_prefix_reloc_ok_def,
+       decodeAbortDefsTheory.in_decode_abort_prefix_def, lookup_var_def,
+       SRULE [venom_state_fupdcanon] decode_abort_prefix_at_fmp_fields]
+QED
+
 Theorem mem_safe_defs_fmp_update_under_execution:
   (!fuel ctx inst s.
     (EVERY (\fn. EVERY (\inst. raw_opcode_ok inst.inst_opcode /\
@@ -435,7 +490,8 @@ Proof
          simp[EVERY_MEM] >> disch_then drule >> simp[]) >>
       first_x_assum drule_all >> simp[])
   >- (rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> fs[] >>
-      once_rewrite_tac[mem_safe_block_def] >> simp[] >>
+      once_rewrite_tac[mem_safe_block_def] >>
+      simp[SRULE [venom_state_fupdcanon] decode_abort_prefix_at_fmp_fields] >>
       Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
       rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
       `raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA` by
@@ -601,11 +657,16 @@ Proof
       irule (PURE_REWRITE_RULE [venom_state_fupdcanon]
         ptr_inst_ok_fmp_fields_under_execution) >> simp[])
   >- (rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> fs[] >>
-      once_rewrite_tac[ptr_safe_block_def] >> simp[] >>
+      once_rewrite_tac[ptr_safe_block_def] >>
+      simp[SRULE [venom_state_fupdcanon] decode_stop_fmp_fields] >>
       Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
       rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
       `raw_opcode_ok inst.inst_opcode /\ inst.inst_opcode <> DALLOCA` by
         (drule_all EVERY_get_instruction >> simp[]) >>
+      `~ctx_has_dalloca ctx` by
+        (fs[ctx_has_dalloca_def, EVERY_MEM, EXISTS_MEM] >> metis_tac[]) >>
+      Cases_on `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+                decode_stop G tn fn s` >> fs[allocas_from_def] >>
       `ghost_step fuel ctx PG G tn inst
         (s with <|vs_fmp := p; vs_initial_fmp := i; vs_call_entry_fmp := e|>) =
         ghost_step fuel ctx PG G tn inst s` by

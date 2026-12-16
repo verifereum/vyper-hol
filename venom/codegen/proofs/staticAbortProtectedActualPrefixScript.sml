@@ -106,6 +106,17 @@ Proof
   Cases_on `a` >> Cases_on `b` >> simp[sym_result_rel_def] >> metis_tac[]
 QED
 
+Theorem sym_obs_requests_returndata:
+  sym_obs a = sym_obs b ==>
+  a.sym_base.as_requests = b.sym_base.as_requests /\
+  a.sym_base.as_returndata = b.sym_base.as_returndata
+Proof
+  disch_then (fn eq =>
+    conj_tac
+    >- (mp_tac (AP_TERM ``asm_state_as_requests`` eq) >> simp[sym_obs_def]) >>
+    mp_tac (AP_TERM ``asm_state_as_returndata`` eq) >> simp[sym_obs_def])
+QED
+
 Theorem concrete_result_rel_abort[local]:
   sym_result_rel (asm_result_sym a) (asm_result_sym b) /\
   (a = AsmRevert out \/ a = AsmFault out) ==>
@@ -114,8 +125,8 @@ Proof
   strip_tac >> gvs[] >> Cases_on `b` >>
   fs[asm_result_sym_def, sym_result_rel_def] >>
   qpat_x_assum `sym_obs _ = sym_obs _`
-    (mp_tac o AP_TERM ``asm_state_as_requests``) >>
-  simp[sym_obs_def, sym_init_def]
+    (mp_tac o MATCH_MP sym_obs_requests_returndata) >>
+  simp[sym_init_def]
 QED
 
 (* A genuinely terminal prefix uses the finalizer's ordinary own-code

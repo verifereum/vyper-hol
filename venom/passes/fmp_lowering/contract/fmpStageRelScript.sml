@@ -10,8 +10,8 @@
  * ghost provenance G names it, to its target address c and the inst_id of
  * the DALLOCA that made it.  sm is one map for the whole call stack: a
  * callee's sites are added above its entry and dropped at its RET.
- * Variables are related only while live; a pointer into a zero-size site
- * is unconstrained.  Memory agrees below eom and on the sites of sm.
+ * Variables are related only while live. Memory agrees below eom and on
+ * the sites of sm.
  *
  * TOP-LEVEL:
  *   fmp_ld_sites      - sm as LowerDload's site triples
@@ -72,7 +72,7 @@ Definition fmp_sites_ok_def:
   fmp_sites_ok sm fmp0 raw0 lo (raw_fmp : bytes32) <=>
     (!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==>
        0 < z /\ raw0 <= b /\ b + z <= w2n raw_fmp /\
-       fmp0 <= c /\ c + z <= lo) /\
+       fmp0 <= c /\ c + z <= lo /\ c <= b) /\
     (!b z c id d w e jd.
        FLOOKUP sm (b,z) = SOME (c,id) /\ FLOOKUP sm (d,w) = SOME (e,jd) /\
        (b,z) <> (d,w) ==>
@@ -81,13 +81,30 @@ End
 
 (* ===== Values, variables and parameters ===== *)
 
-(* Why: a pointer into a zero-size site can be neither dereferenced nor
-   compared (access_ok), and two such sites can share a key with different
-   targets, so it is unconstrained; everything else is ld_value_agree. *)
+(* Zero-size sites can share a key with different targets. Their base
+   moves down independently in the decode-abort relocation certificate. *)
 Definition fmp_value_rel_def:
   fmp_value_rel sm (h : (num # num) option) m x y <=>
-    (?b. h = SOME (b,0)) \/ ld_value_agree (fmp_ld_sites sm) h m x y
+    case h of
+      NONE => ld_value_agree (fmp_ld_sites sm) h m x y
+    | SOME (b,z) =>
+        if z = 0 then ?c. c <= b /\ y = x + n2w c - n2w b
+        else ld_value_agree (fmp_ld_sites sm) h m x y
 End
+
+Theorem fmp_dalloca_value_extend:
+  (!k v. FLOOKUP sm k = SOME v ==> FLOOKUP sm' k = SOME v) /\
+  fmp_value_rel sm h m x y ==> fmp_value_rel sm' h m x y
+Proof
+  Cases_on `h` >- simp[fmp_value_rel_def, ld_value_agree_def] >>
+  rename1 `SOME site` >> PairCases_on `site` >>
+  Cases_on `site1 = 0` >> simp[fmp_value_rel_def] >>
+  simp[ld_value_agree_pointer, FLOOKUP_fmp_ld_sites] >>
+  strip_tac >>
+  `FLOOKUP sm' (site0,site1) = FLOOKUP sm (site0,site1)` by
+    (Cases_on `FLOOKUP sm (site0,site1)` >> gvs[AllCaseEqs()]) >>
+  gvs[]
+QED
 
 (* Why: the target defines every variable the source does (it runs the
    same definitions), so a PHI reading a dead operand still succeeds.
@@ -750,3 +767,40 @@ Definition fmp_invoke_sim_def:
               LIST_REL (request_agree_except D) se.vs_requests te.vs_requests
         | _ => F
 End
+
+Theorem fmp_value_rel_add_same[local]:
+  fmp_value_rel sm h {} x y ==>
+  fmp_value_rel sm h {} (x + u) (y + u)
+Proof
+  Cases_on `h`
+  >- (simp[fmp_value_rel_def] >> strip_tac >> imp_res_tac ld_value_agree_clean >>
+      gvs[ld_value_agree_scalar, word_agree_except_def]) >>
+  rename1 `SOME site` >> PairCases_on `site` >>
+  Cases_on `site1 = 0` >>
+  simp[fmp_value_rel_def, ld_value_agree_pointer] >>
+  strip_tac
+  >- (qexists_tac `c` >> simp[WORD_ADD_SUB_ASSOC, AC WORD_ADD_ASSOC WORD_ADD_COMM]) >>
+  qexistsl [`b`, `c`, `z`] >> simp[WORD_ADD_SUB_ASSOC, AC WORD_ADD_ASSOC WORD_ADD_COMM]
+QED
+
+Theorem fmp_value_rel_add:
+  fmp_value_rel sm h1 {} x1 y1 /\ fmp_value_rel sm h2 {} x2 y2 /\
+  (h1 = NONE \/ h2 = NONE) /\
+  h = (case h1 of NONE => h2 | SOME id => h1) ==>
+  fmp_value_rel sm h {} (x1 + x2) (y1 + y2)
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >> Cases_on `h1` >> fs[]
+  >- (`x1 = y1` by (fs[fmp_value_rel_def] >> metis_tac[ld_value_agree_clean]) >>
+      metis_tac[fmp_value_rel_add_same, WORD_ADD_COMM]) >>
+  `x2 = y2` by (fs[fmp_value_rel_def] >> metis_tac[ld_value_agree_clean]) >>
+  metis_tac[fmp_value_rel_add_same]
+QED
+
+Theorem fmp_value_rel_sub:
+  fmp_value_rel sm h {} x1 y1 /\ fmp_value_rel sm NONE {} x2 y2 ==>
+  fmp_value_rel sm h {} (x1 - x2) (y1 - y2)
+Proof
+  strip_tac >> `x2 = y2` by (fs[fmp_value_rel_def] >> metis_tac[ld_value_agree_clean]) >>
+  rewrite_tac[GSYM (CONJUNCT1 (CONJUNCT2 WORD_SUB_INTRO))] >>
+  metis_tac[fmp_value_rel_add_same]
+QED

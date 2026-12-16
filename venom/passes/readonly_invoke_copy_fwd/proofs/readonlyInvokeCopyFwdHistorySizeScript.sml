@@ -7,6 +7,7 @@ Ancestors
   readonlyInvokeCopyFwdPlan list
 
 Theorem ricf_located_event_read_size:
+  !dfg.
   ricf_located_event ctx0 fn log round b es prefix e current /\
   ssa_form fn /\ fn_inst_wf fn /\
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\
@@ -16,10 +17,10 @@ Theorem ricf_located_event_read_size:
     (icf_assign_root (dfg_build_function fn) {} dst) = SOME di /\
   icf_is_alloca di /\ eval_operand szop s = SOME z ==>
   szop = Lit z /\
-  (bp_get_read_location e.rfe_ctx.icf_bp
+  (bp_get_read_location dfg e.rfe_ctx.icf_bp
     (ricf_event_copy e current) AddrSp_Memory).ml_size = SOME (w2n z)
 Proof
-  strip_tac >>
+  gen_tac >> strip_tac >>
   drule ricf_located_event_validation >> strip_tac >>
   drule_all ricf_located_event_source_block >> strip_tac >>
   drule_all ricf_located_event_source_descriptor >> strip_tac >>
@@ -59,8 +60,9 @@ Theorem ricf_located_event_positive_no_intervening_source_invoke:
   (EL k (EL b fn.fn_blocks).bb_instructions).inst_opcode <> INVOKE
 Proof
   strip_tac >>
-  drule_all ricf_located_event_read_size >> strip_tac >>
-  `(bp_get_read_location e.rfe_ctx.icf_bp
+  drule_all (Q.SPEC `ARB:dfg_analysis` ricf_located_event_read_size) >>
+  strip_tac >>
+  `(bp_get_read_location ARB e.rfe_ctx.icf_bp
       (ricf_event_copy e current) AddrSp_Memory).ml_size <> SOME 0` by
     (strip_tac >> gvs[]) >>
   drule_all ricf_located_event_no_intervening_source_invoke >> simp[]

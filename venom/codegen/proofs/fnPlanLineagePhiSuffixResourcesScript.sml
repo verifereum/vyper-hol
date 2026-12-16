@@ -108,6 +108,7 @@ Proof
   drule fnPlanLineagePhiMapsTheory.input_vars_from_residual_count >>
   disch_then (qspecl_then [`v`, `p`] mp_tac) >> simp[] >>
   disch_then (qspec_then `live_vars_at (liveness_analyze fn) lbl 0` mp_tac) >>
+  simp[fnPlanLineageDistinctTheory.ready_live_vars_at_distinct] >>
   `FILTER (\x. x = v) (live_vars_at (liveness_analyze fn) lbl 0) = []` by
     (simp[listTheory.FILTER_EQ_NIL, listTheory.EVERY_MEM] >> metis_tac[]) >>
   simp[rich_listTheory.LIST_ELEM_COUNT_DEF, listTheory.FILTER_EQ_NIL]
