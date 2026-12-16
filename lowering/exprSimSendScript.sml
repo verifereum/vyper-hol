@@ -392,7 +392,7 @@ Proof
        finite_mapTheory.FLOOKUP_UPDATE]
 QED
 
-Theorem empty_return_write_memory[local]:
+Theorem empty_return_write_memory:
   (write_memory_with_expansion off [] s).vs_memory =
   s.vs_memory ++ REPLICATE (off - LENGTH s.vs_memory) 0w
 Proof
@@ -516,7 +516,7 @@ Proof
 QED
 
 Theorem send_call_read_step_buffers:
-  stmt_state_rel (H:(bool # bytes32 # type_value) list # num list) ctx func cenv cx es1 t /\
+  stmt_state_rel H ctx func cenv cx es1 t /\
   outcomes_accounts_typed es1.outcomes /\
   accounts_runtime_well_typed es1.accounts /\
   eval_operand gas_op t = SOME gw /\
@@ -811,7 +811,7 @@ Proof
       mk_inst (sm.cs_next_id + 1) ASSERT [Var out] []]` by
     fs[emitted_insts_def, rich_listTheory.DROP_LENGTH_APPEND] >>
   mp_tac (Q.INST [`H` |-> `H0`, `id` |-> `sm.cs_next_id`]
-    send_call_read_step_buffers) >>
+    (INST_TYPE [alpha |-> ``:256``] send_call_read_step_buffers)) >>
   impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   rename1 `s' = t with <| vs_outcomes := _; vs_requests := _;
     vs_accounts := _; vs_transient := _; vs_logs := _;
@@ -836,7 +836,7 @@ Proof
     (gen_tac >> strip_tac >>
      mp_tac (Q.INST [`H` |-> `H1`, `res` |-> `INL NoneV`,
        `out` |-> `STRING #"%" (toString sm.cs_next_var)`, `id` |-> `sm.cs_next_id`]
-       send_call_read_step_buffers) >>
+       (INST_TYPE [alpha |-> ``:256``] send_call_read_step_buffers)) >>
      impl_tac >- asm_rewrite_tac[] >> strip_tac >>
      gvs[mk_inst_def] >>
      `t' = s'` by
@@ -952,7 +952,7 @@ Proof
        (qspec_then `H0` mp_tac) >>
      impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
      mp_tac (Q.INST [`H` |-> `H0`, `out` |-> `""`, `id` |-> `sm.cs_next_id`]
-       send_call_read_step_buffers) >>
+       (INST_TYPE [alpha |-> ``:256``] send_call_read_step_buffers)) >>
      impl_tac >- asm_rewrite_tac[] >> strip_tac >>
      gvs[]) >>
   drule_all send_tail_path >> strip_tac >>
