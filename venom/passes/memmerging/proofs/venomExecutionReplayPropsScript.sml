@@ -7,7 +7,7 @@ Ancestors
   venomExecSemantics venomExecProofs venomInstProofs venomInstProps
   venomWfProps stateFrame stateEquivProofs execEquivProofs
   instIdxIndep passSharedFrame contextCodegenRel contextCodegenRelProps o1ContractCfgNorm
-  dfgCorrectnessProof mmTransformSupply rich_list list
+  dfgCorrectnessProof mmTransformSupply mmTransform rich_list list
 Libs
   wordsLib finite_mapLib stepInstBaseLib
 
@@ -1296,4 +1296,23 @@ Proof
   `LENGTH pre - (LENGTH out + LENGTH pre) = 0 /\
    LENGTH pre - (LENGTH out + (LENGTH pre + 1)) = 0` by decide_tac >>
   simp[DROP_APPEND]
+QED
+
+Theorem mm_local_zero_no_output_recognition:
+  i.inst_outputs = [] /\
+  apply_memzero_inst_supply ns rm s i = (out,s') /\
+  (!v. p = Var v ==> MEM v s.irs_used_vars) /\
+  (!v. q = Var v ==> MEM v s.irs_used_vars) ==>
+  same_after_assigns (REVERSE out ++ xs) p q = same_after_assigns xs p q
+Proof
+  strip_tac >> Cases_on `p = q`
+  >- simp[contextCodegenRelPropsTheory.same_after_assigns_refl] >>
+  gvs[apply_memzero_inst_supply_def, AllCaseEqs()] >>
+  gvs[mk_nop_from_def, mk_zero_store_inst_def,
+      mk_memzero_calldatacopy_def, irSupplyTheory.fresh_inst_id_def] >>
+  imp_res_tac irSupplyTheory.fresh_ir_var_contract >>
+  Cases_on `p` >> Cases_on `q` >>
+  gvs[contextCodegenRelTheory.same_after_assigns_def,
+      contextCodegenRelTheory.step_back_assign_def] >>
+  rpt IF_CASES_TAC >> gvs[] >> metis_tac[]
 QED

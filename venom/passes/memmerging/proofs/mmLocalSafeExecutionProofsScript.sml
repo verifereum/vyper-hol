@@ -915,25 +915,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem mm_local_zero_no_output_recognition[local]:
-  i.inst_outputs = [] /\
-  apply_memzero_inst_supply ns rm s i = (out,s') /\
-  (!v. p = Var v ==> MEM v s.irs_used_vars) /\
-  (!v. q = Var v ==> MEM v s.irs_used_vars) ==>
-  same_after_assigns (REVERSE out ++ xs) p q = same_after_assigns xs p q
-Proof
-  strip_tac >> Cases_on `p = q`
-  >- simp[contextCodegenRelPropsTheory.same_after_assigns_refl] >>
-  gvs[apply_memzero_inst_supply_def, AllCaseEqs()] >>
-  gvs[mk_nop_from_def, mk_zero_store_inst_def,
-      mk_memzero_calldatacopy_def, irSupplyTheory.fresh_inst_id_def] >>
-  TRY (drule irSupplyTheory.fresh_ir_var_contract >> strip_tac) >>
-  Cases_on `p` >> Cases_on `q` >>
-  gvs[contextCodegenRelTheory.same_after_assigns_def,
-      contextCodegenRelTheory.step_back_assign_def] >>
-  rpt IF_CASES_TAC >> gvs[] >> metis_tac[]
-QED
-
 Theorem mm_local_zero_same_after_assigns_list[local]:
   !xs s out s' P p q.
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
