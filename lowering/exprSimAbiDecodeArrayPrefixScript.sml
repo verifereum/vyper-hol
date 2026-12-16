@@ -255,7 +255,7 @@ Proof
   metis_tac[run_inst_seq_abort_extends]
 QED
 
-Theorem abi_decode_dynarray_memory_prefix_revert[local]:
+Theorem abi_decode_dynarray_memory_prefix_revert:
   abi_decode_dynarray_memory_prefix src base_op hi maxn abi_sz st = (addr,st') /\
   hi <> Lit 0w /\ eval_operand src s = SOME(n2w p) /\
   eval_operand base_op s = SOME(n2w b) /\ eval_operand hi s = SOME(n2w h) /\

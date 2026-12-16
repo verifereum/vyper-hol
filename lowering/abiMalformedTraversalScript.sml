@@ -408,6 +408,7 @@ Theorem abi_malformed_dynamic_setup_entry:
   en.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s ==>
   (?t. run_inst_seq (emitted_insts st en) s = Abort Revert_abort t) \/
   (?t. run_inst_seq (emitted_insts st en) s = OK t /\
+    p + 32 + off <= L /\
     abi_malformed_entry H ctx func cenv cx es en sites dstid live
       base_op hi (FST (SND ops)) (SND (SND ops)) B L xs
       (p + 32 + off) (d + 32 + j * mem_sz) childsz t /\
@@ -518,7 +519,8 @@ Theorem abi_malformed_setup_child:
   ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts /\
   frag_exec ctx en child_end
-    (\u. abi_malformed_entry H ctx func cenv cx es en sites dstid live
+    (\u. (dec_info_needs_offset di ==> p + 32 + off <= L) /\
+     abi_malformed_entry H ctx func cenv cx es en sites dstid live
        base_op hi (FST (SND ops)) (SND (SND ops)) B L xs
        (p + 32 + off) (d + 32 + j * mem_sz) childsz u /\
      abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s u /\
@@ -983,7 +985,8 @@ Proof
      fs[EVERY_DEF]) >>
   qabbrev_tac `off = if dec_info_needs_offset di then
     abi_head_word (DROP (p+32+j*abi_sz) xs) else j*abi_sz` >>
-  qabbrev_tac `P = \u. abi_malformed_entry H ctx func cenv cx es child sites dstid live
+  qabbrev_tac `P = \u. (dec_info_needs_offset di ==> p+32+off <= L) /\
+    abi_malformed_entry H ctx func cenv cx es child sites dstid live
       base_op hi (FST (SND ops)) (SND (SND ops)) B L xs
       (p+32+off) (d+32+j*mem_sz) childsz u /\
     abi_malformed_resource_post ctx func cenv cx es setup.cs_next_var sites dstid h u /\
@@ -1017,7 +1020,7 @@ Proof
      qexistsl_tac [`childsz`, `j`, `limit_st`] >>
      simp[w2n_n2w] >>
      conj_tac >- fs[fn_has_code_def, emitted_blocks_def] >>
-     simp[Abbr `P`] >>
+     simp[Abbr `P`, Abbr `off`] >>
      irule frag_exec_refl >> simp[]) >>
   `LENGTH xs = L` by
     (qhdtm_assum `abi_malformed_allocated_window` mp_tac >>
