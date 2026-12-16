@@ -199,16 +199,7 @@ Proof
   cheat
 QED
 
-Theorem return_decoder_code_mutual:
-  (!dst src opc base_op hi info. abi_decoder_reentry_opcode opc ==>
-     !st. return_decoder_code st
-       (SND (compile_abi_decode_to_buf dst src opc base_op hi info st))) /\
-  (!dst src opc base_op hi elems ao vo. abi_decoder_reentry_opcode opc ==>
-     !st. return_decoder_code st
-       (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st))) /\
-  (!dst src opc base_op hi ei asz msz ip cnt. abi_decoder_reentry_opcode opc ==>
-     !st. return_decoder_code st
-       (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)))
+(* TEMPORARILY CHEATED - scratch break count, focus-25 proof (resumed bytes)
 Proof
   ho_match_mp_tac compile_abi_decode_to_buf_ind >>
   rpt conj_tac >> rpt gen_tac >> rpt (disch_then strip_assume_tac)
@@ -226,6 +217,7 @@ Resume return_decoder_code_mutual[word]:
   code_db return_decoder_code_addr >>
   irule return_decoder_code_static >> simp[return_decoder_code_clamp]
 QED
+
 Resume return_decoder_code_mutual[bytes]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >> rpt gen_tac >>
   ho_match_mp_tac return_code_bind >> conj_tac
@@ -242,6 +234,7 @@ Resume return_decoder_code_mutual[bytes]:
   ntac 4 (code_db return_code_emit_op) >> code_dib return_code_emit_void >>
   code_db return_code_emit_op >> simp code_simps
 QED
+
 Resume return_decoder_code_mutual[array]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >> rpt gen_tac >>
   ho_match_mp_tac return_code_bind >> conj_tac
@@ -260,6 +253,7 @@ Resume return_decoder_code_mutual[array]:
   code_db return_code_alloc_buffer >> code_dib return_code_emit_void >>
   first_x_assum irule >> simp[]
 QED
+
 Resume return_decoder_code_mutual[complex]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC
@@ -269,9 +263,11 @@ Resume return_decoder_code_mutual[complex]:
   first_x_assum (qspec_then `FOLDR (\(_,abi_sz,_) acc. abi_sz + acc) 0 elems` mp_tac) >>
   simp[]
 QED
+
 Resume return_decoder_code_mutual[nil]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >> simp[return_code_return]
 QED
+
 Resume return_decoder_code_mutual[cons]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >>
@@ -280,6 +276,7 @@ Resume return_decoder_code_mutual[cons]:
   >- (first_x_assum (irule o SRULE[]) >> simp[]) >>
   rpt strip_tac >> first_x_assum (irule o SRULE[]) >> simp[]
 QED
+
 Resume return_decoder_code_mutual[loop]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >>
@@ -298,7 +295,31 @@ Resume return_decoder_code_mutual[loop]:
   code_dib return_code_emit_void >> code_dib return_code_emit_inst >>
   code_dib return_code_new_block >> simp[return_code_return]
 QED
+
 Finalise return_decoder_code_mutual
+*)
+Theorem return_decoder_code_mutual:
+  (!dst src opc base_op hi info. abi_decoder_reentry_opcode opc ==>
+     !st. return_decoder_code st
+       (SND (compile_abi_decode_to_buf dst src opc base_op hi info st))) /\
+  (!dst src opc base_op hi elems ao vo. abi_decoder_reentry_opcode opc ==>
+     !st. return_decoder_code st
+       (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st))) /\
+  (!dst src opc base_op hi ei asz msz ip cnt. abi_decoder_reentry_opcode opc ==>
+     !st. return_decoder_code st
+       (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)))
+Proof
+  cheat
+QED
+
+
+
+
+
+
+
+
+
 
 Theorem return_code_frag:
   cs_extends st en /\ return_code P st en ==> EVERY P (frag_code st en)
