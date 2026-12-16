@@ -142,7 +142,11 @@ Theorem ld_sync_storage_write_effect:
     ss.vs_prev_bb = s.vs_prev_bb /\ ts.vs_prev_bb = t.vs_prev_bb
 Proof
   strip_tac >>
-  drule_all ld_sync_taint_ok >> strip_tac >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all ld_sync_taint_ok_nonwindow >> strip_tac >>
   drule_all ld_sync_storage_write_effect_at >> simp[]
 QED
 

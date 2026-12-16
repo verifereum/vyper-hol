@@ -404,8 +404,9 @@ Proof
      qpat_assum `!j. j < LENGTH (_::fs) ==> _` (qspec_then `0` mp_tac) >>
      qpat_assum `ss.vs_alloca_next = _` mp_tac >>
      qpat_assum `dload_headroom_ok _ _ _ _` mp_tac >>
-     simp_tac (srw_ss()) [dload_headroom_ok_def] >> rpt strip_tac >>
-     decide_tac) >>
+     simp_tac (srw_ss()) [dload_headroom_ok_def,
+       wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
+     rpt strip_tac >> decide_tac) >>
   `(HD X).inst_outputs = [a] /\ (HD X).inst_id = ai` by
     (qpat_assum `X = _` (fn th => simp[th])) >>
   `!i. ~(c <= i /\ i < c + 32) ==>
@@ -455,7 +456,9 @@ Resume ld_dload_scratch_exit[memory]:
      simp[Abbr `h`]) >>
   `c < dimword (:256)` by
     (qpat_x_assum `dload_headroom_ok _ _ _ _` mp_tac >>
-     pure_rewrite_tac[dload_headroom_ok_def] >> decide_tac) >>
+     simp_tac (srw_ss()) [dload_headroom_ok_def,
+       wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
+     decide_tac) >>
   `!k b e n. FLOOKUP A k = SOME (b,e,n) /\ 0 < n ==>
       e+n <= c \/ c+32 <= e` by
     (`ld_private h inst.inst_id ai` by

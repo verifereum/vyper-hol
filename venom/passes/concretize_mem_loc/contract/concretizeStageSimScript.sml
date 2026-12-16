@@ -42,6 +42,7 @@ Theorem concretize_stage_sim:
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
@@ -50,7 +51,7 @@ Theorem concretize_stage_sim:
   ctx_sim D C C' vs vs
 Proof
   simp[ctx_sim_def] >> rpt strip_tac >>
-  irule layout_stage_terminating_context >> metis_tac[]
+  irule layout_stage_terminating_context >> simp[] >> metis_tac[]
 QED
 
 (* Gas sufficiency S6b fuel leaf: ConcretizeMemLoc keeps the fuel.
@@ -67,6 +68,7 @@ Theorem concretize_stage_sim_fuel_headroom_static:
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
@@ -75,27 +77,7 @@ Theorem concretize_stage_sim_fuel_headroom_static:
   ctx_sim_fuel I D C C' vs vs
 Proof
   simp[ctx_sim_fuel_def] >> rpt strip_tac >>
-  irule layout_stage_terminating_context_fuel_headroom_static >> metis_tac[]
-QED
-
-Theorem concretize_stage_sim_fuel:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
-  (ctx_has_dalloca C ==>
-     ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
-  ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions ==>
-  ctx_sim_fuel I D C C' vs vs
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_stage_sim_fuel_headroom_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
+  irule layout_stage_terminating_context_fuel_headroom_static >> simp[] >> metis_tac[]
 QED
 
 
@@ -109,6 +91,7 @@ Theorem concretize_stage_revert_payload:
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
@@ -126,5 +109,5 @@ Proof
   `?tpost. run_context fuel C' vs = Abort Revert_abort tpost` by
     (Cases_on `run_context fuel C' vs` >> gvs[dead_result_rel_def]) >>
   qexists `tpost` >> simp[] >>
-  irule layout_stage_context_revert_payload >> metis_tac[]
+  mp_tac layout_stage_context_revert_payload >> simp[] >> metis_tac[]
 QED

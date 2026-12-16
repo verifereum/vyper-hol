@@ -884,31 +884,31 @@ Proof
   fs[mem_corr_closed_def] >> metis_tac[]
 QED
 
-(* The revert-forward half of a pass's frame simulation: a frame state of
-   fn' that touches memory away from a revert-forward copy corresponds to
-   one of fn that is not at a revert-forward copy either.  States with no
+(* The exempt half of a pass's frame simulation: a frame state of fn'
+   that touches memory away from a revert-forward copy and a decode-abort
+   read corresponds to one of fn that is at neither.  States with no
    memory ranges need nothing beyond frame_sim. *)
 Definition frame_sim_rf_def:
   frame_sim_rf L C C' fn fn' <=>
     !s0 inst' s'.
       fn_entry_state fn s0 /\ s0.vs_labels = L /\
       frame_reach C' fn' s0 inst' s' /\
-      inst_mem_ranges inst' s' <> [] /\ ~in_revert_forward fn' s' ==>
-      ?inst s. frame_reach C fn s0 inst s /\ ~in_revert_forward fn s /\
+      inst_mem_ranges inst' s' <> [] /\ ~mem_check_exempt fn' inst' s' ==>
+      ?inst s. frame_reach C fn s0 inst s /\ ~mem_check_exempt fn inst s /\
                mem_corr inst s inst' s'
 End
 
-(* A memory fact that sees a state through mem_corr, except at
-   revert-forward copies: it transfers from a source state that is not at
-   one, and to a target state with no ranges or at one. *)
+(* A memory fact that sees a state through mem_corr, except at exempt
+   states (mem_check_exempt): it transfers from a source state that is not
+   exempt, and to a target state with no ranges or exempt. *)
 Definition mem_corr_closed_rf_def:
   mem_corr_closed_rf M <=>
     (!ctx fn inst s ctx' fn' inst' s'.
        M ctx fn inst s /\ mem_corr inst s inst' s' /\
-       ~in_revert_forward fn s ==> M ctx' fn' inst' s') /\
+       ~mem_check_exempt fn inst s ==> M ctx' fn' inst' s') /\
     (!ctx fn inst s ctx' fn' inst' s'.
        M ctx fn inst s /\ mem_corr inst s inst' s' /\
-       (inst_mem_ranges inst' s' = [] \/ in_revert_forward fn' s') ==>
+       (inst_mem_ranges inst' s' = [] \/ mem_check_exempt fn' inst' s') ==>
        M ctx' fn' inst' s')
 End
 
@@ -919,14 +919,14 @@ Proof
   simp[mem_corr_def] >> metis_tac[]
 QED
 
-(* Frame simulations away from revert-forward pairs compose. *)
+(* Frame simulations away from exempt states compose. *)
 Definition frame_sim_rf_observation_def:
   frame_sim_rf_observation P L C C' fn fn' <=>
     !s0 inst' s'.
       fn_entry_state fn s0 /\ s0.vs_labels = L /\
       frame_reach C' fn' s0 inst' s' /\
-      inst_mem_ranges inst' s' <> [] /\ ~in_revert_forward fn' s' ==>
-      ?inst s. frame_reach C fn s0 inst s /\ ~in_revert_forward fn s /\
+      inst_mem_ranges inst' s' <> [] /\ ~mem_check_exempt fn' inst' s' ==>
+      ?inst s. frame_reach C fn s0 inst s /\ ~mem_check_exempt fn inst s /\
                mem_corr inst s inst' s' /\ (P fn s ==> P fn' s')
 End
 
@@ -946,10 +946,10 @@ Theorem frame_sim_rf_observation_trans:
 Proof
   simp[frame_sim_rf_observation_def] >> rpt strip_tac >>
   `fn_entry_state g s0` by gvs[fn_entry_state_def] >>
-  `?inst s. frame_reach C2 g s0 inst s /\ ~in_revert_forward g s /\
+  `?inst s. frame_reach C2 g s0 inst s /\ ~mem_check_exempt g inst s /\
      mem_corr inst s inst' s' /\ (P g s ==> P h s')` by metis_tac[] >>
   `inst_mem_ranges inst s <> []` by gvs[mem_corr_def] >>
-  `?inst0 s1. frame_reach C1 f s0 inst0 s1 /\ ~in_revert_forward f s1 /\
+  `?inst0 s1. frame_reach C1 f s0 inst0 s1 /\ ~mem_check_exempt f inst0 s1 /\
      mem_corr inst0 s1 inst s /\ (P f s1 ==> P g s)` by metis_tac[] >>
   metis_tac[mem_corr_trans]
 QED
@@ -961,10 +961,10 @@ Theorem frame_sim_rf_trans:
 Proof
   simp[frame_sim_rf_def] >> rpt strip_tac >>
   `fn_entry_state g s0` by gvs[fn_entry_state_def] >>
-  `?inst s. frame_reach C2 g s0 inst s /\ ~in_revert_forward g s /\
+  `?inst s. frame_reach C2 g s0 inst s /\ ~mem_check_exempt g inst s /\
      mem_corr inst s inst' s'` by metis_tac[] >>
   `inst_mem_ranges inst s <> []` by gvs[mem_corr_def] >>
-  `?inst0 s1. frame_reach C1 f s0 inst0 s1 /\ ~in_revert_forward f s1 /\
+  `?inst0 s1. frame_reach C1 f s0 inst0 s1 /\ ~mem_check_exempt f inst0 s1 /\
      mem_corr inst0 s1 inst s` by metis_tac[] >>
   metis_tac[mem_corr_trans]
 QED
@@ -977,8 +977,8 @@ QED
 
 Theorem mem_corr_closed_rf_transfer:
   mem_corr_closed_rf M /\ M ctx fn inst s /\ mem_corr inst s inst' s' /\
-  (inst_mem_ranges inst' s' = [] \/ in_revert_forward fn' s' \/
-   ~in_revert_forward fn s) ==>
+  (inst_mem_ranges inst' s' = [] \/ mem_check_exempt fn' inst' s' \/
+   ~mem_check_exempt fn inst s) ==>
   M ctx' fn' inst' s'
 Proof
   rw[mem_corr_closed_rf_def] >> metis_tac[]
@@ -989,15 +989,16 @@ Theorem frame_origin_rf_correspondence:
   (!nm fn fn'. lookup_function nm C.ctx_functions = SOME fn /\
                lookup_function nm C'.ctx_functions = SOME fn' ==>
                frame_sim_rf vs.vs_labels C C' fn fn') /\
+  ~decode_read_at fn' inst' s' /\
   inst_mem_ranges inst' s' <> [] /\ ~in_revert_forward fn' s' ==>
   ?fn inst s. raw_reachable vs C fn inst s /\ ~in_revert_forward fn s /\
-              mem_corr inst s inst' s'
+              ~decode_read_at fn inst s /\ mem_corr inst s inst' s'
 Proof
   rw[frame_origin_def] >>
   `frame_sim_rf vs.vs_labels C C' fn fn'` by metis_tac[] >>
   fs[frame_sim_rf_def] >>
   first_x_assum (qspecl_then [`s0`, `inst'`, `s'`] mp_tac) >>
-  simp[] >> strip_tac >>
+  simp[mem_check_exempt_def] >> strip_tac >>
   metis_tac[frame_reach_raw_reachable]
 QED
 
@@ -1030,21 +1031,21 @@ Proof
       strip_tac >> metis_tac[]) >>
   rpt strip_tac >>
   drule_all frame_sim_raw_origins >> strip_tac >>
-  Cases_on `inst_mem_ranges inst s = [] \/ in_revert_forward fn' s`
+  Cases_on `inst_mem_ranges inst s = [] \/ mem_check_exempt fn' inst s`
   >- (drule frame_origin_correspondence >> strip_tac >>
       irule mem_corr_closed_rf_transfer >>
       first_assum (irule_at Any) >> simp[] >>
-      first_assum (irule_at Any) >> simp[] >> metis_tac[]) >>
-  fs[] >> drule_all frame_origin_rf_correspondence >> strip_tac >>
+      first_assum (irule_at Any) >> simp[] >> metis_tac[mem_check_exempt_def]) >>
+  fs[mem_check_exempt_def] >> drule_all frame_origin_rf_correspondence >> strip_tac >>
   irule mem_corr_closed_rf_transfer >>
   first_assum (irule_at Any) >> simp[] >>
-  first_assum (irule_at Any) >> simp[] >> metis_tac[]
+  first_assum (irule_at Any) >> simp[] >> metis_tac[mem_check_exempt_def]
 QED
 
 Theorem mem_corr_closed_rf_raw_mem_ok:
   mem_corr_closed_rf raw_mem_ok
 Proof
-  rw[mem_corr_closed_rf_def, mem_corr_def, raw_mem_ok_def,
+  rw[mem_check_exempt_def, mem_corr_closed_rf_def, mem_corr_def, raw_mem_ok_def,
      inst_mem_ok_in_fn_def, in_revert_forward_def,
      REWRITE_RULE [GSYM inst_mem_ranges_def] inst_mem_below_frontiers_def] >>
   fs[] >> metis_tac[]
@@ -1065,14 +1066,14 @@ QED
 Theorem mem_corr_closed_rf_static_mem_ok:
   mem_corr_closed_rf (static_mem_ok eom)
 Proof
-  rw[mem_corr_closed_rf_def, mem_corr_def, static_mem_ok_def] >> fs[] >>
+  rw[mem_check_exempt_def, mem_corr_closed_rf_def, mem_corr_def, static_mem_ok_def] >> fs[] >>
   metis_tac[]
 QED
 
 Theorem mem_corr_closed_rf_lowered_mem_fact:
   mem_corr_closed_rf (lowered_mem_fact eom)
 Proof
-  rw[mem_corr_closed_rf_def, mem_corr_def, lowered_mem_fact_def,
+  rw[mem_check_exempt_def, mem_corr_closed_rf_def, mem_corr_def, lowered_mem_fact_def,
      lowered_mem_ok_def] >> fs[] >> metis_tac[]
 QED
 
@@ -1082,6 +1083,7 @@ Theorem static_codegen_ranges:
   generate_context_plan ctx9 = SOME cpl /\
   static_mem_ok cpl.cp_max_static_eom ctx7 fn7 inst7 s7 /\
   cpl.cp_initial_fmp <= w2n s7.vs_initial_fmp /\
+  (inst_mem_ranges inst9 s9 = [] \/ ~decode_read_at fn7 inst7 s7) /\
   ~in_revert_forward fn7 s7 /\
   (inst_mem_ranges inst9 s9 = [] \/
    inst_mem_ranges inst9 s9 = inst_mem_ranges inst7 s7) /\
@@ -1090,19 +1092,25 @@ Theorem static_codegen_ranges:
   context_source_memory_writes_disjoint cpl inst9 s9
 Proof
   rpt strip_tac >>
-  `lowered_mem_ok cpl.cp_max_static_eom cpl.cp_initial_fmp
-     ctx7 fn7 inst7 s7` by metis_tac[static_mem_ok_lowered] >>
-  `lowered_mem_ok cpl.cp_max_static_eom cpl.cp_initial_fmp
-     ctx9 fn9 inst9 s9` by
-    (fs[lowered_mem_ok_def] >> metis_tac[]) >>
+  Cases_on `inst_mem_ranges inst9 s9 = []`
+  >- fs[inst_mem_ranges_def, source_memory_reads_disjoint_def,
+        context_source_memory_writes_disjoint_def] >>
+  `lowered_mem_ok cpl.cp_max_static_eom cpl.cp_initial_fmp ctx7 fn7 inst7 s7` by
+    metis_tac[static_mem_ok_lowered] >>
+  `EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                     cpl.cp_initial_fmp <= off) (inst_mem_ranges inst9 s9)` by
+    gvs[lowered_mem_ok_def] >>
+  `lowered_mem_ok cpl.cp_max_static_eom cpl.cp_initial_fmp ctx9 fn9 inst9 s9` by
+    simp[lowered_mem_ok_def] >>
   drule generate_context_plan_spill_gap >> strip_tac >>
-  metis_tac[lowered_reads_disjoint, lowered_writes_disjoint]
+  metis_tac[bounded_inst_mem_reads_disjoint, lowered_writes_disjoint]
 QED
 
 Theorem mem_corr_static_codegen_ranges:
   generate_context_plan ctx9 = SOME cpl /\
   static_mem_ok cpl.cp_max_static_eom ctx7 fn7 inst7 s7 /\
   cpl.cp_initial_fmp <= w2n s7.vs_initial_fmp /\
+  (inst_mem_ranges inst9 s9 = [] \/ ~decode_read_at fn7 inst7 s7) /\
   ~in_revert_forward fn7 s7 /\
   mem_corr inst7 s7 inst9 s9 /\
   ~in_revert_forward fn9 s9 ==>

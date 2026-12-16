@@ -135,8 +135,12 @@ Proof
      simp[Once step_inst_non_invoke, SimpLHS] >>
      asm_rewrite_tac[step_inst_base_def, opcode_case_def] >>
      simp[AllCaseEqs()] >> metis_tac[]) >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
   `!op. MEM op i.inst_operands ==> op_taint tn op = {}` by
-    (drule_all ld_annotated_taint_ok >>
+    (drule_all ld_annotated_taint_ok_nonwindow >>
      simp[taint_ok_def] >> metis_tac[]) >>
   `ld_op_prov AG sz = NONE` by suspend "size_scalar" >>
   `eval_operand sz s = eval_operand sz t` by
@@ -172,11 +176,15 @@ Resume ld_normal_return_observation[observation]:
      `?bt. ld_site_entry E owner bs bt cz` by
        (qpat_x_assum `!v. ld_owned_selection E _ _` (qspec_then `v` mp_tac) >>
         simp[ld_owned_selection_def] >> metis_tac[]) >> metis_tac[]) >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
   `!j. j < w2n n ==>
     ((w2n p+j = w2n q+j /\ w2n p+j < lo) \/
       (w2n p+j = w2n q+j /\ dyn_floor CS s <= w2n p+j /\ w2n p+j < dimword (:256)) \/
       ld_site_bytes E live (w2n p+j) (w2n q+j))` by
-    (drule_all ld_annotated_access_ok >> strip_tac >>
+    (drule_all ld_annotated_access_ok_nonwindow >> strip_tac >>
      `mem_read_ops i =
         SOME <|iao_ofst := off; iao_size := SOME sz; iao_max_size := SOME sz|>` by
        (qpat_assum `i.inst_opcode = RETURN` mp_tac >>
@@ -322,11 +330,15 @@ Resume ld_normal_halt_observation[selfdestruct]:
      irule ld_retpc_observable_operand >> simp[] >> qexists_tac `i` >> simp[]) >>
   `ld_owned_vars {v | v IN V /\ ~retpc_var fn v} E AG BH tn un s t` by
     (drule ld_normal_data_frame >> simp[ld_frame_data_def]) >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
   `!op. MEM op i.inst_operands ==> eval_operand op s = eval_operand op t` by
     (rpt strip_tac >> irule ld_owned_operand_clean >>
      goal_assum (drule_at Any) >>
      conj_tac >- metis_tac[] >>
-     conj_tac >- (drule_all ld_annotated_taint_ok >> simp[taint_ok_def] >> metis_tac[]) >>
+     conj_tac >- (drule_all ld_annotated_taint_ok_nonwindow >> simp[taint_ok_def] >> metis_tac[]) >>
      irule ld_annotated_scalar_prov >>
      goal_assum (drule_at Any) >> simp[] >>
      `fn_ptr_ok P fn` by metis_tac[ld_annotated_fn_member] >>

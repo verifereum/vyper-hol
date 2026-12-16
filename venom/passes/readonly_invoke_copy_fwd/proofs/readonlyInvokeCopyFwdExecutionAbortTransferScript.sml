@@ -55,7 +55,12 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (qpat_assum `MEM inst.inst_opcode [RETURNDATACOPY;CREATE;CREATE2;CALL]` (strip_assume_tac o REWRITE_RULE [MEM]) >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
   `op_taint tn op = {}` by
     (fs[MEM] >> gvs[taint_ok_def] >> metis_tac[]) >>
   Cases_on `eval_operand op s`
@@ -164,6 +169,8 @@ QED
 Theorem ricf_execution_noninvoke_abort:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H certificates E sites maps targets tn /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ssa_form fn /\ opaque_use_ok fn /\ ptr_discipline lo C vs /\
   active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
   step_inst fuel C inst s = Abort reason u ==>

@@ -304,6 +304,13 @@ Proof
   PURE_ONCE_REWRITE_TAC [FRONT_APPEND] >> REWRITE_TAC [FRONT_DEF, APPEND_NIL]
 QED
 
+Triviality inl_bind_outputs_fmp:
+  bind_outputs outs vals s = SOME t ==> t.vs_fmp = s.vs_fmp
+Proof
+  strip_tac >> drule ld_bind_outputs_vars_only >>
+  disch_then (mp_tac o Q.AP_TERM `\s. s.vs_fmp`) >> simp[]
+QED
+
 Theorem inl_vars_agree_mapped_return:
   inl_vars_agree sites dyn caller t /\ INJ caller.if_var UNIV UNIV /\
   ALL_DISTINCT outs /\
@@ -319,6 +326,7 @@ Proof
   strip_tac >>
   `ALL_DISTINCT (MAP caller.if_var outs)` by
     (irule ALL_DISTINCT_MAP_INJ >> fs[INJ_DEF, EVERY_MEM]) >>
+  `t'.vs_fmp = t.vs_fmp` by metis_tac[inl_bind_outputs_fmp] >>
   simp[inl_vars_agree_def] >>
   rpt gen_tac >> strip_tac >>
   Cases_on `MEM v outs`
@@ -328,7 +336,7 @@ Proof
         (conj_tac >- metis_tac[bind_outputs_lookup_position] >>
          mp_tac (Q.SPECL [`MAP caller.if_var outs`, `vals`, `t`, `t'`, `n`]
            bind_outputs_lookup_position) >> simp[EL_MAP]) >>
-      gvs[FLOOKUP_DRESTRICT, op_taint_def, inl_value_agree_def, EL_MEM,
+      gvs[FLOOKUP_DRESTRICT, op_taint_def, inl_value_agree_bounded_def, inl_value_agree_def, EL_MEM,
           word_agree_except_def]) >>
   `~MEM (caller.if_var v) (MAP caller.if_var outs)` by
     (fs[MEM_MAP, INJ_DEF] >> metis_tac[]) >>
@@ -387,6 +395,8 @@ Proof
   `?t'. bind_outputs (MAP caller.if_var outs) ret.iret_values
           (merge_callee_state t u) = SOME t'` by simp[bind_outputs_def] >>
   qexists_tac `t'` >> asm_rewrite_tac[] >>
+  `t'.vs_fmp = t.vs_fmp` by
+    (drule inl_bind_outputs_fmp >> simp[merge_callee_state_def]) >>
   qpat_x_assum `inl_R _ _ _ _ _ _ (caller::fs) _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM]) >>
   `inl_vars_agree sites dyn caller (merge_callee_state t u)` by

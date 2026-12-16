@@ -57,13 +57,14 @@ Proof
   `t.vs_inst_idx < j` by
     (Cases_on `t.vs_inst_idx = j` >> fs[revert_forward_pair_def] >>
      gvs[is_terminator_def]) >>
-  simp[fmp_cov_def] >> disj2_tac >>
+  simp[fmp_cov_def] >> disj2_tac >> disj1_tac >>
   qexistsl [`p`, `j`] >> simp[]
 QED
 
 Theorem fmp_cov_prefix_next:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/
     is_terminator inst.inst_opcode) /\

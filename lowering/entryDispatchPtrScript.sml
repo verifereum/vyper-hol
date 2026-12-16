@@ -13,6 +13,7 @@ Theorem ptr_safe_jump_continuation:
 Proof
   strip_tac >>
   simp[ptr_safe_run_def, Once ptr_safe_block_def] >>
+  Cases_on `decode_stop G tn fn s` >> simp[] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def] >>
       simp[access_ok_def, taint_ok_def] >>
@@ -37,6 +38,7 @@ Theorem ptr_safe_cond_jump_continuation:
 Proof
   strip_tac >>
   simp[ptr_safe_run_def, Once ptr_safe_block_def] >>
+  Cases_on `decode_stop G tn fn s` >> simp[] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
            mk_inst_def, source_memory_write_ranges_def,
@@ -115,7 +117,8 @@ Theorem ptr_safe_run_scalar_continuation:
 Proof
   strip_tac >>
   fs[ptr_safe_run_def] >>
-  once_rewrite_tac[ptr_safe_block_def] >> simp[ghost_step_def] >> gvs[]
+  once_rewrite_tac[ptr_safe_block_def] >> simp[ghost_step_def] >> gvs[] >>
+  fs[Once ptr_safe_step_def, ptr_inst_ok_def]
 QED
 
 Theorem compile_selector_checks_cons_layout:

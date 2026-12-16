@@ -1,7 +1,10 @@
 Theory fnStaticAbortInstSteps
 Ancestors
+  decodeAbortBlock[qualified]
+  decodeReadGuard frameRel
   fnStaticAbortBodyFacts fnBlockBodyClasses fnStaticAbortBoundary
   fnFrameDeepHalt fnFrameDeepAbort fnBlockBodySteps codegenRel
+  decodeAbortDefs[qualified]
 
 Theorem body_abort_ordinary_ok:
   body_inv_abort rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
@@ -10,6 +13,10 @@ Theorem body_abort_ordinary_ok:
       ra pc_ret rest mem0 /\
     k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
     ~in_static_abort_prefix fn vs /\ ~in_revert_forward fn vs /\
+    (decode_read_at fn inst vs ==>
+     EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                       w2n vs.vs_initial_fmp <= off)
+       (inst_mem_ranges inst vs)) /\
     inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     ~is_terminator inst.inst_opcode /\ (!j. ~revert_forward_pair bb k j) /\
     LENGTH (compute_operands inst) <= 16 /\
@@ -33,8 +40,13 @@ Theorem body_abort_ordinary_ok:
       fn_frame_inv ctx cpl lo fn ra rest mem0 ps' vs1 ast1 /\
       ast1.as_pc = ast.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp ops)
 Proof
-  strip_tac >> drule_all body_inv_abort_memory >> strip_tac >>
+  strip_tac >>
+  drule_all body_inv_abort_memory >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule body_inv_abort_plan >> strip_tac >>
+  `generate_context_plan ctx = SOME cpl /\
+   n2w cpl.cp_initial_fmp = vs.vs_initial_fmp` by
+    fs[body_plan_inv_def, fn_frame_inv_def] >>
+  drule_all decode_read_guard_disjoint >> strip_tac >>
   drule_all body_plan_ordinary_ok >> simp[]
 QED
 
@@ -65,7 +77,12 @@ Theorem body_abort_gas_ok:
       fn_frame_inv ctx cpl lo fn ra rest mem0 ps' vs1 ast1 /\
       ast1.as_pc = ast.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp ops)
 Proof
-  strip_tac >> drule_all body_inv_abort_memory >> strip_tac >>
+  strip_tac >>
+  `~decode_read_at fn inst vs` by
+    (strip_tac >> drule decodeAbortDefsTheory.decode_read_at_opcode >> simp[]) >>
+  drule_all_then
+    (strip_assume_tac o REWRITE_RULE [ASSUME ``~decode_read_at fn inst vs``])
+    body_inv_abort_memory >>
   drule body_inv_abort_plan >> strip_tac >>
   drule_all body_plan_gas_ok >> simp[]
 QED
@@ -73,7 +90,9 @@ QED
 (* Shared preparation consumes canonical planning interfaces, not their
    implementation proofs. Keep their exact facts unnormalized for matching. *)
 val abort_terminal_facts_tac =
-  drule_all body_inv_abort_memory >> strip_tac >>
+  drule_all_then
+    (strip_assume_tac o REWRITE_RULE [ASSUME ``~decode_read_at fn inst vs``])
+    body_inv_abort_memory >>
   drule body_inv_abort_plan >> strip_tac >>
   drule body_plan_inv_facts >> strip_tac >>
   drule_all body_plan_inv_inst >> strip_tac >>
@@ -99,7 +118,11 @@ Theorem body_abort_halt_step:
     step_inst fuel ctx inst vs = Halt vs1 ==>
     body_result_abort lo o2pc prog cpl ctx fn mem0 pc_ret rest ast (Halt vs1)
 Proof
-  strip_tac >> abort_terminal_facts_tac >>
+  strip_tac >>
+  `~decode_read_at fn inst vs` by
+    (mp_tac (Q.INST [`s` |-> `vs`, `fuel` |-> `fuel`, `ctx` |-> `ctx`]
+      decodeAbortBlockTheory.nonok_step_not_decode_read) >> simp[]) >>
+  abort_terminal_facts_tac >>
   drule_all gen_inst_halt_frame_sim_deep >>
   disch_then(qx_choosel_then [`n`,`out`] strip_assume_tac) >>
   simp[body_result_abort_def] >>
@@ -122,7 +145,11 @@ Theorem body_abort_abort_step:
     step_inst fuel ctx inst vs = Abort a vs1 ==>
     body_result_abort lo o2pc prog cpl ctx fn mem0 pc_ret rest ast (Abort a vs1)
 Proof
-  strip_tac >> abort_terminal_facts_tac >>
+  strip_tac >>
+  `~decode_read_at fn inst vs` by
+    (mp_tac (Q.INST [`s` |-> `vs`, `fuel` |-> `fuel`, `ctx` |-> `ctx`]
+      decodeAbortBlockTheory.nonok_step_not_decode_read) >> simp[]) >>
+  abort_terminal_facts_tac >>
   `inst.inst_opcode = ASSERT ==>
      ?off pc. FLOOKUP lo "revert" = SOME off /\ off < dimword (:256) /\
               FLOOKUP o2pc off = SOME pc /\

@@ -30,9 +30,13 @@ Proof
   `n <= LENGTH es` by decide_tac >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
   `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
-  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_at] >>
   `byte IN range_bytes (source_memory_write_ranges inst s)` by
     (drule joint_writes_source_subset >> metis_tac[SUBSET_DEF]) >>
+  `source_memory_write_ranges inst s <> []` by
+    (strip_tac >> gvs[range_bytes_def]) >>
+  drule_all_then strip_assume_tac frame_reachable_write_while >>
+  `access_ok lo G fn inst s` by
+    (drule_all ptr_discipline_upto_at >> simp[]) >>
   drule_all access_ok_write_site >> strip_tac >>
   `ctx_has_dalloca C ==>
      ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
@@ -111,7 +115,9 @@ Resume relocation_cached_pair_noncollision_static[distinct]:
      asm "reader" (fn th => simp[th]) >>
      goal_assum (drule_at (Pat `activation_cache _ _ _ _ (_,sz')`)) >>
      goal_assum (drule_at (Pat `activation_cache _ _ _ _ (_,sz)`)) >>
-     qexistsl_tac [`byte`, `a`] >> simp[] >> metis_tac[]) >> decide_tac
+     qexistsl_tac [`byte`, `a`] >>
+     simp[joint_read_exempt_def] >>
+     metis_tac[]) >> decide_tac
 QED
 
 Finalise relocation_cached_pair_noncollision_static[local]

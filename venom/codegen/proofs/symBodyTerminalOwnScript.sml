@@ -4,6 +4,7 @@ Ancestors
   symControlTerminalDischargeOwn symControlRetDischargeOwn
   symControlForwardDischargeOwn fnBlockBodySteps fnBlockBodyClasses
   codegenSymRel codegenSymOwnRel unitShapeDefs
+  decodeAbortBlock[qualified]
 
 (* A quotation abbreviation only: the exact three body-result clauses.
    No logical constant is introduced, and the body owner is not imported. *)
@@ -57,7 +58,12 @@ Proof
   drule_all body_inv_static_reloc >> strip_tac >>
   drule body_inv_equiv_reloc >> disch_then drule >> disch_then drule >> strip_tac >>
   drule_all body_inv_not_in_rf_reloc >> strip_tac >>
-  drule_all body_inv_memory_reloc >> strip_tac >>
+  `~decode_read_at fn inst vs` by
+    (mp_tac (Q.INST [`s` |-> `vs`, `fuel` |-> `fuel`, `ctx` |-> `ctx`]
+      decodeAbortBlockTheory.nonok_step_not_decode_read) >> simp[]) >>
+  drule_all_then
+    (strip_assume_tac o REWRITE_RULE [ASSUME ``~decode_read_at fn inst vs``])
+    body_inv_memory_reloc >>
   `!e. step_inst fuel ctx inst vs <> Error e` by simp[] >>
   drule body_inv_label_resolve_reloc >> disch_then drule >> disch_then drule >>
   disch_then drule >> disch_then drule >> strip_tac >>
@@ -94,7 +100,12 @@ Proof
   drule_all body_inv_static_reloc >> strip_tac >>
   drule body_inv_equiv_reloc >> disch_then drule >> disch_then drule >> strip_tac >>
   drule_all body_inv_not_in_rf_reloc >> strip_tac >>
-  drule_all body_inv_memory_reloc >> strip_tac >>
+  `~decode_read_at fn inst vs` by
+    (mp_tac (Q.INST [`s` |-> `vs`, `fuel` |-> `fuel`, `ctx` |-> `ctx`]
+      decodeAbortBlockTheory.nonok_step_not_decode_read) >> simp[]) >>
+  drule_all_then
+    (strip_assume_tac o REWRITE_RULE [ASSUME ``~decode_read_at fn inst vs``])
+    body_inv_memory_reloc >>
   `!e. step_inst fuel ctx inst vs <> Error e` by simp[] >>
   drule body_inv_label_resolve_reloc >> disch_then drule >> disch_then drule >>
   disch_then drule >> disch_then drule >> strip_tac >>
