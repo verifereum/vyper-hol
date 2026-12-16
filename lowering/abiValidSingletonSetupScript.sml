@@ -13,7 +13,7 @@ Definition abi_valid_singleton_setup_pre_def:
     abi_decode_load opc (n2w (B + sb):bytes32) s = n2w offset /\
     sb + offset < dimword (:256) /\ fresh_vars_wrt st s /\
     (hi = Lit 0w \/ ?h. eval_operand hi s = SOME (n2w h) /\
-       sb + 32 <= h /\ h < dimword (:256))
+       sb + 32 <= h /\ sb + offset <= h /\ h < dimword (:256))
 End
 
 Theorem abi_valid_singleton_setup_sequence:
@@ -38,16 +38,20 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   mp_tac (Q.INST [`head_sz` |-> `32`, `st'` |-> `c1`]
     abi_decode_complex_head_guard_sequence) >>
-  impl_tac >- asm_simp_tac bool_ss [] >> strip_tac >>
+  impl_tac >- metis_tac[] >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `eval_operand src s1 = SOME (n2w sb)` by metis_tac[] >>
   `eval_operand base_op s1 = SOME (n2w B)` by metis_tac[] >>
   `abi_decode_load opc (n2w (B + (sb + 0)):bytes32) s1 = n2w offset` by
     gvs[abi_decode_load_def, abi_decode_source_def, mload_def] >>
+  SUBGOAL_THEN ``hi = Lit 0w \/ ?h. eval_operand hi s1 = SOME (n2w h) /\
+    sb + offset <= h /\ h < dimword (:256)`` assume_tac
+  >- metis_tac[] >>
   mp_tac (Q.INST [`src_base` |-> `B`, `off` |-> `0`, `payload_off` |-> `offset`, `member_op` |-> `child_src`,
     `st` |-> `c1`, `st'` |-> `c2`, `s` |-> `s1`]
-    abi_decode_dynamic_member_pointer) >> impl_tac >- fs[] >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts c1 c2) s1 = OK s2` >>
+    abi_decode_dynamic_member_pointer) >>
+  impl_tac >- asm_simp_tac bool_ss [] >>
+  disch_then (qx_choose_then `s2` (MAP_EVERY assume_tac o CONJUNCTS)) >>
   `eval_operand dst s2 = SOME (n2w d)` by metis_tac[] >>
   `eval_operand (Lit 0w) s2 = SOME 0w` by simp[eval_operand_def] >>
   drule_all abi_decode_add_sequence >> strip_tac >>

@@ -1939,7 +1939,8 @@ Theorem compile_getelemptr_abi_labels:
     EVERY P (added_labels s (SND (compile_getelemptr_abi src dyn off opc bop hi s)))
 Proof
   rpt gen_tac >> Cases_on `hi = Lit 0w` >> Cases_on `dyn` >>
-  simp[abiEncoderTheory.compile_getelemptr_abi_def] >> BETA_TAC >>
+  simp[abiEncoderTheory.compile_getelemptr_abi_def,
+       abiEncoderTheory.compile_abi_decode_ptr_bound_def] >> BETA_TAC >>
   rpt IF_CASES_TAC >> gvs[] >>
   rpt (FIRST [irule comp_bind_labels >> conj_tac,
               irule comp_ignore_bind_labels >> conj_tac] >>
@@ -1953,8 +1954,9 @@ Theorem compile_abi_decode_dyn_elem_ptr_labels:
     cs_extends s (SND (compile_abi_decode_dyn_elem_ptr opc bop elem src hi sz s)) /\
     EVERY P (added_labels s (SND (compile_abi_decode_dyn_elem_ptr opc bop elem src hi sz s)))
 Proof
-  rpt gen_tac >> rewrite_tac[abiEncoderTheory.compile_abi_decode_dyn_elem_ptr_def] >>
-  BETA_TAC >> Cases_on `hi = Lit 0w` >> simp[] >>
+  rpt gen_tac >> rewrite_tac[abiEncoderTheory.compile_abi_decode_dyn_elem_ptr_def,
+    abiEncoderTheory.compile_abi_decode_ptr_bound_def] >>
+  BETA_TAC >> Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >> simp[] >>
   rpt (FIRST [irule comp_bind_labels >> conj_tac,
               irule comp_ignore_bind_labels >> conj_tac] >>
        rpt gen_tac >> BETA_TAC >>
@@ -2236,6 +2238,7 @@ val dec_labels_tac =
               irule comp_ignore_bind_labels >> conj_tac, IF_CASES_TAC] >>
        rpt gen_tac >> BETA_TAC >>
        simp[LET_THM, comp_return_labels, emit_op_labels, emit_void_labels,
+            abiEncoderTheory.compile_abi_decode_end_check_def,
             compile_abi_dec_addr_labels, compile_abi_decode_range_check_labels,
             compile_alloc_buffer_labels]);
 
@@ -2768,7 +2771,7 @@ Proof
               irule comp_ignore_bind_labels >> conj_tac] >>
        rpt gen_tac >> BETA_TAC >> simp[compile_alloc_buffer_labels,
          compile_default_return_path_labels, compile_return_value_decode_labels,
-         compile_abi_decode_labels, comp_return_labels])
+         compile_abi_decode_labels, emit_op_labels, comp_return_labels])
 QED
 
 Theorem compile_msg_data_to_memory_labels:
