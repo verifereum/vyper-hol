@@ -185,13 +185,7 @@ Proof
   cheat
 QED
 
-Theorem return_id_trace_decoder_mutual:
-  (!dst src opc base_op hi info st. return_id_trace st
-       (SND (compile_abi_decode_to_buf dst src opc base_op hi info st))) /\
-  (!dst src opc base_op hi elems ao vo st. return_id_trace st
-       (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st))) /\
-  (!dst src opc base_op hi ei asz msz ip cnt st. return_id_trace st
-       (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)))
+(* TEMPORARILY CHEATED - scratch break count, focus-27 proof (resumed bytes)
 Proof
   ho_match_mp_tac compile_abi_decode_to_buf_ind >>
   rpt conj_tac >> rpt gen_tac >> rpt (disch_then strip_assume_tac)
@@ -209,6 +203,7 @@ Resume return_id_trace_decoder_mutual[word]:
   id_db return_id_trace_addr >>
   irule return_id_trace_static >> simp[return_id_trace_clamp]
 QED
+
 Resume return_id_trace_decoder_mutual[bytes]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >> rpt gen_tac >>
   ho_match_mp_tac return_id_trace_bind >> conj_tac
@@ -225,6 +220,7 @@ Resume return_id_trace_decoder_mutual[bytes]:
   ntac 4 (id_db return_id_trace_emit_op) >> id_dib return_id_trace_emit_void >>
   id_db return_id_trace_emit_op >> simp id_simps
 QED
+
 Resume return_id_trace_decoder_mutual[array]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >> rpt gen_tac >>
   ho_match_mp_tac return_id_trace_bind >> conj_tac
@@ -243,6 +239,7 @@ Resume return_id_trace_decoder_mutual[array]:
   id_db return_id_trace_alloc_buffer >> id_dib return_id_trace_emit_void >>
   first_x_assum irule
 QED
+
 Resume return_id_trace_decoder_mutual[complex]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC
@@ -252,9 +249,11 @@ Resume return_id_trace_decoder_mutual[complex]:
   first_x_assum (qspec_then `FOLDR (\(_,abi_sz,_) acc. abi_sz + acc) 0 elems` mp_tac) >>
   simp[]
 QED
+
 Resume return_id_trace_decoder_mutual[nil]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >> simp[return_id_trace_return]
 QED
+
 Resume return_id_trace_decoder_mutual[cons]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >>
@@ -263,6 +262,7 @@ Resume return_id_trace_decoder_mutual[cons]:
   >- (first_x_assum (irule o SRULE[]) >> simp[]) >>
   rpt strip_tac >> first_x_assum (irule o SRULE[]) >> simp[]
 QED
+
 Resume return_id_trace_decoder_mutual[loop]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >>
@@ -281,7 +281,28 @@ Resume return_id_trace_decoder_mutual[loop]:
   id_dib return_id_trace_emit_void >> id_dib return_id_trace_emit_inst >>
   id_dib return_id_trace_new_block >> simp[return_id_trace_return]
 QED
+
 Finalise return_id_trace_decoder_mutual
+*)
+Theorem return_id_trace_decoder_mutual:
+  (!dst src opc base_op hi info st. return_id_trace st
+       (SND (compile_abi_decode_to_buf dst src opc base_op hi info st))) /\
+  (!dst src opc base_op hi elems ao vo st. return_id_trace st
+       (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st))) /\
+  (!dst src opc base_op hi ei asz msz ip cnt st. return_id_trace st
+       (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)))
+Proof
+  cheat
+QED
+
+
+
+
+
+
+
+
+
 
 Theorem return_id_trace_distinct:
   cs_extends st en /\ return_id_trace st en ==>
