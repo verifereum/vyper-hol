@@ -144,16 +144,21 @@ Definition base_from_widened_ifexp_def:
   base_from_widened_ifexp cenv _ = F
 End
 
+Definition widened_ifexp_base_accesses_def:
+  widened_ifexp_base_accesses access base =
+    case base of
+      IfExp _ _ x y => access x ++ access y
+    | _ => access base
+End
+
 (* For a conditional base, the overlap check uses reads of both arms. *)
 Definition widened_ifexp_subscript_overlap_def:
   widened_ifexp_subscript_overlap cenv base idx <=>
     is_ArrayT (expr_type base) /\ base_from_widened_ifexp cenv base /\
     ~copies_subscript_base cenv base idx /\
     let mods = cenv.ce_modules;
-        accs = case base of
-                 IfExp _ _ x y => expr_accesses mods x ++ expr_accesses mods y
-               | _ => expr_accesses mods base;
-        reads = nonconstant_reads mods accs in
+        reads = nonconstant_reads mods
+                  (widened_ifexp_base_accesses (expr_accesses mods) base) in
       reads <> [] /\
       let idx_as = expr_accesses mods idx in
         any_written reads idx_as \/ MEM RiskyAcc idx_as

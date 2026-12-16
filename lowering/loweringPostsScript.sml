@@ -268,7 +268,7 @@ Definition vv_widened_local_def:
       vv = LocatedValue tag p /\ p.ptr_location = LocMemory /\
       lookup_scopes id es.scopes = SOME entry /\
       (evaluate_subscripts entry.type entry.value path = INL v /\
-       MEM (ReadAcc (LocalRef id)) (accesses_expr e) /\
+       MEM (ReadAcc (LocalRef id)) (widened_ifexp_base_accesses accesses_expr e) /\
        (expr_writes_ok (\_. F) e ==>
         !pending. ?target attrs tail.
           MEM target (expr_places e) /\
