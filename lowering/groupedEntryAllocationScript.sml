@@ -58,8 +58,7 @@ Proof
     (qpat_assum `unit_alloca_budget ctx < _` mp_tac >>
      simp_tac (srw_ss()) [wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   simp[] >> conj_tac
-  >- (irule deploy_ctor_frontier_alloca_room >> qexistsl_tac [`0`,`site`] >>
-      simp[alloca_frontier_inv_from_shift_def, venom_state_fn_updates]) >>
+  >- drule_all_then ACCEPT_TAC registration_frontier_alloca_room >>
   mp_tac (SPEC_ALL entry_frontier_fmp_room) >> asm_rewrite_tac[]
 QED
 
