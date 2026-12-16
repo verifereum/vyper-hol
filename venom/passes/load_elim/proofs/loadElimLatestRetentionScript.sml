@@ -21,7 +21,7 @@ Theorem le_occ_latest_join_multivalue_retention:
     s.vs_current_bb i = SOME pa /\
   bb.bb_label = pa.pa_join_lbl /\
   i.inst_opcode = ctx.lctx_config.lc_load /\ i.inst_operands = [addr] /\
-  key = load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+  key = load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
     (normalize_operand ctx.lctx_dfg []) i /\
   FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
     s.vs_current_bb s.vs_inst_idx)) key = SOME ops /\ 1 < LENGTH ops /\

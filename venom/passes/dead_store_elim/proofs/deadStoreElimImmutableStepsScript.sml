@@ -130,8 +130,8 @@ Proof
   irule dse_pending_at_step >> simp[] >> rpt strip_tac >>
   drule_all dse_pending_at_member >> strip_tac >>
   `inst.inst_opcode IN {MSTORE; MSTORE8; ISTORE}` by simp[] >>
-  drule_all dse_mstore_other_write_location >>
-  disch_then (qspec_then `bp` assume_tac) >>
+  `bp_get_write_location (dfg_build_function fn) bp inst sp = ml_empty` by
+    (irule dse_mstore_other_write_location >> simp[]) >>
   fs[dse_inst_clobbers_def, ml_empty_def, completely_contains_def]
 QED
 
