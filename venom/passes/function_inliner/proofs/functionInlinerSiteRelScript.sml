@@ -111,13 +111,20 @@ Proof
   simp[inl_R_def, LET_THM]
 QED
 
+Theorem inl_R_var_taint:
+  inl_R lo D (tn with t_var := tv) sites dyn clone_ids frames t <=>
+  inl_R lo D tn sites dyn clone_ids frames t
+Proof
+  `!addr s. ld_shared_agree D addr (tn with t_var := tv) s t <=>
+             ld_shared_agree D addr tn s t` by simp[ld_shared_agree_def] >>
+  simp[inl_R_def, LET_THM]
+QED
+
 Theorem inl_R_clear_var_taint:
   inl_R lo D tn sites dyn clone_ids frames t ==>
   inl_R lo D (tn with t_var := FEMPTY) sites dyn clone_ids frames t
 Proof
-  `!addr s. ld_shared_agree D addr (tn with t_var := FEMPTY) s t <=>
-             ld_shared_agree D addr tn s t` by simp[ld_shared_agree_def] >>
-  simp[inl_R_def, LET_THM]
+  simp[inl_R_var_taint]
 QED
 
 Theorem inl_R_initial:

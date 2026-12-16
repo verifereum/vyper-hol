@@ -3,7 +3,8 @@ Ancestors
   functionInlinerSpliceHistory functionInlinerScopedFit functionInlinerScopedRoom
   functionInlinerRestoreLive extendRestoreGeometry pointerConfinedDefs
   functionInlinerRestoreContract relation
-  functionInlinerSiteFitEntry
+  functionInlinerSiteFitEntry functionInlinerSiteFitOrdinaryNext
+  functionInlinerSiteFitOrdinarySupport functionInlinerSiteStep taintAgree
   frameFiniteExecution frameFiniteControl
   functionInlinerDefs functionInlinerSiteLayout indexedLists rich_list
   o1LowerDloadOccurrence
@@ -13,7 +14,7 @@ Ancestors
   frameFiniteJointDecoration loweringCallBudgetHistory o1PassLift
   o1LowerDloadShared
   o1PassContract ptrDiscipline contextCodegenRel unitTransformDefs ctxLookupAgreeHelpers
-  venomInst venomState venomExecProofs venomWf finite_map pred_set list words
+  venomExecSemantics venomInstProps venomInst venomState venomExecProofs venomWf finite_map pred_set list words
 
 Overload inl_source_point[local] =
   ``\q. case q of JointConfig stk PG G tn fn i s oms om hs h =>
@@ -87,6 +88,106 @@ Proof
   rpt strip_tac >> rename1 `MEM (Var v) i.inst_operands` >>
   `v NOTIN discarded` by metis_tac[] >>
   simp[inl_decode_mask_tvar_unmasked]
+QED
+
+Triviality inl_boundary_first_prov:
+  !ops G H. (!op. MEM op ops ==> op_prov G op = op_prov H op) ==>
+    first_prov G ops = first_prov H ops
+Proof
+  Induct >> simp[first_prov_def] >> rpt gen_tac >> strip_tac >>
+  simp[] >> Cases_on `op_prov H h` >> simp[]
+QED
+
+Triviality inl_boundary_prov_step:
+  (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) ==>
+  step_prov PG (DRESTRICT G (COMPL discarded)) i post =
+    DRESTRICT (step_prov PG G i post) (COMPL (discarded DIFF set i.inst_outputs)) /\
+  occurrence_step owner HP (DRESTRICT H (COMPL discarded)) i post =
+    DRESTRICT (occurrence_step owner HP H i post)
+      (COMPL (discarded DIFF set i.inst_outputs))
+Proof
+  strip_tac >>
+  `!P. first_prov (DRESTRICT P (COMPL discarded)) i.inst_operands =
+       first_prov P i.inst_operands` by
+    (gen_tac >> irule inl_boundary_first_prov >> Cases >>
+     simp[op_prov_def, FLOOKUP_DRESTRICT] >> metis_tac[]) >>
+  `!P params. out_prov params (DRESTRICT P (COMPL discarded)) i post =
+      out_prov params P i post` by simp[out_prov_def] >>
+  `!(P:string |-> num # num) p. set_prov (DRESTRICT P (COMPL discarded)) i.inst_outputs p =
+      DRESTRICT (set_prov P i.inst_outputs p)
+        (COMPL (discarded DIFF set i.inst_outputs))` by
+    (rpt gen_tac >> Cases_on `i.inst_outputs` >> simp[set_prov_def] >>
+     Cases_on `t` >> Cases_on `p` >>
+     rw[set_prov_def, FLOOKUP_EXT, FUN_EQ_THM, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE] >>
+      rpt (COND_CASES_TAC >> fs[])) >>
+  simp[step_prov_def, occurrence_step_def, occurrence_out_def]
+QED
+
+Triviality inl_boundary_taint_step:
+  inl_frame_projection discarded f s G H tn.t_var /\
+  (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) /\
+  FDOM post.vs_vars = FDOM s.vs_vars UNION set i.inst_outputs /\
+  masked = tn with t_var := f.if_tvar ==>
+  step_taint i s post masked = (step_taint i s post tn) with
+    t_var := inl_decode_mask_tvar (discarded DIFF set i.inst_outputs)
+      post (step_taint i s post tn).t_var
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`tv` |-> `tn.t_var`] (SPEC_ALL inl_first_cut_projected_operands)) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `!op. MEM op i.inst_operands ==> op_taint masked op = op_taint tn op` by
+    (rpt strip_tac >> first_x_assum drule >>
+     Cases_on `op` >> simp[op_taint_def]) >>
+  `masked.t_mem = tn.t_mem /\ masked.t_stor = tn.t_stor /\
+    masked.t_trans = tn.t_trans /\ masked.t_imm = tn.t_imm` by simp[] >>
+  qpat_x_assum `masked = _` mp_tac >>
+  `(out_taint masked i s = out_taint tn i s) /\
+   (written_taint masked i s = written_taint tn i s) /\
+   (!opc X. store_taint opc masked i s X = store_taint opc tn i s X) /\
+   imm_taint masked i s = imm_taint tn i s` by
+    (Cases_on `i.inst_operands` >-
+      simp[out_taint_def, written_taint_def, store_taint_def, imm_taint_def] >>
+     Cases_on `t` >-
+      (rename1 `i.inst_operands = [op]` >> Cases_on `eval_operand op s` >>
+       fs[out_taint_def, written_taint_def, store_taint_def, imm_taint_def]) >>
+     Cases_on `t'` >-
+      (rename1 `i.inst_operands = [op;arg]` >>
+       Cases_on `eval_operand op s` >> Cases_on `eval_operand arg s` >>
+       fs[out_taint_def, written_taint_def, store_taint_def, imm_taint_def]) >>
+     Cases_on `t` >>
+     fs[out_taint_def, written_taint_def, store_taint_def, imm_taint_def]) >>
+  simp[step_taint_def, LET_THM, mem_taint_def] >>
+  disch_then SUBST_ALL_TAC >>
+  qpat_assum `inl_frame_projection _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_frame_projection_def]) >>
+  Cases_on `i.inst_outputs` >-
+    simp[set_var_taint_def, inl_decode_mask_tvar_def, DRESTRICT_UNIV] >>
+  Cases_on `t` >>
+  rw[set_var_taint_def, inl_decode_mask_tvar_def, FLOOKUP_EXT, FUN_EQ_THM,
+    FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, FLOOKUP_FUNION, FLOOKUP_FUN_FMAP] >>
+  rpt (COND_CASES_TAC >> fs[])
+QED
+
+Triviality inl_boundary_effect_projection:
+  inl_frame_projection discarded f s G H tn.t_var /\
+  (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) /\
+  FDOM post.vs_vars = FDOM s.vs_vars UNION set i.inst_outputs ==>
+  inl_frame_projection (discarded DIFF set i.inst_outputs)
+    (f with <|if_state := post;
+       if_occ := occurrence_step f.if_owner HP f.if_occ i post;
+       if_prov := step_prov PG f.if_prov i post;
+       if_tvar := (step_taint i s post (tn with t_var := f.if_tvar)).t_var|>)
+    post (step_prov PG G i post) (occurrence_step f.if_owner HP H i post)
+    (step_taint i s post tn).t_var
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`masked` |-> `tn with t_var := f.if_tvar`]
+    (SPEC_ALL inl_boundary_taint_step)) >> simp[] >>
+  strip_tac >>
+  qpat_assum `inl_frame_projection _ _ _ _ _ _`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_frame_projection_def]) >>
+  mp_tac (Q.INST [`owner` |-> `f.if_owner`] (SPEC_ALL inl_boundary_prov_step)) >>
+  simp[inl_frame_projection_def]
 QED
 
 Triviality inl_boundary_value_effects:
@@ -433,6 +534,126 @@ Proof
   Cases_on `t` >> fs[] >>
   conj_tac >- fs[inl_saved_frame_projected_def] >>
   first_x_assum irule >> fs[SUBSET_DEF]
+QED
+
+Theorem inl_first_cut_replay_value:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_site_layout C C' id ist ist' site /\ wf_function fn /\
+  inst_wf i /\ inst_wf a.ia_inst /\
+  ~MEM i.inst_opcode [ALLOCA;DALLOCA;SETFMP;PHI;DRET] /\
+  (a.ia_inst.inst_opcode = i.inst_opcode \/
+   fs <> [] /\ is_param_opcode i.inst_opcode /\ a.ia_inst.inst_opcode = ASSIGN) /\
+  a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel post)) q' /\
+  inl_effect_result lo D (tn with t_var := f.if_tvar) sites dyn
+    (inl_site_clone_ids site) f fs HP PG i (OK post)
+    (step_inst_base a.ia_inst a.ia_state) ==>
+  ?f' a' tp.
+    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
+    a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
+    a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
+    inl_site_boundary_projected
+      (\serial. if serial = owner then discarded owner DIFF set i.inst_outputs else discarded serial)
+      vs C C' lo D site q' n owner U B HP (occurrence_step owner HP H i post)
+      f' fs a' suspended sites dyn
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qhdtm_x_assum `joint_transition`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
+  rename1 `active_inst fn next (post with vs_inst_idx := SUC s.vs_inst_idx)` >>
+  qhdtm_assum `inl_site_boundary_projected`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  qhdtm_assum `inl_frame_projection`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_frame_projection_def]) >>
+  `step_inst_base i s = OK post` by
+    (mp_tac (Q.SPECL [`fuel`, `C`, `i`, `s`] step_inst_non_invoke) >>
+     simp[] >> disch_then (fn th =>
+       qpat_assum `step_inst fuel C i s = OK post` (ACCEPT_TAC o REWRITE_RULE [th]))) >>
+  `~is_terminator a.ia_inst.inst_opcode /\
+   ~MEM a.ia_inst.inst_opcode [INVOKE;DALLOCA;SETFMP;PHI;DRET]` by
+    (qpat_x_assum `a.ia_inst.inst_opcode = _ \/ _` (fn th =>
+       strip_assume_tac th >> assume_tac th) >>
+     fs[is_terminator_def, MEM]) >>
+  qhdtm_x_assum `inl_effect_result`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_effect_result_def, LET_THM]) >>
+  rename1 `step_inst_base a.ia_inst a.ia_state = OK tp` >>
+  `step_inst 0 C' a.ia_inst a.ia_state = OK tp` by fs[step_inst_non_invoke, MEM] >>
+  `?na. inl_at_activation vs C' na /\
+        inl_site_frame_position site (f with if_state := post with vs_inst_idx := SUC s.vs_inst_idx) fs na /\
+        na.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
+        na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry` by
+    (mp_tac (Q.INST [`i` |-> `i`, `next` |-> `next`]
+       (SPEC_ALL inl_fit_ordinary_position)) >> simp[MEM] >>
+     impl_tac >- fs[MEM] >> simp[]) >>
+  `FDOM post.vs_vars = FDOM s.vs_vars UNION set i.inst_outputs` by
+    metis_tac[step_inst_base_fdom, MEM] >>
+  qabbrev_tac `tm = step_taint i s post (tn with t_var := f.if_tvar)` >>
+  qabbrev_tac `f0 = f with <|if_state := post;
+    if_occ := occurrence_step owner HP f.if_occ i post;
+    if_prov := step_prov PG f.if_prov i post; if_tvar := tm.t_var|>` >>
+  qabbrev_tac `f' = f0 with if_state := post with vs_inst_idx := SUC s.vs_inst_idx` >>
+  `inl_R lo D tm sites dyn (inl_site_clone_ids site) (f0::fs) tp` by
+    (qpat_assum `inl_R _ _ _ _ _ _ _ tp` (fn th =>
+       qpat_assum `f.if_state = s` (fn st =>
+         qpat_assum `f.if_owner = owner` (fn who =>
+           assume_tac (PURE_REWRITE_RULE [st, who] th)))) >>
+     simp[Abbr `f0`, Abbr `tm`]) >>
+  `inl_R lo D tm sites dyn (inl_site_clone_ids site) (f'::fs) na.ia_state /\
+    EVERY (\p. inl_available p.if_var p.if_state na.ia_state) (f'::fs)` by
+    (mp_tac
+      (Q.INST [`j` |-> `a.ia_inst`, `t` |-> `a.ia_state`,
+        `tn` |-> `tm`, `G` |-> `step_prov PG f.if_prov i post`,
+        `H` |-> `occurrence_step owner HP f.if_occ i post`,
+        `clone_ids` |-> `inl_site_clone_ids site`]
+        (INST [mk_var ("target_post", ``:venom_state``) |-> ``tp:venom_state``]
+          (SPEC_ALL inl_fit_ordinary_advance_frames))) >>
+     simp[MEM, Abbr `f'`] >>
+     impl_tac >- fs[MEM, Abbr `f0`] >>
+     simp[Abbr `f0`]) >>
+  qabbrev_tac `omitted = discarded owner` >>
+  `inl_frame_projection (discarded owner DIFF set i.inst_outputs) f'
+    (post with vs_inst_idx := SUC s.vs_inst_idx) (step_prov PG G i post)
+    (occurrence_step owner HP H i post) (step_taint i s post tn).t_var` by
+    (mp_tac (Q.INST [`discarded` |-> `omitted`]
+      (SPEC_ALL inl_boundary_effect_projection)) >>
+     simp[inl_frame_projection_def, inl_decode_mask_tvar_def,
+       Abbr `f'`, Abbr `f0`, Abbr `tm`, Abbr `omitted`]) >>
+  `tm = step_taint i s post tn with
+    t_var := inl_decode_mask_tvar (discarded owner DIFF set i.inst_outputs)
+      post (step_taint i s post tn).t_var` by
+    (mp_tac (Q.INST [`discarded` |-> `omitted`,
+      `masked` |-> `tn with t_var := f.if_tvar`] (SPEC_ALL inl_boundary_taint_step)) >>
+     simp[Abbr `tm`, Abbr `omitted`]) >>
+  `inl_R lo D (step_taint i s post tn) sites dyn
+    (inl_site_clone_ids site) (f'::fs) na.ia_state` by
+    (qpat_assum `tm = _ with t_var := _` (fn th =>
+      qpat_assum `inl_R lo D tm _ _ _ (f'::fs) na.ia_state`
+        (ACCEPT_TAC o REWRITE_RULE [th, inl_R_var_taint]))) >>
+  `inl_site_frame_position site f' fs na` by
+    (qpat_x_assum `inl_site_frame_position site (f with if_state := _) fs na` mp_tac >>
+     Cases_on `fs` >> simp[inl_site_frame_position_def, Abbr `f'`, Abbr `f0`]) >>
+  `occ_frame_reachable vs C stk PG (step_prov PG G i post) (step_taint i s post tn)
+    fn next (post with vs_inst_idx := SUC s.vs_inst_idx)
+    n owner U B HP (occurrence_step owner HP H i post)` by
+    (mp_tac (Q.INST [`inst` |-> `i`, `inst'` |-> `next`, `s'` |-> `post`,
+       `ctx` |-> `C`, `vs0` |-> `vs`, `a` |-> `owner`]
+      (SPEC_ALL occ_frame_reachable_next)) >> fs[occurrence_sites_step_def, MEM]) >>
+  `!u. MEM u U ==> u.of_owner <> owner` by
+    (drule occ_frame_reachable_owner_fresh >> simp[MEM_MAP] >> metis_tac[]) >>
+  `tp.vs_params = a.ia_state.vs_params /\ post.vs_params = s.vs_params` by
+    metis_tac[step_preserves_params] >>
+  `tp.vs_fmp = a.ia_state.vs_fmp /\ post.vs_fmp = s.vs_fmp` by
+    metis_tac[step_inst_base_OK_fmp_frame, MEM] >>
+  `f'.if_fn = fn /\ f'.if_owner = owner` by simp[Abbr `f'`, Abbr `f0`] >>
+  qexistsl_tac [`f'`,`na`,`tp`] >> simp[] >>
+  qpat_x_assum `q' = _` SUBST1_TAC >> irule inl_first_cut_reassemble_value >>
+  simp[] >>
+  conj_tac >- fs[Abbr `omitted`] >>
+  qexistsl_tac [`G`,`H`,`a`,`discarded`,`f`,`h`,`hs`,`i`,`om`,`oms`,`s`,`tn`] >> simp[]
 QED
 
 Theorem inl_first_cut_close_restore:

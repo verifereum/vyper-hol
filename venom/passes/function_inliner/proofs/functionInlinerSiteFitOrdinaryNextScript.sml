@@ -196,7 +196,7 @@ Proof
   simp[occurrence_sites_step_def] >> metis_tac[]
 QED
 
-Triviality inl_fit_ordinary_position:
+Theorem inl_fit_ordinary_position:
   inl_site_layout C C' id ist ist' site /\
   inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
   wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
