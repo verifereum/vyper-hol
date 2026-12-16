@@ -3866,7 +3866,6 @@ Resume eval_storage_well_formed_on_mutual[IntCall_body_integration]:
      qpat_assum `env.type_defs = get_tenv cx` (fn th => rewrite_tac[th]) >>
      qpat_assum `sig.param_types = MAP SND callable2` (fn th => rewrite_tac[th])) >>
   `LENGTH callable2 - LENGTH es <= LENGTH callable3` by decide_tac >>
-  drule_then assume_tac vyperTypeBindArgumentsTheory.default_types_widen >>
   qmatch_asmsub_rename_tac `exprs_runtime_typed env es actual_vs` >>
   qmatch_asmsub_rename_tac
     `exprs_runtime_typed (defaults_env env_body) (DROP _ callable3) dflt_vs` >>
