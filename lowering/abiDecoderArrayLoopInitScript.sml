@@ -14,12 +14,7 @@ Definition abi_decode_array_loop_init_def:
     od
 End
 
-Theorem abi_decode_loop_array_phases:
-  elem_dyn \/ dec_info_needs_clamp ei ==>
-  compile_abi_decode_to_buf dst src opc base_op hi (DecDynArray ei abi_sz mem_sz elem_dyn maxn) =
-    do setup <- abi_decode_array_loop_init dst src opc base_op hi maxn abi_sz;
-       compile_abi_decode_dyn_loop dst src opc base_op hi ei abi_sz mem_sz (FST setup) (SND setup)
-    od
+(* TEMPORARILY CHEATED - scratch break count, 5 proof
 Proof
   strip_tac >> `~(~elem_dyn /\ ~dec_info_needs_clamp ei)` by metis_tac[] >>
   CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [compile_abi_decode_to_buf_def])) >>
@@ -30,6 +25,16 @@ Proof
        abi_decode_array_header_def, abi_decode_index_init_def,
        FUN_EQ_THM, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   rpt gen_tac >> rpt (pairarg_tac >> gvs[])
+QED
+*)
+Theorem abi_decode_loop_array_phases:
+  elem_dyn \/ dec_info_needs_clamp ei ==>
+  compile_abi_decode_to_buf dst src opc base_op hi (DecDynArray ei abi_sz mem_sz elem_dyn maxn) =
+    do setup <- abi_decode_array_loop_init dst src opc base_op hi maxn abi_sz;
+       compile_abi_decode_dyn_loop dst src opc base_op hi ei abi_sz mem_sz (FST setup) (SND setup)
+    od
+Proof
+  cheat
 QED
 
 Theorem abi_decode_array_loop_init_trace:

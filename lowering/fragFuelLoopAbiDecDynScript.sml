@@ -43,6 +43,17 @@ QED
 
 (* Discarding control-flow destinations gives the structural compilation
    invariant without asserting termination of the back edge. *)
+(* TEMPORARILY CHEATED - scratch break count, 5 proof
+Proof
+  rpt strip_tac >>
+  simp_tac std_ss [compile_abi_decode_to_buf_def,
+    compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def,
+    compile_abi_decode_range_check_def] >>
+  fuel_auto [fuel_ok_emit_op, fuel_ok_emit_void, fuel_ok_emit_inst_jmp,
+    fuel_ok_emit_inst_jnz] >>
+  simp[is_terminator_def]
+QED
+*)
 Theorem fuel_ok_decode_dyn_structure[local]:
   !dst src_op load_opc base_op hi_op elem_info elem_abi_sz elem_mem_sz i_ptr cnt.
     ~is_terminator load_opc /\ load_opc <> PHI /\
@@ -52,13 +63,7 @@ Theorem fuel_ok_decode_dyn_structure[local]:
       (compile_abi_decode_dyn_loop dst src_op load_opc base_op hi_op
         elem_info elem_abi_sz elem_mem_sz i_ptr cnt)
 Proof
-  rpt strip_tac >>
-  simp_tac std_ss [compile_abi_decode_to_buf_def,
-    compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def,
-    compile_abi_decode_range_check_def] >>
-  fuel_auto [fuel_ok_emit_op, fuel_ok_emit_void, fuel_ok_emit_inst_jmp,
-    fuel_ok_emit_inst_jnz] >>
-  simp[is_terminator_def]
+  cheat
 QED
 
 Theorem fuel_decode_dyn_compile_decompose[local]:

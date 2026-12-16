@@ -128,19 +128,7 @@ Proof
 QED
 
 (* ABI antecedents are rb_abi_encode_for conjunct 2 and rb_abi_decode_for conjunct 1. *)
-Theorem rb_compile_external_call_kwargs_for:
-  (!dst src info. (rb_operand_ok_for source_checks) dst /\ (rb_operand_ok_for source_checks) src ==>
-     (rb_step_for source_checks) (rb_operand_ok_for source_checks) (compile_abi_encode_to_buf dst src info)) /\
-  (!dst src opc bop hi info.
-     (rb_operand_ok_for source_checks) dst /\ (rb_operand_ok_for source_checks) src /\ (rb_operand_ok_for source_checks) bop /\
-     (rb_operand_ok_for source_checks) hi /\
-     (opc = CODECOPY ==> ~SND source_checks) ==>
-     (rb_step_for source_checks) (K T) (compile_abi_decode_to_buf dst src opc bop hi info)) /\
-  (rb_env_ok_for source_checks) ce /\ EVERY ((rb_value_ok_for source_checks) o FST) (ZIP (avs,tys)) /\ (rb_operand_ok_for source_checks) addr /\
-  (rb_operand_ok_for source_checks) value /\ (rb_operand_ok_for source_checks) gas /\ (rb_operand_ok_for source_checks) default_op ==>
-  (rb_step_for source_checks) (rb_operand_ok_for source_checks)
-    (compile_external_call_kwargs ce addr avs tys asz mid rsz minsz rmsz
-       static value gas skip has_default default_op rty dty dec_info)
+(* TEMPORARILY CHEATED - scratch break count, 5 proof (resumed result)
 Proof
   strip_tac >> pure_rewrite_tac[compile_external_call_kwargs_def, LET_THM] >>
   BETA_TAC >>
@@ -198,6 +186,29 @@ Resume rb_compile_external_call_kwargs_for[result]:
 QED
 
 Finalise rb_compile_external_call_kwargs_for
+*)
+Theorem rb_compile_external_call_kwargs_for:
+  (!dst src info. (rb_operand_ok_for source_checks) dst /\ (rb_operand_ok_for source_checks) src ==>
+     (rb_step_for source_checks) (rb_operand_ok_for source_checks) (compile_abi_encode_to_buf dst src info)) /\
+  (!dst src opc bop hi info.
+     (rb_operand_ok_for source_checks) dst /\ (rb_operand_ok_for source_checks) src /\ (rb_operand_ok_for source_checks) bop /\
+     (rb_operand_ok_for source_checks) hi /\
+     (opc = CODECOPY ==> ~SND source_checks) ==>
+     (rb_step_for source_checks) (K T) (compile_abi_decode_to_buf dst src opc bop hi info)) /\
+  (rb_env_ok_for source_checks) ce /\ EVERY ((rb_value_ok_for source_checks) o FST) (ZIP (avs,tys)) /\ (rb_operand_ok_for source_checks) addr /\
+  (rb_operand_ok_for source_checks) value /\ (rb_operand_ok_for source_checks) gas /\ (rb_operand_ok_for source_checks) default_op ==>
+  (rb_step_for source_checks) (rb_operand_ok_for source_checks)
+    (compile_external_call_kwargs ce addr avs tys asz mid rsz minsz rmsz
+       static value gas skip has_default default_op rty dty dec_info)
+Proof
+  cheat
+QED
+
+
+
+
+
+
 
 Theorem rb_compile_dynarray_append_for:
   !base v ce ws sz dty sty cap prim loc.

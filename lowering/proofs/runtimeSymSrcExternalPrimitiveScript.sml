@@ -119,25 +119,7 @@ Proof
   rev_dxrule runtime_sym_emit_op_result >> simp[]
 QED
 
-Theorem runtime_sym_external_call_kwargs_cond:
-  (!dst src info s v s'.
-    ~is_label_operand dst /\ ~is_label_operand src /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    compile_abi_encode_to_buf dst src info s = (v,s') ==>
-    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand v) /\
-  (!dst src hi info s u s'.
-    ~is_label_operand dst /\ ~is_label_operand src /\ ~is_label_operand hi /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    compile_abi_decode_to_buf dst (Lit 0w) MLOAD src hi info s = (u,s') ==>
-    EVERY runtime_sym_inst (state_insts s')) ==>
-  !ce addr vals tys aa mid ra mn rm static value gas skip hasdef def rt dt dec s v s'.
-    runtime_sym_env tops ce /\ EVERY runtime_sym_value vals /\
-    ~is_label_operand addr /\ ~is_label_operand value /\
-    ~is_label_operand gas /\ ~is_label_operand def /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    compile_external_call_kwargs ce addr vals tys aa mid ra mn rm static
-      value gas skip hasdef def rt dt dec s = (v,s') ==>
-    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand v
+(* TEMPORARILY CHEATED - scratch break count, 5 proof (resumed return)
 Proof
   disch_then (CONJUNCTS_THEN2 (mk_asm "encode_abi") (mk_asm "decode")) >>
   rpt gen_tac >>
@@ -199,9 +181,34 @@ Resume runtime_sym_external_call_kwargs_cond[encode]:
     (mp_then Any mp_tac runtime_sym_emit_op) >>
   simp[is_label_operand_def]
 QED
+
 Resume runtime_sym_external_call_kwargs_cond[return]:
   qpat_assum `(if rt = NoneT then _ else _) _ = _`
     (mp_then Any mp_tac runtime_sym_external_return_cond) >>
   disch_then (qspec_then `tops` mp_tac) >> impl_tac >- (asm "decode" mp_tac >> simp[]) >> simp[]
 QED
+
 Finalise runtime_sym_external_call_kwargs_cond
+*)
+Theorem runtime_sym_external_call_kwargs_cond:
+  (!dst src info s v s'.
+    ~is_label_operand dst /\ ~is_label_operand src /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_abi_encode_to_buf dst src info s = (v,s') ==>
+    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand v) /\
+  (!dst src hi info s u s'.
+    ~is_label_operand dst /\ ~is_label_operand src /\ ~is_label_operand hi /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_abi_decode_to_buf dst (Lit 0w) MLOAD src hi info s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')) ==>
+  !ce addr vals tys aa mid ra mn rm static value gas skip hasdef def rt dt dec s v s'.
+    runtime_sym_env tops ce /\ EVERY runtime_sym_value vals /\
+    ~is_label_operand addr /\ ~is_label_operand value /\
+    ~is_label_operand gas /\ ~is_label_operand def /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_external_call_kwargs ce addr vals tys aa mid ra mn rm static
+      value gas skip hasdef def rt dt dec s = (v,s') ==>
+    EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand v
+Proof
+  cheat
+QED

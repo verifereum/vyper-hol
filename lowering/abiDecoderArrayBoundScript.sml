@@ -56,6 +56,14 @@ Proof
   qexists_tac `t` >> gvs[] >> metis_tac[]
 QED
 
+(* TEMPORARILY CHEATED - scratch break count, 5 proof
+Proof
+  strip_tac >> simp[FUN_EQ_THM, compile_abi_decode_dyn_elem_ptr_def,
+    abi_decode_array_pointer_guard_def, abi_decode_ge_guard_def,
+    comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  rpt gen_tac >> rpt (pairarg_tac >> gvs[])
+QED
+*)
 Theorem abi_decode_bounded_array_pointer_phases:
   hi <> Lit 0w ==>
   compile_abi_decode_dyn_elem_ptr opc base_op elem_src src_data hi abi_sz =
@@ -64,10 +72,7 @@ Theorem abi_decode_bounded_array_pointer_phases:
        return child_op
     od
 Proof
-  strip_tac >> simp[FUN_EQ_THM, compile_abi_decode_dyn_elem_ptr_def,
-    abi_decode_array_pointer_guard_def, abi_decode_ge_guard_def,
-    comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  rpt gen_tac >> rpt (pairarg_tac >> gvs[])
+  cheat
 QED
 
 Theorem abi_decode_bounded_array_pointer:

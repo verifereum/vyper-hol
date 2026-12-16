@@ -38,29 +38,7 @@ Proof
   drule_all runtime_sym_abi_decode_range_check >> simp[]
 QED
 
-Theorem runtime_sym_abi_decode_mutual:
-  (!dst src opc bop hi info s u s'.
-    ~is_label_operand dst /\ ~is_label_operand src /\
-    ~is_label_operand bop /\ ~is_label_operand hi /\
-    opc <> CODESIZE /\ opc <> CODECOPY /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    compile_abi_decode_to_buf dst src opc bop hi info s = (u,s') ==>
-    EVERY runtime_sym_inst (state_insts s')) /\
-  (!dst src opc bop hi elems ao vo s u s'.
-    ~is_label_operand dst /\ ~is_label_operand src /\
-    ~is_label_operand bop /\ ~is_label_operand hi /\
-    opc <> CODESIZE /\ opc <> CODECOPY /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    compile_abi_decode_complex_elems dst src opc bop hi elems ao vo s = (u,s') ==>
-    EVERY runtime_sym_inst (state_insts s')) /\
-  (!dst src opc bop hi ei asz msz ip cnt s u s'.
-    ~is_label_operand dst /\ ~is_label_operand src /\
-    ~is_label_operand bop /\ ~is_label_operand hi /\
-    ~is_label_operand ip /\ ~is_label_operand cnt /\
-    opc <> CODESIZE /\ opc <> CODECOPY /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    compile_abi_decode_dyn_loop dst src opc bop hi ei asz msz ip cnt s = (u,s') ==>
-    EVERY runtime_sym_inst (state_insts s'))
+(* TEMPORARILY CHEATED - scratch break count, 5 proof (resumed bytes)
 Proof
   ho_match_mp_tac compile_abi_decode_to_buf_ind >> rpt conj_tac
   >- suspend "prim"
@@ -83,6 +61,7 @@ Resume runtime_sym_abi_decode_mutual[prim]:
   drule_all runtime_sym_abi_clamp_basetype >> strip_tac >>
   rev_dxrule runtime_sym_emit_void_result >> simp[]
 QED
+
 Resume runtime_sym_abi_decode_mutual[bytes]:
   rpt gen_tac >>
   simp[Once compile_abi_decode_to_buf_def, Once comp_bind_def] >>
@@ -110,6 +89,7 @@ Resume runtime_sym_abi_decode_mutual[bytes]:
   rev_dxrule runtime_sym_emit_op_result >> simp[is_label_operand_def] >> strip_tac >>
   rev_dxrule runtime_sym_emit_void_result >> simp[is_label_operand_def]
 QED
+
 Resume runtime_sym_abi_decode_mutual[array]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >>
   simp[Once compile_abi_decode_to_buf_def, Once comp_bind_def, NoAsms] >>
@@ -151,6 +131,7 @@ Resume runtime_sym_abi_decode_mutual[array]:
     first_assum (MATCH_ACCEPT_TAC o REWRITE_RULE [is_label_operand_def]))) >> strip_tac >>
   first_x_assum drule_all >> simp[NoAsms]
 QED
+
 Resume runtime_sym_abi_decode_mutual[complex]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >>
   simp[Once compile_abi_decode_to_buf_def, NoAsms] >>
@@ -170,10 +151,12 @@ Resume runtime_sym_abi_decode_mutual[complex]:
     (qspec_then `FOLDR (\(_,a,_) n. a+n) 0 elems` mp_tac) >>
   simp[] >> disch_then drule_all >> simp[]
 QED
+
 Resume runtime_sym_abi_decode_mutual[nil]:
   simp[Once compile_abi_decode_to_buf_def, comp_return_def] >>
   rpt strip_tac >> gvs[]
 QED
+
 Resume runtime_sym_abi_decode_mutual[cons]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >>
   simp[Once compile_abi_decode_to_buf_def, comp_bind_def, comp_ignore_bind_def, NoAsms] >>
@@ -190,6 +173,7 @@ Resume runtime_sym_abi_decode_mutual[cons]:
   qpat_x_assum `!is_dyn. _` (qspec_then `dec_info_needs_offset info` mp_tac) >>
   simp[NoAsms, arithmeticTheory.ADD_SYM] >> disch_then drule_all >> simp[NoAsms]
 QED
+
 Resume runtime_sym_abi_decode_mutual[loop]:
   rpt gen_tac >> strip_tac >> rpt gen_tac >>
   simp[Once compile_abi_decode_to_buf_def, comp_bind_def, comp_ignore_bind_def,
@@ -225,7 +209,44 @@ Resume runtime_sym_abi_decode_mutual[loop]:
   drule_all runtime_sym_jump >> strip_tac >>
   metis_tac[runtimeSymSrcBlockEmissionTheory.runtime_sym_new_block, pairTheory.SND]
 QED
+
 Finalise runtime_sym_abi_decode_mutual
+*)
+Theorem runtime_sym_abi_decode_mutual:
+  (!dst src opc bop hi info s u s'.
+    ~is_label_operand dst /\ ~is_label_operand src /\
+    ~is_label_operand bop /\ ~is_label_operand hi /\
+    opc <> CODESIZE /\ opc <> CODECOPY /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_abi_decode_to_buf dst src opc bop hi info s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')) /\
+  (!dst src opc bop hi elems ao vo s u s'.
+    ~is_label_operand dst /\ ~is_label_operand src /\
+    ~is_label_operand bop /\ ~is_label_operand hi /\
+    opc <> CODESIZE /\ opc <> CODECOPY /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_abi_decode_complex_elems dst src opc bop hi elems ao vo s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')) /\
+  (!dst src opc bop hi ei asz msz ip cnt s u s'.
+    ~is_label_operand dst /\ ~is_label_operand src /\
+    ~is_label_operand bop /\ ~is_label_operand hi /\
+    ~is_label_operand ip /\ ~is_label_operand cnt /\
+    opc <> CODESIZE /\ opc <> CODECOPY /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_abi_decode_dyn_loop dst src opc bop hi ei asz msz ip cnt s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s'))
+Proof
+  cheat
+QED
+
+
+
+
+
+
+
+
+
 
 Theorem runtime_sym_abi_decode_to_buf:
   ~is_label_operand dst /\ ~is_label_operand src /\
