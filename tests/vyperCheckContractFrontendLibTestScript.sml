@@ -738,6 +738,8 @@ val _ = check_fixture false "imported_flag/main.json";
 val _ = check_fixture false "imported_constants/main.json";
 val _ = check_fixture true "imported_constants/main.json";
 val _ = check_fixture false "imported_interface/main.json";
+(* Generated at VYPER_PIN from interface_errors with vyper -f annotated_ast,layout main.vy. *)
+val _ = check_fixture false "interface_errors/main.json";
 (* A .vyi stub's defaults (`= []`, `= ""`) are never analysed, so untyped. *)
 val _ = check_fixture false "interface_defaults/main.json";
 val _ = check_fixture false "duplicate_interface/main/c.json";

@@ -18,6 +18,7 @@ Ancestors venomInstProofs[qualified,ignore_grammar]
   o1PassLift singleUseExpansionDefs singleUseExpansionSupplyProofs
   venomFnScheduleRunner venomWf venomInst irSupply singleUseExpansionSupplySim
   venomWfProps singleUseExpansionBlockSegments singleUseExpansionOperandSyntax
+  sueReadWindow decodeAbortDefs
 
 Theorem sue_run_blocks_supply_entry:
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\
@@ -1332,11 +1333,118 @@ QED
 
 Finalise sue_joined_revert_forward_pair
 
-Theorem sue_frame_align_rf_observations:
-  fn_inst_wf fn /\ sue_frame_align C C' fn fn' s0 inst' t /\
-  inst_mem_ranges inst' t <> [] /\ ~in_revert_forward fn' t ==>
-  ?inst u. frame_reach C fn s0 inst u /\ ~in_revert_forward fn u /\
-           mem_corr inst u inst' t
+Theorem sue_aligned_decode_read[local]:
+  fn_inst_wf fn /\
+  lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block t.vs_current_bb fn'.fn_blocks = SOME (bb with bb_instructions := FLAT segs) /\
+  LIST_REL (sue_block_seg_rel (dfg_build_function fn) bs fn') bb.bb_instructions segs /\
+  LIST_REL (sue_segment_copies fn bs) bb.bb_instructions segs /\
+  ir_supply_inst_ok bs /\ set (fn_ir_vars fn) SUBSET set bs.irs_used_vars /\
+  i < LENGTH bb.bb_instructions /\ u.vs_inst_idx = i /\
+  t.vs_inst_idx = sue_segment_offset segs i + LENGTH (EL i segs) - 1 /\
+  sue_state_rel (set (fn_ir_vars fn)) u b /\
+  run_insts 0 C' (BUTLAST (EL i segs)) b = OK (sue_idx0 t) /\
+  decode_read_at fn (EL i bb.bb_instructions) u ==>
+  decode_read_at fn' (LAST (EL i segs)) t
+Proof
+  strip_tac >>
+  `MEM bb fn.fn_blocks` by metis_tac[venomExecProofsTheory.lookup_block_MEM] >>
+  `EVERY (\inst. inst_wf inst /\
+       (!v. MEM (Var v) inst.inst_operands ==> v IN set (fn_ir_vars fn)))
+       bb.bb_instructions` by
+    (rw[listTheory.EVERY_MEM] >>
+     metis_tac[sue_original_operand_covered, venomExecProofsTheory.fn_inst_wf_every_bb,
+               listTheory.EVERY_MEM]) >>
+  `MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3] /\
+    decode_abort_prefix_at bb u` by
+    (qpat_x_assum `decode_read_at fn _ u` mp_tac >>
+     simp[decodeAbortDefsTheory.decode_read_at_def]) >>
+  `?m u1 out. read_window_anchored bb.bb_instructions i m /\
+    step_inst_base (EL i bb.bb_instructions) u = OK u1 /\
+    (EL i bb.bb_instructions).inst_outputs = [out] /\
+    !v. pure_decode_run (TAKE (m - i) (DROP (SUC i) bb.bb_instructions))
+          (update_var out v u1 with vs_inst_idx := SUC i)` by
+    (qpat_x_assum `decode_abort_prefix_at bb u` mp_tac >>
+     fs[decodeAbortDefsTheory.decode_abort_prefix_at_def]) >>
+  `inst_wf (EL i bb.bb_instructions) /\
+   (!v. MEM (Var v) (EL i bb.bb_instructions).inst_operands ==> v IN set (fn_ir_vars fn))` by
+    (qpat_assum `EVERY _ bb.bb_instructions`
+      (mp_tac o Q.SPEC `i` o SRULE [listTheory.EVERY_EL]) >> simp[]) >>
+  drule_all sue_frame_segment_at >> strip_tac >>
+  drule sue_block_seg_shape >> strip_tac >>
+  `~is_terminator (EL i bb.bb_instructions).inst_opcode /\
+    (EL i bb.bb_instructions).inst_opcode <> PHI /\
+    (EL i bb.bb_instructions).inst_opcode <> INVOKE /\
+    ~is_alloca_op (EL i bb.bb_instructions).inst_opcode` by
+    gvs[is_alloca_op_def, is_terminator_def] >>
+  drule_all (iffLR sue_block_seg_ordinary_exact) >> strip_tac >>
+  `ir_supply_inst_ok si /\ set (fn_ir_vars fn) SUBSET set si.irs_used_vars` by
+    fs[sue_supply_extends_def, pred_setTheory.SUBSET_DEF] >>
+  `sue_result_rel (set (fn_ir_vars fn))
+    (step_inst 0 C' (EL i bb.bb_instructions) u)
+    (step_inst 0 C' (LAST (EL i segs)) t)` by
+    (irule sue_expand_inst_supply_final_step >> metis_tac[]) >>
+  `?t1. step_inst_base (LAST (EL i segs)) t = OK t1 /\
+        sue_state_rel (set (fn_ir_vars fn)) u1 t1` by
+    (Cases_on `step_inst_base (LAST (EL i segs)) t` >>
+     gvs[venomExecSemanticsTheory.step_inst_non_invoke, sue_result_rel_def, stateEquivTheory.lift_result_def]) >>
+  `sue_segment_offset segs (SUC i) = SUC t.vs_inst_idx` by
+    (simp[sue_segment_offset_suc] >> Cases_on `EL i segs` >> fs[] >> decide_tac) >>
+  `get_instruction (bb with bb_instructions := FLAT segs) t.vs_inst_idx =
+    SOME (LAST (EL i segs))` by
+    (qpat_assum `t.vs_inst_idx = _` (fn th => PURE_REWRITE_TAC [th]) >>
+     irule sue_joined_endpoint_lookup >> simp[]) >>
+  `t.vs_inst_idx < LENGTH (FLAT segs) /\
+    EL t.vs_inst_idx (FLAT segs) = LAST (EL i segs)` by
+    (qpat_x_assum `get_instruction _ t.vs_inst_idx = _` mp_tac >>
+     simp[get_instruction_def] >> IF_CASES_TAC >> simp[]) >>
+  `MEM (LAST (EL i segs)).inst_opcode [MLOAD; ILOAD; SHA3]` by metis_tac[] >>
+  `decode_abort_prefix_at (bb with bb_instructions := FLAT segs) t`
+    suffices_by
+    (REWRITE_TAC [decodeAbortDefsTheory.decode_read_at_def] >> metis_tac[]) >>
+  drule_all sue_segments_read_window_anchored >> strip_tac >>
+  `read_window_anchored (FLAT segs) t.vs_inst_idx
+      (sue_segment_offset segs (SUC m) - 1)` by
+    (`sue_segment_offset segs (SUC i) - 1 = t.vs_inst_idx` by decide_tac >>
+     metis_tac[]) >>
+  `t.vs_inst_idx < LENGTH (bb with bb_instructions := FLAT segs).bb_instructions /\
+    MEM (EL t.vs_inst_idx (bb with bb_instructions := FLAT segs).bb_instructions)
+        .inst_opcode [MLOAD; ILOAD; SHA3]` by
+    (REWRITE_TAC [venomInstTheory.basic_block_accfupds, combinTheory.K_THM] >> metis_tac[]) >>
+  pop_assum (fn th => PURE_REWRITE_TAC [decodeAbortDefsTheory.decode_abort_prefix_at_def,
+                                       th, COND_CLAUSES]) >>
+  REWRITE_TAC [venomInstTheory.basic_block_accfupds, combinTheory.K_THM] >>
+  qpat_assum `EL t.vs_inst_idx (FLAT segs) = _`
+    (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `t.vs_inst_idx < LENGTH (FLAT segs)`
+    (fn th => PURE_REWRITE_TAC [th, COND_CLAUSES]) >>
+  qexistsl_tac [`sue_segment_offset segs (SUC m) - 1`, `t1`, `out`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- metis_tac[] >>
+  gen_tac >>
+  `sue_segment_offset segs (SUC m) - 1 - t.vs_inst_idx =
+      sue_segment_offset segs (SUC m) - sue_segment_offset segs (SUC i)` by decide_tac >>
+  pop_assum (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `sue_segment_offset segs (SUC i) = SUC t.vs_inst_idx`
+    (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  `i < m /\ m < LENGTH bb.bb_instructions` by
+    fs[decodeAbortDefsTheory.read_window_anchored_def] >>
+  irule sue_decode_window_run >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`set (fn_ir_vars fn)`, `dfg_build_function fn`, `fn'`, `bs`,
+     `update_var out v u1 with vs_inst_idx := SUC i`, `bb.bb_instructions`] >>
+  simp[] >>
+  fs[sue_state_rel_def, venomStateTheory.update_var_def, stateFrameTheory.execution_frame_updates,
+     finite_mapTheory.FLOOKUP_UPDATE]
+QED
+
+Theorem sue_frame_align_memory_observations[local]:
+  fn_inst_wf fn /\
+  sue_frame_align C C' fn fn' s0 inst' t /\ inst_mem_ranges inst' t <> [] ==>
+  ?inst u. frame_reach C fn s0 inst u /\ mem_corr inst u inst' t /\
+    (in_revert_forward fn u ==> in_revert_forward fn' t) /\
+    (decode_read_at fn inst u ==> decode_read_at fn' inst' t)
 Proof
   rw[sue_frame_align_def] >>
   `MEM bb fn.fn_blocks` by
@@ -1350,7 +1458,6 @@ Proof
   `MEM (EL u.vs_inst_idx bb.bb_instructions) (fn_insts fn)` by
     metis_tac[venomFnInstsProofsTheory.MEM_fn_insts,listTheory.EL_MEM] >>
   drule_all sue_joined_segment_observations >> strip_tac >>
-  qexistsl [`EL u.vs_inst_idx bb.bb_instructions`, `u`] >> simp[] >>
   drule sue_block_seg_shape >> strip_tac >>
   qmatch_asmsub_abbrev_tac `inst_mem_ranges (EL j seg) t <> []` >>
   `~(j < LENGTH (FRONT seg))` by
@@ -1371,9 +1478,25 @@ Proof
     (rpt strip_tac >> irule sue_joined_revert_forward_pair >>
      goal_assum (drule_at Any) >>
      qexistsl [`set (fn_ir_vars fn)`,`bs`,`dfg_build_function fn`,`fn`,`fn'`] >> simp[]) >>
-  qpat_x_assum `~in_revert_forward fn' t` mp_tac >>
-  simp[contextCodegenRelTheory.in_revert_forward_def,contextCodegenRelTheory.revert_forward_at_def] >>
-  metis_tac[]
+  `EL j seg = LAST seg` by metis_tac[sue_frame_segment_prefix_index] >>
+  `TAKE j (BUTLAST seg) = BUTLAST seg` by
+    simp[listTheory.TAKE_LENGTH_ID_rwt2] >>
+  qexistsl [`EL u.vs_inst_idx bb.bb_instructions`, `u`] >> simp[] >>
+  conj_tac
+  >- (simp[contextCodegenRelTheory.in_revert_forward_def,
+            contextCodegenRelTheory.revert_forward_at_def] >> metis_tac[]) >>
+  strip_tac >> simp[Abbr `seg`] >> irule sue_aligned_decode_read >>
+  conj_tac >- metis_tac[] >>
+  qexistsl [`C'`, `b`, `bb`, `bs`, `fn`, `u`] >> fs[]
+QED
+
+Theorem sue_frame_align_rf_observations:
+  fn_inst_wf fn /\ sue_frame_align C C' fn fn' s0 inst' t /\
+  inst_mem_ranges inst' t <> [] /\ ~in_revert_forward fn' t ==>
+  ?inst u. frame_reach C fn s0 inst u /\ ~in_revert_forward fn u /\
+           mem_corr inst u inst' t
+Proof
+  strip_tac >> drule_all sue_frame_align_memory_observations >> metis_tac[]
 QED
 
 Theorem sue_frame_reach_align:
@@ -1458,7 +1581,8 @@ Theorem sue_expand_function_supply_frame_sim_rf:
 Proof
   strip_tac >> rw[frame_sim_rf_def] >>
   drule_all sue_frame_reach_align >> strip_tac >>
-  irule sue_frame_align_rf_observations >> metis_tac[]
+  drule_all sue_frame_align_memory_observations >> strip_tac >>
+  fs[contextCodegenRelTheory.mem_check_exempt_def] >> metis_tac[]
 QED
 
 (* ===== The stage contract (run 6) ===== *)

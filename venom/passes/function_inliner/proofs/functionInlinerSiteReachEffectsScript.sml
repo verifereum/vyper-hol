@@ -265,6 +265,7 @@ QED
 (* The active request observation needs no successor-fetch hypothesis. *)
 Theorem inl_reach_effect_request:
   inl_reach_aligned vs C C' lo D site s t w /\ inliner_guarded_taint D C vs /\
+  inliner_headroom_at C s.rc_state /\
   inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst /\
   t.rc_inst.inst_opcode = s.rc_inst.inst_opcode /\ s.rc_inst.inst_outputs = [v] /\
   inl_reach_effect_inputs lo w.rw_sites w.rw_dyn
@@ -333,6 +334,7 @@ QED
 Theorem inl_reach_next_effect_post:
   inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
   inl_reach_aligned vs C C' lo D site s t w /\ inliner_guarded_taint D C vs /\
+  inliner_headroom_at C s.rc_state /\
   wf_function s.rc_fn /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
   inst_wf s.rc_inst /\ inst_wf t.rc_inst /\
   inl_effect_outputs w.rw_frame w.rw_coframes s.rc_inst t.rc_inst /\
@@ -376,6 +378,12 @@ Proof
     simp[inliner_allocation_fits_def, dalloca_no_wrap_def] >>
   `active_inst s.rc_fn ni (sp with vs_inst_idx := SUC s.rc_state.vs_inst_idx) /\
    step_inst 0 C s.rc_inst s.rc_state = OK sp` by metis_tac[] >>
+  `~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state` by
+    (drule_then assume_tac guarded_frame_reachable_plain >>
+     drule inliner_nonwindow_checked_reach >>
+     fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then assume_tac inl_reach_checked_next >>
   drule_all inl_reach_ordinary_post_step_no_dalloca_add_sub >>
   simp[occurrence_sites_step_def] >> strip_tac >>
   (* Use the actual post states and next fetch, with no change of activation. *)
@@ -422,6 +430,25 @@ Proof
      irule inl_reach_post_available_shift >>
      qexistsl_tac [`s.rc_inst`, `t.rc_inst`, `t.rc_state`] >>
      fs[inl_available_def, EVERY_MEM] >> metis_tac[]) >>
+  `EVERY (\g. inl_reach_zero_offsets g tG' un) (fnw::w.rw_coframes)` by
+    (`EVERY (\g. inl_reach_zero_offsets g t.rc_prov t.rc_state)
+       (f::w.rw_coframes)` by simp[] >>
+     `~is_terminator t.rc_inst.inst_opcode` by metis_tac[] >>
+     `!out b c x. s.rc_inst.inst_outputs = [out] /\
+       ~retpc_var f.if_fn out /\
+       occurrence_out f.if_owner w.rw_occ_params f.if_occ s.rc_inst sp = NONE /\
+       out_prov s.rc_params f.if_prov s.rc_inst sp = SOME (b,0) /\
+       out_prov t.rc_params t.rc_prov t.rc_inst tp = SOME (c,0) /\
+       lookup_var out sp = SOME x ==>
+       ?y. lookup_var (f.if_var out) tp = SOME y /\ x - n2w b = y - n2w c` by
+       fs[MEM, out_prov_def] >>
+     drule_all inl_reach_zero_offsets_step >>
+     disch_then (qspecl_then
+       [`SUC t.rc_state.vs_inst_idx`, `SUC s.rc_state.vs_inst_idx`, `tn'.t_var`] mp_tac) >>
+     simp[Abbr `fnw`, Abbr `fp`, Abbr `G'`, Abbr `H'`, Abbr `sn`,
+        Abbr `tG'`, Abbr `un`]) >>
+  qpat_assum `EVERY (\g. inl_reach_zero_offsets _ _ _) (fnw::w.rw_coframes)`
+    (strip_assume_tac o SIMP_RULE bool_ss [EVERY_DEF]) >>
   (* Identify the replay records with the canonical ordinary-post witness. *)
   `fnw = f with <|if_state := sn; if_occ := H'; if_prov := G'; if_tvar := tn'.t_var|>` by
     simp_tac (srw_ss()) [Abbr `fnw`, Abbr `fp`] >>
@@ -435,6 +462,7 @@ Proof
   qpat_x_assum `inl_at_activation vs C' a'` mp_tac >>
   qpat_x_assum `inl_site_frame_position site fnw _ a'` mp_tac >>
   qpat_x_assum `inl_R _ _ _ _ _ _ (fnw::w.rw_coframes) _` mp_tac >>
+  qpat_x_assum `inl_reach_zero_offsets fnw _ _` mp_tac >>
   qpat_x_assum `inl_reach_frame_ghost _ _ fnw _ _` mp_tac >>
   simp[Abbr `sn`, Abbr `un`]
 QED

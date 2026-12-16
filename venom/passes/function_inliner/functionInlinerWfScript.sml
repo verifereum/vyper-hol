@@ -210,14 +210,21 @@ Proof
   simp_tac (srw_ss()) [] >>
   conj_tac >- simp[DROP_EQ_NIL] >>
   conj_tac >- simp[last_drop] >>
-  conj_tac >- (rpt strip_tac >> gvs[EL_DROP] >>
+  conj_tac >- (qx_gen_tac `j` >> strip_tac >>
+    `j + (i + 1) < LENGTH bb.bb_instructions` by decide_tac >>
+    qpat_x_assum `is_terminator (EL _ (DROP _ _)).inst_opcode` mp_tac >>
+    asm_simp_tac bool_ss [EL_DROP] >>
+    strip_tac >>
     qpat_x_assum `!k. _ /\ is_terminator _ ==> _`
-      (qspec_then `i' + (i + 1)` mp_tac) >> simp[] >> decide_tac) >>
-  rpt strip_tac >>
-  `i' + (i + 1) < LENGTH bb.bb_instructions /\
-   j + (i + 1) < LENGTH bb.bb_instructions` by decide_tac >>
-  fs[EL_DROP] >>
-  first_x_assum (qspecl_then [`i' + (i + 1)`, `j + (i + 1)`] mp_tac) >> simp[]
+      (qspec_then `j + (i + 1)` mp_tac) >> simp[] >> decide_tac) >>
+  qx_genl_tac [`j`, `k`] >> strip_tac >>
+  `j + (i + 1) < LENGTH bb.bb_instructions /\
+   k + (i + 1) < LENGTH bb.bb_instructions` by decide_tac >>
+  simp[EL_DROP] >>
+  qpat_x_assum `!j k. _ /\ _ /\ _ ==> _`
+    (qspecl_then [`j + (i + 1)`, `k + (i + 1)`] mp_tac) >>
+  qpat_x_assum `(EL k (DROP _ _)).inst_opcode = PHI` mp_tac >>
+  simp[EL_DROP]
 QED
 
 Theorem inline_return_succs:

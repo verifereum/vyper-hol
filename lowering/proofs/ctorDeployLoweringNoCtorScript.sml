@@ -729,35 +729,6 @@ Proof
   EVAL_TAC
 QED
 
-Theorem no_ctor_late_dft:
-  fn = (mk_raw_function "__deploy"
-      [<| bb_label := "__deploy"; bb_instructions :=
-        [mk_inst 0 ASSIGN [Lit p] ["%0"];
-         mk_inst 4 ASSIGN [Var "%0"] ["formal_var_1"];
-         mk_inst 3 ASSIGN [Lit n] ["formal_var_0"];
-         mk_inst 1 CODECOPY [Var "formal_var_1"; Label "runtime_begin";
-                             Var "formal_var_0"] [];
-         mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
-         mk_inst 5 ASSIGN [Lit n] ["formal_var_2"];
-         mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]) with
-    <| fn_eom := SOME e; fn_mems_used := mems;
-       fn_bb_eom := FEMPTY |+ ("__deploy",e);
-       fn_fmp_signature := SOME
-         <| fms_has_fmp_param := F; fms_publishes := F |> |> ==>
-  dftDefs$dft_fn fn = fn with fn_blocks :=
-    [<| bb_label := "__deploy"; bb_instructions :=
-      [mk_inst 3 ASSIGN [Lit n] ["formal_var_0"];
-       mk_inst 0 ASSIGN [Lit p] ["%0"];
-       mk_inst 4 ASSIGN [Var "%0"] ["formal_var_1"];
-       mk_inst 1 CODECOPY [Var "formal_var_1"; Label "runtime_begin";
-                           Var "formal_var_0"] [];
-       mk_inst 5 ASSIGN [Lit n] ["formal_var_2"];
-       mk_inst 6 ASSIGN [Var "%0"] ["formal_var_3"];
-       mk_inst 2 RETURN [Var "formal_var_3"; Var "formal_var_2"] []] |>]
-Proof
-  strip_tac >> gvs[] >> EVAL_TAC
-QED
-
 Theorem no_ctor_late_cfg_norm:
   fn = (mk_raw_function "__deploy"
       [<| bb_label := "__deploy"; bb_instructions :=

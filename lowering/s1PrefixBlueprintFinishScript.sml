@@ -214,7 +214,10 @@ Resume blueprint_finish_prefix_from_dispatch[materialized]:
     (match_mp_tac bodyPtrBytestringBuiltinsExternalSliceTheory.reserved_operand_ghost_frame >> simp[]) >>
   `!x. amount = Var x \/ sop = SOME (Var x) ==> not_fresh_at sm x` by
     (rpt strip_tac >> qpat_assum `!x. MEM (Var x) _ \/ _ ==> _` irule >> simp[MEM]) >>
-  `eval_operand amount t = SOME aw /\ op_taint tt amount = {}` by metis_tac[] >>
+  `eval_operand amount t = SOME aw /\ op_taint tt amount = {}` by (qpat_assum `!op. _ ==> eval_operand op t = _ /\ _`
+      (qspec_then `amount` mp_tac) >>
+     impl_tac >- (rpt strip_tac >> first_x_assum irule >> simp[]) >>
+     simp[]) >>
   `(case sop of NONE => sw = NONE | SOME op =>
       ?w. sw = SOME w /\ eval_operand op t = SOME w /\ op_taint tt op = {})` by
     (Cases_on `sop` >> Cases_on `sw` >> gvs[optionTheory.OPTREL_def] >> metis_tac[]) >>

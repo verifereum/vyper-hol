@@ -1412,7 +1412,7 @@ Resume sue_join_prefix_extends[join_phi_extends]:
   PairCases_on `r` >> simp[]
 QED
 
-Finalise sue_join_prefix_extends
+Finalise sue_join_prefix_extends[local]
 
 Theorem sue_join_segment_at_prefix[local]:
   wf_function fn /\ fn.fn_blocks = before ++ bb::after /\
@@ -1493,7 +1493,7 @@ Resume sue_join_segment_at_prefix[join_segment_suffix]:
      listTheory.EVERY_APPEND, listTheory.APPEND_ASSOC] >> metis_tac[]
 QED
 
-Finalise sue_join_segment_at_prefix
+Finalise sue_join_segment_at_prefix[local]
 
 Theorem sue_join_segment_relation[local]:
   wf_function fn /\ fn_inst_wf fn /\ ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\

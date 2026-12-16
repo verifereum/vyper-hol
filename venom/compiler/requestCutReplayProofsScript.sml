@@ -1,5 +1,6 @@
 Theory requestCutReplayProofs
 Ancestors
+  ptrSafeRun[qualified]
   e2eRequestCutDefs jointRequestCut o1RequestContract contextRawReachable
   frameRawProjection frameJointTrace stepWriteFootprintBase
   concretizePtrOrdinaryNext concretizePtrCoverageStaticMemReachability
@@ -58,7 +59,7 @@ Proof
   `MEM fn C.ctx_functions` by
     (qpat_assum `raw_reachable vs C fn inst s`
         (mp_tac o MATCH_MP ptr_raw_reachable_frame) >>
-     metis_tac[frame_reachable_functions_member]) >>
+     metis_tac[ptrSafeRunTheory.frame_reachable_functions_member]) >>
   `EVERY bb_well_formed fn.fn_blocks` by
     (fs[EVERY_MEM, wf_function_def] >> metis_tac[]) >>
   `~is_terminator inst.inst_opcode` by

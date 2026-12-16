@@ -11,7 +11,7 @@
 Theory fmpStageFmpStepsLive
 Ancestors
   fmpStageRel fmpStepSupply livenessTerminationProofs livenessInvariantProofs
-  livenessDefs venomInst list
+  livenessDefs venomInst irSupply[qualified] list
 
 Theorem fmp_live_ir_vars:
   MEM v (live_vars_at (liveness_analyze fn) lbl i) ==> MEM v (fn_ir_vars fn)
@@ -22,7 +22,7 @@ Proof
   `MEM v (livenessDefs$fn_all_vars fn.fn_blocks)` by
     metis_tac[lv_bounded_read, live_vars_at_def] >>
   gvs[livenessDefsTheory.fn_all_vars_def, MEM_FLAT, MEM_MAP,
-      fn_ir_vars_member, inst_defs_def] >> metis_tac[]
+      irSupplyTheory.fn_ir_vars_member, inst_defs_def] >> metis_tac[]
 QED
 
 Theorem fmp_stage_runner_fresh:

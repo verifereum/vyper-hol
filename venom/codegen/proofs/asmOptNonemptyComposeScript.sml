@@ -65,3 +65,24 @@ Proof
   rpt gen_tac >> CASE_TAC >> PairCases_on `x` >> rw[] >>
   metis_tac[]
 QED
+
+Theorem asm_opt_finalizer_relation:
+  !R. (!p. R p p) /\
+  (!p q r. R p q /\ R q r ==> R p r) /\
+  (!p. R p (FST (prune_unreachable_code p))) /\
+  (!p. R p (FST (merge_iszero p))) /\
+  (!p. R p (FST (merge_jumpdests p))) /\
+  (!p. R p (FST (prune_inefficient_jumps p))) /\
+  (!p. R p (FST (optimize_inefficient_jumps p))) /\
+  (!p. R p (FST (prune_unused_jumpdests p))) /\
+  (!p q c. stack_peephole_opts p = SOME (q,c) ==> R p q) ==>
+  !policy p q. asm_opt_finalizer policy p = SOME q ==> R p q
+Proof
+  gen_tac >> strip_tac >>
+  `!p q c. optimize_round p = SOME (q,c) ==> R p q` by
+    (match_mp_tac (Q.SPEC `R` optimize_round_relation) >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `!n p q. optimize_assembly_rounds n p = SOME q ==> R p q` by
+    (match_mp_tac (Q.SPEC `R` optimize_rounds_relation) >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  rw[asm_opt_finalizer_def, optimize_assembly_def] >>
+  gvs[AllCaseEqs()] >> metis_tac[]
+QED

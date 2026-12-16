@@ -87,7 +87,8 @@ Proof
      asm_rewrite_tac[]) >>
   qpat_assum `fn_ptr_ok _ fn` (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
   qpat_assum `!i. MEM i (fn_insts fn) ==> _` (drule_then strip_assume_tac) >>
-  Cases_on `inst.inst_opcode` >> fs[is_raw_fmp_opcode_def]
+  Cases_on `inst.inst_opcode` >> qpat_x_assum `is_raw_fmp_opcode _` mp_tac >>
+  simp[NoAsms, is_raw_fmp_opcode_def] >> fs[]
 QED
 
 Definition reject_prefix_opcode_def[local]:

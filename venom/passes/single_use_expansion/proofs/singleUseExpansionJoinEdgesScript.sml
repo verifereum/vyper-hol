@@ -121,8 +121,8 @@ QED
 
 (* The source of a prefix copy is either an ordinary operand at this key,
    or a source PHI pair on this predecessor edge. *)
-Definition sue_join_prefix_copy_def[local]:
-  sue_join_prefix_copy fn i a <=>
+Definition sue_prefix_copy_from_input_def[local]:
+  sue_prefix_copy_from_input fn i a <=>
     ?op v. a.inst_opcode = ASSIGN /\ a.inst_operands = [op] /\
       a.inst_outputs = [v] /\
       ((i.inst_opcode <> PHI /\ MEM op i.inst_operands /\
@@ -139,7 +139,7 @@ Definition sue_join_map_edges_def[local]:
       ?pre ops. sue_join_segment edits i = pre ++ [i with inst_operands := ops] /\
         (i.inst_opcode = PHI ==>
           pre = [] /\ sue_join_phi_alignment fn edits i.inst_operands ops) /\
-        EVERY (sue_join_prefix_copy fn i) pre
+        EVERY (sue_prefix_copy_from_input fn i) pre
 End
 
 Theorem sue_join_map_edges_empty[local]:
@@ -154,7 +154,7 @@ Theorem sue_join_map_edges_update[local]:
   sue_join_front_mono edits (edits |+ (i.inst_id,pre ++ [i with inst_operands := ops])) /\
   (i.inst_opcode = PHI ==> pre = [] /\
     sue_join_phi_alignment fn (edits |+ (i.inst_id,pre ++ [i with inst_operands := ops]))
-      i.inst_operands ops) /\ EVERY (sue_join_prefix_copy fn i) pre ==>
+      i.inst_operands ops) /\ EVERY (sue_prefix_copy_from_input fn i) pre ==>
   sue_join_map_edges fn (edits |+ (i.inst_id,pre ++ [i with inst_operands := ops]))
 Proof
   strip_tac >> simp[sue_join_map_edges_def, sue_join_segment_update] >> rpt strip_tac >>
@@ -188,7 +188,7 @@ Proof
   >- (`edits' = edits |+ (term.inst_id, (pre ++ [a]) ++ [term with inst_operands := ops])` by
         (simp[FRONT_APPEND, LAST_APPEND] >> pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC, APPEND] >> simp[]) >>
       pop_assum SUBST_ALL_TAC >> irule sue_join_map_edges_update >>
-      fs[wf_function_def] >> simp[sue_join_prefix_copy_def] >> metis_tac[]) >>
+      fs[wf_function_def] >> simp[sue_prefix_copy_from_input_def] >> metis_tac[]) >>
   simp[sue_join_edge_placed_def, sue_join_segment_update, FRONT_APPEND, LAST_APPEND]
 QED
 
@@ -271,7 +271,7 @@ QED
 Theorem sue_join_ordinary_copy_source[local]:
   i.inst_opcode <> PHI /\ sue_expand_inst_supply g s i = (out,s') ==>
   ?pre ops. out = pre ++ [i with inst_operands := ops] /\
-    EVERY (sue_join_prefix_copy fn i) pre
+    EVERY (sue_prefix_copy_from_input fn i) pre
 Proof
   Cases_on `sue_should_skip i.inst_opcode`
   >- (simp[sue_expand_inst_supply_def] >> strip_tac >>
@@ -283,7 +283,7 @@ Proof
   simp[sue_expand_inst_supply_def] >> strip_tac >>
   qexistsl [`copies`, `python_stack_operands i.inst_opcode nops`] >> simp[] >>
   drule sue_expand_ops_supply_syntax >> simp[] >> strip_tac >>
-  fs[EVERY_MEM, sue_join_prefix_copy_def, Abbr `stored`, python_stack_operands_def] >>
+  fs[EVERY_MEM, sue_prefix_copy_from_input_def, Abbr `stored`, python_stack_operands_def] >>
   metis_tac[MEM_REVERSE]
 QED
 
@@ -378,7 +378,7 @@ Theorem sue_join_fold_edge_copy_origin:
 Proof
   strip_tac >> drule_all sue_join_fold_edges >> simp[sue_join_map_edges_def] >>
   disch_then drule >> strip_tac >> fs[FRONT_APPEND, EVERY_MEM] >>
-  first_x_assum drule >> simp[sue_join_prefix_copy_def]
+  first_x_assum drule >> simp[sue_prefix_copy_from_input_def]
 QED
 
 Theorem sue_join_edge_placed_project:

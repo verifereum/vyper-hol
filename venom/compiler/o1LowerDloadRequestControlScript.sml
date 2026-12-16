@@ -22,7 +22,12 @@ Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   gvs[] >>
-  ld_run_source_tac >> ld_run_entry_tac >>
+  ld_run_source_tac >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn i s1` by
+    (drule occ_frame_reachable_projection >> strip_tac >>
+     metis_tac[o1LowerDloadRunnerBoundaryTheory.ld_runner_enters_before_decode]) >>
+  ld_run_entry_tac >>
   ld_run_cases_tac
 QED
 

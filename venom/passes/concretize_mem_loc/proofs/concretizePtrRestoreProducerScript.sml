@@ -1,5 +1,6 @@
 Theory concretizePtrRestoreProducer
 Ancestors
+  decodeStopReach decodeAbortDefs
   concretizePtrRestoreOwnership concretizePtrDallocaProducer concretizePtrOrdinaryNext
   concretizePtrPairedPrefix concretizePtrPairedFields concretizePtrStructuralTranscript
   concretizePtrStructuralTrace concretizePtrChronologicalHistory concretizePtrDeletedGapHistory
@@ -138,7 +139,13 @@ Proof
      drule ptr_structural_transcript_erasure >> strip_tac >>
      drule ptr_structural_trace_source >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+    ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+    metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   drule_all ptr_paired_prefix_restore >> simp[]
 QED

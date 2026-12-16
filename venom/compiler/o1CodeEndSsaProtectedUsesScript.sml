@@ -1,5 +1,6 @@
 Theory o1CodeEndSsaProtectedUses
 Ancestors
+  o1ContractMakeSsaReplay
   o1CodeEndSsaProtectedCleanup o1ContractMakeSsa o1PassContract
   venomPassSchedule unitTransformDefs o1MakeSsaCfg
   makeSsaCurrentLockstep makeSsaCurrentWfSsa codegenSymRel

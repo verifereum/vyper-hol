@@ -65,7 +65,7 @@ Proof
     metis_tac[step_inst_base_preserves_alloca_next] >> simp[]
 QED
 
-Theorem inl_guarded_prefix_cache[local]:
+Theorem inl_guarded_prefix_cache:
   !vs C stk PG G tn fn i s.
     guarded_frame_reachable vs C stk PG G tn fn i s ==>
     !lo. vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next ==>

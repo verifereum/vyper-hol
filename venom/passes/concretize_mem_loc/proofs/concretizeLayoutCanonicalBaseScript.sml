@@ -1,5 +1,6 @@
 Theory concretizeLayoutCanonicalBase
-Ancestors concretizeLayoutCutSafe concretizeLayoutCanonicalDriver concretizeLayoutCanonicalIndex frameResolvedCoherent
+Ancestors
+  ptrSafeRun[qualified] concretizeLayoutCutSafe concretizeLayoutCanonicalDriver concretizeLayoutCanonicalIndex frameResolvedCoherent
   concretizeLayoutPhaseSuccess concretizeLayoutEntryFlags
   concretizeLayoutPhaseOrigin concretizeLayoutAlignedControl venomExecSemantics
   frameFiniteJointDecoration frameJointTrace frameOriginHistory frameOriginReachable
@@ -155,7 +156,9 @@ Theorem layout_ordinary_source_facts:
   decoration_at fn inst s g.lop_config ==>
   frame_reachable vs0 C stk PG G tn fn inst s /\
   MEM fn C.ctx_functions /\ o1_fn_shape C fn /\ MEM inst (fn_insts fn) /\
-  access_ok lo G fn inst s /\ taint_ok fn tn inst s
+  (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s ==>
+    access_ok lo G fn inst s /\ taint_ok fn tn inst s)
 Proof
   strip_tac >>
   `joint_config_reachable vs0 C g.lop_config` by
@@ -165,7 +168,7 @@ Proof
   `frame_reachable vs0 C stk PG G tn fn inst s` by
     (gvs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `MEM fn C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `o1_fn_shape C fn` by (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `MEM inst (fn_insts fn)` by
     (qpat_x_assum `decoration_at _ _ _ _` mp_tac >>
@@ -173,7 +176,7 @@ Proof
      metis_tac[MEM_EL]) >>
   `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
-  drule_all ptr_discipline_upto_at >> simp[]
+  simp[] >> strip_tac >> drule_all ptr_discipline_upto_at >> simp[]
 QED
 
 Theorem layout_canonical_ordinary_environment:
@@ -193,6 +196,8 @@ Theorem layout_canonical_ordinary_environment:
     q = JointConfig stk PG G tn fn i s oms om hs h /\
     g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
     frame_reachable vs0 C stk PG G tn fn i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
     access_ok lo G fn i s /\ taint_ok fn tn i s /\
     decoration_entry f s q /\ layout_driver_row C' f f' positions /\
     layout_block_pair positions g.lop_origin.lbo_source g.lop_origin.lbo_target
@@ -201,13 +206,22 @@ Theorem layout_canonical_ordinary_environment:
      ((concretize_inst_with_positions positions i).inst_opcode <> NOP /\
       j = concretize_inst_with_positions positions i))
 Proof
-  strip_tac >> drule layout_canonical_ordinary_step_witness >> strip_tac >>
+  strip_tac >>
+  `(!m. m < n ==> ~layout_decode_stop_config (EL m (q0::qs))) /\
+    ~layout_decode_stop_config q` by
+    fs[layout_canonical_step_witness_def, layout_canonical_block_witness_def] >>
+  drule layout_canonical_ordinary_step_witness >> strip_tac >>
   `layout_ordinary_entry D lo vs0 C C' q0 es qs qend g s t /\
    layout_ordinary_trace vs0 C q0 es qs qend g s` by
     fs[layout_aligned_entry_def, layout_ordinary_entry_def] >>
   Cases_on `q` >> gvs[decoration_at_def] >>
+  rename1 `g.lop_config = JointConfig stk PG G tn fn i s oms om hs h` >>
   `decoration_at fn i s g.lop_config` by simp[decoration_at_def] >>
   drule_all layout_ordinary_source_facts >> strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn i s /\ ~decode_stop G tn fn s` by
+    (fs[layout_ordinary_trace_def, layout_decode_stop_config_def] >>
+     drule_all (PURE_REWRITE_RULE [LENGTH] layout_joint_before_decode) >> gvs[]) >>
   `fn_ptr_ok P fn` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `?birth ids rp rv anns. g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns` by
     (qpat_x_assum `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>

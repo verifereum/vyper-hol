@@ -2642,17 +2642,16 @@ Resume native_successful_cut_call_inputs[partners]:
 QED
 Finalise native_successful_cut_call_inputs
 
-Theorem native_successful_cut_frontier_step:
+Theorem reordered_successful_cut_frontier_step:
   ALL_DISTINCT (before ++ z::after) /\
-  dft_head_bubbles R (before ++ z::after) (done ++ z::later) /\
-  (!x y. R x y ==> dft_gas_swap_pair x y /\ inst_wf x /\ inst_wf y) /\
+  PERM (before ++ z::after) (done ++ z::later) /\
+  (!x y. id_before (before ++ z::after) x y /\ id_before (done ++ z::later) y x ==>
+    dft_gas_swap_pair x y /\ inst_wf x /\ inst_wf y) /\
   inv_ev_trace orc p d b C' (before ++ [z]) s0 u /\
   inv_ev_trace orc p d b C' done s0 v
   ==> ?w. ev_step orc p d b C' z v = OK w
 Proof
   strip_tac >>
-  `PERM (before ++ z::after) (done ++ z::later)` by
-    metis_tac[native_bubbles_perm] >>
   `ALL_DISTINCT (done ++ z::later)` by metis_tac[ALL_DISTINCT_PERM] >>
   `~MEM z done` by (gvs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
   `?w.
@@ -2670,15 +2669,18 @@ Proof
      simp[] >> rpt conj_tac
      >- (rpt strip_tac >> irule native_coenabled_indexed_square >> simp[])
      >- metis_tac[dft_gas_swap_pair_sym]
-     >- (rpt strip_tac >>
-         `R x y` by
-           (qpat_x_assum `id_before (before ++ [z] ++ after) _ _` mp_tac >>
-            pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> strip_tac >>
-            drule_all native_bubbles_inversion >> simp[]) >> metis_tac[])
+     >- (pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> metis_tac[])
      >- (rpt strip_tac >> gvs[]) >>
      pure_asm_rewrite_tac[GSYM APPEND_ASSOC, APPEND]) >>
   `EVERY (\x. dft_gas_swap_pair z x /\ inst_wf z /\ inst_wf x)
-    (FILTER (\i. ~MEM i done) before)` by suspend "crossings" >>
+    (FILTER (\i. ~MEM i done) before)` by
+    (simp[EVERY_MEM, MEM_FILTER] >> rpt strip_tac >>
+     `MEM x later` by
+       (drule PERM_MEM_EQ >> disch_then (qspec_then `x` mp_tac) >>
+        gvs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
+     `id_before (before ++ z::after) x z /\ id_before (done ++ z::later) z x` by
+       simp[dftSsaPreserveTheory.id_before_append, id_before_cons] >>
+     metis_tac[dft_gas_swap_pair_sym]) >>
   `inv_ev_trace orc p d b C'
     (z::FILTER (\i. ~MEM i done) before) v w` by
     (drule inv_trace_pull >>
@@ -2688,17 +2690,22 @@ Proof
      gvs[ALL_DISTINCT_APPEND, FILTER_APPEND_DISTRIB]) >>
   gvs[Once inv_ev_trace_def] >> metis_tac[]
 QED
-Resume native_successful_cut_frontier_step[crossings]:
-  simp[EVERY_MEM, MEM_FILTER] >> rpt strip_tac >>
-  `R x z` by
-    (drule native_bubbles_inversion >> disch_then drule >>
-     disch_then irule >>
-     simp[dftSsaPreserveTheory.id_before_append, id_before_cons] >>
-     drule PERM_MEM_EQ >> disch_then (qspec_then `x` mp_tac) >>
-     gvs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
-  metis_tac[dft_gas_swap_pair_sym]
+
+Theorem native_successful_cut_frontier_step:
+  ALL_DISTINCT (before ++ z::after) /\
+  dft_head_bubbles R (before ++ z::after) (done ++ z::later) /\
+  (!x y. R x y ==> dft_gas_swap_pair x y /\ inst_wf x /\ inst_wf y) /\
+  inv_ev_trace orc p d b C' (before ++ [z]) s0 u /\
+  inv_ev_trace orc p d b C' done s0 v
+  ==> ?w. ev_step orc p d b C' z v = OK w
+Proof
+  strip_tac >>
+  irule reordered_successful_cut_frontier_step >>
+  goal_assum (drule_at (Pat `inv_ev_trace _ _ _ _ _ (_ ++ [_]) _ _`)) >>
+  goal_assum (drule_at (Pat `inv_ev_trace _ _ _ _ _ done _ _`)) >>
+  qexistsl_tac [`after`, `later`] >>
+  metis_tac[native_bubbles_perm, native_bubbles_inversion]
 QED
-Finalise native_successful_cut_frontier_step
 
 Theorem native_target_cut[local]:
   !pre s a rest.

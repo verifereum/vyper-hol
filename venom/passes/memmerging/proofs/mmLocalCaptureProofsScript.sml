@@ -1434,10 +1434,11 @@ Proof
   rpt IF_CASES_TAC >> gvs[AllCaseEqs()] >> strip_tac >>
   `step_inst_base (EL j is) (H j) = OK (H (SUC j))` by
     metis_tac[mm_local_history_def] >>
-  gvs[venomExecSemanticsTheory.step_inst_base_def,
-      venomExecSemanticsTheory.exec_write2_def,
-      venomMemPropsTheory.mstore_eq_write_mem,
-      venomExecSemanticsTheory.mcopy_def, venomStateTheory.read_memory_def]
+  stepInstBaseLib.with_opcode_clause (fn clauses =>
+    gvs ([venomExecSemanticsTheory.exec_write2_def,
+          venomMemPropsTheory.mstore_eq_write_mem,
+          venomExecSemanticsTheory.mcopy_def, venomStateTheory.read_memory_def] @
+         clauses))
 QED
 
 Theorem mm_local_write_capture_copy_bounds:

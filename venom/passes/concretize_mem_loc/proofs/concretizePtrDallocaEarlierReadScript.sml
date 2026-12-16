@@ -130,7 +130,16 @@ Proof
    b+k IN range_bytes (step_writes (EL w h).po_inst (EL w h).po_state
       (EL (SUC w) h).po_state)` by fs[ptr_demand_interval_static_def] >>
   drule_all ptr_dalloca_writer_instruction_facts >> strip_tac >>
-  gvs[] >> drule_all ptr_dalloca_initial_writer_snapshot_static >> strip_tac >>
+  gvs[] >>
+  `source_memory_write_ranges (EL (EL q done) h).po_inst (EL (EL q done) h).po_state <> []` by
+    (strip_tac >> fs[concretizePtrWriteClassificationTheory.ptr_step_write_range]) >>
+  `access_ok lo (EL (EL q done) h).po_prov (EL (EL q done) h).po_fn (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
+   taint_ok (EL (EL q done) h).po_fn (EL (EL q done) h).po_taint (EL (EL q done) h).po_inst (EL (EL q done) h).po_state` by
+    (qpat_assum `(_ /\ ~decode_stop _ _ _ _) ==> _` irule >>
+     once_rewrite_tac[CONJ_COMM] >>
+     irule concretizeLayoutCutSafeTheory.frame_reachable_write_while >>
+     fs[concretizePtrChronologicalHistoryTheory.ptr_observation_reachable_def]) >>
+  drule_all ptr_dalloca_initial_writer_snapshot_static >> strip_tac >>
   drule_all ptr_source_ownership_prov_erases >> strip_tac >>
   `(EL (EL q done) h).po_state.vs_labels = (EL q ht).po_state.vs_labels` by
     metis_tac[ptr_history_content_labels] >>

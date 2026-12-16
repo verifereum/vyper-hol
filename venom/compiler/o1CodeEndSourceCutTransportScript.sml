@@ -1,6 +1,7 @@
 (* Cut-local read-site transport.  Whole-run code/data facts stay unguarded. *)
 Theory o1CodeEndSourceCutTransport
 Ancestors
+  o1ContractMakeSsaReplay
   o1CodeEndSourceTransport[qualified,ignore_grammar]
   o1CodeEndCfgBoundary
   o1LabelReadinessSsa o1LabelReadinessSimplify o1LabelReadinessCfgNorm

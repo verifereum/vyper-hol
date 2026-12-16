@@ -183,7 +183,10 @@ Proof
    ircf_cross tn (ricf_phase_ranges 0 ledger) s t /\
    ricf_cert_crosses tn (ricf_phase_stack_ranges stk ledger) stk s t /\
    ricf_support_agree B E tn s t` by
-    fs[ricf_execution_invariant_def, Excl "consume_call_outcome_eq"] >>
+    (qpat_assum `ricf_execution_invariant vs C D stk PG G tn fn inst s t
+        n a U B HP H ledger E sites maps targets tn`
+       (strip_assume_tac o REWRITE_RULE [ricf_execution_invariant_def]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `w = target_result /\ ricf_opaque_frame_agree fn D
     (ircf_dead (ricf_original_copy_ids C) s stk) sites
     (ricf_complete_params PG s.vs_params) G mask r target_state` by

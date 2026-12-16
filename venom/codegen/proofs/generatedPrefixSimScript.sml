@@ -7,6 +7,14 @@ Ancestors
   codegenRel asmSem planExec spillSim doSwapSim stackOpSim blockSimHelpers
   list rich_list finite_map arithmetic asmIR sorting regularMemorySim
 
+Theorem prepared_suffix_concrete_height:
+  venom_asm_rel lo ps vs cs /\ ps.ps_stack = residual ++ selected ==>
+  LENGTH selected <= LENGTH cs.as_stack
+Proof
+  strip_tac >> fs[venom_asm_rel_def] >>
+  drule plan_stack_rel_length >> simp[]
+QED
+
 Theorem emit_one_input_unspilled_numeric:
   opc <> INVOKE /\
   ~(is_var_operand op /\ IS_SOME (FLOOKUP ps.ps_spilled op)) /\

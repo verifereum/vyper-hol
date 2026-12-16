@@ -113,11 +113,28 @@ Proof
   rpt strip_tac >> gvs[EL_MAP, rename_push_label_facts]
 QED
 
-Theorem rename_static_wf:
-  asm_static_wf p ∧ (MEM (AsmLabel y) p ∨ MEM y (asm_label_refs p)) ⇒
-  asm_static_wf (MAP (rename_push_label x y) p)
+Theorem rename_static_wf_parts:
+  asm_labels_unique p /\
+  (!l. MEM (AsmLabel l) p ==> ~MEM (AsmDataHeader l) p) /\
+  (!l. MEM l (asm_label_refs p) ==>
+       MEM (AsmLabel l) p \/ MEM (AsmDataHeader l) p) /\
+  asm_data_at_end p /\ asm_encoding_wf p /\
+  (!i. i < LENGTH p /\ is_data_inst (EL i p) ==>
+     ?j l. j <= i /\ EL j p = AsmDataHeader l) /\
+  (MEM (AsmLabel y) p \/ MEM y (asm_label_refs p)) ==>
+  asm_labels_unique (MAP (rename_push_label x y) p) /\
+  (!l. MEM (AsmLabel l) (MAP (rename_push_label x y) p) ==>
+       ~MEM (AsmDataHeader l) (MAP (rename_push_label x y) p)) /\
+  (!l. MEM l (asm_label_refs (MAP (rename_push_label x y) p)) ==>
+       MEM (AsmLabel l) (MAP (rename_push_label x y) p) \/
+       MEM (AsmDataHeader l) (MAP (rename_push_label x y) p)) /\
+  asm_data_at_end (MAP (rename_push_label x y) p) /\
+  asm_encoding_wf (MAP (rename_push_label x y) p) /\
+  (!i. i < LENGTH (MAP (rename_push_label x y) p) /\
+       is_data_inst (EL i (MAP (rename_push_label x y) p)) ==>
+     ?j l. j <= i /\ EL j (MAP (rename_push_label x y) p) = AsmDataHeader l)
 Proof
-  strip_tac >> fs[asm_static_wf_def] >>
+  strip_tac >>
   `∀l. MEM l (asm_label_refs (MAP (rename_push_label x y) p)) ⇒
        MEM (AsmLabel l) p ∨ MEM (AsmDataHeader l) p`
     by (rpt strip_tac >> drule rename_label_refs >> metis_tac[]) >>
@@ -128,6 +145,16 @@ Proof
         qexistsl [`j`, `l`] >> gvs[EL_MAP, rename_push_label_facts]) >>
   fs[rename_labels_unique, mem_rename, rename_encoding_wf,
      rename_data_at_end]
+QED
+
+Theorem rename_static_wf:
+  asm_static_wf p ∧ (MEM (AsmLabel y) p ∨ MEM y (asm_label_refs p)) ⇒
+  asm_static_wf (MAP (rename_push_label x y) p)
+Proof
+  pure_rewrite_tac[asm_static_wf_def] >> strip_tac >>
+  mp_tac rename_static_wf_parts >>
+  impl_tac >- metis_tac[] >>
+  simp[mem_rename]
 QED
 
 (* ===== The simulation relation ===== *)
@@ -787,7 +814,7 @@ Proof
   gvs[sv_rel_def, sval_val_def]
 QED
 
-Theorem within_ok_rename[local]:
+Theorem within_ok_rename:
   sym_within_ok R Q ∧ LIST_REL (sv_rel x y) stk stk' ⇒
   (Q (rename_push_label x y i) ⇔ Q i) ∧
   (R (rename_push_label x y i) stk' ⇔ R i stk)

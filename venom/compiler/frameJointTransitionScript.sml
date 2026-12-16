@@ -95,6 +95,20 @@ Inductive joint_transition:
            (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx))])))
 End
 
+Theorem joint_transition_frame_reachable_while:
+  joint_transition C q ev q' /\
+  (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+     frame_reachable_while Q vs C stk PG G tn fn i s /\ Q G tn fn i s) ==>
+  case q' of JointConfig stk PG G tn fn i s oms om hs h =>
+    frame_reachable_while Q vs C stk PG G tn fn i s
+Proof
+  simp[Once joint_transition_cases] >> rpt strip_tac >> gvs[]
+  >- (irule frame_reachable_while_next >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_while_block >> simp[] >> metis_tac[])
+  >- (irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+  irule frame_reachable_while_ret >> simp[] >> metis_tac[]
+QED
+
 Theorem joint_initial_reachable:
   joint_initial vs0 ctx q ==> joint_config_reachable vs0 ctx q
 Proof
@@ -138,6 +152,17 @@ Theorem joint_transition_ordinary:
           (post with vs_inst_idx := SUC s.vs_inst_idx))])
 Proof
   simp[Once joint_transition_cases] >> metis_tac[]
+QED
+
+Theorem joint_transition_straight:
+  joint_transition C (JointConfig stk PG G tn fn inst s oms om hs h) ev q /\
+  inst.inst_opcode <> INVOKE /\
+  (!ret post. step_inst_base inst s <> IntRet ret post) /\
+  (!post. step_inst_base inst s = OK post ==> ~is_terminator inst.inst_opcode) ==>
+  ?fuel post. ev = SOME (OriginOrdinary fuel post)
+Proof
+  simp[Once joint_transition_cases] >> rpt strip_tac >>
+  gvs[step_inst_non_invoke] >> metis_tac[]
 QED
 
 Theorem joint_transition_block_iff:

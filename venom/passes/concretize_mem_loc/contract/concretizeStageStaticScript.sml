@@ -11,7 +11,7 @@ Theory concretizeStageStatic
 Ancestors
   o1PassContract ptrDiscipline unitMemInv stackPlanGen concretizeMemLocDefs concretizeStageShape
   venomPassDispatcher cfgWf
-  concretizePtrStagePairedBridge concretizePtrHistoryCoverage
+  concretizePtrStagePairedBridge concretizePtrHistoryCoverage concretizeDecodeCutStop
   concretizePtrUniversalExtension concretizePtrCoverageStaticMem
   concretizePtrFrameRetpcShape
   concretizeAllocationFree ptrStaticDiscipline pointerConfinedDefs
@@ -38,7 +38,7 @@ Theorem concretize_stage_static_mem_static:
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
   EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
-  max_live_eom C' = SOME eom /\
+  max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
   (ctx_has_dalloca C ==> mem_inv dload_headroom_ok C vs) ==>
   mem_inv (static_mem_ok eom) C' vs
@@ -60,16 +60,27 @@ Proof
   `!ht at. ptr_chrono_history vs C' ht at ==>
      (?h a done tokens registry births PT TG saved entries H calls ws.
        ptr_paired_prefix R lp positions lo vs C C' h a ht at done tokens registry births PT TG saved entries H calls ws /\
+       EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                              (EL n h).po_fn (EL n h).po_state) done /\
+       frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+         vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
        a.po_inst.inst_opcode <> NOP /\
        at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
      (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
        revert_forward_pair bb i j /\
-       i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j)` by (
+       i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j) \/
+     (?bb. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+       pure_decode_run (DROP at.po_state.vs_inst_idx bb.bb_instructions) at.po_state /\
+       EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht))` by (
     match_mp_tac ptr_paired_history_coverage >>
     rpt conj_tac
     >~ [`ptr_chrono_step`]
     >- (rpt strip_tac >> drule_all ptr_paired_universal_extension_static >>
-        disch_then ACCEPT_TAC) >>
+        disch_then ACCEPT_TAC)
+    >~ [`decode_stop _ _ _ _`]
+    >- (rpt strip_tac >>
+        `!n. max_live_eom C' = SOME n ==> n < 2 ** 254` by fs[] >>
+        drule_all ptr_paired_prefix_decode_stop_relocated >> simp[]) >>
     fs[listTheory.EVERY_MEM] >> metis_tac[]) >>
   drule_all (SIMP_RULE bool_ss [PULL_EXISTS] ptr_paired_coverage_static_mem_static) >>
   disch_then ACCEPT_TAC
@@ -86,7 +97,7 @@ Theorem concretize_stage_static_mem:
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
   EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\
-  max_live_eom C' = SOME eom /\
+  max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
   (ctx_has_dalloca C ==> mem_inv dload_headroom_ok C vs) ==>
   mem_inv (static_mem_ok eom) C' vs

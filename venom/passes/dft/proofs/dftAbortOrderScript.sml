@@ -119,6 +119,61 @@ Proof
   metis_tac[dft_abort_compatible_same_kind]
 QED
 
+Triviality abort_run_prev_kind_step:
+  abort_run_inv pre acc (prev,cur) /\
+  (!x y. MEM x cur /\ MEM y prev ==>
+    dft_abort_kind y.inst_opcode <> dft_abort_kind x.inst_opcode \/
+    dft_abort_kind x.inst_opcode = AnyFail) ==>
+  !inst x y.
+    MEM x (SND (SND (abort_run_dep_step (acc,(prev,cur)) inst))) /\
+    MEM y (FST (SND (abort_run_dep_step (acc,(prev,cur)) inst))) ==>
+    dft_abort_kind y.inst_opcode <> dft_abort_kind x.inst_opcode \/
+    dft_abort_kind x.inst_opcode = AnyFail
+Proof
+  strip_tac >> rpt gen_tac >>
+  Cases_on `dft_abort_kind inst.inst_opcode = NoFail` >- simp[abort_run_dep_step_def] >>
+  Cases_on `cur` >> fs[abort_run_dep_step_def, LET_THM, abort_run_step_def] >>
+  Cases_on `dft_abort_kind inst.inst_opcode = AnyFail` >> gvs[MEM_APPEND] >>
+  Cases_on `dft_abort_kind inst.inst_opcode = dft_abort_kind h.inst_opcode` >>
+  gvs[abort_run_inv_def, MEM_APPEND] >> metis_tac[]
+QED
+
+Theorem abort_run_fold_inv:
+  !xs pre acc prev cur.
+    abort_run_inv pre acc (prev,cur) ==>
+    abort_run_inv (pre ++ xs)
+      (FST (FOLDL abort_run_dep_step (acc,(prev,cur)) xs))
+      (SND (FOLDL abort_run_dep_step (acc,(prev,cur)) xs)) /\
+    ((!x y. MEM x cur /\ MEM y prev ==>
+       dft_abort_kind y.inst_opcode <> dft_abort_kind x.inst_opcode \/
+       dft_abort_kind x.inst_opcode = AnyFail) ==>
+     !x y. MEM x (SND (SND (FOLDL abort_run_dep_step (acc,(prev,cur)) xs))) /\
+           MEM y (FST (SND (FOLDL abort_run_dep_step (acc,(prev,cur)) xs))) ==>
+       dft_abort_kind y.inst_opcode <> dft_abort_kind x.inst_opcode \/
+       dft_abort_kind x.inst_opcode = AnyFail)
+Proof
+  Induct >- simp[] >> rpt gen_tac >> strip_tac >>
+  `?acc' prev' cur'.
+    abort_run_dep_step (acc,(prev,cur)) h = (acc',(prev',cur'))` by
+    metis_tac[pairTheory.PAIR] >>
+  drule abort_run_inv_step >> disch_then (qspec_then `h` mp_tac) >> simp[] >> strip_tac >>
+  first_x_assum drule >> simp[] >> strip_tac >>
+  conj_tac >- metis_tac[APPEND_ASSOC, APPEND] >>
+  strip_tac >>
+  qpat_assum `!x y. MEM x cur /\ MEM y prev ==>
+      dft_abort_kind y.inst_opcode = dft_abort_kind x.inst_opcode ==>
+      dft_abort_kind x.inst_opcode = AnyFail` mp_tac >>
+  qpat_assum `abort_run_inv pre acc (prev,cur)` mp_tac >>
+  qpat_assum `abort_run_dep_step (acc,(prev,cur)) h = _` mp_tac >>
+  qpat_assum `_ ==> !x y. MEM x (SND (SND (FOLDL _ _ xs))) /\ _ ==> _` mp_tac >>
+  POP_ASSUM_LIST (K all_tac) >>
+  rpt disch_tac >>
+  mp_tac (Q.INST [`pre` |-> `pre`, `acc` |-> `acc`, `prev` |-> `prev`, `cur` |-> `cur`]
+    abort_run_prev_kind_step) >>
+  impl_tac >- (simp[] >> metis_tac[]) >>
+  disch_then (qspec_then `h` mp_tac) >> simp[] >> metis_tac[]
+QED
+
 Theorem abort_run_fold_reach:
   !l pre acc prev cur x y p s.
     abort_run_inv pre acc (prev, cur) /\ l = p ++ [y] ++ s /\
@@ -127,15 +182,21 @@ Theorem abort_run_fold_reach:
     ~dft_abort_compatible x.inst_opcode y.inst_opcode ==>
     TC (abort_edge (FST (FOLDL abort_run_dep_step (acc, (prev, cur)) l))) y x
 Proof
-  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
-  `?acc' prev' cur'.
-     abort_run_dep_step (acc, (prev, cur)) h = (acc', (prev', cur'))` by
+  rpt gen_tac >> strip_tac >> simp[FOLDL_APPEND] >>
+  qabbrev_tac `state = FOLDL abort_run_dep_step (acc,(prev,cur)) p` >>
+  `abort_run_inv (pre ++ p) (FST state) (SND state)` by
+    (simp[Abbr `state`] >> drule abort_run_fold_inv >> simp[]) >>
+  `MEM x (pre ++ p)` by simp[MEM_APPEND] >>
+  PairCases_on `state` >> gvs[] >>
+  rename1 `abort_run_inv (pre ++ p) mid_acc (mid_prev,mid_cur)` >>
+  `?next_acc next_runs.
+    abort_run_dep_step (mid_acc,(mid_prev,mid_cur)) y = (next_acc,next_runs)` by
     metis_tac[pairTheory.PAIR] >>
-  drule abort_run_inv_step >> disch_then (qspec_then `h` mp_tac) >>
-  simp[] >> strip_tac >>
-  Cases_on `p` >> gvs[]
-  >- (irule abort_tc_fold_mono >> first_x_assum irule >> simp[]) >>
-  first_x_assum irule >> simp[] >> qexists `pre ++ [h]` >> simp[]
+  `TC (abort_edge next_acc) y x` by
+    (qpat_assum `abort_run_inv (pre ++ p) mid_acc (mid_prev,mid_cur)`
+       (mp_tac o MATCH_MP (Q.INST [`h` |-> `y`] abort_run_inv_step)) >>
+     simp[MEM_APPEND]) >>
+  simp[] >> irule abort_tc_fold_mono >> simp[]
 QED
 
 Theorem dft_eda_abort_reach:
@@ -248,7 +309,8 @@ Proof
     (simp[Abbr `sched`, Abbr `nps`, Abbr `bi`] >>
      metis_tac[dft_block_suffix_structure]) >>
   `ALL_DISTINCT (MAP (\i. i.inst_id) sched)` by
-    metis_tac[ALL_DISTINCT_PERM] >>
+    (simp[Abbr `sched`] >> metis_tac[dft_block_suffix_ids_distinct,
+                                      markerTheory.Abbrev_def]) >>
   `MEM y.inst_id (MAP (\i. i.inst_id) sched)` by
     (drule PERM_MEM_EQ >> simp[] >> disch_then kall_tac >>
      simp[MEM_MAP] >> metis_tac[MEM_EL]) >>

@@ -116,8 +116,12 @@ Proof
   `ptr_use_ok P (fn_pv P fn) i` by
     (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `ld_op_prov AG lenop = NONE` by suspend "lenop_provenance" >>
-  drule_all ld_annotated_access_ok >> strip_tac >>
-  drule_all ld_annotated_taint_ok >> strip_tac >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all ld_annotated_access_ok_nonwindow >> strip_tac >>
+  drule_all ld_annotated_taint_ok_nonwindow >> strip_tac >>
   `!op. MEM op [dst;src;lenop] ==> op_taint tn op = {}` by
     (drule ld_taint_operand_clean >> simp[]) >>
   `m = n` by
