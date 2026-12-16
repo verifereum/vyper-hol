@@ -122,7 +122,7 @@ Theorem abi_decode_builtin_setup_site_reach:
   ?t. Dreach ctx fn s t /\
     eval_operand (FST ops) t = SOME (n2w d) /\
     eval_operand (FST (SND ops)) t = SOME (p + 32w) /\
-    eval_operand (SND (SND ops)) t = SOME (n2w cnt) /\
+    eval_operand (SND (SND ops)) t = SOME (p + 32w + n2w cnt) /\
     fresh_vars_wrt limit_st t /\
     abi_builtin_allocation_frame st.cs_next_var
       (abi_builtin_decode_output_site st lo hi) outsz s t /\
