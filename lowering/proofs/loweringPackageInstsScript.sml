@@ -1,5 +1,5 @@
 Theory loweringPackageInsts
-Ancestors vyperCompiler loweringShapeDefs list venomInst unitShapeDefs
+Ancestors vyperCompiler loweringShapeDefs list venomInst unitShapeDefs sorting
 
 Theorem split_blocks_at_partition:
   !blocks label prefix suffix.
@@ -54,6 +54,29 @@ Proof
   imp_res_tac split_blocks_at_partition >>
   rename1 `blocks = prefix ++ body_bb::rest` >>
   Cases_on `prefix` >> gvs[MEM_APPEND] >> metis_tac[]
+QED
+
+Theorem place_abi_encode_exit_perm[local]:
+  PERM (place_abi_encode_exit blocks labels) blocks
+Proof
+  PairCases_on `labels` >> simp[place_abi_encode_exit_def] >>
+  BasicProvers.every_case_tac >> simp[] >>
+  imp_res_tac split_blocks_at_partition >> gvs[] >>
+  pure_rewrite_tac[GSYM APPEND_ASSOC, PERM_APPEND_IFF] >>
+  simp[PERM_CONS_EQ_APPEND] >>
+  rename1 `split_blocks_at _ (nested ++ _::_) = _` >>
+  qexistsl_tac [`nested`, `[]`] >> simp[]
+QED
+
+Theorem order_abi_encode_blocks_perm:
+  !blocks. PERM (order_abi_encode_blocks blocks) blocks
+Proof
+  `!scan acc. PERM (FOLDL
+      (\placed block. case abi_encode_exit_placement block of
+                         NONE => placed | SOME p => place_abi_encode_exit placed p)
+      acc scan) acc` suffices_by simp[order_abi_encode_blocks_def] >>
+  Induct >> simp[] >> rpt gen_tac >> Cases_on `abi_encode_exit_placement h` >> simp[] >>
+  metis_tac[PERM_TRANS, place_abi_encode_exit_perm]
 QED
 
 Theorem order_abi_encode_blocks_entry:
