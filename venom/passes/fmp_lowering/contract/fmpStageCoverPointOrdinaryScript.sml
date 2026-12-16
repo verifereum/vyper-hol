@@ -11,6 +11,7 @@ Ancestors
 Theorem fmp_cov_point_ordinary:
   (!restored stk PG G tn fn inst s sm lo u ts fn' stk' ti'.
     frame_reachable vs C stk PG G tn fn inst s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
     active_inst fn inst s /\ ~s.vs_halted /\
     (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst.inst_opcode) /\
     fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
@@ -18,10 +19,13 @@ Theorem fmp_cov_point_ordinary:
     lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
     fmp_cov_stack C' stk ts stk' /\ active_inst fn' ti' u ==>
     fmp_cov D C C' vs vs' fmp eom stk' fn' u) /\
-  (!fuel s1. step_inst fuel C inst s = OK s1 ==>
+  (!fuel s1. ~decode_stop G tn fn s /\ step_inst fuel C inst s = OK s1 ==>
     ?inst2.
       frame_reachable vs C stk PG (step_prov PG G inst s1)
         (step_taint inst s s1 tn) fn inst2
+        (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
+      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs C stk PG (step_prov PG G inst s1) (step_taint inst s s1 tn) fn inst2
         (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
       active_inst fn inst2 (s1 with vs_inst_idx := SUC s.vs_inst_idx) /\
       ~(s1 with vs_inst_idx := SUC s.vs_inst_idx).vs_halted) /\
@@ -30,6 +34,7 @@ Theorem fmp_cov_point_ordinary:
   step_inst fuel C' ti t = OK t2 /\
   active_inst fn' ti' (t2 with vs_inst_idx := SUC t.vs_inst_idx) /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> RETPC_PARAM /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
     stk PG G tn fn s lo t ts /\
@@ -57,6 +62,13 @@ Proof
   `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
         get_instruction bt t.vs_inst_idx = SOME ti` by
     metis_tac[active_inst_block_lookup] >>
+  Cases_on `decode_stop G tn fn s`
+  >- (drule_all fmpStageBlockSimCodeTheory.fmp_stage_decode_prefix >> strip_tac >>
+      `inst = ti` by metis_tac[optionTheory.SOME_11] >>
+      irule fmp_cov_decode_next >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl_tac [`bt`, `fuel`, `ti`] >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   Cases_on `inst.inst_opcode = INVOKE`
   >- (`(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = INVOKE` by metis_tac[] >>
       drule_all fmp_stage_invoke_at >>
@@ -102,7 +114,7 @@ Proof
       drule_all fmp_stage_forward_lift >> strip_tac >>
       `t2.vs_current_bb = t.vs_current_bb` by
         metis_tac[venomInstPropsTheory.step_preserves_control_flow] >>
-      simp[fmp_cov_def] >> disj2_tac >>
+      simp[fmp_cov_def] >> disj2_tac >> disj1_tac >>
       qpat_assum `revert_forward_pair _ _ _` (irule_at Any) >> simp[] >>
       qpat_x_assum `revert_forward_pair _ _ _` mp_tac >>
       simp[revert_forward_pair_def] >> decide_tac) >>

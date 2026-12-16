@@ -97,6 +97,11 @@ Proof
     fs[layout_ordinary_trace_def] >>
   `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_at] >>
   `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
     (qpat_x_assum `resolved_config_ok _ _ _` mp_tac >>

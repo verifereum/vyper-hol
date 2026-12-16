@@ -5,6 +5,7 @@
    the byte relation survives the new taint. *)
 Theory lowerDloadNormalDalloca
 Ancestors
+  decodeStopReach
   lowerDloadResidualNonmemory lowerDloadNormalExisting lowerDloadNormalData
   lowerDloadCoverageInvariant lowerDloadPairedBoundary lowerDloadSharedState
   lowerDloadLifetime lowerDloadRelocation lowerDloadOwnership
@@ -111,8 +112,11 @@ Proof
     (drule_all ld_charged_frontier_budget >> simp[]) >>
   `allocas_below_fmp s` by
     (drule ld_annotated_erasure >> strip_tac >>
-     qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> metis_tac[]) >>
+     drule frame_reachable_decode_stop_fields >> strip_tac
+     >- metis_tac[ptr_discipline_def] >>
+     rename1 `s.vs_allocas = z.vs_allocas` >>
+     `allocas_below_fmp z` by metis_tac[ptr_discipline_def] >>
+     fs[allocas_below_fmp_def] >> metis_tac[]) >>
   qpat_x_assum `dload_headroom_ok _ _ _ _` mp_tac >>
   qpat_x_assum `allocas_below_fmp _` mp_tac >>
   pure_rewrite_tac[dload_headroom_ok_def, allocas_below_fmp_def,
@@ -143,6 +147,9 @@ Theorem ld_normal_dalloca_backward:
       astk live keys d A suspended gstk f
 Proof
   strip_tac >>
+  `~(decodeAbortDefs$pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all lowerDloadReachableDisciplineTheory.ld_annotated_reader_guard_nonwindow >> disch_tac >>
   `ctx_has_dalloca CS` by
     (simp[ctx_has_dalloca_def, EXISTS_MEM] >>
      metis_tac[ld_annotated_fn_member, ld_annotated_active_inst,
@@ -291,8 +298,16 @@ Proof
      rename1 `MEM a (fn_insts fn)` >>
      `MEM a (FILTER (\a. MEM v a.inst_outputs) (fn_insts fn))` by simp[MEM_FILTER] >>
      pop_assum mp_tac >> asm_rewrite_tac[] >> simp[] >> metis_tac[]) >>
+  `taint_ok fn tn i s` by
+    (drule ld_annotated_erasure >> strip_tac >>
+     `active_inst fn i s` by metis_tac[ld_annotated_active_inst] >>
+     `~(pure_decode_opcode i.inst_opcode \/
+          MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[frame_reachable_nonwindow_ptr_state_ok]) >>
   `op_taint tn (Var v) = {}` by
-    (drule_all ld_annotated_taint_ok >> simp[taint_ok_def]) >>
+    (qpat_x_assum `taint_ok fn tn i s` mp_tac >> simp[taint_ok_def]) >>
   `~retpc_var fn v` by
     (irule ld_retpc_observable_operand >> simp[] >> qexists_tac `i` >> simp[]) >>
   `ld_owned_vars U E AG BH tn un s t /\ ld_shared_state tn un s t` by

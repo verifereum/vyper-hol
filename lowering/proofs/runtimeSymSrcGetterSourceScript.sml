@@ -833,6 +833,10 @@ Proof
   >- (simp[getter_safe_def, subst_consts_expr_def] >>
       ONCE_REWRITE_TAC[compile_expr_def] >>
       simp[compile_expr_body_def,expr_type_def] >> metis_tac[runtime_sym_literal_vv])
+  >~ [`subst_consts_expr _ (FlagMember _ _ _)`]
+  >- (simp[getter_safe_def, subst_consts_expr_def] >>
+      ONCE_REWRITE_TAC[compile_expr_def] >>
+      simp[compile_expr_body_def, expr_type_def, runtime_sym_value_def, is_label_operand_def])
   >~ [`subst_consts_expr _ (IfExp _ _ _ _)`] >- suspend "ifexp"
   >~ [`subst_consts_expr _ (Subscript _ _ _)`] >- suspend "subscript"
   >~ [`subst_consts_expr _ (Attribute _ _ _)`] >- suspend "attribute"

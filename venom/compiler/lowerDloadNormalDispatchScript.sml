@@ -66,6 +66,13 @@ QED
 
 Theorem ld_normal_ordinary_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
+            b + z < dimword (:256))) /\
   ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
   mem_inv dload_headroom_ok CS vs0 /\
   callee_first names CS.ctx_functions /\ ld_stack_origin vs0 CS stk fn s0 /\
@@ -97,7 +104,7 @@ Theorem ld_normal_ordinary_backward:
       astk live keys d A suspended gstk f
 
 Proof
-  strip_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `inst_wf i` by (drule_all ld_annotated_inst_wf >> simp[]) >>
   Cases_on `MEM i.inst_opcode
     [MUL;Div;Mod;SDIV;SMOD;Exp;ADDMOD;MULMOD;SLT;SGT;ISZERO;AND;OR;XOR;NOT]`
@@ -163,11 +170,12 @@ Resume ld_normal_ordinary_backward[param]:
 QED
 
 Resume ld_normal_ordinary_backward[affine]:
-  `i.inst_opcode = ADD \/ i.inst_opcode = SUB` by fs[MEM] >>
+  qpat_assum `MEM i.inst_opcode [ADD;SUB]` (assume_tac o REWRITE_RULE [MEM]) >>
   `?a b out. i.inst_operands = [a;b] /\ i.inst_outputs = [out]` by
-    (qpat_x_assum `inst_wf i` mp_tac >>
+    (qpat_assum `i.inst_opcode = ADD \/ i.inst_opcode = SUB` strip_assume_tac >>
+     qpat_x_assum `inst_wf i` mp_tac >>
      simp[inst_wf_def, LENGTH_EQ_NUM_compute] >> metis_tac[]) >>
-  metis_tac[ld_normal_affine_backward]
+  drule_all ld_normal_affine_backward >> simp[]
 QED
 
 Resume ld_normal_ordinary_backward[shift]:

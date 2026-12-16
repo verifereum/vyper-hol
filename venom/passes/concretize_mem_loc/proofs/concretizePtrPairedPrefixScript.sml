@@ -294,6 +294,25 @@ Proof
   drule_all ptr_paired_memory_transcript >> simp[]
 QED
 
+Theorem ptr_paired_memory_source_while:
+  ptr_paired_memory_prefix R lp positions lo vs C Ct
+    h a ht at done tokens registry births PT TG saved entries H ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done ==>
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state
+Proof
+  strip_tac >>
+  drule ptr_paired_memory_transcript >> strip_tac >>
+  drule ptr_structural_transcript_erasure >> strip_tac >>
+  drule ptr_structural_trace_source >> strip_tac >>
+  drule ptr_chrono_history_end >> strip_tac >>
+  `LENGTH h - 1 < LENGTH h` by (Cases_on `h` >> fs[]) >>
+  `EL (LENGTH h - 1) h = a` by metis_tac[LAST_EL, PRE_SUB1] >>
+  mp_tac (Q.INST [`n` |-> `LENGTH h - 1`] ptr_structural_trace_source_while) >>
+  simp[]
+QED
+
 Theorem ptr_paired_memory_samples:
   !W.
   ptr_paired_memory_prefix R local_positions positions lo vs0 C Ct

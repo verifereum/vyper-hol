@@ -1,13 +1,15 @@
 Theory requestCutAbortObservation
 Ancestors
   requestCutEventAbort requestCutNativeEventCover dftStaticAbortCompletion dftStaticAbortExtension
+  dftGasOracleInv[qualified] dftWaveStaticMemoryInv[qualified]
+  decodeAbortDefs[qualified]
   dftGasInvMemoryObservation dftGasToListReachBoundary dftGasOracleDefs
   dftContractGas dftRunRel dftWf dftCorrectness o1PassContract unitShapeDefs
   venomExecSemantics venomExecProofs venomInst venomWf venomState list arithmetic
 
 (* On an OK rooted cut the retained source observation exists. This rules
    out the prior-static-write arm of the DFT pointwise correspondence. *)
-Theorem request_cut_retained_abort_observation:
+Theorem request_cut_retained_observation_decode:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
   LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
   C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
@@ -18,7 +20,8 @@ Theorem request_cut_retained_abort_observation:
   dst = dft_fn src /\ u.vs_current_bb = t.vs_current_bb /\
   inv_memory_observation inst.inst_opcode /\ inst.inst_opcode <> DRET ==>
   (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op t) /\
-  u.vs_initial_fmp = t.vs_initial_fmp /\ u.vs_requests = t.vs_requests
+  u.vs_initial_fmp = t.vs_initial_fmp /\ u.vs_requests = t.vs_requests /\
+  (decodeAbortDefs$decode_read_at src inst u ==> decodeAbortDefs$decode_read_at dst inst t)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `EVERY wf_function C7.ctx_functions /\
@@ -33,14 +36,26 @@ Proof
        >- (conj_tac >- metis_tac[inv_remaining_trace_prefix_no_static_writes] >>
            conj_tac >- metis_tac[inv_static_ftrace_no_writes] >>
            rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac
-      >- metis_tac[request_cut_event_visit_unique] >>
+      >- (`src = fn /\ u = sS` by metis_tac[request_cut_event_visit_unique] >>
+          gvs[] >> strip_tac >>
+          mp_tac (Q.INST [`C` |-> `C7`, `bb'` |-> `bb'`, `bb` |-> `bb`,
+            `s0` |-> `s0`, `sS` |-> `sS`, `inst` |-> `inst`, `t` |-> `t`,
+            `fn` |-> `fn`, `pseudos` |-> `pseudos`, `srcpre` |-> `srcpre`,
+            `srcpost` |-> `srcpost`, `consumed` |-> `consumed`, `later` |-> `later`,
+            `orc` |-> `orc`, `p` |-> `p`, `d` |-> `d`]
+              dftWaveStaticMemoryInvTheory.inv_static_observation_decode_read) >>
+          impl_tac >-
+            (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE ALL_TAC) >>
+             asm_simp_tac bool_ss [GSYM APPEND_ASSOC, APPEND, MAP_APPEND, MAP,
+               EVERY_APPEND, EVERY_DEF] >> decide_tac) >>
+          disch_then ACCEPT_TAC) >>
       suspend "static_write") >>
   `o1_run_state_ok initial` by simp[o1_run_state_ok_def] >>
-  drule_all_then strip_assume_tac inv_reachable_memory_observation_oracle >>
+  drule_all_then strip_assume_tac dftGasOracleInvTheory.inv_reachable_memory_observation_decode >>
   metis_tac[request_cut_event_visit_unique]
 QED
 
-Resume request_cut_retained_abort_observation[static_write]:
+Resume request_cut_retained_observation_decode[static_write]:
   `MEM src C7.ctx_functions /\ wf_function src` by
     metis_tac[ev_reachable_function_member, EVERY_MEM] >>
   `src.fn_name = fn.fn_name` by
@@ -75,4 +90,20 @@ Resume request_cut_retained_abort_observation[static_write]:
   metis_tac[event_visit_after_abort_impossible]
 QED
 
-Finalise request_cut_retained_abort_observation
+Finalise request_cut_retained_observation_decode
+
+Theorem request_cut_retained_abort_observation:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
+  ctx_labels_bound C7 initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
+  ev_reachable orc initial C7 p d src inst u /\
+  ev_reachable orc initial C8 p d dst inst t /\
+  dst = dft_fn src /\ u.vs_current_bb = t.vs_current_bb /\
+  inv_memory_observation inst.inst_opcode /\ inst.inst_opcode <> DRET ==>
+  (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op t) /\
+  u.vs_initial_fmp = t.vs_initial_fmp /\ u.vs_requests = t.vs_requests
+Proof
+  strip_tac >> drule_all request_cut_retained_observation_decode >> simp[]
+QED

@@ -137,6 +137,8 @@ Resume runtime_default_expr_terminal_opcodes[expr]:
   >~ [`compile_expr_body _ _ _ _ _ (Literal _ _) _`] >-
     (simp[Once compile_expr_body_def] >>
      irule (default_ops outcomes_free_literal_vv) >> gvs[])
+  >~ [`compile_expr_body _ _ _ _ _ (FlagMember _ _ _) _`] >-
+    simp[Once compile_expr_body_def]
   >~ [`compile_expr_body _ _ _ _ _ (Builtin _ _ _) _`] >-
     suspend "expr_builtin"
   >~ [`compile_expr_body _ _ _ _ _ (Builtin _ _ _) _`] >-

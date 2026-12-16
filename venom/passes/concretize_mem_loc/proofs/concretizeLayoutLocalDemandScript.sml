@@ -80,7 +80,7 @@ Theorem concretize_same_activation_write_demand_disjoint_headroom_static:
   byteB IN joint_writes (EL n (q0::qs)) (EL n es) /\ lo <= byteB /\
   EL j (q0::qs) = JointConfig stkJ PGJ GJ tnJ reader instJ sJ omsJ omJ hsJ hJ /\
   byteA IN joint_reads (EL j (q0::qs)) /\ lo <= byteA /\
-  byteA NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~in_revert_forward reader sJ /\
+  byteA NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~frameRelocationBinding$joint_read_exempt (EL j (q0::qs)) /\
   (!k. n <= k /\ k < j ==> byteA NOTIN joint_writes (EL k (q0::qs)) (EL k es)) /\
   activation_cache (EL j (q0::qs)) d owner aidA (bA,szA) /\
   activation_cache (EL n (q0::qs)) d owner aidB (bB,szB) /\
@@ -197,30 +197,3 @@ Resume concretize_same_activation_write_demand_disjoint_headroom_static[numeric]
 QED
 
 Finalise concretize_same_activation_write_demand_disjoint_headroom_static
-
-Theorem concretize_same_activation_write_demand_disjoint:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
-  EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
-  joint_trace vs0 C q0 es qs q /\ n < LENGTH es /\ n <= j /\ j <= LENGTH es /\
-  EL n (q0::qs) = JointConfig stkN PGN GN tnN writer instN sN omsN omN hsN hN /\
-  ~in_revert_forward writer sN /\
-  byteB IN joint_writes (EL n (q0::qs)) (EL n es) /\ lo <= byteB /\
-  EL j (q0::qs) = JointConfig stkJ PGJ GJ tnJ reader instJ sJ omsJ omJ hsJ hJ /\
-  byteA IN joint_reads (EL j (q0::qs)) /\ lo <= byteA /\
-  byteA NOTIN joint_mem_taint (EL j (q0::qs)) /\ ~in_revert_forward reader sJ /\
-  (!k. n <= k /\ k < j ==> byteA NOTIN joint_writes (EL k (q0::qs)) (EL k es)) /\
-  activation_cache (EL j (q0::qs)) d owner aidA (bA,szA) /\
-  activation_cache (EL n (q0::qs)) d owner aidB (bB,szB) /\
-  bA <= byteA /\ byteA < bA+szA /\ bB <= byteB /\ byteB < bB+szB /\ aidA <> aidB /\
-  canonical_metadata C C' (Allocation aidA) pA szA /\
-  canonical_metadata C C' (Allocation aidB) pB szB ==>
-  pA+szA <= pB \/ pB+szB <= pA
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_same_activation_write_demand_disjoint_headroom_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
-QED

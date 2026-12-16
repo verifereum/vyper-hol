@@ -17,6 +17,7 @@ Theorem fmp_cov_block_point:
   step_inst fuel C' ti t = OK t2 /\ ~t2.vs_halted /\
   enters_block fn' t2 t3 /\ active_inst fn' ti' t3 /\
   frame_reachable vs C stk PG G tn fn ti s /\ active_inst fn ti s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn ti s /\
   ~s.vs_halted /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
     stk PG G tn fn s lo t ts /\
@@ -28,6 +29,7 @@ Theorem fmp_cov_block_point:
     (n = 0 \/ ?id bound runner. get_instruction bt t3.vs_inst_idx =
       SOME (mk_inst id INITIAL_FMP [Lit bound] [runner])) /\
     frame_reachable vs C stk PG G1 tn1 fn inst s1 /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G1 tn1 fn inst s1 /\
     active_inst fn inst s1 /\
     fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
       stk PG G1 tn1 fn s1 next_lo u ts /\
@@ -84,6 +86,13 @@ Proof
       (entry_taint_vars fn (jump_to lbl s) tn) fn inst s1` by
     (irule (cj 3 frame_reachable_rules) >>
      goal_assum (drule_at Any) >> simp[] >> metis_tac[jump_to_halted]) >>
+  `~decode_stop G tn fn s` by
+    (mp_tac (Q.INST [`fn` |-> `fn`, `inst` |-> `ti`, `s` |-> `s`, `G` |-> `G`,
+      `tn` |-> `tn`] decodeStopReachTheory.decode_frame_window) >>
+     simp[] >> metis_tac[]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG (entry_prov fn (jump_to lbl s) G)
+      (entry_taint_vars fn (jump_to lbl s) tn) fn inst s1` by
+    (irule frame_reachable_while_block >> simp[] >> metis_tac[jump_to_halted]) >>
   qexistsl_tac [`entry_prov fn (jump_to lbl s) G`, `entry_taint_vars fn (jump_to lbl s) tn`,
                 `inst`, `s1`, `n`, `t1`, `next_lo`, `bt`] >> gvs[] >> metis_tac[]
 QED

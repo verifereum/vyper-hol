@@ -65,7 +65,13 @@ Proof
   `s.vs_gas_readings = t.vs_gas_readings /\ s.vs_halted = t.vs_halted` by fs[ld_nonghost_def] >>
   `gas_cut n vs s` by fs[gas_cut_def] >>
   `taint_ok fn tn inst s` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
+    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `lookup_block t1.vs_current_bb (ld_image f).fn_blocks = SOME bb'` by
     (drule eval_phis_preserves_current_bb >> simp[Abbr `t1`]) >>
   `?ti. get_instruction bb' t1.vs_inst_idx = SOME ti` by

@@ -63,6 +63,7 @@ Proof
     simp[Abbr `t0`, get_instruction_def] >>
   `~is_terminator i0.inst_opcode` by simp[is_terminator_def] >>
   drule_all ptr_safe_block_step >> disch_then (fn th => rewrite_tac [th]) >>
+  IF_CASES_TAC >- simp[allocas_from_def, Abbr `t0`] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
            allocas_from_def, source_memory_read_ranges_def,
@@ -92,6 +93,7 @@ Proof
     simp[get_instruction_def] >>
   `~is_terminator i1.inst_opcode` by simp[is_terminator_def] >>
   drule_all ptr_safe_block_step >> disch_then (fn th => rewrite_tac [th]) >>
+  IF_CASES_TAC >- simp[allocas_from_def] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
            allocas_from_def, source_memory_read_ranges_def,
@@ -116,6 +118,7 @@ Proof
   `get_instruction bb t2'.vs_inst_idx = SOME i2` by
     simp[get_instruction_def] >>
   simp[Once ptr_safe_block_def] >>
+  IF_CASES_TAC >- simp[allocas_from_def] >>
   simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
        allocas_from_def, source_memory_read_ranges_def,
        source_memory_write_ranges_def, op_taint_def] >>

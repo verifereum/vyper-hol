@@ -167,11 +167,11 @@ Proof
   qpat_x_assum `cfg_norm_iter_supply (SUC n) s fn = _` mp_tac >>
   simp[Once cfg_norm_iter_supply_def] >>
   Cases_on `changed`
-  >- (simp[AllCaseEqs()] >> strip_tac >> gvs[] >>
+  >- (simp[AllCaseEqs()] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >>
       qpat_x_assum `!s fn fn' rels s'. _ ==> _`
         (drule_at (Pat `cfg_norm_iter_supply _ _ _ = _`)) >>
       simp[]) >>
-  simp[] >> strip_tac >> gvs[]
+  simp[] >> strip_tac >> rpt BasicProvers.VAR_EQ_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem cfg_norm_row_code_end_uses:

@@ -1,37 +1,51 @@
 Theory fnBlockPlanStaticJoinCardinality
 Ancestors
   fnBlockPlanStaticOffsetLive indexedLists finite_map livenessDefs list venomWf stackPlanGen venomInst
-  fnBlockPlanStaticDistinct
+  fnBlockPlanStaticDistinct fnPlanLineagePhiMaps fnPlanLineagePhiClasses
 
-(* Input selection inspects only the domain of the edge's matching map
-   when deciding whether to append a slot.  The selected names are irrelevant. *)
 Theorem phi_input_fold_length[local]:
   !live om mm1 mm2 acc1 acc2 placed.
-    FDOM mm1 = FDOM mm2 /\ LENGTH acc1 = LENGTH acc2 ==>
+    FDOM mm1 = FDOM mm2 /\ LENGTH acc1 = LENGTH acc2 /\
+    (!i v. FLOOKUP mm1 i = SOME v ==> FLOOKUP om v = SOME i) /\
+    (!i v. FLOOKUP mm2 i = SOME v ==> FLOOKUP om v = SOME i) /\
+    (!v. FLOOKUP om v = NONE ==> (MEM v acc1 <=> MEM v acc2)) /\
+    (!v i. FLOOKUP om v = SOME i /\ (MEM v acc1 \/ MEM v acc2) ==> MEM i placed) ==>
     LENGTH (FST (FOLDL (\(acc, done) v.
       case FLOOKUP om v of
-        NONE => (acc ++ [v], done)
+        NONE => ((if MEM v acc then acc else acc ++ [v]), done)
       | SOME i => if MEM i done then (acc, done)
                   else case FLOOKUP mm1 i of
                          NONE => (acc, done)
-                       | SOME src => (acc ++ [src], i :: done))
+                       | SOME src => ((if MEM src acc then acc else acc ++ [src]), i :: done))
       (acc1,placed) live)) =
     LENGTH (FST (FOLDL (\(acc, done) v.
       case FLOOKUP om v of
-        NONE => (acc ++ [v], done)
+        NONE => ((if MEM v acc then acc else acc ++ [v]), done)
       | SOME i => if MEM i done then (acc, done)
                   else case FLOOKUP mm2 i of
                          NONE => (acc, done)
-                       | SOME src => (acc ++ [src], i :: done))
+                       | SOME src => ((if MEM src acc then acc else acc ++ [src]), i :: done))
       (acc2,placed) live))
 Proof
   Induct >- simp[] >> rpt gen_tac >> strip_tac >> simp[] >>
-  Cases_on `FLOOKUP om h`
-  >- (simp[] >> first_x_assum irule >> simp[]) >> simp[] >>
-  rename1 `FLOOKUP om h = SOME i` >> Cases_on `MEM i placed`
-  >- (simp[] >> first_x_assum irule >> simp[]) >> simp[] >>
-  Cases_on `FLOOKUP mm1 i` >> Cases_on `FLOOKUP mm2 i` >> simp[] >>
-  gvs[FLOOKUP_DEF] >> first_x_assum irule >> simp[]
+  Cases_on `FLOOKUP om h` >> simp[]
+  >- (`MEM h acc1 <=> MEM h acc2` by metis_tac[] >>
+      Cases_on `MEM h acc2` >> gvs[] >>
+      first_x_assum irule >> simp[MEM_APPEND] >>
+      rpt strip_tac >> gvs[] >> metis_tac[]) >>
+  rename1 `FLOOKUP om h = SOME idx` >>
+  Cases_on `MEM idx placed` >> simp[]
+  >- (first_x_assum irule >> simp[] >> first_assum ACCEPT_TAC) >>
+  `IS_SOME (FLOOKUP mm1 idx) = IS_SOME (FLOOKUP mm2 idx)` by
+    (Cases_on `idx IN FDOM mm2` >> simp[FLOOKUP_DEF]) >>
+  Cases_on `FLOOKUP mm1 idx` >> Cases_on `FLOOKUP mm2 idx` >> gvs[]
+  >- (first_x_assum irule >> simp[] >> first_assum ACCEPT_TAC) >>
+  rename1 `FLOOKUP mm1 idx = SOME src1` >>
+  rename1 `FLOOKUP mm2 idx = SOME src2` >>
+  `FLOOKUP om src1 = SOME idx /\ FLOOKUP om src2 = SOME idx` by metis_tac[] >>
+  `~MEM src1 acc1 /\ ~MEM src2 acc2` by metis_tac[] >>
+  simp[] >> first_x_assum irule >> simp[MEM_APPEND] >>
+  rpt strip_tac >> gvs[] >> metis_tac[optionTheory.NOT_NONE_SOME, optionTheory.SOME_11]
 QED
 
 Theorem phi_maps_fold_edge_domains[local]:
@@ -69,10 +83,11 @@ Proof
   rpt (BasicProvers.TOP_CASE_TAC >> simp[])
 QED
 
-(* Duplicate source names and overlap with ordinary live-in do not affect
-   edge cardinality. Only existence of a selected source for each PHI matters. *)
+(* With disjoint PHI uses, each selected operand belongs to its own
+   PHI, and ordinary live-ins are deduplicated equally on both edges. *)
 Theorem input_vars_from_edge_length:
   !instrs live pred1 pred2.
+    phi_uses_disjoint (collect_phis instrs) /\
     EVERY (\phi.
       IS_SOME (FIND (\(l,v). l = pred1) (phi_pairs phi.inst_operands)) =
       IS_SOME (FIND (\(l,v). l = pred2) (phi_pairs phi.inst_operands)))
@@ -93,7 +108,8 @@ Proof
   simp[input_vars_from_def] >>
   Cases_on `NULL (collect_phis instrs)` >- simp[] >> simp[] >>
   simp[distinct_pair_projection] >>
-  irule phi_input_fold_length >> simp[]
+  irule phi_input_fold_length >> simp[] >>
+  metis_tac[build_phi_maps_matching_operand, pairTheory.FST, pairTheory.SND]
 QED
 
 Theorem find_pair_source_exists[local]:
@@ -122,6 +138,7 @@ Theorem ready_input_vars_from_edge_length:
     LENGTH (input_vars_from pred2 bb.bb_instructions live)
 Proof
   rpt strip_tac >> irule input_vars_from_edge_length >>
+  conj_tac >- (drule_all ready_block_phi_uses_disjoint >> simp[]) >>
   simp[EVERY_MEM] >> rpt strip_tac >>
   `MEM phi bb.bb_instructions /\ phi.inst_opcode = PHI` by
     metis_tac[livenessProofsTheory.collect_phis_mem] >>
@@ -131,10 +148,9 @@ Proof
 QED
 
 (* Replay marker-prefix diagnostic:
-   Edge cardinality is independent of source names, including duplicates within
-   one PHI and overlap with ordinary live-in. def_dominates_uses supplies the
-   matching-domain hypothesis on each actual edge; disjoint PHI uses are not
-   needed for length equality.
+   Disjoint PHI uses keep selected operands separate from ordinary live-ins
+   and from other PHIs' operands. def_dominates_uses supplies the
+   matching-domain hypothesis on each actual edge.
 
    The remaining regional invariant would bound the replay incoming height by
    the height of the DFS incoming state, for every lineage_state at a label

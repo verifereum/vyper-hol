@@ -203,21 +203,6 @@ Proof
   gvs[] >> rpt strip_tac >> first_x_assum drule >> simp[]
 QED
 
-Triviality restore_idle_tidx_mono:
-  !j i. i <= j ==>
-    fmp_stage_tidx plan root lbl insts i <= fmp_stage_tidx plan root lbl insts j
-Proof
-  Induct >> simp[] >> gen_tac >> strip_tac >>
-  Cases_on `i = SUC j` >> simp[] >>
-  `i <= j` by decide_tac >>
-  first_x_assum drule >> strip_tac >>
-  irule LESS_EQ_TRANS >> goal_assum (drule_at Any) >>
-  simp[fmp_stage_tidx_def, GENLIST, SUM_SNOC] >>
-  Cases_on `root` >> simp[] >>
-  rename1 `SOME r` >> PairCases_on `r` >> simp[] >>
-  rw[] >> fs[] >> decide_tac
-QED
-
 Theorem fmp_restore_idle_bound_strict:
   wf_function fn /\ pre_fmp_syntax_ok fn /\
   fmp_stage_lowered infos ctx runner fn fn' /\
@@ -248,7 +233,7 @@ Proof
       mp_tac (Q.SPECL [`last`, `idx`]
         (Q.INST [`plan` |-> `fmp_stage_plan infos ctx fn`,
           `root` |-> `fmp_stage_root_at infos ctx fn lbl`, `lbl` |-> `lbl`,
-          `insts` |-> `bb.bb_instructions`] restore_idle_tidx_mono)) >>
+          `insts` |-> `bb.bb_instructions`] fmpStageControlTheory.restore_idle_tidx_mono)) >>
       simp[] >> Cases_on `(lbl,last) IN FDOM (fmp_stage_plan infos ctx fn)` >>
       gvs[] >> decide_tac) >>
   gvs[bb_well_formed_def, is_terminator_def]

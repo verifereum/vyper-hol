@@ -10,6 +10,8 @@ Ancestors
 Theorem ld_joint_identity_step:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [NOP; ASSERT; ASSERT_UNREACHABLE] /\
   step_inst fuel C inst s = OK s1 ==>
@@ -87,6 +89,8 @@ QED
 Theorem ld_joint_identity_next:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [NOP; ASSERT; ASSERT_UNREACHABLE] /\
   step_inst fuel C inst s = OK s1 /\
@@ -132,6 +136,8 @@ QED
 Theorem ld_joint_assert_abort:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
   step_inst fuel C inst s = Abort ab s1 ==>

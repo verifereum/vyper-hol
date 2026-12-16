@@ -52,7 +52,7 @@ Proof
   simp[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >>
   conj_tac >- (goal_assum drule >> simp[]) >>
   rpt gen_tac >> strip_tac >>
-  drule_all scfg_context_trace_frame_rows_upto >> simp[]
+  drule_all scfg_context_trace_frame_rows_upto >> simp[ptr_state_ok_def]
 QED
 
 Resume simplify_cfg_stage_safe_upto[static]:

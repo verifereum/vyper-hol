@@ -25,7 +25,7 @@ Proof
   >- (`gas_cut ncut vs0 s` by
         (drule enters_block_readings >> drule gas_setup_callee_readings >>
          rpt strip_tac >> gvs[gas_cut_def]) >>
-      conj_tac >- metis_tac[ptr_discipline_upto_at] >>
+      conj_tac >- metis_tac[frame_reachable_allocas_upto] >>
       qpat_x_assum `_ ==> EVERY _ _` irule >> simp[]) >>
   `LENGTH s'.vs_gas_readings <= LENGTH s.vs_gas_readings` by
     (drule_all return_readings_le >> simp[]) >>
@@ -45,7 +45,7 @@ Proof
   `frame_reachable vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `allocas_from lo s` by metis_tac[ptr_discipline_upto_at] >>
+  `allocas_from lo s` by metis_tac[frame_reachable_allocas_upto] >>
   drule_all frame_reachable_saved_allocas_from >> strip_tac >>
   gvs[frameActivationCacheTheory.activation_cache_def]
   >- metis_tac[allocas_from_def] >>
@@ -139,7 +139,14 @@ Proof
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
+    (`~decode_stop G tn fn s` by
+       fs[joint_read_exempt_def] >>
+     `source_memory_write_ranges inst s <> [] \/ source_memory_read_ranges inst s <> []` by
+       (spose_not_then assume_tac >> fs[]) >>
+     `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+       (irule frame_reachable_access_while >> metis_tac[]) >>
+     metis_tac[layout_cut_safe_ptr_at]) >>
   `(!v e. FLOOKUP rv v = SOME e ==> FLOOKUP G v = SOME (SND e)) /\
    (!v site. FLOOKUP G v = SOME site /\ FLOOKUP rv v = NONE ==>
       w2n s.vs_initial_fmp <= FST site)` by

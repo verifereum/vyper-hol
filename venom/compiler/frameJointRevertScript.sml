@@ -109,7 +109,7 @@ Proof
   simp[in_revert_forward_def, revert_forward_at_def] >> metis_tac[]
 QED
 
-Theorem joint_reachable_forwarding_control[local]:
+Theorem joint_reachable_forwarding_control:
   joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
   o1_ctx_shape C ==>
   ALL_DISTINCT (fn_labels fn) /\ active_inst fn inst s

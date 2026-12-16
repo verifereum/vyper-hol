@@ -2183,7 +2183,7 @@ Proof
 QED
 
 
-Theorem lookup_flag_SOME_MEM_FlagDecl[local]:
+Theorem lookup_flag_SOME_MEM_FlagDecl:
   lookup_flag fid ts = SOME members ==>
   MEM (FlagDecl fid members) ts
 Proof
