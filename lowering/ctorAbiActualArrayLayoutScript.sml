@@ -23,6 +23,7 @@ Theorem ctor_actual_array_loop_trace:
     abi_decode_loop_suffix ip (FST ops) (FST labels) (SND (SND labels)) end_st = ((),st')
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `DLOAD <> MLOAD` by simp[] >>
   drule_all abi_decode_loop_array_trace >> strip_tac >>
   drule abi_decode_array_loop_init_trace >> strip_tac >>
   gvs[abi_decode_dynarray_position_prefix_zero_base_eq] >> drule abi_decode_dyn_loop_trace >> strip_tac >>

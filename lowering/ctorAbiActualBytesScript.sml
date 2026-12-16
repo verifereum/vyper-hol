@@ -39,7 +39,7 @@ Proof
     `pos` |-> `src:operand`, `p` |-> `sb:num`]
     abi_decode_bytes_zero_base_sequence) >>
   impl_tac >-
-    (asm_simp_tac bool_ss [] >> Cases_on `hi = Lit 0w` >- simp[] >>
+    (asm_simp_tac (srw_ss()) [] >> Cases_on `hi = Lit 0w` >- simp[] >>
      disj2_tac >> qpat_x_assum `hi = Lit 0w \/ _` mp_tac >> asm_rewrite_tac[] >>
      disch_then (qx_choose_then `h` strip_assume_tac) >>
      qexists `h` >> simp[Excl "enc_def"] >> decide_tac) >> strip_tac >>

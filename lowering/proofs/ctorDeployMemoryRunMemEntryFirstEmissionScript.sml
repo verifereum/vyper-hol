@@ -4099,6 +4099,8 @@ Proof
   gen_tac >> rewrite_tac[GSYM cs_appends_def] >>
   ho_match_mp_tac cs_appends_bind >> conj_tac
   >- simp[cs_appends_emit_helpers] >>
+  gen_tac >> ho_match_mp_tac cs_appends_bind >> conj_tac
+  >- simp[cs_appends_emit_helpers] >>
   gen_tac >> ho_match_mp_tac cs_appends_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >>
       rpt (ho_match_mp_tac cs_appends_bind >> conj_tac
@@ -4906,6 +4908,7 @@ Proof
   ho_match_mp_tac ci_mono_bind >> conj_tac >- simp[ci_mono_compile_alloc_buffer] >>
   rpt gen_tac >> simp_tac (srw_ss()) [LET_THM] >>
   ho_match_mp_tac ci_mono_bind >> conj_tac >- simp[ci_mono_compile_return_value_decode] >>
+  rpt gen_tac >> ho_match_mp_tac ci_mono_bind >> conj_tac >- simp[ci_mono_emit_op] >>
   rpt gen_tac >> ho_match_mp_tac ci_mono_ignore_bind >>
   simp[ci_mono_compile_abi_decode, ci_mono_comp_return]
 QED
