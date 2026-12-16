@@ -312,8 +312,15 @@ Proof
           `x` |-> `target_result:256 word`, `y` |-> `target_result:256 word`]
           ricf_opaque_live_stack_update_var) >> simp[Excl "consume_call_outcome_eq"])
     >- (fs[ircf_cross_def, update_var_def, Excl "consume_call_outcome_eq"] >> metis_tac[])
-    >- (fs[ricf_cert_crosses_def, EVERY_MEM, ircf_cross_def, update_var_def,
-          Excl "consume_call_outcome_eq"] >> metis_tac[]) >>
+    >- (simp[ricf_cert_crosses_def, EVERY_MEM, Excl "consume_call_outcome_eq"] >>
+        rpt strip_tac >>
+        rename1 `MEM gam (ricf_phase_stack_ranges stk ledger)` >>
+        `ircf_cross mask gam r target_state` by
+          (qpat_assum `!gam. _ ==> ircf_cross mask gam r target_state`
+             (qspec_then `gam` mp_tac) >>
+           simp[Excl "consume_call_outcome_eq"]) >>
+        pop_assum mp_tac >>
+        simp[NoAsms, ircf_cross_def, update_var_def]) >>
     fs[ricf_support_agree_def, update_var_def, Excl "consume_call_outcome_eq"] >> metis_tac[])) >>
   gvs[Excl "consume_call_outcome_eq"]
 QED
