@@ -197,10 +197,10 @@ Theorem compile_selector_checks_appends:
   !mid sels. cs_appends (compile_selector_checks mid sels)
 Proof
   gen_tac >> Induct >- simp[compile_selector_checks_def, cs_appends_return] >>
-  Cases >> simp[compile_selector_checks_def] >>
+  Cases >> simp[compile_selector_checks_def, compile_selector_case_def] >>
   rpt (FIRST [irule cs_appends_bind, irule cs_appends_ignore_bind] >>
        rw[cs_appends_prims, cs_appends_emit_helpers]) >>
-  rw[cs_appends_prims, cs_appends_emit_helpers]
+  rw[cs_appends_prims, cs_appends_emit_helpers, cs_appends_return]
 QED
 
 Theorem compile_selector_checks_next_var:
@@ -209,12 +209,13 @@ Theorem compile_selector_checks_next_var:
     st.cs_next_var <= st'.cs_next_var
 Proof
   gen_tac >> Induct >- simp[compile_selector_checks_def, comp_return_def] >>
-  Cases >> simp[compile_selector_checks_def, comp_bind_def,
+  Cases >> simp[compile_selector_checks_def, compile_selector_case_def, comp_bind_def,
     comp_ignore_bind_def] >>
   rpt gen_tac >> rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   imp_res_tac emitted_insts_emit_op >> imp_res_tac emit_inst_extends >>
   imp_res_tac fresh_label_props >>
-  gvs[new_block_def] >> first_x_assum drule >> simp[]
+  gvs[new_block_def, comp_return_def] >>
+  first_x_assum drule >> simp[]
 QED
 
 (* ----- The method id: CALLDATALOAD 0 shifted right by 224 ----- *)
@@ -318,15 +319,16 @@ Proof
     selector_hit_def] >> rpt strip_tac >> qexists_tac `ss`
     >> simp[runs_through_refl, vars_pc_only_refl])) >>
     (Cases >> rename1 `(sel, lbl)` >> rpt gen_tac
-      >> simp[compile_selector_checks_def, comp_bind_def, comp_ignore_bind_def]
-      >> rpt (pairarg_tac >> fs[]) >> strip_tac >> rpt gen_tac >> strip_tac) >>
+      >> simp[compile_selector_checks_def, compile_selector_case_def,
+              comp_bind_def, comp_ignore_bind_def, comp_return_def]
+      >> rpt (pairarg_tac >> fs[]) >> strip_tac >> gvs[] >> rpt gen_tac >> strip_tac) >>
     (rename1 `new_block next_lbl s6 = (_, s7)`
       >> rename1 `emit_inst JMP _ _ s5 = (_, s6)`
       >> rename1 `new_block match_lbl s4 = (_, s5)`
       >> rename1 `emit_inst JNZ _ _ s3 = (_, s4)`
       >> rename1 `fresh_label "next" s2 = (_, s3)`
-      >> rename1 `fresh_label "match" s1 = (_, s2)`
-      >> rename1 `emit_op EQ _ st = (_, s1)`) >>
+      >> rename1 `emit_op EQ _ s1 = (_, s2)`
+      >> rename1 `fresh_label "match" st = (_, s1)`) >>
     (`cs_extends st s1 /\ cs_extends s1 s2 /\ cs_extends s2 s3 /\ cs_extends s3
       s4 /\ cs_extends s4 s5 /\ cs_extends s5 s6 /\ cs_extends s6 s7 /\
       cs_extends s7 st'` by (rpt conj_tac
@@ -448,8 +450,8 @@ Theorem compile_selector_dispatch_linear_correct:
 Proof
   (rpt gen_tac >> strip_tac
     >> qpat_x_assum `compile_selector_dispatch_linear _ _ _ = _` mp_tac
-    >> simp[compile_selector_dispatch_linear_def, comp_bind_def,
-    comp_ignore_bind_def] >> rpt (pairarg_tac >> fs[]) >> strip_tac) >>
+    >> simp[compile_selector_dispatch_linear_def, compile_linear_dispatch_prefix_def,
+            comp_bind_def, comp_ignore_bind_def] >> rpt (pairarg_tac >> fs[]) >> strip_tac) >>
     (rename1 `emit_inst JMP _ _ a9 = (_, st')`
       >> rename1 `compile_selector_checks _ _ a8 = (_, a9)`
       >> rename1 `emit_op SHR _ a7 = (_, a8)`
