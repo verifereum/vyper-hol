@@ -7,6 +7,7 @@ Ancestors
   bodyInternalFunctionIntervalProps internalBlockPackagingProps compileUnit
   constSubstMods groupedInternalLabels intCallLookup alist pair externalEntryShape
   externalEntryChecks context ctorDeployDefs constSubst bodySim[qualified]
+  bodyImportedCtorArgAllocMods
 Libs
   monadsyntax
 
@@ -383,6 +384,8 @@ Theorem runtime_unit_ordered_run[local]:
     package_internal_fn_unit mods T (K global_nonreentrant_slot) F 0)
     (order_internals_unit (runtime_internal_order_unit
       (exported_runtime_fns mods exps) (main_module mods) ints) ints) ==>
+  EVERY (fn_allocs_ok_unit mods) (order_internals_unit
+    (runtime_internal_order_unit (exported_runtime_fns mods exps) (main_module mods) ints) ints) /\
   ?start final data.
     compile_internal_fn_bodies ips start = ((),final) /\
     extract_context_with_internals "__entry" ips final = SOME (unit.cu_context,data) /\
@@ -396,12 +399,12 @@ Proof
   qpat_x_assum `ips = MAP _ _` (assume_tac o SYM) >>
   Cases_on `EXISTS (external_has_defaults o SND) exts`
   >- (qpat_x_assum `lower_vyper_runtime_unit_mods _ _ _ = _` mp_tac >>
-      simp[lower_vyper_runtime_unit_mods_def, AllCaseEqs()] >> strip_tac >>
+      simp[lower_vyper_runtime_unit_mods_def, AllCaseEqs(), EVERY_APPEND] >> strip_tac >>
       drule grouped_internal_run_labels >>
       simp[EVERY_MAP, package_external_group_unit_labels] >> strip_tac >>
       qexistsl_tac [`start`, `final`, `data`] >> simp[]) >>
   qpat_x_assum `lower_vyper_runtime_unit_mods _ _ _ = _` mp_tac >>
-  simp[lower_vyper_runtime_unit_mods_def, AllCaseEqs()] >> strip_tac >>
+  simp[lower_vyper_runtime_unit_mods_def, AllCaseEqs(), EVERY_APPEND] >> strip_tac >>
   qmatch_asmsub_abbrev_tac `run_lowering sels packs ips fall rp 0 0 [] info "__entry"` >>
   `EVERY (\(sel,lbl,z). isPREFIX "fn_" lbl) sels` by
     simp[Abbr `sels`, build_selectors_fn_labels] >>
@@ -456,6 +459,8 @@ Theorem deploy_unit_ordered_run[local]:
       (imm_len_mods mods))
     (order_internals_unit (deploy_internal_order_unit (SOME constructor)
       (ints ++ ctors)) (ints ++ ctors)) ==>
+  EVERY (fn_allocs_ok_unit mods) (order_internals_unit
+    (deploy_internal_order_unit (SOME constructor) (ints ++ ctors)) (ints ++ ctors)) /\
   ?start final raw data.
     compile_internal_fn_bodies ips start = ((),final) /\
     extract_context_with_internals "__deploy" ips final = SOME (raw,data) /\
@@ -470,9 +475,13 @@ Proof
   rename1 `set_constructor_package_target _ _ = cpkg` >>
   PairCases_on `cpkg` >>
   `run_deploy_lowering T rp bc (imm_len_mods mods) cpkg1 0 ips
-    cpkg0 cpkg6 cpkg2 cpkg3 cpkg4 cpkg5 "__deploy" = SOME unit` by
+     cpkg0 cpkg6 cpkg2 cpkg3 cpkg4 cpkg5 "__deploy" = SOME unit` by
     (qpat_x_assum `lower_vyper_deploy_unit_mods _ _ _ _ = _` mp_tac >>
-     simp[lower_vyper_deploy_unit_mods_def, GSYM imm_len_mods_def, AllCaseEqs()]) >>
+     simp[lower_vyper_deploy_unit_mods_def, GSYM imm_len_mods_def, AllCaseEqs(),
+          EVERY_APPEND] >>
+     simp[EVERY_MEM]) >>
+  conj_tac
+  >- (rw[EVERY_MEM] >> drule_all_then ACCEPT_TAC selected_imported_ctor_alloc_mods) >>
   drule deploy_internal_run_labels >> strip_tac >>
   `raw.ctx_functions = unit.cu_context.ctx_functions` by
     fs[install_immutable_reservation_def] >>
@@ -480,11 +489,95 @@ Proof
   simp[unit_package_internal_labels]
 QED
 
-(* The lowering packages only the reachable internal functions.  The lookup
-   premise says this one's label resolves in the unit, so some packaged
-   function has the same id (internal_fn_label_id_11), hence the same key
-   (build_func_ids_mods_11); that key is reachable, and the function itself
-   is classified (classified_unit_internal_member), so it is packaged too. *)
+(* An internal label found in the context belongs to a packaged function.
+   Function ids identify its source name, so the classified declaration for
+   that name lies in the ordered list checked by lowering. *)
+Theorem selected_classified_internal_run:
+  contract_inv mods exps ctx cenv cx /\
+  classify_functions_unit mods exps = (exts,ints,fb,cf,ctors) /\
+  MEM (src,f) (if cx.in_deploy then ints ++ ctors else ints) /\
+  lookup_function
+    (internal_fn_label
+      (build_func_ids_mods 0 mods (nsid_to_string (src,fn_decl_name f)))
+      (nsid_to_string (src,fn_decl_name f)) tys cx.in_deploy)
+    ctx.ctx_functions = SOME callee ==>
+  fn_allocs_ok_unit mods (src,f) /\
+  ?ips start final name raw data.
+    MEM (set_internal_package_target cenv.ce_target
+      (package_internal_fn_unit mods T (K global_nonreentrant_slot) cx.in_deploy
+        (if cx.in_deploy then imm_len_mods mods else 0) (src,f))) ips /\
+    compile_internal_fn_bodies ips start = ((),final) /\
+    extract_context_with_internals name ips final = SOME (raw,data) /\
+    raw.ctx_functions = ctx.ctx_functions /\
+    lowering_context_ok ctx /\
+    EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ips) /\
+    EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule contract_inv_linked_unit >> strip_tac >>
+  `cx.in_deploy ==> IS_SOME cf` by
+    (qpat_assum `classify_functions_unit mods exps = _` (fn classified =>
+       qpat_assum `cx.in_deploy ==> IS_SOME _`
+         (ACCEPT_TAC o REWRITE_RULE [classified, pairTheory.FST, pairTheory.SND]))) >>
+  qabbrev_tac `pool = if cx.in_deploy then ints ++ ctors else ints` >>
+  qabbrev_tac `names = if cx.in_deploy then deploy_internal_order_unit cf pool
+    else runtime_internal_order_unit (exported_runtime_fns mods exps)
+      (main_module mods) pool` >>
+  qabbrev_tac `entry = if cx.in_deploy then "__deploy" else "__entry"` >>
+  qabbrev_tac `ips = MAP (set_internal_package_target rp.rpol_target o
+    package_internal_fn_unit mods T (K global_nonreentrant_slot) cx.in_deploy
+      (if cx.in_deploy then imm_len_mods mods else 0)) (order_internals_unit names pool)` >>
+  `EVERY (fn_allocs_ok_unit mods) (order_internals_unit names pool) /\
+   ?start final raw data.
+    compile_internal_fn_bodies ips start = ((),final) /\
+    extract_context_with_internals entry ips final = SOME (raw,data) /\
+    raw.ctx_functions = unit.cu_context.ctx_functions /\
+    lowering_context_ok unit.cu_context /\
+    EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ips) /\
+    EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start)` by
+    (qpat_x_assum `MEM (src,f) pool` kall_tac >>
+     Cases_on `cx.in_deploy` >> fs[Abbr `entry`, Abbr `names`, Abbr `pool`]
+     >- (Cases_on `cf` >- fs[] >>
+         qpat_x_assum `Abbrev (ips = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+         drule_all deploy_unit_ordered_run >> disch_then ACCEPT_TAC) >>
+     qpat_x_assum `Abbrev (ips = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     drule_all runtime_unit_ordered_run >> strip_tac >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`start`, `final`, `unit.cu_context`, `data`] >> simp[]) >>
+  qabbrev_tac `key = nsid_to_string (src,fn_decl_name f)` >>
+  `key = nsid_to_string (src,fn_decl_name f)` by simp[Abbr `key`] >>
+  `!m g. MEM (m,g) pool /\ build_func_ids_mods 0 mods key =
+       build_func_ids_mods 0 mods (nsid_to_string (m,fn_decl_name g)) ==>
+     key = nsid_to_string (m,fn_decl_name g)` by
+    (rpt strip_tac >>
+     `!x. MEM x pool ==> MEM x (ints ++ ctors)` by
+       (Cases_on `cx.in_deploy` >> simp[Abbr `pool`, MEM_APPEND]) >>
+     qpat_assum `!x. MEM x pool ==> _` (fn th =>
+       qpat_assum `MEM (src,f) pool` (assume_tac o MATCH_MP th) >>
+       qpat_assum `MEM (m,g) pool` (assume_tac o MATCH_MP th)) >>
+     qpat_assum `key = _` (fn th => pure_rewrite_tac[th]) >>
+     qpat_assum `build_func_ids_mods 0 mods key = _` (fn ids =>
+       qpat_assum `key = _` (assume_tac o (fn name => REWRITE_RULE [name] ids))) >>
+     drule_all classified_unit_candidate_ids_11 >> disch_then ACCEPT_TAC) >>
+  `internal_fn_label (build_func_ids_mods 0 mods key) key tys cx.in_deploy <> entry` by
+    (disch_then (mp_tac o Q.AP_TERM `isPREFIX "internal "`) >>
+     Cases_on `cx.in_deploy` >> simp[Abbr `entry`, internal_fn_label_prefix]) >>
+  `lookup_function (internal_fn_label (build_func_ids_mods 0 mods key) key
+     tys cx.in_deploy) raw.ctx_functions = SOME callee` by
+    (qpat_assum `raw.ctx_functions = _` (fn th => pure_rewrite_tac[th]) >>
+     qpat_assum `ctx = _` (fn th => pure_rewrite_tac[GSYM th]) >>
+     first_assum ACCEPT_TAC) >>
+  `MEM (src,f) (order_internals_unit names pool)` by
+    (qpat_x_assum `Abbrev (ips = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     drule_all unit_ordered_lookup_member >> disch_then ACCEPT_TAC) >>
+  `fn_allocs_ok_unit mods (src,f)` by
+    (qpat_assum `EVERY (fn_allocs_ok_unit mods) _` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     disch_then irule >> first_assum ACCEPT_TAC) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`ips`, `start`, `final`, `entry`, `raw`, `data`] >> simp[] >>
+  simp[Abbr `ips`, MEM_MAP] >> qexists_tac `(src,f)` >> simp[]
+QED
+
 Theorem selected_unit_internal_run:
   contract_inv mods exps ctx cenv cx /\
   module_body_inv mods src tops cenv cx /\
@@ -506,58 +599,23 @@ Theorem selected_unit_internal_run:
     EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ips) /\
     EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start)
 Proof
-  strip_tac >> drule contract_inv_linked_unit >> strip_tac >>
-  qabbrev_tac `f = subst_consts_fn_mods (consts_env_mods mods)
-    (mut,nr,rr,fname,args,dflts,ret,ss)` >>
+  strip_tac >>
   `ALOOKUP mods src = SOME tops` by metis_tac[module_body_inv_lookup] >>
-  `MEM (src,f) (FST (SND (classify_functions_unit mods exps)))` by
-    metis_tac[classified_unit_internal_member, markerTheory.Abbrev_def] >>
+  drule_all classified_unit_internal_member >>
+  disch_then (qspec_then `exps` assume_tac) >>
   Cases_on `classify_functions_unit mods exps` >>
   rename1 `classify_functions_unit mods exps = classified` >>
   PairCases_on `classified` >>
   rename1 `classify_functions_unit mods exps = (exts,ints,fb,cf,ctors)` >> fs[] >>
-  qabbrev_tac `pool = if cx.in_deploy then ints ++ ctors else ints` >>
-  qabbrev_tac `names = if cx.in_deploy then deploy_internal_order_unit cf pool
-    else runtime_internal_order_unit (exported_runtime_fns mods exps)
-      (main_module mods) pool` >>
-  qabbrev_tac `entry = if cx.in_deploy then "__deploy" else "__entry"` >>
-  qabbrev_tac `ips = MAP (set_internal_package_target rp.rpol_target o
-    package_internal_fn_unit mods T (K global_nonreentrant_slot) cx.in_deploy
-      (if cx.in_deploy then imm_len_mods mods else 0)) (order_internals_unit names pool)` >>
-  `?start final raw data.
-    compile_internal_fn_bodies ips start = ((),final) /\
-    extract_context_with_internals entry ips final = SOME (raw,data) /\
-    raw.ctx_functions = unit.cu_context.ctx_functions /\
-    lowering_context_ok unit.cu_context /\
-    EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ips) /\
-    EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start)` by
-    (Cases_on `cx.in_deploy` >> fs[Abbr `entry`, Abbr `names`, Abbr `pool`]
-     >- (Cases_on `cf` >- fs[] >>
-         qpat_x_assum `Abbrev (ips = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-         drule_all deploy_unit_ordered_run >> disch_then ACCEPT_TAC) >>
-     qpat_x_assum `Abbrev (ips = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     drule_all runtime_unit_ordered_run >> strip_tac >>
-     qexistsl_tac [`start`, `final`, `unit.cu_context`, `data`] >> simp[]) >>
-  qabbrev_tac `key = nsid_to_string (src,fname)` >>
-  `key = nsid_to_string (src,fn_decl_name f)` by
-    simp[Abbr `key`, Abbr `f`, subst_consts_fn_mods_def, fn_decl_name_def] >>
-  `MEM (src,f) pool` by (Cases_on `cx.in_deploy` >> simp[Abbr `pool`, MEM_APPEND]) >>
-  `!m g. MEM (m,g) pool /\ build_func_ids_mods 0 mods key =
-       build_func_ids_mods 0 mods (nsid_to_string (m,fn_decl_name g)) ==>
-     key = nsid_to_string (m,fn_decl_name g)` by
-    (rpt strip_tac >> simp[] >> irule classified_unit_candidate_ids_11 >>
-     Cases_on `cx.in_deploy` >> fs[Abbr `pool`, MEM_APPEND] >> metis_tac[]) >>
-  `internal_fn_label (build_func_ids_mods 0 mods key) key (MAP SND args) cx.in_deploy <> entry` by
-    (Cases_on `cx.in_deploy` >> simp[Abbr `entry`, internal_fn_label_def]) >>
-  `lookup_function (internal_fn_label (build_func_ids_mods 0 mods key) key
-     (MAP SND args) cx.in_deploy) raw.ctx_functions = SOME callee` by
-    (qpat_assum `raw.ctx_functions = _` (fn th => pure_rewrite_tac[th]) >>
-     first_assum ACCEPT_TAC) >>
-  `MEM (src,f) (order_internals_unit names pool)` by
-    (qpat_x_assum `Abbrev (ips = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-     drule_all unit_ordered_lookup_member >> disch_then ACCEPT_TAC) >>
-  qexistsl_tac [`ips`, `start`, `final`, `entry`, `raw`, `data`] >> simp[] >>
-  simp[Abbr `ips`, MEM_MAP] >> qexists_tac `(src,f)` >> simp[]
+  qmatch_asmsub_abbrev_tac `MEM (src,f) ints` >>
+  `fn_decl_name f = fname` by simp[Abbr `f`, subst_consts_fn_mods_def, fn_decl_name_def] >>
+  `MEM (src,f) (if cx.in_deploy then ints ++ ctors else ints)` by
+    (Cases_on `cx.in_deploy` >> simp[MEM_APPEND]) >>
+  `lookup_function
+    (internal_fn_label (build_func_ids_mods 0 mods (nsid_to_string (src,fn_decl_name f)))
+      (nsid_to_string (src,fn_decl_name f)) (MAP SND args) cx.in_deploy)
+    ctx.ctx_functions = SOME callee` by simp[] >>
+  drule_all selected_classified_internal_run >> simp[]
 QED
 
 Theorem body_inv_selected_internal_code_mods:
