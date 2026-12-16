@@ -136,6 +136,35 @@ Proof
   simp[compile_register_positional_args_def, comp_return_def]
 QED
 
+Theorem compile_register_abi_arg_phases_source:
+  compile_register_abi_arg ce name prim dyn info msz off opc hi adj st =
+    (ce',st') ==>
+  ?head after_head src before_alloc buf alloc_st.
+    emit_op ADD [Lit (n2w adj); Lit (n2w (off - adj))] st = (head,after_head) /\
+    (if dyn /\ ~prim then
+       ?offset after_load after_src.
+         emit_op opc [head] after_head = (offset,after_load) /\
+         emit_op ADD [Lit (n2w adj); offset] after_load = (src,after_src) /\
+         compile_abi_arg_ptr_guard opc src (Lit (n2w adj)) after_src = ((),before_alloc)
+     else src = head /\ before_alloc = after_head) /\
+    compile_alloc_buffer msz before_alloc = (buf,alloc_st) /\
+    compile_abi_decode_to_buf buf.buf_operand src opc (Lit 0w) hi
+      (if prim then DecPrimWord (case info of DecPrimWord cl => cl | _ => NoClamp)
+       else info) alloc_st = ((),st') /\
+    ce' = ce with ce_vars updated_by (\v. v |+ (name, PtrVar buf.buf_operand msz))
+Proof
+  simp[compile_register_abi_arg_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def, LET_THM] >>
+  pairarg_tac >> simp[] >>
+  Cases_on `dyn /\ ~prim` >> simp[]
+  >- (rpt (pairarg_tac >> gvs[]) >> rw[oneTheory.one] >>
+      qpat_x_assum `comp_bind _ _ _ = _` mp_tac >>
+      simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+      rpt (pairarg_tac >> gvs[oneTheory.one]) >> rw[] >> metis_tac[]) >>
+  rpt (pairarg_tac >> gvs[comp_return_def]) >> rw[oneTheory.one] >> gvs[] >>
+  metis_tac[]
+QED
+
 Theorem compile_register_abi_arg_phases:
   compile_register_abi_arg ce name prim dyn info msz off CALLDATALOAD (Lit 0w) 4 st =
     (ce',st') ==>
@@ -153,16 +182,9 @@ Theorem compile_register_abi_arg_phases:
        else info) alloc_st = ((),st') /\
     ce' = ce with ce_vars updated_by (\v. v |+ (name, PtrVar buf.buf_operand msz))
 Proof
-  simp[compile_register_abi_arg_def, comp_bind_def, comp_ignore_bind_def,
-       comp_return_def, LET_THM] >>
-  pairarg_tac >> simp[] >>
-  Cases_on `dyn /\ ~prim` >> simp[]
-  >- (rpt (pairarg_tac >> gvs[]) >> rw[oneTheory.one] >>
-      qpat_x_assum `comp_bind _ _ _ = _` mp_tac >>
-      simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-      rpt (pairarg_tac >> gvs[oneTheory.one]) >> rw[] >> metis_tac[]) >>
-  rpt (pairarg_tac >> gvs[comp_return_def]) >> rw[oneTheory.one] >> gvs[] >>
-  metis_tac[]
+  mp_tac (Q.INST [`opc` |-> `CALLDATALOAD`, `hi` |-> `Lit 0w`,
+                 `adj` |-> `4`] compile_register_abi_arg_phases_source) >>
+  simp[]
 QED
 
 Theorem compile_register_static_abi_arg_phases[local]:
