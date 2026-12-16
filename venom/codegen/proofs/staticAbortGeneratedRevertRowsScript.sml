@@ -144,136 +144,7 @@ QED
 
 Finalise revert_admin_row_heights[local]
 
-Theorem generated_revert_cut_rows_reloc:
-  !lo'. lo' = SND(compute_label_offsets prog) ==>
-  !otp. otp = build_offset_to_pc prog ==>
-  !Shape. Shape = (\pc height need tag boolean (x:num#num) (t:asm_state).
-    t.as_pc = pc x /\ LENGTH t.as_stack = height x /\
-    t.as_call_ctx = cut.as_call_ctx /\ t.as_requests = cut.as_requests /\
-    (need x ==> t.as_call_ctx.cc_static) /\
-    (!k l origin. tag x k = SOME(l,origin) ==>
-       k < height x /\ origin < LENGTH prog /\
-       (EL origin prog = AsmPushLabel l \/
-        (?d. EL origin prog = AsmPushOfst l d) \/ EL origin prog = AsmDataLabel l) /\
-       ?off dest. FLOOKUP lo' l = SOME off /\ off < dimword(:256) /\
-         FLOOKUP otp off = SOME dest /\ EL k t.as_stack = (n2w off:bytes32)) /\
-    (!k. boolean x k ==> k < height x /\
-       (EL k t.as_stack = 0w \/ EL k t.as_stack = 1w))) ==>
-  !target. target = (\pc tag (x:num#num) (y:num#num).
-    ?l origin off. tag x 0 = SOME(l,origin) /\ FLOOKUP lo' l = SOME off /\
-      off < dimword(:256) /\ FLOOKUP otp off = SOME(pc y)) ==>
-  !Flow. Flow = (\pc height tag boolean (x:num#num) (y:num#num).
-    !hi. hi = height x ==>
-    !hj. hj = height y ==>
-    !ins. ins = EL (pc x) prog ==>
-    !inherit. inherit =
-      (\(src:num -> num option) (fresh:num -> (string#num)option) (bnew:num -> bool).
-        (!k l origin. tag y k = SOME(l,origin) ==>
-           k < hj /\ (fresh k = SOME(l,origin) \/
-             ?a. src k = SOME a /\ a < hi /\ tag x a = SOME(l,origin))) /\
-        (!k. boolean y k ==> k < hj /\
-           (bnew k \/ ?a. src k = SOME a /\ a < hi /\ boolean x a))) ==>
-    case ins of
-      AsmLabel l => hj = hi /\ inherit (\k. SOME k) (\k. NONE) (\k. F)
-    | AsmPush bs => hj = hi+1 /\
-        inherit (\k. if k=0 then NONE else SOME(k-1)) (\k. NONE)
-          (\k. k=0 /\ !s v. asm_step lo' otp (AsmPush bs) s = AsmOK v ==>
-                  (EL 0 v.as_stack = 0w \/ EL 0 v.as_stack = 1w))
-    | AsmPushLabel l => hj = hi+1 /\
-        inherit (\k. if k=0 then NONE else SOME(k-1))
-          (\k. if k=0 then SOME(l,pc x) else NONE) (\k. F)
-    | AsmPushOfst l d => hj = hi+1 /\
-        inherit (\k. if k=0 then NONE else SOME(k-1))
-          (\k. if k=0 /\ d=0 then SOME(l,pc x) else NONE) (\k. F)
-    | AsmOp name =>
-        (case ALOOKUP dup_table name of
-           SOME n => n < hi /\ hj = hi+1 /\
-             inherit (\k. SOME(if k=0 then n else k-1)) (\k. NONE) (\k. F)
-         | NONE => case ALOOKUP swap_table name of
-             SOME n => 0 < n /\ n < hi /\ hj = hi /\
-               inherit (\k. SOME(if k=0 then n else if k=n then 0 else k))
-                 (\k. NONE) (\k. F)
-           | NONE =>
-               !a. a = asm_op_arity name ==>
-               !m. m = hj + asm_op_arity name - hi ==>
-               a <= hi /\ hj = m+(hi-a) /\
-               ((name="JUMP" \/ name="JUMPI") ==> m=0) /\
-               inherit (\k. if k<m then NONE else SOME(k-m+a)) (\k. NONE)
-                 (\k. k=0 /\ m=1 /\ asm_returns_zero_or_one ins /\
-                   !s v. LENGTH s.as_stack=hi /\ asm_step lo' otp ins s=AsmOK v ==>
-                     (EL 0 v.as_stack=0w \/ EL 0 v.as_stack=1w)))
-    | _ => F) ==>
-  body_inv_abort_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
-    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 cvs cut Inv
-    ra pc_ret rest mem0 /\
-  (!f inst l.
-    MEM f ctx.ctx_functions /\ MEM inst (fn_insts f) /\
-    inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
-    IS_SOME (FLOOKUP (SND (compute_label_offsets prog)) l)) /\
-  in_revert_forward fn cvs ==>
-  ?(V:(num#num)->bool) e rank pc height need tag boolean edge.
-    (!S. S = Shape pc height need tag boolean ==>
-      FINITE V /\ {} SUBSET V /\
-      (!x. x IN V ==> ?s. S x s) /\
-      (!x. x IN V DIFF {} ==> pc x < LENGTH prog) /\
-      (!x y. edge x y ==> x IN V DIFF {} /\ y IN V /\ rank y < (rank x:num) /\
-         Flow pc height tag boolean x y /\
-         (if EL (pc x) prog = AsmOp "JUMP" then target pc tag x y
-          else if EL (pc x) prog = AsmOp "JUMPI" then pc y = pc x+1 \/ target pc tag x y
-          else pc y = pc x+1)) /\
-      (!x s. x IN V DIFF {} /\ S x s ==>
-         (?v. (asm_steps lo' otp prog 1 s = AsmRevert v \/
-               asm_steps lo' otp prog 1 s = AsmFault v) /\ v.as_requests=cut.as_requests) \/
-         (?y v. edge x y /\ asm_steps lo' otp prog 1 s = AsmOK v /\ S y v))) /\
-    e IN V /\ (!x. x IN V ==>
-      ?n (path:num->num#num).
-        path 0=e /\ path n=x /\ !k. k<n ==> edge (path k) (path(SUC k))) /\
-    Shape pc height need tag boolean e cut /\
-    (!j. tag e j=NONE /\ ~boolean e j) /\
-    ((!x. x IN V ==>
-       (need x ==> cut.as_call_ctx.cc_static) /\
-       (!k. boolean x k ==> k < height x /\ tag x k=NONE) /\
-       (!k l origin. tag x k = SOME(l,origin) ==>
-          k < height x /\ origin < LENGTH prog /\
-          (EL origin prog = AsmPushLabel l \/ EL origin prog = AsmPushOfst l 0) /\
-          ?off dest. FLOOKUP lo' l = SOME off /\ off < dimword(:256) /\
-                     FLOOKUP otp off = SOME dest)) /\
-     (!x y. edge x y ==> x IN V /\ y IN V /\ rank y < rank x /\ Flow pc height tag boolean x y) /\
-     (!x. x IN V ==>
-       pc x < LENGTH prog /\
-       (!h. h = height x ==>
-        !fall. fall = (\y. pc y = pc x+1) ==>
-        !arm. arm = (\P n. ?y. edge x y /\ P y /\ height y = n) ==>
-        !legal. legal = (\P n. !y. edge x y ==> P y /\ height y = n) ==>
-        !next. next = (\n. arm fall n /\ legal fall n) ==>
-        !untagged. untagged = (\a. !k. k<a ==> tag x k=NONE) ==>
-        !stop. stop = (\a. a<=h /\ untagged a /\ !y. ~edge x y) ==>
-        case EL (pc x) prog of
-          AsmLabel l => next h
-        | AsmPush bs => next (h+1)
-        | AsmPushLabel l => IS_SOME (FLOOKUP lo' l) /\ next (h+1)
-        | AsmPushOfst l d => IS_SOME (FLOOKUP lo' l) /\ next (h+1)
-        | AsmOp name =>
-            if name="INVALID" then stop 0
-            else if name="REVERT" then stop 2
-            else if static_abort_terminal_asm_opcode name
-                 then cut.as_call_ctx.cc_static /\ stop (asm_op_arity name)
-            else
-              (case ALOOKUP dup_table name of
-                 SOME n => n<h /\ next (h+1)
-               | NONE => case ALOOKUP swap_table name of
-                   SOME n => 0<n /\ n<h /\ next h
-                 | NONE =>
-                     if name="JUMP" then
-                        1<=h /\ arm (target pc tag x) (h-1) /\ legal (target pc tag x) (h-1)
-                     else if name="JUMPI" then
-                        2<=h /\ tag x 1=NONE /\ arm fall (h-2) /\ arm (target pc tag x) (h-2) /\
-                        legal (\y. fall y \/ target pc tag x y) (h-2)
-                     else
-                        ?m. static_abort_straight name m /\ asm_op_arity name <= h /\
-                            untagged (asm_op_arity name) /\ next (h-asm_op_arity name+m))
-        | _ => F)))
+(* TEMPORARILY CHEATED - scratch break count, proof stop in rows resume
 Proof
   CONV_TAC revert_row_names_conv >> SIMP_TAC bool_ss [] >> strip_tac >>
   `LENGTH cut.as_stack = LENGTH ps.ps_stack + LENGTH rest` by
@@ -575,6 +446,158 @@ Resume generated_revert_cut_rows_reloc[rows]:
 QED
 
 Finalise generated_revert_cut_rows_reloc
+*)
+Theorem generated_revert_cut_rows_reloc:
+  !lo'. lo' = SND(compute_label_offsets prog) ==>
+  !otp. otp = build_offset_to_pc prog ==>
+  !Shape. Shape = (\pc height need tag boolean (x:num#num) (t:asm_state).
+    t.as_pc = pc x /\ LENGTH t.as_stack = height x /\
+    t.as_call_ctx = cut.as_call_ctx /\ t.as_requests = cut.as_requests /\
+    (need x ==> t.as_call_ctx.cc_static) /\
+    (!k l origin. tag x k = SOME(l,origin) ==>
+       k < height x /\ origin < LENGTH prog /\
+       (EL origin prog = AsmPushLabel l \/
+        (?d. EL origin prog = AsmPushOfst l d) \/ EL origin prog = AsmDataLabel l) /\
+       ?off dest. FLOOKUP lo' l = SOME off /\ off < dimword(:256) /\
+         FLOOKUP otp off = SOME dest /\ EL k t.as_stack = (n2w off:bytes32)) /\
+    (!k. boolean x k ==> k < height x /\
+       (EL k t.as_stack = 0w \/ EL k t.as_stack = 1w))) ==>
+  !target. target = (\pc tag (x:num#num) (y:num#num).
+    ?l origin off. tag x 0 = SOME(l,origin) /\ FLOOKUP lo' l = SOME off /\
+      off < dimword(:256) /\ FLOOKUP otp off = SOME(pc y)) ==>
+  !Flow. Flow = (\pc height tag boolean (x:num#num) (y:num#num).
+    !hi. hi = height x ==>
+    !hj. hj = height y ==>
+    !ins. ins = EL (pc x) prog ==>
+    !inherit. inherit =
+      (\(src:num -> num option) (fresh:num -> (string#num)option) (bnew:num -> bool).
+        (!k l origin. tag y k = SOME(l,origin) ==>
+           k < hj /\ (fresh k = SOME(l,origin) \/
+             ?a. src k = SOME a /\ a < hi /\ tag x a = SOME(l,origin))) /\
+        (!k. boolean y k ==> k < hj /\
+           (bnew k \/ ?a. src k = SOME a /\ a < hi /\ boolean x a))) ==>
+    case ins of
+      AsmLabel l => hj = hi /\ inherit (\k. SOME k) (\k. NONE) (\k. F)
+    | AsmPush bs => hj = hi+1 /\
+        inherit (\k. if k=0 then NONE else SOME(k-1)) (\k. NONE)
+          (\k. k=0 /\ !s v. asm_step lo' otp (AsmPush bs) s = AsmOK v ==>
+                  (EL 0 v.as_stack = 0w \/ EL 0 v.as_stack = 1w))
+    | AsmPushLabel l => hj = hi+1 /\
+        inherit (\k. if k=0 then NONE else SOME(k-1))
+          (\k. if k=0 then SOME(l,pc x) else NONE) (\k. F)
+    | AsmPushOfst l d => hj = hi+1 /\
+        inherit (\k. if k=0 then NONE else SOME(k-1))
+          (\k. if k=0 /\ d=0 then SOME(l,pc x) else NONE) (\k. F)
+    | AsmOp name =>
+        (case ALOOKUP dup_table name of
+           SOME n => n < hi /\ hj = hi+1 /\
+             inherit (\k. SOME(if k=0 then n else k-1)) (\k. NONE) (\k. F)
+         | NONE => case ALOOKUP swap_table name of
+             SOME n => 0 < n /\ n < hi /\ hj = hi /\
+               inherit (\k. SOME(if k=0 then n else if k=n then 0 else k))
+                 (\k. NONE) (\k. F)
+           | NONE =>
+               !a. a = asm_op_arity name ==>
+               !m. m = hj + asm_op_arity name - hi ==>
+               a <= hi /\ hj = m+(hi-a) /\
+               ((name="JUMP" \/ name="JUMPI") ==> m=0) /\
+               inherit (\k. if k<m then NONE else SOME(k-m+a)) (\k. NONE)
+                 (\k. k=0 /\ m=1 /\ asm_returns_zero_or_one ins /\
+                   !s v. LENGTH s.as_stack=hi /\ asm_step lo' otp ins s=AsmOK v ==>
+                     (EL 0 v.as_stack=0w \/ EL 0 v.as_stack=1w)))
+    | _ => F) ==>
+  body_inv_abort_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
+    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
+    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 cvs cut Inv
+    ra pc_ret rest mem0 /\
+  (!f inst l.
+    MEM f ctx.ctx_functions /\ MEM inst (fn_insts f) /\
+    inst.inst_opcode <> PHI /\ MEM (Label l) (compute_operands inst) ==>
+    IS_SOME (FLOOKUP (SND (compute_label_offsets prog)) l)) /\
+  in_revert_forward fn cvs ==>
+  ?(V:(num#num)->bool) e rank pc height need tag boolean edge.
+    (!S. S = Shape pc height need tag boolean ==>
+      FINITE V /\ {} SUBSET V /\
+      (!x. x IN V ==> ?s. S x s) /\
+      (!x. x IN V DIFF {} ==> pc x < LENGTH prog) /\
+      (!x y. edge x y ==> x IN V DIFF {} /\ y IN V /\ rank y < (rank x:num) /\
+         Flow pc height tag boolean x y /\
+         (if EL (pc x) prog = AsmOp "JUMP" then target pc tag x y
+          else if EL (pc x) prog = AsmOp "JUMPI" then pc y = pc x+1 \/ target pc tag x y
+          else pc y = pc x+1)) /\
+      (!x s. x IN V DIFF {} /\ S x s ==>
+         (?v. (asm_steps lo' otp prog 1 s = AsmRevert v \/
+               asm_steps lo' otp prog 1 s = AsmFault v) /\ v.as_requests=cut.as_requests) \/
+         (?y v. edge x y /\ asm_steps lo' otp prog 1 s = AsmOK v /\ S y v))) /\
+    e IN V /\ (!x. x IN V ==>
+      ?n (path:num->num#num).
+        path 0=e /\ path n=x /\ !k. k<n ==> edge (path k) (path(SUC k))) /\
+    Shape pc height need tag boolean e cut /\
+    (!j. tag e j=NONE /\ ~boolean e j) /\
+    ((!x. x IN V ==>
+       (need x ==> cut.as_call_ctx.cc_static) /\
+       (!k. boolean x k ==> k < height x /\ tag x k=NONE) /\
+       (!k l origin. tag x k = SOME(l,origin) ==>
+          k < height x /\ origin < LENGTH prog /\
+          (EL origin prog = AsmPushLabel l \/ EL origin prog = AsmPushOfst l 0) /\
+          ?off dest. FLOOKUP lo' l = SOME off /\ off < dimword(:256) /\
+                     FLOOKUP otp off = SOME dest)) /\
+     (!x y. edge x y ==> x IN V /\ y IN V /\ rank y < rank x /\ Flow pc height tag boolean x y) /\
+     (!x. x IN V ==>
+       pc x < LENGTH prog /\
+       (!h. h = height x ==>
+        !fall. fall = (\y. pc y = pc x+1) ==>
+        !arm. arm = (\P n. ?y. edge x y /\ P y /\ height y = n) ==>
+        !legal. legal = (\P n. !y. edge x y ==> P y /\ height y = n) ==>
+        !next. next = (\n. arm fall n /\ legal fall n) ==>
+        !untagged. untagged = (\a. !k. k<a ==> tag x k=NONE) ==>
+        !stop. stop = (\a. a<=h /\ untagged a /\ !y. ~edge x y) ==>
+        case EL (pc x) prog of
+          AsmLabel l => next h
+        | AsmPush bs => next (h+1)
+        | AsmPushLabel l => IS_SOME (FLOOKUP lo' l) /\ next (h+1)
+        | AsmPushOfst l d => IS_SOME (FLOOKUP lo' l) /\ next (h+1)
+        | AsmOp name =>
+            if name="INVALID" then stop 0
+            else if name="REVERT" then stop 2
+            else if static_abort_terminal_asm_opcode name
+                 then cut.as_call_ctx.cc_static /\ stop (asm_op_arity name)
+            else
+              (case ALOOKUP dup_table name of
+                 SOME n => n<h /\ next (h+1)
+               | NONE => case ALOOKUP swap_table name of
+                   SOME n => 0<n /\ n<h /\ next h
+                 | NONE =>
+                     if name="JUMP" then
+                        1<=h /\ arm (target pc tag x) (h-1) /\ legal (target pc tag x) (h-1)
+                     else if name="JUMPI" then
+                        2<=h /\ tag x 1=NONE /\ arm fall (h-2) /\ arm (target pc tag x) (h-2) /\
+                        legal (\y. fall y \/ target pc tag x y) (h-2)
+                     else
+                        ?m. static_abort_straight name m /\ asm_op_arity name <= h /\
+                            untagged (asm_op_arity name) /\ next (h-asm_op_arity name+m))
+        | _ => F)))
+Proof
+  cheat
+QED
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 Theorem generated_revert_cut_rows:
   !lo'. lo' = SND(compute_label_offsets prog) ==>

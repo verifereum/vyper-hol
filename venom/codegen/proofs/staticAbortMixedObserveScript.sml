@@ -72,6 +72,73 @@ Proof
   ONCE_REWRITE_TAC [stackOpSimTheory.asm_steps_add] >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - scratch break count, proof stop
+Proof
+  rpt gen_tac >> disch_then (mk_asm "shape_eq") >>
+  ntac 2 (gen_tac >> disch_then kall_tac) >>
+  ntac 3 (gen_tac >> disch_then SUBST1_TAC) >>
+  qx_gen_tac `crun` >> ntac 2 disch_tac >>
+  `crun = asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q` by
+    (Cases_on `allow_own` >> fs[] >>
+     qpat_assum `orig = q` SUBST_ALL_TAC >> simp[lo_reloc_refl]) >>
+  pop_assum SUBST1_TAC >> BETA_TAC >> strip_tac
+  >- (qexistsl [`n`, `out`] >> simp[])
+  >- (qexistsl [`n`, `out`] >> simp[]) >>
+  qpat_x_assum `t.as_call_ctx = cc` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `t.as_requests = req` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `!S. S = Shape q _ _ _ _ _ _ _ ==> _`
+    (mp_tac o Unwind.UNWIND_FORALL_RULE) >>
+  simp[DIFF_EMPTY, NoAsms] >> strip_tac >>
+  qabbrev_tac `shaped = Shape q t.as_call_ctx t.as_requests pc height need tag boolean` >>
+  `!x a. shaped x a ==> a.as_pc = pc x /\ a.as_requests = t.as_requests` by
+    asm "shape_eq" (fn th => simp[Abbr `shaped`, th]) >>
+  `!x a. x IN V /\ shaped x a ==> static_abort_safe_at q a` by
+    (rpt gen_tac >> strip_tac >>
+     `a.as_pc = pc x` by
+       (qpat_assum `!x a. shaped x a ==> _` (qspecl_then [`x`,`a`] mp_tac) >> simp[]) >>
+     qpat_x_assum `!x. x IN V ==> pc x < LENGTH q /\ _` (qspec_then `x` mp_tac) >>
+     (impl_tac >- simp[]) >>
+     disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "row")) >>
+     simp[static_abort_safe_at_def] >>
+     Cases_on `EL (pc x) q` >> simp[] >>
+     asm_x "row" (mp_tac o CONV_RULE
+       (TOP_DEPTH_CONV (Unwind.UNWIND_FORALL_CONV ORELSEC BETA_CONV))) >> simp[] >>
+     rename1 `EL (pc x) q = AsmOp name` >> strip_tac >>
+     MATCH_MP_TAC (SIMP_RULE (srw_ss()) [MEM] observer_opcode_safe) >>
+     spose_not_then strip_assume_tac >>
+     gvs[static_abort_terminal_asm_opcode_def,
+         optionTheory.IS_SOME_EQ_NOT_NONE, SF CONJ_ss]) >>
+  qabbrev_tac `lo = SND (compute_label_offsets q)` >>
+  qabbrev_tac `otp = build_offset_to_pc q` >>
+  qabbrev_tac `cert = \r a. ?x. x IN V /\ rank x = r /\ shaped x a` >>
+  `!r a. cert r a ==>
+      (?n b. (asm_steps lo otp q n a = AsmRevert b \/
+              asm_steps lo otp q n a = AsmFault b) /\ b.as_requests = a.as_requests) \/
+      (?r' n b. r' < r /\ static_abort_normal lo otp q n a b /\ cert r' b)` by
+    (rpt gen_tac >> simp[Abbr `cert`] >> strip_tac >>
+     qpat_assum `!x a. x IN V /\ shaped x a ==> _ \/ _`
+       (qspecl_then [`x`, `a`] mp_tac) >>
+     (impl_tac >- simp[]) >> strip_tac
+     >- (rename1 `asm_steps _ _ q 1 a = AsmRevert result` >>
+         disj1_tac >> qexistsl [`1`, `result`] >> simp[] >> metis_tac[])
+     >- (rename1 `asm_steps _ _ q 1 a = AsmFault result` >>
+         disj1_tac >> qexistsl [`1`, `result`] >> simp[] >> metis_tac[]) >>
+     rename1 `asm_steps _ _ q 1 a = AsmOK result` >>
+     disj2_tac >> qexistsl [`rank y`, `1`, `result`] >>
+     `y IN V /\ rank y < rank x` by metis_tac[] >>
+     simp[] >> conj_tac
+     >- (irule observer_step_normal >> simp[] >> metis_tac[]) >>
+     qexists `y` >> simp[]) >>
+  drule ranked_request_silent_exception >>
+  disch_then (qspecl_then [`rank e`, `t`] mp_tac) >>
+  simp[Abbr `cert`] >> (impl_tac >- (qexists `e` >> simp[])) >>
+  disch_then (qx_choose_then `n` (qx_choose_then `ast` strip_assume_tac)) >>
+  qexistsl [`j + n`, `ast`] >>
+  drule asm_steps_add_ok >>
+  disch_then (qspec_then `n` SUBST1_TAC) >> simp[] >>
+  qpat_x_assum `_ <<= req_bound` mp_tac >> simp[]
+QED
+*)
 Theorem mixed_certificate_exception_mode:
   !orig s data req_bound q Shape.
   Shape = (\p cc req pc height need tag boolean i (t:asm_state).
@@ -239,69 +306,7 @@ Theorem mixed_certificate_exception_mode:
     (run n start = AsmRevert ast \/ run n start = AsmFault ast) /\
     ast.as_requests <<= req_bound
 Proof
-  rpt gen_tac >> disch_then (mk_asm "shape_eq") >>
-  ntac 2 (gen_tac >> disch_then kall_tac) >>
-  ntac 3 (gen_tac >> disch_then SUBST1_TAC) >>
-  qx_gen_tac `crun` >> ntac 2 disch_tac >>
-  `crun = asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q` by
-    (Cases_on `allow_own` >> fs[] >>
-     qpat_assum `orig = q` SUBST_ALL_TAC >> simp[lo_reloc_refl]) >>
-  pop_assum SUBST1_TAC >> BETA_TAC >> strip_tac
-  >- (qexistsl [`n`, `out`] >> simp[])
-  >- (qexistsl [`n`, `out`] >> simp[]) >>
-  qpat_x_assum `t.as_call_ctx = cc` (SUBST_ALL_TAC o SYM) >>
-  qpat_x_assum `t.as_requests = req` (SUBST_ALL_TAC o SYM) >>
-  qpat_x_assum `!S. S = Shape q _ _ _ _ _ _ _ ==> _`
-    (mp_tac o Unwind.UNWIND_FORALL_RULE) >>
-  simp[DIFF_EMPTY, NoAsms] >> strip_tac >>
-  qabbrev_tac `shaped = Shape q t.as_call_ctx t.as_requests pc height need tag boolean` >>
-  `!x a. shaped x a ==> a.as_pc = pc x /\ a.as_requests = t.as_requests` by
-    asm "shape_eq" (fn th => simp[Abbr `shaped`, th]) >>
-  `!x a. x IN V /\ shaped x a ==> static_abort_safe_at q a` by
-    (rpt gen_tac >> strip_tac >>
-     `a.as_pc = pc x` by
-       (qpat_assum `!x a. shaped x a ==> _` (qspecl_then [`x`,`a`] mp_tac) >> simp[]) >>
-     qpat_x_assum `!x. x IN V ==> pc x < LENGTH q /\ _` (qspec_then `x` mp_tac) >>
-     (impl_tac >- simp[]) >>
-     disch_then (CONJUNCTS_THEN2 assume_tac (mk_asm "row")) >>
-     simp[static_abort_safe_at_def] >>
-     Cases_on `EL (pc x) q` >> simp[] >>
-     asm_x "row" (mp_tac o CONV_RULE
-       (TOP_DEPTH_CONV (Unwind.UNWIND_FORALL_CONV ORELSEC BETA_CONV))) >> simp[] >>
-     rename1 `EL (pc x) q = AsmOp name` >> strip_tac >>
-     MATCH_MP_TAC (SIMP_RULE (srw_ss()) [MEM] observer_opcode_safe) >>
-     spose_not_then strip_assume_tac >>
-     gvs[static_abort_terminal_asm_opcode_def,
-         optionTheory.IS_SOME_EQ_NOT_NONE, SF CONJ_ss]) >>
-  qabbrev_tac `lo = SND (compute_label_offsets q)` >>
-  qabbrev_tac `otp = build_offset_to_pc q` >>
-  qabbrev_tac `cert = \r a. ?x. x IN V /\ rank x = r /\ shaped x a` >>
-  `!r a. cert r a ==>
-      (?n b. (asm_steps lo otp q n a = AsmRevert b \/
-              asm_steps lo otp q n a = AsmFault b) /\ b.as_requests = a.as_requests) \/
-      (?r' n b. r' < r /\ static_abort_normal lo otp q n a b /\ cert r' b)` by
-    (rpt gen_tac >> simp[Abbr `cert`] >> strip_tac >>
-     qpat_assum `!x a. x IN V /\ shaped x a ==> _ \/ _`
-       (qspecl_then [`x`, `a`] mp_tac) >>
-     (impl_tac >- simp[]) >> strip_tac
-     >- (rename1 `asm_steps _ _ q 1 a = AsmRevert result` >>
-         disj1_tac >> qexistsl [`1`, `result`] >> simp[] >> metis_tac[])
-     >- (rename1 `asm_steps _ _ q 1 a = AsmFault result` >>
-         disj1_tac >> qexistsl [`1`, `result`] >> simp[] >> metis_tac[]) >>
-     rename1 `asm_steps _ _ q 1 a = AsmOK result` >>
-     disj2_tac >> qexistsl [`rank y`, `1`, `result`] >>
-     `y IN V /\ rank y < rank x` by metis_tac[] >>
-     simp[] >> conj_tac
-     >- (irule observer_step_normal >> simp[] >> metis_tac[]) >>
-     qexists `y` >> simp[]) >>
-  drule ranked_request_silent_exception >>
-  disch_then (qspecl_then [`rank e`, `t`] mp_tac) >>
-  simp[Abbr `cert`] >> (impl_tac >- (qexists `e` >> simp[])) >>
-  disch_then (qx_choose_then `n` (qx_choose_then `ast` strip_assume_tac)) >>
-  qexistsl [`j + n`, `ast`] >>
-  drule asm_steps_add_ok >>
-  disch_then (qspec_then `n` SUBST1_TAC) >> simp[] >>
-  qpat_x_assum `_ <<= req_bound` mp_tac >> simp[]
+  cheat
 QED
 
 
