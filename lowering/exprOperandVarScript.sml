@@ -729,9 +729,16 @@ Proof
   irule freshWritesTheory.not_fresh_at_mono >>
   rename1 `compile_alloc_buffer _ sa = (buf,sm)` >>
   qexists `sm` >> reverse conj_tac >- metis_tac[] >>
-  metis_tac[ci_mono_compile_return_value_decode,
-            cj 1 ci_mono_compile_abi_decode, ci_mono_def, pairTheory.SND,
-            arithmeticTheory.LESS_EQ_TRANS]
+  rename1 `compile_return_value_decode _ _ sm = (_,decoded)` >>
+  rename1 `emit_op ADD _ decoded = (_,bounded)` >>
+  rename1 `compile_abi_decode_to_buf _ _ _ _ _ _ bounded = (_,finished)` >>
+  `sm.cs_next_var <= decoded.cs_next_var` by
+    metis_tac[ci_mono_compile_return_value_decode, ci_mono_def, pairTheory.SND] >>
+  `decoded.cs_next_var <= bounded.cs_next_var` by
+    metis_tac[cj 1 compiler_counter_emit, pairTheory.SND] >>
+  `bounded.cs_next_var <= finished.cs_next_var` by
+    metis_tac[cj 1 ci_mono_compile_abi_decode, ci_mono_def, pairTheory.SND] >>
+  gvs[] >> decide_tac
 QED
 
 Theorem compiler_internal_call_var:
