@@ -527,8 +527,7 @@ QED
      configured scratch key set and initial phase remain unproved.
    - next ordinary: ld_normal_ordinary_backward supplies a single source OK
      and every data field; ld_normal_ordinary_next_backward adds annotation;
-     lower_dload_configured_segment_next and ld_ordinary_segment_coverage /
-     its configured trace consumer handle sequential positions and iteration.
+     lower_dload_configured_segment_next handles sequential positions.
      Shape/operand support come from annotated inst_wf/original support;
      opaque_use_ok/fn_ptr_ok come from source invariant. These are not new
      semantic gaps. Block lookup preservation is checked for the ordinary

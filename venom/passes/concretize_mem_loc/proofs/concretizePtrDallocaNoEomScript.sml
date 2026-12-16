@@ -1,5 +1,6 @@
 Theory concretizePtrDallocaNoEom
 Ancestors
+  ptrSafeRun[qualified]
   concretizeStageShape ptrDiscipline frameAllocationOwnership
   o1PassContract concretizeMemLocDefs venomPassDispatcher stackPlanGen list
 
@@ -54,7 +55,7 @@ Proof
   `C'.ctx_functions = []` by
     (irule ptr_dalloca_stage_no_eom_empty >> metis_tac[]) >>
   simp[taint_within_def, final_taint_def] >>
-  metis_tac[frame_reachable_functions_member, listTheory.MEM]
+  metis_tac[ptrSafeRunTheory.frame_reachable_functions_member, listTheory.MEM]
 QED
 
 Theorem ptr_dalloca_no_eom_taint_within:

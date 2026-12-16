@@ -36,7 +36,11 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (qpat_assum `inst.inst_opcode = BUMP` mp_tac >> simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def, MEM]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
   `op_taint tn bop = {} /\ op_taint tn szop = {}` by
     (gvs[taint_ok_def] >> metis_tac[]) >>
   `eval_operand bop t = SOME bump_base /\ eval_operand szop t = SOME size_word` by

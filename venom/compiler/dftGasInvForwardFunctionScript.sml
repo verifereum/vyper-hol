@@ -90,28 +90,65 @@ Proof
   Cases_on `converged` >> simp[] >> metis_tac[]
 QED
 
-Theorem inv_forward_fn_lookup:
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\
-  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb i j ==>
+Theorem dft_empty_successor_block_image:
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  cfg_succs_of (cfg_analyze fn) bb.bb_label = [] ==>
   lookup_block lbl (dft_fn fn).fn_blocks = SOME bb \/
   lookup_block lbl (dft_fn fn).fn_blocks = SOME (dft_block [] bb)
 Proof
   strip_tac >>
-  `MEM bb fn.fn_blocks /\ bb.bb_label = lbl` by
-    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `bb.bb_label = lbl` by metis_tac[venomExecPropsTheory.lookup_block_label] >>
   `!lr cur ft. so_get_stack (cfg_analyze fn) lr cur ft bb.bb_label = ([],ft)` by
-    (rpt gen_tac >> irule inv_order_forward_source_stack >> metis_tac[]) >>
+    simp[so_get_stack_def, stackOrderInternalDefsTheory.so_merge_def] >>
   simp[dft_fn_def] >> pairarg_tac >> simp[] >>
   rename1 `FUNPOW _ _ _ = (final_st,tail)` >>
   ` (lookup_block bb.bb_label final_st.dls_blocks = SOME bb /\
       FLOOKUP final_st.dls_last_order bb.bb_label = NONE) \/
     (lookup_block bb.bb_label final_st.dls_blocks = SOME (dft_block [] bb) /\
       FLOOKUP final_st.dls_last_order bb.bb_label = SOME [])` by
-    (qpat_x_assum `FUNPOW _ _ _ = _` (mp_tac o AP_TERM ``FST : dft_loop_state # (string list # bool) -> dft_loop_state``) >>
+    (qpat_x_assum `FUNPOW _ _ _ = _`
+       (mp_tac o AP_TERM ``FST : dft_loop_state # (string list # bool) -> dft_loop_state``) >>
      simp[] >> disch_then (SUBST1_TAC o SYM) >>
      qpat_assum `bb.bb_label = lbl` (SUBST1_TAC o SYM) >>
      irule inv_forward_loop_lookup >> simp[]) >>
   metis_tac[]
+QED
+
+Theorem inv_forward_fn_lookup_at_shape:
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb i j ==>
+  lookup_block lbl (dft_fn fn).fn_blocks = SOME bb \/
+  lookup_block lbl (dft_fn fn).fn_blocks = SOME (dft_block [] bb)
+Proof
+  strip_tac >>
+  irule dft_empty_successor_block_image >> simp[] >>
+  drule lookup_block_MEM >> strip_tac >>
+  metis_tac[inv_order_forward_source_successors_at]
+QED
+
+Theorem inv_forward_fn_lookup:
+  o1_ctx_shape C /\ MEM fn C.ctx_functions /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb i j ==>
+  lookup_block lbl (dft_fn fn).fn_blocks = SOME bb \/
+  lookup_block lbl (dft_fn fn).fn_blocks = SOME (dft_block [] bb)
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [o2PassContractTheory.o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_forward_fn_lookup_at_shape))
+QED
+
+Theorem inv_forward_fn_endpoints_at_shape:
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\ dft_fn_rel fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_pair bb i j /\
+  get_instruction bb i = SOME copy /\ get_instruction bb j = SOME rev ==>
+  ?bb' k l. lookup_block lbl (dft_fn fn).fn_blocks = SOME bb' /\
+    revert_forward_pair bb' k l /\ get_instruction bb' k = SOME copy /\
+    get_instruction bb' l = SOME rev
+Proof
+  strip_tac >>
+  drule_all inv_forward_fn_lookup_at_shape >> strip_tac
+  >- metis_tac[] >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  drule_all inv_forward_block_pair >> metis_tac[]
 QED
 
 Theorem inv_forward_fn_endpoints:
@@ -122,15 +159,12 @@ Theorem inv_forward_fn_endpoints:
     revert_forward_pair bb' k l /\ get_instruction bb' k = SOME copy /\
     get_instruction bb' l = SOME rev
 Proof
-  strip_tac >>
-  drule_all inv_forward_fn_lookup >> strip_tac
-  >- metis_tac[] >>
-  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
-  drule_all inv_forward_block_pair >> metis_tac[]
+  ACCEPT_TAC (PURE_REWRITE_RULE [o2PassContractTheory.o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_forward_fn_endpoints_at_shape))
 QED
 
-Theorem inv_forward_fn_at:
-  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ dft_fn_rel fn fn' /\
+Theorem inv_forward_fn_instruction_at_shape:
+  o1_ctx_shape_at shape C /\ MEM fn C.ctx_functions /\ dft_fn_rel fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_at bb i /\
   get_instruction bb i = SOME inst ==>
   ?bb' k. lookup_block lbl (dft_fn fn).fn_blocks = SOME bb' /\
@@ -140,8 +174,19 @@ Proof
   gvs[revert_forward_at_def]
   >- (`?rev. get_instruction bb j = SOME rev` by
         metis_tac[revert_forward_pair_def] >>
-      drule_all inv_forward_fn_endpoints >> metis_tac[]) >>
+      drule_all inv_forward_fn_endpoints_at_shape >> metis_tac[]) >>
   `?copy. get_instruction bb j = SOME copy` by
     metis_tac[revert_forward_pair_def] >>
-  drule_all inv_forward_fn_endpoints >> metis_tac[]
+  drule_all inv_forward_fn_endpoints_at_shape >> metis_tac[]
+QED
+
+Theorem inv_forward_fn_at:
+  o1_ctx_shape C /\ MEM fn C.ctx_functions /\ dft_fn_rel fn fn' /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ revert_forward_at bb i /\
+  get_instruction bb i = SOME inst ==>
+  ?bb' k. lookup_block lbl (dft_fn fn).fn_blocks = SOME bb' /\
+    get_instruction bb' k = SOME inst /\ revert_forward_at bb' k
+Proof
+  ACCEPT_TAC (PURE_REWRITE_RULE [o2PassContractTheory.o1_ctx_shape_at_o1]
+    (Q.INST [`shape` |-> `ShapeO1`] inv_forward_fn_instruction_at_shape))
 QED

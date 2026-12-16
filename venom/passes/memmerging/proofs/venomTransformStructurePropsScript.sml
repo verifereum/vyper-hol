@@ -1,7 +1,7 @@
 (* Generic instruction identity, availability and block-update facts. *)
 Theory venomTransformStructureProps
 Ancestors
-  venomFnInstsProofs venomInst venomWf venomFnScheduleRunner
+  mmDfgProofs venomFnInstsProofs venomInst venomWf venomFnScheduleRunner
   mmSupplySsaProofs mmWfProofs mmCorrectnessProofs dfgCorrectnessProof
   dfgDefs irSupply passSharedDefs unitShapeDefs
   rich_list list sorting
@@ -14,28 +14,6 @@ Theorem unique_perm:
 Proof
   strip_tac >> irule ALL_DISTINCT_PERM >>
   irule PERM_FILTER >> simp[PERM_APPEND_IFF]
-QED
-
-Theorem build_ids_key:
-  !xs dfg.
-  (!id i. dfg_get_inst_by_id dfg id = SOME i ==> i.inst_id = id) ==>
-  !id i. dfg_get_inst_by_id (dfg_build_insts_rev dfg xs) id = SOME i ==>
-    i.inst_id = id
-Proof
-  Induct >> simp[dfgDefsTheory.dfg_build_insts_rev_def] >> rpt strip_tac >>
-  qpat_x_assum `!dfg. _` (qspec_then `dfg_add_inst dfg h` mp_tac) >>
-  impl_tac
-  >- metis_tac[dfgCorrectnessProofTheory.dfg_add_inst_ids_sound] >>
-  disch_then drule >> simp[]
-QED
-
-Theorem function_ids_key:
-  dfg_get_inst_by_id (dfg_build_function fn0) id = SOME i ==> i.inst_id = id
-Proof
-  simp[dfgDefsTheory.dfg_build_function_def, dfgDefsTheory.dfg_build_insts_def] >>
-  strip_tac >> irule build_ids_key >>
-  qexistsl_tac [`dfg_empty`, `REVERSE (fn_insts fn0)`] >>
-  simp[dfgDefsTheory.dfg_get_inst_by_id_def, dfgDefsTheory.dfg_empty_def]
 QED
 
 Theorem function_ids_exact:

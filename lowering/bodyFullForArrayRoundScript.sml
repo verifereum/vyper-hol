@@ -876,7 +876,7 @@ Proof
   PURE_REWRITE_TAC [pairTheory.PAIR_EQ] >> strip_tac >>
   EVERY (map (fn eq => qpat_x_assum eq (SUBST_ALL_TAC o SYM))
     [`_ = entry`,`_ = cond`,`_ = bod`,`_ = incr`,`_ = exit`,`_ = idx`,`_ = sa`]) >>
-  simp[GSYM ADD_ASSOC] >>
+  pure_rewrite_tac [GSYM ADD_ASSOC] >> simp_tac bool_ss [] >>
   simp[iter_condition_insts_def, iter_checked_prefix_def, GSYM ADD_ASSOC] >>
   rpt conj_tac >> strip_tac >>
   drule fresh_label_output_inj >> simp[]
@@ -1939,7 +1939,11 @@ Proof
     (map_every assume_tac o CONJUNCTS o REWRITE_RULE [for_nonslot_layout_def]) >>
   `LENGTH vs <= bound_length bd /\ bound_length bd < dimword (:256)` by
     (conj_tac
-     >- (Cases_on `bd` >> Cases_on `av` >>
+     >- (map_every (fn q => qpat_assum q mp_tac)
+           [`vs = MAP Value xs`,`extract_elements (ArrayTV stv bd) (ArrayV av) = SOME xs`,
+            `value_has_type (ArrayTV stv bd) (ArrayV av)`] >>
+         POP_ASSUM_LIST (K ALL_TAC) >> strip_tac >> strip_tac >> strip_tac >>
+         Cases_on `bd` >> Cases_on `av` >>
          gvs[value_has_type_inv, extract_elements_def, array_elements_def, bound_length_def]) >>
      irule typedMemoryCopyTheory.typed_copy_array_count_bound >>
      qpat_assum `evaluate_type (get_tenv cx) (expr_type e) = SOME _` mp_tac >>

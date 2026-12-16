@@ -206,11 +206,11 @@ Theorem all_dead_stores_occurrence:
   ?bb idx. MEM bb fn.fn_blocks /\ idx < LENGTH bb.bb_instructions /\
     EL idx bb.bb_instructions = inst /\
     is_memory_def_opcode space inst.inst_opcode /\ inst.inst_outputs = [] /\
-    ~(bp_get_write_location bp inst space).ml_volatile /\
-    ml_is_fixed (bp_get_write_location bp inst space) /\
-    (bp_get_write_location bp inst space).ml_size <> SOME 0 /\
+    ~(bp_get_write_location (dfg_build_function fn) bp inst space).ml_volatile /\
+    ml_is_fixed (bp_get_write_location (dfg_build_function fn) bp inst space) /\
+    (bp_get_write_location (dfg_build_function fn) bp inst space).ml_size <> SOME 0 /\
     outputs_unused inst fn /\ effects_in_space space inst /\
-    ~dse_mem_def_live cfg aliases bp (bp_get_write_location bp inst space)
+    ~dse_mem_def_live cfg aliases bp (bp_get_write_location (dfg_build_function fn) bp inst space)
        space fn bb idx
 Proof
   rpt strip_tac >>
@@ -240,11 +240,11 @@ Theorem all_dead_stores_at:
   MEM bb fn.fn_blocks /\ get_instruction bb idx = SOME inst /\
   inst.inst_id IN ids ==>
   is_memory_def_opcode sp inst.inst_opcode /\ inst.inst_outputs = [] /\
-  ~(bp_get_write_location bp inst sp).ml_volatile /\
-  ml_is_fixed (bp_get_write_location bp inst sp) /\
-  (bp_get_write_location bp inst sp).ml_size <> SOME 0 /\
+  ~(bp_get_write_location (dfg_build_function fn) bp inst sp).ml_volatile /\
+  ml_is_fixed (bp_get_write_location (dfg_build_function fn) bp inst sp) /\
+  (bp_get_write_location (dfg_build_function fn) bp inst sp).ml_size <> SOME 0 /\
   outputs_unused inst fn /\ effects_in_space sp inst /\
-  ~dse_mem_def_live cfg aliases bp (bp_get_write_location bp inst sp) sp fn bb idx
+  ~dse_mem_def_live cfg aliases bp (bp_get_write_location (dfg_build_function fn) bp inst sp) sp fn bb idx
 Proof
   strip_tac >> gvs[get_instruction_def, AllCaseEqs()] >>
   qpat_x_assum `all_dead_stores _ _ _ _ _ _` mp_tac >>

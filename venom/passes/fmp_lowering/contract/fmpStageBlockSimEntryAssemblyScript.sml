@@ -1530,7 +1530,7 @@ Proof
   `lookup_var runner u = SOME (n2w lo)` by
     (qpat_assum `lookup_var runner tb = _` (SUBST1_TAC o SYM) >>
      qpat_assum `!v. _ ==> lookup_var v u = _` irule >> rpt strip_tac >>
-     drule fmp_stage_runner_fresh >> simp[fn_ir_vars_member] >>
+     drule fmp_stage_runner_fresh >> simp[irSupplyTheory.fn_ir_vars_member] >>
      metis_tac[fn_insts_blocks_MEM]) >>
   `MAP (\r. r.fr_mark) regions =
    SND (fmp_pop_at infos (strip_dalloca_restores fn)

@@ -851,7 +851,17 @@ Proof
      POP_ASSUM_LIST (K all_tac) >> simp[])) >>
   strip_tac >>
   `~is_word_type (post_value_type cenv e)` by
-    metis_tac[return_source_word_widens_eq] >>
+    (strip_tac >>
+     qpat_assum `post_value_type cenv e = lowered_value_type cenv e` (fn eq =>
+       qpat_assum `is_word_type (post_value_type cenv e)`
+         (assume_tac o REWRITE_RULE [eq])) >>
+     qpat_assum `is_word_type (lowered_value_type cenv e)` (fn word =>
+       qpat_assum `type_widens_to (get_tenv cx) (lowered_value_type cenv e) t`
+         (fn widens =>
+           mp_tac (REWRITE_RULE [MATCH_MP return_source_word_widens_eq
+             (CONJ word widens)] word))) >>
+     qpat_assum `~is_word_type t` mp_tac >>
+     simp[NoAsms]) >>
   `~is_word_type (lowered_value_type cenv e)` by
     (qpat_x_assum `~is_word_type (post_value_type _ _)` mp_tac >> simp[]) >>
   `expr_post (storage_trace_horizon ee.storage_trace) ctx func cenv cx e es1 sa sl u ee v src z'` by simp[] >>
@@ -954,7 +964,12 @@ Proof
      qpat_x_assum `expr_type e <> t ==> ~is_bytestring_type t` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >> metis_tac[post_value_type_bytestring]) >>
   `~is_bytestring_type (lowered_value_type cenv e)` by
-    metis_tac[type_widens_from_bytestring] >>
+    (strip_tac >>
+     qpat_assum `type_widens_to (get_tenv cx) (lowered_value_type cenv e) t` (fn widens =>
+       qpat_assum `is_bytestring_type (lowered_value_type cenv e)`
+         (mp_tac o MATCH_MP type_widens_from_bytestring o CONJ widens)) >>
+     qpat_assum `~is_bytestring_type t` mp_tac >>
+     simp[NoAsms]) >>
   `?xs bs ss. src = Var xs /\ FLOOKUP G' xs = SOME (bs,ss) /\
       bs <= w2n sw /\ w2n sw + type_memory_size ptv <= bs + ss` by
     (qpat_x_assum `type_memory_size ptv <> 0 ==> _` irule >> decide_tac) >>
@@ -1194,7 +1209,13 @@ Proof
          (qpat_x_assum `expr_post _ _ _ _ _ _ _ _ _ _ _ _ _ z'` mp_tac >>
           simp[NoAsms, expr_post_def, stmt_state_rel_def, state_rel_def]) >>
        `val_wf entry.type entry.value /\ type_memory_size entry.type <= sz` by
-         metis_tac[local_ptrs_rel_def] >>
+         (qpat_assum `local_ptrs_rel func cenv ee.scopes z'`
+            (qspecl_then [`name`, `entry`, `p'`, `sz`] mp_tac o
+             CONJUNCT1 o PURE_REWRITE_RULE [local_ptrs_rel_def]) >>
+          qpat_assum `lookup_scopes name ee.scopes = SOME entry` (fn entry_lookup =>
+            qpat_assum `FLOOKUP cenv.ce_vars name = SOME (PtrVar (Var p') sz)`
+              (fn ptr_lookup => simp[NoAsms, entry_lookup, ptr_lookup])) >>
+          strip_tac >> conj_tac >> first_assum ACCEPT_TAC) >>
        `val_footprint entry.type entry.value <= sz` by
          metis_tac[exprSimPropsTheory.val_footprint_le, arithmeticTheory.LESS_EQ_TRANS] >>
        `local_region cenv ee.scopes z' name (w2n w'') sz` by

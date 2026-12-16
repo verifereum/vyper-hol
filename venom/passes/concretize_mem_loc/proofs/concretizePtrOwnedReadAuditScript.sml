@@ -16,6 +16,71 @@ Libs wordsLib
 
 val () = augment_srw_ss [wordsLib.SIZES_ss, wordsLib.WORD_GROUND_ss];
 
+Theorem ptr_actual_write_ordinary:
+  inst.inst_opcode <> DRET /\ x IN range_bytes (step_writes inst s t) ==>
+  ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE
+Proof
+  strip_tac >> conj_tac
+  >- (strip_tac >> drule terminator_opcode_cases >>
+      disch_then (REPEAT_TCL DISJ_CASES_THEN ASSUME_TAC) >>
+      FIRST [fs[step_writes_def, source_memory_write_ranges_def, range_bytes_def]]) >>
+  strip_tac >> fs[step_writes_def, source_memory_write_ranges_def, range_bytes_def]
+QED
+
+Theorem ptr_retained_ordinary_write_ledger:
+  ptr_paired_writes lo positions C Ct h ht done H ws /\
+  q < LENGTH done /\ EL q done = w /\
+  ~is_terminator (EL w h).po_inst.inst_opcode /\
+  (EL w h).po_inst.inst_opcode <> INVOKE /\
+  range_bytes (step_writes (EL w h).po_inst (EL w h).po_state
+    (EL (SUC w) h).po_state) <> {} ==>
+  ?rho. MEM (w,q,rho) ws /\ SUC q < LENGTH ht /\
+    ptr_ledger_write_pair C Ct rho (EL w h) (EL (SUC w) h)
+      (EL q ht) (EL (SUC q) ht) /\
+    ptr_paired_write_owner (dyn_floor C (EL w h).po_state) lo positions rho
+      (range_bytes (step_writes (EL w h).po_inst (EL w h).po_state
+        (EL (SUC w) h).po_state)) (EL (SUC w) H)
+Proof
+  strip_tac >>
+  `?rho. MEM (w,q,rho) ws` by
+    (qpat_assum `ptr_paired_writes _ _ _ _ _ _ _ _ _` mp_tac >>
+     pure_rewrite_tac[ptr_paired_writes_def] >> strip_tac >>
+     first_x_assum (qspec_then `q` mp_tac) >> simp[]) >>
+  drule_all ptr_paired_write_event >> simp[ptr_paired_write_def] >>
+  metis_tac[]
+QED
+
+Theorem ptr_retained_writer_caches:
+  ptr_structural_transcript R vs C C' h endpoint ht at done ts rg bs PV TV sv es H /\
+  ptr_chrono_history vs C h endpoint /\ vs.vs_allocas = FEMPTY /\ SUC w < LENGTH h ==>
+  ?tokens registry births PT TG saved entries.
+    EL (SUC w) H = (tokens,registry,births,PT,TG,saved,entries) /\
+    ptr_birth_slices (EL (SUC w) h) tokens births /\
+    LENGTH tokens = SUC (LENGTH (EL (SUC w) h).po_stack) /\
+    ptr_active_alloc_geometry ((EL (SUC w) h).po_state ::
+      MAP (\f. f.cf_state) (EL (SUC w) h).po_stack)
+Proof
+  strip_tac >>
+  drule ptr_structural_transcript_ownership >>
+  disch_then (qspec_then `SUC w` mp_tac) >> simp[] >>
+  Cases_on `EL (SUC w) H` >>
+  rename1 `EL (SUC w) H = (tok,cache)` >> PairCases_on `cache` >>
+  simp[ptr_snapshot_ownership_def] >> strip_tac >>
+  drule ptr_source_ownership_caches >> strip_tac >>
+  drule_all ptr_source_birth_caches_slices >> strip_tac >>
+  drule ptr_source_birth_caches_activations >> strip_tac >>
+  drule ptr_source_activations_length >> strip_tac >>
+  `ptr_observation_reachable vs C (EL (SUC w) h)` by
+    (drule ptr_chrono_history_reachable >> simp[EVERY_EL] >>
+     strip_tac >> first_x_assum irule >> decide_tac) >>
+  `ptr_active_alloc_geometry ((EL (SUC w) h).po_state ::
+      MAP (\f. f.cf_state) (EL (SUC w) h).po_stack)` by
+    (irule ptr_frame_alloc_geometry >>
+     qpat_x_assum `ptr_observation_reachable vs C (EL (SUC w) h)` mp_tac >>
+     simp[ptr_observation_reachable_def] >> metis_tac[]) >>
+  asm_rewrite_tac[]
+QED
+
 Theorem ptr_paired_owned_read_recovery_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
@@ -74,42 +139,14 @@ Proof
     (irule ptr_stage_observation_no_dret >>
      rpt (goal_assum (drule_at Any)) >> simp[]) >>
   `~is_terminator (EL w h).po_inst.inst_opcode /\
-   (EL w h).po_inst.inst_opcode <> INVOKE` by
-    (qpat_assum `(EL w h).po_inst.inst_opcode <> DRET` mp_tac >>
-     Cases_on `(EL w h).po_inst.inst_opcode` >>
-     simp[is_terminator_def] >>
-     qpat_x_assum `b+k IN range_bytes _` mp_tac >>
-     qpat_assum `(EL w h).po_inst.inst_opcode = _`
-       (fn th => simp_tac (srw_ss())
-         [th,step_writes_def,source_memory_write_ranges_def,range_bytes_def]) >>
-     qpat_x_assum `DRET <> DRET` mp_tac >> simp[]) >>
+   (EL w h).po_inst.inst_opcode <> INVOKE` by metis_tac[ptr_actual_write_ordinary] >>
   drule ptr_paired_prefix_writes >> strip_tac >>
-  `?rho. MEM (w,q,rho) ws` by
-    (qpat_assum `ptr_paired_writes _ _ _ _ _ _ _ _ _` mp_tac >>
-     pure_rewrite_tac[ptr_paired_writes_def] >> strip_tac >>
-     first_x_assum (qspec_then `q` mp_tac) >>
-     asm_rewrite_tac[] >>
-     `range_bytes (step_writes (EL w h).po_inst (EL w h).po_state
-       (EL (SUC w) h).po_state) <> {}` by metis_tac[NOT_IN_EMPTY] >>
-     metis_tac[]) >>
-  drule_all ptr_paired_write_event >>
-  simp[ptr_paired_write_def] >> strip_tac >>
-  drule ptr_structural_transcript_ownership >>
-  disch_then (qspec_then `SUC w` mp_tac) >> simp[] >>
-  qabbrev_tac `snap = EL (SUC w) H` >> PairCases_on `snap` >>
-  simp[ptr_snapshot_ownership_def] >> strip_tac >>
-  drule ptr_source_ownership_caches >> strip_tac >>
-  drule_all ptr_source_birth_caches_slices >> strip_tac >>
-  drule ptr_source_birth_caches_activations >> strip_tac >>
-  drule ptr_source_activations_length >> strip_tac >>
-  `ptr_observation_reachable vs C (EL (SUC w) h)` by
-    (drule ptr_chrono_history_reachable >> simp[EVERY_EL] >>
-     strip_tac >> first_x_assum irule >> decide_tac) >>
-  `ptr_active_alloc_geometry ((EL (SUC w) h).po_state ::
-      MAP (\f. f.cf_state) (EL (SUC w) h).po_stack)` by
-    (irule ptr_frame_alloc_geometry >>
-     qpat_x_assum `ptr_observation_reachable vs C (EL (SUC w) h)` mp_tac >>
-     simp[ptr_observation_reachable_def] >> metis_tac[]) >>
+  `range_bytes (step_writes (EL w h).po_inst (EL w h).po_state
+    (EL (SUC w) h).po_state) <> {}` by metis_tac[NOT_IN_EMPTY] >>
+  drule_all ptr_retained_ordinary_write_ledger >>
+  disch_then (qx_choose_then `rho'` strip_assume_tac) >>
+  drule_all ptr_retained_writer_caches >> strip_tac >>
+  qpat_x_assum `EL (SUC w) H = _` (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
   `d <= LENGTH (EL (SUC w) h).po_stack /\
    FLOOKUP (ptr_owner_view d (EL (SUC w) h)).cf_state.vs_allocas aid = SOME (b,sz)` by
     (qpat_x_assum `!n. w <= n /\ n < LENGTH h ==> _` (qspec_then `SUC w` mp_tac) >>

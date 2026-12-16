@@ -167,7 +167,8 @@ Proof
   drule_all lowered_unit_entry_facts >> strip_tac >>
   conj_tac
   >- (irule alloca_frontier_inv_from_entry >> simp[] >> metis_tac[]) >>
-  drule deploy_imm_alloca_budget_ok >> decide_tac
+  drule deploy_imm_alloca_budget_ok >>
+  simp[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac
 QED
 
 Theorem ctor_task_source_payable:
@@ -309,7 +310,8 @@ Proof
      metis_tac[lower_vyper_deploy_unit_context_ok, lower_vyper_deploy_unit_entry]) >>
   drule_all lowered_unit_entry_facts >> strip_tac >> conj_tac
   >- (irule ctor_task_frontier_at_entry_function >> simp[] >> metis_tac[]) >>
-  drule deploy_imm_alloca_budget_ok >> decide_tac
+  drule deploy_imm_alloca_budget_ok >>
+  simp[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac
 QED
 
 Theorem ctor_task_package_payable:

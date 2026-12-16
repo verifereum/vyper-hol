@@ -24,7 +24,7 @@
      type_stmt_augassign_supported_binop             (S50)
      type_stmt_for_range_integer_type                (S56)
      type_stmt_for_range_bound_pos                   (S60)
-     type_stmt_for_array_name_elem_widens            (S62)
+     type_stmt_for_array_name_elem                   (S62)
      well_typed_expr_int_calls_main, type_stmts_int_calls_main,
      check_contract_callable_main_calls              (L1: FST c = NONE)
      well_typed_expr_int_calls_internal,
@@ -481,7 +481,7 @@ Proof
   simp[type_stmt_def] >> BasicProvers.every_case_tac >> simp[]
 QED
 
-Theorem type_stmt_for_array_name_elem_widens:
+Theorem type_stmt_for_array_name_elem:
   type_stmt env ret
     (For x ty (Array (Name (ArrayT elem bd) arr)) n loop_body) = SOME env' ==>
   type_widens_to env.type_defs elem ty

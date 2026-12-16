@@ -359,13 +359,14 @@ Theorem sym_add_word_step_mode:
     (ss with <| sym_base := asm_next (ss.sym_base with as_stack := []);
                 sym_stack := Val (a + b) :: tail |>)
 Proof
-  rpt gen_tac >> strip_tac >> Cases_on `allow_own` >>
+  rpt gen_tac >> strip_tac >>
   simp[asmSymOwnCodeTheory.sym_step_own_def,
        asmSymOwnCodeTheory.sym_step_op_own_def, sym_step_def] >>
-  simp[sym_step_op_def, sym_add_def, sym_step_concrete_def,
-       sval_val_def, asm_op_arity_def, asm_op_arity_table_def,
-       asm_op_mem_reads_def, asm_op_mem_writes_def, log_table_def,
-       mem_labels_hit_def, mem_labels_clear_def,
+  simp[sym_step_op_def, sym_add_def] >>
+  `asm_op_arity "ADD" = 2` by EVAL_TAC >>
+  simp[sym_step_concrete_def, sval_val_def] >>
+  simp[asm_op_mem_reads_def, asm_op_mem_writes_def, log_table_def] >>
+  simp[mem_labels_hit_def, mem_labels_clear_def,
        GSYM pred_setTheory.UNIV_DEF, finite_mapTheory.DRESTRICT_UNIV] >>
   simp[asm_step_op_def, asm_step_arith_def, asm_binop_def, sym_lift_def,
        asm_next_def] >>
@@ -434,12 +435,12 @@ Proof
   rpt gen_tac >> strip_tac >>
   `mem_labels_clear ss.sym_mem_labels (in_mem_range (w2n off) 32) =
    ss.sym_mem_labels` by (irule mem_labels_clear_disjoint >> simp[]) >>
-  Cases_on `allow_own` >>
   simp[asmSymOwnCodeTheory.sym_step_own_def,
        asmSymOwnCodeTheory.sym_step_op_own_def, sym_step_def] >>
-  simp[sym_step_op_def, sym_mstore_def, sym_step_concrete_def,
-       sval_val_def, asm_op_arity_def, asm_op_arity_table_def,
-       asm_op_mem_reads_def, asm_op_mem_writes_def, log_table_def,
+  simp[sym_step_op_def, sym_mstore_def] >>
+  `asm_op_arity "MSTORE" = 2` by EVAL_TAC >>
+  simp[sym_step_concrete_def, sval_val_def] >>
+  simp[asm_op_mem_reads_def, asm_op_mem_writes_def, log_table_def,
        mem_labels_hit_def] >>
   simp[asm_step_op_def, asm_step_arith_def, asm_step_compare_def,
        asm_step_bitwise_def, asm_step_memory_def, asm_mstore_def,
@@ -1543,7 +1544,10 @@ Proof
   qpat_x_assum `venom_to_evm_name _ = _` mp_tac >>
   pure_rewrite_tac[asmIRTheory.venom_to_evm_name_def, optionTheory.SOME_11,
                   optionTheory.NOT_NONE_SOME] >>
-  strip_tac >> gvs[venomInstTheory.is_terminator_def] >> EVAL_TAC
+  strip_tac >>
+  qpat_x_assum `_ = (name:string)` (SUBST1_TAC o SYM) >>
+  pure_rewrite_tac[venomInstTheory.is_terminator_def] >>
+  EVAL_TAC
 QED
 
 Theorem memory_family_source_read_coverage:
@@ -1556,8 +1560,10 @@ Theorem memory_family_source_read_coverage:
   source_memory_read_byte inst vs b \/
   (?rng. MEM rng (source_memory_write_ranges inst vs) /\ byte_in_memory_range rng b)
 Proof
-  strip_tac >> gvs[asmIRTheory.venom_to_evm_name_def,
-    nonmemory_emission_reads_empty, venomWfTheory.inst_wf_def, LENGTH_EQ_NUM_compute] >>
+  strip_tac >>
+  gvs[MEM] >>
+  gvs[asmIRTheory.venom_to_evm_name_def, nonmemory_emission_reads_empty] >>
+  gvs[venomWfTheory.inst_wf_def, LENGTH_EQ_NUM_compute] >>
   simp[call_source_read_write_coverage, readonly_call_source_read_write_coverage,
     mload_source_read_coverage, iload_source_read_coverage, sha3_source_read_coverage,
     copy_create_source_read_coverage, create2_source_read_coverage, MEM,
@@ -2421,8 +2427,8 @@ Proof
    ~MEM name ["POP"; "JUMP"; "JUMPI"; "CODECOPY"; "CODESIZE"]` by
     (qpat_x_assum `ALOOKUP log_table name = _` mp_tac >>
      simp[log_table_def, AllCaseEqs()] >> rpt strip_tac >>
-     simp[asm_op_arity_def, asm_op_arity_table_def, dup_table_def, swap_table_def] >>
-     gvs[]) >>
+     simp[asm_op_arity_def, asm_op_arity_table_def] >>
+     simp[dup_table_def] >> simp[swap_table_def] >> gvs[]) >>
   `EVERY (\op. ~is_label_operand op) inst.inst_operands` by
     (`label_positions_ok inst` by
        metis_tac[unitShapeDefsTheory.fn_shape_ok_def, EVERY_MEM,

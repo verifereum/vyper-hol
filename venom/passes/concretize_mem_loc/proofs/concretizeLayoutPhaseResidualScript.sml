@@ -14,6 +14,8 @@ Theorem layout_assert_trace_step:
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
   g.lop_cursor < LENGTH es /\
   EL g.lop_cursor es = SOME (OriginOrdinary fuel post) /\
@@ -249,8 +251,9 @@ Proof
     (`g.lop_cursor <= LENGTH es` by decide_tac >>
      `frame_reachable vs0 C stk PG G tn fn inst s /\ gas_cut ncut vs0 s` by
        metis_tac[layout_cut_safe_frame] >>
-     fs[layout_cut_safe_def, ptr_discipline_upto_def, allocas_below_fmp_def] >>
-     metis_tac[]) >>
+     `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
+     drule_all_then strip_assume_tac frame_reachable_allocas_upto >>
+     fs[allocas_below_fmp_def]) >>
   `w2n s.vs_initial_fmp = w2n vs0.vs_initial_fmp` by
     (`g.lop_cursor <= LENGTH es` by simp[] >>
      drule_all frameRelocationBindingTheory.joint_initial_fmp_trace >>

@@ -64,9 +64,9 @@ Proof
          get_accounts_def, update_accounts_def, update_pending_deletions_def,
          vyperStateTheory.return_def, vyperStateTheory.raise_def] >>
      BasicProvers.every_case_tac >>
-     gvs[vyperStateTheory.bind_def, vyperStateTheory.ignore_bind_def,
-         assert_def, get_accounts_def, update_accounts_def,
-         update_pending_deletions_def,
+     gvs[vyperStateTheory.bind_def, vyperStateTheory.ignore_bind_def, assert_def,
+          get_accounts_def] >>
+     gvs[update_accounts_def, update_pending_deletions_def,
          vyperStateTheory.return_def, vyperStateTheory.raise_def] >>
      BasicProvers.every_case_tac >>
      gvs[vyperStateTheory.return_def, vyperStateTheory.raise_def]) >>

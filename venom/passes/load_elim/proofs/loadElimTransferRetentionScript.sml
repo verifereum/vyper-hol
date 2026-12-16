@@ -8,17 +8,17 @@ Theorem le_retained_store_lookup:
   inst.inst_opcode <> ctx.lctx_config.lc_load /\
   ctx.lctx_config.lc_store = SOME st /\ inst.inst_opcode = st /\
   inst.inst_operands = [addr;value] ==>
-  key <> load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+  key <> load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
     (normalize_operand ctx.lctx_dfg []) inst /\
-  FLOOKUP (load_invalidate ctx.lctx_aliases ctx.lctx_bp ctx.lctx_addr_space
+  FLOOKUP (load_invalidate ctx.lctx_dfg ctx.lctx_aliases ctx.lctx_bp ctx.lctx_addr_space
     (unwrap_load_lattice initial)
-    (load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+    (load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) inst)) key = SOME ops
 Proof
   strip_tac >>
   qpat_x_assum `FLOOKUP _ _ = _` mp_tac >>
   simp[load_transfer_def, unwrap_load_lattice_def] >>
-  Cases_on `key = load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+  Cases_on `key = load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
     (normalize_operand ctx.lctx_dfg []) inst` >>
   gvs[FLOOKUP_UPDATE, le_transfer_generates_def]
 QED
@@ -29,9 +29,9 @@ Theorem le_retained_store_invalidation_member:
   inst.inst_opcode <> ctx.lctx_config.lc_load /\
   ctx.lctx_config.lc_store = SOME st /\ inst.inst_opcode = st /\
   inst.inst_operands = [addr;value] ==>
-  key IN FDOM (load_invalidate ctx.lctx_aliases ctx.lctx_bp ctx.lctx_addr_space
+  key IN FDOM (load_invalidate ctx.lctx_dfg ctx.lctx_aliases ctx.lctx_bp ctx.lctx_addr_space
     (unwrap_load_lattice initial)
-    (load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+    (load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) inst))
 Proof
   strip_tac >> drule_all le_retained_store_lookup >>

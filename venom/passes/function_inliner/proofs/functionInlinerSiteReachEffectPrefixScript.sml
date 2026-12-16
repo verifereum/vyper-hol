@@ -9,7 +9,8 @@ Ancestors
 Theorem inl_reach_prefix_effect:
   inl_site_layout C C' id ist ist' site /\ fn_entry_label site.site_callee = SOME lbl /\
   inliner_guarded_site_inv D C vs ist /\ o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
-  inl_reach_aligned vs C C' lo D site s t w /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
+  inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\ ALL_DISTINCT (fn_labels t.rc_fn) /\
   inl_reach_live_clone_ledger vs C C' lo D site s t w L A snap /\
   MEM t.rc_inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
   step_inst fuel C' t.rc_inst t.rc_state = OK raw /\

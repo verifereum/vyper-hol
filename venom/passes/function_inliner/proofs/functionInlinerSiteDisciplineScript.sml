@@ -27,9 +27,12 @@ Proof
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   (* Establish taint outside the window first: the copy head feeds window taint. *)
   `!stk PG G tn fn inst s.
-     guarded_frame_reachable vs (C with ctx_functions := fns) stk PG G tn fn inst s /\
-     ~inliner_cut_safe_window fn s ==> taint_ok fn tn inst s` by
-    (rpt gen_tac >> strip_tac >> drule_all guarded_frame_reachable_members >> strip_tac >>
+     inliner_checked_reachable vs (C with ctx_functions := fns) stk PG G tn fn inst s /\
+     inliner_headroom_at (C with ctx_functions := fns) s /\
+     ~cut_safe_decode_stop G tn fn s /\ ~inliner_cut_safe_window fn s ==>
+     taint_ok fn tn inst s` by
+    (rpt gen_tac >> strip_tac >> drule_then assume_tac inliner_checked_reachable_guarded >>
+     drule_all guarded_frame_reachable_members >> strip_tac >>
      `wf_function fn` by fs[EVERY_MEM] >>
      `!off len. MEM (off,len) (source_memory_read_ranges inst s) /\ len <> 0 ==>
         (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) /\
@@ -41,6 +44,7 @@ Proof
      drule_all inline_site_taint_outside_window >> simp[]) >>
   simp[inliner_guarded_access_def] >> rpt gen_tac >> disch_tac >>
   drule_all inl_guarded_prefix_allocas >> strip_tac >> simp[] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all guarded_frame_reachable_members >> strip_tac >>
   `wf_function fn` by fs[EVERY_MEM] >>
   Cases_on `inliner_cut_safe_window fn s`
@@ -48,10 +52,16 @@ Proof
        (irule inl_guarded_window_taint >> simp[] >>
         qexistsl_tac [`C with ctx_functions := fns`, `G`, `PG`, `stk`, `vs`] >>
         simp[] >> rpt strip_tac >>
-        qpat_assum `!a b c d e i t. guarded_frame_reachable vs _ a b c d e i t /\
-                                   ~inliner_cut_safe_window e t ==> taint_ok _ _ _ _`
-          (fn th => drule_all th >> strip_tac) >>
         rename1 `copy.inst_opcode = RETURNDATACOPY` >>
+        `~cut_safe_decode_stop G' tn' fn' s'` by
+          (drule_then assume_tac inliner_checked_reachable_guarded >>
+           drule_then assume_tac guarded_frame_reachable_plain >>
+           drule inliner_nonwindow_checked_reach >>
+           simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+                decodeAbortDefsTheory.operand_only_opcode_def]) >>
+        qpat_assum `!a b c d e i t. inliner_checked_reachable vs _ a b c d e i t /\
+             _ /\ _ /\ _ ==> taint_ok _ _ _ _`
+          (fn th => drule_all th >> strip_tac) >>
         `~MEM copy.inst_opcode [ASSIGN; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]`
           by simp[] >>
         drule_all taint_ok_operand_exclusion >> simp[]) >>
@@ -116,18 +126,35 @@ Proof
   drule_all_then strip_assume_tac inline_at_site_inv_static >>
   drule_all_then assume_tac inline_site_guarded_access >>
   drule_all_then assume_tac inline_site_guarded_taint_transport >>
-  `?P. EVERY (fn_ptr_ok P) (C with ctx_functions := fns).ctx_functions` by
-    (qexists `P` >> simp[EVERY_MEM] >> rpt strip_tac >>
+  Q.SUBGOAL_THEN `?P. EVERY (fn_ptr_ok P) (C with ctx_functions := fns).ctx_functions` assume_tac
+  >- (qexists `P` >> simp[EVERY_MEM] >> rpt strip_tac >>
      qpat_assum `EVERY (\fn. fn_ptr_ok P fn /\ _) fns`
        (drule_then (ACCEPT_TAC o CONJUNCT1) o SIMP_RULE bool_ss [EVERY_MEM])) >>
   `!stk PG G tn fn inst s.
      guarded_frame_reachable vs (C with ctx_functions := fns) stk PG G tn fn inst s ==>
-     s.vs_alloca_next < dimword (:256) /\ inst_mem_ok_in_fn fn inst s /\
-     w2n s.vs_initial_fmp <= w2n s.vs_fmp /\
+     s.vs_alloca_next < dimword (:256) /\
+     w2n s.vs_initial_fmp <= w2n s.vs_fmp` by
+    (rpt gen_tac >> strip_tac >>
+     drule_all guarded_site_frame_memory_ok >> simp[]) >>
+  `!stk PG G tn fn inst s.
+     inliner_checked_reachable vs (C with ctx_functions := fns) stk PG G tn fn inst s /\
+     inliner_headroom_at (C with ctx_functions := fns) s ==>
+     inst_mem_ok_in_fn fn inst s /\
+     (inst_mem_below_frontiers inst s \/ in_revert_forward fn s \/
+      cut_safe_decode_read_at fn inst s) /\
      dload_offset_ok (C with ctx_functions := fns) fn inst s` by
     (rpt gen_tac >> strip_tac >>
+     rename1 `inliner_checked_reachable vs _ stk PG G tn live_fn inst s` >>
      drule_all_then assume_tac inline_site_guarded_dload_offset_ok >>
-     imp_res_tac guarded_site_frame_memory_ok >> simp[]) >>
+     drule_then assume_tac inliner_checked_reachable_guarded >>
+     `inst_mem_below_frontiers inst s \/ in_revert_forward live_fn s \/
+      cut_safe_decode_read_at live_fn inst s` by
+       (Cases_on `cut_safe_decode_stop G tn live_fn s`
+        >- (drule_all guarded_frame_reachable_members >> strip_tac >>
+            drule_all guarded_decode_stop_memory >> metis_tac[]) >>
+        drule_all guarded_site_frame_memory_ok >> metis_tac[]) >>
+     fs[inst_mem_ok_in_fn_def, in_revert_forward_def, cut_safe_decode_read_at_def] >>
+     metis_tac[]) >>
   rewrite_tac[inliner_guarded_site_inv_def] >> asm_rewrite_tac[] >>
   simp[] >> conj_tac
   >- (qexists `lo` >> simp[inline_site_fixed_region_reserved]) >>

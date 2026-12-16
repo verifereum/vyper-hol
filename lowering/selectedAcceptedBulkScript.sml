@@ -1,7 +1,7 @@
 (* Accepted bulk decoding on the actual calldata, with its installed endpoint. *)
 Theory selectedAcceptedBulk
 Ancestors
-  decoderOriginAllocationFrame
+  decoderOriginAllocationFrame readWindowTransport
   decoderNavigationPtr[qualified,ignore_grammar] exprSimPtrProps[qualified,ignore_grammar] entryDispatchPtr[qualified,ignore_grammar] fragGasOriginPtr[qualified,ignore_grammar] gasEvents[qualified,ignore_grammar] contextCodegenRel[qualified,ignore_grammar] ptrSafeRun[qualified,ignore_grammar] fragExec[qualified,ignore_grammar] venomInst[qualified,ignore_grammar] ptrDiscipline[qualified,ignore_grammar] memSafeRun[qualified,ignore_grammar]
   selectedAcceptedInterfaces calldataBulkSourceOutcome calldataBulkOperationalCertificate
   calldataStaticSourceExact calldataBulkSourceExact calldataReconstruction
@@ -66,7 +66,9 @@ Theorem bulk_origin_edge_step[local]:
   ?fuel z. ~s.vs_halted /\ ~z.vs_halted /\
     step_inst fuel ctx i s = OK z /\
     ms = MAP (\key. key IN explicit) (gas_events_step fuel ctx fn.fn_name i s) /\
-    (revert_forward_at bb s.vs_inst_idx \/ mem_safe_step fuel ctx i s) /\
+    (revert_forward_at bb s.vs_inst_idx \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
+     mem_safe_step fuel ctx i s) /\
     ptr_safe_step D lo fuel ctx fn PG G tn i s /\
     t = z with vs_inst_idx := SUC s.vs_inst_idx /\
     t.vs_current_bb = s.vs_current_bb /\
@@ -75,13 +77,16 @@ Theorem bulk_origin_edge_step[local]:
 Proof
   strip_tac >> drule fragGasOriginPtrTheory.gas_origin_ptr_edge_common_fuel >>
   simp[] >> strip_tac >>
-  gvs[] >>
-  TRY (qpat_x_assum `exit_result _` mp_tac >>
-       qpat_x_assum `OK _ = step_inst _ _ _ _` (SUBST1_TAC o SYM) >>
-       simp[fragExecTheory.exit_result_def] >> NO_TAC) >>
-  drule_all (cj 1 venomInstPropsTheory.step_preserves_control_flow) >> strip_tac >>
-  drule_all ptrSafeRunTheory.ghost_step_non_invoke >> strip_tac >>
-  qexistsl_tac [`fuel`,`t'`] >> gvs[]
+  gvs[]
+  >>~- ([`exit_result (step_inst _ _ _ _)`],
+    qpat_x_assum `OK _ = step_inst _ _ _ _` (SUBST_ALL_TAC o SYM) >>
+    fs[fragExecTheory.exit_result_def]) >>
+  `t'.vs_current_bb = s.vs_current_bb` by
+    metis_tac[venomInstPropsTheory.step_preserves_control_flow] >>
+  qexistsl_tac [`fuel`,`t'`] >> simp[] >>
+  qspecl_then [`fuel`,`ctx`,`PG`,`G`,`tn`,`i`,`s`,`t'`]
+    mp_tac ptrSafeRunTheory.ghost_step_non_invoke >>
+  simp[] >> strip_tac >> gvs[]
 QED
 
 Theorem bulk_origin_path_ok_cases[local]:
@@ -104,6 +109,33 @@ Proof
   metis_tac[memSafeRunTheory.revert_forward_at_opcode]
 QED
 
+Triviality decode_read_prefix_append:
+  bb.bb_instructions = bc.bb_instructions ++ post /\
+  get_instruction bc s.vs_inst_idx = SOME inst /\
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bc s ==>
+  decode_abort_prefix_at bb s
+Proof
+  strip_tac >>
+  `s.vs_inst_idx < LENGTH bc.bb_instructions /\
+   EL s.vs_inst_idx bc.bb_instructions = inst` by
+    gvs[venomInstTheory.get_instruction_def, AllCaseEqs()] >>
+  fs[MEM] >>
+  qpat_x_assum `decode_abort_prefix_at bc s` mp_tac >>
+  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def, EL_APPEND1] >> strip_tac >>
+  `read_window_anchored (bc.bb_instructions ++ post) s.vs_inst_idx m` by
+    (mp_tac (Q.INST [`xs` |-> `bc.bb_instructions`,
+      `ys` |-> `bc.bb_instructions ++ post`, `k` |-> `s.vs_inst_idx`,
+      `m` |-> `m:num`, `lo` |-> `0`, `hi` |-> `LENGTH bc.bb_instructions`,
+      `offset` |-> `0`] read_window_anchored_interval) >>
+     simp[EL_APPEND1]) >>
+  qexistsl_tac [`m`, `s'`, `out`] >> simp[] >>
+  `m < LENGTH bc.bb_instructions` by fs[decodeAbortDefsTheory.read_window_anchored_def] >>
+  `SUC s.vs_inst_idx <= LENGTH bc.bb_instructions /\
+   m - s.vs_inst_idx <= LENGTH (DROP (SUC s.vs_inst_idx) bc.bb_instructions)` by
+    (simp[LENGTH_DROP] >> decide_tac) >>
+  simp[DROP_APPEND1, TAKE_APPEND1]
+QED
+
 Theorem bulk_origin_edge_install[local]:
   gas_origin_ptr_edge (D,lo,explicit,ctx,clip,PG) (s,G,tn) ms (OK t,H,u) /\
   clip.fn_name = fn.fn_name /\
@@ -111,11 +143,13 @@ Theorem bulk_origin_edge_install[local]:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bc s.vs_inst_idx = SOME i /\
   get_instruction bb s.vs_inst_idx = SOME i /\
+  bb.bb_instructions = bc.bb_instructions ++ post /\
   i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
   i.inst_opcode <> RETURNDATACOPY /\ i.inst_opcode <> REVERT ==>
   gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) ms (OK t,H,u)
 Proof
-  strip_tac >> drule_all bulk_origin_edge_step >> strip_tac >>
+  strip_tac >> drule_all bulk_origin_edge_step >>
+  disch_then (qx_choosel_then [`fuel`, `z`] (map_every assume_tac o CONJUNCTS)) >>
   `~in_revert_forward fn s` by
     (irule (cj 2 bulk_not_revert_forward) >> metis_tac[]) >>
   `~revert_forward_at bc s.vs_inst_idx /\ ~in_revert_forward clip s` by
@@ -127,7 +161,10 @@ Proof
        ptrSafeRunTheory.ptr_inst_ok_def, ptrDisciplineTheory.access_ok_def,
        ptrDisciplineTheory.taint_ok_def]) >>
   `ptr_safe_step D lo fuel ctx fn PG G tn i s` by metis_tac[] >>
-  `mem_safe_step fuel ctx i s` by fs[] >>
+  (SUBGOAL_THEN
+    ``MEM i.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
+       mem_safe_step fuel ctx i s`` assume_tac
+   >- metis_tac[decode_read_prefix_append]) >>
   PURE_REWRITE_TAC[fragGasOriginPtrTheory.gas_origin_ptr_edge_def] >> conj_tac
   >- (PURE_REWRITE_TAC[fragGasOriginTheory.gas_origin_edge_def] >>
       conj_tac >- simp[] >>
@@ -170,7 +207,7 @@ Proof
   >- (gvs[] >> decide_tac) >>
   rename1 `gas_origin_ptr_edge _ (s,G,tn) [] (OK s1,G1,tn1)` >>
   `gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK s1,G1,tn1)` by
-    (irule bulk_origin_edge_install >> gvs[] >> metis_tac[]) >>
+    (irule bulk_origin_edge_install >> gvs[APPEND_ASSOC] >> metis_tac[]) >>
   `s1.vs_current_bb = s.vs_current_bb /\ s1.vs_inst_idx = SUC s.vs_inst_idx /\
    (!x. ~MEM x i.inst_outputs ==>
       FLOOKUP G1 x = FLOOKUP G x /\ FLOOKUP tn1.t_var x = FLOOKUP tn.t_var x)` by

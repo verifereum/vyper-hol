@@ -1,5 +1,6 @@
 Theory concretizePtrPairedJumpEntry
 Ancestors
+  decodeStopReach decodeAbortDefs
   concretizePtrPairedEntry concretizePtrPairedPrefix concretizePtrPairedPrefixProbe
   concretizePtrPairedFields concretizePtrMixedPhi concretizePtrOpaqueRetpc
   concretizePtrSharedFields concretizePtrValueTransport concretizePtrPrefixLedger concretizePtrChronologicalHistory
@@ -35,8 +36,13 @@ Proof
     (fs[active_inst_def, fn_insts_MEM] >>
      metis_tac[lookup_block_MEM, MEM_EL]) >>
   `fn_ptr_ok P a.po_fn` by fs[EVERY_MEM] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+    ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+    metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   (conj_tac
   >- (`~MEM a.po_inst.inst_opcode [ASSIGN; PHI; RET; RETFMP; DRET]` by fs[MEM] >>
       drule_all ptr_nonopaque_instruction_operands >> simp[EVERY_MEM]) >>

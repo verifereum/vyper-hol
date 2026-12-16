@@ -575,7 +575,7 @@ Theorem type_stmt_for_array_supported_iterator:
         supported_function_decl tops fid Internal = SOME (m,nr,rr,ps,ds,t,b))) ==>
   supported_iterator tops typ (Array e) n
 Proof
-  strip_tac >> drule_then strip_assume_tac type_stmt_for_array_source_bound >>
+  strip_tac >> drule_then strip_assume_tac type_stmt_for_array_bound >>
   `arg_type_fits elem typ` by fs[type_widens_to_def] >>
   Cases_on `e` >> gvs[supported_iterator_def, expr_type_def] >>
   Cases_on `c` >> gvs[] >>

@@ -2,7 +2,7 @@
 Theory asmSpliceOwn
 Ancestors
   asmSymPcOwn asmSplice finalizerContractOwn
-  asmOwnSpliceStep asmOwnLabels asmOwnSpliceSimulation
+  asmOwnSpliceStep asmOwnLabels asmOwnSpliceSimulation asmSpliceSimulation
   asmSymOwnCode asmSymPc asmSymSem asmOptimizer asmSem
 
 Definition sym_steps_own_def:
@@ -74,18 +74,25 @@ Proof
   strip_tac >> simp[asm_refines_own_def] >> strip_tac >>
   `!l. MEM (AsmLabel l) pat ==>
        ~MEM l (asm_label_refs (pfx ++ repl ++ sfx))`
-    by (gvs[asm_splice_ok_def, label_refs_append] >> metis_tac[]) >>
+    by metis_tac[splice_label_refs_subset] >>
   `asm_static_wf (pfx ++ repl ++ sfx) /\
    FILTER is_data_inst (pfx ++ repl ++ sfx) =
      FILTER is_data_inst (pfx ++ pat ++ sfx)`
     by (irule asm_splice_static_wf >> simp[]) >>
   simp[] >> rpt gen_tac >> strip_tac >>
+  mp_tac (Q.INST [`p` |-> `pfx ++ pat ++ sfx`] sym_run_own_splice_equations) >>
+  mp_tac (Q.INST [`p` |-> `pfx ++ repl ++ sfx`] sym_run_own_splice_equations) >>
+  strip_tac >> strip_tac >>
   mp_tac (BETA_RULE (Q.INST
-    [`srcSteps` |-> `sym_steps_own (pfx ++ pat ++ sfx) env own`,
+    [`srcStep` |-> `sym_step_own (pfx ++ pat ++ sfx) env own`,
+     `dstStep` |-> `sym_step_own (pfx ++ repl ++ sfx) env own`,
+     `srcSteps` |-> `sym_steps_own (pfx ++ pat ++ sfx) env own`,
      `dstSteps` |-> `sym_steps_own (pfx ++ repl ++ sfx) env own`,
+     `srcRun` |-> `sym_run_own (pfx ++ pat ++ sfx) env own`,
+     `dstRun` |-> `sym_run_own (pfx ++ repl ++ sfx) env own`,
      `state_inv` |-> `\ss. ss.sym_base.as_stack = [] /\
        sym_state_labels_in (asm_label_refs (pfx ++ pat ++ sfx)) ss`]
-    splice_run_terminal_own_by_steps)) >>
+    asm_splice_window_refines_by_steps)) >>
   impl_tac
   >- (asm_rewrite_tac[sym_steps_own_def] >> rpt conj_tac
       >- (rpt gen_tac >> strip_tac >> conj_tac
@@ -93,11 +100,10 @@ Proof
           metis_tac[sym_step_own_labels_in])
       >- (rpt gen_tac >> strip_tac >> irule splice_inst_step_own_ok >> simp[] >>
           goal_assum (drule_at Any) >> simp[])
-      >- (rpt strip_tac >> irule splice_inst_step_own_terminal >> simp[])
-      >> gvs[asm_window_refines_own_def]) >>
-  disch_then (qspecl_then [`fuel`, `sym_init s`] mp_tac) >>
-  simp[sym_init_def, splice_pc_def, sym_with_pc_def,
-       sym_state_labels_in_def, listTheory.MEM_MAP]
+      >- (rpt strip_tac >> irule splice_inst_step_own_terminal >> simp[]) >>
+      simp[sym_init_def, sym_state_labels_in_def, listTheory.MEM_MAP] >>
+      gvs[asm_window_refines_own_def]) >>
+  simp[]
 QED
 
 Theorem sym_steps_own_add:
@@ -105,11 +111,10 @@ Theorem sym_steps_own_add:
     case sym_steps_own p env own m ss of
       SymOK mid => sym_steps_own p env own n mid | r => r
 Proof
-  ntac 3 gen_tac >> Induct >- simp[sym_steps_own_def] >>
-  rpt gen_tac >>
-  pure_rewrite_tac[arithmeticTheory.ADD_CLAUSES, sym_steps_own_def] >>
-  Cases_on `ss.sym_base.as_pc >= LENGTH p` >> simp[] >>
-  Cases_on `sym_step_own p env own (EL ss.sym_base.as_pc p) ss` >> simp[]
+  ntac 3 gen_tac >>
+  mp_tac (Q.INST [`stepFn` |-> `sym_step_own p env own`,
+                 `steps` |-> `sym_steps_own p env own`] splice_steps_compose) >>
+  simp[sym_steps_own_def]
 QED
 
 Theorem sym_steps_own_eq_without_code_reads:
@@ -231,6 +236,45 @@ Proof
   drule_all sym_step_own_labels_in >> simp[]
 QED
 
+Theorem splice_steps_own_outside_ok:
+  !pre pat repl post env own u a.
+    asm_splice_ok pat repl /\
+    (!l. MEM (AsmLabel l) pat ==>
+         ~MEM l (asm_label_refs (pre ++ pat ++ post))) /\
+    sym_state_labels_in (asm_label_refs (pre ++ pat ++ post)) u /\
+    (u.sym_base.as_pc < LENGTH pre \/
+     LENGTH pre + LENGTH pat <= u.sym_base.as_pc) /\
+    u.sym_base.as_pc < LENGTH (pre ++ pat ++ post) /\
+    sym_step_own (pre ++ pat ++ post) env own
+      (EL u.sym_base.as_pc (pre ++ pat ++ post)) u = SymOK a ==>
+    (a.sym_base.as_pc <= LENGTH pre \/
+     LENGTH pre + LENGTH pat <= a.sym_base.as_pc) /\
+    sym_steps_own (pre ++ repl ++ post) env own 1
+      (sym_with_pc
+        (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl)
+          u.sym_base.as_pc) u) =
+      SymOK (sym_with_pc
+        (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl)
+          a.sym_base.as_pc) a)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `pat <> []` by fs[asm_splice_ok_def] >>
+  `splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) u.sym_base.as_pc <
+     LENGTH (pre ++ repl ++ post) /\
+   EL (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) u.sym_base.as_pc)
+      (pre ++ repl ++ post) = EL u.sym_base.as_pc (pre ++ pat ++ post)`
+    by (irule splice_fetch >> asm_rewrite_tac[]) >>
+  `!pc s. (sym_with_pc pc s).sym_base.as_pc = pc` by simp[sym_with_pc_def] >>
+  `~(splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) u.sym_base.as_pc >=
+      LENGTH (pre ++ repl ++ post))` by decide_tac >>
+  drule_all splice_inst_step_own_ok >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  PURE_REWRITE_TAC[arithmeticTheory.ONE, sym_steps_own_def] >>
+  PURE_ASM_REWRITE_TAC[COND_CLAUSES] >>
+  simp[]
+QED
+
 Theorem splice_own_steps_outside[local]:
   !env own n u a.
   asm_splice_ok pat repl /\ asm_static_wf (pre ++ pat ++ post) /\
@@ -262,20 +306,9 @@ Proof
      simp[Once sym_steps_own_pos] >>
      Cases_on `sym_step_own (pre ++ pat ++ post) env own
        (EL u.sym_base.as_pc (pre ++ pat ++ post)) u` >> simp[]) >>
-  drule_all splice_inst_step_own_ok >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `pat <> []` by metis_tac[asm_splice_ok_def] >>
-  drule_all splice_fetch >> disch_then (qspec_then `repl` strip_assume_tac) >>
-  `sym_steps_own (pre ++ repl ++ post) env own 1
-      (sym_with_pc (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl)
-        u.sym_base.as_pc) u) = SymOK
-      (sym_with_pc (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl)
-        mid.sym_base.as_pc) mid)` by
-    (rewrite_tac[arithmeticTheory.ONE, sym_steps_own_def] >>
-     simp[sym_with_pc_def] >>
-     qpat_x_assum `sym_step_own (pre ++ repl ++ post) _ _ _ _ = _` mp_tac >>
-     simp[sym_with_pc_def, sym_steps_own_def] >>
-     fs[listTheory.LENGTH_APPEND]) >>
+  mp_tac (Q.SPECL [`pre`, `pat`, `repl`, `post`, `env`, `own`, `u`, `mid`]
+    splice_steps_own_outside_ok) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
   qexists_tac `mid` >> simp[] >>
   simp[Once sym_steps_own_pos, sym_steps_own_def] >> fs[]
 QED

@@ -1206,7 +1206,18 @@ Proof
   qpat_x_assum `b0 <> bk ==> _ /\ _` mp_tac >> simp[] >> strip_tac >>
   qpat_assum `!b j lbl. _ ==> _`
     (qspecl_then [`b`,`s.vs_inst_idx`,`t.vs_current_bb`] mp_tac) >>
-  fs[] >> metis_tac[]
+  fs[] >> (impl_tac
+  >- (conj_tac
+      >- (qpat_assum `i = EL _ _` (SUBST1_TAC o SYM) >> asm_rewrite_tac[]) >>
+      qpat_assum `i = EL _ _` (SUBST1_TAC o SYM) >>
+      qpat_assum `t.vs_current_bb = u.vs_current_bb` (SUBST1_TAC o SYM) >>
+      first_assum ACCEPT_TAC) >>
+  disch_tac >>
+  map_every (fn pat => qpat_assum pat mp_tac)
+    [`dest = bk \/ MEM dest mids <=> _`,
+     `dest = bk \/ MEM dest mids ==> t.vs_vars = u.vs_vars`,
+     `b = b0 /\ a < s.vs_inst_idx \/ MEM b mids \/ b = bk /\ s.vs_inst_idx <= r ==> _`] >>
+  POP_ASSUM_LIST kall_tac >> metis_tac[])
 QED
 
 Theorem extend_base_dalloca_binding[local]:

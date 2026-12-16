@@ -788,8 +788,10 @@ End
 Definition resolve_func_module_ref_def:
   resolve_func_module_ref ctx
       (JE_Attribute (JE_Name alias tc src _)
-        _ _ _ _ _ _) fallback =
-    (if tc = SOME "module" then resolve_module_alias ctx alias src
+        _ member_tc _ _ _ _) fallback =
+    (if tc = SOME "module" ∨
+        (tc = SOME "interface" ∧ member_tc = SOME "error")
+     then resolve_module_alias ctx alias src
      else resolve_source_ref ctx fallback) ∧
   (* A nested alias path (library.roots.isqrt) names the module through each
      module's import map; its call node carries the builtin modules' shared

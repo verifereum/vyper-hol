@@ -76,6 +76,12 @@ Proof
     (drule frameResolvedTraceTheory.resolved_config_current >> simp[] >> strip_tac >>
      rpt strip_tac >> irule frameRelocationReachableSupportTheory.reachable_resolved_support >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> metis_tac[]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn i s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `taint_ok fn tn i s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   `eval_operand opn s = eval_operand opn t` by
     (drule_at (Pat `local_rel _ _ _ _ _ _ _`)
        concretizeLayoutLocalCalldataCopyTheory.calldatacopy_scalar_agreement >>

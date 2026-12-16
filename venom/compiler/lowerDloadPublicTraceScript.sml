@@ -448,7 +448,11 @@ Proof
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `s.vs_labels = t0.vs_labels` by metis_tac[ld_sync_labels] >>
-  `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok] >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok_nonwindow] >>
   `?dw. eval_operand dest s = SOME dw /\
         eval_operand off s = SOME ow /\ eval_operand len s = SOME nw` by
     (drule ld_dloadbytes_source_operands >> simp[] >>
@@ -489,8 +493,12 @@ Proof
   drule ld_sync_source >> strip_tac >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
-  `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok] >>
-  drule_all ld_sync_access_ok >> strip_tac >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok_nonwindow] >>
+  drule_all ld_sync_access_ok_nonwindow >> strip_tac >>
   drule ld_sync_ghosts >> simp[] >> strip_tac >>
   `FDOM A = ld_slots A (f::fs)` by metis_tac[ld_sync_slots] >>
   `EVERY (ld_maps A) (f::fs)` by metis_tac[ld_sync_maps] >>

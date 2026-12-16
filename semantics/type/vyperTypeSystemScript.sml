@@ -1541,7 +1541,7 @@ Proof
   rw[type_stmt_def, AllCaseEqs()]
 QED
 
-Theorem type_stmt_for_array_source_bound:
+Theorem type_stmt_for_array_bound:
   type_stmt env ret_ty (For id typ (Array e) n body) = SOME env' ==>
   ?elem. (expr_type e = ArrayT elem (Fixed n) \/
           expr_type e = ArrayT elem (Dynamic n)) /\

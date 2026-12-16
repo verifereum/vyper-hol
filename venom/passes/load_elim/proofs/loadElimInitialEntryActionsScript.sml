@@ -87,7 +87,9 @@ Proof
   drule le_compute_phi_action_certificate >> strip_tac >> gvs[] >>
   irule le_point_find_join_nonentry >>
   simp[] >> qexistsl [`bb`, `ctx`,
-    `load_get_read_key ctx.lctx_bp ctx.lctx_addr_space (normalize_operand ctx.lctx_dfg []) (EL idx bb.bb_instructions)`, `idx`, `vs`] >>
+    `load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
+       (normalize_operand ctx.lctx_dfg []) (EL idx bb.bb_instructions)`,
+    `idx`, `vs`] >>
   simp[] >> irule venomExecPropsTheory.MEM_lookup_block >> simp[] >>
   fs[wf_function_def, fn_labels_def]
 QED

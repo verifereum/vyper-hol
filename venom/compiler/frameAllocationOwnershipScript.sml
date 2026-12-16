@@ -1,8 +1,9 @@
 Theory frameAllocationOwnership
 Ancestors
+  ptrSafeRun[qualified]
   concretizeLayoutCutSafe o1SafeUpto gasOracleReplay
   frameOriginCache frameOriginHistory frameOriginUpdates frameOriginReachable
-  ptrDiscipline venomExecSemantics venomState venomMemProps
+  ptrDiscipline decodeStopReach venomExecSemantics venomState venomMemProps
   ptrDisciplineEmptyTaint contextCodegenRel removeUnusedSsaProofs
   venomInst venomWf finite_map list
 
@@ -216,7 +217,12 @@ Proof
   >- (`gas_cut ncut vs0 s` by
         (drule enters_block_readings >> drule gas_setup_callee_readings >>
          rpt strip_tac >> gvs[gas_cut_def]) >>
-      conj_tac >- metis_tac[ptr_discipline_upto_at] >>
+      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+            vs0 ctx stk PG G tn fn inst s` by
+        (drule frame_reachable_while_not_decode_stop >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+      conj_tac >- (fs[ptr_discipline_upto_def] >> metis_tac[]) >>
       qpat_x_assum `_ ==> EVERY _ _` irule >> simp[]) >>
   `LENGTH s'.vs_gas_readings <= LENGTH s.vs_gas_readings` by
     (drule_all return_readings_le >> simp[]) >>
@@ -236,7 +242,7 @@ Theorem frame_reachable_caches_below_upto:
     b + sz <= w2n s.vs_initial_fmp
 Proof
   strip_tac >>
-  `allocas_below_fmp s` by metis_tac[ptr_discipline_upto_at] >>
+  drule_all_then strip_assume_tac frame_reachable_allocas_upto >>
   drule_all frame_reachable_saved_below_fmp_upto >> strip_tac >>
   drule ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp >> strip_tac >>
   rpt gen_tac >> Cases_on `k` >> simp[]
@@ -269,21 +275,12 @@ Proof
   gvs[update_var_def, lookup_var_def, FLOOKUP_UPDATE]
 QED
 
-Theorem frame_reachable_functions_member:
-  !vs ctx ds PH H un g j t.
-    frame_reachable vs ctx ds PH H un g j t ==>
-    MEM g ctx.ctx_functions /\ EVERY (\d. MEM d.cf_fn ctx.ctx_functions) ds
-Proof
-  ho_match_mp_tac frame_reachable_ind >>
-  simp[] >> rpt strip_tac >> gvs[] >> metis_tac[lookup_function_MEM]
-QED
-
 (* A reachable DALLOCA is an instruction of the program. *)
 Theorem frame_reachable_dalloca:
   frame_reachable vs0 ctx stk PG G tn fn inst s /\ active_inst fn inst s /\
   inst.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx
 Proof
-  strip_tac >> drule frame_reachable_functions_member >> strip_tac >>
+  strip_tac >> drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
   simp[ctx_has_dalloca_def, EXISTS_MEM] >> qexists_tac `fn` >> simp[] >>
   gvs[active_inst_def, fn_insts_def,
       venomWfPropsTheory.fn_insts_blocks_flat, MEM_FLAT, MEM_MAP] >>
@@ -301,7 +298,12 @@ Theorem frame_dalloca_floor_upto:
 Proof
   strip_tac >>
   `b = s.vs_fmp` by metis_tac[resolved_dalloca_output] >>
-  `allocas_below_fmp s` by metis_tac[ptr_discipline_upto_at] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs0 ctx stk PG G tn fn inst s` by
+    (drule frame_reachable_while_not_decode_stop >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `allocas_below_fmp s` by (fs[ptr_discipline_upto_def] >> metis_tac[]) >>
   `s.vs_initial_fmp = vs0.vs_initial_fmp` by metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
   gvs[allocas_below_fmp_def]
 QED

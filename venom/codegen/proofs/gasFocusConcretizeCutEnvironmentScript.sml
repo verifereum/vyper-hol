@@ -134,6 +134,15 @@ Resume ptr_focus_environment_step[execute]:
       `?P. fn_ptr_ok P a.po_fn /\ ptr_static_support P a.po_fn TG` by
         (drule_all ptr_focus_source_tagged_support >> fs[EVERY_MEM] >> metis_tac[]) >>
       `opaque_use_ok a.po_fn` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
+      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+         vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+       ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
+        (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> fs[MEM] >>
+         simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+              decodeAbortDefsTheory.operand_only_opcode_def]) >>
+      `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
+        (qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+           (drule_all_then strip_assume_tac) >> simp[]) >>
       drule_all focus_unary_environment_operands >> strip_tac >>
       `a.po_state.vs_labels = at.po_state.vs_labels` by
         (drule ptr_history_content_labels >> simp[]) >>

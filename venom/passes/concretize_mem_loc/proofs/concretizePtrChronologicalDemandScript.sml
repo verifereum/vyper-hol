@@ -152,10 +152,14 @@ Proof
     (`k < LENGTH h` by decide_tac >> fs[EVERY_EL]) >>
   qpat_assum `ptr_discipline _ _ _` (strip_assume_tac o REWRITE_RULE [ptr_discipline_def]) >>
   fs[ptr_observation_reachable_def] >>
-  `access_ok lo (EL k h).po_prov (EL k h).po_fn (EL k h).po_inst (EL k h).po_state` by
-    metis_tac[] >>
   `x IN range_bytes (source_memory_write_ranges (EL k h).po_inst (EL k h).po_state)` by
     fs[ptr_chrono_write_def] >>
+  `source_memory_write_ranges (EL k h).po_inst (EL k h).po_state <> []` by
+    (strip_tac >> fs[range_bytes_def]) >>
+  drule_all_then strip_assume_tac concretizeLayoutCutSafeTheory.frame_reachable_write_while >>
+  `access_ok lo (EL k h).po_prov (EL k h).po_fn (EL k h).po_inst (EL k h).po_state` by
+    (qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ ==> _` drule >>
+     strip_tac >> gvs[ptr_state_ok_def]) >>
   drule_all ptr_write_byte_selected_site >> strip_tac >>
   qexistsl [`k`,`v`,`b`,`sz`] >> simp[ptr_observation_reachable_def] >>
   `MEM (Var v) (EL k h).po_inst.inst_operands` by

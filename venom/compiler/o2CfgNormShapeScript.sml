@@ -193,10 +193,9 @@ Proof
   rpt gen_tac >> simp[DISJ_IMP_THM, FORALL_AND_THM] >> strip_tac >>
   qpat_x_assum `find_and_split_supply _ _ _ (_::_) = _` mp_tac >>
   simp[Once find_and_split_supply_def, AllCaseEqs()] >>
-  strip_tac >> fs[]
+  strip_tac >> simp[NoAsms] >> rpt BasicProvers.VAR_EQ_TAC
   >- (first_x_assum irule >> simp[] >> qexistsl [`changed`,`s`,`snapshot`] >> simp[])
   >- (first_x_assum irule >> simp[] >> qexistsl [`changed`,`s`,`snapshot`] >> simp[]) >>
-  rpt BasicProvers.VAR_EQ_TAC >>
   rename1 `FIND _ (block_preds snapshot head.bb_label) = SOME p` >>
   rename1 `lookup_block p.bb_label fn.fn_blocks = SOME pred` >>
   rename1 `lookup_block head.bb_label fn.fn_blocks = SOME target` >>
@@ -583,7 +582,10 @@ Theorem value_operands_subset:
 Proof
   `!xs. MEM op (phi_value_operands xs) ==> MEM op xs` by
     (ho_match_mp_tac phi_value_operands_ind >> simp[phi_value_operands_def] >> metis_tac[]) >>
-  Cases_on `i.inst_opcode` >> simp[inst_value_operands_def] >>
+  Cases_on `i.inst_opcode` >> qpat_assum `i.inst_opcode = _` (fn eq =>
+    pure_rewrite_tac [inst_value_operands_def, eq, pairTheory.pair_case_thm,
+      opcode_case_def]) >>
+  simp[NoAsms] >> TRY (first_assum MATCH_ACCEPT_TAC) >>
   Cases_on `i.inst_operands` >> simp[]
 QED
 

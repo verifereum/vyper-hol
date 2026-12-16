@@ -7,7 +7,7 @@ Ancestors venomInstProps bodyFullShadowBodyInv sourceUnitExecution[qualified,ign
   exprPtrUnwrapFrames[qualified,ignore_grammar]
   bodyFullGhostFrame[qualified,ignore_grammar] augAssignFullStoreGhost[qualified,ignore_grammar]
   ghostPcTransportPtr[qualified,ignore_grammar]
-  bodyIntCallSeams bodyFullPredsMods bodyIntCallImportedAllocSelection[qualified]
+  bodyIntCallSeams bodyFullPredsMods
   bodySelectedCheckedBodySupportMods[qualified] bodyFullShadowInternalRun[qualified]
   bodySelectedVoidReturnMods bodySelectedWordReturnMods bodySelectedStackReturnMods
   bodySelectedUnlockTaintMods
@@ -2303,8 +2303,14 @@ Resume intcall_callee_protected_ghost_run_rules[block]:
   Cases_on `get_instruction bb s.vs_inst_idx`
   >- gvs[ptrSafeRunTheory.block_run_def, Once venomExecSemanticsTheory.exec_block_def] >>
   rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+  `~decode_stop G tn func s` by
+    (strip_tac >>
+     `?post. exec_block fuel ctx bb s = Abort Revert_abort post` by
+       metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
+     fs[ptrSafeRunTheory.block_run_def]) >>
   `ptr_safe_step D lo fuel ctx func PG G tn inst s` by
-    metis_tac[ptrSafeRunTheory.ptr_safe_block_head] >>
+    (irule ptrSafeRunTheory.ptr_safe_block_head >> simp[] >>
+     qexists_tac `bb` >> simp[]) >>
   `inst.inst_opcode <> DRET /\ (inst.inst_opcode = SETFMP ==> ctx_has_dalloca ctx)` by
     metis_tac[intcall_ghost_current_opcode] >>
   `((inst.inst_opcode = DALLOCA \/ inst.inst_opcode = SETFMP) ==>
@@ -2328,7 +2334,9 @@ Resume intcall_callee_protected_ghost_run_rules[block]:
       `ptr_safe_block D lo fuel ctx func PG
          (FST (ghost_step fuel ctx PG G tn inst s))
          (SND (ghost_step fuel ctx PG G tn inst s)) bb
-         (u with vs_inst_idx := SUC s.vs_inst_idx)` by metis_tac[ptrSafeRunTheory.ptr_safe_block_step] >>
+         (u with vs_inst_idx := SUC s.vs_inst_idx)` by
+        (qspecl_then [`D`,`lo`,`fuel`,`ctx`,`func`,`PG`,`G`,`tn`,`bb`,`s`,
+            `inst`,`u`] mp_tac ptrSafeRunTheory.ptr_safe_block_step >> simp[]) >>
       `block_run fuel ctx func bb (u with vs_inst_idx := SUC s.vs_inst_idx) = IntRet ir t` by
         metis_tac[ptrSafeRunTheory.block_run_step] >>
       drule_all ptrSafeRunTheory.ghost_block_step >> disch_then (rewrite_tac o single) >>
@@ -3541,30 +3549,6 @@ Proof
     (drule_then strip_assume_tac) >>
   simp[] >> qexistsl_tac [`pv`, `v`] >> simp[]
 QED
-
-Theorem intcall_callee_classified_member[local]:
-  check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
-  ALOOKUP mods src = SOME tops /\
-  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
-  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops ==>
-  MEM (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,dflts,ret,ss)) (FST (SND (classify_functions_unit mods exps))) \/
-  (cx.in_deploy /\
-    MEM (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,dflts,ret,ss)) (SND (SND (SND (SND (classify_functions_unit mods exps))))))
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >> simp[] >>
-  Cases_on `vis = Internal`
-  >- (disj1_tac >>
-      irule bodyFullShadowInternalRunTheory.classified_unit_internal_member >>
-      qexists_tac `tops` >>
-      qpat_assum `vis = Internal` (SUBST_ALL_TAC) >>
-      conj_tac >> first_assum ACCEPT_TAC) >>
-  disj2_tac >>
-  qpat_x_assum `vis = Internal \/ _` mp_tac >> simp[] >> strip_tac >>
-  qpat_assum `vis = Deploy` SUBST_ALL_TAC >>
-  drule_all_then MATCH_ACCEPT_TAC
-    bodyIntCallImportedAllocSelectionTheory.checked_imported_ctor_classified
-QED
-
 
 Theorem intcall_callee_body_exempt_mods[local]:
   (!tail. lock_if_nr cx nr (is_view_mut mut) (es with gas_obs := tail) =
@@ -6155,19 +6139,9 @@ Proof
        mp_tac >>
      simp[NoAsms, check_function_body_def, Abbr `checked_env`,
           optionTheory.IS_SOME_EXISTS]) >>
-  Cases_on `classify_functions_unit mods exps` >>
-  rename1 `classify_functions_unit mods exps = classified` >>
-  PairCases_on `classified` >>
-  rename1 `classify_functions_unit mods exps = (exts,ints,fb,ctor_decl,imp_ctors)` >>
-  mp_tac (Q.INST [`exps` |-> `exps`, `cx` |-> `cx`, `src` |-> `src`,
-    `tops` |-> `tops`, `vis` |-> `vis`, `art` |-> `art`,
-    `mut` |-> `mut`, `nr` |-> `nr`, `rr` |-> `rr`, `name` |-> `name`,
-    `args` |-> `args`, `ret` |-> `ret`, `dflts` |-> `dflts`, `ss` |-> `ss`]
-    intcall_callee_classified_member) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  qpat_assum `classify_functions_unit mods exps = _`
-    (fn classified => simp_tac bool_ss [LET_THM, classified, pairTheory.FST, pairTheory.SND]) >>
-  disch_then assume_tac >>
+  `fn_allocs_ok_unit mods (src,subst_consts_fn_mods (consts_env_mods mods)
+      (mut,nr,rr,name,args,dflts,ret,ss))` by
+    drule_all_then ACCEPT_TAC intCallAllocationPropsTheory.selected_decl_allocs >>
   `?bindings. supported_stmts (main_module mods) bindings compiled_ss /\
     (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) compiled_ss ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -6330,14 +6304,6 @@ Proof
      irule memoryLocalRhsPropsTheory.allocation_limit_word_room >>
      qpat_assum `type_memory_bytes cenv ret = type_memory_size rtv`
        (pure_rewrite_tac o single o SYM) >>
-     `fn_allocs_ok_unit mods (src,subst_consts_fn_mods (consts_env_mods mods)
-        (mut,nr,rr,name,args,dflts,ret,ss))` by
-       (match_mp_tac (Q.INST [`caller` |-> `cenv`, `ctor` |-> `ctor_decl`,
-           `ctx` |-> `ctx`, `cx` |-> `cx`, `exps` |-> `exps`,
-           `exts` |-> `exts`, `fb` |-> `fb`, `imp_ctors` |-> `imp_ctors`,
-           `ints` |-> `ints`, `policy` |-> `rpolicy`, `unit` |-> `unit`]
-           intCallAllocationPropsTheory.selected_classified_allocs) >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
      qpat_assum `fn_allocs_ok_unit mods _` mp_tac >>
      simp_tac bool_ss [fn_allocs_ok_unit_def, subst_consts_fn_mods_def, LET_THM] >>
      disch_then (mp_tac o cj 5) >>

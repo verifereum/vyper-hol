@@ -20,6 +20,9 @@ Theorem ricf_execution_noninvoke_terminal:
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
   vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\ ~ctx_has_dalloca C /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\ taint_within D C vs /\
   ricf_function_edit fn (mid_of fn) /\ ricf_inst_edit inst ti /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -50,19 +53,13 @@ Proof
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM,
        wf_ssa_def] >> metis_tac[]) >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> DRET` by
-    (`fn_ptr_ok P fn` by fs[EVERY_MEM] >>
-     qpat_x_assum `fn_ptr_ok P fn` (strip_assume_tac o REWRITE_RULE [fn_ptr_ok_def]) >>
-     qpat_x_assum `!i. MEM i (fn_insts fn) ==> _ \/ _` drule >>
-     disch_then strip_assume_tac >> fs[]) >>
-  `inst.inst_opcode <> DJMP` by
-    (`EVERY inst_shape_ok (fn_insts fn)` by
-       (qpat_assum `o1_fn_shape C fn`
-          (strip_assume_tac o REWRITE_RULE [o1_fn_shape_def, fn_shape_ok_def]) >>
-        first_assum ACCEPT_TAC) >>
-     qpat_x_assum `EVERY inst_shape_ok (fn_insts fn)`
-       (mp_tac o Q.SPEC `inst` o REWRITE_RULE [EVERY_MEM]) >>
-     simp[inst_shape_ok_def]) >>
+  `inst.inst_opcode <> RETFMP /\ inst.inst_opcode <> DRET /\
+   inst.inst_opcode <> DJMP` by
+    (drule_all_then assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_inst_opcode_exclusions >>
+     `EVERY inst_shape_ok (fn_insts fn)` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
+     `inst_shape_ok inst` by metis_tac[EVERY_MEM] >>
+     fs[MEM, inst_shape_ok_def]) >>
   `inst.inst_opcode <> MCOPY` by
     (strip_tac >>
      qpat_x_assum `terminates (step_inst fuel C inst s)` mp_tac >>
