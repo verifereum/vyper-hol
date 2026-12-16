@@ -9,7 +9,7 @@ Ancestors calldataRegistrationExec moduleLowering compileEnv emitHelper finite_m
   abiDecoderReentry freshWrites bodyPtrDefs localPtrsProps allocaFrontierBound
   entryDispatchPtr abiDecoderGuard emitHelperProps defaultBytesAddressPrelude
   defaultBytesGuardPrelude loweringShapeDefs loweringStateRelDefs loweringHalt
-  entryArgPtrs[qualified,ignore_grammar]
+  decoderOriginAllocationFrame entryArgPtrs[qualified,ignore_grammar]
 
 Theorem default_bytes_registration_split:
   compile_register_positional_args ce
@@ -77,6 +77,94 @@ Proof
   simp[run_inst_seq_def, mk_inst_def, is_terminator_def,
     inst_mem_below_frontier_def, source_memory_read_ranges_def,
     source_memory_write_ranges_def]
+QED
+
+Theorem default_registration_alloc_boundary:
+  compile_alloc_buffer cap st = (buf,allocated) /\
+  fn_has_code st allocated fn /\ cap < dimword (:256) /\
+  alloca_inv s /\ alloca_frontier_inv_from k ctx fn site s /\
+  fn_inst_ids_distinct fn /\ k + unit_alloca_budget ctx < dimword (:256) /\
+  FLOOKUP s.vs_allocas st.cs_next_id = NONE /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
+    s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp) /\
+  alloca_history fn s /\ ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+  s.vs_inst_idx = LENGTH st.cs_current_insts ==>
+  ?a H u p.
+    a = (update_var p (n2w s.vs_alloca_next)
+      (s with <|vs_allocas := s.vs_allocas |+ (st.cs_next_id,(s.vs_alloca_next,cap));
+        vs_alloca_next := s.vs_alloca_next+cap|>))
+      with vs_inst_idx := LENGTH allocated.cs_current_insts /\
+    p = STRING #"%" (toString st.cs_next_var) /\ buf.buf_operand = Var p /\
+    H = G |+ (p,(s.vs_alloca_next,cap)) /\
+    u = tn with <|t_var := tn.t_var |+ (p,{});
+      t_mem := tn.t_mem UNION {j | s.vs_alloca_next <= j /\
+        j < s.vs_alloca_next+cap}|> /\
+    eval_operand (Var p) a = SOME (n2w s.vs_alloca_next) /\
+    ptr_covers H u p a cap /\
+    abi_decoder_operand_live allocated.cs_next_var (Var p) /\
+    not_fresh_at allocated p /\
+    alloca_inv a /\ alloca_frontier_inv_from k ctx fn site a /\
+    s.vs_alloca_next+cap < dimword (:256) /\
+    allocas_from lo a /\ lo <= a.vs_alloca_next /\ alloca_history fn a /\
+    ~a.vs_halted /\ a.vs_current_bb = allocated.cs_current_bb /\
+    a.vs_inst_idx = LENGTH allocated.cs_current_insts /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp a) /\
+    gas_path_mem ctx fn s 0 (OK a) /\
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (s,G,tn) [] (OK a,H,u)) /\
+    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u a) ==>
+      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+Proof
+  strip_tac >>
+  drule_all deploy_ctor_register_alloc_run >> strip_tac >>
+  drule compile_alloc_buffer_parts >> strip_tac >>
+  qabbrev_tac `p = STRING #"%" (toString st.cs_next_var)` >>
+  qabbrev_tac `H = G |+ (p,(s.vs_alloca_next,cap))` >>
+  qabbrev_tac `u = tn with <|t_var := tn.t_var |+ (p,{});
+      t_mem := tn.t_mem UNION {j | s.vs_alloca_next <= j /\
+        j < s.vs_alloca_next+cap}|>` >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (s,G,tn) [] (OK a,H,u)` by
+    (drule_all default_bytes_alloc_origin >>
+     disch_then (qspecl_then [`tn`, `PG`, `G`] mp_tac) >>
+     qpat_assum `a = _` (fn eq => PURE_ONCE_REWRITE_TAC [eq]) >>
+     simp_tac bool_ss [Abbr `H`, Abbr `u`, Abbr `p`]) >>
+  `gas_path_mem ctx fn s 0 (OK a) /\ alloca_history fn a` by
+    (mp_tac (Q.INST [`n` |-> `cap`, `st` |-> `st`, `buf` |-> `buf`,
+        `sa` |-> `allocated`, `func` |-> `fn`, `initial` |-> `s`, `ctx` |-> `ctx`,
+        `raw` |-> `update_var (STRING #"%" (toString st.cs_next_var))
+          (n2w s.vs_alloca_next) (s with <|vs_allocas :=
+            s.vs_allocas |+ (st.cs_next_id,(s.vs_alloca_next,cap));
+            vs_alloca_next := s.vs_alloca_next+cap|>)`] ctor_checked_alloc_buffer_edge) >>
+     qpat_assum `a = _` (fn eq => PURE_ONCE_REWRITE_TAC [eq]) >>
+     simp[Abbr `p`]) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp a` by
+    (`a.vs_fmp = s.vs_fmp` by simp[update_var_def] >>
+     qpat_assum `!D explicit. gas_origin_ptr_path _ _ _ _`
+       (qspecl_then [`ARB`, `ARB`] assume_tac) >>
+     metis_tac[decoder_origin_path_room]) >>
+  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u a) ==>
+    !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by
+    (gen_tac >>
+     drule_all prefix_register_alloc_run_continuation >>
+     simp_tac bool_ss [LET_THM] >>
+     disch_then (qspecl_then [`tn`, `PG`, `G`, `D`] mp_tac) >>
+     qpat_assum `a = _` (fn eq => PURE_ONCE_REWRITE_TAC [eq]) >>
+     simp_tac bool_ss [Abbr `H`, Abbr `u`, Abbr `p`]) >>
+  `allocas_from lo a` by
+    (simp[allocas_from_def, update_var_def, FLOOKUP_UPDATE] >>
+     rpt gen_tac >> IF_CASES_TAC >> simp[] >>
+     qpat_assum `allocas_from lo s` (mp_tac o REWRITE_RULE [allocas_from_def]) >>
+     disch_then (qspecl_then [`aid`, `b`, `sz`] ACCEPT_TAC)) >>
+  qexistsl [`a`, `H`, `u`, `p`] >>
+  asm_rewrite_tac[] >>
+  simp[Abbr `p`, not_fresh_at_def, abi_decoder_operand_live_def,
+    abi_decoder_older_vars_def, ASCIInumbersTheory.toString_11,
+    update_var_def, eval_operand_def, lookup_var_def, FLOOKUP_UPDATE,
+    Abbr `H`, Abbr `u`, ptr_covers_def, op_taint_def] >>
+  `s.vs_alloca_next < dimword (:256)` by decide_tac >>
+  simp[w2n_n2w]
 QED
 
 Theorem default_bytes_registration_prelude_footprint:
