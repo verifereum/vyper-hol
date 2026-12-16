@@ -370,9 +370,9 @@ Theorem range_full_compiler_geometry:
         (MAP gas_shadow_stmt stmts)) ssa = ((), ssb) /\
     ?p cv rv g1 z1 g2 z2 ev dv entry_lbl cond_lbl body_lbl incr_lbl exit_lbl
        bc sb0 sb1 sj nv.
-      p = STRING #"%" (toString st.cs_next_var) /\
-      cv = STRING #"%" (toString (st.cs_next_var + 1)) /\
-      rv = STRING #"%" (toString (st.cs_next_var + 2)) /\
+      p = STRING #"%" (toString (st.cs_next_var + 1)) /\
+      cv = STRING #"%" (toString (st.cs_next_var + 2)) /\
+      rv = STRING #"%" (toString st.cs_next_var) /\
       g1 = STRING #"%" (toString (st.cs_next_var + 3)) /\
       z1 = STRING #"%" (toString (st.cs_next_var + 4)) /\
       g2 = STRING #"%" (toString (st.cs_next_var + 5)) /\
@@ -384,8 +384,8 @@ Theorem range_full_compiler_geometry:
       body_lbl = fresh_label_output "for_body" (st.cs_next_label + 2) /\
       incr_lbl = fresh_label_output "for_incr" (st.cs_next_label + 3) /\
       exit_lbl = fresh_label_output "for_exit" (st.cs_next_label + 4) /\
-      declare_local cenv id fty st =
-        (bc, st with cs_next_var := st.cs_next_var + 1) /\
+      declare_local cenv id fty (st with cs_next_var := st.cs_next_var + 1) =
+        (bc, st with cs_next_var := st.cs_next_var + 2) /\
       sb0.cs_current_bb = body_lbl /\
       sb0.cs_current_insts =
         [mk_inst (st.cs_next_id + 14) MSTORE [Var p; Var cv] []] /\
@@ -396,13 +396,13 @@ Theorem range_full_compiler_geometry:
       lookup_block st.cs_current_bb func.fn_blocks =
         SOME <|bb_label := st.cs_current_bb; bb_instructions :=
           st.cs_current_insts ++
-          [mk_inst st.cs_next_id ALLOCA
+          [mk_inst st.cs_next_id SUB [op2; op1] [rv];
+           mk_inst (st.cs_next_id + 1) ALLOCA
              [Lit (n2w (type_memory_bytes cenv fty))] [p];
-           mk_inst (st.cs_next_id + 1) JMP [Label entry_lbl] []]|> /\
+           mk_inst (st.cs_next_id + 2) JMP [Label entry_lbl] []]|> /\
       lookup_block entry_lbl func.fn_blocks =
         SOME <|bb_label := entry_lbl; bb_instructions :=
-          [mk_inst (st.cs_next_id + 2) ASSIGN [op1] [cv];
-           mk_inst (st.cs_next_id + 3) SUB [op2; op1] [rv];
+          [mk_inst (st.cs_next_id + 3) ASSIGN [op1] [cv];
            mk_inst (st.cs_next_id + 4)
              (if is_signed_type fty then SGT else GT) [op1; op2] [g1];
            mk_inst (st.cs_next_id + 5) ISZERO [Var g1] [z1];
@@ -1601,37 +1601,38 @@ Theorem range_checked_scalar_run:
       (g2 :string) (z2 :string) (ev :string) (bound :num) (i :num)
       (A :string -> bool).
     MEM cmp [SGT; GT] /\ eval_operand op1 s = SOME a /\
-    eval_operand op2 s = SOME b /\ scalar_available A op1 /\
-    scalar_available A op2 /\ ALL_DISTINCT [cv; rv; g1; z1; g2; z2; ev] /\
+    eval_operand op2 s = SOME b /\ lookup_var rv s = SOME (b - a) /\
+    rv IN A /\ ~MEM rv [cv; g1; z1; g2; z2; ev] /\ scalar_available A op1 /\
+    scalar_available A op2 /\ ALL_DISTINCT [cv; g1; z1; g2; z2; ev] /\
     (!(x :string).
-       op1 = Var x \/ op2 = Var x ==> ~MEM x [cv; rv; g1; z1; g2; z2; ev]) ==>
+       op1 = Var x \/ op2 = Var x ==> ~MEM x [cv; g1; z1; g2; z2; ev]) ==>
     scalar_code A
-      [mk_inst i ASSIGN [op1] [cv]; mk_inst (i + (1 :num)) SUB [op2; op1] [rv];
-       mk_inst (i + (2 :num)) cmp [op1; op2] [g1];
-       mk_inst (i + (3 :num)) ISZERO [Var g1] [z1];
-       mk_inst (i + (4 :num)) ASSERT [Var z1] ([] :string list);
-       mk_inst (i + (5 :num)) GT [Var rv; Lit (n2w bound :256 word)] [g2];
-       mk_inst (i + (6 :num)) ISZERO [Var g2] [z2];
-       mk_inst (i + (7 :num)) ASSERT [Var z2] ([] :string list);
-       mk_inst (i + (8 :num)) ADD [op1; Var rv] [ev]] /\
+      [mk_inst i ASSIGN [op1] [cv];
+       mk_inst (i + (1 :num)) cmp [op1; op2] [g1];
+       mk_inst (i + (2 :num)) ISZERO [Var g1] [z1];
+       mk_inst (i + (3 :num)) ASSERT [Var z1] ([] :string list);
+       mk_inst (i + (4 :num)) GT [Var rv; Lit (n2w bound :256 word)] [g2];
+       mk_inst (i + (5 :num)) ISZERO [Var g2] [z2];
+       mk_inst (i + (6 :num)) ASSERT [Var z2] ([] :string list);
+       mk_inst (i + (7 :num)) ADD [op1; Var rv] [ev]] /\
     run_inst_seq_mem_ok
-      [mk_inst i ASSIGN [op1] [cv]; mk_inst (i + (1 :num)) SUB [op2; op1] [rv];
-       mk_inst (i + (2 :num)) cmp [op1; op2] [g1];
-       mk_inst (i + (3 :num)) ISZERO [Var g1] [z1];
-       mk_inst (i + (4 :num)) ASSERT [Var z1] ([] :string list);
-       mk_inst (i + (5 :num)) GT [Var rv; Lit (n2w bound :256 word)] [g2];
-       mk_inst (i + (6 :num)) ISZERO [Var g2] [z2];
-       mk_inst (i + (7 :num)) ASSERT [Var z2] ([] :string list);
-       mk_inst (i + (8 :num)) ADD [op1; Var rv] [ev]] s /\
+      [mk_inst i ASSIGN [op1] [cv];
+       mk_inst (i + (1 :num)) cmp [op1; op2] [g1];
+       mk_inst (i + (2 :num)) ISZERO [Var g1] [z1];
+       mk_inst (i + (3 :num)) ASSERT [Var z1] ([] :string list);
+       mk_inst (i + (4 :num)) GT [Var rv; Lit (n2w bound :256 word)] [g2];
+       mk_inst (i + (5 :num)) ISZERO [Var g2] [z2];
+       mk_inst (i + (6 :num)) ASSERT [Var z2] ([] :string list);
+       mk_inst (i + (7 :num)) ADD [op1; Var rv] [ev]] s /\
     run_inst_seq
-      [mk_inst i ASSIGN [op1] [cv]; mk_inst (i + (1 :num)) SUB [op2; op1] [rv];
-       mk_inst (i + (2 :num)) cmp [op1; op2] [g1];
-       mk_inst (i + (3 :num)) ISZERO [Var g1] [z1];
-       mk_inst (i + (4 :num)) ASSERT [Var z1] ([] :string list);
-       mk_inst (i + (5 :num)) GT [Var rv; Lit (n2w bound :256 word)] [g2];
-       mk_inst (i + (6 :num)) ISZERO [Var g2] [z2];
-       mk_inst (i + (7 :num)) ASSERT [Var z2] ([] :string list);
-       mk_inst (i + (8 :num)) ADD [op1; Var rv] [ev]] s =
+      [mk_inst i ASSIGN [op1] [cv];
+       mk_inst (i + (1 :num)) cmp [op1; op2] [g1];
+       mk_inst (i + (2 :num)) ISZERO [Var g1] [z1];
+       mk_inst (i + (3 :num)) ASSERT [Var z1] ([] :string list);
+       mk_inst (i + (4 :num)) GT [Var rv; Lit (n2w bound :256 word)] [g2];
+       mk_inst (i + (5 :num)) ISZERO [Var g2] [z2];
+       mk_inst (i + (6 :num)) ASSERT [Var z2] ([] :string list);
+       mk_inst (i + (7 :num)) ADD [op1; Var rv] [ev]] s =
     (if if cmp = SGT then a > b else w2n a > w2n b then
        Abort Revert_abort
          (revert_state
@@ -1643,7 +1644,7 @@ Theorem range_checked_scalar_run:
                         :256 word)))
                   (update_var g1
                      (bool_to_word (if cmp = SGT then a > b else w2n a > w2n b))
-                     (update_var rv (b - a) (update_var cv a s))))))
+                     (update_var cv a s)))))
      else if w2n (b - a) > w2n (n2w bound :256 word) then
        Abort Revert_abort
          (revert_state
@@ -1662,7 +1663,7 @@ Theorem range_checked_scalar_run:
                         (update_var g1
                            (bool_to_word
                               (if cmp = SGT then a > b else w2n a > w2n b))
-                           (update_var rv (b - a) (update_var cv a s))))))))
+                           (update_var cv a s)))))))
      else
        OK
          (update_var ev (a + (b - a))
@@ -1680,7 +1681,7 @@ Theorem range_checked_scalar_run:
                      (update_var g1
                         (bool_to_word
                            (if cmp = SGT then a > b else w2n a > w2n b))
-                        (update_var rv (b - a) (update_var cv a s)))))))) /\
+                        (update_var cv a s))))))) /\
     lookup_var cv
       (update_var ev (a + (b - a))
          (update_var z2
@@ -1696,7 +1697,7 @@ Theorem range_checked_scalar_run:
                         :256 word)))
                   (update_var g1
                      (bool_to_word (if cmp = SGT then a > b else w2n a > w2n b))
-                     (update_var rv (b - a) (update_var cv a s))))))) = SOME a /\
+                     (update_var cv a s)))))) = SOME a /\
     lookup_var ev
       (update_var ev (a + (b - a))
          (update_var z2
@@ -1712,10 +1713,10 @@ Theorem range_checked_scalar_run:
                         :256 word)))
                   (update_var g1
                      (bool_to_word (if cmp = SGT then a > b else w2n a > w2n b))
-                     (update_var rv (b - a) (update_var cv a s))))))) =
+                     (update_var cv a s)))))) =
     SOME (a + (b - a)) /\
     !(x :string).
-      ~MEM x [cv; rv; g1; z1; g2; z2; ev] ==>
+      ~MEM x [cv; g1; z1; g2; z2; ev] ==>
       lookup_var x
         (update_var z1
            (bool_to_word
@@ -1723,7 +1724,7 @@ Theorem range_checked_scalar_run:
                (0w :256 word)))
            (update_var g1
               (bool_to_word (if cmp = SGT then a > b else w2n a > w2n b))
-              (update_var rv (b - a) (update_var cv a s)))) = lookup_var x s /\
+              (update_var cv a s))) = lookup_var x s /\
       lookup_var x
         (update_var z2
            (bool_to_word
@@ -1738,7 +1739,7 @@ Theorem range_checked_scalar_run:
                        :256 word)))
                  (update_var g1
                     (bool_to_word (if cmp = SGT then a > b else w2n a > w2n b))
-                    (update_var rv (b - a) (update_var cv a s)))))) =
+                    (update_var cv a s))))) =
       lookup_var x s /\
       lookup_var x
         (update_var ev (a + (b - a))
@@ -1756,7 +1757,7 @@ Theorem range_checked_scalar_run:
                     (update_var g1
                        (bool_to_word
                           (if cmp = SGT then a > b else w2n a > w2n b))
-                       (update_var rv (b - a) (update_var cv a s))))))) =
+                       (update_var cv a s)))))) =
       lookup_var x s
 Proof
   rpt gen_tac >> strip_tac >>
@@ -1774,28 +1775,24 @@ Proof
   qabbrev_tac `bad1 = if cmp = SGT then word_gt a b else w2n a > w2n b` >>
   qabbrev_tac `bad2 = (w2n (b-a) > w2n (n2w bound : bytes32))` >>
   qabbrev_tac `s1 = update_var cv a s` >>
-  qabbrev_tac `s2 = update_var rv (b-a) s1` >>
-  qabbrev_tac `s3 = update_var g1 (bool_to_word bad1) s2` >>
+  qabbrev_tac `s3 = update_var g1 (bool_to_word bad1) s1` >>
   qabbrev_tac `s4 = update_var z1 (bool_to_word (bool_to_word bad1 = 0w)) s3` >>
   qabbrev_tac `s5 = update_var g2 (bool_to_word bad2) s4` >>
   qabbrev_tac `s6 = update_var z2 (bool_to_word (bool_to_word bad2 = 0w)) s5` >>
   `eval_operand op1 s1 = SOME a /\ eval_operand op2 s1 = SOME b /\
-   eval_operand op1 s2 = SOME a /\ eval_operand op2 s2 = SOME b /\
    eval_operand op1 s6 = SOME a` by
     (Cases_on `op1` >> Cases_on `op2` >>
      gvs[eval_operand_def, lookup_var_update_var, ALL_DISTINCT,
-         Abbr `s1`, Abbr `s2`, Abbr `s3`, Abbr `s4`, Abbr `s5`, Abbr `s6`]) >>
+         Abbr `s1`, Abbr `s3`, Abbr `s4`, Abbr `s5`, Abbr `s6`]) >>
   `step_inst_base (mk_inst i ASSIGN [op1] [cv]) s = OK s1` by
     (simp[Abbr `s1`] >> irule slot_copy_step_assign >> simp[]) >>
-  `step_inst_base (mk_inst (i+1) SUB [op2;op1] [rv]) s1 = OK s2` by
-    (simp[Abbr `s2`] >> irule step_SUB >> simp[]) >>
-  `step_inst_base (mk_inst (i+2) cmp [op1;op2] [g1]) s2 = OK s3` by
+  `step_inst_base (mk_inst (i+1) cmp [op1;op2] [g1]) s1 = OK s3` by
     (simp[Abbr `s3`, Abbr `bad1`] >> gvs[] >>
      FIRST [irule step_SGT, irule step_GT] >> simp[]) >>
-  `step_inst_base (mk_inst (i+3) ISZERO [Var g1] [z1]) s3 = OK s4` by
+  `step_inst_base (mk_inst (i+2) ISZERO [Var g1] [z1]) s3 = OK s4` by
     (qunabbrev_tac `s4` >> irule step_ISZERO >>
      simp[Abbr `s3`, eval_operand_def, lookup_var_update_var]) >>
-  `step_inst_base (mk_inst (i+4) ASSERT [Var z1] []) s4 =
+  `step_inst_base (mk_inst (i+3) ASSERT [Var z1] []) s4 =
      if bad1 then Abort Revert_abort (revert_state (set_returndata [] s4))
      else OK s4` by
     (Cases_on `bad1` >> rewrite_tac[]
@@ -1803,14 +1800,14 @@ Proof
          simp[Abbr `s4`, eval_operand_def, lookup_var_update_var]) >>
      irule step_ASSERT_ok >> qexists `1w : bytes32` >>
      simp[Abbr `s4`, eval_operand_def, lookup_var_update_var]) >>
-  `step_inst_base (mk_inst (i+5) GT [Var rv;Lit (n2w bound)] [g2]) s4 = OK s5` by
+  `step_inst_base (mk_inst (i+4) GT [Var rv;Lit (n2w bound)] [g2]) s4 = OK s5` by
     (qunabbrev_tac `s5` >> qunabbrev_tac `bad2` >> irule step_GT >>
      fs[ALL_DISTINCT] >>
-     simp[Abbr `s4`, Abbr `s3`, Abbr `s2`, eval_operand_def, lookup_var_update_var]) >>
-  `step_inst_base (mk_inst (i+6) ISZERO [Var g2] [z2]) s5 = OK s6` by
+     simp[Abbr `s4`, Abbr `s3`, Abbr `s1`, eval_operand_def, lookup_var_update_var]) >>
+  `step_inst_base (mk_inst (i+5) ISZERO [Var g2] [z2]) s5 = OK s6` by
     (qunabbrev_tac `s6` >> irule step_ISZERO >>
      simp[Abbr `s5`, eval_operand_def, lookup_var_update_var]) >>
-  `step_inst_base (mk_inst (i+7) ASSERT [Var z2] []) s6 =
+  `step_inst_base (mk_inst (i+6) ASSERT [Var z2] []) s6 =
      if bad2 then Abort Revert_abort (revert_state (set_returndata [] s6))
      else OK s6` by
     (Cases_on `bad2` >> rewrite_tac[]
@@ -1818,11 +1815,11 @@ Proof
          simp[Abbr `s6`, eval_operand_def, lookup_var_update_var]) >>
      irule step_ASSERT_ok >> qexists `1w : bytes32` >>
      simp[Abbr `s6`, eval_operand_def, lookup_var_update_var]) >>
-  `step_inst_base (mk_inst (i+8) ADD [op1;Var rv] [ev]) s6 =
+  `step_inst_base (mk_inst (i+7) ADD [op1;Var rv] [ev]) s6 =
      OK (update_var ev (a+(b-a)) s6)` by
     (irule step_ADD >> conj_tac >- first_assum ACCEPT_TAC >>
      fs[ALL_DISTINCT] >>
-     simp[Abbr `s6`, Abbr `s5`, Abbr `s4`, Abbr `s3`, Abbr `s2`,
+     simp[Abbr `s6`, Abbr `s5`, Abbr `s4`, Abbr `s3`, Abbr `s1`,
           eval_operand_def, lookup_var_update_var]) >>
   Cases_on `bad1` >> Cases_on `bad2` >> simp[run_inst_seq_def] >>
   gvs[Abbr `s6`, Abbr `s5`, Abbr `s4`, Abbr `s3`, markerTheory.Abbrev_def]
@@ -2274,6 +2271,19 @@ QED
 Finalise range_entry_condition_frame
 
 (* Compiler witnesses are fixed before any runtime state or horizon. *)
+Triviality range_declare_after_rounds:
+  cenv.ce_alloca_locals /\
+  declare_local cenv id typ (st with cs_next_var := st.cs_next_var + 1) =
+    (bc, st with cs_next_var := st.cs_next_var + 2) ==>
+  declare_local cenv id typ (SND (emitHelper$emit_op SUB ops st)) =
+    (bc, SND (emitHelper$emit_op SUB ops st) with cs_next_var := st.cs_next_var + 2)
+Proof
+  strip_tac >>
+  qpat_x_assum `declare_local _ _ _ _ = _` mp_tac >>
+  simp[declare_local_def, emitHelperTheory.emit_op_def, fresh_id_def, fresh_var_def,
+       emit_def, comp_bind_def, comp_ignore_bind_def, comp_return_def, LET_THM]
+QED
+
 Theorem range_full_body_entry:
   !cx id typ e1 e2 bound body DF lo d PG tops bindings ctx shadow_ctx func
       shadow_func cenv env env' ret_ty lctx RetQ tyv sa sb shadow_sa shadow_sb.
@@ -2313,7 +2323,7 @@ Theorem range_full_body_entry:
     ~block_is_terminated sa ==>
     ?st bc body_cenv body_env' sb0 sb1 shadow_sb0 shadow_sb1 p sz ainst cv ev
         dv nv entry_lbl cond_lbl exit_lbl body_lbl incr_lbl j1 j2 j3 bbb i1 i2
-        i3 sj op1 s1 op2 rv g1 z1 g2 z2.
+        i3 sj op1 s1 op2 spre rv g1 z1 g2 z2.
       sz = type_memory_bytes cenv typ /\
       ainst =
       mk_inst st.cs_next_id ALLOCA [Lit (n2w (type_memory_bytes cenv typ))] [p] /\
@@ -2356,31 +2366,31 @@ Theorem range_full_body_entry:
                 mk_inst (sa.cs_next_id + 4) JMP [Label cond_lbl] []]|>) /\
       (~(?a1 m1 a2 m2. e1 = Literal a1 (IntL m1) /\ e2 = Literal a2 (IntL m2)) ==>
        lower_value compile_expr cenv typ e1 sa = (op1,s1) /\
-       lower_value compile_expr cenv typ e2 s1 = (op2,st) /\
-       rv = STRING #"%" (toString (st.cs_next_var + 2)) /\
-       g1 = STRING #"%" (toString (st.cs_next_var + 3)) /\
-       z1 = STRING #"%" (toString (st.cs_next_var + 4)) /\
-       g2 = STRING #"%" (toString (st.cs_next_var + 5)) /\
-       z2 = STRING #"%" (toString (st.cs_next_var + 6)) /\
-       ev = STRING #"%" (toString (st.cs_next_var + 7)) /\
-       dv = STRING #"%" (toString (st.cs_next_var + 8)) /\
-       j1 = st.cs_next_id + 12 /\ j2 = st.cs_next_id + 13 /\
-       j3 = st.cs_next_id + 14 /\ sb0.cs_next_var = st.cs_next_var + 9 /\
+       lower_value compile_expr cenv typ e2 s1 = (op2,spre) /\
+       emitHelper$emit_op SUB [op2;op1] spre = (Var rv,st) /\
+       rv = STRING #"%" (toString spre.cs_next_var) /\
+       g1 = STRING #"%" (toString (st.cs_next_var + 2)) /\
+       z1 = STRING #"%" (toString (st.cs_next_var + 3)) /\
+       g2 = STRING #"%" (toString (st.cs_next_var + 4)) /\
+       z2 = STRING #"%" (toString (st.cs_next_var + 5)) /\
+       ev = STRING #"%" (toString (st.cs_next_var + 6)) /\
+       dv = STRING #"%" (toString (st.cs_next_var + 7)) /\
+       j1 = st.cs_next_id + 11 /\ j2 = st.cs_next_id + 12 /\
+       j3 = st.cs_next_id + 13 /\ sb0.cs_next_var = st.cs_next_var + 8 /\
        lookup_block entry_lbl func.fn_blocks =
        SOME
          <|bb_label := entry_lbl;
            bb_instructions :=
              [mk_inst (st.cs_next_id + 2) ASSIGN [op1] [cv];
-              mk_inst (st.cs_next_id + 3) SUB [op2; op1] [rv];
-              mk_inst (st.cs_next_id + 4)
+              mk_inst (st.cs_next_id + 3)
                 (if is_signed_type typ then SGT else GT) [op1; op2] [g1];
-              mk_inst (st.cs_next_id + 5) ISZERO [Var g1] [z1];
-              mk_inst (st.cs_next_id + 6) ASSERT [Var z1] [];
-              mk_inst (st.cs_next_id + 7) GT [Var rv; Lit (n2w bound)] [g2];
-              mk_inst (st.cs_next_id + 8) ISZERO [Var g2] [z2];
-              mk_inst (st.cs_next_id + 9) ASSERT [Var z2] [];
-              mk_inst (st.cs_next_id + 10) ADD [op1; Var rv] [ev];
-              mk_inst (st.cs_next_id + 11) JMP [Label cond_lbl] []]|>) /\
+              mk_inst (st.cs_next_id + 4) ISZERO [Var g1] [z1];
+              mk_inst (st.cs_next_id + 5) ASSERT [Var z1] [];
+              mk_inst (st.cs_next_id + 6) GT [Var rv; Lit (n2w bound)] [g2];
+              mk_inst (st.cs_next_id + 7) ISZERO [Var g2] [z2];
+              mk_inst (st.cs_next_id + 8) ASSERT [Var z2] [];
+              mk_inst (st.cs_next_id + 9) ADD [op1; Var rv] [ev];
+              mk_inst (st.cs_next_id + 10) JMP [Label cond_lbl] []]|>) /\
       for_code func cenv bc ret_ty body id tyv p sz ainst cv ev dv nv cond_lbl
         exit_lbl body_lbl incr_lbl j1 j2 j3 bbb i1 i2 i3 sb0 sb1 sj /\
       lookup_block cond_lbl func.fn_blocks =
@@ -2718,6 +2728,22 @@ Proof
     range_full_static_pre)) >> strip_tac >>
   suspend "geometry"
 QED
+fun range_checked_prefix_tac decl_pat binding_pat eq =
+  qpat_assum decl_pat (fn decl =>
+  qpat_assum binding_pat
+    (fn binding =>
+      qpat_assum `(if is_signed_type typ then emitHelper$emit_op SGT _ else _) = _`
+        (fn order => qpat_x_assum eq (assume_tac o SRULE
+          [SRULE [emitHelperTheory.emit_op_def, comp_bind_def, comp_return_def,
+                  fresh_id_def, fresh_var_def, emit_def, comp_ignore_bind_def, LET_THM] decl,
+           SRULE [] binding,order,for_range_checked_code_def,compile_range_bound_checks_def,
+           comp_bind_def,comp_ignore_bind_def,comp_return_def,LET_THM,
+           emit_local_alloca_def,fresh_label_def,emitHelperTheory.emit_inst_def,
+           emitHelperTheory.emit_op_def,emitHelperTheory.emit_void_def,
+           fresh_id_def,emit_def,new_block_def,fresh_var_def,
+           emitHelperTheory.emit_jmp_if_not_terminated_def,comp_get_def,
+           GSYM arithmeticTheory.ADD_ASSOC]))));
+
 Resume range_full_body_entry[geometry]:
   Cases_on `?a1 m1 a2 m2. e1 = Literal a1 (IntL m1) /\ e2 = Literal a2 (IntL m2)` >>
   IF (qpat_assum `?a1 m1 a2 m2. e1 = Literal a1 (IntL m1) /\ e2 = Literal a2 (IntL m2)` kall_tac)
@@ -2871,10 +2897,11 @@ Resume range_full_body_entry[geometry]:
        (qpat_assum `compile_stmt _ _ _ _ shadow_sa = ((),shadow_sb)` (SUBST1_TAC o SYM) >>
         sym_tac >> irule compile_stmt_for_range_checked >> gvs[])) all_tac >>
   IF (fn g => fn ctxt => asm "checked_prefix" kall_tac g ctxt)
-    (Cases_on `declare_local (gas_shadow_env T cenv) id typ shadow_st` >>
-     rename1 `declare_local _ _ _ shadow_st = (sbc,ss1)`) all_tac >>
+    (Cases_on `declare_local (gas_shadow_env T cenv) id typ
+         (shadow_st with cs_next_var := shadow_st.cs_next_var + 1)` >>
+     rename1 `declare_local _ _ _ (shadow_st with cs_next_var := _) = (sbc,ss1)`) all_tac >>
   IF (fn g => fn ctxt => asm "checked_prefix" kall_tac g ctxt)
-    (qpat_assum `declare_local _ _ _ shadow_st = _`
+    (qpat_assum `declare_local _ _ _ (shadow_st with cs_next_var := _) = _`
        (mp_then Any mp_tac declare_local_ptr) >>
      (impl_tac >- simp[]) >> disch_then strip_assume_tac) all_tac >>
   IF (fn g => fn ctxt => asm "checked_prefix" kall_tac g ctxt)
@@ -2882,10 +2909,12 @@ Resume range_full_body_entry[geometry]:
        (mp_tac (SRULE [gasShadowCompileStmtBaseTheory.gas_shadow_compiles_env_def]
           (Q.INST [`ty` |-> `typ`, `sd` |-> `T`]
              gasShadowCompileStmtBaseTheory.gas_shadow_compiles_env_declare_local)) >>
-        disch_then (qspecl_then [`st`, `shadow_st`] mp_tac) >> simp[])) all_tac >>
+        disch_then (qspecl_then [`st with cs_next_var := st.cs_next_var + 1`,
+                               `shadow_st with cs_next_var := shadow_st.cs_next_var + 1`] mp_tac) >>
+        (impl_tac >- fs[gas_shadow_state_def]) >> simp[])) all_tac >>
   IF (fn g => fn ctxt => asm "checked_prefix" kall_tac g ctxt)
     (qpat_x_assum `sbc = _` SUBST_ALL_TAC >>
-     qpat_assum `declare_local _ _ _ st = _`
+     qpat_assum `declare_local _ _ _ (st with cs_next_var := _) = _`
        (mp_then Any mp_tac declare_local_ptr) >>
      (impl_tac >- simp[]) >> disch_then strip_assume_tac) all_tac >>
   IF (fn g => fn ctxt => asm "checked_prefix" kall_tac g ctxt)
@@ -2894,31 +2923,29 @@ Resume range_full_body_entry[geometry]:
       emitHelper$emit_op (if is_signed_type typ then SGT else GT) [op1;op2]` by
        (Cases_on `is_signed_type typ` >> pop_assum (fn th => simp[NoAsms, th]))) all_tac >>
   IF (fn g => fn ctxt => asm "checked_prefix" kall_tac g ctxt)
-    (let
-       fun prefix decl_pat binding_pat eq =
-         qpat_assum decl_pat (fn decl =>
-         qpat_assum binding_pat
-           (fn binding =>
-             qpat_assum `(if is_signed_type typ then emitHelper$emit_op SGT _ else _) = _`
-               (fn order => qpat_x_assum eq (assume_tac o SRULE
-                 [decl,binding,order,for_range_checked_code_def,compile_range_bound_checks_def,
-                  comp_bind_def,comp_ignore_bind_def,comp_return_def,LET_THM,
-                  emit_local_alloca_def,fresh_label_def,emitHelperTheory.emit_inst_def,
-                  emitHelperTheory.emit_op_def,emitHelperTheory.emit_void_def,
-                  fresh_id_def,emit_def,new_block_def,fresh_var_def,
-                  emitHelperTheory.emit_jmp_if_not_terminated_def,comp_get_def,
-                  GSYM arithmeticTheory.ADD_ASSOC]))))
-     in
-       qpat_assum `ss1 = _` (fn next =>
-         qpat_x_assum `declare_local _ _ _ shadow_st = _`
-           (assume_tac o REWRITE_RULE [next])) >>
-       prefix `declare_local _ _ _ shadow_st = _`
-         `FLOOKUP _.ce_vars id = SOME (PtrVar (Var (STRING _ (toString shadow_st.cs_next_var))) _)`
-         `for_range_checked_code _ _ _ _ _ _ _ _ _ shadow_st = _` >>
-       prefix `declare_local _ _ _ st = _`
-         `FLOOKUP bc.ce_vars id = SOME (PtrVar (Var (STRING _ (toString st.cs_next_var))) _)`
-         `for_range_checked_code _ _ _ _ _ _ _ _ _ st = _`
-     end) all_tac >>
+    (`declare_local (gas_shadow_env T cenv) id typ
+          (SND (emitHelper$emit_op SUB [op2;op1] shadow_st)) =
+        (gas_shadow_env T bc,
+         SND (emitHelper$emit_op SUB [op2;op1] shadow_st) with
+           cs_next_var := shadow_st.cs_next_var + 2)` by
+         (irule range_declare_after_rounds >>
+          qpat_assum `declare_local _ _ _ (shadow_st with cs_next_var := _) = _`
+            mp_tac >> simp[])) all_tac >>
+  IF (fn g => fn ctxt => asm "checked_prefix" kall_tac g ctxt)
+    (`declare_local cenv id typ (SND (emitHelper$emit_op SUB [op2;op1] st)) =
+        (bc, SND (emitHelper$emit_op SUB [op2;op1] st) with
+          cs_next_var := st.cs_next_var + 2)` by
+         (irule range_declare_after_rounds >>
+          qpat_assum `declare_local _ _ _ (st with cs_next_var := _) = _`
+            (fn th => asm_simp_tac bool_ss [th]))) all_tac >>
+  IF (fn g => fn ctxt => asm "checked_prefix" kall_tac g ctxt)
+    (range_checked_prefix_tac `declare_local _ _ _ (SND (emitHelper$emit_op SUB _ shadow_st)) = _`
+         `FLOOKUP (gas_shadow_env T bc).ce_vars id = SOME (PtrVar _ _)`
+         `for_range_checked_code _ _ _ _ _ _ _ _ _ shadow_st = _`) all_tac >>
+  IF (fn g => fn ctxt => asm "checked_prefix" kall_tac g ctxt)
+    (range_checked_prefix_tac `declare_local _ _ _ (SND (emitHelper$emit_op SUB _ st)) = _`
+         `FLOOKUP bc.ce_vars id = SOME (PtrVar _ _)`
+         `for_range_checked_code _ _ _ _ _ _ _ _ _ st = _`) all_tac >>
   IF (fn g => fn ctxt => asm "checked_prefix" kall_tac g ctxt)
     (qmatch_asmsub_abbrev_tac `compile_stmts _ _ _ (MAP gas_shadow_stmt body) ss0` >>
      qmatch_asmsub_abbrev_tac
@@ -3085,14 +3112,37 @@ Resume range_full_body_entry[geometry]:
      qexists_tac `sa` >> simp[]) >>
   qabbrev_tac `sz = type_memory_bytes cenv typ` >>
   qabbrev_tac `bnv = STRING #"%" (toString bj.cs_next_var)` >>
-  (IF (qpat_assum `lower_value compile_expr cenv typ e2 s1 = (op2,st)` kall_tac)
-      (qabbrev_tac `bstart = st`) (qabbrev_tac `bstart = sa`)) >>
+  IF (qpat_assum `lower_value compile_expr cenv typ e2 s1 = (op2,st)` kall_tac)
+    (qabbrev_tac `bstart = SND (emitHelper$emit_op SUB [op2;op1] st)`)
+    (qabbrev_tac `bstart = sa`) >>
+  IF (qpat_assum `lower_value compile_expr cenv typ e2 s1 = (op2,st)` kall_tac)
+    (`emitHelper$emit_op SUB [op2;op1] st = (Var rv,bstart) /\
+      bstart.cs_current_bb = st.cs_current_bb /\ bstart.cs_next_label = st.cs_next_label /\
+      bstart.cs_next_id = st.cs_next_id + 1 /\ bstart.cs_next_var = st.cs_next_var + 1 /\
+      bstart.cs_current_insts = st.cs_current_insts ++ [mk_inst st.cs_next_id SUB [op2;op1] [rv]]` by
+       simp[Abbr `bstart`, emitHelperTheory.emit_op_def, comp_bind_def, comp_ignore_bind_def,
+            comp_return_def, fresh_var_def, fresh_id_def, LET_THM, emit_def]) all_tac >>
+  IF (qpat_assum `lower_value compile_expr cenv typ e2 s1 = (op2,st)` kall_tac)
+    (`cs_extends st bstart /\ cs_extends bstart bs0` by
+       (conj_tac >- metis_tac[ci_mono_emit_op, ci_mono_def, pairTheory.SND] >>
+        simp[Abbr `bstart`, Abbr `bs0`, cs_extends_def, emitHelperTheory.emit_op_def,
+             comp_bind_def, comp_ignore_bind_def, comp_return_def, fresh_var_def, fresh_id_def,
+             LET_THM, emit_def] >> qexists_tac `[_; _; _]` >> simp[])) all_tac >>
+  `cs_extends bs0 sb` by (irule cs_extends_trans >> qexists_tac `bs1` >> simp[]) >>
+  `cs_extends sa bstart /\ cs_extends bstart bs0 /\ cs_extends bstart sb` by
+    (IF (qpat_assum `lower_value compile_expr cenv typ e2 s1 = (op2,st)` kall_tac)
+       (conj_tac >- (irule cs_extends_trans >> qexists_tac `st` >> simp[]) >>
+        simp[] >> irule cs_extends_trans >> qexists_tac `bs0` >> simp[])
+       (simp[Abbr `bstart`, cs_extends_refl] >>
+        irule cs_extends_trans >> qexists_tac `bs0` >> simp[])) >>
   `sa.cs_next_var <= bstart.cs_next_var /\
    bstart.cs_next_var + 1 <= bs0.cs_next_var /\
    sa.cs_next_id <= bstart.cs_next_id /\
    bstart.cs_next_id <= bs0.cs_next_id` by simp[Abbr `bstart`, Abbr `bs0`] >>
   `declare_local cenv id typ bstart = (bc,bstart with cs_next_var := bstart.cs_next_var + 1)` by
-    simp[Abbr `bstart`] >>
+    (IF (qpat_assum `lower_value compile_expr cenv typ e2 s1 = (op2,st)` kall_tac)
+       (qpat_assum `declare_local cenv id typ bstart = _` (fn th => simp[th]))
+       (simp[Abbr `bstart`])) >>
   `local_ptrs_reserved cenv bstart` by
     (irule local_ptrs_reserved_next_var >> qexists_tac `sa` >> simp[]) >>
   `local_ptrs_reserved bc bs0` by
@@ -3130,8 +3180,12 @@ Resume range_full_body_entry[geometry]:
     simp[not_fresh_at_def, ASCIInumbersTheory.toString_inj,
          block_is_terminated_def, mk_inst_def, is_terminator_def] >>
   `MEM (mk_inst bstart.cs_next_id ALLOCA [Lit (n2w sz)] [p]) (fn_insts func)` by
-    (qpat_assum `lookup_block bstart.cs_current_bb func.fn_blocks = SOME _`
-      (mp_then Any mp_tac fragExecTheory.lookup_block_fn_insts) >> simp[Abbr `sz`]) >>
+    (IF (qpat_assum `lower_value compile_expr cenv typ e2 s1 = (op2,st)` kall_tac)
+       (qpat_assum `lookup_block st.cs_current_bb func.fn_blocks = SOME _`
+          (mp_then Any mp_tac fragExecTheory.lookup_block_fn_insts))
+       (qpat_assum `lookup_block bstart.cs_current_bb func.fn_blocks = SOME _`
+          (mp_then Any mp_tac fragExecTheory.lookup_block_fn_insts)) >>
+     simp[Abbr `sz`, GSYM arithmeticTheory.ADD_ASSOC]) >>
   `bs0.cs_next_var <= bj.cs_next_var` by simp[] >>
   (let
      fun choose st ainst j1 j2 j3 checked =
@@ -3140,13 +3194,13 @@ Resume range_full_body_entry[geometry]:
          `cv`,`ev`,`dv`,`bnv`,`entry_lbl`,`cond_lbl`,`exit_lbl`,`body_lbl`,`incr_lbl`,
          j1,j2,j3,`bbb`,`bj.cs_next_id`,`bj.cs_next_id+1`,`bj.cs_next_id+2`,`bj`] @ checked)
    in
-     IF (qpat_assum `lower_value compile_expr cenv typ e2 s1 = (op2,bstart)` kall_tac)
+     IF (qpat_assum `lower_value compile_expr cenv typ e2 s1 = (op2,st)` kall_tac)
        (choose `bstart` `mk_inst bstart.cs_next_id ALLOCA [Lit (n2w sz)] [p]`
-         `bstart.cs_next_id+12` `bstart.cs_next_id+13` `bstart.cs_next_id+14`
-         [`op1`,`s1`,`op2`,`rv`,`g1`,`z1`,`g2`,`z2`])
+         `bstart.cs_next_id+11` `bstart.cs_next_id+12` `bstart.cs_next_id+13`
+         [`op1`,`s1`,`op2`,`st`,`rv`,`g1`,`z1`,`g2`,`z2`])
        (choose `bstart` `mk_inst bstart.cs_next_id ALLOCA [Lit (n2w sz)] [p]`
          `bstart.cs_next_id+5` `bstart.cs_next_id+6` `bstart.cs_next_id+7`
-         [`Lit 0w`,`bstart`,`Lit 0w`,`""`,`""`,`""`,`""`,`""`])
+         [`Lit 0w`,`bstart`,`Lit 0w`,`bstart`,`""`,`""`,`""`,`""`,`""`])
    end) >>
   rpt (goal_term (fn tm =>
     if is_conj tm then
@@ -3168,9 +3222,9 @@ Resume range_full_body_entry[geometry]:
     (suspend "entry_runtime")
     (IF (first_assum ACCEPT_TAC) all_tac
        (simp[Abbr `sz`, Abbr `bnv`, cs_extends_refl, ASCIInumbersTheory.toString_inj, mk_inst_def]))
-  >>> NTH_GOAL (simp[NoAsms, not_fresh_at_def, ASCIInumbersTheory.toString_inj]) 2
-  >>> NTH_GOAL (gvs[]) 2
-  >> irule cs_extends_trans >> qexists_tac `bj` >> simp[]
+  >> simp[not_fresh_at_def, ASCIInumbersTheory.toString_inj,
+          GSYM arithmeticTheory.ADD_ASSOC, GSYM APPEND_ASSOC]
+  >> gvs[GSYM arithmeticTheory.ADD_ASSOC, GSYM APPEND_ASSOC]
 QED
 Resume range_full_body_entry[body_jump]:
   markerLib.RESUME_TAC >> Cases_on `block_is_terminated bs1` >>
@@ -3318,7 +3372,11 @@ Resume range_full_body_entry[entry_runtime]:
        `lo`, `d`, `Gb`, `tb`, `id`, `bc`, `p`, `sz`, `w`,
        `mk_inst bstart.cs_next_id ALLOCA [Lit (n2w sz)] [p]`, `tyv`, `z`]
        mp_tac range_entry_store_scope >>
-     impl_tac >- simp[readonlyMemoryArgsPropsTheory.mk_inst_acc] >>
+     impl_tac >-
+       (simp[readonlyMemoryArgsPropsTheory.mk_inst_acc] >>
+        qpat_assum `bstart.cs_next_id = st.cs_next_id + 1`
+          (fn th => once_rewrite_tac[GSYM th]) >>
+        first_assum ACCEPT_TAC) >>
      pure_rewrite_tac[LET_THM] >> BETA_TAC >>
      simp[NoAsms, Abbr `scoped`, Abbr `u`, Abbr `stored_taint`]) >>
   `cv <> dv` by simp[ASCIInumbersTheory.toString_inj] >>
@@ -3467,23 +3525,24 @@ Theorem range_checked_entry_full:
       <|bb_label := entry_lbl;
         bb_instructions :=
           [mk_inst (st.cs_next_id + 2) ASSIGN [op1] [cv];
-           mk_inst (st.cs_next_id + 3) SUB [op2; op1] [rv];
-           mk_inst (st.cs_next_id + 4) (if is_signed_type fty then SGT else GT)
-             [op1; op2] [g1]; mk_inst (st.cs_next_id + 5) ISZERO [Var g1] [z1];
-           mk_inst (st.cs_next_id + 6) ASSERT [Var z1] [];
-           mk_inst (st.cs_next_id + 7) GT [Var rv; Lit (n2w bound)] [g2];
-           mk_inst (st.cs_next_id + 8) ISZERO [Var g2] [z2];
-           mk_inst (st.cs_next_id + 9) ASSERT [Var z2] [];
-           mk_inst (st.cs_next_id + 10) ADD [op1; Var rv] [ev];
-           mk_inst (st.cs_next_id + 11) JMP [Label cond_lbl] []]|> /\
+           mk_inst (st.cs_next_id + 3) (if is_signed_type fty then SGT else GT)
+             [op1; op2] [g1]; mk_inst (st.cs_next_id + 4) ISZERO [Var g1] [z1];
+           mk_inst (st.cs_next_id + 5) ASSERT [Var z1] [];
+           mk_inst (st.cs_next_id + 6) GT [Var rv; Lit (n2w bound)] [g2];
+           mk_inst (st.cs_next_id + 7) ISZERO [Var g2] [z2];
+           mk_inst (st.cs_next_id + 8) ASSERT [Var z2] [];
+           mk_inst (st.cs_next_id + 9) ADD [op1; Var rv] [ev];
+           mk_inst (st.cs_next_id + 10) JMP [Label cond_lbl] []]|> /\
     sA.vs_current_bb = st.cs_current_bb /\
     sA.vs_inst_idx = LENGTH st.cs_current_insts + 1 /\ ~sA.vs_halted /\
     eval_operand op1 sA = SOME (i2w n1) /\
     eval_operand op2 sA = SOME (i2w n2) /\
+    lookup_var rv sA = SOME (i2w n2 - i2w n1) /\
+    op_prov GA (Var rv) = NONE /\ op_taint tnA (Var rv) = {} /\
     (!l. op1 <> Label l /\ op2 <> Label l) /\
     ALL_DISTINCT [p; cv; rv; g1; z1; g2; z2; ev] /\
     (!x. op1 = Var x \/ op2 = Var x ==> not_fresh_at st x) /\
-    (!x. MEM x [cv; rv; g1; z1; g2; z2; ev] ==> ~not_fresh_at st x) /\
+    (!x. MEM x [cv; g1; z1; g2; z2; ev] ==> ~not_fresh_at st x) /\
     (!x. op1 = Var x \/ op2 = Var x ==>
          op_prov GA (Var x) = NONE /\ op_taint tnA (Var x) = {}) /\
     local_ptrs_reserved cenv st /\
@@ -3581,35 +3640,41 @@ Proof
     (gen_tac >> simp[Abbr `s`] >> irule jmp_origin_ptr_path >> simp[] >>
      qexists_tac `st.cs_next_id + 1` >>
      simp[get_instruction_def, EL_APPEND_EQN]) >>
-  qabbrev_tac `A = {x | op1 = Var x \/ op2 = Var x}` >>
+  qabbrev_tac `A = {x | x = rv \/ op1 = Var x \/ op2 = Var x}` >>
   qabbrev_tac `cmp = if is_signed_type fty then SGT else GT` >>
   qmatch_asmsub_abbrev_tac
     `lookup_block entry_lbl _ = SOME <|bb_label := entry_lbl; bb_instructions := fullcode|>` >>
-  qabbrev_tac `code = TAKE 9 fullcode` >>
+  qabbrev_tac `code = TAKE 8 fullcode` >>
+  `~MEM rv [cv;g1;z1;g2;z2;ev] /\ ALL_DISTINCT [cv;g1;z1;g2;z2;ev]` by
+    fs[ALL_DISTINCT] >>
   `MEM cmp [SGT;GT] /\ scalar_available A op1 /\ scalar_available A op2 /\
-   ALL_DISTINCT [cv;rv;g1;z1;g2;z2;ev] /\
+   rv IN A /\ ~MEM rv [cv;g1;z1;g2;z2;ev] /\
+   ALL_DISTINCT [cv;g1;z1;g2;z2;ev] /\
    (!x. op1 = Var x \/ op2 = Var x ==>
-     ~MEM x [cv;rv;g1;z1;g2;z2;ev])` by
-    (simp[Abbr `cmp`] >> conj_tac >- (Cases_on `is_signed_type fty` >> simp[]) >>
-     conj_tac >- (Cases_on `op1` >> gvs[scalar_available_def, Abbr `A`] >> metis_tac[]) >>
-     conj_tac >- (Cases_on `op2` >> gvs[scalar_available_def, Abbr `A`] >> metis_tac[]) >>
-     conj_tac >- fs[ALL_DISTINCT] >>
+     ~MEM x [cv;g1;z1;g2;z2;ev])` by
+    (simp[Abbr `cmp`, Abbr `A`] >> conj_tac >- (Cases_on `is_signed_type fty` >> simp[]) >>
+     conj_tac >- (Cases_on `op1` >> simp[scalar_available_def] >>
+       qpat_assum `!l. Label _ <> Label l /\ _`
+         (fn th => POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[th])) >>
+     conj_tac >- (Cases_on `op2` >> simp[scalar_available_def] >>
+       qpat_assum `!l. _ /\ Label _ <> Label l`
+         (fn th => POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[th])) >>
      gen_tac >> strip_tac >>
      `not_fresh_at st x` by
        (qpat_x_assum `!x. op1 = Var x \/ op2 = Var x ==> not_fresh_at st x`
           irule >> simp[]) >>
-     qpat_x_assum `!x. MEM x [cv;rv;g1;z1;g2;z2;ev] ==> _`
+     qpat_assum `!x. MEM x [cv;g1;z1;g2;z2;ev] ==> _`
        (qspec_then `x` mp_tac) >> simp[]) >>
   `eval_operand op1 s = SOME (i2w n1) /\
-   eval_operand op2 s = SOME (i2w n2)` by
+   eval_operand op2 s = SOME (i2w n2) /\
+   lookup_var rv s = SOME (i2w n2 - i2w n1)` by
     simp[Abbr `s`, eval_operand_def, lookup_var_def, jump_to_def] >>
   qabbrev_tac `bad1 = if cmp = SGT then word_gt (i2w n1 : bytes32) (i2w n2)
                        else w2n (i2w n1 : bytes32) > w2n (i2w n2 : bytes32)` >>
   qabbrev_tac `bad2 = (w2n (i2w n2 - i2w n1 : bytes32) >
                        w2n (n2w bound : bytes32))` >>
   qabbrev_tac `u1 = update_var cv (i2w n1) s` >>
-  qabbrev_tac `u2 = update_var rv (i2w n2-i2w n1) u1` >>
-  qabbrev_tac `u3 = update_var g1 (bool_to_word bad1) u2` >>
+  qabbrev_tac `u3 = update_var g1 (bool_to_word bad1) u1` >>
   qabbrev_tac `u4 = update_var z1 (bool_to_word (bool_to_word bad1 = 0w)) u3` >>
   qabbrev_tac `u5 = update_var g2 (bool_to_word bad2) u4` >>
   qabbrev_tac `u6 = update_var z2 (bool_to_word (bool_to_word bad2 = 0w)) u5` >>
@@ -3621,7 +3686,7 @@ Proof
       else OK u7) /\
    lookup_var cv u7 = SOME (i2w n1) /\
    lookup_var ev u7 = SOME (i2w n1+(i2w n2-i2w n1)) /\
-   (!x. ~MEM x [cv;rv;g1;z1;g2;z2;ev] ==>
+   (!x. ~MEM x [cv;g1;z1;g2;z2;ev] ==>
      lookup_var x u4 = lookup_var x s /\
      lookup_var x u6 = lookup_var x s /\
      lookup_var x u7 = lookup_var x s)` by
@@ -3630,7 +3695,7 @@ Proof
                `b` |-> `i2w n2 : bytes32`]) >>
      (impl_tac >- asm_rewrite_tac[]) >>
      simp[LET_THM, Abbr `code`, Abbr `fullcode`, Abbr `u7`, Abbr `u6`, Abbr `u5`,
-          Abbr `u4`, Abbr `u3`, Abbr `u2`, Abbr `u1`, Abbr `bad1`, Abbr `bad2`,
+          Abbr `u4`, Abbr `u3`, Abbr `u1`, Abbr `bad1`, Abbr `bad2`,
           GSYM arithmeticTheory.ADD_ASSOC]) >>
   `?G' tn' j.
     (!D. inst_seq_ptr D 0 ctx func PG GA tnA code s G' tn') /\
@@ -3650,7 +3715,7 @@ Proof
       !D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
         (s,GA,tnA) [] (Abort a (t with vs_inst_idx := j),G',tn'))` by
     (`!v. v IN A ==> op_prov GA (Var v) = NONE /\ op_taint tnA (Var v) = {}` by
-       (simp[Abbr `A`] >> asm_rewrite_tac[]) >>
+       (simp[Abbr `A`] >> rpt strip_tac >> simp[]) >>
      `~s.vs_halted /\ allocas_from lo s /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp s)` by
        (pure_rewrite_tac[allocas_from_def, allocas_below_fmp_def] >>
@@ -3738,20 +3803,20 @@ Resume range_checked_entry_full[success]:
   qpat_x_assum `n1 <= n2 ==> (F = (bound < Num (n2-n1)))` mp_tac >>
   pure_rewrite_tac[EQ_CLAUSES] >> impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
   `Num (n2-n1) <= bound /\ Num (n2-n1) < dimword (:256)` by simp[] >>
-  `LENGTH code = 9` by simp[Abbr `code`, Abbr `fullcode`] >>
-  `s.vs_inst_idx + LENGTH code = 9` by simp[Abbr `s`, jump_to_def] >>
+  `LENGTH code = 8` by simp[Abbr `code`, Abbr `fullcode`] >>
+  `s.vs_inst_idx + LENGTH code = 8` by simp[Abbr `s`, jump_to_def] >>
   `run_inst_seq code s = OK u7` by asm_rewrite_tac[] >>
   qpat_x_assum `!t. run_inst_seq code s = OK t ==> _`
     (qspec_then `u7` mp_tac) >>
   simp[] >> strip_tac >>
-  qabbrev_tac `pre = u7 with vs_inst_idx := 9` >>
+  qabbrev_tac `pre = u7 with vs_inst_idx := 8` >>
   qabbrev_tac `fin = jump_to cond_lbl pre` >>
-  `pre.vs_current_bb = entry_lbl /\ pre.vs_inst_idx = 9 /\
+  `pre.vs_current_bb = entry_lbl /\ pre.vs_inst_idx = 8 /\
    pre.vs_halted = sA.vs_halted /\ pre.vs_alloca_next = sA.vs_alloca_next /\
    pre.vs_fmp = sA.vs_fmp /\ pre.vs_allocas = sA.vs_allocas /\
    pre.vs_initial_fmp = sA.vs_initial_fmp` by
     simp[Abbr `pre`, Abbr `u7`, Abbr `u6`, Abbr `u5`, Abbr `u4`,
-         Abbr `u3`, Abbr `u2`, Abbr `u1`, Abbr `s`, update_var_def, jump_to_def] >>
+         Abbr `u3`, Abbr `u1`, Abbr `s`, update_var_def, jump_to_def] >>
   `allocas_from lo pre /\
    (ctx_has_dalloca ctx ==> allocas_below_fmp pre)` by
     (pure_rewrite_tac[allocas_from_def, allocas_below_fmp_def] >>
@@ -3762,7 +3827,7 @@ Resume range_checked_entry_full[success]:
   `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
     (pre,G',tn') [] (OK fin,G',tn')` by
     (gen_tac >> simp[Abbr `fin`] >> irule jmp_origin_ptr_path >> simp[] >>
-     qexists_tac `st.cs_next_id + 11` >> simp[get_instruction_def, Abbr `fullcode`]) >>
+     qexists_tac `st.cs_next_id + 10` >> simp[get_instruction_def, Abbr `fullcode`]) >>
   irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl_tac [`G'`, `ea`, `INL (GENLIST (\j. Value (IntV (n1 + &j))) (Num (n2-n1)))`,
                 `fin`, `tn'`] >>
@@ -3788,7 +3853,7 @@ QED
 Resume range_checked_entry_full[success_post]:
   `fin = jump_to cond_lbl (jump_to entry_lbl (sA with vs_vars := u7.vs_vars))` by
     simp[Abbr `fin`, Abbr `pre`, Abbr `u7`, Abbr `u6`, Abbr `u5`, Abbr `u4`,
-         Abbr `u3`, Abbr `u2`, Abbr `u1`, Abbr `s`, update_var_def, jump_to_def] >>
+         Abbr `u3`, Abbr `u1`, Abbr `s`, update_var_def, jump_to_def] >>
   `fin.vs_current_bb = cond_lbl /\ fin.vs_inst_idx = 0 /\ ~fin.vs_halted /\
    fin.vs_memory = sA.vs_memory /\ fin.vs_allocas = sA.vs_allocas /\
    fin.vs_alloca_next = sA.vs_alloca_next /\ fin.vs_call_ctx = sA.vs_call_ctx /\
@@ -3797,9 +3862,9 @@ Resume range_checked_entry_full[success_post]:
    fin.vs_initial_fmp = sA.vs_initial_fmp` by simp[jump_to_def] >>
   `!x. lookup_var x fin = lookup_var x u7 /\ lookup_var x s = lookup_var x sA` by
     simp[lookup_var_def, jump_to_def, Abbr `s`] >>
-  `FLAT (MAP (\i. i.inst_outputs) code) = [cv;rv;g1;z1;g2;z2;ev]` by
+  `FLAT (MAP (\i. i.inst_outputs) code) = [cv;g1;z1;g2;z2;ev]` by
     simp[Abbr `code`, Abbr `fullcode`, mk_inst_def] >>
-  `!x. ~MEM x [cv;rv;g1;z1;g2;z2;ev] ==>
+  `!x. ~MEM x [cv;g1;z1;g2;z2;ev] ==>
     lookup_var x fin = lookup_var x sA /\ FLOOKUP G' x = FLOOKUP GA x /\
     op_taint tn' (Var x) = op_taint tnA (Var x)` by
     (qx_gen_tac `x` >> disch_tac >> conj_tac >- simp[] >>
@@ -3811,9 +3876,9 @@ Resume range_checked_entry_full[success_post]:
     lookup_var x fin = lookup_var x sA /\ FLOOKUP G' x = FLOOKUP GA x /\
     op_taint tn' (Var x) = op_taint tnA (Var x)` by
     (qx_gen_tac `x` >> disch_tac >>
-     qpat_assum `!x. ~MEM x [cv;rv;g1;z1;g2;z2;ev] ==> _ /\ FLOOKUP G' x = _ /\ _`
+     qpat_assum `!x. ~MEM x [cv;g1;z1;g2;z2;ev] ==> _ /\ FLOOKUP G' x = _ /\ _`
        (qspec_then `x` mp_tac) >> impl_tac >-
-       (qpat_assum `!x. MEM x [cv;rv;g1;z1;g2;z2;ev] ==> _`
+       (qpat_assum `!x. MEM x [cv;g1;z1;g2;z2;ev] ==> _`
           (qspec_then `x` mp_tac) >> simp[]) >>
      disch_then ACCEPT_TAC) >>
   qpat_assum `!h. valid_horizon cx st0 h ea.storage_trace ==> _`
@@ -3888,7 +3953,7 @@ Resume range_checked_entry_full[success_post]:
        qpat_assum `!x. lookup_var x fin = lookup_var x u7 /\ _`
          (fn eq => ACCEPT_TAC (PURE_REWRITE_RULE [cj 1 eq] (CONJUNCT1 th))))) >>
   `lookup_var p fin = SOME w /\ ptr_covers G' tn' p fin sz` by
-    (qpat_assum `!x. ~MEM x [cv;rv;g1;z1;g2;z2;ev] ==> _ /\ FLOOKUP G' x = _ /\ _`
+    (qpat_assum `!x. ~MEM x [cv;g1;z1;g2;z2;ev] ==> _ /\ FLOOKUP G' x = _ /\ _`
        (qspec_then `p` mp_tac) >> impl_tac >- fs[] >>
      pure_rewrite_tac[ptr_covers_def] >>
      disch_then (map_every SUBST1_TAC o CONJUNCTS) >>
@@ -3930,6 +3995,93 @@ Finalise range_checked_entry_full
 
 (* ===== Initialization: one allocation and the selected scalar suffix ===== *)
 
+Theorem range_computed_rounds_step:
+  emitHelper$emit_op SUB [op2;op1] spre = (Var rv,st) /\
+  lookup_block st.cs_current_bb func.fn_blocks =
+    SOME <|bb_label := st.cs_current_bb;
+           bb_instructions := st.cs_current_insts ++ tail|> /\
+  s.vs_current_bb = spre.cs_current_bb /\
+  s.vs_inst_idx = LENGTH spre.cs_current_insts /\
+  eval_operand op1 s = SOME a /\ eval_operand op2 s = SOME b /\
+  (!l. op1 <> Label l /\ op2 <> Label l) /\
+  (!v. op1 = Var v \/ op2 = Var v ==>
+       op_prov G (Var v) = NONE /\ op_taint tn (Var v) = {}) /\
+  ~s.vs_halted /\ alloca_history func s /\ allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  ?G' tn'.
+    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+      (OK (update_var rv (b-a) s with vs_inst_idx := LENGTH st.cs_current_insts),G',tn')) /\
+    alloca_history func (update_var rv (b-a) s with vs_inst_idx := LENGTH st.cs_current_insts) /\
+    st.cs_current_bb = spre.cs_current_bb /\ ~not_fresh_at spre rv /\
+    not_fresh_at st rv /\
+    op_prov G' (Var rv) = NONE /\ op_taint tn' (Var rv) = {} /\
+    (!x. x <> rv ==> FLOOKUP G' x = FLOOKUP G x /\
+      op_taint tn' (Var x) = op_taint tn (Var x)) /\
+    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
+    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm
+Proof
+  strip_tac >>
+  drule_then (qx_choose_then `out` strip_assume_tac)
+    loweringShapeRulesTheory.emit_op_facts >>
+  qpat_x_assum `Var rv = Var out`
+    (SUBST_ALL_TAC o SYM o SIMP_RULE (srw_ss()) []) >>
+  qabbrev_tac `i = mk_inst spre.cs_next_id SUB [op2;op1] [rv]` >>
+  qabbrev_tac `A = {v | op1 = Var v \/ op2 = Var v}` >>
+  `scalar_code A [i]` by
+    (simp[Abbr `i`, Abbr `A`, scalar_code_def, scalar_shape_def,
+          scalar_binary_def, scalar_available_def, mk_inst_def] >>
+     conj_tac
+     >- (Cases_on `op2` >> simp[] >>
+         qpat_assum `!l. _ /\ Label _ <> Label l`
+           (fn th => POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[th])) >>
+     Cases_on `op1` >> simp[] >>
+     qpat_assum `!l. Label _ <> Label l /\ _`
+       (fn th => POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[th])) >>
+  `!v. v IN A ==> op_prov G (Var v) = NONE /\ op_taint tn (Var v) = {}` by
+    (simp[Abbr `A`] >> rpt strip_tac >> simp[]) >>
+  `run_inst_seq_mem_ok [i] s` by
+    (irule run_inst_seq_mem_ok_every >>
+     simp[Abbr `i`, below_frontier_no_ranges, mk_inst_def, inst_dload_in_section_def]) >>
+  `step_inst_base i s = OK (update_var rv (b-a) s)` by
+    (simp[Abbr `i`] >>
+     qspecl_then [`op2`,`op1`,`b`,`a`,`spre.cs_next_id`,`rv`,`s`] mp_tac step_SUB >>
+     simp[]) >>
+  `run_inst_seq [i] s = OK (update_var rv (b-a) s)` by simp[run_inst_seq_def] >>
+  `st.cs_current_insts = spre.cs_current_insts ++ [i]` by simp[Abbr `i`] >>
+  `lookup_block spre.cs_current_bb func.fn_blocks =
+    SOME <|bb_label := spre.cs_current_bb;
+           bb_instructions := spre.cs_current_insts ++ [i] ++ tail|>` by
+    (qpat_assum `st.cs_current_bb = spre.cs_current_bb` (fn bb =>
+       qpat_assum `st.cs_current_insts = _` (fn code =>
+         qpat_assum `lookup_block st.cs_current_bb func.fn_blocks = _`
+           (ACCEPT_TAC o REWRITE_RULE [bb,code])))) >>
+  `alloca_history func (s with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (irule allocaHistoryTheory.history_nonalloca_advance >> simp[] >>
+     qexists_tac `i` >>
+     simp[get_instruction_def, EL_APPEND_EQN] >>
+     simp[Abbr `i`, mk_inst_def]) >>
+  `alloca_history func (update_var rv (b-a) s with vs_inst_idx := LENGTH st.cs_current_insts)` by
+    (irule allocaHistoryTheory.alloca_history_frame >>
+     qexists_tac `s with vs_inst_idx := SUC s.vs_inst_idx` >>
+     simp[update_var_def, arithmeticTheory.ADD1]) >>
+  qspecl_then [`[i]`,`A`,`s`,`ctx`,`func`,
+    `<|bb_label := st.cs_current_bb; bb_instructions := st.cs_current_insts ++ tail|>`,
+    `PG`,`G`,`tn`,`lo`,`explicit`] mp_tac range_scalar_joint_lift >>
+  impl_tac >-
+    (simp[] >> once_rewrite_tac[GSYM rich_listTheory.APPEND_ASSOC] >>
+     simp[rich_listTheory.DROP_LENGTH_APPEND, rich_listTheory.IS_PREFIX_APPEND]) >>
+  disch_then (qx_choosel_then [`gR`,`tau`,`j`] strip_assume_tac) >>
+  qpat_assum `run_inst_seq [i] s = OK _` (fn run =>
+    qpat_assum `!u. run_inst_seq [i] s = OK u ==> _`
+      (strip_assume_tac o C MATCH_MP run)) >>
+  qexistsl_tac [`gR`,`tau`] >>
+  simp[] >> rpt conj_tac >> rpt strip_tac >>
+  fs[Abbr `i`, GSYM arithmeticTheory.ADD1, mk_inst_def] >>
+  qpat_assum `s.vs_inst_idx = LENGTH spre.cs_current_insts` (fn idx =>
+    qpat_assum `!D. gas_origin_ptr_path _ (s,G,tn) [] _`
+      (qspec_then `D` (ACCEPT_TAC o REWRITE_RULE [idx])))
+QED
+
 Theorem range_full_init:
   !DF lo explicit d ctx func PG tops cx st0 RetQ cenv env es sa s0 G0 tn0 ea s
       GE tnE st sb0 entry_lbl cond_lbl p cv ev bound fty tyv n1 n2 sz id.
@@ -3957,24 +4109,25 @@ Theorem range_full_init:
          <|bb_label := entry_lbl;
            bb_instructions :=
              [mk_inst (st.cs_next_id + 2) ASSIGN [op1] [cv];
-              mk_inst (st.cs_next_id + 3) SUB [op2; op1] [rv];
-              mk_inst (st.cs_next_id + 4)
+                 mk_inst (st.cs_next_id + 3)
                 (if is_signed_type fty then SGT else GT) [op1; op2] [g1];
-              mk_inst (st.cs_next_id + 5) ISZERO [Var g1] [z1];
-              mk_inst (st.cs_next_id + 6) ASSERT [Var z1] [];
-              mk_inst (st.cs_next_id + 7) GT [Var rv; Lit (n2w bound)] [g2];
-              mk_inst (st.cs_next_id + 8) ISZERO [Var g2] [z2];
-              mk_inst (st.cs_next_id + 9) ASSERT [Var z2] [];
-              mk_inst (st.cs_next_id + 10) ADD [op1; Var rv] [ev];
-              mk_inst (st.cs_next_id + 11) JMP [Label cond_lbl] []]|> /\
+              mk_inst (st.cs_next_id + 4) ISZERO [Var g1] [z1];
+              mk_inst (st.cs_next_id + 5) ASSERT [Var z1] [];
+              mk_inst (st.cs_next_id + 6) GT [Var rv; Lit (n2w bound)] [g2];
+              mk_inst (st.cs_next_id + 7) ISZERO [Var g2] [z2];
+              mk_inst (st.cs_next_id + 8) ASSERT [Var z2] [];
+              mk_inst (st.cs_next_id + 9) ADD [op1; Var rv] [ev];
+              mk_inst (st.cs_next_id + 10) JMP [Label cond_lbl] []]|> /\
        eval_operand op1 s = SOME (i2w n1) /\
        eval_operand op2 s = SOME (i2w n2) /\
+       lookup_var rv s = SOME (i2w n2 - i2w n1) /\ not_fresh_at st rv /\
+       op_prov GE (Var rv) = NONE /\ op_taint tnE (Var rv) = {} /\
        (!l. op1 <> Label l /\ op2 <> Label l) /\
        ALL_DISTINCT [p; cv; rv; g1; z1; g2; z2; ev] /\
        (!x. op1 = Var x \/ op2 = Var x ==>
             not_fresh_at st x /\ op_prov GE (Var x) = NONE /\
             op_taint tnE (Var x) = {}) /\
-       (!x. MEM x [cv; rv; g1; z1; g2; z2; ev] ==> ~not_fresh_at st x) /\
+       (!x. MEM x [cv; g1; z1; g2; z2; ev] ==> ~not_fresh_at st x) /\
        is_int_type fty /\ evaluate_type (get_tenv cx) fty = SOME tyv /\
        value_has_type tyv (IntV n1) /\ value_has_type tyv (IntV n2)) /\
     fn_inst_ids_distinct func /\ local_ptrs_reserved cenv st /\
@@ -4265,6 +4418,11 @@ Resume range_full_init[literal_init]:
 QED
 
 Resume range_full_init[checked_init]:
+  `lookup_var rv sA = SOME (i2w n2 - i2w n1) /\
+   op_prov GA (Var rv) = NONE /\ op_taint tnA (Var rv) = {}` by
+    (qpat_assum `!x. not_fresh_at st x ==> lookup_var x sA = _ /\ _`
+       (qspec_then `rv` (mp_tac o SRULE [op_prov_def])) >>
+     fs[op_prov_def]) >>
   `!x. op1 = Var x \/ op2 = Var x ==>
        not_fresh_at st x /\ lookup_var x sA = lookup_var x s /\
        op_prov GA (Var x) = NONE /\ op_taint tnA (Var x) = {}` by
@@ -4566,7 +4724,7 @@ val range_full_round_statement = ``
         (nv :string) (entry_lbl :string) (cond_lbl :string) (exit_lbl :string)
         (body_lbl :string) (incr_lbl :string) (j1 :num) (j2 :num) (j3 :num)
         (bbb :basic_block) (i1 :num) (i2 :num) (i3 :num) (sj :compile_state)
-        (op1 :operand) (s1 :compile_state) (op2 :operand) (rv :string)
+        (op1 :operand) (s1 :compile_state) (op2 :operand) (spre :compile_state) (rv :string)
         (g1 :string) (z1 :string) (g2 :string) (z2 :string).
       sz = type_memory_bytes cenv typ /\
       ainst =
@@ -4617,35 +4775,35 @@ val range_full_round_statement = ``
       (~(?(a1 :type) (m1 :int) (a2 :type) (m2 :int).
           e1 = Literal a1 (IntL m1) /\ e2 = Literal a2 (IntL m2)) ==>
        lower_value compile_expr cenv typ e1 sa = (op1,s1) /\
-       lower_value compile_expr cenv typ e2 s1 = (op2,st) /\
-       rv = STRING #"%" (toString (st.cs_next_var + (2 :num))) /\
-       g1 = STRING #"%" (toString (st.cs_next_var + (3 :num))) /\
-       z1 = STRING #"%" (toString (st.cs_next_var + (4 :num))) /\
-       g2 = STRING #"%" (toString (st.cs_next_var + (5 :num))) /\
-       z2 = STRING #"%" (toString (st.cs_next_var + (6 :num))) /\
-       ev = STRING #"%" (toString (st.cs_next_var + (7 :num))) /\
-       dv = STRING #"%" (toString (st.cs_next_var + (8 :num))) /\
-       j1 = st.cs_next_id + (12 :num) /\ j2 = st.cs_next_id + (13 :num) /\
-       j3 = st.cs_next_id + (14 :num) /\
-       sb0.cs_next_var = st.cs_next_var + (9 :num) /\
+       lower_value compile_expr cenv typ e2 s1 = (op2,spre) /\
+       emitHelper$emit_op SUB [op2;op1] spre = (Var rv,st) /\
+       rv = STRING #"%" (toString spre.cs_next_var) /\
+       g1 = STRING #"%" (toString (st.cs_next_var + (2 :num))) /\
+       z1 = STRING #"%" (toString (st.cs_next_var + (3 :num))) /\
+       g2 = STRING #"%" (toString (st.cs_next_var + (4 :num))) /\
+       z2 = STRING #"%" (toString (st.cs_next_var + (5 :num))) /\
+       ev = STRING #"%" (toString (st.cs_next_var + (6 :num))) /\
+       dv = STRING #"%" (toString (st.cs_next_var + (7 :num))) /\
+       j1 = st.cs_next_id + (11 :num) /\ j2 = st.cs_next_id + (12 :num) /\
+       j3 = st.cs_next_id + (13 :num) /\
+       sb0.cs_next_var = st.cs_next_var + (8 :num) /\
        lookup_block entry_lbl func.fn_blocks =
        SOME
          <|bb_label := entry_lbl;
            bb_instructions :=
              [mk_inst (st.cs_next_id + (2 :num)) ASSIGN [op1] [cv];
-              mk_inst (st.cs_next_id + (3 :num)) SUB [op2; op1] [rv];
-              mk_inst (st.cs_next_id + (4 :num))
+              mk_inst (st.cs_next_id + (3 :num))
                 (if is_signed_type typ then SGT else GT) [op1; op2] [g1];
-              mk_inst (st.cs_next_id + (5 :num)) ISZERO [Var g1] [z1];
-              mk_inst (st.cs_next_id + (6 :num)) ASSERT [Var z1]
+              mk_inst (st.cs_next_id + (4 :num)) ISZERO [Var g1] [z1];
+              mk_inst (st.cs_next_id + (5 :num)) ASSERT [Var z1]
                 ([] :string list);
-              mk_inst (st.cs_next_id + (7 :num)) GT
+              mk_inst (st.cs_next_id + (6 :num)) GT
                 [Var rv; Lit (n2w bound :256 word)] [g2];
-              mk_inst (st.cs_next_id + (8 :num)) ISZERO [Var g2] [z2];
-              mk_inst (st.cs_next_id + (9 :num)) ASSERT [Var z2]
+              mk_inst (st.cs_next_id + (7 :num)) ISZERO [Var g2] [z2];
+              mk_inst (st.cs_next_id + (8 :num)) ASSERT [Var z2]
                 ([] :string list);
-              mk_inst (st.cs_next_id + (10 :num)) ADD [op1; Var rv] [ev];
-              mk_inst (st.cs_next_id + (11 :num)) JMP [Label cond_lbl]
+              mk_inst (st.cs_next_id + (9 :num)) ADD [op1; Var rv] [ev];
+              mk_inst (st.cs_next_id + (10 :num)) JMP [Label cond_lbl]
                 ([] :string list)]|>) /\
       for_code func cenv bc ret_ty body id tyv p sz ainst cv ev dv nv cond_lbl
         exit_lbl body_lbl incr_lbl j1 j2 j3 bbb i1 i2 i3 sb0 sb1 sj /\
@@ -6071,10 +6229,10 @@ val range_join_endpoints_tac =
       (!fn inst z. frag_reachable ctx func t fn inst z ==> dalloca_fmp_headroom inst z) /\
       (!bw capacity. d = SOME (bw,capacity) ==> allocas_from (w2n bw + capacity) t)`,
     `P2` |-> `\(v1:value) mid1 G1 tn1 t1 H v ee G tn t.
-      expr_post H ctx func cenv cx e2 mid1 s1 st t1 ee v op2 t /\
+      expr_post H ctx func cenv cx e2 mid1 s1 spre t1 ee v op2 t /\
       expr_store_bound cx (post_value_type cenv e2) v op2 t /\
-      t.vs_current_bb = st.cs_current_bb /\
-      t.vs_inst_idx = LENGTH st.cs_current_insts /\
+      t.vs_current_bb = spre.cs_current_bb /\
+      t.vs_inst_idx = LENGTH spre.cs_current_insts /\
       alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
       t1.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
@@ -6327,7 +6485,7 @@ Resume compile_for_range_frag_full[checked]:
   disch_then (mp_then Any strip_assume_tac
     bodyFullRangeProjectionTheory.body_iterator_full_ok_range) >>
   range_join_endpoints_tac >>
-  qexistsl [`G0`,`cenv`,`d`,`op1`,`op2`,`s0`,`s1`,`sa`,`st`,`tn0`,`tyv`] >>
+  qexistsl [`G0`,`cenv`,`d`,`op1`,`op2`,`s0`,`s1`,`sa`,`spre`,`tn0`,`tyv`] >>
   BETA_TAC >>
   reverse conj_tac >-
     (conj_tac >- first_assum ACCEPT_TAC >>
@@ -6432,7 +6590,7 @@ QED
 
 Resume compile_for_range_frag_full[second_exit]:
   range_bound_run_tac `e2` `mid1`
-    [`s1`,`st`,`shadow_s1`,`shadow_st`,`op2`,`t1`,`G1`,`tn1`]
+    [`s1`,`spre`,`shadow_s1`,`shadow_st`,`op2`,`t1`,`G1`,`tn1`]
     (suspend "second_entry") >>
   range_bound_post_tac `e2` `(mid1,t1,G1,tn1)` `s1`
     bodyFullSharedTheory.gas_outcome_full_mods_return_buf_allocas_from
@@ -6476,7 +6634,7 @@ Resume compile_for_range_frag_full[second_success]:
          impl_tac >- simp[] >> disch_then strip_assume_tac
      in
        operand `lower_value _ _ _ e1 sa = (op1,s1)` `expr_body_pre_mods mods cenv cx env e1 es` >>
-       operand `lower_value _ _ _ e2 s1 = (op2,st)` `expr_body_pre_mods mods cenv cx env e2 mid1`
+       operand `lower_value _ _ _ e2 s1 = (op2,spre)` `expr_body_pre_mods mods cenv cx env e2 mid1`
      end) >>
   `lookup_scopes id mid2.scopes = NONE` by
     drule_all_then ACCEPT_TAC expr_sim_inv_mods_scope_lookup_none >>
@@ -6484,7 +6642,20 @@ Resume compile_for_range_frag_full[second_success]:
 QED
 
 Resume compile_for_range_frag_full[checked_init]:
-  rangeForDriverLib.range_computed_init_tac range_full_computed_bound range_full_init >>
+  rangeForDriverLib.range_computed_pre_init_tac range_full_computed_bound >>
+  rangeForDriverLib.range_computed_sub_reservations_tac >>
+  rangeForDriverLib.range_computed_sub_returns_tac >>
+  rangeForDriverLib.range_computed_sub_inputs_tac >>
+  rangeForDriverLib.range_computed_sub_tac range_computed_rounds_step >>
+  rangeForDriverLib.range_computed_sub_frame_tac >>
+  rangeForDriverLib.range_computed_sub_vars_tac >>
+  rangeForDriverLib.range_computed_sub_rel_tac >>
+  rangeForDriverLib.range_computed_sub_alloca_tac >>
+  rangeForDriverLib.range_computed_sub_operands_tac >>
+  rangeForDriverLib.range_computed_sub_anchor_tac >>
+  rangeForDriverLib.range_computed_init_tac range_full_init >>
+  rangeForDriverLib.range_computed_init_prefix_tac >>
+  rangeForDriverLib.range_computed_init_source_tac >>
   drule_all_then (assume_tac o BETA_RULE)
     (Q.INST [`d` |-> `d`, `cenv` |-> `cenv`, `sa` |-> `st`]
        bodyFullSharedTheory.gas_outcome_full_mods_return_buf_allocas_from) >>
