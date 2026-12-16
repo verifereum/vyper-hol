@@ -31,7 +31,6 @@ Proof
      fs[expr_map_pre_mods_def, expr_sim_inv_mods_def]) >>
   qpat_x_assum `expr_map_pre_mods _ _ _ _ _ _` mp_tac >>
   simp[expr_map_pre_mods_def, expr_sim_inv_mods_def] >> strip_tac >>
-  drule_all eval_expr_popped_keys_indexed >> strip_tac >>
   qspecl_then [`cx`, `e`] (mp_tac o CONJUNCT1)
     (cj 5 eval_scc_type_sound_mutual) >>
   disch_then (qspecl_then [`env`, `es`, `res`, `es'`] mp_tac) >>

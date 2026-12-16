@@ -186,7 +186,7 @@ Proof
   rpt strip_tac >>
   simp[Once evaluate_def, bind_def, get_scopes_def, return_def,
           type_check_def, assert_def, check_def, read_result_def, read_place_def,
-          read_memory_path_def, evaluate_subscripts_def, lift_sum_def,
+          evaluate_subscripts_def, lift_sum_def,
           lift_option_type_def, ignore_bind_def] >>
      `lookup_scopes_val id es.scopes = SOME entry.value` by
        (qpat_x_assum `lookup_scopes _ _ = _` mp_tac >>
@@ -424,7 +424,7 @@ Theorem eval_stmt_annassign_value:
       read_result cx tv es1 = (INL v, es2) /\
       lookup_scopes id es2.scopes = NONE /\ es2.scopes = sc :: rest /\
       es' = es2 with scopes :=
-              (sc |+ (id, <| assignable := T; type := tyv; value := v; popped := [] |>))
+              (sc |+ (id, <| assignable := T; type := tyv; value := v |>))
               :: rest
 Proof
   rpt gen_tac >>
@@ -454,7 +454,7 @@ Theorem eval_stmt_annassign_read_value:
       (do tv <- eval_expr cx e; read_result cx tv od) es = (INL v, es1) /\
       lookup_scopes id es1.scopes = NONE /\ es1.scopes = sc :: rest /\
       es' = es1 with scopes :=
-        (sc |+ (id, <| assignable := T; type := tyv; value := v; popped := [] |>))
+        (sc |+ (id, <| assignable := T; type := tyv; value := v |>))
         :: rest
 Proof
   rpt strip_tac >> drule eval_stmt_annassign_value >> strip_tac >>
@@ -624,10 +624,10 @@ Theorem stmt_state_rel_declare_memory:
     memory_value_rel tyv v (w2n w) t.vs_memory ==>
     stmt_state_rel H ctx func cenv cx
       (es with scopes :=
-         (sc |+ (id, <| assignable := a; type := tyv; value := v; popped := [] |>)) :: rest) t
+         (sc |+ (id, <| assignable := a; type := tyv; value := v |>)) :: rest) t
 Proof
   rpt gen_tac >> strip_tac >> gs[] >>
-  qabbrev_tac `entry = <| assignable := a; type := tyv; value := v; popped := [] |>` >>
+  qabbrev_tac `entry = <| assignable := a; type := tyv; value := v |>` >>
   qabbrev_tac `scs' = (sc |+ (id, entry)) :: rest` >>
   `local_ptrs_rel func cenv (sc :: rest) s /\ alloca_inv s` by
     fs[stmt_state_rel_def, state_rel_def] >>
@@ -718,7 +718,7 @@ Theorem stmt_state_rel_declare_store:
     val_wf tyv v ==>
     stmt_state_rel H ctx func cenv cx
       (es with scopes :=
-         (sc |+ (id, <| assignable := a; type := tyv; value := v; popped := [] |>)) :: rest)
+         (sc |+ (id, <| assignable := a; type := tyv; value := v |>)) :: rest)
       (mstore (w2n w) x s)
 Proof
   rpt strip_tac >>
@@ -776,7 +776,7 @@ Theorem stmt_state_rel_declare_word:
     word_memory_type tyv ==>
     stmt_state_rel H ctx func cenv cx
       (es with scopes :=
-         (sc |+ (id, <| assignable := a; type := tyv; value := v; popped := [] |>)) :: rest)
+         (sc |+ (id, <| assignable := a; type := tyv; value := v |>)) :: rest)
       (mstore (w2n w) (val_to_w256 v) s)
 Proof
   rpt gen_tac >> strip_tac >>

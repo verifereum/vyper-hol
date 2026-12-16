@@ -238,6 +238,44 @@ Proof
   Cases_on `well_typed_expr env e0` >> gvs[]
 QED
 
+Theorem supported_nested_scalar_shapes[local]:
+  supported_nested_type supported_scalar_type fuel tops (BaseT (StringT n)) /\
+  supported_nested_type supported_scalar_type fuel tops (BaseT (BytesT (Dynamic n))) /\
+  (supported_nested_type supported_scalar_type fuel tops (ArrayT t (Dynamic n)) <=>
+   supported_nested_type supported_scalar_type fuel tops t) /\
+  (supported_nested_type supported_scalar_type fuel tops (ArrayT t (Fixed n)) <=>
+   0 < n /\ supported_nested_type supported_scalar_type fuel tops t) /\
+  (supported_nested_type supported_scalar_type fuel tops (TupleT ts) <=>
+   ~NULL ts /\ EVERY (supported_nested_type supported_scalar_type fuel tops) ts)
+Proof
+  rpt conj_tac >>
+  FIRST [CONV_TAC (LAND_CONV (REWR_CONV supported_nested_type_def)),
+         CONV_TAC (REWR_CONV supported_nested_type_def)] >>
+  simp[supported_scalar_type_def, supported_word_type_def, supported_string_type_def]
+QED
+
+Theorem supported_nested_scalar_type_fits[local]:
+  (!t u. arg_type_fits t u ==>
+    supported_nested_type supported_scalar_type fuel tops t ==>
+    supported_nested_type supported_scalar_type fuel tops u) /\
+  (!ts us. arg_types_fit ts us ==>
+    NULL ts = NULL us /\
+    (EVERY (supported_nested_type supported_scalar_type fuel tops) ts ==>
+     EVERY (supported_nested_type supported_scalar_type fuel tops) us))
+Proof
+  ho_match_mp_tac arg_type_fits_ind >> rpt conj_tac >> rpt gen_tac >>
+  simp[arg_type_fits_def, supported_nested_scalar_shapes] >>
+  metis_tac[]
+QED
+
+Theorem supported_place_type_fits:
+  supported_place_type tops t /\ arg_type_fits t u ==>
+  supported_place_type tops u
+Proof
+  simp[supported_place_type_def] >>
+  metis_tac[cj 1 supported_nested_scalar_type_fits]
+QED
+
 Theorem array_constant_supported_place[local]:
   constant_expr [(NONE,tops)] e /\ const_local_refs e = [] /\
   well_typed_expr env e /\ supported_pure_expr tops e /\
@@ -253,10 +291,15 @@ Proof
     gvs[constant_expr_def, const_local_refs_def, declared_constant_def]) >>
   gvs[constant_expr_def, const_local_refs_def, supported_pure_expr_def,
       well_typed_expr_def, expr_type_def] >> rpt strip_tac >> gvs[]
-  >- (rename1 `expr_type arm = ArrayT ty bd` >>
+  >- (rename1 `type_widens_to env.type_defs (expr_type arm) (ArrayT ty bd)` >>
+      `arg_type_fits (expr_type arm) (ArrayT ty bd)` by fs[type_widens_to_def] >>
+      `?at ab. expr_type arm = ArrayT at ab` by
+        (Cases_on `expr_type arm` >> Cases_on `bd` >> gvs[arg_type_fits_def]) >>
       qpat_x_assum `!m. _` (qspec_then `expr_size arm` mp_tac) >>
       (impl_tac >- decide_tac) >>
-      disch_then (qspec_then `arm` mp_tac) >> simp[] >> metis_tac[])
+      disch_then (qspec_then `arm` mp_tac) >> simp[] >>
+      disch_then (qspec_then `env` mp_tac) >>
+      simp[] >> metis_tac[supported_place_type_fits])
   >- (Cases_on `l` >> gvs[well_typed_literal_def])
   >- (Cases_on `b` >>
       gvs[constant_builtin_def, well_typed_builtin_app_def,
@@ -704,7 +747,7 @@ Proof
 QED
 
 Theorem closed_constant_typing[local]:
-  env'.type_defs = env.type_defs ==>
+  env'.type_defs = env.type_defs /\ env'.flag_members = env.flag_members ==>
   !tops.
   (!e. constant_expr [(NONE,tops)] e /\ const_local_refs e = [] /\
     well_typed_expr env e ==> well_typed_expr env' e) /\
@@ -850,11 +893,13 @@ Proof
      metis_tac[lower_vyper_runtime_unit_consts_guard]) >>
   drule_all checked_module_consts_env_replacement_typed >> strip_tac >>
   `well_typed_expr env x` by
-    (`env.type_defs = (artifact_env art [(NONE,tops)] NONE).type_defs` by
-       simp[artifact_env_def] >>
-     qpat_x_assum `env.type_defs = _.type_defs`
-       (qspec_then `tops`
-          (qspec_then `x` mp_tac o CONJUNCT1) o MATCH_MP closed_constant_typing) >>
+    (`env.type_defs = (artifact_env art [(NONE,tops)] NONE).type_defs /\
+      env.flag_members = (artifact_env art [(NONE,tops)] NONE).flag_members` by
+       simp[artifact_env_def, function_entry_env_def, FOLDL_extend_local_args_static] >>
+     mp_tac (Q.INST [`env'` |-> `env`, `env` |-> `artifact_env art [(NONE,tops)] NONE`]
+       closed_constant_typing) >>
+     simp[] >> disch_then (qspec_then `tops`
+       (qspec_then `x` mp_tac o CONJUNCT1)) >>
      simp[]) >>
   irule constant_public_getter_typing >>
   goal_assum (drule_at Any) >>

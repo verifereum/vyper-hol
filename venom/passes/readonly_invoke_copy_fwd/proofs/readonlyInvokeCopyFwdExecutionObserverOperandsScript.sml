@@ -21,6 +21,9 @@ Theorem ricf_execution_sha3_operands_next:
   EVERY wf_function C.ctx_functions /\ EVERY wf_ssa C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
   ricf_full_alloca_copies fn /\ ricf_src_alloca fn /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ptr_discipline lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ ~in_revert_forward fn s /\
   inst.inst_opcode = SHA3 /\ step_inst fuel C inst s = OK u /\
@@ -46,7 +49,7 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   `op_taint tn addr = {} /\ op_taint tn sizeop = {}` by
     metis_tac[taint_ok_observation_operand, MEM] >>
   `eval_operand sizeop t = SOME size_word` by
@@ -94,8 +97,13 @@ Proof
     metis_tac[ptr_discipline_fn_ptr_ok] >>
   `MEM fn C.ctx_functions /\ FDOM G SUBSET fn_pv P fn` by
     metis_tac[frame_reachable_prov_support] >>
-  `fn_ptr_ok P fn /\ taint_ok fn tn inst s /\ MEM inst (fn_insts fn)` by
-    metis_tac[EVERY_MEM, ptr_discipline_def, active_inst_mem_fn_insts] >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+     MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
+  `fn_ptr_ok P fn /\ MEM inst (fn_insts fn)` by
+    metis_tac[EVERY_MEM, active_inst_mem_fn_insts] >>
   `ptr_use_ok P (fn_pv P fn) inst` by (irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
   `op_prov G op = NONE` by
     (Cases_on `op` >> simp[op_prov_def] >>
@@ -163,8 +171,13 @@ Proof
      metis_tac[occ_frame_reachable_projection]) >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     metis_tac[ptr_discipline_fn_ptr_ok] >>
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
   `MEM fn C.ctx_functions /\ taint_ok fn tn inst s` by
-    metis_tac[ptr_discipline_def, frame_reachable_prov_support] >>
+    metis_tac[ptr_discipline_def, ptr_state_ok_def, frame_reachable_prov_support] >>
   `fn_inst_wf fn` by metis_tac[EVERY_MEM] >>
   `inst_wf inst` by
     (fs[fn_inst_wf_def, active_inst_def] >> metis_tac[MEM_EL]) >>

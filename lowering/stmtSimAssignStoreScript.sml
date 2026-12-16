@@ -45,7 +45,7 @@ QED
 
 (* write_place on a local: unless it fails with a type error (not in
    scope, not assignable), it replaces the value of id in the scope that
-   holds it, and clears the entry's pop history. *)
+   holds it. *)
 Theorem write_place_local:
   !cx id v es res es'.
     write_place cx (MemoryPlace id []) v es = (res, es') /\
@@ -54,7 +54,7 @@ Theorem write_place_local:
       find_containing_scope id es.scopes = SOME (pre, env, entry, rest) /\
       entry.assignable /\ res = INL () /\
       es' = es with scopes :=
-              pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) ::
+              pre ++ (env |+ (id, entry with value := v)) ::
               rest
 Proof
   rpt gen_tac >>
@@ -84,10 +84,10 @@ Theorem local_ptrs_rel_write_local_scopes:
            mem_bytes_at b n t.vs_memory = mem_bytes_at b n s.vs_memory) /\
     val_wf entry.type v /\ memory_value_rel entry.type v (w2n w) t.vs_memory ==>
     local_ptrs_rel func cenv
-      (pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest) t
+      (pre ++ (env |+ (id, entry with value := v)) :: rest) t
 Proof
   rpt gen_tac >> strip_tac >>
-  qabbrev_tac `entry' = entry with <|value := v; popped := []|>` >>
+  qabbrev_tac `entry' = entry with value := v` >>
   qabbrev_tac `scs' = pre ++ (env |+ (id, entry')) :: rest` >>
   `t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next` by
     (qpat_x_assum `t with <|vs_vars := _; vs_memory := _|> = s` mp_tac >>
@@ -188,11 +188,11 @@ Theorem stmt_state_rel_write_local:
     val_wf entry.type v /\ memory_value_rel entry.type v (w2n w) t.vs_memory ==>
     stmt_state_rel H ctx func cenv cx
       (es with scopes :=
-         pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+         pre ++ (env |+ (id, entry with value := v)) :: rest)
       t
 Proof
   rpt gen_tac >> strip_tac >>
-  qabbrev_tac `entry' = entry with <|value := v; popped := []|>` >>
+  qabbrev_tac `entry' = entry with value := v` >>
   qabbrev_tac `scs' = pre ++ (env |+ (id, entry')) :: rest` >>
   `t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
    t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
@@ -339,7 +339,7 @@ Theorem stmt_state_rel_write_local_word:
     memory_value_rel entry.type v (w2n w) (mstore (w2n w) wd s).vs_memory ==>
     stmt_state_rel H ctx func cenv cx
       (es with scopes :=
-         pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+         pre ++ (env |+ (id, entry with value := v)) :: rest)
       (mstore (w2n w) wd s)
 Proof
   rpt strip_tac >>
@@ -380,7 +380,7 @@ Theorem stmt_state_rel_write_local_store:
     lookup_var p s = SOME w /\ store_lays_out etv entry.type v ==>
     stmt_state_rel H ctx func cenv cx
       (es with scopes :=
-         pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+         pre ++ (env |+ (id, entry with value := v)) :: rest)
       (mstore (w2n w) (typed_val_to_w256 etv v) s)
 Proof
   rpt strip_tac >> drule store_lays_out_memory_value_rel >>
@@ -397,7 +397,7 @@ Theorem local_ptrs_rel_write_local_store:
     FLOOKUP cenv.ce_vars id = SOME (PtrVar (Var p) sz) /\
     lookup_var p s = SOME w /\ store_lays_out etv entry.type v ==>
     local_ptrs_rel func cenv
-      (pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) :: rest)
+      (pre ++ (env |+ (id, entry with value := v)) :: rest)
       (mstore (w2n w) (typed_val_to_w256 etv v) s)
 Proof
   rpt strip_tac >>
@@ -437,7 +437,7 @@ Theorem assign_local_store_run_framed:
     ?dw t. lookup_var p s = SOME dw /\
         stmt_state_rel H ctx func cenv cx
           (es with scopes :=
-             pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) ::
+             pre ++ (env |+ (id, entry with value := v)) ::
              rest) t /\
         ~t.vs_halted /\ t.vs_current_bb = st'.cs_current_bb /\
         t.vs_inst_idx = LENGTH st'.cs_current_insts /\
@@ -501,7 +501,7 @@ Theorem assign_local_store_run:
     store_lays_out etv entry.type v ==>
     ?t. stmt_state_rel H ctx func cenv cx
           (es with scopes :=
-             pre ++ (env |+ (id, entry with <|value := v; popped := []|>)) ::
+             pre ++ (env |+ (id, entry with value := v)) ::
              rest) t /\
         ~t.vs_halted /\ t.vs_current_bb = st'.cs_current_bb /\
         t.vs_inst_idx = LENGTH st'.cs_current_insts /\

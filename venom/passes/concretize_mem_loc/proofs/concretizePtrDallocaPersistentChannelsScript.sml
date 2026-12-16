@@ -88,10 +88,33 @@ Proof
   simp[ptr_lookup_transport_def, ptr_value_transport_scalar_empty]
 QED
 
+Theorem ptr_dalloca_persistent_nonwindow[local]:
+  ptr_paired_prefix R lp positions lo vs C C'
+    h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  MEM a.po_inst.inst_opcode [SSTORE;TSTORE;ISTORE;CALL;DELEGATECALL;CREATE;CREATE2] ==>
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state
+Proof
+  strip_tac >>
+  drule ptr_paired_prefix_transcript >> strip_tac >>
+  drule ptr_structural_transcript_erasure >> strip_tac >>
+  drule ptr_structural_trace_source >> strip_tac >>
+  drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def] >>
+  strip_tac >>
+  drule (REWRITE_RULE [GSYM AND_IMP_INTRO]
+    decodeStopReachTheory.frame_reachable_while_not_decode_stop) >>
+  fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+     decodeAbortDefsTheory.operand_only_opcode_def]
+QED
+
 Theorem ptr_dalloca_persistent_context[local]:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs ==>
+  o1_ctx_shape C /\ ptr_discipline lo C vs /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
   ?P. fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\
     MEM a.po_inst (fn_insts a.po_fn) /\ inst_wf a.po_inst /\
     taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
@@ -124,6 +147,8 @@ Proof
   `!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn` by
     (rpt strip_tac >> irule ptr_source_tagged_var_support >>
      rpt (goal_assum (drule_at Any))) >>
+  `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
+    (fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
   qexists `P` >>
   drule ptr_paired_prefix_endpoint >> strip_tac >>
   fs[ptr_paired_sample_def, ptr_discipline_def, o1_ctx_shape_def,
@@ -139,8 +164,11 @@ Theorem ptr_dalloca_paired_persistent_selectors:
     a.po_inst.inst_operands = [key;data] ==>
     eval_operand key at.po_state = eval_operand key a.po_state
 Proof
-  strip_tac >> drule_all ptr_dalloca_persistent_context >> strip_tac >>
-  rpt strip_tac >> drule_all ptr_dalloca_store_selector_equal >> simp[]
+  strip_tac >> rpt strip_tac >>
+  `MEM a.po_inst.inst_opcode [SSTORE;TSTORE;ISTORE;CALL;DELEGATECALL;CREATE;CREATE2]` by (fs[] >> metis_tac[]) >>
+  drule_all ptr_dalloca_persistent_nonwindow >> strip_tac >>
+  drule_all ptr_dalloca_persistent_context >> strip_tac >>
+  drule_all ptr_dalloca_store_selector_equal >> simp[]
 QED
 
 Theorem ptr_dalloca_call_adoption:
@@ -220,19 +248,6 @@ Proof
   simp[] >> metis_tac[]
 QED
 
-Theorem ptr_dalloca_paired_call_adoption:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  o1_ctx_shape C /\ ptr_discipline lo C vs /\
-  a.po_inst.inst_opcode = CALL /\
-  step_inst fuel C a.po_inst a.po_state = OK post /\
-  step_inst fuelT C' a.po_inst at.po_state = OK postT ==>
-  (ptr_call_adopted a.po_state post = ptr_call_adopted at.po_state postT)
-Proof
-  strip_tac >> drule_all ptr_dalloca_persistent_context >> strip_tac >>
-  drule_all ptr_dalloca_call_adoption >> simp[]
-QED
-
 (* Actual executions, rather than independent guessed poststates, determine
    the reset guard.  Incoming variable-mask inclusion supplies only store
    data inclusion; selector equality above comes from clean scalar values. *)
@@ -266,6 +281,8 @@ Proof
     gvs[concretize_inst_with_positions_def] >>
   `step_inst fuelT C' a.po_inst at.po_state = OK postT` by metis_tac[] >>
   irule ptr_dalloca_persistent_next >> simp[] >> strip_tac >>
+  `MEM a.po_inst.inst_opcode [SSTORE;TSTORE;ISTORE;CALL;DELEGATECALL;CREATE;CREATE2]` by simp[] >>
+  drule_all ptr_dalloca_persistent_nonwindow >> strip_tac >>
   drule_all ptr_dalloca_persistent_context >> strip_tac >>
   `MEM a.po_inst.inst_opcode [CALL;DELEGATECALL;CREATE;CREATE2]` by simp[] >>
   drule_all ptr_dalloca_oracle_adoption >> simp[]

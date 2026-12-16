@@ -34,9 +34,9 @@ Theorem body_full_local_copy_post:
   (!i. ~(w2n dst <= i /\ i < w2n dst + type_memory_size entry.type) ==>
     (i IN tf.t_mem <=> i IN tn.t_mem)) ==>
   stmt_state_rel H ctx func cenv cx
-    (es with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest) t /\
+    (es with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest) t /\
   ghost_inv_at D lo d cenv cx
-    (es with scopes := pre ++ (sc |+ (id,entry with <|value := v; popped := []|>)) :: rest)
+    (es with scopes := pre ++ (sc |+ (id,entry with value := v)) :: rest)
     Gf tf t
 Proof
   strip_tac >>

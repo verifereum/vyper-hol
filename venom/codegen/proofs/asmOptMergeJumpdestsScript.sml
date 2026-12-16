@@ -787,7 +787,7 @@ Proof
   gvs[sv_rel_def, sval_val_def]
 QED
 
-Theorem within_ok_rename[local]:
+Theorem within_ok_rename:
   sym_within_ok R Q ∧ LIST_REL (sv_rel x y) stk stk' ⇒
   (Q (rename_push_label x y i) ⇔ Q i) ∧
   (R (rename_push_label x y i) stk' ⇔ R i stk)

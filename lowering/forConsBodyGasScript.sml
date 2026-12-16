@@ -13,7 +13,7 @@ Theorem captured_storage_body_admissible:
   lookup_scopes id es.scopes = NONE /\ read_result cx a es = (INL v,es) ==>
   gas_admissible (eval_stmts cx stmts) (stmt_res_ok (InLoop exit incr))
     (es with <| scopes :=
-      (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v; popped := []|>)) :: es.scopes;
+      (FEMPTY |+ (id, <|assignable := F; type := tyv; value := v|>)) :: es.scopes;
       gas_obs := [] |>)
 Proof
   strip_tac >> simp[gas_admissible_def] >> rpt gen_tac >> strip_tac >>

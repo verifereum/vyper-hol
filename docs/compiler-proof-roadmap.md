@@ -500,12 +500,12 @@ this documentation does not newly execute or certify them. **First future
 step: independently check the concrete witness against current definitions,
 save the counterexample, then minimally repair the falsified contract while
 preserving old proof text. Never attempt to prove the known-false closed
-`dft_schedule_safe` premise.** An existing conditional pass theorem is not a
-producer of that premise or proof of the driver.
+`dft_schedule_safe` premise.** The three unused pass theorems that assumed
+this premise have been removed.
 
 | Input | Known witness / problem | Concrete obligation before S4/S6 can be proved |
 |---|---|---|
-| F25 schedule | `MSTORE %p %v; ASSERT %x; RETURN %p 32` schedules ASSERT first, falsifying closed `dft_schedule_safe`. | Check actual `dft_fn`/`dft_block`/`build_eda`, then new correctness argument under raw shape/memory. Do not cite `dft_pass_correct` as unconditional preservation. |
+| F25 schedule | `MSTORE %p %v; ASSERT %x; RETURN %p 32` schedules ASSERT first, falsifying closed `dft_schedule_safe`. | Check actual `dft_fn`/`dft_block`/`build_eda`, then new correctness argument under raw shape/memory. |
 | F25 failure transport | ASSERT hoists before INVOKE or RETURNDATACOPY: INVALID vs REVERT, changed revert bytes; if callee STOPs, raw Halt vs output Abort. Two GAS instructions can swap. | D17 allows the first abort weakenings, not Halt->Abort. Raw shape excludes callee STOP/RETURN and ASSERT_UNREACHABLE. Prove call order/state-write barriers and permitted hoisting, not failure request/byte equality. |
 | F26 entry / labels | Blocks `[B; A; X]`: B loads calldata/JNZ A X, A does GAS (or CALL)/JMP B, X STOP. SimplifyCFG can merge into entry B and start at A; Label in a terminator's value position counts as successor. | Independently check merge witness; carry `first_block_no_preds` and `label_positions_ok` from S2 through actual SimplifyCFG/label map. General well-formedness alone is insufficient. |
 | F26 dispatched variants | MakeSSA/LowerDload/SUE/CFGNormalization APIs differ from dispatch; call exclusions, missing returndata/immutables and contradictory empty-label/layout premises. | Bridge or re-prove the **actual dispatched functions**, preserving successful observables. Old pass APIs alone prove neither S4 nor S6. |
@@ -515,7 +515,7 @@ Actual owners to inspect: [driver](../venom/defs/venomPipelineDriverScript.sml),
 [dispatcher](../venom/defs/venomPassDispatcherScript.sml),
 [schedule](../venom/defs/venomPassScheduleScript.sml),
 [DFT definitions](../venom/passes/dft/defs/dftDefsScript.sml),
-[conditional DFT correctness](../venom/passes/dft/proofs/dftCorrectnessScript.sml),
+[DFT proof lemmas and premise refutation](../venom/passes/dft/proofs/dftCorrectnessScript.sml),
 [SimplifyCFG](../venom/passes/simplify_cfg/defs/simplifyCfgDefsScript.sml).
 The executed sequence is SimplifyCFG/DretDesugar pre-walk, unreachable pruning,
 then callee-first MakeSSA, LowerDload, ConcretizeMemLoc, FmpLowering, MakeSSA,

@@ -38,6 +38,7 @@ QED
 Theorem ld_frame_call_taint[local]:
   ptr_discipline_upto lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t A frames N /\
+  inst.inst_opcode = INVOKE /\
   s.vs_gas_readings = t.vs_gas_readings /\
   setup_callee gcallee ys t = SOME v /\ enters_block gcallee v t1 /\
   gas_cut n vs t1 ==> taint_ok fn tn inst s
@@ -45,7 +46,12 @@ Proof
   strip_tac >> drule_all_then assume_tac ld_callee_entry_cut_back >>
   drule_then strip_assume_tac ld_sync_source >>
   `gas_cut n vs s` by gvs[gas_cut_def] >>
-  fs[ptr_discipline_upto_def] >> metis_tac[]
+  `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+   ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+  simp[]
 QED
 
 Theorem ld_frame_call_operational_push[local]:

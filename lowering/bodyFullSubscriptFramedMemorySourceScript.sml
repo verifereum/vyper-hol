@@ -60,7 +60,7 @@ Theorem framed_memory_raw_layout:
   read_result cx r mid = (INL v,mid) /\ eval_operand p.ptr_operand u = SOME a /\
   (!tr slot stv. r <> PlaceR (StoragePlace tr slot stv)) ==>
   (r = Value v \/ ?id path. r = PlaceR (MemoryPlace id path) /\
-     runtime_place_typed cx mid (MemoryPlace id path) tv /\ popped_keys_indexed mid.scopes) /\
+     runtime_place_typed cx mid (MemoryPlace id path) tv) /\
   (!id path. r = PlaceR (MemoryPlace id path) ==>
      place_ptr_rel ce cx u r a (SOME LocMemory) (Type ty))
 Proof
@@ -71,7 +71,6 @@ Proof
   rename1 `PlaceR pl` >> Cases_on `pl` >>
   fs[loweringPostsTheory.vv_place_ptr_def] >>
   rename1 `runtime_place_typed cx mid (MemoryPlace id path) tv` >>
-  `popped_keys_indexed mid.scopes` by fs[expr_sim_inv_mods_def] >>
   simp[loweringPostsTheory.place_ptr_rel_def] >>
   qpat_x_assum `runtime_place_typed _ _ _ _` mp_tac >>
   simp[vyperPlaceTypingTheory.runtime_place_typed_memory] >> strip_tac >>

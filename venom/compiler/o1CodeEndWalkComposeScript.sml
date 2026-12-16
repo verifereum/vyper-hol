@@ -39,10 +39,11 @@ Theorem o1_code_end_walk_stages_sim:
 Proof
   strip_tac >>
   `LENGTH o1_fn_passes = 9` by EVAL_TAC >>
-  `max_live_eom (stage 4) = max_live_eom (stage 9)` by
+  `max_live_eom (stage 3) = max_live_eom (stage 9) /\
+   max_live_eom (stage 4) = max_live_eom (stage 9)` by
     (drule o1_walk_stages_max_live_eom >> strip_tac >>
      qpat_assum `!j. _` (qspec_then `1` mp_tac) >>
-     qpat_x_assum `!j. _` (qspec_then `6` mp_tac) >> simp[]) >>
+     qpat_x_assum `!j. _` (qspec_then `6` mp_tac) >> simp[] >> metis_tac[]) >>
   `!k. k < 9 ==> o1_pre k (stage k) (stage (SUC k))` by
     simp[o1_pre_def] >>
   map_every (fn q =>
@@ -92,8 +93,14 @@ Resume o1_code_end_walk_stages_sim[forward]:
   drule_all lower_dload_stage_protected_lifetime >> strip_tac >>
   `EVERY no_raw_fmp_ops (stage 2).ctx_functions` by simp[] >>
   `EVERY no_raw_fmp_ops (stage 3).ctx_functions` by simp[] >>
-  drule_all ((PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND] (SRULE [o1_fn_passes_def] code_end_middle_stage_contracts))) >>
-  strip_tac >>
+  `!eom. max_live_eom (stage 3) = SOME eom ==> eom < 2 ** 254` by
+    (fs[fmp_variant_room_def] >> metis_tac[]) >>
+  mp_tac (Q.INST [`C2` |-> `stage 2`, `C3` |-> `stage 3`,
+                  `C4` |-> `stage 4`, `C5` |-> `stage 5`, `s` |-> `vi`]
+    (PURE_REWRITE_RULE
+      [EVAL ``EL 2 o1_fn_passes``, EVAL ``EL 3 o1_fn_passes``,
+       EVAL ``EL 4 o1_fn_passes``] code_end_middle_stage_contracts)) >>
+  (impl_tac >- simp[]) >> strip_tac >>
   drule_all concretize_stage_protected_lifetime >> strip_tac >>
   drule_all fmp_stage_protected_lifetime >> strip_tac >>
   `fmp_variant_room (SOME fmp) (stage 4) vo` by
@@ -220,6 +227,7 @@ Proof
   `fmp_variant_room (SOME fmp) (stage 4) v7` by fs[fmp_variant_room_def] >>
   `eom <= w2n vi.vs_initial_fmp` by
     (simp[] >> metis_tac[fmp_variant_room_raw_eom]) >>
+  `eom < 2 ** 254` by (fs[fmp_variant_room_def] >> metis_tac[]) >>
   `code_end_offset_ok (raw_reachable vi) (stage 3)` by
     (irule concretize_code_end_offset_ok >> metis_tac[]) >>
   `o1_static_inv D (stage 3) vi` by fs[o1_inv_def] >>

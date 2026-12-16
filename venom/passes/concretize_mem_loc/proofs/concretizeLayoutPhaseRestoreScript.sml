@@ -1,5 +1,6 @@
 Theory concretizeLayoutPhaseRestore
-Ancestors concretizeLayoutPhaseSuccess concretizeLayoutPhaseOrigin
+Ancestors
+  ptrSafeRun[qualified] concretizeLayoutPhaseSuccess concretizeLayoutPhaseOrigin
   concretizeLayoutCutSafe concretizeLayoutSupplement concretizeLayoutReaderContext
   concretizeLayoutPositions o1ScheduleDecomp o1SafeUpto
   concretizePtrRestoreOwnership fmpRestoreEraseProps fmpRestoreRuntime ptrDiscipline
@@ -67,10 +68,17 @@ Proof
      qpat_assum `EL g.lop_cursor (q0::qs) = JointConfig _ _ _ _ _ _ _ _ _ _ _`
        (fn eq => PURE_REWRITE_TAC [eq, joint_config_reachable_def]) >>
      metis_tac[joint_origin_history_erasure]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[origin_frame_erasure]) >>
+  `taint_ok fn tn inst s` by (drule_all layout_cut_safe_ptr_edge >> simp[]) >>
   drule_all layout_cut_safe_ptr_edge >> strip_tac >>
   drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
   `ctx_has_dalloca C` by
-    (`MEM fn C.ctx_functions` by metis_tac[origin_frame_erasure, frame_reachable_functions_member] >>
+    (`MEM fn C.ctx_functions` by metis_tac[origin_frame_erasure, ptrSafeRunTheory.frame_reachable_functions_member] >>
      `MEM alloc (fn_insts fn)` by metis_tac[MEM, MEM_FILTER] >>
      simp[ctx_has_dalloca_def, EXISTS_MEM] >> qexists_tac `fn` >> simp[] >>
      qexists_tac `alloc` >> simp[]) >>

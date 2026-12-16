@@ -134,7 +134,8 @@ Theorem subscript_live_slot_select_full:
                ptr_buf_ok cenv (Subscript ann obj idx) op G t) /\
       (!t' p. (LocatedValue ann (mk_ptr dst loc)) = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
               ptr_buf_ok cenv (Subscript ann obj idx) p.ptr_operand G t) /\
-      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn)
+      ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      t.vs_memory = u.vs_memory /\ tn.t_mem = tni.t_mem)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
@@ -370,9 +371,11 @@ Proof
      qexistsl [`Gq`,`fin`,`Abort Revert_abort q`,`INR (Error (RuntimeError msg))`,`tnq`] >>
      gvs[exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def,
          fragExecTheory.exit_result_def]) >>
-  `0 <= i /\ Num i < bound_length bd /\
-   (!n. bd = Dynamic n ==> Num i < w2n (lookup_storage slot (get_storage cx fin tr)))` by
-    fs[Abbr `dyn`, AllCaseEqs()] >>
+  qpat_assum `idx_in_range _ iw nw <=> _` (drule_then strip_assume_tac o iffLR) >>
+  `!n. bd = Dynamic n ==> Num i < w2n (lookup_storage slot (get_storage cx fin tr))` by
+    (qx_gen_tac `n` >> disch_tac >>
+     qpat_assum `dyn ==> _` irule >>
+     qpat_assum `bd = Dynamic n` (fn th => simp[NoAsms, Abbr `dyn`, th])) >>
   `iw = n2w (Num i)` by
     (`i2w i = iw` by
        (Cases_on `is_signed_type (expr_type idx)` >- simp[integer_wordTheory.i2w_w2i] >>

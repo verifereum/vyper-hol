@@ -119,9 +119,11 @@ Proof
   disch_then (qspec_then `observed.cu_context` strip_assume_tac) >>
   irule ptr_output_suspended_descendant_separation_static >>
   rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-  TRY (qexists `P` >> first_assum ACCEPT_TAC >> NO_TAC) >>
-  TRY (goal_assum (drule_at (Pat `ptr_chrono_history _ _ _ _`))) >>
-  metis_tac[]
+  TRY (qexists_tac `P` >> first_assum ACCEPT_TAC >> NO_TAC) >>
+  qexistsl_tac [`C`, `C'`, `Allocation aid`, `addr`, `db`, `desc`, `ds`,
+    `endpoint`, `fn'`, `h`, `items`, `k`, `xs`, `n`, `names`, `out`,
+    `reserved`, `rpolicy`, `s`, `stk`, `t`, `vs`] >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem ptr_output_tagged_ancestor_destination_separation:

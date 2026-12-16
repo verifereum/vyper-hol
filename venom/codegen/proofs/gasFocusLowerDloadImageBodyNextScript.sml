@@ -15,6 +15,8 @@ Theorem ld_focus_image_body_next:
   o1_ctx_shape C /\ o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\
   code_layout_valid vs /\ o1_safe_upto D lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t0 A frames N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ^ld_probe_stable lo P Sigma names fs f0 A0 A frames /\
   gn = ld_image (HD frames) /\
   ld_envelope (HD frames).lf_supply fn s s.vs_inst_idx X p /\
@@ -33,6 +35,8 @@ Theorem ld_focus_image_body_next:
      ((?v. z = OK v /\ gas_cut n vs v) \/ (?rt v. z = IntRet rt v /\ gas_cut n vs v))) ==>
   ?PG1 G1 tn1 i s1 b1 A1 frames1 N1 Y p1 h1 j.
     ld_sync lo P C vs stk PG1 G1 tn1 fn i s1 b1 A1 frames1 N1 /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG1 G1 tn1 fn i s1 /\
     ^ld_probe_stable lo P Sigma names fs f0 A0 A1 frames1 /\
     gn = ld_image (HD frames1) /\
     ld_envelope (HD frames1).lf_supply fn s1 s1.vs_inst_idx Y p1 /\
@@ -141,6 +145,15 @@ Resume ld_focus_image_body_next[last]:
     (Q.INST [`fs0` |-> `fs`] (BETA_RULE (REWRITE_RULE [LET_THM] ld_focus_scratch_body_next)))) >>
   disch_then (qx_choose_then `ss` (qx_choose_then `g`
     (qx_choose_then `i` (qx_choose_then `Y` strip_assume_tac)))) >>
+  `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
+    (`inst.inst_opcode = DLOAD \/ inst.inst_opcode = DLOADBYTES` by
+       metis_tac[ld_envelope_ordinary] >> fs[is_terminator_def]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
+    fn i g.lf_src` by
+    (qpat_assum `g.lf_src = _` (fn th => REWRITE_TAC[th]) >>
+     irule ptrDisciplineTheory.frame_reachable_while_next >>
+     metis_tac[ld_sync_source]) >>
   qexistsl_tac [`PG`,`step_prov PG G inst ss`,`step_taint inst s ss tn`,`i`,
                 `g.lf_src`,`q`,`A`,`g::fs`,`N`,`Y`,`q.vs_inst_idx`,`0`,`j`] >>
   gns[Abbr `q`, HD, EL] >> metis_tac[ld_prefix_bound]

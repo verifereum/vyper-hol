@@ -143,7 +143,10 @@ Theorem extcall_return_sized_decode:
           output) Gd z /\
         ghost_inv_at (DF H) lo rb cenv cx ee Gd td z /\
         ghost_kept_at lo cenv es sa G0 tn0 s0 Gd td /\
-        s0.vs_alloca_next <= z.vs_alloca_next)
+        s0.vs_alloca_next <= z.vs_alloca_next /\
+        (!i. i < lo ==>
+          mem_bytes_at i 1 z.vs_memory = mem_bytes_at i 1 u.vs_memory /\
+          (i IN td.t_mem ==> i IN tm.t_mem)))
 Proof
   disch_then (mk_asm "valid") >> disch_then (mk_asm "reject") >>
   strip_tac >>

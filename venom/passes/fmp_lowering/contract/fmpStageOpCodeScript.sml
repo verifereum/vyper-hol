@@ -33,26 +33,6 @@ Proof
   gvs[o1_fn_shape_def, wf_function_def, fn_labels_def]
 QED
 
-Triviality fmp_context_root_prefix_opcode:
-  fn_is_context_entry ctx fn /\ lookup_block lbl fn.fn_blocks = SOME bb /\
-  split_fmp_entry fn = SOME layout /\
-  j < (if fn_entry_label fn = SOME lbl then
-         LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions)
-       else phi_prefix_length bb.bb_instructions) ==>
-  j < LENGTH bb.bb_instructions /\
-  (is_param_opcode (EL j bb.bb_instructions).inst_opcode \/
-   (EL j bb.bb_instructions).inst_opcode = PHI)
-Proof
-  strip_tac >>
-  Cases_on `fn_entry_label fn = SOME lbl` >> fs[]
-  >- (Cases_on `layout` >>
-      drule_all fmp_control_entry_prefix >> strip_tac >>
-      fs[EL_APPEND1, EVERY_EL] >> decide_tac) >>
-  conj_tac
-  >- (irule arithmeticTheory.LESS_LESS_EQ_TRANS >>
-      goal_assum (drule_at Any) >> simp[phi_prefix_length_le]) >>
-  metis_tac[phi_prefix_length_el_phi]
-QED
 
 Theorem fmp_stage_kept_inst_at:
   fmp_stage_lowered infos ctx runner fn fn' /\
@@ -110,23 +90,12 @@ Proof
       `!j. j < rp ==> j < LENGTH bb.bb_instructions /\
         (is_param_opcode (EL j bb.bb_instructions).inst_opcode \/
          (EL j bb.bb_instructions).inst_opcode = PHI)` by
-        (rpt gen_tac >> strip_tac >> irule fmp_context_root_prefix_opcode >>
+        (rpt gen_tac >> strip_tac >> irule fmp_control_prefix_opcode >>
          simp[GSYM markerTheory.Abbrev_def] >> metis_tac[]) >>
       Cases_on `rp <= idx`
       >- (`rp <= fmp_erased_index bb.bb_instructions idx` by
-           (`rp <= LENGTH bb.bb_instructions` by
-              (spose_not_then assume_tac >>
-               qpat_assum `!j. j < rp ==> _`
-                 (qspec_then `LENGTH bb.bb_instructions` mp_tac) >> simp[]) >>
-            `EVERY (\i. i.inst_opcode <> SETFMP) (TAKE rp bb.bb_instructions)` by
-              (simp[EVERY_EL, LENGTH_TAKE_EQ] >> rpt strip_tac >>
-               `EL n (TAKE rp bb.bb_instructions) = EL n bb.bb_instructions` by
-                 simp[EL_TAKE] >>
-               qpat_assum `!j. j < rp ==> _` (qspec_then `n` mp_tac) >>
-               gvs[is_param_opcode_iff]) >>
-            drule fmpRestoreErasePlanTheory.fmp_erased_index_kept_prefix >>
-            disch_then (qspecl_then [`DROP rp bb.bb_instructions`, `idx`] mp_tac) >>
-            simp[LENGTH_TAKE_EQ]) >>
+           (irule fmp_decode_prefix_erased >>
+            simp[GSYM markerTheory.Abbrev_def] >> metis_tac[]) >>
           `fmp_erased_index bb.bb_instructions idx <= i` by
             (simp[Abbr `i`, fmp_erased_index_def] >>
              irule arithmeticTheory.LESS_EQ_TRANS >>

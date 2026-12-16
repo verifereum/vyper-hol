@@ -80,6 +80,7 @@ Proof
        (\H res ee G' tn' t'. F)
        (\H res ee gt r.
           intcall_callee_exit_full (DF,lo) H func cenv cx mut nr rtv result_count
+            (bodyPtrDefs$stmts_accesses [(NONE,tops)] ss)
             (if result_count = 0 /\ 0 < rbs then SOME (HD argv) else NONE)
             sa.cs_next_id sb.cs_next_id t tn res ee gt r)` by
     (rpt gen_tac >> strip_tac >> drule_all intcall_callee_full_singleton >> simp[]) >>

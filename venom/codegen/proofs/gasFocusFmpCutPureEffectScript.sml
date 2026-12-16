@@ -177,8 +177,9 @@ Theorem cut_clean_output[local]:
   MEM inst.inst_opcode (^reads ++ ^clean_scalars ++ [EQ;LT;GT]) ==>
   fmp_value_rel sm (out_prov PG G inst s1) (out_taint tn inst s) x x
 Proof
-  strip_tac >> fs[MEM] >>
-  simp[out_prov_def, fmp_value_rel_def,
+  strip_tac >>
+  `out_prov PG G inst s1 = NONE` by fs[MEM, out_prov_def] >>
+  simp[fmp_value_rel_def,
        o1LowerDloadRelocationKernelTheory.ld_value_agree_def, word_agree_except_def]
 QED
 
@@ -216,11 +217,9 @@ Proof
   `out_taint tn inst s = {}` by gvs[MEM, ld_out_taint_default] >>
   Cases_on `op_prov G p` >> Cases_on `op_prov G q` >>
   gvs[MEM, out_prov_def, first_prov_def] >>
-  imp_res_tac fmp_mem_value_clean >> gvs[] >>
-  gvs[fmp_value_rel_def, ld_value_agree_pointer, ld_value_agree_scalar,
-      word_agree_except_def] >>
-  qexistsl [`b`,`c`,`z`] >> simp[] >>
-  wordsLib.WORD_DECIDE_TAC
+  FIRST [MATCH_MP_TAC fmp_value_rel_sub,
+         irule fmp_value_rel_add >>
+         qexistsl [`op_prov G p`,`op_prov G q`]] >> fs[]
 QED
 
 Theorem cut_cmp_site[local]:

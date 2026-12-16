@@ -600,7 +600,7 @@ Proof
   `wb_frame cenv es es' sa s0 s` by
     (qpat_x_assum `wb_frame cenv es es1 sa s0 s` mp_tac >>
      pure_rewrite_tac[loweringPostsTheory.wb_frame_def,
-       loweringPostsTheory.locals_kept_def, loweringPostsTheory.popped_kept_def] >>
+       loweringPostsTheory.locals_kept_def] >>
      qpat_x_assum `es'.scopes = es1.scopes` (fn th => pure_rewrite_tac[th]) >>
      disch_then ACCEPT_TAC) >>
   irule wb_frame_readonly_tail >> qexists_tac `sm` >>

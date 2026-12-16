@@ -77,8 +77,10 @@ Proof
   qexistsl [`bb'`, `phi' with vs_inst_idx := phi_prefix_length bb'.bb_instructions`] >>
   (conj_tac >- first_assum ACCEPT_TAC) >> rpt gen_tac >> strip_tac >> Cases_on `rb'` >>
   gvs[layout_request_OB_def, layout_canonical_OB_def, layout_canonical_result_def,
-    layout_request_EB_def, layout_canonical_EB_def] >>
-  first_x_assum drule >> strip_tac >> fs[layout_completed_jump_def]
+    layout_request_EB_def, layout_canonical_EB_def]
+  >- (qpat_x_assum `!a. layout_canonical_block_witness _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a ==> _`
+        drule >> simp[layout_completed_jump_def]) >>
+  drule_all layout_decode_entry_cannot_finish_block >> simp[]
 QED
 
 Theorem layout_request_run_exit_certificate_fuel:

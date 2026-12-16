@@ -13,7 +13,7 @@
 Theory entryArgPtrs
 Ancestors
   list rich_list finite_map alist
-  vyperLoweringCorrect entryDecodePlanProps entryDecodeProps fragExec
+  entryDecodePlanProps entryDecodeProps fragExec
   compileEnv loweringStateRelDefs compileVyper moduleLowering selectorDispatch
   vyperInterpreter vyperState vyperContext vyperAST
   venomState vyperCall loweringHalt entryDecodeStaticProps retAbiPlanProps
@@ -296,7 +296,7 @@ Theorem bind_arguments_lookup_index:
     ALL_DISTINCT (MAP FST args) /\ i < LENGTH args ==>
     ?tv. evaluate_type tenv (SND (EL i args)) = SOME tv /\
          FLOOKUP env (FST (EL i args)) =
-           SOME <| assignable := T; type := tv; value := EL i vals; popped := [] |>
+           SOME <| assignable := T; type := tv; value := EL i vals |>
 Proof
   Induct_on `args` >- simp[] >>
   qx_gen_tac `arg` >> Cases_on `arg` >>
@@ -979,7 +979,7 @@ Proof
           eval_operand_def] >>
      gvs[]) >>
   `lookup_scopes (FST (EL i args)) [env] =
-     SOME <| assignable := T; type := tv; value := EL i vals; popped := [] |>` by
+     SOME <| assignable := T; type := tv; value := EL i vals |>` by
     simp[lookup_scopes_def] >>
   `!p sz. FLOOKUP cenv.ce_vars (FST (EL i args)) <>
      SOME (PtrVar (Var p) sz)` by (rpt gen_tac >>

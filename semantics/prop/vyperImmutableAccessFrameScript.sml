@@ -563,8 +563,8 @@ Theorem evaluate_immutable_ifexp_case[local]:
 Proof
   BETA_TAC >> rpt strip_tac >>
   qpat_x_assum `eval_expr _ (IfExp _ _ _ _) _ = _` mp_tac >>
-  simp[Once evaluate_def, bind_def, switch_BoolV_def, AllCaseEqs(),
-       return_def, raise_def] >> strip_tac >>
+  simp[Once evaluate_def, bind_def, switch_BoolV_def, COND_RATOR,
+       AllCaseEqs(), return_def, raise_def] >> strip_tac >>
   fs[accesses_expr_def, int_calls_expr_def, DISJ_IMP_THM, FORALL_AND_THM] >>
   imp_res_tac read_result_state >> imp_res_tac conditional_result_state >>
   rpt (qpat_x_assum `!s r t. eval_expr _ _ _ = _ ==> _` drule_all >> strip_tac) >>
@@ -1350,7 +1350,7 @@ Proof
   drule_all eval_for_cons_read >> disch_then (fn th => simp[th]) >>
   simp[push_scope_with_var_def, ignore_bind_def, return_def, bind_def] >>
   Cases_on `finally (try (ignore_bind (eval_stmts cx body') (return F)) handle_loop_exception) pop_scope
-    (st with scopes updated_by CONS (FEMPTY |+ (nm, <|assignable := F; type := tyv; value := v; popped := []|>)))` >>
+    (st with scopes updated_by CONS (FEMPTY |+ (nm, <|assignable := F; type := tyv; value := v|>)))` >>
   reverse (Cases_on `q`)
   >- (simp[raise_def] >> strip_tac >> gvs[GSYM ignore_bind_def] >>
       qpat_assum `!s r t. finally _ _ _ = _ ==> _` drule_all >>

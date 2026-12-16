@@ -119,7 +119,9 @@ Theorem make_array_loop_full:
                 inst.inst_opcode = ALLOCA /\ sa.cs_next_id <= inst.inst_id /\
                 FLOOKUP t.vs_allocas inst.inst_id = SOME (b,sz) ==>
                 loweringStateRelDefs$regions_disjoint p n b sz) ==>
-              mem_bytes_at p n t.vs_memory = mem_bytes_at p n s.vs_memory))
+              mem_bytes_at p n t.vs_memory = mem_bytes_at p n s.vs_memory) /\
+          ctor_immutable_kept lo (FLAT (MAP (expr_accesses cenv.ce_modules) args))
+            cenv cx s tn t tnf)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
         (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
@@ -171,6 +173,7 @@ Resume make_array_loop_full[nil]:
   reverse conj_tac >- simp[] >>
   qexistsl_tac [`G`,`es`,`INL []`,`s`,`tn`] >>
   simp[eval_exprs_nil, wb_frame_gas_obs,
+       bodyPtrDefsTheory.ctor_immutable_kept_def,
        exprSimHypsDefsTheory.expr_sim_inv_mods_gas_obs,
        fragGasOriginPtrTheory.gas_origin_ptr_path_rules,
        valueEncodingDefsTheory.val_in_memory_def] >> rpt strip_tac
@@ -446,7 +449,10 @@ Resume make_array_loop_full[tail_post]:
       simp[Abbr `prefix`] >> strip_tac >> res_tac) >>
   conj_tac
   >- (simp[typeLayoutPropsTheory.type_memory_size_list_sum] >> first_assum ACCEPT_TAC) >>
-  suspend "tail_pure"
+  conj_tac >- suspend "tail_pure" >>
+  simp[Once listTheory.MAP,Once listTheory.FLAT] >>
+  irule bodyPtrDefsTheory.ctor_immutable_kept_append >>
+  qexistsl_tac [`u1`,`tn1`] >> asm_rewrite_tac[]
 QED
 
 Resume make_array_loop_full[tail_pure]:

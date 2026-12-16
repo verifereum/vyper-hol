@@ -1,5 +1,6 @@
 Theory fmpStageTermSimReturn
 Ancestors
+  decodeStopReach decodeAbortDefs
   fmpStageOpBase fmpStageRel ptrStaticDiscipline ptrDiscipline
   o1LowerDloadRangeTransport o1LowerDloadShared o1LowerDloadOpaque
   o1LowerDloadRelocationKernel o1LowerDloadAddressArithmetic
@@ -30,7 +31,15 @@ Theorem fmp_return_operand[local]:
   ?y. eval_operand op t = SOME y /\
       fmp_value_rel sm (op_prov G op) {} x y
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
   `op_taint tn op = {}` by
     (gvs[taint_ok_def] >> metis_tac[]) >>
   `!v. op = Var v ==> ~retpc_var fn v` by
@@ -106,6 +115,11 @@ Proof
   `MEM addr inst.inst_operands` by simp[] >>
   drule_all fmp_return_operand >> strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >> gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   drule_all fmp_stage_frame_point_rel >>
   simp[fmp_stage_point_rel_def] >> strip_tac >>
   qabbrev_tac `ceiling = fmp_memory_ceiling eom floor` >>

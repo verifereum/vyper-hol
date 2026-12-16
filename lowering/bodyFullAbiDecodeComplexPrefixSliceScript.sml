@@ -42,6 +42,9 @@ Theorem abi_decode_complex_prefix_observed_slice:
     (^empty_member_entry) dst src opc base_op hi infos env' sf' tys tvs live protected
       sb finish t Gf tnf d /\
     (!obs. fn_has_code start sb obs ==> gas_path ctx obs s 0 (OK t)) /\
+    (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+       mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)) /\
     tnf.t_mem = tn.t_mem /\ t.vs_allocas = s.vs_allocas)
 Proof
   BETA_TAC >> gen_tac >>
@@ -124,7 +127,7 @@ Resume abi_decode_complex_prefix_observed_slice[success]:
      conj_tac >- simp[] >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]) >>
   pop_assum strip_assume_tac >>
-  `t.vs_allocas = s.vs_allocas` by
+  `t.vs_allocas = s.vs_allocas /\ t.vs_memory = s.vs_memory` by
     (drule_all bop_scalar_seq_runtime_frame >> strip_tac >>
      simp[] >> qpat_x_assum `raw = s with vs_vars := _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
   `!obs. fn_has_code start sb obs ==> gas_path ctx obs s 0 (OK t)` by

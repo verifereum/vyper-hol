@@ -400,6 +400,14 @@ Resume abi_decode_array_guarded_decorated[bulk]:
     (qx_gen_tac `i` >> strip_tac >>
      qpat_assum `!i. output_base <= i /\ _ /\ i IN tn1.t_mem ==> _` irule >>
      simp[] >> first_x_assum irule >> simp[]) >>
+  `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = _ /\ _`
+       (qspec_then `i` (mp_tac o UNDISCH)) >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`
+       (qspec_then `i` (mp_tac o UNDISCH)) >>
+     simp[]) >>
   simp_tac bool_ss [] >> rpt conj_tac >>
   FIRST [first_assum ACCEPT_TAC,
     match_mp_tac array_robust_from_count >>
@@ -668,6 +676,16 @@ Resume abi_decode_array_guarded_decorated[loop]:
   `mem_word_at d t.vs_memory = n2w n` by
     (qpat_assum `mem_word_at d t.vs_memory = mem_word_at d v.vs_memory` (rewrite_tac o single) >>
      first_assum ACCEPT_TAC) >>
+  `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = _ /\ _`
+       (qspec_then `i` (mp_tac o UNDISCH)) >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 v.vs_memory = _ /\ _`
+       (qspec_then `i` (mp_tac o UNDISCH)) >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`
+       (qspec_then `i` (mp_tac o UNDISCH)) >>
+     simp[]) >>
   rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
   match_mp_tac array_robust_from_count >>
   conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>

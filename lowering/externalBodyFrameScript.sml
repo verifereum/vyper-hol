@@ -420,22 +420,6 @@ Proof
   gvs[supported_function_body_def] >> metis_tac[]
 QED
 
-Theorem external_bind_arguments_popped:
-  !args tenv vals env.
-    bind_arguments tenv args vals = SOME env ==>
-    popped_keys_indexed [env]
-Proof
-  Induct >> simp[Once bind_arguments_def]
-  >- (Cases_on `vals` >>
-      simp[bind_arguments_def, popped_keys_indexed_def]) >>
-  Cases_on `h` >> Cases_on `vals` >>
-  simp[Once bind_arguments_def] >> rpt strip_tac >>
-  gvs[AllCaseEqs()] >> first_x_assum drule >>
-  simp[popped_keys_indexed_def, FLOOKUP_UPDATE] >>
-  rpt strip_tac >> gvs[AllCaseEqs(), popped_history_typed_def] >>
-  metis_tac[]
-QED
-
 Theorem external_selected_args_distinct:
   supported_program tops /\ source_typing_ok tops am tx /\
   lookup_function NONE tx.function_name External tops =
@@ -1187,7 +1171,6 @@ Proof
       drule body_inv_storage_var_types >> disch_then drule >>
       strip_tac >> rpt gen_tac >> strip_tac >>
       first_x_assum drule_all >> simp[])
-  >- (simp[] >> irule external_bind_arguments_popped >> goal_assum (drule_at Any))
   >- (rpt strip_tac >>
       qpat_assum `env_t.bare_globals = art.cta_bare_globals` (SUBST_ALL_TAC o SYM) >>
       first_x_assum drule >> simp[]) >>

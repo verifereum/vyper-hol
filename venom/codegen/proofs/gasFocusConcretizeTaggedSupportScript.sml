@@ -1,5 +1,6 @@
 Theory gasFocusConcretizeTaggedSupport
 Ancestors
+  ptrSafeRun[qualified]
   gasFocusConcretizeTaggedTransfer concretizePtrSourceOwnership
   concretizePtrParamSupport concretizePtrChronologicalHistory
   frameAllocationOwnership ptrDiscipline finite_map list
@@ -22,7 +23,7 @@ Proof
   >- (rpt gen_tac >> strip_tac >>
       drule ptr_chrono_history_reachable >> strip_tac >>
       gvs[ptr_observation_reachable_def] >>
-      drule frame_reachable_functions_member >>
+      drule ptrSafeRunTheory.frame_reachable_functions_member >>
       simp[ptr_params_ok_def, ptr_static_support_def]) >>
   rpt gen_tac >> strip_tac >> ntac 2 disch_tac >>
   irule ptr_focus_tagged_chrono_support >> simp[] >> metis_tac[]

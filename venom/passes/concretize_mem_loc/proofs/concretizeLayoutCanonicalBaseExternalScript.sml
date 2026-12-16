@@ -59,7 +59,11 @@ Proof
   `~in_revert_forward fn s` by
     (irule active_inst_not_revert_forward >> simp[] >> qexists `i` >> fs[MEM]) >>
   `~joint_read_exempt (EL g.lop_cursor (q0::MAP SND path))` by
-    fs[layout_ordinary_trace_def, joint_read_exempt_def] >>
+    (`~decode_stop G tn fn s` by
+       (irule layout_active_nonwindow_not_decode_stop >> qexists_tac `i` >>
+        gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def, MEM]) >>
+     fs[layout_ordinary_trace_def, joint_read_exempt_def]) >>
   drule_at (Pat `layout_ordinary_entry _ _ _ _ _ _ _ _ _ _ _ _`)
     layout_external_trace_step_headroom_static >>
   disch_then (drule_at (Pat `layout_cut_safe _ _ _ _ _ _`)) >>

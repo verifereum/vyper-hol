@@ -33,7 +33,7 @@ Theorem tuple_place_local_relayout_snapshot:
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t. stmt_state_rel H ctx func cenv cx
       (es with scopes := pre ++
-        (scope |+ (id, entry with <|value := v; popped := []|>)) :: rest) t /\
+        (scope |+ (id, entry with value := v)) :: rest) t /\
     typed_copy_effect ctx func sa sb s t (w2n dw) (type_memory_size dtv) /\
     (!tv' v' b. val_in_memory tv' v' b s.vs_memory /\ val_wf tv' v' /\
       (b + type_memory_size tv' <= w2n dw \/
