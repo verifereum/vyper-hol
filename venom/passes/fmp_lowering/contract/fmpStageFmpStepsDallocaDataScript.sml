@@ -38,24 +38,6 @@ Proof
   gvs[] >> metis_tac[fmp_dalloca_value_extend]
 QED
 
-Theorem fmp_dalloca_live_transport[local]:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
-  inst.inst_outputs = [out] /\
-  EVERY (\v. ~MEM v (fn_ir_vars fn)) scratch ==>
-  (!v. MEM v (live_vars_at (liveness_analyze fn) s.vs_current_bb
-    (SUC s.vs_inst_idx)) /\ v <> out ==>
-    MEM v (live_vars_at (liveness_analyze fn) s.vs_current_bb s.vs_inst_idx)) /\
-  (!v. MEM v (live_vars_at (liveness_analyze fn) s.vs_current_bb
-    (SUC s.vs_inst_idx)) ==> ~MEM v scratch)
-Proof
-  strip_tac >> reverse conj_tac
-  >- (rpt strip_tac >> drule fmp_live_ir_vars >>
-      gvs[EVERY_MEM] >> metis_tac[]) >>
-  rpt strip_tac >> `~MEM v inst.inst_outputs` by gvs[] >>
-  drule_all fmp_live_ordinary_suc >> simp[]
-QED
-
 Theorem fmp_dalloca_output_value:
   inst.inst_opcode = DALLOCA /\ inst.inst_outputs = [out] /\
   w2n s.vs_fmp + z < dimword (:256) /\ lo <= w2n s.vs_fmp /\

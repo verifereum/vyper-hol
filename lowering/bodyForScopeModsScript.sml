@@ -43,6 +43,6 @@ Proof
   `(place_map_tables_agree_on_defined bc (extend_local env id fty F) <=>
     place_map_tables_agree_on_defined cenv env)` by
     (irule place_map_tables_agree_on_defined_cong >> fs[extend_local_def]) >>
-  asm_rewrite_tac[expr_sim_inv_mods_def] >> simp[] >>
+  asm_rewrite_tac[expr_sim_inv_mods_def] >> simp_tac bool_ss [] >>
   gvs[extend_local_def] >> first_assum ACCEPT_TAC
 QED
