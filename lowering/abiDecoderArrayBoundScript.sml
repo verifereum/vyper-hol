@@ -6,7 +6,7 @@ Ancestors
 
 Definition abi_decode_array_pointer_guard_def:
   abi_decode_array_pointer_guard child_op src_data hi abi_sz =
-    do abi_decode_ge_guard child_op src_data;
+    do compile_abi_decode_ptr_bound child_op src_data hi;
        end_op <- emit_op ADD [child_op; Lit (n2w abi_sz)];
        compile_abi_decode_range_check child_op end_op hi
     od
@@ -26,13 +26,14 @@ Theorem abi_decode_array_pointer_guard_sequence:
 Proof
   simp[abi_decode_array_pointer_guard_def, comp_bind_def, comp_ignore_bind_def] >>
   pairarg_tac >> strip_tac >> gvs[] >> pairarg_tac >> gvs[] >>
-  rename1 `abi_decode_ge_guard child_op src_data st = (guard_result,c1)` >>
+  rename1 `compile_abi_decode_ptr_bound child_op src_data hi st = (guard_result,c1)` >>
   rename1 `emit_op ADD [child_op; Lit (n2w abi_sz)] c1 = (end_op,c2)` >>
   Cases_on `guard_result` >> gvs[] >>
   `data_base < dimword (:256) /\ child_base < dimword (:256) /\
    child_base + abi_sz < dimword (:256)` by decide_tac >>
-  `w2n (n2w data_base : bytes32) <= w2n (n2w child_base : bytes32)` by simp[w2n_n2w] >>
-  drule_all abi_decode_ge_guard_sequence >> strip_tac >>
+  `w2n (n2w data_base : bytes32) <= w2n (n2w child_base : bytes32) /\
+   w2n (n2w child_base : bytes32) <= w2n (n2w hb : bytes32)` by simp[w2n_n2w] >>
+  drule_all compile_abi_decode_ptr_bound_sequence >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `eval_operand child_op s1 = SOME (n2w child_base)` by metis_tac[] >>
   `eval_operand (Lit (n2w abi_sz)) s1 = SOME (n2w abi_sz)` by simp[eval_operand_def] >>
@@ -47,7 +48,6 @@ Proof
     simp[w2n_n2w] >>
   drule_all compile_abi_decode_range_check_sequence >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts c2 st') s2 = OK t` >>
-  drule abi_decode_ge_guard_shape >> strip_tac >>
   drule compile_abi_decode_range_check_shape >> strip_tac >>
   `run_inst_seq (emitted_insts c1 st') s1 = OK t /\ inst_extends c1 st'` by
     (irule abi_decode_sequence_chain >> qexistsl_tac [`s2`, `c2`] >> simp[]) >>
@@ -60,12 +60,14 @@ Theorem abi_decode_bounded_array_pointer_phases:
   hi <> Lit 0w ==>
   compile_abi_decode_dyn_elem_ptr opc base_op elem_src src_data hi abi_sz =
     do child_op <- compile_abi_decode_dyn_elem_ptr opc base_op elem_src src_data (Lit 0w) abi_sz;
-       abi_decode_array_pointer_guard child_op src_data hi abi_sz;
+       (if opc = MLOAD then compile_abi_decode_ptr_bound child_op src_data hi
+        else abi_decode_array_pointer_guard child_op src_data hi abi_sz);
        return child_op
     od
 Proof
-  strip_tac >> simp[FUN_EQ_THM, compile_abi_decode_dyn_elem_ptr_def,
-    abi_decode_array_pointer_guard_def, abi_decode_ge_guard_def,
+  strip_tac >> Cases_on `opc = MLOAD` >>
+  simp[FUN_EQ_THM, compile_abi_decode_dyn_elem_ptr_def,
+    abi_decode_array_pointer_guard_def,
     comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   rpt gen_tac >> rpt (pairarg_tac >> gvs[])
 QED
@@ -93,10 +95,23 @@ Proof
   pairarg_tac >> strip_tac >> gvs[] >> pairarg_tac >> gvs[] >>
   rename1 `compile_abi_decode_dyn_elem_ptr opc base_op elem_src src_data (Lit 0w) abi_sz st =
     (child_op,c1)` >>
-  rename1 `abi_decode_array_pointer_guard child_op src_data hi abi_sz c1 =
-    (guard_result,st')` >> Cases_on `guard_result` >> gvs[] >>
   drule_all abi_decode_array_pointer_sentinel >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
+  Cases_on `opc = MLOAD` >> gvs[]
+  >- (rename1 `compile_abi_decode_ptr_bound child_op src_data hi c1 = (u,st')` >>
+      Cases_on `u` >> gvs[] >>
+      `eval_operand src_data s1 = SOME (n2w data_base) /\
+       eval_operand hi s1 = SOME (n2w hb)` by metis_tac[] >>
+      `data_base < dimword (:256) /\ data_base + child_off < dimword (:256)` by decide_tac >>
+      `w2n (n2w data_base : bytes32) <= w2n (n2w (data_base + child_off) : bytes32) /\
+       w2n (n2w (data_base + child_off) : bytes32) <= w2n (n2w hb : bytes32)` by
+        simp[w2n_n2w] >>
+      `eval_operand child_op s1 = SOME (n2w (data_base + child_off))` by simp[ADD_COMM] >>
+      drule_all compile_abi_decode_ptr_bound_sequence >> strip_tac >>
+      drule_all abi_decode_sequence_chain >> strip_tac >>
+      qexists_tac `t` >> gvs[] >> metis_tac[]) >>
+  rename1 `abi_decode_array_pointer_guard child_op src_data hi abi_sz c1 = (u,st')` >>
+  Cases_on `u` >> gvs[] >>
   `eval_operand src_data s1 = SOME (n2w data_base) /\
    eval_operand hi s1 = SOME (n2w hb)` by metis_tac[] >>
   mp_tac (Q.INST [`st` |-> `c1`, `s` |-> `s1`,
