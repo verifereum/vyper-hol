@@ -117,13 +117,13 @@ Theorem tuple_memory_placement[local]:
                             b + sz <= lb \/ lb + lsz <= b)) \/
   (?n b sz. local_region cenv ee.scopes t n b sz /\
             b <= w2n w /\ w2n w + type_memory_size (TupleTV tvs) <= b + sz /\
-            local_path_at cenv cx n (w2n w - b) (TupleTV tvs) /\
+            local_val_at cenv cx n (w2n w - b) (TupleTV tvs) (ArrayV (TupleV vs)) /\
             local_place_at cenv cx n (w2n w - b) (TupleTV tvs) raw) \/
   type_memory_size (TupleTV tvs) = 0
 Proof
   Cases_on `bvv` >>
   simp[vv_at_def, vv_loc_def, vv_location_def, vv_operand_def,
-       expr_val_at_def, is_word_type_def, local_val_at_def] >>
+       expr_val_at_def, is_word_type_def] >>
   rpt strip_tac >> gvs[val_footprint_def, local_place_at_def] >> metis_tac[]
 QED
 
@@ -154,7 +154,11 @@ Proof
       `local_place_at cenv cx n (w2n w - b + off) ftv raw'` by
         (irule local_place_at_step >> goal_assum (drule_at Any) >> simp[] >>
          goal_assum (drule_at Any) >> simp[]) >>
-      drule_all local_path_at_step >> gvs[local_path_at_val_at] >> decide_tac) >>
+      `local_val_at cenv cx n (w2n w - b + off) ftv fv` by
+        (irule local_val_at_step >>
+         goal_assum (drule_at (Pat `mem_step_offset _ _ = _`)) >>
+         goal_assum (drule_at (Pat `local_val_at _ _ _ _ _ _`))) >>
+      gvs[] >> decide_tac) >>
   disj2_tac >> disj2_tac >> decide_tac
 QED
 
@@ -183,7 +187,8 @@ Theorem tuple_subscript_memory_post_mods:
   (!v. raw = Value v ==>
     vv_own cenv cx (TupleT tys) sa sb ee raw bvv t \/
     (~vyperTypeSystem$expr_writes_ok (\_. F) obj /\
-     vv_detached_local cenv cx (TupleT tys) ee v bvv t)) ==>
+     vv_detached_local cenv cx (TupleT tys) ee v bvv t) \/
+    vv_widened_local cenv cx obj (TupleT tys) ee v bvv t) ==>
     vv_holds_mods cenv cx (EL k tys) raw' (LocatedValue (EL k tys) (mk_ptr dst LocMemory)) ee t /\
     vv_at cenv cx (EL k tys) sa sb ee raw' (LocatedValue (EL k tys) (mk_ptr dst LocMemory)) t /\
     vv_store_bound cx (EL k tys) (EL k tys) ee raw' (LocatedValue (EL k tys) (mk_ptr dst LocMemory)) t /\
@@ -192,7 +197,9 @@ Theorem tuple_subscript_memory_post_mods:
     (!v. raw' = Value v /\ ~is_word_type (EL k tys) /\ ~is_bytestring_type (EL k tys) ==>
       vv_own cenv cx (EL k tys) sa sb ee raw' (LocatedValue (EL k tys) (mk_ptr dst LocMemory)) t \/
       (~vyperTypeSystem$expr_writes_ok (\_. F) obj /\
-       vv_detached_local cenv cx (EL k tys) ee v (LocatedValue (EL k tys) (mk_ptr dst LocMemory)) t))
+       vv_detached_local cenv cx (EL k tys) ee v (LocatedValue (EL k tys) (mk_ptr dst LocMemory)) t) \/
+      vv_widened_local cenv cx (Subscript (EL k tys) obj idx) (EL k tys) ee v
+        (LocatedValue (EL k tys) (mk_ptr dst LocMemory)) t)
 Proof
   strip_tac >> simp[LET_THM] >>
   `LENGTH vs = LENGTH tvs /\ value_has_type (EL k tvs) (EL k vs)` by
@@ -223,14 +230,21 @@ Proof
     (qpat_assum `raw' = Value child` (fn eq =>
        qpat_assum `select_result _ _ _ _ _ = _`
          (ACCEPT_TAC o MATCH_MP tuple_selected_value_base o REWRITE_RULE [eq]))) >>
-  qpat_assum `!v. raw = Value v ==> _` (drule_then strip_assume_tac)
+  `evaluate_subscripts (TupleTV tvs) (ArrayV (TupleV vs))
+      [ValueSubscript (IntV (&k))] = INL child` by
+    (`child = EL k vs` by gvs[read_result_def, return_def] >>
+     simp[evaluate_subscripts_def, vyperValueOperationTheory.array_index_def, listTheory.oEL_THM]) >>
+  `value_has_type (TupleTV tvs) (ArrayV (TupleV vs))` by
+    simp[vyperTypingTheory.value_has_type_def] >>
+  qpat_assum `!v. raw = Value v ==> _`
+    (drule_then (REPEAT_TCL DISJ_CASES_THEN strip_assume_tac))
   >- (disj1_tac >>
       irule tuple_memory_selected_own >>
       conj_tac >- simp[] >>
       qexistsl [`bvv`,`w + n2w off`,`EL k tvs`,`EL k vs`,`k`,`off`,
                 `raw`,`tvs`,`tys`,`vs`,`w`] >>
-      simp[] >> metis_tac[]) >>
-  disj2_tac >> simp[] >>
+      simp[] >> metis_tac[])
+  >- (disj2_tac >> disj1_tac >> simp[] >>
   `vv_detached_local cenv cx (TupleT tys) ee (ArrayV (TupleV vs))
      (LocatedValue (TupleT tys) (mk_ptr (vv_operand bvv) LocMemory)) t` by
     (`parent = ArrayV (TupleV vs)` by gvs[read_result_def, return_def] >>
@@ -239,12 +253,6 @@ Proof
      qpat_assum `vv_detached_local _ _ _ _ _ _ t` mp_tac >>
      simp[NoAsms, vv_detached_local_def, mk_ptr_def, vv_operand_def] >>
      asm_rewrite_tac[] >> metis_tac[]) >>
-  `evaluate_subscripts (TupleTV tvs) (ArrayV (TupleV vs))
-      [ValueSubscript (IntV (&k))] = INL child` by
-    (`child = EL k vs` by gvs[read_result_def, return_def] >>
-     simp[evaluate_subscripts_def, vyperValueOperationTheory.array_index_def, listTheory.oEL_THM]) >>
-  `value_has_type (TupleTV tvs) (ArrayV (TupleV vs))` by
-    simp[vyperTypingTheory.value_has_type_def] >>
   `vv_detached_local cenv cx (EL k tys) ee child
      (LocatedValue (EL k tys) (mk_ptr dst LocMemory with ptr_refs := [])) t` by
     (irule vv_detached_local_project >>
@@ -255,6 +263,25 @@ Proof
      >- metis_tac[evaluate_type_well_formed_type_value] >>
      qpat_assum `w2n (w + n2w off) = _` mp_tac >>
      qpat_assum `off = _` SUBST1_TAC >> decide_tac) >>
+  fs[mk_ptr_def]) >>
+  disj2_tac >> disj2_tac >>
+  `parent = ArrayV (TupleV vs)` by gvs[read_result_def, return_def] >>
+  `?tag p. bvv = LocatedValue tag p` by fs[vv_widened_local_def] >>
+  `vv_widened_local cenv cx (Subscript (EL k tys) obj idx) (EL k tys) ee child
+     (LocatedValue (EL k tys) (mk_ptr dst LocMemory with ptr_refs := [])) t` by
+    (irule vv_widened_local_project >>
+     qpat_assum `bvv = LocatedValue tag p` SUBST_ALL_TAC >>
+     qpat_assum `vv_widened_local _ _ _ _ _ _ _ t` (irule_at Any) >>
+     qpat_assum `mem_step_offset _ _ = _` (irule_at Any) >>
+     simp[vv_operand_def, mk_ptr_def] >>
+     qexists_tac `w` >>
+     rpt conj_tac
+     >- (qpat_assum `evaluate_type _ (TupleT tys) = SOME (TupleTV tvs)`
+           (ACCEPT_TAC o MATCH_MP evaluate_type_well_formed_type_value))
+     >- (qpat_assum `w2n (w + n2w off) = _` mp_tac >>
+         qpat_assum `off = _` SUBST1_TAC >> decide_tac) >>
+     qpat_assum `eval_operand (vv_operand (LocatedValue tag p)) t = SOME w`
+       (ACCEPT_TAC o SIMP_RULE (srw_ss()) [vv_operand_def])) >>
   fs[mk_ptr_def]
 QED
 

@@ -465,11 +465,13 @@ Resume subscript_array_framed_memory_full[linked_memory_place]:
        (LocatedValue (ArrayT et (Fixed n)) (mk_ptr p.ptr_operand LocMemory)) it \/
      (~vyperTypeSystem$expr_writes_ok (\_. F) e1 /\
       vv_detached_local cenv cx (ArrayT et (Fixed n)) fin v
-        (LocatedValue (ArrayT et (Fixed n)) (mk_ptr p.ptr_operand LocMemory)) it)` by
+        (LocatedValue (ArrayT et (Fixed n)) (mk_ptr p.ptr_operand LocMemory)) it) \/
+     vv_widened_local cenv cx e1 (ArrayT et (Fixed n)) fin v
+       (LocatedValue (ArrayT et (Fixed n)) (mk_ptr p.ptr_operand LocMemory)) it` by
     (qx_gen_tac `v` >> disch_then SUBST_ALL_TAC >>
      qpat_assum `!v. Value _ = Value v /\ _ ==> _` (qspec_then `v` mp_tac) >>
      (impl_tac >- simp[compileEnvTheory.is_word_type_def,compileEnvTheory.is_bytestring_type_def]) >>
-     disch_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac)
+     disch_then (REPEAT_TCL DISJ_CASES_THEN strip_assume_tac)
      >- (disj1_tac >>
          `vv_own cenv cx (ArrayT et (Fixed n)) sa st2 mid (Value v)
             (LocatedValue (ArrayT et (Fixed n)) p) it` by
@@ -477,12 +479,15 @@ Resume subscript_array_framed_memory_full[linked_memory_place]:
             qexistsl [`s`,`sm`] >> simp[contextTheory.vv_operand_def] >>
             qpat_x_assum `wb_frame cenv mid fin sm s it` mp_tac >> simp[wb_frame_def]) >>
          qpat_x_assum `vv_own _ _ _ _ st2 mid _ _ _` mp_tac >>
-         simp[vv_own_def,contextTheory.mk_ptr_def,read_result_def,return_def]) >>
-     disj2_tac >> simp[] >>
-     irule exprSimVVFrameTheory.vv_detached_local_frame >>
-     qpat_assum `vv_detached_local _ _ _ _ _ _ s` (irule_at Any) >>
-     simp[contextTheory.mk_ptr_def] >>
-     fs[wb_frame_def]) >>
+         simp[vv_own_def,contextTheory.mk_ptr_def,read_result_def,return_def])
+     >- (disj2_tac >> disj1_tac >> simp[] >>
+         irule exprSimVVFrameTheory.vv_detached_local_frame >>
+         qpat_assum `vv_detached_local _ _ _ _ _ _ s` (irule_at Any) >>
+         simp[contextTheory.mk_ptr_def] >> fs[wb_frame_def]) >>
+     disj2_tac >> disj2_tac >>
+     irule exprSimVVFrameTheory.vv_widened_local_unwritten_frame >>
+     qpat_assum `vv_widened_local _ _ _ _ _ _ _ s` (irule_at Any) >>
+     simp[contextTheory.mk_ptr_def] >> fs[wb_frame_def]) >>
   `vv_at cenv cx (ArrayT et (Fixed n)) sa st2 fin tv
      (LocatedValue (ArrayT et (Fixed n)) (mk_ptr p.ptr_operand LocMemory)) it` by
     (qpat_x_assum `vv_at _ _ _ _ st2 fin _ _ _` mp_tac >> simp[vv_at_def,contextTheory.mk_ptr_def]) >>

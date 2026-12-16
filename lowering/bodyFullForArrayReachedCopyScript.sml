@@ -3,7 +3,7 @@
    Neither branch installs the loop scope. *)
 Theory bodyFullForArrayReachedCopy
 Ancestors
-  bodyFullForArrayMemoryCopy bodyFullForArrayCodeElement
+  bodyFullForArrayMemoryCopy bodyFullForArrayCodeElement forArrayIteratorSource
   bodyInvSplit exprSimHypsDefs loweringStateRelDefs loweringPosts bodyPtrDefs
   stmtLowering compileEnv freshWrites typedMemoryCopy fragGasOriginPtrLoop
   vyperValueOperation venomState finite_map words
@@ -35,11 +35,13 @@ Theorem for_nonslot_array_reached_copy_at_address:
     (rv = Value (ArrayV av) ==> value_has_type (ArrayTV dtv bd) (ArrayV av)) /\
     ptr_vv_ok cx (post_value_type c e) rv vv em Gu tu u /\
     (rv = Value (ArrayV av) ==>
-      vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u /\
+      (vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) em (ArrayV av) vv u) /\
       (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
     (vv_location vv = NONE \/ vv_location vv = SOME LocMemory) /\
     (rv = Value (ArrayV av) \/ ?name path. rv = PlaceR (MemoryPlace name path)) /\
-    (!name path. rv = PlaceR (MemoryPlace name path) ==>
+    (!name path. for_array_local_path e rv em name path ==>
       OPTION_MAP (\entry. (entry.type,evaluate_subscripts entry.type entry.value path))
         (lookup_scopes name es.scopes) =
       OPTION_MAP (\entry. (entry.type,evaluate_subscripts entry.type entry.value path))
@@ -49,8 +51,7 @@ Theorem for_nonslot_array_reached_copy_at_address:
     (!name path. rv = PlaceR (MemoryPlace name path) ==>
       ?entry. lookup_scopes name em.scopes = SOME entry /\
         evaluate_subscripts entry.type entry.value path = INL (ArrayV av)) /\
-    (!name path root sz w. rv = PlaceR (MemoryPlace name path) /\
-      FLOOKUP c.ce_vars name = SOME (PtrVar (Var root) sz) /\
+    (!name root sz w. FLOOKUP c.ce_vars name = SOME (PtrVar (Var root) sz) /\
       lookup_var root u = SOME w ==> lookup_var root s = SOME w) /\
     alloca_frame c em sbExpr u c es s /\
     (!aid r. FLOOKUP u.vs_allocas aid = SOME r ==> FLOOKUP s.vs_allocas aid = SOME r) /\
@@ -121,7 +122,7 @@ Proof
       disch_then (drule_at (Pat `read_result _ _ _ = _`)) >>
       disch_then (drule_at (Pat `post_value_type _ _ = _`)) >>
       disch_then (drule_at (Pat `eval_operand (vv_operand _) _ = _`)) >>
-      disch_then irule >> simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
+      disch_then irule >> simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       qpat_assum `?inst. MEM inst (fn_insts func) /\ _`
         (qx_choose_then `inst` strip_assume_tac) >>
       qexists_tac `inst` >> simp[]) >>

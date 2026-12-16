@@ -68,15 +68,20 @@ Proof
   conj_tac >- gvs[expr_post_def] >>
   qexistsl_tac [`b`, `n`, `sz`] >> simp[] >>
   rpt strip_tac >>
-  qspecl_then [`cenv`, `cx`, `env`, `es`, `n`, `w2n w - b`,
-               `ArrayTV (BaseTV (UintT 256)) (Fixed 2)`, `k`] mp_tac
-    local_path_at_dynarray_apart >>
-  simp[dynarray_free_fixed, dynarray_free_base, type_memory_size_def]) >>
+  `dynarray_free (ArrayTV (BaseTV (UintT 256)) (Fixed 2))` by
+    simp[dynarray_free_fixed, dynarray_free_base] >>
+  drule_all_then assume_tac evaluated_memory_layout_dynarray_free >>
+  `type_memory_size src = 64` by
+    (qpat_assum `evaluated_memory_layout src = _`
+       (mp_tac o AP_TERM ``type_memory_size``) >>
+     simp[evaluated_memory_layout_size, type_memory_size_def]) >>
+  drule_all local_path_at_dynarray_apart >> decide_tac) >>
   `local_region cenv es'.scopes u n b sz` by
     (irule exprSimPropsTheory.local_region_frame_fwd >>
      qexistsl_tac [`t`, `s1`, `es1.scopes`] >> simp[] >>
      gvs[expr_post_def]) >>
   simp[expr_val_at_def, local_val_at_def, evaluate_type_def, is_word_type_def,
        type_slot_size_def, wordsTheory.dimword_def, ec_point_footprint] >>
-  disj2_tac >> qexistsl_tac [`n`, `b`, `sz`] >> simp[]
+  disj2_tac >> qexistsl_tac [`n`, `b`, `sz`] >> simp[] >>
+  qexists_tac `src` >> simp[]
 QED
