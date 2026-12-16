@@ -77,46 +77,7 @@ structure compilerNativeParity = struct
                " (expected " ^ Int.toString (size expected div 2) ^ " bytes, got " ^
                Int.toString (size got div 2) ^ ")")
 
-  (* Fixtures that must compile but differ from the pinned oracle, so that a
-     list entry that starts to match fails and gets removed: bounded memory
-     decoding checks relative positions and head words before forming
-     pointers, which the pinned Python does not (see
-     ../pending-bounded-decode-guards.md). *)
-  val decoder_divergent = [
-      "abi-codegen/oracle/dec_bytes_unwrapT.hex",
-      "abi-codegen/oracle/dec_uint_unwrapT.hex",
-      "external-calls/oracle/e04_ret_string.hex",
-      "external-calls/oracle/e05_ret_bytes.hex",
-      "external-calls/oracle/e19_gas_kw.hex",
-      "external-calls/oracle/e21_default_ret.hex",
-      "external-calls/oracle/e22_static_default.hex",
-      "external-calls/oracle/e29_default_ret_skip.hex",
-      "external-calls/oracle/e30_default_ret_tuple.hex",
-      "external-calls/oracle/e37_default_ret_string.hex",
-      "external-calls/oracle/e38_default_ret_local_array.hex",
-      "external-calls/oracle/e40_extcall_gas.hex",
-      "external-calls/oracle/e41_staticcall_gas.hex",
-      "external-calls/oracle/e42_extcall_gas_value_order.hex",
-      "external-calls/oracle/e43_extcall_all_kwargs.hex",
-      "external-calls/oracle/e45_default_ret_ifexp.hex",
-      "external-calls/oracle/i02_iface_default_param.hex",
-      "external-calls/oracle/i03_two_ifaces_same_name.hex",
-      "external-calls/oracle/i09_iface_ret_iface.hex",
-      "external-calls/oracle/i13_ext_fn_before_iface.hex",
-      "external-calls/oracle/i15_iface_ret_iface_direct.hex",
-      "external-calls/oracle/m10c_iface_storage_main.hex",
-      "internal-frames/oracle/p74_int_ext_call.hex",
-      "memory-stores/oracle/dec_from_memory2.hex",
-      "memory-stores/oracle/t03_tuple_assign_abi_decode.hex",
-      "memory-stores/oracle/t04_tuple_assign_extcall.hex",
-      "memory-stores/oracle/t11_tuple_onew_decode_mem.hex",
-      "python-o1-asm-opt/interface_calls.hex",
-      "python-o1-no-asm-opt/interface_calls.hex"]
-
-  (* Set by the swapped-decoder runner (compilerNativePinDecodeMain.sml), whose
-     compiler decodes in the pinned compiler's order: there the
-     decoder_divergent fixtures must match. *)
-  val decoder_swapped = ref false
+  val decoder_divergent = []
 
   fun hex_files root dir = let
     val d = OS.FileSys.openDir (OS.Path.concat (root, dir))
@@ -160,8 +121,7 @@ structure compilerNativeParity = struct
            val d_diff = compare "deploy" d (hex_bytes deploy)
            val r_diff = compare "runtime" r (hex_bytes runtime)
          in
-           if not (!decoder_swapped) andalso
-              List.exists (fn k => k = name) decoder_divergent
+           if List.exists (fn k => k = name) decoder_divergent
            then (case (d_diff, r_diff) of
                    (NONE, NONE) => SOME "matches the oracle: remove it from decoder_divergent"
                  | _ => NONE)
@@ -213,13 +173,6 @@ structure compilerNativeParity = struct
     | [] => (print "usage: bytecode_parity_native.exe BYTECODE_DIR [PATH ...]\n";
              OS.Process.exit OS.Process.failure)
 
-  (* With no decoder_divergent fixture, run would check every fixture and the
-     swapped check nothing, so that fails. *)
-  fun run_swapped root =
-    if null decoder_divergent then
-      (print "FAIL decoder_divergent is empty: the swapped check has nothing to check\n";
-       OS.Process.exit OS.Process.failure)
-    else (decoder_swapped := true; run (root, decoder_divergent))
 end
 
 fun main () = compilerNativeParity.main ()

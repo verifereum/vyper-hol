@@ -24,10 +24,9 @@ in `evalAssignmentOrderTheory` and the per-fixture compiler checks:
   `aug_memory_shrink` and `aug_memory_shrink_append`.
 - Supported-program acceptance and exact deployment/runtime bytecode equality
   for c08, c09, g6, x04 and g19.
-- s11 is supported and compiles, but differs from its oracle by the bounded
-  return-data decode guards (`../pending-bounded-decode-guards.md`). Its
-  fixture theory proves it differs, so a change that makes it match fails
-  the build.
+- s11 checks an external-call result used in a storage assignment. Its
+  kernel bytecode check is tracked separately from
+  [native bounded-decoder parity](../pending-bounded-decode-guards.md).
 - Flat tuple assignment support, nested tuple rejection, and exclusion of the
   nested-pop compiler form.
 - Nine interpreter regressions cover assignment side effects, delayed storage
