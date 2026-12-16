@@ -371,9 +371,11 @@ Proof
      qexistsl [`Gq`,`fin`,`Abort Revert_abort q`,`INR (Error (RuntimeError msg))`,`tnq`] >>
      gvs[exprSimDefsTheory.expr_exit_def, exprSimDefsTheory.halt_exit_def,
          fragExecTheory.exit_result_def]) >>
-  `0 <= i /\ Num i < bound_length bd /\
-   (!n. bd = Dynamic n ==> Num i < w2n (lookup_storage slot (get_storage cx fin tr)))` by
-    fs[Abbr `dyn`, AllCaseEqs()] >>
+  qpat_assum `idx_in_range _ iw nw <=> _` (drule_then strip_assume_tac o iffLR) >>
+  `!n. bd = Dynamic n ==> Num i < w2n (lookup_storage slot (get_storage cx fin tr))` by
+    (qx_gen_tac `n` >> disch_tac >>
+     qpat_assum `dyn ==> _` irule >>
+     qpat_assum `bd = Dynamic n` (fn th => simp[NoAsms, Abbr `dyn`, th])) >>
   `iw = n2w (Num i)` by
     (`i2w i = iw` by
        (Cases_on `is_signed_type (expr_type idx)` >- simp[integer_wordTheory.i2w_w2i] >>

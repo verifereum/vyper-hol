@@ -617,9 +617,6 @@ Proof
      `lower_value compile_expr cenv (expr_type e1) e2 sh1 = (m,cb)` by simp[] >>
      qpat_assum `!m cb. bytestring_literal_hash e2 = NONE /\ _ ==> ?shadow_cb. _` drule_all >>
      strip_tac >> qexistsl_tac [`shadow_sh1`, `shadow_cb`] >> simp[] >>
-     `lower_value compile_expr (gas_shadow_env T cenv) (expr_type e1)
-        (gas_shadow_expr e2) shadow_sh1 = (m,shadow_cb)` by gvs[] >>
-     simp[] >>
      conj_tac >- (irule expr_body_pre_mods_value_admissible >> metis_tac[]) >>
      irule bodyMemoryDefsTheory.return_buf_frame_frame >>
      qexistsl_tac [`cenv`, `s0`, `sa`] >> simp[] >> fs[wb_frame_def]) >>
