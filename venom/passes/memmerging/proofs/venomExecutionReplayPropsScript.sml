@@ -1011,62 +1011,24 @@ Proof
   rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
 QED
 
-Theorem mm_local_forward_layout[local]:
-  bb.bb_instructions = left ++ a :: gap ++ b :: right /\
-  (!i es. MEM i (a :: gap ++ [b]) ==> f es i = ([i],es)) /\
-  mm_flat_map_supply f supply left = (pre,sm) /\
-  mm_flat_map_supply f supply bb.bb_instructions = (bb'.bb_instructions,supply') ==>
-  (?tail. bb'.bb_instructions = pre ++ a :: gap ++ b :: tail /\
-    mm_flat_map_supply f sm right = (tail,supply')) /\
-  mm_flat_map_supply f supply (left ++ a :: gap) = (pre ++ a :: gap,sm)
+Theorem mm_local_chunks_identity:
+  (!x. MEM x xs ==> chunk x = [x]) ==> FLAT (MAP chunk xs) = xs
 Proof
-  strip_tac >>
-  `(!s. f s a = ([a],s)) /\ (!s. f s b = ([b],s))` by simp[] >>
-  Cases_on `mm_flat_map_supply f sm gap` >>
-  rename1 `mm_flat_map_supply f sm gap = (gap',sg)` >>
-  `gap' = gap /\ sg = sm` by
-    (irule mm_local_flat_map_supply_identity >>
-     goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
-  qpat_x_assum `gap' = gap` SUBST_ALL_TAC >>
-  qpat_x_assum `sg = sm` SUBST_ALL_TAC >>
-  `mm_flat_map_supply f sm (a :: gap) = (a :: gap,sm)` by
-    simp[mm_flat_map_supply_def] >>
-  `mm_flat_map_supply f supply (left ++ a :: gap) = (pre ++ a :: gap,sm)` by
-    (irule mm_local_flat_map_supply_append >> goal_assum (drule_at Any) >> simp[]) >>
-  reverse conj_tac >- first_assum ACCEPT_TAC >>
-  Cases_on `mm_flat_map_supply f sm right` >>
-  rename1 `mm_flat_map_supply f sm right = (tail,sr)` >>
-  `mm_flat_map_supply f sm (a :: gap ++ b :: right) =
-    (a :: gap ++ b :: tail,sr)` by
-    (`mm_flat_map_supply f sm (b :: right) = (b :: tail,sr)` by
-       simp[mm_flat_map_supply_def] >>
-     `mm_flat_map_supply f sm (gap ++ b :: right) =
-       (gap ++ b :: tail,sr)` by
-       (irule mm_local_flat_map_supply_append >>
-        goal_assum (drule_at Any) >> simp[]) >>
-     simp[mm_flat_map_supply_def]) >>
-  `mm_flat_map_supply f supply bb.bb_instructions =
-    (pre ++ a :: gap ++ b :: tail,sr)` by
-    (qpat_assum `bb.bb_instructions = _` (fn th => pure_once_rewrite_tac[th]) >>
-     irule mm_local_flat_map_supply_append >>
-     goal_assum (drule_at Any) >> simp[mm_flat_map_supply_def]) >>
-  metis_tac[pairTheory.PAIR_EQ]
+  Induct_on `xs` >> simp[] >> metis_tac[]
 QED
 
 Theorem mm_local_revert_forward_transport[local]:
   EVERY (\x. inst_wf x /\
     !v. MEM (Var v) x.inst_operands ==> v IN P) bb.bb_instructions /\
-  (!x es. MEM x bb.bb_instructions /\
-    x.inst_opcode IN {ASSIGN; RETURNDATACOPY; REVERT} ==>
-    f es x = ([x],es)) /\
-  (!n pre sn p q.
+  (!x. MEM x bb.bb_instructions /\
+    x.inst_opcode IN {ASSIGN; RETURNDATACOPY; REVERT} ==> chunk x = [x]) /\
+  (!n p q.
     (!v. p = Var v ==> v IN P) /\ (!v. q = Var v ==> v IN P) /\
-    mm_flat_map_supply f supply (TAKE n bb.bb_instructions) = (pre,sn) /\
     same_after_assigns (REVERSE (TAKE n bb.bb_instructions)) p q ==>
-    same_after_assigns (REVERSE pre) p q) /\
-  mm_flat_map_supply f supply (TAKE i bb.bb_instructions) = (pre,si) /\
-  mm_flat_map_supply f supply (TAKE j bb.bb_instructions) = (prej,sj) /\
-  mm_flat_map_supply f supply bb.bb_instructions = (bb'.bb_instructions,supply') /\
+    same_after_assigns (REVERSE (FLAT (MAP chunk (TAKE n bb.bb_instructions)))) p q) /\
+  pre = FLAT (MAP chunk (TAKE i bb.bb_instructions)) /\
+  prej = FLAT (MAP chunk (TAKE j bb.bb_instructions)) /\
+  bb'.bb_instructions = FLAT (MAP chunk bb.bb_instructions) /\
   revert_forward_pair bb i j ==>
   revert_forward_pair bb' (LENGTH pre) (LENGTH prej)
 
@@ -1087,11 +1049,20 @@ Proof
   `EVERY (\x. x.inst_opcode = ASSIGN) gap` by
     (simp[Abbr `gap`, EVERY_EL, EL_TAKE, EL_DROP] >>
      rpt strip_tac >> first_x_assum irule >> decide_tac) >>
-  `!x es. MEM x (inst1 :: gap ++ [inst2]) ==> f es x = ([x],es)` by
+  `!x. MEM x (inst1 :: gap ++ [inst2]) ==> chunk x = [x]` by
     (rpt strip_tac >> first_x_assum irule >>
      gvs[EVERY_MEM, MEM_APPEND] >> metis_tac[]) >>
-  drule_all mm_local_forward_layout >> strip_tac >>
-  `prej = pre ++ inst1 :: gap` by metis_tac[pairTheory.PAIR_EQ] >>
+  `FLAT (MAP chunk gap) = gap` by
+    (irule mm_local_chunks_identity >> simp[] >> metis_tac[MEM, MEM_APPEND]) >>
+  `chunk inst1 = [inst1] /\ chunk inst2 = [inst2]` by
+    metis_tac[MEM, MEM_APPEND] >>
+  `pre = FLAT (MAP chunk left)` by simp[Abbr `left`] >>
+  `prej = pre ++ inst1 :: gap` by simp[MAP_APPEND, FLAT_APPEND] >>
+  `bb'.bb_instructions = pre ++ inst1 :: gap ++ inst2 :: FLAT (MAP chunk right)` by
+    (qpat_x_assum `bb'.bb_instructions = _` (fn th => pure_rewrite_tac[th]) >>
+     qpat_x_assum `bb.bb_instructions = _` (fn th => CONV_TAC
+       (LAND_CONV (RAND_CONV (RAND_CONV (REWR_CONV th))))) >>
+     simp[MAP_APPEND, FLAT_APPEND]) >>
   `(!v. src = Var v ==> v IN P) /\
    (!v. p = Var v ==> v IN P) /\
    (!v. rds = Var v ==> v IN P) /\
@@ -1106,8 +1077,12 @@ Proof
   `same_after_assigns (REVERSE pre) src (Lit 0w) /\
    same_after_assigns (REVERSE pre) p (resolve_block_assigns (REVERSE gap) p') /\
    same_after_assigns (REVERSE pre) rds (resolve_block_assigns (REVERSE gap) rds')` by
-    (qpat_assum `!n pre sn p q. _` (qspecl_then [`i`,`pre`,`si`] mp_tac) >>
-     simp[Abbr `left`] >> metis_tac[]) >>
+    (qpat_assum `!n p q. _` (qspec_then `i` mp_tac) >>
+     qpat_assum `Abbrev (left = _)`
+       (fn th => pure_rewrite_tac[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+     qpat_assum `pre = FLAT (MAP chunk left)` (fn th => pure_rewrite_tac[GSYM th]) >>
+     strip_tac >>
+     rpt conj_tac >> first_assum irule >> simp[] >> metis_tac[]) >>
   suspend "target_layout"
 QED
 
@@ -1131,8 +1106,11 @@ Resume mm_local_revert_forward_transport[source_layout]:
 QED
 
 Resume mm_local_revert_forward_transport[target_layout]:
-  qpat_x_assum `!n pre sn p q. _` kall_tac >>
-  qpat_x_assum `!x es. _` kall_tac >>
+  qpat_x_assum `!n p q. _` kall_tac >>
+  qpat_x_assum `pre = FLAT (MAP chunk left)` kall_tac >>
+  qpat_x_assum `prej = FLAT (MAP chunk (TAKE j bb.bb_instructions))` kall_tac >>
+  qpat_x_assum `bb'.bb_instructions = FLAT (MAP chunk bb.bb_instructions)` kall_tac >>
+  qpat_x_assum `!x. _` kall_tac >>
   qpat_x_assum `LENGTH gap = _` kall_tac >>
   simp[contextCodegenRelTheory.revert_forward_pair_def,
     venomInstTheory.get_instruction_def, EL_APPEND_EQN,
@@ -1156,16 +1134,14 @@ Theorem mm_local_in_revert_forward_transport:
   bb'.bb_label = bb.bb_label /\
   EVERY (\x. inst_wf x /\
     !v. MEM (Var v) x.inst_operands ==> v IN P) bb.bb_instructions /\
-  (!x es. MEM x bb.bb_instructions /\
-    x.inst_opcode IN {ASSIGN; RETURNDATACOPY; REVERT} ==>
-    f es x = ([x],es)) /\
-  (!n pre sn p q.
+  (!x. MEM x bb.bb_instructions /\
+    x.inst_opcode IN {ASSIGN; RETURNDATACOPY; REVERT} ==> chunk x = [x]) /\
+  (!n p q.
     (!v. p = Var v ==> v IN P) /\ (!v. q = Var v ==> v IN P) /\
-    mm_flat_map_supply f supply (TAKE n bb.bb_instructions) = (pre,sn) /\
     same_after_assigns (REVERSE (TAKE n bb.bb_instructions)) p q ==>
-    same_after_assigns (REVERSE pre) p q) /\
-  mm_flat_map_supply f supply bb.bb_instructions = (bb'.bb_instructions,supply') /\
-  mm_flat_map_supply f supply (TAKE n bb.bb_instructions) = (pre,sn) /\
+    same_after_assigns (REVERSE (FLAT (MAP chunk (TAKE n bb.bb_instructions)))) p q) /\
+  bb'.bb_instructions = FLAT (MAP chunk bb.bb_instructions) /\
+  pre = FLAT (MAP chunk (TAKE n bb.bb_instructions)) /\
   s.vs_current_bb = bb.bb_label /\ s.vs_inst_idx = n /\
   t.vs_current_bb = bb.bb_label /\ t.vs_inst_idx = LENGTH pre /\
   in_revert_forward fn s ==>
@@ -1185,15 +1161,17 @@ Proof
      metis_tac[]) >>
   `revert_forward_at bb n` by
     gvs[contextCodegenRelTheory.in_revert_forward_def] >>
-  simp[contextCodegenRelTheory.in_revert_forward_def] >>
-  qexists `bb'` >> conj_tac >- metis_tac[] >>
+  pure_rewrite_tac[contextCodegenRelTheory.in_revert_forward_def] >>
+  qexists `bb'` >> conj_tac >- (simp[NoAsms] >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `revert_forward_at bb n` mp_tac >>
   pure_rewrite_tac[contextCodegenRelTheory.revert_forward_at_def] >>
   disch_then (qx_choose_then `j` strip_assume_tac) >>
-  Cases_on `mm_flat_map_supply f supply (TAKE j bb.bb_instructions)` >>
-  rename1 `mm_flat_map_supply f supply (TAKE j bb.bb_instructions) = (prej,sj)` >>
+  qabbrev_tac `prej = FLAT (MAP chunk (TAKE j bb.bb_instructions))` >>
   qexists `LENGTH prej` >>
-  drule_all mm_local_revert_forward_transport >> simp[]
+  `prej = FLAT (MAP chunk (TAKE j bb.bb_instructions))` by simp[Abbr `prej`] >>
+  drule_all mm_local_revert_forward_transport >>
+  qpat_assum `t.vs_inst_idx = LENGTH pre` (fn th => pure_rewrite_tac[th]) >>
+  tautLib.TAUT_TAC
 QED
 
 Definition mm_local_safe_exec_prefix_def:
