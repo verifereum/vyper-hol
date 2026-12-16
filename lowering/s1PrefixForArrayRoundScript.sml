@@ -71,7 +71,9 @@ Theorem for_nonslot_array_round_prefix_contracts_at:
   ptr_vv_ok cx (post_value_type c e) rv vv em Gu tu u /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
     ~is_bytestring_type (post_value_type c e) ==>
-    vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u /\
+    (vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local c cx e (post_value_type c e) em v vv u) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
   (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
     !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -359,7 +361,9 @@ Theorem for_nonslot_array_round_prefix_contracts:
   ptr_vv_ok cx (post_value_type c e) rv vv em Gu tu u /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
     ~is_bytestring_type (post_value_type c e) ==>
-    vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u /\
+    (vv_own c cx (post_value_type c e) sa0 sbExpr em rv vv u \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local c cx e (post_value_type c e) em v vv u) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
   (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
     !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\

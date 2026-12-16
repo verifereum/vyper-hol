@@ -14,7 +14,8 @@ Definition tuple_place_snapshot_def:
         b+sz <= lb \/ lb+lsz <= b)) \/
     (?n b sz. ltys = tys /\ local_region cenv es.scopes s n b sz /\
       b <= w2n w /\ w2n w + type_memory_size_list ltvs <= b+sz /\
-      local_path_at cenv cx n (w2n w-b) (TupleTV ltvs))
+      (?src. local_path_at cenv cx n (w2n w-b) src /\
+          evaluated_memory_layout src = evaluated_memory_layout (TupleTV ltvs)))
 End
 
 Theorem tuple_place_snapshot_words:
@@ -41,7 +42,8 @@ QED
 Theorem tuple_place_snapshot_borrowed:
   ltys = tys /\ local_region cenv es.scopes s n b sz /\
   b <= w2n w /\ w2n w + type_memory_size_list ltvs <= b+sz /\
-  local_path_at cenv cx n (w2n w-b) (TupleTV ltvs) ==>
+  (?src. local_path_at cenv cx n (w2n w-b) src /\
+          evaluated_memory_layout src = evaluated_memory_layout (TupleTV ltvs)) ==>
   tuple_place_snapshot cenv cx es lo hi tys ltys ltvs w s
 Proof rw[tuple_place_snapshot_def] >> metis_tac[]
 QED
@@ -56,7 +58,8 @@ Theorem tuple_place_snapshot_cases:
       b+sz <= lb \/ lb+lsz <= b)) \/
   (?n b sz. ltys = tys /\ local_region cenv es.scopes s n b sz /\
     b <= w2n w /\ w2n w + type_memory_size_list ltvs <= b+sz /\
-    local_path_at cenv cx n (w2n w-b) (TupleTV ltvs))
+    (?src. local_path_at cenv cx n (w2n w-b) src /\
+          evaluated_memory_layout src = evaluated_memory_layout (TupleTV ltvs)))
 Proof simp[tuple_place_snapshot_def]
 QED
 
@@ -72,7 +75,7 @@ Proof
       qexistsl [`aid`, `b`, `sz`] >> simp[] >>
       rpt strip_tac >> first_x_assum drule >> simp[]) >>
   disj2_tac >> disj2_tac >> disj2_tac >>
-  qexistsl [`n`, `b`, `sz`] >> gvs[]
+  qexistsl_tac [`n`, `b`, `sz`] >> gvs[] >> qexists_tac `src` >> simp[]
 QED
 
 Theorem tuple_place_snapshot_hi_mono:

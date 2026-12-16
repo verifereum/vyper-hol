@@ -319,6 +319,56 @@ Resume attribute_vv_sim_full[owned_value]:
   reverse (Cases_on `vv_own cenv cx (StructT sid) sa sm mid tv bvv s`)
   >- (`tv = Value (StructV vals) /\ child = fv` by
         gvs[read_result_def, vyperStateTheory.return_def] >>
+      Cases_on `vv_widened_local cenv cx obj (StructT sid) mid (StructV vals) bvv s`
+      >- (`?base_ann memory_ptr. bvv = LocatedValue base_ann memory_ptr` by
+            fs[vv_widened_local_def] >>
+          `vv_widened_local cenv cx obj (StructT sid) mid (StructV vals)
+            (LocatedValue (StructT sid) (mk_ptr (vv_operand bvv) LocMemory)) t` by
+            (irule vv_widened_local_frame >>
+             qpat_assum `bvv = LocatedValue base_ann memory_ptr` SUBST_ALL_TAC >>
+             qpat_assum `vv_widened_local _ _ _ _ _ _ _ s` (irule_at Any) >>
+             `locals_kept cenv mid mid s t` by
+               simp[exprSimPropsTheory.locals_kept_mem, venomStateTheory.update_var_def] >>
+             simp[contextTheory.mk_ptr_def, contextTheory.vv_operand_def] >>
+             conj_tac
+             >- (rpt strip_tac >> irule exprSimPropsTheory.local_region_frame_fwd >>
+                 qexistsl_tac [`s`, `sa`, `mid.scopes`] >>
+                 simp[venomStateTheory.update_var_def, venomStateTheory.lookup_var_def,
+                      finite_mapTheory.FLOOKUP_UPDATE] >> rpt strip_tac >>
+                 `x <> out` by metis_tac[] >>
+                 qpat_assum `out = STRING _ _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+                 simp[Once EQ_SYM_EQ]) >>
+             gvs[contextTheory.vv_operand_def]) >>
+          `vv_widened_local cenv cx (Attribute ann obj fld) ann mid child
+            (LocatedValue ann (mk_ptr p LocMemory with ptr_refs := vv_refs bvv)) t` by
+            (irule vv_widened_local_project >>
+             qpat_assum `vv_widened_local _ _ _ _ _ _ _ t` (irule_at Any) >>
+             qabbrev_tac `offset = struct_field_offset
+               (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid)) fld` >>
+             qexistsl_tac [`w`, `AttrSubscript fld`, `StructTV fs`, `offset`,
+               `w + n2w offset`, `ftv`] >>
+             simp[exprSimAttributePropsTheory.attr_offset_def, contextTheory.mk_ptr_def,
+                  vyperStateTheory.evaluate_subscripts_def, mem_step_offset_def,
+                  Abbr `offset`] >>
+             rpt conj_tac >| [
+               qpat_assum `evaluate_type _ (StructT sid) = SOME (StructTV fs)`
+                 (ACCEPT_TAC o MATCH_MP vyperTypeValuesTheory.evaluate_type_well_formed_type_value),
+               qpat_assum `eval_operand (vv_operand bvv) t = SOME w` mp_tac >>
+               qpat_assum `t = u with vs_inst_idx := _` (fn step =>
+               qpat_assum `u = update_var _ _ _` (fn update =>
+               qpat_assum `out = STRING _ _` (fn out =>
+               qpat_assum `vv_loc bvv = LocMemory` (fn loc =>
+               qpat_assum `expr_type obj = StructT sid` (fn ty =>
+               qpat_assum `bvv = LocatedValue base_ann memory_ptr` (fn base =>
+                 simp[NoAsms, step, update, out, loc, ty, base,
+                      exprSimAttributePropsTheory.attr_offset_def])))))),
+               irule exprSimAttributeFieldsTheory.mem_field_offset_layout >> simp[]
+             ]) >>
+          qpat_assum `vv_loc bvv = LocMemory` (fn loc =>
+            simp[NoAsms, loc, vyperASTTheory.expr_type_def, contextTheory.mk_ptr_def]) >>
+          disj2_tac >> disj2_tac >>
+          qpat_assum `vv_widened_local _ _ (Attribute ann obj fld) _ _ _ _ _` mp_tac >>
+          simp[NoAsms, contextTheory.mk_ptr_def]) >>
       `~expr_writes_ok (\_. F) obj /\
        vv_detached_local cenv cx (StructT sid) mid (StructV vals) bvv s` by
         (qpat_assum `vv_own _ _ _ _ _ _ _ _ s \/ _` mp_tac >> gvs[]) >>

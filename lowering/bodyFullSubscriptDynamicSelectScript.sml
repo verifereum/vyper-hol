@@ -148,6 +148,8 @@ Theorem subscript_dynamic_value_select_refs_full:
       (Value (ArrayV (DynArrayV vs))) (LocatedValue bt (mk_ptr bop LocMemory)) u \/
    (allow_detached /\ ~expr_writes_ok (\_. F) obj /\
     vv_detached_local ce cx (ArrayT et (Dynamic cap)) fin
+      (ArrayV (DynArrayV vs)) (LocatedValue bt (mk_ptr bop LocMemory)) u) \/
+    (allow_detached /\ vv_widened_local ce cx obj (ArrayT et (Dynamic cap)) fin
       (ArrayV (DynArrayV vs)) (LocatedValue bt (mk_ptr bop LocMemory)) u)) /\
   sm.cs_next_id <= sb.cs_next_id /\ sa.cs_next_var <= sn.cs_next_var /\
   local_ptrs_reserved ce sa /\
@@ -183,6 +185,9 @@ Theorem subscript_dynamic_value_select_refs_full:
              r (LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs)) z \/
            (allow_detached /\ ~expr_writes_ok (\_. F) (Subscript et obj idx) /\
             vv_detached_local ce cx (post_value_type ce (Subscript et obj idx)) ee
+              v (LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs)) z) \/
+           (allow_detached /\ vv_widened_local ce cx (Subscript et obj idx)
+             (post_value_type ce (Subscript et obj idx)) ee
               v (LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs)) z)) /\
           (!t' p'. LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs) = LocatedValue t' p' ==>
                    p'.ptr_location = LocMemory)) /\
@@ -211,6 +216,8 @@ Proof
        (Value (ArrayV (DynArrayV vs))) (LocatedValue bt (mk_ptr bop LocMemory)) u \/
      (allow_detached /\ ~expr_writes_ok (\_. F) obj /\
       vv_detached_local ce cx (ArrayT et (Dynamic cap)) fin
+        (ArrayV (DynArrayV vs)) (LocatedValue bt (mk_ptr bop LocMemory)) u) \/
+    (allow_detached /\ vv_widened_local ce cx obj (ArrayT et (Dynamic cap)) fin
         (ArrayV (DynArrayV vs)) (LocatedValue bt (mk_ptr bop LocMemory)) u))` >>
   `w2n a + 32 <= u.vs_alloca_next` by decide_tac >>
   drule_all subscript_captured_dynamic_execution >>
@@ -326,27 +333,57 @@ Proof
   `vv_post hor ctx fn ce cx (Subscript et obj idx) es sa sb s0 fin
      (Value (EL (Num i) vs)) (LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs)) q` by
     (irule exprSimVVFrameTheory.vv_post_mk_ptr_refs >> simp[]) >>
-  `vv_own ce cx et sa sb fin (Value (EL (Num i) vs))
+  Q.SUBGOAL_THEN
+    `vv_own ce cx et sa sb fin (Value (EL (Num i) vs))
       (LocatedValue et (mk_ptr dst LocMemory with ptr_refs := refs)) q \/
     (allow_detached /\ ~expr_writes_ok (\_. F) obj /\
      vv_detached_local ce cx et fin (EL (Num i) vs)
-       (LocatedValue et (mk_ptr dst LocMemory with ptr_refs := refs)) q)` by
-    (qunabbrev_tac `value_region` >>
-     qpat_assum `vv_own _ _ _ _ _ _ _ _ u \/ _` strip_assume_tac
+       (LocatedValue et (mk_ptr dst LocMemory with ptr_refs := refs)) q) \/
+     (allow_detached /\ vv_widened_local ce cx (Subscript et obj idx) et fin (EL (Num i) vs)
+       (LocatedValue et (mk_ptr dst LocMemory with ptr_refs := refs)) q)` assume_tac
+  >- (qunabbrev_tac `value_region` >>
+     qpat_assum `vv_own _ _ _ _ _ _ _ _ u \/ _`
+       (REPEAT_TCL DISJ_CASES_THEN strip_assume_tac)
      >- (disj1_tac >>
          drule_all dynamic_value_child_own >>
-         simp[NoAsms, vv_own_def, mk_ptr_def]) >>
-     disj2_tac >> simp[] >>
-     irule subscript_detached_array_element >>
-     qpat_assum `vv_detached_local _ _ _ _ _ _ u` (irule_at Any) >>
+         simp[NoAsms, vv_own_def, mk_ptr_def])
+     >- (disj2_tac >> disj1_tac >> simp[] >>
+         irule subscript_detached_array_element >>
+         qpat_assum `vv_detached_local _ _ _ _ _ _ u` (irule_at Any) >>
+         qpat_assum `mem_step_offset _ _ = _` (irule_at Any) >>
+         qpat_assum `eval_operand dst q = _` (irule_at Any) >>
+         qpat_assum `eval_operand bop q = _` (irule_at Any) >>
+         simp[] >> decide_tac) >>
+     disj2_tac >> disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+     irule subscript_widened_array_element >>
+     qpat_assum `vv_widened_local _ _ _ _ _ _ _ u` (irule_at Any) >>
      qpat_assum `mem_step_offset _ _ = _` (irule_at Any) >>
      qpat_assum `eval_operand dst q = _` (irule_at Any) >>
      qpat_assum `eval_operand bop q = _` (irule_at Any) >>
      simp[] >> decide_tac) >>
   `~expr_writes_ok (\_. F) obj ==> ~expr_writes_ok (\_. F) (Subscript et obj idx)` by
     simp[Once expr_writes_ok_def] >>
-  gvs[lowered_value_type_def, expr_type_def, mk_ptr_def, ptr_vv_ok_def,
-      vv_store_bound_def] >> metis_tac[]
+  PURE_REWRITE_TAC [lowered_value_type_def, expr_type_def] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+  >- (qpat_assum `vv_post _ _ _ _ _ (Subscript et obj idx) _ _ _ _ _ _ _ q` mp_tac >>
+      simp[NoAsms,mk_ptr_def])
+  >- (qpat_assum `!obj idx. vv_holds _ _ _ _ _ _ _ /\ _`
+        (mp_tac o cj 3 o Q.SPECL [`obj`, `idx`]) >>
+      simp[NoAsms,mk_ptr_def,vv_store_bound_def])
+  >- (qpat_assum `!obj idx. vv_holds _ _ _ _ _ _ _ /\ _`
+        (mp_tac o cj 2 o Q.SPECL [`obj`, `idx`]) >>
+      simp[NoAsms,mk_ptr_def,ptr_vv_ok_def]) >>
+  strip_tac >>
+  qpat_assum `vv_own _ _ _ _ _ _ _ _ q \/ _` strip_assume_tac
+  >- (disj1_tac >>
+      qpat_assum `vv_own _ _ _ _ _ _ _ _ q` mp_tac >> simp[NoAsms,mk_ptr_def])
+  >- (disj2_tac >> disj1_tac >> rpt conj_tac
+      >- first_assum ACCEPT_TAC
+      >- (first_assum match_mp_tac >> first_assum ACCEPT_TAC) >>
+      qpat_assum `vv_detached_local _ _ _ _ _ _ q` mp_tac >> simp[NoAsms,mk_ptr_def]) >>
+  disj2_tac >> disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `vv_widened_local _ _ (Subscript et obj idx) _ _ _ _ q` mp_tac >>
+  simp[NoAsms,mk_ptr_def]
 QED
 
 Theorem subscript_dynamic_value_select_full:
@@ -378,6 +415,8 @@ Theorem subscript_dynamic_value_select_full:
       (Value (ArrayV (DynArrayV vs))) (LocatedValue bt (mk_ptr bop LocMemory)) u \/
    (allow_detached /\ ~expr_writes_ok (\_. F) obj /\
     vv_detached_local ce cx (ArrayT et (Dynamic cap)) fin
+      (ArrayV (DynArrayV vs)) (LocatedValue bt (mk_ptr bop LocMemory)) u) \/
+    (allow_detached /\ vv_widened_local ce cx obj (ArrayT et (Dynamic cap)) fin
       (ArrayV (DynArrayV vs)) (LocatedValue bt (mk_ptr bop LocMemory)) u)) /\
   sm.cs_next_id <= sb.cs_next_id /\ sa.cs_next_var <= sn.cs_next_var /\
   local_ptrs_reserved ce sa /\
@@ -413,6 +452,9 @@ Theorem subscript_dynamic_value_select_full:
              r (LocatedValue et (mk_ptr dst LocMemory)) z \/
            (allow_detached /\ ~expr_writes_ok (\_. F) (Subscript et obj idx) /\
             vv_detached_local ce cx (post_value_type ce (Subscript et obj idx)) ee
+              v (LocatedValue et (mk_ptr dst LocMemory)) z) \/
+           (allow_detached /\ vv_widened_local ce cx (Subscript et obj idx)
+             (post_value_type ce (Subscript et obj idx)) ee
               v (LocatedValue et (mk_ptr dst LocMemory)) z)) /\
           (!t' p'. LocatedValue et (mk_ptr dst LocMemory) = LocatedValue t' p' ==>
                    p'.ptr_location = LocMemory)) /\
@@ -595,7 +637,9 @@ Proof
      disj2_tac >> disj1_tac >> qexistsl [`id`,`w2n row_word`,`ssz`] >>
      simp[Abbr `child`, local_region_def, local_val_at_def, local_place_at_def,
           local_path_at_def] >>
-     rpt conj_tac >> metis_tac[]) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     disj1_tac >> qexists_tac `tv` >> simp[evaluated_type_fits_refl] >>
+     qexists_tac `path ++ [ValueSubscript (IntV i)]` >> simp[]) >>
   `w = row_word + n2w k` by
     (qpat_assum `w2n w = w2n row_word + k` (mp_tac o Q.AP_TERM `n2w : num -> 256 word`) >>
      rewrite_tac[GSYM word_add_n2w, n2w_w2n]) >>
