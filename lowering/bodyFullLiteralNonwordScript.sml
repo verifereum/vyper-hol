@@ -124,8 +124,9 @@ Resume literal_buffer_full_vv[posts]:
                   `buf`, `s0`, `ctx`]
           (INST_TYPE [alpha |-> ``:256``] literal_bytelike_run))) >>
       (impl_tac >- simp[]) >> strip_tac >> gvs[] >>
-      simp[expr_writes_ok_def, vv_own_def, base_ptr_def, read_result_def, return_def,
-           eval_operand_def, lookup_var_def] >>
+      simp[expr_writes_ok_def, vv_own_def, vv_widened_local_def,
+           allocLimitsTheory.base_from_widened_ifexp_def, base_ptr_def,
+           read_result_def, return_def, eval_operand_def, lookup_var_def] >>
       disj1_tac >> qexists_tac `sa.cs_next_id` >>
       simp[] >> qx_genl_tac [`name`, `lb`, `lsz`] >> strip_tac >>
       qpat_x_assum `!name a len. local_region _ _ t name a len ==> _`

@@ -360,9 +360,7 @@ Theorem abi_args_local_base_transport[local]:
   val_footprint (BaseTV bt1) v = val_footprint (BaseTV bt2) v ==>
   local_val_at ce cx n k (BaseTV bt2) v
 Proof
-  simp[local_val_at_def] >> rpt strip_tac >> disj2_tac
-  >- (qexists `bt1` >> simp[] >> metis_tac[val_footprint_le]) >>
-  qexists `bt0` >> simp[]
+  metis_tac[local_val_at_base, arithmeticTheory.LESS_EQ_REFL]
 QED
 
 Theorem abi_args_rel_lowered_transport:

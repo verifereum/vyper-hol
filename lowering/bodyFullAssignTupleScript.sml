@@ -7,7 +7,7 @@
  * TOP-LEVEL: the body_*_full sub-shape theorems below.
  *)
 Theory bodyFullAssignTuple
-Ancestors exprSimAbiDecodeBodySuccess[qualified,ignore_grammar] bodySingletonCallSupport bodyImmutableStoreMemory[qualified,ignore_grammar]
+Ancestors assignPlaceLayoutHeight exprSimAbiDecodeBodySuccess[qualified,ignore_grammar] bodySingletonCallSupport bodyImmutableStoreMemory[qualified,ignore_grammar]
   bodyAssignCallSupport[qualified,ignore_grammar] bodyFlatTargetIndexPreMods[qualified,ignore_grammar]
   bodyLinkedCallResolution[qualified] supportedDecls[qualified]
   whitelistCheckerDecls[qualified]
@@ -2715,20 +2715,29 @@ Proof
        (strip_tac >>
         drule tuplePlaceBorrowTheory.tuple_place_borrowed_tuple_path >>
         rewrite_tac[loweringPostsTheory.local_path_at_def] >>
-        disch_then (qx_choosel_then [`lend_ty`,`lend_tv`,`lend_path`]
-          (map_every assume_tac o CONJUNCTS)) >>
+        disch_then (qx_choose_then `src` strip_assume_tac) >>
         qpat_assum `tuple_target_aligned _ _ (BaseTarget (NameTarget id)) _ _`
           (strip_assume_tac o PURE_REWRITE_RULE [tuple_target_aligned_local]) >>
-        `lend_ty = EL i tys` by
-          (qpat_assum `id = lender` (SUBST_ALL_TAC o SYM) >>
-           UNDISCH_TAC ``cenv.ce_var_type id = SOME lend_ty`` >> simp[]) >>
-        `lend_tv = EL i tvs` by
-          (qpat_assum `lend_ty = EL i tys` SUBST_ALL_TAC >>
-           UNDISCH_TAC ``evaluate_type (get_tenv cx) (EL i tys) = SOME lend_tv`` >> simp[]) >>
-        `MEM (EL i tvs) tvs` by (irule listTheory.EL_MEM >> simp[] >> decide_tac) >>
-        drule vyperTypingTheory.MEM_type_value_size_TupleTV >>
-        drule tuplePlaceGeometryTheory.tuple_place_path_rank >>
-        simp[] >> decide_tac) >>
+        qpat_x_assum `id = lender` (SUBST_ALL_TAC o SYM) >>
+        `t0 = EL i tys` by
+          (qpat_assum `cenv.ce_var_type id = SOME t0` mp_tac >>
+           qpat_assum `cenv.ce_var_type id = SOME (EL i tys)` (fn th => simp[NoAsms, th])) >>
+        `tv0 = EL i tvs` by
+          (qpat_assum `evaluate_type _ t0 = SOME tv0` mp_tac >>
+           qpat_assum `t0 = EL i tys` (fn ty =>
+           qpat_assum `evaluate_type _ (EL i tys) = SOME (EL i tvs)`
+             (fn th => simp[NoAsms, ty, th]))) >>
+        `layout_height src = layout_height (TupleTV tvs)` by
+          (qpat_assum `evaluated_memory_layout src = evaluated_memory_layout (TupleTV tvs)`
+             (mp_tac o Q.AP_TERM `layout_height`) >>
+           simp[NoAsms,evaluated_memory_layout_height]) >>
+        `layout_height src <= layout_height (EL i tvs)` by
+          (qpat_assum `tv0 = EL i tvs` (SUBST1_TAC o SYM) >>
+           drule mem_path_offset_layout_height >> simp[]) >>
+        `layout_height (EL i tvs) <= layout_height_list tvs` by
+          (irule layout_height_list_member >> irule listTheory.EL_MEM >> simp[] >> decide_tac) >>
+        qpat_assum `layout_height src = layout_height (TupleTV tvs)` mp_tac >>
+        rewrite_tac[layout_height_def] >> decide_tac) >>
      `local_region cenv mid.scopes z lender borrow_base borrow_cap` by
        (qpat_assum `!id a cap. local_region cenv mid.scopes z id a cap <=> _`
           (qspecl_then [`lender`,`borrow_base`,`borrow_cap`] (SUBST1_TAC)) >> fs[]) >>
@@ -9905,13 +9914,11 @@ Proof
         (!n lb lsz. local_region cenv ee.scopes v n lb lsz ==>
           b + sz <= lb \/ lb + lsz <= b)) \/
       (?n b sz. local_region cenv ee.scopes v n b sz /\ b <= w2n w /\
-        w2n w + type_memory_size_list tvs <= b + sz /\
-        local_path_at cenv cx n (w2n w - b) (TupleTV tvs))` (mk_asm "rhs_window")) >>>
+        w2n w + type_memory_size_list tvs <= b + sz)` (mk_asm "rhs_window")) >>>
   HEADGOAL (
     qpat_assum `expr_val_at _ _ _ _ _ _ _ _ _`
       (qspec_then `TupleTV tvs` mp_tac o PURE_REWRITE_RULE [expr_val_at_def]) >>
-    simp[is_word_type_def,val_footprint_def,valueEncodingTheory.type_memory_size_def,
-      local_val_at_def] >>
+    simp[is_word_type_def,val_footprint_def,valueEncodingTheory.type_memory_size_def] >>
     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>>
   HEADGOAL (
     `LENGTH gs = LENGTH tys` by metis_tac[LIST_REL_LENGTH] >>

@@ -374,7 +374,7 @@ Proof
   `expr_val_at cenv cx (expr_type e1) sa s1 es1 v1 x t` by
     gvs[expr_post_def] >>
   qpat_x_assum `expr_val_at _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[expr_val_at_def, local_val_at_def, evaluate_type_def, is_word_type_def,
+  simp[expr_val_at_def, evaluate_type_def, is_word_type_def,
        type_slot_size_def, wordsTheory.dimword_def, ec_point_footprint] >>
   strip_tac
   >- (`expr_val_in_alloca cenv cx (expr_type e1) sa s1 es1 v1 x t` by
@@ -383,7 +383,7 @@ Proof
          qexistsl_tac [`aid`, `b`, `sz`] >> simp[] >> first_assum ACCEPT_TAC) >>
       drule_all expr_post_operand_kept_stable >> strip_tac >>
       drule expr_val_in_alloca_at >> strip_tac >>
-      gvs[expr_val_at_def, local_val_at_def, evaluate_type_def, is_word_type_def,
+      gvs[expr_val_at_def, evaluate_type_def, is_word_type_def,
           type_slot_size_def, wordsTheory.dimword_def, ec_point_footprint] >>
       metis_tac[]) >>
   conj_tac
@@ -398,14 +398,14 @@ Proof
   qexistsl_tac [`b`, `n`, `sz`] >> simp[] >>
   rpt strip_tac >>
   qspecl_then [`cenv`, `cx`, `env`, `es`, `n`, `w2n w - b`,
-               `ArrayTV (BaseTV (UintT 256)) (Fixed 2)`, `k`] mp_tac
-    local_path_at_dynarray_apart >>
-  simp[dynarray_free_fixed, dynarray_free_base, type_memory_size_def]) >>
+               `ArrayTV (BaseTV (UintT 256)) (Fixed 2)`, `v1`, `k`] mp_tac
+    local_val_at_dynarray_apart >>
+  simp[dynarray_free_fixed, dynarray_free_base, ec_point_footprint]) >>
   `local_region cenv es'.scopes u n b sz` by
     (irule exprSimPropsTheory.local_region_frame_fwd >>
      qexistsl_tac [`t`, `s1`, `es1.scopes`] >> simp[] >>
      gvs[expr_post_def]) >>
-  simp[expr_val_at_def, local_val_at_def, evaluate_type_def, is_word_type_def,
+  simp[expr_val_at_def, evaluate_type_def, is_word_type_def,
        type_slot_size_def, wordsTheory.dimword_def, ec_point_footprint] >>
   disj2_tac >> qexistsl_tac [`n`, `b`, `sz`] >> simp[]
 QED
