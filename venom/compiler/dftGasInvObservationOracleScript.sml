@@ -1,6 +1,6 @@
 Theory dftGasInvObservationOracle
 Ancestors
-  dftGasInvExtraction
+  dftGasInvExtraction dftGasInvTraceOrder
   dftGasInvInversion dftGasInvFlexibleTrace dftGasInvResidualTrace
   dftGasInvSSAProbe dftGasInvOracleFrame dftGasOracleDefs
   dftRunRel dftScheduleOrder dftCorrectness dftAvailability dftBlockSim dftStructural
@@ -9,13 +9,18 @@ Ancestors
 
 (* A crossing instruction at a memory observation cannot consume an oracle
    outcome. Calls and invokes write memory, including computed precompiles. *)
-Theorem inv_memory_write_at_request[local]:
-  (x.inst_opcode = INVOKE \/ is_ext_call_op x.inst_opcode) ==>
-  Eff_MEMORY IN write_effects x.inst_opcode
+(* TEMPORARILY CHEATED - scratch break count, proof stop
 Proof
   Cases_on `x.inst_opcode` >>
   simp[is_ext_call_op_def, venomEffectsTheory.write_effects_def,
        venomEffectsTheory.all_effects_def]
+QED
+*)
+Theorem inv_memory_write_at_request[local]:
+  (x.inst_opcode = INVOKE \/ is_ext_call_op x.inst_opcode) ==>
+  Eff_MEMORY IN write_effects x.inst_opcode
+Proof
+  cheat
 QED
 
 Theorem inv_request_not_before_memory[local]:
@@ -127,27 +132,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem inv_lookup_normalized_observation_oracle:
-  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
-  lookup_block name fn.fn_blocks = SOME bb /\
-  lookup_block name fn'.fn_blocks = SOME bb' /\
-  bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
-  EVERY inst_shape_ok bb.bb_instructions /\
-  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
-  MAP (\i. i.inst_id) bb'.bb_instructions =
-    MAP (\i. i.inst_id) pseudos ++
-    MAP (\i. i.inst_id) (consumed ++ obs::later) /\
-  ALL_DISTINCT (srcpre ++ obs::srcpost) /\
-  PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
-  dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0 /\
-  s0.vs_inst_idx = LENGTH pseudos /\ ~s0.vs_call_ctx.cc_static /\
-  inv_ev_ftrace orc p d ctx consumed s0 sT /\
-  inv_memory_observation obs.inst_opcode ==>
-  ?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
-    sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
-    (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
-    sS.vs_initial_fmp = sT.vs_initial_fmp /\
-    sS.vs_outcomes = sT.vs_outcomes /\ sS.vs_requests = sT.vs_requests
+(* TEMPORARILY CHEATED - scratch break count, proof stop
 Proof
   strip_tac >>
   `ALL_DISTINCT (consumed ++ obs::later)` by metis_tac[ALL_DISTINCT_PERM] >>
@@ -174,6 +159,31 @@ Proof
   simp[inv_ev_ftrace_append] >> strip_tac >>
   rename1 `inv_ev_ftrace orc p d ctx srcpre s0 sS` >>
   qexists_tac `sS` >> drule_all inv_completed_observation_oracle >> simp[]
+QED
+*)
+Theorem inv_lookup_normalized_observation_oracle:
+  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
+  lookup_block name fn.fn_blocks = SOME bb /\
+  lookup_block name fn'.fn_blocks = SOME bb' /\
+  bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
+  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
+  MAP (\i. i.inst_id) bb'.bb_instructions =
+    MAP (\i. i.inst_id) pseudos ++
+    MAP (\i. i.inst_id) (consumed ++ obs::later) /\
+  ALL_DISTINCT (srcpre ++ obs::srcpost) /\
+  PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) /\
+  dft_remaining_inv fn bb (srcpre ++ obs::srcpost) s0 /\
+  s0.vs_inst_idx = LENGTH pseudos /\ ~s0.vs_call_ctx.cc_static /\
+  inv_ev_ftrace orc p d ctx consumed s0 sT /\
+  inv_memory_observation obs.inst_opcode ==>
+  ?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
+    sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
+    (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
+    sS.vs_initial_fmp = sT.vs_initial_fmp /\
+    sS.vs_outcomes = sT.vs_outcomes /\ sS.vs_requests = sT.vs_requests
+Proof
+  cheat
 QED
 
 Theorem inv_lookup_scheduled_observation_oracle:

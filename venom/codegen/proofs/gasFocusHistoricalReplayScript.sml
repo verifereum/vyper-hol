@@ -1,6 +1,6 @@
 Theory gasFocusHistoricalReplay
 Ancestors
-  dftGasInvExtraction dftGasInvInversion dftGasInvFlexibleTrace
+  dftGasInvExtraction dftGasInvTraceOrder dftGasInvInversion dftGasInvFlexibleTrace
   dftGasInvPrefixRun dftGasInvReachSlice dftGasNativePrefixReplay
   dftGasInvOracleFrame dftGasInvFuel dftGasFromListTraceDefs dftIndexedExec gasOracleReplay
   dftRunRel dftScheduleOrder dftStructural dftSsaPreserve dftCorrectness dftWf

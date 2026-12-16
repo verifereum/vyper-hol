@@ -1,6 +1,6 @@
 Theory dftGasInvMemoryObservation
 Ancestors
-  dftGasInvObservationOracle
+  dftGasInvObservationOracle dftGasInvObservationSetup
   dftGasInvPairedHistory dftGasInvPairedPrefix dftGasInvExtraction
   dftGasInvCrossingProbe dftGasInvReachAvailability dftGasInvOracleFrame
   dftGasInvPrefixReach dftGasInvPrefixRun dftGasInvFlexibleTrace

@@ -21,7 +21,7 @@ Ancestors gasFocusPlainFrameInitialStatic[qualified] quantHeuristics[qualified,i
   vfmExecution codegen asmIR
   finite_map list rich_list words arithmetic
   dftGasNativePrefixReplay dftGasInvReachSlice dftRunRel dftPacketCommonOracle
-  dftGasInvExtraction dftGasInvInversion dftGasInvFlexibleTrace dftGasInvFuel
+  dftGasInvExtraction dftGasInvTraceOrder dftGasInvInversion dftGasInvFlexibleTrace dftGasInvFuel
   dftScheduleOrder dftWf sorting
   dftGasInvOracleFrame[qualified] dftGasFromListRestore[qualified]
   venomEffects[qualified] opcodeClass[qualified] oracleExecProps[qualified]

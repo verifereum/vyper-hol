@@ -1,7 +1,7 @@
 Theory dftDecodePairedRead
 Ancestors
   dftReadWindowFault decodeAbortDefs
-  dftGasInvExtraction dftGasInvReachSlice dftGasInvTerminalReach
+  dftGasInvExtraction dftGasInvTraceOrder dftGasInvReachSlice dftGasInvTerminalReach
   dftGasInvCrossingProbe dftGasInvFlexibleTrace dftGasInvPrefixRun dftRunRel
   dftGasInvFuel dftGasInvResidualTrace dftGasPrefixProvider dftGasOracleDefs dftGasInvInversion
   dftGasInvSSAProbe dftLifting dftShape decodeStopReach[qualified]
