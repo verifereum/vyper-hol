@@ -81,6 +81,7 @@ Proof
   FIRST (map (fn th => irule th >> simp[] >> NO_TAC)
     [s1PrefixGuardedMakeArrayTheory.make_array_expr_prefix_ok,
      s1PrefixGuardedWordTheory.word_builtin_expr_prefix_ok,
+     s1PrefixGuardedWordTheory.shift_expr_prefix_ok,
      s1PrefixHashTheory.hash_expr_prefix_ok,
      s1PrefixGuardedBytestringTheory.bytestring_builtin_expr_prefix_ok,
      s1PrefixGuardedECTheory.precompile_builtin_expr_prefix_ok])
