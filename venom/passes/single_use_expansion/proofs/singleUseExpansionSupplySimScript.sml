@@ -1,12 +1,13 @@
 (* Supply expansion: structural and semantic segment interfaces. *)
 Theory singleUseExpansionSupplySim
-Ancestors
+Ancestors cfgNormBase[qualified,ignore_grammar]
   singleUseExpansionSupplyProofs singleUseExpansionDefs irSupply
   stateFrame stateEquiv venomExecProps venomExecProofs
   venomExecSemantics venomWf venomInst venomState
   analysisSimDefs instIdxIndep execEquivParamProofs passSharedSubst
   venomFnScheduleRunner ctxLookupAgreeHelpers cfgWf contextCodegenRelProps
-  venomWfProps
+  venomWfProps singleUseExpansionBlockSegments singleUseExpansionJoinEdges
+  singleUseExpansionJoinFold singleUseExpansionJoinUses
 
 (* Control indices are related separately by segment alignment. *)
 Definition sue_state_rel_def:
@@ -38,49 +39,34 @@ Proof
   metis_tac[]
 QED
 
-(* Shape plus the exact supply delta records allocation order without
-   identifying it with the order in which the prefix executes. *)
+(* The copies execute in allocation order, while the supply conses the
+   most recently allocated name onto the front. *)
 Theorem sue_expand_ops_supply_prefix:
   !dfg inst s ops k assigns new_ops s'.
     ir_supply_inst_ok s /\
     sue_expand_ops_supply dfg inst s ops k = (assigns,new_ops,s') ==>
     EVERY (\a. a.inst_opcode = ASSIGN /\ LENGTH a.inst_outputs = 1) assigns /\
-    s'.irs_used_vars = FLAT (MAP (\a. a.inst_outputs) assigns) ++
+    s'.irs_used_vars = REVERSE (FLAT (MAP (\a. a.inst_outputs) assigns)) ++
                        s.irs_used_vars /\
     ALL_DISTINCT (FLAT (MAP (\a. a.inst_outputs) assigns)) /\
     EVERY (\v. ~MEM v s.irs_used_vars)
           (FLAT (MAP (\a. a.inst_outputs) assigns))
 Proof
   Induct_on `ops`
-  >- (rpt strip_tac >> gvs[sue_expand_ops_supply_def]) >>
-  rpt gen_tac >> strip_tac >>
+  >- simp[sue_expand_ops_supply_def] >>
+  rpt gen_tac >> simp[Once sue_expand_ops_supply_def] >>
+  Cases_on `sue_needs_assign dfg inst k` >> simp[]
+  >- (Cases_on `sue_alloc_assign_supply s h` >> PairCases_on `r` >>
+      rename1 `sue_alloc_assign_supply s h = (a,new_op,s1)` >>
+      Cases_on `sue_expand_ops_supply dfg inst s1 ops (k + 1)` >>
+      PairCases_on `r` >> simp[] >> strip_tac >> gvs[] >>
+      drule singleUseExpansionSupplyProofsTheory.sue_alloc_assign_supply_shape >> strip_tac >>
+      drule_all sue_alloc_assign_supply_contract >> strip_tac >>
+      first_x_assum drule_all >> strip_tac >>
+      gvs[listTheory.EVERY_MEM] >> metis_tac[]) >>
   Cases_on `sue_expand_ops_supply dfg inst s ops (k + 1)` >>
-  PairCases_on `r` >>
-  rename1 `sue_expand_ops_supply dfg inst s ops (k + 1) =
-           (more_assigns,more_ops,s1)` >>
-  `sue_supply_extends s s1` by
-    metis_tac[sue_expand_ops_supply_extends] >>
-  `ir_supply_inst_ok s1` by gvs[sue_supply_extends_def] >>
-  first_x_assum drule_all >> strip_tac >>
-  Cases_on `~sue_needs_assign dfg inst k`
-  >- gvs[sue_expand_ops_supply_def] >>
-  Cases_on `h`
-  >- (Cases_on `sue_alloc_assign_supply s1 (Lit c)` >>
-      PairCases_on `r` >>
-      drule_all sue_alloc_assign_supply_contract >> strip_tac >>
-      drule sue_alloc_assign_supply_shape >> strip_tac >>
-      gvs[Once sue_expand_ops_supply_def] >>
-      metis_tac[listTheory.MEM_REVERSE, listTheory.MEM_APPEND])
-  >- (Cases_on `LENGTH (dfg_get_uses dfg s'') = 1 /\
-                 sue_count_remaining (Var s'') ops = 0`
-      >- gvs[sue_expand_ops_supply_def] >>
-      Cases_on `sue_alloc_assign_supply s1 (Var s'')` >>
-      PairCases_on `r` >>
-      drule_all sue_alloc_assign_supply_contract >> strip_tac >>
-      drule sue_alloc_assign_supply_shape >> strip_tac >>
-      gvs[Once sue_expand_ops_supply_def] >>
-      metis_tac[listTheory.MEM_REVERSE, listTheory.MEM_APPEND]) >>
-  gvs[sue_expand_ops_supply_def]
+  PairCases_on `r` >> simp[] >> strip_tac >> gvs[] >>
+  first_x_assum drule_all >> simp[]
 QED
 
 Theorem sue_expand_inst_supply_skip:
@@ -96,7 +82,8 @@ Theorem sue_expand_inst_supply_segment:
   ?assigns new_ops.
     out = assigns ++ [inst with inst_operands := new_ops] /\
     EVERY (\a. a.inst_opcode = ASSIGN /\ LENGTH a.inst_outputs = 1) assigns /\
-    s'.irs_used_vars = FLAT (MAP (\a. a.inst_outputs) assigns) ++ s.irs_used_vars /\
+    s'.irs_used_vars = REVERSE (FLAT (MAP (\a. a.inst_outputs) assigns)) ++
+                       s.irs_used_vars /\
     ALL_DISTINCT (FLAT (MAP (\a. a.inst_outputs) assigns)) /\
     EVERY (\v. ~MEM v s.irs_used_vars)
           (FLAT (MAP (\a. a.inst_outputs) assigns))
@@ -104,20 +91,21 @@ Proof
   strip_tac >> Cases_on `sue_should_skip inst.inst_opcode`
   >- (gvs[sue_expand_inst_supply_def] >>
       qexists_tac `inst.inst_operands` >> simp[]) >>
-  Cases_on `sue_expand_ops_supply dfg inst s inst.inst_operands 0` >>
+  qabbrev_tac `stored = python_stack_operands inst.inst_opcode inst.inst_operands` >>
+  Cases_on `sue_expand_ops_supply dfg (inst with inst_operands := stored) s stored 0` >>
   PairCases_on `r` >>
+  rename1 `sue_expand_ops_supply _ _ _ _ _ = (pre,rewritten,s1)` >>
   gvs[sue_expand_inst_supply_def] >>
   drule_all sue_expand_ops_supply_prefix >> strip_tac >>
-  qexists_tac `r0` >> simp[]
+  qexists_tac `python_stack_operands inst.inst_opcode rewritten` >> simp[]
 QED
 
 Theorem sue_expand_inst_supply_nonempty:
   sue_expand_inst_supply dfg s inst = (out,s') ==> out <> []
 Proof
-  strip_tac >> Cases_on `sue_should_skip inst.inst_opcode`
-  >- gvs[sue_expand_inst_supply_def] >>
-  Cases_on `sue_expand_ops_supply dfg inst s inst.inst_operands 0` >>
-  PairCases_on `r` >> gvs[sue_expand_inst_supply_def]
+  strip_tac >>
+  drule singleUseExpansionOperandSyntaxTheory.sue_expand_inst_supply_syntax >>
+  strip_tac >> simp[]
 QED
 
 Theorem sue_expand_inst_supply_last:
@@ -126,10 +114,9 @@ Theorem sue_expand_inst_supply_last:
   (LAST out).inst_outputs = inst.inst_outputs /\
   (LAST out).inst_id = inst.inst_id
 Proof
-  strip_tac >> Cases_on `sue_should_skip inst.inst_opcode`
-  >- gvs[sue_expand_inst_supply_def] >>
-  Cases_on `sue_expand_ops_supply dfg inst s inst.inst_operands 0` >>
-  PairCases_on `r` >> gvs[sue_expand_inst_supply_def]
+  strip_tac >>
+  drule singleUseExpansionOperandSyntaxTheory.sue_expand_inst_supply_syntax >>
+  strip_tac >> simp[]
 QED
 
 (* This interface is independent of the tail and of supply well-formedness. *)
@@ -164,9 +151,16 @@ Theorem sue_expand_inst_supply_labels:
 Proof
   strip_tac >> Cases_on `sue_should_skip inst.inst_opcode`
   >- gvs[sue_expand_inst_supply_def] >>
-  Cases_on `sue_expand_ops_supply dfg inst s inst.inst_operands 0` >>
-  PairCases_on `r` >> gvs[sue_expand_inst_supply_def] >>
-  metis_tac[sue_expand_ops_supply_operand_labels]
+  qabbrev_tac `stored = python_stack_operands inst.inst_opcode inst.inst_operands` >>
+  Cases_on `sue_expand_ops_supply dfg (inst with inst_operands := stored) s stored 0` >>
+  PairCases_on `r` >>
+  rename1 `sue_expand_ops_supply _ _ _ _ _ = (pre,rewritten,s1)` >>
+  gvs[sue_expand_inst_supply_def] >>
+  drule singleUseExpansionOperandSyntaxTheory.sue_expand_ops_supply_syntax >> strip_tac >>
+  `MAP sue_operand_label rewritten = MAP sue_operand_label stored` by
+    (irule sue_expand_ops_supply_operand_labels >> goal_assum (drule_at Any) >> simp[]) >>
+  Cases_on `LENGTH inst.inst_operands < 2 \/ ir_specific_operand_order inst.inst_opcode` >>
+  fs[Abbr `stored`, python_stack_operands_def, listTheory.MAP_REVERSE]
 QED
 
 Theorem sue_expand_inst_supply_structural_head:
@@ -177,11 +171,12 @@ Theorem sue_expand_inst_supply_structural_head:
 Proof
   strip_tac >> Cases_on `sue_should_skip inst.inst_opcode`
   >- gvs[sue_expand_inst_supply_def] >>
-  Cases_on `sue_expand_ops_supply dfg inst s inst.inst_operands 0` >>
-  PairCases_on `r` >> gvs[sue_expand_inst_supply_def] >>
-  `~sue_needs_assign dfg inst 0` by simp[sue_needs_assign_def] >>
-  drule_all sue_expand_ops_supply_preserved_head >>
-  strip_tac >> simp[]
+  Cases_on `sue_expand_ops_supply dfg inst s (op::ops) 0` >>
+  PairCases_on `r` >>
+  `inst with inst_operands := op::ops = inst` by simp[instruction_component_equality] >>
+  gvs[sue_expand_inst_supply_def, python_stack_operands_def,
+      ir_specific_operand_order_def] >>
+  metis_tac[sue_expand_ops_supply_structural_head]
 QED
 
 (* Retain segment boundaries rather than recovering them from transformed IR. *)
@@ -448,19 +443,31 @@ Proof
   drule_all sue_nonphi_prefix >> simp[phi_prefix_length_def, eval_phis_def]
 QED
 
+Theorem sue_expand_function_supply_labels:
+  sue_expand_function_supply s fn = (fn',s') ==>
+  MAP (\bb. bb.bb_label) fn'.fn_blocks = MAP (\bb. bb.bb_label) fn.fn_blocks
+Proof
+  strip_tac >> Cases_on `EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)`
+  >- (Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
+      gvs[sue_expand_function_supply_def] >> metis_tac[sue_expand_blocks_supply_labels]) >>
+  Cases_on `sue_join_fold fn s` >> PairCases_on `r` >>
+  drule_all sue_expand_function_supply_join >>
+  disch_then (fn th => gvs[th, listTheory.MAP_MAP_o, combinTheory.o_DEF])
+QED
+
 Theorem sue_expand_function_supply_identity:
   sue_expand_function_supply s fn = (fn',s') ==>
   fn'.fn_name = fn.fn_name /\ fn_entry_label fn' = fn_entry_label fn
 Proof
-  strip_tac >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  gvs[sue_expand_function_supply_def] >>
-  drule sue_expand_blocks_supply_labels >> strip_tac >>
-  Cases_on `fn.fn_blocks` >> Cases_on `q` >>
-  gvs[fn_entry_label_def, entry_block_def]
+  strip_tac >> conj_tac
+  >- (drule sue_expand_function_supply_structural >> simp[fn_identity_metadata_eq_def]) >>
+  drule sue_expand_function_supply_labels >>
+  Cases_on `fn.fn_blocks` >> Cases_on `fn'.fn_blocks` >>
+  simp[fn_entry_label_def, entry_block_def]
 QED
 
-Theorem sue_expand_function_supply_lookup:
+Theorem sue_expand_function_supply_lookup_no_phi:
+  EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\
   sue_expand_function_supply s fn = (fn',s') /\
   lookup_block lbl fn.fn_blocks = SOME bb ==>
   ?bb' si sj. lookup_block lbl fn'.fn_blocks = SOME bb' /\
@@ -799,17 +806,18 @@ QED
 
 Theorem sue_expand_ops_supply_copy_sources:
   !ops dfg inst s k assigns new_ops s'.
+    ops = DROP k inst.inst_operands /\
     sue_expand_ops_supply dfg inst s ops k = (assigns,new_ops,s') ==>
     EVERY (\a. ?op. MEM op ops /\ (!l. op <> Label l) /\
                        a.inst_opcode = ASSIGN /\ a.inst_operands = [op]) assigns
 Proof
-  rpt strip_tac >> drule sue_expand_ops_supply_copies >>
-  rw[listTheory.EVERY_MEM] >> first_x_assum drule >> rw[] >>
-  first_assum (irule_at Any) >> simp[]
+  rpt strip_tac >> drule_all sue_expand_ops_supply_copies >>
+  simp[listTheory.EVERY_MEM] >> strip_tac >> rpt strip_tac >>
+  first_x_assum drule >> strip_tac >> gvs[]
 QED
 
 Theorem sue_expand_ops_supply_copies_ready:
-  ir_supply_inst_ok s /\
+  ir_supply_inst_ok s /\ ops = DROP k inst.inst_operands /\
   sue_expand_ops_supply dfg inst s ops k = (assigns,new_ops,s') /\
   protected SUBSET set s.irs_used_vars /\
   (!v. MEM (Var v) ops ==> v IN protected) /\
@@ -844,7 +852,7 @@ Proof
 QED
 
 Theorem sue_expand_ops_supply_prefix_success:
-  ir_supply_inst_ok s /\
+  ir_supply_inst_ok s /\ ops = DROP k inst.inst_operands /\
   sue_expand_ops_supply dfg inst s ops k = (assigns,new_ops,s') /\
   protected SUBSET set s.irs_used_vars /\
   (!v. MEM (Var v) ops ==> v IN protected) /\
@@ -887,45 +895,29 @@ Proof
   metis_tac[sue_state_rel_fresh_write]
 QED
 
-(* Shared branch tactics keep the operand induction direct, without sharing
-   suspension labels between distinct sequents. *)
-local
-val unchanged_operand_tac =
-  `sue_state_rel protected st uu` by
-    (irule sue_assign_prefix_rel >> goal_assum (drule_at Any) >>
-     simp[] >> drule_all sue_expand_ops_supply_prefix >>
-     strip_tac >> gvs[listTheory.EVERY_MEM] >>
-     fs[pred_setTheory.SUBSET_DEF, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
-     metis_tac[]) >>
-  simp[] >> conj_tac
-  >- (irule sue_state_rel_eval_operand >> qexists_tac `protected` >> simp[] >> metis_tac[]) >>
-  `!v. MEM (Var v) ops ==> v IN protected` by metis_tac[] >>
-  qpat_x_assum `!dfg inst s k assigns new_ops s' protected st tt uu fuel ctx. _`
-    drule_all >> simp[];
+Theorem sue_expand_ops_supply_outputs[local]:
+  ir_supply_inst_ok s /\
+  sue_expand_ops_supply dfg inst s ops k = (assigns,new_ops,s') /\
+  MEM a assigns ==>
+  a.inst_opcode = ASSIGN /\
+  (!v. MEM v s.irs_used_vars ==> ~MEM v a.inst_outputs)
+Proof
+  strip_tac >> drule_all sue_expand_ops_supply_prefix >> strip_tac >>
+  fs[listTheory.EVERY_MEM, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+  metis_tac[]
+QED
 
-val copied_operand_tac =
-  drule_all sue_alloc_assign_supply_contract >> strip_tac >>
-  drule sue_alloc_assign_supply_shape >> strip_tac >>
-  gvs[analysisSimDefsTheory.run_insts_def, AllCaseEqs()] >> (
-  rename1 `assign_inst.inst_outputs = [dst]` >>
-  `~(dst IN protected)` by
-    (fs[sue_supply_extends_def, pred_setTheory.SUBSET_DEF] >> metis_tac[listTheory.MEM_APPEND]) >>
-  `EVERY (\a. ~MEM dst a.inst_outputs /\ ~is_terminator a.inst_opcode) tail_as` by
-    (drule_all sue_expand_ops_supply_prefix >> strip_tac >>
-     fs[listTheory.EVERY_MEM, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
-     metis_tac[is_terminator_def]) >>
-  drule_all sue_run_insts_preserves_lookup >> strip_tac >>
-  gvs[Once step_inst_def, Once step_inst_base_def, AllCaseEqs(), update_var_def] >>
-  rename1 `run_insts fuel ctx tail_as (tt with vs_vars := tt.vs_vars |+ (dst,value)) = OK uu` >>
-  conj_tac
-  >- (fs[eval_operand_def, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE,
-         sue_state_rel_def] >> metis_tac[]) >>
-  `sue_state_rel protected st (tt with vs_vars := tt.vs_vars |+ (dst,value))` by
-    (irule sue_state_rel_fresh_write >> simp[]) >>
-  `!v. MEM (Var v) ops ==> v IN protected` by metis_tac[] >>
-  qpat_x_assum `!dfg inst s k assigns new_ops s' protected st tt uu fuel ctx. _`
-    drule_all >> simp[]);
-in
+Theorem sue_assign_step_result:
+  a.inst_opcode = ASSIGN /\ a.inst_operands = [op] /\ a.inst_outputs = [v] ==>
+  step_inst fuel ctx a t =
+    case eval_operand op t of
+      NONE => Error "undefined operand"
+    | SOME w => OK (t with vs_vars := t.vs_vars |+ (v,w))
+Proof
+  strip_tac >> simp[Once step_inst_def] >>
+  simp[Once step_inst_base_def, update_var_def] >>
+  Cases_on `eval_operand op t` >> simp[]
+QED
 
 Theorem sue_expand_ops_supply_eval:
   !ops dfg inst s k assigns new_ops s' protected st tt uu fuel ctx.
@@ -937,31 +929,60 @@ Theorem sue_expand_ops_supply_eval:
     run_insts fuel ctx assigns tt = OK uu ==>
     LIST_REL (\op newop. eval_operand newop uu = eval_operand op st) ops new_ops
 Proof
-  Induct >> rpt gen_tac
-  >- simp[sue_expand_ops_supply_def] >>
-  strip_tac >>
-  Cases_on `sue_expand_ops_supply dfg inst s ops (k + 1)` >>
-  PairCases_on `r` >>
-  rename1 `sue_expand_ops_supply dfg inst s ops (k + 1) = (tail_as,tail_ops,s1)` >>
-  `sue_supply_extends s s1` by metis_tac[sue_expand_ops_supply_extends] >>
-  `ir_supply_inst_ok s1` by gvs[sue_supply_extends_def] >>
+  Induct >- simp[sue_expand_ops_supply_def] >>
+  rpt gen_tac >> strip_tac >>
   `!v. MEM (Var v) ops ==> v IN protected` by metis_tac[listTheory.MEM] >>
   `!v. h = Var v ==> v IN protected` by metis_tac[listTheory.MEM] >>
   Cases_on `sue_needs_assign dfg inst k`
-  >- (Cases_on `h`
-      >- (gvs[Once sue_expand_ops_supply_def, AllCaseEqs()] >> copied_operand_tac)
-      >- (rename1 `Var v` >>
-          Cases_on `LENGTH (dfg_get_uses dfg v) = 1 /\ sue_count_remaining (Var v) ops = 0`
-          >- (gvs[Once sue_expand_ops_supply_def] >> unchanged_operand_tac) >>
-          gvs[Once sue_expand_ops_supply_def, AllCaseEqs()] >> copied_operand_tac) >>
-      gvs[Once sue_expand_ops_supply_def] >> unchanged_operand_tac) >>
-  gvs[Once sue_expand_ops_supply_def] >> unchanged_operand_tac
+  >- suspend "eval_copy" >>
+  Cases_on `sue_expand_ops_supply dfg inst s ops (k + 1)` >> PairCases_on `r` >>
+  gvs[Once sue_expand_ops_supply_def] >> conj_tac
+  >- suspend "eval_keep" >>
+  `!v. MEM (Var v) ops ==> v IN protected` by metis_tac[] >>
+  first_x_assum drule_all >> simp[]
 QED
 
-end
+Resume sue_expand_ops_supply_eval[eval_keep]:
+  `EVERY (\a. a.inst_opcode = ASSIGN /\
+                EVERY (\v. v NOTIN protected) a.inst_outputs) assigns` by
+    (simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
+     drule_all sue_expand_ops_supply_outputs >>
+     fs[pred_setTheory.SUBSET_DEF] >> metis_tac[]) >>
+  drule_all sue_assign_prefix_rel >> strip_tac >>
+  irule sue_state_rel_eval_operand >> metis_tac[]
+QED
 
+Resume sue_expand_ops_supply_eval[eval_copy]:
+  Cases_on `sue_alloc_assign_supply s h` >> PairCases_on `r` >>
+  rename1 `sue_alloc_assign_supply s h = (a,newop,s1)` >>
+  Cases_on `sue_expand_ops_supply dfg inst s1 ops (k + 1)` >> PairCases_on `r` >>
+  rename1 `sue_expand_ops_supply dfg inst s1 ops (k + 1) = (tail_as,tail_ops,s2)` >>
+  gvs[Once sue_expand_ops_supply_def] >>
+  drule_all sue_alloc_assign_supply_contract >> strip_tac >>
+  drule sue_alloc_assign_supply_shape >> strip_tac >>
+  `eval_operand h tt = eval_operand h st` by
+    (irule sue_state_rel_eval_operand >> metis_tac[]) >>
+  drule_all sue_assign_step_result >> strip_tac >>
+  Cases_on `eval_operand h st` >> gvs[run_insts_def] >>
+  rename1 `a.inst_outputs = [dst]` >>
+  `dst NOTIN protected /\ protected SUBSET set s1.irs_used_vars` by
+    (fs[pred_setTheory.SUBSET_DEF] >> metis_tac[]) >>
+  conj_tac
+  >- (`EVERY (\a. ~MEM dst a.inst_outputs /\ ~is_terminator a.inst_opcode) tail_as` by
+        (simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
+         drule_all sue_expand_ops_supply_outputs >> strip_tac >>
+         gvs[is_terminator_def] >> metis_tac[]) >>
+      drule_all sue_run_insts_preserves_lookup >>
+      simp[eval_operand_def, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE]) >>
+  `sue_state_rel protected st (tt with vs_vars := tt.vs_vars |+ (dst,x))` by
+    (irule sue_state_rel_fresh_write >> simp[]) >>
+  `!v. MEM (Var v) ops ==> v IN protected` by metis_tac[] >>
+  first_x_assum drule_all >> simp[]
+QED
+
+Finalise sue_expand_ops_supply_eval
 Theorem sue_expand_ops_supply_sim:
-  ir_supply_inst_ok s /\
+  ir_supply_inst_ok s /\ ops = DROP k inst.inst_operands /\
   sue_expand_ops_supply dfg inst s ops k = (assigns,new_ops,s') /\
   protected SUBSET set s.irs_used_vars /\
   (!v. MEM (Var v) ops ==> v IN protected) /\
@@ -1171,7 +1192,8 @@ Theorem sue_expand_ops_supply_structure:
     parse_dret_shape (inst with inst_operands := ops) = parse_dret_shape inst)
 Proof
   strip_tac >>
-  drule sue_expand_ops_supply_operand_labels >> strip_tac >>
+  `MAP sue_operand_label ops = MAP sue_operand_label inst.inst_operands` by
+    (irule sue_expand_ops_supply_operand_labels >> goal_assum (drule_at Any) >> simp[]) >>
   `LENGTH ops = LENGTH inst.inst_operands` by
     metis_tac[listTheory.LENGTH_MAP] >> simp[] >>
   conj_tac
@@ -1206,7 +1228,9 @@ Theorem sue_expand_ops_supply_step_sim:
       sue_result_rel P (step_inst fuel ctx inst s)
         (step_inst fuel ctx (inst with inst_operands := ops) u)
 Proof
-  strip_tac >> drule_all sue_expand_ops_supply_sim >>
+  strip_tac >>
+  `inst.inst_operands = DROP 0 inst.inst_operands` by simp[] >>
+  drule_all sue_expand_ops_supply_sim >>
   disch_then (qspecl_then [`fuel`, `ctx`] strip_assume_tac) >>
   qexists_tac `uu` >> simp[] >>
   drule sue_expand_ops_supply_structure >> strip_tac >>
@@ -1234,22 +1258,336 @@ Proof
   fs[pred_setTheory.SUBSET_DEF] >> metis_tac[listTheory.MEM_APPEND]
 QED
 
+(* Only edge insertions can extend another instruction's prefix. *)
+Definition sue_edge_extension_def:
+  sue_edge_extension i out0 seg <=>
+    ?cs. seg = FRONT out0 ++ cs ++ [LAST out0] /\
+         (cs <> [] ==> is_terminator i.inst_opcode) /\
+         EVERY (\a. a.inst_opcode = ASSIGN /\
+                   ?w v. a.inst_operands = [Var w] /\ a.inst_outputs = [v]) cs
+End
+
+Theorem sue_edge_extension_refl[local]:
+  out <> [] ==> sue_edge_extension i out out
+Proof
+  strip_tac >> simp[sue_edge_extension_def] >> qexists_tac `[]` >>
+  simp[listTheory.APPEND_FRONT_LAST]
+QED
+
+Theorem sue_edge_extension_append[local]:
+  sue_edge_extension i out0 seg /\ is_terminator i.inst_opcode /\
+  a.inst_opcode = ASSIGN /\ a.inst_operands = [Var w] /\ a.inst_outputs = [v] ==>
+  sue_edge_extension i out0 (FRONT seg ++ [a; LAST seg])
+Proof
+  simp[sue_edge_extension_def] >> strip_tac >>
+  qexists_tac `cs ++ [a]` >> simp[rich_listTheory.FRONT_APPEND_NOT_NIL,
+    rich_listTheory.LAST_APPEND_NOT_NIL, listTheory.EVERY_APPEND] >> metis_tac[]
+QED
+
+Theorem sue_phi_edge_extension[local]:
+  wf_function fn /\ MEM i (fn_insts fn) /\
+  sue_edge_extension i out0 (sue_join_segment (FST (SND (SND st))) i) ==>
+  sue_edge_extension i out0
+    (sue_join_segment
+      (FST (SND (SND (sue_expand_phi_edge_supply fn.fn_blocks ids live st edge)))) i)
+Proof
+  PairCases_on `st` >> PairCases_on `edge` >>
+  simp[sue_expand_phi_edge_supply_def] >> strip_tac >>
+  IF_CASES_TAC >> simp[] >>
+  Cases_on `lookup_block edge1 fn.fn_blocks` >> simp[] >>
+  drule_all sue_join_edge_pred_term >> strip_tac >>
+  Cases_on `REVERSE x.bb_instructions` >> gvs[] >>
+  `h = LAST x.bb_instructions` by metis_tac[listTheory.HD_REVERSE, listTheory.HD] >>
+  gvs[] >>
+  Cases_on `sue_alloc_assign_supply st3 (Var edge2)` >> PairCases_on `r` >>
+  simp[sue_join_segment_update] >>
+  Cases_on `i.inst_id = (LAST x.bb_instructions).inst_id` >> simp[] >>
+  `i = LAST x.bb_instructions` by
+    metis_tac[wf_function_def, venomInstIdsPropsTheory.fn_inst_ids_distinct_inj] >>
+  gvs[] >>
+  irule sue_edge_extension_append >>
+  gvs[sue_join_segment_def, sue_alloc_assign_supply_def, AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem sue_phi_edges_extension[local]:
+  wf_function fn /\ MEM i (fn_insts fn) /\
+  sue_edge_extension i out0 (sue_join_segment (FST (SND (SND st))) i) ==>
+  sue_edge_extension i out0
+    (sue_join_segment
+      (FST (SND (SND (FOLDL (sue_expand_phi_edge_supply fn.fn_blocks ids live) st edges)))) i)
+Proof
+  qid_spec_tac `st` >> Induct_on `edges` >> simp[] >> rpt strip_tac >>
+  first_x_assum irule >> metis_tac[sue_phi_edge_extension]
+QED
+
+Theorem sue_other_join_inst_extension[local]:
+  wf_function fn /\ MEM i (fn_insts fn) /\ j.inst_id <> i.inst_id /\
+  sue_edge_extension i out0 (sue_join_segment (FST (SND st)) i) ==>
+  sue_edge_extension i out0
+    (sue_join_segment
+      (FST (SND (sue_expand_join_inst_supply fn.fn_blocks ids live st j))) i)
+Proof
+  PairCases_on `st` >> simp[sue_expand_join_inst_supply_def] >> strip_tac >>
+  Cases_on `j.inst_opcode = PHI`
+  >- (Cases_on `FOLDL (sue_expand_phi_edge_supply fn.fn_blocks ids live)
+                   (j,st0,st1,st2) (MAPi (\k e. (k,e)) (phi_pairs j.inst_operands))` >>
+      PairCases_on `r` >> simp[sue_join_segment_update] >>
+      mp_tac (Q.INST [`st` |-> `(j,st0,st1,st2)`,
+                      `edges` |-> `MAPi (\k e. (k,e)) (phi_pairs j.inst_operands)`]
+                 sue_phi_edges_extension) >> simp[]) >>
+  Cases_on `sue_should_skip j.inst_opcode` >> simp[] >>
+  Cases_on `sue_expand_inst_supply st0 st2 j` >> simp[sue_join_segment_update]
+QED
+
+Theorem sue_other_join_insts_extension[local]:
+  wf_function fn /\ MEM i (fn_insts fn) /\ EVERY (\j. j.inst_id <> i.inst_id) is /\
+  sue_edge_extension i out0 (sue_join_segment (FST (SND st)) i) ==>
+  sue_edge_extension i out0
+    (sue_join_segment
+      (FST (SND (FOLDL (sue_expand_join_inst_supply fn.fn_blocks ids live) st is))) i)
+Proof
+  qid_spec_tac `st` >> Induct_on `is` >> simp[] >> rpt strip_tac >>
+  first_x_assum irule >> simp[] >> metis_tac[sue_other_join_inst_extension]
+QED
+
+Theorem sue_other_join_blocks_extension[local]:
+  wf_function fn /\ MEM i (fn_insts fn) /\
+  EVERY (\j. j.inst_id <> i.inst_id) (fn_insts_blocks bbs) /\
+  sue_edge_extension i out0 (sue_join_segment (FST (SND st)) i) ==>
+  sue_edge_extension i out0
+    (sue_join_segment (FST (SND (FOLDL (sue_join_block_step fn) st bbs))) i)
+Proof
+  qid_spec_tac `st` >> Induct_on `bbs` >> simp[] >>
+  simp[fn_insts_blocks_def, listTheory.EVERY_APPEND] >> rpt strip_tac >>
+  first_x_assum irule >> simp[] >>
+  simp[sue_join_block_step_def] >> irule sue_other_join_insts_extension >> simp[]
+QED
+
+Theorem sue_join_prefix_extends[local]:
+  ir_supply_inst_ok s ==>
+  sue_supply_extends s (SND (SND (sue_join_prefix fn s before bb done)))
+Proof
+  strip_tac >> simp[sue_join_prefix_def] >>
+  `!st j ids live. sue_supply_extends s (SND (SND st)) ==>
+      sue_supply_extends s
+        (SND (SND (sue_expand_join_inst_supply fn.fn_blocks ids live st j)))` by
+    suspend "join_step_extends" >>
+  `!is st ids live. sue_supply_extends s (SND (SND st)) ==>
+      sue_supply_extends s
+        (SND (SND (FOLDL (sue_expand_join_inst_supply fn.fn_blocks ids live) st is)))` by
+    (Induct >> simp[]) >>
+  `!bbs st. sue_supply_extends s (SND (SND st)) ==>
+     sue_supply_extends s (SND (SND (FOLDL (sue_join_block_step fn) st bbs)))` by
+    (Induct >> simp[] >> rpt strip_tac >> first_x_assum irule >>
+     simp[sue_join_block_step_def]) >>
+  first_x_assum irule >> simp[sue_supply_extends_refl]
+QED
+
+Resume sue_join_prefix_extends[join_step_extends]:
+  rpt gen_tac >> PairCases_on `st` >> simp[] >> strip_tac >>
+  simp[sue_expand_join_inst_supply_def] >> Cases_on `j.inst_opcode = PHI` >> simp[]
+  >- suspend "join_phi_extends" >>
+  Cases_on `sue_should_skip j.inst_opcode` >> simp[] >>
+  Cases_on `sue_expand_inst_supply st0 st2 j` >> simp[] >>
+  `ir_supply_inst_ok st2` by fs[sue_supply_extends_def] >>
+  metis_tac[sue_supply_extends_trans, sue_expand_inst_supply_extends]
+QED
+
+Resume sue_join_prefix_extends[join_phi_extends]:
+  `!edges phi dfg edits t. sue_supply_extends s t ==>
+     sue_supply_extends s
+       (SND (SND (SND
+         (FOLDL (sue_expand_phi_edge_supply fn.fn_blocks ids live) (phi,dfg,edits,t) edges))))` by
+    (Induct >> simp[] >> rpt gen_tac >> strip_tac >> PairCases_on `h` >>
+     simp[sue_expand_phi_edge_supply_def] >> IF_CASES_TAC >> simp[] >>
+     Cases_on `lookup_block h1 fn.fn_blocks` >> simp[] >>
+     Cases_on `REVERSE x.bb_instructions` >> simp[] >>
+     Cases_on `sue_alloc_assign_supply t (Var h2)` >> PairCases_on `r` >> simp[] >>
+     `ir_supply_inst_ok t` by fs[sue_supply_extends_def] >>
+     metis_tac[sue_supply_extends_trans, sue_alloc_assign_supply_extends]) >>
+  first_x_assum (qspecl_then [`MAPi (\k e. (k,e)) (phi_pairs j.inst_operands)`,
+                            `j`, `st0`, `st1`, `st2`] mp_tac) >>
+  Cases_on `FOLDL (sue_expand_phi_edge_supply fn.fn_blocks ids live) (j,st0,st1,st2)
+               (MAPi (\k e. (k,e)) (phi_pairs j.inst_operands))` >>
+  PairCases_on `r` >> simp[]
+QED
+
+Finalise sue_join_prefix_extends[local]
+
+Theorem sue_join_segment_at_prefix[local]:
+  wf_function fn /\ fn.fn_blocks = before ++ bb::after /\
+  bb.bb_instructions = done ++ i::todo /\
+  sue_join_prefix fn s before bb done = (g,m,t) /\
+  sue_join_fold fn s = (g',m',t') /\ i.inst_opcode <> PHI /\
+  sue_expand_inst_supply g t i = (out,t1) ==>
+  ?cs1 cs2. sue_join_segment m' i = cs1 ++ FRONT out ++ cs2 ++ [LAST out] /\
+    (cs1 ++ cs2 <> [] ==> is_terminator i.inst_opcode) /\
+    EVERY (\a. a.inst_opcode = ASSIGN /\
+              ?w v. a.inst_operands = [Var w] /\ a.inst_outputs = [v]) (cs1 ++ cs2)
+Proof
+  strip_tac >>
+  `fn_insts fn = fn_insts_blocks before ++ done ++ [i] ++ todo ++ fn_insts_blocks after` by
+    simp[fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat, listTheory.MAP_APPEND,
+         listTheory.FLAT_APPEND, listTheory.APPEND_ASSOC] >>
+  `MEM i (fn_insts fn)` by simp[] >>
+  `EVERY (\j. j.inst_id <> i.inst_id) (fn_insts_blocks before) /\
+   EVERY (\j. j.inst_id <> i.inst_id) done /\ EVERY (\j. j.inst_id <> i.inst_id) todo /\
+   EVERY (\j. j.inst_id <> i.inst_id) (fn_insts_blocks after)` by
+    (`ALL_DISTINCT (MAP (\j. j.inst_id) (fn_insts fn))` by
+       metis_tac[wf_function_def, venomInstIdsPropsTheory.fn_inst_ids_distinct_all_distinct] >>
+     qpat_x_assum `ALL_DISTINCT (MAP _ (fn_insts fn))` mp_tac >>
+     simp[listTheory.MAP_APPEND, listTheory.ALL_DISTINCT_APPEND, listTheory.MEM_MAP,
+          listTheory.EVERY_MEM] >> metis_tac[]) >>
+  qabbrev_tac `jadvance = sue_expand_join_inst_supply fn.fn_blocks (block_ir_inst_ids bb)
+      (live_vars_at (liveness_analyze fn) bb.bb_label (phi_prefix_length bb.bb_instructions))` >>
+  qabbrev_tac `bstart = FOLDL (sue_join_block_step fn) (dfg_build_function fn,FEMPTY,s) before` >>
+  `sue_edge_extension i [i] (sue_join_segment (FST (SND bstart)) i)` by
+    (simp[Abbr `bstart`] >> irule sue_other_join_blocks_extension >>
+     simp[sue_join_segment_def, sue_edge_extension_refl]) >>
+  `FOLDL jadvance bstart done = (g,m,t)` by fs[sue_join_prefix_def, Abbr `jadvance`, Abbr `bstart`] >>
+  `!is st out0. EVERY (\j. j.inst_id <> i.inst_id) is /\
+     sue_edge_extension i out0 (sue_join_segment (FST (SND st)) i) ==>
+     sue_edge_extension i out0 (sue_join_segment (FST (SND (FOLDL jadvance st is))) i)` by
+    simp[Abbr `jadvance`, sue_other_join_insts_extension] >>
+  `sue_edge_extension i [i] (sue_join_segment m i)` by
+    (qpat_x_assum `!is st out0. _` (qspecl_then [`done`, `bstart`, `[i]`] mp_tac) >> simp[]) >>
+  suspend "join_segment_suffix"
+QED
+
+Resume sue_join_segment_at_prefix[join_segment_suffix]:
+  `sue_join_block_step fn bstart bb = FOLDL jadvance bstart bb.bb_instructions` by
+    simp[sue_join_block_step_def, Abbr `jadvance`] >>
+  `FOLDL (sue_join_block_step fn) (sue_join_block_step fn bstart bb) after =
+     (g',m',t')` by
+    (qpat_x_assum `sue_join_fold fn s = _` mp_tac >>
+     qpat_assum `Abbrev (bstart = _)` (fn th =>
+       simp[sue_join_fold_def, rich_listTheory.FOLDL_APPEND, GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)])) >>
+  `FOLDL (sue_join_block_step fn) (FOLDL jadvance (jadvance (g,m,t) i) todo) after =
+     (g',m',t')` by
+    (qpat_x_assum `FOLDL _ (sue_join_block_step _ _ _) _ = _` mp_tac >>
+     simp[rich_listTheory.FOLDL_APPEND]) >>
+  `out <> []` by metis_tac[sue_expand_inst_supply_nonempty] >>
+  qabbrev_tac `jnext = jadvance (g,m,t) i` >>
+  qabbrev_tac `bend = FOLDL jadvance jnext todo` >>
+  `sue_join_segment (FST (SND jnext)) i = FRONT (sue_join_segment m i) ++ out` by
+    (simp[Abbr `jnext`, Abbr `jadvance`, sue_expand_join_inst_supply_def] >>
+     Cases_on `sue_should_skip i.inst_opcode`
+     >- (drule sue_expand_inst_supply_skip >> strip_tac >>
+         `out = [i]` by gvs[] >>
+         fs[sue_edge_extension_def, rich_listTheory.FRONT_APPEND_NOT_NIL]) >>
+     simp[sue_join_segment_update, sue_join_segment_front_lookup]) >>
+  `sue_edge_extension i (FRONT (sue_join_segment m i) ++ out)
+      (sue_join_segment (FST (SND bend)) i)` by
+    (qpat_x_assum `!is st out0. _`
+       (qspecl_then [`todo`, `jnext`, `FRONT (sue_join_segment m i) ++ out`] mp_tac) >>
+     simp[Abbr `bend`, sue_edge_extension_refl]) >>
+  `sue_edge_extension i (FRONT (sue_join_segment m i) ++ out) (sue_join_segment m' i)` by
+    (mp_tac (Q.INST [`st` |-> `bend`, `bbs` |-> `after`,
+                     `out0` |-> `FRONT (sue_join_segment m i) ++ out`]
+      sue_other_join_blocks_extension) >> simp[]) >>
+  fs[sue_edge_extension_def] >>
+  rename1 `sue_join_segment m i = cs1 ++ [i]` >>
+  rename1 `sue_join_segment m' i = _ ++ cs2 ++ [_]` >>
+  qexistsl [`cs1`, `cs2`] >>
+  fs[rich_listTheory.FRONT_APPEND_NOT_NIL, rich_listTheory.LAST_APPEND_NOT_NIL,
+     listTheory.EVERY_APPEND, listTheory.APPEND_ASSOC] >> metis_tac[]
+QED
+
+Finalise sue_join_segment_at_prefix[local]
+
+Theorem sue_join_segment_relation[local]:
+  wf_function fn /\ fn_inst_wf fn /\ ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  sue_expand_function_supply s fn = (fn',s') /\
+  ~EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) /\ sue_join_fold fn s = (g,m,s') /\
+  MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions ==>
+  sue_block_seg_rel (dfg_build_function fn) s fn' i (sue_join_segment m i)
+Proof
+  strip_tac >> `MEM i (fn_insts fn)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+  Cases_on `i.inst_opcode = PHI`
+  >- (drule_all sue_join_fold_phi_edge_copy >> strip_tac >>
+      drule_all sue_join_phi_alignment_project >> simp[sue_block_seg_rel_def] >>
+      strip_tac >> qexists_tac `ops` >> simp[]) >>
+  qpat_assum `MEM bb fn.fn_blocks`
+    (strip_assume_tac o REWRITE_RULE [Once listTheory.MEM_SPLIT]) >>
+  qpat_assum `MEM i bb.bb_instructions`
+    (strip_assume_tac o REWRITE_RULE [Once listTheory.MEM_SPLIT]) >>
+  rename1 `fn.fn_blocks = before ++ bb::after` >>
+  rename1 `bb.bb_instructions = done ++ i::todo` >>
+  Cases_on `sue_join_prefix fn s before bb done` >> PairCases_on `r` >>
+  rename1 `sue_join_prefix _ _ _ _ _ = (g0,m0,t)` >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+  drule_all sue_join_prefix_expand_inst >> strip_tac >>
+  Cases_on `sue_expand_inst_supply (dfg_build_function fn) t i` >>
+  rename1 `sue_expand_inst_supply (dfg_build_function fn) t i = (out,t1)` >>
+  `sue_expand_inst_supply g0 t i = (out,t1)` by simp[] >>
+  drule_all sue_join_segment_at_prefix >> strip_tac >>
+  `sue_supply_extends s t` by
+    (mp_tac (Q.INST [`s` |-> `s`, `fn` |-> `fn`, `before` |-> `before`,
+                     `bb` |-> `bb`, `done` |-> `done`] sue_join_prefix_extends) >> simp[]) >>
+  simp[sue_block_seg_rel_def] >>
+  qexistsl [`t`, `t1`, `out`, `cs1`, `cs2`] >> simp[] >>
+  qpat_x_assum `EVERY _ (cs1 ++ cs2)` mp_tac >>
+  simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
+  first_x_assum drule >> strip_tac >>
+  `MEM a (FRONT (sue_join_segment m i))` by
+    (simp[rich_listTheory.FRONT_APPEND_NOT_NIL] >> metis_tac[listTheory.MEM_APPEND]) >>
+  `MEM v a.inst_outputs` by simp[] >>
+  drule_all sue_join_fold_copy_fresh >> metis_tac[]
+QED
+
+Theorem sue_segments_supply_relation[local]:
+  sue_supply_extends s si /\ EVERY (\i. i.inst_opcode <> PHI) insts /\
+  sue_segments_supply dfg si insts = (segs,sj) ==>
+  LIST_REL (sue_block_seg_rel dfg s fn') insts segs
+Proof
+  strip_tac >> drule sue_segments_supply_length >> strip_tac >>
+  simp[listTheory.LIST_REL_EL_EQN] >> rpt strip_tac >>
+  `ir_supply_inst_ok si` by fs[sue_supply_extends_def] >>
+  drule_all sue_segments_supply_index >> strip_tac >>
+  `sue_supply_extends s si'` by metis_tac[sue_supply_extends_trans] >>
+  `(EL n insts).inst_opcode <> PHI` by fs[listTheory.EVERY_EL] >>
+  simp[sue_block_seg_rel_def] >>
+  qexistsl [`si'`, `sj'`, `EL n segs`, `[]`, `[]`] >> simp[] >>
+  drule sue_expand_inst_supply_nonempty >> simp[listTheory.APPEND_FRONT_LAST]
+QED
+
+Theorem sue_expand_function_supply_lookup:
+  wf_function fn /\ fn_inst_wf fn /\ ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  sue_expand_function_supply s fn = (fn',s') /\
+  lookup_block lbl fn.fn_blocks = SOME bb ==>
+  ?segs. lookup_block lbl fn'.fn_blocks = SOME (bb with bb_instructions := FLAT segs) /\
+         LIST_REL (sue_block_seg_rel (dfg_build_function fn) s fn') bb.bb_instructions segs
+Proof
+  strip_tac >> `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  Cases_on `EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)`
+  >- (drule_all sue_expand_function_supply_lookup_no_phi >> strip_tac >>
+      drule sue_expand_block_supply_segments >> strip_tac >>
+      qexists_tac `segs` >> simp[] >> irule sue_segments_supply_relation >>
+      reverse conj_tac >- (qexistsl [`si`, `sj`] >> simp[]) >>
+      fs[listTheory.EVERY_MEM] >> metis_tac[venomFnInstsProofsTheory.MEM_fn_insts]) >>
+  Cases_on `sue_join_fold fn s` >> PairCases_on `r` >>
+  rename1 `sue_join_fold fn s = (g,m,t)` >>
+  `t = s'` by (drule_all sue_expand_function_supply_join >> simp[]) >>
+  pop_assum SUBST_ALL_TAC >>
+  qexists_tac `MAP (sue_join_segment m) bb.bb_instructions` >>
+  conj_tac
+  >- (drule_all sue_expand_function_supply_join >> strip_tac >>
+      gvs[passSimulationPropsTheory.lookup_block_map]) >>
+  simp[listTheory.LIST_REL_EL_EQN, listTheory.EL_MAP] >>
+  rpt strip_tac >> irule sue_join_segment_relation >>
+  metis_tac[listTheory.MEM_EL]
+QED
+
 Theorem sue_function_lookup_ready:
+  wf_function fn /\ fn_inst_wf fn /\
   sue_expand_function_supply supply fn = (fn',supply') /\
   ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
   lookup_block lbl fn.fn_blocks = SOME bb ==>
-  ?bb' si sj segs. lookup_block lbl fn'.fn_blocks = SOME bb' /\
-    sue_segments_supply (dfg_build_function fn) si bb.bb_instructions = (segs,sj) /\
-    bb' = bb with bb_instructions := FLAT segs /\
-    ir_supply_inst_ok si /\ set (fn_ir_vars fn) SUBSET set si.irs_used_vars
+  ?bb' segs. lookup_block lbl fn'.fn_blocks = SOME bb' /\
+    LIST_REL (sue_block_seg_rel (dfg_build_function fn) supply fn') bb.bb_instructions segs /\
+    bb' = bb with bb_instructions := FLAT segs
 Proof
-  strip_tac >> drule_all sue_expand_function_supply_lookup >> strip_tac >>
-  drule sue_expand_block_supply_segments >> strip_tac >>
-  qexistsl [`bb'`, `si`, `sj`, `segs`] >> simp[] >>
-  gvs[sue_supply_extends_def, ir_supply_covers_fn_def,
-      list_subset_def, listTheory.EVERY_MEM,
-      pred_setTheory.SUBSET_DEF] >>
-  metis_tac[listTheory.MEM_APPEND]
+  strip_tac >> drule_all sue_expand_function_supply_lookup >> metis_tac[]
 QED
 
 Theorem sue_segment_offset_drop:
@@ -1458,6 +1796,97 @@ Proof
   simp[arithmeticTheory.ADD_CLAUSES]
 QED
 
+Theorem sue_stack_operands_length[simp]:
+  LENGTH (python_stack_operands opc xs) = LENGTH xs
+Proof
+  simp[python_stack_operands_def] >> IF_CASES_TAC >> simp[]
+QED
+
+Theorem sue_stack_operands_rel:
+  LENGTH xs = LENGTH ys ==>
+  (LIST_REL R (python_stack_operands opc xs) ys <=>
+   LIST_REL R xs (python_stack_operands opc ys))
+Proof
+  strip_tac >> simp[python_stack_operands_def] >>
+  IF_CASES_TAC >> simp[rich_listTheory.LIST_REL_REVERSE1]
+QED
+
+Theorem sue_expand_inst_supply_step_values:
+  sue_expand_inst_supply dfg supply inst = (out,supply') /\
+  inst_wf inst /\ ~is_alloca_op inst.inst_opcode /\
+  (!v. MEM (Var v) inst.inst_operands ==> v IN P) /\ sue_state_rel P s u /\
+  LIST_REL (\op nop. eval_operand nop u = eval_operand op s)
+      inst.inst_operands (LAST out).inst_operands ==>
+  sue_result_rel P (step_inst fuel ctx inst s) (step_inst fuel ctx (LAST out) u)
+Proof
+  strip_tac >> Cases_on `sue_should_skip inst.inst_opcode`
+  >- (drule_all sue_expand_inst_supply_skip >> strip_tac >> gvs[] >>
+      irule sue_step_inst_preserves >> fs[]) >>
+  drule_then strip_assume_tac singleUseExpansionOperandSyntaxTheory.sue_expand_inst_supply_syntax >>
+  rename1 `out = pre ++ [inst with inst_operands := ops]` >>
+  `LENGTH ops = LENGTH inst.inst_operands` by fs[listTheory.LIST_REL_EL_EQN] >>
+  `!i. i < LENGTH inst.inst_operands ==> !lbl. EL i inst.inst_operands = Label lbl ==>
+           EL i ops = Label lbl` by fs[listTheory.LIST_REL_EL_EQN] >>
+  `!h ts. (inst.inst_opcode = LOG \/ inst.inst_opcode = DRET) /\
+      inst.inst_operands = h::ts ==> ?ts'. ops = h::ts'` by
+    (rpt strip_tac >>
+     `?ts'. (LAST out).inst_operands = h::ts'` by
+       metis_tac[sue_expand_inst_supply_structural_head] >>
+     qpat_x_assum `(LAST out).inst_operands = _` mp_tac >> simp[] >> metis_tac[]) >>
+  `inst.inst_opcode = LOG ==> HD ops = HD inst.inst_operands` by
+    (strip_tac >> Cases_on `inst.inst_operands` >- gvs[] >>
+     `?ts'. ops = h::ts'` by metis_tac[] >> simp[]) >>
+  `inst.inst_opcode = DRET ==>
+     parse_dret_shape (inst with inst_operands := ops) = parse_dret_shape inst` by
+    (strip_tac >> Cases_on `inst.inst_operands`
+     >- gvs[dretShapeDefsTheory.parse_dret_shape_def] >>
+     `?ts'. ops = h::ts'` by metis_tac[] >>
+     Cases_on `h` >> gvs[dretShapeDefsTheory.parse_dret_shape_def]) >>
+  `!i. i < LENGTH inst.inst_operands ==>
+      eval_operand (EL i inst.inst_operands) u = eval_operand (EL i inst.inst_operands) s` by
+    (rpt strip_tac >> irule sue_state_rel_eval_operand >>
+     qexists_tac `P` >> simp[] >> metis_tac[listTheory.MEM_EL]) >>
+  simp[] >> irule sue_step_inst_rewritten >>
+  fs[listTheory.LIST_REL_EL_EQN, sue_should_skip_def, is_param_opcode_iff]
+QED
+
+Theorem sue_expand_inst_supply_prefix_sim:
+  sue_expand_inst_supply dfg supply inst = (out,supply') /\
+  ir_supply_inst_ok supply /\ P SUBSET set supply.irs_used_vars /\
+  (!v. MEM (Var v) inst.inst_operands ==> v IN P) /\
+  (~sue_should_skip inst.inst_opcode ==>
+   !v. MEM (Var v) inst.inst_operands ==> v IN FDOM s.vs_vars) /\
+  inst_wf inst /\ ~is_alloca_op inst.inst_opcode /\ sue_state_rel P s t ==>
+  ?u. run_insts fuel ctx (FRONT out) t = OK u /\ u.vs_inst_idx = t.vs_inst_idx /\
+      sue_state_rel P s u /\
+      sue_result_rel P (step_inst fuel ctx inst s) (step_inst fuel ctx (LAST out) u)
+Proof
+  strip_tac >> Cases_on `sue_should_skip inst.inst_opcode`
+  >- (drule_all sue_expand_inst_supply_skip >> strip_tac >> gvs[run_insts_def] >>
+      irule sue_step_inst_preserves >> simp[]) >>
+  qabbrev_tac `stored = python_stack_operands inst.inst_opcode inst.inst_operands` >>
+  qabbrev_tac `ist = inst with inst_operands := stored` >>
+  Cases_on `sue_expand_ops_supply dfg ist supply stored 0` >> PairCases_on `r` >>
+  rename1 `sue_expand_ops_supply dfg ist supply stored 0 = (assigns,ops,t1)` >>
+  `stored = DROP 0 ist.inst_operands` by simp[Abbr `ist`] >>
+  `!v. MEM (Var v) stored ==> v IN P` by simp[Abbr `stored`] >>
+  `!a v. MEM a assigns /\ a.inst_operands = [Var v] ==> v IN FDOM s.vs_vars` by
+    (drule_all sue_expand_ops_supply_copy_sources >> simp[listTheory.EVERY_MEM, Abbr `stored`] >>
+     metis_tac[listTheory.CONS_11]) >>
+  drule_all sue_expand_ops_supply_sim >>
+  disch_then (qspecl_then [`fuel`,`ctx`] strip_assume_tac) >>
+  `out = assigns ++ [inst with inst_operands := python_stack_operands inst.inst_opcode ops]` by
+    fs[sue_expand_inst_supply_def, Abbr `ist`, Abbr `stored`] >>
+  `LIST_REL (\op nop. eval_operand nop uu = eval_operand op s)
+     inst.inst_operands (LAST out).inst_operands` by
+    (`LENGTH ops = LENGTH inst.inst_operands` by
+       (drule sue_expand_ops_supply_length >> simp[Abbr `stored`]) >>
+     qpat_x_assum `LIST_REL _ stored ops` mp_tac >>
+     simp[Abbr `stored`, sue_stack_operands_rel]) >>
+  drule_all sue_expand_inst_supply_step_values >> strip_tac >>
+  qexists_tac `uu` >> fs[rich_listTheory.FRONT_APPEND_NOT_NIL]
+QED
+
 Theorem sue_segment_indexed_step:
   ir_supply_inst_ok supply /\ P SUBSET set supply.irs_used_vars /\
   sue_segments_supply dfg supply bb.bb_instructions = (segs,supply') /\
@@ -1476,55 +1905,36 @@ Theorem sue_segment_indexed_step:
 Proof
   strip_tac >> drule_all sue_segments_supply_index_ready >> strip_tac >>
   `i < LENGTH segs` by metis_tac[sue_segments_supply_length] >>
+  `EL i segs <> []` by metis_tac[sue_expand_inst_supply_nonempty] >>
+  qpat_x_assum `inst = EL _ _` SUBST_ALL_TAC >>
+  drule_all sue_expand_inst_supply_prefix_sim >>
+  disch_then (qspecl_then [`fuel`,`ctx`] strip_assume_tac) >>
+  `EVERY (\a. a.inst_opcode = ASSIGN) (FRONT (EL i segs))` by
+    (drule_then strip_assume_tac singleUseExpansionOperandSyntaxTheory.sue_expand_inst_supply_syntax >>
+     fs[rich_listTheory.FRONT_APPEND_NOT_NIL, listTheory.EVERY_MEM] >>
+     metis_tac[]) >>
   drule sue_segment_offset_drop >> strip_tac >>
-  drule sue_segment_offset_suc >> strip_tac >>
-  Cases_on `sue_should_skip inst.inst_opcode`
-  >- suspend "skip" >>
-  Cases_on `sue_expand_ops_supply dfg inst si inst.inst_operands 0` >>
-  PairCases_on `r` >>
-  rename1 `sue_expand_ops_supply dfg inst si inst.inst_operands 0 = (assigns,ops,sj')` >>
-  `EL i segs = assigns ++ [inst with inst_operands := ops]` by
-    gvs[sue_expand_inst_supply_def] >>
-  `!a v. MEM a assigns /\ a.inst_operands = [Var v] ==> v IN FDOM s.vs_vars` by
-    (drule sue_expand_ops_supply_copy_sources >>
-     simp[listTheory.EVERY_MEM] >> metis_tac[listTheory.CONS_11]) >>
-  drule_all sue_expand_ops_supply_step_sim >>
-  disch_then (qspecl_then [`fuel`, `ctx`] strip_assume_tac) >>
-  suspend "expanded"
-QED
-
-Resume sue_segment_indexed_step[skip]:
-  `EL i segs = [inst]` by metis_tac[sue_expand_inst_supply_skip, pairTheory.PAIR_EQ] >>
-  `sue_segment_offset segs i < LENGTH (FLAT segs) /\
-   EL (sue_segment_offset segs i) (FLAT segs) = inst` by
-    (fs[] >> metis_tac[sue_drop_cons_index]) >>
-  qexistsl [`sue_segment_offset segs i`, `t`, `inst`] >>
-  simp[] >> irule sue_step_inst_preserves >> simp[]
-QED
-
-Resume sue_segment_indexed_step[expanded]:
-  `EVERY (\a. a.inst_opcode = ASSIGN) assigns` by
-    (drule_all sue_expand_ops_supply_prefix >>
-     simp[listTheory.EVERY_MEM] >> metis_tac[]) >>
+  `EL i segs = FRONT (EL i segs) ++ [LAST (EL i segs)]` by
+    simp[listTheory.APPEND_FRONT_LAST] >>
   `DROP (sue_segment_offset segs i) bb'.bb_instructions =
-    assigns ++ (inst with inst_operands := ops)::FLAT (DROP (SUC i) segs)` by
-    (simp[] >> pure_asm_rewrite_tac[GSYM listTheory.APPEND_ASSOC, listTheory.APPEND]) >>
+    FRONT (EL i segs) ++ LAST (EL i segs)::FLAT (DROP (SUC i) segs)` by
+    (simp[] >> pop_assum (fn th => CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [th]))) >>
+     simp[listTheory.APPEND_ASSOC]) >>
   `t with vs_inst_idx := sue_segment_offset segs i = t` by
     (qpat_x_assum `t.vs_inst_idx = _` (SUBST1_TAC o SYM) >> simp[]) >>
   drule_all sue_exec_block_assign_prefix >> strip_tac >>
-  `sue_segment_offset segs i + LENGTH assigns < LENGTH bb'.bb_instructions /\
-    EL (sue_segment_offset segs i + LENGTH assigns) bb'.bb_instructions =
-      inst with inst_operands := ops` by
-    metis_tac[sue_drop_prefix_index] >>
-  qexistsl [`sue_segment_offset segs i + LENGTH assigns`,
-    `u with vs_inst_idx := sue_segment_offset segs i + LENGTH assigns`,
-    `inst with inst_operands := ops`] >>
-  simp[] >> conj_tac
-  >- metis_tac[arithmeticTheory.ADD_COMM] >>
-  gvs[sue_result_step_indices]
+  qabbrev_tac `k = sue_segment_offset segs i + LENGTH (FRONT (EL i segs))` >>
+  `k < LENGTH bb'.bb_instructions /\ EL k bb'.bb_instructions = LAST (EL i segs)` by
+    (qpat_assum `DROP _ bb'.bb_instructions = _ ++ _::_` (mp_tac o MATCH_MP sue_drop_prefix_index) >>
+     simp[Abbr `k`]) >>
+  `0 < LENGTH (EL i segs)` by (Cases_on `EL i segs` >> fs[]) >>
+  `SUC k = sue_segment_offset segs (SUC i)` by
+    (simp[Abbr `k`, sue_segment_offset_suc, rich_listTheory.LENGTH_FRONT] >>
+     decide_tac) >>
+  qexistsl [`k`, `u with vs_inst_idx := k`, `LAST (EL i segs)`] >>
+  simp[Abbr `k`, sue_result_step_indices] >>
+  metis_tac[sue_expand_inst_supply_last, arithmeticTheory.ADD_COMM]
 QED
-
-Finalise sue_segment_indexed_step
 
 Theorem sue_original_operand_covered:
   MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
@@ -1544,26 +1954,622 @@ Proof
   simp[inst_ir_vars_def, venomInstTheory.inst_uses_def] >> metis_tac[]
 QED
 
+(* PHIs read the entry snapshot.  Guard agreement by the source opcode
+   so the same interface applies to the complete list of segments. *)
+Definition sue_phi_values_agree_def:
+  sue_phi_values_agree s t insts segs <=>
+    LIST_REL (\i seg. i.inst_opcode = PHI ==>
+      eval_one_phi s i = eval_one_phi t (LAST seg)) insts segs
+End
+
+Theorem sue_phi_values_agree_no_prev:
+  LENGTH insts = LENGTH segs /\ s.vs_prev_bb = NONE /\ t.vs_prev_bb = NONE ==>
+  sue_phi_values_agree s t insts segs
+Proof
+  simp[sue_phi_values_agree_def, listTheory.LIST_REL_EL_EQN, eval_one_phi_def] >>
+  rpt strip_tac >>
+  Cases_on `(EL n insts).inst_outputs` >> Cases_on `(LAST (EL n segs)).inst_outputs` >> simp[]
+QED
+
+Theorem sue_joined_phi_entry:
+  !insts segs.
+  LIST_REL (sue_block_seg_rel dfg supply fn') insts segs /\
+  sue_phi_values_agree s t insts segs /\ sue_state_rel P s t ==>
+  sue_result_rel P (eval_phis s insts) (eval_phis t (FLAT segs))
+Proof
+  Induct >> Cases_on `segs` >> simp[sue_phi_values_agree_def] >>
+  simp[eval_phis_def, sue_result_rel_def, lift_result_def] >>
+  rpt strip_tac >> rename1 `sue_block_seg_rel dfg supply fn' i seg` >>
+  Cases_on `i.inst_opcode = PHI`
+  >- (drule_all sue_block_seg_phi >> strip_tac >> gvs[eval_phis_def] >>
+      qpat_x_assum `eval_one_phi s i = _` (fn th => rewrite_tac[GSYM th]) >>
+      Cases_on `eval_one_phi s i` >> simp[sue_result_rel_def, lift_result_def] >>
+      PairCases_on `x` >> simp[] >>
+      first_x_assum drule >> simp[sue_phi_values_agree_def] >> strip_tac >>
+      Cases_on `eval_phis s insts` >> Cases_on `eval_phis t (FLAT t')` >>
+      gvs[sue_result_rel_def, lift_result_def, sue_state_rel_def, execution_frame_def,
+          update_var_def, finite_mapTheory.FLOOKUP_UPDATE] >> metis_tac[]) >>
+  `seg <> []` by metis_tac[sue_block_seg_shape] >>
+  drule_all sue_block_seg_nonphi >> Cases_on `seg` >>
+  gvs[eval_phis_def, sue_result_rel_def, lift_result_def]
+QED
+
+Theorem sue_available_before_terminator:
+  wf_function fn /\ fn_inst_wf fn /\ MEM bb fn.fn_blocks /\
+  def_available_at fn bb NONE v ==>
+  def_available_at fn bb (SOME (LAST bb.bb_instructions)) v
+Proof
+  strip_tac >>
+  `bb_well_formed bb` by metis_tac[wf_function_def] >>
+  `bb.bb_instructions <> [] /\ is_terminator (LAST bb.bb_instructions).inst_opcode` by
+    fs[bb_well_formed_def] >>
+  `MEM (LAST bb.bb_instructions) bb.bb_instructions` by simp[rich_listTheory.MEM_LAST_NOT_NIL] >>
+  `inst_wf (LAST bb.bb_instructions)` by
+    (fs[fn_inst_wf_def, listTheory.EVERY_MEM] >> metis_tac[]) >>
+  ` (LAST bb.bb_instructions).inst_outputs = []` by metis_tac[terminator_no_outputs] >>
+  fs[def_available_at_def] >> qexistsl [`def_bb`, `def_inst`] >> simp[] >>
+  strip_tac >> gvs[] >>
+  qpat_x_assum `MEM def_inst bb.bb_instructions` mp_tac >>
+  simp[Once listTheory.MEM_EL] >> strip_tac >>
+  qexistsl [`n`, `PRE (LENGTH bb.bb_instructions)`] >>
+  `0 < LENGTH bb.bb_instructions` by (Cases_on `bb.bb_instructions` >> fs[]) >>
+  simp[GSYM listTheory.LAST_EL] >>
+  `n <> PRE (LENGTH bb.bb_instructions)` by
+    (strip_tac >> gvs[GSYM listTheory.LAST_EL]) >> decide_tac
+QED
+
+Theorem sue_boundary_available:
+  wf_function fn /\ MEM bb fn.fn_blocks /\ bb.bb_label = st.vs_current_bb /\
+  i < LENGTH bb.bb_instructions /\ fn_inst_ids_distinct fn /\
+  def_available_at fn bb (SOME (EL i bb.bb_instructions)) v /\
+  sue_boundary_defined fn bb i st ==>
+  v IN FDOM st.vs_vars
+Proof
+  strip_tac >> fs[def_available_at_def] >> Cases_on `def_bb = bb`
+  >- (gvs[] >>
+      `ALL_DISTINCT (MAP (\a. a.inst_id) bb.bb_instructions)` by
+        (match_mp_tac venomFnInstsProofsTheory.all_distinct_flat_mem >>
+         qexists_tac `MAP (\b. MAP (\a. a.inst_id) b.bb_instructions) fn.fn_blocks` >>
+         fs[fn_inst_ids_distinct_def, listTheory.MEM_MAP] >>
+         qexists_tac `bb` >> simp[]) >>
+      `j = i` by
+        (drule listTheory.ALL_DISTINCT_EL_IMP >>
+         disch_then (qspecl_then [`j`, `i`] mp_tac) >> simp[listTheory.EL_MAP]) >>
+      fs[sue_boundary_defined_def] >> metis_tac[]) >>
+  `def_bb.bb_label <> bb.bb_label` by
+    (strip_tac >> fs[wf_function_def, fn_labels_def] >>
+     metis_tac[MEM_lookup_block, optionTheory.SOME_11]) >>
+  fs[sue_boundary_defined_def, strict_dom_vars_defined_def] >> metis_tac[]
+QED
+
+Theorem sue_phi_source_available:
+  def_dominates_uses fn /\ MEM p (fn_insts fn) /\ p.inst_opcode = PHI /\
+  MEM (lbl,w) (phi_pairs p.inst_operands) /\ wf_function fn /\
+  lookup_block lbl fn.fn_blocks = SOME bb ==>
+  def_available_at fn bb NONE w
+Proof
+  strip_tac >>
+  `?dest. MEM dest fn.fn_blocks /\ MEM p dest.bb_instructions` by
+    (fs[fn_insts_def] >> metis_tac[venomFnInstsProofsTheory.mem_fn_insts_blocks_rev]) >>
+  `phi_edge_uses_wf fn dest p` by (fs[def_dominates_uses_def] >> metis_tac[]) >>
+  fs[phi_edge_uses_wf_def] >>
+  qpat_x_assum `!pred v. MEM (pred,v) _ ==> _` drule >> strip_tac >>
+  `lookup_block lbl fn.fn_blocks = SOME pred_bb` by
+    (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
+  gvs[]
+QED
+
+Definition sue_join_prefix_vars_def[local]:
+  sue_join_prefix_vars m k =
+    case FLOOKUP m k of NONE => []
+    | SOME seg => FLAT (MAP (\a. a.inst_outputs) (FRONT seg))
+End
+
+Definition sue_join_vars_owned_def[local]:
+  sue_join_vars_owned s0 (g:dfg_analysis,m,s) <=>
+    sue_supply_extends s0 s /\
+    (!k. ALL_DISTINCT (sue_join_prefix_vars m k) /\
+         EVERY (\v. MEM v s.irs_used_vars) (sue_join_prefix_vars m k)) /\
+    (!k l v. k <> l /\ MEM v (sue_join_prefix_vars m k) ==>
+              ~MEM v (sue_join_prefix_vars m l))
+End
+
+Theorem sue_join_prefix_vars_update[local]:
+  sue_join_prefix_vars (m |+ (k,out)) l =
+    if l = k then FLAT (MAP (\a. a.inst_outputs) (FRONT out))
+    else sue_join_prefix_vars m l
+Proof
+  simp[sue_join_prefix_vars_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  IF_CASES_TAC >> fs[]
+QED
+
+Theorem sue_join_segment_prefix_vars[local]:
+  FLAT (MAP (\a. a.inst_outputs) (FRONT (sue_join_segment m i))) =
+  sue_join_prefix_vars m i.inst_id
+Proof
+  simp[sue_join_prefix_vars_def, sue_join_segment_def] >> Cases_on `FLOOKUP m i.inst_id` >> simp[]
+QED
+
+Theorem sue_join_vars_owned_store[local]:
+  sue_join_vars_owned s0 (g,m,s) /\ sue_supply_extends s t /\
+  FLAT (MAP (\a. a.inst_outputs) (FRONT out)) =
+    (if retain then sue_join_prefix_vars m k else []) ++ fresh /\
+  ALL_DISTINCT fresh /\
+  EVERY (\v. ~MEM v s.irs_used_vars /\ MEM v t.irs_used_vars) fresh ==>
+  sue_join_vars_owned s0 (g',m |+ (k,out),t)
+Proof
+  simp[sue_join_vars_owned_def] >> strip_tac >>
+  drule_then strip_assume_tac sue_supply_extends_members >>
+  conj_tac >- metis_tac[sue_supply_extends_trans] >>
+  simp[sue_join_prefix_vars_update] >>
+  conj_tac
+  >- (gen_tac >> IF_CASES_TAC >> Cases_on `retain` >>
+      fs[listTheory.ALL_DISTINCT_APPEND, listTheory.EVERY_MEM] >> metis_tac[]) >>
+  rpt gen_tac >> Cases_on `k' = k` >> Cases_on `l = k` >> Cases_on `retain` >>
+  fs[listTheory.EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem sue_join_phi_edge_vars_owned[local]:
+  sue_join_vars_owned s0 (g,m,s) ==>
+  case sue_expand_phi_edge_supply bbs ids live (p,g,m,s) edge of
+    (_,g',m',t) => sue_join_vars_owned s0 (g',m',t)
+Proof
+  PairCases_on `edge` >> strip_tac >> simp[sue_expand_phi_edge_supply_def] >>
+  IF_CASES_TAC >> simp[] >> Cases_on `lookup_block edge1 bbs` >> simp[] >>
+  rename1 `lookup_block _ _ = SOME pred` >>
+  Cases_on `REVERSE pred.bb_instructions` >> simp[] >>
+  rename1 `REVERSE pred.bb_instructions = i::rest` >>
+  Cases_on `sue_alloc_assign_supply s (Var edge2)` >> PairCases_on `r` >>
+  rename1 `sue_alloc_assign_supply s (Var _) = (a,nop,t)` >>
+  `ir_supply_inst_ok s` by fs[sue_join_vars_owned_def, sue_supply_extends_def] >>
+  drule_all sue_alloc_assign_supply_contract >> strip_tac >>
+  drule_all sue_alloc_assign_supply_extends >> strip_tac >>
+  simp[GSYM sue_join_segment_def] >> irule sue_join_vars_owned_store >>
+  qexistsl [`a.inst_outputs`, `g`, `T`, `s`] >>
+  simp[rich_listTheory.FRONT_APPEND_NOT_NIL, sue_join_segment_prefix_vars]
+QED
+
+Theorem sue_join_phi_edges_vars_owned[local]:
+  sue_join_vars_owned s0 (g,m,s) ==>
+  case FOLDL (sue_expand_phi_edge_supply bbs ids live) (p,g,m,s) edges of
+    (_,g',m',t) => sue_join_vars_owned s0 (g',m',t)
+Proof
+  strip_tac >>
+  match_mp_tac (CONV_RULE (DEPTH_CONV BETA_CONV) (Q.ISPEC
+    `\st : instruction # dfg_analysis # (num |-> instruction list) # ir_supply.
+       case st of (_,g',m',t) => sue_join_vars_owned s0 (g',m',t)` sue_join_foldl_preserves)) >>
+  simp[] >> rpt gen_tac >> PairCases_on `st` >> simp[] >>
+  metis_tac[sue_join_phi_edge_vars_owned]
+QED
+
+Theorem sue_join_inst_vars_owned[local]:
+  sue_join_vars_owned s0 (g,m,s) ==>
+  sue_join_vars_owned s0 (sue_expand_join_inst_supply bbs ids live (g,m,s) i)
+Proof
+  strip_tac >> Cases_on `i.inst_opcode = PHI` >> simp[sue_expand_join_inst_supply_def]
+  >- (qmatch_goalsub_abbrev_tac `FOLDL _ _ edges` >>
+      Cases_on `FOLDL (sue_expand_phi_edge_supply bbs ids live) (i,g,m,s) edges` >>
+      PairCases_on `r` >> simp[] >> rename1 `FOLDL _ _ edges = (p,g',m',t)` >>
+      `sue_join_vars_owned s0 (g',m',t)` by
+        (drule sue_join_phi_edges_vars_owned >>
+         disch_then (qspecl_then [`i`, `live`, `ids`, `edges`, `bbs`] mp_tac) >> simp[]) >>
+      `ir_supply_inst_ok t` by fs[sue_join_vars_owned_def, sue_supply_extends_def] >>
+      irule sue_join_vars_owned_store >>
+      qexistsl [`[]`,`g'`,`F`,`t`] >> simp[sue_supply_extends_refl]) >>
+  Cases_on `sue_should_skip i.inst_opcode` >> simp[] >>
+  Cases_on `sue_expand_inst_supply g s i` >>
+  rename1 `sue_expand_inst_supply g s i = (out,t)` >>
+  simp[GSYM sue_join_segment_front_lookup] >>
+  `ir_supply_inst_ok s` by fs[sue_join_vars_owned_def, sue_supply_extends_def] >>
+  drule_all sue_expand_inst_supply_extends >> strip_tac >>
+  drule_all sue_expand_inst_supply_segment >> strip_tac >>
+  irule sue_join_vars_owned_store >>
+  qexistsl [`FLAT (MAP (\a. a.inst_outputs) assigns)`,`g`,`T`,`s`] >>
+  fs[rich_listTheory.FRONT_APPEND_NOT_NIL, sue_join_segment_prefix_vars,
+     listTheory.EVERY_MEM]
+QED
+
+Theorem sue_join_fold_vars_owned[local]:
+  ir_supply_inst_ok s /\ sue_join_fold fn s = (g,m,t) ==>
+  sue_join_vars_owned s (g,m,t)
+Proof
+  strip_tac >> `sue_join_vars_owned s (sue_join_fold fn s)` suffices_by simp[] >>
+  irule sue_join_fold_preserves >> conj_tac
+  >- simp[sue_join_vars_owned_def, sue_supply_extends_refl, sue_join_prefix_vars_def] >>
+  rpt gen_tac >> PairCases_on `st` >> simp[sue_join_inst_vars_owned]
+QED
+
+Definition sue_copies_ready_def:
+  sue_copies_ready P st xs <=>
+    EVERY (\a. ?op dst.
+      a.inst_opcode = ASSIGN /\ a.inst_operands = [op] /\
+      a.inst_outputs = [dst] /\ ~(dst IN P) /\
+      (!v. op = Var v ==> v IN P) /\ IS_SOME (eval_operand op st)) xs
+End
+
+Theorem sue_run_insts_copies:
+  !xs tt.
+  sue_copies_ready P st xs /\ sue_state_rel P st tt /\
+  ALL_DISTINCT (FLAT (MAP (\a. a.inst_outputs) xs)) ==>
+  ?u. run_insts fuel ctx xs tt = OK u /\
+      sue_state_rel P st u /\ u.vs_inst_idx = tt.vs_inst_idx /\
+      (!a op v. MEM a xs /\ a.inst_operands = [op] /\ a.inst_outputs = [v] ==>
+         lookup_var v u = eval_operand op st)
+Proof
+  Induct >- simp[analysisSimDefsTheory.run_insts_def] >>
+  gen_tac >> simp[Once sue_copies_ready_def] >> rpt strip_tac >>
+  rename1 `h.inst_outputs = [dst]` >>
+  `eval_operand op tt = eval_operand op st` by metis_tac[sue_state_rel_eval_operand] >>
+  Cases_on `eval_operand op st` >> gvs[] >>
+  qabbrev_tac `t1 = tt with vs_vars := tt.vs_vars |+ (dst,x)` >>
+  `step_inst fuel ctx h tt = OK t1` by
+    (simp[Abbr `t1`] >> metis_tac[sue_assign_step]) >>
+  `sue_state_rel P st t1` by
+    (simp[Abbr `t1`] >> metis_tac[sue_state_rel_fresh_write]) >>
+  `sue_copies_ready P st xs` by fs[sue_copies_ready_def] >>
+  first_x_assum (qspec_then `t1` mp_tac) >> simp[] >> strip_tac >>
+  `lookup_var dst u = lookup_var dst t1` by
+    (irule sue_run_insts_preserves_lookup >> qexistsl [`ctx`,`fuel`,`xs`] >> simp[] >>
+     simp[listTheory.EVERY_MEM] >> gen_tac >> strip_tac >> conj_tac
+     >- (strip_tac >> qpat_x_assum `~MEM dst (FLAT _)` mp_tac >>
+         simp[listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+         qexists_tac `a.inst_outputs` >> simp[] >> qexists_tac `a` >> simp[]) >>
+     fs[sue_copies_ready_def, listTheory.EVERY_MEM] >>
+     qpat_assum `!a. MEM a xs ==> ?op dst. _` drule >> strip_tac >> simp[is_terminator_def]) >>
+  `lookup_var dst t1 = SOME x` by simp[Abbr `t1`, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  qexists_tac `u` >> simp[Once analysisSimDefsTheory.run_insts_def, Abbr `t1`] >>
+  rpt gen_tac >> strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Theorem sue_expand_inst_supply_copy_provenance:
+  sue_expand_inst_supply dfg s i = (out,t) ==>
+  LIST_REL (\op nop. nop = op \/ ?a v. MEM a (FRONT out) /\
+    a.inst_opcode = ASSIGN /\ a.inst_operands = [op] /\
+    a.inst_outputs = [v] /\ nop = Var v)
+    i.inst_operands (LAST out).inst_operands /\
+  EVERY (\a. ?op v. MEM op i.inst_operands /\
+    ((?w. op = Var w) \/ (?w. op = Lit w)) /\
+    a.inst_opcode = ASSIGN /\ a.inst_operands = [op] /\ a.inst_outputs = [v]) (FRONT out)
+Proof
+  Cases_on `sue_should_skip i.inst_opcode`
+  >- (simp[sue_expand_inst_supply_def] >> strip_tac >> gvs[listTheory.LIST_REL_refl]) >>
+  qabbrev_tac `ops = python_stack_operands i.inst_opcode i.inst_operands` >>
+  Cases_on `sue_expand_ops_supply dfg (i with inst_operands := ops) s ops 0` >>
+  PairCases_on `r` >> simp[sue_expand_inst_supply_def] >> strip_tac >>
+  gvs[rich_listTheory.FRONT_APPEND, rich_listTheory.LAST_APPEND] >>
+  drule singleUseExpansionOperandSyntaxTheory.sue_expand_ops_supply_syntax >> simp[] >> strip_tac >>
+  conj_tac
+  >- (`LENGTH r0 = LENGTH i.inst_operands` by fs[Abbr `ops`] >>
+      qpat_x_assum `LIST_REL _ ops r0` mp_tac >>
+      simp[Abbr `ops`, sue_stack_operands_rel] >> strip_tac >>
+      irule listTheory.LIST_REL_mono >> goal_assum (drule_at Any) >>
+      rpt strip_tac >> metis_tac[]) >>
+  qpat_x_assum `EVERY _ _` mp_tac >>
+  simp[Abbr `ops`, python_stack_operands_def] >> IF_CASES_TAC >> simp[]
+QED
+
+Definition sue_copy_origin_def:
+  sue_copy_origin fn i op <=>
+    (i.inst_opcode <> PHI /\ MEM op i.inst_operands /\
+     ((?w. op = Var w) \/ (?c. op = Lit c))) \/
+    (?l w pred p. op = Var w /\ lookup_block l fn.fn_blocks = SOME pred /\
+      i = LAST pred.bb_instructions /\ MEM p (fn_insts fn) /\
+      p.inst_opcode = PHI /\ MEM (l,w) (phi_pairs p.inst_operands))
+End
+
+Definition sue_segment_copies_def:
+  sue_segment_copies fn s i seg <=>
+    ALL_DISTINCT (FLAT (MAP (\a. a.inst_outputs) (FRONT seg))) /\
+    EVERY (\a. ?op v. a.inst_opcode = ASSIGN /\
+      a.inst_operands = [op] /\ a.inst_outputs = [v] /\
+      ~MEM v s.irs_used_vars /\ sue_copy_origin fn i op) (FRONT seg)
+End
+
+Theorem sue_segment_copies_independent[local]:
+  ir_supply_inst_ok si /\ sue_supply_extends s si /\ i.inst_opcode <> PHI /\
+  sue_expand_inst_supply dfg si i = (seg,t) ==> sue_segment_copies fn s i seg
+Proof
+  strip_tac >> drule_all sue_expand_inst_supply_segment >> strip_tac >>
+  qpat_x_assum `seg = _` SUBST_ALL_TAC >>
+  drule sue_expand_inst_supply_copy_provenance >>
+  simp[rich_listTheory.FRONT_APPEND, listTheory.EVERY_MEM] >> strip_tac >>
+  drule sue_supply_extends_members >> strip_tac >>
+  simp[sue_segment_copies_def, rich_listTheory.FRONT_APPEND, listTheory.EVERY_MEM] >>
+  rpt strip_tac >> fs[listTheory.EVERY_MEM, rich_listTheory.FRONT_APPEND] >>
+  qpat_x_assum `!e. MEM e assigns ==> ?op v. _` drule >> strip_tac >>
+  qexistsl [`op`,`v`] >> simp[sue_copy_origin_def] >>
+  `MEM v (FLAT (MAP (\a. a.inst_outputs) assigns))` by
+    (simp[listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+     qexists_tac `[v]` >> simp[] >> qexists_tac `a` >> simp[]) >>
+  metis_tac[]
+QED
+
+Theorem sue_segment_copies_join[local]:
+  wf_function fn /\ ir_supply_inst_ok s /\ sue_join_fold fn s = (g,m,t) /\
+  MEM i (fn_insts fn) ==> sue_segment_copies fn s i (sue_join_segment m i)
+Proof
+  strip_tac >> simp[sue_segment_copies_def] >> conj_tac
+  >- (drule_all sue_join_fold_vars_owned >>
+      simp[sue_join_vars_owned_def, sue_join_segment_prefix_vars]) >>
+  simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
+  drule_all sue_join_fold_edge_copy_origin >> strip_tac >>
+  qexistsl [`op`,`v`] >> simp[sue_copy_origin_def] >>
+  `MEM v a.inst_outputs` by simp[] >>
+  drule_all sue_join_fold_copy_fresh >> simp[] >> metis_tac[]
+QED
+
+Definition sue_exec_split_def:
+  sue_exec_split fn s bb segs <=>
+    (~EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn) ==>
+      !g m t. sue_join_fold fn s = (g,m,t) ==>
+        segs = MAP (sue_join_segment m) bb.bb_instructions)
+End
+
+Theorem sue_function_exec_segments:
+  wf_function fn /\ fn_inst_wf fn /\ ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  sue_expand_function_supply s fn = (fn',s') /\
+  lookup_block lbl fn.fn_blocks = SOME bb ==>
+  ?segs. lookup_block lbl fn'.fn_blocks = SOME (bb with bb_instructions := FLAT segs) /\
+    LIST_REL (sue_block_seg_rel (dfg_build_function fn) s fn') bb.bb_instructions segs /\
+    LIST_REL (sue_segment_copies fn s) bb.bb_instructions segs /\
+    sue_exec_split fn s bb segs
+Proof
+  strip_tac >> `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  Cases_on `EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)`
+  >- (drule_all sue_expand_function_supply_lookup_no_phi >> strip_tac >>
+      drule sue_expand_block_supply_segments >> strip_tac >>
+      `EVERY (\i. i.inst_opcode <> PHI) bb.bb_instructions` by
+        (fs[listTheory.EVERY_MEM] >> metis_tac[venomFnInstsProofsTheory.MEM_fn_insts]) >>
+      qexists_tac `segs` >> simp[sue_exec_split_def, Excl "NOT_EVERY"] >> conj_tac
+      >- (irule sue_segments_supply_relation >> simp[] >> qexistsl [`si`,`sj`] >> simp[]) >>
+      drule sue_segments_supply_length >> strip_tac >>
+      simp[listTheory.LIST_REL_EL_EQN] >> rpt strip_tac >>
+      `sue_supply_extends s si` by simp[] >>
+      `ir_supply_inst_ok si` by fs[sue_supply_extends_def] >>
+      drule_all sue_segments_supply_index >> strip_tac >>
+      `sue_supply_extends s si'` by metis_tac[sue_supply_extends_trans] >>
+      `ir_supply_inst_ok si'` by fs[sue_supply_extends_def] >>
+      irule sue_segment_copies_independent >>
+      conj_tac >- fs[listTheory.EVERY_EL] >>
+      qexistsl [`dfg_build_function fn`,`si'`,`sj'`] >> simp[]) >>
+  Cases_on `sue_join_fold fn s` >> PairCases_on `r` >>
+  rename1 `sue_join_fold fn s = (g,m,t)` >>
+  `t = s'` by (drule_all sue_expand_function_supply_join >> simp[]) >>
+  pop_assum SUBST_ALL_TAC >>
+  qexists_tac `MAP (sue_join_segment m) bb.bb_instructions` >>
+  conj_tac
+  >- (drule_all sue_expand_function_supply_join >> strip_tac >>
+      gvs[passSimulationPropsTheory.lookup_block_map]) >>
+  simp[sue_exec_split_def, listTheory.LIST_REL_EL_EQN, listTheory.EL_MAP] >>
+  rpt conj_tac >> rpt strip_tac
+  >- (irule sue_join_segment_relation >> metis_tac[listTheory.MEM_EL]) >>
+  irule sue_segment_copies_join >>
+  metis_tac[listTheory.MEM_EL, venomFnInstsProofsTheory.MEM_fn_insts]
+QED
+
+Theorem sue_available_covered:
+  def_available_at fn bb loc v ==> v IN set (fn_ir_vars fn)
+Proof
+  strip_tac >> fs[def_available_at_def] >>
+  simp[fn_ir_vars_def, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+  qexists_tac `block_ir_vars def_bb` >> conj_tac
+  >- (qexists_tac `def_bb` >> simp[]) >>
+  simp[block_ir_vars_def, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+  qexists_tac `inst_ir_vars def_inst` >>
+  simp[inst_ir_vars_def, listTheory.MEM_MAP] >> metis_tac[]
+QED
+
+(* Edge copies read a PHI's incoming value in its predecessor. The
+   predecessor's terminator does not itself define that value. *)
+Theorem sue_copy_origin_available:
+  wf_function fn /\ fn_inst_wf fn /\ def_dominates_uses fn /\
+  MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+  sue_copy_origin fn inst (Var v) ==>
+  def_available_at fn bb (SOME inst) v
+Proof
+  strip_tac >> fs[sue_copy_origin_def]
+  >- (qpat_assum `def_dominates_uses fn` (mp_tac o REWRITE_RULE [def_dominates_uses_def]) >>
+      disch_then (qspecl_then [`bb`,`inst`] mp_tac) >> simp[]) >>
+  gvs[] >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+  `MEM pred fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `bb_well_formed pred` by metis_tac[wf_function_def] >>
+  `MEM (LAST pred.bb_instructions) pred.bb_instructions` by
+    fs[bb_well_formed_def, rich_listTheory.MEM_LAST_NOT_NIL] >>
+  `pred = bb` by
+    (fs[fn_inst_ids_distinct_def] >>
+     irule (INST_TYPE [beta |-> numSyntax.num]
+                    venomFnInstsProofsTheory.all_distinct_flat_map_unique) >>
+     qexistsl [`\b. MAP (\a. a.inst_id) b.bb_instructions`,`fn.fn_blocks`,
+               `(LAST pred.bb_instructions).inst_id`] >>
+     simp[listTheory.MEM_MAP] >> metis_tac[]) >>
+  `def_available_at fn bb NONE v` by metis_tac[sue_phi_source_available] >>
+  gvs[] >> irule sue_available_before_terminator >> simp[]
+QED
+
+Theorem sue_copy_origin_ready:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
+  bb.bb_label = st.vs_current_bb /\ i < LENGTH bb.bb_instructions /\
+  inst = EL i bb.bb_instructions /\ sue_boundary_defined fn bb i st /\
+  sue_copy_origin fn inst op ==>
+  IS_SOME (eval_operand op st) /\ (!v. op = Var v ==> MEM v (fn_ir_vars fn))
+Proof
+  strip_tac >> fs[sue_copy_origin_def] >> gvs[eval_operand_def]
+  >- (`w IN FDOM st.vs_vars` by metis_tac[sue_boundary_operand_defined] >>
+      simp[lookup_var_def, finite_mapTheory.FLOOKUP_DEF] >>
+      metis_tac[sue_original_operand_covered,listTheory.MEM_EL]) >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+  `MEM pred fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `bb_well_formed pred` by metis_tac[wf_function_def] >>
+  `MEM (LAST pred.bb_instructions) pred.bb_instructions` by
+    fs[bb_well_formed_def, rich_listTheory.MEM_LAST_NOT_NIL] >>
+  `pred = bb` by
+    (qpat_x_assum `LAST pred.bb_instructions = _` mp_tac >>
+     fs[fn_inst_ids_distinct_def] >>
+     strip_tac >> irule (INST_TYPE [beta |-> numSyntax.num]
+                          venomFnInstsProofsTheory.all_distinct_flat_map_unique) >>
+     qexistsl [`\b. MAP (\a. a.inst_id) b.bb_instructions`,`fn.fn_blocks`,
+               `(LAST pred.bb_instructions).inst_id`] >>
+     simp[listTheory.MEM_MAP] >> metis_tac[listTheory.MEM_EL]) >>
+  `def_dominates_uses fn` by fs[wf_ssa_def] >>
+  `def_available_at fn bb NONE w` by metis_tac[sue_phi_source_available] >>
+  `def_available_at fn bb (SOME (EL i bb.bb_instructions)) w` by
+    metis_tac[sue_available_before_terminator] >>
+  `w IN FDOM st.vs_vars` by metis_tac[sue_boundary_available] >>
+  simp[lookup_var_def, finite_mapTheory.FLOOKUP_DEF] >>
+  metis_tac[sue_available_covered]
+QED
+
+Theorem sue_block_seg_operand_provenance:
+  i.inst_opcode <> PHI /\ sue_block_seg_rel dfg s fn' i seg ==>
+  LIST_REL (\op nop. nop = op \/ ?a v. MEM a (FRONT seg) /\
+    a.inst_opcode = ASSIGN /\ a.inst_operands = [op] /\
+    a.inst_outputs = [v] /\ nop = Var v)
+    i.inst_operands (LAST seg).inst_operands
+Proof
+  simp[sue_block_seg_rel_def] >> strip_tac >> gvs[] >>
+  drule sue_expand_inst_supply_copy_provenance >>
+  simp[rich_listTheory.LAST_APPEND_NOT_NIL, rich_listTheory.FRONT_APPEND_NOT_NIL] >>
+  strip_tac >> irule listTheory.LIST_REL_mono >> goal_assum (drule_at Any) >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem sue_joined_segment_prefix_step:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
+  bb.bb_label = st.vs_current_bb /\ i < LENGTH bb.bb_instructions /\
+  inst = EL i bb.bb_instructions /\ inst_wf inst /\
+  inst.inst_opcode <> PHI /\ ~is_alloca_op inst.inst_opcode /\
+  sue_boundary_defined fn bb i st /\ ir_supply_covers_fn supply fn /\
+  sue_block_seg_rel (dfg_build_function fn) supply fn' inst seg /\
+  sue_segment_copies fn supply inst seg /\ sue_state_rel (set (fn_ir_vars fn)) st tt ==>
+  ?u. run_insts fuel ctx (FRONT seg) tt = OK u /\ u.vs_inst_idx = tt.vs_inst_idx /\
+    sue_state_rel (set (fn_ir_vars fn)) st u /\
+    (!a op v. MEM a (FRONT seg) /\ a.inst_operands = [op] /\ a.inst_outputs = [v] ==>
+       lookup_var v u = eval_operand op st) /\
+    sue_result_rel (set (fn_ir_vars fn)) (step_inst fuel ctx inst st)
+      (step_inst fuel ctx (LAST seg) u)
+Proof
+  strip_tac >>
+  `MEM inst bb.bb_instructions` by
+    (simp[Once listTheory.MEM_EL] >> qexists_tac `i` >> simp[]) >>
+  `sue_copies_ready (set (fn_ir_vars fn)) st (FRONT seg)` by
+    (fs[sue_segment_copies_def, sue_copies_ready_def, listTheory.EVERY_MEM] >>
+     rpt strip_tac >> qpat_assum `!a. MEM a (FRONT seg) ==> ?op v. _` drule >> strip_tac >>
+     qexistsl [`op`,`v`] >> simp[] >> conj_tac
+     >- (fs[ir_supply_covers_fn_def, list_subset_def, listTheory.EVERY_MEM] >> metis_tac[]) >>
+     drule_all sue_copy_origin_ready >> simp[] >> metis_tac[]) >>
+  `ALL_DISTINCT (FLAT (MAP (\a. a.inst_outputs) (FRONT seg)))` by fs[sue_segment_copies_def] >>
+  drule_all sue_run_insts_copies >> disch_then (qspecl_then [`fuel`,`ctx`] strip_assume_tac) >>
+  qexists_tac `u` >> simp[] >>
+  `LIST_REL (\op nop. eval_operand nop u = eval_operand op st)
+      inst.inst_operands (LAST seg).inst_operands` by
+    (drule_all sue_block_seg_operand_provenance >>
+     simp[listTheory.LIST_REL_EL_EQN] >> strip_tac >> rpt strip_tac >>
+     qpat_x_assum `!n. n < LENGTH _ ==> _ \/ _` (qspec_then `n` mp_tac) >>
+     impl_tac >- decide_tac >> strip_tac
+     >- (simp[] >> irule sue_state_rel_eval_operand >> goal_assum (drule_at Any) >>
+         rpt strip_tac >> irule sue_original_operand_covered >>
+         qexistsl [`bb`,`EL i bb.bb_instructions`] >> simp[] >> metis_tac[listTheory.MEM_EL]) >>
+     fs[eval_operand_def] >> metis_tac[]) >>
+  conj_tac >- metis_tac[] >>
+  qpat_x_assum `sue_block_seg_rel _ _ _ _ _` mp_tac >>
+  simp[sue_block_seg_rel_def] >> strip_tac >>
+  `LAST seg = LAST out` by simp[rich_listTheory.LAST_APPEND_NOT_NIL] >>
+  qpat_x_assum `inst = _` (fn th =>
+    pure_once_rewrite_tac[GSYM th] >> rule_assum_tac (ONCE_REWRITE_RULE [GSYM th])) >>
+  simp[] >> irule sue_expand_inst_supply_step_values >> simp[] >>
+  conj_tac
+  >- (rpt strip_tac >> irule sue_original_operand_covered >>
+      qexistsl [`bb`,`inst`] >> simp[]) >>
+  conj_tac
+  >- (qexistsl [`dfg_build_function fn`,`si`,`sj`] >> simp[]) >>
+  qpat_x_assum `LIST_REL _ _ (LAST seg).inst_operands` mp_tac >> simp[]
+QED
+
+Theorem sue_joined_segment_indexed_step:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
+  bb.bb_label = st.vs_current_bb /\ i < LENGTH bb.bb_instructions /\
+  inst = EL i bb.bb_instructions /\ inst_wf inst /\
+  inst.inst_opcode <> PHI /\ ~is_alloca_op inst.inst_opcode /\
+  sue_boundary_defined fn bb i st /\ ir_supply_covers_fn supply fn /\
+  LIST_REL (sue_block_seg_rel (dfg_build_function fn) supply fn') bb.bb_instructions segs /\
+  LIST_REL (sue_segment_copies fn supply) bb.bb_instructions segs /\
+  bb' = bb with bb_instructions := FLAT segs /\
+  tt.vs_inst_idx = sue_segment_offset segs i /\ sue_state_rel (set (fn_ir_vars fn)) st tt ==>
+  ?k u j.
+    exec_block fuel ctx bb' tt = exec_block fuel ctx bb' u /\
+    u.vs_inst_idx = k /\ k < LENGTH bb'.bb_instructions /\ EL k bb'.bb_instructions = j /\
+    j = LAST (EL i segs) /\ j.inst_opcode = inst.inst_opcode /\
+    SUC k = sue_segment_offset segs (SUC i) /\
+    sue_state_rel (set (fn_ir_vars fn)) st u /\
+    (!a op v. MEM a (FRONT (EL i segs)) /\ a.inst_operands = [op] /\ a.inst_outputs = [v] ==>
+       lookup_var v u = eval_operand op st) /\
+    sue_result_rel (set (fn_ir_vars fn)) (step_inst fuel ctx inst st) (step_inst fuel ctx j u)
+Proof
+  strip_tac >> drule sue_block_segs_shape >> strip_tac >>
+  `i < LENGTH segs` by simp[] >>
+  `sue_block_seg_rel (dfg_build_function fn) supply fn' inst (EL i segs) /\
+   sue_segment_copies fn supply inst (EL i segs)` by
+    (qpat_x_assum `inst = _` SUBST_ALL_TAC >> fs[listTheory.LIST_REL_EL_EQN]) >>
+  drule sue_block_seg_shape >> strip_tac >>
+  drule_all sue_joined_segment_prefix_step >>
+  disch_then (qspecl_then [`fuel`,`ctx`] strip_assume_tac) >>
+  `EVERY (\a. a.inst_opcode = ASSIGN) (FRONT (EL i segs))` by
+    fs[listTheory.EVERY_MEM] >>
+  `DROP (sue_segment_offset segs i) bb'.bb_instructions =
+     FRONT (EL i segs) ++ LAST (EL i segs)::FLAT (DROP (SUC i) segs)` by
+    (simp[sue_segment_offset_drop] >> metis_tac[listTheory.APPEND_FRONT_LAST, listTheory.APPEND_ASSOC, listTheory.APPEND]) >>
+  `tt with vs_inst_idx := sue_segment_offset segs i = tt` by
+    simp[venom_state_component_equality] >>
+  drule_all sue_exec_block_assign_prefix >> strip_tac >>
+  qabbrev_tac `k = sue_segment_offset segs i + LENGTH (FRONT (EL i segs))` >>
+  `k < LENGTH bb'.bb_instructions /\ EL k bb'.bb_instructions = LAST (EL i segs)` by
+    (qpat_assum `DROP _ bb'.bb_instructions = _ ++ _::_`
+       (mp_tac o MATCH_MP sue_drop_prefix_index) >> simp[Abbr `k`]) >>
+  `0 < LENGTH (EL i segs)` by (Cases_on `EL i segs` >> fs[]) >>
+  `SUC k = sue_segment_offset segs (SUC i)` by
+    (simp[Abbr `k`, sue_segment_offset_suc, rich_listTheory.LENGTH_FRONT] >> decide_tac) >>
+  qexistsl [`k`,`u with vs_inst_idx := k`,`LAST (EL i segs)`] >>
+  simp[Abbr `k`, sue_result_step_indices, lookup_var_def] >>
+  rpt conj_tac
+  >- (qpat_x_assum `exec_block fuel ctx bb' (tt with vs_inst_idx := _) = _` mp_tac >> simp[])
+  >- (qpat_x_assum `sue_state_rel _ st u` mp_tac >> simp[sue_state_rel_def]) >>
+  fs[lookup_var_def] >> metis_tac[]
+QED
+
+Definition sue_block_exit_values_def:
+  sue_block_exit_values bb segs v v' <=>
+    v.vs_prev_bb = SOME bb.bb_label /\
+    v'.vs_prev_bb = SOME bb.bb_label /\
+    (!a w dst. MEM a (FRONT (LAST segs)) /\
+      a.inst_operands = [Var w] /\ a.inst_outputs = [dst] ==>
+      lookup_var dst v' = lookup_var w v)
+End
+
 Theorem sue_exec_block_supply_sim:
   !i s t.
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
   bb.bb_label = s.vs_current_bb /\ fn_reachable fn s.vs_current_bb /\
   EVERY (\inst. inst.inst_opcode <> ALLOCA) (fn_insts fn) /\
-  ir_supply_inst_ok supply /\ set (fn_ir_vars fn) SUBSET set supply.irs_used_vars /\
-  sue_segments_supply (dfg_build_function fn) supply bb.bb_instructions = (segs,supply') /\
+  ir_supply_covers_fn supply fn /\
+  LIST_REL (sue_block_seg_rel (dfg_build_function fn) supply fn') bb.bb_instructions segs /\
+  LIST_REL (sue_segment_copies fn supply) bb.bb_instructions segs /\
   bb' = bb with bb_instructions := FLAT segs /\
   phi_prefix_length bb.bb_instructions <= i /\ i <= LENGTH bb.bb_instructions /\
   s.vs_inst_idx = i /\ t.vs_inst_idx = sue_segment_offset segs i /\
   sue_boundary_defined fn bb i s /\ sue_state_rel (set (fn_ir_vars fn)) s t ==>
   sue_result_rel (set (fn_ir_vars fn))
-    (exec_block fuel ctx bb s) (exec_block fuel ctx bb' t)
+    (exec_block fuel ctx bb s) (exec_block fuel ctx bb' t) /\
+  (!v v'. exec_block fuel ctx bb s = OK v /\ exec_block fuel ctx bb' t = OK v' ==>
+    sue_block_exit_values bb segs v v')
 Proof
   measureInduct_on `LENGTH bb.bb_instructions - i` >> rpt gen_tac >> strip_tac >>
   Cases_on `i = LENGTH bb.bb_instructions`
-  >- (`LENGTH segs = LENGTH bb.bb_instructions` by metis_tac[sue_segments_supply_length] >>
+  >- (`LENGTH segs = LENGTH bb.bb_instructions` by metis_tac[sue_block_segs_shape] >>
       `sue_segment_offset segs i = LENGTH (FLAT segs)` by metis_tac[sue_segment_offset_end] >>
-      gvs[] >> simp[Once exec_block_def, get_instruction_def] >>
-      simp[Once exec_block_def, get_instruction_def, sue_result_rel_def, lift_result_def]) >>
+      gvs[] >>
+      pure_once_rewrite_tac[exec_block_def] >>
+      simp[get_instruction_def, sue_result_rel_def, lift_result_def]) >>
   `i < LENGTH bb.bb_instructions` by decide_tac >>
   `bb_well_formed bb` by metis_tac[wf_function_def] >>
   `EVERY inst_wf bb.bb_instructions` by
@@ -1588,11 +2594,14 @@ Proof
     exec_block fuel ctx bb' t = exec_block fuel ctx bb' u /\
     u.vs_inst_idx = k /\ k < LENGTH bb'.bb_instructions /\
     EL k bb'.bb_instructions = inst' /\
-    inst'.inst_opcode = (EL i bb.bb_instructions).inst_opcode /\
+    inst' = LAST (EL i segs) /\ inst'.inst_opcode = (EL i bb.bb_instructions).inst_opcode /\
     SUC k = sue_segment_offset segs (SUC i) /\
+    sue_state_rel (set (fn_ir_vars fn)) s u /\
+    (!a op v. MEM a (FRONT (EL i segs)) /\ a.inst_operands = [op] /\ a.inst_outputs = [v] ==>
+        lookup_var v u = eval_operand op s) /\
     sue_result_rel (set (fn_ir_vars fn))
       (step_inst fuel ctx (EL i bb.bb_instructions) s) (step_inst fuel ctx inst' u)` by
-    (irule sue_segment_indexed_step >> simp[] >> metis_tac[]) >>
+    (irule sue_joined_segment_indexed_step >> simp[] >> metis_tac[]) >>
   qpat_x_assum `exec_block fuel ctx bb' t = _` SUBST1_TAC >>
   `get_instruction bb s.vs_inst_idx = SOME (EL i bb.bb_instructions)` by
     simp[get_instruction_def] >>
@@ -1610,8 +2619,28 @@ Proof
         (fs[sue_state_rel_def] >>
          qpat_x_assum `execution_frame v = _` mp_tac >>
          simp[execution_frame_def, venom_state_component_equality]) >>
-      Cases_on `v'.vs_halted` >>
-      fs[lift_result_def, sue_term_rel_def, sue_state_rel_def]) >>
+      Cases_on `v'.vs_halted`
+      >- fs[lift_result_def, sue_term_rel_def, sue_state_rel_def] >>
+      fs[lift_result_def] >>
+      `is_terminator inst'.inst_opcode` by metis_tac[] >>
+      `i = PRE (LENGTH bb.bb_instructions)` by metis_tac[bb_well_formed_def] >>
+      `LAST segs = EL i segs` by
+        (drule sue_block_segs_shape >> strip_tac >>
+         `segs <> []` by (Cases_on `segs` >> fs[]) >> simp[listTheory.LAST_EL]) >>
+      `u.vs_current_bb = s.vs_current_bb` by fs[sue_state_rel_def] >>
+      `(EL i bb.bb_instructions).inst_opcode <> INVOKE /\ inst'.inst_opcode <> INVOKE` by
+        (conj_tac >> strip_tac >> gvs[is_terminator_def]) >>
+      simp[sue_block_exit_values_def] >> rpt conj_tac
+      >- metis_tac[step_inst_non_invoke, step_inst_base_term_prev_bb]
+      >- metis_tac[step_inst_non_invoke, step_inst_base_term_prev_bb] >>
+      rpt strip_tac >>
+      `lookup_var dst v' = lookup_var dst u` by
+        (irule step_terminator_preserves_vars >> qexistsl [`ctx`,`fuel`,`inst'`] >> simp[]) >>
+      `lookup_var w v = lookup_var w s` by
+        (irule step_terminator_preserves_vars >>
+         qexistsl [`ctx`,`fuel`,`EL i bb.bb_instructions`] >> metis_tac[]) >>
+      simp[] >> qpat_x_assum `!a op v. _ ==> lookup_var v u = _`
+        (qspecl_then [`a`,`Var w`,`dst`] mp_tac) >> simp[eval_operand_def]) >>
   simp[] >>
   `v.vs_current_bb = s.vs_current_bb` by
     metis_tac[venomInstPropsTheory.step_preserves_control_flow] >>
@@ -1624,6 +2653,104 @@ Proof
   simp[]
 QED
 
+Theorem sue_phi_lookup_rel[local]:
+  !xs ys. LIST_REL (\(k,w) (l,v). l = k /\
+     (v = w \/ ?a. sue_join_edge_placed fn m k a /\ a.inst_opcode = ASSIGN /\
+          a.inst_operands = [Var w] /\ a.inst_outputs = [v])) xs ys ==>
+    OPTREL (\w v. v = w \/ ?a. sue_join_edge_placed fn m lbl a /\
+       a.inst_opcode = ASSIGN /\ a.inst_operands = [Var w] /\ a.inst_outputs = [v])
+      (ALOOKUP xs lbl) (ALOOKUP ys lbl)
+Proof
+  Induct >> simp[] >> qx_gen_tac `left` >> Cases_on `ys` >> simp[] >>
+  PairCases_on `left` >> PairCases_on `h` >>
+  simp[alistTheory.ALOOKUP_def] >> strip_tac >> gvs[] >> IF_CASES_TAC >> gvs[] >>
+  disj2_tac >> qexists_tac `a` >> simp[]
+QED
+
+Theorem sue_join_alignment_eval:
+  sue_join_phi_alignment fn m inst.inst_operands ops /\
+  phi_well_formed inst.inst_operands /\
+  v.vs_prev_bb = SOME l /\ v'.vs_prev_bb = SOME l /\
+  (!w. MEM (l,w) (phi_pairs inst.inst_operands) ==> lookup_var w v' = lookup_var w v) /\
+  (!a w dst. sue_join_edge_placed fn m l a /\ a.inst_operands = [Var w] /\
+    a.inst_outputs = [dst] ==> lookup_var dst v' = lookup_var w v) ==>
+  eval_one_phi v inst = eval_one_phi v' (inst with inst_operands := ops)
+Proof
+  strip_tac >> fs[sue_join_phi_alignment_def] >>
+  Cases_on `inst.inst_outputs` >> simp[eval_one_phi_def] >>
+  rename1 `inst.inst_outputs = out::rest` >> Cases_on `rest` >> simp[] >>
+  simp[cfgNormBaseTheory.resolve_phi_phi_pairs] >>
+  drule sue_phi_lookup_rel >> disch_then (qspec_then `l` mp_tac) >>
+  Cases_on `ALOOKUP (phi_pairs inst.inst_operands) l` >>
+  Cases_on `ALOOKUP (phi_pairs ops) l` >> simp[eval_operand_def] >>
+  metis_tac[alistTheory.ALOOKUP_MEM]
+QED
+
+Definition sue_function_phi_ready_def:
+  sue_function_phi_ready fn supply st tt <=>
+    !bb segs. lookup_block st.vs_current_bb fn.fn_blocks = SOME bb /\
+              sue_exec_split fn supply bb segs /\
+              LENGTH bb.bb_instructions = LENGTH segs ==>
+      sue_phi_values_agree st tt bb.bb_instructions segs
+End
+
+Theorem sue_function_phi_ready_no_prev:
+  st.vs_prev_bb = NONE /\ tt.vs_prev_bb = NONE ==>
+  sue_function_phi_ready fn supply st tt
+Proof
+  simp[sue_function_phi_ready_def, sue_phi_values_agree_no_prev]
+QED
+
+Theorem sue_exit_copy_value[local]:
+  lookup_block bb.bb_label fn.fn_blocks = SOME bb /\ bb.bb_instructions <> [] /\
+  sue_block_exit_values bb (MAP (sue_join_segment m) bb.bb_instructions) v v' /\
+  sue_join_edge_placed fn m bb.bb_label a /\
+  a.inst_operands = [Var w] /\ a.inst_outputs = [dst] ==>
+  lookup_var dst v' = lookup_var w v
+Proof
+  rw[sue_block_exit_values_def, sue_join_edge_placed_def] >> gvs[] >>
+  first_x_assum (qspecl_then [`a`,`w`,`dst`] mp_tac) >> simp[]
+QED
+
+Theorem sue_block_exit_phi_ready:
+  wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\
+  lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
+  sue_exec_split fn supply bb segs /\ sue_block_exit_values bb segs v v' /\
+  sue_state_rel (set (fn_ir_vars fn)) v v' ==>
+  sue_function_phi_ready fn supply v v'
+Proof
+  strip_tac >> simp[sue_function_phi_ready_def, sue_phi_values_agree_def,
+                    listTheory.LIST_REL_EL_EQN] >>
+  rpt strip_tac >> rename1 `(EL i next.bb_instructions).inst_opcode = PHI` >>
+  `i < LENGTH next.bb_instructions` by decide_tac >>
+  qabbrev_tac `p = EL i next.bb_instructions` >>
+  `MEM p (fn_insts fn)` by
+    (irule fragExecTheory.lookup_block_fn_insts >>
+     goal_assum (drule_at Any) >> simp[Abbr `p`, listTheory.EL_MEM]) >>
+  `~EVERY (\j. j.inst_opcode <> PHI) (fn_insts fn)` by
+    (simp[listTheory.NOT_EVERY,listTheory.EXISTS_MEM] >> qexists_tac `p` >> simp[]) >>
+  `bb.bb_instructions <> []` by
+    metis_tac[lookup_block_MEM,wf_function_def,bb_well_formed_def] >>
+  Cases_on `sue_join_fold fn supply` >> rename1 `sue_join_fold fn supply = (g,rest)` >>
+  PairCases_on `rest` >> rename1 `sue_join_fold fn supply = (g,m,s')` >>
+  fs[sue_exec_split_def] >>
+  drule_all sue_join_fold_phi_edge_copy >> strip_tac >>
+  `phi_well_formed p.inst_operands` by metis_tac[sue_fn_inst_wf_phi] >>
+  `EL i (MAP (sue_join_segment m) next.bb_instructions) =
+     sue_join_segment m p` by simp[listTheory.EL_MAP, Abbr `p`] >>
+  simp[] >>
+  irule sue_join_alignment_eval >> simp[] >>
+  qexistsl [`fn`,`bb.bb_label`,`m`] >> simp[] >>
+  conj_tac >- metis_tac[sue_exit_copy_value] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `def_available_at fn bb NONE w` by
+        metis_tac[sue_phi_source_available,wf_ssa_def] >>
+      drule sue_available_covered >> simp[sue_state_rel_def,lookup_var_def] >>
+      fs[sue_state_rel_def] >> metis_tac[]) >>
+  fs[sue_block_exit_values_def]
+QED
+
 Theorem sue_run_blocks_supply_sim:
   !fuel st tt.
   wf_ssa fn /\ fn_inst_wf fn /\ wf_function fn /\
@@ -1631,7 +2758,8 @@ Theorem sue_run_blocks_supply_sim:
   ir_supply_covers_fn supply fn /\ ir_supply_inst_ok supply /\
   sue_expand_function_supply supply fn = (fn',supply') /\
   fn_reachable fn st.vs_current_bb /\ strict_dom_vars_defined fn st /\
-  sue_state_rel (set (fn_ir_vars fn)) st tt ==>
+  sue_state_rel (set (fn_ir_vars fn)) st tt /\
+  sue_function_phi_ready fn supply st tt ==>
   sue_result_rel (set (fn_ir_vars fn)) (run_blocks fuel ctx fn st)
     (run_blocks fuel ctx fn' tt)
 Proof
@@ -1642,34 +2770,31 @@ Proof
   Cases_on `lookup_block st.vs_current_bb fn.fn_blocks`
   >- suspend "missing" >>
   rename1 `lookup_block st.vs_current_bb fn.fn_blocks = SOME bb` >>
-  drule_all sue_function_lookup_ready >> strip_tac >>
+  drule_all sue_function_exec_segments >> strip_tac >>
   `MEM bb fn.fn_blocks /\ bb.bb_label = st.vs_current_bb` by
     metis_tac[lookup_block_MEM, lookup_block_label] >>
-  `EVERY (\inst. inst.inst_opcode = PHI ==>
-      !v. MEM (Var v) inst.inst_operands ==> v IN set (fn_ir_vars fn)) bb.bb_instructions` by
-    (simp[listTheory.EVERY_MEM] >> metis_tac[sue_original_operand_covered]) >>
+  `sue_phi_values_agree st tt bb.bb_instructions segs` by
+    (fs[sue_function_phi_ready_def] >>
+     first_x_assum irule >> fs[listTheory.LIST_REL_EL_EQN]) >>
   `sue_result_rel (set (fn_ir_vars fn))
      (eval_phis st bb.bb_instructions) (eval_phis tt (FLAT segs))` by
-    (irule sue_expanded_phi_entry >> simp[] >> metis_tac[]) >>
+    (irule sue_joined_phi_entry >> simp[] >>
+     qexistsl [`dfg_build_function fn`, `fn'`, `supply`] >> simp[]) >>
   suspend "phis"
 QED
 
 Resume sue_run_blocks_supply_sim[missing]:
   `lookup_block st.vs_current_bb fn'.fn_blocks = NONE` by
-    (Cases_on `sue_expand_blocks_supply (dfg_build_function fn) supply fn.fn_blocks` >>
-     gvs[sue_expand_function_supply_def] >>
-     Cases_on `lookup_block st.vs_current_bb q` >> simp[] >>
-     drule_all sue_expand_blocks_supply_lookup_back >> simp[]) >>
+    (drule sue_expand_function_supply_labels >>
+     fs[cfgTransformPropsTheory.lookup_block_NONE]) >>
   pure_once_rewrite_tac[run_blocks_def] >>
   simp[sue_result_rel_def, lift_result_def]
 QED
 
 Resume sue_run_blocks_supply_sim[phis]:
-  `phi_prefix_length (FLAT segs) = phi_prefix_length bb.bb_instructions` by
-    (drule sue_segments_supply_flat >> strip_tac >>
-     drule_all sue_expand_insts_supply_phis >> simp[]) >>
+  drule sue_block_segs_phi_prefix >> strip_tac >>
   `sue_segment_offset segs (phi_prefix_length bb.bb_instructions) =
-    phi_prefix_length bb.bb_instructions` by metis_tac[sue_segments_phi_offset] >>
+    phi_prefix_length bb.bb_instructions` by simp[sue_segment_offset_def] >>
   pure_once_rewrite_tac[run_blocks_def] >> simp[] >>
   qspecl_then [`bb.bb_instructions`, `st`] strip_assume_tac sue_eval_phis_shape >>
   Cases_on `eval_phis tt (FLAT segs)` >>
@@ -1687,8 +2812,14 @@ Resume sue_run_blocks_supply_sim[block]:
   `sue_result_rel (set (fn_ir_vars fn))
     (exec_block fuel ctx bb (u with vs_inst_idx := phi_prefix_length bb.bb_instructions))
     (exec_block fuel ctx (bb with bb_instructions := FLAT segs)
-      (v with vs_inst_idx := phi_prefix_length bb.bb_instructions))` by
-    (irule sue_exec_block_supply_sim >> simp[phi_prefix_length_le] >> metis_tac[]) >>
+      (v with vs_inst_idx := phi_prefix_length bb.bb_instructions)) /\
+    (!x y. exec_block fuel ctx bb
+        (u with vs_inst_idx := phi_prefix_length bb.bb_instructions) = OK x /\
+      exec_block fuel ctx (bb with bb_instructions := FLAT segs)
+        (v with vs_inst_idx := phi_prefix_length bb.bb_instructions) = OK y ==>
+      sue_block_exit_values bb segs x y)` by
+    (irule sue_exec_block_supply_sim >> simp[phi_prefix_length_le] >>
+     metis_tac[]) >>
   Cases_on `exec_block fuel ctx bb
     (u with vs_inst_idx := phi_prefix_length bb.bb_instructions)` >>
   Cases_on `exec_block fuel ctx (bb with bb_instructions := FLAT segs)
@@ -1705,10 +2836,13 @@ Resume sue_run_blocks_supply_sim[exit]:
   Cases_on `v'.vs_halted`
   >- fs[lift_result_def, sue_term_rel_def, sue_state_rel_def] >>
   fs[] >> first_x_assum irule >> simp[] >>
-  irule sue_exec_block_defined_exit >> simp[] >>
-  qexistsl [`bb`, `ctx`, `fuel`,
-    `u with vs_inst_idx := phi_prefix_length bb.bb_instructions`] >>
-  simp[phi_prefix_length_le]
+  `fn_reachable fn v'.vs_current_bb /\ strict_dom_vars_defined fn v'` by
+    (irule sue_exec_block_defined_exit >> simp[] >>
+     qexistsl [`bb`, `ctx`, `fuel`,
+       `u with vs_inst_idx := phi_prefix_length bb.bb_instructions`] >>
+     simp[phi_prefix_length_le]) >>
+  simp[] >> irule sue_block_exit_phi_ready >> simp[] >>
+  qexistsl [`bb`, `segs`] >> simp[]
 QED
 
 Finalise sue_run_blocks_supply_sim
@@ -1798,7 +2932,7 @@ Proof
 QED
 
 Theorem sue_expand_ops_supply_normalized_eval:
-  ir_supply_inst_ok s /\
+  ir_supply_inst_ok s /\ ops = DROP k inst.inst_operands /\
   sue_expand_ops_supply dfg inst s ops k = (assigns,new_ops,s') /\
   protected SUBSET set s.irs_used_vars /\
   (!v. MEM (Var v) ops ==> v IN protected) /\
@@ -1810,21 +2944,23 @@ Proof
 QED
 
 Theorem sue_function_lookup_ready_back:
+  wf_function fn /\ fn_inst_wf fn /\
   sue_expand_function_supply supply fn = (fn',supply') /\
   ir_supply_inst_ok supply /\ ir_supply_covers_fn supply fn /\
   lookup_block lbl fn'.fn_blocks = SOME bb' ==>
-  ?bb si sj segs. lookup_block lbl fn.fn_blocks = SOME bb /\
-    sue_segments_supply (dfg_build_function fn) si bb.bb_instructions = (segs,sj) /\
+  ?bb segs. lookup_block lbl fn.fn_blocks = SOME bb /\
     bb' = bb with bb_instructions := FLAT segs /\
-    ir_supply_inst_ok si /\ set (fn_ir_vars fn) SUBSET set si.irs_used_vars
+    LIST_REL (sue_block_seg_rel (dfg_build_function fn) supply fn')
+      bb.bb_instructions segs
 Proof
   strip_tac >>
   `?bb. lookup_block lbl fn.fn_blocks = SOME bb` by
-    (Cases_on `sue_expand_blocks_supply (dfg_build_function fn) supply fn.fn_blocks` >>
-     gvs[sue_expand_function_supply_def] >>
-     drule_all sue_expand_blocks_supply_lookup_back >> metis_tac[]) >>
+    (Cases_on `lookup_block lbl fn.fn_blocks` >> simp[] >>
+     `lookup_block lbl fn'.fn_blocks = NONE` by
+       (drule sue_expand_function_supply_labels >>
+        fs[cfgTransformPropsTheory.lookup_block_NONE]) >> gvs[]) >>
   drule_all sue_function_lookup_ready >> strip_tac >>
-  gvs[] >> metis_tac[]
+  qexistsl [`bb`, `segs`] >> gvs[]
 QED
 
 (* A successful completed copy prefix is enough for final-step simulation;
@@ -1844,52 +2980,70 @@ Proof
   >- (drule_all sue_expand_inst_supply_skip >> strip_tac >>
       gvs[analysisSimDefsTheory.run_insts_def] >>
       irule sue_step_inst_preserves >> fs[]) >>
-  Cases_on `sue_expand_ops_supply dfg inst supply inst.inst_operands 0` >>
-  PairCases_on `r` >>
-  `segment = q ++ [inst with inst_operands := r0] /\ supply' = r1` by
-    fs[sue_expand_inst_supply_def] >>
-  `run_insts 0 ctx q b = OK (sue_idx0 t)` by
-    fs[rich_listTheory.FRONT_APPEND_NOT_NIL] >>
+  qabbrev_tac `stored = python_stack_operands inst.inst_opcode inst.inst_operands` >>
+  qabbrev_tac `ist = inst with inst_operands := stored` >>
+  Cases_on `sue_expand_ops_supply dfg ist supply stored 0` >> PairCases_on `r` >>
+  rename1 `sue_expand_ops_supply dfg ist supply stored 0 = (assigns,ops,t1)` >>
+  `stored = DROP 0 ist.inst_operands` by simp[Abbr `ist`] >>
+  `!v. MEM (Var v) stored ==> v IN P` by simp[Abbr `stored`] >>
+  `segment = assigns ++ [inst with inst_operands := python_stack_operands inst.inst_opcode ops]` by
+    fs[sue_expand_inst_supply_def, Abbr `ist`, Abbr `stored`] >>
+  `run_insts 0 ctx assigns b = OK (sue_idx0 t)` by fs[rich_listTheory.FRONT_APPEND_NOT_NIL] >>
   drule_all sue_expand_ops_supply_normalized_eval >> strip_tac >>
+  `LIST_REL (\op nop. eval_operand nop t = eval_operand op s)
+     inst.inst_operands (LAST segment).inst_operands` by
+    (`LENGTH ops = LENGTH inst.inst_operands` by
+       (drule sue_expand_ops_supply_length >> simp[Abbr `stored`]) >>
+     qpat_x_assum `LIST_REL _ stored ops` mp_tac >>
+     simp[Abbr `stored`, sue_stack_operands_rel]) >>
   `sue_state_rel P s t` by
-    (irule sue_assign_prefix_normalized_rel >>
-     qexistsl [`q`, `b`, `ctx`, `LENGTH q`] >> simp[] >>
+    (`sue_state_rel P s (sue_idx0 t)` suffices_by simp[] >>
+     irule sue_assign_prefix_rel >> goal_assum (drule_at Any) >> simp[] >>
      drule sue_expand_ops_supply_prefix >>
      fs[listTheory.EVERY_MEM, listTheory.MEM_FLAT,
         listTheory.MEM_MAP, pred_setTheory.SUBSET_DEF] >> metis_tac[]) >>
-  drule sue_expand_ops_supply_structure >> strip_tac >>
-  simp[] >> irule sue_step_inst_rewritten >>
-  fs[sue_should_skip_def, is_param_opcode_iff] >>
-  rpt strip_tac >>
-  `eval_operand (EL i r0) t = eval_operand (EL i inst.inst_operands) s` by
-    fs[listTheory.LIST_REL_EL_EQN] >>
-  `eval_operand (EL i inst.inst_operands) s =
-   eval_operand (EL i inst.inst_operands) t` by
-    (sym_tac >> irule sue_state_rel_eval_operand >> qexists_tac `P` >> simp[] >>
-     rpt strip_tac >> first_x_assum irule >>
-     simp[listTheory.MEM_EL] >> qexists_tac `i` >> simp[]) >> simp[]
+  irule sue_expand_inst_supply_step_values >> simp[] >>
+  qexistsl [`dfg`,`supply`,`supply'`] >> simp[]
+QED
+
+Theorem sue_assign_shape_wf:
+  a.inst_opcode = ASSIGN /\ a.inst_operands = [op] /\ a.inst_outputs = [v] /\
+  ((?w. op = Var w) \/ (?w. op = Lit w)) ==> inst_wf a
+Proof
+  rw[inst_wf_def]
 QED
 
 Theorem sue_expand_ops_supply_copies_wf:
   sue_expand_ops_supply dfg inst s ops k = (assigns,new_ops,s') ==>
   EVERY inst_wf assigns
 Proof
-  strip_tac >> drule sue_expand_ops_supply_copies >>
-  simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
-  first_x_assum drule >> strip_tac >> simp[inst_wf_def]
+  qid_spec_tac `s'` >> qid_spec_tac `new_ops` >> qid_spec_tac `assigns` >>
+  qid_spec_tac `k` >> qid_spec_tac `s` >> Induct_on `ops`
+  >- simp[sue_expand_ops_supply_def] >>
+  rpt gen_tac >> simp[Once sue_expand_ops_supply_def] >>
+  Cases_on `sue_needs_assign dfg inst k` >> simp[]
+  >- (Cases_on `sue_alloc_assign_supply s h` >> PairCases_on `r` >>
+      rename1 `sue_alloc_assign_supply s h = (copy,next,s1)` >>
+      Cases_on `sue_expand_ops_supply dfg inst s1 ops (k + 1)` >> PairCases_on `r` >>
+      first_x_assum drule >>
+      drule singleUseExpansionOperandSyntaxTheory.sue_alloc_assign_supply_payload >>
+      simp[inst_wf_def] >> rpt strip_tac >> gvs[inst_wf_def]) >>
+  Cases_on `sue_expand_ops_supply dfg inst s ops (k + 1)` >> PairCases_on `r` >>
+  first_x_assum (drule_then assume_tac) >> strip_tac >> gvs[]
 QED
 
 (* Unlike parser-significant counts, ALLOCA's literal is copied.  Consumers
    must retain their no-ALLOCA premise. *)
-Theorem sue_expand_ops_supply_inst_wf:
+Theorem sue_inst_wf_from_operand_shape:
   inst_wf inst /\ inst.inst_opcode <> ALLOCA /\
   inst.inst_opcode <> DRET /\ ~sue_should_skip inst.inst_opcode /\
-  sue_expand_ops_supply dfg inst s inst.inst_operands 0 = (assigns,new_ops,s') ==>
+  LENGTH new_ops = LENGTH inst.inst_operands /\
+  MAP sue_operand_label new_ops = MAP sue_operand_label inst.inst_operands /\
+  (!h ts. inst.inst_opcode = LOG /\ inst.inst_operands = h::ts ==>
+      ?ts'. new_ops = h::ts') ==>
   inst_wf (inst with inst_operands := new_ops)
 Proof
   strip_tac >>
-  drule sue_expand_ops_supply_length >> strip_tac >>
-  drule sue_expand_ops_supply_operand_labels >> strip_tac >>
   fs[sue_should_skip_def, is_param_opcode_def] >>
   qpat_x_assum `inst_wf inst` mp_tac >>
   simp[inst_wf_def] >>
@@ -1911,8 +3065,21 @@ Proof
       rename1 `sue_operand_label op = sue_operand_label (Label lbl)` >>
       Cases_on `op` >> gvs[sue_operand_label_def]) >>
   `?rest'. new_ops = Lit tc::rest'` by
-    metis_tac[sue_expand_ops_supply_structural_head] >>
+    metis_tac[] >>
   gvs[]
+QED
+
+Theorem sue_expand_ops_supply_inst_wf:
+  inst_wf inst /\ inst.inst_opcode <> ALLOCA /\
+  inst.inst_opcode <> DRET /\ ~sue_should_skip inst.inst_opcode /\
+  sue_expand_ops_supply dfg inst s inst.inst_operands 0 = (assigns,new_ops,s') ==>
+  inst_wf (inst with inst_operands := new_ops)
+Proof
+  strip_tac >> drule sue_expand_ops_supply_length >> strip_tac >>
+  `MAP sue_operand_label new_ops = MAP sue_operand_label inst.inst_operands` by
+    (irule sue_expand_ops_supply_operand_labels >> goal_assum (drule_at Any) >> simp[]) >>
+  irule sue_inst_wf_from_operand_shape >> simp[] >> rpt strip_tac >>
+  metis_tac[sue_expand_ops_supply_structural_head]
 QED
 
 Theorem sue_expand_inst_supply_inst_wf:
@@ -1923,11 +3090,16 @@ Theorem sue_expand_inst_supply_inst_wf:
 Proof
   strip_tac >> Cases_on `sue_should_skip inst.inst_opcode`
   >- gvs[sue_expand_inst_supply_def] >>
-  Cases_on `sue_expand_ops_supply dfg inst s inst.inst_operands 0` >>
-  PairCases_on `r` >> gvs[sue_expand_inst_supply_def] >>
-  drule sue_expand_ops_supply_copies_wf >> strip_tac >>
-  simp[] >> irule sue_expand_ops_supply_inst_wf >>
-  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+  drule_then strip_assume_tac singleUseExpansionOperandSyntaxTheory.sue_expand_inst_supply_syntax >>
+  simp[] >> conj_tac
+  >- (fs[listTheory.EVERY_MEM] >> metis_tac[sue_assign_shape_wf]) >>
+  irule sue_inst_wf_from_operand_shape >> simp[] >>
+  drule sue_expand_inst_supply_labels >> simp[] >> strip_tac >>
+  reverse conj_tac >- fs[listTheory.LIST_REL_EL_EQN] >>
+  rpt strip_tac >>
+  `?rest. (LAST out).inst_operands = h::rest` by
+    (irule sue_expand_inst_supply_structural_head >> simp[] >>
+     metis_tac[]) >> gvs[]
 QED
 
 Theorem sue_expand_insts_supply_inst_wf:
@@ -1968,13 +3140,9 @@ Theorem sue_expand_inst_supply_opcodes:
   sue_expand_inst_supply dfg s inst = (out,s') ==>
   EVERY (\i. P i.inst_opcode) out
 Proof
-  strip_tac >> Cases_on `sue_should_skip inst.inst_opcode`
-  >- gvs[sue_expand_inst_supply_def] >>
-  Cases_on `sue_expand_ops_supply dfg inst s inst.inst_operands 0` >>
-  PairCases_on `r` >> gvs[sue_expand_inst_supply_def] >>
-  drule sue_expand_ops_supply_copies >>
-  simp[listTheory.EVERY_MEM] >> rpt strip_tac >>
-  first_x_assum drule >> strip_tac >> gvs[]
+  strip_tac >>
+  drule_then strip_assume_tac singleUseExpansionOperandSyntaxTheory.sue_expand_inst_supply_syntax >>
+  simp[] >> fs[listTheory.EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem sue_expand_insts_supply_opcodes:
@@ -2022,29 +3190,62 @@ Theorem sue_expand_function_supply_opcodes:
   sue_expand_function_supply s fn = (fn',s') ==>
   EVERY (\i. P i.inst_opcode) (fn_insts fn')
 Proof
-  strip_tac >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  gvs[sue_expand_function_supply_def, fn_insts_def, fn_insts_blocks_def,
-      fn_insts_EVERY_block] >>
-  drule_all sue_expand_blocks_supply_opcodes >> simp[]
+  strip_tac >> Cases_on `EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)`
+  >- (Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
+      gvs[sue_expand_function_supply_def, fn_insts_def, fn_insts_EVERY_block] >>
+      drule_all sue_expand_blocks_supply_opcodes >> simp[]) >>
+  Cases_on `sue_join_fold fn s` >> PairCases_on `r` >>
+  drule_all sue_expand_function_supply_join >> strip_tac >> gvs[] >>
+  simp[fn_insts_def, fn_insts_blocks_flat, listTheory.MAP_MAP_o, combinTheory.o_DEF,
+       listTheory.EVERY_MEM,listTheory.MEM_FLAT,listTheory.MEM_MAP] >>
+  rpt strip_tac >> gvs[] >>
+  fs[listTheory.MEM_FLAT,listTheory.MEM_MAP] >>
+  rpt strip_tac >> gvs[] >> rename1 `MEM j bb.bb_instructions` >>
+  `MEM j (fn_insts fn)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+  drule_all singleUseExpansionJoinOriginTheory.sue_join_fold_segment_origin >>
+  strip_tac >> gvs[]
+  >- (fs[listTheory.EVERY_MEM] >> metis_tac[]) >>
+  fs[listTheory.EVERY_MEM]
+QED
+
+Theorem sue_block_seg_inst_wf:
+  inst_wf inst /\ inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DRET /\
+  sue_block_seg_rel dfg s fn' inst seg ==> EVERY inst_wf seg
+Proof
+  strip_tac >> Cases_on `inst.inst_opcode = PHI`
+  >- (gvs[sue_block_seg_rel_def,inst_wf_def]) >>
+  fs[sue_block_seg_rel_def] >> rpt strip_tac >>
+  drule_all sue_expand_inst_supply_inst_wf >> strip_tac >>
+  `out <> []` by metis_tac[sue_expand_inst_supply_nonempty] >>
+  `EVERY inst_wf (FRONT out) /\ inst_wf (LAST out)` by
+    (qpat_x_assum `EVERY inst_wf out` mp_tac >>
+     `FRONT out ++ [LAST out] = out` by simp[listTheory.APPEND_FRONT_LAST] >>
+     pop_assum (fn th => simp[SimpLHS, Once (GSYM th)]) >> simp[]) >>
+  fs[listTheory.EVERY_MEM] >> metis_tac[sue_assign_shape_wf]
 QED
 
 Theorem sue_expand_function_supply_inst_wf:
-  fn_inst_wf fn /\
+  wf_function fn /\ fn_inst_wf fn /\ ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
   EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DRET) (fn_insts fn) /\
   sue_expand_function_supply s fn = (fn',s') ==>
   fn_inst_wf fn'
 Proof
-  strip_tac >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  gvs[sue_expand_function_supply_def, fn_inst_wf_def,
-      fn_insts_def, fn_insts_blocks_def,
-      fn_insts_EVERY_block] >>
-  `EVERY (\bb. EVERY inst_wf bb.bb_instructions) q` suffices_by
-    (simp[listTheory.EVERY_MEM] >> metis_tac[]) >>
-  irule sue_expand_blocks_supply_inst_wf >>
-  goal_assum (drule_at Any) >> simp[] >>
-  gvs[listTheory.EVERY_MEM] >> metis_tac[]
+  strip_tac >> simp[fn_inst_wf_def] >> rpt strip_tac >>
+  `lookup_block bb.bb_label fn'.fn_blocks = SOME bb` by
+    (irule MEM_lookup_block >> simp[] >>
+     drule sue_expand_function_supply_labels >> fs[wf_function_def,fn_labels_def]) >>
+  drule_all sue_function_lookup_ready_back >> strip_tac >>
+  `MEM bb' fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `EVERY (\i. inst_wf i /\ i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DRET)
+       bb'.bb_instructions` by
+    (fs[fn_inst_wf_def,listTheory.EVERY_MEM] >>
+     metis_tac[venomFnInstsProofsTheory.MEM_fn_insts]) >>
+  `EVERY (EVERY inst_wf) segs` by
+    (qsuff_tac `!xs ys. LIST_REL (sue_block_seg_rel (dfg_build_function fn) s fn') xs ys /\
+       EVERY (\i. inst_wf i /\ i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DRET) xs ==>
+       EVERY (EVERY inst_wf) ys` >- metis_tac[] >>
+     Induct >> Cases_on `ys` >> simp[] >> metis_tac[sue_block_seg_inst_wf]) >>
+  gvs[listTheory.MEM_FLAT,listTheory.EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem sue_bb_well_formed_cons[local]:
@@ -2211,6 +3412,152 @@ Proof
   gvs[bb_succs_def]
 QED
 
+(* Shape without any supply or DFG-agreement hypotheses. *)
+Definition sue_seg_syntax_def:
+  sue_seg_syntax i seg <=>
+    ?pre ops. seg = pre ++ [i with inst_operands := ops] /\
+      EVERY (\a. a.inst_opcode = ASSIGN) pre /\
+      (i.inst_opcode = PHI ==> pre = []) /\
+      (i.inst_opcode <> PHI ==>
+        LIST_REL (\x y. !l. x = Label l <=> y = Label l) i.inst_operands ops)
+End
+
+Theorem sue_seg_syntax_nonempty[simp]:
+  sue_seg_syntax i seg ==> seg <> []
+Proof
+  simp[sue_seg_syntax_def] >> rpt strip_tac >> gvs[listTheory.APPEND_eq_NIL]
+QED
+
+Theorem sue_join_seg_syntax:
+  wf_function fn /\ sue_join_fold fn s = (g,m,t) /\ MEM i (fn_insts fn) ==>
+  sue_seg_syntax i (sue_join_segment m i)
+Proof
+  strip_tac >> Cases_on `i.inst_opcode = PHI`
+  >- (drule_all sue_join_fold_phi_edge_copy >> rw[sue_seg_syntax_def] >>
+      qexists_tac `ops` >> simp[]) >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+  drule_all singleUseExpansionJoinOriginTheory.sue_join_fold_segment_source >>
+  rw[sue_seg_syntax_def] >>
+  qexistsl [`pre`,`ops`] >> simp[] >> fs[listTheory.EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem sue_expand_inst_seg_syntax:
+  sue_expand_inst_supply dfg s i = (seg,t) ==> sue_seg_syntax i seg
+Proof
+  strip_tac >> Cases_on `i.inst_opcode = PHI`
+  >- (fs[sue_expand_inst_supply_def,sue_should_skip_def] >>
+      simp[sue_seg_syntax_def] >> qexists_tac `i.inst_operands` >> gvs[]) >>
+  drule_then strip_assume_tac singleUseExpansionOperandSyntaxTheory.sue_expand_inst_supply_syntax >>
+  pure_rewrite_tac[sue_seg_syntax_def] >>
+  qexistsl [`pre`,`ops`] >> simp[] >> fs[listTheory.EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem sue_segments_supply_syntax:
+  !xs s ys t. sue_segments_supply dfg s xs = (ys,t) ==> LIST_REL sue_seg_syntax xs ys
+Proof
+  Induct >> simp[sue_segments_supply_def] >> rpt gen_tac >>
+  Cases_on `sue_expand_inst_supply dfg s h` >>
+  Cases_on `sue_segments_supply dfg r xs` >> simp[] >>
+  metis_tac[sue_expand_inst_seg_syntax]
+QED
+
+Theorem sue_function_lookup_syntax:
+  wf_function fn /\ sue_expand_function_supply s fn = (fn',t) /\
+  lookup_block l fn.fn_blocks = SOME bb ==>
+  ?segs. lookup_block l fn'.fn_blocks = SOME (bb with bb_instructions := FLAT segs) /\
+         LIST_REL sue_seg_syntax bb.bb_instructions segs
+Proof
+  strip_tac >> Cases_on `EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)`
+  >- (drule_all sue_expand_function_supply_lookup_no_phi >> strip_tac >>
+      drule sue_expand_block_supply_segments >> strip_tac >>
+      qexists_tac `segs` >> simp[] >> metis_tac[sue_segments_supply_syntax]) >>
+  Cases_on `sue_join_fold fn s` >> PairCases_on `r` >>
+  rename1 `sue_join_fold fn s = (g,m,tj)` >>
+  drule_all sue_expand_function_supply_join >> strip_tac >> gvs[] >>
+  qexists_tac `MAP (sue_join_segment m) bb.bb_instructions` >>
+  simp[passSimulationPropsTheory.lookup_block_map, listTheory.LIST_REL_EL_EQN,
+       listTheory.EL_MAP] >> rpt strip_tac >>
+  irule sue_join_seg_syntax >> qexistsl [`fn`,`g`,`s`,`t`] >> simp[] >>
+  metis_tac[fragExecTheory.lookup_block_fn_insts,listTheory.EL_MEM]
+QED
+
+Theorem sue_segs_syntax_nonempty:
+  LIST_REL sue_seg_syntax xs segs ==> (FLAT segs = [] <=> xs = [])
+Proof
+  qid_spec_tac `segs` >> Induct_on `xs` >> Cases_on `segs` >>
+  simp[listTheory.APPEND_eq_NIL] >> metis_tac[sue_seg_syntax_nonempty]
+QED
+
+Theorem sue_segs_syntax_opcodes:
+  !xs segs. LIST_REL sue_seg_syntax xs segs /\
+      EVERY (\i. P i.inst_opcode) xs /\ P ASSIGN ==>
+    EVERY (\i. P i.inst_opcode) (FLAT segs)
+Proof
+  Induct >> Cases_on `segs` >> simp[] >> rpt strip_tac >>
+  fs[sue_seg_syntax_def] >> simp[] >>
+  fs[listTheory.EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem sue_segs_syntax_bb_well_formed:
+  !xs segs. LIST_REL sue_seg_syntax xs segs /\
+    bb_well_formed (bb with bb_instructions := xs) ==>
+    bb_well_formed (bb with bb_instructions := FLAT segs)
+Proof
+  Induct >> Cases_on `segs` >> simp[] >> rpt strip_tac >>
+  rename1 `sue_seg_syntax i seg` >>
+  qpat_x_assum `sue_seg_syntax i seg` (strip_assume_tac o REWRITE_RULE [sue_seg_syntax_def]) >>
+  Cases_on `i.inst_opcode = PHI`
+  >- (`xs <> []` by
+        (strip_tac >> gvs[sue_bb_well_formed_cons,is_terminator_def]) >>
+      `FLAT t <> []` by metis_tac[sue_segs_syntax_nonempty] >>
+      fs[sue_bb_well_formed_cons,is_terminator_def]) >>
+  simp[] >> pure_rewrite_tac[GSYM listTheory.APPEND_ASSOC,listTheory.APPEND] >>
+  irule sue_bb_assign_prefix >> simp[] >> Cases_on `xs = []`
+  >- gvs[sue_bb_well_formed_cons] >>
+  `FLAT t <> []` by metis_tac[sue_segs_syntax_nonempty] >>
+  fs[sue_bb_well_formed_cons] >>
+  ho_match_mp_tac sue_segs_syntax_opcodes >> qexists_tac `xs` >> simp[]
+QED
+
+Theorem sue_seg_syntax_successors:
+  sue_seg_syntax i seg ==> get_successors (LAST seg) = get_successors i
+Proof
+  rw[sue_seg_syntax_def] >> simp[get_successors_def] >>
+  Cases_on `is_terminator i.inst_opcode` >> simp[] >>
+  `i.inst_opcode <> PHI` by (strip_tac >> gvs[is_terminator_def]) >>
+  `MAP get_label ops = MAP get_label i.inst_operands` suffices_by simp[] >>
+  qpat_x_assum `i.inst_opcode <> PHI ==> _` mp_tac >> simp[] >>
+  qid_spec_tac `ops` >> qspec_tac (`i.inst_operands`,`xs`) >>
+  Induct >> Cases_on `ops` >> simp[] >> rpt strip_tac >>
+  rename1 `!l. a = Label l <=> b = Label l` >>
+  Cases_on `a` >> Cases_on `b` >> fs[get_label_def] >>
+  qpat_x_assum `!l. (_:string) = l <=> _` (qspec_then `s` mp_tac) >> simp[]
+QED
+
+Theorem sue_segs_syntax_last_successors[local]:
+  !xs segs. LIST_REL sue_seg_syntax xs segs /\ xs <> [] ==>
+    get_successors (LAST (FLAT segs)) = get_successors (LAST xs)
+Proof
+  Induct >> Cases_on `segs` >> simp[] >> rpt strip_tac >>
+  Cases_on `xs = []`
+  >- gvs[sue_seg_syntax_successors] >>
+  `FLAT t <> []` by metis_tac[sue_segs_syntax_nonempty] >>
+  `get_successors (LAST (FLAT t)) = get_successors (LAST xs)` by metis_tac[] >>
+  simp[rich_listTheory.LAST_APPEND_NOT_NIL] >> Cases_on `xs` >> simp[] >> fs[]
+QED
+
+Theorem sue_segs_syntax_bb_succs:
+  LIST_REL sue_seg_syntax bb.bb_instructions segs ==>
+  bb_succs (bb with bb_instructions := FLAT segs) = bb_succs bb
+Proof
+  strip_tac >> Cases_on `bb.bb_instructions = []`
+  >- (`FLAT segs = []` by metis_tac[sue_segs_syntax_nonempty] >> simp[bb_succs_def]) >>
+  `FLAT segs <> []` by metis_tac[sue_segs_syntax_nonempty] >>
+  `get_successors (LAST (FLAT segs)) = get_successors (LAST bb.bb_instructions)` by
+    metis_tac[sue_segs_syntax_last_successors] >>
+  simp[bb_succs_def] >> Cases_on `bb.bb_instructions` >> Cases_on `FLAT segs` >> fs[]
+QED
+
 Theorem sue_expand_function_supply_wf_function:
   wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
   sue_expand_function_supply s fn = (fn',s') ==>
@@ -2224,23 +3571,32 @@ Proof
     gvs[ir_supply_covers_fn_def, list_subset_def] >>
   drule_all sue_expand_function_supply_ids_ok >>
   simp[sue_ids_supply_ok_def] >> strip_tac >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  gvs[sue_expand_function_supply_def] >>
-  drule sue_expand_blocks_supply_labels >> strip_tac >>
-  `EVERY bb_well_formed q` by
-    (irule sue_expand_blocks_supply_bb_well_formed >>
-     goal_assum (drule_at Any) >>
-     gvs[wf_function_def, listTheory.EVERY_MEM]) >>
-  simp[wf_function_def] >> rpt conj_tac
-  >- gvs[wf_function_def, fn_labels_def]
-  >- (gvs[wf_function_def, fn_has_entry_def] >>
-      Cases_on `q` >> gvs[] >> Cases_on `fn.fn_blocks` >> gvs[])
-  >- gvs[listTheory.EVERY_MEM]
+  `fn_labels fn' = fn_labels fn` by
+    (drule sue_expand_function_supply_labels >> simp[fn_labels_def]) >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  `fn.fn_blocks <> []` by fs[wf_function_def, fn_has_entry_def] >>
+  `fn'.fn_blocks <> []` by
+    (strip_tac >> gvs[fn_labels_def,listTheory.MAP_EQ_NIL]) >>
+  `!bb'. MEM bb' fn'.fn_blocks ==>
+     ?bb segs. MEM bb fn.fn_blocks /\
+       bb' = bb with bb_instructions := FLAT segs /\
+       LIST_REL sue_seg_syntax bb.bb_instructions segs` by
+    (rpt strip_tac >>
+     `lookup_block bb'.bb_label fn'.fn_blocks = SOME bb'` by
+       (irule MEM_lookup_block >> fs[fn_labels_def]) >>
+     `?bb. lookup_block bb'.bb_label fn.fn_blocks = SOME bb` by
+       (Cases_on `lookup_block bb'.bb_label fn.fn_blocks` >> simp[] >>
+        `lookup_block bb'.bb_label fn'.fn_blocks = NONE` by
+          fs[cfgTransformPropsTheory.lookup_block_NONE,GSYM fn_labels_def] >> gvs[]) >>
+     drule_all sue_function_lookup_syntax >> strip_tac >>
+     qexistsl [`bb`,`segs`] >> gvs[] >> metis_tac[lookup_block_MEM]) >>
+  simp[wf_function_def,fn_has_entry_def] >> rpt conj_tac
+  >- (rpt strip_tac >> first_x_assum drule >> strip_tac >> gvs[] >>
+      irule sue_segs_syntax_bb_well_formed >> goal_assum (drule_at Any) >>
+      fs[wf_function_def] >> metis_tac[basic_block_updates_eq_literal])
   >- (simp[fn_succs_closed_def] >> rpt strip_tac >>
-      drule_all sue_expand_blocks_supply_member >> strip_tac >>
-      drule sue_expand_block_supply_bb_succs >> strip_tac >>
-      gvs[wf_function_def, fn_succs_closed_def, fn_labels_def] >>
-      metis_tac[]) >>
+      first_x_assum drule >> strip_tac >> gvs[sue_segs_syntax_bb_succs] >>
+      fs[wf_function_def,fn_succs_closed_def] >> metis_tac[]) >>
   gvs[fn_inst_ids_distinct_def, fn_ir_inst_ids_def, lambdify block_ir_inst_ids_def]
 QED
 
@@ -2271,7 +3627,7 @@ Proof
 QED
 
 Theorem sue_expand_ops_supply_origins:
-  ir_supply_inst_ok s /\
+  ir_supply_inst_ok s /\ ops = DROP k inst.inst_operands /\
   sue_expand_ops_supply dfg inst s ops k = (assigns,new_ops,s') ==>
   ?cs. ALL_DISTINCT (MAP FST cs) /\
     s'.irs_used_vars = MAP FST cs ++ s.irs_used_vars /\
@@ -2284,18 +3640,20 @@ Theorem sue_expand_ops_supply_origins:
       ops new_ops
 Proof
   strip_tac >> drule_all sue_expand_ops_supply_prefix >> strip_tac >>
-  drule sue_expand_ops_supply_copies >> strip_tac >>
+  drule_all sue_expand_ops_supply_copies >> strip_tac >>
   `EVERY (\a. ?op v. (MEM op ops /\ ((?w. op = Var w) \/ (?c. op = Lit c))) /\
     a.inst_opcode = ASSIGN /\ a.inst_operands = [op] /\ a.inst_outputs = [v]) assigns` by
-    (gvs[listTheory.EVERY_MEM] >> metis_tac[]) >>
+    (fs[listTheory.EVERY_MEM] >> metis_tac[]) >>
   drule (sue_copies_origins |>
     Q.INST [`P` |-> `\op. MEM op ops /\ ((?w. op = Var w) \/ (?c. op = Lit c))`] |>
     BETA_RULE) >> strip_tac >>
-  qexists_tac `cs` >> simp[] >> conj_tac
+  drule_all sue_expand_ops_supply_provenance >> strip_tac >>
+  qpat_x_assum `ops = DROP k inst.inst_operands` kall_tac >>
+  qexists_tac `REVERSE cs` >>
+  simp[rich_listTheory.MAP_REVERSE, listTheory.ALL_DISTINCT_REVERSE] >> conj_tac
   >- (rpt strip_tac >>
       `MEM v (MAP FST cs)` by (simp[listTheory.MEM_MAP] >> metis_tac[pairTheory.FST]) >>
       gvs[listTheory.EVERY_MEM] >> metis_tac[]) >>
-  drule sue_expand_ops_supply_provenance >> strip_tac >>
   irule listTheory.LIST_REL_mono >> goal_assum (drule_at Any) >>
   rpt strip_tac >> gvs[] >>
   `?v' op'. MEM (v',op') cs /\ a.inst_opcode = ASSIGN /\
@@ -2313,7 +3671,7 @@ Theorem sue_expand_inst_supply_origins:
     (!j. MEM j out ==>
       (?v op. MEM (v,op) cs /\ j.inst_opcode = ASSIGN /\
         j.inst_outputs = [v] /\ j.inst_operands = [op]) \/
-      (j.inst_opcode = i.inst_opcode /\ j.inst_outputs = i.inst_outputs /\
+      (j.inst_opcode = i.inst_opcode /\ j.inst_id = i.inst_id /\ j.inst_outputs = i.inst_outputs /\
        LIST_REL (\op nop. nop = op \/ ?v. MEM (v,op) cs /\ nop = Var v)
          i.inst_operands j.inst_operands))
 Proof
@@ -2321,10 +3679,23 @@ Proof
   >- (gvs[sue_expand_inst_supply_def] >>
       `!xs : operand list. LIST_REL (\op nop. nop = op) xs xs` by
         (Induct >> simp[]) >> simp[]) >>
-  Cases_on `sue_expand_ops_supply dfg i s i.inst_operands 0` >>
-  PairCases_on `r` >> gvs[sue_expand_inst_supply_def] >>
+  qabbrev_tac `stored = python_stack_operands i.inst_opcode i.inst_operands` >>
+  qabbrev_tac `ist = i with inst_operands := stored` >>
+  Cases_on `sue_expand_ops_supply dfg ist s stored 0` >> PairCases_on `r` >>
+  rename1 `sue_expand_ops_supply dfg ist s stored 0 = (assigns,ops,t)` >>
+  `stored = DROP 0 ist.inst_operands` by simp[Abbr `ist`] >>
   drule_all sue_expand_ops_supply_origins >> strip_tac >>
-  qexists_tac `cs` >> simp[] >> rpt strip_tac >> gvs[] >> metis_tac[]
+  `LENGTH ops = LENGTH i.inst_operands` by
+    (drule sue_expand_ops_supply_length >> simp[Abbr `stored`]) >>
+  `LIST_REL (\op nop. nop = op \/ ?v. MEM (v,op) cs /\ nop = Var v)
+     i.inst_operands (python_stack_operands i.inst_opcode ops)` by
+    (qpat_x_assum `LIST_REL _ stored ops` mp_tac >>
+     simp[Abbr `stored`, sue_stack_operands_rel]) >>
+  `out = assigns ++ [i with inst_operands := python_stack_operands i.inst_opcode ops] /\ s' = t` by
+    fs[sue_expand_inst_supply_def, Abbr `ist`, Abbr `stored`] >>
+  qexists_tac `cs` >> simp[] >>
+  conj_tac >- (rpt strip_tac >> fs[Abbr `stored`] >> metis_tac[]) >>
+  rpt strip_tac >> gvs[] >> metis_tac[]
 QED
 
 Theorem sue_origin_rel_mono:
@@ -2349,7 +3720,7 @@ Theorem sue_expand_insts_supply_origins:
     (!j. MEM j out ==>
       (?v op. MEM (v,op) cs /\ j.inst_opcode = ASSIGN /\
         j.inst_outputs = [v] /\ j.inst_operands = [op]) \/
-      (?i. MEM i insts /\ j.inst_opcode = i.inst_opcode /\
+      (?i. MEM i insts /\ j.inst_opcode = i.inst_opcode /\ j.inst_id = i.inst_id /\
        j.inst_outputs = i.inst_outputs /\
        LIST_REL (\op nop. nop = op \/ ?v. MEM (v,op) cs /\ nop = Var v)
          i.inst_operands j.inst_operands))
@@ -2410,8 +3781,150 @@ Proof
   first_x_assum drule >> simp[]
 QED
 
+Theorem sue_phi_pairs_reconstruct[local]:
+  !ops. phi_well_formed ops ==>
+    FLAT (MAP (\(l,w). [Label l; Var w]) (phi_pairs ops)) = ops
+Proof
+  recInduct phi_well_formed_ind >> simp[phi_well_formed_def,phi_pairs_def]
+QED
+
+Theorem sue_phi_pairs_flat_rel[local]:
+  !ps qs. LIST_REL (\(l,w) (l',v). l' = l /\ R (Var w) (Var v)) ps qs /\
+    (!l. R (Label l) (Label l)) ==>
+    LIST_REL R (FLAT (MAP (\(l,w). [Label l; Var w]) ps))
+               (FLAT (MAP (\(l,w). [Label l; Var w]) qs))
+Proof
+  Induct >> Cases_on `qs` >> simp[] >>
+  qx_gen_tac `p` >> rename1 `(\(l,w) (l',v). l' = l /\ R (Var w) (Var v)) p q` >>
+  PairCases_on `p` >> PairCases_on `q` >> simp[] >> metis_tac[]
+QED
+
+Theorem sue_phi_pair_list_rel:
+  !ops ops'. phi_well_formed ops /\ phi_well_formed ops' /\
+    LIST_REL (\(l,w) (l',v). l' = l /\ R (Var w) (Var v))
+      (phi_pairs ops) (phi_pairs ops') /\ (!l. R (Label l) (Label l)) ==>
+    LIST_REL R ops ops'
+Proof
+  rpt strip_tac >> drule_all sue_phi_pairs_flat_rel >> simp[sue_phi_pairs_reconstruct]
+QED
+
+Definition sue_join_prefix_copy_def[local]:
+  sue_join_prefix_copy fn m a <=> ?i. MEM i (fn_insts fn) /\
+    MEM a (FRONT (sue_join_segment m i))
+End
+
+Theorem sue_join_prefix_copy_unique[local]:
+  ir_supply_inst_ok s /\ sue_join_fold fn s = (g,m,t) /\
+  sue_join_prefix_copy fn m a /\ sue_join_prefix_copy fn m b /\
+  MEM v a.inst_outputs /\ MEM v b.inst_outputs ==> a = b
+Proof
+  strip_tac >> drule_all sue_join_fold_vars_owned >> strip_tac >>
+  fs[sue_join_prefix_copy_def,sue_join_vars_owned_def] >>
+  `!j. sue_join_prefix_vars m j.inst_id =
+      FLAT (MAP (\c. c.inst_outputs) (FRONT (sue_join_segment m j)))` by
+    (gen_tac >> Cases_on `FLOOKUP m j.inst_id` >>
+     simp[sue_join_prefix_vars_def,sue_join_segment_def]) >>
+  `i.inst_id = i'.inst_id` by
+    (CCONTR_TAC >>
+     qpat_assum `!k l v. _` (qspecl_then [`i.inst_id`,`i'.inst_id`,`v`] mp_tac) >>
+     simp[listTheory.MEM_FLAT,listTheory.MEM_MAP] >> metis_tac[]) >>
+  `FRONT (sue_join_segment m i) = FRONT (sue_join_segment m i')` by
+    (simp[sue_join_segment_def] >> Cases_on `FLOOKUP m i'.inst_id` >> simp[]) >>
+  `ALL_DISTINCT (FLAT (MAP (\c. c.inst_outputs) (FRONT (sue_join_segment m i))))` by
+    metis_tac[] >>
+  qpat_x_assum `MEM a (FRONT _)` mp_tac >> qpat_x_assum `MEM b (FRONT _)` mp_tac >>
+  simp[listTheory.MEM_EL] >> rpt strip_tac >>
+  metis_tac[venomWfPropsTheory.all_distinct_outputs_unique_pos]
+QED
+
+Theorem sue_join_prefix_copy_source[local]:
+  wf_function fn /\ ir_supply_covers_fn s fn /\
+  sue_join_fold fn s = (g,m,t) /\ sue_join_prefix_copy fn m a ==>
+  ?v op. a.inst_opcode = ASSIGN /\ a.inst_outputs = [v] /\ a.inst_operands = [op] /\
+    ((?w. op = Var w /\ MEM w s.irs_used_vars) \/ (?c. op = Lit c))
+Proof
+  strip_tac >> fs[sue_join_prefix_copy_def] >>
+  drule_all sue_join_fold_edge_copy_origin >> strip_tac >>
+  qexistsl [`v`,`op`] >> simp[] >> fs[] >>
+  `!i w. MEM i (fn_insts fn) /\ MEM (Var w) i.inst_operands ==> MEM w s.irs_used_vars` by
+    (rpt strip_tac >>
+     drule venomFnInstsProofsTheory.fn_insts_mem_block >> strip_tac >>
+     drule_all sue_original_operand_covered >>
+     fs[ir_supply_covers_fn_def,list_subset_def,listTheory.EVERY_MEM]) >>
+  metis_tac[cfgNormBaseTheory.phi_pairs_mem_var]
+QED
+
+Theorem sue_join_prefix_copy_origins[local]:
+  wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
+  sue_join_fold fn s = (g,m,t) ==>
+  ?cs. ALL_DISTINCT (MAP FST cs) /\ t.irs_used_vars = MAP FST cs ++ s.irs_used_vars /\
+    (!v op. MEM (v,op) cs ==> ~MEM v s.irs_used_vars /\
+      ((?w. op = Var w /\ MEM w s.irs_used_vars) \/ (?c. op = Lit c))) /\
+    (!a v op. sue_join_prefix_copy fn m a /\ a.inst_outputs = [v] /\
+       a.inst_operands = [op] ==> MEM (v,op) cs)
+Proof
+  strip_tac >> drule_all sue_join_fold_vars_owned >>
+  rw[sue_join_vars_owned_def,sue_supply_extends_def] >>
+  `!v. ?op. ((?w. op = Var w /\ MEM w s.irs_used_vars) \/ (?c. op = Lit c)) /\
+      (!a. sue_join_prefix_copy fn m a /\ a.inst_outputs = [v] ==> a.inst_operands = [op])` by
+    (gen_tac >> Cases_on `?a. sue_join_prefix_copy fn m a /\ a.inst_outputs = [v]`
+     >- (fs[] >> drule_all sue_join_prefix_copy_source >> strip_tac >>
+         qexists_tac `op` >> gvs[] >> rpt strip_tac >>
+         `a' = a` suffices_by simp[] >>
+         irule sue_join_prefix_copy_unique >> simp[] >>
+         qexistsl [`fn`,`g`,`m`,`s`,`t`] >> simp[]) >>
+     qexists_tac `Lit 0w` >> fs[] >> metis_tac[]) >>
+  pop_assum (qx_choose_then `op_of` assume_tac o SIMP_RULE bool_ss [SKOLEM_THM]) >>
+  qexists_tac `MAP (\v. (v,op_of v)) new_vars` >>
+  simp[listTheory.MAP_MAP_o,combinTheory.o_DEF,listTheory.MAP_ID,listTheory.MEM_MAP] >>
+  conj_tac >- (fs[listTheory.EVERY_MEM] >> metis_tac[pairTheory.FST,pairTheory.SND]) >>
+  rpt strip_tac
+  >- (qpat_x_assum `!v. _ /\ _` (qspec_then `v` strip_assume_tac) >>
+      metis_tac[listTheory.CONS_11]) >>
+  `MEM v t.irs_used_vars /\ ~MEM v s.irs_used_vars` by
+    (fs[sue_join_prefix_copy_def] >>
+     `MEM v a.inst_outputs` by simp[] >>
+     drule_all sue_join_fold_copy_fresh >> simp[]) >>
+  qpat_x_assum `MEM v t.irs_used_vars` mp_tac >> simp[]
+QED
+
+Theorem sue_join_mem_projected[local]:
+  MEM j (fn_insts (fn with fn_blocks :=
+      MAP (\bb. bb with bb_instructions := FLAT (MAP (sue_join_segment m) bb.bb_instructions))
+          fn.fn_blocks)) <=>
+  ?bb i. MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\ MEM j (sue_join_segment m i)
+Proof
+  simp[fn_insts_def, fn_insts_blocks_flat, listTheory.MAP_MAP_o, combinTheory.o_DEF] >>
+  simp[listTheory.MEM_FLAT,listTheory.MEM_MAP] >> eq_tac
+  >- (rpt strip_tac >> gvs[listTheory.MEM_FLAT,listTheory.MEM_MAP] >>
+      qexistsl [`bb`,`y`] >> simp[]) >>
+  rpt strip_tac >> qexists_tac `FLAT (MAP (sue_join_segment m) bb.bb_instructions)` >>
+  simp[listTheory.MEM_FLAT,listTheory.MEM_MAP] >>
+  conj_tac >- (qexists_tac `bb` >> simp[]) >>
+  qexists_tac `sue_join_segment m i` >> simp[] >> qexists_tac `i` >> simp[]
+QED
+
+Theorem sue_join_phi_operand_origins[local]:
+  wf_function fn /\ phi_well_formed xs /\ sue_join_phi_alignment fn m xs ys /\
+  (!a v op. sue_join_prefix_copy fn m a /\ a.inst_outputs = [v] /\
+      a.inst_operands = [op] ==> MEM (v,op) cs) ==>
+  LIST_REL (\op nop. nop = op \/ ?v. MEM (v,op) cs /\ nop = Var v) xs ys
+Proof
+  strip_tac >> fs[sue_join_phi_alignment_def] >>
+  qpat_x_assum `phi_well_formed xs ==> _` mp_tac >> simp[] >> strip_tac >>
+  irule sue_phi_pair_list_rel >> simp[] >>
+  irule listTheory.LIST_REL_mono >> goal_assum (drule_at Any) >>
+  PairCases >> PairCases >> simp[] >>
+  rpt strip_tac >> simp[] >> disj2_tac >> first_x_assum irule >>
+  fs[sue_join_prefix_copy_def,sue_join_edge_placed_def] >>
+  qexists_tac `a` >> simp[] >> qexists_tac `LAST pred.bb_instructions` >> simp[] >>
+  irule fragExecTheory.lookup_block_fn_insts >> goal_assum (drule_at Any) >>
+  irule rich_listTheory.MEM_LAST_NOT_NIL >>
+  metis_tac[lookup_block_MEM,wf_function_def,bb_well_formed_def]
+QED
+
 Theorem sue_expand_function_supply_origins:
-  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
+  wf_function fn /\ fn_inst_wf fn /\ ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
   sue_expand_function_supply s fn = (fn',s') ==>
   ?cs. ALL_DISTINCT (MAP FST cs) /\
     s'.irs_used_vars = MAP FST cs ++ s.irs_used_vars /\
@@ -2420,29 +3933,60 @@ Theorem sue_expand_function_supply_origins:
     (!j. MEM j (fn_insts fn') ==>
       (?v op. MEM (v,op) cs /\ j.inst_opcode = ASSIGN /\
         j.inst_outputs = [v] /\ j.inst_operands = [op]) \/
-      (?i. MEM i (fn_insts fn) /\ j.inst_opcode = i.inst_opcode /\
+      (?i. MEM i (fn_insts fn) /\ j.inst_opcode = i.inst_opcode /\ j.inst_id = i.inst_id /\
        j.inst_outputs = i.inst_outputs /\
        LIST_REL (\op nop. nop = op \/ ?v. MEM (v,op) cs /\ nop = Var v)
          i.inst_operands j.inst_operands))
 Proof
-  strip_tac >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  gvs[sue_expand_function_supply_def] >>
-  drule sue_expand_blocks_supply_flat >> strip_tac >>
-  `!i w. MEM i (FLAT (MAP (\bb. bb.bb_instructions) fn.fn_blocks)) /\
-      MEM (Var w) i.inst_operands ==> MEM w s.irs_used_vars` by
-    (rpt strip_tac >>
-     gvs[listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
-     drule_all sue_original_operand_covered >>
-     gvs[ir_supply_covers_fn_def, list_subset_def, listTheory.EVERY_MEM]) >>
-  drule_at (Pat `sue_expand_insts_supply _ _ _ = _`)
-    (sue_expand_insts_supply_origins |> Q.INST [`protected` |-> `s.irs_used_vars`]) >>
-  disch_then (qspec_then `s` mp_tac) >>
-  (impl_tac >- metis_tac[]) >>
-  strip_tac >> qexists_tac `cs` >> simp[] >>
-  `!bbs. fn_insts_blocks bbs = FLAT (MAP (\bb. bb.bb_instructions) bbs)` by
-    (Induct >> simp[fn_insts_blocks_def]) >>
-  gvs[fn_insts_def] >> metis_tac[]
+  strip_tac >> Cases_on `EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)`
+  >- ((Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
+      gvs[sue_expand_function_supply_def] >>
+      drule sue_expand_blocks_supply_flat >> strip_tac >>
+      `!i w. MEM i (FLAT (MAP (\bb. bb.bb_instructions) fn.fn_blocks)) /\
+          MEM (Var w) i.inst_operands ==> MEM w s.irs_used_vars` by
+        (rpt strip_tac >> gvs[listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+         drule_all sue_original_operand_covered >>
+         gvs[ir_supply_covers_fn_def, list_subset_def, listTheory.EVERY_MEM]) >>
+      drule_at (Pat `sue_expand_insts_supply _ _ _ = _`)
+        (sue_expand_insts_supply_origins |> Q.INST [`protected` |-> `s.irs_used_vars`]) >>
+      disch_then (qspec_then `s` mp_tac) >>
+      (impl_tac >- metis_tac[]) >> strip_tac >>
+      qexists_tac `cs` >> fs[fn_insts_def,fn_insts_blocks_flat] >> (bossLib.gvs []))) >>
+  Cases_on `sue_join_fold fn s` >> PairCases_on `r` >>
+  rename1 `sue_join_fold fn s = (g,m,t)` >>
+  drule_all sue_expand_function_supply_join >> strip_tac >>
+  drule_all sue_join_prefix_copy_origins >> strip_tac >>
+  qexists_tac `cs` >> asm_rewrite_tac[] >>
+  gvs[Excl "NOT_EVERY",sue_join_mem_projected] >> rpt strip_tac >>
+  `MEM i (fn_insts fn)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+  drule_all sue_join_seg_syntax >> strip_tac >> fs[sue_seg_syntax_def] >>
+  Cases_on `MEM j pre`
+  >- (`sue_join_prefix_copy fn m j` by
+        (simp[sue_join_prefix_copy_def] >> qexists_tac `i` >>
+         simp[rich_listTheory.FRONT_APPEND_NOT_NIL]) >>
+      drule_all sue_join_prefix_copy_source >> strip_tac >>
+      disj1_tac >> qexistsl [`v`,`op`] >> simp[] >> metis_tac[]) >>
+  `j = LAST (sue_join_segment m i) /\ j.inst_id = i.inst_id` by fs[sue_seg_syntax_def] >>
+  disj2_tac >> qexists_tac `i` >> simp[] >>
+  Cases_on `i.inst_opcode = PHI`
+  >- (drule_all sue_join_fold_phi_edge_copy >> strip_tac >>
+      `phi_well_formed i.inst_operands` by metis_tac[sue_fn_inst_wf_phi] >>
+      irule sue_join_phi_operand_origins >> simp[] >>
+      qexistsl [`fn`,`m`] >>
+      `ops' = ops` by
+        (qpat_x_assum `sue_join_segment m i = pre ++ _` mp_tac >>
+         simp[] >> disch_then (mp_tac o AP_TERM ``\i:instruction. i.inst_operands``) >> simp[]) >>
+      gvs[] >> asm_rewrite_tac[]) >>
+  `~EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)` by fs[] >>
+  drule_all sue_join_segment_relation >> strip_tac >>
+  drule_all sue_block_seg_operand_provenance >> strip_tac >>
+  `LIST_REL (\op nop. nop = op \/ ?v. MEM (v,op) cs /\ nop = Var v)
+     i.inst_operands (LAST (sue_join_segment m i)).inst_operands` suffices_by simp[] >>
+  irule listTheory.LIST_REL_mono >> goal_assum (drule_at Any) >>
+  rpt gen_tac >> BETA_TAC >> strip_tac >> simp[] >>
+  disj2_tac >>
+  qpat_assum `!a v op. sue_join_prefix_copy _ _ a /\ _ ==> _` irule >>
+  qexists_tac `a` >> simp[sue_join_prefix_copy_def] >> qexists_tac `i` >> simp[]
 QED
 
 Theorem sue_origins_projection_exists:
@@ -2482,6 +4026,7 @@ Proof
 QED
 
 Theorem sue_expand_function_supply_projection_identity:
+  wf_function fn /\ fn_inst_wf fn /\
   ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
   sue_expand_function_supply s fn = (fn',s') ==>
   ?project.
@@ -2490,7 +4035,7 @@ Theorem sue_expand_function_supply_projection_identity:
       (j.inst_opcode = ASSIGN /\ ?v. j.inst_outputs = [v] /\
         MAP (\op. case op of Var w => project w | other => other)
           j.inst_operands = [project v]) \/
-      (?i. MEM i (fn_insts fn) /\ j.inst_opcode = i.inst_opcode /\
+      (?i. MEM i (fn_insts fn) /\ j.inst_opcode = i.inst_opcode /\ j.inst_id = i.inst_id /\
         j.inst_outputs = i.inst_outputs /\
         (!v. MEM v i.inst_outputs ==> project v = Var v) /\
         MAP (\op. case op of Var w => project w | other => other)
@@ -2527,6 +4072,7 @@ Proof
 QED
 
 Theorem sue_expand_function_supply_projection:
+  wf_function fn /\ fn_inst_wf fn /\
   ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
   sue_expand_function_supply s fn = (fn',s') ==>
   ?project.
@@ -2542,7 +4088,7 @@ Theorem sue_expand_function_supply_projection:
 Proof
   strip_tac >> drule_all sue_expand_function_supply_projection_identity >>
   disch_then (qx_choose_then `project` strip_assume_tac) >>
-  qexists_tac `project` >> asm_rewrite_tac[]
+  qexists_tac `project` >> rpt strip_tac >> first_x_assum drule >> metis_tac[]
 QED
 
 Theorem sue_origin_rel_label_projection:
@@ -2557,6 +4103,7 @@ Proof
 QED
 
 Theorem sue_expand_function_supply_label_projection:
+  wf_function fn /\ fn_inst_wf fn /\
   ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
   sue_expand_function_supply s fn = (fn',s') ==>
   !j. MEM j (fn_insts fn') ==>
@@ -2630,16 +4177,105 @@ Proof
   gvs[sue_expand_blocks_supply_def] >> metis_tac[]
 QED
 
+(* Replay changes only the used-ID field of each accumulator. *)
+Theorem sue_join_edge_used_ids[local]:
+  sue_expand_phi_edge_supply bbs block_ids live (p,g,m,s) e = (q,h,n,t) ==>
+  ?js. sue_expand_phi_edge_supply bbs block_ids live
+    (p,g,m,s with irs_used_inst_ids := ids) e =
+    (q,h,n,t with irs_used_inst_ids := js)
+Proof
+  PairCases_on `e` >> simp[sue_expand_phi_edge_supply_def] >>
+  IF_CASES_TAC >- (strip_tac >> gvs[] >> qexists_tac `ids` >> simp[]) >>
+  Cases_on `lookup_block e1 bbs` >> simp[]
+  >- (strip_tac >> gvs[] >> qexists_tac `ids` >> simp[]) >>
+  Cases_on `REVERSE x.bb_instructions` >> simp[]
+  >- (strip_tac >> gvs[] >> qexists_tac `ids` >> simp[]) >>
+  Cases_on `sue_alloc_assign_supply s (Var e2)` >> PairCases_on `r` >>
+  drule sue_alloc_assign_supply_used_inst_ids >>
+  disch_then (qspec_then `ids` assume_tac) >> strip_tac >> gvs[] >>
+  qexists_tac `s.irs_next_inst :: ids` >> simp[]
+QED
+
+Theorem sue_join_edges_used_ids[local]:
+  !es p g m s q h n t ids.
+  FOLDL (sue_expand_phi_edge_supply bbs block_ids live) (p,g,m,s) es = (q,h,n,t) ==>
+  ?js. FOLDL (sue_expand_phi_edge_supply bbs block_ids live)
+    (p,g,m,s with irs_used_inst_ids := ids) es = (q,h,n,t with irs_used_inst_ids := js)
+Proof
+  Induct >> simp[] >- (rpt gen_tac >> qexists_tac `ids` >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `sue_expand_phi_edge_supply bbs block_ids live (p,g,m,s) h` >>
+  PairCases_on `r` >>
+  drule sue_join_edge_used_ids >> disch_then (qspec_then `ids` strip_assume_tac) >>
+  gvs[] >> first_x_assum irule >> simp[]
+QED
+
+Theorem sue_join_inst_used_ids[local]:
+  sue_expand_join_inst_supply bbs block_ids live (g,m,s) i = (h,n,t) ==>
+  ?js. sue_expand_join_inst_supply bbs block_ids live
+    (g,m,s with irs_used_inst_ids := ids) i = (h,n,t with irs_used_inst_ids := js)
+Proof
+  simp[sue_expand_join_inst_supply_def] >> IF_CASES_TAC
+  >- (Cases_on `FOLDL (sue_expand_phi_edge_supply bbs block_ids live) (i,g,m,s)
+         (MAPi (\i edge. (i,edge)) (phi_pairs i.inst_operands))` >>
+      PairCases_on `r` >> drule sue_join_edges_used_ids >>
+      disch_then (qspec_then `ids` strip_assume_tac) >> simp[] >> strip_tac >>
+      gvs[] >> qexists_tac `js` >> simp[]) >>
+  IF_CASES_TAC >- (strip_tac >> gvs[] >> qexists_tac `ids` >> simp[]) >>
+  Cases_on `sue_expand_inst_supply g s i` >>
+  drule sue_expand_inst_supply_used_inst_ids >>
+  disch_then (qspec_then `ids` strip_assume_tac) >> simp[] >> strip_tac >>
+  gvs[] >> qexists_tac `ids'` >> simp[]
+QED
+
+Theorem sue_join_fold_used_ids_gen[local]:
+  (!g m s x h n t ids. f (g,m,s) x = (h,n,t) ==>
+    ?js. f (g,m,s with irs_used_inst_ids := ids) x =
+      (h,n,t with irs_used_inst_ids := js)) ==>
+  !xs g m s h n t ids. FOLDL f (g,m,s) xs = (h,n,t) ==>
+    ?js. FOLDL f (g,m,s with irs_used_inst_ids := ids) xs =
+      (h,n,t with irs_used_inst_ids := js)
+Proof
+  strip_tac >> Induct >> simp[] >- (rpt gen_tac >> qexists_tac `ids` >> simp[]) >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `f (g,m,s) h` >> PairCases_on `r` >>
+  `?js. f (g,m,s with irs_used_inst_ids := ids) h =
+         (q,r0,r1 with irs_used_inst_ids := js)` by metis_tac[] >>
+  gvs[] >> first_x_assum irule >> simp[]
+QED
+
+Theorem sue_join_block_used_ids[local]:
+  sue_join_block_step fn (g,m,s) bb = (h,n,t) ==>
+  ?js. sue_join_block_step fn (g,m,s with irs_used_inst_ids := ids) bb =
+    (h,n,t with irs_used_inst_ids := js)
+Proof
+  simp[sue_join_block_step_def] >> strip_tac >>
+  drule_at (Pat `FOLDL _ _ _ = _`) sue_join_fold_used_ids_gen >>
+  simp[sue_join_inst_used_ids]
+QED
+
 (* Replaying allocation with a repaired used instruction-ID set. *)
 Theorem sue_expand_function_supply_used_inst_ids:
   FST (sue_expand_function_supply (s with irs_used_inst_ids := ids) fn) =
   FST (sue_expand_function_supply s fn)
 Proof
-  simp[sue_expand_function_supply_def] >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  drule sue_expand_blocks_supply_used_inst_ids >>
-  disch_then (qspec_then `ids` strip_assume_tac) >>
-  simp[]
+  Cases_on `EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)`
+  >- (Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
+      drule sue_expand_blocks_supply_used_inst_ids >>
+      disch_then (qspec_then `ids` strip_assume_tac) >>
+      simp[sue_expand_function_supply_def]) >>
+  Cases_on `sue_join_fold fn s` >> PairCases_on `r` >>
+  `?js. sue_join_fold fn (s with irs_used_inst_ids := ids) =
+      (q,r0,r1 with irs_used_inst_ids := js)` by
+    (gvs[sue_join_fold_def, Excl "NOT_EVERY"] >>
+     drule_at (Pat `FOLDL _ _ _ = _`) sue_join_fold_used_ids_gen >>
+     simp[sue_join_block_used_ids]) >>
+  qpat_assum `sue_join_fold fn s = _`
+    (mp_then (Pat `sue_join_fold _ _ = _`) mp_tac sue_expand_function_supply_join) >>
+  (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
+  qpat_assum `sue_join_fold fn (s with irs_used_inst_ids := ids) = _`
+    (mp_then (Pat `sue_join_fold _ _ = _`) mp_tac sue_expand_function_supply_join) >>
+  (impl_tac >- asm_rewrite_tac[]) >> simp[]
 QED
 
 Theorem sue_supply_replay:
@@ -2663,15 +4299,17 @@ Theorem sue_expand_ops_supply_use_origin:
   MEM (Var v) new_ops ==>
   MEM (Var v) ops \/ ?a. MEM a assigns /\ MEM v a.inst_outputs
 Proof
-  strip_tac >> drule sue_expand_ops_supply_provenance >>
-  simp[listTheory.LIST_REL_EL_EQN] >> strip_tac >>
-  qpat_x_assum `MEM (Var v) new_ops` mp_tac >>
-  simp[Once listTheory.MEM_EL] >> strip_tac >>
-  first_x_assum (qspec_then `n` mp_tac) >>
-  simp[] >> strip_tac >> gvs[]
-  >- (disj1_tac >> simp[listTheory.MEM_EL] >>
-      qexists_tac `n` >> simp[]) >>
-  disj2_tac >> qexists_tac `a` >> simp[]
+  qid_spec_tac `s'` >> qid_spec_tac `new_ops` >> qid_spec_tac `assigns` >>
+  qid_spec_tac `idx` >> qid_spec_tac `s` >> Induct_on `ops` >>
+  simp[sue_expand_ops_supply_def] >> rpt gen_tac >> IF_CASES_TAC
+  >- (Cases_on `sue_alloc_assign_supply s h` >> PairCases_on `r` >>
+      Cases_on `sue_expand_ops_supply dfg inst r1 ops (idx+1)` >>
+      PairCases_on `r` >> strip_tac >> gvs[] >> pop_assum strip_assume_tac
+      >- (drule sue_alloc_assign_supply_copy >> strip_tac >> gvs[] >>
+          disj2_tac >> qexists_tac `q` >> simp[]) >>
+      metis_tac[]) >>
+  Cases_on `sue_expand_ops_supply dfg inst s ops (idx+1)` >> PairCases_on `r` >>
+  strip_tac >> gvs[] >> metis_tac[]
 QED
 
 Theorem sue_expand_inst_supply_use_origin:
@@ -2680,29 +4318,26 @@ Theorem sue_expand_inst_supply_use_origin:
   MEM (Var v) inst.inst_operands \/
   ?h. h < k /\ MEM v (EL h out).inst_outputs
 Proof
-  strip_tac >> Cases_on `sue_should_skip inst.inst_opcode`
-  >- (gvs[sue_expand_inst_supply_def] >>
-      `k = 0` by decide_tac >> gvs[]) >>
-  Cases_on `sue_expand_ops_supply dfg inst s inst.inst_operands 0` >>
-  PairCases_on `r` >>
-  gvs[sue_expand_inst_supply_def] >>
-  rename1 `sue_expand_ops_supply dfg inst s inst.inst_operands 0 =
-    (assigns,new_ops,s')` >>
-  Cases_on `k < LENGTH assigns`
-  >- (gvs[listTheory.EL_APPEND_EQN] >>
-      drule sue_expand_ops_supply_copies >>
-      simp[listTheory.EVERY_MEM] >> strip_tac >>
-      `MEM (EL k assigns) assigns` by metis_tac[listTheory.MEM_EL] >>
-      first_x_assum drule >> strip_tac >> gvs[] >> metis_tac[]) >>
-  `k = LENGTH assigns` by decide_tac >>
-  gvs[listTheory.EL_APPEND_EQN] >>
-  drule_all sue_expand_ops_supply_use_origin >> strip_tac
-  >- simp[] >>
-  disj2_tac >>
-  qpat_x_assum `MEM a assigns` mp_tac >>
-  simp[Once listTheory.MEM_EL] >>
-  disch_then (qx_choose_then `h` strip_assume_tac) >>
-  qexists_tac `h` >> gvs[listTheory.EL_APPEND_EQN]
+  strip_tac >> drule sue_expand_inst_supply_copy_provenance >> strip_tac >>
+  `out <> []` by metis_tac[sue_expand_inst_supply_nonempty] >>
+  `out = FRONT out ++ [LAST out]` by simp[listTheory.APPEND_FRONT_LAST] >>
+  qabbrev_tac `pre = FRONT out` >>
+  `k < LENGTH pre \/ k = LENGTH pre` by
+    (qpat_x_assum `k < LENGTH out` mp_tac >>
+     qpat_x_assum `out = pre ++ _` (fn th => simp[Once th])) >>
+  pop_assum strip_assume_tac
+  >- (`MEM (EL k out) pre` by
+        (qpat_x_assum `out = pre ++ _` (fn th => simp[Once th,listTheory.EL_APPEND_EQN]) >>
+         metis_tac[listTheory.MEM_EL]) >>
+      gvs[listTheory.EVERY_MEM] >> first_x_assum drule >> strip_tac >> gvs[]) >>
+  `EL k out = LAST out` by
+    (qpat_x_assum `out = pre ++ _` (fn th => simp[Once th,listTheory.EL_APPEND_EQN])) >>
+  `MEM (Var v) (LAST out).inst_operands` by metis_tac[] >>
+  drule_all listTheory.LIST_REL_MEM_IMP_R >> BETA_TAC >> strip_tac
+  >- gvs[] >>
+  disj2_tac >> qpat_x_assum `MEM a pre` mp_tac >> simp[Once listTheory.MEM_EL] >>
+  disch_then (qx_choose_then `h` strip_assume_tac) >> qexists_tac `h` >> simp[] >>
+  qpat_x_assum `out = pre ++ _` (fn th => simp[Once th,listTheory.EL_APPEND_EQN]) >> gvs[]
 QED
 
 Theorem sue_expand_inst_supply_phi:
@@ -2710,15 +4345,12 @@ Theorem sue_expand_inst_supply_phi:
   MEM a out /\ a.inst_opcode = PHI ==>
   out = [inst] /\ a = inst /\ inst.inst_opcode = PHI
 Proof
-  strip_tac >> Cases_on `sue_should_skip inst.inst_opcode`
-  >- gvs[sue_expand_inst_supply_def] >>
-  Cases_on `sue_expand_ops_supply dfg inst s inst.inst_operands 0` >>
-  PairCases_on `r` >> gvs[sue_expand_inst_supply_def] >>
-  drule sue_expand_ops_supply_copies >>
-  simp[listTheory.EVERY_MEM] >> strip_tac >>
-  gvs[listTheory.MEM_APPEND, listTheory.MEM]
-  >- (first_x_assum drule >> simp[]) >>
-  gvs[sue_should_skip_def]
+  strip_tac >>
+  `inst.inst_opcode = PHI` by
+    (CCONTR_TAC >> drule_at (Pat `sue_expand_inst_supply _ _ _ = _`)
+      (Q.INST [`P` |-> `\x. x <> PHI`] sue_expand_inst_supply_opcodes) >>
+     simp[listTheory.EXISTS_MEM] >> qexists_tac `a` >> simp[]) >>
+  gvs[sue_expand_inst_supply_def,sue_should_skip_def]
 QED
 
 Theorem sue_expand_inst_supply_outputs_distinct:
@@ -2877,7 +4509,30 @@ Proof
   metis_tac[]
 QED
 
+Theorem sue_join_project_insts[local]:
+  fn'.fn_blocks = MAP (\bb. bb with bb_instructions :=
+    FLAT (MAP (sue_join_segment m) bb.bb_instructions)) fn.fn_blocks ==>
+  fn_insts fn' = FLAT (MAP (sue_join_segment m) (fn_insts fn))
+Proof
+  simp[fn_insts_def, fn_insts_blocks_flat, listTheory.MAP_MAP_o,
+       combinTheory.o_DEF, listTheory.MAP_FLAT, rich_listTheory.FLAT_FLAT]
+QED
+
+Theorem sue_flat_map_interleaved_distinct[local]:
+  !xs. ALL_DISTINCT (MAP key xs) /\ ALL_DISTINCT (FLAT (MAP old xs)) /\
+    (!i. MEM i xs ==> ALL_DISTINCT (fresh (key i))) /\
+    (!k l v. k <> l /\ MEM v (fresh k) ==> ~MEM v (fresh l)) /\
+    (!i j v. MEM i xs /\ MEM j xs /\ MEM v (fresh (key i)) ==> ~MEM v (old j)) ==>
+  ALL_DISTINCT (FLAT (MAP (\i. fresh (key i) ++ old i) xs))
+Proof
+  Induct >> simp[listTheory.ALL_DISTINCT_APPEND,listTheory.MEM_MAP] >>
+  rpt gen_tac >> strip_tac >> conj_tac
+  >- (first_x_assum irule >> simp[] >> metis_tac[]) >>
+  rpt strip_tac >> gvs[listTheory.MEM_FLAT,listTheory.MEM_MAP] >> metis_tac[]
+QED
+
 Theorem sue_expand_function_supply_ssa_form:
+  fn_inst_ids_distinct fn /\
   ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\ ssa_form fn /\
   sue_expand_function_supply s fn = (fn',s') ==> ssa_form fn'
 Proof
@@ -2892,83 +4547,132 @@ Proof
          listTheory.MEM_MAP] >>
      metis_tac[inst_ir_vars_def, listTheory.MEM_FLAT,
                listTheory.MEM_MAP, listTheory.MEM_APPEND]) >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  gvs[sue_expand_function_supply_def, ssa_form_def, fn_insts_def] >>
-  drule sue_expand_blocks_supply_flat >> strip_tac >>
-  drule_all sue_expand_insts_supply_outputs_distinct >> simp[]
+  Cases_on `EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)`
+  >- (Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
+      gvs[sue_expand_function_supply_def, ssa_form_def, fn_insts_def] >>
+      drule sue_expand_blocks_supply_flat >> strip_tac >>
+      drule_all sue_expand_insts_supply_outputs_distinct >> simp[]) >>
+  Cases_on `sue_join_fold fn s` >> PairCases_on `r` >>
+  rename1 `sue_join_fold fn s = (g,m,t)` >>
+  drule_all sue_expand_function_supply_join >> strip_tac >>
+  `fn_insts fn' = FLAT (MAP (sue_join_segment m) (fn_insts fn))` by
+    (irule sue_join_project_insts >> gvs[]) >>
+  `!i. MEM i (fn_insts fn) ==>
+    FLAT (MAP (\a. a.inst_outputs) (sue_join_segment m i)) =
+      sue_join_prefix_vars m i.inst_id ++ i.inst_outputs` by
+    (rpt strip_tac >> drule_all singleUseExpansionJoinOriginTheory.sue_join_fold_segment_source >>
+     strip_tac >> simp[GSYM sue_join_segment_prefix_vars,rich_listTheory.FRONT_APPEND_NOT_NIL]) >>
+  `MAP (\x. FLAT (MAP (\a. a.inst_outputs) (sue_join_segment m x))) (fn_insts fn) =
+   MAP (\x. sue_join_prefix_vars m x.inst_id ++ x.inst_outputs) (fn_insts fn)` by
+    (irule listTheory.MAP_CONG >> simp[]) >>
+  simp[ssa_form_def, listTheory.MAP_FLAT, rich_listTheory.FLAT_FLAT,
+       listTheory.MAP_MAP_o, combinTheory.o_DEF] >>
+  irule sue_flat_map_interleaved_distinct >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn))` by
+    fs[fn_inst_ids_distinct_def, fn_insts_def, listTheory.MAP_FLAT,
+       listTheory.MAP_MAP_o, combinTheory.o_DEF] >>
+  drule_all sue_join_fold_vars_owned >> strip_tac >>
+  fs[ssa_form_def, sue_join_vars_owned_def, listTheory.EVERY_MEM] >>
+  reverse conj_tac >- metis_tac[] >>
+  rpt strip_tac >>
+  `MEM v s.irs_used_vars` by
+    (first_x_assum irule >> simp[listTheory.MEM_FLAT,listTheory.MEM_MAP] >> metis_tac[]) >>
+  `MEM v (FLAT (MAP (\a. a.inst_outputs) (FRONT (sue_join_segment m i))))` by
+    simp[sue_join_segment_prefix_vars] >>
+  qpat_x_assum `MEM v (FLAT _)` (strip_assume_tac o
+    SIMP_RULE std_ss [listTheory.MEM_FLAT,listTheory.MEM_MAP]) >>
+  gvs[] >> drule_all sue_join_fold_copy_fresh >> simp[]
+QED
+
+Theorem sue_function_syntax_member:
+  wf_function fn /\ sue_expand_function_supply s fn = (fn',s') /\
+  MEM bb fn.fn_blocks ==>
+  ?segs. MEM (bb with bb_instructions := FLAT segs) fn'.fn_blocks /\
+    LIST_REL sue_seg_syntax bb.bb_instructions segs
+Proof
+  strip_tac >> `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by
+    (irule MEM_lookup_block >> fs[fn_labels_def,wf_function_def]) >>
+  drule_all sue_function_lookup_syntax >> strip_tac >>
+  qexists_tac `segs` >> simp[] >> metis_tac[lookup_block_MEM]
+QED
+
+Theorem sue_function_syntax_member_back:
+  wf_function fn /\ sue_expand_function_supply s fn = (fn',s') /\
+  MEM bb' fn'.fn_blocks ==>
+  ?bb segs. MEM bb fn.fn_blocks /\
+    bb' = bb with bb_instructions := FLAT segs /\
+    LIST_REL sue_seg_syntax bb.bb_instructions segs
+Proof
+  strip_tac >> drule sue_expand_function_supply_labels >> strip_tac >>
+  `lookup_block bb'.bb_label fn'.fn_blocks = SOME bb'` by
+    (irule MEM_lookup_block >> fs[fn_labels_def,wf_function_def]) >>
+  `?bb. lookup_block bb'.bb_label fn.fn_blocks = SOME bb` by
+    (Cases_on `lookup_block bb'.bb_label fn.fn_blocks` >> simp[] >>
+     `lookup_block bb'.bb_label fn'.fn_blocks = NONE` by
+       fs[cfgTransformPropsTheory.lookup_block_NONE,GSYM fn_labels_def] >> gvs[]) >>
+  drule_all sue_function_lookup_syntax >> strip_tac >>
+  qexistsl [`bb`,`segs`] >> gvs[] >> metis_tac[lookup_block_MEM]
 QED
 
 Theorem sue_expand_function_supply_cfg_edge:
-  sue_expand_function_supply s fn = (fn',s') ==>
+  wf_function fn /\ sue_expand_function_supply s fn = (fn',s') ==>
   !a b. fn_cfg_edge fn' a b <=> fn_cfg_edge fn a b
 Proof
-  strip_tac >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  gvs[sue_expand_function_supply_def] >>
-  rpt gen_tac >> simp[fn_cfg_edge_def] >> eq_tac >> strip_tac
-  >- (drule_all sue_expand_blocks_supply_member >> strip_tac >>
-      drule sue_expand_block_supply_bb_succs >> strip_tac >>
-      drule sue_expand_block_supply_label >> strip_tac >>
-      qexists_tac `bb'` >> gvs[]) >>
-  drule_all sue_expand_blocks_supply_member_forward >> strip_tac >>
-  drule sue_expand_block_supply_bb_succs >> strip_tac >>
-  drule sue_expand_block_supply_label >> strip_tac >>
-  qexists_tac `bb'` >> gvs[]
+  rpt strip_tac >> simp[fn_cfg_edge_def] >> eq_tac >> strip_tac
+  >- (drule_all sue_function_syntax_member_back >> strip_tac >>
+      qexists_tac `bb'` >> gvs[sue_segs_syntax_bb_succs]) >>
+  drule_all sue_function_syntax_member >> strip_tac >>
+  qexists_tac `bb with bb_instructions := FLAT segs` >>
+  gvs[sue_segs_syntax_bb_succs]
 QED
 
 Theorem sue_expand_function_supply_entry_label:
   sue_expand_function_supply s fn = (fn',s') ==>
   fn_entry_label fn' = fn_entry_label fn
 Proof
-  strip_tac >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  gvs[sue_expand_function_supply_def] >>
-  drule sue_expand_blocks_supply_labels >> strip_tac >>
-  Cases_on `fn.fn_blocks` >> Cases_on `q` >>
-  gvs[fn_entry_label_def, entry_block_def]
+  strip_tac >> drule sue_expand_function_supply_labels >> strip_tac >>
+  Cases_on `fn.fn_blocks` >> Cases_on `fn'.fn_blocks` >>
+  gvs[fn_labels_def,fn_entry_label_def,entry_block_def]
 QED
 
 Theorem sue_expand_function_supply_reachable:
-  sue_expand_function_supply s fn = (fn',s') ==>
+  wf_function fn /\ sue_expand_function_supply s fn = (fn',s') ==>
   !lbl. fn_reachable fn' lbl <=> fn_reachable fn lbl
 Proof
-  strip_tac >>
-  drule sue_expand_function_supply_cfg_edge >> strip_tac >>
+  strip_tac >> drule_all sue_expand_function_supply_cfg_edge >> strip_tac >>
   drule sue_expand_function_supply_entry_label >> strip_tac >>
   `fn_cfg_edge fn' = fn_cfg_edge fn` by simp[FUN_EQ_THM] >>
   simp[fn_reachable_def]
 QED
 
 Theorem sue_expand_function_supply_path:
-  sue_expand_function_supply s fn = (fn',s') ==>
+  wf_function fn /\ sue_expand_function_supply s fn = (fn',s') ==>
   !path. is_fn_path fn' path <=> is_fn_path fn path
 Proof
-  strip_tac >> drule sue_expand_function_supply_cfg_edge >> strip_tac >>
+  strip_tac >> drule_all sue_expand_function_supply_cfg_edge >> strip_tac >>
   Induct >> simp[is_fn_path_def] >>
   Cases_on `path` >> gvs[is_fn_path_def]
 QED
 
 Theorem sue_expand_function_supply_dominates:
-  sue_expand_function_supply s fn = (fn',s') ==>
+  wf_function fn /\ sue_expand_function_supply s fn = (fn',s') ==>
   !d n. fn_dominates fn' d n <=> fn_dominates fn d n
 Proof
   strip_tac >>
-  drule sue_expand_function_supply_reachable >> strip_tac >>
+  drule_all sue_expand_function_supply_reachable >> strip_tac >>
   drule sue_expand_function_supply_entry_label >> strip_tac >>
-  drule sue_expand_function_supply_path >> strip_tac >>
+  drule_all sue_expand_function_supply_path >> strip_tac >>
   simp[fn_dominates_def]
 QED
 
 Theorem sue_expand_function_supply_all_reachable:
-  all_reachable fn /\ sue_expand_function_supply s fn = (fn',s') ==>
+  wf_function fn /\ all_reachable fn /\ sue_expand_function_supply s fn = (fn',s') ==>
   all_reachable fn'
 Proof
-  strip_tac >> drule sue_expand_function_supply_reachable >> strip_tac >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  gvs[sue_expand_function_supply_def, all_reachable_def] >>
-  rpt strip_tac >>
-  drule_all sue_expand_blocks_supply_member >> strip_tac >>
-  drule sue_expand_block_supply_label >> strip_tac >> metis_tac[]
+  strip_tac >> drule_all sue_expand_function_supply_reachable >> strip_tac >>
+  simp[all_reachable_def] >> rpt strip_tac >>
+  drule_all sue_function_syntax_member_back >> strip_tac >>
+  gvs[all_reachable_def]
 QED
 
 Theorem sue_reachable_self_dominates:
@@ -3106,23 +4810,57 @@ Proof
   metis_tac[listTheory.MEM_EL]
 QED
 
+Theorem sue_syntax_last_outputs:
+  LIST_REL sue_seg_syntax insts segs /\ i < LENGTH insts ==>
+  i < LENGTH segs /\
+  LENGTH (EL i segs) - 1 < LENGTH (EL i segs) /\
+  sue_segment_offset segs i + (LENGTH (EL i segs) - 1) < LENGTH (FLAT segs) /\
+  (EL (sue_segment_offset segs i + (LENGTH (EL i segs) - 1))
+    (FLAT segs)).inst_outputs = (EL i insts).inst_outputs
+Proof
+  simp[listTheory.LIST_REL_EL_EQN] >> strip_tac >>
+  first_x_assum (qspec_then `i` mp_tac) >> simp[sue_seg_syntax_def] >> strip_tac >>
+  `i < LENGTH segs` by decide_tac >>
+  `LENGTH (EL i segs) - 1 < LENGTH (EL i segs)` by simp[] >>
+  `sue_segment_offset segs i + (LENGTH (EL i segs) - 1) < LENGTH (FLAT segs)` by
+    (irule sue_segment_position_bound >> asm_rewrite_tac[]) >>
+  `EL (sue_segment_offset segs i + (LENGTH (EL i segs) - 1)) (FLAT segs) =
+    EL (LENGTH (EL i segs) - 1) (EL i segs)` by
+    (irule sue_segment_offset_el >> asm_rewrite_tac[]) >>
+  simp[listTheory.EL_APPEND_EQN]
+QED
+
+Theorem sue_syntax_output_member:
+  LIST_REL sue_seg_syntax insts segs /\ MEM i insts ==>
+  ?j. MEM j (FLAT segs) /\ j.inst_outputs = i.inst_outputs
+Proof
+  simp[Once listTheory.MEM_EL] >> strip_tac >> gvs[] >>
+  drule_all sue_syntax_last_outputs >> strip_tac >>
+  goal_assum (drule_at Any) >> irule listTheory.EL_MEM >> asm_rewrite_tac[]
+QED
+
+Theorem sue_function_output_member:
+  wf_function fn /\ sue_expand_function_supply s fn = (fn',s') /\
+  MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions ==>
+  ?bb' j. MEM bb' fn'.fn_blocks /\ bb'.bb_label = bb.bb_label /\
+    MEM j bb'.bb_instructions /\ j.inst_outputs = i.inst_outputs
+Proof
+  strip_tac >> drule_all sue_function_syntax_member >> strip_tac >>
+  drule_all sue_syntax_output_member >> strip_tac >>
+  qexistsl [`bb with bb_instructions := FLAT segs`,`j`] >> simp[]
+QED
+
 Theorem sue_expand_function_supply_available_endpoint:
-  sue_expand_function_supply s fn = (fn',s') /\
+  wf_function fn /\ sue_expand_function_supply s fn = (fn',s') /\
   target'.bb_label = target.bb_label /\
   def_available_at fn target NONE v ==>
   def_available_at fn' target' NONE v
 Proof
-  strip_tac >>
-  drule sue_expand_function_supply_dominates >> strip_tac >>
+  strip_tac >> drule_all sue_expand_function_supply_dominates >> strip_tac >>
   qpat_x_assum `def_available_at fn target NONE v` mp_tac >>
   simp[def_available_at_def] >> strip_tac >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  gvs[sue_expand_function_supply_def] >>
-  drule_all sue_expand_blocks_supply_member_forward >> strip_tac >>
-  drule_all sue_expand_block_supply_output_member >> strip_tac >>
-  drule sue_expand_block_supply_label >> strip_tac >>
-  simp[def_available_at_def] >>
-  qexistsl [`bb'`,`inst'`] >> simp[]
+  drule_all sue_function_output_member >> strip_tac >>
+  qexistsl [`bb'`,`j`] >> simp[]
 QED
 
 Theorem sue_available_local:
@@ -3138,26 +4876,149 @@ Proof
   qexistsl [`h`,`k`] >> simp[]
 QED
 
+Theorem sue_phi_pair_labels:
+  !ps qs. LIST_REL R ps qs /\ (!p q. R p q ==> FST q = FST p) ==>
+    MAP FST qs = MAP FST ps
+Proof
+  Induct >> Cases_on `qs` >> simp[] >> metis_tac[]
+QED
+
+Theorem sue_phi_label_member[local]:
+  (?p. MEM p ps /\ FST p = l) <=> MEM l (MAP FST ps)
+Proof
+  simp[listTheory.MEM_MAP] >> metis_tac[]
+QED
+
+Theorem sue_phi_edge_uses_transport[local]:
+  wf_function fn /\ sue_expand_function_supply s fn = (fn',s') /\
+  bb'.bb_label = bb.bb_label /\ phi_edge_uses_wf fn bb inst /\
+  phi_well_formed j.inst_operands /\
+  LIST_REL (\p q. FST q = FST p /\ (SND q = SND p \/
+    ?a pred. lookup_block (FST p) fn'.fn_blocks = SOME pred /\
+             MEM a pred.bb_instructions /\ a.inst_outputs = [SND q]))
+    (phi_pairs inst.inst_operands) (phi_pairs j.inst_operands) ==>
+  phi_edge_uses_wf fn' bb' j
+Proof
+  strip_tac >> drule_all sue_expand_function_supply_cfg_edge >> strip_tac >>
+  drule sue_phi_pair_labels >> simp[] >> strip_tac >>
+  fs[phi_edge_uses_wf_def,sue_phi_label_member] >>
+  rpt strip_tac >> drule_all listTheory.LIST_REL_MEM_IMP_R >>
+  BETA_TAC >> strip_tac >> PairCases_on `x` >> gvs[]
+  >- (qpat_assum `!pred v. MEM (pred,v) _ ==> _` drule >> strip_tac >>
+      drule_all sue_function_syntax_member >> strip_tac >>
+      qexists_tac `pred_bb with bb_instructions := FLAT segs` >> simp[] >>
+      irule sue_expand_function_supply_available_endpoint >>
+      qexistsl [`fn`,`s`,`s'`,`pred_bb`] >> simp[]) >>
+  `MEM pred' fn'.fn_blocks /\ pred'.bb_label = pred` by
+    metis_tac[lookup_block_MEM,lookup_block_label] >>
+  qpat_assum `!p w. MEM (p,w) (phi_pairs inst.inst_operands) ==> _`
+    (qspecl_then [`pred`,`x1`] mp_tac) >>
+  (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
+  qexists_tac `pred'` >> simp[] >>
+  simp[def_available_at_def] >> qexistsl [`pred'`,`a`] >> simp[] >>
+  irule sue_reachable_self_dominates >>
+  drule_all sue_expand_function_supply_reachable >> simp[] >>
+  qpat_x_assum `def_available_at fn pred_bb NONE x1` mp_tac >>
+  rw[def_available_at_def,fn_dominates_def] >> asm_rewrite_tac[]
+QED
+
 Theorem sue_expand_function_supply_phi_edge_uses:
+  wf_function fn /\
   sue_expand_function_supply s fn = (fn',s') /\
-  bb'.bb_label = bb.bb_label /\ phi_edge_uses_wf fn bb inst ==>
-  phi_edge_uses_wf fn' bb' inst
+  MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+  inst.inst_opcode = PHI /\ phi_edge_uses_wf fn bb inst /\
+  MEM bb' fn'.fn_blocks /\ bb'.bb_label = bb.bb_label /\
+  MEM inst' bb'.bb_instructions /\ inst'.inst_id = inst.inst_id /\
+  inst'.inst_opcode = PHI ==>
+  phi_edge_uses_wf fn' bb' inst'
 Proof
   strip_tac >>
-  drule sue_expand_function_supply_cfg_edge >> strip_tac >>
-  `!pred_bb. MEM pred_bb fn.fn_blocks ==>
-    ?pred_bb'. MEM pred_bb' fn'.fn_blocks /\
-      pred_bb'.bb_label = pred_bb.bb_label` by
-    (rpt strip_tac >>
-     Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-     gvs[sue_expand_function_supply_def] >>
-     drule_all sue_expand_blocks_supply_member_forward >> strip_tac >>
-     drule sue_expand_block_supply_label >> strip_tac >> metis_tac[]) >>
-  gvs[phi_edge_uses_wf_def] >> rpt strip_tac >>
-  qpat_x_assum `!pred v. _` drule >> strip_tac >>
-  first_x_assum drule >> strip_tac >>
-  drule_all sue_expand_function_supply_available_endpoint >> strip_tac >>
-  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+  `MEM inst (fn_insts fn) /\ MEM inst' (fn_insts fn')` by
+    metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+  `~EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)` by
+    (simp[listTheory.EXISTS_MEM] >> qexists_tac `inst` >> simp[]) >>
+  Cases_on `sue_join_fold fn s` >> PairCases_on `r` >>
+  rename1 `sue_join_fold fn s = (g,m,t)` >>
+  drule_all sue_expand_function_supply_join >> strip_tac >>
+  `?i. MEM i (fn_insts fn) /\ MEM inst' (sue_join_segment m i)` by
+    (qpat_x_assum `MEM inst' (fn_insts fn')` mp_tac >>
+     gvs[sue_join_mem_projected] >> metis_tac[venomFnInstsProofsTheory.MEM_fn_insts]) >>
+  `i = inst` by
+    (drule_all sue_join_seg_syntax >>
+     disch_then (strip_assume_tac o REWRITE_RULE [sue_seg_syntax_def]) >>
+     `~MEM inst' pre` by
+       (strip_tac >> qpat_x_assum `EVERY _ pre`
+          (qspec_then `inst'` mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >> simp[]) >>
+     `inst'.inst_id = i.inst_id` by gvs[] >>
+     fs[wf_function_def] >> metis_tac[venomInstIdsPropsTheory.fn_inst_ids_distinct_inj]) >>
+  qpat_x_assum `i = inst` SUBST_ALL_TAC >>
+  `t = s'` by metis_tac[pairTheory.PAIR_EQ] >>
+  qpat_x_assum `t = s'` SUBST_ALL_TAC >>
+  drule_all sue_join_fold_phi_edge_copy >> strip_tac >>
+  `inst'.inst_operands = ops` by
+    (qpat_x_assum `MEM inst' (sue_join_segment m inst)` mp_tac >> simp[] >>
+     disch_then SUBST1_TAC >> simp[]) >>
+  `phi_well_formed inst.inst_operands` by fs[phi_edge_uses_wf_def] >>
+  fs[sue_join_phi_alignment_def,Excl "NOT_EVERY"] >>
+  irule sue_phi_edge_uses_transport >> simp[] >>
+  qexistsl [`bb`,`fn`,`inst`,`s`,`s'`] >> simp[] >>
+  irule listTheory.LIST_REL_mono >> goal_assum (drule_at Any) >>
+  qx_genl_tac [`p`,`q`] >> PairCases_on `p` >> PairCases_on `q` >>
+  simp[] >> strip_tac >> simp[] >>
+  drule_all sue_join_edge_placed_expanded >> strip_tac >>
+  `lookup_block p0 fn'.fn_blocks = SOME bb''` by metis_tac[] >>
+  `MEM bb'' fn'.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `?old segs. MEM old fn.fn_blocks /\
+      bb'' = old with bb_instructions := FLAT segs /\
+      LIST_REL sue_seg_syntax old.bb_instructions segs` by
+    (irule sue_function_syntax_member_back >> asm_rewrite_tac[] >>
+     qexistsl [`fn'`,`s`,`s'`] >> asm_rewrite_tac[]) >>
+  `bb''.bb_instructions <> []` by
+    (gvs[] >> drule sue_segs_syntax_nonempty >>
+     fs[wf_function_def,bb_well_formed_def] >> metis_tac[]) >>
+  disj2_tac >> qexistsl [`a`,`bb''`] >> simp[] >>
+  irule rich_listTheory.MEM_FRONT_NOT_NIL >> gvs[]
+QED
+
+Theorem sue_function_available_at_segment:
+  sue_expand_function_supply s fn = (fn',s') /\ wf_function fn /\
+  MEM bb fn.fn_blocks /\ MEM bb' fn'.fn_blocks /\
+  bb'.bb_label = bb.bb_label /\
+  LIST_REL sue_seg_syntax bb.bb_instructions segs /\
+  bb'.bb_instructions = FLAT segs /\
+  j < LENGTH bb.bb_instructions /\ k < LENGTH (EL j segs) /\
+  def_available_at fn bb (SOME (EL j bb.bb_instructions)) v ==>
+  def_available_at fn' bb'
+    (SOME (EL (sue_segment_offset segs j + k) bb'.bb_instructions)) v
+Proof
+  strip_tac >> drule_all sue_expand_function_supply_dominates >> strip_tac >>
+  `!a b. MEM a fn.fn_blocks /\ MEM b fn.fn_blocks /\
+     a.bb_label = b.bb_label ==> a = b` by
+    metis_tac[venomExecProofsTheory.same_label_same_block] >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+  `j < LENGTH segs` by fs[listTheory.LIST_REL_EL_EQN] >>
+  `sue_segment_offset segs j + k < LENGTH (FLAT segs)` by
+    (irule sue_segment_position_bound >> simp[]) >>
+  qpat_x_assum `def_available_at fn bb _ v` mp_tac >>
+  simp[def_available_at_def] >> strip_tac >>
+  Cases_on `def_bb = bb`
+  >- (gvs[] >>
+      `j' = j` by metis_tac[venomExecProofsTheory.inst_ids_el_eq] >>
+      qpat_x_assum `j' = j` SUBST_ALL_TAC >>
+      `i < LENGTH bb.bb_instructions` by Omega.OMEGA_TAC >>
+      qpat_assum `i < LENGTH bb.bb_instructions` (mp_then Any mp_tac sue_syntax_last_outputs) >>
+      disch_then (qspec_then `segs` mp_tac) >>
+      (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
+      qabbrev_tac `h = sue_segment_offset segs i + (LENGTH (EL i segs) - 1)` >>
+      `h < sue_segment_offset segs j + k` by
+        (qpat_x_assum `Abbrev (h = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+         irule sue_segment_positions_ordered >> asm_rewrite_tac[]) >>
+      qexistsl [`bb'`,`EL h (FLAT segs)`] >> gvs[] >>
+      conj_tac >- (irule listTheory.EL_MEM >> Omega.OMEGA_TAC) >>
+      qexistsl [`h`,`sue_segment_offset segs j + k`] >>
+      asm_rewrite_tac[] >> simp[]) >>
+  drule_all sue_function_output_member >> strip_tac >>
+  qexistsl [`bb''`,`j'`] >> simp[] >> metis_tac[]
 QED
 
 Theorem sue_expand_function_supply_available_ordinary:
@@ -3171,83 +5032,169 @@ Theorem sue_expand_function_supply_available_ordinary:
   def_available_at fn' bb'
     (SOME (EL (sue_segment_offset segs j + k) bb'.bb_instructions)) v
 Proof
-  strip_tac >>
-  `!a b. MEM a fn.fn_blocks /\ MEM b fn.fn_blocks /\
-     a.bb_label = b.bb_label ==> a = b` by
-    metis_tac[venomExecProofsTheory.same_label_same_block] >>
-  `fn_inst_ids_distinct fn` by gvs[wf_function_def] >>
-  drule sue_expand_function_supply_dominates >> strip_tac >>
-  qpat_x_assum `def_available_at fn bb _ v` mp_tac >>
-  simp[def_available_at_def] >> strip_tac >>
-  Cases_on `def_bb = bb`
-  >- (gvs[] >>
-      `j' = j` by metis_tac[venomExecProofsTheory.inst_ids_el_eq] >> gvs[] >>
-      drule_all sue_segments_supply_definition_before >> strip_tac >>
-      simp[def_available_at_def] >>
-      qexistsl [`bb'`,`EL h (FLAT segs)`] >> simp[] >>
-      conj_tac >- metis_tac[listTheory.MEM_EL] >>
-      qexistsl [`h`,`sue_segment_offset segs j + k`] >>
-      simp[] >>
-      once_rewrite_tac[arithmeticTheory.ADD_COMM] >>
-      irule sue_segment_position_bound >>
-      drule sue_segments_supply_length >> simp[]) >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  gvs[sue_expand_function_supply_def] >>
-  drule_all sue_expand_blocks_supply_member_forward >> strip_tac >>
-  drule_all sue_expand_block_supply_output_member >> strip_tac >>
-  drule sue_expand_block_supply_label >> strip_tac >>
-  simp[def_available_at_def] >>
-  qexistsl [`bb''`,`inst'`] >> simp[] >> metis_tac[]
+  strip_tac >> drule sue_segments_supply_syntax >> strip_tac >>
+  irule sue_function_available_at_segment >> asm_rewrite_tac[] >>
+  qexistsl [`bb`,`fn`,`s`,`s'`] >> asm_rewrite_tac[]
 QED
 
-Theorem sue_expand_function_supply_def_dominates_uses:
-  wf_function fn /\ all_reachable fn /\ def_dominates_uses fn /\
+Theorem sue_block_seg_syntax:
+  sue_block_seg_rel dfg s fn' i seg ==> sue_seg_syntax i seg
+Proof
+  Cases_on `i.inst_opcode = PHI` >> simp[sue_block_seg_rel_def]
+  >- (strip_tac >> pure_rewrite_tac[sue_seg_syntax_def] >>
+      qexistsl [`[]`,`ops`] >> simp[]) >>
+  strip_tac >> drule sue_expand_inst_seg_syntax >>
+  simp[sue_seg_syntax_def] >> strip_tac >>
+  qexists_tac `ops` >>
+  fs[rich_listTheory.FRONT_APPEND,rich_listTheory.LAST_APPEND,
+     listTheory.EVERY_APPEND,listTheory.EVERY_MEM] >>
+  metis_tac[]
+QED
+
+Theorem sue_seg_index_use[local]:
+  sue_block_seg_rel dfg s fn' i seg /\ sue_segment_copies fn s i seg /\
+  k < LENGTH seg /\ (EL k seg).inst_opcode <> PHI /\
+  MEM (Var v) (EL k seg).inst_operands ==>
+  sue_copy_origin fn i (Var v) \/
+  ?h. h < k /\ MEM v (EL h seg).inst_outputs
+Proof
+  strip_tac >> drule sue_block_seg_shape >> strip_tac >>
+  Cases_on `k < LENGTH (FRONT seg)`
+  >- (`EL k (FRONT seg) = EL k seg` by (irule rich_listTheory.EL_FRONT >> simp[listTheory.NULL_EQ]) >>
+      fs[sue_segment_copies_def,listTheory.EVERY_MEM] >>
+      qpat_assum `!a. MEM a (FRONT seg) ==> ?op v'. _`
+        (qspec_then `EL k (FRONT seg)` mp_tac) >>
+      (impl_tac >- simp[listTheory.EL_MEM]) >> strip_tac >> gvs[]) >>
+  `k = LENGTH seg - 1` by (fs[listTheory.LENGTH_FRONT] >> Omega.OMEGA_TAC) >>
+  `LAST seg = EL k seg` by simp[listTheory.LAST_EL, arithmeticTheory.PRE_SUB1] >>
+  `i.inst_opcode <> PHI` by metis_tac[] >>
+  drule_all sue_block_seg_operand_provenance >> strip_tac >>
+  `MEM (Var v) (LAST seg).inst_operands` by
+    (qpat_assum `LAST seg = _` (fn th => rewrite_tac[th]) >> FIRST_ASSUM ACCEPT_TAC) >>
+  drule_all listTheory.LIST_REL_MEM_IMP_R >> BETA_TAC >> strip_tac
+  >- simp[sue_copy_origin_def] >>
+  disj2_tac >> qpat_x_assum `MEM a (FRONT seg)` mp_tac >>
+  simp[Once listTheory.MEM_EL] >> disch_then (qx_choose_then `h` strip_assume_tac) >>
+  `EL h (FRONT seg) = EL h seg` by (irule rich_listTheory.EL_FRONT >> simp[listTheory.NULL_EQ]) >>
+  qexists_tac `h` >> fs[listTheory.LENGTH_FRONT] >> Omega.OMEGA_TAC
+QED
+
+Theorem sue_segment_phi_index[local]:
+  sue_block_seg_rel dfg s fn' i seg /\ j < LENGTH seg /\
+  (EL j seg).inst_opcode = PHI ==>
+  i.inst_opcode = PHI /\ (EL j seg).inst_id = i.inst_id
+Proof
+  strip_tac >> Cases_on `i.inst_opcode = PHI`
+  >- (drule_all sue_block_seg_phi >> strip_tac >> gvs[]) >>
+  drule_all sue_block_seg_nonphi >> rewrite_tac[listTheory.EVERY_EL] >>
+  disch_then (qspec_then `j` mp_tac) >> simp[]
+QED
+
+Theorem sue_segment_use_available[local]:
+  wf_function fn /\ fn_inst_wf fn /\ def_dominates_uses fn /\
+  sue_expand_function_supply s fn = (fn',s') /\
+  MEM bb fn.fn_blocks /\ MEM bb' fn'.fn_blocks /\
+  bb'.bb_label = bb.bb_label /\ fn_reachable fn' bb'.bb_label /\
+  bb'.bb_instructions = FLAT segs /\
+  LIST_REL (sue_block_seg_rel (dfg_build_function fn) s fn') bb.bb_instructions segs /\
+  i < LENGTH bb.bb_instructions /\ j < LENGTH (EL i segs) /\
+  sue_segment_copies fn s (EL i bb.bb_instructions) (EL i segs) /\
+  (EL j (EL i segs)).inst_opcode <> PHI /\
+  MEM (Var v) (EL j (EL i segs)).inst_operands ==>
+  def_available_at fn' bb'
+    (SOME (EL (sue_segment_offset segs i + j) bb'.bb_instructions)) v
+Proof
+  strip_tac >> drule sue_block_segs_shape >> strip_tac >>
+  `sue_block_seg_rel (dfg_build_function fn) s fn'
+     (EL i bb.bb_instructions) (EL i segs)` by fs[listTheory.LIST_REL_EL_EQN] >>
+  drule_all sue_seg_index_use >> strip_tac
+  >- (`def_available_at fn bb (SOME (EL i bb.bb_instructions)) v` by
+        (irule sue_copy_origin_available >> simp[listTheory.EL_MEM]) >>
+      irule sue_function_available_at_segment >> asm_rewrite_tac[] >>
+      qexistsl [`bb`,`fn`,`s`,`s'`] >> asm_rewrite_tac[] >>
+      irule listTheory.LIST_REL_mono >> goal_assum (drule_at Any) >>
+      rpt strip_tac >> drule sue_block_seg_syntax >> simp[]) >>
+  `i < LENGTH segs /\ h < LENGTH (EL i segs)` by Omega.OMEGA_TAC >>
+  irule sue_available_local >> asm_rewrite_tac[] >>
+  conj_tac >- (irule sue_segment_position_bound >> asm_rewrite_tac[]) >>
+  qexists_tac `sue_segment_offset segs i + h` >>
+  `EL (sue_segment_offset segs i + h) (FLAT segs) = EL h (EL i segs)` by
+    (irule sue_segment_offset_el >> asm_rewrite_tac[]) >>
+  simp[] >> Omega.OMEGA_TAC
+QED
+
+Theorem sue_function_dominance_valid[local]:
+  wf_function fn /\ fn_inst_wf fn /\ all_reachable fn /\ def_dominates_uses fn /\
+  ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
   sue_expand_function_supply s fn = (fn',s') ==>
   def_dominates_uses fn'
 Proof
-  strip_tac >>
-  `all_reachable fn'` by metis_tac[sue_expand_function_supply_all_reachable] >>
-  simp[def_dominates_uses_def] >> rpt gen_tac >> strip_tac >>
-  rename1 `MEM bb' fn'.fn_blocks` >>
-  `?bb si sj. MEM bb fn.fn_blocks /\
-     sue_expand_block_supply (dfg_build_function fn) si bb = (bb',sj)` by
-    (Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-     gvs[sue_expand_function_supply_def] >>
-     metis_tac[sue_expand_blocks_supply_member]) >>
-  drule sue_expand_block_supply_label >> strip_tac >>
-  Cases_on `sue_segments_supply (dfg_build_function fn) si bb.bb_instructions` >>
-  rename1 `sue_segments_supply _ _ _ = (segs,t)` >>
-  drule sue_segments_supply_flat >> strip_tac >>
-  `bb'.bb_instructions = FLAT segs` by gvs[sue_expand_block_supply_def] >>
-  qpat_x_assum `MEM inst bb'.bb_instructions` mp_tac >>
-  simp[Once listTheory.MEM_EL] >>
-  disch_then (qx_choose_then `k` strip_assume_tac) >> gvs[] >>
-  Cases_on `(EL k (FLAT segs)).inst_opcode = PHI`
-  >- (simp[] >> drule_all sue_segments_supply_phi >> strip_tac >>
+  strip_tac >> drule_all sue_expand_function_supply_all_reachable >> strip_tac >>
+  drule_all sue_expand_function_supply_wf_function >> strip_tac >>
+  simp[def_dominates_uses_def] >> qx_gen_tac `bb'` >> qx_gen_tac `inst'` >> strip_tac >>
+  `lookup_block bb'.bb_label fn'.fn_blocks = SOME bb'` by
+    (irule MEM_lookup_block >> fs[wf_function_def,fn_labels_def]) >>
+  drule sue_expand_function_supply_labels >> strip_tac >>
+  `?bb. lookup_block bb'.bb_label fn.fn_blocks = SOME bb` by
+    (Cases_on `lookup_block bb'.bb_label fn.fn_blocks` >> simp[] >>
+     `lookup_block bb'.bb_label fn'.fn_blocks = NONE` by
+       fs[cfgTransformPropsTheory.lookup_block_NONE,GSYM fn_labels_def] >> gvs[]) >>
+  `?ps. lookup_block bb'.bb_label fn'.fn_blocks =
+          SOME (bb with bb_instructions := FLAT ps) /\
+        LIST_REL (sue_block_seg_rel (dfg_build_function fn) s fn') bb.bb_instructions ps /\
+        LIST_REL (sue_segment_copies fn s) bb.bb_instructions ps /\
+        sue_exec_split fn s bb ps` by
+    (irule sue_function_exec_segments >> asm_rewrite_tac[] >>
+     qexists_tac `s'` >> asm_rewrite_tac[]) >>
+  `bb'.bb_instructions = FLAT ps /\ bb'.bb_label = bb.bb_label` by gvs[] >>
+  `MEM bb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
+  `fn_reachable fn' bb'.bb_label` by fs[all_reachable_def] >>
+  qpat_assum `MEM inst' bb'.bb_instructions`
+    (strip_assume_tac o REWRITE_RULE [Once listTheory.MEM_EL]) >>
+  rename1 `inst' = EL k bb'.bb_instructions` >>
+  `k < LENGTH (FLAT ps)` by metis_tac[] >>
+  drule sue_segment_interior >> strip_tac >>
+  qpat_assum `LIST_REL (sue_block_seg_rel _ _ _) _ ps` (mp_then Any strip_assume_tac sue_block_segs_shape) >>
+  `i < LENGTH bb.bb_instructions` by Omega.OMEGA_TAC >>
+  `EL k (FLAT ps) = EL j (EL i ps)` by
+    (qpat_assum `k = _` SUBST1_TAC >> irule sue_segment_offset_el >> asm_rewrite_tac[]) >>
+  `sue_block_seg_rel (dfg_build_function fn) s fn'
+     (EL i bb.bb_instructions) (EL i ps) /\
+   sue_segment_copies fn s (EL i bb.bb_instructions) (EL i ps)` by
+    fs[listTheory.LIST_REL_EL_EQN] >>
+  `inst' = EL j (EL i ps)` by metis_tac[] >>
+  Cases_on `inst'.inst_opcode = PHI`
+  >- (`(EL j (EL i ps)).inst_opcode = PHI` by metis_tac[] >>
+      drule_all sue_segment_phi_index >> strip_tac >>
+      `MEM (EL i bb.bb_instructions) bb.bb_instructions` by simp[listTheory.EL_MEM] >>
       `phi_edge_uses_wf fn bb (EL i bb.bb_instructions)` by
-        (qpat_x_assum `def_dominates_uses fn` mp_tac >>
-         simp[def_dominates_uses_def] >>
-         metis_tac[listTheory.MEM_EL]) >>
-      metis_tac[sue_expand_function_supply_phi_edge_uses]) >>
-  simp[] >> rpt strip_tac >>
-  drule_all sue_segments_supply_use_origin >> strip_tac
-  >- (`(EL i bb.bb_instructions).inst_opcode <> PHI` by
-        (strip_tac >> drule sue_segments_supply_length >> strip_tac >>
-         drule_all sue_segments_supply_index >> strip_tac >>
-         `EL i segs = [EL i bb.bb_instructions]` by
-           gvs[sue_expand_inst_supply_def, sue_should_skip_def] >>
-         `EL k (FLAT segs) = EL j (EL i segs)` by
-           metis_tac[sue_segment_offset_el] >>
-         gvs[]) >>
-      `def_available_at fn bb (SOME (EL i bb.bb_instructions)) v` by
-        (qpat_x_assum `def_dominates_uses fn` mp_tac >>
-         simp[def_dominates_uses_def] >> metis_tac[listTheory.MEM_EL]) >>
-      drule_all sue_expand_function_supply_available_ordinary >>
-      simp[]) >>
-  `fn_reachable fn' bb'.bb_label` by metis_tac[all_reachable_def] >>
-  `k < LENGTH bb'.bb_instructions /\
-   MEM v (EL h bb'.bb_instructions).inst_outputs` by simp[] >>
-  drule_all sue_available_local >> simp[]
+        (qpat_assum `def_dominates_uses fn`
+          (mp_tac o REWRITE_RULE [def_dominates_uses_def]) >>
+         disch_then (qspecl_then [`bb`,`EL i bb.bb_instructions`] mp_tac) >> simp[]) >>
+      `inst'.inst_id = (EL i bb.bb_instructions).inst_id` by metis_tac[] >>
+      qpat_assum `inst'.inst_opcode = PHI` (fn th => rewrite_tac[th]) >>
+      irule sue_expand_function_supply_phi_edge_uses >>
+      qpat_x_assum `inst' = EL _ _` kall_tac >>
+      qpat_x_assum `inst' = EL _ _` kall_tac >>
+      asm_rewrite_tac[] >>
+      qexistsl [`bb`,`fn`,`EL i bb.bb_instructions`,`s`,`s'`] >> simp[]) >>
+  qpat_assum `inst'.inst_opcode <> PHI` (fn th => rewrite_tac[th]) >>
+  rpt strip_tac >>
+  `inst' = EL (sue_segment_offset ps i + j) bb'.bb_instructions` by metis_tac[] >>
+  qpat_assum `inst' = EL (_ + _) bb'.bb_instructions` SUBST1_TAC >>
+  `(EL j (EL i ps)).inst_opcode <> PHI /\
+   MEM (Var v) (EL j (EL i ps)).inst_operands` by metis_tac[] >>
+  irule sue_segment_use_available >> asm_rewrite_tac[] >>
+  qexistsl [`bb`,`fn`,`s`,`s'`] >> asm_rewrite_tac[]
+QED
+
+Theorem sue_expand_function_supply_def_dominates_uses:
+  wf_function fn /\ fn_inst_wf fn /\ all_reachable fn /\ def_dominates_uses fn /\
+  ir_supply_covers_fn s fn /\ sue_expand_function_supply s fn = (fn',s') ==>
+  def_dominates_uses fn'
+Proof
+  strip_tac >> drule_all sue_supply_replay >> strip_tac >>
+  irule sue_function_dominance_valid >> qexistsl [`fn`,`t`,`t'`] >> simp[]
 QED
 
 (* Counterexample: expansion creates variable uses in an unreachable block. *)
@@ -3268,8 +5215,8 @@ Definition sue_ce_out_def:
   sue_ce_out = mk_raw_function "ce"
     [<| bb_label := "e"; bb_instructions := [mk_inst 0 STOP [] []] |>;
      <| bb_label := "u"; bb_instructions :=
-       [mk_inst 4 ASSIGN [Lit 0w] ["formal_var_1"];
-        mk_inst 3 ASSIGN [Lit 1w] ["formal_var_0"];
+       [mk_inst 3 ASSIGN [Lit 1w] ["formal_var_0"];
+        mk_inst 4 ASSIGN [Lit 0w] ["formal_var_1"];
         mk_inst 1 ADD [Var "formal_var_1"; Var "formal_var_0"] ["x"];
         mk_inst 2 STOP [] []] |>]
 End
@@ -3345,10 +5292,13 @@ Theorem sue_expand_function_supply_wf_ssa:
   sue_expand_function_supply s fn = (fn',s') ==>
   wf_ssa fn'
 Proof
-  strip_tac >> drule_all sue_supply_replay >> strip_tac >>
-  gvs[wf_ssa_def] >> conj_tac
-  >- metis_tac[sue_expand_function_supply_ssa_form] >>
-  metis_tac[sue_expand_function_supply_def_dominates_uses]
+  strip_tac >> fs[wf_ssa_def] >> conj_tac
+  >- (drule_all sue_supply_replay >> strip_tac >>
+      `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+      irule sue_expand_function_supply_ssa_form >>
+      qexistsl [`fn`,`t`,`t'`] >> simp[]) >>
+  irule sue_expand_function_supply_def_dominates_uses >>
+  qexistsl [`fn`,`s`,`s'`] >> simp[]
 QED
 
 Theorem sue_expand_inst_supply_operand_copies:
@@ -3361,18 +5311,16 @@ Theorem sue_expand_inst_supply_operand_copies:
         a.inst_operands = [op] /\ a.inst_outputs = [v] /\ nop = Var v)
       i.inst_operands j.inst_operands
 Proof
-  strip_tac >> Cases_on `sue_should_skip i.inst_opcode`
-  >- (gvs[sue_expand_inst_supply_def] >>
-      `!xs : operand list. LIST_REL (\op nop. nop = op) xs xs` by
-        (Induct >> simp[]) >>
-      irule listTheory.LIST_REL_mono >>
-      qexists_tac `\op nop. nop = op` >> simp[]) >>
-  Cases_on `sue_expand_ops_supply dfg i s i.inst_operands 0` >>
-  PairCases_on `r` >> gvs[sue_expand_inst_supply_def] >>
-  qexists_tac `i with inst_operands := r0` >> simp[] >>
-  drule sue_expand_ops_supply_provenance >> strip_tac >>
+  strip_tac >> drule sue_expand_inst_supply_nonempty >> strip_tac >>
+  drule sue_expand_inst_supply_last >> strip_tac >>
+  drule sue_expand_inst_supply_copy_provenance >> strip_tac >>
+  qexists_tac `LAST out` >>
+  `MEM (LAST out) out` by simp[rich_listTheory.MEM_LAST_NOT_NIL] >>
+  `sue_should_skip i.inst_opcode ==> LAST out = i` by
+    (strip_tac >> gvs[sue_expand_inst_supply_def]) >>
+  asm_rewrite_tac[] >>
   irule listTheory.LIST_REL_mono >> goal_assum (drule_at Any) >>
-  simp[] >> metis_tac[]
+  simp[] >> metis_tac[rich_listTheory.MEM_FRONT_NOT_NIL]
 QED
 
 Theorem sue_expand_insts_supply_skip_member:
@@ -3544,28 +5492,58 @@ Proof
   metis_tac[]
 QED
 
+Theorem sue_supply_output_covered:
+  ir_supply_covers_fn s fn /\ MEM i (fn_insts fn) /\
+  MEM v i.inst_outputs ==> MEM v s.irs_used_vars
+Proof
+  strip_tac >>
+  gvs[ir_supply_covers_fn_def, list_subset_def, fn_ir_vars_def,
+      block_ir_vars_def, inst_ir_vars_def, fn_insts_def, fn_insts_blocks_flat,
+      listTheory.EVERY_MEM, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+  metis_tac[inst_ir_vars_def, listTheory.MEM_FLAT,
+            listTheory.MEM_MAP, listTheory.MEM_APPEND]
+QED
+
+Theorem sue_join_fresh_in_prefix[local]:
+  ir_supply_covers_fn s fn /\ sue_join_fold fn s = (g,m,t) /\
+  MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions /\
+  MEM a (sue_join_segment m i) /\ MEM v a.inst_outputs /\
+  ~MEM v s.irs_used_vars ==> sue_join_prefix_copy fn m a
+Proof
+  strip_tac >>
+  `MEM i (fn_insts fn)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+  drule_all singleUseExpansionJoinOriginTheory.sue_join_fold_segment_origin >>
+  strip_tac >> simp[sue_join_prefix_copy_def] >> qexists_tac `i` >>
+  fs[rich_listTheory.FRONT_APPEND] >>
+  gvs[] >> metis_tac[sue_supply_output_covered]
+QED
+
 Theorem sue_expand_function_supply_fresh_unique:
   ir_supply_inst_ok s /\ ir_supply_covers_fn s fn /\
   sue_expand_function_supply s fn = (fn',s') /\
   ~MEM v s.irs_used_vars /\ MEM i (fn_insts fn') /\ MEM j (fn_insts fn') /\
   MEM v i.inst_outputs /\ MEM v j.inst_outputs ==> i = j
 Proof
-  strip_tac >>
-  `!bbs. fn_insts_blocks bbs = FLAT (MAP (\bb. bb.bb_instructions) bbs)` by
-    (Induct >> simp[fn_insts_blocks_def]) >>
-  `EVERY (\v. MEM v s.irs_used_vars)
-     (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn)))` by
-    (gvs[ir_supply_covers_fn_def, list_subset_def, fn_ir_vars_def,
-         block_ir_vars_def, inst_ir_vars_def, fn_insts_def,
-         listTheory.EVERY_MEM, listTheory.MEM_FLAT,
-         listTheory.MEM_MAP] >>
-     metis_tac[inst_ir_vars_def, listTheory.MEM_FLAT,
-               listTheory.MEM_MAP, listTheory.MEM_APPEND]) >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  gvs[sue_expand_function_supply_def, fn_insts_def] >>
-  drule sue_expand_blocks_supply_flat >> strip_tac >>
-  irule sue_expand_insts_supply_fresh_unique >>
-  goal_assum (drule_at Any) >> metis_tac[]
+  strip_tac >> Cases_on `EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)`
+  >- (`EVERY (\v. MEM v s.irs_used_vars)
+         (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn)))` by
+        (simp[listTheory.EVERY_MEM,listTheory.MEM_FLAT,listTheory.MEM_MAP] >>
+         metis_tac[sue_supply_output_covered]) >>
+      Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
+      fs[sue_expand_function_supply_def] >> gvs[] >>
+      drule sue_expand_blocks_supply_flat >> strip_tac >>
+      irule sue_expand_insts_supply_fresh_unique >>
+      qexistsl [`dfg_build_function fn`,`fn_insts fn`,`fn_insts (fn with fn_blocks := q)`,`s`,`r`,`v`] >>
+      fs[fn_insts_def,fn_insts_blocks_flat]) >>
+  Cases_on `sue_join_fold fn s` >> PairCases_on `r` >>
+  rename1 `sue_join_fold fn s = (g,m,t)` >>
+  drule_all sue_expand_function_supply_join >> strip_tac >>
+  fs[] >> qpat_x_assum `_ = fn'` (SUBST_ALL_TAC o SYM) >> fs[sue_join_mem_projected] >>
+  `sue_join_prefix_copy fn m i /\ sue_join_prefix_copy fn m j` by
+    metis_tac[sue_join_fresh_in_prefix] >>
+  irule sue_join_prefix_copy_unique >> conj_tac
+  >- (qexists_tac `v` >> simp[]) >>
+  qexistsl [`fn`,`g`,`m`,`s`,`t`] >> simp[]
 QED
 
 Theorem sue_expand_insts_supply_old_skip:
@@ -3588,32 +5566,120 @@ Proof
   disj2_tac >> first_x_assum irule >> metis_tac[]
 QED
 
-Theorem sue_expand_function_supply_skip_member:
-  sue_expand_function_supply s fn = (fn',s') /\
-  MEM i (fn_insts fn) /\ sue_should_skip i.inst_opcode ==>
-  MEM i (fn_insts fn')
+Theorem sue_join_edge_preserves_last[local]:
+  fn_inst_ids_distinct fn /\ MEM i (fn_insts fn) /\
+  sue_expand_phi_edge_supply fn.fn_blocks ids live (phi,g,m,s) edge =
+    (phi',g',m',s') ==>
+  LAST (sue_join_segment m' i) = LAST (sue_join_segment m i)
+Proof
+  PairCases_on `edge` >> simp[sue_expand_phi_edge_supply_def] >>
+  IF_CASES_TAC >> simp[] >>
+  Cases_on `lookup_block edge1 fn.fn_blocks` >> simp[] >>
+  rename1 `lookup_block _ _ = SOME pred` >>
+  Cases_on `REVERSE pred.bb_instructions` >> simp[] >>
+  rename1 `REVERSE pred.bb_instructions = term::_` >>
+  Cases_on `sue_alloc_assign_supply s (Var edge2)` >> PairCases_on `r` >>
+  simp[GSYM sue_join_segment_def] >> strip_tac >> gvs[sue_join_segment_update] >>
+  Cases_on `i.inst_id = term.inst_id` >> simp[rich_listTheory.LAST_APPEND] >>
+  `MEM term (fn_insts fn)` by
+    (irule venomFnInstsProofsTheory.MEM_fn_insts >> qexists_tac `pred` >>
+     conj_tac >- metis_tac[lookup_block_MEM] >>
+     `MEM term (REVERSE pred.bb_instructions)` by asm_rewrite_tac[listTheory.MEM] >>
+     fs[]) >>
+  `term = i` by metis_tac[venomInstIdsPropsTheory.fn_inst_ids_distinct_inj] >> simp[]
+QED
+
+Theorem sue_join_edges_preserve_last[local]:
+  !edges phi g m s. fn_inst_ids_distinct fn /\ MEM i (fn_insts fn) ==>
+    LAST (sue_join_segment
+      (FST (SND (SND (FOLDL (sue_expand_phi_edge_supply fn.fn_blocks ids live)
+                                             (phi,g,m,s) edges)))) i) =
+    LAST (sue_join_segment m i)
+Proof
+  Induct >> simp[] >> rpt strip_tac >>
+  Cases_on `sue_expand_phi_edge_supply fn.fn_blocks ids live (phi,g,m,s) h` >>
+  PairCases_on `r` >> fs[] >> metis_tac[sue_join_edge_preserves_last]
+QED
+
+Definition sue_join_last_is_def[local]:
+  sue_join_last_is i (g : dfg_analysis,m,s : ir_supply) <=>
+    LAST (sue_join_segment m i) = i
+End
+
+Theorem sue_join_fold_skip_last[local]:
+  fn_inst_ids_distinct fn /\ MEM i (fn_insts fn) /\
+  i.inst_opcode <> PHI /\ sue_should_skip i.inst_opcode /\
+  sue_join_fold fn s = (g,m,t) ==> LAST (sue_join_segment m i) = i
 Proof
   strip_tac >>
-  `!bbs. fn_insts_blocks bbs = FLAT (MAP (\bb. bb.bb_instructions) bbs)` by
-    (Induct >> simp[fn_insts_blocks_def]) >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  gvs[sue_expand_function_supply_def, fn_insts_def] >>
-  drule sue_expand_blocks_supply_flat >> strip_tac >>
-  irule sue_expand_insts_supply_skip_member >> metis_tac[]
+  `sue_join_last_is i (sue_join_fold fn s)` suffices_by simp[sue_join_last_is_def] >>
+  irule sue_join_fold_preserves >>
+  conj_tac >- simp[sue_join_last_is_def,sue_join_segment_def] >>
+  rpt gen_tac >> PairCases_on `st` >> strip_tac >>
+  Cases_on `i = i'` >- gvs[sue_expand_join_inst_supply_def] >>
+  `i.inst_id <> i'.inst_id` by metis_tac[venomInstIdsPropsTheory.fn_inst_ids_distinct_inj] >>
+  Cases_on `i'.inst_opcode = PHI`
+  >- (simp[sue_expand_join_inst_supply_def] >>
+      qmatch_goalsub_abbrev_tac `FOLDL _ _ edges` >>
+      mp_tac (Q.SPECL [`edges`,`i'`,`st0`,`st1`,`st2`] sue_join_edges_preserve_last) >>
+      Cases_on `FOLDL (sue_expand_phi_edge_supply fn.fn_blocks ids live)
+                  (i',st0,st1,st2) edges` >> PairCases_on `r` >>
+      fs[sue_join_last_is_def,sue_join_segment_update]) >>
+  Cases_on `sue_should_skip i'.inst_opcode` >> simp[sue_expand_join_inst_supply_def] >>
+  Cases_on `sue_expand_inst_supply st0 st2 i'` >>
+  fs[sue_join_last_is_def,sue_join_segment_update]
+QED
+
+Theorem sue_expand_function_supply_skip_member:
+  fn_inst_ids_distinct fn /\ sue_expand_function_supply s fn = (fn',s') /\
+  MEM i (fn_insts fn) /\ sue_should_skip i.inst_opcode /\ i.inst_opcode <> PHI ==>
+  MEM i (fn_insts fn')
+Proof
+  strip_tac >> Cases_on `EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)`
+  >- (Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
+      fs[sue_expand_function_supply_def] >> gvs[] >>
+      drule sue_expand_blocks_supply_flat >> strip_tac >>
+      irule sue_expand_insts_supply_skip_member >> simp[] >>
+      qexistsl [`dfg_build_function fn`,`fn_insts fn`,`s`,`r`] >>
+      fs[fn_insts_def,fn_insts_blocks_flat]) >>
+  Cases_on `sue_join_fold fn s` >> PairCases_on `r` >>
+  rename1 `sue_join_fold fn s = (g,m,t)` >>
+  drule_all sue_join_fold_skip_last >> strip_tac >>
+  drule_all sue_expand_function_supply_join >> strip_tac >>
+  fs[] >> qpat_x_assum `_ = fn'` (SUBST_ALL_TAC o SYM) >>
+  simp[sue_join_mem_projected] >>
+  drule venomFnInstsProofsTheory.fn_insts_mem_block >> strip_tac >>
+  qexistsl [`bb`,`i`] >> simp[] >>
+  `sue_join_segment m i <> []` by
+    (drule_all singleUseExpansionJoinOriginTheory.sue_join_fold_segment_origin >>
+     strip_tac >> simp[]) >>
+  metis_tac[rich_listTheory.MEM_LAST_NOT_NIL]
 QED
 
 Theorem sue_expand_function_supply_old_skip:
-  ir_supply_inst_ok s /\ sue_expand_function_supply s fn = (fn',s') /\
+  fn_inst_ids_distinct fn /\ ir_supply_inst_ok s /\ sue_expand_function_supply s fn = (fn',s') /\
   MEM j (fn_insts fn') /\ MEM v j.inst_outputs /\ MEM v s.irs_used_vars /\
-  sue_should_skip j.inst_opcode ==> MEM j (fn_insts fn)
+  sue_should_skip j.inst_opcode /\ j.inst_opcode <> PHI ==> MEM j (fn_insts fn)
 Proof
-  strip_tac >>
-  `!bbs. fn_insts_blocks bbs = FLAT (MAP (\bb. bb.bb_instructions) bbs)` by
-    (Induct >> simp[fn_insts_blocks_def]) >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
-  gvs[sue_expand_function_supply_def, fn_insts_def] >>
-  drule sue_expand_blocks_supply_flat >> strip_tac >>
-  irule sue_expand_insts_supply_old_skip >> metis_tac[]
+  strip_tac >> Cases_on `EVERY (\i. i.inst_opcode <> PHI) (fn_insts fn)`
+  >- (Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >>
+      fs[sue_expand_function_supply_def] >> gvs[] >>
+      drule sue_expand_blocks_supply_flat >> strip_tac >>
+      irule sue_expand_insts_supply_old_skip >> simp[] >>
+      qexistsl [`dfg_build_function fn`,`fn_insts (fn with fn_blocks := q)`,`s`,`r`,`v`] >>
+      fs[fn_insts_def,fn_insts_blocks_flat]) >>
+  Cases_on `sue_join_fold fn s` >> PairCases_on `r` >>
+  rename1 `sue_join_fold fn s = (g,m,t)` >>
+  drule_all sue_expand_function_supply_join >> strip_tac >>
+  fs[] >> qpat_x_assum `_ = fn'` (SUBST_ALL_TAC o SYM) >> fs[sue_join_mem_projected] >>
+  `MEM i (fn_insts fn)` by metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
+  drule_all singleUseExpansionJoinOriginTheory.sue_join_fold_segment_source >> strip_tac >>
+  `~MEM j pre` by
+    (strip_tac >> `MEM j (FRONT (sue_join_segment m i))` by simp[rich_listTheory.FRONT_APPEND] >>
+     drule_all sue_join_fold_copy_fresh >> simp[]) >>
+  `j = i with inst_operands := ops` by fs[] >>
+  `i.inst_opcode <> PHI /\ sue_should_skip i.inst_opcode` by gvs[] >>
+  drule_all sue_join_fold_skip_last >> simp[rich_listTheory.LAST_APPEND] >> metis_tac[]
 QED
 
 Theorem sue_supply_operand_covered:
@@ -3723,18 +5789,30 @@ Proof
   drule_all sue_expand_insts_supply_operand_copies_back >> simp[]
 QED
 
-Theorem sue_supply_output_covered:
-  ir_supply_covers_fn s fn /\ MEM i (fn_insts fn) /\
-  MEM v i.inst_outputs ==> MEM v s.irs_used_vars
+(* Raw recursion records the copied operand even for an unaligned caller.
+   Only the stronger claim that copies do not read labels needs alignment. *)
+Theorem sue_expand_ops_supply_raw_copies:
+  !ops dfg inst s k assigns new_ops s'.
+    sue_expand_ops_supply dfg inst s ops k = (assigns,new_ops,s') ==>
+    EVERY (\a. ?op v. a.inst_opcode = ASSIGN /\
+      a.inst_operands = [op] /\ a.inst_outputs = [v]) assigns /\
+    LIST_REL (\op nop. nop = op \/ ?a v. MEM a assigns /\
+      a.inst_opcode = ASSIGN /\ a.inst_operands = [op] /\
+      a.inst_outputs = [v] /\ nop = Var v) ops new_ops
 Proof
-  strip_tac >>
-  `!bbs. fn_insts_blocks bbs = FLAT (MAP (\bb. bb.bb_instructions) bbs)` by
-    (Induct >> simp[fn_insts_blocks_def]) >>
-  gvs[ir_supply_covers_fn_def, list_subset_def, fn_ir_vars_def,
-      block_ir_vars_def, inst_ir_vars_def, fn_insts_def,
-      listTheory.EVERY_MEM, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
-  metis_tac[inst_ir_vars_def, listTheory.MEM_FLAT,
-            listTheory.MEM_MAP, listTheory.MEM_APPEND]
+  Induct >- simp[sue_expand_ops_supply_def] >> rpt gen_tac >>
+  simp[Once sue_expand_ops_supply_def] >> IF_CASES_TAC >> simp[]
+  >- (Cases_on `sue_alloc_assign_supply s h` >> PairCases_on `r` >>
+      rename1 `sue_alloc_assign_supply s h = (a,nop,t)` >>
+      Cases_on `sue_expand_ops_supply dfg inst t ops (k + 1)` >> PairCases_on `r` >>
+      rename1 `sue_expand_ops_supply dfg inst t ops (k + 1) = (pre,nops,t')` >>
+      strip_tac >> gvs[] >> drule sue_alloc_assign_supply_copy >> strip_tac >>
+      first_x_assum drule >> strip_tac >> simp[] >>
+      conj_tac >- (disj2_tac >> qexists_tac `a` >> simp[]) >>
+      irule listTheory.LIST_REL_mono >> goal_assum (drule_at Any) >>
+      simp[] >> metis_tac[]) >>
+  Cases_on `sue_expand_ops_supply dfg inst s ops (k + 1)` >> PairCases_on `r` >>
+  strip_tac >> gvs[] >> first_x_assum drule >> simp[]
 QED
 
 (* Syntactic inverse of the fresh operand-copy prefix. *)
@@ -3744,10 +5822,9 @@ Theorem sue_expand_ops_supply_copy_shape:
   EVERY (\a. a.inst_opcode = ASSIGN /\ LENGTH a.inst_outputs = 1 /\
               LENGTH a.inst_operands = 1) assigns
 Proof
-  strip_tac >> drule_all sue_expand_ops_supply_prefix >> strip_tac >>
-  drule sue_expand_ops_supply_copy_sources >> strip_tac >>
-  fs[listTheory.EVERY_MEM] >> rpt strip_tac >>
-  res_tac >> gvs[]
+  strip_tac >> drule sue_expand_ops_supply_raw_copies >> strip_tac >>
+  fs[listTheory.EVERY_MEM] >> rpt strip_tac >> first_x_assum drule >>
+  strip_tac >> simp[]
 QED
 
 Theorem sue_expand_ops_supply_resolve_protected:
@@ -3764,6 +5841,26 @@ Proof
   metis_tac[listTheory.MEM_REVERSE]
 QED
 
+Theorem sue_resolve_unique_copy[local]:
+  !xs. ALL_DISTINCT (FLAT (MAP (\a. a.inst_outputs) xs)) /\
+  MEM a xs /\ a.inst_opcode = ASSIGN /\ a.inst_operands = [op] /\
+  a.inst_outputs = [v] /\
+  (!w. op = Var w ==> ~MEM w (FLAT (MAP (\a. a.inst_outputs) xs))) ==>
+  resolve_block_assigns xs (Var v) = op
+Proof
+  Induct >> simp[listTheory.ALL_DISTINCT_APPEND] >> rpt strip_tac
+  >- (gvs[contextCodegenRelTheory.resolve_block_assigns_def] >>
+      irule resolve_block_assigns_no_write >> Cases_on `op` >> simp[] >>
+      fs[listTheory.EVERY_MEM,listTheory.MEM_FLAT,listTheory.MEM_MAP] >> metis_tac[]) >>
+  `MEM v (FLAT (MAP (\a. a.inst_outputs) xs))` by
+    (simp[listTheory.MEM_FLAT,listTheory.MEM_MAP] >>
+     qexists_tac `[v]` >> simp[] >> qexists_tac `a` >> simp[]) >>
+  `~MEM v h.inst_outputs` by
+    (qpat_assum `!e. MEM e h.inst_outputs ==> _`
+       (qspec_then `v` mp_tac) >> simp[]) >>
+  simp[contextCodegenRelTheory.resolve_block_assigns_def]
+QED
+
 Theorem sue_expand_ops_supply_resolve:
   !ops dfg inst s k assigns new_ops s'.
   ir_supply_inst_ok s /\
@@ -3772,55 +5869,20 @@ Theorem sue_expand_ops_supply_resolve:
   LIST_REL (\op op'. resolve_block_assigns (REVERSE assigns) op' = op)
            ops new_ops
 Proof
-  Induct_on `ops` >- simp[sue_expand_ops_supply_def] >>
-  rpt gen_tac >> strip_tac >>
-  Cases_on `sue_expand_ops_supply dfg inst s ops (k + 1)` >>
-  PairCases_on `r` >>
-  rename1 `sue_expand_ops_supply dfg inst s ops (k + 1) =
-            (more_assigns,more_ops,s1)` >>
-  `sue_supply_extends s s1` by metis_tac[sue_expand_ops_supply_extends] >>
-  `ir_supply_inst_ok s1` by gvs[sue_supply_extends_def] >>
-  `LIST_REL (\op op'. resolve_block_assigns (REVERSE more_assigns) op' = op)
-            ops more_ops` by (first_x_assum irule >> metis_tac[listTheory.MEM]) >>
-  Cases_on `~sue_needs_assign dfg inst k`
-  >- (gvs[Once sue_expand_ops_supply_def] >>
-      drule_at (Pat `sue_expand_ops_supply _ _ _ _ _ = _`)
-        sue_expand_ops_supply_resolve_protected >>
-      simp[] >> disch_then irule >> metis_tac[listTheory.MEM]) >>
-  Cases_on `h`
-  >- suspend "allocated"
-  >- (Cases_on `LENGTH (dfg_get_uses dfg s'') = 1 /\
-                 sue_count_remaining (Var s'') ops = 0`
-      >- (gvs[Once sue_expand_ops_supply_def] >>
-          drule_at (Pat `sue_expand_ops_supply _ _ _ _ _ = _`)
-            sue_expand_ops_supply_resolve_protected >>
-          simp[] >> disch_then irule >> metis_tac[listTheory.MEM]) >>
-      suspend "allocated") >>
-  gvs[Once sue_expand_ops_supply_def, resolve_block_assigns_nonvar]
-QED
-
-Resume sue_expand_ops_supply_resolve[allocated]:
-  markerLib.RESUME_TAC >> (qmatch_goalsub_abbrev_tac `LIST_REL _ (source::ops) new_ops` >>
-  Cases_on `sue_alloc_assign_supply s1 source` >> PairCases_on `r` >>
-  drule_all sue_alloc_assign_supply_contract >> strip_tac >>
-  drule sue_alloc_assign_supply_shape >> strip_tac >>
-  drule_all sue_expand_ops_supply_copy_shape >> strip_tac >>
+  rpt strip_tac >> drule sue_expand_ops_supply_raw_copies >> strip_tac >>
   drule_all sue_expand_ops_supply_prefix >> strip_tac >>
-  gvs[Abbr `source`, Once sue_expand_ops_supply_def] >>
-  simp[resolve_block_assigns_copy_append, listTheory.EVERY_MEM, listTheory.MEM_REVERSE] >>
-  conj_tac
-  >- (`resolve_block_assigns (REVERSE more_assigns) (Var v) = Var v` by
-        (irule resolve_block_assigns_no_write >>
-         gvs[listTheory.EVERY_MEM, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
-         metis_tac[listTheory.MEM_REVERSE]) >>
-      simp[contextCodegenRelTheory.resolve_block_assigns_def]) >>
-  fs[listTheory.LIST_REL_EL_EQN] >> rpt strip_tac >> simp[] >>
-  `MEM (EL n ops) ops` by (simp[listTheory.MEM_EL] >> metis_tac[]) >>
-  Cases_on `EL n ops` >> simp[contextCodegenRelTheory.resolve_block_assigns_def] >>
-  `~(s' = v)` by metis_tac[] >> simp[])
+  qpat_x_assum `LIST_REL _ ops new_ops` (mp_tac o REWRITE_RULE [listTheory.LIST_REL_EL_EQN]) >>
+  strip_tac >> simp[listTheory.LIST_REL_EL_EQN] >> qx_gen_tac `n` >> strip_tac >>
+  `MEM (EL n ops) ops` by simp[listTheory.EL_MEM] >>
+  qpat_x_assum `!n. n < LENGTH ops ==> _` (qspec_then `n` mp_tac) >>
+  (impl_tac >- asm_rewrite_tac[]) >> BETA_TAC >> strip_tac
+  >- (asm_rewrite_tac[] >> irule sue_expand_ops_supply_resolve_protected >>
+      qexistsl [`dfg`,`inst`,`k`,`new_ops`,`ops`,`s`,`s'`] >> simp[] >> metis_tac[]) >>
+  asm_rewrite_tac[] >> irule sue_resolve_unique_copy >> simp[listTheory.MAP_REVERSE] >>
+  reverse conj_tac >- (qexists_tac `a` >> simp[]) >>
+  simp[listTheory.MEM_FLAT] >> rpt strip_tac >>
+  fs[listTheory.EVERY_MEM,listTheory.MEM_FLAT] >> metis_tac[]
 QED
-
-Finalise sue_expand_ops_supply_resolve
 
 Theorem sue_expand_inst_supply_resolve:
   ir_supply_inst_ok s /\
@@ -3837,14 +5899,19 @@ Proof
   >- (gvs[sue_expand_inst_supply_def,
           contextCodegenRelTheory.resolve_block_assigns_def,
           listTheory.LIST_REL_EL_EQN]) >>
-  Cases_on `sue_expand_ops_supply dfg inst s inst.inst_operands 0` >>
+  qabbrev_tac `xs = python_stack_operands inst.inst_opcode inst.inst_operands` >>
+  `!v. MEM (Var v) xs ==> MEM v s.irs_used_vars` by simp[Abbr `xs`] >>
+  Cases_on `sue_expand_ops_supply dfg (inst with inst_operands := xs) s xs 0` >>
   PairCases_on `r` >> gvs[sue_expand_inst_supply_def] >>
-  drule_all sue_expand_ops_supply_resolve >> strip_tac >>
+  rename1 `sue_expand_ops_supply _ _ _ _ _ = (pre,ys,t)` >>
   drule_all sue_expand_ops_supply_copy_shape >> strip_tac >>
-  simp[rich_listTheory.FRONT_APPEND_NOT_NIL] >> rpt strip_tac >>
-  drule_at (Pat `sue_expand_ops_supply _ _ _ _ _ = _`)
-    sue_expand_ops_supply_resolve_protected >>
-  simp[]
+  drule_all sue_expand_ops_supply_resolve >> strip_tac >>
+  `LENGTH inst.inst_operands = LENGTH ys` by
+    (imp_res_tac listTheory.LIST_REL_LENGTH >> fs[Abbr `xs`]) >>
+  simp[rich_listTheory.FRONT_APPEND,rich_listTheory.LAST_APPEND] >> conj_tac
+  >- (drule (iffLR sue_stack_operands_rel) >> fs[Abbr `xs`]) >>
+  rpt strip_tac >> irule sue_expand_ops_supply_resolve_protected >>
+  qexistsl [`dfg`,`inst with inst_operands := xs`,`0`,`ys`,`xs`,`s`,`t`] >> simp[]
 QED
 
 Theorem sue_expand_inst_supply_step_back:

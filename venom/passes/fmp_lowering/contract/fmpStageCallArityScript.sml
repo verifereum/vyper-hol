@@ -15,7 +15,7 @@ Ancestors
   fmpStageRel fmpStageOpBaseActual fmpStageCoverBackFmpArity fmpStepBridge
   fmpStepLayout fmpLowerDefs
   fmpLowerProps concretizeStageLookup o1MakeSsaRows o1ContractMakeSsaReplay
-  o1ContractSimplifyCfg o1ContractSimplifyCfgParams o1ContractSue
+  o1ContractSimplifyCfg o1ContractSimplifyCfgParams
   o1ContractSueStep o1DftStep o1ContractCfgNorm o1ContractCfgNormStep
   o1PassContract callLayoutDefs venomExecSemantics venomPassSchedule
   venomPassDispatcher venomFnScheduleRunner fcgDefs fcgBridge venomWf
@@ -43,12 +43,15 @@ Proof
 QED
 
 Theorem sue_pass_user_param_count[local]:
-  fn_pass_step rpolicy (CFP_Simple VP_SingleUseExpansion) observed s fn out ==>
+  fn_pass_step rpolicy (CFP_Simple VP_SingleUseExpansion) observed s fn out /\
+  o1_fn_shape C fn ==>
   LENGTH (fn_user_param_insts out.fpo_function) =
     LENGTH (fn_user_param_insts fn)
 Proof
-  strip_tac >> drule sue_pass_step_replay >> strip_tac >>
-  drule sue_expand_function_supply_user_param_count >> simp[]
+  simp[fn_pass_step_def] >> strip_tac >>
+  Cases_on `sue_expand_function_supply s fn` >> gvs[] >>
+  `wf_function fn` by fs[o1_fn_shape_def] >>
+  drule_all sue_expand_function_supply_user_param_count >> simp[]
 QED
 
 Theorem dft_pass_user_param_count[local]:

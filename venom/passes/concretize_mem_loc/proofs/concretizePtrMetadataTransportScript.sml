@@ -15,8 +15,8 @@ QED
 Theorem ptr_sue_mems[local]:
   (FST (sue_expand_function_supply s fn)).fn_mems_used = fn.fn_mems_used
 Proof
-  simp[sue_expand_function_supply_def] >>
-  Cases_on `sue_expand_blocks_supply (dfg_build_function fn) s fn.fn_blocks` >> simp[]
+  Cases_on `sue_expand_function_supply s fn` >> simp[] >>
+  drule sue_expand_function_supply_mems_used >> simp[]
 QED
 
 Theorem ptr_dft_mems[local]:
