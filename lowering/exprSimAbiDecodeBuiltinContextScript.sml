@@ -22,7 +22,7 @@ Theorem abi_decode_builtin_context:
       SOME(d,type_memory_bytes ce ty)) /\
   eval_operand (FST ops) t = SOME(n2w d) /\
   eval_operand (FST (SND ops)) t = SOME(n2w(p+32)) /\
-  eval_operand (SND (SND ops)) t = SOME(n2w(LENGTH bs)) /\
+  eval_operand (SND (SND ops)) t = SOME(n2w(p+32+LENGTH bs)) /\
   fresh_vars_wrt limit_st t /\ abi_decode_entry ready t /\
   decode_site_resources ctx func s /\ decode_site_resources ctx func t /\
   fn_inst_ids_distinct func /\
@@ -44,7 +44,7 @@ Theorem abi_decode_builtin_context:
   abi_decode_context_pre ctx func ce env ty tv limit_st st.cs_next_var
     (scratch UNION {a | d <= a /\ a < d+type_memory_bytes ce ty})
     (abi_decode_sites ready.cs_next_id last) ready
-    (FST ops) (Lit 0w) (FST (SND ops)) (SND (SND ops)) (p+32) bs 0 d t
+    (FST ops) (FST (SND ops)) (Lit 0w) (SND (SND ops)) (p+32) bs 0 d t
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `alloca_inv s` by fs[decode_site_resources_def] >>
@@ -68,7 +68,7 @@ Proof
     ~(d <= a /\ a < d+type_memory_bytes ce ty)` by
     (fs[abi_footprint_disjoint_def] >> rpt strip_tac >> decide_tac) >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  simp[abi_decode_context_pre_def, abi_decoder_operand_live_def, eval_operand_def] >>
+  simp[abi_decode_context_pre_def, abi_decode_source_origin_def, abi_decoder_operand_live_def, eval_operand_def] >>
   rpt conj_tac >- metis_tac[] >>
   rpt strip_tac >> gvs[] >> metis_tac[]
 QED
