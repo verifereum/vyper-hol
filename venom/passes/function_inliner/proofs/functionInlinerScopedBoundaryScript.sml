@@ -3,6 +3,8 @@ Ancestors
   functionInlinerSpliceHistory functionInlinerScopedFit functionInlinerScopedRoom
   functionInlinerRestoreLive extendRestoreGeometry pointerConfinedDefs
   functionInlinerSiteFitEntry
+  frameFiniteExecution frameFiniteControl
+  functionInlinerDefs functionInlinerSiteLayout indexedLists rich_list
   functionInlinerSiteRun functionInlinerSiteGuard functionInlinerSiteRel functionInlinerSiteInv
   functionInlinerContract functionInlinerDecodeHeadroom functionInlinerOrigin
   frameJointTransition frameExecutionPrefix frameSelectedDecoration
@@ -36,6 +38,171 @@ Triviality inl_boundary_value_effects:
 Proof
   rw[is_param_opcode_iff, lower_event_allocates_def, lower_event_consumes_def,
      lower_event_sets_fmp_def] >> fs[]
+QED
+
+Triviality inl_boundary_record_block:
+  lower_budget_path F (D,lo,explicit,C) root h marks p /\
+  active_inst p.bp_fn i p.bp_state /\ is_terminator i.inst_opcode /\
+  step_inst fuel C i p.bp_state = OK post /\ ~post.vs_halted /\
+  enters_block p.bp_fn post entered /\ active_inst p.bp_fn next entered ==>
+  ?marks' q.
+    lower_budget_path F (D,lo,explicit,C) root
+      (h ++ [BudgetStep (LENGTH h) p i fuel (OK post) q]) marks' q /\
+    q.bp_fn = p.bp_fn /\ q.bp_stack = p.bp_stack /\ q.bp_state = entered
+Proof
+  strip_tac >>
+  qexistsl_tac [`marks ++ MAP (\key. key IN explicit)
+      (gas_events_step fuel C p.bp_fn.fn_name i p.bp_state)`,
+    `p with <|bp_state := entered; bp_prov := entry_prov p.bp_fn post p.bp_prov;
+       bp_taint := entry_taint_vars p.bp_fn post p.bp_taint|>`] >> simp[] >>
+  irule lower_budget_path_block >> simp[] >>
+  conj_tac >- (qexists_tac `next` >> simp[]) >>
+  qexists_tac `entered` >> simp[]
+QED
+
+Theorem inl_first_cut_record_return_tail:
+  (!C i s r. finite_step C i s r ==> T) /\
+  (!C bb s r. finite_block C bb s r ==>
+    !fn post entered next D lo explicit root h marks p.
+      r = OK post /\ p.bp_fn = fn /\ p.bp_state = s /\
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      (!k. s.vs_inst_idx <= k /\ k < LENGTH bb.bb_instructions ==>
+        MEM (EL k bb.bb_instructions).inst_opcode [ASSIGN; JMP]) /\
+      enters_block fn post entered /\ active_inst fn next entered /\
+      lower_budget_path F (D,lo,explicit,C) root h marks p ==>
+      ?tail marks' q.
+        tail <> [] /\
+        (case HD tail of BudgetStep k pre i fuel result dst => pre = p | _ => F) /\
+        EVERY (\event. case event of
+          BudgetStep k pre i fuel result dst => MEM i.inst_opcode [ASSIGN; JMP]
+          | _ => F) tail /\
+        lower_budget_path F (D,lo,explicit,C) root (h ++ tail) marks' q /\
+        q.bp_fn = fn /\ q.bp_stack = p.bp_stack /\ q.bp_state = entered) /\
+  (!C fn s r. finite_run C fn s r ==> T)
+Proof
+  ho_match_mp_tac finite_step_strongind >> simp[] >> rpt conj_tac
+  >- (rpt gen_tac >> strip_tac >> Cases_on `post.vs_halted` >> gvs[] >>
+      rpt gen_tac >> strip_tac >> gvs[] >>
+      `active_inst p.bp_fn i p.bp_state` by
+        metis_tac[contextCodegenRelPropsTheory.lookup_instruction_active] >>
+      `MEM i.inst_opcode [ASSIGN; JMP]` by
+        (qpat_x_assum `!k. _ /\ _ ==> _` (qspec_then `p.bp_state.vs_inst_idx` mp_tac) >>
+         fs[get_instruction_def, AllCaseEqs()]) >>
+      drule (cj 1 finite_execution_realizable) >> strip_tac >>
+      `step_inst n C i p.bp_state = OK post` by simp[] >>
+      drule_all inl_boundary_record_block >>
+      disch_then (qx_choosel_then [`tm`,`q`] strip_assume_tac) >>
+      qexistsl_tac [`[BudgetStep (LENGTH h) p i n (OK post) q]`,`tm`,`q`] >> fs[])
+  >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> gvs[] >>
+      rename1 `finite_step C i p.bp_state (OK mid)` >>
+      `active_inst p.bp_fn i p.bp_state` by
+        metis_tac[contextCodegenRelPropsTheory.lookup_instruction_active] >>
+      `MEM i.inst_opcode [ASSIGN; JMP]` by
+        (qpat_x_assum `!k. _ /\ _ ==> _` (qspec_then `p.bp_state.vs_inst_idx` mp_tac) >>
+         fs[get_instruction_def, AllCaseEqs()]) >>
+      `i.inst_opcode <> INVOKE` by fs[] >>
+      drule_all finite_block_next_active >> strip_tac >>
+      drule_all finite_step_nonterminator_control >> strip_tac >>
+      drule (cj 1 finite_execution_realizable) >> strip_tac >>
+      `step_inst n C i p.bp_state = OK mid` by simp[] >>
+      drule_all inl_room_record_value_step >>
+      disch_then (qx_choosel_then [`tm`,`q`] strip_assume_tac) >>
+      first_x_assum (qspecl_then [`entered`,`next`,`D`,`lo`,`explicit`,
+        `root`,`h ++ [BudgetStep (LENGTH h) p i n (OK mid) q]`,`tm`,`q`] mp_tac) >>
+      impl_tac >- simp[] >>
+      disch_then (qx_choosel_then [`tail`,`tm'`,`q'`] strip_assume_tac) >>
+      qpat_x_assum `lower_budget_path F _ root ((_ ++ [_]) ++ tail) tm' q'`
+        (assume_tac o REWRITE_RULE [APPEND] o ONCE_REWRITE_RULE [GSYM APPEND_ASSOC]) >>
+      qexistsl_tac [`BudgetStep (LENGTH h) p i n (OK mid) q::tail`,`tm'`,`q'`] >>
+      fs[]) >>
+  rpt strip_tac >> gvs[]
+QED
+
+Triviality inl_boundary_return_suffix_opcodes:
+  MEM i.inst_opcode [RET; RETFMP] /\
+  MAP inline_inst_fields code = MAP inline_inst_fields
+    (FST (rewrite_inline_inst [] outs ret i 0)) ==>
+  !j. MEM j code ==> MEM j.inst_opcode [ASSIGN; JMP]
+Proof
+  `!ops. EVERY (\j. j.inst_opcode = ASSIGN \/ j.inst_opcode = JMP)
+    (MAPi (\n rv. <|inst_id := 0; inst_opcode := ASSIGN;
+      inst_operands := [rv]; inst_outputs := [EL n outs]|>) ops)` by
+    simp[EVERY_EL, EL_MAPi] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (mp_tac o Q.AP_TERM `EVERY (\fields. MEM (FST fields) [ASSIGN; JMP])`)) >>
+  fs[EVERY_MAP, inline_inst_fields_def, rewrite_inline_inst_def, is_param_opcode_def,
+     LET_THM, EVERY_APPEND] >> simp[EVERY_MEM]
+QED
+
+Theorem inl_first_cut_record_flat_return:
+  inl_splice_recorded_path C C' site root troot h th p tp links /\
+  lower_budget_path F (D,lo,explicit,C) root
+    (h ++ [BudgetReturn (LENGTH h) p i fuel ret post bound q]) marks q /\
+  lower_budget_path F (D,lo,explicit,C') troot th tmarks tp /\
+  p.bp_fn = site.site_callee /\ tp.bp_fn = site.site_target /\
+  lookup_block tp.bp_state.vs_current_bb tp.bp_fn.fn_blocks = SOME bb /\
+  MEM ri.inst_opcode [RET; RETFMP] /\
+  MAP inline_inst_fields (DROP tp.bp_state.vs_inst_idx bb.bb_instructions) =
+    MAP inline_inst_fields (FST (rewrite_inline_inst [] outs site.site_return ri 0)) /\
+  exec_block tfuel C' bb tp.bp_state = OK tpost /\
+  enters_block tp.bp_fn tpost entered /\ active_inst tp.bp_fn next entered /\
+  (!sp dst. MEM (sp,dst) [(p,tp);(q,tp with bp_state := entered)] ==>
+    inl_splice_block_index site sp.bp_fn dst.bp_fn
+      (sp.bp_state.vs_current_bb,sp.bp_state.vs_inst_idx)
+      (dst.bp_state.vs_current_bb,dst.bp_state.vs_inst_idx) /\
+    dst.bp_fn =
+      (if sp.bp_fn = site.site_caller \/
+          (sp.bp_fn = site.site_callee /\
+           ?cf rest. sp.bp_stack = cf::rest /\ cf.cf_fn = site.site_caller /\
+             cf.cf_state.vs_current_bb = site.site_block.bb_label /\
+             cf.cf_state.vs_inst_idx = site.site_index)
+       then site.site_target else sp.bp_fn)) ==>
+  ?tail tq tmarks'.
+    tq.bp_fn = tp.bp_fn /\ tq.bp_stack = tp.bp_stack /\ tq.bp_state = entered /\
+    lower_budget_path F (D,lo,explicit,C') troot (th ++ tail) tmarks' tq /\
+    inl_splice_recorded_path C C' site root troot
+      (h ++ [BudgetReturn (LENGTH h) p i fuel ret post bound q])
+      (th ++ tail) q tq (links ++ [(LENGTH h,LENGTH th)])
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `finite_block C' bb tp.bp_state (OK tpost)` by
+    (simp[finite_block_iff] >> qexists_tac `tfuel` >> simp[]) >>
+  `!k. tp.bp_state.vs_inst_idx <= k /\ k < LENGTH bb.bb_instructions ==>
+       MEM (EL k bb.bb_instructions).inst_opcode [ASSIGN; JMP]` by
+    (mp_tac (Q.INST [`i` |-> `ri`, `ret` |-> `site.site_return`,
+       `code` |-> `DROP tp.bp_state.vs_inst_idx bb.bb_instructions`]
+       (SPEC_ALL inl_boundary_return_suffix_opcodes)) >>
+     impl_tac >- simp[] >> strip_tac >>
+     rpt strip_tac >> first_x_assum irule >>
+     `k - tp.bp_state.vs_inst_idx < LENGTH (DROP tp.bp_state.vs_inst_idx bb.bb_instructions)`
+       by (simp[LENGTH_DROP] >> decide_tac) >>
+     drule EL_MEM >> simp[EL_DROP]) >>
+  mp_tac (Q.SPECL [`C'`,`bb`,`tp.bp_state`,`OK tpost`] (cj 2 inl_first_cut_record_return_tail)) >>
+  simp[] >>
+  disch_then (qspecl_then [`entered`,`next`,`D`,`lo`,
+    `explicit`,`troot`,`th`,`tmarks`,`tp`] mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`tail`,`tm`,`tq`] strip_assume_tac) >>
+  qpat_x_assum `!sp dst. MEM _ _ ==> _` (fn th =>
+    MAP_EVERY (strip_assume_tac o SIMP_RULE (srw_ss()) [] o C Q.SPECL th)
+      [[`p`,`tp`],[`q`,`tp with bp_state := entered`]]) >>
+  Cases_on `tail` >- fs[] >>
+  rename1 `lower_budget_path F _ troot (th ++ te::more) tm tq` >>
+  namedCases_on `te` ["ord pre j jf res dst", "ord pre j callee cs dst",
+    "ord pre j jf tret tend restored dst"]
+  >- (RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >>
+      qpat_x_assum `pre = tp` SUBST_ALL_TAC >>
+      qexistsl_tac [`BudgetStep ord tp j jf res dst::more`,`tq`,`tm`] >>
+      conj_tac >-
+        (qpat_assum `tq.bp_fn = tp.bp_fn` (fn eq =>
+           qpat_assum `tp.bp_fn = site.site_target` (ACCEPT_TAC o TRANS eq))) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      irule inl_splice_recorded_path_edge >> simp[] >>
+      conj_tac >- (qexistsl_tac [`D`,`lo`,`explicit`,`marks`,`tm`] >> simp[]) >>
+      rpt gen_tac >> rpt strip_tac >> gvs[]) >>
+  fs[]
 QED
 
 Theorem inl_first_cut_record_value:
