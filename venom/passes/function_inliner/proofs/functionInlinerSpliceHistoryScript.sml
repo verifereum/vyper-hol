@@ -163,7 +163,7 @@ Proof
   >- (qexistsl_tac [`closing`, `n`] >> fs[EL_TAKE] >> decide_tac)
 QED
 
-Triviality inl_splice_inside_instruction:
+Theorem inl_splice_inside_instruction:
   inl_restore_inside opening a mids closing r bb k /\
   k < LENGTH bb.bb_instructions ==>
   MEM (EL k bb.bb_instructions) (inl_restore_interior opening a mids closing r)
