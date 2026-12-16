@@ -208,9 +208,11 @@ Theorem well_typed_iterator_static_maps_transfer_env[local]:
   well_typed_iterator env1 typ it /\ static_maps_transfer_env env1 env2 ==>
   well_typed_iterator env2 typ it
 Proof
-  Cases_on `it` >>
-  rw[well_typed_iterator_def] >>
-  metis_tac[well_typed_expr_static_maps_transfer_env]
+  strip_tac >>
+  `env2.type_defs = env1.type_defs` by fs[static_maps_transfer_env_def] >>
+  Cases_on `it` >> fs[well_typed_iterator_def] >>
+  rpt conj_tac >> irule well_typed_expr_static_maps_transfer_env >>
+  qexists_tac `env1` >> simp[]
 QED
 
 Theorem atarget_accepts_static_maps_transfer_env[local]:
