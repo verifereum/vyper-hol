@@ -1,6 +1,6 @@
 Theory mmLocalPrefix
 Ancestors
-  mmTransformSupply mmTransform dfgDefs list rich_list
+  mmTransformSupply mmTransform dfgDefs venomFnInstsProofs list rich_list
 
 Definition mm_local_phase_def:
   mm_local_phase dfg phase (bb,s) =
@@ -70,4 +70,14 @@ Proof
   Cases_on `EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]` >>
   simp[mm_local_phase_step_def, mm_local_phase_def, transform_block_mode_supply_def] >>
   pairarg_tac >> simp[]
+QED
+
+Theorem mm_local_prefix_inst_members:
+  index < LENGTH fn0.fn_blocks ==>
+  EVERY (\i. MEM i (fn_insts
+    (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks))) bb.bb_instructions
+Proof
+  strip_tac >> simp[EVERY_MEM] >> rpt strip_tac >>
+  irule venomFnInstsProofsTheory.MEM_fn_insts >>
+  qexists_tac `bb` >> simp[MEM_LUPDATE]
 QED

@@ -1913,7 +1913,7 @@ Proof
   `!d l. (?bs. MEM (d,bs) ws /\ LENGTH bs = l) <=>
     ?j. j < LENGTH is /\ MEM (EL j is).inst_id g.cg_inst_ids /\
       mm_local_write_footprint (EL j is) = SOME (d,l)` by
-    metis_tac[mm_local_canonical_due_log_footprint_captures] >>
+    (mp_tac mm_local_canonical_due_log_footprint_captures >> asm_rewrite_tac[]) >>
   qabbrev_tac `fp = (\p. OPTION_MAP (\(d,l). (d,REPLICATE l (0w:word8)))
                       (mm_local_write_footprint (EL p is)))` >>
   `mm_local_group_coverage is (LENGTH is) fp g /\

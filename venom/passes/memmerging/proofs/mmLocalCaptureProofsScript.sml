@@ -362,16 +362,6 @@ Proof
   simp[invalidate_loads_def] >> IF_CASES_TAC >> simp[]
 QED
 
-Theorem mm_local_prefix_block_members[local]:
-  index < LENGTH fn0.fn_blocks ==>
-  EVERY (\i. MEM i (fn_insts
-    (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks))) bb.bb_instructions
-Proof
-  strip_tac >> simp[EVERY_MEM] >> rpt strip_tac >>
-  irule venomFnInstsProofsTheory.MEM_fn_insts >>
-  qexists_tac `bb` >> simp[MEM_LUPDATE]
-QED
-
 Theorem mm_local_prefix_dfg_defines[local]:
   index < LENGTH fn0.fn_blocks /\
   mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
@@ -380,7 +370,7 @@ Theorem mm_local_prefix_dfg_defines[local]:
 Proof
   strip_tac >> irule mm_dfg_matches_defines >> simp[] >>
   qexists_tac `fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)` >>
-  drule mm_local_prefix_block_members >> simp[EVERY_MEM]
+  drule mm_local_prefix_inst_members >> simp[EVERY_MEM]
 QED
 
 Theorem mm_local_prefix_cached_def_before_cut:
@@ -447,7 +437,7 @@ Proof
   rename1 `IS_SOME opt` >> Cases_on `opt` >> gvs[] >>
   qpat_x_assum `SOME _ = rep_of_group _ _` (assume_tac o SYM) >>
   drule mm_local_rep_member >> strip_tac >> gvs[] >>
-  drule_then (qspec_then `bb` assume_tac) mm_local_prefix_block_members >>
+  drule_then (qspec_then `bb` assume_tac) mm_local_prefix_inst_members >>
   drule_all mm_local_prefix_group_roles_elim >> strip_tac
   >- (`st = i` by metis_tac[mmWfProofsTheory.all_distinct_map_inv] >> gvs[])
   >- (rename1 `MEM copy_inst bb.bb_instructions` >>
@@ -476,7 +466,7 @@ Proof
     (qpat_x_assum `inst_wf w` mp_tac >>
      qpat_x_assum `w.inst_opcode IN _` mp_tac >>
      simp[inst_wf_def] >> strip_tac >> simp[]) >>
-  drule_then (qspec_then `bb` assume_tac) mm_local_prefix_block_members >>
+  drule_then (qspec_then `bb` assume_tac) mm_local_prefix_inst_members >>
   fs[mm_dfg_matches_def, EVERY_MEM] >>
   strip_tac >>
   `dfg_get_inst_by_id phase_dfg w.inst_id = SOME w` by metis_tac[] >>

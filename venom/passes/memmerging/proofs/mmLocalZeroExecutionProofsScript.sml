@@ -383,4 +383,3 @@ Proof
     simp[Abbr `R`, state_equiv_def, execution_equiv_def])) >>
   simp[Abbr `P`] >> metis_tac[venomExecutionReplayPropsTheory.function_forget_vars]
 QED
-

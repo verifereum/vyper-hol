@@ -2,6 +2,8 @@
 Theory mmDloadProofs
 Ancestors
   venomFnInstsProofs mmTraceProofs
+  lowerDloadConfiguredOrigins[qualified,ignore_grammar]
+  makeSsaCurrentExecRuntime[qualified,ignore_grammar]
   mmWfProofs mmDfgProofs
   mmTransformSupply mmCopyEquiv dftGasFromListTraceDefs unitMemInv o1PassLift
   venomFnScheduleRunner passSharedDefs irSupply codegenReadyCompute dominatorProofs
@@ -1341,7 +1343,7 @@ Theorem mm_dload_nonerror_load[local]:
 Proof
   strip_tac >>
   qpat_x_assum `~(?e. step_inst _ _ i s = _)` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_def, exec_read1_def, AllCaseEqs()] >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_read1_def, AllCaseEqs()] >>
   Cases_on `eval_operand src s` >> simp[]
 QED
 
@@ -1743,16 +1745,16 @@ Proof
   >- (`step_inst fuel ctx (mk_dloadbytes_inst i src dst) s = OK t` by
         (`~(?err. step_inst fuel ctx i s = Error err)` by simp[] >>
          drule_all mm_dload_store_step >> simp[]) >>
-      fs[mk_dloadbytes_inst_def, step_inst_non_invoke, step_inst_base_def]) >>
+      fs[mk_dloadbytes_inst_def, step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
   qpat_x_assum `step_inst _ _ i _ = _` mp_tac >>
-  simp[step_inst_non_invoke, step_inst_base_def, exec_write2_def] >>
+  simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_write2_def] >>
   Cases_on `eval_operand dst s` >> Cases_on `eval_operand (Var old) s` >> simp[] >>
   strip_tac >> gvs[] >>
   rename1 `eval_operand dst s = SOME addr` >>
   rename1 `eval_operand (Var old) s = SOME v` >>
   `!op. eval_operand op (mstore (w2n addr) v s) = eval_operand op s` by
     (Cases >> simp[eval_operand_def, lookup_var_def, mstore_def, LET_THM]) >>
-  qexists `v` >> simp[step_inst_non_invoke, step_inst_base_def, exec_read1_def,
+  qexists `v` >> simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_read1_def,
     venomMemPropsTheory.mload_mstore_same, GSYM eval_operand_def]
 QED
 
@@ -1889,7 +1891,7 @@ Proof
     fs[state_equiv_def, execution_equiv_def] >>
   `step_inst fuel ctx reload copied = OK (update_var out value copied)` by
     (qpat_x_assum `step_inst fuel ctx _ u = OK (update_var _ _ _)` mp_tac >>
-     simp[step_inst_non_invoke, step_inst_base_def, exec_read1_def, mload_def] >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_read1_def, mload_def] >>
      Cases_on `eval_operand dst u` >> gvs[] >>
      disch_then (mp_tac o AP_TERM ``lookup_var out``) >>
      simp[blockPrefixEquivTheory.lookup_var_update_var_same]) >>
@@ -2117,66 +2119,6 @@ Proof
   Induct >> simp[REVERSE_APPEND, MAP_APPEND, FLAT_APPEND]
 QED
 
-Theorem mm_dload_revert_layout[local]:
-  b.bb_instructions = pre ++ a :: gap ++ z :: rest /\
-  EVERY (\i. i.inst_opcode = ASSIGN) gap /\
-  a.inst_opcode = RETURNDATACOPY /\ a.inst_operands = [p; src; rds] /\
-  z.inst_opcode = REVERT /\ z.inst_operands = [p'; rds'] /\
-  same_after_assigns (REVERSE pre) src (Lit 0w) /\
-  same_after_assigns (REVERSE pre) p (resolve_block_assigns (REVERSE gap) p') /\
-  same_after_assigns (REVERSE pre) rds (resolve_block_assigns (REVERSE gap) rds') ==>
-  revert_forward_pair b (LENGTH pre) (LENGTH pre + SUC (LENGTH gap))
-Proof
-  strip_tac >>
-  simp[contextCodegenRelTheory.revert_forward_pair_def,
-    venomInstTheory.get_instruction_def, EL_APPEND_EQN,
-    TAKE_APPEND, DROP_APPEND, arithmeticTheory.ADD1] >>
-  rpt conj_tac
-  >- (rpt strip_tac >>
-      `k - LENGTH pre = SUC (k - LENGTH pre - 1) /\
-       k - LENGTH pre - 1 < LENGTH gap` by decide_tac >>
-      gvs[EVERY_EL]) >>
-  `LENGTH pre - (LENGTH gap + (LENGTH pre + 1)) = 0 /\
-   LENGTH pre - (LENGTH pre + 1) = 0 /\
-   LENGTH pre + 1 - (LENGTH gap + (LENGTH pre + 1)) = 0` by decide_tac >>
-  `DROP (LENGTH pre + 1) pre = []` by simp[DROP_EQ_NIL] >> simp[]
-QED
-
-Theorem mm_dload_revert_split[local]:
-  revert_forward_pair b i j ==>
-  ?pre a gap z rest p src rds p' rds'.
-    b.bb_instructions = pre ++ a :: gap ++ z :: rest /\
-    i = LENGTH pre /\ j = LENGTH pre + SUC (LENGTH gap) /\
-    EVERY (\x. x.inst_opcode = ASSIGN) gap /\
-    a.inst_opcode = RETURNDATACOPY /\ a.inst_operands = [p; src; rds] /\
-    z.inst_opcode = REVERT /\ z.inst_operands = [p'; rds'] /\
-    same_after_assigns (REVERSE pre) src (Lit 0w) /\
-    same_after_assigns (REVERSE pre) p (resolve_block_assigns (REVERSE gap) p') /\
-    same_after_assigns (REVERSE pre) rds (resolve_block_assigns (REVERSE gap) rds')
-Proof
-  simp[contextCodegenRelTheory.revert_forward_pair_def,
-       venomInstTheory.get_instruction_def] >>
-  strip_tac >>
-  qexistsl [`TAKE i b.bb_instructions`, `EL i b.bb_instructions`,
-            `TAKE (j - SUC i) (DROP (SUC i) b.bb_instructions)`,
-            `EL j b.bb_instructions`, `DROP (SUC j) b.bb_instructions`] >>
-  simp[] >>
-  `i < LENGTH b.bb_instructions /\ SUC i <= j /\
-    SUC i + (j - SUC i) = j /\ SUC (i + j - SUC i) = j` by decide_tac >>
-  `DROP (SUC i) b.bb_instructions =
-    TAKE (j - SUC i) (DROP (SUC i) b.bb_instructions) ++
-    EL j b.bb_instructions :: DROP (SUC j) b.bb_instructions` by
-    (qspecl_then [`j - SUC i`,`DROP (SUC i) b.bb_instructions`] mp_tac
-       TAKE_DROP_SUC >>
-     pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
-     simp[EL_DROP, DROP_DROP, arithmeticTheory.ADD_CLAUSES]) >>
-  rpt conj_tac
-  >- metis_tac[rich_listTheory.TAKE_DROP_SUC, GSYM APPEND_ASSOC, APPEND]
-  >- (simp[EVERY_EL, LENGTH_TAKE_EQ, LENGTH_DROP, EL_TAKE, EL_DROP] >>
-      rpt strip_tac >> first_x_assum irule >> decide_tac) >>
-  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
-QED
-
 Theorem mm_dload_prefix_before_store[local]:
   (!a store z. xs = a ++ store::z /\ store.inst_id = sid ==>
       EVERY (\j. ~MEM (Var old) j.inst_operands) a) /\
@@ -2209,7 +2151,7 @@ Theorem mm_dload_revert_multi[local]:
 Proof
   strip_tac >>
   qpat_x_assum `f = _` (assume_tac o CONV_RULE (REWR_CONV (GSYM markerTheory.Abbrev_def))) >>
-  drule_then strip_assume_tac mm_dload_revert_split >>
+  drule_then strip_assume_tac lowerDloadConfiguredOriginsTheory.revert_forward_pair_split >>
   rename1 `a.inst_opcode = RETURNDATACOPY` >>
   rename1 `a.inst_operands = [p; data; rds]` >>
   rename1 `z.inst_opcode = REVERT` >>
@@ -2246,9 +2188,9 @@ Proof
   `LENGTH (FLAT (MAP f (TAKE i b.bb_instructions))) = LENGTH image_pre /\
     LENGTH (FLAT (MAP f (TAKE j b.bb_instructions))) = LENGTH image_pre + SUC (LENGTH (MAP g gap))` by
     simp[Abbr `image_pre`, MAP_APPEND, FLAT_APPEND] >>
-  asm_rewrite_tac[] >> irule mm_dload_revert_layout >>
+  asm_rewrite_tac[] >> irule lowerDloadConfiguredOriginsTheory.revert_forward_pair_segment >>
   conj_tac >- simp[EVERY_MAP, Abbr `g`] >>
-  qexistsl [`g a`, `r p`, `r p'`, `r rds`, `r rds'`, `FLAT (MAP f rest)`, `r data`, `g z`] >>
+  qexistsl [`g a`, `g z`, `r p`, `r p'`, `FLAT (MAP f rest)`, `r rds`, `r rds'`, `r data`] >>
   suspend "matches"
 QED
 
@@ -2633,16 +2575,6 @@ Proof
   strip_tac >> metis_tac[mm_dload_term_index]
 QED
 
-Theorem mm_dload_step_keep_lookup[local]:
-  step_inst fuel ctx i s = OK u /\ ~MEM v i.inst_outputs ==>
-  lookup_var v u = lookup_var v s
-Proof
-  strip_tac >> Cases_on `is_terminator i.inst_opcode`
-  >- (drule_all venomExecPropsTheory.step_terminator_preserves_vars >> simp[lookup_var_def]) >>
-  drule_all venomInstPropsTheory.step_preserves_non_output_vars >>
-  simp[lookup_var_def]
-QED
-
 Theorem mm_dload_step_trace_safe[local]:
   EVERY (\((p,k,id),f,i,u). p = [] ==> mm_mem_ok L eom ctx f i u)
         (trace_step [] d fuel ctx fn j t)
@@ -2956,7 +2888,7 @@ Proof
   Cases_on `step_inst fuel ctx i s` >> Cases_on `step_inst fuel ctx j t` >>
   simp[lift_result_def] >> strip_tac >> strip_tac >>
   `j.inst_outputs = i.inst_outputs` by simp[] >>
-  metis_tac[mm_dload_step_keep_lookup]
+  metis_tac[makeSsaCurrentExecRuntimeTheory.current_exec_lookup_unwritten]
 QED
 
 Theorem mm_dload_instruction_position[local]:
@@ -3055,7 +2987,7 @@ Proof
       `inst_wf i` by metis_tac[fn_inst_wf_def, MEM_fn_insts_blocks_iff, venomInstTheory.fn_insts_def] >>
       `i.inst_opcode <> PHI` by
         (strip_tac >> qpat_x_assum `~(?e. step_inst _ _ i a1 = _)` mp_tac >>
-         simp[step_inst_non_invoke, step_inst_base_def]) >>
+         simp[step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
       `!v w q. state_equiv {old;out} v (w with vs_inst_idx := q) ==>
         state_equiv {old;out} (v with vs_inst_idx := SUC a1.vs_inst_idx)
                              (w with vs_inst_idx := SUC a1.vs_inst_idx)` by
@@ -3076,7 +3008,7 @@ Proof
           (irule mm_dload_nonerror_load >> simp[] >> metis_tac[]) >>
         pop_assum strip_assume_tac >>
         `step_inst fuel ctx (mk_nop_from i) a2 = OK a2` by
-          simp[mk_nop_from_def, step_inst_non_invoke, step_inst_base_def] >>
+          simp[mk_nop_from_def, step_inst_non_invoke, step_inst_base_opcode_eqs] >>
         `state_equiv {old;out} u (a2 with vs_inst_idx := a1.vs_inst_idx)` by
           (mp_tac (Q.INST [`vars` |-> `{old;out}`, `s` |-> `a1`, `t` |-> `u`,
                             `u` |-> `a2 with vs_inst_idx := a1.vs_inst_idx`] mm_dload_producer_step) >>
@@ -3108,7 +3040,7 @@ Proof
         `f i = [copy;reload]` by simp[Abbr `copy`, Abbr `reload`, Abbr `f`, mm_dload_multi_inst_def] >>
         `?u. step_inst fuel ctx i a1 = OK u` by
           (qpat_x_assum `~(?e. step_inst _ _ i a1 = _)` mp_tac >>
-           simp[step_inst_non_invoke, step_inst_base_def, exec_write2_def, AllCaseEqs()] >>
+           simp[step_inst_non_invoke, step_inst_base_opcode_eqs, exec_write2_def, AllCaseEqs()] >>
            Cases_on `eval_operand dst a1` >> Cases_on `lookup_var old a1` >>
            simp[eval_operand_def]) >>
         pop_assum strip_assume_tac >>

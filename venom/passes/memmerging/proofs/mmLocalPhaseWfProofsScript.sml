@@ -13,16 +13,6 @@ Ancestors
 Libs
   wordsLib finite_mapLib stepInstBaseLib
 
-Theorem mm_local_prefix_inst_members[local]:
-  index < LENGTH fn0.fn_blocks ==>
-  EVERY (\i. MEM i (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)))
-    bb.bb_instructions
-Proof
-  strip_tac >> simp[EVERY_MEM] >> rpt strip_tac >>
-  irule MEM_fn_insts >> qexists_tac `bb` >> simp[MEM_EL] >>
-  qexists_tac `index` >> simp[EL_LUPDATE]
-QED
-
 Theorem mm_local_surviving_original_store_pin[local]:
   inst_wf u /\ mm_dfg_matches dfg insts /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\

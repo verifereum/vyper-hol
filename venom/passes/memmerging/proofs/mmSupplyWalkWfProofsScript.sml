@@ -127,12 +127,11 @@ QED
 
 Theorem mm_dload_multi_split[local]:
   mm_dload_multi_inst lid sid old src dst id out i =
-  (let j = subst_operands old (Var out) i in
-   if j.inst_id = lid then [mk_nop_from j]
+  (\j. if j.inst_id = lid then [mk_nop_from j]
    else if j.inst_id = sid then
      [mk_dloadbytes_inst (j with inst_id := id) src dst;
       j with <| inst_opcode := MLOAD; inst_operands := [dst]; inst_outputs := [out] |>]
-   else [j])
+   else [j]) (subst_operands old (Var out) i)
 Proof
   `(\op. if op = Var old then Var out else op) = subst_operand old (Var out)` by
     (simp[FUN_EQ_THM] >> Cases >> simp[subst_operand_def]) >>
@@ -284,8 +283,7 @@ Theorem mm_merge_dload_supply_wf:
   n < LENGTH fn.fn_blocks /\ mm_supply_wf_inv s fn /\
   MEM li (fn_insts fn) /\ li.inst_opcode = DLOAD /\
   mm_merge_dload
-    (\_ st. let (id,u) = fresh_inst_id st in
-            let (v,t) = fresh_ir_var u in (id,v,t))
+    (\_ st. (\(id,u). (\(v,t). (id,v,t)) (fresh_ir_var u)) (fresh_inst_id st))
     n (fn,s) li.inst_id = (fn',t) ==>
   LENGTH fn'.fn_blocks = LENGTH fn.fn_blocks /\ mm_supply_wf_inv t fn' /\
   (!i. MEM i (EL n fn.fn_blocks).bb_instructions /\
@@ -359,8 +357,7 @@ Theorem mm_dload_fold_supply_wf[local]:
            li.inst_id = id /\ li.inst_opcode = DLOAD) /\
     ALL_DISTINCT ids /\
     FOLDL (mm_merge_dload
-      (\_ st. let (id,u) = fresh_inst_id st in
-              let (v,t) = fresh_ir_var u in (id,v,t)) n) (fn,s) ids = (fn',t) ==>
+      (\_ st. (\(id,u). (\(v,t). (id,v,t)) (fresh_ir_var u)) (fresh_inst_id st)) n) (fn,s) ids = (fn',t) ==>
     LENGTH fn'.fn_blocks = LENGTH fn.fn_blocks /\ mm_supply_wf_inv t fn'
 Proof
   Induct >> simp[] >> rpt gen_tac >>
@@ -368,8 +365,7 @@ Proof
   qpat_assum `!id. _ ==> ?li. _` (qspec_then `h`
     (strip_assume_tac o SIMP_RULE bool_ss [])) >>
   qabbrev_tac `mid = mm_merge_dload
-      (\_ st. let (id,u) = fresh_inst_id st in
-              let (v,t) = fresh_ir_var u in (id,v,t)) n (fn,s) h` >>
+      (\_ st. (\(id,u). (\(v,t). (id,v,t)) (fresh_ir_var u)) (fresh_inst_id st)) n (fn,s) h` >>
   Cases_on `mid` >> fs[markerTheory.Abbrev_def] >>
   qpat_x_assum `(_,_) = mm_merge_dload _ _ _ _` (assume_tac o SYM) >>
   `LENGTH q.fn_blocks = LENGTH fn.fn_blocks /\ mm_supply_wf_inv r q /\

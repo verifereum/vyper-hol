@@ -1429,8 +1429,9 @@ Proof
      irule mm_local_interval_runtime_capture >> simp[] >>
      qpat_x_assum `!q. h <= q /\ q <= r ==> _` (qspec_then `r` mp_tac) >>
      gvs[] >> metis_tac[]) >>
-  drule_at (Pat `mm_local_prefix _ _ _ _ = _`) mm_local_canonical_retained_renew_interval >>
-  disch_then (drule_at (Pat `rep_of_group _ _ = _`)) >> metis_tac[]
+  mp_tac mm_local_canonical_retained_renew_interval >>
+  impl_tac >- (asm_rewrite_tac[] >> gvs[]) >>
+  simp[]
 QED
 
 Theorem mm_local_mode_demands_exclude_deleted:

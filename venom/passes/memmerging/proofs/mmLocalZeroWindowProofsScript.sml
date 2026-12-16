@@ -1705,7 +1705,10 @@ Proof
        `excluded` |-> `excluded`,`fn` |-> `fn0`,`fn'` |-> `fn'`,`i` |-> `EL k is`,
        `s` |-> `H (k:num)`,`t` |-> `t`] mm_zero_window_retained_ceiling) >>
      impl_tac
-     >- (rpt (conj_tac >- metis_tac[]) >>
+     >- (rpt conj_tac
+     >- first_assum ACCEPT_TAC
+     >- metis_tac[]
+     >- metis_tac[] >>
      disch_tac >>
      `(H k).vs_current_bb = bb.bb_label /\ (H k).vs_inst_idx = k` by metis_tac[] >>
      mp_tac (Q.INST [`bb` |-> `bb`,`bb'` |-> `bb'`,`dfg` |-> `dfg`,`es` |-> `es`,
@@ -1782,8 +1785,9 @@ Proof
     `f` |-> `f`,`fin` |-> `supply'`,`fn'` |-> `fn'`,`fuel` |-> `fuel`,`is` |-> `is`,
     `n` |-> `n`,`out` |-> `out`,`pre` |-> `pre`,`supply` |-> `supply`,`t` |-> `t`,`t0` |-> `t0`]
     (INST_TYPE [alpha |-> ``:ir_supply``] mm_local_emitted_stopping_trace))) >>
-  rpt (conj_tac >- metis_tac[]) >>
-  simp[contextCodegenRelTheory.reachability_closed_def, contextCodegenRelTheory.fn_entry_inv_def]
+  rpt conj_tac >>
+  simp[contextCodegenRelTheory.reachability_closed_def, contextCodegenRelTheory.fn_entry_inv_def] >>
+  metis_tac[]
 QED
 
 Theorem mm_local_zero_run_block_pair:

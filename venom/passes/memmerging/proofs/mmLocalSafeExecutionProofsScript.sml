@@ -1,7 +1,7 @@
 (* Local memmerging phase: copy-phase trace safety. *)
 Theory mmLocalSafeExecutionProofs
 Ancestors
-  mmDfgProofs
+  mmDfgProofs simplifyCfgFrameRf[qualified,ignore_grammar]
   venomFnInstsProofs venomInst memoryReadRel
   mmSupplyWfProofs mmSupplySsaProofs mmTransformSupply mmCopyEquiv dftGasFromListTraceDefs unitMemInv o1PassLift
   venomFnScheduleRunner allocaRemapSSA o1MakeSsaCfg makeSsaCurrentWfSsa
@@ -40,13 +40,6 @@ Proof
   rpt IF_CASES_TAC >> gvs[] >> metis_tac[]
 QED
 
-Theorem mm_local_nonassign_step_back[local]:
-  i.inst_opcode <> ASSIGN /\ step_back_assign i p = SOME p' ==> p' = p
-Proof
-  Cases_on `p` >> simp[contextCodegenRelTheory.step_back_assign_def] >>
-  rpt IF_CASES_TAC >> simp[]
-QED
-
 Theorem mm_local_mode_same_after_assigns[local]:
   !xs p q.
     EVERY (\i. MEM i bb.bb_instructions /\
@@ -81,7 +74,7 @@ Proof
     (qpat_x_assum `same_after_assigns (x :: REVERSE xs) _ _` mp_tac >>
      simp[contextCodegenRelTheory.same_after_assigns_def] >>
      Cases_on `step_back_assign x p` >> Cases_on `step_back_assign x q` >>
-     simp[] >> metis_tac[mm_local_nonassign_step_back]) >>
+     simp[] >> metis_tac[simplifyCfgFrameRfTheory.scfg_step_back_nonassign]) >>
   `same_after_assigns (REVERSE (FLAT (MAP chunk xs))) p q` by
     (first_x_assum irule >> asm_rewrite_tac[]) >>
   qpat_assum `!i. MEM i bb.bb_instructions ==> _`

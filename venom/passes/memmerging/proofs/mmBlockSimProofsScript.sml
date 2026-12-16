@@ -153,8 +153,7 @@ Theorem mm_dload_fold_correct[local]:
     (!id. MEM id ids ==> ?li. MEM li (EL index fn.fn_blocks).bb_instructions /\
       li.inst_id = id /\ li.inst_opcode = DLOAD) /\
     FOLDL (mm_merge_dload
-      (\_ st. let (id,u) = fresh_inst_id st in
-              let (v,t) = fresh_ir_var u in (id,v,t)) index)
+      (\_ st. (\(id,u). (\(v,t). (id,v,t)) (fresh_ir_var u)) (fresh_inst_id st)) index)
       (fn,supply) ids = (fn',supply') /\
     fn_entry_state fn s /\ eom < dimword (:256) /\
     EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
@@ -175,8 +174,7 @@ Proof
   qpat_assum `!id. _ ==> ?li. _` (qspec_then `h`
     (strip_assume_tac o SIMP_RULE bool_ss [])) >>
   qabbrev_tac `mid = mm_merge_dload
-      (\_ st. let (id,u) = fresh_inst_id st in
-              let (v,t) = fresh_ir_var u in (id,v,t)) index (fn,supply) h` >>
+      (\_ st. (\(id,u). (\(v,t). (id,v,t)) (fresh_ir_var u)) (fresh_inst_id st)) index (fn,supply) h` >>
   Cases_on `mid` >>
   qpat_x_assum `Abbrev _` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   rename1 `(mid,st) = mm_merge_dload _ _ _ _` >>
