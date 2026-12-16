@@ -356,12 +356,20 @@ QED
 (* Vyper's instruction weights (venom/basicblock.py:457 at the pin). *)
 Definition fn_code_size_def:
   fn_code_size func =
+    let insts = fn_insts func in
     SUM (MAP (λinst.
       let op = inst.inst_opcode in
       if is_param_opcode op ∨ op = RET ∨ op = DRET ∨ op = RETFMP then 0
-      else if op = ASSIGN ∨ op = ALLOCA ∨ op = GETFMP ∨ op = SETFMP then 1
+      else if op = SETFMP then
+        (case inst.inst_operands of
+          [Var v] =>
+            if EXISTS (λi. i.inst_opcode = DALLOCA ∧ i.inst_outputs = [v])
+                 insts
+            then 0 else 1
+        | _ => 1)
+      else if op = ASSIGN ∨ op = ALLOCA ∨ op = GETFMP then 1
       else if op = DALLOCA then 10
-      else 2) (fn_insts func))
+      else 2) insts)
 End
 
 (* Select first inlinable function from the walk.
