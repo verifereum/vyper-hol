@@ -199,7 +199,7 @@ Proof
   drule_all abi_malformed_read_prefix_entry >> simp[]
 QED
 
-Theorem abi_malformed_memory_prefix_total[local]:
+Theorem abi_malformed_memory_prefix_total:
   abi_decode_dynarray_memory_prefix src base_op hi maxn stride st = (addr,en) /\
   maxn < dimword (:256) /\ 32 + maxn * stride <= outsz /\
   fresh_vars_wrt st s /\ p <= L /\
