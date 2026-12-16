@@ -1,7 +1,7 @@
 Theory dftGasInvTerminalPrefix
 Ancestors
   o2UnitShapeDefs
-  dftGasInvMemoryObservation dftGasInvExtraction dftGasInvTraceOrder dftGasInvFlexibleTrace
+  dftGasInvObservationSetup dftGasInvExtraction dftGasInvTraceOrder dftGasInvFlexibleTrace
   dftGasInvPrefixRun dftGasInvCrossingProbe dftRunRel dftScheduleOrder
   dftStructural dftCorrectness dftSsaPreserve dftWf venomWf venomInst
   venomExecSemantics venomState list rich_list sorting
