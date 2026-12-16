@@ -1712,8 +1712,12 @@ Proof
        (mp_tac (Q.INST [`cg` |-> `g`]
          (Q.SPECL [`is`,`j`,`n`] mm_local_rep_position_max)) >> simp[]) >>
      `(EL j is).inst_opcode IN {MSTORE; CALLDATACOPY; DLOADBYTES}` by
-       (Cases_on `mode` >> gvs[mm_local_payload_capture_def,
-         mode_copy_opcode_def, AllCaseEqs()]) >>
+       (qpat_assum `cap j = SOME (d,bs)` mp_tac >>
+        qpat_assum `cap = _` (fn th => pure_rewrite_tac[th]) >>
+        qpat_assum `mode IN {CalldataMerge; DloadMerge}` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >>
+        Cases_on `mode` >> simp[] >> strip_tac >> CCONTR_TAC >>
+        gvs[mm_local_payload_capture_def, mode_copy_opcode_def]) >>
      `MEM g (scan_block phase_dfg mode bb).ss_flushed` by
        (qpat_assum `gs = _` (fn th => pure_rewrite_tac[GSYM th]) >>
         first_assum ACCEPT_TAC) >>

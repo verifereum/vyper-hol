@@ -1209,7 +1209,7 @@ Proof
     mm_local_exec_prefix_def] >> metis_tac[]
 QED
 
-Theorem mm_local_safe_exec_prefix_trace:
+Theorem mm_local_safe_exec_prefix_trace[local]:
   !xs s t tail.
   reachability_closed Inv ctx /\
   mm_local_safe_exec_prefix (P fn) fuel ctx xs s t /\

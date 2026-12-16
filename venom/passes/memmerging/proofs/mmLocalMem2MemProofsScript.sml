@@ -1978,11 +1978,16 @@ Proof
      first_assum ACCEPT_TAC) >>
   drule mm_local_exec_prefix_suffix >>
   disch_then (qspec_then `EL n is :: FLAT (MAP chunk (DROP (SUC n) is))` assume_tac) >>
+  qpat_x_assum `is = bb.bb_instructions` (SUBST_ALL_TAC o SYM) >>
   asm_rewrite_tac[] >>
-  Cases_on `is_terminator (EL n is).inst_opcode` >- gvs[dft_exec_suffix_def] >>
+  qpat_assum `lift_result _ _ _ (dft_exec_suffix _ _ [_] (H n)) _` mp_tac >>
+  qpat_assum `is_terminator (EL n is).inst_opcode \/ _` mp_tac >>
+  qpat_assum `~(?err. dft_exec_suffix fuel ctx [EL n is] (H n) = Error err)` mp_tac >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  Cases_on `is_terminator (EL n is).inst_opcode` >- simp[dft_exec_suffix_def] >>
   Cases_on `step_inst fuel ctx (EL n is) (H n)` >>
   Cases_on `step_inst fuel ctx (EL n is) t` >>
-  gvs[dft_exec_suffix_def, lift_result_def]
+  simp[dft_exec_suffix_def, lift_result_def]
 QED
 
 Theorem mm_local_mem2mem_post_phi_result:

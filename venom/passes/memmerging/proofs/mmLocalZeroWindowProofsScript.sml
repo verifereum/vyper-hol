@@ -1425,7 +1425,11 @@ Proof
         qexists `H k` >> fs[]) >>
      `t'.vs_memory =
        mm_zero_window_memory (mm_zero_target_write rs) tl (middle ++ [i])` by
-       (irule mm_zero_window_extend_log >> qexists `t` >> fs[]) >>
+       (qpat_assum `~mm_zero_hard dfg i ==> _ /\ _`
+          (strip_assume_tac o C MATCH_MP (ASSUME ``~mm_zero_hard dfg i``)) >>
+        irule mm_zero_window_extend_log >> qexists `t` >>
+        qpat_x_assum `t.vs_memory = _` (assume_tac o BETA_RULE) >>
+        BETA_TAC >> asm_rewrite_tac[]) >>
      `!j. MEM j (middle ++ [i]) /\ mm_zero_candidate dfg j ==>
         addr j.inst_id + width j.inst_id < dimword (:256)` by
        (simp[NoAsms, MEM_APPEND] >> rpt strip_tac >>

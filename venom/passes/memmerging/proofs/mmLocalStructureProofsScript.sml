@@ -40,7 +40,7 @@ Definition mm_local_inst_covered_def:
     list_subset (irSupply$inst_ir_labels i) s.irs_used_labels
 End
 
-Theorem mm_local_phase_label:
+Theorem mm_local_phase_label[local]:
   mm_local_phase dfg phase (bb,s) = (cc,t) ==> cc.bb_label = bb.bb_label
 Proof
   Cases_on `phase` >> simp[mm_local_phase_def] >> strip_tac >>
@@ -836,7 +836,7 @@ Proof
   metis_tac[mm_local_retained_store_rep_or_pin]
 QED
 
-Theorem mm_local_deleted_unpinned:
+Theorem mm_local_deleted_unpinned[local]:
   MEM id (nop_ids_of_group dfg mode insts cg) ==>
   ?rep. rep_of_group insts cg = SOME (rep,cg) /\
         rep_pin_id dfg mode rep cg <> SOME id
@@ -846,7 +846,7 @@ Proof
   simp[MEM_FILTER] >> metis_tac[]
 QED
 
-Theorem mm_local_deleted_load_users:
+Theorem mm_local_deleted_load_users[local]:
   dfg_get_inst_by_id dfg id = SOME load /\
   load.inst_opcode = mode_load_opcode mode /\
   load.inst_outputs = [v] /\
@@ -858,7 +858,7 @@ Proof
   simp[MEM_FILTER, load_safe_to_nop_def] >> strip_tac >> gvs[]
 QED
 
-Theorem mm_local_deleted_load_certificate:
+Theorem mm_local_deleted_load_certificate[local]:
   dfg_get_inst_by_id dfg id = SOME load /\
   load.inst_opcode = mode_load_opcode mode /\
   load.inst_outputs = [v] /\
@@ -876,7 +876,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem mm_local_phase_expansion:
+Theorem mm_local_phase_expansion[local]:
   mm_local_phase dfg phase (bb,sk) = (bb',sk') ==>
   (phase = NONE ==>
     mm_flat_map_supply
@@ -947,7 +947,7 @@ Proof
   metis_tac[transform_block_memzero_supply_ids, transform_block_mode_supply_ids]
 QED
 
-Theorem mm_local_prefix_ids:
+Theorem mm_local_prefix_ids[local]:
   !fn0 supply index k bb sk.
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
   ALL_DISTINCT (MAP (\i. i.inst_id) (EL index fn0.fn_blocks).bb_instructions) /\
@@ -993,7 +993,7 @@ Proof
   metis_tac[mm_local_prefix_ids]
 QED
 
-Theorem mm_local_prefix_id_origin:
+Theorem mm_local_prefix_id_origin[local]:
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
   ALL_DISTINCT (MAP (\i. i.inst_id) (EL index fn0.fn_blocks).bb_instructions) /\
   EVERY (\i. i.inst_id < supply.irs_next_inst) (EL index fn0.fn_blocks).bb_instructions /\
@@ -1080,7 +1080,7 @@ Proof
   gvs[LUPDATE_SAME]
 QED
 
-Theorem mm_local_prefix_cfg_transport:
+Theorem mm_local_prefix_cfg_transport[local]:
   wf_function fn0 /\ ssa_form fn0 /\ ir_supply_covers_fn supply fn0 /\
   index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
@@ -1123,7 +1123,7 @@ Proof
   rpt strip_tac >> gvs[] >> metis_tac[MEM_APPEND]
 QED
 
-Theorem mm_local_memzero_chunk_use:
+Theorem mm_local_memzero_chunk_use[local]:
   apply_memzero_inst_supply ns rm s i = (out,t) /\
   j < LENGTH out /\ MEM v (venomInst$inst_uses (EL j out)) ==>
   (EL j out = i /\ MEM v (venomInst$inst_uses i)) \/
@@ -1138,7 +1138,7 @@ Proof
   qexists_tac `0` >> simp[]
 QED
 
-Theorem mm_local_mode_chunk_use:
+Theorem mm_local_mode_chunk_use[local]:
   apply_groups_inst_supply mode ns rm s i = (out,t) /\
   j < LENGTH out /\ MEM v (venomInst$inst_uses (EL j out)) ==>
   (EL j out = i /\ MEM v (venomInst$inst_uses i)) \/
@@ -1154,7 +1154,7 @@ Proof
 QED
 
 
-Theorem mm_local_flat_map_supply_use_order:
+Theorem mm_local_flat_map_supply_use_order[local]:
   (!s i out t j v.
     f s i = (out,t) /\ j < LENGTH out /\
     MEM v (venomInst$inst_uses (EL j out)) ==>
@@ -1423,7 +1423,7 @@ Proof
   qexists_tac `EL index fn0.fn_blocks` >> simp[EL_MEM]
 QED
 
-Theorem mm_local_prefix_original_uses:
+Theorem mm_local_prefix_original_uses[local]:
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
   ir_supply_covers_fn supply fn0 /\ MEM v (irSupply$fn_ir_vars fn0) /\
   index < LENGTH fn0.fn_blocks /\
@@ -1686,7 +1686,7 @@ Proof
   metis_tac[mm_local_rep_not_before_store]
 QED
 
-Theorem mm_local_prefix_load_rep_absent:
+Theorem mm_local_prefix_load_rep_absent[local]:
   mm_dfg_matches dfg insts /\ EVERY (\i. MEM i insts) bb.bb_instructions /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   MEM q bb.bb_instructions /\ q.inst_opcode = mode_load_opcode mode ==>
@@ -2072,7 +2072,7 @@ Proof
   gvs[mk_nop_from_def, inst_uses_def, operand_vars_def]
 QED
 
-Theorem mm_local_surviving_store_supply:
+Theorem mm_local_surviving_store_supply[local]:
   u.inst_opcode = MSTORE /\ MEM v (venomInst$inst_uses u) /\
   apply_groups_inst_supply mode ns rm s u = (out,t) /\ MEM u out ==>
   ~MEM u.inst_id ns /\
