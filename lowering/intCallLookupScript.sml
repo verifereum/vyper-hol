@@ -16,11 +16,6 @@
  *   run_lowering_internal_lookup — a lowered unit resolves an internal
  *                                  function's label to a function packaged
  *                                  under it, starting at its entry block
- *   run_lowering_internal_segments — with the shape facts
- *                                  run_lowering_source_unit_ok takes, that
- *                                  function's blocks are the descriptor's
- *                                  segment of compile_generate_runtime's
- *                                  block stream
  *   lower_vyper_runtime_unit_internal_lookup — run_lowering_internal_lookup
  *                                  for a source internal function, at its
  *                                  label
@@ -30,7 +25,7 @@
 
 Theory intCallLookup
 Ancestors
-  venomInstProps
+  venomInstProps loweringPackageInsts
   list rich_list vyperCompiler compileVyper compileEnv loweringShapeProps
   supportedProgram supportedNames venomInst
 
@@ -83,6 +78,51 @@ Proof
   rw[internal_fn_matches_descriptor_def] >> gvs[internal_fn_matches_descriptor_def]
 QED
 
+Theorem ordered_function_names[local,simp]:
+  MAP (\f. f.fn_name)
+    (MAP (\fn. fn with fn_blocks := order_abi_encode_blocks fn.fn_blocks) fns) =
+  MAP (\f. f.fn_name) fns
+Proof
+  Induct_on `fns` >> simp[]
+QED
+
+Theorem packaged_ordered_internal_lookup[local]:
+  extract_context_with_internals entry_label internal_fns st = SOME (ctx,data) /\
+  ALL_DISTINCT (ctx_fn_names ctx) /\
+  MEM (name, has_ret_buf, ret_count) (internal_fn_descriptors internal_fns) ==>
+  ?fbs. lookup_function name ctx.ctx_functions =
+          SOME (mk_internal_function name fbs has_ret_buf ret_count) /\
+        fbs <> [] /\ (HD fbs).bb_label = name
+Proof
+  simp[extract_context_with_internals_def, AllCaseEqs()] >>
+  strip_tac >> gvs[ctx_fn_names_def, mk_venom_context_def] >>
+  drule package_internal_blocks_metadata >> strip_tac >>
+  drule descriptor_names_fn_names >> strip_tac >>
+  `ALL_DISTINCT (MAP FST (internal_fn_descriptors internal_fns))` by gvs[] >>
+  drule_all package_internal_blocks_mem >> strip_tac >>
+  qexists_tac `order_abi_encode_blocks fbs` >> simp[order_abi_encode_blocks_entry] >>
+  qmatch_goalsub_abbrev_tac `lookup_function _ fns = SOME f` >>
+  `MEM f fns` by
+    (simp[Abbr `f`, Abbr `fns`, MEM_MAP] >> disj2_tac >>
+     qexists_tac `mk_internal_function name fbs has_ret_buf ret_count` >>
+     simp[mk_internal_function_def, mk_raw_function_def]) >>
+  `ALL_DISTINCT (MAP (\fn. fn.fn_name) fns)` by simp[Abbr `fns`] >>
+  mp_tac (Q.INST [`fn` |-> `f`] lookup_function_self) >>
+  simp[Abbr `f`, mk_internal_function_metadata]
+QED
+
+Theorem packaged_ordered_function_name[local]:
+  extract_context_with_internals entry_label internal_fns st = SOME (ctx,data) /\
+  lookup_function name ctx.ctx_functions = SOME callee ==>
+  name = entry_label \/ MEM name (MAP FST (internal_fn_descriptors internal_fns))
+Proof
+  simp[extract_context_with_internals_def, AllCaseEqs()] >>
+  strip_tac >> gvs[mk_venom_context_def] >>
+  drule package_internal_blocks_metadata >> strip_tac >>
+  drule descriptor_names_fn_names >> strip_tac >>
+  drule venomInstTheory.lookup_function_mem >> gvs[mk_raw_function_def]
+QED
+
 (* A lowered unit resolves an internal function's label to the function
    package_internal_blocks made for it. *)
 Theorem run_lowering_internal_lookup:
@@ -97,21 +137,10 @@ Theorem run_lowering_internal_lookup:
             SOME (mk_internal_function name fbs has_ret_buf ret_count) /\
           fbs <> [] /\ (HD fbs).bb_label = name
 Proof
-  rpt gen_tac >>
-  simp[run_lowering_def, extract_context_with_internals_def, AllCaseEqs()] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
-  gvs[AllCaseEqs(), lowering_context_ok_def, ctx_fn_names_def,
-      mk_venom_context_def] >>
-  drule package_internal_blocks_metadata >> strip_tac >>
-  drule descriptor_names_fn_names >> strip_tac >>
-  `ALL_DISTINCT (MAP FST (internal_fn_descriptors internal_fns))` by
-    gvs[] >>
-  drule_all package_internal_blocks_mem >> strip_tac >>
-  qexists_tac `fbs` >> simp[] >>
-  mp_tac (Q.INST [`fns` |-> `mk_raw_function entry_label entry_blocks :: functions`,
-                  `fn` |-> `mk_internal_function name fbs has_ret_buf ret_count`]
-            lookup_function_self) >>
-  simp[mk_internal_function_metadata]
+  rpt gen_tac >> simp[run_lowering_def, AllCaseEqs()] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  gvs[AllCaseEqs(), lowering_context_ok_def] >>
+  drule_all packaged_ordered_internal_lookup >> simp[]
 QED
 
 (* Grouped dispatch uses the same internal-function packaging and lookup. *)
@@ -125,22 +154,10 @@ Theorem run_grouped_lowering_internal_lookup[local]:
             SOME (mk_internal_function name fbs has_ret_buf ret_count) /\
           fbs <> [] /\ (HD fbs).bb_label = name
 Proof
-  rpt gen_tac >>
-  simp[run_grouped_lowering_def, extract_context_with_internals_def,
-       AllCaseEqs()] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
-  gvs[AllCaseEqs(), lowering_context_ok_def, ctx_fn_names_def,
-      mk_venom_context_def] >>
-  drule package_internal_blocks_metadata >> strip_tac >>
-  drule descriptor_names_fn_names >> strip_tac >>
-  `ALL_DISTINCT (MAP FST (internal_fn_descriptors internal_fns))` by
-    gvs[] >>
-  drule_all package_internal_blocks_mem >> strip_tac >>
-  qexists_tac `fbs` >> simp[] >>
-  mp_tac (Q.INST [`fns` |-> `mk_raw_function entry_label entry_blocks :: functions`,
-                  `fn` |-> `mk_internal_function name fbs has_ret_buf ret_count`]
-            lookup_function_self) >>
-  simp[mk_internal_function_metadata]
+  rpt gen_tac >> simp[run_grouped_lowering_def, AllCaseEqs()] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  gvs[AllCaseEqs(), lowering_context_ok_def] >>
+  drule_all packaged_ordered_internal_lookup >> simp[]
 QED
 
 (* Conversely, a name the lowered unit resolves is its entry or one of its
@@ -155,13 +172,9 @@ Theorem run_lowering_lookup_name[local]:
     name = entry_label \/
     MEM name (MAP FST (internal_fn_descriptors internal_fns))
 Proof
-  rpt gen_tac >>
-  simp[run_lowering_def, extract_context_with_internals_def, AllCaseEqs()] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
-  gvs[AllCaseEqs(), mk_venom_context_def] >>
-  drule package_internal_blocks_metadata >> strip_tac >>
-  drule descriptor_names_fn_names >> strip_tac >>
-  drule venomInstTheory.lookup_function_mem >> gvs[mk_raw_function_def]
+  rpt gen_tac >> simp[run_lowering_def, AllCaseEqs()] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[AllCaseEqs()] >>
+  drule_all packaged_ordered_function_name >> simp[]
 QED
 
 Theorem run_grouped_lowering_lookup_name[local]:
@@ -172,14 +185,9 @@ Theorem run_grouped_lowering_lookup_name[local]:
     name = entry_label \/
     MEM name (MAP FST (internal_fn_descriptors internal_fns))
 Proof
-  rpt gen_tac >>
-  simp[run_grouped_lowering_def, extract_context_with_internals_def,
-       AllCaseEqs()] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
-  gvs[AllCaseEqs(), mk_venom_context_def] >>
-  drule package_internal_blocks_metadata >> strip_tac >>
-  drule descriptor_names_fn_names >> strip_tac >>
-  drule venomInstTheory.lookup_function_mem >> gvs[mk_raw_function_def]
+  rpt gen_tac >> simp[run_grouped_lowering_def, AllCaseEqs()] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[AllCaseEqs()] >>
+  drule_all packaged_ordered_function_name >> simp[]
 QED
 
 (* A source function's label carries its id. *)
@@ -209,75 +217,6 @@ Proof
       mk_venom_context_def] >>
   drule package_internal_blocks_metadata >> strip_tac >>
   drule descriptor_names_fn_names >> strip_tac >> gvs[]
-QED
-
-(* With the generator's shape facts (those run_lowering_source_unit_ok
-   takes), the function an internal label resolves to is exactly that
-   descriptor's segment of the runtime block stream compile_generate_runtime
-   emits. *)
-Theorem run_lowering_internal_segments:
-  !selectors external_fns internal_fns fallback_fn rpolicy bucket_count
-   fn_metadata_bytes dense_buckets entry_info unit.
-    run_lowering selectors external_fns internal_fns fallback_fn rpolicy
-      bucket_count fn_metadata_bytes dense_buckets entry_info "__entry" =
-      SOME unit /\
-    EVERY (\(sel, lbl, z). isPREFIX "fn_" lbl) selectors /\
-    EVERY external_fn_shape_ok external_fns /\
-    fallback_shape_ok fallback_fn /\
-    EVERY internal_fn_shape_ok internal_fns /\
-    EVERY (\d. internal_label_ok (FST d))
-      (internal_fn_descriptors internal_fns) ==>
-    ?entry_blocks segs.
-      all_blocks (SND (compile_generate_runtime selectors external_fns
-                         internal_fns fallback_fn Linear bucket_count
-                         fn_metadata_bytes dense_buckets entry_info
-                         (initial_compile_state "__entry"))) =
-        entry_blocks ++ FLAT segs /\
-      LIST_REL internal_segment_ok (internal_fn_descriptors internal_fns) segs /\
-      !i. i < LENGTH segs ==>
-        lookup_function (FST (EL i (internal_fn_descriptors internal_fns)))
-          unit.cu_context.ctx_functions =
-        SOME (mk_internal_function
-                (FST (EL i (internal_fn_descriptors internal_fns)))
-                (EL i segs)
-                (FST (SND (EL i (internal_fn_descriptors internal_fns))))
-                (SND (SND (EL i (internal_fn_descriptors internal_fns)))))
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule run_lowering_descriptors_distinct >> strip_tac >>
-  `lowering_policy_ok rpolicy`
-    by (qpat_x_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-        rw[run_lowering_def]) >>
-  `rpolicy.rpol_frontend_dispatch = Linear` by fs[lowering_policy_ok_def] >>
-  Cases_on `compile_generate_runtime selectors external_fns internal_fns
-              fallback_fn Linear bucket_count fn_metadata_bytes dense_buckets
-              entry_info (initial_compile_state "__entry")` >>
-  rename1 `_ = (u, st1)` >> Cases_on `u` >>
-  drule_all compile_generate_runtime_shape >> strip_tac >>
-  `package_internal_blocks (internal_fn_descriptors internal_fns)
-     (entry_blocks ++ FLAT segs) =
-   SOME (entry_blocks,
-         MAP2 (\d seg. mk_internal_function (FST d) seg (FST (SND d))
-                         (SND (SND d))) (internal_fn_descriptors internal_fns)
-              segs)`
-    by (match_mp_tac package_internal_blocks_segments >> ASM_REWRITE_TAC [] >>
-        REWRITE_TAC [EVERY_MEM] >> gen_tac >> strip_tac >> BETA_TAC >>
-        match_mp_tac internal_name_not_entry_label >> fs[EVERY_MEM]) >>
-  qexistsl_tac [`entry_blocks`, `segs`] >> simp[] >> rpt strip_tac >>
-  imp_res_tac LIST_REL_LENGTH >>
-  qpat_x_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  qpat_x_assum `all_blocks st1 = _`
-    (assume_tac o REWRITE_RULE [loweringShapeDefsTheory.all_blocks_def]) >>
-  gs[run_lowering_def, extract_context_with_internals_def] >>
-  strip_tac >> gvs[lowering_context_ok_def, ctx_fn_names_def,
-                   mk_venom_context_def] >>
-  qmatch_goalsub_abbrev_tac `lookup_function _ fns = SOME f` >>
-  `MEM f fns` by
-    (simp[Abbr `fns`, Abbr `f`, MEM_EL] >> disj2_tac >>
-     qexists_tac `i` >> simp[EL_MAP2]) >>
-  `ALL_DISTINCT (MAP (\f. f.fn_name) fns)` by simp[Abbr `fns`] >>
-  mp_tac (Q.INST [`fn` |-> `f`] lookup_function_self) >>
-  simp[Abbr `f`, mk_internal_function_metadata]
 QED
 
 (* The same for a source internal function of a lowered runtime unit, at
