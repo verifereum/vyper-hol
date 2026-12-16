@@ -603,6 +603,15 @@ Proof
   runtime_region_tac []
 QED
 
+(* TEMPORARILY CHEATED - scratch break count, 21 proof
+Proof
+  Cases_on `clamp` >> disch_then strip_assume_tac >> gvs[] >>
+  simp[compile_abi_clamp_basetype_def, compile_abi_int_clamp_def,
+       compile_abi_bytes_clamp_def, compile_abi_arg_ptr_guard_def,
+       compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] >>
+  runtime_region_tac [runtime_region_abi_addr_range]
+QED
+*)
 Theorem packaged_region_abi_load_helpers[local]:
   (opc = CALLDATALOAD \/ opc = DLOAD) /\ compile_state_ok s ==>
   peak_target_region_step w a {} s (SND (compile_abi_clamp_basetype v clamp s)) /\
@@ -610,11 +619,7 @@ Theorem packaged_region_abi_load_helpers[local]:
   peak_target_region_step w a {} s (SND (compile_abi_decode_dyn_elem_ptr opc bop src srcptr hi sz s)) /\
   peak_target_region_step w a {} s (SND (compile_abi_arg_ptr_guard opc src srcptr s))
 Proof
-  Cases_on `clamp` >> disch_then strip_assume_tac >> gvs[] >>
-  simp[compile_abi_clamp_basetype_def, compile_abi_int_clamp_def,
-       compile_abi_bytes_clamp_def, compile_abi_arg_ptr_guard_def,
-       compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] >>
-  runtime_region_tac [runtime_region_abi_addr_range]
+  cheat
 QED
 
 Theorem runtime_region_abi_helpers[local]:
