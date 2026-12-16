@@ -179,17 +179,16 @@ QED
 Resume compile_abi_decode_open_mutual[bytes]:
   rpt gen_tac >>
   simp[NoAsms, Once compile_abi_decode_to_buf_def, comp_bind_def, comp_ignore_bind_def] >>
-  Cases_on `base_op = Lit 0w`
-  >- (Cases_on `load = CALLDATALOAD`
-      >- (simp[] >> rpt (pairarg_tac >> simp[]) >> strip_tac >>
-          drule emit_void_terminated >> simp[is_terminator_def]) >>
-      Cases_on `load = DLOAD`
-      >- (simp[] >> rpt (pairarg_tac >> simp[]) >> strip_tac >>
-          drule emit_void_terminated >> simp[is_terminator_def]) >>
-      Cases_on `load` >> gvs[] >> rpt (pairarg_tac >> simp[]) >> strip_tac >>
+  Cases_on `load = MLOAD` >> simp[comp_bind_def, comp_ignore_bind_def]
+  >- (rpt (pairarg_tac >> simp[]) >> strip_tac >>
       drule emit_void_terminated >> simp[is_terminator_def]) >>
-  simp[comp_bind_def, comp_ignore_bind_def] >>
-  rpt (pairarg_tac >> simp[]) >> strip_tac >>
+  Cases_on `load = CALLDATALOAD`
+  >- (simp[] >> rpt (pairarg_tac >> simp[]) >> strip_tac >>
+      drule emit_void_terminated >> simp[is_terminator_def]) >>
+  Cases_on `load = DLOAD`
+  >- (simp[] >> rpt (pairarg_tac >> simp[]) >> strip_tac >>
+      drule emit_void_terminated >> simp[is_terminator_def]) >>
+  Cases_on `load` >> gvs[] >> rpt (pairarg_tac >> simp[]) >> strip_tac >>
   drule emit_void_terminated >> simp[is_terminator_def]
 QED
 
@@ -217,8 +216,9 @@ Resume compile_abi_decode_open_mutual[complex]:
   simp[NoAsms, Once compile_abi_decode_to_buf_def] >>
   Cases_on `hi = Lit 0w`
   >- (gvs[] >> metis_tac[]) >>
-  gvs[] >>
-  simp[compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def] >>
+  Cases_on `load = MLOAD` >> gvs[] >>
+  simp[compile_abi_decode_range_check_def, compile_abi_decode_end_check_def,
+       comp_bind_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   drule emit_void_terminated >> simp[is_terminator_def] >>
   metis_tac[]
@@ -253,7 +253,7 @@ Proof
   rpt gen_tac >>
   simp[lower_abi_decode_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def] >>
-  ntac 5 (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
+  ntac 6 (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
   drule compile_alloc_buffer_open >> strip_tac >>
   drule_all compile_abi_decode_to_buf_open >> simp[]
 QED
@@ -302,9 +302,12 @@ Proof
   >- (simp[comp_bind_def] >> pairarg_tac >> simp[] >> strip_tac >>
       drule compile_default_return_path_open >> simp[]) >>
   simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  ntac 3 (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
-  drule compile_return_value_decode_open >>
-  metis_tac[compile_abi_decode_to_buf_open]
+  ntac 4 (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
+  rename1 `compile_abi_decode_to_buf _ _ MLOAD _ _ _ ready = (u,sb)` >>
+  qpat_x_assum `emit_op ADD _ _ = (_,ready)`
+    (mp_tac o MATCH_MP (SIMP_RULE (srw_ss()) [is_terminator_def]
+      (Q.SPEC `ADD` emit_op_nonterminator_open))) >>
+  strip_tac >> drule_all compile_abi_decode_to_buf_open >> simp[]
 QED
 
 Theorem emit_inst_nonterminator_open:

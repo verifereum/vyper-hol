@@ -22,7 +22,7 @@ Theorem gas_shadow_compiles_lower_abi_decode:
 Proof
   Cases_on `abi_min_size = abi_max_size` >> (
   simp[lower_abi_decode_def, comp_ignore_bind_def] >>
-  ntac 2 (match_mp_tac gas_shadow_compiles_bind >> conj_tac
+  ntac 3 (match_mp_tac gas_shadow_compiles_bind >> conj_tac
           >- simp[] >> gen_tac >> BETA_TAC) >>
   match_mp_tac gas_shadow_compiles_bind >> conj_tac
   >- (rpt (match_mp_tac gas_shadow_compiles_bind >> conj_tac
