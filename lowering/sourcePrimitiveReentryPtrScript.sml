@@ -106,7 +106,8 @@ Resume source_primitive_decoder_reentry_ptr_origin[bytes]:
     abi_decoder_operand_live sa.cs_next_var (Var p)` by
     (Cases_on `src` >> gvs[calldata_operand_live_not_fresh, abi_decoder_operand_live_def]) >>
   `abi_decode_source_opcode CALLDATALOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all bytestring_sentinel_reentry_sequence >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`opc` |-> `CALLDATALOAD`] bytestring_sentinel_reentry_sequence)) >> strip_tac >>
   drule_all (SRULE [GSYM abi_decode_bytes_copy_size_def]
     (Q.INST [`C` |-> `abi_decode_bytes_copy_size m`]
       calldata_bytestring_overwrite_endpoint_core_uniform_origin)) >>

@@ -65,9 +65,14 @@ Proof
        abi_tuple_row_mem_width_def, abi_tuple_row_abi_width_def]) >>
   `EVERY (abi_decoder_operand_live child_end.cs_next_var) [dst;src;base_op;hi]` by
     (fs[EVERY_DEF, ci_mono_def] >> metis_tac[abi_decoder_operand_live_mono]) >>
-  `eval_operand src t = SOME(n2w p) /\ eval_operand dst t = SOME(n2w d) /\
-   eval_operand base_op t = SOME(n2w B) /\ eval_operand hi t = SOME(n2w(LENGTH bs))` by
-    (fs[EVERY_DEF] >> metis_tac[decode_site_effect_live]) >>
+  `eval_operand src t = SOME(n2w(abi_decode_source_origin base_op B+p)) /\
+   eval_operand dst t = SOME(n2w d) /\
+   eval_operand base_op t = SOME(n2w(B-abi_decode_source_origin base_op B)) /\
+   eval_operand hi t = SOME(n2w(abi_decode_source_origin base_op B+LENGTH bs))` by
+    (qpat_assum `decode_site_effect _ _ st.cs_next_var _ s t`
+       (strip_assume_tac o PURE_REWRITE_RULE [decode_site_effect_def]) >>
+     fs[EVERY_DEF] >> rpt conj_tac >>
+     qpat_assum `!op w. _ ==> eval_operand op t = SOME w` irule >> simp[]) >>
   `decode_site_resources ctx func t` by metis_tac[decode_site_effect_resources] >>
   `!id b sz. id IN sites /\ FLOOKUP t.vs_allocas id = SOME(b,sz) ==>
     abi_footprint_disjoint B (LENGTH bs) [(b,sz)]` by

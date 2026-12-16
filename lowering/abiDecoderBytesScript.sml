@@ -89,7 +89,7 @@ Proof
       abi_decode_source_def, abi_decode_frame_def] >> metis_tac[]
 QED
 
-Theorem abi_decode_bytes_memory_sequence:
+Theorem abi_decode_bytes_memory_sequence_exact:
   compile_abi_decode_to_buf dst pos MLOAD base_op hi (DecBytestring n) st = ((),st') /\
   eval_operand pos s = SOME (n2w p) /\ eval_operand base_op s = SOME (n2w b) /\
   eval_operand dst s = SOME (n2w d) /\
@@ -105,7 +105,9 @@ Theorem abi_decode_bytes_memory_sequence:
       REPLICATE (32*((c+31) DIV 32)-c) 0w /\
     abi_decode_frame d (abi_decode_bytes_copy_size n) s t /\
     (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w) /\
-    t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next
+    t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
+    t.vs_memory = (mcopy d (b+p) (32+c)
+      (mstore (d+32*((c+31) DIV 32)) 0w s)).vs_memory
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
@@ -141,8 +143,43 @@ Proof
      qexistsl_tac [`addr`, `dst`] >> first_assum ACCEPT_TAC) >>
   `run_inst_seq (emitted_insts st st') s = OK t /\ inst_extends st st'` by
     (irule abi_decode_sequence_chain >> qexistsl_tac [`prepared`, `ready`] >> simp[]) >>
-  qexists_tac `t` >> asm_simp_tac bool_ss [abi_decode_bytes_copy_size_def] >>
-  gvs[abi_decode_frame_def] >> metis_tac[]
+  `abi_decode_frame d (32+32*((n+31) DIV 32)) s t` by
+    (qpat_assum `abi_decode_frame _ _ prepared t` mp_tac >>
+     pure_rewrite_tac [abi_decode_frame_def] >> asm_rewrite_tac[]) >>
+  `!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w` by metis_tac[] >>
+  `t.vs_memory = (mcopy d (b+p) (32+c)
+      (mstore (d+32*((c+31) DIV 32)) 0w s)).vs_memory` by
+    (qpat_x_assum `t.vs_memory = _` (fn th => pure_rewrite_tac [th]) >>
+     simp_tac std_ss [mcopy_def, mstore_def, write_memory_with_expansion_def,
+       venom_state_accfupds, LET_THM] >>
+     qpat_assum `prepared.vs_memory = s.vs_memory` (fn th => REWRITE_TAC [th])) >>
+  qexists_tac `t` >> simp_tac bool_ss [abi_decode_bytes_copy_size_def] >>
+  qpat_x_assum `t.vs_memory = (mcopy _ _ _ (mstore _ _ prepared)).vs_memory` kall_tac >>
+  qpat_x_assum `t.vs_memory = _` (fn th => irule_at Any th) >>
+  asm_simp_tac bool_ss []
+QED
+
+Theorem abi_decode_bytes_memory_sequence:
+  compile_abi_decode_to_buf dst pos MLOAD base_op hi (DecBytestring n) st = ((),st') /\
+  eval_operand pos s = SOME (n2w p) /\ eval_operand base_op s = SOME (n2w b) /\
+  eval_operand dst s = SOME (n2w d) /\
+  abi_decode_load MLOAD (n2w (b+p) : bytes32) s = n2w c /\
+  c <= n /\ n < dimword (:256) /\
+  b+p < dimword (:256) /\ d+abi_decode_bytes_copy_size n < dimword (:256) /\
+  (b+p+32+c <= d \/ d+abi_decode_bytes_copy_size n <= b+p) /\
+  (hi = Lit 0w \/ ?h. eval_operand hi s = SOME (n2w h) /\
+                     p+32+c <= h /\ h < dimword (:256)) /\ fresh_vars_wrt st s ==>
+  ?t. run_inst_seq (emitted_insts st st') s = OK t /\ fresh_vars_wrt st' t /\
+    mem_bytes_at d (32+c) t.vs_memory = mem_bytes_at (b+p) (32+c) s.vs_memory /\
+    mem_bytes_at (d+32+c) (32*((c+31) DIV 32)-c) t.vs_memory =
+      REPLICATE (32*((c+31) DIV 32)-c) 0w /\
+    abi_decode_frame d (abi_decode_bytes_copy_size n) s t /\
+    (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w) /\
+    t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all abi_decode_bytes_memory_sequence_exact >> strip_tac >>
+  qexists_tac `t` >> asm_rewrite_tac[]
 QED
 
 Theorem abi_decode_bytes_sequence:

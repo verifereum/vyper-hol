@@ -93,6 +93,7 @@ Theorem abi_malformed_bytestring_reentry:
   abi_decoder_coherent ce env sf ty tv /\
   type_to_abi_dec_info sf ce ty = DecBytestring n /\
   type_memory_bytes ce ty <= outsz /\ base_op <> Lit 0w /\
+  p+32+n < dimword (:256) /\
   en.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s /\
   abi_malformed_entry H ctx func cenv cx es st sites dstid live
     base_op hi src dst B L xs p d outsz s ==>

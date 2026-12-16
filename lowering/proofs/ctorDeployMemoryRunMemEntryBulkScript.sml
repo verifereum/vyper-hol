@@ -180,8 +180,8 @@ Proof
  disch_then (map_every assume_tac o CONJUNCTS) >>
  `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
  qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
- asm_simp_tac bool_ss [abi_decode_bulk_phases, comp_ignore_bind_def,
-                      comp_bind_def, LET_THM] >>
+ asm_simp_tac (srw_ss()) [abi_decode_bulk_phases, comp_ignore_bind_def,
+                           comp_bind_def, LET_THM] >>
  pairarg_tac >> strip_tac >>
  qpat_assum `abi_decode_dynarray_position_prefix _ _ _ _ _ _ _ = _`
    (strip_assume_tac o REWRITE_RULE [abi_decode_dynarray_position_prefix_zero_base_eq]) >>

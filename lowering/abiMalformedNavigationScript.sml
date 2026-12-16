@@ -2,7 +2,8 @@
 Theory abiMalformedNavigation
 Ancestors
   abiMalformedLeafProbe abiMalformedPrefix abiDecoderNavigationTotal
-  abiDecoderArrayBound abiDecoderArrayPtr
+  abiDecoderArrayBound abiDecoderArrayPtr exprSimAbiDecodeArrayRuntimeSetup
+  exprSimAbiDecodeCompositePrefix
   abiDecoderDynarrayBound abiDecoderBytesBound abiDecoderMemberBound
   abiBoundedBytesExecution abiDecoderRange abiDecoderGuard abiDecoderGuards
   abiCanonicalHeadSize abiValidMember abiEncoder emitHelper emitHelperProps
@@ -29,12 +30,12 @@ Theorem abi_checked_dynamic_member_total:
   compile_getelemptr_abi src T off opc base_op hi st = (member_op,st') /\
   hi <> Lit 0w /\ abi_decode_source_opcode opc /\
   eval_operand src s = SOME (n2w sb) /\
-  eval_operand base_op s = SOME (n2w B) /\
+  eval_operand base_op s = SOME (n2w B) /\ eval_operand hi s = SOME h /\
   sb + H <= len /\ off + 32 <= H /\ B + len < dimword (:256) /\
   mem_bytes_at B len (abi_decode_source opc s) = bs /\
   fresh_vars_wrt st s ==>
   (?t. run_inst_seq (emitted_insts st st') s = Abort Revert_abort t) \/
-  (sb + abi_head_word (DROP (sb + off) bs) < dimword (:256) /\
+  (sb + abi_head_word (DROP (sb + off) bs) <= w2n h /\
    ?t. run_inst_seq (emitted_insts st st') s = OK t /\
      eval_operand member_op t = SOME (n2w (sb + abi_head_word (DROP (sb + off) bs))) /\
      fresh_vars_wrt st' t /\
@@ -48,7 +49,7 @@ Proof
      n2w (abi_head_word (DROP (sb + off) bs)) /\
    abi_head_word (DROP (sb + off) bs) < dimword (:256)` by
     (irule abi_checked_offset_load >> metis_tac[]) >>
-  irule abi_decode_dynamic_member_total >> metis_tac[]
+  drule_all abi_decode_dynamic_member_total >> simp[]
 QED
 
 Theorem abi_array_pointer_guard_shape[local]:
@@ -57,7 +58,7 @@ Theorem abi_array_pointer_guard_shape[local]:
 Proof
   simp[abi_decode_array_pointer_guard_def, comp_bind_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  imp_res_tac abi_decode_ge_guard_shape >> imp_res_tac inst_extends_emit_op >>
+  imp_res_tac abi_decode_ptr_bound_extends >> imp_res_tac inst_extends_emit_op >>
   imp_res_tac compile_abi_decode_range_check_shape >>
   metis_tac[inst_extends_trans]
 QED
@@ -76,18 +77,21 @@ Theorem abi_array_pointer_guard_total:
 Proof
   simp[abi_decode_array_pointer_guard_def, comp_ignore_bind_def, Once comp_bind_def] >>
   pairarg_tac >> strip_tac >> gvs[] >>
-  rename1 `abi_decode_ge_guard child src_data st = (u,c1)` >>
+  rename1 `compile_abi_decode_ptr_bound child src_data hi st = (u,c1)` >>
   Cases_on `u` >> gvs[] >>
-  `inst_extends st c1` by metis_tac[abi_decode_ge_guard_shape] >>
+  `inst_extends st c1` by metis_tac[abi_decode_ptr_bound_extends] >>
   `inst_extends c1 st'` by
     (gvs[comp_bind_def] >> rpt (pairarg_tac >> gvs[]) >>
      imp_res_tac inst_extends_emit_op >>
      imp_res_tac compile_abi_decode_range_check_shape >>
      metis_tac[inst_extends_trans]) >>
-  drule_all abi_decode_ge_guard_total >> strip_tac
+  Cases_on `w2n p < w2n d \/ w2n h < w2n p`
   >- (disj1_tac >>
+      drule_all abi_decode_ptr_bound_revert >> strip_tac >>
       `!u. run_inst_seq (emitted_insts st c1) s <> OK u` by simp[] >>
       drule_all run_inst_seq_emit_extend_err >> metis_tac[]) >>
+  `w2n d <= w2n p /\ w2n p <= w2n h` by decide_tac >>
+  drule_all compile_abi_decode_ptr_bound_sequence >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `eval_operand child s1 = SOME p /\ eval_operand hi s1 = SOME h /\
    eval_operand (Lit (n2w sz)) s1 = SOME (n2w sz)` by
@@ -108,7 +112,7 @@ Theorem abi_dynamic_array_pointer_total:
   child_off < dimword (:256) /\ data_base < dimword (:256) /\
   sz < dimword (:256) /\ fresh_vars_wrt st s ==>
   (?t. run_inst_seq (emitted_insts st st') s = Abort Revert_abort t) \/
-  (data_base + child_off + sz <= w2n h /\
+  (data_base + child_off + (if opc = MLOAD then 0 else sz) <= w2n h /\
    ?t. run_inst_seq (emitted_insts st st') s = OK t /\
      eval_operand child_op t = SOME (n2w (data_base + child_off)) /\
      fresh_vars_wrt st' t /\
@@ -116,28 +120,26 @@ Theorem abi_dynamic_array_pointer_total:
      t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
      t.vs_data_section = s.vs_data_section)
 Proof
-  strip_tac >>
-  qpat_x_assum `compile_abi_decode_dyn_elem_ptr _ _ _ _ _ _ _ = _` mp_tac >>
-  asm_simp_tac bool_ss [abi_decode_bounded_array_pointer_phases, comp_bind_def,
-    comp_ignore_bind_def, comp_return_def, LET_THM] >>
-  pairarg_tac >> strip_tac >> gvs[] >> pairarg_tac >> gvs[] >>
-  rename1 `compile_abi_decode_dyn_elem_ptr opc base_op elem_src src_data (Lit 0w) sz st =
-    (child_op,c1)` >>
-  rename1 `abi_decode_array_pointer_guard child_op src_data hi sz c1 = (u,st')` >>
-  Cases_on `u` >> gvs[] >>
-  drule_all abi_decode_array_pointer_sentinel >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
-  `eval_operand src_data s1 = SOME (n2w data_base) /\ eval_operand hi s1 = SOME h` by
-    metis_tac[] >>
-  drule_all abi_array_pointer_guard_total >> strip_tac
-  >- (disj1_tac >> drule abi_array_pointer_guard_shape >> strip_tac >>
-      drule_all run_inst_seq_emit_extend >> metis_tac[]) >>
-  `data_base + child_off < dimword (:256)` by
-    (spose_not_then assume_tac >>
-     mp_tac (Q.SPECL [`n2w data_base`, `n2w child_off`] w2n_add_overflow) >>
-     gvs[word_add_n2w, w2n_n2w]) >>
-  disj2_tac >> gvs[w2n_n2w] >>
-  drule_all abi_decode_sequence_chain >> strip_tac >> metis_tac[]
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `eval_operand hi s = SOME(n2w (w2n (h:bytes32))) /\
+   w2n h < dimword(:256)` by simp[w2n_lt] >>
+  Cases_on `data_base+child_off+(if opc = MLOAD then 0 else sz) <= w2n h`
+  >- (disj2_tac >> asm_rewrite_tac [] >>
+      drule_all abi_decode_bounded_array_pointer_exact >> strip_tac >>
+      qexists_tac `t` >> asm_rewrite_tac []) >>
+  disj1_tac >>
+  Q.SUBGOAL_THEN
+    `w2n (n2w (data_base+child_off):bytes32) < data_base \/
+     w2n h < w2n (n2w (data_base+child_off):bytes32) +
+       (if opc = MLOAD then 0 else sz)` assume_tac
+  >- (Cases_on `data_base+child_off < dimword(:256)`
+      >- (Cases_on `opc = MLOAD` >> fs[w2n_n2w] >> decide_tac) >>
+      disj1_tac >> simp[w2n_n2w] >>
+      `(data_base+child_off) MOD dimword(:256) = data_base+child_off-dimword(:256)` by
+        (irule MOD_UNIQUE >> qexists_tac `1` >> simp[] >> decide_tac) >>
+      ONCE_REWRITE_TAC [ADD_COMM] >> asm_rewrite_tac [] >> decide_tac) >>
+  drule_all abi_array_bounded_pointer_revert >> strip_tac >>
+  qexists_tac `t` >> asm_rewrite_tac []
 QED
 
 Theorem abi_checked_reflected_dynamic_head:

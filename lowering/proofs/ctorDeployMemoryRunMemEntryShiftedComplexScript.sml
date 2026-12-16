@@ -130,9 +130,11 @@ Theorem ctor_checked_complex_execute_from:
   alloca_history func actual
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule abi_decoder_complex_trace >> strip_tac >>
+  drule (SIMP_RULE (srw_ss()) []
+    (Q.INST [`opc` |-> `DLOAD`] abi_decoder_complex_trace)) >> strip_tac >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decoder_complex_code >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`opc` |-> `DLOAD`] abi_decoder_complex_code)) >> strip_tac >>
   rename1 `abi_decode_complex_head_guard src hi _ st = ((),middle)` >>
   `middle.cs_next_var <= limit_st.cs_next_var` by decide_tac >>
   `abi_decoder_operand_live st.cs_next_var src /\

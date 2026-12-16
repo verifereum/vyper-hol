@@ -102,7 +102,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem abi_decode_ptr_bound_revert[local]:
+Theorem abi_decode_ptr_bound_revert:
   compile_abi_decode_ptr_bound ptr_op parent hi st = ((),st') /\
   eval_operand ptr_op s = SOME q /\ eval_operand parent s = SOME p /\
   eval_operand hi s = SOME h /\ fresh_vars_wrt st s /\
@@ -135,6 +135,15 @@ Proof
   imp_res_tac inst_extends_emit_op >> imp_res_tac inst_extends_emit_void >>
   ntac 3 (drule_all abi_decode_sequence_chain >> strip_tac) >>
   drule_all run_inst_seq_emit_extend >> simp[]
+QED
+
+Theorem abi_decode_ptr_bound_extends:
+  compile_abi_decode_ptr_bound ptr_op parent hi st = ((),st') ==> inst_extends st st'
+Proof
+  simp[compile_abi_decode_ptr_bound_def, comp_bind_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  imp_res_tac inst_extends_emit_op >> imp_res_tac inst_extends_emit_void >>
+  metis_tac[inst_extends_trans]
 QED
 
 Theorem abi_decode_dynamic_member_pointer_revert:

@@ -120,7 +120,8 @@ Theorem abi_decode_bytes_load_first_tail_memory:
     mem_bytes_at (d+32+c) (32*((c+31) DIV 32)-c) t.vs_memory =
       REPLICATE (32*((c+31) DIV 32)-c) 0w /\
     abi_decode_frame d (32+32*((n+31) DIV 32)) s t /\
-    (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w)
+    (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w) /\
+    t.vs_memory = (mcopy d a (32+c) (mstore (d+32*((c+31) DIV 32)) 0w s)).vs_memory
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qspec_then `c` strip_assume_tac (GEN_ALL abi_decode_bytes_round_bounds) >>
@@ -168,6 +169,10 @@ Proof
            irule abi_decode_bytes_store_copy_frame >> asm_rewrite_tac []) >>
        qpat_x_assum `abi_decode_frame _ _ _ _` mp_tac >>
        pure_rewrite_tac [abi_decode_frame_def] >>
-       asm_rewrite_tac [])
-   >- first_assum ACCEPT_TAC)
+       asm_rewrite_tac []) >>
+   conj_tac >- first_assum ACCEPT_TAC >>
+   (qpat_assum `t = mcopy _ _ _ _` SUBST1_TAC >>
+       simp_tac std_ss [mcopy_def, mstore_def, write_memory_with_expansion_def,
+         venom_state_accfupds, LET_THM] >>
+       qpat_assum `prepared.vs_memory = s.vs_memory` (fn th => REWRITE_TAC [th])))
 QED

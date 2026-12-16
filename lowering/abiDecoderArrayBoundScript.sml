@@ -72,14 +72,14 @@ Proof
   rpt gen_tac >> rpt (pairarg_tac >> gvs[])
 QED
 
-Theorem abi_decode_bounded_array_pointer:
+Theorem abi_decode_bounded_array_pointer_exact:
   compile_abi_decode_dyn_elem_ptr opc base_op elem_src src_data hi abi_sz st = (child_op,st') /\
   hi <> Lit 0w /\ abi_decode_source_opcode opc /\
   eval_operand base_op s = SOME (n2w B) /\
   eval_operand elem_src s = SOME (n2w pos) /\ eval_operand src_data s = SOME (n2w data_base) /\
   abi_decode_load opc (n2w (B + pos):bytes32) s = n2w child_off /\
   eval_operand hi s = SOME (n2w hb) /\
-  data_base + child_off + abi_sz <= hb /\ hb < dimword (:256) /\
+  data_base + child_off + (if opc = MLOAD then 0 else abi_sz) <= hb /\ hb < dimword (:256) /\
   fresh_vars_wrt st s ==>
   ?t. run_inst_seq (emitted_insts st st') s = OK t /\
     eval_operand child_op t = SOME (n2w (data_base + child_off)) /\
@@ -120,4 +120,28 @@ Proof
   rename1 `run_inst_seq (emitted_insts c1 st') s1 = OK t` >>
   drule_all abi_decode_sequence_chain >> strip_tac >>
   qexists_tac `t` >> gvs[] >> metis_tac[]
+QED
+
+Theorem abi_decode_bounded_array_pointer:
+  compile_abi_decode_dyn_elem_ptr opc base_op elem_src src_data hi abi_sz st = (child_op,st') /\
+  hi <> Lit 0w /\ abi_decode_source_opcode opc /\
+  eval_operand base_op s = SOME (n2w B) /\
+  eval_operand elem_src s = SOME (n2w pos) /\ eval_operand src_data s = SOME (n2w data_base) /\
+  abi_decode_load opc (n2w (B + pos):bytes32) s = n2w child_off /\
+  eval_operand hi s = SOME (n2w hb) /\
+  data_base + child_off + abi_sz <= hb /\ hb < dimword (:256) /\
+  fresh_vars_wrt st s ==>
+  ?t. run_inst_seq (emitted_insts st st') s = OK t /\
+    eval_operand child_op t = SOME (n2w (data_base + child_off)) /\
+    fresh_vars_wrt st' t /\
+    (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w) /\
+    t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
+    t.vs_data_section = s.vs_data_section /\ inst_extends st st'
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac abi_decode_bounded_array_pointer_exact >>
+  impl_tac >-
+    (asm_simp_tac bool_ss [] >>
+     Cases_on `opc = MLOAD` >> simp[] >> decide_tac) >>
+  disch_then ACCEPT_TAC
 QED

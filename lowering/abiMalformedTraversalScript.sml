@@ -207,7 +207,7 @@ QED
 
 (* Complete framing for the read-only setup instruction set. *)
 Theorem abi_malformed_setup_step_frame:
-  MEM inst.inst_opcode [MLOAD; ADD; MUL; SUB; LT; GT; EQ; ISZERO; AND; ASSERT] /\
+  MEM inst.inst_opcode [MLOAD; ADD; MUL; SUB; LT; GT; EQ; ISZERO; AND; OR; ASSERT] /\
   step_inst_base inst s = OK t ==>
   t = s with vs_vars := t.vs_vars /\
   !x. ~MEM x inst.inst_outputs ==>
@@ -224,7 +224,7 @@ QED
 
 Theorem abi_malformed_setup_sequence_frame:
   EVERY (\inst. MEM inst.inst_opcode
-    [MLOAD; ADD; MUL; SUB; LT; GT; EQ; ISZERO; AND; ASSERT] /\
+    [MLOAD; ADD; MUL; SUB; LT; GT; EQ; ISZERO; AND; OR; ASSERT] /\
     EVERY (\x. ~P x) inst.inst_outputs) insts /\
   run_inst_seq insts s = OK t ==>
   t = s with vs_vars := t.vs_vars /\
@@ -232,7 +232,7 @@ Theorem abi_malformed_setup_sequence_frame:
 Proof
   strip_tac >> irule run_inst_seq_protected_frame >>
   qexists_tac `insts` >> simp[] >> rpt strip_tac >>
-  `MEM i.inst_opcode [MLOAD; ADD; MUL; SUB; LT; GT; EQ; ISZERO; AND; ASSERT] /\
+  `MEM i.inst_opcode [MLOAD; ADD; MUL; SUB; LT; GT; EQ; ISZERO; AND; OR; ASSERT] /\
    EVERY (\x. ~P x) i.inst_outputs` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
   drule_all abi_malformed_setup_step_frame >> strip_tac >> simp[] >>
@@ -242,7 +242,7 @@ QED
 Theorem abi_malformed_setup_instructions:
   abi_decode_array_element_setup ip src dst MLOAD base_op hi di abi_sz mem_sz st = (ops,en) ==>
   EVERY (\inst. MEM inst.inst_opcode
-    [MLOAD; ADD; MUL; SUB; LT; GT; EQ; ISZERO; AND; ASSERT] /\
+    [MLOAD; ADD; MUL; SUB; LT; GT; EQ; ISZERO; AND; OR; ASSERT] /\
     EVERY (\x. ~not_fresh_at st x) inst.inst_outputs) (emitted_insts st en)
 Proof
   Cases_on `dec_info_needs_offset di` >>
@@ -250,7 +250,7 @@ Proof
   asm_simp_tac bool_ss [abi_decode_array_element_setup_def,
     abi_decode_indexed_address_def, compile_abi_dec_addr_def,
     compile_abi_decode_dyn_elem_ptr_def, compile_abi_decode_range_check_def,
-    comp_bind_def, comp_return_def, comp_ignore_bind_def,
+    compile_abi_decode_ptr_bound_def, comp_bind_def, comp_return_def, comp_ignore_bind_def,
     emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def, LET_THM] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
   simp[emitted_insts_def] >>
@@ -352,7 +352,7 @@ Theorem abi_malformed_array_pointer_total_reentry:
   EVERY (abi_decoder_operand_live st.cs_next_var) [base_op;elem_src;src_data;hi] /\
   en.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s ==>
   (?t. run_inst_seq (emitted_insts st en) s = Abort Revert_abort t) \/
-  (data_base + child_off + sz <= w2n h /\
+  (data_base + child_off + (if opc = MLOAD then 0 else sz) <= w2n h /\
    ?t. run_inst_seq (emitted_insts st en) s = OK t /\
      eval_operand child_op t = SOME (n2w (data_base + child_off)) /\
      fresh_vars_wrt limit_st t /\
@@ -387,9 +387,9 @@ Theorem abi_malformed_array_pointer_extends[local]:
   compile_abi_decode_dyn_elem_ptr opc base_op head data_op hi sz st = (out,en) ==>
   inst_extends st en
 Proof
-  Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
+  Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >> Cases_on `opc = MLOAD` >>
   simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def,
-    compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
+    compile_abi_decode_ptr_bound_def, compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
     comp_return_def] >> rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   imp_res_tac inst_extends_emit_op >> imp_res_tac inst_extends_emit_void >>
   metis_tac[inst_extends_trans]
@@ -464,14 +464,15 @@ Proof
       `!u. run_inst_seq (emitted_insts st c1) s <> OK u` by simp[] >>
       drule_all run_inst_seq_emit_extend_err >> metis_tac[]) >>
   `L < dimword (:256)` by decide_tac >>
-  `p + 32 + off + abi_sz <= L` by fs[w2n_n2w] >>
+  `p + 32 + off <= L` by fs[w2n_n2w] >>
   `abi_decoder_operand_live st.cs_next_var dst /\
    abi_decoder_operand_live st.cs_next_var hi /\
    abi_decoder_operand_live st.cs_next_var base_op` by fs[] >>
   SUBGOAL_THEN ``hi = Lit 0w \/ ?hb. eval_operand hi s = SOME (n2w hb) /\
-     p + 32 + off + abi_sz <= hb /\ hb < dimword (:256)`` assume_tac
+     p + 32 + off <= hb /\ hb < dimword (:256)`` assume_tac
   >- (disj2_tac >> qexists_tac `L` >> simp[]) >>
-  drule_all abi_decode_dynamic_element_setup_reentry >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`opc` |-> `MLOAD`]
+    abi_decode_dynamic_element_setup_reentry_exact)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st en) s = OK u` >>
   `st.cs_next_var <= en.cs_next_var` by
     (Cases_on `base_op = Lit 0w` >> gvs[] >> decide_tac) >>

@@ -15,10 +15,11 @@ Definition abi_decode_owned_rows_pre_def:
     EVERY (\(ei,ty,tv,asz,msz). abi_decode_owned_child_contract ce env ty tv) rows /\
     next <= st.cs_next_var /\ st.cs_next_var <= limit_st.cs_next_var /\
     EVERY (abi_decoder_operand_live st.cs_next_var) [dst;src;base_op;hi] /\
-    base_op <> Lit 0w /\ hi <> Lit 0w /\
-    eval_operand src s = SOME(n2w p) /\ eval_operand dst s = SOME(n2w d) /\
-    eval_operand base_op s = SOME(n2w B) /\
-    eval_operand hi s = SOME(n2w(LENGTH bs)) /\
+    hi <> Lit 0w /\
+    eval_operand dst s = SOME(n2w d) /\
+    eval_operand base_op s = SOME(n2w(B - abi_decode_source_origin base_op B)) /\
+    eval_operand src s = SOME(n2w(abi_decode_source_origin base_op B + p)) /\
+    eval_operand hi s = SOME(n2w(abi_decode_source_origin base_op B + LENGTH bs)) /\
     p < dimword(:256) /\ B+LENGTH bs < dimword(:256) /\
     bs = mem_bytes_at B (LENGTH bs) s.vs_memory /\
     B+LENGTH bs <= s.vs_alloca_next /\
