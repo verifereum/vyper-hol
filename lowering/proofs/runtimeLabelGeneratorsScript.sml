@@ -289,10 +289,10 @@ Proof
   first_x_assum irule >> simp[]
 QED
 
-Theorem rb_compile_register_abi_arg_for[local]:
-  rb_env_ok_for source_checks ce ==>
+Theorem rb_compile_register_abi_arg_for:
+  rb_env_ok_for source_checks ce /\ opc <> CODECOPY ==>
   rb_step_for source_checks (rb_env_ok_for source_checks)
-    (compile_register_abi_arg ce name prim dyn info mem_size offset CALLDATALOAD (Lit 0w) 4)
+    (compile_register_abi_arg ce name prim dyn info mem_size offset opc (Lit hi) adj)
 Proof
   strip_tac >> simp_tac std_ss [compile_register_abi_arg_def, LET_THM] >>
   irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>

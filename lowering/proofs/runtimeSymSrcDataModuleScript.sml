@@ -93,7 +93,7 @@ Proof
   match_mp_tac (specialize_frame symbolic_frame_materialize_internal_params) >> simp[]
 QED
 
-Theorem runtime_data_frame_register_abi_arg[local]:
+Theorem runtime_data_frame_register_abi_arg:
   (!n. runtime_data_frame (compile_alloc_buffer n)) /\
   (!dst src opc bop hi info.
      runtime_data_frame (compile_abi_decode_to_buf dst src opc bop hi info)) ==>

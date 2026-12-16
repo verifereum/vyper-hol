@@ -69,7 +69,8 @@ Theorem default_external_bodies_next_var:
 Proof
   Induct >- simp[compile_external_fn_bodies_def, comp_return_def] >>
   gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp_tac std_ss [compile_external_fn_bodies_def, comp_ignore_bind_def, comp_bind_def] >>
+  simp_tac std_ss [compile_external_fn_bodies_def, compile_external_fn_body_def,
+                   comp_ignore_bind_def, comp_bind_def] >>
   Cases_on `new_block h0 sa` >>
   rename1 `new_block h0 sa = (old,s1)` >> simp[] >>
   Cases_on `compile_entry_checks h3 h4 s1` >>
