@@ -7,7 +7,7 @@ Ancestors
   entryRawFunction loweringShapeDefs fragExec emitHelper vyperCompiler venomInst
   gasShadowRunLowering gasShadowUnitGuards gasShadowRuntimeDispatch gasShadowUnitExtract
   gasShadowUnit compileVyper bodyFullShadowInternalRun loweringShapeProps vyperLoweringCorrect
-  gasShadowRuntimeKwargEnv gasShadowRuntimeRegisterEnv gasShadowCompileStmtBase
+  gasShadowRuntimeKwargEnv gasShadowRuntimeRegisterEnv gasShadowCompileStmtBase stmtLowering
 
 val shadow_group = ``\group. case group of
   ExternalSingle selector package =>
@@ -135,14 +135,14 @@ Theorem grouped_shadow_entry_dispatch:
     new_block fallback sx = (sx.cs_current_bb,sn) /\
     sn.cs_current_bb = fallback /\ sn.cs_current_insts = [] /\
     (case fb of
-       NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+       NONE => compile_empty_revert
      | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
          compile_fallback_body ce pay nr key tr view stmts rt) sn = ((),se) /\
     fn_has_code sn se fn /\
     new_block fallback shx = (shx.cs_current_bb,shn) /\
     shn.cs_current_bb = fallback /\ shn.cs_current_insts = [] /\
     (case OPTION_MAP gas_shadow_fallback_package fb of
-       NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+       NONE => compile_empty_revert
      | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
          compile_fallback_body ce pay nr key tr view stmts rt) shn = ((),she) /\
     fn_has_code shn she shadow_fn /\ gas_shadow_state sn shn
@@ -190,8 +190,7 @@ Proof
   `shjobs = MAP ^shadow_job jobs /\ gas_shadow_state sd shd` by
     (drule_then (mp_tac o SPEC_ALL)
       (Q.SPECL [`groups`,`fallback`,`sf`,`sf`]
-        (Q.SPEC `gasShadowModuleDefs$gas_shadow_external_package`
-          (GEN_ALL (Q.INST [`sd` |-> `T`] gas_shadow_compile_group_dispatch_linear)))) >>
+        (Q.INST [`sd` |-> `T`] gas_shadow_compile_group_dispatch_linear)) >>
      asm_rewrite_tac[FST,SND]) >>
   pop_assum strip_assume_tac >>
   `gas_shadow_state sx shx` by
