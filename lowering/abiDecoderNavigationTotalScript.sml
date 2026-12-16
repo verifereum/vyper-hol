@@ -2,7 +2,7 @@
 Theory abiDecoderNavigationTotal
 Ancestors
   abiDecoderAbortReentry abiDecoderReentryPointer abiDecoderReentry
-  abiDecoderVarExtend abiBoundedBytesExecution abiDecoderMemberBound
+  abiDecoderVarExtend exprSimAbiDecodeCompositePrefix abiDecoderMemberBound
   abiDecoderGuard abiDecoderGuards abiDecoderContract abiDecoderRange
   abiEncoder emitHelper emitHelperProps exprLoweringProps compileEnv
   venomExecSemantics venomState words arithmetic
@@ -50,12 +50,12 @@ QED
 Theorem abi_decode_dynamic_member_total:
   compile_getelemptr_abi src T off opc base_op hi st = (member_op,st') /\
   hi <> Lit 0w /\ abi_decode_source_opcode opc /\
-  eval_operand src s = SOME (n2w sb) /\
+  eval_operand hi s = SOME h /\ eval_operand src s = SOME (n2w sb) /\
   eval_operand base_op s = SOME (n2w src_base) /\
   abi_decode_load opc (n2w (src_base + (sb + off)) : bytes32) s = n2w payload_off /\
   sb < dimword (:256) /\ payload_off < dimword (:256) /\ fresh_vars_wrt st s ==>
   (?t. run_inst_seq (emitted_insts st st') s = Abort Revert_abort t) \/
-  (sb + payload_off < dimword (:256) /\
+  (sb + payload_off <= w2n h /\
    ?t. run_inst_seq (emitted_insts st st') s = OK t /\
      eval_operand member_op t = SOME (n2w (sb + payload_off)) /\
      fresh_vars_wrt st' t /\
@@ -63,46 +63,32 @@ Theorem abi_decode_dynamic_member_total:
      t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
      t.vs_data_section = s.vs_data_section)
 Proof
-  strip_tac >>
-  qpat_x_assum `compile_getelemptr_abi _ _ _ _ _ _ _ = _` mp_tac >>
-  asm_simp_tac bool_ss [abi_decode_bounded_member_phases, comp_bind_def,
-    comp_ignore_bind_def, comp_return_def, LET_THM] >>
-  pairarg_tac >> strip_tac >> gvs[] >> pairarg_tac >> gvs[] >>
-  rename1 `compile_getelemptr_abi src T off opc base_op (Lit 0w) st = (member_op,c1)` >>
-  rename1 `abi_decode_ge_guard member_op src c1 = (guard_result,st')` >>
-  Cases_on `guard_result` >> gvs[] >>
-  drule_all (SRULE [AC ADD_ASSOC ADD_COMM] abi_decode_dynamic_member_pointer_sentinel) >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
-  `eval_operand src s1 = SOME (n2w sb)` by metis_tac[] >>
-  drule_all abi_decode_ge_guard_total >> strip_tac
-  >- (disj1_tac >> drule abi_decode_ge_guard_shape >> strip_tac >>
-      drule_all run_inst_seq_emit_extend >> simp[]) >>
-  disj2_tac >>
-  `sb + payload_off < dimword (:256)` by
-    (gvs[w2n_n2w] >>
-     Cases_on `sb + payload_off < dimword (:256)` >> simp[] >>
-     `sb + payload_off < 2 * dimword (:256)` by decide_tac >>
-     `((sb + payload_off) MOD dimword (:256)) = sb + payload_off - dimword (:256)` by
-       (irule MOD_UNIQUE >> qexists `1` >> simp[] >> decide_tac) >>
-     gvs[ADD_COMM] >> decide_tac) >>
-  simp[AC ADD_ASSOC ADD_COMM] >>
-  drule abi_decode_ge_guard_shape >> strip_tac >>
-  drule_all abi_decode_sequence_chain >> strip_tac >>
-  goal_assum (drule_at Any) >> metis_tac[]
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Cases_on `sb+payload_off <= w2n h`
+  >- (disj2_tac >> asm_rewrite_tac [] >>
+      Q.SUBGOAL_THEN
+        `hi = Lit 0w \/ ?hb. eval_operand hi s = SOME (n2w hb) /\
+          sb+payload_off <= hb /\ hb < dimword (:256)` assume_tac
+      >- (disj2_tac >> qexists_tac `w2n (h:bytes32)` >> simp[w2n_lt]) >>
+      drule_all abi_decode_dynamic_member_pointer >> strip_tac >>
+      qexists_tac `t` >> asm_rewrite_tac []) >>
+  disj1_tac >>
+  `w2n h < sb+payload_off` by decide_tac >>
+  drule_all abi_decode_dynamic_member_pointer_revert >> simp[]
 QED
 
 Theorem abi_decode_dynamic_member_total_reentry:
   compile_getelemptr_abi src T off opc base_op hi st = (member_op,st') /\
   hi <> Lit 0w /\ abi_decode_source_opcode opc /\
-  eval_operand src initial = SOME (n2w sb) /\
+  eval_operand hi initial = SOME h /\ eval_operand src initial = SOME (n2w sb) /\
   eval_operand base_op initial = SOME (n2w src_base) /\
   abi_decode_load opc (n2w (src_base + (sb + off)) : bytes32) initial = n2w payload_off /\
   sb < dimword (:256) /\ payload_off < dimword (:256) /\
-  abi_decoder_operand_live st.cs_next_var src /\
+  abi_decoder_operand_live st.cs_next_var hi /\ abi_decoder_operand_live st.cs_next_var src /\
   abi_decoder_operand_live st.cs_next_var base_op /\
   st'.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st initial ==>
   (?t. run_inst_seq (emitted_insts st st') initial = Abort Revert_abort t) \/
-  (sb + payload_off < dimword (:256) /\
+  (sb + payload_off <= w2n h /\
    ?t. run_inst_seq (emitted_insts st st') initial = OK t /\
      eval_operand member_op t = SOME (n2w (sb + payload_off)) /\
      fresh_vars_wrt limit_st t /\
@@ -112,7 +98,8 @@ Theorem abi_decode_dynamic_member_total_reentry:
      t.vs_data_section = initial.vs_data_section)
 Proof
   strip_tac >>
-  `eval_operand src (abi_decoder_prune_vars st.cs_next_var initial) = SOME (n2w sb)` by
+  `eval_operand hi (abi_decoder_prune_vars st.cs_next_var initial) = SOME h /\
+   eval_operand src (abi_decoder_prune_vars st.cs_next_var initial) = SOME (n2w sb)` by
     asm_simp_tac bool_ss [abi_decoder_prune_eval] >>
   `eval_operand base_op (abi_decoder_prune_vars st.cs_next_var initial) = SOME (n2w src_base)` by
     asm_simp_tac bool_ss [abi_decoder_prune_eval] >>
