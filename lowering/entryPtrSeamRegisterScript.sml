@@ -1188,7 +1188,7 @@ Proof
     gvs[abiDecoderContractTheory.abi_decode_source_opcode_def, eval_operand_def,
         abiDecoderContractTheory.abi_decode_load_def,
         abiDecoderContractTheory.abi_decode_source_def] >>
-  drule_all (SIMP_RULE bool_ss [ADD_CLAUSES]
+  drule_all (SIMP_RULE bool_ss [arithmeticTheory.ADD_CLAUSES]
     (Q.INST [`src_base` |-> `0`, `hi` |-> `Lit 0w`]
       abiDecoderReentryPointerTheory.abi_decoder_member_pointer_sequence)) >>
   strip_tac >> rename1 `run_inst_seq (emitted_insts a first) allocated = OK ready` >>

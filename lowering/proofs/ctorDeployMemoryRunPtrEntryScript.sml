@@ -572,7 +572,7 @@ Proof
   `alloca_room unit.cu_context func actual` by
     (irule deploy_ctor_frontier_alloca_room >>
      qexistsl [`imm_len tops`,`mk_inst 0 STOP [] []`] >> simp[] >>
-     drule deploy_imm_alloca_budget_ok >> decide_tac) >>
+     drule deploy_imm_alloca_budget_ok >> simp[] >> decide_tac) >>
   `!HS. ghost_inv_at (deploy_dead HS tops runtime_bc am tx) (imm_len tops) NONE ce
       (deploy_evaluation_context tops am tx)
       (es0 with outcomes := SOME vs.vs_outcomes) H qt actual` by
