@@ -2,6 +2,7 @@ Theory functionInlinerScopedBoundary
 Ancestors
   functionInlinerSpliceHistory functionInlinerScopedFit functionInlinerScopedRoom
   functionInlinerRestoreLive extendRestoreGeometry pointerConfinedDefs
+  functionInlinerRestoreContract relation
   functionInlinerSiteFitEntry
   frameFiniteExecution frameFiniteControl
   functionInlinerDefs functionInlinerSiteLayout indexedLists rich_list
@@ -39,6 +40,53 @@ Triviality inl_boundary_entry_state:
 Proof
   simp_tac (srw_ss()) [enters_block_def] >> strip_tac >>
   drule_at (Pat `eval_phis _ _ = OK _`) eval_phis_no_prev >> simp[]
+QED
+
+Overload inl_boundary_unwritten[local] =
+  ``\fn lbl k discarded.
+    !v. v IN discarded ==> ?closing r roots.
+      v IN roots /\ inl_restore_redefined_before_use fn closing r roots /\
+      RTC (inl_restore_unwritten_edge fn v) (closing.bb_label,SUC r) (lbl,k)``
+
+Theorem inl_first_cut_unwritten_next:
+  inl_boundary_unwritten fn lbl k discarded /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\ get_instruction bb k = SOME i /\
+  ~is_terminator i.inst_opcode ==>
+  (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) /\
+  inl_boundary_unwritten fn lbl (SUC k) (discarded DIFF set i.inst_outputs)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  conj_tac
+  >- (gen_tac >> disch_tac >>
+      qpat_x_assum `!v. v IN discarded ==> _` (qspec_then `v` mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+      qpat_x_assum `inl_restore_redefined_before_use _ _ _ _`
+        (mp_tac o REWRITE_RULE [inl_restore_redefined_before_use_def]) >>
+      disch_then (qspecl_then [`v`,`lbl`,`k`,`bb`,`i`] mp_tac) >> simp[]) >>
+  simp[] >> rpt strip_tac >>
+  qpat_x_assum `!v. v IN discarded ==> _` (qspec_then `v` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+  `inl_restore_unwritten_edge fn v (lbl,k) (lbl,SUC k)` by
+    (simp[inl_restore_unwritten_edge_def] >> qexistsl_tac [`bb`,`i`] >> simp[]) >>
+  qexistsl_tac [`closing`,`r`,`roots`] >> simp[] >>
+  metis_tac[RTC_RULES_RIGHT1]
+QED
+
+Theorem inl_first_cut_projected_operands:
+  inl_frame_projection discarded f s G H tv /\
+  (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) ==>
+  !op. MEM op i.inst_operands ==>
+    eval_operand op f.if_state = eval_operand op s /\
+    op_prov f.if_prov op = op_prov G op /\
+    op_prov f.if_occ op = op_prov H op /\
+    op_taint (entry_taint with t_var := f.if_tvar) op =
+      op_taint (entry_taint with t_var := tv) op
+Proof
+  strip_tac >> Cases >> fs[inl_frame_projection_def, eval_operand_def,
+    op_prov_def, op_taint_def, FLOOKUP_DRESTRICT] >>
+  rpt strip_tac >> rename1 `MEM (Var v) i.inst_operands` >>
+  `v NOTIN discarded` by metis_tac[] >>
+  simp[inl_decode_mask_tvar_unmasked]
 QED
 
 Triviality inl_boundary_value_effects:
@@ -320,6 +368,71 @@ Proof
      inl_frontier_def, inl_paid_allocas_cons] >>
   qpat_assum `f.if_state = _` (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
   fs[ld_shared_agree_def]
+QED
+
+Triviality inl_boundary_saved_advance:
+  !suspended child next stk U.
+    inl_saved_activations_projected discarded vs C lo D site sites dyn child stk U suspended /\
+    sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
+    (!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner) /\
+    next.ia_fn = child.ia_fn /\ next.ia_entry = child.ia_entry ==>
+    inl_saved_activations_projected discarded' vs C lo D site sites' dyn' next stk U suspended
+Proof
+  Induct >> simp[inl_saved_activations_projected_def] >>
+  gen_tac >> PairCases_on `h` >> simp[inl_saved_activations_projected_def] >>
+  rpt gen_tac >> strip_tac >>
+  `inl_target_call C h2 next` by fs[inl_target_call_def] >>
+  `sites0 SUBMAP sites' /\ dyn0 SUBMAP dyn'` by metis_tac[SUBMAP_TRANS] >>
+  `inl_saved_frame_projected discarded' h0 cf ofr` by
+    fs[inl_saved_frame_projected_def] >>
+  qexistsl_tac [`cf`,`stk'`,`ofr`,`U'`,`tn`,`sites0`,`dyn0`] >> simp[] >>
+  Cases_on `h1` >> fs[]
+  >- (first_x_assum (qspecl_then [`h2`,`h2`,`stk'`,`U'`] mp_tac) >> fs[]) >>
+  `t = []` by fs[inl_site_frame_position_def] >>
+  fs[] >>
+  conj_tac >- fs[inl_saved_frame_projected_def] >>
+  first_x_assum (qspecl_then [`h2`,`h2`,`stk''`,`U''`] mp_tac) >> fs[]
+QED
+
+Theorem inl_first_cut_reassemble_value:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  occ_frame_reachable vs C stk PG G' tn' fn j s' n owner U B HP H' /\
+  inl_frame_projection (discarded' owner) f' s' G' H' tn'.t_var /\
+  f'.if_fn = fn /\ f'.if_owner = owner /\
+  (!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner) /\
+  inl_at_activation vs C' a' /\ inl_site_frame_position site f' fs a' /\
+  inl_R lo D tn' sites dyn (inl_site_clone_ids site) (f'::fs) a'.ia_state /\
+  EVERY (\p. inl_available p.if_var p.if_state a'.ia_state) (f'::fs) /\
+  a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
+  a'.ia_state.vs_params = a.ia_state.vs_params /\ s'.vs_params = s.vs_params /\
+  a'.ia_state.vs_fmp = a.ia_state.vs_fmp /\ s'.vs_fmp = s.vs_fmp ==>
+  inl_site_boundary_projected discarded' vs C C' lo D site
+    (JointConfig stk PG G' tn' fn j s' oms' om' hs' h')
+    n owner U B HP H' f' fs a' suspended sites dyn
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qhdtm_x_assum `inl_site_boundary_projected`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  `inl_dynamic_geometry (dyn_floor C vs) dyn s' a'.ia_state` by
+    (qpat_assum `inl_dynamic_geometry _ _ s a.ia_state` mp_tac >>
+     qpat_assum `s'.vs_fmp = s.vs_fmp` (fn src =>
+       qpat_assum `a'.ia_state.vs_fmp = a.ia_state.vs_fmp`
+         (fn dst => PURE_REWRITE_TAC [inl_dynamic_geometry_def, src, dst])) >> simp[]) >>
+  simp[inl_site_boundary_projected_def] >>
+  `!xs V. inl_saved_activations_projected discarded vs C' lo D site sites dyn a xs V suspended /\
+            set V SUBSET set U ==>
+            inl_saved_activations_projected discarded' vs C' lo D site sites dyn a' xs V suspended` by
+    (rpt gen_tac >> strip_tac >>
+     mp_tac (Q.SPECL [`suspended`,`a`,`a'`,`xs`,`V`]
+       (Q.INST [`C` |-> `C'`, `sites'` |-> `sites`, `dyn'` |-> `dyn`]
+         inl_boundary_saved_advance)) >> simp[SUBMAP_REFL] >>
+     fs[SUBSET_DEF] >> metis_tac[]) >>
+  Cases_on `fs` >- (fs[] >> first_x_assum irule >> simp[]) >>
+  Cases_on `t` >> fs[] >>
+  conj_tac >- fs[inl_saved_frame_projected_def] >>
+  first_x_assum irule >> fs[SUBSET_DEF]
 QED
 
 Theorem inl_first_cut_close_restore:
