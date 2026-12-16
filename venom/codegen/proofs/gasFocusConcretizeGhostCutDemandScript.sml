@@ -1,6 +1,6 @@
 Theory gasFocusConcretizeGhostCutDemand
 Ancestors
-  gasFocusConcretizeCutCoverage gasFocusConcretizeGhostCutEffect
+  gasFocusConcretizeOwnedWriterPath gasFocusConcretizeGhostCutEffect
   gasFocusConcretizeGhostCutPoints concretizePtrDallocaEarlierRead
   concretizePtrDallocaActualFresh concretizePtrDallocaStaticFresh
   concretizePtrDallocaMemoryProbe concretizePtrDallocaWriterTaint
@@ -101,7 +101,7 @@ Proof
   strip_tac >> fs[ptr_observation_reachable_def] >>
   drule frame_reachable_initial_fmp >> strip_tac >>
   Cases_on `d = LENGTH a.po_stack`
-  >- (drule_all ptr_discipline_upto_at >> strip_tac >>
+  >- (drule_all frame_reachable_allocas_upto >> strip_tac >>
       fs[ptr_owner_view_def, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
   drule_all frame_reachable_saved_allocas_from >> strip_tac >>
   drule_all frame_reachable_saved_below_fmp_upto >> strip_tac >>
@@ -300,6 +300,12 @@ Proof
      drule_all ptr_chrono_ordinary_non_revert >>
      disch_then (mp_tac o REWRITE_RULE [EVERY_EL]) >>
      disch_then (qspec_then `w` mp_tac) >> simp[LENGTH_TAKE,EL_TAKE]) >>
+  `source_memory_write_ranges (EL w h).po_inst (EL w h).po_state <> []` by
+    (strip_tac >> fs[step_writes_def, range_bytes_def]) >>
+  `access_ok lo (EL w h).po_prov (EL w h).po_fn (EL w h).po_inst (EL w h).po_state /\
+   taint_ok (EL w h).po_fn (EL w h).po_taint (EL w h).po_inst (EL w h).po_state` by
+    (fs[ptr_observation_reachable_def] >>
+     drule_all frame_reachable_write_while >> metis_tac[ptr_discipline_upto_at]) >>
   `ptr_active_alloc_geometry ((EL w h).po_state :: MAP (\f. f.cf_state) (EL w h).po_stack)` by
     (fs[ptr_observation_reachable_def, o1_initial_state_ok_def] >>
      drule_all ptr_frame_alloc_geometry >> simp[]) >>

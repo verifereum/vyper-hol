@@ -64,6 +64,13 @@ QED
    certificate's unconditional parameter-length premise is not valid at entry. *)
 Theorem ld_normal_clean_scalar_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
+            b + z < dimword (:256))) /\
   ptr_discipline lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
@@ -79,7 +86,7 @@ Theorem ld_normal_clean_scalar_backward:
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
       astk live keys d A suspended gstk f
 Proof
-  strip_tac >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `MEM i (fn_insts fn)` by
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
@@ -246,6 +253,13 @@ QED
 
 Theorem ld_normal_affine_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
+            b + z < dimword (:256))) /\
   ptr_discipline lo CS vs0 /\
   (!g. MEM g CS.ctx_functions ==> fn_ptr_ok P g) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
@@ -261,13 +275,15 @@ Theorem ld_normal_affine_backward:
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
       astk live keys d A suspended gstk f
 Proof
-  strip_tac >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
   `MEM i (fn_insts fn)` by
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
   `!v. a = Var v \/ b = Var v ==> v IN {v | v IN V /\ ~retpc_var fn v}` by
     (rpt strip_tac >> simp[] >>
-     irule ld_retpc_observable_operand >> simp[] >> qexists_tac `i` >> simp[]) >>
+     irule ld_retpc_observable_operand >> simp[] >> qexists_tac `i` >>
+     qpat_assum `i.inst_opcode = ADD \/ i.inst_opcode = SUB` strip_assume_tac >>
+     simp[]) >>
   `ld_owned_vars {v | v IN V /\ ~retpc_var fn v} E AG BH tn un s t /\
    (!v. v IN V ==> (lookup_var v s = NONE <=> lookup_var v t = NONE)) /\
    (!v. ld_owned_selection E (FLOOKUP AG v) (FLOOKUP BH v))` by
@@ -276,7 +292,7 @@ Proof
     ld_owned_vars {v | v IN V /\ ~retpc_var fn v} E
       (ld_step_prov AP AG L i) (ld_step_prov BP BH H i)
       (step_taint i s s' tn) (step_taint i t t' un) s' t'` by
-    (irule ld_annotated_affine_backward >> simp[] >> fs[] >> metis_tac[]) >>
+    (drule_all ld_annotated_affine_backward >> simp[]) >>
   qexists_tac `s'` >> (conj_tac >- asm_rewrite_tac[]) >>
   `s' with vs_vars := s.vs_vars = s` by metis_tac[ld_affine_restore] >>
   `t' with vs_vars := t.vs_vars = t` by metis_tac[ld_affine_restore] >>
@@ -290,6 +306,13 @@ QED
 
 Theorem ld_normal_shift_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
+            b + z < dimword (:256))) /\
   ptr_discipline lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
@@ -305,7 +328,7 @@ Theorem ld_normal_shift_backward:
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
       astk live keys d A suspended gstk f
 Proof
-  strip_tac >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
   `MEM i (fn_insts fn)` by
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
@@ -342,6 +365,13 @@ QED
 
 Theorem ld_normal_compare_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
+            b + z < dimword (:256))) /\
   ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
   mem_inv dload_headroom_ok CS vs0 /\
   callee_first names CS.ctx_functions /\ ld_stack_origin vs0 CS stk fn s0 /\
@@ -362,7 +392,7 @@ Theorem ld_normal_compare_backward:
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
       astk live keys d A suspended gstk f
 Proof
-  strip_tac >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
   `MEM i (fn_insts fn)` by
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
@@ -412,6 +442,13 @@ Finalise ld_normal_compare_backward
 
 Theorem ld_normal_mload_backward:
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
+            b + z < dimword (:256))) /\
   ptr_discipline lo CS vs0 /\
   (!f. MEM f CS.ctx_functions ==> fn_ptr_ok P f) /\ opaque_use_ok fn /\
   U = {v | v IN V /\ ~retpc_var fn v} /\
@@ -427,7 +464,7 @@ Theorem ld_normal_mload_backward:
       (step_taint i s s' tn) (step_taint i t t' un) s' t'
       astk live keys d A suspended gstk f
 Proof
-  strip_tac >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> qpat_x_assum `U = _` SUBST_ALL_TAC >>
   `MEM i (fn_insts fn)` by
     (drule ld_annotated_active_inst >>
      simp[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[EL_MEM]) >>
@@ -440,7 +477,7 @@ Proof
    (!v. ld_owned_selection E (FLOOKUP AG v) (FLOOKUP BH v))` by
     (drule ld_normal_data_frame >> simp[ld_frame_data_def]) >>
   drule_all ld_annotated_access_ok >> strip_tac >>
-  `taint_ok fn tn i s` by metis_tac[ld_annotated_taint_ok] >>
+  `taint_ok fn tn i s` by (drule_all ld_annotated_taint_ok >> simp[]) >>
   `op_taint tn op = {}` by
     (drule ld_taint_operand_clean >> simp[]) >>
   `!v owner bs sz. FLOOKUP AG v = SOME(owner,(bs,sz)) ==>

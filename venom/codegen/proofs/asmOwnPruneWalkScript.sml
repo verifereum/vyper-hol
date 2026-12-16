@@ -2,21 +2,28 @@
    Only the window definitions, not the general splice theorem, are used. *)
 Theory asmOwnPruneWalk
 Ancestors
-  asmSpliceOwn finalizerContractOwn asmSymOwnCode asmSplice asmSymPc
+  asmOptOwnPruneUnreachable asmSymPcOwn asmSpliceOwn finalizerContractOwn asmSymOwnCode asmSplice asmSymPc
   asmSymSem asmOptimizer asmWf asmSem
+
+Theorem unused_label_window_results:
+  u.sym_base.as_pc = LENGTH pre /\ u.sym_base.as_stack = [] ==>
+  own_window_results pre [AsmLabel l] [] post env own u 1 0
+Proof
+  strip_tac >> BETA_TAC >>
+  simp[sym_steps_own_def, sym_steps_own_one, listTheory.EL_APPEND_EQN, sym_step_own_eq,
+       sym_step_def, sym_lift_def, asm_step_def, asm_next_def, sym_terminal_def,
+       sym_with_pc_def, splice_pc_def, sym_state_component_equality,
+       asm_state_component_equality]
+QED
 
 Theorem unused_label_window_refines_own:
   asm_window_refines_own pfx [AsmLabel l] [] sfx
 Proof
-  rw[asm_window_refines_own_def] >>
-  `LENGTH pfx < LENGTH (pfx ++ [AsmLabel l] ++ sfx) /\
-   EL (LENGTH pfx) (pfx ++ [AsmLabel l] ++ sfx) = AsmLabel l`
-    by simp[listTheory.EL_APPEND_EQN] >>
-  qexistsl_tac [`SUC 0`, `0`] >>
-  simp[sym_steps_own_def, sym_step_own_def, sym_step_def, sym_lift_def,
-       asm_step_def, asm_next_def, sym_terminal_def] >>
-  simp[splice_pc_def, sym_with_pc_def, sym_state_component_equality,
-       asm_state_component_equality]
+  match_mp_tac (Q.INST [`j` |-> `1`, `j'` |-> `0`] own_window_results_refines) >>
+  conj_tac >- simp[] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`pre` |-> `pfx`, `post` |-> `sfx`, `u` |-> `ss`]
+    unused_label_window_results) >> simp[]
 QED
 
 Theorem filter_unused_refines_own_under:

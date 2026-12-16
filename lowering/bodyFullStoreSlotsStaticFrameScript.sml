@@ -80,7 +80,7 @@ Proof
   disch_then (qspecl_then [`tn`, `PG`, `G`] strip_assume_tac) >>
   Cases_on `ghost_step fuel ctx PG G tn i s` >> gnvs[Excl "MEM"] >>
   qpat_x_assum `_ = ASSIGN \/ _` kall_tac >>
-  qpat_x_assum `_ \/ mem_safe_step _ _ _ _` kall_tac >>
+  qpat_x_assum `revert_forward_at _ _ \/ _` kall_tac >>
   qpat_x_assum `~is_terminator _ /\ _ \/ _` mp_tac >> strip_tac >>
   gvs[exit_result_def]
   >- (simp[lookup_var_def] >> metis_tac[lookup_var_def])

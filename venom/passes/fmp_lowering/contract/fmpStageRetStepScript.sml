@@ -9,6 +9,7 @@
  *)
 Theory fmpStageRetStep
 Ancestors
+  decodeStopReach decodeAbortDefs
   o1LowerDloadOpaque ptrStaticDiscipline pointerConfinedDefs memLocDefs pred_set
   fmpStageOpBaseActual fmpStepStructural fmpStepLayout fmpLowerDefs
   fmpStageOpBase fmpStageControl fmpStageRel passSharedProps runInstsProps
@@ -46,7 +47,15 @@ Theorem fmp_run_ret_front_operand[local]:
   MEM op (FRONT inst.inst_operands) /\ eval_operand op s = SOME x ==>
   eval_operand op t = SOME x
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
   `MEM op inst.inst_operands` by metis_tac[rich_listTheory.MEM_FRONT_NOT_NIL] >>
   `!v. op = Var v ==> ~retpc_var fn v` by
     (gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>

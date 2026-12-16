@@ -6,7 +6,7 @@ Ancestors
   allocaFrontierBound ctxLookupAgreeHelpers fcgCorrectnessProof fcgDefs
   allocaBudgetProps actualAllocCredit ctxLookupAgree
   frameCfgBoundary frameRawProjection functionInlinerWf
-  ptrDisciplineControl venomExecProofs venomInstProofs venomMemProps
+  ptrDisciplineControl decodeStopReach venomExecProofs venomInstProofs venomMemProps
   arithmetic finite_map relation vyperCompiler
   cfgTransform list string words
 
@@ -34,7 +34,9 @@ End
 Definition inliner_uncut_rfp_checked_def:
   inliner_uncut_rfp_checked lo C vs <=>
     !stk PG G tn fn inst s.
-      frame_reachable vs C stk PG G tn fn inst s /\ ~rfp_cut_safe_at fn s ==>
+      frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+        vs C stk PG G tn fn inst s /\
+      ~cut_safe_decode_stop G tn fn s /\ ~rfp_cut_safe_at fn s ==>
       access_ok lo G (fn with fn_blocks := []) inst s
 End
 
@@ -42,9 +44,16 @@ Definition inliner_site_inv_def:
   inliner_site_inv D C vs ist <=>
     inliner_shape_ok C /\
     reserved_intervals_wf C.ctx_global_reserved /\ mem_inv raw_mem_ok C vs /\
+    mem_inv (\ctx fn inst s.
+      inst_mem_below_frontiers inst s \/ in_revert_forward fn s \/
+      cut_safe_decode_read_at fn inst s) C vs /\
     EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
     (?lo. fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-          inliner_uncut_rfp_checked lo C vs) /\
+          inliner_uncut_rfp_checked lo C vs /\
+          !stk PG G tn fn inst s.
+            frame_reachable_while (\G tn fn inst s. ~cut_safe_decode_stop G tn fn s)
+              vs C stk PG G tn fn inst s /\ ~cut_safe_decode_stop G tn fn s ==>
+            ptr_state_ok lo G tn fn inst s) /\
     taint_within D C vs /\ fmp_free_ctx C /\ mem_inv dload_offset_ok C vs /\
     (?P W. (!nm. W nm SUBSET P nm) /\
            EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
@@ -68,6 +77,29 @@ Definition inlined_frames_fit_def:
      vs.vs_alloca_next < dimword (:256) /\
      (ctx_has_dalloca C ==> vs.vs_alloca_next <= w2n vs.vs_initial_fmp))
 End
+
+Definition inliner_headroom_at_def:
+  inliner_headroom_at C s <=>
+    s.vs_alloca_next < 2 ** 254 /\
+    (ctx_has_dalloca C ==> w2n s.vs_fmp < 2 ** 254)
+End
+
+Definition inliner_headroom_ok_def:
+  inliner_headroom_ok vs C <=>
+    mem_inv (\ctx fn inst s. inliner_headroom_at ctx s) C vs
+End
+
+Theorem inliner_headroom_ok_from_mem_inv:
+  mem_inv (\ctx fn inst s.
+    s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+    (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C vs ==>
+  inliner_headroom_ok vs C
+Proof
+  simp[inliner_headroom_ok_def, mem_inv_raw_reachable, inliner_headroom_at_def] >>
+  rpt strip_tac >>
+  first_x_assum (drule_then strip_assume_tac) >>
+  metis_tac[LESS_EQ_ADD, LESS_EQ_LESS_TRANS, ADD_COMM]
+QED
 
 Theorem raw_reachable_call_path[local]:
   !vs C fn inst s. raw_reachable vs C fn inst s ==>
@@ -105,7 +137,7 @@ Proof
 QED
 
 Theorem inliner_stage_inv_site_inv:
-  inliner_stage_inv D C vs /\ inliner_input_guard C ==>
+  inliner_stage_inv D C vs /\ inliner_input_guard C /\ inliner_input_memory_ok C vs ==>
   inliner_site_inv D C vs
     <| is_inline_count := 0; is_label_counter := 0;
        is_next_inst_id :=
@@ -119,16 +151,25 @@ Proof
      (reachable_ctx C).ctx_functions` by
     (CONV_TAC (REWR_CONV EVERY_MEM) >> rpt strip_tac >> BETA_TAC >>
      irule inliner_input_guard_names >> qexists `C` >> simp[]) >>
-  fs[inliner_stage_inv_def, o1_src_inv_def, inliner_input_guard_def, EVERY_CONJ] >>
-  `inliner_uncut_rfp_checked lo C vs` by
+  `EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx C).ctx_functions` by
+    (qpat_assum `inliner_input_guard C`
+       (mp_tac o CONJUNCT2 o PURE_REWRITE_RULE [inliner_input_guard_def]) >>
+     simp[EVERY_MEM] >> metis_tac[]) >>
+  fs[inliner_stage_inv_def, o1_src_inv_def, inliner_input_guard_def,
+     inliner_input_memory_ok_def] >>
+  `!lo. inliner_uncut_rfp_checked lo C vs` by
     (rw[inliner_uncut_rfp_checked_def] >>
      `MEM fn (reachable_ctx C).ctx_functions` by
        (irule frame_reachable_inliner_ctx >>
+        drule frame_reachable_while_unrestricted >> strip_tac >>
         fs[inliner_shape_ok_def, LET_THM] >> metis_tac[]) >>
      gvs[rfp_cut_safe_at_def] >>
      metis_tac[selected_block_mem]) >>
+  `EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
+    (reachable_ctx C).ctx_functions` by fs[EVERY_MEM] >>
   simp[inliner_site_inv_def, inliner_site_fresh_def,
-       inliner_initial_id_bound, EVERY_CONJ] >> fs[] >> metis_tac[]
+       inliner_initial_id_bound] >> fs[] >> metis_tac[]
 QED
 
 Theorem inliner_site_inv_wf:
@@ -273,14 +314,19 @@ Proof
 QED
 
 Theorem inliner_site_inv_stage_inv:
-  inliner_site_inv D C vs ist /\ inlined_allocas_fit vs C ==>
+  inliner_site_inv D C vs ist /\ inlined_allocas_fit vs C /\
+  mem_inv (\ctx fn inst s.
+    s.vs_alloca_next + 32 * ctx_dload_count ctx < 2 ** 254 /\
+    (ctx_has_dalloca ctx ==> w2n s.vs_fmp < 2 ** 254)) C vs ==>
   inliner_stage_inv D C vs
 Proof
   strip_tac >> drule inliner_site_inv_wf >> strip_tac >>
   fs[inliner_site_inv_def] >>
   `mem_inv dload_headroom_ok C vs` by
     (fs[mem_inv_raw_reachable] >>
-     rw[dload_headroom_ok_def] >>
+     rpt gen_tac >> strip_tac >> simp[dload_headroom_ok_def] >>
+     conj_tac >- metis_tac[] >>
+     strip_tac >>
      drule_all inlined_alloca_budget_at_state >> strip_tac >>
      drule raw_reachable_initial_fmp >> strip_tac >>
      fs[ctx_has_dalloca_def] >> res_tac >> decide_tac) >>

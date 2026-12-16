@@ -1,6 +1,7 @@
 Theory frameFiniteJointDecoration
 Ancestors frameFiniteJointEndpoints frameFiniteJointTrace frameFiniteExecution
   frameJointTransition frameJointTrace contextCodegenRel venomExecSemantics
+  decodeStopReach[qualified] decodeAbortDefs opcodeClass[qualified]
   venomState venomInst list arithmetic
 
 (* Paths contain destinations, not a duplicated starting observation. *)
@@ -9,6 +10,53 @@ Definition joint_segment_def:
   (joint_segment C q ((ev,q1)::w) qe <=>
     joint_transition C q ev q1 /\ joint_segment C q1 w qe)
 End
+
+Theorem joint_segment_decode_window:
+  (!i s fuel t.
+    (MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/ pure_decode_opcode i.inst_opcode \/
+     i.inst_opcode = ASSERT) /\ step_inst fuel C i s = OK t /\ P s ==>
+    P (t with vs_inst_idx := SUC s.vs_inst_idx)) ==>
+  !path q.
+    joint_segment C q path (JointConfig estk ePG eG etn ef ei es eoms eom ehs eh) /\
+    active_inst ef ei es /\
+    (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+       active_inst fn i s /\ P s /\
+       (decode_stop G tn fn s \/
+        ?bb n. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+          (!b. MEM b fn.fn_blocks /\ b.bb_label = s.vs_current_bb ==>
+             lookup_block s.vs_current_bb fn.fn_blocks = SOME b) /\
+          pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s)) ==>
+    (MEM ei.inst_opcode [MLOAD; ILOAD; SHA3] \/ pure_decode_opcode ei.inst_opcode \/
+     ei.inst_opcode = ASSERT) /\ P es
+Proof
+  strip_tac >> Induct
+  >- (gen_tac >> simp[joint_segment_def] >>
+      disch_then (map_every assume_tac o CONJUNCTS) >>
+      qpat_x_assum `JointConfig _ _ _ _ _ _ _ _ _ _ _ = q` (SUBST_ALL_TAC o SYM) >>
+      RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >>
+      qpat_x_assum `active_inst _ _ _ /\ _` (map_every assume_tac o CONJUNCTS) >>
+      drule_all decodeStopReachTheory.decode_frame_window >>
+      simp[]) >>
+  qx_gen_tac `edge` >> PairCases_on `edge` >>
+  qx_gen_tac `cur` >> namedCases_on `cur` ["stk PG G tn fn i s oms om hs h"] >>
+  simp[joint_segment_def] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all decodeStopReachTheory.decode_frame_window >> strip_tac >>
+  `!ret post. step_inst_base i s <> IntRet ret post` by
+    metis_tac[opcodeClassTheory.step_inst_base_no_intret] >>
+  mp_tac (Q.INST [`inst` |-> `i`, `ev` |-> `edge0`, `q` |-> `edge1`]
+    joint_transition_straight) >> simp[] >> strip_tac >>
+  qpat_x_assum `edge0 = SOME _` SUBST_ALL_TAC >>
+  qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
+  simp_tac bool_ss [joint_transition_ordinary] >>
+  strip_tac >> gvs[] >> first_x_assum irule >>
+  qmatch_asmsub_abbrev_tac `joint_segment C dst path _` >>
+  qexists_tac `dst` >> simp[Abbr `dst`] >>
+  rename1 `step_inst fuel C j st = OK post` >>
+  (conj_tac >- metis_tac[]) >> disj2_tac >>
+  qpat_x_assum `!ctx fuel t. step_inst fuel ctx _ _ = OK t ==> _`
+    (qspecl_then [`C`, `fuel`, `post`] mp_tac) >> simp[]
+QED
 
 Datatype:
   finite_decoration = FiniteDecoration num num (finite_decoration list)

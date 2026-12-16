@@ -1,6 +1,6 @@
 Theory frameReadOwnership
 Ancestors
-  concretizeLayoutCutSafe o1SafeUpto
+  concretizeLayoutCutSafe o1SafeUpto decodeStopReach
   frameDemandOwnership frameJointDemand frameJointTrace frameOriginHistory
   frameOriginReachable frameJointTransition ptrDiscipline memLocDefs finite_map list pred_set
 
@@ -16,12 +16,57 @@ Proof
   strip_tac >> qexistsl_tac [`ops`,`v`,`b`,`sz`] >> simp[]
 QED
 
+Theorem pure_decode_run_reads_nothing:
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s ==>
+  source_memory_read_ranges inst s = []
+Proof
+  strip_tac >>
+  drule_all decodeStopReachTheory.decode_pure_window >>
+  Cases_on `inst.inst_opcode` >>
+  gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+      decodeAbortDefsTheory.operand_only_opcode_def,
+      contextCodegenRelTheory.source_memory_read_ranges_def]
+QED
+
+Triviality reachable_read_discipline:
+  frame_reachable vs0 ctx stk PG G tn fn inst s /\
+  ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 s /\
+  byte IN range_bytes (source_memory_read_ranges inst s) ==>
+  (decode_stop G tn fn s /\ decode_read_at fn inst s) \/ access_ok lo G fn inst s
+Proof
+  strip_tac >>
+  `active_inst fn inst s` by
+    (qpat_x_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
+     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+  `source_memory_read_ranges inst s <> []` by
+    (strip_tac >> gvs[range_bytes_def]) >>
+  Cases_on `decode_stop G tn fn s`
+  >- (disj1_tac >> simp[] >>
+      mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`, `fn` |-> `fn`,
+                      `inst` |-> `inst`, `s` |-> `s`] decode_frame_window) >>
+      impl_tac >- simp[] >>
+      strip_tac >>
+      `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]` by
+        (fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def] >>
+         gvs[contextCodegenRelTheory.source_memory_read_ranges_def]) >>
+      gvs[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def,
+          decodeAbortDefsTheory.decode_read_at_def] >>
+      metis_tac[decodeStopReachTheory.active_inst_selected_block]) >>
+  disj2_tac >>
+  drule_then strip_assume_tac frame_reachable_until_decode
+  >- (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
+  drule_all_then assume_tac decodeStopReachTheory.active_inst_selected_block >>
+  metis_tac[pure_decode_run_reads_nothing]
+QED
+
 Theorem joint_read_owner_birth_upto:
   joint_trace vs0 ctx q0 es qs q /\ vs0.vs_allocas = FEMPTY /\
   ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) ==>
-  byte < lo \/ in_revert_forward current s \/
+  byte < lo \/ in_revert_forward current s \/ (decode_stop G tn current s /\ decode_read_at current inst s) \/
   ?ops v b sz d owner aid t.
     mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
     FLOOKUP G v = SOME (b,sz) /\ b <= byte /\ byte < b + sz /\
@@ -43,9 +88,10 @@ Proof
      metis_tac[origin_frame_erasure]) >>
   `gas_cut ncut vs0 s` by
     (drule_all trace_config_gas_cut >> gvs[joint_state_def]) >>
-  `access_ok lo G current inst s` by metis_tac[ptr_discipline_upto_at] >>
   `byte IN range_bytes (source_memory_read_ranges inst s)` by
     gvs[joint_reads_def] >>
+  drule_all_then strip_assume_tac reachable_read_discipline
+  >- simp[] >> disj2_tac >>
   `lo <= byte` by decide_tac >>
   drule_all access_ok_read_site >> strip_tac >>
   `(ctx_has_dalloca ctx ==> FST (b,sz) < w2n vs0.vs_initial_fmp)` by
@@ -61,7 +107,7 @@ Theorem joint_read_owner_birth:
   ptr_discipline lo ctx vs0 /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) ==>
-  byte < lo \/ in_revert_forward current s \/
+  byte < lo \/ in_revert_forward current s \/ (decode_stop G tn current s /\ decode_read_at current inst s) \/
   ?ops v b sz d owner aid t.
     mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
     FLOOKUP G v = SOME (b,sz) /\ b <= byte /\ byte < b + sz /\
@@ -81,7 +127,7 @@ Theorem joint_read_owner_birth_above_upto:
   ptr_discipline_upto lo ncut ctx vs0 /\ gas_cut ncut vs0 (joint_state q) /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
-  ~in_revert_forward current s ==>
+  ~in_revert_forward current s /\ ~(decode_stop G tn current s /\ decode_read_at current inst s) ==>
   ?ops v b sz d owner aid t.
     mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
     FLOOKUP G v = SOME (b,sz) /\ b <= byte /\ byte < b + sz /\
@@ -98,6 +144,7 @@ Theorem joint_read_owner_birth_above:
   ptr_discipline lo ctx vs0 /\ (ctx_has_dalloca ctx ==> byte < w2n vs0.vs_initial_fmp) /\ j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn current inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
+  ~(decode_stop G tn current s /\ decode_read_at current inst s) /\
   ~in_revert_forward current s ==>
   ?ops v b sz d owner aid t.
     mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
@@ -110,5 +157,5 @@ Proof
   strip_tac >>
   mp_tac (Q.INST [`ncut` |-> `SUC (LENGTH vs0.vs_gas_readings)`]
     joint_read_owner_birth_above_upto) >>
-  simp[ptr_discipline_upto_whole]
+  fs[ptr_discipline_upto_whole]
 QED

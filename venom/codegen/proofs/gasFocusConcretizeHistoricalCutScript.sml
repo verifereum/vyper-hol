@@ -31,13 +31,13 @@ Proof
      qpat_assum `!obs. MEM obs h ==> gas_cut _ _ _` (drule_then assume_tac) >>
      qpat_assum `!obs. MEM obs h ==> frame_reachable _ _ _ _ _ _ _ _ _`
        (drule_then assume_tac) >>
-     drule_all ptr_discipline_upto_at >> simp[]) >>
+     drule_all frame_reachable_allocas_upto >> simp[]) >>
   fs[ptr_discipline_upto_def] >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
   drule_all ptr_source_ownership_history_erases >> simp[]
 QED
 
-Theorem ptr_live_birth_owner_cache[local]:
+Theorem ptr_live_birth_owner_cache:
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   FLOOKUP TG v = SOME (token,aid) /\
   FLOOKUP births (token,aid) = SOME (b,sz) ==>

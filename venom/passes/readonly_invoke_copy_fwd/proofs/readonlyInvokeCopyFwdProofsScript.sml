@@ -515,6 +515,20 @@ val ricf_witness_ghost_step =
     update_var_def, is_terminator_def]) >>
   simp[step_taint_def];
 
+Triviality ricf_witness_main_no_decode_stop:
+  ~decode_stop G tn ricf_witness_main s
+Proof
+  irule decodeStopReachTheory.decode_stop_without_assert >>
+  simp[ricf_witness_main_def, mk_raw_function_def, mk_inst_def]
+QED
+
+Triviality ricf_witness_callee_no_decode_stop:
+  ~decode_stop G tn ricf_witness_callee s
+Proof
+  irule decodeStopReachTheory.decode_stop_without_assert >>
+  simp[ricf_witness_callee_def, mk_raw_function_def, mk_inst_def]
+QED
+
 Theorem ricf_witness_ptr_safe_three[local]:
   ptr_safe_blocks
     (<| d_stor := K (K UNIV); d_trans := K (K UNIV);
@@ -522,26 +536,43 @@ Theorem ricf_witness_ptr_safe_three[local]:
     0 3 ricf_witness_ctx ricf_witness_main [] FEMPTY entry_taint
     (init_venom_state "main")
 Proof
+  (let
+    fun block_eq fn_term no_decode def fn_value =
+      let
+        val eq = Q.INST [`fn` |-> fn_term] (SPEC_ALL ptr_safe_block_def)
+        val ordinary = PURE_REWRITE_RULE [no_decode, AND_CLAUSES, COND_CLAUSES] eq
+      in
+        [ordinary,
+         SIMP_RULE (srw_ss()) [def, mk_raw_function_def, mk_inst_def] ordinary,
+         PURE_REWRITE_RULE [fn_value] ordinary]
+      end
+  in
+    markerLib.assume_named_tac "ordinary_blocks" (LIST_CONJ (map GEN_ALL
+      (block_eq `ricf_witness_main` ricf_witness_main_no_decode_stop
+         ricf_witness_main_def (EVAL ``ricf_witness_main``) @
+       block_eq `ricf_witness_callee` ricf_witness_callee_no_decode_stop
+         ricf_witness_callee_def (EVAL ``ricf_witness_callee``))))
+  end) >>
   simp[Once ptr_safe_blocks_def, ricf_witness_main_def, mk_raw_function_def,
     lookup_block_def, FIND_thm, eval_phis_def, phi_prefix_length_def,
     mk_inst_def, init_venom_state_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  markerLib.label_assum "ordinary_blocks" (ONCE_REWRITE_TAC o CONJUNCTS) >> simp[get_instruction_def] >>
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
   ricf_witness_ptr_clean >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  markerLib.label_assum "ordinary_blocks" (ONCE_REWRITE_TAC o CONJUNCTS) >> simp[get_instruction_def] >>
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
   ricf_witness_ptr_clean >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  markerLib.label_assum "ordinary_blocks" (ONCE_REWRITE_TAC o CONJUNCTS) >> simp[get_instruction_def] >>
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
   ricf_witness_ptr_clean >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  markerLib.label_assum "ordinary_blocks" (ONCE_REWRITE_TAC o CONJUNCTS) >> simp[get_instruction_def] >>
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
   ricf_witness_ptr_clean >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  markerLib.label_assum "ordinary_blocks" (ONCE_REWRITE_TAC o CONJUNCTS) >> simp[get_instruction_def] >>
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``run_blocks``, ``ghost_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
@@ -549,7 +580,7 @@ Proof
   conj_tac
   >- (simp[Once ptr_safe_blocks_def, lookup_block_def, FIND_thm,
         eval_phis_def, phi_prefix_length_def] >>
-      simp[Once ptr_safe_block_def, get_instruction_def] >>
+      markerLib.label_assum "ordinary_blocks" (ONCE_REWRITE_TAC o CONJUNCTS) >> simp[get_instruction_def] >>
       qpat_abbrev_tac `copied_memory : byte list = TAKE 32 _ ++ TAKE 32 _ ++ DROP 64 _` >>
       conj_tac
       >- (simp[Once ptr_safe_step_def] >> ricf_witness_ptr_clean) >>
@@ -557,15 +588,15 @@ Proof
       computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
         ``mload``, ``word_to_bytes``, ``read_memory``] >>
       ricf_witness_ptr_clean >>
-      simp[Once ptr_safe_block_def, get_instruction_def] >>
+      markerLib.label_assum "ordinary_blocks" (ONCE_REWRITE_TAC o CONJUNCTS) >> simp[get_instruction_def] >>
       computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
         ``mload``, ``word_to_bytes``, ``read_memory``] >>
       ricf_witness_ptr_clean >>
-      simp[Once ptr_safe_block_def, get_instruction_def] >>
+      markerLib.label_assum "ordinary_blocks" (ONCE_REWRITE_TAC o CONJUNCTS) >> simp[get_instruction_def] >>
       computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
         ``mload``, ``word_to_bytes``, ``read_memory``] >>
       ricf_witness_ptr_clean >>
-      simp[Once ptr_safe_block_def, get_instruction_def] >>
+      markerLib.label_assum "ordinary_blocks" (ONCE_REWRITE_TAC o CONJUNCTS) >> simp[get_instruction_def] >>
       computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
         ``mload``, ``word_to_bytes``, ``read_memory``] >>
       simp[ptr_inst_ok_def, allocas_from_def, ctx_has_dalloca_def,
@@ -615,11 +646,11 @@ Proof
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
   ricf_witness_ptr_clean >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  markerLib.label_assum "ordinary_blocks" (ONCE_REWRITE_TAC o CONJUNCTS) >> simp[get_instruction_def] >>
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
   ricf_witness_ptr_clean >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  markerLib.label_assum "ordinary_blocks" (ONCE_REWRITE_TAC o CONJUNCTS) >> simp[get_instruction_def] >>
   computeLib.RESTR_EVAL_TAC [``ptr_inst_ok``, ``ptr_safe_block``, ``ptr_safe_blocks``,
     ``mload``, ``word_to_bytes``, ``read_memory``] >>
   ricf_witness_ptr_clean >> simp[EXTENSION] >> decide_tac
@@ -631,7 +662,7 @@ Theorem ricf_witness_frontier_package[local]:
     fn_entry_inv J ricf_witness_ctx ricf_witness_main
       (init_venom_state "main") /\
     (!f inst s. J ricf_witness_ctx f inst s ==>
-       s.vs_alloca_next < dimword (:256))
+       s.vs_alloca_next <= 64)
 Proof
   `!ir st. (adopt_return_fmp ir st).vs_alloca_next = st.vs_alloca_next` by
     (rpt gen_tac >> irule adopt_return_fmp_projection >> simp[]) >>
@@ -686,8 +717,7 @@ Proof
            init_venom_state_def] >> rpt strip_tac >> gvs[])
   >- (rpt gen_tac >> strip_tac >> gvs[] >>
       `32 * MIN 2 s.vs_inst_idx <= 64` by
-        (simp[MIN_DEF] >> rw[] >> decide_tac) >>
-      `64 < dimword (:256)` by simp[dimword_def] >> decide_tac)
+        (simp[MIN_DEF] >> rw[] >> decide_tac) >> decide_tac)
 QED
 
 (* Every premise of ricf_pass_correct holds on ricf_witness_ctx, and the pass
@@ -702,6 +732,7 @@ Theorem ricf_pass_correct_nonvacuity:
     EVERY ricf_src_alloca ricf_witness_ctx.ctx_functions /\
     EVERY ricf_param_order_ok ricf_witness_ctx.ctx_functions /\
     ptr_discipline lo ricf_witness_ctx vs /\ mem_inv raw_mem_ok ricf_witness_ctx vs /\
+    mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) ricf_witness_ctx vs /\
     vs.vs_allocas = FEMPTY /\
     ~vs.vs_halted /\ ~ctx_has_dalloca ricf_witness_ctx /\
     taint_within D ricf_witness_ctx vs /\ dead_wf D /\
@@ -757,15 +788,23 @@ Proof
           (gvs[ctx_has_dalloca_def, EVERY_MEM, EXISTS_MEM] >> metis_tac[]) >>
         imp_res_tac EVERY_active_inst >> gvs[]) >>
      simp[dalloca_no_wrap_def, init_venom_state_def]) >>
+  qx_choose_then `J` strip_assume_tac ricf_witness_frontier_package >>
+  `mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254)
+      ricf_witness_ctx (init_venom_state "main")` by
+    (simp[mem_inv_def] >> qexists_tac `J` >>
+     simp[codegen_reachability_package_def] >>
+     rpt strip_tac >> irule LESS_EQ_LESS_TRANS >>
+     qexists_tac `64` >> simp[] >>
+     first_x_assum (qspecl_then [`fn`,`inst`,`s`] mp_tac) >> simp[]) >>
   `mem_inv raw_mem_ok ricf_witness_ctx (init_venom_state "main")` by
     (simp[raw_unit_memory_ok_mem_inv] >> conj_tac
-     >- (qx_choose_then `J` strip_assume_tac ricf_witness_frontier_package >>
-         match_mp_tac (Q.SPECL
+     >- (match_mp_tac (Q.SPECL
            [`ricf_witness_ctx`, `init_venom_state "main"`, `"main"`,
             `ricf_witness_main`, `"main"`, `J`]
            mem_safe_raw_unit_memory_ok) >>
          simp[ricf_witness_ptr_static] >>
-         conj_tac >> first_assum ACCEPT_TAC) >>
+         `64 < dimword (:256)` by simp[dimword_def] >>
+         metis_tac[LESS_EQ_LESS_TRANS]) >>
      first_assum ACCEPT_TAC) >>
   qexistsl_tac
     [`<| d_stor := K (K UNIV); d_trans := K (K UNIV);

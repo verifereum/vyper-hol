@@ -1,7 +1,6 @@
 Theory functionInlinerSiteGuardedMemory
 Ancestors
-  functionInlinerSiteGuard functionInlinerSiteGuardedOffsets functionInlinerSiteShape
-  functionInlinerContract
+  functionInlinerSiteGuard functionInlinerSiteAccessAllocation functionInlinerSiteShape
   frameActivationSeparation ctxLookupAgreeHelpers
   frameAllocationOwnership fmpStageReclaimSound
   allocaBudgetProps allocaFrontierBound venomMemProps venomMemDefs
@@ -9,7 +8,7 @@ Ancestors
   taintAgree venomRetProps o1FrameLockstep
   o1PassContract contextCodegenRel venomExecProofs venomExecSemantics
   venomState venomInst unitTransformDefs ptrDiscipline words arithmetic list
-  finite_map pred_set
+  functionInlinerContract decodeStopReach decodeAbortDefs finite_map pred_set
 
 (* Bounds of an entire provenance site, not just of the word held by a
    variable. Parameters may name sites allocated in a suspended caller. *)
@@ -43,20 +42,19 @@ QED
 Theorem guarded_memory_access_ranges[local]:
   access_ok lo G fn inst s /\ lo <= s.vs_alloca_next /\
   (!v site. FLOOKUP G v = SOME site ==> guarded_memory_site s site) ==>
-  inst_mem_ok_in_fn fn inst s
+  inst_mem_below_frontiers inst s \/ in_revert_forward fn s
 Proof
   strip_tac >> Cases_on `in_revert_forward fn s`
-  >- fs[in_revert_forward_def, inst_mem_ok_in_fn_def] >>
+  >- simp[] >>
   `!off len. len = 0 \/ off + len <= lo \/
      (?v b z. FLOOKUP G v = SOME (b,z) /\
               b <= off /\ off + len <= b + z) ==>
      len = 0 \/ guarded_memory_site s (off,len)` by
     (rpt strip_tac >> gs[guarded_memory_site_def] >>
      first_x_assum drule >> simp[guarded_memory_site_def] >> decide_tac) >>
-  simp[inst_mem_ok_in_fn_def, GSYM in_revert_forward_def] >>
   simp[inst_mem_below_frontiers_def, EVERY_MEM, pairTheory.FORALL_PROD,
-       GSYM guarded_memory_site_def] >>
-  fs[access_ok_def] >> conj_tac >>
+       guarded_memory_site_def] >>
+  fs[access_ok_def, guarded_memory_site_def] >> conj_tac >>
   (rpt gen_tac >> strip_tac >> rename1 `MEM (off,len) _` >>
    Cases_on `len = 0` >> simp[] >>
    Cases_on `off + len <= lo`
@@ -233,22 +231,69 @@ QED
 
 Finalise guarded_frame_reachable_memory_bounds[local]
 
+Theorem guarded_memory_dynamic_prov:
+  guarded_frame_reachable vs C stk PG G tn fn inst s /\
+  o1_run_state_ok vs /\ inliner_shape_ok C /\ fmp_free_ctx C /\
+  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
+    (reachable_ctx C).ctx_functions /\
+  ctx_has_dalloca C /\
+  FLOOKUP G v = SOME (b,z) ==> b + z <= w2n s.vs_fmp
+Proof
+  strip_tac >>
+  `vs.vs_allocas = FEMPTY /\ vs.vs_fmp = vs.vs_initial_fmp` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `guarded_memory_frame vs.vs_alloca_next PG G s` by
+    metis_tac[guarded_frame_reachable_memory_bounds] >>
+  `inl_guarded_cache 0 vs C s` by
+    (drule inl_guarded_prefix_cache >> simp[]) >>
+  `s.vs_initial_fmp = vs.vs_initial_fmp` by
+    metis_tac[guarded_frame_reachable_plain, ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
+  `guarded_memory_site s (b,z)` by (fs[guarded_memory_frame_def] >> metis_tac[]) >>
+  gs[guarded_memory_frame_def, guarded_memory_site_def, inl_guarded_cache_def] >> decide_tac
+QED
+
+Theorem guarded_decode_stop_memory:
+  active_inst fn inst s /\ cut_safe_decode_stop G tn fn s ==>
+  inst_mem_below_frontiers inst s \/ cut_safe_decode_read_at fn inst s
+Proof
+  strip_tac >>
+  `decode_stop G tn fn s` by fs[cut_safe_decode_stop_def] >>
+  Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
+  >- (disj2_tac >> rewrite_tac[cut_safe_decode_read_at_def] >> conj_tac
+      >- (fs[decode_stop_def, in_decode_abort_prefix_def, decode_read_at_def,
+             active_inst_def, get_instruction_def] >>
+          metis_tac[optionTheory.SOME_11]) >>
+      rpt strip_tac >> fs[cut_safe_decode_stop_def] >>
+      first_x_assum (drule_all_then strip_assume_tac) >> fs[LET_THM]) >>
+  `pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT` by
+    (mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`, `fn` |-> `fn`,
+                     `inst` |-> `inst`, `s` |-> `s`] decode_frame_window) >>
+     simp[]) >>
+  fs[pure_decode_opcode_def, operand_only_opcode_def,
+     inst_mem_below_frontiers_def, source_memory_read_ranges_def,
+     codegenRelTheory.source_memory_write_ranges_def]
+QED
+
 Theorem guarded_site_frame_memory_ok:
   o1_run_state_ok vs /\ inliner_shape_ok C /\ fmp_free_ctx C /\
   EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
     (reachable_ctx C).ctx_functions /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\ inliner_guarded_access lo C vs /\
   guarded_frame_reachable vs C stk PG G tn fn inst s ==>
-  s.vs_alloca_next < dimword (:256) /\ inst_mem_ok_in_fn fn inst s /\
-  w2n s.vs_initial_fmp <= w2n s.vs_fmp
+  s.vs_alloca_next < dimword (:256) /\
+  w2n s.vs_initial_fmp <= w2n s.vs_fmp /\
+  (inliner_checked_reachable vs C stk PG G tn fn inst s /\
+   inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s ==>
+   inst_mem_below_frontiers inst s \/ in_revert_forward fn s)
 Proof
   strip_tac >>
   `guarded_memory_frame vs.vs_alloca_next PG G s` by
     (drule guarded_frame_reachable_memory_bounds >>
      fs[o1_run_state_ok_def, o1_initial_state_ok_def]) >>
+  fs[guarded_memory_frame_def] >> rpt strip_tac >>
   `lo <= vs.vs_alloca_next /\ access_ok lo G fn inst s` by
-    metis_tac[inliner_guarded_access_def] >>
-  fs[guarded_memory_frame_def] >>
+    (drule_all_then strip_assume_tac inliner_guarded_frame_access >>
+     fs[inliner_guarded_access_def]) >>
   irule guarded_memory_access_ranges >>
   `lo <= s.vs_alloca_next` by decide_tac >> metis_tac[]
 QED

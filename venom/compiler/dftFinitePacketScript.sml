@@ -2080,6 +2080,40 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+Theorem dft_packet_body_native_data:
+  !N C7 C8 root_sf root_tf root_entry j obs acts blocks calls ms_tab es_tab ks_tab
+    rooted_eval p d stk PG G tn fn inst s oms om hs h raw_slots sites unused
+    bb bt ps xs ys rho in_state h0 be hbe count.
+  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
+    (JointConfig stk PG G tn fn inst s oms om hs h) raw_slots sites unused /\
+  FLOOKUP blocks (p,d) =
+    SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,OK s,F,NONE) ==>
+  bt.bb_instructions = ps ++ ys /\ be.vs_inst_idx = LENGTH ps /\
+  hbe <= j /\ j < LENGTH (trace_blocks [] 0 N C8 root_tf root_entry) /\
+  EL hbe (trace_blocks [] 0 N C8 root_tf root_entry) =
+    ((p,d,(HD ys).inst_id),fn,HD ys,be) /\
+  lookup_block be.vs_current_bb fn.fn_blocks = SOME bt /\
+  bb_well_formed bt /\
+  ALL_DISTINCT (MAP FST (trace_blocks [] 0 N C8 root_tf root_entry)) /\
+  FOLDR (dft_exec_cons (N-d) C8) OK (TAKE count ys) be = OK s
+Proof
+  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >> rpt gen_tac >>
+  MATCH_ACCEPT_TAC dft_packet_body_native_data_at
+QED
+
+Theorem dft_packet_body_prefix_nonterminators:
+  bb_well_formed bt /\ bt.bb_instructions = ps ++ ys /\ k < LENGTH ys ==>
+  EVERY (\i. ~is_terminator i.inst_opcode) (TAKE k ys)
+Proof
+  rpt strip_tac >>
+  gvs[venomWfTheory.bb_well_formed_def] >>
+  simp[EVERY_EL, EL_TAKE] >> rpt strip_tac >>
+  qpat_x_assum `!i. i < _ /\ is_terminator _ ==> _`
+    (qspec_then `LENGTH ps + n` mp_tac) >>
+  simp[EL_APPEND2] >> decide_tac
+QED
+
 Theorem dft_packet_current_body_cursor_at[local]:
   !shape N C7 C8 root_sf root_tf root_entry j obs acts blocks calls ms_tab es_tab ks_tab
     rooted_eval p d stk PG G tn fn inst s oms om hs h raw_slots sites unused
@@ -2123,15 +2157,7 @@ Proof
   qhdtm_x_assum `dft_focus_packet_rel_at` kall_tac >>
   rename1 `TAKE m ys` >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (TAKE m ys)` by
-    (qpat_assum `bb_well_formed bt` mp_tac >>
-     qpat_assum `bt.bb_instructions = ps ++ ys` mp_tac >>
-     qpat_assum `m < LENGTH ys` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-     gvs[venomWfTheory.bb_well_formed_def] >>
-     simp[EVERY_EL, EL_TAKE] >> rpt strip_tac >>
-     qpat_x_assum `!i. i < _ /\ is_terminator _ ==> _`
-       (qspec_then `LENGTH ps + n` mp_tac) >>
-     simp[EL_APPEND2] >> decide_tac) >>
+    metis_tac[dft_packet_body_prefix_nonterminators] >>
   `hbe < LENGTH (trace_blocks [] 0 N C8 root_tf root_entry)` by decide_tac >>
   `?rest. trace_blocks [] 0 N C8 root_tf root_entry =
       TAKE hbe (trace_blocks [] 0 N C8 root_tf root_entry) ++
@@ -2166,6 +2192,187 @@ Theorem dft_packet_current_prefix_observations:
 Proof
   pure_rewrite_tac[dft_focus_packet_rel_o1_def] >> rpt gen_tac >>
   MATCH_ACCEPT_TAC dft_packet_current_prefix_observations_at
+QED
+
+Theorem dft_packet_current_cut_paired_oracle_at:
+  !shape N C7 C8 root_sf root_tf root_entry j obs acts blocks calls ms_tab es_tab ks_tab
+    rooted_eval p d stk PG G tn fn inst s oms om hs h raw_slots sites unused
+    sf inc entry order bb bt ps xs ys sched in_state h0 be hbe pos q F' kgss tail u.
+  dft_focus_packet_rel_at shape N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
+    (JointConfig stk PG G tn fn inst s oms om hs h) raw_slots sites unused /\
+  FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE) /\
+  FLOOKUP blocks (p,d) =
+    SOME (bb,bt,ps,xs,ys,sched,in_state,h0,SOME (be,hbe),pos,OK s,F,NONE) /\
+  q = EL pos sched /\ q < LENGTH xs /\ inv_memory_observation inst.inst_opcode /\
+  N <= F' /\
+  LIST_REL (LIST_REL (\slot w. slot = NONE \/ slot = SOME w))
+    (TAKE q (THE (FLOOKUP ms_tab (p,d)))) kgss /\
+  FOLDR (dft_exec_cons (F'-d) C7) OK (TAKE q xs)
+    (be with vs_gas_readings := FLAT kgss ++ tail) = OK u ==>
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  dft_fn_rel sf fn /\ MEM bb sf.fn_blocks /\
+  lookup_block bb.bb_label sf.fn_blocks = SOME bb /\
+  lookup_block bb.bb_label fn.fn_blocks = SOME bt /\
+  bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
+  EVERY (\i. is_pseudo i.inst_opcode) ps /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
+  EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
+  o1_ctx_shape_at shape C7 /\ MEM sf C7.ctx_functions /\ fn = dft_fn sf /\
+  dft_remaining_inv sf bb xs be /\ be.vs_inst_idx = LENGTH ps /\
+  EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
+  EVERY (\i. ~is_terminator i.inst_opcode) (TAKE pos ys) /\
+  xs = TAKE q xs ++ inst::DROP (SUC q) xs /\
+  ys = TAKE pos ys ++ inst::DROP (SUC pos) ys /\
+  FOLDR (dft_exec_cons (N-d) C8) OK (TAKE pos ys) be = OK s /\
+  ?orc.
+    trace_agrees orc
+      (trace_block p d (F'-d) C7 sf
+        (bb with bb_instructions := TAKE (LENGTH ps + LENGTH (TAKE q xs)) bb.bb_instructions)
+        (be with vs_gas_readings := FLAT kgss ++ tail)) /\
+    trace_agrees orc
+      (trace_block p d (N-d) C8 fn
+        (bt with bb_instructions := TAKE (LENGTH ps + LENGTH (TAKE pos ys)) bt.bb_instructions) be)
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule_all dft_packet_current_prefix_observations_at >> strip_tac >>
+  drule_all_then (assume_tac o cj 7) dft_packet_body_native_data_at >>
+  qhdtm_assum `dft_focus_packet_rel_at`
+    (strip_assume_tac o REWRITE_RULE [dft_focus_packet_rel_at_def]) >>
+  qpat_x_assum `JointConfig _ _ _ _ _ _ _ _ _ _ _ = _`
+    (MAP_EVERY (SUBST_ALL_TAC o SYM) o CONJUNCTS o SRULE []) >>
+  qpat_x_assum `(j,obs) = _`
+    (MAP_EVERY (SUBST_ALL_TAC o SYM) o CONJUNCTS o SRULE []) >>
+  qpat_assum `FLOOKUP blocks (p,d) =
+    SOME (bb,bt,ps,xs,ys,sched,in_state,h0,SOME (be,hbe),pos,OK s,F,NONE)` (fn row =>
+    qpat_x_assum `FLOOKUP blocks (p,d) = SOME (bb',bt',ps',xs',ys',rho',
+      in_state',h0',body_entry,count',OK s,F,NONE)`
+      (MAP_EVERY (SUBST_ALL_TAC o SYM) o CONJUNCTS o
+        PURE_REWRITE_RULE [row,optionTheory.SOME_11,pairTheory.PAIR_EQ])) >>
+  qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)` (fn act =>
+    qpat_x_assum `FLOOKUP acts p = SOME (sf',fn,inc',entry',order'',NONE,NONE)`
+      (MAP_EVERY (SUBST_ALL_TAC o SYM) o CONJUNCTS o SRULE [act])) >>
+  qpat_x_assum `case SOME (be,hbe) of NONE => _ | SOME v => _`
+    (strip_assume_tac o SRULE []) >>
+  qpat_x_assum `!bb bt ps xs ys rho in_state h0 be hbe count sf inc entry order.
+    FLOOKUP acts p = _ /\ _ ==> _` drule_all >> strip_tac >>
+  `EL q xs = inst /\ EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
+   (!r. r < q /\ (EL r xs).inst_opcode = INVOKE ==> MEM r (TAKE pos sched))` by
+    (qpat_assum `q = EL pos sched` SUBST1_TAC >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)` (fn act =>
+    qpat_x_assum `!a e bb bt ps xs ys row_order in_state h0 body_entry count front closed brest.
+      FLOOKUP blocks (a,e) = _ ==> _` (fn th =>
+        qpat_assum `FLOOKUP blocks (p,d) =
+          SOME (bb,bt,ps,xs,ys,sched,in_state,h0,SOME (be,hbe),pos,OK s,F,NONE)`
+          (strip_assume_tac o SRULE [act] o MATCH_MP th))) >>
+  qpat_x_assum `!a sf tf inc entry order res nrest.
+    FLOOKUP acts a = _ ==> MEM sf C7.ctx_functions /\ _`
+    (fn th => qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)`
+      (strip_assume_tac o MATCH_MP th)) >>
+  `MEM bb sf.fn_blocks /\ MEM bt fn.fn_blocks` by
+    (qpat_assum `lookup_block bb.bb_label sf.fn_blocks = SOME bb` mp_tac >>
+     qpat_assum `lookup_block bb.bb_label fn.fn_blocks = SOME bt` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> metis_tac[livenessTransferProofsTheory.lookup_block_mem]) >>
+  `?ms. FLOOKUP ms_tab (p,d) = SOME ms` by
+    (qpat_assum `FDOM blocks = FDOM ms_tab` mp_tac >>
+     qpat_assum `FLOOKUP blocks (p,d) = _` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
+     Cases_on `FLOOKUP ms_tab (p,d)` >> gvs[FLOOKUP_DEF]) >>
+  `LIST_REL (LIST_REL (\slot w. slot = NONE \/ slot = SOME w)) (TAKE q ms) kgss` by
+    (qpat_assum `LIST_REL (LIST_REL _) (TAKE q (THE (FLOOKUP ms_tab (p,d)))) kgss` mp_tac >>
+     qpat_assum `FLOOKUP ms_tab (p,d) = SOME ms` (fn th => simp[NoAsms,th])) >>
+  `?ess. FLOOKUP es_tab (p,d) = SOME ess` by
+    (qpat_assum `FDOM blocks = FDOM es_tab` mp_tac >>
+     qpat_assum `FLOOKUP blocks (p,d) = _` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
+     Cases_on `FLOOKUP es_tab (p,d)` >> gvs[FLOOKUP_DEF]) >>
+  `?ks. FLOOKUP ks_tab (p,d) = SOME ks` by
+    (qpat_assum `FDOM blocks = FDOM ks_tab` mp_tac >>
+     qpat_assum `FLOOKUP blocks (p,d) = _` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
+     Cases_on `FLOOKUP ks_tab (p,d)` >> gvs[FLOOKUP_DEF]) >>
+  qpat_x_assum `!a e bb bt ps xs ys rho in_state h0 be hbe count front closed brest ms ess ks.
+    FLOOKUP blocks (a,e) = _ /\ _ ==> _` drule_all >> strip_tac >>
+  qpat_x_assum `!sf tf inc entry order res nrest. FLOOKUP acts p = _ ==> _` drule_all >>
+  strip_tac >>
+  qpat_x_assum `!F k kgss tail. _ ==> _`
+    (qspecl_then [`F'`, `q`, `kgss`, `tail`] mp_tac) >>
+  impl_tac >- simp[] >> strip_tac >>
+  qpat_x_assum `!u. FOLDR _ _ _ _ = OK u ==> _` drule >> strip_tac >>
+  drule_all dft_packet_retained_prefix_lookup_at >>
+  disch_then (qspec_then `q` assume_tac) >>
+  `ALL_DISTINCT (FLAT (TAKE q ks)) /\
+    LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+      (FLAT (TAKE q ms)) (FLAT kgss)` by
+    (irule dft_packet_flat_fill_prefix >> simp[]) >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) (TAKE pos ys)` by
+    metis_tac[dft_packet_body_prefix_nonterminators] >>
+  `xs = TAKE q xs ++ inst::DROP (SUC q) xs` by
+    (qpat_assum `q < LENGTH xs` mp_tac >>
+     qpat_assum `EL q xs = inst` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
+     drule TAKE_DROP_SUC >> simp[]) >>
+  `ys = TAKE pos ys ++ inst::DROP (SUC pos) ys` by
+    (qpat_assum `pos < LENGTH ys` mp_tac >>
+     qpat_assum `inst = EL pos ys` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
+     drule TAKE_DROP_SUC >> simp[]) >>
+  `FOLDR (dft_exec_cons (N-d) C8) OK (TAKE pos ys) be = OK s` by
+    (qpat_assum `!F. N <= F ==> FOLDR _ _ _ _ = _`
+      (qspec_then `N` mp_tac) >> simp[NoAsms]) >>
+  `LENGTH (TAKE q xs) = q /\ LENGTH (TAKE pos ys) = pos` by simp[] >>
+  rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE ALL_TAC) >>
+  drule_all dft_packet_common_oracle >> strip_tac >>
+  qexists_tac `\key. case ALOOKUP (obs ++ ZIP (FLAT (TAKE q ks),FLAT kgss)) key of
+    NONE => 0w | SOME w => w` >>
+  qpat_assum `LENGTH (TAKE q xs) = q` (fn th => REWRITE_TAC [th]) >>
+  qpat_assum `LENGTH (TAKE pos ys) = pos` (fn th => REWRITE_TAC [th]) >>
+  conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem dft_packet_current_cut_paired_oracle:
+  !N C7 C8 root_sf root_tf root_entry j obs acts blocks calls ms_tab es_tab ks_tab
+    rooted_eval p d stk PG G tn fn inst s oms om hs h raw_slots sites unused
+    sf inc entry order bb bt ps xs ys sched in_state h0 be hbe pos q F' kgss tail u.
+  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
+    (JointConfig stk PG G tn fn inst s oms om hs h) raw_slots sites unused /\
+  FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE) /\
+  FLOOKUP blocks (p,d) =
+    SOME (bb,bt,ps,xs,ys,sched,in_state,h0,SOME (be,hbe),pos,OK s,F,NONE) /\
+  q = EL pos sched /\ q < LENGTH xs /\ inv_memory_observation inst.inst_opcode /\
+  N <= F' /\
+  LIST_REL (LIST_REL (\slot w. slot = NONE \/ slot = SOME w))
+    (TAKE q (THE (FLOOKUP ms_tab (p,d)))) kgss /\
+  FOLDR (dft_exec_cons (F'-d) C7) OK (TAKE q xs)
+    (be with vs_gas_readings := FLAT kgss ++ tail) = OK u ==>
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  dft_fn_rel sf fn /\ MEM bb sf.fn_blocks /\
+  lookup_block bb.bb_label sf.fn_blocks = SOME bb /\
+  lookup_block bb.bb_label fn.fn_blocks = SOME bt /\
+  bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
+  EVERY (\i. is_pseudo i.inst_opcode) ps /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
+  EVERY inst_shape_ok bb.bb_instructions /\
+  o1_ctx_shape C7 /\ MEM sf C7.ctx_functions /\ fn = dft_fn sf /\
+  dft_remaining_inv sf bb xs be /\ be.vs_inst_idx = LENGTH ps /\
+  EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
+  EVERY (\i. ~is_terminator i.inst_opcode) (TAKE pos ys) /\
+  xs = TAKE q xs ++ inst::DROP (SUC q) xs /\
+  ys = TAKE pos ys ++ inst::DROP (SUC pos) ys /\
+  FOLDR (dft_exec_cons (N-d) C8) OK (TAKE pos ys) be = OK s /\
+  ?orc.
+    trace_agrees orc
+      (trace_block p d (F'-d) C7 sf
+        (bb with bb_instructions := TAKE (LENGTH ps + LENGTH (TAKE q xs)) bb.bb_instructions)
+        (be with vs_gas_readings := FLAT kgss ++ tail)) /\
+    trace_agrees orc
+      (trace_block p d (N-d) C8 fn
+        (bt with bb_instructions := TAKE (LENGTH ps + LENGTH (TAKE pos ys)) bt.bb_instructions) be)
+Proof
+  pure_rewrite_tac[dft_focus_packet_rel_o1_def, o1_ctx_shape_at_o1, inst_shape_ok_at_o1] >>
+  rpt gen_tac >> MATCH_ACCEPT_TAC dft_packet_current_cut_paired_oracle_at
 QED
 
 Theorem dft_packet_call_rooted_setup_at:
@@ -2251,84 +2458,26 @@ QED
 
 Resume dft_packet_call_rooted_setup_at[caller_Q]:
   rpt gen_tac >> strip_tac >>
-  `?ess. FLOOKUP es_tab (p,d) = SOME ess` by
-    (qpat_assum `FDOM blocks = FDOM es_tab` mp_tac >>
-     qpat_assum `FLOOKUP blocks (p,d) = _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-     Cases_on `FLOOKUP es_tab (p,d)` >> gvs[FLOOKUP_DEF]) >>
-  `?ks. FLOOKUP ks_tab (p,d) = SOME ks` by
-    (qpat_assum `FDOM blocks = FDOM ks_tab` mp_tac >>
-     qpat_assum `FLOOKUP blocks (p,d) = _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-     Cases_on `FLOOKUP ks_tab (p,d)` >> gvs[FLOOKUP_DEF]) >>
-  qpat_x_assum `!a e bb bt ps xs ys rho in_state h0 be hbe count front closed brest ms ess ks.
-    FLOOKUP blocks (a,e) = _ /\ _ ==> _` drule_all >> strip_tac >>
-  qpat_x_assum `!sf tf inc entry order res nrest. FLOOKUP acts p = _ ==> _` drule_all >>
+  qspecl_then [`shape`,`N`,`C7`,`C8`,`root_sf`,`root_tf`,`root_entry`,`j`,`obs`,
+    `acts`,`blocks`,`calls`,`ms_tab`,`es_tab`,`ks_tab`,`rooted_eval`,`p`,`d`,
+    `stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`,`oms`,`om`,`hs`,`h`,`raw_slots`,`sites`,
+    `unused`,`sf`,`inc`,`entry`,`order'`,`bb`,`bt`,`ps`,`xs`,`ys`,`sched`,`in_state`,
+    `h0`,`be`,`hbe`,`pos`,`q`,`F'`,`kgss`,`tail`,`u`]
+    mp_tac dft_packet_current_cut_paired_oracle_at >>
+  (impl_tac >-
+    (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+      (qpat_assum `FLOOKUP ms_tab (p,d) = SOME ms` (fn th => simp[NoAsms,th]) >>
+       first_assum ACCEPT_TAC)))) >>
   strip_tac >>
-  qpat_x_assum `!F k kgss tail. _ ==> _`
-    (qspecl_then [`F'`, `q`, `kgss`, `tail`] mp_tac) >>
-  impl_tac >- simp[] >> strip_tac >>
-  qpat_x_assum `!u. FOLDR _ _ _ _ = OK u ==> _` drule >> strip_tac >>
-  drule_all dft_packet_retained_prefix_lookup_at >>
-  disch_then (qspec_then `q` assume_tac) >>
-  `LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
-    (FLAT (TAKE q ms)) (FLAT kgss)` by
-    (qpat_assum `LIST_REL (LIST_REL _) (TAKE q ms) kgss` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> strip_tac >>
-     drule dft_packet_flat_prefix_lookup >>
-     disch_then (qspec_then `LENGTH (TAKE q ms)` mp_tac) >>
-     drule LIST_REL_LENGTH >> simp[]) >>
-  `ALL_DISTINCT (FLAT (TAKE q ks))` by
-    (`ALL_DISTINCT (FLAT (TAKE q ks) ++ FLAT (DROP q ks))` by
-       (pure_rewrite_tac[GSYM FLAT_APPEND, TAKE_DROP] >> first_assum ACCEPT_TAC) >>
-     qpat_x_assum `ALL_DISTINCT (_ ++ _)`
-       (mp_tac o REWRITE_RULE [ALL_DISTINCT_APPEND]) >> simp[NoAsms]) >>
-  drule_all dft_packet_lookup_overlap >> strip_tac >>
-  `EVERY (\i. ~is_terminator i.inst_opcode) (TAKE pos ys)` by
-    (qpat_assum `bb_well_formed bt` mp_tac >>
-     qpat_assum `bt.bb_instructions = ps ++ ys` mp_tac >>
-     qpat_assum `pos < LENGTH ys` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-     gvs[venomWfTheory.bb_well_formed_def] >>
-     simp[EVERY_EL, EL_TAKE] >> rpt strip_tac >>
-     qpat_x_assum `!i. i < _ /\ is_terminator _ ==> _`
-       (qspec_then `LENGTH ps + n` mp_tac) >>
-     simp[EL_APPEND2] >> decide_tac) >>
-  `xs = TAKE q xs ++ inst::DROP (SUC q) xs` by
-    (qpat_assum `q < LENGTH xs` mp_tac >>
-     qpat_assum `EL q xs = inst` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-     drule TAKE_DROP_SUC >> simp[]) >>
-  `ys = TAKE pos ys ++ inst::DROP (SUC pos) ys` by
-    (qpat_assum `pos < LENGTH ys` mp_tac >>
-     qpat_assum `inst = EL pos ys` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-     drule TAKE_DROP_SUC >> simp[]) >>
-  `MEM bb sf.fn_blocks` by
-    metis_tac[livenessTransferProofsTheory.lookup_block_mem] >>
-  irule native_invoke_caller_from_observations >>
-  conj_tac >- first_assum ACCEPT_TAC >>
-  goal_assum (drule_at (Pat `FOLDR _ _ _ _ = OK u`)) >>
-  goal_assum (drule_at (Pat `FOLDR _ _ _ _ = OK s`)) >>
-  goal_assum (drule_at (Pat `be.vs_inst_idx = LENGTH _`)) >>
-  `LENGTH (TAKE q xs) = q /\ LENGTH (TAKE pos ys) = pos` by
-    (qpat_assum `q < LENGTH xs` mp_tac >>
-     qpat_assum `pos < LENGTH ys` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> simp[]) >>
-  qpat_assum `LENGTH (TAKE q xs) = q` (fn th => pure_rewrite_tac[th]) >>
-  qpat_assum `LENGTH (TAKE pos ys) = pos` (fn th => pure_rewrite_tac[th]) >>
-  goal_assum (drule_at (Pat `trace_gas _ = ZIP _`)) >>
-  qexistsl [`bt`, `fn`] >>
-  qrefinel [`_`, `bb.bb_label`, `_`, `_`, `_`] >>
-  goal_assum (drule_at (Pat `EVERY _ (trace_gas _)`)) >>
-  qexistsl [`DROP (SUC pos) ys`, `DROP (SUC q) xs`, `inst`] >>
-  qpat_assum `xs = TAKE q xs ++ _` (fn th => pure_rewrite_tac[GSYM th]) >>
-  qpat_assum `ys = TAKE pos ys ++ _` (fn th => pure_rewrite_tac[GSYM th]) >>
-  `LENGTH (FLAT (TAKE q ks)) = LENGTH (FLAT kgss)` by
-    (qpat_assum `LIST_REL (\key slot. _) (FLAT (TAKE q ks)) _` mp_tac >>
-     qpat_assum `LIST_REL (\slot w. _) (FLAT (TAKE q ms)) _` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> metis_tac[LIST_REL_LENGTH]) >>
-  simp[NoAsms] >> rpt conj_tac >> first_assum ACCEPT_TAC
+  qspecl_then [`C7`,`C8`,`sf`,`fn`,`bb`,`bt`,`bb.bb_label`,`ps`,
+    `TAKE q xs`,`inst`,`DROP (SUC q) xs`,`TAKE pos ys`,`inst`,
+    `DROP (SUC pos) ys`,`be`,`u`,`s`,`FLAT kgss ++ tail`,`p`,`d`,
+    `F'-d`,`N-d`,`orc`] mp_tac native_invoke_caller_common_oracle >>
+  impl_tac >-
+    (map_every (fn pat => qpat_assum pat (fn th => pure_rewrite_tac[GSYM th]))
+       [`xs = TAKE q xs ++ _`, `ys = TAKE pos ys ++ _`] >>
+     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE REFL_TAC)) >>
+  disch_then ACCEPT_TAC
 QED
 
 Finalise dft_packet_call_rooted_setup_at
@@ -10526,43 +10675,25 @@ Resume dft_packet_retained_call_assemble_at[call_fresh_cut]:
         (bf,btf,psf,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) =>
           (bf,f,DROP (phi_prefix_length bf.bb_instructions) bf.bb_instructions)) ds ++
         [(bb,d,call_z)] /\ LAST plan = (bb,d,call_z)` by
-    (`?past row. old_cuts = past ++ [row]` by
-       (qexistsl [`FRONT old_cuts`,`LAST old_cuts`] >>
-        sym_tac >> irule APPEND_FRONT_LAST >> first_assum ACCEPT_TAC) >>
-     PairCases_on `row` >>
-     `LENGTH past < LENGTH old_cuts /\ SUC (LENGTH past) = LENGTH old_cuts /\
-       EL (LENGTH past) old_cuts = (row0,row1,row2,row3,row4)` by
-       (qpat_assum `old_cuts = past ++ _` (fn th => simp[NoAsms,th,EL_APPEND2])) >>
-     qpat_assum `!i ai ds ei qi zi. i < LENGTH old_cuts /\ EL i old_cuts = _ ==>
-         ?sfi tfi inci enti orderi resi nresti
-          bbi bti psi xsi ysi rhoi ini hi bei counti fronti closedi resti later. _`
-       (drule_all_then (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS))) >>
-     qpat_assum `SUC (LENGTH past) = LENGTH old_cuts` (fn last =>
-       qpat_x_assum `if SUC (LENGTH past) = LENGTH old_cuts then _ else _`
-         (MAP_EVERY SUBST_ALL_TAC o CONJUNCTS o REWRITE_RULE[last])) >>
-     qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)` (fn a =>
-       qpat_assum `FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,sched,hin,h0,SOME (be,hbe),cnt,OK s,F,NONE)` (fn b =>
-         qpat_x_assum `FLOOKUP acts p = SOME (sfi,tfi,inci,enti,orderi,resi,nresti)`
-           (MAP_EVERY (SUBST_ALL_TAC o SYM) o CONJUNCTS o
-             PURE_REWRITE_RULE [a,optionTheory.SOME_11,pairTheory.PAIR_EQ]) >>
-         qpat_x_assum `FLOOKUP blocks (p,d) = SOME (bbi,bti,psi,xsi,ysi,rhoi,ini,hi,bei,counti,fronti,closedi,resti)`
-           (MAP_EVERY (SUBST_ALL_TAC o SYM) o CONJUNCTS o
-             PURE_REWRITE_RULE [b,optionTheory.SOME_11,pairTheory.PAIR_EQ]))) >>
-     `?pre level. old_levels = pre ++ [level]` by
-       (qexistsl [`FRONT old_levels`,`LAST old_levels`] >>
-        sym_tac >> irule APPEND_FRONT_LAST >> first_assum ACCEPT_TAC) >>
-     `LENGTH pre = LENGTH past` by
-       (qpat_assum `LENGTH old_cuts = LENGTH old_levels` mp_tac >>
-        map_every (fn pat => qpat_assum pat (fn th => rewrite_tac[th]))
-          [`old_cuts = past ++ _`,`old_levels = pre ++ _`] >>
-        simp[NoAsms]) >>
-     qpat_x_assum `EL (LENGTH past) old_levels = _` mp_tac >>
-     map_every (fn pat => qpat_assum pat (fn th => rewrite_tac[th]))
-       [`old_levels = pre ++ _`,`SUC (LENGTH past) = LENGTH old_cuts`] >>
-     qpat_assum `LENGTH pre = LENGTH past` (fn th => rewrite_tac[GSYM th]) >>
-     simp[NoAsms,EL_APPEND2] >> disch_then SUBST_ALL_TAC >>
-     qexistsl [`past`,`row1`] >>
-     (conj_tac >- first_assum ACCEPT_TAC) >> simp[NoAsms]) >>
+    (qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)` (fn act =>
+      qpat_assum `FLOOKUP blocks (p,d) = SOME _` (fn block =>
+       qpat_assum `MAP _ old_cuts = REVERSE _` (fn paths =>
+        qpat_assum `LENGTH old_cuts = LENGTH old_levels` (fn len =>
+         qpat_assum `!i ai ds ei qi zi. _ ==> ?sfi tfi inci enti orderi resi nresti
+           bbi bti psi xsi ysi rhoi ini hi bei counti fronti closedi resti later. _` (fn rows =>
+          let
+            val norm = CONV_RULE (DEPTH_CONV BETA_CONV) o
+              PURE_REWRITE_RULE [pairTheory.pair_CASE_def]
+          in
+            mp_tac (MATCH_MP (norm dftPacketPseudoNextClausesTheory.dft_packet_last_cut)
+              (LIST_CONJ [act,block,paths,len,norm rows]))
+          end))))) >>
+     disch_then (qx_choosel_then [`past`,`ds`,`pre`,`later`] strip_assume_tac) >>
+     qexistsl [`past`,`ds`,`pre`,
+       `MAP (\f. (FST (THE (FLOOKUP blocks (p,f))),f,
+         DROP (phi_prefix_length (FST (THE (FLOOKUP blocks (p,f)))).bb_instructions)
+           (FST (THE (FLOOKUP blocks (p,f)))).bb_instructions)) ds ++ [(bb,d,call_z)]`] >>
+     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[NoAsms,pairTheory.pair_CASE_def])) >>
   rename1 `old_cuts = past ++ [(p,caller_rows,d,q,call_z)]` >>
   qabbrev_tac `incoming0 = MAP (\(ai,ds,ei,qi,zi).
       case THE (FLOOKUP acts ai) of

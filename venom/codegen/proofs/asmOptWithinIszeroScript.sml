@@ -84,17 +84,20 @@ Proof
   fs[Abbr `p`, Abbr `q`, sym_steps_own_def, EL_APPEND_EQN]
 QED
 
-Theorem iszero_jumpi_within_own[local]:
-  own_window_within pre [AsmOp "ISZERO"; AsmOp "ISZERO"] []
-    (AsmPushLabel l :: AsmOp "JUMPI" :: post)
-Proof
-  mp_tac (Q.INST [
-    `pat` |-> `[AsmOp "ISZERO"; AsmOp "ISZERO"]`, `repl` |-> `[]`,
-    `post` |-> `AsmPushLabel l :: AsmOp "JUMPI" :: post`] own_window_plain_within) >>
-  (impl_tac >- suspend "certificate") >> disch_then ACCEPT_TAC
-QED
+val pat = ``[AsmOp "ISZERO"; AsmOp "ISZERO"]``;
+val repl = ``[]:asm_inst list``;
+val aft = ``AsmPushLabel l :: AsmOp "JUMPI" :: post``;
 
-Resume iszero_jumpi_within_own[certificate]:
+Theorem iszero_jumpi_own_plain_certificate:
+  !env own ss. ss.sym_base.as_pc = LENGTH pre /\ ss.sym_base.as_stack = [] ==>
+    ?j j'. 0 < j /\ j' <= 2 * j /\
+      own_window_results pre ^pat ^repl ^aft env own ss j j' /\
+      sym_prefix_all (sym_steps_own (pre ++ ^pat ++ ^aft) env own)
+        (λi stk. asm_plain_inst i) (λi. F) (pre ++ ^pat ++ ^aft) j ss /\
+      sym_prefix_all (sym_steps_own (pre ++ ^repl ++ ^aft) env own)
+        (λi stk. asm_plain_inst i) (λi. F) (pre ++ ^repl ++ ^aft) j' ss /\
+      (sym_terminal (sym_steps_own (pre ++ ^pat ++ ^aft) env own j ss) ==> j' <= 2)
+Proof
   rpt gen_tac >> strip_tac >>
   `own_window_results pre [AsmOp "ISZERO"; AsmOp "ISZERO"] []
       (AsmPushLabel l :: AsmOp "JUMPI" :: post) env own ss 4 2` by
@@ -121,7 +124,14 @@ Resume iszero_jumpi_within_own[certificate]:
   qexistsl_tac [`4`, `2`] >> fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise iszero_jumpi_within_own[local]
+Theorem iszero_jumpi_within_own[local]:
+  own_window_within pre [AsmOp "ISZERO"; AsmOp "ISZERO"] []
+    (AsmPushLabel l :: AsmOp "JUMPI" :: post)
+Proof
+  match_mp_tac own_window_plain_within >>
+  ACCEPT_TAC iszero_jumpi_own_plain_certificate
+QED
+
 
 Theorem merge_iszero_within_own:
   asm_within_own p (FST (merge_iszero p))

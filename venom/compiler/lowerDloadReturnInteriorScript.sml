@@ -27,6 +27,8 @@ QED
 Theorem ld_return_point_interior_next:
   o1_ctx_shape C /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\
   ^ld_probe_stable lo P Sigma names fs f0 A0 A (f::fs) /\
   fn' = ld_image f /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
@@ -35,7 +37,7 @@ Theorem ld_return_point_interior_next:
   ld_return_cont C fn cs s /\ SUC h < LENGTH X /\
   ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
   step_inst 0 C' (EL h X) t = OK u ==>
-  ^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb
     (u with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   strip_tac >> qmatch_goalsub_abbrev_tac `Goal` >>
@@ -83,18 +85,18 @@ QED
 
 Theorem ld_return_point_nonterminal_next_static:
   ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\
-  ^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t /\
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t /\
   get_instruction bb t.vs_inst_idx = SOME ti /\
   ~is_terminator ti.inst_opcode /\ ti.inst_opcode <> INVOKE /\
   step_inst_base ti t = OK u /\
   ^ld_probe_guard C' j bb (u with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb
     (u with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   qabbrev_tac `Guard1 = ^ld_probe_guard C' j bb (u with vs_inst_idx := SUC t.vs_inst_idx)` >>
   strip_tac >> qmatch_goalsub_abbrev_tac `Goal` >>
   drule_all ld_point_alignment_static >> strip_tac >>
-  qpat_x_assum `^ld_probe_point _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `^ld_stopped_probe_point _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` kall_tac >>
   `ti = EL h X` by metis_tac[optionTheory.SOME_11] >>
   `o1_ctx_shape C` by fs[] >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
@@ -125,12 +127,12 @@ QED
 
 Theorem ld_return_point_nonterminal_next:
   ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
-  ^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t /\
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t /\
   get_instruction bb t.vs_inst_idx = SOME ti /\
   ~is_terminator ti.inst_opcode /\ ti.inst_opcode <> INVOKE /\
   step_inst_base ti t = OK u /\
   ^ld_probe_guard C' j bb (u with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb
     (u with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   strip_tac >> irule ld_return_point_nonterminal_next_static >>
@@ -142,11 +144,11 @@ Theorem ld_return_nonterminal_S_static:
   ~is_terminator ti.inst_opcode /\ ti.inst_opcode <> INVOKE /\
   step_inst_base ti t = z /\
   ((?u. z = OK u) \/ (?rt u. z = IntRet rt u)) ==>
-  ^ld_probe_S ^ld_covered_ambient_static ^ld_probe_point ^ld_probe_terminal
+  ^ld_probe_S ^ld_covered_ambient_static ^ld_stopped_probe_point ^ld_probe_terminal
     k ctx ti t z
 Proof
   qabbrev_tac `Ambient = ^ld_covered_ambient_static` >>
-  qabbrev_tac `Point = ^ld_probe_point` >>
+  qabbrev_tac `Point = ^ld_stopped_probe_point` >>
   qabbrev_tac `Terminal = ^ld_probe_terminal` >>
   strip_tac
   >- (simp[NoAsms] >> rpt gen_tac >>
@@ -165,7 +167,7 @@ Theorem ld_return_nonterminal_S:
   ~is_terminator ti.inst_opcode /\ ti.inst_opcode <> INVOKE /\
   step_inst_base ti t = z /\
   ((?u. z = OK u) \/ (?rt u. z = IntRet rt u)) ==>
-  ^ld_probe_S ^ld_covered_ambient ^ld_probe_point ^ld_probe_terminal
+  ^ld_probe_S ^ld_covered_ambient ^ld_stopped_probe_point ^ld_probe_terminal
     k ctx ti t z
 Proof
   disch_tac >>

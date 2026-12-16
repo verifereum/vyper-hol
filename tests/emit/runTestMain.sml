@@ -5,8 +5,14 @@ structure RunTestMain = struct
   structure Decode = JsonTraceDecodeFn (
     structure B = JsonImportCV
     structure AST = AST
-    fun translate_annotated_ast ast = JsonImportCV.Encoded
-      (RunTestML.translate_annotated_ast (JsonImportCV.encode ast))
+    fun translate_annotated_ast ast = let
+      val translated = RunTestML.translate_annotated_ast (JsonImportCV.encode ast)
+      val () = case translated of
+         Pair (Num 1, Pair (sources, _)) =>
+           if has_rejected_expr sources then raise Fail "frontend rejected an expression"
+           else ()
+       | _ => ()
+    in JsonImportCV.Encoded translated end
   )
 
   fun quote_string escape_bytes s = let

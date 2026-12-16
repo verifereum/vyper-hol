@@ -14,7 +14,7 @@ Theorem nonpointer_clean_classification[local]:
   inst.inst_opcode <> INVOKE /\
   ~MEM inst.inst_opcode [LT; GT; EQ] /\
   mem_write_ops inst = NONE /\ mem_read_ops inst = NONE /\
-  ~MEM inst.inst_opcode [ASSIGN; PHI; RET; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]
+  ~MEM inst.inst_opcode [ASSIGN; PHI; RET; SETFMP; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]
 Proof
   simp[clean_value_shape_def, frameRelocationScalarStepsTheory.scalar_binary_opcode_def, MEM] >> strip_tac >>
   simp[is_pointer_preserving_op_def, mem_write_ops_def, mem_read_ops_def,
@@ -36,6 +36,8 @@ Theorem concretize_clean_value_local_complete:
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   EL c es = SOME (OriginOrdinary fuel post) /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
@@ -72,7 +74,7 @@ Proof
      fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `taint_ok fn tn inst s` by
-    metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
+    (drule_all_then strip_assume_tac layout_cut_safe_ptr_edge >> simp[]) >>
   `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
     (drule resolved_config_current >> simp[] >> strip_tac >>
      rpt strip_tac >> irule reachable_resolved_support >>
@@ -83,8 +85,6 @@ Proof
     (rpt strip_tac >>
      `~MEM inst.inst_opcode [ADD; SUB; EQ; LT; GT; MUL]` by fs[] >>
      drule_all nonpointer_clean_classification >> strip_tac >>
-     `inst.inst_opcode <> SETFMP` by
-       fs[clean_value_shape_def, frameRelocationScalarStepsTheory.scalar_binary_opcode_def] >>
      `~MEM inst.inst_opcode [EQ; LT; GT; ASSIGN; PHI; RET; SETFMP; MUL; SHL; SHR; SAR; MSTORE; SSTORE; TSTORE; ISTORE]` by fs[] >>
      drule_all nonpointer_operand_clean >> simp[]) >>
   `!a b. joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c) a b ==>

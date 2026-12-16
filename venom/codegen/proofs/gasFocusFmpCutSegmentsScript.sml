@@ -315,6 +315,7 @@ Proof
   `fmp_sites_ok sm seed raw0 lo s.vs_fmp` by
     (qpat_assum `(case SOME seed of NONE => _ | SOME _ => _)` mp_tac >>
      simp[NoAsms]) >>
+  `lo <= w2n s.vs_fmp` by metis_tac[fmp_frontier_rel_le] >>
   `fmp_sites_ok sm1 fmp0 raw0 (lo+z) s1.vs_fmp /\
    fmp_sites_ok sm1 seed raw0 (lo+z) s1.vs_fmp` by
     (qpat_assum `s1.vs_fmp = _` SUBST1_TAC >>

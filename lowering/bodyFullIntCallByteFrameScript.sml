@@ -366,6 +366,11 @@ Resume ptr_byte_frame_run[block]:
   Cases_on `get_instruction bb s.vs_inst_idx`
   >- gvs[block_run_def, Once exec_block_def] >>
   rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+  `~decode_stop G tn func s` by
+    (strip_tac >>
+     `?post. exec_block fuel ctx bb s = Abort Revert_abort post` by
+       metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
+     fs[block_run_def]) >>
   `ptr_safe_step D lo fuel ctx func PG G tn inst s` by
     metis_tac[ptr_safe_block_head] >>
   `inst.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx` by
