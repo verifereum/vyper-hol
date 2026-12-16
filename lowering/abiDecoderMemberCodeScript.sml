@@ -21,7 +21,7 @@ Proof
   strip_tac >> Cases_on `dyn` >> gvs[abi_decode_source_opcode_def] >>
   Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
   gvs[abi_decode_member_setup_def, compile_getelemptr_abi_def,
-    compile_abi_dec_addr_def,
+    compile_abi_dec_addr_def, compile_abi_decode_ptr_bound_def,
     comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def,
     emit_void_def, fresh_var_def, fresh_id_def, emit_def, emitted_insts_def,
     IS_PREFIX_APPEND] >>
@@ -35,7 +35,10 @@ Theorem abi_decode_member_setup_from_state:
   eval_operand src initial = SOME (n2w sb) /\ eval_operand dst initial = SOME (n2w d) /\
   (dyn ==> eval_operand base_op initial = SOME (n2w B) /\
     abi_decode_load opc (n2w (B + (sb + ao)) : bytes32) initial = n2w payload_off /\
-    sb + payload_off < dimword (:256)) /\
+    sb + payload_off < dimword (:256) /\
+    (hi = Lit 0w \/ ?hb. eval_operand hi initial = SOME (n2w hb) /\
+      sb + payload_off <= hb /\ hb < dimword (:256))) /\
+  (dyn /\ hi <> Lit 0w ==> abi_decoder_operand_live st.cs_next_var hi) /\
   abi_decoder_operand_live st.cs_next_var src /\ abi_decoder_operand_live st.cs_next_var dst /\
   abi_decoder_operand_live st.cs_next_var base_op /\
   st'.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st initial ==>
@@ -60,7 +63,10 @@ Theorem abi_decode_member_setup_reach:
   eval_operand src initial = SOME (n2w sb) /\ eval_operand dst initial = SOME (n2w d) /\
   (dyn ==> eval_operand base_op initial = SOME (n2w B) /\
     abi_decode_load opc (n2w (B + (sb + ao)) : bytes32) initial = n2w payload_off /\
-    sb + payload_off < dimword (:256)) /\
+    sb + payload_off < dimword (:256) /\
+    (hi = Lit 0w \/ ?hb. eval_operand hi initial = SOME (n2w hb) /\
+      sb + payload_off <= hb /\ hb < dimword (:256))) /\
+  (dyn /\ hi <> Lit 0w ==> abi_decoder_operand_live st.cs_next_var hi) /\
   abi_decoder_operand_live st.cs_next_var src /\ abi_decoder_operand_live st.cs_next_var dst /\
   abi_decoder_operand_live st.cs_next_var base_op /\
   st'.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st initial /\

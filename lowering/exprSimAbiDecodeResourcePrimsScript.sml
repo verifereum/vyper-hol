@@ -143,8 +143,19 @@ Proof
   simp[decode_straight_emit_void]
 QED
 
+Theorem decode_straight_ptr_bound[local]:
+  ptr_op <> Label ex /\ parent_op <> Label ex /\ hi <> Label ex ==>
+  decode_straight ex (compile_abi_decode_ptr_bound ptr_op parent_op hi) (\u. T)
+Proof
+  strip_tac >> rewrite_tac[compile_abi_decode_ptr_bound_def] >>
+  ntac 4 (match_mp_tac (GEN_ALL decode_straight_bind) >>
+    qexists_tac `\v. v <> Label ex` >>
+    conj_tac >- simp[decode_straight_emit_op] >> rpt strip_tac >> gvs[]) >>
+  simp[decode_straight_emit_void]
+QED
+
 Theorem decode_straight_getelemptr:
-  src <> Label ex /\ base_op <> Label ex /\
+  src <> Label ex /\ base_op <> Label ex /\ hi <> Label ex /\
   opc <> GAS /\ opc <> INVOKE /\ opc <> PHI /\ opc <> STOP /\ opc <> RETURN ==>
   decode_straight ex (compile_getelemptr_abi src dyn off opc base_op hi)
     (\v. v <> Label ex)
@@ -164,6 +175,14 @@ Proof
   reverse conj_tac >- simp[decode_straight_return] >>
   Cases_on `hi = Lit 0w` >> simp[]
   >- (irule decode_straight_return >> simp[]) >>
+  simp[decode_straight_ptr_bound]
+QED
+
+Theorem decode_straight_end_check:
+  end_op <> Label ex /\ hi <> Label ex ==>
+  decode_straight ex (compile_abi_decode_end_check end_op hi) (\u. T)
+Proof
+  strip_tac >> rewrite_tac[compile_abi_decode_end_check_def] >>
   match_mp_tac (GEN_ALL decode_straight_bind) >> qexists_tac `\v. v <> Label ex` >>
   conj_tac >- simp[decode_straight_emit_op] >> rpt strip_tac >> gvs[] >>
   match_mp_tac (GEN_ALL decode_straight_bind) >> qexists_tac `\v. v <> Label ex` >>
@@ -188,12 +207,10 @@ Proof
   reverse conj_tac >- simp[decode_straight_return] >>
   Cases_on `hi = Lit 0w` >> simp[]
   >- (irule decode_straight_return >> simp[]) >>
-  match_mp_tac (GEN_ALL decode_straight_bind) >> qexists_tac `\v. v <> Label ex` >>
-  conj_tac >- simp[decode_straight_emit_op] >> rpt strip_tac >> gvs[] >>
-  match_mp_tac (GEN_ALL decode_straight_bind) >> qexists_tac `\v. v <> Label ex` >>
-  conj_tac >- simp[decode_straight_emit_op] >> rpt strip_tac >> gvs[] >>
   match_mp_tac (GEN_ALL decode_straight_ignore_bind) >> qexists_tac `\u. T` >>
-  conj_tac >- simp[decode_straight_emit_void] >>
+  conj_tac >- simp[decode_straight_ptr_bound] >>
+  Cases_on `opc = MLOAD` >> simp[]
+  >- (irule decode_straight_return >> simp[]) >>
   match_mp_tac (GEN_ALL decode_straight_bind) >> qexists_tac `\v. v <> Label ex` >>
   conj_tac >- simp[decode_straight_emit_op] >>
   simp[decode_straight_range_check]
