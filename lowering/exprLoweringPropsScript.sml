@@ -450,10 +450,10 @@ QED
      A re-executed ALLOCA (a loop body, a branch) returns the recorded base
      without checking its size, so with alloca_inv this is what makes its
      region miss every other live local;
-   - alloca_room: func's allocations still to come, and a frame for each
-     function it can call, fit below 2 ** 256, so the frontier stays below
-     2 ** 256 and a declaration's ALLOCA hands out its base unwrapped,
-     after other declarations, inside bodies and in callees;
+   - alloca_room: the frontier, func's allocations still to come, and a
+     frame for each function it can call sum to less than 2 ** 254, so
+     ALLOCA hands out its base unwrapped after other declarations, inside
+     bodies and in callees;
    - immutable_base_zero: the constructor's immutable base operand holds 0,
      so the ADD of the base in a constructor immutable access is the offset
      itself, and the runtime label remains available for its epilogue. *)

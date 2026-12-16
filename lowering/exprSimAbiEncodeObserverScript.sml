@@ -32,17 +32,6 @@ Proof
   simp[Once TC_CASES1, abi_encode_alloc_observer_no_calls]
 QED
 
-Theorem abi_encode_alloc_observer_room:
-  s.vs_alloca_next + pending_alloca_size (abi_encode_alloc_observer fn n) s
-    < 2 ** 254 ==>
-  alloca_room (abi_encode_observer_context ctx fn n)
-    (abi_encode_alloc_observer fn n) s
-Proof
-  simp[alloca_room_def, abi_encode_alloc_observer_no_reach,
-    abi_encode_observer_context_def, abi_encode_alloc_observer_def,
-    lookup_function_def, FIND_thm]
-QED
-
 Theorem abi_encode_alloca_control[local]:
   exec_alloca (mk_inst id ALLOCA [Lit n] [out]) s n = OK t ==>
   t.vs_halted = s.vs_halted /\ t.vs_current_bb = s.vs_current_bb
