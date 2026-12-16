@@ -5,6 +5,7 @@ Ancestors
   e2eModsDefs sourceUnitExecutionMods vyperLoweringCorrect
   entryRejectCode entryJointRevertExit entryDispatchRevert entryDispatchPtr
   entryDispatchProps compileUnit compileVyper vyperCompiler loweringStateRelDefs
+  runtimeBodyStartDefs acceptedContextPhi linkedLinearSelectedCode
   vyperCalldata vyperContext fragGasOriginPtr fragGasPathMem fragGasPathPtr
   ptrSafeRun ptrDiscipline venomExecSemantics venomState venomInst finite_map
 
@@ -42,7 +43,7 @@ Proof
   rename1 `venomInst$lookup_function "__entry" _ = SOME func` >>
   drule_all_then assume_tac run_lowering_entry_label >>
   drule_all run_lowering_fallback_revert_code >>
-  disch_then (qx_choosel_then [`fallback`,`label_st`,`dispatch_st`,`checks`,`entry_end`]
+  disch_then (qx_choosel_then [`fallback`,`label_st`,`mid`,`dispatch_st`,`checks`,`entry_end`]
     strip_assume_tac) >>
   qabbrev_tac `ss = vs with <| vs_prev_bb := NONE; vs_current_bb := "__entry";
                                vs_inst_idx := 0 |>` >>
@@ -62,16 +63,28 @@ Proof
     (drule_all linked_classified_linear_routes >>
      disch_then (qspec_then `vs.vs_call_ctx.cc_calldata` (mp_tac o CONJUNCT1)) >>
      simp[Abbr `ss`, Abbr `sels`]) >>
-  qpat_assum `Abbrev (sels = _)` (fn th =>
-    qpat_x_assum `compile_selector_dispatch_linear _ _ _ = _`
-      (assume_tac o REWRITE_RULE [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)])) >>
-  drule linear_dispatch_fallback_revert_joint >>
-  disch_then (qspecl_then [`entry_taint`,`ss`,`entry_end`,`checks`] mp_tac) >>
-  disch_then (qspecl_then [`0`,`func`,`unit.cu_context`] mp_tac) >>
-  disch_then (qspecl_then [`[]`,`FEMPTY`] mp_tac) >>
-  impl_tac >- simp[Abbr `ss`] >>
+  qabbrev_tac `packs = MAP (set_external_package_target rpolicy.rpol_target o
+    package_external_fn_unit mods T (K global_nonreentrant_slot)) exts` >>
+  `EVERY (\p. IS_SOME (ALOOKUP packs (SND p))) sels` by
+    simp[Abbr `sels`, Abbr `packs`, linked_linear_selector_coverage] >>
+  drule run_lowering_context_ok >> strip_tac >>
+  `!lbl bb. lookup_block lbl func.fn_blocks = SOME bb ==>
+     phi_prefix_length bb.bb_instructions = 0` by
+    (rpt strip_tac >> drule_all lowering_context_ok_block_phi >> simp[]) >>
+  qpat_assum `linear_runtime_dispatch_prefix _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [linear_runtime_dispatch_prefix_def]) >>
+  `ss.vs_allocas = FEMPTY /\ ss.vs_alloca_next = 0` by
+    fs[Abbr `ss`, initial_venom_state_rel_mods_def] >>
+  mp_tac (Q.INST [`fallback` |-> `fallback`, `st` |-> `label_st`,
+    `ds` |-> `dispatch_st`, `mid` |-> `mid`, `selectors` |-> `sels`,
+    `packages` |-> `packs`, `sa` |-> `checks`, `sb` |-> `entry_end`,
+    `ss` |-> `ss`, `fn` |-> `func`, `ctx` |-> `unit.cu_context`,
+    `PG` |-> `[]`, `G` |-> `FEMPTY`, `tn` |-> `entry_taint`]
+    linear_runtime_fallback_revert_joint) >>
+  impl_tac >-
+    (fs[Abbr `ss`, Abbr `sels`, Abbr `packs`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`s`,`G'`,`tn'`] strip_assume_tac) >>
-  drule_all compile_selector_dispatch_linear_layout >> strip_tac >>
+  drule_all compile_linear_dispatch_prefix_layout >> strip_tac >>
   `entry_prov func ss FEMPTY = FEMPTY /\
    entry_taint_vars func ss entry_taint = entry_taint` by
     (Cases_on `b0.bb_instructions` >>
