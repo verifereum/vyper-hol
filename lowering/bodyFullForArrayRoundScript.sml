@@ -159,7 +159,7 @@ Definition nonslot_stage_at_def:
         ptr_covers G tn x s n /\ FLOOKUP s.vs_allocas aid = SOME (w2n w,n)
 End
 
-Theorem nonslot_stage_at_frame[local]:
+Theorem nonslot_stage_at_frame:
   nonslot_stage_at stage G tn s /\
   (!x w. not_fresh_at (SND (FST stage)) x /\ lookup_var x s = SOME w ==>
     lookup_var x t = SOME w) /\
@@ -941,7 +941,7 @@ Proof
        gasShadowCompileContextTheory.gas_shadow_compiles_alloc_buffer]
 QED
 
-Theorem nonslot_stage_layout[local]:
+Theorem nonslot_stage_layout:
   nonslot_iter_stage c loc sty fty s = (staged,t) ==>
   ci_mono s t /\ t.cs_current_bb = s.cs_current_bb
 Proof
@@ -1789,7 +1789,7 @@ Proof
   Cases_on `compile_alloc_buffer n saA` >> simp[]
 QED
 
-Theorem nonslot_stage_run[local]:
+Theorem nonslot_stage_run:
   sp = SND (nonslot_iter_stage c loc sty fty saA) /\
   lookup_block sp.cs_current_bb func.fn_blocks = SOME
     <|bb_label := sp.cs_current_bb;
