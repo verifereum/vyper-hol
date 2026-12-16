@@ -3,7 +3,7 @@ Theory venomPassesHol
 Ancestors
   venomPassDispatcherProps
   (* phi elimination *)
-  phiElim
+  phiElim o2ContractPhiElimination
   (* revert-to-assert *)
   rta
   (* simple rewrite passes *)
