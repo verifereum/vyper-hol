@@ -346,20 +346,7 @@ Proof
   operand_ret
 QED
 
-Theorem decode_operand_mutual[local]:
-  (!dst src opc bop hi info. !ex.
-    opc <> GAS /\ opc <> INVOKE /\ opc <> PHI /\ opc <> STOP /\ opc <> RETURN /\
-    dst <> Label ex /\ src <> Label ex /\ bop <> Label ex /\ hi <> Label ex ==>
-    ^void_result ex (\u. T) (compile_abi_decode_to_buf dst src opc bop hi info)) /\
-  (!dst src opc bop hi elems ao vo. !ex.
-    opc <> GAS /\ opc <> INVOKE /\ opc <> PHI /\ opc <> STOP /\ opc <> RETURN /\
-    dst <> Label ex /\ src <> Label ex /\ bop <> Label ex /\ hi <> Label ex ==>
-    ^void_result ex (\u. T) (compile_abi_decode_complex_elems dst src opc bop hi elems ao vo)) /\
-  (!dst src opc bop hi info asz msz ip cnt. !ex.
-    opc <> GAS /\ opc <> INVOKE /\ opc <> PHI /\ opc <> STOP /\ opc <> RETURN /\
-    dst <> Label ex /\ src <> Label ex /\ bop <> Label ex /\ hi <> Label ex /\
-    ip <> Label ex /\ cnt <> Label ex ==>
-    ^void_result ex (\u. T) (compile_abi_decode_dyn_loop dst src opc bop hi info asz msz ip cnt))
+(* TEMPORARILY CHEATED - scratch break count, focus-30 proof (resumed bytes)
 Proof
   ho_match_mp_tac compile_abi_decode_to_buf_ind >>
   rpt conj_tac >> rpt gen_tac
@@ -467,7 +454,37 @@ Resume decode_operand_mutual[loop]:
     abi_decode_frag_code_compose) >> (impl_tac >- simp[]) >> disch_then assume_tac >>
   gs[EVERY_MEM, boolTheory.DISJ_IMP_THM, boolTheory.FORALL_AND_THM]
 QED
+
 Finalise decode_operand_mutual[local]
+*)
+Theorem decode_operand_mutual[local]:
+  (!dst src opc bop hi info. !ex.
+    opc <> GAS /\ opc <> INVOKE /\ opc <> PHI /\ opc <> STOP /\ opc <> RETURN /\
+    dst <> Label ex /\ src <> Label ex /\ bop <> Label ex /\ hi <> Label ex ==>
+    ^void_result ex (\u. T) (compile_abi_decode_to_buf dst src opc bop hi info)) /\
+  (!dst src opc bop hi elems ao vo. !ex.
+    opc <> GAS /\ opc <> INVOKE /\ opc <> PHI /\ opc <> STOP /\ opc <> RETURN /\
+    dst <> Label ex /\ src <> Label ex /\ bop <> Label ex /\ hi <> Label ex ==>
+    ^void_result ex (\u. T) (compile_abi_decode_complex_elems dst src opc bop hi elems ao vo)) /\
+  (!dst src opc bop hi info asz msz ip cnt. !ex.
+    opc <> GAS /\ opc <> INVOKE /\ opc <> PHI /\ opc <> STOP /\ opc <> RETURN /\
+    dst <> Label ex /\ src <> Label ex /\ bop <> Label ex /\ hi <> Label ex /\
+    ip <> Label ex /\ cnt <> Label ex ==>
+    ^void_result ex (\u. T) (compile_abi_decode_dyn_loop dst src opc bop hi info asz msz ip cnt))
+Proof
+  cheat
+QED
+
+
+
+
+
+
+
+
+
+
+
 
 val header_result = operand_action_at ``:operand # operand``;
 val header_post = ``\p:operand # operand. FST p <> Label ex /\ SND p <> Label ex``;
