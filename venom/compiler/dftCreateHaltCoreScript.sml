@@ -7,6 +7,7 @@ Ancestors
   dftGasInvPairedHistory dftGasInvCrossingProbe dftGasInvOracleFrame
   dftGasInvFlexibleTrace dftGasInvResidualTrace dftGasSimLocalBoundary dftGasSimSwapStop dftGasOracleDefs
   dftRunRel dftScheduleOrder dftSsaPreserve dftWf dftDefs
+  dftWaveStaticMemoryInv decodeAbortDefs[qualified]
   o1PassContract o1ContractCfgNorm unitMemInv unitShapeDefs decodeAbortProps[qualified]
   dretDesugarDefs contextCodegenRel passSimulationDefs
   venomExecSemantics venomExecProofs venomInstProofs1 venomEffects venomInst venomState venomWf
@@ -209,12 +210,6 @@ Proof
   first_x_assum drule_all >> simp[] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof stop
-Proof
-  strip_tac >> gvs[lowered_mem_fact_def, lowered_mem_ok_def] >>
-  metis_tac[inv_forward_active]
-QED
-*)
 Triviality halt_observation_paired_fact:
   o1_ctx_shape C /\ MEM fn C.ctx_functions /\
   dft_fn_rel fn (dft_fn fn) /\
@@ -222,10 +217,12 @@ Triviality halt_observation_paired_fact:
   sS.vs_current_bb = t.vs_current_bb /\
   sS.vs_initial_fmp = t.vs_initial_fmp /\
   inst_mem_ranges inst sS = inst_mem_ranges inst t /\
+  (decode_read_at fn inst sS ==> decode_read_at (dft_fn fn) inst t) /\
   lowered_mem_fact eom C fn inst sS ==>
   lowered_mem_fact eom C' (dft_fn fn) inst t
 Proof
-  cheat
+  strip_tac >> gvs[lowered_mem_fact_def, lowered_mem_ok_def] >>
+  metis_tac[inv_forward_active]
 QED
 
 Triviality halt_bad_fact_is_observation:
@@ -291,6 +288,15 @@ Resume dft_create_halt_source_exhalt[reached]:
          rewrite_tac[Once ev_reachable_cases] >> metis_tac[]) >>
      qpat_assum `ev_reachable orc s C' p d fn' inst t` mp_tac >>
      rewrite_tac[Once ev_reachable_cases] >> metis_tac[]) >>
+  `inv_ev_prefix orc p d C bb (LENGTH srcpre) s0 sS` by
+    (irule (iffLR inv_ev_ftrace_slice) >>
+     conj_tac >- (qexistsl_tac [`pseudos`, `inst::srcpost`] >> simp[APPEND_ASSOC]) >>
+     first_assum ACCEPT_TAC) >>
+  `decode_read_at fn inst sS ==> decode_read_at (dft_fn fn) inst t` by
+    (strip_tac >> irule inv_static_observation_decode_read >>
+     conj_tac >- metis_tac[] >>
+     qexistsl_tac [`C`, `bb`, `bb'`, `consumed`, `d`, `later`, `orc`, `p`,
+       `pseudos`, `s0`, `sS`, `srcpost`, `srcpre`] >> gvs[]) >>
   metis_tac[halt_observation_paired_fact]
 QED
 
@@ -373,6 +379,15 @@ Resume dft_create_halt_core[source_reached]:
          rewrite_tac[Once ev_reachable_cases] >> metis_tac[]) >>
      qpat_assum `ev_reachable orc s C' p d fn' inst tOracle` mp_tac >>
      rewrite_tac[Once ev_reachable_cases] >> metis_tac[]) >>
+  `inv_ev_prefix orc p d C bb (LENGTH srcpre) s0 sS` by
+    (irule (iffLR inv_ev_ftrace_slice) >>
+     conj_tac >- (qexistsl_tac [`pseudos`, `inst::srcpost`] >> simp[APPEND_ASSOC]) >>
+     first_assum ACCEPT_TAC) >>
+  `decode_read_at fn inst sS ==> decode_read_at (dft_fn fn) inst tOracle` by
+    (strip_tac >> irule inv_static_observation_decode_read >>
+     conj_tac >- metis_tac[] >>
+     qexistsl_tac [`C`, `bb`, `bb'`, `consumed`, `d`, `later`, `orc`, `p`,
+       `pseudos`, `s0`, `sS`, `srcpost`, `srcpre`] >> gvs[]) >>
   `k < LENGTH sS.vs_requests` by
     (CCONTR_TAC >> `LENGTH sS.vs_requests <= k` by decide_tac >>
      `lowered_mem_fact eom C fn inst sS` by metis_tac[] >>
@@ -702,6 +717,8 @@ Resume dft_create_halt_core[source_reached]:
     (`active_inst fn c sr` by
        (qpat_x_assum `ev_reachable orc s C p d fn c sr` mp_tac >>
         simp[Once ev_reachable_cases] >> metis_tac[]) >>
+     `~decode_read_at fn c sr` by
+       (strip_tac >> drule decodeAbortDefsTheory.decode_read_at_opcode >> fs[]) >>
      mp_tac (Q.INST [`fn` |-> `fn`, `inst` |-> `c`, `sS` |-> `sr`,
        `t` |-> `rcreate with vs_inst_idx := j`, `C` |-> `C`, `C'` |-> `C'`,
        `eom` |-> `eom`] halt_observation_paired_fact) >> simp[] >> metis_tac[]) >>

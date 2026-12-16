@@ -4,6 +4,7 @@ Ancestors
   unitTransformDefs lowerDloadDefs contextCodegenRel codegenRel
   dftDefs dftScheduleOrder venomWf unitShapeDefs
   venomExecSemantics venomInst venomState venomEffects finite_map words
+  decodeAbortDefs list
 
 Definition halt_read_def[local]:
   halt_read = mk_inst 0 MLOAD [Lit 64w] ["loaded"]
@@ -36,15 +37,23 @@ Definition halt_initial_def[local]:
       vs_labels := FEMPTY |+ ("code_end", 0w)|>
 End
 
-(* TEMPORARILY CHEATED - scratch break count, evaluation timeout repeated at 20 s
-Proof
-  EVAL_TAC >> simp[dimword_def] >> EVAL_TAC
-QED
-*)
 Triviality halt_read_bad_fact:
   ~lowered_mem_fact 0 halt_ctx halt_fn halt_read halt_initial
 Proof
-  cheat
+  `~decode_read_at halt_fn halt_read halt_initial` by
+    (`lookup_block halt_initial.vs_current_bb halt_fn.fn_blocks = SOME halt_bb /\
+      get_instruction halt_bb halt_initial.vs_inst_idx = SOME halt_read` by EVAL_TAC >>
+     drule_all_then (fn th => ONCE_REWRITE_TAC [th]) decode_read_at_window >>
+     strip_tac >>
+     qpat_x_assum `read_window_anchored _ _ _`
+       (strip_assume_tac o REWRITE_RULE [read_window_anchored_def]) >>
+     `MEM ASSERT (MAP (\i. i.inst_opcode) halt_bb.bb_instructions)` by
+       (simp[MEM_MAP] >> qexists_tac `EL m halt_bb.bb_instructions` >>
+        simp[EL_MEM]) >>
+     pop_assum mp_tac >> EVAL_TAC) >>
+  simp[lowered_mem_fact_def, lowered_mem_ok_def, in_revert_forward_def,
+       revert_forward_at_def, revert_forward_pair_def] >>
+  EVAL_TAC >> simp[dimword_def] >> EVAL_TAC
 QED
 
 Triviality halt_read_state:
