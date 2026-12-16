@@ -109,6 +109,22 @@ Proof
   ntac 5 (owned_db return_owned_emit_op) >> simp owned_simps
 QED
 
+Theorem return_owned_ptr_bound[local]:
+  !st. return_owned k st (SND (compile_abi_decode_ptr_bound ptr_op parent_op hi st))
+Proof
+  rewrite_tac[compile_abi_decode_ptr_bound_def] >>
+  ntac 4 (owned_db return_owned_emit_op) >>
+  simp owned_simps
+QED
+
+Theorem return_owned_end_check[local]:
+  !st. return_owned k st (SND (compile_abi_decode_end_check end_op hi st))
+Proof
+  rewrite_tac[compile_abi_decode_end_check_def] >>
+  ntac 2 (owned_db return_owned_emit_op) >>
+  simp owned_simps
+QED
+
 Theorem return_owned_clamp:
   !c v st. return_owned k st (SND (compile_abi_clamp_basetype v c st))
 Proof
@@ -133,11 +149,12 @@ Theorem return_owned_getelemptr:
     (SND (compile_getelemptr_abi src dyn off opc base_op hi st))
 Proof
   rewrite_tac[compile_getelemptr_abi_def] >>
-  owned_db return_owned_emit_op >> Cases_on `dyn` >> simp[return_owned_return] >>
-  owned_db return_owned_addr >> ntac 2 (owned_db return_owned_emit_op) >>
+  owned_db return_owned_emit_op >> Cases_on `dyn` >>
+  simp[return_owned_return] >>
+  owned_db return_owned_addr >>
+  ntac 2 (owned_db return_owned_emit_op) >>
   ho_match_mp_tac return_owned_ignore_bind >> conj_tac
-  >- (IF_CASES_TAC >> simp[return_owned_return] >>
-      ntac 2 (owned_db return_owned_emit_op) >> simp owned_simps) >>
+  >- (IF_CASES_TAC >> simp[return_owned_return, return_owned_ptr_bound]) >>
   simp[return_owned_return]
 QED
 
@@ -146,10 +163,12 @@ Theorem return_owned_dyn_elem_ptr:
     (SND (compile_abi_decode_dyn_elem_ptr opc base_op src data hi sz st))
 Proof
   rewrite_tac[compile_abi_decode_dyn_elem_ptr_def] >>
-  owned_db return_owned_addr >> ntac 2 (owned_db return_owned_emit_op) >>
+  owned_db return_owned_addr >>
+  ntac 2 (owned_db return_owned_emit_op) >>
   ho_match_mp_tac return_owned_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[return_owned_return] >>
-      ntac 2 (owned_db return_owned_emit_op) >> owned_dib return_owned_emit_void >>
+      rpt gen_tac >> owned_dib return_owned_ptr_bound >>
+      IF_CASES_TAC >> simp[return_owned_return] >>
       owned_db return_owned_emit_op >> simp[return_owned_range]) >>
   simp[return_owned_return]
 QED
@@ -188,14 +207,17 @@ Resume return_owned_mutual[bytes]:
       owned_db return_owned_emit_op >> owned_dib return_owned_range >>
       simp[return_owned_return]) >>
   rpt strip_tac >> owned_db return_owned_addr >>
-  ntac 3 (owned_db return_owned_emit_op) >> owned_dib return_owned_emit_void >>
+  ntac 3 (owned_db return_owned_emit_op) >>
+  owned_dib return_owned_emit_void >>
   ho_match_mp_tac return_owned_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[return_owned_return] >>
+      IF_CASES_TAC >> simp[]
+      >- (ntac 2 (owned_db return_owned_emit_op) >> simp[return_owned_end_check]) >>
       owned_db return_owned_emit_op >> simp[return_owned_range]) >>
   rpt strip_tac >> IF_CASES_TAC
-  >- (Cases_on `opc` >> simp owned_simps) >>
-  ntac 4 (owned_db return_owned_emit_op) >> owned_dib return_owned_emit_void >>
-  owned_db return_owned_emit_op >> simp owned_simps
+  >- (ntac 6 (owned_db return_owned_emit_op) >> owned_dib return_owned_emit_void >>
+      simp owned_simps) >>
+  Cases_on `opc` >> simp owned_simps
 QED
 Resume return_owned_mutual[array]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >> rpt gen_tac >>
@@ -204,14 +226,19 @@ Resume return_owned_mutual[array]:
       owned_db return_owned_emit_op >> owned_dib return_owned_range >>
       simp[return_owned_return]) >>
   rpt strip_tac >> owned_db return_owned_addr >>
-  ntac 3 (owned_db return_owned_emit_op) >> owned_dib return_owned_emit_void >>
+  ntac 3 (owned_db return_owned_emit_op) >>
+  owned_dib return_owned_emit_void >>
   ho_match_mp_tac return_owned_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >> simp[return_owned_return] >>
+      IF_CASES_TAC >> simp[]
+      >- (ntac 3 (owned_db return_owned_emit_op) >> simp[return_owned_end_check]) >>
       ntac 2 (owned_db return_owned_emit_op) >> simp[return_owned_range]) >>
-  rpt strip_tac >> owned_db return_owned_emit_op >> owned_dib return_owned_emit_void >>
+  rpt strip_tac >> owned_db return_owned_emit_op >>
+  owned_dib return_owned_emit_void >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC >> gvs[]
-  >- (ntac 2 (owned_db return_owned_emit_op) >> owned_db return_owned_addr >>
-      owned_db return_owned_emit_op >> Cases_on `opc` >> simp owned_simps) >>
+  >- (ntac 2 (owned_db return_owned_emit_op) >>
+      owned_db return_owned_addr >> owned_db return_owned_emit_op >>
+      Cases_on `opc` >> simp owned_simps) >>
   owned_db return_owned_alloc_buffer >> owned_dib return_owned_emit_void >>
   first_x_assum irule >> simp[]
 QED
@@ -220,7 +247,10 @@ Resume return_owned_mutual[complex]:
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC
   >- (first_x_assum (qspec_then `FOLDR (\(_,abi_sz,_) acc. abi_sz + acc) 0 elems` mp_tac) >>
       simp[]) >>
-  owned_db return_owned_emit_op >> owned_dib return_owned_range >>
+  owned_db return_owned_emit_op >>
+  ho_match_mp_tac return_owned_ignore_bind >> conj_tac
+  >- (IF_CASES_TAC >> simp[return_owned_end_check, return_owned_range]) >>
+  rpt strip_tac >>
   first_x_assum (qspec_then `FOLDR (\(_,abi_sz,_) acc. abi_sz + acc) 0 elems` mp_tac) >>
   simp[]
 QED
