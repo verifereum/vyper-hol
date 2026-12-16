@@ -205,7 +205,8 @@ class ReferenceWorker:
                 self.provenance = verify_vyper(Path(reference.checkout), ROOT, tree=reference.tree)
                 self.provenance["python_hash_seed"] = os.environ.get("PYTHONHASHSEED", "random")
             response["provenance"] = self.provenance
-            run = program().deploy(config["name"])
+            run = program().deploy(config["name"],
+                                   supplied_outcomes=config.get("supplied_outcomes", False))
             calls = config["calls"]
             if calls is None:
                 calls = ([] if run.contract is None else
@@ -460,6 +461,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pin-patches", action="store_true",
                         help="compare against VYPER_PIN with bytecode/patches, staged from --vyper")
     parser.add_argument("--runner", type=Path)
+    parser.add_argument("--supplied-outcomes", action="store_true",
+                        help="replay calls, creates and precompiles with reference outcomes")
     parser.add_argument("--save-profiles", action="store_true",
                         help="use run-test-profiled by default and save mlmon.out beside each trace")
     parser.add_argument("--out", type=Path, help="new output directory (never overwrites a run)")
@@ -554,6 +557,8 @@ def main(argv: list[str] | None = None) -> int:
             }
         elif reference is not None:
             config["patched_tree"] = reference.tree
+        if args.supplied_outcomes:
+            config["supplied_outcomes"] = True
         return run_program(directory, config, args, binary_digest, client=client,
                            reference=reference,
                            save_profiles=args.save_profiles,
