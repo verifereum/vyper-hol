@@ -104,6 +104,12 @@ Proof
   first_x_assum irule >> simp[EVERY_APPEND] >> metis_tac[MEM]
 QED
 
+Theorem every_first_occurrences[local]:
+  EVERY P (REVERSE (nub (REVERSE xs))) = EVERY P xs
+Proof
+  simp[EVERY_MEM, MEM_nub]
+QED
+
 Theorem current_input_vars_from_origin:
   MEM v (input_vars_from src instrs live) ==>
   (?phi. MEM phi (collect_phis instrs) /\ MEM (src,v) (phi_pairs phi.inst_operands)) \/
@@ -121,7 +127,8 @@ Proof
   >- (gvs[NULL_EQ, EVERY_MEM]) >>
   Cases_on `build_phi_maps src (collect_phis instrs)` >> simp[] >>
   rename1 `build_phi_maps _ _ = (opm,matching)` >>
-  simp[Once UNCURRY] >> irule input_vars_fold_property >> simp[] >>
+  simp[Once UNCURRY, input_vars_fold_append_unseen, every_first_occurrences] >>
+  irule input_vars_fold_property >> simp[] >>
   conj_tac
   >- (rpt strip_tac >> disj2_tac >> simp[] >>
       metis_tac[current_phi_maps_absent, FST]) >>

@@ -289,7 +289,7 @@ Proof
       gvs[listTheory.NULL_EQ, build_phi_maps_def]) >>
   Cases_on `build_phi_maps pred (collect_phis bb.bb_instructions)` >>
   rename1 `build_phi_maps _ _ = (op_map, matching)` >> simp[] >>
-  simp[Once pairTheory.UNCURRY] >> strip_tac >>
+  simp[Once pairTheory.UNCURRY, input_vars_fold_append_unseen, listTheory.MEM_nub] >> strip_tac >>
   drule ldd_input_fold_mem >> simp[] >> strip_tac
   >- (disj1_tac >> simp[] >> strip_tac >>
       drule_all ldd_pending_phi_domain >>
