@@ -19,7 +19,7 @@ Ancestors
 
 (* Shape is needed on the reachable function, not merely on the two
    functions named in the splice. In particular it excludes DJMP. *)
-Triviality inl_fit_block_shape:
+Theorem inl_fit_block_shape:
   inliner_shape_ok C /\ raw_reachable vs C fn i s ==>
   wf_function fn /\ opaque_use_ok fn /\
   EVERY (\j. inst_shape_ok j /\ inst_wf j /\
@@ -34,7 +34,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality inl_fit_branch_opcode:
+Theorem inl_fit_branch_opcode:
   inst_shape_ok i /\ is_terminator i.inst_opcode /\ step_inst fuel C i s = OK sp ==>
   (i.inst_opcode = JMP \/ i.inst_opcode = JNZ) /\
   inliner_allocation_fits vs C i s
@@ -61,7 +61,7 @@ QED
 
 (* Cloning renames only labels of this function; the selected destination
    is one of those labels, as witnessed by the actual source block entry. *)
-Triviality inl_fit_branch_fetch:
+Theorem inl_fit_branch_fetch:
   inl_site_layout C C' id ist ist' site /\
   inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
   wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
@@ -281,7 +281,7 @@ Proof
   simp[inl_fit_block_frame_def]
 QED
 
-Triviality inl_fit_block_post:
+Theorem inl_fit_block_post:
   inl_site_layout C C' id ist ist' site /\
   inl_site_frame_position site f fs a /\
   wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
@@ -441,9 +441,9 @@ Resume inl_fit_block_post[clone]:
   metis_tac[inl_fit_phi_prefix_len]
 QED
 
-Finalise inl_fit_block_post[local]
+Finalise inl_fit_block_post
 
-Triviality inl_fit_match_jump:
+Theorem inl_fit_match_jump:
   inl_site_layout C C' id ist ist' site /\
   inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
   wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
@@ -486,7 +486,7 @@ Proof
   gvs[step_inst_non_invoke, jump_to_def]
 QED
 
-Triviality inl_fit_block_act:
+Theorem inl_fit_block_act:
   inl_site_layout C C' id ist ist' site /\ wf_function f.if_fn /\
   inl_site_frame_position site f fs a /\ inl_at_activation vs C' a /\
   is_terminator a.ia_inst.inst_opcode /\ step_inst 0 C' a.ia_inst a.ia_state = OK t /\
