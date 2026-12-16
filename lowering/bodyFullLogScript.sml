@@ -1477,12 +1477,17 @@ Resume compile_log_frag_full_from_arguments[selected_topics]:
       (fn code => ACCEPT_TAC (SIMP_RULE bool_ss [code, pairTheory.SND]
         (Q.SPECL [`raw_topics`,`cenv`,`sm`] compile_log_saved_topics_ci_mono)))) >>
   `ci_mono se sb` by
-    (qpat_assum `(_ /\ emit_inst LOG _ _ _ = _) \/ _`
-       (DISJ_CASES_THEN2 strip_assume_tac (CONJUNCTS_THEN2 assume_tac
-         (qx_choosel_then [`buf`,`alloc_end`,`len`,`enc_end`] strip_assume_tac)))
-     >- (qpat_assum `emit_inst LOG _ _ se = _` mp_tac >>
+    (qpat_assum `(data_rows = [] /\ _) \/ _`
+       (DISJ_CASES_THEN2
+         (CONJUNCTS_THEN2 assume_tac
+           (qx_choosel_then [`buf`,`alloc_end`] strip_assume_tac))
+         (CONJUNCTS_THEN2 assume_tac
+           (qx_choosel_then [`buf`,`alloc_end`,`len`,`enc_end`] strip_assume_tac)))
+     >- (qpat_assum `compile_alloc_buffer 0 se = _` mp_tac >>
+         qpat_assum `emit_inst LOG _ [] alloc_end = _` mp_tac >>
          POP_ASSUM_LIST (K all_tac) >>
-         metis_tac[ci_mono_emit_inst, pairTheory.SND]) >>
+         metis_tac[ci_mono_compile_alloc_buffer, ci_mono_emit_inst,
+                   ci_mono_trans, pairTheory.SND]) >>
      `ci_mono se alloc_end /\ ci_mono alloc_end enc_end /\ ci_mono enc_end sb` by
        (conj_tac
        >- (qpat_assum `compile_alloc_buffer _ se = (buf,alloc_end)` (fn code =>
@@ -1614,8 +1619,11 @@ Resume compile_log_frag_full_from_arguments[selected_data]:
      qexists_tac `FLAT (MAP (expr_accesses cenv.ce_modules) args)` >>
      conj_tac >- simp[log_accesses_include] >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `(data_rows = [] /\ _) \/ _`
-    (DISJ_CASES_THEN2 strip_assume_tac (CONJUNCTS_THEN2 assume_tac
-      (qx_choosel_then [`buf`,`alloc_end`,`data_len`,`enc_end`] strip_assume_tac)))
+    (DISJ_CASES_THEN2
+      (CONJUNCTS_THEN2 assume_tac
+        (qx_choosel_then [`buf`,`alloc_end`] strip_assume_tac))
+      (CONJUNCTS_THEN2 assume_tac
+        (qx_choosel_then [`buf`,`alloc_end`,`data_len`,`enc_end`] strip_assume_tac)))
   >- suspend "empty_data" >>
   suspend "direct_data"
 QED
@@ -1632,30 +1640,117 @@ Resume compile_log_frag_full_from_arguments[empty_data]:
          qpat_assum `vyper_to_abi_list _ _ _ = SOME avs`
            (ACCEPT_TAC o SYM o PURE_REWRITE_RULE
              [tys, vals, vyper_to_abi_def, optionTheory.SOME_11])))) >>
+  `ci_mono se alloc_end /\ ci_mono alloc_end sb` by
+    (conj_tac
+     >- (qpat_assum `compile_alloc_buffer 0 se = (buf,alloc_end)` (fn code =>
+           SUBST1_TAC (SYM (REWRITE_RULE [pairTheory.SND] (Q.AP_TERM `SND` code)))) >>
+         MATCH_ACCEPT_TAC ci_mono_compile_alloc_buffer) >>
+     qpat_assum `emit_inst LOG _ [] alloc_end = ((),sb)` (fn code =>
+       SUBST1_TAC (SYM (REWRITE_RULE [pairTheory.SND] (Q.AP_TERM `SND` code)))) >>
+     MATCH_ACCEPT_TAC ci_mono_emit_inst) >>
+  `fn_has_code se alloc_end func /\ fn_has_code alloc_end sb func` by
+    (qpat_assum `fn_has_code se sb func` mp_tac >>
+     qpat_assum `ci_mono se alloc_end` (mp_tac o cj 1 o REWRITE_RULE [ci_mono_def]) >>
+     qpat_assum `ci_mono alloc_end sb` (mp_tac o cj 1 o REWRITE_RULE [ci_mono_def]) >>
+     POP_ASSUM_LIST (K all_tac) >> metis_tac[fn_has_code_split]) >>
+  `local_ptrs_reserved cenv se /\
+    (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x) /\
+    (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at se x)` by
+    (qpat_assum `ci_mono sm se` (fn mono =>
+       MAP_EVERY assume_tac (CONJUNCTS (REWRITE_RULE [ci_mono_def] mono))) >>
+     qpat_assum `sm.cs_next_var <= se.cs_next_var` mp_tac >>
+     qpat_assum `local_ptrs_reserved cenv sm` mp_tac >>
+     qpat_assum `!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x` mp_tac >>
+     qpat_assum `!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     metis_tac[local_ptrs_reserved_next_var, not_fresh_at_mono]) >>
+  mp_tac (Q.INST [`n` |-> `0`,`a` |-> `se`,`b` |-> `alloc_end`,
+    `es` |-> `mid`,`s` |-> `tp`,`G` |-> `Gp`,`tn` |-> `tnp`,
+    `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
+    (SPEC_ALL log_data_buffer)) >>
+  impl_tac >-
+    (rpt conj_tac
+     >~ [`0 < dimword (:256) (* g *)`] >- simp[wordsTheory.dimword_def] >>
+     all_tac
+     >~ [`?H. valid_horizon cx st0 H mid.storage_trace`]
+     >- (qexists_tac `storage_trace_horizon mid.storage_trace` >> first_assum ACCEPT_TAC) >>
+     first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`p`,`w`,`u`,`Gu`,`tu`,`inst`] strip_assume_tac) >>
+  qpat_x_assum `buf.buf_operand = Var p` SUBST_ALL_TAC >>
+  `sa.cs_next_id <= se.cs_next_id /\ sa.cs_next_var <= alloc_end.cs_next_var /\
+    s0.vs_alloca_next <= u.vs_alloca_next` by
+    (qpat_assum `ci_mono sm se` (mp_tac o REWRITE_RULE [ci_mono_def]) >> decide_tac) >>
+  `wb_frame cenv es mid sa s0 u` by
+    (mp_tac (Q.INST [`H` |-> `storage_trace_horizon es.storage_trace`] (Q.SPECL
+       [`func`,`cenv`,`cx`,`es`,`s0`,`sa`,`mid`,`mid`,`se`,`tp`,`u`,`ctx`]
+       (horizonTypeLib.at_horizon_named "H" wb_frame_trans))) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC) >>
+  `ghost_kept_at lo cenv es sa G0 tn0 s0 Gu tu` by
+    (qspecl_then [`lo`,`cenv`,`es`,`sa`,`G0`,`tn0`,`s0`,`Gp`,`tnp`,`mid`,`se`,`Gu`,`tu`,
+        `tp`,`storage_trace_horizon es.storage_trace`,`ctx`,`func`,`cx`,`mid`]
+       mp_tac (horizonTypeLib.at_horizon_named "H" ghost_kept_at_wb_trans) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC) >>
+  `ctor_immutable_kept lo (stmts_accesses mods [Log id args]) cenv cx s0 tn0 u tu` by
+    (irule log_kept_advance >> qexistsl_tac [`tp`,`tnp`] >>
+     conj_tac >- first_assum ACCEPT_TAC >> first_assum ACCEPT_TAC) >>
+  `!D. gas_origin_ptr_path (D,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
+      (t,G1,tn1) [] (OK u,Gu,tu)` by
+    (gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`Gp`,`tp`,`tnp`] >>
+     simp[]) >>
+  qpat_assum `wb_frame cenv mid mid se tp u`
+    (assume_tac o cj 1 o REWRITE_RULE [wb_frame_def]) >>
+  `!x. not_fresh_at se x ==> op_taint tu (Var x) = op_taint tnp (Var x)` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `ghost_kept_at lo cenv mid se Gp tnp tp Gu tu`
+       (qspec_then `x` (drule_then (ACCEPT_TAC o cj 2)) o cj 1 o
+        REWRITE_RULE [ghost_kept_at_def])) >>
+  `LIST_REL (\op w. safe_operand se op /\ eval_operand op u = SOME w /\
+     op_taint tu op = {}) all_ops (n2w h::topics)` by
+    (irule LIST_REL_mono >>
+     qpat_assum `LIST_REL (\op w. safe_operand se op /\ eval_operand op tp = SOME w /\
+          op_taint tnp op = {}) all_ops _`
+       (irule_at (Pat `LIST_REL _ _ _`)) >>
+     simp[safe_operand_def] >> rpt strip_tac
+     >- (qspecl_then [`x`,`se`,`tp`,`u`,`y`] mp_tac exprBopSimPropsTheory.eval_operand_frame >>
+         impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         disch_then ACCEPT_TAC)
+     >- (mp_tac (Q.INST [`op` |-> `x`,`st` |-> `se`,`tn'` |-> `tu`,`tn` |-> `tnp`]
+           emittedSeqComposePtrTheory.old_operand_taint_frame) >>
+         impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         disch_then (fn eq => PURE_REWRITE_TAC [eq] >> first_assum ACCEPT_TAC))) >>
+  qpat_assum `LIST_REL (\op w. safe_operand se op /\ eval_operand op u = SOME w /\
+      op_taint tu op = {}) all_ops _`
+    (strip_assume_tac o MATCH_MP log_topics_values) >>
   `log_ev = <|logger := cx.txn.target; topics := n2w h::topics;
-             data := mem_bytes_at 0 0 tp.vs_memory|>` by
+             data := mem_bytes_at (w2n w) 0 u.vs_memory|>` by
     simp[Abbr `log_ev`, abiDecoderMembersTheory.vyper_to_abi_types_MAP, enc_def, mem_bytes_at_def, REV_DEF] >>
-  `emit_inst LOG (Lit (n2w (LENGTH all_ops)) :: REVERSE all_ops ++ [Lit 0w; Lit 0w])
-      [] se = ((),sb)` by
+  `emit_inst LOG (Lit (n2w (LENGTH all_ops)) :: REVERSE all_ops ++ [Lit 0w; Var p])
+      [] alloc_end = ((),sb)` by
     (simp_tac bool_ss [Abbr `all_ops`, log_emit_operands_cons] >> first_assum ACCEPT_TAC) >>
-  `EVERY (\op. op_taint tnp op = {}) all_ops` by
-     (irule EVERY_MONOTONIC >> goal_assum (drule_at Any) >> simp[]) >>
-  mp_tac (Q.INST [`u` |-> `tp`,`G` |-> `G1`,`tn` |-> `tn1`,`Gu` |-> `Gp`,`tu` |-> `tnp`,
-    `accs` |-> `stmts_accesses mods [Log id args]`,`ce` |-> `cenv`,`send` |-> `se`,`ev` |-> `log_ev`,
+  `op_taint tu (Var p) = {} /\ EVERY (\op. op_taint tu op = {}) all_ops` by
+    (conj_tac >- (qpat_assum `ptr_covers Gu tu p u 0`
+        (ACCEPT_TAC o cj 1 o REWRITE_RULE [ptr_covers_def])) >>
+     irule EVERY_MONOTONIC >> goal_assum (drule_at Any) >> simp_tac bool_ss []) >>
+  mp_tac (Q.INST [`u` |-> `u`,`G` |-> `G1`,`tn` |-> `tn1`,`Gu` |-> `Gu`,`tu` |-> `tu`,
+    `accs` |-> `stmts_accesses mods [Log id args]`,`ce` |-> `cenv`,`send` |-> `alloc_end`,`ev` |-> `log_ev`,
     `ops` |-> `all_ops`,`topics` |-> `n2w h::topics`,
-    `off` |-> `0w:bytes32`,`len` |-> `0w:bytes32`,`len_op` |-> `Lit 0w`,`ptr_op` |-> `Lit 0w`,
+    `off` |-> `w:bytes32`,`len` |-> `0w:bytes32`,`len_op` |-> `Lit 0w`,`ptr_op` |-> `Var p`,
     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
     `H0` |-> `storage_trace_horizon es.storage_trace`]
     (SPEC_ALL log_full_emit_outcome)) >>
-  `op_taint tnp (Lit 0w) = {}` by simp[op_taint_def] >>
+  `op_taint tu (Lit 0w) = {}` by simp[op_taint_def] >>
   impl_tac >-
-    (qpat_assum `op_taint tnp (Lit 0w) = {}` (fn lit_taint =>
-       simp_tac bool_ss [eval_operand_def, lit_taint, EVERY_DEF, wordsTheory.word_0_n2w,
-         optionTheory.SOME_11, ADD_0, prim_recTheory.NOT_LESS_0]) >>
+    (qpat_assum `op_taint tu (Lit 0w) = {}` (fn lit_taint =>
+       simp_tac bool_ss [lit_taint, EVERY_DEF, wordsTheory.word_0_n2w,
+         optionTheory.SOME_11, ADD_0, DECIDE ``!(x:num) i. ~(x <= i /\ i < x)``]) >>
      rpt conj_tac
+     >~ [`eval_operand (Lit 0w) _ = _ (* g *)`] >- simp[eval_operand_def] >>
+     all_tac
      >~ [`?H. valid_horizon cx st0 H mid.storage_trace`]
      >- (qexists_tac `storage_trace_horizon mid.storage_trace` >> first_assum ACCEPT_TAC) >>
-     ASSUM_LIST (PURE_REWRITE_TAC o map EQT_INTRO)) >>
+     first_assum ACCEPT_TAC) >>
   disch_then (fn outcome =>
     simp_tac bool_ss [ADD_COMM, AC CONJ_ASSOC CONJ_COMM] >>
     ACCEPT_TAC (SIMP_RULE bool_ss [ADD_COMM, AC CONJ_ASSOC CONJ_COMM]
