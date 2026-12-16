@@ -55,18 +55,18 @@ End
    may-alias everything, matching Python's may_overlap behavior
    for unknown offsets (e.g., INVOKE reads). *)
 Definition dse_inst_reads_alias_def:
-  dse_inst_reads_alias (aliases : alias_sets) (bp : bp_result)
+  dse_inst_reads_alias dfg (aliases : alias_sets) (bp : bp_result)
                        (space : addr_space) store_loc inst =
-    let read_loc = bp_get_read_location bp inst space in
+    let read_loc = bp_get_read_location dfg bp inst space in
     ma_may_alias aliases read_loc store_loc
 End
 
 (* Check if an instruction completely clobbers the query location.
    Python: write_loc.completely_contains(query_loc). *)
 Definition dse_inst_clobbers_def:
-  dse_inst_clobbers (bp : bp_result) (space : addr_space)
+  dse_inst_clobbers dfg (bp : bp_result) (space : addr_space)
                     store_loc inst =
-    let write_loc = bp_get_write_location bp inst space in
+    let write_loc = bp_get_write_location dfg bp inst space in
     ml_is_fixed write_loc /\ completely_contains write_loc store_loc
 End
 
@@ -87,8 +87,9 @@ End
 (* A block contains no complete clobber of store_loc *)
 Definition block_no_full_clobber_def:
   block_no_full_clobber bp space store_loc fn lbl <=>
+    let dfg = dfg_build_function fn in
     !bb. MEM bb fn.fn_blocks /\ bb.bb_label = lbl ==>
-         EVERY (\inst. ~dse_inst_clobbers bp space store_loc inst)
+         EVERY (\inst. ~dse_inst_clobbers dfg bp space store_loc inst)
                bb.bb_instructions
 End
 
@@ -96,14 +97,15 @@ End
 Definition block_has_unclobbered_read_def:
   block_has_unclobbered_read (aliases : alias_sets) bp space
                              store_loc fn lbl <=>
+    let dfg = dfg_build_function fn in
     ?bb j.
       MEM bb fn.fn_blocks /\ bb.bb_label = lbl /\
       j < LENGTH bb.bb_instructions /\
       (* No clobber before position j *)
       (!k. k < j ==>
-           ~dse_inst_clobbers bp space store_loc
+           ~dse_inst_clobbers dfg bp space store_loc
              (EL k bb.bb_instructions)) /\
-      dse_inst_reads_alias aliases bp space store_loc
+      dse_inst_reads_alias dfg aliases bp space store_loc
         (EL j bb.bb_instructions)
 End
 
@@ -122,20 +124,21 @@ Definition dse_mem_def_live_def:
   dse_mem_def_live (cfg : cfg_analysis) (aliases : alias_sets)
                    (bp : bp_result) store_loc (space : addr_space)
                    fn bb inst_idx <=>
+    let dfg = dfg_build_function fn in
     (* Case 1: read in same block after store, before any clobber *)
     (?j. j > inst_idx /\
          j < LENGTH bb.bb_instructions /\
          (!k. inst_idx < k /\ k < j ==>
-              ~dse_inst_clobbers bp space store_loc
+              ~dse_inst_clobbers dfg bp space store_loc
                 (EL k bb.bb_instructions)) /\
-         dse_inst_reads_alias aliases bp space store_loc
+         dse_inst_reads_alias dfg aliases bp space store_loc
            (EL j bb.bb_instructions)) \/
     (* Case 2: read in a successor block reachable through
        clobber-free blocks *)
     (?succ_lbl target_lbl.
        (* No clobber in rest of this block *)
        (!k. inst_idx < k /\ k < LENGTH bb.bb_instructions ==>
-            ~dse_inst_clobbers bp space store_loc
+            ~dse_inst_clobbers dfg bp space store_loc
               (EL k bb.bb_instructions)) /\
        (* succ_lbl is a direct successor *)
        MEM succ_lbl (cfg_succs_of cfg bb.bb_label) /\
@@ -201,6 +204,7 @@ End
    (write_memory_with_expansion), which MEMTOP observes. *)
 Definition all_dead_stores_def:
   all_dead_stores dead_ids cfg aliases bp (space : addr_space) fn <=>
+    let dfg = dfg_build_function fn in
     !id. id IN dead_ids ==>
       ?bb inst inst_idx.
         MEM bb fn.fn_blocks /\
@@ -209,13 +213,13 @@ Definition all_dead_stores_def:
         inst.inst_id = id /\
         is_memory_def_opcode space inst.inst_opcode /\
         inst.inst_outputs = [] /\
-        ~(bp_get_write_location bp inst space).ml_volatile /\
-        ml_is_fixed (bp_get_write_location bp inst space) /\
-        (bp_get_write_location bp inst space).ml_size <> SOME 0 /\
+        ~(bp_get_write_location dfg bp inst space).ml_volatile /\
+        ml_is_fixed (bp_get_write_location dfg bp inst space) /\
+        (bp_get_write_location dfg bp inst space).ml_size <> SOME 0 /\
         outputs_unused inst fn /\
         effects_in_space space inst /\
         ~dse_mem_def_live cfg aliases bp
-          (bp_get_write_location bp inst space)
+          (bp_get_write_location dfg bp inst space)
           space fn bb inst_idx
 End
 
