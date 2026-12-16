@@ -420,7 +420,11 @@ Proof
   qpat_assum `!tail. LENGTH ops = _ /\ _` (qspec_then `tail` strip_assume_tac) >>
   qexistsl [`z`,`j+LENGTH repl`,`out`,`ops`,`path`] >>
   `pc z=pc e+LENGTH ops /\ z IN V` by metis_tac[LESS_EQ_REFL] >>
-  `pc z = LENGTH pre+LENGTH pat /\ ops <> []` by (Cases_on `ops` >> gvs[]) >>
+  `pc z = LENGTH pre+LENGTH pat /\ ops <> []` by
+    (`LENGTH ops = LENGTH pat - c` by metis_tac[] >>
+     `0 < LENGTH ops` by decide_tac >>
+     conj_tac >- decide_tac >>
+     strip_tac >> fs[]) >>
   simp[sym_steps_mode_add, splice_pc_def]
 QED
 

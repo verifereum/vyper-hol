@@ -1,7 +1,8 @@
 (* Body-level INVOKE planning and synchronized own-mode outcomes. *)
 Theory symBodyInvokeOwn
 Ancestors
-  symFrameInvokeSourceOwn asmSymModeOwn fnBlockBodyClasses fnBlockBodySteps
+  symFrameInvokeEntryAssembly symFrameInvokeTerminalSource symFrameInvokeReturnSource
+  symFrameInvokeCalleePointwise asmSymModeOwn fnBlockBodyClasses fnBlockBodySteps
   symFnSimSpec codegenSymRel unitShapeDefs stackPlanCfgIrrelevance symBodyInvokePointwise
 
 Theorem sym_body_invoke_step_own_kernel:
@@ -46,7 +47,8 @@ Theorem sym_body_invoke_step_own_kernel:
       ?n as1. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as1) \/
                (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as1)) /\
         venom_asm_terminal_rel vs1 as1 /\
-        sym_terminal (sym_steps_mode allow_own prog env own n ss))
+        (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+         sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs1))
 Proof
   strip_tac >>
   drule_at (Pos (el 3)) sym_body_invoke_step_pointwise >>

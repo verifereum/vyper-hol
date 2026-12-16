@@ -426,10 +426,12 @@ Proof
   drule ptr_source_activations_sound >> strip_tac >>
   `EVERY (ptr_observation_reachable vs C) h` by
     metis_tac[ptr_chrono_history_reachable] >>
+  `EVERY (\obs. ctx_has_dalloca C ==> allocas_below_fmp obs.po_state) h` by
+    (qpat_x_assum `EVERY (ptr_observation_reachable _ _) _` mp_tac >>
+     simp[EVERY_MEM, ptr_observation_reachable_def] >>
+     metis_tac[concretizeLayoutCutSafeTheory.frame_reachable_allocas]) >>
   fs[ptr_discipline_def] >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by (fs[EVERY_MEM] >> metis_tac[]) >>
-  `EVERY (\obs. ctx_has_dalloca C ==> allocas_below_fmp obs.po_state) h` by
-    (fs[EVERY_MEM, ptr_observation_reachable_def] >> metis_tac[]) >>
   metis_tac[ptr_source_ownership_history_erases]
 QED
 

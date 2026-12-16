@@ -130,8 +130,8 @@ QED
 
 (* ===== The raw memory fact ignores the context ===== *)
 
-(* raw_mem_ok is not range-wise (its revert-forward exemption reads the
-   current block), but it does not read the context. *)
+(* The revert-forwarding and decoder read exemptions inspect the
+   current block through fn. The memory check is independent of ctx. *)
 Theorem raw_mem_ok_ctx_free:
   raw_mem_ok ctx fn inst s ==> raw_mem_ok ctx' fn inst s
 Proof
@@ -194,7 +194,9 @@ Proof
       drule_all concretizeStageShapeTheory.concretize_stage_max_live_eom >>
       strip_tac >>
       fs[fmp_variant_room_def] >>
-      metis_tac[concretize_stage_revert_payload])
+      mp_tac (Q.INST [`rpolicy` |-> `rp`, `post` |-> `s`]
+        concretize_stage_revert_payload) >>
+      simp[] >> metis_tac[])
   >- (irule make_ssa_stage_revert_payload >>
       gvs[o1_inv_def, o1_initial_state_ok_def] >> metis_tac[])
   >- (`EVERY simplify_cfg_fn_ok C.ctx_functions` by
@@ -265,6 +267,8 @@ Proof
     (Cases_on `k = 2`
      >- (gvs[o1_run_state_ok_def] >>
          `ctx_has_dalloca C ==> fmp_variant_room NONE C' vo` by simp[] >>
+         `!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254` by
+           (fs[fmp_variant_room_def] >> metis_tac[]) >>
          drule_all o1ContractConcretizeTheory.o1_static_stage_concretize_mem_loc_headroom >>
          simp[]) >>
      `o1_run_contract rp D k` by

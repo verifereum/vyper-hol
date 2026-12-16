@@ -18,6 +18,8 @@ val dload_joint_tracked_dload_complete_next_header = ``
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   (?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
+    ~decode_stop G tn f s /\
     dload_boundary_core (dyn_floor C vs) lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -60,6 +62,7 @@ val dload_joint_tracked_dload_complete_next_header = ``
   active_inst g next (t1 with vs_inst_idx := SUC t.vs_inst_idx) ==>
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core (dyn_floor C vs) lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -140,8 +143,15 @@ Proof
     suspend "supply" >>
   `fn_ptr_ok P f` by fs[EVERY_MEM] >>
   `taint_ok f tn i s` by
-    (qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >> first_x_assum drule >> simp[]) >>
+    (qpat_assum `frame_reachable vs C cs PG G tn f i s`
+       (mp_then Any mp_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop) >>
+     impl_tac
+     >- (simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+              decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+     strip_tac >>
+     qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
+     simp[ptr_discipline_def] >> strip_tac >>
+     first_x_assum drule >> simp[ptr_state_ok_def]) >>
   `!v. off = Var v ==> v IN (set (fn_ir_vars f) DIFF {v | retpc_var f v})` by
     suspend "operand" >>
   `off <> Var av` by
@@ -193,9 +203,16 @@ Proof
     {ci.inst_id | MEM ci (fn_insts f)}` by suspend "target_domain" >>
   `(s1 with vs_inst_idx := SUC s.vs_inst_idx).vs_call_ctx.cc_address =
     s.vs_call_ctx.cc_address` by (drule_all dload_source_step_call_context >> simp[]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C cs PG (step_prov PG G i s1) (step_taint i s s1 tn)
+    f i' (s1 with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (irule frame_reachable_while_next >> simp[is_terminator_def] >>
+     conj_tac >- metis_tac[] >>
+     metis_tac[dload_control_match_boundary]) >>
   qpat_x_assum `dload_boundary_core _ _ (r::rs) _ _ _ _ _ _ _ _ _ _ _ _` kall_tac >>
   drule_at (Pat `dload_boundary_core`) dload_normal_changed_head_successor >>
   disch_then (drule_at (Pat `frame_reachable`)) >>
+  disch_then (drule_at (Pat `frame_reachable_while`)) >>
   disch_then (drule_at (Pat `dload_control_match`)) >>
   disch_then (qspecl_then [`t0`,`s`,`r`,`next`,`P`,`C'`] mp_tac) >>
   simp[EVERY_MEM] >> disch_then irule >> fs[EVERY_MEM]

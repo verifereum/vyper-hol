@@ -42,6 +42,8 @@ val ldPexecEventsFuel = ``\k ctx bb s.
   !stk PG G tn fn i t n a U B HP H sites X ts r j.
     ctx = C /\ ^ldA /\ opaque_use_ok fn /\ ~s.vs_halted /\
     ^ldJ stk PG G tn fn i s t n a U B HP H sites X ts /\
+    frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn i s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME i /\
     exec_block k C bb s = r /\ ^(ldBud ``j:num`` ``s:venom_state``) ==>
@@ -116,6 +118,8 @@ val ldPexecFuel = ``\k ctx bb s.
   !stk PG G tn fn i t n a U B HP H sites X ts r.
     ctx = C /\ ^ldAFuel /\ opaque_use_ok fn /\ ~s.vs_halted /\
     ^ldJ stk PG G tn fn i s t n a U B HP H sites X ts /\
+    frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn i s /\
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME i /\
     exec_block k C bb s = r /\ terminates r ==>
@@ -311,6 +315,10 @@ Proof
   `active_inst fn i s1` by
     (drule occ_frame_reachable_projection >>
      simp[Once frame_reachable_cases] >> metis_tac[]) >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn i s1` by
+    (drule occ_frame_reachable_projection >> strip_tac >>
+     metis_tac[ld_runner_enters_before_decode]) >>
   `s1.vs_call_ctx = s.vs_call_ctx /\ s1.vs_halted = s.vs_halted` by
     metis_tac[ld_enters_block_call_ctx, ld_enters_block_halted] >>
   Cases_on `fuel` >- gvs[ld_run_zero, terminates_def] >>
@@ -509,7 +517,12 @@ Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   gvs[] >>
-  ld_run_source_tac >> ld_run_entry_tac >>
+  ld_run_source_tac >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn i s1` by
+    (drule occ_frame_reachable_projection >> strip_tac >>
+     metis_tac[o1LowerDloadRunnerBoundaryTheory.ld_runner_enters_before_decode]) >>
+  ld_run_entry_tac >>
   `!p q. revert_forward_pair bb p q ==>
          phi_prefix_length bb.bb_instructions <= p \/
          q < phi_prefix_length bb.bb_instructions` by

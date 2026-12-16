@@ -34,8 +34,12 @@ Theorem ld_sync_public_copy_effect:
     ss.vs_inst_idx = s.vs_inst_idx /\ ts.vs_inst_idx = t.vs_inst_idx
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
-  drule_all ld_sync_taint_ok >> strip_tac >>
-  drule_all ld_sync_access_ok >> strip_tac >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all ld_sync_taint_ok_nonwindow >> strip_tac >>
+  drule_all ld_sync_access_ok_nonwindow >> strip_tac >>
   drule ld_sync_slots >> strip_tac >>
   drule ld_sync_maps >> strip_tac >>
   `EVERY (ld_maps A) (f::fs)` by simp[] >>

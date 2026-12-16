@@ -4,7 +4,8 @@
  *)
 Theory concretizePtrCoverageStaticMem
 Ancestors
-  concretizePtrStagePairedBridge concretizePtrHistoryCoverage
+  decodeStopReach[qualified]
+  concretizePtrStagePairedBridge concretizePtrHistoryCoverage concretizeDecodeSuffix
   concretizePtrStorageReadProducer unitMemInv o1PassLift
   concretizePtrCoverageStaticMemReachability concretizePtrCurrentObservation
   o1PassContract concretizePtrPairedFields concretizePtrChronologicalHistory list pair
@@ -117,14 +118,17 @@ QED
 (* Under the coverage hypothesis, every target observation has
    initial_fmp <= fmp: outside a revert-forwarding window the paired
    source supplies it, inside one the step into the window keeps it. *)
-Theorem ptr_coverage_history_fmp[local]:
+Theorem ptr_coverage_history_fmp_while:
   !vs0 ctx h a. ptr_chrono_history vs0 ctx h a ==>
+    guard a /\
+    (!x y. ptr_chrono_step ctx x y /\ guard y ==> guard x) /\
     EVERY (\g. ALL_DISTINCT (fn_labels g)) ctx.ctx_functions /\
-    (!ht at. ptr_chrono_history vs0 ctx ht at ==>
+    (!ht at. ptr_chrono_history vs0 ctx ht at /\ guard at ==>
        w2n at.po_state.vs_initial_fmp <= w2n at.po_state.vs_fmp \/
-       ?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+       (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
          revert_forward_pair bb i j /\
-         i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j) ==>
+         i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j) \/
+       EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht)) ==>
     w2n a.po_state.vs_initial_fmp <= w2n a.po_state.vs_fmp
 Proof
   ho_match_mp_tac ptr_chrono_history_strongind >> conj_tac
@@ -132,7 +136,7 @@ Proof
       `ptr_chrono_history vs0 ctx [ptr_observe [] [] FEMPTY entry_taint fn inst s1]
          (ptr_observe [] [] FEMPTY entry_taint fn inst s1)` by
         metis_tac[ptr_chrono_history_rules] >>
-      qpat_x_assum `!ht at. _` (drule_then
+      qpat_x_assum `!ht at. _` (drule_all_then
         (DISJ_CASES_THEN2 ACCEPT_TAC strip_assume_tac)) >>
       gvs[ptr_observe_def] >>
       `MEM fn ctx.ctx_functions` by metis_tac[lookup_function_MEM] >>
@@ -141,19 +145,61 @@ Proof
   rpt gen_tac >> strip_tac >> strip_tac >>
   rename1 `ptr_chrono_step ctx a b` >>
   rename1 `ptr_chrono_history vs0 ctx h a` >>
+  `guard a` by metis_tac[] >>
   `w2n a.po_state.vs_initial_fmp <= w2n a.po_state.vs_fmp` by
     (first_x_assum irule >> metis_tac[]) >>
   `ptr_chrono_history vs0 ctx (h ++ [b]) b` by
     metis_tac[ptr_chrono_history_rules] >>
-  qpat_x_assum `!ht at. _` (drule_then
-    (DISJ_CASES_THEN2 ACCEPT_TAC strip_assume_tac)) >>
-  `ALL_DISTINCT (fn_labels b.po_fn)` by
-    (drule ptr_chrono_history_reachable >>
+  qpat_x_assum `!ht at. _` (drule_all_then
+    (DISJ_CASES_THEN2 ACCEPT_TAC strip_assume_tac))
+  >- (`ALL_DISTINCT (fn_labels b.po_fn)` by
+        (drule ptr_chrono_history_reachable >>
+         simp[ptr_observation_reachable_def] >> strip_tac >>
+         drule ptr_frame_context_membership >> fs[EVERY_MEM]) >>
+      qpat_assum `ptr_chrono_history vs0 ctx h a`
+        (mp_then Any strip_assume_tac ptr_chrono_history_suspended_invokes) >>
+      drule_all ptr_chrono_step_window_fmp >> strip_tac >> simp[]) >>
+  `ALL_DISTINCT (fn_labels a.po_fn)` by
+    (qpat_assum `ptr_chrono_history vs0 ctx h a`
+       (mp_tac o MATCH_MP ptr_chrono_history_reachable) >>
      simp[ptr_observation_reachable_def] >> strip_tac >>
      drule ptr_frame_context_membership >> fs[EVERY_MEM]) >>
-  qpat_assum `ptr_chrono_history vs0 ctx h a`
-    (assume_tac o MATCH_MP ptr_chrono_history_suspended_invokes) >>
-  drule_all ptr_chrono_step_window_fmp >> strip_tac >> simp[]
+  `?bb. lookup_block a.po_state.vs_current_bb a.po_fn.fn_blocks = SOME bb /\
+        decode_abort_prefix_at bb a.po_state` by
+    (Cases_on `decode_stop a.po_prov a.po_taint a.po_fn a.po_state`
+     >- fs[decode_stop_def, decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+     `h = FRONT h ++ [a]` by
+       (qpat_assum `ptr_chrono_history vs0 ctx h a`
+          (mp_tac o MATCH_MP ptr_chrono_history_end) >>
+        strip_tac >> metis_tac[APPEND_FRONT_LAST]) >>
+     `EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT h)` by
+       (qpat_x_assum `EXISTS _ (FRONT (h ++ [b]))` mp_tac >>
+        simp[rich_listTheory.FRONT_APPEND] >>
+        qpat_assum `h = FRONT h ++ [a]`
+          (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+        simp[EXISTS_APPEND, rich_listTheory.FRONT_APPEND]) >>
+     qpat_assum `ptr_chrono_history vs0 ctx h a`
+       (mp_tac o MATCH_MP ptr_chrono_decode_front) >>
+     simp[] >> strip_tac >>
+     qexists_tac `bb` >>
+     metis_tac[decodeAbortDefsTheory.pure_decode_run_abort_prefix_at]) >>
+  drule_all ptr_chrono_decode_abort_successor_fields >> strip_tac >> simp[]
+QED
+
+Theorem ptr_coverage_history_fmp[local]:
+  !vs0 ctx h a. ptr_chrono_history vs0 ctx h a ==>
+    EVERY (\g. ALL_DISTINCT (fn_labels g)) ctx.ctx_functions /\
+    (!ht at. ptr_chrono_history vs0 ctx ht at ==>
+       w2n at.po_state.vs_initial_fmp <= w2n at.po_state.vs_fmp \/
+       (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+         revert_forward_pair bb i j /\
+         i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j) \/
+       EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht)) ==>
+    w2n a.po_state.vs_initial_fmp <= w2n a.po_state.vs_fmp
+Proof
+  rpt gen_tac >> strip_tac >>
+  drule (Q.INST [`guard` |-> `K T`] ptr_coverage_history_fmp_while) >>
+  simp[]
 QED
 
 (* The paired source state gives the target's free-memory-pointer fields
@@ -207,7 +253,11 @@ Resume ptr_paired_target_static_fields[dalloca]:
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `opaque_use_ok a.po_fn` by fs[fn_shape_ok_def] >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+    (`~(pure_decode_opcode a.po_inst.inst_opcode \/
+         MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       simp[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
   qpat_assum `ptr_discipline _ _ _` mp_tac >>
   pure_rewrite_tac[ptr_discipline_def] >> strip_tac >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
@@ -258,6 +308,7 @@ Theorem ptr_paired_coverage_static_mem_static:
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
   EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
+  eom < 2 ** 254 /\
   (?R lp positions.
     ptr_stage_placements C' positions /\
     LIST_REL (ptr_paired_code R lp positions) C.ctx_functions C'.ctx_functions /\
@@ -272,11 +323,18 @@ Theorem ptr_paired_coverage_static_mem_static:
       (?h a done tokens registry births PT TG saved entries H calls ws.
         ptr_paired_prefix R lp positions lo vs C C'
           h a ht at done tokens registry births PT TG saved entries H calls ws /\
+        EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                               (EL n h).po_fn (EL n h).po_state) done /\
+        frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+          vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
         a.po_inst.inst_opcode <> NOP /\
         at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
       (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
         revert_forward_pair bb i j /\
-        i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j)) ==>
+        i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j) \/
+      (?bb. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
+        pure_decode_run (DROP at.po_state.vs_inst_idx bb.bb_instructions) at.po_state /\
+        EXISTS (\x. decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT ht))) ==>
   mem_inv (static_mem_ok eom) C' vs
 Proof
   strip_tac >>
@@ -309,9 +367,26 @@ Proof
         ptr_paired_current_static_bound_static >>
       simp[] >>
       disch_then (qspec_then `rpolicy` mp_tac) >>
-      (impl_tac >- metis_tac[]) >>
+      (impl_tac >- (fs[] >> metis_tac[])) >>
       gvs[static_mem_ok_def, inst_mem_ranges_def, EVERY_MEM, FORALL_PROD,
-          ptr_observe_def] >> metis_tac[arithmeticTheory.ADD_COMM]) >>
+          ptr_observe_def] >> metis_tac[arithmeticTheory.ADD_COMM])
+  >- suspend "forwarding" >>
+  gvs[ptr_observe_def] >>
+  `ALL_DISTINCT (fn_labels fn')` by
+    (drule ptr_frame_context_membership >> fs[EVERY_MEM]) >>
+  drule contextRawReachableTheory.raw_reachable_active >>
+  strip_tac >>
+  drule_all frameJointRevertTheory.forwarding_active_lookup >> strip_tac >>
+  drule_all decodeStopReachTheory.decode_suffix_pure_head >> strip_tac >>
+  gvs[static_mem_ok_def, inst_mem_ranges_def,
+      unitTransformDefsTheory.dalloca_no_wrap_def,
+      decodeAbortDefsTheory.pure_decode_opcode_def,
+      decodeAbortDefsTheory.operand_only_opcode_def,
+      source_memory_read_ranges_def, source_memory_write_ranges_def]
+QED
+
+Resume ptr_paired_coverage_static_mem_static[forwarding]:
+  markerLib.RESUME_TAC >> rpt disch_tac >>
   gvs[ptr_observe_def] >>
   `dalloca_no_wrap inst s` by
     (simp[unitTransformDefsTheory.dalloca_no_wrap_def] >> strip_tac >>
@@ -345,41 +420,4 @@ Proof
        source_memory_read_ranges_def, source_memory_write_ranges_def]
 QED
 
-Theorem ptr_paired_coverage_static_mem:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\
-  (ctx_has_dalloca C ==> mem_inv dload_headroom_ok C vs) /\
-  ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
-  (?R lp positions.
-    ptr_stage_placements C' positions /\
-    LIST_REL (ptr_paired_code R lp positions) C.ctx_functions C'.ctx_functions /\
-    EVERY (\f. fn_inst_wf f /\ unitShapeDefs$retpc_shape_ok f /\ opaque_use_ok f /\
-      first_block_no_phi f /\ EVERY bb_well_formed f.fn_blocks /\
-      ALL_DISTINCT (fn_labels f) /\
-      (!i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
-        IS_SOME (FLOOKUP (lp f) (Allocation i.inst_id)))) C.ctx_functions /\
-    EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions /\
-    (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) /\
-    !ht at. ptr_chrono_history vs C' ht at ==>
-      (?h a done tokens registry births PT TG saved entries H calls ws.
-        ptr_paired_prefix R lp positions lo vs C C'
-          h a ht at done tokens registry births PT TG saved entries H calls ws /\
-        a.po_inst.inst_opcode <> NOP /\
-        at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
-      (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
-        revert_forward_pair bb i j /\
-        i < at.po_state.vs_inst_idx /\ at.po_state.vs_inst_idx <= j)) ==>
-  mem_inv (static_mem_ok eom) C' vs
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_paired_coverage_static_mem_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
-QED
-
+Finalise ptr_paired_coverage_static_mem_static

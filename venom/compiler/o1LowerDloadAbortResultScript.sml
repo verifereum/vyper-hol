@@ -36,7 +36,11 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source,
       o1LowerDloadOccurrenceTheory.occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by
+    (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     (impl_tac >- (simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >> gvs[])) >>
+     fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
   qpat_x_assum `step_inst fuel C inst s = _` mp_tac >>
   simp[step_inst_non_invoke] >>
   asm_simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>

@@ -236,10 +236,7 @@ Proof
     fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
-  `lo <= vs.vs_alloca_next /\ access_ok lo G fn inst s` by
-    (qpat_assum `ptr_discipline lo C vs` mp_tac >>
-     qpat_assum `frame_reachable _ _ _ _ _ _ _ _ _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> simp[ptr_discipline_def] >> metis_tac[]) >>
+  `lo <= vs.vs_alloca_next` by fs[ptr_discipline_def] >>
   `occurrence_natural_geometry lo a U B stk s` by
     (drule occ_frame_reachable_geometry >> simp[]) >>
   `raw_reachable vs C fn inst s` by
@@ -256,6 +253,11 @@ Proof
      drule ricf_event_copy_shape >> strip_tac >>
      fs[ricf_event_copy_def, ricf_block_edit_def, LIST_REL_EL_EQN] >>
      metis_tac[ricf_inst_edit_def]) >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (qpat_assum `inst.inst_opcode = MCOPY` mp_tac >> simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def, MEM]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
   `occurrence_sites_step a B inst u = B` by simp[occurrence_sites_step_def] >>
   mp_tac (Q.INST [`ledger` |-> `certificates`, `rt` |-> `tn`,
     `ctx0` |-> `icf_build_ctx (icf_fn_meta_of C) C.ctx_functions
