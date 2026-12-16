@@ -100,7 +100,7 @@ Proof
      TRY (qexists_tac `root`) >> simp[] >> metis_tac[]) >>
   Induct >> simp[compile_group_entries_def, every_state_insts_return] >>
   qx_gen_tac `e` >> PairCases_on `e` >>
-  simp[compile_group_entries_def, compile_entry_point_kwargs_def] >>
+  simp[compile_group_entries_def, compile_entry_point_kwargs_def, compile_selector_case_def] >>
   preserve [UNDISCH opcode_every_entry_checks]
 QED
 
@@ -130,8 +130,6 @@ Proof
   TRY (qexists_tac `root`) >> simp[] >> metis_tac[]
 QED
 
-end
-
 Definition external_group_avoids_def:
   external_group_avoids root (ExternalSingle selector package) =
     external_package_avoids root package /\
@@ -153,23 +151,42 @@ Theorem opcode_every_external_groups:
   (!e ce ty st. package_body_avoids root ce [] /\ ~supported_expr_exists root e ==>
     EVERY (\i. P i.inst_opcode) (state_insts st) ==>
     EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_expr ce ty e st)))) ==>
+  (!ce ty ss st. package_body_avoids root ce ss ==>
+    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_stmts ce NoLoop ty ss st)))) ==>
   !groups mid st.
     EVERY (external_group_avoids root) groups /\ EVERY (\i. P i.inst_opcode) (state_insts st) ==>
     EVERY (external_job_avoids root) (FST (compile_external_groups mid groups st)) /\
     EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_external_groups mid groups st)))
 Proof
-  ntac 2 strip_tac >> Induct >-
+  ntac 3 strip_tac >> Induct >-
     simp[compile_external_groups_def, comp_return_def] >>
   Cases_on `h` >> rpt gen_tac
-  >- (rename1 `ExternalSingle selector package` >> PairCases_on `selector` >>
-      strip_tac >> gvs[external_group_avoids_def, compile_external_groups_def,
-          comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  >- (rename1 `ExternalSingle selector package` >>
+      PairCases_on `selector` >> Cases_on `package` >>
+      strip_tac >> gvs[external_group_avoids_def, compile_external_groups_def] >>
+      rename1 `external_package_avoids root (lbl,pkg)` >>
+      `!s. EVERY (\i. P i.inst_opcode) (state_insts s) ==>
+        EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_external_fn_body pkg s)))` by
+        (rpt strip_tac >> irule (UNDISCH opcode_every_external_fn_body) >>
+         asm_rewrite_tac [] >>
+         qexistsl_tac [`lbl`, `root`] >> fs[package_body_avoids_def]) >>
+      `!s. EVERY (\i. P i.inst_opcode) (state_insts s) ==>
+         EVERY (\i. P i.inst_opcode)
+           (state_insts (SND (compile_selector_case mid selector0 selector1
+              (compile_external_fn_body pkg) s)))` by
+        (simp[compile_selector_case_def] >> preserve []) >>
+      gvs[comp_ignore_bind_def, comp_bind_def] >>
       pairarg_tac >> gvs[] >>
-      rename1 `compile_selector_checks _ _ st = (_,st1)` >>
-      `EVERY (\i. P i.inst_opcode) (state_insts st1)` by
-        metis_tac[UNDISCH opcode_every_selector_checks, SND] >>
-      first_x_assum (qspecl_then [`mid`, `st1`] mp_tac) >>
-      simp[external_job_avoids_def] >> pairarg_tac >> gvs[external_job_avoids_def]) >>
+      rename1 `compile_selector_case _ _ _ _ st = ((),cut)` >>
+      `EVERY (\i. P i.inst_opcode) (state_insts cut)` by
+        (qpat_assum `!s. _ ==> EVERY _ (state_insts (SND (compile_selector_case _ _ _ _ s)))`
+          (qspec_then `st` (fn preserve_case =>
+            qpat_assum `EVERY _ (state_insts st)` (fn prior =>
+              qpat_assum `compile_selector_case _ _ _ _ st = ((),cut)` (fn compiled =>
+                ACCEPT_TAC (REWRITE_RULE [compiled, SND] (MATCH_MP preserve_case prior))))))) >>
+      qpat_assum `!mid st'. _ ==> EVERY _ (FST (compile_external_groups _ _ _)) /\ _`
+        (qspecl_then [`mid`, `cut`] match_mp_tac) >> simp[]) >>
   strip_tac >> gvs[external_group_avoids_def, compile_external_groups_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   pairarg_tac >> gvs[] >>
@@ -225,65 +242,31 @@ Proof
   metis_tac[SND]
 QED
 
-local
-  fun preserve_last ths = rpt (FIRST [
-    ho_match_mp_tac every_state_insts_bind >> conj_tac,
-    ho_match_mp_tac every_state_insts_ignore_bind >> conj_tac,
-    gen_tac, CHANGED_TAC (simp (ths @ [opcode_every_emit_op,
-      opcode_every_emit_void, opcode_every_emit_inst, every_state_insts_return,
-      every_state_insts_fresh_label, every_state_insts_new_block])),
-    CASE_TAC >> gvs[] >> qid_spec_tac `st`]);
-in
-
 Theorem opcode_every_group_dispatch_linear:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
          opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
   (!e ce ty st. package_body_avoids root ce [] /\ ~supported_expr_exists root e ==>
     EVERY (\i. P i.inst_opcode) (state_insts st) ==>
     EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_expr ce ty e st)))) ==>
+  (!ce ty ss st. package_body_avoids root ce ss ==>
+    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_stmts ce NoLoop ty ss st)))) ==>
   EVERY (external_group_avoids root) groups ==>
   !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
     EVERY (external_job_avoids root) (FST (compile_group_dispatch_linear groups fb st)) /\
     EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_group_dispatch_linear groups fb st)))
 Proof
-  ntac 3 strip_tac >>
-  `!mid st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (external_job_avoids root) (FST (compile_external_groups mid groups st)) /\
-    EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_external_groups mid groups st)))` by
-    (rpt strip_tac >>
-     qpat_assum `!e ce ty st. _`
-       (mp_tac o MATCH_MP (UNDISCH opcode_every_external_groups)) >>
-     disch_then (qspecl_then [`groups`, `mid`, `st`] mp_tac) >>
-     simp[]) >>
+  ntac 4 strip_tac >>
   simp[compile_group_dispatch_linear_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def] >> gen_tac >> strip_tac >> rpt (pairarg_tac >> gvs[]) >>
-  rename1 `emit_op CALLDATASIZE [] st = (cds,st1)` >>
-  rename1 `emit_op LT [cds; Lit 4w] st1 = (short,st2)` >>
-  rename1 `emit_op ISZERO [short] st2 = (has_sel,st3)` >>
-  rename1 `fresh_label "dispatch" st3 = (dispatch,st4)` >>
-  rename1 `emit_inst JNZ [has_sel; Label dispatch; Label fb] [] st4 = ((),st5)` >>
-  rename1 `new_block dispatch st5 = (_,st6)` >>
-  rename1 `emit_op CALLDATALOAD [Lit 0w] st6 = (raw,st7)` >>
-  rename1 `emit_op SHR [Lit 224w; raw] st7 = (mid,st8)` >>
-  rename1 `compile_external_groups mid groups st8 = (jobs,st9)` >>
-  `P CALLDATASIZE /\ P LT /\ P ISZERO /\ P JNZ /\ P CALLDATALOAD /\ P SHR /\ P JMP` by
-    (rpt conj_tac >> first_x_assum match_mp_tac >> simp[]) >>
-  `EVERY (\i. P i.inst_opcode) (state_insts st1)` by metis_tac[opcode_every_emit_op, SND] >>
-  `EVERY (\i. P i.inst_opcode) (state_insts st2)` by metis_tac[opcode_every_emit_op, SND] >>
-  `EVERY (\i. P i.inst_opcode) (state_insts st3)` by metis_tac[opcode_every_emit_op, SND] >>
-  `EVERY (\i. P i.inst_opcode) (state_insts st4)` by metis_tac[every_state_insts_fresh_label, SND] >>
-  `EVERY (\i. P i.inst_opcode) (state_insts st5)` by metis_tac[opcode_every_emit_inst, SND] >>
-  `EVERY (\i. P i.inst_opcode) (state_insts st6)` by metis_tac[every_state_insts_new_block, SND] >>
-  `EVERY (\i. P i.inst_opcode) (state_insts st7)` by metis_tac[opcode_every_emit_op, SND] >>
-  `EVERY (\i. P i.inst_opcode) (state_insts st8)` by metis_tac[opcode_every_emit_op, SND] >>
+  rename1 `compile_linear_dispatch_prefix fb st = (mid,st1)` >>
+  rename1 `compile_external_groups mid groups st1 = (jobs,st2)` >>
+  `EVERY (\i. P i.inst_opcode) (state_insts st1)` by
+    metis_tac[UNDISCH opcode_every_linear_dispatch_prefix, SND] >>
   `EVERY (external_job_avoids root) jobs /\
-   EVERY (\i. P i.inst_opcode) (state_insts st9)` by
-    (qpat_assum `compile_external_groups mid groups st8 = (jobs,st9)` (fn compiled =>
-     qpat_assum `EVERY (\i. P i.inst_opcode) (state_insts st8)` (fn safe =>
-     qpat_assum `!md st. _ ==> EVERY _ (FST (compile_external_groups md groups st)) /\ _`
-       (fn preserve => ACCEPT_TAC (REWRITE_RULE [compiled,FST,SND]
-         (MATCH_MP (Q.SPECL [`mid`,`st8`] preserve) safe)))))) >>
-  conj_tac >- first_assum ACCEPT_TAC >>
+   EVERY (\i. P i.inst_opcode) (state_insts st2)` by
+    metis_tac[UNDISCH opcode_every_external_groups, FST, SND] >>
+  `P JMP` by (first_x_assum match_mp_tac >> simp[]) >>
   metis_tac[opcode_every_emit_inst, SND]
 QED
 
@@ -306,10 +289,9 @@ Proof
     EVERY (external_job_avoids root) (FST (compile_group_dispatch_linear groups lbl st)) /\
     EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_group_dispatch_linear groups lbl st)))` by
     (rpt gen_tac >>
-     qpat_assum `!e ce ty st. package_body_avoids root ce [] /\ _ ==> _`
-       (fn step => qpat_assum `EVERY (external_group_avoids root) groups`
-         (fn ok => ACCEPT_TAC (Q.SPEC `st` (Q.INST [`fb` |-> `lbl`]
-           (MATCH_MP (MATCH_MP (UNDISCH opcode_every_group_dispatch_linear) step) ok)))))) >>
+     mp_tac (Q.INST [`P` |-> `P`, `root` |-> `root`, `groups` |-> `groups`,
+                     `fb` |-> `lbl`] opcode_every_group_dispatch_linear) >>
+     asm_simp_tac bool_ss [] >> disch_then (qspec_then `st` ACCEPT_TAC)) >>
   `!jobs st. EVERY (external_job_avoids root) jobs /\ EVERY (\i. P i.inst_opcode) (state_insts st) ==>
     EVERY (\i. P i.inst_opcode) (state_insts (SND (compile_external_jobs jobs st)))` by
     (qpat_assum `!ce ty ss st. package_body_avoids root ce ss ==> _`
@@ -339,8 +321,7 @@ Proof
      qexists_tac `root` >> fs[package_body_avoids_def] >> metis_tac[]) >>
   Cases_on `fb` >> gvs[fallback_package_avoids_def]
   >- (rpt (pairarg_tac >> gvs[]) >>
-      `P REVERT` by (first_x_assum match_mp_tac >> simp[]) >>
-      metis_tac[opcode_every_emit_inst, SND]) >>
+      metis_tac[UNDISCH opcode_every_empty_revert, SND]) >>
   PairCases_on `x` >> gvs[fallback_package_avoids_def] >>
   rpt (pairarg_tac >> gvs[]) >>
   rename1 `compile_fallback_body ce pay nr key trans view stmts ret st4 = ((),st5)` >>
