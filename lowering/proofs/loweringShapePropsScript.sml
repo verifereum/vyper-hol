@@ -17854,9 +17854,10 @@ Proof
   simp[mk_internal_function_def, mk_raw_function_def]
 QED
 
-Theorem ordered_runtime_unit_source_ok_mode[local]:
-  !entry descs segs data.
-    entry <> [] /\ (HD entry).bb_label = "__entry" /\
+Theorem ordered_entry_unit_source_ok_mode:
+  !entry_label entry descs segs data.
+    ~jump_label_ok entry_label /\ ~reserved_label entry_label /\
+    entry <> [] /\ (HD entry).bb_label = entry_label /\
     EVERY jump_label_ok (TL (MAP (\bb. bb.bb_label) entry)) /\
     EVERY (\bb. EVERY
       (\inst. lowered_inst_mode_ok static F inst \/
@@ -17876,7 +17877,7 @@ Theorem ordered_runtime_unit_source_ok_mode[local]:
        i.inst_opcode = RETPC_PARAM /\
        MEM x i.inst_outputs /\ MEM x j.inst_outputs ==> i = j) /\
     (static \/ ?P. EVERY (fn_ptr_ok P)
-      (mk_raw_function "__entry" (order_abi_encode_blocks entry) ::
+      (mk_raw_function entry_label (order_abi_encode_blocks entry) ::
        MAP (\func. func with fn_blocks := order_abi_encode_blocks func.fn_blocks)
          (MAP2 (\d seg. mk_internal_function (FST d) seg (FST (SND d))
                        (SND (SND d))) descs segs))) /\
@@ -17884,20 +17885,18 @@ Theorem ordered_runtime_unit_source_ok_mode[local]:
     o1_source_unit_ok
       <| cu_context :=
            mk_venom_context
-             (mk_raw_function "__entry" (order_abi_encode_blocks entry) ::
+             (mk_raw_function entry_label (order_abi_encode_blocks entry) ::
               MAP (\func. func with fn_blocks := order_abi_encode_blocks func.fn_blocks)
                 (MAP2 (\d seg. mk_internal_function (FST d) seg (FST (SND d))
                                   (SND (SND d))) descs segs))
-             (SOME "__entry");
+             (SOME entry_label);
          cu_data_segment := data |>
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  `~jump_label_ok "__entry"` by metis_tac[jump_label_ok_names] >>
-  `~reserved_label "__entry"` by EVAL_TAC >>
   qpat_assum `static \/ ?P. _`
     (assume_tac o REWRITE_RULE [order_abi_encode_internal_functions]) >>
   pure_rewrite_tac [order_abi_encode_internal_functions] >>
-  match_mp_tac (Q.SPECL [`order_abi_encode_blocks`, `"__entry"`, `entry`, `descs`, `segs`, `data`]
+  match_mp_tac (Q.SPECL [`order_abi_encode_blocks`, `entry_label`, `entry`, `descs`, `segs`, `data`]
     entry_unit_source_ok_with_order_mode) >>
   asm_simp_tac bool_ss [order_abi_encode_blocks_entry] >>
   conj_tac >> first_assum ACCEPT_TAC
@@ -18029,8 +18028,11 @@ Proof
   qpat_x_assum `all_blocks st1 = _` (assume_tac o REWRITE_RULE [all_blocks_def]) >>
   gs[run_lowering_def, extract_context_with_internals_def] >>
   strip_tac >> gvs[] >>
+  `~jump_label_ok "__entry" /\ ~reserved_label "__entry"` by
+    (simp[reserved_label_def] >>
+     mp_tac (Q.SPEC `"__entry"` jump_label_ok_names) >> simp[]) >>
   conj_tac >-
-   (irule ordered_runtime_unit_source_ok_mode >> gs[] >> rpt conj_tac >> gs[] >>
+   (irule ordered_entry_unit_source_ok_mode >> gs[] >> rpt conj_tac >> gs[] >>
     qexists_tac `static` >> simp[] >> Cases_on `static` >> simp[] >>
     drule lowering_context_fn_ptr_ok >> simp[mk_venom_context_def]) >>
   simp[mk_venom_context_def, EVERY_MAP] >>
@@ -18103,8 +18105,11 @@ Proof
   qpat_x_assum `all_blocks st1 = _` (assume_tac o REWRITE_RULE [all_blocks_def]) >>
   gs[run_grouped_lowering_def, extract_context_with_internals_def] >>
   strip_tac >> gvs[] >>
+  `~jump_label_ok "__entry" /\ ~reserved_label "__entry"` by
+    (simp[reserved_label_def] >>
+     mp_tac (Q.SPEC `"__entry"` jump_label_ok_names) >> simp[]) >>
   conj_tac >-
-   (irule ordered_runtime_unit_source_ok_mode >> gs[] >> rpt conj_tac >> gs[] >>
+   (irule ordered_entry_unit_source_ok_mode >> gs[] >> rpt conj_tac >> gs[] >>
     qexists_tac `static` >> simp[] >> Cases_on `static` >> simp[] >>
     drule lowering_context_fn_ptr_ok >> simp[mk_venom_context_def]) >>
   simp[mk_venom_context_def, EVERY_MAP] >>
