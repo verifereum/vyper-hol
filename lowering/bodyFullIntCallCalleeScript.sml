@@ -218,25 +218,7 @@ Theorem packaged_invoke_entry_label[local]:
   lookup_function lbl raw.ctx_functions = SOME callee ==>
   fn_entry_label callee = SOME lbl
 Proof
-  strip_tac >>
-  `ALL_DISTINCT (MAP FST (internal_fn_descriptors ips))` by
-    (drule_then assume_tac extract_context_internal_names >> fs[ctx_fn_names_def]) >>
-  qpat_x_assum `extract_context_with_internals _ _ _ = _` mp_tac >>
-  simp[vyperCompilerTheory.extract_context_with_internals_def, AllCaseEqs()] >> strip_tac >>
-  gvs[mk_venom_context_def, ctx_fn_names_def, lookup_function_def,
-      listTheory.FIND_thm, mk_raw_function_def] >>
-  fs[GSYM lookup_function_def] >>
-  drule_then assume_tac lookup_function_MEM >>
-  drule_then assume_tac lookup_function_name >>
-  drule_then assume_tac vyperCompilerTheory.package_internal_blocks_metadata >>
-  drule_all listTheory.LIST_REL_MEM_IMP_R >> strip_tac >>
-  rename1 `internal_fn_matches_descriptor desc callee` >> PairCases_on `desc` >>
-  gvs[vyperCompilerTheory.internal_fn_matches_descriptor_def] >>
-  drule_all package_internal_blocks_mem >> strip_tac >>
-  drule_all lookup_function_self >>
-  gvs[vyperCompilerTheory.mk_internal_function_metadata] >>
-  disch_then (mp_tac o Q.AP_TERM `\f. f.fn_blocks`) >>
-  simp[vyperCompilerTheory.mk_internal_function_metadata] >> strip_tac >>
+  strip_tac >> drule_all extract_context_internal_entry >>
   simp[fn_entry_label_def, entry_block_def, listTheory.NULL_EQ]
 QED
 

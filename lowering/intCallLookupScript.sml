@@ -123,6 +123,19 @@ Proof
   drule venomInstTheory.lookup_function_mem >> gvs[mk_raw_function_def]
 QED
 
+Theorem extract_context_internal_entry:
+  extract_context_with_internals entry ips st = SOME (ctx,data) /\
+  ALL_DISTINCT (ctx_fn_names ctx) /\ lbl <> entry /\
+  lookup_function lbl ctx.ctx_functions = SOME callee ==>
+  callee.fn_blocks <> [] /\ (HD callee.fn_blocks).bb_label = lbl
+Proof
+  strip_tac >>
+  drule_all packaged_ordered_function_name >> simp[MEM_MAP] >> strip_tac >>
+  PairCases_on `y` >> gvs[] >>
+  drule_all packaged_ordered_internal_lookup >> strip_tac >>
+  gvs[mk_internal_function_metadata]
+QED
+
 (* A lowered unit resolves an internal function's label to the function
    package_internal_blocks made for it. *)
 Theorem run_lowering_internal_lookup:

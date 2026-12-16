@@ -36,7 +36,7 @@ Ancestors venomInstProps[qualified] constSubstMods bodyCallSupport bodyFullShado
   instSeqPtrLo[qualified,ignore_grammar] fragExecMem fragGasSeqPtr
   unitTransformDefs[qualified,ignore_grammar] memSafeRun[qualified,ignore_grammar]
   fragGasOriginPtrInvoke bodyFullShadowInternalRun[qualified,ignore_grammar]
-  intCallMaterializeFull bodyFullAllocGeneric[qualified,ignore_grammar]
+  intCallMaterializeFull intCallLookup[qualified] bodyFullAllocGeneric[qualified,ignore_grammar]
   internalReturnMemoryInputs[qualified,ignore_grammar]
   abiBufferAllocationCode[qualified,ignore_grammar]
   bodyPtrPrecompileBuiltinsAllocationFrame[qualified,ignore_grammar]
@@ -5783,29 +5783,7 @@ Theorem intcall_args_packaged_head[local]:
   lookup_function lbl ctx.ctx_functions = SOME callee ==>
   (HD callee.fn_blocks).bb_label = lbl
 Proof
-  simp[vyperCompilerTheory.extract_context_with_internals_def, AllCaseEqs()] >>
-  strip_tac >>
-  gvs[venomInstTheory.mk_venom_context_def, venomInstTheory.ctx_fn_names_def,
-      venomInstTheory.lookup_function_def, listTheory.FIND_thm,
-      venomInstTheory.mk_raw_function_def] >>
-  fs[GSYM venomInstTheory.lookup_function_def] >>
-  drule venomInstTheory.lookup_function_MEM >> strip_tac >>
-  drule fmpAnalysisPropsTheory.lookup_function_name >> strip_tac >>
-  drule vyperCompilerTheory.package_internal_blocks_metadata >> strip_tac >>
-  `MAP FST (internal_fn_descriptors ips) = MAP (\f. f.fn_name) functions` by
-    (irule LIST_EQ >> gvs[LIST_REL_EL_EQN, EL_MAP] >> rpt strip_tac >>
-     first_x_assum drule >> Cases_on `EL x (internal_fn_descriptors ips)` >>
-     rename1 `EL x (internal_fn_descriptors ips) = p` >> PairCases_on `p` >>
-     simp[vyperCompilerTheory.internal_fn_matches_descriptor_def]) >>
-  drule_all LIST_REL_MEM_IMP_R >> strip_tac >>
-  rename1 `internal_fn_matches_descriptor p callee` >> PairCases_on `p` >>
-  gvs[vyperCompilerTheory.internal_fn_matches_descriptor_def] >>
-  `ALL_DISTINCT (MAP FST (internal_fn_descriptors ips))` by simp[] >>
-  drule_all intCallLookupTheory.package_internal_blocks_mem >> strip_tac >>
-  qpat_assum `MEM (mk_internal_function _ _ _ _) _`
-    (mp_then Any mp_tac venomInstPropsTheory.lookup_function_self) >>
-  gvs[vyperCompilerTheory.mk_internal_function_metadata] >>
-  disch_then (fn th => simp[Once th, vyperCompilerTheory.mk_internal_function_metadata])
+  strip_tac >> drule_all intCallLookupTheory.extract_context_internal_entry >> simp[]
 QED
 
 (* A freshly set-up callee has no predecessor, so a successful entry
