@@ -295,7 +295,7 @@ Proof
 QED
 
 (* Inter-block transfer at fixpoint for SCCP *)
-Triviality sccp_inter_fwd[local]:
+Theorem sccp_inter_fwd:
   !fn lbl bb.
     wf_function fn /\
     MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
@@ -310,7 +310,7 @@ Proof
 QED
 
 (* Boundary fixpoint at fixpoint for SCCP *)
-Triviality sccp_boundary_fixpoint[local]:
+Theorem sccp_boundary_fixpoint:
   !fn lbl bb.
     wf_function fn /\
     MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
@@ -1154,7 +1154,7 @@ val term_succ_base_tac =
   fs[sccp_transfer_inst_def, step_inst_base_def, AllCaseEqs()] >>
   gvs[jump_to_def, is_terminator_def, FDOM_FUPDATE_LIST];
 
-Triviality sccp_transfer_term_succ_in_targets[local]:
+Theorem sccp_transfer_term_succ_in_targets:
   !inst fn lat s s'.
     inst_wf inst /\ is_terminator inst.inst_opcode /\
     cond_const_sound lat.sl_vals s /\ lat.sl_executable /\
@@ -1300,16 +1300,6 @@ Proof
   \\ Cases_on `inst.inst_opcode` >> gvs[is_sccp_foldable_def]
 QED
 
-(* Sequential PHI transfer preserves the incoming edge result. *)
-Triviality sccp_fdom_output_phi[local]:
-  !fn inst lat x.
-    inst.inst_opcode = PHI ==>
-    FLOOKUP (sccp_transfer_inst fn inst lat).sl_vals x =
-    FLOOKUP lat.sl_vals x
-Proof
-  simp[sccp_transfer_inst_def]
-QED
-
 (* Case 2b: Non-PHI, foldable/ASSIGN output *)
 Triviality sccp_fdom_output_foldable[local]:
   !fn inst lat s s'' fuel run_ctx x.
@@ -1418,7 +1408,7 @@ QED
 
 (* ===== Cross-block helpers ===== *)
 
-Triviality sccp_eval_phis_cons[local]:
+Theorem sccp_eval_phis_cons:
   !h t src_lbl src_vals lat.
     sccp_eval_phis_for_edge src_lbl src_vals (h::t) lat =
     sccp_eval_phis_for_edge src_lbl src_vals t
@@ -1431,7 +1421,7 @@ Proof
   simp[sccp_eval_phis_for_edge_def]
 QED
 
-Triviality sccp_eval_phis_preserves_non_phi[local]:
+Theorem sccp_eval_phis_preserves_non_phi:
   !instrs src_lbl src_vals lat x.
     (!inst. MEM inst instrs /\ inst.inst_opcode = PHI ==>
        ~MEM x inst.inst_outputs) ==>
