@@ -17,8 +17,8 @@ Ancestors
 Theorem compile_for_storage_subplace_array_frag_prefix_from_cuts:
   !cx id typ e n loop_body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
-  ~(?bd nid. e = TopLevelName (ArrayT typ bd) nid /\
-             supported_storage_value tops nid (ArrayT typ bd)) /\
+  ~(?src_elem bd nid. e = TopLevelName (ArrayT src_elem bd) nid /\
+             supported_storage_value tops nid (ArrayT src_elem bd)) /\
   (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
      tenv = get_tenv cx /\
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) /\
@@ -60,7 +60,7 @@ Theorem compile_for_storage_subplace_array_frag_prefix_from_cuts:
         supported_hashmap_decl tops nid = SOME (vis,transient,kt,vt,SOME slot)))) ==>
   (* The prepared iterator cut, specialized to this statement. *)
   (expr_body_pre cenv cx env e es /\
-   (!st0 sa sb sha shb s0 G0 tn0 vv se she bd tyv marks rv em G tn u.
+   (!st0 sa sb sha shb s0 G0 tn0 vv se she sty bd tyv marks rv em G tn u.
       compile_stmt cenv lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
       compile_stmt (gas_shadow_env T cenv) lctx ret_ty
         (gas_shadow_stmt (For id typ (Array e) n loop_body)) sha = ((),shb) /\
@@ -75,7 +75,7 @@ Theorem compile_for_storage_subplace_array_frag_prefix_from_cuts:
       ci_mono sa se /\ ci_mono se sb /\
       cenv.ce_alloca_locals /\ local_ptrs_reserved cenv sa /\ ~block_is_terminated sa /\
       ret_pc_ok cenv sa s0 /\ return_buf_frame d cenv sa s0 /\ return_buf_sep d cenv es s0 /\
-      expr_type e = ArrayT typ bd /\ bound_length bd = n /\
+      expr_type e = ArrayT sty bd /\ bound_length bd = n /\
       evaluate_type (get_tenv cx) typ = SOME tyv /\
       expr_body_pre cenv cx env e es /\
       (!tail. eval_expr cx e (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
@@ -121,7 +121,7 @@ Theorem compile_for_storage_subplace_array_frag_prefix_from_cuts:
      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n loop_body)))
      (eval_stmt cx (For id typ (Array e) n loop_body)) es) ==>
   (* The snapshot cut; static premises are in the outer context. *)
-  (!st0 sa sb sha shb s0 G0 tn0 vv se she bd tyv obs rv em G tn u.
+  (!st0 sa sb sha shb s0 G0 tn0 vv se she sty bd tyv stv obs rv em G tn u.
      compile_stmt cenv lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
      compile_stmt (gas_shadow_env T cenv) lctx ret_ty
        (gas_shadow_stmt (For id typ (Array e) n loop_body)) sha = ((),shb) /\
@@ -136,7 +136,8 @@ Theorem compile_for_storage_subplace_array_frag_prefix_from_cuts:
      (!H. dead_lo_ok H (DF H) lo cenv cx) /\
      (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
      expr_body_pre cenv cx env e es /\
-     expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
+     expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
+     evaluate_type (get_tenv cx) sty = SOME stv /\
      evaluate_type (get_tenv cx) typ = SOME tyv /\ storage_trace_domain cx st0 em.storage_trace /\
      (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) = (INL rv,em with gas_obs := tail)) /\
      (!H. valid_horizon cx st0 H em.storage_trace ==>
@@ -157,7 +158,7 @@ Theorem compile_for_storage_subplace_array_frag_prefix_from_cuts:
          (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
                           (eval_for cx tyv id loop_body NONE vs))) (em,u,G,tn)) ==>
   (* The live-storage cut. *)
-  (!st0 sa sb sha shb s0 G0 tn0 vv se bd tyv obs tr slot em G tn u.
+  (!st0 sa sb sha shb s0 G0 tn0 vv se sty bd tyv stv obs tr slot em G tn u.
      compile_stmt cenv lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
      compile_stmt (gas_shadow_env T cenv) lctx ret_ty
        (gas_shadow_stmt (For id typ (Array e) n loop_body)) sha = ((),shb) /\
@@ -171,32 +172,33 @@ Theorem compile_for_storage_subplace_array_frag_prefix_from_cuts:
      (!H. dead_lo_ok H (DF H) lo cenv cx) /\
      (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
      expr_body_pre cenv cx env e es /\
-     expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
+     expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
+     evaluate_type (get_tenv cx) sty = SOME stv /\
      evaluate_type (get_tenv cx) typ = SOME tyv /\ storage_trace_domain cx st0 em.storage_trace /\
      (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
-        (INL (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),em with gas_obs := tail)) /\
+        (INL (PlaceR (StoragePlace tr slot (ArrayTV stv bd))),em with gas_obs := tail)) /\
      (!H. valid_horizon cx st0 H em.storage_trace ==>
         for_array_expr_endpoint (DF,lo,d,ctx,func) cenv cx e (es,sa,s0,G0,tn0)
-          (vv,se) H (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) em G tn u) /\
+          (vv,se) H (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) em G tn u) /\
      (!H. valid_horizon cx st0 H es.storage_trace ==> storage_well_formed_on cx es (FST H)) /\
      alloca_frame cenv es sa s0 cenv em u /\
      ((?w. vv_operand vv = Lit w) \/
       (?tgt nid. loop_iterator_place e = SOME tgt /\ target_root tgt = TopLevelNameTarget nid /\
                 ~(?ty i. e = TopLevelName ty i))) /\
      (!vs cur. cur = (if array_iter_rereads_length cenv bd (slot_loc tr) loop_body then
-        SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH vs) else NONE) /\
+        SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH vs) else NONE) /\
        (!tail. array_iterator_results cx (expr_type e)
-                     (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) (em with gas_obs := tail) =
+                     (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
                      (INL vs,em with gas_obs := tail)) /\
             check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
             body_for_full_ok cx tyv id loop_body vs /\ body_for_prefix_ok cx tyv id loop_body vs /\
             gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) ==>
      gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) cx st0
-       (bind (array_iterator_results cx (expr_type e) (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))))
+       (bind (array_iterator_results cx (expr_type e) (PlaceR (StoragePlace tr slot (ArrayTV stv bd))))
          (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
                           (eval_for cx tyv id loop_body
                             (if array_iter_rereads_length cenv bd (slot_loc tr) loop_body then
-                               SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH vs)
+                               SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH vs)
                              else NONE) vs))) (em,u,G,tn)) ==>
   stmt_frag_prefix (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cx lctx RetQ cenv
     (stmt_env cenv lctx ret_ty (For id typ (Array e) n loop_body))
@@ -211,8 +213,8 @@ Proof
   asm "prepared" irule >> reverse conj_tac
   >- (drule_then strip_assume_tac type_stmt_for_projection >>
       drule_then strip_assume_tac supported_stmt_for_projection >>
-      `?bd. expr_type e = ArrayT typ bd` by
-        (drule_then strip_assume_tac type_stmt_for_array_bound >> simp[]) >>
+      `?sty bd. expr_type e = ArrayT sty bd` by
+        (drule_then strip_assume_tac type_stmt_for_array_source_bound >> simp[]) >>
       drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
       mp_tac (Q.INST [`s` |-> `For id typ (Array e) n loop_body`,
                       `tops` |-> `tops`, `ctx` |-> `ctx`]
@@ -225,7 +227,7 @@ Proof
                        `loop_body` |-> `loop_body`] nonslot_iterator_expr_pre_with_support) >>
       simp[]) >>
   map_every qx_gen_tac [`st0`,`sa`,`sb`,`sha`,`shb`,`s0`,`G0`,`tn0`,`vv`,
-    `se`,`she`,`bd`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
+    `se`,`she`,`sty`,`bd`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `obs = gas_explicit marks s0.vs_gas_readings` >>
   `valid_horizon cx st0 (storage_trace_horizon em.storage_trace) em.storage_trace` by
@@ -239,11 +241,7 @@ Proof
   drule_at_then (Pat `eval_expr _ _ _ = _`) drule_all
     forNestedArrayCaptureTheory.nested_array_capture_cases >>
   disch_then (qx_choose_then `elem` (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 mp_tac kall_tac))) >>
-  `elem = tyv` by
-    (qpat_assum `evaluate_type (get_tenv cx) typ = SOME elem` mp_tac >>
-     qpat_assum `evaluate_type (get_tenv cx) typ = SOME tyv`
-       (fn th => simp[NoAsms,th])) >>
-  pop_assum SUBST_ALL_TAC >> impl_tac >- first_assum ACCEPT_TAC >>
+  impl_tac >- first_assum ACCEPT_TAC >>
   disch_then (DISJ_CASES_THEN2 (qx_choose_then `av` assume_tac)
     (qx_choosel_then [`tr`,`slot`] assume_tac))
   >- suspend "snapshot"
@@ -251,7 +249,7 @@ Proof
 QED
 
 Resume compile_for_storage_subplace_array_frag_prefix_from_cuts[snapshot]:
-  `post_value_type cenv e = ArrayT typ bd` by
+  `post_value_type cenv e = ArrayT sty bd` by
     (`post_value_type cenv e = expr_type e` suffices_by simp[] >>
      irule loweringPostsTheory.post_value_type_not_int_call >> rpt strip_tac >>
      gvs[vyperTypeContractTheory.loop_iterator_place_def]) >>
@@ -306,7 +304,8 @@ Resume compile_for_storage_subplace_array_frag_prefix_from_cuts[storage]:
   >-
     (rpt gen_tac >> strip_tac >>
      qpat_assum `!vs. _ ==> body_for_full_ok _ _ _ _ _ /\ _`
-       (qspec_then `vs` mp_tac) >> simp[]) >>
+       (qspec_then `vs` mp_tac) >> simp[])
+  >- (qexists_tac `sty` >> conj_tac >- first_assum ACCEPT_TAC >> REFL_TAC) >>
   qexistsl [`G0`,`s0`,`sa`,`sb`,`se`,`sha`,`shb`,`tn0`,`vv`] >>
   fs[]
 QED

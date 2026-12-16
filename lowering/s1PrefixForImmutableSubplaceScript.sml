@@ -40,7 +40,7 @@ Theorem compile_for_immutable_subplace_array_frag_prefix_from_cuts:
    body_const_cells_agree [(NONE,tops)] cx env es /\
    expr_sim_inv cenv cx env es /\ expr_body_pre cenv cx env e es /\
    type_stmt env ret_ty (For id typ (Array e) n body) = SOME env' /\
-   (!st0 sa sb sha shb s0 G0 tn0 vv se she bd tyv marks rv em G tn u.
+   (!st0 sa sb sha shb s0 G0 tn0 vv se she sty bd tyv marks rv em G tn u.
       compile_stmt cenv lctx ret_ty (For id typ (Array e) n body) sa = ((),sb) /\
       compile_stmt (gas_shadow_env T cenv) lctx ret_ty
         (gas_shadow_stmt (For id typ (Array e) n body)) sha = ((),shb) /\
@@ -55,7 +55,7 @@ Theorem compile_for_immutable_subplace_array_frag_prefix_from_cuts:
       ci_mono sa se /\ ci_mono se sb /\
       cenv.ce_alloca_locals /\ local_ptrs_reserved cenv sa /\ ~block_is_terminated sa /\
       ret_pc_ok cenv sa s0 /\ return_buf_frame d cenv sa s0 /\ return_buf_sep d cenv es s0 /\
-      expr_type e = ArrayT typ bd /\ bound_length bd = n /\
+      expr_type e = ArrayT sty bd /\ bound_length bd = n /\
       evaluate_type (get_tenv cx) typ = SOME tyv /\
       expr_body_pre cenv cx env e es /\
       (!tail. eval_expr cx e (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ tail) =
@@ -100,7 +100,7 @@ Theorem compile_for_immutable_subplace_array_frag_prefix_from_cuts:
      (stmt_env cenv lctx ret_ty (For id typ (Array e) n body))
      (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt (For id typ (Array e) n body)))
      (eval_stmt cx (For id typ (Array e) n body)) es) ==>
-  (!st0 sa sb sha shb s0 G0 tn0 vv se she bd tyv obs rv em G tn u.
+  (!st0 sa sb sha shb s0 G0 tn0 vv se she sty bd tyv stv obs rv em G tn u.
     compile_stmt cenv lctx ret_ty (For id typ (Array e) n body) sa = ((),sb) /\
     compile_stmt (gas_shadow_env T cenv) lctx ret_ty
       (gas_shadow_stmt (For id typ (Array e) n body)) sha = ((),shb) /\
@@ -125,7 +125,8 @@ Theorem compile_for_immutable_subplace_array_frag_prefix_from_cuts:
     (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
     ce_locals_declared cenv env /\ locals_alloc_ok cenv env /\ expr_body_pre cenv cx env e es /\
     body_const_cells_agree [(NONE,tops)] cx env es /\
-    expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
+    expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
+    evaluate_type (get_tenv cx) sty = SOME stv /\
     evaluate_type (get_tenv cx) typ = SOME tyv /\
     storage_trace_domain cx st0 em.storage_trace /\
     (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
@@ -148,8 +149,8 @@ Theorem compile_for_immutable_subplace_array_frag_prefix_from_cuts:
       (bind (array_iterator_results cx (expr_type e) rv)
         (\vs. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long")
                          (eval_for cx tyv id body NONE vs))) (em,u,G,tn)) ==>
-  ~(?bd nid. e = TopLevelName (ArrayT typ bd) nid /\
-             supported_storage_value tops nid (ArrayT typ bd)) /\
+  ~(?src_elem bd nid. e = TopLevelName (ArrayT src_elem bd) nid /\
+             supported_storage_value tops nid (ArrayT src_elem bd)) /\
   (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
      tenv = get_tenv cx /\
      lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' = (INL tyv,t) /\
@@ -195,8 +196,8 @@ Proof
   strip_tac >>
   drule_then strip_assume_tac type_stmt_for_projection >>
   drule_then strip_assume_tac supported_stmt_for_projection >>
-  `?bd. expr_type e = ArrayT typ bd` by
-    (drule_then strip_assume_tac vyperTypeSystemTheory.type_stmt_for_array_bound >> simp[]) >>
+  `?sty bd. expr_type e = ArrayT sty bd` by
+    (drule_then strip_assume_tac vyperTypeSystemTheory.type_stmt_for_array_source_bound >> simp[]) >>
   drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
   `expr_body_pre cenv cx env e es` by
     (mp_tac (Q.INST [`s` |-> `For id typ (Array e) n body`,
@@ -216,7 +217,7 @@ QED
 
 Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[capture]:
   map_every qx_gen_tac [`st0`,`sa`,`sb`,`sha`,`shb`,`s0`,`G0`,`tn0`,`vv`,
-    `se`,`she`,`bd`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
+    `se`,`she`,`sty`,`bd`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `start = es with gas_obs := gas_explicit marks s0.vs_gas_readings` >>
   `em.gas_obs = []` by
@@ -229,9 +230,7 @@ Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[capture]:
   drule_at_then (Pat `eval_expr cx e start = _`) drule_all
     forNestedArrayCaptureTheory.nested_array_capture_cases >>
   disch_then (qx_choose_then `elem` (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 kall_tac assume_tac))) >>
-  `elem = tyv` by metis_tac[optionTheory.SOME_11] >>
-  pop_assum SUBST_ALL_TAC >>
-  `post_value_type cenv e = ArrayT typ bd` by
+  `post_value_type cenv e = ArrayT sty bd` by
     (`post_value_type cenv e = expr_type e` suffices_by simp[] >>
      irule loweringPostsTheory.post_value_type_not_int_call >> rpt strip_tac >>
      gvs[vyperTypeContractTheory.loop_iterator_place_def]) >>
@@ -293,10 +292,10 @@ Resume compile_for_immutable_subplace_array_frag_prefix_from_cuts[frame]:
        bodySimTheory.body_inv_contract) >>
   `~cx_const_name cx (src,name)` by
     (strip_tac >> drule_all_then strip_assume_tac bodySimTheory.body_inv_const_name_not_root >> fs[]) >>
-  `evaluate_type (get_tenv cx) (ArrayT typ bd) = SOME (ArrayTV tyv bd)` by
+  `evaluate_type (get_tenv cx) (ArrayT sty bd) = SOME (ArrayTV elem bd)` by
     (drule_at_then (Pat `eval_expr cx e start = _`) drule_all exprSimSourceTheory.expr_body_pre_runtime_typed >>
      strip_tac >>
-     `evaluate_type (get_tenv cx) (ArrayT typ bd) = SOME tvt` by metis_tac[] >>
+     `evaluate_type (get_tenv cx) (ArrayT sty bd) = SOME tvt` by metis_tac[] >>
      drule_then strip_assume_tac vyperTypeValuesTheory.evaluate_type_ArrayT_cases >> gvs[]) >>
   `cx_tops cx = tops` by
     metis_tac[bodyInvCodePropsTheory.body_inv_main_code] >>

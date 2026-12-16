@@ -41,7 +41,7 @@ Theorem for_array_prepared_expr_cut_frag_prefix:
   expr_sim_inv cenv cx env es /\
   expr_body_pre cenv cx env e es /\
   type_stmt env ret_ty (For id typ (Array e) n loop_body) = SOME env' /\
-  (!st0 sa sb sha shb s0 G0 tn0 vv se she bd tyv marks rv em G tn u.
+  (!st0 sa sb sha shb s0 G0 tn0 vv se she sty bd tyv marks rv em G tn u.
      compile_stmt cenv lctx ret_ty (For id typ (Array e) n loop_body) sa = ((),sb) /\
      compile_stmt (gas_shadow_env T cenv) lctx ret_ty
        (gas_shadow_stmt (For id typ (Array e) n loop_body)) sha = ((),shb) /\
@@ -56,7 +56,7 @@ Theorem for_array_prepared_expr_cut_frag_prefix:
      ci_mono sa se /\ ci_mono se sb /\
      cenv.ce_alloca_locals /\ local_ptrs_reserved cenv sa /\ ~block_is_terminated sa /\
      ret_pc_ok cenv sa s0 /\ return_buf_frame d cenv sa s0 /\ return_buf_sep d cenv es s0 /\
-     expr_type e = ArrayT typ bd /\ bound_length bd = n /\
+     expr_type e = ArrayT sty bd /\ bound_length bd = n /\
      evaluate_type (get_tenv cx) typ = SOME tyv /\
      expr_body_pre cenv cx env e es /\
      (!tail. eval_expr cx e
@@ -128,8 +128,9 @@ Proof
        body_inv_contract) >>
   drule_then strip_assume_tac type_stmt_for_projection >>
   `expr_writes_ok (\_. F) e` by fs[vyperTypeSystemTheory.well_typed_iterator_def] >>
-  `?bd. expr_type e = ArrayT typ bd /\ bound_length bd = n` by
-    (drule_then strip_assume_tac type_stmt_for_array_bound >> simp[]) >>
+  `?sty bd. expr_type e = ArrayT sty bd /\ bound_length bd = n` by
+    (drule_then strip_assume_tac type_stmt_for_array_source_bound >>
+     metis_tac[vyperASTTheory.bound_length_def]) >>
   `env.type_defs = get_tenv cx` by
     (qpat_assum `expr_sim_inv _ _ _ _` (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_split_def]) >>
      drule_then ACCEPT_TAC abi_decode_inv_type_env) >>
@@ -208,7 +209,7 @@ Resume for_array_prepared_expr_cut_frag_prefix[compose]:
   reverse conj_tac
   >- (rpt gen_tac >> Cases_on `res` >> simp[Abbr `R1`,exprSimDefsTheory.expr_exit_def]) >>
   map_every qx_gen_tac [`marks`,`rv`,`em`,`G`,`tn`,`u`] >> strip_tac >>
-  qpat_assum `expr_type e = ArrayT typ bd` (fn th => rewrite_tac[GSYM th]) >>
+  qpat_assum `expr_type e = ArrayT sty bd` (fn th => rewrite_tac[GSYM th]) >>
   `!H. valid_horizon cx st0 H em.storage_trace ==>
        for_array_expr_endpoint (DF,lo,d,ctx,func) cenv cx e
          (es,sa,s0,G0,tn0) (vv,se) H rv em G tn u` by simp[] >>
@@ -262,11 +263,11 @@ Resume for_array_prepared_expr_cut_frag_prefix[normal]:
                       OPTION_MAP (\a. (a,LENGTH vs)) (storage_dynarray_source rv)
                     else NONE) vs))) (stmt_res_ok lctx) em` by
     (drule_all gas_admissible_bind_tail >> simp[]) >>
-  qpat_assum `!st0 sa sb sha shb s0 G0 tn0 vv se she bd tyv marks rv em G tn u. _` irule >>
+  qpat_assum `!st0 sa sb sha shb s0 G0 tn0 vv se she sty bd tyv marks rv em G tn u. _` irule >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >- suspend "loop_ih" >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >- (qexists_tac `bd` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  conj_tac >- (qexistsl [`bd`,`sty`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   qexistsl [`G0`,`marks`,`s0`,`sa`,`sb`,`se`,`shadow_sa`,`shadow_sb`,`she`,`tn0`,`vv`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
