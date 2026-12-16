@@ -610,14 +610,15 @@ Theorem sccp_process_eq:
       sccp_edge_transfer
       fn (OPTION_MAP (\lbl. (lbl, sccp_bottom with sl_executable := T)) (fn_entry_label fn))
       (cfg_analyze fn) fn.fn_blocks lbl st =
-    let instrs = case lookup_block lbl fn.fn_blocks of
-                   NONE => [] | SOME bb => bb.bb_instructions in
-    let (fv, inst_map) = df_fold_block Forward
-                           (sccp_transfer_inst fn) lbl
-                           instrs (sccp_joined fn st lbl) in
-    let new_bnd = sccp_join (df_boundary sccp_bottom st lbl) fv in
-      if new_bnd = df_boundary sccp_bottom st lbl then st
-      else st with ds_boundary := st.ds_boundary |+ (lbl, new_bnd)
+    (\(fv, _).
+       (\new_bnd.
+          if new_bnd = df_boundary sccp_bottom st lbl then st
+          else st with ds_boundary := st.ds_boundary |+ (lbl, new_bnd))
+         (sccp_join (df_boundary sccp_bottom st lbl) fv))
+      (df_fold_block Forward (sccp_transfer_inst fn) lbl
+         (case lookup_block lbl fn.fn_blocks of
+            NONE => [] | SOME bb => bb.bb_instructions)
+         (sccp_joined fn st lbl))
 Proof
   rw[df_process_block_def, df_joined_val_def] >>
   simp_tac std_ss [LET_THM, direction_case_def] >>
@@ -997,18 +998,19 @@ Theorem sccp_populate_inst_submap:
    lbl bb.
     MEM lbl lbls /\ ALL_DISTINCT lbls /\
     lookup_block lbl bbs = SOME bb ==>
-    let joined = df_joined_val dir bottom join edge_transfer ctx
-                               entry_val cfg st lbl in
-    let (fv, im) = df_fold_block dir (transfer ctx) lbl
-                      bb.bb_instructions joined in
-    im SUBMAP (df_populate_inst dir bottom join transfer edge_transfer
-                 ctx entry_val cfg bbs lbls st).ds_inst
+    SND (df_fold_block dir (transfer ctx) lbl bb.bb_instructions
+           (df_joined_val dir bottom join edge_transfer ctx entry_val cfg st lbl))
+      SUBMAP
+    (df_populate_inst dir bottom join transfer edge_transfer
+       ctx entry_val cfg bbs lbls st).ds_inst
 Proof
-  rpt gen_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
+  rpt strip_tac >>
   simp[dfAnalyzeProofsTheory.populate_inst_ds_inst] >>
   CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV) >>
   qho_match_abbrev_tac `_ SUBMAP FOLDL (\acc lbl. FUNION (f lbl) acc) _ _` >>
-  `im = f lbl` by simp[Abbr `f`] >>
+  `SND (df_fold_block dir (transfer ctx) lbl bb.bb_instructions
+        (df_joined_val dir bottom join edge_transfer ctx entry_val cfg st lbl)) =
+    f lbl` by simp[Abbr `f`] >>
   pop_assum SUBST1_TAC >>
   irule foldl_funion_submap >> rw[Abbr `f`] >>
   irule dfAnalyzeProofsTheory.fold_block_keys_disjoint >> simp[]

@@ -239,7 +239,7 @@ Proof
       lbl = sccp_joined fn st lbl` by
     simp[sccp_joined_def, df_boundary_def, dfAnalyzeProofsTheory.df_populate_inst_boundary] >>
   qpat_x_assum `!dir bottom join. _` (fn th => REWRITE_TAC [th, GSYM sccp_joined_eq]) >>
-  irule (PairRules.PBETA_RULE (SIMP_RULE std_ss [LET_THM] sccp_populate_inst_submap)) >>
+  irule sccp_populate_inst_submap >>
   fs[wf_function_def, fn_labels_def] >>
   imp_res_tac lookup_block_label >> imp_res_tac lookup_block_MEM >>
   metis_tac[MEM_MAP]
