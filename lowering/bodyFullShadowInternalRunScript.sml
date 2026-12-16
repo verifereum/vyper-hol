@@ -3,7 +3,7 @@ Ancestors
   venomInstProps
   bodyFullShadowInternalCode compileVyper vyperCompiler compileEnv moduleLowering
   loweringShapeProps loweringShapeDefs ctorDeployEntryLabels supportedProgram
-  venomInst list rich_list bodyInvSplit bodyInvModuleProps
+  venomInst list rich_list sorting loweringPackageInsts bodyInvSplit bodyInvModuleProps
   bodyInternalFunctionIntervalProps internalBlockPackagingProps compileUnit
   constSubstMods groupedInternalLabels intCallLookup alist pair externalEntryShape
   externalEntryChecks context ctorDeployDefs constSubst bodySim[qualified]
@@ -132,25 +132,33 @@ Proof
   qpat_x_assum `(label,ce,_,_,_,_,_,_,_,_,_,_) = EL i packages`
     (assume_tac o SYM) >>
   simp[] >> strip_tac >>
-  qabbrev_tac `selected = mk_internal_function label (EL i segments)
+  qabbrev_tac `selected = mk_internal_function label
+    (order_abi_encode_blocks (EL i segments))
     has_buf ce.ce_returns_count` >>
   `MEM selected ctx.ctx_functions` by
     (qpat_x_assum `mk_venom_context _ _ = ctx` (SUBST1_TAC o SYM) >>
      simp[mk_venom_context_def, Abbr `selected`] >>
      disj2_tac >> simp[MEM_EL, internal_fn_descriptors_map, LENGTH_MAP2] >>
      qexists_tac `i` >>
-     simp[EL_MAP2, EL_MAP, arithmeticTheory.MIN_DEF]) >>
+     simp[EL_MAP2, EL_MAP, arithmeticTheory.MIN_DEF,
+          mk_internal_function_def, mk_raw_function_def]) >>
   `selected = func` by
     (drule_all lookup_function_self >>
      simp[Abbr `selected`, mk_internal_function_metadata]) >>
   `ALL_DISTINCT (MAP (\bb. bb.bb_label) func.fn_blocks)` by
     fs[EVERY_MEM] >>
   qexistsl_tac [`before`, `old`, `entry`, `after`] >> simp[] >>
-  irule fn_has_code_new_block_segment >> simp[] >>
-  qexistsl_tac [`before`, `label`, `old`] >>
-  `func.fn_blocks = EL i segments` by
+  `func.fn_blocks = order_abi_encode_blocks (EL i segments)` by
     metis_tac[markerTheory.Abbrev_def, mk_internal_function_metadata] >>
-  simp[]
+  irule fn_has_code_ordered_blocks >> conj_tac >- simp[] >>
+  qexists_tac `EL i segments` >> simp[] >>
+  `PERM (MAP (\bb. bb.bb_label) (order_abi_encode_blocks (EL i segments)))
+        (MAP (\bb. bb.bb_label) (EL i segments))` by
+    (irule PERM_MAP >> simp[order_abi_encode_blocks_perm]) >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (EL i segments))` by
+    metis_tac[ALL_DISTINCT_PERM] >>
+  irule fn_has_code_new_block_segment >> simp[] >>
+  qexistsl_tac [`before`, `label`, `old`] >> simp[]
 QED
 
 Theorem contract_inv_linked_unit[local]:
@@ -303,25 +311,7 @@ Proof
   strip_tac >>
   drule_all run_lowering_entry_function_labels >> strip_tac >>
   rename1 `_ (initial_compile_state "__entry") = ((),start)` >>
-  qpat_assum `_ (initial_compile_state "__entry") = ((),start)`
-    (fn th => qabbrev_tac `prefix = ^(rator (lhs (concl th)))`) >>
-  `EVERY (\(sel,lbl). jump_label_ok lbl)
-    (MAP (\(sel,lbl,z). (sel,lbl)) sels)` by
-    (fs[EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD, jump_label_ok_def] >>
-     metis_tac[]) >>
-  `EVERY (\bb. ~internal_label_ok bb.bb_label) (all_blocks start)` by
-    (qpat_assum `prefix _ = _` mp_tac >> simp_tac std_ss [Abbr `prefix`] >>
-     disch_tac >> drule_all runtime_entry_dispatch_code_labels >>
-     disch_then strip_assume_tac >> fs[EVERY_MAP]) >>
-  `compile_generate_runtime sels exts [] fb Linear buckets metadata dense info
-      (initial_compile_state "__entry") = ((),start)` by
-    (`comp_bind (comp_return ()) (\_. comp_return ()) = comp_return ()` by
-        simp[FUN_EQ_THM, comp_bind_def, comp_return_def] >>
-     `compile_generate_runtime sels exts [] fb Linear buckets metadata dense info =
-        comp_ignore_bind prefix (comp_return ())` by
-        simp[compile_generate_runtime_def, Abbr `prefix`, compile_internal_fn_bodies_def,
-             comp_ignore_bind_def, comp_bind_assoc] >>
-     simp[comp_ignore_bind_def, comp_bind_def, comp_return_def]) >>
+  drule_all compile_linear_runtime_entry_labels >> strip_tac >>
   `rp.rpol_frontend_dispatch = Linear` by
     fs[run_lowering_def, lowering_policy_ok_def, AllCaseEqs()] >>
   Cases_on `compile_internal_fn_bodies ips start` >>

@@ -160,7 +160,7 @@ Proof
   goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]
 QED
 
-Theorem fn_has_code_ordered_blocks[local]:
+Theorem fn_has_code_ordered_blocks:
   fn_has_code st st' (func with fn_blocks := blocks) /\
   func.fn_blocks = order_abi_encode_blocks blocks /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) func.fn_blocks) ==>
