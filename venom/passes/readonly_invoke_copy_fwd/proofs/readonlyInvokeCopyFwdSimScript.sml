@@ -14,6 +14,7 @@
 
 Theory readonlyInvokeCopyFwdSim
 Ancestors
+  readonlyInvokeCopyFwdZeroSite
   readonlyInvokeCopyFwdExecutionFamily readonlyInvokeCopyFwdExecutionAssembly
   readonlyInvokeCopyFwdExecutionTransform
   readonlyInvokeCopyFwdDefs invokeCopyFwdCommonDefs readonlyMemoryArgsDefs
@@ -29,6 +30,7 @@ Theorem ricf_pass_correct:
     EVERY ricf_src_alloca C.ctx_functions /\
     EVERY ricf_param_order_ok C.ctx_functions /\
     ptr_discipline lo C vs /\ mem_inv raw_mem_ok C vs /\
+    mem_inv (\ctx fn inst s. s.vs_alloca_next < 2 ** 254) C vs /\
     vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
     ~ctx_has_dalloca C /\ taint_within D C vs /\ dead_wf D /\
     fn_meta = icf_fn_meta_of C /\ rma = readonly_mem_analyze C ==>
@@ -41,8 +43,10 @@ Proof
   (impl_tac >- simp[]) >> strip_tac >>
   qabbrev_tac `Ct = ricf_transform_ctx (icf_fn_meta_of C) (readonly_mem_analyze C) C` >>
   qabbrev_tac `R = (\(a,U,B0,E0,outer_history,outer_certificates,sites,maps,targets).
-    ricf_execution_boundary vs C mid_of log_of D a U B0 E0
-      outer_history outer_certificates sites maps targets)` >>
+    \stk PG G tn fn s t.
+      ricf_execution_boundary vs C mid_of log_of D a U B0 E0
+        outer_history outer_certificates sites maps targets stk PG G tn fn s t /\
+      ricf_zero_site_boundary_ok mid_of PG G fn s t)` >>
   qabbrev_tac `Rret = (\(a,U,B0,E0,outer_history,outer_certificates,sites,maps,targets).
     ricf_execution_return vs C Ct mid_of log_of D a U B0 E0
       outer_history outer_certificates sites maps targets)` >>

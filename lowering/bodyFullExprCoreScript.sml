@@ -681,7 +681,14 @@ Resume bop_bytestring_eqne_sim_full[digest_suffix]:
         INL (BoolV (if bop = Eq then w1 = w2 else w1 <> w2))` by
     (MATCH_MP_TAC (Q.INST [`tenv` |-> `get_tenv cx`, `tv` |-> `tv`, `tv'` |-> `tv'`,
        `d1` |-> `w1`, `d2` |-> `w2`] comparison_source_result_fitted) >>
-     simp[] >> rpt conj_tac >> metis_tac[byteTheory.word_of_bytes_be_def]) >>
+     simp[] >> rpt conj_tac
+     >~ [`?cap. expr_type e1 = BaseT (BytesT (Dynamic cap)) \/
+                  expr_type e1 = BaseT (StringT cap)`] >-
+       (qpat_assum `(?n. expr_type e1 = BaseT (BytesT (Dynamic n))) \/ _`
+          strip_assume_tac >> simp[]) >>
+     qmatch_goalsub_rename_tac `value = BytesV _ /\ digest = _` >>
+     qpat_assum `value = BytesV _ \/ _` strip_assume_tac >>
+     simp[Abbr `digest`, byteTheory.word_of_bytes_be_def]) >>
   irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl_tac [`Gf`, `fin`, `INL (BoolV (if bop = Eq then w1 = w2 else w1 <> w2))`,
     `final`, `tnf`] >>

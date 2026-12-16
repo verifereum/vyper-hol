@@ -100,7 +100,11 @@ Proof
     (rpt strip_tac >> fs[Abbr `live'`] >>
      drule fmp_live_ir_vars >> metis_tac[fmp_strip_ir_vars_subset]) >>
   `fmp_env_rel sm fn live G tn.t_var s t` by gvs[Abbr `live`] >>
-  drule_all fmp_dalloca_env_updates_at >> strip_tac >>
+  `lo <= w2n s.vs_fmp ==>
+   fmp_env_rel sm1 fn live' (step_prov PG G inst s1)
+     (step_taint inst s s1 tn).t_var
+     (s1 with vs_inst_idx := SUC s.vs_inst_idx) t1` by
+    (strip_tac >> drule_all fmp_dalloca_env_updates_at >> simp[]) >>
   qunabbrev_tac `live'` >> qunabbrev_tac `live` >>
   drule_all fmp_dalloca_params_updates >> strip_tac >>
   `MEM inst (fn_insts fn)` by
@@ -413,6 +417,15 @@ Proof
     (qspecl_then [`inst`, `(s.vs_current_bb,fmp_erased_index bb.bb_instructions s.vs_inst_idx)`,
       `liveness_analyze (strip_dalloca_restores fn)`, `env`, `st`] mp_tac) >>
   simp[] >> strip_tac >>
+  `lo <= w2n s.vs_fmp` by
+    (`fmp_stage_roots infos' ctx' fn <> [] /\
+      ~fmp_stage_before_root infos' ctx' fn s.vs_current_bb s.vs_inst_idx` by metis_tac[] >>
+     qpat_assum `case fmp_stage_roots infos' ctx' fn of [] => _ | _::_ => _` mp_tac >>
+     Cases_on `fmp_stage_roots infos' ctx' fn` >> fs[] >> strip_tac >>
+     Cases_on `fn_is_context_entry ctx' fn` >> fs[] >>
+     `fmp_is_reclaim_point infos' (EL s.vs_inst_idx bb.bb_instructions)` by metis_tac[] >>
+     drule_all fmpStageDallocaFrontierTheory.fmp_postpop_frontier >>
+     metis_tac[fmp_frontier_rel_le]) >>
   `!floor base. fmp_frontier_rel floor base lo s.vs_fmp ==>
        floor <= lo /\ fmp_frontier_rel floor base (lo+z) s1.vs_fmp` by
     (simp[fmp_frontier_rel_def] >> decide_tac) >>

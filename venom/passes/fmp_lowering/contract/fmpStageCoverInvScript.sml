@@ -39,6 +39,7 @@ Definition fmp_cov_def:
   fmp_cov D C C' vs vs' fmp eom stk' fn' t <=>
     (?stk PG G tn fn inst s sm lo t1 ts restored bb'.
        frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+       frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
        ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\
        (restored ==>
           MEM inst.inst_opcode [DALLOCA; INVOKE] \/
@@ -57,7 +58,9 @@ Definition fmp_cov_def:
            fmp_inserted_op (EL i bb'.bb_instructions).inst_opcode) \/
     (?bb' p j. ALL_DISTINCT (fn_labels fn') /\
        lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
-       revert_forward_pair bb' p j /\ p < t.vs_inst_idx /\ t.vs_inst_idx <= j)
+       revert_forward_pair bb' p j /\ p < t.vs_inst_idx /\ t.vs_inst_idx <= j) \/
+    (?bb'. ALL_DISTINCT (fn_labels fn') /\ lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+       pure_decode_run (DROP t.vs_inst_idx bb'.bb_instructions) t)
 End
 
 Theorem fmp_cov_quiet[local]:
@@ -156,9 +159,20 @@ QED
 (* At a state related to a reachable source point: the restore and the
    expansions are inserted, a revert forwarding maps to one, an INVOKE or
    PHI touches no memory, and a kept instruction is fmp_stage_kept_mem's. *)
+Triviality fmp_cov_decode_quiet:
+  pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT ==>
+  lowered_mem_ok eom fmp C fn i s
+Proof
+  Cases_on `i.inst_opcode` >>
+  simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def,
+       lowered_mem_ok_def, inst_mem_ranges_def, source_memory_read_ranges_def,
+       source_memory_write_ranges_def]
+QED
+
 Theorem fmp_cov_point_mem[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
     stk PG G tn fn s lo t ts /\
@@ -216,6 +230,15 @@ Proof
   `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
         get_instruction bt t.vs_inst_idx = SOME ti` by
     metis_tac[active_inst_block_lookup] >>
+  Cases_on `decode_stop G tn fn s`
+  >- (drule_all fmp_stage_decode_prefix >> strip_tac >>
+      `ti = inst` by metis_tac[optionTheory.SOME_11] >>
+      qpat_x_assum `ti = inst` SUBST_ALL_TAC >>
+      Cases_on `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]`
+      >- (PURE_REWRITE_TAC [lowered_mem_ok_def] >> disj2_tac >> disj1_tac >>
+          simp[decodeAbortDefsTheory.decode_read_at_def] >> metis_tac[MEM]) >>
+      irule fmp_cov_decode_quiet >>
+      drule_all decodeStopReachTheory.decode_abort_window >> metis_tac[]) >>
   qpat_x_assum `!bb. lookup_block _ _ = _ ==> _` (drule_then assume_tac) >>
   `s.vs_inst_idx < LENGTH bb.bb_instructions /\
    inst = EL s.vs_inst_idx bb.bb_instructions` by
@@ -338,7 +361,7 @@ Proof
   qpat_x_assum `ti = inst` SUBST1_TAC >>
   Cases_on `inst.inst_opcode = PHI`
   >- (irule fmp_cov_quiet >> simp[]) >>
-  pure_rewrite_tac[lowered_mem_ok_def] >> disj2_tac >>
+  pure_rewrite_tac[lowered_mem_ok_def] >> disj2_tac >> disj2_tac >>
   qpat_x_assum `w2n t.vs_initial_fmp = _` SUBST1_TAC >>
   `~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI]` by fs[] >>
   irule fmp_stage_kept_mem >> metis_tac[]
@@ -362,9 +385,26 @@ Proof
         metis_tac[active_inst_block_lookup] >>
       qpat_x_assum `!i. _ <= i /\ _ ==> _` (qspec_then `t.vs_inst_idx` mp_tac) >>
       simp[] >> strip_tac >>
-      irule fmp_cov_quiet >> gvs[get_instruction_def]) >>
-  `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
+      irule fmp_cov_quiet >> gvs[get_instruction_def])
+  >- (`?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
         get_instruction bt t.vs_inst_idx = SOME ti` by
     metis_tac[active_inst_block_lookup] >>
-  gvs[] >> irule fmp_cov_tail_mem >> metis_tac[]
+  gvs[] >> irule fmp_cov_tail_mem >> metis_tac[]) >>
+  `get_instruction bb' t.vs_inst_idx = SOME ti` by metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+  mp_tac (Q.INST [`n` |-> `LENGTH (DROP t.vs_inst_idx bb'.bb_instructions)`, `s` |-> `t`,
+      `bb` |-> `bb'`, `inst` |-> `ti`] decodeStopReachTheory.decode_pure_window) >>
+  simp[] >> disch_then (mp_tac o CONJUNCT1) >> metis_tac[fmp_cov_decode_quiet]
+QED
+
+
+Theorem fmp_cov_decode_next:
+  ALL_DISTINCT (fn_labels fn') /\ lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+  get_instruction bb' t.vs_inst_idx = SOME ti /\ decode_abort_prefix_at bb' t /\
+  step_inst fuel C' ti t = OK t2 ==>
+  fmp_cov D C C' vs vs' fmp eom stk' fn' (t2 with vs_inst_idx := SUC t.vs_inst_idx)
+Proof
+  strip_tac >> drule_all decodeStopReachTheory.decode_abort_prefix_step_ok >> strip_tac >>
+  `t2.vs_current_bb = t.vs_current_bb` by
+    (qpat_assum `t2 = _ with vs_vars := _` (pure_once_rewrite_tac o single) >> simp[]) >>
+  rw[fmp_cov_def] >> disj2_tac >> disj2_tac >> qexists_tac `bb'` >> simp[]
 QED

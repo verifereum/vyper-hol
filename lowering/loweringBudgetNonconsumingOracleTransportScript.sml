@@ -208,6 +208,43 @@ Proof
        operand_outcomes_update, eval_operands_outcomes_update]
 QED
 
+Triviality decode_abort_prefix_overwrite_outcomes:
+  decode_abort_prefix_at bb s ==> decode_abort_prefix_at bb (s with vs_outcomes := os)
+Proof
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`move` |-> `\s. s with vs_outcomes := os`]
+    decodeAbortDefsTheory.decode_abort_prefix_at_state_map)) >>
+  impl_tac
+  >- (simp[decodeAbortDefsTheory.decode_fault_at_def, update_var_def, venom_state_fupdcanon] >>
+      rpt gen_tac >> strip_tac >>
+      `~MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE]` by
+        fs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def] >>
+      simp[step_inst_base_outcomes_update, map_result_state_def]) >>
+  disch_then (qspecl_then [`bb`, `s`] mp_tac) >> simp[]
+QED
+
+Theorem decode_abort_prefix_outcomes_update:
+  decode_abort_prefix_at bb (s with vs_outcomes := os) <=> decode_abort_prefix_at bb s
+Proof
+  eq_tac >- (
+    mp_tac (Q.INST [`s` |-> `s with vs_outcomes := os`,
+      `os` |-> `s.vs_outcomes`] decode_abort_prefix_overwrite_outcomes) >> simp[]) >>
+  metis_tac[decode_abort_prefix_overwrite_outcomes]
+QED
+
+Theorem decode_read_at_outcomes_update:
+  decode_read_at fn inst (s with vs_outcomes := os) <=> decode_read_at fn inst s
+Proof
+  simp[decodeAbortDefsTheory.decode_read_at_def, decode_abort_prefix_outcomes_update]
+QED
+
+Theorem decode_stop_outcomes_update:
+  decode_stop G tn fn (s with vs_outcomes := os) <=> decode_stop G tn fn s
+Proof
+  simp[decode_stop_def, decode_prefix_reloc_ok_def,
+       decodeAbortDefsTheory.in_decode_abort_prefix_def, decode_abort_prefix_outcomes_update]
+QED
+
 Theorem ptr_safe_outcomes_update:
   (!D lo fuel ctx fn PG G tn inst s os.
     ~MEM inst.inst_opcode [CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2; INVOKE] ==>
@@ -230,7 +267,7 @@ Proof
   >- (rpt gen_tac >> strip_tac >>
       simp[ptr_safe_step_def, ptr_inst_ok_outcomes_update])
   >- (rpt gen_tac >> strip_tac >> strip_tac >> gen_tac >>
-      once_rewrite_tac[ptr_safe_block_def] >> simp[] >>
+      once_rewrite_tac[ptr_safe_block_def] >> simp[decode_stop_outcomes_update] >>
       Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
       rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
       `~MEM inst.inst_opcode
@@ -284,8 +321,11 @@ Proof
     simp[step_inst_outcomes_update] >>
   `ins.inst_opcode <> INVOKE` by fs[MEM] >>
   `memory ==> revert_forward_at blk s.vs_inst_idx \/
+    MEM ins.inst_opcode [MLOAD; ILOAD; SHA3] /\
+    decode_abort_prefix_at blk (s with vs_outcomes := os) \/
     mem_safe_step fl ctx ins (s with vs_outcomes := os)` by
-    simp[mem_safe_step_outcomes_update] >>
+    (Cases_on `memory` >>
+     gvs[mem_safe_step_outcomes_update, decode_abort_prefix_outcomes_update]) >>
   gvs[]
   >- (qexists_tac `fl` >> simp[gas_events_step_outcomes_update, map_result_state_def])
   >- (qexists_tac `fl` >> simp[gas_events_step_outcomes_update, map_result_state_def])

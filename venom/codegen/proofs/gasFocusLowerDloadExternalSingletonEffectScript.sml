@@ -57,7 +57,14 @@ Proof
   `gas_cut n vs s` by fs[gas_cut_def] >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s /\ lo <= vs.vs_alloca_next /\
    mem_inv dload_headroom_ok C vs` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
+    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     fs[ptr_discipline_upto_def]) >>
   `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> RETURNDATACOPY /\
    inst.inst_opcode <> REVERT` by fs[MEM] >>
   `~in_revert_forward fn s` by
@@ -77,7 +84,8 @@ Resume ld_focus_external_singleton_effect[point]:
   `lo <= dyn_floor C vs /\ t.vs_alloca_next <= dyn_floor C vs /\
    t.vs_alloca_next < dimword(:256)` by
     (simp[dyn_floor_def] >> IF_CASES_TAC >>
-     gvs[dload_headroom_ok_def, ctx_has_dalloca_def] >> decide_tac) >>
+     gvs[dload_headroom_ok_def, ctx_has_dalloca_def, wordsTheory.dimword_def,
+         venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `FDOM A = ld_slots A (f::fs) /\ EVERY (ld_maps A) (f::fs)` by
     metis_tac[ld_sync_slots, ld_sync_maps] >>
   `!a u v sz. FLOOKUP A a = SOME (u,v,sz) ==> lo <= u /\ lo <= v` by

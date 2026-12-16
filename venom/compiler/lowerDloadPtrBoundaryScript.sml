@@ -40,13 +40,6 @@ Proof
   rpt strip_tac >> decide_tac
 QED
 
-Theorem dload_headroom_one_scratch:
-  dload_headroom_ok ctx fn inst s /\ 0 < ctx_dload_count ctx ==>
-  s.vs_alloca_next + 32 < dimword (:256)
-Proof
-  simp[dload_headroom_ok_def] >> decide_tac
-QED
-
 Theorem positive_site_pair_unique:
   (!i j (b:num) n c m. FLOOKUP sites i = SOME (b,n) /\
      FLOOKUP sites j = SOME (c,m) /\ i <> j /\ 0 < n /\ 0 < m ==>

@@ -286,7 +286,8 @@ Resume immutable_target_place_prefix_ind[subscript]:
       qmatch_asmsub_rename_tac
         `lower_value _ _ _ (gas_shadow_expr e) shadow_sm = (ix,shadow_sn)` >>
       `ci_mono sa sm /\ ci_mono sm sn /\ ci_mono sn sb` by
-        metis_tac[target_subscript_compile_intervals] >>
+        (qpat_assum `target_subscript_suffix cenv e rb ix sn = (r,sb)`
+           (mp_then Any (drule_all_then ACCEPT_TAC) target_subscript_compile_intervals)) >>
       `ci_mono shadow_sa shadow_sm /\ ci_mono shadow_sm shadow_sn /\
        ci_mono shadow_sn shadow_sb` by
         (qpat_assum `target_subscript_suffix _ (gas_shadow_expr _) _ _ _ = _`

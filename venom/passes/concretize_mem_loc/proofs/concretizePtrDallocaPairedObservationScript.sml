@@ -263,6 +263,11 @@ Theorem ptr_dalloca_paired_observation_taint_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
   EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   a.po_inst.inst_opcode <> NOP /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
   (!fuelt post. at.po_inst.inst_opcode <> INVOKE /\
@@ -299,8 +304,7 @@ Proof
        (mp_tac o MATCH_MP ptr_chrono_history_reachable) >>
      simp[ptr_observation_reachable_def]) >>
   `active_inst a.po_fn a.po_inst a.po_state` by
-    (qpat_x_assum `frame_reachable vs C _ _ _ _ _ _ _` mp_tac >>
-     simp[Once frame_reachable_cases] >> metis_tac[]) >>
+    (drule concretizePtrOwnerPathTheory.ptr_owner_frame_active >> simp[]) >>
   `active_inst at.po_fn at.po_inst at.po_state` by
     (qpat_assum `ptr_chrono_history vs C' ht at`
        (mp_tac o MATCH_MP ptr_chrono_history_reachable) >>
@@ -319,7 +323,7 @@ Proof
     (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM, fn_inst_wf_def,
         fn_insts_MEM] >> metis_tac[]) >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+    (fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
   qpat_assum `ptr_discipline lo C vs` mp_tac >>
   pure_rewrite_tac[ptr_discipline_def] >> strip_tac >>
   `EVERY (fn_ptr_ok P) C.ctx_functions` by fs[EVERY_MEM] >>
@@ -333,42 +337,9 @@ Proof
     (strip_assume_tac o REWRITE_RULE [ptr_paired_sample_def]) >>
   `a.po_state.vs_labels = at.po_state.vs_labels` by
     (drule ptr_history_content_labels >> simp[]) >>
-  `h <> [] /\ LAST h = a` by
-    (qpat_assum `ptr_chrono_history vs C h a`
-       (mp_tac o MATCH_MP ptr_chrono_history_end) >> simp[]) >>
-  `ht <> [] /\ LAST ht = at` by
-    (qpat_assum `ptr_chrono_history vs C' ht at`
-       (mp_tac o MATCH_MP ptr_chrono_history_end) >> simp[]) >>
-  `LENGTH H = LENGTH h /\ 0 < LENGTH h /\ LENGTH ht = SUC (LENGTH done)` by
-    fs[ptr_paired_samples_def, ptr_sample_list_def] >>
-  `H <> []` by (strip_tac >> gvs[]) >>
-  `LENGTH h - 1 < LENGTH h /\ LENGTH ht - 1 = LENGTH done /\
-   LENGTH H - 1 = LENGTH h - 1` by decide_tac >>
-  `EL (LENGTH done) ht = at /\ EL (LENGTH h - 1) h = a /\
-   EL (LENGTH h - 1) H = (tokens,registry,births,PT,TG,saved,entries)` by
-    (qpat_x_assum `LAST ht = at` mp_tac >>
-     qpat_x_assum `LAST h = a` mp_tac >>
-     qpat_x_assum `LAST H = _` mp_tac >> simp[LAST_EL, PRE_SUB1]) >>
-  `LENGTH done = 0 \/ EL (LENGTH done - 1) done < LENGTH h - 1` by
-    (Cases_on `LENGTH done = 0` >- fs[] >>
-     `LENGTH done - 1 < LENGTH done` by decide_tac >>
-     qpat_assum `ptr_event_embedding h ht (done ++ [LENGTH h - 1])`
-       (mp_tac o List.last o CONJUNCTS o REWRITE_RULE [ptr_event_embedding_def]) >>
-     disch_then (qspecl_then [`LENGTH done - 1`,`LENGTH done`] mp_tac) >>
-     fs[EL_APPEND_EQN]) >>
-  `LENGTH h - 1 <= EL (LENGTH done) (done ++ [LENGTH h - 1])` by
-    simp[EL_APPEND_EQN] >>
-  mp_tac (Q.INST [`endpoint` |-> `a`] ptr_dalloca_ghost_history_static) >>
+  mp_tac ptr_dalloca_ghost_history_endpoint >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (qspecl_then [`LENGTH h - 1`,`LENGTH done`] mp_tac) >>
-  (impl_tac >- (rpt conj_tac >> fs[])) >>
-  disch_then (qspecl_then [`tokens`,`registry`,`births`,`PT`,`TG`,`saved`,`entries`]
-    mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >>
-  qpat_assum `EL (LENGTH h - 1) h = a` (fn source_end =>
-    qpat_assum `EL (LENGTH done) ht = at` (fn target_end =>
-      disch_then (map_every assume_tac o CONJUNCTS o
-        REWRITE_RULE [source_end,target_end]))) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_assum `ptr_dalloca_ghost_sample lo (dyn_floor C vs) FEMPTY births
       (\token aid. F) a at`
     (strip_assume_tac o SIMP_RULE (srw_ss())
@@ -390,6 +361,8 @@ Resume ptr_dalloca_paired_observation_taint_static[observations]:
              irule concretize_positions_other_opcode >>
              rewrite_tac[GSYM th] >> first_assum ACCEPT_TAC)) >>
       `a.po_inst.inst_opcode <> INVOKE` by fs[] >>
+      `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
+        (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
       `step_inst fuelt C' a.po_inst at.po_state = OK post` by metis_tac[] >>
       Cases_on `MEM a.po_inst.inst_opcode [CALL;STATICCALL]`
       >- (`~is_terminator at.po_inst.inst_opcode` by fs[is_terminator_def] >>
@@ -451,8 +424,6 @@ Resume ptr_dalloca_paired_observation_taint_static[observations]:
             rpt (goal_assum (drule_at Any))) >>
          `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
            (irule ptr_nonopaque_instruction_operands >> fs[MEM]) >>
-         `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
-           (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
          drule_all ptr_dalloca_create_request_growth >> simp[]) >>
       `a.po_taint.t_stor SUBSET D.d_stor a.po_state.vs_call_ctx.cc_address
          (a.po_state.vs_accounts a.po_state.vs_call_ctx.cc_address).storage /\
@@ -486,11 +457,11 @@ Resume ptr_dalloca_paired_observation_taint_static[observations]:
          irule concretize_positions_other_opcode >>
          rewrite_tac[GSYM th] >> first_assum ACCEPT_TAC)) >>
   `a.po_inst.inst_opcode <> INVOKE` by fs[] >>
-  `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
-    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   `~in_revert_forward a.po_fn a.po_state` by
     (irule active_inst_not_revert_forward >> simp[] >>
      qexists_tac `a.po_inst` >> fs[MEM]) >>
+  `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
+    (irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
   suspend "halt")
 QED
 
@@ -627,6 +598,7 @@ Resume ptr_dalloca_paired_observation_taint_static[return]:
        (simp[Abbr`ix`] >> decide_tac) >>
      qpat_assum `!v token aid base size pos ix.
        ~in_revert_forward a.po_fn a.po_state /\
+       ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
        a.po_inst.inst_opcode <> ASSIGN /\ MEM (Var v) a.po_inst.inst_operands /\
        (inst_read_op a.po_inst = SOME (Var v) \/ a.po_inst.inst_opcode = INVOKE) /\
        FLOOKUP TG v = SOME (token,aid) /\ FLOOKUP a.po_prov v = SOME (base,size) /\
@@ -667,50 +639,3 @@ Resume ptr_dalloca_paired_observation_taint_static[return]:
 QED
 
 Finalise ptr_dalloca_paired_observation_taint_static
-
-Theorem ptr_dalloca_paired_observation_taint:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
-  (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  LIST_REL (ptr_paired_code R lp positions) C.ctx_functions C'.ctx_functions /\
-  EVERY (\f. fn_inst_wf f /\ retpc_shape_ok f /\ opaque_use_ok f /\
-    first_block_no_phi f /\ EVERY bb_well_formed f.fn_blocks /\
-    ALL_DISTINCT (fn_labels f) /\
-    (!i. MEM i (fn_insts f) /\ i.inst_opcode = ALLOCA ==>
-      IS_SOME (FLOOKUP (lp f) (Allocation i.inst_id)))) C.ctx_functions /\
-  EVERY (\g. ALL_DISTINCT (fn_labels g)) C'.ctx_functions /\
-  (!f g. ptr_paired_code R lp positions f g ==> g.fn_name = f.fn_name) /\
-  ptr_paired_prefix R lp positions lo vs C C'
-    h a ht at done tokens registry births PT TG saved entries H calls ws /\
-  EVERY (\n. ~in_revert_forward (EL n h).po_fn (EL n h).po_state) done /\
-  a.po_inst.inst_opcode <> NOP /\
-  at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst ==>
-  (!fuelt post. at.po_inst.inst_opcode <> INVOKE /\
-    step_inst fuelt C' at.po_inst at.po_state = OK post /\
-    LENGTH at.po_state.vs_requests < LENGTH post.vs_requests ==>
-    at.po_taint.t_stor SUBSET D.d_stor at.po_state.vs_call_ctx.cc_address
-      (at.po_state.vs_accounts at.po_state.vs_call_ctx.cc_address).storage /\
-    at.po_taint.t_trans SUBSET D.d_trans at.po_state.vs_call_ctx.cc_address
-      (at.po_state.vs_transient at.po_state.vs_call_ctx.cc_address)) /\
-  (!fuelt th. at.po_inst.inst_opcode <> INVOKE /\
-    step_inst fuelt C' at.po_inst at.po_state = Halt th ==>
-    (step_taint at.po_inst at.po_state th at.po_taint).t_stor SUBSET
-      D.d_stor th.vs_call_ctx.cc_address
-        (th.vs_accounts th.vs_call_ctx.cc_address).storage /\
-    (step_taint at.po_inst at.po_state th at.po_taint).t_trans SUBSET
-      D.d_trans th.vs_call_ctx.cc_address (th.vs_transient th.vs_call_ctx.cc_address) /\
-    (step_taint at.po_inst at.po_state th at.po_taint).t_imm SUBSET
-      D.d_imm th.vs_immutables /\
-    ret_taint at.po_taint at.po_inst at.po_state SUBSET D.d_ret th.vs_returndata)
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_dalloca_paired_observation_taint_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
-QED

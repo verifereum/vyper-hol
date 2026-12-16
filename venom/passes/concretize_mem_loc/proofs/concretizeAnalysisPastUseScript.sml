@@ -36,7 +36,6 @@ Proof
     metis_tac[joint_origin_history_erasure] >>
   `frame_reachable vs0 C stk PG G tn fn inst s` by
     metis_tac[origin_frame_erasure] >>
-  `access_ok lo G fn inst s` by metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
   `activation_cache (JointConfig stk PG G tn fn inst s oms om hs h)
     d owner aid (b,sz)` by metis_tac[LESS_EQ_REFL] >>
   `?q'. joint_transition C (JointConfig stk PG G tn fn inst s oms om hs h)
@@ -48,6 +47,12 @@ Proof
   `m <= LENGTH es` by decide_tac >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
   `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
+  `source_memory_write_ranges inst s <> []` by
+    (strip_tac >> drule frameWriteOwnershipTheory.joint_writes_source_subset >>
+     simp[pred_setTheory.SUBSET_DEF, range_bytes_def] >>
+     qexists_tac `byte` >> simp[]) >>
+  drule_all_then strip_assume_tac frame_reachable_write_while >>
+  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_at] >>
   `ctx_has_dalloca C ==>
      ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
   `ctx_has_dalloca C ==> b + sz <= w2n vs0.vs_initial_fmp` by

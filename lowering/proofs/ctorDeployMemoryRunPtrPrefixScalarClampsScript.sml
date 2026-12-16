@@ -473,7 +473,9 @@ Proof
   once_rewrite_tac[ptr_safe_block_def] >> simp[is_terminator_def] >>
   once_rewrite_tac[ptr_safe_block_def] >> simp[] >>
   simp[step_inst_non_invoke, mk_inst_def, is_terminator_def] >>
-  Cases_on `a = 0w` >> gvs[bool_to_word_def, Abbr `t2`]
+  Cases_on `a = 0w` >> gvs[bool_to_word_def, Abbr `t2`] >>
+  fs[ptr_safe_step_def, ptr_inst_ok_def] >>
+  rpt (IF_CASES_TAC >> simp[])
 QED
 
 
@@ -542,7 +544,9 @@ Proof
   once_rewrite_tac[ptr_safe_block_def] >> simp[is_terminator_def] >>
   once_rewrite_tac[ptr_safe_block_def] >> simp[] >>
   simp[step_inst_non_invoke, mk_inst_def, is_terminator_def] >>
-  Cases_on `w = sign_extend n w` >> gvs[bool_to_word_def, Abbr `t2`]
+  Cases_on `w = sign_extend n w` >> gvs[bool_to_word_def, Abbr `t2`] >>
+  fs[ptr_safe_step_def, ptr_inst_ok_def] >>
+  rpt (IF_CASES_TAC >> simp[])
 QED
 
 

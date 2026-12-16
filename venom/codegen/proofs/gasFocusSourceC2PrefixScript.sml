@@ -1,5 +1,6 @@
 Theory gasFocusSourceC2Prefix
 Ancestors
+  o1ContractMakeSsaReplay
   o1PipelineCorrect o1SimplifyCfgStageUpto o1SimplifyCfgStageEventsUpto
   o1PruneFocusUpto o1PruneFocusMemory gasFocusMakeSsaStageEvents
   gasFocusMakeSsaStatic o1MakeSsaPtrUpto o1MakeSsaCutTaint o1MakeSsaCutMemory

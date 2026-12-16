@@ -2,6 +2,7 @@
    is retained until its gas cut has been used. *)
 Theory o1MakeSsaCutTaint
 Ancestors
+  o1ContractMakeSsaReplay
   o1SafeUpto o1FrameLockstep o1ContractMakeSsa makeSsaCurrentLockstep
   makeSsaCurrentSim o1PassLift o1PassContract ptrDiscipline unitMemInv stateFrame list
 

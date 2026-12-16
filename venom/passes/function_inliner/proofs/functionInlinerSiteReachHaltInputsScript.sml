@@ -35,6 +35,7 @@ QED
 
 Theorem halt_source_qualify[local]:
   inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
   o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\
   MEM s.rc_inst.inst_opcode [RETURN; SELFDESTRUCT] ==>
@@ -55,7 +56,13 @@ Proof
   drule_all inl_reach_nonphi_source >> strip_tac >>
   `access_ok lo s.rc_prov s.rc_fn s.rc_inst s.rc_state /\
    taint_ok s.rc_fn s.rc_taint s.rc_inst s.rc_state` by
-    metis_tac[inliner_guarded_access_def] >>
+    (`frame_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+         s.rc_fn s.rc_inst s.rc_state` by
+       metis_tac[inl_reach_guarded_def, guarded_frame_reachable_plain] >>
+     drule inliner_nonwindow_checked_reach >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+     strip_tac >> metis_tac[inl_reach_guarded_def, inliner_guarded_frame_access]) >>
   `MEM s.rc_inst.inst_opcode [RETURN;SELFDESTRUCT;CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]` by fs[] >>
   drule_all inl_reach_halt_effect_clean_operand >> metis_tac[]
 QED
@@ -97,6 +104,7 @@ QED
 
 Theorem halt_return_inputs[local]:
   inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
   o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\
   step_inst_base t.rc_inst t.rc_state = Halt th /\
@@ -143,6 +151,7 @@ QED
 
 Theorem halt_selfdestruct_inputs[local]:
   inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
   o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\
   step_inst_base t.rc_inst t.rc_state = Halt th /\
@@ -177,6 +186,7 @@ Theorem inl_reach_aligned_halt_inputs:
   o1_run_state_ok vs /\ inliner_guarded_site_inv D C vs ist /\
   inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
   t.rc_inst.inst_opcode <> INVOKE /\
   step_inst fuel C' t.rc_inst t.rc_state = Halt th ==>
   s.rc_inst.inst_opcode = t.rc_inst.inst_opcode /\

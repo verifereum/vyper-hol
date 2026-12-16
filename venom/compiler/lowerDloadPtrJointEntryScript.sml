@@ -151,6 +151,8 @@ Theorem dload_actual_joint_entry_static:
     enters_block f
       (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) s /\
     frame_reachable vs C [] [] FEMPTY entry_taint f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C [] [] FEMPTY entry_taint f i s /\
     ir_supply_covers_fn q f /\ lower_dload_function_supply q f = (g,q') /\
     dload_control_match q f g s t i emitted 0 /\ j = HD emitted /\
     k < LENGTH C.ctx_functions /\ EL k C.ctx_functions = f /\
@@ -189,6 +191,9 @@ Proof
      simp[dload_control_match_def] >> metis_tac[]) >>
   `frame_reachable vs C [] [] FEMPTY entry_taint f i t` by
     (irule frame_reachable_entry >> metis_tac[]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C [] [] FEMPTY entry_taint f i t` by
+    (irule frame_reachable_while_entry >> metis_tac[]) >>
   `mem_inv dload_headroom_ok C vs` by gvs[o1_src_inv_def] >>
   `vs.vs_alloca_next < dimword (:256)` by
     (irule dload_active_entry_frontier_bound >> goal_assum (drule_at Any) >>
@@ -226,6 +231,8 @@ Theorem dload_actual_joint_entry:
     enters_block f
       (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) s /\
     frame_reachable vs C [] [] FEMPTY entry_taint f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C [] [] FEMPTY entry_taint f i s /\
     ir_supply_covers_fn q f /\ lower_dload_function_supply q f = (g,q') /\
     dload_control_match q f g s t i emitted 0 /\ j = HD emitted /\
     k < LENGTH C.ctx_functions /\ EL k C.ctx_functions = f /\
@@ -255,6 +262,8 @@ Theorem dload_actual_joint_entry_tracked_static:
   ?f q q' i emitted s k.
     C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME f /\
     frame_reachable vs C [] [] FEMPTY entry_taint f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C [] [] FEMPTY entry_taint f i s /\
     ir_supply_covers_fn q f /\ lower_dload_function_supply q f = (g,q') /\
     dload_control_match q f g s t i emitted 0 /\ j = HD emitted /\
     k < LENGTH C.ctx_functions /\ EL k C.ctx_functions = f /\
@@ -280,40 +289,4 @@ Proof
   TRY (irule dload_boundary_vars_restrict >>
        goal_assum (drule_at Any) >> simp[pred_setTheory.SUBSET_DEF] >> NO_TAC) >>
   simp[NoAsms] >> metis_tac[]
-QED
-
-Theorem dload_actual_joint_entry_tracked:
-  ctx_pass_stage rpolicy (CFP_Simple VP_LowerDload) view C C' /\
-  dead_wf D /\ o1_ctx_shape C /\ o1_run_state_ok vs /\
-  o1_src_inv D C vs /\ callee_first names C.ctx_functions /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  C'.ctx_entry = SOME name /\ lookup_function name C'.ctx_functions = SOME g /\
-  fn_entry_label g = SOME lbl /\
-  enters_block g
-    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) t /\
-  active_inst g j t ==>
-  ?f q q' i emitted s k.
-    C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME f /\
-    frame_reachable vs C [] [] FEMPTY entry_taint f i s /\
-    ir_supply_covers_fn q f /\ lower_dload_function_supply q f = (g,q') /\
-    dload_control_match q f g s t i emitted 0 /\ j = HD emitted /\
-    k < LENGTH C.ctx_functions /\ EL k C.ctx_functions = f /\
-    dload_boundary_core (dyn_floor C vs) lo
-      [<|dr_source := FEMPTY; dr_target := FEMPTY; dr_scratch := {}|>]
-      ({v | ?ci. MEM ci (fn_insts f) /\
-          (MEM v ci.inst_outputs \/ MEM (Var v) ci.inst_operands)}
-        DIFF {v | retpc_var f v})
-      [] [] [] FEMPTY FEMPTY entry_taint entry_taint s t [] [] /\
-    (!v. (?ci. MEM ci (fn_insts f) /\
-          (MEM v ci.inst_outputs \/ MEM (Var v) ci.inst_operands)) ==>
-       (lookup_var v s = NONE <=> lookup_var v t = NONE)) /\
-    FDOM FEMPTY SUBSET fn_pv P f /\
-    (!n b sz. n < LENGTH ([]:(num # num) option list) /\
-       EL n [] = SOME (b,sz) ==> n IN P f.fn_name) /\
-    s.vs_allocas = FEMPTY /\ t.vs_allocas = FEMPTY /\
-    ({} = FDOM t.vs_allocas DIFF {id | ?ci. MEM ci (fn_insts f) /\ ci.inst_id = id}) /\
-    (!n. n < LENGTH ([]:call_frame list) ==> F)
-Proof
-  strip_tac >> irule dload_actual_joint_entry_tracked_static >>
-  gvs[o1_run_state_ok_def] >> metis_tac[]
 QED

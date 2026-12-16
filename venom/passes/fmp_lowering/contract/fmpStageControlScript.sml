@@ -253,6 +253,21 @@ Proof
   simp[] >> rw[] >> fs[]
 QED
 
+Theorem restore_idle_tidx_mono:
+  !j i. i <= j ==>
+    fmp_stage_tidx plan root lbl insts i <= fmp_stage_tidx plan root lbl insts j
+Proof
+  Induct >> simp[] >> gen_tac >> strip_tac >>
+  Cases_on `i = SUC j` >> simp[] >>
+  `i <= j` by decide_tac >>
+  first_x_assum drule >> strip_tac >>
+  irule arithmeticTheory.LESS_EQ_TRANS >> goal_assum (drule_at Any) >>
+  simp[fmp_stage_tidx_def, GENLIST, SUM_SNOC] >>
+  Cases_on `root` >> simp[] >>
+  rename1 `SOME r` >> PairCases_on `r` >> simp[] >>
+  rw[] >> fs[] >> decide_tac
+QED
+
 (* Why: a restore is planned only where fmp_reclaim_step pops, and it pops
    only at a reclaim point. *)
 Theorem fmp_stage_plan_point:
@@ -354,6 +369,57 @@ Proof
   pure_rewrite_tac[GSYM FILTER_APPEND] >>
   rewrite_tac[FILTER_EQ_ID] >>
   metis_tac[]
+QED
+
+Theorem fmp_control_prefix_opcode:
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  split_fmp_entry fn = SOME layout /\
+  j < (if fn_entry_label fn = SOME lbl then
+         LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions)
+       else phi_prefix_length bb.bb_instructions) ==>
+  j < LENGTH bb.bb_instructions /\
+  (is_param_opcode (EL j bb.bb_instructions).inst_opcode \/
+   (EL j bb.bb_instructions).inst_opcode = PHI)
+Proof
+  strip_tac >>
+  Cases_on `fn_entry_label fn = SOME lbl` >> fs[]
+  >- (Cases_on `layout` >>
+      drule_all fmp_control_entry_prefix >> strip_tac >>
+      fs[EL_APPEND1, EVERY_EL] >> decide_tac) >>
+  conj_tac
+  >- (irule arithmeticTheory.LESS_LESS_EQ_TRANS >>
+      goal_assum (drule_at Any) >> simp[venomExecProofsTheory.phi_prefix_length_le]) >>
+  metis_tac[venomExecProofsTheory.phi_prefix_length_el_phi]
+QED
+
+Theorem fmp_decode_prefix_erased:
+  lookup_block lbl fn.fn_blocks = SOME bb /\ split_fmp_entry fn = SOME layout /\
+  n = (if fn_entry_label fn = SOME lbl then
+         LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions)
+       else phi_prefix_length bb.bb_instructions) /\ n <= lo ==>
+  n <= fmp_erased_index bb.bb_instructions lo
+Proof
+  strip_tac >>
+  `!j. j < n ==> j < LENGTH bb.bb_instructions /\
+    (is_param_opcode (EL j bb.bb_instructions).inst_opcode \/
+     (EL j bb.bb_instructions).inst_opcode = PHI)` by
+    (gen_tac >> disch_tac >> irule fmp_control_prefix_opcode >> metis_tac[]) >>
+  `n <= LENGTH bb.bb_instructions` by
+    (spose_not_then assume_tac >>
+     `LENGTH bb.bb_instructions < n` by decide_tac >>
+     `LENGTH bb.bb_instructions < LENGTH bb.bb_instructions` by metis_tac[] >>
+     decide_tac) >>
+  qpat_x_assum `n = if _ then _ else _` kall_tac >>
+  `EVERY (\i. i.inst_opcode <> SETFMP) (TAKE n bb.bb_instructions)` by
+    (simp[EVERY_EL, LENGTH_TAKE_EQ] >> gen_tac >> disch_tac >>
+     rename1 `i < n` >>
+     `is_param_opcode (EL i bb.bb_instructions).inst_opcode \/
+      (EL i bb.bb_instructions).inst_opcode = PHI` by metis_tac[] >>
+     fs[EL_TAKE, is_param_opcode_iff]) >>
+  mp_tac (Q.INST [`prefix` |-> `TAKE n bb.bb_instructions`,
+                 `tail` |-> `DROP n bb.bb_instructions`, `j` |-> `lo`]
+    fmpRestoreErasePlanTheory.fmp_erased_index_kept_prefix) >>
+  simp[TAKE_DROP, LENGTH_TAKE_EQ] >> decide_tac
 QED
 
 Theorem fmp_control_source_root:
@@ -770,7 +836,7 @@ Proof
 QED
 
 (* Read both cuts at the actual block before seed insertion. *)
-Theorem fmp_control_seeded_cut[local]:
+Theorem fmp_control_seeded_cut:
   fmp_stage_lowered infos ctx runner fn fn' /\ fn.fn_fmp_signature = NONE /\
   fn_is_context_entry ctx fn /\ FLOOKUP infos fn.fn_name = SOME info /\
   info.fi_needs_fmp /\ fmp_entry_root_blocks infos (strip_dalloca_restores fn) = SOME labels /\

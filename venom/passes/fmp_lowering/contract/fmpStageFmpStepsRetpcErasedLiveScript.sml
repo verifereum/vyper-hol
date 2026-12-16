@@ -51,7 +51,7 @@ QED
 Theorem fmp_strip_ir_vars_subset:
   MEM v (fn_ir_vars (strip_dalloca_restores fn)) ==> MEM v (fn_ir_vars fn)
 Proof
-  simp[fn_ir_vars_member, fmpRestoreEraseTheory.strip_dalloca_restores_def,
+  simp[irSupplyTheory.fn_ir_vars_member, fmpRestoreEraseTheory.strip_dalloca_restores_def,
        MEM_MAP, MEM_FILTER, PULL_EXISTS] >> metis_tac[]
 QED
 

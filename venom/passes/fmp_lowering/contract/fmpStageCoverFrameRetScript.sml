@@ -17,6 +17,7 @@ Theorem fmp_cov_ret_point:
   frame_reachable vs' C' (g::stk') PG' G' tn' fn' ri t /\
   active_inst fn' ri t /\
   frame_reachable vs C stk PG G tn fn ri s /\ active_inst fn ri s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn ri s /\
   ~s.vs_halted /\ ri.inst_opcode = RET /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
     stk PG G tn fn s lo t ts /\
@@ -28,6 +29,7 @@ Theorem fmp_cov_ret_point:
   active_inst g.cf_fn ti' (t' with vs_inst_idx := SUC g.cf_state.vs_inst_idx) ==>
   ?stk0 PG0 G0 tn0 fn0 inst0 s0 sm0 lo0 ts0.
     frame_reachable vs C stk0 PG0 G0 tn0 fn0 inst0 s0 /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk0 PG0 G0 tn0 fn0 inst0 s0 /\
     active_inst fn0 inst0 s0 /\ ~s0.vs_halted /\
     fmp_stage_rel D C' sm0 (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
       stk0 PG0 G0 tn0 fn0 s0 lo0
@@ -55,6 +57,15 @@ Proof
       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
       f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` by
     (irule frame_reachable_ret >> metis_tac[]) >>
+  `~decode_stop G tn fn s` by
+    (mp_tac (Q.INST [`fn` |-> `fn`, `inst` |-> `ri`, `s` |-> `s`, `G` |-> `G`,
+      `tn` |-> `tn`] decodeStopReachTheory.decode_frame_window) >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C fs f.cf_params
+      (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+      (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+      f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` by
+    (irule frame_reachable_while_ret >> simp[] >> metis_tac[]) >>
   `ALL_DISTINCT (fn_labels g.cf_fn)` by
     (qpat_assum `fmp_stage_rel _ _ _ _ _ _ F _ _ _ _ _ _ _ _ _`
        (assume_tac) >>

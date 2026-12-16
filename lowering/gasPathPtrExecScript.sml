@@ -76,7 +76,8 @@ Proof
     (irule (cj 1 ptr_safe_fuel_mono_up) >> qexists_tac `fe` >> simp[]) >>
   qspecl_then [`D`, `lo`, `fe + fuel`, `ctx`, `fn`, `PG`, `G`, `tn`, `bb`,
                `s`, `inst`, `t'`] mp_tac ptr_safe_block_step >>
-  simp[ptr_safe_run_def]
+  simp[ptr_safe_run_def] >>
+  fs[Once ptr_safe_step_def, ptr_inst_ok_def]
 QED
 
 (* A terminator that enters a block: the run, the ghost and the check from
@@ -220,7 +221,8 @@ Proof
   qexists_tac `fuel` >>
   simp[run_from_def, ghost_run_def, ptr_safe_run_def] >>
   simp[Once exec_block_def, Once ghost_block_def, Once ptr_safe_block_def] >>
-  Cases_on `step_inst fuel ctx inst s` >> gvs[exit_result_def]
+  Cases_on `step_inst fuel ctx inst s` >> gvs[exit_result_def] >>
+  fs[Once ptr_safe_step_def, ptr_inst_ok_def]
 QED
 
 Theorem gas_path_ptr_exec:
@@ -352,7 +354,8 @@ Proof
   simp[ptr_safe_run_def] >> strip_tac >>
   qspecl_then [`D`, `lo`, `SUC (fuel + m)`, `ctx`, `fn`, `PG`, `G`, `tn`,
                `bb`, `s`, `inst`, `u`] mp_tac ptr_safe_block_step >>
-  simp[]
+  simp[] >>
+  fs[Once ptr_safe_step_def, ptr_inst_ok_def]
 QED
 
 (* A path that goes on at t, in a function without PHIs: pointer safety at

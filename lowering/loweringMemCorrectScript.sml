@@ -427,7 +427,7 @@ Proof
   drule lowering_context_ok_bridge >> strip_tac >>
   drule lowering_context_ok_integrity >> strip_tac >>
   drule lowering_context_ok_static_integrity >> strip_tac >>
-  drule lowering_context_ok_dload_budget >> strip_tac >>
+  drule lowering_context_ok_static_headroom >> strip_tac >>
   `MEM fn unit.cu_context.ctx_functions /\ fn.fn_name = "__entry"` by
     (imp_res_tac lookup_function_MEM >>
      imp_res_tac lookup_function_result_name >> simp[]) >>

@@ -175,7 +175,8 @@ Triviality inl_fit_dalloca_replay:
                  if_prov := step_prov PG f.if_prov i sp;
                  if_tvar := (step_taint i f.if_state sp tn).t_var|>)::fs) tp /\
     sp.vs_vars = f.if_state.vs_vars |+ (v,f.if_state.vs_fmp) /\
-    tp.vs_vars = t.vs_vars |+ (f.if_var v,t.vs_fmp)
+    tp.vs_vars = t.vs_vars |+ (f.if_var v,t.vs_fmp) /\
+    w2n tp.vs_fmp = w2n t.vs_fmp + venomLayout$ceil32 (w2n sz)
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `w2n f.if_state.vs_fmp <= w2n t.vs_fmp` by fs[inl_R_def, LET_THM] >>
@@ -216,6 +217,7 @@ Triviality inl_fit_allocation_reclose:
   step_inst tfuel C' a.ia_inst a.ia_state = OK tp /\
   a.ia_inst.inst_opcode = i.inst_opcode /\ (fs = [] ==> a.ia_inst = i) /\
   sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
+  w2n a.ia_state.vs_fmp <= w2n tp.vs_fmp /\
   ld_joint_erasure sites' (occurrence_sites_step owner B i sp) /\
   ld_joint_geometry sites' (FEMPTY : (num # num) |-> (num # num)) lo
     (owner::MAP (\u. u.of_owner) U) /\
@@ -228,6 +230,7 @@ Triviality inl_fit_allocation_reclose:
        if_prov := step_prov PG G i sp; if_tvar := (step_taint i s sp tn).t_var|>)::fs) tp ==>
   ?f' na. na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
     na.ia_state.vs_params = a.ia_state.vs_params /\
+    w2n a.ia_state.vs_fmp <= w2n na.ia_state.vs_fmp /\
     inl_fit_at vs C C' lo D site
       (JointConfig stk PG (step_prov PG G i sp) (step_taint i s sp tn) fn ni
         (sp with vs_inst_idx := SUC s.vs_inst_idx) oms (origin_step PG om i sp) hs
@@ -283,7 +286,8 @@ Resume inl_fit_allocation_reclose[post]:
   >- (qpat_assum `inl_R _ _ _ _ _ _ (_::fs) tp`
         (qspecl_then [`SUC s.vs_inst_idx`,`SUC a.ia_state.vs_inst_idx`] mp_tac o
            MATCH_MP inl_fit_idx_relation) >> simp[])
-  >- metis_tac[inl_param_values_extend_maps]
+  >- (strip_tac >> irule inl_param_values_extend_maps >>
+      qexistsl_tac [`w2n a.ia_state.vs_fmp`, `dyn`, `sites`] >> simp[])
   >- (qpat_x_assum `inl_dynamic_geometry _ dyn' sp tp` mp_tac >>
       simp[inl_dynamic_geometry_def] >> metis_tac[])
   >> (Cases_on `fs` >> fs[] >>
@@ -368,6 +372,7 @@ Triviality inl_fit_dalloca_live_next:
   ?sites' dyn' f' na.
     na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
     na.ia_state.vs_params = a.ia_state.vs_params /\
+    w2n a.ia_state.vs_fmp <= w2n na.ia_state.vs_fmp /\
     sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
     ld_joint_erasure sites' (occurrence_sites_step owner B i sp) /\
     inl_fit_at vs C C' lo D site q' n owner U (occurrence_sites_step owner B i sp)
@@ -415,11 +420,13 @@ Proof
                  if_prov := step_prov PG G i sp;
                  if_tvar := (step_taint i s sp tn).t_var|>)::fs) tp /\
     sp.vs_vars = s.vs_vars |+ (v,s.vs_fmp) /\
-    tp.vs_vars = a.ia_state.vs_vars |+ (f.if_var v,a.ia_state.vs_fmp)` by
+    tp.vs_vars = a.ia_state.vs_vars |+ (f.if_var v,a.ia_state.vs_fmp) /\
+    w2n tp.vs_fmp = w2n a.ia_state.vs_fmp + venomLayout$ceil32 (w2n sz)` by
     (map_every (fn q => qpat_assum q (SUBST_ALL_TAC o SYM))
        [`f.if_state = s`,`f.if_owner = owner`,`f.if_occ = H`,`f.if_prov = G`] >>
      drule_all inl_fit_dalloca_replay >>
-     disch_then (qspecl_then [`PG`,`HP`] ACCEPT_TAC)) >>
+     disch_then (qspecl_then [`PG`,`HP`] strip_assume_tac) >>
+     qexistsl_tac [`tp`, `dyn'`] >> simp[]) >>
   qpat_x_assum `q' = _` SUBST_ALL_TAC >>
   `step_inst 0 C' a.ia_inst a.ia_state = OK tp` by
     (irule EQ_TRANS >> qexists_tac `step_inst_base a.ia_inst a.ia_state` >>
@@ -557,6 +564,7 @@ Triviality inl_fit_alloca_live_next:
   ?sites' dyn' f' na.
     na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
     na.ia_state.vs_params = a.ia_state.vs_params /\
+    w2n a.ia_state.vs_fmp <= w2n na.ia_state.vs_fmp /\
     sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
     ld_joint_erasure sites' (occurrence_sites_step owner B i sp) /\
     inl_fit_at vs C C' lo D site q' n owner U (occurrence_sites_step owner B i sp)
@@ -674,6 +682,7 @@ Theorem inl_fit_alloc_next_at:
   ?sites' dyn' f' na.
     na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
     na.ia_state.vs_params = a.ia_state.vs_params /\
+    w2n a.ia_state.vs_fmp <= w2n na.ia_state.vs_fmp /\
     sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
     ld_joint_erasure sites' (occurrence_sites_step owner B i sp) /\
     inl_fit_at vs C C' lo D site q' n owner U (occurrence_sites_step owner B i sp)

@@ -74,6 +74,15 @@ Proof
   `(EL q ht).po_inst = aa.po_inst` by metis_tac[concretize_positions_unchanged] >>
   qpat_x_assum `(EL q ht).po_inst = concretize_inst_with_positions _ _` kall_tac >>
   gvs[] >>
+  `access_ok lo aa.po_prov aa.po_fn aa.po_inst aa.po_state /\
+   taint_ok aa.po_fn aa.po_taint aa.po_inst aa.po_state` by
+    (qpat_assum `(_ /\ ~decode_stop _ _ _ _) ==> _` irule >>
+     once_rewrite_tac[CONJ_COMM] >>
+     irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     drule ptr_step_write_opcode >> simp[ptr_observation_reachable_def] >>
+     strip_tac >> gvs[ptr_observation_reachable_def,
+       decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `label_positions_ok aa.po_inst` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM,
         inst_shape_ok_def] >> metis_tac[]) >>

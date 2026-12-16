@@ -298,6 +298,9 @@ Theorem ptr_focus_comparison_step:
   EVERY ssa_form C.ctx_functions /\ callee_first names C.ctx_functions /\
   o1_initial_state_ok vs /\ ptr_discipline_upto lo n C vs /\
   gas_cut n vs at.po_state /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   MEM a.po_inst.inst_opcode [EQ; LT; GT] /\
   at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
   ptr_chrono_step C' at zt ==>
@@ -343,6 +346,9 @@ Proof
 QED
 
 Resume ptr_focus_comparison_step[execution]:
+  `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
+    (qpat_assum `frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ ==> _`
+       (drule_all_then strip_assume_tac) >> simp[]) >>
   `EVERY (\obs. ctx_has_dalloca C ==> allocas_below_fmp obs.po_state) h` by
     (drule_all ptr_chrono_history_cut >> strip_tac >>
      drule ptr_chrono_history_reachable >>
@@ -355,7 +361,7 @@ Resume ptr_focus_comparison_step[execution]:
      `frame_reachable vs C obs.po_stack obs.po_params obs.po_prov obs.po_taint
         obs.po_fn obs.po_inst obs.po_state` by simp[] >>
      qpat_assum `frame_reachable _ _ obs.po_stack _ _ _ _ _ _`
-       (mp_then Any mp_tac concretizeLayoutCutSafeTheory.ptr_discipline_upto_at) >>
+       (mp_then Any mp_tac concretizeLayoutCutSafeTheory.frame_reachable_allocas_upto) >>
      disch_then (qspecl_then [`n`,`lo`] mp_tac) >> simp[]) >>
   `ptr_ledger_erases (dyn_floor C vs) births TG a.po_prov` by
     (drule_all ptr_source_ownership_history_erases >> simp[]) >>
