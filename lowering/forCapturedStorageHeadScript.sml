@@ -3,9 +3,107 @@ Ancestors
   forCapturedStorageHeadPrefix forIterCondition bodyFullForStorage bodyFullShared bodySimFull
   forCapturedStorageLive slotCopyExecution freshWrites bodyFullPreds
   bodyFullForMemoryElementDispatch typedMemoryCopy venomMemDefs loweringPosts valueEncodingProps
+  vyperTypeArgFits exprSimLayoutTransport context
   bodyPtrDefs stmtSimDefs compileEnv emitHelper venomState venomExecSemantics
   ptrDiscipline venomInst vyperStorageFootprint vyperStoragePlaceObserved
   vyperInterpreter vyperState vyperTypeValues words finite_map list
+
+Theorem for_captured_storage_element_direct:
+  evaluate_type (get_tenv cx) sty = SOME stv /\
+  evaluate_type (get_tenv cx) typ = SOME dtv /\
+  type_widens_to (get_tenv cx) sty typ /\ punnable c sty typ /\
+  (!ty tv. evaluate_type (get_tenv cx) ty = SOME tv ==>
+    type_memory_bytes c ty = type_memory_size tv) /\
+  value_has_type stv v /\
+  read_result cx (PlaceR (StoragePlace tr addr stv)) es = (INL v,es) /\
+  type_memory_size stv <= nb /\
+  compile_slot_to_memory (Var ep) (Var p) (type_slot_size stv)
+    (slot_loc tr) sa = (slot_copy_body sa,sb) /\
+  storage_holds cx tr sty (PlaceR (StoragePlace tr addr stv)) addr es s /\
+  ptr_vv_ok cx sty (PlaceR (StoragePlace tr addr stv))
+    (LocatedValue sty (mk_ptr (Var ep) (slot_loc tr))) es G tn s /\
+  eval_operand (Var ep) s = SOME addr /\ op_taint tn (Var ep) = {} /\
+  slot_copy_external sa (Var ep) /\ not_fresh_at sa p /\
+  lookup_var p s = SOME dw /\ ptr_covers G tn p s nb /\
+  w2n dw + nb < dimword (:256) /\ w2n dw + nb <= s.vs_alloca_next /\
+  s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted /\
+  lookup_block sa.cs_current_bb func.fn_blocks =
+    SOME <|bb_label := sa.cs_current_bb;
+           bb_instructions := sa.cs_current_insts ++ slot_copy_init_insts sa|> /\
+  lookup_block (slot_copy_cond sa) func.fn_blocks =
+    SOME <|bb_label := slot_copy_cond sa;
+           bb_instructions := slot_copy_cond_insts sa (type_slot_size stv)|> /\
+  lookup_block (slot_copy_body sa) func.fn_blocks =
+    SOME <|bb_label := slot_copy_body sa;
+           bb_instructions := slot_copy_body_insts sa (Var ep) (Var p)
+             (if tr then TLOAD else SLOAD)|> /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  ?t Gf tnf.
+    value_has_type dtv v /\ val_wf dtv v /\
+    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    (!mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>
+      val_in_memory dtv v (w2n dw) mem) /\
+    lookup_var p t = SOME dw /\ ptr_covers Gf tnf p t nb /\
+    typed_copy_state_frame sa (w2n dw) nb s t /\
+    (!i. ~(w2n dw <= i /\ i < w2n dw + nb) ==> (i IN tnf.t_mem <=> i IN tn.t_mem)) /\
+    tnf.t_stor = tn.t_stor /\ tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm /\
+    (!x. not_fresh_at sa x ==> FLOOKUP Gf x = FLOOKUP G x /\
+       op_taint tnf (Var x) = op_taint tn (Var x))
+Proof
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  `compile_iter_elem_copy c (Var ep) (Var p) (type_slot_size stv)
+     (slot_loc tr) T sty sty sa = ((),sb)` by
+    simp[stmtLoweringTheory.compile_iter_elem_copy_def,comp_ignore_bind_def,
+         comp_bind_def,comp_return_def] >>
+  `ptr_covers G tn p s (type_memory_size stv)` by
+    (irule reasonCopySourcePtrTheory.ptr_covers_mono >> qexists `nb` >> simp[]) >>
+  `w2n dw + type_memory_size stv < dimword (:256) /\
+    w2n dw + type_memory_size stv <= s.vs_alloca_next /\ type_slot_size stv < dimword (:256)` by
+    (qpat_assum `type_memory_size stv <= nb` mp_tac >>
+     qpat_assum `w2n dw + nb < dimword (:256)` mp_tac >>
+     qpat_assum `w2n dw + nb <= s.vs_alloca_next` mp_tac >>
+     simp[NoAsms, type_memory_size_slots] >> decide_tac) >>
+  drule_all for_storage_source_copy_to_scratch >>
+  disch_then (qspec_then `PG`
+    (qx_choosel_then [`v'`,`t`,`Gf`,`tnf`] (map_every assume_tac o CONJUNCTS))) >>
+  `v' = v` by
+    (qpat_assum `read_result cx _ es = (INL v',es)` mp_tac >>
+     qpat_assum `read_result cx _ es = (INL v,es)` (pure_rewrite_tac o single) >> simp[NoAsms]) >>
+  pop_assum SUBST_ALL_TAC >>
+  `value_has_type dtv v` by
+    (drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >> simp[]) >>
+  `!mem. val_in_memory stv v (w2n dw) mem <=> val_in_memory dtv v (w2n dw) mem` by
+    (qpat_assum `!ty tv. evaluate_type (get_tenv cx) ty = SOME tv ==> _`
+       (fn sizes => mp_tac (Q.SPECL [`sty`,`typ`,`stv`,`dtv`]
+          (cj 1 (MATCH_MP exprSimLayoutTransportTheory.compatible_layout_memory sizes)))) >>
+     `arg_type_fits sty typ` by
+       (qpat_assum `type_widens_to (get_tenv cx) sty typ` mp_tac >>
+        simp[NoAsms,vyperTypeSystemTheory.type_widens_to_def] >>
+        metis_tac[vyperTypeSystemTheory.arg_type_fits_refl]) >>
+     simp[]) >>
+  qexistsl [`t`,`Gf`,`tnf`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- simp[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  conj_tac >-
+    (gen_tac >> qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK t,Gf,tnf)`
+      (qspecl_then [`D`,`explicit`] ACCEPT_TAC)) >>
+  ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+  conj_tac >- (rpt strip_tac >> metis_tac[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >-
+    (irule assignTuplePtrCopyLenTheory.ptr_covers_lookup_frame >>
+     qexistsl [`G`,`s`,`tn`] >> simp[]) >>
+  conj_tac >-
+    (irule typed_copy_state_frame_subinterval >>
+     qexistsl [`w2n dw`,`type_memory_size stv`] >> simp[]) >>
+  conj_tac >-
+    (rpt strip_tac >>
+     `~(w2n dw <= i /\ i < w2n dw + type_memory_size stv)` by decide_tac >>
+     first_assum (drule_then ACCEPT_TAC)) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
 
 Theorem for_captured_storage_element_staged:
   evaluate_type (get_tenv cx) sty = SOME stv /\
@@ -124,6 +222,45 @@ QED
 
 (* The scalar head and the copy meet at the actual copy-start state. *)
 
+Theorem for_captured_storage_source_read[local]:
+  stmt_state_rel H ctx func c cx ei u /\
+  ghost_inv_at D lo d c cx ei G tn u /\
+  dead_lo_ok H D lo c cx /\
+  storage_place_observed H (StoragePlace tr addr stv) /\
+  regions_consistent (FST H) /\ storage_well_formed_on cx ei (FST H) /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
+  evaluate_type (get_tenv cx) typ = SOME tyv /\
+  type_widens_to (get_tenv cx) sty typ /\
+  well_formed_type_value stv /\ 0 < type_slot_size stv /\
+  eval_operand (Var ep) u = SOME addr /\ op_taint tn (Var ep) = {} ==>
+  storage_holds cx tr sty (PlaceR (StoragePlace tr addr stv)) addr ei u /\
+  ptr_vv_ok cx sty (PlaceR (StoragePlace tr addr stv))
+    (LocatedValue sty (mk_ptr (Var ep) (slot_loc tr))) ei G tn u /\
+  ?v. read_result cx (PlaceR (StoragePlace tr addr stv)) ei = (INL v,ei) /\
+    value_has_type stv v /\ value_has_type tyv v /\ val_wf tyv v /\
+    !tail. bind (read_result cx (PlaceR (StoragePlace tr addr stv)))
+      (\w. push_scope_with_var id tyv w) (ei with gas_obs := tail) =
+      (INL (), (ei with scopes :=
+        (FEMPTY |+ (id,<|assignable := F; type := tyv; value := v|>)) ::
+        ei.scopes) with gas_obs := tail)
+Proof
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  `storage_holds cx tr sty (PlaceR (StoragePlace tr addr stv)) addr ei u` by
+    drule_all_then ACCEPT_TAC for_storage_current_child_holds >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >-
+    (irule for_storage_current_child_ptr >> simp[mk_ptr_def] >>
+     qexistsl [`D`,`H`,`c`,`ctx`,`d`,`func`,`lo`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  drule_all (BETA_RULE (REWRITE_RULE [LET_THM] for_storage_current_read_push)) >>
+  disch_then (qspec_then `id` (qx_choose_then `v` strip_assume_tac)) >>
+  `value_has_type tyv v` by
+    (drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >> simp[]) >>
+  qexists_tac `v` >>
+  simp[valueEncodingTypingTheory.value_has_type_val_wf,
+       push_scope_with_var_def,bind_def,return_def,evaluation_state_component_equality]
+QED
+
 Theorem for_captured_storage_head_full_kept:
   !body.
   0 < type_slot_size tyv /\ body_for_full_ok_mods c0.ce_modules exps cx tyv id body vs /\
@@ -188,7 +325,7 @@ Theorem for_captured_storage_head_full_kept:
   (!H. valid_horizon cx st0 H ei.storage_trace ==>
        ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,body)
          (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-         (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,ei,G,tn,s)) /\
+         (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,a::rs,ei,G,tn,s)) /\
   (!gs. for_index_in_bounds cx cur (LENGTH rs) (ei with gas_obs := gs) =
         (INL T,ei with gas_obs := gs)) /\
   gas_admissible (eval_for cx tyv id body cur (a::rs)) (stmt_res_ok lctx) ei ==>
@@ -382,7 +519,7 @@ Theorem for_captured_storage_head_full:
   (!H. valid_horizon cx st0 H ei.storage_trace ==>
        ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,body)
          (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-         (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,ei,G,tn,s)) /\
+         (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,a::rs,ei,G,tn,s)) /\
   (!gs. for_index_in_bounds cx cur (LENGTH rs) (ei with gas_obs := gs) =
         (INL T,ei with gas_obs := gs)) /\
   gas_admissible (eval_for cx tyv id body cur (a::rs)) (stmt_res_ok lctx) ei ==>

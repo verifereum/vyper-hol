@@ -170,11 +170,11 @@ Theorem for_captured_storage_initial_full_kept:
     (!H. valid_horizon cx st0 H em.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
       ctor_immutable_kept lo [] c cx s tn t tn1 /\
-      nonslot_stage_at (nonslot_iter_stage c loc sty typ sc,sc.cs_next_id,
-        type_memory_bytes c sty MOD dimword (:256)) G1 tn1 t /\
       for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c,id,env,sty,loop_body)
         (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-        (lvo,idx,cond) (p,dst,nb,sd) (H,0,vs,em,G1,tn1,t))
+        (lvo,idx,cond) (p,dst,nb,sd,
+          (nonslot_iter_stage c loc sty typ sc,sc.cs_next_id,
+            type_memory_bytes c sty MOD dimword (:256))) (H,0,vs,em,G1,tn1,t))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `for_nonslot_layout _ _ _ _ _ _ _`
@@ -672,8 +672,9 @@ Resume for_captured_storage_initial_full_kept[initial_live]:
     (once_rewrite_tac[arithmeticTheory.ADD_COMM] >>
      qpat_assum `!n b sz. local_region c em.scopes t n b sz ==> w2n dst + nb <= b \/ _` mp_tac >>
      simp[NoAsms, arithmeticTheory.ADD_COMM]) >>
-  conj_tac >- (
-    simp[NoAsms, nonslot_stage_at_def] >> rpt strip_tac >>
+  `nonslot_stage_at (nonslot_iter_stage c loc sty typ sc,sc.cs_next_id,
+      type_memory_bytes c sty MOD dimword (:256)) G1 tn1 t` by
+    (simp[NoAsms, nonslot_stage_at_def] >> rpt strip_tac >>
     qpat_assum `!p. FST (nonslot_iter_stage _ _ _ _ _) = SOME p ==> _`
       (drule_then strip_assume_tac) >>
     qexistsl [`q`,`w`] >>
@@ -734,11 +735,11 @@ Theorem for_captured_storage_initial_full:
     len = LENGTH vs /\ len <= bound_length bd /\
     (!H. valid_horizon cx st0 H em.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
-      nonslot_stage_at (nonslot_iter_stage c loc sty typ sc,sc.cs_next_id,
-        type_memory_bytes c sty MOD dimword (:256)) G1 tn1 t /\
       for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c,id,env,sty,loop_body)
         (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-        (lvo,idx,cond) (p,dst,nb,sd) (H,0,vs,em,G1,tn1,t))
+        (lvo,idx,cond) (p,dst,nb,sd,
+          (nonslot_iter_stage c loc sty typ sc,sc.cs_next_id,
+            type_memory_bytes c sty MOD dimword (:256))) (H,0,vs,em,G1,tn1,t))
 Proof
   strip_tac >> drule_all for_captured_storage_initial_full_kept >>
   disch_then (qspecl_then [`exps`,`explicit`,`PG`]

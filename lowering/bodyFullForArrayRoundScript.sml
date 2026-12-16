@@ -142,7 +142,8 @@ Definition for_nonslot_layout_def:
       done_var = STRING #"%" (toString (sa.cs_next_var - 5 + 4)) /\
       ALL_DISTINCT (idx :: MAP (λi. STRING #"%" (toString (sa.cs_next_var - 5 + i))) [0;1;2;3;4]) /\
       ~MEM xd (MAP (λi. STRING #"%" (toString (sa.cs_next_var - 5 + i))) [0;1;2;3;4]) /\
-      EVERY (λx. not_fresh_at sa x /\ ~not_fresh_at saL x)
+      EVERY (λx. not_fresh_at sa x /\ ~not_fresh_at saL x /\
+        ~not_fresh_at (SND (nonslot_iter_stage c loc sty fty saA)) x)
         (MAP (λi. STRING #"%" (toString (sa.cs_next_var - 5 + i))) [0;1;2;3;4])) /\
     ci_mono (SND (nonslot_iter_stage c loc sty fty saA)) sa /\
     EVERY (λx. ~not_fresh_at (SND (nonslot_iter_stage c loc sty fty saA)) x)
@@ -1770,7 +1771,7 @@ Proof
 QED
 
 (* Place the chosen iterator capture at the condition label before the first round. *)
-Theorem nonslot_stage_alloc[local]:
+Theorem nonslot_stage_alloc:
   FST (nonslot_iter_stage c loc sty fty saA) = SOME op ==>
   loc <> LocMemory /\ ~punnable c sty fty /\
   ?buf. compile_alloc_buffer (type_memory_bytes c sty MOD dimword (:256)) saA =
