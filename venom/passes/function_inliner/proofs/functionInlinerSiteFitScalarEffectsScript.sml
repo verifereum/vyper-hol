@@ -11,7 +11,7 @@ Ancestors
 (* After dispatching affine operations, comparisons, NOP and ASSIGN,
    the remaining scalar operations neither preserve pointers nor take
    memory addresses. This does not imply that their operands are untainted. *)
-Triviality inl_fit_scalar_operand_syntax:
+Theorem inl_fit_scalar_operand_syntax:
   (scalar_binary_opcode i.inst_opcode \/
    MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE; ISZERO; NOT;
                       ADDMOD; MULMOD; SHL; SHR; SAR] \/
@@ -36,6 +36,33 @@ Theorem inl_fit_scalar_clean_shape:
 Proof
   simp[clean_value_shape_def, scalar_binary_opcode_def, MEM] >> strip_tac >>
   fs[inst_wf_def]
+QED
+
+Theorem inl_fit_scalar_plain_effect:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i j /\ inst_wf i /\ inst_shape_ok i /\
+  (scalar_binary_opcode i.inst_opcode \/
+   MEM i.inst_opcode [ASSERT;ASSERT_UNREACHABLE;ISZERO;NOT;ADDMOD;MULMOD;SHL;SHR;SAR] \/
+   MEM i.inst_opcode [DLOAD;BLOCKHASH;BLOBHASH;BALANCE;EXTCODESIZE;EXTCODEHASH;CALLDATALOAD]) /\
+  (!op. MEM op i.inst_operands ==> op_prov f.if_occ op = NONE /\ op_prov f.if_prov op = NONE) /\
+  (~MEM i.inst_opcode [SHL;SHR;SAR;MUL] ==>
+   !op. MEM op i.inst_operands ==>
+     op_taint tn op = {} /\ (!v. op = Var v ==> ~retpc_var f.if_fn v)) /\
+  taint_ok f.if_fn tn i f.if_state /\ active_inst f.if_fn i f.if_state /\
+  opaque_use_ok f.if_fn /\ step_inst_base i f.if_state = OK post ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (step_inst_base j t)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then assume_tac active_inst_mem_fn_insts >>
+  Cases_on `MEM i.inst_opcode [SHL;SHR;SAR;MUL]`
+  >- (irule inl_fit_masked_binary_effect >> simp[] >> metis_tac[]) >>
+  Cases_on `MEM i.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE]`
+  >- (irule inl_fit_identity_effect >> simp[] >> metis_tac[]) >>
+  Cases_on `MEM i.inst_opcode [DLOAD;BLOCKHASH;BLOBHASH;BALANCE;EXTCODESIZE;EXTCODEHASH;CALLDATALOAD]`
+  >- (irule inl_fit_read1_effect >> simp[] >> metis_tac[]) >>
+  `clean_value_shape i` by (irule inl_fit_scalar_clean_shape >> fs[MEM] >> metis_tac[]) >>
+  irule inl_fit_clean_value_effect >> simp[] >> metis_tac[]
 QED
 
 Theorem inl_fit_scalar_effect:
@@ -90,24 +117,24 @@ Proof
     (Cases_on `i.inst_opcode = SETFMP` >> fs[MEM, scalar_binary_opcode_def, is_read0_opcode_def]) >>
   qspec_then `i` mp_tac (GEN_ALL inl_fit_scalar_operand_syntax) >>
   (impl_tac >- fs[]) >> strip_tac >>
-  Cases_on `MEM i.inst_opcode [SHL;SHR;SAR;MUL]`
-  >- (irule inl_fit_masked_binary_effect >> simp[] >> gen_tac >> disch_tac >>
-      drule inl_annotated_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >>
-      (impl_tac >- (simp[] >> qexists_tac `P` >> simp[])) >> simp[]) >>
-  `~MEM i.inst_opcode [MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
-    (qpat_x_assum `~MEM i.inst_opcode [SHL;SHR;SAR;MUL]` mp_tac >>
-     qpat_x_assum `~MEM i.inst_opcode [MSTORE;SSTORE;TSTORE;ISTORE]` mp_tac >>
-     simp[MEM] >> metis_tac[]) >>
-  `!op. MEM op i.inst_operands ==> op_prov f.if_occ op = NONE /\
-       op_prov f.if_prov op = NONE /\ op_taint tn op = {} /\
-       (!v. op = Var v ==> ~retpc_var f.if_fn v)` by
-    (gen_tac >> disch_tac >> drule inl_fit_ordinary_scalar_operand >>
+  `!op. MEM op i.inst_operands ==> op_prov f.if_occ op = NONE /\ op_prov f.if_prov op = NONE` by
+    (gen_tac >> disch_tac >>
+     drule inl_annotated_scalar_operand_provenance >> disch_then (qspec_then `op` mp_tac) >>
+     (impl_tac >- (simp[] >> qexists_tac `P` >> simp[])) >> simp[]) >>
+  `~MEM i.inst_opcode [SHL;SHR;SAR;MUL] ==>
+   !op. MEM op i.inst_operands ==>
+     op_taint tn op = {} /\ (!v. op = Var v ==> ~retpc_var f.if_fn v)` by
+    (disch_tac >> gen_tac >> disch_tac >>
+     `~MEM i.inst_opcode [MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
+       (qpat_assum `~MEM i.inst_opcode [SHL;SHR;SAR;MUL]` mp_tac >>
+        qpat_assum `~MEM i.inst_opcode [MSTORE;SSTORE;TSTORE;ISTORE]` mp_tac >>
+        simp_tac (srw_ss()) [MEM] >> metis_tac[]) >>
+     drule inl_fit_ordinary_scalar_operand >>
      disch_then (qspec_then `op` mp_tac) >>
      (impl_tac >- (simp[] >> qexists_tac `P` >> simp[])) >> simp[]) >>
-  Cases_on `MEM i.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE]`
-  >- (irule inl_fit_identity_effect >> simp[] >> metis_tac[]) >>
-  Cases_on `MEM i.inst_opcode [DLOAD;BLOCKHASH;BLOBHASH;BALANCE;EXTCODESIZE;EXTCODEHASH;CALLDATALOAD]`
-  >- (irule inl_fit_read1_effect >> simp[] >> metis_tac[]) >>
-  `clean_value_shape i` by (irule inl_fit_scalar_clean_shape >> fs[MEM] >> metis_tac[]) >>
-  irule inl_fit_clean_value_effect >> simp[] >> metis_tac[]
+  mp_tac (SPEC_ALL inl_fit_scalar_plain_effect) >>
+  impl_tac
+  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      fs[MEM] >> metis_tac[]) >>
+  disch_then ACCEPT_TAC
 QED
