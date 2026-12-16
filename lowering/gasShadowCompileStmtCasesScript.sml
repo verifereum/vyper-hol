@@ -78,13 +78,6 @@ Proof
   simp[gas_shadow_compiles_unwrap_value, gas_shadow_compile_tuple_unpack]
 QED
 
-Theorem gas_shadow_compiles_empty_revert[local]:
-  gas_shadow_compiles compile_empty_revert compile_empty_revert
-Proof
-  simp[compile_empty_revert_def, gas_shadow_compiles_bind,
-       gas_shadow_compiles_alloc_buffer, gas_shadow_compiles_emit_inst]
-QED
-
 Theorem gas_shadow_stmt_assert:
   gas_shadow_compiles (compile_stmt cenv lctx ty (Assert e a))
     (compile_stmt (gas_shadow_env sd cenv) lctx ty (gas_shadow_stmt (Assert e a)))

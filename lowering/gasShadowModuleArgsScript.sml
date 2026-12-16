@@ -29,7 +29,7 @@ Proof
        gas_shadow_compiles_emit_void, gas_shadow_compiles_abi_decode_to_buf]
 QED
 
-Theorem gas_shadow_compiles_register_abi_arg[local]:
+Theorem gas_shadow_compiles_register_abi_arg:
   gas_shadow_compiles
     (compile_register_abi_arg ce name prim dyn info sz off opc hi base_adj)
     (compile_register_abi_arg ce name prim dyn info sz off opc hi base_adj)

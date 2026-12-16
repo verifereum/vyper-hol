@@ -2,7 +2,24 @@
 Theory gasShadowRuntimeDispatch
 Ancestors
   gasShadowModuleArgs gasShadow gasShadowRuntimeOps gasShadowCompileContext gasShadowState moduleLowering
-  compileEnv emitHelper list
+  gasShadowRuntimeBodies gasShadowModuleDefs compileEnv emitHelper list alist
+
+fun shadow_binds facts =
+  rpt (ho_match_mp_tac gas_shadow_compiles_bind >> conj_tac
+       >- simp facts >> gen_tac >> BETA_TAC) >>
+  simp facts;
+
+Theorem gas_shadow_compiles_selector_case[local]:
+  gas_shadow_compiles m n ==>
+  gas_shadow_compiles (compile_selector_case mid sel lbl m)
+    (compile_selector_case mid sel lbl n)
+Proof
+  strip_tac >>
+  rewrite_tac[compile_selector_case_def, comp_ignore_bind_def] >>
+  shadow_binds [gas_shadow_compiles_emit_op_same, gas_shadow_compiles_fresh_label,
+                gas_shadow_compiles_emit_inst, gas_shadow_compiles_new_block,
+                gas_shadow_compiles_return]
+QED
 
 Theorem gas_shadow_compiles_compile_selector_checks:
   !sels mid. gas_shadow_compiles (compile_selector_checks mid sels)
@@ -11,14 +28,8 @@ Proof
   Induct >> simp[compile_selector_checks_def, gas_shadow_compiles_return] >>
   gen_tac >> PairCases_on `h` >> gen_tac >>
   rewrite_tac[compile_selector_checks_def, comp_ignore_bind_def] >>
-  match_mp_tac gas_shadow_compiles_bind >> conj_tac
-  >- simp[gas_shadow_compiles_emit_op_same] >>
-  gen_tac >> BETA_TAC >>
-  rpt (match_mp_tac gas_shadow_compiles_bind >> conj_tac
-       >- simp[gas_shadow_compiles_emit_op_same,
-               gas_shadow_compiles_fresh_label,
-               gas_shadow_compiles_emit_inst, gas_shadow_compiles_new_block] >>
-       gen_tac >> BETA_TAC) >> simp[]
+  shadow_binds [gas_shadow_compiles_fresh_label, gas_shadow_compiles_selector_case,
+                gas_shadow_compiles_emit_inst]
 QED
 
 Theorem gas_shadow_compiles_compile_sparse_bucket_search:
@@ -64,16 +75,48 @@ Proof
   simp[]
 QED
 
+Theorem gas_shadow_compiles_linear_dispatch_prefix:
+  gas_shadow_compiles (compile_linear_dispatch_prefix fb)
+    (compile_linear_dispatch_prefix fb)
+Proof
+  rewrite_tac[compile_linear_dispatch_prefix_def, comp_ignore_bind_def] >>
+  shadow_binds [gas_shadow_compiles_emit_op_same, gas_shadow_compiles_fresh_label,
+                gas_shadow_compiles_emit_inst, gas_shadow_compiles_new_block]
+QED
+
+Theorem gas_shadow_external_package_lookup[local]:
+  !packages lbl. ALOOKUP (MAP gas_shadow_external_package packages) lbl =
+    OPTION_MAP (\p. SND (gas_shadow_external_package (lbl,p))) (ALOOKUP packages lbl)
+Proof
+  Induct >> simp[ALOOKUP_def] >>
+  gen_tac >> PairCases_on `h` >>
+  rw[ALOOKUP_def, gas_shadow_external_package_def]
+QED
+
+Theorem gas_shadow_compiles_linear_fn_checks:
+  !sels mid packages.
+    gas_shadow_compiles (compile_linear_fn_checks mid sels packages)
+      (compile_linear_fn_checks mid sels (MAP gas_shadow_external_package packages))
+Proof
+  Induct >> simp[compile_linear_fn_checks_def, gas_shadow_compiles_return] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  simp[compile_linear_fn_checks_def, gas_shadow_external_package_lookup,
+       comp_ignore_bind_def] >>
+  match_mp_tac gas_shadow_compiles_bind >> conj_tac
+  >- (Cases_on `ALOOKUP packages h1` >>
+      simp[gas_shadow_compiles_return] >>
+      irule gas_shadow_compiles_selector_case >>
+      simp[gas_shadow_compiles_external_fn_body]) >>
+  simp[]
+QED
+
 Theorem gas_shadow_compiles_compile_selector_dispatch_linear:
   gas_shadow_compiles (compile_selector_dispatch_linear sels fb)
     (compile_selector_dispatch_linear sels fb)
 Proof
   rewrite_tac[compile_selector_dispatch_linear_def, comp_ignore_bind_def] >>
-  rpt (match_mp_tac gas_shadow_compiles_bind >> conj_tac
-       >- simp[gas_shadow_compiles_emit_op_same, gas_shadow_compiles_fresh_label,
-               gas_shadow_compiles_emit_inst, gas_shadow_compiles_new_block,
-               gas_shadow_compiles_compile_selector_checks] >>
-       gen_tac >> BETA_TAC) >> simp[gas_shadow_compiles_emit_inst]
+  shadow_binds [gas_shadow_compiles_linear_dispatch_prefix,
+                gas_shadow_compiles_compile_selector_checks, gas_shadow_compiles_emit_inst]
 QED
 
 Theorem gas_shadow_compiles_compile_selector_dispatch_sparse:
@@ -127,11 +170,11 @@ Proof
   >- simp[compile_group_entries_def, gas_shadow_compiles_return] >>
   PairCases_on `h` >>
   simp[compile_group_entries_def, comp_ignore_bind_def] >>
-  rpt (match_mp_tac gas_shadow_compiles_bind >> conj_tac
-       >- simp[gas_shadow_compiles_emit_op_same,
-               gas_shadow_compiles_fresh_label, gas_shadow_compiles_emit_inst,
-               gas_shadow_compiles_new_block, gas_shadow_compiles_compile_entry_checks,
-               gas_shadow_compiles_entry_point_kwargs] >> gen_tac >> BETA_TAC) >> simp[]
+  match_mp_tac gas_shadow_compiles_bind >> conj_tac
+  >- (irule gas_shadow_compiles_selector_case >>
+      simp[comp_ignore_bind_def, gas_shadow_compiles_bind,
+           gas_shadow_compiles_compile_entry_checks, gas_shadow_compiles_entry_point_kwargs]) >>
+  simp[]
 QED
 
 Theorem gas_shadow_compile_external_groups:
@@ -163,14 +206,23 @@ Proof
   >- simp[compile_external_groups_def, comp_return_def] >>
   Cases_on `h`
   >- (rename1 `ExternalSingle selector package` >>
-      PairCases_on `selector` >> strip_tac >>
-      qspecl_then [`[(selector0,selector1)]`, `mid`] mp_tac
-        gas_shadow_compiles_compile_selector_checks >>
-      rewrite_tac[gas_shadow_compiles_def] >> disch_then drule_all >> strip_tac >>
+      PairCases_on `selector` >> Cases_on `package` >> strip_tac >>
+      rename1 `ExternalSingle _ (entry_lbl,pkg)` >>
+      `gas_shadow_compiles (compile_selector_case mid selector0 selector1
+          (compile_external_fn_body pkg))
+        (compile_selector_case mid selector0 selector1
+          (compile_external_fn_body (SND (gas_shadow_external_package (entry_lbl,pkg)))))` by
+        (irule gas_shadow_compiles_selector_case >>
+         simp[gas_shadow_compiles_external_fn_body]) >>
+      qpat_x_assum `gas_shadow_compiles _ _` mp_tac >>
+      simp[gas_shadow_compiles_def] >> disch_then drule >> strip_tac >>
       first_x_assum (qspecl_then [`mid`,
-        `SND (compile_selector_checks mid [(selector0,selector1)] s)`,
-        `SND (compile_selector_checks mid [(selector0,selector1)] t)`] mp_tac) >>
+        `SND (compile_selector_case mid selector0 selector1 (compile_external_fn_body pkg) s)`,
+        `SND (compile_selector_case mid selector0 selector1
+          (compile_external_fn_body (SND (gas_shadow_external_package (entry_lbl,pkg)))) t)`]
+        mp_tac) >>
       simp[] >> strip_tac >>
+      Cases_on `gas_shadow_external_package (entry_lbl,pkg)` >>
       gvs[compile_external_groups_def, comp_ignore_bind_def, comp_bind_def,
           comp_return_def, pairTheory.UNCURRY]) >>
   strip_tac >> rename1 `ExternalDefaults common entries specs off` >>
@@ -228,8 +280,7 @@ Proof
   rewrite_tac[GSYM gas_shadow_compiles_mapped_result_iff,
     compile_group_dispatch_linear_def, comp_ignore_bind_def, comp_bind_assoc] >>
   rpt (match_mp_tac gas_shadow_compiles_bind >> conj_tac
-       >- simp[gas_shadow_compiles_emit_op_same, gas_shadow_compiles_fresh_label,
-               gas_shadow_compiles_emit_inst, gas_shadow_compiles_new_block] >>
+       >- simp[gas_shadow_compiles_linear_dispatch_prefix] >>
        gen_tac >> BETA_TAC >> rewrite_tac[comp_bind_assoc]) >>
   irule gas_shadow_compiles_bind_mapped >>
   qexists_tac `MAP (\job. case job of
@@ -239,7 +290,7 @@ Proof
                        ec_body := MAP gas_shadow_stmt common.ec_body |>)
       (MAP (\(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars))` >>
   reverse conj_tac >- simp[gas_shadow_compile_external_groups] >>
-  gen_tac >> BETA_TAC >>
+  gen_tac >> BETA_TAC >> rewrite_tac[comp_bind_assoc] >> BETA_TAC >>
   match_mp_tac gas_shadow_compiles_bind >> conj_tac
   >- simp[gas_shadow_compiles_emit_inst] >>
   simp[gas_shadow_compiles_def, comp_bind_def, comp_return_def]
