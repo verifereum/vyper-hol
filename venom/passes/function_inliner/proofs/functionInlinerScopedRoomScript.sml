@@ -158,7 +158,7 @@ Proof
   fs[LENGTH_DROP] >> decide_tac
 QED
 
-Triviality inl_room_record_value_step:
+Theorem inl_room_record_value_step:
   lower_budget_path F (D,lo,explicit,C) root h marks p /\
   active_inst p.bp_fn i p.bp_state /\
   ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
