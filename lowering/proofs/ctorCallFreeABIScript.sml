@@ -28,7 +28,7 @@ Proof
 QED
 
 Theorem outcomes_free_lower_abi_decode:
-  (!opc. MEM opc [ADD; MUL; LT; GT; EQ; AND; NOT; ISZERO; SHR; SHL;
+  (!opc. MEM opc [ADD; MUL; LT; GT; EQ; AND; OR; NOT; ISZERO; SHR; SHL;
      SIGNEXTEND; ASSERT; MLOAD; MSTORE; MCOPY; ALLOCA; JMP; JNZ] ==> P opc) /\
   EVERY (\i. P i.inst_opcode) (state_insts s) ==>
   EVERY (\i. P i.inst_opcode)

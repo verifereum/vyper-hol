@@ -13,6 +13,15 @@ Definition abi_decode_complex_head_guard_def:
          od
 End
 
+(* Memory decodes check only where the head ends. *)
+Definition abi_decode_complex_end_guard_def:
+  abi_decode_complex_end_guard src hi head_sz =
+    if hi = Lit 0w then return ()
+    else do end_op <- emit_op ADD [src; Lit (n2w head_sz)];
+            compile_abi_decode_end_check end_op hi
+         od
+End
+
 Theorem abi_decode_complex_head_guard_sequence:
   abi_decode_complex_head_guard src hi head_sz st = ((),st') /\
   eval_operand src s = SOME (n2w sb) /\

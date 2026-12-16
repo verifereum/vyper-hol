@@ -15,7 +15,7 @@ Definition abi_decode_array_loop_init_def:
 End
 
 Theorem abi_decode_loop_array_phases:
-  elem_dyn \/ dec_info_needs_clamp ei ==>
+  (elem_dyn \/ dec_info_needs_clamp ei) /\ opc <> MLOAD ==>
   compile_abi_decode_to_buf dst src opc base_op hi (DecDynArray ei abi_sz mem_sz elem_dyn maxn) =
     do setup <- abi_decode_array_loop_init dst src opc base_op hi maxn abi_sz;
        compile_abi_decode_dyn_loop dst src opc base_op hi ei abi_sz mem_sz (FST setup) (SND setup)
@@ -24,9 +24,36 @@ Proof
   strip_tac >> `~(~elem_dyn /\ ~dec_info_needs_clamp ei)` by metis_tac[] >>
   CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [compile_abi_decode_to_buf_def])) >>
   Cases_on `hi = Lit 0w` >>
-  simp[abi_decode_array_loop_init_def, abi_decode_dynarray_position_prefix_def,
+  gvs[abi_decode_array_loop_init_def, abi_decode_dynarray_position_prefix_def,
        abi_decode_count_guard_def, abi_decode_bytes_head_def,
        abi_decode_dynarray_payload_guard_def,
+       abi_decode_array_header_def, abi_decode_index_init_def,
+       FUN_EQ_THM, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  rpt gen_tac >> rpt (pairarg_tac >> gvs[])
+QED
+
+
+Definition abi_decode_memory_array_loop_init_def:
+  abi_decode_memory_array_loop_init dst src base_op hi maxn abi_sz =
+    do addr <- abi_decode_dynarray_memory_prefix src base_op hi maxn abi_sz;
+       cnt <- abi_decode_array_header dst addr MLOAD;
+       ip <- abi_decode_index_init;
+       return (ip,cnt)
+    od
+End
+
+Theorem abi_decode_memory_loop_array_phases:
+  elem_dyn \/ dec_info_needs_clamp ei ==>
+  compile_abi_decode_to_buf dst src MLOAD base_op hi (DecDynArray ei abi_sz mem_sz elem_dyn maxn) =
+    do setup <- abi_decode_memory_array_loop_init dst src base_op hi maxn abi_sz;
+       compile_abi_decode_dyn_loop dst src MLOAD base_op hi ei abi_sz mem_sz (FST setup) (SND setup)
+    od
+Proof
+  strip_tac >> `~(~elem_dyn /\ ~dec_info_needs_clamp ei)` by metis_tac[] >>
+  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [compile_abi_decode_to_buf_def])) >>
+  Cases_on `hi = Lit 0w` >>
+  simp[abi_decode_memory_array_loop_init_def, abi_decode_dynarray_memory_prefix_def,
+       abi_decode_count_guard_def, abi_decode_dynarray_memory_end_guard_def,
        abi_decode_array_header_def, abi_decode_index_init_def,
        FUN_EQ_THM, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   rpt gen_tac >> rpt (pairarg_tac >> gvs[])
@@ -47,7 +74,7 @@ QED
 
 Theorem abi_decode_loop_array_trace:
   compile_abi_decode_to_buf dst src opc base_op hi (DecDynArray ei abi_sz mem_sz elem_dyn maxn)
-    st = ((),st') /\ (elem_dyn \/ dec_info_needs_clamp ei) ==>
+    st = ((),st') /\ (elem_dyn \/ dec_info_needs_clamp ei) /\ opc <> MLOAD ==>
   ?setup loop_st.
     abi_decode_array_loop_init dst src opc base_op hi maxn abi_sz st = (setup,loop_st) /\
     compile_abi_decode_dyn_loop dst src opc base_op hi ei abi_sz mem_sz (FST setup) (SND setup)
@@ -57,6 +84,20 @@ Proof
   rename1 `abi_decode_array_loop_init dst src opc base_op hi maxn abi_sz st = (setup,loop_st)` >>
   qexistsl_tac [`setup`, `loop_st`] >>
   gvs[abi_decode_loop_array_phases, comp_bind_def]
+QED
+
+Theorem abi_decode_memory_loop_array_trace:
+  compile_abi_decode_to_buf dst src MLOAD base_op hi (DecDynArray ei abi_sz mem_sz elem_dyn maxn)
+    st = ((),st') /\ (elem_dyn \/ dec_info_needs_clamp ei) ==>
+  ?setup loop_st.
+    abi_decode_memory_array_loop_init dst src base_op hi maxn abi_sz st = (setup,loop_st) /\
+    compile_abi_decode_dyn_loop dst src MLOAD base_op hi ei abi_sz mem_sz (FST setup) (SND setup)
+      loop_st = ((),st')
+Proof
+  strip_tac >> Cases_on `abi_decode_memory_array_loop_init dst src base_op hi maxn abi_sz st` >>
+  rename1 `abi_decode_memory_array_loop_init dst src base_op hi maxn abi_sz st = (setup,loop_st)` >>
+  qexistsl_tac [`setup`, `loop_st`] >>
+  gvs[abi_decode_memory_loop_array_phases, comp_bind_def]
 QED
 
 Theorem abi_decode_dynarray_prefix_shape:

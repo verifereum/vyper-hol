@@ -113,6 +113,17 @@ Definition abi_decode_dynarray_payload_guard_def:
          od
 End
 
+(* Memory decodes check only where the payload ends, after the count load. *)
+Definition abi_decode_dynarray_memory_end_guard_def:
+  abi_decode_dynarray_memory_end_guard src cnt abi_sz hi =
+    if hi = Lit 0w then return ()
+    else do payload_sz <- emit_op MUL [cnt; Lit (n2w abi_sz)];
+            payload_len <- emit_op ADD [payload_sz; Lit 32w];
+            item_end <- emit_op ADD [src; payload_len];
+            compile_abi_decode_end_check item_end hi
+         od
+End
+
 Theorem abi_decode_dynarray_payload_guard_shape:
   abi_decode_dynarray_payload_guard head cnt abi_sz hi st = ((),st') ==>
   inst_extends st st'
