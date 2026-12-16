@@ -359,13 +359,14 @@ Theorem sym_add_word_step_mode:
     (ss with <| sym_base := asm_next (ss.sym_base with as_stack := []);
                 sym_stack := Val (a + b) :: tail |>)
 Proof
-  rpt gen_tac >> strip_tac >> Cases_on `allow_own` >>
+  rpt gen_tac >> strip_tac >>
   simp[asmSymOwnCodeTheory.sym_step_own_def,
        asmSymOwnCodeTheory.sym_step_op_own_def, sym_step_def] >>
-  simp[sym_step_op_def, sym_add_def, sym_step_concrete_def,
-       sval_val_def, asm_op_arity_def, asm_op_arity_table_def,
-       asm_op_mem_reads_def, asm_op_mem_writes_def, log_table_def,
-       mem_labels_hit_def, mem_labels_clear_def,
+  simp[sym_step_op_def, sym_add_def] >>
+  `asm_op_arity "ADD" = 2` by EVAL_TAC >>
+  simp[sym_step_concrete_def, sval_val_def] >>
+  simp[asm_op_mem_reads_def, asm_op_mem_writes_def, log_table_def] >>
+  simp[mem_labels_hit_def, mem_labels_clear_def,
        GSYM pred_setTheory.UNIV_DEF, finite_mapTheory.DRESTRICT_UNIV] >>
   simp[asm_step_op_def, asm_step_arith_def, asm_binop_def, sym_lift_def,
        asm_next_def] >>
