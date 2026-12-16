@@ -125,7 +125,7 @@ Proof
   imp_res_tac punnable_memory_bytes_frame >> simp[]
 QED
 
-Theorem base_from_widened_ifexp_frame[local]:
+Theorem base_from_widened_ifexp_frame:
   lowered_value_type c' = lowered_value_type c /\
   same_memory_layout c' = same_memory_layout c ==>
   base_from_widened_ifexp c' = base_from_widened_ifexp c

@@ -20,6 +20,9 @@ Theorem ifexp_arm_conditional_from_step_refs:
       same_memory_layout cenv (lowered_value_type cenv e) t) /\
     storage_trace_domain cx st0 ee.storage_trace /\
     eval_result_typed (env,cx,ee) tv (Type (expr_type e)) /\
+    (!id entry root_ty. lookup_scopes id ee.scopes = SOME entry /\
+      cenv.ce_var_type id = SOME root_ty ==>
+      evaluate_type (get_tenv cx) root_ty = SOME entry.type) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       vv_post H ctx func cenv cx e es1 sa sm u ee tv vv z /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn z) /\
@@ -108,7 +111,10 @@ Theorem ifexp_arm_conditional_from_step_refs:
   ~u.vs_halted /\ u.vs_current_bb = sa.cs_current_bb /\
   u.vs_inst_idx = LENGTH sa.cs_current_insts /\
   (!gs raw ee. eval_expr cx e (es1 with gas_obs := gs) = (INL raw,ee) ==>
-    eval_result_typed (env,cx,ee) raw (Type (expr_type e))) /\
+    eval_result_typed (env,cx,ee) raw (Type (expr_type e)) /\
+    (!id entry root_ty. lookup_scopes id ee.scopes = SOME entry /\
+      cenv.ce_var_type id = SOME root_ty ==>
+      evaluate_type (get_tenv cx) root_ty = SOME entry.type)) /\
   (!gs v ee. bind (eval_expr cx e) (read_result cx) (es1 with gas_obs := gs) =
     (INL v,ee) ==>
     value_has_type rty v /\
@@ -200,9 +206,10 @@ Resume ifexp_arm_conditional_from_step_refs[selected]:
      pure_rewrite_tac[listTheory.APPEND_NIL] >>
      qpat_assum `ee with gas_obs := [] = ee` (fn th => pure_rewrite_tac[th]) >>
      disch_tac >> first_assum ACCEPT_TAC) >>
-  `eval_result_typed (env,cx,ee) tv (Type (expr_type e))` by
-    (qpat_assum `!gs raw ee. eval_expr _ _ _ = _ ==> eval_result_typed _ _ _`
-       drule >> simp[]) >>
+  qpat_assum `!gs raw ee. eval_expr _ _ _ = _ ==> eval_result_typed _ _ _ /\ _`
+    (qspecl_then [`gas_explicit marks u.vs_gas_readings`,`tv`,`ee`] mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN ASSUME_TAC) >>
   `MAP FDOM es1.scopes = MAP FDOM ee.scopes` by
     (drule eval_expr_preserves_scopes_dom >> simp[]) >>
   `!v. read_result cx tv ee = (INL v,ee) ==>
@@ -221,6 +228,11 @@ Resume ifexp_arm_conditional_from_step_refs[selected]:
     (qspecl_then [`gas_explicit marks u.vs_gas_readings`,`ee`,`tv`,`z`,`G`,`tn`] mp_tac) >>
   impl_tac >-
    (simp[] >>
+    conj_tac
+    >- (rpt strip_tac >>
+        qpat_assum `!id entry root_ty. lookup_scopes id ee.scopes = SOME entry /\
+            cenv.ce_var_type id = SOME root_ty ==> _`
+          (drule_all_then ACCEPT_TAC)) >>
     qpat_assum `cenv.ce_is_ctor /\ vv_location vv = SOME LocCode ==> ?val. _` mp_tac >>
     POP_ASSUM_LIST (K ALL_TAC) >> simp[arithmeticTheory.ADD_COMM] >> metis_tac[]) >>
   strip_tac >>
@@ -326,6 +338,9 @@ Theorem ifexp_arm_conditional_from_step:
       same_memory_layout cenv (lowered_value_type cenv e) t) /\
     storage_trace_domain cx st0 ee.storage_trace /\
     eval_result_typed (env,cx,ee) tv (Type (expr_type e)) /\
+    (!id entry root_ty. lookup_scopes id ee.scopes = SOME entry /\
+      cenv.ce_var_type id = SOME root_ty ==>
+      evaluate_type (get_tenv cx) root_ty = SOME entry.type) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
       vv_post H ctx func cenv cx e es1 sa sm u ee tv vv z /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn z) /\
@@ -414,7 +429,10 @@ Theorem ifexp_arm_conditional_from_step:
   ~u.vs_halted /\ u.vs_current_bb = sa.cs_current_bb /\
   u.vs_inst_idx = LENGTH sa.cs_current_insts /\
   (!gs raw ee. eval_expr cx e (es1 with gas_obs := gs) = (INL raw,ee) ==>
-    eval_result_typed (env,cx,ee) raw (Type (expr_type e))) /\
+    eval_result_typed (env,cx,ee) raw (Type (expr_type e)) /\
+    (!id entry root_ty. lookup_scopes id ee.scopes = SOME entry /\
+      cenv.ce_var_type id = SOME root_ty ==>
+      evaluate_type (get_tenv cx) root_ty = SOME entry.type)) /\
   (!gs v ee. bind (eval_expr cx e) (read_result cx) (es1 with gas_obs := gs) =
     (INL v,ee) ==>
     value_has_type rty v /\
