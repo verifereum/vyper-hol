@@ -1183,12 +1183,14 @@ Proof
   `abi_decode_source_opcode CALLDATALOAD /\
    eval_operand (Lit 4w) allocated = SOME (n2w 4) /\
    (dyn ==> eval_operand (Lit 0w) allocated = SOME (n2w 0) /\
-     abi_decode_load CALLDATALOAD (n2w (0+(4+off)) : bytes32) allocated = n2w delta /\
+     abi_decode_load CALLDATALOAD (n2w (4+off) : bytes32) allocated = n2w delta /\
      4+delta < dimword (:256))` by
     gvs[abiDecoderContractTheory.abi_decode_source_opcode_def, eval_operand_def,
         abiDecoderContractTheory.abi_decode_load_def,
         abiDecoderContractTheory.abi_decode_source_def] >>
-  drule_all abiDecoderReentryPointerTheory.abi_decoder_member_pointer_sequence >>
+  drule_all (SIMP_RULE bool_ss [ADD_CLAUSES]
+    (Q.INST [`src_base` |-> `0`, `hi` |-> `Lit 0w`]
+      abiDecoderReentryPointerTheory.abi_decoder_member_pointer_sequence)) >>
   strip_tac >> rename1 `run_inst_seq (emitted_insts a first) allocated = OK ready` >>
   `(!q. Lit 4w = Var q ==> not_fresh_at a q) /\
    op_taint u (Lit 4w) = {} /\ op_prov H (Lit 4w) = NONE` by
@@ -1258,6 +1260,7 @@ Proof
     (qpat_x_assum `compile_getelemptr_abi _ _ _ _ _ _ _ = _` mp_tac >>
      Cases_on `dyn` >>
      simp[abiEncoderTheory.compile_getelemptr_abi_def,
+          abiEncoderTheory.compile_abi_decode_ptr_bound_def,
           abiEncoderTheory.compile_abi_dec_addr_def, comp_bind_def,
           comp_ignore_bind_def, comp_return_def] >>
      rpt (pairarg_tac >> fs[]) >> strip_tac >> gvs[] >>

@@ -487,7 +487,7 @@ Proof
  `alloca_room unit.cu_context func actual` by
    (irule deploy_ctor_frontier_alloca_room >>
     qexistsl [`imm_len tops`, `ARB:instruction`] >> simp[] >>
-    drule ctorDeployImmBudgetTheory.deploy_imm_alloca_budget_ok >> decide_tac) >>
+    drule ctorDeployImmBudgetTheory.deploy_imm_alloca_budget_ok >> simp[] >> decide_tac) >>
  simp[] >> qexistsl [`ce1`, `st1`, `st2`, `fargs`, `initial`, `actual`] >>
  asm_rewrite_tac[]
 QED
