@@ -402,3 +402,126 @@ Proof
   rpt strip_tac >> simp[sccp_transfer_inst_def] >>
   IF_CASES_TAC >> simp[]
 QED
+
+Theorem foldl_bottom_preserves_const[local]:
+  !outs st v c.
+    FLOOKUP (FOLDL (\l v. l |+ (v, CL_Bottom)) st outs) v =
+      SOME (CL_Const c) ==>
+    ~MEM v outs /\ FLOOKUP st v = SOME (CL_Const c)
+Proof
+  Induct >- simp[] >> simp[] >> rpt gen_tac >> strip_tac >>
+  first_x_assum (qspecl_then [`st |+ (h, CL_Bottom)`, `v`, `c`] mp_tac) >>
+  simp[] >> strip_tac >>
+  `v <> h` by (CCONTR_TAC >> gvs[FLOOKUP_UPDATE]) >>
+  gvs[FLOOKUP_UPDATE]
+QED
+
+Theorem const_sound_after_step_bottom[local]:
+  !st fuel ctx inst s s'.
+    const_sound st s /\
+    step_inst fuel ctx inst s = OK s' /\
+    ~is_terminator inst.inst_opcode ==>
+    const_sound (FOLDL (\l v. l |+ (v, CL_Bottom)) st
+                  inst.inst_outputs) s'
+Proof
+  rpt strip_tac >> rw[const_sound_def] >> rpt strip_tac >>
+  drule foldl_bottom_preserves_const >> strip_tac >>
+  `lookup_var v s' = lookup_var v s` by
+    metis_tac[step_preserves_non_output_vars] >>
+  fs[const_sound_def, lookup_var_def]
+QED
+
+Theorem const_sound_single_output[local]:
+  !st fuel ctx inst s s' out cv.
+    const_sound st s /\
+    step_inst fuel ctx inst s = OK s' /\
+    ~is_terminator inst.inst_opcode /\
+    inst.inst_outputs = [out] /\
+    (!c. cv = CL_Const c ==> FLOOKUP s'.vs_vars out = SOME c) ==>
+    const_sound (st |+ (out, cv)) s'
+Proof
+  rpt strip_tac >> rw[const_sound_def, FLOOKUP_UPDATE] >>
+  rpt strip_tac >> Cases_on `v = out` >> gvs[] >>
+  `lookup_var v s' = lookup_var v s` by (
+    irule step_preserves_non_output_vars >>
+    qexistsl_tac [`ctx`, `fuel`, `inst`] >> simp[MEM]) >>
+  fs[const_sound_def, lookup_var_def]
+QED
+
+Theorem const_sound_after_terminator[local]:
+  !lat fuel ctx inst s s'.
+    const_sound lat.sl_vals s /\
+    is_terminator inst.inst_opcode /\
+    step_inst fuel ctx inst s = OK s' ==>
+    const_sound lat.sl_vals s'
+Proof
+  rpt strip_tac >> fs[const_sound_def] >> rpt strip_tac >>
+  `lookup_var v s' = lookup_var v s`
+    by metis_tac[step_terminator_preserves_vars] >>
+  fs[lookup_var_def]
+QED
+
+Theorem const_sound_no_outputs[local]:
+  !st fuel ctx inst s s'.
+    const_sound st s /\
+    inst.inst_outputs = [] /\
+    ~is_terminator inst.inst_opcode /\
+    step_inst fuel ctx inst s = OK s' ==>
+    const_sound st s'
+Proof
+  rpt strip_tac >> fs[const_sound_def] >> rpt strip_tac >>
+  `lookup_var v s' = lookup_var v s` by (
+    irule step_preserves_non_output_vars >> metis_tac[MEM]) >>
+  fs[lookup_var_def]
+QED
+
+Theorem sccp_transfer_sound:
+  !fn. transfer_sound (\lat s. lat.sl_executable ==> const_sound lat.sl_vals s)
+         sccp_transfer_inst fn
+Proof
+  simp[transfer_sound_def] >> rpt strip_tac >>
+  rename1 `step_inst fuel run_ctx inst s = OK s_next` >>
+  reverse (Cases_on `lat.sl_executable`)
+  >- fs[sccp_transfer_inst_def] >>
+  fs[] >>
+  drule step_inst_ok_imp_not_phi >> strip_tac >>
+  Cases_on `is_terminator inst.inst_opcode`
+  >- (simp[sccp_transfer_terminator_vals] >>
+      irule const_sound_after_terminator >> metis_tac[]) >>
+  `const_sound (FOLDL (\l v. l |+ (v, CL_Bottom))
+      lat.sl_vals inst.inst_outputs) s_next` by
+    (irule const_sound_after_step_bottom >> metis_tac[]) >>
+  Cases_on `inst.inst_outputs`
+  >- (simp[sccp_transfer_inst_def] >>
+      irule const_sound_no_outputs >> metis_tac[]) >>
+  rename1 `inst.inst_outputs = out::outs` >>
+  Cases_on `outs`
+  >- (Cases_on `inst.inst_opcode = ASSIGN`
+      >- (Cases_on `inst.inst_operands`
+          >- gvs[sccp_transfer_inst_def, FOLDL] >>
+          rename1 `inst.inst_operands = op::ops` >>
+          Cases_on `ops`
+          >- (simp[sccp_transfer_inst_def] >>
+              irule const_sound_single_output >>
+              reverse conj_tac
+              >- (qexistsl_tac [`run_ctx`, `fuel`, `inst`, `s`] >> simp[]) >>
+              rpt strip_tac >>
+              drule_all step_assign_result >> strip_tac >>
+              drule_all const_eval_operand_sound >> strip_tac >>
+              gvs[update_var_def, FLOOKUP_UPDATE]) >>
+          gvs[sccp_transfer_inst_def, FOLDL]) >>
+      Cases_on `is_sccp_foldable inst.inst_opcode`
+      >- (simp[sccp_transfer_inst_def] >>
+          irule const_sound_single_output >>
+          reverse conj_tac
+          >- (qexistsl_tac [`run_ctx`, `fuel`, `inst`, `s`] >> simp[]) >>
+          rpt strip_tac >>
+          irule const_try_fold_sound >> metis_tac[]) >>
+      gvs[sccp_transfer_inst_def, FOLDL]) >>
+  Cases_on `inst.inst_opcode = ASSIGN`
+  >- (Cases_on `inst.inst_operands`
+      >- gvs[sccp_transfer_inst_def, FOLDL] >>
+      rename1 `inst.inst_operands = src::rest` >>
+      Cases_on `rest` >> gvs[sccp_transfer_inst_def, FOLDL]) >>
+  gvs[sccp_transfer_inst_def, FOLDL]
+QED
