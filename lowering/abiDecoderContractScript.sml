@@ -288,10 +288,18 @@ Proof
   gvs[WORD_ADD_0] >>
   `eval_operand src s1 = SOME p /\ eval_operand hi s1 = SOME h` by metis_tac[] >>
   `w2n p <= w2n p` by simp[] >>
-  drule_all compile_abi_decode_range_check_sequence >> strip_tac >>
   drule_all (SIMP_RULE (srw_ss()) []
     (Q.INST [`opc` |-> `ADD`] abi_decode_pure_emit_frame)) >> strip_tac >>
   imp_res_tac inst_extends_emit_op >>
+  Cases_on `opc = MLOAD` >> gvs[]
+  >- (`eval_operand hi s1 = SOME h` by metis_tac[] >>
+      drule_all compile_abi_decode_end_check_sequence >> strip_tac >>
+      imp_res_tac compile_abi_decode_end_check_shape >>
+      drule_all abi_decode_sequence_chain >> strip_tac >>
+      goal_assum (drule_at Any) >> simp[]) >>
+  `eval_operand src s1 = SOME p /\ eval_operand hi s1 = SOME h /\
+   w2n p <= w2n p` by metis_tac[arithmeticTheory.LESS_EQ_REFL] >>
+  drule_all compile_abi_decode_range_check_sequence >> strip_tac >>
   imp_res_tac compile_abi_decode_range_check_shape >>
   drule_all abi_decode_sequence_chain >> strip_tac >>
   goal_assum (drule_at Any) >> simp[]
@@ -315,8 +323,15 @@ Proof
   gvs[compile_abi_decode_to_buf_def, comp_bind_def, comp_ignore_bind_def,
       comp_return_def] >>
   pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >>
-  rename1 `compile_abi_decode_range_check src item_end hi c1 = ((),final)` >>
-  drule compile_abi_decode_range_check_fragment_shape >> strip_tac >>
+  rename1 `emit_op ADD [src; Lit 0w] st = (item_end,c1)` >>
+  rename1 `_ c1 = ((),final)` >>
+  `final.cs_blocks = c1.cs_blocks /\ final.cs_current_bb = c1.cs_current_bb /\
+   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+     (emitted_insts c1 final) /\ inst_extends c1 final` by
+    (Cases_on `opc = MLOAD` >> fs[] >>
+     metis_tac[compile_abi_decode_range_check_fragment_shape,
+               compile_abi_decode_end_check_fragment_shape]) >>
+  pop_assum strip_assume_tac >>
   qpat_x_assum `inst_extends c1 final` (assume_tac o REWRITE_RULE [inst_extends_def]) >>
   qpat_x_assum `emit_op _ _ _ = _` mp_tac >>
   simp[emit_op_def, comp_bind_def, comp_ignore_bind_def, comp_return_def, fresh_var_def,
