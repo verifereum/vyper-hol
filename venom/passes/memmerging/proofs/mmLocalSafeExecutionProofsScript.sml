@@ -2379,41 +2379,6 @@ Proof
   qexists `t` >> fs[mm_local_zero_cut_def]
 QED
 
-Theorem mm_local_emitted_stopping_result:
-  n < LENGTH is /\ t0.vs_inst_idx = LENGTH pre /\
-  mm_flat_map_supply f supply (TAKE n is) = (pre ++ out,esn) /\
-  (!es. f es (EL n is) = ([EL n is],es)) /\
-  mm_flat_map_supply f supply is = (bb'.bb_instructions,fin) /\
-  mm_local_exec_prefix fuel ctx out t0 t /\
-  ~(?err. dft_exec_suffix fuel ctx [EL n is] s = Error err) /\
-  (is_terminator (EL n is).inst_opcode \/
-    ~(?u. step_inst fuel ctx (EL n is) s = OK u)) /\
-  lift_result rok rhalt rabort
-    (dft_exec_suffix fuel ctx [EL n is] s)
-    (dft_exec_suffix fuel ctx [EL n is] t) ==>
-  lift_result rok rhalt rabort
-    (dft_exec_suffix fuel ctx [EL n is] s) (exec_block fuel ctx bb' t0)
-Proof
-  strip_tac >>
-  Cases_on `mm_flat_map_supply f esn (DROP (SUC n) is)` >>
-  rename1 `mm_flat_map_supply f esn (DROP (SUC n) is) = (tail,es')` >>
-  `mm_flat_map_supply f esn (DROP n is) = (EL n is :: tail,es')` by
-    (gvs[arithmeticTheory.ADD1] >>
-     simp[rich_listTheory.DROP_EL_CONS, mm_flat_map_supply_def]) >>
-  `mm_flat_map_supply f supply is = (pre ++ out ++ EL n is :: tail,es')` by
-    (drule_all mm_local_flat_map_supply_append >> simp[TAKE_DROP, APPEND_ASSOC]) >>
-  `bb'.bb_instructions = pre ++ out ++ EL n is :: tail` by metis_tac[pairTheory.PAIR_EQ] >>
-  `exec_block fuel ctx bb' t0 = dft_exec_suffix fuel ctx (out ++ EL n is :: tail) t0` by
-    (irule dft_exec_suffix_boundary >>
-     `LENGTH pre - (LENGTH out + LENGTH pre) = 0` by decide_tac >>
-     simp[listTheory.DROP_APPEND]) >>
-  drule mm_local_exec_prefix_suffix >>
-  disch_then (qspec_then `EL n is :: tail` assume_tac) >>
-  Cases_on `is_terminator (EL n is).inst_opcode` >- gvs[dft_exec_suffix_def] >>
-  Cases_on `step_inst fuel ctx (EL n is) s` >> gvs[dft_exec_suffix_def, lift_result_def] >>
-  Cases_on `step_inst fuel ctx (EL n is) t` >> gvs[dft_exec_suffix_def, lift_result_def]
-QED
-
 Theorem mm_local_emitted_stopping_trace:
   n < LENGTH is /\ t0.vs_inst_idx = LENGTH pre /\
   mm_flat_map_supply f supply (TAKE n is) = (pre ++ out,esn) /\

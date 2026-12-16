@@ -614,3 +614,30 @@ Proof
   drule_all transform_block_memzero_supply_inst_wf >> strip_tac >>
   drule_all mm_transform_modes_inst_wf >> simp[]
 QED
+
+Theorem mm_local_prefix_inst_wf:
+  !fn0 supply index k bb sk.
+  fn_inst_wf fn0 /\ index < LENGTH fn0.fn_blocks /\ k <= 4 /\
+  mm_local_prefix fn0 supply index k = (bb,sk) ==>
+  fn_inst_wf (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)
+Proof
+  ntac 3 gen_tac >> Induct_on `k`
+  >- simp[mm_local_prefix_zero, LUPDATE_SAME] >>
+  rpt gen_tac >> strip_tac >>
+  `k < 4` by decide_tac >>
+  Cases_on `mm_local_prefix fn0 supply index k` >>
+  rename1 `mm_local_prefix fn0 supply index k = (prev,sp)` >>
+  `fn_inst_wf (fn0 with fn_blocks := LUPDATE prev index fn0.fn_blocks)` by
+    (first_x_assum irule >> simp[]) >>
+  `EVERY inst_wf prev.bb_instructions` by
+    (gvs[fn_inst_wf_compute, EVERY_MEM] >> metis_tac[MEM_LUPDATE]) >>
+  `mm_local_phase (mm_local_prefix_dfg fn0 supply index k)
+    (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
+    (prev,sp) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
+  `EVERY inst_wf bb.bb_instructions` by
+    (Cases_on `EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]` >>
+     gvs[mm_local_phase_def] >>
+     metis_tac[transform_block_mode_supply_inst_wf,
+       transform_block_memzero_supply_inst_wf]) >>
+  gvs[fn_inst_wf_compute, EVERY_MEM, MEM_LUPDATE] >> metis_tac[]
+QED

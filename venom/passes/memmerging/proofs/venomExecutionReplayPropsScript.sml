@@ -7,7 +7,7 @@ Ancestors
   venomExecSemantics venomExecProofs venomInstProofs venomInstProps
   venomWfProps stateFrame stateEquivProofs execEquivProofs
   instIdxIndep passSharedFrame contextCodegenRel o1ContractCfgNorm
-  dfgCorrectnessProof rich_list list
+  dfgCorrectnessProof mmTransformSupply rich_list list
 Libs
   wordsLib finite_mapLib stepInstBaseLib
 
@@ -909,4 +909,94 @@ Proof
   simp[venomExecSemanticsTheory.run_block_def, lift_result_def]
 QED
 
+Definition mm_local_exec_prefix_def:
+  (mm_local_exec_prefix fuel ctx [] s t <=> t = s) /\
+  (mm_local_exec_prefix fuel ctx (i::is) s t <=>
+    ~is_terminator i.inst_opcode /\
+    ?u. step_inst fuel ctx i s = OK u /\
+      mm_local_exec_prefix fuel ctx is
+        (u with vs_inst_idx := SUC s.vs_inst_idx) t)
+End
 
+Theorem mm_local_exec_prefix_append:
+  !xs ys fuel ctx s t.
+    mm_local_exec_prefix fuel ctx (xs ++ ys) s t <=>
+    ?u. mm_local_exec_prefix fuel ctx xs s u /\
+        mm_local_exec_prefix fuel ctx ys u t
+Proof
+  Induct_on `xs` >> simp[mm_local_exec_prefix_def] >> metis_tac[]
+QED
+
+Theorem mm_local_exec_prefix_single:
+  mm_local_exec_prefix fuel ctx [i] s t <=>
+  ~is_terminator i.inst_opcode /\
+  ?u. step_inst fuel ctx i s = OK u /\
+    t = u with vs_inst_idx := SUC s.vs_inst_idx
+Proof
+  simp[mm_local_exec_prefix_def]
+QED
+
+Theorem mm_local_exec_prefix_cursor:
+  !is fuel ctx s t.
+    mm_local_exec_prefix fuel ctx is s t ==>
+    t.vs_inst_idx = s.vs_inst_idx + LENGTH is
+Proof
+  Induct_on `is` >> simp[mm_local_exec_prefix_def] >> rpt strip_tac >>
+  first_x_assum drule >> simp[]
+QED
+
+Theorem mm_local_exec_prefix_suffix:
+  !xs fuel ctx s t ys.
+    mm_local_exec_prefix fuel ctx xs s t ==>
+    dft_exec_suffix fuel ctx (xs ++ ys) s = dft_exec_suffix fuel ctx ys t
+Proof
+  Induct_on `xs` >> simp[mm_local_exec_prefix_def] >> rpt strip_tac >>
+  simp[Once dft_exec_suffix_def] >> metis_tac[]
+QED
+
+Theorem mm_local_flat_map_supply_append:
+  !xs ys f s out t tail u.
+    mm_flat_map_supply f s xs = (out,t) /\
+    mm_flat_map_supply f t ys = (tail,u) ==>
+    mm_flat_map_supply f s (xs ++ ys) = (out ++ tail,u)
+Proof
+  Induct_on `xs` >> simp[mm_flat_map_supply_def] >> rpt gen_tac >>
+  Cases_on `f s h` >> Cases_on `mm_flat_map_supply f r xs` >>
+  simp[] >> strip_tac >> gvs[] >>
+  first_x_assum drule >> simp[pairTheory.pair_case_eq]
+QED
+
+Theorem mm_local_emitted_stopping_result:
+  n < LENGTH is /\ t0.vs_inst_idx = LENGTH pre /\
+  mm_flat_map_supply f supply (TAKE n is) = (pre ++ out,esn) /\
+  (!es. f es (EL n is) = ([EL n is],es)) /\
+  mm_flat_map_supply f supply is = (bb'.bb_instructions,fin) /\
+  mm_local_exec_prefix fuel ctx out t0 t /\
+  ~(?err. dft_exec_suffix fuel ctx [EL n is] s = Error err) /\
+  (is_terminator (EL n is).inst_opcode \/
+    ~(?u. step_inst fuel ctx (EL n is) s = OK u)) /\
+  lift_result rok rhalt rabort
+    (dft_exec_suffix fuel ctx [EL n is] s)
+    (dft_exec_suffix fuel ctx [EL n is] t) ==>
+  lift_result rok rhalt rabort
+    (dft_exec_suffix fuel ctx [EL n is] s) (exec_block fuel ctx bb' t0)
+Proof
+  strip_tac >>
+  Cases_on `mm_flat_map_supply f esn (DROP (SUC n) is)` >>
+  rename1 `mm_flat_map_supply f esn (DROP (SUC n) is) = (tail,es')` >>
+  `mm_flat_map_supply f esn (DROP n is) = (EL n is :: tail,es')` by
+    (gvs[arithmeticTheory.ADD1] >>
+     simp[rich_listTheory.DROP_EL_CONS, mm_flat_map_supply_def]) >>
+  `mm_flat_map_supply f supply is = (pre ++ out ++ EL n is :: tail,es')` by
+    (drule_all mm_local_flat_map_supply_append >> simp[TAKE_DROP, APPEND_ASSOC]) >>
+  `bb'.bb_instructions = pre ++ out ++ EL n is :: tail` by metis_tac[pairTheory.PAIR_EQ] >>
+  `exec_block fuel ctx bb' t0 = dft_exec_suffix fuel ctx (out ++ EL n is :: tail) t0` by
+    (irule dft_exec_suffix_boundary >>
+     `LENGTH pre - (LENGTH out + LENGTH pre) = 0` by decide_tac >>
+     simp[listTheory.DROP_APPEND]) >>
+  drule mm_local_exec_prefix_suffix >>
+  disch_then (qspec_then `EL n is :: tail` assume_tac) >>
+  Cases_on `is_terminator (EL n is).inst_opcode` >- gvs[dft_exec_suffix_def] >>
+  Cases_on `step_inst fuel ctx (EL n is) s` >> gvs[dft_exec_suffix_def, lift_result_def] >>
+  Cases_on `step_inst fuel ctx (EL n is) t` >> gvs[dft_exec_suffix_def, lift_result_def]
+QED
