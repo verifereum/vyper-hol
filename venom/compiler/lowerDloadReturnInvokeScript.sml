@@ -14,17 +14,17 @@ Theorem ld_return_invoke_S_core[local]:
   eval_operands ops t = SOME argsT /\ setup_callee calleeT argsT t = SOME ct /\
   run_blocks fuel ctx calleeT ct = IntRet rt u /\
   ^ld_probe_R (\lo C C' vs0 Sigma names fn fn'.
-      ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\ Q vs0) ^ld_probe_point ^ld_probe_terminal
+      ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\ Q vs0) ^ld_stopped_probe_point ^ld_probe_terminal
     fuel ctx calleeT ct (IntRet rt u) /\
   bind_outputs ti.inst_outputs rt.iret_values
     (adopt_return_fmp rt (merge_callee_state t u)) = SOME q ==>
   ^ld_probe_S (\lo C C' vs0 Sigma names fn fn'.
-      ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\ Q vs0) ^ld_probe_point ^ld_probe_terminal
+      ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\ Q vs0) ^ld_stopped_probe_point ^ld_probe_terminal
     fuel ctx ti t (OK q)
 Proof
   qabbrev_tac `Ambient = (\lo C C' vs0 Sigma names fn fn'.
       ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\ Q vs0)` >>
-  qabbrev_tac `Point = ^ld_probe_point` >>
+  qabbrev_tac `Point = ^ld_stopped_probe_point` >>
   qabbrev_tac `Terminal = ^ld_probe_terminal` >>
   strip_tac >> simp[NoAsms] >> rpt gen_tac >> strip_tac >>
   simp[is_terminator_def] >> gen_tac >> disch_tac >>
@@ -54,7 +54,7 @@ Proof
   drule_all ld_invoke_guarded_push_static >> strip_tac >>
   qabbrev_tac `Ambient = (\lo C C' vs0 Sigma names fn fn'.
       ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\ Q vs0)` >>
-  qabbrev_tac `Point = ^ld_probe_point` >>
+  qabbrev_tac `Point = ^ld_stopped_probe_point` >>
   qabbrev_tac `Entry = ^ld_probe_entry` >>
   qpat_x_assum `_ Ambient Point Terminal fuel ctx calleeT ct (IntRet rt u)` mp_tac >>
   simp[NoAsms] >> disch_tac >>
@@ -81,11 +81,11 @@ Theorem ld_return_invoke_S_static:
   lookup_function nm ctx.ctx_functions = SOME calleeT /\
   eval_operands ops t = SOME argsT /\ setup_callee calleeT argsT t = SOME ct /\
   run_blocks fuel ctx calleeT ct = IntRet rt u /\
-  ^ld_probe_R ^ld_covered_ambient_static ^ld_probe_point ^ld_probe_terminal
+  ^ld_probe_R ^ld_covered_ambient_static ^ld_stopped_probe_point ^ld_probe_terminal
     fuel ctx calleeT ct (IntRet rt u) /\
   bind_outputs ti.inst_outputs rt.iret_values
     (adopt_return_fmp rt (merge_callee_state t u)) = SOME q ==>
-  ^ld_probe_S ^ld_covered_ambient_static ^ld_probe_point ^ld_probe_terminal
+  ^ld_probe_S ^ld_covered_ambient_static ^ld_stopped_probe_point ^ld_probe_terminal
     fuel ctx ti t (OK q)
 Proof
   mp_tac (Q.INST [`Q` |-> `\vs0. T`] ld_return_invoke_S_core) >>
@@ -98,11 +98,11 @@ Theorem ld_return_invoke_S:
   lookup_function nm ctx.ctx_functions = SOME calleeT /\
   eval_operands ops t = SOME argsT /\ setup_callee calleeT argsT t = SOME ct /\
   run_blocks fuel ctx calleeT ct = IntRet rt u /\
-  ^ld_probe_R ^ld_covered_ambient ^ld_probe_point ^ld_probe_terminal
+  ^ld_probe_R ^ld_covered_ambient ^ld_stopped_probe_point ^ld_probe_terminal
     fuel ctx calleeT ct (IntRet rt u) /\
   bind_outputs ti.inst_outputs rt.iret_values
     (adopt_return_fmp rt (merge_callee_state t u)) = SOME q ==>
-  ^ld_probe_S ^ld_covered_ambient ^ld_probe_point ^ld_probe_terminal
+  ^ld_probe_S ^ld_covered_ambient ^ld_stopped_probe_point ^ld_probe_terminal
     fuel ctx ti t (OK q)
 Proof
   `(\lo C C' vs0 Sigma names fn fn'.

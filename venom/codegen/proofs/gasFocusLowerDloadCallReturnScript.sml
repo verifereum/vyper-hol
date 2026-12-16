@@ -42,6 +42,8 @@ Theorem ld_focus_invoke_pop_correlated:
   active_inst fn' nexti (q with vs_inst_idx := SUC t.vs_inst_idx) ==>
   ?PG1 G1 tn1 inst1 s1 t1 A1 frames1 N1 X p1 h.
     ld_sync lo P C vs0 stk PG1 G1 tn1 fn inst1 s1 t1 A1 frames1 N1 /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG1 G1 tn1 fn inst1 s1 /\
     ^ld_probe_stable lo P Sigma names fs0 f0 A0 A1 frames1 /\
     fn' = ld_image (HD frames1) /\
     ld_envelope (HD frames1).lf_supply fn s1 s1.vs_inst_idx X p1 /\
@@ -307,9 +309,23 @@ Resume ld_focus_invoke_pop_correlated[readings]:
     LENGTH sr.vs_gas_readings <= LENGTH h.lf_src.vs_gas_readings) (g::fs)` by
     (qpat_x_assum `EVERY (\h. h.lf_src.vs_gas_readings = _ /\ _) (f::fs)` mp_tac >>
      simp[Abbr `g`]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG (DRESTRICT G keep) tn1 fn next
+    (sr with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (irule o1LowerDloadRunnerBoundaryTheory.ld_runner_invoke_before_decode >>
+     conj_tac
+     >- (`active_inst fn inst s` by metis_tac[ld_sync_source] >>
+         qpat_assum `ALL_DISTINCT (MAP _ fn.fn_blocks)` (fn labels =>
+           qpat_assum `active_inst fn inst s` (fn active =>
+             qx_choose_then `source_bb` strip_assume_tac
+               (MATCH_MP lowerDloadSafetyAmbientTheory.ld_active_lookup (CONJ labels active)))) >>
+         qexistsl_tac [`source_bb`, `sf`, `inst`] >> simp[venomInstTheory.get_instruction_def]) >>
+     qpat_assum `ld_sync _ _ _ _ stk PG (DRESTRICT G keep) tn1 fn next _ _ _ _ _`
+       (strip_assume_tac o MATCH_MP ld_sync_source) >> first_assum ACCEPT_TAC) >>
   qexistsl_tac [`PG`, `DRESTRICT G keep`, `tn1`, `next`,
     `sr with vs_inst_idx := SUC s.vs_inst_idx`,
     `q with vs_inst_idx := SUC t.vs_inst_idx`, `B`, `g::fs`, `N`, `Y`, `p+1`, `0`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
   simp[NoAsms, listTheory.HD] >>

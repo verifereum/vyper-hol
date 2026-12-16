@@ -5,6 +5,7 @@ Ancestors decoderNavigationPtr fragGasOriginPtr fragGasSeqPtr fragGasSeqMem frag
   entryDispatchPtr typedCopyArrayPtr ptrSafeRun ptrDiscipline
   codegenRel emitHelperProps contextCodegenRel exprLoweringProps
   venomExecSemantics venomState venomInst finite_map pred_set words list arithmetic
+  decodeAbortDefs[qualified]
 
 Theorem decoder_index_backedge_ptr_core_uniform_origin_frame:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -188,6 +189,19 @@ Proof
     simp[FLOOKUP_UPDATE] >>
   qexistsl_tac [`H`, `u`, `jump_to hdr ss`] >>
   simp[] >> gen_tac >> strip_tac >> gen_tac >>
+  `EVERY (\i. i.inst_opcode <> ASSERT) (abi_decode_backedge_insts id iv nv (Var q) hdr)` by
+    simp[abi_decode_backedge_insts_def, Abbr `ainst`, Abbr `store`, mk_inst_def] >>
+  `!g u st. LENGTH prefix <= st.vs_inst_idx ==>
+     ~(lookup_block st.vs_current_bb fn.fn_blocks = SOME bb /\
+       decode_stop g u fn st)` by
+    (rpt strip_tac >>
+     `decode_abort_prefix_at bb st` by
+       metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
+     drule decodeAbortDefsTheory.decode_abort_prefix_requires_assert >> strip_tac >>
+     qpat_x_assum `MEM _ (DROP _ _)` mp_tac >> simp[rich_listTheory.DROP_APPEND2] >>
+     strip_tac >> drule rich_listTheory.MEM_DROP_IMP >> strip_tac >>
+     qpat_assum `EVERY _ (abi_decode_backedge_insts _ _ _ _ _)`
+       (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
   simp[ptr_safe_run_def, Once ptr_safe_block_def,
        get_instruction_def, abi_decode_backedge_insts_def, EL_APPEND_EQN] >>
   simp[step_inst_non_invoke, Abbr `ainst`, mk_inst_def, is_terminator_def,

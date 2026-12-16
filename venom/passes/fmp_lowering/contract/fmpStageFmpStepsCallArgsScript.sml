@@ -1,6 +1,7 @@
 (* Argument transport for the FMP stage's internal calls. *)
 Theory fmpStageFmpStepsCallArgs
 Ancestors
+  decodeStopReach decodeAbortDefs
   fmpStageOpBase fmpStageRel unitShapeDefs
   venomExecSemantics venomState venomInst ptrDiscipline o1PassContract list
 
@@ -36,7 +37,16 @@ Theorem fmp_stage_invoke_arguments:
       fmp_value_rel sm (EL k (MAP (op_prov G) ops)) {}
         (EL k args) (EL k ys))
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\
+    ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  `taint_ok fn tn inst s` by metis_tac[] >>
   `opaque_use_ok fn` by gvs[o1_fn_shape_def, fn_shape_ok_def] >>
   `inst.inst_operands = Label nm :: ops` by
     gvs[decode_invoke_def, AllCaseEqs()] >>
@@ -46,8 +56,8 @@ Proof
      >- (spose_not_then assume_tac >>
          `retpc_use_ok inst v` by metis_tac[opaque_use_ok_retpc_use, MEM] >>
          gvs[retpc_use_ok_def]) >>
-     qpat_x_assum `taint_ok _ _ _ _` mp_tac >>
-     simp[taint_ok_def] >> metis_tac[MEM]) >>
+     `MEM arg inst.inst_operands` by simp[MEM] >>
+     gvs[taint_ok_def] >> metis_tac[]) >>
   drule eval_operands_transport >>
   disch_then (qspecl_then [`t`, `\op x y. fmp_value_rel sm (op_prov G op) {} x y`] mp_tac) >>
   impl_tac

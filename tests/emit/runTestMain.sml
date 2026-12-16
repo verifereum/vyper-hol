@@ -5,8 +5,14 @@ structure RunTestMain = struct
   structure Decode = JsonTraceDecodeFn (
     structure B = JsonImportCV
     structure AST = AST
-    fun translate_annotated_ast ast = JsonImportCV.Encoded
-      (RunTestML.translate_annotated_ast (JsonImportCV.encode ast))
+    fun translate_annotated_ast ast = let
+      val translated = RunTestML.translate_annotated_ast (JsonImportCV.encode ast)
+      val () = case translated of
+         Pair (Num 1, Pair (sources, _)) =>
+           if has_rejected_expr sources then raise Fail "frontend rejected an expression"
+           else ()
+       | _ => ()
+    in JsonImportCV.Encoded translated end
   )
 
   fun quote_string escape_bytes s = let
@@ -40,6 +46,11 @@ structure RunTestMain = struct
       | go (Pair (a,b)) rest = "P " :: go a (" " :: go b rest)
   in String.concat (go cv []) end
 
+  fun report name status fields = let
+    val fields = ["\"name\":" ^ quote name, "\"status\":" ^ quote status] @ fields
+    val () = TextIO.output (TextIO.stdOut,"{" ^ String.concatWith "," fields ^ "}\n")
+  in TextIO.flushOut TextIO.stdOut end
+
   fun execute live dump (name,traces) = let
     val input = JsonImportCV.encode (JsonImportCV.mk_list
       (traces,JsonImportCV.named_type {Thy="vyperTestRunner",Tyop="trace"}))
@@ -50,14 +61,25 @@ structure RunTestMain = struct
           if flag=0 orelse flag=1 then (flag=1,cv_string text)
           else raise Fail "invalid emitted result flag"
       | _ => raise Fail "invalid emitted result summary"
-    val fields = ["\"name\":" ^ quote name,
-      "\"status\":" ^ quote (if passed then "passed" else "failed")] @
+    val fields =
       (if passed then [] else ["\"error\":" ^ quote_bytes message]) @
       (if dump then ["\"input\":" ^ quote (encoding input),
                      "\"result\":" ^ quote (encoding result)] else [])
-    val () = TextIO.output (TextIO.stdOut,"{" ^ String.concatWith "," fields ^ "}\n")
-    val () = TextIO.flushOut TextIO.stdOut
+    val () = report name (if passed then "passed" else "failed") fields
   in passed end
+
+  fun run_case live dump (name,decode) = let
+    fun refused e =
+      (report name "decode-error" ["\"error\":" ^ quote (JSONErrors.exnMessage e)];
+       NONE)
+    val traces = SOME (decode ())
+      handle e as Fail _ => refused e
+           | e as JSONErrors.JSONError _ => refused e
+  in
+    case traces of
+      SOME traces => execute live dump (name,traces)
+    | NONE => false
+  end
 
   fun main () = let
     val (live,args) = case CommandLine.arguments () of
@@ -76,9 +98,9 @@ structure RunTestMain = struct
     val json = case path of
         SOME file => jsonDocumentLib.parse_file file
       | NONE => jsonDocumentLib.parse_document (JSONParser.openStream TextIO.stdIn)
-    val cases = Decode.decode_cases json
+    val cases = Decode.decode_native_cases json
     val () = if null cases then raise Fail "input contains no test cases" else ()
-    val passed = List.foldl (fn (item,all) => execute live dump item andalso all) true cases
+    val passed = List.foldl (fn (item,all) => run_case live dump item andalso all) true cases
   in if passed then ()
      else OS.Process.exit OS.Process.failure end
 end

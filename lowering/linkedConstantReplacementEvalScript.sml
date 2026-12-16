@@ -10,7 +10,7 @@ Theorem eval_closed_constant_expr:
   vyperSubscriptOverlap$accesses_expr e = [] /\
   constant_value mods imms e = SOME v /\
   env.type_defs = type_env_all_modules mods /\ well_typed_expr env e /\
-  get_tenv cx = type_env_all_modules mods ==>
+  ALOOKUP cx.sources cx.txn.target = SOME mods ==>
   !st. eval_expr cx e st = (INL (Value v),st)
 Proof
   `!x. accesses_expr x = [] ==> type_place_expr env x = NONE` by
@@ -24,12 +24,12 @@ Proof
   `(!mods imms e v.
      constant_value mods imms e = SOME v /\ constant_expr mods e /\
      accesses_expr e = [] /\ well_typed_expr env e /\
-     env.type_defs = type_env_all_modules mods /\ get_tenv cx = type_env_all_modules mods ==>
+     env.type_defs = type_env_all_modules mods /\ ALOOKUP cx.sources cx.txn.target = SOME mods ==>
      !st. eval_expr cx e st = (INL (Value v),st)) /\
    (!mods imms es vs.
      constant_values mods imms es = SOME vs /\ EVERY (constant_expr mods) es /\
      accesses_exprs es = [] /\ well_typed_exprs env es /\
-     env.type_defs = type_env_all_modules mods /\ get_tenv cx = type_env_all_modules mods ==>
+     env.type_defs = type_env_all_modules mods /\ ALOOKUP cx.sources cx.txn.target = SOME mods ==>
      !st. eval_exprs cx es st = (INL vs,st) /\
           LIST_REL (\e v. eval_expr cx e st = (INL (Value v),st)) es vs)` suffices_by
     (strip_tac >> strip_tac >>
@@ -41,6 +41,10 @@ Proof
     gvs[accesses_expr_def]
   >~ [`Literal`] >-
     gvs[constant_value_def, Once evaluate_def, return_def]
+  >~ [`constant_value _ _ (FlagMember _ key _)`] >-
+    (PairCases_on `key` >>
+     gvs[constant_value_def, AllCaseEqs(), Once evaluate_def,
+         lookup_flag_mem_def, get_module_code_def, return_def])
   >~ [`IfExp`] >-
     (qpat_x_assum `well_typed_expr _ (IfExp _ _ _ _)` mp_tac >>
      simp[Once well_typed_expr_def] >> strip_tac >>
@@ -61,6 +65,7 @@ Proof
      `type_place_expr env e = NONE` by res_tac >>
      `well_typed_expr env e /\ well_typed_expr env e'` by
        gvs[Once well_typed_expr_def] >>
+     drule_then assume_tac get_tenv_sources >>
      gvs[constant_value_def, constant_expr_def, AllCaseEqs()] >>
      res_tac >> Cases_on `subscript_reads_base cx e e'` >>
      simp[Once evaluate_def, bind_def, return_def, read_result_def,
@@ -68,6 +73,7 @@ Proof
   >~ [`Attribute`] >-
     (`accesses_expr e = [] /\ well_typed_expr env e` by
        gvs[accesses_expr_def, Once well_typed_expr_def] >>
+     drule_then assume_tac get_tenv_sources >>
      gvs[constant_value_def, constant_expr_def, AllCaseEqs()] >>
      `well_formed_type env.type_defs (expr_type e)` by
        (Cases_on `e` >>
@@ -101,7 +107,9 @@ Proof
         rename1 `_ = SOME p` >> PairCases_on `p` >>
         gvs[code_slice_source_SOME, constant_builtin_def]) >>
      `evaluate_builtin cx st.accounts ty bt (MAP expr_type es) vs = INL v` by
-       metis_tac[evaluate_builtin_constant_context] >>
+       (drule_then assume_tac get_tenv_sources >>
+        qspecl_then [`bt`,`cx`,`mods`,`st.accounts`,`ty`,`MAP expr_type es`,`vs`]
+          mp_tac evaluate_builtin_constant_context >> simp[]) >>
      simp[Once evaluate_def, bind_def, ignore_bind_def, type_check_def, assert_def,
           get_accounts_def, lift_sum_def, return_def])
   >~ [`TypeBuiltin`] >-
@@ -110,7 +118,9 @@ Proof
      `EVERY (constant_expr mods) es` by fs[EVERY_MEM] >>
      res_tac >>
      `evaluate_type_builtin cx tb typ (MAP expr_type es) vs = INL v` by
-       metis_tac[evaluate_type_builtin_constant_context] >>
+       (drule_then assume_tac get_tenv_sources >>
+        qspecl_then [`tb`,`cx`,`mods`,`typ`,`MAP expr_type es`,`vs`]
+          mp_tac evaluate_type_builtin_constant_context >> simp[]) >>
      simp[Once evaluate_def, bind_def, ignore_bind_def, type_check_def,
           assert_def, return_def, lift_sum_def])
   >~ [`constant_values _ _ []`] >-

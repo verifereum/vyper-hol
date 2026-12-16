@@ -907,6 +907,11 @@ Proof
         (qpat_x_assum `run_from _ _ _ _ = _` mp_tac >>
          simp[run_from_def, Once exec_block_def] >>
          Cases_on `step_inst_base ret s` >> gvs[is_terminator_def]) >>
+      `~decode_stop G tn func s` by
+        (strip_tac >>
+         `?t. exec_block fuel ctx bb s = Abort Revert_abort t` by
+           metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
+         qpat_x_assum `run_from _ _ _ _ = Halt _` mp_tac >> simp[run_from_def]) >>
       qexistsl_tac [`G`, `tn`] >> gen_tac >> disch_tac >>
       `ptr_safe_step D lo fuel ctx func PG G tn ret s` by
         (qpat_x_assum `ptr_safe_run _ _ _ _ _ _ _ _ _` mp_tac >>
@@ -926,6 +931,11 @@ Proof
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `isPREFIX _ _` (mp_tac o REWRITE_RULE [APPEND]) >>
   strip_tac >> drule instruction_prefix_cursor >> strip_tac >> fs[] >>
+  `~decode_stop G tn func s` by
+    (strip_tac >>
+     `?t. exec_block fuel ctx bb s = Abort Revert_abort t` by
+       metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
+     qpat_x_assum `run_from _ _ _ _ = Halt _` mp_tac >> simp[run_from_def]) >>
   `step_inst fuel ctx h s = step_inst_base h s` by
     simp[step_inst_non_invoke] >>
   Cases_on `step_inst_base h s`

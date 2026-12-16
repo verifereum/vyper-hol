@@ -1,6 +1,7 @@
 (* The actual typed-array CFG scaffold; element execution is separate. *)
 Theory typedCopyArrayPtr
 Ancestors typedCopyTuplePtr context compileEnv emitHelper
+  decodeStopReach[qualified]
 
 Theorem compile_copy_sarray_typed_slow:
   !cenv dst dty src sty count sa sz.
@@ -107,6 +108,12 @@ Proof
      Cases_on `h.inst_opcode = PHI` >>
      gvs[venomExecSemanticsTheory.eval_phis_def,
          venomExecSemanticsTheory.phi_prefix_length_def]) >>
+  `~decode_stop G tn fn s` by
+    (strip_tac >> drule_all decodeStopReachTheory.decode_stop_head_opcode >>
+     Cases_on `inst.inst_opcode` >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def,
+        venomInstTheory.is_terminator_def]) >>
   simp[ptrSafeRunTheory.ptr_safe_run_def,
        Once ptrSafeRunTheory.ptr_safe_block_def] >>
   gvs[venomStateTheory.jump_to_def] >>

@@ -255,17 +255,6 @@ Proof
   gvs[supply_phi_inst_shape, supply_phi_pairs_update]
 QED
 
-Theorem supply_update_phis_inst_shape:
-  EVERY inst_shape_ok bb.bb_instructions /\
-  EVERY (\i. i.inst_opcode = PHI ==> ~MEM (Label new) i.inst_operands)
-    bb.bb_instructions ==>
-  EVERY inst_shape_ok
-    (update_phis_for_split old new repls bb).bb_instructions
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] supply_update_phis_inst_shape_at))
-QED
-
 Theorem supply_non_djmp_terminator_shape[local]:
   is_terminator inst.inst_opcode /\ inst.inst_opcode <> DJMP ==>
   (inst_shape_ok_at shape inst <=> label_positions_ok inst)
@@ -308,16 +297,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem supply_subst_terminator_inst_shape:
-  EVERY inst_wf bb.bb_instructions /\
-  EVERY inst_shape_ok bb.bb_instructions /\
-  ~MEM new (block_ir_labels bb) ==>
-  EVERY inst_shape_ok (subst_label_terminator old new bb).bb_instructions
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] supply_subst_terminator_inst_shape_at))
-QED
-
 Theorem supply_split_inst_shape_at:
   build_split_block_supply s pred target = (split,repls,s') ==>
   EVERY (inst_shape_ok_at shape) split.bb_instructions
@@ -329,14 +308,6 @@ Proof
   `inst.inst_opcode = ASSIGN \/ inst.inst_opcode = JMP` by metis_tac[] >>
   irule inst_shape_ok_at_from_o1 >>
   gvs[inst_shape_ok_def, is_read0_opcode_def]
-QED
-
-Theorem supply_split_inst_shape:
-  build_split_block_supply s pred target = (split,repls,s') ==>
-  EVERY inst_shape_ok split.bb_instructions
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] supply_split_inst_shape_at))
 QED
 
 Theorem supply_block_image_inst_shape_at:
@@ -366,17 +337,6 @@ Proof
   rpt IF_CASES_TAC >>
   metis_tac[supply_update_phis_inst_shape_at,
             supply_subst_terminator_inst_shape_at]
-QED
-
-Theorem supply_block_image_inst_shape:
-  EVERY inst_wf bb.bb_instructions /\
-  EVERY inst_shape_ok bb.bb_instructions /\
-  ~MEM split.bb_label (block_ir_labels bb) ==>
-  EVERY inst_shape_ok
-    (supply_block_image pred target split repls bb).bb_instructions
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] supply_block_image_inst_shape_at))
 QED
 
 Theorem insert_split_supply_inst_shape_at:
@@ -410,17 +370,6 @@ Proof
          irSupplyTheory.fn_ir_labels_def, listTheory.MEM_FLAT,
          listTheory.MEM_MAP] >> metis_tac[]) >>
   metis_tac[listTheory.EVERY_MEM]
-QED
-
-Theorem insert_split_supply_inst_shape:
-  wf_function fn /\ ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  fn_inst_wf fn /\ EVERY inst_shape_ok (fn_insts fn) /\
-  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\
-  insert_split_supply s fn pred target = (fn',s') ==>
-  EVERY inst_shape_ok (fn_insts fn')
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] insert_split_supply_inst_shape_at))
 QED
 
 Theorem supply_formal_label_not_reserved:
@@ -876,21 +825,6 @@ Proof
   gvs[reachable_inst_fields]
 QED
 
-Theorem insert_split_supply_reachable_return:
-  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
-  build_split_block_supply s pred target = (split,repls,s') /\
-  insert_split_supply s fn pred target = (fn',s') /\
-  MEM inst (fn_insts (reachable_fn fn')) /\
-  MEM inst.inst_opcode [RET; RETFMP; DRET] ==>
-  ?i. MEM i (fn_insts (reachable_fn fn)) /\
-      i.inst_opcode = inst.inst_opcode /\ i.inst_operands = inst.inst_operands
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE [fn_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] insert_split_supply_reachable_return_at))
-QED
-
 Theorem insert_split_supply_retpc_returns_at[local]:
   wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at shape fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
@@ -917,19 +851,6 @@ Proof
        (irule reachable_fn_insts_nonphi >> simp[] >> gvs[]) >>
      goal_assum (drule_at Any) >> simp[]) >>
   drule_all insert_split_supply_reachable_retpc_old_var >> gvs[]
-QED
-
-Theorem insert_split_supply_retpc_returns:
-  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
-  insert_split_supply s fn pred target = (fn',s') ==>
-  !inst. MEM inst (fn_insts (reachable_fn fn')) /\
-    MEM inst.inst_opcode [RET; RETFMP; DRET] ==>
-    ?front x. inst.inst_operands = front ++ [Var x] /\ retpc_var (reachable_fn fn') x
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE [fn_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] insert_split_supply_retpc_returns_at))
 QED
 
 Theorem insert_split_supply_retpc_phis_at[local]:
@@ -967,19 +888,6 @@ Proof
   simp[fn_shape_ok_at_components, retpc_shape_ok_def] >> metis_tac[]
 QED
 
-Theorem insert_split_supply_retpc_phis:
-  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
-  insert_split_supply s fn pred target = (fn',s') ==>
-  !inst x y. MEM inst (fn_insts (reachable_fn fn')) /\ inst.inst_opcode = PHI /\
-    MEM (Var x) inst.inst_operands /\ MEM (Var y) inst.inst_operands /\
-    retpc_var (reachable_fn fn') x ==> retpc_var (reachable_fn fn') y
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE [fn_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] insert_split_supply_retpc_phis_at))
-QED
-
 Theorem insert_split_supply_retpc_shape_ok_at[local]:
   wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at shape fn /\
   ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
@@ -1001,17 +909,6 @@ Proof
   conj_tac >> rpt strip_tac
   >- (irule insert_split_supply_retpc_definitions >> simp[] >> metis_tac[]) >>
   irule insert_split_supply_retpc_unique >> simp[] >> metis_tac[]
-QED
-
-Theorem insert_split_supply_retpc_shape_ok:
-  wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok fn /\
-  ir_supply_covers_fn s fn /\ ir_supply_inst_ok s /\
-  MEM pred fn.fn_blocks /\ MEM target fn.fn_blocks /\ 1 < num_succs pred /\
-  insert_split_supply s fn pred target = (fn',s') ==>
-  retpc_shape_ok fn'
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE [fn_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] insert_split_supply_retpc_shape_ok_at))
 QED
 
 Theorem insert_split_supply_fn_shape_ok_at:

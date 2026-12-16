@@ -80,7 +80,7 @@ Proof
     (drule lower_vyper_deploy_unit_entry >> simp[]) >>
   drule deploy_imm_alloca_budget_ok >> strip_tac >>
   `imm_len tops + unit_alloca_budget dunit.cu_context < dimword (:256)` by
-    decide_tac >>
+    (fs[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `ptr_discipline (imm_len tops) dunit.cu_context vs /\
    taint_within D dunit.cu_context vs` by
     (match_mp_tac (Q.SPECL [`D`, `imm_len tops`, `dunit.cu_context`,
@@ -136,7 +136,7 @@ Proof
   `EVERY pre_fmp_syntax_ok dunit.cu_context.ctx_functions` by
     (rw[listTheory.EVERY_MEM] >> irule source_pre_fmp_syntax_ok >> metis_tac[]) >>
   `imm_len tops + unit_alloca_budget dunit.cu_context < dimword (:256)` by
-    decide_tac >>
+    (fs[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   rpt conj_tac
   >- (qspecl_then [`imm_len tops`, `dunit.cu_context`, `"__deploy"`, `func`,
                    `"__deploy"`, `vs`] mp_tac lowered_unit_raw_memory_ok_from >>

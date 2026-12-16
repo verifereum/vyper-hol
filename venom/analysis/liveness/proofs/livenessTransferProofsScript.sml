@@ -46,6 +46,69 @@ Proof
   Cases_on `i` >> simp[]
 QED
 
+Theorem first_occurrences_snoc[local]:
+  REVERSE (nub (REVERSE (xs ++ [x]))) =
+  if MEM x xs then REVERSE (nub (REVERSE xs))
+  else REVERSE (nub (REVERSE xs)) ++ [x]
+Proof
+  Cases_on `MEM x xs` >> simp[REVERSE_APPEND, nub_def]
+QED
+
+Theorem input_vars_fold_first_occurrences[local]:
+  !base acc placed om mm.
+    FOLDL (\(out,seen) v.
+      case FLOOKUP om v of
+        SOME i => if MEM i seen then (out,seen)
+          else (case FLOOKUP mm i of
+                  SOME w => ((if MEM w out then out else out ++ [w]),i::seen)
+                | NONE => (out,seen))
+      | NONE => ((if MEM v out then out else out ++ [v]),seen))
+      (REVERSE (nub (REVERSE acc)),placed) base =
+    ((REVERSE o nub o REVERSE) ## I)
+      (FOLDL (\(out,seen) v.
+        case FLOOKUP om v of
+          SOME i => if MEM i seen then (out,seen)
+            else (case FLOOKUP mm i of
+                    SOME w => (out ++ [w],i::seen)
+                  | NONE => (out,seen))
+        | NONE => (out ++ [v],seen))
+        (acc,placed) base)
+Proof
+  Induct >- simp[combinTheory.o_DEF] >>
+  rpt gen_tac >> simp[] >>
+  Cases_on `FLOOKUP om h` >> simp[MEM_nub, GSYM first_occurrences_snoc] >>
+  rename1 `FLOOKUP om h = SOME idx` >>
+  Cases_on `MEM idx placed` >> simp[] >>
+  Cases_on `FLOOKUP mm idx` >> simp[MEM_nub, GSYM first_occurrences_snoc]
+QED
+
+Theorem input_vars_fold_append_unseen:
+  !base om mm.
+  FST (FOLDL (\(out,seen) v.
+    case FLOOKUP om v of
+      SOME i => if MEM i seen then (out,seen)
+        else (case FLOOKUP mm i of
+                SOME w => ((if MEM w out then out else out ++ [w]),i::seen)
+              | NONE => (out,seen))
+    | NONE => ((if MEM v out then out else out ++ [v]),seen))
+    ([],[]) base) =
+  REVERSE (nub (REVERSE (FST (FOLDL (\(out,seen) v.
+    case FLOOKUP om v of
+      SOME i => if MEM i seen then (out,seen)
+        else (case FLOOKUP mm i of
+                SOME w => (out ++ [w],i::seen)
+              | NONE => (out,seen))
+    | NONE => (out ++ [v],seen))
+    ([],[]) base))))
+Proof
+  rpt gen_tac >>
+  MATCH_ACCEPT_TAC
+    (SIMP_RULE (srw_ss()) [combinTheory.o_DEF]
+      (Q.AP_TERM `FST`
+        (Q.INST [`acc` |-> `[]`, `placed` |-> `[]`]
+          (SPEC_ALL input_vars_fold_first_occurrences))))
+QED
+
 Theorem input_vars_foldl_mem[local]:
   !base acc placed op_map matching v.
     MEM v (FST (FOLDL (\(acc, placed) w.
@@ -127,7 +190,7 @@ Proof
   Cases_on `NULL (collect_phis instrs)` >- simp[] >>
   Cases_on `build_phi_maps src_label (collect_phis instrs)` >>
   rename1 `build_phi_maps _ _ = (op_map, matching)` >> simp[] >>
-  simp[Once UNCURRY] >> strip_tac >>
+  simp[Once UNCURRY, input_vars_fold_append_unseen, MEM_nub] >> strip_tac >>
   drule input_vars_foldl_mem >> strip_tac >> gvs[] >>
   qspecl_then [`src_label`, `collect_phis instrs`, `i`, `v`]
     mp_tac build_phi_maps_matching_mem >>
@@ -316,7 +379,7 @@ Proof
   Cases_on `NULL (collect_phis instrs)` >- simp[] >>
   Cases_on `build_phi_maps lbl (collect_phis instrs)` >>
   rename1 `_ = (op_map, matching)` >> simp[] >>
-  simp[Ntimes UNCURRY 2] >>
+  simp[Ntimes UNCURRY 2, input_vars_fold_append_unseen, MEM_nub] >>
   strip_tac >> simp[SUBSET_DEF] >> rpt strip_tac >>
   drule foldl_mem_tight >> strip_tac >> gvs[]
   >- (irule foldl_passthrough >> metis_tac[SUBSET_DEF])

@@ -1,5 +1,6 @@
 Theory o1LabelFlowMiddle
 Ancestors
+  o1ContractMakeSsaReplay
   o1LabelFlowLowerDload o1LabelFlowMiddleConcretize o1LabelFlowMiddleFmp
   o1LabelFlowMiddleSsaAssembly o1ContractMakeSsa lowerDloadMakeSsaInput
   concretizeMemLocDefs venomPassDispatcher o1PassContract venomInst codegenSymRel list

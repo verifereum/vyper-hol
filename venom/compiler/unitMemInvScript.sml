@@ -8,7 +8,9 @@
  * (mem_inv_raw_reachable).  Only the memory fact changes along the
  * pipeline:
  *
- *   raw_mem_ok              below the alloca frontier; S3's output
+ *   raw_mem_ok              below the alloca frontier or starting in
+ *                           the dynamic region, with the exemptions
+ *                           in inst_mem_ok_in_fn; S3's output
  *                           (raw_unit_memory_ok, with the FMP facts)
  *   static_mem_ok eom       below a static layout end or in the dynamic
  *                           region; after ConcretizeMemLoc
@@ -67,33 +69,35 @@ Definition mem_inv_def:
           !fn inst s. Inv ctx fn inst s ==> M ctx fn inst s
 End
 
-(* Raw phase: the frontier fits a word and every access is below it, or
-   part of a revert forwarding (inst_mem_ok_in_fn); DALLOCA does not wrap
-   and the free-memory pointer is at or above its initial value. *)
+(* Raw phase: the frontier fits a word. Each range is empty, ends at or
+   below the frontier, or starts at or above vs_initial_fmp. Revert forwarding
+   and decode_read_at are exempt. DALLOCA does not wrap and vs_fmp is at
+   or above vs_initial_fmp. *)
 Definition raw_mem_ok_def:
   raw_mem_ok (ctx:venom_context) (fn:ir_function) inst s <=>
     s.vs_alloca_next < dimword (:256) /\ inst_mem_ok_in_fn fn inst s /\
     dalloca_no_wrap inst s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp
 End
 
-(* Static phase: every access is below the static layout end, inside the
-   dynamic region [vs_initial_fmp, vs_fmp) DALLOCA has allocated, or part
-   of a revert forwarding; and the raw phase's two FMP facts. *)
+(* Static phase: every access is below the static layout end, at or above
+   vs_initial_fmp (the dynamic region), or part of a revert forwarding or
+   a decode-abort load. The raw phase's two FMP facts also hold. *)
 Definition static_mem_ok_def:
   static_mem_ok eom (ctx:venom_context) (fn:ir_function) inst s <=>
     dalloca_no_wrap inst s /\ w2n s.vs_initial_fmp <= w2n s.vs_fmp /\
     (in_revert_forward fn s \/
+     decode_read_at fn inst s \/
      EVERY (\(off,len). len = 0 \/ off + len <= eom \/
-                        (w2n s.vs_initial_fmp <= off /\
-                         off + len <= w2n s.vs_fmp))
+                        w2n s.vs_initial_fmp <= off)
        (inst_mem_ranges inst s))
 End
 
 (* Lowered phase: every access is static or dynamic, never in [eom, fmp),
-   or part of a revert forwarding. *)
+   or part of a revert forwarding or a decode-abort load. *)
 Definition lowered_mem_ok_def:
   lowered_mem_ok eom fmp (ctx:venom_context) (fn:ir_function) inst s <=>
     in_revert_forward fn s \/
+    decode_read_at fn inst s \/
     EVERY (\(off,len). len = 0 \/ off + len <= eom \/ fmp <= off)
       (inst_mem_ranges inst s)
 End
@@ -166,8 +170,7 @@ Theorem static_mem_ok_lowered:
   lowered_mem_ok eom fmp ctx fn inst s
 Proof
   rw[static_mem_ok_def, lowered_mem_ok_def, EVERY_MEM, FORALL_PROD] >>
-  Cases_on `in_revert_forward fn s` >> fs[] >>
-  rpt strip_tac >> first_x_assum drule >> rpt strip_tac >> fs[]
+  metis_tac[LESS_EQ_TRANS]
 QED
 
 (* ===== Transport along a simulation of reachable states ===== *)
@@ -195,24 +198,56 @@ QED
 
 Theorem lowered_mem_ok_range[local]:
   lowered_mem_ok eom fmp ctx fn inst s /\ ~in_revert_forward fn s /\
+  ~decode_read_at fn inst s /\
   MEM (off,len) (inst_mem_ranges inst s) ==>
   len = 0 \/ off + len <= eom \/ fmp <= off
 Proof
   rw[lowered_mem_ok_def, EVERY_MEM] >> res_tac >> fs[]
 QED
 
-Theorem lowered_reads_disjoint:
-  lowered_mem_ok eom fmp ctx fn inst s /\ ~in_revert_forward fn s /\
+Theorem bounded_inst_mem_ranges_disjoint:
+  EVERY (\(off,len). len = 0 \/ off + len <= eom \/ fmp <= off)
+    (inst_mem_ranges inst s) /\
+  (!r. MEM r cp.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
+       eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
+  source_memory_reads_disjoint cp inst s /\
+  context_source_memory_writes_disjoint cp inst s
+Proof
+  REWRITE_TAC [source_memory_reads_disjoint_def, context_source_memory_writes_disjoint_def,
+    GSYM EVERY_APPEND, GSYM inst_mem_ranges_def] >>
+  simp[EVERY_MEM, FORALL_PROD] >> rpt strip_tac >>
+  rename1 `MEM (off,len) (inst_mem_ranges inst s)` >>
+  Cases_on `len = 0` >> simp[] >>
+  rpt strip_tac >>
+  Cases_on `r.sr_spill_base < r.sr_spill_end` >> res_tac >> decide_tac
+QED
+
+Theorem bounded_inst_mem_reads_disjoint:
+  EVERY (\(off,len). len = 0 \/ off + len <= eom \/ fmp <= off)
+    (inst_mem_ranges inst s) /\
   (!r. MEM r cp.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
        eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
   source_memory_reads_disjoint cp inst s
 Proof
-  rw[source_memory_reads_disjoint_def, EVERY_MEM, FORALL_PROD] >>
-  rename1 `MEM (off,len) (source_memory_read_ranges inst s)` >>
-  `MEM (off,len) (inst_mem_ranges inst s)` by simp[inst_mem_ranges_def] >>
-  drule_all lowered_mem_ok_range >> strip_tac >> simp[] >>
-  disj2_tac >> rpt strip_tac >>
-  Cases_on `r.sr_spill_base < r.sr_spill_end` >> res_tac >> decide_tac
+  metis_tac[bounded_inst_mem_ranges_disjoint]
+QED
+
+Theorem lowered_reads_disjoint:
+  lowered_mem_ok eom fmp ctx fn inst s /\ ~in_revert_forward fn s /\
+  ~decode_read_at fn inst s /\
+  (!r. MEM r cp.cp_regions /\ r.sr_spill_base < r.sr_spill_end ==>
+       eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
+  source_memory_reads_disjoint cp inst s
+Proof
+  PURE_REWRITE_TAC[lowered_mem_ok_def] >>
+  metis_tac[bounded_inst_mem_reads_disjoint]
+QED
+
+Triviality decode_read_at_no_writes:
+  decode_read_at fn inst s ==> source_memory_write_ranges inst s = []
+Proof
+  strip_tac >> drule decodeAbortDefsTheory.decode_read_at_opcode >>
+  strip_tac >> gvs[source_memory_write_ranges_def]
 QED
 
 Theorem lowered_writes_disjoint:
@@ -224,21 +259,11 @@ Proof
   rw[context_source_memory_writes_disjoint_def, EVERY_MEM, FORALL_PROD] >>
   rename1 `MEM (off,len) (source_memory_write_ranges inst s)` >>
   `MEM (off,len) (inst_mem_ranges inst s)` by simp[inst_mem_ranges_def] >>
+  `~decode_read_at fn inst s` by
+    (strip_tac >> drule_then (fn th => fs[th]) decode_read_at_no_writes) >>
   drule_all lowered_mem_ok_range >> strip_tac >> simp[] >>
   disj2_tac >> rpt strip_tac >>
   Cases_on `r.sr_spill_base < r.sr_spill_end` >> res_tac >> decide_tac
-QED
-
-Theorem generated_plan_lowered_memory_disjoint:
-  generate_context_plan ctx = SOME cp /\
-  eom = cp.cp_max_static_eom /\ cp.cp_initial_fmp = w2n s.vs_initial_fmp /\
-  lowered_mem_ok eom (w2n s.vs_initial_fmp) ctx fn inst s /\
-  ~in_revert_forward fn s ==>
-  source_memory_reads_disjoint cp inst s /\
-  context_source_memory_writes_disjoint cp inst s
-Proof
-  strip_tac >> drule generate_context_plan_spill_gap >> strip_tac >>
-  metis_tac[lowered_reads_disjoint, lowered_writes_disjoint]
 QED
 
 Theorem generated_plan_spill_disjoint_unfilter:
@@ -281,6 +306,8 @@ Proof
   `MEM (off,len) (inst_mem_ranges inst2 s2)` by simp[inst_mem_ranges_def] >>
   `lowered_mem_ok eom fmp ctx fn2 inst2 s2` by res_tac >>
   `r.sr_spill_base < r.sr_spill_end` by decide_tac >>
+  `~decode_read_at fn2 inst2 s2` by
+    (strip_tac >> drule_then (fn th => fs[th]) decode_read_at_no_writes) >>
   drule_all lowered_mem_ok_range >> res_tac >> decide_tac
 QED
 
@@ -307,14 +334,4 @@ Proof
   rw[codegen_memory_obligations_def] >>
   metis_tac[lowered_reads_disjoint, lowered_writes_disjoint,
             lowered_spill_step_safe]
-QED
-
-Theorem static_mem_ok_codegen_disjoint:
-  static_mem_ok eom ctx fn inst s /\ fmp <= w2n s.vs_initial_fmp /\
-  ~in_revert_forward fn s /\
-  (!r. MEM r cp.cp_regions ==> eom <= r.sr_spill_base /\ r.sr_spill_end <= fmp) ==>
-  source_memory_reads_disjoint cp inst s /\
-  context_source_memory_writes_disjoint cp inst s
-Proof
-  metis_tac[static_mem_ok_lowered, lowered_reads_disjoint, lowered_writes_disjoint]
 QED
