@@ -88,6 +88,11 @@ Proof
   >~ [`eval_expr _ (TopLevelName _ _) _`]
   >- (rename1 `TopLevelName _ nsid` >> Cases_on `nsid` >>
       simp[Once vyperInterpreterTheory.evaluate_def])
+  >~ [`eval_expr _ (FlagMember _ _ _) _`]
+  >- (rename1 `FlagMember _ nsid _` >> PairCases_on `nsid` >>
+      gvs[unspecified_behaviour_exempt_def, Once vyperInterpreterTheory.evaluate_def,
+          vyperStateTheory.lookup_flag_mem_def] >>
+      rpt CASE_TAC >> simp[vyperStateTheory.return_def, vyperStateTheory.raise_def])
   >> TRY (qmatch_goalsub_rename_tac `eval_expr _ (IfExp _ _ _ _) _` >>
           suspend "ifexp")
   >~ [`eval_expr _ (StructLit _ _ _) _`]
@@ -358,10 +363,13 @@ Proof
   TRY (rpt gen_tac >> disch_tac >> simp[vyperStateTheory.return_def] >> NO_TAC) >>
   TRY (rename1 `read_result _ _ _ <> _` >> disch_tac >>
        drule_then (qspec_then `tops` mp_tac) gasExemptCertTheory.read_result_no_exempt_error >> simp[]) >>
-  qx_gen_tac `w` >> rpt gen_tac >> disch_tac >> Cases_on `w` >>
-  simp[NoAsms, vyperValueTheory.array_value_CASE_rator, vyperStateTheory.return_def,
-       vyperStateTheory.raise_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[unspecified_behaviour_exempt_def]
+  qx_gen_tac `w` >> rpt gen_tac >> disch_tac >>
+  `err <> TypeError "result_array_length"` by
+    (qpat_x_assum `unspecified_behaviour_exempt _ _` mp_tac >>
+     simp[unspecified_behaviour_exempt_def]) >>
+  Cases_on `w` >> simp[vyperStateTheory.return_def, vyperStateTheory.raise_def] >>
+  qmatch_goalsub_rename_tac `array_value_CASE av _ _ _` >> Cases_on `av` >>
+  simp[vyperStateTheory.return_def]
 QED
 
 Theorem grouped_default_read_error_rules[local]:
@@ -386,6 +394,24 @@ Proof
   rpt strip_tac >> gvs[unspecified_behaviour_exempt_def]
 QED
 
+Theorem grouped_bounded_int_error[local]:
+  (err = RuntimeError "abi_decode invalid" \/
+   err = RuntimeError "transfer_value recipient overflow") ==>
+  !u i. vyperValueOperation$bounded_int_op u i <> INR err
+Proof
+  disch_then (DISJ_CASES_THEN SUBST1_TAC) >>
+  simp[vyperValueOperationTheory.bounded_int_op_def, CaseEq "bool"]
+QED
+
+Theorem grouped_bounded_decimal_error[local]:
+  (err = RuntimeError "abi_decode invalid" \/
+   err = RuntimeError "transfer_value recipient overflow") ==>
+  !i. vyperValueOperation$bounded_decimal_op i <> INR err
+Proof
+  disch_then (DISJ_CASES_THEN SUBST1_TAC) >>
+  simp[vyperValueOperationTheory.bounded_decimal_op_def, CaseEq "bool"]
+QED
+
 Theorem grouped_default_binop_error_rules[local]:
   !err u tv bop v1 v2.
     constant_binop bop /\
@@ -393,12 +419,24 @@ Theorem grouped_default_binop_error_rules[local]:
      err = RuntimeError "transfer_value recipient overflow") ==>
     evaluate_binop u tv bop v1 v2 <> INR err
 Proof
-  rpt gen_tac >> Cases_on `bop` >>
-  simp[constant_binop_def, vyperValueOperationTheory.evaluate_binop_def] >>
-  strip_tac >> gvs[] >>
-  simp[vyperValueOperationTheory.bounded_int_op_def,
-       vyperValueOperationTheory.bounded_decimal_op_def, AllCaseEqs()] >>
-  simp[oneline vyperValueOperationTheory.binop_negate_def, AllCaseEqs()]
+  rpt gen_tac >>
+  `!res. vyperValueOperation$binop_negate res = INR err <=> res = INR err` by
+    (Cases >> simp[oneline vyperValueOperationTheory.binop_negate_def, CaseEq "value"]) >>
+  Cases_on `bop` >> PURE_REWRITE_TAC[constant_binop_def] >> simp_tac bool_ss [] >>
+  disch_then (fn reserved =>
+    assume_tac (MATCH_MP grouped_bounded_int_error reserved) >>
+    assume_tac (MATCH_MP grouped_bounded_decimal_error reserved) >>
+    DISJ_CASES_THEN SUBST_ALL_TAC reserved) >>
+  NTAC 2 (PURE_ONCE_REWRITE_TAC[vyperValueOperationTheory.evaluate_binop_def] >>
+          PURE_ASM_REWRITE_TAC[vyperASTTheory.binop_case_def]) >>
+  ASM_SIMP_TAC bool_ss
+    [CaseEq "value", sumTheory.sum_distinct, sumTheory.INR_11,
+     vyperValueOperationTheory.error_distinct, vyperValueOperationTheory.error_11] >>
+  ASM_SIMP_TAC bool_ss
+    [LET_THM, CaseEq "bool", sumTheory.sum_distinct, sumTheory.INR_11,
+     vyperValueOperationTheory.error_distinct, vyperValueOperationTheory.error_11] >>
+  CONV_TAC (DEPTH_CONV stringLib.string_EQ_CONV) >>
+  simp_tac bool_ss []
 QED
 
 Theorem grouped_default_builtin_error_rules[local]:

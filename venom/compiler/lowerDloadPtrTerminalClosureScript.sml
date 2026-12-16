@@ -3,6 +3,20 @@ Ancestors
   lowerDloadPtrTerminal contextCodegenRel list lowerDloadPtrRawReachable venomInst
   ctxLookupAgree lowerDloadPtrAggregate lowerDloadPtrRel lowerDloadPtrCall ptrDiscipline venomState venomExecSemantics
 
+Triviality frame_reachable_fmp_bound:
+  !vs C stk PG G tn fn inst s.
+  frame_reachable vs C stk PG G tn fn inst s ==>
+  (!stk PG G tn fn inst s.
+     frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       vs C stk PG G tn fn inst s ==>
+     w2n s.vs_initial_fmp <= w2n s.vs_fmp) ==>
+  w2n s.vs_initial_fmp <= w2n s.vs_fmp
+Proof
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  drule_then strip_assume_tac decodeStopReachTheory.frame_reachable_decode_stop_fields >>
+  metis_tac[]
+QED
+
 (* In a program with DALLOCA, every target ALLOCA site of a boundary state
    lies below the initial free memory pointer: the target sites lie below
    the target frontier, which the memory match keeps below the floor, the
@@ -14,10 +28,10 @@ Theorem dload_boundary_allocas_below_fmp:
   allocas_below_fmp t
 Proof
   strip_tac >>
-  `allocas_below_fmp s` by
-    (qpat_x_assum `ptr_discipline lo C vs` mp_tac >>
-     simp[ptr_discipline_def] >> strip_tac >>
-     first_x_assum (drule_at (Pat `frame_reachable`)) >> simp[]) >>
+  `w2n s.vs_initial_fmp <= w2n s.vs_fmp` by
+    (drule frame_reachable_fmp_bound >>
+     disch_then irule >> fs[ptr_discipline_def, allocas_below_fmp_def] >>
+     metis_tac[]) >>
   `s.vs_initial_fmp = vs.vs_initial_fmp` by
     (`raw_reachable vs C f i s` by
        (irule lowerDloadPtrRawReachableTheory.frame_reachable_raw >>
@@ -39,7 +53,7 @@ Proof
     (fs[dload_table_stack_def] >>
      qpat_x_assum `!k. k < LENGTH fs ==> _` (qspec_then `0` mp_tac) >>
      simp[]) >>
-  simp[allocas_below_fmp_def] >> conj_tac >- fs[allocas_below_fmp_def] >>
+  simp[allocas_below_fmp_def] >> conj_tac >- fs[] >>
   rpt strip_tac >>
   qpat_x_assum `dload_live_layout _ _ _ _` mp_tac >>
   simp[dload_live_layout_def] >> strip_tac >>

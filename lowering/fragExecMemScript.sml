@@ -2,9 +2,10 @@
  * Memory-safe fragment execution
  *
  * frag_exec_mem is frag_exec that also tracks memory safety
- * (mem_safe_run): every instruction the run executes, callee frames
- * included, reads and writes memory below the allocation frontier.  Where
- * the fragment ends normally, a run from its end that is memory-safe is a
+ * (mem_safe_run): ordinary instructions in the run and its callees
+ * respect the allocation regions. The revert-forwarding and failing
+ * decoder-prefix branches also carry through fragments. Where the
+ * fragment ends normally, a run from its end that is memory-safe is a
  * run from its start that is memory-safe; where it exits, the run to the
  * exit is memory-safe.  frag_exec_mem gives frag_exec, so a lemma proved in
  * this form also gives its frag_exec version.
@@ -42,7 +43,15 @@ Ancestors
   list rich_list compileEnv emitHelper emitHelperProps exprLoweringProps
   venomExecSemantics venomExecProofs venomInst venomInstProofs venomState
   venomMemDefs codegenRel contextCodegenRel unitTransformDefs fragExec memSafeRun
-  instIdxIndep instMemFrontier
+  instIdxIndep instMemFrontier decodeAbortBlock[qualified] decodeStopReach[qualified]
+
+Theorem decode_stop_exec_block_abort:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ decode_stop G tn fn s ==>
+  ?t. exec_block fuel ctx bb s = Abort Revert_abort t
+Proof
+  metis_tac[decodeStopReachTheory.decode_stop_at_block,
+    decodeAbortBlockTheory.decode_abort_prefix_exec_block]
+QED
 
 (* ===== Definition ===== *)
 
@@ -475,7 +484,9 @@ Proof
   `mem_safe_run 0 ctx fn s <=>
    (revert_forward_at bb s.vs_inst_idx \/ mem_safe_step 0 ctx i1 s) /\
    mem_safe_run 0 ctx fn t` by
-    (unabbrev_all_tac >> irule mem_safe_run_step >> gvs[is_terminator_def]) >>
+    (qspecl_then [`0`, `ctx`, `fn`, `s`, `bb`, `i1`, `s1`]
+       mp_tac mem_safe_run_step >>
+     simp[is_terminator_def, Abbr `t`]) >>
   qspecl_then [`0`, `ctx`, `fn`, `t`, `bb`, `i2`, `Abort a s2`] mp_tac
     run_from_step_exit_forward >>
   `t.vs_current_bb = s.vs_current_bb /\ t.vs_inst_idx = SUC s.vs_inst_idx` by

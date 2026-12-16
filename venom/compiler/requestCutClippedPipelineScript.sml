@@ -1,6 +1,7 @@
 Theory requestCutClippedPipeline
 Ancestors
   requestCutClippedSafety requestCutOracleClip requestCutOracleReplay
+  loweringBudgetNonconsumingOracleTransport[qualified]
   e2eRequestCutDefs o1StaticPipelineCorrect o1CodeEndWalkCompose
   o1CodeEndSourceTransport o1PipelineCorrect o1PipelineCompose
   o1PassContract o1ComposeSupport o1ContractSimplifyCfg
@@ -155,7 +156,8 @@ Proof
         drule_all >> strip_tac >>
       qpat_x_assum `!fn i s. raw_reachable _ C fn i s ==> lowered_mem_fact _ C fn i s`
         drule >> simp[lowered_mem_fact_def, lowered_mem_ok_def, in_revert_forward_def,
-                      inst_mem_ranges_def]) >>
+                      inst_mem_ranges_def,
+                      loweringBudgetNonconsumingOracleTransportTheory.decode_read_at_outcomes_update]) >>
   strip_tac >> fs[code_end_offset_ok_def] >> rpt strip_tac >>
   qpat_x_assum `!fn i s. raw_reachable v C fn i s /\ request_cut k s ==> _`
     drule_all >> strip_tac >>

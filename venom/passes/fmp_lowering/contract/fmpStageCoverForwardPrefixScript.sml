@@ -8,25 +8,6 @@ Ancestors
   irSupply venomFnScheduleRunner o1PassContract venomInst fmpRestoreEraseProps
   list rich_list pred_set
 
-Theorem fmp_prefix_chunk_outputs[local]:
-  fmp_lower_inst infos ctx runner s inst = SOME (out,s') /\
-  MEM v s.irs_used_vars /\ v <> runner /\
-  (pre_fmp_opcode inst.inst_opcode \/ inst.inst_opcode = SETFMP) ==>
-  ((?i. MEM i out /\ MEM v i.inst_outputs) <=> MEM v inst.inst_outputs)
-Proof
-  Cases_on `inst.inst_opcode = DALLOCA`
-  >- (rpt strip_tac >>
-      gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs()] >>
-      rpt (drule (cj 1 fresh_ir_var_contract) >> strip_tac >>
-           dxrule (cj 2 fresh_ir_var_contract) >> strip_tac) >>
-      gvs[mk_inst_def, LEFT_AND_OVER_OR, RIGHT_AND_OVER_OR,
-          EXISTS_OR_THM] >> metis_tac[]) >>
-  rpt strip_tac >>
-  gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs(),
-      fmpRestoreCheckTheory.pre_fmp_opcode_def, is_raw_fmp_opcode_def] >>
-  Cases_on `info.fi_publishes_fmp` >> gvs[MEM_APPEND]
-QED
-
 Theorem fmp_prefix_chunk_same_after[local]:
   fmp_lower_inst infos ctx runner s inst = SOME (out,s') /\
   (pre_fmp_opcode inst.inst_opcode \/ inst.inst_opcode = SETFMP) /\

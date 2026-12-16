@@ -29,11 +29,39 @@ Definition asm_defined_symbols_def:
   asm_defined_symbols _ = []
 End
 
+Definition asm_push_ofst_ok_def:
+  asm_push_ofst_ok asm <=>
+    if EXISTS (\i. case i of AsmPushOfst _ _ => T | _ => F) asm then
+      (let offs = SND (compute_label_offsets asm) in
+       EVERY (\i. case i of
+                    AsmPushOfst l d =>
+                      (case FLOOKUP offs l of
+                         SOME off => off + d < 65536
+                       | NONE => F)
+                  | _ => T) asm)
+    else T
+End
+
+Definition asm_data_refs_defined_def:
+  asm_data_refs_defined prog <=>
+    let symbols = FLAT (MAP asm_defined_symbols prog) in
+      EVERY (\i. case i of AsmDataLabel l => MEM l symbols | _ => T) prog
+End
+
+Definition asm_push_labels_defined_def:
+  asm_push_labels_defined prog <=>
+    let symbols = FLAT (MAP asm_defined_symbols prog) in
+      EVERY (\i. case i of AsmPushLabel l => MEM l symbols | _ => T) prog
+End
+
 Definition asm_symbols_ok_def:
   asm_symbols_ok asm <=>
     SORTED string_lt
       (mergesort string_lt (FLAT (MAP asm_defined_symbols asm))) /\
-    SUM (MAP asm_inst_size asm) < 65536
+    SUM (MAP asm_inst_size asm) < 65536 /\
+    asm_push_ofst_ok asm /\
+    asm_data_refs_defined asm /\
+    asm_push_labels_defined asm
 End
 
 Theorem asm_symbols_ok_distinct:

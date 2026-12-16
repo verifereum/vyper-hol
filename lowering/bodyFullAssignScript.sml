@@ -15236,7 +15236,8 @@ Theorem body_assign_other_value_rhs_bind[local]:
              ~is_bytestring_type (post_value_type cenv e) ==>
              (vv_own cenv cx (post_value_type cenv e) sa sr mid tv vv0 s \/
               ~expr_writes_ok (\_. F) e /\ post_value_type cenv e = expr_type e /\
-              vv_detached_local cenv cx (post_value_type cenv e) mid v' vv0 s) /\
+              vv_detached_local cenv cx (post_value_type cenv e) mid v' vv0 s \/
+              vv_widened_local cenv cx e (post_value_type cenv e) mid v' vv0 s) /\
              (!ty p. vv0 = LocatedValue ty p ==>
                (p.ptr_location = LocMemory \/
                 (cenv.ce_is_ctor /\ p.ptr_location = LocCode)))) /\

@@ -2,7 +2,8 @@ Theory functionInlinerSiteFitHistory
 Ancestors
   functionInlinerSiteFitBoundary functionInlinerSiteRun functionInlinerSiteGuard
   frameJointTransition o1LowerDloadOccurrence o1LowerDloadJointRelation
-  ptrDiscipline finite_map pred_set list
+  ptrDiscipline functionInlinerSiteInv functionInlinerSiteRel unitMemInv
+  arithmetic finite_map pred_set list
 
 (* One exact packet: the guarded execution, boundary and annotation all use
    the same source configuration and the same simulation witnesses. *)
@@ -39,7 +40,8 @@ Definition inl_fit_history_def:
           f0.if_state.vs_inst_idx = site.site_index)) \/
        (fs = [f0] /\ fs0 = [] /\ ss = ss0 /\
         a.ia_fn = a0.ia_fn /\ a.ia_entry = a0.ia_entry /\
-        a.ia_state.vs_params = a0.ia_state.vs_params)))
+        a.ia_state.vs_params = a0.ia_state.vs_params /\
+        w2n a0.ia_state.vs_fmp <= w2n a.ia_state.vs_fmp)))
 End
 
 Definition inl_fit_live_history_def:
@@ -55,6 +57,26 @@ Theorem inl_fit_live_history_weak:
 Proof
   Cases_on `q` >> simp[inl_fit_live_history_def, inl_fit_at_def, inl_fit_live_def] >>
   metis_tac[]
+QED
+
+Theorem inl_fit_live_headroom:
+  inl_fit_live_history vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h) /\
+  inliner_headroom_ok vs C' /\ (ctx_has_dalloca C ==> ctx_has_dalloca C') ==>
+  inliner_headroom_at C s
+Proof
+  strip_tac >> drule inl_fit_live_history_weak >>
+  simp[inl_fit_live_def, inl_site_boundary_def] >> strip_tac >>
+  `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
+    (fs[inl_at_activation_def] >>
+     drule inl_pending_context_reachable >> metis_tac[]) >>
+  `inliner_headroom_at C' a.ia_state` by
+    (fs[inliner_headroom_ok_def, mem_inv_raw_reachable] >> metis_tac[]) >>
+  `s.vs_alloca_next <= a.ia_state.vs_alloca_next /\
+   w2n s.vs_fmp <= w2n a.ia_state.vs_fmp` by
+    (qpat_x_assum `f.if_state = s` (SUBST1_TAC o SYM) >>
+     fs[inl_R_def, LET_THM, inl_frontier_def] >>
+     irule LESS_EQ_TRANS >> goal_assum (drule_at Any) >> simp[]) >>
+  fs[inliner_headroom_at_def] >> metis_tac[LESS_EQ_LESS_TRANS]
 QED
 
 Theorem inl_fit_history_empty:
@@ -105,7 +127,8 @@ Theorem inl_fit_history_push_flat:
     n owner U B HP H f [] a ss sites dyn /\
   inl_fit_history vs C C' lo D site a [] ss stk U sites dyn /\
   b.ia_fn = a.ia_fn /\ b.ia_entry = a.ia_entry /\
-  b.ia_state.vs_params = a.ia_state.vs_params ==>
+  b.ia_state.vs_params = a.ia_state.vs_params /\
+  b.ia_state.vs_fmp = a.ia_state.vs_fmp ==>
   inl_fit_history vs C C' lo D site b [f] ss
     (<|cf_fn := fn; cf_inst := i; cf_state := s;
       cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|> :: stk)
@@ -128,6 +151,7 @@ Theorem inl_fit_history_advance:
   inl_fit_history vs C C' lo D site a fs ss stk U sites dyn /\
   a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
   a'.ia_state.vs_params = a.ia_state.vs_params /\
+  w2n a.ia_state.vs_fmp <= w2n a'.ia_state.vs_fmp /\
   DRESTRICT sites' {id | MEM (FST id) (MAP (\u. u.of_owner) U)} =
     DRESTRICT sites {id | MEM (FST id) (MAP (\u. u.of_owner) U)} /\
   dyn SUBMAP dyn' ==>
@@ -141,7 +165,7 @@ Proof
     (REPEAT_TCL CHOOSE_THEN (fn th => MAP_EVERY assume_tac (CONJUNCTS th))) >>
   qmatch_asmsub_rename_tac `JointConfig _ _ _ _ _ _ _ _ _ _ past` >>
   qexistsl_tac [`n`,`B`,`before`,`oms`,`om`,`hs`,`past`,`f0`,`fs0`,`a0`,`ss0`,`sites0`,`dyn0`] >>
-  fs[] >> metis_tac[SUBMAP_TRANS, inl_fit_target_call_cong]
+  fs[] >> metis_tac[SUBMAP_TRANS, inl_fit_target_call_cong, arithmeticTheory.LESS_EQ_TRANS]
 QED
 
 Theorem inl_fit_live_history_advance:
@@ -151,6 +175,7 @@ Theorem inl_fit_live_history_advance:
   inl_fit_history vs C C' lo D site a fs ss stk U sites dyn /\
   a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
   a'.ia_state.vs_params = a.ia_state.vs_params /\
+  w2n a.ia_state.vs_fmp <= w2n a'.ia_state.vs_fmp /\
   DRESTRICT sites' {id | MEM (FST id) (MAP (\u. u.of_owner) U)} =
     DRESTRICT sites {id | MEM (FST id) (MAP (\u. u.of_owner) U)} /\
   dyn SUBMAP dyn' ==>
@@ -199,7 +224,8 @@ Theorem inl_fit_history_pop_flat:
     dyn0 SUBMAP dyn /\
     inl_fit_history vs C C' lo D site a0 [] ss stk U sites0 dyn0 /\
     a.ia_fn = a0.ia_fn /\ a.ia_entry = a0.ia_entry /\
-    a.ia_state.vs_params = a0.ia_state.vs_params
+    a.ia_state.vs_params = a0.ia_state.vs_params /\
+    w2n a0.ia_state.vs_fmp <= w2n a.ia_state.vs_fmp
 Proof
   simp[Once inl_fit_history_def]
 QED

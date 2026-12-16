@@ -342,8 +342,12 @@ Proof
      `!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn` by
        (rpt strip_tac >> irule ptr_source_tagged_var_support >>
         rpt (goal_assum (drule_at Any))) >>
-     `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-       (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
+     `~(decodeAbortDefs$pure_decode_opcode a.po_inst.inst_opcode \/
+        MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       (fs[MEM] >> rpt strip_tac >>
+        gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+            decodeAbortDefsTheory.operand_only_opcode_def]) >>
+     drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
      `fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn` by
        (fs[o1_ctx_shape_def, o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[]) >>
      drule_all ptr_buffer_copy_operand_discipline >> simp[]) >>
@@ -461,9 +465,12 @@ Proof
   `ptr_paired_cursor lp z zt` by
     (drule ptr_ordinary_next_cursor >> disch_then irule >>
      simp[Abbr `z`, ptr_ledger_next_def, ptr_observe_def]) >>
-  `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
-   taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+  `~(decodeAbortDefs$pure_decode_opcode a.po_inst.inst_opcode \/
+     MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (fs[MEM] >> rpt strip_tac >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions` by
     (fs[o1_ctx_shape_def, o1_fn_shape_def, wf_function_def,
         EVERY_MEM, fn_inst_wf_def, fn_insts_MEM] >> metis_tac[]) >>

@@ -1,6 +1,6 @@
 Theory functionInlinerSiteReachOrdinaryPost
 Ancestors
-  ptrDiscipline runtimeProvenanceSources
+  ptrDiscipline runtimeProvenanceSources venomInstProofs
   functionInlinerSiteStep functionInlinerSiteGuard venomExecSemantics ptrTaintClean finite_map pred_set arithmetic
   functionInlinerSiteReachSync functionInlinerSiteRun functionInlinerSiteRel
   o1LowerDloadOccurrence venomState list
@@ -73,7 +73,10 @@ Definition inl_reach_ordinary_post_def:
       u.rc_state.vs_params = t.rc_state.vs_params /\
       q.rc_state.vs_fmp = s.rc_state.vs_fmp /\
       u.rc_state.vs_fmp = t.rc_state.vs_fmp /\
-      inl_reach_guarded vs C q /\ inl_reach_active q /\ inl_reach_active u /\
+      inl_reach_guarded vs C q /\
+      inliner_checked_reachable vs C q.rc_stack q.rc_params q.rc_prov
+        q.rc_taint q.rc_fn q.rc_inst q.rc_state /\
+      inl_reach_active q /\ inl_reach_active u /\
       occ_frame_reachable vs C q.rc_stack q.rc_params q.rc_prov q.rc_taint
         q.rc_fn q.rc_inst q.rc_state
         w.rw_next w.rw_owner w.rw_occ_stack w.rw_births w.rw_occ_params H /\
@@ -88,6 +91,8 @@ Definition inl_reach_ordinary_post_def:
         (v.rw_frame::w.rw_coframes) /\
       EVERY (\g. inl_reach_frame_ghost w.rw_sites w.rw_dyn g
                    u.rc_prov u.rc_taint.t_var) (v.rw_frame::w.rw_coframes) /\
+      EVERY (\g. inl_reach_zero_offsets g u.rc_prov u.rc_state)
+        (v.rw_frame::w.rw_coframes) /\
       inl_reach_shared_taint q.rc_taint u.rc_taint /\
       inl_reach_mem_taint lo w.rw_sites w.rw_dyn q.rc_taint u.rc_taint
 End
@@ -156,6 +161,104 @@ Proof
   `~MEM (g.if_var v) (MAP f.if_var i.inst_outputs)` by
     (simp[MEM_MAP] >> metis_tac[]) >>
   simp[set_prov_non_output, set_var_taint_lookup]
+QED
+
+Triviality inl_reach_zero_offset_step:
+  inl_reach_zero_offsets f tG t /\ inl_effect_outputs f fs i j /\
+  (!v. ~MEM v i.inst_outputs ==> lookup_var v sp = lookup_var v f.if_state) /\
+  (!v. ~MEM v j.inst_outputs ==> lookup_var v tp = lookup_var v t) /\
+  (!out b c x.
+     i.inst_outputs = [out] /\ ~retpc_var f.if_fn out /\
+     occurrence_out f.if_owner HP f.if_occ i sp = NONE /\
+     out_prov PG f.if_prov i sp = SOME (b,0) /\
+     out_prov tPG tG j tp = SOME (c,0) /\ lookup_var out sp = SOME x ==>
+     ?y. lookup_var (f.if_var out) tp = SOME y /\ x - n2w b = y - n2w c) ==>
+  inl_reach_zero_offsets
+    (f with <|if_state := sp with vs_inst_idx := si;
+              if_occ := occurrence_step f.if_owner HP f.if_occ i sp;
+              if_prov := step_prov PG f.if_prov i sp|>)
+    (step_prov tPG tG j tp) (tp with vs_inst_idx := ti)
+Proof
+  simp[inl_reach_zero_offsets_def, lookup_var_def] >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `MEM v i.inst_outputs`
+  >- (`i.inst_outputs = [v]` by
+       (Cases_on `i.inst_outputs` >> fs[] >>
+        rename1 `i.inst_outputs = h::rest` >>
+        Cases_on `rest` >>
+        Cases_on `out_prov PG f.if_prov i sp` >>
+        gvs[step_prov_def, set_prov_def, FLOOKUP_DRESTRICT]) >>
+      `j.inst_outputs = [f.if_var v]` by fs[inl_effect_outputs_def] >>
+      Cases_on `occurrence_out f.if_owner HP f.if_occ i sp` >>
+      Cases_on `out_prov PG f.if_prov i sp` >>
+      Cases_on `out_prov tPG tG j tp` >>
+      gvs[occurrence_step_def, step_prov_def, set_prov_def,
+          FLOOKUP_DRESTRICT, FLOOKUP_UPDATE] >>
+      metis_tac[]) >>
+  `~MEM (f.if_var v) j.inst_outputs` by
+    (fs[inl_effect_outputs_def, MEM_MAP, INJ_DEF] >> metis_tac[]) >>
+  `FLOOKUP sp.vs_vars v = FLOOKUP f.if_state.vs_vars v /\
+    FLOOKUP tp.vs_vars (f.if_var v) = FLOOKUP t.vs_vars (f.if_var v)` by
+    metis_tac[] >>
+  fs[occurrence_step_def, step_prov_def, set_prov_non_output, lookup_var_def] >>
+  metis_tac[]
+QED
+
+Triviality inl_reach_zero_coframes_step:
+  EVERY (\g. inl_reach_zero_offsets g tG t) fs /\
+  inl_effect_outputs f fs i j /\
+  (!v. ~MEM v j.inst_outputs ==> lookup_var v tp = lookup_var v t) ==>
+  EVERY (\g. inl_reach_zero_offsets g
+    (step_prov tPG tG j tp) (tp with vs_inst_idx := ti)) fs
+Proof
+  simp[EVERY_MEM, inl_reach_zero_offsets_def] >> rpt strip_tac >>
+  `v IN FDOM g.if_state.vs_vars` by fs[lookup_var_def, flookup_thm] >>
+  `~MEM (g.if_var v) j.inst_outputs` by
+    (fs[inl_effect_outputs_def, MEM_MAP] >> metis_tac[]) >>
+  `lookup_var (g.if_var v) tp = lookup_var (g.if_var v) t` by
+    metis_tac[] >>
+  fs[step_prov_def, set_prov_non_output, lookup_var_def] >> metis_tac[]
+QED
+
+Theorem inl_reach_zero_offsets_step:
+  EVERY (\g. inl_reach_zero_offsets g tG t) (f::fs) /\
+  inl_effect_outputs f fs i j /\
+  ~is_terminator i.inst_opcode /\ ~is_terminator j.inst_opcode /\
+  step_inst fuel C i f.if_state = OK sp /\ step_inst tfuel C' j t = OK tp /\
+  (!out b c x.
+     i.inst_outputs = [out] /\ ~retpc_var f.if_fn out /\
+     occurrence_out f.if_owner HP f.if_occ i sp = NONE /\
+     out_prov PG f.if_prov i sp = SOME (b,0) /\
+     out_prov tPG tG j tp = SOME (c,0) /\ lookup_var out sp = SOME x ==>
+     ?y. lookup_var (f.if_var out) tp = SOME y /\ x - n2w b = y - n2w c) ==>
+  !ti si vars. EVERY (\g. inl_reach_zero_offsets g
+       (step_prov tPG tG j tp) (tp with vs_inst_idx := ti))
+    ((f with <|if_state := sp with vs_inst_idx := si;
+               if_occ := occurrence_step f.if_owner HP f.if_occ i sp;
+               if_prov := step_prov PG f.if_prov i sp; if_tvar := vars|>)::fs)
+Proof
+  simp[EVERY_DEF] >> strip_tac >> rpt gen_tac >>
+  `(!v. ~MEM v i.inst_outputs ==> lookup_var v sp = lookup_var v f.if_state) /\
+   (!v. ~MEM v j.inst_outputs ==> lookup_var v tp = lookup_var v t)` by
+    metis_tac[step_preserves_non_output_vars] >>
+  conj_tac
+  >- (drule_all_then (mp_tac o Q.SPECL [`ti`, `si`]) inl_reach_zero_offset_step >>
+      simp[inl_reach_zero_offsets_def]) >>
+  drule_all inl_reach_zero_coframes_step >> simp[]
+QED
+
+Theorem inl_reach_checked_next:
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  active_inst fn i s /\ inliner_allocation_fits vs C i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
+  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  step_inst fuel C i s = OK sp /\
+  active_inst fn j (sp with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  inliner_checked_reachable vs C stk PG (step_prov PG G i sp)
+    (step_taint i s sp tn) fn j (sp with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  simp[inliner_checked_reachable_def] >> strip_tac >>
+  irule frame_reachable_while_next >> simp[] >> metis_tac[]
 QED
 
 Theorem inl_reach_ordinary_post_step:

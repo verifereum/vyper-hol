@@ -10,19 +10,25 @@ Ancestors
   venomExecProps memLocDefs
 
 Theorem ld_joint_arithmetic_operand_taint:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   MEM inst.inst_opcode [ADD; SUB] /\ MEM op inst.inst_operands ==>
   op_taint tn op = {}
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_def] >>
-  gvs[taint_ok_def] >> metis_tac[]
+  `taint_ok fn tn inst s` by
+    (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
+  qpat_x_assum `taint_ok fn tn inst s`
+    (strip_assume_tac o REWRITE_RULE [taint_ok_def]) >>
+  qpat_x_assum `!op. MEM op inst.inst_operands /\ _ ==> _`
+    (qspec_then `op` mp_tac) >> fs[]
 QED
 
 Theorem ld_joint_arithmetic_operand_value:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
@@ -116,6 +122,8 @@ Proof
 QED
 
 Theorem ld_joint_arithmetic_step:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
@@ -157,6 +165,8 @@ Proof
 QED
 
 Theorem ld_joint_arithmetic_next:
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\
   ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\

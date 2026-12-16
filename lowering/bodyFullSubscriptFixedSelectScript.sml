@@ -252,7 +252,8 @@ Theorem fixed_select_child_region[local]:
   (!v. r = Value v ==>
     vv_own ce cx (ArrayT et (Fixed n)) sa sn fin r (LocatedValue t (mk_ptr bop LocMemory)) u \/
     (allow_detached /\ ~expr_writes_ok (\_. F) obj /\
-     vv_detached_local ce cx (ArrayT et (Fixed n)) fin v (LocatedValue t (mk_ptr bop LocMemory)) u)) /\
+     vv_detached_local ce cx (ArrayT et (Fixed n)) fin v (LocatedValue t (mk_ptr bop LocMemory)) u) \/
+    (allow_detached /\ vv_widened_local ce cx obj (ArrayT et (Fixed n)) fin v (LocatedValue t (mk_ptr bop LocMemory)) u)) /\
   evaluate_type (get_tenv cx) (ArrayT et (Fixed n)) = SOME (ArrayTV etv (Fixed n)) /\
   evaluate_type (get_tenv cx) et = SOME etv /\
   read_result cx r fin = (INL (ArrayV av),fin) /\
@@ -273,7 +274,8 @@ Theorem fixed_select_child_region[local]:
   (!v. child = Value v ==>
     vv_own ce cx et sa sb fin child (LocatedValue et (mk_ptr dst LocMemory)) q \/
     (allow_detached /\ ~expr_writes_ok (\_. F) obj /\
-     vv_detached_local ce cx et fin v (LocatedValue et (mk_ptr dst LocMemory)) q))
+     vv_detached_local ce cx et fin v (LocatedValue et (mk_ptr dst LocMemory)) q) \/
+    (allow_detached /\ vv_widened_local ce cx (Subscript et obj idx) et fin v (LocatedValue et (mk_ptr dst LocMemory)) q))
 Proof
   rpt gen_tac >> strip_tac >>
   `vv_at ce cx (ArrayT et (Fixed n)) sa sb fin r (LocatedValue t (mk_ptr bop LocMemory)) q` by
@@ -287,7 +289,7 @@ Proof
     (gvs[read_result_def, return_def]) >>
   qpat_assum `!v. r = Value v ==> _` (qspec_then `ArrayV av` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
-  disch_then (DISJ_CASES_THEN assume_tac)
+  disch_then (REPEAT_TCL DISJ_CASES_THEN assume_tac)
   >- (disj1_tac >>
       `vv_own ce cx (ArrayT et (Fixed n)) sa sb fin r (LocatedValue t (mk_ptr bop LocMemory)) q` by
     (irule vv_own_vars_frame >> qexistsl [`u`,`sn`] >> simp[vv_operand_def,mk_ptr_def]) >>
@@ -296,8 +298,8 @@ Proof
     (`val_footprint (ArrayTV etv (Fixed n)) (ArrayV av) = n * type_memory_size etv` by
        simp[val_footprint_def,type_memory_size_def] >> decide_tac) >>
   irule vv_own_memory_slice >>
-      goal_assum (drule_at (Pat `vv_own _ _ _ _ _ _ _ _ _`)) >> simp[]) >>
-  disj2_tac >>
+      goal_assum (drule_at (Pat `vv_own _ _ _ _ _ _ _ _ _`)) >> simp[])
+  >- (disj2_tac >> disj1_tac >>
   qpat_x_assum `allow_detached /\ ~expr_writes_ok _ obj /\ _` strip_assume_tac >>
   simp[] >>
   `vv_detached_local ce cx et fin v
@@ -308,6 +310,17 @@ Proof
      qpat_assum `eval_operand dst q = _` (irule_at Any) >>
      qpat_assum `eval_operand bop q = _` (irule_at Any) >>
      simp[] >> decide_tac) >>
+  fs[mk_ptr_def]) >>
+  disj2_tac >> disj2_tac >>
+  qpat_x_assum `allow_detached /\ vv_widened_local _ _ _ _ _ _ _ u` strip_assume_tac >>
+  `vv_widened_local ce cx (Subscript et obj idx) et fin v
+    (LocatedValue et (mk_ptr dst LocMemory with ptr_refs := [])) q` by
+    (irule subscript_widened_array_element >>
+     goal_assum (drule_at (Pat `vv_widened_local _ _ _ _ _ _ _ _`)) >>
+     qpat_assum `mem_step_offset _ _ = _` (irule_at Any) >>
+     qpat_assum `eval_operand dst q = _` (irule_at Any) >>
+     qpat_assum `eval_operand bop q = _` (irule_at Any) >>
+     simp[]) >>
   fs[mk_ptr_def]
 QED
 
@@ -439,7 +452,8 @@ Theorem subscript_fixed_memory_select_full_refs:
   (!v. r = Value v ==>
     vv_own ce cx (ArrayT et (Fixed n)) sa sn fin r (LocatedValue t (mk_ptr bop LocMemory)) u \/
     (allow_detached /\ ~expr_writes_ok (\_. F) obj /\
-     vv_detached_local ce cx (ArrayT et (Fixed n)) fin v (LocatedValue t (mk_ptr bop LocMemory)) u)) /\
+     vv_detached_local ce cx (ArrayT et (Fixed n)) fin v (LocatedValue t (mk_ptr bop LocMemory)) u) \/
+    (allow_detached /\ vv_widened_local ce cx obj (ArrayT et (Fixed n)) fin v (LocatedValue t (mk_ptr bop LocMemory)) u)) /\
   w2n w + n * type_memory_size etv < dimword (:256) /\
   (!m. mem_agree_outside tn.t_mem u.vs_memory m ==>
     val_in_memory (ArrayTV etv (Fixed n)) (ArrayV (SArrayV kvs)) (w2n w) m) /\
@@ -473,6 +487,9 @@ Theorem subscript_fixed_memory_select_full_refs:
              child (LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs)) z \/
            (allow_detached /\ ~expr_writes_ok (\_. F) (Subscript et obj idx) /\
             vv_detached_local ce cx (post_value_type ce (Subscript et obj idx)) ee
+              v (LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs)) z) \/
+           (allow_detached /\ vv_widened_local ce cx (Subscript et obj idx)
+             (post_value_type ce (Subscript et obj idx)) ee
               v (LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs)) z)) /\
           (!t' p'. LocatedValue et ((mk_ptr dst LocMemory) with ptr_refs := refs) = LocatedValue t' p' ==>
                    p'.ptr_location = LocMemory)) /\
@@ -548,7 +565,8 @@ Proof
        (!v. child = Value v ==>
           vv_own ce cx et sa sb fin child (LocatedValue et (mk_ptr dst LocMemory)) q \/
           (allow_detached /\ ~expr_writes_ok (\_. F) obj /\
-           vv_detached_local ce cx et fin v (LocatedValue et (mk_ptr dst LocMemory)) q))` by
+           vv_detached_local ce cx et fin v (LocatedValue et (mk_ptr dst LocMemory)) q) \/
+    (allow_detached /\ vv_widened_local ce cx (Subscript et obj idx) et fin v (LocatedValue et (mk_ptr dst LocMemory)) q))` by
         (qspecl_then [`SArrayV kvs`,`v`,`w + n2w j`] match_mp_tac fixed_select_child_region >>
          goal_assum (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >>
          goal_assum (drule_at (Pat `mem_step_offset _ _ = SOME _`)) >>
@@ -605,13 +623,18 @@ Proof
       simp[mk_ptr_def,vv_location_def,IgnAsm `i = _`] >>
       gen_tac >> strip_tac >>
       qpat_assum `!v. child = Value v ==> vv_own _ _ _ _ _ _ _ _ _ \/ _`
-        (drule_then mp_tac) >>
-      qpat_assum `child = Value _`
-        (fn th => simp[NoAsms,th,mk_ptr_def,vv_own_def,vv_detached_local_def,
-                        Once expr_writes_ok_def]) >>
-      strip_tac
-      >- (disj1_tac >> first_assum ACCEPT_TAC) >>
-      disj2_tac >> rpt conj_tac >> simp[] >> metis_tac[]) >>
+        (drule_then strip_assume_tac)
+      >- (disj1_tac >>
+          qpat_assum `vv_own _ _ _ _ _ _ child _ q` mp_tac >>
+          qpat_assum `child = Value _` (fn th => simp[NoAsms,th,mk_ptr_def,vv_own_def]))
+      >- (disj2_tac >> disj1_tac >>
+          conj_tac >- first_assum ACCEPT_TAC >>
+          conj_tac >- simp[Once expr_writes_ok_def] >>
+          qpat_assum `vv_detached_local _ _ _ _ _ _ q` mp_tac >>
+          simp[NoAsms,mk_ptr_def,vv_detached_local_def]) >>
+      disj2_tac >> disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+      qpat_assum `vv_widened_local _ _ _ _ _ _ _ q` mp_tac >>
+      simp[NoAsms,mk_ptr_def,vv_widened_local_def]) >>
   qpat_x_assum `if idx_in_range _ _ _ then _ else _` mp_tac >>
   asm_rewrite_tac[] >> disch_tac >>
   qpat_assum `!i err. _ = INR err ==> _` (drule_then assume_tac) >>
@@ -651,7 +674,8 @@ Theorem subscript_fixed_memory_select_full:
   (!v. r = Value v ==>
     vv_own ce cx (ArrayT et (Fixed n)) sa sn fin r (LocatedValue t (mk_ptr bop LocMemory)) u \/
     (allow_detached /\ ~expr_writes_ok (\_. F) obj /\
-     vv_detached_local ce cx (ArrayT et (Fixed n)) fin v (LocatedValue t (mk_ptr bop LocMemory)) u)) /\
+     vv_detached_local ce cx (ArrayT et (Fixed n)) fin v (LocatedValue t (mk_ptr bop LocMemory)) u) \/
+    (allow_detached /\ vv_widened_local ce cx obj (ArrayT et (Fixed n)) fin v (LocatedValue t (mk_ptr bop LocMemory)) u)) /\
   w2n w + n * type_memory_size etv < dimword (:256) /\
   (!m. mem_agree_outside tn.t_mem u.vs_memory m ==>
     val_in_memory (ArrayTV etv (Fixed n)) (ArrayV (SArrayV kvs)) (w2n w) m) /\
@@ -685,6 +709,9 @@ Theorem subscript_fixed_memory_select_full:
              child (LocatedValue et (mk_ptr dst LocMemory)) z \/
            (allow_detached /\ ~expr_writes_ok (\_. F) (Subscript et obj idx) /\
             vv_detached_local ce cx (post_value_type ce (Subscript et obj idx)) ee
+              v (LocatedValue et (mk_ptr dst LocMemory)) z) \/
+           (allow_detached /\ vv_widened_local ce cx (Subscript et obj idx)
+             (post_value_type ce (Subscript et obj idx)) ee
               v (LocatedValue et (mk_ptr dst LocMemory)) z)) /\
           (!t' p'. LocatedValue et (mk_ptr dst LocMemory) = LocatedValue t' p' ==>
                    p'.ptr_location = LocMemory)) /\

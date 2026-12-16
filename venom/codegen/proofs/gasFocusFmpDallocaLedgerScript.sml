@@ -51,7 +51,7 @@ Proof
         (simp[EVERY_MEM] >> rpt strip_tac >>
          `fmp_dalloca_output fn v` by metis_tac[EVERY_MEM] >>
          `MEM v (fn_ir_vars fn)` by
-           (fs[fmp_dalloca_output_def, fn_ir_vars_member,
+           (fs[fmp_dalloca_output_def, irSupplyTheory.fn_ir_vars_member,
                fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[]) >>
          fs[] >> metis_tac[]) >>
       `EVERY (\v. ~MEM v [plus31;mask;aligned;runner;out])

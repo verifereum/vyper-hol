@@ -1,5 +1,6 @@
 Theory frameResolvedTrace
-Ancestors venomWfProps ctxLookupAgreeHelpers frameResolvedOrigins frameActivationLifetime frameActivationCache
+Ancestors
+  ptrSafeRun[qualified] venomWfProps ctxLookupAgreeHelpers frameResolvedOrigins frameActivationLifetime frameActivationCache
   concretizeLayoutCutSafe o1SafeUpto
   frameJointTrace frameOriginCache
   frameOriginUpdates ptrDiscipline ptrDisciplineEmptyTaint frameJointTransition venomExecSemantics
@@ -617,7 +618,7 @@ Proof
   `frame_reachable vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `MEM fn C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `active_inst fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_projection, frame_history_active]) >>
@@ -642,7 +643,13 @@ Proof
      `frame_reachable vs0 C stk PG G tn fn inst s` by
        (fs[joint_config_reachable_def] >>
         metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-     fs[ptr_discipline_upto_def, gas_cut_def, joint_state_def, allocas_below_fmp_def] >> metis_tac[]) >>
+     `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+           vs0 C stk PG G tn fn inst s` by
+       (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+     fs[joint_state_def, ptr_discipline_upto_def, allocas_below_fmp_def] >>
+     metis_tac[]) >>
   irule resolved_config_transition >> goal_assum (drule_at Any) >> simp[] >>
   goal_assum (drule_at Any)
 QED

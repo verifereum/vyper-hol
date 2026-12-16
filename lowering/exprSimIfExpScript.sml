@@ -4031,6 +4031,7 @@ Theorem ifexp_widened_local_arm:
   same_memory_layout ce (lowered_value_type ce e) t /\
   evaluate_type (get_tenv cx) src = SOME sv /\
   evaluate_type (get_tenv cx) t = SOME dv /\
+  evaluated_type_fits sv dv /\
   evaluated_memory_layout sv = evaluated_memory_layout dv /\
   vv_widened_local ce cx e src es v vv s /\
   eval_operand op s = eval_operand (vv_operand vv) s ==>
@@ -4047,7 +4048,7 @@ Proof
   qexistsl_tac [`id`, `entry`, `path`, `k`, `src'`, `b'`, `sz`] >>
   gvs[vyperTypeSystemTheory.expr_places_def, vyperTypeSystemTheory.expr_writes_ok_def,
       vyperSubscriptOverlapTheory.accesses_expr_def] >>
-  metis_tac[]
+  metis_tac[evaluated_type_fits_trans]
 QED
 
 Theorem ifexp_widened_local_detached_arm:
@@ -4057,6 +4058,7 @@ Theorem ifexp_widened_local_detached_arm:
   ~expr_writes_ok (\_. F) e /\
   evaluate_type (get_tenv cx) src = SOME sv /\
   evaluate_type (get_tenv cx) t = SOME dv /\
+  evaluated_type_fits sv dv /\
   evaluated_memory_layout sv = evaluated_memory_layout dv /\
   vv_detached_local ce cx src es v vv s /\
   eval_operand op s = eval_operand (vv_operand vv) s ==>
@@ -4085,6 +4087,7 @@ Theorem ifexp_widened_local_live_arm:
   read_result cx (PlaceR (MemoryPlace id path)) es = (INL v,es) /\
   evaluate_type (get_tenv cx) src = SOME sv /\
   evaluate_type (get_tenv cx) t = SOME dv /\
+  evaluated_type_fits sv dv /\
   evaluated_memory_layout sv = evaluated_memory_layout dv /\
   val_footprint sv v = type_memory_size sv /\
   val_footprint sv v = val_footprint dv v /\

@@ -92,7 +92,8 @@ Resume ld_focus_bytes_classified_next[floor]:
   `dload_headroom_ok C fn inst s` by metis_tac[ld_sync_source_mem_inv] >>
   `t0.vs_alloca_next <= dyn_floor C vs` by
     (simp[ptrDisciplineTheory.dyn_floor_def] >> IF_CASES_TAC >>
-     gvs[lowerDloadDefsTheory.dload_headroom_ok_def, ptrDisciplineTheory.ctx_has_dalloca_def] >>
+     gvs[lowerDloadDefsTheory.dload_headroom_ok_def, ptrDisciplineTheory.ctx_has_dalloca_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
      decide_tac) >>
   conj_tac >- decide_tac >>
   drule lowerDloadOracleCallAssemblyTheory.ld_sync_slots >> strip_tac >>

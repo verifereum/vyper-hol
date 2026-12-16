@@ -461,6 +461,20 @@ Proof
   EVAL_TAC
 QED
 
+Triviality ircf_witness_main_no_decode_stop:
+  ~decode_stop G tn ircf_witness_main s
+Proof
+  irule decodeStopReachTheory.decode_stop_without_assert >>
+  simp[ircf_witness_main_def, mk_raw_function_def, mk_inst_def]
+QED
+
+Triviality ircf_witness_callee_no_decode_stop:
+  ~decode_stop G tn ircf_witness_callee s
+Proof
+  irule decodeStopReachTheory.decode_stop_without_assert >>
+  simp[ircf_witness_callee_def, mk_raw_function_def, mk_inst_def]
+QED
+
 Theorem ircf_witness_safe_entry:
   ?vs. vs.vs_allocas = FEMPTY /\ ~vs.vs_halted /\
     (!fuel. ptr_safe_blocks
@@ -470,6 +484,12 @@ Theorem ircf_witness_safe_entry:
       (vs with <| vs_prev_bb := NONE; vs_current_bb := "main";
                    vs_inst_idx := 0 |>))
 Proof
+  assume_tac (GEN_ALL (SIMP_RULE (srw_ss())
+    [ircf_witness_main_def, mk_raw_function_def, mk_inst_def]
+    ircf_witness_main_no_decode_stop)) >>
+  assume_tac (GEN_ALL (SIMP_RULE (srw_ss())
+    [ircf_witness_callee_def, mk_raw_function_def, mk_inst_def]
+    ircf_witness_callee_no_decode_stop)) >>
   `lookup_function "callee" ircf_witness_ctx.ctx_functions =
     SOME ircf_witness_callee` by
     simp[lookup_function_def, FIND_thm, ircf_witness_ctx_def,
@@ -485,7 +505,8 @@ Proof
        mk_raw_function_def, lookup_block_def, eval_phis_def,
        phi_prefix_length_def, mk_inst_def, init_venom_state_def,
        FIND_thm] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  simp[Once ptr_safe_block_def, get_instruction_def, ircf_witness_main_no_decode_stop, ircf_witness_callee_no_decode_stop] >>
+  asm_simp_tac bool_ss [] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, ircf_witness_no_dalloca] >>
       simp[access_ok_def, taint_ok_def, allocas_from_def, entry_taint_def,
@@ -500,7 +521,8 @@ Proof
        step_prov_def, set_prov_def, out_prov_def, step_taint_def,
        FLOOKUP_UPDATE, mem_taint_def, set_var_taint_def, out_taint_def,
        store_taint_def, adopt_reset_def, imm_taint_def, entry_taint_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  simp[Once ptr_safe_block_def, get_instruction_def, ircf_witness_main_no_decode_stop, ircf_witness_callee_no_decode_stop] >>
+  asm_simp_tac bool_ss [] >>
   simp[new_site_bytes_def, FLOOKUP_UPDATE, step_writes_def,
        codegenRelTheory.source_memory_write_ranges_def,
        written_taint_def, range_bytes_def] >>
@@ -521,7 +543,8 @@ Proof
   simp[new_site_bytes_def, FLOOKUP_UPDATE, step_writes_def,
        codegenRelTheory.source_memory_write_ranges_def,
        written_taint_def, range_bytes_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  simp[Once ptr_safe_block_def, get_instruction_def, ircf_witness_main_no_decode_stop, ircf_witness_callee_no_decode_stop] >>
+  asm_simp_tac bool_ss [] >>
   conj_tac >- suspend "callee_safe" >>
   suspend "caller_rest"
 QED
@@ -542,7 +565,8 @@ Resume ircf_witness_safe_entry[callee_safe]:
        setup_callee_def, op_prov_def] >>
   simp[Once ptr_safe_blocks_def, lookup_block_def, FIND_thm,
        eval_phis_def, phi_prefix_length_def, mk_inst_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  simp[Once ptr_safe_block_def, get_instruction_def, ircf_witness_main_no_decode_stop, ircf_witness_callee_no_decode_stop] >>
+  asm_simp_tac bool_ss [] >>
   rewrite_tac[GSYM ircf_witness_callee_def, GSYM ircf_witness_ctx_def] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, ircf_witness_no_dalloca] >>
@@ -562,7 +586,8 @@ Resume ircf_witness_safe_entry[callee_safe]:
   simp[new_site_bytes_def, FLOOKUP_UPDATE, step_writes_def,
        codegenRelTheory.source_memory_write_ranges_def,
        written_taint_def, range_bytes_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  simp[Once ptr_safe_block_def, get_instruction_def, ircf_witness_main_no_decode_stop, ircf_witness_callee_no_decode_stop] >>
+  asm_simp_tac bool_ss [] >>
   simp[eval_operand_def] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def] >>
@@ -582,7 +607,8 @@ Resume ircf_witness_safe_entry[callee_safe]:
   simp[new_site_bytes_def, FLOOKUP_UPDATE, step_writes_def,
        codegenRelTheory.source_memory_write_ranges_def,
        written_taint_def, range_bytes_def, eval_operand_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  simp[Once ptr_safe_block_def, get_instruction_def, ircf_witness_main_no_decode_stop, ircf_witness_callee_no_decode_stop] >>
+  asm_simp_tac bool_ss [] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def] >>
       simp[access_ok_def, taint_ok_def, allocas_from_def, op_taint_def,
@@ -609,7 +635,8 @@ Resume ircf_witness_safe_entry[callee_safe]:
        codegenRelTheory.source_memory_write_ranges_def,
        codegenRelTheory.fixed_source_write_range_def,
        written_taint_def, range_bytes_def, eval_operand_def, lookup_var_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  simp[Once ptr_safe_block_def, get_instruction_def, ircf_witness_main_no_decode_stop, ircf_witness_callee_no_decode_stop] >>
+  asm_simp_tac bool_ss [] >>
   simp[Abbr `stored`, mstore_def] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
@@ -695,7 +722,8 @@ Resume ircf_witness_safe_entry[caller_rest]:
   simp[step_inst_def, step_inst_base_opcode_eqs, eval_operands_def,
        eval_operand_def, lookup_var_def, FLOOKUP_UPDATE] >>
   simp[op_taint_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  simp[Once ptr_safe_block_def, get_instruction_def, ircf_witness_main_no_decode_stop, ircf_witness_callee_no_decode_stop] >>
+  asm_simp_tac bool_ss [] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
            taint_ok_def, allocas_from_def, allocas_below_fmp_def,
@@ -724,7 +752,8 @@ Resume ircf_witness_safe_entry[caller_rest]:
        codegenRelTheory.sized_source_write_range_def,
        written_taint_def, range_bytes_def, eval_operand_def, lookup_var_def] >>
   simp[mcopy_def, write_memory_def, read_memory_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  simp[Once ptr_safe_block_def, get_instruction_def, ircf_witness_main_no_decode_stop, ircf_witness_callee_no_decode_stop] >>
+  asm_simp_tac bool_ss [] >>
   simp[write_memory_with_expansion_def] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
@@ -749,7 +778,8 @@ Resume ircf_witness_safe_entry[caller_rest]:
   simp[new_site_bytes_def, FLOOKUP_UPDATE, step_writes_def,
        codegenRelTheory.source_memory_write_ranges_def,
        written_taint_def, range_bytes_def, eval_operand_def, lookup_var_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  simp[Once ptr_safe_block_def, get_instruction_def, ircf_witness_main_no_decode_stop, ircf_witness_callee_no_decode_stop] >>
+  asm_simp_tac bool_ss [] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
            taint_ok_def, allocas_from_def, allocas_below_fmp_def,
@@ -763,7 +793,8 @@ Resume ircf_witness_safe_entry[caller_rest]:
   simp[step_inst_def, step_inst_base_opcode_eqs, exec_write2_def,
        eval_operand_def, lookup_var_def, FLOOKUP_UPDATE,
        empty_call_context_def, sstore_def, is_terminator_def] >>
-  simp[Once ptr_safe_block_def, get_instruction_def] >>
+  simp[Once ptr_safe_block_def, get_instruction_def, ircf_witness_main_no_decode_stop, ircf_witness_callee_no_decode_stop] >>
+  asm_simp_tac bool_ss [] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def,
            taint_ok_def, allocas_from_def,

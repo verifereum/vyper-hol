@@ -55,7 +55,13 @@ Resume ricf_operational_revert_forward[copy]:
     (`inst.inst_opcode = RETURNDATACOPY` by gvs[revert_forward_pair_def] >>
      `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
      irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by
+    (`inst.inst_opcode = RETURNDATACOPY` by gvs[revert_forward_pair_def] >>
+     `~(pure_decode_opcode inst.inst_opcode \/
+          MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+           decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
   qpat_assum `revert_forward_pair _ _ _`
     (strip_assume_tac o REWRITE_RULE [revert_forward_pair_def]) >>
   gvs[] >>

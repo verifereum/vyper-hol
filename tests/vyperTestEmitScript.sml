@@ -3,7 +3,7 @@ Theory vyperTestEmit
 Ancestors
   vyperSmallStepCV
   vyperTestNative cv jsonToVyper vyperState vyperValueOperation
-  jsonToVyperCV vfmCompute
+  jsonToVyperCV jsonToVyperExpr vfmCompute
   cv_std[qualified] bit[qualified] arithmetic
   cv_prim[qualified] cv_type[qualified] vyperMisc[qualified] int_bitwise integer
 Libs
@@ -14,6 +14,7 @@ val () = holbuild_extra_deps ["emit/cvRuntime.sml"];
 fun holbuild_extra_outputs (_ : string list) = ();
 val () = holbuild_extra_outputs
   [".emit/RunTestML.sig", ".emit/RunTestML.sml", ".emit/RunTestML.names.tsv",
+   ".emit/RunTestML.results.tsv",
    ".emit/JsonConstructors.sml", ".emit/json-libs.mlb",
    ".emit/json/JSON.sml", ".emit/json/JSONSource.sml",
    ".emit/json/JSONParser.sig", ".emit/json/JSONParser.sml",
@@ -354,9 +355,138 @@ Proof
        cv_ispair_def, cv_snd_def, cv_stepk_range_over_bound]
 QED
 
+Definition expr_has_rejection_def:
+  expr_has_rejection (Name _ _) = F /\
+  expr_has_rejection (Literal _ _) = F /\
+  expr_has_rejection (TopLevelName _ _) = F /\
+  expr_has_rejection (FlagMember _ _ _) = F /\
+  expr_has_rejection (IfExp _ c a b) =
+    (expr_has_rejection c \/ expr_has_rejection a \/ expr_has_rejection b) /\
+  expr_has_rejection (StructLit _ _ fields) = fields_have_rejection fields /\
+  expr_has_rejection (Subscript _ base key) =
+    (expr_has_rejection base \/ expr_has_rejection key) /\
+  expr_has_rejection (Attribute _ base _) = expr_has_rejection base /\
+  expr_has_rejection (Builtin ty blt es) =
+    (Builtin ty blt es = rejected_expr \/ exprs_have_rejection es) /\
+  expr_has_rejection (TypeBuiltin _ _ _ es) = exprs_have_rejection es /\
+  expr_has_rejection (Pop _ target) = target_has_rejection target /\
+  expr_has_rejection (Call _ _ es default) =
+    (exprs_have_rejection es \/ optional_expr_has_rejection default) /\
+  target_has_rejection (NameTarget _) = F /\
+  target_has_rejection (TopLevelNameTarget _) = F /\
+  target_has_rejection (SubscriptTarget target key) =
+    (target_has_rejection target \/ expr_has_rejection key) /\
+  target_has_rejection (AttributeTarget target _) = target_has_rejection target /\
+  exprs_have_rejection [] = F /\
+  exprs_have_rejection (e::es) =
+    (expr_has_rejection e \/ exprs_have_rejection es) /\
+  optional_expr_has_rejection NONE = F /\
+  optional_expr_has_rejection (SOME e) = expr_has_rejection e /\
+  fields_have_rejection [] = F /\
+  fields_have_rejection ((_,e)::fields) =
+    (expr_has_rejection e \/ fields_have_rejection fields)
+Termination
+  WF_REL_TAC `measure (\x. case x of
+      INL e => expr_size e
+    | INR (INL target) => base_assignment_target_size target
+    | INR (INR (INL es)) => list_size expr_size es
+    | INR (INR (INR (INL opt))) => option_size expr_size opt
+    | INR (INR (INR (INR fields))) =>
+        list_size (pair_size (list_size char_size) expr_size) fields)` >>
+  simp[vyperASTTheory.expr_size_def, listTheory.list_size_def,
+       basicSizeTheory.pair_size_def, basicSizeTheory.option_size_def]
+End
+
+Definition assignment_has_rejection_def:
+  assignment_has_rejection (BaseTarget target) =
+    target_has_rejection target /\
+  assignment_has_rejection (TupleTarget targets) =
+    assignments_have_rejection targets /\
+  assignments_have_rejection [] = F /\
+  assignments_have_rejection (target::targets) =
+    (assignment_has_rejection target \/ assignments_have_rejection targets)
+Termination
+  WF_REL_TAC `measure (\x. case x of
+    INL t => assignment_target_size t
+  | INR ts => list_size assignment_target_size ts)` >>
+  simp[vyperASTTheory.assignment_target_size_def, listTheory.list_size_def]
+End
+
+Definition iterator_has_rejection_def:
+  iterator_has_rejection (Array e) = expr_has_rejection e /\
+  iterator_has_rejection (Range a b) =
+    (expr_has_rejection a \/ expr_has_rejection b)
+End
+
+Definition assert_has_rejection_def:
+  assert_has_rejection AssertBare = F /\
+  assert_has_rejection AssertUnreachable = F /\
+  assert_has_rejection (AssertReason e) = expr_has_rejection e /\
+  assert_has_rejection (AssertCustomError err) =
+    exprs_have_rejection (custom_error_exprs err)
+End
+
+Definition raise_has_rejection_def:
+  raise_has_rejection RaiseBare = F /\
+  raise_has_rejection RaiseUnreachable = F /\
+  raise_has_rejection (RaiseReason e) = expr_has_rejection e /\
+  raise_has_rejection (RaiseCustomError err) =
+    exprs_have_rejection (custom_error_exprs err)
+End
+
+Definition stmt_has_rejection_def:
+  stmt_has_rejection Pass = F /\
+  stmt_has_rejection Break = F /\
+  stmt_has_rejection Continue = F /\
+  stmt_has_rejection (Expr e) = expr_has_rejection e /\
+  stmt_has_rejection (Return opt) = optional_expr_has_rejection opt /\
+  stmt_has_rejection (AnnAssign _ _ e) = expr_has_rejection e /\
+  stmt_has_rejection (Assign target e) =
+    (assignment_has_rejection target \/ expr_has_rejection e) /\
+  stmt_has_rejection (AugAssign _ target _ e) =
+    (target_has_rejection target \/ expr_has_rejection e) /\
+  stmt_has_rejection (Append target e) =
+    (target_has_rejection target \/ expr_has_rejection e) /\
+  stmt_has_rejection (Extend target e) =
+    (target_has_rejection target \/ expr_has_rejection e) /\
+  stmt_has_rejection (Log _ es) = exprs_have_rejection es /\
+  stmt_has_rejection (Assert c reason) =
+    (expr_has_rejection c \/ assert_has_rejection reason) /\
+  stmt_has_rejection (Raise reason) = raise_has_rejection reason /\
+  stmt_has_rejection (If c yes no) =
+    (expr_has_rejection c \/ stmts_have_rejection yes \/ stmts_have_rejection no) /\
+  stmt_has_rejection (For _ _ iter _ body) =
+    (iterator_has_rejection iter \/ stmts_have_rejection body) /\
+  stmts_have_rejection [] = F /\
+  stmts_have_rejection (s::ss) =
+    (stmt_has_rejection s \/ stmts_have_rejection ss)
+Termination
+  WF_REL_TAC `measure (\x. case x of
+    INL s => stmt_size s | INR ss => list_size stmt_size ss)` >>
+  simp[vyperASTTheory.stmt_size_def, listTheory.list_size_def]
+End
+
+Definition has_rejected_expr_def:
+  has_rejected_expr (sources : (num option # toplevel list) list) =
+    EXISTS (\(_, tops). EXISTS (\top.
+      case top of
+      | FunctionDecl _ _ _ _ _ _ defaults _ stmts =>
+          exprs_have_rejection defaults \/ stmts_have_rejection stmts
+      | VariableDecl _ (Constant e guard) _ _ _ =>
+          expr_has_rejection e \/ optional_expr_has_rejection guard
+      | _ => F) tops) sources
+End
+
+val () = cv_auto_trans expr_has_rejection_def;
+val () = cv_auto_trans assignment_has_rejection_def;
+val () = cv_auto_trans stmt_has_rejection_def;
+val () = cv_auto_trans has_rejected_expr_def;
+
+
 val entry = prim_mk_const {Thy = "vyperTestNative", Name = "cv_run_test_native"};
 val frontend = prim_mk_const
   {Thy = "jsonToVyperCV", Name = "cv_translate_annotated_ast"};
+val rejected = prim_mk_const {Thy = "vyperTestEmit", Name = "cv_has_rejected_expr"};
 val summary = prim_mk_const
   {Thy = "vyperTestEmit", Name = "cv_test_result_summary"};
 val keccak = prim_mk_const {Thy = "keccak", Name = "cv_Keccak_256_w64"};
@@ -375,7 +505,7 @@ fun add_equation (th,acc) =
   if has_head omitted th orelse List.exists (aconv (head_of th) o head_of) acc
   then acc else th :: acc;
 val equations = List.foldl add_equation []
-  (cv_eqs_for entry @ cv_eqs_for frontend @ cv_eqs_for summary);
+  (cv_eqs_for entry @ cv_eqs_for frontend @ cv_eqs_for summary @ cv_eqs_for rejected);
 val (keccak_equations,after_keccak) =
   List.partition (has_head (map head_of (cv_eqs_for keccak))) equations;
 val (parse_equations,runner_equations) =
@@ -391,34 +521,60 @@ val () = print ("Emitting run_test: " ^ Int.toString (length equations) ^
 fun key c = let val {Thy,Name,...} = dest_thy_const c
   in Thy ^ "." ^ Name end;
 
+fun result_type ty =
+  case total dom_rng ty of NONE => ty | SOME (_,r) => result_type r;
+
+fun coverage_result c = let
+  val err = mk_thy_type {Thy = "vyperValueOperation", Tyop = "error", Args = []}
+  val exn = mk_thy_type {Thy = "vyperState", Tyop = "exception", Args = []}
+  val continuation =
+    mk_thy_type {Thy = "vyperSmallStep", Tyop = "apply_continuation", Args = []}
+  val ty = result_type (type_of c)
+  fun right_is expected t =
+    case total sumSyntax.dest_sum t of
+        SOME (_,actual) => actual = expected
+      | NONE => false
+in
+  if ty = continuation then SOME "continuation"
+  else if right_is err ty then SOME "error_sum"
+  else case total pairSyntax.dest_prod ty of
+      SOME (outcome,_) =>
+        if right_is exn outcome then SOME "exception_state" else NONE
+    | NONE => NONE
+end;
+
 fun source_pair (hol,th) = let
   val source = fst (strip_comb hol)
   val cv = fst (strip_comb (cv_rep_cv_tm (concl (UNDISCH_ALL th))))
 in
   if is_const source andalso is_const cv andalso
      #Name (dest_thy_const cv) = "cv_" ^ #Name (dest_thy_const source)
-  then SOME (key cv, key source)
+  then SOME (cv, source)
   else NONE
 end;
 fun add_source ((cv,source), names) = let
-  val name = case Redblackmap.peek (names, cv) of
+  val name = case Redblackmap.peek (names, key cv) of
       NONE => source
-    | SOME previous => if previous = source then source else cv
+    | SOME previous => if aconv previous source then source else cv
 in
-  Redblackmap.insert (names, cv, name)
+  Redblackmap.insert (names, key cv, name)
 end;
 val source_names = List.foldl add_source (Redblackmap.mkDict String.compare)
   (List.mapPartial source_pair (cv_memLib.cv_rep_thms ()));
-fun source_name cv = Option.getOpt (Redblackmap.peek (source_names, cv), cv);
+fun source_of cv = Option.getOpt (Redblackmap.peek (source_names, key cv), cv);
 
 val names_out = TextIO.openOut ".emit/RunTestML.names.tsv";
+val results_out = TextIO.openOut ".emit/RunTestML.results.tsv";
 val () = TextIO.output (names_out, "sml_symbol\tcv_constant\thol_constant\n");
 fun register c name = let
-  val cv = key c
+  val source = source_of c
+  val symbol = "RunTestML." ^ name
 in
   ConstMapML.prim_insert (c, (false, "RunTest", name, type_of c));
-  TextIO.output (names_out, "RunTestML." ^ name ^ "\t" ^ cv ^ "\t" ^
-                            source_name cv ^ "\n")
+  TextIO.output (names_out, symbol ^ "\t" ^ key c ^ "\t" ^ key source ^ "\n");
+  case coverage_result source of
+      SOME kind => TextIO.output (results_out, symbol ^ "\t" ^ kind ^ "\n")
+    | NONE => ()
 end;
 
 (* Stable distinct SML names also avoid punctuation in record accessor names. *)
@@ -436,6 +592,7 @@ val () = List.app register_equation
   (Lib.enumerate 0 (equations @ List.map snd native_replacements));
 val () = register parse_initial_code "cv_parse_initial_code";
 val () = TextIO.closeOut names_out;
+val () = TextIO.closeOut results_out;
 val () = List.app (fn (wrapper, _) =>
   if List.exists (has_head [head_of wrapper]) equations then ()
   else raise Fail ("runner no longer emits " ^ key (head_of wrapper))) native_replacements;
@@ -561,6 +718,9 @@ val () = emitML ".emit" ("RunTest",
              #3 (ConstMapML.apply entry) ^ " (Num (if live then 1 else 0))))"),
    MLSIG "val translate_annotated_ast : cv -> cv",
    MLSTRUCT ("val translate_annotated_ast = " ^ #3 (ConstMapML.apply frontend)),
+   MLSIG "val has_rejected_expr : cv -> bool",
+   MLSTRUCT ("fun has_rejected_expr sources = " ^
+             #3 (ConstMapML.apply rejected) ^ " sources = Num 1"),
    MLSIG "val test_result_summary : cv -> cv",
    MLSTRUCT ("val test_result_summary = " ^ #3 (ConstMapML.apply summary))]);
 
@@ -569,8 +729,6 @@ val () = emitML ".emit" ("RunTest",
 val constructors_out = TextIO.openOut ".emit/JsonConstructors.sml";
 fun put s = TextIO.output (constructors_out,s);
 fun quoted s = "\"" ^ String.toString s ^ "\"";
-fun result_type ty =
-  case total dom_rng ty of NONE => ty | SOME (_,r) => result_type r;
 fun argument_types ty =
   case total dom_rng ty of NONE => [] | SOME (a,r) => a :: argument_types r;
 fun symbolic vars value = let
