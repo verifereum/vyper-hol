@@ -20,8 +20,11 @@ Theorem ptr_actual_write_ordinary:
   inst.inst_opcode <> DRET /\ x IN range_bytes (step_writes inst s t) ==>
   ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE
 Proof
-  Cases_on `inst.inst_opcode` >>
-  simp[is_terminator_def, step_writes_def, source_memory_write_ranges_def, range_bytes_def]
+  strip_tac >> conj_tac
+  >- (strip_tac >> drule terminator_opcode_cases >>
+      disch_then (REPEAT_TCL DISJ_CASES_THEN ASSUME_TAC) >>
+      FIRST [fs[step_writes_def, source_memory_write_ranges_def, range_bytes_def]]) >>
+  strip_tac >> fs[step_writes_def, source_memory_write_ranges_def, range_bytes_def]
 QED
 
 Theorem ptr_retained_ordinary_write_ledger:
