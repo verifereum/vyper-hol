@@ -225,7 +225,9 @@ Proof
      conj_tac >-
        (rpt strip_tac >>
         `MEM i.inst_opcode [JMP;JNZ;DJMP]` by
-          gvs[MEM, is_terminator_def] >>
+          (qpat_assum `is_terminator i.inst_opcode` mp_tac >>
+           qpat_assum `i.inst_opcode = ASSIGN \/ _` (REPEAT_TCL DISJ_CASES_THEN SUBST1_TAC) >>
+           simp[NoAsms, MEM, is_terminator_def]) >>
         `~MEM (Label ell) i.inst_operands` by
           (qpat_x_assum `EVERY (\i. ~MEM (Label ell) _) _` mp_tac >>
            simp[EVERY_MEM] >> metis_tac[]) >>

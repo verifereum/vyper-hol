@@ -7791,12 +7791,12 @@ val linked_ctor_constant_replacement_tac =
       evaluate_type (get_tenv cx) ty = SOME tv /\
       FLOOKUP (get_source_immutables src cells) id = SOME (tv,v) /\
       !st. eval_expr cx r st = (INL (Value v),st)` >-
-    (`get_tenv cx = type_env_all_modules mods` by
-       drule_then ACCEPT_TAC vyperTypeConstantFoldTheory.get_tenv_sources >>
-     qpat_assum `get_tenv cx = _` mp_tac >>
+    (qpat_assum `ALOOKUP cx.sources cx.txn.target = SOME mods` mp_tac >>
      qpat_assum `check_contract T _ _ mods = SOME deploy_art` mp_tac >>
      qpat_assum `!e. constant_expr mods e /\ no_sha256_expr e /\ _ ==> _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> ntac 3 disch_tac >>
+     `get_tenv cx = type_env_all_modules mods` by
+       drule_then ACCEPT_TAC vyperTypeConstantFoldTheory.get_tenv_sources >>
      qx_gen_tac `fold_cells` >> disch_then (map_every assume_tac o CONJUNCTS) >>
      map_every qx_gen_tac [`cell_src`,`cell_id`,`replacement`] >> disch_tac >>
      drule_all linkedConstantReplacementValueTheory.checked_linked_constant_replacement_value >>

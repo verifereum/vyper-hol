@@ -500,8 +500,8 @@ this documentation does not newly execute or certify them. **First future
 step: independently check the concrete witness against current definitions,
 save the counterexample, then minimally repair the falsified contract while
 preserving old proof text. Never attempt to prove the known-false closed
-`dft_schedule_safe` premise.** An existing conditional pass theorem is not a
-producer of that premise or proof of the driver.
+`dft_schedule_safe` premise.** The three unused pass theorems that assumed
+this premise have been removed.
 
 | Input | Known witness / problem | Concrete obligation before S4/S6 can be proved |
 |---|---|---|
@@ -515,7 +515,7 @@ Actual owners to inspect: [driver](../venom/defs/venomPipelineDriverScript.sml),
 [dispatcher](../venom/defs/venomPassDispatcherScript.sml),
 [schedule](../venom/defs/venomPassScheduleScript.sml),
 [DFT definitions](../venom/passes/dft/defs/dftDefsScript.sml),
-[conditional DFT correctness](../venom/passes/dft/proofs/dftCorrectnessScript.sml),
+[DFT proof lemmas and premise refutation](../venom/passes/dft/proofs/dftCorrectnessScript.sml),
 [SimplifyCFG](../venom/passes/simplify_cfg/defs/simplifyCfgDefsScript.sml).
 The executed sequence is SimplifyCFG/DretDesugar pre-walk, unreachable pruning,
 then callee-first MakeSSA, LowerDload, ConcretizeMemLoc, FmpLowering, MakeSSA,
