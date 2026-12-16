@@ -7,7 +7,7 @@ Ancestors
   fragExec varsExt loweringSlice localPtrsProps venomMemDefs
   exprLowering emitHelper emitHelperProps exprLoweringProps compileEnv loweringStateRelDefs
   vyperInterpreter vyperState vyperValue vyperValueOperation vyperContext
-  valueEncoding valueEncodingDefs valueEncodingProofs vyperTypeSystem vyperTyping
+  valueEncoding valueEncodingDefs valueEncodingProofs vyperTypeSystem vyperTyping vyperTypeValues
   venomExecSemantics venomInst venomState
   vyperLookupStorage vyperStorageBackend vyperEvalPreservesScopes
   vyperPlaceStatePreservation vyperStoragePlaceProvenance stateRelProj
@@ -606,12 +606,71 @@ Proof
   simp[]
 QED
 
+Theorem evaluated_type_fits_refl[simp]:
+  !tv. evaluated_type_fits tv tv
+Proof
+  `!src dst. src = dst ==> evaluated_type_fits src dst` suffices_by simp[] >>
+  ho_match_mp_tac evaluated_type_fits_ind >>
+  rw[evaluated_type_fits_def, LIST_REL_EL_EQN] >> metis_tac[EL_MEM]
+QED
+
+Theorem evaluated_type_fits_antisym:
+  !src dst. evaluated_type_fits src dst /\ evaluated_type_fits dst src ==> src = dst
+Proof
+  ho_match_mp_tac evaluated_type_fits_ind >> rpt conj_tac >>
+  PURE_REWRITE_TAC[evaluated_type_fits_def] >>
+  simp[] >>
+  rpt gen_tac >> strip_tac >> strip_tac >>
+  fs[LIST_REL_EL_EQN] >> ONCE_REWRITE_TAC[LIST_EQ_REWRITE] >>
+  simp[] >> rpt strip_tac >>
+  first_x_assum irule >> simp[EL_MEM]
+QED
+
+Theorem evaluated_type_fits_trans:
+  !src mid. evaluated_type_fits src mid ==>
+    !dst. evaluated_type_fits mid dst ==> evaluated_type_fits src dst
+Proof
+  ho_match_mp_tac evaluated_type_fits_ind >> rpt conj_tac >>
+  PURE_REWRITE_TAC[evaluated_type_fits_def] >> simp[] >> rpt strip_tac >>
+  rename1 `evaluated_type_fits _ target` >>
+  Cases_on `target` >> gvs[evaluated_type_fits_def]
+  >~ [`evaluated_type_fits (BaseTV (BytesT _)) (BaseTV dst_bt)`] >-
+    (Cases_on `dst_bt` >> gvs[evaluated_type_fits_def] >>
+     rename1 `evaluated_type_fits _ (BaseTV (BytesT dst_bound))` >>
+     Cases_on `dst_bound` >> gvs[evaluated_type_fits_def] >> decide_tac)
+  >~ [`evaluated_type_fits (BaseTV (StringT _)) (BaseTV dst_bt)`] >-
+    (Cases_on `dst_bt` >> gvs[evaluated_type_fits_def] >> decide_tac)
+  >~ [`evaluated_type_fits (ArrayTV _ (Dynamic _)) (ArrayTV _ dst_bound)`] >-
+    (Cases_on `dst_bound` >> gvs[evaluated_type_fits_def] >>
+     metis_tac[arithmeticTheory.LESS_EQ_TRANS])
+  >~ [`evaluated_type_fits (ArrayTV _ (Fixed _)) (ArrayTV _ dst_bound)`] >-
+    (Cases_on `dst_bound` >> gvs[evaluated_type_fits_def] >> metis_tac[]) >>
+  fs[LIST_REL_EL_EQN] >> rpt strip_tac >>
+  first_x_assum irule >> simp[EL_MEM] >> qexists_tac `EL n dst` >> simp[EL_MEM]
+QED
+
+Theorem arg_type_fits_evaluated:
+  (!src dst. arg_type_fits src dst ==> !tenv sv dv.
+     evaluate_type tenv src = SOME sv /\ evaluate_type tenv dst = SOME dv ==>
+     evaluated_type_fits sv dv) /\
+  (!src dst. arg_types_fit src dst ==> !tenv sv dv.
+     LIST_REL (\t tv. evaluate_type tenv t = SOME tv) src sv /\
+     LIST_REL (\t tv. evaluate_type tenv t = SOME tv) dst dv ==>
+     LIST_REL evaluated_type_fits sv dv)
+Proof
+  ho_match_mp_tac arg_type_fits_ind >> rw[arg_type_fits_def] >>
+  imp_res_tac evaluate_type_ArrayT_cases >>
+  imp_res_tac evaluate_type_TupleT_cases >>
+  gvs[evaluate_type_def, evaluated_type_fits_def, LIST_REL_CONS1] >>
+  metis_tac[]
+QED
+
 (* A value sits where local_path_at puts its type. *)
 Theorem local_path_at_val_at:
   !cenv cx n k tv v.
     local_path_at cenv cx n k tv ==> local_val_at cenv cx n k tv v
 Proof
-  simp[local_val_at_def]
+  rw[local_val_at_def] >> disj1_tac >> qexists_tac `tv` >> simp[]
 QED
 
 Theorem word_size_rounded[local]:
@@ -621,7 +680,7 @@ Proof
        arithmeticTheory.ADD_COMM, arithmeticTheory.ADD_DIV_ADD_DIV]
 QED
 
-Theorem evaluated_memory_layout_base_shape[local]:
+Theorem evaluated_memory_layout_base_shape:
   !b. ?c. evaluated_memory_layout (BaseTV b) = BaseTV c
 Proof
   Cases >> simp[evaluated_memory_layout_def] >>
@@ -724,30 +783,44 @@ Proof
   gvs[] >> metis_tac[]
 QED
 
+Theorem evaluated_type_fits_step:
+  evaluated_type_fits src dst /\
+  mem_step_offset src sb = SOME (k,st) /\
+  mem_step_offset dst sb = SOME (k,dt) ==>
+  evaluated_type_fits st dt
+Proof
+  strip_tac >>
+  qpat_x_assum `mem_step_offset src _ = _`
+    (strip_assume_tac o MATCH_MP mem_step_offset_shape) >>
+  qpat_x_assum `mem_step_offset dst _ = _`
+    (strip_assume_tac o MATCH_MP mem_step_offset_shape) >>
+  gvs[evaluated_type_fits_def, LIST_REL_EL_EQN]
+QED
+
 Theorem local_val_at_step:
   local_val_at cenv cx n k tv v /\ mem_step_offset tv sb = SOME (j,dt) ==>
   local_val_at cenv cx n (k + j) dt u
 Proof
   rw[local_val_at_def]
-  >- (disj1_tac >> drule_all local_path_at_step >> simp[])
-  >- (disj2_tac >> disj1_tac >>
+  >- (disj1_tac >>
       drule_all evaluated_memory_layout_step >> strip_tac >>
       drule_all local_path_at_step >> strip_tac >> qexists_tac `st` >>
+      `evaluated_type_fits st dt` by metis_tac[evaluated_type_fits_step] >>
       simp[] >> once_rewrite_tac[arithmeticTheory.ADD_COMM] >> simp[]) >>
   drule_then strip_assume_tac mem_step_offset_shape >> gvs[]
 QED
 
 Theorem local_val_at_retag:
-  local_val_at cenv cx n k src v /\
+  local_val_at cenv cx n k src v /\ evaluated_type_fits src dst /\
   evaluated_memory_layout src = evaluated_memory_layout dst /\
   val_footprint src v = val_footprint dst v ==>
   local_val_at cenv cx n k dst v
 Proof
   rw[local_val_at_def]
-  >- (disj2_tac >> disj1_tac >> qexists_tac `src` >> simp[])
-  >- (disj2_tac >> disj1_tac >> metis_tac[]) >>
+  >- (disj1_tac >> qexists_tac `src'` >>
+      metis_tac[evaluated_type_fits_trans]) >>
   `?b. dst = BaseTV b` by metis_tac[evaluated_memory_layout_base] >>
-  gvs[] >> disj2_tac >> disj2_tac >> qexists_tac `bt0` >> simp[]
+  gvs[] >> disj2_tac >> qexists_tac `bt0` >> simp[]
 QED
 
 (* A base value no bigger than one where local_val_at puts it sits there
@@ -758,8 +831,7 @@ Theorem local_val_at_base:
     val_footprint (BaseTV bt2) v2 <= val_footprint (BaseTV bt1) v ==>
     local_val_at cenv cx n k (BaseTV bt2) v2
 Proof
-  rw[local_val_at_def] >> disj2_tac >> disj2_tac
-  >- (qexists_tac `bt1` >> drule val_footprint_le >> simp[])
+  rw[local_val_at_def] >> disj2_tac
   >- (drule evaluated_memory_layout_base >> strip_tac >> gvs[] >>
       qexists_tac `bt0` >> drule val_footprint_le >> simp[]) >>
   qexists_tac `bt0` >> simp[]
