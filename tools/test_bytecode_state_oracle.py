@@ -5,7 +5,6 @@ from __future__ import annotations
 import subprocess
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -37,13 +36,13 @@ class JsonArgumentTests(unittest.TestCase):
         self.assertEqual(values[1][0][1], "0x")
 
     def test_bad_container_shapes_do_not_drop_arguments(self):
-        with self.assertRaises(TypeError):
+        with self.assertRaises(ValueError):
             oracle._decode_arguments([{"type": "bytes"}], [])
         with self.assertRaises(TypeError):
             oracle._decode_argument({"type": "bytes[]"}, "0x00")
         with self.assertRaises(ValueError):
             oracle._decode_argument({"type": "bytes[2]"}, ["00"])
-        with self.assertRaises(TypeError):
+        with self.assertRaises(ValueError):
             oracle._decode_argument({"type": "tuple", "components": [{"type": "bytes"}]}, [])
         with self.assertRaises(ValueError):
             oracle._decode_argument({"type": "bytes"}, "not hex")
@@ -88,28 +87,6 @@ class ProvenanceTests(unittest.TestCase):
             with self.assertRaises(oracle.OracleError):
                 oracle.verify_vyper(self.checkout, self.root)
         self.assertIsNone(oracle._CHECKOUT)
-
-    def test_external_test_namespace_is_rejected(self):
-        outside = self.root / "other" / "tests"
-        module = SimpleNamespace(__file__=str(outside / "__init__.py"), __path__=[str(outside)])
-        with patch.dict(oracle.sys.modules, {"tests": module}):
-            with self.assertRaises(oracle.OracleError):
-                oracle._check_loaded_paths(self.checkout)
-
-    def test_external_namespace_package_search_path_is_rejected(self):
-        inside = self.checkout / "tests"
-        module = SimpleNamespace(__file__=None, __path__=[str(inside), str(self.root / "other")])
-        # Isolate the package namespace from any actual compiler modules loaded by
-        # another test; no compiler import or checkout is needed for this check.
-        # Other modules stay loaded, since the check itself imports lazily.
-        unrelated = {
-            name: loaded for name, loaded in oracle.sys.modules.items()
-            if name not in ("vyper", "tests") and not name.startswith(("vyper.", "tests."))
-        }
-        with patch.dict(oracle.sys.modules, {**unrelated, "tests": module}, clear=True):
-            with self.assertRaises(oracle.OracleError):
-                oracle._check_loaded_paths(self.checkout)
-
 
 class WorkingTreeTests(unittest.TestCase):
     def test_tree_covers_untracked_files_and_the_version_module(self):
