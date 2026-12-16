@@ -74,15 +74,18 @@ QED
 Theorem fmp_stage_size_equal:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
   ops.iao_max_size = SOME szop ==>
   eval_operand szop s = eval_operand szop t
 Proof
   strip_tac >> (
-  `inst.inst_opcode <> SETFMP` by
-    (spose_not_then assume_tac >> fs[mem_read_ops_def, mem_write_ops_def]) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
+  `inst.inst_opcode <> SETFMP` by
+    (strip_tac >> gvs[mem_read_ops_def, mem_write_ops_def]) >>
+  `taint_ok fn tn inst s` by metis_tac[] >>
   `FDOM G SUBSET fn_pv P fn` by metis_tac[fmp_stage_prov_support] >>
   `ptr_use_static_ok P (fn_pv P fn) inst` by
     metis_tac[fmp_static_use_retained, EVERY_MEM] >>
@@ -113,6 +116,8 @@ QED
 Theorem fmp_stage_offset_observation:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   (mem_read_ops inst = SOME ops \/ mem_write_ops inst = SOME ops) /\
   eval_operand ops.iao_ofst t = SOME y ==>
@@ -120,9 +125,10 @@ Theorem fmp_stage_offset_observation:
       fmp_value_rel sm (op_prov G ops.iao_ofst) {} x y
 Proof
   strip_tac >> (
-  `inst.inst_opcode <> SETFMP` by
-    (spose_not_then assume_tac >> fs[mem_read_ops_def, mem_write_ops_def]) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
+  `inst.inst_opcode <> SETFMP` by
+    (strip_tac >> gvs[mem_read_ops_def, mem_write_ops_def]) >>
+  `taint_ok fn tn inst s` by metis_tac[] >>
   `~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by
     (Cases_on `inst.inst_opcode` >>
      gvs[mem_read_ops_def, mem_write_ops_def, AllCaseEqs()]) >>
@@ -155,6 +161,7 @@ Proof
       `x = y` by metis_tac[o1LowerDloadRelocationKernelTheory.ld_value_agree_clean] >>
       gvs[] >> Cases_on `eom < w2n y + len` >> gvs[]) >>
   `?b z. h = SOME (b,z) /\ b <= w2n x /\ w2n x + len <= b+z` by metis_tac[] >>
+  `z <> 0` by decide_tac >>
   gvs[fmp_value_rel_def,
       o1LowerDloadRelocationKernelTheory.ld_value_agree_pointer,
       FLOOKUP_fmp_ld_sites, AllCaseEqs()] >>

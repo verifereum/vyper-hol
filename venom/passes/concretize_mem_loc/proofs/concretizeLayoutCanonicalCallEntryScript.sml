@@ -1,5 +1,6 @@
 Theory concretizeLayoutCanonicalCallEntry
-Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCanonicalDriver concretizeLayoutCallRunEntry
+Ancestors
+  ptrSafeRun[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeLayoutCanonicalDriver concretizeLayoutCallRunEntry
   concretizeLayoutPairedEntry concretizeLayoutAlignedControl
   concretizeLayoutPhaseCorridor concretizeLayoutPhaseOrigin
   frameRankedTerminalCorridor concretizeStepStructure
@@ -19,7 +20,9 @@ Theorem layout_canonical_invoke_witness:
     layout_aligned_entry D lo vs0 C C' q0 es qs qend a s t
 Proof
   simp[layout_canonical_ES_def, layout_canonical_step_witness_def] >>
-  strip_tac >> Cases_on `a`
+  reverse strip_tac
+  >- (drule_all decodeStopReachTheory.decode_abort_prefix_step >> simp[]) >>
+  Cases_on `a`
   >- (gvs[layout_canonical_block_witness_def, layout_paired_ordinary_def,
           concretize_positions_unchanged] >> metis_tac[]) >>
   gvs[layout_canonical_block_witness_def, layout_corridor_entry_def,
@@ -157,7 +160,7 @@ Proof
     (qpat_x_assum `joint_config_reachable _ _ _` mp_tac >>
      asm_rewrite_tac[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `MEM caller C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `MEM caller C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `MEM fn C.ctx_functions` by metis_tac[lookup_function_MEM] >>
   `o1_fn_shape C caller /\ o1_fn_shape C fn /\ fn.fn_eom = NONE` by
     fs[o1_ctx_shape_def, EVERY_MEM] >>
@@ -165,6 +168,11 @@ Proof
     (fs[layout_cut_safe_def, ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
   `gas_cut ncut vs0 s /\ ptr_discipline_upto lo ncut C vs0` by
     (drule_all layout_ordinary_entry_cut >> simp[]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+     vs0 C stk PG G tn caller i s /\ ~decode_stop G tn caller s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `taint_ok caller tn i s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   `MEM i (fn_insts caller)` by
     (fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >> metis_tac[MEM_EL]) >>

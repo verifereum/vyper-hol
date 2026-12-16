@@ -22,6 +22,8 @@ QED
 Theorem fmp_mem_word_read:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   ~in_revert_forward fn s /\ MEM inst.inst_opcode [MLOAD;ILOAD] /\
   inst.inst_operands = [p] /\ eval_operand p s = SOME x ==>
@@ -38,9 +40,8 @@ Proof
     (`!v. ~retpc_use_ok inst v` by gvs[retpc_use_ok_def] >>
      `MEM p inst.inst_operands` by simp[] >>
      metis_tac[fmp_mem_operand_non_retpc]) >>
-  qpat_assum `fmp_stage_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
-  drule_all fmp_stage_frame_access_ceiling >> strip_tac >>
+  drule_all fmp_stage_frame_point_rel >>
+  disch_then (strip_assume_tac o REWRITE_RULE [fmp_stage_point_rel_def]) >>
   `wf_function fn` by fs[o1_fn_shape_def] >>
   `?y. eval_operand p t = SOME y /\
     (32=0 \/ (w2n x=w2n y /\ w2n x+32<=fmp_memory_ceiling eom floor) \/
@@ -88,16 +89,17 @@ QED
 Theorem fmp_mem_sha3_size[local]:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   inst.inst_opcode = SHA3 /\ inst.inst_operands = [p;sz] /\
   eval_operand sz s = SOME l ==> eval_operand sz t = SOME l
 Proof
   strip_tac >>
-  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
   `op_prov G sz = NONE` by metis_tac[fmp_mem_sha3_size_prov] >>
   `taint_ok fn tn inst s` by metis_tac[fmp_stage_frame_facts] >>
   `op_taint tn sz = {}` by (fs[taint_ok_def] >> gvs[] >> metis_tac[]) >>
-  `MEM sz inst.inst_operands /\ inst.inst_opcode <> PHI /\
+  `MEM sz inst.inst_operands /\ inst.inst_opcode <> PHI /\ inst.inst_opcode <> SETFMP /\
    (!v. ~retpc_use_ok inst v)` by simp[retpc_use_ok_def] >>
   `!v. sz = Var v ==> ~retpc_var fn v` by
     metis_tac[fmp_mem_operand_non_retpc] >>
@@ -107,6 +109,8 @@ QED
 Theorem fmp_mem_sha3_read:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   ~in_revert_forward fn s /\ inst.inst_opcode = SHA3 /\
   inst.inst_operands = [p;sz] /\
@@ -131,6 +135,8 @@ QED
 Theorem fmp_mem_word_step:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   ~in_revert_forward fn s /\ MEM inst.inst_opcode [MLOAD;ILOAD] /\
   step_inst k C inst s = OK s1 ==>
@@ -155,6 +161,8 @@ QED
 Theorem fmp_mem_sha3_step:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
   ~in_revert_forward fn s /\ inst.inst_opcode = SHA3 /\
   step_inst k C inst s = OK s1 ==>
@@ -193,6 +201,8 @@ Theorem fmp_mem_reads_sim:
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
   ~s.vs_halted /\ ~in_revert_forward fn s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
   fmp_stage_rel D C' sm fmp0 raw0 eom F stk PG G tn fn s lo t ts /\
   step_inst k C inst s = r /\ terminates r ==>

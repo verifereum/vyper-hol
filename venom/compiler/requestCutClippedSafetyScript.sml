@@ -1,10 +1,12 @@
 Theory requestCutClippedSafety
 Ancestors
+  loweringBudgetNonconsumingOracleTransport[qualified]
   loweringBudgetFrameOracleTransport
   requestCutOracleFrames requestCutOracleReplay e2eRequestCutDefs jointRequestCut
   concretizePtrCoverageStaticMemReachability frameRawProjection
   contextRawReachable contextCodegenRel unitMemInv unitTransformDefs
   o1SafeUpto o1PassContract unitShapeDefs ptrDiscipline memSafeRun lowerDloadDefs
+  decodeStopReach[qualified]
   opcodeClass instIdxIndep venomExecSemantics
   venomState venomInst list rich_list arithmetic
 Libs
@@ -62,7 +64,8 @@ Proof
        inst_mem_below_frontiers_def, dalloca_no_wrap_def,
        dload_offset_ok_def, inst_dload_in_section_def, access_ok_def,
        taint_ok_def, in_revert_forward_def, active_inst_def,
-       allocas_from_def, allocas_below_fmp_def, ret_taint_def] >>
+       allocas_from_def, allocas_below_fmp_def, ret_taint_def,
+       loweringBudgetNonconsumingOracleTransportTheory.decode_read_at_outcomes_update] >>
   rpt (PURE_TOP_CASE_TAC >> simp[])
 QED
 
@@ -76,6 +79,29 @@ Proof
   with_opcode_clause (fn clauses =>
     simp (clauses @ [halt_state_def, set_returndata_def, AllCaseEqs()])) >>
   rpt strip_tac >> gvs[halt_state_def, set_returndata_def]
+QED
+
+Triviality guarded_frame_reachable_clipped_oracle:
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  vs.vs_outcomes = short ++ tail /\
+  LENGTH short + LENGTH vs.vs_requests <= k /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    (vs with vs_outcomes := short) C stk PG G tn fn i s ==>
+  request_cut k s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C
+    (MAP (\f. f with cf_state := (f.cf_state with
+      vs_outcomes := f.cf_state.vs_outcomes ++ tail)) stk)
+    PG G tn fn i (s with vs_outcomes := s.vs_outcomes ++ tail)
+Proof
+  strip_tac >>
+  `frame_reachable (vs with vs_outcomes := short) C stk PG G tn fn i s` by
+    metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
+  drule_all frame_reachable_clipped_oracle >> strip_tac >> simp[] >>
+  drule guarded_frame_reachable_outcome_suffix >>
+  disch_then (qspec_then `tail` mp_tac) >> simp[loweringBudgetNonconsumingOracleTransportTheory.decode_stop_outcomes_update] >>
+  `vs with vs_outcomes := short ++ tail = vs` by
+    simp[venom_state_component_equality] >>
+  simp[]
 QED
 
 Theorem raw_safe_rq_upto_clipped_oracle:
@@ -94,9 +120,13 @@ Proof
   strip_tac >> fs[raw_safe_rq_upto_def] >> rpt conj_tac
   >- (fs[ptr_discipline_def, ptr_discipline_rq_upto_def] >>
       qexists_tac `P` >> simp[] >> rpt gen_tac >> strip_tac >>
-      drule_all frame_reachable_clipped_oracle >> strip_tac >>
-      qpat_x_assum `!stk PG G tn fn i s. frame_reachable vs C stk PG G tn fn i s /\ request_cut k s ==> _` drule >>
-      simp[request_cut_safety_outcome_update])
+      drule_all guarded_frame_reachable_clipped_oracle >> strip_tac >>
+      `request_cut k (s with vs_outcomes := s.vs_outcomes ++ tail)` by
+        simp[request_cut_safety_outcome_update] >>
+      qpat_x_assum `!stk PG G tn fn i s.
+        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+          vs C stk PG G tn fn i s /\ request_cut k s ==> _` drule_all >>
+      simp[request_cut_safety_outcome_update, ptr_state_ok_def, loweringBudgetNonconsumingOracleTransportTheory.decode_stop_outcomes_update])
   >- (fs[taint_within_def, taint_within_rq_upto_def] >> conj_tac
       >- (rpt strip_tac >>
           drule_all frame_reachable_clipped_oracle >> strip_tac >>

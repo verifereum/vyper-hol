@@ -1063,6 +1063,62 @@ Proof
   simp[from_block_def] >> metis_tac[dft_flip_no_raw]
 QED
 
+Theorem abort_run_lookup_nofail:
+  !xs acc runs id.
+    EVERY (\a. a.inst_id = id ==>
+      dft_abort_kind a.inst_opcode = NoFail) xs ==>
+    FLOOKUP (FST (FOLDL abort_run_dep_step (acc,runs) xs)) id =
+    FLOOKUP acc id
+Proof
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  Cases_on `dft_abort_kind h.inst_opcode = NoFail` >>
+  simp[abort_run_dep_step_def] >>
+  gvs[finite_mapTheory.FLOOKUP_UPDATE]
+QED
+
+Triviality dft_process_one_preserves_blocks:
+  (!bb order. P bb ==> P (dft_block order bb)) /\
+  EVERY P st.dls_blocks ==>
+  EVERY P (FST (dft_process_one cfg lr fn st lbl)).dls_blocks
+Proof
+  strip_tac >> simp[dft_process_one_def, LET_THM] >>
+  Cases_on `lookup_block lbl st.dls_blocks` >> simp[] >>
+  rename1 `SOME bb` >>
+  `MEM bb st.dls_blocks` by metis_tac[lookup_block_def, FIND_MEM] >>
+  `P bb` by metis_tac[listTheory.EVERY_MEM] >>
+  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
+  IF_CASES_TAC >> simp[] >>
+  simp[listTheory.EVERY_MAP, listTheory.EVERY_MEM] >>
+  rpt strip_tac >> IF_CASES_TAC >> simp[] >>
+  qpat_assum `EVERY P st.dls_blocks` (mp_tac o REWRITE_RULE [listTheory.EVERY_MEM]) >>
+  simp[]
+QED
+
+Triviality dft_loop_step_preserves_blocks:
+  (!bb order. P bb ==> P (dft_block order bb)) /\
+  EVERY P (FST trip).dls_blocks ==>
+  EVERY P (FST (dft_loop_step cfg lr fn trip)).dls_blocks
+Proof
+  PairCases_on `trip` >> simp[dft_loop_step_def, LET_THM] >>
+  IF_CASES_TAC >> simp[] >>
+  Cases_on `trip1` >> simp[] >> strip_tac >>
+  `EVERY P (FST (dft_process_one cfg lr fn trip0 h)).dls_blocks` by
+    (irule dft_process_one_preserves_blocks >> simp[]) >>
+  pairarg_tac >> gvs[] >> IF_CASES_TAC >> simp[]
+QED
+
+Theorem dft_loop_preserves_block_property:
+  !n trip.
+    (!bb order. P bb ==> P (dft_block order bb)) /\
+    EVERY P (FST trip).dls_blocks ==>
+    EVERY P (FST (FUNPOW (dft_loop_step cfg lr fn) n trip)).dls_blocks
+Proof
+  Induct >> simp[arithmeticTheory.FUNPOW_SUC] >> rpt strip_tac >>
+  irule dft_loop_step_preserves_blocks >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  first_x_assum irule >> simp[]
+QED
+
 Definition dft_blocks_no_raw_def[local]:
   dft_blocks_no_raw blocks <=>
     EVERY (\bb. EVERY (\i. ~is_raw_fmp_opcode i.inst_opcode)
@@ -1080,69 +1136,6 @@ Proof
        listTheory.MEM_APPEND, DISJ_IMP_THM, FORALL_AND_THM]
 QED
 
-Theorem dft_map_update_no_raw[local]:
-  dft_blocks_no_raw blocks /\ MEM chosen blocks ==>
-  dft_blocks_no_raw
-    (MAP (\b. if b.bb_label = lbl then dft_block order chosen else b) blocks)
-Proof
-  simp[dft_blocks_no_raw_def, listTheory.EVERY_MAP] >>
-  strip_tac >>
-  irule listTheory.EVERY_MONOTONIC >>
-  qexists `\b. EVERY (\i. ~is_raw_fmp_opcode i.inst_opcode)
-                  b.bb_instructions` >> simp[] >>
-  rpt strip_tac >> Cases_on `x.bb_label = lbl` >> simp[] >>
-  irule dft_block_no_raw >>
-  qpat_x_assum `EVERY _ blocks` mp_tac >>
-  simp[listTheory.EVERY_MEM] >> metis_tac[]
-QED
-
-Theorem dft_process_one_no_raw[local]:
-  dft_blocks_no_raw st.dls_blocks ==>
-  dft_blocks_no_raw (FST (dft_process_one cfg lr fn st lbl)).dls_blocks
-Proof
-  strip_tac >> simp[dft_process_one_def] >>
-  Cases_on `lookup_block lbl st.dls_blocks`
-  >- simp[]
-  >> simp[] >> rpt (pairarg_tac >> gvs[]) >>
-  Cases_on `FLOOKUP st.dls_last_order lbl` >> gvs[]
-  >- (Cases_on `x = q` >> gvs[] >>
-      irule dft_map_update_no_raw >> simp[] >>
-      gvs[lookup_block_def] >> metis_tac[FIND_MEM])
-  >> Cases_on `x' = order` >> gvs[] >>
-     irule dft_map_update_no_raw >> simp[] >>
-     gvs[lookup_block_def] >> metis_tac[FIND_MEM]
-QED
-
-Theorem dft_loop_step_no_raw[local]:
-  dft_blocks_no_raw (FST trip).dls_blocks ==>
-  dft_blocks_no_raw (FST (dft_loop_step cfg lr fn trip)).dls_blocks
-Proof
-  Cases_on `trip` >> PairCases_on `r` >>
-  simp[dft_loop_step_def] >>
-  Cases_on `r1` >> simp[] >>
-  Cases_on `r0` >> simp[] >>
-  Cases_on `dft_process_one cfg lr fn q h` >>
-  PairCases_on `r` >> simp[] >>
-  Cases_on `r1` >> simp[] >>
-  Cases_on `r0` >> simp[] >>
-  strip_tac >>
-  `dft_blocks_no_raw
-     (FST (dft_process_one cfg lr fn q h)).dls_blocks` by
-    (irule dft_process_one_no_raw >> simp[]) >>
-  gvs[]
-QED
-
-Theorem dft_funpow_no_raw[local]:
-  !trip. dft_blocks_no_raw (FST trip).dls_blocks ==>
-    dft_blocks_no_raw
-      (FST (FUNPOW (dft_loop_step cfg lr fn) n trip)).dls_blocks
-Proof
-  Induct_on `n`
-  >- simp[] >>
-  gen_tac >> simp[arithmeticTheory.FUNPOW_SUC] >>
-  metis_tac[dft_loop_step_no_raw]
-QED
-
 Theorem dft_fn_no_raw_fmp_ops:
   no_raw_fmp_ops fn ==> no_raw_fmp_ops (dft_fn fn)
 Proof
@@ -1157,6 +1150,10 @@ Proof
          (<| dls_blocks := fn.fn_blocks; dls_from_to := FEMPTY;
               dls_last_order := FEMPTY |>,
           (cfg_analyze fn).cfg_dfs_post, F))).dls_blocks` by
-    (irule dft_funpow_no_raw >> simp[]) >>
+    (simp[NoAsms, dft_blocks_no_raw_def] >>
+     irule (Q.INST [`P` |-> `\bb. EVERY (\i. ~is_raw_fmp_opcode i.inst_opcode)
+                                         bb.bb_instructions`]
+       dft_loop_preserves_block_property) >>
+     fs[dft_blocks_no_raw_def, dft_block_no_raw]) >>
   gvs[]
 QED

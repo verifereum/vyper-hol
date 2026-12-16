@@ -1,5 +1,5 @@
 Theory concretizeLayoutRequestControl
-Ancestors concretizeLayoutRequestCall concretizeLayoutRequestBlock
+Ancestors concretizeLayoutRequestCall concretizeLayoutCanonicalContract concretizeLayoutRequestBlock
   concretizeLayoutRequestRun concretizeLayoutRequestRelations
   concretizeLayoutCanonicalDriver frameSelectedSimulation
   list
@@ -71,6 +71,9 @@ Theorem layout_request_structural_certificates_fuel:
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
   callee_first names C.ctx_functions /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  ctx_inst_ids_distinct C /\
+  o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0 /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   vs0.vs_allocas = FEMPTY /\
   layout_cut_safe D lo ncut vs0 C qend /\
   EVERY wf_function C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -123,12 +126,12 @@ Theorem layout_request_structural_certificates_fuel:
     (layout_request_OB D lo vs0 C C' q0 es qs ass qend)
     (layout_request_OutR D lo vs0 C C' q0 es qs ass qend)
 Proof
-  strip_tac >> rpt conj_tac
+  strip_tac >> drule_all layout_stage_eom_defined >> strip_tac >> rpt conj_tac
   >- (irule layout_request_call_return_certificate_fuel >> metis_tac[])
   >- (irule layout_request_call_exit_certificate_fuel >> metis_tac[])
   >- simp[layout_request_term_certificate_fuel]
   >- (irule layout_request_next_certificate_fuel >> metis_tac[])
-  >- simp[layout_request_block_exit_certificate_fuel]
+  >- (irule layout_request_block_exit_certificate_fuel >> metis_tac[])
   >- (irule layout_request_run_next_certificate_fuel >> metis_tac[])
   >- (irule layout_request_run_halt_certificate_fuel >> metis_tac[])
   >> irule layout_request_run_exit_certificate_fuel >> metis_tac[]

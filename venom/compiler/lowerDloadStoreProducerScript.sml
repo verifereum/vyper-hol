@@ -107,8 +107,12 @@ Proof
     (drule ld_owned_operand_value >>
      disch_then (qspecl_then [`w`,`v`,`value`] mp_tac) >>
      simp[ld_owned_value_def]) >>
-  drule_all ld_annotated_access_ok >> strip_tac >>
-  drule_all ld_annotated_taint_ok >> strip_tac >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all ld_annotated_access_ok_nonwindow >> strip_tac >>
+  drule_all ld_annotated_taint_ok_nonwindow >> strip_tac >>
   `op_taint tn dst = {}` by
     (drule ld_taint_store_address_clean >> simp[]) >>
   `MEM (w2n x,32) (source_memory_write_ranges i s)` by

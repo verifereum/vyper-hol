@@ -5,6 +5,9 @@ Ancestors
   lowerDloadOracleCallAssembly lowerDloadDefs requestCutOracleFrames
   o1PassContract contextCodegenRel unitShapeDefs ptrDiscipline venomState list
 
+val ld_decode_tail_at = rator (rator (rator
+  (fst (dest_imp (concl ld_recursive_decode_tail_window)))));
+
 (* An external opcode in the target is exactly an original instruction at
    the start of a singleton expansion. *)
 Theorem request_cut_lower_dload_cursor:
@@ -24,12 +27,21 @@ Theorem request_cut_lower_dload_cursor:
       astk live keys d A suspended gstk f
 Proof
   strip_tac >>
+  `~(^ld_decode_tail_at) gn i t` by
+    (disch_tac >> drule ld_recursive_decode_tail_window >>
+     qpat_assum `MEM i.inst_opcode _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     rpt strip_tac >> gvs[]) >>
   mp_tac (Q.INST [`lo` |-> `clip0.vs_alloca_next`, `vs0` |-> `clip0`,
     `rpolicy` |-> `rp`] ld_recursive_combined_coverage_static) >>
   (impl_tac >- simp[]) >>
   disch_then (qspecl_then [`stk`,`PG`,`G`,`un`,`gn`,`i`,`t`] mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
-  disch_then (mp_tac o MATCH_MP (SPEC_ALL ld_recursive_combined_saved_forget)) >>
+  disch_then (fn coverage => qpat_x_assum `~(^ld_decode_tail_at) gn i t`
+    (fn off => mp_tac (MATCH_MP (SPEC_ALL ld_recursive_combined_saved_forget)
+      (CONJ coverage off)))) >>
   disch_then (mp_tac o MATCH_MP (SPEC_ALL ld_recursive_saved_forget)) >>
   BETA_TAC >> disch_then (DISJ_CASES_THEN2 mp_tac mp_tac)
   >- (strip_tac >>

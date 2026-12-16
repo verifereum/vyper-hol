@@ -18,7 +18,12 @@ Theorem ld_annotated_external_clean:
   (!a n. MEM (a,n) (source_memory_read_ranges i s) ==>
     DISJOINT tn.t_mem {q | a <= q /\ q < a+n})
 Proof
-  strip_tac >> drule_all ld_annotated_taint_ok >> strip_tac >>
+  strip_tac >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all ld_annotated_taint_ok_nonwindow >> strip_tac >>
   conj_tac
   >- (rpt strip_tac >> drule ld_taint_operand_clean >> simp[] >>
       qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
@@ -104,11 +109,15 @@ Proof
      `?bt. ld_site_entry E owner bs bt sz` by
        (qpat_x_assum `!v. ld_owned_selection E _ _` (qspec_then `v` mp_tac) >>
         simp[ld_owned_selection_def] >> metis_tac[]) >> metis_tac[]) >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
   `!j. j < n ==>
     ((w2n p+j = w2n q+j /\ w2n p+j < lo) \/
       (w2n p+j = w2n q+j /\ dyn_floor CS s <= w2n p+j /\ w2n p+j < dimword (:256)) \/
       ld_site_bytes E live (w2n p+j) (w2n q+j))` by
-    (drule_all ld_annotated_access_ok >> strip_tac >>
+    (drule_all ld_annotated_access_ok_nonwindow >> strip_tac >>
      mp_tac (Q.INST [`fl` |-> `dyn_floor CS s`] ld_owned_read_range_geometry) >>
      asm_rewrite_tac[] >> impl_tac >- metis_tac[] >> simp[]) >>
   irule ld_byte_rel_clean_read_memory >>

@@ -1,5 +1,6 @@
 Theory o1CodeEndSourceTransport
 Ancestors
+  o1ContractMakeSsaReplay
   o1LabelReadinessSsa o1LabelReadinessSimplify o1LabelReadinessCfgNorm
   o1CodeEndCfgBoundary o1ContractSimplifyCfg
   o1ContractMakeSsa o1ContractMakeSsaSrc makeSsaCurrentLockstep

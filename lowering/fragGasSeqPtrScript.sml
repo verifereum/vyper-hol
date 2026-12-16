@@ -249,6 +249,12 @@ Proof
         (qpat_x_assum `run_from _ _ _ _ = _` mp_tac >>
          simp[run_from_def, Once exec_block_def] >>
          Cases_on `step_inst_base ret s` >> gvs[is_terminator_def]) >>
+      `~decode_stop G tn fn s` by
+        (strip_tac >>
+         `?post. exec_block fuel ctx bb s = Abort Revert_abort post` by
+           metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
+         qpat_x_assum `run_from _ _ _ _ = Halt _` mp_tac >>
+         simp[run_from_def]) >>
       `ptr_safe_step D lo fuel ctx fn PG G tn ret s` by
         (qpat_x_assum `ptr_safe_run _ _ _ _ _ _ _ _ _` mp_tac >>
          simp[ptr_safe_run_def, Once ptr_safe_block_def]) >>
@@ -260,6 +266,12 @@ Proof
   qpat_x_assum `isPREFIX _ _` (mp_tac o REWRITE_RULE [APPEND]) >>
   strip_tac >> drule instruction_prefix_cursor >> strip_tac >> fs[] >>
   `step_inst fuel ctx h s = step_inst_base h s` by simp[step_inst_non_invoke] >>
+  `~decode_stop G tn fn s` by
+    (strip_tac >>
+     `?post. exec_block fuel ctx bb s = Abort Revert_abort post` by
+       metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
+     qpat_x_assum `run_from _ _ _ _ = Halt _` mp_tac >>
+         simp[run_from_def]) >>
   `ptr_safe_step D lo fuel ctx fn PG G tn h s` by
     (qpat_x_assum `ptr_safe_run _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[ptr_safe_run_def, Once ptr_safe_block_def]) >>
@@ -607,7 +619,8 @@ Proof
   `lookup_block u.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
   fs[ptr_safe_run_def] >>
   once_rewrite_tac[ptr_safe_block_def] >>
-  simp[]
+  simp[] >>
+  fs[Once ptr_safe_step_def, ptr_inst_ok_def]
 QED
 
 Theorem inst_seq_ptr_invariant:

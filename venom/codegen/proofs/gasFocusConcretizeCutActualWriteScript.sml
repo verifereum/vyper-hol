@@ -41,10 +41,6 @@ Theorem ptr_paired_historical_event_upto[local]:
       (EL (EL q done) h).po_state (EL q ht).po_state /\
     ptr_observation_reachable vs C (EL (EL q done) h) /\
     gas_cut n vs endpoint.po_state /\ gas_cut n vs (EL (EL q done) h).po_state /\
-    access_ok lo (EL (EL q done) h).po_prov (EL (EL q done) h).po_fn
-      (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
-    taint_ok (EL (EL q done) h).po_fn (EL (EL q done) h).po_taint
-      (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
     (EL q ht).po_inst = concretize_inst_with_positions
       (lp (EL (EL q done) h).po_fn) (EL (EL q done) h).po_inst
 Proof
@@ -83,9 +79,6 @@ Proof
     (drule ptr_chrono_history_reachable >> simp[EVERY_EL, Abbr `aa`]) >>
   `gas_cut n vs aa.po_state` by
     (drule_all ptr_chrono_history_cut >> simp[EVERY_EL, Abbr `aa`]) >>
-  `access_ok lo aa.po_prov aa.po_fn aa.po_inst aa.po_state /\
-   taint_ok aa.po_fn aa.po_taint aa.po_inst aa.po_state` by
-    (fs[ptr_observation_reachable_def] >> drule_all ptr_discipline_upto_at >> simp[]) >>
   `aa.po_inst.inst_id = (EL q ht).po_inst.inst_id` by
     (drule ptr_trace_departed_inst_ids >>
      disch_then (qspec_then `q` mp_tac) >> simp[Abbr `aa`]) >>
@@ -145,6 +138,22 @@ Proof
   `(EL q ht).po_inst = (EL (EL q done) h).po_inst` by
     (metis_tac[ptr_dalloca_written_instruction]) >>
   qpat_x_assum `(EL q ht).po_inst = concretize_inst_with_positions _ _` kall_tac >>
+  `access_ok lo (EL (EL q done) h).po_prov (EL (EL q done) h).po_fn
+       (EL (EL q done) h).po_inst (EL (EL q done) h).po_state /\
+    taint_ok (EL (EL q done) h).po_fn (EL (EL q done) h).po_taint
+       (EL (EL q done) h).po_inst (EL (EL q done) h).po_state` by
+    (drule ptr_step_write_opcode >>
+     qpat_assum `(EL q ht).po_inst = _` SUBST1_TAC >> disch_tac >>
+     `~MEM (EL (EL q done) h).po_inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~decodeAbortDefs$pure_decode_opcode (EL (EL q done) h).po_inst.inst_opcode /\
+      (EL (EL q done) h).po_inst.inst_opcode <> ASSERT` by
+       (qpat_x_assum `MEM _ (MSTORE::_)` (mp_tac o REWRITE_RULE [MEM]) >>
+        POP_ASSUM_LIST (K all_tac) >> strip_tac >>
+        simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+             decodeAbortDefsTheory.operand_only_opcode_def]) >>
+     qpat_x_assum `ptr_observation_reachable _ _ _`
+       (strip_assume_tac o REWRITE_RULE [ptr_observation_reachable_def]) >>
+     drule_all ptr_discipline_upto_nonwindow >> simp[]) >>
   `EL q done < LENGTH h` by decide_tac >>
   drule ptr_structural_transcript_ownership >>
   disch_then (qspec_then `EL q done` mp_tac) >>
@@ -315,7 +324,7 @@ Theorem ptr_cut_owner_allocas_from:
 Proof
   strip_tac >> fs[ptr_observation_reachable_def] >>
   Cases_on `d = LENGTH obs.po_stack`
-  >- (simp[ptr_owner_view_def] >> metis_tac[ptr_discipline_upto_at]) >>
+  >- (simp[ptr_owner_view_def] >> metis_tac[frame_reachable_allocas_upto]) >>
   drule_all frame_reachable_saved_allocas_from >> strip_tac >>
   `LENGTH obs.po_stack - d - 1 < LENGTH obs.po_stack` by decide_tac >>
   fs[EVERY_EL, ptr_owner_view_def]
@@ -334,7 +343,7 @@ Proof
   Cases_on `ctx_has_dalloca C` >> simp[dyn_floor_def]
   >- (drule frame_reachable_initial_fmp >> strip_tac >>
       Cases_on `d = LENGTH obs.po_stack`
-      >- (`allocas_below_fmp obs.po_state` by metis_tac[ptr_discipline_upto_at] >>
+      >- (`allocas_below_fmp obs.po_state` by metis_tac[frame_reachable_allocas_upto] >>
           fs[ptr_owner_view_def, allocas_below_fmp_def] >> metis_tac[]) >>
       drule_all frame_reachable_saved_below_fmp_upto >> strip_tac >>
       qabbrev_tac `j = LENGTH obs.po_stack - d - 1` >>

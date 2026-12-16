@@ -541,6 +541,8 @@ Proof
 QED
 
 Theorem inl_fit_block_at:
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_guarded_access lo C vs /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
@@ -551,6 +553,7 @@ Theorem inl_fit_block_at:
   ?f' a'.
     a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
     a'.ia_state.vs_params = a.ia_state.vs_params /\
+    a'.ia_state.vs_fmp = a.ia_state.vs_fmp /\
     inl_fit_at vs C C' lo D site
       (JointConfig stk PG (entry_prov fn sp G) (entry_taint_vars fn sp tn) fn j sn
          oms (origin_entry fn sp om) hs
@@ -570,10 +573,7 @@ Proof
   drule_all inl_fit_branch_opcode >>
   disch_then (qspec_then `vs` (fn th => MAP_EVERY assume_tac (CONJUNCTS th))) >>
   `taint_ok fn tn i s` by
-    (qpat_assum `inliner_guarded_access lo C vs`
-       (assume_tac o CONJUNCT2 o REWRITE_RULE[inliner_guarded_access_def]) >>
-     qpat_assum `guarded_frame_reachable vs C stk PG G tn fn i s`
-       (fn th => first_assum (mp_tac o C MATCH_MP th)) >> simp[]) >>
+    (drule_all_then (ACCEPT_TAC o CONJUNCT2) inliner_guarded_frame_access) >>
   `inl_vars_agree sites dyn f a.ia_state /\ s.vs_labels = a.ia_state.vs_labels` by
     (qpat_x_assum `inl_R _ _ _ _ _ _ _ _` mp_tac >>
      gvs[inl_R_def, LET_THM] >> metis_tac[]) >>
@@ -614,6 +614,7 @@ Proof
      simp[jump_to_def]) >>
   `lookup_block sp.vs_current_bb fn.fn_blocks = SOME bb` by (fs[jump_to_def] >> (metisTools.METIS_TAC [])) >>
   qexistsl_tac [`f'`,`a'`] >>
+  conj_tac >- simp[] >>
   conj_tac >- simp[] >>
   conj_tac >- simp[] >>
   conj_tac >- simp[] >>

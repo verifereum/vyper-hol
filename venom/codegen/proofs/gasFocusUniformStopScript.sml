@@ -974,28 +974,6 @@ Proof
 QED
 
 (* Opposite orders in the full row certify an exchange in either trace. *)
-Theorem focus_terminal_row_swap[local]:
-  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
-  lookup_block name fn.fn_blocks = SOME bb /\
-  lookup_block name fn'.fn_blocks = SOME bt /\
-  bb.bb_instructions = ps ++ src /\
-  EVERY (\i. ~is_pseudo i.inst_opcode) src /\
-  MAP (\i. i.inst_id) bt.bb_instructions = MAP (\i. i.inst_id) ps ++ MAP (\i. i.inst_id) dst ==>
-  !x y. id_before src x y /\ id_before dst y x ==>
-    dft_gas_swap_pair x y /\ inst_wf x /\ inst_wf y
-Proof
-  strip_tac >> rpt gen_tac >> strip_tac >>
-  `MEM x src /\ MEM y src` by metis_tac[dftScheduleOrderTheory.id_before_mem] >>
-  `MEM x bb.bb_instructions /\ MEM y bb.bb_instructions /\
-   ~is_pseudo x.inst_opcode /\ ~is_pseudo y.inst_opcode` by
-    (fs[EVERY_MEM] >> metis_tac[]) >>
-  `id_before (MAP (\i. i.inst_id) bb.bb_instructions) x.inst_id y.inst_id /\
-   id_before (MAP (\i. i.inst_id) bt.bb_instructions) y.inst_id x.inst_id` by
-    (asm_rewrite_tac[MAP_APPEND] >>
-     metis_tac[dftSsaPreserveTheory.id_before_map, id_before_append_right]) >>
-  drule_all inv_lookup_inversion_swap >> simp[]
-QED
-
 Theorem focus_partition_inversion[local]:
   ALL_DISTINCT xs /\ id_before xs y x /\
   id_before (FILTER (\z. MEM z ys) xs ++ FILTER (\z. ~MEM z ys) xs) x y ==>
@@ -1140,7 +1118,8 @@ Proof
   `ALL_DISTINCT (pre ++ i::post)` by metis_tac[dft_remaining_inv_def] >>
   `!x y. id_before (pre ++ i::post) x y /\ id_before (consumed ++ i::later0) y x ==>
     dft_gas_swap_pair x y /\ inst_wf x /\ inst_wf y` by
-    (rpt gen_tac >> strip_tac >> irule focus_terminal_row_swap >>
+    (rpt gen_tac >> strip_tac >> irule (SRULE [] (Q.INST [`source_tail` |-> `[]:instruction list`,
+       `target_tail` |-> `[]:num list`] inv_lookup_slice_swap)) >>
      qpat_assum `dft_fn_rel fn fn'` (irule_at Any) >>
      qpat_assum `MEM bb fn.fn_blocks` (irule_at Any) >>
      rpt (first_assum (irule_at Any)) >> simp[APPEND_ASSOC]) >>
@@ -1308,6 +1287,7 @@ Theorem focus_terminal_native_row[local]:
   FOLDR (dft_exec_cons (N-d) C8) OK (TAKE k ys) be = OK s
 Proof
   strip_tac >>
+  drule_all_then (assume_tac o cj 7) dft_packet_body_native_data >>
   qhdtm_x_assum `dft_focus_packet_rel`
     (strip_assume_tac o REWRITE_RULE [dft_focus_packet_rel_def]) >>
   qpat_x_assum `!a e bb bt ps xs ys rho in_state h0 be hbe k front closed brest ms ess ks.
@@ -1324,36 +1304,18 @@ Proof
       (mp_then Any strip_assume_tac rule)) >>
   map_every (fn pat => qpat_assum pat mp_tac)
     [`(j,obs) = _`,`JointConfig stk PG G tn tf inst s oms om hs hist = _`,
-     `ALL_DISTINCT (MAP FST _)`,`ALL_DISTINCT (FLAT ks)`,
+     `ALL_DISTINCT (MAP FST _)`, `ALL_DISTINCT (FLAT ks)`,
      `LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions`,
-     `LIST_REL (\f g. g = dft_fn f) _ _`, `o1_ctx_shape C8`,
      `FLOOKUP acts p = SOME (sf,tf,inc,entry,order,NONE,NONE)`,
      `FLOOKUP acts p = SOME (_,_,_,_,_,_,_)`,
      `FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,sched,input,h0,SOME (be,hbe),k,OK s,F,NONE)`,
      `FLOOKUP blocks (p,d) = SOME (_,_,_,_,_,_,_,_,_,_,_,_,_)`,
-     `MEM _ C7.ctx_functions`, `_ = dft_fn _`,
-     `bb.bb_instructions = ps ++ xs`,`bt.bb_instructions = ps ++ ys`,
-     `lookup_block bb.bb_label _ = SOME bt`,
+     `bb.bb_instructions = ps ++ xs`, `bt.bb_instructions = ps ++ ys`,
      `case SOME (be,hbe) of NONE => _ | SOME v => _`,
-     `case _ of NONE => _ | SOME v => (_.vs_inst_idx = _ /\ _)`] >>
+     `case _ of NONE => _ | SOME v => (_.vs_inst_idx = _ /\ _)`,
+     `bb_well_formed bt`] >>
   POP_ASSUM_LIST (K all_tac) >> rpt disch_tac >> gvs[] >>
-  `MEM (dft_fn sf) C8.ctx_functions` by
-    (qpat_assum `LIST_REL (\f g. g = dft_fn f) _ _`
-       (mp_then Any (drule_then strip_assume_tac) LIST_REL_MEM_IMP) >> gvs[]) >>
-  `wf_function (dft_fn sf)` by
-    (drule_then mp_tac dftContractGasTheory.o1_ctx_shape_wf_functions >>
-     simp[EVERY_MEM]) >>
-  `bb_well_formed bt` by
-    (drule venomExecPropsTheory.lookup_block_MEM >> fs[wf_function_def]) >>
-  rename1 `pos < LENGTH ys` >>
-  qpat_assum `bb_well_formed bt` mp_tac >>
-  qpat_assum `bt.bb_instructions = ps ++ ys` mp_tac >>
-  qpat_assum `pos < LENGTH ys` mp_tac >>
-  POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
-  gvs[bb_well_formed_def] >> simp[EVERY_EL,EL_TAKE] >> rpt strip_tac >>
-  qpat_x_assum `!i. i < _ /\ is_terminator _ ==> _`
-    (qspec_then `LENGTH ps + n` mp_tac) >>
-  simp[EL_APPEND2] >> decide_tac
+  metis_tac[dft_packet_body_prefix_nonterminators]
 QED
 
 Theorem focus_terminal_native_prefixes[local]:
@@ -1421,13 +1383,13 @@ Proof
     LIST_REL (LIST_REL (\old new. old = NONE \/ old = new)) old new` by
     (rpt strip_tac >> gvs[LIST_REL_EL_EQN]) >>
   drule_all_then strip_assume_tac dft_packet_cut_row_trace >>
-  `LIST_REL (\slot w. slot = NONE \/ slot = SOME w) (FLAT (TAKE q ms)) (FLAT kgss)` by
-    (irule (REWRITE_RULE [transferTheory.FUN_REL_def] finite_setTheory.FLAT_relates) >> gvs[]) >>
-  `ALL_DISTINCT (FLAT (TAKE q ks))` by
-    (`FLAT (TAKE q ks) ++ FLAT (DROP q ks) = FLAT ks` by
-       (once_rewrite_tac [GSYM FLAT_APPEND] >> rewrite_tac [TAKE_DROP]) >>
-     pop_assum (fn eq => qpat_assum `ALL_DISTINCT (FLAT ks)`
-       (mp_tac o REWRITE_RULE [GSYM eq])) >> simp[ALL_DISTINCT_APPEND]) >>
+  `ALL_DISTINCT (FLAT (TAKE q ks)) /\
+    LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+      (FLAT (TAKE q ms)) (FLAT kgss)` by
+    (irule dft_packet_flat_fill_prefix >> simp[] >>
+     qpat_assum `FLOOKUP ms_tab (p,d) = SOME ms` (fn lookup =>
+       qpat_assum `LIST_REL (LIST_REL _) (TAKE q (THE (FLOOKUP ms_tab (p,d)))) kgss`
+         (ACCEPT_TAC o SIMP_RULE (srw_ss()) [lookup]))) >>
   qpat_x_assum `trace_gas _ = ZIP _` mp_tac >>
   qpat_x_assum `EVERY _ (trace_gas _)` mp_tac >>
   simp[] >> rpt disch_tac >>
@@ -2633,7 +2595,7 @@ Resume focus_same_inventory_terminal_stop[successful_cut]:
      drule listTheory.EL_DROP >> disch_then SUBST1_TAC >> simp[EL_APPEND_EQN]) >>
   `v.vs_current_bb = bb.bb_label` by
     (qpat_assum `inv_ev_ftrace _ _ _ _ (TAKE q xs) _ _`
-      (mp_then Any mp_tac dftGasInvTerminalReachTheory.inv_ev_ftrace_current_bb) >>
+      (mp_then Any mp_tac dftGasInvFlexibleTraceTheory.inv_ev_ftrace_current_bb) >>
      qpat_assum `dft_remaining_inv sf bb xs be` mp_tac >>
      simp_tac (srw_ss() ++ CONJ_ss) [dft_remaining_inv_def]) >>
   `get_instruction bb v.vs_inst_idx = SOME inst` by

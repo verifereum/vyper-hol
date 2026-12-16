@@ -3,9 +3,12 @@ Ancestors
   functionInlinerSiteFitHistoryRetainedPop functionInlinerSiteFitHistoryClonePop
   functionInlinerSiteFitCloneReturnSide functionInlinerSiteFitRet
   functionInlinerSiteFitHistory functionInlinerSiteRun functionInlinerSiteGuard
-  frameJointTransition o1PassContract unitTransformDefs list
+  frameJointTransition o1ContractSimplifyCfgSrcFrame o1PassContract unitTransformDefs list
 
 Theorem inl_fit_live_history_ret:
+  (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+     inliner_checked_reachable vs C stk PG G tn fn i s /\
+     inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s) /\
   inl_fit_live_history vs C C' lo D site q /\
   joint_transition C q (SOME (OriginResume fuel fn i s ret send post)) q' /\
   inl_site_layout C C' id ist ist' site /\
@@ -17,6 +20,7 @@ Proof
   qhdtm_x_assum `joint_transition`
     (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_return]) >>
   qpat_x_assum `q = _` SUBST_ALL_TAC >>
+  fs[joint_config_case_def] >>
   qpat_x_assum `q' = _` SUBST_ALL_TAC >>
   qhdtm_x_assum `inl_fit_live_history`
     (strip_assume_tac o PURE_REWRITE_RULE [inl_fit_live_history_def]) >>
@@ -31,10 +35,7 @@ Proof
   qhdtm_assum `inl_fit_at` (strip_assume_tac o PURE_REWRITE_RULE [inl_fit_at_def]) >>
   Cases_on `fs`
   >- (`taint_ok fn tn i s` by
-        (qhdtm_assum `inliner_guarded_access`
-           (strip_assume_tac o PURE_REWRITE_RULE [inliner_guarded_access_def]) >>
-         qhdtm_assum `guarded_frame_reachable`
-           (fn th => first_assum (mp_tac o C MATCH_MP th)) >> simp[]) >>
+        (drule_all_then (ACCEPT_TAC o CONJUNCT2) inliner_guarded_frame_access) >>
       irule (SIMP_RULE bool_ss [LET_THM] inl_fit_history_pop_retained_at) >>
       qhdtm_assum `inl_fit_at` (irule_at Any) >>
       simp[] >> metis_tac[]) >>

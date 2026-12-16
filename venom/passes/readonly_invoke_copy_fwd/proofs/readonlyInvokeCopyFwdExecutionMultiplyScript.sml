@@ -14,6 +14,8 @@ Theorem ricf_execution_mul_next:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\ ssa_form fn /\ opaque_use_ok fn /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ptr_discipline lo C vs /\ active_inst fn inst s /\ inst.inst_opcode = MUL /\
   step_inst fuel C inst s = OK u /\
   active_inst fn next (u with vs_inst_idx := SUC s.vs_inst_idx) ==>
@@ -41,10 +43,7 @@ Proof
     (drule ricf_execution_nonaddress_value >> disch_then irule >>
      simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def] >>
      metis_tac[]) >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-     metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   `(op_taint tn lhs = {} \/
       (op_taint tn rhs = {} /\ (y = 0w \/ y = 1w))) /\
    (op_taint tn rhs = {} \/

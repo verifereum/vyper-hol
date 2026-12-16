@@ -2303,8 +2303,14 @@ Resume intcall_callee_protected_ghost_run_rules[block]:
   Cases_on `get_instruction bb s.vs_inst_idx`
   >- gvs[ptrSafeRunTheory.block_run_def, Once venomExecSemanticsTheory.exec_block_def] >>
   rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+  `~decode_stop G tn func s` by
+    (strip_tac >>
+     `?post. exec_block fuel ctx bb s = Abort Revert_abort post` by
+       metis_tac[fragExecMemTheory.decode_stop_exec_block_abort] >>
+     fs[ptrSafeRunTheory.block_run_def]) >>
   `ptr_safe_step D lo fuel ctx func PG G tn inst s` by
-    metis_tac[ptrSafeRunTheory.ptr_safe_block_head] >>
+    (irule ptrSafeRunTheory.ptr_safe_block_head >> simp[] >>
+     qexists_tac `bb` >> simp[]) >>
   `inst.inst_opcode <> DRET /\ (inst.inst_opcode = SETFMP ==> ctx_has_dalloca ctx)` by
     metis_tac[intcall_ghost_current_opcode] >>
   `((inst.inst_opcode = DALLOCA \/ inst.inst_opcode = SETFMP) ==>
@@ -2328,7 +2334,9 @@ Resume intcall_callee_protected_ghost_run_rules[block]:
       `ptr_safe_block D lo fuel ctx func PG
          (FST (ghost_step fuel ctx PG G tn inst s))
          (SND (ghost_step fuel ctx PG G tn inst s)) bb
-         (u with vs_inst_idx := SUC s.vs_inst_idx)` by metis_tac[ptrSafeRunTheory.ptr_safe_block_step] >>
+         (u with vs_inst_idx := SUC s.vs_inst_idx)` by
+        (qspecl_then [`D`,`lo`,`fuel`,`ctx`,`func`,`PG`,`G`,`tn`,`bb`,`s`,
+            `inst`,`u`] mp_tac ptrSafeRunTheory.ptr_safe_block_step >> simp[]) >>
       `block_run fuel ctx func bb (u with vs_inst_idx := SUC s.vs_inst_idx) = IntRet ir t` by
         metis_tac[ptrSafeRunTheory.block_run_step] >>
       drule_all ptrSafeRunTheory.ghost_block_step >> disch_then (rewrite_tac o single) >>

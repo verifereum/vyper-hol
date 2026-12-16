@@ -1,5 +1,6 @@
 Theory concretizePtrOperationalOpcodes
 Ancestors
+  ptrSafeRun[qualified]
   concretizePtrOperationalBytes concretizePtrImportOrigins concretizeAllocationFree
   concretizePtrChronologicalDemand concretizePtrChronologicalHistory
   concretizeMemLocTransitionProofs concretizeMemLocDefs passSharedDefs stepWriteFootprintBase opcodeClass calleeTransport
@@ -36,14 +37,7 @@ Proof
   gvs[EVERY_MEM] >> metis_tac[MEM_EL]
 QED
 
-Theorem ptr_frame_context_membership:
-  !vs0 ctx stk PG G tn fn inst s.
-  frame_reachable vs0 ctx stk PG G tn fn inst s ==>
-  MEM fn ctx.ctx_functions /\ EVERY (\f. MEM f.cf_fn ctx.ctx_functions) stk
-Proof
-  ho_match_mp_tac frame_reachable_ind >> rpt strip_tac >>
-  gvs[] >> metis_tac[lookup_function_MEM]
-QED
+Theorem ptr_frame_context_membership = ptrSafeRunTheory.frame_reachable_functions_member
 
 Theorem ptr_observation_no_dret:
   ptr_observation_reachable vs ctx a /\

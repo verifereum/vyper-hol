@@ -26,8 +26,11 @@ Theorem ptr_paired_endpoint_cut_safety:
   frame_reachable vs C a.po_stack a.po_params a.po_prov a.po_taint
     a.po_fn a.po_inst a.po_state /\
   gas_cut n vs a.po_state /\
-  access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
-  taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
+  (frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C
+      a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
+   access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
+   taint_ok a.po_fn a.po_taint a.po_inst a.po_state) /\
   allocas_from lo a.po_state /\
   (ctx_has_dalloca C ==> allocas_below_fmp a.po_state)
 Proof
@@ -40,5 +43,7 @@ Proof
   drule ptr_gap_ownership_history >> strip_tac >>
   drule ptr_chrono_history_reachable >>
   simp[ptr_observation_reachable_def] >> strip_tac >>
+  drule_all frame_reachable_allocas_upto >> strip_tac >>
+  simp[] >> strip_tac >>
   drule_all ptr_discipline_upto_at >> simp[]
 QED
