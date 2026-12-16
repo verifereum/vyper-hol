@@ -21,7 +21,8 @@ Ancestors
   supportedStmts compileEnv stmtLowering context freshWrites exprLoweringProps
   emitHelper emitHelperProps fragExec fragGasOriginPtr ptrDiscipline
   venomState venomInst venomExecSemantics words finite_map list arithmetic
-  vyperTypeContract[qualified,ignore_grammar]
+  vyperTypeContract[qualified,ignore_grammar] vyperTypeSystem[qualified]
+  placeRelayoutSemantic[qualified] annassignRelayoutSource[qualified]
 Libs monadsyntax
 
 Theorem storage_for_expr_accesses[local]:
@@ -93,14 +94,15 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre_mods mods c cx env e es /\
   body_const_cells_agree mods cx env es /\
-  expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
+  expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
   evaluate_type (get_tenv cx) typ = SOME tyv /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
   storage_trace_domain cx st0 em.storage_trace /\
   (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
-     (INL (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),em with gas_obs := tail)) /\
+     (INL (PlaceR (StoragePlace tr slot (ArrayTV stv bd))),em with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H em.storage_trace ==>
      for_array_expr_endpoint (DF,lo,d,ctx,func) c cx e (es,sa,s0,G0,tn0)
-       (vv,se) H (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) em Gu tu u) /\
+       (vv,se) H (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) em Gu tu u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
      storage_well_formed_on cx es (FST H)) /\
   alloca_frame c es sa s0 c em u /\
@@ -108,10 +110,10 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
    (?tgt nid. loop_iterator_place e = SOME tgt /\ target_root tgt = TopLevelNameTarget nid /\
              ~(?ty i. e = TopLevelName ty i))) /\
   (!vs cur. cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
-       SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH vs)
+       SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH vs)
      else NONE) /\
     (!tail. array_iterator_results cx (expr_type e)
-                  (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) (em with gas_obs := tail) =
+                  (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
     body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
@@ -155,10 +157,10 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
     Extra a rs ei s G tn) ==>
   ?vs cur z G tn Inv Done.
     cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
-       SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH vs)
+       SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH vs)
      else NONE) /\
     (!tail. array_iterator_results cx (expr_type e)
-        (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) (em with gas_obs := tail) =
+        (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
         (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return () /\
     em.gas_obs = [] /\ ~u.vs_halted /\ ~z.vs_halted /\
@@ -195,7 +197,7 @@ Theorem for_captured_storage_continue_rounds_cut_kept:
           (s,G,tn) [] (OK t,G1,tn1) /\ Done H (ei with gas_obs := []) G1 tn1 t)
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
-  drule_all (Q.INST [`sty` |-> `typ`, `fty` |-> `typ`]
+  drule_all (Q.INST [`fty` |-> `typ`]
     bodyFullForArrayRoundTheory.for_nonslot_array_layout_full_with_increment) >>
   disch_then (qx_choosel_then [`vv0`,`se0`,`she`,`loc`,`lvo`,`sd`,`bc`,`saD`,`saA`,`p`,`nb`,`aidItem`,
      `entry`,`cond`,`bod`,`incr`,`exit`,`idx`,`invalid`,`valid`,`dv`,`next_var`,`shead`,
@@ -203,9 +205,7 @@ Proof
      `sbBody`,`sj`,`shadow_sbCopy`,`shadow_sbBody`] (map_every assume_tac o CONJUNCTS)) >>
   qpat_assum `for_nonslot_layout _ _ _ _ _ _ _`
     (map_every assume_tac o CONJUNCTS o SIMP_RULE bool_ss
-      [bodyFullForArrayRoundTheory.for_nonslot_layout_def,
-       bodyFullForArrayRoundTheory.nonslot_iter_stage_def, punnable_reflexive,
-       comp_return_def, LET_THM, pairTheory.FST, pairTheory.SND, optionTheory.option_case_def]) >>
+      [bodyFullForArrayRoundTheory.for_nonslot_layout_def, LET_THM]) >>
   `vv0 = vv /\ se0 = se` by metis_tac[pairTheory.PAIR_EQ] >>
   qpat_x_assum `vv0 = vv` SUBST_ALL_TAC >> qpat_x_assum `se0 = se` SUBST_ALL_TAC >>
   qabbrev_tac `H0 = storage_trace_horizon em.storage_trace` >>
@@ -214,7 +214,7 @@ Proof
     (qspec_then `H0` (drule_then (map_every assume_tac o CONJUNCTS o
        REWRITE_RULE [for_array_expr_endpoint_def]))) >>
   qabbrev_tac `start = es with gas_obs := obs` >>
-  `eval_expr cx e start = (INL (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),em)` by
+  `eval_expr cx e start = (INL (PlaceR (StoragePlace tr slot (ArrayTV stv bd))),em)` by
     (drule_all_then mp_tac (cj 1 for_array_replay_empty) >> simp[Abbr `start`]) >>
   `c.ce_modules = mods` by drule_then ACCEPT_TAC bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   `expr_body_pre_mods mods c cx env e start` by
@@ -230,7 +230,7 @@ QED
 
 Resume for_captured_storage_continue_rounds_cut_kept[capture]:
   `!H. valid_horizon cx st0 H em.storage_trace ==>
-    vv_post H ctx func c cx e start sa se s0 em (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) vv u /\
+    vv_post H ctx func c cx e start sa se s0 em (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) vv u /\
     storage_well_formed_on cx start (FST H) /\ storage_well_formed_on cx em (FST H) /\
     stmt_state_rel H ctx func c cx em u /\ ghost_inv_at (DF H) lo d c cx em Gu tu u` by
     suspend "horizon" >>
@@ -242,9 +242,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[capture]:
   `loc = slot_loc tr` by fs[vv_location_def] >>
   drule_all_then (map_every assume_tac o CONJUNCTS) for_captured_storage_code >>
   qpat_x_assum `?ov tot ep cb bb. _`
-    (strip_assume_tac o SIMP_RULE bool_ss
-      [bodyFullForArrayRoundTheory.nonslot_iter_stage_def, punnable_reflexive,
-       comp_return_def, pairTheory.FST, optionTheory.option_case_def]) >>
+    (strip_assume_tac o SIMP_RULE bool_ss []) >>
   qabbrev_tac `bop = vv_operand vv` >>
   qabbrev_tac `reread = array_iter_rereads_length c bd (slot_loc tr) loop_body` >>
   `!x. bop = Var x ==> not_fresh_at se x` by
@@ -260,7 +258,9 @@ Resume for_captured_storage_continue_rounds_cut_kept[guard_code]:
       [mk_inst (shead.cs_next_id - 1) JNZ [Var (name 4); Label exit; Label bod] []] /\
     ALL_DISTINCT (idx :: MAP name [0;1;2;3;4]) /\ ~MEM p (MAP name [0;1;2;3;4]) /\
     (!x. lvo = Var x \/ bop = Var x ==> ~MEM x (MAP name [0;1;2;3;4])) /\
-    (!x. MEM x (MAP name [0;1;2;3;4]) ==> ~not_fresh_at sa x)` by
+    (!x. MEM x (MAP name [0;1;2;3;4]) ==> ~not_fresh_at sa x) /\
+    (!x. MEM x (MAP name [0;1;2;3;4]) ==>
+      ~not_fresh_at (SND (nonslot_iter_stage c loc sty typ saA)) x)` by
     (strip_tac >>
      `array_iter_rereads_length c bd loc loop_body` by
        (qpat_assum `loc = slot_loc tr` (rewrite_tac o single) >> simp[Abbr `reread`]) >>
@@ -274,8 +274,9 @@ Resume for_captured_storage_continue_rounds_cut_kept[guard_code]:
      conj_tac >- (qexists `cap` >> first_assum ACCEPT_TAC) >>
      qpat_assum `Abbrev (bop = _)` (SUBST1_TAC o REWRITE_RULE[markerTheory.Abbrev_def]) >>
      rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-     gen_tac >> strip_tac >>
-     qpat_assum `!x. MEM x (MAP name _) ==> _ /\ _` (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
+     conj_tac >> gen_tac >> strip_tac
+     >- (qpat_assum `!x. MEM x (MAP name _) ==> _ /\ _ /\ _` (drule_then (ACCEPT_TAC o cj 2))) >>
+     qpat_assum `!x. MEM x (MAP name _) ==> _ /\ _ /\ _` (drule_then (ACCEPT_TAC o cj 3))) >>
   `cb.bb_instructions = (if reread then
     iter_checked_prefix tr (shead.cs_next_id - 6) name bop idx lvo ++
        [mk_inst (shead.cs_next_id - 1) JNZ [Var (name 4);Label exit;Label bod] []]
@@ -334,7 +335,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[horizon]:
   `valid_horizon cx st0 H es.storage_trace` by
     (`valid_horizon cx st0 H start.storage_trace` suffices_by simp[Abbr `start`] >>
      irule (Q.ISPEC `eval_expr cx e` (Q.GEN `f` valid_horizon_frame)) >>
-     qexistsl [`e`,`INL (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)))`,`em`] >>
+     qexistsl [`e`,`INL (PlaceR (StoragePlace tr slot (ArrayTV stv bd)))`,`em`] >>
      simp[cj 5 evaluate_storage_trace_frame]) >>
   qpat_assum `!H. valid_horizon _ _ H em.storage_trace ==> for_array_expr_endpoint _ _ _ _ _ _ _ _ _ _ _ _`
     (qspec_then `H` (drule_then (map_every assume_tac o CONJUNCTS o
@@ -367,16 +368,47 @@ Resume for_captured_storage_continue_rounds_cut_kept[initial]:
      simp[env_consistent_def,env_scopes_consistent_def,FLOOKUP_DEF] >> metis_tac[]) >>
   `expr_body_pre_mods c.ce_modules c cx env e start /\ expr_sim_inv_mods c.ce_modules c cx env em` by
     simp[] >>
-  `stride = type_slot_size tyv /\ type_memory_bytes c typ = 32 * type_slot_size tyv` by
-    (qpat_assum `stride = elem_size_in_location c (slot_loc tr) typ` SUBST1_TAC >>
-     simp[slot_loc_def,NoAsms] >>
-     conj_tac >- (irule (cj 1 for_storage_element_layout) >> qexistsl [`cx`,`env`,`em`,`mods`] >>
-                   rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     irule (cj 2 for_storage_element_layout) >> qexistsl [`cx`,`env`,`em`,`mods`] >>
+  `env.type_defs = get_tenv cx` by
+    (qpat_assum `env_consistent env cx em`
+       (MATCH_ACCEPT_TAC o MATCH_MP vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv)) >>
+  `type_widens_to (get_tenv cx) sty typ` by
+    (qpat_assum `env.type_defs = get_tenv cx` (pure_rewrite_tac o single o SYM) >>
+     drule vyperTypeSystemTheory.type_stmt_for_array_source_bound >>
+     qpat_assum `expr_type e = ArrayT sty bd` (pure_rewrite_tac o single) >>
+     simp[NoAsms] >> metis_tac[]) >>
+  `well_formed_type_value stv /\ well_formed_type_value tyv` by
+    (conj_tac >> drule_then ACCEPT_TAC vyperTypeValuesTheory.evaluate_type_well_formed_type_value) >>
+  `arg_type_fits sty typ` by
+    (qpat_assum `type_widens_to (get_tenv cx) sty typ` mp_tac >>
+     simp[NoAsms,vyperTypeSystemTheory.type_widens_to_def] >>
+     metis_tac[vyperTypeSystemTheory.arg_type_fits_refl]) >>
+  `assignable_type (get_tenv cx) sty` by
+    (irule (cj 1 placeRelayoutSemanticTheory.arg_type_fits_source_assignable) >>
+     conj_tac >-
+       (qexists_tac `typ` >> conj_tac >- first_assum ACCEPT_TAC >>
+        qpat_assum `env.type_defs = get_tenv cx` (pure_rewrite_tac o single o SYM) >>
+        first_assum ACCEPT_TAC) >>
+     simp[vyperTypeSystemTheory.well_formed_type_def]) >>
+  `0 < type_slot_size stv` by
+    (irule vyperTypeSystemTheory.assignable_type_slot_size_pos >>
+     qexistsl [`get_tenv cx`,`sty`] >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `stride = type_slot_size stv` by
+    (qpat_assum `stride = elem_size_in_location c (slot_loc tr) sty` SUBST1_TAC >>
+     simp[slot_loc_def,NoAsms] >>
+     irule (cj 1 for_storage_element_layout) >> qexistsl [`cx`,`env`,`em`,`mods`] >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `type_memory_bytes c typ = 32 * type_slot_size tyv /\
+    type_memory_bytes c sty = 32 * type_slot_size stv` by
+    (conj_tac >> irule (cj 2 for_storage_element_layout) >>
+     qexistsl [`cx`,`env`,`em`,`mods`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `32 * type_slot_size stv <= nb` by
+    (qpat_assum `arg_type_fits sty typ`
+       (mp_tac o MATCH_MP (cj 1 annassignRelayoutSourceTheory.arg_type_fits_memory_bytes_mono)) >>
+     disch_then (qspec_then `c` mp_tac) >> simp[]) >>
   `bound_length bd < dimword (:256)` by
     (qpat_assum `evaluate_type _ (expr_type e) = SOME _` mp_tac >>
-     qpat_assum `expr_type e = ArrayT typ bd` (rewrite_tac o single) >>
+     qpat_assum `expr_type e = ArrayT sty bd` (rewrite_tac o single) >>
      MATCH_ACCEPT_TAC typed_copy_array_count_bound) >>
   `type_memory_bytes c typ < 2 ** 64` by
     (qhdtm_assum `stmt_exprs_ok` mp_tac >> simp[NoAsms,stmt_exprs_ok_def,Once allocLimitsTheory.alloc_limits_stmt_def]) >>
@@ -397,15 +429,27 @@ Resume for_captured_storage_continue_rounds_cut_kept[initial]:
      simp[NoAsms,Abbr `start`,ghost_kept_at_def] >>
      strip_tac >> conj_tac >> first_assum ACCEPT_TAC) >>
   `bop = vv_operand vv` by simp[Abbr `bop`] >>
-  drule_all for_captured_storage_initial_full_kept >>
-  disch_then (qspecl_then [`exps`,`gas_explicit_sites ctx shadow_ctx`,`PG`]
-    (qx_choosel_then [`vs`,`len`,`dst`,`z`,`G`,`tn`] (map_every assume_tac o CONJUNCTS))) >>
+  mp_tac (Q.INST [`tyv` |-> `stv`,`s` |-> `u`,`G` |-> `Gu`,`tn` |-> `tu`,
+    `e0` |-> `start`,`sa0` |-> `sa`,`sbExpr` |-> `se`,`sc` |-> `saA`,
+    `sa` |-> `shead`,`sm` |-> `sMul`,`sn` |-> `sAdd`,`bad` |-> `invalid`,
+    `good` |-> `valid`,`done_var` |-> `dv`,`shadow_sa0` |-> `sha`,
+    `shadow_sbExpr` |-> `she`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
+    for_captured_storage_initial_full_kept) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`vs`,`len`,`dst`,`z`,`G`,`tn`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  qabbrev_tac `stage = (nonslot_iter_stage c loc sty typ saA,saA.cs_next_id,
+    type_memory_bytes c sty MOD dimword (:256))` >>
+  qpat_assum `Abbrev (stage = _)`
+    (fn eq => qpat_x_assum `!H. valid_horizon _ _ H em.storage_trace ==>
+        _ /\ _ /\ for_captured_storage_live _ _ _ _ _ _ _`
+      (assume_tac o PURE_REWRITE_RULE [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] eq)])) >>
   suspend "source"
 QED
 
 Resume for_captured_storage_continue_rounds_cut_kept[source]:
   qabbrev_tac `items = array_iterator_results cx (expr_type e)
-    (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)))` >>
+    (PlaceR (StoragePlace tr slot (ArrayTV stv bd)))` >>
   `items em = (INL vs,em)` by
     (qpat_assum `eval_iterator cx (Array e) start = _` mp_tac >>
      simp[NoAsms,Once evaluate_def,bind_def] >>
@@ -423,10 +467,10 @@ Resume for_captured_storage_continue_rounds_cut_kept[source]:
   `check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return ()` by
     (qpat_assum `len = LENGTH vs` (rewrite_tac o single o SYM) >>
      `len <= n` by decide_tac >> simp[FUN_EQ_THM,compatible_bound_def,check_def,assert_def,return_def]) >>
-  qabbrev_tac `cur = if reread then SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),len)
+  qabbrev_tac `cur = if reread then SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),len)
                       else NONE` >>
   `cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
-       SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH vs)
+       SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH vs)
      else NONE)` by simp[Abbr `cur`,Abbr `reread`] >>
   `body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
    gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em` by
@@ -446,9 +490,9 @@ Resume for_captured_storage_continue_rounds_cut_kept[rounds]:
   `!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0` by
     (rpt strip_tac >> drule_all body_inv_no_phi_mods >> simp[]) >>
   qabbrev_tac `Live = \H k rs ee GG tt s.
-    for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c,id,env,typ,loop_body)
-      (start,sa,s0,G0,tn0) (em,se,bop,tr,slot,tyv,bd,vs,len)
-      (lvo,idx,cond) (p,dst,nb,sd) (H,k,rs,ee,GG,tt,s)` >>
+    for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c,id,env,sty,loop_body)
+      (start,sa,s0,G0,tn0) (em,se,bop,tr,slot,stv,bd,vs,len)
+      (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,rs,ee,GG,tt,s)` >>
   qabbrev_tac `Keep = \s tn. keep_ctor ==> ctor_immutable_kept lo
     (stmts_accesses mods [For id typ (Array e) n loop_body]) c cx s0 tn0 s tn` >>
   qabbrev_tac `Step = \s tn t tt. keep_ctor ==>
@@ -630,6 +674,20 @@ Resume for_captured_storage_continue_rounds_cut_kept[prepare_head]:
        [`!p. bop = Var p \/ lvo = Var p ==> not_fresh_at sd p`,
         `sd.cs_next_var <= saCopy.cs_next_var`,`saCopy.cs_next_var <= sbCopy.cs_next_var`] >>
      POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[not_fresh_at_mono,LESS_EQ_TRANS]) >>
+  `~not_fresh_at (SND (FST stage)) idx /\ ~not_fresh_at (SND (FST stage)) dv /\
+    ~not_fresh_at (SND (FST stage)) next_var` by
+    (qpat_assum `EVERY (\x. ~not_fresh_at (SND (nonslot_iter_stage _ _ _ _ _)) x)
+        [idx;dv;next_var]` mp_tac >> simp[NoAsms,Abbr `stage`]) >>
+  `(SND (FST stage)).cs_next_var <= shead.cs_next_var` by
+    (qpat_assum `ci_mono (SND (nonslot_iter_stage _ _ _ _ _)) shead`
+      (mp_tac o cj 2 o REWRITE_RULE [ci_mono_def]) >>
+     simp[NoAsms,Abbr `stage`]) >>
+  `!x. not_fresh_at (SND (FST stage)) x ==> ~MEM x writes` by suspend "stage_writes" >>
+  `!x. not_fresh_at (SND (FST stage)) x ==> not_fresh_at saCopy x /\ not_fresh_at sbCopy x` by
+    (map_every (fn q => qpat_assum q mp_tac)
+       [`(SND (FST stage)).cs_next_var <= shead.cs_next_var`,
+        `shead.cs_next_var <= saCopy.cs_next_var`,`saCopy.cs_next_var <= sbCopy.cs_next_var`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[not_fresh_at_mono,LESS_EQ_TRANS]) >>
   `not_fresh_at saCopy idx /\ not_fresh_at saCopy p /\
    not_fresh_at sbCopy idx /\ not_fresh_at sbCopy p /\ not_fresh_at si idx` by
     (map_every (fn q => qpat_assum q mp_tac)
@@ -645,6 +703,32 @@ Resume for_captured_storage_continue_rounds_cut_kept[prepare_head]:
      irule exprSimOperandsTheory.fresh_not_local_ptr >> qexists `sd` >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   suspend "head_code"
+QED
+
+Resume for_captured_storage_continue_rounds_cut_kept[stage_writes]:
+  gen_tac >> disch_tac >>
+  `not_fresh_at shead x` by
+    (irule not_fresh_at_mono >> qexists_tac `SND (FST stage)` >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  `~MEM x (case bd of Fixed _ => [ov;ep] | Dynamic _ => [ov;tot;ep])` by
+    (qpat_assum `!x. not_fresh_at shead x ==> ~MEM x _` (drule_then mp_tac) >>
+     Cases_on `bd` >> simp[NoAsms]) >>
+  simp[NoAsms,Abbr `writes`,MEM_APPEND] >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
+  ASM_CASES_TAC ``reread:bool``
+  >- (qpat_assum `reread ==> (?cap. _) /\ _`
+        (drule_then (assume_tac o cj 7)) >>
+      qpat_assum `not_fresh_at (SND (FST stage)) x` mp_tac >>
+      qpat_assum `reread:bool` (fn th => simp_tac bool_ss [Abbr `stage`,th,COND_CLAUSES,
+        pairTheory.FST,pairTheory.SND]) >>
+      disch_tac >> disch_tac >>
+      qpat_assum `!x. MEM x (MAP name _) ==> ~not_fresh_at (SND (nonslot_iter_stage _ _ _ _ _)) x`
+        (drule_then mp_tac o REWRITE_RULE [MAP]) >>
+      simp[]) >>
+  qpat_assum `~reread` (fn th => simp[NoAsms,th]) >>
+  disch_then SUBST_ALL_TAC >>
+  qpat_assum `~not_fresh_at (SND (FST stage)) dv` mp_tac >>
+  qpat_assum `not_fresh_at (SND (FST stage)) dv` (fn th => simp[NoAsms,th])
 QED
 
 Resume for_captured_storage_continue_rounds_cut_kept[bc_reserved]:
@@ -671,16 +755,31 @@ Resume for_captured_storage_continue_rounds_cut_kept[head_code]:
         qpat_assum `saA.cs_current_insts = _` SUBST1_TAC >> simp[Abbr `ai`]) >>
      simp[NoAsms,Abbr `ai`,mk_inst_def] >>
      qpat_assum `aidItem = sd.cs_next_id` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-  `compile_iter_elem_copy bc (Var ep) (Var p) (type_slot_size tyv) (slot_loc tr) T typ typ saCopy = ((),sbCopy)` by
-    (simp[NoAsms,compile_iter_elem_copy_def,comp_ignore_bind_def,comp_bind_def,comp_return_def] >>
-     qpat_assum `stride = type_slot_size tyv` (SUBST1_TAC o SYM) >>
-     qpat_assum `compile_slot_to_memory (Var ep) _ _ _ _ = _` (fn th => simp[NoAsms,th])) >>
-  qpat_assum `fn_has_code saCopy sbCopy func` mp_tac >>
-  qpat_assum `sbCopy = slot_copy_final _ _ _ _ _` (fn th => rewrite_tac[th]) >>
-  disch_then (strip_assume_tac o MATCH_MP copyExecutionTheory.slot_copy_lookup) >>
-  `~block_is_terminated sbCopy` by
-    (qpat_assum `sbCopy = slot_copy_final _ _ _ _ _` SUBST1_TAC >>
-     simp[NoAsms,copyExecutionTheory.slot_copy_final_def,block_is_terminated_def]) >>
+  `acyclic_struct_metadata c.ce_struct_fields` by
+    (qpat_assum `contract_inv mods exps ctx c cx`
+       (mp_then Any ACCEPT_TAC bodyInvCodePropsTheory.contract_inv_acyclic_struct_metadata)) >>
+  mp_tac (Q.INST [`src` |-> `Var ep`,`dst` |-> `Var p`,`sty` |-> `sty`,
+                  `fty` |-> `typ`,`sa` |-> `saCopy`,`sb` |-> `sbCopy`,
+                  `scratch` |-> `FST (FST (stage:(operand option # compile_state) # num # num))`,
+                  `stride` |-> `type_slot_size stv`]
+      for_captured_storage_copy_blocks) >>
+  (impl_tac >-
+    ((rpt conj_tac >>> SELECT_LT (first_assum ACCEPT_TAC)) >>
+     qpat_assum `Abbrev (stage = _)` (pure_rewrite_tac o single o REWRITE_RULE
+       [markerTheory.Abbrev_def]) >> simp[NoAsms] >>
+     qpat_assum `stride = type_slot_size stv` (pure_rewrite_tac o single o SYM) >>
+     qpat_assum `loc = slot_loc tr` (pure_rewrite_tac o single o SYM) >>
+     qpat_assum `(case FST (nonslot_iter_stage _ _ _ _ _) of NONE => _ | SOME _ => _)`
+       mp_tac >>
+     Cases_on `FST (nonslot_iter_stage c loc sty typ saA)` >> simp[NoAsms]
+     >- (strip_tac >> qpat_assum `loc = slot_loc tr` (pure_rewrite_tac o single) >>
+         qpat_assum `sbCopy = slot_copy_final _ _ _ _ _` (pure_rewrite_tac o single o SYM) >>
+         first_assum ACCEPT_TAC) >>
+     strip_tac >> rename1 `FST (nonslot_iter_stage c loc sty typ saA) = SOME scratch` >>
+     qexists_tac `slot_copy_final saCopy (Var ep) scratch stride (if tr then TLOAD else SLOAD)` >>
+     qpat_assum `loc = slot_loc tr` (pure_rewrite_tac o single) >>
+     conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (qx_choose_then `copy_mid` (map_every assume_tac o CONJUNCTS)) >>
   suspend "package"
 QED
 
@@ -727,7 +826,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[cons]:
   rename1 `!H. valid_horizon cx st0 H ei.storage_trace ==> Inv H (a::rs) ei g tt s` >>
   `reread ==> (?cap. bd = Dynamic cap) /\
     ALL_DISTINCT (idx :: MAP name [0;1;2;3;4]) /\
-    for_index_in_bounds cx (SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),len))
+    for_index_in_bounds cx (SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),len))
       (LENGTH rs) ei = (INL T,ei)` by
     (strip_tac >>
      qpat_assum `reread ==> (?cap. _) /\ _` (drule_then strip_assume_tac) >>
@@ -833,6 +932,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[cons_stages]:
           for_captured_storage_round_entry exps (DF,lo,d,ctx,func)
             (cx,c,bc,extend_local env id typ F,sbCopy,loop_body)
             (start,sa,s0,G0,tn0) (idx,p,dst,lvo,len,ai,nb) (H,eb,j,z,GG,tz) /\
+          nonslot_stage_at stage GG tz z /\
           eval_operand bop z = SOME slot /\ op_taint tz bop = {} /\ a::rs = DROP j vs /\
           (keep_ctor ==> ctor_immutable_kept lo [] c cx s tt z tz))
       (\H res ee gt r. ?ex. res = INR ex /\ for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r /\
@@ -863,8 +963,10 @@ Resume for_captured_storage_continue_rounds_cut_kept[cons_stages]:
   conj_tac >- (qexists `bindings` >> first_assum ACCEPT_TAC) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   qexistsl [`bc`,`bc1`,`env_b`,`exit`,`incr`,`ai`,`next_var`,`ret_ty`,
-    `sbCopy`,`sbBody`,`shadow_func`,`shadow_sbCopy`,`shadow_sbBody`,`si`,`sj`,`sk`,`sl`,`sm`,`tops`] >>
+    `sbCopy`,`sbBody`,`shadow_func`,`shadow_sbCopy`,`shadow_sbBody`,`si`,`sj`,`sk`,`sl`,`sm`,`tops`,`typ`] >>
   qpat_assum `!x. lvo = Var x ==> not_fresh_at saCopy x /\ not_fresh_at sbCopy x`
+    (strip_assume_tac o SIMP_RULE bool_ss [IMP_CONJ_THM,FORALL_AND_THM]) >>
+  qpat_assum `!x. not_fresh_at (SND (FST stage)) x ==> _ /\ _`
     (strip_assume_tac o SIMP_RULE bool_ss [IMP_CONJ_THM,FORALL_AND_THM]) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
@@ -942,9 +1044,8 @@ Resume for_captured_storage_continue_rounds_cut_kept[head_cut]:
     `sa` |-> `saCopy`,`sb0` |-> `sbCopy`,`h` |-> `shead.cs_next_id`,`st` |-> `saD`,
     `inst` |-> `ai`,`G` |-> `g`,`tn` |-> `tt`,`explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
     `iid` |-> `shead.cs_next_id - 6`,`jid` |-> `shead.cs_next_id - 1`,
-`outs` |-> `writes`]
-    (CONV_RULE (REDEPTH_CONV (FIRST_CONV [REWR_CONV LET_THM,BETA_CONV]))
-      (Q.SPEC `loop_body` for_captured_storage_head_full_kept))) >>
+    `outs` |-> `writes`]
+    (Q.SPEC `loop_body` for_captured_storage_head_widened_kept)) >>
   impl_keep_tac >- suspend "head_static" >>
   disch_then (irule_at Any o REWRITE_RULE [ETA_AX] o CONJUNCT2) >> BETA_TAC >>
   reverse conj_tac >- simp[] >>
@@ -958,38 +1059,137 @@ Resume for_captured_storage_continue_rounds_cut_kept[head_cut]:
 QED
 
 Resume for_captured_storage_continue_rounds_cut_kept[head_static]:
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
+  `!x. not_fresh_at sa x ==> not_fresh_at saCopy x` by
     (gen_tac >> disch_tac >>
-     qpat_assum `!x. not_fresh_at sa x ==> _` (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (qpat_assum `stride = type_slot_size tyv` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (qpat_assum `stride = type_slot_size tyv` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (qpat_assum `stride = type_slot_size tyv` (SUBST1_TAC o SYM) >>
-     qpat_assum `saCopy.cs_current_insts = _` (fn th => simp[NoAsms,th])) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (qpat_assum `ALL_DISTINCT legacy` mp_tac >> simp[NoAsms,Abbr `legacy`]) >>
-  conj_tac >-
-    (qpat_assum `Abbrev (writes = _)` (ACCEPT_TAC o REWRITE_RULE[markerTheory.Abbrev_def])) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (gen_tac >> disch_tac >> qpat_assum `!x. lvo = Var x \/ bop = Var x ==> ~MEM x writes` irule >>
-     disj1_tac >> first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (gen_tac >> disch_tac >> qpat_assum `!x. lvo = Var x \/ bop = Var x ==> ~MEM x writes` irule >>
-     disj2_tac >> first_assum ACCEPT_TAC) >>
-  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (gen_tac >> disch_tac >> qexists `len - SUC (LENGTH rs)` >>
-     qpat_assum `!H. valid_horizon _ _ H ei.storage_trace ==> for_captured_storage_live _ _ _ _ _ _ _`
-       (drule_then ACCEPT_TAC)) >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+     qpat_assum `!x. not_fresh_at sa x ==> _ /\ _ /\ _` (drule_then (ACCEPT_TAC o cj 1))) >>
+  `sa.cs_next_var <= saCopy.cs_next_var` by
+    (irule LESS_EQ_TRANS >> qexists_tac `sd.cs_next_var` >> conj_tac >> first_assum ACCEPT_TAC) >>
+  `!ty tv. evaluate_type (get_tenv cx) ty = SOME tv ==>
+    type_memory_bytes c ty = type_memory_size tv` by
+    (rpt gen_tac >> disch_tac >> irule typed_copy_memory_size >> qexists_tac `get_tenv cx` >>
+     qpat_assum `expr_sim_inv_mods mods c cx env em`
+       (map_every assume_tac o CONJUNCTS o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_mods_def]) >>
+     (rpt conj_tac >>> SELECT_LT (first_assum ACCEPT_TAC)) >>
+     rpt gen_tac >> strip_tac >>
+     qpat_assum `!name fields. FLOOKUP c.ce_struct_fields name = SOME fields ==> _ /\ _`
+       (drule_then (ACCEPT_TAC o cj 2))) >>
+  `type_memory_size tyv = nb /\ type_memory_size stv <= nb` by
+    (qpat_assum `!ty tv. evaluate_type (get_tenv cx) ty = SOME tv ==> _`
+       (fn th => map_every (fn q => qpat_assum q (assume_tac o MATCH_MP th))
+         [`evaluate_type (get_tenv cx) typ = SOME tyv`,`evaluate_type (get_tenv cx) sty = SOME stv`]) >>
+     qpat_assum `type_memory_bytes c typ = type_memory_size tyv` (pure_rewrite_tac o single o SYM) >>
+     qpat_assum `type_memory_bytes c sty = type_memory_size stv` (pure_rewrite_tac o single o SYM) >>
+     qpat_assum `type_memory_bytes c sty = 32 * type_slot_size stv` (pure_rewrite_tac o single) >>
+     conj_tac >- (qpat_assum `nb = type_memory_bytes c typ` (ACCEPT_TAC o SYM)) >>
+     first_assum ACCEPT_TAC) >>
+  `!x. not_fresh_at (SND (FST stage)) x ==> not_fresh_at saCopy x /\ ~MEM x writes` by
+    (gen_tac >> disch_tac >> conj_tac
+     >- (qpat_assum `!x. not_fresh_at (SND (FST stage)) x ==> _ /\ _`
+           (drule_then (ACCEPT_TAC o cj 1))) >>
+     qpat_assum `!x. not_fresh_at (SND (FST stage)) x ==> ~MEM x writes` (drule_then ACCEPT_TAC)) >>
+  `FST (FST stage) = NONE ==> punnable c sty typ /\ copy_mid = sbCopy` by suspend "no_stage" >>
+  `!scratch. FST (FST stage) = SOME scratch ==>
+    ~punnable c sty typ /\ SND (SND stage) = type_memory_size stv /\
+    sa.cs_next_id <= FST (SND stage) /\ FST (SND stage) <> sd.cs_next_id /\
+    (?instStage. MEM instStage (fn_insts func) /\ instStage.inst_opcode = ALLOCA /\
+      instStage.inst_id = FST (SND stage) /\
+      ?x. scratch = Var x /\ instStage.inst_outputs = [x] /\ not_local_ptr c ei.scopes x) /\
+    compile_store_memory c scratch (Var p) typ sty copy_mid = ((),sbCopy) /\
+    fn_has_code copy_mid sbCopy func` by suspend "stage_static" >>
+  (rpt conj_tac >>> SELECT_LT (first_assum ACCEPT_TAC))
+  >- (qpat_assum `stride = type_slot_size stv` (pure_rewrite_tac o single o SYM) >>
+      qpat_assum `saCopy.cs_current_insts = _` (fn th => simp[NoAsms,th]))
+  >- (qpat_assum `ALL_DISTINCT legacy` mp_tac >> simp[NoAsms,Abbr `legacy`])
+  >- (qpat_assum `Abbrev (writes = _)` (ACCEPT_TAC o REWRITE_RULE [markerTheory.Abbrev_def]))
+  >- (gen_tac >> disch_tac >> qpat_assum `!x. lvo = Var x \/ bop = Var x ==> ~MEM x writes` irule >>
+      disj1_tac >> first_assum ACCEPT_TAC)
+  >- (gen_tac >> disch_tac >> qpat_assum `!x. lvo = Var x \/ bop = Var x ==> ~MEM x writes` irule >>
+      disj2_tac >> first_assum ACCEPT_TAC) >>
+  gen_tac >> disch_tac >> qexists_tac `len - SUC (LENGTH rs)` >>
+  qpat_assum `!H. valid_horizon cx st0 H ei.storage_trace ==> for_captured_storage_live _ _ _ _ _ _ _`
+    (drule_then ACCEPT_TAC)
+QED
+
+Resume for_captured_storage_continue_rounds_cut_kept[no_stage]:
+  strip_tac >>
+  `loc <> LocMemory` by
+    (qpat_assum `loc = slot_loc tr` (pure_rewrite_tac o single) >>
+     Cases_on `tr` >> simp[NoAsms,slot_loc_def]) >>
+  qpat_assum `FST (FST stage) = NONE` (fn flag =>
+    qpat_assum `(case FST (FST stage) of NONE => _ | SOME _ => _)`
+      (assume_tac o SIMP_RULE bool_ss [flag,optionTheory.option_case_def])) >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_assum `FST (FST stage) = NONE` mp_tac >>
+  qpat_assum `loc <> LocMemory` (fn th =>
+    simp[NoAsms,th,Abbr `stage`,bodyFullForArrayRoundTheory.nonslot_iter_stage_def]) >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  Cases_on `punnable c sty typ` >> simp[comp_bind_def,comp_return_def,LET_THM] >>
+  pairarg_tac >> simp[comp_return_def]
+QED
+
+Resume for_captured_storage_continue_rounds_cut_kept[stage_static]:
+  gen_tac >> disch_tac >>
+  qpat_assum `FST (FST stage) = SOME scratch` (fn flag =>
+    qpat_assum `(case FST (FST stage) of NONE => _ | SOME _ => _)`
+      (map_every assume_tac o CONJUNCTS o SIMP_RULE bool_ss [flag,optionTheory.option_case_def])) >>
+  `FST (nonslot_iter_stage c loc sty typ saA) = SOME scratch` by
+    (qpat_assum `FST (FST stage) = SOME scratch` mp_tac >> simp[NoAsms,Abbr `stage`]) >>
+  drule_then strip_assume_tac bodyFullForArrayRoundTheory.nonslot_stage_alloc >>
+  `type_memory_bytes c sty = type_memory_size stv` by
+    (qpat_assum `!ty tv. evaluate_type (get_tenv cx) ty = SOME tv ==> _`
+      (drule_then ACCEPT_TAC)) >>
+  `type_memory_bytes c sty MOD dimword (:256) = type_memory_size stv` by
+    (qpat_assum `type_memory_bytes c sty = type_memory_size stv` (pure_rewrite_tac o single) >>
+     irule LESS_MOD >>
+     irule LESS_EQ_LESS_TRANS >> qexists_tac `nb` >> conj_tac >> first_assum ACCEPT_TAC) >>
+  `saA.cs_next_id = sd.cs_next_id + 1` by
+    (qpat_assum `compile_alloc_buffer nb sd = _` mp_tac >>
+     simp[NoAsms,compile_alloc_buffer_def,emit_op_def,fresh_var_def,comp_bind_def,comp_return_def,
+       emit_inst_def,fresh_id_def,comp_ignore_bind_def,emit_def] >>
+     disch_then (SUBST1_TAC o SYM o cj 2) >> simp[]) >>
+  `sa.cs_next_id <= saA.cs_next_id /\ saA.cs_next_id <> sd.cs_next_id` by
+    (qpat_assum `ai.inst_id = sd.cs_next_id` (fn th =>
+       qpat_assum `sa.cs_next_id <= ai.inst_id` (mp_tac o REWRITE_RULE [th])) >>
+     qpat_assum `saA.cs_next_id = sd.cs_next_id + 1` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+  qabbrev_tac `sp = SND (nonslot_iter_stage c loc sty typ saA)` >>
+  qpat_assum `compile_alloc_buffer _ saA = (buf,sp)`
+    (map_every assume_tac o CONJUNCTS o MATCH_MP loweringHaltTheory.compile_alloc_buffer_insts) >>
+  `sp.cs_current_bb = sd.cs_current_bb` by
+    (qpat_assum `sp.cs_current_bb = saA.cs_current_bb` (pure_rewrite_tac o single) >>
+     qpat_assum `compile_alloc_buffer nb sd = _`
+       (ACCEPT_TAC o cj 4 o MATCH_MP loweringHaltTheory.compile_alloc_buffer_insts)) >>
+  `fn_has_code saA sp func` by
+    (pure_rewrite_tac[fn_has_code_def,emitted_blocks_def] >>
+     qpat_assum `sp.cs_blocks = saA.cs_blocks` (pure_rewrite_tac o single) >>
+     simp[NoAsms] >>
+     qpat_assum `sp.cs_current_bb = sd.cs_current_bb` (pure_rewrite_tac o single) >>
+     qexists_tac `<|bb_label := sd.cs_current_bb;
+       bb_instructions := sp.cs_current_insts ++ [mk_inst sp.cs_next_id JMP [Label entry] []]|>` >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     simp[NoAsms,rich_listTheory.IS_PREFIX_APPEND]) >>
+  qabbrev_tac `instStage = mk_inst saA.cs_next_id ALLOCA
+     [Lit (n2w (type_memory_bytes c sty MOD dimword (:256)))] [STRING #"%" (toString saA.cs_next_var)]` >>
+  `MEM instStage (fn_insts func) /\ instStage.inst_outputs = [STRING #"%" (toString saA.cs_next_var)] /\
+     instStage.inst_opcode = ALLOCA /\ instStage.inst_id = saA.cs_next_id` by
+    (conj_tac >-
+      (match_mp_tac (Q.SPECL [`saA`,`sp`,`func`,`instStage`]
+          compileAllocaProvenanceTheory.fn_has_code_current_member) >>
+       conj_tac >- first_assum ACCEPT_TAC >>
+       qpat_assum `sp.cs_current_insts = _` (pure_rewrite_tac o single) >>
+       simp[NoAsms,Abbr `instStage`]) >>
+     simp[NoAsms,Abbr `instStage`,mk_inst_def]) >>
+  `not_local_ptr c ei.scopes (STRING #"%" (toString saA.cs_next_var))` by
+    (irule local_ptrs_reserved_fresh >>
+     qexists_tac `sd` >> reverse conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `ci_mono sd saA` (ACCEPT_TAC o cj 2 o REWRITE_RULE [ci_mono_def])) >>
+  `scratch = Var (STRING #"%" (toString saA.cs_next_var))` by
+    (qpat_assum `scratch = buf.buf_operand` (pure_rewrite_tac o single) >>
+     qpat_assum `buf.buf_operand = Var _` (fn th => simp[NoAsms,th])) >>
+  simp[NoAsms,Abbr `stage`] >>
+  (rpt conj_tac >>> SELECT_LT (first_assum ACCEPT_TAC)) >>
+  qexists_tac `instStage` >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qexists_tac `STRING #"%" (toString saA.cs_next_var)` >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Resume for_captured_storage_continue_rounds_cut_kept[nil]:
@@ -1018,7 +1218,8 @@ Resume for_captured_storage_continue_rounds_cut_kept[entry_bound_stop]:
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`cb`,`bd`,`bod`,`bop`,`cond`,`dst`,`dv`,`shead.cs_next_id - 2`,
-    `em`,`env`,`exit`,`exps`,`id`,`idx`,`len`,`lvo`,`nb`,`p`,`se`,`sd`,`slot`,`loop_body`,`tr`,`typ`,`tyv`,`vs`] >>
+    `em`,`env`,`exit`,`exps`,`id`,`idx`,`len`,`lvo`,`nb`,`p`,`se`,`sd`,`slot`,`stage`,
+    `loop_body`,`stv`,`sty`,`tr`,`vs`] >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   qpat_assum `cb.bb_instructions = if _ then _ else _` (fn insts =>
     qpat_assum `~reread` (fn flag => simp[NoAsms,insts,flag,get_instruction_def])) >>
@@ -1044,7 +1245,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[checked_stop]:
   reverse conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qexistsl [`bod`,`bop`,`cap`,`cb`,`cond`,`dst`,`em`,`env`,`exit`,`exps`,`id`,
     `idx`,`shead.cs_next_id - 6`,`shead.cs_next_id - 1`,`len`,`lvo`,`name`,`nb`,
-    `p`,`rs`,`se`,`sd`,`slot`,`loop_body`,`tr`,`typ`,`tyv`,`vs`] >>
+    `p`,`rs`,`se`,`sd`,`slot`,`stage`,`loop_body`,`stv`,`sty`,`tr`,`vs`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
@@ -1080,14 +1281,15 @@ Theorem for_captured_storage_continue_rounds_cut:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre_mods mods c cx env e es /\
   body_const_cells_agree mods cx env es /\
-  expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
+  expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
   evaluate_type (get_tenv cx) typ = SOME tyv /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
   storage_trace_domain cx st0 em.storage_trace /\
   (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
-     (INL (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),em with gas_obs := tail)) /\
+     (INL (PlaceR (StoragePlace tr slot (ArrayTV stv bd))),em with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H em.storage_trace ==>
      for_array_expr_endpoint (DF,lo,d,ctx,func) c cx e (es,sa,s0,G0,tn0)
-       (vv,se) H (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) em Gu tu u) /\
+       (vv,se) H (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) em Gu tu u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
      storage_well_formed_on cx es (FST H)) /\
   alloca_frame c es sa s0 c em u /\
@@ -1095,10 +1297,10 @@ Theorem for_captured_storage_continue_rounds_cut:
    (?tgt nid. loop_iterator_place e = SOME tgt /\ target_root tgt = TopLevelNameTarget nid /\
              ~(?ty i. e = TopLevelName ty i))) /\
   (!vs cur. cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
-       SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH vs)
+       SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH vs)
      else NONE) /\
     (!tail. array_iterator_results cx (expr_type e)
-                  (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) (em with gas_obs := tail) =
+                  (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
     body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
@@ -1142,10 +1344,10 @@ Theorem for_captured_storage_continue_rounds_cut:
     Extra a rs ei s G tn) ==>
   ?vs cur z G tn Inv Done.
     cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
-       SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH vs)
+       SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH vs)
      else NONE) /\
     (!tail. array_iterator_results cx (expr_type e)
-        (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) (em with gas_obs := tail) =
+        (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
         (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return () /\
     em.gas_obs = [] /\ ~u.vs_halted /\ ~z.vs_halted /\
@@ -1209,14 +1411,15 @@ Theorem for_captured_storage_continue_rounds_cut_singleton:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre c cx env e es /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
+  expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
   evaluate_type (get_tenv cx) typ = SOME tyv /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
   storage_trace_domain cx st0 em.storage_trace /\
   (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
-     (INL (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),em with gas_obs := tail)) /\
+     (INL (PlaceR (StoragePlace tr slot (ArrayTV stv bd))),em with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H em.storage_trace ==>
      for_array_expr_endpoint (DF,lo,d,ctx,func) c cx e (es,sa,s0,G0,tn0)
-       (vv,se) H (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) em Gu tu u) /\
+       (vv,se) H (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) em Gu tu u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
      storage_well_formed_on cx es (FST H)) /\
   alloca_frame c es sa s0 c em u /\
@@ -1224,10 +1427,10 @@ Theorem for_captured_storage_continue_rounds_cut_singleton:
    (?tgt nid. loop_iterator_place e = SOME tgt /\ target_root tgt = TopLevelNameTarget nid /\
              ~(?ty i. e = TopLevelName ty i))) /\
   (!vs cur. cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
-       SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH vs)
+       SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH vs)
      else NONE) /\
     (!tail. array_iterator_results cx (expr_type e)
-                  (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) (em with gas_obs := tail) =
+                  (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
     body_for_full_ok cx tyv id loop_body vs /\
@@ -1270,10 +1473,10 @@ Theorem for_captured_storage_continue_rounds_cut_singleton:
     Extra a rs ei s G tn) ==>
   ?vs cur z G tn Inv Done.
     cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
-       SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH vs)
+       SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH vs)
      else NONE) /\
     (!tail. array_iterator_results cx (expr_type e)
-        (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) (em with gas_obs := tail) =
+        (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
         (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return () /\
     em.gas_obs = [] /\ ~u.vs_halted /\ ~z.vs_halted /\
@@ -1360,7 +1563,7 @@ Finalise for_captured_storage_continue_rounds_cut_singleton
 
 Theorem for_captured_storage_round_guard:
   cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
-       SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),len)
+       SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),len)
      else NONE) ==>
   ?more. !gs. for_index_in_bounds cx cur rest (es with gas_obs := gs) =
     (INL more,es with gas_obs := gs)
@@ -1405,14 +1608,15 @@ Theorem for_captured_storage_continue_full_mods_kept:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre_mods mods c cx env e es /\
   body_const_cells_agree mods cx env es /\
-  expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
+  expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
   evaluate_type (get_tenv cx) typ = SOME tyv /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
   storage_trace_domain cx st0 em.storage_trace /\
   (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
-     (INL (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),em with gas_obs := tail)) /\
+     (INL (PlaceR (StoragePlace tr slot (ArrayTV stv bd))),em with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H em.storage_trace ==>
      for_array_expr_endpoint (DF,lo,d,ctx,func) c cx e (es,sa,s0,G0,tn0)
-       (vv,se) H (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) em Gu tu u) /\
+       (vv,se) H (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) em Gu tu u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
      storage_well_formed_on cx es (FST H)) /\
   alloca_frame c es sa s0 c em u /\
@@ -1420,21 +1624,21 @@ Theorem for_captured_storage_continue_full_mods_kept:
    (?tgt nid. loop_iterator_place e = SOME tgt /\ target_root tgt = TopLevelNameTarget nid /\
              ~(?ty i. e = TopLevelName ty i))) /\
   (!vs cur. cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
-       SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH vs)
+       SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH vs)
      else NONE) /\
     (!tail. array_iterator_results cx (expr_type e)
-                  (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) (em with gas_obs := tail) =
+                  (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
     body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) ==>
   gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     mods cx st0
-    (bind (array_iterator_results cx (expr_type e) (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))))
+    (bind (array_iterator_results cx (expr_type e) (PlaceR (StoragePlace tr slot (ArrayTV stv bd))))
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
                          (eval_for cx tyv id loop_body
                            (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
-                              SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH items)
+                              SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH items)
                             else NONE) items)))
     (em,u,Gu,tu)
     (\H res ee GG tt t. for_array_loop_post (DF,lo,d,ctx,func) c cx lctx
@@ -1563,14 +1767,15 @@ Theorem for_captured_storage_continue_full_mods:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre_mods mods c cx env e es /\
   body_const_cells_agree mods cx env es /\
-  expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
+  expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
   evaluate_type (get_tenv cx) typ = SOME tyv /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
   storage_trace_domain cx st0 em.storage_trace /\
   (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
-     (INL (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),em with gas_obs := tail)) /\
+     (INL (PlaceR (StoragePlace tr slot (ArrayTV stv bd))),em with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H em.storage_trace ==>
      for_array_expr_endpoint (DF,lo,d,ctx,func) c cx e (es,sa,s0,G0,tn0)
-       (vv,se) H (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) em Gu tu u) /\
+       (vv,se) H (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) em Gu tu u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
      storage_well_formed_on cx es (FST H)) /\
   alloca_frame c es sa s0 c em u /\
@@ -1578,21 +1783,21 @@ Theorem for_captured_storage_continue_full_mods:
    (?tgt nid. loop_iterator_place e = SOME tgt /\ target_root tgt = TopLevelNameTarget nid /\
              ~(?ty i. e = TopLevelName ty i))) /\
   (!vs cur. cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
-       SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH vs)
+       SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH vs)
      else NONE) /\
     (!tail. array_iterator_results cx (expr_type e)
-                  (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) (em with gas_obs := tail) =
+                  (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
     body_for_full_ok_mods mods exps cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) ==>
   gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     mods cx st0
-    (bind (array_iterator_results cx (expr_type e) (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))))
+    (bind (array_iterator_results cx (expr_type e) (PlaceR (StoragePlace tr slot (ArrayTV stv bd))))
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
                          (eval_for cx tyv id loop_body
                            (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
-                              SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH items)
+                              SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH items)
                             else NONE) items)))
     (em,u,Gu,tu) (for_array_loop_post (DF,lo,d,ctx,func) c cx lctx (es,sa,s0,G0,tn0) sb)
     (for_array_loop_exit ctx cx RetQ)

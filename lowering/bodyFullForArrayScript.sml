@@ -2047,7 +2047,7 @@ Theorem for_nonslot_array_prefix_full:
   body_const_cells_agree mods cx env es /\
   (contract_inv mods exps ctx c cx /\
      module_body_inv mods c.ce_module tops c cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ expr_body_pre_mods mods c cx env e es /\
-  well_typed_iterator env elem (Array e) /\ supported_iterator tops elem (Array e) n /\
+  well_typed_iterator env fty (Array e) /\ supported_iterator tops fty (Array e) n /\
   (!src name. e = TopLevelName (expr_type e) (src,name) ==>
      ?ts. ALOOKUP mods src = SOME ts /\
        IS_SOME (supported_immutable_type ts (NONE,name))) /\
@@ -2429,7 +2429,7 @@ Resume for_nonslot_array_prefix_full[iterator_live_read]:
     (qpat_assum `rv = PlaceR (MemoryPlace name path)` (SUBST1_TAC o SYM) >>
      first_assum ACCEPT_TAC) >>
   `well_typed_expr env e /\ expr_writes_ok (\_. F) e` by
-    (qpat_assum `well_typed_iterator env elem (Array e)` mp_tac >>
+    (qpat_assum `well_typed_iterator env fty (Array e)` mp_tac >>
      simp[well_typed_iterator_def, NoAsms]) >>
   qpat_assum `!a ctx0 en zs name path ze. well_typed_expr en a /\ _ ==> _`
     (qspecl_then [`e`,`cx`,`env`,`esx`,`name`,`path`,`mid`] mp_tac) >>

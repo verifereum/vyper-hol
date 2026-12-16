@@ -3,7 +3,7 @@ Theory bodyFullForStorageRoute
 Ancestors
   compileUnit
   vyperSubscriptOverlap[qualified]
-  bodyFullForArrayPreparedCut forStorageLiteralPre forStorageLiteralCapture
+  bodyFullForHeldArrayCapture[qualified] bodyFullForArrayPreparedCut forStorageLiteralPre forStorageLiteralCapture
   forStorageGuardAgreement
   forCapturedStorageContinue[qualified,ignore_grammar]
   bodyFullForExprCut bodySimFull bodySim bodyMemoryDefs loweringStateRelDefs
@@ -12,7 +12,7 @@ Ancestors
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyFullShadowBodyInv[qualified] bodyInvSplit[qualified] exprSimHypsDefs[qualified]
 
 Theorem compile_for_storage_array_frag_full:
-  !cx id typ bd src name n body DF lo d PG tops bindings ctx shadow_ctx func
+  !cx id typ sty bd src name n body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
     (!c0 e0 sa0 s0 c1 e1 s1 sa1 c2 e2 s2.
        alloca_frame c0 e0 sa0 s0 c1 e1 s1 /\
@@ -49,13 +49,13 @@ Theorem compile_for_storage_array_frag_full:
        halt_exit H cc (ee with <|scopes := sc; gas_obs := g|>) res r) /\
     (?ts tr slot.
        ALOOKUP mods src = SOME ts /\
-       find_var_decl_by_name name ts = SOME (StorageVarDecl tr (ArrayT typ bd),name) /\
+       find_var_decl_by_name name ts = SOME (StorageVarDecl tr (ArrayT sty bd),name) /\
        lookup_var_slot_from_layout cx tr src name = SOME slot) /\
     (!tenv s'' tyv t s'3' lsrc vs t' s'4' x t''.
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
          (INL tyv,t) /\
-       eval_iterator cx (Array (TopLevelName (ArrayT typ bd) (src,name))) s'3' =
+       eval_iterator cx (Array (TopLevelName (ArrayT sty bd) (src,name))) s'3' =
          (INL (lsrc,vs),t') /\
        check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" s'4' =
          (INL x,t'') ==>
@@ -64,46 +64,46 @@ Theorem compile_for_storage_array_frag_full:
        tenv = get_tenv cx /\
        lift_option_type (evaluate_type tenv typ) "For evaluate_type" s'' =
          (INL tyv,t) ==>
-       body_iterator_full_ok_mods mods exps cx (Array (TopLevelName (ArrayT typ bd) (src,name)))) /\
+       body_iterator_full_ok_mods mods exps cx (Array (TopLevelName (ArrayT sty bd) (src,name)))) /\
     (contract_inv mods exps ctx cenv cx /\
      module_body_inv mods cenv.ce_module tops cenv cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\
     supported_stmt (main_module mods) bindings
-      (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body) /\
+      (For id typ (Array (TopLevelName (ArrayT sty bd) (src,name))) n body) /\
     (!target. supported_stmt_expr_exists (expr_abi_decode_target_root target)
-       (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body) ==>
+       (For id typ (Array (TopLevelName (ArrayT sty bd) (src,name))) n body) ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
     body_const_cells_agree mods cx env es /\
     expr_sim_inv_mods mods cenv cx env es /\ ce_locals_declared cenv env /\
     locals_alloc_ok cenv env /\
     type_stmt env ret_ty
-      (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body) = SOME env' /\
+      (For id typ (Array (TopLevelName (ArrayT sty bd) (src,name))) n body) = SOME env' /\
     stmt_exprs_ok cenv
-      (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body) /\
-    vyperTypeContract$stmt_loop_calls_ok mods (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body) /\
+      (For id typ (Array (TopLevelName (ArrayT sty bd) (src,name))) n body) /\
+    vyperTypeContract$stmt_loop_calls_ok mods (For id typ (Array (TopLevelName (ArrayT sty bd) (src,name))) n body) /\
     ~supported_stmt_expr_exists (unallocated_bare_global_root cenv env)
-      (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body) /\
+      (For id typ (Array (TopLevelName (ArrayT sty bd) (src,name))) n body) /\
     (!key. MEM (vyperSubscriptOverlap$WriteAcc (vyperSubscriptOverlap$StateRef key))
-                (vyperSubscriptOverlap$accesses_stmt (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body)) /\
+                (vyperSubscriptOverlap$accesses_stmt (For id typ (Array (TopLevelName (ArrayT sty bd) (src,name))) n body)) /\
            IS_SOME (FLOOKUP env.bare_global_assignable key) ==>
            IS_SOME (FLOOKUP cenv.ce_module_vars key)) /\
     call_evaluation_safe cx (int_calls_stmt
-      (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body)) /\
+      (For id typ (Array (TopLevelName (ArrayT sty bd) (src,name))) n body)) /\
     frame_ret_ok_full_mods mods (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx RetQ cenv ret_ty ==>
     stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func)
       cx lctx RetQ cenv
-      (bodyPtrDefs$stmts_accesses cenv.ce_modules [For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body]) (stmt_env cenv lctx ret_ty
-        (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [For id typ (Array (TopLevelName (ArrayT sty bd) (src,name))) n body]) (stmt_env cenv lctx ret_ty
+        (For id typ (Array (TopLevelName (ArrayT sty bd) (src,name))) n body))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty (gas_shadow_stmt
-        (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body)))
+        (For id typ (Array (TopLevelName (ArrayT sty bd) (src,name))) n body)))
       (eval_stmt cx
-        (For id typ (Array (TopLevelName (ArrayT typ bd) (src,name))) n body)) es
+        (For id typ (Array (TopLevelName (ArrayT sty bd) (src,name))) n body)) es
 Proof
   rpt gen_tac >> strip_tac >>
   drule_then assume_tac bodyInvCodePropsTheory.contract_inv_cenv_modules >>
   qpat_x_assum `cenv.ce_modules = mods` (SUBST_ALL_TAC o SYM) >>
   `~supported_expr_exists (unallocated_bare_global_root cenv env)
-      (TopLevelName (ArrayT typ bd) (src,name))` by
+      (TopLevelName (ArrayT sty bd) (src,name))` by
     fs[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
        supportedStmtTraverseTheory.supported_iterator_exists_def] >>
   drule_all_then assume_tac for_storage_literal_expr_pre_mods >>
@@ -111,10 +111,18 @@ Proof
   qexistsl [`env`,`env'`,`exps`,`cenv.ce_modules`,`tops`] >>
   reverse conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   map_every qx_gen_tac [`st0`,`sa`,`sb`,`sha`,`shb`,`s0`,`G0`,`tn0`,`vv`,
-    `se`,`she`,`bound`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
+    `se`,`she`,`src_elem`,`bound`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
   strip_tac >>
-  `bound = bd` by fs[expr_type_def] >>
-  qpat_x_assum `bound = bd` SUBST_ALL_TAC >>
+  `src_elem = sty /\ bound = bd` by fs[expr_type_def] >>
+  pop_assum (map_every SUBST_ALL_TAC o CONJUNCTS) >>
+  `?stv. evaluate_type (get_tenv cx) sty = SOME stv` by
+    (irule bodyFullForHeldArrayCaptureTheory.for_held_array_source_type >>
+     qexistsl [`bd`,`cenv`,`TopLevelName (ArrayT sty bd) (src,name)`,`em with gas_obs := []`,`env`,
+               `es`,`cenv.ce_modules`,`gas_explicit marks s0.vs_gas_readings`,`rv`] >>
+     conj_tac >-
+       (qpat_assum `!tail. eval_expr cx _ _ = _`
+          (ACCEPT_TAC o REWRITE_RULE [APPEND_NIL] o Q.SPEC `[]`)) >>
+     simp[expr_type_def]) >>
   `valid_horizon cx st0 (storage_trace_horizon em.storage_trace) em.storage_trace` by
     fs[storage_trace_domain_def] >>
   `!H. valid_horizon cx st0 H es.storage_trace ==> stmt_state_rel H ctx func cenv cx es s0` by
@@ -125,13 +133,16 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `rv = PlaceR _` SUBST_ALL_TAC >>
   `bound_length bd <= n` by simp[] >>
+  `expr_type (TopLevelName (ArrayT sty bd) (src,name)) = ArrayT sty bd` by
+    simp[expr_type_def] >>
   drule_then (fn guard =>
     qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
       (assume_tac o REWRITE_RULE [guard]) >>
     rewrite_tac[guard]) for_storage_guard_agrees >>
   irule (PURE_REWRITE_RULE [IMP_CLAUSES]
     (Q.INST [`c` |-> `cenv`, `mods` |-> `cenv.ce_modules`,
-             `e` |-> `TopLevelName (ArrayT typ bd) (src,name)`,
+             `e` |-> `TopLevelName (ArrayT sty bd) (src,name)`,
+             `sty` |-> `sty`, `stv` |-> `stv`,
              `loop_body` |-> `body'`, `keep_ctor` |-> `T`]
       forCapturedStorageContinueTheory.for_captured_storage_continue_full_mods_kept)) >>
   conj_tac >- first_assum ACCEPT_TAC >>
