@@ -598,7 +598,7 @@ Proof
   first_x_assum irule >> metis_tac[mm_local_inst_unique]
 QED
 
-Theorem mm_local_scan_projected_unique[local]:
+Theorem mm_local_scan_projected_unique:
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   (!v li. dfg_get_def dfg v = SOME li ==> ~proj li.inst_id) ==>
   ALL_DISTINCT (FILTER proj
@@ -1095,7 +1095,7 @@ Proof
   rpt strip_tac >> gvs[] >> metis_tac[MEM_APPEND]
 QED
 
-Theorem mm_local_memzero_chunk_use[local]:
+Theorem mm_local_memzero_chunk_use:
   apply_memzero_inst_supply ns rm s i = (out,t) /\
   j < LENGTH out /\ MEM v (venomInst$inst_uses (EL j out)) ==>
   (EL j out = i /\ MEM v (venomInst$inst_uses i)) \/
@@ -1110,7 +1110,7 @@ Proof
   qexists_tac `0` >> simp[]
 QED
 
-Theorem mm_local_mode_chunk_use[local]:
+Theorem mm_local_mode_chunk_use:
   apply_groups_inst_supply mode ns rm s i = (out,t) /\
   j < LENGTH out /\ MEM v (venomInst$inst_uses (EL j out)) ==>
   (EL j out = i /\ MEM v (venomInst$inst_uses i)) \/
@@ -1169,6 +1169,34 @@ Proof
       qexists_tac `LENGTH out + c` >> simp[EL_APPEND_EQN] >> decide_tac) >>
   disj2_tac >> qexists_tac `LENGTH out + a` >>
   gvs[EL_APPEND_EQN] >> decide_tac
+QED
+
+Theorem mm_local_use_order_transport:
+  (!s i out t j v.
+    f s i = (out,t) /\ j < LENGTH out /\ MEM v (inst_uses (EL j out)) ==>
+    (EL j out = i /\ MEM v (inst_uses i)) \/
+    (?a. a < j /\ MEM v (EL a out).inst_outputs)) /\
+  mm_flat_map_supply f s xs = (ys,t) /\
+  (!q u v. MEM q xs /\ MEM v q.inst_outputs /\
+    MEM u ys /\ MEM v (inst_uses u) ==>
+    !r out z. f r q = (out,z) ==> MEM q out) ==>
+  !j v. j < LENGTH ys /\ MEM v (inst_uses (EL j ys)) ==>
+    (?a. a < j /\ MEM v (EL a ys).inst_outputs) \/
+    (?b. b < LENGTH xs /\ EL j ys = EL b xs /\
+      !a. a < b /\ MEM v (EL a xs).inst_outputs ==>
+          ?k. k < j /\ EL k ys = EL a xs)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> strip_tac >>
+  drule mm_local_flat_map_supply_use_order >> disch_then drule_all >> strip_tac
+  >- (disj2_tac >> qexists_tac `b` >> simp[] >> rpt strip_tac >>
+      `MEM (EL a xs) (TAKE b xs)` by
+        (simp[MEM_EL] >> qexists_tac `a` >> simp[LENGTH_TAKE, EL_TAKE]) >>
+      `MEM (EL a xs) xs /\ MEM (EL j ys) ys` by metis_tac[EL_MEM, arithmeticTheory.LESS_TRANS] >>
+      qpat_assum `!q. MEM q (TAKE b xs) /\ _ ==> _`
+        (qspec_then `EL a xs` mp_tac) >>
+      impl_tac >- metis_tac[] >> simp[]) >>
+  metis_tac[]
 QED
 
 Theorem mm_local_mode_old_use:

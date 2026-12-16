@@ -797,11 +797,13 @@ Proof
   metis_tac[mm_supply_dfg_inv_perm, APPEND_NIL]
 QED
 
-Theorem mm_local_prefix_dfg_matches:
+Theorem mm_local_prefix_dfg_frame:
   wf_function fn0 /\ ssa_form fn0 /\ ir_supply_covers_fn supply fn0 /\
   index < LENGTH fn0.fn_blocks /\ mm_local_prefix fn0 supply index k = (bb,sk) ==>
-  mm_dfg_matches (mm_local_prefix_dfg fn0 supply index k)
-    (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks))
+  ?rest. mm_supply_dfg_inv rest
+        (bb.bb_instructions,mm_local_prefix_dfg fn0 supply index k,sk) /\
+      (!cc. PERM (fn_insts (fn0 with fn_blocks := LUPDATE cc index fn0.fn_blocks))
+                 (cc.bb_instructions ++ rest))
 Proof
   strip_tac >>
   `!bb. PERM (fn_insts_blocks (LUPDATE bb index fn0.fn_blocks))
@@ -839,11 +841,17 @@ Proof
      qexistsl_tac [`EL index fn0.fn_blocks`, `dfg_build_function fn0`,
        `TAKE k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]`, `supply`] >>
      fs[mm_local_prefix_state_def]) >>
-  qpat_x_assum `mm_supply_dfg_inv rest (bb.bb_instructions,state1,sk)`
-    (strip_assume_tac o REWRITE_RULE [mm_supply_dfg_inv_def]) >>
-  qpat_assum `!bb. PERM _ _` (qspec_then `bb` assume_tac) >>
-  simp[fn_insts_def] >>
-  metis_tac[mm_dfg_matches_perm]
+  qexists_tac `rest` >> simp[fn_insts_def]
+QED
+
+Theorem mm_local_prefix_dfg_matches:
+  wf_function fn0 /\ ssa_form fn0 /\ ir_supply_covers_fn supply fn0 /\
+  index < LENGTH fn0.fn_blocks /\ mm_local_prefix fn0 supply index k = (bb,sk) ==>
+  mm_dfg_matches (mm_local_prefix_dfg fn0 supply index k)
+    (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks))
+Proof
+  strip_tac >> drule_all mm_local_prefix_dfg_frame >> strip_tac >>
+  fs[mm_supply_dfg_inv_def] >> metis_tac[mm_dfg_matches_perm]
 QED
 
 Theorem mm_copy_groups_supply_ids[local]:
