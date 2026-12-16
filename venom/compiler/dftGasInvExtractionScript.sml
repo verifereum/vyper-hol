@@ -214,10 +214,16 @@ Theorem inv_lookup_normalized_observation_core:
    EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) srcpre) /\
   inv_ev_ftrace orc p d ctx consumed s0 sT /\
   inv_memory_observation obs.inst_opcode ==>
-  ?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
+  (?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
     sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
     (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
-    sS.vs_initial_fmp = sT.vs_initial_fmp
+    sS.vs_initial_fmp = sT.vs_initial_fmp) \/
+  (?done create rest sH.
+    srcpre = done ++ create::rest /\
+    inv_ev_ftrace orc p d ctx done s0 sH /\
+    MEM create.inst_opcode [CREATE; CREATE2] /\
+    ev_step orc p d 0 ctx create sH =
+      Abort ExHalt_abort (halt_state (set_returndata [] sH)))
 Proof
   cheat
 QED
@@ -238,12 +244,21 @@ Theorem inv_lookup_normalized_observation:
   s0.vs_inst_idx = LENGTH pseudos /\ ~s0.vs_call_ctx.cc_static /\
   inv_ev_ftrace orc p d ctx consumed s0 sT /\
   inv_memory_observation obs.inst_opcode ==>
-  ?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
+  (?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
     sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
     (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
-    sS.vs_initial_fmp = sT.vs_initial_fmp
+    sS.vs_initial_fmp = sT.vs_initial_fmp) \/
+  (?done create rest sH.
+    srcpre = done ++ create::rest /\
+    inv_ev_ftrace orc p d ctx done s0 sH /\
+    MEM create.inst_opcode [CREATE; CREATE2] /\
+    ev_step orc p d 0 ctx create sH =
+      Abort ExHalt_abort (halt_state (set_returndata [] sH)))
 Proof
-  metis_tac[inv_lookup_normalized_observation_core]
+  strip_tac >>
+  irule inv_lookup_normalized_observation_core >> simp[] >>
+  qexistsl_tac [`bb'`, `consumed`, `fn`, `fn'`, `later`, `name`] >>
+  fs[EVERY_APPEND]
 QED
 
 Theorem inv_lookup_normalized_observation_success:
@@ -272,17 +287,33 @@ Proof
     (qspecl_then [`srcpre`, `pseudos`, `s0`, `sS`] mp_tac
        (Q.INST [`b` |-> `obs::srcpost`] inv_ev_ftrace_slice) >>
      simp[APPEND_ASSOC]) >>
-  `~s0.vs_call_ctx.cc_static \/
-   EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) srcpre` by
-    (qpat_assum `inv_ev_ftrace orc p d ctx srcpre s0 sS` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >> metis_tac[inv_static_ftrace_no_writes]) >>
-  `?other. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 other /\
-    other.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
-    (!op. MEM op obs.inst_operands ==> eval_operand op other = eval_operand op sT) /\
-    other.vs_initial_fmp = sT.vs_initial_fmp` by
-    metis_tac[inv_lookup_normalized_observation_core] >>
-  `other = sS` by
-    (irule dftGasInvPrefixRunTheory.inv_ev_prefix_unique >> metis_tac[]) >>
+  mp_tac inv_lookup_normalized_observation_core >>
+  impl_tac
+  >- (asm_rewrite_tac[] >>
+      metis_tac[inv_static_ftrace_no_writes]) >>
+  strip_tac
+  >- (rename1 `inv_ev_prefix _ _ _ _ bb _ s0 other` >>
+      `other = sS` by
+        (irule dftGasInvPrefixRunTheory.inv_ev_prefix_unique >>
+         goal_assum (drule_at Any) >> simp[]) >>
+      gvs[]) >>
+  qpat_x_assum `inv_ev_ftrace _ _ _ _ srcpre s0 sS` mp_tac >>
+  asm_rewrite_tac[inv_ev_ftrace_append] >> strip_tac >>
+  rename1 `inv_ev_ftrace _ _ _ _ (create::rest) other sS` >>
+  `bb.bb_instructions = pseudos ++ done ++ (create::rest ++ obs::srcpost)` by
+    simp[APPEND_ASSOC] >>
+  `!t. inv_ev_ftrace orc p d ctx done s0 t <=>
+   inv_ev_prefix orc p d ctx bb (LENGTH done) s0 t` by
+    (gen_tac >> irule inv_ev_ftrace_slice >>
+     qexistsl_tac [`pseudos`, `create::rest ++ obs::srcpost`] >> simp[]) >>
+  `other = sH` by metis_tac[dftGasInvPrefixRunTheory.inv_ev_prefix_unique] >>
+  `create.inst_opcode <> INVOKE` by (fs[] >> gvs[]) >>
+  qpat_x_assum `inv_ev_ftrace _ _ _ _ (create::rest) other sS`
+    (mp_tac o REWRITE_RULE [Once inv_ev_ftrace_def]) >>
+  strip_tac >>
+  rename1 `ev_step orc p d fuel ctx create other = OK out` >>
+  `ev_step orc p d fuel ctx create other =
+   ev_step orc p d 0 ctx create other` by (irule inv_ev_noninvoke_fuel >> simp[]) >>
   gvs[]
 QED
 
@@ -300,10 +331,16 @@ Theorem inv_lookup_scheduled_observation:
   s0.vs_inst_idx = LENGTH pseudos /\ ~s0.vs_call_ctx.cc_static /\
   inv_ev_ftrace orc p d ctx scheduled s0 sT /\
   inv_memory_observation obs.inst_opcode ==>
-  ?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
+  (?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
     sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
     (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
-    sS.vs_initial_fmp = sT.vs_initial_fmp
+    sS.vs_initial_fmp = sT.vs_initial_fmp) \/
+  (?done create rest sH.
+    srcpre = done ++ create::rest /\
+    inv_ev_ftrace orc p d ctx done s0 sH /\
+    MEM create.inst_opcode [CREATE; CREATE2] /\
+    ev_step orc p d 0 ctx create sH =
+      Abort ExHalt_abort (halt_state (set_returndata [] sH)))
 Proof
   strip_tac >>
   drule_all inv_lookup_scheduled_observation_normalize >> strip_tac >>
