@@ -876,7 +876,7 @@ Proof
   PURE_REWRITE_TAC [pairTheory.PAIR_EQ] >> strip_tac >>
   EVERY (map (fn eq => qpat_x_assum eq (SUBST_ALL_TAC o SYM))
     [`_ = entry`,`_ = cond`,`_ = bod`,`_ = incr`,`_ = exit`,`_ = idx`,`_ = sa`]) >>
-  simp[GSYM ADD_ASSOC] >>
+  pure_rewrite_tac [GSYM ADD_ASSOC] >> simp_tac bool_ss [] >>
   simp[iter_condition_insts_def, iter_checked_prefix_def, GSYM ADD_ASSOC] >>
   rpt conj_tac >> strip_tac >>
   drule fresh_label_output_inj >> simp[]

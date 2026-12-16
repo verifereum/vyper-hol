@@ -393,9 +393,25 @@ Proof
               (qspecl_then [`w`,`r`,`w2n rs+off`] mp_tac) >> simp[]) >>
         `inst_read_op (EL w h).po_inst = SOME src` by simp[concretizeMemLocDefsTheory.inst_read_op_def] >>
         `MEM src (EL w h).po_inst.inst_operands` by simp[] >>
+        rename1 `src = Var src_var` >>
+        rename1 `FLOOKUP snap4 src_var = SOME (src_token, src_alloc)` >>
+        rename1 `FLOOKUP (EL w h).po_prov src_var = SOME (src_base, src_size)` >>
+        rename1 `FLOOKUP positions (Allocation src_alloc) = SOME (src_pos, src_size)` >>
+        rename1 `w2n rt + off = src_pos + src_off` >>
         qpat_assum `!j r u tok id base size pos ix ts rw bw PTw TGw sw ew. _`
-          (qspecl_then [`w`,`r`] mp_tac) >>
-        simp[] >> metis_tac[]) >>
+          (qspecl_then
+            [`w`, `r`, `src_var`, `src_token`, `src_alloc`, `src_base`, `src_size`,
+             `src_pos`, `src_off`, `snap0`, `snap1`, `snap2`, `snap3`, `snap4`,
+             `snap5`, `snap6`] mp_tac) >>
+        (impl_tac >-
+          (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+           qpat_assum `src = Var src_var` (fn th => pure_rewrite_tac[GSYM th]) >>
+           qpat_assum `(EL w h).po_inst.inst_opcode = MCOPY` (fn th => simp[NoAsms, th]) >>
+           first_assum ACCEPT_TAC)) >>
+        qpat_assum `w2n rt + off = src_pos + src_off` (fn target_addr =>
+          qpat_assum `w2n rs + off = src_base + src_off` (fn source_addr =>
+            pure_rewrite_tac[target_addr, source_addr])) >>
+        metis_tac[]) >>
      metis_tac[ptr_dalloca_writer_taint_transport]) >>
   `pa+k NOTIN (EL q ht).po_taint.t_mem` by
     (irule ptr_dalloca_chrono_untainted_suffix >>

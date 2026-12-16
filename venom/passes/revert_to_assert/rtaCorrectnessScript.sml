@@ -43,7 +43,7 @@ QED
    fresh ids and a fresh ISZERO output, as the compiler's do. *)
 
 Theorem rta_preserves_ssa_form:
-  ∀s fn. ssa_form fn ∧ ir_supply_covers_fn s fn ⇒
+  ∀s fn. ALL_DISTINCT (fn_labels fn) ∧ ssa_form fn ∧ ir_supply_covers_fn s fn ⇒
          ssa_form (FST (rta_transform_function_supply s fn))
 Proof
   ACCEPT_TAC rta_transform_function_supply_ssa_form

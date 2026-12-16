@@ -187,7 +187,10 @@ Resume raw_create_expr_prefix_from_dispatch[bytecode]:
     (conj_tac
      >- (qspecl_then [`MLOAD`,`[root]`,`sa2`] mp_tac ci_mono_emit_op >> simp[]) >>
      qspecl_then [`ADD`,`[root; Lit 32w]`,`sa3`] mp_tac ci_mono_emit_op >> simp[]) >>
-  `ci_mono sa sc` by metis_tac[ci_mono_trans] >>
+  `ci_mono sa sc` by
+    (irule ci_mono_trans >> qexists `sa1` >> conj_tac >- first_assum ACCEPT_TAC >>
+     irule ci_mono_trans >> qexists `sa2` >> conj_tac >- first_assum ACCEPT_TAC >>
+     irule ci_mono_trans >> qexists `sa3` >> conj_tac >> first_assum ACCEPT_TAC) >>
   `ci_mono se sf` by
     (qspecl_then [`cenv`,`expr_type amount`,`amount`,`se`]
        mp_tac ci_mono_lower_value_compile_expr >> simp[]) >>
@@ -199,7 +202,9 @@ Resume raw_create_expr_prefix_from_dispatch[bytecode]:
      conj_tac >> rpt strip_tac >> irule stmtFragPtrTheory.not_fresh_at_mono >>
      qexists `sa` >> simp[]) >>
   `if salted then ?salt. salts = [salt] /\ expr_type salt = BaseT (BytesT (Fixed 32))
-   else salts = []` by (Cases_on `salted` >> gvs[LENGTH_EQ_NUM_compute]) >>
+   else salts = []` by (Cases_on `salted` >> map_every (fn pat => qpat_assum pat mp_tac)
+     [`LENGTH salts = _`, `EVERY (\e. expr_type e = BaseT (BytesT (Fixed 32))) salts`] >>
+     POP_ASSUM_LIST kall_tac >> simp[LENGTH_EQ_NUM_compute] >> rpt strip_tac >> gvs[]) >>
   `!e u. MEM e (ctor ++ amount::salts) /\ expr_sim_inv cenv cx env u ==>
      expr_body_pre cenv cx env e u` by
     (rpt gen_tac >> strip_tac >> irule create_selected_operand_pre_singleton >>

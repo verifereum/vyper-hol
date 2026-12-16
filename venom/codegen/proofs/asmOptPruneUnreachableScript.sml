@@ -51,6 +51,43 @@ Proof
   irule sym_step_concrete_halting >> simp[]
 QED
 
+Theorem terminal_step_splice:
+  asm_terminal_op t /\ ~asm_reachable_marker x ==>
+  (!a. sym_step (pfx ++ [t; x] ++ rest) env t ss = SymOK a ==>
+    (a.sym_base.as_pc <= LENGTH pfx \/ LENGTH pfx + 2 <= a.sym_base.as_pc) /\
+    sym_step (pfx ++ [t] ++ rest) env t ss =
+      SymOK (sym_with_pc (splice_pc (LENGTH pfx) 2 1 a.sym_base.as_pc) a)) /\
+  (sym_terminal (sym_step (pfx ++ [t; x] ++ rest) env t ss) ==>
+    sym_result_rel (sym_step (pfx ++ [t; x] ++ rest) env t ss)
+      (sym_step (pfx ++ [t] ++ rest) env t ss))
+Proof
+  strip_tac >>
+  `!l. x <> AsmLabel l /\ x <> AsmDataHeader l`
+    by (rpt strip_tac >> gvs[asm_reachable_marker_def]) >>
+  qabbrev_tac `p = pfx ++ [t; x] ++ rest` >>
+  qabbrev_tac `q = pfx ++ [t] ++ rest` >>
+  Cases_on `t = AsmOp "JUMP"`
+  >- (gvs[sym_step_def, sym_step_op_def, sym_jump_def] >>
+      Cases_on `ss.sym_stack` >> simp[sym_terminal_def] >>
+      rename1 `ss.sym_stack = dest :: stk` >>
+      Cases_on `dest` >> simp[sym_jump_dest_def, sym_terminal_def] >>
+      rename1 `ss.sym_stack = Lab l d :: stk` >>
+      Cases_on `d = 0` >> simp[sym_terminal_def] >>
+      mp_tac (Q.INST [`pat` |-> `[AsmOp "JUMP"; x]`,
+                      `repl` |-> `[AsmOp "JUMP"]`,
+                      `sfx` |-> `rest`, `l` |-> `l`] splice_index_of_label) >>
+      simp[Abbr `p`, Abbr `q`] >> strip_tac >>
+      Cases_on `INDEX_OF (AsmLabel l) (pfx ++ [AsmOp "JUMP"; x] ++ rest)` >>
+      gvs[sym_terminal_def] >>
+      simp[sym_with_pc_def, sym_state_component_equality,
+           asm_state_component_equality] >> metis_tac[arithmeticTheory.LESS_IMP_LESS_OR_EQ]) >>
+  `sym_step q env t ss = sym_step p env t ss`
+    by (irule sym_step_prog_cong >>
+        fs[Abbr `p`, Abbr `q`, asm_terminal_op_def] >> metis_tac[]) >>
+  `!a. sym_step p env t ss <> SymOK a` by metis_tac[sym_step_halting_not_ok] >>
+  simp[sym_result_rel_refl]
+QED
+
 Theorem sym_steps_one[local]:
   sym_steps p env 1 ss =
   if ss.sym_base.as_pc ≥ LENGTH p then SymError "pc out of bounds"
@@ -103,31 +140,8 @@ Proof
       disj1_tac >> irule within_same_halting_step >>
       first_assum (irule_at Any) >> gvs[]) >>
   simp[sym_steps_one] >>
-  Cases_on `name = "JUMP"`
-  >- (gvs[sym_step_def, sym_step_op_def, sym_jump_def] >>
-      Cases_on `ss.sym_stack` >> simp[sym_terminal_def] >>
-      rename1 `ss.sym_stack = dest :: stk` >>
-      Cases_on `dest` >> simp[sym_jump_dest_def, sym_terminal_def] >>
-      rename1 `ss.sym_stack = Lab l d :: stk` >> Cases_on `d = 0` >> simp[sym_terminal_def] >>
-      `INDEX_OF (AsmLabel l) q =
-         OPTION_MAP (splice_pc (LENGTH pfx) 2 1) (INDEX_OF (AsmLabel l) p) ∧
-       ∀i. INDEX_OF (AsmLabel l) p = SOME i ⇒
-           i < LENGTH pfx ∨ LENGTH pfx + 2 ≤ i`
-        by (mp_tac (Q.INST [`pat` |-> `[AsmOp "JUMP"; x]`,
-                            `repl` |-> `[AsmOp "JUMP"]`,
-                            `sfx` |-> `rest`] splice_index_of_label) >>
-            simp[Abbr `p`, Abbr `q`]) >>
-      Cases_on `INDEX_OF (AsmLabel l) p` >> gvs[sym_terminal_def] >>
-      simp[splice_pc_def, sym_with_pc_def, sym_state_component_equality,
-           asm_state_component_equality]) >>
-  `sym_step q env (AsmOp name) ss = sym_step p env (AsmOp name) ss`
-    by (irule sym_step_prog_cong >> gvs[asm_terminal_op_def] >>
-        simp[Abbr `p`, Abbr `q`] >> metis_tac[]) >>
-  `∀a. sym_step p env (AsmOp name) ss ≠ SymOK a`
-    by (gen_tac >> irule sym_step_halting_not_ok >> gvs[]) >>
-  simp[] >>
-  Cases_on `sym_step p env (AsmOp name) ss` >>
-  gvs[sym_terminal_def, sym_result_rel_def]
+  mp_tac (Q.INST [`t` |-> `AsmOp name`] terminal_step_splice) >>
+  simp[Abbr `p`, Abbr `q`] >> metis_tac[]
 QED
 
 Theorem terminal_window_refines:
@@ -145,28 +159,45 @@ Proof
   simp[] >> disch_then irule >> simp[]
 QED
 
+Theorem terminal_data_bad_placement:
+  asm_terminal_op t ∧ ¬asm_reachable_marker x ∧ is_data_inst x ⇒
+  p = pfx ++ t :: x :: rest ==>
+  ~(asm_data_at_end p /\
+    (!i. i < LENGTH p /\ is_data_inst (EL i p) ==>
+       ?j l. j <= i /\ EL j p = AsmDataHeader l))
+Proof
+  rpt strip_tac >>
+  `LENGTH pfx + 1 < LENGTH p ∧ EL (LENGTH pfx) p = t ∧
+   EL (LENGTH pfx + 1) p = x`
+    by simp[listTheory.EL_APPEND_EQN, GSYM arithmeticTheory.ADD1] >>
+  `¬is_data_inst t` by gvs[asm_terminal_op_def, is_data_inst_def] >>
+  `∀l. x ≠ AsmDataHeader l`
+    by (rpt strip_tac >> gvs[asm_reachable_marker_def]) >>
+  `∃j l. j ≤ LENGTH pfx + 1 ∧ EL j p = AsmDataHeader l`
+    by (qpat_x_assum `∀i. i < LENGTH p ∧ _ ⇒ _` irule >> simp[]) >>
+  `j ≠ LENGTH pfx + 1` by (strip_tac >> metis_tac[]) >>
+  `j <= LENGTH pfx` by decide_tac >>
+  `LENGTH pfx < LENGTH p` by decide_tac >>
+  metis_tac[data_at_end_after_header]
+QED
+
 (* A data item right after a code instruction breaks asm_static_wf. *)
 Theorem terminal_data_not_wf:
   asm_terminal_op t ∧ ¬asm_reachable_marker x ∧ is_data_inst x ⇒
   ¬asm_static_wf (pfx ++ t :: x :: rest)
 Proof
-  rpt strip_tac >>
-  qabbrev_tac `p = pfx ++ t :: x :: rest` >>
-  `LENGTH pfx + 1 < LENGTH p ∧ EL (LENGTH pfx) p = t ∧
-   EL (LENGTH pfx + 1) p = x`
-    by simp[Abbr `p`, listTheory.EL_APPEND_EQN, GSYM arithmeticTheory.ADD1] >>
-  `¬is_data_inst t` by gvs[asm_terminal_op_def, is_data_inst_def] >>
-  `∀l. x ≠ AsmDataHeader l`
-    by (rpt strip_tac >> gvs[asm_reachable_marker_def]) >>
-  qpat_x_assum `asm_static_wf _`
-    (strip_assume_tac o REWRITE_RULE [asm_static_wf_def]) >>
-  `∃j l. j ≤ LENGTH pfx + 1 ∧ EL j p = AsmDataHeader l`
-    by (qpat_x_assum `∀i. i < LENGTH p ∧ _ ⇒ _` irule >> simp[]) >>
-  `j ≠ LENGTH pfx + 1` by (strip_tac >> metis_tac[]) >>
-  `is_data_inst (EL (LENGTH pfx) p)`
-    by (irule data_at_end_after_header >> simp[] >>
-        qexistsl_tac [`j`, `l`] >> simp[]) >>
-  gvs[]
+  strip_tac >> pure_rewrite_tac[asm_static_wf_def] >> strip_tac >>
+  mp_tac (Q.INST [`p` |-> `pfx ++ t :: x :: rest`] terminal_data_bad_placement) >>
+  asm_rewrite_tac[]
+QED
+
+Theorem terminal_nondata_splice_ok:
+  asm_terminal_op t /\ ~asm_reachable_marker x /\ ~is_data_inst x ==>
+  asm_splice_ok [t; x] [t]
+Proof
+  rw[asm_terminal_op_def, asm_reachable_marker_def, asm_splice_ok_def,
+     is_data_inst_def, asm_label_refs_def, symbolResolveTheory.asm_inst_size_def] >>
+  simp[is_data_inst_def]
 QED
 
 Theorem prune_one_refines_both[local]:
@@ -184,8 +215,7 @@ Proof
   mp_tac (Q.INST [`pat` |-> `[t; x]`, `repl` |-> `[t]`, `sfx` |-> `rest`]
             asm_splice_window_refines_both) >>
   impl_tac
-  >- gvs[asm_splice_ok_def, is_data_inst_def, asm_label_refs_def,
-         symbolResolveTheory.asm_inst_size_def] >>
+  >- (conj_tac >- metis_tac[terminal_nondata_splice_ok] >> gvs[]) >>
   REWRITE_TAC [GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >>
   disch_then ACCEPT_TAC
 QED
@@ -262,9 +292,7 @@ Proof
   `~is_data_inst x` by
     (strip_tac >> drule_all terminal_data_not_wf >>
      disch_then (qspecl_then [`post`, `pre`] mp_tac) >> gvs[rich_listTheory.APPEND_ASSOC_CONS]) >>
-  gvs[asm_terminal_op_def, asm_reachable_marker_def,
-      asm_splice_ok_def, is_data_inst_def, asm_label_refs_def,
-      symbolResolveTheory.asm_inst_size_def]
+  metis_tac[terminal_nondata_splice_ok]
 QED
 
 Theorem terminal_prefix_window:
@@ -281,22 +309,8 @@ Proof
   strip_tac >> conj_tac
   >- (rpt strip_tac >> `i = 0` by decide_tac >>
       gvs[sym_steps_def, EL_APPEND_EQN, asm_terminal_op_def]) >>
-  `!l. x <> AsmLabel l` by
-    (rpt strip_tac >> gvs[asm_reachable_marker_def]) >>
   simp[sym_steps_one, EL_APPEND_EQN] >>
-  Cases_on `t = AsmOp "JUMP"`
-  >- (gvs[sym_step_def, sym_step_op_def, sym_jump_def] >>
-      Cases_on `u.sym_stack` >> simp[] >>
-      rename1 `u.sym_stack = dest :: stk` >>
-      Cases_on `dest` >> simp[sym_jump_dest_def] >>
-      rename1 `u.sym_stack = Lab l d :: stk` >>
-      Cases_on `d = 0` >> simp[] >>
-      mp_tac (Q.INST [`pfx` |-> `pre`, `pat` |-> `[AsmOp "JUMP"; x]`,
-                       `repl` |-> `[AsmOp "JUMP"]`, `sfx` |-> `post`]
-                      splice_index_of_label) >> simp[] >> strip_tac >>
-      Cases_on `INDEX_OF (AsmLabel l) (pre ++ [AsmOp "JUMP"; x] ++ post)` >>
-      gvs[] >> rpt strip_tac >> gvs[] >>
-      simp[sym_with_pc_def, sym_state_component_equality,
-           asm_state_component_equality] >> metis_tac[]) >>
-  rpt strip_tac >> metis_tac[sym_step_halting_not_ok]
+  mp_tac (Q.INST [`pfx` |-> `pre`, `rest` |-> `post`, `ss` |-> `u`]
+    terminal_step_splice) >>
+  simp[] >> metis_tac[]
 QED

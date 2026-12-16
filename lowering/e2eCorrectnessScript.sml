@@ -702,9 +702,9 @@ Proof
   simp[initial_venom_state_rel_def, venom_env_rel_def, opt_entry_state_def,
        entry_venom_state_frame_fields] >>
   simp[entry_venom_state_def] >> strip_tac >>
-  gvs[value_transfer_ok_def, accounts_after_transfer_def,
-      loweringStateRelDefsTheory.tx_env_ok_def,
-      loweringStateRelDefsTheory.call_ctx_rel_def]
+  gvs[loweringStateRelDefsTheory.tx_env_ok_def,
+      loweringStateRelDefsTheory.call_ctx_rel_def] >>
+  gvs[value_transfer_ok_def, accounts_after_transfer_def]
 QED
 
 (* generated_entry_code_layout_shape for opt_entry_state.  Stated here
