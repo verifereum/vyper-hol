@@ -1,7 +1,8 @@
 (* Correctness of the ordered supply-threaded memory merging pass. *)
 Theory mmBlockSimProofs
 Ancestors
-  mmCorrectnessProofs mmTraceProofs mmDloadProofs mmLocalScanProofs
+  mmCorrectnessProofs mmTraceProofs mmDloadProofs mmLocalScanProofs mmLocalPrefix
+  mmSupplyWalkWfProofs
   mmTransformSupply dftCorrectnessFinal passSimulationDefs passSimulationProofs
   stateEquiv stateEquivProofs cfgWf mmWfProofs
 
@@ -41,11 +42,7 @@ Theorem mm_local_prefix_correct[local]:
   !k fn0 supply index bb sk.
   k <= 4 /\ fn_inst_wf fn0 /\ wf_function fn0 /\ wf_ssa fn0 /\ all_reachable fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
-  FOLDL (\(b,t) phase. case phase of
-      NONE => transform_block_memzero_supply (dfg_build_function fn0) t b
-    | SOME m => transform_block_mode_supply (dfg_build_function fn0) m t b)
-    (EL index fn0.fn_blocks,supply)
-    (TAKE k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]) = (bb,sk) ==>
+  mm_local_prefix fn0 supply index k = (bb,sk) ==>
   fn_inst_wf (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) /\
   wf_function (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) /\
   wf_ssa (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) /\
@@ -65,23 +62,17 @@ Theorem mm_local_prefix_correct[local]:
       (trace_function fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s))
 Proof
   Induct_on `k`
-  >- (simp[] >> rpt strip_tac >> gvs[listTheory.LUPDATE_SAME] >>
+  >- (simp[mm_local_prefix_zero] >> rpt strip_tac >> gvs[listTheory.LUPDATE_SAME] >>
       simp[mm_result_refl]) >>
   rpt gen_tac >> strip_tac >>
   `k < 4` by decide_tac >>
-  Cases_on `FOLDL (\(b,t) phase. case phase of
-      NONE => transform_block_memzero_supply (dfg_build_function fn0) t b
-    | SOME m => transform_block_mode_supply (dfg_build_function fn0) m t b)
-    (EL index fn0.fn_blocks,supply)
-    (TAKE k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])` >>
+  Cases_on `mm_local_prefix fn0 supply index k` >>
   rename1 `_ = (b,t)` >>
   first_x_assum (qspecl_then [`fn0`,`supply`,`index`,`b`,`t`] mp_tac) >>
   simp[] >> strip_tac >>
-  `TAKE (SUC k) [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem] =
-   SNOC (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
-     (TAKE k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])`
-    by (irule rich_listTheory.TAKE_SUC_BY_TAKE >> simp[]) >>
-  gvs[listTheory.FOLDL_SNOC] >>
+  `mm_local_phase (mm_local_prefix_dfg fn0 supply index k)
+     (EL k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem])
+     (b,t) = (bb,sk)` by metis_tac[mm_local_prefix_suc] >>
   qspecl_then [`fn0`,`supply`,`index`,`k`] mp_tac mm_local_stage_correct >>
   simp[] >> strip_tac >> rpt gen_tac >> strip_tac >>
   qpat_x_assum `!fuel ctx eom s. fn_entry_state fn0 s /\ _ ==> _`
@@ -120,7 +111,7 @@ Theorem mm_local_supply_correct[local]:
       (trace_function fuel ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) s))
 Proof
   rpt gen_tac >> strip_tac >>
-  gvs[transform_block_supply_def, AllCaseEqs()] >>
+  fs[mm_local_supply_prefix] >>
   qspec_then `4` (qspecl_then [`fn0`,`supply`,`index`] mp_tac)
     mm_local_prefix_correct >>
   simp[] >> metis_tac[]

@@ -59,7 +59,7 @@ Proof
   >> gvs[GSYM list_subset_def] >> first_x_assum irule >> simp[]
 QED
 
-Theorem mm_outputs_covered_fn[local]:
+Theorem mm_outputs_covered_fn:
   ir_supply_covers_fn s fn ==>
   list_subset (FLAT (MAP (\i. i.inst_outputs) (fn_insts fn)))
     s.irs_used_vars
