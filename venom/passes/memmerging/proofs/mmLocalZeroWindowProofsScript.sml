@@ -1079,6 +1079,36 @@ Proof
   first_x_assum irule >> metis_tac[]
 QED
 
+Triviality mm_zero_window_threaded_chunks:
+  !xs supply. ALL_DISTINCT xs ==>
+  ?chunk.
+    (!i. MEM i xs ==> ?es. chunk i = FST (f es i)) /\
+    (!k. FST (mm_flat_map_supply f supply (TAKE k xs)) =
+         FLAT (MAP chunk (TAKE k xs)))
+Proof
+  Induct_on `xs` >- simp[mm_flat_map_supply_def] >>
+  simp[] >> rpt gen_tac >> strip_tac >>
+  Cases_on `f supply h` >>
+  rename1 `f supply h = (head,next)` >>
+  first_x_assum (qspec_then `next` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choose_then `tail` strip_assume_tac) >>
+  qexists `\i. if i = h then head else tail i` >>
+  conj_tac
+  >- (gen_tac >> Cases_on `i = h` >> simp[]
+      >- (qexists `supply` >> simp[]) >>
+      first_assum ACCEPT_TAC) >>
+  Cases >> simp[mm_flat_map_supply_def, TAKE_def] >>
+  rename1 `TAKE k xs` >>
+  `MAP (\i. if i = h then head else tail i) (TAKE k xs) = MAP tail (TAKE k xs)` by
+    (irule MAP_CONG >> simp[] >> metis_tac[MEM_TAKE]) >>
+  Cases_on `mm_flat_map_supply f next (TAKE k xs)` >>
+  qpat_assum `!k. FST _ = _` (qspec_then `k` mp_tac) >>
+  qpat_assum `mm_flat_map_supply f next (TAKE k xs) = _`
+    (fn fold => qpat_assum `MAP _ (TAKE k xs) = MAP tail _`
+       (fn chunks => simp[NoAsms, fold, chunks]))
+QED
+
 Triviality mm_zero_window_revert_forward:
   ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
@@ -1095,19 +1125,49 @@ Triviality mm_zero_window_revert_forward:
   in_revert_forward fn s ==>
   in_revert_forward (fn with fn_blocks := LUPDATE bb' index fn.fn_blocks) t
 Proof
-  strip_tac >> irule (INST_TYPE [alpha |-> ``:ir_supply``] mm_local_in_revert_forward_transport) >>
-  simp[] >>
-  qexistsl [`\v. MEM v supply.irs_used_vars`,`f`,`pre`,`s`,`es`,`supply`,`supply'`] >>
-  gvs[] >>
+  disch_then (EVERY o map ASSUME_TAC o CONJUNCTS) >>
+  `ALL_DISTINCT bb.bb_instructions` by metis_tac[ALL_DISTINCT_MAP] >>
+  mp_tac (Q.SPECL [`bb.bb_instructions`,`supply`]
+    (Q.INST [`f` |-> `f`] (INST_TYPE [alpha |-> ``:instruction``, beta |-> ``:ir_supply``,
+        gamma |-> ``:instruction``]
+       mm_zero_window_threaded_chunks))) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then (qx_choose_then `chunk` (EVERY o map ASSUME_TAC o CONJUNCTS)) >>
+  `bb'.bb_instructions = FLAT (MAP chunk bb.bb_instructions) /\
+   pre = FLAT (MAP chunk (TAKE k bb.bb_instructions))` by
+    (conj_tac >| [qpat_assum `!k. FST _ = _` (qspec_then `LENGTH bb.bb_instructions` mp_tac),
+                qpat_assum `!k. FST _ = _` (qspec_then `k` mp_tac)] >>
+     simp[NoAsms] >> metis_tac[pairTheory.FST]) >>
+  MATCH_MP_TAC (BETA_RULE (Q.INST [`P` |-> `\v. MEM v supply.irs_used_vars`,
+    `bb` |-> `bb`,`bb'` |-> `bb'`,`chunk` |-> `chunk`,`fn` |-> `fn`,`index` |-> `index`,
+    `n` |-> `k`,`pre` |-> `pre`,`s` |-> `s`,`t` |-> `t`]
+    mm_local_in_revert_forward_transport)) >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac
-  >- (rpt strip_tac >> irule mm_zero_window_retains >>
-      fs[is_zero_store_def, is_calldatasize_copy_def] >> metis_tac[]) >>
-  map_every qx_gen_tac [`j`,`pr`,`sj`,`p`,`q`] >> strip_tac >>
-  mp_tac (Q.SPECL [`TAKE j (EL index fn.fn_blocks).bb_instructions`,
-    `supply`,`pr`,`sj`,`p`,`q`]
-    (Q.INST [`P` |-> `\v. MEM v supply.irs_used_vars`,`bb` |-> `EL index fn.fn_blocks`,
-             `dfg` |-> `dfg`,`ns` |-> `ns`,`rs` |-> `rs`] mm_zero_window_same_after_assigns)) >>
-  simp[EVERY_MEM] >> fs[EVERY_MEM] >> metis_tac[MEM_TAKE]
+  >- (qpat_assum `EVERY _ bb.bb_instructions` mp_tac >> simp[NoAsms]) >>
+  conj_tac
+  >- (qx_gen_tac `i` >> strip_tac >>
+      qpat_assum `!i. MEM i bb.bb_instructions ==> ?es. _` (qspec_then `i` mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      disch_then (qx_choose_then `cursor` SUBST1_TAC) >>
+      `apply_memzero_inst_supply ns rs cursor i = ([i],cursor)` by
+        (irule (Q.INST [`supply` |-> `cursor`] mm_zero_window_retains) >>
+         fs[is_zero_store_def, is_calldatasize_copy_def] >> metis_tac[]) >>
+      asm_rewrite_tac[] >> simp[NoAsms]) >>
+  conj_tac
+  >- (map_every qx_gen_tac [`j`,`p`,`q`] >> strip_tac >>
+      Cases_on `mm_flat_map_supply f supply (TAKE j bb.bb_instructions)` >>
+      rename1 `mm_flat_map_supply f supply (TAKE j bb.bb_instructions) = (pr,sj)` >>
+      `FLAT (MAP chunk (TAKE j bb.bb_instructions)) = pr` by
+        (qpat_assum `!k. FST _ = _` (qspec_then `j` mp_tac) >>
+         qpat_assum `mm_flat_map_supply f supply (TAKE j bb.bb_instructions) = _`
+           (fn th => simp[NoAsms, th])) >>
+      pop_assum SUBST1_TAC >>
+      mp_tac (Q.SPECL [`TAKE j bb.bb_instructions`,`supply`,`pr`,`sj`,`p`,`q`]
+        (Q.INST [`P` |-> `\v. MEM v supply.irs_used_vars`,`bb` |-> `bb`,
+          `dfg` |-> `dfg`,`ns` |-> `ns`,`rs` |-> `rs`] mm_zero_window_same_after_assigns)) >>
+      simp[EVERY_MEM] >> fs[EVERY_MEM] >> metis_tac[MEM_TAKE]) >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Triviality mm_zero_window_stop_retains:
