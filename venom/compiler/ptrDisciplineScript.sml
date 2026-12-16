@@ -31,9 +31,10 @@
  * argument positions of each function that carry pointers), every
  * function's pointers flow only into memory addresses, pointer arithmetic
  * with a non-pointer, ASSIGN/PHI, and INVOKE arguments at P's positions
- * (fn_ptr_ok); and at every frame_reachable state each nonempty access
- * lies inside the site its address operand points into (access_ok), and
- * tainted data is only copied or stored (taint_ok).  The run starts with
+ * (fn_ptr_ok). Along frame_reachable_while (~decode_stop), each nonempty
+ * access lies inside its address operand’s site (access_ok), and tainted
+ * data is only copied or stored (taint_ok). The endpoint may satisfy
+ * decode_stop. The run starts with
  * its alloca frontier at or above lo, so a pass that adds ALLOCA sites
  * still places them at or above lo.
  *
@@ -46,7 +47,11 @@
  * TOP-LEVEL:
  *   ptr_roots, fn_pv, ptr_use_ok, fn_ptr_ok  - the syntactic part
  *   frame_reachable                           - small-step reachability
- *   access_ok, taint_ok                       - the per-state part
+ *   frame_reachable_while                     - the same, stopped at a
+ *                                               state failing a predicate
+ *   access_ok, taint_ok, ptr_state_ok         - the per-state part
+ *   decode_prefix_reloc_ok                    - a decode-abort prefix
+ *                                               fails under relocation
  *   ptr_discipline                            - the stage fact
  *   taint_within                              - taint reaches only dead bytes
  *)
@@ -57,7 +62,7 @@ Ancestors
   list pred_set finite_map pair words venomInst venomState
   venomExecSemantics codegenRel contextCodegenRel memLocDefs
   pointerConfinedDefs passSimulationDefs unitShapeDefs
-  fmpRestoreCheck
+  fmpRestoreCheck decodeAbortDefs
 
 (* ===== The syntactic part ===== *)
 
@@ -122,6 +127,44 @@ Proof
   gvs[FILTER_EQ_NIL, EVERY_MEM] >> metis_tac[]
 QED
 
+(* The observed variables: those an instruction other than ASSIGN or PHI
+   reads, DALLOCA outputs, and the operands of an ASSIGN or PHI with an
+   observed output.  An unobserved variable's value reaches nothing but
+   other unobserved variables. *)
+Inductive fn_obs:
+[~operand:]
+  (!fn inst v.
+     MEM inst (fn_insts fn) /\ inst.inst_opcode <> ASSIGN /\
+     inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
+     fn_obs fn v)
+[~dalloca:]
+  (!fn inst v.
+     MEM inst (fn_insts fn) /\ inst.inst_opcode = DALLOCA /\
+     MEM v inst.inst_outputs ==>
+     fn_obs fn v)
+[~copy:]
+  (!fn inst v w.
+     MEM inst (fn_insts fn) /\
+     (inst.inst_opcode = ASSIGN \/ inst.inst_opcode = PHI) /\
+     MEM (Var v) inst.inst_operands /\ MEM w inst.inst_outputs /\
+     fn_obs fn w ==>
+     fn_obs fn v)
+End
+
+(* A PHI with a pointer operand has only variable and label operands, and
+   when it has an observed output, only pointer variables. *)
+Definition phi_ptr_ok_def:
+  phi_ptr_ok P fn <=>
+    !bb inst.
+      MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+      inst.inst_opcode = PHI /\
+      (?v. MEM (Var v) inst.inst_operands /\ v IN fn_pv P fn) ==>
+      (!op. MEM op inst.inst_operands ==>
+            (?v. op = Var v) \/ (?l. op = Label l)) /\
+      ((?w. MEM w inst.inst_outputs /\ w IN fn_obs fn) ==>
+       !v. MEM (Var v) inst.inst_operands ==> v IN fn_pv P fn)
+End
+
 (* MEMTOP observes the memory size, which the static layout changes, and
    GETFMP/SETFMP/RETFMP the free memory pointer, which FmpLowering changes.
    FMP_PARAM reads a parameter like PARAM but is no pointer root, so a
@@ -143,8 +186,12 @@ QED
    pointer.  Likewise a DALLOCA or pointer PARAM output is no ALLOCA
    output, so renaming cannot separate an alloca root from a parameter
    root that shares its name.
-   A PHI that merges a pointer merges only pointers.  A value may derive
-   from both an ALLOCA and a PARAM or DALLOCA (an aggregate IfExp whose
+   Both rules bind only observed variables (fn_obs): Vyper's merge of a
+   ternary's array references (vyperlang/vyper#5282) assigns a pointer on
+   one edge and 0 on the other to a variable that only flows, through
+   ASSIGN and PHI, into variables nothing reads.
+   A PHI with an observed output that merges a pointer merges only
+   pointers.  A value may derive from both an ALLOCA and a PARAM or DALLOCA (an aggregate IfExp whose
    arms are a memory-passed argument and a literal), but it is never a
    store address: the pass's points-to analysis ignores PARAM and DALLOCA,
    so a store through it would count as a must-kill of the ALLOCA. *)
@@ -163,7 +210,7 @@ Definition fn_ptr_ok_def:
              !l. ~MEM (Label l) inst.inst_operands) /\
             ptr_use_ok P (fn_pv P fn) inst) /\
     affine_pointer_ops fn (ptr_roots P fn) /\
-    phi_pv_all_var fn (ptr_roots P fn) /\
+    phi_ptr_ok P fn /\
     (!inst ops v.
        MEM inst (fn_insts fn) /\ mem_write_ops inst = SOME ops /\
        ops.iao_ofst = Var v ==>
@@ -171,7 +218,7 @@ Definition fn_ptr_ok_def:
          v IN pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn))) /\
     (!inst v.
        MEM inst (fn_insts fn) /\ MEM v inst.inst_outputs /\
-       v IN fn_pv P fn ==>
+       v IN fn_pv P fn /\ v IN fn_obs fn ==>
        inst.inst_opcode = ALLOCA \/
        ((inst.inst_opcode = DALLOCA \/
          (inst.inst_opcode = PARAM /\
@@ -198,6 +245,26 @@ Proof
   simp[fn_ptr_ok_def] >> strip_tac >>
   qpat_x_assum `!i. MEM i (fn_insts fn) ==> _`
     (qspec_then `inst` mp_tac) >> simp[] >> strip_tac >> asm_rewrite_tac[]
+QED
+
+Theorem fn_obs_insts_cong:
+  fn_insts f = fn_insts g ==> fn_obs f = fn_obs g
+Proof
+  `!f v. fn_obs f v ==> !g. fn_insts f = fn_insts g ==> fn_obs g v` by
+    (ho_match_mp_tac fn_obs_ind >> rpt strip_tac >> gvs[] >>
+     metis_tac[fn_obs_rules]) >>
+  simp[FUN_EQ_THM] >> metis_tac[]
+QED
+
+Theorem fn_obs_output_operand:
+  MEM inst (fn_insts fn) /\ MEM (Var v) inst.inst_operands /\
+  MEM w inst.inst_outputs /\ w IN fn_obs fn ==> v IN fn_obs fn
+Proof
+  strip_tac >> `fn_obs fn w` by fs[IN_DEF] >>
+  `fn_obs fn v` suffices_by simp[IN_DEF] >>
+  Cases_on `inst.inst_opcode = ASSIGN \/ inst.inst_opcode = PHI`
+  >- (irule (List.last (CONJUNCTS fn_obs_rules)) >> qexistsl_tac [`inst`, `w`] >> simp[]) >>
+  irule (CONJUNCT1 fn_obs_rules) >> qexists `inst` >> gvs[]
 QED
 
 (* ===== Ghost provenance ===== *)
@@ -591,6 +658,65 @@ Inductive frame_reachable:
        f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx))
 End
 
+(* frame_reachable's rules, each step taken only from a state where Q
+   holds. *)
+Inductive frame_reachable_while:
+[~entry:]
+  (!Q vs0 ctx name fn lbl inst s1.
+     ctx.ctx_entry = SOME name /\
+     lookup_function name ctx.ctx_functions = SOME fn /\
+     fn_entry_label fn = SOME lbl /\
+     enters_block fn
+       (vs0 with <| vs_prev_bb := NONE; vs_current_bb := lbl;
+                    vs_inst_idx := 0 |>) s1 /\
+     active_inst fn inst s1 ==>
+     frame_reachable_while Q vs0 ctx [] [] FEMPTY entry_taint fn inst s1)
+[~next:]
+  (!Q vs0 ctx stk PG G tn fn inst inst' s s' fuel.
+     frame_reachable_while Q vs0 ctx stk PG G tn fn inst s /\
+     active_inst fn inst s /\ Q G tn fn inst s /\
+     ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
+     step_inst fuel ctx inst s = OK s' /\
+     active_inst fn inst' (s' with vs_inst_idx := SUC s.vs_inst_idx) ==>
+     frame_reachable_while Q vs0 ctx stk PG (step_prov PG G inst s')
+       (step_taint inst s s' tn) fn inst'
+       (s' with vs_inst_idx := SUC s.vs_inst_idx))
+[~block:]
+  (!Q vs0 ctx stk PG G tn fn inst inst' s s' s1 fuel.
+     frame_reachable_while Q vs0 ctx stk PG G tn fn inst s /\
+     active_inst fn inst s /\ Q G tn fn inst s /\
+     is_terminator inst.inst_opcode /\ step_inst fuel ctx inst s = OK s' /\
+     ~s'.vs_halted /\ enters_block fn s' s1 /\ active_inst fn inst' s1 ==>
+     frame_reachable_while Q vs0 ctx stk PG (entry_prov fn s' G)
+       (entry_taint_vars fn s' tn) fn inst' s1)
+[~call:]
+  (!Q vs0 ctx stk PG G tn caller inv s nm ops callee args cs s1 inst.
+     frame_reachable_while Q vs0 ctx stk PG G tn caller inv s /\
+     active_inst caller inv s /\ Q G tn caller inv s /\
+     inv.inst_opcode = INVOKE /\ decode_invoke inv = SOME (nm, ops) /\
+     lookup_function nm ctx.ctx_functions = SOME callee /\
+     eval_operands ops s = SOME args /\ setup_callee callee args s = SOME cs /\
+     enters_block callee cs s1 /\ active_inst callee inst s1 ==>
+     frame_reachable_while Q vs0 ctx
+       (<| cf_fn := caller; cf_inst := inv; cf_state := s;
+           cf_params := PG; cf_prov := G; cf_tvar := tn.t_var |> :: stk)
+       (MAP (op_prov G) ops) FEMPTY (tn with t_var := FEMPTY) callee inst s1)
+[~ret:]
+  (!Q vs0 ctx f stk PG G tn fn rinst s ret s_end s' inst' fuel.
+     frame_reachable_while Q vs0 ctx (f::stk) PG G tn fn rinst s /\
+     active_inst fn rinst s /\ Q G tn fn rinst s /\
+     step_inst fuel ctx rinst s = IntRet ret s_end /\
+     bind_outputs f.cf_inst.inst_outputs ret.iret_values
+       (adopt_return_fmp ret (merge_callee_state f.cf_state s_end)) =
+       SOME s' /\
+     active_inst f.cf_fn inst'
+       (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx) ==>
+     frame_reachable_while Q vs0 ctx stk f.cf_params
+       (DRESTRICT f.cf_prov (COMPL (set f.cf_inst.inst_outputs)))
+       (tn with t_var := DRESTRICT f.cf_tvar (COMPL (set f.cf_inst.inst_outputs)))
+       f.cf_fn inst' (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx))
+End
+
 
 (* ===== The per-state part and the stage fact ===== *)
 
@@ -654,6 +780,11 @@ Definition taint_ok_def:
        off <= i /\ i < off + len /\ i IN tn.t_mem ==>
        inst.inst_opcode = MLOAD \/ inst.inst_opcode = ILOAD \/
        inst.inst_opcode = MCOPY \/ inst.inst_opcode = RETURN)
+End
+
+Definition ptr_state_ok_def:
+  ptr_state_ok lo G tn fn inst s <=>
+    access_ok lo G fn inst s /\ taint_ok fn tn inst s
 End
 
 Theorem taint_ok_observation_operand:
@@ -740,18 +871,83 @@ Definition fixed_region_reserved_def:
                  i < pos + sz
 End
 
+(* A variable's value after moving its site (b,sz) in G to base reloc v. *)
+Definition reloc_var_val_def:
+  reloc_var_val (G : (string, num # num) fmap) (reloc : string -> num) v
+                (w : bytes32) =
+    case FLOOKUP G v of
+      NONE => w
+    | SOME (b, sz) => w + n2w (reloc v) - n2w b
+End
+
+(* At a decode-abort prefix state s, with G and tn its provenance and
+   taint: the prefix still fails from every state t that agrees with s on
+   the untainted variables up to moving each site in G to another base
+   (one base per nonempty site), and binds every variable s binds,
+   tainted ones to any value.  A moved site stays in place or fits a word,
+   and one that ended below 2^254 still does. *)
+Definition decode_prefix_reloc_ok_def:
+  decode_prefix_reloc_ok G tn fn s <=>
+    ?bb.
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+      !reloc t.
+        (!v b sz. FLOOKUP G v = SOME (b, sz) ==>
+                  (reloc v = b \/ reloc v + sz < dimword (:256)) /\
+                  (b + sz < 2 ** 254 ==> reloc v + sz < 2 ** 254)) /\
+        (!u v b sz.
+           FLOOKUP G u = SOME (b, sz) /\ FLOOKUP G v = SOME (b, sz) /\ 0 < sz ==>
+           reloc u = reloc v) /\
+        (!v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
+             lookup_var v t =
+               OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)) /\
+        (!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==>
+             IS_SOME (lookup_var v t)) /\
+        t.vs_labels = s.vs_labels /\
+        t.vs_call_ctx = s.vs_call_ctx /\
+        t.vs_returndata = s.vs_returndata /\
+        t.vs_code = s.vs_code /\
+        t.vs_data_section = s.vs_data_section ==>
+        if s.vs_inst_idx < LENGTH bb.bb_instructions /\
+           MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode
+               [MLOAD; ILOAD; SHA3]
+        then
+          ?m t' out.
+            read_window_anchored bb.bb_instructions s.vs_inst_idx m /\
+            step_inst_base (EL s.vs_inst_idx bb.bb_instructions) t = OK t' /\
+            (EL s.vs_inst_idx bb.bb_instructions).inst_outputs = [out] /\
+            !v. pure_decode_run
+                  (TAKE (m - s.vs_inst_idx)
+                     (DROP (SUC s.vs_inst_idx) bb.bb_instructions))
+                  (update_var out v t' with vs_inst_idx := SUC t.vs_inst_idx)
+        else pure_decode_run (DROP s.vs_inst_idx bb.bb_instructions) t
+End
+
+(* A state where pointer reachability stops: a decode-abort prefix that
+   fails under every relocation of the sites, in the only block of fn with
+   the current label. *)
+Definition decode_stop_def:
+  decode_stop G tn fn s <=>
+    in_decode_abort_prefix fn s /\ decode_prefix_reloc_ok G tn fn s /\
+    !bb. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb ==>
+         lookup_block s.vs_current_bb fn.fn_blocks = SOME bb
+End
+
 (* fn_ptr_ok holds of each function and of its reachable part, which
    passes that drop dead code (SimplifyCFG) keep.  It doesn't follow from
    the function's: dropping dead code can shrink fn_pv, and a comparison
-   allowed on pointers may then compare a pointer with a non-pointer. *)
+   allowed on pointers may then compare a pointer with a non-pointer.
+   Reachability stops at the first decode_stop state, where the rest of
+   the block is a decode-abort prefix that fails under every relocation of
+   the sites; every other reachable state meets access_ok and taint_ok. *)
 Definition ptr_discipline_def:
   ptr_discipline (lo:num) ctx vs <=>
     lo <= vs.vs_alloca_next /\
     ?P. EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
           ctx.ctx_functions /\
         !stk PG G tn fn inst s.
-          frame_reachable vs ctx stk PG G tn fn inst s ==>
-          access_ok lo G fn inst s /\ taint_ok fn tn inst s /\
+          frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+            vs ctx stk PG G tn fn inst s ==>
+          (ptr_state_ok lo G tn fn inst s \/ decode_stop G tn fn s) /\
           allocas_from lo s /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp s)
 End

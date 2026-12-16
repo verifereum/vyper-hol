@@ -176,7 +176,7 @@ Proof
       disch_then (qspecl_then [`External`,`ret`,`rr`,`nr`,`mut`,`name`,
         `raw_defaults`,`raw_stmts`,`args`] mp_tac) >>
       simp[check_function_body_def, LET_THM] >>
-      metis_tac[intcall_defaults_map_param_types_length_le]) >>
+      metis_tac[defaults_relation_length_le]) >>
   imp_res_tac public_getter_defaults >> gvs[]
 QED
 

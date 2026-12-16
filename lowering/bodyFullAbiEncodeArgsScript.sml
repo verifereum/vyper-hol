@@ -4,7 +4,7 @@ Ancestors
   bodyFullPreds bodySimFull
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   exprSimAbiEncodeRuntimeInputs abiEncodeArgsCase abiEncodeEndpointMetadata abiEncodeSnapshotOperandProps
-  createCtorEncoderOperandMods exprBodyPreProps targetPlaceSim
+  createCtorEncoderOperandMods ghostObservationPtr[qualified] exprBodyPreProps targetPlaceSim
   stmtSimProps[qualified,ignore_grammar]
   abiBuiltinEncodeCode abiBuiltinEncodeMethod abiBuiltinEncodeAllocate bodyFullAbiEncodeSetupTail
   bodyFullAbiEncodeAllocOrigin bodyFullAbiEncodeFinish bodyFullAbiEncodeResultResources
@@ -39,6 +39,99 @@ Ancestors
   abiEncodeLinkedOperandPre gasOutcomeFullBindMods
   gasExemptCertMods bodyInvCodeProps
 Libs pairLib horizonTypeLib
+
+Triviality abi_encode_saved_ctor_row_frame:
+  extcall_positional_post keep DF lo d ctx func ce cx env [] args svs sa se es s0 G0 tn0
+    H (INL vs) ee G tn s /\
+  valid_horizon cx st0 H ee.storage_trace /\
+  abi_encode_saved_state ctx func ce cx st0 ee DF lo d se s G tn
+    shared pbase capacity root dst dst_offset prefix a u Gu tu /\
+  i < LENGTH args /\ e = EL i args /\ sv = EL i svs /\ v = EL i vs /\
+  ce.ce_is_ctor /\ vv_location sv = SOME LocCode /\
+  evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv /\ value_has_type tv v ==>
+  (!op. ce.ce_imm_alloca = SOME op ==> eval_operand op u = eval_operand op s) /\
+  (!base w.
+    (case ce.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op s) = SOME base /\
+    eval_operand (vv_operand sv) s = SOME w ==>
+    mem_bytes_at (w2n (base + w)) (type_memory_size tv) u.vs_memory =
+      mem_bytes_at (w2n (base + w)) (type_memory_size tv) s.vs_memory /\
+    w2n w + type_memory_size tv <= lo /\
+    (!mem. mem_agree_outside tu.t_mem u.vs_memory mem ==>
+      val_in_memory tv v (w2n (base + w)) mem))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `extcall_positional_post _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE bool_ss [extcall_positional_post_def, sumTheory.INL_11]) >>
+  qpat_assum `LIST_REL _ (ZIP (args,svs)) vs`
+    (qspec_then `i` mp_tac o cj 2 o REWRITE_RULE [LIST_REL_EL_EQN]) >>
+  simp[LENGTH_ZIP, EL_ZIP] >>
+  disch_then (assume_tac o List.last o CONJUNCTS) >>
+  qpat_x_assum `abi_encode_saved_state _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [abi_encode_saved_state_def]) >>
+  `immutable_base_zero ce s /\ immutable_base_zero ce u` by
+    (conj_tac
+     >- (qpat_assum `stmt_state_rel H ctx func ce cx ee s`
+           (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero)) >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> stmt_state_rel _ _ _ ce _ ee u /\ _`
+       (qspec_then `H` (drule_then
+         (ACCEPT_TAC o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero o CONJUNCT1)))) >>
+  fs[immutable_base_zero_def] >>
+  qx_genl_tac [`imm_base`, `w`] >> strip_tac >>
+  `imm_base = 0w` by (Cases_on `ce.ce_imm_alloca` >> fs[]) >>
+  qpat_x_assum `imm_base = 0w` SUBST_ALL_TAC >>
+  `w2n w + type_memory_size tv <= lo /\
+    (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+      val_in_memory tv v (w2n w) mem)` by
+    (qpat_assum `vv_location (EL i svs) = SOME LocCode ==> !rt w. _` (fn row =>
+       qpat_assum `sv = EL i svs` (fn eq =>
+         qpat_assum `vv_location sv = SOME LocCode`
+           (mp_tac o Q.SPECL [`tv`, `w`] o MATCH_MP row o REWRITE_RULE [eq]))) >>
+     qpat_assum `e = EL i args` (fn eq =>
+       qpat_assum `evaluate_type _ (lowered_value_type ce e) = SOME tv`
+         (fn ty => simp[REWRITE_RULE [eq] ty]))) >>
+  simp_tac (srw_ss()) [wordsTheory.WORD_ADD_0] >>
+  conj_tac
+  >- (irule logStoreDataOriginPtrTheory.mem_agree_outside_window >>
+      qexists_tac `{j | lo <= j}` >>
+      simp[mem_agree_outside_def] >> decide_tac) >>
+  conj_tac
+  >- (qpat_assum `w2n w + type_memory_size tv <= lo` mp_tac >> decide_tac) >>
+  qpat_x_assum `v = EL i vs` SUBST_ALL_TAC >>
+  `val_wf tv (EL i vs)` by
+    metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_footprint tv (EL i vs) <= type_memory_size tv` by
+    (irule LESS_EQ_TRANS >> qexists_tac `val_store_size tv (EL i vs)` >>
+     simp[exprSimPropsTheory.val_footprint_le_store_size,
+          exprSimPropsTheory.val_store_size_le]) >>
+  match_mp_tac (Q.SPECL
+    [`tn.t_mem`, `tu.t_mem`, `s.vs_memory`, `u.vs_memory`, `{j | lo <= j}`, `tv`, `EL i vs`, `w2n w`]
+    ghostObservationPtrTheory.robust_val_in_memory_exterior_no_new_taint) >>
+  simp_tac (srw_ss()) [arithmeticTheory.NOT_LESS_EQUAL] >>
+  rpt conj_tac
+  >- (qpat_assum `val_wf tv (EL i vs)` ACCEPT_TAC)
+  >- (rpt strip_tac >> decide_tac)
+  >- (gen_tac >> disch_tac >>
+      qpat_assum `!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = _ /\ _`
+        (drule_then (ACCEPT_TAC o CONJUNCT1)))
+  >- (rpt strip_tac >>
+      qpat_assum `!j. j < lo ==> mem_bytes_at j 1 u.vs_memory = _ /\ _`
+        (drule_then (irule o CONJUNCT2)) >>
+      first_assum ACCEPT_TAC) >>
+  first_assum ACCEPT_TAC
+QED
+
+Theorem abi_encode_argument_accesses[local]:
+  !args acc.
+    MEM acc (FLAT (MAP (expr_accesses mods) args)) ==>
+    MEM acc (expr_accesses mods (TypeBuiltin ann (AbiEncode ensure mid) target args))
+Proof
+  Induct >> fs[vyperSubscriptOverlapTheory.expr_accesses_def,
+    vyperSubscriptOverlapTheory.reached_functions_def,
+    vyperSubscriptOverlapTheory.accesses_expr_def,
+    vyperTypeCallGraphTheory.int_calls_expr_def, MEM_nub, MAP_APPEND,
+    FLAT_APPEND, MEM_APPEND, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+  metis_tac[]
+QED
 
 Theorem abi_encode_snapshot_not_label[local]:
   expr_body_pre_mods mods ce cx env e es /\
@@ -106,7 +199,7 @@ Proof
     (assume_tac o REWRITE_RULE [compile_abi_encode_args_def, gasShadowCompileBaseTheory.lowered_value_type_gas_shadow_env]) >>
   mp_tac (Q.INST [`cenv` |-> `ce`, `kw_es` |-> `[]:expr list`, `xs` |-> `args`,
     `sb` |-> `st`, `shadow_sb` |-> `shadow_st`]
-    (Q.SPEC `T` extcall_request_positional_packing_outcome_named)) >>
+    (Q.SPEC `T` extcall_request_positional_packing_outcome_named_kept)) >>
   simp[NoAsms] >> impl_tac >- asm_rewrite_tac[] >>
   qpat_assum `ce.ce_modules = mods` (fn eq =>
     disch_then (assume_tac o REWRITE_RULE [eq])) >>
@@ -122,8 +215,10 @@ Proof
   >~ [`gas_exempt_cert_mods _ _ _ _ _ _ _ _`]
   >- (rpt strip_tac >> irule gas_exempt_cert_mods_error_values >>
       first_assum ACCEPT_TAC) >>
-  qexists_tac `extcall_positional_post T DF lo d ctx func ce cx env
-    [] args svs sa st es s0 G0 tn0` >>
+  qexists_tac `\H res ee G tn t.
+    extcall_positional_post T DF lo d ctx func ce cx env [] args svs sa st es s0 G0 tn0
+      H res ee G tn t /\
+    ctor_immutable_kept lo (FLAT (MAP (expr_accesses mods) args)) ce cx s0 tn0 t tn` >>
   reverse conj_tac
   >- (irule gas_outcome_full_mods_post_source >> first_assum (irule_at Any) >>
       rpt strip_tac >> Cases_on `res` >> gvs[] >>
@@ -135,13 +230,18 @@ Proof
 QED
 
 Resume abi_encode_vv_full_from_packaging[payload]:
-  rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> disch_then (map_every (assume_tac o BETA_RULE) o CONJUNCTS) >>
   qabbrev_tac `H0 = storage_trace_horizon mid'.storage_trace` >>
   `valid_horizon cx st0 H0 mid'.storage_trace` by
     fs[Abbr `H0`, storage_trace_domain_def] >>
-  qpat_assum `!H. valid_horizon _ _ H _ ==> extcall_positional_post T DF lo d ctx func ce cx env [] args svs sa st es s0 G0 tn0 H _ _ _ _ _`
-    (qspec_then `H0` (drule_then (strip_assume_tac o SIMP_RULE bool_ss
-      [extcall_positional_post_def]))) >>
+  qpat_assum `!H. valid_horizon _ _ H _ ==> extcall_positional_post T DF lo d ctx func ce cx
+      env [] args svs sa st es s0 G0 tn0 H _ _ _ _ _ /\ _`
+    (fn th => let val at_horizon = Q.SPEC `H` th in
+       assume_tac (Q.GEN `H` (DISCH (lhand (concl at_horizon))
+         (CONJUNCT1 (UNDISCH at_horizon)))) >>
+       qspec_then `H0` (drule_then (CONJUNCTS_THEN2
+         (strip_assume_tac o SIMP_RULE bool_ss [extcall_positional_post_def]) assume_tac)) th
+     end) >>
   `eval_exprs cx args (es with gas_obs := gas_explicit marks s0.vs_gas_readings ++ mid'.gas_obs) =
       (INL vs,mid')` by
     (qpat_assum `!tail. eval_exprs cx args _ = _` (qspec_then `mid'.gas_obs` mp_tac) >>
@@ -340,6 +440,26 @@ Resume abi_encode_vv_full_from_packaging[setup_frame]:
   `target = TupleT declared` by
     (qpat_assum `well_typed_type_builtin_args (AbiEncode ensure mid) target declared`
        mp_tac >> simp[NoAsms, well_typed_type_builtin_args_def]) >>
+  `lo <= p` by
+    (qpat_assum `allocas_from lo u` (mp_tac o REWRITE_RULE [allocas_from_def]) >>
+     disch_then drule >> simp[]) >>
+  `u.vs_memory = t.vs_memory` by
+    (qpat_assum `u with <|vs_vars := _; vs_allocas := _; vs_alloca_next := _;
+        vs_inst_idx := _|> = t` (mp_tac o Q.AP_TERM `\s. s.vs_memory`) >>
+     simp[]) >>
+  `!j. j < lo ==> mem_bytes_at j 1 pre.vs_memory = mem_bytes_at j 1 t.vs_memory /\
+     (j IN tnpre.t_mem ==> j IN tn1.t_mem)` by
+    (rpt strip_tac
+     >- (qpat_assum `!a n. a+n <= p \/ p+N <= a ==> _`
+           (qspecl_then [`j`, `1`] mp_tac) >> simp[] >> decide_tac)
+     >- (`j IN tu.t_mem` by
+           (qpat_assum `tnpre.t_mem = _` (fn eq =>
+              qpat_assum `j IN tnpre.t_mem`
+                (ACCEPT_TAC o CONJUNCT1 o
+                 SIMP_RULE bool_ss [eq, pred_setTheory.IN_DIFF]))) >>
+         `~(t.vs_alloca_next <= j)` by decide_tac >>
+         qpat_assum `!i. i IN tu.t_mem <=> _` (qspec_then `j` mp_tac) >>
+         simp[])) >>
   `abi_encode_saved_state ctx func ce cx st0 mid' DF lo d st t G1 tn1
     st.cs_next_id p N root dp (32+k) prefix ready pre Gpre tnpre` by
     (simp_tac bool_ss [abi_encode_saved_state_def] >>
@@ -356,7 +476,7 @@ Resume abi_encode_vv_full_from_packaging[setup_frame]:
      asm_rewrite_tac[LESS_EQ_REFL, ADD_SUB] >>
      qpat_assum `tnpre.t_mem = _` (fn eq =>
        qpat_assum `!i. p+32 <= i /\ i < p+32+k ==> i NOTIN tnpre.t_mem`
-          (ACCEPT_TAC o PURE_REWRITE_RULE [eq]))) >>
+         (ACCEPT_TAC o PURE_REWRITE_RULE [eq]))) >>
   `!H. valid_horizon cx st0 H mid'.storage_trace ==> stmt_state_rel H ctx func ce cx mid' t` by
     (gen_tac >> disch_tac >>
      qpat_assum `!H. valid_horizon _ _ H _ ==> extcall_positional_post T DF lo d ctx
@@ -730,6 +850,52 @@ Resume abi_encode_vv_full_from_packaging[wrapped_row_execute]:
     type_memory_bytes ce (lowered_value_type ce e) = type_memory_size tv /\
     type_memory_size tv < 2**64 /\ value_has_type tv v` by suspend "physical_row" >>
   `st.cs_next_id < ready.cs_next_id` by first_assum ACCEPT_TAC >>
+  `ce.ce_is_ctor /\ vv_location sv = SOME LocCode /\
+    ~vv_holds (ce with ce_is_ctor := F) cx (lowered_value_type ce e) raw sv mid' t ==>
+    (!op. ce.ce_imm_alloca = SOME op ==> eval_operand op vstate = eval_operand op t) /\
+    (!base w.
+      (case ce.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op t) = SOME base /\
+      eval_operand (vv_operand sv) t = SOME w ==>
+      mem_bytes_at (w2n (base+w)) (type_memory_size tv) vstate.vs_memory =
+        mem_bytes_at (w2n (base+w)) (type_memory_size tv) t.vs_memory /\
+      w2n w + type_memory_size tv <= lo /\
+      (!mem. mem_agree_outside tvstate.t_mem vstate.vs_memory mem ==>
+        val_in_memory tv v (w2n (base+w)) mem))` by
+    (strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> extcall_positional_post T DF lo d ctx
+       func ce cx env [] args svs sa st es s0 G0 tn0 H _ _ _ _ _`
+       (qspec_then `H0` (drule_then assume_tac)) >>
+     qpat_assum `res = INL vs` (fn eq =>
+       qpat_assum `extcall_positional_post T DF lo d ctx func ce cx env [] args svs sa st es
+           s0 G0 tn0 H0 res mid' G1 tn1 t`
+         (assume_tac o REWRITE_RULE [eq])) >>
+     qpat_assum `extcall_positional_post T DF lo d ctx func ce cx env [] args svs sa st es
+         s0 G0 tn0 H0 (INL vs) mid' G1 tn1 t`
+       (mp_tac o PART_MATCH (hd o strip_conj o fst o dest_imp)
+         (Q.INST [`shared` |-> `st.cs_next_id`, `pbase` |-> `p`, `capacity` |-> `N`,
+           `dst` |-> `dp`, `dst_offset` |-> `32+k`, `u` |-> `vstate`,
+           `Gu` |-> `Gv`, `tu` |-> `tvstate`]
+           abi_encode_saved_ctor_row_frame) o concl) >>
+     impl_tac
+     >- (rpt conj_tac
+         >- (qpat_assum `extcall_positional_post T DF lo d ctx func ce cx env [] args svs
+               sa st es s0 G0 tn0 H0 (INL vs) mid' G1 tn1 t` ACCEPT_TAC)
+         >- (qpat_assum `valid_horizon cx st0 H0 mid'.storage_trace` ACCEPT_TAC)
+         >- (qpat_assum `abi_encode_saved_state ctx func ce cx st0 mid' DF lo d st t G1 tn1
+               st.cs_next_id p N root dp (32+k) prefix _ vstate Gv tvstate` ACCEPT_TAC)
+         >- (qpat_assum `i < LENGTH args` ACCEPT_TAC)
+         >- (qpat_assum `Abbrev (e = EL i args)`
+               (ACCEPT_TAC o REWRITE_RULE [markerTheory.Abbrev_def]))
+         >- (qpat_assum `Abbrev (sv = EL i svs)`
+               (ACCEPT_TAC o REWRITE_RULE [markerTheory.Abbrev_def]))
+         >- (qpat_assum `Abbrev (v = EL i vs)`
+               (ACCEPT_TAC o REWRITE_RULE [markerTheory.Abbrev_def]))
+         >- (qpat_assum `ce.ce_is_ctor` ACCEPT_TAC)
+         >- (qpat_assum `vv_location sv = SOME LocCode` ACCEPT_TAC)
+         >- (qpat_assum `evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME tv`
+               ACCEPT_TAC) >>
+         qpat_assum `value_has_type tv v` ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC) >>
   mp_tac (Q.INST [`ee` |-> `mid'`,`se` |-> `st`,`shared` |-> `st.cs_next_id`,
     `pbase` |-> `p`,`capacity` |-> `N`,`dst` |-> `dp`,`dst_offset` |-> `32+k`,
     `s` |-> `t`,`G` |-> `G1`,`tn` |-> `tn1`,`prefix` |-> `prefix`,
@@ -742,7 +908,9 @@ Resume abi_encode_vv_full_from_packaging[wrapped_row_execute]:
     TRY (rename1 `LENGTH ats = LENGTH avs` >> decide_tac) >>
     simp_tac bool_ss [Abbr `at`, Abbr `av`, Abbr `off`] >>
     first_assum (ACCEPT_TAC o SIMP_RULE bool_ss [Abbr `at`, Abbr `av`, Abbr `off`])) >>
-  disch_then ACCEPT_TAC
+  disch_then (qx_choosel_then [`z`, `Gz`, `tz`] strip_assume_tac) >>
+  qexistsl_tac [`z`, `Gz`, `tz`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Resume abi_encode_vv_full_from_packaging[wrapped_layout]:
@@ -948,6 +1116,23 @@ Resume abi_encode_vv_full_from_packaging[standalone_payload]:
     extcall_direct_restore_saved_pure) >>
   impl_tac >- suspend "standalone_restore_premises" >>
   disch_then (qx_choosel_then [`z`,`Gz`,`tz`] strip_assume_tac) >>
+  `allocas_from lo z` by
+    (qpat_assum `!H. valid_horizon cx st0 H mid'.storage_trace ==> _ /\ _ /\
+       ghost_inv_at (DF H) lo d ce cx mid' Gz tz z`
+       (qspec_then `H0` (drule_then (fn th =>
+         (map_every assume_tac (CONJUNCTS (REWRITE_RULE [ghost_inv_at_def] (cj 3 th))) >>
+          first_assum ACCEPT_TAC))))) >>
+  `!j. j < lo ==> mem_bytes_at j 1 z.vs_memory = mem_bytes_at j 1 pre.vs_memory /\
+     (j IN tz.t_mem ==> j IN tnpre.t_mem)` by
+    (rpt strip_tac
+     >- (qpat_assum `pure_frame ce func mid' ready pre z` (irule o cj 2 o
+           REWRITE_RULE [pure_frame_def]) >>
+         rpt strip_tac >>
+         `lo <= b` by
+           (qpat_assum `allocas_from lo z` (irule o REWRITE_RULE [ptrDisciplineTheory.allocas_from_def]) >>
+            qpat_assum `FLOOKUP z.vs_allocas _ = SOME (b,sz)` (irule_at Any)) >>
+         simp[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+     first_x_assum irule >> simp[]) >>
   `!name b n. local_region ce mid'.scopes pre name b n ==> p+N <= b \/ b+n <= p` by
     suspend "standalone_separation" >>
   `abi_encode_saved_state ctx func ce cx st0 mid' DF lo d st t G1 tn1
@@ -1192,6 +1377,25 @@ Resume abi_encode_vv_full_from_packaging[standalone_restore_premises]:
   TRY (rename1 `sm.cs_next_id <= ready.cs_next_id` >> decide_tac >> NO_TAC) >>
   TRY (rename1 `_ ==> ~is_word_type (expr_type e)` >>
        disch_tac >> first_assum ACCEPT_TAC) >>
+  all_tac
+  >~ [`ce.ce_is_ctor /\ vv_location sv = SOME LocCode /\ _ ==> _`] >-
+    (strip_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> extcall_positional_post T DF lo d ctx
+       func ce cx env [] args svs sa st es s0 G0 tn0 H _ _ _ _ _`
+       (qspec_then `H0` (drule_then assume_tac)) >>
+     qpat_assum `res = INL vs` (fn eq =>
+       qpat_assum `extcall_positional_post T DF lo d ctx func ce cx env [] args svs sa st es
+           s0 G0 tn0 H0 res mid' G1 tn1 t`
+         (assume_tac o REWRITE_RULE [eq])) >>
+     qpat_assum `extcall_positional_post T DF lo d ctx func ce cx env [] args svs sa st es
+         s0 G0 tn0 H0 (INL vs) mid' G1 tn1 t`
+       (mp_tac o PART_MATCH (hd o strip_conj o fst o dest_imp)
+         (Q.INST [`shared` |-> `st.cs_next_id`, `pbase` |-> `p`, `capacity` |-> `N`,
+           `dst` |-> `dp`, `dst_offset` |-> `32+k`, `u` |-> `pre`,
+           `Gu` |-> `Gpre`, `tu` |-> `tnpre`, `a` |-> `ready`, `i` |-> `0`]
+           abi_encode_saved_ctor_row_frame) o concl) >>
+     impl_tac >- (rpt conj_tac >> asm_rewrite_tac [] >> simp[Abbr `ty`]) >>
+     disch_then ACCEPT_TAC) >>
   namedCases_on `sv` ["tag op0", "tag pp"] >>
   simp_tac (srw_ss()) [vv_operand_def, Abbr `ty`] >>
   disch_tac
@@ -1249,6 +1453,32 @@ Resume abi_encode_vv_full_from_packaging[finish_payload]:
      qpat_assum `actual with <|vs_vars := _; vs_memory := _; vs_prev_bb := _;
         vs_current_bb := _; vs_inst_idx := _|> = q` (SUBST1_TAC o SYM) >>
      simp[copy_static_def]) >>
+  `ctor_immutable_kept lo [] ce cx t tn1 actual tf` by
+    (simp[NoAsms, ctor_immutable_kept_def] >> rpt strip_tac
+     >- (qpat_assum `!a n. _ ==> mem_bytes_at a n actual.vs_memory = _`
+           (qspecl_then [`off`, `type_memory_size itv`] mp_tac) >>
+         impl_tac >- decide_tac >>
+         disch_then (rewrite_tac o single) >>
+         irule logStoreDataOriginPtrTheory.mem_agree_outside_window >>
+         qexists_tac `{j | lo <= j}` >>
+         simp[NoAsms, mem_agree_outside_def] >> conj_tac >- (rpt strip_tac >> decide_tac) >>
+         rpt strip_tac >> `i < lo` by decide_tac >>
+         qpat_assum `!j. j < lo ==> mem_bytes_at j 1 q.vs_memory = _ /\ _`
+           (qspec_then `i` (drule_then (ACCEPT_TAC o CONJUNCT1)))) >>
+     `i < lo` by decide_tac >>
+     qpat_assum `!j. j < lo ==> mem_bytes_at j 1 q.vs_memory = _ /\ _`
+       (qspec_then `i` (drule_then (irule o CONJUNCT2))) >>
+     qpat_assum `tf.t_mem = _` (fn eq =>
+       qpat_assum `i IN tf.t_mem` mp_tac >> simp[NoAsms, eq])) >>
+  `ctor_immutable_kept lo
+    (expr_accesses mods (TypeBuiltin ann (AbiEncode ensure mid) target args))
+    ce cx s0 tn0 actual tf` by
+    (irule ctor_immutable_kept_accesses_mono >>
+     qexists_tac `FLAT (MAP (expr_accesses mods) args)` >>
+     conj_tac >- (rpt strip_tac >> irule abi_encode_argument_accesses >> first_assum ACCEPT_TAC) >>
+     irule (SIMP_RULE (srw_ss()) []
+       (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
+     qexistsl_tac [`t`, `tn1`] >> asm_rewrite_tac[]) >>
   `local_ptrs_reserved ce body_end /\
    (!x. not_fresh_at st x ==> not_fresh_at body_end x) /\
    (!x. not_fresh_at sa x ==> not_fresh_at body_end x)` by
@@ -1571,8 +1801,8 @@ Resume abi_encode_vv_full_from_packaging[finish_post]:
   >- (qpat_assum `is_bytestring_type _`
         (mp_then Any (fn th => qpat_assum `ptr_vv_ok cx (post_value_type _ _) _ _ _ _ _ _`
           (ACCEPT_TAC o REWRITE_RULE [th])) post_value_type_bytestring)) >>
-  (simp[NoAsms, mk_ptr_def, vv_location_def])
-  >- (qpat_assum `is_bytestring_type _` (fn th => simp[NoAsms, th])) >>
+  qpat_assum `is_bytestring_type (expr_type (TypeBuiltin _ _ _ _))`
+    (fn th => simp[NoAsms, mk_ptr_def, vv_location_def, th]) >>
   first_assum ACCEPT_TAC
 QED
 

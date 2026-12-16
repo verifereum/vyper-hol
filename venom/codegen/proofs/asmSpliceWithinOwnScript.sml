@@ -1,7 +1,7 @@
 (* Step-bounded splice transport over fixed installed code bytes. *)
 Theory asmSpliceWithinOwn
 Ancestors
-  asmRefinesWithin asmSpliceWithin asmOwnSpliceStep asmSpliceOwn asmOwnLabels asmSymPcOwn
+  asmRefinesWithin asmSpliceWithin asmOwnSpliceStep asmSpliceOwn asmOwnLabels asmSymPcOwn asmSymOwnStraightPc
   asmSplice asmSymOwnCode asmSymSemWithin asmSymSem asmSymPc asmWf
   finalizerContract list rich_list
 
@@ -34,23 +34,51 @@ Overload asm_within_own = ``\p q. asm_static_wf p ==>
     sym_run_within_for (sym_step_own p env own) P Q p k (sym_init s) ==>
     sym_run_within_for (sym_step_own q env own) P Q q (c * k) (sym_init s)``
 
+Overload scaled_wf_run_rel = ``\G (C:num -> bool) Run p q.
+  asm_static_wf p ==> asm_static_wf q /\
+  ?c. C c /\ !x k. G x /\ Run p x k ==> Run q x (c * k)``
+
+Theorem scaled_wf_run_rel_refl:
+  !G (C:num -> bool) Run. C 1 ==> scaled_wf_run_rel G C Run p p
+Proof
+  BETA_TAC >> rpt strip_tac >> simp[] >>
+  qexists_tac `1` >> simp[]
+QED
+
+Theorem scaled_wf_run_rel_trans:
+  !G (C:num -> bool) Run. (!a b. C a /\ C b ==> C (b * a)) /\
+  scaled_wf_run_rel G C Run p q /\ scaled_wf_run_rel G C Run q r ==>
+  scaled_wf_run_rel G C Run p r
+Proof
+  BETA_TAC >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >> strip_tac >>
+  qpat_assum `asm_static_wf p ==> _` drule >> strip_tac >>
+  qpat_assum `asm_static_wf q ==> _` drule >> strip_tac >> simp[] >>
+  qmatch_asmsub_rename_tac `Run q _ (ca * _)` >>
+  qmatch_asmsub_rename_tac `Run r _ (cb * _)` >>
+  qexists_tac `cb * ca` >> conj_tac >- metis_tac[] >>
+  rpt gen_tac >> strip_tac >>
+  `cb * ca * k = cb * (ca * k)` by REWRITE_TAC[arithmeticTheory.MULT_ASSOC] >>
+  pop_assum SUBST1_TAC >> metis_tac[]
+QED
+
+val own_bounded_run = ``\p (P,Q,env,own,s) k.
+  sym_run_within_for (sym_step_own p env own) P Q p k (sym_init s)``;
+val own_bounded_guard = ``\(P,Q,env:string |-> word8 list,own:word8 list,s:asm_state). sym_within_ok P Q``;
+
+fun own_scaled th =
+  SIMP_RULE (srw_ss()) [pairTheory.FORALL_PROD]
+    (ISPECL [own_bounded_guard, ``\(c:num). T``, own_bounded_run] th);
+
 Theorem asm_within_own_refl:
   asm_within_own p p
 Proof
-  BETA_TAC >> strip_tac >> simp[] >> qexists_tac `1` >> simp[]
+  mp_tac (own_scaled scaled_wf_run_rel_refl) >> simp[]
 QED
 
 Theorem asm_within_own_trans:
   asm_within_own p q /\ asm_within_own q r ==> asm_within_own p r
 Proof
-  BETA_TAC >> strip_tac >> strip_tac >>
-  qpat_assum `asm_static_wf p ==> _` drule >> strip_tac >>
-  qpat_assum `asm_static_wf q ==> _` drule >> strip_tac >> simp[] >>
-  qmatch_asmsub_rename_tac `sym_run_within_for _ _ _ q (ca * _) _` >>
-  qmatch_asmsub_rename_tac `sym_run_within_for _ _ _ r (cb * _) _` >>
-  qexists_tac `cb * ca` >> rpt gen_tac >> strip_tac >>
-  `cb * ca * k = cb * (ca * k)` by simp[] >> pop_assum SUBST1_TAC >>
-  metis_tac[]
+  mp_tac (own_scaled scaled_wf_run_rel_trans) >> simp[]
 QED
 
 Theorem asm_splice_window_within_own:
@@ -62,9 +90,7 @@ Proof
   strip_tac >> BETA_TAC >> strip_tac >>
   `pat <> []` by fs[asm_splice_ok_def] >>
   `asm_static_wf (pre ++ repl ++ post)` by
-    (`!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pre ++ repl ++ post))` by
-       (gvs[asm_splice_ok_def, label_refs_append] >> metis_tac[]) >>
-     drule_all asm_splice_static_wf >> simp[]) >>
+    (drule_all asm_splice_static_wf_src >> simp[]) >>
   simp[] >> qexists_tac `2` >> rpt gen_tac >> strip_tac >>
   qabbrev_tac `shift = \s. sym_with_pc
     (splice_pc (LENGTH pre) (LENGTH pat) (LENGTH repl) s.sym_base.as_pc) s` >>
@@ -173,6 +199,16 @@ Proof
    disch_then ACCEPT_TAC
 QED
 
+Overload own_plain_window = ``\pre pat repl post.
+  !env own ss. ss.sym_base.as_pc = LENGTH pre /\ ss.sym_base.as_stack = [] ==>
+    ?j j'. 0 < j /\ j' <= 2 * j /\
+      own_window_results pre pat repl post env own ss j j' /\
+      sym_prefix_all (sym_steps_own (pre ++ pat ++ post) env own)
+        (λi stk. asm_plain_inst i) (λi. F) (pre ++ pat ++ post) j ss /\
+      sym_prefix_all (sym_steps_own (pre ++ repl ++ post) env own)
+        (λi stk. asm_plain_inst i) (λi. F) (pre ++ repl ++ post) j' ss /\
+      (sym_terminal (sym_steps_own (pre ++ pat ++ post) env own j ss) ==> j' <= 2)``
+
 (* A straight window may halt early, but any executed instruction is plain. *)
 Theorem own_window_plain_within:
   (!env own ss. ss.sym_base.as_pc = LENGTH pre /\ ss.sym_base.as_stack = [] ==>
@@ -221,31 +257,17 @@ Theorem sym_steps_own_straight_prefix[local]:
     sym_prefix_all (sym_steps_own p env own) (λi stk. asm_plain_inst i)
       (λi. F) p n ss
 Proof
-  Induct >- simp[] >> rpt gen_tac >> strip_tac >>
-  `ss.sym_base.as_pc < LENGTH p /\ asm_plain_inst (EL ss.sym_base.as_pc p) /\
-    (0 < n ==> EL ss.sym_base.as_pc p <> AsmOp "JUMP" /\
-               EL ss.sym_base.as_pc p <> AsmOp "JUMPI")` by
-    (qpat_assum `!i. i < SUC n ==> _`
-       (qspec_then `0` (ACCEPT_TAC o SIMP_RULE (srw_ss()) []))) >>
-  mp_tac (Q.INST [`stepf` |-> `sym_step_own p env own`,
-    `runf` |-> `sym_steps_own p env own`, `p` |-> `p`,
-    `P` |-> `λi stk. asm_plain_inst i`, `Q` |-> `λi. F`]
-    (INST_TYPE [alpha |-> ``:asm_inst``] sym_prefix_all_suc)) >>
-  (impl_tac >- simp[sym_steps_own_def]) >>
-  disch_then (fn th => PURE_ONCE_REWRITE_TAC [th]) >> simp[] >>
-  Cases_on `sym_step_own p env own (EL ss.sym_base.as_pc p) ss` >>
-  simp[] >> rename1 `_ = SymOK next` >>
-  Cases_on `n = 0` >- (BETA_TAC >> simp[]) >>
-  `next.sym_base.as_pc = ss.sym_base.as_pc + 1`
-    by (drule_at (Pos last) sym_step_own_pc_next >> simp[]) >>
-  qpat_x_assum `!ss. _ ==> sym_prefix_all _ _ _ _ _ _`
-    (qspec_then `next` mp_tac) >>
-  (impl_tac >- (rpt gen_tac >> strip_tac >>
-    qpat_assum `!i. i < SUC n ==> _` (qspec_then `SUC i`
-      (mp_tac o SIMP_RULE (srw_ss()) [DECIDE ``pc + SUC i = (pc + 1) + i``])) >>
-    (impl_tac >- first_assum ACCEPT_TAC) >>
-    strip_tac >> pure_asm_rewrite_tac [] >> simp[])) >>
-  disch_then (ACCEPT_TAC o SIMP_RULE (srw_ss()) [])
+  rpt gen_tac >> strip_tac >> qx_genl_tac [`m`, `t`] >> strip_tac >>
+  `t.sym_base.as_pc = ss.sym_base.as_pc + m` by
+    (irule own_straight_steps_pc >> goal_assum (drule_at Any) >>
+     qx_gen_tac `i` >> strip_tac >>
+     `i < n /\ SUC i < n` by decide_tac >>
+     qpat_assum `!i. i < n ==> _` (qspec_then `i` mp_tac) >> simp[]) >>
+  qpat_assum `!i. i < n ==> _` (qspec_then `m` mp_tac) >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `t.sym_base.as_pc = _` (PURE_ONCE_REWRITE_TAC o single) >>
+  simp_tac bool_ss [] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Overload asm_straight_plain = ``λi. asm_plain_inst i /\
@@ -287,19 +309,21 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-Theorem own_window_straight_within:
+Theorem own_window_straight_prefixes:
   pat <> [] /\ LENGTH repl <= 2 /\ LENGTH repl <= 2 * LENGTH pat /\
   EVERY asm_straight_plain pat /\ EVERY asm_straight_plain repl /\
   (!env own ss. ss.sym_base.as_pc = LENGTH pre /\ ss.sym_base.as_stack = [] ==>
      own_window_results pre pat repl post env own ss (LENGTH pat) (LENGTH repl)) ==>
-  own_window_within pre pat repl post
+  (!env own ss. ss.sym_base.as_pc = LENGTH pre /\ ss.sym_base.as_stack = [] ==>
+    ?j j'. 0 < j /\ j' <= 2 * j /\
+      own_window_results pre pat repl post env own ss j j' /\
+      sym_prefix_all (sym_steps_own (pre ++ pat ++ post) env own)
+        (λi stk. asm_plain_inst i) (λi. F) (pre ++ pat ++ post) j ss /\
+      sym_prefix_all (sym_steps_own (pre ++ repl ++ post) env own)
+        (λi stk. asm_plain_inst i) (λi. F) (pre ++ repl ++ post) j' ss /\
+      (sym_terminal (sym_steps_own (pre ++ pat ++ post) env own j ss) ==> j' <= 2))
 Proof
   strip_tac >>
-  mp_tac own_window_plain_within >>
-  (impl_tac >- suspend "certificate") >> disch_then ACCEPT_TAC
-QED
-
-Resume own_window_straight_within[certificate]:
   rpt gen_tac >> strip_tac >>
   `0 < LENGTH pat` by (Cases_on `pat` >> fs[]) >>
   `own_window_results pre pat repl post env own ss (LENGTH pat) (LENGTH repl)` by
@@ -314,4 +338,28 @@ Resume own_window_straight_within[certificate]:
   fs[] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Finalise own_window_straight_within
+Theorem asm_splice_plain_within_own:
+  asm_splice_ok pat repl /\
+  (!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pre ++ pat ++ post))) /\
+  (asm_static_wf (pre ++ pat ++ post) ==> own_plain_window pre pat repl post) ==>
+  asm_within_own (pre ++ pat ++ post) (pre ++ repl ++ post)
+Proof
+  strip_tac >> match_mp_tac asm_splice_window_within_own >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  strip_tac >> match_mp_tac own_window_plain_within >> simp[]
+QED
+
+Theorem own_window_straight_within:
+  pat <> [] /\ LENGTH repl <= 2 /\ LENGTH repl <= 2 * LENGTH pat /\
+  EVERY asm_straight_plain pat /\ EVERY asm_straight_plain repl /\
+  (!env own ss. ss.sym_base.as_pc = LENGTH pre /\ ss.sym_base.as_stack = [] ==>
+     own_window_results pre pat repl post env own ss (LENGTH pat) (LENGTH repl)) ==>
+  own_window_within pre pat repl post
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`pre` |-> `pre`, `pat` |-> `pat`, `repl` |-> `repl`,
+    `post` |-> `post`] own_window_straight_prefixes) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (ACCEPT_TAC o MATCH_MP own_window_plain_within)
+QED

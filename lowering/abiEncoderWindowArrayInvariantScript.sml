@@ -217,7 +217,9 @@ Proof
       simp_tac bool_ss [])
   >- decide_tac
   >- decide_tac
-  >- (full_simp_tac bool_ss [venomMemDefsTheory.regions_disjoint_def] >> decide_tac) >>
+  >- (qpat_x_assum `venomMemDefs$regions_disjoint (sb,cap) (d,_)` mp_tac >>
+      pure_rewrite_tac[venomMemDefsTheory.regions_disjoint_def] >>
+      decide_tac) >>
   rpt strip_tac >>
   `inst.inst_id IN ids` by
     (qpat_x_assum `_ SUBSET ids` mp_tac >>

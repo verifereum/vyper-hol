@@ -3,8 +3,9 @@ Theory bodyFullRaiseCustomError
 Ancestors
   bodyActiveStmtCallsMods[qualified]
   bodyFullCustomErrorSource bodyFullCustomErrorRaiseSupport
+  bodyCustomErrorLookup vyperTypeContractStaticMaps vyperTypeContract[qualified]
   bodyFullCustomErrorLayout bodyFullCustomErrorExit
-  bodyFullCustomErrorTailMods gasOutcomeFullBindMods gasExemptCertMods
+  gasOutcomeFullBindMods gasExemptCertMods
   createCtorEncoderReadMods bodyFullBopRestWordSource
   bodyFullCustomErrorEncode bodyFullExtCallPosList bodyFullExtCallBufferSetup
   bodyFullExtCallRequestPostGasPacking bodyFullHashKeccakFixed[qualified,ignore_grammar]
@@ -22,6 +23,28 @@ Ancestors
   ptrDiscipline venomMemDefs fragGasOriginPtrLoop fragExec
   list pair words arithmetic
   bodyFullPostsMods[qualified] bodyFullPredsMods[qualified] bodyInvSplit[qualified]
+
+Theorem custom_error_ctor_tail[local]:
+  build_custom_error_data tenv name formals vs = SOME data /\
+  ~u.vs_halted /\ t.vs_returndata = data /\
+  (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+     (u,Gu,tu) [] (Abort Revert_abort t,Gexit,tt)) ==>
+  gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
+    (bind (lift_option (build_custom_error_data tenv name formals vs)
+       "custom error encoding") (\data. raise (Error (RevertData data))))
+    (mid,u,Gu,tu) Q
+    (\H res ee gt r.
+       (!tail. stmt_exit_ptr (RetQ H) (ee with gas_obs := tail) res gt r) /\
+       (!ir v. r = IntRet ir v ==> ctor_immutable_kept lo accs cenv cx s0 tn0 v (SND gt)) /\
+       halt_exit H cx ee res r /\
+       (ctx_has_dalloca ctx ==>
+         !s. (r = Halt s \/ ?ir. r = IntRet ir s) ==> allocas_below_fmp s))
+Proof
+  strip_tac >> irule gas_outcome_full_mods_exit >> simp[] >>
+  qexistsl_tac [`Gexit`,`mid`,`Abort Revert_abort t`,`INR (Error (RevertData data))`,`tt`] >>
+  simp[bind_def, lift_option_def, raise_def, return_def, exit_result_def,
+       stmt_exit_ptr_def, expr_exit_def, halt_exit_def]
+QED
 
 Theorem compile_raise_custom_frag_full_at_support:
   !support_tops cx err DF lo d PG tops bindings ctx shadow_ctx func shadow_func cenv env
@@ -51,7 +74,7 @@ Theorem compile_raise_custom_frag_full_at_support:
       cx RetQ cenv ret_ty ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Raise (RaiseCustomError err)))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise (RaiseCustomError err)]) (stmt_env cenv lctx ret_ty (Raise (RaiseCustomError err)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty
         (gas_shadow_stmt (Raise (RaiseCustomError err))))
       (eval_stmt cx (Raise (RaiseCustomError err))) es
@@ -114,7 +137,7 @@ Proof
       pop_assum (strip_assume_tac o BETA_RULE) >>
       simp[] >> drule_all augassign_expr_exit_to_stmt_exit >>
       disch_then (qspecl_then [`gt`,`RetQ`] strip_assume_tac) >>
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      asm_rewrite_tac[] >> rpt strip_tac >> gvs[expr_exit_def]) >>
   suspend "arguments"
 QED
 
@@ -177,7 +200,9 @@ Resume compile_raise_custom_frag_full_at_support[nullary]:
          (mp_tac o PURE_ONCE_REWRITE_RULE [eq] o Q.SPEC `[]`)) >>
      simp_tac bool_ss [Once evaluate_def, return_def, pairTheory.PAIR_EQ, sumTheory.INL_11] >>
      strip_tac >> sym_tac >> first_assum ACCEPT_TAC) >>
-  `params = []` by fs[Abbr `tys`] >>
+  `params = []` by
+    (qpat_assum `arg_types_fit (MAP expr_type args) (MAP SND params)`
+       (mp_tac o MATCH_MP arg_types_fit_LENGTH) >> simp[]) >>
   `build_custom_error_data (get_tenv cx) (SND id) (MAP SND params) [] =
       SOME selector` by
     simp[Abbr `selector`, build_custom_error_data_def, vyper_to_abi_def,
@@ -218,7 +243,7 @@ Resume compile_raise_custom_frag_full_at_support[nullary]:
      `w2n w + 32 <= v.vs_alloca_next` by decide_tac >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`t`,`Gexit`,`tt`] strip_assume_tac) >>
-  irule custom_error_tail_outcome_mods >>
+  irule custom_error_ctor_tail >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Gexit`,`selector`,`t`,`tt`] >>
   conj_tac
@@ -266,16 +291,23 @@ Resume compile_raise_custom_frag_full_at_support[payload]:
        (ACCEPT_TAC o PURE_REWRITE_RULE [APPEND_NIL] o Q.SPEC `[]`)) >>
   `LENGTH args = LENGTH vs /\ LENGTH args = LENGTH (MAP SND params)` by
     (drule LIST_REL_LENGTH >> simp[] >>
-     qpat_assum `MAP expr_type args = _`
-       (mp_tac o Q.AP_TERM `LENGTH:type list -> num`) >> simp[]) >>
-  `arg_types_fit (MAP expr_type args) (MAP SND params)` by
-    (qpat_assum `MAP expr_type args = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
-     simp[arg_types_fit_LIST_REL, LIST_REL_refl, arg_type_fits_refl]) >>
+     drule arg_types_fit_LENGTH >> simp[]) >>
+  `params_ok (get_tenv cx) params` by
+    (qpat_assum `body_const_cells_agree mods cx env es`
+       (strip_assume_tac o REWRITE_RULE [body_const_cells_agree_def]) >>
+     `ALOOKUP mods (FST id) = SOME etops` by
+       (drule_then (qspec_then `FST id` (fn th => PURE_REWRITE_TAC [GSYM th]))
+          bodyInvCodePropsTheory.contract_inv_module_codes >>
+        first_assum ACCEPT_TAC) >>
+     drule_then assume_tac lookup_custom_error_args_in_mem >>
+     drule_all_then
+       (mp_tac o SIMP_RULE bool_ss [vyperTypeContractTheory.check_toplevel_decl_def, LET_THM])
+       check_contract_toplevel_decl_MEM_checked >>
+     drule_then (fn th => simp[th]) contract_inv_type_env) >>
   `EVERY (well_formed_type (get_tenv cx)) (MAP SND params)` by
-    (qpat_assum `MAP expr_type args = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
-     simp[NoAsms, EVERY_MAP, EVERY_MEM, well_formed_type_def] >>
-     rpt strip_tac >> irule expr_body_pre_mods_type_evaluates >>
-     qexistsl_tac [`cenv`,`env`,`es`,`mods`] >> metis_tac[]) >>
+    (fs[vyperTypeContractTheory.params_ok_def, EVERY_MAP, combinTheory.o_DEF,
+        EVERY_MEM, FORALL_PROD] >>
+     metis_tac[assignable_type_well_formed]) >>
   `sfields_tenv_consistent cenv.ce_struct_fields (get_tenv cx)` by
     (drule_then (ACCEPT_TAC o CONJUNCT1)
        internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout) >>
@@ -317,6 +349,75 @@ Resume compile_raise_custom_frag_full_at_support[payload]:
    abi = abi_size_bound cenv.ce_struct_fields (TupleT tys) /\ n = abi + 32 /\
    selector = function_selector (SND id) (vyper_to_abi_types (get_tenv cx) (MAP SND params))` by
     (rpt conj_tac >> first_assum (ACCEPT_TAC o PURE_REWRITE_RULE [markerTheory.Abbrev_def])) >>
+  `EVERY (assignable_type (get_tenv cx)) (MAP SND params)` by
+    (`MEM (FST id,etops) mods` by
+       (irule alistTheory.ALOOKUP_MEM >>
+        qpat_assum `contract_inv mods exps ctx cenv cx`
+          (mp_tac o MATCH_MP bodyInvCodePropsTheory.contract_inv_module_codes) >>
+        disch_then (qspec_then `FST id` (fn th => PURE_REWRITE_TAC [GSYM th])) >>
+        first_assum ACCEPT_TAC) >>
+     `MEM (ErrorDecl (SND id) params) etops` by
+       (irule bodyCustomErrorLookupTheory.lookup_custom_error_args_in_mem >>
+        first_assum ACCEPT_TAC) >>
+     drule bodyCallLivenessTheory.body_const_cells_agree_runtime_check >>
+     simp_tac bool_ss [optionTheory.IS_SOME_EXISTS] >>
+     disch_then (qx_choose_then `art` assume_tac) >>
+     `check_toplevel_decl mods art (FST id) (ErrorDecl (SND id) params)` by
+       (map_every (fn q => qpat_assum q mp_tac)
+          [`MEM (FST id,etops) mods`, `MEM (ErrorDecl (SND id) params) etops`,
+           `check_contract F cx.layouts cx.txn.target mods = SOME art`] >>
+        POP_ASSUM_LIST (K ALL_TAC) >>
+        simp[vyperTypeContractTheory.check_contract_def, EVERY_MEM, AllCaseEqs()] >>
+        rpt strip_tac >>
+        qpat_assum `!e. MEM e mods ==> check_module _ _ _ _ _ _ e`
+          (qspec_then `(FST id,etops)` (drule_then
+            (strip_assume_tac o SIMP_RULE bool_ss
+              [vyperTypeContractTheory.check_module_def, EVERY_MEM, FST, SND]))) >>
+        qpat_assum `!e. MEM e etops ==> check_toplevel_decl _ _ _ e`
+          (qspec_then `ErrorDecl (SND id) params` (drule_then mp_tac)) >>
+        qpat_assum `live_artifact _ _ _ _ _ = art` (fn th => simp_tac bool_ss [th])) >>
+     drule_then (fn th => PURE_REWRITE_TAC [th]) bodyInvMetadataPropsTheory.contract_inv_type_env >>
+     qpat_x_assum `check_toplevel_decl mods art _ _` mp_tac >>
+     simp[vyperTypeContractTheory.check_toplevel_decl_def, vyperTypeContractTheory.params_ok_def,
+          EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD] >>
+     disch_then (ACCEPT_TAC o CONJUNCT2)) >>
+  `!ty. MEM ty tys ==> abi_enc_plan (get_tenv cx) ty
+    (type_to_abi_enc_info cenv.ce_struct_fields cenv ty)` by
+    (qx_gen_tac `ty` >> simp_tac bool_ss [MEM_EL] >>
+     disch_then (qx_choose_then `i` strip_assume_tac) >>
+     `i < LENGTH args` by
+       (qpat_assum `tys = MAP _ args` (fn th => qpat_assum `i < LENGTH tys`
+          (ACCEPT_TAC o REWRITE_RULE [th,LENGTH_MAP]))) >>
+     `i < LENGTH (MAP SND params)` by decide_tac >>
+     qpat_assum `!i. i < LENGTH (args:expr list) ==> ?e sv v raw si sm ss vv tv param_tv copy. _`
+       (drule_then (qx_choosel_then
+         [`e`,`sv`,`v`,`raw`,`row_start`,`row_mid`,`row_end`,`vv`,`tv`,`param_tv`,`copy`]
+         (map_every assume_tac o CONJUNCTS))) >>
+     `ty = lowered_value_type cenv e` by
+       (qpat_assum `ty = EL i tys` (fn th => PURE_REWRITE_TAC [th]) >>
+        qpat_assum `e = EL i args` (fn th => PURE_REWRITE_TAC [th]) >>
+        qpat_assum `tys = MAP _ args` (fn th => PURE_REWRITE_TAC [th]) >>
+        qpat_assum `i < LENGTH args` (fn th => simp_tac bool_ss [th,EL_MAP])) >>
+     `assignable_type (get_tenv cx) (EL i (MAP SND params))` by
+       (qpat_assum `EVERY _ (MAP SND params)` (mp_tac o REWRITE_RULE [EVERY_EL]) >>
+        disch_then (qspec_then `i` (drule_then ACCEPT_TAC))) >>
+     `assignable_type (get_tenv cx) ty` by
+       (irule (cj 1 placeRelayoutSemanticTheory.arg_type_fits_source_assignable) >>
+        qpat_assum `ty = lowered_value_type cenv e`
+          (fn th => PURE_REWRITE_TAC [th]) >>
+        conj_tac
+        >- (qexists_tac `EL i (MAP SND params)` >> conj_tac >> first_assum ACCEPT_TAC) >>
+        qpat_assum `evaluate_type _ (lowered_value_type cenv e) = SOME tv`
+          (fn th => simp_tac bool_ss [well_formed_type_def,th,optionTheory.IS_SOME_DEF])) >>
+     qpat_assum `ty = lowered_value_type cenv e` (SUBST_ALL_TAC) >>
+     irule exprSimAbiEncodePlanTranslationTheory.abi_encode_translated_plan >>
+     conj_tac >- (qexists_tac `tv` >> first_assum ACCEPT_TAC) >>
+     NTAC 2 (conj_tac >- first_assum ACCEPT_TAC) >>
+     qexists_tac `get_tenv cx` >>
+     simp_tac bool_ss [finite_mapTheory.SUBMAP_REFL] >>
+     conj_tac
+     >- drule_then (ACCEPT_TAC o cj 3) internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >>
+     first_assum ACCEPT_TAC) >>
   `emit_void MSTORE [buf.buf_operand;Lit (calldata_method_id selector)] sm = ((),ss)` by
     (qpat_assum `n2w _ = calldata_method_id selector` (fn th =>
        qpat_assum `emit_void MSTORE _ sm = _` (ACCEPT_TAC o PURE_REWRITE_RULE [th]))) >>
@@ -328,7 +429,19 @@ Resume compile_raise_custom_frag_full_at_support[payload]:
       `enc_start` |-> `st`, `enc_end` |-> `en`,
       `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
     custom_error_encode_payload) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  impl_tac
+  >- (NTAC 4 (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+      NTAC 3 (conj_tac >- first_assum ACCEPT_TAC) >>
+      conj_tac
+      >- (qx_gen_tac `i` >> strip_tac >>
+          qpat_assum `!i. i < LENGTH (args:expr list) ==> ?e sv v raw si sm ss vv tv param_tv copy. _`
+            (drule_then (qx_choosel_then
+              [`e`,`sv`,`v`,`raw`,`si`,`sm`,`ss`,`vv`,`tv`,`param_tv`,`copy`]
+              (map_every assume_tac o CONJUNCTS))) >>
+          qexistsl_tac [`e`,`sv`,`v`,`raw`,`si`,`sm`,`ss`,`vv`,`tv`,`param_tv`,`copy`] >>
+          asm_rewrite_tac[]) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`root`,`w`,`bytes`,`q`,`Gq`,`tq`] strip_assume_tac) >>
   qpat_assum `buf.buf_operand = Var root` (fn th => RULE_ASSUM_TAC (PURE_REWRITE_RULE [th])) >>
   `ptr_covers Gq tq root q (32 + LENGTH bytes)` by
@@ -342,7 +455,7 @@ Resume compile_raise_custom_frag_full_at_support[payload]:
   simp_tac bool_ss [optionTheory.option_case_def] >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qx_choosel_then [`t`,`Gexit`,`tt`] strip_assume_tac) >>
-  irule custom_error_tail_outcome_mods >>
+  irule custom_error_ctor_tail >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Gexit`,`selector ++ bytes`,`t`,`tt`] >>
   conj_tac
@@ -382,7 +495,7 @@ Theorem compile_raise_custom_frag_full:
       cx RetQ cenv ret_ty ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Raise (RaiseCustomError err)))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise (RaiseCustomError err)]) (stmt_env cenv lctx ret_ty (Raise (RaiseCustomError err)))
       (stmt_env (gas_shadow_env T cenv) lctx ret_ty
         (gas_shadow_stmt (Raise (RaiseCustomError err))))
       (eval_stmt cx (Raise (RaiseCustomError err))) es

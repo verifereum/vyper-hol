@@ -34,7 +34,8 @@ Theorem sha_emit_tail_frame_at:
     ghost_inv_at D lo d cenv cx (es with outcomes := SOME rest) Gf tf
       (t with vs_inst_idx := s.vs_inst_idx+4) /\
     ghost_kept_at lo cenv es sa G tn s Gf tf /\ op_taint tf op = {} /\
-    op_prov Gf op = NONE
+    op_prov Gf op = NONE /\
+    ctor_immutable_kept lo [] cenv cx s tn (t with vs_inst_idx := s.vs_inst_idx+4) tf
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all emitted_insts_sha256_tail >> strip_tac >> gvs[] >>

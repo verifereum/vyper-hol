@@ -53,8 +53,12 @@ Proof
   drule ld_sync_active >> simp[] >> strip_tac >>
   drule ld_sync_ghosts >> simp[] >> strip_tac >>
   drule ld_sync_memory >> strip_tac >>
-  `access_ok lo G fn inst s` by metis_tac[ld_sync_access_ok] >>
-  `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok] >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  `access_ok lo G fn inst s` by metis_tac[ld_sync_access_ok_nonwindow] >>
+  `taint_ok fn tn inst s` by metis_tac[ld_sync_taint_ok_nonwindow] >>
   `inst_wf inst` by
     (fs[fn_inst_wf_def, fn_insts_def, o1PassContractTheory.fn_insts_blocks_MEM] >>
      metis_tac[]) >>

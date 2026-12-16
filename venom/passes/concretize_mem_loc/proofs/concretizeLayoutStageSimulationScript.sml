@@ -10,6 +10,75 @@ Ancestors
   frameDecoratedPrefix frameFinitePrefix o1SafeUpto rich_list concretizeLayoutCanonicalBaseTerminalExit
   passSharedFrame passSharedDefs concretizeLayoutCanonicalCallEntry concretizeLayoutSelectedBaseInterface concretizeLayoutCanonicalBlock
   concretizeLayoutCanonicalDeferred concretizeLayoutCanonicalRunNext
+  concretizeLayoutCanonicalBaseCorridor
+  decodeAbortBlock[qualified] simplifyCfgDataflow[qualified]
+
+Triviality layout_copy_phi_var_same_insts:
+  !op f x. copy_phi_var op f x ==> !g. fn_insts f = fn_insts g ==>
+    copy_phi_var op g x
+Proof
+  rpt strip_tac >> drule unitShapeDefsTheory.copy_phi_var_mono >>
+  disch_then irule >> simp[]
+QED
+
+Theorem layout_decode_stop_same_blocks:
+  g.fn_blocks = h.fn_blocks ==>
+  decode_stop G tn g s = decode_stop G tn h s
+Proof
+  strip_tac >>
+  `fn_insts g = fn_insts h` by simp[venomInstTheory.fn_insts_def] >>
+  `!v. retpc_var g v = retpc_var h v` by
+    (simp[unitShapeDefsTheory.retpc_var_def] >> metis_tac[layout_copy_phi_var_same_insts]) >>
+  simp[decode_stop_def, decode_prefix_reloc_ok_def,
+       decodeAbortDefsTheory.in_decode_abort_prefix_def]
+QED
+
+Theorem layout_metadata_stopped_reach:
+  (!g. (back g).fn_blocks = g.fn_blocks) /\
+  (!nm g. lookup_function nm B.ctx_functions = SOME g ==>
+     lookup_function nm C.ctx_functions = SOME (back g)) /\
+  B.ctx_entry = C.ctx_entry /\
+  (!fuel i s. step_inst fuel B i s = step_inst fuel C i s) ==>
+  !v stk PG G tn g i s.
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      v B stk PG G tn g i s ==>
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      v C (MAP (\d. d with cf_fn := back d.cf_fn) stk) PG G tn (back g) i s
+Proof
+  strip_tac >>
+  `!g. fn_entry_label (back g) = fn_entry_label g /\
+       (!i s. active_inst (back g) i s = active_inst g i s) /\
+       (!s t. enters_block (back g) s t = enters_block g s t) /\
+       (!args s. setup_callee (back g) args s = setup_callee g args s) /\
+       (!s G tn. entry_prov (back g) s G = entry_prov g s G /\
+                 entry_taint_vars (back g) s tn = entry_taint_vars g s tn)` by
+    simp[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def,
+         active_inst_def, enters_block_def, setup_callee_def,
+         entry_prov_def, entry_taint_vars_def] >>
+  `!g G tn s. decode_stop G tn (back g) s = decode_stop G tn g s` by
+    simp[layout_decode_stop_same_blocks] >>
+  `!Q v X stk PG G tn g i s. frame_reachable_while Q v X stk PG G tn g i s ==>
+      X = B /\ Q = (\G tn fn inst s. ~decode_stop G tn fn s) ==>
+      frame_reachable_while Q v C
+        (MAP (\d. d with cf_fn := back d.cf_fn) stk) PG G tn (back g) i s`
+  suffices_by simp[] >>
+  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac
+  >- (rpt strip_tac >> gvs[] >>
+      irule frame_reachable_while_entry >> metis_tac[])
+  >- (rpt strip_tac >> gvs[] >>
+      irule frame_reachable_while_next >> simp[] >> metis_tac[])
+  >- (rpt strip_tac >> gvs[] >>
+      rename1 `enters_block g t s1` >>
+      `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) v C
+        (MAP (\d. d with cf_fn := back d.cf_fn) stk) PG
+        (entry_prov (back g) t G) (entry_taint_vars (back g) t tn)
+        (back g) i' s1` suffices_by simp[] >>
+      irule frame_reachable_while_block >> simp[] >> metis_tac[])
+  >- (rpt strip_tac >> gvs[] >>
+      irule frame_reachable_while_call >> simp[] >> metis_tac[]) >>
+  rpt strip_tac >> gvs[] >>
+  drule frame_reachable_while_ret >> simp[] >> disch_then irule >> metis_tac[]
+QED
 
 (* The generic selected driver is the only recursive simulation used here. *)
 Theorem layout_stage_selected_run_fuel_headroom_static:
@@ -19,6 +88,7 @@ Theorem layout_stage_selected_run_fuel_headroom_static:
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
   layout_cut_safe D lo ncut vs0 C qend /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
   vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -61,6 +131,7 @@ Theorem layout_stage_selected_run_fuel:
   ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
   EVERY wf_function C.ctx_functions /\
   layout_cut_safe D lo ncut vs0 C qend /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
   vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
@@ -165,6 +236,7 @@ Theorem layout_stage_terminating_events:
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
@@ -511,12 +583,15 @@ Proof
      qpat_x_assum `mem_inv raw_mem_ok C vs` mp_tac >>
      simp[unitMemInvTheory.mem_inv_raw_reachable] >> strip_tac >>
      first_x_assum drule >>
-     simp[unitMemInvTheory.raw_mem_ok_def, inst_mem_ok_in_fn_def]) >>
+     simp[unitMemInvTheory.raw_mem_ok_def, inst_mem_ok_in_fn_def,
+          decodeAbortDefsTheory.decode_read_at_def]) >>
   `ctx_has_dalloca B = ctx_has_dalloca C /\ fixed_region_reserved lo B` by
     (conj_tac
      >- simp[Abbr `B`, ctx_has_dalloca_def, EXISTS_MAP, venomInstTheory.fn_insts_def] >>
      qpat_x_assum `fixed_region_reserved lo C` mp_tac >>
      simp[Abbr `B`, fixed_region_reserved_def]) >>
+  `!g G tn s. decode_stop G tn (unlift g) s = decode_stop G tn g s` by
+      simp[layout_decode_stop_same_blocks] >>
   `!g i s G tn. access_ok lo G (unlift g) i s = access_ok lo G g i s /\
                  taint_ok (unlift g) tn i s = taint_ok g tn i s` by
     simp[access_ok_def, taint_ok_def, in_revert_forward_def] >>
@@ -566,9 +641,10 @@ Proof
      `fn_insts g = fn_insts h /\ pointer_derived_vars g = pointer_derived_vars h /\
       alloca_roots g = alloca_roots h` by (first_x_assum (K ALL_TAC) >> metis_tac[]) >>
      `ptr_roots P g = ptr_roots P h` by simp[ptr_roots_def] >>
+     `fn_obs g = fn_obs h` by metis_tac[fn_obs_insts_cong] >>
      simp[fn_ptr_ok_def, fn_pv_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
           pointerConfinedDefsTheory.affine_pointer_ops_def,
-          pointerConfinedDefsTheory.phi_pv_all_var_def]) >>
+          phi_ptr_ok_def]) >>
   `!g. (lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
     (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
   `!P g. fn_ptr_ok P (lift g) = fn_ptr_ok P g /\
@@ -585,19 +661,15 @@ Proof
      conj_tac >- (qpat_assum `EVERY (\g. fn_ptr_ok P g /\ _) C.ctx_functions` mp_tac >>
                   simp[Abbr `B`, EVERY_MAP, combinTheory.o_DEF]) >>
      rpt gen_tac >> strip_tac >>
-     qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
-       (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
-     first_x_assum drule >> simp[]) >>
-  `!op g x. copy_phi_var op g x ==> !h. fn_insts g = fn_insts h ==>
-            copy_phi_var op h x` by
-    (rpt (pop_assum kall_tac) >> ho_match_mp_tac unitShapeDefsTheory.copy_phi_var_ind >>
-     rpt conj_tac >> rpt strip_tac >>
-     metis_tac[unitShapeDefsTheory.copy_phi_var_rules]) >>
+     `!g. (unlift g).fn_blocks = g.fn_blocks` by simp[] >>
+     drule_all_then strip_assume_tac
+        (Q.INST [`back` |-> `unlift`] layout_metadata_stopped_reach) >>
+     first_x_assum drule >> simp[ptr_state_ok_def]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==>
        gas_var g = gas_var h /\ retpc_var g = retpc_var h` by
     (rpt strip_tac >> `fn_insts g = fn_insts h` by metis_tac[] >>
      simp[FUN_EQ_THM, unitShapeDefsTheory.gas_var_def, unitShapeDefsTheory.retpc_var_def] >>
-     metis_tac[]) >>
+     metis_tac[layout_copy_phi_var_same_insts]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==>
        retpc_shape_ok g = retpc_shape_ok h /\ opaque_use_ok g = opaque_use_ok h` by
     (rpt strip_tac >>
@@ -633,8 +705,8 @@ Proof
      `B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
      simp[EVERY_MEM, MEM_MAP, PULL_EXISTS]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==> !p. is_fn_path g p = is_fn_path h p` by
-    (rpt gen_tac >> strip_tac >> `fn_cfg_edge g = fn_cfg_edge h` by metis_tac[] >>
-     Induct >> simp[is_fn_path_def] >> Cases_on `p` >> simp[is_fn_path_def]) >>
+    (rpt strip_tac >> `fn_cfg_edge g = fn_cfg_edge h` by metis_tac[] >>
+     metis_tac[simplifyCfgDataflowTheory.is_fn_path_edge_mono]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==>
        (fn_defs_reach_uses g = fn_defs_reach_uses h) /\ (all_reachable g = all_reachable h)` by
     (rpt strip_tac >>
@@ -767,6 +839,7 @@ Theorem layout_stage_terminating_context:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
@@ -819,6 +892,7 @@ Theorem layout_stage_prefix_simulation[local]:
   C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\
   lookup_function name C'.ctx_functions = SOME fn' /\ fn_entry_label fn = SOME lbl /\
   s = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|> /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
@@ -1158,6 +1232,8 @@ Proof
         >- simp[Abbr `B`, ctx_has_dalloca_def, EXISTS_MAP, venomInstTheory.fn_insts_def] >>
         qpat_x_assum `fixed_region_reserved lo C` mp_tac >>
         simp[Abbr `B`, fixed_region_reserved_def]) >>
+     `!g G tn s. decode_stop G tn (unlift g) s = decode_stop G tn g s` by
+         simp[layout_decode_stop_same_blocks] >>
      `!g i u G tn. access_ok lo G (unlift g) i u = access_ok lo G g i u /\
                     taint_ok (unlift g) tn i u = taint_ok g tn i u` by
        simp[access_ok_def, taint_ok_def, in_revert_forward_def] >>
@@ -1215,9 +1291,10 @@ Proof
         `fn_insts g = fn_insts h /\ pointer_derived_vars g = pointer_derived_vars h /\
          alloca_roots g = alloca_roots h` by (first_x_assum (K ALL_TAC) >> metis_tac[]) >>
         `ptr_roots P g = ptr_roots P h` by simp[ptr_roots_def] >>
+        `fn_obs g = fn_obs h` by metis_tac[fn_obs_insts_cong] >>
         simp[fn_ptr_ok_def, fn_pv_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
              pointerConfinedDefsTheory.affine_pointer_ops_def,
-             pointerConfinedDefsTheory.phi_pv_all_var_def]) >>
+             phi_ptr_ok_def]) >>
      `!g. (lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
        (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
      `!P g. fn_ptr_ok P (lift g) = fn_ptr_ok P g /\
@@ -1235,19 +1312,15 @@ Proof
             qpat_assum `EVERY (\g. fn_ptr_ok P g /\ _) C.ctx_functions` mp_tac >>
             simp[Abbr `B`, EVERY_MAP, combinTheory.o_DEF]) >>
         rpt gen_tac >> strip_tac >>
-        qpat_assum `!vs0 X stk PG G tn g i u. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
-          (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
-        first_x_assum drule >> simp[]) >>
-     `!op g x. copy_phi_var op g x ==> !h. fn_insts g = fn_insts h ==>
-               copy_phi_var op h x` by
-       (rpt (pop_assum kall_tac) >> ho_match_mp_tac unitShapeDefsTheory.copy_phi_var_ind >>
-        rpt conj_tac >> rpt strip_tac >>
-        metis_tac[unitShapeDefsTheory.copy_phi_var_rules]) >>
+        `!g. (unlift g).fn_blocks = g.fn_blocks` by simp[] >>
+        drule_all_then strip_assume_tac
+           (Q.INST [`back` |-> `unlift`] layout_metadata_stopped_reach) >>
+     first_x_assum drule >> simp[ptr_state_ok_def]) >>
      `!g h. g.fn_blocks = h.fn_blocks ==>
           gas_var g = gas_var h /\ retpc_var g = retpc_var h` by
        (rpt strip_tac >> `fn_insts g = fn_insts h` by metis_tac[] >>
         simp[FUN_EQ_THM, unitShapeDefsTheory.gas_var_def, unitShapeDefsTheory.retpc_var_def] >>
-        metis_tac[]) >>
+        metis_tac[layout_copy_phi_var_same_insts]) >>
      `!g h. g.fn_blocks = h.fn_blocks ==>
           retpc_shape_ok g = retpc_shape_ok h /\ opaque_use_ok g = opaque_use_ok h` by
        (rpt strip_tac >>
@@ -1283,8 +1356,8 @@ Proof
         `B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
         simp[EVERY_MEM, MEM_MAP, PULL_EXISTS]) >>
      `!g h. g.fn_blocks = h.fn_blocks ==> !p. is_fn_path g p = is_fn_path h p` by
-       (rpt gen_tac >> strip_tac >> `fn_cfg_edge g = fn_cfg_edge h` by metis_tac[] >>
-        Induct >> simp[is_fn_path_def] >> Cases_on `p` >> simp[is_fn_path_def]) >>
+       (rpt strip_tac >> `fn_cfg_edge g = fn_cfg_edge h` by metis_tac[] >>
+     metis_tac[simplifyCfgDataflowTheory.is_fn_path_edge_mono]) >>
      `!g h. g.fn_blocks = h.fn_blocks ==>
           (fn_defs_reach_uses g = fn_defs_reach_uses h) /\ (all_reachable g = all_reachable h)` by
        (rpt strip_tac >>
@@ -1397,6 +1470,7 @@ Theorem layout_stage_prefix_events_eventually:
   C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\
   fn_entry_label fn = SOME lbl /\
   s = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|> /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
@@ -1426,34 +1500,6 @@ Proof
   `finite_run_prefix C fn s es0` by
     (simp[Abbr `es0`] >> irule gas_events_blocks_prefix >> gvs[]) >>
   irule layout_stage_prefix_simulation >> metis_tac[]
-QED
-
-(* Root entry, prefix form: the target run has the source's first n GAS
-   events whenever the source has n and is pointer-safe up to its n-th
-   gas reading, whether or not it terminates. *)
-Theorem layout_stage_prefix_events:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc) (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\ dead_wf D /\
-  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
-  (?names. callee_first names C.ctx_functions) /\
-  EVERY all_reachable C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
-  C.ctx_entry = SOME name /\ lookup_function name C.ctx_functions = SOME fn /\
-  fn_entry_label fn = SOME lbl /\
-  s = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|> /\
-  (ctx_has_dalloca C ==>
-     ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
-  o1_ptr_safe_upto D lo n C vs /\ alloca_frontier_upto n C vs /\
-  n <= LENGTH (gas_events_blocks fuel C fn s) ==>
-  ?fuel' fn'. C'.ctx_entry = SOME name /\ lookup_function name C'.ctx_functions = SOME fn' /\
-    fn_entry_label fn' = SOME lbl /\
-    n <= LENGTH (gas_events_blocks fuel' C' fn' s) /\
-    TAKE n (gas_events_blocks fuel' C' fn' s) = TAKE n (gas_events_blocks fuel C fn s)
-Proof
-  simp[o1_run_state_ok_def] >> strip_tac >>
-  drule_all layout_stage_prefix_events_eventually >>
-  disch_then (qx_choosel_then [`k`, `out`] strip_assume_tac) >>
-  qexistsl [`k`, `out`] >>
-  first_x_assum (qspec_then `k` mp_tac) >> simp[]
 QED
 
 (* Ordinary REVERT observes an untainted relocated range. *)
@@ -1536,6 +1582,19 @@ QED
 (* Away from copy corridors, no earlier forward opener straddles the
    current instruction. At a copy opener the dedicated corridor lemma
    observes the final abort without recursing through the ordinary phase. *)
+Triviality layout_decode_payload:
+  layout_canonical_decode_entry q bb s bb' t /\
+  exec_block fuel C bb s = Abort Revert_abort fin /\
+  exec_block fuel C' bb' t = Abort Revert_abort tfin ==>
+  tfin.vs_returndata = fin.vs_returndata
+Proof
+  strip_tac >> fs[layout_canonical_decode_entry_def] >>
+  mp_tac decodeAbortBlockTheory.decode_abort_block_observations >> simp[] >>
+  mp_tac (Q.INST [`fn` |-> `fn'`, `bb` |-> `bb'`, `s` |-> `t`,
+      `C` |-> `C'`] decodeAbortBlockTheory.decode_abort_block_observations) >>
+  simp[] >> rpt strip_tac >> gvs[]
+QED
+
 Theorem layout_selected_payload_induction[local]:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
@@ -1546,6 +1605,7 @@ Theorem layout_selected_payload_induction[local]:
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs0 /\
   ptr_discipline lo C vs0 /\ (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   vs0.vs_allocas = FEMPTY /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   dead_wf D /\ taint_within D C vs0 /\
@@ -1588,6 +1648,7 @@ Proof
   strip_tac >>
   `layout_cut_safe D lo (SUC (LENGTH vs0.vs_gas_readings)) vs0 C qend` by
     (irule layout_cut_safe_whole_run >> metis_tac[]) >>
+  drule_all layout_stage_eom_defined >> strip_tac >>
   `selected_simulation_contract_fuel C C' q0 path
     (layout_canonical_ES D lo vs0 C C' q0 path es qs ass qend)
     (layout_canonical_EB D lo vs0 C C' q0 es qs ass qend)
@@ -1689,13 +1750,19 @@ QED
 Resume layout_selected_payload_induction[block_next]:
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rpt gen_tac >> strip_tac >> gvs[] >>
+  Cases_on `layout_decode_stop_config q`
+  >- (drule_all (SIMP_RULE std_ss [EVAL (Term `2 ** 254:num`)] layout_canonical_decode_pair) >>
+      strip_tac >>
+      metis_tac[layout_decode_payload]) >>
   `finite_step C i s (OK post)` by metis_tac[decorated_execution_erases] >>
   `step_inst fuel C i s = OK post` by
     (irule finite_block_step_fuel_inv >> simp[] >> qexists `bb` >> simp[]) >>
   `?j. layout_canonical_step_witness D lo vs0 C C' q0 (MAP FST path)
       (MAP SND path) ass qend q n i s j t (INL g) /\
       (i.inst_opcode <> NOP ==> get_instruction bb' t.vs_inst_idx = SOME j)` by
-    metis_tac[layout_canonical_block_witness_step] >>
+    (drule_all (SIMP_RULE (srw_ss()) []
+       (Q.INST [`a` |-> `INL g`] layout_canonical_block_witness_step)) >>
+     simp[]) >>
   `joint_segment C q w qe /\ joint_segment C q' w' qe'` by
     metis_tac[decorated_execution_segment] >>
   `selected_segment C q0 path n q w qe /\
@@ -1782,13 +1849,19 @@ QED
 Resume layout_selected_payload_induction[block_exit]:
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   rpt gen_tac >> strip_tac >> gvs[] >>
+  Cases_on `layout_decode_stop_config q`
+  >- (drule_all (SIMP_RULE std_ss [EVAL (Term `2 ** 254:num`)] layout_canonical_decode_pair) >>
+      strip_tac >>
+      metis_tac[layout_decode_payload]) >>
   `finite_step C i s (Abort Revert_abort fin)` by metis_tac[decorated_execution_erases] >>
   `step_inst fuel C i s = Abort Revert_abort fin` by
     (irule finite_block_step_fuel_inv >> simp[] >> qexists `bb` >> simp[]) >>
   `i.inst_opcode <> NOP` by
     (strip_tac >> qpat_x_assum `decorated_step _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[Once decorated_step_cases, step_inst_base_def]) >>
-  drule_all layout_canonical_block_witness_step >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`a` |-> `INL g`] layout_canonical_block_witness_step)) >>
+  strip_tac >>
   `layout_base_lookahead C q0 path q n i s` by
     (irule layout_base_lookahead_exit >>
      qexistsl [`d`, `qe`, `Abort Revert_abort fin`, `w`] >> simp[]) >>
@@ -1903,6 +1976,7 @@ Theorem layout_stage_terminating_context_rel_payload[local]:
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
@@ -2224,12 +2298,15 @@ Proof
      qpat_x_assum `mem_inv raw_mem_ok C vs` mp_tac >>
      simp[unitMemInvTheory.mem_inv_raw_reachable] >> strip_tac >>
      first_x_assum drule >>
-     simp[unitMemInvTheory.raw_mem_ok_def, inst_mem_ok_in_fn_def]) >>
+     simp[unitMemInvTheory.raw_mem_ok_def, inst_mem_ok_in_fn_def,
+          decodeAbortDefsTheory.decode_read_at_def]) >>
   `ctx_has_dalloca B = ctx_has_dalloca C /\ fixed_region_reserved lo B` by
     (conj_tac
      >- simp[Abbr `B`, ctx_has_dalloca_def, EXISTS_MAP, venomInstTheory.fn_insts_def] >>
      qpat_x_assum `fixed_region_reserved lo C` mp_tac >>
      simp[Abbr `B`, fixed_region_reserved_def]) >>
+  `!g G tn s. decode_stop G tn (unlift g) s = decode_stop G tn g s` by
+      simp[layout_decode_stop_same_blocks] >>
   `!g i s G tn. access_ok lo G (unlift g) i s = access_ok lo G g i s /\
                  taint_ok (unlift g) tn i s = taint_ok g tn i s` by
     simp[access_ok_def, taint_ok_def, in_revert_forward_def] >>
@@ -2279,9 +2356,10 @@ Proof
      `fn_insts g = fn_insts h /\ pointer_derived_vars g = pointer_derived_vars h /\
       alloca_roots g = alloca_roots h` by (first_x_assum (K ALL_TAC) >> metis_tac[]) >>
      `ptr_roots P g = ptr_roots P h` by simp[ptr_roots_def] >>
+     `fn_obs g = fn_obs h` by metis_tac[fn_obs_insts_cong] >>
      simp[fn_ptr_ok_def, fn_pv_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
           pointerConfinedDefsTheory.affine_pointer_ops_def,
-          pointerConfinedDefsTheory.phi_pv_all_var_def]) >>
+          phi_ptr_ok_def]) >>
   `!g. (lift g).fn_forced_alloc_positions = g.fn_forced_alloc_positions` by
     (gen_tac >> Cases_on `g.fn_name = name` >> simp[Abbr `lift`]) >>
   `!P g. fn_ptr_ok P (lift g) = fn_ptr_ok P g /\
@@ -2298,19 +2376,15 @@ Proof
      conj_tac >- (qpat_assum `EVERY (\g. fn_ptr_ok P g /\ _) C.ctx_functions` mp_tac >>
                   simp[Abbr `B`, EVERY_MAP, combinTheory.o_DEF]) >>
      rpt gen_tac >> strip_tac >>
-     qpat_assum `!vs0 X stk PG G tn g i s. frame_reachable _ _ _ _ _ _ _ _ _ ==> _`
-       (drule_then (strip_assume_tac o SIMP_RULE bool_ss [])) >>
-     first_x_assum drule >> simp[]) >>
-  `!op g x. copy_phi_var op g x ==> !h. fn_insts g = fn_insts h ==>
-            copy_phi_var op h x` by
-    (rpt (pop_assum kall_tac) >> ho_match_mp_tac unitShapeDefsTheory.copy_phi_var_ind >>
-     rpt conj_tac >> rpt strip_tac >>
-     metis_tac[unitShapeDefsTheory.copy_phi_var_rules]) >>
+     `!g. (unlift g).fn_blocks = g.fn_blocks` by simp[] >>
+     drule_all_then strip_assume_tac
+        (Q.INST [`back` |-> `unlift`] layout_metadata_stopped_reach) >>
+     first_x_assum drule >> simp[ptr_state_ok_def]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==>
        gas_var g = gas_var h /\ retpc_var g = retpc_var h` by
     (rpt strip_tac >> `fn_insts g = fn_insts h` by metis_tac[] >>
      simp[FUN_EQ_THM, unitShapeDefsTheory.gas_var_def, unitShapeDefsTheory.retpc_var_def] >>
-     metis_tac[]) >>
+     metis_tac[layout_copy_phi_var_same_insts]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==>
        retpc_shape_ok g = retpc_shape_ok h /\ opaque_use_ok g = opaque_use_ok h` by
     (rpt strip_tac >>
@@ -2346,8 +2420,8 @@ Proof
      `B.ctx_functions = MAP lift C.ctx_functions` by simp[Abbr `B`] >>
      simp[EVERY_MEM, MEM_MAP, PULL_EXISTS]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==> !p. is_fn_path g p = is_fn_path h p` by
-    (rpt gen_tac >> strip_tac >> `fn_cfg_edge g = fn_cfg_edge h` by metis_tac[] >>
-     Induct >> simp[is_fn_path_def] >> Cases_on `p` >> simp[is_fn_path_def]) >>
+    (rpt strip_tac >> `fn_cfg_edge g = fn_cfg_edge h` by metis_tac[] >>
+     metis_tac[simplifyCfgDataflowTheory.is_fn_path_edge_mono]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==>
        (fn_defs_reach_uses g = fn_defs_reach_uses h) /\ (all_reachable g = all_reachable h)` by
     (rpt strip_tac >>
@@ -2466,7 +2540,8 @@ Proof
   goal_assum (drule_at (Pat `layout_canonical_run _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
   simp[] >> map_every qexists_tac [`P`, `d`, `fuel`, `names`, `qe`, `rpolicy`, `path`] >>
   qpat_x_assum `!k. k < LENGTH path ==> resolved_annotation_edge _ _ _ _ _ _ _ _ _`
-    mp_tac >> simp[]
+    mp_tac >> simp[] >> rpt strip_tac >>
+  qpat_x_assum `!eom. max_live_eom C' = SOME eom ==> _` drule >> simp[]
 QED
 
 Theorem layout_stage_terminating_context_fuel_headroom_static:
@@ -2477,6 +2552,7 @@ Theorem layout_stage_terminating_context_fuel_headroom_static:
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
@@ -2499,6 +2575,7 @@ Theorem layout_stage_context_revert_payload:
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\

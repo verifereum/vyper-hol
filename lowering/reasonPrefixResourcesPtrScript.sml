@@ -97,7 +97,7 @@ Proof
     (strip_tac >> gvs[expr_post_def, expr_val_own_def] >> rpt strip_tac >>
      qpat_x_assum `!tv. _ ==> _` drule_all >> strip_tac >>
      qexists_tac `w` >> simp[] >> metis_tac[]) >>
-  gvs[expr_post_def, expr_val_rel_def, locals_kept_def, popped_kept_def] >>
+  gvs[expr_post_def, expr_val_rel_def, locals_kept_def] >>
   conj_tac
   >- (rpt strip_tac >>
       `not_fresh_at cc x` by

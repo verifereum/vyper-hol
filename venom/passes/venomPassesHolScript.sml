@@ -22,7 +22,6 @@ Ancestors
   fmpPruneSim
   (* lower dload/dloadbytes *)
   lowerDload
-  lowerDloadCoverageOrdinary
   (* branch optimization *)
   branchOpt
   (* single use expansion *)
@@ -30,7 +29,7 @@ Ancestors
   (* assert combiner *)
   assertCombiner
   (* affine folding *)
-  affineFolding
+  affineFolding o2ContractAffineFolding
   (* algebraic optimization *)
   algebraicOpt
   (* mem2var promotion *)
@@ -46,8 +45,12 @@ Ancestors
   o1ContractCfgNormJointCursors
   (* O2 data-section layout and the split-DJMP CFGNormalization stage *)
   o2CfgNormCorrectness
+  o2ContractCfgNormCursorCalls o2ContractCfgNormCursorProjection
+  o2ContractCfgNormCursorReturns o2ContractCfgNormJointCursors
   (* O2 instruction shape, pass contracts and data-reference obligation *)
   o2FunctionInlinerContract o2PassDataRefs
+  (* O2 per-function passes between FmpLowering and FmpPrune *)
+  o2MiddleStretch
   (* memory passes *)
   loadElim
   deadStoreElim

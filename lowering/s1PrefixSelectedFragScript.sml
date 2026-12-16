@@ -37,7 +37,7 @@ Proof
        (strip_assume_tac o REWRITE_RULE [e2eDefsTheory.source_typing_ok_def]) >>
      drule_then (rewrite_tac o single o CONJUNCT2)
        checked_singleton_subst_int_calls >>
-     drule_then ACCEPT_TAC singleton_external_body_calls_live) >>
+     drule_all_then ACCEPT_TAC singleton_external_body_calls_live) >>
   qpat_x_assum `ss = subst_consts_stmts _ _` kall_tac >>
   irule body_stmts_sim_prefix >> simp[] >>
   map_every qexists_tac [`bindings`,`env`,`env'`,`tops`] >> asm_rewrite_tac[]

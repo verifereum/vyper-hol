@@ -385,6 +385,7 @@ val () = holbuild_extra_deps [
   "semantics-build-constraints.txt",
   "../tools/vyper_test_exports.py",
   "../tools/vyper_test_export_plugin.py",
+  "../tools/vyper_annotated_ast.py",
   "../.github/actions/setup-vyper-test-exports/action.yml",
   "vyper-regression"
 ];
@@ -1012,7 +1013,7 @@ in
       "\", \"", jsonp_from_generated, ".provenance\", ",
       "\"../../VYPER_PIN\", \"../semantics-profile.json\", ",
       "\"../semantics-test-constraints.txt\", \"../semantics-build-constraints.txt\", ",
-      "\"../../tools/vyper_test_exports.py\", \"../../tools/vyper_test_export_plugin.py\", ",
+      "\"../../tools/vyper_test_exports.py\", \"../../tools/vyper_test_export_plugin.py\", \"../../tools/vyper_annotated_ast.py\", ",
       "\"../../.github/actions/setup-vyper-test-exports/action.yml\", ",
       "\"../vyper-regression\"];\n", call, "\n"]
     val existing =

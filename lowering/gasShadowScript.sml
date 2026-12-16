@@ -103,7 +103,8 @@ Definition gas_shadow_stmt_def:
 End
 
 Definition gas_shadow_mutability_def:
-  gas_shadow_mutability (Constant e) = Constant (gas_shadow_expr e) /\
+  gas_shadow_mutability (Constant e gb) =
+    Constant (gas_shadow_expr e) (OPTION_MAP gas_shadow_expr gb) /\
   gas_shadow_mutability mut = mut
 End
 

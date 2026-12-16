@@ -8,6 +8,7 @@ Ancestors
   staticAbortOptPruneUnreachableStrictSlots staticAbortOptPruneUnreachableStrictShape
   staticAbortStraight asmOptimizer asmSplice asmSymBridge asmSymSem asmSem asmIR asmSymPc
   finite_map words list rich_list arithmetic pred_set pair alist
+  staticAbortTrace
 
 val rows_unwind = SIMP_RULE (pure_ss ++ boolSimps.UNWIND_ss) [];
 
@@ -93,7 +94,7 @@ Theorem prune_one_covered_rows_mode:
     | AsmOp name =>
         if name="INVALID" then stop 0
         else if name="REVERT" then stop 2
-        else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+        else if static_abort_terminal_asm_opcode name
           then cc.cc_static /\ stop (asm_op_arity name)
         else (case ALOOKUP dup_table name of
           SOME n => n<h /\ next (h+1)
@@ -394,7 +395,7 @@ Theorem prune_one_covered_rows:
     | AsmOp name =>
         if name="INVALID" then stop 0
         else if name="REVERT" then stop 2
-        else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+        else if static_abort_terminal_asm_opcode name
           then cc.cc_static /\ stop (asm_op_arity name)
         else (case ALOOKUP dup_table name of
           SOME n => n<h /\ next (h+1)

@@ -165,13 +165,13 @@ QED
 
 Theorem witness_mixed_phi_refutes_fn_ptr_ok[local]:
   MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
-  inst.inst_opcode = PHI /\
+  inst.inst_opcode = PHI /\ MEM w inst.inst_outputs /\ w IN fn_obs fn /\
   MEM (Var x) inst.inst_operands /\ MEM (Var y) inst.inst_operands /\
   x IN pointer_derived_vars fn (ptr_roots P fn) /\
   y NOTIN pointer_derived_vars fn (ptr_roots P fn) ==>
   ~fn_ptr_ok P fn
 Proof
-  rw[fn_ptr_ok_def, phi_pv_all_var_def] >> metis_tac[]
+  rw[fn_ptr_ok_def, phi_ptr_ok_def, fn_pv_def] >> metis_tac[]
 QED
 
 Theorem inliner_literal_pointer_argument_rejected:
@@ -195,9 +195,14 @@ Proof
   `"inl0_y" IN pointer_derived_vars fn (set ["local";"other"]) /\
    "inl0_x" NOTIN pointer_derived_vars fn (set ["local";"other"])` by
     metis_tac[witness_closure_member] >>
+  `"inl0_joined" IN fn_obs fn` by
+    (simp[IN_DEF] >>
+     irule (CONJUNCT1 fn_obs_rules) >>
+     qexists_tac `HD (FILTER (\i. i.inst_opcode = MLOAD) (fn_insts fn))` >>
+     unabbrev_all_tac >> EVAL_TAC) >>
   irule witness_mixed_phi_refutes_fn_ptr_ok >>
   qexistsl_tac [`LAST fn.fn_blocks`, `HD (LAST fn.fn_blocks).bb_instructions`,
-                `"inl0_y"`, `"inl0_x"`] >>
+                `"inl0_joined"`, `"inl0_y"`, `"inl0_x"`] >>
   asm_simp_tac std_ss [] >> unabbrev_all_tac >> EVAL_TAC
 QED
 

@@ -5,9 +5,10 @@ Ancestors
   o1LowerDloadRunnerEndpoints o1LowerDloadUnchangedFetch
   o1LowerDloadRunnerBoundary o1ContractSimplifyCfg o1ContractSimplifyCfgSrcFrame o1PassContract ptrDiscipline o1SafeUpto
   dretDesugarDefs fmpRestoreEraseProps opcodeClass o1PassLift
-  o1LowerDloadJointRelation o1LowerDloadOccurrence
+  o1LowerDloadJointRelation o1LowerDloadOccurrence o1LowerDloadJointCompare[qualified]
   passSimulationDefs venomExecSemantics venomExecProps venomInstProps
   venomInst venomWf contextCodegenRel list
+  decodeAbortBlock[qualified] lowerDloadSafetyLocations[qualified]
 
 val ldExecClause = snd (dest_conj (fst (dest_imp
   (concl ld_runner_conditional_induction_events_fuel))));
@@ -35,6 +36,276 @@ Theorem ld_joint_current_bb[local]:
 Proof
   simp[ld_joint_boundary_def, ld_joint_frame_def, ld_joint_control_def] >>
   metis_tac[]
+QED
+
+Triviality ld_joint_decode_alloca_bound:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\
+  o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs /\
+  callee_first names C.ctx_functions ==>
+  t.vs_alloca_next < 2 ** 254
+Proof
+  strip_tac >>
+  drule_all o1LowerDloadScratchCountTheory.ld_joint_scratch_count >> strip_tac >>
+  drule ld_joint_source >>
+  disch_then (strip_assume_tac o MATCH_MP occ_frame_reachable_projection) >>
+  `!name f. lookup_function name C.ctx_functions = SOME f ==> wf_function f` by
+    metis_tac[o1LowerDloadOccurrenceHeadroomTheory.ld_ctx_shape_lookup_wf] >>
+  drule_all o1LowerDloadRawBridgeTheory.ld_frame_raw_reachable >> strip_tac >>
+  `s.vs_alloca_next + 32 * ctx_dload_count C < 2 ** 254` by
+    (qpat_x_assum `mem_inv dload_headroom_ok C vs` mp_tac >>
+     simp[unitMemInvTheory.mem_inv_raw_reachable,
+          lowerDloadDefsTheory.dload_headroom_ok_def] >>
+     metis_tac[]) >>
+  fs[ld_joint_boundary_def, ld_joint_frame_def] >> decide_tac
+QED
+
+Triviality ld_decode_reloc_base:
+  occurrence_env_ok floor B owners H G /\ ld_joint_erasure sites B ==>
+  ?reloc.
+    (!v b z. FLOOKUP G v = SOME (b,z) /\ FLOOKUP H v = NONE ==> reloc v = b) /\
+    (!v id. FLOOKUP H v = SOME id ==>
+       ?b c z. FLOOKUP G v = SOME (b,z) /\
+         FLOOKUP sites id = SOME (b,c,z) /\ reloc v = c)
+Proof
+  strip_tac >>
+  qexists_tac `\v. case FLOOKUP H v of
+    NONE => FST (THE (FLOOKUP G v))
+  | SOME id => FST (SND (THE (FLOOKUP sites id)))` >>
+  simp[occurrence_env_ok_def] >> rpt strip_tac >>
+  `?site. FLOOKUP B id = SOME site /\ FLOOKUP G v = SOME site` by
+    fs[occurrence_env_ok_def] >>
+  PairCases_on `site` >>
+  drule ld_joint_erasure_lookup >> strip_tac >> res_tac >> simp[] >>
+  metis_tac[]
+QED
+
+Triviality ld_decode_reloc_consistent:
+  occurrence_env_ok floor B owners H G /\
+  ld_dyn_floor_ok floor lo sites X /\ ld_joint_geometry sites X lo owners /\
+  (!v b z. FLOOKUP G v = SOME (b,z) /\ FLOOKUP H v = NONE ==> reloc v = b) /\
+  (!v id. FLOOKUP H v = SOME id ==>
+       ?b c z. FLOOKUP G v = SOME (b,z) /\
+         FLOOKUP sites id = SOME (b,c,z) /\ reloc v = c) ==>
+  !u v b z. FLOOKUP G u = SOME (b,z) /\ FLOOKUP G v = SOME (b,z) /\
+    0 < z ==> reloc u = reloc v
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `!x id. FLOOKUP G x = SOME (b,z) /\ FLOOKUP H x = SOME id ==>
+     FLOOKUP sites id = SOME (b,reloc x,z)` by
+    (rpt strip_tac >>
+     qpat_assum `!y id. FLOOKUP H y = SOME id ==> _`
+       (qspecl_then [`x`,`id`] (drule_then strip_assume_tac)) >>
+     fs[]) >>
+  mp_tac o1LowerDloadJointCompareTheory.ld_decode_positive_occurrence >>
+  impl_tac >- metis_tac[] >>
+  metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ]
+QED
+
+Triviality ld_decode_var_relocation:
+  ld_env_agree sites fn H tn s t /\
+  (!v b z. FLOOKUP G v = SOME (b,z) /\ FLOOKUP H v = NONE ==> reloc v = b) /\
+  (!v id. FLOOKUP H v = SOME id ==>
+       ?b c z. FLOOKUP G v = SOME (b,z) /\
+         FLOOKUP sites id = SOME (b,c,z) /\ reloc v = c) ==>
+  !v. MEM v (fn_ir_vars fn) /\ ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
+    lookup_var v t = OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)
+Proof
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  `IS_SOME (lookup_var v t) <=> IS_SOME (lookup_var v s)` by
+    (simp[venomStateTheory.lookup_var_def] >> metis_tac[o1LowerDloadEnvironmentTheory.ld_env_lookup_defined]) >>
+  Cases_on `lookup_var v s` >> Cases_on `lookup_var v t` >> gvs[] >>
+  drule_all (REWRITE_RULE [GSYM venomStateTheory.lookup_var_def]
+    o1LowerDloadEnvironmentTheory.ld_env_lookup_value) >>
+  Cases_on `FLOOKUP H v`
+  >- (strip_tac >>
+      `x = x'` by metis_tac[o1LowerDloadRelocationKernelTheory.ld_value_agree_clean] >>
+      gvs[] >>
+      Cases_on `FLOOKUP G v`
+      >- simp[reloc_var_val_def] >>
+      rename1 `FLOOKUP G v = SOME site` >> PairCases_on `site` >>
+      res_tac >> simp[reloc_var_val_def, wordsTheory.WORD_ADD_SUB]) >>
+  simp[o1LowerDloadRelocationKernelTheory.ld_value_agree_pointer] >>
+  strip_tac >> res_tac >> gvs[reloc_var_val_def]
+QED
+
+Triviality ld_decode_supplement_vars:
+  FDOM G SUBSET set (fn_ir_vars fn) /\
+  ld_env_agree sites fn H tn s t /\
+  (!v. MEM v (fn_ir_vars fn) /\ ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
+    lookup_var v t = OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)) ==>
+  ?u.
+    execution_equiv (COMPL (set (fn_ir_vars fn))) u t /\
+    (!v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
+         lookup_var v u = OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)) /\
+    (!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==>
+         IS_SOME (lookup_var v u)) /\
+    u.vs_labels = t.vs_labels /\ u.vs_call_ctx = t.vs_call_ctx /\
+    u.vs_returndata = t.vs_returndata /\ u.vs_code = t.vs_code /\
+    u.vs_data_section = t.vs_data_section
+Proof
+  strip_tac >>
+  mp_tac lowerDloadSafetyLocationsTheory.ld_decode_supplement >>
+  impl_tac
+  >- (asm_rewrite_tac[] >> conj_tac
+      >- (rpt strip_tac >>
+          fs[pred_setTheory.SUBSET_DEF, finite_mapTheory.FLOOKUP_DEF] >> metis_tac[]) >>
+      rpt strip_tac >>
+      metis_tac[venomStateTheory.lookup_var_def, o1LowerDloadEnvironmentTheory.ld_env_lookup_defined]) >>
+  simp[]
+QED
+
+Triviality ld_joint_decode_supply:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\
+  o1_ctx_shape C /\ lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+  ?fn' bb' u v pre w.
+    lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    lower_dload_insts_supply u bb.bb_instructions = (bb'.bb_instructions,v) /\
+    lower_dload_insts_supply u (TAKE s.vs_inst_idx bb.bb_instructions) = (pre,w) /\
+    t.vs_inst_idx = LENGTH pre /\ s.vs_inst_idx < LENGTH bb.bb_instructions /\
+    (!i x. i < LENGTH bb.bb_instructions /\
+           MEM (Var x) (EL i bb.bb_instructions).inst_operands ==>
+           MEM x (fn_ir_vars fn) /\ MEM x u.irs_used_vars)
+Proof
+  strip_tac >>
+  `wf_function fn` by
+    (drule ld_joint_source >> strip_tac >> drule occ_frame_reachable_annotation >>
+     strip_tac >> fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[o1_fn_shape_def]) >>
+  fs[ld_joint_boundary_def, ld_joint_frame_def, ld_joint_control_def] >>
+  `MEM (EL k fn.fn_blocks) fn.fn_blocks` by metis_tac[MEM_EL] >>
+  `lookup_block s.vs_current_bb fn.fn_blocks = SOME (EL k fn.fn_blocks)` by
+    (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
+  gvs[] >>
+  `MEM (EL k fn'.fn_blocks) fn'.fn_blocks` by simp[EL_MEM] >>
+  `ALL_DISTINCT (MAP (\b. b.bb_label) fn'.fn_blocks)` by
+    (drule o1ContractLowerDloadTheory.lower_dload_function_supply_labels >>
+     fs[wf_function_def, fn_labels_def]) >>
+  `(EL k fn'.fn_blocks).bb_label = t.vs_current_bb /\
+   lower_dload_insts_supply u1 (EL k fn.fn_blocks).bb_instructions =
+      ((EL k fn'.fn_blocks).bb_instructions,u2)` by
+    (gvs[lowerDloadDefsTheory.lower_dload_block_supply_def, AllCaseEqs()] >>
+     qpat_x_assum `_ with bb_instructions := _ = EL k fn'.fn_blocks`
+       (SUBST1_TAC o SYM) >> simp[]) >>
+  `lookup_block t.vs_current_bb fn'.fn_blocks = SOME (EL k fn'.fn_blocks)` by
+    (irule MEM_lookup_block >> simp[]) >>
+  qexistsl_tac [`EL k fn'.fn_blocks`, `u1`, `u2`, `expanded`, `u3`] >>
+  asm_rewrite_tac[] >>
+  rpt strip_tac >>
+  metis_tac[lowerDloadSafetyLocationsTheory.ld_block_supply_operands]
+QED
+
+Triviality ld_joint_decode_relocation:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\
+  o1_ctx_shape C /\ ptr_discipline_upto lo ncut C vs /\
+  mem_inv dload_headroom_ok C vs /\ callee_first names C.ctx_functions /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  decode_stop G tn fn s ==>
+  ?u. decode_abort_prefix_at bb (u with vs_inst_idx := s.vs_inst_idx) /\
+      execution_equiv (COMPL (set (fn_ir_vars fn))) u t
+Proof
+  strip_tac >>
+  `t.vs_alloca_next < 2 ** 254` by metis_tac[ld_joint_decode_alloca_bound] >>
+  drule o1LowerDloadJointFrontierTheory.ld_joint_boundary_site_frontiers >>
+  strip_tac >>
+  drule ld_joint_environment >> strip_tac >>
+  `FDOM G SUBSET set (fn_ir_vars fn)` by
+    (drule ld_joint_source >>
+     disch_then (strip_assume_tac o MATCH_MP occ_frame_reachable_projection) >>
+     drule o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_fn_ptr_ok >>
+     strip_tac >>
+     drule o1LowerDloadGhostTheory.frame_reachable_prov_support >>
+     disch_then (qspec_then `P` mp_tac) >> simp[] >>
+     metis_tac[lowerDloadProvenanceSupportTheory.ld_fn_pv_ir_vars, pred_setTheory.SUBSET_TRANS]) >>
+  qpat_assum `ld_joint_boundary _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [ld_joint_boundary_def, occurrence_annotation_ok_def,
+                                     ld_joint_frame_def, ld_joint_local_fields_def]) >>
+  drule_all ld_decode_reloc_base >> strip_tac >>
+  `!u v b z. FLOOKUP G u = SOME (b,z) /\ FLOOKUP G v = SOME (b,z) /\
+     0 < z ==> reloc u = reloc v` by
+    (mp_tac (Q.ISPECL [`G:string |-> num # num`, `B:(num # num) |-> num # num`,
+        `H:string |-> num # num`, `X:(num # num) |-> num # num`,
+        `sites:(num # num) |-> num # num # num`, `dyn_floor C vs`, `lo:num`,
+        `a::MAP (\u. u.of_owner) U`, `reloc:string -> num`]
+      (Q.GENL [`G`,`B`,`H`,`X`,`sites`,`floor`,`lo`,`owners`,`reloc`]
+        ld_decode_reloc_consistent)) >>
+     asm_rewrite_tac[]) >>
+  `!v. MEM v (fn_ir_vars fn) /\ ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
+    lookup_var v t = OPTION_MAP (reloc_var_val G reloc v) (lookup_var v s)` by
+    (mp_tac (Q.INST [`H` |-> `H`, `sites` |-> `sites`]
+       ld_decode_var_relocation) >> asm_rewrite_tac[]) >>
+  mp_tac (Q.INST [`G` |-> `G`, `fn` |-> `fn`, `sites` |-> `sites`, `H` |-> `H`,
+    `tn` |-> `tn`, `s` |-> `s`, `t` |-> `t`, `reloc` |-> `reloc`] ld_decode_supplement_vars) >>
+  asm_rewrite_tac[] >> disch_then (qx_choose_then `probe` strip_assume_tac) >>
+  qexists_tac `probe` >> asm_rewrite_tac[] >>
+  qpat_x_assum `decode_stop G tn fn s` mp_tac >>
+  simp_tac bool_ss [decode_stop_def, decode_prefix_reloc_ok_def] >>
+  strip_tac >> gvs[] >>
+  qpat_x_assum `!reloc t. _` (qspecl_then [`reloc`, `probe with vs_inst_idx := s.vs_inst_idx`] mp_tac) >>
+  impl_tac
+  >- (`!v. lookup_var v (probe with vs_inst_idx := s.vs_inst_idx) =
+              lookup_var v probe` by simp[venomStateTheory.lookup_var_def] >>
+      `!v b z. FLOOKUP G v = SOME (b,z) ==>
+         (reloc v = b \/ reloc v+z < dimword (:256)) /\
+         (b+z < 2 ** 254 ==> reloc v+z < 2 ** 254)` by
+        (rpt gen_tac >> strip_tac >> Cases_on `FLOOKUP H v`
+         >- (res_tac >> simp[]) >>
+         rename1 `FLOOKUP H v = SOME id` >>
+         qpat_assum `!x id. FLOOKUP H x = SOME id ==> _`
+           (qspecl_then [`v`,`id`] (drule_then strip_assume_tac)) >>
+         qpat_assum `!jd d e w. FLOOKUP sites jd = SOME (d,e,w) ==> _`
+           (qspecl_then [`id`,`b`,`reloc v`,`z`] mp_tac) >>
+         fs[] >>
+         fs[wordsTheory.dimword_def] >> decide_tac) >>
+      fs[]) >>
+  simp[decodeAbortDefsTheory.decode_abort_prefix_at_def] >>
+  Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
+    MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3]` >>
+  simp[]
+QED
+
+Theorem ld_joint_decode_abort_prefix:
+  ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
+    n a U B HP H sites X ts /\
+  o1_ctx_shape C /\ ptr_discipline_upto lo ncut C vs /\
+  mem_inv dload_headroom_ok C vs /\ callee_first names C.ctx_functions /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  decode_stop G tn fn s ==>
+  ?fn' bb'. lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    decode_abort_prefix_at bb s /\ decode_abort_prefix_at bb' t
+Proof
+  strip_tac >>
+  drule_all ld_joint_decode_supply >>
+  disch_then (qx_choosel_then [`fn'`, `bb'`, `u`, `v`, `pre`, `w`] strip_assume_tac) >>
+  drule_all ld_joint_decode_relocation >>
+  disch_then (qx_choose_then `probe` strip_assume_tac) >>
+  `decode_abort_prefix_at bb s` by
+    metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
+  `~MEM inst.inst_opcode [DLOAD; DLOADBYTES]` by
+    (drule_all decodeStopReachTheory.decode_abort_window >>
+     gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> strip_tac >> gvs[]) >>
+  `active_inst fn inst s` by
+    (fs[active_inst_def, get_instruction_def] >>
+     metis_tac[simplifyCfgDefsTheory.lookup_block_member_label]) >>
+  drule_all o1LowerDloadUnchangedFetchTheory.ld_joint_unchanged_fetch >> strip_tac >> gvs[] >>
+  `execution_equiv (COMPL (set (fn_ir_vars fn))) (probe with vs_inst_idx := s.vs_inst_idx) t` by
+    fs[stateEquivTheory.execution_equiv_def, venomStateTheory.lookup_var_def] >>
+  irule lowerDloadSafetyLocationsTheory.ld_decode_abort_prefix_supply >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem ld_decode_abort_observations:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ decode_abort_prefix_at bb s ==>
+  ?post. exec_block fuel C bb s = Abort Revert_abort post /\
+    post.vs_returndata = [] /\ post.vs_requests = s.vs_requests /\
+    gas_events_block fuel C owner bb s = []
+Proof
+  metis_tac[decodeAbortBlockTheory.decode_abort_block_observations]
 QED
 
 Theorem ld_silent_events_nil[local]:
@@ -128,6 +399,7 @@ Proof
   Cases_on `j <= LENGTH (gas_events_step fuel C fn.fn_name i s)`
   >- suspend "step_prefix" >>
   `LENGTH (gas_events_step fuel C fn.fn_name i s) < j` by decide_tac >>
+  Cases_on `decode_stop G tn fn s` >- suspend "decode_abort" >>
   Cases_on `i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s`
   >- (`gas_events_block fuel C fn.fn_name bb s = []` by
         metis_tac[ld_revert_forward_events_nil] >>
@@ -145,6 +417,19 @@ Proof
   >- (strip_tac >> qpat_x_assum `terminates _` mp_tac >>
       simp[Once exec_block_def, terminates_def])
   >> ld_c2_stop_tac
+QED
+
+Resume ld_runner_exec_clause_events_fuel[decode_abort]:
+  `mem_inv dload_headroom_ok C vs` by fs[o1_safe_upto_def] >>
+  drule_all ld_joint_decode_abort_prefix >> strip_tac >>
+  mp_tac (Q.INST [`owner` |-> `fn.fn_name`] (Q.INST [`C` |-> `C`]
+    ld_decode_abort_observations)) >> simp[] >>
+  disch_then (qx_choose_then `source_post` strip_assume_tac) >>
+  mp_tac (Q.INST [`fn` |-> `fn'`, `bb` |-> `bb'`, `C` |-> `C'`,
+                  `s` |-> `t`, `owner` |-> `fn'.fn_name`]
+    ld_decode_abort_observations) >> simp[] >>
+  disch_then (qx_choose_then `target_post` strip_assume_tac) >>
+  gvs[Abbr `RR`, dead_result_rel_def]
 QED
 
 Resume ld_runner_exec_clause_events_fuel[step_prefix]:
@@ -217,6 +502,10 @@ Resume ld_runner_exec_clause_events_fuel[ok]:
      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb''` by
        (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
      gvs[get_instruction_def]) >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG (step_prov PG G i v) (step_taint i s v tn) fn inst2
+      (v with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (irule ptrDisciplineTheory.frame_reachable_while_next >> metis_tac[]) >>
   qpat_x_assum `!s''. _` (qspec_then `v` mp_tac) >> simp[] >>
   disch_then (drule_all_then strip_assume_tac) >>
   `tnext.vs_current_bb = t.vs_current_bb` by
@@ -312,6 +601,12 @@ Resume ld_runner_exec_clause_events_fuel[call_ok]:
     (drule ld_joint_source >> strip_tac >> drule occ_frame_reachable_annotation >>
      strip_tac >> fs[o1_ctx_shape_def, EVERY_MEM] >>
      metis_tac[o1_fn_shape_def]) >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG Gr tnr fn next (v with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (qpat_assum `ld_joint_boundary vs C C' lo D stk PG Gr tnr fn next _ _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP ld_joint_source) >>
+     disch_then (strip_assume_tac o MATCH_MP occ_frame_reachable_projection) >>
+     drule_all o1LowerDloadRunnerBoundaryTheory.ld_runner_invoke_before_decode >> simp[]) >>
   `get_instruction bb (SUC s.vs_inst_idx) = SOME next` by
     (qpat_x_assum `active_inst fn next _` mp_tac >>
      simp[active_inst_def] >> strip_tac >>
@@ -390,6 +685,10 @@ val ld_exec_ok_tail_tac =
      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb''` by
        (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
      gvs[get_instruction_def]) >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG (step_prov PG G i v) (step_taint i s v tn) fn inst2
+      (v with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (irule ptrDisciplineTheory.frame_reachable_while_next >> metis_tac[]) >>
   qpat_x_assum `!s''. _` (qspec_then `v` mp_tac) >> simp[] >>
   disch_then (drule_all_then strip_assume_tac) >>
   `tnext.vs_current_bb = t.vs_current_bb` by
@@ -448,6 +747,12 @@ val ld_exec_call_ok_tac =
     (drule ld_joint_source >> strip_tac >> drule occ_frame_reachable_annotation >>
      strip_tac >> fs[o1_ctx_shape_def, EVERY_MEM] >>
      metis_tac[o1_fn_shape_def]) >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG Gr tnr fn next (v with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (qpat_assum `ld_joint_boundary vs C C' lo D stk PG Gr tnr fn next _ _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP ld_joint_source) >>
+     disch_then (strip_assume_tac o MATCH_MP occ_frame_reachable_projection) >>
+     drule_all o1LowerDloadRunnerBoundaryTheory.ld_runner_invoke_before_decode >> simp[]) >>
   `get_instruction bb (SUC s.vs_inst_idx) = SOME next` by
     (qpat_x_assum `active_inst fn next _` mp_tac >>
      simp[active_inst_def] >> strip_tac >>
@@ -519,6 +824,7 @@ Proof
    ptr_discipline lo C vs /\ taint_within D C vs /\ fmp_free_ctx C` by
     (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
      metis_tac[ptr_discipline_upto_all, taint_within_upto_all]) >>
+  Cases_on `decode_stop G tn fn s` >- suspend "decode_abort" >>
   Cases_on `i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s`
   >- suspend "forward" >>
   Cases_on `step_inst fuel C i s`
@@ -528,6 +834,19 @@ Proof
   >- suspend "ret"
   >> qpat_x_assum `terminates _` mp_tac >>
   simp[Once exec_block_def, terminates_def]
+QED
+
+Resume ld_runner_exec_clause_fuel_revert_payload_conditional[decode_abort]:
+  `mem_inv dload_headroom_ok C vs` by fs[o1_safe_upto_def] >>
+  drule_all ld_joint_decode_abort_prefix >> strip_tac >>
+  mp_tac (Q.INST [`owner` |-> `fn.fn_name`] (Q.INST [`C` |-> `C`]
+    ld_decode_abort_observations)) >> simp[] >>
+  disch_then (qx_choose_then `source_post` strip_assume_tac) >>
+  mp_tac (Q.INST [`fn` |-> `fn'`, `bb` |-> `bb'`, `C` |-> `C'`,
+                  `s` |-> `t`, `owner` |-> `fn'.fn_name`]
+    ld_decode_abort_observations) >> simp[] >>
+  disch_then (qx_choose_then `target_post` strip_assume_tac) >>
+  gvs[Abbr `RR`, dead_result_rel_def]
 QED
 
 Resume ld_runner_exec_clause_fuel_revert_payload_conditional[forward]:

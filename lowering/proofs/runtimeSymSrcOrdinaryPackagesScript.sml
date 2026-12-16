@@ -43,6 +43,15 @@ Proof
       disch_then (qspecl_then [`tops`,
         `args ++ supported_stmts_bindings T fbody ++ supported_stmts_bindings F fbody`] mp_tac) >> simp[] >>
       (impl_tac >- (rpt gen_tac >> first_assum MATCH_ACCEPT_TAC)) >> simp[]) >>
+  `!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     MEM top tops /\ constant_expr [(NONE,tops)] g` by
+    (rpt gen_tac >> disch_then SUBST_ALL_TAC >> simp[] >>
+     `check_toplevel_decl [(NONE,tops)] art NONE
+        (VariableDecl vis (Constant e (SOME g)) id ty slot)` by
+       (irule vyperTypeContractStaticMapsTheory.check_contract_toplevel_decl_MEM_checked >>
+        conj_tac >- (qexistsl_tac [`addr`, `layouts`, `mode`] >> simp[]) >>
+        simp[]) >>
+     fs[check_toplevel_decl_def, LET_THM]) >>
   `!id e. ALOOKUP (module_consts_env tops []) id = SOME e ==>
      ~supported_expr_exists is_self_code e` by
     metis_tac[runtime_sym_checked_constant_replacements] >>

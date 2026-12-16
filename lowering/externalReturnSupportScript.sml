@@ -16,22 +16,24 @@ Proof
   strip_tac >>
   `check_toplevel_decl mods art src decl` by
     metis_tac[check_contract_toplevel_decl_MEM] >>
+  qpat_x_assum `check_contract _ _ _ _ = _` kall_tac >>
   Cases_on `decl` >>
   gvs[is_public_getter_decl_def, external_getter_tuple_def]
   >~ [`check_toplevel_decl _ _ _ (VariableDecl vis vmut id typ slot)`]
-  >- (Cases_on `vis` >> gvs[external_getter_tuple_def] >>
-      Cases_on `is_ArrayT typ` >> gvs[getter_def]
-      >- (rpt (pairarg_tac >> gvs[]) >>
-          `check_value_type (type_env_all_modules mods) (Type typ)` by
-            (Cases_on `vmut` >>
-             gvs[check_toplevel_decl_def, check_value_type_def]) >>
-          metis_tac[check_value_type_ArrayT_type, build_getter_ret_checked]) >>
-      Cases_on `vmut` >> gvs[check_toplevel_decl_def, check_value_type_def]) >>
+  >- (`check_value_type (type_env_all_modules mods) (Type typ)` by
+        (Cases_on `vmut` >> fs[check_toplevel_decl_def, check_value_type_def,
+                               AllCaseEqs()]) >>
+      qpat_x_assum `check_toplevel_decl _ _ _ _` kall_tac >>
+      Cases_on `vis` >> gvs[external_getter_tuple_def] >>
+      Cases_on `is_ArrayT typ` >> gvs[variable_getter_def] >>
+      gvs[getter_def] >> rpt (pairarg_tac >> gvs[]) >>
+      Cases_on `vmut` >> gvs[AllCaseEqs()] >>
+      metis_tac[check_value_type_ArrayT_type, build_getter_ret_checked]) >>
   rename1 `check_toplevel_decl _ _ _ (HashMapDecl vis tr id kt vt slot)` >>
+  `check_value_type (type_env_all_modules mods) vt` by
+    fs[check_toplevel_decl_def] >>
   Cases_on `vis` >> gvs[external_getter_tuple_def, getter_def] >>
   rpt (pairarg_tac >> gvs[]) >>
-  `check_value_type (type_env_all_modules mods) vt` by
-    gvs[check_toplevel_decl_def] >>
   metis_tac[build_getter_ret_checked]
 QED
 

@@ -73,7 +73,8 @@ Theorem slice_memory_tail_full_mods:
       alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee HG tm t /\
       ptr_vv_ok cx a (Value result) (LocatedValue a (mk_ptr out LocMemory)) ee HG tm t /\
-      ptr_buf_ok cenv e out HG t /\ ghost_kept_at lo cenv es sa G tn s HG tm)
+      ptr_buf_ok cenv e out HG t /\ ghost_kept_at lo cenv es sa G tn s HG tm /\
+        ctor_immutable_kept lo [] cenv cx s tn t tm)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))
 Proof
@@ -1119,6 +1120,15 @@ Resume slice_memory_tail_full_mods[normal_post]:
   qpat_assum `ptr_vv_ok cx a (Value result) (LocatedValue a (mk_ptr (Var root) LocMemory)) es G3 tm target` mp_tac >>
   qpat_assum `ptr_buf_ok cenv (Builtin a (Slice n) args) (Var root) G3 target` mp_tac >>
   qpat_assum `ghost_kept_at lo cenv es sa G tn s G3 tm` mp_tac >>
+  `ctor_immutable_kept lo [] cenv cx s tn target tm` by
+    (qpat_assum `mem_bytes_at 0 lo target.vs_memory = _` (mp_tac o GSYM) >>
+     qpat_assum `!j. j < lo /\ j IN tm.t_mem ==> _` mp_tac >>
+     rpt (pop_assum kall_tac) >> strip_tac >>
+     disch_then (strip_assume_tac o MATCH_MP
+       valueEncodingProofsTheory.mem_bytes_at_agree_window) >>
+     simp_tac (srw_ss()) [bodyPtrDefsTheory.ctor_immutable_kept_def] >>
+     rpt strip_tac >> first_assum irule >> simp[] >> decide_tac) >>
+  pop_assum mp_tac >>
   qpat_assum `out = Var root` mp_tac >>
   rpt (pop_assum kall_tac) >> rpt disch_tac >>
   irule gas_outcome_full_mods_pure >> reverse conj_tac >- simp[] >>

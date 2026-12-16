@@ -196,7 +196,7 @@ QED
 
 Theorem checked_constant_replacement_lookup:
   source_typing_ok tops am tx /\
-  MEM (VariableDecl vis (Constant init) name ty slot) tops ==>
+  MEM (VariableDecl vis (Constant init gb) name ty slot) tops ==>
   ?r. ALOOKUP (module_consts_env tops []) name = SOME r /\ expr_type r = ty
 Proof
   strip_tac >> fs[source_typing_ok_def] >>
@@ -238,6 +238,44 @@ Proof
   Cases_on `well_typed_expr env e0` >> gvs[]
 QED
 
+Theorem supported_nested_scalar_shapes[local]:
+  supported_nested_type supported_scalar_type fuel tops (BaseT (StringT n)) /\
+  supported_nested_type supported_scalar_type fuel tops (BaseT (BytesT (Dynamic n))) /\
+  (supported_nested_type supported_scalar_type fuel tops (ArrayT t (Dynamic n)) <=>
+   supported_nested_type supported_scalar_type fuel tops t) /\
+  (supported_nested_type supported_scalar_type fuel tops (ArrayT t (Fixed n)) <=>
+   0 < n /\ supported_nested_type supported_scalar_type fuel tops t) /\
+  (supported_nested_type supported_scalar_type fuel tops (TupleT ts) <=>
+   ~NULL ts /\ EVERY (supported_nested_type supported_scalar_type fuel tops) ts)
+Proof
+  rpt conj_tac >>
+  FIRST [CONV_TAC (LAND_CONV (REWR_CONV supported_nested_type_def)),
+         CONV_TAC (REWR_CONV supported_nested_type_def)] >>
+  simp[supported_scalar_type_def, supported_word_type_def, supported_string_type_def]
+QED
+
+Theorem supported_nested_scalar_type_fits[local]:
+  (!t u. arg_type_fits t u ==>
+    supported_nested_type supported_scalar_type fuel tops t ==>
+    supported_nested_type supported_scalar_type fuel tops u) /\
+  (!ts us. arg_types_fit ts us ==>
+    NULL ts = NULL us /\
+    (EVERY (supported_nested_type supported_scalar_type fuel tops) ts ==>
+     EVERY (supported_nested_type supported_scalar_type fuel tops) us))
+Proof
+  ho_match_mp_tac arg_type_fits_ind >> rpt conj_tac >> rpt gen_tac >>
+  simp[arg_type_fits_def, supported_nested_scalar_shapes] >>
+  metis_tac[]
+QED
+
+Theorem supported_place_type_fits:
+  supported_place_type tops t /\ arg_type_fits t u ==>
+  supported_place_type tops u
+Proof
+  simp[supported_place_type_def] >>
+  metis_tac[cj 1 supported_nested_scalar_type_fits]
+QED
+
 Theorem array_constant_supported_place[local]:
   constant_expr [(NONE,tops)] e /\ const_local_refs e = [] /\
   well_typed_expr env e /\ supported_pure_expr tops e /\
@@ -253,10 +291,15 @@ Proof
     gvs[constant_expr_def, const_local_refs_def, declared_constant_def]) >>
   gvs[constant_expr_def, const_local_refs_def, supported_pure_expr_def,
       well_typed_expr_def, expr_type_def] >> rpt strip_tac >> gvs[]
-  >- (rename1 `expr_type arm = ArrayT ty bd` >>
+  >- (rename1 `type_widens_to env.type_defs (expr_type arm) (ArrayT ty bd)` >>
+      `arg_type_fits (expr_type arm) (ArrayT ty bd)` by fs[type_widens_to_def] >>
+      `?at ab. expr_type arm = ArrayT at ab` by
+        (Cases_on `expr_type arm` >> Cases_on `bd` >> gvs[arg_type_fits_def]) >>
       qpat_x_assum `!m. _` (qspec_then `expr_size arm` mp_tac) >>
       (impl_tac >- decide_tac) >>
-      disch_then (qspec_then `arm` mp_tac) >> simp[] >> metis_tac[])
+      disch_then (qspec_then `arm` mp_tac) >> simp[] >>
+      disch_then (qspec_then `env` mp_tac) >>
+      simp[] >> metis_tac[supported_place_type_fits])
   >- (Cases_on `l` >> gvs[well_typed_literal_def])
   >- (Cases_on `b` >>
       gvs[constant_builtin_def, well_typed_builtin_app_def,
@@ -299,16 +342,209 @@ Proof
   simp[subst_consts_mods_singleton]
 QED
 
+Theorem typed_substituted_getter_base[local]:
+  !args env E e.
+    (well_typed_expr env (subst_consts_expr E (apply_getter_subscripts e args)) \/
+     IS_SOME (type_place_expr env (subst_consts_expr E (apply_getter_subscripts e args)))) ==>
+    well_typed_expr env (subst_consts_expr E e) \/
+    IS_SOME (type_place_expr env (subst_consts_expr E e))
+Proof
+  Induct >> simp[apply_getter_subscripts_def] >>
+  Cases >> simp[apply_getter_subscripts_def] >>
+  rpt gen_tac >>
+  disch_then (fn typed => first_x_assum (mp_tac o (fn ih => MATCH_MP ih typed))) >>
+  simp[subst_consts_expr_def, well_typed_expr_def] >>
+  Cases_on `type_place_expr env (subst_consts_expr E e)` >> simp[]
+QED
+
+Theorem constant_getter_entry_typing:
+  constant_expr mods e ==>
+  (well_typed_expr (function_entry_env art mods src vis args) e <=>
+   well_typed_expr (artifact_env art mods src) e) /\
+  type_place_expr (function_entry_env art mods src vis args) e =
+    type_place_expr (artifact_env art mods src) e
+Proof
+  strip_tac >>
+  `(!env x. constant_expr mods x ==> !id ty wr.
+      (well_typed_expr (extend_local env id ty wr) x <=> well_typed_expr env x)) /\
+    (!env x. constant_expr mods x ==> !id ty wr.
+      type_place_expr (extend_local env id ty wr) x = type_place_expr env x) /\
+    (!env:typing_env tgt:base_assignment_target. T) /\
+    (!env xs. EVERY (constant_expr mods) xs ==> !id ty wr.
+      (well_typed_exprs (extend_local env id ty wr) xs <=> well_typed_exprs env xs)) /\
+    (!env:typing_env x:expr option. T) /\
+    (!env xs. EVERY (constant_expr mods) (MAP SND xs) ==> !id ty wr.
+      (well_typed_named_exprs (extend_local env id ty wr) xs <=>
+       well_typed_named_exprs env xs))` by
+    (ho_match_mp_tac well_typed_expr_ind >>
+     simp[constant_expr_def, well_typed_expr_def, extend_local_def, SF ETA_ss] >>
+     rpt strip_tac >> gs[] >>
+     Cases_on `x` >> gs[constant_expr_def, subscript_base_type_exact_def, extend_local_def]) >>
+  `!ps env.
+    (well_typed_expr
+       (FOLDL (\en (id,ty). extend_local en id ty (vis = Internal)) env ps) e <=>
+     well_typed_expr env e) /\
+    type_place_expr
+      (FOLDL (\en (id,ty). extend_local en id ty (vis = Internal)) env ps) e =
+    type_place_expr env e` by
+    (Induct >> simp[] >> Cases >> simp[] >>
+     rpt gen_tac >> first_x_assum (fn ih => simp[ih]) >> metis_tac[]) >>
+  simp[function_entry_env_def]
+QED
+
+(* Specialize the checked expression transport for defaults to [g];
+   the empty body is only a witness for that theorem's body premise. *)
+Theorem supported_substitution_of_getter_base[local]:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  constants_fold_module [(NONE,tops)] imms NONE tops FEMPTY = SOME A /\
+  supported_program tops /\ supported_pure_expr tops g /\
+  well_typed_expr (artifact_env art [(NONE,tops)] NONE) g ==>
+  supported_pure_expr tops (subst_consts_expr (module_consts_env tops []) g)
+Proof
+  strip_tac >>
+  `?ys. supported_function_body tops External [] ys /\
+        supported_pure_exprs tops (subst_consts_exprs (module_consts_env tops []) [g])` suffices_by
+    (simp[subst_consts_expr_def, supported_pure_expr_def] >> metis_tac[]) >>
+  `supported_function_body tops External [] []` by
+    simp[supported_function_body_def, supported_function_bindings_def, body_stmts_safe_iff,
+         supported_stmt_expr_exists_def, supported_stmt_def, int_calls_stmt_def,
+         supported_stmt_bindings_def] >>
+  qabbrev_tac `env = artifact_env art [(NONE,tops)] NONE` >>
+  `env.bare_globals = art.cta_bare_globals /\ env.toplevel_vtypes = art.cta_toplevel_vtypes /\ defaults_env env = env` by
+    simp[Abbr `env`, artifact_env_def, defaults_env_def] >>
+  `IS_SOME (type_stmts env NoneT []) /\ well_typed_exprs (defaults_env env) [g] /\
+   supported_function_body tops External [] [] /\ supported_pure_exprs tops [g]` by
+    simp[type_stmt_def, well_typed_expr_def, supported_pure_expr_def] >>
+  drule_all checked_const_substituted_function_support >> metis_tac[]
+QED
+
+(* Read each index step at the annotation already written in the getter.
+   Substitution changes the base, not these annotations. *)
+Theorem supported_substituted_getter_spine[local]:
+  !args e.
+    (well_typed_expr env (subst_consts_expr E (apply_getter_subscripts e args)) \/
+     IS_SOME (type_place_expr env (subst_consts_expr E (apply_getter_subscripts e args)))) /\
+    supported_pure_expr tops (subst_consts_expr E e) /\
+    int_calls_expr (subst_consts_expr E e) = [] /\
+    type_place_expr env (subst_consts_expr E e) = NONE /\
+    supported_place_info tops (subst_consts_expr E e) = ValPT (expr_type (subst_consts_expr E e)) /\
+    (!bt bd. expr_type (subst_consts_expr E e) = ArrayT bt bd ==>
+       supported_place_expr tops (subst_consts_expr E e) /\
+       supported_place_type tops (ArrayT bt bd)) ==>
+    supported_pure_expr tops (subst_consts_expr E (apply_getter_subscripts e args)) /\
+    int_calls_expr (subst_consts_expr E (apply_getter_subscripts e args)) = []
+Proof
+  Induct >> simp[apply_getter_subscripts_def] >>
+  Cases >> simp[apply_getter_subscripts_def] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rename1 `apply_getter_subscripts (Subscript _ e (Name kt id)) args` >>
+  qabbrev_tac `xn = Subscript (ArrayT_type (expr_type e)) e (Name kt id)` >>
+  drule typed_substituted_getter_base >>
+  qabbrev_tac `xb = subst_consts_expr E e` >>
+  `subst_consts_expr E xn = Subscript (ArrayT_type (expr_type e)) xb (Name kt id)` by
+    simp[Abbr `xn`, Abbr `xb`, subst_consts_expr_def] >>
+  simp[well_typed_expr_def] >> strip_tac >>
+  `?bt bd. expr_type xb = ArrayT bt bd /\ ArrayT_type (expr_type e) = bt` by
+    (Cases_on `expr_type xb` >>
+     gvs[subscript_type_ok_def, subscript_vtype_def, expr_type_def]) >>
+  pop_assum strip_assume_tac >>
+  `supported_place_expr tops xb /\ supported_place_type tops (ArrayT bt bd)` by
+    metis_tac[] >>
+  `supported_place_info tops (Subscript bt xb (Name kt id)) = ValPT bt` by
+    (simp[Once supported_place_info_def, place_type_def] >>
+     simp[GSYM supported_place_info_def]) >>
+  first_x_assum (qspec_then `xn` irule) >>
+  simp[well_typed_expr_def, supported_pure_expr_def, supported_subscript_place_def,
+       expr_type_def, int_calls_expr_def] >>
+  `supported_place_type tops bt` by (irule supported_place_array_element >> metis_tac[]) >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem supported_independent_getter_expression[local]:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  constants_fold_module [(NONE,tops)] imms NONE tops FEMPTY = SOME A /\
+  constant_expr [(NONE,tops)] g /\ supported_program tops /\ supported_pure_expr tops g /\
+  env = function_entry_env art [(NONE,tops)] NONE External args /\
+  well_typed_expr env (apply_getter_subscripts g args) /\
+  well_typed_expr env (subst_consts_expr (module_consts_env tops []) (apply_getter_subscripts g args)) ==>
+  supported_pure_expr tops (subst_consts_expr (module_consts_env tops []) (apply_getter_subscripts g args)) /\
+  int_calls_expr (subst_consts_expr (module_consts_env tops []) (apply_getter_subscripts g args)) = []
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `ALOOKUP [(NONE,tops)] (NONE:num option) = SOME tops` by simp[] >>
+  `well_typed_expr (artifact_env art [(NONE,tops)] NONE) g` by
+    (mp_tac (Q.SPECL [`args`, `env`, `[]`, `g`] typed_substituted_getter_base) >>
+     simp_tac bool_ss [subst_consts_expr_empty] >>
+     `?cx. ALOOKUP cx.sources cx.txn.target = SOME [(NONE,tops)]` by
+       (qexists_tac `empty_evaluation_context with sources :=
+          [(empty_evaluation_context.txn.target,[(NONE,tops)])]` >> simp[]) >>
+     metis_tac[constant_getter_entry_typing, optionTheory.IS_SOME_EXISTS,
+       constant_place_expr_well_typed]) >>
+  drule_all supported_substitution_of_getter_base >> strip_tac >>
+  `!id r. ALOOKUP (module_consts_env tops []) id = SOME r ==>
+      constant_expr [(NONE,tops)] r /\ const_local_refs r = []` by
+    (rpt gen_tac >> disch_tac >> drule_all checked_module_consts_env_replacement >>
+     strip_tac >> simp[]) >>
+  `!id. declared_constant [(NONE:num option,tops)] NONE id ==>
+    ?r. ALOOKUP (module_consts_env tops []) id = SOME r` by
+    (simp[declared_constant_def] >> rpt strip_tac >>
+     drule_all checked_module_consts_env_agrees >> simp[const_prefix_syntax_def] >>
+     metis_tac[ALOOKUP_NONE, optionTheory.option_nchotomy, const_decl_names_MEM]) >>
+  qabbrev_tac `gb' = subst_consts_expr (module_consts_env tops []) g` >>
+  `constant_expr [(NONE,tops)] gb' /\ const_local_refs gb' = []` by
+    (simp[Abbr `gb'`] >> conj_tac
+     >- (irule (cj 1 subst_consts_constant_expr) >> metis_tac[]) >>
+     irule (cj 1 const_subst_local_refs_closed) >>
+     reverse conj_tac >- (qexists_tac `[(NONE,tops)]` >> simp[]) >>
+     rpt gen_tac >> disch_tac >>
+     drule (cj 1 constant_expr_local_refs_declared) >>
+     disch_then drule >> metis_tac[]) >>
+  drule_all closed_constant_type_place >> disch_then (qspec_then `env` strip_assume_tac) >>
+  `well_typed_expr env gb'` by
+    (mp_tac (Q.SPECL [`args`, `env`, `module_consts_env tops []`, `g`]
+       typed_substituted_getter_base) >>
+     gvs[Abbr `gb'`]) >>
+  irule supported_substituted_getter_spine >>
+  gvs[Abbr `gb'`] >>
+  metis_tac[array_constant_supported_place, cj 1 constant_expr_no_internal_calls]
+QED
+
 Theorem public_constant_getter_body_support[local]:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
   supported_program tops /\ source_typing_ok tops am tx /\
-  MEM (VariableDecl (Public vis) (Constant init) name ty slot) tops /\
-  external_getter_tuple NONE (VariableDecl (Public vis) (Constant init) name ty slot) =
+  MEM (VariableDecl (Public vis) (Constant init gb) name ty slot) tops /\
+  external_getter_tuple NONE (VariableDecl (Public vis) (Constant init gb) name ty slot) =
     SOME (mut,nr,args,[],ret,fbody) /\ ALL_DISTINCT (MAP FST args) ==>
   supported_function_body tops External args
     (subst_consts_stmts (module_consts_env tops []) fbody)
 Proof
-  strip_tac >>
+  strip_tac >> reverse (Cases_on `gb`)
+  >- (rename1 `MEM (VariableDecl (Public vis) (Constant init (SOME g)) name ty slot) tops` >>
+      `supported_pure_expr tops g` by
+        (fs[supported_program_def, EVERY_MEM] >>
+         qpat_assum `!x. MEM x (public_constant_getter_bases tops) ==> _` irule >>
+         simp[public_constant_getter_bases_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
+         qexists_tac `VariableDecl (Public vis) (Constant init (SOME g)) name ty slot` >> simp[]) >>
+      fs[source_typing_ok_def] >>
+      `ALOOKUP [(NONE,tops)] (NONE:num option) = SOME tops` by simp[] >>
+      drule_all check_contract_toplevel_decl_MEM_checked >> strip_tac >>
+      `~vis /\ is_ArrayT ty` by gvs[check_toplevel_decl_def] >> gvs[] >>
+      `constant_expr [(NONE,tops)] g /\
+       IS_SOME (type_stmts (function_entry_env art [(NONE,tops)] NONE External args) ret fbody) /\
+       IS_SOME (type_stmts (function_entry_env art [(NONE,tops)] NONE External args) ret
+         (subst_consts_stmts (module_consts_env tops []) fbody))` by
+        gvs[external_getter_tuple_def, check_toplevel_decl_def,
+            consts_env_mods_singleton, subst_consts_mods_singleton] >>
+      `fbody = [Return (SOME (apply_getter_subscripts g args))]` by
+        (qpat_x_assum `external_getter_tuple _ _ = _` mp_tac >>
+         simp[external_getter_tuple_def, variable_getter_def, getter_def] >>
+         rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[]) >>
+      gvs[subst_consts_stmt_def, subst_consts_expr_def, type_stmt_def,
+          SF ETA_ss, optionTheory.option_case_ID, AllCaseEqs()] >>
+      irule supported_getter_return_body >> simp[] >>
+      once_rewrite_tac[CONJ_COMM] >>
+      irule (INST_TYPE [alpha |-> ``:160 word``] supported_independent_getter_expression) >>
+      simp[] >> metis_tac[]) >>
   drule_all checked_constant_replacement_lookup >> strip_tac >>
   drule_all supported_program_const_replacement >> strip_tac >>
   `EVERY (no_neg_exp_expr o SND) (module_consts_env tops [])` by
@@ -326,13 +562,13 @@ Proof
   pop_assum strip_assume_tac >>
   `int_calls_expr r = []` by metis_tac[cj 1 constant_expr_no_internal_calls] >>
   qpat_x_assum `external_getter_tuple _ _ = _` mp_tac >>
-  simp[external_getter_tuple_def, getter_def, AllCaseEqs()] >>
+  simp[external_getter_tuple_def, variable_getter_def, getter_def, AllCaseEqs()] >>
   rpt strip_tac >> gvs[subst_consts_stmt_def, subst_consts_expr_def] >>
   all_tac >>~- ([`supported_function_body tops External [] [Return (SOME r)]`],
     irule supported_getter_return_body >> simp[]) >>
   rpt (pairarg_tac >> gvs[subst_consts_stmt_def, subst_consts_expr_def]) >>
   Cases_on `expr_type r` >>
-  gvs[vyperASTTheory.is_ArrayT_def, vyperASTTheory.ArrayT_type_def] >>
+  gvs[is_ArrayT_def, ArrayT_type_def] >>
   drule build_getter_subst >>
   disch_then (qspec_then `module_consts_env tops []` mp_tac) >>
   simp[subst_consts_expr_def] >>
@@ -346,15 +582,14 @@ Proof
     simp[supported_place_type_def, Once supported_nested_type_def,
          supported_scalar_type_def, supported_word_type_def, supported_int_width_def] >>
   irule supported_getter_return_body >> simp[] >>
-  qpat_x_assum `build_getter r _ _ _ = _`
-    (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
-       (Q.SPECL [`r`, `BaseT (UintT 256)`, `Type elem`, `0`, `args`, `ret`,
-         `subst_consts_expr (module_consts_env tops []) exp`, `tops`]
-         supported_build_getter_path))) >>
+  qpat_x_assum `build_getter (TopLevelName _ _) _ _ _ = _` kall_tac >>
+  drule supported_build_getter_path >>
+  disch_then (qspec_then `tops` mp_tac) >>
   simp[supported_subscript_place_def]
 QED
 
 Theorem subst_getter_body_without_replacement[local]:
+  (!vis e g id ty slot. decl <> VariableDecl vis (Constant e (SOME g)) id ty slot) /\
   is_public_getter_decl name decl /\
   external_getter_tuple NONE decl = SOME (mut,nr,args,dflts,ret,fbody) /\
   ALOOKUP E name = NONE ==>
@@ -363,10 +598,12 @@ Proof
   Cases_on `decl` >>
   simp[is_public_getter_decl_def, external_getter_tuple_def] >>
   Cases_on `v` >>
-  simp[is_public_getter_decl_def, external_getter_tuple_def, getter_def,
-       AllCaseEqs()] >>
-  rpt strip_tac >> gvs[subst_consts_stmt_def, subst_consts_expr_def] >>
-  rpt (pairarg_tac >> gvs[]) >>
+  simp[is_public_getter_decl_def, external_getter_tuple_def] >>
+  rpt strip_tac >>
+  gvs[variable_getter_def, getter_def, AllCaseEqs()] >>
+  rpt (pairarg_tac >> gvs[subst_consts_stmt_def, subst_consts_expr_def]) >>
+  TRY (Cases_on `v0` >> gvs[AllCaseEqs()]) >>
+  gvs[subst_consts_stmt_def, subst_consts_expr_def] >>
   drule build_getter_subst >>
   disch_then (qspec_then `E` mp_tac) >>
   simp[subst_consts_expr_def, subst_consts_stmt_def]
@@ -396,19 +633,22 @@ Proof
      drule_at (Pat `external_getter_tuple _ _ = _`) checked_public_getter_body_typing_package >>
      simp[] >> disch_then drule >> simp[] >> metis_tac[]) >>
   `!id. IS_SOME (ALOOKUP (module_consts_env tops []) id) ==>
-    ?v c ty slot.
-      supported_variable_decl tops (NONE,id) = SOME (v,Constant c,ty,slot)` by
+    ?v c gb ty slot.
+      supported_variable_decl tops (NONE,id) = SOME (v,Constant c gb,ty,slot)` by
     (fs[source_typing_ok_def] >>
      drule checked_module_consts_env_names_constant >> simp[]) >>
-  Cases_on `?vis init ty slot.
-    decl = VariableDecl (Public vis) (Constant init) tx.function_name ty slot`
+  Cases_on `?vis init gb ty slot.
+    decl = VariableDecl (Public vis) (Constant init gb) tx.function_name ty slot`
   >- (gvs[] >> metis_tac[public_constant_getter_body_support]) >>
+  `!vis e g id ty slot. decl <> VariableDecl vis (Constant e (SOME g)) id ty slot` by
+    (CCONTR_TAC >> pop_assum strip_assume_tac >> gvs[is_public_getter_decl_def] >>
+     Cases_on `vis` >> gvs[is_public_getter_decl_def] >> metis_tac[]) >>
   `ALOOKUP (module_consts_env tops []) tx.function_name = NONE` by
     (Cases_on `ALOOKUP (module_consts_env tops []) tx.function_name` >>
      gvs[] >>
-     `?const_vis init ty slot.
+     `?const_vis init gb ty slot.
        supported_variable_decl tops (NONE,tx.function_name) =
-         SOME (const_vis,Constant init,ty,slot)` by
+         SOME (const_vis,Constant init gb,ty,slot)` by
        (qpat_x_assum `!id. IS_SOME (ALOOKUP _ id) ==> _`
           (qspec_then `tx.function_name` mp_tac) >>
         simp[]) >>
@@ -434,10 +674,14 @@ Proof
         simp[supported_place_type_def, Once supported_nested_type_def,
              supported_scalar_type_def, supported_word_type_def, supported_int_width_def] >>
       (Cases_on `is_ArrayT t` >>
-       gvs[getter_def, AllCaseEqs()]
-       >- (pairarg_tac >> gvs[] >>
-           Cases_on `t` >>
+       gvs[variable_getter_def, getter_def, AllCaseEqs()]
+       >- (Cases_on `t` >>
            gvs[vyperASTTheory.is_ArrayT_def, vyperASTTheory.ArrayT_type_def] >>
+           rename1 `MEM (VariableDecl (Public _) _ key (ArrayT elem bd) _) tops` >>
+           Cases_on `build_getter (TopLevelName (ArrayT elem bd) (NONE,key))
+             (BaseT (UintT 256)) (Type elem) 0` >>
+           rename1 `build_getter _ _ _ _ = (ga,out)` >>
+           Cases_on `out` >> gvs[] >>
            drule supported_build_getter_path >>
            disch_then (qspec_then `tops` mp_tac) >>
            (impl_tac >-
@@ -503,7 +747,7 @@ Proof
 QED
 
 Theorem closed_constant_typing[local]:
-  env'.type_defs = env.type_defs ==>
+  env'.type_defs = env.type_defs /\ env'.flag_members = env.flag_members ==>
   !tops.
   (!e. constant_expr [(NONE,tops)] e /\ const_local_refs e = [] /\
     well_typed_expr env e ==> well_typed_expr env' e) /\
@@ -523,7 +767,8 @@ Proof
 QED
 
 Theorem constant_public_getter_typing[local]:
-  external_getter_tuple NONE (VariableDecl (Public vis) (Constant init) name ty slot) =
+  gb = NONE /\
+  external_getter_tuple NONE (VariableDecl (Public vis) (Constant init gb) name ty slot) =
     SOME (mut,nr,args,[]:expr list,ret,fbody) /\
   ALOOKUP E name = SOME r /\ expr_type r = ty /\
   well_typed_expr env r /\ constant_expr [(NONE,tops)] r /\
@@ -532,7 +777,7 @@ Theorem constant_public_getter_typing[local]:
   type_stmts env ret fbody = SOME env' ==>
   type_stmts env ret (subst_consts_stmts E fbody) = SOME env'
 Proof
-  strip_tac >>
+  strip_tac >> gvs[] >>
   `ALOOKUP (MAP (\(id,v). ((NONE:num option,id),v)) E) (NONE,name) =
    ALOOKUP E name` by
     (qmatch_goalsub_abbrev_tac `MAP add_src E` >>
@@ -574,6 +819,22 @@ Proof
   metis_tac[]
 QED
 
+Theorem constant_public_getter_base_typing[local]:
+  check_toplevel_decl [(NONE,tops)] art NONE
+    (VariableDecl (Public nr0) (Constant init (SOME g)) name ty slot) /\
+  external_getter_tuple NONE
+    (VariableDecl (Public nr0) (Constant init (SOME g)) name ty slot) =
+    SOME (mut,nr,args,dflts,ret,fbody) /\
+  env = function_entry_env art [(NONE,tops)] NONE External args /\
+  type_stmts env ret fbody = SOME env' ==>
+  type_stmts env ret (subst_consts_stmts (module_consts_env tops []) fbody) = SOME env'
+Proof
+  strip_tac >>
+  drule_all linkedGetterConstantSubstitutionTheory.constant_public_getter_base_typing_mods >>
+  simp[consts_env_mods_singleton, subst_consts_mods_singleton] >>
+  metis_tac[type_stmts_subst_consts_result]
+QED
+
 Theorem compiled_selected_external_body_typing:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
   supported_program tops /\ source_typing_ok tops am tx /\
@@ -601,16 +862,21 @@ Proof
          (subst_consts_stmts (module_consts_env tops []) fbody))` by
         gvs[check_function_body_def, consts_env_mods_singleton, subst_consts_mods_singleton] >>
       fs[optionTheory.IS_SOME_EXISTS] >> metis_tac[type_stmts_subst_consts_result]) >>
+  `ALOOKUP [(NONE,tops)] (NONE:num option) = SOME tops` by simp[] >>
+  Cases_on `?v e g id ty s. decl = VariableDecl v (Constant e (SOME g)) id ty s`
+  >- (gvs[is_public_getter_decl_def] >> Cases_on `v` >> gvs[is_public_getter_decl_def] >>
+      `ALOOKUP [(NONE,tops)] (NONE:num option) = SOME tops` by simp[] >>
+      drule_all check_contract_toplevel_decl_MEM_checked >> strip_tac >>
+      metis_tac[constant_public_getter_base_typing]) >>
   `dflts = []` by (drule vyperReadOnlySyntaxTheory.external_getter_defaults >> simp[]) >>
   Cases_on `ALOOKUP (module_consts_env tops []) tx.function_name`
   >- metis_tac[subst_getter_body_without_replacement] >>
-  `ALOOKUP [(NONE,tops)] (NONE:num option) = SOME tops` by simp[] >>
   drule_all checked_module_consts_env_replacement >> strip_tac >>
   `ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (NONE:num option)) tops))` by
     (irule contract_namespaces_ok_module_toplevel_vtype_keys >>
      qexists_tac `[(NONE,tops)]` >>
      simp[] >> metis_tac[check_contract_runtime_namespaces]) >>
-  `?nr0. decl = VariableDecl (Public nr0) (Constant init) tx.function_name ty slot` by
+  `?nr0. decl = VariableDecl (Public nr0) (Constant init gb) tx.function_name ty slot` by
     (Cases_on `decl` >> gvs[is_public_getter_decl_def]
      >- (rename1 `is_public_getter_decl _ (VariableDecl getter_vis _ _ _ _)` >>
          Cases_on `getter_vis` >> gvs[is_public_getter_decl_def] >>
@@ -620,17 +886,20 @@ Proof
      imp_res_tac getter_variable_member_lookup >>
      drule_all getter_hashmap_excludes_variable >> gvs[]) >>
   pop_assum strip_assume_tac >>
+  `gb = NONE` by (Cases_on `gb` >> gvs[] >> metis_tac[]) >>
   `EVERY (no_neg_exp_expr o SND) (module_consts_env tops [])` by
     (Cases_on `classify_functions tops` >>
      rename1 `classify_functions tops = (exts,tail)` >> PairCases_on `tail` >>
      metis_tac[lower_vyper_runtime_unit_consts_guard]) >>
   drule_all checked_module_consts_env_replacement_typed >> strip_tac >>
   `well_typed_expr env x` by
-    (`env.type_defs = (artifact_env art [(NONE,tops)] NONE).type_defs` by
-       simp[artifact_env_def] >>
-     qpat_x_assum `env.type_defs = _.type_defs`
-       (qspec_then `tops`
-          (qspec_then `x` mp_tac o CONJUNCT1) o MATCH_MP closed_constant_typing) >>
+    (`env.type_defs = (artifact_env art [(NONE,tops)] NONE).type_defs /\
+      env.flag_members = (artifact_env art [(NONE,tops)] NONE).flag_members` by
+       simp[artifact_env_def, function_entry_env_def, FOLDL_extend_local_args_static] >>
+     mp_tac (Q.INST [`env'` |-> `env`, `env` |-> `artifact_env art [(NONE,tops)] NONE`]
+       closed_constant_typing) >>
+     simp[] >> disch_then (qspec_then `tops`
+       (qspec_then `x` mp_tac o CONJUNCT1)) >>
      simp[]) >>
   irule constant_public_getter_typing >>
   goal_assum (drule_at Any) >>

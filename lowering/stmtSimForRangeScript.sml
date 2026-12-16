@@ -1127,7 +1127,7 @@ Theorem for_range_checked_tail_outcome[local]:
        (stmts_env c (InLoop ex inc) ty stmts) (eval_stmts cx stmts)
        (ei with scopes :=
          (FEMPTY |+ (id, <| assignable := F; type := tyv;
-            value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes)) /\
+            value := IntV (n1 + &j) |>)) :: ei.scopes)) /\
   (!ei j gs r2 es2 sc rest.
      n1 <= n2 /\ Num (n2 - n1) <= bound /\
      P ei /\ lookup_scopes id ei.scopes = NONE /\
@@ -1135,7 +1135,7 @@ Theorem for_range_checked_tail_outcome[local]:
      eval_stmts cx stmts
        (ei with <| scopes :=
          (FEMPTY |+ (id, <| assignable := F; type := tyv;
-            value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes;
+            value := IntV (n1 + &j) |>)) :: ei.scopes;
          gas_obs := gs |>) = (r2, es2) /\
      (r2 = INL () \/ r2 = INR ContinueException) /\
      es2.scopes = sc :: rest ==> P (es2 with scopes := rest)) /\
@@ -1516,14 +1516,14 @@ Theorem compile_for_range_checked_frag_active:
          (stmts_env c (InLoop ex inc) ty stmts) (eval_stmts cx stmts)
          (ei with scopes :=
             (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                               value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes)) /\
+                               value := IntV (n1 + &j) |>)) :: ei.scopes)) /\
     (!ei n1 j gs r2 es2 sc rest.
        Q /\ P ei /\ lookup_scopes id ei.scopes = NONE /\
        value_has_type tyv (IntV (n1 + &j)) /\
        eval_stmts cx stmts
          (ei with <| scopes :=
             (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                               value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes;
+                               value := IntV (n1 + &j) |>)) :: ei.scopes;
                      gas_obs := gs |>) =
          (r2, es2) /\
        (r2 = INL () \/ r2 = INR ContinueException) /\
@@ -1807,14 +1807,14 @@ Theorem compile_for_range_checked_frag:
          (stmts_env c (InLoop ex inc) ty stmts) (eval_stmts cx stmts)
          (ei with scopes :=
             (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                               value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes)) /\
+                               value := IntV (n1 + &j) |>)) :: ei.scopes)) /\
     (!ei n1 j gs r2 es2 sc rest.
        P ei /\ lookup_scopes id ei.scopes = NONE /\
        value_has_type tyv (IntV (n1 + &j)) /\
        eval_stmts cx stmts
          (ei with <| scopes :=
             (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                               value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes;
+                               value := IntV (n1 + &j) |>)) :: ei.scopes;
                      gas_obs := gs |>) =
          (r2, es2) /\
        (r2 = INL () \/ r2 = INR ContinueException) /\

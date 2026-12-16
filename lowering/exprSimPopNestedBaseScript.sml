@@ -594,7 +594,7 @@ Proof
     (`locals_kept cenv es mid s0 t` by fs[target_post_def, wb_frame_def] >>
      `locals_kept cenv es mid s0 u` by metis_tac[locals_kept_mem_tail] >>
      qpat_x_assum `locals_kept cenv es mid s0 u` mp_tac >>
-     pure_rewrite_tac[locals_kept_def, popped_kept_def] >>
+     pure_rewrite_tac[locals_kept_def] >>
      qpat_x_assum `es'.scopes = mid.scopes` (fn th => pure_rewrite_tac[th]) >>
      disch_then ACCEPT_TAC) >>
   `!id path. v <> PlaceR (MemoryPlace id path)` by

@@ -25,9 +25,7 @@ Proof
   >- gvs[exec_alloca_def, update_var_def, FLOOKUP_UPDATE, dimword_def] >>
   PairCases_on `x` >>
   fs[] >>
-  simp[exec_alloca_def] >>
-  qexists_tac `x0` >>
-  simp[update_var_def, FLOOKUP_UPDATE]
+  simp[exec_alloca_def, update_var_def, FLOOKUP_UPDATE]
 QED
 
 Theorem lower_dload_alloca_fmp[local]:

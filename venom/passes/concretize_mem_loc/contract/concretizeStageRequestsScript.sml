@@ -17,7 +17,7 @@ Ancestors
   concretizeLayoutStagePairing concretizeLayoutCanonicalDriver
   concretizePtrParamShape unitTransformDefs venomExecSemantics
   concretizeStepStructure list frameDecorationComplete venomWf
-  frameFiniteJointDecoration
+  frameFiniteJointDecoration simplifyCfgDataflow[qualified]
 
 (* The scheduled row retains the source entry label. *)
 Theorem layout_driver_row_entry_label:
@@ -42,6 +42,7 @@ Theorem layout_stage_request_finite_abort_headroom_static[local]:
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==> ?eom.
     max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
@@ -343,7 +344,8 @@ Proof
      `raw_mem_ok C (back g) inst t` by
        (qpat_assum `!g i u. raw_reachable vs C g i u ==> _` irule >> simp[]) >>
      pop_assum (mp_tac o REWRITE_RULE[raw_mem_ok_def, inst_mem_ok_in_fn_def]) >>
-     simp[raw_mem_ok_def, inst_mem_ok_in_fn_def]) >>
+     simp[raw_mem_ok_def, inst_mem_ok_in_fn_def,
+          decodeAbortDefsTheory.decode_read_at_def]) >>
   qabbrev_tac `bf = \d. d with cf_fn := back d.cf_fn` >>
   `!v ctx stk PG G tn g i t. frame_reachable v ctx stk PG G tn g i t ==>
       ctx = B ==> frame_reachable v C (MAP bf stk) PG G tn (back g) i t` by
@@ -432,8 +434,9 @@ Proof
      `fn_insts g = fn_insts h` by simp[venomInstTheory.fn_insts_def] >>
      `alloca_roots g = alloca_roots h` by simp[pointerConfinedDefsTheory.alloca_roots_def] >>
      `ptr_roots P g = ptr_roots P h` by simp[ptr_roots_def] >>
+     `fn_obs g = fn_obs h` by metis_tac[fn_obs_insts_cong] >>
      simp[fn_ptr_ok_def, fn_pv_def, fmpRestoreCheckTheory.pre_fmp_syntax_ok_def,
-          pointerConfinedDefsTheory.phi_pv_all_var_def,
+          phi_ptr_ok_def,
           pointerConfinedDefsTheory.affine_pointer_ops_def]) >>
   `ptr_discipline lo B vs` by
     (qpat_assum `ptr_discipline lo C vs`
@@ -449,20 +452,15 @@ Proof
             simp[] >> simp[unitShapeDefsTheory.reachable_fn_def]) >>
          simp[EVERY_MAP, combinTheory.o_DEF]) >>
      rpt gen_tac >> strip_tac >>
-     qpat_assum `!v ctx stk PG G tn g i t. frame_reachable v ctx stk PG G tn g i t ==> _`
-       (drule_then (strip_assume_tac o SIMP_RULE (srw_ss()) [])) >>
-     `!G g i t. access_ok lo G (back g) i t <=> access_ok lo G g i t` by
+     `!g G tn t. decode_stop G tn (back g) t = decode_stop G tn g t` by
+       simp[layout_decode_stop_same_blocks] >>
+     `!G g i t. access_ok lo G (back g) i t = access_ok lo G g i t` by
        simp[access_ok_def, contextCodegenRelTheory.in_revert_forward_def] >>
-     `!g tn i t. taint_ok (back g) tn i t <=> taint_ok g tn i t` by simp[taint_ok_def] >>
-     qpat_assum `!stk PG G tn g i t. frame_reachable vs C stk PG G tn g i t ==> _`
-       (drule_then strip_assume_tac) >>
-     simp[] >> conj_tac
-     >- (qpat_assum `!G g i t. access_ok lo G (back g) i t <=> _`
-           (fn th => qpat_assum `access_ok lo _ (back _) _ _`
-              (ACCEPT_TAC o REWRITE_RULE[th]))) >>
-     qpat_assum `!g tn i t. taint_ok (back g) tn i t <=> _`
-       (fn th => qpat_assum `taint_ok (back _) _ _ _`
-         (ACCEPT_TAC o REWRITE_RULE[th]))) >>
+     `!g tn i t. taint_ok (back g) tn i t = taint_ok g tn i t` by simp[taint_ok_def] >>
+     `B.ctx_entry = C.ctx_entry` by simp[Abbr `B`] >>
+     drule_all_then strip_assume_tac
+       (Q.INST [`back` |-> `back`] layout_metadata_stopped_reach) >>
+     first_x_assum drule >> simp[ptr_state_ok_def]) >>
   `!g. fn_entry_label (lift g) = fn_entry_label g /\
        fn_cfg_edge (lift g) = fn_cfg_edge g` by
     simp[venomInstTheory.fn_entry_label_def, venomInstTheory.entry_block_def,
@@ -472,8 +470,7 @@ Proof
        simp[all_reachable_def, venomWfTheory.fn_reachable_def] >>
      simp[EVERY_MAP, combinTheory.o_DEF, ETA_AX]) >>
   `!path g. is_fn_path (lift g) path <=> is_fn_path g path` by
-    (Induct >- simp[venomWfTheory.is_fn_path_def] >>
-     Cases_on `path` >> simp[venomWfTheory.is_fn_path_def]) >>
+    metis_tac[simplifyCfgDataflowTheory.is_fn_path_edge_mono] >>
   `EVERY fn_defs_reach_uses B.ctx_functions` by
     (`!g. fn_defs_reach_uses (lift g) <=> fn_defs_reach_uses g` by
        simp[venomWfTheory.fn_defs_reach_uses_def, venomWfTheory.def_on_all_paths_def] >>
@@ -482,9 +479,8 @@ Proof
     fs[ctx_inst_ids_distinct_def, MAP_MAP_o, combinTheory.o_DEF] >>
   `!origin g x. copy_phi_var origin g x ==>
        !h. fn_insts g = fn_insts h ==> copy_phi_var origin h x` by
-    (rpt (pop_assum kall_tac) >> ho_match_mp_tac unitShapeDefsTheory.copy_phi_var_ind >>
-     rpt conj_tac >> rpt gen_tac >> strip_tac >> gen_tac >> disch_tac >>
-     metis_tac[unitShapeDefsTheory.copy_phi_var_rules]) >>
+    (rpt strip_tac >> drule unitShapeDefsTheory.copy_phi_var_mono >>
+     disch_then irule >> simp[]) >>
   `!g h. g.fn_blocks = h.fn_blocks ==>
          !op x. copy_phi_var op g x <=> copy_phi_var op h x` by
     (rpt strip_tac >> `fn_insts g = fn_insts h` by simp[venomInstTheory.fn_insts_def] >>
@@ -577,33 +573,6 @@ Proof
   qexistsl [`out`, `b`, `post'`] >> fs[]
 QED
 
-Theorem layout_stage_request_finite_abort:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
-  (ctx_has_dalloca C ==> ?eom.
-    max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
-  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  C.ctx_entry = SOME name /\
-  lookup_function name C.ctx_functions = SOME fn /\
-  fn_entry_label fn = SOME lbl /\
-  s = vs with <| vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0 |> /\
-  finite_run C fn s (Abort a post) ==>
-  ?fn' b post'. lookup_function name C'.ctx_functions = SOME fn' /\
-    fn_entry_label fn' = SOME lbl /\ finite_run C' fn' s (Abort b post') /\
-    LIST_REL (request_agree_except D) post.vs_requests post'.vs_requests
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL layout_stage_request_finite_abort_headroom_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
-QED
-
 Theorem concretize_stage_abort_rq_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
@@ -612,6 +581,7 @@ Theorem concretize_stage_abort_rq_headroom_static:
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
+  (!eom. max_live_eom C' = SOME eom ==> eom < 2 ** 254) /\
   (ctx_has_dalloca C ==> ?eom.
     max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
   ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
@@ -641,24 +611,4 @@ Proof
   conj_tac
   >- (first_x_assum (qspec_then `n` mp_tac) >> simp[Abbr `s`]) >>
   irule LIST_REL_imp_request_prefix_rel >> simp[]
-QED
-
-Theorem concretize_stage_abort_rq:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\
-  fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
-  (ctx_has_dalloca C ==> ?eom.
-    max_live_eom C' = SOME eom /\ eom <= w2n vs.vs_initial_fmp) /\
-  ctx_inst_ids_distinct C /\ (?names. callee_first names C.ctx_functions) /\
-  EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions ==>
-  ctx_abort_rq D C C' vs vs
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_stage_abort_rq_headroom_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
 QED

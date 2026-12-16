@@ -175,7 +175,10 @@ Theorem hash_fixed_keccak_joint_run:
        ghost_inv_at D lo d cenv cx es G tn s ==>
        stmt_state_rel H ctx fn cenv cx es u /\
        ghost_inv_at D lo d cenv cx es Gf tnf u /\
-       ghost_kept_at lo cenv es sa G tn s Gf tnf)
+       ghost_kept_at lo cenv es sa G tn s Gf tnf) /\
+    (!off len. off + len <= lo ==>
+       mem_bytes_at off len u.vs_memory = mem_bytes_at off len s.vs_memory) /\
+    (!i. i < lo /\ i IN tnf.t_mem ==> i IN tn.t_mem)
 Proof
   gen_tac >> strip_tac >> drule_all compile_keccak256_bytesm_frame >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts sa sb) s = OK u` >>
@@ -262,6 +265,36 @@ Resume hash_fixed_keccak_joint_run[frames]:
      simp[eval_operand_def, Abbr `stored`, lookup_var_def, mstore_def]) >>
   `~not_fresh_at sa (STRING #"%" (toString (sa.cs_next_var+1)))` by
     simp[not_fresh_at_def, ASCIInumbersTheory.toString_inj] >>
+  `lo <= w2n w'` by
+    (`allocas_from lo allocated` by
+       (irule (cj 1 step_inst_allocas_from) >>
+        qexistsl_tac [`ctx`, `0`, `i1`, `s`] >>
+        simp[Abbr `i1`, step_inst_non_invoke, mk_inst_def]) >>
+     fs[allocas_from_def] >> metis_tac[]) >>
+  `!off len. off + len <= lo ==>
+       mem_bytes_at off len u.vs_memory = mem_bytes_at off len s.vs_memory` by
+    (rpt strip_tac >>
+     qpat_assum `u = update_var _ _ stored` SUBST1_TAC >>
+     simp[Abbr `stored`, update_var_def] >>
+     qpat_assum `allocated.vs_memory = s.vs_memory`
+       (fn th => once_rewrite_tac[GSYM th]) >>
+     irule valueEncodingPropsTheory.mstore_mem_bytes_at_disjoint >>
+     decide_tac) >>
+  `!i. i < lo /\ i IN tnf.t_mem ==> i IN tn.t_mem` by
+    (rpt strip_tac >>
+     `i < s.vs_alloca_next` by decide_tac >>
+     `i IN (step_taint i1 s allocated tn).t_mem <=> i IN tn.t_mem` by
+       (simp[Abbr `i1`] >>
+        irule bodyPtrIfExpAllocKeptTheory.alloca_step_taint_below_frontier >> simp[]) >>
+     `op_taint (step_taint i1 s allocated tn) value = {}` by simp[Abbr `i1`] >>
+     qpat_x_assum `i IN tnf.t_mem` mp_tac >>
+     qpat_assum `tnf = _` (fn th => once_rewrite_tac[th]) >>
+     qpat_assum `u = update_var _ _ stored` SUBST1_TAC >>
+     simp[Abbr `i3`, hash_sha3_ghost] >>
+     drule_all wordLoadStorePtrTheory.mstore_ghost_frame >>
+     disch_then (qspecl_then [`PG`, `G`, `sa.cs_next_id+1`] strip_assume_tac) >>
+     simp[Abbr `i2`, Abbr `stored`]) >>
+  simp[] >>
   conj_tac >- simp[hash_sha3_ghost, Abbr `i3`, op_taint_def,
     finite_mapTheory.FLOOKUP_UPDATE] >>
   conj_tac >- simp[hash_sha3_ghost, Abbr `i3`, op_prov_def,

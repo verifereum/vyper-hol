@@ -2,7 +2,7 @@ Theory deadStoreElimExecution
 Ancestors
   deadStoreElimStepSimulation deadStoreElimSafety deadStoreElimStructure
   deadStoreElimLocal deadStoreElimPending deadStoreElimDefs
-  venomExecSemantics venomInst venomState venomWf While list
+  venomExecSemantics venomInst venomState venomWf While list passTransformProofs
 
 (* Successful prefixes only: an Error does not introduce another source
    safety obligation. Fuel is local to the instruction (not a bound on this

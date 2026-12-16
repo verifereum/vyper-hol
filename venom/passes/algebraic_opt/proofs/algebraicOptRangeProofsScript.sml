@@ -326,8 +326,10 @@ Theorem ao_range_probe_comparator:
 Proof
   simp[ao_opt_cmp_range_def,venomInstTheory.mk_inst_def,
        ao_range_probe_input_query] >>
-  simp[ao_range_valid_for_cmp_def,valueRangeDefsTheory.vr_is_top_def,
-       passSharedDefsTheory.is_lit_op_def]
+  simp[range_get_range_def,rangeEvalDefsTheory.eval_range_compare_def,
+       valueRangeDefsTheory.vr_constant_def,
+       valueRangeDefsTheory.vr_spans_sign_boundary_def,
+       valueRangeDefsTheory.vr_bool_range_def]
 QED
 
 Definition ao_range_backedge_probe_def:

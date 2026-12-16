@@ -219,7 +219,7 @@ Proof
   Cases_on `NULL (collect_phis instrs)`
   >- gvs[NULL_EQ, build_phi_maps_def] >> simp[] >>
   qpat_x_assum `build_phi_maps _ _ = _` (fn th => rewrite_tac[th]) >>
-  simp[Once UNCURRY] >>
+  simp[Once UNCURRY, livenessTransferProofsTheory.input_vars_fold_append_unseen, MEM_nub] >>
   irule phi_input_fold_trigger >> simp[] >> metis_tac[]
 QED
 

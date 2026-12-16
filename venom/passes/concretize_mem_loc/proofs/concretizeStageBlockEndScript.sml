@@ -1,5 +1,6 @@
 Theory concretizeStageBlockEnd
 Ancestors
+  ptrSafeRun[qualified]
   concretizeLocalBlockEnd concretizeInvokeBlockEnd concretizeBlockEnd
   concretizeStageLookup concretizePtrExecutedCoverage concretizePtrAllocationSize
   concretizePtrStagePlacements concretizePtrOwnerPath concretizePtrHistoryCfg
@@ -59,7 +60,7 @@ Triviality entry_owner_fun:
 Proof
   simp[ptr_observation_reachable_def] >> strip_tac >>
   drule_all frame_entry_last >> strip_tac >>
-  drule frame_reachable_functions_member >> strip_tac >>
+  drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
   `ALL_DISTINCT (MAP (\f. f.fn_name) C.ctx_functions)` by
     fs[o1_ctx_shape_def, ctx_wf_def, ctx_distinct_fn_names_def, ctx_fn_names_def] >>
   simp[lookup_function_member_iff] >>
@@ -114,19 +115,6 @@ Proof
   qexists_tac `bound` >> gvs[]
 QED
 
-Triviality owner_view_at:
-  d <= LENGTH a.po_stack ==>
-  EL (LENGTH a.po_stack - d)
-    ((a.po_fn,a.po_state) :: MAP (\f. (f.cf_fn,f.cf_state)) a.po_stack) =
-  ((ptr_owner_view d a).cf_fn,(ptr_owner_view d a).cf_state)
-Proof
-  strip_tac >> Cases_on `d = LENGTH a.po_stack` >> simp[ptr_owner_view_def] >>
-  `?i. LENGTH a.po_stack - d = SUC i /\
-       LENGTH a.po_stack - (d+1) = i /\ i < LENGTH a.po_stack` by
-    (qexists_tac `LENGTH a.po_stack - (d+1)` >> decide_tac) >>
-  asm_rewrite_tac[] >> simp[EL_MAP]
-QED
-
 Theorem concretize_stage_owner_block_end:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
@@ -169,7 +157,7 @@ Resume concretize_stage_owner_block_end[callee_owned]:
     (Cases_on `a.po_stack` >> gvs[ptr_owner_view_def, Abbr `n`]) >>
   `EL k ((a.po_fn,a.po_state) :: MAP (\f. (f.cf_fn,f.cf_state)) a.po_stack) =
     (owner,(ptr_owner_view d a).cf_state)` by
-    simp[Abbr `k`, owner_view_at] >>
+    simp[Abbr `k`, ptr_owner_view_stack_pair] >>
   qpat_assum `ptr_owner_view 0 a = _` (fn th => fs[th]) >>
   drule_all concretize_stage_descendant_block_end >> strip_tac >>
   qexists_tac `bound` >> simp[] >> metis_tac[]

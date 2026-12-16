@@ -188,13 +188,13 @@ Theorem compile_for_range_frag:
          (stmts_env c (InLoop ex inc) ty stmts) (eval_stmts cx stmts)
          (ei with scopes :=
             (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                               value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes)) /\
+                               value := IntV (n1 + &j) |>)) :: ei.scopes)) /\
     (!ei j gs r2 es2 sc rest.
        P ei /\ lookup_scopes id ei.scopes = NONE /\ j < Num (n2 - n1) /\
        eval_stmts cx stmts
          (ei with <| scopes :=
             (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                               value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes;
+                               value := IntV (n1 + &j) |>)) :: ei.scopes;
                      gas_obs := gs |>) = (r2, es2) /\
        (r2 = INL () \/ r2 = INR ContinueException) /\
        es2.scopes = sc :: rest ==>
@@ -320,7 +320,7 @@ Resume compile_for_range_frag[loop]:
        (stmts_env bc (InLoop exit_lbl incr_lbl) ty stmts) (eval_stmts cx stmts)
        (ei with scopes :=
          (FEMPTY |+ (id, <| assignable := F; type := tyv;
-          value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes)` by
+          value := IntV (n1 + &j) |>)) :: ei.scopes)` by
     (rpt strip_tac >> qpat_x_assum `!st0 c st1 ex inc ei j. _` irule >>
      asm_rewrite_tac [] >>
      qexistsl_tac [`sa`, `sa with cs_next_var := sa.cs_next_var + 1`] >>
@@ -612,13 +612,13 @@ Theorem compile_for_range_lit_frag:
          (stmts_env c (InLoop ex inc) ty stmts) (eval_stmts cx stmts)
          (ei with scopes :=
             (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                               value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes)) /\
+                               value := IntV (n1 + &j) |>)) :: ei.scopes)) /\
     (!ei j gs r2 es2 sc rest.
        P ei /\ lookup_scopes id ei.scopes = NONE /\ j < Num (n2 - n1) /\
        eval_stmts cx stmts
          (ei with <| scopes :=
             (FEMPTY |+ (id, <| assignable := F; type := tyv;
-                               value := IntV (n1 + &j); popped := [] |>)) :: ei.scopes;
+                               value := IntV (n1 + &j) |>)) :: ei.scopes;
                      gas_obs := gs |>) = (r2, es2) /\
        (r2 = INL () \/ r2 = INR ContinueException) /\
        es2.scopes = sc :: rest ==>

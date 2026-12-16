@@ -20,6 +20,7 @@ Ancestors
   e2eDeployThenCallBlocks[qualified,ignore_grammar]
   e2eGuardedLifecycle[qualified,ignore_grammar]
   e2eModsLifecycle e2eModsDeployed
+  e2eO2Result[qualified,ignore_grammar]
   e2eCodeFrame ownSymSrcUnit
   e2eCallTraceBound
   runtimeSymSrcDynarrayAppend runtimeSymSrcModuleArgPreservation runtimeSymSrcRuntimeBoundary runtimeSymSrcStatements
@@ -67,6 +68,7 @@ Ancestors
   deployFrameReplay asmDataSuffixProps deployEntryLayout deployUnitProducers
   immutableLocationProps
   loweringShapeDefs
+  o2LoweringShape[qualified,ignore_grammar]
   loweringShapeProps
   runtimeUnitShapeMods ctorDeployShapeMods
   ctorShapeProps ctorUnitShape

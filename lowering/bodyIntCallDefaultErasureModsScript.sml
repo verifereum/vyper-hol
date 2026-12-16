@@ -236,6 +236,8 @@ Resume erasure_default_fields[expr]:
     (once_rewrite_tac[compile_expr_body_def] >> simp[expr_type_def])
   >~ [`compile_expr_body _ _ _ _ _ (Literal _ _) _`] >-
     (once_rewrite_tac[compile_expr_body_def] >> simp[expr_type_def])
+  >~ [`compile_expr_body _ _ _ _ _ (FlagMember _ _ _) _`] >-
+    (once_rewrite_tac[compile_expr_body_def] >> simp[expr_type_def])
   >~ [`compile_expr_body _ _ _ _ _ (Builtin _ _ _) _`] >- suspend "builtin_node"
   >~ [`compile_expr_body _ _ _ _ _ (Builtin _ _ _) _`] >- suspend "constant_builtin_node"
   >~ [`compile_expr_body _ _ _ _ _ (TypeBuiltin _ _ _ _) _`] >- suspend "type_node" >>
@@ -284,7 +286,8 @@ val erasure_ifexp_tac =
      qpat_assum `!e' ce' ty st. _ ==> _ ==> compile_expr _ _ _ _ = _` irule >>
      simp[expr_size_def]) >>
   once_rewrite_tac[compile_expr_body_def] >>
-  fs[expr_type_def, expr_size_def, lower_value_def, comp_bind_def, LET_THM];
+  fs[expr_type_def, expr_size_def, lower_value_def, comp_bind_def, LET_THM,
+     ifexp_arm_refs_def, same_memory_layout_def];
 
 Resume erasure_default_fields[ifexp]:
   erasure_ifexp_tac

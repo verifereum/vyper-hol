@@ -577,15 +577,13 @@ Proof
 QED
 
 (* A function's FMP convention, if set, has no hidden FMP parameter.  The
-   lowering leaves every convention unset and every pass but FmpLowering
-   keeps it (fn_pass_step_fmp_sig_no_param). *)
+   lowering leaves every convention unset and only FmpLowering can add
+   a hidden parameter. *)
 Definition fmp_sig_no_param_def:
   fmp_sig_no_param fn <=>
     !sig. fn.fn_fmp_signature = SOME sig ==> ~sig.fms_has_fmp_param
 End
 
-(* Every pass but FmpLowering keeps the FMP convention, so it keeps
-   fmp_sig_no_param. *)
 Theorem fn_pass_step_fmp_sig_no_param:
   fn_pass_step rpolicy pass observed s fn out /\
   fn_pass_tag pass <> VP_FmpLowering /\
@@ -594,7 +592,8 @@ Theorem fn_pass_step_fmp_sig_no_param:
 Proof
   rw[fn_pass_step_def, fn_pass_effects_hold_def, fn_abi_effect_holds_def,
      fn_fmp_convention_eq_def, fmp_sig_no_param_def] >>
-  Cases_on `fn_pass_tag pass` >> gvs[fn_pass_abi_effect_def]
+  Cases_on `fn_pass_tag pass` >> gvs[fn_pass_abi_effect_def, AllCaseEqs()] >>
+  metis_tac[]
 QED
 
 (* The per-function stage rows: what a run may assume of the function it
@@ -855,7 +854,8 @@ End
    dynamic allocations, also needs their pointers used only as addresses
    within their site (ptr_discipline's facts at eom, with the syntactic
    part weakened to fn_static_ptr_ok, which survives ALLOCA becoming a
-   literal) and taint reaching only the dead bytes D. *)
+   literal), stopped as ptr_discipline is at a decode-abort prefix, and
+   taint reaching only the dead bytes D. *)
 Definition o1_static_inv_def:
   o1_static_inv D C vs <=>
     (?eom. max_live_eom C = SOME eom /\ mem_inv (static_mem_ok eom) C vs /\
@@ -863,15 +863,17 @@ Definition o1_static_inv_def:
               C.ctx_entry = SOME entry /\ lookup_function entry C.ctx_functions = SOME out ==>
               (!lbl bound. FLOOKUP out.fn_bb_eom lbl = SOME bound ==> bound <= eom) /\
               (!stk PG G tn fn inst s bound.
-                 frame_reachable vs C stk PG G tn fn inst s /\
+                 frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+                   vs C stk PG G tn fn inst s /\
                  FLOOKUP out.fn_bb_eom
                    (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) =
                    SOME bound ==>
-                 access_ok bound G fn inst s)) /\
+                 decode_stop G tn fn s \/ access_ok bound G fn inst s)) /\
            ?P. EVERY (fn_static_ptr_ok P) C.ctx_functions /\
                !stk PG G tn fn inst s.
-                 frame_reachable vs C stk PG G tn fn inst s ==>
-                 access_ok eom G fn inst s /\ taint_ok fn tn inst s) /\
+                 frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+                   vs C stk PG G tn fn inst s ==>
+                 ptr_state_ok eom G tn fn inst s \/ decode_stop G tn fn s) /\
     taint_within D C vs /\ fmp_free_ctx C
 End
 

@@ -11,6 +11,8 @@ Libs
 Theorem ld_return_point_endpoint_next_static:
   ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\
   ^ld_probe_stable lo P Sigma names fs f0 A0 A (f::fs) /\
   fn' = ld_image f /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
@@ -21,7 +23,7 @@ Theorem ld_return_point_endpoint_next_static:
   ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
   step_inst fuel C' (EL h X) t = OK u /\
   ^ld_probe_guard C' j bb (u with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb
     (u with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   qabbrev_tac `Guard0 = ^ld_probe_guard C' k bb t` >>
@@ -67,6 +69,11 @@ Proof
      drule_all ld_guarded_source_non_revert >> simp[]) >>
   `EVERY (\f. !j a. j < LENGTH f.lf_Q /\ EL j f.lf_Q = SOME a ==>
      j IN P f.lf_fn.fn_name) (f::fs)` by simp[] >>
+  `ld_global lo A (f::fs) /\ o1_ctx_shape C /\ mem_inv dload_headroom_ok C vs0` by fs[] >>
+  `~decode_stop G tn fn s` by
+    (mp_tac (BETA_RULE (Q.INST [`vs` |-> `vs0`] ld_guarded_source_non_decode_stop)) >>
+     impl_tac >- (asm_rewrite_tac[] >> fs[Abbr `Guard0`]) >>
+     disch_then ACCEPT_TAC) >>
   drule_all (SRULE [EVERY_DEF, LENGTH] ld_full_endpoint_static) >> strip_tac >>
   `^ld_probe_stable lo P Sigma names fs f0 A0 Ar (g::fs)` by
     (irule ld_stable_head_extend >> conj_tac >- simp[] >>
@@ -100,6 +107,11 @@ Proof
   `ld_sync lo P C vs0 stk PG (step_prov PG G inst ss)
      (step_taint inst s ss tn) fn next g.lf_src g.lf_tgt Ar (g::fs) N` by
     metis_tac[] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG (step_prov PG G inst ss) (step_taint inst s ss tn)
+    fn next g.lf_src` by
+    (qpat_assum `g.lf_src = _` (fn th => REWRITE_TAC [th]) >>
+     irule ptrDisciplineTheory.frame_reachable_while_next >> metis_tac[]) >>
   simp[NoAsms, Abbr `Goal`] >>
   qexistsl_tac [`PG`,`step_prov PG G inst ss`,`step_taint inst s ss tn`,
     `next`,`g.lf_src`,`g.lf_tgt`,`Ar`,`g::fs`,`N`,`Y`,`p+LENGTH X`,`0`] >>
@@ -110,6 +122,8 @@ QED
 Theorem ld_return_point_endpoint_next:
   ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\
   ^ld_probe_stable lo P Sigma names fs f0 A0 A (f::fs) /\
   fn' = ld_image f /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx X p /\
@@ -120,7 +134,7 @@ Theorem ld_return_point_endpoint_next:
   ~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE /\
   step_inst fuel C' (EL h X) t = OK u /\
   ^ld_probe_guard C' j bb (u with vs_inst_idx := SUC t.vs_inst_idx) ==>
-  ^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb
     (u with vs_inst_idx := SUC t.vs_inst_idx)
 Proof
   strip_tac >> irule ld_return_point_endpoint_next_static >>

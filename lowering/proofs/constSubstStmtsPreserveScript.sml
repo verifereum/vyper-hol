@@ -7,7 +7,7 @@ Ancestors
   supportedExprForms supportedDecls vyperTypeContract vyperTypeCallGraph vyperAST
   exprSimHypsDefs exprLowering compileVyper vyperTypeSystem vyperTypeEnv
   vyperTypeContractContext vyperTypeContractStaticMaps vyperTypeEnvExtension
-  vyperTypeContractFunction
+  vyperTypeContractFunction vyperTypeArgFits
   placeTypingBuildProps constSubstMods finite_map list alist
 
 Theorem subst_consts_stmt_bindings:
@@ -238,8 +238,8 @@ Theorem checked_module_consts_env_names_constant:
   check_contract mode layouts addr mods = SOME art /\
   ALOOKUP mods NONE = SOME tops ==>
   !id. IS_SOME (ALOOKUP (module_consts_env tops []) id) ==>
-    ?vis c ty slot.
-      supported_variable_decl tops (NONE,id) = SOME (vis,Constant c,ty,slot)
+    ?vis c gb ty slot.
+      supported_variable_decl tops (NONE,id) = SOME (vis,Constant c gb,ty,slot)
 Proof
   rpt strip_tac >>
   `ALL_DISTINCT (FLAT (MAP (toplevel_vtype_keys_toplevel (NONE:num option)) tops))` by
@@ -559,16 +559,7 @@ Theorem const_subst_assign_annotations[local]:
   const_subst_typed_names E env /\ atarget_accepts env t ty ==>
   ~supported_assignment_exists (const_subst_changes_type E) t
 Proof
-  Cases_on `t`
-  >- (simp[atarget_accepts_def, supported_assignment_exists_def] >>
-      Cases_on `type_place_target env b` >> simp[] >>
-      Cases_on `x` >> simp[] >> rpt strip_tac >>
-      mp_tac (Q.SPECL [`env`, `b`] (cj 3 const_subst_well_typed_annotations)) >>
-      simp[] >> qexists_tac `E` >> simp[]) >>
-  simp[atarget_accepts_def] >> strip_tac >>
-  mp_tac (Q.SPECL [`const_subst_changes_type E`, `TupleTarget l`, `env`, `ty`, `E`]
-    (cj 1 const_subst_typed_atarget_annotations)) >>
-  simp[supported_assignment_exists_def]
+  rw[atarget_accepts_iff] >> metis_tac[cj 1 const_subst_typed_atarget_annotations]
 QED
 
 Theorem const_subst_stmt_annotations[local]:

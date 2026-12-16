@@ -6,6 +6,7 @@ Ancestors combin[qualified,ignore_grammar]
   codegenSymRel staticAbortStraight planExec alist
   staticAbortProtectedActualPrefix asmDataEnv asmSymBridge
   list rich_list arithmetic finite_map pred_set words
+  staticAbortTrace
 
 (* Only symbolic slot identity is used at the pending cut.  In particular
    no label is decoded using the intermediate program's concrete offsets. *)
@@ -124,7 +125,7 @@ val cut_op_check = ``
     !stop. stop = (\a. a<=h /\ untagged a /\ dead) ==>
     if name="INVALID" then stop 0
     else if name="REVERT" then stop 2
-    else if MEM name ["SSTORE";"TSTORE";"LOG0";"LOG1";"LOG2";"LOG3";"LOG4"]
+    else if static_abort_terminal_asm_opcode name
          then cc.cc_static /\ stop (asm_op_arity name)
     else case ALOOKUP dup_table name of
       SOME n => n<h /\ next (h+1)
@@ -196,15 +197,16 @@ Proof
   simp[LET_THM] >> disch_then (CONJUNCTS_THEN2 (mk_asm "rows") (mk_asm "edges")) >>
   qx_gen_tac `x` >> namedCases_on `opn` ["", "n"]
   >- (simp[] >> strip_tac >> asm "rows" (qspecl_then [`x`,`"POP"`] mp_tac) >>
-      simp[cut_pop_name_facts] >> strip_tac >>
+      simp[cut_pop_name_facts, static_abort_terminal_asm_opcode_def] >> strip_tac >>
       rename1 `edge x y` >> asm "edges" (qspecl_then [`x`,`y`,`"POP"`] mp_tac) >>
-      simp[cut_pop_name_facts] >> strip_tac >> qexists `y` >> simp[] >>
+      simp[cut_pop_name_facts, static_abort_terminal_asm_opcode_def] >> strip_tac >> qexists `y` >> simp[] >>
       `height y + 1 - height x = 0` by decide_tac >> gvs[ADD_COMM]) >>
   simp[] >> strip_tac >> `n < 17` by decide_tac >>
-  drule_all cut_swap_name_facts >> simp[] >> strip_tac >>
-  asm "rows" (qspecl_then [`x`,`swap_name n`] mp_tac) >> simp[] >> strip_tac >>
+  drule_all cut_swap_name_facts >> simp[static_abort_terminal_asm_opcode_def] >> strip_tac >>
+  asm "rows" (qspecl_then [`x`,`swap_name n`] mp_tac) >>
+  simp[static_abort_terminal_asm_opcode_def] >> strip_tac >>
   rename1 `edge x y` >> asm "edges" (qspecl_then [`x`,`y`,`swap_name n`] mp_tac) >>
-  simp[] >> strip_tac >> qexists `y` >> simp[]
+  simp[static_abort_terminal_asm_opcode_def] >> strip_tac >> qexists `y` >> simp[]
 QED
 
 val cut_fold = ``FOLDL (\stk opn. ^cut_shuffle opn stk)``;
@@ -418,7 +420,11 @@ Proof
   qpat_assum `!tail. LENGTH ops = _ /\ _` (qspec_then `tail` strip_assume_tac) >>
   qexistsl [`z`,`j+LENGTH repl`,`out`,`ops`,`path`] >>
   `pc z=pc e+LENGTH ops /\ z IN V` by metis_tac[LESS_EQ_REFL] >>
-  `pc z = LENGTH pre+LENGTH pat /\ ops <> []` by (Cases_on `ops` >> gvs[]) >>
+  `pc z = LENGTH pre+LENGTH pat /\ ops <> []` by
+    (`LENGTH ops = LENGTH pat - c` by metis_tac[] >>
+     `0 < LENGTH ops` by decide_tac >>
+     conj_tac >- decide_tac >>
+     strip_tac >> fs[]) >>
   simp[sym_steps_mode_add, splice_pc_def]
 QED
 

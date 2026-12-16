@@ -46,6 +46,8 @@ Theorem subscript_copied_bind_caller_frames_prefix:
              w2n w + type_memory_size rt <= lo /\
              !m. mem_agree_outside tn1.t_mem s.vs_memory m ==> val_in_memory rt v (w2n w) m) /\
        ghost_kept_at lo ce es sa G0 tn0 s0 G1 tn1 /\
+       bodyPtrDefs$ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules obj)
+         ce cx s0 tn0 s tn1 /\
        alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
        ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
        s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
@@ -81,7 +83,10 @@ Theorem subscript_copied_bind_caller_frames_prefix:
        lower_value compile_expr ce ty idx sc = (iop,si) /\
        compile_expr ce ty (Subscript ann obj idx) sa = (vv,sb) /\
        cvv = LocatedValue (ArrayT et bd) (mk_ptr (Var q) LocMemory) /\
-       vv = LocatedValue ann (mk_ptr dst LocMemory) /\
+       vv = LocatedValue ann
+         ((mk_ptr dst LocMemory) with ptr_refs :=
+            (if (case bd of Fixed _ => F | Dynamic _ => T)
+             then [Var q; iop; Lit 1w] else [])) /\
        compile_array_subscript (Var q) iop
          (case bd of Fixed _ => F | Dynamic _ => T)
          (case bd of Fixed n => n | Dynamic _ => 0)
@@ -192,6 +197,8 @@ Theorem subscript_copied_bind_prefix:
              w2n w + type_memory_size rt <= lo /\
              !m. mem_agree_outside tn1.t_mem s.vs_memory m ==> val_in_memory rt v (w2n w) m) /\
        ghost_kept_at lo ce es sa G0 tn0 s0 G1 tn1 /\
+       bodyPtrDefs$ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules obj)
+         ce cx s0 tn0 s tn1 /\
        alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
        ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
        s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
@@ -225,7 +232,10 @@ Theorem subscript_copied_bind_prefix:
        lower_value compile_expr ce ty idx sc = (iop,si) /\
        compile_expr ce ty (Subscript ann obj idx) sa = (vv,sb) /\
        cvv = LocatedValue (ArrayT et bd) (mk_ptr (Var q) LocMemory) /\
-       vv = LocatedValue ann (mk_ptr dst LocMemory) /\
+       vv = LocatedValue ann
+         ((mk_ptr dst LocMemory) with ptr_refs :=
+            (if (case bd of Fixed _ => F | Dynamic _ => T)
+             then [Var q; iop; Lit 1w] else [])) /\
        compile_array_subscript (Var q) iop
          (case bd of Fixed _ => F | Dynamic _ => T)
          (case bd of Fixed n => n | Dynamic _ => 0)

@@ -108,7 +108,7 @@ Proof
         (strip_tac >>
          `ctx_has_dalloca ctx` by
            (simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
-         `allocas_below_fmp s` by (fs[ptr_discipline_def] >> metis_tac[]) >>
+         `allocas_below_fmp s` by metis_tac[concretizeLayoutCutSafeTheory.frame_reachable_allocas] >>
          `s.vs_initial_fmp = vs0.vs_initial_fmp` by
            metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
          fs[dyn_floor_def, allocas_below_fmp_def] >> rfs[]) >>

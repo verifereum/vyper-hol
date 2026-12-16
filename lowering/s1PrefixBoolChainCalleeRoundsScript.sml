@@ -14,7 +14,7 @@ Triviality callee_stmts_from_step:
     !bb. MEM bb callee.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
   (!a rest ce es. ready (a::rest) ce es ==>
      stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,callee,sf) cx lctx RetQ ce
-       (stmt_env ce lctx ty a)
+       (bodyPtrDefs$stmts_accesses ce.ce_modules [a]) (stmt_env ce lctx ty a)
        (stmt_env (gas_shadow_env T ce) lctx ty (gas_shadow_stmt a))
        (eval_stmt cx a) es /\
      stmt_frag_prefix (DF,lo,d,ctx,shadow_ctx,PG,callee,sf) cx lctx RetQ ce
@@ -28,7 +28,7 @@ Triviality callee_stmts_from_step:
         ready rest ce' mid)) ==>
   !ss ce es. ready ss ce es ==>
     stmt_frag_full (DF,lo,d,ctx,shadow_ctx,PG,callee,sf) cx lctx RetQ ce
-      (stmts_env ce lctx ty ss)
+      (bodyPtrDefs$stmts_accesses ce.ce_modules ss) (stmts_env ce lctx ty ss)
       (stmts_env (gas_shadow_env T ce) lctx ty (MAP gas_shadow_stmt ss))
       (eval_stmts cx ss) es /\
     stmt_frag_prefix (DF,lo,d,ctx,shadow_ctx,PG,callee,sf) cx lctx RetQ ce
@@ -72,7 +72,7 @@ Theorem bool_chain_callee_rounds_prefix:
          (st0,sa,sb,shadow_sa,shadow_sb,at_body,Gl,tnl,ce_end)) /\
   (!a rest ce es. ready (a::rest) ce es ==>
      stmt_frag_full (DF,lo,d,ctx,shadow_ctx,body_pg,callee,sf) pushed NoLoop RetQ ce
-       (stmt_env ce NoLoop ty a)
+       (bodyPtrDefs$stmts_accesses ce.ce_modules [a]) (stmt_env ce NoLoop ty a)
        (stmt_env (gas_shadow_env T ce) NoLoop ty (gas_shadow_stmt a))
        (eval_stmt pushed a) es /\
      stmt_frag_prefix (DF,lo,d,ctx,shadow_ctx,body_pg,callee,sf) pushed NoLoop RetQ ce

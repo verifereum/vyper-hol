@@ -163,14 +163,19 @@ QED
 Resume outcomes_free_type_builtin_dispatch_body[convert]:
   Cases_on `args` >- gvs[type_builtin_arity_def] >> rename1 `arg::rest` >>
   simp[compile_type_builtin_dispatch_body_def] >> rpt strip_tac >>
-  pairarg_tac >> simp[] >>
-  rename1 `lower_value cfn cenv ety arg st = (v,st1)` >>
-  `EVERY (\i. P i.inst_opcode) (state_insts st1)` by
-    (qpat_x_assum `!e ety. MEM e _ ==> !st. _ ==> EVERY _ (state_insts (SND (lower_value _ _ _ _ st)))`
-       (qspecl_then [`arg`, `ety`] mp_tac) >>
-     simp[NoAsms, MEM] >> disch_then (qspec_then `st` mp_tac) >> simp[]) >>
-  rpt (IF_CASES_TAC >> simp[]) >> Cases_on `ret_ty` >>
-  simp[as_stack_val_pair, as_ptr_val_pair] >> first_assum irule >> simp[]
+  ntac 2 (pairarg_tac >> simp[]) >>
+  rename1 `cfn cenv (expr_type arg) arg st = (src_vv,st0)` >>
+  rename1 `unwrap_value cenv src_vv st0 = (v,st1)` >>
+  `EVERY (\i. P i.inst_opcode) (state_insts st0)` by
+    (qpat_assum `!e ety st. MEM e _ ==> _`
+       (qspecl_then [`arg`, `expr_type arg`, `st`] mp_tac) >>
+     qpat_assum `cfn _ _ _ st = _` (fn th => simp[NoAsms, th, MEM]) >> simp[]) >>
+  `EVERY (\i. P i.inst_opcode) (state_insts st1)` by metis_tac[pairTheory.SND] >>
+  rpt (IF_CASES_TAC >> simp[])
+  >- (simp[as_ptr_val_pair] >> first_assum irule >> simp[])
+  >- (pairarg_tac >> simp[] >> metis_tac[pairTheory.SND]) >>
+  Cases_on `ret_ty` >> simp[as_stack_val_pair] >>
+  first_assum irule >> simp[]
 QED
 
 Finalise outcomes_free_type_builtin_dispatch_body

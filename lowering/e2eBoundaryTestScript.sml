@@ -253,19 +253,31 @@ Theorem source_lookup_getter_supported:
       EventDecl "Batch" [(("values",ArrayT (BaseT (UintT 256)) (Dynamic 4)),F)]]]
 Proof
   simp_tac bool_ss [listTheory.EVERY_DEF, AND_CLAUSES] >>
-  conj_tac >- EVAL_TAC >>
-  simp[supported_program_def, supported_declaration_headers_def,
-    supported_declaration_header_def, supported_declaration_body_def,
-    supportedNamesTheory.supported_declaration_names_def,
-    supportedNamesTheory.supported_function_names_def,
-    supportedNamesTheory.supported_event_names_def,
-    supportedNamesTheory.supported_function_header_names_def,
-    supportedNamesTheory.supported_selectors_distinct_def,
-    compileVyperTheory.classify_functions_def,
-    compileVyperTheory.classify_function_def,
-    compileVyperTheory.public_getters_def, compileVyperTheory.public_getter_def,
-    constSubstTheory.module_consts_env_def, constSubstTheory.subst_consts_fn_empty,
-    compileVyperTheory.build_selectors_def] >> EVAL_TAC
+  conj_tac
+  >- simp[vyperInterpreterTheory.lookup_function_def,
+          vyperGetterTheory.variable_getter_def, is_ArrayT_def] >>
+  simp[supported_program_def, supported_declaration_body_def,
+       supported_internal_function_names_def, public_constant_getter_bases_def,
+       constSubstTheory.module_consts_env_def] >>
+  conj_tac
+  >- (simp[supported_declaration_headers_def, supported_declaration_header_def,
+          supportedTypesTheory.supported_storage_type_def] >>
+      ntac 3 (simp[Once supportedTypesTheory.supported_nested_type_def,
+                   supportedTypesTheory.supported_event_leaf_type_def,
+                   supportedTypesTheory.supported_scalar_type_def,
+                   supportedTypesTheory.supported_word_type_def,
+                   supportedTypesTheory.supported_int_width_def])) >>
+  simp[supportedNamesTheory.supported_declaration_names_def,
+       supportedNamesTheory.supported_function_names_def,
+       supportedNamesTheory.supported_event_names_def,
+       supportedNamesTheory.supported_function_header_names_def] >>
+  simp[supportedNamesTheory.supported_selectors_distinct_def,
+       compileVyperTheory.classify_functions_def,
+       compileVyperTheory.classify_function_def,
+       compileVyperTheory.public_getters_def, compileVyperTheory.public_getter_def,
+       vyperGetterTheory.variable_getter_def, is_ArrayT_def,
+       constSubstTheory.module_consts_env_def, constSubstTheory.subst_consts_fn_empty,
+       compileVyperTheory.build_selectors_def]
 QED
 
 (* ===== Canonical external ABI wrapping ===== *)

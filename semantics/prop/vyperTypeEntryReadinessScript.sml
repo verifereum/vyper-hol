@@ -18,7 +18,7 @@ Ancestors
   vyperAST vyperValue vyperTyping vyperState vyperInterpreter vyperContext
   vyperTypeSystem vyperTypeInvariants vyperTypeExprSoundness
   vyperTypeInitialState vyperTypeEvalSoundness vyperTypeExprResult vyperTypeValues
-  vyperTypeBindArguments
+  vyperTypeBindArguments vyperTypeArgFits
 
 (* ===== Deployment Constant Readiness ===== *)
 
@@ -33,7 +33,7 @@ Definition deployment_constants_input_tags_agree_def:
     !src ts vis mut id ty init tv v.
       MEM (src,ts) mods /\
       MEM (VariableDecl vis mut id ty init) ts /\
-      (mut = Immutable \/ ?e. mut = Constant e) /\
+      (mut = Immutable \/ ?e gb. mut = Constant e gb) /\
       FLOOKUP
         (get_source_immutables src
           (case ALOOKUP am.immutables addr of
@@ -48,9 +48,9 @@ End
 Definition deployment_constants_output_typed_def:
   deployment_constants_output_typed tenv addr mods (am:abstract_machine) <=>
     EVERY (\(stored_addr, imms). imms_well_typed imms) am.immutables /\
-    !src ts vis e id ty init.
+    !src ts vis e gb id ty init.
       MEM (src,ts) mods /\
-      MEM (VariableDecl vis (Constant e) id ty init) ts ==>
+      MEM (VariableDecl vis (Constant e gb) id ty init) ts ==>
       ?tv v.
         FLOOKUP
           (get_source_immutables src
@@ -217,7 +217,8 @@ Theorem provided_args_defaults_bind_arguments:
     (\v e. ?tv. evaluate_type tenv (expr_type e) = SOME tv /\
                   value_has_type tv v)
     dflt_vs needed_dflts /\
-  MAP expr_type needed_dflts = MAP SND (DROP (LENGTH vals) params) /\
+  LIST_REL (type_widens_to tenv) (MAP expr_type needed_dflts)
+    (MAP SND (DROP (LENGTH vals) params)) /\
   LENGTH vals + LENGTH needed_dflts = LENGTH params ==>
   ?scope.
     bind_arguments tenv params (vals ++ dflt_vs) = SOME scope /\
@@ -242,12 +243,14 @@ Proof
     simp[listTheory.LIST_REL_EL_EQN] >> strip_tac >>
     first_x_assum (qspec_then `i - LENGTH vals` mp_tac) >>
     impl_tac >- decide_tac >> strip_tac >>
-    `expr_type (EL (i - LENGTH vals) needed_dflts) = SND (EL i params)` by (
-      qpat_x_assum `MAP expr_type needed_dflts = _` mp_tac >>
-      simp[listTheory.LIST_EQ_REWRITE, listTheory.EL_MAP, listTheory.EL_DROP] >>
-      metis_tac[]) >>
-    qexists_tac `tv` >>
-    gvs[rich_listTheory.EL_APPEND2]) >>
+    `type_widens_to tenv (expr_type (EL (i - LENGTH vals) needed_dflts))
+        (SND (EL i params))` by
+      (qpat_x_assum `LIST_REL (type_widens_to _) _ _` mp_tac >>
+       simp[LIST_REL_EL_EQN] >> strip_tac >>
+       first_x_assum (qspec_then `i - LENGTH vals` mp_tac) >>
+       simp[EL_MAP, EL_DROP]) >>
+    drule_all type_widens_to_value_has_type >>
+    simp[rich_listTheory.EL_APPEND2]) >>
   `?scope. bind_arguments tenv params (vals ++ dflt_vs) = SOME scope` by
     metis_tac[bind_arguments_succeeds_stmt] >>
   qexists_tac `scope` >> simp[args_values_typed_def] >>
@@ -282,8 +285,8 @@ Theorem checked_call_inputs_ready_bind_arguments:
   eval_external_defaults cx
     (DROP (LENGTH dflts - (LENGTH params - LENGTH vals)) dflts) st = (INL dflt_vs,rt) /\
   (!arg. MEM arg params ==> ?tv. evaluate_type tenv (SND arg) = SOME tv) /\
-  MAP expr_type dflts =
-    MAP SND (DROP (LENGTH params - LENGTH dflts) params) ==>
+  LIST_REL (type_widens_to tenv) (MAP expr_type dflts)
+    (MAP SND (DROP (LENGTH params - LENGTH dflts) params)) ==>
   ?scope.
     bind_arguments tenv params (vals ++ dflt_vs) = SOME scope /\
     args_values_typed tenv params (vals ++ dflt_vs)
@@ -295,13 +298,9 @@ Proof
   `LENGTH vals <= LENGTH params /\
    LENGTH params - LENGTH vals <= LENGTH dflts` by
     fs[checked_defaults_ready_def] >>
-  `LENGTH dflts <= LENGTH params` by
-    metis_tac[intcall_defaults_map_param_types_length_le] >>
-  `MAP expr_type needed = MAP SND (DROP (LENGTH vals) params)` by (
-    simp[Abbr`needed`, listTheory.MAP_DROP, rich_listTheory.DROP_DROP_T] >>
-    `LENGTH params - LENGTH dflts +
-       (LENGTH dflts - (LENGTH params - LENGTH vals)) = LENGTH vals` by
-      decide_tac >> simp[]) >>
+  `LIST_REL (type_widens_to env.type_defs) (MAP expr_type needed)
+       (MAP SND (DROP (LENGTH vals) params))` by
+    (drule_all defaults_relation_drop >> simp[Abbr`needed`]) >>
   `LENGTH vals + LENGTH needed = LENGTH params` by
     (simp[Abbr`needed`, listTheory.LENGTH_DROP] >> decide_tac) >>
   drule_all provided_args_defaults_bind_arguments >> strip_tac >>

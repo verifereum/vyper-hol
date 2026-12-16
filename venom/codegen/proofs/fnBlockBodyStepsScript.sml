@@ -1683,7 +1683,7 @@ Theorem body_inv_memory_reloc:
       ra pc_ret rest mem0 /\
     k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
     ~in_revert_forward fn vs ==>
-    source_memory_reads_disjoint cpl inst vs /\
+    (decode_read_at fn inst vs \/ source_memory_reads_disjoint cpl inst vs) /\
     context_source_memory_writes_disjoint cpl inst vs /\
     (!fuel vs1. step_inst fuel ctx inst vs = OK vs1 ==>
                 context_spill_step_safe cpl vs vs1)
@@ -1697,7 +1697,7 @@ Proof
   rpt conj_tac
   >- (first_x_assum (qspecl_then [`vs`, `0`] mp_tac) >>
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-      strip_tac)
+      strip_tac >> simp[])
   >- (first_x_assum (qspecl_then [`vs`, `0`] mp_tac) >>
       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
       strip_tac)
@@ -1714,7 +1714,7 @@ Theorem body_inv_memory:
       ra pc_ret rest mem0 /\
     k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
     ~in_revert_forward fn vs ==>
-    source_memory_reads_disjoint cpl inst vs /\
+    (decode_read_at fn inst vs \/ source_memory_reads_disjoint cpl inst vs) /\
     context_source_memory_writes_disjoint cpl inst vs /\
     (!fuel vs1. step_inst fuel ctx inst vs = OK vs1 ==>
                 context_spill_step_safe cpl vs vs1)

@@ -34,7 +34,7 @@ Theorem compile_raise_reason_literal_frag_full_action:
       cx RetQ cenv ret_ty ==>
     stmt_frag_full (DF, lo, d, ctx, shadow_ctx, PG, func, shadow_func)
       cx lctx RetQ cenv
-      (stmt_env cenv lctx ret_ty (Raise (RaiseReason (Literal (BaseT (StringT ml)) (StringL str)))))
+      (bodyPtrDefs$stmts_accesses cenv.ce_modules [Raise (RaiseReason (Literal (BaseT (StringT ml)) (StringL str)))]) (stmt_env cenv lctx ret_ty (Raise (RaiseReason (Literal (BaseT (StringT ml)) (StringL str)))))
       (shadow_m : compile_env compiler)
       (eval_stmt cx (Raise (RaiseReason (Literal (BaseT (StringT ml)) (StringL str))))) es
 Proof

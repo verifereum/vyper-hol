@@ -62,18 +62,10 @@ Proof
      impl_tac >- (conj_tac >- first_assum ACCEPT_TAC >>
                   Cases_on `op` >> gvs[EVERY_MEM]) >> simp[]) >>
   gen_tac >> disch_tac >>
-  qpat_x_assum `!at. MEM at ps'.ps_stack \/ _ ==> _ \/ _ \/ ~is_var_operand at \/ _`
-    (qspec_then `at` mp_tac) >>
-  impl_tac >- first_assum ACCEPT_TAC >> strip_tac
-  >~ [`~is_var_operand at`]
-  >- (Cases_on `at` >> gvs[is_var_operand_def, normalize_operand_def])
-  >~ [`MEM out inst.inst_outputs`]
-  >- (`dfg_get_def (dfg_build_function fn) out = SOME inst` by
-        metis_tac[dfg_build_function_ssa_def] >>
-      `normalize_operand (dfg_build_function fn) [] (Var out) = Var out` by
-        (simp[Once normalize_operand_def] >> gvs[dfg_get_def_def]) >>
-      simp[]) >>
-  metis_tac[]
+  irule alias_preserve_nonassign >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`inst`, `ps`, `vs`] >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem frame_history_readonly:

@@ -12,7 +12,318 @@ Ancestors
   gasContext valueEncodingProps abiCanonicalHeadSize bodyFullOperandSnapshot
   bodyFullAbiEncodeBorrowed bodyFullMaterializedOperandEndpointProps context
   bodyInvCodeProps bodyFullShadowBodyInv immutableRegionFrameProps
-  bodyInvSplit[qualified]
+  bodyInvSplit[qualified] vyperSubscriptOverlap vyperTypeCallGraph exprLowering
+  vyperTypeContract vyperTypeSystem list relation pair finite_map vyperTypeCallGraphSoundness
+  vyperStorageAccessFrame vyperTypeInitialState
+  vyperTypeContractStaticMaps targetPureWalkCallees
+  whitelistCheckerDecls[qualified] bodyCallSupport
+  externalBodyFrame[qualified] supportedProgram[qualified] supportedNames[qualified]
+  bodyIntCallSource[qualified] abiEncodeArgsScopes vyperReadOnlyEval[qualified]
+  bodyCallLiveness alist vyperTypeContractContext vyperReadOnlySyntax
+  immutableRegionTypingProps bodyPtrBopRepresentationFrame valueEncodingTyping[qualified]
+
+Theorem nonmutating_expr_no_direct_state_write:
+  (!c e key. ~expr_can_mutate c e ==>
+     ~MEM (WriteAcc (StateRef key)) (accesses_expr e)) /\
+  (!c es key. ~exprs_can_mutate c es ==>
+     ~MEM (WriteAcc (StateRef key)) (accesses_exprs es)) /\
+  (!c oe key. ~opt_expr_can_mutate c oe ==>
+     ~MEM (WriteAcc (StateRef key)) (accesses_opt oe)) /\
+  (!c kes key. ~named_exprs_can_mutate c kes ==>
+     ~MEM (WriteAcc (StateRef key)) (accesses_named_exprs kes))
+Proof
+  ho_match_mp_tac expr_can_mutate_ind >>
+  rw[expr_can_mutate_def,accesses_expr_def,listTheory.MEM_APPEND] >>
+  simp[AllCaseEqs()]
+QED
+
+Theorem nonmutating_expr_read_only_calls:
+  (!c e. ~expr_can_mutate c e ==>
+     EVERY (\id. ~call_can_mutate c (IntCall F id)) (int_calls_expr e)) /\
+  (!c es. ~exprs_can_mutate c es ==>
+     EVERY (\id. ~call_can_mutate c (IntCall F id)) (int_calls_exprs es)) /\
+  (!c oe. ~opt_expr_can_mutate c oe ==>
+     EVERY (\id. ~call_can_mutate c (IntCall F id)) (int_calls_opt oe)) /\
+  (!c kes. ~named_exprs_can_mutate c kes ==>
+     EVERY (\id. ~call_can_mutate c (IntCall F id)) (int_calls_named_exprs kes))
+Proof
+  ho_match_mp_tac expr_can_mutate_ind >>
+  rw[expr_can_mutate_def,int_calls_expr_def,listTheory.EVERY_APPEND] >>
+  Cases_on `ct` >>
+  gvs[int_calls_expr_def, listTheory.EVERY_APPEND, call_can_mutate_def]
+QED
+
+Theorem intcall_target_mutability_flag[local]:
+  call_target_mutability_ok mods mut (IntCall abstract key) <=>
+  call_target_mutability_ok mods mut (IntCall F key)
+Proof
+  PairCases_on `key` >> simp[call_target_mutability_ok_def]
+QED
+
+Theorem view_expr_direct_accesses[local]:
+  (!env e mods. well_typed_expr env e /\ expr_mutability_ok mods View e ==>
+    (!key. ~MEM (WriteAcc (StateRef key)) (accesses_expr e)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_expr e)) /\
+  (!env e. !vt mods. type_place_expr env e = SOME vt /\ expr_mutability_ok mods View e ==>
+    (!key. ~MEM (WriteAcc (StateRef key)) (accesses_expr e)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_expr e)) /\
+  (!env tgt. !vt mods. type_place_target env tgt = SOME vt /\ target_mutability_ok mods View tgt ==>
+    (~toplevel_target tgt ==> !key. ~MEM (WriteAcc (StateRef key)) (accesses_target tgt)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_target tgt)) /\
+  (!env es mods. well_typed_exprs env es /\ EVERY (expr_mutability_ok mods View) es ==>
+    (!key. ~MEM (WriteAcc (StateRef key)) (accesses_exprs es)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_exprs es)) /\
+  (!env opt. well_typed_opt env opt ==> T) /\
+  (!env kes mods. well_typed_named_exprs env kes /\
+    EVERY (expr_mutability_ok mods View) (MAP SND kes) ==>
+    (!key. ~MEM (WriteAcc (StateRef key)) (accesses_named_exprs kes)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_named_exprs kes))
+Proof
+  ho_match_mp_tac well_typed_expr_ind >>
+  rw[well_typed_expr_def, expr_mutability_ok_def, accesses_expr_def, int_calls_expr_def,
+     toplevel_target_def, call_mutability_ok_def, intcall_target_mutability_flag,
+     EVERY_APPEND, MEM_APPEND, AllCaseEqs()] >>
+  metis_tac[]
+QED
+
+Theorem view_typed_atarget_direct_accesses[local]:
+  !env tgt ty mods.
+    well_typed_atarget env tgt ty /\ atarget_mutability_ok mods View tgt ==>
+    (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atarget tgt)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_atarget tgt)
+Proof
+  recInduct well_typed_atarget_ind >> conj_tac
+  >- (simp[well_typed_atarget_def, well_typed_target_def, atarget_mutability_ok_def,
+           write_mutability_ok_def, call_mutability_ok_def, accesses_atarget_def,
+           int_calls_atarget_def] >>
+      metis_tac[cj 3 view_expr_direct_accesses]) >>
+  simp[well_typed_atarget_def, atarget_mutability_ok_def] >>
+  rpt gen_tac >> disch_then strip_assume_tac >>
+  rpt gen_tac >> disch_then strip_assume_tac >>
+  `EVERY (\t. (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atarget t)) /\
+             EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_atarget t)) tgts` by
+    (gvs[LIST_REL_EL_EQN, EVERY_EL, MEM_EL] >> rpt strip_tac >>
+     metis_tac[]) >>
+  `!ts. EVERY (\t. (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atarget t)) /\
+                    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_atarget t)) ts ==>
+        (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atargets ts)) /\
+        EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_atargets ts)` suffices_by
+    (disch_then drule >> simp[accesses_atarget_def, int_calls_atarget_def]) >>
+  POP_ASSUM_LIST (K ALL_TAC) >>
+  Induct >> simp[accesses_atarget_def, int_calls_atarget_def, MEM_APPEND, EVERY_APPEND]
+QED
+
+Theorem view_atarget_direct_accesses[local]:
+  atarget_accepts env tgt ty /\ atarget_mutability_ok mods View tgt ==>
+  (!key. ~MEM (WriteAcc (StateRef key)) (accesses_atarget tgt)) /\
+  EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_atarget tgt)
+Proof
+  strip_tac >>
+  qpat_x_assum `atarget_accepts env tgt ty`
+    (strip_assume_tac o REWRITE_RULE [vyperTypeArgFitsTheory.atarget_accepts_iff]) >>
+  drule_all_then ACCEPT_TAC view_typed_atarget_direct_accesses
+QED
+
+Theorem view_iterator_direct_accesses[local]:
+  well_typed_iterator env ty it /\ iterator_mutability_ok mods View it ==>
+  (!key. ~MEM (WriteAcc (StateRef key)) (accesses_iterator it)) /\
+  EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_iterator it)
+Proof
+  Cases_on `it` >>
+  rw[well_typed_iterator_def, iterator_mutability_ok_def, accesses_iterator_def,
+     int_calls_iterator_def, MEM_APPEND, EVERY_APPEND] >>
+  metis_tac[cj 1 view_expr_direct_accesses]
+QED
+
+Theorem view_stmt_direct_accesses[local]:
+  (!env ret st env' mods. type_stmt env ret st = SOME env' /\ stmts_mutability_ok mods View [st] ==>
+    (!key. ~MEM (WriteAcc (StateRef key)) (accesses_stmt st)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_stmt st)) /\
+  (!env ret ss env' mods. type_stmts env ret ss = SOME env' /\ stmts_mutability_ok mods View ss ==>
+    (!key. ~MEM (WriteAcc (StateRef key)) (accesses_stmts ss)) /\
+    EVERY (\c. call_target_mutability_ok mods View (IntCall F c)) (int_calls_stmts ss))
+Proof
+  ho_match_mp_tac type_stmt_ind >>
+  rw[type_stmt_def, stmt_mutability_ok_def, AllCaseEqs(), accesses_stmt_def, int_calls_stmt_def,
+     accesses_expr_def, int_calls_expr_def, MEM_APPEND, EVERY_APPEND, optionTheory.IS_SOME_EXISTS,
+     well_typed_target_def, write_mutability_ok_def, call_mutability_ok_def,
+     accesses_assert_reason_def, accesses_raise_reason_def, int_calls_assert_reason_def,
+     int_calls_raise_reason_def, assert_reason_mutability_ok_def, raise_reason_mutability_ok_def,
+     well_typed_custom_error_def] >>
+  metis_tac[view_iterator_direct_accesses,
+            cj 1 view_expr_direct_accesses, cj 3 view_expr_direct_accesses,
+            cj 4 view_expr_direct_accesses, view_atarget_direct_accesses]
+QED
+
+Theorem reached_functions_closed[local]:
+  (!k. MEM k (int_calls_expr e) ==> P k) /\
+  (!k k'. call_edge_rel (contract_call_edges mods) k k' /\ P k ==> P k') ==>
+  !k. MEM k (reached_functions mods e) ==> P k
+Proof
+  strip_tac >>
+  `!k k'. TC (call_edge_rel (contract_call_edges mods)) k k' ==>
+          P k ==> P k'` by
+    (ho_match_mp_tac TC_INDUCT >> metis_tac[]) >>
+  simp[reached_functions_def, MEM_FLAT, MEM_MAP, PULL_EXISTS, contract_reachable_TC] >>
+  metis_tac[]
+QED
+
+Theorem find_function_distinct_decl:
+  !tops vis mut nr rr fn args dflts ret body.
+    ALL_DISTINCT (supported_function_names tops) /\
+    MEM (FunctionDecl vis mut nr rr fn args dflts ret body) tops ==>
+    find_function fn tops = SOME (dflts,body)
+Proof
+  Induct_on `tops` >> simp[] >>
+  Cases_on `h` >>
+  simp[supportedNamesTheory.supported_function_names_def, find_function_def] >>
+  metis_tac[externalBodyFrameTheory.supported_function_names_mem]
+QED
+
+Theorem call_edge_decl[local]:
+  call_edge_rel (contract_call_edges mods) (src:num option,fn) callee ==>
+  ?tops vis mut nr rr args ds rt ss.
+    MEM (src,tops) mods /\
+    MEM (FunctionDecl vis mut nr rr fn args ds rt ss) tops /\
+    MEM callee (function_int_calls ds ss)
+Proof
+  simp[call_edge_rel_def, contract_call_edges_def, module_call_edges_def,
+       MEM_FLAT, MEM_MAP, EXISTS_PROD, PULL_EXISTS] >>
+  rpt gen_tac >> strip_tac >> rename1 `MEM (tl:toplevel) tops` >>
+  Cases_on `tl` >> gvs[toplevel_call_edges_def, MEM_MAP] >> metis_tac[]
+QED
+
+Theorem nonmutating_exprs_no_write_from_callees[local]:
+  ~exprs_can_mutate cenv xs /\
+  (!e k. MEM e xs /\ MEM k (reached_functions cenv.ce_modules e) ==>
+     ~MEM (WriteAcc (StateRef key)) (function_accesses cenv.ce_modules k)) ==>
+  ~MEM (WriteAcc (StateRef key)) (FLAT (MAP (expr_accesses cenv.ce_modules) xs))
+Proof
+  simp[MEM_FLAT, MEM_MAP, PULL_EXISTS, expr_accesses_def, MEM_APPEND,
+       exprs_can_mutate_exists, EXISTS_MEM] >>
+  metis_tac[cj 1 nonmutating_expr_no_direct_state_write]
+QED
+
+Theorem linked_view_callee[local]:
+  contract_inv mods exps ctx cenv cx /\
+  check_contract F cx.layouts cx.txn.target mods = SOME art /\
+  (src,fn) IN FDOM art.cta_fn_sigs /\
+  call_target_mutability_ok mods View (IntCall abstract (src,fn)) ==>
+  (!key. ~MEM (WriteAcc (StateRef key)) (function_accesses mods (src,fn))) /\
+  (!k. call_edge_rel (contract_call_edges mods) (src,fn) k ==>
+     k IN FDOM art.cta_fn_sigs /\ call_target_mutability_ok mods View (IntCall F k))
+Proof
+  strip_tac >>
+  drule check_contract_artifact_fields >> strip_tac >>
+  `?sg. FLOOKUP art.cta_fn_sigs (src,fn) = SOME sg` by simp[FLOOKUP_DEF] >>
+  pop_assum strip_assume_tac >> gvs[FLOOKUP_DRESTRICT_SOME] >>
+  drule_all build_contract_type_artifact_fn_sigs_sound >> strip_tac >>
+  rename1 `lookup_callable_function F fn ts = SOME (fm,nr,params,dflts,sg.ret_ty,callee_stmts)` >>
+  drule lookup_callable_function_F_SOME_MEM >> strip_tac >>
+  `check_function_body cx.layouts cx.txn.target mods art src Internal
+    fm nr params dflts sg.ret_ty callee_stmts` by
+    (irule check_contract_function_body_MEM >>
+     simp[check_function_body_in_mode_def] >> metis_tac[]) >>
+  `EVERY (expr_mutability_ok mods View) dflts /\ stmts_mutability_ok mods View callee_stmts` by
+    (`fm = Pure \/ fm = View` by
+       fs[call_target_mutability_ok_def, call_mutability_ok_def] >>
+     metis_tac[checked_internal_read_only]) >>
+  qpat_x_assum `check_function_body _ _ _ _ _ _ _ _ _ _ _ _`
+    (MAP_EVERY assume_tac o CONJUNCTS o SIMP_RULE (srw_ss())
+      [check_function_body_def, LET_THM]) >>
+  qpat_x_assum `IS_SOME (type_stmts _ _ callee_stmts)`
+    (strip_assume_tac o REWRITE_RULE [optionTheory.IS_SOME_EXISTS]) >>
+  drule_all (cj 4 view_expr_direct_accesses) >> strip_tac >>
+  drule_all (cj 2 view_stmt_direct_accesses) >> strip_tac >>
+  `ALL_DISTINCT (supported_function_names ts)` by
+    (qpat_x_assum `contract_inv _ _ _ _ _` mp_tac >>
+     simp[bodyInvSplitTheory.contract_inv_def, supported_module_headers_def] >>
+     metis_tac[supportedNamesTheory.supported_declaration_names_unique]) >>
+  drule_all find_function_distinct_decl >> strip_tac >>
+  conj_tac >- simp[function_accesses_def, callee_accesses_write, MEM_APPEND] >>
+  gen_tac >> strip_tac >> drule call_edge_decl >> strip_tac >>
+  `ALL_DISTINCT (MAP FST mods)` by fs[contract_namespaces_ok_def] >>
+  `ALOOKUP mods src = SOME tops` by (irule ALOOKUP_ALL_DISTINCT_MEM >> simp[]) >>
+  `tops = ts` by fs[] >>
+  qpat_x_assum `tops = ts` SUBST_ALL_TAC >>
+  qpat_assum `MEM (FunctionDecl _ _ _ _ fn _ ds _ ss) ts`
+    (mp_then (Pos last) mp_tac find_function_distinct_decl) >>
+  simp[] >> strip_tac >> gvs[] >>
+  qpat_assum `well_typed_exprs _ dflts`
+    (mp_tac o MATCH_MP (cj 4 whitelistCheckerDeclsTheory.well_typed_int_calls_fn_sigs)) >>
+  qpat_assum `type_stmts _ _ callee_stmts = SOME _`
+    (mp_tac o MATCH_MP (cj 2 whitelistCheckerDeclsTheory.type_stmt_int_calls_fn_sigs)) >>
+  simp[defaults_env_def, whitelistCheckerDeclsTheory.function_entry_env_fn_sigs] >>
+  fs[function_int_calls_def, MEM_APPEND, EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem nonmutating_exprs_ctor_frame_mods:
+  contract_inv mods exps ctx cenv cx /\
+  body_const_cells_agree mods cx env es /\
+  EVERY (\k. source_body_call_supported cx k /\ context_function_live cx k) (int_calls_exprs xs) /\
+  ~exprs_can_mutate cenv xs ==>
+  !key. ~MEM (WriteAcc (StateRef key)) (FLAT (MAP (expr_accesses cenv.ce_modules) xs))
+Proof
+  strip_tac >>
+  drule body_const_cells_agree_runtime_check >> simp[optionTheory.IS_SOME_EXISTS] >>
+  disch_then (qx_choose_then `art` assume_tac) >>
+  `ALOOKUP cx.sources cx.txn.target = SOME mods` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  gen_tac >> irule nonmutating_exprs_no_write_from_callees >>
+  drule_then assume_tac contract_inv_cenv_modules >> simp[] >>
+  rpt strip_tac >>
+  `!k. MEM k (reached_functions mods e) ==>
+    k IN FDOM art.cta_fn_sigs /\ call_target_mutability_ok mods View (IntCall F k)` by
+    (mp_tac (BETA_RULE (Q.INST
+       [`mods` |-> `mods`, `e` |-> `e`,
+        `P` |-> `\k. k IN FDOM art.cta_fn_sigs /\ call_target_mutability_ok mods View (IntCall F k)`]
+       (SPEC_ALL reached_functions_closed))) >>
+     impl_tac >- (conj_tac
+     >- (qx_gen_tac `first` >> strip_tac >>
+         `MEM first (int_calls_exprs xs)` by
+           (simp[vyperReadOnlyEvalTheory.int_calls_exprs_FLAT_MAP,
+                 MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]) >>
+         drule (cj 2 nonmutating_expr_read_only_calls) >> strip_tac >>
+         fs[EVERY_MEM] >>
+         `source_body_call_supported cx first /\ context_function_live cx first /\
+          ~call_can_mutate cenv (IntCall F first)` by metis_tac[] >>
+         PairCases_on `first` >>
+         `?ts mut nr args dflts ret ss.
+           ALOOKUP mods first0 = SOME ts /\
+           lookup_callable_function F first1 ts = SOME (mut,nr,args,dflts,ret,ss) /\
+           (mut = View \/ mut = Pure)` by
+           (drule_all target_walk_callee_lookup_mods >> metis_tac[]) >>
+         (conj_tac
+          >- (drule check_contract_artifact_fields >> strip_tac >>
+              drule_all build_contract_type_artifact_fn_sigs_complete >> strip_tac >>
+              qpat_assum `context_function_live cx (first0,first1)`
+                (mp_tac o REWRITE_RULE [context_function_live_def]) >>
+              qpat_assum `ALOOKUP cx.sources cx.txn.target = SOME mods`
+                (fn eq => PURE_REWRITE_TAC [eq, optionTheory.option_case_def]) >>
+              qpat_assum `art.cta_fn_sigs = _`
+                (fn eq => PURE_REWRITE_TAC [eq, FDOM_DRESTRICT]) >>
+              simp_tac std_ss [pred_setTheory.IN_INTER, pred_setTheory.IN_APP] >>
+              fs[FLOOKUP_DEF, pred_setTheory.IN_APP]) >>
+          simp[call_target_mutability_ok_def, call_mutability_ok_def])) >>
+     qx_genl_tac [`caller`,`callee`] >> strip_tac >>
+     PairCases_on `caller` >> gvs[] >>
+     drule_all linked_view_callee >>
+     disch_then (qspec_then `callee` mp_tac o CONJUNCT2) >> simp[]) >>
+     simp[]) >>
+  qpat_x_assum `!c. MEM c (reached_functions _ _) ==> _`
+    (qspec_then `k` mp_tac) >> impl_tac >- fs[] >> strip_tac >>
+  PairCases_on `k` >> gvs[] >>
+  drule_all linked_view_callee >>
+  disch_then (qspec_then `key` mp_tac o CONJUNCT1) >> fs[]
+QED
+
+Theorem ctor_immutable_kept_remove_nonwrites:
+  ctor_immutable_kept lo acc cenv cx s tn t tt /\
+  (!k off. FLOOKUP cenv.ce_module_vars k = SOME (ImmutableLoc off) ==>
+    ~MEM (WriteAcc (StateRef k)) acc) ==>
+  ctor_immutable_kept lo [] cenv cx s tn t tt
+Proof
+  simp[ctor_immutable_kept_def] >> metis_tac[]
+QED
 
 Theorem extcall_saved_physical_store_bound:
   read_result cx raw ee = (INL v,ee) /\
@@ -176,6 +487,7 @@ Theorem extcall_request_saved_memory_endpoint:
       (LocatedValue (lowered_value_type cenv e) p) t) /\
   ptr_buf_ok cenv e p.ptr_operand G1 t /\ ci_mono sm sb /\
   (!x. p.ptr_operand = Var x ==> not_fresh_at sm x) /\
+  EVERY (\op. eval_operand op u = eval_operand op t) p.ptr_refs /\
   (pure_frame cenv func mid sm t u \/
    (?env (H0:(bool # bytes32 # type_value) list # num list) (H1:(bool # bytes32 # type_value) list # num list) ctx.
       expr_sim_inv_mods mods cenv cx env mid /\
@@ -202,6 +514,8 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `?raw. read_result cx raw mid = (INL v,mid) /\ _`
     (qx_choose_then `raw` strip_assume_tac) >>
+  `EVERY (\op. IS_SOME (eval_operand op u)) p.ptr_refs` by
+    (fs[vv_at_def, listTheory.EVERY_MEM] >> metis_tac[]) >>
   `expr_val_at cenv cx (lowered_value_type cenv e) sa sm mid v p.ptr_operand t` by
     (drule_all vv_at_memory_val_at >> simp[]) >>
   `?w. eval_operand p.ptr_operand t = SOME w /\
@@ -383,6 +697,54 @@ Proof
       vfmStateTheory.lookup_account_def]
 QED
 
+Theorem extcall_saved_ctor_kept_read:
+  contract_inv mods exps ctx cenv cx /\ expr_sim_inv_mods mods cenv cx env es /\
+  cenv.ce_is_ctor /\ dead_lo_ok (H:(bool # 256 word # type_value) list # num list) D lo cenv cx /\
+  p.ptr_location = LocCode /\ eval_operand p.ptr_operand s = SOME w /\
+  evaluate_type (get_tenv cx) ty = SOME tv /\
+  read_result cx raw es = (INL v,es) /\
+  vv_holds cenv cx ty raw (LocatedValue ty p) es s /\
+  ctor_immutable_kept lo [] cenv cx s tn t tt /\
+  (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==> val_in_memory tv v (w2n w) mem) ==>
+  w2n w + type_memory_size tv <= lo /\
+  (!mem. mem_agree_outside tt.t_mem t.vs_memory mem ==> val_in_memory tv v (w2n w) mem)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `immutable_holds cenv cx ty raw w es s` by gvs[vv_holds_def] >>
+  qpat_x_assum `immutable_holds _ _ _ _ _ _ _`
+    (qx_choosel_then [`src`,`id`,`off`,`itv`,`iv`,`k`,`rt`,`rv`]
+       (MAP_EVERY assume_tac o CONJUNCTS) o REWRITE_RULE [immutable_holds_def]) >>
+  `rt = tv /\ rv = v` by fs[] >>
+  qpat_x_assum `rt = tv` SUBST_ALL_TAC >>
+  qpat_x_assum `rv = v` SUBST_ALL_TAC >>
+  `k + type_memory_size tv <= type_memory_size itv` by metis_tac[sub_layout_def] >>
+  `w2n w = off + k` by
+    (qpat_assum `w = n2w _` (fn th => PURE_REWRITE_TAC [th, wordsTheory.w2n_n2w]) >>
+     irule arithmeticTheory.LESS_MOD >> decide_tac) >>
+  `dead_lo_ok_mods H D lo cenv cx` by fs[dead_lo_ok_mods_def, dead_lo_ok_def] >>
+  Cases_on `ALOOKUP es.immutables cx.txn.target` >- gvs[] >>
+  qpat_assum `ALOOKUP es.immutables cx.txn.target = SOME _`
+    (fn eq => qpat_x_assum `FLOOKUP (case ALOOKUP _ _ of _ => _ | _ => _) _ = _`
+      (assume_tac o SIMP_RULE (srw_ss()) [eq])) >>
+  drule_all immutable_region_value_layout_mods >> strip_tac >>
+  drule_all immutable_region_mods_type >> strip_tac >>
+  `cenv.ce_module_var_type (src,id) = SOME ty' /\
+   evaluate_type (get_tenv cx) ty' = SOME itv` by metis_tac[optionTheory.SOME_11] >>
+  qpat_x_assum `ctor_immutable_kept lo [] cenv cx s tn t tt`
+    (mp_tac o Q.SPECL [`src`,`id`,`off`,`ty'`,`itv`] o REWRITE_RULE [ctor_immutable_kept_def]) >>
+  impl_tac >- simp[] >> strip_tac >>
+  conj_tac >- decide_tac >>
+  match_mp_tac (Q.SPECL [`tv`,`v`,`w2n w`,`tn.t_mem`,`tt.t_mem`,`s.vs_memory`,`t.vs_memory`]
+    bop_robust_representation_frame) >>
+  `val_wf tv v` by metis_tac[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `val_footprint tv v <= type_memory_size tv` by simp[exprSimPropsTheory.val_footprint_le] >>
+  simp[] >> sym_tac >>
+  qpat_assum `mem_bytes_at off (type_memory_size itv) t.vs_memory = _`
+    (mp_tac o Q.SPECL [`k + off`,`val_footprint tv v`] o cj 1 o
+     MATCH_MP (SPEC_ALL mem_bytes_at_agree_window)) >>
+  impl_tac >- decide_tac >> disch_then ACCEPT_TAC
+QED
+
 (* Code pointers keep their source witness; this step does not claim that
    the constructor's memory taint is unchanged. *)
 Theorem extcall_request_saved_code_endpoint:
@@ -393,7 +755,15 @@ Theorem extcall_request_saved_code_endpoint:
   (!x. p.ptr_operand = Var x ==> not_fresh_at sm x) /\
   ghost_kept_at lo cenv mid sm G1 tn1 t G2 tn2 /\
   (!x w. not_fresh_at sm x /\ lookup_var x t = SOME w ==> lookup_var x u = SOME w) /\
-  u.vs_labels = t.vs_labels /\ ee.immutables = mid.immutables ==>
+  u.vs_labels = t.vs_labels /\ ee.immutables = mid.immutables /\
+  (!w rt. cenv.ce_is_ctor /\ eval_operand p.ptr_operand t = SOME w /\
+    evaluate_type (get_tenv cx) ty = SOME rt /\
+    ~(?raw. read_result cx raw mid = (INL v,mid) /\
+       immutable_holds (cenv with ce_is_ctor := F) cx ty raw w mid t) ==>
+    ?base.
+      (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op u) =
+        SOME base /\
+      val_in_memory rt v (w2n (base + w)) u.vs_memory) ==>
   (?raw. read_result cx raw ee = (INL v,ee) /\
     vv_holds cenv cx ty raw (LocatedValue ty p) ee u /\
     vv_at cenv cx ty sa sb ee raw (LocatedValue ty p) u /\
@@ -410,11 +780,34 @@ Proof
   `op_taint tn2 p.ptr_operand = {} /\ op_prov G2 p.ptr_operand = NONE` by
     (gvs[ghost_kept_at_def, ptr_vv_ok_def] >> Cases_on `p.ptr_operand` >>
      gvs[op_taint_def, op_prov_def] >> metis_tac[]) >>
+  `immutable_holds cenv cx ty (Value v) w ee u` by
+    (Cases_on `?r. read_result cx r mid = (INL v,mid) /\
+      immutable_holds (cenv with ce_is_ctor := F) cx ty r w mid t`
+     >- (pop_assum (qx_choose_then `r` strip_assume_tac) >>
+         qpat_x_assum `immutable_holds (cenv with ce_is_ctor := F) _ _ _ _ _ _`
+           (qx_choosel_then [`src`,`name`,`off`,`itv`,`iv`,`k`,`rt`,`v'`]
+              (MAP_EVERY assume_tac o CONJUNCTS) o
+            SIMP_RULE (srw_ss()) [immutable_holds_def]) >>
+         simp[immutable_holds_def, read_result_def, return_def] >>
+         qexistsl_tac [`src`,`name`,`off`,`itv`,`iv`,`k`] >> gvs[]) >>
+     qpat_x_assum `immutable_holds cenv cx ty raw w mid t`
+       (qx_choosel_then [`src`,`name`,`off`,`itv`,`iv`,`k`,`rt`,`v'`]
+          (MAP_EVERY assume_tac o CONJUNCTS) o REWRITE_RULE [immutable_holds_def]) >>
+     `v' = v` by fs[] >> pop_assum SUBST_ALL_TAC >>
+     `sub_layout itv iv k rt v \/
+       cenv.ce_is_ctor /\ k + type_memory_size rt <= type_memory_size itv /\
+       (?base.
+          (case cenv.ce_imm_alloca of NONE => SOME 0w | SOME op => eval_operand op u) = SOME base /\
+          val_in_memory rt v (w2n (base + w)) u.vs_memory)` by
+       (qpat_x_assum `sub_layout itv iv k rt v \/ _`
+          (DISJ_CASES_THEN assume_tac) >> simp[] >>
+        qpat_assum `!w rt. cenv.ce_is_ctor /\ _ ==> _`
+          (qspecl_then [`w`,`rt`] mp_tac) >> gvs[]) >>
+     simp[immutable_holds_def, read_result_def, return_def] >>
+     qexistsl_tac [`src`,`name`,`off`,`itv`,`iv`,`k`] >> gvs[]) >>
   simp[] >> qexists_tac `Value v` >>
   simp[read_result_def, return_def, vv_holds_def, vv_at_def,
-       vv_store_bound_def, ptr_vv_ok_def] >>
-  fs[immutable_holds_def, read_result_def, return_def] >>
-  qexistsl_tac [`src`,`name`,`off`,`itv`,`iv`,`k`] >> gvs[]
+       vv_store_bound_def, ptr_vv_ok_def]
 QED
 
 (* Apply this at the same endpoint as extcall_request_saved_code_endpoint.
@@ -425,7 +818,14 @@ Theorem extcall_request_saved_ctor_read_mods:
   ee.immutables = entry.immutables /\ stmt_state_rel H ctx func cenv cx ee u /\
   ghost_inv_at_mods D lo d cenv cx ee G tn u /\
   (?raw. read_result cx raw ee = (INL v,ee) /\
-     vv_holds cenv cx ty raw (LocatedValue ty p) ee u) ==>
+     vv_holds cenv cx ty raw (LocatedValue ty p) ee u) /\
+  (!rt w. evaluate_type (get_tenv cx) ty = SOME rt /\
+    eval_operand p.ptr_operand u = SOME w /\
+    ~(?raw. read_result cx raw ee = (INL v,ee) /\
+      immutable_holds (cenv with ce_is_ctor := F) cx ty raw w ee u) ==>
+    w2n w + type_memory_size rt <= lo /\
+    (!mem. mem_agree_outside tn.t_mem u.vs_memory mem ==>
+      val_in_memory rt v (w2n w) mem)) ==>
   !rt w. evaluate_type (get_tenv cx) ty = SOME rt /\
          eval_operand p.ptr_operand u = SOME w ==>
     w2n w + type_memory_size rt <= lo /\
@@ -433,14 +833,28 @@ Theorem extcall_request_saved_ctor_read_mods:
            val_in_memory rt v (w2n w) mem)
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
-  gvs[loweringPostsTheory.vv_holds_def] >>
-  qpat_x_assum `immutable_holds _ _ _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [immutable_holds_def]) >>
+  reverse (Cases_on `?r. read_result cx r ee = (INL v,ee) /\
+    immutable_holds (cenv with ce_is_ctor := F) cx ty r w ee u`)
+  >- (qpat_assum `!rt w. evaluate_type _ _ = SOME _ /\ _ ==> _`
+        (qspecl_then [`rt`,`w`] mp_tac) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      simp[arithmeticTheory.ADD_COMM]) >>
+  pop_assum (qx_choose_then `r` strip_assume_tac) >>
+  qpat_x_assum `immutable_holds (cenv with ce_is_ctor := F) cx ty r w ee u`
+    (mp_tac o SIMP_RULE (srw_ss()) [immutable_holds_def]) >>
   disch_then (qx_choosel_then [`src`,`name`,`off`,`itv`,`iv`,`k`,`tvt`,`v'`]
     (map_every assume_tac o CONJUNCTS)) >>
+  `tvt = rt /\ v' = v` by fs[] >>
+  pop_assum (map_every SUBST_ALL_TAC o CONJUNCTS) >>
   `immutables_rel cenv cx.txn.target src T ee u` by
-    (drule stmt_state_rel_state_rel >> simp[state_rel_def] >>
-     metis_tac[optionTheory.IS_SOME_EXISTS]) >>
+    (qpat_assum `cenv.ce_is_ctor` (fn ctor =>
+       qpat_assum `stmt_state_rel H ctx func cenv cx ee u`
+         (strip_assume_tac o PURE_REWRITE_RULE [state_rel_def, EQT_INTRO ctor] o
+          MATCH_MP stmt_state_rel_state_rel)) >>
+     Cases_on `src = cenv.ce_module`
+     >- (qpat_assum `src = cenv.ce_module` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+     Cases_on `ALOOKUP cenv.ce_modules src` >> gvs[] >>
+     first_x_assum (qspecl_then [`src`,`x`] mp_tac) >> simp[]) >>
   Cases_on `ALOOKUP entry.immutables cx.txn.target` >> gvs[] >>
   rename1 `ALOOKUP entry.immutables cx.txn.target = SOME imms` >>
   drule_all immutable_region_value_layout_mods >> strip_tac >>
@@ -451,7 +865,13 @@ Proof
   simp[] >> strip_tac >>
   `!mem. mem_agree_outside tn.t_mem u.vs_memory mem ==>
       val_in_memory itv iv off mem` by
-    metis_tac[immutableRegionFramePropsTheory.immutable_region_mem_frame_mods] >>
+    (gen_tac >> strip_tac >>
+     irule immutableRegionFramePropsTheory.immutable_region_mem_frame_mods >>
+     qpat_assum `immutable_region_mods mods _ name off (type_memory_size itv)` (irule_at Any) >>
+     qpat_assum `ghost_inv_at_mods D lo d cenv cx ee G tn u` (irule_at Any) >>
+     qpat_assum `expr_sim_inv_mods mods cenv cx env entry` (irule_at Any) >>
+     qpat_assum `FLOOKUP env.bare_globals (_,name) = SOME ty'` (irule_at Any) >>
+     asm_rewrite_tac[] >> qexistsl_tac [`exps`,`ctx`] >> asm_rewrite_tac[]) >>
   qpat_x_assum `sub_layout _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [sub_layout_def]) >>
   `off + k < dimword (:256)` by decide_tac >>
@@ -466,7 +886,14 @@ Theorem extcall_request_saved_ctor_read:
   ee.immutables = entry.immutables /\ stmt_state_rel H ctx func cenv cx ee u /\
   ghost_inv_at D lo d cenv cx ee G tn u /\
   (?raw. read_result cx raw ee = (INL v,ee) /\
-     vv_holds cenv cx ty raw (LocatedValue ty p) ee u) ==>
+     vv_holds cenv cx ty raw (LocatedValue ty p) ee u) /\
+  (!rt w. evaluate_type (get_tenv cx) ty = SOME rt /\
+    eval_operand p.ptr_operand u = SOME w /\
+    ~(?raw. read_result cx raw ee = (INL v,ee) /\
+      immutable_holds (cenv with ce_is_ctor := F) cx ty raw w ee u) ==>
+    w2n w + type_memory_size rt <= lo /\
+    (!mem. mem_agree_outside tn.t_mem u.vs_memory mem ==>
+      val_in_memory rt v (w2n w) mem)) ==>
   !rt w. evaluate_type (get_tenv cx) ty = SOME rt /\
          eval_operand p.ptr_operand u = SOME w ==>
     w2n w + type_memory_size rt <= lo /\
@@ -479,5 +906,7 @@ Proof
   `ghost_inv_at_mods D lo d cenv cx ee G tn u` by
     (pure_rewrite_tac[ghost_inv_at_mods_def, GSYM ghost_inv_at_def] >>
      first_assum ACCEPT_TAC) >>
-  metis_tac[extcall_request_saved_ctor_read_mods]
+  mp_tac extcall_request_saved_ctor_read_mods >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED

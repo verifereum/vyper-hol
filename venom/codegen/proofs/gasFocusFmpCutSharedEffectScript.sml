@@ -8,6 +8,7 @@ Ancestors
   contextCodegenRel codegenRel unitShapeDefs venomExecSemantics venomWf
   venomState venomInst vfmState memLocDefs pointerConfinedDefs words byte finite_map pred_set list
   fmpStageOpSimMemEffects[qualified,ignore_grammar]
+  staticAbortDefs
 
 Theorem cut_storage_store[local]:
   MEM inst.inst_opcode [SSTORE; TSTORE] /\ inst.inst_outputs = [] /\
@@ -220,7 +221,6 @@ QED
 
 val shared_ops = ``[SLOAD; TLOAD; SSTORE; TSTORE; ISTORE; LOG]``;
 val storage_ops = ``[SLOAD; TLOAD; SSTORE; TSTORE; ISTORE]``;
-val static_abort_ops = ``[SSTORE; TSTORE; LOG]``;
 
 Theorem cut_shared_result[local]:
   MEM inst.inst_opcode ^shared_ops /\
@@ -228,16 +228,16 @@ Theorem cut_shared_result[local]:
   (?s1. r = OK s1) \/
   (?se. r = Abort ExHalt_abort se /\ s.vs_call_ctx.cc_static /\
      IS_SOME (eval_operands inst.inst_operands s) /\
-     MEM inst.inst_opcode ^static_abort_ops)
+     static_abort_terminal_opcode inst.inst_opcode)
 Proof
   strip_tac >> qpat_x_assum `step_inst_base _ _ = _` mp_tac >> fs[MEM] >>
   simp[step_inst_base_opcode_eqs, exec_read1_def, exec_write2_def] >>
   gvs[AllCaseEqs(), passSimulationDefsTheory.terminates_def] >>
-  rpt strip_tac >> gvs[]
+  rpt strip_tac >> gvs[static_abort_terminal_opcode_def]
 QED
 
 Theorem cut_shared_abort[local]:
-  MEM inst.inst_opcode ^static_abort_ops /\ t.vs_call_ctx = s.vs_call_ctx /\
+  static_abort_terminal_opcode inst.inst_opcode /\ t.vs_call_ctx = s.vs_call_ctx /\
   s.vs_call_ctx.cc_static /\ IS_SOME (eval_operands inst.inst_operands s) /\
   (!op x. MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
           ?y. eval_operand op t = SOME y) ==>
@@ -247,7 +247,7 @@ Proof
   `IS_SOME (eval_operands inst.inst_operands t)` by
     (fs[eval_operands_IS_SOME_EVERY, EVERY_MEM] >>
      metis_tac[optionTheory.IS_SOME_EXISTS]) >>
-  fs[MEM] >> simp[step_inst_base_opcode_eqs]
+  fs[static_abort_terminal_opcode_def, MEM] >> simp[step_inst_base_opcode_eqs]
 QED
 
 val related_operands = ``!op x. MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>

@@ -9,6 +9,7 @@ Ancestors
   abiDecoderReentryAddress abiDecoderReentry abiDecoderGuards abiDecoderRange
   abiDecoderStaticLoopSetup abiDecoderDynamicLoopSetup abiDecoderLoopSetup
   abiDecoderArraySetupInputs valueEncodingProps valueEncodingProofs valueEncoding
+  abiDecoderReentryPointer[qualified,ignore_grammar]
 
 Theorem calldata_element_setup_opcodes:
   abi_decode_array_element_setup ip src dst CALLDATALOAD (Lit 0w) hi di abi_sz mem_sz st =
@@ -255,11 +256,14 @@ Proof
   drule_all abi_decoder_read_reentry >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `eval_operand data s1 = SOME dp` by metis_tac[] >>
-  drule_all (SIMP_RULE (srw_ss()) []
+  drule_all (SIMP_RULE bool_ss []
     (Q.INST [`opc` |-> `ADD`] abi_decoder_binary_reentry)) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts c1 st') s1 = OK t` >>
   `run_inst_seq (emitted_insts st st') s = OK t /\ inst_extends st st'` by
     (irule abi_decode_sequence_chain >> qexistsl_tac [`s1`,`c1`] >> simp[]) >>
+  `t.vs_halted = s.vs_halted` by
+    (qpat_assum `run_inst_seq (emitted_insts st st') s = OK t`
+      (ACCEPT_TAC o MATCH_MP abiDecoderReentryPointerTheory.abi_decoder_sequence_halted)) >>
   qexists_tac `t` >>
   conj_tac >- simp[] >>
   `!op. abi_decoder_operand_live st.cs_next_var op ==>

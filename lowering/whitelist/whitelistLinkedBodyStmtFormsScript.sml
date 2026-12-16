@@ -3,7 +3,7 @@ Ancestors
   whitelistLinkedBodyEnv vyperImportRefsProps whitelistCheckerDecls
   whitelistStorageTargetProps whitelistStringReasonProps
   list alist finite_map pred_set pair vyperAST vyperTypeSystem vyperImportRefs
-  vyperTypeContract vyperEventArgCompat supportedDecls supportedTypes
+  vyperTypeContract vyperTypeArgFits vyperEventArgCompat supportedDecls supportedTypes
   supportedStmts supportedExprForms supportedExprs supportedTargets supportedExprTraverse
 
 Theorem linked_toplevel_target_root[local]:
@@ -106,7 +106,7 @@ Proof
     (assume_tac o REWRITE_RULE [imported_stmt_refs_ok_def, imported_target_refs_ok_def])
   >- (drule type_stmt_assign_base_target_value >> metis_tac[linked_value_target]) >>
   qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
-  simp[type_stmt_def, atarget_accepts_def, well_typed_atarget_def, AllCaseEqs(), SF ETA_ss] >>
+  simp[type_stmt_def, atarget_accepts_iff, well_typed_atarget_def, AllCaseEqs(), SF ETA_ss] >>
   strip_tac >> metis_tac[linked_tuple_targets]
 QED
 

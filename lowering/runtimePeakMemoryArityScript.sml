@@ -3,7 +3,7 @@ Theory runtimePeakMemoryArity
 Ancestors
   runtimePeakMemorySourceGate loweringShapeSource loweringShapeProps
   e2eDefs vyperAST vyperTypeSystem vyperTypeContract vyperTypeContractContext
-  supportedExprTraverse
+  supportedExprTraverse vyperTypeArgFits
   supportedStmtTraverse constSubst constSubstCorrect compileVyper publicGetterProps compileEnv
   exprLowering list rich_list alist
 
@@ -54,13 +54,7 @@ QED
 Theorem assignment_builtin_arity[local]:
   atarget_accepts env tgt t ==> ~supported_assignment_exists short_builtin_args tgt
 Proof
-  Cases_on `tgt` >>
-  simp[atarget_accepts_def, supported_assignment_exists_def] >>
-  rpt strip_tac
-  >- (rename1 `type_place_target env b` >>
-      Cases_on `type_place_target env b` >> fs[] >>
-      metis_tac[well_typed_expr_builtin_arity]) >>
-  metis_tac[typed_assignment_builtin_arity, supported_assignment_exists_def]
+  rw[atarget_accepts_iff] >> metis_tac[cj 1 typed_assignment_builtin_arity]
 QED
 
 Theorem iterator_builtin_arity[local]:
@@ -254,13 +248,16 @@ Proof
 QED
 
 Theorem public_getter_builtin_arity[local]:
+  (!vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot ==>
+     ~supported_expr_exists short_builtin_args g) /\
   public_getter top = SOME (mut,nr,rr,name,args,dflts,ret,stmts) ==>
   ~supported_stmts_expr_exists short_builtin_args stmts /\
   EVERY (\d. ~supported_expr_exists short_builtin_args d) dflts
 Proof
-  strip_tac >> drule public_getter_defaults >> simp[] >> strip_tac >>
-  drule public_getter_body_shape >> strip_tac >>
-  metis_tac[short_builtin_args_shape_root, cj 2 supported_stmt_expr_exists_mono]
+  strip_tac >> conj_tac
+  >- (irule public_getter_excludes_expr_roots >>
+      simp[short_builtin_args_def] >> metis_tac[]) >>
+  drule public_getter_defaults >> simp[]
 QED
 
 Theorem classify_external_builtin_arity:
@@ -271,9 +268,15 @@ Theorem classify_external_builtin_arity:
   EVERY (\d. ~supported_expr_exists short_builtin_args d) dflts
 Proof
   strip_tac >> drule classify_functions_external_source >> strip_tac >>
-  gvs[subst_consts_fn_def] >> irule (GEN_ALL subst_checked_fn_builtin_arity) >>
-  metis_tac[checked_source_builtin_arity, public_getter_builtin_arity,
-            function_visibility_distinct]
+  gvs[subst_consts_fn_def] >> irule (GEN_ALL subst_checked_fn_builtin_arity)
+  >- metis_tac[checked_source_builtin_arity, function_visibility_distinct] >>
+  Cases_on `?vis e g id ty slot. top = VariableDecl vis (Constant e (SOME g)) id ty slot`
+  >- (gvs[] >> drule_all checked_explicit_getter_guards >>
+      disch_then (qspec_then `F` strip_assume_tac) >> fs[optionTheory.IS_SOME_EXISTS] >>
+      `~supported_stmts_expr_exists short_builtin_args rawbody` by
+        (drule (cj 2 type_stmt_builtin_arity) >> simp[]) >>
+      drule public_getter_defaults >> simp[] >> metis_tac[]) >>
+  metis_tac[public_getter_builtin_arity]
 QED
 
 Theorem classify_internal_builtin_arity:

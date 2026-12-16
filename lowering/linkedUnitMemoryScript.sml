@@ -204,7 +204,7 @@ Proof
   rename1 `lookup_function "__entry" _ = SOME entry_fn` >>
   qspecl_then [`0`, `unit.cu_context`, `"__entry"`, `entry_fn`, `vs`]
     mp_tac lowered_unit_dload_headroom_ok_from >> simp[] >>
-  drule lowering_context_ok_dload_budget >>
+  drule lowering_context_ok_static_headroom >>
   simp[ctx_dload_count_def, FILTER_FLAT, LENGTH_FLAT, MAP_MAP_o,
        combinTheory.o_DEF]
 QED
@@ -239,7 +239,7 @@ Theorem linked_deploy_memory_context[local]:
   lowering_context_ok unit.cu_context /\
   unit.cu_context.ctx_entry = SOME "__deploy" /\
   imm_len_mods mods + unit_alloca_budget unit.cu_context +
-    32 * ctx_dload_count unit.cu_context < dimword (:256)
+    32 * ctx_dload_count unit.cu_context < 2 ** 254
 Proof
   simp[lower_vyper_deploy_unit_mods_def] >>
   pairarg_tac >> simp[] >>
@@ -261,7 +261,7 @@ Theorem checked_deploy_memory_from_no_wrap[local]:
   !k ctx func vs.
   lowering_context_ok ctx /\ ctx.ctx_entry = SOME "__deploy" /\
   vs.vs_alloca_next = k /\
-  k + unit_alloca_budget ctx + 32 * ctx_dload_count ctx < dimword (:256) /\
+  k + unit_alloca_budget ctx + 32 * ctx_dload_count ctx < 2 ** 254 /\
   (ctx_has_dalloca ctx ==>
      k + unit_alloca_budget ctx + 32 * ctx_dload_count ctx <= w2n vs.vs_initial_fmp) /\
   (!f inst s. raw_reachable vs ctx f inst s ==>
@@ -275,11 +275,13 @@ Theorem checked_deploy_memory_from_no_wrap[local]:
   raw_unit_memory_ok ctx vs /\ mem_inv dload_offset_ok ctx vs /\
   mem_inv dload_headroom_ok ctx vs
 Proof
-  rpt gen_tac >> strip_tac >> rpt conj_tac
+  rpt gen_tac >> strip_tac >>
+  `k + unit_alloca_budget ctx < dimword (:256)` by
+    (fs[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+  rpt conj_tac
   >- (qspecl_then [`k`, `ctx`, `"__deploy"`, `func`, `"__deploy"`, `vs`]
         mp_tac lowered_unit_raw_memory_ok_from_no_wrap >>
-      impl_tac >- (simp[] >> first_assum ACCEPT_TAC) >>
-      simp[])
+      simp[] >> disch_then irule >> first_assum ACCEPT_TAC)
   >- (qspecl_then [`ctx`, `"__deploy"`, `func`, `"__deploy"`, `vs`]
         mp_tac lowered_unit_dload_offset_ok >> simp[]) >>
   qspecl_then [`k`, `ctx`, `"__deploy"`, `func`, `vs`]

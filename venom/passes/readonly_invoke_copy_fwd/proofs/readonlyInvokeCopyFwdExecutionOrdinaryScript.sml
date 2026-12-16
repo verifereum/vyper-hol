@@ -58,6 +58,8 @@ Theorem ricf_execution_scalar_operands_clean[local]:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   ssa_form fn /\ opaque_use_ok fn /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ptr_discipline lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [ISZERO;NOT;Div;Mod;SDIV;SMOD;Exp;
     SLT;SGT;AND;OR;XOR;ADDMOD;MULMOD] ==>
@@ -65,10 +67,7 @@ Theorem ricf_execution_scalar_operands_clean[local]:
     eval_operand op t = SOME x
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-     metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   rpt strip_tac >>
   `op_taint tn op = {}` by
     (fs[MEM] >> gvs[taint_ok_def] >> metis_tac[]) >>
@@ -85,6 +84,8 @@ Theorem ricf_execution_unary_next:
     n a U B HP H ledger E sites maps targets tn /\
   ssa_form fn /\ opaque_use_ok fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ptr_discipline lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [ISZERO;NOT] /\
   step_inst fuel C inst s = OK u /\
@@ -122,6 +123,8 @@ Theorem ricf_execution_binary_next:
     n a U B HP H ledger E sites maps targets tn /\
   ssa_form fn /\ opaque_use_ok fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ptr_discipline lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [MUL;Div;Mod;SDIV;SMOD;Exp;SLT;SGT;AND;OR;XOR] /\
   step_inst fuel C inst s = OK u /\
@@ -161,6 +164,8 @@ Theorem ricf_execution_ternary_next:
     n a U B HP H ledger E sites maps targets tn /\
   ssa_form fn /\ opaque_use_ok fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ptr_discipline lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [ADDMOD;MULMOD] /\
   step_inst fuel C inst s = OK u /\

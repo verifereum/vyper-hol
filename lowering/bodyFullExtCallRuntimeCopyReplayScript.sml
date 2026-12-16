@@ -15,7 +15,7 @@ Ancestors
 
 Libs horizonTypeLib pureFrameLib
 
-Theorem extcall_saved_runtime_copy_replay_pure:
+Theorem extcall_saved_runtime_copy_replay_pure_lo_frame:
   lowered_value_type ce e = expr_type e /\
   ~is_word_type (expr_type e) /\ p.ptr_location = LocCode /\ ~ce.ce_is_ctor /\
   sm.cs_next_var <= su.cs_next_var /\ sm.cs_next_id <= su.cs_next_id /\
@@ -37,6 +37,9 @@ Theorem extcall_saved_runtime_copy_replay_pure:
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at si x) ==>
   ?z G' tn'.
+    ((!off len. off + len <= lo ==>
+      mem_bytes_at off len z.vs_memory = mem_bytes_at off len t.vs_memory) /\
+     (!j. j < lo /\ j IN tn'.t_mem ==> j IN tn.t_mem)) /\
     pure_frame ce fn ee su t z /\
     gas_origin_ptr_path
       (<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |>,
@@ -107,7 +110,7 @@ Proof
   suspend "posts"
 QED
 
-Resume extcall_saved_runtime_copy_replay_pure[posts]:
+Resume extcall_saved_runtime_copy_replay_pure_lo_frame[posts]:
   markerLib.RESUME_TAC >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
     expr_post H ctx fn ce cx e ee si sb t ee v (Var root) z` by
@@ -139,7 +142,7 @@ Resume extcall_saved_runtime_copy_replay_pure[posts]:
   suspend "frames"
 QED
 
-Resume extcall_saved_runtime_copy_replay_pure[frames]:
+Resume extcall_saved_runtime_copy_replay_pure_lo_frame[frames]:
   markerLib.RESUME_TAC >>
   `MEM (mk_inst su.cs_next_id ALLOCA [Lit (n2w (type_memory_size rt))] [root])
      (fn_insts fn)` by
@@ -160,7 +163,7 @@ Resume extcall_saved_runtime_copy_replay_pure[frames]:
   suspend "value"
 QED
 
-Resume extcall_saved_runtime_copy_replay_pure[value]:
+Resume extcall_saved_runtime_copy_replay_pure_lo_frame[value]:
   markerLib.RESUME_TAC >>
   qabbrev_tac `q = z with vs_inst_idx := LENGTH sb.cs_current_insts` >>
   `expr_post H0 ctx fn ce cx e ee si sb t ee v (Var root) q` by simp[Abbr `q`] >>
@@ -227,7 +230,16 @@ Resume extcall_saved_runtime_copy_replay_pure[value]:
      qpat_assum `Abbrev (q = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
      asm_rewrite_tac[slice_capture_value_index]) >>
   `pure_frame ce fn ee su t q` by simp[Abbr `q`] >>
+  `!off len. off + len <= lo ==> mem_bytes_at off len q.vs_memory = mem_bytes_at off len t.vs_memory` by
+    (simp[Abbr `q`] >> rpt strip_tac >>
+     qpat_assum `!off len. _ ==> mem_bytes_at off len z.vs_memory = _` irule >>
+     decide_tac) >>
+  `!j. j < lo /\ j IN tf.t_mem ==> j IN tn.t_mem` by
+    (fs[pred_setTheory.SUBSET_DEF] >> metis_tac[]) >>
   qexistsl [`q`,`HG`,`tf`] >>
+  conj_tac >- (conj_tac >-
+        (once_rewrite_tac[arithmeticTheory.ADD_COMM] >> first_assum ACCEPT_TAC) >>
+      first_assum ACCEPT_TAC) >>
   asm_rewrite_tac[] >>
   conj_tac
   >- (gen_tac >> disch_tac >>
@@ -239,7 +251,10 @@ Resume extcall_saved_runtime_copy_replay_pure[value]:
   gvs[Abbr `q`,eval_operand_def,lookup_var_def]
 QED
 
-Finalise extcall_saved_runtime_copy_replay_pure
+Finalise extcall_saved_runtime_copy_replay_pure_lo_frame
+
+Theorem extcall_saved_runtime_copy_replay_pure =
+  pureFrameLib.drop_frame extcall_saved_runtime_copy_replay_pure_lo_frame
 
 Theorem extcall_saved_runtime_copy_replay =
   pureFrameLib.drop_frame extcall_saved_runtime_copy_replay_pure

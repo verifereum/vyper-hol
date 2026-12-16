@@ -66,7 +66,7 @@ Theorem store_memory_declare_path[local]:
       ((!H. valid_horizon cx st0 H es.storage_trace ==>
           stmt_state_rel H ctx func cenv cx
             (es with scopes :=
-              (sc |+ (id, <|assignable := a; type := dtv; value := v; popped := []|>)) :: rest) t) /\
+              (sc |+ (id, <|assignable := a; type := dtv; value := v|>)) :: rest) t) /\
       (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
       (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
         FLOOKUP t.vs_allocas aid = SOME entry)) /\
@@ -96,7 +96,7 @@ Proof
   `!H. valid_horizon cx st0 H es.storage_trace ==>
      stmt_state_rel H ctx func cenv cx
        (es with scopes :=
-         (sc |+ (id, <|assignable := a; type := dtv; value := v; popped := []|>)) :: rest) t` by
+         (sc |+ (id, <|assignable := a; type := dtv; value := v|>)) :: rest) t` by
     (qx_gen_tac `HH` >> strip_tac >>
      qpat_assum `!H. _ ==> stmt_state_rel _ _ _ _ _ _ s`
        (qspec_then `HH` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
@@ -150,7 +150,7 @@ Theorem compile_assign_value_typed_path:
       ((!H. valid_horizon cx st0 H es.storage_trace ==>
           stmt_state_rel H ctx func cenv cx
             (es with scopes :=
-              (sc |+ (id, <|assignable := a; type := dtv; value := v; popped := []|>)) :: rest) t) /\
+              (sc |+ (id, <|assignable := a; type := dtv; value := v|>)) :: rest) t) /\
       (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
       (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
         FLOOKUP t.vs_allocas aid = SOME entry)) /\
@@ -343,7 +343,7 @@ Proof
        ((!H. valid_horizon cx st0 H es.storage_trace ==>
            stmt_state_rel H ctx func cenv cx
              (es with scopes :=
-               (sc |+ (id, <|assignable := a; type := dtv; value := v; popped := []|>)) :: rest) t) /\
+               (sc |+ (id, <|assignable := a; type := dtv; value := v|>)) :: rest) t) /\
         (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s) /\
         (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==>
           FLOOKUP t.vs_allocas aid = SOME entry)) /\

@@ -3,9 +3,10 @@
  *
  * mem_safe_run fuel ctx fn s says that every instruction the run of fn from
  * s executes, in callee frames too, reads and writes within the ALLOCA
- * frontier or, in contexts with DALLOCA, within the two allocation regions,
- * and reads the data section only from offsets within it
- * (inst_dload_in_section). Each DALLOCA also has a non-wrapping extent.
+ * frontier or, in contexts with DALLOCA, within the two allocation regions.
+ * Revert forwarding and reads in a failing decoder prefix have their own
+ * branches. Ordinary reads of the data section start within it
+ * (inst_dload_in_section), and each DALLOCA has a non-wrapping extent.
  * The check follows the runner's own recursion (step_inst, exec_block,
  * run_blocks), so it sees exactly the instructions the run executes, in
  * the states it executes them in.
@@ -110,7 +111,10 @@ Definition mem_safe_defs:
     case get_instruction bb s.vs_inst_idx of
       NONE => T
     | SOME inst =>
-        (revert_forward_at bb s.vs_inst_idx \/ mem_safe_step fuel ctx inst s) /\
+        (revert_forward_at bb s.vs_inst_idx \/
+         MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+         decode_abort_prefix_at bb s \/
+         mem_safe_step fuel ctx inst s) /\
         case step_inst fuel ctx inst s of
           OK s' =>
             if is_terminator inst.inst_opcode then T
@@ -233,7 +237,9 @@ Theorem mem_safe_block_step:
     get_instruction bb s.vs_inst_idx = SOME inst /\
     step_inst fuel ctx inst s = OK s' /\ ~is_terminator inst.inst_opcode ==>
     (mem_safe_block fuel ctx bb s <=>
-     (revert_forward_at bb s.vs_inst_idx \/ mem_safe_step fuel ctx inst s) /\
+     (revert_forward_at bb s.vs_inst_idx \/
+      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
+      mem_safe_step fuel ctx inst s) /\
      mem_safe_block fuel ctx bb (s' with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   rw[Once mem_safe_block_def]
@@ -246,7 +252,9 @@ Theorem mem_safe_run_step:
     get_instruction bb s.vs_inst_idx = SOME inst /\
     step_inst fuel ctx inst s = OK s' /\ ~is_terminator inst.inst_opcode ==>
     (mem_safe_run fuel ctx fn s <=>
-     (revert_forward_at bb s.vs_inst_idx \/ mem_safe_step fuel ctx inst s) /\
+     (revert_forward_at bb s.vs_inst_idx \/
+      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s \/
+      mem_safe_step fuel ctx inst s) /\
      mem_safe_run fuel ctx fn (s' with vs_inst_idx := SUC s.vs_inst_idx))
 Proof
   rpt strip_tac >>
@@ -264,7 +272,9 @@ Theorem mem_safe_run_head:
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb s.vs_inst_idx = SOME inst /\
     mem_safe_run fuel ctx fn s ==>
-    revert_forward_at bb s.vs_inst_idx \/ mem_safe_step fuel ctx inst s
+    revert_forward_at bb s.vs_inst_idx \/
+    (MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s) \/
+    mem_safe_step fuel ctx inst s
 Proof
   rw[mem_safe_run_def] >> pop_assum mp_tac >>
   simp[Once mem_safe_block_def]
@@ -465,7 +475,7 @@ Proof
   simp[get_instruction_def] >> irule MEM_lookup_block >> simp[]
 QED
 
-(* Only the two forwarding instructions are exempt. *)
+(* The revert-forwarding exemption covers the copy and the revert. *)
 Theorem revert_forward_at_opcode:
   !bb i inst.
     get_instruction bb i = SOME inst /\ revert_forward_at bb i ==>
@@ -478,9 +488,11 @@ Theorem mem_safe_point_mem:
   !ctx fn inst s.
     mem_safe_point ctx fn inst s ==> inst_mem_ok_in_fn fn inst s
 Proof
+  rpt gen_tac >>
+  Cases_on `decode_read_at fn inst s` >- simp[inst_mem_ok_in_fn_def] >>
   rw[mem_safe_point_def] >> drule_all active_inst_lookup >> strip_tac >>
   `revert_forward_at bb s.vs_inst_idx \/ mem_safe_step 0 ctx inst s` by
-    metis_tac[mem_safe_run_head] >>
+    metis_tac[mem_safe_run_head, decodeAbortDefsTheory.decode_read_at_lookup] >>
   pop_assum strip_assume_tac >> simp[inst_mem_ok_in_fn_def]
   >~ [`mem_safe_step 0 ctx inst s`]
   >- (pop_assum mp_tac >> simp[Once mem_safe_step_def] >>
@@ -560,7 +572,9 @@ Proof
   rename1 `get_instruction bb s.vs_inst_idx = SOME ivk` >>
   `~revert_forward_at bb s.vs_inst_idx` by
     (strip_tac >> drule_all revert_forward_at_opcode >> simp[]) >>
-  `!fuel. mem_safe_step fuel ctx ivk s` by metis_tac[mem_safe_run_head] >>
+  `!fuel. mem_safe_step fuel ctx ivk s` by
+    (gen_tac >> qspecl_then [`fuel`, `ctx`, `caller`, `s`, `bb`, `ivk`]
+       mp_tac mem_safe_run_head >> simp[]) >>
   `!fuel. mem_safe_blocks fuel ctx callee cs` by
     metis_tac[mem_safe_step_invoke] >>
   metis_tac[mem_safe_point_entry]
@@ -584,12 +598,15 @@ Theorem mem_safe_point_dalloca_no_wrap:
     ctx_has_dalloca ctx /\ mem_safe_point ctx fn inst s ==>
     dalloca_no_wrap inst s
 Proof
+  rpt gen_tac >>
+  Cases_on `inst.inst_opcode <> DALLOCA` >- simp[dalloca_no_wrap_def] >>
   rw[mem_safe_point_def] >> drule_all active_inst_lookup >> strip_tac >>
   `revert_forward_at bb s.vs_inst_idx \/ mem_safe_step 0 ctx inst s` by
-    metis_tac[mem_safe_run_head] >>
+    (qspecl_then [`0`, `ctx`, `fn`, `s`, `bb`, `inst`]
+       mp_tac mem_safe_run_head >> simp[]) >>
   pop_assum strip_assume_tac
-  >- (drule_all revert_forward_at_opcode >> rw[] >> simp[]) >>
-  pop_assum mp_tac >> simp[Once mem_safe_step_def]
+  >- (drule_all revert_forward_at_opcode >> simp[]) >>
+  qpat_x_assum `mem_safe_step _ _ _ _` mp_tac >> simp[Once mem_safe_step_def]
 QED
 
 Theorem mem_safe_blocks_raw_dalloca_no_wrap:
@@ -661,12 +678,15 @@ Theorem mem_safe_point_dload:
   !ctx fn inst s.
     mem_safe_point ctx fn inst s ==> inst_dload_in_section inst s
 Proof
+  rpt gen_tac >>
+  Cases_on `~(inst.inst_opcode = DLOAD \/ inst.inst_opcode = DLOADBYTES)`
+  >- (simp[inst_dload_in_section_def] >> metis_tac[]) >>
   rw[mem_safe_point_def] >> drule_all active_inst_lookup >> strip_tac >>
-  `revert_forward_at bb s.vs_inst_idx \/ mem_safe_step 0 ctx inst s` by
-    metis_tac[mem_safe_run_head] >>
-  pop_assum strip_assume_tac
-  >- (drule_all revert_forward_at_opcode >> rw[] >> simp[]) >>
-  pop_assum mp_tac >> simp[Once mem_safe_step_def]
+  `~revert_forward_at bb s.vs_inst_idx` by
+    (strip_tac >> drule_all revert_forward_at_opcode >> simp[]) >>
+  qspecl_then [`0`, `ctx`, `fn`, `s`, `bb`, `inst`]
+    mp_tac mem_safe_run_head >> simp[] >>
+  simp[Once mem_safe_step_def]
 QED
 
 (* A step that continues the run leaves the code and the data section

@@ -30,8 +30,13 @@ Proof
         relocation_env_def] >> metis_tac[local_rel_domains]) >>
   `?tpost. step_inst_base inst t = Abort a tpost /\
     dead_result_rel D (Abort a post) (Abort a tpost)` by
-    (gvs[MEM] >> metis_tac[concretize_invalid_complete,
-      concretize_revert_complete, concretize_static_write_abort_complete, MEM]) >>
+    (`inst.inst_opcode = INVALID \/ inst.inst_opcode = REVERT \/
+      static_abort_terminal_opcode inst.inst_opcode` by
+       fs[MEM, staticAbortDefsTheory.static_abort_terminal_opcode_def] >>
+     pop_assum strip_assume_tac
+     >- metis_tac[concretize_invalid_complete]
+     >- metis_tac[concretize_revert_complete] >>
+     metis_tac[concretize_static_write_abort_complete]) >>
   metis_tac[layout_scoped_abort_embedding]
 QED
 
@@ -41,6 +46,8 @@ Theorem layout_guard_abort_step:
   EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   ~g.lop_pending /\ layout_ordinary_entry D lo vs0 C C' q0 es qs q g s t /\
   g.lop_config = JointConfig stk PG G tn fn inst s oms om hs h /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   g.lop_ids = birth::ids /\ g.lop_anns = (rp,rv)::anns /\
   o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   MEM inst.inst_opcode [ASSERT; ASSERT_UNREACHABLE; SELFDESTRUCT] /\

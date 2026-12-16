@@ -117,7 +117,7 @@ QED
 Theorem select_ordinary_subscript_sound:
   !env cx st base ct ie rt idx res st'.
   env_consistent env cx st /\ state_well_typed st /\
-  eval_result_typed (env,cx,st) base (Type ct) /\ live_memory_result st base /\
+  eval_result_typed (env,cx,st) base (Type ct) /\
   subscript_type_ok ct ie rt /\ subscript_index_matches ct ie idx /\
   value_runtime_typed env (expr_type ie) idx /\
   select_result cx ct base (ValueSubscript idx) st = (res,st') ==>
@@ -174,7 +174,7 @@ QED
 Theorem select_projection_subscript_sound:
   !env cx st bp bvt ct ie out idx res st'.
   env_consistent env cx st /\ state_well_typed st /\
-  eval_result_typed (env,cx,st) bp bvt /\ live_memory_result st bp /\
+  eval_result_typed (env,cx,st) bp bvt /\
   well_formed_vtype env.type_defs bvt /\ vtype_annotation_ok bvt ct /\
   subscript_vtype bvt ie = SOME out /\ subscript_index_matches ct ie idx /\
   value_runtime_typed env (expr_type ie) idx /\
@@ -243,22 +243,6 @@ Proof
   qpat_x_assum `type_place_expr _ _ = SOME _` mp_tac >>
   simp[Once well_typed_expr_def, vtype_annotation_ok_def, AllCaseEqs()] >>
   metis_tac[]
-QED
-
-Theorem hashmap_place_expr_no_early_read[local]:
-  !env e kt vt. type_place_expr env e = SOME (HashMapT kt vt) ==>
-    ~base_through_dynarray e
-Proof
-  measureInduct_on `expr_size e` >> rpt strip_tac >> Cases_on `e` >>
-  gvs[Once well_typed_expr_def, AllCaseEqs(), base_through_dynarray_def] >>
-  (Cases_on `vt'`
-   >- (rename1 `subscript_vtype (Type bt) _ = _` >>
-       Cases_on `bt` >> gvs[subscript_vtype_def, AllCaseEqs()]) >>
-   gvs[subscript_vtype_def, AllCaseEqs()] >>
-   drule type_place_expr_annotation_ok_stmt >>
-   simp[vtype_annotation_ok_def] >> strip_tac >> gvs[] >>
-   qpat_x_assum `!y. _` (qspec_then `e'` mp_tac) >>
-   simp[expr_size_def] >> metis_tac[])
 QED
 
 Theorem place_optional_read_result_live_typed:
@@ -1996,30 +1980,6 @@ Proof
   gvs[bound_at_most_def]
 QED
 
-Theorem typed_result_read_sound:
-  state_well_typed st /\
-  eval_result_typed (env,cx,st) pv (Type ty) /\ live_memory_result st pv /\
-  read_result cx pv st = (res,st') ==>
-  st' = st /\ no_type_error_result res /\
-  case res of INL v => value_runtime_typed env ty v | INR _ => T
-Proof
-  rpt strip_tac >> imp_res_tac read_result_state >> gvs[] >>
-  Cases_on `res` >> simp[no_type_error_result_def] >>
-  metis_tac[read_live_result_success_type, read_typed_result_error]
-QED
-
-Theorem live_place_read_sound:
-  state_well_typed st /\ runtime_place_typed cx st p tv /\
-  live_memory_result st (PlaceR p) /\ read_place cx p st = (res,st') ==>
-  st' = st /\ no_type_error_result res /\
-  case res of INL v => value_has_type tv v | INR _ => T
-Proof
-  rpt gen_tac >> strip_tac >> imp_res_tac read_place_preserves_state >> gvs[] >>
-  Cases_on `res` >> simp[no_type_error_result_def]
-  >- (drule_all read_live_place_success_type >> simp[]) >>
-  drule_all read_place_typed_error >> simp[]
-QED
-
 Theorem typed_target_place_write_sound:
   env_consistent env cx st /\ state_well_typed st /\ context_well_typed cx /\
   accounts_well_typed st.accounts /\
@@ -2050,6 +2010,7 @@ QED
 Theorem subscript_vtype_result_step_type:
   subscript_vtype bvt e = SOME out /\
   value_runtime_typed env (expr_type e) key /\
+  (case bvt of HashMapT kt _ => well_formed_type env.type_defs kt | Type _ => T) /\
   (case bvt of Type ty => subscript_index_matches ty e key | _ => T) ==>
   target_path_step_type env bvt (ValueSubscript key) out
 Proof
@@ -2060,9 +2021,7 @@ Proof
       Cases_on `expr_type e` >>
       gvs[is_int_type_def, value_runtime_typed_def, evaluate_type_def, AllCaseEqs()] >>
       Cases_on `key` >> gvs[value_has_type_def, target_path_step_type_def]) >>
-  Cases_on `expr_type e` >>
-  gvs[hashmap_key_type_def, value_runtime_typed_def, evaluate_type_def, AllCaseEqs(), LET_THM] >>
-  Cases_on `key` >>
-  gvs[value_has_type_def, target_path_step_type_def, hashmap_key_type_def,
-      value_runtime_typed_def, evaluate_type_def, value_has_type_def]
+  gvs[AllCaseEqs(), target_path_step_type_def, well_formed_type_def, IS_SOME_EXISTS,
+      value_runtime_typed_def] >>
+  metis_tac[cj 1 arg_type_fits_value_has_type]
 QED

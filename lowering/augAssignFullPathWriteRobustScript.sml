@@ -19,8 +19,8 @@ Theorem augassign_path_word_store_robust:
 Proof
   rpt strip_tac >>
   mp_tac (Q.INST
-    [`entry` |-> `<|assignable := T; type := tv; value := oldroot; popped := []|>`,
-     `entry'` |-> `<|assignable := T; type := tv; value := newroot; popped := []|>`,
+    [`entry` |-> `<|assignable := T; type := tv; value := oldroot|>`,
+     `entry'` |-> `<|assignable := T; type := tv; value := newroot|>`,
      `path` |-> `path`, `k` |-> `k`, `ptv` |-> `ltv`,
      `off` |-> `b`, `v` |-> `v`, `mem` |-> `s.vs_memory`,
      `mem'` |-> `(mstore (b+k) w s).vs_memory`,
