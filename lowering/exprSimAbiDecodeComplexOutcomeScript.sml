@@ -719,7 +719,7 @@ Proof
   drule_all abi_decode_rows_code_contexts >> simp[]
 QED
 
-Theorem abi_decode_memory_complex_phases[local]:
+Theorem abi_decode_memory_complex_phases:
   hi <> Lit 0w ==>
   compile_abi_decode_to_buf dst src MLOAD base_op hi (DecComplex dyn infos) st =
     (do abi_decode_complex_end_guard src hi (FOLDR (\(_,asz,_) acc. asz+acc) 0 infos);
