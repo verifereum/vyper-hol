@@ -13,7 +13,69 @@ Ancestors
   dispatchedValueSelection dispatchedValueEntry dispatchedValueFallback
   entryStateRel gasShadowUnit gasShadowState
   venomInst vyperCompiler list entryRejectCode compileEnv emitHelper
-  entryValueRevertPtr e2eDefs venomWf moduleLoweringProps
+  entryValueRevertPtr e2eDefs venomWf moduleLoweringProps runtimeBodyStartDefs
+  acceptedContextPhi entryDispatchProps constSubst fragGasOrigin ptrSafeRun
+
+Theorem source_dispatched_value_reject_prefix[local]:
+  lower_vyper_runtime_unit tops rpolicy = SOME unit /\
+  supported_program tops /\
+  ~EXISTS external_has_defaults (FST (classify_functions tops)) /\
+  source_typing_ok tops am tx /\ initial_venom_state_rel tops am tx vs /\
+  calldata_dispatch tops vs.vs_call_ctx.cc_calldata = SOME (tx.function_name,tx.args) /\
+  lookup_function NONE tx.function_name External tops = SOME (mut,nr,args,[],ret,fbody) /\
+  mut <> Payable /\ vs.vs_call_ctx.cc_callvalue <> 0w /\
+  venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn /\
+  fn_entry_label fn = SOME "__entry" /\
+  ss = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|> ==>
+  (?preabort. vars_pc_only ss preabort /\
+    !explicit. gas_origin_path T explicit unit.cu_context fn ss []
+      (Abort Revert_abort (revert_state (set_returndata [] preabort)))) /\
+  !D PG G tn fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn PG G tn ss
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule source_typing_ok_external_names_distinct >> strip_tac >>
+  qabbrev_tac `sels = MAP (\(sel,lbl,z). (sel,lbl))
+    (build_selectors (type_env tops) (FST (classify_functions tops)))` >>
+  `?fb ds mid de opened checked min_cds.
+    linear_runtime_dispatch_prefix fb ds mid de /\
+    fn_has_code ds de fn /\ ds.cs_current_bb = "__entry" /\ ds.cs_current_insts = [] /\
+    compile_entry_checks min_cds F opened = ((),checked) /\
+    fn_has_code opened checked fn /\ opened.cs_current_insts = [] /\
+    ~block_is_terminated opened /\
+    opened.cs_current_bb = linear_dispatch_target vs.vs_call_ctx.cc_calldata sels fb` by
+    (drule_all source_dispatched_linear_target_nr >> strip_tac
+     >- (drule_all source_member_entry_check_code_nr >> strip_tac >>
+         qexistsl_tac [`fb`, `ds`, `mid`, `de`, `opened`, `checked`, `min_cds`] >>
+         qpat_assum `mut <> Payable` (fn nonpayable =>
+           qpat_assum `compile_entry_checks min_cds _ opened = _`
+             (assume_tac o REWRITE_RULE [EQF_INTRO nonpayable])) >>
+         fs[Abbr `sels`]) >>
+     qpat_x_assum `FST (SND (SND _)) = SOME _` mp_tac >>
+     asm_rewrite_tac[] >> strip_tac >>
+     drule_all source_fallback_entry_check_code_nr >> strip_tac >>
+     qexistsl_tac [`fb`, `ds`, `mid`, `de`, `opened`, `checked`, `0`] >>
+     fs[Abbr `sels`]) >>
+  drule_all source_runtime_linear_dispatch_code >> strip_tac >>
+  qpat_assum `linear_runtime_dispatch_prefix _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [linear_runtime_dispatch_prefix_def]) >>
+  `allocas_below_fmp ss` by
+    (irule initial_entry_allocas_below_fmp >>
+     goal_assum (drule_at Any) >> simp[vars_pc_only_def]) >>
+  drule_all initial_entry_dispatch_scalars >>
+  disch_then (qspecl_then [`0`, `"__entry"`, `ds`] mp_tac) >> strip_tac >>
+  `!lbl bb. lookup_block lbl fn.fn_blocks = SOME bb ==>
+     phi_prefix_length bb.bb_instructions = 0` by
+    (rpt strip_tac >> drule_all lower_vyper_runtime_unit_block_phi >> simp[]) >>
+  irule installed_linear_value_reject >> simp[] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`checked`, `de`, `fb`, `sc`, `mid`, `min_cds`, `opened`,
+    `MAP (set_external_package_target rpolicy.rpol_target o
+      package_external_fn tops T (K global_nonreentrant_slot)) (FST (classify_functions tops))`,
+    `sels`, `ds`] >>
+  simp[Abbr `sels`, source_linear_selectors_have_packages] >>
+  qspecl_then [`type_env tops`, `FST (classify_functions tops)`] mp_tac
+    linear_selectors_lt >> simp[]
+QED
 
 Theorem external_entry_value_revert_dispatched_nr:
   !tops rpolicy unit am tx ret vs mut nr args fbody env e st.
@@ -46,60 +108,12 @@ Proof
   `value_transfer_ok tx am.accounts` by gvs[initial_venom_state_rel_def] >>
   drule_all source_dispatched_value_reject_trace_nr >> strip_tac >>
   drule_all source_dispatched_value_reject_error_nr >> strip_tac >>
-  drule source_typing_ok_external_names_distinct >> strip_tac >>
-  `?fb ds de opened checked min_cds.
-    compile_selector_dispatch_linear
-      (MAP (\(sel,lbl,z). (sel,lbl))
-        (build_selectors (type_env tops) (FST (classify_functions tops)))) fb ds = ((),de) /\
-    fn_has_code ds de fn /\ ds.cs_current_bb = "__entry" /\
-    ds.cs_current_insts = [] /\
-    compile_entry_checks min_cds F opened = ((),checked) /\
-    fn_has_code opened checked fn /\ opened.cs_current_insts = [] /\
-    ~block_is_terminated opened /\
-    opened.cs_current_bb = linear_dispatch_target vs.vs_call_ctx.cc_calldata
-      (MAP (\(sel,lbl,z). (sel,lbl))
-        (build_selectors (type_env tops) (FST (classify_functions tops)))) fb` by
-    suspend "installed_checks" >>
   qabbrev_tac `ss = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                             vs_inst_idx := 0|>` >>
-  `allocas_below_fmp ss` by
-    (irule initial_entry_allocas_below_fmp >>
-     goal_assum (drule_at Any) >> simp[Abbr `ss`, vars_pc_only_def]) >>
-  `fresh_vars_wrt ds ss /\ ~ss.vs_halted /\ allocas_from 0 ss /\
-   LENGTH ss.vs_call_ctx.cc_calldata < dimword (:256)` by
-    (drule_all initial_entry_dispatch_scalars >>
-     disch_then (qspecl_then [`0`, `"__entry"`, `ds`] mp_tac) >>
-     simp[Abbr `ss`]) >>
-  `ss.vs_call_ctx = vs.vs_call_ctx /\ ss.vs_current_bb = ds.cs_current_bb /\
-   ss.vs_inst_idx = 0` by simp[Abbr `ss`] >>
-  `?preabort. vars_pc_only ss preabort /\
-    gas_origin_path T (gas_explicit_sites unit.cu_context unit.cu_context)
-      unit.cu_context fn ss []
-      (Abort Revert_abort (revert_state (set_returndata [] preabort)))` by
-    (irule installed_dispatch_value_reject_origin >>
-     asm_rewrite_tac[] >> conj_tac >- metis_tac[] >>
-     qexistsl_tac [`checked`, `fb`, `min_cds`, `opened`,
-       `MAP (\(sel,lbl,z). (sel,lbl))
-         (build_selectors (type_env tops) (FST (classify_functions tops)))`, `ds`, `de`] >>
-     gvs[entryDispatchPropsTheory.linear_selectors_lt]) >>
-  `!D PG G tn fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn PG G tn ss` by
-    (irule installed_dispatch_value_reject_ptr >>
-     asm_rewrite_tac[] >>
-     qexistsl_tac [`checked`, `fb`, `min_cds`, `opened`,
-       `MAP (\(sel,lbl,z). (sel,lbl))
-         (build_selectors (type_env tops) (FST (classify_functions tops)))`, `ds`, `de`] >>
-     gvs[entryDispatchPropsTheory.linear_selectors_lt]) >>
+  `ss = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>` by
+    simp[Abbr `ss`] >>
+  drule_all source_dispatched_value_reject_prefix >> strip_tac >>
   suspend "joint_certificate"
-QED
-
-Resume external_entry_value_revert_dispatched_nr[installed_checks]:
-  drule_all source_dispatched_linear_target_nr >> strip_tac
-  >- (drule_all source_member_entry_check_code_nr >> strip_tac >>
-      qexistsl_tac [`fb`, `ds`, `de`, `opened`, `checked`, `min_cds`] >> gvs[]) >>
-  qpat_x_assum `FST (SND (SND _)) = SOME _` mp_tac >>
-  asm_rewrite_tac[] >> strip_tac >>
-  drule_all source_fallback_entry_check_code_nr >> strip_tac >>
-  qexistsl_tac [`fb`, `ds`, `de`, `opened`, `checked`, `0`] >> gvs[]
 QED
 
 Resume external_entry_value_revert_dispatched_nr[joint_certificate]:
@@ -116,7 +130,7 @@ Resume external_entry_value_revert_dispatched_nr[joint_certificate]:
   qexistsl_tac [`INR e`, `am`, `[]`, `[]`] >>
   asm_rewrite_tac[] >> disj2_tac >>
   qexists_tac `Abort Revert_abort (revert_state (set_returndata [] preabort))` >>
-  simp[GSYM markerTheory.Abbrev_def] >>
+  qpat_x_assum `ss = _` (fn th => PURE_REWRITE_TAC [SYM th]) >>
   simp[fragExecTheory.exit_result_def,
        vyperStorageFootprintTheory.storage_trace_domain_def,
        vyperStorageFootprintTheory.valid_horizon_def,
@@ -170,60 +184,12 @@ Proof
   `value_transfer_ok tx am.accounts` by gvs[initial_venom_state_rel_def] >>
   drule_all source_dispatched_value_reject_trace_nr >> strip_tac >>
   drule_all source_dispatched_value_reject_error_nr >> strip_tac >>
-  drule source_typing_ok_external_names_distinct >> strip_tac >>
-  `?fb ds de opened checked min_cds.
-    compile_selector_dispatch_linear
-      (MAP (\(sel,lbl,z). (sel,lbl))
-        (build_selectors (type_env tops) (FST (classify_functions tops)))) fb ds = ((),de) /\
-    fn_has_code ds de fn /\ ds.cs_current_bb = "__entry" /\
-    ds.cs_current_insts = [] /\
-    compile_entry_checks min_cds F opened = ((),checked) /\
-    fn_has_code opened checked fn /\ opened.cs_current_insts = [] /\
-    ~block_is_terminated opened /\
-    opened.cs_current_bb = linear_dispatch_target vs.vs_call_ctx.cc_calldata
-      (MAP (\(sel,lbl,z). (sel,lbl))
-        (build_selectors (type_env tops) (FST (classify_functions tops)))) fb` by
-    suspend "installed_checks" >>
   qabbrev_tac `ss = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                             vs_inst_idx := 0|>` >>
-  `allocas_below_fmp ss` by
-    (irule initial_entry_allocas_below_fmp >>
-     goal_assum (drule_at Any) >> simp[Abbr `ss`, vars_pc_only_def]) >>
-  `fresh_vars_wrt ds ss /\ ~ss.vs_halted /\ allocas_from 0 ss /\
-   LENGTH ss.vs_call_ctx.cc_calldata < dimword (:256)` by
-    (drule_all initial_entry_dispatch_scalars >>
-     disch_then (qspecl_then [`0`, `"__entry"`, `ds`] mp_tac) >>
-     simp[Abbr `ss`]) >>
-  `ss.vs_call_ctx = vs.vs_call_ctx /\ ss.vs_current_bb = ds.cs_current_bb /\
-   ss.vs_inst_idx = 0` by simp[Abbr `ss`] >>
-  `?preabort. vars_pc_only ss preabort /\
-    gas_origin_path T (gas_explicit_sites unit.cu_context shadow_ctx)
-      unit.cu_context fn ss []
-      (Abort Revert_abort (revert_state (set_returndata [] preabort)))` by
-    (irule installed_dispatch_value_reject_origin >>
-     asm_rewrite_tac[] >> conj_tac >- metis_tac[] >>
-     qexistsl_tac [`checked`, `fb`, `min_cds`, `opened`,
-       `MAP (\(sel,lbl,z). (sel,lbl))
-         (build_selectors (type_env tops) (FST (classify_functions tops)))`, `ds`, `de`] >>
-     gvs[entryDispatchPropsTheory.linear_selectors_lt]) >>
-  `!D PG G tn fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn PG G tn ss` by
-    (irule installed_dispatch_value_reject_ptr >>
-     asm_rewrite_tac[] >>
-     qexistsl_tac [`checked`, `fb`, `min_cds`, `opened`,
-       `MAP (\(sel,lbl,z). (sel,lbl))
-         (build_selectors (type_env tops) (FST (classify_functions tops)))`, `ds`, `de`] >>
-     gvs[entryDispatchPropsTheory.linear_selectors_lt]) >>
+  `ss = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>` by
+    simp[Abbr `ss`] >>
+  drule_all source_dispatched_value_reject_prefix >> strip_tac >>
   suspend "joint_certificate"
-QED
-
-Resume external_entry_value_revert_dispatched_with_nr[installed_checks]:
-  drule_all source_dispatched_linear_target_nr >> strip_tac
-  >- (drule_all source_member_entry_check_code_nr >> strip_tac >>
-      qexistsl_tac [`fb`, `ds`, `de`, `opened`, `checked`, `min_cds`] >> gvs[]) >>
-  qpat_x_assum `FST (SND (SND _)) = SOME _` mp_tac >>
-  asm_rewrite_tac[] >> strip_tac >>
-  drule_all source_fallback_entry_check_code_nr >> strip_tac >>
-  qexistsl_tac [`fb`, `ds`, `de`, `opened`, `checked`, `0`] >> gvs[]
 QED
 
 Resume external_entry_value_revert_dispatched_with_nr[joint_certificate]:
@@ -233,7 +199,7 @@ Resume external_entry_value_revert_dispatched_with_nr[joint_certificate]:
   qexistsl_tac [`INR e`, `am`, `[]`, `[]`] >>
   asm_rewrite_tac[] >> disj2_tac >>
   qexists_tac `Abort Revert_abort (revert_state (set_returndata [] preabort))` >>
-  simp[GSYM markerTheory.Abbrev_def] >>
+  qpat_x_assum `ss = _` (fn th => PURE_REWRITE_TAC [SYM th]) >>
   simp[fragExecTheory.exit_result_def,
        vyperStorageFootprintTheory.storage_trace_domain_def,
        vyperStorageFootprintTheory.valid_horizon_def,
