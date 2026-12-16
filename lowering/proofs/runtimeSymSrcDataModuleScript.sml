@@ -1,7 +1,9 @@
 Theory runtimeSymSrcDataModule
 Ancestors
   symbolicSourceCompilerStmtFrame
-  runtimeSymSrcDataFrame moduleLowering compileEnv
+  runtimeSymSrcDataFrame runtimeSymSrcDataContext moduleLowering compileEnv
+
+val _ = temp_delsimps ["runtime_data_frame_cond"];
 
 val frame_rules = [runtime_data_frame_bind, runtime_data_frame_ignore_bind,
   runtime_data_frame_return, runtime_data_frame_emit_op,

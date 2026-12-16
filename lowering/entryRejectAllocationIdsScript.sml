@@ -122,6 +122,12 @@ Proof
   simp[lower_value_alloca_ids, store_bytestring_alloca_ids]
 QED
 
+Theorem entry_ids_store_typed[local]:
+  entry_alloca_ids s (SND (compile_store_memory_typed ce dst dt src st s))
+Proof
+  irule entry_ids_suffix >> simp[store_memory_typed_alloca_ids]
+QED
+
 Theorem entry_ids_init_kwargs[local]:
   !vars ce off k hi s. entry_alloca_ids s (SND (compile_init_kwargs ce vars off k hi s))
 Proof
@@ -131,7 +137,7 @@ Proof
   rpt (FIRST [irule entry_ids_bind, irule entry_ids_ignore, IF_CASES_TAC] >>
        rpt conj_tac >> rpt gen_tac >> BETA_TAC) >>
   simp[entry_ids_emit, entry_ids_prims, entry_ids_lower_default,
-       entry_ids_decoder, entry_ids_ptr_guard]
+       entry_ids_decoder, entry_ids_ptr_guard, entry_ids_store_typed]
 QED
 
 Theorem entry_ids_entry_checks[local]:

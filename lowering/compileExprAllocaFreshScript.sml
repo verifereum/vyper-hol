@@ -2997,3 +2997,15 @@ Proof
     simp[alloca_suffix_store_bytestring] >>
   fs[alloca_suffix_def, EVERY_MEM, frag_ids_def] >> metis_tac[]
 QED
+
+Theorem store_memory_typed_alloca_ids:
+  ci_mono sa (SND (compile_store_memory_typed ce dst dt src st sa)) /\
+  EVERY (\i. i.inst_opcode = ALLOCA ==>
+    i.inst_id < (SND (compile_store_memory_typed ce dst dt src st sa)).cs_next_id)
+    (added_insts sa (SND (compile_store_memory_typed ce dst dt src st sa)))
+Proof
+  `alloca_suffix sa.cs_next_var sa
+     (SND (compile_store_memory_typed ce dst dt src st sa))` by
+    simp[alloca_suffix_store_memory_typed] >>
+  fs[alloca_suffix_def, EVERY_MEM, frag_ids_def] >> metis_tac[]
+QED
