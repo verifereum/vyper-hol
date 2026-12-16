@@ -1345,6 +1345,12 @@ Proof
   peak_stage_through [compile_acc_def] [peak_stage_lower_value]
 QED
 
+Theorem peak_stage_shift[local]:
+  peak_expr_stage t p (compile_shift x y signed signed_amount)
+Proof
+  peak_stage_through [builtinMathTheory.compile_shift_def] [peak_stage_select]
+QED
+
 Theorem peak_stage_builtin_body[local]:
   (!env aty ex. peak_expr_stage {} {} (cfn env aty ex)) ==>
   peak_expr_stage {} {} (compile_builtin_dispatch_body cfn ce rt ty bi args)
@@ -1358,7 +1364,7 @@ Proof
       peak_stage_builtin_simple, peak_stage_builtin_hash, peak_stage_builtin_misc,
       peak_stage_builtin_slice, peak_stage_type_support, peak_stage_addr_base,
       peak_stage_multi_exprs, peak_stage_member_array, peak_stage_member_list,
-      peak_stage_binop, peak_stage_bool_ops, peak_stage_literal,
+      peak_stage_binop, peak_stage_bool_ops, peak_stage_literal, peak_stage_shift,
       peak_stage_concat, peak_stage_make_tuple, peak_stage_make_elems] @ peak_stage_vals)
 QED
 

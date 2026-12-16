@@ -892,7 +892,10 @@ Proof
      gvs[as_stack_val_def, as_ptr_val_def, mk_ptr_def, reason_result_shape_def])
   >~ [`BoolChain _ _`] >-
     (gvs[compile_builtin_dispatch_body_def, LET_THM] >>
-     rpt (pairarg_tac >> gvs[reason_result_shape_def])) >>
+     rpt (pairarg_tac >> gvs[reason_result_shape_def]))
+  >~ [`compile_builtin_dispatch_body _ _ _ _ Shift _ _ = _`] >-
+    (drule exprSafeOperandBuiltinsTheory.shift_dispatch_safe_operand >>
+     strip_tac >> gvs[reason_result_shape_def, safe_operand_def]) >>
   metis_tac[reason_builtin_scalar, reason_builtin_hash, reason_builtin_fresh]
 QED
 

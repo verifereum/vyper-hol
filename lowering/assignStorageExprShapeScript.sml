@@ -2,6 +2,7 @@
 Theory assignStorageExprShape
 Ancestors
   exprReasonOperand exprLowering vyperAST compileEnv context finite_map option
+  exprSafeOperandBuiltins[qualified]
 
 Theorem compile_expr_storage_place_cases:
   compile_expr cenv ty e sa = (LocatedValue t p,sb) /\
@@ -61,7 +62,9 @@ Resume compile_expr_storage_place_cases[builtin]:
      (gvs[compile_builtin_dispatch_body_def, LET_THM] >> pairarg_tac >> gvs[] >>
       gvs[AllCaseEqs(), as_stack_val_def, as_ptr_val_def, mk_ptr_def])
   >~ [`BoolChain _ _`] >-
-     (gvs[compile_builtin_dispatch_body_def, LET_THM] >> rpt (pairarg_tac >> gvs[])) >>
+     (gvs[compile_builtin_dispatch_body_def, LET_THM] >> rpt (pairarg_tac >> gvs[]))
+  >~ [`compile_builtin_dispatch_body _ _ _ _ Shift _ _ = _`] >-
+     (drule exprSafeOperandBuiltinsTheory.shift_dispatch_safe_operand >> simp[]) >>
   drule_at Any reason_builtin_scalar >> simp[reason_result_shape_def])
 QED
 

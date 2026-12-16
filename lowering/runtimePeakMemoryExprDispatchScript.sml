@@ -63,6 +63,12 @@ Proof
   simp[compile_bytestring_widen_copy_def] >> windows_tac [dalloca_windows_copy_memory]
 QED
 
+Theorem dalloca_windows_shift[local]:
+  preserves_dalloca_windows window (compile_shift x y signed signed_amount)
+Proof
+  simp[builtinMathTheory.compile_shift_def] >> windows_tac []
+QED
+
 Theorem dalloca_windows_builtin_dispatch_body:
   builtin_arity bi <= LENGTH args /\
   (!ct e. MEM e args ==> preserves_dalloca_windows window (cfn cenv ct e)) /\
@@ -109,9 +115,11 @@ Proof
        dalloca_windows_simple_values]) @
      [dalloca_windows_acc, dalloca_windows_binop, dalloca_windows_array_membership,
       dalloca_windows_concat, dalloca_windows_make_tuple, dalloca_windows_make_array,
+      dalloca_windows_shift,
       REWRITE_RULE [GSYM compile_builtin_len_def] (cj 1 dalloca_windows_ptr_access)]) >>
   rpt (first_assum irule >> simp[]) >>
-  simp[EL_MEM, builtin_operand_members] >> metis_tac[]
+  simp[EL_MEM, builtin_operand_members] >>
+  goal_assum (drule_at Any)
 QED
 
 Theorem dalloca_windows_type_builtin_dispatch_body:

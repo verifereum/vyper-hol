@@ -1,6 +1,7 @@
 Theory assignPlaceBuiltinOperand
 Ancestors
   exprReasonOperand exprLowering context namedConstDispatchResult
+  exprSafeOperandBuiltins[qualified]
 
 Theorem assign_place_builtin_pointer_not_label:
   compile_builtin_dispatch_body f cenv vt ty bi args sa =
@@ -26,6 +27,8 @@ Proof
     >~ [`BoolChain _ _`] >-
       (gvs[compile_builtin_dispatch_body_def, LET_THM] >>
        rpt (pairarg_tac >> gvs[]))
+    >~ [`compile_builtin_dispatch_body _ _ _ _ Shift _ _ = _`] >-
+      (drule exprSafeOperandBuiltinsTheory.shift_dispatch_safe_operand >> simp[])
     >~ [`Keccak256`] >- pointer_shape reason_builtin_hash
     >~ [`Sha256`] >- pointer_shape reason_builtin_hash
     >~ [`CalldataSlice _`] >- pointer_shape reason_builtin_fresh

@@ -25,6 +25,17 @@ Ancestors
 
 (* Non-label result origins, also for non-word types. *)
 
+Theorem shift_dispatch_safe_operand:
+  compile_builtin_dispatch_body f ce vt ty Shift args sa = (vv,sb) ==>
+  ?op. vv = StackValue vt op /\ safe_operand sb op
+Proof
+  simp[compile_builtin_dispatch_body_def, LET_THM] >>
+  ntac 2 (pairarg_tac >> simp[]) >>
+  qmatch_goalsub_rename_tac `as_stack_val vt (compile_shift x y sx sy st)` >>
+  Cases_on `compile_shift x y sx sy st` >>
+  simp[as_stack_val_def] >> metis_tac[compile_shift_safe_operand]
+QED
+
 Theorem subscript_pop_not_label:
   (compile_mapping_subscript bop kop sa = (op,sb) ==> !l. op <> Label l) /\
   (compile_array_subscript bop idx dyn cnt ws sz signed load sa = (op,sb) ==>

@@ -3202,6 +3202,31 @@ Proof
   rpt strip_tac >> first_x_assum drule >> simp[]
 QED
 
+Theorem first_emission_shift[local]:
+  !v n signed signed_amount a x b.
+    compile_shift v n signed signed_amount a = (x,b) ==>
+    cs_extends a b /\
+    (!fn. fn_has_code a b fn ==> ?bb i.
+      lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
+      isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI)
+Proof
+  rpt gen_tac >> Cases_on `signed_amount` >> simp[builtinMathTheory.compile_shift_def]
+  >- (map_every qid_spec_tac [`b`, `x`, `a`] >>
+      ho_match_mp_tac first_emission_strong_bind >> conj_tac
+      >- (rpt strip_tac >> drule_at Any (cj 3 first_emission_emit_helpers) >> simp[]) >>
+      gen_tac >> simp[GSYM cs_appends_def] >> CONV_TAC (DEPTH_CONV ETA_CONV) >>
+      irule cs_appends_bind >> simp[cs_appends_emit_helpers] >> gen_tac >>
+      irule cs_appends_bind >> reverse conj_tac
+      >- (Cases_on `signed` >> simp[cs_appends_emit_helpers]) >>
+      gen_tac >> BETA_TAC >> irule cs_appends_bind >> simp[cs_appends_emit_helpers] >>
+      gen_tac >>
+      rw[cs_appends_def] >>
+      qmatch_asmsub_rename_tac `compile_select cond yes no st = _` >>
+      mp_tac (Q.SPECL [`cond`, `yes`, `no`, `st`] (cj 1 compile_select_labels)) >>
+      simp[]) >>
+  rpt strip_tac >> drule_at Any (cj 3 first_emission_emit_helpers) >> simp[]
+QED
+
 Theorem first_emission_builtin_dispatch:
   (!ce ty e a x b. cfn ce ty e a = (x,b) ==>
     cs_extends a b /\
@@ -3237,6 +3262,13 @@ Proof
   >~ [`Floor`] >- (drule first_emission_builtin_scalar >> disch_then irule >> goal_assum (drule_at Any) >> simp[])
   >~ [`AddMod`] >- (drule first_emission_builtin_modular >> disch_then irule >> goal_assum (drule_at Any) >> simp[])
   >~ [`MulMod`] >- (drule first_emission_builtin_modular >> disch_then irule >> goal_assum (drule_at Any) >> simp[])
+  >~ [`compile_builtin_dispatch_body _ _ _ _ Shift _ _ = _`] >-
+    (pop_assum mp_tac >> map_every qid_spec_tac [`b`, `x`, `a`] >>
+     simp[compile_builtin_dispatch_body_def, LET_THM] >>
+     ntac 2 (ho_match_mp_tac first_emission_pair_let >> conj_tac
+       >- (ho_match_mp_tac first_emission_lower_value >> metis_tac[]) >> gen_tac) >>
+     ho_match_mp_tac first_emission_as_stack_val >>
+     metis_tac[first_emission_shift])
   >~ [`Bop op`] >- (drule first_emission_builtin_bop >> disch_then irule >> goal_assum (drule_at Any) >> simp[])
   >~ [`BlockHash`] >- (drule first_emission_builtin_scalar >> disch_then irule >> goal_assum (drule_at Any) >> simp[])
   >~ [`BlobHash`] >- (drule first_emission_builtin_scalar >> disch_then irule >> goal_assum (drule_at Any) >> simp[])
