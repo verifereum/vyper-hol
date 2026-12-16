@@ -16,10 +16,17 @@ Theorem external_singleton_check_interval:
     cs_extends st opened /\ cs_extends opened checked /\ cs_extends checked stf
 Proof
   strip_tac >>
+  Cases_on `new_block lbl st` >> rename1 `new_block lbl st = (old,opened)` >>
+  Cases_on `compile_entry_checks min_cds pay opened` >>
+  rename1 `compile_entry_checks min_cds pay opened = (u,checked)` >>
+  Cases_on `u` >>
   qpat_x_assum `compile_external_fn_bodies _ _ = _` mp_tac >>
-  simp[compile_external_fn_bodies_def, comp_bind_def, comp_ignore_bind_def,
-       comp_return_def] >>
-  rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
+  simp[compile_external_fn_bodies_def, compile_external_fn_body_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def, pairTheory.UNCURRY] >>
+  strip_tac >>
+  `compile_external_function_body cenv args nr nkey transient view ss ret_type checked = ((),stf)` by
+    (Cases_on `compile_external_function_body cenv args nr nkey transient view ss ret_type checked` >>
+     gvs[oneTheory.one]) >>
   `shape_step F (K T) (\st. T) (new_block lbl) (\x st. T)` by
     (ho_match_mp_tac shape_step_new_block >> simp[shape_stable_def] >>
      irule jump_label_ok_not_internal >>
