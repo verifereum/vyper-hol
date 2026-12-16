@@ -39,8 +39,8 @@ Theorem abi_builtin_valid_bytes_ready:
   abi_builtin_valid_bytes_pre n at bs payload st data min_size max_size p d s /\
   (p + 32 + LENGTH bs <= d \/ d + abi_decode_bytes_copy_size n <= p + 32) ==>
   ?prepared. run_inst_seq (emitted_insts st ready) s = OK prepared /\
-    abi_decoder_valid_bytes_pre n at bs payload ready (Lit 0w) (FST ops)
-      MLOAD (FST (SND ops)) (SND (SND ops)) (p + 32) 0 d prepared /\
+    abi_decoder_valid_bytes_pre n at bs payload ready (FST (SND ops)) (FST ops)
+      MLOAD (Lit 0w) (SND (SND ops)) 0 (p + 32) d prepared /\
     abi_builtin_allocation_frame st.cs_next_var
       (abi_builtin_decode_output_site st min_size max_size) (abi_decode_bytes_copy_size n)
       s prepared /\ inst_extends st ready
@@ -66,12 +66,12 @@ Proof
    d + abi_decode_bytes_copy_size n <= p + 32` by decide_tac >>
   `SND (SND ops) = Lit 0w \/
    ?h. eval_operand (SND (SND ops)) prepared = SOME (n2w h) /\
-       LENGTH bs <= h /\ h < dimword (:256)` by
-    (disj2_tac >> qexists_tac `LENGTH bs` >> simp[]) >>
+       p + 32 + LENGTH bs <= h /\ h < dimword (:256)` by
+    (disj2_tac >> qexists_tac `p + 32 + LENGTH bs` >> simp[word_add_n2w]) >>
   asm_simp_tac (srw_ss()) [abi_decoder_valid_bytes_pre_def, abi_decode_source_def,
     abi_decode_source_opcode_def, word_add_n2w, eval_operand_def] >>
   fs[val_in_memory_def] >>
-  disj2_tac >> qexists_tac `LENGTH bs` >> simp[]
+  disj2_tac >> qexists_tac `h` >> simp[LESS_MOD]
 QED
 
 (* ===== Builtin Valid Bytes ===== *)

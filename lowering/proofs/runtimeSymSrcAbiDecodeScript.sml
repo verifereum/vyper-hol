@@ -4,16 +4,28 @@ Ancestors
   runtimeSymSrcInterfaces compileEnv emitHelper loweringShapeDefs venomInst list
   stackPlanTypes
 
+Theorem runtime_sym_abi_decode_end_check[local]:
+  ~is_label_operand e /\ ~is_label_operand hi /\
+  EVERY runtime_sym_inst (state_insts s) /\
+  compile_abi_decode_end_check e hi s = (u,s') ==>
+  EVERY runtime_sym_inst (state_insts s')
+Proof
+  simp[compile_abi_decode_end_check_def, comp_bind_def] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >>
+  ntac 2 (rev_dxrule runtime_sym_emit_op_result >> simp[] >> strip_tac) >>
+  rev_dxrule runtime_sym_emit_void_result >> simp[]
+QED
+
 Theorem decode_head[local]:
   ~is_label_operand src /\ ~is_label_operand hi /\
   EVERY runtime_sym_inst (state_insts s) /\
-  (if hi = Lit 0w then comp_return (Lit 0w)
+  (if hi = Lit 0w \/ opc = MLOAD then comp_return (Lit 0w)
    else do hd <- emit_op ADD [src; Lit 32w];
            compile_abi_decode_range_check src hd hi;
            comp_return hd od) s = (v,s') ==>
   EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand v
 Proof
-  Cases_on `hi = Lit 0w` >>
+  Cases_on `hi = Lit 0w \/ opc = MLOAD` >>
   simp[comp_return_def, comp_bind_def, comp_ignore_bind_def]
   >- (rpt strip_tac >> gvs[is_label_operand_def]) >>
   rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
@@ -22,19 +34,27 @@ Proof
 QED
 
 Theorem decode_array_bound[local]:
-  ~is_label_operand start /\ ~is_label_operand cnt /\ ~is_label_operand hi /\
+  ~is_label_operand src /\ ~is_label_operand start /\
+  ~is_label_operand cnt /\ ~is_label_operand hi /\
   EVERY runtime_sym_inst (state_insts s) /\
   (if hi = Lit 0w then comp_return ()
+   else if opc = MLOAD then
+     do sz <- emit_op MUL [cnt; Lit (n2w n)];
+        len <- emit_op ADD [sz; Lit 32w];
+        ep <- emit_op ADD [src; len];
+        compile_abi_decode_end_check ep hi od
    else do sz <- emit_op MUL [cnt; Lit (n2w n)];
            ep <- emit_op ADD [start; sz];
            compile_abi_decode_range_check start ep hi od) s = (u,s') ==>
   EVERY runtime_sym_inst (state_insts s')
 Proof
   Cases_on `hi = Lit 0w` >>
-  simp[comp_return_def, comp_bind_def]
-  >- (rpt strip_tac >> gvs[]) >>
+  simp[comp_return_def] >- (rpt strip_tac >> gvs[]) >>
+  Cases_on `opc = MLOAD` >> simp[comp_bind_def] >>
   rpt (pairarg_tac >> simp[]) >> strip_tac >>
-  ntac 2 (rev_dxrule runtime_sym_emit_op_result >> simp[is_label_operand_def] >> strip_tac) >>
+  ntac 2 (rev_dxrule runtime_sym_emit_op_result >> simp[is_label_operand_def] >> strip_tac)
+  >- (rev_dxrule runtime_sym_emit_op_result >> simp[] >> strip_tac >>
+      drule_all runtime_sym_abi_decode_end_check >> simp[]) >>
   drule_all runtime_sym_abi_decode_range_check >> simp[]
 QED
 
@@ -98,16 +118,20 @@ Resume runtime_sym_abi_decode_mutual[bytes]:
     (qpat_x_assum `(if _ then comp_return () else _) _ = _` mp_tac >>
      Cases_on `hi = Lit 0w` >>
      simp[comp_return_def, comp_bind_def] >- (strip_tac >> gvs[]) >>
-     pairarg_tac >> simp[] >> strip_tac >>
-     rev_dxrule runtime_sym_emit_op_result >> simp[] >> strip_tac >>
+     Cases_on `opc = MLOAD` >> simp[comp_bind_def] >>
+     rpt (pairarg_tac >> simp[]) >> strip_tac >>
+     rev_dxrule runtime_sym_emit_op_result >> simp[is_label_operand_def] >> strip_tac
+     >- (rev_dxrule runtime_sym_emit_op_result >> simp[] >> strip_tac >>
+         drule_all runtime_sym_abi_decode_end_check >> simp[]) >>
      drule_all runtime_sym_abi_decode_range_check >> simp[]) >>
-  Cases_on `bop = Lit 0w`
-  >- (Cases_on `opc` >> gvs[] >> rev_dxrule runtime_sym_emit_void_result >> simp[is_label_operand_def]) >>
-  gvs[comp_bind_def, comp_ignore_bind_def] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  ntac 4 (rev_dxrule runtime_sym_emit_op_result >> simp[is_label_operand_def] >> strip_tac) >>
-  rev_dxrule runtime_sym_emit_void_result >> simp[is_label_operand_def] >> strip_tac >>
-  rev_dxrule runtime_sym_emit_op_result >> simp[is_label_operand_def] >> strip_tac >>
+  Cases_on `opc = MLOAD`
+  >- (gvs[comp_bind_def, comp_ignore_bind_def] >>
+      rpt (pairarg_tac >> gvs[]) >>
+      ntac 6 (rev_dxrule runtime_sym_emit_op_result >>
+              simp[is_label_operand_def] >> strip_tac) >>
+      rev_dxrule runtime_sym_emit_void_result >> simp[is_label_operand_def] >> strip_tac >>
+      rev_dxrule runtime_sym_emit_void_result >> simp[is_label_operand_def]) >>
+  Cases_on `opc` >> gvs[] >>
   rev_dxrule runtime_sym_emit_void_result >> simp[is_label_operand_def]
 QED
 Resume runtime_sym_abi_decode_mutual[array]:
@@ -124,7 +148,9 @@ Resume runtime_sym_abi_decode_mutual[array]:
   rev_dxrule runtime_sym_emit_void_result >>
   (impl_tac >- (simp[NoAsms] >> rpt conj_tac >> first_assum MATCH_ACCEPT_TAC)) >>
   strip_tac >>
-  drule_all decode_array_bound >> strip_tac >>
+  drule_at (Pat `(if hi = Lit 0w then comp_return () else _) _ = _`)
+    decode_array_bound >>
+  (impl_tac >- (simp[NoAsms] >> rpt conj_tac >> first_assum MATCH_ACCEPT_TAC)) >> strip_tac >>
   rev_dxrule runtime_sym_emit_op_result >>
   (impl_tac >- (simp[NoAsms] >> rpt conj_tac >> first_assum MATCH_ACCEPT_TAC)) >> strip_tac >>
   rev_dxrule runtime_sym_emit_void_result >>
@@ -165,7 +191,11 @@ Resume runtime_sym_abi_decode_mutual[complex]:
   (impl_tac >- (simp[NoAsms, is_label_operand_def] >> conj_tac >>
     first_assum (MATCH_ACCEPT_TAC o REWRITE_RULE [is_label_operand_def]))) >>
   strip_tac >>
-  drule_all runtime_sym_abi_decode_range_check >> strip_tac >>
+  rename1 `(if opc = MLOAD then _ else _) _ = (_,checked)` >>
+  `EVERY runtime_sym_inst (state_insts checked)` by
+    (Cases_on `opc = MLOAD` >> gvs[]
+     >- (drule_all runtime_sym_abi_decode_end_check >> simp[]) >>
+     drule_all runtime_sym_abi_decode_range_check >> simp[]) >>
   qpat_x_assum `!sz. _ /\ hi <> _ ==> _`
     (qspec_then `FOLDR (\(_,a,_) n. a+n) 0 elems` mp_tac) >>
   simp[] >> disch_then drule_all >> simp[]

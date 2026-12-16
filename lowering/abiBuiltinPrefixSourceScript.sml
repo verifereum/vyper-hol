@@ -21,10 +21,10 @@ QED
 Theorem abi_builtin_prefix_ranges:
   abi_builtin_decode_resources st first last min_size max_size outsz cnt p d b cap initial /\
   prefix_len <= cnt /\
-  eval_operand base_op prepared = SOME (n2w (p + 32)) /\
+  eval_operand src prepared = SOME (n2w (p + 32)) /\
   eval_operand dst prepared = SOME (n2w d) /\
-  eval_operand hi prepared = SOME (n2w cnt) ==>
-  abi_decoder_ranges MLOAD base_op hi (Lit 0w) dst (p + 32) 0 prefix_len d outsz b cap prepared
+  eval_operand hi prepared = SOME (n2w (p + 32 + cnt)) ==>
+  abi_decoder_ranges MLOAD (Lit 0w) hi src dst 0 (p + 32) prefix_len d outsz b cap prepared
 Proof
   simp_tac bool_ss [abi_builtin_decode_resources_def] >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -32,7 +32,7 @@ Proof
   `abi_footprint_disjoint (p + 32) prefix_len [(d,outsz);(b,cap)]` by
     (irule abi_footprint_disjoint_prefix >> qexists_tac `cnt` >> asm_simp_tac bool_ss []) >>
   asm_simp_tac (srw_ss()) [abi_decoder_ranges_def, abi_decode_source_opcode_def, eval_operand_def] >>
-  disj2_tac >> qexists_tac `cnt` >> asm_simp_tac (srw_ss()) [] >> decide_tac
+  disj2_tac >> qexists_tac `p + 32 + cnt` >> asm_simp_tac (srw_ss()) [] >> decide_tac
 QED
 
 Theorem abi_builtin_prefix_pre_ready:
@@ -42,10 +42,10 @@ Theorem abi_builtin_prefix_pre_ready:
     (type_memory_bytes ce ty) initial prepared /\
   eval_operand (FST ops) prepared = SOME (n2w d) /\
   eval_operand (FST (SND ops)) prepared = SOME (n2w (p + 32)) /\
-  eval_operand (SND (SND ops)) prepared = SOME (n2w (LENGTH bs)) ==>
+  eval_operand (SND (SND ops)) prepared = SOME (n2w (p + 32 + LENGTH bs)) ==>
   first <= abi_decoder_entry_floor ready /\ abi_decoder_budget first last b cap prepared /\
   abi_decoder_recursive_pre ce env sf ty tv (type_to_abi_dec_info sf ce ty) av v ready last
-    (Lit 0w) (FST ops) MLOAD (FST (SND ops)) (SND (SND ops)) (p + 32) 0 d b cap
+    (FST (SND ops)) (FST ops) MLOAD (Lit 0w) (SND (SND ops)) 0 (p + 32) d b cap
     (abi_decoder_prune_vars ready.cs_next_var prepared)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -70,9 +70,9 @@ Proof
   asm_simp_tac bool_ss [abi_decoder_recursive_pre_def] >>
   mp_tac (Q.INST [`st` |-> `ready`, `s` |-> `prepared:venom_state`,
     `di` |-> `type_to_abi_dec_info ce.ce_struct_fields ce ty`,
-    `src` |-> `Lit 0w`, `base_op` |-> `FST (SND (ops:operand # operand # operand))`,
+    `src` |-> `FST (SND (ops:operand # operand # operand))`, `base_op` |-> `Lit 0w`,
     `dst` |-> `FST (ops:operand # operand # operand)`, `opc` |-> `MLOAD`,
-    `hi` |-> `SND (SND (ops:operand # operand # operand))`, `src_base` |-> `p + 32`, `sb` |-> `0`]
+    `hi` |-> `SND (SND (ops:operand # operand # operand))`, `src_base` |-> `0`, `sb` |-> `p + 32`]
     abi_decoder_pre_prune) >>
   impl_tac >- asm_simp_tac (srw_ss()) [abi_decode_source_def, abi_decoder_operand_live_def] >> asm_simp_tac bool_ss []
 QED
@@ -114,14 +114,14 @@ Proof
   impl_tac >- asm_simp_tac (srw_ss()) [w2n_n2w] >> strip_tac >>
   rename1 `abi_decode_sim ctx func initial prepared` >>
   `eval_operand (FST (SND ops)) prepared = SOME (n2w (src_base + 32)) /\
-   eval_operand (SND (SND ops)) prepared = SOME (n2w (LENGTH bs))`
+   eval_operand (SND (SND ops)) prepared = SOME (n2w (src_base + 32 + LENGTH bs))`
     by asm_simp_tac (srw_ss()) [word_add_n2w] >>
   drule_all abi_builtin_prefix_pre_ready >> strip_tac >>
   mp_tac (Q.INST [`start` |-> `ready`, `end_st` |-> `final`, `opc` |-> `MLOAD`,
     `dst` |-> `FST (ops:operand # operand # operand)`,
-    `src` |-> `Lit 0w`, `base_op` |-> `FST (SND (ops:operand # operand # operand))`,
+    `src` |-> `FST (SND (ops:operand # operand # operand))`, `base_op` |-> `Lit 0w`,
     `hi` |-> `SND (SND (ops:operand # operand # operand))`,
-    `src_base` |-> `src_base + 32`, `sb` |-> `0`, `initial` |-> `prepared:venom_state`] abi_decoder_decode) >>
+    `src_base` |-> `0`, `sb` |-> `src_base + 32`, `initial` |-> `prepared:venom_state`] abi_decoder_decode) >>
   impl_tac >- asm_simp_tac bool_ss [] >> strip_tac >>
   rename1 `val_in_memory tv v d actual.vs_memory` >>
   `eval_operand (FST ops) actual = SOME (n2w d)` by fs[abi_decoder_effect_def] >>

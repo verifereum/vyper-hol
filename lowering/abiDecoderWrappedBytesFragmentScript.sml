@@ -1,7 +1,7 @@
 (* Actual recursive singleton Bytes decoding, including the outer memory guard. *)
 Theory abiDecoderWrappedBytesFragment
 Ancestors
-  abiDecoderRange abiDecoderWrapped abiDecoderSingletonSetup abiDecoderTypedCompose abiDecoderBytesTyped
+  abiDecoderRange abiDecoderWrapped abiDecoderMemorySingletonSetup abiDecoderTypedCompose abiDecoderBytesTyped
   abiDecoderTypedContract abiDecoderGuards abiDecoderContract abiDecoderBytes abiEncoder
   emitHelperProps exprLoweringProps compileEnv emitHelper valueEncoding fragExec
   venomExecSemantics venomState venomInst words rich_list list
@@ -21,9 +21,9 @@ Proof
   strip_tac >> qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac bool_ss [abi_decode_wrapped_bytes_phases, comp_bind_def, LET_THM] >>
   pairarg_tac >> strip_tac >>
-  rename1 `abi_decode_singleton_setup dst src MLOAD base_op hi st = (child_ops,c1)` >>
+  rename1 `abi_decode_memory_singleton_setup dst src base_op hi st = (child_ops,c1)` >>
   PairCases_on `child_ops` >> gvs[] >>
-  rename1 `abi_decode_singleton_setup dst src MLOAD base_op hi st = ((child_src,child_dst),c1)` >>
+  rename1 `abi_decode_memory_singleton_setup dst src base_op hi st = ((child_src,child_dst),c1)` >>
   `compile_abi_decode_to_buf child_dst child_src MLOAD base_op hi (DecBytestring n) c1 =
     ((),st')` by
     (qpat_x_assum `_ = ((),st')` mp_tac >> asm_simp_tac bool_ss [pairTheory.UNCURRY_DEF]) >>
@@ -55,17 +55,17 @@ Theorem abi_decoder_wrapped_bytes_shape:
 Proof
   simp_tac bool_ss [abi_decode_wrapped_bytes_phases, comp_bind_def, LET_THM] >>
   pairarg_tac >> strip_tac >>
-  rename1 `abi_decode_singleton_setup dst src MLOAD base_op hi st = (child_ops,c1)` >>
+  rename1 `abi_decode_memory_singleton_setup dst src base_op hi st = (child_ops,c1)` >>
   PairCases_on `child_ops` >> gvs[] >>
-  rename1 `abi_decode_singleton_setup dst src MLOAD base_op hi st = ((child_src,child_dst),c1)` >>
+  rename1 `abi_decode_memory_singleton_setup dst src base_op hi st = ((child_src,child_dst),c1)` >>
   `compile_abi_decode_to_buf child_dst child_src MLOAD base_op hi (DecBytestring n) c1 =
     ((),st')` by
     (qpat_x_assum `_ = ((),st')` mp_tac >> asm_simp_tac bool_ss [pairTheory.UNCURRY_DEF]) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decode_singleton_setup_shape >> strip_tac >>
+  drule abi_decode_memory_singleton_setup_shape >> strip_tac >>
   drule_all abi_decoder_bytes_shape >> strip_tac >>
   `inst_extends st c1 /\ inst_extends c1 st'` by
-    (conj_tac >> irule abi_decoder_inst_extends_prefix >> first_assum ACCEPT_TAC) >>
+    (conj_tac >> irule abi_decoder_inst_extends_prefix >> simp[]) >>
   `emitted_insts st st' = emitted_insts st c1 ++ emitted_insts c1 st'` by
     (irule emitted_insts_append >> gvs[inst_extends_def]) >>
   gvs[EVERY_CONJ] >> irule IS_PREFIX_TRANS >> qexists_tac `c1.cs_current_insts` >> simp[]
