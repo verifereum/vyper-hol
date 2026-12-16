@@ -9,7 +9,7 @@ Ancestors
   abiStaticAggregateProps vyperABI vyperTyping contractABI byte list rich_list
   abiDecoderCoherence abiDecoderLayout exprLowering vyperValue abiDecodeRanges
   abiDecoderTypedContract abiCanonicalHeadSize abiDecoderFrame abiDecoderBytesTyped fragExec
-  venomInst
+  venomInst abiDecoderDynarrayMemoryPrefix
 
 (* ===== Payload ===== *)
 
@@ -153,16 +153,19 @@ Theorem abi_decode_bulk_phases:
   abi_decode_source_opcode opc /\ ~dec_info_needs_clamp ei ==>
   compile_abi_decode_to_buf dst src opc base_op hi
     (DecDynArray ei abi_sz mem_sz F maxn) =
-    do addr <- abi_decode_dynarray_position_prefix src opc base_op hi maxn abi_sz;
+    do addr <- (if opc = MLOAD /\ hi <> Lit 0w then
+                  abi_decode_dynarray_memory_prefix src base_op hi maxn abi_sz
+                else abi_decode_dynarray_position_prefix src opc base_op hi maxn abi_sz);
        abi_decode_bulk_body dst src addr opc base_op mem_sz
     od
 Proof
-  strip_tac >> gvs[abi_decode_source_opcode_def] >> Cases_on `hi = Lit 0w` >>
-  simp[FUN_EQ_THM, compile_abi_decode_to_buf_def,
-       abi_decode_dynarray_position_prefix_def, abi_decode_count_guard_def,
+  strip_tac >>
+  CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [compile_abi_decode_to_buf_def])) >>
+  gvs[abi_decode_source_opcode_def] >> Cases_on `hi = Lit 0w` >>
+  simp[FUN_EQ_THM, abi_decode_dynarray_position_prefix_def,
+       abi_decode_dynarray_memory_prefix_def, abi_decode_count_guard_def,
        abi_decode_bytes_head_def, abi_decode_dynarray_payload_guard_def,
-       abi_decode_dynarray_end_guard_def, abi_decode_dynarray_end_def,
-       abi_decode_le_guard_def, abi_decode_bulk_body_def,
+       abi_decode_dynarray_memory_end_guard_def, abi_decode_bulk_body_def,
        abi_decode_array_header_def, abi_decode_bulk_payload_def,
        abi_decode_copy_opcode_def, comp_bind_def, comp_ignore_bind_def,
        comp_return_def] >> rpt gen_tac >> rpt (pairarg_tac >> gvs[])
@@ -194,9 +197,24 @@ Proof
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac bool_ss [abi_decode_bulk_phases, comp_ignore_bind_def,
                        comp_bind_def, LET_THM] >>
-  pairarg_tac >> strip_tac >>
-  rename1 `abi_decode_dynarray_position_prefix src opc base_op hi maxn abi_sz st = (addr,c1)` >>
-  drule_all abi_decode_dynarray_position_prefix_sequence >> strip_tac >>
+  pairarg_tac >> disch_then assume_tac >>
+  rename1 `_ st = (addr,c1)` >>
+  `?s1. run_inst_seq (emitted_insts st c1) s = OK s1 /\
+       eval_operand addr s1 = SOME (n2w (src_base + sb)) /\
+       fresh_vars_wrt c1 s1 /\
+       (!op w. eval_operand op s = SOME w ==> eval_operand op s1 = SOME w) /\
+       s1.vs_memory = s.vs_memory /\ s1.vs_call_ctx = s.vs_call_ctx /\
+       s1.vs_data_section = s.vs_data_section /\ inst_extends st c1` by
+    (ASM_CASES_TAC ``opc = MLOAD /\ hi <> Lit 0w``
+     >- (qpat_assum `opc = MLOAD /\ _` (assume_tac o CONJUNCT1) >>
+         FULL_SIMP_TAC bool_ss [] >>
+         drule abi_decode_dynarray_memory_prefix_sequence >>
+         disch_then (qspecl_then [`s`, `sb`, `n`, `src_base`] mp_tac) >>
+         (impl_tac >- (simp[] >> HINT_EXISTS_TAC >> simp[])) >> simp[])
+     >> Cases_on `opc = MLOAD` >> fs[] >>
+     drule abi_decode_dynarray_position_prefix_sequence >>
+     disch_then (qspecl_then [`s`, `sb`, `n`, `src_base`] mp_tac) >>
+     (impl_tac >- (simp[] >> disj2_tac >> HINT_EXISTS_TAC >> simp[])) >> simp[]) >>
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `eval_operand src s1 = SOME (n2w sb) /\
    eval_operand base_op s1 = SOME (n2w src_base) /\
@@ -415,12 +433,16 @@ Proof
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
   asm_simp_tac bool_ss [abi_decode_bulk_phases, comp_ignore_bind_def, comp_bind_def, LET_THM] >>
   pairarg_tac >> strip_tac >> gvs[] >>
-  rename1 `abi_decode_dynarray_position_prefix src opc base_op hi maxn abi_sz st = (addr,c1)` >>
-  drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+  rename1 `_ st = (addr,c1)` >>
+  `c1.cs_blocks = st.cs_blocks /\ c1.cs_current_bb = st.cs_current_bb /\
+   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+     (emitted_insts st c1) /\ inst_extends st c1` by
+    (Cases_on `opc = MLOAD /\ hi <> Lit 0w`
+     >- (fs[] >> drule abi_decode_dynarray_memory_prefix_shape >> simp[])
+     >> Cases_on `opc = MLOAD` >> fs[] >>
+     drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >> simp[] >>
+     irule listTheory.EVERY_MONOTONIC >> goal_assum (drule_at Any) >> simp[]) >>
   drule_all abi_decode_bulk_body_shape >> strip_tac >>
-  `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
-    (emitted_insts st c1)` by
-    (irule listTheory.EVERY_MONOTONIC >> goal_assum (drule_at Any) >> simp[]) >>
   `st'.cs_blocks = st.cs_blocks /\ st'.cs_current_bb = st.cs_current_bb /\
    EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
      (emitted_insts st st') /\ inst_extends st st'` by

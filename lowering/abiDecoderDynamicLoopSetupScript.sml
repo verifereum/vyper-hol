@@ -177,13 +177,14 @@ QED
 
 Theorem abi_decoder_array_pointer_counters:
   compile_abi_decode_dyn_elem_ptr opc base_op head data_op hi abi_sz st = (child_op,st') ==>
-  st'.cs_next_var = st.cs_next_var + (if hi = Lit 0w then 2 else 10) +
+  st'.cs_next_var = st.cs_next_var + (if hi = Lit 0w then 2 else if opc = MLOAD then 6 else 12) +
     (if base_op = Lit 0w then 0 else 1) /\
   abi_decoder_operand_live st'.cs_next_var child_op
 Proof
   Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
+  Cases_on `opc = MLOAD` >>
   gvs[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def,
-      compile_abi_decode_range_check_def,
+      compile_abi_decode_range_check_def, compile_abi_decode_ptr_bound_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def,
       emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
   rpt strip_tac >> gvs[abi_decoder_operand_live_def, abi_decoder_older_vars_def] >>
@@ -201,7 +202,7 @@ End
 
 Theorem abi_decode_array_source_setup_counters:
   abi_decode_array_source_setup ip src opc base_op hi abi_sz st = (ops,st') ==>
-  st'.cs_next_var = st.cs_next_var + 4 + (if hi = Lit 0w then 2 else 10) +
+  st'.cs_next_var = st.cs_next_var + 4 + (if hi = Lit 0w then 2 else if opc = MLOAD then 6 else 12) +
     (if base_op = Lit 0w then 0 else 1) /\
   abi_decoder_operand_live st'.cs_next_var (FST ops) /\
   abi_decoder_operand_live st'.cs_next_var (SND ops)
@@ -211,8 +212,10 @@ Proof
   rename1 `abi_decode_array_head_setup ip src abi_sz st = (head_ops,c1)` >>
   rename1 `compile_abi_decode_dyn_elem_ptr opc base_op _ _ hi abi_sz c1 = (child_src,end_st)` >>
   imp_res_tac abi_decode_array_head_setup_counters >> imp_res_tac abi_decoder_array_pointer_counters >>
-  `c1.cs_next_var <= end_st.cs_next_var` by (Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >> gvs[]) >>
-  conj_tac >- (Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >> gvs[]) >>
+  `c1.cs_next_var <= end_st.cs_next_var` by
+    (Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >>
+     Cases_on `base_op = Lit 0w` >> gvs[] >> decide_tac) >>
+  conj_tac >- gvs[] >>
   metis_tac[abi_decoder_operand_live_mono]
 QED
 
@@ -249,7 +252,11 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule abi_decode_array_source_setup_split >> strip_tac >>
   imp_res_tac abi_decode_array_head_setup_counters >> imp_res_tac abi_decoder_array_pointer_counters >>
-  `c1.cs_next_var <= limit_st.cs_next_var` by (Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >> gvs[] >> decide_tac) >>
+  `c1.cs_next_var <= limit_st.cs_next_var` by
+    (irule LESS_EQ_TRANS >> qexists_tac `st'.cs_next_var` >>
+     simp[GSYM ADD_ASSOC, LESS_EQ_ADD] >>
+     Cases_on `hi = Lit 0w` >> Cases_on `opc = MLOAD` >>
+     Cases_on `base_op = Lit 0w` >> gvs[] >> decide_tac) >>
   `abi_decoder_operand_live c1.cs_next_var hi /\
    abi_decoder_operand_live c1.cs_next_var base_op` by
     (conj_tac >> irule abi_decoder_operand_live_mono >> qexists_tac `st.cs_next_var` >> simp[]) >>
@@ -309,7 +316,7 @@ QED
 Theorem abi_decode_dynamic_element_setup_counters:
   abi_decode_array_element_setup ip src dst opc base_op hi di abi_sz mem_sz st = (ops,st') /\
   dec_info_needs_offset di ==>
-  st'.cs_next_var = st.cs_next_var + 7 + (if hi = Lit 0w then 2 else 10) +
+  st'.cs_next_var = st.cs_next_var + 7 + (if hi = Lit 0w then 2 else if opc = MLOAD then 6 else 12) +
     (if base_op = Lit 0w then 0 else 1) /\
   abi_decoder_operand_live st'.cs_next_var (FST ops) /\
   abi_decoder_operand_live st'.cs_next_var (FST (SND ops)) /\
@@ -319,7 +326,7 @@ Proof
   imp_res_tac abi_decode_array_source_setup_counters >>
   imp_res_tac abi_decode_indexed_address_counters >>
   `c1.cs_next_var <= st'.cs_next_var` by decide_tac >>
-  conj_tac >- (Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >> gvs[]) >>
+  conj_tac >- gvs[] >>
   metis_tac[abi_decoder_operand_live_mono]
 QED
 
@@ -352,7 +359,8 @@ Proof
   imp_res_tac abi_decode_array_source_setup_counters >>
   imp_res_tac abi_decode_indexed_address_counters >>
   `c1.cs_next_var <= limit_st.cs_next_var` by decide_tac >>
-  `st.cs_next_var <= c1.cs_next_var` by (Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >> gvs[]) >>
+  `st.cs_next_var <= c1.cs_next_var` by
+    simp[GSYM ADD_ASSOC, LESS_EQ_ADD] >>
   drule_all abi_decode_array_source_setup_reentry >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `eval_operand dst s1 = SOME (n2w d)` by (fs[abi_decoder_address_frame_def] >> metis_tac[]) >>
@@ -380,7 +388,8 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_x_assum `abi_decode_array_element_setup _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
-  asm_simp_tac bool_ss [compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
+  Cases_on `opc = MLOAD` >>
+  asm_simp_tac bool_ss [compile_abi_dec_addr_def, compile_abi_decode_range_check_def, compile_abi_decode_ptr_bound_def,
     abi_decode_array_element_setup_def, abi_decode_indexed_address_def,
     compile_abi_decode_dyn_elem_ptr_def, comp_bind_def, comp_return_def,
     emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def,

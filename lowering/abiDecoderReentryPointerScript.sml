@@ -316,7 +316,8 @@ Theorem abi_decoder_member_pointer_code:
 Proof
   strip_tac >> Cases_on `dyn` >> gvs[abi_decode_source_opcode_def] >>
   Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
-  gvs[compile_getelemptr_abi_def, compile_abi_dec_addr_def, comp_bind_def, comp_ignore_bind_def,
+  gvs[compile_getelemptr_abi_def, compile_abi_decode_ptr_bound_def,
+      compile_abi_dec_addr_def, comp_bind_def, comp_ignore_bind_def,
       comp_return_def, emit_op_def, emit_void_def, fresh_var_def,
       fresh_id_def, emit_def, emitted_insts_def] >>
   pure_rewrite_tac[GSYM APPEND_ASSOC] >>
@@ -325,13 +326,14 @@ QED
 
 Theorem abi_decoder_member_pointer_counters:
   compile_getelemptr_abi src dyn off opc base_op hi st = (member_op,st') ==>
-  st'.cs_next_var = st.cs_next_var + (if dyn then (if hi = Lit 0w then 3 else 5) +
+  st'.cs_next_var = st.cs_next_var + (if dyn then (if hi = Lit 0w then 3 else 7) +
     (if base_op = Lit 0w then 0 else 1) else 1) /\
   abi_decoder_operand_live st'.cs_next_var member_op
 Proof
   Cases_on `dyn` >> Cases_on `hi = Lit 0w` >>
   Cases_on `base_op = Lit 0w` >>
-  gvs[compile_getelemptr_abi_def, compile_abi_dec_addr_def,
+  gvs[compile_getelemptr_abi_def, compile_abi_decode_ptr_bound_def,
+      compile_abi_dec_addr_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def,
       emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
   rpt strip_tac >> gvs[abi_decoder_operand_live_def, abi_decoder_older_vars_def] >>
@@ -343,7 +345,10 @@ Theorem abi_decoder_member_pointer_sequence:
   abi_decode_source_opcode opc /\ eval_operand src s = SOME (n2w sb) /\
   (dyn ==> eval_operand base_op s = SOME (n2w src_base) /\
     abi_decode_load opc (n2w (src_base + (sb + off)) : bytes32) s = n2w payload_off /\
-    sb + payload_off < dimword (:256)) /\ fresh_vars_wrt st s ==>
+    sb + payload_off < dimword (:256) /\
+    (hi = Lit 0w \/ ?hb. eval_operand hi s = SOME (n2w hb) /\
+      sb + payload_off <= hb /\ hb < dimword (:256))) /\
+  fresh_vars_wrt st s ==>
   ?t. run_inst_seq (emitted_insts st st') s = OK t /\
     eval_operand member_op t = SOME (n2w (sb + if dyn then payload_off else off)) /\
     fresh_vars_wrt st' t /\
@@ -351,9 +356,16 @@ Theorem abi_decoder_member_pointer_sequence:
     t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
     t.vs_data_section = s.vs_data_section /\ inst_extends st st'
 Proof
-  Cases_on `dyn` >> simp_tac bool_ss [] >> strip_tac
+  Cases_on `dyn` >> simp_tac bool_ss [] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS)
   >- (drule_all abi_decode_dynamic_member_pointer >> simp[]) >>
   drule_all abi_decode_static_member_pointer >> simp[]
+QED
+
+Theorem abi_decoder_prune_load[local]:
+  abi_decode_load opc p (abi_decoder_prune_vars next s) = abi_decode_load opc p s
+Proof
+  simp[abi_decode_load_def, abi_decoder_prune_vars_def, mload_def]
 QED
 
 Theorem abi_decoder_member_pointer_reentry:
@@ -361,7 +373,10 @@ Theorem abi_decoder_member_pointer_reentry:
   abi_decode_source_opcode opc /\ eval_operand src initial = SOME (n2w sb) /\
   (dyn ==> eval_operand base_op initial = SOME (n2w src_base) /\
     abi_decode_load opc (n2w (src_base + (sb + off)) : bytes32) initial = n2w payload_off /\
-    sb + payload_off < dimword (:256)) /\
+    sb + payload_off < dimword (:256) /\
+    (hi = Lit 0w \/ ?hb. eval_operand hi initial = SOME (n2w hb) /\
+      sb + payload_off <= hb /\ hb < dimword (:256))) /\
+  (dyn /\ hi <> Lit 0w ==> abi_decoder_operand_live st.cs_next_var hi) /\
   abi_decoder_operand_live st.cs_next_var src /\
   abi_decoder_operand_live st.cs_next_var base_op /\
   st'.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st initial ==>
@@ -381,9 +396,13 @@ Proof
   `dyn ==> eval_operand base_op (abi_decoder_prune_vars st.cs_next_var initial) = SOME (n2w src_base) /\
     abi_decode_load opc (n2w (src_base + (sb + off)) : bytes32)
       (abi_decoder_prune_vars st.cs_next_var initial) = n2w payload_off /\
-    sb + payload_off < dimword (:256)` by
-    (asm_simp_tac bool_ss [abi_decoder_prune_eval] >>
-     fs[abi_decode_load_def, abi_decode_source_def, abi_decoder_prune_vars_def, mload_def]) >>
+    sb + payload_off < dimword (:256) /\
+    (hi = Lit 0w \/ ?hb. eval_operand hi (abi_decoder_prune_vars st.cs_next_var initial) =
+      SOME (n2w hb) /\ sb + payload_off <= hb /\ hb < dimword (:256))` by
+    (strip_tac >> FULL_SIMP_TAC bool_ss [] >>
+     Cases_on `hi = Lit 0w` >> FULL_SIMP_TAC bool_ss [] >>
+     asm_simp_tac bool_ss [abi_decoder_prune_eval, abi_decoder_prune_load] >>
+     qexists_tac `hb` >> asm_rewrite_tac[]) >>
   `fresh_vars_wrt st (abi_decoder_prune_vars st.cs_next_var initial)`
     by irule abi_decoder_prune_fresh >>
   mp_tac (Q.INST [`s` |-> `abi_decoder_prune_vars st.cs_next_var initial`]
@@ -410,9 +429,9 @@ Theorem abi_decoder_array_pointer_code:
   EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode /\
     ~is_terminator i.inst_opcode /\ ~is_alloca_op i.inst_opcode) (emitted_insts st st')
 Proof
-  Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
+  Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >> Cases_on `opc = MLOAD` >>
   gvs[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def,
-      compile_abi_decode_range_check_def,
+      compile_abi_decode_range_check_def, compile_abi_decode_ptr_bound_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def,
       emit_op_def, emit_void_def, fresh_var_def,
       fresh_id_def, emit_def, emitted_insts_def] >>
