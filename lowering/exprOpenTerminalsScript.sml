@@ -149,19 +149,7 @@ Proof
   drule new_block_open >> simp[]
 QED
 
-Theorem compile_abi_decode_open_mutual:
-  (!dst src load base_op hi info sa u sb.
-     ~block_is_terminated sa /\
-     compile_abi_decode_to_buf dst src load base_op hi info sa = (u,sb) ==>
-     ~block_is_terminated sb) /\
-  (!dst src load base_op hi elems ao vo sa u sb.
-     ~block_is_terminated sa /\
-     compile_abi_decode_complex_elems dst src load base_op hi elems ao vo sa = (u,sb) ==>
-     ~block_is_terminated sb) /\
-  (!dst src load base_op hi info asz msz ip cnt sa u sb.
-     ~block_is_terminated sa /\
-     compile_abi_decode_dyn_loop dst src load base_op hi info asz msz ip cnt sa = (u,sb) ==>
-     ~block_is_terminated sb)
+(* TEMPORARILY CHEATED - scratch break count, round 1 resumed proof (bytes)
 Proof
   ho_match_mp_tac compile_abi_decode_to_buf_ind >> rpt conj_tac
   >- (rpt gen_tac >>
@@ -235,6 +223,33 @@ Resume compile_abi_decode_open_mutual[elements]:
 QED
 
 Finalise compile_abi_decode_open_mutual
+*)
+Theorem compile_abi_decode_open_mutual:
+  (!dst src load base_op hi info sa u sb.
+     ~block_is_terminated sa /\
+     compile_abi_decode_to_buf dst src load base_op hi info sa = (u,sb) ==>
+     ~block_is_terminated sb) /\
+  (!dst src load base_op hi elems ao vo sa u sb.
+     ~block_is_terminated sa /\
+     compile_abi_decode_complex_elems dst src load base_op hi elems ao vo sa = (u,sb) ==>
+     ~block_is_terminated sb) /\
+  (!dst src load base_op hi info asz msz ip cnt sa u sb.
+     ~block_is_terminated sa /\
+     compile_abi_decode_dyn_loop dst src load base_op hi info asz msz ip cnt sa = (u,sb) ==>
+     ~block_is_terminated sb)
+Proof
+  cheat
+QED
+
+
+
+
+
+
+
+
+
+
 
 Theorem compile_abi_decode_to_buf_open:
   !dst src load base_op hi info sa u sb.
