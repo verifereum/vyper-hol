@@ -32,7 +32,7 @@ Proof
   Cases_on `i.inst_opcode` >> gvs[is_pseudo_def,is_terminator_def]
 QED
 
-Theorem dft_packet_block_rooted_append:
+Theorem dft_packet_block_rooted_append_shape_free:
   row_eval = (\F C owner (bb,e,z) s.
     case eval_phis s bb.bb_instructions of
       OK sp =>
@@ -189,7 +189,7 @@ Theorem dft_packet_block_rooted_append:
   EVERY (\i. is_pseudo i.inst_opcode) ps1 /\
   EVERY (\i. ~is_pseudo i.inst_opcode) xs1 /\
   EVERY (\i. ~is_pseudo i.inst_opcode) ys1 /\
-  LENGTH xs1 = LENGTH ys1 /\ EVERY inst_shape_ok bb1.bb_instructions /\
+  LENGTH xs1 = LENGTH ys1 /\
   eval_phis post bt1.bb_instructions = OK sp1 /\
   s1 = sp1 with vs_inst_idx := phi_prefix_length bt1.bb_instructions /\
   get_instruction bt1 s1.vs_inst_idx = SOME next1 /\
@@ -671,7 +671,7 @@ Proof
   first_x_assum irule >> simp[NoAsms]
 QED
 
-Resume dft_packet_block_rooted_append[success]:
+Resume dft_packet_block_rooted_append_shape_free[success]:
   rename1 `D tail = (events,OK u)` >>
   qpat_x_assum `!e v. (events,OK u) = _ ==> _`
     (qspecl_then [`events`,`u`] mp_tac) >>
@@ -700,7 +700,7 @@ Resume dft_packet_block_rooted_append[success]:
   disch_then ACCEPT_TAC
 QED
 
-Resume dft_packet_block_rooted_append[success_trace]:
+Resume dft_packet_block_rooted_append_shape_free[success_trace]:
   `rooted_eval fuel C7 oldlevels
     (root_entry with vs_gas_readings := g0 ++ gb ++ g1 ++ tail) =
     (E0,OK (be with vs_gas_readings := gb ++ g1 ++ tail))` by
@@ -833,7 +833,7 @@ Resume dft_packet_block_rooted_append[success_trace]:
   first_assum ACCEPT_TAC
 QED
 
-Resume dft_packet_block_rooted_append[stopped]:
+Resume dft_packet_block_rooted_append_shape_free[stopped]:
   rpt gen_tac >> disch_then (CONJUNCTS_THEN2 (mk_asm "stopcur") assume_tac) >>
   Cases_on `A (gb ++ g1 ++ tail)` >> rename1 `A _ = (ea,ra)` >>
   reverse (Cases_on `?u. ra = OK u`)
@@ -1072,4 +1072,284 @@ Resume dft_packet_block_rooted_append[stopped]:
   rpt strip_tac >> gvs[]
 QED
 
-Finalise dft_packet_block_rooted_append
+Finalise dft_packet_block_rooted_append_shape_free
+
+Theorem dft_packet_block_rooted_append:
+  row_eval = (\F C owner (bb,e,z) s.
+    case eval_phis s bb.bb_instructions of
+      OK sp =>
+       (gas_events_block (F-e) C owner
+         (bb with bb_instructions :=
+           TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions ++ z)
+         (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions),
+        FOLDR (dft_exec_cons (F-e) C) OK z
+         (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions))
+    | other => ([],other)) /\
+  plan_eval = (\F C owner plan entry.
+    FOLDL (\(es,r) row.
+      case r of
+        OK s => (es ++ FST (row_eval F C owner row s), SND (row_eval F C owner row s))
+      | other => (es,other)) ([],OK entry) plan) /\
+  call_setup = (\C c s.
+    case decode_invoke c of
+      NONE => Error "invoke: bad operand format"
+    | SOME (nm,ops) =>
+      case lookup_function nm C.ctx_functions of
+        NONE => Error "invoke: function not found"
+      | SOME callee =>
+        case eval_operands ops s of
+          NONE => Error "invoke: undefined argument"
+        | SOME args =>
+          case setup_callee callee args s of
+            NONE => Error "invoke: empty function"
+          | SOME cs => OK cs) /\
+  rooted_eval = (\F C levels entry.
+    FOLDL (\(prior,r) (sf,plan,call).
+      case r of
+        OK ent =>
+         (prior ++ FST (plan_eval F C sf.fn_name plan ent),
+          case SND (plan_eval F C sf.fn_name plan ent) of
+            OK caller =>
+              (case call of NONE => OK caller | SOME c => call_setup C c caller)
+          | other => other)
+      | other => (prior,other)) ([],OK entry) levels) /\
+  plan_ok = (\F C sf a plan entry.
+    plan <> [] /\
+    MAP (\(bb,e,z). e) plan = GENLIST (\r. a + SUC r) (LENGTH plan) /\
+    (!r bb e z. r < LENGTH plan /\ EL r plan = (bb,e,z) ==>
+      e <= F /\ MEM bb sf.fn_blocks /\
+      (if SUC r < LENGTH plan then
+        bb.bb_instructions <> [] /\
+        EVERY (\i. ~is_terminator i.inst_opcode) (FRONT bb.bb_instructions) /\
+        is_terminator (LAST bb.bb_instructions).inst_opcode /\
+        ~MEM (LAST bb.bb_instructions).inst_opcode [RET;RETFMP;DRET] /\
+        z = DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions
+       else
+        LENGTH z < LENGTH (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) /\
+        z = TAKE (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) /\
+        EVERY (\i. ~is_terminator i.inst_opcode) z)) /\
+    (!r bb e z es s.
+      r < LENGTH plan /\ EL r plan = (bb,e,z) /\
+      plan_eval F C sf.fn_name (TAKE r plan) entry = (es,OK s) ==>
+      lookup_block s.vs_current_bb sf.fn_blocks = SOME bb /\
+      (0 < r ==> ~s.vs_halted))) /\
+  levels_ok = (\F C levels paths incoming root_fn root_entry root_path root_depth.
+    levels <> [] /\ LENGTH paths = LENGTH levels /\
+    LENGTH incoming = LENGTH levels /\
+    HD paths = root_path /\ HD incoming = root_depth /\
+    FST (HD levels) = root_fn /\
+    (!i sf plan call.
+      i < LENGTH levels /\ EL i levels = (sf,plan,call) ==>
+      plan <> [] /\
+      (!prior ent.
+        rooted_eval F C (TAKE i levels) root_entry = (prior,OK ent) ==>
+        plan_ok F C sf (EL i incoming) plan ent) /\
+      (if SUC i < LENGTH levels then
+        ?c nm ops bb e z.
+          call = SOME c /\ LAST plan = (bb,e,z) /\
+          c = EL (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) /\
+          c.inst_opcode = INVOKE /\ decode_invoke c = SOME (nm,ops) /\
+          lookup_function nm C.ctx_functions = SOME (FST (EL (SUC i) levels)) /\
+          EL (SUC i) incoming = e /\
+          EL (SUC i) paths = (e,c.inst_id)::EL i paths
+       else call = NONE))) /\
+  Z = DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions /\
+  z0 = DROP (phi_prefix_length bb.bb_instructions) ps /\
+  oldlevels = pre ++ [(sf,rows ++ [(bb,d,z0)],NONE)] /\
+  newlevels = pre ++ [(sf,rows ++ [(bb,d,Z);(bb1,SUC d,z1)],NONE)] /\
+  oldcuts = priorcuts ++ [(p,ds,d,0,z0)] /\
+  newcuts = priorcuts ++ [(p,ds ++ [d],SUC d,q1,z1)] /\
+  paths = MAP (\(ai,ds,ei,qi,zi). ai) oldcuts /\
+  paths = REVERSE (GENLIST (\i. DROP i p) (SUC (LENGTH p))) /\
+  LENGTH M0 = LENGTH E0 /\ LENGTH M0 = LENGTH K0 /\
+  (!F gs tail.
+    N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) M0 gs ==>
+    levels_ok F C7 oldlevels paths incoming root_sf
+      (root_entry with vs_gas_readings := gs ++ tail) [] 0 /\
+    (?extra. E0 = FST (rooted_eval F C7 oldlevels
+      (root_entry with vs_gas_readings := gs ++ tail)) ++ extra) /\
+    (case SND (rooted_eval F C7 oldlevels
+      (root_entry with vs_gas_readings := gs ++ tail)) of
+      OK u =>
+        FST (rooted_eval F C7 oldlevels
+          (root_entry with vs_gas_readings := gs ++ tail)) = E0 /\
+        u.vs_gas_readings = tail /\
+        (?before after.
+          trace_blocks [] 0 F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) =
+            before ++ [((p,d,(EL (LENGTH z0) Z).inst_id),sf,EL (LENGTH z0) Z,u)] ++ after /\
+          trace_gas before = ZIP (K0,gs)) /\
+        (!tail'. rooted_eval F C7 oldlevels
+          (root_entry with vs_gas_readings := gs ++ tail') =
+          (E0,OK (u with vs_gas_readings := tail')))
+    | stopped =>
+        run_blocks F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) = stopped /\
+        gas_events_blocks F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) =
+          FST (rooted_eval F C7 oldlevels
+            (root_entry with vs_gas_readings := gs ++ tail)))) /\
+  (!F gs tail ev u.
+    N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) M0 gs /\
+    rooted_eval F C7 oldlevels
+      (root_entry with vs_gas_readings := gs ++ tail) = (ev,OK u) ==>
+    u = (be with vs_gas_readings := tail)) /\
+  bb.bb_instructions = ps ++ xs /\
+  EVERY (\i. is_pseudo i.inst_opcode) ps /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
+  be.vs_inst_idx = LENGTH ps /\ be.vs_current_bb = bb.bb_label /\
+  xs <> [] /\ is_terminator (LAST xs).inst_opcode /\ ~post.vs_halted /\
+  bb.bb_instructions <> [] /\
+  EVERY (\i. ~is_terminator i.inst_opcode) (FRONT bb.bb_instructions) /\
+  is_terminator (LAST bb.bb_instructions).inst_opcode /\
+  ~MEM (LAST bb.bb_instructions).inst_opcode [RET;RETFMP;DRET] /\
+  LENGTH Mb = LENGTH Eb /\ LENGTH Mb = LENGTH Kb /\
+  (!F gs tail. N <= F /\
+    LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mb gs ==>
+    (?extra. Eb = gas_events_block (F-d) C7 sf.fn_name
+      <|bb_label := be.vs_current_bb; bb_instructions :=
+        REPLICATE be.vs_inst_idx (mk_inst 0 STOP [] []) ++ xs|>
+      (be with vs_gas_readings := gs ++ tail) ++ extra) /\
+    ((?f. terminates (FOLDR (dft_exec_cons f C7) OK xs
+        (be with vs_gas_readings := gs ++ tail))) ==>
+      gas_events_block (F-d) C7 sf.fn_name
+        <|bb_label := be.vs_current_bb; bb_instructions :=
+          REPLICATE be.vs_inst_idx (mk_inst 0 STOP [] []) ++ xs|>
+        (be with vs_gas_readings := gs ++ tail) = Eb /\
+      residual_result tail (OK post)
+        (FOLDR (dft_exec_cons (F-d) C7) OK xs
+          (be with vs_gas_readings := gs ++ tail))) /\
+    (!v. (FOLDR (dft_exec_cons (F-d) C7) OK xs
+            (be with vs_gas_readings := gs ++ tail) = OK v \/
+          ?ir. FOLDR (dft_exec_cons (F-d) C7) OK xs
+            (be with vs_gas_readings := gs ++ tail) = IntRet ir v) ==>
+      trace_gas (trace_block p d (F-d) C7 sf
+        <|bb_label := be.vs_current_bb; bb_instructions :=
+          REPLICATE be.vs_inst_idx (mk_inst 0 STOP [] []) ++ xs|>
+        (be with vs_gas_readings := gs ++ tail)) = ZIP (Kb,gs))) /\
+  N <= Nnew /\ SUC d <= Nnew /\
+  lookup_block post.vs_current_bb sf.fn_blocks = SOME bb1 /\ MEM bb1 sf.fn_blocks /\
+  bb1.bb_instructions = ps1 ++ xs1 /\ bt1.bb_instructions = ps1 ++ ys1 /\
+  bt1.bb_label = bb1.bb_label /\
+  EVERY (\i. is_pseudo i.inst_opcode) ps1 /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) xs1 /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) ys1 /\
+  LENGTH xs1 = LENGTH ys1 /\ EVERY inst_shape_ok bb1.bb_instructions /\
+  eval_phis post bt1.bb_instructions = OK sp1 /\
+  s1 = sp1 with vs_inst_idx := phi_prefix_length bt1.bb_instructions /\
+  get_instruction bt1 s1.vs_inst_idx = SOME next1 /\
+  ((q1 = 0 /\ s1.vs_inst_idx < LENGTH ps1 /\
+    z1 = DROP (phi_prefix_length bb1.bb_instructions) (TAKE s1.vs_inst_idx ps1) /\
+    M1 = [] /\ E1 = [] /\ K1 = [] /\
+    (!F t. Nnew <= F ==>
+      row_eval F C7 sf.fn_name (bb1,SUC d,z1)
+        (post with vs_gas_readings := t) = ([],OK (s1 with vs_gas_readings := t)))) \/
+   (s1.vs_inst_idx = LENGTH ps1 /\ q1 < LENGTH xs1 /\
+    z1 = DROP (phi_prefix_length bb1.bb_instructions) ps1 ++ TAKE q1 xs1 /\
+    EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q1 xs1) /\
+    (!r. r < q1 ==> (EL r xs1).inst_opcode <> INVOKE) /\
+    LENGTH ms1 = LENGTH xs1 /\ LENGTH ess1 = LENGTH ms1 /\ LENGTH ks1 = LENGTH ms1 /\
+    LIST_REL (\m es. LENGTH m = LENGTH es) ms1 ess1 /\
+    LIST_REL (\m keys. LENGTH m = LENGTH keys) ms1 ks1 /\
+    M1 = FLAT (TAKE q1 ms1) /\ E1 = FLAT (TAKE q1 ess1) /\ K1 = FLAT (TAKE q1 ks1) /\
+    (!F kgss tail. Nnew <= F /\
+      LIST_REL (LIST_REL (\slot w. slot = NONE \/ slot = SOME w)) (TAKE q1 ms1) kgss ==>
+      SND (row_eval F C7 sf.fn_name (bb1,SUC d,z1)
+        (post with vs_gas_readings := FLAT kgss ++ tail)) =
+        FOLDR (dft_exec_cons (F-SUC d) C7) OK (TAKE q1 xs1)
+          (s1 with vs_gas_readings := FLAT kgss ++ tail) /\
+      (?extra. E1 = FST (row_eval F C7 sf.fn_name (bb1,SUC d,z1)
+        (post with vs_gas_readings := FLAT kgss ++ tail)) ++ extra) /\
+      (!events u. row_eval F C7 sf.fn_name (bb1,SUC d,z1)
+          (post with vs_gas_readings := FLAT kgss ++ tail) = (events,OK u) ==>
+        events = E1 /\ u.vs_gas_readings = tail /\
+        trace_gas (trace_block p (SUC d) (F-SUC d) C7 sf
+          (bb1 with bb_instructions := TAKE (LENGTH ps1 + q1) bb1.bb_instructions)
+          (s1 with vs_gas_readings := FLAT kgss ++ tail)) = ZIP (K1,FLAT kgss) /\
+        (!tail'. row_eval F C7 sf.fn_name (bb1,SUC d,z1)
+          (post with vs_gas_readings := FLAT kgss ++ tail') =
+          (events,OK (u with vs_gas_readings := tail'))))))) /\
+  (!F gs tail events u.
+    Nnew <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) M1 gs /\
+    row_eval F C7 sf.fn_name (bb1,SUC d,z1)
+      (post with vs_gas_readings := gs ++ tail) = (events,OK u) /\
+    inv_memory_observation focus.inst_opcode /\ EL q1 xs1 = focus ==>
+    (!op. MEM op focus.inst_operands ==> eval_operand op u = eval_operand op obs_state) /\
+    u.vs_initial_fmp = obs_state.vs_initial_fmp) /\
+  M0 = FLAT (MAP (\(ai,ds,ei,qi,zi).
+    FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_tab (ai,f)))) ds) ++
+    FLAT (TAKE qi (THE (FLOOKUP ms_tab (ai,ei))))) oldcuts) /\
+  E0 = FLAT (MAP (\(ai,ds,ei,qi,zi).
+    FLAT (MAP (\f. FLAT (THE (FLOOKUP es_tab (ai,f)))) ds) ++
+    FLAT (TAKE qi (THE (FLOOKUP es_tab (ai,ei))))) oldcuts) /\
+  K0 = FLAT (MAP (\(ai,ds,ei,qi,zi).
+    FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab (ai,f)))) ds) ++
+    FLAT (TAKE qi (THE (FLOOKUP ks_tab (ai,ei))))) oldcuts) /\
+  (!ai ds ei qi zi. MEM (ai,ds,ei,qi,zi) priorcuts ==>
+    FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_tab' (ai,f)))) ds) ++
+      FLAT (TAKE qi (THE (FLOOKUP ms_tab' (ai,ei)))) =
+    FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_tab (ai,f)))) ds) ++
+      FLAT (TAKE qi (THE (FLOOKUP ms_tab (ai,ei)))) /\
+    FLAT (MAP (\f. FLAT (THE (FLOOKUP es_tab' (ai,f)))) ds) ++
+      FLAT (TAKE qi (THE (FLOOKUP es_tab' (ai,ei)))) =
+    FLAT (MAP (\f. FLAT (THE (FLOOKUP es_tab (ai,f)))) ds) ++
+      FLAT (TAKE qi (THE (FLOOKUP es_tab (ai,ei)))) /\
+    FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab' (ai,f)))) ds) ++
+      FLAT (TAKE qi (THE (FLOOKUP ks_tab' (ai,ei)))) =
+    FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab (ai,f)))) ds) ++
+      FLAT (TAKE qi (THE (FLOOKUP ks_tab (ai,ei))))) /\
+  (!f. MEM f ds ==>
+    FLOOKUP ms_tab' (p,f) = FLOOKUP ms_tab (p,f) /\
+    FLOOKUP es_tab' (p,f) = FLOOKUP es_tab (p,f) /\
+    FLOOKUP ks_tab' (p,f) = FLOOKUP ks_tab (p,f)) /\
+  Mb = FLAT (THE (FLOOKUP ms_tab' (p,d))) /\
+  Eb = FLAT (THE (FLOOKUP es_tab' (p,d))) /\
+  Kb = FLAT (THE (FLOOKUP ks_tab' (p,d))) /\
+  M1 = FLAT (TAKE q1 (THE (FLOOKUP ms_tab' (p,SUC d)))) /\
+  E1 = FLAT (TAKE q1 (THE (FLOOKUP es_tab' (p,SUC d)))) /\
+  K1 = FLAT (TAKE q1 (THE (FLOOKUP ks_tab' (p,SUC d)))) ==>
+  MAP (\(ai,ds,ei,qi,zi). ai) newcuts = paths /\
+  FLAT (MAP (\(ai,ds,ei,qi,zi).
+    FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_tab' (ai,f)))) ds) ++
+    FLAT (TAKE qi (THE (FLOOKUP ms_tab' (ai,ei))))) newcuts) = M0 ++ Mb ++ M1 /\
+  FLAT (MAP (\(ai,ds,ei,qi,zi).
+    FLAT (MAP (\f. FLAT (THE (FLOOKUP es_tab' (ai,f)))) ds) ++
+    FLAT (TAKE qi (THE (FLOOKUP es_tab' (ai,ei))))) newcuts) = E0 ++ Eb ++ E1 /\
+  FLAT (MAP (\(ai,ds,ei,qi,zi).
+    FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab' (ai,f)))) ds) ++
+    FLAT (TAKE qi (THE (FLOOKUP ks_tab' (ai,ei))))) newcuts) = K0 ++ Kb ++ K1 /\
+  LENGTH (M0 ++ Mb ++ M1) = LENGTH (E0 ++ Eb ++ E1) /\
+  LENGTH (M0 ++ Mb ++ M1) = LENGTH (K0 ++ Kb ++ K1) /\
+  (!F gs tail.
+    Nnew <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) (M0 ++ Mb ++ M1) gs ==>
+    levels_ok F C7 newlevels paths incoming root_sf
+      (root_entry with vs_gas_readings := gs ++ tail) [] 0 /\
+    (?extra. E0 ++ Eb ++ E1 = FST (rooted_eval F C7 newlevels
+      (root_entry with vs_gas_readings := gs ++ tail)) ++ extra) /\
+    (case SND (rooted_eval F C7 newlevels
+      (root_entry with vs_gas_readings := gs ++ tail)) of
+      OK u =>
+        FST (rooted_eval F C7 newlevels
+          (root_entry with vs_gas_readings := gs ++ tail)) = E0 ++ Eb ++ E1 /\
+        u.vs_gas_readings = tail /\
+        (?before after.
+          trace_blocks [] 0 F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) =
+            before ++ [((p,SUC d,(EL (LENGTH z1)
+              (DROP (phi_prefix_length bb1.bb_instructions) bb1.bb_instructions)).inst_id),sf,
+              EL (LENGTH z1) (DROP (phi_prefix_length bb1.bb_instructions) bb1.bb_instructions),u)] ++ after /\
+          trace_gas before = ZIP (K0 ++ Kb ++ K1,gs)) /\
+        (!tail'. rooted_eval F C7 newlevels
+          (root_entry with vs_gas_readings := gs ++ tail') =
+          (E0 ++ Eb ++ E1,OK (u with vs_gas_readings := tail'))) /\
+        (s1.vs_inst_idx < LENGTH ps1 ==> u with vs_gas_readings := s1.vs_gas_readings = s1) /\
+        (inv_memory_observation focus.inst_opcode /\ EL q1 xs1 = focus ==>
+          (!op. MEM op focus.inst_operands ==> eval_operand op u = eval_operand op obs_state) /\
+          u.vs_initial_fmp = obs_state.vs_initial_fmp)
+    | stopped =>
+        run_blocks F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) = stopped /\
+        gas_events_blocks F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) =
+          FST (rooted_eval F C7 newlevels
+            (root_entry with vs_gas_readings := gs ++ tail))))
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
+  mp_tac (SPEC_ALL dft_packet_block_rooted_append_shape_free) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then ACCEPT_TAC
+QED
