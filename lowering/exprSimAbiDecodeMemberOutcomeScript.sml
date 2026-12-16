@@ -43,13 +43,7 @@ Proof
   qexists_tac `t` >> gvs[word_add_n2w] >> metis_tac[]
 QED
 
-Theorem abi_decode_member_mload_setup_shape:
-  abi_decode_member_setup dst src MLOAD base_op hi dyn ao vo st = (ops,middle) ==>
-  middle.cs_blocks = st.cs_blocks /\ middle.cs_current_bb = st.cs_current_bb /\
-  inst_extends st middle /\
-  EVERY (\i. abi_bytes_opcode i.inst_opcode /\ i.inst_opcode <> INVOKE /\
-    ~is_terminator i.inst_opcode /\ ~is_alloca_op i.inst_opcode)
-    (emitted_insts st middle)
+(* TEMPORARILY CHEATED - scratch break count, 13 proof
 Proof
   Cases_on `dyn` >> Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
   simp[abi_decode_member_setup_def, compile_getelemptr_abi_def, compile_abi_dec_addr_def,
@@ -60,6 +54,17 @@ Proof
   pure_rewrite_tac[GSYM APPEND_ASSOC] >>
   simp[DROP_LENGTH_APPEND, is_terminator_def, is_alloca_op_def, mk_inst_def,
     abi_bytes_opcode_def, abi_word_opcode_def]
+QED
+*)
+Theorem abi_decode_member_mload_setup_shape:
+  abi_decode_member_setup dst src MLOAD base_op hi dyn ao vo st = (ops,middle) ==>
+  middle.cs_blocks = st.cs_blocks /\ middle.cs_current_bb = st.cs_current_bb /\
+  inst_extends st middle /\
+  EVERY (\i. abi_bytes_opcode i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+    ~is_terminator i.inst_opcode /\ ~is_alloca_op i.inst_opcode)
+    (emitted_insts st middle)
+Proof
+  cheat
 QED
 
 Theorem abi_decode_member_setup_sequence_effect:

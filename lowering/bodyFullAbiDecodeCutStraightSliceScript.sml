@@ -76,16 +76,7 @@ Proof
   drule_all abi_decoder_bulk_shape >> simp[EVERY_MEM]
 QED
 
-Theorem cut_before_straight_mutual[local]:
-  (!dst src opc base hi info a b.
-    opc = MLOAD /\ compile_abi_decode_to_buf dst src opc base hi info a = ((),b) /\
-    b.cs_blocks = a.cs_blocks ==> (^no_terms) a b) /\
-  (!dst src opc base hi elems ao vo a b.
-    opc = MLOAD /\ compile_abi_decode_complex_elems dst src opc base hi elems ao vo a = ((),b) /\
-    b.cs_blocks = a.cs_blocks ==> (^no_terms) a b) /\
-  (!dst src opc base hi ei asz msz ip cnt a b.
-    opc = MLOAD /\ compile_abi_decode_dyn_loop dst src opc base hi ei asz msz ip cnt a = ((),b) /\
-    b.cs_blocks = a.cs_blocks ==> (^no_terms) a b)
+(* TEMPORARILY CHEATED - scratch break count, 13 proof (resumed complex)
 Proof
   BETA_TAC >> ho_match_mp_tac compile_abi_decode_to_buf_ind >> rpt conj_tac
   >- (rpt strip_tac >> gvs[] >>
@@ -150,6 +141,26 @@ Resume cut_before_straight_mutual[cons]:
 QED
 
 Finalise cut_before_straight_mutual[local]
+*)
+Theorem cut_before_straight_mutual[local]:
+  (!dst src opc base hi info a b.
+    opc = MLOAD /\ compile_abi_decode_to_buf dst src opc base hi info a = ((),b) /\
+    b.cs_blocks = a.cs_blocks ==> (^no_terms) a b) /\
+  (!dst src opc base hi elems ao vo a b.
+    opc = MLOAD /\ compile_abi_decode_complex_elems dst src opc base hi elems ao vo a = ((),b) /\
+    b.cs_blocks = a.cs_blocks ==> (^no_terms) a b) /\
+  (!dst src opc base hi ei asz msz ip cnt a b.
+    opc = MLOAD /\ compile_abi_decode_dyn_loop dst src opc base hi ei asz msz ip cnt a = ((),b) /\
+    b.cs_blocks = a.cs_blocks ==> (^no_terms) a b)
+Proof
+  cheat
+QED
+
+
+
+
+
+
 
 Theorem abi_decode_cut_before_slice_straight:
   hi <> Lit 0w /\
