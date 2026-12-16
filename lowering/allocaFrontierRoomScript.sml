@@ -57,7 +57,7 @@ QED
 
 Theorem deploy_ctor_frontier_alloca_room:
   alloca_frontier_inv_from k ctx func site s /\
-  k + unit_alloca_budget ctx < dimword (:256) ==>
+  k + unit_alloca_budget ctx < 2 ** 254 ==>
   alloca_room ctx func s
 Proof
   simp[alloca_frontier_inv_from_def, alloca_room_def,
@@ -66,9 +66,15 @@ Proof
   rpt strip_tac >> decide_tac
 QED
 
+Theorem lowering_context_ok_alloca_headroom:
+  lowering_context_ok ctx ==> unit_alloca_budget ctx < 2 ** 254
+Proof
+  strip_tac >> drule lowering_context_ok_static_headroom >> decide_tac
+QED
+
 Theorem registration_frontier_alloca_room:
   alloca_frontier_inv ctx fn site s /\
-  unit_alloca_budget ctx < dimword (:256) ==> alloca_room ctx fn s
+  unit_alloca_budget ctx < 2 ** 254 ==> alloca_room ctx fn s
 Proof
   strip_tac >>
   irule deploy_ctor_frontier_alloca_room >>

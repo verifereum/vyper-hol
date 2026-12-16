@@ -104,7 +104,8 @@ Proof
      qpat_assum `evaluate_type _ _ = SOME (BaseTV (BytesT (Dynamic cap)))` mp_tac >>
      qpat_assum `~is_word_type (post_value_type cenv d)` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
-     simp[expr_val_rel_def,exprSimMemDefsTheory.expr_store_bound_def,alloca_room_def] >>
+     simp[expr_val_rel_def, exprSimMemDefsTheory.expr_store_bound_def, alloca_room_def,
+          wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
      rpt strip_tac >> qexists_tac `w2n w` >>
      gvs[exprSimPropsTheory.val_store_size_def,valueEncodingDefsTheory.val_in_memory_def] >>
      qspec_then `LENGTH bs` assume_tac exprSimPropsTheory.le_word_size_mul >> decide_tac) >>

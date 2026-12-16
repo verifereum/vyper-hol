@@ -320,7 +320,8 @@ Proof
      asm_rewrite_tac[] >> strip_tac >> decide_tac) >>
   `d+LENGTH (enc (Array NONE ty) (ListV avs)) < dimword (:256) /\
    d+LENGTH (enc (Array NONE ty) (ListV avs)) <= s.vs_alloca_next` by
-    (full_simp_tac bool_ss [window_array_root_def, alloca_room_def] >> decide_tac) >>
+    (full_simp_tac bool_ss [window_array_root_def] >>
+     drule_then assume_tac exprLoweringPropsTheory.alloca_room_next_lt >> decide_tac) >>
   asm_rewrite_tac[] >>
   qpat_assum `window_array_cursor _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
   simp_tac bool_ss [window_array_cursor_def, regions_disjoint_def] >>

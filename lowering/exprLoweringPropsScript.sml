@@ -240,7 +240,7 @@ End
 
 (* Room in func's frame and in the frames of the functions it can call:
    the frontier, func's allocations still to come, and one frame of the
-   unit's size for each function func can reach in ctx stay below 2 ** 256.
+   unit's size for each function func can reach in ctx stay below 2 ** 254.
    func is ctx's function of its name and is on no call cycle, so a callee
    reaches fewer functions than its caller, and a callee, which starts at
    the caller's frontier (setup_callee), has room too (alloca_room_callee).
@@ -258,7 +258,7 @@ Definition alloca_room_def:
          ~TC (fn_directly_calls ctx) g g) /\
     ss.vs_alloca_next + pending_alloca_size func ss +
     CARD {g | TC (fn_directly_calls ctx) func.fn_name g} *
-      unit_alloca_frame ctx < dimword (:256)
+      unit_alloca_frame ctx < 2 ** 254
 End
 
 (* Dynamic scratch starts above the complete reserved static allocation charge.
@@ -450,10 +450,10 @@ QED
      A re-executed ALLOCA (a loop body, a branch) returns the recorded base
      without checking its size, so with alloca_inv this is what makes its
      region miss every other live local;
-   - alloca_room: func's allocations still to come, and a frame for each
-     function it can call, fit below 2 ** 256, so the frontier stays below
-     2 ** 256 and a declaration's ALLOCA hands out its base unwrapped,
-     after other declarations, inside bodies and in callees;
+   - alloca_room: the frontier, func's allocations still to come, and a
+     frame for each function it can call sum to less than 2 ** 254, so
+     ALLOCA hands out its base unwrapped after other declarations, inside
+     bodies and in callees;
    - immutable_base_zero: the constructor's immutable base operand holds 0,
      so the ADD of the base in a constructor immutable access is the offset
      itself, and the runtime label remains available for its epilogue. *)
@@ -632,7 +632,8 @@ QED
 Theorem alloca_room_next_lt:
   !func ss ctx. alloca_room ctx func ss ==> ss.vs_alloca_next < dimword (:256)
 Proof
-  rw[alloca_room_def] >> decide_tac
+  rw[alloca_room_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+  decide_tac
 QED
 
 Theorem SUM_MAP_FILTER_mono[local]:
@@ -673,7 +674,8 @@ Proof
      `inst`, `fn_insts func`] mp_tac SUM_MAP_FILTER_drop >>
   impl_tac >- simp[] >> strip_tac >>
   `alloca_lit_size inst = w2n n` by simp[alloca_lit_size_def] >>
-  fs[alloca_room_def, pending_alloca_size_def]
+  fs[alloca_room_def, pending_alloca_size_def,
+     wordsTheory.dimword_def, venomLayoutTheory.dimindex_256]
 QED
 
 
@@ -696,6 +698,15 @@ Proof
      `inst`, `fn_insts func`] mp_tac SUM_MAP_FILTER_drop >>
   impl_tac >- gvs[finite_mapTheory.FLOOKUP_DEF] >>
   simp[alloca_lit_size_def]
+QED
+
+Theorem alloca_room_static_charge:
+  alloca_room ctx func s /\
+  t.vs_alloca_next + pending_alloca_size func t <=
+    s.vs_alloca_next + pending_alloca_size func s ==>
+  alloca_room ctx func t
+Proof
+  simp[alloca_room_def] >> rpt strip_tac >> simp[]
 QED
 
 Theorem fmp_room_static_charge:

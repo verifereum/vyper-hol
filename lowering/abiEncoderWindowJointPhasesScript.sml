@@ -2018,10 +2018,9 @@ Theorem window_array_backedge_joint:
 Proof
   strip_tac >>
   `slot < dimword (:256)` by
-    (qpat_assum `alloca_room ctx func s` mp_tac >>
-     qpat_assum `slot+32 <= s.vs_alloca_next` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     simp_tac bool_ss [alloca_room_def] >> rpt strip_tac >> decide_tac) >>
+    (qpat_assum `alloca_room ctx func s`
+       (assume_tac o MATCH_MP exprLoweringPropsTheory.alloca_room_next_lt) >>
+     decide_tac) >>
   qabbrev_tac `bai = mk_inst id ADD [Var iv;Lit 1w] [nv]` >>
   qabbrev_tac `bsi = mk_inst (id+1) MSTORE [Var ip;Var nv] []` >>
   qabbrev_tac `bji = mk_inst (id+2) JMP [Label (hdr)] []` >>

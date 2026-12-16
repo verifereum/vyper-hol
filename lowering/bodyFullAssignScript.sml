@@ -2125,7 +2125,8 @@ Proof
   `stmt_state_rel (storage_trace_horizon mid.storage_trace) ctx func cenv cx
     (mid with gas_obs := []) t` by fs[expr_post_def] >>
   `w2n sw + type_memory_size tv < dimword (:256)` by
-    (drule stmt_state_rel_alloca_room >> simp[alloca_room_def] >> decide_tac) >>
+    (drule stmt_state_rel_alloca_room >> simp[alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `alloca_inv t` by (drule stmt_state_rel_local_ptrs_alloca >> simp[]) >>
   `t.vs_call_ctx.cc_static = cx.txn.is_static` by
     (drule stmt_state_rel_state_rel >> disch_then (mp_tac o MATCH_MP state_rel_call_ctx_rel) >>
@@ -7066,7 +7067,8 @@ Proof
     (qpat_assum `!H. valid_horizon _ _ H _ ==> ?rootk root path delta. _`
        (drule_then strip_assume_tac) >> simp[]) >>
   `w2n sw + type_memory_size tv < dimword (:256)` by
-    (drule stmt_state_rel_alloca_room >> simp[alloca_room_def] >> decide_tac) >>
+    (drule stmt_state_rel_alloca_room >> simp[alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `alloca_inv z` by (drule stmt_state_rel_local_ptrs_alloca >> simp[]) >>
   `z.vs_call_ctx.cc_static = cx.txn.is_static` by
     (drule_then (mp_then Any mp_tac state_rel_call_ctx_rel) stmt_state_rel_state_rel >>
@@ -7282,7 +7284,8 @@ Proof
        (drule_then strip_assume_tac) >> simp[]) >>
   `w2n k + type_slot_size stv <= dimword (:256)` by decide_tac >>
   `w2n sw + type_memory_size stv < dimword (:256)` by
-    (drule stmt_state_rel_alloca_room >> simp[alloca_room_def] >> decide_tac) >>
+    (drule stmt_state_rel_alloca_room >> simp[alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `z.vs_call_ctx.cc_static = cx.txn.is_static` by
     (drule_then (mp_then Any mp_tac state_rel_call_ctx_rel) stmt_state_rel_state_rel >>
      simp[call_ctx_rel_def]) >>
@@ -16810,7 +16813,8 @@ Resume body_assign_other_saved_normalized_slots_write_full[linked_source]:
      qpat_x_assum `~is_word_type (post_value_type cenv e) ==> !rt w. _`
        (qspecl_then [`stv`,`w`] mp_tac o UNDISCH) >> fs[]) >>
   `w2n w + type_memory_size stv < dimword (:256)` by
-    (drule stmt_state_rel_alloca_room >> simp[alloca_room_def] >> decide_tac) >>
+    (drule stmt_state_rel_alloca_room >> simp[alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   suspend "normalize"
 QED
 

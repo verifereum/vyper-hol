@@ -5384,6 +5384,10 @@ val linked_deploy_registration_inputs_tac =
     (qpat_assum `imm_len_mods mods + _ + _ <= w2n fmp` mp_tac >>
      qpat_assum `w2n fmp < 2 ** 254` mp_tac >>
      simp[NoAsms, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+  `imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context < 2 ** 254` by
+    (qpat_assum `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = SOME deploy_unit`
+       (mp_tac o MATCH_MP run_deploy_lowering_static_headroom) >>
+     decide_tac) >>
   `sfields_tenv_consistent (make_struct_fields_map_mods mods) (type_env_all_modules mods)` by
     (irule make_struct_fields_map_mods_consistent >> qexists_tac `T` >> first_assum ACCEPT_TAC) >>
   `LENGTH args_bytes < 2 ** 128` by

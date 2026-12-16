@@ -640,7 +640,8 @@ Resume extcall_return_full_default_value[flat_store]:
      qpat_assum `stmt_state_rel h _ _ _ _ _ u`
        (mp_then Any ACCEPT_TAC stateRelProjTheory.stmt_state_rel_alloca_room)) >>
   `u.vs_alloca_next < dimword (:256)` by
-    (fs[exprLoweringPropsTheory.alloca_room_def] >> decide_tac) >>
+    (fs[exprLoweringPropsTheory.alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `type_memory_size rtv <> 0 ==>
      (?x. default_op = Var x /\ ptr_covers Gu tu x u (type_memory_size rtv)) /\
      ptr_covers Gu tu q u (type_memory_size rtv) /\

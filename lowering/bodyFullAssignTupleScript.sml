@@ -1595,7 +1595,8 @@ Resume body_assign_tuple_store_targets_full_path[head]:
     (drule_all bodyFullMemoryFramesTheory.body_full_local_region_lower_bound_mods >> simp[]) >>
   `sseed.vs_alloca_next < dimword (:256)` by
     (drule stmt_state_rel_alloca_room >>
-     simp[exprLoweringPropsTheory.alloca_room_def] >> decide_tac) >>
+     simp[exprLoweringPropsTheory.alloca_room_def,
+          wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `w2n dw + type_memory_size entry.type < dimword (:256) /\
    w2n dw + type_memory_size entry.type <= s.vs_alloca_next` by decide_tac >>
   `local_region cenv es.scopes s id (w2n dw) cap` by simp[] >>

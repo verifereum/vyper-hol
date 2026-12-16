@@ -48,8 +48,8 @@ Proof
      metis_tac[ci_mono_lower_abi_decode, ci_mono_def, pairTheory.SND]) >>
   `local_ptrs_reserved ce start` by metis_tac[local_ptrs_reserved_next_var] >>
   `abi_size_bound ce.ce_struct_fields
-    (if unwrap /\ needs_external_call_wrap ty then TupleT [ty] else ty) < dimword (:256)` by
-    metis_tac[abi_decode_body_input_word_bound] >>
+    (if unwrap /\ needs_external_call_wrap ty then TupleT [ty] else ty) < 2 ** 64` by
+    metis_tac[abi_decode_body_input_bound] >>
   `type_memory_bytes ce
     (if unwrap /\ needs_external_call_wrap ty then TupleT [ty] else ty) < dimword (:256)` by
     (drule abi_decode_body_output_bound >> simp[wordsTheory.dimword_def] >> decide_tac) >>

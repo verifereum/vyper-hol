@@ -47,16 +47,7 @@ Proof
   strip_tac
   >> `pending_alloca_size obs s <= pending_alloca_size func s` by
        (irule abi_encode_pending_credit >> simp[])
-  >> gvs[alloca_room_def]
-QED
-
-Theorem abi_encode_room_charge:
-  alloca_room ctx func s /\
-  t.vs_alloca_next + pending_alloca_size func t <=
-    s.vs_alloca_next + pending_alloca_size func s ==>
-  alloca_room ctx func t
-Proof
-  simp[alloca_room_def] >> rpt strip_tac >> simp[]
+  >> gvs[alloca_room_def, dimword_def, venomLayoutTheory.dimindex_256]
 QED
 
 Theorem abi_encode_room_exec_alloca:
@@ -64,7 +55,7 @@ Theorem abi_encode_room_exec_alloca:
   inst.inst_opcode = ALLOCA /\ inst.inst_operands = [Lit n] /\
   exec_alloca inst s n = OK t ==> alloca_room ctx func t
 Proof
-  strip_tac >> irule abi_encode_room_charge >> qexists_tac `s`
+  strip_tac >> irule alloca_room_static_charge >> qexists_tac `s`
   >> simp[] >> irule exec_alloca_static_charge >> metis_tac[]
 QED
 
@@ -72,7 +63,7 @@ Theorem abi_encode_room_fields:
   alloca_room ctx func s /\ t.vs_allocas = s.vs_allocas /\
   t.vs_alloca_next = s.vs_alloca_next ==> alloca_room ctx func t
 Proof
-  strip_tac >> irule abi_encode_room_charge >> qexists_tac `s`
+  strip_tac >> irule alloca_room_static_charge >> qexists_tac `s`
   >> simp[pending_alloca_size_def]
 QED
 

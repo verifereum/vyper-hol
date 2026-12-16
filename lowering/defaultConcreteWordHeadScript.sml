@@ -174,30 +174,31 @@ QED
 
 Resume default_registration_word_head[resources]:
   markerLib.RESUME_TAC >>
+  `out.vs_allocas = s.vs_allocas |+ (st.cs_next_id,(s.vs_alloca_next,32))` by
+    (simp_tac bool_ss [fmap_eq_flookup] >> qx_gen_tac `key` >> Cases_on `key = st.cs_next_id` >>
+     simp[FLOOKUP_UPDATE]) >>
+  qabbrev_tac `fresh = update_var p (n2w s.vs_alloca_next)
+    (s with <|vs_allocas := out.vs_allocas; vs_alloca_next := out.vs_alloca_next|>)` >>
+  `exec_alloca (mk_inst st.cs_next_id ALLOCA [Lit 32w] [p]) s (32w:bytes32) = OK fresh` by
+    simp[Abbr `fresh`, venomExecSemanticsTheory.exec_alloca_def, venomInstTheory.mk_inst_def] >>
+  `fresh.vs_alloca_next + pending_alloca_size fn fresh <=
+    s.vs_alloca_next + pending_alloca_size fn s` by
+    (irule exec_alloca_static_charge >>
+     qexistsl_tac [`mk_inst st.cs_next_id ALLOCA [Lit 32w] [p]`,`32w:bytes32`] >>
+     simp[venomInstTheory.mk_inst_def]) >>
+  `fresh.vs_alloca_next = out.vs_alloca_next /\
+    pending_alloca_size fn fresh = pending_alloca_size fn out` by
+    simp[NoAsms, Abbr `fresh`, venomStateTheory.update_var_def, pending_alloca_size_def] >>
+  `out.vs_alloca_next + pending_alloca_size fn out <=
+   s.vs_alloca_next + pending_alloca_size fn s` by metis_tac[] >>
   `fmp_room ctx fn out` by
     (irule fmp_room_static_charge >> qexists_tac `s` >>
      `fmp_room ctx fn s` by
        fs[default_registration_invariant_def, default_registration_resources_def] >>
-     `out.vs_allocas = s.vs_allocas |+ (st.cs_next_id,(s.vs_alloca_next,32))` by
-       (simp_tac bool_ss [fmap_eq_flookup] >> qx_gen_tac `key` >> Cases_on `key = st.cs_next_id` >>
-        simp[FLOOKUP_UPDATE]) >>
-     qabbrev_tac `fresh = update_var p (n2w s.vs_alloca_next)
-       (s with <|vs_allocas := out.vs_allocas; vs_alloca_next := out.vs_alloca_next|>)` >>
-     `exec_alloca (mk_inst st.cs_next_id ALLOCA [Lit 32w] [p]) s (32w:bytes32) = OK fresh` by
-       simp[Abbr `fresh`, venomExecSemanticsTheory.exec_alloca_def, venomInstTheory.mk_inst_def] >>
-     `fresh.vs_alloca_next + pending_alloca_size fn fresh <=
-       s.vs_alloca_next + pending_alloca_size fn s` by
-       (irule exec_alloca_static_charge >>
-        qexistsl_tac [`mk_inst st.cs_next_id ALLOCA [Lit 32w] [p]`,`32w:bytes32`] >>
-        simp[venomInstTheory.mk_inst_def]) >>
      `out.vs_fmp = s.vs_fmp /\ out.vs_initial_fmp = s.vs_initial_fmp` by
        (qpat_assum `out = _` (fn eq => once_rewrite_tac[eq]) >> simp[]) >>
      `LENGTH s.vs_memory <= LENGTH out.vs_memory` by
        metis_tac[fragGasPathFrameMemTheory.gas_path_mem_memory_length] >>
-     `fresh.vs_alloca_next = out.vs_alloca_next /\
-       pending_alloca_size fn fresh = pending_alloca_size fn out` by
-       simp[NoAsms, Abbr `fresh`, venomStateTheory.update_var_def, pending_alloca_size_def] >>
-     qpat_assum `fresh.vs_alloca_next + pending_alloca_size fn fresh <= _` mp_tac >>
      simp[]) >>
   (irule default_registration_resources_transport >>
    simp[] >> qexistsl [`s`,`st`,`tn`] >> simp[] >>

@@ -484,10 +484,10 @@ Proof
    es0.scopes actual id b sz ==> imm_len tops <= b` by asm_rewrite_tac[] >>
  drule_all deploy_ctor_entry_immutable_resources >> strip_tac >>
  drule_all deploy_ctor_entry_base_zero >> strip_tac >>
- drule deploy_ctor_shifted_budget >> strip_tac >>
  `alloca_room unit.cu_context func actual` by
    (irule deploy_ctor_frontier_alloca_room >>
-    qexistsl [`imm_len tops`, `ARB:instruction`] >> simp[]) >>
+    qexistsl [`imm_len tops`, `ARB:instruction`] >> simp[] >>
+    drule ctorDeployImmBudgetTheory.deploy_imm_alloca_budget_ok >> simp[] >> decide_tac) >>
  simp[] >> qexistsl [`ce1`, `st1`, `st2`, `fargs`, `initial`, `actual`] >>
  asm_rewrite_tac[]
 QED

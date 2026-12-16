@@ -36,7 +36,8 @@ Definition abi_builtin_decode_site_resources_def:
     ((FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) = NONE /\
         d = s.vs_alloca_next) \/
       FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) =
-        SOME (d,outsz))
+        SOME (d,outsz)) /\
+    p + 32 + cnt + max_size < dimword (:256)
 End
 
 Theorem abi_decode_builtin_min_le_max[local]:
@@ -148,7 +149,8 @@ Proof
     (map_every assume_tac o CONJUNCTS o
      PURE_REWRITE_RULE [abi_builtin_decode_site_resources_def]) >>
   `s0.vs_alloca_next < dimword(:256)` by
-    (fs[decode_site_resources_def, alloca_room_def] >> decide_tac) >>
+    (fs[decode_site_resources_def, alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `p < dimword(:256) /\ LENGTH bs < dimword(:256) /\
    abi_static_size ce.ce_struct_fields ty < dimword(:256)` by
     (`abi_static_size ce.ce_struct_fields ty <= abi_size_bound ce.ce_struct_fields ty`
@@ -189,7 +191,7 @@ Proof
        abi_decode_context_pre ctx func ce env ty tv limit_st start.cs_next_var
          (scratch UNION {a | d <= a /\ a < d+type_memory_bytes ce ty})
          (abi_decode_sites ready.cs_next_id final.cs_next_id) ready
-         (FST ops) (Lit 0w) (FST (SND ops)) (SND (SND ops)) (p+32) bs 0 d prepared` by
+         (FST ops) (FST (SND ops)) (Lit 0w) (SND (SND ops)) (p+32) bs 0 d prepared` by
         (irule abi_decode_builtin_context >> simp[Abbr `scratch`, word_add_n2w] >>
          qexistsl [`data`, `abi_size_bound ce.ce_struct_fields ty`,
            `abi_static_size ce.ce_struct_fields ty`] >>
@@ -209,7 +211,7 @@ Proof
       `abi_decode_context_pre ctx func ce env ty tv limit_st ready.cs_next_var
         (scratch UNION {a | d <= a /\ a < d+type_memory_bytes ce ty})
         (abi_decode_sites ready.cs_next_id final.cs_next_id) ready
-        (FST ops) (Lit 0w) (FST (SND ops)) (SND (SND ops)) (p+32) bs 0 d prepared` by
+        (FST ops) (FST (SND ops)) (Lit 0w) (SND (SND ops)) (p+32) bs 0 d prepared` by
         (pure_rewrite_tac[abi_decode_context_pre_def, LESS_EQ_REFL, AND_CLAUSES] >>
          rpt conj_tac >> first_assum ACCEPT_TAC) >>
       drule_all abi_decode_owned_recursive_contract >> strip_tac >>

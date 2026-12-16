@@ -7504,6 +7504,7 @@ Proof
     metis_tac[MEM_SPLIT] >>
   qpat_x_assum `alloca_room _ _ _` mp_tac >>
   simp[exprLoweringPropsTheory.alloca_room_def, exprLoweringPropsTheory.pending_alloca_size_def,
+       wordsTheory.dimword_def, venomLayoutTheory.dimindex_256,
        venomInstTheory.fn_insts_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
        FILTER_APPEND_DISTRIB, MAP_APPEND, SUM_APPEND, FLAT_APPEND] >>
   decide_tac
