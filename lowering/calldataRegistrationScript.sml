@@ -263,6 +263,59 @@ Proof
     word_type_decoder_primitive]
 QED
 
+Theorem registration_address_prelude_id:
+  emit_op ADD [Lit 4w; Lit (n2w (off - 4))] st = (head,after_head) /\
+  (if dyn then
+     ?offset after_load after_src.
+       emit_op CALLDATALOAD [head] after_head = (offset,after_load) /\
+       emit_op ADD [Lit 4w; offset] after_load = (src,after_src) /\
+       compile_abi_arg_ptr_guard CALLDATALOAD src (Lit 4w) after_src = ((),prepared)
+   else src = head /\ prepared = after_head) ==>
+  prepared.cs_next_id = st.cs_next_id + (if dyn then 6 else 1)
+Proof
+  Cases_on `dyn` >> simp[] >> strip_tac
+  >- (qpat_x_assum `compile_abi_arg_ptr_guard _ _ _ _ = _` mp_tac >>
+      simp[compile_abi_arg_ptr_guard_def, comp_bind_def, comp_ignore_bind_def, LET_THM] >>
+      rpt (pairarg_tac >> simp[]) >> strip_tac >>
+      imp_res_tac emit_op_next_id >> imp_res_tac emit_void_next_id >> simp[]) >>
+  gvs[] >> drule emit_op_next_id >> simp[]
+QED
+
+Theorem register_singleton_alloca_site:
+  compile_register_positional_args ce [(name,prim,dyn,sz,info)] off st =
+    (cef,final) /\
+  FLOOKUP ce.ce_vars name = SOME loc /\
+  var_location_memory_size loc = SOME n /\
+  fn_has_code st final fn ==>
+  ?vname ins.
+    FLOOKUP cef.ce_vars name = SOME (PtrVar (Var vname) n) /\
+    MEM ins (fn_insts fn) /\ ins.inst_opcode = ALLOCA /\
+    ins.inst_outputs = [vname] /\
+    ins.inst_id = st.cs_next_id + (if dyn /\ ~prim then 6 else 1) /\
+    ins.inst_id < final.cs_next_id /\
+    ?prepared buf allocated.
+      compile_alloc_buffer n prepared = (buf,allocated) /\
+      ins.inst_id = prepared.cs_next_id
+Proof
+  strip_tac >>
+  drule_all register_singleton_allocated_boundary >>
+  disch_then (strip_assume_tac o MATCH_MP compile_register_abi_arg_phases) >>
+  drule registration_address_tail_mono >> strip_tac >>
+  drule_all registration_address_prelude_id >> strip_tac >>
+  `ci_mono st after_head` by metis_tac[ci_mono_emit_op, pairTheory.SND] >>
+  `ci_mono alloc_st final` by metis_tac[cj 1 ci_mono_compile_abi_decode, pairTheory.SND] >>
+  drule compile_alloc_buffer_emission >> strip_tac >>
+  drule emit_inst_extends >> strip_tac >>
+  `cs_extends st sx` by metis_tac[ci_mono_def, cs_extends_trans] >>
+  `cs_extends sx final` by metis_tac[ci_mono_def, cs_extends_trans] >>
+  `fn_has_code sx alloc_st fn` by metis_tac[ci_mono_def, fn_has_code_split] >>
+  drule_all emit_inst_fn_member >> strip_tac >>
+  qexistsl_tac [`p`,`mk_inst sx.cs_next_id ALLOCA [Lit (n2w n)] [p]`] >>
+  fs[ci_mono_def] >> gvs[FLOOKUP_UPDATE, mk_inst_def] >>
+  conj_tac >- (Cases_on `dyn /\ ~prim` >> gvs[] >> decide_tac) >>
+  qexistsl [`before_alloc`,`buf`,`alloc_st`] >> simp[]
+QED
+
 Theorem register_singleton_alloca_output:
   compile_register_positional_args ce [(name,prim,dyn,sz,info)] off st =
     (cef,final) /\
@@ -278,20 +331,7 @@ Theorem register_singleton_alloca_output:
       compile_alloc_buffer n prepared = (buf,allocated) /\
       ins.inst_id = prepared.cs_next_id
 Proof
-  strip_tac >>
-  drule_all register_singleton_allocated_boundary >>
-  disch_then (strip_assume_tac o MATCH_MP compile_register_abi_arg_phases) >>
-  drule registration_address_tail_mono >> strip_tac >>
-  `ci_mono st after_head` by metis_tac[ci_mono_emit_op, pairTheory.SND] >>
-  `ci_mono alloc_st final` by metis_tac[cj 1 ci_mono_compile_abi_decode, pairTheory.SND] >>
-  drule compile_alloc_buffer_emission >> strip_tac >>
-  drule emit_inst_extends >> strip_tac >>
-  `cs_extends st sx` by metis_tac[ci_mono_def, cs_extends_trans] >>
-  `cs_extends sx final` by metis_tac[ci_mono_def, cs_extends_trans] >>
-  `fn_has_code sx alloc_st fn` by metis_tac[ci_mono_def, fn_has_code_split] >>
-  drule_all emit_inst_fn_member >> strip_tac >>
-  drule emit_op_next_id >> strip_tac >>
-  qexistsl_tac [`p`,`mk_inst sx.cs_next_id ALLOCA [Lit (n2w n)] [p]`] >>
-  fs[ci_mono_def] >> gvs[FLOOKUP_UPDATE, mk_inst_def] >>
-  goal_assum $ drule_at Any >> simp[]
+  strip_tac >> drule_all register_singleton_alloca_site >> strip_tac >>
+  qexistsl [`vname`,`ins`] >> simp[] >> Cases_on `dyn /\ ~prim` >> gvs[] >>
+  qexistsl [`prepared`,`buf`,`allocated`] >> simp[]
 QED
