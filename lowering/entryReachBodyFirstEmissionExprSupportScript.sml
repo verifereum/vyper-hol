@@ -759,7 +759,7 @@ Proof
   IF_CASES_TAC >>
   rpt (FIRST [irule comp_bind_labels >> conj_tac,
               irule comp_ignore_bind_labels >> conj_tac] >>
-       rpt gen_tac >> BETA_TAC >> simp[compile_alloc_buffer_labels,
+       rpt gen_tac >> BETA_TAC >> simp[compile_alloc_buffer_labels, emit_op_labels,
          compile_default_return_path_labels, compile_return_value_decode_labels,
          compile_abi_decode_labels, comp_return_labels])
 QED

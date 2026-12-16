@@ -102,13 +102,48 @@ Proof
   metis_tac[]
 QED
 
+Theorem abi_decode_ptr_bound_revert[local]:
+  compile_abi_decode_ptr_bound ptr_op parent hi st = ((),st') /\
+  eval_operand ptr_op s = SOME q /\ eval_operand parent s = SOME p /\
+  eval_operand hi s = SOME h /\ fresh_vars_wrt st s /\
+  (w2n q < w2n p \/ w2n h < w2n q) ==>
+  ?t. run_inst_seq (emitted_insts st st') s = Abort Revert_abort t
+Proof
+  simp[compile_abi_decode_ptr_bound_def, comp_bind_def] >>
+  pairarg_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> gvs[] >>
+  rpt (pairarg_tac >> gvs[]) >>
+  rename1 `emit_op LT [ptr_op;parent] st = (underflow,c1)` >>
+  rename1 `emit_op GT [ptr_op;hi] c1 = (above,c2)` >>
+  rename1 `emit_op OR [underflow;above] c2 = (bad,c3)` >>
+  rename1 `emit_op ISZERO [bad] c3 = (ok,c4)` >>
+  drule_all emit_op_LT_correct >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
+  `eval_operand ptr_op s1 = SOME q /\ eval_operand hi s1 = SOME h` by metis_tac[] >>
+  drule_all emit_op_GT_correct >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts c1 c2) s1 = OK s2` >>
+  `eval_operand underflow s2 = SOME (bool_to_word (w2n q < w2n p))` by metis_tac[] >>
+  drule_all emit_op_OR_correct >> strip_tac >>
+  `bool_to_word (w2n q < w2n p) || bool_to_word (w2n h < w2n q) = (1w:bytes32)` by
+    (Cases_on `w2n q < w2n p` >> Cases_on `w2n h < w2n q` >>
+     gvs[bool_to_word_def, WORD_OR_CLAUSES, WORD_OR_IDEM]) >>
+  gvs[GREATER_DEF] >>
+  rename1 `run_inst_seq (emitted_insts c2 c3) s2 = OK s3` >>
+  drule_all emit_op_ISZERO_correct >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts c3 c4) s3 = OK s4` >>
+  gvs[bool_to_word_def] >>
+  drule_all emit_void_ASSERT_revert_full >> strip_tac >>
+  imp_res_tac inst_extends_emit_op >> imp_res_tac inst_extends_emit_void >>
+  ntac 3 (drule_all abi_decode_sequence_chain >> strip_tac) >>
+  drule_all run_inst_seq_emit_extend >> simp[]
+QED
+
 Theorem abi_decode_dynamic_member_pointer_revert:
   compile_getelemptr_abi src T off opc base_op hi st = (member_op,st') /\
   hi <> Lit 0w /\ abi_decode_source_opcode opc /\
   eval_operand src s = SOME (n2w p) /\ eval_operand base_op s = SOME (n2w B) /\
   abi_decode_load opc (n2w (B+(p+off)):bytes32) s = n2w delta /\
-  p < dimword(:256) /\ delta < dimword(:256) /\ dimword(:256) <= p+delta /\
-  fresh_vars_wrt st s ==>
+  p < dimword(:256) /\ delta < dimword(:256) /\ w2n h < p+delta /\
+  eval_operand hi s = SOME h /\ fresh_vars_wrt st s ==>
   ?t. run_inst_seq (emitted_insts st st') s = Abort Revert_abort t
 Proof
   strip_tac >>
@@ -117,20 +152,31 @@ Proof
     comp_ignore_bind_def, comp_return_def, LET_THM] >>
   pairarg_tac >> strip_tac >> gvs[] >> pairarg_tac >> gvs[] >>
   rename1 `compile_getelemptr_abi src T off opc base_op (Lit 0w) st = (member_op,c1)` >>
-  rename1 `abi_decode_ge_guard member_op src c1 = (u,st')` >>
+  rename1 `compile_abi_decode_ptr_bound member_op src hi c1 = (u,st')` >>
   Cases_on `u` >> gvs[] >>
   mp_tac (Q.INST [`st'` |-> `c1`, `sb` |-> `p`, `src_base` |-> `B`,
     `payload_off` |-> `delta`] abi_decode_dynamic_member_pointer_sentinel) >>
   (impl_tac >- simp[]) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
   `eval_operand src s1 = SOME (n2w p)` by metis_tac[] >>
-  `w2n (n2w (p+delta):bytes32) < w2n (n2w p:bytes32)` by
-    (`p+delta < 2*dimword(:256)` by decide_tac >>
+  `w2n (n2w (p+delta):bytes32) < w2n (n2w p:bytes32) \/
+    w2n h < w2n (n2w (p+delta):bytes32)` by
+    (Cases_on `p+delta < dimword (:256)`
+     >- simp[w2n_n2w] >>
+     `p+delta < 2*dimword(:256)` by decide_tac >>
      `(delta+p) MOD dimword(:256) = delta+p-dimword(:256)` by
        (irule MOD_UNIQUE >> qexists_tac `1` >> decide_tac) >>
      simp[w2n_n2w] >> decide_tac) >>
-  drule_all abi_decode_ge_guard_revert >> strip_tac >>
-  drule abi_decode_ge_guard_shape >> strip_tac >>
+  `eval_operand hi s1 = SOME h` by metis_tac[] >>
+  `?t. run_inst_seq (emitted_insts c1 st') s1 = Abort Revert_abort t` by
+    (irule abi_decode_ptr_bound_revert >> simp[] >>
+     qexistsl_tac [`h`, `hi`, `n2w p`, `src`, `member_op`, `n2w (p+delta)`] >> simp[]) >>
+  `inst_extends c1 st'` by
+    (qpat_x_assum `compile_abi_decode_ptr_bound _ _ _ _ = _` mp_tac >>
+     simp[compile_abi_decode_ptr_bound_def, comp_bind_def] >>
+     rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+     imp_res_tac inst_extends_emit_op >> imp_res_tac inst_extends_emit_void >>
+     metis_tac[inst_extends_trans]) >>
   drule_all run_inst_seq_emit_extend >> simp[]
 QED
 
@@ -143,6 +189,7 @@ Theorem abi_decode_member_pointer_prefix_shape:
 Proof
   Cases_on `dyn` >> Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
   simp[compile_getelemptr_abi_def, compile_abi_dec_addr_def,
+    compile_abi_decode_ptr_bound_def,
     comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def,
     emit_void_def, fresh_var_def, fresh_id_def, emit_def, emitted_insts_def,
     inst_extends_def] >>
@@ -201,12 +248,12 @@ Theorem abi_decode_complex_dynamic_child_pointer_fetched:
   delta = w2n (abi_decode_load MLOAD (n2w (B+p+off):bytes32) s) /\
   fresh_vars_wrt st s /\ fn_has_code st st' func /\ ~s.vs_halted /\
   s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts ==>
-  (p+delta < dimword(:256) /\ ?t. decoder_straight_prefix func s t /\
+  (p+delta <= H /\ ?t. decoder_straight_prefix func s t /\
     t.vs_current_bb = st'.cs_current_bb /\ t.vs_inst_idx = LENGTH st'.cs_current_insts /\
     eval_operand member_op t = SOME(n2w (p+delta)) /\ fresh_vars_wrt st' t /\
     (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w) /\
     abi_decoder_address_frame st.cs_next_var s t) \/
-  (dimword(:256) <= p+delta /\ ?encoded ix.
+  (H < p+delta /\ ?encoded ix.
     run_inst_seq (emitted_insts st st') s = Abort Revert_abort encoded /\
     run_from 0 ctx func s = Abort Revert_abort (encoded with vs_inst_idx := ix))
 Proof
@@ -216,14 +263,22 @@ Proof
     asm_simp_tac bool_ss [ADD_ASSOC, n2w_w2n] >>
   `p < dimword(:256) /\ delta < dimword(:256)` by
     (conj_tac >- decide_tac >> asm_simp_tac bool_ss [w2n_lt]) >>
-  Cases_on `p+delta < dimword(:256)`
+  `H < dimword(:256)` by decide_tac >>
+  `w2n (n2w H:bytes32) = H` by simp[w2n_n2w] >>
+  Cases_on `p+delta <= H`
   >- (disj1_tac >> simp[] >>
       mp_tac (Q.INST [`sb` |-> `p`, `src_base` |-> `B`, `payload_off` |-> `delta`,
         `opc` |-> `MLOAD`]
         abi_decode_dynamic_member_pointer) >>
-      (impl_tac >- simp[]) >> strip_tac >>
+      (impl_tac >-
+        (asm_simp_tac bool_ss [] >> qexists_tac `H` >>
+         qpat_assum `delta = _` (fn th => once_rewrite_tac [GSYM th]) >>
+         asm_simp_tac bool_ss [])) >> strip_tac >>
       drule_all composite_pointer_sequence_fetched >> simp[]) >>
-  disj2_tac >> `dimword(:256) <= p+delta` by decide_tac >> simp[] >>
+  disj2_tac >> `H < p+delta` by decide_tac >> simp[] >>
+  `w2n (n2w H:bytes32) < p+delta` by
+    (qpat_assum `w2n _ = H` (fn th => pure_rewrite_tac [th]) >>
+     first_assum ACCEPT_TAC) >>
   drule_all abi_decode_dynamic_member_pointer_revert >> strip_tac >>
   drule abi_decode_member_pointer_prefix_shape >> strip_tac >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
@@ -241,19 +296,19 @@ Theorem abi_decode_complex_child_pointer_fetched_outcome:
   let delta = w2n(abi_decode_load MLOAD (n2w(B+p+off):bytes32) s);
       q = if dyn then p+delta else p+off
   in
-  ((~dyn \/ p+delta < dimword(:256)) /\ ?t. decoder_straight_prefix func s t /\
+  ((~dyn \/ p+delta <= H) /\ ?t. decoder_straight_prefix func s t /\
     t.vs_current_bb = st'.cs_current_bb /\ t.vs_inst_idx = LENGTH st'.cs_current_insts /\
     eval_operand member_op t = SOME(n2w q) /\ fresh_vars_wrt st' t /\
     (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w) /\
     abi_decoder_address_frame st.cs_next_var s t) \/
-  (dyn /\ dimword(:256) <= p+delta /\ ?encoded ix.
+  (dyn /\ H < p+delta /\ ?encoded ix.
     run_inst_seq (emitted_insts st st') s = Abort Revert_abort encoded /\
     run_from 0 ctx func s = Abort Revert_abort (encoded with vs_inst_idx := ix))
 Proof
   strip_tac >> Cases_on `dyn`
   >- (asm_simp_tac bool_ss [LET_THM] >>
       irule abi_decode_complex_dynamic_child_pointer_fetched >>
-      simp[] >> qexistsl_tac [`B`, `H`, `base_op`, `hi`, `off`, `src`] >> simp[]) >>
+      simp[] >> qexistsl_tac [`B`, `base_op`, `hi`, `off`, `src`] >> simp[]) >>
   asm_simp_tac bool_ss [LET_THM] >>
   irule abi_decode_complex_static_child_pointer_fetched >>
   `p+off < dimword(:256)` by decide_tac >> simp[] >>

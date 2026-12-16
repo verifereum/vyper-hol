@@ -62,7 +62,7 @@ Theorem abi_decode_setup_run_split:
   ?inputs header buf u.
     abi_builtin_decode_header data min_size max_size start = (inputs,header) /\
     compile_alloc_buffer outsz header = (buf,ready) /\
-    ops = (buf.buf_operand,SND inputs,FST inputs) /\
+    ops = (buf.buf_operand,FST (SND inputs),SND (SND inputs)) /\
     run_inst_seq (emitted_insts start header) s = OK u /\
     run_inst_seq (emitted_insts header ready) u = OK a /\
     u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next
@@ -140,8 +140,8 @@ Theorem abi_decode_lower_setup_execution:
   run_from fuel ctx fn s = Halt h ==>
   ?ops ready a.
     abi_builtin_decode_setup data min_size max_size outsz start = (ops,ready) /\
-    compile_abi_decode_to_buf (FST ops) (Lit 0w) MLOAD
-      (FST (SND ops)) (SND (SND ops)) info ready = ((),final) /\
+    compile_abi_decode_to_buf (FST ops) (FST (SND ops)) MLOAD
+      (Lit 0w) (SND (SND ops)) info ready = ((),final) /\
     result = FST ops /\ cs_extends ready final /\
     run_inst_seq (emitted_insts start ready) s = OK a /\
     run_from fuel ctx fn
@@ -172,8 +172,8 @@ Theorem abi_decode_lower_setup_output:
       SOME (d,outsz)) /\ outsz < dimword (:256) ==>
   ?ops ready a.
     abi_builtin_decode_setup data min_size max_size outsz start = (ops,ready) /\
-    compile_abi_decode_to_buf (FST ops) (Lit 0w) MLOAD
-      (FST (SND ops)) (SND (SND ops)) info ready = ((),final) /\
+    compile_abi_decode_to_buf (FST ops) (FST (SND ops)) MLOAD
+      (Lit 0w) (SND (SND ops)) info ready = ((),final) /\
     result = FST ops /\ cs_extends ready final /\
     run_inst_seq (emitted_insts start ready) s = OK a /\
     run_from fuel ctx fn
