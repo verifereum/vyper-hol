@@ -151,29 +151,6 @@ Proof
   pure_rewrite_tac [GSYM APPEND_ASSOC] >> simp[DROP_LENGTH_APPEND, mk_inst_def]
 QED
 
-Theorem abi_decode_complex_end_revert[local]:
-  abi_decode_complex_end_guard src hi k st = ((),st') /\ hi <> Lit 0w /\
-  eval_operand src s = SOME(n2w p) /\ eval_operand hi s = SOME(n2w H) /\
-  H < p+k /\ p+k < dimword(:256) /\ fresh_vars_wrt st s ==>
-  ?t. run_inst_seq (emitted_insts st st') s = Abort Revert_abort t
-Proof
-  strip_tac >>
-  qpat_x_assum `abi_decode_complex_end_guard _ _ _ _ = _` mp_tac >>
-  asm_simp_tac bool_ss [abi_decode_complex_end_guard_def, comp_bind_def,
-    GSYM abi_decode_le_guard_def, compile_abi_decode_end_check_def, LET_THM] >>
-  pairarg_tac >> asm_simp_tac bool_ss [pairTheory.UNCURRY_DEF] >> strip_tac >>
-  `eval_operand (Lit (n2w k)) s = SOME (n2w k)` by simp[eval_operand_def] >>
-  drule_all emit_op_ADD_correct >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts st mid_st) s = OK mid` >>
-  `eval_operand hi mid = SOME(n2w H)` by metis_tac[] >>
-  `w2n(n2w H:bytes32) < w2n((n2w p+n2w k):bytes32)` by
-    (simp[word_add_n2w, w2n_n2w, LESS_MOD] >> decide_tac) >>
-  drule_all abi_decode_le_guard_revert >> strip_tac >>
-  drule abi_decode_le_guard_shape >> strip_tac >>
-  imp_res_tac inst_extends_emit_op >>
-  drule_all run_inst_seq_emit_extend >> simp[]
-QED
-
 Theorem abi_decode_complex_end_abort_reentry[local]:
   abi_decode_complex_end_guard src hi k st = ((),st') /\
   hi <> Lit 0w /\ eval_operand src s = SOME(n2w p) /\
