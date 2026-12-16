@@ -1237,6 +1237,39 @@ Proof
   simp[rich_listTheory.DROP_DROP_T, arithmeticTheory.ADD1, arithmeticTheory.ADD_COMM]
 QED
 
+Theorem mm_local_chunk_stopping_trace:
+  DROP t0.vs_inst_idx bb'.bb_instructions = out ++ i :: tail /\
+  mm_local_safe_exec_prefix (P fn') fuel ctx out t0 t /\
+  P fn' i t /\
+  (is_terminator i.inst_opcode \/ ~(?u. step_inst fuel ctx i t = OK u)) ==>
+  EVERY (\((p,d',id),fn,i,u). p = [] ==> P fn i u)
+    (trace_block [] d fuel ctx fn' bb' t0)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `mm_local_exec_prefix fuel ctx out t0 t` by metis_tac[mm_local_safe_exec_prefix_erase] >>
+  `t.vs_inst_idx = t0.vs_inst_idx + LENGTH out` by metis_tac[mm_local_exec_prefix_cursor] >>
+  `LENGTH out < LENGTH (DROP t0.vs_inst_idx bb'.bb_instructions)` by
+    (asm_rewrite_tac[] >> simp[]) >>
+  `get_instruction bb' t.vs_inst_idx = SOME i` by
+    (simp[venomInstTheory.get_instruction_def] >>
+     `LENGTH out + t0.vs_inst_idx < LENGTH bb'.bb_instructions` by
+       (qpat_x_assum `LENGTH out < LENGTH (DROP _ _)` mp_tac >>
+        simp[NoAsms, LENGTH_DROP]) >>
+     simp[] >>
+     drule EL_DROP >> disch_then (fn th => pure_rewrite_tac[GSYM th]) >>
+     simp[EL_APPEND_EQN]) >>
+  `reachability_closed (\c fn i s. T) ctx` by
+    simp[contextCodegenRelTheory.reachability_closed_def, contextCodegenRelTheory.fn_entry_inv_def] >>
+  `EVERY (\((p,d',id),f,j,u). p = [] ==> P f j u)
+    (trace_block [] d fuel ctx fn' bb' t)` by
+    (drule_all trace_visit_root_every >>
+     disch_then (fn th => rewrite_tac[th]) >>
+     Cases_on `step_inst fuel ctx i t` >> gvs[]) >>
+  irule mm_local_safe_exec_prefix_trace >>
+  conj_tac >- (qexists_tac `\c fn i s. T` >> asm_rewrite_tac[]) >>
+  qexistsl [`t`,`i::tail`,`out`] >> asm_rewrite_tac[]
+QED
+
 Theorem mm_local_emitted_stopping_trace:
   n < LENGTH is /\ t0.vs_inst_idx = LENGTH pre /\
   mm_flat_map_supply f supply (TAKE n is) = (pre ++ out,esn) /\
