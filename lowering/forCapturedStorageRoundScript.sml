@@ -1,5 +1,6 @@
 Theory forCapturedStorageRound
 Ancestors
+  bodyFullForArrayRound[qualified]
   compileUnit
   vyperSubscriptOverlap[qualified]
   bodyInvSplit[qualified] bodyFullPostsMods[qualified]
@@ -29,9 +30,9 @@ Theorem for_captured_storage_nil_full_frame:
   get_instruction bb 0 = SOME (mk_inst eid EQ [Var idx; lvo] [dv]) /\
   get_instruction bb 1 = SOME (mk_inst (eid+1) JNZ [Var dv; Label exit; Label bod] []) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-    ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-      (lvo,idx,cond) (p,dst,nb,sd) (H,k,[],es,G,tn,s)) ==>
+    ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+      (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,[],es,G,tn,s)) ==>
   ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
     for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx (e0,sa0,s0,G0,tn0)
@@ -65,9 +66,9 @@ Theorem for_captured_storage_nil_full:
   get_instruction bb 0 = SOME (mk_inst eid EQ [Var idx; lvo] [dv]) /\
   get_instruction bb 1 = SOME (mk_inst (eid+1) JNZ [Var dv; Label exit; Label bod] []) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-    ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-      (lvo,idx,cond) (p,dst,nb,sd) (H,k,[],es,G,tn,s)) ==>
+    ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+      (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,[],es,G,tn,s)) ==>
   ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
     for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx (e0,sa0,s0,G0,tn0)
@@ -81,9 +82,9 @@ Proof
 QED
 
 Theorem for_captured_storage_stop_frame[local]:
-  for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-    (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-    (lvo,idx,cond) (p,dst,nb,sd) (H,k,rs,es,G,tn,s) /\
+  for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+    (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+    (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,rs,es,G,tn,s) /\
   local_ptrs_reserved c0 sa0 /\
   (!x sz. c0.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
   (!x sz. c0.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
@@ -164,14 +165,14 @@ Theorem for_captured_storage_checked_stop_frame:
   ALL_DISTINCT (idx :: MAP name [0;1;2;3;4]) /\ ~MEM p (MAP name [0;1;2;3;4]) /\
   (!x. lvo = Var x \/ bop = Var x ==> ~MEM x (MAP name [0;1;2;3;4])) /\
   (rs = [] \/ FST (for_index_in_bounds cx
-     (SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv (Dynamic cap))),len))
+     (SOME (PlaceR (StoragePlace tr slot (ArrayTV stv (Dynamic cap))),len))
      (PRE (LENGTH rs)) es) = INL F) /\
   storage_trace_domain cx st0 es.storage_trace /\
   (!H. dead_lo_ok H (DF H) lo c0 cx) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-    ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,Dynamic cap,vs,len)
-      (lvo,idx,cond) (p,dst,nb,sd) (H,k,rs,es,G,tn,s)) ==>
+    ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,Dynamic cap,vs,len)
+      (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,rs,es,G,tn,s)) ==>
   ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
     for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx (e0,sa0,s0,G0,tn0)
@@ -227,14 +228,14 @@ Theorem for_captured_storage_checked_stop:
   ALL_DISTINCT (idx :: MAP name [0;1;2;3;4]) /\ ~MEM p (MAP name [0;1;2;3;4]) /\
   (!x. lvo = Var x \/ bop = Var x ==> ~MEM x (MAP name [0;1;2;3;4])) /\
   (rs = [] \/ FST (for_index_in_bounds cx
-     (SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv (Dynamic cap))),len))
+     (SOME (PlaceR (StoragePlace tr slot (ArrayTV stv (Dynamic cap))),len))
      (PRE (LENGTH rs)) es) = INL F) /\
   storage_trace_domain cx st0 es.storage_trace /\
   (!H. dead_lo_ok H (DF H) lo c0 cx) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-    ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,Dynamic cap,vs,len)
-      (lvo,idx,cond) (p,dst,nb,sd) (H,k,rs,es,G,tn,s)) ==>
+    ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,Dynamic cap,vs,len)
+      (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,rs,es,G,tn,s)) ==>
   ?t G1 tn1. !H. valid_horizon cx st0 H es.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
     for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx (e0,sa0,s0,G0,tn0)
@@ -251,13 +252,14 @@ QED
    to the outer source scope, so neither the subregion witness nor its trace
    prefix changes along this edge. *)
 Theorem for_captured_storage_increment_post[local]:
-  for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-    (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-    (lvo,idx,incr) (p,dst,nb,sd) (H,k,a::rs,ee,G,tn,s) /\
+  for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+    (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+    (lvo,idx,incr) (p,dst,nb,sd,stage) (H,k,a::rs,ee,G,tn,s) /\
   k < len /\ body_stmts_full_ok_mods c0.ce_modules exps cx stmts /\
   local_ptrs_reserved c0 sa0 /\ ~not_fresh_at sa0 idx /\ ~not_fresh_at sa0 out /\
   (!x sz. c0.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
   (!x sz. c0.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
+  ~not_fresh_at (SND (FST stage)) idx /\ ~not_fresh_at (SND (FST stage)) out /\
   p <> idx /\ p <> out /\
   (!x. lvo = Var x ==> x <> idx /\ x <> out) /\
   (!x. bop = Var x ==> x <> idx /\ x <> out) /\
@@ -267,9 +269,9 @@ Theorem for_captured_storage_increment_post[local]:
   op_taint tf (Var idx) = {} /\
   (!x. x <> idx /\ x <> out ==> lookup_var x t = lookup_var x s /\
     FLOOKUP Gf x = FLOOKUP G x /\ op_taint tf (Var x) = op_taint tn (Var x)) ==>
-  for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-    (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-    (lvo,idx,cond) (p,dst,nb,sd) (H,SUC k,rs,ee,Gf,tf,t)
+  for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+    (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+    (lvo,idx,cond) (p,dst,nb,sd,stage) (H,SUC k,rs,ee,Gf,tf,t)
 Proof
   rewrite_tac[for_captured_storage_live_def] >> strip_tac >>
   `!x. not_fresh_at sa0 x ==> lookup_var x t = lookup_var x s /\
@@ -342,6 +344,15 @@ Resume for_captured_storage_increment_post[finish]:
   `ptr_covers Gf tf p t nb` by
     (irule assignTuplePtrCopyLenTheory.ptr_covers_lookup_frame >>
      qexistsl [`G`,`s`,`tn`] >> simp[]) >>
+  `!x. not_fresh_at (SND (FST stage)) x ==> lookup_var x t = lookup_var x s /\
+     FLOOKUP Gf x = FLOOKUP G x /\ op_taint tf (Var x) = op_taint tn (Var x)` by
+    (qx_gen_tac `x` >> disch_tac >>
+     qpat_assum `!x. x <> idx /\ x <> out ==> _` irule >>
+     metis_tac[]) >>
+  `bodyFullForArrayRound$nonslot_stage_at stage Gf tf t` by
+    (match_mp_tac (Q.INST [`G` |-> `G`,`s` |-> `s`,`tn` |-> `tn`]
+       bodyFullForArrayRoundTheory.nonslot_stage_at_frame) >>
+     simp[] >> metis_tac[]) >>
   `rs = DROP (SUC k) vs` by
     (qpat_assum `a::rs = DROP k vs` (mp_tac o MATCH_MP DROP_EQ_CONS o SYM) >>
      simp[NoAsms]) >>
@@ -365,20 +376,21 @@ Theorem for_captured_storage_backedge[local]:
   local_ptrs_reserved c0 sa0 /\ ~not_fresh_at sa0 idx /\ ~not_fresh_at sa0 out /\
   (!x sz. c0.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
   (!x sz. c0.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa0 x) /\
+  ~not_fresh_at (SND (FST stage)) idx /\ ~not_fresh_at (SND (FST stage)) out /\
   p <> idx /\ p <> out /\
   (!x. lvo = Var x ==> x <> idx /\ x <> out) /\
   (!x. bop = Var x ==> x <> idx /\ x <> out) /\
   (keep_ctor ==> ctor_immutable_kept lo accs c0 cx sF tnF s tn) /\
   k < len /\ body_stmts_full_ok_mods c0.ce_modules exps cx stmts /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
-    for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-      (lvo,idx,si.cs_current_bb) (p,dst,nb,sd) (H,k,a::rs,ee,G,tn,s)) ==>
+    for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+      (lvo,idx,si.cs_current_bb) (p,dst,nb,sd,stage) (H,k,a::rs,ee,G,tn,s)) ==>
   ?t Gf tf. !H. valid_horizon cx st0 H ee.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tf) /\
-    for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-      (lvo,idx,cond) (p,dst,nb,sd) (H,SUC k,rs,ee,Gf,tf,t) /\
+    for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+      (lvo,idx,cond) (p,dst,nb,sd,stage) (H,SUC k,rs,ee,Gf,tf,t) /\
     (keep_ctor ==> ctor_immutable_kept lo accs c0 cx sF tnF t tf)
 Proof
   strip_tac >>
@@ -480,6 +492,8 @@ Theorem for_captured_storage_round_from_head_kept:
   supported_stmts (main_module mods) bindings stmts /\
   (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) stmts ==>
       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  evaluate_type (get_tenv cx) typ = SOME tyv /\ well_formed_type_value tyv /\
+  32 * type_slot_size tyv <= nb /\
   id NOTIN FDOM env.var_types /\ type_stmts (extend_local env id typ F) ret_ty stmts = SOME env_b /\
   stmts_exprs_ok bc stmts /\
   ~supported_stmts_expr_exists
@@ -515,12 +529,14 @@ Theorem for_captured_storage_round_from_head_kept:
   emit_inst ASSIGN [Var out] [idx] sk = ((),sl) /\
   emit_inst JMP [Label cond] [] sl = ((),sm) /\ fn_has_code si sm func /\
   not_fresh_at si idx /\ p <> idx /\ p <> out /\
+  ~not_fresh_at (SND (FST stage)) idx /\ ~not_fresh_at (SND (FST stage)) out /\
+  (!x. not_fresh_at (SND (FST stage)) x ==> not_fresh_at sb0 x) /\
   (!x. lvo = Var x ==> x <> idx /\ x <> out) /\ (!x. bop = Var x ==> x <> idx /\ x <> out) /\
   ~s.vs_halted /\ (!f inst u. frag_reachable ctx func s f inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-    for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-      (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,es,G,tn,s)) /\
+    for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+      (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,a::rs,es,G,tn,s)) /\
   body_const_cells_agree mods cx env es /\
   gas_admissible (eval_for cx tyv id stmts cur (a::rs)) (stmt_res_ok lctx) es /\
   (!gs. for_index_in_bounds cx cur (LENGTH rs) (es with gas_obs := gs) =
@@ -534,6 +550,7 @@ Theorem for_captured_storage_round_from_head_kept:
           for_captured_storage_round_entry exps (DF,lo,d,ctx,func)
             (cx,c0,bc,extend_local env id typ F,sb0,stmts) (e0,sa0,s0,G0,tn0)
             (idx,p,dst,lvo,len,inst,nb) (H,eb,j,z,GG,tt) /\
+          bodyFullForArrayRound$nonslot_stage_at stage GG tt z /\
           eval_operand bop z = SOME slot /\ op_taint tt bop = {} /\ a::rs = DROP j vs /\
           (keep_ctor ==> ctor_immutable_kept lo [] c0 cx s tn z tt))
       (\H res ee gt r. ?ex. res = INR ex /\ for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r /\
@@ -550,9 +567,9 @@ Theorem for_captured_storage_round_from_head_kept:
           (keep_ctor ==> ctor_immutable_kept lo (stmts_accesses mods stmts) c0 cx s tn z tt)) /\
         (~b ==> body_const_cells_agree mods cx env ee /\
           (keep_ctor ==> ctor_immutable_kept lo (stmts_accesses mods stmts) c0 cx s tn z tt) /\
-          ?j. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-          (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-          (lvo,idx,cond) (p,dst,nb,sd) (H,j,rs,ee,GG,tt,z)))
+          ?j. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+          (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+          (lvo,idx,cond) (p,dst,nb,sd,stage) (H,j,rs,ee,GG,tt,z)))
     (\H res ee gt r. ?ex. res = INR ex /\ for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r /\
       (!ir u. r = IntRet ir u ==> keep_ctor ==>
         ctor_immutable_kept lo (stmts_accesses mods stmts) c0 cx s tn u (SND gt)))
@@ -577,6 +594,7 @@ Proof
         (cx,c0,bc,extend_local env id typ F,sb0,stmts) (e0,sa0,s0,G0,tn0)
         (idx,p,dst,lvo,len,inst,nb)
         (H,for_captured_storage_round_scope id tyv ei v,j,z,GG,tt) /\
+      bodyFullForArrayRound$nonslot_stage_at stage GG tt z /\
       (keep_ctor ==> ctor_immutable_kept lo [] c0 cx s tn z tt)`]
     for_captured_storage_cons_from_stages_mods_kept)) >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -805,6 +823,30 @@ Resume for_captured_storage_round_from_head_kept[land_at]:
     (rpt strip_tac >>
      `not_local_ptr c0 ei.scopes p` by metis_tac[exprSimOperandsTheory.fresh_not_local_ptr] >>
      drule_all local_ptrs_rel_alloca_disjoint >> simp[loweringStateRelDefsTheory.regions_disjoint_def]) >>
+  `bodyFullForArrayRound$nonslot_stage_at stage G1 tn1
+       (if raw = INL () then jump_to incr t else t)` by
+    (qpat_assum `?c3. stmt_lands _ _ _ _ /\ _`
+       (qx_choose_then `c3` (map_every assume_tac o CONJUNCTS)) >>
+     irule bodyFullForArrayRoundTheory.nonslot_stage_at_frame >>
+     qexistsl [`GG`,`z`,`tt`] >>
+     `!x. lookup_var x (if raw = INL () then jump_to incr t else t) = lookup_var x t` by
+       (Cases_on `raw = INL ()` >> simp[lookup_var_def,jump_to_def]) >>
+     `(if raw = INL () then jump_to incr t else t).vs_allocas = t.vs_allocas` by
+       (Cases_on `raw = INL ()` >> simp[jump_to_def]) >>
+     asm_rewrite_tac[] >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+     conj_tac
+     >- (qx_gen_tac `x` >> disch_tac >>
+         `not_fresh_at sb0 x` by
+           (qpat_assum `!x. not_fresh_at (SND (FST stage)) x ==> _`
+              (drule_then ACCEPT_TAC)) >>
+         qpat_assum `!x. not_fresh_at sb0 x ==> FLOOKUP G1 x = _ /\ _`
+           (qspec_then `x` mp_tac) >> simp[]) >>
+     map_every qx_gen_tac [`x`,`w`] >> strip_tac >>
+     `not_fresh_at sb0 x` by
+       (qpat_assum `!x. not_fresh_at (SND (FST stage)) x ==> _`
+          (drule_then ACCEPT_TAC)) >>
+     qpat_assum `!x w. not_fresh_at sb0 x /\ lookup_var x z = SOME w ==> _`
+       (drule_all_then ACCEPT_TAC)) >>
   suspend "apply_land"
 QED
 
@@ -859,6 +901,8 @@ Theorem for_captured_storage_round_from_head:
   supported_stmts (main_module mods) bindings stmts /\
   (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) stmts ==>
       EXISTS (occurs_abi_decode_target target o SND) mods) /\
+  evaluate_type (get_tenv cx) typ = SOME tyv /\ well_formed_type_value tyv /\
+  32 * type_slot_size tyv <= nb /\
   id NOTIN FDOM env.var_types /\ type_stmts (extend_local env id typ F) ret_ty stmts = SOME env_b /\
   stmts_exprs_ok bc stmts /\
   ~supported_stmts_expr_exists
@@ -894,12 +938,14 @@ Theorem for_captured_storage_round_from_head:
   emit_inst ASSIGN [Var out] [idx] sk = ((),sl) /\
   emit_inst JMP [Label cond] [] sl = ((),sm) /\ fn_has_code si sm func /\
   not_fresh_at si idx /\ p <> idx /\ p <> out /\
+  ~not_fresh_at (SND (FST stage)) idx /\ ~not_fresh_at (SND (FST stage)) out /\
+  (!x. not_fresh_at (SND (FST stage)) x ==> not_fresh_at sb0 x) /\
   (!x. lvo = Var x ==> x <> idx /\ x <> out) /\ (!x. bop = Var x ==> x <> idx /\ x <> out) /\
   ~s.vs_halted /\ (!f inst u. frag_reachable ctx func s f inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-    for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-      (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,es,G,tn,s)) /\
+    for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+      (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,a::rs,es,G,tn,s)) /\
   body_const_cells_agree mods cx env es /\
   gas_admissible (eval_for cx tyv id stmts cur (a::rs)) (stmt_res_ok lctx) es /\
   (!gs. for_index_in_bounds cx cur (LENGTH rs) (es with gas_obs := gs) =
@@ -913,6 +959,7 @@ Theorem for_captured_storage_round_from_head:
           for_captured_storage_round_entry exps (DF,lo,d,ctx,func)
             (cx,c0,bc,extend_local env id typ F,sb0,stmts) (e0,sa0,s0,G0,tn0)
             (idx,p,dst,lvo,len,inst,nb) (H,eb,j,z,GG,tt) /\
+          bodyFullForArrayRound$nonslot_stage_at stage GG tt z /\
           eval_operand bop z = SOME slot /\ op_taint tt bop = {} /\ a::rs = DROP j vs)
       (\H res ee gt r. ?ex. res = INR ex /\ for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r)) ==>
   gas_outcome_full_mods (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG) mods cx st0
@@ -924,9 +971,9 @@ Theorem for_captured_storage_round_from_head:
         (b ==> for_array_loop_post (DF,lo,d,ctx,func) c0 cx lctx
           (e0,sa0,s0,G0,tn0) sb H (INL ()) ee GG tt z) /\
         (~b ==> body_const_cells_agree mods cx env ee /\
-          ?j. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-          (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-          (lvo,idx,cond) (p,dst,nb,sd) (H,j,rs,ee,GG,tt,z)))
+          ?j. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+          (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+          (lvo,idx,cond) (p,dst,nb,sd,stage) (H,j,rs,ee,GG,tt,z)))
     (\H res ee gt r. ?ex. res = INR ex /\ for_array_loop_exit ctx cx RetQ H (INR ex) ee gt r)
 Proof
   strip_tac >>

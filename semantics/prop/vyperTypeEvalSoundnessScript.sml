@@ -398,12 +398,21 @@ Theorem eval_scc_type_sound_results_mutual:
     state_well_typed st' /\ env_consistent env cx st' /\ accounts_well_typed st'.accounts /\
     no_type_error_result res /\
     case res of
-    | INL (_,vs) => ?tyv. evaluate_type env.type_defs ty = SOME tyv /\
-                          EVERY (iterator_result_typed tyv) vs
+    | INL (_,vs) =>
+        ∃tyv sty stv. evaluate_type env.type_defs ty = SOME tyv /\
+          type_widens_to env.type_defs sty ty /\
+          evaluate_type env.type_defs sty = SOME stv /\
+          EVERY (iterator_result_typed stv) vs /\
+          (case it of
+           | Array e => ∃bd. expr_type e = ArrayT sty bd
+           | Range _ _ => sty = ty)
     | INR _ => T) /\
   (!cx tyv id body cur vs. !env ret_ty ty env_after st res st'.
     OPTION_ALL (λa. storage_dynarray_source (FST a) = SOME (FST a)) cur /\
-    evaluate_type env.type_defs ty = SOME tyv /\ EVERY (iterator_result_typed tyv) vs /\
+    evaluate_type env.type_defs ty = SOME tyv /\
+    (∃sty stv. type_widens_to env.type_defs sty ty /\
+      evaluate_type env.type_defs sty = SOME stv /\
+      EVERY (iterator_result_typed stv) vs) /\
     id NOTIN FDOM env.var_types /\
     type_stmts (extend_local env id ty F) ret_ty body = SOME env_after /\
     env_consistent env cx st /\ state_well_typed st /\
@@ -1569,9 +1578,6 @@ Resume eval_scc_type_sound_results_mutual[For]:
       qpat_assum `env.type_defs = get_tenv cx` (fn th => rewrite_tac[th]) >>
       qpat_assum `evaluate_type (get_tenv cx) typ = SOME iter_tyv` (fn th => rewrite_tac[th]) >>
       simp[]) >>
-    qpat_x_assum `EVERY (iterator_result_typed tyv) vs` mp_tac >>
-    qpat_x_assum `tyv = iter_tyv` (fn th => rewrite_tac[th]) >>
-    strip_tac >>
     Cases_on `compatible_bound (Dynamic n) (LENGTH vs)`
     >- (
       qpat_assum `evaluate_type (get_tenv cx) typ = SOME iter_tyv` (fn th => rewrite_tac[th]) >>
@@ -1597,7 +1603,12 @@ Resume eval_scc_type_sound_results_mutual[For]:
       qpat_assum `Abbrev (cur = _)`
         (fn th => PURE_REWRITE_TAC[GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
       simp[bind_def, ignore_bind_def, return_def, assert_def] >> strip_tac >>
-      strip_tac >> gvs[no_type_error_result_def]) >>
+      strip_tac >>
+      qpat_x_assum `(∃sty stv. type_widens_to _ sty _ /\ _) ==> _` mp_tac >>
+      (impl_tac >- (qexistsl_tac [`sty`, `stv`] >>
+        qpat_assum `env.type_defs = get_tenv cx` (fn th => rewrite_tac[GSYM th]) >>
+        simp[])) >>
+      Cases_on `for_res` >> gvs[no_type_error_result_def]) >>
     strip_tac >>
     qpat_x_assum `!tenv s'' tyv t s1 arr vs t' s2 x t''. _` kall_tac >>
     qpat_x_assum `(let tenv = get_tenv cx in _) st = (res,st')` mp_tac >>
@@ -1641,7 +1652,7 @@ Resume eval_scc_type_sound_results_mutual[For_cons]:
   qpat_assum `for_index_in_bounds cx cur (LENGTH vs) st = (INL T,st)`
     (fn guard => rpt (last_x_assum (fn ih =>
       assume_tac (SIMP_RULE bool_ss [guard] (Q.SPECL [`st`, `T`, `st`] ih))))) >>
-  `iterator_result_typed tyv r /\ EVERY (iterator_result_typed tyv) vs` by
+  `iterator_result_typed stv r /\ EVERY (iterator_result_typed stv) vs` by
     (qpat_assum `EVERY _ (r::vs)` (ACCEPT_TAC o PURE_REWRITE_RULE [EVERY_DEF])) >>
   Cases_on `read_result cx r st` >>
   rename1 `read_result cx r st = (rd_res, st_rd)` >>
@@ -1668,6 +1679,8 @@ Resume eval_scc_type_sound_results_mutual[For_cons]:
   rename1 `read_result cx r st = (INL v, st)` >>
   qpat_x_assum `case INL v of INL _ => _ | INR _ => _`
     (assume_tac o BETA_RULE o PURE_REWRITE_RULE [sum_case_def]) >>
+  `value_has_type tyv v` by
+    metis_tac[type_widens_to_value_has_type, optionTheory.SOME_11] >>
   qpat_x_assum `EVERY _ (_::_)` kall_tac >>
   qpat_x_assum `no_type_error_result (INL _)` kall_tac >>
   qpat_x_assum `read_result cx r st = (INL v,st)` (fn rd =>
@@ -1756,7 +1769,7 @@ Resume eval_scc_type_sound_results_mutual[For_cons]:
       simp[return_def]) >>
     disch_then (qspecl_then [`env`, `ret_ty`, `ty`, `env_after`,
                              `st_body with scopes := TL st_body.scopes`, `res`, `st'`] mp_tac) >>
-    (impl_tac >- fs[]) >>
+    (impl_tac >- (fs[] >> qexistsl_tac [`sty`, `stv`] >> simp[])) >>
     simp[]) >>
   `state_well_typed (st_body with scopes := TL st_body.scopes)` by (
     irule scope_bracket_preserves_swt >> simp[] >>
@@ -1803,7 +1816,7 @@ Resume eval_scc_type_sound_results_mutual[For_cons]:
       simp[return_def]) >>
     disch_then (qspecl_then [`env`, `ret_ty`, `ty`, `env_after`,
                              `st_body with scopes := TL st_body.scopes`, `res`, `st'`] mp_tac) >>
-    (impl_tac >- fs[]) >>
+    (impl_tac >- (fs[] >> qexistsl_tac [`sty`, `stv`] >> simp[])) >>
     simp[]) >>
   Cases_on `y = BreakException`
   >- (
@@ -1849,8 +1862,13 @@ Resume eval_scc_type_sound_results_mutual[Iterator_Array]:
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `call_evaluation_safe cx (int_calls_iterator (Array e))` mp_tac >>
   pure_rewrite_tac[int_calls_iterator_def] >> strip_tac >>
-  qpat_x_assum `well_typed_iterator _ _ _`
-    (strip_assume_tac o SIMP_RULE (srw_ss()) [well_typed_iterator_def]) >>
+  `well_typed_expr env e /\
+   ?elem bd. expr_type e = ArrayT elem bd /\
+             type_widens_to env.type_defs elem ty` by
+    (qpat_assum `well_typed_iterator _ _ _`
+       (mp_tac o REWRITE_RULE [well_typed_iterator_def]) >>
+     Cases_on `expr_type e` >> simp[]) >>
+  pop_assum strip_assume_tac >>
   qpat_x_assum `eval_iterator _ _ _ = _` mp_tac >>
   simp_tac(srw_ss())[Once evaluate_def, bind_def] >>
   Cases_on `eval_expr cx e st` >>
@@ -1864,11 +1882,13 @@ Resume eval_scc_type_sound_results_mutual[Iterator_Array]:
     simp[] >> strip_tac >>
     qpat_x_assum `!env' st' res st''. _ ==> typed_scope_transition st' st''` kall_tac >>
     `env.type_defs = get_tenv cx` by gvs[env_consistent_def, env_context_consistent_def] >>
-    Cases_on `array_iterator_results cx (ArrayT ty bd) tvl st1` >>
-    rename1 `array_iterator_results cx (ArrayT ty bd) tvl st1 = (elements,st2)` >>
+    Cases_on `array_iterator_results cx (ArrayT elem bd) tvl st1` >>
+    rename1 `array_iterator_results cx (ArrayT elem bd) tvl st1 = (elements,st2)` >>
     strip_tac >>
     drule_all array_iterator_results_typed >> strip_tac >>
-    Cases_on `elements` >> gvs[return_def, no_type_error_result_def]) >>
+    Cases_on `elements` >> gvs[return_def, no_type_error_result_def] >>
+    metis_tac[type_widens_to_def, well_formed_type_def,
+              optionTheory.IS_SOME_EXISTS]) >>
   strip_tac >> gvs[]
 QED
 
@@ -1953,7 +1973,8 @@ Resume eval_scc_type_sound_results_mutual[Iterator_Range]:
           impl_tac >- (
             simp[] >>
             Cases_on `range_res` >> gvs[return_def, raise_def]) >>
-          strip_tac >> gvs[]) >>
+          strip_tac >> Cases_on `res` >> gvs[] >>
+          metis_tac[type_widens_to_def]) >>
         strip_tac >> gvs[no_type_error_result_def]) >>
       strip_tac >> gvs[return_def, no_type_error_result_def] >> metis_tac[]) >>
     qpat_x_assum `!s'' tv1 t s''' s t'. _` kall_tac >>

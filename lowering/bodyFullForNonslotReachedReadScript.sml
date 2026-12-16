@@ -26,7 +26,7 @@ Theorem nonslot_reached_array_read:
   (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
             (INL rv,em with gas_obs := tail)) /\
   expr_body_pre_mods mods c cx env e es /\
-  expr_type e = ArrayT typ bd /\ evaluate_type (get_tenv cx) typ = SOME tyv /\
+  expr_type e = ArrayT sty bd /\
   well_typed_iterator env typ (Array e) /\
   contract_inv mods exps ctx c cx /\
   (!src name. e = TopLevelName (expr_type e) (src,name) ==>
@@ -36,10 +36,11 @@ Theorem nonslot_reached_array_read:
     !tgt nid. loop_iterator_place e = SOME tgt ==>
       target_root tgt <> TopLevelNameTarget nid) /\
   loc = (case vv_location vv of NONE => LocMemory | SOME l => l) ==>
-  evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV tyv bd) /\
-  ?av xs. read_result cx rv em = (INL (ArrayV av),em) /\
-    value_has_type (ArrayTV tyv bd) (ArrayV av) /\
-    extract_elements (ArrayTV tyv bd) (ArrayV av) = SOME xs /\
+  ?stv av xs.
+    evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV stv bd) /\
+    read_result cx rv em = (INL (ArrayV av),em) /\
+    value_has_type (ArrayTV stv bd) (ArrayV av) /\
+    extract_elements (ArrayTV stv bd) (ArrayV av) = SOME xs /\
     (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
               (INL (MAP Value xs),em with gas_obs := tail)) /\
     LENGTH xs <= bound_length bd /\
@@ -48,7 +49,7 @@ Theorem nonslot_reached_array_read:
     (loc = LocMemory ==> rv = Value (ArrayV av) \/
       ?name path. rv = PlaceR (MemoryPlace name path)) /\
     (!name path. rv = PlaceR (MemoryPlace name path) ==>
-      runtime_place_typed cx em (MemoryPlace name path) (ArrayTV tyv bd)) /\
+      runtime_place_typed cx em (MemoryPlace name path) (ArrayTV stv bd)) /\
     (!name path. rv = PlaceR (MemoryPlace name path) ==>
       ?ent. lookup_scopes name em.scopes = SOME ent /\
             evaluate_subscripts ent.type ent.value path = INL (ArrayV av))
@@ -57,10 +58,12 @@ Proof
   drule_all_then assume_tac (cj 1 for_array_replay_empty) >>
   drule_all assign_attr_rhs_typed_mods >> simp[] >>
   disch_then (CONJUNCTS_THEN2 kall_tac (qx_choose_then `tv` strip_assume_tac)) >>
-  `tv = ArrayTV tyv bd` by (drule evaluate_type_ArrayT_cases >> simp[]) >>
-  qpat_x_assum `tv = _` SUBST_ALL_TAC >>
+  `?stv. tv = ArrayTV stv bd` by
+    (drule_then (qx_choose_then `stv` strip_assume_tac) evaluate_type_ArrayT_cases >>
+     qexists_tac `stv` >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `tv = ArrayTV stv bd` SUBST_ALL_TAC >>
   drule_then strip_assume_tac vv_post_read_ok >>
-  `value_has_type (ArrayTV tyv bd) v` by simp[] >>
+  `value_has_type (ArrayTV stv bd) v` by simp[] >>
   `?av. v = ArrayV av` by (Cases_on `bd` >> Cases_on `v` >> fs[value_has_type_def]) >>
   qpat_x_assum `v = ArrayV av` SUBST_ALL_TAC >>
   `~is_word_type (post_value_type c e) /\ ~is_bytestring_type (post_value_type c e)` by
@@ -99,8 +102,7 @@ Proof
   `env.type_defs = get_tenv cx` by
     fs[expr_body_pre_mods_def, expr_sim_inv_mods_def, env_consistent_def,
        env_context_consistent_def] >>
-  conj_tac >- simp[] >>
-  qexistsl [`av`, `array_elements (ArrayTV tyv bd) av`] >>
+  qexistsl [`stv`, `av`, `array_elements (ArrayTV stv bd) av`] >>
   simp[extract_elements_def, array_iterator_results_copy, bind_def, lift_option_type_def,
        return_def] >>
   conj_tac >- (Cases_on `bd` >> Cases_on `av` >>
