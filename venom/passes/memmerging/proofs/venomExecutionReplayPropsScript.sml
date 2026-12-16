@@ -6,7 +6,7 @@ Ancestors
   removeUnusedProofs analysisSimProofsBase venomFnInstsProofs venomInst
   venomExecSemantics venomExecProofs venomInstProofs venomInstProps
   venomWfProps stateFrame stateEquivProofs execEquivProofs
-  instIdxIndep passSharedFrame contextCodegenRel o1ContractCfgNorm
+  instIdxIndep passSharedFrame contextCodegenRel contextCodegenRelProps o1ContractCfgNorm
   dfgCorrectnessProof mmTransformSupply rich_list list
 Libs
   wordsLib finite_mapLib stepInstBaseLib
@@ -999,4 +999,301 @@ Proof
   Cases_on `is_terminator (EL n is).inst_opcode` >- gvs[dft_exec_suffix_def] >>
   Cases_on `step_inst fuel ctx (EL n is) s` >> gvs[dft_exec_suffix_def, lift_result_def] >>
   Cases_on `step_inst fuel ctx (EL n is) t` >> gvs[dft_exec_suffix_def, lift_result_def]
+QED
+
+Theorem mm_local_flat_map_supply_identity:
+  !xs es out es'.
+  (!i es. MEM i xs ==> f es i = ([i],es)) /\
+  mm_flat_map_supply f es xs = (out,es') ==>
+  out = xs /\ es' = es
+Proof
+  Induct_on `xs` >> simp[mm_flat_map_supply_def] >>
+  rpt strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem mm_local_forward_layout[local]:
+  bb.bb_instructions = left ++ a :: gap ++ b :: right /\
+  (!i es. MEM i (a :: gap ++ [b]) ==> f es i = ([i],es)) /\
+  mm_flat_map_supply f supply left = (pre,sm) /\
+  mm_flat_map_supply f supply bb.bb_instructions = (bb'.bb_instructions,supply') ==>
+  (?tail. bb'.bb_instructions = pre ++ a :: gap ++ b :: tail /\
+    mm_flat_map_supply f sm right = (tail,supply')) /\
+  mm_flat_map_supply f supply (left ++ a :: gap) = (pre ++ a :: gap,sm)
+Proof
+  strip_tac >>
+  `(!s. f s a = ([a],s)) /\ (!s. f s b = ([b],s))` by simp[] >>
+  Cases_on `mm_flat_map_supply f sm gap` >>
+  rename1 `mm_flat_map_supply f sm gap = (gap',sg)` >>
+  `gap' = gap /\ sg = sm` by
+    (irule mm_local_flat_map_supply_identity >>
+     goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+  qpat_x_assum `gap' = gap` SUBST_ALL_TAC >>
+  qpat_x_assum `sg = sm` SUBST_ALL_TAC >>
+  `mm_flat_map_supply f sm (a :: gap) = (a :: gap,sm)` by
+    simp[mm_flat_map_supply_def] >>
+  `mm_flat_map_supply f supply (left ++ a :: gap) = (pre ++ a :: gap,sm)` by
+    (irule mm_local_flat_map_supply_append >> goal_assum (drule_at Any) >> simp[]) >>
+  reverse conj_tac >- first_assum ACCEPT_TAC >>
+  Cases_on `mm_flat_map_supply f sm right` >>
+  rename1 `mm_flat_map_supply f sm right = (tail,sr)` >>
+  `mm_flat_map_supply f sm (a :: gap ++ b :: right) =
+    (a :: gap ++ b :: tail,sr)` by
+    (`mm_flat_map_supply f sm (b :: right) = (b :: tail,sr)` by
+       simp[mm_flat_map_supply_def] >>
+     `mm_flat_map_supply f sm (gap ++ b :: right) =
+       (gap ++ b :: tail,sr)` by
+       (irule mm_local_flat_map_supply_append >>
+        goal_assum (drule_at Any) >> simp[]) >>
+     simp[mm_flat_map_supply_def]) >>
+  `mm_flat_map_supply f supply bb.bb_instructions =
+    (pre ++ a :: gap ++ b :: tail,sr)` by
+    (qpat_assum `bb.bb_instructions = _` (fn th => pure_once_rewrite_tac[th]) >>
+     irule mm_local_flat_map_supply_append >>
+     goal_assum (drule_at Any) >> simp[mm_flat_map_supply_def]) >>
+  metis_tac[pairTheory.PAIR_EQ]
+QED
+
+Theorem mm_local_revert_forward_transport[local]:
+  EVERY (\x. inst_wf x /\
+    !v. MEM (Var v) x.inst_operands ==> v IN P) bb.bb_instructions /\
+  (!x es. MEM x bb.bb_instructions /\
+    x.inst_opcode IN {ASSIGN; RETURNDATACOPY; REVERT} ==>
+    f es x = ([x],es)) /\
+  (!n pre sn p q.
+    (!v. p = Var v ==> v IN P) /\ (!v. q = Var v ==> v IN P) /\
+    mm_flat_map_supply f supply (TAKE n bb.bb_instructions) = (pre,sn) /\
+    same_after_assigns (REVERSE (TAKE n bb.bb_instructions)) p q ==>
+    same_after_assigns (REVERSE pre) p q) /\
+  mm_flat_map_supply f supply (TAKE i bb.bb_instructions) = (pre,si) /\
+  mm_flat_map_supply f supply (TAKE j bb.bb_instructions) = (prej,sj) /\
+  mm_flat_map_supply f supply bb.bb_instructions = (bb'.bb_instructions,supply') /\
+  revert_forward_pair bb i j ==>
+  revert_forward_pair bb' (LENGTH pre) (LENGTH prej)
+
+Proof
+  strip_tac >>
+  qpat_x_assum `revert_forward_pair bb i j`
+    (strip_assume_tac o SIMP_RULE (srw_ss())
+      [contextCodegenRelTheory.revert_forward_pair_def, venomInstTheory.get_instruction_def]) >>
+  qabbrev_tac `inst1 = EL i bb.bb_instructions` >>
+  qabbrev_tac `inst2 = EL j bb.bb_instructions` >>
+  qabbrev_tac `left = TAKE i bb.bb_instructions` >>
+  qabbrev_tac `gap = TAKE (j - SUC i) (DROP (SUC i) bb.bb_instructions)` >>
+  qabbrev_tac `right = DROP (SUC j) bb.bb_instructions` >>
+  `bb.bb_instructions = left ++ inst1 :: gap ++ inst2 :: right /\
+   LENGTH left = i /\ LENGTH gap = j - SUC i /\
+   TAKE j bb.bb_instructions = left ++ inst1 :: gap` by
+    suspend "source_layout" >>
+  `EVERY (\x. x.inst_opcode = ASSIGN) gap` by
+    (simp[Abbr `gap`, EVERY_EL, EL_TAKE, EL_DROP] >>
+     rpt strip_tac >> first_x_assum irule >> decide_tac) >>
+  `!x es. MEM x (inst1 :: gap ++ [inst2]) ==> f es x = ([x],es)` by
+    (rpt strip_tac >> first_x_assum irule >>
+     gvs[EVERY_MEM, MEM_APPEND] >> metis_tac[]) >>
+  drule_all mm_local_forward_layout >> strip_tac >>
+  `prej = pre ++ inst1 :: gap` by metis_tac[pairTheory.PAIR_EQ] >>
+  `(!v. src = Var v ==> v IN P) /\
+   (!v. p = Var v ==> v IN P) /\
+   (!v. rds = Var v ==> v IN P) /\
+   (!v. p' = Var v ==> v IN P) /\
+   (!v. rds' = Var v ==> v IN P)` by
+    (fs[EVERY_MEM] >> metis_tac[MEM, EL_MEM]) >>
+  `EVERY (\x. !v. MEM (Var v) x.inst_operands ==> v IN P) (REVERSE gap)` by
+    (fs[EVERY_MEM, MEM_REVERSE] >> metis_tac[MEM_APPEND]) >>
+  `(!v. resolve_block_assigns (REVERSE gap) p' = Var v ==> v IN P) /\
+   (!v. resolve_block_assigns (REVERSE gap) rds' = Var v ==> v IN P)` by
+    metis_tac[contextCodegenRelPropsTheory.resolve_block_assigns_preserves_vars] >>
+  `same_after_assigns (REVERSE pre) src (Lit 0w) /\
+   same_after_assigns (REVERSE pre) p (resolve_block_assigns (REVERSE gap) p') /\
+   same_after_assigns (REVERSE pre) rds (resolve_block_assigns (REVERSE gap) rds')` by
+    (qpat_assum `!n pre sn p q. _` (qspecl_then [`i`,`pre`,`si`] mp_tac) >>
+     simp[Abbr `left`] >> metis_tac[]) >>
+  suspend "target_layout"
+QED
+
+Resume mm_local_revert_forward_transport[source_layout]:
+  `SUC i + (j - SUC i) = j /\ SUC (i + j - SUC i) = j` by decide_tac >>
+  `DROP (SUC i) bb.bb_instructions = gap ++ inst2 :: right` by
+    (qspecl_then [`j - SUC i`,`DROP (SUC i) bb.bb_instructions`] mp_tac
+       rich_listTheory.TAKE_DROP_SUC >>
+     pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+     simp[Abbr `gap`, Abbr `inst2`, Abbr `right`, EL_DROP, DROP_DROP,
+       arithmeticTheory.ADD_CLAUSES]) >>
+  `bb.bb_instructions = left ++ inst1 :: gap ++ inst2 :: right` by
+    (qspecl_then [`i`,`bb.bb_instructions`] mp_tac rich_listTheory.TAKE_DROP_SUC >>
+     pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+     simp[Abbr `left`, Abbr `inst1`]) >>
+  `LENGTH left = i /\ LENGTH gap = j - SUC i` by
+    simp[Abbr `left`, Abbr `gap`] >>
+  asm_rewrite_tac[] >>
+  `j = LENGTH left + SUC (LENGTH gap)` by decide_tac >>
+  pop_assum SUBST1_TAC >> simp[NoAsms, TAKE_APPEND, TAKE_LENGTH_TOO_LONG, arithmeticTheory.ADD1]
+QED
+
+Resume mm_local_revert_forward_transport[target_layout]:
+  qpat_x_assum `!n pre sn p q. _` kall_tac >>
+  qpat_x_assum `!x es. _` kall_tac >>
+  qpat_x_assum `LENGTH gap = _` kall_tac >>
+  simp[contextCodegenRelTheory.revert_forward_pair_def,
+    venomInstTheory.get_instruction_def, EL_APPEND_EQN,
+    TAKE_APPEND, DROP_APPEND, arithmeticTheory.ADD1] >>
+  `LENGTH pre - (LENGTH gap + (LENGTH pre + 1)) = 0 /\
+   LENGTH pre - (LENGTH pre + 1) = 0 /\
+   LENGTH pre + 1 - (LENGTH gap + (LENGTH pre + 1)) = 0` by decide_tac >>
+  simp[] >> conj_tac >- (
+    rpt strip_tac >>
+    `k - LENGTH pre = SUC (k - LENGTH pre - 1) /\
+     k - LENGTH pre - 1 < LENGTH gap` by decide_tac >>
+    simp[] >> fs[EVERY_EL]) >>
+  `DROP (LENGTH pre + 1) pre = []` by simp[DROP_EQ_NIL] >> simp[]
+QED
+
+Finalise mm_local_revert_forward_transport[local]
+
+Theorem mm_local_in_revert_forward_transport:
+  ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks) /\
+  index < LENGTH fn.fn_blocks /\ bb = EL index fn.fn_blocks /\
+  bb'.bb_label = bb.bb_label /\
+  EVERY (\x. inst_wf x /\
+    !v. MEM (Var v) x.inst_operands ==> v IN P) bb.bb_instructions /\
+  (!x es. MEM x bb.bb_instructions /\
+    x.inst_opcode IN {ASSIGN; RETURNDATACOPY; REVERT} ==>
+    f es x = ([x],es)) /\
+  (!n pre sn p q.
+    (!v. p = Var v ==> v IN P) /\ (!v. q = Var v ==> v IN P) /\
+    mm_flat_map_supply f supply (TAKE n bb.bb_instructions) = (pre,sn) /\
+    same_after_assigns (REVERSE (TAKE n bb.bb_instructions)) p q ==>
+    same_after_assigns (REVERSE pre) p q) /\
+  mm_flat_map_supply f supply bb.bb_instructions = (bb'.bb_instructions,supply') /\
+  mm_flat_map_supply f supply (TAKE n bb.bb_instructions) = (pre,sn) /\
+  s.vs_current_bb = bb.bb_label /\ s.vs_inst_idx = n /\
+  t.vs_current_bb = bb.bb_label /\ t.vs_inst_idx = LENGTH pre /\
+  in_revert_forward fn s ==>
+  in_revert_forward (fn with fn_blocks := LUPDATE bb' index fn.fn_blocks) t
+
+Proof
+  strip_tac >>
+  `MAP (\b. b.bb_label) (LUPDATE bb' index fn.fn_blocks) =
+   MAP (\b. b.bb_label) fn.fn_blocks` by
+    (simp[NoAsms, LUPDATE_MAP] >>
+     `bb'.bb_label = EL index (MAP (\b. b.bb_label) fn.fn_blocks)` by simp[EL_MAP] >>
+     pop_assum SUBST1_TAC >> irule LUPDATE_SAME >> simp[]) >>
+  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by
+    (irule venomExecProofsTheory.MEM_lookup_block >> simp[EL_MEM]) >>
+  `lookup_block t.vs_current_bb (LUPDATE bb' index fn.fn_blocks) = SOME bb'` by
+    (irule venomExecProofsTheory.MEM_lookup_block >> simp[MEM_LUPDATE] >>
+     metis_tac[]) >>
+  `revert_forward_at bb n` by
+    gvs[contextCodegenRelTheory.in_revert_forward_def] >>
+  simp[contextCodegenRelTheory.in_revert_forward_def] >>
+  qexists `bb'` >> conj_tac >- metis_tac[] >>
+  qpat_x_assum `revert_forward_at bb n` mp_tac >>
+  pure_rewrite_tac[contextCodegenRelTheory.revert_forward_at_def] >>
+  disch_then (qx_choose_then `j` strip_assume_tac) >>
+  Cases_on `mm_flat_map_supply f supply (TAKE j bb.bb_instructions)` >>
+  rename1 `mm_flat_map_supply f supply (TAKE j bb.bb_instructions) = (prej,sj)` >>
+  qexists `LENGTH prej` >>
+  drule_all mm_local_revert_forward_transport >> simp[]
+QED
+
+Definition mm_local_safe_exec_prefix_def:
+  (mm_local_safe_exec_prefix P fuel ctx [] s t <=> t = s) /\
+  (mm_local_safe_exec_prefix P fuel ctx (i::is) s t <=>
+    P i s /\ ~is_terminator i.inst_opcode /\
+    ?u. step_inst fuel ctx i s = OK u /\
+      mm_local_safe_exec_prefix P fuel ctx is
+        (u with vs_inst_idx := SUC s.vs_inst_idx) t)
+End
+
+Theorem mm_local_safe_exec_prefix_erase:
+  !xs s t. mm_local_safe_exec_prefix P fuel ctx xs s t ==>
+    mm_local_exec_prefix fuel ctx xs s t
+Proof
+  Induct_on `xs` >> simp[mm_local_safe_exec_prefix_def,
+    mm_local_exec_prefix_def] >> metis_tac[]
+QED
+
+Theorem mm_local_safe_exec_prefix_append:
+  !xs ys s t.
+    mm_local_safe_exec_prefix P fuel ctx (xs ++ ys) s t <=>
+    ?u. mm_local_safe_exec_prefix P fuel ctx xs s u /\
+        mm_local_safe_exec_prefix P fuel ctx ys u t
+Proof
+  Induct_on `xs` >> simp[mm_local_safe_exec_prefix_def] >> metis_tac[]
+QED
+
+Theorem mm_local_safe_exec_prefix_universal:
+  !xs s t. (!u. EVERY (\i. P i u) xs) /\
+    mm_local_exec_prefix fuel ctx xs s t ==>
+    mm_local_safe_exec_prefix P fuel ctx xs s t
+Proof
+  Induct_on `xs` >> simp[mm_local_safe_exec_prefix_def,
+    mm_local_exec_prefix_def] >> metis_tac[]
+QED
+
+Theorem mm_local_safe_exec_prefix_trace:
+  !xs s t tail.
+  reachability_closed Inv ctx /\
+  mm_local_safe_exec_prefix (P fn) fuel ctx xs s t /\
+  DROP s.vs_inst_idx bb.bb_instructions = xs ++ tail /\
+  EVERY (\((p,d',id),f,i,u). p = [] ==> P f i u)
+    (trace_block [] d fuel ctx fn bb t) ==>
+  EVERY (\((p,d',id),f,i,u). p = [] ==> P f i u)
+    (trace_block [] d fuel ctx fn bb s)
+Proof
+  Induct_on `xs` >- simp[mm_local_safe_exec_prefix_def] >>
+  rpt gen_tac >> strip_tac >>
+  gvs[mm_local_safe_exec_prefix_def] >>
+  `get_instruction bb s.vs_inst_idx = SOME h` by
+    (`s.vs_inst_idx < LENGTH bb.bb_instructions` by
+       (qpat_assum `DROP _ _ = _` (mp_tac o AP_TERM ``LENGTH:instruction list -> num``) >>
+        simp[LENGTH_DROP] >> decide_tac) >>
+     simp[venomInstTheory.get_instruction_def] >>
+     qpat_assum `DROP _ _ = _` (mp_tac o AP_TERM ``EL 0:instruction list -> instruction``) >>
+     simp[EL_DROP]) >>
+  drule_all trace_visit_root_every >>
+  disch_then (fn th => rewrite_tac[th]) >> simp[] >>
+  first_x_assum irule >> reverse conj_tac >- metis_tac[] >>
+  qexists `tail` >> simp[] >>
+  qpat_x_assum `DROP _ _ = _` (mp_tac o AP_TERM ``DROP 1:instruction list -> instruction list``) >>
+  simp[rich_listTheory.DROP_DROP_T, arithmeticTheory.ADD1, arithmeticTheory.ADD_COMM]
+QED
+
+Theorem mm_local_emitted_stopping_trace:
+  n < LENGTH is /\ t0.vs_inst_idx = LENGTH pre /\
+  mm_flat_map_supply f supply (TAKE n is) = (pre ++ out,esn) /\
+  (!es. f es (EL n is) = ([EL n is],es)) /\
+  mm_flat_map_supply f supply is = (bb'.bb_instructions,fin) /\
+  mm_local_safe_exec_prefix (P fn') fuel ctx out t0 t /\
+  P fn' (EL n is) t /\
+  (is_terminator (EL n is).inst_opcode \/
+    ~(?u. step_inst fuel ctx (EL n is) t = OK u)) /\
+  reachability_closed Inv ctx ==>
+  EVERY (\((p,d',id),fn,i,u). p = [] ==> P fn i u)
+    (trace_block [] d fuel ctx fn' bb' t0)
+Proof
+  strip_tac >>
+  Cases_on `mm_flat_map_supply f esn (DROP (SUC n) is)` >>
+  rename1 `mm_flat_map_supply f esn (DROP (SUC n) is) = (tail,es')` >>
+  `mm_flat_map_supply f esn (DROP n is) = (EL n is :: tail,es')` by
+    (gvs[arithmeticTheory.ADD1] >>
+     simp[rich_listTheory.DROP_EL_CONS, mm_flat_map_supply_def]) >>
+  `mm_flat_map_supply f supply is = (pre ++ out ++ EL n is :: tail,es')` by
+    (drule_all mm_local_flat_map_supply_append >> simp[TAKE_DROP, APPEND_ASSOC]) >>
+  `bb'.bb_instructions = pre ++ out ++ EL n is :: tail` by metis_tac[pairTheory.PAIR_EQ] >>
+  `mm_local_exec_prefix fuel ctx out t0 t` by metis_tac[mm_local_safe_exec_prefix_erase] >>
+  `t.vs_inst_idx = LENGTH pre + LENGTH out` by metis_tac[mm_local_exec_prefix_cursor] >>
+  `get_instruction bb' t.vs_inst_idx = SOME (EL n is)` by
+    simp[venomInstTheory.get_instruction_def, EL_APPEND_EQN] >>
+  `EVERY (\((p,d',id),fn,i,u). p = [] ==> P fn i u)
+    (trace_block [] d fuel ctx fn' bb' t)` by
+    (drule_all trace_visit_root_every >>
+     disch_then (fn th => rewrite_tac[th]) >>
+     Cases_on `step_inst fuel ctx (EL n is) t` >> gvs[]) >>
+  irule mm_local_safe_exec_prefix_trace >>
+  (conj_tac >- metis_tac[]) >>
+  qexistsl [`t`,`EL n is :: tail`,`out`] >> simp[] >>
+  `LENGTH pre - (LENGTH out + LENGTH pre) = 0 /\
+   LENGTH pre - (LENGTH out + (LENGTH pre + 1)) = 0` by decide_tac >>
+  simp[DROP_APPEND]
 QED

@@ -254,24 +254,19 @@ QED
 
 Theorem mm_multi_dload_keeps_other[local]:
   MEM i (fn_insts fn) /\ i.inst_opcode = DLOAD /\ i.inst_id <> lid /\
-  MEM store (fn_insts fn) /\ store.inst_opcode = MSTORE /\ fn_inst_ids_distinct fn /\
-  fn' = fn with fn_blocks := MAP (\bb. bb with bb_instructions :=
-    FLAT (MAP (mm_dload_multi_inst lid store.inst_id old src dst id out)
-              bb.bb_instructions)) fn.fn_blocks ==>
-  ?j. MEM j (fn_insts fn') /\ j.inst_id = i.inst_id /\ j.inst_opcode = DLOAD
+  MEM i bb.bb_instructions /\
+  MEM store (fn_insts fn) /\ store.inst_opcode = MSTORE /\ fn_inst_ids_distinct fn ==>
+  ?j. MEM j (FLAT (MAP (mm_dload_multi_inst lid store.inst_id old src dst id out)
+                         bb.bb_instructions)) /\
+      j.inst_id = i.inst_id /\ j.inst_opcode = DLOAD
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `i.inst_id <> store.inst_id` by
     (strip_tac >> `i = store` by metis_tac[fn_insts_id_unique] >> gvs[]) >>
-  qpat_assum `MEM i (fn_insts fn)` (strip_assume_tac o MATCH_MP fn_insts_mem_block) >>
-  rename1 `MEM i bb.bb_instructions` >>
   qexists_tac `i with inst_operands :=
     MAP (\op. if op = Var old then Var out else op) i.inst_operands` >>
-  simp[] >> irule MEM_fn_insts >>
-  qexists_tac `bb with bb_instructions := FLAT (MAP
-    (mm_dload_multi_inst lid store.inst_id old src dst id out) bb.bb_instructions)` >>
   simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-  qexistsl_tac [`bb`,`i`] >> simp[mm_dload_multi_inst_def]
+  qexists_tac `i` >> simp[mm_dload_multi_inst_def]
 QED
 
 Theorem mm_supply_wf_context[local]:
@@ -285,7 +280,7 @@ Proof
   metis_tac[wf_function_def, fn_inst_ids_distinct_all_distinct]
 QED
 
-Theorem mm_merge_dload_supply_wf[local]:
+Theorem mm_merge_dload_supply_wf:
   n < LENGTH fn.fn_blocks /\ mm_supply_wf_inv s fn /\
   MEM li (fn_insts fn) /\ li.inst_opcode = DLOAD /\
   mm_merge_dload
@@ -293,8 +288,10 @@ Theorem mm_merge_dload_supply_wf[local]:
             let (v,t) = fresh_ir_var u in (id,v,t))
     n (fn,s) li.inst_id = (fn',t) ==>
   LENGTH fn'.fn_blocks = LENGTH fn.fn_blocks /\ mm_supply_wf_inv t fn' /\
-  (!i. MEM i (fn_insts fn) /\ i.inst_opcode = DLOAD /\ i.inst_id <> li.inst_id ==>
-    ?j. MEM j (fn_insts fn') /\ j.inst_id = i.inst_id /\ j.inst_opcode = DLOAD)
+  (!i. MEM i (EL n fn.fn_blocks).bb_instructions /\
+    i.inst_opcode = DLOAD /\ i.inst_id <> li.inst_id ==>
+    ?j. MEM j (EL n fn'.fn_blocks).bb_instructions /\ j.inst_id = i.inst_id /\
+        j.inst_opcode = DLOAD)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   fs[mm_supply_wf_context] >>
@@ -307,8 +304,10 @@ Proof
   `fn_inst_ids_distinct fn'` by
     fs[mm_supply_context_def, fn_inst_ids_distinct_def, fn_insts_def,
        fn_insts_blocks_map_id] >>
-  `!i. MEM i (fn_insts fn) /\ i.inst_opcode = DLOAD /\ i.inst_id <> li.inst_id ==>
-    ?j. MEM j (fn_insts fn) /\ j.inst_id = i.inst_id /\ j.inst_opcode = DLOAD` by
+  `!i. MEM i (EL n fn.fn_blocks).bb_instructions /\
+    i.inst_opcode = DLOAD /\ i.inst_id <> li.inst_id ==>
+    ?j. MEM j (EL n fn.fn_blocks).bb_instructions /\ j.inst_id = i.inst_id /\
+        j.inst_opcode = DLOAD` by
     (rpt strip_tac >> qexists_tac `i` >> simp[]) >>
   gvs[Once mm_merge_dload_def] >>
   Cases_on `find_dload_mstore_pair (dfg_build_function fn) li`
@@ -332,7 +331,9 @@ Proof
          metis_tac[FIND_MEM]) >>
       conj_tac
       >- metis_tac[mm_dload_multi_function_wf] >>
-      metis_tac[mm_multi_dload_keeps_other, wf_function_def]) >>
+      simp[EL_MAP] >> rpt strip_tac >>
+      irule mm_multi_dload_keeps_other >> simp[] >>
+      qexists_tac `fn` >> fs[wf_function_def] >> metis_tac[MEM_fn_insts, EL_MEM]) >>
   rename1 `find_dload_mstore_pair _ _ = SOME dp` >>
   gvs[] >>
   `find_dload_pairs (dfg_build_function fn) [li] = [dp]` by
@@ -343,17 +344,19 @@ Proof
       drule_at (Pat `mm_supply_wf_inv _ _`) selected_dload_supply_inv >>
       disch_then (qspecl_then [`bb`,`[li]`] mp_tac) >>
       simp[mm_supply_wf_context]) >>
-  rpt strip_tac >> rename1 `MEM i (fn_insts fn)` >>
+  simp[EL_MAP, transform_block_dload_def, MEM_MAP] >>
+  rpt strip_tac >> rename1 `MEM i (EL n fn.fn_blocks).bb_instructions` >>
+  `MEM i (fn_insts fn)` by metis_tac[MEM_fn_insts, EL_MEM] >>
   `transform_dload_inst [dp] i = i` by metis_tac[mm_single_dload_keeps_other] >>
-  qexists_tac `i` >> simp[dload_function_insts, MEM_MAP] >>
-  metis_tac[]
+  qexists_tac `i` >> simp[] >> qexists_tac `i` >> simp[]
 QED
 
 Theorem mm_dload_fold_supply_wf[local]:
   !ids fn s fn' t.
     n < LENGTH fn.fn_blocks /\ mm_supply_wf_inv s fn /\
     (!id. MEM id ids ==>
-      ?li. MEM li (fn_insts fn) /\ li.inst_id = id /\ li.inst_opcode = DLOAD) /\
+      ?li. MEM li (EL n fn.fn_blocks).bb_instructions /\
+           li.inst_id = id /\ li.inst_opcode = DLOAD) /\
     ALL_DISTINCT ids /\
     FOLDL (mm_merge_dload
       (\_ st. let (id,u) = fresh_inst_id st in
@@ -370,14 +373,20 @@ Proof
   Cases_on `mid` >> fs[markerTheory.Abbrev_def] >>
   qpat_x_assum `(_,_) = mm_merge_dload _ _ _ _` (assume_tac o SYM) >>
   `LENGTH q.fn_blocks = LENGTH fn.fn_blocks /\ mm_supply_wf_inv r q /\
-   (!i. MEM i (fn_insts fn) /\ i.inst_opcode = DLOAD /\ i.inst_id <> h ==>
-     ?j. MEM j (fn_insts q) /\ j.inst_id = i.inst_id /\ j.inst_opcode = DLOAD)` by
+   (!i. MEM i (EL n fn.fn_blocks).bb_instructions /\ i.inst_opcode = DLOAD /\
+        i.inst_id <> h ==>
+     ?j. MEM j (EL n q.fn_blocks).bb_instructions /\ j.inst_id = i.inst_id /\
+         j.inst_opcode = DLOAD)` by
     (qsuff_tac
       `LENGTH q.fn_blocks = LENGTH fn.fn_blocks /\ mm_supply_wf_inv r q /\
-       (!i. MEM i (fn_insts fn) /\ i.inst_opcode = DLOAD /\ i.inst_id <> li.inst_id ==>
-         ?j. MEM j (fn_insts q) /\ j.inst_id = i.inst_id /\ j.inst_opcode = DLOAD)`
+       (!i. MEM i (EL n fn.fn_blocks).bb_instructions /\ i.inst_opcode = DLOAD /\
+            i.inst_id <> li.inst_id ==>
+         ?j. MEM j (EL n q.fn_blocks).bb_instructions /\ j.inst_id = i.inst_id /\
+             j.inst_opcode = DLOAD)`
      >- simp[] >>
-     irule mm_merge_dload_supply_wf >> simp[] >> qexistsl_tac [`n`,`s`] >> simp[]) >>
+     irule mm_merge_dload_supply_wf >> simp[] >>
+     `MEM li (fn_insts fn)` by metis_tac[MEM_fn_insts, EL_MEM] >>
+     simp[] >> qexists_tac `s` >> simp[]) >>
   qpat_x_assum `!fn s fn' t. _` (qspecl_then [`q`,`r`,`fn'`,`t`] mp_tac) >>
   simp[] >> impl_tac
   >- (qpat_assum `mm_merge_dload _ _ _ _ = _` (fn eq => simp[eq]) >>
@@ -418,7 +427,7 @@ Proof
      simp[] >>
      `MEM (EL n fn.fn_blocks) fn.fn_blocks` by simp[EL_MEM] >>
      conj_tac
-     >- (simp[MEM_MAP, MEM_FILTER] >> metis_tac[MEM_fn_insts]) >>
+     >- (simp[MEM_MAP, MEM_FILTER] >> metis_tac[]) >>
      fs[mm_supply_wf_inv_def, wf_function_def] >>
      metis_tac[fn_inst_ids_distinct_block, sublist_ALL_DISTINCT, MAP_SUBLIST, FILTER_sublist]) >>
   irule indexed_supply_inv >> simp[] >> qexists_tac `s1` >> simp[]
