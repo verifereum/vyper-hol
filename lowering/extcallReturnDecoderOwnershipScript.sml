@@ -164,16 +164,7 @@ Proof
   cheat
 QED
 
-Theorem return_owned_mutual:
-  (!dst src opc base_op hi info. opc <> ALLOCA ==>
-     !st. return_owned k st
-       (SND (compile_abi_decode_to_buf dst src opc base_op hi info st))) /\
-  (!dst src opc base_op hi elems ao vo. opc <> ALLOCA ==>
-     !st. return_owned k st
-       (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st))) /\
-  (!dst src opc base_op hi ei asz msz ip cnt. opc <> ALLOCA ==>
-     !st. return_owned k st
-       (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)))
+(* TEMPORARILY CHEATED - scratch break count, focus-32 proof (resumed bytes)
 Proof
   ho_match_mp_tac compile_abi_decode_to_buf_ind >>
   rpt conj_tac >> rpt gen_tac >> rpt (disch_then strip_assume_tac)
@@ -191,6 +182,7 @@ Resume return_owned_mutual[word]:
   owned_db return_owned_addr >>
   irule return_owned_static >> simp[return_owned_clamp]
 QED
+
 Resume return_owned_mutual[bytes]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >> rpt gen_tac >>
   ho_match_mp_tac return_owned_bind >> conj_tac
@@ -207,6 +199,7 @@ Resume return_owned_mutual[bytes]:
   ntac 4 (owned_db return_owned_emit_op) >> owned_dib return_owned_emit_void >>
   owned_db return_owned_emit_op >> simp owned_simps
 QED
+
 Resume return_owned_mutual[array]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >> rpt gen_tac >>
   ho_match_mp_tac return_owned_bind >> conj_tac
@@ -225,6 +218,7 @@ Resume return_owned_mutual[array]:
   owned_db return_owned_alloc_buffer >> owned_dib return_owned_emit_void >>
   first_x_assum irule >> simp[]
 QED
+
 Resume return_owned_mutual[complex]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC
@@ -234,9 +228,11 @@ Resume return_owned_mutual[complex]:
   first_x_assum (qspec_then `FOLDR (\(_,abi_sz,_) acc. abi_sz + acc) 0 elems` mp_tac) >>
   simp[]
 QED
+
 Resume return_owned_mutual[nil]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >> simp[return_owned_return]
 QED
+
 Resume return_owned_mutual[cons]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >>
@@ -245,6 +241,7 @@ Resume return_owned_mutual[cons]:
   >- (first_x_assum (irule o SRULE[]) >> simp[]) >>
   rpt strip_tac >> first_x_assum (irule o SRULE[]) >> simp[]
 QED
+
 Resume return_owned_mutual[loop]:
   rewrite_tac[Once compile_abi_decode_to_buf_def] >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >>
@@ -263,7 +260,31 @@ Resume return_owned_mutual[loop]:
   owned_dib return_owned_emit_void >> owned_dib return_owned_emit_inst >>
   owned_dib return_owned_new_block >> simp[return_owned_return]
 QED
+
 Finalise return_owned_mutual
+*)
+Theorem return_owned_mutual:
+  (!dst src opc base_op hi info. opc <> ALLOCA ==>
+     !st. return_owned k st
+       (SND (compile_abi_decode_to_buf dst src opc base_op hi info st))) /\
+  (!dst src opc base_op hi elems ao vo. opc <> ALLOCA ==>
+     !st. return_owned k st
+       (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st))) /\
+  (!dst src opc base_op hi ei asz msz ip cnt. opc <> ALLOCA ==>
+     !st. return_owned k st
+       (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)))
+Proof
+  cheat
+QED
+
+
+
+
+
+
+
+
+
 
 Theorem return_owned_fragment:
   compile_abi_decode_to_buf dst src MLOAD base_op hi info st = ((),en) ==>

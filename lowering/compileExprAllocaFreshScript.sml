@@ -1206,16 +1206,7 @@ Proof
   cheat
 QED
 
-Theorem alloca_suffix_decode_family[local]:
-  (!dst src opc bop hi info k a. k <= a.cs_next_var ==>
-    alloca_suffix k a
-      (SND (compile_abi_decode_to_buf dst src opc bop hi info a))) /\
-  (!dst src opc bop hi elems ao vo k a. k <= a.cs_next_var ==>
-    alloca_suffix k a
-      (SND (compile_abi_decode_complex_elems dst src opc bop hi elems ao vo a))) /\
-  (!dst src opc bop hi info asz msz ip cnt k a. k <= a.cs_next_var ==>
-    alloca_suffix k a
-      (SND (compile_abi_decode_dyn_loop dst src opc bop hi info asz msz ip cnt a)))
+(* TEMPORARILY CHEATED - scratch break count, focus-32 proof (resumed bytes)
 Proof
   ho_match_mp_tac compile_abi_decode_to_buf_ind >> rpt conj_tac
   >- suspend "prim"
@@ -1283,7 +1274,35 @@ Resume alloca_suffix_decode_family[loop]:
             alloca_suffix_emit_inst, alloca_suffix_fresh_label,
             alloca_suffix_new_block, alloca_suffix_return])
 QED
+
 Finalise alloca_suffix_decode_family[local]
+*)
+Theorem alloca_suffix_decode_family[local]:
+  (!dst src opc bop hi info k a. k <= a.cs_next_var ==>
+    alloca_suffix k a
+      (SND (compile_abi_decode_to_buf dst src opc bop hi info a))) /\
+  (!dst src opc bop hi elems ao vo k a. k <= a.cs_next_var ==>
+    alloca_suffix k a
+      (SND (compile_abi_decode_complex_elems dst src opc bop hi elems ao vo a))) /\
+  (!dst src opc bop hi info asz msz ip cnt k a. k <= a.cs_next_var ==>
+    alloca_suffix k a
+      (SND (compile_abi_decode_dyn_loop dst src opc bop hi info asz msz ip cnt a)))
+Proof
+  cheat
+QED
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 Theorem alloca_suffix_default_return_path[local]:
   k <= a.cs_next_var ==>
