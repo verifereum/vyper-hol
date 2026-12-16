@@ -2,7 +2,7 @@
 Theory mmDloadProofs
 Ancestors
   venomFnInstsProofs mmTraceProofs
-  mmWfProofs
+  mmWfProofs mmDfgProofs
   mmTransformSupply mmCopyEquiv dftGasFromListTraceDefs unitMemInv o1PassLift
   venomFnScheduleRunner passSharedDefs irSupply codegenReadyCompute dominatorProofs
   cfgNormBase venomWf stateEquiv dftBlockSim venomState venomInstProofs
@@ -489,6 +489,7 @@ QED
 Finalise mm_dload_frame_trace[local]
 
 Theorem mm_dload_pair_provenance[local]:
+  !fn insts bb dp.
   (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
   MEM dp (find_dload_pairs (dfg_build_function fn) insts) ==>
   ?ld st v.
@@ -501,7 +502,7 @@ Theorem mm_dload_pair_provenance[local]:
     dfg_get_uses (dfg_build_function fn) v = [st] /\
     (!u. MEM u (fn_insts fn) /\ MEM (Var v) u.inst_operands ==> u = st)
 Proof
-  simp[find_dload_pairs_def, MEM_MAP, MEM_FILTER] >>
+  rpt gen_tac >> simp[find_dload_pairs_def, MEM_MAP, MEM_FILTER] >>
   strip_tac >>
   gvs[IS_SOME_EXISTS] >>
   gvs[find_dload_mstore_pair_def, AllCaseEqs()] >>
@@ -556,19 +557,25 @@ Theorem mm_dload_pair_operands_avoid[local]:
   b.dp_src <> Var v /\ b.dp_dst <> Var v
 Proof
   strip_tac >>
-  drule_all (Q.INST [`dp` |-> `a`] mm_dload_pair_provenance) >> strip_tac >>
-  drule_all (Q.INST [`dp` |-> `b`] mm_dload_pair_provenance) >> strip_tac >>
+  mp_tac (Q.SPECL [`fn`, `insts`, `bb`, `a`] mm_dload_pair_provenance) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  rename1 `store_a.inst_operands = [a.dp_dst; Var out_a]` >>
+  rename1 `load_a.inst_outputs = [out_a]` >>
+  mp_tac (Q.SPECL [`fn`, `insts`, `bb`, `b`] mm_dload_pair_provenance) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  rename1 `store_b.inst_operands = [b.dp_dst; Var out_b]` >>
+  rename1 `load_b.inst_outputs = [out_b]` >>
   `!i. MEM i bb.bb_instructions ==> MEM i (fn_insts fn)` by
     metis_tac[MEM_fn_insts_blocks_iff, venomInstTheory.fn_insts_def] >>
   `fn_inst_ids_distinct fn` by gvs[wf_function_def] >>
-  `ld = ld'` by metis_tac[fn_insts_id_unique] >>
-  `v = v'` by metis_tac[CONS_11] >>
+  `ld = load_a` by metis_tac[fn_insts_id_unique] >>
+  `v = out_a` by metis_tac[CONS_11] >>
   conj_tac
   >- (strip_tac >>
-      `ld'' = st` by metis_tac[MEM] >> gvs[]) >>
+      `load_b = store_a` by metis_tac[MEM] >> gvs[]) >>
   strip_tac >>
-  `st' = st` by metis_tac[MEM] >>
-  `v'' = v'` by metis_tac[CONS_11, venomStateTheory.operand_11] >>
+  `store_b = store_a` by metis_tac[MEM] >>
+  `out_b = out_a` by metis_tac[CONS_11, venomStateTheory.operand_11] >>
   metis_tac[]
 QED
 
@@ -614,8 +621,8 @@ Proof
   qspecl_then [`pairs`, `i`] strip_assume_tac mm_dload_transform_cases
   >- simp[mk_nop_from_def]
   >- (simp[] >> strip_tac >>
-      `MEM a (find_dload_pairs (dfg_build_function fn) bb.bb_instructions)` by metis_tac[] >>
-      drule_then strip_assume_tac mm_dload_pair_provenance >>
+      `MEM a (find_dload_pairs (dfg_build_function fn) insts)` by metis_tac[] >>
+      drule_all_then strip_assume_tac mm_dload_pair_provenance >>
       `!j. MEM j bb.bb_instructions ==> MEM j (fn_insts fn)` by
         metis_tac[MEM_fn_insts_blocks_iff, venomInstTheory.fn_insts_def] >>
       `fn_inst_ids_distinct fn` by gvs[wf_function_def] >>
@@ -658,15 +665,15 @@ Theorem mm_dload_transform_control[local]:
 Proof
   strip_tac >>
   qspecl_then [`pairs`, `i`] strip_assume_tac mm_dload_transform_cases
-  >- (`MEM dp (find_dload_pairs (dfg_build_function fn) bb.bb_instructions)` by metis_tac[] >>
-      drule_then strip_assume_tac mm_dload_pair_provenance >>
+  >- (`MEM dp (find_dload_pairs (dfg_build_function fn) insts)` by metis_tac[] >>
+      drule_all_then strip_assume_tac mm_dload_pair_provenance >>
       `MEM ld (fn_insts fn)` by
         metis_tac[MEM_fn_insts_blocks_iff, venomInstTheory.fn_insts_def] >>
       `i = ld` by metis_tac[fn_insts_id_unique, wf_function_def] >>
       simp[mk_nop_from_def, venomInstTheory.is_terminator_def])
   >- simp[] >>
-  `MEM dp (find_dload_pairs (dfg_build_function fn) bb.bb_instructions)` by metis_tac[] >>
-  drule_then strip_assume_tac mm_dload_pair_provenance >>
+  `MEM dp (find_dload_pairs (dfg_build_function fn) insts)` by metis_tac[] >>
+  drule_all_then strip_assume_tac mm_dload_pair_provenance >>
   `i = st` by metis_tac[fn_insts_id_unique, wf_function_def] >>
   simp[mk_dloadbytes_inst_def, venomInstTheory.is_terminator_def]
 QED
@@ -685,8 +692,8 @@ Proof
   >- gvs[mk_nop_from_def]
   >- metis_tac[] >>
   gvs[mk_dloadbytes_inst_def] >>
-  `MEM dp (find_dload_pairs (dfg_build_function fn) bb.bb_instructions)` by metis_tac[] >>
-  drule_then strip_assume_tac mm_dload_pair_provenance >>
+  `MEM dp (find_dload_pairs (dfg_build_function fn) insts)` by metis_tac[] >>
+  drule_all_then strip_assume_tac mm_dload_pair_provenance >>
   `MEM ld (fn_insts fn)` by
     metis_tac[MEM_fn_insts_blocks_iff, venomInstTheory.fn_insts_def] >>
   metis_tac[MEM]
@@ -821,16 +828,16 @@ Theorem mm_dload_used_def_retained[local]:
 Proof
   strip_tac >>
   qspecl_then [`pairs`, `d`] strip_assume_tac mm_dload_transform_cases
-  >- (`MEM dp (find_dload_pairs (dfg_build_function fn) bb.bb_instructions)` by metis_tac[] >>
-      drule_then strip_assume_tac mm_dload_pair_provenance >>
+  >- (`MEM dp (find_dload_pairs (dfg_build_function fn) insts)` by metis_tac[] >>
+      drule_all_then strip_assume_tac mm_dload_pair_provenance >>
       `MEM ld (fn_insts fn)` by
         metis_tac[MEM_fn_insts_blocks_iff, venomInstTheory.fn_insts_def] >>
       `d = ld` by metis_tac[fn_insts_id_unique, wf_function_def] >>
       `v = v'` by metis_tac[MEM] >>
       metis_tac[mm_dload_transform_no_removed_use])
   >- simp[] >>
-  `MEM dp (find_dload_pairs (dfg_build_function fn) bb.bb_instructions)` by metis_tac[] >>
-  drule_then strip_assume_tac mm_dload_pair_provenance >>
+  `MEM dp (find_dload_pairs (dfg_build_function fn) insts)` by metis_tac[] >>
+  drule_all_then strip_assume_tac mm_dload_pair_provenance >>
   `d = st` by metis_tac[fn_insts_id_unique, wf_function_def] >>
   `inst_wf d` by
     (gvs[fn_inst_wf_def, venomInstTheory.fn_insts_def, MEM_fn_insts_blocks_iff] >>
@@ -915,8 +922,8 @@ Proof
   qspecl_then [`pairs`, `i`] strip_assume_tac mm_dload_transform_cases
   >- gvs[mk_nop_from_def]
   >- metis_tac[] >>
-  `MEM dp (find_dload_pairs (dfg_build_function fn) bb.bb_instructions)` by metis_tac[] >>
-  drule_then strip_assume_tac mm_dload_pair_provenance >>
+  `MEM dp (find_dload_pairs (dfg_build_function fn) insts)` by metis_tac[] >>
+  drule_all_then strip_assume_tac mm_dload_pair_provenance >>
   `i = st` by metis_tac[fn_insts_id_unique, wf_function_def] >>
   gvs[mk_dloadbytes_inst_def] >>
   `def_available_at fn bb (SOME ld) v` by simp[MEM] >>
@@ -1143,13 +1150,13 @@ Theorem mm_dload_other_unchanged[local]:
 Proof
   strip_tac >>
   qspecl_then [`pairs`, `i`] strip_assume_tac mm_dload_transform_cases
-  >- (`MEM dp (find_dload_pairs (dfg_build_function fn) bb.bb_instructions)` by metis_tac[] >>
-      drule_then strip_assume_tac mm_dload_pair_provenance >>
+  >- (`MEM dp (find_dload_pairs (dfg_build_function fn) insts)` by metis_tac[] >>
+      drule_all_then strip_assume_tac mm_dload_pair_provenance >>
       `MEM ld (fn_insts fn)` by
         metis_tac[MEM_fn_insts_blocks_iff, venomInstTheory.fn_insts_def] >>
       `i = ld` by metis_tac[fn_insts_id_unique, wf_function_def] >> gvs[]) >>
-  `MEM dp (find_dload_pairs (dfg_build_function fn) bb.bb_instructions)` by metis_tac[] >>
-  drule_then strip_assume_tac mm_dload_pair_provenance >>
+  `MEM dp (find_dload_pairs (dfg_build_function fn) insts)` by metis_tac[] >>
+  drule_all_then strip_assume_tac mm_dload_pair_provenance >>
   `i = st` by metis_tac[fn_insts_id_unique, wf_function_def] >> gvs[]
 QED
 
@@ -1230,8 +1237,8 @@ Proof
   strip_tac >> rpt strip_tac >>
   qpat_x_assum `vars = _` SUBST_ALL_TAC >>
   fs[pred_setTheory.IN_GSPEC_IFF] >>
-  `MEM dp (find_dload_pairs (dfg_build_function fn) bb.bb_instructions)` by metis_tac[] >>
-  drule_then strip_assume_tac mm_dload_pair_provenance >>
+  `MEM dp (find_dload_pairs (dfg_build_function fn) insts)` by metis_tac[] >>
+  drule_all_then strip_assume_tac mm_dload_pair_provenance >>
   `MEM ld (fn_insts fn) /\ MEM ld' (fn_insts fn)` by
     metis_tac[MEM_fn_insts_blocks_iff, venomInstTheory.fn_insts_def] >>
   `ld = ld'` by metis_tac[fn_insts_id_unique, wf_function_def] >>
@@ -1247,8 +1254,8 @@ Theorem mm_dload_static_mem_ok[local]:
   (!dp. MEM dp pairs /\ dp.dp_mstore_id = i.inst_id ==>
     ?v. i.inst_opcode = MSTORE /\ i.inst_operands = [dp.dp_dst; Var v] /\
         mm_dload_cached dp.dp_src v s) /\
-  mm_mem_ok L eom ctx fn i s ==>
-  mm_mem_ok L eom ctx
+  static_mem_ok eom ctx fn i s ==>
+  static_mem_ok eom ctx
     (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks)
     (transform_dload_inst pairs i) t
 Proof
@@ -1271,6 +1278,58 @@ Proof
   fs[arithmeticTheory.ADD_COMM]
 QED
 
+Theorem mm_dload_zero_write[local]:
+  fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
+  MEM i (fn_insts fn) /\ mm_zero_write fn i /\
+  fn' = fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks ==>
+  mm_zero_write fn' (transform_dload_inst pairs i)
+Proof
+  strip_tac >>
+  `transform_dload_inst pairs i = i` by
+    (qspecl_then [`pairs`, `i`] strip_assume_tac mm_dload_transform_cases >> simp[]
+     >- (`MEM dp (find_dload_pairs (dfg_build_function fn) insts)` by metis_tac[] >>
+         drule_all_then strip_assume_tac mm_dload_pair_provenance >>
+         `MEM ld (fn_insts fn)` by
+           metis_tac[MEM_fn_insts_blocks_iff, venomInstTheory.fn_insts_def] >>
+         `i = ld` by metis_tac[fn_insts_id_unique, wf_function_def] >>
+         gvs[mm_zero_write_def, is_zero_store_def, is_calldatasize_copy_def]) >>
+     `MEM dp (find_dload_pairs (dfg_build_function fn) insts)` by metis_tac[] >>
+     drule_all_then strip_assume_tac mm_dload_pair_provenance >>
+     `i = st` by metis_tac[fn_insts_id_unique, wf_function_def] >>
+     gvs[mm_zero_write_def, is_zero_store_def, is_calldatasize_copy_def,
+         operand_lit_val_def]) >>
+  qpat_assum `transform_dload_inst pairs i = i` (fn th =>
+    pure_rewrite_tac[th, mm_zero_write_def]) >>
+  qpat_x_assum `mm_zero_write fn i` (strip_assume_tac o REWRITE_RULE[mm_zero_write_def])
+  >- simp[] >>
+  `?dst src size v producer.
+      i.inst_opcode = CALLDATACOPY /\ i.inst_operands = [dst; src; size] /\
+      IS_SOME (operand_lit_val dst) /\ IS_SOME (operand_lit_val size) /\
+      operand_var src = SOME v /\
+      dfg_get_def (dfg_build_function fn) v = SOME producer /\
+      producer.inst_opcode = CALLDATASIZE` by
+    (qpat_x_assum `is_calldatasize_copy _ _` mp_tac >>
+     simp[NoAsms, is_calldatasize_copy_def] >>
+     rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `wf_function fn' /\ wf_ssa fn'` by
+    metis_tac[selected_dload_function_wf, mm_dload_function_ssa] >>
+  `MEM producer (fn_insts fn) /\ MEM v producer.inst_outputs` by
+    metis_tac[dfg_build_function_correct] >>
+  `transform_dload_inst pairs producer = producer` by
+    (irule mm_dload_other_unchanged >> simp[] >>
+     qexistsl [`bb`, `fn`, `insts`] >> simp[]) >>
+  `MEM producer (fn_insts fn')` by
+    (qpat_x_assum `fn' = _` SUBST1_TAC >>
+     fs[venomInstTheory.fn_insts_def, MEM_fn_insts_blocks_iff] >>
+     simp[MEM_MAP, PULL_EXISTS, transform_block_dload_def] >> metis_tac[]) >>
+  `dfg_get_def (dfg_build_function fn') v = SOME producer` by
+    metis_tac[mm_dfg_build_matches, wf_ssa_def, mm_dfg_matches_defines] >>
+  disj2_tac >> qpat_x_assum `fn' = _` kall_tac >> simp[is_calldatasize_copy_def]
+QED
+
 Theorem mm_dload_step_equiv[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\
   (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
@@ -1289,8 +1348,8 @@ Proof
   `!x. MEM (Var x) (transform_dload_inst pairs i).inst_operands ==> x NOTIN vars` by
     metis_tac[mm_dload_removed_operand_avoid] >>
   qspecl_then [`pairs`, `i`] strip_assume_tac mm_dload_transform_cases
-  >- (`MEM dp (find_dload_pairs (dfg_build_function fn) bb.bb_instructions)` by metis_tac[] >>
-      drule_then strip_assume_tac mm_dload_pair_provenance >>
+  >- (`MEM dp (find_dload_pairs (dfg_build_function fn) insts)` by metis_tac[] >>
+      drule_all_then strip_assume_tac mm_dload_pair_provenance >>
       `MEM ld (fn_insts fn)` by
         metis_tac[MEM_fn_insts_blocks_iff, venomInstTheory.fn_insts_def] >>
       `i = ld` by metis_tac[fn_insts_id_unique, wf_function_def] >>
@@ -1345,7 +1404,11 @@ Proof
   conj_tac >- metis_tac[mm_dload_step_equiv] >>
   `!x. MEM (Var x) (transform_dload_inst pairs i).inst_operands ==> x NOTIN vars` by
     metis_tac[mm_dload_removed_operand_avoid] >>
-  metis_tac[mm_dload_static_mem_ok]
+  disch_tac >> irule mm_mem_ok_transport >>
+  qexistsl [`fn`, `i`, `s`] >> simp[] >> rpt conj_tac
+  >- fs[state_equiv_def]
+  >- (strip_tac >> metis_tac[mm_dload_zero_write]) >>
+  strip_tac >> drule_all mm_dload_static_mem_ok >> simp[]
 QED
 
 Theorem mm_dload_phi_image[local]:
@@ -1427,8 +1490,8 @@ Proof
      simp[Once exec_block_def]) >>
   `result_equiv vars (step_inst fuel ctx i s)
     (step_inst fuel ctx (transform_dload_inst pairs i) t) /\
-   (static_mem_ok eom ctx fn i s ==>
-     static_mem_ok eom ctx
+   (mm_mem_ok L eom ctx fn i s ==>
+     mm_mem_ok L eom ctx
        (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks)
        (transform_dload_inst pairs i) t)` by
     metis_tac[mm_dload_reachable_inst] >>
@@ -1446,7 +1509,7 @@ Resume mm_dload_block_equiv[steps]:
   qpat_x_assum `vars = _` kall_tac >>
   qpat_x_assum `EVERY _ (trace_block _ _ _ _ _ _ _)` mp_tac >>
   simp[Once trace_defs, EVERY_APPEND] >> strip_tac >>
-  `EVERY (\((p,k,id),f,j,u). p = [] ==> static_mem_ok eom ctx f j u)
+  `EVERY (\((p,k,id),f,j,u). p = [] ==> mm_mem_ok L eom ctx f j u)
     (trace_step [] d fuel ctx
       (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks)
       (transform_dload_inst pairs i) t)` by
@@ -1538,13 +1601,13 @@ Resume mm_dload_blocks_equiv[phis]:
     (qpat_x_assum `~(?err. run_blocks _ _ _ _ = _)` mp_tac >>
      simp[Once run_blocks_def, Abbr `se`] >>
      Cases_on `exec_block fuel ctx b (sp with vs_inst_idx := phi_prefix_length b.bb_instructions)` >> simp[]) >>
-  `EVERY (\((p,k,id),f,i,u). p = [] ==> static_mem_ok eom ctx f i u)
+  `EVERY (\((p,k,id),f,i,u). p = [] ==> mm_mem_ok L eom ctx f i u)
     (trace_block [] (SUC d) fuel ctx fn b se)` by
     (qpat_x_assum `EVERY _ (trace_blocks _ _ _ _ _ _)` mp_tac >>
      simp[Once trace_defs, EVERY_APPEND, Abbr `se`]) >>
   `result_equiv vars (exec_block fuel ctx b se)
       (exec_block fuel ctx (transform_block_dload pairs b) te) /\
-    EVERY (\((p,k,id),f,i,u). p = [] ==> static_mem_ok eom ctx f i u)
+    EVERY (\((p,k,id),f,i,u). p = [] ==> mm_mem_ok L eom ctx f i u)
       (trace_block [] (SUC d) fuel ctx
         (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks)
         (transform_block_dload pairs b) te)` by
@@ -1632,7 +1695,7 @@ Resume mm_dload_visit_correct[execution]:
   `result_equiv vars (run_function fuel ctx fn s)
     (run_function fuel ctx
       (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks) s) /\
-   EVERY (\((p,d,id),f,i,t). p = [] ==> static_mem_ok eom ctx f i t)
+   EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
     (trace_function fuel ctx
       (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks) s)` by
     (simp[run_function_def, trace_function_def, mm_dload_function_entry] >>
@@ -1644,7 +1707,7 @@ Resume mm_dload_visit_correct[execution]:
         metis_tac[]) >>
      gvs[Abbr `vars`, run_function_def, trace_function_def,
        stateEquivProofsTheory.state_equiv_refl] >>
-     qexists `bb` >> simp[]) >>
+     qexists `bb` >> simp[] >> qexists `insts` >> simp[]) >>
   reverse conj_tac >- simp[] >>
   qpat_x_assum `result_equiv _ _ _` mp_tac >>
   Cases_on `run_function fuel ctx fn s` >>
