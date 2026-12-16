@@ -65,7 +65,10 @@ Theorem ctor_actual_member_setup_narrow_fragment:
   abi_decode_member_setup dst src DLOAD (Lit 0w) hi dyn ao vo st = (ops,st') /\
   eval_operand src initial = SOME (n2w sb) /\ eval_operand dst initial = SOME (n2w d) /\
   (dyn ==> abi_decode_load DLOAD (n2w (sb + ao) : bytes32) initial = n2w payload_off /\
-    sb + payload_off < dimword (:256)) /\
+    sb + payload_off < dimword (:256) /\
+    (hi = Lit 0w \/ ?bound. eval_operand hi initial = SOME (n2w bound) /\
+      sb + payload_off <= bound /\ bound < dimword (:256))) /\
+  (dyn /\ hi <> Lit 0w ==> abi_decoder_operand_live st.cs_next_var hi) /\
   abi_decoder_operand_live st.cs_next_var src /\ abi_decoder_operand_live st.cs_next_var dst /\
   st'.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st initial ==>
   frag_exec ctx st st' (\s. s = initial)

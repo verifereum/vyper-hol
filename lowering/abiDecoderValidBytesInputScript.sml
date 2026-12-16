@@ -59,7 +59,7 @@ Proof
      asm_simp_tac bool_ss [] >> decide_tac) >>
   `vyper_decode_valid_enc at bs` by metis_tac[] >>
   drule_all abi_valid_bytes_decode >> strip_tac >>
-  `base_op <> Lit 0w ==>
+  `base_op <> Lit 0w \/ opc = MLOAD ==>
     B + sb + 32 + LENGTH payload <= d \/ d + abi_decode_bytes_copy_size n <= B + sb` by
     (strip_tac >> `opc = MLOAD` by metis_tac[] >>
      qpat_x_assum `opc = MLOAD ==> _` drule >>

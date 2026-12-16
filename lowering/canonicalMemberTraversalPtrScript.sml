@@ -60,8 +60,8 @@ Proof
   strip_tac >>
   `eval_operand (Var root) s = SOME (n2w d)` by simp[eval_operand_def] >>
   drule_all (SRULE [abi_decode_source_opcode_def]
-    (Q.INST [`opc` |-> `CALLDATALOAD`, `limit_st` |-> `st'`]
-      (calldata_pos abi_decode_member_setup_reentry))) >> strip_tac >>
+    (Q.INST [`opc` |-> `CALLDATALOAD`, `hi` |-> `Lit 0w`,
+      `limit_st` |-> `st'`] (calldata_pos abi_decode_member_setup_reentry))) >> strip_tac >>
   drule_all (SRULE [abi_decode_source_opcode_def]
     (Q.INST [`opc` |-> `CALLDATALOAD`] abi_decode_member_setup_shape)) >> strip_tac >>
   `w2n (n2w d : bytes32) + vo < dimword (:256)` by simp[w2n_n2w, LESS_MOD] >>
