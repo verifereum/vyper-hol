@@ -38,9 +38,9 @@ Proof
 QED
 
 Theorem bytestring_endpoint_physical_frame:
-  compile_abi_decode_to_buf dst src opc (Lit 0w) (Lit 0w) (DecBytestring n) sa = ((),sb) /\
-  abi_decode_source_opcode opc /\ eval_operand src s = SOME sw /\
-  eval_operand dst s = SOME dw /\ abi_decode_load opc sw s = n2w cnt /\
+  compile_abi_decode_to_buf dst src CALLDATALOAD (Lit 0w) (Lit 0w) (DecBytestring n) sa = ((),sb) /\
+  eval_operand src s = SOME sw /\
+  eval_operand dst s = SOME dw /\ abi_decode_load CALLDATALOAD sw s = n2w cnt /\
   cnt <= n /\ n < dimword (:256) /\
   abi_decode_bytes_copy_size n < dimword (:256) /\ fresh_vars_wrt sa s /\
   run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := k) ==>
@@ -51,9 +51,11 @@ Proof
   strip_tac >>
   `eval_operand src s = SOME (n2w (w2n sw)) /\
    eval_operand dst s = SOME (n2w (w2n dw)) /\
-   abi_decode_load opc (n2w (w2n sw):bytes32) s = n2w cnt /\
+   abi_decode_load CALLDATALOAD (n2w (w2n sw):bytes32) s = n2w cnt /\
    w2n sw < dimword (:256) /\ w2n dw < dimword (:256)` by
     simp[wordsTheory.w2n_lt] >>
+  `abi_decode_source_opcode CALLDATALOAD /\ CALLDATALOAD <> MLOAD` by
+    simp[abi_decode_source_opcode_def] >>
   drule_all abi_decode_bytes_sentinel_sequence >> strip_tac >>
   gvs[] >> gvs[abi_decode_frame_def, fresh_vars_wrt_def] >> gvs[]
 QED
@@ -124,8 +126,7 @@ Resume source_primitive_decoder_ptr[bytes]:
     gvs[abi_decode_source_def] >>
   `abi_decode_load CALLDATALOAD (n2w srcpos : bytes32) s = n2w (LENGTH bs)` by
     (irule canonical_bytes_count_load >> simp[]) >>
-  drule_all (SRULE [abi_decode_source_opcode_def]
-    (Q.INST [`opc` |-> `CALLDATALOAD`] bytestring_endpoint_physical_frame)) >>
+  drule_all bytestring_endpoint_physical_frame >>
   strip_tac >> qexistsl_tac [`s'`, `G'`, `tn'`] >>
   gvs[w2n_n2w, LESS_MOD, abi_decode_bytes_copy_size_def, mem_agree_outside_def]
 QED
@@ -290,7 +291,7 @@ Theorem zero_offset_member_setup_certificate[local]:
 Proof
   strip_tac >>
   drule_all (SRULE [abi_decode_source_opcode_def]
-    (Q.INST [`dyn` |-> `F`, `opc` |-> `CALLDATALOAD`, `limit_st` |-> `st'`]
-      (calldata_pos abi_decode_member_setup_reentry))) >>
+    (Q.INST [`dyn` |-> `F`, `opc` |-> `CALLDATALOAD`, `hi` |-> `Lit 0w`,
+      `limit_st` |-> `st'`] (calldata_pos abi_decode_member_setup_reentry))) >>
   strip_tac >> qexists_tac `t` >> gvs[]
 QED

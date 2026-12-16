@@ -3,12 +3,12 @@ Theory exprSimAbiDecodePrimitiveOwned
 Ancestors
   loweringStateRelDefs
   exprSimAbiDecodeOwnedContext exprSimAbiDecodeMemberExecute exprSimAbiDecodeAbortReentry
-  abiDecoderPrimitiveFetched abiDecoderBytestringOutcome abiDecoderWordOutcome
+  abiDecoderBytestringOutcome abiDecoderWordOutcome
   abiDecoderReentry abiDecoderReentryPointer abiDecoderVarSequence abiDecoderVarExtend
   abiDecoderSiteEffect actualDecoderSites abiDecoderScalarOutcome abiDecoderContract
   abiDecoderBytestringSource abiDecoderCoherence exprLowering compileEnv vyperABI
   contractABI vyperValue abiDecoderFiniteControl abiDecoderSequenceReach
-  abiDecoderBytes abiDecoderBytesTyped abiDecoderBytesPhases abiDecoderFrame
+  abiDecoderBytes abiDecoderBytesRuntime abiDecoderBytesTyped abiDecoderBytesPhases abiDecoderFrame
   abiDecoderClampedWord exprSimAbiDecodeSiteProvenance valueEncodingProps abiCanonicalHeadSize
   venomExecSemantics venomState venomInst exprLoweringProps list arithmetic valueEncodingProofs
 
@@ -129,12 +129,13 @@ QED
 
 Theorem abi_decode_bytestring_source_reentry:
   compile_abi_decode_to_buf dst src MLOAD base_op hi (DecBytestring n) st = ((),st') /\
-  base_op <> Lit 0w /\ hi <> Lit 0w /\
+  hi <> Lit 0w /\
   eval_operand src s = SOME(n2w pos) /\ eval_operand base_op s = SOME(n2w B) /\
   eval_operand dst s = SOME(n2w d) /\ eval_operand hi s = SOME(n2w H) /\
   pos < dimword(:256) /\ B+H < dimword(:256) /\
+  pos+32+n < dimword(:256) /\
   d+abi_decode_bytes_copy_size n < dimword(:256) /\
-  (B+H <= d \/ d+abi_decode_bytes_copy_size n <= B) /\
+  (B+H <= d \/ d+abi_decode_bytes_copy_size n <= B+pos) /\
   EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op;hi] /\
   st'.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s /\
   next <= st.cs_next_var /\ decode_site_resources ctx func s /\
@@ -167,7 +168,7 @@ Proof
     (abi_decoder_prune_vars st.cs_next_var s).vs_memory` by
     simp[abi_decoder_prune_vars_def] >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decoder_bytes_opcodes >> strip_tac >>
+  drule abi_decoder_bytes_opcodes >> strip_tac >>
   `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts st st')` by
     (fs[EVERY_MEM, abi_word_opcode_def, abi_bytes_opcode_def,
        abi_decoder_reentry_opcode_def] >> metis_tac[]) >>
@@ -243,6 +244,15 @@ Proof
     simp[pred_setTheory.SUBSET_DEF] >>
   `d+32 <= s.vs_alloca_next` by
     (qpat_x_assum `abi_decode_owned _ _ _ _ _` mp_tac >> simp[abi_decode_owned_def]) >>
+  qabbrev_tac `origin = abi_decode_source_origin base_op B` >>
+  `origin <= B` by
+    (Cases_on `base_op = Lit 0w` >> simp[Abbr `origin`, abi_decode_source_origin_def]) >>
+  `origin+pos+32 <= origin+LENGTH bs /\
+   (B-origin)+(origin+LENGTH bs) < dimword(:256)` by decide_tac >>
+  `abi_decode_source_view (vyper_to_abi_type env ty) bs pos =
+    mem_bytes_at ((B-origin)+(origin+pos)) 32 s.vs_memory` by
+    (qpat_assum `abi_decode_source_view _ _ _ = _` mp_tac >>
+     `(B-origin)+(origin+pos) = B+pos` by decide_tac >> simp[]) >>
   drule_all abi_decode_scalar_source_reentry >>
   strip_tac
   >- (drule_all abi_decoder_run_sequence_prefix >> strip_tac >>
@@ -308,8 +318,36 @@ Proof
     (emitted_insts st last)` by (fs[EVERY_MEM] >> metis_tac[]) >>
   `d+abi_decode_bytes_copy_size n <= s.vs_alloca_next` by
     (qpat_x_assum `abi_decode_owned _ _ _ _ _` mp_tac >> simp[abi_decode_owned_def]) >>
-  drule_all abi_decode_bytestring_source_reentry >>
-  disch_then (qspec_then `env` strip_assume_tac)
+  qabbrev_tac `origin = abi_decode_source_origin base_op B` >>
+  `origin <= B` by
+    (Cases_on `base_op = Lit 0w` >> simp[Abbr `origin`, abi_decode_source_origin_def]) >>
+  `s.vs_alloca_next < 2 ** 254` by
+    (qpat_assum `decode_site_resources _ _ _` mp_tac >>
+     simp_tac bool_ss [decode_site_resources_def, alloca_room_def] >>
+     strip_tac >> decide_tac) >>
+  `32+n <= abi_decode_bytes_copy_size n` by
+    (mp_tac (Q.INST [`c` |-> `n`] abi_decode_bytes_round_bounds) >>
+     simp_tac bool_ss [abi_decode_bytes_copy_size_def] >> decide_tac) >>
+  `2 * 2 ** 254 <= 2 ** 256` by EVAL_TAC >>
+  `origin+pos < dimword(:256) /\
+   origin+pos+32+n < dimword(:256) /\
+   (B-origin)+(origin+LENGTH bs) < dimword(:256)` by
+    (simp_tac bool_ss [wordsTheory.dimword_def, venomMemPropsTheory.dimindex_256] >> decide_tac) >>
+  SUBGOAL_THEN ``(B-origin)+(origin+LENGTH (bs:word8 list)) <= d \/
+    d+abi_decode_bytes_copy_size n <= (B-origin)+(origin+pos)`` assume_tac
+  >- decide_tac >>
+  `abi_decode_source_view (vyper_to_abi_type env (BaseT bt)) bs pos =
+    mem_bytes_at ((B-origin)+(origin+pos)) ((origin+LENGTH bs)-(origin+pos)) s.vs_memory` by
+    (qpat_assum `abi_decode_source_view _ _ _ = _` mp_tac >>
+     `(B-origin)+(origin+pos) = B+pos /\
+      (origin+LENGTH bs)-(origin+pos) = LENGTH bs-pos` by decide_tac >> simp[]) >>
+  mp_tac (Q.INST [`B` |-> `B-origin`, `pos` |-> `origin+pos`,
+    `H` |-> `origin+LENGTH bs`, `st'` |-> `last`,
+    `bs` |-> `abi_decode_source_view (vyper_to_abi_type env (BaseT bt)) bs pos`,
+    `writes` |-> `scratch UNION {a | d <= a /\ a < d+type_memory_bytes ce (BaseT bt)}`]
+    abi_decode_bytestring_source_reentry) >>
+  (impl_tac >- asm_simp_tac bool_ss []) >>
+  strip_tac
   >- (drule_all abi_decoder_run_sequence_prefix >> strip_tac >>
       simp_tac bool_ss [abi_decode_context_result_def] >> disj1_tac >>
       qexistsl_tac [`t'`, `v`] >>
@@ -323,7 +361,8 @@ Proof
   drule_all abi_decoder_run_sequence_abort >>
   disch_then (qspec_then `ctx` strip_assume_tac) >>
   simp_tac bool_ss [abi_decode_context_result_def, Dabort_def] >> disj2_tac >>
-  qexists `t with vs_inst_idx := n'` >> conj_tac
+  rename1 `run_from 0 ctx fn s = Abort Revert_abort (t with vs_inst_idx := abort_idx)` >>
+  qexists `t with vs_inst_idx := abort_idx` >> conj_tac
   >- (qexists `0` >> asm_rewrite_tac[]) >> fs[vyper_to_abi_type_def]
 QED
 
