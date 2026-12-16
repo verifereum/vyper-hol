@@ -21,7 +21,7 @@ Definition abi_malformed_constructor_def:
     !B L xs p d dstid live ceiling incoming
         (H:(bool # bytes32 # type_value) list # num list).
       en.cs_next_var <= ceiling.cs_next_var /\
-      (case di of DecPrimWord clamp => p + 32 <= L | _ => T) ==>
+      (case di of DecPrimWord clamp => p + 32 <= L | _ => p <= L) ==>
       frag_exec ctx st en
         (\v. v = incoming /\
           abi_malformed_entry H ctx func cenv cx es st
@@ -366,7 +366,7 @@ Proof
   metis_tac[LESS_EQ_REFL, LESS_EQ_ADD]
 QED
 
-Theorem abi_malformed_complex_end_guard_writes[local]:
+Theorem abi_malformed_complex_end_guard_writes:
   abi_decode_complex_end_guard src hi H st = ((),en) ==>
   EVERY (\i. (fresh_write_op i.inst_opcode \/
                abi_decode_source_opcode i.inst_opcode) /\
@@ -406,27 +406,25 @@ Proof
      not_fresh_at_def, eval_operand_def, lookup_var_def]
 QED
 
-Theorem abi_malformed_empty_reflected_run:
-  compile_abi_decode_to_buf dst src MLOAD base_op hi (DecComplex dynamic []) st = ((),en) /\
+Theorem abi_malformed_aggregate_end_guard_run:
+  abi_decode_complex_end_guard src hi k st = ((),en) /\ p+k < dimword (:256) /\
   en.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s /\
   abi_malformed_entry HZ ctx func cenv cx es st sites dstid live
     base_op hi src dst B L xs p d outsz s ==>
   (?t. run_inst_seq (emitted_insts st en) s = Abort Revert_abort t) \/
-  (?t. run_inst_seq (emitted_insts st en) s = OK t /\ p <= L /\
+  (?t. run_inst_seq (emitted_insts st en) s = OK t /\ p+k <= L /\
     abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s t /\
     fresh_vars_wrt ceiling t)
 Proof
-  simp_tac bool_ss [abi_decode_empty_complex_phases] >> strip_tac >>
+  strip_tac >>
   `hi <> Lit 0w /\ eval_operand src s = SOME (n2w p) /\
    eval_operand hi s = SOME (n2w L) /\ p < dimword (:256) /\
    L < dimword (:256) /\
    abi_decoder_operand_live st.cs_next_var src /\
    abi_decoder_operand_live st.cs_next_var hi` by
     (fs[abi_malformed_entry_def, abi_malformed_allocated_window_def] >> decide_tac) >>
-  fs[] >>
-  Cases_on `p <= L`
-  >- (drule_all (SIMP_RULE (srw_ss()) []
-         (Q.INST [`head_sz` |-> `0:num`] abi_decode_complex_end_guard_reentry)) >>
+  Cases_on `p+k <= L`
+  >- (drule_all abi_decode_complex_end_guard_reentry >>
       strip_tac >>
       `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s actual` by
         (`stmt_state_rel HZ ctx func cenv cx es s` by fs[abi_malformed_entry_def] >>
@@ -444,11 +442,27 @@ Proof
    eval_operand hi (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w L) /\
    fresh_vars_wrt st (abi_decoder_prune_vars st.cs_next_var s)` by
     simp[abi_decoder_prune_eval, abi_decoder_prune_fresh] >>
-  `L < p` by decide_tac >>
-  drule_all (SIMP_RULE (srw_ss()) []
-    (Q.INST [`k` |-> `0:num`, `s` |-> `abi_decoder_prune_vars st.cs_next_var s`]
-      abi_decode_complex_end_revert)) >> strip_tac >>
+  `L < p+k` by decide_tac >>
+  drule_all (Q.INST [`s` |-> `abi_decoder_prune_vars st.cs_next_var s`]
+    abi_decode_complex_end_revert) >> strip_tac >>
   disj1_tac >> drule_all abi_decoder_sequence_revert_reentry >> simp[]
+QED
+
+Theorem abi_malformed_empty_reflected_run:
+  compile_abi_decode_to_buf dst src MLOAD base_op hi (DecComplex dynamic []) st = ((),en) /\
+  en.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s /\
+  abi_malformed_entry HZ ctx func cenv cx es st sites dstid live
+    base_op hi src dst B L xs p d outsz s ==>
+  (?t. run_inst_seq (emitted_insts st en) s = Abort Revert_abort t) \/
+  (?t. run_inst_seq (emitted_insts st en) s = OK t /\ p <= L /\
+    abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s t /\
+    fresh_vars_wrt ceiling t)
+Proof
+  simp_tac bool_ss [abi_decode_empty_complex_phases] >> strip_tac >>
+  `hi <> Lit 0w /\ p < dimword (:256)` by fs[abi_malformed_entry_def] >>
+  fs[] >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`k` |-> `0:num`] abi_malformed_aggregate_end_guard_run)) >> simp[]
 QED
 
 Theorem abi_malformed_empty_source:

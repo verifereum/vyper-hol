@@ -14,7 +14,7 @@ Definition abi_malformed_constructor_outcome_def:
     !B L xs p d dstid live ceiling incoming
         (H:(bool # bytes32 # type_value) list # num list).
       en.cs_next_var <= ceiling.cs_next_var /\
-      (case di of DecPrimWord clamp => p + 32 <= L | _ => T) /\
+      (case di of DecPrimWord clamp => p + 32 <= L | _ => p <= L) /\
       abi_malformed_entry H ctx func cenv cx es st
         (abi_malformed_scratch_sites st en func) dstid live
         base_op hi src dst B L xs p d outsz incoming /\
@@ -151,7 +151,7 @@ Theorem abi_malformed_constructor_outcome_continue:
   abi_malformed_constructor_outcome env ty di ctx func cenv cx es st en
     base_op hi src dst outsz /\ fn_has_code st en func /\
   en.cs_next_var <= ceiling.cs_next_var /\
-  (case di of DecPrimWord clamp => p + 32 <= L | _ => T) /\
+  (case di of DecPrimWord clamp => p + 32 <= L | _ => p <= L) /\
   abi_malformed_entry H ctx func cenv cx es st
     (abi_malformed_scratch_sites st en func) dstid live
     base_op hi src dst B L xs p d outsz incoming /\
