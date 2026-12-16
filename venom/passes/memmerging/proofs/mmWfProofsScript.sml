@@ -16,6 +16,25 @@ Ancestors
   passTransform
 
 (* Label preservation: transforms don't change block labels *)
+Theorem mm_transform_mode_label[simp]:
+  (FST (mm_transform_mode apply mode (bb,dfg,s))).bb_label = bb.bb_label
+Proof
+  simp[mm_transform_mode_def] >> pairarg_tac >> simp[]
+QED
+
+Theorem mm_transform_modes_label:
+  !modes bb dfg s.
+    (FST (FOLDL (\acc mode. mm_transform_mode apply mode acc)
+      (bb,dfg,s) modes)).bb_label = bb.bb_label
+Proof
+  Induct >> simp[] >> rpt gen_tac >>
+  qabbrev_tac `phase = mm_transform_mode apply h (bb,dfg,s)` >>
+  PairCases_on `phase` >> simp[] >>
+  qpat_x_assum `Abbrev _` (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  mp_tac (Q.INST [`mode` |-> `h`] mm_transform_mode_label) >>
+  asm_rewrite_tac[] >> simp[]
+QED
+
 Theorem transform_block_mode_label[simp]:
   !dfg mode bb.
     (transform_block_mode dfg mode bb).bb_label = bb.bb_label
@@ -27,7 +46,7 @@ Theorem transform_block_memzero_label[simp]:
   !dfg bb.
     (transform_block_memzero dfg bb).bb_label = bb.bb_label
 Proof
-  simp[transform_block_memzero_def]
+  rpt gen_tac >> simp[transform_block_memzero_def] >> pairarg_tac >> simp[]
 QED
 
 Theorem transform_block_dload_label[simp]:
@@ -41,8 +60,11 @@ Theorem transform_block_label[simp]:
   !dfg bb.
     (transform_block dfg bb).bb_label = bb.bb_label
 Proof
-  simp[transform_block_def, transform_block_mode_def,
-       transform_block_memzero_def, transform_block_dload_def]
+  rpt gen_tac >>
+  simp_tac std_ss [transform_block_def, mm_transform_block_def, LET_THM] >>
+  pairarg_tac >> simp[] >>
+  qpat_x_assum `FOLDL _ _ _ = _` (mp_tac o AP_TERM ``\t:(basic_block # dfg_analysis # unit). (FST t).bb_label``) >>
+  simp[mm_transform_modes_label]
 QED
 
 (* ===== inst_wf preservation ===== *)
@@ -350,7 +372,9 @@ Theorem find_dload_pair_mstore_in_uses[local]:
       use_inst.inst_opcode = MSTORE /\ dp.dp_mstore_id = use_inst.inst_id
 Proof
   rpt strip_tac >>
-  gvs[find_dload_mstore_pair_def, AllCaseEqs()] >> metis_tac[]
+  gvs[find_dload_mstore_pair_def, AllCaseEqs()] >>
+  qexistsl_tac [`use_inst`,`out_var`] >>
+  fs[dload_store_destination_def, AllCaseEqs()]
 QED
 
 (* apply_groups_inst/apply_memzero_inst identity when not in nop_set/rep_map *)
@@ -1211,7 +1235,7 @@ Proof
       CASE_TAC >> simp[mk_dloadbytes_inst_def])
   >- (rpt strip_tac >>
       `transform_dload_inst
-        (find_dload_pairs (dfg_build_function fn) src.bb_instructions) inst = inst` by
+        (find_dload_pairs (dfg_build_function fn) insts) inst = inst` by
         (irule selected_dload_inst_unchanged >> simp[] >>
          metis_tac[MEM_fn_insts]) >> simp[])
   >> strip_tac >> irule selected_dload_inst_unchanged >> simp[] >>
@@ -1278,8 +1302,9 @@ Theorem selected_dload_succs:
 Proof
   rpt strip_tac >> irule bb_succs_same_last_general >>
   `LAST (transform_block_dload
-     (find_dload_pairs (dfg_build_function fn) src.bb_instructions) bb).bb_instructions =
-   LAST bb.bb_instructions` by (irule transform_block_dload_last >> simp[]) >>
+     (find_dload_pairs (dfg_build_function fn) insts) bb).bb_instructions =
+   LAST bb.bb_instructions` by
+    (irule transform_block_dload_last >> simp[] >> qexists_tac `src` >> simp[]) >>
   gvs[transform_block_dload_def, bb_well_formed_def]
 QED
 
@@ -1292,10 +1317,10 @@ Theorem selected_dload_all_reachable:
 Proof
   strip_tac >>
   qabbrev_tac `bt = transform_block_dload
-    (find_dload_pairs (dfg_build_function fn) src.bb_instructions)` >>
+    (find_dload_pairs (dfg_build_function fn) insts)` >>
   `!bb. MEM bb fn.fn_blocks ==> bb_succs (bt bb) = bb_succs bb` by
     (rpt strip_tac >> simp[Abbr `bt`] >> irule selected_dload_succs >>
-     fs[wf_function_def, EVERY_MEM]) >>
+     fs[wf_function_def, EVERY_MEM] >> qexists_tac `src` >> simp[]) >>
   `fn_cfg_edge (fn with fn_blocks := MAP bt fn.fn_blocks) = fn_cfg_edge fn` by
     (simp[FUN_EQ_THM, fn_cfg_edge_def, MEM_MAP, PULL_EXISTS, Abbr `bt`,
           transform_block_dload_label] >> metis_tac[]) >>
@@ -1567,10 +1592,46 @@ Proof
   gvs[]
 QED
 
-(* ===== Opcode PHI inequality lemmas ===== *)
+Theorem mm_memzero_group_edits_avoids:
+  (!cg. MEM cg groups ==> ~MEM id cg.cg_inst_ids) /\
+  memzero_group_edits groups = (ns,rs) ==>
+  ~MEM id ns /\ ALOOKUP rs id = NONE
+Proof
+  simp[memzero_group_edits_def] >>
+  `!gs nops reps nops' reps'.
+    (!cg. MEM cg gs ==> ~MEM id cg.cg_inst_ids) /\
+    ~MEM id nops /\ ALOOKUP reps id = NONE /\
+    FOLDL (\(nops,reps) cg.
+      case REVERSE cg.cg_inst_ids of
+        [] => (nops,reps)
+      | rep :: earlier => (REVERSE earlier ++ nops,(rep,cg)::reps))
+      (nops,reps) gs = (nops',reps') ==>
+    ~MEM id nops' /\ ALOOKUP reps' id = NONE` by
+    (Induct >> simp[] >> rpt gen_tac >>
+     Cases_on `REVERSE h.cg_inst_ids` >> simp[]
+     >- (strip_tac >>
+         first_x_assum (qspecl_then [`nops`,`reps`,`nops'`,`reps'`] mp_tac) >> simp[]) >>
+     rename1 `REVERSE h.cg_inst_ids = rep::earlier` >> strip_tac >>
+     `~MEM id (rep::earlier)` by metis_tac[MEM_REVERSE] >>
+     first_x_assum (qspecl_then
+       [`REVERSE earlier ++ nops`,`(rep,h)::reps`,`nops'`,`reps'`] mp_tac) >>
+     fs[MEM_APPEND]) >>
+  disch_tac >> first_x_assum (qspecl_then [`groups`,`[]`,`[]`,`ns`,`rs`] mp_tac) >>
+  simp[]
+QED
 
-(* ===== MAP bb_well_formed (for dload) ===== *)
-
+Theorem mm_memzero_groups_protected:
+  ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
+  MEM inst bb.bb_instructions /\
+  (inst.inst_opcode = PHI \/ is_terminator inst.inst_opcode) /\
+  MEM cg (scan_block_memzero dfg bb).mz_flushed ==>
+  ~MEM inst.inst_id cg.cg_inst_ids
+Proof
+  rpt strip_tac >>
+  drule_all scan_block_memzero_ids_from_bb_strong >> strip_tac >>
+  `inst' = inst` by metis_tac[all_distinct_map_inv] >>
+  gvs[is_terminator_def]
+QED
 
 (* Memzero sub-transform preserves bb_well_formed *)
 Theorem transform_block_memzero_wf:
@@ -1581,10 +1642,8 @@ Theorem transform_block_memzero_wf:
 Proof
   rpt strip_tac >>
   `bb.bb_instructions <> []` by fs[bb_well_formed_def] >>
-  `!i. MEM i bb.bb_instructions /\
-       i.inst_id = (LAST bb.bb_instructions).inst_id ==>
-       i = LAST bb.bb_instructions` by metis_tac[all_distinct_term_unique] >>
   simp[transform_block_memzero_def, LET_THM] >>
+  pairarg_tac >> simp[] >>
   irule flat_map_bb_well_formed >> simp[] >> rpt conj_tac >| [
     simp[apply_memzero_inst_nonempty],
     rw[apply_memzero_inst_def, EVERY_DEF] >> rpt CASE_TAC >>
@@ -1594,24 +1653,15 @@ Proof
     simp[mk_nop_from_def, mk_zero_store_inst_def,
          mk_calldatasize_inst_def, mk_memzero_calldatacopy_def, LET_THM],
     rpt strip_tac >>
-    `apply_memzero_inst
-       (nop_ids_of_groups dfg Mem2Mem bb.bb_instructions
-          (scan_block_memzero dfg bb).mz_flushed)
-       (rep_map_of_groups bb.bb_instructions
-          (scan_block_memzero dfg bb).mz_flushed)
-       inst = [inst]` suffices_by simp[EVERY_DEF] >>
-    irule apply_memzero_inst_identity >> conj_tac >| [
-      rpt strip_tac >> imp_res_tac nop_ids_mem >>
-      metis_tac[phi_id_not_in_memzero_scan],
-      Cases_on `ALOOKUP
-        (rep_map_of_groups bb.bb_instructions
-          (scan_block_memzero dfg bb).mz_flushed)
-        inst.inst_id` >> simp[] >>
-      imp_res_tac rep_map_mem >>
-      metis_tac[phi_id_not_in_memzero_scan]
-    ],
+    rename1 `memzero_group_edits _ = (ns,rs)` >>
+    `apply_memzero_inst ns rs inst = [inst]` suffices_by simp[] >>
+    irule apply_memzero_inst_identity >>
+    irule mm_memzero_group_edits_avoids >>
+    goal_assum (drule_at Any) >> metis_tac[mm_memzero_groups_protected],
     rpt strip_tac >> irule apply_memzero_inst_identity >>
-    imp_res_tac term_id_not_in_memzero_scan_weak >> gvs[LET_THM]
+    irule mm_memzero_group_edits_avoids >>
+    goal_assum (drule_at Any) >>
+    metis_tac[mm_memzero_groups_protected, MEM_LAST_NOT_NIL]
   ]
 QED
 
@@ -1646,6 +1696,103 @@ QED
 (* Mode sub-transform preserves bb_well_formed.
    Weakened: mode_load precondition requires inst_outputs <> [] (needed for
    intermediate blocks where dload creates empty-output DLOADBYTES). *)
+Theorem mm_copy_group_block_wf[local]:
+  (!st rep out u.
+    apply mode [(rep.inst_id,cg)] st rep = (out,u) /\
+    rep.inst_opcode <> PHI /\ ~is_terminator rep.inst_opcode ==>
+    out <> [] /\ EVERY (\i. i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode) out) /\
+  bb_well_formed bb /\
+  (!i. MEM i bb.bb_instructions /\ (i.inst_opcode = PHI \/ is_terminator i.inst_opcode) ==>
+       ~MEM i.inst_id cg.cg_inst_ids) /\
+  mm_apply_copy_group apply mode (bb.bb_instructions,dfg,s) cg = (ys,g,t) ==>
+  bb_well_formed (bb with bb_instructions := ys) /\
+  LAST ys = LAST bb.bb_instructions /\
+  (!i. MEM i ys /\ i.inst_opcode = PHI ==> MEM i bb.bb_instructions)
+Proof
+  strip_tac >>
+  qpat_x_assum `mm_apply_copy_group _ _ _ _ = _` mp_tac >>
+  simp[mm_apply_copy_group_def] >>
+  Cases_on `FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE bb.bb_instructions)` >>
+  simp[] >- (strip_tac >> gvs[] >> Cases_on `bb` >> fs[]) >>
+  rename1 `FIND _ _ = SOME rep` >>
+  `MEM rep bb.bb_instructions /\ MEM rep.inst_id cg.cg_inst_ids` by
+    (qpat_x_assum `FIND _ _ = SOME _` (fn th =>
+      assume_tac (MATCH_MP FIND_P th) >> assume_tac (MATCH_MP FIND_MEM th)) >>
+     fs[MEM_REVERSE]) >>
+  `rep.inst_opcode <> PHI /\ ~is_terminator rep.inst_opcode` by metis_tac[] >>
+  Cases_on `apply mode [(rep.inst_id,cg)] s rep` >> simp[] >>
+  rename1 `apply mode _ s rep = (out,u)` >>
+  strip_tac >> gvs[] >>
+  qmatch_goalsub_abbrev_tac `FLAT (MAP emit bb.bb_instructions)` >>
+  `out <> [] /\ EVERY (\i. i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode) out` by
+    (qpat_x_assum `!st rep out u. _` drule >> simp[]) >>
+  `!i. ~MEM i.inst_id cg.cg_inst_ids ==> emit i = [i]` by
+    (simp[Abbr `emit`] >> gen_tac >> strip_tac >>
+     `i.inst_id <> rep.inst_id` by metis_tac[] >> simp[] >>
+     metis_tac[nop_ids_of_group_subset, SUBSET_DEF]) >>
+  `!i. emit i = [i] \/
+    emit i <> [] /\ EVERY (\j. j.inst_opcode <> PHI /\ ~is_terminator j.inst_opcode) (emit i)` by
+    (simp[Abbr `emit`] >> rw[mk_nop_from_def, is_terminator_def]) >>
+  `!i. emit i <> []` by
+    (gen_tac >> qpat_assum `!i. emit i = [i] \/ _` (qspec_then `i` strip_assume_tac) >> simp[]) >>
+  `!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==> emit i = [i]` by
+    metis_tac[] >>
+  `bb.bb_instructions <> [] /\ is_terminator (LAST bb.bb_instructions).inst_opcode` by
+    fs[bb_well_formed_def] >>
+  `emit (LAST bb.bb_instructions) = [LAST bb.bb_instructions]` by
+    metis_tac[MEM_LAST_NOT_NIL] >>
+  conj_tac
+  >- (irule flat_map_bb_well_formed >> simp[] >>
+      conj_tac
+      >- (rpt strip_tac >>
+          qpat_assum `!i. emit i = [i] \/ _` (qspec_then `inst` strip_assume_tac) >>
+          fs[EVERY_MEM]) >>
+      rpt strip_tac >>
+      qpat_assum `!i. emit i = [i] \/ _` (qspec_then `inst` strip_assume_tac) >>
+      fs[EVERY_MEM]) >>
+  conj_tac
+  >- (irule last_flat_map_singleton >> simp[]) >>
+  rw[MEM_FLAT, MEM_MAP] >>
+  qpat_x_assum `!i. emit i = [i] \/ _` (qspec_then `y` strip_assume_tac) >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem mm_copy_groups_block_wf:
+  !groups bb dfg s ys g t.
+    (!cg st rep out u.
+      apply mode [(rep.inst_id,cg)] st rep = (out,u) /\
+      rep.inst_opcode <> PHI /\ ~is_terminator rep.inst_opcode ==>
+      out <> [] /\ EVERY (\i. i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode) out) /\
+    bb_well_formed bb /\
+    (!i. MEM i bb.bb_instructions /\ (i.inst_opcode = PHI \/ i = LAST bb.bb_instructions) ==>
+         !cg. MEM cg groups ==> ~MEM i.inst_id cg.cg_inst_ids) /\
+    FOLDL (mm_apply_copy_group apply mode) (bb.bb_instructions,dfg,s) groups = (ys,g,t) ==>
+    bb_well_formed (bb with bb_instructions := ys) /\ LAST ys = LAST bb.bb_instructions
+Proof
+  Induct >- simp[] >>
+  simp[] >> rpt gen_tac >> strip_tac >>
+  qabbrev_tac `mid = mm_apply_copy_group apply mode (bb.bb_instructions,dfg,s) h` >>
+  PairCases_on `mid` >>
+  qpat_x_assum `Abbrev _` (assume_tac o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  `!i. MEM i bb.bb_instructions /\ is_terminator i.inst_opcode ==> i = LAST bb.bb_instructions` by
+    (rpt strip_tac >>
+     qpat_x_assum `MEM i _` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
+     qpat_x_assum `bb_well_formed bb` (strip_assume_tac o REWRITE_RULE [bb_well_formed_def]) >>
+     gvs[] >> qpat_x_assum `!i. i < LENGTH _ /\ is_terminator _ ==> _` drule_all >>
+     simp[LAST_EL]) >>
+  `!i. MEM i bb.bb_instructions /\ (i.inst_opcode = PHI \/ is_terminator i.inst_opcode) ==>
+       ~MEM i.inst_id h.cg_inst_ids` by metis_tac[] >>
+  qpat_assum `!cg st rep out u. _` (qspec_then `h` assume_tac) >>
+  drule_all mm_copy_group_block_wf >> strip_tac >>
+  first_x_assum (qspecl_then [`bb with bb_instructions := mid0`,`mid1`,`mid2`,`ys`,`g`,`t`] mp_tac) >>
+  simp[] >> impl_tac
+  >- (rpt strip_tac
+      >- metis_tac[] >>
+      `bb.bb_instructions <> []` by fs[bb_well_formed_def] >>
+      metis_tac[MEM_LAST_NOT_NIL]) >>
+  strip_tac >> gvs[]
+QED
+
 Theorem transform_block_mode_wf:
   !fn dfg mode bb.
     dfg = dfg_build_function fn /\
@@ -1669,45 +1816,29 @@ Theorem transform_block_mode_wf:
     bb_well_formed (transform_block_mode dfg mode bb)
 Proof
   rpt strip_tac >>
-  `bb.bb_instructions <> []` by fs[bb_well_formed_def] >>
-  simp[transform_block_mode_def, LET_THM] >>
-  irule flat_map_bb_well_formed >> simp[] >> rpt conj_tac >| [
-    (* 1: non-empty *)
-    simp[apply_groups_inst_nonempty],
-    (* 2: non-terminator *)
-    rw[apply_groups_inst_def, EVERY_DEF, LET_THM] >> rpt CASE_TAC >>
-    simp[mk_nop_from_def, is_terminator_def,
-         mk_bulk_copy_inst_def, mk_load_inst_def,
-         mk_mstore_from_load_def, LET_THM] >>
-    Cases_on `mode` >> simp[mode_copy_opcode_def, mode_load_opcode_def, is_terminator_def],
-    (* 3: non-PHI *)
-    rw[apply_groups_inst_def, EVERY_DEF, LET_THM] >> rpt CASE_TAC >>
-    simp[mk_nop_from_def, mk_bulk_copy_inst_def,
-         mk_load_inst_def, mk_mstore_from_load_def] >>
-    Cases_on `mode` >> simp[mode_copy_opcode_def, mode_load_opcode_def],
-    (* 4: PHI identity — inst is PHI, show it's not in nop/rep sets *)
-    rpt strip_tac >>
-    `apply_groups_inst mode
-       (nop_ids_of_groups (dfg_build_function fn) mode bb.bb_instructions
-          (scan_block (dfg_build_function fn) mode bb).ss_flushed)
-       (rep_map_of_groups bb.bb_instructions
-          (scan_block (dfg_build_function fn) mode bb).ss_flushed)
-       inst = [inst]` suffices_by simp[EVERY_DEF] >>
-    irule apply_groups_inst_identity >>
-    (conj_tac >| [
-      rpt strip_tac >> imp_res_tac nop_ids_mem >>
-      imp_res_tac mode_phi_exclusion >> metis_tac[],
-      Cases_on `ALOOKUP
-        (rep_map_of_groups bb.bb_instructions
-          (scan_block (dfg_build_function fn) mode bb).ss_flushed)
-        inst.inst_id` >> simp[] >>
-      imp_res_tac rep_map_mem >>
-      imp_res_tac mode_phi_exclusion >> metis_tac[]
-    ]),
-    (* 5: terminator identity *)
-    rpt strip_tac >> irule apply_groups_inst_identity >>
-    imp_res_tac term_id_not_in_mode_scan_weak >> gvs[LET_THM]
-  ]
+  `bb.bb_instructions <> [] /\
+    is_terminator (LAST bb.bb_instructions).inst_opcode` by fs[bb_well_formed_def] >>
+  `!i. MEM i bb.bb_instructions /\ (i.inst_opcode = PHI \/ i = LAST bb.bb_instructions) ==>
+    !cg. MEM cg (scan_block dfg mode bb).ss_flushed ==> ~MEM i.inst_id cg.cg_inst_ids` by
+    (rpt strip_tac
+     >- (drule_all mode_phi_exclusion >> simp[]) >>
+     drule_all scan_group_id_not_terminator >> simp[]) >>
+  `!cg (st:unit) rep out u.
+    (\m reps st inst. (apply_groups_inst m [] reps inst,st))
+       mode [(rep.inst_id,cg)] st rep = (out,u) /\
+    rep.inst_opcode <> PHI /\ ~is_terminator rep.inst_opcode ==>
+    out <> [] /\ EVERY (\i. i.inst_opcode <> PHI /\ ~is_terminator i.inst_opcode) out` by
+    (rpt gen_tac >> Cases_on `mode` >> simp[apply_groups_inst_def] >>
+     rpt IF_CASES_TAC >>
+     simp[mk_bulk_copy_inst_def, mk_load_inst_def, mk_mstore_from_load_def,
+          mode_copy_opcode_def, mode_load_opcode_def] >>
+     strip_tac >> gvs[is_terminator_def]) >>
+  simp[transform_block_mode_def, mm_transform_mode_def] >>
+  pairarg_tac >> simp[] >>
+  drule_at (Pat `FOLDL _ _ _ = _`) mm_copy_groups_block_wf >> gvs[] >>
+  disch_then (fn th =>
+    qpat_assum `!i. MEM i bb.bb_instructions /\ _ ==> !cg. _`
+      (strip_assume_tac o MATCH_MP th)) >> simp[]
 QED
 
 (* ===== General FLAT MAP predicate toolkit ===== *)
