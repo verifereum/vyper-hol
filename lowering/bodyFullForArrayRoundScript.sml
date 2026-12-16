@@ -3,7 +3,7 @@ Theory bodyFullForArrayRound
 Ancestors
   compileUnit gasContext[qualified,ignore_grammar] bodyFullShared[qualified,ignore_grammar] stmtSimProps[qualified,ignore_grammar]
   bodyFullShadowBodyInv
-  bodyFullForArray
+  bodyFullForArray exprSimIfExp[qualified,ignore_grammar]
   bodyFullForArrayAddress[qualified,ignore_grammar]
   bodyFullForArrayAddressEntry[qualified,ignore_grammar]
   bodyFullForArrayReachedCopy[qualified,ignore_grammar]
@@ -4353,7 +4353,7 @@ QED
 Resume for_nonslot_array_scoped_body_at[continue_memory_observation]:
   rpt strip_tac >>
   qspecl_then [`e`,`cx`,`start`,`em`,`name`,`path`,`[]`] mp_tac
-    eval_iterator_memory_place_access >>
+    exprSimIfExpTheory.eval_iterator_memory_place_access >>
   impl_tac >- simp[] >>
   simp[] >> disch_then (qx_choosel_then [`btIter`,`attrs`,`suffix`] strip_assume_tac) >>
   `OPTION_MAP (\entry. (entry.type,evaluate_subscripts entry.type entry.value path))

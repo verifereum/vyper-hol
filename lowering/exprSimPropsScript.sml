@@ -614,6 +614,142 @@ Proof
   simp[local_val_at_def]
 QED
 
+Theorem word_size_rounded[local]:
+  word_size (32 * word_size n) = word_size n
+Proof
+  simp[Once vfmConstantsTheory.word_size_def,
+       arithmeticTheory.ADD_COMM, arithmeticTheory.ADD_DIV_ADD_DIV]
+QED
+
+Theorem evaluated_memory_layout_base_shape[local]:
+  !b. ?c. evaluated_memory_layout (BaseTV b) = BaseTV c
+Proof
+  Cases >> simp[evaluated_memory_layout_def] >>
+  rename1 `BytesT bd` >> Cases_on `bd` >> simp[evaluated_memory_layout_def]
+QED
+
+Theorem evaluated_memory_layout_size:
+  !tv. type_memory_size (evaluated_memory_layout tv) = type_memory_size tv
+Proof
+  ho_match_mp_tac evaluated_memory_layout_ind >>
+  simp[evaluated_memory_layout_def, type_memory_size_def, word_size_rounded] >>
+  conj_tac
+  >- (rpt gen_tac >> Cases_on `bd` >> simp[type_memory_size_def]) >>
+  Induct >> simp[type_memory_size_def] >> metis_tac[]
+QED
+
+Theorem evaluated_memory_layout_base[local]:
+  evaluated_memory_layout src = evaluated_memory_layout (BaseTV bt) ==>
+  ?bt0. src = BaseTV bt0 /\
+        type_memory_size (BaseTV bt0) = type_memory_size (BaseTV bt)
+Proof
+  qspec_then `bt` strip_assume_tac evaluated_memory_layout_base_shape >>
+  Cases_on `src` >> simp[evaluated_memory_layout_def] >> strip_tac >>
+  qspecl_then [`BaseTV b`] mp_tac evaluated_memory_layout_size >>
+  qspecl_then [`BaseTV bt`] mp_tac evaluated_memory_layout_size >> simp[]
+QED
+
+Theorem evaluated_memory_layout_components[local]:
+  (!src et bd. evaluated_memory_layout src = ArrayTV et bd ==>
+    ?st. src = ArrayTV st bd /\ evaluated_memory_layout st = et) /\
+  (!src ts. evaluated_memory_layout src = TupleTV ts ==>
+    ?ss. src = TupleTV ss /\ MAP evaluated_memory_layout ss = ts) /\
+  (!src fields. evaluated_memory_layout src = StructTV fields ==>
+    src = StructTV fields)
+Proof
+  rpt conj_tac >> Cases_on `src` >> simp[evaluated_memory_layout_def] >>
+  metis_tac[evaluated_memory_layout_base_shape, TypeBase.distinct_of ``:type_value``]
+QED
+
+Theorem evaluated_memory_layout_list_size[local]:
+  !tvs. type_memory_size_list (MAP evaluated_memory_layout tvs) =
+        type_memory_size_list tvs
+Proof
+  Induct >> simp[type_memory_size_def, evaluated_memory_layout_size]
+QED
+
+Theorem evaluated_memory_layout_step:
+  !src dst sb k dt.
+    evaluated_memory_layout src = evaluated_memory_layout dst /\
+    mem_step_offset dst sb = SOME (k,dt) ==>
+    ?st. mem_step_offset src sb = SOME (k,st) /\
+         evaluated_memory_layout st = evaluated_memory_layout dt
+Proof
+  rpt gen_tac >> strip_tac >> drule_then strip_assume_tac mem_step_offset_shape >>
+  gvs[evaluated_memory_layout_def]
+  >- (drule_then SUBST_ALL_TAC (cj 3 evaluated_memory_layout_components) >>
+      simp[mem_step_offset_def])
+  >- (drule_then strip_assume_tac (cj 1 evaluated_memory_layout_components) >>
+      rename1 `evaluated_memory_layout st = evaluated_memory_layout dt` >>
+      `type_memory_size st = type_memory_size dt` by metis_tac[evaluated_memory_layout_size] >>
+      simp[mem_step_offset_def])
+  >- (drule_then strip_assume_tac (cj 1 evaluated_memory_layout_components) >>
+      rename1 `evaluated_memory_layout st = evaluated_memory_layout dt` >>
+      `type_memory_size st = type_memory_size dt` by metis_tac[evaluated_memory_layout_size] >>
+      simp[mem_step_offset_def]) >>
+  drule_then strip_assume_tac (cj 2 evaluated_memory_layout_components) >>
+  rename1 `MAP evaluated_memory_layout ss = MAP evaluated_memory_layout ts` >>
+  `LENGTH ss = LENGTH ts` by
+    (qpat_assum `MAP _ ss = MAP _ ts` (mp_tac o AP_TERM ``LENGTH : type_value list -> num``) >> simp[]) >>
+  `evaluated_memory_layout (EL (Num i) ss) = evaluated_memory_layout (EL (Num i) ts)` by
+    (qpat_assum `MAP _ ss = MAP _ ts` (mp_tac o AP_TERM ``EL (Num i) : type_value list -> type_value``) >>
+     simp[EL_MAP]) >>
+  `type_memory_size_list (TAKE (Num i) ss) = type_memory_size_list (TAKE (Num i) ts)` by
+    metis_tac[MAP_TAKE, evaluated_memory_layout_list_size] >>
+  simp[mem_step_offset_def]
+QED
+
+Theorem evaluated_memory_layout_path[local]:
+  !path src dst k dt.
+    evaluated_memory_layout src = evaluated_memory_layout dst /\
+    mem_path_offset dst path = SOME (k,dt) ==>
+    ?st. mem_path_offset src path = SOME (k,st) /\
+         evaluated_memory_layout st = evaluated_memory_layout dt
+Proof
+  Induct >> simp[mem_path_offset_def] >> rpt gen_tac >> strip_tac >>
+  gvs[AllCaseEqs(), EXISTS_PROD, PULL_EXISTS] >>
+  drule_all evaluated_memory_layout_step >> strip_tac >>
+  first_x_assum drule_all >> simp[] >> metis_tac[]
+QED
+
+Theorem evaluated_memory_layout_dynarray_free:
+  evaluated_memory_layout src = evaluated_memory_layout dst /\ dynarray_free dst ==>
+  dynarray_free src
+Proof
+  rw[dynarray_free_def] >> strip_tac >>
+  `?dt. mem_path_offset dst path = SOME (k,dt) /\
+        evaluated_memory_layout dt = ArrayTV (evaluated_memory_layout etv) (Dynamic m)` by
+    metis_tac[evaluated_memory_layout_path, evaluated_memory_layout_def] >>
+  drule_then strip_assume_tac (cj 1 evaluated_memory_layout_components) >>
+  gvs[] >> metis_tac[]
+QED
+
+Theorem local_val_at_step:
+  local_val_at cenv cx n k tv v /\ mem_step_offset tv sb = SOME (j,dt) ==>
+  local_val_at cenv cx n (k + j) dt u
+Proof
+  rw[local_val_at_def]
+  >- (disj1_tac >> drule_all local_path_at_step >> simp[])
+  >- (disj2_tac >> disj1_tac >>
+      drule_all evaluated_memory_layout_step >> strip_tac >>
+      drule_all local_path_at_step >> strip_tac >> qexists_tac `st` >>
+      simp[] >> once_rewrite_tac[arithmeticTheory.ADD_COMM] >> simp[]) >>
+  drule_then strip_assume_tac mem_step_offset_shape >> gvs[]
+QED
+
+Theorem local_val_at_retag:
+  local_val_at cenv cx n k src v /\
+  evaluated_memory_layout src = evaluated_memory_layout dst /\
+  val_footprint src v = val_footprint dst v ==>
+  local_val_at cenv cx n k dst v
+Proof
+  rw[local_val_at_def]
+  >- (disj2_tac >> disj1_tac >> qexists_tac `src` >> simp[])
+  >- (disj2_tac >> disj1_tac >> metis_tac[]) >>
+  `?b. dst = BaseTV b` by metis_tac[evaluated_memory_layout_base] >>
+  gvs[] >> disj2_tac >> disj2_tac >> qexists_tac `bt0` >> simp[]
+QED
+
 (* A base value no bigger than one where local_val_at puts it sits there
    too: a bytestring convert keeps the pointer. *)
 Theorem local_val_at_base:
@@ -622,8 +758,10 @@ Theorem local_val_at_base:
     val_footprint (BaseTV bt2) v2 <= val_footprint (BaseTV bt1) v ==>
     local_val_at cenv cx n k (BaseTV bt2) v2
 Proof
-  rw[local_val_at_def] >> disj2_tac
-  >- (qexists_tac `bt1` >> drule val_footprint_le >> simp[]) >>
+  rw[local_val_at_def] >> disj2_tac >> disj2_tac
+  >- (qexists_tac `bt1` >> drule val_footprint_le >> simp[])
+  >- (drule evaluated_memory_layout_base >> strip_tac >> gvs[] >>
+      qexists_tac `bt0` >> drule val_footprint_le >> simp[]) >>
   qexists_tac `bt0` >> simp[]
 QED
 
