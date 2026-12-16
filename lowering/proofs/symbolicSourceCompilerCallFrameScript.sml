@@ -2,6 +2,7 @@ Theory symbolicSourceCompilerCallFrame
 Ancestors
   rich_list
   symbolicSourceCompilerFrame symbolicSourceCompilerExprFrame symbolicSourceCompilerCreateFrame
+  symbolicSourceCompilerBuiltinFrame
   exprLowering compileEnv
 Libs symbolicSourceCompilerFrameLib
 
@@ -155,7 +156,8 @@ val state_let_frame =
 
 val state_let_frame_step =
   ho_match_mp_tac state_let_frame >> BETA_TAC >>
-  conj_tac >- simp[SF ETA_ss, symbolic_frame_lower_value] >> gen_tac;
+  conj_tac >- simp[SF ETA_ss, symbolic_frame_lower_value, symbolic_frame_send] >>
+  gen_tac;
 
 Theorem symbolic_frame_return_pair[local]:
   symbolic_frame R ($, v)
