@@ -482,8 +482,7 @@ Theorem mm_copy_group_use_transport[local]:
       !a. a < b /\ MEM v (EL a xs).inst_outputs ==>
           ?k. k < j /\ EL k ys = EL a xs)) /\
   (!q u v. MEM q xs /\ MEM v q.inst_outputs /\
-    MEM u (ys ++ rest) /\ MEM v (inst_uses u) ==> MEM q ys) /\
-  (!u. MEM u ys /\ u.inst_opcode = PHI ==> MEM u xs)
+    MEM u (ys ++ rest) /\ MEM v (inst_uses u) ==> MEM q ys)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `ALL_DISTINCT (MAP (\i. i.inst_id) xs)` by
@@ -515,16 +514,10 @@ Proof
           disch_then (qspec_then `r` mp_tac) >> simp[]) >>
       simp[Abbr `emit`] >> rpt strip_tac >>
       drule_all mm_local_mode_chunk_use >> simp[]) >>
-  conj_tac
-  >- (rpt strip_tac >>
-      `!r. emit r q = ([q],r)` by metis_tac[] >>
-      drule mm_local_flat_map_supply_member >>
-      disch_then (qspec_then `q` mp_tac) >> simp[]) >>
-  drule_at (Pat `mm_flat_map_supply _ _ _ = _`) mm_flat_map_supply_origin >>
-  disch_then (qspec_then `\i:instruction. i.inst_opcode = PHI` mp_tac) >>
-  simp[Abbr `emit`] >> strip_tac >> rpt gen_tac >> strip_tac >>
-  first_x_assum irule >> simp[] >>
-  rpt strip_tac >> drule_all apply_groups_inst_supply_phi_origin >> simp[]
+  rpt strip_tac >>
+  `!r. emit r q = ([q],r)` by metis_tac[] >>
+  drule mm_local_flat_map_supply_member >>
+  disch_then (qspec_then `q` mp_tac) >> simp[]
 QED
 
 Theorem mm_copy_use_order_trans[local]:
@@ -563,6 +556,28 @@ Proof
   strip_tac >> metis_tac[]
 QED
 
+Theorem mm_copy_group_old_use[local]:
+  mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps)
+    mode (xs,dfg,s) cg = (ys,g,t) ==>
+  (!v. MEM v s.irs_used_vars ==> MEM v t.irs_used_vars) /\
+  (!u v. MEM u ys /\ MEM v (inst_uses u) /\ MEM v s.irs_used_vars ==> MEM u xs)
+Proof
+  Cases_on `FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE xs)`
+  >- simp[mm_apply_copy_group_def] >>
+  rename1 `FIND _ _ = SOME rep` >>
+  `MEM rep xs` by metis_tac[FIND_MEM, MEM_REVERSE] >>
+  simp[mm_apply_copy_group_def] >> pairarg_tac >> simp[] >> strip_tac >>
+  qpat_x_assum `_ = t` (SUBST_ALL_TAC o SYM) >>
+  drule mm_local_mode_old_use >> strip_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qpat_x_assum `FLAT _ = ys` (SUBST_ALL_TAC o SYM) >>
+  simp[MEM_FLAT, MEM_MAP, PULL_EXISTS] >> rpt strip_tac >>
+  qpat_x_assum `MEM _ (if _ then _ else _)` mp_tac >>
+  rpt IF_CASES_TAC >> simp[] >> rpt strip_tac >>
+  gvs[mk_nop_from_def, inst_uses_def, operand_vars_def] >>
+  metis_tac[inst_uses_def]
+QED
+
 Theorem mm_copy_groups_use_transport[local]:
   !groups xs dfg s ys g t.
   mm_supply_dfg_inv rest (bb.bb_instructions,seed,s0) /\
@@ -586,8 +601,8 @@ Theorem mm_copy_groups_use_transport[local]:
       !a. a < b /\ MEM v (EL a xs).inst_outputs ==>
           ?k. k < j /\ EL k ys = EL a xs)) /\
   (!q u v. MEM q xs /\ MEM v q.inst_outputs /\ MEM v (inst_uses u) /\
-    (MEM u rest \/ (MEM u ys /\ u.inst_opcode = PHI)) ==> MEM q ys) /\
-  (!u. MEM u ys /\ u.inst_opcode = PHI ==> MEM u xs)
+    MEM u (ys ++ rest) ==> MEM q ys) /\
+  (!u v. MEM u ys /\ MEM v (inst_uses u) /\ MEM v s.irs_used_vars ==> MEM u xs)
 Proof
   Induct
   >- (simp[mm_local_group_ids_def] >> rpt strip_tac >>
@@ -605,7 +620,8 @@ Proof
   >- (qpat_x_assum `FOLDL _ _ groups = _` mp_tac >>
       simp[mm_apply_copy_group_def] >> strip_tac >>
       markerLib.use_hidden_assum "copyGroupsIH" (qspecl_then [`xs`, `dfg`, `s`, `ys`, `g`, `t`] mp_tac) >>
-      impl_tac >- (simp[] >> metis_tac[]) >> simp[]) >>
+      impl_tac >- (simp[] >> metis_tac[]) >>
+      strip_tac >> rpt strip_tac >> metis_tac[MEM_APPEND]) >>
   rename1 `FIND _ _ = SOME rep` >>
   qabbrev_tac `mid = mm_apply_copy_group
     (\m reps. apply_groups_inst_supply m [] reps) mode (xs,dfg,s) h` >>
@@ -646,13 +662,23 @@ Proof
     `t` |-> `mid2`] mm_copy_group_pending) >>
   impl_tac >- asm_rewrite_tac[] >> strip_tac >>
   drule_all mm_copy_group_use_transport >> strip_tac >>
+  drule_at (Pat `mm_apply_copy_group _ _ _ _ = _`) mm_copy_group_old_use >> strip_tac >>
   markerLib.use_hidden_assum "copyGroupsIH" (qspecl_then [`mid0`, `mid1`, `mid2`, `ys`, `g`, `t`] mp_tac) >>
   impl_tac >- (asm_rewrite_tac[] >> decide_tac) >>
   strip_tac >>
   conj_tac
   >- (mp_tac (Q.INST [`ys` |-> `mid0`, `zs` |-> `ys`] mm_copy_use_order_trans) >>
       impl_tac >- asm_rewrite_tac[] >> disch_then ACCEPT_TAC) >>
-  conj_tac >- (rpt strip_tac >> metis_tac[MEM_APPEND]) >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `MEM v s.irs_used_vars` by
+        (fs[mm_supply_dfg_inv_def, list_subset_def, EVERY_MEM, MEM_FLAT, MEM_MAP,
+            PULL_EXISTS] >>
+         qpat_assum `!x i. _ ==> MEM x s.irs_used_vars` (qspecl_then [`v`, `q`] mp_tac) >>
+         simp[MEM_APPEND]) >>
+      `MEM u (mid0 ++ rest)` by (fs[MEM_APPEND] >> metis_tac[]) >>
+      `MEM q mid0` by metis_tac[] >>
+      metis_tac[]) >>
   rpt strip_tac >> metis_tac[]
 QED
 
@@ -666,7 +692,7 @@ Theorem mm_copy_phase_use_transport:
       !a. a < b /\ MEM v (EL a bb.bb_instructions).inst_outputs ==>
           ?k. k < j /\ EL k cc.bb_instructions = EL a bb.bb_instructions)) /\
   (!q u v. MEM q bb.bb_instructions /\ MEM v q.inst_outputs /\ MEM v (inst_uses u) /\
-    (MEM u rest \/ (MEM u cc.bb_instructions /\ u.inst_opcode = PHI)) ==>
+    MEM u (cc.bb_instructions ++ rest) ==>
     MEM q cc.bb_instructions)
 Proof
   strip_tac >>
