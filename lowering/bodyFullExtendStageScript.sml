@@ -669,7 +669,7 @@ Proof
   rename1 `new_block exit_lbl _ = (_,stx)` >>
   drule_all typed_copy_index_loop_layout >> strip_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  irule (SIMP_RULE (srw_ss()) [] typed_copy_origin_ptr_index_loop) >> asm_rewrite_tac[] >>
+  irule (SIMP_RULE (srw_ss()) [] typed_copy_origin_ptr_index_loop) >> pure_asm_rewrite_tac [] >> simp_tac bool_ss [] >>
   qpat_assum `emit_inst ASSIGN [Lit 0w] _ _ = _`
     (irule_at (Pat `emit_inst ASSIGN [Lit 0w] _ _ = _`)) >>
   qpat_assum `emit_op LT _ _ = _` (irule_at (Pat `emit_op LT _ _ = _`)) >>
