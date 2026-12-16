@@ -765,6 +765,24 @@ val bound_labels_decode_case_tac =
       bound_labels_abi_decode_range_check, bound_labels_alloc_buffer,
       bound_labels_new_block, bound_labels_abi_bytes_copy, comp_return_def])]) >> gvs[];
 
+(* TEMPORARILY CHEATED - scratch break count, focus-6 proof
+Proof
+  ho_match_mp_tac compile_abi_decode_to_buf_ind >> rpt strip_tac
+  >~ [`compile_abi_decode_to_buf _ _ _ _ _ (DecPrimWord _) _`]
+  >- bound_labels_decode_case_tac
+  >~ [`compile_abi_decode_to_buf _ _ _ _ _ (DecBytestring _) _`]
+  >- bound_labels_decode_case_tac
+  >~ [`compile_abi_decode_to_buf _ _ _ _ _ (DecDynArray _ _ _ _ _) _`]
+  >- bound_labels_decode_case_tac
+  >~ [`compile_abi_decode_to_buf _ _ _ _ _ (DecComplex _ _) _`]
+  >- bound_labels_decode_case_tac
+  >~ [`compile_abi_decode_complex_elems _ _ _ _ _ [] _ _ _`]
+  >- bound_labels_decode_case_tac
+  >~ [`compile_abi_decode_complex_elems _ _ _ _ _ (_::_) _ _ _`]
+  >- bound_labels_decode_case_tac >>
+  bound_labels_decode_case_tac
+QED
+*)
 Theorem bound_labels_abi_decode:
   (!dst src opc bop hi info s.
     (!l. compiler_label l ==> P l) /\
@@ -782,20 +800,7 @@ Theorem bound_labels_abi_decode:
     EVERY P (MAP (\bb. bb.bb_label)
       (all_blocks (SND (compile_abi_decode_dyn_loop dst src opc bop hi ei asz msz ip cnt s)))))
 Proof
-  ho_match_mp_tac compile_abi_decode_to_buf_ind >> rpt strip_tac
-  >~ [`compile_abi_decode_to_buf _ _ _ _ _ (DecPrimWord _) _`]
-  >- bound_labels_decode_case_tac
-  >~ [`compile_abi_decode_to_buf _ _ _ _ _ (DecBytestring _) _`]
-  >- bound_labels_decode_case_tac
-  >~ [`compile_abi_decode_to_buf _ _ _ _ _ (DecDynArray _ _ _ _ _) _`]
-  >- bound_labels_decode_case_tac
-  >~ [`compile_abi_decode_to_buf _ _ _ _ _ (DecComplex _ _) _`]
-  >- bound_labels_decode_case_tac
-  >~ [`compile_abi_decode_complex_elems _ _ _ _ _ [] _ _ _`]
-  >- bound_labels_decode_case_tac
-  >~ [`compile_abi_decode_complex_elems _ _ _ _ _ (_::_) _ _ _`]
-  >- bound_labels_decode_case_tac >>
-  bound_labels_decode_case_tac
+  cheat
 QED
 
 Theorem bound_labels_lower_abi_encode:

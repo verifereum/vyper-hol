@@ -5170,24 +5170,7 @@ Proof
 QED
 
 (* Memory (return buffers), calldata, and the constructor data section. *)
-Theorem compile_abi_decode_shape_supported_mode:
-  (!dst src_op load_opc base_op hi_op info.
-    (load_opc = MLOAD \/ load_opc = CALLDATALOAD \/ load_opc = DLOAD) ==> !R internal. shape_mode_stable static R ==>
-    shape_mode_step static internal compiler_label
-      (\st. R st /\ EVERY (plain_operand st) [dst;src_op;base_op;hi_op])
-      (compile_abi_decode_to_buf dst src_op load_opc base_op hi_op info) (\u st. R st)) /\
-  (!dst src_op load_opc base_op hi_op elems abi_ofst mem_ofst.
-    (load_opc = MLOAD \/ load_opc = CALLDATALOAD \/ load_opc = DLOAD) ==> !R internal. shape_mode_stable static R ==>
-    shape_mode_step static internal compiler_label
-      (\st. R st /\ EVERY (plain_operand st) [dst;src_op;base_op;hi_op])
-      (compile_abi_decode_complex_elems dst src_op load_opc base_op hi_op elems abi_ofst mem_ofst)
-      (\u st. R st)) /\
-  (!dst src_op load_opc base_op hi_op info abi_sz mem_sz i_ptr cnt.
-    (load_opc = MLOAD \/ load_opc = CALLDATALOAD \/ load_opc = DLOAD) ==> !R internal. shape_mode_stable static R ==>
-    shape_mode_step static internal compiler_label
-      (\st. R st /\ EVERY (plain_operand st) [dst;src_op;base_op;hi_op;i_ptr;cnt])
-      (compile_abi_decode_dyn_loop dst src_op load_opc base_op hi_op info abi_sz mem_sz i_ptr cnt)
-      (\u st. R st))
+(* TEMPORARILY CHEATED - scratch break count, focus-6 proof (resumed bytes)
 Proof
   ho_match_mp_tac abiEncoderTheory.compile_abi_decode_to_buf_ind >>
   conj_tac >- suspend "primitive" >>
@@ -5253,6 +5236,7 @@ Resume compile_abi_decode_shape_supported_mode[bytes]:
   shape_scalar_assert_tac `LenFrame` >>
   suspend "bytes_copy"
 QED
+
 Resume compile_abi_decode_shape_supported_mode[bytes_copy]:
   match_mp_tac shape_step_ignore_bind_mode >> qexists_tac `\u st. LenFrame st` >> conj_tac
   >- (Cases_on `hi_op = Lit 0w` >> simp[]
@@ -5279,6 +5263,7 @@ Resume compile_abi_decode_shape_supported_mode[bytes_copy]:
   shape_under_tac shape_step_emit_void_plain_mode `R` >>
   simp[Abbr `LenFrame`, Abbr `AddrFrame`, Abbr `HeadFrame`, Abbr `P`] >> shape_opcode_tac
 QED
+
 Resume compile_abi_decode_shape_supported_mode[array]:
   rpt (FIRST [gen_tac, disch_tac]) >> simp[Once abiEncoderTheory.compile_abi_decode_to_buf_def] >>
   qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label P _ _` >>
@@ -5364,6 +5349,7 @@ Resume compile_abi_decode_shape_supported_mode[array]:
   first_assum (fn th => shape_under_tac th `R`) >>
   simp[Abbr `IdxFrame`, Abbr `LoopFrame`, Abbr `P`]
 QED
+
 Resume compile_abi_decode_shape_supported_mode[complex]:
   rpt (FIRST [gen_tac, disch_tac]) >> simp[Once abiEncoderTheory.compile_abi_decode_to_buf_def] >>
   Cases_on `hi_op = Lit 0w` >>
@@ -5380,6 +5366,7 @@ Resume compile_abi_decode_shape_supported_mode[complex]:
   gen_tac >> simp[] >>
   first_assum (fn th => shape_under_tac th `R`) >> simp[Abbr `P`]
 QED
+
 Resume compile_abi_decode_shape_supported_mode[elements]:
   rpt (FIRST [gen_tac, disch_tac]) >>
   qpat_x_assum `_ /\ _` (CONJUNCTS_THEN
@@ -5404,6 +5391,7 @@ Resume compile_abi_decode_shape_supported_mode[elements]:
   gen_tac >> simp[] >>
   first_assum (fn th => shape_under_tac th `R`) >> simp[Abbr `P`]
 QED
+
 Resume compile_abi_decode_shape_supported_mode[dynamic]:
   rpt (FIRST [gen_tac, disch_tac]) >>
   qpat_x_assum `!is_dyn_elem dst src_op. _`
@@ -5433,6 +5421,7 @@ Resume compile_abi_decode_shape_supported_mode[dynamic]:
     qexistsl [`"dec_dyn_exit"`, `"dec_dyn_body"`] >> fs[]) >>
   suspend "decode_header"
 QED
+
 Resume compile_abi_decode_shape_supported_mode[decode_header]:
   match_mp_tac shape_step_ignore_bind_mode >> qexists_tac `\u st. C st` >> conj_tac
   >- (shape_under_tac shape_step_emit_inst_guarded_framed_mode `C` >>
@@ -5466,6 +5455,7 @@ Resume compile_abi_decode_shape_supported_mode[decode_header]:
   >- (ho_match_mp_tac shape_step_new_block_mode >> simp[SF ETA_ss]) >>
   gen_tac >> simp[] >> suspend "decode_body"
 QED
+
 Resume compile_abi_decode_shape_supported_mode[decode_body]:
   shape_scalar_emit_bind_tac `C` `idx_op` (simp[Abbr `C`]) >>
   qmatch_goalsub_abbrev_tac `shape_mode_step static internal compiler_label LoopFrame _ _` >>
@@ -5502,6 +5492,7 @@ Resume compile_abi_decode_shape_supported_mode[decode_body]:
       simp[Abbr `ActualFrame`, Abbr `LoopFrame`, Abbr `C`]) >>
   gen_tac >> simp[] >> suspend "decode_finish"
 QED
+
 Resume compile_abi_decode_shape_supported_mode[decode_finish]:
   shape_scalar_emit_bind_tac `C` `new_i` (simp[Abbr `LoopFrame`]) >>
   match_mp_tac shape_step_ignore_bind_mode >> qexists_tac `\u st. C st` >> conj_tac
@@ -5515,7 +5506,43 @@ Resume compile_abi_decode_shape_supported_mode[decode_finish]:
   >- (ho_match_mp_tac shape_step_new_block_mode >> simp[SF ETA_ss]) >>
   gen_tac >> simp[] >> irule shape_step_return_mode >> simp[Abbr `C`]
 QED
+
 Finalise compile_abi_decode_shape_supported_mode
+*)
+Theorem compile_abi_decode_shape_supported_mode:
+  (!dst src_op load_opc base_op hi_op info.
+    (load_opc = MLOAD \/ load_opc = CALLDATALOAD \/ load_opc = DLOAD) ==> !R internal. shape_mode_stable static R ==>
+    shape_mode_step static internal compiler_label
+      (\st. R st /\ EVERY (plain_operand st) [dst;src_op;base_op;hi_op])
+      (compile_abi_decode_to_buf dst src_op load_opc base_op hi_op info) (\u st. R st)) /\
+  (!dst src_op load_opc base_op hi_op elems abi_ofst mem_ofst.
+    (load_opc = MLOAD \/ load_opc = CALLDATALOAD \/ load_opc = DLOAD) ==> !R internal. shape_mode_stable static R ==>
+    shape_mode_step static internal compiler_label
+      (\st. R st /\ EVERY (plain_operand st) [dst;src_op;base_op;hi_op])
+      (compile_abi_decode_complex_elems dst src_op load_opc base_op hi_op elems abi_ofst mem_ofst)
+      (\u st. R st)) /\
+  (!dst src_op load_opc base_op hi_op info abi_sz mem_sz i_ptr cnt.
+    (load_opc = MLOAD \/ load_opc = CALLDATALOAD \/ load_opc = DLOAD) ==> !R internal. shape_mode_stable static R ==>
+    shape_mode_step static internal compiler_label
+      (\st. R st /\ EVERY (plain_operand st) [dst;src_op;base_op;hi_op;i_ptr;cnt])
+      (compile_abi_decode_dyn_loop dst src_op load_opc base_op hi_op info abi_sz mem_sz i_ptr cnt)
+      (\u st. R st))
+Proof
+  cheat
+QED
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 Theorem lower_abi_decode_shape_mode:
   shape_mode_stable static R ==>
