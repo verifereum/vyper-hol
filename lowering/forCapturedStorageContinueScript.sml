@@ -373,7 +373,7 @@ Resume for_captured_storage_continue_rounds_cut_kept[initial]:
        (MATCH_ACCEPT_TAC o MATCH_MP vyperTypeEvalCaseProofsTheory.env_consistent_type_defs_get_tenv)) >>
   `type_widens_to (get_tenv cx) sty typ` by
     (qpat_assum `env.type_defs = get_tenv cx` (pure_rewrite_tac o single o SYM) >>
-     drule vyperTypeSystemTheory.type_stmt_for_array_source_bound >>
+     drule vyperTypeSystemTheory.type_stmt_for_array_bound >>
      qpat_assum `expr_type e = ArrayT sty bd` (pure_rewrite_tac o single) >>
      simp[NoAsms] >> metis_tac[]) >>
   `well_formed_type_value stv /\ well_formed_type_value tyv` by

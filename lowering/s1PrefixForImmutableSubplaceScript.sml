@@ -197,7 +197,7 @@ Proof
   drule_then strip_assume_tac type_stmt_for_projection >>
   drule_then strip_assume_tac supported_stmt_for_projection >>
   `?sty bd. expr_type e = ArrayT sty bd` by
-    (drule_then strip_assume_tac vyperTypeSystemTheory.type_stmt_for_array_source_bound >> simp[]) >>
+    (drule_then strip_assume_tac vyperTypeSystemTheory.type_stmt_for_array_bound >> simp[]) >>
   drule_all_then strip_assume_tac bodySingletonStmtGuardsTheory.singleton_stmt_expr_guards >>
   `expr_body_pre cenv cx env e es` by
     (mp_tac (Q.INST [`s` |-> `For id typ (Array e) n body`,

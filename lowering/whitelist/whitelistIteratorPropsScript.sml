@@ -16,7 +16,7 @@ Theorem typed_array_iterator_supported:
   (well_typed_expr env e ==> supported_pure_expr tops e) ==>
   supported_iterator tops ty (Array e) n
 Proof
-  strip_tac >> drule_then strip_assume_tac type_stmt_for_array_source_bound >>
+  strip_tac >> drule_then strip_assume_tac type_stmt_for_array_bound >>
   `arg_type_fits elem ty` by fs[type_widens_to_def] >>
   qpat_x_assum `type_stmt _ _ _ = _` mp_tac >>
   simp[Once type_stmt_def, AllCaseEqs(), well_typed_iterator_def] >>
