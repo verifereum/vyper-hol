@@ -157,6 +157,29 @@ Proof
   irule MEM_lookup_block >> gvs[order_abi_encode_blocks_mem]
 QED
 
+Theorem run_lowering_linear_dispatch_code:
+  run_lowering sels exts ints fb rp bc mb db ei "__entry" = SOME u /\
+  EVERY (\(lbl,ce,pa,mc,pay,nr,key,tr,view,stmts,rt). jump_label_ok lbl) exts /\
+  EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints) /\
+  lookup_function "__entry" u.cu_context.ctx_functions = SOME efn ==>
+  ?fl sf mid sd sc.
+    linear_runtime_dispatch_prefix fl sf mid sd /\
+    linear_runtime_fallback_open (MAP (\(sel,lbl,z). (sel,lbl)) sels)
+      exts fl mid sd sc /\
+    sf.cs_current_bb = "__entry" /\ sf.cs_current_insts = [] /\ sf.cs_next_var = 0 /\
+    fn_has_code sf sc efn
+Proof
+  strip_tac >> drule_all run_lowering_retained_entry >> strip_tac >>
+  drule compile_runtime_entry_intervals >> simp[] >> strip_tac >>
+  gvs[compile_internal_fn_bodies_def, comp_return_def] >>
+  `fn_has_code sf sn efn` by
+    metis_tac[fn_has_code_retained_interval, cs_extends_trans] >>
+  `sf.cs_current_bb = "__entry" /\ sf.cs_current_insts = [] /\
+    sf.cs_next_var = 0` by fs[fresh_label_def, initial_compile_state_def] >>
+  qexistsl_tac [`fl`,`sf`,`mid`,`sd`,`sn`] >> simp[linear_runtime_dispatch_prefix_def] >>
+  simp[linear_runtime_fallback_open_def] >> qexistsl_tac [`sx`,`jump`] >> simp[]
+QED
+
 Theorem run_grouped_lowering_retained_entry_prefix:
   run_grouped_lowering groups ips fb rp "__entry" = SOME u /\
   EVERY group_entry_labels_ok groups /\
@@ -359,24 +382,6 @@ Proof
   qexists_tac `(h0,h1)::pre` >> simp[]
 QED
 
-Theorem linear_fn_checks_ci_mono[local]:
-  !sels st. ci_mono st (SND (compile_linear_fn_checks mid sels packages st))
-Proof
-  Induct >- simp[compile_linear_fn_checks_def, ci_mono_comp_return] >>
-  gen_tac >> PairCases_on `h` >> gen_tac >>
-  Cases_on `ALOOKUP packages h1`
-  >- simp[Once compile_linear_fn_checks_def, comp_ignore_bind_def, comp_bind_def,
-          comp_return_def] >>
-  rename1 `ALOOKUP packages h1 = SOME pkg` >> PairCases_on `pkg` >>
-  simp[Once compile_linear_fn_checks_def] >>
-  rpt (FIRST [CHANGED_TAC (simp[compile_selector_case_def, compile_external_fn_body_def,
-    compile_entry_checks_ci_mono, compile_external_function_body_ci_mono,
-    ci_mono_comp_return, ci_mono_emit_op, ci_mono_emit_inst,
-    ci_mono_fresh_label, ci_mono_new_block]),
-    ho_match_mp_tac ci_mono_bind >> conj_tac,
-    ho_match_mp_tac ci_mono_ignore_bind >> conj_tac, gen_tac])
-QED
-
 Theorem linear_fn_checks_selected_interval[local]:
   ALOOKUP packages lbl = SOME (ce,pa,mc,pay,nr,key,tr,view,stmts,rt) /\
   MEM lbl (MAP SND sels) /\
@@ -388,7 +393,7 @@ Theorem linear_fn_checks_selected_interval[local]:
     compile_register_positional_args ce pa 4 sk = (cenv,sa) /\
     compile_guarded_body cenv nr key tr view stmts rt sa = ((),sb) /\
     sc.cs_current_bb = lbl /\ sc.cs_current_insts = [] /\
-    a.cs_next_var <= sc.cs_next_var /\
+    a.cs_next_var <= sc.cs_next_var /\ sc.cs_next_var <= b.cs_next_var /\
     cs_extends a sc /\ cs_extends sc sk /\
     cs_extends sk sa /\ cs_extends sa sb /\ cs_extends sb b
 Proof
@@ -420,12 +425,29 @@ Proof
   `ci_mono sc sk /\ ci_mono sk sa /\ ci_mono sa sb` by
     metis_tac[compile_entry_checks_ci_mono, compile_register_positional_args_ci_mono,
               compile_guarded_body_ci_mono, SND] >>
+  `ci_mono sc sb /\ ci_mono sb fin` by
+    metis_tac[ci_mono_trans, ci_mono_new_block, SND] >>
+  `ci_mono sc b` by metis_tac[ci_mono_trans] >>
   `new_block lbl branch = (branch.cs_current_bb,sc)` by
     gvs[new_block_def, LET_THM] >>
   qexistsl_tac [`sc`,`sk`,`cenv`,`sa`,`sb`] >>
   fs[ci_mono_def, linear_runtime_selected_open_def] >>
   qexistsl_tac [`pre`,`sel`,`post`,`cut`,`matched`,`cmp`,`next`,`named`,`branch`] >>
   gvs[]
+QED
+
+Theorem linear_runtime_selected_open_next_var:
+  linear_runtime_selected_open sels packages mid a pkg sc /\
+  compile_linear_fn_checks mid sels packages a = ((),b) ==>
+  sc.cs_next_var <= b.cs_next_var
+Proof
+  PairCases_on `pkg` >> strip_tac >>
+  qpat_assum `linear_runtime_selected_open _ _ _ _ _ _`
+    (strip_assume_tac o SRULE [linear_runtime_selected_open_def]) >>
+  `MEM pkg0 (MAP SND sels)` by simp[MEM_APPEND] >>
+  drule_all linear_fn_checks_selected_interval >> strip_tac >>
+  `sc = sc'` by metis_tac[linear_runtime_selected_open_unique] >>
+  simp[]
 QED
 
 Theorem runtime_selected_entry_code[local]:
@@ -597,6 +619,23 @@ QED
 
 (* These are the packages passed to the ordinary dispatcher. Their delimiters
    suffice to retain the installed code even when a body emits DALLOCA. *)
+Theorem linear_selectors_have_packages:
+  MAP FST packages = MAP (\(mut,nr,rr,name,args,dflts,ret,body). "fn_" ++ name) exts ==>
+  EVERY (\p. IS_SOME (ALOOKUP packages (SND p)))
+    (MAP (\(sel,lbl,z). (sel,lbl)) (build_selectors tenv exts))
+Proof
+  strip_tac >> simp[EVERY_MEM, MEM_MAP, PULL_EXISTS, pairTheory.FORALL_PROD] >>
+  rpt strip_tac >> rename1 `MEM (sel,lbl,tag) (build_selectors tenv exts)` >>
+  drule entryDispatchPropsTheory.build_selectors_mem_inv >>
+  disch_then (qx_choosel_then [`mut`,`nr`,`rr`,`name`,`args`,`dflts`,`ret`,`stmts`]
+    strip_assume_tac) >>
+  `lbl = "fn_" ++ name` by fs[compute_selector_def, LET_THM] >>
+  `MEM lbl (MAP FST packages)` by
+    (qpat_assum `MAP FST packages = _` SUBST1_TAC >>
+     simp[MEM_MAP] >> qexists_tac `(mut,nr,rr,name,args,dflts,ret,stmts)` >> simp[]) >>
+  Cases_on `ALOOKUP packages lbl` >> fs[alistTheory.ALOOKUP_NONE]
+QED
+
 Theorem lower_vyper_runtime_legacy_packages:
   classify_functions tops = (exts,ints,fb,ctor) /\
   ~EXISTS external_has_defaults exts /\

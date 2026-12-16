@@ -1,7 +1,7 @@
 (* Pointer-safe scalar/control-flow transport for entry dispatch. *)
 Theory entryDispatchPtr
 Ancestors ptrSafeRun ptrDiscipline moduleLoweringProps moduleLowering
-  fragExec venomExecSemantics venomInst venomState list finite_map words
+  fragExec externalEntryShape venomExecSemantics venomInst venomState list finite_map words
   contextCodegenRel codegenRel compileEnv loweringStateRelDefs emitHelperProps exprLoweringProps typedCopyArrayPtr
 
 Theorem ptr_safe_jump_continuation:
@@ -185,6 +185,48 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+Theorem compile_selector_case_branch_layout:
+  compile_selector_case mid sel lbl (action : unit compiler) st = ((),tail) /\
+  fn_has_code st tail fn /\
+  (!sc. ci_mono sc (SND (action sc))) ==>
+  ?next bb.
+    tail.cs_current_bb = next /\ tail.cs_current_insts = [] /\
+    st.cs_next_var + 1 <= tail.cs_next_var /\
+    lookup_block st.cs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb (LENGTH st.cs_current_insts) =
+      SOME (mk_inst st.cs_next_id EQ [mid; Lit (n2w sel)]
+        [STRING #"%" (toString st.cs_next_var)]) /\
+    get_instruction bb (SUC (LENGTH st.cs_current_insts)) =
+      SOME (mk_inst (st.cs_next_id + 1) JNZ
+        [Var (STRING #"%" (toString st.cs_next_var)); Label lbl; Label next] [])
+Proof
+  simp[compile_selector_case_def, comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> fs[]) >> strip_tac >> gvs[] >>
+  rename1 `new_block next_lbl s5 = (_,tail)` >>
+  rename1 `action s4 = (_,s5)` >>
+  rename1 `new_block lbl s3 = (_,s4)` >>
+  rename1 `emit_inst JNZ _ _ s2 = (_,s3)` >>
+  rename1 `fresh_label "next" s1 = (_,s2)` >>
+  rename1 `emit_op EQ _ st = (_,s1)` >>
+  qpat_x_assum `!sc. ci_mono sc (SND (action sc))` (qspec_then `s4` mp_tac) >>
+  simp[] >> strip_tac >>
+  `ci_mono st s1 /\ ci_mono s1 s2 /\ ci_mono s2 s3 /\ ci_mono s3 s4 /\
+   ci_mono s5 tail` by
+    metis_tac[ci_mono_emit_op, ci_mono_fresh_label, ci_mono_emit_inst,
+              ci_mono_new_block, pairTheory.SND] >>
+  `ci_mono s1 tail /\ fn_has_code s3 s4 fn` by
+    (`ci_mono s1 s4 /\ ci_mono s4 tail /\ ci_mono st s3` by metis_tac[ci_mono_trans] >>
+     conj_tac >- metis_tac[ci_mono_trans] >>
+     fs[ci_mono_def] >> metis_tac[fn_has_code_mid]) >>
+  drule_all fn_has_code_new_block >> strip_tac >>
+  imp_res_tac new_block_props >>
+  imp_res_tac emitted_insts_emit_op >> imp_res_tac emit_op_extends >>
+  imp_res_tac emit_inst_extends >> imp_res_tac fresh_label_props >>
+  fs[ci_mono_def, same_blocks_def] >>
+  qmatch_asmsub_abbrev_tac `lookup_block st.cs_current_bb fn.fn_blocks = SOME blk` >>
+  simp[Abbr `blk`, get_instruction_def, EL_APPEND_EQN, arithmeticTheory.ADD1]
+QED
+
 Theorem ptr_safe_blocks_from_phi_free_run:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   phi_prefix_length bb.bb_instructions = 0 /\ s.vs_inst_idx = 0 /\
@@ -356,6 +398,86 @@ QED
 
 Finalise compile_selector_checks_ptr_continuation
 
+Theorem compile_linear_dispatch_prefix_layout:
+  compile_linear_dispatch_prefix fallback st = (mid,q) /\
+  fn_has_code st q fn ==>
+  ?d b0 bd.
+    mid = Var (STRING #"%" (toString (st.cs_next_var + 4))) /\
+    q.cs_current_bb = d /\ LENGTH q.cs_current_insts = 2 /\
+    q.cs_next_var = st.cs_next_var + 5 /\
+    lookup_block st.cs_current_bb fn.fn_blocks = SOME b0 /\
+    get_instruction b0 (LENGTH st.cs_current_insts) =
+      SOME (mk_inst st.cs_next_id CALLDATASIZE []
+        [STRING #"%" (toString st.cs_next_var)]) /\
+    get_instruction b0 (SUC (LENGTH st.cs_current_insts)) =
+      SOME (mk_inst (st.cs_next_id + 1) LT
+        [Var (STRING #"%" (toString st.cs_next_var)); Lit 4w]
+        [STRING #"%" (toString (st.cs_next_var + 1))]) /\
+    get_instruction b0 (SUC (SUC (LENGTH st.cs_current_insts))) =
+      SOME (mk_inst (st.cs_next_id + 2) ISZERO
+        [Var (STRING #"%" (toString (st.cs_next_var + 1)))]
+        [STRING #"%" (toString (st.cs_next_var + 2))]) /\
+    get_instruction b0 (SUC (SUC (SUC (LENGTH st.cs_current_insts)))) =
+      SOME (mk_inst (st.cs_next_id + 3) JNZ
+        [Var (STRING #"%" (toString (st.cs_next_var + 2))); Label d; Label fallback] []) /\
+    lookup_block d fn.fn_blocks = SOME bd /\
+    get_instruction bd 0 = SOME (mk_inst (st.cs_next_id + 4) CALLDATALOAD
+      [Lit 0w] [STRING #"%" (toString (st.cs_next_var + 3))]) /\
+    get_instruction bd 1 = SOME (mk_inst (st.cs_next_id + 5) SHR
+      [Lit 224w; Var (STRING #"%" (toString (st.cs_next_var + 3)))]
+      [STRING #"%" (toString (st.cs_next_var + 4))]) /\
+    phi_prefix_length bd.bb_instructions = 0
+Proof
+  simp[compile_linear_dispatch_prefix_def, comp_ignore_bind_def, comp_bind_def] >>
+  rpt (pairarg_tac >> fs[]) >> strip_tac >>
+  rename1 `emit_op SHR _ a7 = (_, q)` >>
+  rename1 `emit_op CALLDATALOAD _ a6 = (_, a7)` >>
+  rename1 `new_block dispatch_lbl a5 = (_, a6)` >>
+  rename1 `emit_inst JNZ _ _ a4 = (_, a5)` >>
+  rename1 `fresh_label "dispatch" a3 = (_, a4)` >>
+  rename1 `emit_op ISZERO _ a2 = (_, a3)` >>
+  rename1 `emit_op LT _ a1 = (_, a2)` >>
+  rename1 `emit_op CALLDATASIZE _ st = (_, a1)` >>
+  `cs_extends st a1 /\ cs_extends a1 a2 /\ cs_extends a2 a3 /\
+   cs_extends a3 a4 /\ cs_extends a4 a5 /\ cs_extends a5 a6 /\
+   cs_extends a6 a7 /\ cs_extends a7 q` by
+    (rpt conj_tac >> metis_tac[cs_appends_def, cs_appends_emit_helpers,
+      cs_appends_prims]) >>
+  `fn_has_code a5 a6 fn /\ fn_has_code a6 q fn` by
+    metis_tac[fn_has_code_mid, fn_has_code_split, cs_extends_trans, cs_extends_refl] >>
+  `lookup_block a5.cs_current_bb fn.fn_blocks =
+   SOME <|bb_label := a5.cs_current_bb;
+          bb_instructions := a5.cs_current_insts|>` by
+    metis_tac[fn_has_code_new_block] >>
+  imp_res_tac new_block_props >>
+  imp_res_tac emitted_insts_emit_op >> imp_res_tac emit_op_extends >>
+  imp_res_tac emit_inst_extends >> imp_res_tac fresh_label_props >>
+  fs[same_blocks_def] >>
+  `?bd. lookup_block dispatch_lbl fn.fn_blocks = SOME bd /\
+     get_instruction bd 0 = SOME (mk_inst (st.cs_next_id + 4) CALLDATALOAD
+       [Lit 0w] [STRING #"%" (toString (st.cs_next_var + 3))]) /\
+     get_instruction bd 1 = SOME (mk_inst (st.cs_next_id + 5) SHR
+       [Lit 224w; Var (STRING #"%" (toString (st.cs_next_var + 3)))]
+       [STRING #"%" (toString (st.cs_next_var + 4))])` by
+    (qspecl_then [`a6`, `q`, `fn`,
+       `emitted_insts a6 a7 ++ emitted_insts a7 q`]
+       mp_tac fn_has_code_same_block >>
+     (impl_tac >- fs[]) >> strip_tac >>
+     rename1 `lookup_block a6.cs_current_bb fn.fn_blocks = SOME bd` >>
+     first_assum (qspec_then `0` mp_tac) >>
+     first_x_assum (qspec_then `1` mp_tac) >>
+     simp[] >> rpt strip_tac >> qexists_tac `bd` >> gvs[]) >>
+  qmatch_asmsub_abbrev_tac
+    `lookup_block st.cs_current_bb fn.fn_blocks = SOME blk` >>
+  `phi_prefix_length bd.bb_instructions = 0` by
+    (qpat_x_assum `get_instruction bd 0 = _` mp_tac >>
+     Cases_on `bd.bb_instructions` >>
+     simp[get_instruction_def, phi_prefix_length_def, mk_inst_def] >>
+     strip_tac >> gvs[phi_prefix_length_def, mk_inst_def]) >>
+  gvs[Abbr `blk`, get_instruction_def, EL_APPEND_EQN,
+       arithmeticTheory.ADD1]
+QED
+
 Theorem compile_selector_dispatch_linear_layout:
   compile_selector_dispatch_linear selectors fallback st = ((),st') /\
   fn_has_code st st' fn ==>
@@ -391,75 +513,35 @@ Theorem compile_selector_dispatch_linear_layout:
       SOME (mk_inst r.cs_next_id JMP [Label fallback] []) /\
     (r.cs_current_insts = [] ==> phi_prefix_length br.bb_instructions = 0)
 Proof
-  simp[compile_selector_dispatch_linear_def, compile_linear_dispatch_prefix_def,
-       comp_ignore_bind_def, comp_bind_assoc] >>
-  simp[comp_bind_def] >>
+  simp[compile_selector_dispatch_linear_def, comp_ignore_bind_def, comp_bind_def] >>
   rpt (pairarg_tac >> fs[]) >> strip_tac >>
-  rename1 `emit_inst JMP _ _ a9 = (_, st')` >>
-  rename1 `compile_selector_checks _ _ a8 = (_, a9)` >>
-  rename1 `emit_op SHR _ a7 = (_, a8)` >>
-  rename1 `emit_op CALLDATALOAD _ a6 = (_, a7)` >>
-  rename1 `new_block dispatch_lbl a5 = (_, a6)` >>
-  rename1 `emit_inst JNZ _ _ a4 = (_, a5)` >>
-  rename1 `fresh_label "dispatch" a3 = (_, a4)` >>
-  rename1 `emit_op ISZERO _ a2 = (_, a3)` >>
-  rename1 `emit_op LT _ a1 = (_, a2)` >>
-  rename1 `emit_op CALLDATASIZE _ st = (_, a1)` >>
-  `cs_extends st a1 /\ cs_extends a1 a2 /\ cs_extends a2 a3 /\
-   cs_extends a3 a4 /\ cs_extends a4 a5 /\ cs_extends a5 a6 /\
-   cs_extends a6 a7 /\ cs_extends a7 a8 /\ cs_extends a8 a9 /\
-   cs_extends a9 st'` by
-    (rpt conj_tac >> metis_tac[cs_appends_def, cs_appends_emit_helpers,
-      cs_appends_prims, compile_selector_checks_appends]) >>
-  `fn_has_code a5 a6 fn /\ fn_has_code a6 a8 fn /\
-   fn_has_code a8 a9 fn /\ fn_has_code a9 st' fn` by
-    (rpt conj_tac >> metis_tac[fn_has_code_mid, fn_has_code_split,
-                             cs_extends_trans]) >>
-  `lookup_block a5.cs_current_bb fn.fn_blocks =
-   SOME <|bb_label := a5.cs_current_bb;
-          bb_instructions := a5.cs_current_insts|>` by
-    metis_tac[fn_has_code_new_block] >>
-  imp_res_tac new_block_props >>
-  imp_res_tac emitted_insts_emit_op >> imp_res_tac emit_op_extends >>
-  imp_res_tac emit_inst_extends >> imp_res_tac fresh_label_props >>
-  fs[same_blocks_def] >>
-  `?bd. lookup_block dispatch_lbl fn.fn_blocks = SOME bd /\
-     get_instruction bd 0 = SOME (mk_inst (st.cs_next_id + 4) CALLDATALOAD
-       [Lit 0w] [STRING #"%" (toString (st.cs_next_var + 3))]) /\
-     get_instruction bd 1 = SOME (mk_inst (st.cs_next_id + 5) SHR
-       [Lit 224w; Var (STRING #"%" (toString (st.cs_next_var + 3)))]
-       [STRING #"%" (toString (st.cs_next_var + 4))])` by
-    (qspecl_then [`a6`, `a8`, `fn`,
-       `emitted_insts a6 a7 ++ emitted_insts a7 a8`]
+  rename1 `compile_linear_dispatch_prefix fallback st = (mid,q)` >>
+  rename1 `compile_selector_checks mid selectors q = ((),r)` >>
+  `cs_extends st q /\ cs_extends q r /\ cs_extends r st'` by
+    (conj_tac
+     >- (qspecl_then [`fallback`,`st`] mp_tac compile_linear_dispatch_prefix_labels >>
+         simp[]) >>
+     conj_tac
+     >- (qspecl_then [`mid`,`selectors`] mp_tac compile_selector_checks_appends >>
+         simp[cs_appends_def] >> disch_then (qspec_then `q` mp_tac) >> simp[]) >>
+     drule_then ACCEPT_TAC cs_extends_emit_inst) >>
+  `fn_has_code st q fn /\ fn_has_code q r fn /\ fn_has_code r st' fn` by
+    metis_tac[fn_has_code_split, cs_extends_trans] >>
+  drule_all compile_linear_dispatch_prefix_layout >> strip_tac >>
+  `?br. lookup_block r.cs_current_bb fn.fn_blocks = SOME br /\
+     get_instruction br (LENGTH r.cs_current_insts) =
+       SOME (mk_inst r.cs_next_id JMP [Label fallback] [])` by
+    (qspecl_then [`r`, `st'`, `fn`,
+       `[mk_inst r.cs_next_id JMP [Label fallback] []]`]
        mp_tac fn_has_code_same_block >>
-     (impl_tac >- fs[]) >> strip_tac >>
-     rename1 `lookup_block a6.cs_current_bb fn.fn_blocks = SOME bd` >>
-     first_assum (qspec_then `0` mp_tac) >>
-     first_x_assum (qspec_then `1` mp_tac) >>
-     simp[] >> rpt strip_tac >> qexists_tac `bd` >> gvs[]) >>
-  `?br. lookup_block a9.cs_current_bb fn.fn_blocks = SOME br /\
-     get_instruction br (LENGTH a9.cs_current_insts) =
-       SOME (mk_inst a9.cs_next_id JMP [Label fallback] [])` by
-    (qspecl_then [`a9`, `st'`, `fn`,
-       `[mk_inst a9.cs_next_id JMP [Label fallback] []]`]
-       mp_tac fn_has_code_same_block >>
-     (impl_tac >- fs[]) >> strip_tac >>
+     (impl_tac >- (imp_res_tac emit_inst_extends >> simp[])) >> strip_tac >>
      first_x_assum (qspec_then `0` mp_tac) >> simp[]) >>
-  qmatch_asmsub_abbrev_tac
-    `lookup_block st.cs_current_bb fn.fn_blocks = SOME blk` >>
-  `phi_prefix_length bd.bb_instructions = 0` by
-    (qpat_x_assum `get_instruction bd 0 = _` mp_tac >>
-     Cases_on `bd.bb_instructions` >>
-     simp[get_instruction_def, phi_prefix_length_def, mk_inst_def] >>
-     strip_tac >> gvs[phi_prefix_length_def, mk_inst_def]) >>
-  `a9.cs_current_insts = [] ==> phi_prefix_length br.bb_instructions = 0` by
+  `r.cs_current_insts = [] ==> phi_prefix_length br.bb_instructions = 0` by
     (strip_tac >> qpat_x_assum `get_instruction br _ = _` mp_tac >>
      Cases_on `br.bb_instructions` >>
      simp[get_instruction_def, phi_prefix_length_def, mk_inst_def] >>
      strip_tac >> gvs[phi_prefix_length_def, mk_inst_def]) >>
-  qexistsl_tac [`a8`, `a9`] >>
-  gvs[Abbr `blk`, get_instruction_def, EL_APPEND_EQN,
-       arithmeticTheory.ADD1]
+  qexistsl_tac [`q`, `r`] >> gvs[]
 QED
 
 Theorem compile_selector_dispatch_linear_ptr_continuation:

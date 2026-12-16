@@ -679,14 +679,6 @@ Proof
   qexistsl_tac [`st`, `st'`] >> simp[]
 QED
 
-Theorem compile_external_fn_body_ci_mono[local]:
-  ci_mono st (SND (compile_external_fn_body pkg st))
-Proof
-  PairCases_on `pkg` >> simp[compile_external_fn_body_def] >>
-  irule ci_mono_ignore_bind >>
-  simp[compile_entry_checks_ci_mono, compile_external_function_body_ci_mono]
-QED
-
 Theorem linear_fn_checks_entry_occurrence[local]:
   !sels mid packages lbl ce args mincd pay nr key ut iv fbody rt a b.
     ALOOKUP packages lbl = SOME (ce,args,mincd,pay,nr,key,ut,iv,fbody,rt) /\

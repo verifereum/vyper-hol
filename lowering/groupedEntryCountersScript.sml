@@ -91,6 +91,32 @@ Proof
   counter_steps [compile_register_positional_args_ci_mono, compile_guarded_body_ci_mono]
 QED
 
+Theorem compile_external_fn_body_ci_mono:
+  ci_mono st (SND (compile_external_fn_body pkg st))
+Proof
+  PairCases_on `pkg` >> simp[compile_external_fn_body_def] >>
+  irule ci_mono_ignore_bind >>
+  simp[compile_entry_checks_ci_mono, compile_external_function_body_ci_mono]
+QED
+
+Theorem linear_fn_checks_ci_mono:
+  !sels st. ci_mono st (SND (compile_linear_fn_checks mid sels packages st))
+Proof
+  Induct >- simp[compile_linear_fn_checks_def, ci_mono_comp_return] >>
+  gen_tac >> PairCases_on `h` >> gen_tac >>
+  Cases_on `ALOOKUP packages h1`
+  >- simp[Once compile_linear_fn_checks_def, comp_ignore_bind_def, comp_bind_def,
+          comp_return_def] >>
+  rename1 `ALOOKUP packages h1 = SOME pkg` >> PairCases_on `pkg` >>
+  simp[Once compile_linear_fn_checks_def] >>
+  rpt (FIRST [CHANGED_TAC (simp[compile_selector_case_def, compile_external_fn_body_def,
+    compile_entry_checks_ci_mono, compile_external_function_body_ci_mono,
+    ci_mono_comp_return, ci_mono_emit_op, ci_mono_emit_inst,
+    ci_mono_fresh_label, ci_mono_new_block]),
+    ho_match_mp_tac ci_mono_bind >> conj_tac,
+    ho_match_mp_tac ci_mono_ignore_bind >> conj_tac, gen_tac])
+QED
+
 Theorem compile_external_groups_ci_mono:
   !groups st. ci_mono st (SND (compile_external_groups mid groups st))
 Proof
