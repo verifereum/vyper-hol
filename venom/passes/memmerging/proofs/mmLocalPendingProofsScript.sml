@@ -237,27 +237,28 @@ Theorem mm_local_final_write_birth:
   wf_ssa fn0 /\ wf_function fn0 /\ ir_supply_covers_fn supply fn0 /\
   index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\ is = bb.bb_instructions /\
-  j < LENGTH is /\ MEM g (scan_block (dfg_build_function fn0) mode bb).ss_flushed /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
+  j < LENGTH is /\ MEM g (scan_block phase_dfg mode bb).ss_flushed /\
   MEM (EL j is).inst_id g.cg_inst_ids /\
   (EL j is).inst_opcode IN {MSTORE; MCOPY; CALLDATACOPY; DLOADBYTES} ==>
   (?dst src len. (EL j is).inst_opcode = mode_copy_opcode mode /\
     (EL j is).inst_operands = [Lit dst; Lit src; Lit len]) \/
   (?dst v src. (EL j is).inst_opcode = MSTORE /\
     (EL j is).inst_operands = [Lit dst; Var v] /\
-    FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) mode)
+    FLOOKUP (FOLDL (scan_inst phase_dfg mode)
       empty_scan_state (TAKE j is)).ss_loads v = SOME src)
 Proof
   strip_tac >>
   `ALL_DISTINCT (MAP (\i. i.inst_id) is)` by
     metis_tac[mm_local_prefix_wf_id_distinct] >>
   `mm_local_scan_every
-    (\g. !id. MEM id g.cg_inst_ids ==> mm_local_id_birth (dfg_build_function fn0) mode is id)
-    (scan_block (dfg_build_function fn0) mode bb)` by
+    (\g. !id. MEM id g.cg_inst_ids ==> mm_local_id_birth phase_dfg mode is id)
+    (scan_block phase_dfg mode bb)` by
     (simp[scan_block_def] >> irule mm_local_barrier_every >>
      mp_tac (Q.SPEC `LENGTH (bb.bb_instructions)`
-       (Q.INST [`dfg` |-> `dfg_build_function fn0`, `is` |-> `bb.bb_instructions`]
+       (Q.INST [`dfg` |-> `phase_dfg`, `is` |-> `bb.bb_instructions`]
          mm_local_scan_births)) >> simp[]) >>
-  `mm_local_id_birth (dfg_build_function fn0) mode is (EL j is).inst_id` by
+  `mm_local_id_birth phase_dfg mode is (EL j is).inst_id` by
     (gnvs[mm_local_scan_every_def, EVERY_MEM] >> metis_tac[]) >>
   qpat_x_assum `mm_local_id_birth _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [mm_local_id_birth_def])
@@ -265,16 +266,15 @@ Proof
       metis_tac[])
   >- (`p = j` by metis_tac[mmCorrectnessProofsTheory.all_distinct_inst_id_idx] >>
       metis_tac[]) >>
-  drule mm_local_scan_lookup_origin >> strip_tac >>
-  `MEM q bb.bb_instructions /\ MEM v q.inst_outputs` by
-    (gvs[] >> metis_tac[rich_listTheory.MEM_TAKE]) >>
-  drule_all mm_local_prefix_producer_identify >> strip_tac >>
-  `?a. a < LENGTH is /\ q = EL a is` by metis_tac[MEM_EL] >>
+  `bb.bb_instructions = TAKE p is ++ DROP p is` by simp[] >>
+  drule_all mm_local_prefix_cached_def_before_cut >> strip_tac >>
+  `MEM li is` by metis_tac[MEM_TAKE] >>
+  `?a. a < LENGTH is /\ li = EL a is` by metis_tac[MEM_EL] >>
   `a = j` by metis_tac[mmCorrectnessProofsTheory.all_distinct_inst_id_idx] >>
+  `(EL j is).inst_opcode = mode_load_opcode mode` by metis_tac[] >>
   qpat_x_assum `_ IN {MSTORE; MCOPY; CALLDATACOPY; DLOADBYTES}` mp_tac >>
-  `q = EL j is` by metis_tac[] >>
-  qpat_x_assum `q.inst_opcode = _` mp_tac >>
-  Cases_on `mode` >> simp[mode_load_opcode_def]
+  qpat_assum `(EL j is).inst_opcode = _` (fn th => ONCE_REWRITE_TAC [th]) >>
+  Cases_on `mode` >> simp[NoAsms, mode_load_opcode_def]
 QED
 
 Theorem mm_local_canonical_pending_copy_owner:
@@ -377,7 +377,7 @@ Proof
   strip_tac >>
   `a = b` by
     (irule mm_local_prefix_write_group_owner >>
-     qexistsl [`bb`, `fn0`, `index`, `k`, `mode`, `sk`, `supply`, `EL j is`] >>
+     qexistsl [`bb`, `fn0`, `index`, `k`, `mode`, `phase_dfg`, `sk`, `supply`, `EL j is`] >>
      gvs[] >> metis_tac[EL_MEM]) >>
   `ALL_DISTINCT (MAP (\i. i.inst_id) is)` by
     metis_tac[mm_local_prefix_wf_id_distinct] >>
@@ -493,7 +493,7 @@ Proof
       `MEM (EL n is).inst_id g'.cg_inst_ids` by metis_tac[mm_local_rep_member] >>
       `g' = g` by
         (irule mm_local_prefix_write_group_owner >>
-         qexistsl [`bb`, `fn0`, `index`, `k`, `mode`, `sk`, `supply`, `EL n is`] >>
+         qexistsl [`bb`, `fn0`, `index`, `k`, `mode`, `phase_dfg`, `sk`, `supply`, `EL n is`] >>
          gvs[] >> metis_tac[EL_MEM]) >> gvs[]) >>
   strip_tac >> `j < LENGTH is` by decide_tac >>
   `mm_local_rep_index is gs j = n` by
@@ -2288,7 +2288,7 @@ Proof
     read_memory c.cg_src c.cg_length (H (SUC j))` by
     (irule mm_local_ancestral_interval_read_recurrence >>
      (conj_tac >- simp[]) >>
-     qexistsl [`cuts`, `dfg_build_function fn0`, `is`, `N`] >>
+     qexistsl [`cuts`, `phase_dfg`, `is`, `N`] >>
      gvs[]) >>
   `mm_local_write_capture is H N j =
     SOME (c.cg_dst,read_memory c.cg_src c.cg_length (H j))` by
