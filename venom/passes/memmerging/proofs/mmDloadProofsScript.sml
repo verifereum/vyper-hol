@@ -7,6 +7,8 @@ Ancestors
   venomFnScheduleRunner passSharedDefs irSupply codegenReadyCompute dominatorProofs
   cfgNormBase venomWf stateEquiv dftBlockSim venomState venomInstProofs
   simplifyCfgMergeRuns singleUseExpansionSupplySim rangeAnalysisProofs
+  passSharedProps
+  mmSupplySsaProofs venomInstructionLookup
   venomExecSemantics finite_map venomExecProofs rich_list
   removeUnusedProofs execEquivProps stateEquivProofs simplifyCfgFrameRf o1ContractCfgNorm
   venomWfProps fnFrameStepsRevertForward dfgAnalysisProps mmScan mmTransform list option localPtrsProps unitShapeDefs
@@ -1718,3 +1720,573 @@ Resume mm_dload_visit_correct[execution]:
 QED
 
 Finalise mm_dload_visit_correct
+
+Theorem mm_dload_multi_store_step[local]:
+  i.inst_opcode = MSTORE /\ i.inst_operands = [dst; Var old] /\
+  mm_dload_cached src old s /\ step_inst fuel ctx i s = OK t ==>
+  step_inst fuel ctx (mk_dloadbytes_inst (i with inst_id := id) src dst) s = OK t /\
+  ?v. lookup_var old t = SOME v /\
+    step_inst fuel ctx
+      (i with <|inst_opcode := MLOAD; inst_operands := [dst]; inst_outputs := [out]|>)
+      t = OK (update_var out v t)
+Proof
+  strip_tac >> conj_tac
+  >- (`step_inst fuel ctx (mk_dloadbytes_inst i src dst) s = OK t` by
+        (`~(?err. step_inst fuel ctx i s = Error err)` by simp[] >>
+         drule_all mm_dload_store_step >> simp[]) >>
+      fs[mk_dloadbytes_inst_def, step_inst_non_invoke, step_inst_base_def]) >>
+  qpat_x_assum `step_inst _ _ i _ = _` mp_tac >>
+  simp[step_inst_non_invoke, step_inst_base_def, exec_write2_def] >>
+  Cases_on `eval_operand dst s` >> Cases_on `eval_operand (Var old) s` >> simp[] >>
+  strip_tac >> gvs[] >>
+  rename1 `eval_operand dst s = SOME addr` >>
+  rename1 `eval_operand (Var old) s = SOME v` >>
+  `!op. eval_operand op (mstore (w2n addr) v s) = eval_operand op s` by
+    (Cases >> simp[eval_operand_def, lookup_var_def, mstore_def, LET_THM]) >>
+  qexists `v` >> simp[step_inst_non_invoke, step_inst_base_def, exec_read1_def,
+    venomMemPropsTheory.mload_mstore_same, GSYM eval_operand_def]
+QED
+
+Theorem mm_dload_find_first_use[local]:
+  !xs. FIND (\i. MEM old (operand_vars i.inst_operands)) xs = SOME store ==>
+  ?k. k < LENGTH xs /\ EL k xs = store /\
+      MEM (Var old) store.inst_operands /\
+      (!j. j < k ==> ~MEM (Var old) (EL j xs).inst_operands)
+Proof
+  pure_rewrite_tac[passSharedDefsTheory.MEM_operand_vars_eq_Var] >>
+  Induct >> simp[FIND_thm] >>
+  gen_tac >> IF_CASES_TAC >> simp[]
+  >- (strip_tac >> qexists `0` >> gvs[]) >>
+  strip_tac >> first_x_assum drule >> strip_tac >>
+  qexists `SUC k` >> simp[] >> Cases >> simp[]
+QED
+
+Theorem mm_dload_multi_ready_use[local]:
+  wf_function fn /\ wf_ssa fn /\ MEM db fn.fn_blocks /\
+  p < LENGTH db.bb_instructions /\ MEM old (EL p db.bb_instructions).inst_outputs /\
+  k < LENGTH db.bb_instructions /\
+  (!j. j < k ==> ~MEM (Var old) (EL j db.bb_instructions).inst_operands) /\
+  MEM b fn.fn_blocks /\ q < LENGTH b.bb_instructions /\
+  (EL q b.bb_instructions).inst_opcode <> PHI /\
+  MEM (Var old) (EL q b.bb_instructions).inst_operands /\
+  EL q b.bb_instructions <> EL k db.bb_instructions ==>
+  mm_dload_ready fn db k b q
+Proof
+  strip_tac >>
+  `mm_dload_ready fn db p b q` by metis_tac[mm_dload_ready_use] >>
+  Cases_on `db = b` >> fs[mm_dload_ready_def] >>
+  `~(q < k) /\ q <> k` by metis_tac[] >> decide_tac
+QED
+
+Theorem mm_dload_rename_operands_step[local]:
+  inst_wf i /\ i.inst_opcode <> PHI /\
+  (MEM (Var old) i.inst_operands ==> lookup_var old s = lookup_var out s) ==>
+  step_inst fuel ctx
+    (i with inst_operands := MAP (\op. if op = Var old then Var out else op)
+                                  i.inst_operands) s =
+  step_inst fuel ctx i s
+Proof
+  strip_tac >>
+  Cases_on `MEM (Var old) i.inst_operands`
+  >- (irule step_inst_operands_equiv >> simp[EL_MAP] >> rpt conj_tac
+      >- (rpt strip_tac >> IF_CASES_TAC >> simp[eval_operand_def])
+      >~ [`~is_alloca_op _`]
+      >- (strip_tac >>
+          `i.inst_opcode = ALLOCA` by
+            (Cases_on `i.inst_opcode` >> fs[venomInstTheory.is_alloca_op_def]) >>
+          gvs[inst_wf_def])
+      >~ [`_ ==> parse_dret_shape _ = _`]
+      >- (strip_tac >> Cases_on `i.inst_operands` >> simp[dretShapeDefsTheory.parse_dret_shape_def] >>
+          Cases_on `h` >> simp[dretShapeDefsTheory.parse_dret_shape_def] >>
+          IF_CASES_TAC >> simp[dretShapeDefsTheory.parse_dret_shape_def]) >>
+      strip_tac >> gvs[inst_wf_def]) >>
+  `MAP (\op. if op = Var old then Var out else op) i.inst_operands = i.inst_operands` by
+    (CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [GSYM MAP_ID])) >>
+     simp[MAP_EQ_f] >> metis_tac[]) >>
+  simp[]
+QED
+
+Theorem mm_dload_renamed_step_equiv[local]:
+  inst_wf i /\ i.inst_opcode <> PHI /\ old <> out /\
+  ~MEM (Var out) i.inst_operands /\ state_equiv {old; out} s t /\
+  (MEM (Var old) i.inst_operands ==> lookup_var old s = lookup_var out t) ==>
+  result_equiv {old; out} (step_inst fuel ctx i s)
+    (step_inst fuel ctx
+      (i with inst_operands := MAP (\op. if op = Var old then Var out else op)
+                                    i.inst_operands) t)
+Proof
+  strip_tac >>
+  qabbrev_tac `shadow = s with vs_vars :=
+    case lookup_var out t of
+      NONE => DRESTRICT s.vs_vars (COMPL {out})
+    | SOME v => s.vs_vars |+ (out,v)` >>
+  `!v. lookup_var v shadow =
+       if v = out then lookup_var out t else lookup_var v s` by
+    (gen_tac >> Cases_on `lookup_var out t` >> Cases_on `v = out` >>
+     simp[Abbr `shadow`, lookup_var_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT]) >>
+  `state_frame shadow = state_frame s` by simp[Abbr `shadow`, stateFrameTheory.state_frame_def] >>
+  `state_equiv {out} s shadow` by
+    (simp_tac bool_ss [state_equiv_frame, pred_setTheory.IN_SING] >>
+     conj_tac >- (rpt strip_tac >> asm_rewrite_tac[]) >> metis_tac[]) >>
+  `state_equiv {old} shadow t` by
+    (qpat_assum `state_equiv {old; out} s t` (strip_assume_tac o REWRITE_RULE[state_equiv_frame]) >>
+     simp_tac bool_ss [state_equiv_frame, pred_setTheory.IN_SING] >>
+     conj_tac >- (rpt strip_tac >> Cases_on `v = out` >> asm_simp_tac bool_ss
+       [pred_setTheory.IN_INSERT, pred_setTheory.IN_SING]) >> metis_tac[]) >>
+  qabbrev_tac `i' = i with inst_operands :=
+    MAP (\op. if op = Var old then Var out else op) i.inst_operands` >>
+  `result_equiv {out} (step_inst fuel ctx i s) (step_inst fuel ctx i shadow)` by
+    (irule mm_dload_unchanged_step >> simp[] >> metis_tac[]) >>
+  `result_equiv {old} (step_inst fuel ctx i' shadow) (step_inst fuel ctx i' t)` by
+    (irule mm_dload_unchanged_step >> simp[Abbr `i'`, MEM_MAP, PULL_EXISTS] >>
+     rpt strip_tac >> Cases_on `op = Var old` >> gvs[]) >>
+  `step_inst fuel ctx i' shadow = step_inst fuel ctx i shadow` by
+    (simp[Abbr `i'`] >> irule mm_dload_rename_operands_step >> simp[] >> metis_tac[]) >>
+  irule stateEquivProofsTheory.result_equiv_trans >>
+  qexists `step_inst fuel ctx i shadow` >>
+  conj_tac >> irule stateEquivProofsTheory.result_equiv_subset
+  >- (qexists `{out}` >> simp[pred_setTheory.SUBSET_DEF]) >>
+  qexists `{old}` >> gvs[pred_setTheory.SUBSET_DEF]
+QED
+
+Theorem mm_dload_multi_store_pair[local]:
+  i.inst_opcode = MSTORE /\ i.inst_operands = [dst; Var old] /\
+  src <> Var old /\ dst <> Var old /\ src <> Var out /\ dst <> Var out /\
+  mm_dload_cached src old s /\ state_equiv {old; out} s t /\
+  step_inst fuel ctx i s = OK u /\
+  reload = i with <|inst_opcode := MLOAD; inst_operands := [dst]; inst_outputs := [out]|> ==>
+  ?v w. step_inst fuel ctx (mk_dloadbytes_inst (i with inst_id := id) src dst) t = OK v /\
+        step_inst fuel ctx reload v = OK w /\
+        state_equiv {old; out} u w /\ lookup_var old u = lookup_var out w
+Proof
+  strip_tac >> drule_all_then (qspecl_then [`out`, `id`] strip_assume_tac) mm_dload_multi_store_step >>
+  qabbrev_tac `copy = mk_dloadbytes_inst (i with inst_id := id) src dst` >>
+  `result_equiv {old; out} (step_inst fuel ctx copy s) (step_inst fuel ctx copy t)` by
+    (irule mm_dload_unchanged_step >> simp[Abbr `copy`, mk_dloadbytes_inst_def] >>
+     metis_tac[]) >>
+  `?v. step_inst fuel ctx copy t = OK v /\ state_equiv {old; out} u v` by
+    (qpat_x_assum `result_equiv _ _ _` mp_tac >>
+     Cases_on `step_inst fuel ctx copy t` >> gvs[result_equiv_def]) >>
+  pop_assum strip_assume_tac >>
+  rename1 `step_inst fuel ctx copy t = OK copied` >>
+  rename1 `lookup_var old u = SOME value` >>
+  qexistsl [`copied`, `update_var out value copied`] >>
+  `eval_operand dst copied = eval_operand dst u` by
+    (irule stateEquivProofsTheory.eval_operand_equiv >>
+     qexists `({old; out}:string set)` >>
+     simp[] >> conj_tac >- metis_tac[] >>
+     metis_tac[stateEquivProofsTheory.state_equiv_sym]) >>
+  `copied.vs_memory = u.vs_memory` by
+    fs[state_equiv_def, execution_equiv_def] >>
+  `step_inst fuel ctx reload copied = OK (update_var out value copied)` by
+    (qpat_x_assum `step_inst fuel ctx _ u = OK (update_var _ _ _)` mp_tac >>
+     simp[step_inst_non_invoke, step_inst_base_def, exec_read1_def, mload_def] >>
+     Cases_on `eval_operand dst u` >> gvs[] >>
+     disch_then (mp_tac o AP_TERM ``lookup_var out``) >>
+     simp[blockPrefixEquivTheory.lookup_var_update_var_same]) >>
+  simp[blockPrefixEquivTheory.lookup_var_update_var_same] >>
+  irule blockPrefixEquivTheory.state_equiv_update_right >> simp[]
+QED
+
+Theorem mm_dload_multi_phi_pairs[local]:
+  !ops. phi_well_formed ops ==>
+    phi_pairs (MAP (\op. if op = Var old then Var out else op) ops) =
+    MAP (\(lbl,v). (lbl,if v = old then out else v)) (phi_pairs ops)
+Proof
+  ho_match_mp_tac venomInstTheory.phi_pairs_ind >>
+  simp[phi_well_formed_def, venomInstTheory.phi_pairs_def, pairTheory.FORALL_PROD] >>
+  rpt strip_tac >> IF_CASES_TAC >> simp[venomInstTheory.phi_pairs_def]
+QED
+
+Theorem mm_dload_chunk_instruction[local]:
+  k < LENGTH b.bb_instructions /\ j < LENGTH (rewrite (EL k b.bb_instructions)) /\
+  b' = b with bb_instructions := FLAT (MAP rewrite b.bb_instructions) ==>
+  get_instruction b' (LENGTH (FLAT (MAP rewrite (TAKE k b.bb_instructions))) + j) =
+  SOME (EL j (rewrite (EL k b.bb_instructions)))
+Proof
+  strip_tac >> qpat_assum `k < LENGTH b.bb_instructions` (mp_tac o GEN_ALL o MATCH_MP mm_flat_projection_split) >>
+  disch_then (assume_tac o Q.ISPEC `rewrite:instruction -> instruction list`) >>
+  qpat_x_assum `b' = _` SUBST_ALL_TAC >>
+  simp[venomInstTheory.get_instruction_def, EL_APPEND_EQN]
+QED
+
+Theorem mm_dload_chunk_indices_order[local]:
+  a < b /\ b < LENGTH xs /\ i < LENGTH (rewrite (EL a xs)) ==>
+  LENGTH (FLAT (MAP rewrite (TAKE a xs))) + i < LENGTH (FLAT (MAP rewrite (TAKE b xs)))
+Proof
+  strip_tac >>
+  `a < LENGTH (TAKE b xs)` by simp[LENGTH_TAKE_EQ] >>
+  qpat_assum `a < LENGTH (TAKE b xs)` (mp_tac o GEN_ALL o MATCH_MP mm_flat_projection_split) >>
+  disch_then (mp_tac o Q.ISPEC `rewrite:'a -> 'b list`) >>
+  simp[EL_TAKE, TAKE_TAKE_MIN, arithmeticTheory.MIN_DEF] >> strip_tac >> simp[]
+QED
+
+Theorem mm_dload_mstore_bound[local]:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME b /\
+  get_instruction b s.vs_inst_idx = SOME i /\
+  i.inst_opcode = MSTORE /\ i.inst_operands = [dst; Var old] /\
+  eval_operand dst s = SOME addr /\ lookup_var old s = SOME value /\
+  mm_mem_ok L eom ctx fn i s ==>
+  w2n addr + 32 <= eom
+Proof
+  strip_tac >>
+  `~in_revert_forward fn s` by
+    (simp[contextCodegenRelTheory.in_revert_forward_def,
+          contextCodegenRelTheory.revert_forward_at_def] >>
+     strip_tac >> gvs[contextCodegenRelTheory.revert_forward_pair_def]) >>
+  `~mm_zero_write fn i` by
+    simp[mm_zero_write_def, is_zero_store_def, is_calldatasize_copy_def, operand_lit_val_def] >>
+  drule_all mm_mem_ok_nonzero >>
+  simp[mmTraceProofsTheory.mm_static_mem_ok_def, inst_mem_ranges_def,
+    contextCodegenRelTheory.source_memory_read_ranges_def,
+    codegenRelTheory.source_memory_write_ranges_def,
+    codegenRelTheory.fixed_source_write_range_def, eval_operand_def, arithmeticTheory.ADD_COMM]
+QED
+
+Theorem mm_dload_step_back_avoids[local]:
+  op <> Var old /\ ~MEM (Var old) i.inst_operands /\
+  step_back_assign i op = SOME next ==> next <> Var old
+Proof
+  Cases_on `op` >> simp[contextCodegenRelTheory.step_back_assign_def] >>
+  rpt strip_tac >> gvs[AllCaseEqs()] >>
+  Cases_on `i.inst_operands` >> gvs[]
+QED
+
+Theorem mm_dload_same_after_no_use[local]:
+  !xs p q. EVERY (\i. ~MEM (Var old) i.inst_operands /\
+                       (MEM old i.inst_outputs ==> i.inst_opcode <> ASSIGN)) xs /\
+    (p = Var old \/ q = Var old) /\ same_after_assigns xs p q ==> p = q
+Proof
+  Induct >- simp[contextCodegenRelTheory.same_after_assigns_def] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >> Cases_on `p = q` >- simp[] >>
+  `!x. step_back_assign h (Var old) = SOME x ==> x = Var old` by
+    (fs[EVERY_DEF] >>
+     simp[contextCodegenRelTheory.step_back_assign_def] >>
+     IF_CASES_TAC >> gvs[]) >>
+  `?p' q'. step_back_assign h p = SOME p' /\ step_back_assign h q = SOME q' /\
+           same_after_assigns xs p' q'` by
+    (qpat_x_assum `same_after_assigns (h::xs) p q` mp_tac >>
+     simp[Once contextCodegenRelTheory.same_after_assigns_def] >>
+     Cases_on `step_back_assign h p` >> Cases_on `step_back_assign h q` >> gvs[]) >>
+  fs[EVERY_DEF] >>
+  `p' = q'` by metis_tac[] >>
+  metis_tac[mm_dload_step_back_avoids]
+QED
+
+Theorem mm_dload_rename_step_back[local]:
+  r = (\op. if op = Var old then Var out else op) /\
+  old <> out /\ p <> Var out /\ ~MEM out i.inst_outputs /\
+  (MEM old i.inst_outputs ==> i.inst_opcode <> ASSIGN) /\
+  step_back_assign i p = SOME q ==>
+  step_back_assign (i with inst_operands := MAP r i.inst_operands) (r p) =
+    SOME (r q)
+Proof
+  Cases_on `p` >> simp[contextCodegenRelTheory.step_back_assign_def] >>
+  rpt strip_tac >> gvs[] >>
+  Cases_on `s = old`
+  >- (gvs[] >> rpt IF_CASES_TAC >> gvs[]) >>
+  rpt IF_CASES_TAC >> gvs[] >>
+  Cases_on `i.inst_operands` >> gvs[] >> rpt IF_CASES_TAC >> gvs[]
+QED
+
+Theorem mm_dload_rename_inputs[local]:
+  r = (\op. if op = Var old then Var out else op) /\
+  p <> Var out /\ q <> Var out /\ r p = r q ==> p = q
+Proof
+  strip_tac >> Cases_on `p = Var old` >> Cases_on `q = Var old` >> gvs[]
+QED
+
+Theorem mm_dload_rename_resolve[local]:
+  r = (\op. if op = Var old then Var out else op) ==>
+  !xs p. p <> Var out /\
+    EVERY (\i. ~MEM old i.inst_outputs /\ ~MEM out i.inst_outputs /\
+                ~MEM (Var out) i.inst_operands) xs ==>
+    resolve_block_assigns (MAP (\i. i with inst_operands := MAP r i.inst_operands) xs)
+      (r p) = r (resolve_block_assigns xs p)
+Proof
+  strip_tac >> Induct >- simp[contextCodegenRelTheory.resolve_block_assigns_def] >>
+  gen_tac >> strip_tac >> Cases_on `p` >>
+  simp[contextCodegenRelTheory.resolve_block_assigns_def] >>
+  fs[EVERY_DEF] >> Cases_on `s = old`
+  >- (first_x_assum (qspec_then `Var old` mp_tac) >> gvs[]) >>
+  Cases_on `MEM s h.inst_outputs` >> simp[]
+  >- (Cases_on `h.inst_opcode = ASSIGN /\ h.inst_outputs = [s] /\
+                LENGTH h.inst_operands = 1` >> simp[] >>
+      Cases_on `h.inst_operands` >> gvs[] >>
+      rename1 `~MEM (Var out) (arg::_)` >>
+      first_x_assum (qspec_then `arg` mp_tac) >> simp[]) >>
+  first_x_assum (qspec_then `Var s` mp_tac) >> simp[]
+QED
+
+Theorem mm_dload_step_back_empty[local]:
+  i.inst_outputs = [] ==> step_back_assign i p = SOME p
+Proof
+  Cases_on `p` >> simp[contextCodegenRelTheory.step_back_assign_def]
+QED
+
+Theorem mm_dload_rename_prefix_match[local]:
+  old <> out /\ lid <> sid ==>
+  !xs p q. p <> Var out /\ q <> Var out /\
+    EVERY (\i. ~MEM out i.inst_outputs /\ ~MEM (Var out) i.inst_operands /\
+      (MEM old i.inst_outputs ==> i.inst_id = lid) /\
+      (i.inst_id = lid ==> i.inst_opcode = DLOAD) /\
+      (i.inst_id = sid ==> i.inst_outputs = [])) xs /\
+    (!newer i older. xs = newer ++ i::older /\ i.inst_id = sid ==>
+      EVERY (\j. ~MEM (Var old) j.inst_operands) older) /\
+    same_after_assigns xs p q ==>
+    same_after_assigns
+      (FLAT (MAP (REVERSE o mm_dload_multi_inst lid sid old src dst id out) xs))
+      (if p = Var old then Var out else p)
+      (if q = Var old then Var out else q)
+Proof
+  strip_tac >>
+  qabbrev_tac `r = (\op. if op = Var old then Var out else op)` >>
+  qabbrev_tac `f = mm_dload_multi_inst lid sid old src dst id out` >>
+  Induct >- simp[contextCodegenRelTheory.same_after_assigns_def] >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `p = q` >- simp[contextCodegenRelPropsTheory.same_after_assigns_refl] >>
+  `?p' q'. step_back_assign h p = SOME p' /\ step_back_assign h q = SOME q' /\
+           same_after_assigns xs p' q'` by
+    (qpat_x_assum `same_after_assigns (h::xs) p q` mp_tac >>
+     simp[Once contextCodegenRelTheory.same_after_assigns_def] >>
+     Cases_on `step_back_assign h p` >> Cases_on `step_back_assign h q` >> simp[]) >>
+  `!newer i older. xs = newer ++ i::older /\ i.inst_id = sid ==>
+    EVERY (\j. ~MEM (Var old) j.inst_operands) older` by
+    (rpt gen_tac >> strip_tac >>
+     qpat_x_assum `!newer i older. h::xs = _ /\ _ ==> _`
+       (qspecl_then [`h::newer`,`i`,`older`] mp_tac) >> simp[]) >>
+  fs[EVERY_DEF] >>
+  `p' <> Var out /\ q' <> Var out` by metis_tac[mm_dload_step_back_avoids] >>
+  `same_after_assigns (FLAT (MAP (REVERSE o f) xs)) (r p') (r q')` by
+    (first_x_assum (qspecl_then [`p'`,`q'`] mp_tac) >> simp[Abbr `r`]) >>
+  `r p = (if p = Var old then Var out else p) /\
+    r q = (if q = Var old then Var out else q)` by simp[Abbr `r`] >>
+  qpat_assum `r p = _` (fn th => pure_rewrite_tac [GSYM th]) >>
+  qpat_assum `r q = _` (fn th => pure_rewrite_tac [GSYM th]) >>
+  qpat_x_assum `r p = _` kall_tac >> qpat_x_assum `r q = _` kall_tac >>
+  simp_tac bool_ss [MAP, FLAT, combinTheory.o_THM] >>
+  Cases_on `h.inst_id = lid`
+  >- (`p' = p /\ q' = q` by
+        (Cases_on `p` >> Cases_on `q` >>
+         gvs[contextCodegenRelTheory.step_back_assign_def, AllCaseEqs()]) >>
+      `f h = [mk_nop_from h]` by simp[Abbr `f`, Abbr `r`, mm_dload_multi_inst_def] >>
+      `step_back_assign (mk_nop_from h) (r p) = SOME (r p) /\
+        step_back_assign (mk_nop_from h) (r q) = SOME (r q)` by
+        (simp[mm_dload_step_back_empty, mk_nop_from_def]) >>
+      fs[] >> simp[Once contextCodegenRelTheory.same_after_assigns_def]) >>
+  Cases_on `h.inst_id = sid`
+  >- (`p' = p /\ q' = q` by
+        (Cases_on `p` >> Cases_on `q` >>
+         gvs[contextCodegenRelTheory.step_back_assign_def]) >>
+      `EVERY (\j. ~MEM (Var old) j.inst_operands) xs` by
+        (qpat_x_assum `!newer i older. h::xs = _ /\ _ ==> _`
+           (qspecl_then [`[]`,`h`,`xs`] mp_tac) >> simp[]) >>
+      `EVERY (\i. ~MEM (Var old) i.inst_operands /\
+                    (MEM old i.inst_outputs ==> i.inst_opcode <> ASSIGN)) xs` by
+        (gvs[EVERY_MEM] >> metis_tac[]) >>
+      `p <> Var old /\ q <> Var old` by
+        (fs[] >> metis_tac[mm_dload_same_after_no_use]) >>
+      `r p = p /\ r q = q` by simp[Abbr `r`] >>
+      `same_after_assigns (FLAT (MAP (REVERSE o f) xs)) p q` by
+        (qpat_x_assum `same_after_assigns (FLAT _) (r p') (r q')` mp_tac >> simp[]) >>
+      `f h = [mk_dloadbytes_inst (h with inst_id := id) src dst;
+                    h with <|inst_opcode := MLOAD; inst_operands := [dst];
+                             inst_outputs := [out]|>]` by simp[Abbr `f`, Abbr `r`, mm_dload_multi_inst_def] >>
+      Cases_on `p` >> Cases_on `q` >>
+      gvs[contextCodegenRelTheory.same_after_assigns_def,
+          contextCodegenRelTheory.step_back_assign_def, mk_dloadbytes_inst_def]) >>
+  `f h = [h with inst_operands := MAP r h.inst_operands]` by simp[Abbr `f`, Abbr `r`, mm_dload_multi_inst_def] >>
+  `step_back_assign (h with inst_operands := MAP r h.inst_operands) (r p) =
+      SOME (r p') /\
+    step_back_assign (h with inst_operands := MAP r h.inst_operands) (r q) =
+      SOME (r q')` by
+    (conj_tac >> irule mm_dload_rename_step_back >> simp[Abbr `r`] >> metis_tac[]) >>
+  simp[Once contextCodegenRelTheory.same_after_assigns_def]
+QED
+
+Theorem mm_dload_reverse_chunks[local]:
+  !xs. REVERSE (FLAT (MAP f xs)) = FLAT (MAP (REVERSE o f) (REVERSE xs))
+Proof
+  Induct >> simp[REVERSE_APPEND, MAP_APPEND, FLAT_APPEND]
+QED
+
+Theorem mm_dload_revert_layout[local]:
+  b.bb_instructions = pre ++ a :: gap ++ z :: rest /\
+  EVERY (\i. i.inst_opcode = ASSIGN) gap /\
+  a.inst_opcode = RETURNDATACOPY /\ a.inst_operands = [p; src; rds] /\
+  z.inst_opcode = REVERT /\ z.inst_operands = [p'; rds'] /\
+  same_after_assigns (REVERSE pre) src (Lit 0w) /\
+  same_after_assigns (REVERSE pre) p (resolve_block_assigns (REVERSE gap) p') /\
+  same_after_assigns (REVERSE pre) rds (resolve_block_assigns (REVERSE gap) rds') ==>
+  revert_forward_pair b (LENGTH pre) (LENGTH pre + SUC (LENGTH gap))
+Proof
+  strip_tac >>
+  simp[contextCodegenRelTheory.revert_forward_pair_def,
+    venomInstTheory.get_instruction_def, EL_APPEND_EQN,
+    TAKE_APPEND, DROP_APPEND, arithmeticTheory.ADD1] >>
+  rpt conj_tac
+  >- (rpt strip_tac >>
+      `k - LENGTH pre = SUC (k - LENGTH pre - 1) /\
+       k - LENGTH pre - 1 < LENGTH gap` by decide_tac >>
+      gvs[EVERY_EL]) >>
+  `LENGTH pre - (LENGTH gap + (LENGTH pre + 1)) = 0 /\
+   LENGTH pre - (LENGTH pre + 1) = 0 /\
+   LENGTH pre + 1 - (LENGTH gap + (LENGTH pre + 1)) = 0` by decide_tac >>
+  `DROP (LENGTH pre + 1) pre = []` by simp[DROP_EQ_NIL] >> simp[]
+QED
+
+Theorem mm_dload_revert_split[local]:
+  revert_forward_pair b i j ==>
+  ?pre a gap z rest p src rds p' rds'.
+    b.bb_instructions = pre ++ a :: gap ++ z :: rest /\
+    i = LENGTH pre /\ j = LENGTH pre + SUC (LENGTH gap) /\
+    EVERY (\x. x.inst_opcode = ASSIGN) gap /\
+    a.inst_opcode = RETURNDATACOPY /\ a.inst_operands = [p; src; rds] /\
+    z.inst_opcode = REVERT /\ z.inst_operands = [p'; rds'] /\
+    same_after_assigns (REVERSE pre) src (Lit 0w) /\
+    same_after_assigns (REVERSE pre) p (resolve_block_assigns (REVERSE gap) p') /\
+    same_after_assigns (REVERSE pre) rds (resolve_block_assigns (REVERSE gap) rds')
+Proof
+  simp[contextCodegenRelTheory.revert_forward_pair_def,
+       venomInstTheory.get_instruction_def] >>
+  strip_tac >>
+  qexistsl [`TAKE i b.bb_instructions`, `EL i b.bb_instructions`,
+            `TAKE (j - SUC i) (DROP (SUC i) b.bb_instructions)`,
+            `EL j b.bb_instructions`, `DROP (SUC j) b.bb_instructions`] >>
+  simp[] >>
+  `i < LENGTH b.bb_instructions /\ SUC i <= j /\
+    SUC i + (j - SUC i) = j /\ SUC (i + j - SUC i) = j` by decide_tac >>
+  `DROP (SUC i) b.bb_instructions =
+    TAKE (j - SUC i) (DROP (SUC i) b.bb_instructions) ++
+    EL j b.bb_instructions :: DROP (SUC j) b.bb_instructions` by
+    (qspecl_then [`j - SUC i`,`DROP (SUC i) b.bb_instructions`] mp_tac
+       TAKE_DROP_SUC >>
+     pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+     simp[EL_DROP, DROP_DROP, arithmeticTheory.ADD_CLAUSES]) >>
+  rpt conj_tac
+  >- metis_tac[rich_listTheory.TAKE_DROP_SUC, GSYM APPEND_ASSOC, APPEND]
+  >- (simp[EVERY_EL, LENGTH_TAKE_EQ, LENGTH_DROP, EL_TAKE, EL_DROP] >>
+      rpt strip_tac >> first_x_assum irule >> decide_tac) >>
+  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+QED
+
+Theorem mm_dload_prefix_before_store[local]:
+  (!a store z. xs = a ++ store::z /\ store.inst_id = sid ==>
+      EVERY (\j. ~MEM (Var old) j.inst_operands) a) /\
+  xs = pre ++ rest /\ REVERSE pre = newer ++ i::older /\ i.inst_id = sid ==>
+  EVERY (\j. ~MEM (Var old) j.inst_operands) older
+Proof
+  strip_tac >>
+  `pre = REVERSE older ++ i::REVERSE newer` by
+    (irule (iffLR (Q.SPECL [`pre`,`REVERSE older ++ i::REVERSE newer`] REVERSE_11)) >>
+     asm_simp_tac bool_ss [REVERSE_APPEND, REVERSE_DEF, REVERSE_REVERSE, GSYM APPEND_ASSOC, APPEND]) >>
+  qpat_x_assum `!a store z. _`
+    (qspecl_then [`REVERSE older`,`i`,`REVERSE newer ++ rest`] mp_tac) >>
+  simp[EVERY_REVERSE, APPEND_ASSOC]
+QED
+
+Theorem mm_dload_revert_multi[local]:
+  old <> out /\ lid <> sid /\
+  EVERY (\i. ~MEM out i.inst_outputs /\ ~MEM (Var out) i.inst_operands /\
+    (MEM old i.inst_outputs ==> i.inst_id = lid) /\
+    (i.inst_id = lid ==> i.inst_opcode = DLOAD) /\
+    (i.inst_id = sid ==> i.inst_opcode = MSTORE /\ i.inst_outputs = []))
+    b.bb_instructions /\
+  (!pre store rest. b.bb_instructions = pre ++ store::rest /\ store.inst_id = sid ==>
+      EVERY (\j. ~MEM (Var old) j.inst_operands) pre) /\
+  f = mm_dload_multi_inst lid sid old src dst id out /\
+  c.bb_instructions = FLAT (MAP f b.bb_instructions) /\ revert_forward_pair b i j ==>
+  revert_forward_pair c
+    (LENGTH (FLAT (MAP f (TAKE i b.bb_instructions))))
+    (LENGTH (FLAT (MAP f (TAKE j b.bb_instructions))))
+Proof
+  strip_tac >>
+  qpat_x_assum `f = _` (assume_tac o CONV_RULE (REWR_CONV (GSYM markerTheory.Abbrev_def))) >>
+  drule_then strip_assume_tac mm_dload_revert_split >>
+  rename1 `a.inst_opcode = RETURNDATACOPY` >>
+  rename1 `a.inst_operands = [p; data; rds]` >>
+  rename1 `z.inst_opcode = REVERT` >>
+  rename1 `b.bb_instructions = pre ++ a :: gap ++ z :: rest` >>
+  qabbrev_tac `r = \op. if op = Var old then Var out else op` >>
+  qabbrev_tac `g = \i. i with inst_operands := MAP r i.inst_operands` >>
+  `!x. MEM x (a :: gap ++ [z]) ==> f x = [g x] /\
+    ~MEM old x.inst_outputs /\ ~MEM out x.inst_outputs /\ ~MEM (Var out) x.inst_operands` by
+    (rpt gen_tac >> strip_tac >>
+     `x.inst_opcode IN {RETURNDATACOPY; ASSIGN; REVERT}` by
+       (FULL_SIMP_TAC bool_ss [EVERY_MEM, MEM_APPEND, MEM, pred_setTheory.IN_INSERT,
+                       pred_setTheory.NOT_IN_EMPTY] >> metis_tac[]) >>
+     `MEM x b.bb_instructions` by fs[] >>
+     qpat_x_assum `EVERY _ b.bb_instructions` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     disch_then (drule_then strip_assume_tac) >>
+     `x.inst_id <> lid /\ x.inst_id <> sid` by
+       (gs[pred_setTheory.IN_INSERT, pred_setTheory.NOT_IN_EMPTY] >> metis_tac[]) >>
+     simp[Abbr `f`, Abbr `g`, Abbr `r`, mm_dload_multi_inst_def] >> metis_tac[]) >>
+  `FLAT (MAP f gap) = MAP g gap` by
+    (`!x. MEM x gap ==> f x = [g x]` by metis_tac[MEM, MEM_APPEND] >>
+     `MAP f gap = MAP (\x. [g x]) gap` by (irule MAP_CONG >> simp[]) >>
+     qpat_x_assum `MAP _ gap = _` (fn th => REWRITE_TAC [th]) >>
+     POP_ASSUM_LIST (K ALL_TAC) >> Induct_on `gap` >> simp[]) >>
+  `f a = [g a] /\ f z = [g z]` by metis_tac[MEM, MEM_APPEND] >>
+  qabbrev_tac `image_pre = FLAT (MAP f pre)` >>
+  `c.bb_instructions = image_pre ++ g a :: MAP g gap ++ g z :: FLAT (MAP f rest)` by
+    simp[Abbr `image_pre`, MAP_APPEND, FLAT_APPEND] >>
+  `TAKE i b.bb_instructions = pre /\ TAKE j b.bb_instructions = pre ++ a::gap` by
+    simp[TAKE_APPEND, arithmeticTheory.ADD1] >>
+  `LENGTH (FLAT (MAP f (TAKE i b.bb_instructions))) = LENGTH image_pre /\
+    LENGTH (FLAT (MAP f (TAKE j b.bb_instructions))) = LENGTH image_pre + SUC (LENGTH (MAP g gap))` by
+    simp[Abbr `image_pre`, MAP_APPEND, FLAT_APPEND] >>
+  asm_rewrite_tac[] >> irule mm_dload_revert_layout >>
+  conj_tac >- simp[EVERY_MAP, Abbr `g`] >>
+  qexistsl [`g a`, `r p`, `r p'`, `r rds`, `r rds'`, `FLAT (MAP f rest)`, `r data`, `g z`] >>
+  suspend "matches"
+QED
+
+Resume mm_dload_revert_multi[matches]:
+  `EVERY (\i. ~MEM old i.inst_outputs /\ ~MEM out i.inst_outputs /\
+                ~MEM (Var out) i.inst_operands) (REVERSE gap)` by
+    (simp[EVERY_MEM, MEM_REVERSE] >> metis_tac[MEM, MEM_APPEND]) >>
+  `!op. op <> Var out ==>
+     resolve_block_assigns (REVERSE (MAP g gap)) (r op) =
+     r (resolve_block_assigns (REVERSE gap) op)` by
+    (gen_tac >> strip_tac >> simp[GSYM MAP_REVERSE, Abbr `g`] >>
+     irule mm_dload_rename_resolve >> qexistsl [`old`,`out`] >> fs[Abbr `r`]) >>
+  `!p q. p <> Var out /\ q <> Var out /\ same_after_assigns (REVERSE pre) p q ==>
+      same_after_assigns (REVERSE image_pre) (r p) (r q)` by
+    (rpt gen_tac >> strip_tac >>
+     simp_tac bool_ss [Abbr `image_pre`, mm_dload_reverse_chunks, Abbr `r`] >>
+     simp_tac bool_ss [Abbr `f`] >>
+     irule mm_dload_rename_prefix_match >> asm_simp_tac bool_ss [] >> conj_tac
+     >- (rpt gen_tac >> strip_tac >> irule mm_dload_prefix_before_store >>
+         rename1 `REVERSE pre = newer ++ x::older` >>
+         qexistsl [`x`,`newer`,`pre`,`a::gap ++ z::rest`,`sid`,`b.bb_instructions`] >> simp[]) >>
+     qpat_x_assum `EVERY _ b.bb_instructions` mp_tac >>
+     simp_tac bool_ss [EVERY_MEM, MEM_REVERSE] >>
+     strip_tac >> gen_tac >> strip_tac >>
+     rename1 `MEM x pre` >>
+     `MEM x b.bb_instructions` by simp[] >>
+     first_x_assum drule >> simp[]) >>
+  `data <> Var out /\ p <> Var out /\ rds <> Var out /\ p' <> Var out /\ rds' <> Var out` by
+    (`MEM a (a::gap ++ [z]) /\ MEM z (a::gap ++ [z])` by simp[] >>
+     qpat_assum `!x. MEM x (a::gap ++ [z]) ==> _`
+       (fn th => drule_then strip_assume_tac (Q.SPEC `a` th) >>
+                 drule_then strip_assume_tac (Q.SPEC `z` th)) >>
+     qpat_assum `a.inst_operands = _` (fn ops =>
+       qpat_x_assum `~MEM (Var out) a.inst_operands`
+         (strip_assume_tac o SIMP_RULE bool_ss [ops, MEM])) >>
+     qpat_assum `z.inst_operands = _` (fn ops =>
+       qpat_x_assum `~MEM (Var out) z.inst_operands`
+         (strip_assume_tac o SIMP_RULE bool_ss [ops, MEM])) >>
+     simp[EQ_SYM_EQ]) >>
+  `!op. op <> Var out ==> resolve_block_assigns (REVERSE gap) op <> Var out` by
+    (rpt strip_tac >>
+     qspecl_then [`REVERSE gap`,`op`,`COMPL {out}`] mp_tac
+       contextCodegenRelPropsTheory.resolve_block_assigns_preserves_vars >>
+     simp[EVERY_MEM, MEM_REVERSE] >> metis_tac[MEM, MEM_APPEND]) >>
+  `r (Lit 0w) = Lit 0w` by simp[Abbr `r`] >>
+  simp[Abbr `g`, EVERY_MAP] >> rpt conj_tac
+  >~ [`same_after_assigns _ (r data) (Lit 0w)`]
+  >- (qpat_x_assum `!p q. _ ==> same_after_assigns (REVERSE image_pre) _ _`
+        (qspecl_then [`data`,`Lit 0w`] mp_tac) >> simp[])
+QED
+
+Finalise mm_dload_revert_multi[local]
