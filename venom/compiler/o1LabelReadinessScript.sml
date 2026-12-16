@@ -307,6 +307,13 @@ Proof
         [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
         venomPassDispatcherPropsTheory.fmp_prune_operand_origin) >>
       metis_tac[])
+  >~ [`mem2varDefs$m2v_transform_function_supply _ _ = SOME _`]
+  >- (rename1 `mem2varDefs$m2v_transform_function_supply _ _ = SOME result` >>
+      PairCases_on `result` >> gvs[] >>
+      drule_all (SIMP_RULE (srw_ss())
+        [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+        venomPassDispatcherPropsTheory.mem2var_supply_inst_origin) >>
+      metis_tac[])
   >~ [`assertCombinerDefs$ac_transform_function _ _ = _`]
   >- (imp_res_tac (SIMP_RULE (srw_ss())
         [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]

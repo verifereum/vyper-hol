@@ -177,7 +177,11 @@ Proof
         (if pc e <> d then eQ = e else edge e eQ /\ pc eQ = d+1)` by
     (Cases_on `pc e = d`
      >- (qpat_assum `pc e = d ==> ?y. _` drule >> strip_tac >>
-         qexists `y` >> simp[Abbr `pcQ`, Abbr `r`, splice_pc_def]) >>
+         qexists `y` >>
+         qpat_assum `pc y = d+1` (fn next_pc =>
+           qpat_assum `pc e = d` (fn old_pc =>
+             simp[NoAsms, Abbr `pcQ`, Abbr `r`, splice_pc_def, next_pc, old_pc])) >>
+         rpt conj_tac >> first_assum ACCEPT_TAC) >>
      qexists `e` >> simp[Abbr `pcQ`]) >>
   `FILTER is_data_inst q = FILTER is_data_inst orig` by
     (qpat_assum `p = pre ++ [AsmLabel l] ++ tail` (fn th =>

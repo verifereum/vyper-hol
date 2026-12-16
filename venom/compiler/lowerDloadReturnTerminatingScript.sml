@@ -11,14 +11,14 @@ Libs
 
 Theorem ld_return_point_terminal_static:
   ^ld_covered_ambient_static lo C C' vs0 Sigma names fn fn' /\
-  ^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t /\
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t /\
   get_instruction bb t.vs_inst_idx = SOME ti /\
   step_inst_base ti t = IntRet rt u ==>
   ^ld_probe_terminal lo P C C' vs0 stk fn cs fs f0 A0 Sigma names rt u
 Proof
   strip_tac >>
   drule_all ld_point_alignment_static >> strip_tac >>
-  qpat_x_assum `^ld_probe_point _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` kall_tac >>
+  qpat_x_assum `^ld_stopped_probe_point _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` kall_tac >>
   `ti = EL h X` by metis_tac[optionTheory.SOME_11] >>
   `o1_ctx_shape C` by fs[] >>
   `ALL_DISTINCT (MAP (\b. b.bb_label) fn.fn_blocks)` by
@@ -55,7 +55,7 @@ QED
 
 Theorem ld_return_point_terminal:
   ^ld_covered_ambient lo C C' vs0 Sigma names fn fn' /\
-  ^ld_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t /\
+  ^ld_stopped_probe_point lo P C C' vs0 stk fn fn' cs fs f0 A0 Sigma names bb t /\
   get_instruction bb t.vs_inst_idx = SOME ti /\
   step_inst_base ti t = IntRet rt u ==>
   ^ld_probe_terminal lo P C C' vs0 stk fn cs fs f0 A0 Sigma names rt u
@@ -68,10 +68,10 @@ QED
 Theorem ld_return_terminating_S_static:
   is_terminator ti.inst_opcode /\ step_inst_base ti t = z /\
   ((?u. z = OK u) \/ (?rt u. z = IntRet rt u)) ==>
-  ^ld_probe_S ^ld_covered_ambient_static ^ld_probe_point ^ld_probe_terminal k ctx ti t z
+  ^ld_probe_S ^ld_covered_ambient_static ^ld_stopped_probe_point ^ld_probe_terminal k ctx ti t z
 Proof
   qabbrev_tac `Ambient = ^ld_covered_ambient_static` >>
-  qabbrev_tac `Point = ^ld_probe_point` >>
+  qabbrev_tac `Point = ^ld_stopped_probe_point` >>
   qabbrev_tac `Terminal = ^ld_probe_terminal` >>
   strip_tac >> simp[NoAsms] >> rpt gen_tac >> strip_tac >>
   simp[]
@@ -96,7 +96,7 @@ QED
 Theorem ld_return_terminating_S:
   is_terminator ti.inst_opcode /\ step_inst_base ti t = z /\
   ((?u. z = OK u) \/ (?rt u. z = IntRet rt u)) ==>
-  ^ld_probe_S ^ld_covered_ambient ^ld_probe_point ^ld_probe_terminal k ctx ti t z
+  ^ld_probe_S ^ld_covered_ambient ^ld_stopped_probe_point ^ld_probe_terminal k ctx ti t z
 Proof
   disch_tac >>
   mp_tac (Q.INST [`ti` |-> `ti`, `t` |-> `t`, `z` |-> `z`]

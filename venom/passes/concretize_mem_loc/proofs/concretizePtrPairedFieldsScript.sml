@@ -196,6 +196,56 @@ Proof
   goal_assum (drule_at Any) >> gvs[ptr_paired_call_def, EVERY_EL]
 QED
 
+Theorem ptr_paired_callers_push:
+  ptr_paired_callers h ht done H a at saved calls /\
+  LENGTH H = LENGTH h /\ h <> [] /\ LENGTH ht = SUC (LENGTH done) /\
+  LAST H = (tokens,registry,births,PT,TG,saved,entries) /\
+  LAST h = a /\ LAST ht = at /\
+  EVERY (\n. n < LENGTH h) done /\
+  b.po_stack = fr::a.po_stack /\ bt.po_stack = frt::at.po_stack /\
+  ptr_paired_frame fr a /\ ptr_paired_frame frt at /\
+  a.po_inst.inst_opcode = INVOKE /\ at.po_inst.inst_opcode = INVOKE ==>
+  ptr_paired_callers (h ++ [b]) (ht ++ [bt]) (done ++ [LENGTH h - 1])
+    (H ++ [snap]) b bt ((PT,TG)::saved) ((LENGTH h - 1,LENGTH done)::calls)
+Proof
+  strip_tac >>
+  `ptr_paired_callers (h ++ [b]) (ht ++ [bt]) (done ++ [LENGTH h - 1])
+     (H ++ [snap]) a at saved calls` by
+    (irule ptr_paired_callers_retained >> simp[] >> qexistsl_tac [`a`,`at`] >> simp[]) >>
+  fs[ptr_paired_callers_def] >>
+  qx_gen_tac `k` >> Cases_on `k` >> simp[] >- (
+    `LENGTH ht - 1 = LENGTH done /\ H <> [] /\ ht <> []` by
+      (Cases_on `H` >> Cases_on `ht` >> gvs[]) >>
+    `EL (LENGTH h - 1) h = a /\ EL (LENGTH done) ht = at /\
+     EL (LENGTH h - 1) H = (tokens,registry,births,PT,TG,saved,entries)` by
+      (qpat_x_assum `LAST h = a` mp_tac >>
+       qpat_x_assum `LAST ht = at` mp_tac >>
+       qpat_x_assum `LAST H = _` mp_tac >> simp[LAST_EL, PRE_SUB1]) >>
+    `LENGTH h - 1 < LENGTH h /\ LENGTH h - 1 < LENGTH H /\
+     LENGTH done < LENGTH ht` by (Cases_on `h` >> gvs[] >> decide_tac) >>
+    simp[ptr_paired_call_def, ptr_paired_saved_tags_def, EL_APPEND_EQN]) >>
+  simp[]
+QED
+
+Theorem ptr_paired_callers_pop:
+  ptr_paired_callers h ht done H a at saved calls /\ a.po_stack <> [] /\
+  LENGTH H = LENGTH h /\ LENGTH done < LENGTH ht /\
+  EVERY (\n. n < LENGTH h) done /\
+  b.po_stack = TL a.po_stack /\ bt.po_stack = TL at.po_stack ==>
+  ptr_paired_callers (h ++ hs) (ht ++ ts) (done ++ ds)
+    (H ++ snapshots) b bt (TL saved) (TL calls)
+Proof
+  strip_tac >>
+  `ptr_paired_callers (h ++ hs) (ht ++ ts) (done ++ ds)
+     (H ++ snapshots) a at saved calls` by
+    (irule ptr_paired_callers_retained >> simp[] >> metis_tac[]) >>
+  fs[ptr_paired_callers_def] >>
+  Cases_on `calls` >> Cases_on `saved` >>
+  Cases_on `a.po_stack` >> Cases_on `at.po_stack` >> gvs[] >>
+  gen_tac >> strip_tac >>
+  first_x_assum (qspec_then `SUC k` mp_tac) >> simp[]
+QED
+
 Theorem ptr_paired_writes_gap:
   !ws. ptr_paired_writes lo positions C Ct h ht done H ws /\
   LENGTH H = LENGTH h /\ EVERY (\n. SUC n < LENGTH h) done ==>

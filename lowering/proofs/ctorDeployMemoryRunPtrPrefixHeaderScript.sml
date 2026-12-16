@@ -57,7 +57,8 @@ Proof
        abi_decode_header_state_def, eval_operand_def, lookup_var_update_var] >>
   Cases_on `i < ncount` >>
   gvs[abi_decode_header_state_def, bool_to_word_def, lookup_var_def, update_var_def,
-      finite_mapTheory.FLOOKUP_UPDATE, jump_to_def, is_terminator_def]
+      finite_mapTheory.FLOOKUP_UPDATE, jump_to_def, is_terminator_def] >>
+  fs[ptr_safe_step_def, ptr_inst_ok_def]
 QED
 
 Theorem prefix_decode_dload_header_entry_pair:

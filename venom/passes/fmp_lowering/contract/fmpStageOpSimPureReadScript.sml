@@ -18,12 +18,19 @@ Theorem fmp_read_operand[local]:
   eval_operand op s = SOME x ==>
   eval_operand op t = SOME x
 Proof
-  strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
+  strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
   drule fmp_stage_prov_support >>
   disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
   `fn_static_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
-  `ptr_use_static_ok P (fn_pv P fn) inst` by
-    (irule fmp_static_use_retained >> fs[MEM]) >>
+  `inst.inst_opcode <> SETFMP` by fs[MEM] >>
+  `ptr_use_static_ok P (fn_pv P fn) inst` by metis_tac[fmp_static_use_retained] >>
+  `taint_ok fn tn inst s` by metis_tac[] >>
   `op_prov G op = NONE /\ op_taint tn op = {}` by
     (Cases_on `op` >> simp[op_prov_def]
      >- simp[op_taint_def]
@@ -37,7 +44,7 @@ Proof
        gvs[o1_fn_shape_def, unitShapeDefsTheory.fn_shape_ok_def] >>
      gvs[] >> drule_all unitShapeDefsTheory.opaque_use_ok_retpc_use >>
      gvs[unitShapeDefsTheory.retpc_use_ok_def, MEM]) >>
-  `inst.inst_opcode <> SETFMP /\ inst.inst_opcode <> PHI` by gvs[MEM] >>
+  `inst.inst_opcode <> PHI` by gvs[MEM] >>
   drule_all fmp_stage_operand >>
   simp[fmp_value_rel_def, ld_value_agree_scalar] >>
   metis_tac[ld_value_agree_clean, ld_value_agree_scalar]

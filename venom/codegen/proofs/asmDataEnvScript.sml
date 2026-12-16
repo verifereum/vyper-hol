@@ -102,7 +102,7 @@ Proof
   simp[FLOOKUP_UPDATE] >> rpt strip_tac >> gvs[] >> metis_tac[MEM_EL]
 QED
 
-Theorem compute_label_offsets_append[local]:
+Theorem compute_label_offsets_append:
   compute_label_offsets (c ++ d) = FOLDL clo_step (compute_label_offsets c) d
 Proof
   simp[compute_label_offsets_def, clo_step_eq, FOLDL_APPEND]

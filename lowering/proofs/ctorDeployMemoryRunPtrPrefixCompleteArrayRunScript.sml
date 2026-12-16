@@ -497,7 +497,8 @@ Proof
   `abi_decoder_ranges DLOAD (Lit 0w) (Lit 0w) src (Var dst_var) 0 sb
      (LENGTH (enc (Array NONE (vyper_to_abi_type env ty)) (ListV avs)))
      d (type_memory_bytes ce (ArrayT ty (Dynamic maxn))) slot 32 X0` by
-    (fs[abi_decoder_ranges_def, eval_operand_def,Excl "enc_def"] >>
+    (RULE_ASSUM_TAC (SIMP_RULE pure_ss [abi_decoder_ranges_def, eval_operand_def]) >>
+     simp[abi_decoder_ranges_def, eval_operand_def, Excl "enc_def"] >>
      Cases_on `src` >>
      fs[eval_operand_def,abi_decoder_operand_live_def,IN_DEF] >> metis_tac[]) >>
   `eval_operand (Var slot_var) X0 = SOME (n2w slot)` by
@@ -1240,7 +1241,8 @@ Proof
       (mp_then Any mp_tac th)) >>
   disch_then (drule_at (Pat `abi_decoder_metadata _ _ _ _ _ _ _`)) >>
   disch_then (drule_at (Pat `FLOOKUP H child_dst = _`)) >>
-  disch_then (drule_at (Pat `bb.bb_instructions = _`)) >>
+  disch_then (qpat_assum `bb.bb_instructions = _` o
+    mp_then (Pat `bb.bb_instructions = _`) mp_tac) >>
   disch_then (drule_at (Pat `eval_operand ops1 prepared = _`)) >>
   disch_then (drule_at (Pat `op_taint qt ops1 = _`)) >>
   disch_then (mp_tac o REWRITE_RULE [GSYM CONJ_ASSOC]) >>

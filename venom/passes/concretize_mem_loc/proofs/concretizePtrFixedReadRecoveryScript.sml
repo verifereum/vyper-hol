@@ -13,28 +13,6 @@ Ancestors o1PassContract unitTransformDefs concretizePtrOwnerFloor concretizePtr
   ptrDiscipline unitMemInv venomInst codegenRel
   list rich_list arithmetic pred_set finite_map
 
-Theorem ptr_retained_ordinary_write_ledger[local]:
-  ptr_paired_writes lo positions C Ct h ht done H ws /\
-  q < LENGTH done /\ EL q done = w /\
-  ~is_terminator (EL w h).po_inst.inst_opcode /\
-  (EL w h).po_inst.inst_opcode <> INVOKE /\
-  range_bytes (step_writes (EL w h).po_inst (EL w h).po_state
-    (EL (SUC w) h).po_state) <> {} ==>
-  ?rho. ptr_ledger_write_pair C Ct rho (EL w h) (EL (SUC w) h)
-      (EL q ht) (EL (SUC q) ht) /\
-    ptr_paired_write_owner (dyn_floor C (EL w h).po_state) lo positions rho
-      (range_bytes (step_writes (EL w h).po_inst (EL w h).po_state
-        (EL (SUC w) h).po_state)) (EL (SUC w) H)
-Proof
-  strip_tac >>
-  `?rho. MEM (w,q,rho) ws` by
-    (qpat_assum `ptr_paired_writes _ _ _ _ _ _ _ _ _` mp_tac >>
-     pure_rewrite_tac[ptr_paired_writes_def] >> strip_tac >>
-     first_x_assum (qspec_then `q` mp_tac) >> simp[]) >>
-  drule_all ptr_paired_write_event >> simp[ptr_paired_write_def] >>
-  metis_tac[]
-QED
-
 Theorem ptr_paired_fixed_read_recovery_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
@@ -102,15 +80,7 @@ Resume ptr_paired_fixed_read_recovery_static[writer]:
     (irule ptr_stage_observation_no_dret >>
      rpt (goal_assum (drule_at Any)) >> simp[]) >>
   `~is_terminator (EL w h).po_inst.inst_opcode /\
-   (EL w h).po_inst.inst_opcode <> INVOKE` by
-    (qpat_assum `(EL w h).po_inst.inst_opcode <> DRET` mp_tac >>
-     Cases_on `(EL w h).po_inst.inst_opcode` >>
-     simp[is_terminator_def] >>
-     qpat_x_assum `x IN range_bytes _` mp_tac >>
-     qpat_assum `(EL w h).po_inst.inst_opcode = _`
-       (fn th => simp_tac (srw_ss())
-         [th,step_writes_def,source_memory_write_ranges_def,range_bytes_def]) >>
-     qpat_x_assum `DRET <> DRET` mp_tac >> simp[]) >>
+   (EL w h).po_inst.inst_opcode <> INVOKE` by metis_tac[ptr_actual_write_ordinary] >>
   drule ptr_paired_prefix_writes >> strip_tac >>
   `range_bytes (step_writes (EL w h).po_inst (EL w h).po_state
     (EL (SUC w) h).po_state) <> {}` by metis_tac[NOT_IN_EMPTY] >>

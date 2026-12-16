@@ -27,6 +27,40 @@ Proof
   Cases_on `FLOOKUP TG s'` >> gvs[] >> metis_tac[]
 QED
 
+Theorem ptr_owned_affine_conditions_at_step:
+  ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
+  ptr_discipline lo C vs0 /\
+  EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY (\fn. EVERY inst_wf (fn_insts fn)) C.ctx_functions /\
+  taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
+  a.po_inst.inst_operands = [x;y] /\
+  (a.po_inst.inst_opcode = ADD \/ a.po_inst.inst_opcode = SUB) ==>
+  op_taint a.po_taint x = {} /\ op_taint a.po_taint y = {} /\
+  (a.po_inst.inst_opcode = ADD ==> op_prov TG x = NONE \/ op_prov TG y = NONE) /\
+  (a.po_inst.inst_opcode = SUB ==> op_prov TG y = NONE)
+Proof
+  strip_tac >>
+  `frame_reachable vs0 C a.po_stack a.po_params a.po_prov a.po_taint
+    a.po_fn a.po_inst a.po_state` by
+    (drule ptr_gap_ownership_history >> strip_tac >>
+     drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
+  `op_taint a.po_taint x = {} /\ op_taint a.po_taint y = {}` by
+    (gvs[taint_ok_def] >> metis_tac[]) >>
+  `!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn` by
+    (rpt strip_tac >> irule ptr_source_tagged_var_support >>
+     rpt (goal_assum (drule_at Any))) >>
+  drule_all ptr_frame_current_static >> strip_tac >>
+  `fn_ptr_ok P a.po_fn` by gvs[EVERY_MEM] >>
+  `!vs0 ctx stk PG G tn fn inst s.
+    frame_reachable vs0 ctx stk PG G tn fn inst s ==> active_inst fn inst s` by
+    (ho_match_mp_tac frame_reachable_ind >> simp[]) >>
+  `active_inst a.po_fn a.po_inst a.po_state` by metis_tac[] >>
+  gvs[active_inst_def] >>
+  `MEM a.po_inst bb.bb_instructions` by metis_tac[EL_MEM] >>
+  `affine_pointer_ops a.po_fn (ptr_roots P a.po_fn)` by gvs[fn_ptr_ok_def] >>
+  metis_tac[ptr_tagged_affine_conditions]
+QED
+
 Theorem ptr_owned_affine_conditions:
   ptr_source_ownership vs0 C h a tokens registry births PT TG saved /\
   ptr_discipline lo C vs0 /\
@@ -45,22 +79,8 @@ Proof
     a.po_fn a.po_inst a.po_state` by
     (drule ptr_gap_ownership_history >> strip_tac >>
      drule ptr_chrono_history_reachable >> simp[ptr_observation_reachable_def]) >>
-  `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by metis_tac[] >>
-  `op_taint a.po_taint x = {} /\ op_taint a.po_taint y = {}` by
-    (gvs[taint_ok_def] >> metis_tac[]) >>
-  `!v tag. FLOOKUP TG v = SOME tag ==> v IN fn_pv P a.po_fn` by
-    (rpt strip_tac >> irule ptr_source_tagged_var_support >>
-     rpt (goal_assum (drule_at Any))) >>
-  drule_all ptr_frame_current_static >> strip_tac >>
-  `fn_ptr_ok P a.po_fn` by gvs[EVERY_MEM] >>
-  `!vs0 ctx stk PG G tn fn inst s.
-    frame_reachable vs0 ctx stk PG G tn fn inst s ==> active_inst fn inst s` by
-    (ho_match_mp_tac frame_reachable_ind >> simp[]) >>
-  `active_inst a.po_fn a.po_inst a.po_state` by metis_tac[] >>
-  gvs[active_inst_def] >>
-  `MEM a.po_inst bb.bb_instructions` by metis_tac[EL_MEM] >>
-  `affine_pointer_ops a.po_fn (ptr_roots P a.po_fn)` by gvs[fn_ptr_ok_def] >>
-  metis_tac[ptr_tagged_affine_conditions]
+  irule ptr_owned_affine_conditions_at_step >>
+  rpt (goal_assum (drule_at Any)) >> metis_tac[]
 QED
 
 (* ptr_assign_target_segment is opcode-independent and is reused below. *)

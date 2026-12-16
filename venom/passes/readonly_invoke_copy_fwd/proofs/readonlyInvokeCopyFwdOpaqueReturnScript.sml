@@ -41,7 +41,12 @@ Proof
   `ptr_use_ok P (fn_pv P fn) inst` by
     (`fn_ptr_ok P fn` by fs[EVERY_MEM] >>
      irule (cj 8 fn_ptr_ok_non_setfmp) >> simp[]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by
+    (`~(pure_decode_opcode inst.inst_opcode \/
+          MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+       gvs[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+           decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
   rpt strip_tac >>
   `MEM op inst.inst_operands` by metis_tac[MEM_FRONT_NOT_NIL] >>
   `op_prov G op = NONE /\ op_taint tn op = {}` by

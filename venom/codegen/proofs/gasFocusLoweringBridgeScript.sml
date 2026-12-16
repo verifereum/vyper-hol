@@ -70,24 +70,40 @@ Proof
         simp[fn_pass_static_layout_effect_def, fn_pass_tag_def]) >>
      metis_tac[]) >>
   drule_all_then assume_tac fmp_variant_room_raw_eom >>
+  `eom < 2 ** 254` by
+    (qpat_assum `fmp_variant_room (SOME fmp) C4 root4` mp_tac >>
+     simp[NoAsms, fmp_variant_room_def, Excl "EXP"] >> strip_tac >>
+     qpat_assum `!e. max_live_eom C4 = SOME e ==> _`
+       (drule_then (ACCEPT_TAC o CONJUNCT2))) >>
   `eom <= w2n root3.vs_initial_fmp` by simp[] >>
   `(ctx_has_dalloca C2 ==> eom <= w2n root3.vs_initial_fmp)` by simp[] >>
   drule_all_then (assume_tac o CONJUNCT1) focus_concretize_cut_fields_cut_headroom >>
   drule_all_then assume_tac focus_concretize_cut_taint_within >>
+  mp_tac (Q.INST [`C` |-> `C2`, `C'` |-> `C3`, `vs` |-> `root3`]
+    focus_concretize_cut_frame_access_block) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then assume_tac >>
   `!fn inst s. raw_reachable root3 C3 fn inst s /\ gas_cut n root3 s ==>
      dalloca_no_wrap inst s` by
     (qpat_assum `mem_inv _ C3 root3` (mp_tac o PURE_REWRITE_RULE [mem_inv_raw_reachable]) >>
      simp[NoAsms, static_mem_ok_def] >> metis_tac[]) >>
   `!stk PG G tn fn inst s.
       frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
-      access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+      (frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+         root3 C3 stk PG G tn fn inst s /\ ~decode_stop G tn fn s ==>
+       access_ok eom G fn inst s /\ taint_ok fn tn inst s) /\
       allocas_from eom s /\ (ctx_has_dalloca C3 ==> allocas_below_fmp s) /\
       (?P. fn_static_ptr_ok P fn /\ (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst) /\
            FDOM G SUBSET fn_pv P fn)` by
     (rpt gen_tac >> strip_tac >>
-     drule_all_then strip_assume_tac focus_concretize_cut_frame_access >>
      drule_all_then strip_assume_tac focus_concretize_cut_frame_support_ptr_safe >>
-     simp[] >> qexists_tac `P` >> simp[] >> metis_tac[]) >>
+     (rpt conj_tac >| [
+       strip_tac >>
+       qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ /\ _ ==> _ /\ _`
+         (drule_all_then (fn th => ACCEPT_TAC (CONJ (cj 1 th) (cj 2 th)))),
+       first_assum ACCEPT_TAC,
+       first_assum ACCEPT_TAC,
+       qexists_tac `P` >> simp[]])) >>
   qabbrev_tac `s3 = root3 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
   qabbrev_tac `s4 = root4 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` >>
   `s3 = root3 with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|> /\
@@ -99,7 +115,13 @@ Proof
      n <= LENGTH (gas_events_blocks fuel3 C3 fn3 s3) /\
      TAKE n (gas_events_blocks fuel3 C3 fn3 s3) = TAKE n (gas_events_blocks fuel2 C2 fn2 s3)` by
     (irule focus_layout_stage_prefix_events_static >>
-     rpt (goal_assum (drule_at Any)) >> metis_tac[]) >>
+     rpt (goal_assum (drule_at Any)) >> conj_tac
+     >- (qx_gen_tac `ending` >> strip_tac >>
+         `ending = eom` by metis_tac[optionTheory.SOME_11] >>
+         qpat_assum `fmp_variant_room (SOME fmp) C4 root4`
+           (mp_tac o PURE_REWRITE_RULE [fmp_variant_room_def]) >>
+         simp[]) >>
+     metis_tac[]) >>
   `!entry src. C3.ctx_entry = SOME entry /\
        lookup_function entry C3.ctx_functions = SOME src ==>
        !l ending. FLOOKUP src.fn_bb_eom l = SOME ending ==> ending <= eom` by
@@ -110,16 +132,21 @@ Proof
         C3.ctx_entry = SOME entry /\ lookup_function entry C3.ctx_functions = SOME src /\
         FLOOKUP src.fn_bb_eom
           (if stk = [] then s.vs_current_bb else (LAST stk).cf_state.vs_current_bb) = SOME bound ==>
-        bound <= eom /\ access_ok bound G fn inst s` by
-    (rpt gen_tac >> strip_tac >>
-     drule_all_then strip_assume_tac focus_concretize_cut_frame_access_block >>
-     rpt strip_tac >> metis_tac[]) >>
+        bound <= eom /\
+        (frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+           root3 C3 stk PG G tn fn inst s /\ ~decode_stop G tn fn s ==>
+         access_ok bound G fn inst s)` by
+    (rpt strip_tac >- metis_tac[] >>
+     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ _ _ _ _ _ _ _ /\ _ /\ _ ==> _ /\ _`
+       (drule_all_then (drule_all_then ACCEPT_TAC o cj 3))) >>
   `!l ending. FLOOKUP fn3.fn_bb_eom l = SOME ending ==> ending <= eom` by
     metis_tac[] >>
   conj_tac >- (drule_all focus_fmp_cut_target_memory_fields >> simp[]) >>
   `!stk PG G tn fn inst s.
       frame_reachable root3 C3 stk PG G tn fn inst s /\ gas_cut n root3 s ==>
-      access_ok eom G fn inst s /\ taint_ok fn tn inst s /\
+      (frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+         root3 C3 stk PG G tn fn inst s /\ ~decode_stop G tn fn s ==>
+       access_ok eom G fn inst s /\ taint_ok fn tn inst s) /\
       (?P. fn_static_ptr_ok P fn /\ FDOM G SUBSET fn_pv P fn /\
            (inst.inst_opcode <> SETFMP ==> ptr_use_static_ok P (fn_pv P fn) inst))` by metis_tac[] >>
   mp_tac (Q.INST [`rp` |-> `rpolicy`, `C3` |-> `C3`, `C4` |-> `C4`,

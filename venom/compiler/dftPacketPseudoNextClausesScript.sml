@@ -9,6 +9,91 @@ Ancestors
   frameJointTransition unitMemInv gasEvents finite_map pred_set list rich_list
   venomInst venomState venomExecSemantics
 
+Theorem dft_packet_last_cut:
+  FLOOKUP acts p = SOME (sf,tf,inc,entry,order,res,nrest) /\
+  FLOOKUP blocks (p,d) =
+    SOME (bb,bt,ps,xs,ys,sched,hin,h0,body_opt,pos,fr,closed,brest) /\
+  MAP (\(ai,ds,ei,qi,zi). ai) cuts =
+    REVERSE (GENLIST (\i. DROP i p) (SUC (LENGTH p))) /\
+  LENGTH cuts = LENGTH levels /\
+  (!i ai ds ei qi zi.
+    i < LENGTH cuts /\ EL i cuts = (ai,ds,ei,qi,zi) ==>
+    ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi
+      ini hi bei counti fronti closedi resti later.
+      FLOOKUP acts ai = SOME (sfi,tfi,inci,enti,orderi,resi,nresti) /\
+      FLOOKUP blocks (ai,ei) =
+        SOME (bbi,bti,psi,xsi,ysi,rhoi,ini,hi,bei,counti,fronti,closedi,resti) /\
+      orderi = ds ++ ei::later /\
+      (if SUC i = LENGTH cuts then
+        ai = p /\ ei = d /\ qi = q /\ zi = z
+      else
+        ?cid call_h b0 done_at_call child_entry ret.
+          EL (SUC i) (MAP (\(aj,djs,ej,qj,zj). aj) cuts) = (ei,cid)::ai /\
+          FLOOKUP calls (ai,ei,cid) =
+            SOME (qi,call_h,b0,done_at_call,child_entry,ret) /\
+          qi < LENGTH xsi /\ (EL qi xsi).inst_id = cid /\
+          zi = DROP (phi_prefix_length bbi.bb_instructions) psi ++ TAKE qi xsi /\
+          EVERY (\x. ~is_terminator x.inst_opcode) (TAKE qi xsi) /\
+          (!r. r < qi /\ (EL r xsi).inst_opcode = INVOKE ==>
+            MEM r done_at_call)) /\
+      EL i levels =
+        (sfi,
+         MAP (\f. (FST (THE (FLOOKUP blocks (ai,f))),f,
+           DROP (phi_prefix_length (FST (THE (FLOOKUP blocks (ai,f)))).bb_instructions)
+             (FST (THE (FLOOKUP blocks (ai,f)))).bb_instructions)) ds ++
+           [(bbi,ei,zi)],
+         if SUC i = LENGTH cuts then NONE else SOME (EL qi xsi))) ==>
+  ?past ds pre later.
+    cuts = past ++ [(p,ds,d,q,z)] /\
+    order = ds ++ d::later /\
+    levels = pre ++ [(sf,
+      MAP (\f. (FST (THE (FLOOKUP blocks (p,f))),f,
+        DROP (phi_prefix_length (FST (THE (FLOOKUP blocks (p,f)))).bb_instructions)
+          (FST (THE (FLOOKUP blocks (p,f)))).bb_instructions)) ds ++
+        [(bb,d,z)],NONE)]
+Proof
+  strip_tac >>
+  `cuts <> [] /\ levels <> []` by
+    (qpat_assum `MAP _ cuts = REVERSE _` (mp_tac o Q.AP_TERM `LENGTH`) >>
+     qpat_assum `LENGTH cuts = LENGTH levels` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> Cases_on `cuts` >> Cases_on `levels` >> simp[]) >>
+  `?past row. cuts = past ++ [row]` by
+    (qexistsl [`FRONT cuts`,`LAST cuts`] >>
+     sym_tac >> irule APPEND_FRONT_LAST >> first_assum ACCEPT_TAC) >>
+  PairCases_on `row` >>
+  `LENGTH past < LENGTH cuts /\ SUC (LENGTH past) = LENGTH cuts /\
+    EL (LENGTH past) cuts = (row0,row1,row2,row3,row4)` by
+    (qpat_assum `cuts = past ++ _` (fn th => simp[NoAsms,th,EL_APPEND2])) >>
+  qpat_assum `!i ai ds ei qi zi. i < LENGTH cuts /\ EL i cuts = _ ==>
+      ?sfi tfi inci enti orderi resi nresti
+       bbi bti psi xsi ysi rhoi ini hi bei counti fronti closedi resti later. _`
+    (drule_all_then (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS))) >>
+  qpat_assum `SUC (LENGTH past) = LENGTH cuts` (fn last =>
+    qpat_x_assum `if SUC (LENGTH past) = LENGTH cuts then _ else _`
+      (MAP_EVERY SUBST_ALL_TAC o CONJUNCTS o REWRITE_RULE[last])) >>
+  qpat_assum `FLOOKUP acts p = SOME (sf,tf,inc,entry,order,res,nrest)` (fn a =>
+    qpat_assum `FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,sched,hin,h0,body_opt,pos,fr,closed,brest)` (fn b =>
+      qpat_x_assum `FLOOKUP acts p = SOME (sfi,tfi,inci,enti,orderi,resi,nresti)`
+        (MAP_EVERY (SUBST_ALL_TAC o SYM) o CONJUNCTS o
+          PURE_REWRITE_RULE [a,optionTheory.SOME_11,pairTheory.PAIR_EQ]) >>
+      qpat_x_assum `FLOOKUP blocks (p,d) = SOME (bbi,bti,psi,xsi,ysi,rhoi,ini,hi,bei,counti,fronti,closedi,resti)`
+        (MAP_EVERY (SUBST_ALL_TAC o SYM) o CONJUNCTS o
+          PURE_REWRITE_RULE [b,optionTheory.SOME_11,pairTheory.PAIR_EQ]))) >>
+  `?pre level. levels = pre ++ [level]` by
+    (qexistsl [`FRONT levels`,`LAST levels`] >>
+     sym_tac >> irule APPEND_FRONT_LAST >> first_assum ACCEPT_TAC) >>
+  `LENGTH pre = LENGTH past` by
+    (qpat_assum `LENGTH cuts = LENGTH levels` mp_tac >>
+     map_every (fn pat => qpat_assum pat (fn th => rewrite_tac[th]))
+       [`cuts = past ++ _`,`levels = pre ++ _`] >> simp[NoAsms]) >>
+  qpat_x_assum `EL (LENGTH past) levels = _` mp_tac >>
+  map_every (fn pat => qpat_assum pat (fn th => rewrite_tac[th]))
+    [`levels = pre ++ _`,`SUC (LENGTH past) = LENGTH cuts`] >>
+  qpat_assum `LENGTH pre = LENGTH past` (fn th => rewrite_tac[GSYM th]) >>
+  simp[NoAsms,EL_APPEND2] >> disch_then SUBST_ALL_TAC >>
+  qexistsl [`past`,`row1`,`later`] >> simp[]
+QED
+
 Theorem dft_packet_pseudo_next_clauses:
   !(N:num) (C7:venom_context) C8 (root_sf:ir_function) root_tf
     (root_entry:venom_state)
@@ -2914,91 +2999,63 @@ Resume dft_packet_pseudo_next_clauses[current_cut_next]:
     (qx_choose_then `Mcut` (qx_choose_then `Ecut` (qx_choose_then `Kcut`
     (qx_choose_then `mr` (qx_choose_then `er` (qx_choose_then `kr`
       (REPEAT_TCL CONJUNCTS_THEN assume_tac))))))))) >>
-  `cuts <> []` by
-    (qpat_assum `MAP _ cuts = REVERSE _` mp_tac >>
-     Cases_on `cuts` >> simp[NoAsms,EQ_SYM_EQ,GENLIST_EQ_NIL]) >>
-  `levels <> []` by
-    (qpat_assum `LENGTH cuts = LENGTH levels` mp_tac >>
-     qpat_assum `cuts <> []` mp_tac >> Cases_on `levels` >>
-     simp[NoAsms,LENGTH_NIL]) >>
-  qabbrev_tac `cut_pre = FRONT cuts` >>
-  qabbrev_tac `level_pre = FRONT levels` >>
-  `cut_pre ++ [LAST cuts] = cuts` by
-    (simp[NoAsms,Abbr `cut_pre`] >> irule APPEND_FRONT_LAST >> first_assum ACCEPT_TAC) >>
-  `level_pre ++ [LAST levels] = levels` by
-    (simp[NoAsms,Abbr `level_pre`] >> irule APPEND_FRONT_LAST >> first_assum ACCEPT_TAC) >>
-  `SUC (LENGTH cut_pre) = LENGTH cuts` by
-    (qpat_assum `cut_pre ++ [_] = cuts` (mp_tac o AP_TERM ``LENGTH : (((num # num) list # num list # num # num # instruction list) list) -> num``) >>
-     simp[NoAsms]) >>
-  `LENGTH cut_pre = LENGTH level_pre` by
-    (qpat_assum `LENGTH cuts = LENGTH levels` mp_tac >>
-     qpat_assum `cuts <> []` mp_tac >> qpat_assum `levels <> []` mp_tac >>
-     simp[NoAsms,Abbr `cut_pre`,Abbr `level_pre`,LENGTH_FRONT]) >>
-  qabbrev_tac `lastcut = LAST cuts` >> PairCases_on `lastcut` >>
-  suspend "current_cut_unpack"
-QED
-
-Resume dft_packet_pseudo_next_clauses[current_cut_unpack]:
-  `EL (LENGTH cut_pre) cuts = (lastcut0,lastcut1,lastcut2,lastcut3,lastcut4)` by
-    (qpat_assum `cut_pre ++ [_] = cuts` (SUBST1_TAC o SYM) >>
-     simp[NoAsms,rich_listTheory.EL_LENGTH_APPEND]) >>
-  `LENGTH cut_pre < LENGTH cuts` by
-    (qpat_assum `SUC (LENGTH cut_pre) = LENGTH cuts` (SUBST1_TAC o SYM) >> simp[NoAsms]) >>
-  qpat_assum `!i ai ds ei qi zi. _ ==> ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi ini hi bei counti fronti closedi resti later. _`
-    (drule_all_then strip_assume_tac) >>
-  qpat_assum `SUC (LENGTH cut_pre) = LENGTH cuts` (fn eq =>
-    qpat_x_assum `if SUC (LENGTH cut_pre) = LENGTH cuts then _ else _`
-      (strip_assume_tac o REWRITE_RULE [eq])) >>
-  map_every (fn pat => qpat_assum pat SUBST_ALL_TAC)
-    [`lastcut0 = p`,`lastcut2 = d`,`lastcut3 = 0`,`lastcut4 = zold`] >>
+  qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)` (fn act =>
+      qpat_assum `FLOOKUP blocks (p,d) = SOME _` (fn block =>
+       qpat_assum `MAP _ cuts = REVERSE _` (fn paths =>
+        qpat_assum `LENGTH cuts = LENGTH levels` (fn len =>
+         qpat_assum `!i ai ds ei qi zi. _ ==> ?sfi tfi inci enti orderi resi nresti
+           bbi bti psi xsi ysi rhoi ini hi bei counti fronti closedi resti later. _` (fn rows =>
+          let
+            val norm = CONV_RULE (DEPTH_CONV BETA_CONV) o
+              PURE_REWRITE_RULE [pairTheory.pair_CASE_def]
+          in
+            mp_tac (MATCH_MP (norm dft_packet_last_cut)
+              (LIST_CONJ [act,block,paths,len,norm rows]))
+          end))))) >>
+  disch_then (qx_choosel_then [`cut_pre`,`last_ds`,`level_pre`,`later`]
+    (strip_assume_tac o CONV_RULE (DEPTH_CONV BETA_CONV) o
+      PURE_REWRITE_RULE [pairTheory.pair_CASE_def])) >>
   suspend "current_cut_last_row"
 QED
 
 Resume dft_packet_pseudo_next_clauses[current_cut_last_row]:
-  `sfi = sf /\ orderi = order /\ bbi = bb` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-      [`FLOOKUP acts p = SOME (sfi,_,_,_,_,_,_)`,
-       `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)`,
-       `FLOOKUP blocks (p,d) = SOME (bbi,_,_,_,_,_,_,_,_,_,_,_,_)`,
-       `FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,schedule,in_state,h0,NONE,0,OK s,F,NONE)`] >>
-     rpt (pop_assum kall_tac) >> simp[optionTheory.SOME_11,pairTheory.PAIR_EQ] >>
-     rpt strip_tac >> gvs[]) >>
-  map_every (fn pat => qpat_assum pat SUBST_ALL_TAC) [`sfi = sf`,`orderi = order`,`bbi = bb`] >>
+  `cuts <> [] /\ levels <> []` by
+    (qpat_assum `cuts = cut_pre ++ _` (fn th => REWRITE_TAC [th]) >>
+     qpat_assum `levels = level_pre ++ _` (fn th => REWRITE_TAC [th]) >>
+     simp[]) >>
+  `LENGTH cut_pre = LENGTH level_pre` by
+    (qpat_assum `LENGTH cuts = LENGTH levels` mp_tac >>
+     map_every (fn pat => qpat_assum pat (fn th => rewrite_tac[th]))
+       [`cuts = cut_pre ++ _`, `levels = level_pre ++ _`] >> simp[NoAsms]) >>
   `order = ds ++ [d]` by
     (qpat_assum `EL 0 orders = order` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
   `ALL_DISTINCT order` by
-    (asm "activations" (drule_then (fn th => SUBST1_TAC (cj 6 th))) >>
+    (qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)` (fn act =>
+       asm "activations" (SUBST1_TAC o cj 6 o C MATCH_MP act o SPEC_ALL)) >>
      simp[NoAsms,ALL_DISTINCT_GENLIST,arithmeticTheory.ADD_CLAUSES]) >>
-  `lastcut1 = ds` by
+  `last_ds = ds` by
     (map_every (fn pat => qpat_assum pat mp_tac)
        [`LAST order = d`,`ALL_DISTINCT order`,`order = ds ++ [d]`,
-        `order = lastcut1 ++ d::later`] >>
+        `order = last_ds ++ d::later`] >>
      rpt (pop_assum kall_tac) >> disch_then SUBST1_TAC >>
      rpt disch_tac >>
      `later = []` by
        (Cases_on `later` >> fs[ALL_DISTINCT_APPEND,LAST_APPEND] >>
         metis_tac[rich_listTheory.MEM_LAST,listTheory.MEM]) >>
      gvs[APPEND_11]) >>
-  qpat_assum `lastcut1 = ds` SUBST_ALL_TAC >>
+  qpat_assum `last_ds = ds` SUBST_ALL_TAC >>
   qabbrev_tac `rows_pre = MAP (\f. case THE (FLOOKUP blocks (p,f)) of
     (bf,btf,psf,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) =>
       (bf,f,DROP (phi_prefix_length bf.bb_instructions) bf.bb_instructions)) ds` >>
   `levels = level_pre ++ [(sf,rows_pre ++ [(bb,d,zold)],NONE)]` by
-    (qpat_assum `level_pre ++ [LAST levels] = levels` (SUBST1_TAC o SYM) >>
-     AP_TERM_TAC >> simp[NoAsms] >>
-     qpat_assum `EL (LENGTH cut_pre) levels = _` mp_tac >>
-     qpat_assum `SUC (LENGTH cut_pre) = LENGTH cuts` (fn eq => simp[NoAsms,eq]) >>
-     qpat_assum `LENGTH cut_pre = LENGTH level_pre` SUBST1_TAC >>
-     qpat_assum `level_pre ++ [LAST levels] = levels` (SUBST1_TAC o SYM) >>
-     simp[NoAsms,rich_listTheory.EL_LENGTH_APPEND,Abbr `rows_pre`]) >>
+    (qpat_assum `levels = level_pre ++ _` mp_tac >>
+     simp[NoAsms,Abbr `rows_pre`,pairTheory.pair_CASE_def]) >>
   qabbrev_tac `cuts1 = cut_pre ++ [(p,ds,d,q0,z0)]` >>
   qabbrev_tac `levels1 = level_pre ++ [(sf,rows_pre ++ [(bb,d,z0)],NONE)]` >>
   suspend "current_cut_splice"
 QED
 
 Resume dft_packet_pseudo_next_clauses[current_cut_splice]:
-  `cuts = cut_pre ++ [(p,ds,d,0,zold)]` by
-    (qpat_assum `cut_pre ++ [(p,ds,d,0,zold)] = cuts` (ACCEPT_TAC o SYM)) >>
   `MAP (\(ai,ds,ei,qi,zi). ai) cuts1 = MAP (\(ai,ds,ei,qi,zi). ai) cuts` by
     (qpat_assum `cuts = cut_pre ++ [_]` SUBST1_TAC >> simp[NoAsms,Abbr `cuts1`]) >>
   `LENGTH cuts1 = LENGTH cuts /\ LENGTH cuts1 = LENGTH levels1` by
@@ -3083,7 +3140,11 @@ Resume dft_packet_pseudo_next_clauses[current_cut_ancestor_record]:
   qpat_assum `EL idx cuts1 = EL idx cuts` (fn eq =>
     qpat_assum `EL idx cuts1 = (ai,dsi,ei,qi,zi)` (assume_tac o REWRITE_RULE [eq])) >>
   qpat_assum `!i ai ds ei qi zi. _ ==> ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi ini hi bei counti fronti closedi resti later. _`
-    (drule_all_then strip_assume_tac) >>
+    (drule_all_then (qx_choosel_then
+      [`row_sf`,`row_tf`,`row_inc`,`row_entry`,`row_order`,`row_res`,`row_nrest`,
+       `row_bb`,`row_bt`,`row_ps`,`row_xs`,`row_ys`,`row_sched`,`row_in`,`row_h`,
+       `row_body`,`row_count`,`row_front`,`row_closed`,`row_rest`,`row_later`]
+      strip_assume_tac)) >>
   qpat_assum `SUC idx <> LENGTH cuts` (fn ne =>
     qpat_x_assum `if SUC idx = LENGTH cuts then _ else _`
       (strip_assume_tac o REWRITE_RULE [ne])) >>
@@ -3095,9 +3156,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_ancestor_record]:
          (mp_tac o REWRITE_RULE [eq])) >>
      qpat_assum `FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,schedule,in_state,h0,NONE,0,OK s,F,NONE)`
        (fn th => simp[NoAsms,th])) >>
-  qexistsl [`sfi`,`tfi'`,`inci'`,`enti'`,`orderi`,`resi'`,`nresti'`,
-    `bbi`,`bti'`,`psi'`,`xsi'`,`ysi'`,`rhoi'`,`ini'`,`hi'`,`bei'`,`counti'`,
-    `fronti'`,`closedi'`,`resti'`,`later'`] >>
+  qexistsl [`row_sf`,`row_tf`,`row_inc`,`row_entry`,`row_order`,`row_res`,`row_nrest`,
+    `row_bb`,`row_bt`,`row_ps`,`row_xs`,`row_ys`,`row_sched`,`row_in`,`row_h`,
+    `row_body`,`row_count`,`row_front`,`row_closed`,`row_rest`,`row_later`] >>
   (conj_tac >- first_assum ACCEPT_TAC) >>
   (conj_tac >- (qpat_assum `FLOOKUP new_blocks (ai,ei) = _` SUBST1_TAC >> first_assum ACCEPT_TAC)) >>
   (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -3154,7 +3215,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_array_geometry]:
     (drule_all_then strip_assume_tac) >>
   qpat_assum `FLOOKUP acts ai = SOME (_,_,_,_,_,_,_)` (irule_at Any) >>
   qpat_assum `orderi = dsi ++ ei::later'` (irule_at Any) >>
-  disch_tac >> `SUC i <> LENGTH cuts` by simp[] >>
+  disch_tac >> `SUC i <> LENGTH cuts` by decide_tac >>
   qpat_assum `SUC i <> LENGTH cuts` (fn ne =>
     qpat_x_assum `if SUC i = LENGTH cuts then _ else _`
       (strip_assume_tac o REWRITE_RULE [ne])) >>

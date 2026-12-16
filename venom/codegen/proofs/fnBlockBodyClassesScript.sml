@@ -14,10 +14,15 @@
  *
  * The operand-count and LOG topic-count facts, and the revert
  * forwarding's no-spill fact, are hypotheses where they are consumed.
+ * A decode read in body_ordinary_ok has ranges that are empty, end
+ * within the static region, or start at or above the initial free-memory
+ * pointer.
  *)
 
 Theory fnBlockBodyClasses
 Ancestors
+  decodeAbortBlock[qualified]
+  decodeReadGuard
   fnBlockBodySteps fnBlockBodyHelpers fnBlockPlanStatic fnAliasStep
   fnFrameStepsRevertForwardDeep fnSimSpec fnPlanPlace
   fnPlanCover fnPlanPlaceDfsBlock fnPlanLineage fnLineageStatic
@@ -30,6 +35,7 @@ Ancestors
   stackPlanTypes planExec reorderSim fnFrameDeepInst fnFrameDeepGas
   fnFrameDeepHalt fnFrameDeepAbort fnFrameDeepRet fnFrameDeepJmp
   fnFrameDeepJnz fnFrameDeepInvoke
+  decodeAbortDefs[qualified]
 
 fun is_body_inv th =
   (fst (dest_const (fst (strip_comb (concl th)))) = "body_inv")
@@ -1078,6 +1084,10 @@ Theorem body_ordinary_ok_reloc:
     k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
     inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     ~is_terminator inst.inst_opcode /\ (!j. ~revert_forward_pair bb k j) /\
+    (decode_read_at fn inst vs ==>
+     EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                       w2n vs.vs_initial_fmp <= off)
+       (inst_mem_ranges inst vs)) /\
     LENGTH (compute_operands inst) <= 16 /\
     (inst.inst_opcode = LOG ==>
      ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\
@@ -1102,7 +1112,15 @@ Theorem body_ordinary_ok_reloc:
       as1.as_pc = as.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp ops) /\
       (inst_create_size_ok inst vs ==> create_safe_prefix lo o2pc prog n as)
 Proof
-  strip_tac >> gather_reloc_tac >> step_reloc_tac >>
+  strip_tac >> gather_reloc_tac >>
+  drule_all body_inv_not_in_rf_reloc >> strip_tac >>
+  drule_all body_inv_memory_reloc >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `fn_frame_inv _ _ _ _ _ _ _ _ _ _`
+    (assume_tac o cj 2 o REWRITE_RULE [fn_frame_inv_def]) >>
+  drule_all decode_read_guard_disjoint >> strip_tac >>
+  `!e. step_inst fuel ctx inst vs <> Error e` by simp[] >>
+  drule body_inv_label_resolve_reloc >> disch_then drule >> disch_then drule >>
+  disch_then drule >> disch_then drule >> strip_tac >>
   `cpl.cp_initial_fmp < dimword (:256)` by
     (drule contextPlanLayoutPropsTheory.generate_context_plan_spill_gap >> simp[]) >>
   qspecl_then deep_args mp_tac gen_inst_frame_sim_deep_reloc >>
@@ -1124,6 +1142,10 @@ Theorem body_ordinary_ok:
     k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
     inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
     ~is_terminator inst.inst_opcode /\ (!j. ~revert_forward_pair bb k j) /\
+    (decode_read_at fn inst vs ==>
+     EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                       w2n vs.vs_initial_fmp <= off)
+       (inst_mem_ranges inst vs)) /\
     LENGTH (compute_operands inst) <= 16 /\
     (inst.inst_opcode = LOG ==>
      ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\
@@ -1266,7 +1288,12 @@ Theorem body_gas_ok_reloc:
       create_safe_prefix lo o2pc prog n as
 Proof
   strip_tac >> gather_reloc_tac >>
+  `~decode_read_at fn inst vs` by
+    (strip_tac >> drule decodeAbortDefsTheory.decode_read_at_opcode >> simp[]) >>
   `inst.inst_opcode <> INVOKE` by gas_tac >> step_reloc_tac >>
+  TRY (qpat_assum `decode_read_at fn inst vs`
+    (fn read => qpat_assum `~decode_read_at fn inst vs`
+      (fn no_read => CONTR_TAC (MP (NOT_ELIM no_read) read)))) >>
   `context_spill_step_safe cpl vs vs1` by
     (qpat_x_assum `!fuel vs1. _ ==> context_spill_step_safe _ _ _` irule >>
      qexists_tac `fuel` >> first_assum ACCEPT_TAC) >>
@@ -1344,7 +1371,9 @@ local
                  assert (terminal_inv "body_plan_inv_reloc"));
   val terminal_step_facts_tac =
     drule body_inv_not_in_rf_reloc >> disch_then drule >> strip_tac >>
-    drule_all body_inv_memory_reloc >> strip_tac >>
+    drule_all_then
+      (strip_assume_tac o REWRITE_RULE [ASSUME ``~decode_read_at fn inst vs``])
+      body_inv_memory_reloc >>
     `!e. step_inst fuel ctx inst vs <> Error e` by
       (qpat_x_assum `step_inst fuel ctx inst vs = _` (fn th => simp[th])) >>
     drule body_inv_label_resolve_reloc >> disch_then drule >> disch_then drule >>
@@ -1363,7 +1392,11 @@ Theorem body_halt_step_resource_reloc:
     body_result safe (SOME (LENGTH (execute_plan cpl.cp_initial_fmp rest_ops)))
       lo o2pc prog cpl ctx fn mem0 pc_ret rest as (Halt vs1)
 Proof
-  strip_tac >> terminal_gather_tac >> terminal_step_facts_tac >>
+  strip_tac >>
+  `~decode_read_at fn inst vs` by
+    (mp_tac (Q.INST [`s` |-> `vs`, `fuel` |-> `fuel`, `ctx` |-> `ctx`]
+      decodeAbortBlockTheory.nonok_step_not_decode_read) >> simp[]) >>
+  terminal_gather_tac >> terminal_step_facts_tac >>
   qspecl_then deep_args mp_tac gen_inst_halt_frame_sim_deep_reloc >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then (qspec_then `vs1` mp_tac) >>
@@ -1435,7 +1468,11 @@ Theorem body_abort_step_resource_reloc:
     body_result safe (SOME (LENGTH (execute_plan cpl.cp_initial_fmp rest_ops) + 7))
       lo o2pc prog cpl ctx fn mem0 pc_ret rest as (Abort a vs1)
 Proof
-  strip_tac >> terminal_gather_tac >> terminal_step_facts_tac >>
+  strip_tac >>
+  `~decode_read_at fn inst vs` by
+    (mp_tac (Q.INST [`s` |-> `vs`, `fuel` |-> `fuel`, `ctx` |-> `ctx`]
+      decodeAbortBlockTheory.nonok_step_not_decode_read) >> simp[]) >>
+  terminal_gather_tac >> terminal_step_facts_tac >>
   `safe ==> inst_create_size_ok inst vs` by
     (strip_tac >> qpat_x_assum `safe ==> !f inst s. _` drule >>
      disch_then (qspecl_then [`fn`, `inst`, `vs`] mp_tac) >> simp[]) >>

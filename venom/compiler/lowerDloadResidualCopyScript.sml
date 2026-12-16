@@ -115,7 +115,11 @@ Proof
                  else [off;sz]) /\ op = Var v ==> v NOTIN fn_pv P fn` by
     (mp_tac (Q.INST [`pv` |-> `fn_pv P fn`] ld_payload_scalars_not_pointer) >>
      simp[]) >>
-  drule_all ld_annotated_taint_ok >> disch_tac >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all ld_annotated_taint_ok_nonwindow >> disch_tac >>
   `i.inst_opcode <> ASSIGN /\
    ~MEM i.inst_opcode [MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by
     (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>
@@ -205,7 +209,11 @@ Resume ld_normal_payload_copy_backward[geometry]:
   qhdtm_x_assum `ld_shared_state` kall_tac >>
   qpat_x_assum `step_inst fuel CT i t = OK t'` kall_tac >>
   qpat_x_assum `step_inst fuel CS i s = OK _` kall_tac >>
-  drule_all ld_annotated_access_ok >> strip_tac >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all ld_annotated_access_ok_nonwindow >> strip_tac >>
   `MEM (w2n p,w2n n) (source_memory_write_ranges i s)` by
     (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >> strip_tac >>
      simp[source_memory_write_ranges_def, sized_source_write_range_def]) >>

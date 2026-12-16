@@ -195,5 +195,6 @@ Proof
     fs[FLOOKUP_DEF] >>
   drule dload_table_stack_current >> strip_tac >>
   gvs[dload_headroom_ok_def, ctx_has_dalloca_def, CARD_INSERT, FLOOKUP_DEF] >>
-  rpt strip_tac >> gvs[] >> decide_tac
+  rpt strip_tac >> gvs[wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex(:256)``] >>
+  decide_tac
 QED
