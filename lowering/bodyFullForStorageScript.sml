@@ -1033,6 +1033,86 @@ Proof
   rpt strip_tac >> first_x_assum irule >> decide_tac
 QED
 
+(* The raw storage transfer uses the memory layout of the source type. *)
+Theorem for_storage_source_copy_to_scratch:
+  evaluate_type (get_tenv cx) sty = SOME stv /\
+  compile_iter_elem_copy c (Var ep) (Var scratch) (type_slot_size stv)
+    (slot_loc tr) T sty sty sa = ((),sb) /\
+  compile_slot_to_memory (Var ep) (Var scratch) (type_slot_size stv)
+    (slot_loc tr) sa = (slot_copy_body sa,sb) /\
+  storage_holds cx tr sty (PlaceR (StoragePlace tr addr stv)) addr es s /\
+  ptr_vv_ok cx sty (PlaceR (StoragePlace tr addr stv))
+    (LocatedValue sty (mk_ptr (Var ep) (slot_loc tr))) es G tn s /\
+  eval_operand (Var ep) s = SOME addr /\ op_taint tn (Var ep) = {} /\
+  slot_copy_external sa (Var ep) /\ not_fresh_at sa scratch /\
+  lookup_var scratch s = SOME sw /\ ptr_covers G tn scratch s (type_memory_size stv) /\
+  type_slot_size stv < dimword (:256) /\
+  w2n sw + type_memory_size stv < dimword (:256) /\
+  w2n sw + type_memory_size stv <= s.vs_alloca_next /\
+  s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\ ~s.vs_halted /\
+  lookup_block sa.cs_current_bb func.fn_blocks =
+    SOME <|bb_label := sa.cs_current_bb;
+           bb_instructions := sa.cs_current_insts ++ slot_copy_init_insts sa|> /\
+  lookup_block (slot_copy_cond sa) func.fn_blocks =
+    SOME <|bb_label := slot_copy_cond sa;
+           bb_instructions := slot_copy_cond_insts sa (type_slot_size stv)|> /\
+  lookup_block (slot_copy_body sa) func.fn_blocks =
+    SOME <|bb_label := slot_copy_body sa;
+           bb_instructions := slot_copy_body_insts sa (Var ep) (Var scratch)
+             (if tr then TLOAD else SLOAD)|> /\
+  allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  ?v t G1 tn1.
+    read_result cx (PlaceR (StoragePlace tr addr stv)) es = (INL v,es) /\
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK t,G1,tn1)) /\
+    ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
+    t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    typed_copy_state_frame sa (w2n sw) (type_memory_size stv) s t /\
+    (!mem. mem_agree_outside tn1.t_mem t.vs_memory mem ==>
+      val_in_memory stv v (w2n sw) mem) /\
+    allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+    lookup_var scratch t = SOME sw /\ ptr_covers G1 tn1 scratch t (type_memory_size stv) /\
+    (!i. ~(w2n sw <= i /\ i < w2n sw + type_memory_size stv) ==>
+      (i IN tn1.t_mem <=> i IN tn.t_mem)) /\
+    tn1.t_stor = tn.t_stor /\ tn1.t_trans = tn.t_trans /\ tn1.t_imm = tn.t_imm /\
+    (!p. not_fresh_at sa p ==>
+      FLOOKUP G1 p = FLOOKUP G p /\ op_taint tn1 (Var p) = op_taint tn (Var p))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `slot_copy_external sa (Var scratch)` by
+    drule_then ACCEPT_TAC slot_copy_not_fresh_external >>
+  `create_memory_snapshot [] s` by
+    simp[createSourceCallbackTheory.create_memory_snapshot_def] >>
+  `?place cb. compile_expr c sty (TopLevelName sty (NONE,"")) sa = (place,cb)` by
+    (Cases_on `compile_expr c sty (TopLevelName sty (NONE,"")) sa` >> simp[]) >>
+  drule_at (Pat `compile_expr _ _ _ _ = _`) for_storage_element_copy_run >>
+  disch_then (drule_at (Pat `compile_iter_elem_copy _ _ _ _ _ _ _ _ _ = _`)) >>
+  disch_then (drule_at (Pat `eval_operand (Var ep) _ = SOME _`)) >>
+  disch_then (qspecl_then [`lo`,`ctx`,`func`,`PG`,`G`,`tn`,`sw`,`[]`] mp_tac) >>
+  (impl_tac >- (fs[type_memory_size_slots,dimword_def] >> decide_tac)) >>
+  disch_then (qx_choosel_then [`t`,`G1`,`tn1`] (map_every assume_tac o CONJUNCTS)) >>
+  drule_then assume_tac copy_prefix_words >>
+  drule_then assume_tac copy_prefix_taint >>
+  `?v. read_result cx (PlaceR (StoragePlace tr addr stv)) es = (INL v,es) /\
+    !mem. mem_agree_outside tn1.t_mem t.vs_memory mem ==>
+      val_in_memory stv v (w2n sw) mem` by
+    (irule unwrap_storage_copied_robust >>
+     goal_assum (drule_at (Pat `ptr_vv_ok _ _ _ _ _ _ _ _`)) >>
+     qexistsl [`tr`,`addr`] >>
+     Cases_on `tr` >> gvs[mk_ptr_def, slot_loc_def, eval_operand_def]) >>
+  `typed_copy_state_frame sa (w2n sw) (type_memory_size stv) s t` by
+    (irule slot_copy_typed_state_frame >> qexists_tac `type_slot_size stv` >>
+     simp[type_memory_size_slots]) >>
+  `lookup_var scratch t = SOME sw` by fs[typed_copy_state_frame_def] >>
+  qexistsl [`v`,`t`,`G1`,`tn1`] >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  qpat_assum `slot_copy_ghost_inv _ _ _ _ _ _ _ _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [slot_copy_ghost_inv_def]) >>
+  simp[NoAsms,type_memory_size_slots] >> strip_tac >>
+  rpt conj_tac >> rpt strip_tac >> imp_res_tac slot_copy_not_fresh_external >> simp[]
+QED
+
 (* Interpret the existing copy endpoint; no execution witness is selected here. *)
 Theorem for_storage_typed_copy_body_entry:
   !H D lo d ctx func cx c0 e0 sa0 s0 G0 tn0 ei env id typ tyv v sd st bc sa sb0
