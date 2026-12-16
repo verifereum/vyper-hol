@@ -245,7 +245,7 @@ fun fold_conditional_pure_tac fold_def fold =
   `pin_literal_tree (^fold condition)` by simp[pin_literal_tree_def] >>
   Cases_on `b` >> gvs[] >>
   gvs[eval_pure_expr_def, evaluate_literal_def, read_result_def,
-      conditional_result_def, return_def] >> metis_tac[];
+      conditional_result_def, bind_def, return_def, COND_RATOR] >> metis_tac[];
 
 Theorem pin_fold_expr_tree_pure_mutual[local]:
   (!e. pin_literal_tree (pin_fold_expr e) ==>
@@ -421,7 +421,7 @@ fun fold_conditional_exact_tac fold_def fold fold_tree_pure =
   Cases_on `b` >>
   gvs[eval_pure_expr_def, Once vyperInterpreterTheory.evaluate_def,
       vyperInterpreterTheory.switch_BoolV_def, bind_def, read_result_def,
-      conditional_result_def, return_def];
+      conditional_result_def, return_def, COND_RATOR];
 
 Theorem pin_fold_tree_exact_mutual[local]:
   (!e. pin_literal_tree (pin_fold_expr e) ==> !v.
@@ -661,7 +661,7 @@ Proof
     simp[Once vyperInterpreterTheory.evaluate_def, evaluate_literal_def, return_def] >>
   CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [vyperInterpreterTheory.evaluate_def])) >>
   gvs[vyperInterpreterTheory.switch_BoolV_def, evaluate_literal_def,
-      conditional_result_def, bind_def, read_result_def, return_def]
+      conditional_result_def, bind_def, read_result_def, return_def, COND_RATOR]
 QED
 
 Theorem pin_fold_expr_tree_sound:

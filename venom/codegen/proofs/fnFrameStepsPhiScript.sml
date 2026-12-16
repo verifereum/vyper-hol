@@ -540,7 +540,9 @@ Theorem phi_input_vars_from_mem[local]:
           SOME (pred,y)
 Proof
   rpt gen_tac >> simp[input_vars_from_def, LET_THM, phi_build_maps_acc] >>
-  pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >> strip_tac >>
+  pairarg_tac >> gvs[] >> simp[Once pairTheory.UNCURRY,
+    livenessTransferProofsTheory.input_vars_fold_append_unseen, listTheory.MEM_nub] >>
+  strip_tac >>
   qspecl_then [`live`, `[]`, `[]`, `op_map`, `matching`, `y`] mp_tac
     phi_input_vars_fold_mem >>
   gvs[] >> strip_tac
@@ -1051,7 +1053,7 @@ Proof
   strip_tac >> Cases_on `collect_phis instrs = []`
   >- gvs[build_phi_maps_def] >>
   simp[input_vars_from_def, LET_THM, listTheory.NULL_EQ] >> pairarg_tac >> gvs[] >>
-  pure_rewrite_tac[pairTheory.UNCURRY] >> simp[] >>
+  simp[Once pairTheory.UNCURRY, livenessTransferProofsTheory.input_vars_fold_append_unseen, listTheory.MEM_nub] >>
   irule phi_input_vars_fold_covers >> qexistsl_tac [`i`, `u`] >> simp[]
 QED
 

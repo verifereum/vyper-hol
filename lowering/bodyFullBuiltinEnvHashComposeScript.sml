@@ -309,9 +309,16 @@ Resume hash_builtin_value_from_suffixes[blob_post]:
   >- (irule unary_word_builtin_suffix_expr_post >>
       first_assum (irule_at Any) >>
       simp[is_word_type_def] >> metis_tac[]) >>
-  irule bodyFullUnwrapRunTheory.ghost_kept_at_clean_suffix >>
-  first_assum (irule_at Any) >> simp[] >>
-  metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]
+  conj_tac
+  >- (irule bodyFullUnwrapRunTheory.ghost_kept_at_clean_suffix >>
+      first_assum (irule_at Any) >> simp[] >>
+      metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]) >>
+  fs[bodyPtrDefsTheory.ctor_immutable_kept_def,
+     vyperSubscriptOverlapTheory.expr_accesses_def,
+     vyperSubscriptOverlapTheory.accesses_expr_def,
+     vyperSubscriptOverlapTheory.risky_builtin_def,
+     vyperSubscriptOverlapTheory.reached_functions_def,
+     vyperTypeCallGraphTheory.int_calls_expr_def] >> first_assum ACCEPT_TAC
 QED
 
 Resume hash_builtin_value_from_suffixes[block_post]:
@@ -328,9 +335,16 @@ Resume hash_builtin_value_from_suffixes[block_post]:
   >- (irule unary_word_builtin_suffix_expr_post >>
       first_assum (irule_at Any) >>
       simp[is_word_type_def] >> metis_tac[]) >>
-  irule bodyFullUnwrapRunTheory.ghost_kept_at_clean_suffix >>
-  first_assum (irule_at Any) >> simp[] >>
-  metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]
+  conj_tac
+  >- (irule bodyFullUnwrapRunTheory.ghost_kept_at_clean_suffix >>
+      first_assum (irule_at Any) >> simp[] >>
+      metis_tac[loweringShapeDefsTheory.not_fresh_at_mono]) >>
+  fs[bodyPtrDefsTheory.ctor_immutable_kept_def,
+     vyperSubscriptOverlapTheory.expr_accesses_def,
+     vyperSubscriptOverlapTheory.accesses_expr_def,
+     vyperSubscriptOverlapTheory.risky_builtin_def,
+     vyperSubscriptOverlapTheory.reached_functions_def,
+     vyperTypeCallGraphTheory.int_calls_expr_def] >> first_assum ACCEPT_TAC
 QED
 
 Finalise hash_builtin_value_from_suffixes

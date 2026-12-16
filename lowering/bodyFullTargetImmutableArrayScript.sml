@@ -7,14 +7,14 @@ Ancestors
   exprSimSubscriptArraySuffix exprSimSubscriptArraySource exprSimArrayIndex
   exprSimProps exprSimHypsDefs loweringStateRelDefs vyperValue vyperInterpreter
   fragGasOriginPtr fragExec venomInst context gasContext exprLowering emitHelper exprSimCopy
-  bodyFullExtCallPosTransport targetSubscriptMemory exprOperandVar[qualified,ignore_grammar]
+  bodySavedImmutableRead vyperImmutableMetadataFrame targetSubscriptMemory exprOperandVar[qualified,ignore_grammar]
   gasOutcomeFull gasOutcomeFullCompose gasSummary exprSimDefs bodyPtrDefs loweringPosts compileEnv
   exprLoweringProps emitHelperProps freshWrites typedCopyOriginPtrBase
   ptrDiscipline vyperArray vyperTypeValues vyperValueOperation vyperTyping
   vyperFixedShapePath vyperPlaceResultTyping vyperState vyperStorageFootprint valueEncoding
   valueEncodingProps exprSimFieldLayout vyperAST venomState list finite_map words
   bodyInvSplit[qualified] bodyMainModuleProps bodyInvCodeProps
-  gasOutcomeFullMods[qualified]
+  gasOutcomeFullMods[qualified] stateRelProj[qualified]
 
 Theorem immutable_path_value_type:
   expr_sim_inv_mods mods cenv cx env es /\
@@ -85,7 +85,8 @@ Theorem immutable_target_array_tail:
        ghost_inv_at (DF H) lo d cenv cx fin G' tn' q /\
        target_ptr_ok cenv (PlaceR (ImmutablePlace src id (path ++ [ValueSubscript (IntV i)])))
          (dst,SOME LocCode,SOME (ValPT et)) G' tn' q /\
-       op_prov G' dst = NONE /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn')
+       op_prov G' dst = NONE /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
+       q.vs_memory = s.vs_memory /\ tn'.t_mem = tn.t_mem)
     (\H res fin gt r. expr_exit res r /\ halt_exit H cx fin res r /\
       (ctx_has_dalloca ctx ==> !q. r = Halt q ==> allocas_below_fmp q))
 Proof
@@ -158,22 +159,27 @@ QED
 
 Resume immutable_target_array_tail[header]:
   Cases_on `bd` >> simp[Abbr `dyn`,Abbr `cnt`] >>
-  `vv_holds cenv cx (ArrayT et (Dynamic n)) (PlaceR (ImmutablePlace src id path))
-     (LocatedValue (ArrayT et (Dynamic n)) (mk_ptr arg LocCode)) ee s` by
-    fs[vv_holds_def,contextTheory.mk_ptr_def,AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM] >>
+  `immutable_holds (cenv with ce_is_ctor := F) cx (ArrayT et (Dynamic n))
+      (PlaceR (ImmutablePlace src id path)) (n2w (off+k)) ee s` by
+    (simp[immutable_holds_def] >>
+     qexistsl_tac [`src`, `id`, `off`, `itv`, `iv`, `k`] >> simp[]) >>
   `dead_lo_ok H0 (DF H0) lo cenv cx` by simp[] >>
   `w2n (n2w (off+k):bytes32) + type_memory_size (ArrayTV etv (Dynamic n)) <= lo /\
     (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
        val_in_memory (ArrayTV etv (Dynamic n)) (ArrayV av) (w2n (n2w (off+k):bytes32)) mem)` by
-    (`(mk_ptr arg LocCode).ptr_location = LocCode` by simp[contextTheory.mk_ptr_def] >>
-     mp_tac (Q.INST [`entry` |-> `ee`, `u` |-> `s`, `H` |-> `H0`,
+    (mp_tac (Q.INST [`entry` |-> `ee`, `ee` |-> `ee`, `u` |-> `s`,
+                    `H` |-> `H0`,
                     `D` |-> `DF (H0 : (bool # bytes32 # type_value) list # num list)`,
-                    `v` |-> `ArrayV av`, `p` |-> `mk_ptr arg LocCode`,
-                    `ty` |-> `ArrayT et (Dynamic n)`]
-             (INST_TYPE [alpha |-> ``:256``] extcall_request_saved_ctor_read)) >>
-     (impl_tac >- (simp[] >> qexists `PlaceR (ImmutablePlace src id path)` >> simp[])) >>
-     disch_then (qspecl_then [`ArrayTV etv (Dynamic n)`,`n2w (off+k):bytes32`] mp_tac) >>
-     simp[contextTheory.mk_ptr_def,AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]) >>
+                    `Gu` |-> `G`, `tnu` |-> `tn`, `t` |-> `ArrayT et (Dynamic n)`,
+                    `tv` |-> `PlaceR (ImmutablePlace src id path)`,
+                    `w` |-> `n2w (off+k):bytes32`]
+             (INST_TYPE [alpha |-> ``:256``] immutable_held_ctor_read_from_entry)) >>
+     (impl_tac >-
+       (rpt conj_tac >> asm_rewrite_tac []
+         >~ [`state_rel _ _ _ _ _ _`] >-
+           drule_then ACCEPT_TAC stateRelProjTheory.stmt_state_rel_state_rel >>
+         simp[])) >>
+     simp[AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]) >>
   mp_tac (Q.INST [`H` |-> `H0`, `fin` |-> `ee`, `cap` |-> `n`,
                   `w` |-> `n2w (off+k):bytes32`, `raw` |-> `PlaceR (ImmutablePlace src id path)`]
            (INST_TYPE [alpha |-> ``:256``] current_immutable_dynamic_header)) >>

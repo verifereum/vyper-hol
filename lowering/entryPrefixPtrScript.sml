@@ -22,6 +22,7 @@ Theorem ptr_safe_jump_exact_continuation:
 Proof
   strip_tac >>
   simp[ptr_safe_run_def, Once ptr_safe_block_def] >>
+  Cases_on `decode_stop G tn fn s` >> simp[] >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def] >>
       simp[access_ok_def, taint_ok_def] >>

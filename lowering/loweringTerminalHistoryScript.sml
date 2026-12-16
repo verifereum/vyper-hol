@@ -2,7 +2,8 @@
 Theory loweringTerminalHistory
 Ancestors
   loweringBudgetRunHistory loweringCallBudgetHistory
-  ptrSafeRun ptrDiscipline memSafeRun gasEvents
+  ptrSafeRun ptrDiscipline memSafeRun gasEvents decodeStopReach
+  decodeAbortBlock[qualified]
   contextCodegenRel contextCodegenRelProps venomExecSemantics venomExecProofs
   venomInstProofs venomInst venomState finite_map list arithmetic
 
@@ -121,6 +122,80 @@ QED
 
 Finalise lower_budget_checked_callee_entry
 
+Triviality terminal_decode_prefix:
+  !remaining D lo explicit ctx root h marks p bb fuel a abort_state.
+    remaining = LENGTH bb.bb_instructions - p.bp_state.vs_inst_idx /\
+    lower_budget_path T (D,lo,explicit,ctx) root h marks p /\
+    lookup_block p.bp_state.vs_current_bb p.bp_fn.fn_blocks = SOME bb /\
+    decode_abort_prefix_at bb p.bp_state /\
+    exec_block fuel ctx bb p.bp_state = Abort a abort_state ==>
+    gas_events_block fuel ctx p.bp_fn.fn_name bb p.bp_state = [] /\
+    ?history q terminal.
+      lower_budget_path T (D,lo,explicit,ctx) root history marks q /\
+      active_inst q.bp_fn terminal q.bp_state /\
+      terminal.inst_opcode <> INVOKE /\ terminal.inst_opcode <> GAS /\
+      step_inst fuel ctx terminal q.bp_state = Abort a abort_state
+Proof
+  completeInduct_on `remaining` >> rpt gen_tac >> strip_tac >>
+  Cases_on `get_instruction bb p.bp_state.vs_inst_idx`
+  >- (qpat_x_assum `exec_block _ _ _ _ = Abort _ _` mp_tac >>
+      simp[Once exec_block_def]) >>
+  rename1 `get_instruction _ _ = SOME inst` >>
+  `active_inst p.bp_fn inst p.bp_state` by
+    (irule lookup_instruction_active >> simp[]) >>
+  drule_all decode_abort_prefix_step >> strip_tac >>
+  Cases_on `step_inst fuel ctx inst p.bp_state`
+  >~ [`step_inst _ _ _ _ = OK mid`]
+  >- (qabbrev_tac `next = mid with vs_inst_idx := SUC p.bp_state.vs_inst_idx` >>
+      `lookup_block next.vs_current_bb p.bp_fn.fn_blocks = SOME bb /\
+       decode_abort_prefix_at bb next` by
+        (qpat_assum `!fuel ctx t. step_inst fuel ctx inst p.bp_state = OK t ==> _`
+           (qspecl_then [`fuel`,`ctx`,`mid`] mp_tac) >> simp[Abbr `next`]) >>
+      `exec_block fuel ctx bb next = Abort a abort_state` by
+        (qpat_x_assum `exec_block _ _ _ _ = Abort _ _` mp_tac >>
+         simp[Once exec_block_def, Abbr `next`]) >>
+      Cases_on `get_instruction bb next.vs_inst_idx`
+      >- (qpat_x_assum `exec_block _ _ _ _ = Abort _ _` mp_tac >>
+          simp[Once exec_block_def]) >>
+      rename1 `get_instruction _ next.vs_inst_idx = SOME following` >>
+      qabbrev_tac `q = p with <|bp_state := next;
+        bp_prov := step_prov p.bp_params p.bp_prov inst mid;
+        bp_taint := step_taint inst p.bp_state mid p.bp_taint|>` >>
+      `active_inst p.bp_fn following next` by
+        (irule lookup_instruction_active >> simp[]) >>
+      `in_decode_abort_prefix p.bp_fn p.bp_state` by
+        (simp[decodeAbortDefsTheory.in_decode_abort_prefix_def] >>
+         qexists_tac `bb` >> simp[]) >>
+      `lower_budget_path T (D,lo,explicit,ctx) root
+         (h ++ [BudgetStep (LENGTH h) p inst fuel (OK mid) q])
+         (marks ++ MAP (\key. key IN explicit)
+           (gas_events_step fuel ctx p.bp_fn.fn_name inst p.bp_state)) q` by
+        (irule lower_budget_path_next >> simp[Abbr `q`, Abbr `next`] >>
+         metis_tac[]) >>
+      `gas_events_step fuel ctx p.bp_fn.fn_name inst p.bp_state = []` by
+        simp[gas_events_step_def] >>
+      fs[] >>
+      `LENGTH bb.bb_instructions - next.vs_inst_idx < remaining` by
+        (fs[get_instruction_def, Abbr `next`] >> decide_tac) >>
+      qpat_x_assum `!m. m < _ ==> _`
+        (qspec_then `LENGTH bb.bb_instructions - next.vs_inst_idx` mp_tac) >>
+      simp[] >>
+      disch_then (qspecl_then [`D`,`lo`,`explicit`,`ctx`,`root`,
+        `h ++ [BudgetStep (LENGTH h) p inst fuel (OK mid) q]`,`marks`,`q`,`bb`,
+        `fuel`,`a`,`abort_state`] mp_tac) >>
+      simp[Abbr `q`] >>
+      disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+      simp[Once gas_events_block_def, gas_events_step_def, Abbr `next`] >>
+      metis_tac[])
+  >~ [`step_inst fuel ctx inst p.bp_state = Abort _ _`]
+  >- (qpat_x_assum `exec_block _ _ _ _ = Abort _ _` mp_tac >>
+      simp[Once exec_block_def] >> strip_tac >>
+      simp[Once gas_events_block_def, gas_events_step_def] >>
+      qexistsl_tac [`h`,`p`,`inst`] >> simp[]) >>
+  qpat_x_assum `exec_block _ _ _ _ = Abort _ _` mp_tac >>
+  simp[Once exec_block_def]
+QED
+
 Theorem lower_budget_checked_terminal:
   !fuel ctx func bb s r.
     lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
@@ -153,6 +228,18 @@ Proof
       gvs[fragExecTheory.exit_result_def]) >>
   rename1 `get_instruction bb s.vs_inst_idx = SOME current` >>
   `active_inst func current s` by (irule lookup_instruction_active >> simp[]) >>
+  Cases_on `decode_abort_prefix_at bb s`
+  >- (`?final. exec_block fuel ctx bb s = Abort Revert_abort final` by
+        metis_tac[decodeAbortBlockTheory.decode_abort_prefix_exec_block] >>
+      `r = Abort Revert_abort final` by gvs[frame_run_def, block_run_def] >>
+      qspecl_then [`LENGTH bb.bb_instructions - s.vs_inst_idx`, `D`, `lo`, `explicit`,
+        `ctx`, `root`, `h`, `marks`, `p`, `bb`, `fuel`, `Revert_abort`, `final`]
+        mp_tac terminal_decode_prefix >>
+      simp[] >> strip_tac >>
+      qexistsl_tac [`history`, `q`, `terminal`, `fuel`] >>
+      simp[gas_events_step_def]) >>
+  `~decode_stop p.bp_prov p.bp_taint func s` by
+    metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
   `ptr_safe_block D lo fuel ctx func p.bp_params p.bp_prov p.bp_taint bb s` by
     (qpat_x_assum `ptr_safe_run _ _ _ _ _ _ _ _ _` mp_tac >> simp[ptr_safe_run_def]) >>
   `ptr_safe_step D lo fuel ctx func p.bp_params p.bp_prov p.bp_taint current s` by

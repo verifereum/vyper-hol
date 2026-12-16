@@ -51,8 +51,8 @@ Datatype:
   | ArrayK type eval_continuation
   | RangeK1 expr eval_continuation
   | RangeK2 value eval_continuation
-  | IfExpK expr expr eval_continuation
-  | ConditionalK eval_continuation
+  | IfExpK type expr expr eval_continuation
+  | ConditionalK bool eval_continuation
   | StructLitK (identifier list) eval_continuation
   | SubscriptK type bool expr eval_continuation
   | SubscriptK1 type eval_result eval_continuation
@@ -146,8 +146,8 @@ Definition eval_expr_cps_def:
     liftk cx2 ApplyTv (lookup_global cx2 src_id_opt id st) k ∧
   eval_expr_cps cx2 (FlagMember _ nsid mid) st k =
     liftk cx2 ApplyTv (lookup_flag_mem cx2 nsid mid st) k ∧
-  eval_expr_cps cx3 (IfExp _ e1 e2 e3) st k =
-    eval_expr_cps cx3 e1 st (IfExpK e2 e3 k) ∧
+  eval_expr_cps cx3 (IfExp ty e1 e2 e3) st k =
+    eval_expr_cps cx3 e1 st (IfExpK ty e2 e3 k) ∧
   eval_expr_cps cx4 (Literal _ l) st k =
     AK cx4 (ApplyTv (Value $ evaluate_literal l)) st k ∧
   eval_expr_cps cx5 (StructLit _ (src_id_opt, id) kes) st k =
@@ -416,8 +416,8 @@ Definition apply_exc_def:
   apply_exc cx ex st (ArrayK _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (RangeK1 _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (RangeK2 _ k) = AK cx (ApplyExc ex) st k ∧
-  apply_exc cx ex st (ConditionalK k) = AK cx (ApplyExc ex) st k ∧
-  apply_exc cx ex st (IfExpK _ _ k) = AK cx (ApplyExc ex) st k ∧
+  apply_exc cx ex st (ConditionalK _ k) = AK cx (ApplyExc ex) st k ∧
+  apply_exc cx ex st (IfExpK _ _ _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (StructLitK _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (SubscriptK _ _ _ k) = AK cx (ApplyExc ex) st k ∧
   apply_exc cx ex st (SubscriptK1 _ _ k) = AK cx (ApplyExc ex) st k ∧
@@ -501,8 +501,10 @@ Definition apply_tv_def:
     liftk cx ApplyVal (read_result cx tv st) (AssignK t k) /\
   apply_tv cx tv st (TargetRefK ancestors k) =
     AK cx (ApplyTargetRef (tv,ancestors)) st k /\
-  apply_tv cx tv st (ConditionalK k) =
-    liftk cx ApplyTv (conditional_result cx tv st) k /\
+  apply_tv cx tv st (ConditionalK same_ty k) =
+    liftk cx ApplyTv
+      (if same_ty then conditional_result cx tv st
+       else (do v <- read_result cx tv; return (Value v) od) st) k /\
   apply_tv cx tv st (AttributeK ty id k) =
     liftk cx ApplyTv (select_result cx ty tv (AttrSubscript id) st) k /\
   apply_tv cx tv st (TupleAssignK gs k) =
@@ -614,10 +616,10 @@ Definition apply_val_def:
       append_place cx p v od st) k ∧
   apply_val cx v st (RangeK1 e k) = eval_expr_cps cx e st (RangeK2 v k) ∧
   apply_val cx v2 st (RangeK2 v1 k) = apply_val_range2 cx v1 v2 st k ∧
-  apply_val cx v st (IfExpK e2 e3 k) =
+  apply_val cx v st (IfExpK ty e2 e3 k) =
     (case v of
-       BoolV T => eval_expr_cps cx e2 st (ConditionalK k)
-     | BoolV F => eval_expr_cps cx e3 st (ConditionalK k)
+       BoolV T => eval_expr_cps cx e2 st (ConditionalK (expr_type e2 = ty) k)
+     | BoolV F => eval_expr_cps cx e3 st (ConditionalK (expr_type e3 = ty) k)
      | _ => apply_exc cx (Error (TypeError "not BoolV")) st k) ∧
   apply_val cx v2 st (SubscriptK1 arr_typ tv1 k) =
     apply_val_subscript cx arr_typ tv1 v2 st k ∧
@@ -913,15 +915,18 @@ Proof
 QED
 
 Theorem cont_conditionalk[local]:
-  cont (liftk cx ApplyTv res (ConditionalK k)) =
+  cont (liftk cx ApplyTv res (ConditionalK same_ty k)) =
   cont (case res of
-      (INL tv,st1) => liftk cx ApplyTv (conditional_result cx tv st1) k
+      (INL tv,st1) =>
+        liftk cx ApplyTv
+          (if same_ty then conditional_result cx tv st1
+           else (do v <- read_result cx tv; return (Value v) od) st1) k
     | (INR ex,st1) => AK cx (ApplyExc ex) st1 k)
 Proof
   Cases_on `res` >> Cases_on `q` >> simp[liftk1]
-  >- (qspec_then `AK cx (ApplyTv x) r (ConditionalK k)` mp_tac cont_step >>
+  >- (qspec_then `AK cx (ApplyTv x) r (ConditionalK same_ty k)` mp_tac cont_step >>
       simp[stepk_def, apply_tv_def, liftk1]) >>
-  qspec_then `AK cx (ApplyExc y) r (ConditionalK k)` mp_tac cont_step >>
+  qspec_then `AK cx (ApplyExc y) r (ConditionalK same_ty k)` mp_tac cont_step >>
   simp[stepk_def, apply_exc_def]
 QED
 
@@ -1788,7 +1793,7 @@ Proof
       \\ simp[cont_conditionalk]
       \\ rename1 `eval_expr cx branch r''`
       \\ Cases_on `eval_expr cx branch r''`
-      \\ Cases_on `q` \\ simp[liftk1])
+      \\ Cases_on `q` \\ fs[bind_def, COND_RATOR, liftk1])
     \\ rw[Once OWHILE_THM, stepk_def, apply_exc_def] )
   \\ conj_tac >- rw[eval_expr_cps_def, evaluate_def, return_def] (* eval_expr (Literal l) *)
   \\ conj_tac >- ( (* eval_expr (StructLit ...) *)

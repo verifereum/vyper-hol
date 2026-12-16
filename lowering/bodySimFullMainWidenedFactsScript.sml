@@ -109,8 +109,8 @@ QED
 Theorem stmt_frag_full_mods_wide:
   cenv_module_pins_mods mods cenv /\
   module_body_inv mods src tops cenv cx ==>
-  (stmt_frag_full_mods cfg cx lctx RetQ cenv m shadow_m source es <=>
-   stmt_frag_full cfg cx lctx RetQ cenv m shadow_m source es)
+  (stmt_frag_full_mods cfg cx lctx RetQ cenv accs m shadow_m source es <=>
+   stmt_frag_full cfg cx lctx RetQ cenv accs m shadow_m source es)
 Proof
   strip_tac >> PairCases_on `cfg` >>
   simp[bodyFullPostsModsTheory.stmt_frag_full_mods_def,

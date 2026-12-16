@@ -96,6 +96,15 @@ Proof
        MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]
 QED
 
+Theorem fn_ir_vars_member:
+  MEM v (fn_ir_vars fn) <=>
+  ?bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
+    (MEM v inst.inst_outputs \/ MEM v (inst_uses inst))
+Proof
+  simp[fn_ir_vars_def, block_ir_vars_def, inst_ir_vars_def,
+       MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]
+QED
+
 Theorem MEM_unit_ir_vars:
   MEM v (unit_ir_vars unit) <=>
   ?fn bb inst.
@@ -104,8 +113,7 @@ Theorem MEM_unit_ir_vars:
     MEM inst bb.bb_instructions /\
     (MEM v inst.inst_outputs \/ MEM v (inst_uses inst))
 Proof
-  simp[unit_ir_vars_def, fn_ir_vars_def, block_ir_vars_def,
-       inst_ir_vars_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]
+  simp[unit_ir_vars_def, fn_ir_vars_member, MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]
 QED
 
 Theorem unit_ir_labels_entry:

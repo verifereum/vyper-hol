@@ -46,6 +46,8 @@ Theorem ricf_execution_unprovenanced_read:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
   mem_read_ops inst = SOME ops /\ op_prov G ops.iao_ofst = NONE /\
   MEM (off,len) (source_memory_read_ranges inst s) ==>
@@ -54,10 +56,7 @@ Theorem ricf_execution_unprovenanced_read:
     read_byte (off+k) s.vs_memory = read_byte (off+k) t.vs_memory)
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-     metis_tac[occ_frame_reachable_projection]) >>
-  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_def] >>
+  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   Cases_on `len = 0` >- simp[] >>
   `off+len <= lo` by
     (spose_not_then assume_tac >> `lo < off+len` by decide_tac >>
@@ -69,52 +68,13 @@ Proof
   simp[] >> metis_tac[arithmeticTheory.ADD_COMM]
 QED
 
-Theorem ricf_execution_zero_provenance_read_empty:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
-  mem_read_ops inst = SOME ops /\ ricf_is_zero_prov (op_prov G ops.iao_ofst) /\
-  MEM (off,len) (source_memory_read_ranges inst s) ==> len = 0
-Proof
-  strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-     metis_tac[occ_frame_reachable_projection]) >>
-  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_def] >>
-  `?name b. ops.iao_ofst = Var name /\ FLOOKUP G name = SOME (b,0)` by
-    (Cases_on `ops.iao_ofst` >> gvs[ricf_is_zero_prov_def, op_prov_def]) >>
-  Cases_on `len = 0` >> simp[] >>
-  drule_all access_ok_read_site_bounds >> decide_tac
-QED
-
-Theorem ricf_execution_unprovenanced_observer_read:
-  ricf_execution_invariant vs C D stk PG G tn fn inst s t
-    n a U B HP H ledger E sites maps targets tn /\
-  vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
-  ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
-  MEM inst.inst_opcode [SHA3;LOG] /\
-  mem_read_ops inst = SOME ops /\ op_prov G ops.iao_ofst = NONE /\
-  MEM (off,len) (source_memory_read_ranges inst s) ==>
-  read_memory off len s = read_memory off len t
-Proof
-  strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-     metis_tac[occ_frame_reachable_projection]) >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
-  drule_all ricf_execution_unprovenanced_read >> strip_tac >>
-  irule o1LowerDloadRangeTransportTheory.read_memory_eq_from_bytes >>
-  simp[] >> qx_gen_tac `k` >> strip_tac >>
-  `MEM inst.inst_opcode [SHA3;LOG;CREATE;CREATE2]` by fs[MEM] >>
-  `off+k NOTIN tn.t_mem` by metis_tac[taint_ok_observation_read] >>
-  metis_tac[arithmeticTheory.ADD_COMM]
-QED
-
 Theorem ricf_execution_relocated_read:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ptr_discipline lo C vs /\ ~in_revert_forward fn s /\
   mem_read_ops inst = SOME ops /\ ops.iao_ofst = addr /\
   (!name. addr = Var name ==> ~retpc_var fn name) /\
@@ -130,10 +90,7 @@ Theorem ricf_execution_relocated_read:
         read_byte (w2n x+k) s.vs_memory = read_byte (w2n y+k) t.vs_memory))
 Proof
   strip_tac >>
-  `frame_reachable vs C stk PG G tn fn inst s` by
-    (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
-     metis_tac[occ_frame_reachable_projection]) >>
-  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_def] >>
+  `access_ok lo G fn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   `?name. addr = Var name /\ FLOOKUP G name = SOME (db,sz)` by
     (Cases_on `addr` >> gvs[op_prov_def]) >>
   `db <= w2n x /\ w2n x+len <= db+sz` by

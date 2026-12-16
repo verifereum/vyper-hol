@@ -1,23 +1,6 @@
 (*
- * DFT Pass — Correctness
- *
- * TOP-LEVEL:
- *   dft_pass_correct — DFT preserves execution semantics (pass_correct);
- *                      proved in dftCorrectnessFinal
- *   dft_fn_pseudos_prefix — DFT output keeps pseudo instructions first
- *
- * Proof strategy:
- *   1. dft_fn only changes bb_instructions of each block (labels preserved)
- *   2. For each block, run_block on dft_block produces lift_result-compatible
- *      results: OK states are identical (run_insts_perm_ok), Abort/Halt have
- *      same constructor and abort type (state is T, irrelevant in EVM).
- *   3. run_function lift_result follows by induction on fuel
- *   4. pass_correct follows from lift_result bridge
- *
- * R_term = execution_equiv {} for Halt/IntRet (states identical).
- * R_abort = revert_equiv for Abort (only returndata survives EVM rollback).
- * DFT can reorder independent instructions past aborters, so variable
- * state at abort points may differ — but that state gets rolled back.
+ * DFT structural and block-level simulation lemmas, including preservation
+ * of labels and pseudo-instruction prefixes, and the scheduling counterexample.
  *)
 
 Theory dftCorrectness
@@ -3810,13 +3793,6 @@ Proof
   qexists_tac `i` >> simp[]
 QED
 
-(* from_block preserves inst_id *)
-Triviality from_block_inst_id:
-  !bi i. from_block bi i ==> ?j. MEM j bi /\ i.inst_id = j.inst_id
-Proof
-  rw[from_block_def] >> metis_tac[flip_operands_inst_id]
-QED
-
 (* dft_block produces a PERM of inst_ids of non-pseudo instructions *)
 Theorem dft_block_perm_ids:
   !order bb.
@@ -4842,21 +4818,6 @@ Proof
   >- (simp[assert_hoist_schedule, topo_sorted_def] >> disj1_tac >>
       qexistsl [`0`, `1`] >>
       EVAL_TAC >> simp[])
-QED
-
-Triviality error_or_lift_trans[local]:
-  !r1 r2 r3.
-    (((?e. r1 = Error e) /\ (?e. r2 = Error e)) \/
-     lift_result (state_equiv {}) (execution_equiv {}) revert_equiv r1 r2) /\
-    (((?e. r2 = Error e) /\ (?e. r3 = Error e)) \/
-     lift_result (state_equiv {}) (execution_equiv {}) revert_equiv r2 r3) ==>
-    (((?e. r1 = Error e) /\ (?e. r3 = Error e)) \/
-     lift_result (state_equiv {}) (execution_equiv {}) revert_equiv r1 r3)
-Proof
-  rpt strip_tac >>
-  Cases_on `r1` >> Cases_on `r2` >> Cases_on `r3` >>
-  gvs[lift_result_def, revert_equiv_def] >>
-  metis_tac[state_equiv_trans, execution_equiv_trans]
 QED
 
 Triviality dft_process_one_pseudos_prefix[local]:

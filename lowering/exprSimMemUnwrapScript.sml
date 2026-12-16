@@ -221,15 +221,20 @@ Theorem ctor_immutable_word_frontier:
 Proof
   strip_tac >>
   qpat_x_assum `immutable_holds _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [immutable_holds_def]) >>
-  rename1 `sub_layout itv iv k tvt v` >>
+    (REPEAT_TCL CHOOSE_THEN (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) o
+     REWRITE_RULE [immutable_holds_def]) >>
+  rename1 `evaluate_type (get_tenv cx) t = SOME tvt` >>
+  rename1 `FLOOKUP _ _ = SOME (itv,iv)` >>
+  rename1 `w = n2w (off + k)` >>
   rename1 `FLOOKUP cenv.ce_module_vars (src,name) = SOME (ImmutableLoc off)` >>
   `immutable_alloca_sep func (cenv with ce_module := src) cx es s` by
     (gvs[stmt_state_rel_def, optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
   `off + type_memory_size itv <= s.vs_alloca_next` by
     (fs[immutable_alloca_sep_def] >> metis_tac[]) >>
   drule_all_then strip_assume_tac word_tv_memory_size >>
-  gvs[sub_layout_def, wordsTheory.w2n_n2w]
+  fs[sub_layout_def] >>
+  `off + k < dimword (:256)` by (simp[] >> decide_tac) >>
+  gvs[wordsTheory.w2n_n2w] >> decide_tac
 QED
 
 (* The constructor's immutable word load, memory-checked. *)
@@ -1420,8 +1425,8 @@ QED
 
 Resume unwrap_code_copy_capacity_path_mem[constructor_post]:
          `immutable_holds cenv cx t (Value v) a es' u` by
-           (qpat_x_assum `immutable_holds _ _ _ _ _ _ s` mp_tac >>
-            simp[immutable_holds_def]) >>
+           (fs[immutable_base_zero_def] >>
+            metis_tac[immutable_holds_memory_cong]) >>
          `regions_disjoint (w2n a) (type_memory_size tv)
              (w2n w) (type_memory_size tv)` by
            (irule immutable_holds_alloca_disjoint >>

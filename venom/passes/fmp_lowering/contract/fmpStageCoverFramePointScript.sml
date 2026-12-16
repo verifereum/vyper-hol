@@ -15,6 +15,7 @@ Ancestors
 Theorem fmp_cov_of_point:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
     stk PG G tn fn s lo t ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
@@ -42,6 +43,7 @@ QED
 Theorem fmp_cov_of_initial_prefix:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom F
     stk PG G tn fn s lo u ts /\
   lookup_function fn.fn_name C'.ctx_functions = SOME fn' /\
@@ -90,6 +92,7 @@ Theorem fmp_cov_control_raw[local]:
   MEM ti.inst_opcode [JMP; JNZ; DJMP; INVOKE; RET; RETFMP; DRET] ==>
   ?stk PG G tn fn inst s sm lo ts restored.
     frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
     ~s.vs_halted /\ inst.inst_opcode <> SETFMP /\
     fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
       stk PG G tn fn s lo t ts /\
@@ -109,14 +112,19 @@ Proof
       drule_all fmp_cov_target_labels >> strip_tac >>
       drule_all active_inst_block_lookup >> strip_tac >>
       qpat_x_assum `!i. _ <= i /\ _ ==> _` (qspec_then `t.vs_inst_idx` mp_tac) >>
-      simp[] >> strip_tac >> gvs[get_instruction_def, fmp_inserted_op_def]) >>
-  drule_all active_inst_block_lookup >> strip_tac >>
-  gvs[] >>
-  Cases_on `t.vs_inst_idx = j` >>
-  gvs[revert_forward_pair_def, get_instruction_def] >>
-  `ti.inst_opcode = ASSIGN` by
-    (first_x_assum irule >> qexists_tac `t.vs_inst_idx` >> simp[get_instruction_def]) >>
-  gvs[]
+      simp[] >> strip_tac >> gvs[get_instruction_def, fmp_inserted_op_def])
+  >- (drule_all active_inst_block_lookup >> strip_tac >> gvs[] >>
+      Cases_on `t.vs_inst_idx = j` >> gvs[revert_forward_pair_def, get_instruction_def] >>
+      `ti.inst_opcode = ASSIGN` by
+        (first_x_assum irule >> qexists_tac `t.vs_inst_idx` >> simp[get_instruction_def]) >> gvs[]) >>
+  `get_instruction bb' t.vs_inst_idx = SOME ti` by
+    metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+  mp_tac (Q.INST [`n` |-> `LENGTH (DROP t.vs_inst_idx bb'.bb_instructions)`, `s` |-> `t`,
+      `bb` |-> `bb'`, `inst` |-> `ti`] decodeStopReachTheory.decode_pure_window) >>
+  simp[] >> disch_then (mp_tac o CONJUNCT1) >>
+  qpat_x_assum `MEM ti.inst_opcode _` mp_tac >>
+  Cases_on `ti.inst_opcode` >>
+  simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]
 QED
 
 Theorem fmp_stage_control_inst[local]:
@@ -226,6 +234,7 @@ Theorem fmp_cov_control_point:
   MEM ti.inst_opcode [JMP; JNZ; DJMP; INVOKE; RET; RETFMP; DRET] ==>
   ?stk PG G tn fn inst s sm lo ts.
     frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
     ~s.vs_halted /\
     fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom T
       stk PG G tn fn s lo t ts /\

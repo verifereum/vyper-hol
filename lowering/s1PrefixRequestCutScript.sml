@@ -53,6 +53,19 @@ Resume request_site_raw_safe_rq_upto[proof]:
      metis_tac[]) >>
   qpat_x_assum `lower_budget_certificate _ _ _ _ _`
     (strip_assume_tac o SIMP_RULE (srw_ss()) [lower_budget_certificate_def]) >>
+  `root.bp_stack = [] /\ MEM root.bp_fn ctx.ctx_functions` by
+    simp[Abbr `root`] >>
+  `MEM leaf ctx.ctx_functions` by
+    metis_tac[loweringBudgetPathDeterminismTheory.lower_budget_path_current_fn_mem] >>
+  `ALL_DISTINCT (fn_labels leaf)` by metis_tac[] >>
+  `~in_decode_abort_prefix leaf end_state` by
+    (strip_tac >>
+     drule_all lowerDloadPtrRawReachableTheory.active_inst_block_lookup >>
+     fs[decodeAbortDefsTheory.in_decode_abort_prefix_def] >> strip_tac >>
+     gvs[] >> drule_all decodeStopReachTheory.decode_abort_prefix_step >>
+     strip_tac >>
+     `t'.vs_requests = q.bp_state.vs_requests` by metis_tac[] >>
+     gvs[]) >>
   reverse conj_tac
   >- (qexistsl [`leaf`, `issue`, `end_state`, `fuel`, `t'`] >> simp[] >>
       gs[Abbr `root`, Abbr `entry`] >>

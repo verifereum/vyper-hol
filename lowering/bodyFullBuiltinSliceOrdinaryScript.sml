@@ -34,7 +34,7 @@ Ancestors
   bodyFullExprModsProjection gasOutcomeFullBindMods bodyCreateOperandReplay
   gasOutcomeFullZeroPrefixMods gasExemptCertMods bodyCreateOperandSource
   bodySliceOrdinaryOperandPreMods bodySliceDynamicCaptureMods bodySliceUintReadMods
-  bodySlicePayloadFrameMods
+  bodySlicePayloadFrameMods vyperSubscriptOverlap vyperTypeCallGraph vyperReadOnlyEval pred_set
 
 fun slice_use [] rule = mp_tac rule
   | slice_use (premise::rest) rule = qpat_assum premise (mp_then Any (slice_use rest) rule)
@@ -58,6 +58,40 @@ fun slice_stmt_state_room related =
     mp_tac (MATCH_MP stateRelProjTheory.stmt_state_rel_fmp_room th)) >>
   POP_ASSUM_LIST (K ALL_TAC) >>
   simp[exprLoweringPropsTheory.fmp_room_def] >> decide_tac
+
+Triviality slice_kept_chain:
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules src) cenv cx s0 tn0 t tn1 /\
+  ctor_immutable_kept lo [] cenv cx t tn1 capture capture_tn /\
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules start)
+    cenv cx capture capture_tn start_state start_tn /\
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules len)
+    cenv cx start_state start_tn length_state length_tn /\
+  ctor_immutable_kept lo [] cenv cx length_state length_tn target tm ==>
+  ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Builtin a (Slice n) [src;start;len]))
+    cenv cx s0 tn0 target tm
+Proof
+  strip_tac >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules src) cenv cx s0 tn0 capture capture_tn` by
+    (irule (REWRITE_RULE [APPEND_NIL] (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
+     qexistsl_tac [`t`,`tn1`] >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules len)
+     cenv cx start_state start_tn target tm` by
+    (irule (REWRITE_RULE [APPEND_NIL] (Q.INST [`as2` |-> `[]`] ctor_immutable_kept_append)) >>
+     qexistsl_tac [`length_state`,`length_tn`] >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules start ++ expr_accesses cenv.ce_modules len)
+     cenv cx capture capture_tn target tm` by
+    (irule ctor_immutable_kept_append >> qexistsl_tac [`start_state`,`start_tn`] >> simp[]) >>
+  `ctor_immutable_kept lo (expr_accesses cenv.ce_modules src ++
+     (expr_accesses cenv.ce_modules start ++ expr_accesses cenv.ce_modules len))
+     cenv cx s0 tn0 target tm` by
+    (irule ctor_immutable_kept_append >> qexistsl_tac [`capture`,`capture_tn`] >> simp[]) >>
+  irule ctor_immutable_kept_accesses_mono >>
+  first_assum (irule_at (Pat `ctor_immutable_kept _ _ _ _ _ _ _ _`)) >>
+  POP_ASSUM_LIST (K all_tac) >>
+  simp[expr_accesses_def,accesses_expr_def,int_calls_expr_def,reached_functions_def,
+       risky_call_target_def,MEM_nub,MAP_APPEND,FLAT_APPEND,MEM_FLAT,MEM_MAP,PULL_EXISTS] >>
+  metis_tac[]
+QED
 
 Theorem slice_builtin_none_vv_full_from_runs:
   (!sa src len data sb func s p G tn capacity bs lo ctx explicit PG.
@@ -194,7 +228,8 @@ Theorem slice_builtin_none_vv_full_from_runs:
         alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee HG tm t /\
         ptr_vv_ok cx a (Value result) (LocatedValue a (mk_ptr out LocMemory)) ee HG tm t /\
-        ptr_buf_ok cenv e out HG t /\ ghost_kept_at lo cenv es sa G tn s HG tm)
+        ptr_buf_ok cenv e out HG t /\ ghost_kept_at lo cenv es sa G tn s HG tm /\
+        ctor_immutable_kept lo [] cenv cx s tn t tm)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))) ==>
 
@@ -392,6 +427,11 @@ Proof
   disch_then (qx_choose_then `capture_state` (map_every assume_tac o CONJUNCTS)) >>
   qpat_x_assum `capture_state = _` SUBST_ALL_TAC >>
   qabbrev_tac `capture_state = captured with vs_inst_idx := LENGTH sc.cs_current_insts` >>
+  `ctor_immutable_kept lo [] cenv cx t tn1 capture_state capture_tn` by
+    (qpat_assum `capture_tn.t_mem = tn1.t_mem` (fn th => rewrite_tac[ctor_immutable_kept_def,th]) >>
+     qpat_assum `captured = t with vs_vars := _`
+       (mp_tac o AP_TERM ``\ss:venom_state. ss.vs_memory``) >>
+     simp[NoAsms,Abbr `capture_state`]) >>
   `eval_operand src_len capture_state = SOME (n2w (LENGTH source_bytes)) /\
    eval_operand src_data capture_state = SOME (src_ptr + 32w) /\
    mem_bytes_at (w2n src_ptr + 32) (LENGTH source_bytes) capture_state.vs_memory = source_bytes /\
@@ -983,7 +1023,8 @@ Proof
         ghost_inv_at (DF H) lo d cenv cx ee HG tm t /\
         ptr_vv_ok cx a (Value slice_result) (LocatedValue a (mk_ptr out LocMemory)) ee HG tm t /\
         ptr_buf_ok cenv (Builtin a (Slice n) [src;start;len]) out HG t /\
-        ghost_kept_at lo cenv length_mid se length_G length_tn length_state HG tm)
+        ghost_kept_at lo cenv length_mid se length_G length_tn length_state HG tm /\
+        ctor_immutable_kept lo [] cenv cx length_state length_tn t tm)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))` by
     (qpat_assum `a = BaseT _` SUBST_ALL_TAC >>
@@ -1198,6 +1239,15 @@ Proof
    qpat_assum `vv_store_bound cx _ _ length_mid _ _ target` mp_tac >>
    qpat_assum `ptr_vv_ok cx _ _ _ length_mid HG tm target` mp_tac >>
    qpat_assum `ptr_buf_ok cenv _ out HG target` mp_tac >>
+   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Builtin a (Slice n) [src;start;len]))
+      cenv cx s0 tn0 target tm` by
+     (MATCH_MP_TAC (Q.INST [`capture` |-> `capture_state`,
+         `t` |-> `t`,`tn1` |-> `tn1`,`capture_tn` |-> `capture_tn`,
+         `start_state` |-> `start_state`,`start_tn` |-> `start_tn`,
+         `length_state` |-> `length_state`,`length_tn` |-> `length_tn`] slice_kept_chain) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+   qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Builtin a (Slice n) [src;start;len]))
+      cenv cx s0 tn0 target tm` mp_tac >>
    qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp target` mp_tac >>
    qpat_assum `a = BaseT _` mp_tac >>
    qpat_assum `slice_result = _` mp_tac >>
@@ -1356,6 +1406,21 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
   disch_then (qx_choosel_then
     [`data_name`,`src_ptr`,`src_word`,`captured`,`capture_G`,`capture_tn`]
     (map_every assume_tac o CONJUNCTS)) >>
+  `lo <= w2n src_ptr` by
+    (qpat_assum `allocas_from lo captured` (irule o REWRITE_RULE [allocas_from_def]) >>
+     qexistsl_tac [`st1.cs_next_id`,`32`] >> first_assum ACCEPT_TAC) >>
+  `ctor_immutable_kept lo [] cenv cx t tn1 captured capture_tn` by
+    (simp[NoAsms,ctor_immutable_kept_def] >> rpt gen_tac >> strip_tac >> conj_tac
+     >- (qpat_assum `!off sz. regions_disjoint (w2n src_ptr) 32 off sz ==> _` irule >>
+         simp[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+     gen_tac >> strip_tac >>
+     qpat_assum `!j. j < t.vs_alloca_next /\ j IN capture_tn.t_mem ==> _` irule >>
+     conj_tac
+     >- (qpat_assum `lo <= t.vs_alloca_next` mp_tac >>
+         qpat_assum `off + type_memory_size itv <= lo` mp_tac >>
+         qpat_assum `i < off + type_memory_size itv` mp_tac >>
+         POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
+     first_assum ACCEPT_TAC) >>
   `stmt_state_rel (storage_trace_horizon mid.storage_trace) ctx func cenv cx mid t` by
     (qpat_assum `expr_post (storage_trace_horizon _) _ _ _ _ src _ _ _ _ mid _ _ t`
        (mp_then Any ACCEPT_TAC exprSimWordArgsTheory.expr_post_state)) >>
@@ -1883,7 +1948,8 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
         ghost_inv_at (DF H) lo d cenv cx ee HG tm t /\
         ptr_vv_ok cx a (Value slice_result) (LocatedValue a (mk_ptr out LocMemory)) ee HG tm t /\
         ptr_buf_ok cenv (Builtin a (Slice n) [src;start;len]) out HG t /\
-        ghost_kept_at lo cenv length_mid se length_G length_tn length_state HG tm)
+        ghost_kept_at lo cenv length_mid se length_G length_tn length_state HG tm /\
+        ctor_immutable_kept lo [] cenv cx length_state length_tn t tm)
       (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
        (ctx_has_dalloca ctx ==> !u. r = Halt u ==> allocas_below_fmp u))` by
      (qpat_assum `a = BaseT _` SUBST_ALL_TAC >>
@@ -2122,6 +2188,15 @@ Resume slice_builtin_none_vv_full_from_runs[fixed_source]:
    qpat_assum `vv_store_bound cx _ _ length_mid _ _ target` mp_tac >>
    qpat_assum `ptr_vv_ok cx _ _ _ length_mid HG tm target` mp_tac >>
    qpat_assum `ptr_buf_ok cenv _ out HG target` mp_tac >>
+   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Builtin a (Slice n) [src;start;len]))
+      cenv cx s0 tn0 target tm` by
+     (MATCH_MP_TAC (Q.INST [`capture` |-> `captured`,
+         `t` |-> `t`,`tn1` |-> `tn1`,`capture_tn` |-> `capture_tn`,
+         `start_state` |-> `start_state`,`start_tn` |-> `start_tn`,
+         `length_state` |-> `length_state`,`length_tn` |-> `length_tn`] slice_kept_chain) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
+   qpat_assum `ctor_immutable_kept lo (expr_accesses cenv.ce_modules (Builtin a (Slice n) [src;start;len]))
+      cenv cx s0 tn0 target tm` mp_tac >>
    qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp target` mp_tac >>
    qpat_assum `a = BaseT _` mp_tac >>
    POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>

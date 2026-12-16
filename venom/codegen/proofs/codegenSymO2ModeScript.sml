@@ -1,7 +1,7 @@
 Theory codegenSymO2Mode
 Ancestors
   asmSymTable asmSplice asmSpliceOwn asmSymBridge codegenSymRel
-  fnPlanPlaceRevertPostamble o2UnitShapeDefs symbolResolve
+  fnPlanPlaceRevertPostamble o2UnitShapeDefs symbolResolve finite_map
 
 Definition sym_steps_mode_at_def:
   sym_steps_mode_at ShapeO1 allow_own p env own n ss =
@@ -73,4 +73,23 @@ Theorem pc_map_at_o1[simp]:
   pc_map_at ShapeO1 prog lo = build_offset_to_pc prog
 Proof
   simp[pc_map_at_def]
+QED
+
+Definition lo_reloc_o2_def:
+  lo_reloc_o2 prog prog' =
+    FUNION (SND (compute_label_offsets prog'))
+      ((\off. off + 65536) o_f
+         DRESTRICT (SND (compute_label_offsets prog))
+                   {l | MEM (AsmLabel l) prog})
+End
+
+Definition lo_reloc_at_def:
+  lo_reloc_at ShapeO1 prog prog' = lo_reloc prog prog' /\
+  lo_reloc_at ShapeO2 prog prog' = lo_reloc_o2 prog prog'
+End
+
+Theorem lo_reloc_at_o1[simp]:
+  lo_reloc_at ShapeO1 = lo_reloc
+Proof
+  simp[FUN_EQ_THM, lo_reloc_at_def]
 QED

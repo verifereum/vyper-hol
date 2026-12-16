@@ -5,6 +5,7 @@ Ancestors decoderNavigationPtr fragGasOriginPtr fragGasSeqPtr fragGasSeqMem frag
   entryDispatchPtr typedCopyArrayPtr ptrSafeRun ptrDiscipline
   codegenRel emitHelperProps contextCodegenRel exprLoweringProps
   venomExecSemantics venomState venomInst finite_map pred_set words list arithmetic
+  decodeAbortDefs[qualified]
 
 Theorem decoder_index_header_ptr_core_uniform_origin_frame:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -308,6 +309,17 @@ Proof
   `a.vs_halted = s.vs_halted /\ b.vs_halted = s.vs_halted /\
    c.vs_halted = s.vs_halted /\ d.vs_halted = s.vs_halted` by
     simp[Abbr `a`, Abbr `b`, Abbr `c`, Abbr `d`, update_var_def] >>
+  `EVERY (\i. i.inst_opcode <> ASSERT) bb.bb_instructions` by
+    simp[abi_decode_header_insts_def, Abbr `i0`, Abbr `i1`, Abbr `i2`, Abbr `i3`, mk_inst_def] >>
+  `!g u st. ~(lookup_block st.vs_current_bb fn.fn_blocks = SOME bb /\
+               decode_stop g u fn st)` by
+    (rpt strip_tac >>
+     `decode_abort_prefix_at bb st` by
+       metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
+     drule decodeAbortDefsTheory.decode_abort_prefix_requires_assert >> strip_tac >>
+     drule rich_listTheory.MEM_DROP_IMP >> strip_tac >>
+     qpat_assum `EVERY _ bb.bb_instructions`
+       (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
   simp[ptr_safe_run_def] >>
   simp[Once ptr_safe_block_def, get_instruction_def, abi_decode_header_insts_def] >>
   simp[step_inst_non_invoke, ghost_step_def, Abbr `H1`, Abbr `u1`] >>
@@ -342,6 +354,7 @@ Proof
   qpat_x_assum `ctx_has_dalloca ctx ==> allocas_below_fmp d` mp_tac >>
   qpat_x_assum `d.vs_halted = _` mp_tac >>
   qpat_x_assum `~s.vs_halted` mp_tac >>
+  qpat_x_assum `!g u st. lookup_block _ _ = SOME bb ==> ~decode_stop g u fn st` mp_tac >>
   qpat_x_assum `bb.bb_instructions = _` mp_tac >>
   qpat_x_assum `lookup_block body_lbl _ = _` mp_tac >>
   qpat_x_assum `lookup_block exit_lbl _ = _` mp_tac >>
@@ -349,6 +362,11 @@ Proof
   qpat_x_assum `phi_prefix_length exit_bb.bb_instructions = 0` mp_tac >>
   POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
   simp[Once ptr_safe_block_def, get_instruction_def, abi_decode_header_insts_def] >>
+  IF_CASES_TAC
+  >- (qpat_assum `!g u st. lookup_block _ _ = SOME bb ==> ~decode_stop g u fn st`
+       (qspecl_then
+         [`DRESTRICT G (COMPL {iv} INTER COMPL {cv} INTER COMPL {cmp} INTER COMPL {done})`,
+          `u`, `d with vs_inst_idx := 4`] mp_tac) >> simp[]) >>
   conj_tac
   >- (simp[ptr_safe_step_def, ptr_inst_ok_def, access_ok_def, taint_ok_def,
        mk_inst_def, source_memory_write_ranges_def, source_memory_read_ranges_def,

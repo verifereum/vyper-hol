@@ -19,7 +19,8 @@ Theorem ld_sync_target_headroom:
   t.vs_alloca_next < dimword(:256)
 Proof
   strip_tac >> drule ld_sync_frontier >>
-  gvs[dload_headroom_ok_def]
+  strip_tac >>
+  gvs[dload_headroom_ok_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac
 QED
 
 Theorem ld_sync_fn_shape:
@@ -508,7 +509,8 @@ Proof
     metis_tac[ld_sync_frontier] >>
   `t.vs_alloca_next <= dyn_floor C vs0` by
     (simp[dyn_floor_def] >> IF_CASES_TAC >>
-     gvs[dload_headroom_ok_def, ctx_has_dalloca_def] >> decide_tac) >>
+     gvs[dload_headroom_ok_def, ctx_has_dalloca_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   conj_tac >- decide_tac >> conj_tac >- first_assum ACCEPT_TAC >>
   rpt gen_tac >> strip_tac >>
   drule_all ld_alloc_frontiers >> strip_tac >>

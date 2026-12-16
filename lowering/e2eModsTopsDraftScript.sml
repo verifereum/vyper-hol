@@ -2865,8 +2865,6 @@ val linked_ctor_source_well_typed_tac =
 val linked_ctor_source_scope_tac =
   `scope_well_typed scope` by
     (drule_then ACCEPT_TAC vyperTypeBindArgumentsTheory.bind_arguments_scope_well_typed_from_success) >>
-  `popped_keys_indexed [scope]` by
-    (drule_then ACCEPT_TAC ctorDeployLoweringFrameTheory.deploy_frame_bound_arguments_indexed) >>
   `state_well_typed es0` by
     (qpat_assum `es0 = _` SUBST1_TAC >>
      qpat_assum `machine_well_typed am_c` mp_tac >>
@@ -3998,10 +3996,8 @@ fun linked_ctor_observed_expr_project_tac frame =
 
 val linked_ctor_observed_expr_finish_tac =
   rpt conj_tac >> (FIRST_ASSUM ACCEPT_TAC ORELSE
-    FIRST [(qpat_assum `es0.scopes = [scope]` SUBST1_TAC >>
-            qpat_assum `popped_keys_indexed [scope]` ACCEPT_TAC),
-           (qpat_assum `!src id ty. FLOOKUP env.bare_globals (src,id) = SOME ty /\ _ ==> _` mp_tac >>
-            POP_ASSUM_LIST (K ALL_TAC) >> simp[])]);
+    (qpat_assum `!src id ty. FLOOKUP env.bare_globals (src,id) = SOME ty /\ _ ==> _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[]));
 
 val linked_ctor_expr_roots_join_tac =
   `!key r. ALOOKUP (consts_env_mods mods) key = SOME r ==> accesses_expr r = []` by
@@ -4301,7 +4297,9 @@ val linked_ctor_conditional_body_goal =
       cx RetQ ctor_ce NoneT ==>
     stmt_frag_full_mods
       (DF,lo,d,deploy_unit.cu_context,shadow_unit.cu_context,PG,fn,shadow_fn)
-      cx NoLoop RetQ ctor_ce (stmts_env ctor_ce NoLoop NoneT cpkg6)
+      cx NoLoop RetQ ctor_ce
+      (bodyPtrDefs$stmts_accesses ctor_ce.ce_modules cpkg6)
+      (stmts_env ctor_ce NoLoop NoneT cpkg6)
       (stmts_env (gas_shadow_env T ctor_ce) NoLoop NoneT (MAP gas_shadow_stmt cpkg6))
       (eval_stmts cx cpkg6) src_es`;
 
@@ -4323,7 +4321,9 @@ fun linked_ctor_body_except_frame_tac frame =
       cx RetQ ctor_ce NoneT ==>
     stmt_frag_full_mods
       (DF,lo,disp,deploy_unit.cu_context,shadow_unit.cu_context,PG,fn,shadow_fn)
-      cx NoLoop RetQ ctor_ce (stmts_env ctor_ce NoLoop NoneT cpkg6)
+      cx NoLoop RetQ ctor_ce
+      (bodyPtrDefs$stmts_accesses ctor_ce.ce_modules cpkg6)
+      (stmts_env ctor_ce NoLoop NoneT cpkg6)
       (stmts_env (gas_shadow_env T ctor_ce) NoLoop NoneT (MAP gas_shadow_stmt cpkg6))
       (eval_stmts cx cpkg6)
       (es0 with <|gas_obs := gs; outcomes := SOME (MAP SND (call_trace ^frame))|>)` >-
@@ -4340,7 +4340,7 @@ fun linked_ctor_body_except_frame_tac frame =
          (qpat_assum `get_tenv cx = type_env_all_modules mods` SUBST1_TAC >>
           FIRST_ASSUM ACCEPT_TAC) ORELSE simp[NoAsms])) >>
      qpat_assum `!DF lo d PG RetQ env env' bindings src_es.
-         _ ==> stmt_frag_full_mods _ cx NoLoop RetQ ctor_ce _ _ _ src_es` irule >>
+         _ ==> stmt_frag_full_mods _ cx NoLoop RetQ ctor_ce _ _ _ _ src_es` irule >>
      rpt conj_tac >>
      FIRST [FIRST_ASSUM ACCEPT_TAC,
             qexists_tac `bindings` >> FIRST_ASSUM ACCEPT_TAC,
@@ -4350,12 +4350,12 @@ fun linked_ctor_body_except_frame_tac frame =
 val linked_ctor_body_at_return_frame_tac =
   qpat_assum `!DF lo disp PG RetQ gs.
     frame_ret_ok_full_mods mods _ cx RetQ ctor_ce NoneT ==>
-    stmt_frag_full_mods _ cx NoLoop RetQ ctor_ce _ _ _ _`
+    stmt_frag_full_mods _ cx NoLoop RetQ ctor_ce _ _ _ _ _`
     (drule_then assume_tac) >>
   qpat_x_assum `!gs. stmt_frag_full_mods
     (linked_ret_DF,imm_len_mods mods,NONE,deploy_unit.cu_context,
      shadow_unit.cu_context,[],fn,shadow_fn)
-    cx NoLoop _ ctor_ce _ _ (eval_stmts cx cpkg6) _`
+    cx NoLoop _ ctor_ce _ _ _ (eval_stmts cx cpkg6) _`
     (mk_asm "linked_ctor_body_frag");
 
 (* Constant substitution cannot introduce a loop-control escape.  Preserve
@@ -5056,6 +5056,7 @@ val linked_ctor_zero_epilogue_alloc_frame_tac =
    pure_rewrite_tac[ptr_safe_run_def] >>
    qpat_assum `lookup_block s.vs_current_bb _ = _` (fn th => simp[NoAsms, th]) >>
    drule_all ptr_safe_block_step >> disch_then (fn th => PURE_REWRITE_TAC[th]) >>
+   IF_CASES_TAC >- simp[allocas_from_def] >>
    conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
    qabbrev_tac `s1 = t with vs_inst_idx := SUC s.vs_inst_idx` >>
    qabbrev_tac `G1 = G |+ (buf,(b,rt))` >>
@@ -5103,6 +5104,7 @@ val linked_ctor_zero_epilogue_copy_tac =
      simp[ptr_safe_step_def, ptr_inst_ok_def, allocas_from_def] >>
    qpat_x_assum `get_instruction bb s.vs_inst_idx = SOME i0` kall_tac >>
    drule_all ptr_safe_block_step >> disch_then (fn th => PURE_REWRITE_TAC[th]) >>
+   IF_CASES_TAC >- simp[allocas_from_def] >>
    conj_tac >- FIRST_ASSUM ACCEPT_TAC >>
    qabbrev_tac `s2 = t2 with vs_inst_idx := SUC s1.vs_inst_idx` >>
    `ghost_step fuel ctx0 [] G1 tn1 i1 s1 = (G1,tn2)` by
@@ -5145,7 +5147,7 @@ val linked_ctor_zero_epilogue_return_tac =
            memory_range_of_operands_def, memLocDefsTheory.mem_read_ops_def, eval_operand_def] >>
       qx_gen_tac `aop` >> Cases_on `aop = Var buf` >> simp[] >>
       Cases_on `aop = Lit (n2w rt)` >> simp[op_taint_def]) >>
-   simp[Once ptr_safe_block_def];
+   simp[Once ptr_safe_block_def, allocas_from_def];
 
 (* Return NONE adds one unmarked jump before the constructor epilogue.
    The epilogue's common halt and ghosts are supplied by the antecedent. *)
@@ -7789,12 +7791,12 @@ val linked_ctor_constant_replacement_tac =
       evaluate_type (get_tenv cx) ty = SOME tv /\
       FLOOKUP (get_source_immutables src cells) id = SOME (tv,v) /\
       !st. eval_expr cx r st = (INL (Value v),st)` >-
-    (`get_tenv cx = type_env_all_modules mods` by
-       drule_then ACCEPT_TAC vyperTypeConstantFoldTheory.get_tenv_sources >>
-     qpat_assum `get_tenv cx = _` mp_tac >>
+    (qpat_assum `ALOOKUP cx.sources cx.txn.target = SOME mods` mp_tac >>
      qpat_assum `check_contract T _ _ mods = SOME deploy_art` mp_tac >>
      qpat_assum `!e. constant_expr mods e /\ no_sha256_expr e /\ _ ==> _` mp_tac >>
      POP_ASSUM_LIST (K ALL_TAC) >> ntac 3 disch_tac >>
+     `get_tenv cx = type_env_all_modules mods` by
+       drule_then ACCEPT_TAC vyperTypeConstantFoldTheory.get_tenv_sources >>
      qx_gen_tac `fold_cells` >> disch_then (map_every assume_tac o CONJUNCTS) >>
      map_every qx_gen_tac [`cell_src`,`cell_id`,`replacement`] >> disch_tac >>
      drule_all linkedConstantReplacementValueTheory.checked_linked_constant_replacement_value >>
@@ -8544,7 +8546,13 @@ val linked_registered_body_apply_premises_tac =
 val linked_registered_body_apply_close_tac =
   qpat_assum `contract_inv mods exps deploy_unit.cu_context ctor_ce cx`
     (PURE_REWRITE_TAC o single o MATCH_MP bodyInvCodePropsTheory.contract_inv_cenv_modules) >>
-  simp[NoAsms, Abbr `native_Q`, Abbr `native_R`, Abbr `native_ret`, Abbr `installed`];
+  disch_then (mp_then Any irule gasOutcomeFullBindModsTheory.gas_outcome_full_mods_post_mono) >>
+  reverse conj_tac >-
+    (simp[NoAsms, Abbr `native_R`, Abbr `native_ret`, Abbr `installed`] >>
+     rpt gen_tac >> strip_tac >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+  simp[NoAsms, Abbr `native_Q`] >>
+  rpt gen_tac >> disch_then (qx_choose_then `body_ce` strip_assume_tac) >>
+  qexists_tac `body_ce` >> rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC;
 
 (* Prepend the very path that selected the body witness and run the
    native consumer without weakening its focus and terminal alternatives. *)
@@ -9595,12 +9603,17 @@ val linked_focus_headroom_tac =
      `deploy_unit.cu_context.ctx_entry = SOME "__deploy"`,
      `lookup_function "__deploy" deploy_unit.cu_context.ctx_functions = SOME fn`,
      `v.vs_alloca_next = imm_len_mods mods`, `v.vs_initial_fmp = fmp`,
-     `imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
-       32 * ctx_dload_count deploy_unit.cu_context < dimword (:256)`,
+     `w2n fmp < 2 ** 254`,
      `imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
        32 * ctx_dload_count deploy_unit.cu_context <= w2n fmp`] >>
   POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >>
-  metis_tac[ctorDeployMemoryFrontierTheory.lowered_unit_dload_headroom_ok_from];
+  `imm_len_mods mods + unit_alloca_budget deploy_unit.cu_context +
+    32 * ctx_dload_count deploy_unit.cu_context < 2 ** 254` by
+    metis_tac[arithmeticTheory.LESS_EQ_LESS_TRANS] >>
+  qspecl_then [`imm_len_mods mods`, `deploy_unit.cu_context`,
+    `"__deploy"`, `fn`, `v`] mp_tac
+    ctorDeployMemoryFrontierTheory.lowered_unit_dload_headroom_ok_from >>
+  simp[];
 
 fun linked_focus_check_rule_tac th =
   drule_at (Pat `gas_origin_ptr_focus _ _ _ _`)

@@ -1,5 +1,6 @@
 Theory concretizeAnalysisWriteLiveset
-Ancestors concretizeLayoutCutSafe o1SafeUpto concretizeAnalysisStoreMark concretizeAnalysisPastUse
+Ancestors
+  ptrSafeRun[qualified] concretizeLayoutCutSafe o1SafeUpto concretizeAnalysisStoreMark concretizeAnalysisPastUse
   concretizeAnalysisUsedDemand concretizeAnalysisIncomingDemand concretizeAnalysisTemporalDemand
   frameWriteOwnership frameActivationSeparation frameActivationCache frameIncomingArgument frameDemandOwnership
   concretizeAnalysisScanCoverage frameOriginCacheReach concretizePtrOrdering
@@ -36,6 +37,11 @@ Proof
     metis_tac[joint_origin_history_erasure] >>
   `frame_reachable vs0 C stk PG G tn fn inst s` by
     metis_tac[origin_frame_erasure] >>
+  `source_memory_write_ranges inst s <> []` by
+    (strip_tac >> drule frameWriteOwnershipTheory.joint_writes_source_subset >>
+     simp[pred_setTheory.SUBSET_DEF, range_bytes_def] >>
+     qexists_tac `byte` >> simp[]) >>
+  drule_all_then strip_assume_tac frame_reachable_write_while >>
   `access_ok lo G fn inst s` by metis_tac[ptr_discipline_upto_at] >>
   `ctx_has_dalloca C ==>
      ptr_discipline_upto lo ncut C vs0 /\ gas_cut ncut vs0 s` by simp[] >>
@@ -64,7 +70,7 @@ Resume concretize_write_owner_liveset_headroom_static[local]:
     gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by
     (fs[layout_cut_safe_def, ptr_discipline_upto_def, EVERY_MEM] >> metis_tac[]) >>
-  `MEM fn C.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `wf_function fn /\ all_reachable fn /\ ssa_form fn` by metis_tac[EVERY_MEM] >>
   `Allocation aid IN bp_bases
     (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) v` by

@@ -298,7 +298,8 @@ Proof
        step_inst_non_invoke] >>
   strip_tac >> fs[ptr_safe_run_def] >>
   simp[Once ptr_safe_block_def, ptr_safe_step_def, step_inst_non_invoke,
-       ghost_step_def] >> gvs[]
+       ghost_step_def] >> gvs[] >>
+  fs[ptr_inst_ok_def, allocas_from_def]
 QED
 
 Theorem mload_frag_ptr:

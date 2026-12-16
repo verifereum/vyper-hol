@@ -208,6 +208,9 @@ Theorem abi_decode_array_prepare_width_joint:
        (!i. d <= i /\ i < d+32 ==> i NOTIN tnf.t_mem) /\
        (!x. not_fresh_at start x ==> lookup_var x t = lookup_var x s /\
           FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x)) /\
+       (!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+          mem_bytes_at i 1 s.vs_memory /\
+          (i IN tnf.t_mem ==> i IN tn.t_mem)) /\
        (!i. output_base <= i /\ i < output_base+output_cap /\ i IN tnf.t_mem ==>
           i IN tn.t_mem)))
 Proof
@@ -597,6 +600,15 @@ Resume abi_decode_array_prepare_width_joint[finish]:
     (fn th => qpat_assum `w2n (n2w d : 256 word) = d`
       (fn addr_eq => assume_tac (REWRITE_RULE [addr_eq] th))) >>
   `tnu.t_mem = tn.t_mem` by simp[] >>
+  `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnp.t_mem ==> i IN tn.t_mem)` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory =
+       mem_bytes_at i 1 u.vs_memory /\ _` (qspec_then `i` (mp_tac o UNDISCH)) >>
+     map_every (fn p => qpat_assum p (fn th => PURE_REWRITE_TAC [th]))
+       [`u.vs_memory = sl.vs_memory`,`sl.vs_memory = sh.vs_memory`,
+        `sh.vs_memory = s.vs_memory`,`tnu.t_mem = tn.t_mem`] >>
+     disch_then ACCEPT_TAC) >>
   `!i. output_base <= i /\ i < output_base+output_cap /\ i IN tnp.t_mem ==>
        i IN tn.t_mem` by
     (qpat_assum `!i. _ /\ _ /\ i IN tnp.t_mem ==> i IN tnu.t_mem`

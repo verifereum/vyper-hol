@@ -17,6 +17,9 @@ Theorem ricf_execution_comparison_values[local]:
   ssa_form fn /\ opaque_use_ok fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ptr_discipline lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [LT;GT;EQ] /\ inst.inst_operands = [p;q] /\
   eval_operand p s = SOME x /\ eval_operand q s = SOME y ==>
@@ -29,7 +32,7 @@ Proof
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    metis_tac[ptr_discipline_def] >>
+    metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   `op_taint tn p = {} /\ op_taint tn q = {}` by
     (fs[MEM] >> gvs[taint_ok_def] >> metis_tac[]) >>
   `(!name. p = Var name ==> ~retpc_var fn name) /\
@@ -59,8 +62,10 @@ Proof
        metis_tac[frame_reachable_prov_support] >>
      qexists_tac `P` >> simp[] >>
      `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-     `fn_ptr_ok P fn` by fs[EVERY_MEM] >>
-     irule (cj 8 fn_ptr_ok_non_setfmp) >> fs[MEM]) >>
+     `fn_ptr_ok P fn` by metis_tac[EVERY_MEM] >>
+     qpat_x_assum `fn_ptr_ok P fn`
+       (drule_at (Pat `MEM inst _`) o CONJUNCT1 o CONJUNCT2 o REWRITE_RULE[fn_ptr_ok_def]) >>
+     fs[MEM]) >>
   `?u w. p = Var u /\ q = Var w /\ (u IN FDOM G \/ w IN FDOM G)` by
     (Cases_on `p` >> Cases_on `q` >>
      gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, ptr_use_ok_def,
@@ -100,6 +105,9 @@ Theorem ricf_execution_comparison_next:
   ssa_form fn /\ opaque_use_ok fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
   EVERY wf_function C.ctx_functions /\ mem_inv raw_mem_ok C vs /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ptr_discipline lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [LT;GT;EQ] /\
   step_inst fuel C inst s = OK u /\

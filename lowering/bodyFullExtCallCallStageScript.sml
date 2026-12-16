@@ -457,7 +457,7 @@ Proof
       vyperStateTheory.check_def, vyperStateTheory.assert_def, vyperStateTheory.return_def]
 QED
 
-Theorem extcall_call_stage_full:
+Theorem extcall_call_stage_full_lo_frame:
   comp_ignore_bind
     (if ret_type = NoneT /\ ~skip then compile_extcodesize_check addr
      else comp_return ())
@@ -516,6 +516,9 @@ Theorem extcall_call_stage_full:
     (!H. valid_horizon cx st0 H ee'.storage_trace ==>
        ghost_inv_at (DF H) lo d cenv cx ee' Gu tu z) /\
     ghost_kept_at lo cenv es sa G0 tn0 s0 Gu tu /\
+    (!p n. p+n <= lo ==>
+      mem_bytes_at p n z.vs_memory = mem_bytes_at p n s.vs_memory) /\
+    (!i. i < lo /\ i IN tu.t_mem ==> i IN tn.t_mem) /\
     EVERY (\p. op_taint tu p = {}) [addr;buf;default_op] /\
     (!dv. default_opt = SOME dv /\ ~is_word_type default_ty ==>
       ptr_mem_ok cx default_ty dv default_op Gu tu z /\
@@ -673,6 +676,11 @@ Proof
   ASM_SIMP_TAC bool_ss [] >> strip_tac >>
   qpat_assum `!H. _ ==> _ /\ gas_origin_ptr_path _ (t,G1,tn1) _ _ /\ _`
     (assume_tac o cj 3) >>
+  `!p n. p+n <= lo ==>
+      mem_bytes_at p n z.vs_memory = mem_bytes_at p n s.vs_memory` by
+    (qpat_assum `t.vs_memory = s.vs_memory` (fn eq =>
+       qpat_assum `!p n. _ ==> mem_bytes_at p n z.vs_memory = _`
+         (ACCEPT_TAC o REWRITE_RULE [eq]))) >>
   qpat_assum `!rd es z G tn. _ ==> ?res r Gf tf. _` drule_all >> strip_tac >>
   irule extcall_call_landing >> reverse conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`Gf`,`ee'`,`r`,`res`,`tf`] >> conj_tac
@@ -691,4 +699,98 @@ Proof
   goal_assum (drule_at Any) >>
   irule fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans >>
   goal_assum (drule_at Any) >> first_assum ACCEPT_TAC
+QED
+
+Theorem extcall_call_stage_full:
+  comp_ignore_bind
+    (if ret_type = NoneT /\ ~skip then compile_extcodesize_check addr
+     else comp_return ())
+    (comp_bind
+      (if stat then emit_op STATICCALL [gas;addr;off;len;buf;Lit (n2w cap)]
+       else emit_op CALL [gas;addr;value;off;len;buf;Lit (n2w cap)])
+      (\success. comp_bind (fresh_label "extcall_fail") (\fail_lbl.
+       comp_bind (fresh_label "extcall_cont") (\cont_lbl.
+       comp_ignore_bind (emit_inst JNZ [success;Label cont_lbl;Label fail_lbl] [])
+       (comp_ignore_bind (new_block fail_lbl)
+       (comp_bind (emit_op RETURNDATASIZE []) (\rds.
+       comp_bind (compile_alloc_buffer 0) (\fail_buf.
+       comp_ignore_bind
+         (emit_void RETURNDATACOPY [fail_buf.buf_operand;Lit 0w;rds])
+       (comp_ignore_bind (emit_inst REVERT [fail_buf.buf_operand;rds] [])
+         (new_block cont_lbl)))))))))) sp = (u,sr) /\
+  fn_has_code sp sr func /\ fn_inst_ids_distinct func /\ MEM func ctx.ctx_functions /\
+  extcall_request_ready st0 ctx func cenv cx ret_type es sa s0 sp stat
+    addr value gas buf off len cap target value_opt calldata has_default
+    default_op default_ty default_opt ee s /\
+  (IS_SOME default_opt /\ ~is_word_type default_ty ==>
+    ?w aid tv. eval_operand default_op s = SOME w /\
+      evaluate_type (get_tenv cx) default_ty = SOME tv /\
+      FLOOKUP s.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\
+      aid < sp.cs_next_id) /\
+  alloca_history func s /\ allocas_from lo s /\
+  lo <= s.vs_alloca_next /\ s0.vs_alloca_next <= s.vs_alloca_next /\
+  ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+  (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==> ghost_inv_at (DF H) lo d cenv cx ee G tn s) /\
+  (!gw g. eval_operand gas s = SOME gw /\ OPTION_BIND source_gas dest_NumV = SOME g ==>
+          g = w2n gw) /\
+  EVERY (\p. op_taint tn p = {}) [addr;value;gas;buf;off;len;default_op] /\
+  (!ao az. eval_operand off s = SOME ao /\ eval_operand len s = SOME az ==>
+    (az <> 0w ==> (?p. off = Var p /\ ptr_covers G tn p s (w2n az)) /\
+                  w2n ao + w2n az <= s.vs_alloca_next) /\
+    (!j. w2n ao <= j /\ j < w2n ao + w2n az ==> j NOTIN tn.t_mem)) /\
+  (cap <> 0 ==> ?p. buf = Var p /\ ptr_covers G tn p s cap) /\
+  (!dv. default_opt = SOME dv /\ ~is_word_type default_ty ==>
+    ptr_mem_ok cx default_ty dv default_op G tn s /\
+    (type_memory_bytes cenv default_ty <> 0 ==>
+      (?p. default_op = Var p /\ ptr_covers G tn p s (type_memory_bytes cenv default_ty)) /\
+      (!w. eval_operand default_op s = SOME w ==>
+          w2n w + type_memory_bytes cenv default_ty <= s.vs_alloca_next))) /\
+  (!rd ee' z Gu tu.
+    extcall_returned st0 ctx func cenv cx ret_type es sa s0 sr addr buf cap target
+      has_default default_op default_ty default_opt rd ee' z /\
+    (IS_SOME default_opt /\ ~is_word_type default_ty ==>
+      ?w aid tv. eval_operand default_op z = SOME w /\
+        evaluate_type (get_tenv cx) default_ty = SOME tv /\
+        FLOOKUP z.vs_allocas aid = SOME (w2n w,type_memory_size tv) /\
+        aid < sr.cs_next_id) /\
+    alloca_history func z /\ allocas_from lo z /\
+    lo <= z.vs_alloca_next /\ s0.vs_alloca_next <= z.vs_alloca_next /\
+    (!H. valid_horizon cx st0 H ee'.storage_trace ==>
+       ghost_inv_at (DF H) lo d cenv cx ee' Gu tu z) /\
+    ghost_kept_at lo cenv es sa G0 tn0 s0 Gu tu /\
+    EVERY (\p. op_taint tu p = {}) [addr;buf;default_op] /\
+    (!dv. default_opt = SOME dv /\ ~is_word_type default_ty ==>
+      ptr_mem_ok cx default_ty dv default_op Gu tu z /\
+      (type_memory_bytes cenv default_ty <> 0 ==>
+        ?p b sz w. default_op = Var p /\ FLOOKUP Gu p = SOME (b,sz) /\
+          eval_operand default_op z = SOME w /\ b <= w2n w /\
+          w2n w + type_memory_bytes cenv default_ty <= b + sz /\
+          w2n w + type_memory_bytes cenv default_ty <= z.vs_alloca_next)) /\
+    (cap <> 0 ==>
+      ?p b sz w. buf = Var p /\ FLOOKUP Gu p = SOME (b,sz) /\
+        eval_operand buf z = SOME w /\ b <= w2n w /\ w2n w + cap <= b + sz /\
+        (!i. w2n w <= i /\ i < w2n w + MIN cap (LENGTH rd) ==> i NOTIN tu.t_mem)) ==>
+    ?res r Gf tf.
+      (!tail. k rd (ee' with gas_obs := tail) = (res,ee' with gas_obs := tail)) /\
+      (!H. valid_horizon cx st0 H ee'.storage_trace ==>
+        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (z,Gu,tu) [] (r,Gf,tf) /\
+        ((?t. r = OK t /\ Q H res (ee' with gas_obs := []) Gf tf t) \/
+         (exit_result r /\ create_size_exit_ok ctx res r /\ expr_exit res r)))) ==>
+  gas_outcome_full (DF,lo,explicit,ctx,func,PG) (cx_tops cx) cx st0
+    (do accounts <- get_accounts;
+        check (ext_call_precheck_ok skip ret_type target accounts)
+          "ExtCall target has no code";
+        framed <- frame_call_value cx value_opt;
+        rd <- eval_ext_call_effects cx target calldata framed source_gas accounts;
+        k rd
+     od) (ee,s,G,tn) Q (\H res es gt r. expr_exit res r)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  ho_match_mp_tac extcall_call_stage_full_lo_frame >>
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `!rd es z G tn. _ ==> ?res r Gf tf. _`
+    (drule_all_then ACCEPT_TAC)
 QED
