@@ -1466,12 +1466,11 @@ Proof
          `!rep. rep_pin_id phase_dfg Mem2Mem rep g <>
            SOME (EL r is).inst_id` by
            (simp[rep_pin_id_def, AllCaseEqs()] >> metis_tac[]) >>
-         drule_all mm_local_prefix_write_origin >> strip_tac >>
-         rename1 `MEM orig (EL index fn0.fn_blocks).bb_instructions` >>
-         `dfg_get_inst_by_id phase_dfg orig.inst_id = SOME orig` by
-           (irule venomTransformStructurePropsTheory.function_ids_exact >> simp[] >>
-            irule venomFnInstsProofsTheory.MEM_fn_insts >>
-            qexists `EL index fn0.fn_blocks` >> simp[EL_MEM]) >>
+         `dfg_get_inst_by_id phase_dfg (EL r is).inst_id = SOME (EL r is)` by
+           (qpat_assum `mm_dfg_matches phase_dfg _` (strip_assume_tac o REWRITE_RULE [mm_dfg_matches_def]) >>
+            first_x_assum (fn th => REWRITE_TAC[th]) >> simp[] >>
+            irule venomFnInstsProofsTheory.MEM_fn_insts >> qexists_tac `bb` >>
+            simp[MEM_EL] >> qexists_tac `index` >> simp[EL_LUPDATE]) >>
          `~MEM (EL r is).inst_id
            (nop_ids_of_group phase_dfg Mem2Mem is g)` by
            (gvs[nop_ids_of_groups_def, MEM_FLAT, MEM_MAP] >> metis_tac[]) >>

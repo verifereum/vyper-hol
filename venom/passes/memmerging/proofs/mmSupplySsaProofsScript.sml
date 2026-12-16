@@ -228,32 +228,28 @@ Proof
   strip_tac >> asm_rewrite_tac[mm_flat_map_supply_def, MAP, FLAT] >> simp[]
 QED
 
-Theorem mm_copy_group_supply_flat_map:
+Theorem mm_copy_group_supply_flat_map_rep:
   ALL_DISTINCT (MAP (\i. i.inst_id) xs) /\
+  FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE xs) = SOME rep /\
+  apply_groups_inst_supply mode [] [(rep.inst_id,cg)] s rep = (out,t) /\
   mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps)
-    mode (xs,dfg,s) cg = (ys,dfg',t) ==>
-  ?nops reps. mm_flat_map_supply (apply_groups_inst_supply mode nops reps)
-    s xs = (ys,t)
+    mode (xs,dfg,s) cg = (ys,dfg',t') ==>
+  mm_flat_map_supply (apply_groups_inst_supply mode
+    (FILTER ($<> rep.inst_id) (nop_ids_of_group
+      (mm_replace_dfg_insts dfg [rep] out) mode xs cg))
+    [(rep.inst_id,cg)]) s xs = (ys,t')
 Proof
   strip_tac >>
   qpat_x_assum `mm_apply_copy_group _ _ _ _ = _` mp_tac >>
-  simp[mm_apply_copy_group_def] >>
-  Cases_on `FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE xs)` >> simp[]
-  >- (rpt strip_tac >> gvs[] >> qexistsl [`[]`, `[]`] >>
-      POP_ASSUM_LIST (K ALL_TAC) >>
-      Induct_on `xs` >> simp[mm_flat_map_supply_def, apply_groups_inst_supply_def]) >>
-  rename1 `FIND _ _ = SOME rep` >>
-  pairarg_tac >> simp[] >> strip_tac >>
-  rename1 `apply_groups_inst_supply mode [] [(rep.inst_id,cg)] s rep = (out,t')` >>
+  simp[mm_apply_copy_group_def] >> strip_tac >>
   qabbrev_tac `nops = nop_ids_of_group
     (mm_replace_dfg_insts dfg [rep] out) mode xs cg` >>
-  qexistsl [`FILTER ($<> rep.inst_id) nops`, `[(rep.inst_id,cg)]`] >>
   qabbrev_tac `emit_group = apply_groups_inst_supply mode
     (FILTER ($<> rep.inst_id) nops) [(rep.inst_id,cg)]` >>
   mp_tac (Q.ISPECL [`\i:instruction. i.inst_id`, `rep:instruction`,
     `emit_group:ir_supply -> instruction -> instruction list # ir_supply`,
     `\i:instruction. if MEM i.inst_id nops then [mk_nop_from i] else [i]`,
-    `out:instruction list`, `t':ir_supply`, `xs:instruction list`, `s:ir_supply`]
+    `out:instruction list`, `t:ir_supply`, `xs:instruction list`, `s:ir_supply`]
     mm_flat_map_supply_one) >>
   impl_tac
   >- (simp[] >> conj_tac >- metis_tac[FIND_MEM, MEM_REVERSE] >>
@@ -265,6 +261,23 @@ Proof
          simp[NoAsms, apply_groups_inst_supply_def, MEM_FILTER]) >>
       simp[]) >>
   simp[]
+QED
+
+Theorem mm_copy_group_supply_flat_map:
+  ALL_DISTINCT (MAP (\i. i.inst_id) xs) /\
+  mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps)
+    mode (xs,dfg,s) cg = (ys,dfg',t) ==>
+  ?nops reps. mm_flat_map_supply (apply_groups_inst_supply mode nops reps)
+    s xs = (ys,t)
+Proof
+  strip_tac >>
+  Cases_on `FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE xs)`
+  >- (gvs[mm_apply_copy_group_def] >> qexistsl [`[]`, `[]`] >>
+      POP_ASSUM_LIST (K ALL_TAC) >>
+      Induct_on `xs` >> simp[mm_flat_map_supply_def, apply_groups_inst_supply_def]) >>
+  rename1 `FIND _ _ = SOME rep` >>
+  Cases_on `apply_groups_inst_supply mode [] [(rep.inst_id,cg)] s rep` >>
+  metis_tac[mm_copy_group_supply_flat_map_rep]
 QED
 
 Theorem apply_groups_inst_supply_ids:
@@ -549,7 +562,7 @@ Proof
   metis_tac[mm_flat_map_supply_retains_ids, mm_zero_emit_retains_id]
 QED
 
-Theorem mm_supply_dfg_inv_perm[local]:
+Theorem mm_supply_dfg_inv_perm:
   PERM (xs ++ rest) (ys ++ rest') ==>
   (mm_supply_dfg_inv rest (xs,dfg,s) <=>
    mm_supply_dfg_inv rest' (ys,dfg,s))
@@ -573,7 +586,7 @@ Proof
   asm_simp_tac std_ss [mm_supply_dfg_inv_def, list_subset_def]
 QED
 
-Theorem mm_supply_rep_dfg[local]:
+Theorem mm_supply_rep_dfg:
   mm_supply_dfg_inv rest ([rep],dfg,s) /\
   apply_groups_inst_supply mode [] [(rep.inst_id,cg)] s rep = (out,t) ==>
   mm_supply_dfg_inv rest (out,mm_replace_dfg_insts dfg [rep] out,t)
@@ -624,7 +637,7 @@ Proof
   Induct >> rw[FIND_thm] >> metis_tac[]
 QED
 
-Theorem mm_nop_ids_before_rep[local]:
+Theorem mm_nop_ids_before_rep:
   ALL_DISTINCT (MAP (\j. j.inst_id) xs) /\
   FIND (\i. MEM i.inst_id cg.cg_inst_ids) (REVERSE xs) = SOME rep ==>
   ~MEM rep.inst_id (nop_ids_of_group dfg mode xs cg) /\
@@ -655,7 +668,7 @@ Proof
   Induct >> simp[] >> rw[]
 QED
 
-Theorem mm_copy_group_supply_dfg[local]:
+Theorem mm_copy_group_supply_dfg:
   mm_supply_dfg_inv rest (xs,dfg,s) /\
   mm_apply_copy_group (\m reps. apply_groups_inst_supply m [] reps)
     mode (xs,dfg,s) cg = (ys,g,t) ==>
