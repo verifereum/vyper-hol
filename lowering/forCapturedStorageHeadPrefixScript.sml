@@ -11,7 +11,7 @@ Ancestors
 Theorem captured_live_index[local]:
   for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,loop_body)
     (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-    (lvo,idx,cond) (p,dst,nb,sd) (H,k,rs,ei,G,tn,s) ==>
+    (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,rs,ei,G,tn,s) ==>
   k = LENGTH vs - LENGTH rs
 Proof
   rewrite_tac[for_captured_storage_live_def] >> strip_tac >>
@@ -33,7 +33,7 @@ QED
 Theorem for_captured_storage_checked_condition:
   for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,loop_body)
     (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,Dynamic cap,vs,len)
-    (lvo,idx,cond) (p,dst,nb,sd) (H,k,rs,ei,G,tn,s) /\
+    (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,rs,ei,G,tn,s) /\
   valid_horizon cx st0 H ei.storage_trace /\ dead_lo_ok H (DF H) lo c0 cx /\
   lookup_block cond func.fn_blocks = SOME bb /\
   bb.bb_instructions = iter_checked_prefix tr iid name bop idx lvo ++
@@ -88,7 +88,7 @@ QED
 Theorem for_captured_storage_checked_address:
   for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,loop_body)
     (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,Dynamic cap,vs,len)
-    (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,ei,G,tn,s) /\
+    (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,a::rs,ei,G,tn,s) /\
   valid_horizon cx st0 H ei.storage_trace /\ dead_lo_ok H (DF H) lo c0 cx /\
   for_index_in_bounds cx
     (SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv (Dynamic cap))),len))
@@ -225,7 +225,7 @@ Theorem for_captured_storage_head_prefix:
   (!H. valid_horizon cx st0 H ei.storage_trace ==>
        ?k. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,loop_body)
          (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-         (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,ei,G,tn,s)) ==>
+         (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,a::rs,ei,G,tn,s)) ==>
   ?k u Gu tnu.
     a::rs = DROP k vs /\ k < len /\ rs = DROP (SUC k) vs /\
     a = PlaceR (StoragePlace tr
@@ -243,7 +243,7 @@ Theorem for_captured_storage_head_prefix:
     !H. valid_horizon cx st0 H ei.storage_trace ==>
       for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,loop_body)
         (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-        (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,ei,G,tn,s) /\
+        (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,a::rs,ei,G,tn,s) /\
       storage_place_observed H (StoragePlace tr
         ((if (case bd of Fixed _ => F | Dynamic _ => T) then slot + 1w else slot) +
          n2w (k * type_slot_size tyv)) tyv) /\

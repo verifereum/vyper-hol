@@ -6,7 +6,7 @@ Ancestors
   exprSimProps exprSimDefs loweringPosts freshWrites exprLoweringProps
   compileEnv loweringStateRelDefs venomState venomExecSemantics valueEncoding
   vyperState vyperValue valueEncodingProofs words list finite_map pred_set
-  vyperEvalPreservesScopes vyperEvalScopesProgress vyperSubscriptOverlap
+  vyperEvalPreservesScopes vyperEvalScopesProgress vyperSubscriptOverlap allocLimits
 
 
 
@@ -84,7 +84,7 @@ QED
 Theorem vv_widened_local_unwritten_frame:
   vv_widened_local cenv cx e ty es v (LocatedValue ann p) s /\
   locals_kept cenv es es' s u /\
-  (!id. MEM (ReadAcc (LocalRef id)) (accesses_expr e) ==>
+  (!id. MEM (ReadAcc (LocalRef id)) (widened_ifexp_base_accesses accesses_expr e) ==>
         lookup_scopes id es'.scopes = lookup_scopes id es.scopes) /\
   (!id b sz. local_region cenv es.scopes s id b sz ==>
              local_region cenv es'.scopes u id b sz) /\

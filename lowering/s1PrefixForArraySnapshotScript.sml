@@ -31,7 +31,8 @@ Theorem for_array_snapshot_continue_prefix:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre c cx env e es /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
+  expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
   evaluate_type (get_tenv cx) typ = SOME tyv /\
   storage_trace_domain cx st0 em.storage_trace /\
   (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
@@ -72,7 +73,7 @@ Proof
      (eval_for cx tyv id loop_body NONE vs) (em,tL,GL,tnL)` by
     (qpat_assum `for_nonslot_layout _ _ _ _ _ _ _`
        (mp_then (Pos hd) (mp_tac o SPEC_ALL)
-         (Q.INST [`es0` |-> `es`, `dtv` |-> `tyv`, `stv` |-> `tyv`]
+         (Q.INST [`es0` |-> `es`, `dtv` |-> `tyv`, `stv` |-> `stv`]
            (SPEC_ALL for_array_snapshot_loop_prefix))) >>
      (impl_tac >-
       (rpt (conj_tac >- first_assum ACCEPT_TAC) >>
