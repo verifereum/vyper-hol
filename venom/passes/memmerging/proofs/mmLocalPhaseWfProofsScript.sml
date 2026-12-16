@@ -1,7 +1,7 @@
 (* Preservation of well-formed SSA by the local phases. *)
 Theory mmLocalPhaseWfProofs
 Ancestors
-  mmLocalStructureProofs
+  mmLocalStructureProofs mmLocalCopyGroupShapeProofs
   mmLocalPrefix mmDfgProofs mmSupplySsaProofs
   passSharedList venomFnInstsProofs venomInst memoryReadRel
   mmSupplyWfProofs mmTransformSupply mmCopyEquiv dftGasFromListTraceDefs unitMemInv o1PassLift
@@ -12,20 +12,6 @@ Ancestors
   venomTransformStructureProps venomWriteReplayProps venomExecutionReplayProps irSupplyFreshProps
 Libs
   wordsLib finite_mapLib stepInstBaseLib
-
-Theorem mm_local_surviving_store_supply[local]:
-  u.inst_opcode = MSTORE /\ MEM v (venomInst$inst_uses u) /\
-  apply_groups_inst_supply mode ns rm s u = (out,t) /\ MEM u out ==>
-  ~MEM u.inst_id ns /\
-  (!cg. ALOOKUP rm u.inst_id = SOME cg ==> cg.cg_length = 32 /\ mode <> DloadMerge)
-Proof
-  rw[apply_groups_inst_supply_def, AllCaseEqs()] >>
-  gvs[mk_nop_from_def, mk_bulk_copy_inst_def,
-    venomInstTheory.inst_uses_def, venomInstTheory.operand_vars_def,
-    venomInstTheory.operand_var_def] >>
-  gvs[venomInstTheory.instruction_component_equality,
-    venomInstTheory.operand_vars_def, venomInstTheory.operand_var_def]
-QED
 
 Theorem mm_local_surviving_original_store_pin[local]:
   fn_inst_wf fn0 /\ wf_function fn0 /\ MEM u (fn_insts fn0) /\
