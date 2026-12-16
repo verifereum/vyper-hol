@@ -110,9 +110,9 @@ Proof ACCEPT_TAC basePtrProofsTheory.bp_ptr_from_op_sound_proof
 QED
 
 Theorem bp_segment_from_ops_sound:
-  ∀bp ops ml aid off s.
+  ∀dfg bp ops ml aid off s.
     bp_ptr_sound bp s ∧
-    bp_segment_from_ops bp ops = ml ∧
+    bp_segment_from_ops dfg bp ops = ml ∧
     ml_is_fixed ml ∧
     ml.ml_alloca = SOME (Allocation aid) ∧
     ml.ml_offset = SOME off ∧
@@ -124,11 +124,11 @@ Proof ACCEPT_TAC basePtrProofsTheory.bp_segment_from_ops_sound_proof
 QED
 
 Theorem bp_segment_from_ops_lit_offset:
-  ∀bp (n : bytes32) sz_op.
-    (bp_segment_from_ops bp
+  ∀dfg bp (n : bytes32) sz_op.
+    (bp_segment_from_ops dfg bp
       <| iao_ofst := Lit n; iao_size := sz_op;
          iao_max_size := sz_op |>).ml_offset = SOME (w2n n) ∧
-    (bp_segment_from_ops bp
+    (bp_segment_from_ops dfg bp
       <| iao_ofst := Lit n; iao_size := sz_op;
          iao_max_size := sz_op |>).ml_alloca = NONE
 Proof

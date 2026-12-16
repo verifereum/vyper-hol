@@ -641,8 +641,10 @@ Proof
   fs[MEM] >>
   qpat_x_assum `inst'.inst_opcode = inst.inst_opcode` mp_tac >> simp[] >>
   strip_tac >> stepInstBaseLib.with_opcode_clause gvs >>
-  gvs[exec_ext_call_abort_iff, exec_delegatecall_abort_iff, exec_write2_def, exec_create_abort_iff,
-      AllCaseEqs()] >>
+  simp[exec_ext_call_abort_iff, exec_delegatecall_abort_iff, exec_write2_def,
+       exec_create_abort_iff, AllCaseEqs()] >>
+  gvs[exec_ext_call_abort_iff, exec_delegatecall_abort_iff, exec_write2_def,
+      exec_create_abort_iff, AllCaseEqs()] >>
   rpt (qpat_x_assum `SOME _ = eval_operand _ _` (assume_tac o SYM)) >> simp[] >>
   fs[state_rel_def, execution_frame_def, halt_state_def, revert_state_def,
      set_returndata_def] >>

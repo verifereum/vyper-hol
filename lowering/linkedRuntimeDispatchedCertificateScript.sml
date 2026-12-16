@@ -539,7 +539,10 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
             external_return_buffer_ok
               ("",cenv,[],0,pay,nr,nkey,ut,iv,body,ret_opt)) fall) ⇒
   (EVERY (fn_allocs_ok_unit mods) exts) ⇒
-  (EVERY (fn_allocs_ok_unit mods) ints) ⇒
+  (EVERY (fn_allocs_ok_unit mods)
+     (order_internals_unit
+        (runtime_internal_order_unit (exported_runtime_fns mods exps)
+           (main_module mods) ints) ints)) ⇒
   (EVERY (fn_allocs_ok_unit mods) (case fb of NONE => [] | SOME sf => [sf])) ⇒
   (EVERY (no_sha256_expr ∘ SND) (consts_env_mods mods)) ⇒
   (EVERY (no_neg_exp_expr ∘ SND) (consts_env_mods mods)) ⇒
@@ -1212,7 +1215,10 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
             external_return_buffer_ok
               ("",cenv,[],0,pay,nr,nkey,ut,iv,body,ret_opt)) fall) ⇒
   (EVERY (fn_allocs_ok_unit mods) exts) ⇒
-  (EVERY (fn_allocs_ok_unit mods) ints) ⇒
+  (EVERY (fn_allocs_ok_unit mods)
+     (order_internals_unit
+        (runtime_internal_order_unit (exported_runtime_fns mods exps)
+           (main_module mods) ints) ints)) ⇒
   (EVERY (fn_allocs_ok_unit mods) (case fb of NONE => [] | SOME sf => [sf])) ⇒
   (EVERY (no_sha256_expr ∘ SND) (consts_env_mods mods)) ⇒
   (EVERY (no_neg_exp_expr ∘ SND) (consts_env_mods mods)) ⇒

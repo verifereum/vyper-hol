@@ -158,10 +158,10 @@ QED
    ========================================================================== *)
 
 Triviality process_inst_fields:
-  ∀bp addr_sp lbl ms inst.
-    (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_reaching = ms.ms_reaching ∧
-    (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_phi_ops = ms.ms_phi_ops ∧
-    (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_block_phis = ms.ms_block_phis
+  ∀dfg bp addr_sp lbl ms inst.
+    (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_reaching = ms.ms_reaching ∧
+    (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_phi_ops = ms.ms_phi_ops ∧
+    (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_block_phis = ms.ms_block_phis
 Proof
   rpt gen_tac >> simp[mem_ssa_process_inst_def] >>
   COND_CASES_TAC >> simp[] >>
@@ -169,28 +169,27 @@ Proof
 QED
 
 Triviality process_block_fields:
-  ∀insts bp addr_sp lbl ms.
-    (mem_ssa_process_block bp addr_sp lbl ms insts).ms_reaching = ms.ms_reaching ∧
-    (mem_ssa_process_block bp addr_sp lbl ms insts).ms_phi_ops = ms.ms_phi_ops ∧
-    (mem_ssa_process_block bp addr_sp lbl ms insts).ms_block_phis = ms.ms_block_phis
+  ∀dfg insts bp addr_sp lbl ms.
+    (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_reaching = ms.ms_reaching ∧
+    (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_phi_ops = ms.ms_phi_ops ∧
+    (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_block_phis = ms.ms_block_phis
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
-  rpt gen_tac >> simp[process_inst_fields]
+  Induct_on `insts` >> simp[mem_ssa_process_block_def, process_inst_fields]
 QED
 
 Triviality process_blocks_fields:
-  ∀lbls bp addr_sp fn ms.
-    (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_reaching = ms.ms_reaching ∧
-    (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_phi_ops = ms.ms_phi_ops ∧
-    (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_block_phis = ms.ms_block_phis
+  ∀lbls dfg bp addr_sp fn ms.
+    (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_reaching = ms.ms_reaching ∧
+    (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_phi_ops = ms.ms_phi_ops ∧
+    (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_block_phis = ms.ms_block_phis
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >>
   rpt gen_tac >> CASE_TAC >> simp[process_block_fields]
 QED
 
 Triviality process_inst_no_new_phi:
-  !bp addr_sp lbl ms inst id blk.
-    FLOOKUP (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_nodes id =
+  !dfg bp addr_sp lbl ms inst id blk.
+    FLOOKUP (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_nodes id =
       SOME (MnPhi blk) ==>
     FLOOKUP ms.ms_nodes id = SOME (MnPhi blk)
 Proof
@@ -201,18 +200,18 @@ Proof
 QED
 
 Triviality process_block_no_new_phi:
-  !insts bp addr_sp lbl ms id blk.
-    FLOOKUP (mem_ssa_process_block bp addr_sp lbl ms insts).ms_nodes id =
+  !dfg insts bp addr_sp lbl ms id blk.
+    FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_nodes id =
       SOME (MnPhi blk) ==>
     FLOOKUP ms.ms_nodes id = SOME (MnPhi blk)
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  Induct_on `insts` >> simp[mem_ssa_process_block_def] >>
   metis_tac[process_inst_no_new_phi]
 QED
 
 Triviality process_blocks_no_new_phi:
-  !lbls bp addr_sp fn ms id blk.
-    FLOOKUP (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_nodes id =
+  !lbls dfg bp addr_sp fn ms id blk.
+    FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_nodes id =
       SOME (MnPhi blk) ==>
     FLOOKUP ms.ms_nodes id = SOME (MnPhi blk)
 Proof
@@ -352,9 +351,9 @@ End
 
 (* process_inst preserves freshness *)
 Triviality process_inst_preserves_fresh:
-  ∀bp addr_sp lbl ms inst.
+  ∀dfg bp addr_sp lbl ms inst.
     nodes_fresh ms ⇒
-    nodes_fresh (mem_ssa_process_inst bp addr_sp lbl ms inst)
+    nodes_fresh (mem_ssa_process_inst dfg bp addr_sp lbl ms inst)
 Proof
   rw[mem_ssa_process_inst_def, nodes_fresh_def] >>
   rpt (COND_CASES_TAC >> gvs[finite_mapTheory.FDOM_FUPDATE]) >>
@@ -362,18 +361,18 @@ Proof
 QED
 
 Triviality process_block_preserves_fresh:
-  ∀insts bp addr_sp lbl ms.
+  ∀dfg insts bp addr_sp lbl ms.
     nodes_fresh ms ⇒
-    nodes_fresh (mem_ssa_process_block bp addr_sp lbl ms insts)
+    nodes_fresh (mem_ssa_process_block dfg bp addr_sp lbl ms insts)
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  Induct_on `insts` >> simp[mem_ssa_process_block_def] >>
   metis_tac[process_inst_preserves_fresh]
 QED
 
 Triviality process_blocks_preserves_fresh:
-  ∀lbls bp addr_sp fn ms.
+  ∀lbls dfg bp addr_sp fn ms.
     nodes_fresh ms ⇒
-    nodes_fresh (mem_ssa_process_blocks bp addr_sp fn ms lbls)
+    nodes_fresh (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls)
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >>
   rpt gen_tac >> CASE_TAC >> simp[] >>
@@ -382,34 +381,28 @@ QED
 
 (* process_inst monotonically increases next_id *)
 Triviality process_inst_next_id_mono:
-  ∀bp addr_sp lbl ms inst.
-    ms.ms_next_id ≤ (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_next_id
+  ∀dfg bp addr_sp lbl ms inst.
+    ms.ms_next_id ≤ (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_next_id
 Proof
   rw[mem_ssa_process_inst_def] >>
   rpt (COND_CASES_TAC >> gvs[]) >> DECIDE_TAC
 QED
 
 Triviality process_block_next_id_mono:
-  ∀insts bp addr_sp lbl ms.
-    ms.ms_next_id ≤ (mem_ssa_process_block bp addr_sp lbl ms insts).ms_next_id
+  ∀dfg insts bp addr_sp lbl ms.
+    ms.ms_next_id ≤ (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_next_id
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >> rpt gen_tac >>
-  `ms.ms_next_id ≤
-     (mem_ssa_process_inst bp addr_sp lbl ms h).ms_next_id` by
-    simp[process_inst_next_id_mono] >>
-  first_x_assum
-    (qspecl_then [`bp`,`addr_sp`,`lbl`,
-                  `mem_ssa_process_inst bp addr_sp lbl ms h`] mp_tac) >>
-  DECIDE_TAC
+  Induct_on `insts` >> simp[mem_ssa_process_block_def] >>
+  metis_tac[process_inst_next_id_mono, arithmeticTheory.LESS_EQ_TRANS]
 QED
 
 (* General: adding a matching pair to index+nodes preserves inst_maps *)
 
 (* process_inst preserves + extends inst_maps_consistent *)
 Triviality process_inst_preserves_inst_maps:
-  ∀bp addr_sp lbl ms inst.
+  ∀dfg bp addr_sp lbl ms inst.
     mem_ssa_inst_maps_consistent ms ∧ nodes_fresh ms ⇒
-    mem_ssa_inst_maps_consistent (mem_ssa_process_inst bp addr_sp lbl ms inst)
+    mem_ssa_inst_maps_consistent (mem_ssa_process_inst dfg bp addr_sp lbl ms inst)
 Proof
   rpt gen_tac >> strip_tac >>
   `ms.ms_next_id ∉ FDOM ms.ms_nodes` by
@@ -441,19 +434,19 @@ Proof
 QED
 
 Triviality process_block_preserves_inst_maps:
-  ∀insts bp addr_sp lbl ms.
+  ∀dfg insts bp addr_sp lbl ms.
     mem_ssa_inst_maps_consistent ms ∧ nodes_fresh ms ⇒
-    mem_ssa_inst_maps_consistent (mem_ssa_process_block bp addr_sp lbl ms insts)
+    mem_ssa_inst_maps_consistent (mem_ssa_process_block dfg bp addr_sp lbl ms insts)
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  Induct_on `insts` >> simp[mem_ssa_process_block_def] >>
   metis_tac[process_inst_preserves_inst_maps,
             process_inst_preserves_fresh]
 QED
 
 Triviality process_blocks_preserves_inst_maps:
-  ∀lbls bp addr_sp fn ms.
+  ∀lbls dfg bp addr_sp fn ms.
     mem_ssa_inst_maps_consistent ms ∧ nodes_fresh ms ⇒
-    mem_ssa_inst_maps_consistent (mem_ssa_process_blocks bp addr_sp fn ms lbls)
+    mem_ssa_inst_maps_consistent (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls)
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >>
   rpt gen_tac >> CASE_TAC >> simp[] >>
@@ -473,14 +466,14 @@ QED
    -------------------------------------------------------------------------- *)
 
 Triviality process_inst_inst_def_reverse:
-  !bp addr_sp lbl ms inst aid iid blk loc.
+  !dfg bp addr_sp lbl ms inst aid iid blk loc.
     (!a i b l. FLOOKUP ms.ms_nodes a = SOME (MnDef i b l) ==>
       FLOOKUP ms.ms_inst_def i = SOME a) /\
     nodes_fresh ms /\
     (!a b l. FLOOKUP ms.ms_nodes a = SOME (MnDef inst.inst_id b l) ==> F) /\
-    FLOOKUP (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_nodes aid =
+    FLOOKUP (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_nodes aid =
       SOME (MnDef iid blk loc) ==>
-    FLOOKUP (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_inst_def iid =
+    FLOOKUP (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_inst_def iid =
       SOME aid
 Proof
   rpt gen_tac >> strip_tac >>
@@ -492,7 +485,7 @@ Proof
     (fs[nodes_fresh_def] >> strip_tac >> res_tac >> DECIDE_TAC) >>
   `FLOOKUP ms.ms_nodes (ms.ms_next_id + 1) = NONE` by
     metis_tac[finite_mapTheory.FLOOKUP_DEF] >>
-  qpat_x_assum `FLOOKUP (mem_ssa_process_inst _ _ _ _ _).ms_nodes _ = _` mp_tac >>
+  qpat_x_assum `FLOOKUP (mem_ssa_process_inst _ _ _ _ _ _).ms_nodes _ = _` mp_tac >>
   simp[mem_ssa_process_inst_def, LET_THM] >>
   rpt COND_CASES_TAC >> simp[FLOOKUP_UPDATE] >>
   rpt strip_tac >>
@@ -502,15 +495,15 @@ QED
 
 (* Any MnDef in process_inst output either came from ms or has inst.inst_id *)
 Triviality process_inst_MnDef_old_or_new:
-  !bp addr_sp lbl ms inst a iid blk loc.
+  !dfg bp addr_sp lbl ms inst a iid blk loc.
     nodes_fresh ms /\
-    FLOOKUP (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_nodes a =
+    FLOOKUP (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_nodes a =
       SOME (MnDef iid blk loc) ==>
     FLOOKUP ms.ms_nodes a = SOME (MnDef iid blk loc) \/
     iid = inst.inst_id
 Proof
   rpt gen_tac >> strip_tac >>
-  qpat_x_assum `FLOOKUP (mem_ssa_process_inst _ _ _ _ _).ms_nodes _ = _` mp_tac >>
+  qpat_x_assum `FLOOKUP (mem_ssa_process_inst _ _ _ _ _ _).ms_nodes _ = _` mp_tac >>
   simp[mem_ssa_process_inst_def, LET_THM] >>
   rpt COND_CASES_TAC >> simp[FLOOKUP_UPDATE] >>
   strip_tac >>
@@ -519,22 +512,22 @@ Proof
 QED
 
 Triviality process_block_inst_def_reverse:
-  !insts bp addr_sp lbl ms aid iid blk loc.
+  !dfg insts bp addr_sp lbl ms aid iid blk loc.
     (!a i b l. FLOOKUP ms.ms_nodes a = SOME (MnDef i b l) ==>
       FLOOKUP ms.ms_inst_def i = SOME a) /\
     nodes_fresh ms /\
     ALL_DISTINCT (MAP (\i. i.inst_id) insts) /\
     (!a j b l. FLOOKUP ms.ms_nodes a = SOME (MnDef j b l) /\
       MEM j (MAP (\i. i.inst_id) insts) ==> F) /\
-    FLOOKUP (mem_ssa_process_block bp addr_sp lbl ms insts).ms_nodes aid =
+    FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_nodes aid =
       SOME (MnDef iid blk loc) ==>
-    FLOOKUP (mem_ssa_process_block bp addr_sp lbl ms insts).ms_inst_def iid =
+    FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_inst_def iid =
       SOME aid
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  gen_tac >> Induct >> simp[mem_ssa_process_block_def] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum (qspecl_then [`bp`, `addr_sp`, `lbl`,
-    `mem_ssa_process_inst bp addr_sp lbl ms h`, `aid`, `iid`, `blk`, `loc`]
+    `mem_ssa_process_inst dfg bp addr_sp lbl ms h`, `aid`, `iid`, `blk`, `loc`]
     mp_tac) >>
   simp[] >> disch_then match_mp_tac >>
   rpt conj_tac
@@ -581,16 +574,16 @@ QED
 (* Any MnDef in process_block output either came from ms or has iid from
    this block's instructions *)
 Triviality process_block_MnDef_old_or_new:
-  !insts bp addr_sp lbl ms a iid blk loc.
+  !dfg insts bp addr_sp lbl ms a iid blk loc.
     nodes_fresh ms /\
-    FLOOKUP (mem_ssa_process_block bp addr_sp lbl ms insts).ms_nodes a =
+    FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_nodes a =
       SOME (MnDef iid blk loc) ==>
     FLOOKUP ms.ms_nodes a = SOME (MnDef iid blk loc) \/
     MEM iid (MAP (\i. i.inst_id) insts)
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >> rpt gen_tac >> strip_tac >>
+  gen_tac >> Induct >> simp[mem_ssa_process_block_def] >> rpt gen_tac >> strip_tac >>
   first_x_assum (qspecl_then [`bp`, `addr_sp`, `lbl`,
-    `mem_ssa_process_inst bp addr_sp lbl ms h`, `a`, `iid`, `blk`, `loc`]
+    `mem_ssa_process_inst dfg bp addr_sp lbl ms h`, `a`, `iid`, `blk`, `loc`]
     mp_tac) >> simp[] >>
   impl_tac >- metis_tac[process_inst_preserves_fresh] >>
   strip_tac >> gvs[] >>
@@ -605,7 +598,7 @@ QED
    3) fn_inst_ids_distinct
    4) No existing MnDef has inst_id from any block in lbls *)
 Triviality process_blocks_inst_def_reverse:
-  !lbls bp addr_sp fn ms.
+  !lbls dfg bp addr_sp fn ms.
     (!a i b l. FLOOKUP ms.ms_nodes a = SOME (MnDef i b l) ==>
       FLOOKUP ms.ms_inst_def i = SOME a) /\
     nodes_fresh ms /\
@@ -616,9 +609,9 @@ Triviality process_blocks_inst_def_reverse:
       MEM lbl lbls /\ lookup_block lbl fn.fn_blocks = SOME bb /\
       MEM j (MAP (\i. i.inst_id) bb.bb_instructions) ==> F) ==>
     !aid iid blk loc.
-      FLOOKUP (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_nodes aid =
+      FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_nodes aid =
         SOME (MnDef iid blk loc) ==>
-      FLOOKUP (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_inst_def iid =
+      FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_inst_def iid =
         SOME aid
 Proof
   Induct >- simp[mem_ssa_process_blocks_def] >>
@@ -633,8 +626,8 @@ Proof
       rpt strip_tac >> first_x_assum irule >> metis_tac[MEM])
   >> rename [`lookup_block h fn.fn_blocks = SOME bb`] >>
   rpt strip_tac >>
-  first_x_assum (qspecl_then [`bp`, `addr_sp`, `fn`,
-    `mem_ssa_process_block bp addr_sp h ms bb.bb_instructions`] mp_tac) >>
+  first_x_assum (qspecl_then [`dfg`, `bp`, `addr_sp`, `fn`,
+    `mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions`] mp_tac) >>
   impl_tac
   >- (
     qpat_x_assum `_ /\ _ /\ _ /\ _ /\ _` strip_assume_tac >>
@@ -827,16 +820,16 @@ QED
 
 (* process_inst preserves + extends ids_valid (defs/uses part only) *)
 Triviality process_inst_preserves_ids_valid_du:
-  ∀bp addr_sp lbl ms inst.
+  ∀dfg bp addr_sp lbl ms inst.
     (∀l aids aid.
        (FLOOKUP ms.ms_block_defs l = SOME aids ∨
         FLOOKUP ms.ms_block_uses l = SOME aids) ∧
        MEM aid aids ⇒ aid ∈ FDOM ms.ms_nodes) ⇒
     (∀l aids aid.
-       (FLOOKUP (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_block_defs l = SOME aids ∨
-        FLOOKUP (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_block_uses l = SOME aids) ∧
+       (FLOOKUP (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_block_defs l = SOME aids ∨
+        FLOOKUP (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_block_uses l = SOME aids) ∧
        MEM aid aids ⇒
-       aid ∈ FDOM (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_nodes)
+       aid ∈ FDOM (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_nodes)
 Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >>
   simp[mem_ssa_process_inst_def] >>
@@ -858,18 +851,18 @@ Proof
 QED
 
 Triviality process_block_preserves_ids_valid_du:
-  ∀insts bp addr_sp lbl ms.
+  ∀dfg insts bp addr_sp lbl ms.
     (∀l aids aid.
        (FLOOKUP ms.ms_block_defs l = SOME aids ∨
         FLOOKUP ms.ms_block_uses l = SOME aids) ∧
        MEM aid aids ⇒ aid ∈ FDOM ms.ms_nodes) ⇒
     (∀l aids aid.
-       (FLOOKUP (mem_ssa_process_block bp addr_sp lbl ms insts).ms_block_defs l = SOME aids ∨
-        FLOOKUP (mem_ssa_process_block bp addr_sp lbl ms insts).ms_block_uses l = SOME aids) ∧
+       (FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_block_defs l = SOME aids ∨
+        FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_block_uses l = SOME aids) ∧
        MEM aid aids ⇒
-       aid ∈ FDOM (mem_ssa_process_block bp addr_sp lbl ms insts).ms_nodes)
+       aid ∈ FDOM (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_nodes)
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  Induct_on `insts` >> simp[mem_ssa_process_block_def] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum match_mp_tac >>
   match_mp_tac process_inst_preserves_ids_valid_du >>
@@ -877,16 +870,16 @@ Proof
 QED
 
 Triviality process_blocks_preserves_ids_valid_du:
-  ∀lbls bp addr_sp fn ms.
+  ∀lbls dfg bp addr_sp fn ms.
     (∀l aids aid.
        (FLOOKUP ms.ms_block_defs l = SOME aids ∨
         FLOOKUP ms.ms_block_uses l = SOME aids) ∧
        MEM aid aids ⇒ aid ∈ FDOM ms.ms_nodes) ⇒
     (∀l aids aid.
-       (FLOOKUP (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_block_defs l = SOME aids ∨
-        FLOOKUP (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_block_uses l = SOME aids) ∧
+       (FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_block_defs l = SOME aids ∨
+        FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_block_uses l = SOME aids) ∧
        MEM aid aids ⇒
-       aid ∈ FDOM (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_nodes)
+       aid ∈ FDOM (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_nodes)
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >>
   rpt gen_tac >> CASE_TAC >> simp[] >> strip_tac >>
@@ -1483,65 +1476,58 @@ QED
 (* Phase 1 locality: process_inst/block/blocks only modify block_defs/uses at
    the processed label. This lets us derive MEM l order from du_covered. *)
 Triviality process_inst_defs_uses_local:
-  ∀bp addr_sp lbl ms inst l.
+  ∀dfg bp addr_sp lbl ms inst l.
     l ≠ lbl ⇒
-    fmap_lookup_list (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_block_defs l =
+    fmap_lookup_list (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_block_defs l =
       fmap_lookup_list ms.ms_block_defs l ∧
-    fmap_lookup_list (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_block_uses l =
+    fmap_lookup_list (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_block_uses l =
       fmap_lookup_list ms.ms_block_uses l
 Proof
   rpt strip_tac >>
   simp[mem_ssa_process_inst_def, LET_THM] >>
-  Cases_on `bp_get_read_location bp inst addr_sp = ml_empty` >>
-  Cases_on `bp_get_write_location bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_read_location dfg bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_write_location dfg bp inst addr_sp = ml_empty` >>
   gvs[cfgDefsTheory.fmap_lookup_list_def, FLOOKUP_UPDATE]
 QED
 
 Triviality process_block_defs_uses_local:
-  ∀insts bp addr_sp lbl ms l.
+  ∀dfg insts bp addr_sp lbl ms l.
     l ≠ lbl ⇒
-    fmap_lookup_list (mem_ssa_process_block bp addr_sp lbl ms insts).ms_block_defs l =
+    fmap_lookup_list (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_block_defs l =
       fmap_lookup_list ms.ms_block_defs l ∧
-    fmap_lookup_list (mem_ssa_process_block bp addr_sp lbl ms insts).ms_block_uses l =
+    fmap_lookup_list (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_block_uses l =
       fmap_lookup_list ms.ms_block_uses l
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  gen_tac >> Induct >> simp[mem_ssa_process_block_def] >>
   rpt gen_tac >> strip_tac >>
-  first_x_assum (qspecl_then [`bp`, `addr_sp`, `lbl`,
-    `mem_ssa_process_inst bp addr_sp lbl ms h`, `l`] mp_tac) >>
-  simp[process_inst_defs_uses_local]
+  metis_tac[process_inst_defs_uses_local]
 QED
 
 Triviality process_blocks_defs_uses_local:
-  ∀lbls bp addr_sp fn ms l.
+  ∀lbls dfg bp addr_sp fn ms l.
     ¬MEM l lbls ⇒
-    fmap_lookup_list (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_block_defs l =
+    fmap_lookup_list (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_block_defs l =
       fmap_lookup_list ms.ms_block_defs l ∧
-    fmap_lookup_list (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_block_uses l =
+    fmap_lookup_list (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_block_uses l =
       fmap_lookup_list ms.ms_block_uses l
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >>
-  rpt gen_tac >> strip_tac >> CASE_TAC >> simp[] >> (
-    TRY (first_x_assum (qspecl_then [`bp`, `addr_sp`, `fn`, `ms`, `l`] mp_tac) >>
-         simp[] >> NO_TAC) >>
-    first_x_assum (qspecl_then [`bp`, `addr_sp`, `fn`,
-      `mem_ssa_process_block bp addr_sp h ms x.bb_instructions`, `l`] mp_tac) >>
-    simp[process_block_defs_uses_local]
-  )
+  rpt gen_tac >> strip_tac >> CASE_TAC >>
+  metis_tac[process_block_defs_uses_local]
 QED
 
 (* Phase 1: non-phi node inst_id comes from processed instruction *)
 Triviality process_inst_node_inst_id:
-  ∀bp addr_sp lbl ms inst aid node.
-    FLOOKUP (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_nodes aid = SOME node ∧
+  ∀dfg bp addr_sp lbl ms inst aid node.
+    FLOOKUP (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_nodes aid = SOME node ∧
     (∀blk. node ≠ MnPhi blk) ∧
     FLOOKUP ms.ms_nodes aid = NONE ⇒
     mn_inst_id node = inst.inst_id ∧ mn_block node = lbl
 Proof
   rpt gen_tac >>
   simp[mem_ssa_process_inst_def, LET_THM] >>
-  Cases_on `bp_get_read_location bp inst addr_sp = ml_empty` >>
-  Cases_on `bp_get_write_location bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_read_location dfg bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_write_location dfg bp inst addr_sp = ml_empty` >>
   gvs[FLOOKUP_UPDATE, mn_inst_id_def, mn_block_def] >>
   strip_tac >> gvs[] >>
   rpt (pop_assum mp_tac) >> rpt COND_CASES_TAC >> gvs[mn_inst_id_def, mn_block_def] >>
@@ -1550,76 +1536,57 @@ QED
 
 (* Existing nodes are preserved through process_inst/block *)
 Triviality process_inst_preserves_node:
-  ∀bp addr_sp lbl ms inst aid node.
+  ∀dfg bp addr_sp lbl ms inst aid node.
     FLOOKUP ms.ms_nodes aid = SOME node ∧ nodes_fresh ms ⇒
-    FLOOKUP (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_nodes aid = SOME node
+    FLOOKUP (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_nodes aid = SOME node
 Proof
   rpt gen_tac >> strip_tac >>
   simp[mem_ssa_process_inst_def, LET_THM] >>
-  Cases_on `bp_get_read_location bp inst addr_sp = ml_empty` >>
-  Cases_on `bp_get_write_location bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_read_location dfg bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_write_location dfg bp inst addr_sp = ml_empty` >>
   gvs[FLOOKUP_UPDATE] >>
   fs[nodes_fresh_def, flookup_thm] >>
   rpt COND_CASES_TAC >> gvs[] >> res_tac >> gvs[]
 QED
 
 Triviality process_block_preserves_node:
-  ∀insts bp addr_sp lbl ms aid node.
+  ∀dfg insts bp addr_sp lbl ms aid node.
     FLOOKUP ms.ms_nodes aid = SOME node ∧ nodes_fresh ms ⇒
-    FLOOKUP (mem_ssa_process_block bp addr_sp lbl ms insts).ms_nodes aid = SOME node
+    FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_nodes aid = SOME node
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  Induct_on `insts` >> simp[mem_ssa_process_block_def] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum match_mp_tac >>
   metis_tac[process_inst_preserves_node, process_inst_preserves_fresh]
 QED
 
 Triviality process_block_node_inst_id:
-  ∀insts bp addr_sp lbl ms aid node.
-    FLOOKUP (mem_ssa_process_block bp addr_sp lbl ms insts).ms_nodes aid = SOME node ∧
+  ∀dfg insts bp addr_sp lbl ms aid node.
+    FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_nodes aid = SOME node ∧
     (∀blk. node ≠ MnPhi blk) ∧
     FLOOKUP ms.ms_nodes aid = NONE ∧
     nodes_fresh ms ⇒
     MEM (mn_inst_id node) (MAP (λi. i.inst_id) insts) ∧ mn_block node = lbl
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  gen_tac >> Induct >> simp[mem_ssa_process_block_def] >>
   rpt gen_tac >> strip_tac >>
-  Cases_on `FLOOKUP (mem_ssa_process_inst bp addr_sp lbl ms h).ms_nodes aid`
-  >- (
-    (* aid not in process_inst output → from later insts via IH *)
-    first_x_assum (qspecl_then [`bp`, `addr_sp`, `lbl`,
-      `mem_ssa_process_inst bp addr_sp lbl ms h`, `aid`, `node`] mp_tac) >>
-    simp[] >>
-    impl_tac >- metis_tac[process_inst_preserves_fresh] >>
-    strip_tac >> simp[])
-  >> rename [`FLOOKUP _ aid = SOME node'`] >>
-  (* aid was created by process_inst h (since FLOOKUP ms = NONE) *)
-  (* process_inst only creates MnDef/MnUse, never MnPhi *)
-  `!blk. node' <> MnPhi blk` by (
-    CCONTR_TAC >> gvs[] >>
-    qpat_x_assum `FLOOKUP (mem_ssa_process_inst _ _ _ _ _).ms_nodes _ = _`
-      (mp_tac o REWRITE_RULE [mem_ssa_process_inst_def, LET_THM]) >>
-    Cases_on `bp_get_read_location bp h addr_sp = ml_empty` >>
-    Cases_on `bp_get_write_location bp h addr_sp = ml_empty` >>
-    gvs[FLOOKUP_UPDATE] >>
-    rpt COND_CASES_TAC >> gvs[] >>
-    fs[nodes_fresh_def, flookup_thm] >> res_tac >> gvs[]) >>
-  drule_all process_inst_node_inst_id >> strip_tac >>
-  (* node' preserved through rest of process_block *)
-  `nodes_fresh (mem_ssa_process_inst bp addr_sp lbl ms h)` by
-    metis_tac[process_inst_preserves_fresh] >>
-  `FLOOKUP (mem_ssa_process_block bp addr_sp lbl
-     (mem_ssa_process_inst bp addr_sp lbl ms h) insts).ms_nodes aid = SOME node'` by
+  qabbrev_tac `ms1 = mem_ssa_process_inst dfg bp addr_sp lbl ms h` >>
+  `nodes_fresh ms1` by simp[Abbr `ms1`, process_inst_preserves_fresh] >>
+  namedCases_on `FLOOKUP ms1.ms_nodes aid` ["", "existing"]
+  >- metis_tac[] >>
+  `FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl ms1 insts).ms_nodes aid = SOME existing` by
     metis_tac[process_block_preserves_node] >>
-  `node = node'` by fs[] >> gvs[]
+  `existing = node` by fs[] >> gvs[] >>
+  unabbrev_all_tac >>
+  metis_tac[process_inst_node_inst_id]
 QED
 
 
 (* Existing nodes preserved through process_blocks *)
 Triviality process_blocks_preserves_node:
-  ∀lbls bp addr_sp fn ms aid node.
+  ∀lbls dfg bp addr_sp fn ms aid node.
     FLOOKUP ms.ms_nodes aid = SOME node ∧ nodes_fresh ms ⇒
-    FLOOKUP (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_nodes aid = SOME node
+    FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_nodes aid = SOME node
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >>
   rpt gen_tac >> CASE_TAC >> simp[] >>
@@ -1630,8 +1597,8 @@ QED
 
 (* Non-phi node created by process_blocks: inst_id is in corresponding block *)
 Triviality process_blocks_node_inst_id:
-  ∀lbls bp addr_sp fn ms aid node.
-    FLOOKUP (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_nodes aid = SOME node ∧
+  ∀lbls dfg bp addr_sp fn ms aid node.
+    FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_nodes aid = SOME node ∧
     (∀blk. node ≠ MnPhi blk) ∧
     FLOOKUP ms.ms_nodes aid = NONE ∧
     nodes_fresh ms ⇒
@@ -1644,28 +1611,16 @@ Proof
   >- (first_x_assum match_mp_tac >> metis_tac[])
   >>
   rename [`lookup_block h _ = SOME bb`] >>
-  Cases_on `FLOOKUP (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions).ms_nodes aid`
-  >- (
-    first_x_assum (qspecl_then [`bp`, `addr_sp`, `fn`,
-      `mem_ssa_process_block bp addr_sp h ms bb.bb_instructions`,
-      `aid`, `node`] mp_tac) >>
-    simp[] >>
-    disch_then match_mp_tac >>
-    metis_tac[process_block_preserves_fresh])
-  >>
-  rename [`FLOOKUP _ aid = SOME node'`] >>
-  (* First show node' is preserved to the final result as node *)
-  `nodes_fresh (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions)` by
-    metis_tac[process_block_preserves_fresh] >>
-  `FLOOKUP (mem_ssa_process_blocks bp addr_sp fn
-     (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions) lbls).ms_nodes
-     aid = SOME node'` by
+  qabbrev_tac `ms1 = mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions` >>
+  `nodes_fresh ms1` by simp[Abbr `ms1`, process_block_preserves_fresh] >>
+  namedCases_on `FLOOKUP ms1.ms_nodes aid` ["", "existing"]
+  >- (first_x_assum match_mp_tac >> metis_tac[]) >>
+  `FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms1 lbls).ms_nodes aid = SOME existing` by
     metis_tac[process_blocks_preserves_node] >>
-  (* So node = node', and node is non-phi (given) *)
-  `node = node'` by fs[] >> gvs[] >>
+  `existing = node` by fs[] >> gvs[] >>
+  unabbrev_all_tac >>
   drule_all process_block_node_inst_id >> strip_tac >>
-  qexists_tac `bb` >>
-  imp_res_tac lookup_block_props >> gvs[]
+  qexists_tac `bb` >> simp[]
 QED
 
 (* Phase 1 invariant: every MnDef/MnUse created is in some block's list. *)
@@ -1744,27 +1699,28 @@ QED
 
 (* Strong reverse: MnDef in phase12 output => inst_def maps iid to aid *)
 Triviality phase12_inst_def_reverse:
-  !bp addr_sp fn order cfg dom ef fuel wl aid iid blk loc.
+  !bp addr_sp fn order cfg dom ef fuel wl aid iid blk loc dfg.
     wf_function fn /\ ALL_DISTINCT order /\
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_nodes aid = SOME (MnDef iid blk loc) ==>
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_inst_def iid = SOME aid
 Proof
   rpt gen_tac >> strip_tac >>
   simp[insert_phis_fields] >>
-  `nodes_fresh (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)`
+  `nodes_fresh (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)`
     by simp[process_blocks_preserves_fresh, mem_ssa_init_def,
             nodes_fresh_def, FDOM_FEMPTY] >>
-  Cases_on `FLOOKUP (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init
+  Cases_on `FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init
       order).ms_nodes aid`
   >- (drule_all insert_phis_only_adds_phi >> strip_tac >> gvs[]) >>
   drule_all insert_phis_nodes_mono >>
   disch_then (qspecl_then [`cfg`,`dom`,`ef`,`fuel`,`wl`] mp_tac) >>
   simp[] >> strip_tac >> gvs[] >>
-  qspecl_then [`order`, `bp`, `addr_sp`, `fn`, `mem_ssa_init`]
+  qspecl_then [`order`, `dfg`, `bp`, `addr_sp`,
+    `fn`, `mem_ssa_init`]
     mp_tac process_blocks_inst_def_reverse >>
   simp[mem_ssa_init_def, nodes_fresh_def, FDOM_FEMPTY, FLOOKUP_DEF] >>
   (impl_tac >- gvs[venomWfTheory.wf_function_def]) >>
@@ -1775,19 +1731,19 @@ QED
 
 (* Phase 1: process_inst creates new nodes ONLY in block_defs/uses *)
 Triviality process_inst_du_covered:
-  ∀bp addr_sp lbl ms inst.
+  ∀dfg bp addr_sp lbl ms inst.
     nodes_fresh ms ∧
     (∀aid node. FLOOKUP ms.ms_nodes aid = SOME node ∧ (∀blk. node ≠ MnPhi blk) ⇒
       ∃l. MEM aid (fmap_lookup_list ms.ms_block_defs l) ∨
           MEM aid (fmap_lookup_list ms.ms_block_uses l)) ⇒
-    (∀aid node. FLOOKUP (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_nodes aid = SOME node ∧
+    (∀aid node. FLOOKUP (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_nodes aid = SOME node ∧
                 (∀blk. node ≠ MnPhi blk) ⇒
-      ∃l. MEM aid (fmap_lookup_list (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_block_defs l) ∨
-          MEM aid (fmap_lookup_list (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_block_uses l))
+      ∃l. MEM aid (fmap_lookup_list (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_block_defs l) ∨
+          MEM aid (fmap_lookup_list (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_block_uses l))
 Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  Cases_on `bp_get_read_location bp inst addr_sp = ml_empty` >>
-  Cases_on `bp_get_write_location bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_read_location dfg bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_write_location dfg bp inst addr_sp = ml_empty` >>
   gvs[mem_ssa_process_inst_def, LET_THM, FLOOKUP_UPDATE,
       cfgDefsTheory.fmap_lookup_list_def] >> (
     (* Split on whether aid is a new or old node *)
@@ -1804,42 +1760,42 @@ Proof
 QED
 
 Triviality process_block_du_covered:
-  ∀insts bp addr_sp lbl ms.
+  ∀dfg insts bp addr_sp lbl ms.
     nodes_fresh ms ∧
     (∀aid node. FLOOKUP ms.ms_nodes aid = SOME node ∧ (∀blk. node ≠ MnPhi blk) ⇒
       ∃l. MEM aid (fmap_lookup_list ms.ms_block_defs l) ∨
           MEM aid (fmap_lookup_list ms.ms_block_uses l)) ⇒
-    (∀aid node. FLOOKUP (mem_ssa_process_block bp addr_sp lbl ms insts).ms_nodes aid = SOME node ∧
+    (∀aid node. FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_nodes aid = SOME node ∧
                 (∀blk. node ≠ MnPhi blk) ⇒
-      ∃l. MEM aid (fmap_lookup_list (mem_ssa_process_block bp addr_sp lbl ms insts).ms_block_defs l) ∨
-          MEM aid (fmap_lookup_list (mem_ssa_process_block bp addr_sp lbl ms insts).ms_block_uses l))
+      ∃l. MEM aid (fmap_lookup_list (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_block_defs l) ∨
+          MEM aid (fmap_lookup_list (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_block_uses l))
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  gen_tac >> Induct >> simp[mem_ssa_process_block_def] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum match_mp_tac >>
   metis_tac[process_inst_du_covered, process_inst_preserves_fresh]
 QED
 
 Triviality process_blocks_du_covered:
-  ∀lbls bp addr_sp fn ms.
+  ∀lbls dfg bp addr_sp fn ms.
     nodes_fresh ms ∧
     (∀aid node. FLOOKUP ms.ms_nodes aid = SOME node ∧ (∀blk. node ≠ MnPhi blk) ⇒
       ∃l. MEM aid (fmap_lookup_list ms.ms_block_defs l) ∨
           MEM aid (fmap_lookup_list ms.ms_block_uses l)) ⇒
-    (∀aid node. FLOOKUP (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_nodes aid = SOME node ∧
+    (∀aid node. FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_nodes aid = SOME node ∧
                 (∀blk. node ≠ MnPhi blk) ⇒
-      ∃l. MEM aid (fmap_lookup_list (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_block_defs l) ∨
-          MEM aid (fmap_lookup_list (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_block_uses l))
+      ∃l. MEM aid (fmap_lookup_list (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_block_defs l) ∨
+          MEM aid (fmap_lookup_list (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_block_uses l))
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >>
   rpt gen_tac >> CASE_TAC >> simp[] >>
   rpt strip_tac >> (
     (* NONE case: skip h, process_blocks ms lbls *)
-    TRY (first_x_assum (qspecl_then [`bp`, `addr_sp`, `fn`, `ms`] mp_tac) >>
+    TRY (first_x_assum (qspecl_then [`dfg`, `bp`, `addr_sp`, `fn`, `ms`] mp_tac) >>
          simp[] >> disch_then drule >> simp[] >> NO_TAC) >>
     (* SOME case: process_block then process_blocks *)
-    first_x_assum (qspecl_then [`bp`, `addr_sp`, `fn`,
-      `mem_ssa_process_block bp addr_sp h ms x.bb_instructions`] mp_tac) >>
+    first_x_assum (qspecl_then [`dfg`, `bp`, `addr_sp`, `fn`,
+      `mem_ssa_process_block dfg bp addr_sp h ms x.bb_instructions`] mp_tac) >>
     simp[] >> impl_tac >>
     metis_tac[process_block_du_covered, process_block_preserves_fresh]
   )
@@ -1874,8 +1830,8 @@ QED
 
 (* Helper: nodes_fresh for Phase 1 output *)
 Triviality phase1_fresh:
-  ∀bp addr_sp fn order.
-    nodes_fresh (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+  ∀bp addr_sp fn order dfg.
+    nodes_fresh (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
 Proof
   rpt gen_tac >> match_mp_tac process_blocks_preserves_fresh >>
   simp[nodes_fresh_def, mem_ssa_init_def, FDOM_FEMPTY]
@@ -1883,40 +1839,41 @@ QED
 
 (* Non-phi node in Phase 1+2 output: inst_id is in corresponding block *)
 Triviality phase12_node_inst_id_in_block:
-  ∀bp addr_sp fn order cfg dom ef fuel wl aid node.
+  ∀bp addr_sp fn order cfg dom ef fuel wl aid node dfg.
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_nodes aid = SOME node ∧
     (∀blk. node ≠ MnPhi blk) ⇒
     ∃bb. lookup_block (mn_block node) fn.fn_blocks = SOME bb ∧
          MEM (mn_inst_id node) (MAP (λi. i.inst_id) bb.bb_instructions)
 Proof
   rpt gen_tac >> strip_tac >>
-  Cases_on `FLOOKUP (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order).ms_nodes aid`
+  Cases_on `FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_nodes aid`
   >- (
     `∃blk. node = MnPhi blk` by (
       match_mp_tac (GEN_ALL insert_phis_only_adds_phi) >>
-      MAP_EVERY qexists_tac [`mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order`,
+      MAP_EVERY qexists_tac [`mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order`,
         `cfg`, `dom`, `ef`, `fuel`, `wl`, `aid`] >>
       simp[phase1_fresh]) >>
     metis_tac[])
   >>
   rename [`FLOOKUP _ aid = SOME node'`] >>
   `FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_nodes aid = SOME node'` by (
     match_mp_tac insert_phis_nodes_mono >> simp[phase1_fresh]) >>
   `node = node'` by gvs[] >> gvs[] >>
   match_mp_tac (GEN_ALL process_blocks_node_inst_id) >>
-  MAP_EVERY qexists_tac [`order`, `bp`, `addr_sp`, `mem_ssa_init`, `aid`] >>
+  qexistsl_tac [`order`, `dfg`, `bp`, `addr_sp`,
+               `mem_ssa_init`, `aid`] >>
   simp[mem_ssa_init_def, FLOOKUP_DEF, nodes_fresh_def]
 QED
 
 Triviality phase12_ids_valid:
-  ∀bp addr_sp fn order cfg dom ef fuel wl.
+  ∀bp addr_sp fn order cfg dom ef fuel wl dfg.
     mem_ssa_ids_valid
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl)
 Proof
   rpt strip_tac >> simp[mem_ssa_ids_valid_def] >>
@@ -1932,10 +1889,10 @@ Proof
 QED
 
 Triviality phase12_inst_maps:
-  ∀bp addr_sp fn order cfg dom ef fuel wl.
+  ∀bp addr_sp fn order cfg dom ef fuel wl dfg.
     mem_ssa_inst_maps_consistent
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl)
 Proof
   rpt strip_tac >>
@@ -1949,9 +1906,9 @@ Proof
 QED
 
 Triviality phase1_ids_valid:
-  ∀bp addr_sp fn order.
+  ∀bp addr_sp fn order dfg.
     mem_ssa_ids_valid
-      (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
 Proof
   rpt strip_tac >> simp[mem_ssa_ids_valid_def] >> conj_tac
   >- (match_mp_tac (GEN_ALL process_blocks_preserves_ids_valid_du) >>
@@ -1960,43 +1917,41 @@ Proof
 QED
 
 Triviality phase12_phi_ops_valid:
-  ∀bp addr_sp fn order cfg dom ef fuel wl phi_id ops rd blk.
+  ∀bp addr_sp fn order cfg dom ef fuel wl phi_id ops rd blk dfg.
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_phi_ops phi_id = SOME ops ∧
     MEM (rd, blk) ops ⇒
     rd = 0 ∨ rd ∈ FDOM (mem_ssa_insert_phis
-      (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_nodes
 Proof
   rpt gen_tac >> strip_tac >>
-  mp_tac (Q.SPECL [`mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order`,
-                    `cfg`, `dom`, `ef`, `fuel`, `wl`]
-    insert_phis_preserves_phi_ops_valid) >>
-  impl_tac
-  >- (simp[phase1_fresh, phase1_ids_valid,
-           process_blocks_fields, mem_ssa_init_def, FLOOKUP_DEF])
-  >- (disch_then match_mp_tac >> metis_tac[])
+  `∀p. FLOOKUP
+    (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_phi_ops p =
+    NONE` by simp[process_blocks_fields, mem_ssa_init_def] >>
+  irule insert_phis_preserves_phi_ops_valid >>
+  simp[phase1_fresh, phase1_ids_valid] >> metis_tac[]
 QED
 
 Triviality phase12_du_covered:
-  ∀bp addr_sp fn order cfg dom ef fuel wl aid node.
+  ∀bp addr_sp fn order cfg dom ef fuel wl aid node dfg.
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_nodes aid = SOME node ∧
     (∀blk. node ≠ MnPhi blk) ⇒
     ∃lbl.
       MEM aid (fmap_lookup_list
         (mem_ssa_insert_phis
-          (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+          (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
           cfg dom ef fuel wl).ms_block_defs lbl) ∨
       MEM aid (fmap_lookup_list
         (mem_ssa_insert_phis
-          (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+          (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
           cfg dom ef fuel wl).ms_block_uses lbl)
 Proof
   rpt gen_tac >> strip_tac >>
-  mp_tac (Q.SPECL [`mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order`,
+  mp_tac (Q.SPECL [`mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order`,
                     `cfg`, `dom`, `ef`, `fuel`, `wl`]
     insert_phis_preserves_du_covered) >>
   impl_tac
@@ -2009,19 +1964,19 @@ QED
 
 (* MnDef nodes are always in block_defs at their block label *)
 Triviality process_inst_MnDef_in_block_defs:
-  !bp addr_sp lbl ms inst.
+  !dfg bp addr_sp lbl ms inst.
     nodes_fresh ms /\
     (!aid iid blk loc. FLOOKUP ms.ms_nodes aid = SOME (MnDef iid blk loc) ==>
        MEM aid (fmap_lookup_list ms.ms_block_defs blk)) ==>
     (!aid iid blk loc.
-       FLOOKUP (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_nodes aid =
+       FLOOKUP (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_nodes aid =
          SOME (MnDef iid blk loc) ==>
        MEM aid (fmap_lookup_list
-         (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_block_defs blk))
+         (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_block_defs blk))
 Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
-  Cases_on `bp_get_read_location bp inst addr_sp = ml_empty` >>
-  Cases_on `bp_get_write_location bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_read_location dfg bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_write_location dfg bp inst addr_sp = ml_empty` >>
   gvs[mem_ssa_process_inst_def, LET_THM, FLOOKUP_UPDATE,
       cfgDefsTheory.fmap_lookup_list_def] >> (
     TRY (Cases_on `ms.ms_next_id + 1 = aid` >> gvs[]) >>
@@ -2038,40 +1993,40 @@ Proof
 QED
 
 Triviality process_block_MnDef_in_block_defs:
-  !insts bp addr_sp lbl ms.
+  !dfg insts bp addr_sp lbl ms.
     nodes_fresh ms /\
     (!aid iid blk loc. FLOOKUP ms.ms_nodes aid = SOME (MnDef iid blk loc) ==>
        MEM aid (fmap_lookup_list ms.ms_block_defs blk)) ==>
     (!aid iid blk loc.
-       FLOOKUP (mem_ssa_process_block bp addr_sp lbl ms insts).ms_nodes aid =
+       FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_nodes aid =
          SOME (MnDef iid blk loc) ==>
        MEM aid (fmap_lookup_list
-         (mem_ssa_process_block bp addr_sp lbl ms insts).ms_block_defs blk))
+         (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_block_defs blk))
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  gen_tac >> Induct >> simp[mem_ssa_process_block_def] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum match_mp_tac >>
   metis_tac[process_inst_MnDef_in_block_defs, process_inst_preserves_fresh]
 QED
 
 Triviality process_blocks_MnDef_in_block_defs:
-  !lbls bp addr_sp fn ms.
+  !lbls dfg bp addr_sp fn ms.
     nodes_fresh ms /\
     (!aid iid blk loc. FLOOKUP ms.ms_nodes aid = SOME (MnDef iid blk loc) ==>
        MEM aid (fmap_lookup_list ms.ms_block_defs blk)) ==>
     (!aid iid blk loc.
-       FLOOKUP (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_nodes aid =
+       FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_nodes aid =
          SOME (MnDef iid blk loc) ==>
        MEM aid (fmap_lookup_list
-         (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_block_defs blk))
+         (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_block_defs blk))
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >>
   rpt gen_tac >> CASE_TAC >> simp[] >>
   rpt strip_tac >> (
-    TRY (first_x_assum (qspecl_then [`bp`, `addr_sp`, `fn`, `ms`] mp_tac) >>
+    TRY (first_x_assum (qspecl_then [`dfg`, `bp`, `addr_sp`, `fn`, `ms`] mp_tac) >>
          simp[] >> disch_then drule >> simp[] >> NO_TAC) >>
-    first_x_assum (qspecl_then [`bp`, `addr_sp`, `fn`,
-      `mem_ssa_process_block bp addr_sp h ms x.bb_instructions`] mp_tac) >>
+    first_x_assum (qspecl_then [`dfg`, `bp`, `addr_sp`, `fn`,
+      `mem_ssa_process_block dfg bp addr_sp h ms x.bb_instructions`] mp_tac) >>
     simp[] >> impl_tac >>
     metis_tac[process_block_MnDef_in_block_defs,
               process_block_preserves_fresh]
@@ -2079,24 +2034,24 @@ Proof
 QED
 
 Triviality phase12_MnDef_in_block_defs:
-  !bp addr_sp fn order cfg dom ef fuel wl aid iid blk loc.
+  !bp addr_sp fn order cfg dom ef fuel wl aid iid blk loc dfg.
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_nodes aid = SOME (MnDef iid blk loc) ==>
     MEM aid (fmap_lookup_list
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl).ms_block_defs blk)
 Proof
   rpt gen_tac >> strip_tac >>
   `MEM aid (fmap_lookup_list
-     (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order).ms_block_defs
+     (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_block_defs
      blk)` by (
-    Cases_on `FLOOKUP (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order).ms_nodes aid`
+    Cases_on `FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_nodes aid`
     >- (metis_tac[insert_phis_only_adds_phi, phase1_fresh,
                   TypeBase.distinct_of ``:mem_ssa_node``])
     >> `FLOOKUP (mem_ssa_insert_phis
-           (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+           (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
            cfg dom ef fuel wl).ms_nodes aid = SOME x` by
          (match_mp_tac insert_phis_nodes_mono >> simp[phase1_fresh]) >>
        gvs[] >>
@@ -2121,21 +2076,21 @@ QED
 
 (* Reverse direction: nodes in block_defs are MnDef *)
 Triviality process_inst_block_defs_are_defs:
-  !bp addr_sp lbl ms inst.
+  !dfg bp addr_sp lbl ms inst.
     nodes_fresh ms /\
     (!aid lbl'. MEM aid (fmap_lookup_list ms.ms_block_defs lbl') ==>
        ?iid loc. FLOOKUP ms.ms_nodes aid = SOME (MnDef iid lbl' loc)) ==>
     (!aid lbl'. MEM aid (fmap_lookup_list
-       (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_block_defs lbl') ==>
+       (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_block_defs lbl') ==>
        ?iid loc. FLOOKUP
-         (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_nodes aid =
+         (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_nodes aid =
            SOME (MnDef iid lbl' loc))
 Proof
   rpt gen_tac >> strip_tac >> rpt gen_tac >>
   simp[mem_ssa_process_inst_def, LET_THM,
        cfgHelpersTheory.fmap_lookup_list_update] >>
-  Cases_on `bp_get_read_location bp inst addr_sp = ml_empty` >>
-  Cases_on `bp_get_write_location bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_read_location dfg bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_write_location dfg bp inst addr_sp = ml_empty` >>
   simp[] >> strip_tac >>
   Cases_on `lbl = lbl'` >>
   gvs[MEM_SNOC, cfgHelpersTheory.fmap_lookup_list_update] >>
@@ -2150,40 +2105,40 @@ Proof
 QED
 
 Triviality process_block_block_defs_are_defs:
-  !insts bp addr_sp lbl ms.
+  !dfg insts bp addr_sp lbl ms.
     nodes_fresh ms /\
     (!aid lbl'. MEM aid (fmap_lookup_list ms.ms_block_defs lbl') ==>
        ?iid loc. FLOOKUP ms.ms_nodes aid = SOME (MnDef iid lbl' loc)) ==>
     (!aid lbl'. MEM aid (fmap_lookup_list
-       (mem_ssa_process_block bp addr_sp lbl ms insts).ms_block_defs lbl') ==>
+       (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_block_defs lbl') ==>
        ?iid loc. FLOOKUP
-         (mem_ssa_process_block bp addr_sp lbl ms insts).ms_nodes aid =
+         (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_nodes aid =
            SOME (MnDef iid lbl' loc))
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  gen_tac >> Induct >> simp[mem_ssa_process_block_def] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum match_mp_tac >>
   metis_tac[process_inst_block_defs_are_defs, process_inst_preserves_fresh]
 QED
 
 Triviality process_blocks_block_defs_are_defs:
-  !lbls bp addr_sp fn ms.
+  !lbls dfg bp addr_sp fn ms.
     nodes_fresh ms /\
     (!aid lbl'. MEM aid (fmap_lookup_list ms.ms_block_defs lbl') ==>
        ?iid loc. FLOOKUP ms.ms_nodes aid = SOME (MnDef iid lbl' loc)) ==>
     (!aid lbl'. MEM aid (fmap_lookup_list
-       (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_block_defs lbl') ==>
+       (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_block_defs lbl') ==>
        ?iid loc. FLOOKUP
-         (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_nodes aid =
+         (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_nodes aid =
            SOME (MnDef iid lbl' loc))
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >>
   rpt gen_tac >> CASE_TAC >> simp[] >>
   rpt strip_tac >> (
-    TRY (first_x_assum (qspecl_then [`bp`, `addr_sp`, `fn`, `ms`] mp_tac) >>
+    TRY (first_x_assum (qspecl_then [`dfg`, `bp`, `addr_sp`, `fn`, `ms`] mp_tac) >>
          simp[] >> disch_then drule >> simp[] >> NO_TAC) >>
-    first_x_assum (qspecl_then [`bp`, `addr_sp`, `fn`,
-      `mem_ssa_process_block bp addr_sp h ms x.bb_instructions`] mp_tac) >>
+    first_x_assum (qspecl_then [`dfg`, `bp`, `addr_sp`, `fn`,
+      `mem_ssa_process_block dfg bp addr_sp h ms x.bb_instructions`] mp_tac) >>
     simp[] >> impl_tac >>
     metis_tac[process_block_block_defs_are_defs,
               process_block_preserves_fresh]
@@ -2202,8 +2157,8 @@ Proof
   rpt gen_tac >> strip_tac >>
   fs[mem_ssa_build_def, LET_THM, remove_redundant_phis_fields,
      connect_all_fields, insert_phis_fields] >>
-  mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `bp`, `addr_sp`, `fn`,
-    `mem_ssa_init`] process_blocks_block_defs_are_defs) >>
+  mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `dfg_build_function fn`,
+    `bp`, `addr_sp`, `fn`, `mem_ssa_init`] process_blocks_block_defs_are_defs) >>
   (impl_tac
    >- simp[nodes_fresh_def, mem_ssa_init_def, FDOM_FEMPTY, FLOOKUP_DEF,
            cfgDefsTheory.fmap_lookup_list_def]) >>
@@ -2215,20 +2170,20 @@ Proof
 QED
 
 Triviality phase12_block_defs_are_defs:
-  !bp addr_sp fn order cfg dom ef fuel wl aid lbl.
+  !bp addr_sp fn order cfg dom ef fuel wl aid lbl dfg.
     MEM aid (fmap_lookup_list
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl).ms_block_defs lbl) ==>
     ?iid loc. FLOOKUP
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl).ms_nodes aid = SOME (MnDef iid lbl loc)
 Proof
   rpt gen_tac >> strip_tac >>
   fs[insert_phis_fields] >>
-  mp_tac (Q.SPECL [`order`, `bp`, `addr_sp`, `fn`,
-    `mem_ssa_init`] process_blocks_block_defs_are_defs) >>
+  mp_tac (Q.SPECL [`order`, `dfg`, `bp`, `addr_sp`,
+    `fn`, `mem_ssa_init`] process_blocks_block_defs_are_defs) >>
   (impl_tac
    >- simp[nodes_fresh_def, mem_ssa_init_def, FDOM_FEMPTY, FLOOKUP_DEF,
            cfgDefsTheory.fmap_lookup_list_def]) >>
@@ -2258,11 +2213,11 @@ Triviality build_block_defs_eq:
   !cfg dom bp fn addr_sp.
     (mem_ssa_build cfg dom bp fn addr_sp).ms_block_defs =
     (mem_ssa_insert_phis
-      (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init cfg.cfg_dfs_pre)
+      (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init cfg.cfg_dfs_pre)
       cfg dom (LENGTH (fn_labels fn))
       (LENGTH (fn_labels fn) * LENGTH (fn_labels fn))
       (MAP FST (fmap_to_alist
-        (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init cfg.cfg_dfs_pre).
+        (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init cfg.cfg_dfs_pre).
           ms_block_defs))).ms_block_defs
 Proof
   rpt gen_tac >>
@@ -2272,66 +2227,64 @@ QED
 
 (* Labels with non-empty block_defs/uses are in the processed order *)
 Triviality phase12_defs_uses_local:
-  ∀bp addr_sp fn order cfg dom ef fuel wl l.
+  ∀bp addr_sp fn order cfg dom ef fuel wl l dfg.
     ¬MEM l order ⇒
     fmap_lookup_list
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl).ms_block_defs l = [] ∧
     fmap_lookup_list
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl).ms_block_uses l = []
 Proof
   rpt strip_tac >> simp[insert_phis_fields] >>
-  mp_tac (Q.SPECL [`order`, `bp`, `addr_sp`, `fn`, `mem_ssa_init`, `l`]
-            process_blocks_defs_uses_local) >>
+  mp_tac (Q.SPECL [`order`, `dfg`, `bp`, `addr_sp`,
+            `fn`, `mem_ssa_init`, `l`] process_blocks_defs_uses_local) >>
   simp[mem_ssa_init_def, cfgDefsTheory.fmap_lookup_list_def, FLOOKUP_DEF]
 QED
 
 (* block_defs monotonicity: process_inst only adds to block_defs[lbl] via SNOC *)
 Triviality process_inst_block_defs_mono:
-  ∀bp addr_sp lbl ms inst did.
+  ∀dfg bp addr_sp lbl ms inst did.
     MEM did (fmap_lookup_list ms.ms_block_defs lbl) ⇒
-    MEM did (fmap_lookup_list (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_block_defs lbl)
+    MEM did (fmap_lookup_list (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_block_defs lbl)
 Proof
-  rpt gen_tac >>
-  simp[mem_ssa_process_inst_def, LET_THM,
-       cfgDefsTheory.fmap_lookup_list_def] >>
-  Cases_on `bp_get_read_location bp inst addr_sp = ml_empty` >>
-  Cases_on `bp_get_write_location bp inst addr_sp = ml_empty` >>
-  simp[FLOOKUP_UPDATE, MEM_SNOC] >>
-  Cases_on `FLOOKUP ms.ms_block_defs lbl` >> simp[MEM_SNOC]
+  rpt strip_tac >>
+  simp[mem_ssa_process_inst_def, LET_THM] >>
+  Cases_on `bp_get_read_location dfg bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_write_location dfg bp inst addr_sp = ml_empty` >>
+  gvs[cfgDefsTheory.fmap_lookup_list_def, FLOOKUP_UPDATE, MEM_SNOC]
 QED
 
 Triviality process_block_block_defs_mono:
-  ∀insts bp addr_sp lbl ms did.
+  ∀dfg insts bp addr_sp lbl ms did.
     MEM did (fmap_lookup_list ms.ms_block_defs lbl) ⇒
-    MEM did (fmap_lookup_list (mem_ssa_process_block bp addr_sp lbl ms insts).ms_block_defs lbl)
+    MEM did (fmap_lookup_list (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_block_defs lbl)
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  gen_tac >> Induct >> simp[mem_ssa_process_block_def] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum match_mp_tac >>
-  match_mp_tac process_inst_block_defs_mono >> simp[]
+  irule process_inst_block_defs_mono >> simp[]
 QED
 
 (* block_defs ALL_DISTINCT: nodes_fresh implies distinct block_defs entries *)
 Triviality process_inst_block_defs_all_distinct:
-  !bp addr_sp lbl ms inst.
+  !dfg bp addr_sp lbl ms inst.
     nodes_fresh ms /\
     ALL_DISTINCT (fmap_lookup_list ms.ms_block_defs lbl) /\
     (!aid. MEM aid (fmap_lookup_list ms.ms_block_defs lbl) ==>
        aid IN FDOM ms.ms_nodes) ==>
     ALL_DISTINCT (fmap_lookup_list
-      (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_block_defs lbl) /\
+      (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_block_defs lbl) /\
     (!aid. MEM aid (fmap_lookup_list
-      (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_block_defs lbl) ==>
-       aid IN FDOM (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_nodes)
+      (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_block_defs lbl) ==>
+       aid IN FDOM (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_nodes)
 Proof
   rpt gen_tac >> strip_tac >>
   simp[mem_ssa_process_inst_def, LET_THM] >>
-  Cases_on `bp_get_read_location bp inst addr_sp = ml_empty` >>
-  Cases_on `bp_get_write_location bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_read_location dfg bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_write_location dfg bp inst addr_sp = ml_empty` >>
   simp[cfgHelpersTheory.fmap_lookup_list_update,
        ALL_DISTINCT_SNOC, MEM_SNOC, FDOM_FUPDATE] >>
   rpt conj_tac >> rpt strip_tac >> gvs[] >>
@@ -2340,21 +2293,21 @@ QED
 
 (* Strengthened version: ALL_DISTINCT + FDOM membership for all labels *)
 Triviality process_block_block_defs_all_distinct_strong:
-  !insts bp addr_sp lbl ms.
+  !dfg insts bp addr_sp lbl ms.
     nodes_fresh ms /\
     (!l. ALL_DISTINCT (fmap_lookup_list ms.ms_block_defs l)) /\
     (!l aid. MEM aid (fmap_lookup_list ms.ms_block_defs l) ==>
        aid IN FDOM ms.ms_nodes) ==>
     (!l. ALL_DISTINCT (fmap_lookup_list
-      (mem_ssa_process_block bp addr_sp lbl ms insts).ms_block_defs l)) /\
+      (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_block_defs l)) /\
     (!l aid. MEM aid (fmap_lookup_list
-      (mem_ssa_process_block bp addr_sp lbl ms insts).ms_block_defs l) ==>
-       aid IN FDOM (mem_ssa_process_block bp addr_sp lbl ms insts).ms_nodes)
+      (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_block_defs l) ==>
+       aid IN FDOM (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_nodes)
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  gen_tac >> Induct >> simp[mem_ssa_process_block_def] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum (qspecl_then [`bp`, `addr_sp`, `lbl`,
-    `mem_ssa_process_inst bp addr_sp lbl ms h`] mp_tac) >>
+    `mem_ssa_process_inst dfg bp addr_sp lbl ms h`] mp_tac) >>
   impl_tac >> rpt conj_tac
   >- metis_tac[process_inst_preserves_fresh]
   >- (rpt strip_tac >> Cases_on `l = lbl`
@@ -2368,13 +2321,13 @@ Proof
 QED
 
 Triviality process_blocks_block_defs_all_distinct:
-  !lbls bp addr_sp fn ms lbl.
+  !lbls dfg bp addr_sp fn ms lbl.
     nodes_fresh ms /\
     (!l. ALL_DISTINCT (fmap_lookup_list ms.ms_block_defs l)) /\
     (!l aid. MEM aid (fmap_lookup_list ms.ms_block_defs l) ==>
        aid IN FDOM ms.ms_nodes) ==>
     ALL_DISTINCT (fmap_lookup_list
-      (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_block_defs lbl)
+      (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_block_defs lbl)
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >>
   rpt gen_tac >> CASE_TAC >> simp[] >> strip_tac >>
@@ -2402,29 +2355,29 @@ QED
    Key property: process_block processes instructions left-to-right,
    SNOCing def node IDs for instructions that write memory. *)
 Triviality process_block_block_defs_iids_sublist:
-  !insts bp addr_sp lbl ms.
+  !dfg insts bp addr_sp lbl ms.
     nodes_fresh ms ==>
     sublist
       (MAP (\aid. mn_inst_id (THE (FLOOKUP
-         (mem_ssa_process_block bp addr_sp lbl ms insts).ms_nodes aid)))
+         (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_nodes aid)))
            (fmap_lookup_list
-         (mem_ssa_process_block bp addr_sp lbl ms insts).ms_block_defs lbl))
+         (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_block_defs lbl))
       (MAP (\aid. mn_inst_id (THE (FLOOKUP
-         (mem_ssa_process_block bp addr_sp lbl ms insts).ms_nodes aid)))
+         (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_nodes aid)))
            (fmap_lookup_list ms.ms_block_defs lbl) ++
        MAP (\i. i.inst_id) insts)
 Proof
-  Induct >>
+  gen_tac >> Induct >>
   simp[mem_ssa_process_block_def, rich_listTheory.sublist_refl] >>
   rpt strip_tac >>
   (* Step case: process_block(process_inst(ms, h), insts) *)
   (* Case split on whether h writes memory *)
-  Cases_on `bp_get_write_location bp h addr_sp = ml_empty` >-
+  Cases_on `bp_get_write_location dfg bp h addr_sp = ml_empty` >-
   (
     (* Case A: no write. block_defs unchanged by process_inst *)
     (* IH on process_block(ms1, insts) where ms1.block_defs(lbl) = ms.block_defs(lbl) *)
     first_x_assum (qspecl_then [`bp`, `addr_sp`, `lbl`,
-      `mem_ssa_process_inst bp addr_sp lbl ms h`] mp_tac) >>
+      `mem_ssa_process_inst dfg bp addr_sp lbl ms h`] mp_tac) >>
     impl_tac >- metis_tac[process_inst_preserves_fresh] >>
     (* IH conclusion: sublist (MAP f ms'.bd) (MAP f ms1.bd ++ MAP iid insts) *)
     (* ms1.bd(lbl) = ms.bd(lbl) since no write *)
@@ -2436,19 +2389,19 @@ Proof
     match_mp_tac (GEN_ALL rich_listTheory.sublist_trans) >>
     qexists_tac `MAP
       (\aid. mn_inst_id (THE (FLOOKUP
-        (mem_ssa_process_block bp addr_sp lbl
-          (mem_ssa_process_inst bp addr_sp lbl ms h) insts).ms_nodes aid)))
+        (mem_ssa_process_block dfg bp addr_sp lbl
+          (mem_ssa_process_inst dfg bp addr_sp lbl ms h) insts).ms_nodes aid)))
       (fmap_lookup_list
-        (mem_ssa_process_inst bp addr_sp lbl ms h).ms_block_defs lbl) ++
+        (mem_ssa_process_inst dfg bp addr_sp lbl ms h).ms_block_defs lbl) ++
       MAP (\i. i.inst_id) insts` >>
     conj_tac >- first_assum ACCEPT_TAC >>
     (* Now need: sublist (MAP f ms1.bd ++ MAP iid insts) (MAP f ms.bd ++ h.iid :: MAP iid insts) *)
     (* ms1.bd(lbl) = ms.bd(lbl) since no write at lbl *)
-    sg `fmap_lookup_list (mem_ssa_process_inst bp addr_sp lbl ms h).ms_block_defs lbl =
+    sg `fmap_lookup_list (mem_ssa_process_inst dfg bp addr_sp lbl ms h).ms_block_defs lbl =
         fmap_lookup_list ms.ms_block_defs lbl` >-
     (
       simp[mem_ssa_process_inst_def, LET_THM, cfgDefsTheory.fmap_lookup_list_def] >>
-      Cases_on `bp_get_read_location bp h addr_sp = ml_empty` >>
+      Cases_on `bp_get_read_location dfg bp h addr_sp = ml_empty` >>
       simp[FLOOKUP_UPDATE]
     ) >>
     simp[] >>
@@ -2460,19 +2413,19 @@ Proof
   (* Case B: write. block_defs gets SNOC'd *)
   (* First establish what process_inst does to block_defs and nodes *)
   sg `?did wloc.
-    fmap_lookup_list (mem_ssa_process_inst bp addr_sp lbl ms h).ms_block_defs lbl =
+    fmap_lookup_list (mem_ssa_process_inst dfg bp addr_sp lbl ms h).ms_block_defs lbl =
       SNOC did (fmap_lookup_list ms.ms_block_defs lbl) /\
-    FLOOKUP (mem_ssa_process_inst bp addr_sp lbl ms h).ms_nodes did =
+    FLOOKUP (mem_ssa_process_inst dfg bp addr_sp lbl ms h).ms_nodes did =
       SOME (MnDef h.inst_id lbl wloc)` >-
   (
     simp[mem_ssa_process_inst_def, LET_THM, cfgDefsTheory.fmap_lookup_list_def] >>
-    Cases_on `bp_get_read_location bp h addr_sp = ml_empty` >>
+    Cases_on `bp_get_read_location dfg bp h addr_sp = ml_empty` >>
     simp[FLOOKUP_UPDATE] >>
     Cases_on `FLOOKUP ms.ms_block_defs lbl` >> simp[]
   ) >>
   (* Establish that FLOOKUP is preserved through the remaining process_block *)
-  sg `FLOOKUP (mem_ssa_process_block bp addr_sp lbl
-    (mem_ssa_process_inst bp addr_sp lbl ms h) insts).ms_nodes did =
+  sg `FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl
+    (mem_ssa_process_inst dfg bp addr_sp lbl ms h) insts).ms_nodes did =
     SOME (MnDef h.inst_id lbl wloc)` >-
   (
     match_mp_tac process_block_preserves_node >>
@@ -2480,11 +2433,11 @@ Proof
   ) >>
   (* Establish MAP equality: MAP f ms1.bd = MAP f ms.bd ++ [h.inst_id] *)
   (* where f = \aid. mn_inst_id(THE(FLOOKUP ms'.nodes aid)) *)
-  qabbrev_tac `ms' = mem_ssa_process_block bp addr_sp lbl
-    (mem_ssa_process_inst bp addr_sp lbl ms h) insts` >>
+  qabbrev_tac `ms' = mem_ssa_process_block dfg bp addr_sp lbl
+    (mem_ssa_process_inst dfg bp addr_sp lbl ms h) insts` >>
   sg `MAP (\aid. mn_inst_id (THE (FLOOKUP ms'.ms_nodes aid)))
         (fmap_lookup_list
-          (mem_ssa_process_inst bp addr_sp lbl ms h).ms_block_defs lbl) =
+          (mem_ssa_process_inst dfg bp addr_sp lbl ms h).ms_block_defs lbl) =
       MAP (\aid. mn_inst_id (THE (FLOOKUP ms'.ms_nodes aid)))
         (fmap_lookup_list ms.ms_block_defs lbl) ++ [h.inst_id]` >-
   (
@@ -2493,7 +2446,7 @@ Proof
   ) >>
   (* Now apply IH *)
   first_x_assum (qspecl_then [`bp`, `addr_sp`, `lbl`,
-    `mem_ssa_process_inst bp addr_sp lbl ms h`] mp_tac) >>
+    `mem_ssa_process_inst dfg bp addr_sp lbl ms h`] mp_tac) >>
   impl_tac >- metis_tac[process_inst_preserves_fresh] >>
   (* IH gives: sublist (MAP f ms'.bd) (MAP f ms1.bd ++ MAP iid insts) *)
   (* Substitute MAP f ms1.bd = MAP f ms.bd ++ [h.inst_id] *)
@@ -2518,7 +2471,7 @@ QED
 
 (* Helper for h=lbl case of process_blocks_block_defs_iids_sublist *)
 Triviality process_blocks_block_defs_iids_sublist_base:
-  !lbls bp addr_sp fn ms bb h.
+  !lbls dfg bp addr_sp fn ms bb h.
     nodes_fresh ms /\
     ~MEM h lbls /\
     lookup_block h fn.fn_blocks = SOME bb /\
@@ -2528,56 +2481,56 @@ Triviality process_blocks_block_defs_iids_sublist_base:
        aid IN FDOM ms.ms_nodes) ==>
     sublist
       (MAP (\aid. mn_inst_id (THE (FLOOKUP
-         (mem_ssa_process_blocks bp addr_sp fn
-           (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions) lbls).ms_nodes aid)))
+         (mem_ssa_process_blocks dfg bp addr_sp fn
+           (mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions) lbls).ms_nodes aid)))
            (fmap_lookup_list
-         (mem_ssa_process_blocks bp addr_sp fn
-           (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions) lbls).ms_block_defs h))
+         (mem_ssa_process_blocks dfg bp addr_sp fn
+           (mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions) lbls).ms_block_defs h))
       (MAP (\i. i.inst_id) bb.bb_instructions)
 Proof
   rpt strip_tac >>
   (* block_defs for h preserved through process_blocks since ~MEM h lbls *)
   sg `fmap_lookup_list
-    (mem_ssa_process_blocks bp addr_sp fn
-      (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions) lbls).ms_block_defs h =
+    (mem_ssa_process_blocks dfg bp addr_sp fn
+      (mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions) lbls).ms_block_defs h =
     fmap_lookup_list
-      (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions).ms_block_defs h` >-
+      (mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions).ms_block_defs h` >-
   (
-    mp_tac (Q.SPECL [`lbls`, `bp`, `addr_sp`, `fn`,
-      `mem_ssa_process_block bp addr_sp h ms bb.bb_instructions`, `h`]
+    mp_tac (Q.SPECL [`lbls`, `dfg`, `bp`, `addr_sp`, `fn`,
+      `mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions`, `h`]
       process_blocks_defs_uses_local) >>
     simp[]
   ) >>
   simp[] >>
   match_mp_tac sublist_MAP_eq >>
   qexists_tac `\aid. mn_inst_id (THE (FLOOKUP
-    (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions).ms_nodes aid))` >>
+    (mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions).ms_nodes aid))` >>
   reverse conj_tac >- (
     (* Sublist conjunct (was second, now first after reverse) *)
-    mp_tac (Q.SPECL [`bb.bb_instructions`, `bp`, `addr_sp`, `h`, `ms`]
+    mp_tac (Q.SPECL [`dfg`, `bb.bb_instructions`, `bp`, `addr_sp`, `h`, `ms`]
       process_block_block_defs_iids_sublist) >>
     simp[]
   ) >>
   (* Equality conjunct *)
   BETA_TAC >> rpt strip_tac >>
-  sg `x IN FDOM (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions).ms_nodes` >-
+  sg `x IN FDOM (mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions).ms_nodes` >-
   (
-    mp_tac (Q.SPECL [`bb.bb_instructions`, `bp`, `addr_sp`, `h`, `ms`]
+    mp_tac (Q.SPECL [`dfg`, `bb.bb_instructions`, `bp`, `addr_sp`, `h`, `ms`]
       process_block_block_defs_all_distinct_strong) >>
     simp[] >> strip_tac >> res_tac
   ) >>
-  sg `?nd. FLOOKUP (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions).ms_nodes x = SOME nd` >-
+  sg `?nd. FLOOKUP (mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions).ms_nodes x = SOME nd` >-
     metis_tac[flookup_thm] >>
-  sg `nodes_fresh (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions)` >-
+  sg `nodes_fresh (mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions)` >-
   (match_mp_tac process_block_preserves_fresh >> simp[]) >>
-  mp_tac (Q.SPECL [`lbls`, `bp`, `addr_sp`, `fn`,
-    `mem_ssa_process_block bp addr_sp h ms bb.bb_instructions`,
+  mp_tac (Q.SPECL [`lbls`, `dfg`, `bp`, `addr_sp`, `fn`,
+    `mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions`,
     `x`, `nd`] process_blocks_preserves_node) >>
   simp[]
 QED
 
 Triviality process_blocks_block_defs_iids_sublist:
-  !lbls bp addr_sp fn ms lbl bb.
+  !lbls dfg bp addr_sp fn ms lbl bb.
     nodes_fresh ms /\
     ALL_DISTINCT lbls /\
     MEM lbl lbls /\
@@ -2588,9 +2541,9 @@ Triviality process_blocks_block_defs_iids_sublist:
        aid IN FDOM ms.ms_nodes) ==>
     sublist
       (MAP (\aid. mn_inst_id (THE (FLOOKUP
-         (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_nodes aid)))
+         (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_nodes aid)))
            (fmap_lookup_list
-         (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_block_defs lbl))
+         (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_block_defs lbl))
       (MAP (\i. i.inst_id) bb.bb_instructions)
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >>
@@ -2608,14 +2561,14 @@ QED
 
 (* block_defs elements are in FDOM after process_blocks *)
 Triviality process_blocks_block_defs_in_fdom:
-  !lbls bp addr_sp fn ms lbl aid.
+  !lbls dfg bp addr_sp fn ms lbl aid.
     nodes_fresh ms /\
     (!l. ALL_DISTINCT (fmap_lookup_list ms.ms_block_defs l)) /\
     (!l aid. MEM aid (fmap_lookup_list ms.ms_block_defs l) ==>
        aid IN FDOM ms.ms_nodes) /\
     MEM aid (fmap_lookup_list
-      (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_block_defs lbl) ==>
-    aid IN FDOM (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_nodes
+      (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_block_defs lbl) ==>
+    aid IN FDOM (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_nodes
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >- metis_tac[] >>
   rpt gen_tac >> CASE_TAC >> simp[] >> strip_tac >>
@@ -2647,8 +2600,8 @@ Proof
   match_mp_tac sublist_MAP_eq >>
   qexists_tac `\aid. mn_inst_id (THE (FLOOKUP ms_pb.ms_nodes aid))` >>
   reverse conj_tac >- (
-    mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `bp`, `addr_sp`,
-      `fn`, `mem_ssa_init`, `lbl`, `bb`]
+    mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `dfg_build_function fn`,
+      `bp`, `addr_sp`, `fn`, `mem_ssa_init`, `lbl`, `bb`]
       process_blocks_block_defs_iids_sublist) >>
     simp[Abbr `ms_pb`, mem_ssa_init_def, cfgDefsTheory.fmap_lookup_list_def,
          FLOOKUP_DEF, nodes_fresh_def, FDOM_FEMPTY,
@@ -2656,8 +2609,8 @@ Proof
   ) >>
   BETA_TAC >> rpt strip_tac >>
   sg `x IN FDOM ms_pb.ms_nodes` >- (
-    mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `bp`, `addr_sp`,
-      `fn`, `mem_ssa_init`, `lbl`, `x`] process_blocks_block_defs_in_fdom) >>
+    mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `dfg_build_function fn`,
+      `bp`, `addr_sp`, `fn`, `mem_ssa_init`, `lbl`, `x`] process_blocks_block_defs_in_fdom) >>
     simp[Abbr `ms_pb`, mem_ssa_init_def, cfgDefsTheory.fmap_lookup_list_def,
          nodes_fresh_def, FDOM_FEMPTY]
   ) >>
@@ -2679,84 +2632,76 @@ QED
 
 (* inst_def locality: process_inst only modifies inst_def at the processed inst's id *)
 Triviality process_inst_inst_def_local:
-  ∀bp addr_sp lbl ms inst iid.
+  ∀dfg bp addr_sp lbl ms inst iid.
     iid <> inst.inst_id ⇒
-    FLOOKUP (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_inst_def iid =
+    FLOOKUP (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_inst_def iid =
       FLOOKUP ms.ms_inst_def iid
 Proof
   rpt strip_tac >>
   simp[mem_ssa_process_inst_def, LET_THM] >>
-  Cases_on `bp_get_read_location bp inst addr_sp = ml_empty` >>
-  Cases_on `bp_get_write_location bp inst addr_sp = ml_empty` >>
-  simp[FLOOKUP_UPDATE] >> DECIDE_TAC
+  Cases_on `bp_get_read_location dfg bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_write_location dfg bp inst addr_sp = ml_empty` >>
+  gvs[FLOOKUP_UPDATE]
 QED
 
 Triviality process_block_inst_def_local:
-  ∀insts bp addr_sp lbl ms iid.
+  ∀dfg insts bp addr_sp lbl ms iid.
     ~MEM iid (MAP (\i. i.inst_id) insts) ⇒
-    FLOOKUP (mem_ssa_process_block bp addr_sp lbl ms insts).ms_inst_def iid =
+    FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_inst_def iid =
       FLOOKUP ms.ms_inst_def iid
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  gen_tac >> Induct >> simp[mem_ssa_process_block_def] >>
   rpt gen_tac >> strip_tac >>
-  first_x_assum (qspecl_then [`bp`, `addr_sp`, `lbl`,
-    `mem_ssa_process_inst bp addr_sp lbl ms h`, `iid`] mp_tac) >>
-  simp[process_inst_inst_def_local]
+  metis_tac[process_inst_inst_def_local]
 QED
 
 (* process_blocks: inst_def for iid not in block lbl2's instructions is unchanged by processing lbl2 *)
 Triviality process_blocks_inst_def_local:
-  ∀lbls bp addr_sp fn ms iid.
+  ∀lbls dfg bp addr_sp fn ms iid.
     (∀lbl bb. MEM lbl lbls ∧ lookup_block lbl fn.fn_blocks = SOME bb ⇒
        ~MEM iid (MAP (\i. i.inst_id) bb.bb_instructions)) ⇒
-    FLOOKUP (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_inst_def iid =
+    FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_inst_def iid =
       FLOOKUP ms.ms_inst_def iid
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >>
-  rpt gen_tac >> strip_tac >>
-  CASE_TAC >> simp[]
-  >- (first_x_assum match_mp_tac >> metis_tac[])
-  >> first_x_assum (qspecl_then [`bp`, `addr_sp`, `fn`,
-      `mem_ssa_process_block bp addr_sp h ms x.bb_instructions`, `iid`] mp_tac) >>
-  simp[] >>
-  impl_tac >- metis_tac[] >>
-  simp[process_block_inst_def_local]
+  rpt gen_tac >> strip_tac >> CASE_TAC >>
+  metis_tac[process_block_inst_def_local]
 QED
 
 (* lookup_block returns a matching block *)
 (* process_inst: new inst_def entries map to block_defs at the processing label *)
 (* Comprehensive: any inst_def entry from process_inst is in block_defs OR pre-existing *)
 Triviality process_inst_inst_def_block_defs:
-  ∀bp addr_sp lbl ms inst iid did.
-    FLOOKUP (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_inst_def iid = SOME did ⇒
-    MEM did (fmap_lookup_list (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_block_defs lbl) ∨
+  ∀dfg bp addr_sp lbl ms inst iid did.
+    FLOOKUP (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_inst_def iid = SOME did ⇒
+    MEM did (fmap_lookup_list (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_block_defs lbl) ∨
     FLOOKUP ms.ms_inst_def iid = SOME did
 Proof
   rpt gen_tac >>
   simp[mem_ssa_process_inst_def, LET_THM] >>
-  Cases_on `bp_get_read_location bp inst addr_sp = ml_empty` >>
-  Cases_on `bp_get_write_location bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_read_location dfg bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_write_location dfg bp inst addr_sp = ml_empty` >>
   simp[cfgDefsTheory.fmap_lookup_list_def, FLOOKUP_UPDATE, MEM_SNOC] >>
   rpt strip_tac >> Cases_on `inst.inst_id = iid` >> gvs[]
 QED
 
 (* Chain to process_block level *)
 Triviality process_block_inst_def_block_defs:
-  ∀insts bp addr_sp lbl ms iid did.
-    FLOOKUP (mem_ssa_process_block bp addr_sp lbl ms insts).ms_inst_def iid = SOME did ⇒
-    MEM did (fmap_lookup_list (mem_ssa_process_block bp addr_sp lbl ms insts).ms_block_defs lbl) ∨
+  ∀dfg insts bp addr_sp lbl ms iid did.
+    FLOOKUP (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_inst_def iid = SOME did ⇒
+    MEM did (fmap_lookup_list (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_block_defs lbl) ∨
     FLOOKUP ms.ms_inst_def iid = SOME did
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  gen_tac >> Induct >> simp[mem_ssa_process_block_def] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum (qspecl_then [`bp`, `addr_sp`, `lbl`,
-    `mem_ssa_process_inst bp addr_sp lbl ms h`, `iid`, `did`] mp_tac) >>
+    `mem_ssa_process_inst dfg bp addr_sp lbl ms h`, `iid`, `did`] mp_tac) >>
   simp[] >> disch_tac >>
   Cases_on `MEM did (fmap_lookup_list
-    (mem_ssa_process_block bp addr_sp lbl
-       (mem_ssa_process_inst bp addr_sp lbl ms h) insts).ms_block_defs lbl)` >>
+    (mem_ssa_process_block dfg bp addr_sp lbl
+       (mem_ssa_process_inst dfg bp addr_sp lbl ms h) insts).ms_block_defs lbl)` >>
   simp[] >>
-  `FLOOKUP (mem_ssa_process_inst bp addr_sp lbl ms h).ms_inst_def iid =
+  `FLOOKUP (mem_ssa_process_inst dfg bp addr_sp lbl ms h).ms_inst_def iid =
    SOME did` by metis_tac[] >>
   (* process_inst gives: in block_defs[lbl] OR pre-existing *)
   drule process_inst_inst_def_block_defs >> strip_tac >> gvs[] >>
@@ -2768,16 +2713,16 @@ QED
    inst_def[iid] = SOME did implies did ∈ block_defs[lbl]
    where lbl is the block containing iid *)
 Triviality process_blocks_inst_def_block_defs:
-  ∀lbls bp addr_sp fn ms lbl bb iid did.
+  ∀lbls dfg bp addr_sp fn ms lbl bb iid did.
     fn_inst_ids_distinct fn ∧
     ALL_DISTINCT lbls ∧
     MEM lbl lbls ∧
     lookup_block lbl fn.fn_blocks = SOME bb ∧
     MEM iid (MAP (\i. i.inst_id) bb.bb_instructions) ∧
-    FLOOKUP (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_inst_def iid = SOME did ∧
+    FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_inst_def iid = SOME did ∧
     FLOOKUP ms.ms_inst_def iid = NONE ⇒
     MEM did (fmap_lookup_list
-      (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_block_defs lbl)
+      (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_block_defs lbl)
 Proof
   Induct_on `lbls` >> simp[] >> rpt gen_tac >> strip_tac >>
   simp[Once mem_ssa_process_blocks_def] >>
@@ -2792,26 +2737,26 @@ Proof
       `bb'.bb_label = lbl'` by metis_tac[lookup_block_props] >>
       `bb.bb_label = h` by metis_tac[lookup_block_props] >>
       gvs[]) >>
-    `FLOOKUP (mem_ssa_process_blocks bp addr_sp fn
-       (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions) lbls).ms_inst_def iid =
-     FLOOKUP (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions).ms_inst_def iid` by (
+    `FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn
+       (mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions) lbls).ms_inst_def iid =
+     FLOOKUP (mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions).ms_inst_def iid` by (
       match_mp_tac process_blocks_inst_def_local >> simp[] >>
       rpt strip_tac >> res_tac) >>
-    `FLOOKUP (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions).ms_inst_def iid =
+    `FLOOKUP (mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions).ms_inst_def iid =
      SOME did` by fs[Once mem_ssa_process_blocks_def] >>
     drule process_block_inst_def_block_defs >> strip_tac >> gvs[] >>
     `fmap_lookup_list
-       (mem_ssa_process_blocks bp addr_sp fn
-          (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions) lbls).ms_block_defs h =
+       (mem_ssa_process_blocks dfg bp addr_sp fn
+          (mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions) lbls).ms_block_defs h =
      fmap_lookup_list
-       (mem_ssa_process_block bp addr_sp h ms bb.bb_instructions).ms_block_defs h` by (
-      mp_tac (Q.SPECL [`lbls`, `bp`, `addr_sp`, `fn`,
-        `mem_ssa_process_block bp addr_sp h ms bb.bb_instructions`, `h`]
+       (mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions).ms_block_defs h` by (
+      mp_tac (Q.SPECL [`lbls`, `dfg`, `bp`, `addr_sp`, `fn`,
+        `mem_ssa_process_block dfg bp addr_sp h ms bb.bb_instructions`, `h`]
         process_blocks_defs_uses_local) >>
       simp[]) >>
     fs[],
     (* Goal 2: lbl ≠ h, lookup_block h = NONE *)
-    qpat_x_assum `FLOOKUP (mem_ssa_process_blocks _ _ _ ms (h::_)).ms_inst_def _ = SOME _`
+    qpat_x_assum `FLOOKUP (mem_ssa_process_blocks _ _ _ _ ms (h::_)).ms_inst_def _ = SOME _`
       (mp_tac o SIMP_RULE (srw_ss()) [Once mem_ssa_process_blocks_def]) >>
     simp[] >> strip_tac >>
     first_x_assum irule >> simp[] >> metis_tac[],
@@ -2823,11 +2768,11 @@ Proof
       `bb.bb_label = lbl` by metis_tac[lookup_block_props] >>
       `bb_h.bb_label = h` by metis_tac[lookup_block_props] >>
       gvs[]) >>
-    `FLOOKUP (mem_ssa_process_block bp addr_sp h ms bb_h.bb_instructions).ms_inst_def iid =
+    `FLOOKUP (mem_ssa_process_block dfg bp addr_sp h ms bb_h.bb_instructions).ms_inst_def iid =
      FLOOKUP ms.ms_inst_def iid` by (
       match_mp_tac process_block_inst_def_local >> simp[]) >>
     (* Unfold h::lbls in assumption to match goal *)
-    qpat_x_assum `FLOOKUP (mem_ssa_process_blocks _ _ _ ms (h::_)).ms_inst_def _ = SOME _`
+    qpat_x_assum `FLOOKUP (mem_ssa_process_blocks _ _ _ _ ms (h::_)).ms_inst_def _ = SOME _`
       (mp_tac o SIMP_RULE (srw_ss()) [Once mem_ssa_process_blocks_def]) >>
     simp[] >> strip_tac >>
     first_x_assum irule >> simp[] >> metis_tac[]
@@ -2836,17 +2781,17 @@ QED
 
 (* Phase 1+2 composition: inst_def entries map to block_defs entries *)
 Triviality phase12_inst_def_block_defs:
-  ∀bp addr_sp fn order cfg dom ef fuel wl lbl bb iid did.
+  ∀bp addr_sp fn order cfg dom ef fuel wl lbl bb iid did dfg.
     wf_function fn ∧
     ALL_DISTINCT order ∧
     lookup_block lbl fn.fn_blocks = SOME bb ∧
     MEM iid (MAP (λi. i.inst_id) bb.bb_instructions) ∧
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_inst_def iid = SOME did ⇒
     MEM did (fmap_lookup_list
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl).ms_block_defs lbl)
 Proof
   rpt strip_tac >>
@@ -2855,7 +2800,8 @@ Proof
   `FLOOKUP mem_ssa_init.ms_inst_def iid = NONE` by simp[mem_ssa_init_def] >>
   `MEM lbl order` by (
     CCONTR_TAC >> fs[] >>
-    mp_tac (Q.SPECL [`order`, `bp`, `addr_sp`, `fn`, `mem_ssa_init`, `iid`]
+    mp_tac (Q.SPECL [`order`, `dfg`, `bp`, `addr_sp`,
+      `fn`, `mem_ssa_init`, `iid`]
       process_blocks_inst_def_local) >>
     impl_tac
     >- (rpt strip_tac >>
@@ -2979,22 +2925,22 @@ End
 (* --- Phase 1 chain for defs/uses parts of block_maps_correct --- *)
 
 Triviality process_inst_block_maps_du:
-  ∀bp addr_sp blk_lbl ms inst.
+  ∀dfg bp addr_sp blk_lbl ms inst.
     nodes_fresh ms ∧
     (∀lbl aid. MEM aid (fmap_lookup_list ms.ms_block_defs lbl) ⇒
        ∃node. FLOOKUP ms.ms_nodes aid = SOME node ∧ mn_block node = lbl) ∧
     (∀lbl aid. MEM aid (fmap_lookup_list ms.ms_block_uses lbl) ⇒
        ∃node. FLOOKUP ms.ms_nodes aid = SOME node ∧ mn_block node = lbl) ⇒
-    (∀lbl aid. MEM aid (fmap_lookup_list (mem_ssa_process_inst bp addr_sp blk_lbl ms inst).ms_block_defs lbl) ⇒
-       ∃node. FLOOKUP (mem_ssa_process_inst bp addr_sp blk_lbl ms inst).ms_nodes aid = SOME node ∧
+    (∀lbl aid. MEM aid (fmap_lookup_list (mem_ssa_process_inst dfg bp addr_sp blk_lbl ms inst).ms_block_defs lbl) ⇒
+       ∃node. FLOOKUP (mem_ssa_process_inst dfg bp addr_sp blk_lbl ms inst).ms_nodes aid = SOME node ∧
               mn_block node = lbl) ∧
-    (∀lbl aid. MEM aid (fmap_lookup_list (mem_ssa_process_inst bp addr_sp blk_lbl ms inst).ms_block_uses lbl) ⇒
-       ∃node. FLOOKUP (mem_ssa_process_inst bp addr_sp blk_lbl ms inst).ms_nodes aid = SOME node ∧
+    (∀lbl aid. MEM aid (fmap_lookup_list (mem_ssa_process_inst dfg bp addr_sp blk_lbl ms inst).ms_block_uses lbl) ⇒
+       ∃node. FLOOKUP (mem_ssa_process_inst dfg bp addr_sp blk_lbl ms inst).ms_nodes aid = SOME node ∧
               mn_block node = lbl)
 Proof
   rpt gen_tac >> strip_tac >> conj_tac >> rpt gen_tac >> strip_tac >>
-  Cases_on `bp_get_read_location bp inst addr_sp = ml_empty` >>
-  Cases_on `bp_get_write_location bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_read_location dfg bp inst addr_sp = ml_empty` >>
+  Cases_on `bp_get_write_location dfg bp inst addr_sp = ml_empty` >>
   gvs[mem_ssa_process_inst_def, LET_THM, FLOOKUP_UPDATE,
       cfgDefsTheory.fmap_lookup_list_def] >> (
     (* Split on whether lbl = blk_lbl and whether aid is new *)
@@ -3012,48 +2958,48 @@ Proof
 QED
 
 Triviality process_block_block_maps_du:
-  ∀insts bp addr_sp blk_lbl ms.
+  ∀dfg insts bp addr_sp blk_lbl ms.
     nodes_fresh ms ∧
     (∀lbl aid. MEM aid (fmap_lookup_list ms.ms_block_defs lbl) ⇒
        ∃node. FLOOKUP ms.ms_nodes aid = SOME node ∧ mn_block node = lbl) ∧
     (∀lbl aid. MEM aid (fmap_lookup_list ms.ms_block_uses lbl) ⇒
        ∃node. FLOOKUP ms.ms_nodes aid = SOME node ∧ mn_block node = lbl) ⇒
-    (∀lbl aid. MEM aid (fmap_lookup_list (mem_ssa_process_block bp addr_sp blk_lbl ms insts).ms_block_defs lbl) ⇒
-       ∃node. FLOOKUP (mem_ssa_process_block bp addr_sp blk_lbl ms insts).ms_nodes aid = SOME node ∧
+    (∀lbl aid. MEM aid (fmap_lookup_list (mem_ssa_process_block dfg bp addr_sp blk_lbl ms insts).ms_block_defs lbl) ⇒
+       ∃node. FLOOKUP (mem_ssa_process_block dfg bp addr_sp blk_lbl ms insts).ms_nodes aid = SOME node ∧
               mn_block node = lbl) ∧
-    (∀lbl aid. MEM aid (fmap_lookup_list (mem_ssa_process_block bp addr_sp blk_lbl ms insts).ms_block_uses lbl) ⇒
-       ∃node. FLOOKUP (mem_ssa_process_block bp addr_sp blk_lbl ms insts).ms_nodes aid = SOME node ∧
+    (∀lbl aid. MEM aid (fmap_lookup_list (mem_ssa_process_block dfg bp addr_sp blk_lbl ms insts).ms_block_uses lbl) ⇒
+       ∃node. FLOOKUP (mem_ssa_process_block dfg bp addr_sp blk_lbl ms insts).ms_nodes aid = SOME node ∧
               mn_block node = lbl)
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  gen_tac >> Induct >> simp[mem_ssa_process_block_def] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum match_mp_tac >>
   metis_tac[process_inst_block_maps_du, process_inst_preserves_fresh]
 QED
 
 Triviality process_blocks_block_maps_du:
-  ∀lbls bp addr_sp fn ms.
+  ∀lbls dfg bp addr_sp fn ms.
     nodes_fresh ms ∧
     (∀lbl aid. MEM aid (fmap_lookup_list ms.ms_block_defs lbl) ⇒
        ∃node. FLOOKUP ms.ms_nodes aid = SOME node ∧ mn_block node = lbl) ∧
     (∀lbl aid. MEM aid (fmap_lookup_list ms.ms_block_uses lbl) ⇒
        ∃node. FLOOKUP ms.ms_nodes aid = SOME node ∧ mn_block node = lbl) ⇒
-    (∀lbl aid. MEM aid (fmap_lookup_list (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_block_defs lbl) ⇒
-       ∃node. FLOOKUP (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_nodes aid = SOME node ∧
+    (∀lbl aid. MEM aid (fmap_lookup_list (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_block_defs lbl) ⇒
+       ∃node. FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_nodes aid = SOME node ∧
               mn_block node = lbl) ∧
-    (∀lbl aid. MEM aid (fmap_lookup_list (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_block_uses lbl) ⇒
-       ∃node. FLOOKUP (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_nodes aid = SOME node ∧
+    (∀lbl aid. MEM aid (fmap_lookup_list (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_block_uses lbl) ⇒
+       ∃node. FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_nodes aid = SOME node ∧
               mn_block node = lbl)
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >>
   rpt gen_tac >> CASE_TAC >> simp[] >>
   rpt strip_tac >> (
     (* NONE case: skip label, pass ms directly *)
-    TRY (first_x_assum (qspecl_then [`bp`, `addr_sp`, `fn`, `ms`] mp_tac) >>
+    TRY (first_x_assum (qspecl_then [`dfg`, `bp`, `addr_sp`, `fn`, `ms`] mp_tac) >>
          simp[] >> NO_TAC) >>
     (* SOME case: process_block then process_blocks *)
-    first_x_assum (qspecl_then [`bp`, `addr_sp`, `fn`,
-      `mem_ssa_process_block bp addr_sp h ms x.bb_instructions`] mp_tac) >>
+    first_x_assum (qspecl_then [`dfg`, `bp`, `addr_sp`, `fn`,
+      `mem_ssa_process_block dfg bp addr_sp h ms x.bb_instructions`] mp_tac) >>
     simp[] >> impl_tac >>
     metis_tac[process_block_block_maps_du, process_block_preserves_fresh]
   )
@@ -3149,18 +3095,18 @@ Proof
 QED
 
 Triviality phase1_block_maps_correct:
-  ∀bp addr_sp fn order.
+  ∀bp addr_sp fn order dfg.
     block_maps_correct
-      (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
 Proof
   rpt strip_tac >> simp[block_maps_correct_def] >>
   `(∀lbl aid. MEM aid (fmap_lookup_list
-       (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order).ms_block_defs lbl) ⇒
-       ∃node. FLOOKUP (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order).ms_nodes aid = SOME node ∧
+       (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_block_defs lbl) ⇒
+       ∃node. FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_nodes aid = SOME node ∧
               mn_block node = lbl) ∧
    (∀lbl aid. MEM aid (fmap_lookup_list
-       (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order).ms_block_uses lbl) ⇒
-       ∃node. FLOOKUP (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order).ms_nodes aid = SOME node ∧
+       (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_block_uses lbl) ⇒
+       ∃node. FLOOKUP (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order).ms_nodes aid = SOME node ∧
               mn_block node = lbl)` by (
     match_mp_tac (GEN_ALL process_blocks_block_maps_du) >>
     simp[nodes_fresh_def, mem_ssa_init_def, FDOM_FEMPTY,
@@ -3170,14 +3116,14 @@ QED
 
 (* Phase 1+2 output has block_maps_correct *)
 Triviality phase12_block_maps_correct:
-  ∀bp addr_sp fn order cfg dom ef fuel wl.
+  ∀bp addr_sp fn order cfg dom ef fuel wl dfg.
     block_maps_correct
       (mem_ssa_insert_phis
-        (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+        (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
         cfg dom ef fuel wl)
 Proof
   rpt strip_tac >> simp[block_maps_correct_def] >>
-  qabbrev_tac `ms1 = mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order` >>
+  qabbrev_tac `ms1 = mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order` >>
   `nodes_fresh ms1` by simp[Abbr `ms1`, phase1_fresh] >>
   `(∀lbl aid. MEM aid (fmap_lookup_list ms1.ms_block_defs lbl) ⇒
        ∃node. FLOOKUP ms1.ms_nodes aid = SOME node ∧ mn_block node = lbl) ∧
@@ -3203,10 +3149,10 @@ QED
 
 (* Non-phi nodes in phase12 output are at cfg-reachable labels *)
 Triviality phase12_non_phi_reachable:
-  ∀bp addr_sp fn order cfg dom ef fuel wl a node.
+  ∀bp addr_sp fn order cfg dom ef fuel wl a node dfg.
     wf_function fn ∧ order = (cfg_analyze fn).cfg_dfs_pre ∧
     FLOOKUP (mem_ssa_insert_phis
-      (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init order)
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init order)
       cfg dom ef fuel wl).ms_nodes a = SOME node ∧
     (∀blk. node ≠ MnPhi blk) ⇒
     cfg_reachable_of (cfg_analyze fn) (mn_block node)
@@ -3217,7 +3163,7 @@ Proof
   `MEM lbl (cfg_analyze fn).cfg_dfs_pre` by
     (CCONTR_TAC >> imp_res_tac phase12_defs_uses_local >> gvs[]) >>
   assume_tac (Q.SPECL [`bp`, `addr_sp`, `fn`,
-    `(cfg_analyze fn).cfg_dfs_pre`, `cfg`, `dom`, `ef`, `fuel`, `wl`]
+    `(cfg_analyze fn).cfg_dfs_pre`, `cfg`, `dom`, `ef`, `fuel`, `wl`, `dfg`]
     phase12_block_maps_correct) >>
   fs[block_maps_correct_def] >>
   res_tac >> gvs[mn_block_def] >>
@@ -4288,9 +4234,9 @@ QED
 (* Strengthened freshness: all node ids are ≥ lb, given lb ≤ ms_next_id.
    Propagated through each phase; combined with mem_ssa_init gives lb=1. *)
 Triviality process_inst_ids_ge:
-  ∀bp addr_sp lbl ms inst lb aid.
+  ∀dfg bp addr_sp lbl ms inst lb aid.
     (∀a. a ∈ FDOM ms.ms_nodes ⇒ lb ≤ a) ∧ lb ≤ ms.ms_next_id ∧
-    aid ∈ FDOM (mem_ssa_process_inst bp addr_sp lbl ms inst).ms_nodes ⇒
+    aid ∈ FDOM (mem_ssa_process_inst dfg bp addr_sp lbl ms inst).ms_nodes ⇒
     lb ≤ aid
 Proof
   rw[mem_ssa_process_inst_def] >>
@@ -4299,39 +4245,39 @@ Proof
 QED
 
 Triviality process_block_ids_ge:
-  ∀insts bp addr_sp lbl ms lb aid.
+  ∀dfg insts bp addr_sp lbl ms lb aid.
     (∀a. a ∈ FDOM ms.ms_nodes ⇒ lb ≤ a) ∧ lb ≤ ms.ms_next_id ∧
-    aid ∈ FDOM (mem_ssa_process_block bp addr_sp lbl ms insts).ms_nodes ⇒
+    aid ∈ FDOM (mem_ssa_process_block dfg bp addr_sp lbl ms insts).ms_nodes ⇒
     lb ≤ aid
 Proof
-  Induct >> simp[mem_ssa_process_block_def] >>
+  gen_tac >> Induct >> simp[mem_ssa_process_block_def] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum (qspecl_then [`bp`, `addr_sp`, `lbl`,
-    `mem_ssa_process_inst bp addr_sp lbl ms h`, `lb`, `aid`] mp_tac) >>
+    `mem_ssa_process_inst dfg bp addr_sp lbl ms h`, `lb`, `aid`] mp_tac) >>
   impl_tac >- (
     rpt conj_tac
     >- (rpt strip_tac >> match_mp_tac process_inst_ids_ge >> metis_tac[])
-    >- (`ms.ms_next_id ≤ (mem_ssa_process_inst bp addr_sp lbl ms h).ms_next_id` by
+    >- (`ms.ms_next_id ≤ (mem_ssa_process_inst dfg bp addr_sp lbl ms h).ms_next_id` by
           metis_tac[process_inst_next_id_mono] >> simp[])
     >> simp[])
   >> simp[]
 QED
 
 Triviality process_blocks_ids_ge:
-  ∀lbls bp addr_sp fn ms lb aid.
+  ∀lbls dfg bp addr_sp fn ms lb aid.
     (∀a. a ∈ FDOM ms.ms_nodes ⇒ lb ≤ a) ∧ lb ≤ ms.ms_next_id ∧
-    aid ∈ FDOM (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_nodes ⇒
+    aid ∈ FDOM (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_nodes ⇒
     lb ≤ aid
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >>
   rpt gen_tac >> strip_tac >>
   Cases_on `lookup_block h fn.fn_blocks` >> gvs[] >- metis_tac[] >>
-  `(∀a. a ∈ FDOM (mem_ssa_process_block bp addr_sp h ms
+  `(∀a. a ∈ FDOM (mem_ssa_process_block dfg bp addr_sp h ms
       x.bb_instructions).ms_nodes ⇒ lb ≤ a)` by
     (rpt strip_tac >> match_mp_tac process_block_ids_ge >> metis_tac[]) >>
-  `lb ≤ (mem_ssa_process_block bp addr_sp h ms
+  `lb ≤ (mem_ssa_process_block dfg bp addr_sp h ms
       x.bb_instructions).ms_next_id` by
-    (`ms.ms_next_id ≤ (mem_ssa_process_block bp addr_sp h ms
+    (`ms.ms_next_id ≤ (mem_ssa_process_block dfg bp addr_sp h ms
         x.bb_instructions).ms_next_id`
       suffices_by simp[] >>
      simp[process_block_next_id_mono]) >>
@@ -4384,17 +4330,17 @@ Proof
 QED
 
 Triviality process_blocks_next_id_mono:
-  ∀lbls bp addr_sp fn ms.
-    ms.ms_next_id ≤ (mem_ssa_process_blocks bp addr_sp fn ms lbls).ms_next_id
+  ∀lbls dfg bp addr_sp fn ms.
+    ms.ms_next_id ≤ (mem_ssa_process_blocks dfg bp addr_sp fn ms lbls).ms_next_id
 Proof
   Induct >> simp[mem_ssa_process_blocks_def] >>
   rpt gen_tac >>
   Cases_on `lookup_block h fn.fn_blocks` >> simp[] >>
   `ms.ms_next_id ≤
-     (mem_ssa_process_block bp addr_sp h ms x.bb_instructions).ms_next_id`
+     (mem_ssa_process_block dfg bp addr_sp h ms x.bb_instructions).ms_next_id`
     by simp[process_block_next_id_mono] >>
-  first_x_assum (qspecl_then [`bp`, `addr_sp`, `fn`,
-    `mem_ssa_process_block bp addr_sp h ms x.bb_instructions`] mp_tac) >>
+  first_x_assum (qspecl_then [`dfg`, `bp`, `addr_sp`, `fn`,
+    `mem_ssa_process_block dfg bp addr_sp h ms x.bb_instructions`] mp_tac) >>
   simp[]
 QED
 
@@ -4405,29 +4351,19 @@ Triviality build_zero_not_in_nodes:
 Proof
   rpt gen_tac >>
   simp[mem_ssa_build_def, LET_THM, remove_redundant_phis_fields,
-       connect_all_fields, insert_phis_fields, process_blocks_fields] >>
-  RULE_ASSUM_TAC (REWRITE_RULE [arithmeticTheory.EXP_2]) >>
-  REWRITE_TAC [arithmeticTheory.EXP_2] >>
+       connect_all_fields] >>
+  qabbrev_tac `phase1 = mem_ssa_process_blocks (dfg_build_function fn)
+    bp addr_sp fn mem_ssa_init cfg.cfg_dfs_pre` >>
+  `(∀a. a ∈ FDOM mem_ssa_init.ms_nodes ⇒ 1 ≤ a) ∧
+    1 ≤ mem_ssa_init.ms_next_id` by simp[mem_ssa_init_def] >>
+  `∀a. a ∈ FDOM phase1.ms_nodes ⇒ 1 ≤ a` by
+    (simp[Abbr `phase1`] >> metis_tac[process_blocks_ids_ge]) >>
+  `1 ≤ phase1.ms_next_id` by
+    (simp[Abbr `phase1`] >>
+     metis_tac[process_blocks_next_id_mono, arithmeticTheory.LESS_EQ_TRANS]) >>
   strip_tac >>
-  (* Compose: process_blocks_ids_ge + process_blocks_next_id_mono
-     discharge insert_phis_ids_ge preconditions *)
-  mp_tac (MATCH_MP
-    (Q.SPECL [`mem_ssa_process_blocks bp addr_sp fn mem_ssa_init
-       cfg.cfg_dfs_pre`, `cfg`, `dom`, `LENGTH (fn_labels fn)`,
-       `LENGTH (fn_labels fn) * LENGTH (fn_labels fn)`,
-       `MAP FST (fmap_to_alist
-          (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init
-             cfg.cfg_dfs_pre).ms_block_defs)`, `1`]
-       insert_phis_ids_ge)
-    (CONJ (REWRITE_RULE [GSYM mem_ssa_init_def]
-             (SIMP_RULE (srw_ss()) [mem_ssa_init_def]
-               (Q.SPECL [`cfg.cfg_dfs_pre`, `bp`, `addr_sp`, `fn`,
-                          `mem_ssa_init`, `1`] process_blocks_ids_ge)))
-          (REWRITE_RULE [GSYM mem_ssa_init_def]
-             (SIMP_RULE (srw_ss()) [mem_ssa_init_def]
-               (Q.SPECL [`cfg.cfg_dfs_pre`, `bp`, `addr_sp`, `fn`,
-                          `mem_ssa_init`] process_blocks_next_id_mono))))) >>
-  disch_then (qspec_then `0` mp_tac) >> simp[]
+  `1 ≤ (0:num)` by metis_tac[insert_phis_ids_ge] >>
+  fs[]
 QED
 
 (* For mem_ssa_build output, node 0 has no ms_reaching entry *)
@@ -4977,7 +4913,7 @@ Proof
       `LENGTH (fn_labels fn)`,
       `LENGTH (fn_labels fn) * LENGTH (fn_labels fn)`,
       `MAP FST (fmap_to_alist
-        (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init
+        (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init
           (cfg_analyze fn).cfg_dfs_pre).ms_block_defs)`,
       `mn_block bnode`, `bb_a`, `iid`, `did`]
       phase12_inst_def_block_defs) >>
@@ -5072,7 +5008,7 @@ Proof
       `LENGTH (fn_labels fn)`,
       `LENGTH (fn_labels fn) * LENGTH (fn_labels fn)`,
       `MAP FST (fmap_to_alist
-        (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init
+        (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init
           (cfg_analyze fn).cfg_dfs_pre).ms_block_defs)`,
       `mn_block bnode`, `bb`, `iid`, `did`]
       phase12_inst_def_block_defs) >>
@@ -5085,9 +5021,9 @@ Proof
       `LENGTH (fn_labels fn)`,
       `LENGTH (fn_labels fn) * LENGTH (fn_labels fn)`,
       `MAP FST (fmap_to_alist
-        (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init
+        (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init
           (cfg_analyze fn).cfg_dfs_pre).ms_block_defs)`,
-      `a`, `anode`] phase12_node_inst_id_in_block) >>
+      `a`, `anode`, `dfg_build_function fn`] phase12_node_inst_id_in_block) >>
     simp[Abbr `ms2`]) >>
   (* reaching_same_block_is_find_prev_def *)
   `mem_ssa_find_prev_def ms2 bb.bb_instructions (mn_inst_id anode) = SOME b` by (
@@ -5226,7 +5162,7 @@ Proof
       `LENGTH (fn_labels fn)`,
       `LENGTH (fn_labels fn) * LENGTH (fn_labels fn)`,
       `MAP FST (fmap_to_alist
-        (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init
+        (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init
           (cfg_analyze fn).cfg_dfs_pre).ms_block_defs)`,
       `mn_block xnode`, `bb`, `iid`, `did`]
       phase12_inst_def_block_defs) >>
@@ -5239,9 +5175,9 @@ Proof
       `LENGTH (fn_labels fn)`,
       `LENGTH (fn_labels fn) * LENGTH (fn_labels fn)`,
       `MAP FST (fmap_to_alist
-        (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init
+        (mem_ssa_process_blocks (dfg_build_function fn) bp addr_sp fn mem_ssa_init
           (cfg_analyze fn).cfg_dfs_pre).ms_block_defs)`,
-      `x`, `xnode`] phase12_node_inst_id_in_block) >>
+      `x`, `xnode`, `dfg_build_function fn`] phase12_node_inst_id_in_block) >>
     simp[Abbr `ms2`]) >>
   (* inst_def for def_id: original has def_blk, connect_all preserves ms_nodes *)
   `FLOOKUP ms2.ms_nodes def_id = SOME (MnDef def_iid def_blk def_loc)` by
@@ -6059,9 +5995,9 @@ Proof
 QED
 
 Triviality process_blocks_phi_ops_structure_ok_init:
-  !bp fn addr_sp.
+  !dfg bp fn addr_sp.
     phi_ops_structure_ok
-      (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init
          (cfg_analyze fn).cfg_dfs_pre)
       (cfg_analyze fn) (dom_analyze (cfg_analyze fn) fn)
 Proof
@@ -6070,17 +6006,17 @@ Proof
 QED
 
 Triviality insert_phis_phase_phi_ops_structure:
-  !bp fn addr_sp.
+  !bp fn addr_sp dfg.
     wf_function fn ==>
     phi_ops_structure_ok
       (mem_ssa_insert_phis
-         (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init
+         (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init
             (cfg_analyze fn).cfg_dfs_pre)
          (cfg_analyze fn) (dom_analyze (cfg_analyze fn) fn)
          (LENGTH (fn_labels fn))
          (LENGTH (fn_labels fn) * LENGTH (fn_labels fn))
          (MAP FST (fmap_to_alist
-            (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init
+            (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init
                (cfg_analyze fn).cfg_dfs_pre).ms_block_defs)))
       (cfg_analyze fn) (dom_analyze (cfg_analyze fn) fn)
 Proof
@@ -6091,12 +6027,12 @@ Proof
        process_blocks_phi_ops_structure_ok_init] >>
   conj_tac
   >- (spose_not_then ASSUME_TAC >> gvs[] >>
-      mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `bp`, `addr_sp`,
-        `fn`, `mem_ssa_init`, `1`, `0`] process_blocks_ids_ge) >>
+      mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `dfg`,
+        `bp`, `addr_sp`, `fn`, `mem_ssa_init`, `1`, `0`] process_blocks_ids_ge) >>
       simp[mem_ssa_init_def, FDOM_FEMPTY]) >>
   conj_tac
-  >- (mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `bp`, `addr_sp`,
-        `fn`, `mem_ssa_init`] process_blocks_next_id_mono) >>
+  >- (mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `dfg`,
+        `bp`, `addr_sp`, `fn`, `mem_ssa_init`] process_blocks_next_id_mono) >>
       simp[mem_ssa_init_def]) >>
   match_mp_tac process_blocks_block_defs_are_defs >>
   simp[mem_ssa_init_def, nodes_fresh_def, FLOOKUP_DEF,
@@ -6189,31 +6125,31 @@ Proof
 QED
 
 Triviality process_blocks_phi_has_ops_init:
-  !bp fn addr_sp.
+  !dfg bp fn addr_sp.
     phi_has_ops
-      (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init
+      (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init
          (cfg_analyze fn).cfg_dfs_pre)
       (cfg_analyze fn)
 Proof
   simp[phi_has_ops_def, process_blocks_fields,
        mem_ssa_init_def, FLOOKUP_DEF] >>
   rpt gen_tac >>
-  mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `bp`, `addr_sp`,
+  mp_tac (Q.SPECL [`(cfg_analyze fn).cfg_dfs_pre`, `dfg`, `bp`, `addr_sp`,
     `fn`, `mem_ssa_init`, `q`, `blk`] process_blocks_no_new_phi) >>
   simp[mem_ssa_init_def, FLOOKUP_DEF]
 QED
 
 Triviality insert_phis_phase_phi_has_ops:
-  !bp fn addr_sp.
+  !bp fn addr_sp dfg.
     phi_has_ops
       (mem_ssa_insert_phis
-         (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init
+         (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init
             (cfg_analyze fn).cfg_dfs_pre)
          (cfg_analyze fn) (dom_analyze (cfg_analyze fn) fn)
          (LENGTH (fn_labels fn))
          (LENGTH (fn_labels fn) * LENGTH (fn_labels fn))
          (MAP FST (fmap_to_alist
-            (mem_ssa_process_blocks bp addr_sp fn mem_ssa_init
+            (mem_ssa_process_blocks dfg bp addr_sp fn mem_ssa_init
                (cfg_analyze fn).cfg_dfs_pre).ms_block_defs)))
       (cfg_analyze fn)
 Proof

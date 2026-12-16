@@ -89,7 +89,11 @@ Proof
       drule_all runtime_sym_abi_encode_child_prefix >> strip_tac >>
       drule_all runtime_sym_unwrap_value >> strip_tac >>
       asm "encode" drule_all >> strip_tac >>
-      drule_all runtime_sym_abi_encode_child_suffix >> strip_tac >>
+      qpat_assum `abi_encode_child_suffix _ _ _ _ _ = _`
+        (mp_then (Pat `abi_encode_child_suffix _ _ _ _ _ = _`) mp_tac
+          runtime_sym_abi_encode_child_suffix) >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      strip_tac >>
       first_x_assum irule >> simp[] >> metis_tac[])
   >> drule_all abi_encode_value_rows_static_trace >> strip_tac >>
   rev_dxrule runtime_sym_emit_op_result >> simp[is_label_operand_def] >> strip_tac >>
