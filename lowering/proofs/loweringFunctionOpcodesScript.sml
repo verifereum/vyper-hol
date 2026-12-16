@@ -92,7 +92,7 @@ Proof
 QED
 
 Theorem outcomes_free_decode_args:
-  (!opc. MEM opc [ADD; MUL; LT; GT; EQ; AND; NOT; ISZERO; SHR; SHL;
+  (!opc. MEM opc [ADD; MUL; LT; GT; EQ; AND; OR; NOT; ISZERO; SHR; SHL;
      SIGNEXTEND; ASSERT; MLOAD; MSTORE; MCOPY; ALLOCA; JMP; JNZ] ==> P opc) ==>
   !args ce off opc hi base.
   P opc /\ (opc = CALLDATALOAD ==> P CALLDATACOPY) /\
@@ -136,7 +136,7 @@ Proof
 QED
 
 Theorem outcomes_free_register_constructor_args:
-  (!opc. MEM opc [ADD; MUL; LT; GT; EQ; AND; NOT; ISZERO; SHR; SHL;
+  (!opc. MEM opc [ADD; MUL; LT; GT; EQ; AND; OR; NOT; ISZERO; SHR; SHL;
      SIGNEXTEND; ASSERT; MLOAD; MSTORE; MCOPY; ALLOCA; JMP; JNZ] ==> P opc) /\
   P DLOAD /\ P DLOADBYTES ==>
   !args ce off sz st.
@@ -194,7 +194,7 @@ QED
 
 Theorem constructor_prefix_opcode_every:
   (!opc. MEM opc [CALLVALUE; ASSIGN; TLOAD; SLOAD; TSTORE; SSTORE; CODECOPY;
-     RETURN; DLOAD; ADD; MUL; LT; GT; EQ; AND; NOT; ISZERO; SHR; SHL;
+     RETURN; DLOAD; ADD; MUL; LT; GT; EQ; AND; OR; NOT; ISZERO; SHR; SHL;
      SIGNEXTEND; ASSERT; MLOAD; MSTORE; MCOPY; DLOADBYTES; ALLOCA; JMP; JNZ]
      ==> P opc) /\
   (!ce st. ce.ce_func_defaults = cenv.ce_func_defaults /\
@@ -253,7 +253,7 @@ QED
 
 Theorem outcomes_free_constructor_prefix:
   (!opc. MEM opc [CALLVALUE; ASSIGN; TLOAD; SLOAD; TSTORE; SSTORE; CODECOPY;
-     RETURN; DLOAD; ADD; MUL; LT; GT; EQ; AND; NOT; ISZERO; SHR; SHL;
+     RETURN; DLOAD; ADD; MUL; LT; GT; EQ; AND; OR; NOT; ISZERO; SHR; SHL;
      SIGNEXTEND; ASSERT; MLOAD; MSTORE; MCOPY; DLOADBYTES; ALLOCA; JMP; JNZ]
      ==> P opc) /\
   (!ce st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>

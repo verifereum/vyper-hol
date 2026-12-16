@@ -43,6 +43,21 @@ Proof
   simp[exec_pure2_def, AllCaseEqs(), update_var_def] >> rw[] >> simp[]
 QED
 
+Theorem abi_decode_OR_emit_frame[local]:
+  emit_op OR ops st = (v,st') /\
+  run_inst_seq (emitted_insts st st') s = OK t ==>
+  t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
+  t.vs_data_section = s.vs_data_section
+Proof
+  strip_tac >> drule emitted_insts_emit_op >> strip_tac >>
+  qpat_x_assum `run_inst_seq _ _ = _` mp_tac >>
+  qpat_x_assum `emit_op _ _ _ = _` kall_tac >>
+  qpat_x_assum `st'.cs_current_insts = _` kall_tac >>
+  rpt (qpat_x_assum `emitted_insts _ _ = _` SUBST1_TAC) >>
+  simp[run_inst_seq_def, mk_inst_def, Once step_inst_base_def] >>
+  simp[exec_pure2_def, AllCaseEqs(), update_var_def] >> rw[] >> simp[]
+QED
+
 Theorem abi_decode_sequence_chain:
   inst_extends st st1 /\ inst_extends st1 st2 /\
   run_inst_seq (emitted_insts st st1) s = OK s1 /\
@@ -159,6 +174,47 @@ Proof
   strip_tac >>
   imp_res_tac inst_extends_emit_op >> imp_res_tac inst_extends_emit_void >>
   ntac 2 (drule_all abi_decode_sequence_chain >> strip_tac) >>
+  goal_assum (drule_at Any) >> simp[] >> metis_tac[]
+QED
+
+Theorem compile_abi_decode_ptr_bound_sequence:
+  compile_abi_decode_ptr_bound ptr_op parent hi st = ((),st') /\
+  fresh_vars_wrt st s /\ eval_operand ptr_op s = SOME q /\
+  eval_operand parent s = SOME p /\ eval_operand hi s = SOME h /\
+  w2n p <= w2n q /\ w2n q <= w2n h ==>
+  ?t. run_inst_seq (emitted_insts st st') s = OK t /\ fresh_vars_wrt st' t /\
+    (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w) /\
+    t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
+    t.vs_data_section = s.vs_data_section /\ inst_extends st st'
+Proof
+  simp[compile_abi_decode_ptr_bound_def, comp_bind_def] >>
+  pairarg_tac >> strip_tac >> gvs[] >>
+  rpt (pairarg_tac >> gvs[]) >>
+  rename1 `emit_op LT [ptr_op;parent] st = (underflow,c1)` >>
+  rename1 `emit_op GT [ptr_op;hi] c1 = (above,c2)` >>
+  rename1 `emit_op OR [underflow;above] c2 = (bad,c3)` >>
+  rename1 `emit_op ISZERO [bad] c3 = (ok,c4)` >>
+  drule_all emit_op_LT_correct >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts st c1) s = OK s1` >>
+  `eval_operand ptr_op s1 = SOME q /\ eval_operand hi s1 = SOME h` by metis_tac[] >>
+  drule_all emit_op_GT_correct >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts c1 c2) s1 = OK s2` >>
+  gvs[bool_to_word_def] >>
+  `eval_operand underflow s2 = SOME 0w` by metis_tac[] >>
+  drule_all emit_op_OR_correct >> strip_tac >>
+  gvs[WORD_OR_CLAUSES] >>
+  drule_all emit_op_ISZERO_correct >> strip_tac >>
+  gvs[bool_to_word_def] >> `(1w:bytes32) <> 0w` by simp[] >>
+  drule_all emit_void_ASSERT_ok_full >> simp[] >> strip_tac >> gvs[] >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`opc` |-> `LT`] abi_decode_pure_emit_frame)) >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`opc` |-> `GT`] abi_decode_pure_emit_frame)) >> strip_tac >>
+  drule_all abi_decode_OR_emit_frame >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) []
+    (Q.INST [`opc` |-> `ISZERO`] abi_decode_pure_emit_frame)) >> strip_tac >>
+  imp_res_tac inst_extends_emit_op >> imp_res_tac inst_extends_emit_void >>
+  ntac 4 (drule_all abi_decode_sequence_chain >> strip_tac) >>
   goal_assum (drule_at Any) >> simp[] >> metis_tac[]
 QED
 
