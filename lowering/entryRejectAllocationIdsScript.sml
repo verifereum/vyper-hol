@@ -14,7 +14,7 @@ Definition entry_alloca_ids_def:
       MEM i (state_insts sa) \/ i.inst_id < sb.cs_next_id
 End
 
-Theorem entry_ids_trans[local]:
+Theorem entry_ids_trans:
   entry_alloca_ids sa sb /\ entry_alloca_ids sb sc ==> entry_alloca_ids sa sc
 Proof
   rw[entry_alloca_ids_def] >>
@@ -99,21 +99,6 @@ Proof
   simp[compile_abi_arg_ptr_guard_def] >> IF_CASES_TAC >> entry_ids_steps []
 QED
 
-Theorem entry_ids_alloc_buffer[local]:
-  entry_alloca_ids s (SND (compile_alloc_buffer n s))
-Proof
-  simp[compile_alloc_buffer_def] >> entry_ids_steps []
-QED
-
-Theorem entry_ids_create_kwargs[local]:
-  !specs ce s. entry_alloca_ids s (SND (compile_create_kwarg_allocas ce specs s))
-Proof
-  Induct >> simp[compile_create_kwarg_allocas_def, entry_ids_prims] >>
-  gen_tac >> PairCases_on `h` >>
-  simp[compile_create_kwarg_allocas_def] >>
-  rpt gen_tac >> entry_ids_steps [entry_ids_alloc_buffer]
-QED
-
 Theorem entry_ids_lower_default[local]:
   entry_alloca_ids s (SND (lower_value compile_expr ce ty e s)) /\
   entry_alloca_ids s (SND (compile_store_bytestring src dst s))
@@ -122,7 +107,7 @@ Proof
   simp[lower_value_alloca_ids, store_bytestring_alloca_ids]
 QED
 
-Theorem entry_ids_init_kwargs[local]:
+Theorem entry_ids_init_kwargs:
   !vars ce off k hi s. entry_alloca_ids s (SND (compile_init_kwargs ce vars off k hi s))
 Proof
   Induct >> simp[compile_init_kwargs_def, entry_ids_prims] >>
@@ -134,52 +119,13 @@ Proof
        entry_ids_decoder, entry_ids_ptr_guard]
 QED
 
-Theorem entry_ids_entry_checks[local]:
+Theorem entry_ids_entry_checks:
   entry_alloca_ids s (SND (compile_entry_checks n payable s))
 Proof
   simp[compile_entry_checks_def] >>
   rpt (FIRST [irule entry_ids_bind, irule entry_ids_ignore, IF_CASES_TAC] >>
        rpt conj_tac >> rpt gen_tac >> BETA_TAC) >>
   simp[entry_ids_emit, entry_ids_prims]
-QED
-
-Theorem entry_ids_group_entries[local]:
-  !entries m common vars off s.
-    entry_alloca_ids s (SND (compile_group_entries m entries common vars off s))
-Proof
-  Induct >> simp[compile_group_entries_def, entry_ids_prims] >>
-  gen_tac >> PairCases_on `h` >>
-  simp[compile_group_entries_def, compile_entry_point_kwargs_def] >>
-  rpt gen_tac >> entry_ids_steps [entry_ids_init_kwargs, entry_ids_entry_checks]
-QED
-
-Theorem entry_ids_selector_checks[local]:
-  !sels m s. entry_alloca_ids s (SND (compile_selector_checks m sels s))
-Proof
-  Induct >> simp[compile_selector_checks_def, entry_ids_prims] >>
-  gen_tac >> PairCases_on `h` >> simp[compile_selector_checks_def] >>
-  rpt gen_tac >> entry_ids_steps []
-QED
-
-Theorem entry_ids_external_groups[local]:
-  !groups m s. entry_alloca_ids s (SND (compile_external_groups m groups s))
-Proof
-  Induct >> simp[compile_external_groups_def, entry_ids_prims] >>
-  Cases
-  >- (rename1 `ExternalSingle selector pkg` >> PairCases_on `selector` >>
-      gen_tac >> PURE_ONCE_REWRITE_TAC[compile_external_groups_def] >>
-      entry_ids_steps [entry_ids_selector_checks]) >>
-  gen_tac >> PURE_ONCE_REWRITE_TAC[compile_external_groups_def] >>
-  entry_ids_steps [entry_ids_create_kwargs, entry_ids_group_entries]
-QED
-
-Theorem entry_ids_group_dispatch:
-  compile_group_dispatch_linear groups fallback sa = (jobs,sb) ==>
-  entry_alloca_ids sa sb
-Proof
-  `entry_alloca_ids sa (SND (compile_group_dispatch_linear groups fallback sa))` by
-    (simp[compile_group_dispatch_linear_def] >> entry_ids_steps [entry_ids_external_groups]) >>
-  strip_tac >> fs[]
 QED
 
 val entry_mono_primitives = [ci_mono_comp_return, ci_mono_emit_op,
@@ -220,7 +166,7 @@ Theorem entry_legacy_jobs_ci_mono:
 Proof
   Induct >> simp[compile_external_fn_bodies_def, ci_mono_comp_return] >>
   gen_tac >> PairCases_on `h` >>
-  simp[compile_external_fn_bodies_def] >>
+  simp[compile_external_fn_bodies_def, compile_external_fn_body_def] >>
   rpt gen_tac >> entry_mono_steps [entry_legacy_body_ci_mono, compile_entry_checks_ci_mono]
 QED
 

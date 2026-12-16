@@ -603,14 +603,14 @@ Proof
        bool_to_word_def]
 QED
 
-Theorem selector_hit_label_mem[local]:
+Theorem selector_hit_label_mem:
   !sels. selector_hit m sels = SOME lbl ==> MEM lbl (MAP SND sels)
 Proof
   Induct >> simp[selector_hit_def] >> Cases >>
   simp[selector_hit_def, AllCaseEqs()] >> metis_tac[]
 QED
 
-Theorem linear_selected_open_head_counter[local]:
+Theorem linear_selected_open_head_counter:
   linear_runtime_selected_open ((sel,FST pkg)::sels) packages mid st pkg opened ==>
   opened.cs_next_var = SUC st.cs_next_var
 Proof
@@ -622,7 +622,7 @@ Proof
       new_block_def, LET_THM, arithmeticTheory.ADD1]
 QED
 
-Theorem linear_selected_open_tail[local]:
+Theorem linear_selected_open_tail:
   linear_runtime_selected_open ((sel,lbl)::sels) packages mid st pkg opened /\
   lbl <> FST pkg /\
   ALOOKUP packages lbl = SOME ext /\
