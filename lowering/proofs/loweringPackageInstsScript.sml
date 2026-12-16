@@ -44,6 +44,43 @@ Proof
   Cases_on `abi_encode_exit_placement h` >> simp[place_abi_encode_exit_mem]
 QED
 
+Theorem place_abi_encode_exit_entry[local]:
+  (place_abi_encode_exit blocks labels = [] <=> blocks = []) /\
+  HD (place_abi_encode_exit blocks labels) = HD blocks /\
+  (!bb. MEM bb (TL (place_abi_encode_exit blocks labels)) <=> MEM bb (TL blocks))
+Proof
+  PairCases_on `labels` >> simp[place_abi_encode_exit_def] >>
+  BasicProvers.every_case_tac >> simp[] >>
+  imp_res_tac split_blocks_at_partition >>
+  rename1 `blocks = prefix ++ body_bb::rest` >>
+  Cases_on `prefix` >> gvs[MEM_APPEND] >> metis_tac[]
+QED
+
+Theorem order_abi_encode_blocks_entry:
+  !blocks.
+    (order_abi_encode_blocks blocks = [] <=> blocks = []) /\
+    HD (order_abi_encode_blocks blocks) = HD blocks /\
+    (!bb. MEM bb (TL (order_abi_encode_blocks blocks)) <=> MEM bb (TL blocks))
+Proof
+  `!scan blocks.
+      let moved = FOLDL
+        (\placed bb. case abi_encode_exit_placement bb of
+                        NONE => placed | SOME pair => place_abi_encode_exit placed pair)
+        blocks scan in
+      (moved = [] <=> blocks = []) /\ HD moved = HD blocks /\
+      (!bb. MEM bb (TL moved) <=> MEM bb (TL blocks))`
+    suffices_by simp[order_abi_encode_blocks_def] >>
+  simp[LET_THM] >> Induct >> simp[] >> gen_tac >>
+  Cases_on `abi_encode_exit_placement h` >> simp[place_abi_encode_exit_entry]
+QED
+
+Theorem order_abi_encode_blocks_fn_insts_mem:
+  MEM inst (fn_insts (func with fn_blocks := order_abi_encode_blocks func.fn_blocks)) <=>
+  MEM inst (fn_insts func)
+Proof
+  simp[fn_insts_def, MEM_fn_insts_blocks_iff, order_abi_encode_blocks_mem]
+QED
+
 Theorem extract_context_with_internals_every:
   extract_context_with_internals entry internals st = SOME (ctx,data) /\
   EVERY P (state_insts st) ==>
