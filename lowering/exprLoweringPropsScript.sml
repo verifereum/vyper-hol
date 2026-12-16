@@ -240,7 +240,7 @@ End
 
 (* Room in func's frame and in the frames of the functions it can call:
    the frontier, func's allocations still to come, and one frame of the
-   unit's size for each function func can reach in ctx stay below 2 ** 256.
+   unit's size for each function func can reach in ctx stay below 2 ** 254.
    func is ctx's function of its name and is on no call cycle, so a callee
    reaches fewer functions than its caller, and a callee, which starts at
    the caller's frontier (setup_callee), has room too (alloca_room_callee).
@@ -258,7 +258,7 @@ Definition alloca_room_def:
          ~TC (fn_directly_calls ctx) g g) /\
     ss.vs_alloca_next + pending_alloca_size func ss +
     CARD {g | TC (fn_directly_calls ctx) func.fn_name g} *
-      unit_alloca_frame ctx < dimword (:256)
+      unit_alloca_frame ctx < 2 ** 254
 End
 
 (* Dynamic scratch starts above the complete reserved static allocation charge.
@@ -632,7 +632,8 @@ QED
 Theorem alloca_room_next_lt:
   !func ss ctx. alloca_room ctx func ss ==> ss.vs_alloca_next < dimword (:256)
 Proof
-  rw[alloca_room_def] >> decide_tac
+  rw[alloca_room_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+  decide_tac
 QED
 
 Theorem SUM_MAP_FILTER_mono[local]:
@@ -673,7 +674,8 @@ Proof
      `inst`, `fn_insts func`] mp_tac SUM_MAP_FILTER_drop >>
   impl_tac >- simp[] >> strip_tac >>
   `alloca_lit_size inst = w2n n` by simp[alloca_lit_size_def] >>
-  fs[alloca_room_def, pending_alloca_size_def]
+  fs[alloca_room_def, pending_alloca_size_def,
+     wordsTheory.dimword_def, venomLayoutTheory.dimindex_256]
 QED
 
 
@@ -3273,6 +3275,25 @@ Proof
   IF_CASES_TAC >> simp[ci_mono_comp_return, ci_mono_emit_op]
 QED
 
+Theorem ci_mono_compile_abi_decode_ptr_bound[local]:
+  !ptr_op parent_op hi sa.
+    ci_mono sa (SND (compile_abi_decode_ptr_bound ptr_op parent_op hi sa))
+Proof
+  rpt gen_tac >> rewrite_tac[abiEncoderTheory.compile_abi_decode_ptr_bound_def] >>
+  ntac 4 (ho_match_mp_tac ci_mono_bind >>
+    conj_tac >- simp[ci_mono_emit_op] >> rpt gen_tac) >>
+  simp[ci_mono_emit_void]
+QED
+
+Theorem ci_mono_compile_abi_decode_end_check[local]:
+  !end_op hi sa. ci_mono sa (SND (compile_abi_decode_end_check end_op hi sa))
+Proof
+  rpt gen_tac >> rewrite_tac[abiEncoderTheory.compile_abi_decode_end_check_def] >>
+  ntac 2 (ho_match_mp_tac ci_mono_bind >>
+    conj_tac >- simp[ci_mono_emit_op] >> rpt gen_tac) >>
+  simp[ci_mono_emit_void]
+QED
+
 Theorem ci_mono_compile_getelemptr_abi[local]:
   ∀ src_op is_dyn abi_offset load_opc base_op hi_op sa.
     ci_mono sa (SND (compile_getelemptr_abi src_op is_dyn abi_offset load_opc base_op hi_op sa))
@@ -3285,10 +3306,8 @@ Proof
   ntac 2 (ho_match_mp_tac ci_mono_bind >> conj_tac
     >- simp[ci_mono_emit_op] >> rpt gen_tac) >>
   ho_match_mp_tac ci_mono_ignore_bind >> conj_tac
-  >- (IF_CASES_TAC >- simp[ci_mono_comp_return] >> rpt gen_tac >>
-      ntac 2 (ho_match_mp_tac ci_mono_bind >> conj_tac
-        >- simp[ci_mono_emit_op] >> rpt gen_tac) >>
-      simp[ci_mono_emit_void]) >> simp[ci_mono_comp_return]
+  >- (IF_CASES_TAC >> simp[ci_mono_comp_return, ci_mono_compile_abi_decode_ptr_bound]) >>
+  simp[ci_mono_comp_return]
 QED
 
 Theorem ci_mono_compile_abi_decode_range_check[local]:
@@ -3301,8 +3320,8 @@ Proof
 QED
 
 Theorem ci_mono_compile_abi_decode_head_check[local]:
-  !src hi sa. ci_mono sa (SND
-    ((if hi = Lit 0w then comp_return (Lit 0w)
+  !src hi load_opc sa. ci_mono sa (SND
+    ((if hi = Lit 0w \/ load_opc = MLOAD then comp_return (Lit 0w)
       else do head_end <- emit_op ADD [src; Lit 32w];
               compile_abi_decode_range_check src head_end hi;
               comp_return head_end
@@ -3327,10 +3346,9 @@ Proof
     conj_tac >- simp[ci_mono_emit_op] >> rpt strip_tac) >>
   ho_match_mp_tac ci_mono_ignore_bind >> conj_tac
   >- (IF_CASES_TAC >- simp[ci_mono_comp_return] >> rpt gen_tac >>
-      ntac 2 (ho_match_mp_tac ci_mono_bind >>
-        conj_tac >- simp[ci_mono_emit_op] >> rpt strip_tac) >>
       ho_match_mp_tac ci_mono_ignore_bind >>
-      conj_tac >- simp[ci_mono_emit_void] >> rpt strip_tac >>
+      conj_tac >- simp[ci_mono_compile_abi_decode_ptr_bound] >> rpt strip_tac >>
+      IF_CASES_TAC >- simp[ci_mono_comp_return] >> rpt gen_tac >>
       ho_match_mp_tac ci_mono_bind >>
       conj_tac >- simp[ci_mono_emit_op] >> rpt strip_tac >>
       simp[ci_mono_compile_abi_decode_range_check]) >>
@@ -3572,16 +3590,25 @@ Proof
 QED
 
 Theorem ci_mono_compile_abi_decode_bytes_bound[local]:
-  ∀src_op hi_op len_op sa.
+  ∀src_op data_start hi_op len_op load_opc sa.
     ci_mono sa
       (SND
         ((if hi_op = Lit 0w then return ()
+          else if load_opc = MLOAD then
+            do head_end <- emit_op ADD [src_op; Lit 32w];
+               item_end <- emit_op ADD [head_end; len_op];
+               compile_abi_decode_end_check item_end hi_op
+            od
           else
-            do data_end <- emit_op ADD [src_op; len_op];
-               compile_abi_decode_range_check src_op data_end hi_op
+            do data_end <- emit_op ADD [data_start; len_op];
+               compile_abi_decode_range_check data_start data_end hi_op
             od) sa))
 Proof
   rpt gen_tac >> IF_CASES_TAC >- simp[ci_mono_comp_return] >>
+  rpt gen_tac >> IF_CASES_TAC >> simp[]
+  >- (ntac 2 (ho_match_mp_tac ci_mono_bind >>
+        conj_tac >- simp[ci_mono_emit_op] >> rpt gen_tac) >>
+      simp[ci_mono_compile_abi_decode_end_check]) >>
   ho_match_mp_tac ci_mono_bind >>
   conj_tac >- simp[ci_mono_emit_op] >> rpt strip_tac >>
   simp[ci_mono_compile_abi_decode_range_check]
@@ -3629,9 +3656,9 @@ Proof
       ho_match_mp_tac ci_mono_ignore_bind >> conj_tac
       >- (irule ci_mono_compile_abi_decode_bytes_bound) >>
       rpt strip_tac >> IF_CASES_TAC
-      >- (Cases_on `load_opc` >> simp[ci_mono_emit_void]) >>
-      ntac 4 (db ci_mono_emit_op) >> dib ci_mono_emit_void >>
-      db ci_mono_emit_op >> simp[ci_mono_emit_void])
+      >- (ntac 6 (db ci_mono_emit_op) >> dib ci_mono_emit_void >>
+          simp[ci_mono_emit_void]) >>
+      Cases_on `load_opc` >> simp[ci_mono_emit_void])
   (* DecDynArray *)
   >- (rpt strip_tac >> rewrite_tac[c2] >> BETA_TAC >>
       db ci_mono_compile_abi_decode_head_check >>
@@ -3640,9 +3667,11 @@ Proof
       ho_match_mp_tac ci_mono_ignore_bind >> conj_tac >- (
         IF_CASES_TAC >> gvs[]
         >- simp[ci_mono_comp_return]
-        >> rpt strip_tac >>
-           ntac 2 (db ci_mono_emit_op) >>
-           simp[ci_mono_compile_abi_decode_range_check]) >>
+        >> rpt strip_tac >> IF_CASES_TAC >> simp[]
+        >- (ntac 3 (db ci_mono_emit_op) >>
+            simp[ci_mono_compile_abi_decode_end_check]) >>
+        ntac 2 (db ci_mono_emit_op) >>
+        simp[ci_mono_compile_abi_decode_range_check]) >>
       rpt strip_tac >>
       db ci_mono_emit_op >> dib ci_mono_emit_void >>
       simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC >> gvs[]
@@ -3656,7 +3685,11 @@ Proof
       >- (qpat_x_assum `∀static_sz. _ ∧ hi_op = Lit 0w ⇒ _`
             (qspec_then `FOLDR (λ(_0,abi_sz,_1) acc. abi_sz + acc) 0 elems` mp_tac) >>
           simp[]) >>
-      db ci_mono_emit_op >> dib ci_mono_compile_abi_decode_range_check >>
+      db ci_mono_emit_op >>
+      ho_match_mp_tac ci_mono_ignore_bind >> conj_tac
+      >- (IF_CASES_TAC >> simp[ci_mono_compile_abi_decode_end_check,
+                               ci_mono_compile_abi_decode_range_check]) >>
+      rpt strip_tac >>
       qpat_x_assum `∀static_sz. _ ∧ hi_op ≠ Lit 0w ⇒ _`
         (qspec_then `FOLDR (λ(_0,abi_sz,_1) acc. abi_sz + acc) 0 elems` mp_tac) >>
       simp[])
@@ -3719,6 +3752,7 @@ Proof
   ho_match_mp_tac ci_mono_ignore_bind >> conj_tac >- simp[ci_mono_emit_inst] >> rpt strip_tac >>
   ho_match_mp_tac ci_mono_ignore_bind >> conj_tac >- simp[ci_mono_new_block] >> rpt strip_tac >>
   ho_match_mp_tac ci_mono_bind >> conj_tac >- simp[ci_mono_compile_return_value_decode] >> rpt strip_tac >>
+  ho_match_mp_tac ci_mono_bind >> conj_tac >- simp[ci_mono_emit_op] >> rpt strip_tac >>
   ho_match_mp_tac ci_mono_ignore_bind >> conj_tac >-
     simp[cj 1 ci_mono_compile_abi_decode] >> rpt strip_tac >>
   ho_match_mp_tac ci_mono_ignore_bind >> conj_tac >- simp[ci_mono_emit_inst] >> rpt strip_tac >>
@@ -3937,6 +3971,8 @@ IF_CASES_TAC >> gvs[]
 >> irule ci_mono_bind >> simp[ci_mono_compile_alloc_buffer] >>
 rpt strip_tac >>
 irule ci_mono_bind >> simp[ci_mono_compile_return_value_decode] >>
+rpt strip_tac >>
+ho_match_mp_tac ci_mono_bind >> conj_tac >- simp[ci_mono_emit_op] >>
 rpt strip_tac >>
 irule ci_mono_ignore_bind >> conj_tac
 >- simp[ci_mono_compile_abi_decode]

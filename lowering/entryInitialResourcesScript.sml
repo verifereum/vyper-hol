@@ -9,7 +9,7 @@ Theorem initial_alloca_room:
   (!g. TC (fn_directly_calls ctx) func.fn_name g ==>
        ~TC (fn_directly_calls ctx) g g) /\
   s.vs_alloca_next = 0 /\
-  unit_alloca_budget ctx < dimword (:256) ==>
+  unit_alloca_budget ctx < 2 ** 254 ==>
   alloca_room ctx func s
 Proof
   strip_tac >>
