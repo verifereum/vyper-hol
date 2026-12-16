@@ -11,6 +11,7 @@ Ancestors
   algebraicOptWfProofs[qualified,ignore_grammar]
   algebraicOptShapeProofs[qualified,ignore_grammar]
   assignElimCorrectness[qualified,ignore_grammar]
+  rtaSupplyProofs[qualified,ignore_grammar]
 
 Theorem strip_dalloca_restores_scan[local]:
   fcg_scan_function (strip_dalloca_restores fn) = fcg_scan_function fn
@@ -380,25 +381,16 @@ Proof
     rtaDefsTheory.mk_assert_inst_def, rtaDefsTheory.mk_jmp_inst_def, MEM]
 QED
 
-Triviality rta_transform_insts_supply_invoke:
-  !insts s out s' i.
-    rtaDefs$rta_transform_insts_supply fn s insts = (out,s') /\
-    MEM i out /\ i.inst_opcode = INVOKE ==> MEM i insts
-Proof
-  Induct >> simp[rtaDefsTheory.rta_transform_insts_supply_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  metis_tac[rta_transform_inst_supply_invoke]
-QED
-
 Triviality rta_transform_blocks_supply_invoke:
   !bbs s out s' i bb.
     rtaDefs$rta_transform_blocks_supply fn s bbs = (out,s') /\
     MEM bb out /\ MEM i bb.bb_instructions /\ i.inst_opcode = INVOKE ==>
     ?source. MEM source bbs /\ MEM i source.bb_instructions
 Proof
-  Induct >> simp[rtaDefsTheory.rta_transform_blocks_supply_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  metis_tac[rta_transform_insts_supply_invoke]
+  rpt strip_tac >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.INST [`Q` |-> `\j. j = i`]
+    rtaSupplyProofsTheory.rta_transform_blocks_supply_property_origin)) >>
+  metis_tac[rta_transform_inst_supply_invoke]
 QED
 
 Triviality ac_merge_inst_invoke:
