@@ -1392,51 +1392,6 @@ Proof
   metis_tac[mm_local_prefix_old_use]
 QED
 
-Theorem mm_local_prefix_old_use_origin[local]:
-  k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
-  MEM i bb.bb_instructions /\ MEM v (venomInst$inst_uses i) /\
-  MEM v supply.irs_used_vars ==> MEM i (EL index fn0.fn_blocks).bb_instructions
-Proof
-  metis_tac[mm_local_prefix_old_use]
-QED
-
-Theorem mm_local_prefix_original_use_origin[local]:
-  k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
-  ir_supply_covers_fn supply fn0 /\ MEM v (irSupply$fn_ir_vars fn0) /\
-  MEM i bb.bb_instructions /\ MEM v (venomInst$inst_uses i) ==>
-  MEM i (EL index fn0.fn_blocks).bb_instructions
-Proof
-  rpt strip_tac >> irule mm_local_prefix_old_use_origin >>
-  gvs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM] >> metis_tac[]
-QED
-
-Theorem mm_local_prefix_original_consumer[local]:
-  k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
-  ir_supply_covers_fn supply fn0 /\ MEM v (irSupply$fn_ir_vars fn0) /\
-  index < LENGTH fn0.fn_blocks /\
-  MEM i bb.bb_instructions /\ MEM v (venomInst$inst_uses i) ==>
-  MEM i (fn_insts fn0)
-Proof
-  rpt strip_tac >>
-  drule_all mm_local_prefix_original_use_origin >> strip_tac >>
-  irule venomFnInstsProofsTheory.MEM_fn_insts >>
-  qexists_tac `EL index fn0.fn_blocks` >> simp[EL_MEM]
-QED
-
-Theorem mm_local_prefix_original_uses[local]:
-  k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
-  ir_supply_covers_fn supply fn0 /\ MEM v (irSupply$fn_ir_vars fn0) /\
-  index < LENGTH fn0.fn_blocks /\
-  MEM i bb.bb_instructions /\ MEM v (venomInst$inst_uses i) ==>
-  MEM i (dfg_get_uses (dfg_build_function fn0) v)
-Proof
-  rpt strip_tac >>
-  irule dfgAnalysisPropsTheory.dfg_build_function_uses_complete >>
-  conj_tac
-  >- (drule_all mm_local_prefix_original_consumer >> simp[]) >>
-  gvs[venomInstTheory.inst_uses_def]
-QED
-
 Theorem mm_local_scan_lookup_step:
   FLOOKUP (scan_inst dfg mode ss inst).ss_loads v = SOME a ==>
   FLOOKUP ss.ss_loads v = SOME a \/
