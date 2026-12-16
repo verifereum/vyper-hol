@@ -71,6 +71,16 @@ Proof
   metis_tac[constant_expr_gas_shadow]
 QED
 
+Theorem runtime_constant_nonbytes_lowered_type:
+  !ce e. runtime_constant_expr mods e /\ ~is_bytestring_type (expr_type e) ==>
+    lowered_value_type ce e = expr_type e
+Proof
+  ho_match_mp_tac lowered_value_type_ind >>
+  simp[lowered_value_type_def, runtime_constant_expr_def,
+       runtime_constant_builtin_def, constant_builtin_def,
+       constant_type_builtin_def, is_bytestring_type_def, expr_type_def]
+QED
+
 Theorem runtime_default_compile_defaults_size[local]:
   cenv_defaults_size (ce with ce_vars := vars) = cenv_defaults_size ce
 Proof

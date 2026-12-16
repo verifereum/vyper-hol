@@ -1008,6 +1008,17 @@ Proof
   runtime_region_tac []
 QED
 
+Theorem runtime_region_store_typed[local]:
+  compile_state_ok s ==>
+  peak_target_region_step w a {} s
+    (SND (compile_store_memory_typed ce dst dt src st s))
+Proof
+  strip_tac >> irule runtime_region_no_reserved >>
+  irule peak_target_region_step_from_open >> irule peak_copy_step_to_region_step >>
+  Cases_on `compile_store_memory_typed ce dst dt src st s` >>
+  simp[] >> metis_tac[peak_typed_copy_step]
+QED
+
 Theorem runtime_region_init_kwargs[local]:
   !vars ce off n hi a s.
     compile_state_ok s /\
@@ -1023,7 +1034,7 @@ Proof
   >- runtime_region_tac [runtime_region_abi_helpers, runtime_region_calldata_decode] >>
   irule runtime_bind >> simp[] >> conj_tac
   >- (rpt strip_tac >> irule runtime_ignore >> simp[] >>
-      runtime_region_tac [runtime_region_store_bytestring]) >>
+      runtime_region_tac [runtime_region_store_bytestring, runtime_region_store_typed]) >>
   simp[exprLoweringTheory.lower_value_def] >> irule runtime_step_bind_result >>
   simp[] >> reverse conj_tac >- (irule runtime_region_no_reserved >> simp[]) >>
   Cases_on `compile_expr ce h2 h3 s` >> simp[] >> strip_tac >>

@@ -521,7 +521,9 @@ Proof
         simp[default_ops opcode_every_emit_void] >>
         IF_CASES_TAC >>
         simp[default_ops opcode_every_emit_void,
-             DISCH_ALL (cj 2 (UNDISCH (default_ops outcomes_free_bytestring_copy)))])
+             DISCH_ALL (cj 2 (UNDISCH (default_ops outcomes_free_bytestring_copy)))] >>
+        IF_CASES_TAC >> simp[default_ops opcode_every_emit_void,
+                            cj 1 (default_ops typed_copy_opcodes)])
      >> rpt strip_tac >> first_assum (irule o SRULE []) >> simp[])
   >> simp[]
 QED

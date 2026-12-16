@@ -6,22 +6,51 @@ Ancestors
   loweringPosts bodyPtrDefs loweringStateRelDefs typedCopyOriginPtrBase
   bodyPtrMakeArrayCopyStateFrame bodyFullEmptyFrame bodySimFull robustCopyTransportPtr
   gasOutcomeFullCompose bodyFullPathHistory vyperStorageFootprint vyperTypeExprResult vyperTypeExprSoundness
-  exprSimSource valueEncodingTyping vyperContext vyperAST vyperTypeContract
+  exprSimSource valueEncodingTyping valueEncodingProps vyperContext vyperAST vyperTypeContract
   vyperTypeInvariants loweringShapeDefs ptrDiscipline
-  venomState venomMemDefs compileEnv finite_map arithmetic
+  venomState venomMemDefs compileEnv context vyperValue finite_map list arithmetic
   vyperTypeArgFits vyperTypeSystem valueCopyBytes exprSimMemDefs eventTopicValueProps
+  exprSimLayoutTransport bodyDeclMemoryCore runtimeDefaultCompile
+  typedCopyOriginPtr exprPtrUnwrapFacts exprSimAggregateChildren
+  internalReturnMemoryMem bodyInvCodeProps exprSimHypsDefs bodySim[qualified]
 
-Theorem strictly_fitted_default_bytestring[local]:
-  (!t u. arg_type_fits t u ==> t <> u /\ is_bytes_or_string_type u ==>
-     is_bytestring_type t /\ is_bytestring_type u) /\
-  (!ts us. arg_types_fit ts us ==> T)
+Theorem fitted_zero_slot_type_eq[local]:
+  (!sty dty sv. arg_type_fits sty dty /\
+    evaluate_type tenv sty = SOME sv /\ type_slot_size sv = 0 ==> sty = dty) /\
+  (!stys dtys svs. arg_types_fit stys dtys /\
+    OPT_MMAP (evaluate_type tenv) stys = SOME svs /\
+    type_slot_size_list svs = 0 ==> stys = dtys)
 Proof
   ho_match_mp_tac arg_type_fits_ind >>
-  rw[arg_type_fits_def, is_bytestring_type_def, is_bytes_or_string_type_def]
+  rw[arg_type_fits_def, evaluate_type_def, AllCaseEqs(),
+     type_slot_size_def, evaluate_types_OPT_MMAP, OPT_MMAP_def] >>
+  gvs[evaluate_type_def, type_slot_size_def,
+      evaluate_types_OPT_MMAP, OPT_MMAP_def] >>
+  metis_tac[]
+QED
+
+Triviality empty_locals_value_disjoint:
+  expr_val_at (ce with ce_vars := FEMPTY) cx sty sa mid ee v src t /\
+  evaluate_type (get_tenv cx) sty = SOME av /\ ~is_word_type sty /\
+  eval_operand src t = SOME a /\ 0 < val_footprint av v /\
+  allocas_non_overlapping t /\ oid < sa.cs_next_id /\
+  FLOOKUP t.vs_allocas oid = SOME (w2n b,n) ==>
+  w2n a + val_footprint av v <= w2n b \/ w2n b + n <= w2n a
+Proof
+  strip_tac >>
+  qpat_x_assum `expr_val_at _ _ _ _ _ _ _ _ _` mp_tac >>
+  simp[expr_val_at_def, local_region_def, FLOOKUP_EMPTY] >>
+  strip_tac >> gvs[] >>
+  `aid <> oid` by decide_tac >>
+  fs[allocas_non_overlapping_def] >>
+  first_x_assum drule_all >> decide_tac
 QED
 
 Theorem grouped_default_result_type[local]:
-  (actual = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) actual ty)) /\
+  type_widens_to (get_tenv cx) actual ty /\
+  (is_word_type ty \/ is_bytestring_type ty \/ same_memory_layout ce actual ty) /\
+  (!t etv. evaluate_type (get_tenv cx) t = SOME etv ==>
+     type_memory_bytes ce t = type_memory_size etv) /\
   evaluate_type (get_tenv cx) actual = SOME av /\
   evaluate_type (get_tenv cx) ty = SOME tv /\ value_has_type av v /\
   expr_val_rel cx actual v src t /\ ptr_val_ok cx actual v src G tn t /\
@@ -31,46 +60,63 @@ Theorem grouped_default_result_type[local]:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   Cases_on `actual = ty` >- gvs[] >>
+  `~is_word_type ty` by metis_tac[typed_copy_word_widening] >>
   gvs[type_widens_to_def] >>
-  `is_bytestring_type actual /\ is_bytestring_type ty` by
-    (drule_then MATCH_MP_TAC (cj 1 strictly_fitted_default_bytestring) >> simp[]) >>
-  `~is_word_type actual /\ ~is_word_type ty` by
-    metis_tac[bytestring_type_not_word] >>
+  `~is_word_type actual` by metis_tac[compatible_word_type] >>
   `value_has_type tv v` by
     (match_mp_tac (Q.INST [`tenv` |-> `get_tenv cx`]
         (Q.SPECL [`actual`,`ty`,`av`,`tv`,`v`]
           (cj 1 arg_type_fits_value_has_type))) >> simp[]) >>
-  `val_footprint av v = val_footprint tv v` by
-    (match_mp_tac (Q.SPECL [`get_tenv cx`,`actual`,`ty`,`av`,`tv`,`v`]
-       bytestring_val_footprint_eq) >> simp[]) >>
-  `val_store_size av v = val_store_size tv v` by
-    (match_mp_tac (Q.SPECL [`get_tenv cx`,`actual`,`ty`,`av`,`tv`,`v`]
-       bytestring_val_store_size_eq) >> simp[]) >>
-  `!b mem. val_in_memory av v b mem ==> val_in_memory tv v b mem` by
-    (rpt strip_tac >>
-     match_mp_tac (Q.SPECL [`get_tenv cx`,`actual`,`ty`,`av`,`tv`,`v`,`b`,`mem`]
-       bytestring_val_in_memory_transfer) >> simp[]) >>
-  simp[] >> rpt conj_tac
-  >- (qpat_x_assum `expr_val_rel _ _ _ _ _` mp_tac >>
-      simp[expr_val_rel_def] >> metis_tac[])
-  >- (qpat_x_assum `ptr_val_ok _ _ _ _ _ _ _` mp_tac >>
-      simp[ptr_val_ok_def, ptr_mem_ok_def] >> metis_tac[]) >>
-  qpat_x_assum `expr_store_bound _ _ _ _ _` mp_tac >> simp[expr_store_bound_def]
+  `val_footprint av v = val_footprint tv v /\
+   val_store_size av v = val_store_size tv v /\
+   (!b mem. val_in_memory av v b mem ==> val_in_memory tv v b mem)` by
+    (Cases_on `is_bytestring_type ty`
+     >- (`is_bytestring_type actual` by metis_tac[arg_type_fits_bytestring_source] >>
+         metis_tac[bytestring_val_footprint_eq, bytestring_val_store_size_eq,
+                   bytestring_val_in_memory_transfer]) >>
+     `~is_bytestring_type actual` by metis_tac[arg_type_fits_bytestring_target] >>
+     fs[same_memory_layout_def] >>
+     `type_memory_size av = type_memory_size tv` by metis_tac[evaluated_layout_size] >>
+     `val_footprint av v = val_footprint tv v` by metis_tac[compatible_footprint] >>
+     `val_store_size av v = val_store_size tv v` by
+       metis_tac[val_store_size_non_bytestring] >>
+     simp[] >> metis_tac[compatible_layout_memory]) >>
+  `expr_val_rel cx ty v src t` by
+    (qpat_x_assum `expr_val_rel _ _ _ _ _` mp_tac >>
+     simp[expr_val_rel_def] >> metis_tac[]) >>
+  `ptr_val_ok cx ty v src G tn t` by
+    (qpat_x_assum `ptr_val_ok _ _ _ _ _ _ _` mp_tac >>
+     simp[ptr_val_ok_def, ptr_mem_ok_def] >> metis_tac[]) >>
+  `expr_store_bound cx ty v src t` by
+    (qpat_x_assum `expr_store_bound _ _ _ _ _` mp_tac >>
+     simp[expr_store_bound_def]) >>
+  simp[]
 QED
 
 Theorem grouped_keyword_omitted_store:
-  runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
+  runtime_constant_expr mods e /\ type_widens_to (get_tenv cx) (expr_type e) ty /\
   lower_value compile_expr (ce with ce_vars := FEMPTY) ty e sa = (src,mid) /\
   (if is_word_type ty then emit_void MSTORE [Var dst;src]
    else if is_bytestring_type ty then compile_store_bytestring src (Var dst)
-   else emit_void MCOPY [Var dst;src;Lit (n2w (type_memory_bytes ce ty))])
+   else if same_memory_layout ce (lowered_value_type ce e) ty then
+     emit_void MCOPY [Var dst;src;Lit (n2w (type_memory_bytes ce ty))]
+   else compile_store_memory_typed ce (Var dst) ty src (lowered_value_type ce e))
     mid = ((),last) /\
+  acyclic_struct_metadata ce.ce_struct_fields /\
+  sfields_tenv_consistent ce.ce_struct_fields (get_tenv cx) /\
+  (!name fields. FLOOKUP ce.ce_struct_fields name = SOME fields ==>
+     ALL_DISTINCT (MAP FST fields) /\
+     EVERY (\(fname,fty,sz). !etv. evaluate_type (get_tenv cx) fty = SOME etv ==>
+       sz = type_memory_size etv) fields) /\
+  (!t etv. evaluate_type (get_tenv cx) t = SOME etv ==>
+     type_memory_bytes ce t = type_memory_size etv) /\
   evaluate_type (get_tenv cx) ty = SOME tv /\ env.type_defs = get_tenv cx /\
   type_memory_bytes ce ty = type_memory_size tv /\
   type_memory_size tv + 64 < dimword (:256) /\
-  fn_has_code mid last fn /\ local_ptrs_reserved (ce with ce_vars := FEMPTY) sa /\
+  fn_has_code mid last fn /\ fn_inst_ids_distinct fn /\
+  local_ptrs_reserved (ce with ce_vars := FEMPTY) sa /\
   not_fresh_at sa dst /\ lookup_var dst s = SOME b /\
-  FLOOKUP s.vs_allocas oid = SOME (w2n b,type_memory_size tv) /\
+  oid < sa.cs_next_id /\ FLOOKUP s.vs_allocas oid = SOME (w2n b,type_memory_size tv) /\
   ptr_covers G tn dst s (type_memory_size tv) /\
   expr_sim_full_post (DF,0,NONE,ctx,fn) (ce with ce_vars := FEMPTY) cx e
     (es,sa,mid,s,src,G,tn) H (INL v) ee G1 tn1 t /\
@@ -105,13 +151,10 @@ Proof
        pure_rewrite_tac [expr_result_typed_def, expr_runtime_typed_def,
          value_result_typed_def, env_eq]) >>
      simp[]) >>
-  `value_has_type tv v /\ expr_val_rel cx ty v src t /\ ptr_val_ok cx ty v src G1 tn1 t /\
-   expr_store_bound cx ty v src t` by
-    (match_mp_tac (Q.INST [`actual` |-> `expr_type e`, `av` |-> `av`]
-       grouped_default_result_type) >>
-     qpat_assum `post_value_type (ce with ce_vars := FEMPTY) e = expr_type e`
-       (fn ty_eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [ty_eq])) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `post_value_type (ce with ce_vars := FEMPTY) e = expr_type e`
+    (fn ty_eq => RULE_ASSUM_TAC (PURE_REWRITE_RULE [ty_eq])) >>
+  `value_has_type tv v` by
+    metis_tac[type_widens_to_value_has_type, optionTheory.SOME_11] >>
   `val_wf tv v` by metis_tac[cj 1 value_has_type_val_wf] >>
   `ci_mono sa mid` by
     metis_tac[ci_mono_lower_value_compile_expr, pairTheory.SND] >>
@@ -155,11 +198,87 @@ Proof
        (qspecl_then [`oid`,`w2n b`,`type_memory_size tv`] mp_tac) >> simp[]) >>
   drule expr_sim_full_endpoint_fields >> strip_tac >>
   `allocas_from 0 t` by simp[allocas_from_def] >>
-  mp_tac (Q.INST [`sa` |-> `mid`,`sb` |-> `last`,`s` |-> `t`,
-    `G` |-> `G1`,`tn` |-> `tn1`,`lo` |-> `0`]
-    (SPEC_ALL grouped_keyword_store_value)) >>
-  impl_tac >- asm_simp_tac (srw_ss()) [] >>
-  disch_then (qx_choosel_then [`u`,`G2`,`tn2`] strip_assume_tac) >>
+  `?u G2 tn2.
+    (!D. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
+      (t,G1,tn1) [] (OK u,G2,tn2)) /\
+    (!mem. mem_agree_outside tn2.t_mem u.vs_memory mem ==>
+      val_in_memory tv v (w2n b) mem) /\
+    typed_copy_state_frame mid (w2n b) (type_memory_size tv) t u /\
+    (!x. not_fresh_at mid x ==> FLOOKUP G2 x = FLOOKUP G1 x /\
+      op_taint tn2 (Var x) = op_taint tn1 (Var x)) /\
+    (!i. i < w2n b \/ w2n b+type_memory_size tv <= i ==>
+       (i IN tn2.t_mem <=> i IN tn1.t_mem)) /\
+    tn2.t_stor = tn1.t_stor /\ tn2.t_trans = tn1.t_trans /\ tn2.t_imm = tn1.t_imm /\
+    u.vs_current_bb = last.cs_current_bb /\
+    u.vs_inst_idx = LENGTH last.cs_current_insts /\ ~u.vs_halted` by
+    (`~is_bytestring_type ty ==> ~is_bytestring_type (expr_type e)` by
+       metis_tac[type_widens_to_def, arg_type_fits_bytestring_target] >>
+     `~is_bytestring_type ty ==> lowered_value_type ce e = expr_type e` by
+       metis_tac[runtime_constant_nonbytes_lowered_type] >>
+     Cases_on `is_word_type ty \/ is_bytestring_type ty \/ same_memory_layout ce (expr_type e) ty`
+     >- (`expr_val_rel cx ty v src t /\ ptr_val_ok cx ty v src G1 tn1 t /\
+          expr_store_bound cx ty v src t` by
+           (mp_tac (Q.INST [`actual` |-> `expr_type e`, `G` |-> `G1`, `tn` |-> `tn1`]
+              grouped_default_result_type) >> simp[]) >>
+         mp_tac (Q.INST [`sa` |-> `mid`,`sb` |-> `last`,`s` |-> `t`,
+           `G` |-> `G1`,`tn` |-> `tn1`,`lo` |-> `0`]
+           (SPEC_ALL grouped_keyword_store_value)) >>
+         impl_tac >- (Cases_on `is_word_type ty` >> fs[] >>
+                      Cases_on `is_bytestring_type ty` >> fs[]) >>
+         disch_then (qx_choosel_then [`copy`,`Gf`,`tnf`] strip_assume_tac) >>
+         qexistsl_tac [`copy`,`Gf`,`tnf`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     qpat_x_assum `~(is_word_type ty \/ _)`
+       (strip_assume_tac o REWRITE_RULE [DE_MORGAN_THM]) >>
+     `expr_type e <> ty /\ ~is_word_type (expr_type e)` by
+       (fs[type_widens_to_def, same_memory_layout_def] >>
+        metis_tac[cj 1 punnable_reflexive, compatible_word_type]) >>
+     `0 < type_memory_size av` by
+       (CCONTR_TAC >> fs[type_widens_to_def, type_memory_size_slots] >>
+        metis_tac[cj 1 fitted_zero_slot_type_eq]) >>
+     `val_footprint av v = type_memory_size av /\
+      0 < val_footprint av v /\ val_store_size av v = type_memory_size av` by
+       metis_tac[evaluated_nonbytes_footprint, val_store_size_non_bytestring] >>
+     `?a. eval_operand src t = SOME a` by fs[expr_val_rel_def] >>
+     `op_taint tn1 src = {} /\ ptr_mem_ok cx (expr_type e) v src G1 tn1 t` by
+       fs[ptr_val_ok_def] >>
+     `?x. src = Var x /\ ptr_covers G1 tn1 x t (type_memory_size av)` by
+       (qpat_assum `ptr_mem_ok cx (expr_type e) v src G1 tn1 t`
+          (mp_then Any mp_tac ptr_mem_ok_read_covers) >>
+        disch_then (qspecl_then [`a`, `av`, `type_memory_size av`] mp_tac) >>
+        `val_footprint av v <> 0` by decide_tac >> simp[]) >>
+     `w2n a + type_memory_size av <= t.vs_alloca_next` by
+       (qpat_assum `expr_store_bound cx (expr_type e) v src t`
+          (qspecl_then [`av`,`a`] mp_tac o REWRITE_RULE [expr_store_bound_def]) >> simp[]) >>
+     `t.vs_alloca_next < dimword (:256)` by
+       (irule alloca_room_next_lt >> fs[stmt_state_rel_def] >> metis_tac[]) >>
+     `w2n a + type_memory_size av <= w2n b \/
+      w2n b + type_memory_size tv <= w2n a` by
+       (`allocas_non_overlapping t` by fs[stmt_state_rel_def, alloca_inv_def] >>
+        drule_all empty_locals_value_disjoint >> simp[]) >>
+     `lowered_value_type ce e = expr_type e` by metis_tac[] >>
+     `compile_store_memory_typed ce (Var dst) ty (Var x) (expr_type e) mid =
+       ((),last)` by
+       (qpat_assum `(if is_word_type ty then _ else _) mid = _` mp_tac >>
+        MAP_EVERY (fn pat => qpat_assum pat (pure_rewrite_tac o single))
+          [`~is_word_type ty`, `~is_bytestring_type ty`, `lowered_value_type ce e = expr_type e`,
+           `~same_memory_layout ce (expr_type e) ty`, `src = Var x`] >>
+        simp[]) >>
+     `!mem. mem_agree_outside tn1.t_mem t.vs_memory mem ==>
+        val_in_memory av v (w2n a) mem` by fs[ptr_mem_ok_def] >>
+     `val_wf av v /\ lookup_var x t = SOME a /\
+      w2n a + type_memory_size av < dimword (:256) /\
+      w2n b + type_memory_size tv < dimword (:256)` by
+       (fs[eval_operand_def] >> metis_tac[cj 1 value_has_type_val_wf,
+                                      arithmeticTheory.LESS_EQ_LESS_TRANS]) >>
+     mp_tac (Q.INST [`cenv` |-> `ce`, `tenv` |-> `get_tenv cx`,
+       `dty` |-> `ty`, `sty` |-> `expr_type e`, `stv` |-> `av`, `dtv` |-> `tv`,
+       `xd` |-> `dst`, `xs` |-> `x`, `sw` |-> `a`, `dw` |-> `b`,
+       `sa` |-> `mid`, `sb` |-> `last`, `s` |-> `t`, `G` |-> `G1`,
+       `tn` |-> `tn1`, `lo` |-> `0`, `func` |-> `fn`]
+       compile_store_memory_typed_origin_ptr_path) >>
+     (impl_tac >- (simp[] >> metis_tac[])) >>
+     disch_then (qx_choosel_then [`copy`,`Gf`,`tnf`] strip_assume_tac) >>
+     qexistsl_tac [`copy`,`Gf`,`tnf`] >> simp[] >> metis_tac[]) >>
   `ptr_covers G2 tn2 dst u (type_memory_size tv)` by
     (qpat_assum `!p. not_fresh_at mid p ==> _`
        (qspec_then `dst` (drule_then strip_assume_tac)) >>
@@ -248,7 +367,7 @@ Proof
 QED
 
 Theorem grouped_keyword_omitted_expression:
-  runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
+  runtime_constant_expr mods e /\ type_widens_to (get_tenv cx) (expr_type e) ty /\
   body_inv tops ctx (ce with ce_vars := FEMPTY) cx /\ shadow_body_inv tops ctx shadow_ctx /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
   expr_body_pre (ce with ce_vars := FEMPTY) cx env e es /\
@@ -256,7 +375,9 @@ Theorem grouped_keyword_omitted_expression:
     (ce with ce_vars := FEMPTY) cx ty e es (st0,sa,mid,sha,shmid,src,s,G,tn) /\
   (if is_word_type ty then emit_void MSTORE [Var dst;src]
    else if is_bytestring_type ty then compile_store_bytestring src (Var dst)
-   else emit_void MCOPY [Var dst;src;Lit (n2w (type_memory_bytes ce ty))])
+   else if same_memory_layout ce (lowered_value_type ce e) ty then
+     emit_void MCOPY [Var dst;src;Lit (n2w (type_memory_bytes ce ty))]
+   else compile_store_memory_typed ce (Var dst) ty src (lowered_value_type ce e))
     mid = ((),last) /\
   evaluate_type (get_tenv cx) ty = SOME tv /\ env.type_defs = get_tenv cx /\
   type_memory_bytes ce ty = type_memory_size tv /\
@@ -264,7 +385,7 @@ Theorem grouped_keyword_omitted_expression:
   fn_has_code mid last fn /\
   ~ce.ce_is_ctor /\ ce.ce_imm_alloca = NONE /\ ce.ce_return_pc = NONE /\
   not_fresh_at sa dst /\ lookup_var dst s = SOME b /\
-  FLOOKUP s.vs_allocas oid = SOME (w2n b,type_memory_size tv) /\
+  oid < sa.cs_next_id /\ FLOOKUP s.vs_allocas oid = SOME (w2n b,type_memory_size tv) /\
   ptr_covers G tn dst s (type_memory_size tv) ==>
   gas_outcome_full (DF,0,gas_explicit_sites ctx shadow_ctx,ctx,fn,PG)
     (cx_tops cx) cx st0 (bind (eval_expr cx e) (read_result cx)) (es,s,G,tn)
@@ -299,6 +420,15 @@ Theorem grouped_keyword_omitted_expression:
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  `acyclic_struct_metadata ce.ce_struct_fields` by
+    (drule bodySimTheory.body_inv_contract >>
+     disch_then (mp_tac o MATCH_MP contract_inv_acyclic_struct_metadata) >> simp[]) >>
+  qpat_assum `expr_body_pre _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [expr_body_pre_split_def, expr_body_pre_mods_def]) >>
+  `type_memory_bytes (ce with ce_vars := FEMPTY) = type_memory_bytes ce` by
+    (irule type_memory_bytes_frame >> simp[]) >>
+  drule expr_sim_inv_mods_memory_layout >>
+  asm_rewrite_tac[compile_env_accfupds] >> strip_tac >>
   drule_all runtime_default_expr_full >> strip_tac >>
   irule gas_outcome_full_zero_suffix >> goal_assum (drule_at Any) >> simp[] >>
   rpt gen_tac >> strip_tac >>
