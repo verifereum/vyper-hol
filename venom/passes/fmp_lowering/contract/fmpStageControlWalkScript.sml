@@ -150,3 +150,22 @@ Proof
   qpat_x_assum `LENGTH prefix = _` (SUBST1_TAC o GSYM) >>
   simp[EL_APPEND_EQN]
 QED
+
+Theorem fmp_prefix_chunk_outputs:
+  fmp_lower_inst infos ctx runner s inst = SOME (out,s') /\
+  MEM v s.irs_used_vars /\ v <> runner /\
+  (pre_fmp_opcode inst.inst_opcode \/ inst.inst_opcode = SETFMP) ==>
+  ((?i. MEM i out /\ MEM v i.inst_outputs) <=> MEM v inst.inst_outputs)
+Proof
+  Cases_on `inst.inst_opcode = DALLOCA`
+  >- (rpt strip_tac >>
+      gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs()] >>
+      rpt (drule (cj 1 irSupplyTheory.fresh_ir_var_contract) >> strip_tac >>
+           dxrule (cj 2 irSupplyTheory.fresh_ir_var_contract) >> strip_tac) >>
+      gvs[venomInstTheory.mk_inst_def, LEFT_AND_OVER_OR, RIGHT_AND_OVER_OR,
+          EXISTS_OR_THM] >> metis_tac[]) >>
+  rpt strip_tac >>
+  gvs[fmp_lower_inst_def, fmp_lower_inst_shape_def, AllCaseEqs(),
+      fmpRestoreCheckTheory.pre_fmp_opcode_def, venomInstTheory.is_raw_fmp_opcode_def] >>
+  Cases_on `info.fi_publishes_fmp` >> gvs[MEM_APPEND]
+QED

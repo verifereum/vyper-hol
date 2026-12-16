@@ -9,7 +9,7 @@ Ancestors concretizeLayoutCutSafe concretizeLayoutPointerRanges frameRelocationC
   frameOriginReachable frameOriginHistory frameRelocationLocal frameRelocationDemand
   frameRelocationGuardedValues frameOriginUpdates venomExecSemantics venomState
   venomInst ptrDiscipline frameRelocationOpaque pointerConfinedDefs memLocDefs
-  codegenRel frameRelocationCleanValueSteps
+  codegenRel frameRelocationCleanValueSteps concretizePtrStageBounds concretizeDecodeRun
 
 Theorem resolved_positive_site_tokens[local]:
   joint_config_reachable vs0 C
@@ -34,6 +34,215 @@ Proof
      metis_tac[joint_activation_cache_byte_unique]) >>
   `LENGTH ids = LENGTH stk` by fs[lifetime_ok_def, activation_depth_def] >>
   `ku = kw` by (fs[] >> decide_tac) >> gvs[]
+QED
+
+Triviality layout_decode_relocation_values:
+  (!v e. FLOOKUP rv v = SOME e ==> FLOOKUP G v = SOME (SND e)) /\
+  local_rel (\u. F) (guarded_ptr (retpc_var fn) position rv)
+    (guarded_bytes (retpc_var fn) rv tn) R Obs s t ==>
+  !v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
+    lookup_var v t =
+      OPTION_MAP (reloc_var_val G (\u. case FLOOKUP rv u of
+        NONE => FST (THE (FLOOKUP G u))
+      | SOME p => position (FST p)) v) (lookup_var v s)
+Proof
+  rpt strip_tac >>
+  `variable_domains s t` by metis_tac[local_rel_domains] >>
+  Cases_on `lookup_var v s`
+  >- (fs[frameRelocationValuesTheory.variable_domains_def] >> metis_tac[]) >>
+  rename1 `lookup_var v s = SOME x` >>
+  Cases_on `lookup_var v t`
+  >- (qpat_assum `variable_domains _ _`
+        (qspec_then `v` mp_tac o REWRITE_RULE [frameRelocationValuesTheory.variable_domains_def]) >>
+      simp[]) >>
+  rename1 `lookup_var v t = SOME y` >>
+  Cases_on `FLOOKUP rv v`
+  >- (`guarded_bytes (retpc_var fn) rv tn v x y` by metis_tac[local_rel_bytes] >>
+      `x = y` by metis_tac[guarded_bytes_def, frameRelocationGhostCopyTheory.copy_bytes_def,word_agree_except_empty] >>
+      Cases_on `FLOOKUP G v` >- simp[reloc_var_val_def] >>
+      rename1 `FLOOKUP G v = SOME site` >> PairCases_on `site` >>
+      asm_simp_tac std_ss [reloc_var_val_def, wordsTheory.WORD_ADD_SUB,
+        optionTheory.OPTION_MAP_DEF, optionTheory.option_case_def, optionTheory.THE_DEF,
+        optionTheory.SOME_11, pairTheory.pair_case_def, pairTheory.FST]) >>
+  rename1 `FLOOKUP rv v = SOME p` >> PairCases_on `p` >>
+  `FLOOKUP G v = SOME (p1,p2)` by (first_x_assum (qspecl_then [`v`, `(p0,p1,p2)`] mp_tac) >> simp[]) >>
+  `guarded_ptr (retpc_var fn) (position) rv v x y` by
+    (metis_tac[local_rel_pointer]) >>
+  `x - n2w p1 = y - n2w (position p0)` by
+    (qpat_x_assum `guarded_ptr _ _ _ _ _ _` mp_tac >>
+     asm_simp_tac std_ss [guarded_ptr_def, frameRelocationGhostCopyTheory.copy_ptr_def] >>
+     disch_then (qspecl_then [`p0`, `p1`, `p2`] mp_tac) >> asm_rewrite_tac[]) >>
+  asm_simp_tac std_ss [reloc_var_val_def, optionTheory.OPTION_MAP_DEF,
+    optionTheory.option_case_def, optionTheory.SOME_11, pairTheory.pair_case_def, pairTheory.FST,
+    wordsTheory.WORD_ADD_SUB_SYM, wordsTheory.WORD_SUB_ADD]
+QED
+
+Triviality layout_decode_relocation_bound:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0 /\
+  vs0.vs_allocas = FEMPTY /\ max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\
+  joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
+  resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
+    (birth::ids) ((rp,rv)::anns) /\
+  lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
+  FLOOKUP rv v = SOME ((token,aid),(b,sz)) ==>
+  activation_lookup (0:num) (concretize_positions C') (birth::ids) (fn::MAP (\f. f.cf_fn) stk)
+    (token,aid) + sz < 2 ** 254
+Proof
+  strip_tac >>
+  drule_all (Q.ISPECL [`concretize_positions C'`, `0:num`]
+    (Q.GENL [`positions`, `default`] resolved_activation_lookup)) >>
+  disch_then (qspec_then `C'` strip_assume_tac) >>
+  drule_all concretizeAnalysisRuntimeItemsTheory.activation_cache_source_static_item_static >>
+  strip_tac >>
+  `MEM owner C.ctx_functions` by metis_tac[concretizeAnalysisRuntimeItemsTheory.activation_cache_source_owner] >>
+  drule_all concretize_positions_static_item >> strip_tac >>
+  `?g. MEM g C'.ctx_functions /\
+     MEM (Allocation aid,concretize_positions C' owner aid,sz) g.fn_mems_used` by
+    (fs[concretizeLayoutMetadataScheduleTheory.canonical_metadata_def] >>
+     metis_tac[venomInstTheory.lookup_function_MEM, venomInstTheory.FIND_MEM]) >>
+  drule_all ptr_stage_mems_endpoint_bound >> strip_tac >>
+  fs[] >> decide_tac
+QED
+
+Triviality layout_decode_relocation_same_site:
+  vs0.vs_allocas = FEMPTY /\
+  joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
+  resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
+    (birth::ids) ((rp,rv)::anns) /\
+  lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
+  (!v e. FLOOKUP rv v = SOME e ==> FLOOKUP G v = SOME (SND e)) /\
+  (!u v b sz. FLOOKUP G u = SOME (b,sz) /\ FLOOKUP G v = SOME (b,sz) /\
+      0 < sz /\ FLOOKUP rv v = NONE ==> FLOOKUP rv u = NONE) ==>
+  !u v b sz. FLOOKUP G u = SOME (b,sz) /\ FLOOKUP G v = SOME (b,sz) /\ 0 < sz ==>
+    FLOOKUP rv u = FLOOKUP rv v
+Proof
+  rpt strip_tac >>
+  Cases_on `FLOOKUP rv u`
+  >- (`FLOOKUP rv v = NONE` by metis_tac[] >> simp[]) >>
+  Cases_on `FLOOKUP rv v` >- metis_tac[optionTheory.NOT_SOME_NONE] >>
+  rename1 `FLOOKUP rv u = SOME pu` >> rename1 `FLOOKUP rv v = SOME pv` >>
+  PairCases_on `pu` >> PairCases_on `pv` >>
+  `pu2 = b /\ pu3 = sz /\ pv2 = b /\ pv3 = sz` by
+    metis_tac[pairTheory.SND, pairTheory.PAIR_EQ, optionTheory.SOME_11] >>
+  `(pu0,pu1) = (pv0,pv1)` by
+    (irule resolved_positive_site_tokens >>
+     rpt (goal_assum (drule_at Any)) >> qexists_tac `u` >> fs[]) >>
+  fs[]
+QED
+
+Triviality layout_decode_relocation_untracked:
+  resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
+    (birth::ids) ((rp,rv)::anns) /\
+  ((!k aid b sz.
+      k < LENGTH ((fn,s.vs_allocas)::MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk) /\
+      FLOOKUP (SND (EL k ((fn,s.vs_allocas)::
+        MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk))) aid = SOME (b,sz) ==>
+      b + sz <= w2n s.vs_initial_fmp) \/ SND o_f rv = G) ==>
+  !u v b sz. FLOOKUP G u = SOME (b,sz) /\ FLOOKUP G v = SOME (b,sz) /\
+      0 < sz /\ FLOOKUP rv v = NONE ==> FLOOKUP rv u = NONE
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule resolved_config_current >> simp[] >> strip_tac >>
+  drule resolved_frame_erasure >> strip_tac >>
+  rpt gen_tac >> strip_tac >> Cases_on `FLOOKUP rv u` >> simp[] >>
+  Cases_on `SND o_f rv = G`
+  >- (`FLOOKUP (SND o_f rv) v = FLOOKUP G v` by simp[] >>
+      gvs[FLOOKUP_o_f]) >>
+  qpat_x_assum `(!k aid b sz. _) \/ _` strip_assume_tac >> gvs[] >>
+  rename1 `FLOOKUP rv u = SOME p` >> PairCases_on `p` >>
+  `p2 = b /\ p3 = sz` by metis_tac[pairTheory.SND, pairTheory.PAIR_EQ, optionTheory.SOME_11] >>
+  `resolved_live (birth::ids)
+     ((fn,s.vs_allocas)::MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk)
+     ((p0,p1),(b,sz))` by (fs[resolved_frame_ok_def] >> metis_tac[]) >>
+  `b + sz <= w2n s.vs_initial_fmp` by
+    (qpat_x_assum `resolved_live _ _ _` (strip_assume_tac o REWRITE_RULE [resolved_live_def]) >>
+     qpat_assum `!k aid b sz. _ ==> _` (qspecl_then [`k`, `p1`, `b`, `sz`] mp_tac) >> fs[]) >>
+  `w2n s.vs_initial_fmp <= b` by metis_tac[pairTheory.FST] >> decide_tac
+QED
+
+Theorem layout_decode_relocation:
+  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
+    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
+  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  ctx_inst_ids_distinct C /\ callee_first names C.ctx_functions /\
+  o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0 /\
+  vs0.vs_allocas = FEMPTY /\ max_live_eom C' = SOME eom /\ eom < 2 ** 254 /\
+  joint_config_reachable vs0 C (JointConfig stk PG G tn fn inst s oms om hs h) /\
+  resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
+    (birth::ids) ((rp,rv)::anns) /\
+  lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
+  ((!k aid b sz.
+      k < LENGTH ((fn,s.vs_allocas)::MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk) /\
+      FLOOKUP (SND (EL k ((fn,s.vs_allocas)::
+        MAP (\f. (f.cf_fn,f.cf_state.vs_allocas)) stk))) aid = SOME (b,sz) ==>
+      b + sz <= w2n s.vs_initial_fmp) \/ SND o_f rv = G) /\
+  local_rel (\u. F)
+    (guarded_ptr (retpc_var fn)
+      (activation_lookup (0:num) (concretize_positions C')
+        (birth::ids) (fn::MAP (\f. f.cf_fn) stk)) rv)
+    (guarded_bytes (retpc_var fn) rv tn) R Obs s t ==>
+  ?move.
+    (!v b sz. FLOOKUP G v = SOME (b,sz) ==>
+      (move v = b \/ move v + sz < dimword (:256)) /\
+      (b + sz < 2 ** 254 ==> move v + sz < 2 ** 254)) /\
+    (!u v b sz. FLOOKUP G u = SOME (b,sz) /\ FLOOKUP G v = SOME (b,sz) /\
+      0 < sz ==> move u = move v) /\
+    (!v. ~retpc_var fn v /\ op_taint tn (Var v) = {} ==>
+      lookup_var v t = OPTION_MAP (reloc_var_val G move v) (lookup_var v s)) /\
+    (!v. ~retpc_var fn v /\ IS_SOME (lookup_var v s) ==> IS_SOME (lookup_var v t))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `!u. ~retpc_var fn u /\ IS_SOME (lookup_var u s) ==> IS_SOME (lookup_var u t)` by
+    (`variable_domains s t` by metis_tac[local_rel_domains] >>
+     gen_tac >>
+     qpat_assum `variable_domains _ _`
+       (qspec_then `u` mp_tac o REWRITE_RULE [frameRelocationValuesTheory.variable_domains_def]) >>
+     PURE_REWRITE_TAC [optionTheory.IS_SOME_EQ_NOT_NONE] >> tautLib.TAUT_TAC) >>
+  drule resolved_config_current >> simp[] >> strip_tac >>
+  drule resolved_frame_erasure >> strip_tac >>
+  mp_tac (SPEC_ALL layout_decode_relocation_untracked) >>
+  (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  qabbrev_tac `position = activation_lookup (0:num) (concretize_positions C')
+    (birth::ids) (fn::MAP (\f. f.cf_fn) stk)` >>
+  qabbrev_tac `move = \v. case FLOOKUP rv v of
+    NONE => FST (THE (FLOOKUP G v))
+  | SOME p => position (FST p)` >>
+  mp_tac (BETA_RULE (Q.ISPECL
+    [`G:string |-> num # num`, `FLOOKUP (rv:string |-> (num # num) # num # num)`,
+     `move:string -> num`, `\(e:(num # num) # num # num) (b:num) (sz:num).
+       (position : (num # num) -> num) (FST e)`]
+    (Q.GENL [`G`, `tags`, `move`, `target`] decode_layout_move_bounds))) >>
+  impl_tac
+  >- (simp[Abbr `move`] >> conj_tac
+      >- (rpt strip_tac >> disj2_tac >>
+          `SND tag = (b,sz)` by metis_tac[optionTheory.SOME_11] >>
+          `FLOOKUP rv v = SOME (FST tag,b,sz)` by metis_tac[pairTheory.PAIR] >>
+          mp_tac (PURE_REWRITE_RULE [pairTheory.PAIR]
+            (Q.INST [`token` |-> `FST (FST (tag : (num # num) # num # num))`,
+              `aid` |-> `SND (FST (tag : (num # num) # num # num))`,
+              `b` |-> `b:num`, `sz` |-> `sz:num`] (SPEC_ALL layout_decode_relocation_bound))) >>
+          impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+          simp[Abbr `position`]) >>
+      mp_tac layout_decode_relocation_same_site >>
+      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      disch_then ACCEPT_TAC) >>
+  disch_then (strip_assume_tac o CONJUNCT2) >>
+  qexists_tac `move:string -> num` >> rpt conj_tac
+  >- (rpt gen_tac >> disch_tac >>
+      qpat_assum `!v b sz. FLOOKUP G v = SOME (b,sz) ==> _ /\ _`
+        (qspecl_then [`v`, `b`, `sz`] mp_tac) >>
+      impl_tac >- first_assum ACCEPT_TAC >>
+      simp_tac std_ss [arithmeticTheory.ADD_COMM, EVAL ``2 ** 254 : num``])
+  >- first_assum ACCEPT_TAC >>
+  qpat_assum `!u e. FLOOKUP rv u = SOME e ==> FLOOKUP G u = SOME (SND e)`
+    (fn erasure => qpat_assum `local_rel _ _ _ _ _ _ _`
+      (fn rel => mp_tac (MATCH_MP layout_decode_relocation_values (CONJ erasure rel)))) >>
+  qpat_assum `Abbrev (move = _)` (SUBST1_TAC o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem concretize_comparison_geometry_headroom_static:
@@ -154,6 +363,8 @@ Theorem concretize_compare_local_complete_headroom_static:
   joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
   EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   EL c es = SOME (OriginOrdinary fuel post) /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
     (birth::ids) ((rp,rv)::anns) /\
   lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
@@ -195,7 +406,7 @@ Proof
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `taint_ok fn tn inst s /\ access_ok lo G fn inst s` by
-    metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
+    (drule_all_then strip_assume_tac layout_cut_safe_ptr_edge >> simp[]) >>
   `c <= LENGTH es` by decide_tac >>
   `gas_cut ncut vs0 s` by metis_tac[layout_cut_safe_frame] >>
   `ptr_discipline_upto lo ncut C vs0` by fs[layout_cut_safe_def] >>
@@ -290,55 +501,6 @@ Proof
     irule relocation_clean_write_taint >> goal_assum (drule_at Any) >> simp[] >> NO_TAC,
     fs[local_rel_def] >> irule demand_agree_restrict >> goal_assum (drule_at Any) >>
       simp[] >> NO_TAC])
-QED
-
-Theorem concretize_compare_local_complete:
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
-  EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe Dc lo ncut vs0 C q /\
-  EVERY (fn_ptr_ok P) C.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
-  joint_trace vs0 C q0 es qs q /\ c < LENGTH es /\
-  EL c (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
-  EL c es = SOME (OriginOrdinary fuel post) /\
-  resolved_config_ok (JointConfig stk PG G tn fn inst s oms om hs h)
-    (birth::ids) ((rp,rv)::anns) /\
-  lifetime_ok n (birth::ids) (JointConfig stk PG G tn fn inst s oms om hs h) /\
-  (~ctx_has_dalloca C ==> SND o_f rv = G) /\
-  o1_fn_shape C fn /\ fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
-  (inst.inst_opcode = EQ \/ inst.inst_opcode = LT \/ inst.inst_opcode = GT) /\
-  inst.inst_outputs = [v] /\ step_inst_base inst s = OK post /\
-  relocation_env s t /\ relocation_reader_context s t /\
-  local_rel (\u. F)
-    (guarded_ptr (retpc_var fn)
-      (activation_lookup (0:num) (concretize_positions C')
-        (birth::ids) (fn::MAP (\f. f.cf_fn) stk)) rv)
-    (guarded_bytes (retpc_var fn) rv tn)
-    (joint_relocation_demand lo (concretize_positions C') q0 es qs c)
-    (\s t. dead_result_rel D (Halt s) (Halt t)) s t /\
-  relocation_taint_le
-    (joint_relocation_demand lo (concretize_positions C') q0 es qs c) tn un ==>
-  ?tpost. step_inst_base inst t = OK tpost /\
-    local_rel (\u. F)
-      (guarded_ptr (retpc_var fn)
-        (activation_lookup (0:num) (concretize_positions C')
-          (birth::ids) (fn::MAP (\f. f.cf_fn) stk)) (origin_set rv [v] NONE))
-      (guarded_bytes (retpc_var fn) (origin_set rv [v] NONE)
-        (step_taint inst s post tn))
-      (joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c))
-      (\s t. dead_result_rel D (Halt s) (Halt t)) post tpost /\
-    step_prov PG (SND o_f rv) inst post = SND o_f (origin_set rv [v] NONE) /\
-    relocation_taint_le
-      (joint_relocation_demand lo (concretize_positions C') q0 es qs (SUC c))
-      (step_taint inst s post tn) (step_taint inst t tpost un) /\
-    relocation_env post tpost /\ relocation_reader_context post tpost
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL concretize_compare_local_complete_headroom_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
 QED
 
 val _ = export_theory();

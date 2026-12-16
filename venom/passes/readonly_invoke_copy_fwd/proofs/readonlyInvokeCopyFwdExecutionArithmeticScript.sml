@@ -14,6 +14,9 @@ Theorem ricf_execution_arithmetic_operands[local]:
   ricf_execution_invariant vs C D stk PG G tn fn inst s t
     n a U B HP H ledger E sites maps targets tn /\
   ssa_form fn /\ opaque_use_ok fn /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ptr_discipline lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [ADD;SUB] /\ inst.inst_operands = [op1;op2] ==>
   (op_prov G op1 = NONE \/ op_prov G op2 = NONE) /\
@@ -43,7 +46,7 @@ Proof
      Cases_on `op1` >> Cases_on `op2` >>
      gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF, fn_pv_def] >> metis_tac[]) >>
   simp[] >> rpt strip_tac >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_def, ptr_state_ok_def] >>
   `op_taint tn op = {}` by
     (fs[MEM] >> gvs[taint_ok_def] >> metis_tac[]) >>
   `!name. op = Var name ==> ~retpc_var fn name` by
@@ -100,6 +103,9 @@ Theorem ricf_execution_arithmetic_next:
     n a U B HP H ledger E sites maps targets tn /\
   ssa_form fn /\ opaque_use_ok fn /\
   vs.vs_allocas = FEMPTY /\ ~ctx_has_dalloca C /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\
+  ~decode_stop G tn fn s /\
   ptr_discipline lo C vs /\ active_inst fn inst s /\
   MEM inst.inst_opcode [ADD;SUB] /\
   step_inst fuel C inst s = OK u /\

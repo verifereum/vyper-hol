@@ -250,7 +250,7 @@ Proof
      `LIST_ELEM_COUNT v (input_vars_from p bb.bb_instructions
        (live_vars_at (liveness_analyze fn) lbl 0)) =
       LIST_ELEM_COUNT v (live_vars_at (liveness_analyze fn) lbl 0)` by
-       (irule input_vars_from_residual_count >> simp[] >> metis_tac[]) >>
+       (irule input_vars_from_residual_count >> simp[fnPlanLineageDistinctTheory.ready_live_vars_at_distinct] >> metis_tac[]) >>
      simp[listTheory.MEM_MAP] >>
      gvs[GSYM rich_listTheory.LIST_ELEM_COUNT_MEM]) >>
   irule phi_origin_schedule_live_member >>
@@ -305,7 +305,7 @@ Proof
   `LIST_ELEM_COUNT v (input_vars_from p bb.bb_instructions
       (live_vars_at (liveness_analyze fn) lbl 0)) =
    LIST_ELEM_COUNT v (live_vars_at (liveness_analyze fn) lbl 0)` by
-    (irule input_vars_from_residual_count >> simp[] >>
+    (irule input_vars_from_residual_count >> simp[fnPlanLineageDistinctTheory.ready_live_vars_at_distinct] >>
      metis_tac[lookup_block_MEM, ready_block_phi_uses_disjoint]) >>
   `MEM v (input_vars_from p bb.bb_instructions
       (live_vars_at (liveness_analyze fn) lbl 0))` by

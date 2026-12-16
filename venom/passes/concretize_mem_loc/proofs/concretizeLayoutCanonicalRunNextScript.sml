@@ -8,6 +8,23 @@ Ancestors concretizeLayoutCutSafe frameGasEvents concretizeLayoutCanonicalBlock 
   frameResolvedCoherent concretizeLayoutCanonicalIndex frameSelectedDecoration
   arithmetic frameFiniteExecution unitShapeDefs
   passSharedDefs venomExecSemantics venomExecProofs venomWf venomInst list
+  concretizeLayoutCanonicalBaseCorridor
+  decodeAbortBlock[qualified]
+
+Theorem layout_decode_entry_cannot_finish_block:
+  layout_canonical_decode_entry q bb s bb' t /\
+  decorated_block C bb s (OK post) q n wb qm db ==> F
+Proof
+  strip_tac >> fs[layout_canonical_decode_entry_def] >>
+  `finite_block C bb s (OK post)` by
+    metis_tac[cj 2 frameFiniteJointDecorationTheory.decorated_execution_erases] >>
+  `?end_state. finite_block C bb s (Abort Revert_abort end_state)` by
+    (mp_tac decodeAbortBlockTheory.decode_abort_block_observations >>
+     simp[] >> strip_tac >>
+     simp[finite_block_iff] >> qexists_tac `post'` >>
+     qexists_tac `fuel` >> simp[]) >>
+  metis_tac[finite_block_deterministic, venomExecSemanticsTheory.exec_result_distinct]
+QED
 
 Theorem layout_canonical_run_block_entry_prefix:
   layout_canonical_run D lo vs0 C C' q0 es qs ass qend q n fn s fn' t /\
@@ -163,7 +180,8 @@ Theorem layout_canonical_run_continue:
 Proof
   strip_tac >>
   qpat_x_assum `layout_canonical_EB _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[layout_canonical_EB_def] >> strip_tac >>
+  simp[layout_canonical_EB_def] >> reverse strip_tac
+  >- (drule_all layout_decode_entry_cannot_finish_block >> simp[]) >>
   gvs[layout_canonical_OB_def] >> first_x_assum drule >> strip_tac >> gvs[] >>
   rule_assum_tac (PURE_REWRITE_RULE[APPEND_ASSOC, ADD_ASSOC]) >>
   drule_all (PURE_REWRITE_RULE[APPEND_ASSOC, ADD_ASSOC]
@@ -233,7 +251,8 @@ Proof
   `fn'.fn_name = fn.fn_name` by metis_tac[layout_canonical_run_fn_name] >>
   Cases_on `rb'` >> gvs[layout_canonical_OB_def, layout_canonical_result_def] >>
   qpat_x_assum `layout_canonical_EB _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[layout_canonical_EB_def] >> strip_tac >>
+  simp[layout_canonical_EB_def] >> reverse strip_tac
+  >- (drule_all layout_decode_entry_cannot_finish_block >> simp[]) >>
   first_x_assum drule >> strip_tac >> gvs[] >>
   `joint_segment C q wb (JointConfig stk PG G tn fn i si oms om hs h)` by
     metis_tac[cj 2 frameFiniteJointDecorationTheory.decorated_execution_segment] >>
@@ -336,7 +355,8 @@ Proof
     (strip_assume_tac o REWRITE_RULE [events_OB_def]) >>
   Cases_on `rb'` >> gvs[layout_canonical_OB_def, layout_canonical_result_def] >>
   qpat_x_assum `layout_canonical_EB _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[layout_canonical_EB_def] >> strip_tac >>
+  simp[layout_canonical_EB_def] >> reverse strip_tac
+  >- (drule_all layout_decode_entry_cannot_finish_block >> simp[]) >>
   first_x_assum drule >> strip_tac >> gvs[] >>
   RULE_ASSUM_TAC (PURE_REWRITE_RULE[APPEND_ASSOC, ADD_ASSOC]) >>
   drule_all (PURE_REWRITE_RULE[APPEND_ASSOC, ADD_ASSOC]

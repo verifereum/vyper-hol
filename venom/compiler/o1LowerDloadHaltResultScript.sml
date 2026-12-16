@@ -74,12 +74,15 @@ Theorem ld_joint_selfdestruct_operand[local]:
   inst.inst_opcode = SELFDESTRUCT ==>
   !op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t
 Proof
-  rpt strip_tac >> drule (cj 3 ld_joint_scalar_operands_clean) >>
-  disch_then (qspecl_then [`ncut`, `op`] mp_tac) >> simp[] >>
-  simp[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def,
-       retpc_use_ok_def] >>
-  (impl_tac >- (rpt strip_tac >> gvs[taint_ok_def] >> metis_tac[])) >>
-  simp[]
+  rpt strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule ld_joint_nonwindow_before_decode >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
+  drule ld_joint_scalar_operands_clean >>
+  gvs[is_pointer_preserving_op_def, mem_read_ops_def, mem_write_ops_def,
+       retpc_use_ok_def, taint_ok_def] >> metis_tac[]
 QED
 
 (* RETURN and REVERT read the same clean scalar length and memory slice. *)
@@ -94,7 +97,13 @@ Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_def] >>
+  `taint_ok fn tn inst s` by
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `op_taint tn sz = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
   drule ld_joint_nonaddress_operand >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >>
@@ -119,7 +128,20 @@ Proof
     (irule ld_joint_payload_length >> metis_tac[]) >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_def] >>
+  `~decode_stop G tn fn s` by
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     simp[]) >>
+  `taint_ok fn tn inst s` by
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `op_taint tn addr = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
   `?q. eval_operand addr t = SOME q /\

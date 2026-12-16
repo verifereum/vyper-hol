@@ -839,8 +839,8 @@ Proof
   (impl_tac >- (simp[] >> rpt strip_tac >> gvs[] >> drule eval_exprs_length >> simp[])) >>
   strip_tac >>
   irule gas_outcome_post_mono >> goal_assum (drule_at Any) >>
-  rpt gen_tac >> disch_then assume_tac >>
-  gvs[SF CONJ_ss] >>
+  rpt gen_tac >> disch_then (strip_assume_tac o BETA_RULE) >>
+  qpat_x_assum `_ = INL _` SUBST_ALL_TAC >>
   fs[GSYM tuple_in_memory_replicate_elems] >>
   rpt conj_tac >> first_assum (MATCH_ACCEPT_TAC o SRULE [arithmeticTheory.ADD_COMM])
 QED

@@ -20,6 +20,8 @@ Theorem ld_full_endpoint_static:
     lookup_function fn.fn_name C'.ctx_functions =
       SOME (FST (lower_dload_function_supply (Sigma fn.fn_name) fn))) /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_global lo A (f::fs) /\
   EVERY (\f. f.lf_supply = Sigma f.lf_fn.fn_name) (f::fs) /\
   EVERY (\f. !j a. j < LENGTH f.lf_Q /\ EL j f.lf_Q = SOME a ==>
@@ -143,6 +145,8 @@ Theorem ld_full_endpoint:
     lookup_function fn.fn_name C'.ctx_functions =
       SOME (FST (lower_dload_function_supply (Sigma fn.fn_name) fn))) /\
   ld_sync lo P C vs0 stk PG G tn fn inst s t0 A (f::fs) N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ld_global lo A (f::fs) /\
   EVERY (\f. f.lf_supply = Sigma f.lf_fn.fn_name) (f::fs) /\
   EVERY (\f. !j a. j < LENGTH f.lf_Q /\ EL j f.lf_Q = SOME a ==>

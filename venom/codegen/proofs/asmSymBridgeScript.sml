@@ -2195,42 +2195,70 @@ Proof
   metis_tac[optionTheory.NOT_IS_SOME_EQ_NONE]
 QED
 
+Theorem asm_encoding_wf_offset_bound:
+  asm_encoding_wf p ∧ FLOOKUP (SND (compute_label_offsets p)) l = SOME off ⇒
+  off < 65536
+Proof
+  rw[asm_encoding_wf_def, pairTheory.UNCURRY] >>
+  qpat_x_assum `∀lbl offset. FLOOKUP _ lbl = SOME offset ⇒ _` drule >>
+  simp[symbol_size_def] >> strip_tac >>
+  drule encode_num_bytes_length_bound >> simp[]
+QED
+
 (* A code label's offset fits a PUSH2 and maps back to the label. *)
-Theorem asm_static_wf_code_label:
-  asm_static_wf p ∧ INDEX_OF (AsmLabel l) p = SOME i ⇒
+Theorem asm_encoding_wf_code_label:
+  asm_encoding_wf p ∧ asm_labels_unique p ∧
+  (∀name. MEM (AsmLabel name) p ⇒ ¬MEM (AsmDataHeader name) p) ∧
+  INDEX_OF (AsmLabel l) p = SOME i ⇒
   ∃off. FLOOKUP (SND (compute_label_offsets p)) l = SOME off ∧
         off < 65536 ∧ FLOOKUP (build_offset_to_pc p) off = SOME i
 Proof
   rw[INDEX_OF_eq_SOME] >>
   `FLOOKUP (SND (compute_label_offsets p)) l = SOME (asm_pc_to_offset p i)`
     by (irule label_offset_consistent_proof >> rw[]
-        >- (strip_tac >> gvs[asm_static_wf_def, asm_labels_unique_def] >>
+        >- (strip_tac >> gvs[asm_labels_unique_def] >>
             qspecl_then [`MAP (λinst. case inst of AsmLabel l => SOME l
                                                  | _ => NONE) p`, `i`, `j`]
               mp_tac ALL_DISTINCT_FILTER_IS_SOME_EL >>
             simp[EL_MAP])
-        >- (strip_tac >> gvs[asm_static_wf_def] >>
+        >- (strip_tac >>
             `MEM (EL i p) p ∧ MEM (EL j p) p` by simp[EL_MEM] >>
             gvs[] >> metis_tac[])) >>
   simp[] >> conj_tac
-  >- (gvs[asm_static_wf_def, asm_encoding_wf_def, pairTheory.UNCURRY] >>
-      qpat_x_assum `∀lbl off. FLOOKUP _ lbl = SOME off ⇒ _` drule >>
-      simp[symbol_size_def] >> strip_tac >>
-      drule encode_num_bytes_length_bound >> simp[]) >>
+  >- (drule_all asm_encoding_wf_offset_bound >> simp[]) >>
   irule offset_to_pc_inverse_proof >> simp[asm_inst_size_def]
 QED
 
+Theorem asm_static_wf_code_label:
+  asm_static_wf p ∧ INDEX_OF (AsmLabel l) p = SOME i ⇒
+  ∃off. FLOOKUP (SND (compute_label_offsets p)) l = SOME off ∧
+        off < 65536 ∧ FLOOKUP (build_offset_to_pc p) off = SOME i
+Proof
+  strip_tac >> irule asm_encoding_wf_code_label >> fs[asm_static_wf_def]
+QED
+
 (* ===== One step: the jumps ===== *)
+
+Theorem sym_jump_dest_conc_encoding:
+  asm_encoding_wf p ∧ asm_labels_unique p ∧
+  (∀name. MEM (AsmLabel name) p ⇒ ¬MEM (AsmDataHeader name) p) ∧
+  sym_jump_dest p dest = SOME i ∧
+  sval_conc (SND (compute_label_offsets p)) dest = SOME w ⇒
+  FLOOKUP (build_offset_to_pc p) (w2n w) = SOME i
+Proof
+  Cases_on `dest` >> rw[sym_jump_dest_def] >>
+  drule_all asm_encoding_wf_code_label >> strip_tac >>
+  gvs[sval_conc_def] >>
+  `65536 < dimword (:256)` by simp[wordsTheory.dimword_def] >> simp[arithmeticTheory.LESS_MOD]
+QED
 
 Theorem sym_jump_dest_conc[local]:
   asm_static_wf p ∧ sym_jump_dest p dest = SOME i ∧
   sval_conc (SND (compute_label_offsets p)) dest = SOME w ⇒
   FLOOKUP (build_offset_to_pc p) (w2n w) = SOME i
 Proof
-  Cases_on `dest` >> rw[sym_jump_dest_def] >>
-  drule_all asm_static_wf_code_label >> strip_tac >>
-  gvs[sval_conc_def] >>
-  `65536 < dimword (:256)` by simp[wordsTheory.dimword_def] >> simp[arithmeticTheory.LESS_MOD]
+  strip_tac >> irule sym_jump_dest_conc_encoding >> fs[asm_static_wf_def] >>
+  metis_tac[]
 QED
 
 Theorem sym_jump_sim_core:

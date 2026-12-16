@@ -172,6 +172,35 @@ class NativeInputTests(unittest.TestCase):
                     }
                     self.rejected(json.dumps([call]), source)
 
+    def test_frontend_refusal_and_builtin_arity_have_distinct_outcomes(self) -> None:
+        fixture = RUNNER.parents[1] / "fixtures/run_test_json/basic.json"
+        exported = json.loads(fixture.read_text())
+        deployment = exported["setup"]["traces"][0]
+        call = exported["test_basic_code"]["traces"][0]
+        function = deployment["annotated_ast"]["ast"]["body"][0]
+        returned = function["body"][0]
+        result_type = returned["value"]["type"]
+
+        for name in ("shift", "as_wei_value", "abs"):
+            with self.subTest(builtin=name):
+                returned["value"] = {
+                    "ast_type": "Call",
+                    "func": {"ast_type": "Name", "id": name},
+                    "args": [],
+                    "keywords": [],
+                    "type": result_type,
+                }
+                result = self.run_document(json.dumps([deployment, call]), "stdin")
+                self.assertEqual(result.returncode, 1, result.stderr or result.stdout)
+                if name != "abs":
+                    self.assertEqual(result.stdout, "")
+                    self.assertTrue(result.stderr.startswith("Fail: trace 0: "))
+                else:
+                    self.assertEqual(result.stderr, "")
+                    record = json.loads(result.stdout)
+                    self.assertEqual(record["status"], "failed")
+                    self.assertIn("Builtin args", record["error"])
+
     def test_non_utf8_assertion_reason_is_valid_json(self) -> None:
         fixture = RUNNER.parents[1] / "fixtures/run_test_json/basic.json"
         exported = json.loads(fixture.read_text())

@@ -13,6 +13,7 @@ Theorem inl_reach_clone_ret_clean:
   inliner_shape_ok C /\ o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ MEM s.rc_fn (reachable_ctx C).ctx_functions /\
   inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes = [g] /\
+  inliner_headroom_at C s.rc_state /\
   s.rc_inst.inst_opcode = RET /\ s.rc_inst.inst_operands = ops ++ [pc] ==>
   (!v. MEM (Var v) ops ==>
     ~retpc_var w.rw_frame.if_fn v /\ FLOOKUP w.rw_frame.if_occ v = NONE /\
@@ -22,6 +23,8 @@ Theorem inl_reach_clone_ret_clean:
     op_prov t.rc_prov a = NONE /\ op_taint t.rc_taint a = {})
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
+  `inliner_checked_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+    s.rc_fn s.rc_inst s.rc_state` by fs[inl_reach_aligned_def] >>
   `!op. MEM op ops ==> op_prov s.rc_prov op = NONE /\ op_taint s.rc_taint op = {} /\
     (!v. op = Var v ==> ~retpc_var s.rc_fn v)` by
     (rpt strip_tac >> metis_tac[inl_reach_return_clean]) >>
@@ -78,6 +81,7 @@ Theorem inl_reach_clone_ret_exec:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes = [g] /\
+  inliner_headroom_at C s.rc_state /\
   s.rc_stack = cf::stk /\ MEM s.rc_inst.inst_opcode [RET;RETFMP] ==>
   ?ops pc bb ret sp tp.
     s.rc_inst.inst_opcode = RET /\ s.rc_inst.inst_operands = ops ++ [pc] /\

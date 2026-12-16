@@ -3,7 +3,7 @@ Theory s1PrefixProps
 Ancestors
   s1PrefixDefs fragGasOriginPtr fragGasOriginEvents fragGasOrigin fragGasPath fragGasPathPtr
   fragExec gasEvents gasEventsFuel gasSummary gasOutcomeFull
-  ptrSafeRun memSafeRun fragGasFocus venomExecSemantics venomExecProofs
+  ptrSafeRun memSafeRun fragGasFocus decodeAbortBlock[qualified] decodeStopReach[qualified] venomExecSemantics venomExecProofs
   venomInstProofs venomInst venomState e2eRequestCutDefs extCallOracle
   vyperState vyperCallOutcome vyperCallOutcomeProps vyperCallOutcomeFrame
   vyperMachineFrame vyperStatePreservation vyperInterpreter vyperCreate
@@ -206,6 +206,13 @@ QED
 
 Resume checked_run_focus[block]:
   rpt gen_tac >> strip_tac >> strip_tac >>
+  Cases_on `decode_stop G tn func s`
+  >- (`?post. exec_block fuel ctx bb s = Abort Revert_abort post /\
+               gas_events_block fuel ctx func.fn_name bb s = []` by
+        metis_tac[decodeStopReachTheory.decode_stop_at_block,
+          decodeAbortBlockTheory.decode_abort_block_observations] >>
+      simp[] >>
+      qexists_tac `(func,PG,G,tn,s)` >> simp[gas_origin_ptr_focus_nil]) >>
   Cases_on `get_instruction bb s.vs_inst_idx`
   >- gvs[Once exec_block_def, exit_result_def] >>
   rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
@@ -222,7 +229,7 @@ Resume checked_run_focus[block]:
       simp[Once exec_block_def] >>
     fs[exit_result_def] >>
     `inst.inst_opcode = INVOKE ==> mem_safe_step fuel ctx inst s` by
-      metis_tac[invoke_step_checked] >>
+      (strip_tac >> fs[] >> metis_tac[invoke_step_checked]) >>
     metis_tac[])
 QED
 
@@ -281,7 +288,7 @@ Resume checked_run_focus[continue]:
         case exec_block fuel ctx bb next_at of
           OK t => if t.vs_halted then [] else gas_events_blocks fuel ctx func t
         | _ => [])) focus` by
-    (qpat_x_assum `!i t. _ /\ _ /\ ~is_terminator _ ==> _`
+    (qpat_x_assum `!i t. _ /\ _ /\ _ /\ ~is_terminator _ ==> _`
        (qspecl_then [`inst`, `next`] mp_tac) >>
      simp[Abbr `next_g`, Abbr `next_tn`]) >>
   `gas_origin_ptr_path (D, lo, explicit, ctx, func, PG) (s,G,tn)
@@ -352,12 +359,12 @@ Proof
     (qx_choose_then `fuel` (qx_choose_then `bb` (qx_choose_then `inst`
       (qx_choose_then `middle` (map_every assume_tac o CONJUNCTS)))))) >>
   qpat_x_assum `(?t. middle = OK t /\ ~is_terminator _ /\ _) \/ _` strip_assume_tac >>
-  gvs[exit_result_def]
+  gvs[exit_result_def, is_terminator_def]
   >>~- ([`is_terminator inst.inst_opcode`],
         Cases_on `inst.inst_opcode` >> gvs[is_terminator_def, gas_events_step_def] >>
         metis_tac[gas_origin_ptr_focus_nil]) >>
   `inst.inst_opcode = INVOKE ==> mem_safe_step fuel ctx inst s` by
-    metis_tac[invoke_step_checked] >>
+    (strip_tac >> gvs[] >> metis_tac[invoke_step_checked]) >>
   irule (cj 1 checked_run_focus) >> simp[] >>
   qexists_tac `bb` >> simp[]
 QED
@@ -421,7 +428,7 @@ Proof
   fs[is_terminator_def] >>
   `inst.inst_opcode <> INVOKE /\ ~revert_forward_at bb s.vs_inst_idx` by
     (fs[] >> rpt strip_tac >> drule_all revert_forward_at_opcode >> fs[]) >>
-  `mem_safe_step fuel ctx inst s` by metis_tac[] >>
+  `mem_safe_step fuel ctx inst s` by (fs[] >> metis_tac[]) >>
   (conj_tac
    >- metis_tac[ptr_safe_step_inst_ok, ptr_inst_ok_fuel] >>
    fs[mem_safe_step_non_invoke])

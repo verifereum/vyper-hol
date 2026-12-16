@@ -1,6 +1,5 @@
 (* dftCorrectnessFinalScript.sml
-   Final proofs for DFT pass correctness.
-   Depends on dftCorrectnessTheory (truncated to proven theorems).
+   DFT block simulation, entry-label preservation, and fuel determinism.
 *)
 
 Theory dftCorrectnessFinal
@@ -343,30 +342,6 @@ Proof
   irule exec_block_front_lr_lift >> asm_rewrite_tac[]
 QED
 
-(* ===== Function-level: run_blocks lift_result ===== *)
-
-(* Unfold run_blocks for SUC fuel *)
-val run_blocks_SUC = let
-  val rb = run_blocks_def
-  val (vars, _) = strip_forall (concl rb)
-  val [sv,fv,fnv,cv] = vars
-  val inst = SPECL [sv, mk_comb(``SUC``, fv), fnv, cv] rb
-in SIMP_RULE (srw_ss()) [] inst |> GENL [sv, fv, fnv, cv] end;
-
-(* DFT preserves run_blocks results up to lift_result equivalence *)
-Theorem dft_fn_run_blocks_lift:
-  !fuel ctx fn s.
-    dft_schedule_safe /\
-    wf_ssa fn /\ wf_function fn /\ fn_pseudos_prefix fn ==>
-    lift_result (state_equiv {}) (execution_equiv {}) revert_equiv
-      (run_blocks fuel ctx fn s)
-      (run_blocks fuel ctx (dft_fn fn) s)
-Proof
-  simp[dft_schedule_safe_false]
-QED
-
-(* ===== Function-level: run_function lift_result ===== *)
-
 (* DFT preserves the function entry label *)
 Theorem dft_fn_entry_label:
   !fn. fn_entry_label (dft_fn fn) = fn_entry_label fn
@@ -382,19 +357,6 @@ Proof
     gvs[MAP_EQ_NIL]) >>
   simp[fn_entry_label_def, entry_block_def] >>
   assume_tac (Q.SPEC `fn` dft_fn_labels_map) >> gvs[]
-QED
-
-(* DFT preserves run_function results up to lift_result equivalence *)
-Theorem dft_fn_run_function_lift:
-  !fuel ctx fn s.
-    dft_schedule_safe /\
-    wf_ssa fn /\ wf_function fn /\ fn_pseudos_prefix fn /\
-    s.vs_inst_idx = 0 /\ ~s.vs_halted ==>
-    lift_result (state_equiv {}) (execution_equiv {}) revert_equiv
-      (run_function fuel ctx fn s)
-      (run_function fuel ctx (dft_fn fn) s)
-Proof
-  simp[dft_schedule_safe_false]
 QED
 
 (* ===== Fuel determinism ===== *)
@@ -424,19 +386,4 @@ Proof
   Cases_on `fuel <= fuel'`
   >- metis_tac[fuel_mono |> CONJUNCTS |> last]
   >> (`fuel' <= fuel` by simp[] >> metis_tac[fuel_mono |> CONJUNCTS |> last])
-QED
-
-(* ===== Pass-level correctness ===== *)
-
-(* The DFT pass is correct: it preserves the observable behavior of run_function *)
-Theorem dft_pass_correct:
-  !fn ctx s.
-    dft_schedule_safe /\
-    wf_ssa fn /\ wf_function fn /\ fn_pseudos_prefix fn /\
-    s.vs_inst_idx = 0 /\ ~s.vs_halted ==>
-    pass_correct (state_equiv {}) (execution_equiv {}) revert_equiv
-      (\fuel. run_function fuel ctx fn s)
-      (\fuel. run_function fuel ctx (dft_fn fn) s)
-Proof
-  simp[dft_schedule_safe_false]
 QED

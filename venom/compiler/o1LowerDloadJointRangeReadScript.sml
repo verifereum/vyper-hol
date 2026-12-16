@@ -32,6 +32,7 @@ Proof
 QED
 
 Theorem ld_joint_iload_read:
+  ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
@@ -44,7 +45,11 @@ Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_def] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s` by
+    (irule o1LowerDloadPtrDisciplineTheory.ld_frame_reachable_before_read >>
+     simp[mem_read_ops_def] >> metis_tac[]) >>
+  `taint_ok fn tn inst s` by (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
   `op_taint tn p = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
   `?y. eval_operand p t = SOME y /\
@@ -60,12 +65,11 @@ Proof
   `ld_memory_agree sites lo tn.t_mem s.vs_memory t.vs_memory /\
    ld_dyn_agree (dyn_floor C vs) tn.t_mem s.vs_memory t.vs_memory` by
     fs[ld_joint_boundary_def] >>
-  (* the operand fact was split on use; its 32 = 0 case is absurd *)
-  TRY (fs[] >> NO_TAC) >>
-  qexists_tac `y` >> simp[] >> irule ld_mload_range_masked >> metis_tac[]
+  gvs[] >> irule ld_mload_range_masked >> metis_tac[]
 QED
 
 Theorem ld_joint_iload_step:
+  ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
@@ -118,6 +122,7 @@ Proof
 QED
 
 Theorem ld_joint_sha3_length:
+  ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
@@ -127,7 +132,11 @@ Proof
   strip_tac >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_def] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s` by
+    (irule o1LowerDloadPtrDisciplineTheory.ld_frame_reachable_before_read >>
+     simp[mem_read_ops_def] >> metis_tac[]) >>
+  `taint_ok fn tn inst s` by (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
   `op_taint tn sz = {}` by
     (qpat_x_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
   drule ld_joint_nonaddress_operand >> disch_then (drule_at (Pat `gas_cut _ _ _`)) >> disch_then irule >>
@@ -137,6 +146,7 @@ Proof
 QED
 
 Theorem ld_joint_sha3_read:
+  ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
@@ -151,7 +161,11 @@ Proof
   `eval_operand sz t = SOME l` by metis_tac[] >>
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[ld_joint_source, occ_frame_reachable_projection] >>
-  `taint_ok fn tn inst s` by metis_tac[ptr_discipline_upto_def] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s` by
+    (irule o1LowerDloadPtrDisciplineTheory.ld_frame_reachable_before_read >>
+     simp[mem_read_ops_def] >> metis_tac[]) >>
+  `taint_ok fn tn inst s` by (fs[ptr_discipline_upto_def, ptr_state_ok_def] >> metis_tac[]) >>
   `op_taint tn p = {}` by
     (qpat_assum `taint_ok _ _ _ _` mp_tac >> gvs[taint_ok_def] >> metis_tac[]) >>
   `MEM (w2n x,w2n l) (source_memory_read_ranges inst s)` by
@@ -179,6 +193,7 @@ Proof
 QED
 
 Theorem ld_joint_sha3_step:
+  ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\
   opaque_use_ok fn /\ active_inst fn inst s /\ ~in_revert_forward fn s /\
@@ -211,6 +226,7 @@ Proof
 QED
 
 Theorem ld_joint_range_read_next:
+  ~decode_stop G tn fn s /\
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\ o1_ctx_shape C /\
   ptr_discipline_upto lo ncut C vs /\ gas_cut ncut vs s /\ opaque_use_ok fn /\
