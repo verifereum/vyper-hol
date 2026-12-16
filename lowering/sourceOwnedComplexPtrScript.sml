@@ -87,7 +87,8 @@ Proof
   strip_tac >>
   `eval_operand (Var root) s = SOME (n2w d)` by simp[eval_operand_def] >>
   `abi_decode_source_opcode CALLDATALOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all (calldata_pos abi_decode_member_setup_reentry) >> strip_tac >>
+  drule_all (calldata_pos (Q.INST [`hi` |-> `Lit 0w`] abi_decode_member_setup_reentry)) >>
+  strip_tac >>
   `t = s with vs_vars := t.vs_vars` by
     (`EVERY (\i. MEM i.inst_opcode [ADD; CALLDATALOAD]) (emitted_insts sa mid)` by
        metis_tac[member_navigation_opcodes] >>

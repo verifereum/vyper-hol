@@ -118,17 +118,17 @@ Proof
   `fn_has_code st middle func` by
     (mp_tac (Q.SPECL [`st`, `middle`, `final`, `func`] fn_has_code_split) >>
      simp[]) >>
+  `abi_decoder_operand_live st.cs_next_var hi` by
+    (asm_x "child" kall_tac >> asm_x "tail" kall_tac >>
+     Cases_on `hi` >>
+     simp_tac (srw_ss()) [abi_decoder_operand_live_def, abi_decoder_older_vars_def] >>
+     metis_tac[not_fresh_at_def]) >>
   drule_all ctor_actual_member_setup_labels_narrow >>
   disch_then (qspec_then `ctx` assume_tac) >>
   drule abi_decode_sim_from_fragment >> disch_then drule >> simp[Excl "enc_def"] >>
   strip_tac >> rename1 `abi_decode_sim ctx func initial prepared` >>
   qpat_x_assum `frag_exec _ _ _ _ _ _` kall_tac >>
   drule abi_decode_member_setup_counters >> strip_tac >>
-  `abi_decoder_operand_live st.cs_next_var hi` by
-    (asm_x "child" kall_tac >> asm_x "tail" kall_tac >>
-     Cases_on `hi` >>
-     simp_tac (srw_ss()) [abi_decoder_operand_live_def, abi_decoder_older_vars_def] >>
-     metis_tac[not_fresh_at_def]) >>
   `fn_has_code middle end_st func` by
     (mp_tac (Q.SPECL [`middle`, `end_st`, `final`, `func`] fn_has_code_split) >> simp[]) >>
   `frag_ids middle end_st SUBSET ids` by
