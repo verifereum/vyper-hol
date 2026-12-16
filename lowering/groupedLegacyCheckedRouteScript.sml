@@ -228,6 +228,10 @@ Resume grouped_legacy_checked_route[installed]:
   `!D explicit. gas_origin_ptr_path (D,0,explicit,unit.cu_context,fn,[])
      (s,FEMPTY,entry_taint) [] (OK hit,G',tnhit)` by
     metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans] >>
+  `unit_alloca_budget unit.cu_context < 2 ** 254` by
+    metis_tac[lower_vyper_runtime_unit_context_entry,
+              allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom] >>
+  pop_assum (assume_tac o REWRITE_RULE [numLib.REDUCE_CONV ``2 ** 254:num``]) >>
   drule_all (REWRITE_RULE [numLib.REDUCE_CONV ``2 ** 254:num``] grouped_legacy_check_seam) >>
   strip_tac >>
   suspend "value"

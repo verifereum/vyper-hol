@@ -2069,6 +2069,8 @@ Resume lower_vyper_runtime_unit_reverts_mods[grouped_rejection]:
             (alloca_frontier_inv unit.cu_context fn ARB seed <=> alloca_frontier_inv unit.cu_context fn ARB u)` by
               (irule calldataDynOwnedTheory.calldata_alloca_invariants_fields >> simp[NoAsms, Abbr `seed`]) >>
            conj_tac >> ASM_REWRITE_TAC []) >>
+        `unit_alloca_budget unit.cu_context < 2 ** 254` by
+          (irule lowering_context_ok_alloca_headroom >> first_assum ACCEPT_TAC) >>
         `alloca_room unit.cu_context fn seed` by
           drule_all_then ACCEPT_TAC registration_frontier_alloca_room >>
         `seed.vs_fmp = seed.vs_initial_fmp` by

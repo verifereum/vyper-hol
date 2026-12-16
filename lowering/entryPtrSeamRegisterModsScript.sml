@@ -12,14 +12,14 @@ Ancestors
 
 Theorem linked_runtime_unit_alloca_budget[local]:
   lower_vyper_runtime_unit_mods mods exps rpolicy = SOME unit ==>
-  unit_alloca_budget unit.cu_context < dimword (:256)
+  unit_alloca_budget unit.cu_context < 2 ** 254
 Proof
   Cases_on `classify_functions_unit mods exps` >>
   rename1 `classify_functions_unit mods exps = classified` >>
   PairCases_on `classified` >>
   rename1 `classify_functions_unit mods exps = (exts,ints,fb,cf,ctors)` >>
   simp[lower_vyper_runtime_unit_mods_def, bool_case_eq] >> strip_tac >>
-  irule lowering_context_ok_alloca_budget >>
+  irule lowering_context_ok_alloca_headroom >>
   Cases_on `EXISTS (external_has_defaults o SND) exts` >> gvs[] >>
   metis_tac[run_grouped_lowering_context, run_lowering_context_ok]
 QED
@@ -100,7 +100,7 @@ Theorem linked_registration_endpoint_from_frame:
   storage_vars_rel cenv (initial_evaluation_context am.sources am.layouts tx src) /\
   transient_vars_rel cenv (initial_evaluation_context am.sources am.layouts tx src) /\
   ALL_DISTINCT (MAP FST args) /\
-  unit_alloca_budget ctx < dimword (:256) /\
+  unit_alloca_budget ctx < 2 ** 254 /\
   ~cenv.ce_is_ctor /\ cenv.ce_imm_alloca = NONE /\ cenv.ce_return_pc = NONE /\
   vs.vs_accounts = accounts_after_transfer tx am.accounts /\
   vs.vs_transient = am.tStorage /\ am.logs = [] /\ vs.vs_logs = [] /\

@@ -66,6 +66,12 @@ Proof
   rpt strip_tac >> decide_tac
 QED
 
+Theorem lowering_context_ok_alloca_headroom:
+  lowering_context_ok ctx ==> unit_alloca_budget ctx < 2 ** 254
+Proof
+  strip_tac >> drule lowering_context_ok_static_headroom >> decide_tac
+QED
+
 Theorem registration_frontier_alloca_room:
   alloca_frontier_inv ctx fn site s /\
   unit_alloca_budget ctx < 2 ** 254 ==> alloca_room ctx fn s

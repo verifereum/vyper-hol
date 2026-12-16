@@ -211,13 +211,13 @@ Resume default_registration_bytes_head[finish]:
     ins.inst_operands = [Lit (n2w (type_memory_size tv))] /\ ins.inst_outputs = [p] /\
     ins.inst_id = st.cs_next_id /\ st.cs_next_id < st1.cs_next_id` by
     suspend "allocation" >>
+  `gas_origin_ptr_path (ARB,0,K F,ctx,fn,PG) (s,G,tn) [] (OK out,H,u)` by
+    (first_x_assum (qspecl_then [`ARB`,`K F`] ACCEPT_TAC)) >>
+  drule_all decoderOriginAllocationFrameTheory.decoder_origin_path_allocation_frame >>
+  strip_tac >>
   `fmp_room ctx fn out` by
     (`fmp_room ctx fn s` by
        fs[default_registration_invariant_def, default_registration_resources_def] >>
-     `gas_origin_ptr_path (ARB,0,K F,ctx,fn,PG) (s,G,tn) [] (OK out,H,u)` by
-       (first_x_assum (qspecl_then [`ARB`,`K F`] ACCEPT_TAC)) >>
-     drule_all decoderOriginAllocationFrameTheory.decoder_origin_path_allocation_frame >>
-     strip_tac >>
      `out.vs_fmp = s.vs_fmp` by
        (qpat_assum `out = _` (fn eq => once_rewrite_tac[eq]) >> simp[]) >>
      `LENGTH s.vs_memory <= LENGTH out.vs_memory` by

@@ -36,7 +36,8 @@ Definition abi_builtin_decode_site_resources_def:
     ((FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) = NONE /\
         d = s.vs_alloca_next) \/
       FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) =
-        SOME (d,outsz))
+        SOME (d,outsz)) /\
+    p + 32 + cnt + max_size < dimword (:256)
 End
 
 Theorem abi_decode_builtin_min_le_max[local]:

@@ -30,7 +30,7 @@ Theorem grouped_legacy_check_seam:
     [] (OK hit,Ghit,tnhit)) /\
   fn_inst_ids_distinct fn /\ s.vs_allocas = FEMPTY /\
   s = vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|> /\
-  unit_alloca_budget ctx < dimword (:256) /\ vs.vs_fmp = vs.vs_initial_fmp /\
+  unit_alloca_budget ctx < 2 ** 254 /\ vs.vs_fmp = vs.vs_initial_fmp /\
   (ctx_has_dalloca ctx ==> unit_alloca_budget ctx <= w2n vs.vs_initial_fmp /\
     w2n vs.vs_initial_fmp < 2 ** 254) ==>
   selected_registration_resources ctx fn site 0 checks hit /\

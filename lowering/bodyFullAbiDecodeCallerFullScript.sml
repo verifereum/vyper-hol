@@ -1,5 +1,6 @@
 Theory bodyFullAbiDecodeCallerFull
 Ancestors
+  exprSimAbiDecodeInputBound
   bodyFullAbiDecodeInterface bodyFullAbiDecodeSemantic bodySimFull
   gasOutcomeFullCompose abiBoundaryChecks exprSimProps bodyPtrDefs
   exprSimAbiDecodeEntryLayout exprSimAbiDecodeEntryTyping
@@ -727,6 +728,9 @@ Proof
   `evaluate_type (get_tenv cx) (expr_type e) = SOME (BaseTV (BytesT (Dynamic n)))` by
     (drule_all exprSimAbiDecodeBodyEntryTheory.abi_decode_body_operand_evaluates >> simp[]) >>
   `~is_word_type (expr_type e)` by simp[compileEnvTheory.is_word_type_def] >>
+  `abi_size_bound ce.ce_struct_fields
+    (if unwrap /\ needs_external_call_wrap ty then TupleT [ty] else ty) < 2 ** 64` by
+    (drule_all exprSimAbiDecodeInputBoundTheory.abi_decode_body_input_bound >> simp[]) >>
   drule_all exprSimAbiDecodeResourcesTheory.abi_decode_caller_resources >>
   disch_then (qx_choose_then `p` (qx_choose_then `d'`
     (REPEAT_TCL CONJUNCTS_THEN assume_tac))) >>

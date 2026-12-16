@@ -9159,6 +9159,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_valu
       end) >>
   impl_tac >- (rpt conj_tac >>
     (first_assum ACCEPT_TAC ORELSE
+     solve [drule_then ACCEPT_TAC allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom] ORELSE
      qpat_assum `ctx_has_dalloca unit.cu_context ==>
        unit_alloca_budget unit.cu_context <= w2n vs.vs_initial_fmp /\ _`
        (fn bounds => simp[NoAsms, bounds]))) >>
@@ -10688,6 +10689,8 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
     (qpat_assum `Abbrev (empty_entry = _)` (fn alias =>
        PURE_ONCE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] alias)]) >>
      first_assum ACCEPT_TAC) >>
+  `unit_alloca_budget unit.cu_context < 2 ** 254` by
+    drule_then ACCEPT_TAC allocaFrontierRoomTheory.lowering_context_ok_alloca_headroom >>
   `!H:(bool # 256 word # type_value) list # num list.
       stmt_state_rel H unit.cu_context fn default_env cx seed supplied` by
     (qx_gen_tac `horizon` >>

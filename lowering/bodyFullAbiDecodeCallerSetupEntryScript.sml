@@ -78,6 +78,8 @@ Proof
   `local_ptrs_reserved ce st` by
     (irule local_ptrs_reserved_next_var >>
      qexists_tac `origin` >> simp[]) >>
+  `max_size < 2 ** 64` by
+    (drule_all exprSimAbiDecodeInputBoundTheory.abi_decode_body_input_bound >> simp[]) >>
   `max_size < dimword (:256)` by
     (drule_all abi_decode_body_input_word_bound >> simp[]) >>
   `outsz < dimword (:256)` by

@@ -23,7 +23,9 @@ Proof
        unit_alloca_frame_def, deploy_ctor_alloca_size_eq] >>
   qmatch_goalsub_abbrev_tac `CARD below * frame` >>
   `remaining_alloca_budget (fn_insts func) s + CARD below * frame <=
-   unit_alloca_budget ctx` suffices_by decide_tac >>
+   unit_alloca_budget ctx` suffices_by
+    (qpat_assum `unit_alloca_budget ctx < 2 ** 254` mp_tac >>
+     simp_tac bool_ss [EVAL ``(2:num) ** 254``] >> decide_tac) >>
   `unit_alloca_budget ctx =
    (1 + LENGTH (FILTER (\i. i.inst_opcode = INVOKE)
       (FLAT (MAP fn_insts ctx.ctx_functions)))) * frame` by
