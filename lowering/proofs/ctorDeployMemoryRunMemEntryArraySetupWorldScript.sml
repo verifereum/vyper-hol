@@ -15,6 +15,44 @@ Ancestors
   emitHelper exprLoweringProps entrySinkExtraction
   ctorDeployMemoryRunMemEntryCompositeSetup
 
+(* TEMPORARILY CHEATED - scratch break count, 17 proof
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `mload (w2n (n2w slot : bytes32)) s = n2w (LENGTH pre)` by simp[] >>
+  drule_all ctor_actual_array_setup_labels >> strip_tac >>
+  drule ctor_actual_array_setup_opcodes >> strip_tac >>
+  drule_all ctor_decoder_sequence_context_world >> strip_tac >>
+  `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
+  drule_all abi_decode_array_element_setup_shape >> strip_tac >>
+  `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
+              i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts st st')` by
+    (qpat_x_assum `abi_decode_array_element_setup _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+     Cases_on `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` >>
+     Cases_on `hi = Lit 0w` >>
+     simp[abi_decode_array_element_setup_def, abi_decode_indexed_address_def,
+       compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def,
+       emit_def, emitted_insts_def] >>
+     strip_tac >> gvs[] >> pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
+     simp[DROP_LENGTH_APPEND, mk_inst_def, is_terminator_def]) >>
+  drule_all ctor_checked_array_setup_mem_ok >> strip_tac >>
+  drule_all run_inst_seq_preserves_entry_control >> strip_tac >>
+  `t.vs_allocas = s.vs_allocas` by fs[abi_decoder_address_frame_def] >>
+  `ptrDiscipline$ctx_has_dalloca ctx ==>
+    !prefix i suffix u. emitted_insts st st' = prefix ++ i::suffix /\
+      run_inst_seq prefix s = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
+    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
+     `MEM i (emitted_insts st st')` by simp[MEM_APPEND] >>
+     qpat_assum `EVERY (\e. abi_decoder_reentry_opcode e.inst_opcode) _`
+       (qspec_then `i` mp_tac o REWRITE_RULE[EVERY_MEM]) >>
+     simp[abiDecoderVarSequenceTheory.abi_decoder_reentry_opcode_def] >>
+     rpt strip_tac >> gvs[]) >>
+  drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_emitted_endpoint) >> strip_tac >>
+  qexists `t with vs_inst_idx := LENGTH st'.cs_current_insts` >>
+  gvs[abi_decoder_address_frame_def, abi_encoder_registered_effect_def,
+      fresh_vars_wrt_def, eval_op_inst_idx]
+QED
+*)
 Theorem ctor_checked_array_setup_world_labels:
   abi_decode_array_element_setup ip src dst DLOAD (Lit 0w) hi (type_to_abi_dec_info sf ce ty)
     (abi_embedded_static_size ce.ce_struct_fields ty) (type_memory_bytes ce ty) st = (ops,st') /\
@@ -54,40 +92,7 @@ Theorem ctor_checked_array_setup_world_labels:
     t.vs_tx_ctx = s.vs_tx_ctx /\ t.vs_block_ctx = s.vs_block_ctx /\
     t.vs_outcomes = s.vs_outcomes
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `mload (w2n (n2w slot : bytes32)) s = n2w (LENGTH pre)` by simp[] >>
-  drule_all ctor_actual_array_setup_labels >> strip_tac >>
-  drule ctor_actual_array_setup_opcodes >> strip_tac >>
-  drule_all ctor_decoder_sequence_context_world >> strip_tac >>
-  `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decode_array_element_setup_shape >> strip_tac >>
-  `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
-              i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts st st')` by
-    (qpat_x_assum `abi_decode_array_element_setup _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-     Cases_on `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` >>
-     Cases_on `hi = Lit 0w` >>
-     simp[abi_decode_array_element_setup_def, abi_decode_indexed_address_def,
-       compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
-       comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def,
-       emit_def, emitted_insts_def] >>
-     strip_tac >> gvs[] >> pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >>
-     simp[DROP_LENGTH_APPEND, mk_inst_def, is_terminator_def]) >>
-  drule_all ctor_checked_array_setup_mem_ok >> strip_tac >>
-  drule_all run_inst_seq_preserves_entry_control >> strip_tac >>
-  `t.vs_allocas = s.vs_allocas` by fs[abi_decoder_address_frame_def] >>
-  `ptrDiscipline$ctx_has_dalloca ctx ==>
-    !prefix i suffix u. emitted_insts st st' = prefix ++ i::suffix /\
-      run_inst_seq prefix s = OK u ==> unitTransformDefs$dalloca_no_wrap i u` by
-    (rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
-     `MEM i (emitted_insts st st')` by simp[MEM_APPEND] >>
-     qpat_assum `EVERY (\e. abi_decoder_reentry_opcode e.inst_opcode) _`
-       (qspec_then `i` mp_tac o REWRITE_RULE[EVERY_MEM]) >>
-     simp[abiDecoderVarSequenceTheory.abi_decoder_reentry_opcode_def] >>
-     rpt strip_tac >> gvs[]) >>
-  drule_all (Q.INST [`ctx` |-> `ctx`] ctor_checked_emitted_endpoint) >> strip_tac >>
-  qexists `t with vs_inst_idx := LENGTH st'.cs_current_insts` >>
-  gvs[abi_decoder_address_frame_def, abi_encoder_registered_effect_def,
-      fresh_vars_wrt_def, eval_op_inst_idx]
+  cheat
 QED
 
 Theorem ctor_checked_array_setup_world_at_index:

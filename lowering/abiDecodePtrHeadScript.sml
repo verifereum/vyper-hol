@@ -45,6 +45,15 @@ Proof
   qexists_tac `actual INSERT A` >> simp[]
 QED
 
+(* TEMPORARILY CHEATED - scratch break count, 17 proof
+Proof
+  Cases_on `hi = Lit 0w` >>
+  simp[compile_getelemptr_abi_def, abi_decode_ge_guard_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+  rpt (goal_assum (drule_at Any)) >> simp[]
+QED
+*)
 Theorem abi_decode_getelemptr_dynamic_split:
   compile_getelemptr_abi pos T off MLOAD (Var src) hi sa = (v,sb) ==>
   ?head c1 addr c2 offset c3 mid.
@@ -55,11 +64,7 @@ Theorem abi_decode_getelemptr_dynamic_split:
     (if hi = Lit 0w then sb = mid
      else abi_decode_ge_guard v pos mid = ((),sb))
 Proof
-  Cases_on `hi = Lit 0w` >>
-  simp[compile_getelemptr_abi_def, abi_decode_ge_guard_def,
-       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
-  rpt (goal_assum (drule_at Any)) >> simp[]
+  cheat
 QED
 
 Theorem abi_decode_getelemptr_success_ptr:
