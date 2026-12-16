@@ -7,7 +7,7 @@ Ancestors
   venomState bodyPtrDefs ptrDiscipline finite_map pred_set words list arithmetic
   abiDecoderGuard abiDecoderComplexGuard abiDecoderVarSequence
   abiDecoderReentryPointer abiDecoderComplexHead abiEncoder compileEnv
-  exprSimAbiDecodeArrayRuntimeSetup bodyFullBopWordSuccess bodyPtrBopScalarSeq
+  exprSimAbiDecodeArrayRuntimeSetup exprSimAbiDecodeCompositePrefix bodyFullBopWordSuccess bodyPtrBopScalarSeq
   bodyPtrBopScalarOutcome rich_list emitHelper venomInst exprLoweringProps
   abiDecoderReentryAddress abiDecoderRange abiDecoderDynamicLoopSetup placeMemoryCodeLayout
   entryDecoderHistoryFrame fragExecMem instMemFrontier memSafeRun fragGasCopyLoop fragGasSeqPtr
@@ -86,14 +86,14 @@ Proof
       cj 4 moduleLoweringPropsTheory.control_moves_keep_vars]
 QED
 
-(* The three lower-bound instructions can be evaluated on a pruned
+(* The pointer-bound instructions can be evaluated on a pruned
    state; the reentry lemma transports that run to the physical state. *)
-Theorem indexed_pass_ge_reentry[local]:
-  abi_decode_ge_guard a b sa = ((),sb) /\
+Theorem indexed_pass_bound_reentry[local]:
+  compile_abi_decode_ptr_bound a b hi sa = ((),sb) /\
   eval_operand a s = SOME va /\ eval_operand b s = SOME vb /\
-  w2n vb <= w2n va /\
+  eval_operand hi s = SOME h /\ w2n vb <= w2n va /\ w2n va <= w2n h /\
   abi_decoder_operand_live sa.cs_next_var a /\
-  abi_decoder_operand_live sa.cs_next_var b /\
+  abi_decoder_operand_live sa.cs_next_var b /\ abi_decoder_operand_live sa.cs_next_var hi /\
   sb.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s ==>
   ?t. run_inst_seq (emitted_insts sa sb) s = OK t /\
       fresh_vars_wrt ceiling t /\ inst_extends sa sb /\
@@ -102,50 +102,46 @@ Theorem indexed_pass_ge_reentry[local]:
 Proof
   strip_tac >>
   `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts sa sb)` by
-    (qpat_x_assum `abi_decode_ge_guard _ _ _ = _` mp_tac >>
-     simp[abi_decode_ge_guard_def, comp_bind_def, emit_op_def, emit_void_def,
+    (qpat_x_assum `compile_abi_decode_ptr_bound _ _ _ _ = _` mp_tac >>
+     simp[compile_abi_decode_ptr_bound_def, comp_bind_def, emit_op_def, emit_void_def,
           comp_ignore_bind_def, comp_return_def, fresh_var_def, fresh_id_def, emit_def, emitted_insts_def] >>
-     strip_tac >> gvs[] >> pure_rewrite_tac[GSYM APPEND_ASSOC] >>
+     rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >> pure_rewrite_tac[GSYM APPEND_ASSOC] >>
      simp[DROP_LENGTH_APPEND, abi_decoder_reentry_opcode_def, mk_inst_def]) >>
-  drule abi_decode_ge_guard_shape >> strip_tac >>
   qabbrev_tac `clean = abi_decoder_prune_vars sa.cs_next_var s` >>
   `eval_operand a clean = SOME va /\ eval_operand b clean = SOME vb /\
-   fresh_vars_wrt sa clean` by
+   eval_operand hi clean = SOME h /\ fresh_vars_wrt sa clean` by
     simp[Abbr `clean`, abi_decoder_prune_eval, abi_decoder_prune_fresh] >>
-  drule_all abi_decode_ge_guard_sequence >> strip_tac >>
+  drule_all compile_abi_decode_ptr_bound_sequence >> strip_tac >>
   qunabbrev_tac `clean` >>
   drule_all abi_decoder_sequence_reentry_prefix >> metis_tac[]
 QED
 
 (* Exact scalar certificate for the bounded suffix after the offset read.
-   The intermediate states isolate the ADD, lower guard and head guard. *)
+   The intermediate state isolates the ADD from the pointer check. *)
 Theorem indexed_pass_indirect_code[local]:
   emit_op ADD [data;off] sa = (pos,sb) /\
-  abi_decode_ge_guard pos data sb = ((),sc) /\
-  abi_decode_complex_head_guard pos hi k sc = ((),sd) /\ hi <> Lit 0w ==>
-  ?A. bop_scalar_seq {x | not_fresh_at sa x} {data;off;hi;Lit (n2w k)}
+  compile_abi_decode_ptr_bound pos data hi sb = ((),sd) ==>
+  ?A. bop_scalar_seq {x | not_fresh_at sa x} {data;off;hi}
          (emitted_insts sa sd) A /\ pos IN A
 Proof
-  strip_tac >>
-  gvs[abi_decode_ge_guard_def, abi_decode_complex_head_guard_def,
-      compile_abi_decode_range_check_def, comp_bind_def, comp_ignore_bind_def,
-      comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def,
-      emit_def, emitted_insts_def] >>
+  simp[compile_abi_decode_ptr_bound_def, comp_bind_def,
+       comp_ignore_bind_def, comp_return_def, emit_op_def, emit_void_def,
+       fresh_var_def, fresh_id_def, emit_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[emitted_insts_def] >>
   pure_rewrite_tac[GSYM APPEND_ASSOC, DROP_LENGTH_APPEND, APPEND] >>
-  ntac 11 (simp[Once bop_scalar_seq_def, mk_inst_def]) >>
+  ntac 6 (simp[Once bop_scalar_seq_def, mk_inst_def]) >>
   simp[loweringStateRelDefsTheory.not_fresh_at_def] >>
   rpt strip_tac >> first_x_assum irule >> decide_tac
 QED
 
 Theorem indexed_pass_indirect_reentry[local]:
   emit_op ADD [data;off] sa = (pos,sb) /\
-  abi_decode_ge_guard pos data sb = ((),sc) /\
-  abi_decode_complex_head_guard pos hi k sc = ((),sd) /\ hi <> Lit 0w /\
+  compile_abi_decode_ptr_bound pos data hi sb = ((),sd) /\
   eval_operand data s = SOME (n2w a) /\ eval_operand off s = SOME (n2w delta) /\
   eval_operand hi s = SOME (n2w L) /\
   abi_decoder_operand_live sa.cs_next_var data /\
   abi_decoder_operand_live sa.cs_next_var hi /\
-  a + delta + k <= L /\ L < dimword (:256) /\
+  a + delta <= L /\ L < dimword (:256) /\
   sd.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s ==>
   ?t. run_inst_seq (emitted_insts sa sd) s = OK t /\ inst_extends sa sd /\
       fresh_vars_wrt ceiling t /\ eval_operand pos t = SOME (n2w (a+delta)) /\
@@ -155,16 +151,13 @@ Proof
   drule emit_op_next_var >> strip_tac >>
   `sb.cs_current_bb = sa.cs_current_bb` by
     (drule loweringShapeRulesTheory.emit_op_facts >> metis_tac[]) >>
-  `sc.cs_next_var = sb.cs_next_var + 2 /\ sc.cs_current_bb = sb.cs_current_bb` by
-    (qpat_x_assum `abi_decode_ge_guard _ _ _ = _` mp_tac >>
-     simp[abi_decode_ge_guard_def, comp_bind_def, comp_ignore_bind_def,
-          emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def,
-          comp_return_def] >> strip_tac >> gvs[] >> decide_tac) >>
-  drule abi_decoder_complex_guard_code >> strip_tac >>
-  `sb.cs_next_var <= ceiling.cs_next_var /\ sc.cs_next_var <= ceiling.cs_next_var /\
-   sc.cs_next_var <= sd.cs_next_var /\
-   sa.cs_next_var <= sb.cs_next_var /\ sb.cs_next_var <= sc.cs_next_var` by
-    gvs[] >>
+  `sb.cs_next_var <= sd.cs_next_var /\ sd.cs_current_bb = sb.cs_current_bb` by
+    (qpat_x_assum `compile_abi_decode_ptr_bound _ _ _ _ = _` mp_tac >>
+     simp[compile_abi_decode_ptr_bound_def, comp_bind_def, comp_ignore_bind_def,
+          comp_return_def, emit_op_def, emit_void_def, fresh_var_def,
+          fresh_id_def, emit_def] >>
+     rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[]) >>
+  `sb.cs_next_var <= ceiling.cs_next_var /\ sa.cs_next_var <= sb.cs_next_var` by decide_tac >>
   `?t1. run_inst_seq (emitted_insts sa sb) s = OK t1 /\ inst_extends sa sb /\
         eval_operand pos t1 = SOME (n2w (a+delta)) /\ fresh_vars_wrt ceiling t1 /\
         (!op. abi_decoder_operand_live sa.cs_next_var op ==>
@@ -174,25 +167,17 @@ Proof
      simp[word_add_n2w] >> metis_tac[]) >>
   `abi_decoder_operand_live sb.cs_next_var pos` by metis_tac[abi_decoder_operand_live_emit] >>
   `abi_decoder_operand_live sb.cs_next_var data /\ abi_decoder_operand_live sb.cs_next_var hi /\
-   abi_decoder_operand_live sc.cs_next_var pos /\ abi_decoder_operand_live sc.cs_next_var hi /\
    abi_decoder_operand_live sd.cs_next_var pos` by metis_tac[abi_decoder_operand_live_mono] >>
   `eval_operand data t1 = SOME (n2w a) /\ eval_operand hi t1 = SOME (n2w L)` by simp[] >>
-  `w2n (n2w a : bytes32) <= w2n (n2w (a+delta) : bytes32)` by
+  `w2n (n2w a : bytes32) <= w2n (n2w (a+delta) : bytes32) /\
+   w2n (n2w (a+delta) : bytes32) <= w2n (n2w L : bytes32)` by
     (`a + delta < dimword (:256) /\ a < dimword (:256)` by decide_tac >> simp[w2n_n2w]) >>
-  drule_all indexed_pass_ge_reentry >> strip_tac >>
-  rename1 `run_inst_seq (emitted_insts sb sc) t1 = OK t2` >>
-  `eval_operand pos t2 = SOME (n2w (a+delta)) /\ eval_operand hi t2 = SOME (n2w L)` by simp[] >>
-  `?t. run_inst_seq (emitted_insts sc sd) t2 = OK t /\ fresh_vars_wrt ceiling t /\
-       abi_decoder_address_frame sc.cs_next_var t2 t /\ inst_extends sc sd` by
-    (irule abi_decoder_complex_guard_reentry >> metis_tac[]) >>
-  `eval_operand pos t = SOME (n2w (a+delta))` by fs[abi_decoder_address_frame_def] >>
-  `run_inst_seq (emitted_insts sa sc) s = OK t2 /\ inst_extends sa sc` by
-    (irule abi_decode_sequence_chain >> qexistsl [`t1`,`sb`] >> simp[]) >>
-  qexists `t` >> simp[] >> irule abi_decode_sequence_chain >>
-  qexistsl [`t2`,`sc`] >> simp[]
+  drule_all indexed_pass_bound_reentry >> strip_tac >>
+  qexists_tac `t` >> simp[] >>
+  conj_tac >- (irule run_inst_seq_compose_ok >> qexistsl_tac [`t1`,`sb`] >> simp[]) >>
+  metis_tac[inst_extends_trans]
 QED
 
-(* Certify the physical reentry run at its actual PC. *)
 Theorem indexed_pass_scalar_path[local]:
   bop_scalar_seq {x | not_fresh_at sa x} A (emitted_insts sa sb) B /\
   inst_extends sa sb /\ sb.cs_current_bb = sa.cs_current_bb /\ fn_has_code sa sb func /\
@@ -258,20 +243,20 @@ QED
    post-read state. The same witness serves all gas horizons. *)
 Theorem indexed_pass_indirect_cut[local]:
   emit_op ADD [data;off] sa = (pos,sb) /\
-  abi_decode_array_pointer_guard pos data hi k sb = ((),sg) /\ hi <> Lit 0w /\
+  compile_abi_decode_ptr_bound pos data hi sb = ((),sg) /\ hi <> Lit 0w /\
   eval_operand data s = SOME (n2w a) /\ eval_operand off s = SOME (n2w delta) /\
   eval_operand hi s = SOME (n2w L) /\
   abi_decoder_operand_live sa.cs_next_var data /\
   abi_decoder_operand_live sa.cs_next_var hi /\
   a < dimword (:256) /\ delta < dimword (:256) /\ L < dimword (:256) /\
   ~(w2n (n2w (a+delta) : bytes32) < a \/
-    L < w2n (n2w (a+delta) : bytes32) + k) /\
+    L < w2n (n2w (a+delta) : bytes32)) /\
   sg.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s /\
   fn_has_code sa sg func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\ allocas_from lower s /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   (!op. op IN {data;off;hi} ==> op_prov G op = NONE /\ op_taint tn op = {}) ==>
   ?u Gu tu.
-    a+delta+k <= L /\
+    a+delta <= L /\
     inst_extends sa sg /\ sg.cs_current_bb = sa.cs_current_bb /\
     u = (s with <| vs_vars := u.vs_vars; vs_inst_idx := LENGTH sg.cs_current_insts |>) /\
     fresh_vars_wrt ceiling u /\ eval_operand pos u = SOME (n2w (a+delta)) /\
@@ -287,16 +272,12 @@ Theorem indexed_pass_indirect_cut[local]:
                   (OK u,Gu,tu))
 Proof
   strip_tac >>
-  drule_all abi_array_pointer_check_bounds >> strip_tac >>
-  `?sc. abi_decode_ge_guard pos data sb = ((),sc) /\
-        abi_decode_complex_head_guard pos hi k sc = ((),sg)` by
-    (qpat_x_assum `abi_decode_array_pointer_guard _ _ _ _ _ = _` mp_tac >>
-     Cases_on `abi_decode_ge_guard pos data sb` >>
-     gvs[abi_array_pointer_guard_phases, comp_ignore_bind_def, comp_bind_def] >>
-     Cases_on `q` >> simp[]) >>
+  `a+delta <= L` by
+    (mp_tac (Q.INST [`sz` |-> `0:num`, `H` |-> `L`, `data_base` |-> `a`]
+       abi_array_pointer_check_bounds) >> fs[]) >>
   drule_all indexed_pass_indirect_reentry >> strip_tac >>
   drule_all indexed_pass_indirect_code >> strip_tac >>
-  `!op. op IN {data;off;hi;Lit (n2w k)} ==> op_prov G op = NONE /\ op_taint tn op = {}` by
+  `!op. op IN {data;off;hi} ==> op_prov G op = NONE /\ op_taint tn op = {}` by
     (gen_tac >> simp[] >> strip_tac >> gvs[op_prov_def, op_taint_def]) >>
   drule_all indexed_pass_scalar_path >>
   disch_then (qspec_then `PG` (qx_choose_then `Gu` (qx_choose_then `tu` strip_assume_tac))) >>
@@ -362,13 +343,13 @@ Theorem malformed_indexed_pass_joint:
   abi_decode_indexed_address (Var root) idx mem_sz sg = (SND (SND ops),child) /\
   (if dec_info_needs_offset di then
      emit_op ADD [data;off] sa = (pos,sb) /\
-     abi_decode_array_pointer_guard pos data hi stride sb = ((),sg) /\
+     compile_abi_decode_ptr_bound pos data hi sb = ((),sg) /\
      fn_has_code sa sg func /\
      eval_operand data s = SOME (n2w (p+32)) /\ eval_operand off s = SOME (n2w delta) /\
      abi_decoder_operand_live sa.cs_next_var data /\
      p+32 < dimword (:256) /\ delta < dimword (:256) /\
      ~(w2n (n2w (p+32+delta) : bytes32) < p+32 \/
-       L < w2n (n2w (p+32+delta) : bytes32) + stride) /\
+       L < w2n (n2w (p+32+delta) : bytes32)) /\
      (!op. op IN {data;off;hi} ==> op_prov G op = NONE /\ op_taint tn op = {}) /\
      posN = p+32+delta
    else sg = sa /\ posN = p+32+j*stride /\ posN < dimword (:256) /\

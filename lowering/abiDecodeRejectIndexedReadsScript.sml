@@ -425,16 +425,15 @@ QED
 Theorem indexed_compile_grows[local]:
   (abi_decode_array_head_setup (Var ip) src stride sa = (ops,sb) \/
    abi_decode_indexed_address dst idx memsz sa = (dstop,sb) \/
-   abi_decode_array_pointer_guard child data hi stride sa = ((),sb)) ==>
+   compile_abi_decode_ptr_bound child data hi sa = ((),sb)) ==>
   cs_extends sa sb /\ sa.cs_next_var <= sb.cs_next_var
 Proof
   `dynamic_straight_fresh (abi_decode_array_head_setup (Var ip) src stride) /\
    dynamic_straight_fresh (abi_decode_indexed_address dst idx memsz) /\
-   dynamic_straight_fresh (abi_decode_array_pointer_guard child data hi stride)` by
+   dynamic_straight_fresh (compile_abi_decode_ptr_bound child data hi)` by
     (simp[abi_decode_array_head_setup_def, abi_decode_indexed_coordinates_def,
           abiDecoderIndexedAddressTheory.abi_decode_indexed_address_def,
-          abi_decode_array_pointer_guard_def, abiDecoderGuardTheory.abi_decode_ge_guard_def,
-          compile_abi_decode_range_check_def] >>
+          compile_abi_decode_ptr_bound_def] >>
      rpt (FIRST [CHANGED_TAC BETA_TAC,
                  irule dynamic_straight_fresh_bind,
                  irule dynamic_straight_fresh_ignore_bind,
@@ -452,7 +451,7 @@ Theorem indexed_compile_offset[local]:
     emit_op ADD [Var bp;head] mid = (addr,sm) /\
     emit_op MLOAD [addr] sm = (off,cut) /\
     emit_op ADD [data;off] cut = (child,cmp) /\
-    abi_decode_array_pointer_guard child data hi stride cmp = ((),nav)
+    compile_abi_decode_ptr_bound child data hi cmp = ((),nav)
 Proof
   strip_tac >> qhdtm_x_assum `compile_abi_decode_dyn_elem_ptr` mp_tac >>
   simp[abi_decode_bounded_array_pointer_phases, comp_bind_def,
@@ -478,7 +477,7 @@ Theorem indexed_element_setup_cut[local]:
          emit_op MLOAD [addr] sm = (off,cut) /\
          fn_has_code mid sm func /\ fn_has_code sm cut func /\
          emit_op ADD [data;off] cut = (child,cmp) /\
-         abi_decode_array_pointer_guard child data hi stride cmp = ((),nav) /\
+         compile_abi_decode_ptr_bound child data hi cmp = ((),nav) /\
          fn_has_code cut nav func /\ fn_has_code nav sb func /\
          abi_decode_indexed_address dst idx memsz nav = (dstop,sb)
      else cut = mid /\ child = head /\
@@ -561,7 +560,7 @@ Theorem malformed_indexed_reads_joint_frame:
          op_taint u off = {} /\ op_prov H off = NONE /\
          abi_decoder_operand_live cut.cs_next_var off /\
          emit_op ADD [data;off] cut = (child,cmp) /\
-         abi_decode_array_pointer_guard child data hi stride cmp = ((),nav) /\
+         compile_abi_decode_ptr_bound child data hi cmp = ((),nav) /\
          fn_has_code cut nav func /\ fn_has_code nav sb func /\
          abi_decode_indexed_address dst idx memsz nav = (dstop,sb)
      else child = head /\ abi_decode_indexed_address dst idx memsz cut = (dstop,sb)) /\
@@ -660,7 +659,7 @@ Theorem malformed_indexed_reads_joint:
          op_taint u off = {} /\ op_prov H off = NONE /\
          abi_decoder_operand_live cut.cs_next_var off /\
          emit_op ADD [data;off] cut = (child,cmp) /\
-         abi_decode_array_pointer_guard child data hi stride cmp = ((),nav) /\
+         compile_abi_decode_ptr_bound child data hi cmp = ((),nav) /\
          fn_has_code cut nav func /\ fn_has_code nav sb func /\
          abi_decode_indexed_address dst idx memsz nav = (dstop,sb)
      else child = head /\ abi_decode_indexed_address dst idx memsz cut = (dstop,sb)) /\

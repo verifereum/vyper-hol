@@ -129,9 +129,10 @@ Proof
   qhdtm_assum `abi_valid_allocated_entry`
     (map_every assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_valid_allocated_entry_def]) >>
   `compile_abi_decode_to_buf dst src MLOAD base_op hi (DecComplex dynamic []) st = ((),en)` by metis_tac[] >>
-  `abi_decode_complex_head_guard src hi 0 st = ((),en)` by
+  `hi <> Lit 0w` by fs[abi_malformed_entry_def] >>
+  `abi_decode_complex_end_guard src hi 0 st = ((),en)` by
     fs[abi_decode_empty_complex_phases] >>
-  drule abi_decoder_complex_guard_code >> strip_tac >>
+  drule abi_decoder_complex_end_guard_code >> strip_tac >>
   `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts st en)` by
     fs[EVERY_CONJ] >>
   `eval_operand src (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w p) /\
@@ -147,13 +148,13 @@ Proof
   drule_all abi_decoder_sequence_reentry_prefix >> strip_tac >>
   `EVERY (\i. (fresh_write_op i.inst_opcode \/ abi_decode_source_opcode i.inst_opcode) /\
        EVERY (\x. ~not_fresh_at st x) i.inst_outputs) (emitted_insts st en)` by
-    (drule_all abi_malformed_complex_guard_writes >> simp[]) >>
+    (drule_all abi_malformed_complex_end_guard_writes >> simp[]) >>
   `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var
      (abi_malformed_scratch_sites st en func) dstid s actual` by
     (`stmt_state_rel H ctx func cenv cx es s` by fs[abi_malformed_entry_def] >>
      first_assum (mp_then (Pat `stmt_state_rel _ _ _ _ _ _ _`) irule abi_malformed_read_sequence_resource) >>
      conj_tac >- (qexists_tac `emitted_insts st en` >> simp[] >>
-       drule_all abi_malformed_complex_guard_writes >> simp[]) >>
+       drule_all abi_malformed_complex_end_guard_writes >> simp[]) >>
      fs[abi_malformed_entry_def]) >>
   drule_all abi_malformed_read_sequence_frame >> strip_tac >>
   qexists_tac `actual` >> simp[] >>
@@ -172,14 +173,15 @@ Proof
     (map_every assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_valid_allocated_entry_def]) >>
   drule_all abi_decoder_empty_descriptor_value >> strip_tac >>
   `compile_abi_decode_to_buf dst src MLOAD base_op hi (DecComplex T []) st = ((),en)` by metis_tac[] >>
-  `abi_decode_complex_head_guard src hi 0 st = ((),en)` by
+  `hi <> Lit 0w` by fs[abi_malformed_entry_def] >>
+  `abi_decode_complex_end_guard src hi 0 st = ((),en)` by
     fs[abi_decode_empty_complex_phases] >>
-  drule abi_decoder_complex_guard_code >> strip_tac >>
+  drule abi_decoder_complex_end_guard_code >> strip_tac >>
   `inst_extends st en` by
     (irule abi_decoder_inst_extends_prefix >> simp[]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
       (emitted_insts st en)` by
-    (drule abi_malformed_complex_guard_writes >>
+    (drule abi_malformed_complex_end_guard_writes >>
      simp_tac bool_ss [EVERY_MEM] >> disch_tac >> gen_tac >> disch_tac >>
      qpat_x_assum `!i. MEM i _ ==> _` (qspec_then `i` mp_tac) >>
      simp[] >> strip_tac

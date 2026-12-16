@@ -36,8 +36,8 @@ Proof
    B+L < dimword (:256) /\
    mem_bytes_at B L (abi_decode_source MLOAD s) = xs /\
    eval_operand src s = SOME (n2w p) /\ eval_operand dst s = SOME (n2w d) /\
-   eval_operand base_op s = SOME (n2w B) /\
-   EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op]` by
+   eval_operand base_op s = SOME (n2w B) /\ eval_operand hi s = SOME (n2w L) /\
+   EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op;hi]` by
     fs[abi_malformed_entry_def, abi_malformed_allocated_window_def,
        abi_decode_source_def] >>
   `dec_info_needs_offset (type_to_abi_dec_info sf ce ty) ==>
@@ -55,7 +55,8 @@ Proof
   disch_then (drule_at (Pat `eval_operand dst s = _`)) >>
   disch_then (qspecl_then [`abi_head_word (DROP (p+ao) xs)`, `ceiling`, `B`] mp_tac) >>
   (impl_tac >- (simp[abi_decode_source_opcode_def] >> fs[EVERY_DEF] >>
-    strip_tac >> gvs[] >> decide_tac)) >>
+    strip_tac >> gvs[] >>
+    qexists_tac `LENGTH xs` >> simp[LESS_MOD] >> decide_tac)) >>
   strip_tac >> goal_assum (drule_at Any) >> simp[] >>
   irule abi_malformed_member_setup_entry >> goal_assum (drule_at Any) >> simp[] >>
   conj_tac >- (Cases_on `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` >>
