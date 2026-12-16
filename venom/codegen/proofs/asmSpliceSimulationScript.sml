@@ -230,7 +230,7 @@ Resume splice_steps_terminal[outside_terminal]:
   qexists_tac `SUC 0` >> simp[]
 QED
 
-Finalise splice_steps_terminal
+Finalise splice_steps_terminal[local]
 
 Theorem splice_run_terminal_by_steps:
   splice_step_simulation pfx pat repl sfx srcStep srcSteps dstStep dstSteps
