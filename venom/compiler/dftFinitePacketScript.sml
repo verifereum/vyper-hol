@@ -22,7 +22,7 @@ Ancestors
   dftPacketCallUpdate[qualified,ignore_grammar]
   dftPacketCallRootConservation[qualified,ignore_grammar]
   dftPacketFirstBodyObservation dftPacketPreterminalGeometry dftPacketShapeFacts dftPacketRevertForward
-  dftGasInvCallerExtract dftPacketBodySuccessorObservation
+  dftGasInvCallerExtract dftPacketBodySuccessorObservation dftPacketNativePrefixFacts
 
 (* Retained native DFT packet and the semantic suspended callers. *)
 Definition dft_focus_packet_rel_at_def:
@@ -2100,18 +2100,6 @@ Theorem dft_packet_body_native_data:
 Proof
   pure_rewrite_tac[dft_focus_packet_rel_o1_def] >> rpt gen_tac >>
   MATCH_ACCEPT_TAC dft_packet_body_native_data_at
-QED
-
-Theorem dft_packet_body_prefix_nonterminators:
-  bb_well_formed bt /\ bt.bb_instructions = ps ++ ys /\ k < LENGTH ys ==>
-  EVERY (\i. ~is_terminator i.inst_opcode) (TAKE k ys)
-Proof
-  rpt strip_tac >>
-  gvs[venomWfTheory.bb_well_formed_def] >>
-  simp[EVERY_EL, EL_TAKE] >> rpt strip_tac >>
-  qpat_x_assum `!i. i < _ /\ is_terminator _ ==> _`
-    (qspec_then `LENGTH ps + n` mp_tac) >>
-  simp[EL_APPEND2] >> decide_tac
 QED
 
 Theorem dft_packet_current_body_cursor_at[local]:

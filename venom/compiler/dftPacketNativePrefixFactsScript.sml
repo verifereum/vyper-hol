@@ -3,11 +3,12 @@ Ancestors
   dftPacketPreterminalAgreement dftGasFromListTraceNames dftWf
   venomWf list rich_list arithmetic
 
-Theorem dft_packet_native_prefix_nonterminating:
+Theorem dft_packet_body_prefix_nonterminators:
   bb_well_formed bt /\ bt.bb_instructions = ps ++ ys /\ k < LENGTH ys ==>
   EVERY (\i. ~is_terminator i.inst_opcode) (TAKE k ys)
 Proof
-  strip_tac >> gvs[bb_well_formed_def] >>
+  rpt strip_tac >>
+  gvs[venomWfTheory.bb_well_formed_def] >>
   simp[EVERY_EL, EL_TAKE] >> rpt strip_tac >>
   qpat_x_assum `!i. i < _ /\ is_terminator _ ==> _`
     (qspec_then `LENGTH ps + n` mp_tac) >>
@@ -43,7 +44,7 @@ Proof
   `ALL_DISTINCT (MAP FST (trace_blocks [] 0 N C root_tf root_entry))` by
     (irule (cj 3 trace_names_distinct) >> simp[]) >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (TAKE cnt ys)` by
-    (irule dft_packet_native_prefix_nonterminating >> metis_tac[]) >>
+    (irule dft_packet_body_prefix_nonterminators >> metis_tac[]) >>
   qpat_x_assum `obs = _` SUBST1_TAC >>
   qpat_assum `be.vs_inst_idx = LENGTH ps`
     (fn th => once_rewrite_tac[GSYM th]) >>

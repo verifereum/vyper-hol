@@ -110,7 +110,7 @@ Proof
        (mp_tac o REWRITE_RULE [ALL_DISTINCT_APPEND]) >> simp[NoAsms]) >>
   drule_all dftPacketCommonOracleTheory.dft_packet_lookup_overlap >> strip_tac >>
   `EVERY (\i. ~is_terminator i.inst_opcode) (TAKE cnt ys)` by
-    (irule dft_packet_native_prefix_nonterminating >> metis_tac[]) >>
+    (irule dft_packet_body_prefix_nonterminators >> metis_tac[]) >>
   `xs = TAKE q xs ++ inst::DROP (SUC q) xs` by
     (qpat_assum `q < LENGTH xs` mp_tac >>
      qpat_assum `EL q xs = inst` mp_tac >>

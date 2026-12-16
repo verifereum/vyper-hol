@@ -6,7 +6,7 @@
  *)
 Theory o1DftStep
 Ancestors
-  o2PassContract o2UnitShapeDefs
+  o2PassContract o2UnitShapeDefs o2UnitShapeProps
   o1PassContract unitShapeDefs venomPassDispatcher dftStructural dftDefs
   dftLifting dftShape dftCorrectness dftCorrectnessFinal unitLabelMapIdentity
   venomFnScheduleRunnerProps  o1DftRetpc
@@ -198,16 +198,6 @@ Proof
   simp[dft_fn_def] >> pairarg_tac >> simp[]
 QED
 
-Theorem dft_fn_shape_at_clauses[local]:
-  fn_shape_ok_at shape fn <=>
-  fn_entry_label fn = SOME fn.fn_name /\
-  opaque_use_ok fn /\ retpc_shape_ok fn /\
-  EVERY (\bb. ~reserved_label bb.bb_label) fn.fn_blocks /\
-  EVERY (inst_shape_ok_at shape) (fn_insts fn)
-Proof
-  Cases_on `shape` >> simp[fn_shape_ok_at_def, fn_shape_ok_def]
-QED
-
 Theorem dft_o1_fn_shape_at_clauses[local]:
   o1_fn_shape_at shape ctx fn <=>
   wf_function fn /\ fn_inst_wf fn /\ fn_shape_ok_at shape fn /\
@@ -229,7 +219,7 @@ Theorem dft_shape_retpc_shape_at:
   retpc_shape_ok (dft_fn fn)
 Proof
   strip_tac >> irule dft_fn_retpc_shape_ok_at >>
-  gvs[dft_o1_fn_shape_at_clauses, dft_fn_shape_at_clauses] >>
+  gvs[dft_o1_fn_shape_at_clauses, fn_shape_ok_at_components] >>
   qexists_tac `shape` >> simp[]
 QED
 
@@ -245,20 +235,20 @@ Theorem dft_shape_fn_shape_at:
   fn_shape_ok_at shape (dft_fn fn)
 Proof
   strip_tac >>
-  simp[dft_fn_shape_at_clauses, dftCorrectnessFinalTheory.dft_fn_entry_label,
+  simp[fn_shape_ok_at_components, dftCorrectnessFinalTheory.dft_fn_entry_label,
        dft_fn_name_preserved] >> rpt conj_tac
-  >- gvs[dft_o1_fn_shape_at_clauses, dft_fn_shape_at_clauses]
+  >- gvs[dft_o1_fn_shape_at_clauses, fn_shape_ok_at_components]
   >- (irule dft_shape_opaque_use_from_origin >> conj_tac
       >- metis_tac[dft_shape_instruction_source_at] >>
-      gvs[dft_o1_fn_shape_at_clauses, dft_fn_shape_at_clauses])
+      gvs[dft_o1_fn_shape_at_clauses, fn_shape_ok_at_components])
   >- metis_tac[dft_shape_retpc_shape_at]
   >- (`EVERY (\l. ~reserved_label l) (MAP (\b. b.bb_label) fn.fn_blocks)` by
-        gvs[EVERY_MAP, dft_o1_fn_shape_at_clauses, dft_fn_shape_at_clauses] >>
+        gvs[EVERY_MAP, dft_o1_fn_shape_at_clauses, fn_shape_ok_at_components] >>
       `EVERY (\l. ~reserved_label l)
          (MAP (\b. b.bb_label) (dft_fn fn).fn_blocks)` by simp[dft_fn_labels_map] >>
       gvs[EVERY_MAP]) >>
   irule dft_fn_inst_shape_at >>
-  gvs[dft_o1_fn_shape_at_clauses, dft_fn_shape_at_clauses]
+  gvs[dft_o1_fn_shape_at_clauses, fn_shape_ok_at_components]
 QED
 
 Theorem dft_shape_fn_shape:
@@ -459,7 +449,7 @@ Theorem dft_shape_o1_fn_at:
 Proof
   strip_tac >>
   `wf_function fn /\ fn_inst_wf fn /\ EVERY (inst_shape_ok_at shape) (fn_insts fn)` by
-    gvs[dft_o1_fn_shape_at_clauses, dft_fn_shape_at_clauses] >>
+    gvs[dft_o1_fn_shape_at_clauses, fn_shape_ok_at_components] >>
   `!i. MEM i (fn_insts (dft_fn fn)) ==>
        ?j. MEM j (fn_insts fn) /\
            (i = j \/ (i = flip_operands j /\ is_flippable j.inst_opcode))` by
@@ -564,7 +554,7 @@ Proof
   >- metis_tac[dft_shape_o1_fn_at] >>
   simp[fresh_names_ok_def, fn_labels_def, dft_fn_labels_map] >>
   `wf_function fn /\ fn_inst_wf fn /\ EVERY (inst_shape_ok_at shape) (fn_insts fn)` by
-    gvs[dft_o1_fn_shape_at_clauses, dft_fn_shape_at_clauses] >>
+    gvs[dft_o1_fn_shape_at_clauses, fn_shape_ok_at_components] >>
   metis_tac[dft_fn_ir_inst_ids_subset_at]
 QED
 

@@ -31,7 +31,7 @@ Theorem dft_packet_body_successor_observation:
 Proof
   rpt gen_tac >> strip_tac >>
   `EVERY (\x. ~is_terminator x.inst_opcode) (TAKE k ys)` by
-    (irule dft_packet_native_prefix_nonterminating >> metis_tac[]) >>
+    (irule dft_packet_body_prefix_nonterminators >> metis_tac[]) >>
   `ALL_DISTINCT xs` by fs[dft_remaining_inv_def] >>
   irule focus_historical_native_observation >>
   rpt (first_assum (irule_at Any)) >> simp[]
