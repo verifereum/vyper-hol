@@ -5,6 +5,7 @@ Ancestors exprBopSimProps[qualified,ignore_grammar] integer[qualified,ignore_gra
   bodyFullSubscriptArrayMemoryFrame bodyFullSubscriptArrayCodeBounds
   bodyFullSubscriptArrayCodeOps bodyFullIfExpReach bodyFullHashKeccakFixed stateRelProj
   exprSimVVFrame exprSimIfExpWidenedAdapter assignBasePtrBoundary
+  allocLimitsProps[qualified]
   gasShadowCompileStmtHelpers compilerInstructionSuffix fragGasOriginPtrLoop
   exprSimArrayIndex ptrDiscipline venomState
   fragGasOriginPtr words finite_map list
@@ -487,7 +488,8 @@ Resume subscript_array_framed_memory_full[linked_memory_place]:
      disj2_tac >> disj2_tac >>
      irule exprSimVVFrameTheory.vv_widened_local_unwritten_frame >>
      qpat_assum `vv_widened_local _ _ _ _ _ _ _ s` (irule_at Any) >>
-     simp[contextTheory.mk_ptr_def] >> fs[wb_frame_def]) >>
+     simp[contextTheory.mk_ptr_def] >> fs[wb_frame_def] >>
+     metis_tac[allocLimitsPropsTheory.widened_ifexp_base_accesses_mem]) >>
   `vv_at cenv cx (ArrayT et (Fixed n)) sa st2 fin tv
      (LocatedValue (ArrayT et (Fixed n)) (mk_ptr p.ptr_operand LocMemory)) it` by
     (qpat_x_assum `vv_at _ _ _ _ st2 fin _ _ _` mp_tac >> simp[vv_at_def,contextTheory.mk_ptr_def]) >>

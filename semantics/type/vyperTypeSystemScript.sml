@@ -1423,7 +1423,10 @@ End
    Nonpayable internal calls stay accepted: fn_sig carries no mutability. *)
 Definition well_typed_iterator_def:
   well_typed_iterator env typ (Array e) =
-    (well_typed_expr env e /\ (?bd. expr_type e = ArrayT typ bd) /\
+    (well_typed_expr env e /\
+     (case expr_type e of
+        ArrayT elem _ => type_widens_to env.type_defs elem typ
+      | _ => F) /\
      ~call_result_expr e /\ expr_writes_ok (\_. F) e /\ expr_static_calls e) /\
   well_typed_iterator env typ (Range e1 e2) =
     (well_typed_expr env e1 /\ well_typed_expr env e2 /\
@@ -1513,8 +1516,10 @@ Definition type_stmt_def:
            Range (Literal _ (IntL start)) (Literal _ (IntL finish)) =>
              start < finish /\ n = Num (finish - start)
          | Range _ _ => 0 < n /\ well_typed_literal typ (IntL (&n))
-         | Array e => expr_type e = ArrayT typ (Fixed n) \/
-                      expr_type e = ArrayT typ (Dynamic n)) /\
+         | Array e =>
+             (case expr_type e of
+                ArrayT _ bd => bd = Fixed n \/ bd = Dynamic n
+              | _ => F)) /\
         id NOTIN FDOM env.var_types /\ iterator_unmodified it body /\
         IS_SOME (type_stmts (extend_local env id typ F) ret_ty body)
      then SOME env else NONE) /\
@@ -1538,10 +1543,12 @@ QED
 
 Theorem type_stmt_for_array_bound:
   type_stmt env ret_ty (For id typ (Array e) n body) = SOME env' ==>
-  expr_type e = ArrayT typ (Fixed n) \/
-  expr_type e = ArrayT typ (Dynamic n)
+  ?elem. (expr_type e = ArrayT elem (Fixed n) \/
+          expr_type e = ArrayT elem (Dynamic n)) /\
+         type_widens_to env.type_defs elem typ
 Proof
-  rw[type_stmt_def, AllCaseEqs()]
+  Cases_on `expr_type e` >>
+  rw[Once type_stmt_def, well_typed_iterator_def, AllCaseEqs()]
 QED
 
 (* Conservative syntactic control-flow predicate for callable bodies.  If this

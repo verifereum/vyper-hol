@@ -13,7 +13,7 @@ Ancestors
   vyperInterpreter vyperTyping vyperValueOperation vyperValue vyperState
   vyperTypeArgFits vyperPlaceTyping[qualified,ignore_grammar]
   vyperTypeEnv[qualified,ignore_grammar] vyperTypeInvariants[qualified,ignore_grammar]
-  vyperAST finite_map list words arithmetic
+  wideningZeroLayout valueEncodingTyping vyperAST finite_map list words arithmetic
 
 Theorem nonslot_child_extent[local]:
   compatible_bound bd n /\ k < n ==>
@@ -446,10 +446,11 @@ QED
 Theorem for_nonslot_array_memory_copy_reached:
   compile_iter_elem_copy c (Var out) (Var xd) stride LocMemory F fty sty
     saCopy = ((),sbCopy) /\
-  sty = fty /\ stv = dtv /\ stride = type_memory_size dtv /\
+  type_widens_to (get_tenv cx) sty fty /\ stride = type_memory_size stv /\
   capacity = type_memory_size dtv /\
-  post_value_type c e = ArrayT fty bd /\
-  evaluate_type (get_tenv cx) (ArrayT fty bd) = SOME (ArrayTV stv bd) /\
+  post_value_type c e = ArrayT sty bd /\
+  evaluate_type (get_tenv cx) (ArrayT sty bd) = SOME (ArrayTV stv bd) /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
   evaluate_type (get_tenv cx) fty = SOME dtv /\
   type_memory_bytes c fty = type_memory_size dtv /\
   contract_inv mods exps ctx c cx /\ expr_sim_inv_mods mods c cx env es /\
@@ -523,7 +524,6 @@ Theorem for_nonslot_array_memory_copy_reached:
       FLOOKUP Gf p = FLOOKUP GCopy p /\ op_taint tnf (Var p) = op_taint tnCopy (Var p))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  qpat_x_assum `sty = fty` SUBST_ALL_TAC >> qpat_x_assum `stv = dtv` SUBST_ALL_TAC >>
   `FLOOKUP s.vs_allocas aidItem = SOME (w2n dw,capacity)` by
     (qpat_assum `sCopy.vs_allocas = s.vs_allocas` (SUBST1_TAC o SYM) >>
      first_assum ACCEPT_TAC) >>
@@ -534,13 +534,13 @@ Proof
   `w2n dw + capacity <= s.vs_alloca_next` by metis_tac[allocaSiteResourceTheory.alloca_site_registered_below] >>
   `~is_word_type (post_value_type c e)` by simp[is_word_type_def] >>
   qabbrev_tac `off = (case bd of Fixed _ => 0 | Dynamic _ => 32) + k * stride` >>
-  qabbrev_tac `sz = type_memory_size (ArrayTV dtv bd)` >>
+  qabbrev_tac `sz = type_memory_size (ArrayTV stv bd)` >>
   Q.SUBGOAL_THEN
     `compatible_bound bd (LENGTH vs) /\
      (sz = 0 \/ w2n bw + sz <= s.vs_alloca_next /\
        (w2n bw + sz <= w2n dw \/ w2n dw + capacity <= w2n bw)) /\
-     ?v. EL k vs = Value v /\ value_has_type dtv v /\ val_wf dtv v /\
-       !m. mem_agree_outside tn.t_mem s.vs_memory m ==> val_in_memory dtv v (w2n bw + off) m`
+     ?v. EL k vs = Value v /\ value_has_type stv v /\ val_wf stv v /\
+       !m. mem_agree_outside tn.t_mem s.vs_memory m ==> val_in_memory stv v (w2n bw + off) m`
     (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
       (qx_choose_then `v` (map_every assume_tac o CONJUNCTS))))
   >- suspend "source" >>
@@ -561,10 +561,10 @@ QED
 
 Resume for_nonslot_array_memory_copy_reached[owned]:
   qpat_x_assum `rv = Value (ArrayV av)` SUBST_ALL_TAC >>
-  `value_has_type (ArrayTV dtv bd) (ArrayV av)` by simp[] >>
+  `value_has_type (ArrayTV stv bd) (ArrayV av)` by simp[] >>
   conj_tac >- (drule nonslot_array_bound >> simp[]) >>
-  `vv_own c cx (ArrayT fty bd) sa0 sbExpr em (Value (ArrayV av)) vv u /\
-   ptr_vv_ok cx (ArrayT fty bd) (Value (ArrayV av)) vv em Gu tu u /\
+  `vv_own c cx (ArrayT sty bd) sa0 sbExpr em (Value (ArrayV av)) vv u /\
+   ptr_vv_ok cx (ArrayT sty bd) (Value (ArrayV av)) vv em Gu tu u /\
    (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)` by
     (qpat_assum `post_value_type c e = _` (SUBST1_TAC o SYM) >> simp[]) >>
   drule_all nonslot_owned_memory_child >>
@@ -574,8 +574,8 @@ QED
 
 Resume for_nonslot_array_memory_copy_reached[widened]:
   qpat_x_assum `rv = Value (ArrayV av)` SUBST_ALL_TAC >>
-  `evaluate_type (get_tenv cx) (post_value_type c e) = SOME (ArrayTV dtv bd)` by simp[] >>
-  `value_has_type (ArrayTV dtv bd) (ArrayV av)` by simp[] >>
+  `evaluate_type (get_tenv cx) (post_value_type c e) = SOME (ArrayTV stv bd)` by simp[] >>
+  `value_has_type (ArrayTV stv bd) (ArrayV av)` by simp[] >>
   drule_all nonslot_widened_memory_child >>
   unabbrev_all_tac >> qpat_assum `stride = _` SUBST1_TAC >>
   pure_rewrite_tac[ADD_ASSOC] >> simp[NoAsms]
@@ -597,16 +597,18 @@ QED
 
 Resume for_nonslot_array_memory_copy_reached[dispatch]:
   `off + stride <= sz` by
-    (qpat_assum `stride = type_memory_size dtv` SUBST1_TAC >>
+    (qpat_assum `stride = type_memory_size stv` SUBST1_TAC >>
      simp[Abbr `sz`,Abbr `off`] >>
      drule_all nonslot_child_extent >> simp[]) >>
-  `stride = capacity` by simp[] >>
   `w2n bw + off + stride < dimword(:256)` by
     (Cases_on `sz = 0` >- (`w2n bw < dimword(:256)` by simp[w2n_lt] >> decide_tac) >>
      qpat_assum `sz = 0 \/ _` mp_tac >> simp[] >> decide_tac) >>
   Q.SUBGOAL_THEN `stride = 0 \/ w2n bw + off + stride <= sCopy.vs_alloca_next` ASSUME_TAC
   >- (qpat_assum `sz = 0 \/ _` mp_tac >> simp[] >> decide_tac) >>
-  Q.SUBGOAL_THEN `w2n bw + off + stride <= w2n dw \/ w2n dw + stride <= w2n bw + off` ASSUME_TAC
+  `stride = 0 ==> capacity = 0` by
+    (strip_tac >> `type_memory_size stv = 0` by fs[] >>
+     `sty = fty` by drule_all_then ACCEPT_TAC type_widens_to_zero_layout >> fs[]) >>
+  Q.SUBGOAL_THEN `w2n bw + off + stride <= w2n dw \/ w2n dw + capacity <= w2n bw + off` ASSUME_TAC
   >- (qpat_assum `sz = 0 \/ _` mp_tac >> decide_tac) >>
   `w2n (bw + n2w off) = w2n bw + off` by
     (irule abiDecodeStaticPropsTheory.w2n_add_n2w_lt >> decide_tac) >>
@@ -614,21 +616,28 @@ Resume for_nonslot_array_memory_copy_reached[dispatch]:
   `lookup_var out sCopy = SOME sw` by simp[Abbr `sw`,Abbr `off`] >>
   `w2n sw = w2n bw + off` by simp[Abbr `sw`] >>
   `!m. mem_agree_outside tnCopy.t_mem sCopy.vs_memory m ==>
-       val_in_memory dtv v (w2n sw) m` by
+       val_in_memory stv v (w2n sw) m` by
     (qpat_assum `sCopy.vs_memory = _` SUBST1_TAC >>
      qpat_assum `tnCopy.t_mem = _` SUBST1_TAC >>
      qpat_assum `w2n sw = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-  `ptr_mem_ok cx (ArrayT fty bd) (ArrayV av) (vv_operand vv) Gu tu u` by
+  `ptr_mem_ok cx (ArrayT sty bd) (ArrayV av) (vv_operand vv) Gu tu u` by
     (drule_all nonslot_memory_capture_pointer >> simp[]) >>
-  `off + type_memory_size dtv <= type_memory_size (ArrayTV dtv bd)` by
+  `off + type_memory_size stv <= type_memory_size (ArrayTV stv bd)` by
     (qpat_assum `off + stride <= sz` mp_tac >> simp[Abbr `sz`]) >>
-  `0 < type_memory_size dtv ==> ptr_covers GCopy tnCopy out sCopy (type_memory_size dtv)` by
-    (disch_tac >> drule_all nonslot_memory_child_cover >>
+  `(0 < type_memory_size stv \/ ~(fty = sty \/ tuple_memory_layout_eq fty sty)) ==>
+   ptr_covers GCopy tnCopy out sCopy (type_memory_size stv)` by
+    (disch_tac >>
+     `0 < type_memory_size stv` by
+       (Cases_on `type_memory_size stv = 0` >> simp[] >>
+        drule_all_then assume_tac type_widens_to_zero_layout >> fs[]) >>
+     drule_all nonslot_memory_child_cover >>
      disch_then ACCEPT_TAC) >>
   suspend "copy"
 QED
 
 Resume for_nonslot_array_memory_copy_reached[copy]:
+  `value_has_type dtv v` by (drule_all type_widens_to_value_has_type >> simp[]) >>
+  `val_wf dtv v` by metis_tac[cj 1 valueEncodingTypingTheory.value_has_type_val_wf] >>
   `acyclic_struct_metadata c.ce_struct_fields` by
     (drule contract_inv_acyclic_struct_metadata >> simp[]) >>
   `sfields_tenv_consistent c.ce_struct_fields (get_tenv cx) /\
@@ -650,9 +659,13 @@ Resume for_nonslot_array_memory_copy_reached[copy]:
   disch_then (drule_at (Pat `allocas_from _ _`)) >>
   disch_then (drule_at (Pat `fn_has_code _ _ _`)) >>
   disch_then (drule_at (Pat `ctx_has_dalloca _ ==> _`)) >>
-  disch_then (qspecl_then [`explicit`,`dtv`,`PG`] mp_tac) >>
+  disch_then (qspecl_then [`explicit`,`PG`] mp_tac) >>
   impl_tac >-
-    (rpt conj_tac >> simp[type_widens_to_refl] >> decide_tac) >>
+    (rpt conj_tac >> simp[]
+     >>~- ([`_ ==> ptr_covers GCopy tnCopy out sCopy _`],
+           qpat_assum `_ ==> ptr_covers GCopy tnCopy out sCopy _`
+             (ACCEPT_TAC o SRULE []))
+     >> decide_tac) >>
   disch_then (qx_choosel_then [`n`,`t`,`Gf`,`tnf`] (map_every assume_tac o CONJUNCTS)) >>
   qexistsl [`v`,`t`,`Gf`,`tnf`] >>
   rpt conj_tac >> simp[]

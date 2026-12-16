@@ -15,14 +15,14 @@ Ancestors
   venomState lowerDloadDefs unitTransformDefs o1LowerDloadJointRelation finite_map pred_set list
   functionInlinerSiteReplayAdvanceMemoryArgs
 
-Triviality inl_fit_geometry_empty_cache:
+Theorem inl_fit_geometry_empty_cache:
   ld_joint_geometry sites (FEMPTY : num # num |-> 'aid # num) lo owners <=>
   ld_joint_geometry sites (FEMPTY : num # num |-> num # num) lo owners
 Proof
   simp[ld_joint_geometry_def]
 QED
 
-Triviality inl_fit_floor_empty_cache:
+Theorem inl_fit_floor_empty_cache:
   ld_dyn_floor_ok floor lo sites (FEMPTY : 'id |-> 'aid # num) <=>
   ld_dyn_floor_ok floor lo sites (FEMPTY : num # num |-> num # num)
 Proof
@@ -196,7 +196,7 @@ Proof
   simp[occurrence_sites_step_def] >> metis_tac[]
 QED
 
-Triviality inl_fit_ordinary_position:
+Theorem inl_fit_ordinary_position:
   inl_site_layout C C' id ist ist' site /\
   inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
   wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\

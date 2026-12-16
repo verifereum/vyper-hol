@@ -6,7 +6,7 @@ Ancestors
   vyperPlaceStatePreservation vyperTypeInvariants vyperAssignPreservesType
   venomState arithmetic context exprSimPopNestedLocalPath
   exprSimLayoutTransport memoryLayoutRel vyperSubscriptOverlap vyperTypeSystem
-  vyperValueOperation vyperPlaceResultTyping allocLimits
+  vyperValueOperation vyperPlaceResultTyping allocLimits allocLimitsProps[qualified]
 
 Theorem val_in_memory_mutable_path:
   !path tv a locbase k ct child s.
@@ -219,8 +219,10 @@ Proof
        by metis_tac[mem_path_offset_sound] >>
      `evaluate_subscripts entry.type entry.value (path ++ [sb]) = INL child` by
        (drule_all_then (fn th => ONCE_REWRITE_TAC [th]) evaluate_subscripts_append >> simp[]) >>
+     `MEM (ReadAcc (LocalRef id)) (accesses_expr e)` by
+       drule_then ACCEPT_TAC allocLimitsPropsTheory.widened_ifexp_base_accesses_mem >>
      qpat_assum `(?idx i. out = _ /\ _) \/ _` strip_assume_tac >>
-     gvs[accesses_expr_def, expr_writes_ok_def] >>
+     gvs[widened_ifexp_base_accesses_def, accesses_expr_def, expr_writes_ok_def] >>
      rpt strip_tac
      >- (qpat_assum `expr_writes_ok _ e ==> !pending. ?target attrs tail. _`
            (drule_then (qspec_then `[]` (strip_assume_tac o SIMP_RULE (srw_ss()) []))) >>

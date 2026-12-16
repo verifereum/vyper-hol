@@ -94,10 +94,11 @@ Proof
   qexistsl [`env`,`env'`,`exps`,`mods`,`tops`] >>
   reverse conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   map_every qx_gen_tac [`st0`,`sa`,`sb`,`sha`,`shb`,`s0`,`G0`,`tn0`,`vv`,
-    `se`,`she`,`bd`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
+    `se`,`she`,`sty`,`bd`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `obs = gas_explicit marks s0.vs_gas_readings` >>
   drule_all_then strip_assume_tac for_held_array_reached_eval >>
+  drule_all_then strip_assume_tac for_held_array_source_type >>
   `!v. rv = Value v ==> vv_location vv <> SOME LocCode` by
     (gen_tac >> disch_tac >>
      qpat_x_assum `rv = Value v` SUBST_ALL_TAC >>
@@ -127,7 +128,7 @@ Proof
 QED
 
 Resume compile_for_storage_subplace_array_frag_full[snapshot]:
-  `post_value_type cenv e = ArrayT typ bd` by (drule iterator_place_post_type >> simp[]) >>
+  `post_value_type cenv e = ArrayT sty bd` by (drule iterator_place_post_type >> simp[]) >>
   `storage_dynarray_source rv = NONE` by fs[vyperInterpreterTheory.storage_dynarray_source_def] >>
   qpat_assum `storage_dynarray_source rv = NONE` (fn th =>
     qpat_assum `!vs. _ ==> body_for_full_ok_mods _ _ _ _ _ _ _ /\ _`
@@ -167,8 +168,8 @@ Theorem selected_array_code_frame:
   evaluate_subscripts rt old path = INL (ArrayV av) /\
   expr_sim_inv_mods mods c cx env em /\ ~cx_const_name_mods mods (src,name) /\
   runtime_place_typed cx em (ImmutablePlace src name path) (ArrayTV tyv bd) /\
-  evaluate_type (get_tenv cx) (ArrayT typ bd) = SOME (ArrayTV tyv bd) /\
-  post_value_type c e = ArrayT typ bd ==>
+  evaluate_type (get_tenv cx) (ArrayT sty bd) = SOME (ArrayTV tyv bd) /\
+  post_value_type c e = ArrayT sty bd ==>
   !a. read_result cx (PlaceR (ImmutablePlace src name path)) em = (INL (ArrayV a),em) ==>
   for_nonslot_code_frame mods c cx env ctx func id e body
     (case vv_location vv of NONE => LocMemory | SOME l => l)
@@ -267,18 +268,19 @@ Proof
   qexistsl [`env`,`env'`,`exps`,`mods`,`tops`] >>
   reverse conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   map_every qx_gen_tac [`st0`,`sa`,`sb`,`sha`,`shb`,`s0`,`G0`,`tn0`,`vv`,
-    `se`,`she`,`bd`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
+    `se`,`she`,`sty`,`bd`,`tyv`,`marks`,`rv`,`em`,`G`,`tn`,`u`] >>
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `obs = gas_explicit marks s0.vs_gas_readings` >>
   drule_all_then strip_assume_tac for_held_array_reached_eval >>
+  drule_all_then strip_assume_tac for_held_array_source_type >>
   `!v. rv = Value v ==> vv_location vv <> SOME LocCode` by
     (gen_tac >> disch_tac >>
      qpat_x_assum `rv = Value v` SUBST_ALL_TAC >>
      drule_then (assume_tac o cj 3) type_stmt_for_projection >>
      drule_all_then MATCH_ACCEPT_TAC held_array_value_not_code) >>
   `bound_length bd <= n` by simp[] >>
-  `post_value_type cenv e = ArrayT typ bd` by (drule iterator_place_post_type >> simp[]) >>
-  drule_at_then (Pat `eval_expr cx e _ = _`) drule_all for_held_immutable_capture >>
+  `post_value_type cenv e = ArrayT sty bd` by (drule iterator_place_post_type >> simp[]) >>
+  drule_at_then (Pat `eval_expr cx e _ = _`) drule_all (Q.INST [`typ` |-> `sty`, `tyv` |-> `stv`] for_held_immutable_capture) >>
   disch_then (mk_asm "capture") >>
   Q.SUBGOAL_THEN
     `(?av. rv = Value (ArrayV av)) \/ (?src name path. rv = PlaceR (ImmutablePlace src name path))`
@@ -297,7 +299,8 @@ Proof
      `ALOOKUP cx.sources cx.txn.target = SOME mods` by fs[bodyInvSplitTheory.contract_inv_def] >>
      drule_then strip_assume_tac type_stmt_for_projection >>
      qpat_x_assum `rv = PlaceR _` SUBST_ALL_TAC >>
-     gen_tac >> disch_tac >> drule_all_then MATCH_ACCEPT_TAC selected_array_code_frame) >>
+     gen_tac >> disch_tac >> drule_all_then MATCH_ACCEPT_TAC
+       (Q.INST [`tyv` |-> `stv`] selected_array_code_frame)) >>
   `storage_dynarray_source rv = NONE` by
     (qpat_assum `(?av. rv = Value (ArrayV av)) \/ _` strip_assume_tac >>
      gvs[vyperInterpreterTheory.storage_dynarray_source_def]) >>

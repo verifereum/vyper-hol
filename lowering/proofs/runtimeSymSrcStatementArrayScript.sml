@@ -3,7 +3,22 @@ Ancestors
   runtimeSymSrcInterfaces runtimeSymSrcEmission runtimeSymSrcModuleDispatch
   runtimeSymSrcArrayLoopBlocks runtimeSymSrcArrayIterator stmtLowering compileEnv
   supportedStmts supportedStmtTraverse supportedExprs context venomInst stackPlanTypes
-  emitHelper loweringShapeDefs list finite_map vyperAST
+  runtimeSymSrcContext emitHelper loweringShapeDefs list finite_map vyperAST
+
+Triviality runtime_sym_iter_staging:
+  EVERY runtime_sym_inst (state_insts s) /\
+  (if stage then
+     do buf <- compile_alloc_buffer sz;
+        comp_return (SOME buf.buf_operand)
+     od
+   else comp_return NONE) s = (staged,s') ==>
+  EVERY runtime_sym_inst (state_insts s') /\
+  OPTION_ALL (λp. ~is_label_operand p) staged
+Proof
+  Cases_on `stage` >> simp[comp_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[optionTheory.OPTION_ALL_def] >>
+  drule_all runtime_sym_alloc_buffer >> simp[]
+QED
 
 (* Iter-copy is supplied by C1.1.5.4.1; declaration/allocation boundaries
    are supplied by the declaration family. The loop_body callback is only for
@@ -39,6 +54,7 @@ Proof
   drule_all (PURE_REWRITE_RULE [comp_return_def] runtime_sym_array_length) >> strip_tac >>
   qpat_x_assum `!s ce' s'. _` drule_all >> strip_tac >>
   qpat_x_assum `!ce' s s'. _` drule_all >> strip_tac >>
+  drule_all runtime_sym_iter_staging >> strip_tac >>
   imp_res_tac runtime_sym_fresh_label >> gvs[] >>
   qpat_assum `emit_inst JMP [Label entry_lbl] [] _ = _`
     (mp_then (Pat `emit_inst JMP [Label _] [] _ = _`) mp_tac runtime_sym_array_entry) >>
@@ -52,7 +68,8 @@ Proof
   disch_then (drule_at (Pat `(if _ then _ else _) _ = _`)) >>
   disch_then (drule_at (Pat `emit_op EQ _ _ = _`)) >>
   disch_then drule_all >> strip_tac >>
-  drule_at (Pat `_ _ = (_,_)`) runtime_sym_array_copy >>
+  drule_at (Pat `_ _ = (_,_)`)
+    (PURE_REWRITE_RULE [comp_ignore_bind_def] runtime_sym_array_copy) >>
   disch_then (qspec_then `tops` mp_tac) >> simp[] >>
   (impl_tac >- first_assum MATCH_ACCEPT_TAC) >> strip_tac >>
   qpat_x_assum `!bs ce' lc'. _`
