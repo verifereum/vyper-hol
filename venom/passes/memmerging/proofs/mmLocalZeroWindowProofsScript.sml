@@ -1800,8 +1800,7 @@ Theorem mm_local_zero_run_block_pair:
   (!v. v NOTIN excluded ==> MEM v supply.irs_used_vars) /\
   (!i v. MEM i is /\ MEM (Var v) i.inst_operands ==> v NOTIN excluded) /\
   eom < dimword (:256) /\
-  EVERY (\((p,d',id),fn,i,t). p = [] ==> static_mem_ok eom ctx fn i t)
-    (trace_blocks [] d (SUC fuel) ctx fn0 s) /\
+  (!sp. eval_phis s is = OK sp ==> EVERY (\((p,d',id),fn,i,t). p = [] ==> static_mem_ok eom ctx fn i t) (trace_block [] (SUC d) fuel ctx fn0 bb (sp with vs_inst_idx := h))) /\
   ~(?err. run_block fuel ctx bb s = Error err) /\
   (!sp n H. eval_phis s is = OK sp /\
     h <= n /\ n < LENGTH is /\ H h = sp with vs_inst_idx := h /\
@@ -1914,15 +1913,9 @@ Proof
   `lookup_block bb.bb_label fn0.fn_blocks = SOME bb` by metis_tac[] >>
   `EVERY (\((p,d',id),fn,i,t). p = [] ==> static_mem_ok eom ctx fn i t)
        (trace_block [] (SUC d) fuel ctx fn0 bb (sp with vs_inst_idx := h))` by
-    (mp_tac (Q.INST [`p` |-> `[]`,`d` |-> `d`,`fn` |-> `fn0`,`s` |-> `s`,`sp` |-> `sp`,
-       `bb` |-> `bb`,`ctx` |-> `ctx`,`fuel` |-> `fuel`]
-       dftGasFromListTraceDefsTheory.trace_blocks_enter) >>
-     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-     disch_then (fn th =>
-       qpat_assum `EVERY _ (trace_blocks _ _ _ _ _ _)` (mp_tac o REWRITE_RULE[th])) >>
-     qpat_assum `is = _` (fn th => pure_rewrite_tac[GSYM th]) >>
-     qpat_assum `h = _` (fn th => pure_rewrite_tac[GSYM th, EVERY_APPEND]) >>
-     simp[NoAsms]) >>
+    (qpat_assum `!sp. eval_phis s is = OK sp ==> EVERY _ _`
+       (qspec_then `sp` MATCH_MP_TAC) >>
+     first_assum ACCEPT_TAC) >>
   `~(?err. exec_block fuel ctx bb (sp with vs_inst_idx := h) = Error err)` by
     (qpat_assum `~(?err. run_block fuel ctx bb s = Error err)` mp_tac >>
      pure_rewrite_tac[run_block_def] >>
