@@ -1209,7 +1209,7 @@ Proof
   fs[] >> metis_tac[]
 QED
 
-Theorem extend_base_dalloca_binding[local]:
+Theorem extend_base_dalloca_binding:
   i.inst_opcode = DALLOCA /\ i.inst_outputs = [v] /\
   step_inst_base i s = OK t ==> lookup_var v t = SOME s.vs_fmp
 Proof
@@ -1791,4 +1791,22 @@ Proof
   mp_tac (BETA_RULE (SPEC_ALL extend_invoke_next_outside)) >>
   impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then ACCEPT_TAC
+QED
+
+Theorem lower_budget_extend_cursor_opcodes:
+  extend_restore_ok fn.fn_blocks b0 a mids bk r /\
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s ==>
+  ?v. (EL a b0.bb_instructions).inst_outputs = [v] /\
+    ((^extend_at_quote fn b0 a s) ==> i.inst_opcode = DALLOCA /\ i.inst_outputs = [v]) /\
+    ((^extend_at_quote fn bk r s) ==>
+      i.inst_opcode = SETFMP /\ i.inst_operands = [Var v] /\
+      ^extend_protected_quote fn b0 a mids bk r s) /\
+    ((^extend_protected_quote fn b0 a mids bk r s) /\
+       ~(^extend_at_quote fn bk r s) ==> ^extend_clean_quote v i)
+Proof
+  BETA_TAC >> strip_tac >>
+  qpat_x_assum `extend_restore_ok _ _ _ _ _ _`
+    (strip_assume_tac o MATCH_MP (BETA_RULE extend_static_region)) >>
+  drule_all (BETA_RULE extend_cursor_opcodes) >> strip_tac >>
+  qexists_tac `v` >> simp[]
 QED

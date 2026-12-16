@@ -106,7 +106,7 @@ Proof
   metis_tac[SUBMAP_FLOOKUP_EQN]
 QED
 
-Triviality inl_restore_target_unwritten:
+Theorem inl_restore_target_unwritten:
   inl_effect_outputs f fs i j /\
   step_inst_base j t = OK tp /\ j.inst_opcode <> INVOKE ==>
   (!v. ~MEM v i.inst_outputs ==>
@@ -206,7 +206,7 @@ Proof
   simp[is_param_opcode_def]
 QED
 
-Triviality inl_restore_branch_source_phi:
+Theorem inl_restore_branch_source_phi:
   extend_restore_ok fn.fn_blocks opening a mids closing r /\
   opening <> closing /\ (MEM dst mids \/ dst = closing) ==>
   phi_prefix_length dst.bb_instructions = 0

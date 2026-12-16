@@ -3997,3 +3997,188 @@ Proof
     inl_effect_outputs_def, inl_site_frame_position_def] >>
   Cases_on `f.if_fn = site.site_caller` >> gvs[]
 QED
+
+Triviality inl_boundary_live_branch_frame:
+  inl_site_frame_position site f fs a /\ inl_site_frame_position site g fs na /\
+  f.if_fn = fn /\ g.if_fn = fn /\ f.if_owner = g.if_owner /\
+  lookup_block sp.vs_current_bb fn.fn_blocks = SOME dst /\
+  phi_prefix_length dst.bb_instructions = 0 /\
+  inl_frame_projection discarded f s G H tn.t_var /\
+  inl_frame_projection (discarded DIFF origin_entry_writes fn sp) g sn
+    (entry_prov fn sp G) (entry_prov fn sp H) (entry_taint_vars fn sp tn).t_var ==>
+  g with if_tvar := tv = f with <|if_state := sn;
+    if_occ := entry_prov fn sp f.if_occ; if_prov := entry_prov fn sp f.if_prov;
+    if_tvar := tv|> /\
+  origin_entry_writes fn sp = {} /\
+  !live_tv. (entry_taint_vars fn sp (entry_taint with t_var := live_tv)).t_var = live_tv
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`b` |-> `na`] (SPEC_ALL inl_boundary_same_frame_position_maps)) >>
+  impl_tac >- simp[] >> strip_tac >>
+  Cases_on `dst.bb_instructions` >>
+  gvs[inl_frame_projection_def, inl_frame_component_equality, origin_entry_writes_def,
+    entry_prov_def, entry_taint_vars_def, phi_prefix_length_def, phis_prov_def,
+    phis_taint_def, origin_phi_writes_def] >>
+  Cases_on `h.inst_opcode = PHI` >> gvs[]
+QED
+
+Triviality inl_boundary_frame_position_tvar:
+  inl_site_frame_position site (f with if_tvar := tv) fs a <=>
+  inl_site_frame_position site f fs a
+Proof
+  Cases_on `fs` >> simp[inl_site_frame_position_def]
+QED
+
+Triviality inl_boundary_live_cut_tvar:
+  inl_restore_live_cut C C' site fs bb j (f with if_tvar := tv) a i <=>
+  inl_restore_live_cut C C' site fs bb j f a i
+Proof
+  simp[inl_restore_live_cut_def, inl_boundary_frame_position_tvar]
+QED
+
+Triviality inl_boundary_live_block_edge:
+  inl_restore_live_cut C C' site fs bb j f a i /\
+  inl_restore_inside ob k mids cb r bb j /\
+  is_terminator i.inst_opcode /\ MEM i.inst_opcode [JMP; JNZ; DJMP] /\
+  a.ia_inst.inst_opcode = i.inst_opcode /\ inl_effect_outputs f fs i a.ia_inst /\
+  step_inst_base i f.if_state = OK sp /\ step_inst_base a.ia_inst a.ia_state = OK tp /\
+  ~sp.vs_halted /\ ~tp.vs_halted /\
+  extend_restore_ok f.if_fn.fn_blocks ob k mids cb r /\
+  ob <> cb /\ (MEM dst mids \/ dst = cb) /\
+  lookup_block sp.vs_current_bb f.if_fn.fn_blocks = SOME dst /\
+  enters_block f.if_fn sp sn /\ enters_block a.ia_fn tp na.ia_state /\
+  a.ia_fn = na.ia_fn /\ inl_site_frame_position site g fs na /\
+  f.if_fn = fn /\ g.if_fn = fn /\ f.if_owner = g.if_owner /\
+  inl_frame_projection discarded f s G H tn.t_var /\
+  inl_frame_projection (discarded DIFF origin_entry_writes fn sp) g sn
+    (entry_prov fn sp G) (entry_prov fn sp H) (entry_taint_vars fn sp tn).t_var ==>
+  inl_restore_live_step C C' site PG HP ob k mids cb r fs
+    (f with if_tvar := live_tv,a.ia_state) (g with if_tvar := live_tv,na.ia_state)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `phi_prefix_length dst.bb_instructions = 0` by
+    (mp_tac (Q.INST [`opening` |-> `ob`, `a` |-> `k`, `closing` |-> `cb`]
+       (SPEC_ALL inl_restore_branch_source_phi)) >> fs[]) >>
+  `inl_site_frame_position site f fs a` by fs[inl_restore_live_cut_def] >>
+  mp_tac (Q.INST [`tv` |-> `live_tv`] (SPEC_ALL inl_boundary_live_branch_frame)) >>
+  impl_tac >- (rpt conj_tac >> fs[]) >> strip_tac >>
+  simp_tac (srw_ss()) [inl_restore_live_step_def] >>
+  qexistsl_tac [`bb`,`j`,`i`,`a`,`sp`,`tp`] >>
+  `inl_site_frame_position site (g with if_tvar := live_tv) fs
+    (a with ia_state := na.ia_state)` by
+    (simp[inl_boundary_frame_position_tvar] >>
+     Cases_on `fs` >> gvs[inl_site_frame_position_def] >>
+     Cases_on `g.if_fn = site.site_caller` >> gvs[]) >>
+  fs[inl_boundary_live_cut_tvar, inl_effect_outputs_def, MEM] >>
+  qexists_tac `sn` >> fs[]
+QED
+
+Triviality inl_boundary_prefix_induct:
+  P [] start /\
+  (!prefix src event dst.
+    joint_segment C start prefix src /\
+    (!k. k < LENGTH prefix ==> guard (EL k (start::MAP SND prefix))) /\
+    guard src /\ joint_transition C src event dst /\ P prefix src ==>
+    P (prefix ++ [(event,dst)]) dst) ==>
+  !pre stop. joint_segment C start pre stop /\
+    (!k. k < LENGTH pre ==> guard (EL k (start::MAP SND pre))) ==>
+    P pre stop
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Induct using SNOC_INDUCT >- simp[joint_segment_def] >>
+  qx_gen_tac `edge` >> PairCases_on `edge` >>
+  simp[SNOC_APPEND, joint_segment_split] >>
+  qx_gen_tac `stop` >> strip_tac >>
+  qpat_x_assum `joint_segment C _ [_] stop` (strip_assume_tac o PURE_REWRITE_RULE [joint_segment_def]) >>
+  qpat_x_assum `stop = _` SUBST_ALL_TAC >>
+  rename1 `joint_segment C start pre src` >>
+  `guard src` by
+    (first_x_assum (qspec_then `LENGTH pre` mp_tac) >> simp[] >>
+     qspecl_then [`pre`,`start`,`src`,`[(edge0,edge1)]`] mp_tac
+       joint_segment_endpoint_index >> simp[]) >>
+  `!k. k < LENGTH pre ==> guard (EL k (start::MAP SND pre))` by
+    (rpt strip_tac >>
+     first_x_assum (qspec_then `k` mp_tac) >> simp[] >>
+     Cases_on `k` >> fs[EL, EL_APPEND1]) >>
+  qpat_assum `!prefix src event dst. _ ==> P (prefix ++ [(event,dst)]) dst`
+    (qspecl_then [`pre`,`src`,`edge0`,`edge1`] mp_tac) >>
+  impl_tac >- (simp[] >> first_x_assum irule >> simp[]) >>
+  disch_then ACCEPT_TAC
+QED
+
+Triviality inl_boundary_window_inside:
+  inl_boundary_window_cursor fn ob k mids cb r s /\
+  ~(lookup_block s.vs_current_bb fn.fn_blocks = SOME cb /\ s.vs_inst_idx = r) ==>
+  ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    inl_restore_inside ob k mids cb r bb s.vs_inst_idx
+Proof
+  strip_tac >> qexists_tac `bb` >>
+  Cases_on `ob = cb` >> gvs[inl_restore_inside_def] >>
+  metis_tac[arithmeticTheory.LESS_OR_EQ]
+QED
+
+Triviality inl_boundary_closing_outside:
+  extend_restore_ok fn.fn_blocks ob k mids cb r /\
+  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\
+  ~is_terminator i.inst_opcode /\
+  i.inst_opcode = SETFMP /\ step_inst fuel C i s = OK sp ==>
+  ~inl_boundary_window_cursor fn ob k mids cb r
+     (sp with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all (BETA_RULE lower_budget_extend_cursor_opcodes) >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`b0` |-> `ob`, `a` |-> `k`, `bk` |-> `cb`,
+    `ctx` |-> `C`, `u` |-> `sp`, `t` |-> `sp with vs_inst_idx := SUC s.vs_inst_idx`]
+    (SPEC_ALL lower_budget_extend_next_control))) >>
+  impl_tac >- simp[] >>
+  disch_then (PURE_ONCE_REWRITE_TAC o single o CONJUNCT1) >>
+  qpat_x_assum `_ ==> ~MEM v i.inst_outputs /\ _` mp_tac >>
+  qpat_x_assum `_ ==> i.inst_opcode = DALLOCA /\ _` mp_tac >>
+  simp[]
+QED
+
+Triviality inl_boundary_window_open_fields:
+  inl_restore_live_cut C C' site fs ob k f a i /\
+  inl_effect_outputs f fs i a.ia_inst /\
+  i.inst_opcode = DALLOCA /\ a.ia_inst.inst_opcode = DALLOCA /\
+  i.inst_outputs = [v] /\ step_inst_base i f.if_state = OK sp /\
+  step_inst_base a.ia_inst a.ia_state = OK tp ==>
+  lookup_var v (next_inst sp) = SOME f.if_state.vs_fmp /\
+  lookup_var (f.if_var v) (next_inst tp) = SOME a.ia_state.vs_fmp /\
+  sp.vs_params = f.if_state.vs_params /\ tp.vs_params = a.ia_state.vs_params
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `a.ia_inst.inst_outputs = [f.if_var v]` by fs[inl_effect_outputs_def] >>
+  `~is_terminator i.inst_opcode /\ ~is_terminator a.ia_inst.inst_opcode` by
+    simp[is_terminator_def] >>
+  conj_tac >- (simp[next_inst_def, lookup_var_def] >>
+    metis_tac[extend_base_dalloca_binding, lookup_var_def]) >>
+  conj_tac >- (simp[next_inst_def, lookup_var_def] >>
+    metis_tac[extend_base_dalloca_binding, lookup_var_def]) >>
+  metis_tac[venomInstProofs1Theory.step_inst_base_preserves_all]
+QED
+
+Triviality inl_boundary_window_regular_fields:
+  inl_effect_outputs f fs i a.ia_inst /\
+  ~is_terminator i.inst_opcode /\ a.ia_inst.inst_opcode = i.inst_opcode /\
+  ~MEM i.inst_opcode [INVOKE; DALLOCA; SETFMP; DRET] /\
+  ~MEM v i.inst_outputs /\ step_inst_base i f.if_state = OK sp /\
+  step_inst_base a.ia_inst a.ia_state = OK tp ==>
+  lookup_var v (next_inst sp) = lookup_var v f.if_state /\
+  lookup_var (f.if_var v) (next_inst tp) = lookup_var (f.if_var v) a.ia_state /\
+  sp.vs_params = f.if_state.vs_params /\ tp.vs_params = a.ia_state.vs_params /\
+  sp.vs_fmp = f.if_state.vs_fmp /\ tp.vs_fmp = a.ia_state.vs_fmp
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `a.ia_inst.inst_opcode <> INVOKE /\ ~is_terminator a.ia_inst.inst_opcode` by fs[MEM] >>
+  drule_all inl_restore_target_unwritten >> strip_tac >>
+  `!v. ~MEM v i.inst_outputs ==> lookup_var v sp = lookup_var v f.if_state` by
+    metis_tac[venomInstProofs1Theory.step_inst_base_preserves_all] >>
+  simp[next_inst_def, lookup_var_def] >>
+  rpt conj_tac
+  >- fs[lookup_var_def]
+  >- fs[lookup_var_def]
+  >- metis_tac[venomInstProofs1Theory.step_inst_base_preserves_all]
+  >- metis_tac[venomInstProofs1Theory.step_inst_base_preserves_all]
+  >> fs[MEM] >> metis_tac[step_inst_base_OK_fmp_frame]
+QED
