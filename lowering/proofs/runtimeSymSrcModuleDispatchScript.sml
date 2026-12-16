@@ -2,6 +2,26 @@ Theory runtimeSymSrcModuleDispatch
 Ancestors
   runtimeSymSrcInterfaces runtimeSymSrcEmission moduleLowering compileEnv
   emitHelper list pair loweringShapeDefs runtimeSymSrcBlockEmission stackPlanTypes
+  runtimeSymSrcContext stmtLowering alist
+
+Theorem runtime_sym_selector_case[local]:
+  (!st u st'. EVERY runtime_sym_inst (state_insts st) /\
+     match_body st = (u,st') ==> EVERY runtime_sym_inst (state_insts st')) /\
+  ~is_label_operand mid /\ runtime_sym_label label /\
+  EVERY runtime_sym_inst (state_insts s) /\
+  compile_selector_case mid sel label match_body s = (u,s') ==>
+  EVERY runtime_sym_inst (state_insts s')
+Proof
+  simp[compile_selector_case_def, comp_ignore_bind_def, comp_bind_assoc, comp_bind_def] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[comp_return_def] >>
+  qpat_assum `emit_op EQ _ _ = _` (mp_then Any mp_tac runtime_sym_emit_op) >>
+  simp[is_label_operand_def] >> strip_tac >>
+  imp_res_tac runtime_sym_fresh_label >> gvs[] >>
+  drule_at (Pat `emit_inst JNZ _ _ _ = _`) runtime_sym_jnz >>
+  simp[] >> strip_tac >>
+  imp_res_tac runtime_sym_new_block_result >> gvs[] >>
+  first_x_assum (drule_at (Pat `match_body _ = _`)) >> simp[]
+QED
 
 Theorem runtime_sym_selector_checks:
   !sels mid s u s'. ~is_label_operand mid /\
@@ -14,15 +34,26 @@ Proof
   gen_tac >> PairCases_on `h` >> rpt gen_tac >>
   simp[compile_selector_checks_def, comp_bind_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> simp[]) >> strip_tac >>
-  drule_at (Pat `emit_op _ _ _ = _`) runtime_sym_emit_op >>
-  simp[is_label_operand_def] >> strip_tac >>
   imp_res_tac runtime_sym_fresh_label >> gvs[] >>
-  drule_at (Pat `emit_inst JNZ _ _ _ = _`) runtime_sym_jnz >>
-  simp[] >> strip_tac >>
-  imp_res_tac runtime_sym_new_block_result >> gvs[] >>
-  drule_at (Pat `emit_inst JMP _ _ _ = _`) runtime_sym_jump >>
-  simp[] >> strip_tac >>
+  drule_at (Pat `compile_selector_case _ _ _ _ _ = _`) runtime_sym_selector_case >>
+  simp[] >> impl_tac >- metis_tac[runtime_sym_jump] >> strip_tac >>
   first_x_assum (drule_at (Pat `compile_selector_checks _ _ _ = _`)) >> simp[]
+QED
+
+Theorem runtime_sym_linear_dispatch_prefix[local]:
+  runtime_sym_label fallback /\ EVERY runtime_sym_inst (state_insts s) /\
+  compile_linear_dispatch_prefix fallback s = (mid,s') ==>
+  EVERY runtime_sym_inst (state_insts s') /\ ~is_label_operand mid
+Proof
+  simp[compile_linear_dispatch_prefix_def, comp_bind_def, comp_ignore_bind_def] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >>
+  ntac 3 (rev_dxrule_at (Pat `emit_op _ _ _ = _`) runtime_sym_emit_op >>
+    simp[is_label_operand_def] >> strip_tac) >>
+  imp_res_tac runtime_sym_fresh_label >> gvs[] >>
+  rev_dxrule_at (Pat `emit_inst JNZ _ _ _ = _`) runtime_sym_jnz >> simp[] >> strip_tac >>
+  imp_res_tac runtime_sym_new_block_result >> gvs[] >>
+  ntac 2 (rev_dxrule_at (Pat `emit_op _ _ _ = _`) runtime_sym_emit_op >>
+    simp[is_label_operand_def] >> strip_tac)
 QED
 
 Theorem runtime_sym_selector_dispatch_linear:
@@ -33,13 +64,8 @@ Theorem runtime_sym_selector_dispatch_linear:
 Proof
   simp[compile_selector_dispatch_linear_def, comp_bind_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> simp[]) >> strip_tac >>
-  ntac 3 (rev_dxrule_at (Pat `emit_op _ _ _ = _`) runtime_sym_emit_op >>
-    simp[is_label_operand_def] >> strip_tac) >>
-  imp_res_tac runtime_sym_fresh_label >> gvs[] >>
-  rev_dxrule_at (Pat `emit_inst JNZ _ _ _ = _`) runtime_sym_jnz >> simp[] >> strip_tac >>
-  imp_res_tac runtime_sym_new_block_result >> gvs[] >>
-  ntac 2 (rev_dxrule_at (Pat `emit_op _ _ _ = _`) runtime_sym_emit_op >>
-    simp[is_label_operand_def] >> strip_tac) >>
+  drule_at (Pat `compile_linear_dispatch_prefix _ _ = _`)
+    runtime_sym_linear_dispatch_prefix >> simp[] >> strip_tac >>
   rev_dxrule_at (Pat `compile_selector_checks _ _ _ = _`) runtime_sym_selector_checks >>
   simp[] >> strip_tac >>
   drule_at (Pat `emit_inst JMP _ _ _ = _`) runtime_sym_jump >> simp[]
@@ -82,16 +108,14 @@ Proof
   strip_tac >> Induct >- simp[compile_group_entries_def, comp_return_def] >>
   gen_tac >> PairCases_on `h` >> rpt gen_tac >>
   simp[compile_group_entries_def, comp_bind_def, comp_ignore_bind_def] >>
-  rpt (pairarg_tac >> simp[]) >> strip_tac >>
-  dxrule_at (Pat `emit_op _ _ _ = _`) runtime_sym_emit_op >>
-  simp[is_label_operand_def] >> strip_tac >>
-  imp_res_tac runtime_sym_fresh_label >> gvs[] >>
-  dxrule_at (Pat `emit_inst JNZ _ _ _ = _`) runtime_sym_jnz >> simp[] >> strip_tac >>
-  imp_res_tac runtime_sym_new_block_result >> gvs[] >>
-  dxrule_at (Pat `compile_entry_checks _ _ _ = _`) runtime_sym_entry_checks >>
-  simp[] >> strip_tac >>
-  first_assum (drule_at (Pat `compile_entry_point_kwargs _ _ _ _ _ _ = _`)) >>
-  simp[] >> strip_tac >>
+  pairarg_tac >> simp[] >> strip_tac >>
+  drule_at (Pat `compile_selector_case _ _ _ _ _ = _`) runtime_sym_selector_case >>
+  simp[] >> impl_tac
+  >- (simp[comp_bind_def] >> rpt gen_tac >> pairarg_tac >> simp[] >> strip_tac >>
+      drule_at (Pat `compile_entry_checks _ _ _ = _`) runtime_sym_entry_checks >>
+      simp[] >> strip_tac >>
+      first_assum (drule_at (Pat `compile_entry_point_kwargs _ _ _ _ _ _ = _`)) >> simp[]) >>
+  strip_tac >>
   first_x_assum (drule_at (Pat `compile_group_entries _ _ _ _ _ _ = _`)) >> simp[]
 QED
 
@@ -121,6 +145,9 @@ Proof
 QED
 
 Theorem runtime_sym_external_groups:
+  (!p s u s'. P p /\ EVERY runtime_sym_inst (state_insts s) /\
+    compile_external_fn_body (SND p) s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')) /\
   (!c specs s vars s'. Q c /\ EVERY D specs /\
     EVERY runtime_sym_inst (state_insts s) /\
     compile_create_kwarg_allocas c.ec_env specs s = (vars,s') ==>
@@ -140,14 +167,23 @@ Theorem runtime_sym_external_groups:
 Proof
   strip_tac >> Induct >- simp[compile_external_groups_def, comp_return_def] >>
   gen_tac >> Cases_on `h`
-  >- (PairCases_on `p` >> rpt gen_tac >>
+  >- (rename1 `ExternalSingle selector package` >>
+      PairCases_on `selector` >> Cases_on `package` >> rpt gen_tac >>
       simp[compile_external_groups_def, comp_bind_def, comp_ignore_bind_def,
            runtime_sym_group_def] >>
-      rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[comp_return_def] >>
-      drule_at (Pat `compile_selector_checks _ _ _ = _`) runtime_sym_selector_checks >>
-      simp[] >> strip_tac >>
+      pairarg_tac >> simp[] >> strip_tac >>
+      drule_at (Pat `compile_selector_case _ _ _ _ _ = _`) runtime_sym_selector_case >>
+      asm_simp_tac bool_ss [] >> impl_tac
+      >- (rpt strip_tac >>
+          qmatch_asmsub_rename_tac `P (entry_lbl,body_pkg)` >>
+          qpat_assum `!p s u s'. P p /\ _ ==> _`
+            (qspec_then `(entry_lbl,body_pkg)`
+              (match_mp_tac o REWRITE_RULE [pairTheory.SND])) >>
+          qexistsl_tac [`st`, `u`] >> asm_rewrite_tac[]) >>
+      strip_tac >>
       first_x_assum (drule_at (Pat `compile_external_groups _ _ _ = _`)) >>
-      simp[runtime_sym_job_def]) >>
+      asm_rewrite_tac[]) >>
+  qpat_x_assum `!p s u s'. P p /\ _ ==> _` kall_tac >>
   rpt gen_tac >>
   simp[compile_external_groups_def, comp_bind_def, comp_ignore_bind_def,
        runtime_sym_group_def] >>
@@ -177,13 +213,8 @@ Proof
   strip_tac >> rpt gen_tac >>
   simp[compile_group_dispatch_linear_def, comp_bind_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[comp_return_def] >>
-  ntac 3 (rev_dxrule_at (Pat `emit_op _ _ _ = _`) runtime_sym_emit_op >>
-    simp[is_label_operand_def] >> strip_tac) >>
-  imp_res_tac runtime_sym_fresh_label >> gvs[] >>
-  dxrule_at (Pat `emit_inst JNZ _ _ _ = _`) runtime_sym_jnz >> simp[] >> strip_tac >>
-  imp_res_tac runtime_sym_new_block_result >> gvs[] >>
-  ntac 2 (rev_dxrule_at (Pat `emit_op _ _ _ = _`) runtime_sym_emit_op >>
-    simp[is_label_operand_def] >> strip_tac) >>
+  drule_at (Pat `compile_linear_dispatch_prefix _ _ = _`)
+    runtime_sym_linear_dispatch_prefix >> simp[] >> strip_tac >>
   first_assum (drule_at (Pat `compile_external_groups _ _ _ = _`)) >>
   simp[] >> strip_tac >>
   drule_at (Pat `emit_inst JMP _ _ _ = _`) runtime_sym_jump >> simp[]
@@ -238,9 +269,63 @@ Proof
   PairCases_on `x` >> simp[] >> metis_tac[]
 QED
 
+Theorem runtime_sym_empty_revert[local]:
+  EVERY runtime_sym_inst (state_insts s) /\ compile_empty_revert s = (u,s') ==>
+  EVERY runtime_sym_inst (state_insts s')
+Proof
+  simp[compile_empty_revert_def, comp_bind_def] >> pairarg_tac >> simp[] >> strip_tac >>
+  drule_at (Pat `compile_alloc_buffer _ _ = _`) runtime_sym_alloc_buffer >>
+  simp[] >> strip_tac >>
+  drule_at (Pat `emit_inst _ _ _ _ = _`) runtime_sym_emit_inst >>
+  disch_then irule >> simp[] >> qexists_tac `s.cs_next_id` >>
+  irule runtime_sym_ordinary_inst >> simp[is_label_operand_def]
+QED
+
+Theorem runtime_sym_runtime_fallback_allocated[local]:
+  (!ce pay nr key tr view stmts ret s u s'.
+    fallback = SOME (ce,pay,nr,key,tr,view,stmts,ret) /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_fallback_body ce pay nr key tr view stmts ret s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')) ==>
+  !s u s'. EVERY runtime_sym_inst (state_insts s) /\
+    (case fallback of NONE => compile_empty_revert
+     | SOME (ce,pay,nr,key,tr,view,stmts,ret) =>
+       compile_fallback_body ce pay nr key tr view stmts ret) s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')
+Proof
+  Cases_on `fallback`
+  >- (simp[] >> rpt strip_tac >> drule_all runtime_sym_empty_revert >> simp[]) >>
+  PairCases_on `x` >> simp[]
+QED
+
+Theorem runtime_sym_linear_fn_checks[local]:
+  (!lbl pkg st u st'. MEM (lbl,pkg) packages /\ EVERY runtime_sym_inst (state_insts st) /\
+     compile_external_fn_body pkg st = (u,st') ==> EVERY runtime_sym_inst (state_insts st')) ==>
+  !sels mid s u s'. ~is_label_operand mid /\
+    EVERY (\(sel,lbl). runtime_sym_label lbl) sels /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_linear_fn_checks mid sels packages s = (u,s') ==>
+    EVERY runtime_sym_inst (state_insts s')
+Proof
+  strip_tac >> Induct >- simp[compile_linear_fn_checks_def, comp_return_def] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  Cases_on `ALOOKUP packages h1` >>
+  simp[compile_linear_fn_checks_def, comp_ignore_bind_def, comp_bind_def, comp_return_def]
+  >- (strip_tac >> first_x_assum (drule_at (Pat `compile_linear_fn_checks _ _ _ _ = _`)) >>
+      asm_rewrite_tac[]) >>
+  pairarg_tac >> simp[] >> strip_tac >>
+  drule_at (Pat `compile_selector_case _ _ _ _ _ = _`) runtime_sym_selector_case >>
+  asm_simp_tac bool_ss [] >> impl_tac
+  >- (rpt strip_tac >> drule ALOOKUP_MEM >> strip_tac >>
+      first_x_assum (drule_at (Pat `MEM _ packages`)) >>
+      disch_then (drule_at (Pat `compile_external_fn_body _ _ = _`)) >> asm_rewrite_tac[]) >>
+  strip_tac >> first_x_assum (drule_at (Pat `compile_linear_fn_checks _ _ _ _ = _`)) >>
+  asm_rewrite_tac[]
+QED
+
 Theorem runtime_sym_generate_runtime:
-  (!s u s'. EVERY runtime_sym_inst (state_insts s) /\
-    compile_external_fn_bodies external_fns s = (u,s') ==>
+  (!lbl pkg s u s'. MEM (lbl,pkg) external_fns /\ EVERY runtime_sym_inst (state_insts s) /\
+    compile_external_fn_body pkg s = (u,s') ==>
     EVERY runtime_sym_inst (state_insts s')) /\
   (!s u s'. EVERY runtime_sym_inst (state_insts s) /\
     compile_internal_fn_bodies internal_fns s = (u,s') ==>
@@ -257,38 +342,40 @@ Theorem runtime_sym_generate_runtime:
     EVERY runtime_sym_inst (state_insts s')
 Proof
   strip_tac >> rpt gen_tac >>
-  simp[compile_generate_runtime_def, comp_bind_def, comp_ignore_bind_def] >>
-  rpt (pairarg_tac >> pure_asm_rewrite_tac[] >>
-       CONV_TAC (DEPTH_CONV pairLib.PAIRED_BETA_CONV)) >>
-  strip_tac >> gvs[comp_return_def] >>
-  imp_res_tac runtime_sym_fresh_label >>
-  imp_res_tac runtime_sym_new_block_result >> gvs[] >>
-  drule_at (Pat `compile_selector_dispatch_linear _ _ _ = _`)
-    runtime_sym_selector_dispatch_linear >>
+  Cases_on `fresh_label "fallback" s` >>
+  rename1 `fresh_label "fallback" s = (fb_lbl,after_label)` >>
+  Cases_on `compile_linear_dispatch_prefix fb_lbl after_label` >>
+  rename1 `compile_linear_dispatch_prefix fb_lbl after_label = (mid,after_prefix)` >>
+  Cases_on `compile_linear_fn_checks mid (MAP (\(sel,lbl,tz). (sel,lbl)) selectors)
+    external_fns after_prefix` >>
+  rename1 `compile_linear_fn_checks _ _ _ after_prefix = (_,after_checks)` >>
+  Cases_on `emit_inst JMP [Label fb_lbl] [] after_checks` >>
+  rename1 `emit_inst JMP _ _ after_checks = (_,after_jump)` >>
+  Cases_on `new_block fb_lbl after_jump` >>
+  rename1 `new_block fb_lbl after_jump = (_,after_block)` >>
+  Cases_on `(case fallback of NONE => compile_empty_revert
+    | SOME (ce,pay,nr,key,tr,view,stmts,ret) =>
+        compile_fallback_body ce pay nr key tr view stmts ret) after_block` >>
+  rename1 `_ after_block = (_,after_fallback)` >>
+  Cases_on `compile_internal_fn_bodies internal_fns after_fallback` >>
+  simp[compile_generate_runtime_def, comp_ignore_bind_def, comp_bind_assoc, comp_bind_def,
+       comp_return_def, oneTheory.one] >> strip_tac >> gvs[] >>
+  imp_res_tac runtime_sym_fresh_label >> gvs[] >>
+  drule_at (Pat `compile_linear_dispatch_prefix _ _ = _`)
+    runtime_sym_linear_dispatch_prefix >> asm_rewrite_tac[] >> strip_tac >>
+  qpat_assum `!lbl pkg s s'. MEM _ external_fns /\ _ ==> _`
+    (mp_tac o MATCH_MP (SIMP_RULE bool_ss [oneTheory.one] runtime_sym_linear_fn_checks)) >>
+  disch_then (drule_at (Pat `compile_linear_fn_checks _ _ _ _ = _`)) >>
   simp[EVERY_MAP, LAMBDA_PROD] >> strip_tac >>
-  first_assum (drule_at (Pat `compile_external_fn_bodies _ _ = _`)) >>
-  simp[] >> strip_tac >>
-  Cases_on `fallback`
-  >- (gvs[] >>
-      qmatch_asmsub_rename_tac `emit_inst REVERT _ _ before = _` >>
-      drule_at (Pat `emit_inst _ _ _ _ = _`) runtime_sym_emit_inst >>
-      disch_then (qspec_then `0` mp_tac) >>
-      simp[runtime_sym_ordinary_inst, is_label_operand_def] >> strip_tac >>
-      first_assum (drule_at (Pat `compile_internal_fn_bodies _ _ = _`)) >> simp[]) >>
-  PairCases_on `x` >>
-  qpat_x_assum `option_CASE (SOME _) _ _ _ = _`
-    (assume_tac o SIMP_RULE bool_ss
-       [optionTheory.option_case_def, pairTheory.pair_case_def,
-        pairTheory.UNCURRY_DEF]) >>
-  first_assum (drule_at (Pat `compile_fallback_body _ _ _ _ _ _ _ _ _ = _`)) >>
-  qmatch_goalsub_rename_tac
-    `(_ /\ EVERY runtime_sym_inst (state_insts before) ==> _) ==> _` >>
-  qpat_assum `state_insts before = _` (fn eq =>
-    qpat_assum `EVERY runtime_sym_inst ^(rhs (concl eq))`
-      (fn insts_ok => REWRITE_TAC [eq, insts_ok])) >>
-  strip_tac >>
-  first_assum (drule_at (Pat `compile_internal_fn_bodies _ _ = _`)) >>
-  disch_then (fn rule => first_assum (ACCEPT_TAC o MATCH_MP rule))
+  drule_at (Pat `emit_inst JMP _ _ _ = _`) runtime_sym_jump >>
+  asm_rewrite_tac[] >> strip_tac >>
+  imp_res_tac runtime_sym_new_block_result >> gvs[] >>
+  qpat_assum `!ce pay nr key tr view stmts ret s s'. _ ==> _`
+    (mp_tac o MATCH_MP (SIMP_RULE bool_ss [oneTheory.one] runtime_sym_runtime_fallback_allocated)) >>
+  disch_then (fn rule =>
+    qpat_assum `_ after_block = (_,after_fallback)` (mp_then Any mp_tac rule)) >>
+  asm_rewrite_tac[] >> strip_tac >>
+  first_assum (drule_at (Pat `compile_internal_fn_bodies _ _ = _`)) >> asm_rewrite_tac[]
 QED
 
 Theorem runtime_sym_generate_grouped_runtime:
@@ -331,10 +418,10 @@ Proof
   qpat_x_assum `!jobs s s'. _ /\ _ /\ compile_external_jobs _ _ = _ ==> _` kall_tac >>
   Cases_on `fallback`
   >- (gvs[] >>
-      drule_at (Pat `emit_inst _ _ _ _ = _`) runtime_sym_emit_inst >>
-      disch_then (qspec_then `0` mp_tac) >>
-      simp[runtime_sym_ordinary_inst, is_label_operand_def] >> strip_tac >>
-      first_assum (drule_at (Pat `compile_internal_fn_bodies _ _ = _`)) >> simp[]) >>
+      drule_at (Pat `compile_empty_revert _ = _`) runtime_sym_empty_revert >>
+      asm_rewrite_tac[] >> strip_tac >>
+      first_assum (drule_at (Pat `compile_internal_fn_bodies _ _ = _`)) >>
+      asm_rewrite_tac[]) >>
   PairCases_on `x` >> gvs[] >>
   first_assum (drule_at (Pat `compile_fallback_body _ _ _ _ _ _ _ _ _ = _`)) >>
   simp[] >> strip_tac >>
