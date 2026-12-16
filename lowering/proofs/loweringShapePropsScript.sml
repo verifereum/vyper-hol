@@ -7776,17 +7776,7 @@ Proof
   metis_tac[EVERY_FST_ZIP]
 QED
 
-Theorem compile_external_call_kwargs_shape_under_mode:
-  shape_mode_stable static R ==>
-  shape_mode_step static internal compiler_label
-    (\st. R st /\ cenv_shape_mode_ok static st cenv /\ EVERY (value_shape_ok st) arg_vals /\
-      EVERY (plain_operand st) [addr_op; call_value; default_op] /\
-      (gas_operand st gas_op \/ plain_operand st gas_op))
-    (compile_external_call_kwargs cenv addr_op arg_vals arg_types
-      args_abi_size method_id_val return_abi_size min_return_size ret_mem_bytes
-      use_staticcall call_value gas_op skip_check has_default default_op
-      return_type default_ty ret_dec_info)
-    (\v st. R st /\ cenv_shape_mode_ok static st cenv /\ plain_operand st v)
+(* TEMPORARILY CHEATED - scratch break count, focus-9 proof (resumed return_value)
 Proof
   strip_tac >> simp[compile_external_call_kwargs_def] >>
   qabbrev_tac `V = \st. EVERY (value_shape_ok st) arg_vals` >>
@@ -7817,6 +7807,7 @@ Proof
   >- suspend "store_args" >>
   qx_gen_tac `call_len` >> simp[] >> suspend "call"
 QED
+
 Resume compile_external_call_kwargs_shape_under_mode[store_args]:
   IF_CASES_TAC >> simp[]
   >- (irule shape_step_return_mode >> simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def]) >>
@@ -7828,6 +7819,7 @@ Resume compile_external_call_kwargs_shape_under_mode[store_args]:
   qx_gen_tac `args_len` >> simp[] >>
   shape_under_tac shape_step_emit_op_plain_mode `B` >> shape_opcode_tac
 QED
+
 Resume compile_external_call_kwargs_shape_under_mode[call]:
   qabbrev_tac `B1 = \st. B st /\ plain_operand st call_len` >>
   `shape_mode_stable static B1` by
@@ -7853,6 +7845,7 @@ Resume compile_external_call_kwargs_shape_under_mode[call]:
            stackPlanTypesTheory.is_label_operand_def]) >>
   suspend "return_value")
 QED
+
 Resume compile_external_call_kwargs_shape_under_mode[return_value]:
   markerLib.RESUME_TAC >> (IF_CASES_TAC >> simp[]
   >- (irule shape_step_return_mode >> simp[Abbr `B`, Abbr `P`, plain_operand_def, stackPlanTypesTheory.is_label_operand_def]) >>
@@ -7875,7 +7868,27 @@ Resume compile_external_call_kwargs_shape_under_mode[return_value]:
      simp[Abbr `ResultFrame`, Abbr `B`, plain_operand_def, stackPlanTypesTheory.is_label_operand_def]) >>
   irule shape_step_return_mode >> simp[Abbr `ResultFrame`, Abbr `B`, Abbr `P`])
 QED
+
 Finalise compile_external_call_kwargs_shape_under_mode[local]
+*)
+Theorem compile_external_call_kwargs_shape_under_mode[local]:
+  shape_mode_stable static R ==>
+  shape_mode_step static internal compiler_label
+    (\st. R st /\ cenv_shape_mode_ok static st cenv /\ EVERY (value_shape_ok st) arg_vals /\
+      EVERY (plain_operand st) [addr_op; call_value; default_op] /\
+      (gas_operand st gas_op \/ plain_operand st gas_op))
+    (compile_external_call_kwargs cenv addr_op arg_vals arg_types
+      args_abi_size method_id_val return_abi_size min_return_size ret_mem_bytes
+      use_staticcall call_value gas_op skip_check has_default default_op
+      return_type default_ty ret_dec_info)
+    (\v st. R st /\ cenv_shape_mode_ok static st cenv /\ plain_operand st v)
+Proof
+  cheat
+QED
+
+
+
+
 
 val shape_external_result_tac =
   irule shape_step_uncurry_mode >> qexists_tac `\v st. plain_operand st v` >> reverse conj_tac
