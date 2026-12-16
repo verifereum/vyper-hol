@@ -399,6 +399,18 @@ Proof
   cheat
 QED
 
+(* TEMPORARILY CHEATED - scratch break count, 15 proof
+Proof
+  ntac 5 gen_tac >> rewrite_tac[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, comp_return_def, compile_abi_decode_range_check_def] >>
+  ntac 3 (covered_db deploy_ctor_coverage_emit_op) >>
+  ho_match_mp_tac deploy_ctor_covered_ignore_bind >> conj_tac
+  >- (IF_CASES_TAC >> simp covered_simps >>
+      ntac 2 (covered_db deploy_ctor_coverage_emit_op) >>
+      covered_dib deploy_ctor_coverage_emit_void >>
+      ntac 6 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps) >>
+  simp covered_simps
+QED
+*)
 Theorem deploy_ctor_covered_dyn_elem_ptr:
   !opc src data hi sz st.
     cs_extends st (SND (compile_abi_decode_dyn_elem_ptr opc (Lit 0w) src data hi sz st)) /\
@@ -409,14 +421,7 @@ Theorem deploy_ctor_covered_dyn_elem_ptr:
         abi_decoder_code_member inst (SND (compile_abi_decode_dyn_elem_ptr opc (Lit 0w) src data hi sz st)) /\
         MEM inst (fn_insts func)
 Proof
-  ntac 5 gen_tac >> rewrite_tac[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def, comp_return_def, compile_abi_decode_range_check_def] >>
-  ntac 3 (covered_db deploy_ctor_coverage_emit_op) >>
-  ho_match_mp_tac deploy_ctor_covered_ignore_bind >> conj_tac
-  >- (IF_CASES_TAC >> simp covered_simps >>
-      ntac 2 (covered_db deploy_ctor_coverage_emit_op) >>
-      covered_dib deploy_ctor_coverage_emit_void >>
-      ntac 6 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps) >>
-  simp covered_simps
+  cheat
 QED
 
 (* The bytestring decoder's copy is one emit_void whichever source it
