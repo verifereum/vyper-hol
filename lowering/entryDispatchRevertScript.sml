@@ -7,7 +7,7 @@ Ancestors fragGasOriginPtrLoop entryValueRevertPtr entryPrefixPtr fragGasEmitCtr
   fragGasMode compileEnv words list codegenRel stmtLowering emitHelper
   abiBuiltinAllocation allocationPtr exprLoweringProps loweringHalt fragGasSeqPtr stmtReasonMemory
   gasEvents gasCount instMemFrontier memSafeRun unitTransformDefs
-  runtimeBodyStartDefs finite_map
+  runtimeBodyStartDefs finite_map entryDecodeStructure ptrSafetyTransport
 
 Theorem linear_dispatch_fallback_revert_joint:
   compile_selector_dispatch_linear selectors fallback st = ((),st') /\
@@ -75,18 +75,13 @@ Proof
     step_inst_non_invoke, step_inst_base_opcode_eqs]
 QED
 
-(* At runtime entry the allocated empty buffer owns no bytes. *)
-Theorem installed_empty_revert_entry[local]:
-  compile_empty_revert sa = ((),sb) /\ fn_has_code sa sb fn /\
-  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = 0 /\
-  sa.cs_current_insts = [] /\ ~s.vs_halted /\
-  s.vs_allocas = FEMPTY /\ s.vs_alloca_next = 0 /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
-  ?t G' tn'.
-    t.vs_returndata = [] /\
-    (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
-      (s,G,tn) [] (Abort Revert_abort t,G',tn')) /\
-    !D fuel. ptr_safe_blocks D 0 fuel ctx fn PG G tn s
+Theorem installed_empty_revert_code:
+  compile_empty_revert sa = ((),sb) /\ fn_has_code sa sb fn ==>
+  ?bb p. lookup_block sa.cs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb (LENGTH sa.cs_current_insts) =
+      SOME (mk_inst sa.cs_next_id ALLOCA [Lit 0w] [p]) /\
+    get_instruction bb (SUC (LENGTH sa.cs_current_insts)) =
+      SOME (mk_inst (SUC sa.cs_next_id) REVERT [Var p; Lit 0w] [])
 Proof
   simp[compile_empty_revert_def, comp_bind_def] >>
   pairarg_tac >> simp[] >> strip_tac >>
@@ -94,45 +89,85 @@ Proof
   drule abi_builtin_alloc_buffer_shape >> strip_tac >>
   drule emitted_insts_emit_op >> strip_tac >>
   drule emit_op_extends >> strip_tac >>
-  qpat_assum `emit_inst REVERT _ [] sm = _`
-    (mp_then Any strip_assume_tac emit_inst_extends) >>
+  drule emit_inst_extends >> strip_tac >>
   qabbrev_tac `p = STRING #"%" (toString sa.cs_next_var)` >>
-  qabbrev_tac `alloc = mk_inst sa.cs_next_id ALLOCA [Lit 0w] [p]` >>
-  qabbrev_tac `abort = mk_inst sm.cs_next_id REVERT [Var p; Lit 0w] []` >>
-  `sb.cs_current_insts = sa.cs_current_insts ++ [alloc;abort]` by
-    simp[Abbr `alloc`, Abbr `abort`, Abbr `p`, APPEND_ASSOC] >>
+  `sm.cs_next_id = SUC sa.cs_next_id` by
+    metis_tac[emit_op_next_id, arithmeticTheory.ADD1] >>
+  `sb.cs_current_insts = sa.cs_current_insts ++
+    [mk_inst sa.cs_next_id ALLOCA [Lit 0w] [p];
+     mk_inst (SUC sa.cs_next_id) REVERT [Var p; Lit 0w] []]` by
+    simp[Abbr `p`, APPEND_ASSOC] >>
   `sb.cs_current_bb = sa.cs_current_bb` by fs[same_blocks_def] >>
   drule_all fn_has_code_same_block >> strip_tac >>
+  qpat_assum `!i:num. i < LENGTH _ ==> get_instruction _ _ = _`
+    (qspec_then `0` (assume_tac o SIMP_RULE (srw_ss()) [])) >>
+  qpat_assum `!i:num. i < LENGTH _ ==> get_instruction _ _ = _`
+    (qspec_then `1` (assume_tac o SIMP_RULE (srw_ss()) [GSYM arithmeticTheory.ADD1])) >>
+  qexistsl_tac [`bb`,`p`] >> asm_rewrite_tac[]
+QED
+
+Theorem zero_alloca_step:
+  ?raw ptr.
+    step_inst_base (mk_inst id ALLOCA [Lit 0w] [p]) s = OK raw /\
+    eval_operand (Var p) raw = SOME ptr /\
+    raw.vs_current_bb = s.vs_current_bb /\ raw.vs_halted = s.vs_halted /\
+    ((allocas_from lo s /\ lo <= s.vs_alloca_next) ==> allocas_from lo raw) /\
+    ((allocas_below_fmp s /\ s.vs_alloca_next <= w2n s.vs_initial_fmp) ==>
+      allocas_below_fmp raw)
+Proof
+  simp[step_alloca_eq] >> Cases_on `FLOOKUP s.vs_allocas id` >>
+  TRY (PairCases_on `x`) >>
+  gvs[eval_operand_def,update_var_def,lookup_var_def,FLOOKUP_UPDATE,
+      allocas_from_def,allocas_below_fmp_def,AllCaseEqs()] >>
+  rpt strip_tac >> gvs[AllCaseEqs()] >> res_tac
+QED
+
+(* A zero-length buffer can be allocated at the current cursor. *)
+Theorem installed_empty_revert_entry:
+  compile_empty_revert sa = ((),sb) /\ fn_has_code sa sb fn /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = 0 /\
+  sa.cs_current_insts = [] /\ ~s.vs_halted /\
+  allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s /\ s.vs_alloca_next <= w2n s.vs_initial_fmp) ==>
+  ?t G' tn'.
+    t.vs_returndata = [] /\
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (s,G,tn) [] (Abort Revert_abort t,G',tn')) /\
+    !D fuel. ptr_safe_blocks D lo fuel ctx fn PG G tn s
+Proof
+  strip_tac >> drule_all installed_empty_revert_code >> strip_tac >>
+  qabbrev_tac `alloc = mk_inst sa.cs_next_id ALLOCA [Lit 0w] [p]` >>
+  qabbrev_tac `abort = mk_inst (SUC sa.cs_next_id) REVERT [Var p; Lit 0w] []` >>
   `get_instruction bb 0 = SOME alloc /\ get_instruction bb 1 = SOME abort` by
-    (qpat_assum `!i. _` (qspec_then `0` mp_tac) >>
-     qpat_assum `!i. _` (qspec_then `1` mp_tac) >> gvs[]) >>
-  qabbrev_tac `raw = update_var p 0w
-    (s with <|vs_allocas := FEMPTY |+ (sa.cs_next_id,(0,0)); vs_alloca_next := 0|>)` >>
+    (qpat_assum `get_instruction bb (LENGTH _) = _` mp_tac >>
+     qpat_assum `get_instruction bb (SUC (LENGTH _)) = _` mp_tac >>
+     simp_tac bool_ss [ASSUME ``sa.cs_current_insts = []``, LENGTH, GSYM arithmeticTheory.ONE]) >>
+  mp_tac (Q.INST [`id` |-> `sa.cs_next_id`, `p` |-> `p`, `s` |-> `s`]
+    zero_alloca_step) >>
+  strip_tac >>
+  rename1 `step_inst_base (mk_inst sa.cs_next_id ALLOCA [Lit 0w] [p]) s = OK raw` >>
+  rename1 `eval_operand (Var p) raw = SOME addr` >>
   qabbrev_tac `u = raw with vs_inst_idx := 1` >>
   qabbrev_tac `G1 = step_prov PG G alloc raw` >>
   qabbrev_tac `tn1 = step_taint alloc s raw tn` >>
-  `step_inst_base alloc s = OK raw` by
-    (qspecl_then [`sa.cs_next_id`, `0`, `p`, `s`] mp_tac step_alloca_fresh >>
-     simp[Abbr `alloc`, Abbr `raw`, dimword_def]) >>
+  `step_inst_base alloc s = OK raw` by simp[Abbr `alloc`] >>
   `lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
-   u.vs_inst_idx = 1 /\ ~u.vs_halted /\ eval_operand (Var p) u = SOME 0w` by
-    simp[Abbr `u`, Abbr `raw`, eval_operand_def, update_var_def, lookup_var_def, FLOOKUP_UPDATE] >>
-  `allocas_from 0 u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u)` by
-    (simp[Abbr `u`, Abbr `raw`, allocas_from_def, allocas_below_fmp_def,
-          update_var_def, FLOOKUP_UPDATE, AllCaseEqs()] >>
-     qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s`
-       (mp_tac o REWRITE_RULE [allocas_below_fmp_def]) >> simp[]) >>
+   u.vs_inst_idx = 1 /\ ~u.vs_halted /\ eval_operand (Var p) u = SOME addr` by
+    fs[Abbr `u`, eval_operand_def, lookup_var_def] >>
+  `allocas_from lo u /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u)` by
+    (simp[Abbr `u`, allocas_from_def, allocas_below_fmp_def] >>
+     fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
   `op_taint tn1 (Var p) = {}` by
-    (qspecl_then [`sa.cs_next_id`, `0`, `p`, `s`, `raw`, `PG`, `G`, `tn`]
-       mp_tac fresh_alloca_ghost >>
-     simp[Abbr `tn1`, Abbr `alloc`, op_taint_def, FLOOKUP_UPDATE]) >>
-  `!D fuel. ptr_inst_ok D 0 fuel ctx fn G tn alloc s` by
-    simp[Abbr `alloc`, ptr_inst_ok_alloca] >>
+    simp[Abbr `tn1`, step_taint_def, set_var_taint_def, FLOOKUP_UPDATE,
+      Abbr `alloc`, mk_inst_def, op_taint_def, out_taint_def, eval_operand_def] >>
+  `!D fuel. ptr_inst_ok D lo fuel ctx fn G tn alloc s` by
+    (rpt gen_tac >> irule ptr_inst_ok_lower_bound_transport >> simp[] >>
+     qexists_tac `0` >> simp[Abbr `alloc`, ptr_inst_ok_alloca] >> metis_tac[]) >>
   `alloc.inst_opcode = ALLOCA` by simp[Abbr `alloc`, mk_inst_def] >>
-  `!D explicit. gas_origin_ptr_edge (D,0,explicit,ctx,fn,PG) (s,G,tn) []
+  `!D explicit. gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK u,G1,tn1)` by
     (rpt gen_tac >>
-     mp_tac (Q.INST [`i` |-> `alloc`, `u` |-> `raw`, `lo` |-> `0`, `func` |-> `fn`]
+     mp_tac (Q.INST [`i` |-> `alloc`, `u` |-> `raw`, `func` |-> `fn`]
        straight_line_origin_ptr_edge) >>
      simp[Abbr `u`, Abbr `G1`, Abbr `tn1`] >>
      disch_then irule >>
@@ -142,12 +177,12 @@ Proof
   qabbrev_tac `t = revert_state (set_returndata [] u)` >>
   `!fuel. step_inst fuel ctx abort u = Abort Revert_abort t` by
     simp[Abbr `abort`, Abbr `t`, step_inst_non_invoke, step_revert_eq, mk_inst_def, eval_operand_def] >>
-  `!D fuel. ptr_inst_ok D 0 fuel ctx fn G1 tn1 abort u` by
+  `!D fuel. ptr_inst_ok D lo fuel ctx fn G1 tn1 abort u` by
     (rpt gen_tac >> simp[ptr_inst_ok_def, access_ok_def, taint_ok_def] >>
      simp[Abbr `abort`, mk_inst_def, source_memory_read_ranges_def,
        source_memory_write_ranges_def, memory_range_of_operands_def, eval_operand_def] >>
      rpt strip_tac >> Cases_on `op = Var p` >> Cases_on `op = Lit 0w` >> gvs[op_taint_def]) >>
-  `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG) (u,G1,tn1) []
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (u,G1,tn1) []
       (Abort Revert_abort t,G1,tn1)` by
     (rpt gen_tac >> irule exit_inst_origin_ptr >> simp[exit_result_def] >>
      simp[Abbr `abort`, mk_inst_def, gas_events_step_def, gas_count_step_def,
@@ -211,9 +246,10 @@ Proof
      simp[allocas_below_fmp_def]) >>
   `tt.vs_current_bb = sa.cs_current_bb` by simp[] >>
   mp_tac (Q.INST [`s` |-> `tt`, `ctx` |-> `ctx`, `fn` |-> `fn`,
-    `sa` |-> `sa`, `sb` |-> `sb`, `PG` |-> `PG`, `G` |-> `G'`, `tn` |-> `tn'`]
+    `sa` |-> `sa`, `sb` |-> `sb`, `PG` |-> `PG`, `G` |-> `G'`, `tn` |-> `tn'`,
+    `lo` |-> `0`]
     installed_empty_revert_entry) >>
-  simp[] >>
+  simp[allocas_from_def] >>
   disch_then (qx_choosel_then [`s`, `G''`, `tn''`] strip_assume_tac) >>
   `!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,PG)
       (ss,G,tn) [] (Abort Revert_abort s,G'',tn'')` by
