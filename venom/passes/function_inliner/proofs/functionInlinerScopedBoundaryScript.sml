@@ -4,6 +4,8 @@ Ancestors
   functionInlinerRestoreLive extendRestoreGeometry pointerConfinedDefs
   functionInlinerRestoreContract relation
   functionInlinerSiteFitEntry functionInlinerSiteFitOrdinaryNext
+  functionInlinerSiteFitStatic functionInlinerSiteFitAllocGeometry
+  functionInlinerSiteFitAllocNext allocaFrontierBound vyperCompiler
   functionInlinerSiteFitClonedParams functionInlinerSiteFitRetainedParams
   functionInlinerSiteFitBlock frameRelocationGuardedValues cfgNormBase
   functionInlinerSiteReachParamRoute functionInlinerSiteReachCallOrigin
@@ -1910,6 +1912,180 @@ Proof
   gvs[eval_operands_def, Abbr `dyn'`, Abbr `z`, occurrence_sites_step_def]
 QED
 
+
+
+Triviality inl_first_cut_static_credit:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  vs.vs_allocas = FEMPTY /\ MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA /\
+  a.ia_inst.inst_opcode = ALLOCA /\ alloca_size a.ia_inst = alloca_size i /\
+  a.ia_inst.inst_id = f.if_alloca_id i.inst_id /\
+  wf_function a.ia_fn /\ inlined_frames_fit vs C' /\
+  FLOOKUP s.vs_allocas i.inst_id = NONE ==>
+  a.ia_inst.inst_id NOTIN inl_paid_allocas (f::fs) /\
+  s.vs_alloca_next + alloca_size i < dimword (:256) /\
+  (ctx_has_dalloca C ==> s.vs_alloca_next + alloca_size i <= w2n vs.vs_initial_fmp) /\
+  (!c z. FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = SOME (c,z) ==> z = alloca_size i)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qhdtm_x_assum `inl_site_boundary_projected`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  `case fs of [] => T | g::_ => ?cf stk'.
+     stk = cf::stk' /\ g.if_fn = cf.cf_fn /\ g.if_state = cf.cf_state` by
+    (Cases_on `fs` >> gvs[inl_site_frame_position_def,inl_saved_frame_projected_def,
+          inl_frame_projection_def] >> metis_tac[]) >>
+  drule_all inl_fit_static_unpaid_at >> strip_tac >>
+  `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
+    (fs[inl_at_activation_def] >> drule inl_pending_context_reachable >> metis_tac[]) >>
+  `!c z. FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = SOME (c,z) ==> z = alloca_size i` by
+    (rpt strip_tac >> drule_all inl_fit_static_cache_size >> simp[]) >>
+  `inl_frontier (f::fs) s a.ia_state` by fs[inl_R_def,LET_THM] >>
+  `s.vs_alloca_next <= a.ia_state.vs_alloca_next` by metis_tac[inl_R_alloca_next] >>
+  `ctx_has_dalloca C ==> ctx_has_dalloca C'` by metis_tac[inl_site_layout_has_dalloca] >>
+  asm_rewrite_tac[] >>
+  `?m. s.vs_alloca_next + alloca_size i <= m /\ m < dimword (:256) /\
+       (ctx_has_dalloca C' ==> m <= w2n vs.vs_initial_fmp)` suffices_by
+    (strip_tac >> conj_tac >- decide_tac >> strip_tac >>
+     `m <= w2n vs.vs_initial_fmp` by metis_tac[] >> decide_tac) >>
+  Cases_on `FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id`
+  >- (qexists_tac `a.ia_state.vs_alloca_next + alloca_size i` >>
+      conj_tac >- decide_tac >>
+      qpat_x_assum `inlined_frames_fit _ _` mp_tac >>
+      simp[inlined_frames_fit_def] >> metis_tac[]) >>
+  PairCases_on `x` >>
+  qexists_tac `a.ia_state.vs_alloca_next` >>
+  reverse conj_tac >- metis_tac[inl_raw_alloca_next_bound] >>
+  `FLOOKUP a.ia_state.vs_allocas (f.if_alloca_id i.inst_id) = SOME (x0,x1)` by
+    metis_tac[] >>
+  drule_all inl_frontier_cached_alloca >> gvs[]
+QED
+
+Theorem inl_first_cut_replay_alloca:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
+  vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\ inlined_frames_fit vs C' /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
+  i.inst_opcode = ALLOCA /\
+  joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
+    (SOME (OriginOrdinary fuel post)) q' ==>
+  ?f' a' tp sites'.
+    a.ia_inst.inst_opcode = i.inst_opcode /\
+    step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
+    a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
+    a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
+    inl_site_boundary_projected
+      (\serial. if serial = owner then discarded owner DIFF set i.inst_outputs else discarded serial)
+      vs C C' lo D site q' n owner U (occurrence_sites_step owner B i post)
+      HP (occurrence_step owner HP H i post) f' fs a' suspended sites' dyn
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qhdtm_assum `joint_transition`
+    (strip_assume_tac o PURE_REWRITE_RULE [joint_transition_ordinary]) >>
+  qhdtm_assum `inl_site_boundary_projected`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  `frame_reachable vs C stk PG G tn fn i s` by metis_tac[occ_frame_reachable_projection] >>
+  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
+  drule_all frameRawProjectionTheory.frame_reachable_raw >> strip_tac >>
+  drule_all inliner_raw_prefix_shape >> strip_tac >>
+  `step_inst_base i s = OK post` by metis_tac[step_inst_non_invoke] >>
+  `~MEM i.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP] /\ ~is_param_opcode i.inst_opcode` by
+    simp[is_param_opcode_def] >>
+  drule_all inl_first_cut_mapped_value_inst >> strip_tac >>
+  drule_all inl_alloca_success_shape >> strip_tac >>
+  `a.ia_inst.inst_opcode = ALLOCA /\ a.ia_inst.inst_operands = [Lit sz] /\
+    a.ia_inst.inst_outputs = [f.if_var v] /\
+    a.ia_inst.inst_id = f.if_alloca_id i.inst_id /\
+    (!u. f.if_var u = f.if_var v ==> u = v) /\
+    (!g u. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v)` by
+    fs[inl_operands_mapped_def, inl_effect_outputs_def, INJ_DEF, inl_map_operand_def] >>
+  `wf_function a.ia_fn` by metis_tac[inl_site_position_wf] >>
+  `MEM i (fn_insts fn)` by metis_tac[raw_reachable_members] >>
+  `alloca_size a.ia_inst = w2n sz /\ alloca_size i = w2n sz` by simp[alloca_size_def] >>
+  `alloca_size a.ia_inst = alloca_size i` by simp[] >>
+  `occurrence_allocas_ok B owner s` by fs[occurrence_annotation_ok_def] >>
+  `FLOOKUP s.vs_allocas i.inst_id = NONE ==>
+     a.ia_inst.inst_id NOTIN inl_paid_allocas (f::fs) /\
+     s.vs_alloca_next + alloca_size i < dimword (:256) /\
+     (ctx_has_dalloca C ==> s.vs_alloca_next + alloca_size i <= w2n vs.vs_initial_fmp) /\
+     (!c z. FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id = SOME (c,z) ==> z = alloca_size i)` by
+    (strip_tac >> drule_all inl_first_cut_static_credit >> gvs[]) >>
+  `FLOOKUP s.vs_allocas i.inst_id = NONE ==> FLOOKUP sites (owner,i.inst_id) = NONE` by
+    metis_tac[inl_fit_alloca_site_fresh] >>
+  `ctx_has_dalloca C ==> ctx_has_dalloca C'` by metis_tac[inl_site_layout_has_dalloca] >>
+  mp_tac (Q.INST [`j` |-> `a.ia_inst`, `t` |-> `a.ia_state`, `sp` |-> `post`,
+      `tn` |-> `tn with t_var := f.if_tvar`, `ids` |-> `inl_site_clone_ids site`]
+      (SPEC_ALL inl_fit_alloca_replay)) >>
+  impl_tac >-
+    (simp_tac (srw_ss()) [inl_R_var_taint] >>
+     rpt conj_tac >- first_assum ACCEPT_TAC >>
+     TRY (first_assum ACCEPT_TAC) >>
+     TRY (qpat_assum `f.if_state = s` (fn th => rewrite_tac[th]) >> first_assum ACCEPT_TAC) >>
+     qpat_assum `f.if_state = s` (fn st =>
+       qpat_assum `f.if_owner = owner` (fn who =>
+         qpat_assum `alloca_size i = w2n sz` (fn size => rewrite_tac[st,who,GSYM size]))) >>
+     strip_tac >>
+     qpat_assum `FLOOKUP s.vs_allocas i.inst_id = NONE` (fn miss =>
+       MAP_EVERY (fn pattern => qpat_assum pattern
+         (strip_assume_tac o (fn th => MATCH_MP th miss)))
+       [`FLOOKUP s.vs_allocas i.inst_id = NONE ==> a.ia_inst.inst_id NOTIN _ /\ _`,
+        `FLOOKUP s.vs_allocas i.inst_id = NONE ==> FLOOKUP sites _ = NONE`]) >>
+     asm_rewrite_tac[]) >>
+  disch_then (qx_choosel_then [`tp`,`b`,`c`,`z`] strip_assume_tac) >>
+  `step_inst 0 C' a.ia_inst a.ia_state = OK tp` by
+    (irule EQ_TRANS >> qexists_tac `step_inst_base a.ia_inst a.ia_state` >>
+     simp[step_inst_non_invoke]) >>
+  qabbrev_tac `new_sites = sites |+ ((owner,i.inst_id),(b,c,z))` >>
+  `sites SUBMAP new_sites /\
+   ld_joint_geometry new_sites (FEMPTY : (num # num) |-> (num # num)) lo
+     (owner::MAP (\u. u.of_owner) U) /\
+   (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo new_sites
+     (FEMPTY : (num # num) |-> (num # num)))` by
+    (Cases_on `FLOOKUP s.vs_allocas i.inst_id = NONE`
+     >- (qpat_assum `FLOOKUP s.vs_allocas i.inst_id = NONE` (fn miss =>
+           qpat_assum `FLOOKUP s.vs_allocas i.inst_id = NONE ==> a.ia_inst.inst_id NOTIN _ /\ _`
+             (strip_assume_tac o (fn th => MATCH_MP th miss))) >>
+         `FLOOKUP sites (owner,i.inst_id) = NONE` by metis_tac[inl_fit_alloca_site_fresh] >>
+         `b = s.vs_alloca_next /\ z = alloca_size i` by
+           (qpat_x_assum `step_inst_base a.ia_inst _ = _` kall_tac >>
+            drule_all inl_fit_alloca_result_range >>
+            qpat_assum `FLOOKUP s.vs_allocas i.inst_id = NONE`
+              (fn th => simp_tac (srw_ss()) [th])) >>
+         `b+z < dimword (:256) /\ (ctx_has_dalloca C ==> b+z <= w2n vs.vs_initial_fmp)` by
+           (conj_tac >- metis_tac[] >> strip_tac >> metis_tac[]) >>
+         `(case FLOOKUP a.ia_state.vs_allocas a.ia_inst.inst_id of
+            NONE => c = a.ia_state.vs_alloca_next /\ z = alloca_size a.ia_inst
+          | SOME p => p = (c,z))` by
+           (qpat_x_assum `step_inst_base i s = OK post` kall_tac >>
+            drule_all inl_fit_alloca_result_range >> disch_then ACCEPT_TAC) >>
+         `a.ia_inst.inst_id NOTIN inl_paid_allocas (f::fs)` by metis_tac[] >>
+         drule_all inl_fit_alloca_fresh_geometry_projected >> strip_tac >>
+         unabbrev_all_tac >> asm_rewrite_tac[SUBMAP_FUPDATE_FLOOKUP]) >>
+     drule_all inl_fit_alloca_hit_sites >> strip_tac >>
+     `new_sites = sites` by fs[Abbr `new_sites`,FLOOKUP_DEF,FUPDATE_ELIM] >>
+     asm_rewrite_tac[SUBMAP_REFL]) >>
+  `ld_joint_erasure new_sites (occurrence_sites_step owner B i post)` by
+    (unabbrev_all_tac >> irule inl_fit_alloca_site_erasure >> asm_rewrite_tac[]) >>
+  `inl_dynamic_geometry (dyn_floor C vs) dyn post tp` by
+    (qpat_x_assum `inl_dynamic_geometry _ dyn s _` mp_tac >>
+     asm_rewrite_tac[inl_dynamic_geometry_def]) >>
+  mp_tac (Q.INST [`sites'` |-> `new_sites`, `dyn'` |-> `dyn`]
+    (SPEC_ALL inl_first_cut_replay_advance)) >>
+  impl_tac >-
+    (qpat_assum `f.if_state = s` (fn st =>
+       qpat_assum `f.if_owner = owner` (fn who =>
+         qpat_assum `inl_R _ _ _ _ _ _ _ tp` (mp_tac o REWRITE_RULE [st,who]))) >>
+     asm_simp_tac (srw_ss()) [SUBMAP_REFL, Abbr `new_sites`]) >>
+  disch_then (qx_choosel_then [`f'`,`na`] strip_assume_tac) >>
+  qexistsl_tac [`f'`,`na`,`tp`,`new_sites`] >> simp[]
+QED
 
 Triviality inl_first_cut_phis_projection:
   !is s post f G H tn discarded.
