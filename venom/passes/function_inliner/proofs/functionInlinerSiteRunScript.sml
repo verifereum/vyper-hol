@@ -3061,7 +3061,7 @@ Proof
 QED
 
 
-Theorem inl_site_boundary_initial:
+Theorem inl_site_boundary_initial_state:
   joint_initial vs C q /\ vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY /\
   C'.ctx_entry = C.ctx_entry /\
   lookup_function caller.fn_name C.ctx_functions = SOME caller /\
@@ -3077,7 +3077,9 @@ Theorem inl_site_boundary_initial:
            site_block := bb; site_index := idx; site_prefix := p; site_return := r;
            site_alloca := aid|> ==>
   ?f a. inl_site_boundary vs C C' lo D site q 1 0 [] FEMPTY [] FEMPTY
-         f [] a [] FEMPTY FEMPTY
+         f [] a [] FEMPTY FEMPTY /\
+        (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+           a.ia_state = s)
 Proof
   PURE_ONCE_REWRITE_TAC [joint_initial_cases] >>
   disch_then (fn th => MAP_EVERY strip_assume_tac (CONJUNCTS th)) >>
@@ -3124,6 +3126,27 @@ Proof
     inl_caller_pc_def, LET_THM, Abbr`f`, Abbr`dst`] >>
   Cases_on `src = caller` >>
   simp[entry_taint_def, inl_value_agree_bounded_def, inl_value_agree_def, word_agree_except_def]
+QED
+
+Theorem inl_site_boundary_initial:
+  joint_initial vs C q /\ vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY /\
+  C'.ctx_entry = C.ctx_entry /\
+  lookup_function caller.fn_name C.ctx_functions = SOME caller /\
+  (!nm. lookup_function nm C'.ctx_functions =
+    if nm = caller.fn_name then SOME caller' else lookup_function nm C.ctx_functions) /\
+  inline_one_site caller callee site_id ist = SOME (caller',ist') /\
+  wf_function caller' /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+    (fn_labels caller) /\
+  (ctx_has_dalloca C ==> lo <= dyn_floor C vs) /\
+  site = <|site_caller := caller; site_callee := callee; site_target := caller';
+           site_block := bb; site_index := idx; site_prefix := p; site_return := r;
+           site_alloca := aid|> ==>
+  ?f a. inl_site_boundary vs C C' lo D site q 1 0 [] FEMPTY [] FEMPTY
+         f [] a [] FEMPTY FEMPTY
+Proof
+  strip_tac >> drule_all inl_site_boundary_initial_state >> metis_tac[]
 QED
 
 Definition inl_site_layout_def:

@@ -1,0 +1,259 @@
+Theory functionInlinerScopedBoundary
+Ancestors
+  functionInlinerSpliceHistory functionInlinerScopedFit
+  functionInlinerSiteRun functionInlinerSiteGuard functionInlinerSiteRel functionInlinerSiteInv
+  functionInlinerContract functionInlinerDecodeHeadroom functionInlinerOrigin
+  frameJointTransition frameExecutionPrefix frameSelectedDecoration
+  frameFiniteJointDecoration loweringCallBudgetHistory o1PassLift
+  o1LowerDloadShared
+  o1PassContract ptrDiscipline contextCodegenRel unitTransformDefs ctxLookupAgreeHelpers
+  venomInst venomState venomExecProofs venomWf finite_map pred_set list words
+
+Overload inl_source_point[local] =
+  ``\q. case q of JointConfig stk PG G tn fn i s oms om hs h =>
+    <|bp_stack := stk; bp_params := PG; bp_prov := G; bp_taint := tn;
+      bp_fn := fn; bp_state := s|>``
+
+Triviality inl_boundary_entry_state:
+  enters_block fn
+    (vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>) s ==>
+  s = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>
+Proof
+  simp_tac (srw_ss()) [enters_block_def] >> strip_tac >>
+  drule_at (Pat `eval_phis _ _ = OK _`) eval_phis_no_prev >> simp[]
+QED
+
+Triviality inl_boundary_complete_vars:
+  inl_live_frame_projection omitted f s G H tv /\
+  inl_available f.if_var s t /\ inl_vars_agree sites dyn f t ==>
+  inl_vars_agree sites dyn
+    (f with <|if_state := s; if_tvar := inl_decode_mask_tvar omitted s tv|>) t
+Proof
+  strip_tac >> simp[inl_vars_agree_def] >> rpt strip_tac >>
+  Cases_on `v IN omitted`
+  >- (`v IN FDOM s.vs_vars` by fs[lookup_var_def, FLOOKUP_DEF] >>
+      drule_all inl_available_lookup >> strip_tac >>
+      qexists_tac `y` >>
+      fs[inl_live_frame_projection_def, inl_decode_mask_tvar_def,
+         FLOOKUP_DRESTRICT, FLOOKUP_FUNION, FLOOKUP_FUN_FMAP, op_taint_def,
+         inl_value_agree_bounded_def, inl_value_agree_def, word_agree_except_def]) >>
+  qpat_x_assum `inl_vars_agree _ _ _ _` (mp_tac o REWRITE_RULE [inl_vars_agree_def]) >>
+  disch_then (qspecl_then [`v`,`x`] mp_tac) >>
+  fs[inl_live_frame_projection_def, inl_decode_mask_tvar_unmasked,
+     lookup_var_def, FLOOKUP_DRESTRICT, op_taint_def]
+QED
+
+Theorem inl_boundary_complete_frame:
+  inl_live_frame_projection omitted f s G H tv /\
+  inl_available f.if_var s t /\ inl_R lo D tn sites dyn ids (f::fs) t ==>
+  ?g. inl_frame_projection omitted g s G H tv /\
+      g.if_fn = f.if_fn /\ g.if_owner = f.if_owner /\
+      g.if_var = f.if_var /\ g.if_alloca_id = f.if_alloca_id /\
+      inl_R lo D tn sites dyn ids (g::fs) t
+Proof
+  strip_tac >>
+  `inl_vars_agree sites dyn f t` by metis_tac[inl_R_vars_labels] >>
+  drule_all inl_boundary_complete_vars >> strip_tac >>
+  qexists_tac `f with <|if_state := s; if_tvar := inl_decode_mask_tvar omitted s tv|>` >>
+  fs[inl_live_frame_projection_def, inl_frame_projection_def, inl_R_def, LET_THM,
+     inl_frontier_def, inl_paid_allocas_cons] >>
+  qpat_assum `f.if_state = _` (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
+  fs[ld_shared_agree_def]
+QED
+
+Triviality inl_boundary_entry_projection:
+  joint_initial vs C start /\ inl_site_layout C C' id ist ist' site /\
+  vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY /\
+  (ctx_has_dalloca C ==> lo <= dyn_floor C vs) ==>
+  ?f a. inl_site_boundary_projected (K {}) vs C C' lo D site
+          start 1 0 [] FEMPTY [] FEMPTY f [] a [] FEMPTY FEMPTY /\
+        a.ia_state = (inl_source_point start).bp_state
+Proof
+  strip_tac >>
+  `?f a. inl_site_boundary vs C C' lo D site start
+          1 0 [] FEMPTY [] FEMPTY f [] a [] FEMPTY FEMPTY /\
+        (case start of JointConfig stk PG G tn fn i s oms om hs h =>
+           a.ia_state = s)` by
+    (Cases_on `site` >> rename1 `inl_site caller callee dst bb idx p r aid` >>
+     gvs[inl_site_layout_def, LET_THM] >>
+     rename1 `inline_one_site caller callee call.inst_id ist = SOME (dst,ist')` >>
+     irule inl_site_boundary_initial_state >> simp[inl_site_component_equality] >>
+     qexistsl_tac [`ist`,`ist'`,`call.inst_id`] >> simp[]) >>
+  Cases_on `start` >> gvs[] >>
+  qexistsl_tac [`f`,`a`] >>
+  fs[inl_site_boundary_def, inl_site_boundary_projected_def,
+     inl_frame_projection_def, inl_saved_activations_def,
+     inl_saved_activations_projected_def, DRESTRICT_UNIV]
+QED
+
+Theorem inl_first_cut_projected_entry:
+  joint_initial vs C start /\ inl_site_layout C C' id ist ist' site /\
+  o1_run_state_ok vs /\ (ctx_has_dalloca C ==> lo <= dyn_floor C vs) ==>
+  ?f a root troot.
+    inl_site_boundary_projected (K {}) vs C C' lo D site start
+      1 0 [] FEMPTY [] FEMPTY f [] a [] FEMPTY FEMPTY /\
+    (case start of JointConfig stk PG G tn fn i s oms om hs h =>
+      occurrence_annotation_ok (dyn_floor C vs) 1 0 [] FEMPTY [] FEMPTY stk PG G s /\
+      root.bp_fn = fn /\ root.bp_state = s /\ root.bp_stack = stk) /\
+    lower_budget_path F (D,lo,explicit,C) root [] [] root /\
+    lower_budget_path F (D,lo,explicit,C') troot [] [] troot /\
+    inl_splice_recorded_path C C' site root troot [] [] root troot [] /\
+    root.bp_stack = [] /\ troot.bp_stack = [] /\
+    root.bp_state = troot.bp_state /\
+    root.bp_state = (vs with
+      <|vs_prev_bb := NONE; vs_current_bb := root.bp_state.vs_current_bb;
+        vs_inst_idx := 0|>) /\
+    troot.bp_fn = a.ia_fn /\ troot.bp_state = a.ia_state
+Proof
+  strip_tac >>
+  `vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY /\ ~vs.vs_halted` by
+    fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  drule_all inl_boundary_entry_projection >>
+  disch_then (qspec_then `D` strip_assume_tac) >>
+  qpat_x_assum `joint_initial _ _ _` mp_tac >>
+  PURE_ONCE_REWRITE_TAC [joint_initial_cases] >> strip_tac >>
+  qpat_x_assum `start = JointConfig _ _ _ _ _ _ _ _ _ _ _` SUBST_ALL_TAC >>
+  RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >>
+  rename1 `lookup_function name C.ctx_functions = SOME fn` >>
+  rename1 `active_inst fn i s` >>
+  `s = vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>` by
+    metis_tac[inl_boundary_entry_state] >>
+  qabbrev_tac `root = <|bp_stack := []; bp_params := []; bp_prov := FEMPTY;
+    bp_taint := entry_taint; bp_fn := fn; bp_state := s|>` >>
+  qabbrev_tac `troot = root with bp_fn := a.ia_fn` >>
+  `active_inst a.ia_fn a.ia_inst a.ia_state` by
+    (fs[inl_at_activation_def, inl_site_boundary_projected_def] >>
+     metis_tac[execution_prefix_active]) >>
+  `lower_budget_path F (D,lo,explicit,C) root [] [] root` by
+    (irule lower_budget_path_entry >> simp[Abbr`root`] >> metis_tac[]) >>
+  `lower_budget_path F (D,lo,explicit,C') troot [] [] troot` by
+    (irule lower_budget_path_entry >> simp[Abbr`root`, Abbr`troot`] >> metis_tac[]) >>
+  `inl_splice_recorded_path C C' site root troot [] [] root troot []` by
+    (qhdtm_assum `inl_site_boundary_projected`
+       (strip_assume_tac o REWRITE_RULE [inl_site_boundary_projected_def]) >>
+     qpat_assum `inl_site_layout _ _ _ _ _ _`
+       (strip_assume_tac o SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]) >>
+     `a.ia_fn = if fn = site.site_caller then site.site_target else fn` by
+       (qpat_assum `f.if_fn = fn` (fn th =>
+          qpat_assum `inl_site_frame_position site f [] a`
+            (mp_tac o REWRITE_RULE [inl_site_frame_position_def, th])) >>
+        Cases_on `fn = site.site_caller` >> simp[]) >>
+     `(name = site.site_caller.fn_name) <=> (fn = site.site_caller)` by
+       metis_tac[lookup_function_selected_name, optionTheory.SOME_11] >>
+     `lookup_function name C'.ctx_functions = SOME a.ia_fn` by
+       (qpat_assum `!nm. lookup_function nm C'.ctx_functions =
+                      if nm = site.site_caller.fn_name then SOME site.site_target
+                      else lookup_function nm C.ctx_functions`
+         (qspec_then `name` mp_tac) >> simp[] >> Cases_on `fn = site.site_caller` >> simp[]) >>
+     `fn_entry_label a.ia_fn = SOME lbl` by
+       (Cases_on `fn = site.site_caller` >> fs[] >>
+        `~MEM (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+          (fn_labels site.site_caller)` by
+          (qpat_assum `site.site_prefix = _` (fn prefix =>
+             qpat_assum `site.site_return = _` (fn ret =>
+               REWRITE_TAC [GSYM (REWRITE_RULE [prefix] ret)])) >>
+           first_assum ACCEPT_TAC) >>
+        drule inl_site_caller_entry >> simp[] >>
+        disch_then (qspecl_then
+          [`s`, `vs with <|vs_prev_bb := NONE; vs_current_bb := lbl; vs_inst_idx := 0|>`]
+          mp_tac) >> simp[]) >>
+     `fn = site.site_target ==> fn = site.site_caller` by
+       (strip_tac >>
+        `site.site_target.fn_name = site.site_caller.fn_name` by
+          metis_tac[inline_one_site_name] >>
+        metis_tac[lookup_function_selected_name, optionTheory.SOME_11]) >>
+     irule inl_splice_recorded_path_entry >>
+     Cases_on `fn = site.site_caller` >>
+     gvs[Abbr`root`, Abbr`troot`, inl_splice_block_index_def, fn_entry_state_def]) >>
+  qexistsl_tac [`f`,`a`,`root`,`troot`] >>
+  gvs[Abbr`root`, Abbr`troot`] >>
+  irule inl_entry_occurrence_annotation >> simp[]
+QED
+
+Triviality inl_boundary_stopped_segment:
+  !pre q qe. joint_segment C q pre qe /\
+    (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+      frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+        vs C stk PG G tn fn i s) /\
+    (!k. k < LENGTH pre ==>
+      case EL k (q::MAP SND pre) of JointConfig stk PG G tn fn i s oms om hs h =>
+        ~cut_safe_decode_stop G tn fn s) ==>
+    case qe of JointConfig stk PG G tn fn i s oms om hs h =>
+      frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+        vs C stk PG G tn fn i s
+Proof
+  Induct >- simp[joint_segment_def] >>
+  qx_gen_tac `edge` >> PairCases_on `edge` >>
+  simp[joint_segment_def] >> rpt gen_tac >> strip_tac >>
+  first_x_assum irule >> qexists_tac `edge1` >> simp[] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      qpat_x_assum `!k. k < SUC _ ==> _` (qspec_then `SUC k` mp_tac) >>
+      simp[EL]) >>
+  irule (BETA_RULE (Q.INST [`Q` |-> `\G tn fn i s. ~cut_safe_decode_stop G tn fn s`]
+    joint_transition_frame_reachable_while)) >>
+  qexistsl_tac [`edge0`, `q`] >> simp[] >>
+  qpat_x_assum `!k. k < SUC _ ==> _` (qspec_then `0` mp_tac) >> simp[EL] >>
+  Cases_on `q` >> fs[]
+QED
+
+val _ = Parse.hide "K";
+
+Theorem inl_first_cut_source_access:
+  joint_initial vs C start /\
+  joint_segment C start pre (JointConfig stk PG G tn fn i s oms om hs h) /\
+  (!k. k < LENGTH pre ==>
+    case EL k (start::MAP SND pre) of JointConfig ks KP K kt kfn ki st kos ko khs kh =>
+      ~cut_safe_decode_stop K kt kfn st) /\
+  (!ks KP K kt kfn ki st.
+    frame_reachable_while (\Q tt f j t. ~cut_safe_decode_stop Q tt f t)
+      vs C ks KP K kt kfn ki st ==>
+    ptr_state_ok lo K kt kfn ki st \/ cut_safe_decode_stop K kt kfn st) /\
+  inliner_uncut_rfp_checked lo C vs /\ ~cut_safe_decode_stop G tn fn s ==>
+  access_ok lo G fn i s /\ taint_ok fn tn i s /\
+  (~rfp_cut_safe_at fn s ==> access_ok lo G (fn with fn_blocks := []) i s)
+Proof
+  strip_tac >>
+  `case start of JointConfig stk PG G tn fn i s oms om hs h =>
+    frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+      vs C stk PG G tn fn i s` by
+    (qpat_x_assum `joint_initial _ _ _` mp_tac >>
+     simp[Once joint_initial_cases] >> rpt strip_tac >>
+     gvs[] >> irule frame_reachable_while_entry >> metis_tac[]) >>
+  drule_all inl_boundary_stopped_segment >> simp[] >>
+  strip_tac >>
+  fs[ptr_state_ok_def, inliner_uncut_rfp_checked_def] >> metis_tac[]
+QED
+
+Theorem inl_first_cut_source_record_edge:
+  joint_transition C src ev dst /\
+  lower_budget_path F (D,lo,explicit,C) root h marks (inl_source_point src) ==>
+  ?event marks'.
+    lower_budget_path F (D,lo,explicit,C) root (h ++ [event]) marks' (inl_source_point dst)
+Proof
+  PURE_ONCE_REWRITE_TAC [joint_transition_cases] >>
+  disch_then (CONJUNCTS_THEN2
+    (REPEAT_TCL DISJ_CASES_THEN (REPEAT_TCL CHOOSE_THEN STRIP_ASSUME_TAC))
+    assume_tac) >> gvs[] >>
+  qmatch_asmsub_abbrev_tac `lower_budget_path F (D,lo,explicit,C) root h marks p`
+  >- (rename1 `step_inst fuel C i s = OK post` >>
+      rename1 `active_inst fn j (post with vs_inst_idx := SUC s.vs_inst_idx)` >>
+      irule_at (Pos last) lower_budget_path_next >>
+      qexistsl_tac [`post`,`p`,`marks`,`j`,`i`,`fuel`] >> simp[Abbr`p`])
+  >- (rename1 `step_inst fuel C i s = OK post` >>
+      rename1 `enters_block fn post entered` >>
+      rename1 `active_inst fn j entered` >>
+      irule_at (Pos last) lower_budget_path_block >>
+      qexistsl_tac [`post`,`p`,`marks`,`j`,`i`,`fuel`,`entered`] >>
+      simp[Abbr`p`])
+  >- (rename1 `setup_callee callee args s = SOME cs` >>
+      rename1 `active_inst callee j s1` >>
+      irule_at (Pos last) lower_budget_path_call >> simp[] >>
+      qexistsl_tac [`p`,`marks`,`j`,`cs`,`args`] >> simp[Abbr`p`]) >>
+  rename1 `step_inst fuel C rinst s = IntRet ret s_end` >>
+  rename1 `bind_outputs _ ret.iret_values _ = SOME s'` >>
+  rename1 `active_inst f.cf_fn j (s' with vs_inst_idx := SUC f.cf_state.vs_inst_idx)` >>
+  irule_at (Pos last) lower_budget_path_ret >> simp[] >>
+  qexistsl_tac [`s_end`,`s'`,`ret`,`p`,`marks`,`j`,`rinst`,`fuel`,`f`] >>
+  simp[Abbr`p`]
+QED
