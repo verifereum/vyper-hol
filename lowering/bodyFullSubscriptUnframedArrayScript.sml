@@ -566,15 +566,13 @@ Resume subscript_unframed_array_vv_full[value]:
   `compile_array_subscript (vv_operand bvv) iop dyn (if dyn then 0 else cnt) 32
       (type_memory_size etv) (is_signed_type (expr_type e2))
       (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocCode) st2 = (dst,sb)` by
-    (qpat_assum `compile_array_subscript _ _ _ _ _ _ _ _ st2 = _` mp_tac >>
-     qpat_assum `type_memory_bytes cenv et = _` mp_tac >>
-     qpat_assum `value_has_type (ArrayTV etv bd) (ArrayV av)` mp_tac >>
-     simp[NoAsms, Abbr `dyn`, Abbr `cnt`, word_scale_def,
-          elem_size_in_location_def, is_slot_addressed_def] >>
-     Cases_on `bd` >> simp[NoAsms] >>
+    (Cases_on `bd` >> fs[Abbr `dyn`, Abbr `cnt`, word_scale_def, elem_size_in_location_def,
+      is_slot_addressed_def, vyperValueOperationTheory.array_length_def] >>
      Cases_on `av` >>
-     simp[NoAsms, vyperTypingTheory.value_has_type_def,
-          vyperValueOperationTheory.array_length_def])
+     qpat_assum `value_has_type (ArrayTV etv _) (ArrayV _)` mp_tac >>
+     simp[NoAsms, Once vyperTypingTheory.value_has_type_def,
+          vyperValueOperationTheory.array_length_def] >>
+     strip_tac >> first_assum ACCEPT_TAC)
   >>
   suspend "value_code_run"
 QED
@@ -975,14 +973,17 @@ Resume subscript_unframed_array_vv_full[value_frames]:
   qpat_assum `vv_post _ _ _ _ _ e1 (es with gas_obs := gs1) _ _ _ _ _ _ _`
     (map_every assume_tac o CONJUNCTS o
      REWRITE_RULE [exprSimPropsTheory.vv_post_initial_gas, vv_post_def]) >>
-  `wb_frame cenv es mid sa s0 s` by (simp[wb_frame_def] >> metis_tac[]) >>
+  `wb_frame cenv es mid sa s0 s` by
+    (rewrite_tac[wb_frame_def] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `wb_frame cenv es fin sa s0 it` by
     (irule (INST_TYPE [alpha |-> ``:256``] exprSimWordArgsTheory.wb_frame_trans) >>
      simp[] >> conj_tac
      >- (qexistsl [`mid`,`sm`,`s`] >> simp[]) >>
      goal_assum (drule_at Any)) >>
   `MAP FDOM mid.scopes = MAP FDOM fin.scopes` by
-    ((metis_tac [expr_post_def, locals_kept_def])) >>
+    (qpat_assum `wb_frame cenv mid fin sm s it`
+       (ACCEPT_TAC o SYM o cj 2 o REWRITE_RULE [locals_kept_def] o
+        cj 4 o REWRITE_RULE [wb_frame_def])) >>
   `ghost_kept_at lo cenv es sa G0 tn0 s0 Gi tni` by
     (irule (INST_TYPE [``:'b`` |-> ``:256``] wordArgsPtrTheory.ghost_kept_at_wb_trans) >>
      simp[] >> conj_tac
@@ -996,7 +997,7 @@ Resume subscript_unframed_array_vv_full[value_frames]:
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   `~expr_has_effect (Subscript et e1 e2) ==> pure_frame cenv func es sa s0 it` by
     (simp[] >> strip_tac >> irule exprSimPropsTheory.pure_frame_trans >> simp[] >>
-     qexistsl [`mid`,`sm`,`s`] >> fs[wb_frame_def]) >>
+     qexistsl [`mid`,`sm`,`s`] >> simp[]) >>
   `type_memory_bytes cenv et = type_memory_size etv` by
     (irule unframed_array_linked_element_size >> goal_assum (drule_at Any) >>
      goal_assum (drule_at Any)) >>
@@ -1016,7 +1017,9 @@ Resume subscript_unframed_array_vv_full[value_fixed]:
      qmatch_goalsub_rename_tac `ArrayV av` >> Cases_on `av` >>
      simp[vyperTypingTheory.value_has_type_inv]) >>
   qpat_x_assum `v = ArrayV _` SUBST_ALL_TAC >>
-  `n < dimword (:256)` by metis_tac[typedCopyCompleteArrayTheory.evaluate_type_fixed_count_bound] >>
+  `n < dimword (:256)` by
+    (qpat_assum `evaluate_type _ (ArrayT et (Fixed n)) = SOME (ArrayTV etv (Fixed n))`
+       (ACCEPT_TAC o MATCH_MP typedCopyCompleteArrayTheory.evaluate_type_fixed_count_bound)) >>
   `n <> 0` by
     (Cases_on `n` >> simp[] >>
      qpat_x_assum `evaluate_type _ (ArrayT et (Fixed 0)) = SOME _` mp_tac >>
@@ -1052,8 +1055,10 @@ Resume subscript_unframed_array_vv_full[value_fixed_select]:
     `iop`,`es`,`dst`,`d`,`cenv`,`vv_operand bvv`,`G0`] >>
   simp[GSYM mk_ptr_def, vyperStateTheory.read_result_def, vyperStateTheory.return_def] >>
   rpt conj_tac
-  >- metis_tac[freshWritesTheory.not_fresh_at_mono]
-  >- metis_tac[freshWritesTheory.not_fresh_at_mono]
+  >- (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
+      qexists_tac `sa` >> simp[] >> decide_tac)
+  >- (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
+      qexists_tac `sa` >> simp[] >> decide_tac)
   >- (qpat_assum `w2n addr + type_memory_size (ArrayTV _ (Fixed _)) < _`
         (ACCEPT_TAC o REWRITE_RULE [valueEncodingTheory.type_memory_size_def]))
   >- (strip_tac >>
@@ -1131,7 +1136,9 @@ Resume subscript_unframed_array_vv_full[value_dynamic_select]:
   conj_tac
   >- (qpat_assum `LENGTH vs <= n` mp_tac >>
       `n < dimword (:256)` by
-        metis_tac[typedArrayLoopValuesTheory.evaluate_type_dynarray_count_bound] >>
+        (qpat_assum `evaluate_type _ (ArrayT et (Dynamic n)) = SOME (ArrayTV etv (Dynamic n))`
+           (ACCEPT_TAC o CONJUNCT2 o
+            MATCH_MP typedArrayLoopValuesTheory.evaluate_type_dynarray_count_bound)) >>
       decide_tac) >>
   qexistsl [`addr`,`b`,`vv_operand bvv`,`ArrayT et (Dynamic n)`,`0`,
             `iop`,`st2`,`st2`,`sz`] >>
