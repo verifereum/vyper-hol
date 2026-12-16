@@ -9,7 +9,7 @@ Ancestors
   entryChecksProps moduleLoweringProps entryDispatchProps supportedNames
   abiDecoderCounters context supportedDecls supportedExprForms
   groupedEntryCounters actualDecoderPackaging loweringPackageInsts venomExecProps
-  supportedStmts
+  supportedStmts sorting alist
   vyperTypeSelectedEntrySoundness vyperTypeSystem
   vyperInterpreter vyperState vyperContext
   venomState venomExecSemantics venomWf
@@ -1037,4 +1037,60 @@ Proof
   rpt gen_tac >> strip_tac >>
   irule entry_context_continuation >> simp[] >>
   qexistsl_tac [`bb`, `fuel`, `tt`] >> gvs[Abbr `ss`]
+QED
+
+Theorem runtime_external_selector_labels:
+  MAP (FST o SND) (build_selectors tenv fs) =
+  MAP FST (MAP (set_external_package_target target o package_external_fn source_tops tr keys) fs) /\
+  MAP FST (MAP (set_external_package_target target o package_external_fn source_tops tr keys) fs) =
+  MAP (\(mut,nr,rr,name,args,ds,ret,b). "fn_" ++ name) fs
+Proof
+  Induct_on `fs` >- simp[build_selectors_def] >>
+  gen_tac >> PairCases_on `h` >>
+  simp[build_selectors_def, compute_selector_def, package_external_fn_def,
+       set_external_package_target_def]
+QED
+
+Theorem runtime_ordinary_package_labels_distinct:
+  run_lowering sels exts ints fb policy bc mb db info "__entry" = SOME unit /\
+  EVERY (\(sel,k,z). isPREFIX "fn_" k) sels /\
+  EVERY (\p. isPREFIX "fn_" (FST p)) exts /\
+  MAP (FST o SND) sels = MAP FST exts /\
+  EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints) ==>
+  ALL_DISTINCT (MAP FST exts)
+Proof
+  strip_tac >> drule_all run_lowering_entry_function_labels >>
+  strip_tac >>
+  drule compile_linear_runtime_phases >> strip_tac >>
+  `MAP SND (MAP (\(sel,k,z). (sel,k)) sels) = MAP FST exts` by
+    (qpat_x_assum `MAP (FST o SND) sels = _` (fn th => rewrite_tac[GSYM th]) >>
+     simp[MAP_MAP_o] >> AP_THM_TAC >> AP_TERM_TAC >> simp[FUN_EQ_THM, FORALL_PROD]) >>
+  `EVERY (\p. IS_SOME (ALOOKUP exts (SND p))) (MAP (\(sel,k,z). (sel,k)) sels)` by
+    (simp[EVERY_MEM] >> rpt gen_tac >> strip_tac >>
+     `MEM (SND p) (MAP FST exts)` by metis_tac[MEM_MAP] >>
+     Cases_on `ALOOKUP exts (SND p)` >> fs[ALOOKUP_NONE]) >>
+  drule_all compile_linear_fn_checks_occurrences >>
+  strip_tac >>
+  `lowering_context_ok unit.cu_context` by
+    (qpat_x_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+     simp[vyperCompilerTheory.run_lowering_def] >> pairarg_tac >> simp[AllCaseEqs()] >>
+     strip_tac >> gvs[]) >>
+  drule vyperCompilerTheory.lowering_context_ok_bridge >> strip_tac >>
+  `MEM func unit.cu_context.ctx_functions` by metis_tac[lookup_function_MEM] >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) func.fn_blocks)` by
+    (fs[EVERY_MEM, venomInstTheory.fn_labels_def] >> metis_tac[]) >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks se))` by
+    (qsuff_tac `PERM (MAP (\bb. bb.bb_label) func.fn_blocks)
+                    (MAP (\bb. bb.bb_label) (all_blocks se))`
+     >- metis_tac[ALL_DISTINCT_PERM] >>
+     asm_rewrite_tac[] >> irule PERM_MAP >> simp[order_abi_encode_blocks_perm]) >>
+  `cs_extends sd sx` by
+    (qspecl_then [`MAP (\(sel,k,z). (sel,k)) sels`, `exts`, `mid`, `K T`]
+       mp_tac compile_linear_fn_checks_labels >>
+     simp[] >> disch_then (qspec_then `sd` mp_tac) >> simp[]) >>
+  `ALL_DISTINCT (added_labels sd sx)` by
+    (qpat_assum `cs_extends sx se` (mp_tac o MATCH_MP loweringShapeDefsTheory.block_labels_cs_extends) >>
+     qpat_assum `cs_extends sd sx` (mp_tac o MATCH_MP loweringShapeDefsTheory.block_labels_cs_extends) >>
+     rpt strip_tac >> gvs[ALL_DISTINCT_APPEND]) >>
+  metis_tac[rich_listTheory.sublist_ALL_DISTINCT]
 QED

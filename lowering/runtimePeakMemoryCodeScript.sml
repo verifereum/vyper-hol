@@ -36,6 +36,16 @@ Definition function_dalloca_windows_def:
       ?b0 a mids. extend_restore_ok fn.fn_blocks b0 a mids bk r)
 End
 
+Theorem function_dalloca_windows_order_abi_encode_blocks:
+  function_dalloca_windows window (func with fn_blocks := blocks) /\
+  func.fn_blocks = order_abi_encode_blocks blocks ==>
+  function_dalloca_windows window func
+Proof
+  strip_tac >> fs[function_dalloca_windows_def, dalloca_region_at_def,
+    loweringCallBudgetHistoryTheory.extend_restore_ok_def, LET_THM,
+    order_abi_encode_blocks_mem, order_abi_encode_blocks_entry]
+QED
+
 (* Statement compilation certifies newly emitted instructions. A later
    compilation step may keep the witnesses by using only its enclosing
    loop targets and labels fresh at that step. *)
