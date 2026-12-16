@@ -4390,7 +4390,7 @@ Proof
     compile_word_copy_labels :: stmt_labels_rws)
 QED
 
-Theorem compile_empty_revert_labels[local]:
+Theorem compile_empty_revert_labels:
   !s P. cs_extends s (SND (compile_empty_revert s)) /\
     EVERY P (added_labels s (SND (compile_empty_revert s)))
 Proof
@@ -4543,7 +4543,7 @@ Proof
   rpt strip_tac >> gvs[EVERY_MEM] >> metis_tac[]
 QED
 
-Theorem compile_external_fn_body_labels[local]:
+Theorem compile_external_fn_body_labels:
   !package s.
     cs_extends s (SND (compile_external_fn_body package s)) /\
     EVERY (isPREFIX "@") (added_labels s (SND (compile_external_fn_body package s)))
@@ -4659,6 +4659,25 @@ Proof
   stmt_labels_chain stmt_labels_rws
 QED
 
+Theorem compile_selector_case_labels:
+  P match_lbl /\ (!l. isPREFIX "@" l ==> P l) /\
+  (!s. cs_extends s (SND (action s)) /\
+       EVERY P (added_labels s (SND (action s)))) ==>
+  !s. cs_extends s (SND (compile_selector_case mid sel match_lbl action s)) /\
+      EVERY P (added_labels s (SND (compile_selector_case mid sel match_lbl action s)))
+Proof
+  strip_tac >> rewrite_tac[compile_selector_case_def] >>
+  irule comp_bind_labels >> simp[emit_op_labels] >>
+  gen_tac >> BETA_TAC >> irule fresh_label_control_labels >>
+  rpt gen_tac >> strip_tac >> BETA_TAC >>
+  irule comp_ignore_bind_labels >> simp[emit_inst_labels] >>
+  irule comp_ignore_bind_labels >> conj_tac
+  >- (irule new_block_action_labels >> simp[]) >>
+  irule comp_ignore_bind_labels >> simp[] >>
+  irule comp_ignore_bind_labels >> simp[comp_return_labels] >>
+  irule new_block_action_labels >> metis_tac[]
+QED
+
 Theorem compile_linear_fn_checks_labels:
   !selectors packages mid P.
     EVERY (\p. P (SND p)) selectors /\ (!l. isPREFIX "@" l ==> P l) ==>
@@ -4671,20 +4690,9 @@ Proof
   irule comp_ignore_bind_labels >> conj_tac >| [
     Cases_on `ALOOKUP packages h1` >> simp[comp_return_labels] >>
     rename1 `ALOOKUP _ _ = SOME pkg` >>
-    `!s. cs_extends s (SND (compile_external_fn_body pkg s)) /\
-         EVERY P (added_labels s (SND (compile_external_fn_body pkg s)))` by
-      (gen_tac >> irule fresh_namespace_labels_mono >>
-       simp[compile_external_fn_body_labels]) >>
-    rewrite_tac[compile_selector_case_def] >>
-    irule comp_bind_labels >> simp[emit_op_labels] >>
-    gen_tac >> BETA_TAC >> irule fresh_label_control_labels >>
-    rpt gen_tac >> strip_tac >> BETA_TAC >>
-    irule comp_ignore_bind_labels >> simp[emit_inst_labels] >>
-    irule comp_ignore_bind_labels >> conj_tac
-    >- (irule new_block_action_labels >> gvs[]) >>
-    irule comp_ignore_bind_labels >> simp[] >>
-    irule comp_ignore_bind_labels >> simp[comp_return_labels] >>
-    irule new_block_action_labels >> Cases_on `lbl` >> gvs[],
+    irule compile_selector_case_labels >> fs[] >>
+    gen_tac >> irule fresh_namespace_labels_mono >>
+    simp[compile_external_fn_body_labels],
     first_x_assum (qspecl_then [`packages`,`mid`,`P`] mp_tac) >>
     impl_tac >- (simp[] >> Cases >> gvs[]) >> simp[]
   ]
