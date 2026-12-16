@@ -20,6 +20,35 @@ Proof
   simp[]
 QED
 
+Theorem for_array_staged_copy_old_bytes:
+  allocas_non_overlapping s /\
+  FLOOKUP s.vs_allocas aidStage = SOME (stage,stageSize) /\ cutoff <= aidStage /\
+  FLOOKUP s.vs_allocas aidItem = SOME (item,itemSize) /\ cutoff <= aidItem /\
+  typed_copy_frame stage stageSize s.vs_memory m.vs_memory /\
+  typed_copy_frame item itemSize m.vs_memory t.vs_memory /\
+  (!i. ~(stage <= i /\ i < stage + stageSize) ==> (i IN tm.t_mem <=> i IN ts.t_mem)) /\
+  (!i. ~(item <= i /\ i < item + itemSize) ==> (i IN tt.t_mem <=> i IN tm.t_mem)) ==>
+  !aid off sz. FLOOKUP s.vs_allocas aid = SOME (off,sz) /\ aid < cutoff ==>
+    mem_bytes_at off sz t.vs_memory = mem_bytes_at off sz s.vs_memory /\
+    (!i. off <= i /\ i < off + sz ==> (i IN tt.t_mem <=> i IN ts.t_mem))
+Proof
+  DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  Q.SUBGOAL_THEN `off + sz <= stage \/ stage + stageSize <= off` ASSUME_TAC
+  >- (irule (Q.INST [`dst` |-> `stage`, `capacity` |-> `stageSize`] array_copy_older_region) >>
+      metis_tac[]) >>
+  Q.SUBGOAL_THEN `off + sz <= item \/ item + itemSize <= off` ASSUME_TAC
+  >- (irule (Q.INST [`dst` |-> `item`, `capacity` |-> `itemSize`] array_copy_older_region) >>
+      metis_tac[]) >>
+  conj_tac >-
+    (irule EQ_TRANS >> qexists_tac `mem_bytes_at off sz m.vs_memory` >>
+     conj_tac >- fs[typed_copy_frame_def] >> fs[typed_copy_frame_def]) >>
+  qx_gen_tac `i` >> DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
+  `~(stage <= i /\ i < stage + stageSize)` by decide_tac >>
+  `~(item <= i /\ i < item + itemSize)` by decide_tac >>
+  simp[]
+QED
+
 Theorem array_copy_install_alloca_frame[local]:
   alloca_frame c es0 sa0 s0 bc (es with scopes updated_by CONS FEMPTY) s /\
   (!aid b. FLOOKUP s0.vs_allocas aid = SOME b ==> FLOOKUP s.vs_allocas aid = SOME b) /\
