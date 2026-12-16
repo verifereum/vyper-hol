@@ -344,49 +344,16 @@ Proof
   disch_then ACCEPT_TAC
 QED
 
-Theorem decode_numeric_read_arguments[local]:
-  sym_frame_inv_own lo p env own ctx cpl fn ret srest labs arranged
-    (mid with as_stack := mid.as_stack ++ rest) smid /\
-  k <= LENGTH mid.as_stack /\ k <= LENGTH smid.sym_stack /\
-  EVERY (\sv. ?w. sv = Val w) (TAKE k smid.sym_stack) ==>
-  smid.sym_stack = MAP Val (TAKE k mid.as_stack) ++ DROP k smid.sym_stack
-Proof
-  strip_tac >>
-  qpat_assum `sym_frame_inv_own _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [sym_frame_inv_own_def, asm_sym_rel_own_def]) >>
-  `TAKE k smid.sym_stack = MAP Val (TAKE k
-      ((mid with as_stack := mid.as_stack ++ rest).as_stack))` by
-    (irule asm_sym_numeric_take_core >> conj_tac >- first_assum ACCEPT_TAC >>
-     qexists_tac `lo` >> first_assum ACCEPT_TAC) >>
-  `TAKE k (mid.as_stack ++ rest) = TAKE k mid.as_stack` by
-    (irule listTheory.TAKE_APPEND1 >> first_assum ACCEPT_TAC) >>
-  `TAKE k smid.sym_stack = MAP Val (TAKE k mid.as_stack)` by
-    (qpat_assum `TAKE k smid.sym_stack = _` mp_tac >> simp[]) >>
-  qpat_assum `TAKE k smid.sym_stack = MAP Val (TAKE k mid.as_stack)`
-    (pure_rewrite_tac o single o SYM) >>
-  simp[TAKE_DROP]
-QED
-
-Theorem decode_read_argument_shape[local]:
-  argc <= LENGTH stack /\ argc = (if hash then 2 else 1) ==>
-  ?off size. TAKE argc stack = own_decode_read_args off size /\
-      own_decode_read_opcode size = AsmOp (if hash then "SHA3" else "MLOAD")
-Proof
-  Cases_on `hash` >> Cases_on `stack` >> simp[] >>
-  rename1 `argc <= SUC (LENGTH xs)` >> Cases_on `xs` >> simp[] >>
-  metis_tac[own_decode_read_args_def, own_decode_read_opcode_def]
-QED
-
-Theorem decode_selected_straight_gas[local]:
-  !j start code stop.
-    asm_block_at p start.sym_base.as_pc code /\ j < LENGTH code /\
-    EVERY (\i. i <> AsmOp "JUMP" /\ i <> AsmOp "JUMPI" /\
-      !stk. create_safe i stk) code /\
+Theorem decode_admin_steps_gas[local]:
+  !j start ops fmp stop.
+    asm_block_at p start.sym_base.as_pc (execute_plan fmp ops) /\
+    j < LENGTH (execute_plan fmp ops) /\ EVERY plan_admin_op ops /\
     sym_steps_own p env target_code j start = SymOK stop ==>
     stop.sym_base.as_pc < LENGTH p /\
     sym_gas_ok (2 * dimword (:256)) (EL stop.sym_base.as_pc p) stop.sym_stack
 Proof
   rpt strip_tac >>
+  drule plan_admin_execute_safe >> disch_then (qspec_then `fmp` assume_tac) >>
   `stop.sym_base.as_pc = start.sym_base.as_pc + j` by
     (irule own_straight_steps_pc >>
      qexistsl_tac [`env`, `target_code`, `p`] >> simp[] >>
@@ -544,11 +511,31 @@ Resume decode_read_selected_numeric_own_plain[arguments]:
           (mp_tac o AP_TERM ``LENGTH : operand list -> num``) >>
          simp_tac bool_ss [LENGTH_APPEND] >> decide_tac) >>
      drule_all prepared_suffix_concrete_height >> disch_then ACCEPT_TAC) >>
-  drule_all decode_numeric_read_arguments >> strip_tac >>
+  `smid.sym_stack = MAP Val (TAKE argc mid.as_stack) ++ DROP argc smid.sym_stack` by
+    (`TAKE argc smid.sym_stack = MAP Val (TAKE argc
+        ((mid with as_stack := mid.as_stack ++ rest).as_stack))` by
+       (qpat_assum `asm_sym_rel_own lo p env own _ smid`
+          (strip_assume_tac o REWRITE_RULE [asm_sym_rel_own_def]) >>
+        irule asm_sym_numeric_take_core >> conj_tac >- first_assum ACCEPT_TAC >>
+        qexists_tac `lo` >> first_assum ACCEPT_TAC) >>
+     `TAKE argc (mid.as_stack ++ rest) = TAKE argc mid.as_stack` by
+       simp[TAKE_APPEND1] >>
+     `TAKE argc smid.sym_stack = MAP Val (TAKE argc mid.as_stack)` by
+       (pop_assum (fn take_prefix =>
+          qpat_assum `TAKE argc smid.sym_stack = _`
+            (ACCEPT_TAC o REWRITE_RULE [asm_state_accfupds, combinTheory.K_THM, take_prefix]))) >>
+     pop_assum (pure_rewrite_tac o single o SYM) >> simp[TAKE_DROP]) >>
   `?off read_size. TAKE argc mid.as_stack = own_decode_read_args off read_size /\
       own_decode_read_opcode read_size = AsmOp name` by
-    (qunabbrev_tac `name` >> irule decode_read_argument_shape >>
-     conj_tac >> first_assum ACCEPT_TAC) >>
+    (qunabbrev_tac `name` >>
+     `argc <= LENGTH mid.as_stack /\ argc = (if i.inst_opcode = SHA3 then 2 else 1)` by
+       (conj_tac >- first_assum ACCEPT_TAC >> simp[Abbr `argc`]) >>
+     qpat_assum `argc = (if _ then 2 else 1)` (fn count =>
+       qpat_assum `argc <= LENGTH mid.as_stack` (fn height => mp_tac (CONJ height count))) >>
+     POP_ASSUM_LIST (K all_tac) >>
+     Cases_on `i.inst_opcode = SHA3` >> Cases_on `mid.as_stack` >> simp[] >>
+     rename1 `argc <= SUC (LENGTH xs)` >> Cases_on `xs` >> simp[] >>
+     metis_tac[own_decode_read_args_def, own_decode_read_opcode_def]) >>
   `LENGTH (own_decode_read_args off read_size) = argc` by
     (qpat_assum `TAKE argc mid.as_stack = _`
        (mp_tac o AP_TERM ``LENGTH : bytes32 list -> num``) >> simp[]) >>
@@ -581,13 +568,12 @@ Resume decode_read_selected_numeric_own_plain[arguments]:
      disch_then (mp_tac o CONJUNCT1 o MATCH_MP decode_read_code_at) >>
      simp[Once asm_block_at_append, Abbr `pre_code`]) >>
   conj_tac >-
-    (rpt gen_tac >> strip_tac >> irule decode_selected_straight_gas >>
+    (rpt gen_tac >> strip_tac >> qunabbrev_tac `pre_code` >>
+     irule decode_admin_steps_gas >>
      goal_assum (drule_at (Pat `sym_steps_own _ _ _ _ _ = SymOK _`)) >>
-     qexists_tac `pre_code` >>
-     (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)) >>
-     qunabbrev_tac `pre_code` >>
-     drule emit_input_plan_admin >> drule reorder_plan_admin >>
-     simp[EVERY_APPEND, plan_admin_execute_safe]) >>
+     qexistsl_tac [`cpl.cp_initial_fmp`,`iops ++ rops`] >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     drule emit_input_plan_admin >> drule reorder_plan_admin >> simp[EVERY_APPEND]) >>
   gen_tac >>
   suspend "postfix"
 QED
@@ -673,12 +659,12 @@ Resume decode_read_selected_numeric_own_plain[postfix]:
   `asm_block_at p (own_decode_read_result off read_size w smid).sym_base.as_pc post_code` by
     (qpat_assum `(own_decode_read_result _ _ _ _).sym_base.as_pc = _`
        (pure_once_rewrite_tac o single) >> first_assum ACCEPT_TAC) >>
-  rpt gen_tac >> strip_tac >> irule decode_selected_straight_gas >>
+  rpt gen_tac >> strip_tac >> qunabbrev_tac `post_code` >>
+  irule decode_admin_steps_gas >>
   goal_assum (drule_at (Pat `sym_steps_own _ _ _ _ _ = SymOK _`)) >>
-  qexists_tac `post_code` >>
-  (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)) >>
-  qunabbrev_tac `post_code` >>
-  irule plan_admin_execute_safe >> simp[EVERY_APPEND] >>
+  qexistsl_tac [`cpl.cp_initial_fmp`,`popops ++ optops`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  simp[EVERY_APPEND] >>
   conj_tac
   >- (qpat_assum `(if i.inst_outputs = [] \/ _ then _ else _) = (popops,popped)` mp_tac >>
       simp_tac (srw_ss()) [NoAsms] >>
