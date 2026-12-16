@@ -369,8 +369,7 @@ Resume body_append_local_primitive_full[append_suffix]:
     (fs[expr_post_def, expr_val_rel_def]) >>
   `t.vs_alloca_next < dimword (:256)` by
     (`alloca_room ctx func t` by fs[stmt_state_rel_def] >>
-     qpat_x_assum `alloca_room ctx func t` mp_tac >>
-     pure_rewrite_tac[alloca_room_def] >> strip_tac >> decide_tac) >>
+     qpat_assum `alloca_room ctx func t` (ACCEPT_TAC o MATCH_MP alloca_room_next_lt)) >>
   `w2n bp + 32*(1+cap) <= dimword (:256)` by decide_tac >>
   drule_all append_memory_word_run_reserved >> strip_tac >>
   `w2n bp + 32*(1+cap) <= t.vs_alloca_next` by decide_tac >>

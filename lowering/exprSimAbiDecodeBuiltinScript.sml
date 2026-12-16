@@ -149,7 +149,8 @@ Proof
     (map_every assume_tac o CONJUNCTS o
      PURE_REWRITE_RULE [abi_builtin_decode_site_resources_def]) >>
   `s0.vs_alloca_next < dimword(:256)` by
-    (fs[decode_site_resources_def, alloca_room_def] >> decide_tac) >>
+    (fs[decode_site_resources_def, alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `p < dimword(:256) /\ LENGTH bs < dimword(:256) /\
    abi_static_size ce.ce_struct_fields ty < dimword(:256)` by
     (`abi_static_size ce.ce_struct_fields ty <= abi_size_bound ce.ce_struct_fields ty`

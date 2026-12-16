@@ -10539,7 +10539,7 @@ Proof
      drule_all abiEncodeOwnershipTheory.abi_encode_owned_footprint_frontier >>
      simp_tac (srw_ss()) [loweringPostsTheory.val_footprint_def] >> decide_tac) >>
   `s.vs_alloca_next < dimword (:256)` by
-    fs[stmt_state_rel_def,alloca_room_def] >>
+    (fs[stmt_state_rel_def] >> drule_then ACCEPT_TAC alloca_room_next_lt) >>
   `lookup_var x s = SOME w /\ op_taint tn (Var x) = {}` by fs[eval_operand_def] >>
   `ptr_covers G tn x s (32 + LENGTH bs)` by
     (simp[ptr_covers_def] >> qexistsl [`w`,`b`,`sz`] >> simp[] >> decide_tac) >>

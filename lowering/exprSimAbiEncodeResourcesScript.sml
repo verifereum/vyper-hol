@@ -47,7 +47,7 @@ Proof
   strip_tac
   >> `pending_alloca_size obs s <= pending_alloca_size func s` by
        (irule abi_encode_pending_credit >> simp[])
-  >> gvs[alloca_room_def]
+  >> gvs[alloca_room_def, dimword_def, venomLayoutTheory.dimindex_256]
 QED
 
 Theorem abi_encode_room_charge:

@@ -497,7 +497,8 @@ Resume subscript_unframed_array_vv_full[value]:
   `lo < dimword (:256)` by
     (qpat_assum `stmt_state_rel H0 ctx func cenv cx fin it`
        (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_alloca_room) >>
-     simp[exprLoweringPropsTheory.alloca_room_def] >> decide_tac) >>
+     simp[exprLoweringPropsTheory.alloca_room_def,
+          wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `!region. cenv.ce_imm_alloca = SOME region ==> eval_operand region it = SOME 0w` by
     (qpat_assum `stmt_state_rel H0 ctx func cenv cx fin it`
       (mp_tac o MATCH_MP stateRelProjTheory.stmt_state_rel_immutable_base_zero) >>

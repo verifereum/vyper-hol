@@ -91,7 +91,8 @@ Proof
        (fs[alloca_inv_def, alloca_next_valid_def] >>
         qpat_x_assum `!aid base sz. _ ==> _ <= s.vs_alloca_next` drule >> decide_tac) >>
      `s.vs_alloca_next < dimword (:256)` by
-       (fs[alloca_room_def] >> decide_tac) >> decide_tac) >>
+       (fs[alloca_room_def,
+            wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >> decide_tac) >>
   `val_footprint stv v = type_memory_size stv` by
     metis_tac[normalize_nonbytes_footprint] >>
   `0 < type_memory_size stv` by metis_tac[normalize_return_source_positive] >>

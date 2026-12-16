@@ -199,7 +199,8 @@ Proof
   `s.vs_alloca_next < dimword (:256)` by
     (qpat_assum `stmt_state_rel H ctx func cenv cx es s`
        (mp_then Any mp_tac stmt_state_rel_alloca_room) >>
-     simp[alloca_room_def] >> decide_tac) >>
+     simp[alloca_room_def,
+          wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `w2n w + (32 + ((n+31) DIV 32)*32) < dimword (:256)` by decide_tac >>
   `lookup_var x s = SOME (n2w (w2n w))` by simp[] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
@@ -654,7 +655,8 @@ Proof
   `w2n w + (32 + ((n+31) DIV 32)*32) < dimword (:256)` by
     (qpat_assum `stmt_state_rel H ctx func cenv cx es u`
        (mp_then Any mp_tac stmt_state_rel_alloca_room) >>
-     simp[alloca_room_def] >> decide_tac) >>
+     simp[alloca_room_def,
+          wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `FLOOKUP u2.vs_allocas alloc.inst_id = SOME (w2n w,32 + ((n+31) DIV 32)*32)` by metis_tac[] >>
   `alloc.inst_id <> s4.cs_next_id` by decide_tac >>
   SUBGOAL_THEN
@@ -1320,7 +1322,8 @@ Resume raw_call_positive_bytes_finish_path[counted]:
      rewrite_tac[arithmeticTheory.ADD_ASSOC]) >>
   `j.vs_alloca_next < dimword (:256)` by
     (qpat_assum `stmt_state_rel H0 ctx func cenv cx es j`
-       (mp_then Any mp_tac stmt_state_rel_alloca_room) >> simp[alloca_room_def] >> decide_tac) >>
+       (mp_then Any mp_tac stmt_state_rel_alloca_room) >> simp[alloca_room_def,
+            wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `w2n w + 32 + ((n+31) DIV 32)*32 < dimword (:256)` by decide_tac >>
   `lo <= w2n w` by metis_tac[ptrDisciplineTheory.allocas_from_def] >>
   `n <= ((n+31) DIV 32)*32` by

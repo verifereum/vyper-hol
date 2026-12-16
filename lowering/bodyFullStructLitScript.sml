@@ -1202,7 +1202,8 @@ Proof
   `z.vs_alloca_next < dimword(:256)` by
     (qpat_assum `stmt_state_rel _ ctx func ce cx mid z` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
-     simp[stmt_state_rel_def, alloca_room_def] >> decide_tac) >>
+     simp[stmt_state_rel_def, alloca_room_def,
+          wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `w2n sw + type_memory_size stv < dimword(:256)` by decide_tac >>
   `addr+capacity <= z.vs_alloca_next` by
     (qpat_assum `!H. valid_horizon _ _ H _ ==> inv' H mid su _ _ _ _ _`

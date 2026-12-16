@@ -63,7 +63,8 @@ Proof
   drule stmt_state_rel_local_ptrs_alloca >> strip_tac >>
   drule stmt_state_rel_alloca_room >> strip_tac >>
   `slot+32 <= u.vs_alloca_next` by metis_tac[alloca_site_registered_below] >>
-  `slot+32 < dimword (:256)` by fs[alloca_room_def] >>
+  `slot+32 < dimword (:256)` by
+    (drule_then assume_tac alloca_room_next_lt >> decide_tac) >>
   qabbrev_tac `P = {a | w2n (n2w B:bytes32) <= a /\ a < w2n (n2w B:bytes32)+L}` >>
   `DISJOINT P tn.t_mem` by fs[Abbr `P`, abi_decode_ptr_window_def, DISJOINT_ALT] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp u` by

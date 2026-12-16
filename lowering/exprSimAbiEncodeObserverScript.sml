@@ -3,6 +3,7 @@ Theory exprSimAbiEncodeObserver
 Ancestors
   exprSimAbiEncodeContext allocaSiteResource exprLoweringProps
   abiEncoderObserver venomExecSemantics venomExecProofs venomInst
+  blockPrefixEquiv emitHelperProps localPtrsProps
   fcgDefs relation finite_map list words venomState venomMemDefs
 
 Definition abi_encode_alloc_observer_def:
@@ -33,7 +34,7 @@ QED
 
 Theorem abi_encode_alloc_observer_room:
   s.vs_alloca_next + pending_alloca_size (abi_encode_alloc_observer fn n) s
-    < dimword (:256) ==>
+    < 2 ** 254 ==>
   alloca_room (abi_encode_observer_context ctx fn n)
     (abi_encode_alloc_observer fn n) s
 Proof
@@ -76,29 +77,37 @@ Theorem abi_encode_alloc_observer_prefix:
     FLOOKUP t.vs_allocas 0 = SOME (b,w2n n) /\ alloca_inv t
 Proof
   strip_tac >>
-  `alloca_room (abi_encode_observer_context ctx fn n)
-    (abi_encode_alloc_observer fn n) s` by
-    (irule abi_encode_alloc_observer_room >> simp[]) >>
-  `MEM (mk_inst 0 ALLOCA [Lit n] ["out"])
-    (fn_insts (abi_encode_alloc_observer fn n))` by
-    simp_tac (srw_ss())
-      [abi_encode_alloc_observer_def, fn_insts_def, fn_insts_blocks_def] >>
-  `(mk_inst 0 ALLOCA [Lit n] ["out"]).inst_opcode = ALLOCA /\
-   (mk_inst 0 ALLOCA [Lit n] ["out"]).inst_operands = [Lit n] /\
-   (mk_inst 0 ALLOCA [Lit n] ["out"]).inst_outputs = ["out"] /\
-   (mk_inst 0 ALLOCA [Lit n] ["out"]).inst_id = 0` by
-    simp_tac (srw_ss()) [mk_inst_def] >>
-  pop_assum (fn th =>
-    drule alloca_site_execute >> disch_then drule >> disch_then drule >>
-    disch_then (qspecl_then [`"out"`, `n`] mp_tac) >> rewrite_tac[th]) >>
-  impl_tac >- simp[] >> strip_tac >>
+  `?t b. exec_alloca (mk_inst 0 ALLOCA [Lit n] ["out"]) s n = OK t /\
+    lookup_var "out" t = SOME (n2w b) /\ FLOOKUP t.vs_allocas 0 = SOME (b,w2n n)` by
+    (Cases_on `FLOOKUP s.vs_allocas 0`
+     >- (qexistsl_tac [`update_var "out" (n2w s.vs_alloca_next)
+          (s with <|vs_allocas := s.vs_allocas |+ (0,(s.vs_alloca_next,w2n n));
+                   vs_alloca_next := s.vs_alloca_next + w2n n|>)`,
+         `s.vs_alloca_next`] >>
+         rpt conj_tac
+         >- simp[exec_alloca_def, mk_inst_def]
+         >- simp[lookup_var_update_var] >>
+         simp[update_var_def, FLOOKUP_UPDATE]) >>
+     rename1 `FLOOKUP s.vs_allocas 0 = SOME entry` >>
+     PairCases_on `entry` >>
+     `entry1 = w2n n` by
+       (qpat_x_assum `!b sz. _` (qspecl_then [`entry0`, `entry1`] mp_tac) >> simp[]) >>
+     qexistsl_tac [`update_var "out" (n2w entry0) s`, `entry0`] >>
+     rpt conj_tac
+     >- (qpat_assum `FLOOKUP s.vs_allocas 0 = SOME _` (fn lookup =>
+           simp_tac (srw_ss()) [exec_alloca_def, mk_inst_def, lookup]))
+     >- simp[lookup_var_update_var] >>
+     qpat_assum `FLOOKUP s.vs_allocas 0 = SOME _` (fn lookup =>
+       qpat_assum `entry1 = w2n n` (fn size =>
+         simp_tac (srw_ss()) [update_var_def, lookup, size]))) >>
+  `alloca_inv t` by drule_all_then ACCEPT_TAC localPtrsPropsTheory.alloca_inv_exec_alloca >>
   `t.vs_halted = s.vs_halted /\ t.vs_current_bb = s.vs_current_bb` by
     (irule abi_encode_alloca_control >>
      qexistsl_tac [`0`, `n`, `"out"`] >> simp[mk_inst_def]) >>
   qexistsl_tac [`t with vs_inst_idx := 1`, `b`] >>
   reverse conj_tac
-  >- (fs[lookup_var_def, alloca_inv_def, allocas_non_overlapping_def,
-        alloca_next_valid_def] >> metis_tac[]) >>
+  >- (simp[lookup_var_set_inst_idx] >>
+      irule localPtrsPropsTheory.alloca_inv_fields >> qexists_tac `t` >> simp[]) >>
   irule abi_encode_local_prefix_context >>
   qexists_tac `abi_encode_observer_context ctx fn n` >>
   irule (cj 2 local_prefix_rules) >> qexists_tac `t with vs_inst_idx := 1` >>

@@ -3319,7 +3319,8 @@ Resume place_store_value_storage_run[equal]:
   fs[expr_val_rel_def] >>
   `val_in_memory dtv v (w2n w) s.vs_memory` by metis_tac[] >>
   `s.vs_alloca_next < dimword (:256)` by
-    (fs[stmt_state_rel_def, alloca_room_def] >> decide_tac) >>
+    (fs[stmt_state_rel_def, alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `w2n w + type_memory_size dtv < dimword (:256)` by
     (first_x_assum (qspec_then `w` mp_tac) >> simp[] >> strip_tac >>
      fs[] >> decide_tac) >>
@@ -3343,7 +3344,8 @@ Resume place_store_value_storage_run[bytes]:
   qpat_assum `!tv. evaluate_type _ sty = SOME tv ==> _`
     (qspec_then `stv` assume_tac) >>
   `s.vs_alloca_next < dimword (:256)` by
-    (fs[stmt_state_rel_def, alloca_room_def] >> decide_tac) >>
+    (fs[stmt_state_rel_def, alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `w2n w + type_memory_size stv < dimword (:256)` by
     (qpat_assum `~is_word_type sty ==> _` mp_tac >>
      impl_tac >- simp[] >>
@@ -3379,7 +3381,8 @@ Resume place_store_value_storage_run[normalize]:
   `val_wf stv v /\ val_wf dtv v` by
     metis_tac[valueTypingMemoryPropsTheory.value_has_type_memory_wf] >>
   `s.vs_alloca_next < dimword (:256)` by
-    (fs[stmt_state_rel_def, alloca_room_def] >> decide_tac) >>
+    (fs[stmt_state_rel_def, alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `w2n sw + type_memory_size stv < dimword (:256)` by
     (qpat_x_assum `!sw. eval_operand op s = SOME sw ==> _` (qspec_then `sw` mp_tac) >>
      simp[] >> strip_tac >> gvs[] >> decide_tac) >>

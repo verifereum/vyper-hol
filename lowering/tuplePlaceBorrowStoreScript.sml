@@ -76,7 +76,8 @@ Resume tuple_place_equal_storage_run_memory[equal]:
   fs[expr_val_rel_def] >>
   `val_in_memory stv v (w2n w) s.vs_memory` by metis_tac[] >>
   `s.vs_alloca_next < dimword (:256)` by
-    (fs[stmt_state_rel_def, alloca_room_def] >> decide_tac) >>
+    (fs[stmt_state_rel_def, alloca_room_def,
+         wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `w2n w + type_memory_size stv < dimword (:256)` by
     (first_x_assum (qspec_then `w` mp_tac) >> simp[] >> strip_tac >> fs[] >> decide_tac) >>
   qspecl_then [`cenv`, `op`, `dst_op`, `dty`, `tr`, `sa`, `sb`, `stv`, `func`, `s`,
