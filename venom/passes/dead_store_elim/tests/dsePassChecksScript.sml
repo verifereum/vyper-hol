@@ -82,25 +82,27 @@ Definition dse_test_mstore_inst_def:
 End
 
 Theorem call_write_location_not_fixed:
-  (bp_get_write_location FEMPTY dse_test_call_inst AddrSp_Memory).ml_size = NONE /\
-  ~ml_is_fixed (bp_get_write_location FEMPTY dse_test_call_inst AddrSp_Memory) /\
-  (bp_get_write_location FEMPTY dse_test_mstore_inst AddrSp_Memory).ml_size = SOME 32 /\
-  ml_is_fixed (bp_get_write_location FEMPTY dse_test_mstore_inst AddrSp_Memory)
+  !dfg.
+    (bp_get_write_location dfg FEMPTY dse_test_call_inst AddrSp_Memory).ml_size = NONE /\
+    ~ml_is_fixed (bp_get_write_location dfg FEMPTY dse_test_call_inst AddrSp_Memory) /\
+    (bp_get_write_location dfg FEMPTY dse_test_mstore_inst AddrSp_Memory).ml_size = SOME 32 /\
+    ml_is_fixed (bp_get_write_location dfg FEMPTY dse_test_mstore_inst AddrSp_Memory)
 Proof
   EVAL_TAC >> simp[w2n_32_256]
 QED
 
 Theorem dret_retfmp_selfdestruct_read_barriers:
-  bp_get_read_location FEMPTY (mk_inst 0 DRET [Lit 0w] []) AddrSp_Memory = ml_undefined /\
-  bp_get_read_location FEMPTY (mk_inst 0 DRET [Lit 0w] []) AddrSp_Storage = ml_undefined /\
-  bp_get_read_location FEMPTY (mk_inst 0 DRET [Lit 0w] []) AddrSp_Transient = ml_undefined /\
-  bp_get_read_location FEMPTY (mk_inst 0 RETFMP [Lit 0w] []) AddrSp_Memory = ml_undefined /\
-  bp_get_read_location FEMPTY (mk_inst 0 RETFMP [Lit 0w] []) AddrSp_Storage = ml_undefined /\
-  bp_get_read_location FEMPTY (mk_inst 0 RETFMP [Lit 0w] []) AddrSp_Transient = ml_undefined /\
-  bp_get_read_location FEMPTY (mk_inst 0 SELFDESTRUCT [Lit 0w] []) AddrSp_Storage = ml_undefined /\
-  bp_get_read_location FEMPTY (mk_inst 0 SELFDESTRUCT [Lit 0w] []) AddrSp_Transient = ml_undefined
+  !dfg.
+    bp_get_read_location dfg FEMPTY (mk_inst 0 DRET [Lit 0w] []) AddrSp_Memory = ml_undefined /\
+    bp_get_read_location dfg FEMPTY (mk_inst 0 DRET [Lit 0w] []) AddrSp_Storage = ml_undefined /\
+    bp_get_read_location dfg FEMPTY (mk_inst 0 DRET [Lit 0w] []) AddrSp_Transient = ml_undefined /\
+    bp_get_read_location dfg FEMPTY (mk_inst 0 RETFMP [Lit 0w] []) AddrSp_Memory = ml_undefined /\
+    bp_get_read_location dfg FEMPTY (mk_inst 0 RETFMP [Lit 0w] []) AddrSp_Storage = ml_undefined /\
+    bp_get_read_location dfg FEMPTY (mk_inst 0 RETFMP [Lit 0w] []) AddrSp_Transient = ml_undefined /\
+    bp_get_read_location dfg FEMPTY (mk_inst 0 SELFDESTRUCT [Lit 0w] []) AddrSp_Storage = ml_undefined /\
+    bp_get_read_location dfg FEMPTY (mk_inst 0 SELFDESTRUCT [Lit 0w] []) AddrSp_Transient = ml_undefined
 Proof
-  EVAL_TAC
+  simp[mk_inst_def, bp_get_read_location_def]
 QED
 
 Definition dse_zero_copy_fn_def:
@@ -115,22 +117,23 @@ Definition dse_zero_copy_fn_def:
 End
 
 Theorem zero_size_write_not_dead_store:
-  (bp_get_write_location FEMPTY
+  (!dfg. (bp_get_write_location dfg FEMPTY
      (EL 0 (HD dse_zero_copy_fn.fn_blocks).bb_instructions)
-     AddrSp_Memory).ml_size = SOME 0 /\
+     AddrSp_Memory).ml_size = SOME 0) /\
   ~all_dead_stores {0} (cfg_analyze dse_zero_copy_fn) FEMPTY FEMPTY
      AddrSp_Memory dse_zero_copy_fn
 Proof
-  `(bp_get_write_location FEMPTY
-     (EL 0 (HD dse_zero_copy_fn.fn_blocks).bb_instructions)
-     AddrSp_Memory).ml_size = SOME 0` by (EVAL_TAC >> simp[w2n_0_256]) >>
-  simp[] >> strip_tac >> fs[all_dead_stores_def] >>
-  qpat_x_assum `MEM bb _` mp_tac >>
-  qpat_x_assum `inst_idx < _` mp_tac >>
-  qpat_x_assum `(EL inst_idx _).inst_id = 0` mp_tac >>
-  simp[dse_zero_copy_fn_def, mk_raw_function_def] >>
-  rpt strip_tac >> gvs[] >>
-  Cases_on `inst_idx` >> gvs[dse_zero_copy_fn_def, mk_raw_function_def] >>
+  conj_asm1_tac
+  >- simp[dse_zero_copy_fn_def, mk_raw_function_def, bp_get_write_location_def,
+          is_raw_fmp_opcode_def, venomEffectsTheory.write_effects_def, mem_write_ops_def,
+          bp_segment_from_ops_def, w2n_0_256] >>
+  first_x_assum (qspec_then `dfg_build_function dse_zero_copy_fn` assume_tac) >>
+  strip_tac >>
+  qpat_x_assum `all_dead_stores _ _ _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [all_dead_stores_def]) >>
+  gvs[dse_zero_copy_fn_def, mk_raw_function_def] >>
+  Cases_on `inst_idx`
+  >- gvs[] >>
   Cases_on `n` >> gvs[]
 QED
 

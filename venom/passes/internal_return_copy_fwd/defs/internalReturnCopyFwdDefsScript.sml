@@ -182,7 +182,7 @@ Definition ircf_try_forward_def:
                   (* Check no clobber between copy and last use *)
                   if actual_idxs <> [] then
                     let last_use_idx = FOLDL MAX 0 actual_idxs in
-                    let src_loc = bp_get_read_location ctx.icf_bp
+                    let src_loc = bp_get_read_location ctx.icf_dfg ctx.icf_bp
                                     copy_inst AddrSp_Memory in
                     if src_loc.ml_size <> SOME 0 then
                       if EXISTS (\i.
@@ -195,7 +195,7 @@ Definition ircf_try_forward_def:
                           else if Eff_MEMORY NOTIN
                                   write_effects inst.inst_opcode then F
                           else
-                            let wloc = bp_get_write_location ctx.icf_bp
+                            let wloc = bp_get_write_location ctx.icf_dfg ctx.icf_bp
                                          inst AddrSp_Memory in
                             ma_may_alias ctx.icf_aliases src_loc wloc)
                         (COUNT_LIST (last_use_idx - copy_idx - 1))

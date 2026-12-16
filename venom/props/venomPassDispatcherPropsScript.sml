@@ -1269,14 +1269,13 @@ Proof
       metis_tac[])
   >~ [`sccpDefs$sccp_function _ = SOME _`]
   >- (gvs[sccpDefsTheory.sccp_function_def, AllCaseEqs(),
-           passSharedDefsTheory.clear_nops_function_def,
-           passSharedDefsTheory.clear_nops_block_def,
            passTransformTheory.analysis_function_transform_def,
            passTransformTheory.analysis_block_transform_def,
            passTransformTheory.function_map_transform_def,
-           MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER, indexedListsTheory.MEM_MAPi] >>
-      rpt strip_tac >> gvs[] >>
-      drule_all sccp_inst_invoke >> strip_tac >>
+           MEM_FLAT, PULL_EXISTS, MEM_MAP, indexedListsTheory.MEM_MAPi] >>
+      rpt strip_tac >> gvs[AllCaseEqs()]
+      >~ [`(sccpDefs$sccp_inst _ _).inst_opcode = INVOKE`]
+      >- (drule_all sccp_inst_invoke >> strip_tac >> metis_tac[EL_MEM]) >>
       metis_tac[EL_MEM])
   >~ [`rtaDefs$rta_transform_function_supply _ _ = _`]
   >- (gvs[rtaDefsTheory.rta_transform_function_supply_def,

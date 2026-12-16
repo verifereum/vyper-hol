@@ -56,20 +56,23 @@ Proof
 QED
 
 Theorem dse_account_write_location:
-  dse_account_opcode inst.inst_opcode ==>
-  bp_get_write_location bp inst sp = ml_empty
+  !dfg.
+    dse_account_opcode inst.inst_opcode ==>
+    bp_get_write_location dfg bp inst sp = ml_empty
 Proof
-  simp[dse_account_opcode_def] >> strip_tac >> Cases_on `sp` >>
+  simp[dse_account_opcode_def] >> rpt strip_tac >> Cases_on `sp` >>
   simp[bp_get_write_location_def, is_raw_fmp_opcode_def,
        write_effects_def, empty_effects_def]
 QED
 
 Theorem dse_account_no_clobber:
-  dse_account_opcode inst.inst_opcode /\ loc.ml_size = SOME n /\ 0 < n ==>
-  ~dse_inst_clobbers bp sp loc inst
+  !dfg.
+    dse_account_opcode inst.inst_opcode /\ loc.ml_size = SOME n /\ 0 < n ==>
+    ~dse_inst_clobbers dfg bp sp loc inst
 Proof
-  strip_tac >> drule dse_account_write_location >>
-  disch_then (qspec_then `sp` assume_tac) >>
+  gen_tac >> strip_tac >>
+  `bp_get_write_location dfg bp inst sp = ml_empty` by
+    simp[dse_account_write_location] >>
   simp[dse_inst_clobbers_def, ml_empty_def, completely_contains_def]
 QED
 

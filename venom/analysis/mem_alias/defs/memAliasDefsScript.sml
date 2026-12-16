@@ -77,9 +77,9 @@ End
 (* Analyze one instruction: add its read and write locations to alias sets.
  * Matches Python _analyze_instruction. *)
 Definition ma_analyze_inst_def:
-  ma_analyze_inst bp_result addr_sp (sets : alias_sets) inst =
-    let rloc = bp_get_read_location bp_result inst addr_sp in
-    let wloc = bp_get_write_location bp_result inst addr_sp in
+  ma_analyze_inst dfg bp_result addr_sp (sets : alias_sets) inst =
+    let rloc = bp_get_read_location dfg bp_result inst addr_sp in
+    let wloc = bp_get_write_location dfg bp_result inst addr_sp in
     let sets1 = if rloc = ml_empty ∨ rloc = ml_undefined then sets
                 else ma_add_location sets rloc in
     let sets2 = if wloc = ml_empty ∨ wloc = ml_undefined then sets1
@@ -91,10 +91,10 @@ End
 
 (* Process all instructions in a block. *)
 Definition ma_analyze_block_def:
-  ma_analyze_block bp_result addr_sp sets [] = sets ∧
-  ma_analyze_block bp_result addr_sp sets (inst::insts) =
-    ma_analyze_block bp_result addr_sp
-      (ma_analyze_inst bp_result addr_sp sets inst) insts
+  ma_analyze_block dfg bp_result addr_sp sets [] = sets ∧
+  ma_analyze_block dfg bp_result addr_sp sets (inst::insts) =
+    ma_analyze_block dfg bp_result addr_sp
+      (ma_analyze_inst dfg bp_result addr_sp sets inst) insts
 End
 
 (* ===== Function-Level Analysis ===== *)
@@ -102,17 +102,17 @@ End
 (* Analyze all blocks in a function.
  * Matches Python analyze. *)
 Definition ma_analyze_blocks_def:
-  ma_analyze_blocks bp_result addr_sp sets [] = sets ∧
-  ma_analyze_blocks bp_result addr_sp sets (bb::bbs) =
-    ma_analyze_blocks bp_result addr_sp
-      (ma_analyze_block bp_result addr_sp sets bb.bb_instructions) bbs
+  ma_analyze_blocks dfg bp_result addr_sp sets [] = sets ∧
+  ma_analyze_blocks dfg bp_result addr_sp sets (bb::bbs) =
+    ma_analyze_blocks dfg bp_result addr_sp
+      (ma_analyze_block dfg bp_result addr_sp sets bb.bb_instructions) bbs
 End
 
 (* Top-level entry point.
  * bp_result comes from bp_analyze (base pointer analysis). *)
 Definition ma_analyze_def:
   ma_analyze bp_result fn addr_sp =
-    ma_analyze_blocks bp_result addr_sp FEMPTY fn.fn_blocks
+    ma_analyze_blocks (dfg_build_function fn) bp_result addr_sp FEMPTY fn.fn_blocks
 End
 
 (* ===== Query: May-Alias ===== *)
