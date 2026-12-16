@@ -191,7 +191,7 @@ Proof
        abi_decode_context_pre ctx func ce env ty tv limit_st start.cs_next_var
          (scratch UNION {a | d <= a /\ a < d+type_memory_bytes ce ty})
          (abi_decode_sites ready.cs_next_id final.cs_next_id) ready
-         (FST ops) (Lit 0w) (FST (SND ops)) (SND (SND ops)) (p+32) bs 0 d prepared` by
+         (FST ops) (FST (SND ops)) (Lit 0w) (SND (SND ops)) (p+32) bs 0 d prepared` by
         (irule abi_decode_builtin_context >> simp[Abbr `scratch`, word_add_n2w] >>
          qexistsl [`data`, `abi_size_bound ce.ce_struct_fields ty`,
            `abi_static_size ce.ce_struct_fields ty`] >>
@@ -211,7 +211,7 @@ Proof
       `abi_decode_context_pre ctx func ce env ty tv limit_st ready.cs_next_var
         (scratch UNION {a | d <= a /\ a < d+type_memory_bytes ce ty})
         (abi_decode_sites ready.cs_next_id final.cs_next_id) ready
-        (FST ops) (Lit 0w) (FST (SND ops)) (SND (SND ops)) (p+32) bs 0 d prepared` by
+        (FST ops) (FST (SND ops)) (Lit 0w) (SND (SND ops)) (p+32) bs 0 d prepared` by
         (pure_rewrite_tac[abi_decode_context_pre_def, LESS_EQ_REFL, AND_CLAUSES] >>
          rpt conj_tac >> first_assum ACCEPT_TAC) >>
       drule_all abi_decode_owned_recursive_contract >> strip_tac >>
