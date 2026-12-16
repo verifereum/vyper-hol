@@ -403,7 +403,7 @@ Proof
   metis_tac[listTheory.MEM_EL]
 QED
 
-Theorem encoding_wf_splice[local]:
+Theorem encoding_wf_splice:
   asm_splice_ok pat repl /\ asm_encoding_wf (pfx ++ pat ++ sfx) ==>
   asm_encoding_wf (pfx ++ repl ++ sfx)
 Proof
@@ -530,7 +530,7 @@ Proof
   simp[listTheory.EVERY_MEM, listTheory.EXISTS_MEM] >> metis_tac[]
 QED
 
-Theorem data_discipline_splice[local]:
+Theorem data_discipline_splice:
   pat <> [] /\ EVERY (\i. ~is_data_inst i) (pat ++ repl) /\
   asm_data_at_end (pfx ++ pat ++ sfx) /\
   (!i. i < LENGTH (pfx ++ pat ++ sfx) /\ is_data_inst (EL i (pfx ++ pat ++ sfx)) ==>
@@ -570,7 +570,7 @@ Proof
   Cases_on `h` >> gvs[] >> metis_tac[]
 QED
 
-Theorem labels_unique_splice[local]:
+Theorem labels_unique_splice:
   (!l. ~MEM (AsmLabel l) repl) /\ asm_labels_unique (pfx ++ pat ++ sfx) ==>
   asm_labels_unique (pfx ++ repl ++ sfx)
 Proof
@@ -585,6 +585,53 @@ Proof
   simp[asm_label_refs_def, listTheory.MAP_APPEND, listTheory.FLAT_APPEND]
 QED
 
+Theorem splice_filter_data:
+  asm_splice_ok pat repl ==>
+  FILTER is_data_inst (pfx ++ repl ++ sfx) =
+  FILTER is_data_inst (pfx ++ pat ++ sfx)
+Proof
+  simp[asm_splice_ok_def, listTheory.EVERY_APPEND,
+       listTheory.FILTER_APPEND_DISTRIB, listTheory.FILTER_EQ_NIL] >>
+  metis_tac[listTheory.FILTER_EQ_NIL]
+QED
+
+Theorem splice_data_label_mem:
+  asm_splice_ok pat repl ==>
+  (MEM (AsmDataLabel l) (pfx ++ repl ++ sfx) <=>
+   MEM (AsmDataLabel l) (pfx ++ pat ++ sfx))
+Proof
+  strip_tac >> mp_tac splice_filter_data >> asm_rewrite_tac[] >>
+  disch_then (mp_tac o AP_TERM ``MEM (AsmDataLabel l)``) >>
+  simp[listTheory.MEM_FILTER, is_data_inst_def] >> metis_tac[]
+QED
+
+Theorem splice_label_refs_subset:
+  asm_splice_ok pat repl /\ MEM l (asm_label_refs (pfx ++ repl ++ sfx)) ==>
+  MEM l (asm_label_refs (pfx ++ pat ++ sfx))
+Proof
+  simp[asm_splice_ok_def, label_refs_append, listTheory.MEM_APPEND] >> metis_tac[]
+QED
+
+Theorem splice_label_membership:
+  asm_splice_ok pat repl /\
+  (!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pfx ++ repl ++ sfx))) /\
+  (!l. MEM (AsmLabel l) (pfx ++ pat ++ sfx) ==>
+       ~MEM (AsmDataHeader l) (pfx ++ pat ++ sfx)) /\
+  (!l. MEM l (asm_label_refs (pfx ++ pat ++ sfx)) ==>
+       MEM (AsmLabel l) (pfx ++ pat ++ sfx) \/
+       MEM (AsmDataHeader l) (pfx ++ pat ++ sfx)) ==>
+  (!l. MEM (AsmLabel l) (pfx ++ repl ++ sfx) ==>
+       ~MEM (AsmDataHeader l) (pfx ++ repl ++ sfx)) /\
+  (!l. MEM l (asm_label_refs (pfx ++ repl ++ sfx)) ==>
+       MEM (AsmLabel l) (pfx ++ repl ++ sfx) \/
+       MEM (AsmDataHeader l) (pfx ++ repl ++ sfx))
+Proof
+  simp[asm_splice_ok_def, listTheory.EVERY_APPEND] >> strip_tac >>
+  `(!l. ~MEM (AsmDataHeader l) pat) /\ (!l. ~MEM (AsmDataHeader l) repl)`
+    by metis_tac[nondata_no_header] >>
+  fs[listTheory.MEM_APPEND, label_refs_append] >> metis_tac[]
+QED
+
 Theorem splice_structural_membership[local]:
   asm_splice_ok pat repl /\
   (!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pfx ++ repl ++ sfx))) /\
@@ -596,14 +643,14 @@ Theorem splice_structural_membership[local]:
   (!l. ~MEM (AsmDataLabel l) (pfx ++ repl ++ sfx)) /\
   FILTER is_data_inst (pfx ++ repl ++ sfx) = FILTER is_data_inst (pfx ++ pat ++ sfx)
 Proof
-  simp[asm_splice_ok_def, listTheory.EVERY_APPEND] >> strip_tac >>
-  drule nondata_no_header >> strip_tac >>
-  `FILTER is_data_inst pat = [] /\ FILTER is_data_inst repl = []`
-    by simp[listTheory.FILTER_EQ_NIL] >>
-  `(!l. ~MEM (AsmDataHeader l) pat) /\ (!l. ~MEM (AsmDataLabel l) pat)` by
-    (irule nondata_no_header >> simp[]) >>
-  gvs[asm_static_wf_def, listTheory.MEM_APPEND, label_refs_append,
-      listTheory.FILTER_APPEND_DISTRIB] >> metis_tac[]
+  strip_tac >>
+  mp_tac splice_filter_data >> asm_rewrite_tac[] >> strip_tac >>
+  `!l. MEM (AsmDataLabel l) (pfx ++ repl ++ sfx) <=>
+       MEM (AsmDataLabel l) (pfx ++ pat ++ sfx)`
+    by metis_tac[splice_data_label_mem] >>
+  qpat_x_assum `asm_static_wf _`
+    (strip_assume_tac o REWRITE_RULE [asm_static_wf_def]) >>
+  drule_all splice_label_membership >> metis_tac[]
 QED
 
 Theorem asm_splice_static_wf:
