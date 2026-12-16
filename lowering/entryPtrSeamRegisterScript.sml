@@ -2068,7 +2068,7 @@ Proof
   asm_simp_tac (srw_ss()) [Abbr `ready`]
 QED
 
-Theorem registration_member_cuts[local]:
+Theorem registration_member_cuts:
   compile_getelemptr_abi (Lit 4w) dyn off CALLDATALOAD (Lit 0w) (Lit 0w)
     st = (src,mid) /\
   (if dyn then compile_abi_arg_ptr_guard CALLDATALOAD src (Lit 4w) mid = ((),prepared)
@@ -2107,6 +2107,301 @@ Proof
      imp_res_tac entryDecodeStructureTheory.emit_op_next_id >> fs[]) >>
   Cases_on `dyn` >> fs[] >>
   drule calldataRegistrationExecTheory.registration_ptr_guard_code >> simp[]
+QED
+
+Theorem registration_actual_argument_prepare_joint:
+  compile_getelemptr_abi (Lit 4w) dyn h CALLDATALOAD (Lit 0w) (Lit 0w) st = (src,mid) /\
+  (if dyn then compile_abi_arg_ptr_guard CALLDATALOAD src (Lit 4w) mid = ((),before_alloc)
+   else before_alloc = mid) /\
+  compile_alloc_buffer n before_alloc = (buf,first) /\
+  fn_has_code st mid fn /\ fn_has_code mid before_alloc fn /\
+  fn_has_code before_alloc first fn /\ fn_inst_ids_distinct fn /\
+  before_alloc.cs_next_id = st.cs_next_id + (if dyn then 6 else 1) /\
+  first.cs_next_id = before_alloc.cs_next_id + 1 /\
+  first.cs_next_var = before_alloc.cs_next_var + 1 /\
+  (dyn ==> abi_decode_load CALLDATALOAD (n2w (4+h) : bytes32) s = n2w delta /\
+    4+delta < dimword (:256)) /\
+  srcpos = 4 + (if dyn then delta else h) /\
+  n < dimword (:256) /\ unit_alloca_budget ctx < dimword (:256) /\
+  (!id entry. FLOOKUP s.vs_allocas id = SOME entry ==> id < st.cs_next_id) /\
+  alloca_inv s /\ alloca_frontier_inv ctx fn site s /\
+  fresh_vars_wrt st s /\ allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s /\
+     s.vs_alloca_next + pending_alloca_size fn s <= w2n s.vs_initial_fmp) /\
+  ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
+  s.vs_inst_idx = LENGTH st.cs_current_insts ==>
+  ?ready H u q p.
+    buf.buf_operand = Var q /\
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+      (s,G,tn) [] (OK ready,H,u)) /\
+    lookup_var q ready = SOME (n2w p) /\
+    eval_operand src ready = SOME (n2w srcpos) /\
+    abi_decoder_operand_live first.cs_next_var src /\
+    abi_decoder_operand_live first.cs_next_var (Var q) /\
+    st.cs_next_var <= first.cs_next_var /\
+    op_taint u src = {} /\ op_prov H src = NONE /\
+    ptr_covers H u q ready n /\ p + n < dimword (:256) /\
+    FLOOKUP ready.vs_allocas before_alloc.cs_next_id = SOME (p,n) /\
+    (!id. id <> before_alloc.cs_next_id ==>
+      FLOOKUP ready.vs_allocas id = FLOOKUP s.vs_allocas id) /\
+    (!id entry. FLOOKUP ready.vs_allocas id = SOME entry ==> id < first.cs_next_id) /\
+    (!id. first.cs_next_id <= id ==> FLOOKUP ready.vs_allocas id = NONE) /\
+    alloca_inv ready /\ alloca_frontier_inv ctx fn site ready /\
+    allocas_from lo ready /\ lo <= ready.vs_alloca_next /\ fresh_vars_wrt first ready /\
+    (ctx_has_dalloca ctx ==> allocas_below_fmp ready /\
+      ready.vs_alloca_next + pending_alloca_size fn ready <= w2n ready.vs_initial_fmp) /\
+    s.vs_alloca_next <= ready.vs_alloca_next /\
+    ready.vs_current_bb = first.cs_current_bb /\ ~ready.vs_halted /\
+    ready.vs_inst_idx = LENGTH first.cs_current_insts /\
+    (!op. abi_decoder_operand_live st.cs_next_var op ==>
+      eval_operand op ready = eval_operand op s) /\
+    (!x k. ptr_covers G tn x s k ==> ptr_covers H u x ready k) /\
+    ready.vs_data_section = s.vs_data_section /\ ready.vs_code = s.vs_code /\
+    ready.vs_call_ctx = s.vs_call_ctx /\ ready.vs_accounts = s.vs_accounts /\
+    ready.vs_transient = s.vs_transient /\ ready.vs_logs = s.vs_logs /\
+    ready.vs_outcomes = s.vs_outcomes /\ ready.vs_requests = s.vs_requests /\
+    ready.vs_pending_deletions = s.vs_pending_deletions /\ ready.vs_tx_ctx = s.vs_tx_ctx /\
+    ready.vs_block_ctx = s.vs_block_ctx /\ ready.vs_fmp = s.vs_fmp /\
+    ready.vs_gas_readings = s.vs_gas_readings /\
+    u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
+    (!tv0 v0 p0. val_wf tv0 v0 /\
+      (!i. p0 <= i /\ i < p0 + val_footprint tv0 v0 ==> i < s.vs_alloca_next) /\
+      (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+        val_in_memory tv0 v0 p0 mem) ==>
+      !mem. mem_agree_outside u.t_mem ready.vs_memory mem ==>
+        val_in_memory tv0 v0 p0 mem) /\
+    (!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
+      !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s)
+Proof
+  disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
+    (strip_tac >> res_tac >> simp[]) >>
+  drule_all registration_guarded_member_address_joint >>
+  disch_then (qspecl_then [`tn`,`PG`,`G`]
+    (qx_choosel_then [`prepared`,`H0`,`u0`] strip_assume_tac)) >>
+  `alloca_inv prepared /\ alloca_frontier_inv ctx fn site prepared` by
+    (drule_all calldataDynOwnedTheory.calldata_alloca_invariants_fields >> simp[]) >>
+  `st.cs_next_id <= before_alloc.cs_next_id` by
+    (Cases_on `dyn` >> asm_rewrite_tac [] >> decide_tac) >>
+  `!entry. FLOOKUP prepared.vs_allocas before_alloc.cs_next_id = SOME entry ==>
+    ?p. entry = (p,n) /\ p+n < dimword (:256)` by
+    (rpt strip_tac >>
+     `FLOOKUP s.vs_allocas before_alloc.cs_next_id = SOME entry` by
+       (qpat_assum `FLOOKUP prepared.vs_allocas before_alloc.cs_next_id = SOME entry`
+          (ACCEPT_TAC o REWRITE_RULE [ASSUME ``prepared.vs_allocas = s.vs_allocas``])) >>
+     qpat_assum `!id e. FLOOKUP s.vs_allocas id = SOME e ==> _`
+       (drule_then ASSUME_TAC) >>
+     `F` by decide_tac >> simp[]) >>
+  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn))` by
+    fs[fn_inst_ids_distinct_def, venomInstTheory.fn_insts_def,
+       registration_fn_insts_blocks_inst_ids] >>
+  drule_all registration_alloc_buffer_ptr >>
+  disch_then (qspecl_then [`u0`,`PG`,`H0`]
+    (qx_choosel_then [`raw`,`H`,`u`,`q`,`p`] strip_assume_tac)) >>
+  `emit_op ALLOCA [Lit (n2w (n))] before_alloc = (Var q,first)` by
+    (qpat_x_assum `compile_alloc_buffer _ _ = _` mp_tac >>
+     simp[contextTheory.compile_alloc_buffer_def, comp_bind_def, comp_return_def] >>
+     pairarg_tac >> simp[] >> strip_tac >> gvs[]) >>
+  `q = STRING #"%" (toString before_alloc.cs_next_var)` by
+    (drule emitHelperPropsTheory.emitted_insts_emit_op >> simp[]) >>
+  `allocas_from lo prepared /\ (ctx_has_dalloca ctx ==> allocas_below_fmp prepared)` by
+    (pure_rewrite_tac [allocas_from_def, allocas_below_fmp_def,
+       ASSUME ``prepared.vs_allocas = s.vs_allocas``, ASSUME ``prepared.vs_fmp = s.vs_fmp``,
+       ASSUME ``prepared.vs_initial_fmp = s.vs_initial_fmp``] >>
+     conj_tac
+     >- qpat_assum `allocas_from lo s` (ACCEPT_TAC o REWRITE_RULE [allocas_from_def]) >>
+     qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s`
+       (ACCEPT_TAC o REWRITE_RULE [allocas_below_fmp_def])) >>
+  qabbrev_tac `ready = raw with vs_inst_idx := LENGTH first.cs_current_insts` >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (prepared,H0,u0) [] (OK ready,H,u)` by
+    (drule_at (Pat `emit_op`) registration_alloc_buffer_origin >>
+     disch_then (drule_at (Pat `run_inst_seq`)) >>
+     disch_then (drule_at (Pat `fn_has_code`)) >>
+     disch_then (drule_at (Pat `allocas_from`)) >>
+     simp[Abbr `ready`]) >>
+  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+    (s,G,tn) [] (OK ready,H,u)` by
+    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >>
+     qpat_assum `!D explicit. gas_origin_ptr_path _ (prepared,H0,u0) _ _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
+     metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
+  `step_inst_base (mk_inst before_alloc.cs_next_id ALLOCA
+        [Lit (n2w (n))] [q]) prepared = OK raw` by
+    (qpat_assum `emit_op ALLOCA _ _ = _`
+       (mp_then Any strip_assume_tac emitHelperPropsTheory.emitted_insts_emit_op) >>
+     qpat_assum `run_inst_seq (emitted_insts before_alloc first) prepared = OK raw`
+       mp_tac >>
+     qpat_assum `emitted_insts before_alloc first = _`
+       (fn th => pure_rewrite_tac [th,run_inst_seq_def]) >>
+     Cases_on `step_inst_base
+       (mk_inst (st.cs_next_id + (if dyn then 6 else 1)) ALLOCA
+         [Lit (n2w (n))]
+         [STRING #"%" (toString before_alloc.cs_next_var)]) prepared` >> simp[]) >>
+  `allocas_from lo raw` by
+    (qpat_assum `step_inst_base _ prepared = OK raw`
+       (assume_tac o SIMP_RULE (srw_ss()) [step_inst_base_opcode_eqs,mk_inst_def]) >>
+     `lo <= prepared.vs_alloca_next` by asm_rewrite_tac [] >>
+     drule_all decoderAllocationBoundsPtrTheory.exec_alloca_preserves_allocas_from >>
+     simp[]) >>
+  `first.cs_current_bb = before_alloc.cs_current_bb` by
+    (drule emit_op_same_blocks >> simp[same_blocks_def]) >>
+  `alloca_inv ready /\ alloca_frontier_inv ctx fn site ready /\
+    allocas_from lo ready /\ fresh_vars_wrt first ready /\
+    ready.vs_current_bb = first.cs_current_bb /\ ~ready.vs_halted /\
+    ready.vs_inst_idx = LENGTH first.cs_current_insts /\
+    s.vs_alloca_next <= ready.vs_alloca_next /\
+    ready.vs_fmp = s.vs_fmp /\ ready.vs_call_ctx = s.vs_call_ctx /\
+    ready.vs_data_section = s.vs_data_section` by
+    (simp[Abbr `ready`,allocas_from_def,fresh_vars_wrt_def] >>
+     drule_all calldataDynOwnedTheory.calldata_alloca_invariants_fields >> simp[]) >>
+  `!id. FLOOKUP ready.vs_allocas id =
+    if id = before_alloc.cs_next_id then SOME (p,n)
+    else FLOOKUP s.vs_allocas id` by
+    (gen_tac >> Cases_on `id = before_alloc.cs_next_id`
+     >- (simp_tac (srw_ss()) [Abbr `ready`, ASSUME ``id = before_alloc.cs_next_id``] >>
+         first_assum ACCEPT_TAC) >>
+     qpat_assum `!id. id <> before_alloc.cs_next_id ==> FLOOKUP raw.vs_allocas id = _`
+       (qspec_then `id` mp_tac) >>
+     simp[Abbr `ready`]) >>
+  `!id entry. FLOOKUP ready.vs_allocas id = SOME entry ==> id < first.cs_next_id` by
+    (rpt gen_tac >>
+     qpat_assum `!id. FLOOKUP ready.vs_allocas id = _`
+       (qspec_then `id` (fn th => pure_rewrite_tac [th])) >>
+     Cases_on `id = before_alloc.cs_next_id` >> simp[] >>
+     strip_tac >> res_tac >> decide_tac) >>
+  `!id. first.cs_next_id <= id ==> FLOOKUP ready.vs_allocas id = NONE` by
+    (rpt strip_tac >> Cases_on `FLOOKUP ready.vs_allocas id` >> simp[] >>
+     qpat_assum `!id entry. FLOOKUP ready.vs_allocas id = SOME entry ==> _`
+       (drule_then assume_tac) >> decide_tac) >>
+  `!x. not_fresh_at before_alloc x ==> x <> q` by
+    simp[not_fresh_at_def,ASCIInumbersTheory.toString_11] >>
+  `eval_operand src ready = SOME (n2w srcpos) /\
+    abi_decoder_operand_live first.cs_next_var src /\
+    op_taint u src = {} /\ op_prov H src = NONE` by
+    (conj_tac
+     >- (qpat_assum `!op. abi_decoder_operand_live before_alloc.cs_next_var op ==> _`
+           (qspec_then `src` mp_tac) >>
+         simp[Abbr `ready`,instIdxIndepTheory.eval_op_inst_idx]) >>
+     conj_tac
+     >- (irule abiDecoderReentryTheory.abi_decoder_operand_live_mono >>
+         qexists_tac `before_alloc.cs_next_var` >> simp[]) >>
+     `!x. src = Var x ==> x <> q` by
+       (gen_tac >> disch_tac >>
+        qpat_assum `abi_decoder_operand_live before_alloc.cs_next_var src`
+          (assume_tac o REWRITE_RULE [ASSUME ``src = Var x``,
+            calldataDynOwnedTheory.calldata_operand_live_not_fresh]) >>
+        qpat_assum `!x. not_fresh_at before_alloc x ==> x <> q`
+          (drule_then ACCEPT_TAC)) >>
+     pure_rewrite_tac [ASSUME ``u = step_taint
+         (mk_inst before_alloc.cs_next_id ALLOCA [Lit (n2w (n))] [q])
+         prepared raw u0``, ASSUME ``H = step_prov PG H0
+         (mk_inst before_alloc.cs_next_id ALLOCA [Lit (n2w (n))] [q]) raw``] >>
+     drule bodyPtrIfExpAllocSourceTheory.alloca_step_operand_taint >>
+     drule bodyPtrIfExpAllocSourceTheory.alloca_step_operand_prov >> simp[]) >>
+  `lookup_var q ready = SOME (n2w p) /\ ptr_covers H u q ready (n)` by
+    (simp_tac (srw_ss()) [Abbr `ready`,
+       ghostPcTransportPtrTheory.ptr_covers_inst_idx,
+       blockPrefixEquivTheory.lookup_var_set_inst_idx] >>
+     conj_tac >> first_assum ACCEPT_TAC) >>
+  `abi_decoder_operand_live first.cs_next_var (Var q)` by
+    (rewrite_tac [calldataDynOwnedTheory.calldata_operand_live_not_fresh] >>
+     `eval_operand (Var q) ready = SOME (n2w p)` by simp[eval_operand_def] >>
+     drule_at (Pat `eval_operand`) calldataClampPtrTheory.evaluated_operand_not_fresh >>
+     simp[]) >>
+  `!op. abi_decoder_operand_live st.cs_next_var op ==>
+    eval_operand op ready = eval_operand op s` by
+    (rpt strip_tac >>
+     `abi_decoder_operand_live before_alloc.cs_next_var op` by
+       (irule abiDecoderReentryTheory.abi_decoder_operand_live_mono >>
+        qexists_tac `st.cs_next_var` >> simp[]) >>
+     qpat_assum `!op. abi_decoder_operand_live before_alloc.cs_next_var op ==> _`
+       (qspec_then `op` mp_tac) >>
+     simp[Abbr `ready`,instIdxIndepTheory.eval_op_inst_idx] >>
+     Cases_on `op` >>
+     fs[eval_operand_def,calldataDynOwnedTheory.calldata_operand_live_not_fresh] >>
+     qpat_assum `!v. not_fresh_at st v ==> _` drule >> simp[]) >>
+  `!x k. ptr_covers G tn x s k ==> ptr_covers H u x ready k` by
+    (rpt gen_tac >> strip_tac >>
+     `?w. eval_operand (Var x) s = SOME w` by
+       (qpat_assum `ptr_covers G tn x s k`
+          (strip_assume_tac o REWRITE_RULE [ptr_covers_def]) >>
+        simp[eval_operand_def]) >>
+     `not_fresh_at st x` by
+       (drule_at (Pat `eval_operand`) calldataClampPtrTheory.evaluated_operand_not_fresh >>
+        simp[]) >>
+     `abi_decoder_operand_live before_alloc.cs_next_var (Var x)` by
+       (irule abiDecoderReentryTheory.abi_decoder_operand_live_mono >>
+        qexists_tac `st.cs_next_var` >>
+        simp[calldataDynOwnedTheory.calldata_operand_live_not_fresh]) >>
+     `x <> q` by
+       (qpat_assum `abi_decoder_operand_live before_alloc.cs_next_var (Var x)`
+          (assume_tac o REWRITE_RULE [calldataDynOwnedTheory.calldata_operand_live_not_fresh]) >>
+        qpat_assum `!x. not_fresh_at before_alloc x ==> x <> q`
+          (drule_then ACCEPT_TAC)) >>
+     `ptr_covers H0 u0 x prepared k` by
+       (qpat_assum `!v. not_fresh_at st v ==> _` (drule_then strip_assume_tac) >>
+        pure_rewrite_tac [ptr_covers_def,
+          ASSUME ``lookup_var x prepared = lookup_var x s``,
+          ASSUME ``op_taint u0 (Var x) = op_taint tn (Var x)``] >>
+        qpat_assum `FLOOKUP H0 x = FLOOKUP G x` (fn th => pure_rewrite_tac [th]) >>
+        qpat_assum `ptr_covers G tn x s k` (ACCEPT_TAC o REWRITE_RULE [ptr_covers_def])) >>
+     qpat_assum `!v k. v <> q /\ _ ==> ptr_covers H u v raw k` drule_all >>
+     simp_tac (srw_ss()) [Abbr `ready`,ghostPcTransportPtrTheory.ptr_covers_inst_idx] >>
+     disch_then ACCEPT_TAC) >>
+  `!tv0 v0 p0. val_wf tv0 v0 /\
+     (!i. p0 <= i /\ i < p0 + val_footprint tv0 v0 ==> i < s.vs_alloca_next) /\
+     (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+       val_in_memory tv0 v0 p0 mem) ==>
+     !mem. mem_agree_outside u.t_mem ready.vs_memory mem ==>
+       val_in_memory tv0 v0 p0 mem` by
+    (rpt gen_tac >> strip_tac >>
+     drule_at (Pat `step_inst_base`) bodyPtrIfExpAllocFrameTheory.alloca_step_robust_below_frontier >>
+     disch_then (qspecl_then [`u0`,`tv0`,`v0`,`p0`] mp_tac) >>
+     simp[Abbr `ready`]) >>
+  `lo <= ready.vs_alloca_next` by decide_tac >>
+  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
+    !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by
+    (gen_tac >> strip_tac >>
+     qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s`
+       (qspec_then `D` irule) >>
+     qpat_assum `!D lower cx f. _ ==> !fuel. ptr_safe_run D lower fuel cx f PG H0 u0 prepared`
+       (qspecl_then [`D`,`lo`,`ctx`,`fn`] irule) >>
+     fs[Abbr `ready`]) >>
+  `ready.vs_accounts = s.vs_accounts /\ ready.vs_transient = s.vs_transient /\
+    ready.vs_logs = s.vs_logs /\ ready.vs_outcomes = s.vs_outcomes /\
+    ready.vs_requests = s.vs_requests /\
+    ready.vs_pending_deletions = s.vs_pending_deletions /\ ready.vs_tx_ctx = s.vs_tx_ctx /\
+    ready.vs_block_ctx = s.vs_block_ctx /\ ready.vs_gas_readings = s.vs_gas_readings` by
+    simp[Abbr `ready`] >>
+  `u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm` by
+    simp[step_taint_def,store_taint_def,adopt_reset_def,imm_taint_def,mk_inst_def] >>
+  `FLOOKUP ready.vs_allocas before_alloc.cs_next_id = SOME (p,n)` by
+    (qpat_assum `!id. FLOOKUP ready.vs_allocas id = _`
+       (qspec_then `before_alloc.cs_next_id` (fn th => pure_rewrite_tac [th])) >> simp[]) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp ready /\
+    ready.vs_alloca_next + pending_alloca_size fn ready <= w2n ready.vs_initial_fmp` by
+    (qpat_assum `!D explicit. gas_origin_ptr_path (D,_,explicit,_,_,_) (s,G,tn) [] (OK ready,H,u)`
+       (qspecl_then [`ARB`,`{}`] assume_tac) >>
+     map_every (fn pat => qpat_assum pat mp_tac)
+       [`gas_origin_ptr_path (ARB,_,{},ctx,fn,PG) (s,G,tn) [] (OK ready,H,u)`,
+        `fn_inst_ids_distinct fn`, `ready.vs_fmp = s.vs_fmp`, `alloca_inv ready`,
+        `ctx_has_dalloca ctx ==> allocas_below_fmp s /\ _`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[decoder_origin_path_room]) >>
+  `ready.vs_code = s.vs_code` by
+    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] (OK ready,H,u)`
+       (qspecl_then [`ARB`,`{}`] assume_tac) >>
+     drule fragGasOriginPtrTheory.gas_origin_ptr_path_projections >> strip_tac >>
+     drule fragGasOriginTheory.gas_origin_path_erase >>
+     simp[fragGasModeTheory.gas_marked_path_def] >> strip_tac >>
+     drule (cj 1 fragGasPathMemTheory.gas_path_mem_exec) >>
+     disch_then (mp_tac o MATCH_MP fragGasPathFrameMemTheory.gas_path_code_labels) >> simp[]) >>
+  `st.cs_next_var <= first.cs_next_var` by decide_tac >>
+  qexistsl_tac [`ready`,`H`,`u`,`q`,`p`] >>
+  rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
+    (rpt strip_tac >>
+     qpat_assum `!id. FLOOKUP ready.vs_allocas id = _`
+       (qspec_then `id` (fn th => pure_rewrite_tac [th])) >> asm_rewrite_tac []))
 QED
 
 Theorem registration_aggregate_singleton_joint:
@@ -2191,217 +2486,26 @@ Proof
   disch_then (qx_choosel_then [`buf`,`before_alloc`,`first`,`src`,`mid`]
     (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
   drule_all registration_member_cuts >> strip_tac >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
-    (strip_tac >> res_tac >> simp[]) >>
-  drule_all registration_guarded_member_address_joint >>
+  drule_all registration_actual_argument_prepare_joint >>
   disch_then (qspecl_then [`tn`,`PG`,`G`]
-    (qx_choosel_then [`prepared`,`H0`,`u0`] strip_assume_tac)) >>
-  `alloca_inv prepared /\ alloca_frontier_inv ctx fn site prepared` by
-    (drule_all calldataDynOwnedTheory.calldata_alloca_invariants_fields >> simp[]) >>
+    (qx_choosel_then [`ready`,`H`,`u`,`q`,`p`] strip_assume_tac)) >>
   `st.cs_next_id <= before_alloc.cs_next_id` by
     (Cases_on `dyn` >> asm_rewrite_tac [] >> decide_tac) >>
-  `!entry. FLOOKUP prepared.vs_allocas before_alloc.cs_next_id = SOME entry ==>
-    ?p. entry = (p,type_memory_size tv) /\ p+type_memory_size tv < dimword (:256)` by
+  `!id entry. FLOOKUP s.vs_allocas id = SOME entry ==>
+    FLOOKUP ready.vs_allocas id = SOME entry` by
     (rpt strip_tac >>
-     `FLOOKUP s.vs_allocas before_alloc.cs_next_id = SOME entry` by
-       (qpat_assum `FLOOKUP prepared.vs_allocas before_alloc.cs_next_id = SOME entry`
-          (ACCEPT_TAC o REWRITE_RULE [ASSUME ``prepared.vs_allocas = s.vs_allocas``])) >>
-     qpat_assum `!id e. FLOOKUP s.vs_allocas id = SOME e ==> _`
-       (drule_then ASSUME_TAC) >>
-     `F` by decide_tac >> simp[]) >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) (fn_insts fn))` by
-    fs[fn_inst_ids_distinct_def, venomInstTheory.fn_insts_def,
-       registration_fn_insts_blocks_inst_ids] >>
-  drule_all registration_alloc_buffer_ptr >>
-  disch_then (qspecl_then [`u0`,`PG`,`H0`]
-    (qx_choosel_then [`raw`,`H`,`u`,`q`,`p`] strip_assume_tac)) >>
-  `emit_op ALLOCA [Lit (n2w (type_memory_size tv))] before_alloc = (Var q,first)` by
-    (qpat_x_assum `compile_alloc_buffer _ _ = _` mp_tac >>
-     simp[contextTheory.compile_alloc_buffer_def, comp_bind_def, comp_return_def] >>
-     pairarg_tac >> simp[] >> strip_tac >> gvs[]) >>
-  `q = STRING #"%" (toString before_alloc.cs_next_var)` by
-    (drule emitHelperPropsTheory.emitted_insts_emit_op >> simp[]) >>
-  `allocas_from lo prepared /\ (ctx_has_dalloca ctx ==> allocas_below_fmp prepared)` by
-    (pure_rewrite_tac [allocas_from_def, allocas_below_fmp_def,
-       ASSUME ``prepared.vs_allocas = s.vs_allocas``, ASSUME ``prepared.vs_fmp = s.vs_fmp``,
-       ASSUME ``prepared.vs_initial_fmp = s.vs_initial_fmp``] >>
-     conj_tac
-     >- qpat_assum `allocas_from lo s` (ACCEPT_TAC o REWRITE_RULE [allocas_from_def]) >>
-     qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s`
-       (ACCEPT_TAC o REWRITE_RULE [allocas_below_fmp_def])) >>
-  qabbrev_tac `ready = raw with vs_inst_idx := LENGTH first.cs_current_insts` >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
-    (prepared,H0,u0) [] (OK ready,H,u)` by
-    (drule_at (Pat `emit_op`) registration_alloc_buffer_origin >>
-     disch_then (drule_at (Pat `run_inst_seq`)) >>
-     disch_then (drule_at (Pat `fn_has_code`)) >>
-     disch_then (drule_at (Pat `allocas_from`)) >>
-     simp[Abbr `ready`]) >>
-  `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
-    (s,G,tn) [] (OK ready,H,u)` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) _ _` mp_tac >>
-     qpat_assum `!D explicit. gas_origin_ptr_path _ (prepared,H0,u0) _ _` mp_tac >>
-     POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
-     metis_tac[gas_origin_ptr_path_append, APPEND_NIL]) >>
-  `step_inst_base (mk_inst before_alloc.cs_next_id ALLOCA
-        [Lit (n2w (type_memory_size tv))] [q]) prepared = OK raw` by
-    (qpat_assum `emit_op ALLOCA _ _ = _`
-       (mp_then Any strip_assume_tac emitHelperPropsTheory.emitted_insts_emit_op) >>
-     qpat_assum `run_inst_seq (emitted_insts before_alloc first) prepared = OK raw`
-       mp_tac >>
-     qpat_assum `emitted_insts before_alloc first = _`
-       (fn th => pure_rewrite_tac [th,run_inst_seq_def]) >>
-     Cases_on `step_inst_base
-       (mk_inst (st.cs_next_id + (if dyn then 6 else 1)) ALLOCA
-         [Lit (n2w (type_memory_size tv))]
-         [STRING #"%" (toString before_alloc.cs_next_var)]) prepared` >> simp[]) >>
-  `allocas_from lo raw` by
-    (qpat_assum `step_inst_base _ prepared = OK raw`
-       (assume_tac o SIMP_RULE (srw_ss()) [step_inst_base_opcode_eqs,mk_inst_def]) >>
-     `lo <= prepared.vs_alloca_next` by asm_rewrite_tac [] >>
-     drule_all decoderAllocationBoundsPtrTheory.exec_alloca_preserves_allocas_from >>
-     simp[]) >>
-  `first.cs_current_bb = before_alloc.cs_current_bb` by
-    (drule emit_op_same_blocks >> simp[same_blocks_def]) >>
-  `alloca_inv ready /\ alloca_frontier_inv ctx fn site ready /\
-    allocas_from lo ready /\ fresh_vars_wrt first ready /\
-    ready.vs_current_bb = first.cs_current_bb /\ ~ready.vs_halted /\
-    ready.vs_inst_idx = LENGTH first.cs_current_insts /\
-    s.vs_alloca_next <= ready.vs_alloca_next /\
-    ready.vs_fmp = s.vs_fmp /\ ready.vs_call_ctx = s.vs_call_ctx /\
-    ready.vs_data_section = s.vs_data_section` by
-    (simp[Abbr `ready`,allocas_from_def,fresh_vars_wrt_def] >>
-     drule_all calldataDynOwnedTheory.calldata_alloca_invariants_fields >> simp[]) >>
-  `!id. FLOOKUP ready.vs_allocas id =
-    if id = before_alloc.cs_next_id then SOME (p,type_memory_size tv)
-    else FLOOKUP s.vs_allocas id` by
-    (gen_tac >> Cases_on `id = before_alloc.cs_next_id`
-     >- (simp_tac (srw_ss()) [Abbr `ready`, ASSUME ``id = before_alloc.cs_next_id``] >>
-         first_assum ACCEPT_TAC) >>
-     qpat_assum `!id. id <> before_alloc.cs_next_id ==> FLOOKUP raw.vs_allocas id = _`
-       (qspec_then `id` mp_tac) >>
-     simp[Abbr `ready`]) >>
-  `!id entry. FLOOKUP ready.vs_allocas id = SOME entry ==> id < first.cs_next_id` by
-    (rpt gen_tac >>
-     qpat_assum `!id. FLOOKUP ready.vs_allocas id = _`
-       (qspec_then `id` (fn th => pure_rewrite_tac [th])) >>
-     Cases_on `id = before_alloc.cs_next_id` >> simp[] >>
-     strip_tac >> res_tac >> decide_tac) >>
-  `!id. first.cs_next_id <= id ==> FLOOKUP ready.vs_allocas id = NONE` by
-    (rpt strip_tac >> Cases_on `FLOOKUP ready.vs_allocas id` >> simp[] >>
-     qpat_assum `!id entry. FLOOKUP ready.vs_allocas id = SOME entry ==> _`
-       (drule_then assume_tac) >> decide_tac) >>
-  `!x. not_fresh_at before_alloc x ==> x <> q` by
-    simp[not_fresh_at_def,ASCIInumbersTheory.toString_11] >>
-  `eval_operand src ready = SOME (n2w srcpos) /\
-    abi_decoder_operand_live first.cs_next_var src /\
-    op_taint u src = {} /\ op_prov H src = NONE` by
-    (conj_tac
-     >- (qpat_assum `!op. abi_decoder_operand_live before_alloc.cs_next_var op ==> _`
-           (qspec_then `src` mp_tac) >>
-         simp[Abbr `ready`,instIdxIndepTheory.eval_op_inst_idx]) >>
-     conj_tac
-     >- (irule abiDecoderReentryTheory.abi_decoder_operand_live_mono >>
-         qexists_tac `before_alloc.cs_next_var` >> simp[]) >>
-     `!x. src = Var x ==> x <> q` by
-       (gen_tac >> disch_tac >>
-        qpat_assum `abi_decoder_operand_live before_alloc.cs_next_var src`
-          (assume_tac o REWRITE_RULE [ASSUME ``src = Var x``,
-            calldataDynOwnedTheory.calldata_operand_live_not_fresh]) >>
-        qpat_assum `!x. not_fresh_at before_alloc x ==> x <> q`
+     `id < st.cs_next_id` by
+       (qpat_assum `!id entry. FLOOKUP s.vs_allocas id = SOME entry ==> _`
           (drule_then ACCEPT_TAC)) >>
-     pure_rewrite_tac [ASSUME ``u = step_taint
-         (mk_inst before_alloc.cs_next_id ALLOCA [Lit (n2w (type_memory_size tv))] [q])
-         prepared raw u0``, ASSUME ``H = step_prov PG H0
-         (mk_inst before_alloc.cs_next_id ALLOCA [Lit (n2w (type_memory_size tv))] [q]) raw``] >>
-     drule bodyPtrIfExpAllocSourceTheory.alloca_step_operand_taint >>
-     drule bodyPtrIfExpAllocSourceTheory.alloca_step_operand_prov >> simp[]) >>
-  `lookup_var q ready = SOME (n2w p) /\ ptr_covers H u q ready (type_memory_size tv)` by
-    (simp_tac (srw_ss()) [Abbr `ready`,
-       ghostPcTransportPtrTheory.ptr_covers_inst_idx,
-       blockPrefixEquivTheory.lookup_var_set_inst_idx] >>
-     conj_tac >> first_assum ACCEPT_TAC) >>
-  `abi_decoder_operand_live first.cs_next_var (Var q)` by
-    (rewrite_tac [calldataDynOwnedTheory.calldata_operand_live_not_fresh] >>
-     `eval_operand (Var q) ready = SOME (n2w p)` by simp[eval_operand_def] >>
-     drule_at (Pat `eval_operand`) calldataClampPtrTheory.evaluated_operand_not_fresh >>
-     simp[]) >>
-  `!op. abi_decoder_operand_live st.cs_next_var op ==>
-    eval_operand op ready = eval_operand op s` by
-    (rpt strip_tac >>
-     `abi_decoder_operand_live before_alloc.cs_next_var op` by
-       (irule abiDecoderReentryTheory.abi_decoder_operand_live_mono >>
-        qexists_tac `st.cs_next_var` >> simp[]) >>
-     qpat_assum `!op. abi_decoder_operand_live before_alloc.cs_next_var op ==> _`
-       (qspec_then `op` mp_tac) >>
-     simp[Abbr `ready`,instIdxIndepTheory.eval_op_inst_idx] >>
-     Cases_on `op` >>
-     fs[eval_operand_def,calldataDynOwnedTheory.calldata_operand_live_not_fresh] >>
-     qpat_assum `!v. not_fresh_at st v ==> _` drule >> simp[]) >>
-  `!x k. ptr_covers G tn x s k ==> ptr_covers H u x ready k` by
-    (rpt gen_tac >> strip_tac >>
-     `?w. eval_operand (Var x) s = SOME w` by
-       (qpat_assum `ptr_covers G tn x s k`
-          (strip_assume_tac o REWRITE_RULE [ptr_covers_def]) >>
-        simp[eval_operand_def]) >>
-     `not_fresh_at st x` by
-       (drule_at (Pat `eval_operand`) calldataClampPtrTheory.evaluated_operand_not_fresh >>
-        simp[]) >>
-     `abi_decoder_operand_live before_alloc.cs_next_var (Var x)` by
-       (irule abiDecoderReentryTheory.abi_decoder_operand_live_mono >>
-        qexists_tac `st.cs_next_var` >>
-        simp[calldataDynOwnedTheory.calldata_operand_live_not_fresh]) >>
-     `x <> q` by
-       (qpat_assum `abi_decoder_operand_live before_alloc.cs_next_var (Var x)`
-          (assume_tac o REWRITE_RULE [calldataDynOwnedTheory.calldata_operand_live_not_fresh]) >>
-        qpat_assum `!x. not_fresh_at before_alloc x ==> x <> q`
-          (drule_then ACCEPT_TAC)) >>
-     `ptr_covers H0 u0 x prepared k` by
-       (qpat_assum `!v. not_fresh_at st v ==> _` (drule_then strip_assume_tac) >>
-        pure_rewrite_tac [ptr_covers_def,
-          ASSUME ``lookup_var x prepared = lookup_var x s``,
-          ASSUME ``op_taint u0 (Var x) = op_taint tn (Var x)``] >>
-        qpat_assum `FLOOKUP H0 x = FLOOKUP G x` (fn th => pure_rewrite_tac [th]) >>
-        qpat_assum `ptr_covers G tn x s k` (ACCEPT_TAC o REWRITE_RULE [ptr_covers_def])) >>
-     qpat_assum `!v k. v <> q /\ _ ==> ptr_covers H u v raw k` drule_all >>
-     simp_tac (srw_ss()) [Abbr `ready`,ghostPcTransportPtrTheory.ptr_covers_inst_idx] >>
-     disch_then ACCEPT_TAC) >>
-  `!tv0 v0 p0. val_wf tv0 v0 /\
-     (!i. p0 <= i /\ i < p0 + val_footprint tv0 v0 ==> i < s.vs_alloca_next) /\
-     (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
-       val_in_memory tv0 v0 p0 mem) ==>
-     !mem. mem_agree_outside u.t_mem ready.vs_memory mem ==>
-       val_in_memory tv0 v0 p0 mem` by
-    (rpt gen_tac >> strip_tac >>
-     drule_at (Pat `step_inst_base`) bodyPtrIfExpAllocFrameTheory.alloca_step_robust_below_frontier >>
-     disch_then (qspecl_then [`u0`,`tv0`,`v0`,`p0`] mp_tac) >>
-     simp[Abbr `ready`]) >>
+     `id <> before_alloc.cs_next_id` by decide_tac >>
+     qpat_assum `!id. id <> before_alloc.cs_next_id ==> _`
+       (drule_then (fn th => pure_rewrite_tac [th])) >> first_assum ACCEPT_TAC) >>
   `first.cs_next_var <= last.cs_next_var` by
     metis_tac[abiDecoderCountersTheory.abi_decoder_vars_mono_mutual,
       abiDecoderCountersTheory.abi_decoder_vars_mono_def, pairTheory.SND] >>
   `fresh_vars_wrt last ready` by
     (irule emitHelperPropsTheory.fresh_vars_wrt_mono >>
      qexists_tac `first` >> simp[]) >>
-  `lo <= ready.vs_alloca_next` by decide_tac >>
-  `!D. (!fuel. ptr_safe_run D lo fuel ctx fn PG H u ready) ==>
-    !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s` by
-    (gen_tac >> strip_tac >>
-     qpat_assum `!D. _ ==> !fuel. ptr_safe_run D lo fuel ctx fn PG G tn s`
-       (qspec_then `D` irule) >>
-     qpat_assum `!D lower cx f. _ ==> !fuel. ptr_safe_run D lower fuel cx f PG H0 u0 prepared`
-       (qspecl_then [`D`,`lo`,`ctx`,`fn`] irule) >>
-     fs[Abbr `ready`]) >>
-  `ready.vs_accounts = s.vs_accounts /\ ready.vs_transient = s.vs_transient /\
-    ready.vs_logs = s.vs_logs /\ ready.vs_outcomes = s.vs_outcomes /\
-    ready.vs_requests = s.vs_requests /\
-    ready.vs_pending_deletions = s.vs_pending_deletions /\ ready.vs_tx_ctx = s.vs_tx_ctx /\
-    ready.vs_block_ctx = s.vs_block_ctx /\ ready.vs_gas_readings = s.vs_gas_readings` by
-    simp[Abbr `ready`] >>
-  `u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm` by
-    simp[step_taint_def,store_taint_def,adopt_reset_def,imm_taint_def,mk_inst_def] >>
-  `FLOOKUP ready.vs_allocas before_alloc.cs_next_id = SOME (p,type_memory_size tv)` by
-    (qpat_assum `!id. FLOOKUP ready.vs_allocas id = _`
-       (qspec_then `before_alloc.cs_next_id` (fn th => pure_rewrite_tac [th])) >> simp[]) >>
   `!id p k. first.cs_next_id <= id /\ id < last.cs_next_id /\
       FLOOKUP ready.vs_allocas id = SOME (p,k) ==>
       k = 32 /\ p < dimword (:256) /\ p+32 <= ready.vs_alloca_next /\
@@ -2412,15 +2516,6 @@ Proof
        (drule_then assume_tac) >> fs[]) >>
   `compile_abi_decode_to_buf (Var q) src CALLDATALOAD (Lit 0w) (Lit 0w)
     (type_to_abi_dec_info sf ce ty) first = ((),last)` by metis_tac[] >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp ready /\
-    ready.vs_alloca_next + pending_alloca_size fn ready <= w2n ready.vs_initial_fmp` by
-    (qpat_assum `!D explicit. gas_origin_ptr_path (D,_,explicit,_,_,_) (s,G,tn) [] (OK ready,H,u)`
-       (qspecl_then [`ARB`,`{}`] assume_tac) >>
-     map_every (fn pat => qpat_assum pat mp_tac)
-       [`gas_origin_ptr_path (ARB,_,{},ctx,fn,PG) (s,G,tn) [] (OK ready,H,u)`,
-        `fn_inst_ids_distinct fn`, `ready.vs_fmp = s.vs_fmp`, `alloca_inv ready`,
-        `ctx_has_dalloca ctx ==> allocas_below_fmp s /\ _`] >>
-     POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[decoder_origin_path_room]) >>
   drule sourceOwnedCoherentPtrTheory.source_owned_coherent_decoder_ptr >>
   disch_then (drule_at (Pat `compile_abi_decode_to_buf`)) >>
   disch_then (drule_at (Pat `ptr_covers`)) >>
