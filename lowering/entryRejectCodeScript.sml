@@ -269,12 +269,14 @@ Theorem run_lowering_fallback_revert_code:
     sf.cs_current_bb = "__entry" /\ sf.cs_current_insts = [] /\
     sf.cs_next_var = 0 /\ checks.cs_current_bb = fl /\
     checks.cs_current_insts = [] /\
-    fn_has_code sf sd efn /\ fn_has_code sd checks efn /\ fn_has_code checks se efn
+    fn_has_code sf sd efn /\ fn_has_code sd checks efn /\
+    fn_has_code sf checks efn /\ fn_has_code checks se efn
 Proof
   strip_tac >> drule_all run_lowering_retained_entry >> strip_tac >>
   drule compile_runtime_entry_intervals >> simp[] >> strip_tac >>
   gvs[compile_internal_fn_bodies_def, comp_return_def] >>
-  `fn_has_code sf sd efn /\ fn_has_code sd sn efn /\ fn_has_code sn se efn` by
+  `fn_has_code sf sd efn /\ fn_has_code sd sn efn /\
+    fn_has_code sf sn efn /\ fn_has_code sn se efn` by
     metis_tac[fn_has_code_retained_interval, cs_extends_trans] >>
   `sn.cs_current_bb = fl /\ sn.cs_current_insts = []` by metis_tac[new_block_props] >>
   `sf.cs_current_bb = "__entry" /\ sf.cs_current_insts = [] /\
