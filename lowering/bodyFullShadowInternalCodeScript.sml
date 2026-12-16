@@ -7,6 +7,7 @@ Ancestors
   gasShadowInternal gasShadowState gasShadowModuleDefs gasShadowUnit
   gasShadowUnitGuards gasShadowUnitExtract gasShadow
   bodyInternalFunctionIntervalProps externalEntryShape internalBlockPackagingProps
+  loweringPackageInsts sorting
 
 Theorem compile_internal_fn_bodies_append[local]:
   !xs ys st.
@@ -159,11 +160,27 @@ Proof
   goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]
 QED
 
+Theorem fn_has_code_ordered_blocks[local]:
+  fn_has_code st st' (func with fn_blocks := blocks) /\
+  func.fn_blocks = order_abi_encode_blocks blocks /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) func.fn_blocks) ==>
+  fn_has_code st st' func
+Proof
+  strip_tac >>
+  `!lbl bb. lookup_block lbl blocks = SOME bb ==>
+     lookup_block lbl func.fn_blocks = SOME bb` by
+    (rpt strip_tac >> irule venomExecPropsTheory.MEM_lookup_block >>
+     fs[order_abi_encode_blocks_mem] >>
+     metis_tac[lookup_block_MEM, lookup_block_label]) >>
+  fs[fn_has_code_def] >> metis_tac[]
+QED
+
 Theorem internal_singleton_code[local]:
   compile_internal_fn_bodies
     [(label,ce,params,has_buf,nr,key,trans,view,ctor,imm_len,ss,ret)] before =
     (r,after) /\
-  all_blocks after = all_blocks before ++ func.fn_blocks /\
+  all_blocks after = all_blocks before ++ seg /\
+  func.fn_blocks = order_abi_encode_blocks seg /\
   ALL_DISTINCT (MAP (\bb. bb.bb_label) func.fn_blocks) ==>
   ?old entry.
     new_block label before = (old,entry) /\
@@ -173,8 +190,13 @@ Theorem internal_singleton_code[local]:
 Proof
   strip_tac >> drule compile_internal_fn_bodies_singleton >> strip_tac >>
   qexistsl_tac [`old`, `entry`] >> simp[] >>
-  irule fn_has_code_new_block_segment >>
-  simp[] >> conj_tac >- metis_tac[] >>
+  irule fn_has_code_ordered_blocks >> conj_tac >- simp[] >> qexists_tac `seg` >> simp[] >>
+  `PERM (MAP (\bb. bb.bb_label) (order_abi_encode_blocks seg))
+        (MAP (\bb. bb.bb_label) seg)` by
+    (irule PERM_MAP >> simp[order_abi_encode_blocks_perm]) >>
+  `ALL_DISTINCT (MAP (\bb. bb.bb_label) seg)` by metis_tac[ALL_DISTINCT_PERM] >>
+  irule fn_has_code_new_block_segment >> simp[] >>
+  conj_tac >- metis_tac[] >>
   qspecl_then [`ce`, `params`, `has_buf`, `nr`, `key`, `trans`, `view`,
     `ctor`, `imm_len`, `ss`, `ret`, `entry`] mp_tac compile_internal_function_labels >>
   simp[]
@@ -195,7 +217,7 @@ Theorem extract_context_partition_lookup[local]:
     lookup_function (FST (EL i (internal_fn_descriptors ints)))
       ctx.ctx_functions =
     SOME (mk_internal_function (FST (EL i (internal_fn_descriptors ints)))
-      (EL i segs) (FST (SND (EL i (internal_fn_descriptors ints))))
+      (order_abi_encode_blocks (EL i segs)) (FST (SND (EL i (internal_fn_descriptors ints))))
       (SND (SND (EL i (internal_fn_descriptors ints)))))
 Proof
   strip_tac >>
@@ -210,7 +232,8 @@ Proof
   qmatch_goalsub_abbrev_tac `lookup_function _ fns = SOME f` >>
   `MEM f fns` by
     (simp[Abbr `fns`, Abbr `f`, MEM_EL] >> disj2_tac >>
-     qexists_tac `i` >> simp[EL_MAP2]) >>
+     qexists_tac `i` >> simp[EL_MAP, EL_MAP2, mk_internal_function_def,
+                              mk_raw_function_def, ir_function_component_equality]) >>
   `ALL_DISTINCT (MAP (\f. f.fn_name) fns)` by simp[Abbr `fns`] >>
   drule_all lookup_function_self >>
   simp[Abbr `f`, mk_internal_function_metadata]
@@ -238,7 +261,8 @@ Theorem extract_context_selected_segment_lookup[local]:
         EVERY (\bb. isPREFIX "@" bb.bb_label) (TL seg)) (internal_fn_descriptors ys) post ==>
   lookup_function (FST (HD (internal_fn_descriptors [selected])))
     ctx.ctx_functions =
-  SOME (mk_internal_function (FST (HD (internal_fn_descriptors [selected]))) seg
+  SOME (mk_internal_function (FST (HD (internal_fn_descriptors [selected])))
+    (order_abi_encode_blocks seg)
     (FST (SND (HD (internal_fn_descriptors [selected]))))
     (SND (SND (HD (internal_fn_descriptors [selected])))))
 Proof
@@ -305,9 +329,12 @@ Proof
    ctx_inst_ids_distinct ctx` by
     (fs[lowering_context_ok_def, EVERY_MEM, fn_labels_def] >>
      drule lookup_function_MEM >> strip_tac >> simp[]) >>
-  `all_blocks after = all_blocks before ++ func.fn_blocks` by
-    simp[Abbr `func`, mk_internal_function_def, mk_raw_function_def] >>
-  fs[] >> drule_all internal_singleton_code >> strip_tac >>
+  `func.fn_blocks = order_abi_encode_blocks seg` by
+    simp[Abbr `func`, mk_internal_function_metadata] >>
+  drule_at (Pat `compile_internal_fn_bodies [_] before = _`) internal_singleton_code >>
+  disch_then (drule_at (Pat `all_blocks after = all_blocks before ++ seg`)) >>
+  disch_then (drule_at (Pat `func.fn_blocks = order_abi_encode_blocks seg`)) >>
+  simp[] >> strip_tac >>
   goal_assum (drule_at Any) >> goal_assum (drule_at Any) >>
   goal_assum (drule_at Any)
 QED
@@ -318,7 +345,7 @@ Theorem extract_context_internal_names:
     name :: MAP FST (internal_fn_descriptors ips)
 Proof
   simp[extract_context_with_internals_def, AllCaseEqs()] >>
-  strip_tac >> gvs[mk_venom_context_def, mk_raw_function_def] >>
+  strip_tac >> gvs[mk_venom_context_def, mk_raw_function_def, MAP_MAP_o, combinTheory.o_DEF] >>
   drule package_internal_blocks_metadata >> strip_tac >>
   irule LIST_EQ >> simp[EL_MAP] >>
   gvs[LIST_REL_EL_EQN] >> rpt strip_tac >>
