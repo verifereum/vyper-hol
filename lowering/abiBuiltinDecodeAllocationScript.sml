@@ -18,7 +18,8 @@ Theorem abi_builtin_decode_allocation:
   fresh_vars_wrt limit_st initial ==>
   ?t. run_inst_seq (emitted_insts st allocation_st) initial = OK t /\
     eval_operand (FST inputs) t = SOME (n2w cnt) /\
-    eval_operand (SND inputs) t = SOME (p + 32w) /\
+    eval_operand (FST (SND inputs)) t = SOME (p + 32w) /\
+    eval_operand (SND (SND inputs)) t = SOME (p + 32w + n2w cnt) /\
     eval_operand buf.buf_operand t = SOME (n2w d) /\ fresh_vars_wrt limit_st t /\
     abi_builtin_allocation_frame st.cs_next_var header_st.cs_next_id outsz initial t /\
     inst_extends st allocation_st

@@ -34,7 +34,8 @@ QED
 Theorem abi_builtin_decode_header_live:
   abi_builtin_decode_header data min_size max_size st = (inputs,header_st) ==>
   abi_decoder_operand_live header_st.cs_next_var (FST inputs) /\
-  abi_decoder_operand_live header_st.cs_next_var (SND inputs)
+  abi_decoder_operand_live header_st.cs_next_var (FST (SND inputs)) /\
+  abi_decoder_operand_live header_st.cs_next_var (SND (SND inputs))
 Proof
   strip_tac >> drule abi_builtin_decode_header_outputs >> strip_tac >>
   drule abi_builtin_decode_header_shape >> strip_tac >>
