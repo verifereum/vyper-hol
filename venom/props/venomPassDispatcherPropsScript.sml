@@ -526,7 +526,7 @@ Proof
   `MEM y (fn_insts fn)` by
     metis_tac[venomFnInstsProofsTheory.MEM_fn_insts] >>
   mp_tac (Q.INST [`bb` |-> `bb`, `fn` |-> `fn`, `i` |-> `y`,
-    `op` |-> `Label l`,
+    `op` |-> `Label l`, `insts` |-> `bb.bb_instructions`,
     `pairs` |-> `mmScan$find_dload_pairs (dfg_build_function fn) bb.bb_instructions`]
     mmDloadProofsTheory.mm_dload_operand_origin) >>
   simp[] >> metis_tac[]

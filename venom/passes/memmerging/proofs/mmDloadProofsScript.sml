@@ -489,7 +489,8 @@ QED
 Finalise mm_dload_frame_trace[local]
 
 Theorem mm_dload_pair_provenance[local]:
-  MEM dp (find_dload_pairs (dfg_build_function fn) bb.bb_instructions) ==>
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  MEM dp (find_dload_pairs (dfg_build_function fn) insts) ==>
   ?ld st v.
     MEM ld bb.bb_instructions /\
     ld.inst_opcode = DLOAD /\ ld.inst_operands = [dp.dp_src] /\
@@ -507,7 +508,9 @@ Proof
   rename1 `dfg_get_uses (dfg_build_function fn) v = [st]` >>
   `MEM st (fn_insts fn)` by
     metis_tac[dfg_build_function_uses_sound, MEM] >>
-  rename1 `MEM ld bb.bb_instructions` >>
+  rename1 `MEM ld insts` >>
+  `MEM ld bb.bb_instructions` by metis_tac[] >>
+  gvs[dload_store_destination_def, AllCaseEqs()] >>
   qexistsl [`ld`, `st`, `v`] >> simp[] >>
   rpt strip_tac >>
   `!ops. MEM (Var v) ops ==> MEM v (venomInst$operand_vars ops)` by
@@ -519,14 +522,15 @@ QED
 
 Theorem mm_dload_frame_store_cached[local]:
   fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
-  MEM dp (find_dload_pairs (dfg_build_function fn) bb.bb_instructions) /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  MEM dp (find_dload_pairs (dfg_build_function fn) insts) /\
   mm_dload_frame_reachable ctx fn b t /\
   get_instruction b t.vs_inst_idx = SOME i /\
   i.inst_id = dp.dp_mstore_id ==>
   ?v. i.inst_opcode = MSTORE /\ i.inst_operands = [dp.dp_dst; Var v] /\
       mm_dload_cached dp.dp_src v t
 Proof
-  strip_tac >> drule mm_dload_pair_provenance >> strip_tac >>
+  strip_tac >> drule_all mm_dload_pair_provenance >> strip_tac >>
   `MEM b fn.fn_blocks` by metis_tac[mm_dload_frame_reachable_location] >>
   `MEM i (fn_insts fn)` by
     (simp[venomInstTheory.fn_insts_def, MEM_fn_insts_blocks_iff] >>
@@ -543,16 +547,17 @@ QED
 
 Theorem mm_dload_pair_operands_avoid[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  MEM a (find_dload_pairs (dfg_build_function fn) bb.bb_instructions) /\
-  MEM b (find_dload_pairs (dfg_build_function fn) bb.bb_instructions) /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  MEM a (find_dload_pairs (dfg_build_function fn) insts) /\
+  MEM b (find_dload_pairs (dfg_build_function fn) insts) /\
   MEM ld bb.bb_instructions /\ ld.inst_id = a.dp_dload_id /\
   ld.inst_opcode = DLOAD /\ ld.inst_outputs = [v] /\
   ld.inst_operands = [a.dp_src] ==>
   b.dp_src <> Var v /\ b.dp_dst <> Var v
 Proof
   strip_tac >>
-  qpat_x_assum `MEM a _` (strip_assume_tac o MATCH_MP mm_dload_pair_provenance) >>
-  qpat_x_assum `MEM b _` (strip_assume_tac o MATCH_MP mm_dload_pair_provenance) >>
+  drule_all (Q.INST [`dp` |-> `a`] mm_dload_pair_provenance) >> strip_tac >>
+  drule_all (Q.INST [`dp` |-> `b`] mm_dload_pair_provenance) >> strip_tac >>
   `!i. MEM i bb.bb_instructions ==> MEM i (fn_insts fn)` by
     metis_tac[MEM_fn_insts_blocks_iff, venomInstTheory.fn_insts_def] >>
   `fn_inst_ids_distinct fn` by gvs[wf_function_def] >>
@@ -597,7 +602,8 @@ QED
 
 Theorem mm_dload_transform_no_removed_use[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   MEM a pairs /\ MEM ld bb.bb_instructions /\
   ld.inst_id = a.dp_dload_id /\ ld.inst_opcode = DLOAD /\
   ld.inst_outputs = [v] /\ ld.inst_operands = [a.dp_src] /\
@@ -641,7 +647,8 @@ QED
 
 Theorem mm_dload_transform_control[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   MEM i (fn_insts fn) ==>
   (is_terminator (transform_dload_inst pairs i).inst_opcode =
      is_terminator i.inst_opcode) /\
@@ -666,7 +673,8 @@ QED
 
 Theorem mm_dload_operand_origin:
   MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   MEM i (fn_insts fn) /\
   MEM op (transform_dload_inst pairs i).inst_operands ==>
   op = Lit 32w \/ MEM op i.inst_operands \/
@@ -686,7 +694,8 @@ QED
 
 Theorem mm_dload_function_vars[local]:
   MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions ==>
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts ==>
   !v. MEM v (fn_ir_vars
     (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks)) ==>
   MEM v (fn_ir_vars fn)
@@ -710,7 +719,8 @@ QED
 
 Theorem mm_dload_function_labels[local]:
   MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions ==>
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts ==>
   !l. MEM l (fn_ir_labels
     (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks)) ==>
   MEM l (fn_ir_labels fn)
@@ -745,7 +755,8 @@ QED
 
 Theorem mm_dload_function_supply[local]:
   ir_supply_covers_fn supply fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions ==>
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts ==>
   ir_supply_covers_fn supply
     (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks)
 Proof
@@ -755,7 +766,8 @@ QED
 
 Theorem mm_dload_function_cfg[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions ==>
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts ==>
   fn_cfg_edge (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks) =
   fn_cfg_edge fn
 Proof
@@ -771,7 +783,8 @@ QED
 
 Theorem mm_dload_function_path[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions ==>
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts ==>
   !path. is_fn_path
     (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks) path =
     is_fn_path fn path
@@ -784,7 +797,8 @@ QED
 
 Theorem mm_dload_function_dominates[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions ==>
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts ==>
   !d n. fn_dominates
     (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks) d n =
     fn_dominates fn d n
@@ -799,7 +813,8 @@ QED
 
 Theorem mm_dload_used_def_retained[local]:
   fn_inst_wf fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   MEM d (fn_insts fn) /\ MEM v d.inst_outputs /\
   MEM i (fn_insts fn) /\ MEM (Var v) (transform_dload_inst pairs i).inst_operands ==>
   MEM v (transform_dload_inst pairs d).inst_outputs
@@ -825,7 +840,8 @@ QED
 
 Theorem mm_dload_available_transport[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   MEM b fn.fn_blocks /\ def_available_at fn b point v /\
   (!d. MEM d (fn_insts fn) /\ MEM v d.inst_outputs ==>
        MEM v (transform_dload_inst pairs d).inst_outputs) ==>
@@ -883,7 +899,8 @@ QED
 
 Theorem mm_dload_new_use_available[local]:
   wf_function fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   MEM b fn.fn_blocks /\ MEM i b.bb_instructions /\ i.inst_opcode <> PHI /\
   MEM (Var v) (transform_dload_inst pairs i).inst_operands ==>
   def_available_at fn b (SOME i) v
@@ -914,7 +931,8 @@ QED
 
 Theorem mm_dload_ordinary_available[local]:
   fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   MEM b fn.fn_blocks /\ MEM i b.bb_instructions /\ i.inst_opcode <> PHI /\
   MEM (Var v) (transform_dload_inst pairs i).inst_operands ==>
   def_available_at
@@ -933,7 +951,8 @@ QED
 
 Theorem mm_dload_phi_transport[local]:
   fn_inst_wf fn /\ wf_function fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   MEM b fn.fn_blocks /\ MEM i b.bb_instructions /\ i.inst_opcode = PHI /\
   phi_edge_uses_wf fn b i ==>
   phi_edge_uses_wf
@@ -964,7 +983,8 @@ QED
 
 Theorem mm_dload_function_ssa[local]:
   fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions ==>
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts ==>
   wf_ssa (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks)
 Proof
   strip_tac >> rewrite_tac[wf_ssa_def] >> conj_tac
@@ -1116,7 +1136,8 @@ QED
 
 Theorem mm_dload_other_unchanged[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   MEM i (fn_insts fn) /\ i.inst_opcode <> DLOAD /\ i.inst_opcode <> MSTORE ==>
   transform_dload_inst pairs i = i
 Proof
@@ -1134,7 +1155,8 @@ QED
 
 Theorem mm_dload_block_revert_pair[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\ MEM b fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   revert_forward_pair b i j ==>
   revert_forward_pair (transform_block_dload pairs b) i j
 Proof
@@ -1155,7 +1177,8 @@ QED
 
 Theorem mm_dload_revert_forward[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   state_equiv vars s t /\ in_revert_forward fn s ==>
   in_revert_forward
     (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks) t
@@ -1197,7 +1220,8 @@ QED
 
 Theorem mm_dload_removed_operand_avoid[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   vars = {v | ?dp ld. MEM dp pairs /\ MEM ld bb.bb_instructions /\
     ld.inst_id = dp.dp_dload_id /\ MEM v ld.inst_outputs} /\
   MEM i (fn_insts fn) ==>
@@ -1216,14 +1240,15 @@ QED
 
 Theorem mm_dload_static_mem_ok[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   MEM i (fn_insts fn) /\ state_equiv vars s t /\
   (!x. MEM (Var x) (transform_dload_inst pairs i).inst_operands ==> x NOTIN vars) /\
   (!dp. MEM dp pairs /\ dp.dp_mstore_id = i.inst_id ==>
     ?v. i.inst_opcode = MSTORE /\ i.inst_operands = [dp.dp_dst; Var v] /\
         mm_dload_cached dp.dp_src v s) /\
-  static_mem_ok eom ctx fn i s ==>
-  static_mem_ok eom ctx
+  mm_mem_ok L eom ctx fn i s ==>
+  mm_mem_ok L eom ctx
     (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks)
     (transform_dload_inst pairs i) t
 Proof
@@ -1248,7 +1273,8 @@ QED
 
 Theorem mm_dload_step_equiv[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   vars = {v | ?dp ld. MEM dp pairs /\ MEM ld bb.bb_instructions /\
     ld.inst_id = dp.dp_dload_id /\ MEM v ld.inst_outputs} /\
   MEM i (fn_insts fn) /\ state_equiv vars s t /\
@@ -1292,7 +1318,8 @@ QED
 
 Theorem mm_dload_reachable_inst[local]:
   fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   vars = {v | ?dp ld. MEM dp pairs /\ MEM ld bb.bb_instructions /\
     ld.inst_id = dp.dp_dload_id /\ MEM v ld.inst_outputs} /\
   mm_dload_frame_reachable ctx fn b s /\
@@ -1300,8 +1327,8 @@ Theorem mm_dload_reachable_inst[local]:
   (~(?err. step_inst fuel ctx i s = Error err) ==>
     result_equiv vars (step_inst fuel ctx i s)
       (step_inst fuel ctx (transform_dload_inst pairs i) t)) /\
-  (static_mem_ok eom ctx fn i s ==>
-    static_mem_ok eom ctx
+  (mm_mem_ok L eom ctx fn i s ==>
+    mm_mem_ok L eom ctx
       (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks)
       (transform_dload_inst pairs i) t)
 Proof
@@ -1323,7 +1350,8 @@ QED
 
 Theorem mm_dload_phi_image[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions ==>
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts ==>
   !xs. EVERY (\i. MEM i (fn_insts fn)) xs ==>
     phi_prefix_length (MAP (transform_dload_inst pairs) xs) = phi_prefix_length xs /\
     eval_phis s (MAP (transform_dload_inst pairs) xs) = eval_phis s xs
@@ -1347,7 +1375,8 @@ QED
 
 Theorem mm_dload_phi_equiv[local]:
   wf_function fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   vars = {v | ?dp ld. MEM dp pairs /\ MEM ld bb.bb_instructions /\
     ld.inst_id = dp.dp_dload_id /\ MEM v ld.inst_outputs} /\
   EVERY (\i. MEM i (fn_insts fn)) xs /\
@@ -1369,17 +1398,18 @@ QED
 
 Theorem mm_dload_block_equiv[local]:
   fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   vars = {v | ?dp ld. MEM dp pairs /\ MEM ld bb.bb_instructions /\
     ld.inst_id = dp.dp_dload_id /\ MEM v ld.inst_outputs} ==>
   !n s t d. n = LENGTH b.bb_instructions - s.vs_inst_idx /\
     mm_dload_frame_reachable ctx fn b s /\ state_equiv vars s t /\
     ~(?err. exec_block fuel ctx b s = Error err) /\
-    EVERY (\((p,k,id),f,i,u). p = [] ==> static_mem_ok eom ctx f i u)
+    EVERY (\((p,k,id),f,i,u). p = [] ==> mm_mem_ok L eom ctx f i u)
       (trace_block [] d fuel ctx fn b s) ==>
     result_equiv vars (exec_block fuel ctx b s)
       (exec_block fuel ctx (transform_block_dload pairs b) t) /\
-    EVERY (\((p,k,id),f,i,u). p = [] ==> static_mem_ok eom ctx f i u)
+    EVERY (\((p,k,id),f,i,u). p = [] ==> mm_mem_ok L eom ctx f i u)
       (trace_block [] d fuel ctx
         (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks)
         (transform_block_dload pairs b) t)
@@ -1452,7 +1482,8 @@ Finalise mm_dload_block_equiv[local]
 
 Theorem mm_dload_blocks_equiv[local]:
   fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   vars = {v | ?dp ld. MEM dp pairs /\ MEM ld bb.bb_instructions /\
     ld.inst_id = dp.dp_dload_id /\ MEM v ld.inst_outputs} ==>
   !fuel s t d.
@@ -1462,12 +1493,12 @@ Theorem mm_dload_blocks_equiv[local]:
       mm_dload_frame_reachable ctx fn b
         (sp with vs_inst_idx := phi_prefix_length b.bb_instructions)) /\
     ~(?err. run_blocks fuel ctx fn s = Error err) /\
-    EVERY (\((p,k,id),f,i,u). p = [] ==> static_mem_ok eom ctx f i u)
+    EVERY (\((p,k,id),f,i,u). p = [] ==> mm_mem_ok L eom ctx f i u)
       (trace_blocks [] d fuel ctx fn s) ==>
     result_equiv vars (run_blocks fuel ctx fn s)
       (run_blocks fuel ctx
         (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks) t) /\
-    EVERY (\((p,k,id),f,i,u). p = [] ==> static_mem_ok eom ctx f i u)
+    EVERY (\((p,k,id),f,i,u). p = [] ==> mm_mem_ok L eom ctx f i u)
       (trace_blocks [] d fuel ctx
         (fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks) t)
 Proof
@@ -1560,19 +1591,20 @@ Finalise mm_dload_blocks_equiv[local]
 Theorem mm_dload_visit_correct:
   fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\
   ir_supply_covers_fn supply fn /\ MEM bb fn.fn_blocks /\
-  pairs = find_dload_pairs (dfg_build_function fn) bb.bb_instructions /\
+  (!i. MEM i insts ==> MEM i bb.bb_instructions) /\
+  pairs = find_dload_pairs (dfg_build_function fn) insts /\
   fn' = fn with fn_blocks := MAP (transform_block_dload pairs) fn.fn_blocks ==>
   fn_inst_wf fn' /\ wf_function fn' /\ wf_ssa fn' /\
   ir_supply_covers_fn supply fn' /\
   fn_entry_label fn' = fn_entry_label fn /\
   (!fuel ctx eom s.
     fn_entry_state fn s /\ eom < dimword (:256) /\
-    EVERY (\((p,d,id),f,i,t). p = [] ==> static_mem_ok eom ctx f i t)
+    EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
       (trace_function fuel ctx fn s) /\
     ~(?err. run_function fuel ctx fn s = Error err) ==>
     lift_result (state_equiv UNIV) (execution_equiv UNIV) revert_equiv
       (run_function fuel ctx fn s) (run_function fuel ctx fn' s) /\
-    EVERY (\((p,d,id),f,i,t). p = [] ==> static_mem_ok eom ctx f i t)
+    EVERY (\((p,d,id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
       (trace_function fuel ctx fn' s))
 Proof
   strip_tac >> qpat_x_assum `fn' = _` SUBST_ALL_TAC >>
