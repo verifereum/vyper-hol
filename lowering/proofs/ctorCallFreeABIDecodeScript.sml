@@ -39,20 +39,21 @@ Proof
 QED
 
 Theorem outcomes_free_abi_element_ptr:
-  P ADD /\ P LT /\ P ISZERO /\ P ASSERT ==>
+  P ADD /\ P LT /\ P GT /\ P OR /\ P ISZERO /\ P ASSERT ==>
   (!src dyn off opc base_op hi_op st.
     P opc /\
     EVERY (\i. P i.inst_opcode) (state_insts st) ==>
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_getelemptr_abi src dyn off opc base_op hi_op st)))) /\
   (!opc base_op elem_src src_data hi_op asz st.
-    P GT /\ P AND /\ P opc /\
+    P AND /\ P opc /\
     EVERY (\i. P i.inst_opcode) (state_insts st) ==>
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_abi_decode_dyn_elem_ptr opc base_op elem_src src_data hi_op asz st))))
 Proof
   strip_tac >>
-  simp[compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] >>
+  simp[compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def,
+       compile_abi_decode_ptr_bound_def] >>
   rpt (FIRST [CHANGED_TAC (simp[opcode_every_emit_op, opcode_every_emit_void,
       every_state_insts_return, outcomes_free_abi_dec_addr,
       outcomes_free_abi_range_check]),
@@ -73,7 +74,7 @@ Proof
 QED
 
 Theorem outcomes_free_abi_decode:
-  (!opc. MEM opc [ADD; MUL; LT; GT; EQ; AND; NOT; ISZERO; SHR; SHL;
+  (!opc. MEM opc [ADD; MUL; LT; GT; EQ; AND; OR; NOT; ISZERO; SHR; SHL;
      SIGNEXTEND; ASSERT; MLOAD; MSTORE; MCOPY; ALLOCA; JMP; JNZ] ==> P opc) ==>
   (
   (!dst src opc base_op hi_op info.
@@ -99,7 +100,8 @@ Proof
   strip_tac >> fs[DISJ_IMP_THM, FORALL_AND_THM] >>
   ho_match_mp_tac compile_abi_decode_to_buf_ind >> rpt conj_tac >>
   rpt gen_tac >> strip_tac >>
-  simp[Once compile_abi_decode_to_buf_def, compile_abi_decode_static_def] >>
+  simp[Once compile_abi_decode_to_buf_def, compile_abi_decode_static_def,
+       compile_abi_decode_end_check_def] >>
   rpt (FIRST [disch_then (CONJUNCTS_THEN assume_tac),
     IF_CASES_TAC >> gvs[],
     ho_match_mp_tac every_state_insts_bind >> conj_tac,
