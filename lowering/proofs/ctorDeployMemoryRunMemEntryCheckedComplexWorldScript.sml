@@ -96,9 +96,10 @@ Theorem ctor_checked_complex_world_execute_from:
   actual.vs_outcomes = initial.vs_outcomes
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule abi_decoder_complex_trace >> strip_tac >>
+  drule abi_decoder_complex_trace >> simp[] >> strip_tac >>
   `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decoder_complex_code >> strip_tac >>
+  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`opc` |-> `DLOAD`]
+    abi_decoder_complex_code)) >> strip_tac >>
   rename1 `abi_decode_complex_head_guard src hi _ st = ((),middle)` >>
   `middle.cs_next_var <= limit_st.cs_next_var` by decide_tac >>
   `abi_decoder_operand_live st.cs_next_var src /\
@@ -109,7 +110,7 @@ Proof
      Cases_on `src` >> Cases_on `dst` >> Cases_on `hi` >>
      simp_tac (srw_ss()) [abi_decoder_operand_live_def, abi_decoder_older_vars_def,
        not_fresh_at_def] >> metis_tac[]) >>
-  `FOLDR (\(_,asz,_) acc. asz + acc) 0 (abi_decoder_member_infos sf ce tys) <=
+  `FOLDR (\(_,asz,_) acc. acc + asz) 0 (abi_decoder_member_infos sf ce tys) <=
     LENGTH (enc (Tuple (MAP (vyper_to_abi_type env) tys)) (ListV avs))` by
     (qpat_x_assum `LIST_REL _ _ _` kall_tac >>
      drule abi_decoder_members_relations >> strip_tac >>
@@ -118,7 +119,7 @@ Proof
      drule canonical_tuple_length >> strip_tac >>
      gvs[Excl "enc_def"] >> decide_tac) >>
   mp_tac (Q.INST [`st'` |-> `middle`, `head_sz` |->
-    `FOLDR (\(_,asz,_) acc. asz + acc) 0 (abi_decoder_member_infos sf ce tys)`]
+    `FOLDR (\(_,asz,_) acc. acc + asz) 0 (abi_decoder_member_infos sf ce tys)`]
     ctor_checked_complex_guard_world_labels) >>
   (impl_tac >- (qpat_x_assum `LIST_REL _ _ _` kall_tac >>
     asm_simp_tac bool_ss [] >>

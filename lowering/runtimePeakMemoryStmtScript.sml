@@ -903,7 +903,7 @@ Proof
   Cases_on `clamp` >> simp[compile_abi_clamp_basetype_def] >>
   peak_stage_through [compile_abi_int_clamp_def, compile_abi_bytes_clamp_def,
     compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
-    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] []
+    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def, compile_abi_decode_ptr_bound_def] []
 QED
 
 Theorem peak_stage_abi_decode[local]:
@@ -916,7 +916,8 @@ Theorem peak_stage_abi_decode[local]:
 Proof
   ho_match_mp_tac compile_abi_decode_to_buf_ind >>
   rpt conj_tac >> rpt gen_tac >> rpt strip_tac >> gvs[] >>
-  simp[Once compile_abi_decode_to_buf_def, compile_abi_decode_static_def] >>
+  simp[Once compile_abi_decode_to_buf_def, compile_abi_decode_static_def,
+       compile_abi_decode_end_check_def] >>
   peak_stage_tac [peak_stage_context_base, peak_stage_abi_decode_helpers] >>
   gvs[] >> metis_tac[ADD_COMM]
 QED
