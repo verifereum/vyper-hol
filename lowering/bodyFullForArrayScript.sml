@@ -437,7 +437,9 @@ Theorem for_array_expr_prefix_full_root:
       ptr_vv_ok cx (post_value_type c e) tv vv ee G1 tn1 t /\
       (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
         ~is_bytestring_type (post_value_type c e) ==>
-        vv_own c cx (post_value_type c e) sa sb ee tv vv t /\
+        (vv_own c cx (post_value_type c e) sa sb ee tv vv t \/
+         expr_writes_ok (λ_. F) e /\
+         vv_widened_local c cx e (post_value_type c e) ee v vv t) /\
         (!t' p. vv = LocatedValue t' p ==>
           p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
       (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -484,12 +486,14 @@ Proof
           _ ==> expr_vv_sim_full_mods _ _ _ _ _ _` irule >>
      simp[] >> metis_tac[]) >>
   qpat_assum `expr_writes_ok (\_. F) e` (fn write_free =>
+    simp[write_free] >>
     qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
-      (mp_tac o PURE_REWRITE_RULE
-        [expr_vv_sim_full_def,write_free,NOT_CLAUSES,AND_CLAUSES,OR_CLAUSES])) >>
-  disch_then irule >> simp[] >>
-  conj_tac >- metis_tac[] >>
-  qexistsl_tac [`shadow_sa`, `shadow_sb`] >> simp[]
+      (mp_tac o SIMP_RULE (srw_ss()) [expr_vv_sim_full_def, write_free])) >>
+  disch_then (qspecl_then [`st0`, `sa`, `sb`, `shadow_sa`, `shadow_sb`,
+                            `vv`, `s`, `G`, `tn`] mp_tac) >>
+  simp[arithmeticTheory.ADD_COMM] >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem for_array_expr_prefix_full:
@@ -533,7 +537,9 @@ Theorem for_array_expr_prefix_full:
       ptr_vv_ok cx (post_value_type c e) tv vv ee G1 tn1 t /\
       (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
         ~is_bytestring_type (post_value_type c e) ==>
-        vv_own c cx (post_value_type c e) sa sb ee tv vv t /\
+        (vv_own c cx (post_value_type c e) sa sb ee tv vv t \/
+         expr_writes_ok (λ_. F) e /\
+         vv_widened_local c cx e (post_value_type c e) ee v vv t) /\
         (!t' p. vv = LocatedValue t' p ==>
           p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
       (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -1110,7 +1116,9 @@ Theorem for_nonslot_array_length_frame_transport:
     ptr_vv_ok cx (post_value_type c e) tv vv ee G tn s /\
     (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa0 saL ee tv vv s /\
+      (vv_own c cx (post_value_type c e) sa0 saL ee tv vv s \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) ee v vv s) /\
       (!ty p. vv = LocatedValue ty p ==>
         p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -1146,7 +1154,9 @@ Theorem for_nonslot_array_length_frame_transport:
     ptr_vv_ok cx (post_value_type c e) tv vv ee G' tn' t /\
     (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa0 saL ee tv vv t /\
+      (vv_own c cx (post_value_type c e) sa0 saL ee tv vv t \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) ee v vv t) /\
       (!ty p. vv = LocatedValue ty p ==>
         p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -1254,12 +1264,25 @@ Resume for_nonslot_array_length_frame_transport[post]:
   `allocas_from lo t` by fs[ghost_inv_at_def] >>
   `!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa0 saL ee tv vv t /\
+      (vv_own c cx (post_value_type c e) sa0 saL ee tv vv t \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) ee v vv t) /\
       (!ty p. vv = LocatedValue ty p ==>
         p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))` by
-    (rpt strip_tac >~ [`vv_own _ _ _ _ _ _ _ _ _`] >-
-       (irule vv_own_vars_frame >> qexistsl_tac [`s`,`saL`] >> simp[] >> metis_tac[]) >>
-     metis_tac[]) >>
+    (gen_tac >> strip_tac >>
+     qpat_assum `!v. tv = Value v /\ _ ==> _` (qspec_then `v` mp_tac) >>
+     impl_tac >- simp[] >>
+     disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+     conj_tac >-
+       (qpat_x_assum `vv_own _ _ _ _ _ _ _ _ _ \/ _` strip_assume_tac
+        >- (disj1_tac >> irule vv_own_vars_frame >> qexistsl_tac [`s`,`saL`] >>
+            simp[] >> metis_tac[]) >>
+        disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+        `?ann p. vv = LocatedValue ann p /\ p.ptr_location = LocMemory` by
+          fs[vv_widened_local_def] >>
+        gvs[] >> drule_then irule vv_widened_local_frame >>
+        fs[vv_operand_def, locals_kept_def]) >>
+     first_assum ACCEPT_TAC) >>
   simp[] >> rpt conj_tac
   >- fs[vv_post_def]
   >- fs[vv_post_def]
@@ -2093,7 +2116,9 @@ Theorem for_nonslot_array_prefix_full:
       ptr_vv_ok cx (post_value_type c e) rv vv ee G' tn' t /\
       (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
         ~is_bytestring_type (post_value_type c e) ==>
-        vv_own c cx (post_value_type c e) sa sb ee rv vv t /\
+        (vv_own c cx (post_value_type c e) sa sb ee rv vv t \/
+         expr_writes_ok (λ_. F) e /\
+         vv_widened_local c cx e (post_value_type c e) ee v vv t) /\
         (!ty p. vv = LocatedValue ty p ==>
           p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
       (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -2131,7 +2156,9 @@ Proof
       ptr_vv_ok cx (post_value_type c e) tv vv ee G1 tn1 t /\
       (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
         ~is_bytestring_type (post_value_type c e) ==>
-        vv_own c cx (post_value_type c e) sa sb ee tv vv t /\
+        (vv_own c cx (post_value_type c e) sa sb ee tv vv t \/
+         expr_writes_ok (λ_. F) e /\
+         vv_widened_local c cx e (post_value_type c e) ee v vv t) /\
         (!t' p. vv = LocatedValue t' p ==>
           p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
       (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -2233,14 +2260,14 @@ Resume for_nonslot_array_prefix_full[normal]:
       irule for_array_iterator_location >>
       conj_tac >- first_assum ACCEPT_TAC >>
       goal_assum (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >> simp[] >>
-      rpt strip_tac >>
-      qpat_assum `!v. rv = Value v /\ _ ==> vv_own _ _ _ _ _ _ _ _ _ /\ _`
+      qx_genl_tac [`v`,`ann`,`lptr`] >> strip_tac >>
+      qpat_assum `!v. rv = Value v /\ _ ==> (_ \/ _) /\ _`
         (qspec_then `v` mp_tac) >>
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      disch_then (qspecl_then [`t'`,`p`] mp_tac o CONJUNCT2) >>
+      disch_then (qspecl_then [`ann`,`lptr`] mp_tac o CONJUNCT2) >>
       (impl_tac >- first_assum ACCEPT_TAC) >>
       qpat_assum `~(c.ce_is_ctor /\ vv_location vv = SOME LocCode)` mp_tac >>
-      qpat_assum `vv = LocatedValue t' p` (fn eq =>
+      qpat_assum `vv = LocatedValue ann lptr` (fn eq =>
         simp[NoAsms, eq, contextTheory.vv_location_def]) >>
       metis_tac[]) >>
   Q.SUBGOAL_THEN
@@ -2599,7 +2626,7 @@ Resume for_nonslot_array_prefix_full[anchor]:
   (conj_tac >-
     (qx_gen_tac `v` >> strip_tac >>
      qpat_assum `rv = Value v` (SUBST1_TAC o SYM) >>
-     qpat_assum `!v. _ ==> vv_own _ _ _ _ _ _ rv _ t0 /\ _`
+     qpat_assum `!v. _ ==> (_ \/ _) /\ _`
        (qspec_then `v` mp_tac) >>
      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
      disch_then ACCEPT_TAC)) >>

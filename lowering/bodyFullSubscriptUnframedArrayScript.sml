@@ -567,7 +567,11 @@ Resume subscript_unframed_array_vv_full[value]:
       (compile_ptr_load cenv.ce_is_ctor cenv.ce_imm_alloca LocCode) st2 = (dst,sb)` by
     (Cases_on `bd` >> fs[Abbr `dyn`, Abbr `cnt`, word_scale_def, elem_size_in_location_def,
       is_slot_addressed_def, vyperValueOperationTheory.array_length_def] >>
-     Cases_on `av` >> gvs[vyperTypingTheory.value_has_type_def, vyperValueOperationTheory.array_length_def])
+     Cases_on `av` >>
+     qpat_assum `value_has_type (ArrayTV etv _) (ArrayV _)` mp_tac >>
+     simp[NoAsms, Once vyperTypingTheory.value_has_type_def,
+          vyperValueOperationTheory.array_length_def] >>
+     strip_tac >> first_assum ACCEPT_TAC)
   >>
   suspend "value_code_run"
 QED
@@ -908,6 +912,10 @@ Resume subscript_unframed_array_vv_full[value_view]:
   qpat_x_assum `vv_post _ _ _ _ _ e1 es _ _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `expr_post _ _ _ _ _ e2 mid _ _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `ghost_kept_at _ _ mid _ _ _ _ _ _` kall_tac >>
+  `~widened_ifexp_subscript_overlap cenv e1 e2` by
+    (qpat_assum `expr_body_pre_mods mods cenv cx env (Subscript v8 e1 e2) es`
+       (mp_tac o cj 4 o REWRITE_RULE [expr_body_pre_mods_def]) >>
+     simp[allocLimitsTheory.alloc_limits_expr_def]) >>
   qpat_assum `expr_type e1 = ArrayT et bd` (fn ty_eq =>
     qpat_assum `post_value_type cenv e1 = expr_type e1` (fn post_eq =>
       drule_all_then (map_every assume_tac o CONJUNCTS)
@@ -950,7 +958,9 @@ Resume subscript_unframed_array_vv_full[value_view]:
       (LocatedValue (ArrayT et bd) (mk_ptr (vv_operand bvv) LocMemory)) it \/
     (~vyperTypeSystem$expr_writes_ok (\_. F) e1 /\
      vv_detached_local cenv cx (ArrayT et bd) fin v
-      (LocatedValue (ArrayT et bd) (mk_ptr (vv_operand bvv) LocMemory)) it)` ASSUME_TAC
+      (LocatedValue (ArrayT et bd) (mk_ptr (vv_operand bvv) LocMemory)) it) \/
+     vv_widened_local cenv cx e1 (ArrayT et bd) fin v
+      (LocatedValue (ArrayT et bd) (mk_ptr (vv_operand bvv) LocMemory)) it` ASSUME_TAC
   >- (qpat_assum `vv_own _ _ _ _ sm fin _ _ it \/ _` strip_assume_tac
      >- (disj1_tac >> irule exprSimVVFrameTheory.vv_own_alloc_mono_frame >>
          qexistsl [`it`,`sm`] >> simp[]) >>

@@ -52,7 +52,9 @@ Theorem snapshot_location:
   vv_post H ctx func c cx e es sa se s0 em rv vv u /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
        ~is_bytestring_type (post_value_type c e) ==>
-       vv_own c cx (post_value_type c e) sa se em rv vv u /\
+       (vv_own c cx (post_value_type c e) sa se em rv vv u \/
+        expr_writes_ok (λ_. F) e /\
+        vv_widened_local c cx e (post_value_type c e) em v vv u) /\
        (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
   (rv = Value (ArrayV av) \/ ?src name path. rv = PlaceR (ImmutablePlace src name path)) /\
   loc = (case vv_location vv of NONE => LocMemory | SOME l => l) ==>
@@ -153,7 +155,9 @@ Theorem for_array_snapshot_length_setup:
     ptr_vv_ok cx (post_value_type c e) rv vv em GL tnL tL /\
     (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa se em rv vv tL /\
+      (vv_own c cx (post_value_type c e) sa se em rv vv tL \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) em v vv tL) /\
       (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
       !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -215,11 +219,13 @@ Proof
      gvs[vv_location_def]) >>
   `!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
        ~is_bytestring_type (post_value_type c e) ==>
-       vv_own c cx (post_value_type c e) sa se em rv vv u /\
+       (vv_own c cx (post_value_type c e) sa se em rv vv u \/
+        expr_writes_ok (λ_. F) e /\
+        vv_widened_local c cx e (post_value_type c e) em v vv u) /\
        (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)` by
     (rpt gen_tac >> strip_tac >>
-     qpat_assum `!v. rv = Value v /\ _ ==> vv_own _ _ _ _ _ _ _ _ _ /\ _`
-       (drule_all_then strip_assume_tac) >>
+     qpat_assum `!v. rv = Value v /\ _ ==> (_ \/ _) /\ _`
+       (drule_all_then (map_every assume_tac o CONJUNCTS)) >>
      conj_tac >- first_assum ACCEPT_TAC >>
      rpt strip_tac >> res_tac >> gvs[]) >>
   drule_all snapshot_location >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -246,11 +252,13 @@ Resume for_array_snapshot_length_setup[length]:
       (assume_tac o SIMP_RULE (srw_ss()) [eq])) >>
   `!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
        ~is_bytestring_type (post_value_type c e) ==>
-       vv_own c cx (post_value_type c e) sa se em rv vv tL /\
+       (vv_own c cx (post_value_type c e) sa se em rv vv tL \/
+        expr_writes_ok (λ_. F) e /\
+        vv_widened_local c cx e (post_value_type c e) em v vv tL) /\
        (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)` by
     (rpt gen_tac >> strip_tac >>
-     qpat_assum `!v. rv = Value v /\ _ ==> vv_own _ _ _ _ _ _ _ _ tL /\ _`
-       (drule_all_then strip_assume_tac) >>
+     qpat_assum `!v. rv = Value v /\ _ ==> (_ \/ _) /\ _`
+       (drule_all_then (map_every assume_tac o CONJUNCTS)) >>
      conj_tac >- first_assum ACCEPT_TAC >>
      rpt strip_tac >> res_tac >> gvs[]) >>
   suspend "round_frame"

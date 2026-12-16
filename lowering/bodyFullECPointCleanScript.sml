@@ -19,7 +19,7 @@ Proof
     gvs[expr_post_def] >>
   qpat_x_assum `post_value_type _ _ = _` kall_tac >>
   qpat_x_assum `expr_val_at _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[expr_val_at_def, local_val_at_def, vyperValueTheory.evaluate_type_def,
+  simp[expr_val_at_def, vyperValueTheory.evaluate_type_def,
        is_word_type_def, vyperValueTheory.type_slot_size_def,
        wordsTheory.dimword_def, ec_point_footprint] >>
   strip_tac
@@ -27,9 +27,10 @@ Proof
   `!k. dynarray_len_at cenv n k ==>
        w2n w + 64 <= b + k \/ b + k + 32 <= w2n w` by
     (rpt strip_tac >>
-     drule local_path_at_dynarray_apart_mods >> disch_then drule >>
-     simp[dynarray_free_fixed, dynarray_free_base, type_memory_size_def] >>
-     disch_then drule >> decide_tac) >>
+     `dynarray_free (ArrayTV (BaseTV (UintT 256)) (Fixed 2))` by
+       simp[dynarray_free_fixed, dynarray_free_base] >>
+     drule_all local_val_at_dynarray_apart_mods >>
+     simp[ec_point_footprint] >> decide_tac) >>
   drule ghost_kept_local_clean >>
   disch_then drule >> disch_then drule >> disch_then drule >>
   disch_then drule >> disch_then drule >> disch_then ACCEPT_TAC

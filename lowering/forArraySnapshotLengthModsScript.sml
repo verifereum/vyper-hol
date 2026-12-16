@@ -57,7 +57,9 @@ Theorem snapshot_location_mods:
   vv_post H ctx func c cx e es sa se s0 em rv vv u /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
        ~is_bytestring_type (post_value_type c e) ==>
-       vv_own c cx (post_value_type c e) sa se em rv vv u /\
+       (vv_own c cx (post_value_type c e) sa se em rv vv u \/
+        expr_writes_ok (λ_. F) e /\
+        vv_widened_local c cx e (post_value_type c e) em v vv u) /\
        (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
   (rv = Value (ArrayV av) \/ ?src name path. rv = PlaceR (ImmutablePlace src name path)) /\
   loc = (case vv_location vv of NONE => LocMemory | SOME l => l) ==>

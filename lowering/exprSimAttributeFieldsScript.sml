@@ -313,8 +313,6 @@ Theorem local_val_at_dynarray_apart:
     k + val_footprint tv v <= k' \/ k' + 32 <= k
 Proof
   rw[local_val_at_def]
-  >- (drule_all local_path_at_dynarray_apart >> drule val_footprint_le >>
-      decide_tac)
   >- (`dynarray_free src` by metis_tac[evaluated_memory_layout_dynarray_free] >>
       `type_memory_size src = type_memory_size tv` by metis_tac[evaluated_memory_layout_size] >>
       drule_all local_path_at_dynarray_apart >> drule val_footprint_le >> decide_tac) >>

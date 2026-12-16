@@ -348,7 +348,8 @@ Resume compile_for_nonslot_array_frag_prefix[round_resources]:
         disch_then (qspecl_then [`e`,`expr_type e`,`sa`,`es with gas_obs := obs ++ []`,
           `v`,`em with gas_obs := []`] mp_tac) >> asm_rewrite_tac[pairTheory.FST]) >>
      qpat_assum `!v. rv = Value v /\ _ ==> _` (qspec_then `v` mp_tac) >>
-     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+     (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+     disch_then (map_every assume_tac o CONJUNCTS) >>
      conj_tac >- first_assum ACCEPT_TAC >>
      rpt gen_tac >> strip_tac >>
      qpat_assum `!ty p. vv = LocatedValue ty p ==> _` (drule_then mp_tac) >>
