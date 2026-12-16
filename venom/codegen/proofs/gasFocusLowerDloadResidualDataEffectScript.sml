@@ -19,6 +19,8 @@ Libs
 Theorem ld_focus_residual_data_effect:
   o1_ctx_shape C /\ pre_fmp_syntax_ok fn /\ o1_safe_upto D lo n C vs /\
   ld_sync lo P C vs stk PG G tn fn inst s t A (f::fs) N /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   ^ld_probe_stable lo P Sigma names fs0 f0 A0 A (f::fs) /\
   ld_envelope f.lf_supply fn s s.vs_inst_idx [inst] p /\ t.vs_inst_idx = p /\
   lookup_block t.vs_current_bb (ld_image f).fn_blocks = SOME bb /\
@@ -48,9 +50,11 @@ Proof
   drule ld_sync_source >> strip_tac >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
   `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3]` by
-    (drule_all pre_fmp_syntax_ok_opcode >>
-     qpat_x_assum `MEM inst.inst_opcode _` mp_tac >>
-     simp[MEM] >> strip_tac >> simp[fmpRestoreCheckTheory.pre_fmp_opcode_def]) >>
+    (qpat_x_assum `pre_fmp_syntax_ok fn` mp_tac >> simp[fmpRestoreCheckTheory.pre_fmp_syntax_ok_def, EVERY_MEM] >>
+     disch_then (qspec_then `inst` mp_tac) >>
+     simp[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
+     qpat_assum `MEM inst.inst_opcode _` (strip_assume_tac o REWRITE_RULE[MEM]) >>
+     simp[]) >>
   `~is_terminator inst.inst_opcode /\ inst.inst_opcode <> INVOKE` by
     (qpat_assum `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3]` mp_tac >>
      pure_rewrite_tac[MEM] >> strip_tac >> simp[is_terminator_def]) >>
@@ -82,9 +86,9 @@ Proof
   `lo <= vs.vs_alloca_next /\ access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
     (qpat_x_assum `o1_safe_upto _ _ _ _ _`
        (strip_assume_tac o REWRITE_RULE[o1_safe_upto_def, o1_ptr_safe_upto_def,
-                                       ptr_discipline_upto_def]) >>
+                                       ptr_discipline_upto_def, ptr_state_ok_def]) >>
      simp[] >>
-     qpat_assum `!stk PG G tn fn inst s. frame_reachable _ _ stk PG G tn fn inst s /\ _ ==> _`
+     qpat_assum `!stk PG G tn fn inst s. frame_reachable_while _ _ _ stk PG G tn fn inst s /\ _ ==> _`
        (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`inst`,`s`] mp_tac) >> simp[]) >>
   qpat_x_assum `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE;ISTORE;SHA3;INITIAL_FMP;BUMP]` kall_tac >>
   Cases_on `MEM inst.inst_opcode [NOP;ASSERT;ASSERT_UNREACHABLE]`
@@ -98,10 +102,10 @@ Proof
      `s.vs_initial_fmp = vs.vs_initial_fmp` by metis_tac[raw_reachable_initial_fmp] >>
      drule ld_raw_reachable_frontier >> strip_tac >>
      drule ld_sync_frontier >> strip_tac >>
+     `t.vs_alloca_next < dimword(:256)` by metis_tac[ld_sync_target_headroom] >>
      `t.vs_alloca_next <= dyn_floor C vs` by
        (simp[dyn_floor_def] >> IF_CASES_TAC >>
         gvs[dload_headroom_ok_def, ctx_has_dalloca_def] >> decide_tac) >>
-     `t.vs_alloca_next < dimword(:256)` by metis_tac[ld_sync_target_headroom] >>
      `lo <= dyn_floor C vs` by decide_tac >> simp[] >>
      drule ld_sync_slots >> strip_tac >>
      drule ld_sync_maps >> strip_tac >>

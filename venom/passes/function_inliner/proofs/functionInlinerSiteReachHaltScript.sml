@@ -85,6 +85,7 @@ QED
 
 Theorem inl_reach_halt_project:
   inl_reach_aligned vs C C' lo D site s t w /\
+  inliner_headroom_at C s.rc_state /\
   s.rc_inst.inst_opcode = t.rc_inst.inst_opcode /\ t.rc_inst.inst_opcode <> INVOKE /\
   step_inst fuel C' t.rc_inst t.rc_state = Halt th /\
   (t.rc_inst.inst_opcode = RETURN ==>
@@ -108,7 +109,8 @@ Theorem inl_reach_halt_project:
     ret_taint t.rc_taint t.rc_inst t.rc_state SUBSET R
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `inl_reach_guarded vs C s /\ inl_reach_active s /\
+  `inliner_checked_reachable vs C s.rc_stack s.rc_params s.rc_prov s.rc_taint
+     s.rc_fn s.rc_inst s.rc_state /\ inl_reach_active s /\
    inl_reach_shared_taint s.rc_taint t.rc_taint /\
    s.rc_state.vs_call_ctx = t.rc_state.vs_call_ctx /\
    ld_shared_agree D s.rc_state.vs_call_ctx.cc_address s.rc_taint s.rc_state t.rc_state /\

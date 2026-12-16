@@ -3,6 +3,7 @@
 Theory symFrameInvokeCalleePointwise
 Ancestors
   symFrameInvokeSupport symFrameInvokePrefixOwn frameRel list planExec
+  symFnSimSpec
 
 (* The return restoration argument lives here once; the public local API
  * in ReturnSource is an exact-statement corollary. *)
@@ -217,7 +218,8 @@ Theorem sym_invoke_source_ok_pointwise:
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n cas = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n cas = AsmFault as')) /\
          venom_asm_terminal_rel vs' as' /\
-         sym_terminal (sym_steps_mode allow_own prog env own n scas)) /\
+         (sym_terminal (sym_steps_mode allow_own prog env own n scas) \/
+          sym_decode_abort allow_own lo o2pc prog env own ctx cas scas a vs')) /\
     (!rv vs'. run_blocks fuel ctx callee cvs = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n cas = AsmOK as' /\
          as'.as_pc = cpc /\ as'.as_stack = REVERSE rv.iret_values ++ crest /\
@@ -284,16 +286,18 @@ Theorem sym_invoke_abort_pointwise_compose:
     ?n fin. ((ab = Revert_abort /\ asm_steps lo o2pc prog n cas = AsmRevert fin) \/
              (ab = ExHalt_abort /\ asm_steps lo o2pc prog n cas = AsmFault fin)) /\
       venom_asm_terminal_rel v fin /\
-      sym_terminal (sym_steps_mode allow_own prog env own n scas)) ==>
+      (sym_terminal (sym_steps_mode allow_own prog env own n scas) \/
+       sym_decode_abort allow_own lo o2pc prog env own ctx cas scas ab v)) ==>
   ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n st = AsmRevert as') \/
            (a = ExHalt_abort /\ asm_steps lo o2pc prog n st = AsmFault as')) /\
     venom_asm_terminal_rel vs' as' /\
-    sym_terminal (sym_steps_mode allow_own prog env own n ss)
+    (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+     sym_decode_abort allow_own lo o2pc prog env own ctx st ss a vs')
 Proof
   strip_tac >>
   qpat_x_assum `!ab v. run_blocks _ _ _ _ = Abort ab v ==> _` drule >>
   disch_then (qx_choose_then `n` (qx_choose_then `fin`
-    (CONJUNCTS_THEN2 assume_tac strip_assume_tac))) >>
+    (map_every assume_tac o CONJUNCTS))) >>
   drule_all sym_invoke_abort_compose_mode >> simp[]
 QED
 
@@ -392,7 +396,8 @@ Theorem sym_invoke_source_halt_pointwise:
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n cas = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n cas = AsmFault as')) /\
          venom_asm_terminal_rel vs' as' /\
-         sym_terminal (sym_steps_mode allow_own prog env own n scas)) /\
+         (sym_terminal (sym_steps_mode allow_own prog env own n scas) \/
+          sym_decode_abort allow_own lo o2pc prog env own ctx cas scas a vs')) /\
     (!rv vs'. run_blocks fuel ctx callee cvs = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n cas = AsmOK as' /\
          as'.as_pc = cpc /\ as'.as_stack = REVERSE rv.iret_values ++ crest /\
@@ -523,7 +528,8 @@ Theorem sym_invoke_source_abort_pointwise:
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n cas = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n cas = AsmFault as')) /\
          venom_asm_terminal_rel vs' as' /\
-         sym_terminal (sym_steps_mode allow_own prog env own n scas)) /\
+         (sym_terminal (sym_steps_mode allow_own prog env own n scas) \/
+          sym_decode_abort allow_own lo o2pc prog env own ctx cas scas a vs')) /\
     (!rv vs'. run_blocks fuel ctx callee cvs = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n cas = AsmOK as' /\
          as'.as_pc = cpc /\ as'.as_stack = REVERSE rv.iret_values ++ crest /\
@@ -539,7 +545,8 @@ Theorem sym_invoke_source_abort_pointwise:
   ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n st = AsmRevert as') \/
            (a = ExHalt_abort /\ asm_steps lo o2pc prog n st = AsmFault as')) /\
     venom_asm_terminal_rel vs' as' /\
-    sym_terminal (sym_steps_mode allow_own prog env own n ss)
+    (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+     sym_decode_abort allow_own lo o2pc prog env own ctx st ss a vs')
 Proof
   rpt gen_tac >> strip_tac >>
   drule_all fnFrameBoundaryInvokeTheory.invoke_source_abort >> strip_tac >>
@@ -695,7 +702,8 @@ Theorem sym_invoke_frame_sim_deep_pointwise:
          ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n cas = AsmRevert as') \/
                   (a = ExHalt_abort /\ asm_steps lo o2pc prog n cas = AsmFault as')) /\
            venom_asm_terminal_rel vs' as' /\
-           sym_terminal (sym_steps_mode allow_own prog env own n scas)) /\
+           (sym_terminal (sym_steps_mode allow_own prog env own n scas) \/
+            sym_decode_abort allow_own lo o2pc prog env own ctx cas scas a vs')) /\
       (!rv vs'. run_blocks fuel ctx callee cvs = IntRet rv vs' ==>
          ?n as' ss'. asm_steps lo o2pc prog n cas = AsmOK as' /\
            as'.as_pc = cpc /\ as'.as_stack = REVERSE rv.iret_values ++ crest /\
@@ -722,7 +730,8 @@ Theorem sym_invoke_frame_sim_deep_pointwise:
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                venom_asm_terminal_rel vs' as' /\
-               sym_terminal (sym_steps_mode allow_own prog env own n ss))
+               (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+                sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs'))
 Proof
   rpt gen_tac >> strip_tac >> conj_tac
   >- (rpt gen_tac >> strip_tac >>

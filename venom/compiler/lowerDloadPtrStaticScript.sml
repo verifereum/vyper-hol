@@ -347,15 +347,8 @@ Theorem fn_ir_vars_operand:
   MEM i (fn_insts f) /\ MEM (Var v) i.inst_operands ==>
   MEM v (fn_ir_vars f)
 Proof
-  strip_tac >> gvs[fn_insts_def, fn_insts_blocks_MEM] >>
-  simp[fn_ir_vars_def, block_ir_vars_def, MEM_FLAT, MEM_MAP,
-       PULL_EXISTS, inst_ir_vars_def] >>
-  qexistsl [`bb`,`i`] >> simp[venomInstTheory.inst_uses_def] >>
-  disj2_tac >>
-  qpat_x_assum `MEM (Var v) i.inst_operands` mp_tac >>
-  qspec_tac (`i.inst_operands`,`ops`) >> Induct >>
-  simp[venomInstTheory.operand_vars_def] >>
-  Cases_on `h` >> gvs[venomInstTheory.operand_var_def] >> metis_tac[]
+  simp[fn_insts_def, fn_insts_blocks_MEM, irSupplyTheory.fn_ir_vars_member] >>
+  metis_tac[venomInstTheory.operand_var_in_inst_uses]
 QED
 
 Theorem lower_dload_function_supply_pointer_operand:

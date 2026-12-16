@@ -18,10 +18,14 @@ Theorem clone_return_snapshot_side[local]:
   inl_R lo D p.rc_taint v.rw_sites v.rw_dyn (inl_site_clone_ids site) [g] z.rc_state /\
   inl_reach_frame_ghost v.rw_sites v.rw_dyn g z.rc_prov z.rc_taint.t_var /\
   inl_reach_frame_ghost w.rw_sites w.rw_dyn g first.rc_prov first.rc_taint.t_var /\
+  inl_reach_zero_offsets g first.rc_prov first.rc_state /\
+  inl_reach_zero_param_offsets ofr.of_params cf.cf_params z.rc_params
+    cf.cf_state.vs_params z.rc_state.vs_params /\
+  w2n z.rc_state.vs_fmp <= w2n first.rc_state.vs_fmp /\
   inl_available I cf.cf_state first.rc_state /\
   inl_dynamic_geometry (dyn_floor C vs) v.rw_dyn cf.cf_state z.rc_state /\
   inl_dynamic_geometry (dyn_floor C vs) w.rw_dyn s.rc_state first.rc_state /\
-  inl_param_values v.rw_sites v.rw_dyn ofr.of_params cf.cf_params cf.cf_state.vs_params z.rc_state.vs_params /\
+  inl_param_values v.rw_sites v.rw_dyn (w2n z.rc_state.vs_fmp) ofr.of_params cf.cf_params cf.cf_state.vs_params z.rc_state.vs_params /\
   inl_reach_param_ghost v.rw_sites v.rw_dyn ofr.of_params cf.cf_params z.rc_params /\
   inl_saved_activations vs C' lo D site v.rw_sites v.rw_dyn a stk U v.rw_suspended /\
   inl_reach_saved v.rw_sites v.rw_dyn stk U v.rw_suspended z.rc_stack /\
@@ -60,6 +64,11 @@ Theorem inl_reach_clone_resume:
   tt.t_mem = first.rc_taint.t_mem /\ tt.t_stor = first.rc_taint.t_stor /\
   tt.t_trans = first.rc_taint.t_trans /\ tt.t_imm = first.rc_taint.t_imm ==>
   (inl_reach_active (inl_reach_return_cursor s cf stk i sp) /\ inl_reach_guarded vs C (inl_reach_return_cursor s cf stk i sp) /\ inl_at_activation vs C' (w.rw_activation with <|ia_inst := i; ia_state := post|>) /\
+   inliner_checked_reachable vs C stk (inl_reach_return_cursor s cf stk i sp).rc_params
+     (inl_reach_return_cursor s cf stk i sp).rc_prov
+     (inl_reach_return_cursor s cf stk i sp).rc_taint
+     (inl_reach_return_cursor s cf stk i sp).rc_fn i
+     (inl_reach_return_cursor s cf stk i sp).rc_state /\
    occ_frame_reachable vs C stk (inl_reach_return_cursor s cf stk i sp).rc_params (inl_reach_return_cursor s cf stk i sp).rc_prov (inl_reach_return_cursor s cf stk i sp).rc_taint (inl_reach_return_cursor s cf stk i sp).rc_fn (inl_reach_return_cursor s cf stk i sp).rc_inst (inl_reach_return_cursor s cf stk i sp).rc_state
      w.rw_next ofr.of_owner U (DRESTRICT w.rw_births {id | FST id <> w.rw_owner}) ofr.of_params (DRESTRICT ofr.of_prov (COMPL (set cf.cf_inst.inst_outputs))) /\
    occurrence_annotation_ok (dyn_floor C vs) w.rw_next ofr.of_owner U (DRESTRICT w.rw_births {id | FST id <> w.rw_owner}) ofr.of_params (DRESTRICT ofr.of_prov (COMPL (set cf.cf_inst.inst_outputs)))
@@ -114,6 +123,26 @@ Proof
     (qpat_x_assum `inl_reach_mem_taint lo _ v.rw_dyn _ _`
        (mp_tac o REWRITE_RULE[inl_reach_mem_taint_def]) >>
      simp[inl_reach_mem_taint_def] >> metis_tac[]) >>
+  `inl_reach_zero_offsets gf tG post` by
+    (simp[Abbr `gf`] >> irule inl_reach_return_zero_offsets >> conj_tac
+     >- (qexistsl_tac [`sp`,`s.rc_state`,`ret.iret_values`] >> simp[]) >>
+     qexistsl_tac [`first.rc_state`,`first.rc_state`,`tp`,`ret.iret_values`] >>
+     fs[jump_to_def]) >>
+  `w2n z.rc_state.vs_fmp <= w2n post.vs_fmp` by
+    (simp[jump_to_def] >>
+     qpat_assum `bind_outputs _ _ first.rc_state = SOME tp`
+       (fn th => PURE_ONCE_REWRITE_TAC
+         [MATCH_MP o1LowerDloadJointRestoreTheory.ld_bind_outputs_vars_only th]) >>
+     simp[]) >>
+  `inl_param_values v.rw_sites v.rw_dyn (w2n post.vs_fmp)
+     ofr.of_params cf.cf_params q.rc_state.vs_params post.vs_params` by
+    (irule inl_param_values_extend_maps >>
+     qexistsl_tac [`w2n z.rc_state.vs_fmp`,`v.rw_dyn`,`v.rw_sites`] >>
+     simp_tac (srw_ss()) [SUBMAP_REFL] >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     `q.rc_state.vs_params = cf.cf_state.vs_params /\ post.vs_params = z.rc_state.vs_params` by
+       (qpat_assum `q.rc_state = _` (fn th => PURE_ONCE_REWRITE_TAC[th]) >> simp[]) >>
+     fs[]) >>
   qpat_x_assum `post = jump_to _ _` SUBST_ALL_TAC >>
   qpat_x_assum `tG = DRESTRICT _ _` SUBST_ALL_TAC >>
   qpat_x_assum `v.rw_sites = DRESTRICT _ _`
@@ -123,5 +152,11 @@ Proof
      simp[Abbr `a`, Abbr `gf`, Abbr `q`]) >>
   simp_tac (srw_ss()) [inl_reach_aligned_def, inl_site_boundary_def,
     inl_reach_clone_resumed_def] >>
-  fs[inl_reach_active_def, Abbr `a`] >> (metisTools.METIS_TAC [])
+  fs[inl_reach_active_def, Abbr `a`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  fs[] >>
+  qpat_assum `q.rc_state = sp with vs_inst_idx := _`
+    (fn state_th => qpat_assum `ofr = inl_reach_call_occ v`
+      (fn occ_th => rule_assum_tac (SIMP_RULE (srw_ss()) [state_th,occ_th]))) >>
+  fs[] >> metis_tac[]
 QED

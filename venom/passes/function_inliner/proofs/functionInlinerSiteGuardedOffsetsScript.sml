@@ -23,7 +23,8 @@ QED
 
 Theorem guarded_dload_offset_scalar[local]:
   inliner_guarded_site_inv D C vs ist /\ inliner_guarded_access lo C vs /\
-  guarded_frame_reachable vs C stk PG G tn fn inst s /\
+  inliner_checked_reachable vs C stk PG G tn fn inst s /\
+  inliner_headroom_at C s /\
   ((inst.inst_opcode = DLOAD /\ inst.inst_operands = [op]) \/
    (inst.inst_opcode = DLOADBYTES /\ ?dst sz. inst.inst_operands = [dst;op;sz])) ==>
   op_prov G op = NONE /\ op_taint tn op = {} /\
@@ -31,10 +32,15 @@ Theorem guarded_dload_offset_scalar[local]:
 Proof
   strip_tac >>
   `inliner_shape_ok C` by fs[inliner_guarded_site_inv_def] >>
+  drule_then assume_tac inliner_checked_reachable_guarded >>
   drule guarded_frame_reachable_plain >> strip_tac >>
   drule_all inl_reach_source_shape >> strip_tac >>
   `active_inst fn inst s` by metis_tac[guarded_frame_reachable_members] >>
-  `taint_ok fn tn inst s` by metis_tac[inliner_guarded_access_def] >>
+  `~cut_safe_decode_stop G tn fn s` by
+    (drule inliner_nonwindow_checked_reach >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  drule_all_then strip_assume_tac inliner_guarded_frame_access >>
   `?P. EVERY (fn_ptr_ok P) C.ctx_functions` by metis_tac[inliner_guarded_shape_ptr] >>
   drule frame_reachable_prov_support >>
   disch_then (qspec_then `P` mp_tac) >> simp[] >> strip_tac >>
@@ -64,10 +70,12 @@ Theorem inline_site_guarded_dload_offset_ok:
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
     o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
     fixed_region_reserved lo C /\ inliner_guarded_access lo C vs /\
-    guarded_frame_reachable vs (C with ctx_functions := fns) tstk tPG tG ttn tfn ti t ==>
+    inliner_checked_reachable vs (C with ctx_functions := fns) tstk tPG tG ttn tfn ti t /\
+    inliner_headroom_at (C with ctx_functions := fns) t ==>
     dload_offset_ok (C with ctx_functions := fns) tfn ti t
 Proof
   rpt gen_tac >> strip_tac >>
+  drule_then assume_tac inliner_checked_reachable_guarded >>
   simp[dload_offset_ok_def] >> rpt gen_tac >>
   disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
   rename1 `eval_operand top t = SOME off` >>
@@ -100,6 +108,11 @@ Proof
     (drule_all guarded_dload_offset_scalar >> strip_tac >>
      qpat_x_assum `!op top. MEM op inst.inst_operands /\ _ ==> _`
        (qspecl_then [`op`, `top`] mp_tac) >> simp[]) >>
+  `~cut_safe_decode_stop G tn fn s` by
+    (drule_then assume_tac guarded_frame_reachable_plain >>
+     drule inliner_nonwindow_checked_reach >>
+     fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `dload_offset_ok C fn inst s` by metis_tac[inliner_guarded_site_inv_def] >>
   `s.vs_code = t.vs_code /\ s.vs_data_section = t.vs_data_section` by
     (qpat_x_assum `frame.if_state = s` (SUBST1_TAC o SYM) >>

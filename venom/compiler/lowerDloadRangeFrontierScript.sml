@@ -43,18 +43,22 @@ QED
 (* A range of the source instruction stays inside the target's frontier when
    the address is the same on both sides: the source's own raw check bounds
    it, the target's allocation frontier is at least the source's, and the
-   dynamic region's bounds are shared. *)
+   dynamic region starts at the same address. *)
 Theorem ld_source_range_frontier:
   inst_mem_ok_in_fn fn inst s /\ ~in_revert_forward fn s /\
-  (ranges = source_memory_read_ranges \/
+  (ranges = source_memory_read_ranges /\ ~decode_read_at fn inst s \/
    ranges = source_memory_write_ranges) /\
   MEM (off,len) (ranges inst s) /\
   s.vs_alloca_next <= t.vs_alloca_next /\
   s.vs_fmp = t.vs_fmp /\ s.vs_initial_fmp = t.vs_initial_fmp ==>
   len = 0 \/ off+len <= t.vs_alloca_next \/
-  w2n t.vs_initial_fmp <= off /\ off+len <= w2n t.vs_fmp
+  w2n t.vs_initial_fmp <= off
 Proof
   strip_tac >>
+  `~decode_read_at fn inst s` by
+    (strip_tac >>
+     drule_then strip_assume_tac (SRULE [MEM] decodeAbortDefsTheory.decode_read_at_opcode) >>
+     gvs[codegenRelTheory.source_memory_write_ranges_def]) >>
   `inst_mem_below_frontiers inst s` by
     metis_tac[inst_mem_ok_in_fn_def, contextCodegenRelTheory.in_revert_forward_def] >>
   `MEM (off,len)

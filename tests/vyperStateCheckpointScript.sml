@@ -227,15 +227,29 @@ Definition checkpoint_account_storage_def:
 End
 val () = cv_auto_trans checkpoint_account_storage_def;
 
+Definition checkpoint_storage_words_def:
+  checkpoint_storage_words (accounts,transient) addr tr =
+    if tr then
+      MAP SND (FILTER (λ(a,k,v). a = addr) transient)
+    else checkpoint_account_storage accounts addr
+End
+val () = cv_auto_trans checkpoint_storage_words_def;
+
 Definition checkpoint_skip_storage_def:
-  checkpoint_skip_storage mask (addr,field,slot) ⇔
-    case (mask,field,slot) of
-    | (SOME (roots:checkpoint_roots,expected,actual),CheckStorage,SOME i) =>
+  checkpoint_skip_storage mask (addr,field,slot) diff ⇔
+    case (mask,slot,diff) of
+    | (SOME (roots:checkpoint_roots,expected,actual),SOME i,
+       (NumberValue exp,NumberValue act)) =>
+        if field ≠ CheckStorage ∧ field ≠ CheckTransient then F else
         (case ALOOKUP roots addr of
          | NONE => F
-         | SOME regions => checkpoint_dead_storage_word
-            (checkpoint_account_storage expected addr,
-             checkpoint_account_storage actual addr) regions i)
+         | SOME regions =>
+             let tr = (field = CheckTransient);
+                 padding = checkpoint_storage_padding
+                   (checkpoint_storage_words expected addr tr,
+                    checkpoint_storage_words actual addr tr) regions tr i;
+                 scale = 2 ** (8 * padding) in
+             exp DIV scale = act DIV scale)
     | _ => F
 End
 val () = cv_auto_trans checkpoint_skip_storage_def;
@@ -258,7 +272,7 @@ Definition checkpoint_first_difference_with_storage_def:
     case checkpoint_value_difference reversed key value (lookup (checkpoint_key key) other) of
     | NONE => checkpoint_first_difference_with_storage mask reversed other cells
     | SOME diff =>
-        if checkpoint_skip_storage mask key
+        if checkpoint_skip_storage mask key diff
         then checkpoint_first_difference_with_storage mask reversed other cells
         else SOME (key,diff)
 End
@@ -317,12 +331,12 @@ val () = cv_auto_trans checkpoint_message_def;
 
 Definition compare_state_checkpoint_with_storage_def:
   compare_state_checkpoint_with_storage roots ignored_code (am:abstract_machine) cp =
-    let accounts = checkpoint_accounts am.accounts in
+    let accounts = checkpoint_accounts am.accounts;
+        transient = checkpoint_transient am.tStorage in
     let expected = checkpoint_cells ignored_code cp.cpAccounts cp.cpTransient cp.cpLogs;
-        actual = checkpoint_cells ignored_code accounts
-          (checkpoint_transient am.tStorage)
+        actual = checkpoint_cells ignored_code accounts transient
           (MAP (λe. (e.logger,e.topics,e.data)) am.logs);
-        mask = OPTION_MAP (λrs. (rs,cp.cpAccounts,accounts)) roots in
+        mask = OPTION_MAP (λrs. (rs,(cp.cpAccounts,cp.cpTransient),(accounts,transient))) roots in
     case (checkpoint_index expected LN,checkpoint_index actual LN) of
     | (SOME expected_tree,SOME actual_tree) =>
         OPTION_MAP (checkpoint_message cp)

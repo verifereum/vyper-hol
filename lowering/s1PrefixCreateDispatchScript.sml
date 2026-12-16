@@ -91,7 +91,8 @@ Proof
   `inst.inst_outputs = [out] /\ EVERY (\op. op_taint tn op = {}) inst.inst_operands` by
     (Cases_on `sop` >> gvs[Abbr `inst`,mk_inst_def]) >>
   `step_inst_base inst s = exec_create inst s aw pv sz sw` by
-    (Cases_on `sop` >> gvs[Abbr `inst`,mk_inst_def,step_inst_base_def,eval_operands_def]) >>
+    (Cases_on `sop` >> fs[Abbr `inst`,mk_inst_def] >>
+          simp[step_inst_base_opcode_eqs,eval_operands_def]) >>
   Cases_on `s.vs_outcomes` >> gns[] >>
   suspend "consume"
 QED

@@ -11,6 +11,7 @@
  *)
 Theory symBlockBody
 Ancestors
+  decodeReadGuard
   symFrameBoundary symFrameControl symFrameInvoke symFrameInst symFnSimSpec
   symBodyCanonicalSelected symBodyCanonicalSuccessor
   codegenSymRel fnBlockBody fnBlockBodySteps fnSimSpec asmSymBridge
@@ -33,7 +34,8 @@ Definition sym_body_result_def:
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                venom_asm_terminal_rel vs' as' /\
-               sym_terminal (sym_steps prog env n ss)) /\
+               (sym_terminal (sym_steps prog env n ss) \/
+                sym_decode_abort F lo o2pc prog env [] ctx as ss a vs')) /\
     (!rv vs'. res = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                as'.as_pc = pc_ret /\
@@ -64,7 +66,8 @@ Definition sym_body_result_own_def:
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                venom_asm_terminal_rel vs' as' /\
-               sym_terminal (sym_steps_mode allow_own prog env own n ss)) /\
+               (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+                sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs')) /\
     (!rv vs'. res = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                as'.as_pc = pc_ret /\
@@ -110,19 +113,6 @@ Proof
   simp[sym_body_result_def]
 QED
 
-Theorem sym_body_result_abort:
-  !lo o2pc prog env cp ctx fn mem0 pc_ret rest srest labs0 as ss a vs.
-  (?n as'.
-     ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
-      (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
-     venom_asm_terminal_rel vs as' /\
-     sym_terminal (sym_steps prog env n ss)) ==>
-  sym_body_result lo o2pc prog env cp ctx fn mem0 pc_ret rest srest labs0
-    as ss (Abort a vs)
-Proof
-  simp[sym_body_result_def]
-QED
-
 Theorem sym_body_result_intret:
   !lo o2pc prog env cp ctx fn mem0 pc_ret rest srest labs0 as ss rv vs.
   (?n as' ss'.
@@ -144,24 +134,6 @@ Proof
   simp[sym_body_result_def]
 QED
 
-Theorem sym_body_result_prefix:
-  !lo o2pc prog env cp ctx fn mem0 pc_ret rest srest labs0 as as1 ss ss1 n res.
-  asm_steps lo o2pc prog n as = AsmOK as1 /\
-  sym_steps prog env n ss = SymOK ss1 /\
-  sym_body_result lo o2pc prog env cp ctx fn mem0 pc_ret rest srest labs0
-    as1 ss1 res ==>
-  sym_body_result lo o2pc prog env cp ctx fn mem0 pc_ret rest srest labs0
-    as ss res
-Proof
-  rpt gen_tac >> strip_tac >>
-  drule_all (SRULE [sym_steps_mode_def]
-    (Q.SPEC `F` sym_body_runs_prefix_mode)) >>
-  disch_then assume_tac >>
-  gvs[sym_body_result_def] >> rpt conj_tac >> rpt strip_tac >>
-  first_x_assum drule >> strip_tac >>
-  qexistsl_tac [`n' + n`, `as'`] >> simp[] >> metis_tac[]
-QED
-
 Theorem sym_body_result_exec:
   !fuel ctx bb vs lo o2pc prog env cp fn mem0 pc_ret rest srest labs0 as ss.
   (!t. exec_block fuel ctx bb vs <> OK t) /\
@@ -181,64 +153,6 @@ Theorem sym_frame_inv_plan_transport:
   sym_frame_inv prog env ctx cp fn ret srest labs0 ps' cs ss
 Proof
   simp[sym_frame_inv_def] >> metis_tac[codegenSymRelTheory.sym_kinds_relevant_fields]
-QED
-
-Theorem sym_body_ordinary_ok:
-  !fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch growth
-   spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops
-   ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv ra pc_ret
-   rest mem0 inst vs1 env ret srest labs0 ss.
-  body_inv rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
-    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
-    ra pc_ret rest mem0 /\
-  k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
-  inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> GAS /\
-  ~is_terminator inst.inst_opcode /\ (!j. ~revert_forward_pair bb k j) /\
-  LENGTH (compute_operands inst) <= 16 /\
-  (inst.inst_opcode = LOG ==>
-     ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\
-  step_inst fuel ctx inst vs = OK vs1 /\
-  label_flow_ok ctx /\ code_end_offset_ok Inv ctx /\ sym_unit_static_ok unit /\
-  asm_static_wf prog /\ (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
-  sym_frame_inv prog env ctx cpl fn ret srest labs0 ps as ss ==>
-  ?ops ps' rest' n as1 ss1.
-    generate_inst_plan liveness dfg cfg fn inst
-      (live_vars_at liveness bb.bb_label (k + 1)) (bb_is_halting bb)
-      (k + 1 < LENGTH bb.bb_instructions /\
-       is_terminator (EL (k + 1) bb.bb_instructions).inst_opcode)
-      bb.bb_label ps = SOME (ops, ps') /\
-    generate_block_insts_plan liveness dfg cfg fn bb.bb_label
-      (bb_is_halting bb) (LENGTH (get_params bb.bb_instructions))
-      (LENGTH bb.bb_instructions)
-      (SUC k - LENGTH (get_params bb.bb_instructions))
-      (DROP (SUC k - LENGTH (get_params bb.bb_instructions)) (non_param_insts bb))
-      ps' = SOME (rest', ps_after) /\
-    rest_ops = ops ++ rest' /\
-    asm_steps lo o2pc prog n as = AsmOK as1 /\
-    fn_frame_inv ctx cpl lo fn ra rest mem0 ps' vs1 as1 /\
-    as1.as_pc = as.as_pc + LENGTH (execute_plan cpl.cp_initial_fmp ops) /\
-    sym_steps prog env n ss = SymOK ss1 /\
-    sym_frame_inv prog env ctx cpl fn ret srest labs0 ps' as1 ss1
-Proof
-  rpt gen_tac >> strip_tac >>
-  `as.as_code = vs.vs_code` by
-    gvs[body_inv_def, fn_frame_inv_def, context_venom_asm_rel_def, frame_view_def] >>
-  `sym_data_label prog env "code_end"` by
-    (irule symBodyStaticFactsTheory.codegen_sym_code_end_label >> gvs[body_inv_def] >> metis_tac[]) >>
-  `(MEM (Label "runtime_begin") inst.inst_operands ==>
-    sym_data_label prog env "runtime_begin")` by
-    (strip_tac >> irule symBodyStaticFactsTheory.codegen_sym_runtime_begin_label >>
-     drule body_inv_facts >> strip_tac >> drule_all body_inv_inst >> strip_tac >>
-     gvs[body_inv_def] >> metis_tac[]) >>
-  gvs[body_inv_reloc_specialize] >>
-  `asm_data_env_lo_ok (SND (compute_label_offsets prog)) prog env vs.vs_code` by
-    gvs[sym_frame_inv_def, asm_data_env_lo_ok_canonical, asm_sym_rel_def] >>
-  `sym_frame_inv_own (SND (compute_label_offsets prog)) prog env vs.vs_code
-    ctx cpl fn ret srest labs0 ps as ss` by simp[sym_frame_inv_canonical_own] >>
-  drule_at (Pat `body_inv_reloc`) (SRULE [sym_steps_mode_def] (Q.INST [`allow_own` |-> `F`, `own` |-> `vs.vs_code`]
-    (SPEC_ALL sym_body_ordinary_ok_own_kernel))) >>
-  strip_tac >> gvs[sym_frame_inv_canonical_own] >> metis_tac[]
 QED
 
 Theorem sym_body_gas_ok:
@@ -695,40 +609,6 @@ Proof
   drule (BETA_RULE sym_body_jump_step_canonical) >>
   disch_then (drule_at (Pat `step_inst _ _ _ _ = OK _`)) >>
   disch_then (drule_at (Pat `sym_frame_inv`)) >> simp[]
-QED
-
-Theorem sym_body_nonterm_prefix:
-  gen_fn_sim_at_simple fuel /\ sym_fn_sim_at fuel /\
-  body_inv rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-    growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
-    block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 vs as Inv
-    ra pc_ret rest mem0 /\
-  k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
-  ~is_terminator inst.inst_opcode /\ (!j. ~revert_forward_pair bb k j) /\
-  LENGTH (compute_operands inst) <= 16 /\
-  (inst.inst_opcode = LOG ==>
-    ?tc args. inst.inst_operands = Lit tc :: args /\ w2n tc <= 4) /\
-  step_inst fuel ctx inst vs = OK vs1 /\
-  label_flow_ok ctx /\ code_end_offset_ok Inv ctx /\
-  sym_unit_static_ok unit /\ asm_static_wf prog /\
-  (!l. MEM (AsmDataHeader l) prog ==> l IN FDOM env) /\
-  sym_frame_inv prog env ctx cpl fn ret srest labs0 ps as ss ==>
-  ?prefix' rest' ps' vs' as1 ss1 n.
-    body_inv rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch
-      growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
-      block_ops ps_dfs_after ps_after prefix' rest' (SUC k) ps' pc0 vs' as1 Inv
-      ra pc_ret rest mem0 /\
-    sym_frame_inv prog env ctx cpl fn ret srest labs0 ps' as1 ss1 /\
-    asm_steps lo o2pc prog n as = AsmOK as1 /\
-    sym_steps prog env n ss = SymOK ss1 /\
-    block_rest fuel ctx fn bb vs = block_rest fuel ctx fn bb vs' /\
-    vs'.vs_call_ctx = vs.vs_call_ctx
-Proof
-  strip_tac >> drule sym_body_nonterm_prefix_selected_canonical >>
-  disch_then (drule_at (Pat `sym_frame_inv`)) >>
-  disch_then (drule_at (Pat `step_inst _ _ _ _ = OK _`)) >>
-  simp[] >> (impl_tac >- (strip_tac >> drule_all sym_body_invoke_step_canonical_kernel >> simp[])) >>
-  simp[]
 QED
 
 Theorem sym_body_out_of_range:

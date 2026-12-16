@@ -38,7 +38,7 @@ Proof
   Cases_on `h` >> Cases_on `h'` >> gvs[sval_val_def, sval_word_def]
 QED
 
-Theorem sym_within_ok_gas[local]:
+Theorem sym_within_ok_gas:
   sym_within_ok (sym_gas_ok H) (λi. F)
 Proof
   simp[sym_within_ok_def, sym_gas_ok_def] >> rpt strip_tac
@@ -240,7 +240,7 @@ Proof
   simp[sym_gas_ok_def] >> irule gas_ok_ranges >> simp[]
 QED
 
-Theorem sym_gas_ok_conc_mode[local]:
+Theorem sym_gas_ok_conc_mode:
   asm_static_wf p ∧ (¬allow_own ⇒ lo = SND (compute_label_offsets p)) ∧
   asm_sym_rel_own lo p env own cs ss ∧
   (∀e. (if allow_own then sym_step_own p env own inst ss

@@ -63,8 +63,10 @@ Theorem inline_site_comparison_back:
   EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
   o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
   fixed_region_reserved lo C /\ inliner_guarded_access lo C vs /\
-  guarded_frame_reachable vs (C with ctx_functions := fns)
-    tstk tPG tG ttn tfn ti t /\ ~inliner_cut_safe_window tfn t /\
+  inliner_checked_reachable vs (C with ctx_functions := fns)
+    tstk tPG tG ttn tfn ti t /\
+  inliner_headroom_at (C with ctx_functions := fns) t /\
+  ~cut_safe_decode_stop tG ttn tfn t /\ ~inliner_cut_safe_window tfn t /\
   (!ctx stk PG G tn fn inst s op b z.
      guarded_frame_reachable vs ctx stk PG G tn fn inst s /\
      op_prov G op = SOME (b,z) ==> b + z < dimword (:256)) ==>
@@ -75,6 +77,7 @@ Theorem inline_site_comparison_back:
       c <= w2n x /\ w2n x <= c + z /\ c <= w2n y /\ w2n y <= c + z
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then assume_tac inliner_checked_reachable_guarded >>
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `MEM ti.inst_opcode [LT; GT; EQ]` by fs[] >>
   `~MEM ti.inst_opcode [ASSIGN; JMP; PHI; JNZ; DJMP]` by fs[] >>

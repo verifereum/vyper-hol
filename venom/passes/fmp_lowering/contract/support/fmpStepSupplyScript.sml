@@ -75,15 +75,6 @@ Proof
   gvs[ir_supply_inst_ok_def]
 QED
 
-Theorem fn_ir_vars_member:
-  MEM v (fn_ir_vars fn) <=>
-  ?bb inst. MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
-    (MEM v inst.inst_outputs \/ MEM v (inst_uses inst))
-Proof
-  simp[fn_ir_vars_def, block_ir_vars_def, inst_ir_vars_def,
-       MEM_FLAT, MEM_MAP, PULL_EXISTS] >> metis_tac[]
-QED
-
 Theorem fn_ir_vars_unit_coverage:
   MEM fn unit.cu_context.ctx_functions /\ MEM v (fn_ir_vars fn) ==>
   MEM v (unit_ir_vars unit)

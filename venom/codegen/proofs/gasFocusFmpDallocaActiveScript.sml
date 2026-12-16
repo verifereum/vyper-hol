@@ -91,7 +91,7 @@ Proof
      irule (cj 2 fmp_pop_at_every) >> first_assum ACCEPT_TAC) >>
   `!v. fmp_dalloca_output erased v ==> MEM v (fn_ir_vars fn)` by
     (rpt strip_tac >> irule fmp_strip_ir_vars_subset >>
-     fs[fmp_dalloca_output_def, fn_ir_vars_member, fn_insts_def, fn_insts_blocks_MEM] >>
+     fs[fmp_dalloca_output_def, irSupplyTheory.fn_ir_vars_member, fn_insts_def, fn_insts_blocks_MEM] >>
      metis_tac[]) >>
   `EVERY (\v. ~MEM v (MAP (\r. r.fr_mark) regions)) [plus31;mask;aligned;runner;out]` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
