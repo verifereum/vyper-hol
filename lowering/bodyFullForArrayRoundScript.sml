@@ -746,7 +746,10 @@ Proof
   Cases_on `bd` >>
   simp[comp_bind_def,comp_ignore_bind_def,comp_return_def,iter_condition_def,
        array_iter_rereads_length_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  ntac 34 (TRY (pairarg_tac >>
+    pop_assum (fn eq => SUBST_ALL_TAC eq >> assume_tac eq) >>
+    simp[NoAsms])) >>
+  strip_tac >>
   drule_all stmtSimPropsTheory.declare_local_ptr >> strip_tac >>
   gvs[] >>
   Cases_on `0 < word_scale (case vv_location arr_vv of NONE => LocMemory | SOME l => l)` >>
