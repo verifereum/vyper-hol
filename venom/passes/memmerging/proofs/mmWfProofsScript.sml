@@ -120,12 +120,6 @@ Proof
   simp[EVAL ``inst_wf (mk_zero_store_inst inst dst)``]
 QED
 
-Theorem inst_wf_mk_calldatasize_inst[local,simp]:
-  !id. inst_wf (mk_calldatasize_inst id)
-Proof
-  rw[mk_calldatasize_inst_def, inst_wf_def]
-QED
-
 Theorem inst_wf_mk_memzero_calldatacopy[simp]:
   !inst cg cds_var. inst_wf (mk_memzero_calldatacopy inst cg cds_var)
 Proof
@@ -453,19 +447,6 @@ Proof
   fs[rep_of_group_def, LET_THM] >>
   Cases_on `REVERSE (sort_ids_by_block insts y'.cg_inst_ids)` >> gvs[] >>
   metis_tac[sort_ids_by_block_mem, MEM_REVERSE, MEM]
-QED
-
-(* ===== ALL_DISTINCT injectivity helper ===== *)
-
-Theorem all_distinct_map_neq[local]:
-  !f l x y. ALL_DISTINCT (MAP f l) /\ MEM x l /\ MEM y l /\
-             x <> y ==> f x <> f y
-Proof
-  rpt strip_tac >> gvs[MEM_EL] >>
-  `n < LENGTH (MAP f l) /\ n' < LENGTH (MAP f l)` by simp[] >>
-  `EL n (MAP f l) = EL n' (MAP f l)` by gvs[EL_MAP] >>
-  `n = n'` by metis_tac[ALL_DISTINCT_EL_IMP] >>
-  gvs[]
 QED
 
 (* ===== Scan invariant: all IDs in scan results trace to fn_insts ===== *)
