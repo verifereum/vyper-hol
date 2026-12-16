@@ -51,7 +51,7 @@ Ancestors
   e2eBoundaryTest groupedDispatchProps rawReturnCopy
   (* compiled creation code and events *)
   vyperCreateMemoryTest vyperEventForwardStruct vyperEventArgumentLifetime
-  abiEmptyLogPath bodyFullLog
+  bodyFullLog
   (* ABI encode/decode edge cases and size boundaries *)
   abiDecodeBoundsTest abiDecodeAliasTest abiDecoderBytesEdges
   createSizeBoundaryTest
