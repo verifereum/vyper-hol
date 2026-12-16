@@ -142,7 +142,7 @@ Proof
   metis_tac[mm_supply_dfg_inv_perm]
 QED
 
-Theorem mm_copy_nonload_nopped[local]:
+Theorem mm_copy_nonload_nopped:
   rep_of_group xs cg = SOME (rep.inst_id,cg) /\
   MEM u xs /\ u.inst_id <> rep.inst_id /\ MEM u.inst_id cg.cg_inst_ids /\
   u.inst_opcode <> mode_load_opcode mode /\
@@ -157,7 +157,7 @@ Proof
   simp[sort_ids_by_block_def, MEM_REVERSE, MEM_FILTER, MEM_MAP] >> metis_tac[]
 QED
 
-Theorem mm_copy_rep_pin_has_output[local]:
+Theorem mm_copy_rep_pin_has_output:
   mm_dfg_matches g arena /\ ALL_DISTINCT (MAP (\i. i.inst_id) arena) /\
   MEM u arena /\ u.inst_outputs = [] ==>
   rep_pin_id g mode rid cg <> SOME u.inst_id
@@ -277,7 +277,7 @@ Proof
   metis_tac[mm_copy_nonload_nopped]
 QED
 
-Theorem mm_copy_scan_member[local]:
+Theorem mm_copy_scan_member:
   mm_dfg_matches seed (bb.bb_instructions ++ rest) /\
   EVERY inst_wf bb.bb_instructions /\
   MEM cg (scan_block seed mode bb).ss_flushed /\ MEM id cg.cg_inst_ids ==>
