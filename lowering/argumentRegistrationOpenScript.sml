@@ -66,7 +66,7 @@ Proof
        goal_assum $ drule_at (Pat `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`) >> simp[]]
 QED
 
-Theorem compile_register_abi_arg_open[local]:
+Theorem compile_register_abi_arg_open:
   compile_register_abi_arg ce name prim dyn info msz off opc hi adj sa = (ce',sb) ==>
   ~block_is_terminated sb
 Proof

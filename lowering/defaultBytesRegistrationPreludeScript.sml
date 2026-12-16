@@ -9,39 +9,40 @@ Ancestors calldataRegistrationExec moduleLowering compileEnv emitHelper finite_m
   abiDecoderReentry freshWrites bodyPtrDefs localPtrsProps allocaFrontierBound
   entryDispatchPtr abiDecoderGuard emitHelperProps defaultBytesAddressPrelude
   defaultBytesGuardPrelude loweringShapeDefs loweringStateRelDefs loweringHalt
+  entryArgPtrs[qualified,ignore_grammar]
 
 Theorem default_bytes_registration_split:
   compile_register_positional_args ce
     ((name,F,T,sz,DecBytestring maxn)::rest) off st = (cef,final) /\
   FLOOKUP ce.ce_vars name = SOME loc /\
   var_location_memory_size loc = SOME cap ==>
-  ?buf allocated ce1 head after_head offset after_load src after_src first decoded.
-    compile_alloc_buffer cap st = (buf,allocated) /\
+  ?buf allocated ce1 head after_head offset after_load src after_src before_alloc decoded.
+    compile_alloc_buffer cap before_alloc = (buf,allocated) /\
     ce1 = (ce with ce_vars := ce.ce_vars |+ (name,PtrVar buf.buf_operand cap)) /\
-    emit_op ADD [Lit (n2w 4); Lit (n2w (off-4))] allocated = (head,after_head) /\
+    emit_op ADD [Lit (n2w 4); Lit (n2w (off-4))] st = (head,after_head) /\
     emit_op CALLDATALOAD [head] after_head = (offset,after_load) /\
     emit_op ADD [Lit (n2w 4);offset] after_load = (src,after_src) /\
-    compile_abi_arg_ptr_guard CALLDATALOAD src (Lit 4w) after_src = ((),first) /\
+    compile_abi_arg_ptr_guard CALLDATALOAD src (Lit 4w) after_src = ((),before_alloc) /\
     compile_abi_decode_to_buf buf.buf_operand src CALLDATALOAD (Lit 0w) (Lit 0w)
-      (DecBytestring maxn) first = ((),decoded) /\
+      (DecBytestring maxn) allocated = ((),decoded) /\
     compile_register_positional_args ce1 rest (off+sz) decoded = (cef,final)
 Proof
   strip_tac >>
   qpat_x_assum `compile_register_positional_args _ _ _ _ = _` mp_tac >>
-  simp[Once compile_register_positional_args_def, comp_bind_def,
-    comp_ignore_bind_def, comp_return_def] >>
-  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
-  Cases_on `_0` >>
-  `var_location_decode_operand (PtrVar buf.buf_operand cap) =
-     SOME buf.buf_operand` by simp[var_location_decode_operand_def] >>
-  drule registration_decoder_prelude >>
-  simp[FLOOKUP_UPDATE] >>
-  disch_then strip_assume_tac >>
-  qexistsl_tac [`head`, `after_head`, `offset`, `after_load`, `src`, `after_src`, `first`, `cs''`] >> gvs[] >>
-  `ce with ce_vars := ce.ce_vars |+ (name,PtrVar buf.buf_operand cap) =
-   ce with ce_vars updated_by (\m. m |+ (name,PtrVar buf.buf_operand cap))` by
+  simp[Once compile_register_positional_args_def, comp_bind_def] >>
+  pairarg_tac >> simp[] >> strip_tac >>
+  qpat_assum `compile_register_abi_arg _ _ _ _ _ _ _ _ _ _ _ = _`
+    (mp_tac o MATCH_MP entryArgPtrsTheory.compile_register_abi_arg_phases) >>
+  simp[] >> strip_tac >>
+  qexistsl_tac [`buf`, `alloc_st`, `head`, `after_head`, `offset`, `after_load`, `src`, `after_src`, `before_alloc`, `cs'`] >>
+  asm_rewrite_tac[] >>
+  `(ce with ce_vars := ce.ce_vars |+ (name,PtrVar buf.buf_operand cap)) =
+    (ce with ce_vars updated_by (\m. m |+ (name,PtrVar buf.buf_operand cap)))` by
     simp[compile_env_component_equality] >>
-  pop_assum SUBST1_TAC >> simp[]
+  pop_assum (fn eq => pure_once_rewrite_tac [eq]) >>
+  qpat_assum `cenv' = ce with ce_vars updated_by _` (fn eq =>
+    qpat_assum `compile_register_positional_args cenv' _ _ _ = _`
+      (ACCEPT_TAC o REWRITE_RULE [eq]))
 QED
 
 (* Capacity-polymorphic allocation origin, without a source-state invariant. *)

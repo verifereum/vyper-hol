@@ -16,30 +16,30 @@ Theorem default_word_registration_split:
   FLOOKUP ce.ce_vars name = SOME loc /\
   var_location_memory_size loc = SOME 32 /\
   (?c. info = DecPrimWord c) ==>
-  ?buf allocated ce1 src first decoded.
-    compile_alloc_buffer 32 st = (buf,allocated) /\
+  ?buf head_st ce1 src allocated decoded.
+    compile_alloc_buffer 32 head_st = (buf,allocated) /\
     ce1 = (ce with ce_vars := ce.ce_vars |+ (name,PtrVar buf.buf_operand 32)) /\
-    emit_op ADD [Lit (n2w 4); Lit (n2w (off-4))] allocated = (src,first) /\
+    emit_op ADD [Lit (n2w 4); Lit (n2w (off-4))] st = (src,head_st) /\
     compile_abi_decode_to_buf buf.buf_operand src CALLDATALOAD
-      (Lit 0w) (Lit 0w) info first = ((),decoded) /\
+      (Lit 0w) (Lit 0w) info allocated = ((),decoded) /\
     compile_register_positional_args ce1 rest (off+sz) decoded = (cef,final)
 Proof
   strip_tac >>
   qpat_x_assum `compile_register_positional_args _ _ _ _ = _` mp_tac >>
-  simp[Once compile_register_positional_args_def, comp_bind_def,
-    comp_ignore_bind_def, comp_return_def] >>
-  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
-  Cases_on `_0` >>
-  `var_location_decode_operand (PtrVar buf.buf_operand 32) =
-     SOME buf.buf_operand` by simp[var_location_decode_operand_def] >>
-  drule registration_decoder_prelude >>
-  simp[FLOOKUP_UPDATE] >>
-  disch_then strip_assume_tac >>
-  qexistsl_tac [`head`, `after_head`, `cs''`] >> gvs[] >>
-  `ce with ce_vars := ce.ce_vars |+ (name,PtrVar buf.buf_operand 32) =
-   ce with ce_vars updated_by (\m. m |+ (name,PtrVar buf.buf_operand 32))` by
+  simp[Once compile_register_positional_args_def, comp_bind_def] >>
+  pairarg_tac >> simp[] >> strip_tac >>
+  qpat_assum `compile_register_abi_arg _ _ _ _ _ _ _ _ _ _ _ = _`
+    (mp_tac o MATCH_MP entryArgPtrsTheory.compile_register_abi_arg_phases) >>
+  simp[] >> strip_tac >>
+  qexistsl_tac [`buf`, `after_head`, `head`, `alloc_st`, `cs'`] >>
+  asm_rewrite_tac[] >>
+  `(ce with ce_vars := ce.ce_vars |+ (name,PtrVar buf.buf_operand 32)) =
+    (ce with ce_vars updated_by (\m. m |+ (name,PtrVar buf.buf_operand 32)))` by
     simp[compile_env_component_equality] >>
-  pop_assum SUBST1_TAC >> simp[]
+  pop_assum (fn eq => pure_once_rewrite_tac [eq]) >>
+  qpat_assum `cenv' = ce with ce_vars updated_by _` (fn eq =>
+    qpat_assum `compile_register_positional_args cenv' _ _ _ = _`
+      (ACCEPT_TAC o REWRITE_RULE [eq]))
 QED
 
 Theorem lit_add_lit_ghost[local]:
