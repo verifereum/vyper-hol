@@ -151,6 +151,7 @@ Proof
   `step_taint inst s s1 tn = tn with t_var :=
      set_var_taint tn.t_var inst.inst_outputs (out_taint tn inst s)` by
     (irule cut_pure_taint >> gvs[update_var_def]) >>
+  qpat_x_assum `MEM inst.inst_opcode _` kall_tac >>
   fs[fmp_stage_rel_def] >>
   gvs[update_var_def] >>
   RULE_ASSUM_TAC (SIMP_RULE pure_ss [ld_shared_agree_def, FLOOKUP_UPDATE,
