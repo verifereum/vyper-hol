@@ -241,51 +241,6 @@ Proof
   metis_tac[lower_vyper_runtime_unit_raw_headroom]
 QED
 
-Theorem runtime_raw_shape_cases[local]:
-  ~raw_shape_free_program tops ==>
-  (?vis mut nr rr name args dflts ret body.
-     MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\
-     vis <> Deploy /\
-     (supported_stmts_expr_exists
-        (\e. ?ty f es d. e = Call ty (RawCallCalldataTarget f) es d) body \/
-      EXISTS (supported_expr_exists
-        (\e. ?ty f es d. e = Call ty (RawCallCalldataTarget f) es d)) dflts)) \/
-  (?vis mut nr rr name args dflts ret body.
-     MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\
-     vis <> Deploy /\
-     (supported_stmts_expr_exists
-        (\e. ?ty s r ks es d.
-               e = Call ty (CreateTarget CreateCopyOf s r ks) es d) body \/
-      EXISTS (supported_expr_exists
-        (\e. ?ty s r ks es d.
-               e = Call ty (CreateTarget CreateCopyOf s r ks) es d)) dflts)) \/
-  (?vis mut nr rr name args dflts ret body.
-     MEM (FunctionDecl vis mut nr rr name args dflts ret body) tops /\
-     vis <> Deploy /\
-     (supported_stmts_expr_exists
-        (\e. ?ty b s r ks es d.
-               e = Call ty (CreateTarget (CreateFromBlueprint b) s r ks) es d)
-        body \/
-      EXISTS (supported_expr_exists
-        (\e. ?ty b s r ks es d.
-               e = Call ty (CreateTarget (CreateFromBlueprint b) s r ks) es d))
-        dflts))
-Proof
-  pure_rewrite_tac[raw_shape_free_program_def, EVERY_NOT_EXISTS] >>
-  BETA_TAC >> pure_rewrite_tac[NOT_CLAUSES] >>
-  CONV_TAC (DEPTH_CONV ETA_CONV) >>
-  `expr_raw_shape_root =
-    (\e. (?ty f es d. e = Call ty (RawCallCalldataTarget f) es d) \/
-         ((?ty s r ks es d. e = Call ty (CreateTarget CreateCopyOf s r ks) es d) \/
-          (?ty b s r ks es d.
-             e = Call ty (CreateTarget (CreateFromBlueprint b) s r ks) es d)))` by
-    simp[FUN_EQ_THM, expr_raw_shape_root_def, DISJ_ASSOC] >>
-  pop_assum (fn th => ONCE_REWRITE_TAC [th]) >>
-  simp_tac bool_ss [supported_stmt_expr_exists_disj, supported_expr_exists_disj,
-                    listTheory.EXISTS_MEM, RIGHT_AND_OVER_OR, EXISTS_OR_THM] >>
-  metis_tac[]
-QED
-
 Theorem lower_vyper_runtime_unit_checked_source_shape:
   lower_vyper_runtime_unit tops rpolicy = SOME unit /\
   check_contract F layouts addr [(NONE, tops)] = SOME art ==>
