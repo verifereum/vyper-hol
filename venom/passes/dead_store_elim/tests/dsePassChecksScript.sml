@@ -91,6 +91,21 @@ Proof
   EVAL_TAC >> simp[w2n_32_256]
 QED
 
+Theorem mixed_root_phi_write_location:
+  !insts bp loc.
+    insts = [mk_inst 0 ALLOCA [Lit 32w] ["alloc"];
+             mk_inst 1 PARAM [Lit 0w] ["arg"];
+             mk_inst 2 PHI
+               [Label "left"; Var "alloc"; Label "right"; Var "arg"] ["ptr"]] /\
+    bp = SND (bp_process_block FEMPTY insts) /\
+    loc = bp_get_write_location (dfg_build_insts insts) bp
+            (mk_inst 3 MSTORE [Var "ptr"; Lit 42w] []) AddrSp_Memory ==>
+    bp_get_ptrs bp "ptr" = [Ptr (Allocation 0) (SOME 0)] /\
+    loc.ml_size = SOME 32 /\ loc.ml_alloca = NONE /\ loc.ml_offset = NONE
+Proof
+  simp[] >> EVAL_TAC >> simp[w2n_32_256]
+QED
+
 Theorem dret_retfmp_selfdestruct_read_barriers:
   !dfg.
     bp_get_read_location dfg FEMPTY (mk_inst 0 DRET [Lit 0w] []) AddrSp_Memory = ml_undefined /\

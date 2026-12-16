@@ -54,7 +54,7 @@ Proof
   >> first_x_assum (qspecl_then [`f::before`, `cf`, `after`] mp_tac) >> simp[]
 QED
 
-Triviality inl_checked_saved_calls:
+Theorem inl_checked_saved_calls:
   !Q vs C stk PG G tn fn i s.
     frame_reachable_while Q vs C stk PG G tn fn i s ==>
     !before cf after. stk = before ++ cf::after ==>
@@ -66,6 +66,32 @@ Proof
   rpt conj_tac >> rpt gen_tac >> strip_tac >> rpt gen_tac >> disch_tac
   >- (Cases_on `before` >> gvs[] >> metis_tac[])
   >> first_x_assum (qspecl_then [`f::before`, `cf`, `after`] mp_tac) >> simp[]
+QED
+
+Theorem inl_call_operand_clean:
+  inliner_shape_ok C /\ taint_ok cf.cf_fn ta cf.cf_inst cf.cf_state /\
+  ta.t_var = cf.cf_tvar /\
+  MEM cf.cf_fn (reachable_ctx C).ctx_functions /\
+  active_inst cf.cf_fn cf.cf_inst cf.cf_state /\ cf.cf_inst.inst_opcode = INVOKE /\
+  cf.cf_inst.inst_operands = Label nm::ops /\ MEM op ops ==>
+  ~is_label_operand op /\ (!u. op = Var u ==> ~retpc_var cf.cf_fn u) /\
+  op_taint (entry_taint with t_var := cf.cf_tvar) op = {}
+Proof
+  disch_then (REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) >>
+  `MEM cf.cf_inst (fn_insts cf.cf_fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `label_positions_ok cf.cf_inst /\ opaque_use_ok cf.cf_fn` by
+    metis_tac[inliner_reachable_inst_labels] >>
+  `MEM op cf.cf_inst.inst_operands` by simp[] >>
+  conj_tac
+  >- (qpat_x_assum `label_positions_ok cf.cf_inst` mp_tac >>
+      simp[label_positions_ok_def, EVERY_MEM] >> Cases_on `op` >>
+      gvs[is_label_operand_def] >> metis_tac[]) >>
+  conj_tac
+  >- (rpt strip_tac >> gvs[] >>
+      `MEM (Var u) cf.cf_inst.inst_operands` by simp[] >>
+      drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
+  drule_all taint_ok_invoke_operand >> strip_tac >>
+  Cases_on `op` >> gvs[op_taint_def]
 QED
 
 Theorem inl_saved_call_operand_clean:
@@ -87,18 +113,5 @@ Proof
   `taint_ok cf.cf_fn ta cf.cf_inst cf.cf_state` by
     (drule_then assume_tac inliner_checked_reachable_guarded >>
      drule_all_then (ACCEPT_TAC o CONJUNCT2) inliner_guarded_frame_access) >>
-  `MEM cf.cf_inst (fn_insts cf.cf_fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `label_positions_ok cf.cf_inst /\ opaque_use_ok cf.cf_fn` by
-    metis_tac[inliner_reachable_inst_labels] >>
-  `MEM op cf.cf_inst.inst_operands` by simp[] >>
-  conj_tac
-  >- (qpat_x_assum `label_positions_ok cf.cf_inst` mp_tac >>
-      simp[label_positions_ok_def, EVERY_MEM] >> Cases_on `op` >>
-      gvs[is_label_operand_def] >> metis_tac[]) >>
-  conj_tac
-  >- (rpt strip_tac >> gvs[] >>
-      `MEM (Var u) cf.cf_inst.inst_operands` by simp[] >>
-      drule_all opaque_use_ok_retpc_use >> simp[retpc_use_ok_def]) >>
-  drule_all taint_ok_invoke_operand >> strip_tac >>
-  Cases_on `op` >> gvs[op_taint_def]
+  metis_tac[inl_call_operand_clean]
 QED
