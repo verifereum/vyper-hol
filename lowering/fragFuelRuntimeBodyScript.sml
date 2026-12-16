@@ -25,7 +25,7 @@ Ancestors
   fragFuel fragFuelStmtBase fragFuelStmtGlue fragFuelContextBase
   fragFuelContext fragFuelAbi fragFuelExprHelpers fragFuelExprCfn
   moduleLowering stmtLowering compileEnv emitHelper context venomInst entryLocals
-  finite_map list pred_set option
+  fragFuelRuntimeDispatch finite_map list pred_set option alist
 Libs
   fragFuelLib
 
@@ -249,6 +249,38 @@ Proof
   sq `{}` `set (MAP FST fns)`
     (match_mp_tac fuel_okS_compile_external_fn_body >> simp[]) >>
   first_assum ACCEPT_TAC
+QED
+
+Theorem fuel_ok_inline_external_entry:
+  ^hstmts /\
+  cenv_ptrs_below 0 (FST pkg) /\ (FST pkg).ce_ctor_exit_label = NONE ==>
+  fuel_ok UNIV {} E (compile_selector_case mid sel lbl (compile_external_fn_body pkg))
+Proof
+  PairCases_on `pkg` >> simp[] >> strip_tac >>
+  irule fuel_ok_mono >> qexistsl_tac [`E`, `{lbl}`, `UNIV`] >> simp[] >>
+  irule fuel_ok_compile_selector_case >>
+  irule fuel_ok_of_okS >> qexists_tac `\st. T` >>
+  simp[fuel_okS_compile_external_fn_body]
+QED
+
+Theorem fuel_ok_compile_linear_fn_checks:
+  ^hstmts ==>
+  !sels mid pkgs E.
+    EVERY (\f. cenv_ptrs_below 0 (FST (SND f)) /\
+               (FST (SND f)).ce_ctor_exit_label = NONE) pkgs ==>
+    fuel_ok UNIV {} E (compile_linear_fn_checks mid sels pkgs)
+Proof
+  strip_tac >> Induct
+  >- simp[compile_linear_fn_checks_def, fuel_ok_return] >>
+  Cases >> rpt gen_tac >> strip_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_linear_fn_checks_def] >>
+  irule fuel_ok_ignore_bind0 >> conj_tac
+  >- (Cases_on `ALOOKUP pkgs r` >> simp[fuel_ok_return] >>
+      irule fuel_ok_inline_external_entry >>
+      drule ALOOKUP_MEM >> strip_tac >>
+      qpat_x_assum `EVERY _ pkgs` (mp_tac o SIMP_RULE std_ss [EVERY_MEM]) >>
+      disch_then (qspec_then `(r,x)` mp_tac) >> simp[]) >>
+  first_x_assum irule >> simp[]
 QED
 
 (* ===== Keyword arguments ===== *)
