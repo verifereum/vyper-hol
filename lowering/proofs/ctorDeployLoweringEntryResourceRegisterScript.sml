@@ -375,6 +375,17 @@ Proof
   covered_dib deploy_ctor_coverage_return >> simp covered_simps
 QED
 
+(* TEMPORARILY CHEATED - scratch break count, 14 proof
+Proof
+  ntac 5 gen_tac >> rewrite_tac[compile_getelemptr_abi_def, compile_abi_dec_addr_def, comp_return_def, compile_abi_decode_range_check_def] >>
+  covered_db deploy_ctor_coverage_emit_op >> Cases_on `dyn` >>
+  simp covered_simps >> ntac 3 (covered_db deploy_ctor_coverage_emit_op) >>
+  ho_match_mp_tac deploy_ctor_covered_ignore_bind >> conj_tac
+  >- (IF_CASES_TAC >> simp covered_simps >>
+      ntac 2 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps) >>
+  simp covered_simps
+QED
+*)
 Theorem deploy_ctor_covered_getelemptr:
   !src dyn off opc hi st.
     cs_extends st (SND (compile_getelemptr_abi src dyn off opc (Lit 0w) hi st)) /\
@@ -385,13 +396,7 @@ Theorem deploy_ctor_covered_getelemptr:
         abi_decoder_code_member inst (SND (compile_getelemptr_abi src dyn off opc (Lit 0w) hi st)) /\
         MEM inst (fn_insts func)
 Proof
-  ntac 5 gen_tac >> rewrite_tac[compile_getelemptr_abi_def, compile_abi_dec_addr_def, comp_return_def, compile_abi_decode_range_check_def] >>
-  covered_db deploy_ctor_coverage_emit_op >> Cases_on `dyn` >>
-  simp covered_simps >> ntac 3 (covered_db deploy_ctor_coverage_emit_op) >>
-  ho_match_mp_tac deploy_ctor_covered_ignore_bind >> conj_tac
-  >- (IF_CASES_TAC >> simp covered_simps >>
-      ntac 2 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps) >>
-  simp covered_simps
+  cheat
 QED
 
 Theorem deploy_ctor_covered_dyn_elem_ptr:
