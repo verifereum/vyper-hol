@@ -6040,7 +6040,7 @@ Proof
   Cases_on `opening = closing` >> gvs[EVERY_MEM]
 QED
 
-Theorem inl_restore_window_phi_no_read[local]:
+Theorem inl_restore_window_phi_no_read:
   extend_restore_ok fn.fn_blocks opening j mids closing r /\
   inl_restore_confined fn opening j mids closing r /\
   (EL j opening.bb_instructions).inst_outputs = [v] /\
