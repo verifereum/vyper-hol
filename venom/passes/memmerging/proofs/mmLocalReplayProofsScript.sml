@@ -1,13 +1,14 @@
 (* Local memmerging phase: captured source replay and emission. *)
 Theory mmLocalReplayProofs
 Ancestors
+  mmDfgProofs
   venomFnInstsProofs venomInst memoryReadRel
   mmSupplyWfProofs mmTransformSupply mmCopyEquiv dftGasFromListTraceDefs unitMemInv o1PassLift
   venomFnScheduleRunner allocaRemapSSA o1MakeSsaCfg makeSsaCurrentWfSsa
   cfgWf venomWf stateEquiv rich_list mmTransform mmScan mmCopy list sorting
   simplifyCfgPhiSemantics simplifyCfgFixupStatic basePtrProofs mmTraceProofs frameViewMemory dftCommutation
   regularMemorySim rangeAnalysisProofs dftIndexedExec removeUnusedProofs analysisSimProofsBase
-  mmLocalStructureProofs
+  mmLocalPhaseWfProofs mmLocalStructureProofs
   mmLocalCaptureProofs
   mmLocalPendingProofs
   venomTransformStructureProps venomWriteReplayProps venomExecutionReplayProps irSupplyFreshProps
@@ -42,12 +43,13 @@ Theorem mm_local_fixed_cut_source_replay_interval[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\ a <= j /\ j <= r /\ r < LENGTH is /\ r < N /\
   (!q. a <= q /\ q < r ==> (H (SUC q)).vs_memory =
     (case mm_local_write_capture is H N q of NONE => H q
      | SOME (d,bs) => write_memory_with_expansion d bs (H q)).vs_memory) /\
-  s0 = FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem) empty_scan_state (TAKE j is) /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  s0 = FOLDL (scan_inst phase_dfg Mem2Mem) empty_scan_state (TAKE j is) /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   (!q. a <= q /\ q < r ==> ?b. MEM b (mm_local_pending_indices is gs (SUC q))) /\
   ((?dj sj lj. (EL j is).inst_opcode = MCOPY /\
       (EL j is).inst_operands = [Lit dj; Lit sj; Lit lj] /\
@@ -58,7 +60,7 @@ Theorem mm_local_fixed_cut_source_replay_interval[local]:
       FLOOKUP s0.ss_loads vj = SOME srcj /\
       c = <|cg_dst := w2n dj; cg_src := srcj; cg_length := 32;
              cg_inst_ids := [(EL j is).inst_id] ++
-               (case dfg_get_def (dfg_build_function fn0) vj of
+               (case dfg_get_def phase_dfg vj of
                   NONE => [] | SOME li => [li.inst_id])|>)) /\
   (j = r \/ (?g. MEM g gs /\ MEM (EL j is).inst_id g.cg_inst_ids /\
     rep_of_group is g = SOME ((EL r is).inst_id,g))) /\
@@ -86,7 +88,7 @@ Proof
   `c.cg_src+c.cg_length <= d \/ d+LENGTH bs <= c.cg_src \/ c.cg_length = 0 \/ bs = []`
     suffices_by simp[arithmeticTheory.ADD_COMM] >>
   mp_tac (Q.INST [`j` |-> `j`, `r` |-> `r`, `s0` |-> `s0`,
-    `ss` |-> `FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem) empty_scan_state (TAKE q is)`]
+    `ss` |-> `FOLDL (scan_inst phase_dfg Mem2Mem) empty_scan_state (TAKE q is)`]
     (SPEC_ALL mm_local_pending_suffix_source_exclusion)) >>
   simp[] >> gvs[]
 QED
@@ -95,10 +97,11 @@ Theorem mm_local_final_birth_ancestor[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\ j < LENGTH is /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   MEM g gs /\ MEM (EL j is).inst_id g.cg_inst_ids /\
-  s0 = FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem) empty_scan_state (TAKE j is) /\
+  s0 = FOLDL (scan_inst phase_dfg Mem2Mem) empty_scan_state (TAKE j is) /\
   ((?dj sj lj. (EL j is).inst_opcode = MCOPY /\
       (EL j is).inst_operands = [Lit dj; Lit sj; Lit lj] /\
       c = <|cg_dst := w2n dj; cg_src := w2n sj; cg_length := w2n lj;
@@ -108,25 +111,25 @@ Theorem mm_local_final_birth_ancestor[local]:
       FLOOKUP s0.ss_loads vj = SOME srcj /\
       c = <|cg_dst := w2n dj; cg_src := srcj; cg_length := 32;
              cg_inst_ids := [(EL j is).inst_id] ++
-               (case dfg_get_def (dfg_build_function fn0) vj of
+               (case dfg_get_def phase_dfg vj of
                   NONE => [] | SOME li => [li.inst_id])|>)) ==>
   mm_local_copy_ancestor c g
 Proof
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `?h. MEM h gs /\ mm_local_copy_ancestor c h` by
-    (`?h. MEM h ((FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+    (`?h. MEM h ((FOLDL (scan_inst phase_dfg Mem2Mem)
         empty_scan_state is).ss_copies ++
-        (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+        (FOLDL (scan_inst phase_dfg Mem2Mem)
         empty_scan_state is).ss_flushed) /\ mm_local_copy_ancestor c h` by
        (qpat_x_assum `(?dj sj lj. (EL j is).inst_opcode = MCOPY /\ _) \/ _` strip_assume_tac
         >- (drule_at (Pat `_.inst_operands = _`)
               (Q.INST [`n` |-> `LENGTH is`, `dfg` |-> `dfg_build_function fn0`,
-                `ss` |-> `FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem) empty_scan_state is`]
+                `ss` |-> `FOLDL (scan_inst phase_dfg Mem2Mem) empty_scan_state is`]
                 (SPEC_ALL (REWRITE_RULE [mode_copy_opcode_def]
                   (Q.INST [`mode` |-> `Mem2Mem`] mm_local_bulk_cut_fragment)))) >> simp[]) >>
         drule_at (Pat `_.inst_operands = _`)
           (Q.INST [`n` |-> `LENGTH is`, `dfg` |-> `dfg_build_function fn0`,
-            `ss` |-> `FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem) empty_scan_state is`]
+            `ss` |-> `FOLDL (scan_inst phase_dfg Mem2Mem) empty_scan_state is`]
             (SPEC_ALL (Q.INST [`mode` |-> `Mem2Mem`] mm_local_store_cut_fragment))) >> simp[] >> gvs[]) >>
      gvs[scan_block_def, hard_barrier_def] >> metis_tac[]) >>
   `MEM (EL j is).inst_id c.cg_inst_ids /\
@@ -143,13 +146,14 @@ Theorem mm_local_canonical_due_birth_geometry:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   r < LENGTH is /\ MEM g gs /\
   rep_of_group is g = SOME ((EL r is).inst_id,g) /\
   due = FILTER (\j. mm_local_rep_index is gs j = r) (mm_local_pending_indices is gs r) /\
   MEM j (due ++ [r]) /\
-  s0 = FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem) empty_scan_state (TAKE j is) ==>
+  s0 = FOLDL (scan_inst phase_dfg Mem2Mem) empty_scan_state (TAKE j is) ==>
   j <= r /\ mm_local_epoch_start is gs r <= j /\
   ?c. g.cg_dst <= c.cg_dst /\
     c.cg_dst + c.cg_length <= g.cg_dst + g.cg_length /\
@@ -163,7 +167,7 @@ Theorem mm_local_canonical_due_birth_geometry:
         FLOOKUP s0.ss_loads vj = SOME srcj /\
         c = <|cg_dst := w2n dj; cg_src := srcj; cg_length := 32;
                cg_inst_ids := [(EL j is).inst_id] ++
-                 (case dfg_get_def (dfg_build_function fn0) vj of
+                 (case dfg_get_def phase_dfg vj of
                     NONE => [] | SOME li => [li.inst_id])|>))
 Proof
   strip_tac >>
@@ -179,7 +183,7 @@ Proof
   simp[] >>
   ` (EL j is).inst_opcode IN {MSTORE; MCOPY; CALLDATACOPY; DLOADBYTES}` by
     metis_tac[mm_local_write_footprint_opcode] >>
-  `MEM g (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed` by metis_tac[] >>
+  `MEM g (scan_block phase_dfg Mem2Mem bb).ss_flushed` by metis_tac[] >>
   `?c. ((?dj sj lj. (EL j is).inst_opcode = MCOPY /\
       (EL j is).inst_operands = [Lit dj; Lit sj; Lit lj] /\
       c = <|cg_dst := w2n dj; cg_src := w2n sj; cg_length := w2n lj;
@@ -189,7 +193,7 @@ Proof
       FLOOKUP s0.ss_loads vj = SOME srcj /\
       c = <|cg_dst := w2n dj; cg_src := srcj; cg_length := 32;
              cg_inst_ids := [(EL j is).inst_id] ++
-               (case dfg_get_def (dfg_build_function fn0) vj of
+               (case dfg_get_def phase_dfg vj of
                   NONE => [] | SOME li => [li.inst_id])|>))` by
     (drule_all (REWRITE_RULE [mode_copy_opcode_def] (Q.INST [`mode` |-> `Mem2Mem`] mm_local_final_write_birth)) >> gvs[] >> metis_tac[]) >>
   `mm_local_copy_ancestor c g` by
@@ -201,12 +205,13 @@ Theorem mm_local_epoch_source_read_interval[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\ a <= j /\ j <= r /\ r < LENGTH is /\ r < N /\
   (!q. a <= q /\ q < r ==> (H (SUC q)).vs_memory =
     (case mm_local_write_capture is H N q of NONE => H q
      | SOME (d,bs) => write_memory_with_expansion d bs (H q)).vs_memory) /\
-  s0 = FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem) empty_scan_state (TAKE j is) /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  s0 = FOLDL (scan_inst phase_dfg Mem2Mem) empty_scan_state (TAKE j is) /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   a = mm_local_epoch_start is gs r /\
   ((?dj sj lj. (EL j is).inst_opcode = MCOPY /\
       (EL j is).inst_operands = [Lit dj; Lit sj; Lit lj] /\
@@ -217,7 +222,7 @@ Theorem mm_local_epoch_source_read_interval[local]:
       FLOOKUP s0.ss_loads vj = SOME srcj /\
       c = <|cg_dst := w2n dj; cg_src := srcj; cg_length := 32;
              cg_inst_ids := [(EL j is).inst_id] ++
-               (case dfg_get_def (dfg_build_function fn0) vj of
+               (case dfg_get_def phase_dfg vj of
                   NONE => [] | SOME li => [li.inst_id])|>)) /\
   (j = r \/ (?g. MEM g gs /\ MEM (EL j is).inst_id g.cg_inst_ids /\
     rep_of_group is g = SOME ((EL r is).inst_id,g))) /\
@@ -253,8 +258,9 @@ Theorem mm_local_canonical_due_index_payload_interval[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   r < LENGTH is /\ MEM g gs /\
   (!q. a <= q /\ q < r ==> (H (SUC q)).vs_memory =
     (case mm_local_write_capture is H (SUC r) q of NONE => H q
@@ -263,7 +269,7 @@ Theorem mm_local_canonical_due_index_payload_interval[local]:
   cap = mm_local_write_capture is H (SUC r) /\
   due = FILTER (\j. mm_local_rep_index is gs j = r) (mm_local_pending_indices is gs r) /\
   MEM j (due ++ [r]) /\
-  s0 = FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem) empty_scan_state (TAKE j is) /\
+  s0 = FOLDL (scan_inst phase_dfg Mem2Mem) empty_scan_state (TAKE j is) /\
   (!v src. FLOOKUP s0.ss_loads v = SOME src ==>
     lookup_var v (H j) = SOME (mload src (H j))) /\
   a = mm_local_epoch_start is gs r /\
@@ -295,8 +301,9 @@ Theorem mm_local_canonical_due_log_payload_interval[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   r < LENGTH is /\ MEM g gs /\
   (!q. a <= q /\ q < r ==> (H (SUC q)).vs_memory =
     (case mm_local_write_capture is H (SUC r) q of NONE => H q
@@ -306,7 +313,7 @@ Theorem mm_local_canonical_due_log_payload_interval[local]:
   due = FILTER (\j. mm_local_rep_index is gs j = r) (mm_local_pending_indices is gs r) /\
   ws = MAP (THE o cap) (due ++ [r]) /\
   (!j v src. MEM j (due ++ [r]) /\
-    FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+    FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
       empty_scan_state (TAKE j is)).ss_loads v = SOME src ==>
     lookup_var v (H j) = SOME (mload src (H j))) /\
   a = mm_local_epoch_start is gs r /\
@@ -326,7 +333,7 @@ Proof
     g.cg_dst <= d /\ d + LENGTH bs <= g.cg_dst + g.cg_length /\
     bs = read_memory (g.cg_src + (d-g.cg_dst)) (LENGTH bs) t` by
     (rpt strip_tac >>
-     mp_tac (Q.INST [`s0` |-> `FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+     mp_tac (Q.INST [`s0` |-> `FOLDL (scan_inst phase_dfg Mem2Mem)
        empty_scan_state (TAKE j is)`] (SPEC_ALL mm_local_canonical_due_index_payload_interval)) >>
      simp[] >> metis_tac[]) >>
   conj_asm1_tac
@@ -386,14 +393,15 @@ Theorem mm_local_indexed_future_nonbarrier:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\ j < l /\ l <= R /\ R < LENGTH is /\
-  ss = FOLDL (scan_inst (dfg_build_function fn0) mode) empty_scan_state (TAKE l is) /\
+  ss = FOLDL (scan_inst phase_dfg mode) empty_scan_state (TAKE l is) /\
   (EL j is).inst_opcode IN {MSTORE; MCOPY; CALLDATACOPY; DLOADBYTES} /\
   MEM A ss.ss_copies /\ MEM (EL j is).inst_id A.cg_inst_ids /\
-  MEM g (scan_block (dfg_build_function fn0) mode bb).ss_flushed /\
+  MEM g (scan_block phase_dfg mode bb).ss_flushed /\
   MEM (EL j is).inst_id g.cg_inst_ids /\
   rep_of_group is g = SOME ((EL R is).inst_id,g) ==>
-  scan_inst (dfg_build_function fn0) mode ss (EL l is) <> hard_barrier ss
+  scan_inst phase_dfg mode ss (EL l is) <> hard_barrier ss
 Proof
   strip_tac >> spose_not_then assume_tac >>
   `ALL_DISTINCT (MAP (\i. i.inst_id) is)` by
@@ -403,8 +411,8 @@ Proof
   `l < LENGTH is /\ j < LENGTH is` by decide_tac >>
   `bb.bb_instructions = TAKE l is ++ EL l is::DROP (SUC l) is` by
     (qspec_then `l` (qspec_then `is` mp_tac) rich_listTheory.TAKE_DROP_SUC >> simp[]) >>
-  `MEM A (scan_block (dfg_build_function fn0) mode bb).ss_flushed` by
-    (qspecl_then [`DROP (SUC l) is`, `scan_inst (dfg_build_function fn0) mode ss (EL l is)`]
+  `MEM A (scan_block phase_dfg mode bb).ss_flushed` by
+    (qspecl_then [`DROP (SUC l) is`, `scan_inst phase_dfg mode ss (EL l is)`]
       strip_assume_tac (Q.INST [`dfg` |-> `dfg_build_function fn0`, `mode` |-> `mode`]
         mm_local_fold_flushed_extension) >>
      gvs[scan_block_def, FOLDL_APPEND, hard_barrier_def, MEM_APPEND]) >>
@@ -457,22 +465,23 @@ Theorem mm_local_final_captures_compatible_interval[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\ j < l /\ l <= R /\ R < LENGTH is /\
   l < N /\
   (!q. j <= q /\ q < l ==> (H (SUC q)).vs_memory =
     (case mm_local_write_capture is H N q of NONE => H q
      | SOME (d,bs) => write_memory_with_expansion d bs (H q)).vs_memory) /\
-  MEM g (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  MEM g (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   MEM (EL j is).inst_id g.cg_inst_ids /\
   rep_of_group is g = SOME ((EL R is).inst_id,g) /\
-  MEM h (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  MEM h (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   MEM (EL l is).inst_id h.cg_inst_ids /\
   (EL j is).inst_opcode IN {MSTORE; MCOPY; CALLDATACOPY; DLOADBYTES} /\
   (EL l is).inst_opcode IN {MSTORE; MCOPY; CALLDATACOPY; DLOADBYTES} /\
-  (!v src. FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+  (!v src. FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
       empty_scan_state (TAKE j is)).ss_loads v = SOME src ==>
     lookup_var v (H j) = SOME (mload src (H j))) /\
-  (!v src. FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+  (!v src. FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
       empty_scan_state (TAKE l is)).ss_loads v = SOME src ==>
     lookup_var v (H l) = SOME (mload src (H l))) /\
   mm_local_write_capture is H N j = SOME (a,p) /\
@@ -485,14 +494,14 @@ Proof
       (EL j is).inst_operands = [Lit dst; Lit src; Lit len]) \/
     (?dst v src. (EL j is).inst_opcode = MSTORE /\
       (EL j is).inst_operands = [Lit dst; Var v] /\
-      FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+      FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
         empty_scan_state (TAKE j is)).ss_loads v = SOME src))` by
     metis_tac[REWRITE_RULE [mode_copy_opcode_def] (Q.INST [`mode` |-> `Mem2Mem`] mm_local_final_write_birth)] >>
   `((?dst src len. (EL l is).inst_opcode = MCOPY /\
       (EL l is).inst_operands = [Lit dst; Lit src; Lit len]) \/
     (?dst v src. (EL l is).inst_opcode = MSTORE /\
       (EL l is).inst_operands = [Lit dst; Var v] /\
-      FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+      FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
         empty_scan_state (TAKE l is)).ss_loads v = SOME src))` by
     metis_tac[REWRITE_RULE [mode_copy_opcode_def] (Q.INST [`mode` |-> `Mem2Mem`] mm_local_final_write_birth)] >>
   drule_at (Pat `mm_local_prefix _ _ _ _ = _`) mm_local_indexed_selected_captures_compatible_interval >>
@@ -507,19 +516,20 @@ Theorem mm_local_retained_captures_compatible_interval[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\ j < l /\ l <= R /\ R < LENGTH is /\
   l < N /\
   (!q. j <= q /\ q < l ==> (H (SUC q)).vs_memory =
     (case mm_local_write_capture is H N q of NONE => H q
      | SOME (d,bs) => write_memory_with_expansion d bs (H q)).vs_memory) /\
-  MEM g (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  MEM g (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   MEM (EL j is).inst_id g.cg_inst_ids /\
   rep_of_group is g = SOME ((EL R is).inst_id,g) /\
   (EL j is).inst_opcode IN {MSTORE; MCOPY; CALLDATACOPY; DLOADBYTES} /\
-  (!v src. FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+  (!v src. FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
       empty_scan_state (TAKE j is)).ss_loads v = SOME src ==>
     lookup_var v (H j) = SOME (mload src (H j))) /\
-  (!v src. FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+  (!v src. FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
       empty_scan_state (TAKE l is)).ss_loads v = SOME src ==>
     lookup_var v (H l) = SOME (mload src (H l))) /\
   mm_local_write_capture is H N j = SOME (a,p) /\
@@ -532,13 +542,13 @@ Proof
       (EL j is).inst_operands = [Lit dst; Lit src; Lit len]) \/
     (?dst v src. (EL j is).inst_opcode = MSTORE /\
       (EL j is).inst_operands = [Lit dst; Var v] /\
-      FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+      FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
         empty_scan_state (TAKE j is)).ss_loads v = SOME src))` by
     metis_tac[REWRITE_RULE [mode_copy_opcode_def] (Q.INST [`mode` |-> `Mem2Mem`] mm_local_final_write_birth)] >>
-  qabbrev_tac `ss = FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+  qabbrev_tac `ss = FOLDL (scan_inst phase_dfg Mem2Mem)
     empty_scan_state (TAKE l is)` >>
   `?A. MEM A ss.ss_copies /\ MEM (EL j is).inst_id A.cg_inst_ids` by
-    (`ss = FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+    (`ss = FOLDL (scan_inst phase_dfg Mem2Mem)
         empty_scan_state (TAKE l is)` by simp[Abbr `ss`] >>
      qpat_x_assum `Abbrev _` kall_tac >>
      Cases_on `(EL j is).inst_opcode = MCOPY`
@@ -547,8 +557,8 @@ Proof
      fs[] >> drule_at (Pat `mm_local_prefix _ _ _ _ = _`) mm_local_indexed_store_owner >>
      disch_then (drule_at (Pat `rep_of_group _ _ = _`)) >>
      simp[] >> metis_tac[]) >>
-  `scan_inst (dfg_build_function fn0) Mem2Mem ss (EL l is) <> hard_barrier ss` by
-    (`ss = FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+  `scan_inst phase_dfg Mem2Mem ss (EL l is) <> hard_barrier ss` by
+    (`ss = FOLDL (scan_inst phase_dfg Mem2Mem)
         empty_scan_state (TAKE l is)` by simp[Abbr `ss`] >>
      drule_all mm_local_indexed_future_nonbarrier >> simp[]) >>
   `((?dst src len. (EL l is).inst_opcode = MCOPY /\
@@ -570,8 +580,9 @@ Theorem mm_local_canonical_pending_captures_compatible_interval[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   r < LENGTH is /\
   (!q. j <= q /\ q < l ==> (H (SUC q)).vs_memory =
     (case mm_local_write_capture is H (SUC r) q of NONE => H q
@@ -581,7 +592,7 @@ Theorem mm_local_canonical_pending_captures_compatible_interval[local]:
   MEM l (mm_local_pending_indices is gs r ++ [r]) /\
   (l = r ==> ?h. MEM h gs /\ rep_of_group is h = SOME ((EL r is).inst_id,h)) /\
   (!x v src. MEM x [j;l] /\
-    FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+    FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
       empty_scan_state (TAKE x is)).ss_loads v = SOME src ==>
     lookup_var v (H x) = SOME (mload src (H x))) /\
   cap j = SOME (a,p) /\ cap l = SOME (b,qbytes) ==>
@@ -613,8 +624,9 @@ Theorem mm_local_canonical_pending_crossings_interval[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   r < LENGTH is /\
   (!q. (?j. MEM j (mm_local_pending_indices is gs r) /\ j <= q) /\ q < r ==>
     (H (SUC q)).vs_memory =
@@ -624,7 +636,7 @@ Theorem mm_local_canonical_pending_crossings_interval[local]:
   js = mm_local_pending_indices is gs r /\
   MEM g gs /\ rep_of_group is g = SOME ((EL r is).inst_id,g) /\ 
   (!x v src. MEM x (js ++ [r]) /\
-    FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+    FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
       empty_scan_state (TAKE x is)).ss_loads v = SOME src ==>
     lookup_var v (H x) = SOME (mload src (H x))) ==>
   (!pre j mid l post a p b bs.
@@ -742,8 +754,9 @@ Theorem mm_local_canonical_pending_discharge_interval[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   r < LENGTH is /\ MEM g gs /\
   (!q. a <= q /\ q < r ==> (H (SUC q)).vs_memory =
     (case mm_local_write_capture is H (SUC r) q of NONE => H q
@@ -752,7 +765,7 @@ Theorem mm_local_canonical_pending_discharge_interval[local]:
   cap = mm_local_write_capture is H (SUC r) /\
   js = mm_local_pending_indices is gs r /\
   (!j v src. MEM j (js ++ [r]) /\
-    FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+    FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
       empty_scan_state (TAKE j is)).ss_loads v = SOME src ==>
     lookup_var v (H j) = SOME (mload src (H j))) /\
   a = mm_local_epoch_start is gs r /\
@@ -829,8 +842,9 @@ Theorem mm_local_canonical_retained_emit_interval[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   r < LENGTH is /\ MEM g gs /\
   (!q. a <= q /\ q < r ==> (H (SUC q)).vs_memory =
     (case mm_local_write_capture is H (SUC r) q of NONE => H q
@@ -840,7 +854,7 @@ Theorem mm_local_canonical_retained_emit_interval[local]:
   js = mm_local_pending_indices is gs r /\
   a = mm_local_epoch_start is gs r /\
   (!j v src. a <= j /\ j <= r /\
-    FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+    FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
       empty_scan_state (TAKE j is)).ss_loads v = SOME src ==>
     lookup_var v (H j) = SOME (mload src (H j))) /\
   u = FOLDL (\st q. if MEM q js then st else
@@ -871,7 +885,7 @@ Proof
   `!j. MEM j (due ++ [r]) ==> ?d bs. cap j = SOME (d,bs)` by
     (rpt strip_tac >>
      `a <= j /\ j <= r` by metis_tac[] >>
-     mp_tac (Q.INST [`s0` |-> `FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+     mp_tac (Q.INST [`s0` |-> `FOLDL (scan_inst phase_dfg Mem2Mem)
        empty_scan_state (TAKE j is)`] (SPEC_ALL mm_local_canonical_due_index_payload_interval)) >>
      simp[Abbr `due`, Abbr `epoch_js`] >> metis_tac[]) >>
   `!v. FOLDL (\st (d,bs). write_memory_with_expansion d bs st) v
@@ -967,8 +981,9 @@ Theorem mm_local_canonical_retained_renew_interval[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   r < LENGTH is /\ MEM g gs /\
   (!q. a <= q /\ q < r ==> (H (SUC q)).vs_memory =
     (case mm_local_write_capture is H (SUC r) q of NONE => H q
@@ -980,7 +995,7 @@ Theorem mm_local_canonical_retained_renew_interval[local]:
   js = mm_local_pending_indices is gs r /\
   a = mm_local_epoch_start is gs r /\
   (!j v src. a <= j /\ j <= r /\
-    FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+    FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
       empty_scan_state (TAKE j is)).ss_loads v = SOME src ==>
     lookup_var v (H j) = SOME (mload src (H j))) /\
   u = FOLDL (\st q. if MEM q js then st else
@@ -1148,8 +1163,9 @@ Theorem mm_local_live_segment_runtime_recurrence[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\ r < LENGTH is /\ r < N /\ N <= LENGTH is /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   MEM b (mm_local_pending_indices is gs r) /\ b <= q /\ q < r /\
   ~is_terminator (EL q is).inst_opcode /\
   step_inst fuel ctx (EL q is) (H q) = OK t /\
@@ -1165,7 +1181,7 @@ Proof
       >- (qpat_assum `MEM b (mm_local_pending_indices _ _ r)`
             (strip_assume_tac o REWRITE_RULE [mm_local_pending_indices_mem]) >>
           `b < LENGTH is` by decide_tac >>
-          `MEM g (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed` by metis_tac[] >>
+          `MEM g (scan_block phase_dfg Mem2Mem bb).ss_flushed` by metis_tac[] >>
           drule_all (REWRITE_RULE [mode_copy_opcode_def] (Q.INST [`mode` |-> `Mem2Mem`] mm_local_final_write_birth)) >> strip_tac >> gvs[] >>
           drule_at (Pat `step_inst _ _ _ _ = _`) mm_local_interval_runtime_capture >>
           disch_then (qspec_then `N` mp_tac) >> simp[]) >>
@@ -1175,17 +1191,17 @@ Proof
            (strip_assume_tac o REWRITE_RULE [mm_local_pending_indices_mem]) >>
          conj_tac >- decide_tac >> conj_tac >- first_assum ACCEPT_TAC >>
          goal_assum (drule_at Any) >> simp[] >> decide_tac) >>
-      qabbrev_tac `ss = FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+      qabbrev_tac `ss = FOLDL (scan_inst phase_dfg Mem2Mem)
         empty_scan_state (TAKE q is)` >>
       `q <= LENGTH is` by decide_tac >>
       `?c. MEM c ss.ss_copies /\ MEM (EL b is).inst_id c.cg_inst_ids` by
         metis_tac[mm_local_canonical_pending_copy_owner] >>
-      `~MEM c (scan_inst (dfg_build_function fn0) Mem2Mem ss (EL q is)).ss_flushed` by
+      `~MEM c (scan_inst phase_dfg Mem2Mem ss (EL q is)).ss_flushed` by
         (qpat_x_assum `MEM b (mm_local_pending_indices _ _ r)`
            (strip_assume_tac o REWRITE_RULE [mm_local_pending_indices_mem]) >>
          `b < LENGTH is` by decide_tac >>
-         `scan_inst (dfg_build_function fn0) Mem2Mem ss (EL q is) =
-          FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+         `scan_inst phase_dfg Mem2Mem ss (EL q is) =
+          FOLDL (scan_inst phase_dfg Mem2Mem)
             empty_scan_state (TAKE (SUC q) is)` by
            (`q < LENGTH is` by decide_tac >>
             gvs[Abbr `ss`, rich_listTheory.TAKE_SUC,
@@ -1205,9 +1221,10 @@ Theorem mm_local_fixed_cut_runtime_recurrence[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\ h <= a /\ a <= r /\ r < LENGTH is /\
   r < N /\ N <= LENGTH is /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   (!q. a <= q /\ q < r ==> ?b. MEM b (mm_local_pending_indices is gs (SUC q))) /\
   (!q. h <= q /\ q < r ==> ~is_terminator (EL q is).inst_opcode /\
     ?t. step_inst fuel ctx (EL q is) (H q) = OK t /\
@@ -1254,13 +1271,14 @@ Theorem mm_local_runtime_live_load[local]:
   wf_ssa fn0 /\ wf_function fn0 /\ ir_supply_covers_fn supply fn0 /\
   index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   MEM (SOME Mem2Mem) (DROP k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]) /\
   is = bb.bb_instructions /\ h = phi_prefix_length is /\
   h <= j /\ j <= LENGTH is /\
   (!q. h <= q /\ q < j ==> ~is_terminator (EL q is).inst_opcode /\
     ?t. step_inst fuel ctx (EL q is) (H q) = OK t /\
       H (SUC q) = t with vs_inst_idx := SUC (H q).vs_inst_idx) ==>
-  !v src. FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+  !v src. FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
     empty_scan_state (TAKE j is)).ss_loads v = SOME src ==>
     lookup_var v (H j) = SOME (mload src (H j))
 Proof
@@ -1284,8 +1302,9 @@ Theorem mm_local_runtime_epoch_recurrence[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   is = bb.bb_instructions /\ h = phi_prefix_length is /\ h <= r /\ r < LENGTH is /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   a = mm_local_epoch_start is gs r /\
   (!q. h <= q /\ q < r ==> ~is_terminator (EL q is).inst_opcode /\
     ?t. step_inst fuel ctx (EL q is) (H q) = OK t /\
@@ -1310,9 +1329,10 @@ Theorem mm_local_runtime_pending_discharge:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   MEM (SOME Mem2Mem) (DROP k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]) /\
   is = bb.bb_instructions /\ h = phi_prefix_length is /\ h <= r /\ r < LENGTH is /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\ MEM g gs /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\ MEM g gs /\
   rep_of_group is g = SOME ((EL r is).inst_id,g) /\
   (!q. h <= q /\ q < r ==> ~is_terminator (EL q is).inst_opcode /\
     ?v. step_inst fuel ctx (EL q is) (H q) = OK v /\
@@ -1336,7 +1356,7 @@ Proof
     (qpat_x_assum `cap = _` SUBST_ALL_TAC >>
      metis_tac[mm_local_runtime_epoch_recurrence]) >>
   `!j v src. MEM j (js ++ [r]) /\
-    FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+    FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
       empty_scan_state (TAKE j is)).ss_loads v = SOME src ==>
     lookup_var v (H j) = SOME (mload src (H j))` by
     (rpt strip_tac >>
@@ -1356,9 +1376,10 @@ Theorem mm_local_runtime_retained_renew:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   MEM (SOME Mem2Mem) (DROP k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]) /\
   is = bb.bb_instructions /\ h = phi_prefix_length is /\ h <= r /\ r < LENGTH is /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\ MEM g gs /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\ MEM g gs /\
   rep_of_group is g = SOME ((EL r is).inst_id,g) /\
   (!q. h <= q /\ q <= r ==> ~is_terminator (EL q is).inst_opcode /\
     ?v. step_inst fuel ctx (EL q is) (H q) = OK v /\
@@ -1388,7 +1409,7 @@ Proof
     (qpat_x_assum `cap = _` SUBST_ALL_TAC >>
      metis_tac[mm_local_runtime_epoch_recurrence]) >>
   `!j v src. a <= j /\ j <= r /\
-    FLOOKUP (FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+    FLOOKUP (FOLDL (scan_inst phase_dfg Mem2Mem)
       empty_scan_state (TAKE j is)).ss_loads v = SOME src ==>
     lookup_var v (H j) = SOME (mload src (H j))` by
     (rpt strip_tac >>
@@ -1418,19 +1439,20 @@ Theorem mm_local_surviving_demand_not_deleted:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   MEM q bb.bb_instructions /\ inst_wf q /\ MEM v q.inst_outputs /\
   MEM v (venomInst$inst_uses u) /\
   ((MEM u bb.bb_instructions /\
     apply_groups_inst_supply mode
-      (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-        (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
+      (nop_ids_of_groups phase_dfg mode bb.bb_instructions
+        (scan_block phase_dfg mode bb).ss_flushed)
       (rep_map_of_groups bb.bb_instructions
-        (scan_block (dfg_build_function fn0) mode bb).ss_flushed) s u = (out,t) /\
+        (scan_block phase_dfg mode bb).ss_flushed) s u = (out,t) /\
     MEM u out) \/
    (MEM u (fn_insts fn0) /\ ~MEM u (EL index fn0.fn_blocks).bb_instructions)) ==>
-  ~MEM q.inst_id (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-    (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
+  ~MEM q.inst_id (nop_ids_of_groups phase_dfg mode bb.bb_instructions
+    (scan_block phase_dfg mode bb).ss_flushed)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all mm_local_prefix_used_producer_unchanged >>
@@ -1444,17 +1466,18 @@ Theorem mm_local_emitted_demand_not_deleted[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions) /\
   MEM q bb.bb_instructions /\ inst_wf q /\ MEM v q.inst_outputs ==>
   !xs s ys t. EVERY (\i. MEM i bb.bb_instructions) xs /\ MEM v s.irs_used_vars /\
     mm_flat_map_supply (apply_groups_inst_supply mode
-      (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-        (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
+      (nop_ids_of_groups phase_dfg mode bb.bb_instructions
+        (scan_block phase_dfg mode bb).ss_flushed)
       (rep_map_of_groups bb.bb_instructions
-        (scan_block (dfg_build_function fn0) mode bb).ss_flushed)) s xs = (ys,t) ==>
+        (scan_block phase_dfg mode bb).ss_flushed)) s xs = (ys,t) ==>
     !u. MEM u ys /\ MEM v (venomInst$inst_uses u) ==>
-    ~MEM q.inst_id (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-      (scan_block (dfg_build_function fn0) mode bb).ss_flushed)
+    ~MEM q.inst_id (nop_ids_of_groups phase_dfg mode bb.bb_instructions
+      (scan_block phase_dfg mode bb).ss_flushed)
 Proof
   strip_tac >> Induct >> simp[mm_flat_map_supply_def] >>
   rpt gen_tac >> strip_tac >> gvs[AllCaseEqs()] >>
@@ -1469,9 +1492,10 @@ Theorem mm_local_mode_demands_exclude_deleted:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
-  transform_block_mode_supply (dfg_build_function fn0) mode sk bb = (cc,t) /\
-  ns = nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-    (scan_block (dfg_build_function fn0) mode bb).ss_flushed /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
+  transform_block_mode_supply phase_dfg mode sk bb = (cc,t) /\
+  ns = nop_ids_of_groups phase_dfg mode bb.bb_instructions
+    (scan_block phase_dfg mode bb).ss_flushed /\
   excluded = {v | ?q. MEM q bb.bb_instructions /\ MEM q.inst_id ns /\ MEM v q.inst_outputs} ==>
   (!u v. MEM u cc.bb_instructions /\ MEM v (venomInst$inst_uses u) /\
     MEM v (irSupply$fn_ir_vars fn0) ==> v NOTIN excluded) /\
@@ -1609,9 +1633,10 @@ Theorem mm_local_runtime_representative_store_payload:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\
   k <= 4 /\ mm_local_prefix fn0 supply index k = (bb,sk) /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
   MEM (SOME Mem2Mem) (DROP k [NONE; SOME CalldataMerge; SOME DloadMerge; SOME Mem2Mem]) /\
   is = bb.bb_instructions /\ h = phi_prefix_length is /\ h <= r /\ r < LENGTH is /\
-  gs = (scan_block (dfg_build_function fn0) Mem2Mem bb).ss_flushed /\ MEM g gs /\
+  gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\ MEM g gs /\
   rep_of_group is g = SOME ((EL r is).inst_id,g) /\
   (EL r is).inst_opcode = MSTORE /\ (EL r is).inst_operands = [Lit dst; Var v] /\
   g.cg_length = 32 /\
@@ -1629,12 +1654,12 @@ Proof
   strip_tac >>
   qabbrev_tac `due = FILTER (\j. mm_local_rep_index is gs j = r)
     (mm_local_pending_indices is gs r)` >>
-  qabbrev_tac `s0 = FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+  qabbrev_tac `s0 = FOLDL (scan_inst phase_dfg Mem2Mem)
     empty_scan_state (TAKE r is)` >>
   `MEM r (due ++ [r])` by simp[] >>
   `due = FILTER (\j. mm_local_rep_index is gs j = r)
     (mm_local_pending_indices is gs r)` by simp[Abbr `due`] >>
-  `s0 = FOLDL (scan_inst (dfg_build_function fn0) Mem2Mem)
+  `s0 = FOLDL (scan_inst phase_dfg Mem2Mem)
     empty_scan_state (TAKE r is)` by simp[Abbr `s0`] >>
   drule_all mm_local_canonical_due_birth_geometry >> strip_tac
   >- (qpat_x_assum `(EL r is).inst_opcode = MCOPY` mp_tac >> simp[]) >>
@@ -1664,10 +1689,11 @@ Theorem mm_local_retained_operand_not_deleted[local]:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
-  ns = nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-    (scan_block (dfg_build_function fn0) mode bb).ss_flushed /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
+  ns = nop_ids_of_groups phase_dfg mode bb.bb_instructions
+    (scan_block phase_dfg mode bb).ss_flushed /\
   rs = rep_map_of_groups bb.bb_instructions
-    (scan_block (dfg_build_function fn0) mode bb).ss_flushed /\
+    (scan_block phase_dfg mode bb).ss_flushed /\
   excluded = {v | ?q. MEM q bb.bb_instructions /\ MEM q.inst_id ns /\ MEM v q.inst_outputs} /\
   MEM inst bb.bb_instructions /\ MEM v (venomInst$inst_uses inst) /\
   apply_groups_inst_supply mode ns rs es inst = ([inst],es') ==>
@@ -1685,8 +1711,8 @@ Proof
   `v NOTIN excluded` by
     (strip_tac >> gvs[] >>
      `~MEM q.inst_id
-       (nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-         (scan_block (dfg_build_function fn0) mode bb).ss_flushed)` by
+       (nop_ids_of_groups phase_dfg mode bb.bb_instructions
+         (scan_block phase_dfg mode bb).ss_flushed)` by
        (irule mm_local_surviving_demand_not_deleted >>
         goal_assum (drule_at Any) >>
         goal_assum (drule_at Any) >> simp[] >>
@@ -1703,10 +1729,11 @@ Theorem mm_local_retained_operand_agreement:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
-  ns = nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-    (scan_block (dfg_build_function fn0) mode bb).ss_flushed /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
+  ns = nop_ids_of_groups phase_dfg mode bb.bb_instructions
+    (scan_block phase_dfg mode bb).ss_flushed /\
   rs = rep_map_of_groups bb.bb_instructions
-    (scan_block (dfg_build_function fn0) mode bb).ss_flushed /\
+    (scan_block phase_dfg mode bb).ss_flushed /\
   excluded = {v | ?q. MEM q bb.bb_instructions /\ MEM q.inst_id ns /\ MEM v q.inst_outputs} /\
   (!v. v NOTIN excluded ==> lookup_var v s = lookup_var v t) /\
   MEM inst bb.bb_instructions /\ MEM v (venomInst$inst_uses inst) /\
@@ -1720,10 +1747,11 @@ Theorem mm_local_retained_operand_protected:
   wf_ssa fn0 /\ fn_inst_wf fn0 /\ wf_function fn0 /\
   ir_supply_covers_fn supply fn0 /\ index < LENGTH fn0.fn_blocks /\ k <= 4 /\
   mm_local_prefix fn0 supply index k = (bb,sk) /\
-  ns = nop_ids_of_groups (dfg_build_function fn0) mode bb.bb_instructions
-    (scan_block (dfg_build_function fn0) mode bb).ss_flushed /\
+  mm_dfg_matches phase_dfg (fn_insts (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)) /\
+  ns = nop_ids_of_groups phase_dfg mode bb.bb_instructions
+    (scan_block phase_dfg mode bb).ss_flushed /\
   rs = rep_map_of_groups bb.bb_instructions
-    (scan_block (dfg_build_function fn0) mode bb).ss_flushed /\
+    (scan_block phase_dfg mode bb).ss_flushed /\
   deleted = {v | ?q. MEM q bb.bb_instructions /\ MEM q.inst_id ns /\ MEM v q.inst_outputs} /\
   excluded = {v | ~MEM v sk.irs_used_vars \/ v IN deleted} /\
   MEM inst bb.bb_instructions /\ MEM v (venomInst$inst_uses inst) /\
