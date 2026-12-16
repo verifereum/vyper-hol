@@ -741,10 +741,13 @@ Proof
   gvs[SRULE [] membership_bounded_loop_layout] >>
   fs[fragExecTheory.fn_has_code_def, fragExecTheory.emitted_blocks_def] >>
   gvs[DISJ_IMP_THM, FORALL_AND_THM] >>
-  Cases_on `0 < skip` >> Cases_on `loc` >> rpt BasicProvers.VAR_EQ_TAC >>
-  RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >> simp_tac bool_ss [] >>
-  gvs[scalar_code_def, scalar_shape_def] >>
-  gvs[scalar_binary_def, scalar_available_def, mk_inst_def, is_terminator_def] >>
+  conj_tac >- (Cases_on `0 < skip` >> Cases_on `loc` >> simp[]) >>
+  rpt (qpat_x_assum `lookup_block _ _ = _` kall_tac) >>
+  rpt (qpat_x_assum `!bb'. MEM bb' _ ==> lookup_block _ _ = _` kall_tac) >>
+  rpt (qpat_x_assum `isPREFIX _ _` kall_tac) >>
+  Cases_on `0 < skip` >> gvs[] >>
+  simp[scalar_code_def, scalar_shape_def, scalar_binary_def,
+       scalar_available_def, mk_inst_def, is_terminator_def] >>
   rpt strip_tac >>
   FIRST [gvs[loweringStateRelDefsTheory.not_fresh_at_def, eval_operand_def, lookup_var_def]] >>
   simp[run_inst_seq_def, step_inst_base_opcode_eqs] >>
