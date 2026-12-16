@@ -700,6 +700,15 @@ Proof
   simp[alloca_lit_size_def]
 QED
 
+Theorem alloca_room_static_charge:
+  alloca_room ctx func s /\
+  t.vs_alloca_next + pending_alloca_size func t <=
+    s.vs_alloca_next + pending_alloca_size func s ==>
+  alloca_room ctx func t
+Proof
+  simp[alloca_room_def] >> rpt strip_tac >> simp[]
+QED
+
 Theorem fmp_room_static_charge:
   !ctx func s t.
     fmp_room ctx func s /\

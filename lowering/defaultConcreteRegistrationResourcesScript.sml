@@ -59,9 +59,7 @@ Proof
      metis_tac[]) >>
   fs[default_registration_resources_def] >>
   `alloca_room ctx fn t` by
-    (qpat_x_assum `alloca_room ctx fn s`
-       (strip_assume_tac o PURE_REWRITE_RULE [alloca_room_def]) >>
-     fs[alloca_room_def] >> decide_tac) >>
+    drule_all_then ACCEPT_TAC alloca_room_static_charge >>
   `fmp_room ctx fn t` by
     (Cases_on `ctx_has_dalloca ctx` >- fs[] >>
      drule venomInstTheory.lookup_function_MEM >>
