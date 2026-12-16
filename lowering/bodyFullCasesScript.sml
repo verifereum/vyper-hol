@@ -372,6 +372,30 @@ Proof
   qexistsl_tac [`env`, `exps`, `mods`, `tops`] >> asm_rewrite_tac[]
 QED
 
+Theorem shift_expr_full_ok[local]:
+  !cx ty es.
+    (builtin_args_length_ok Shift (LENGTH es) ==> body_exprs_full_ok_mods mods exps cx es) ==>
+    body_expr_full_ok_mods mods exps cx (Builtin ty Shift es)
+Proof
+  rpt gen_tac >> strip_tac >>
+  ONCE_REWRITE_TAC[bodyFullPredsModsTheory.body_expr_full_ok_mods_def] >>
+  reverse conj_tac
+  >- simp[] >>
+  rpt gen_tac >> strip_tac >>
+  `cenv_module_pins_mods mods cenv` by fs[bodyInvSplitTheory.contract_inv_def] >>
+  `src = cenv.ce_module` by fs[bodyInvSplitTheory.module_body_inv_def] >>
+  qpat_x_assum `src = cenv.ce_module` SUBST_ALL_TAC >>
+  drule_all bodySimFullMainWidenedFactsTheory.expr_vv_sim_full_mods_wide >>
+  disch_then (fn th => simp[th,bodyFullPostsModsTheory.expr_sim_full_mods_widened]) >>
+  irule shift_sim_full >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >> irule expr_vv_sim_stack_full >> simp[] >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      Cases_on `is_word_type (expr_type e)` >- simp[] >>
+      qpat_assum `~is_word_type (expr_type e) ==> _` drule >> simp[]) >>
+  qexistsl_tac [`env`, `exps`, `mods`, `tops`] >> asm_rewrite_tac[]
+QED
+
 (* The joint hash producer supplies the same singleton-argument case. *)
 
 (* Joint bytestring suppliers, including Slice's code-source child order. *)
@@ -501,6 +525,7 @@ Proof
   Cases_on `bt = Not \/ bt = Neg \/ bt = Abs \/ (?d. bt = AsWeiValue d) \/
              bt = Ceil \/ bt = Floor \/ bt = AddMod \/ bt = MulMod \/ bt = PowMod256`
   >- (irule word_builtin_expr_full_ok >> rpt conj_tac >> gvs[]) >>
+  Cases_on `bt = Shift` >- (gvs[] >> irule shift_expr_full_ok >> simp[]) >>
   Cases_on `bt = Keccak256 \/ bt = Sha256`
   >- (irule hash_expr_full_ok >> gvs[]) >>
   Cases_on `(?n. bt = CalldataSlice n) \/ (?n. bt = Concat n) \/
