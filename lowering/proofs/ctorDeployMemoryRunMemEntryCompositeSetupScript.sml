@@ -29,7 +29,7 @@ Proof
   rpt gen_tac >> irule below_frontier_no_ranges >> simp[mk_inst_def]
 QED
 
-Theorem ctor_complex_end_guard_mem_ok[local]:
+Theorem ctor_complex_end_guard_mem_ok:
   abi_decode_complex_end_guard src hi head_sz st = ((),st') ==>
   run_inst_seq_mem_ok (emitted_insts st st') s
 Proof
