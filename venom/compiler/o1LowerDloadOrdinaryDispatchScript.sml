@@ -1,5 +1,6 @@
 Theory o1LowerDloadOrdinaryDispatch
 Ancestors
+  decodeAbortDefs
   o1SafeUpto
   o1LowerDloadPtrDiscipline o1LowerDloadJointArithmetic o1LowerDloadJointScalar
   o1LowerDloadJointTernary o1LowerDloadJointCompare o1LowerDloadJointShift
@@ -89,13 +90,23 @@ Proof
      `ctx_has_dalloca C` by (simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
      `frame_reachable vs C stk PG G tn fn inst s` by
        metis_tac[occ_frame_reachable_projection] >>
-     `allocas_below_fmp s` by metis_tac[ptr_discipline_upto_def] >>
+     `allocas_below_fmp s` by (
+       `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+        ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+         gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+       metis_tac[ptr_discipline_upto_nonwindow]) >>
      `s.vs_initial_fmp = vs.vs_initial_fmp` by
        metis_tac[ptrDisciplineEmptyTaintTheory.frame_reachable_initial_fmp] >>
      drule occurrence_annotation_next >>
      disch_then (qspecl_then [`s1`, `inst`, `SUC s.vs_inst_idx`, `fuel`, `C`] mp_tac) >>
      simp[occurrence_sites_step_def, dyn_floor_def] >>
      gvs[allocas_below_fmp_def]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule ld_joint_nonwindow_before_decode >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >> metis_tac[]) >>
   `!op. MEM op inst.inst_operands ==>
      op_prov H op = NONE /\ op_taint tn op = {} /\
      eval_operand op s = eval_operand op t` by
@@ -222,9 +233,11 @@ Proof
   `frame_reachable vs C stk PG G tn fn inst s` by
     metis_tac[occ_frame_reachable_projection] >>
   `taint_ok fn tn inst s` by
-    (qpat_assum `ptr_discipline_upto _ _ _ _`
-       (strip_assume_tac o REWRITE_RULE [ptr_discipline_upto_def]) >>
-     first_x_assum drule >> simp[]) >>
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[ptr_discipline_upto_nonwindow]) >>
   `op_taint tn (Var v) = {}` by (drule taint_ok_operand_exclusion >> simp[]) >>
   `eval_operand (Var v) t = eval_operand (Var v) s` by
     (sym_tac >> drule ld_joint_operand_clean >>
@@ -282,6 +295,8 @@ Theorem ld_joint_ordinary_next_static:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t n a U B HP H sites X ts /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\ o1_ptr_safe_upto D lo ncut C vs /\
   callee_first names C.ctx_functions /\ gas_cut ncut vs s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
         get_instruction bb s.vs_inst_idx = SOME inst) /\
@@ -386,6 +401,8 @@ Theorem ld_joint_ordinary_next:
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t n a U B HP H sites X ts /\
   o1_ctx_shape C /\ o1_run_state_ok vs /\ o1_ptr_safe_upto D lo ncut C vs /\
   callee_first names C.ctx_functions /\ gas_cut ncut vs s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   opaque_use_ok fn /\ active_inst fn inst s /\
   (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
         get_instruction bb s.vs_inst_idx = SOME inst) /\

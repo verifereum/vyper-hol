@@ -36,6 +36,39 @@ Proof
   disch_then (fn th => once_rewrite_tac[th]) >> simp[]
 QED
 
+Theorem ld_runner_enters_before_decode:
+  enters_block fn s s1 /\ frame_reachable vs C stk PG G tn fn i s1 ==>
+  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn i s1
+Proof
+  simp[enters_block_def] >> strip_tac >>
+  drule_all eval_phis_preserves_current_bb >> strip_tac >>
+  irule decodeStopReachTheory.frame_reachable_after_nonwindow_while_not_decode_stop >>
+  asm_rewrite_tac[] >> qexists_tac `bb` >> simp[] >>
+  qx_gen_tac `j` >> strip_tac >>
+  `j < phi_prefix_length bb.bb_instructions` by decide_tac >>
+  drule venomExecProofsTheory.phi_prefix_length_el_phi >>
+  fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def]
+QED
+
+Theorem ld_runner_invoke_before_decode:
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb s.vs_inst_idx = SOME i /\ i.inst_opcode = INVOKE /\
+  step_inst fuel C i s = OK v /\
+  frame_reachable vs C stk PG G tn fn next (v with vs_inst_idx := SUC s.vs_inst_idx) ==>
+  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn next (v with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >>
+  `v.vs_current_bb = s.vs_current_bb` by
+    (drule step_preserves_control_flow >> simp[is_terminator_def]) >>
+  irule decodeStopReachTheory.frame_reachable_after_nonwindow_while_not_decode_stop >>
+  asm_rewrite_tac[] >> qexists_tac `bb` >>
+  fs[get_instruction_def, decodeAbortDefsTheory.pure_decode_opcode_def,
+       decodeAbortDefsTheory.operand_only_opcode_def]
+QED
+
 Theorem ld_setup_callee_call_ctx:
   setup_callee fn args s = SOME cs ==> cs.vs_call_ctx = s.vs_call_ctx
 Proof

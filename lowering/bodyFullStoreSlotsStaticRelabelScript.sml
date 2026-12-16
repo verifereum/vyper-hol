@@ -89,6 +89,7 @@ Theorem store_slots_relabel_checked_edge:
   get_instruction ab v.vs_inst_idx = SOME inst /\
   MEM inst.inst_opcode
     [ASSIGN;ADD;MUL;EQ;LT;ISZERO;SHR;MLOAD;JMP;JNZ;SSTORE;TSTORE] /\
+  (inst.inst_opcode = MLOAD ==> ~decode_abort_prefix_at cb a) /\
   (MEM inst.inst_opcode [JMP;JNZ] ==> ~MEM (Label L) inst.inst_operands) /\
   (!lbl bb. lbl <> L /\ lookup_block lbl canon.fn_blocks = SOME bb ==>
     phi_prefix_length bb.bb_instructions = 0) /\
@@ -105,6 +106,10 @@ Proof
   rename1 `get_instruction cb a.vs_inst_idx = SOME inst` >>
   `~revert_forward_at cb a.vs_inst_idx` by
     (strip_tac >> drule_all revert_forward_at_opcode >> gvs[MEM]) >>
+  `mem_safe_step fuel ctx inst a` by
+    (qpat_assum `revert_forward_at _ _ \/ _` mp_tac >> simp[] >>
+     qpat_assum `inst.inst_opcode = ASSIGN \/ _` strip_assume_tac >> gvs[]) >>
+  qpat_x_assum `revert_forward_at _ _ \/ _` kall_tac >>
   `~in_revert_forward canon a` by simp[in_revert_forward_def] >>
   qpat_x_assum `(?t. middle = OK t /\ ~is_terminator _ /\ _) \/ _`
     (mk_asm "shape") >>
@@ -238,6 +243,7 @@ Theorem store_slots_relabel_checked_prefix:
       get_instruction ab u.vs_inst_idx = SOME inst /\
       MEM inst.inst_opcode
         [ASSIGN;ADD;MUL;EQ;LT;ISZERO;SHR;MLOAD;JMP;JNZ;SSTORE;TSTORE] /\
+      (inst.inst_opcode = MLOAD ==> ~decode_abort_prefix_at cb (FST (EL i xs))) /\
       (MEM inst.inst_opcode [JMP;JNZ] ==> ~MEM (Label L) inst.inst_operands)) ==>
   ?ys. LENGTH ys = LENGTH xs /\ FST (HD ys) = v /\
     (!i. i < LENGTH xs ==>

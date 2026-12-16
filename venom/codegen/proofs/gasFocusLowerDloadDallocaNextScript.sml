@@ -63,7 +63,13 @@ Proof
     (drule ld_frame_reachable_certificate >> simp[] >> strip_tac >>
      simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[active_inst_mem_fn_insts]) >>
   `taint_ok fn tn inst s /\ allocas_below_fmp s` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
+    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `w2n vs.vs_initial_fmp <= w2n s.vs_fmp` by
     (drule frame_reachable_initial_fmp >> simp[allocas_below_fmp_def] >>
      metis_tac[allocas_below_fmp_def]) >>

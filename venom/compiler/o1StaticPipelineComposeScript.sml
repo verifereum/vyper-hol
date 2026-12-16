@@ -1,6 +1,7 @@
 (* Static O1 uses one source oracle for simulation, requests and memory. *)
 Theory o1StaticPipelineCompose
 Ancestors
+  o1ContractMakeSsaReplay
   o1PipelineCompose o1PassContract o1ContractMakeSsa o1ContractLowerDloadStage
   o1ContractConcretize o1ContractFmpLowering o1ContractSimplifyCfg o1ContractSue
   o1ContractCfgNorm o1LowerDloadRequests o1RequestContract dftWaveStaticGasContract
@@ -108,6 +109,8 @@ Proof
       `target` |-> `vs_out`, `target'` |-> `v7`, `raw` |-> `v3`,
       `fmp` |-> `fmp`] fmp_variant_room_transport) >> simp[]) >>
   `fmp_variant_room (SOME fmp) (stage 4) v7` by fs[fmp_variant_room_def] >>
+  `!eom. max_live_eom (stage 3) = SOME eom ==> eom < 2 ** 254` by
+    (fs[fmp_variant_room_def] >> metis_tac[]) >>
   `ctx_sim_fuel I D (stage 0) (stage 1) v3 v3 /\
    o1_inv D 1 (stage 1) v3` by
     (mp_tac (Q.SPECL [`stage 0`, `stage 1`, `v3`] o1_static_stage_make_ssa_1) >>

@@ -1,43 +1,31 @@
 (* Deleting a jump to the next label preserves runs over fixed own bytes. *)
 Theory asmOptOwnPruneJumps
 Ancestors
-  asmOptPruneJumps asmSpliceOwn asmSymPcOwn finalizerContractOwn
+  asmFinalizerPrefixJumpDelete asmOptPruneJumps asmSpliceOwn asmSymPcOwn finalizerContractOwn
   asmSplice asmSymPc asmSymOwnCode asmSymSem asmOptimizer asmWf
+
+Theorem jump_delete_window_results:
+  asm_static_wf (pre ++ [AsmPushLabel x; AsmOp "JUMP"] ++ AsmLabel x :: rest) /\
+  u.sym_base.as_pc = LENGTH pre /\ u.sym_base.as_stack = [] ==>
+  own_window_results pre [AsmPushLabel x; AsmOp "JUMP"] [] (AsmLabel x :: rest) env own u 2 0
+Proof
+  strip_tac >> BETA_TAC >>
+  `sym_steps_own (pre ++ [AsmPushLabel x; AsmOp "JUMP"] ++ AsmLabel x :: rest)
+     env own 2 u = sym_steps (pre ++ [AsmPushLabel x; AsmOp "JUMP"] ++
+                             AsmLabel x :: rest) env 2 u` by
+    (irule sym_steps_own_agree_on_chunk >> simp[]) >>
+  drule_all jump_delete_prefix_chunk >> strip_tac >>
+  simp[sym_steps_own_def, sym_terminal_def, sym_with_pc_def, splice_pc_def,
+       sym_state_component_equality, asmSemTheory.asm_state_component_equality]
+QED
 
 Theorem jump_to_next_window_refines_own:
   asm_window_refines_own pfx [AsmPushLabel x; AsmOp "JUMP"] []
     (AsmLabel x :: rest)
 Proof
-  rw[asm_window_refines_own_def, asm_static_wf_def] >>
-  `¬MEM (AsmLabel x) pfx`
-    by (qpat_x_assum `asm_labels_unique _`
-          (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
-                                asm_labels_unique_append_not_mem)) >>
-        disch_then (qspec_then `x` mp_tac) >> simp[]) >>
-  qabbrev_tac `p = pfx ++ [AsmPushLabel x; AsmOp "JUMP"] ++
-                   AsmLabel x :: rest` >>
-  `LENGTH pfx < LENGTH p ∧ EL (LENGTH pfx) p = AsmPushLabel x ∧
-   LENGTH pfx + 1 < LENGTH p ∧ EL (LENGTH pfx + 1) p = AsmOp "JUMP" ∧
-   INDEX_OF (AsmLabel x) p = SOME (LENGTH pfx + 2)`
-    by simp[Abbr `p`, listTheory.EL_APPEND_EQN, INDEX_OF_APPEND,
-            INDEX_OF_CONS] >>
-  qabbrev_tac `s1 = ss with <| sym_base := asm_next ss.sym_base;
-                               sym_stack := Lab x 0 :: ss.sym_stack |>` >>
-  `sym_step p env (AsmPushLabel x) ss = SymOK s1`
-    by simp[Abbr `s1`, sym_step_push_label] >>
-  `s1.sym_base.as_pc = LENGTH pfx + 1 ∧
-   s1.sym_stack = Lab x 0 :: ss.sym_stack`
-    by simp[Abbr `s1`, asmSemTheory.asm_next_def] >>
-  `sym_step p env (AsmOp "JUMP") s1 =
-   SymOK (s1 with <| sym_base := s1.sym_base with as_pc := LENGTH pfx + 2;
-                     sym_stack := ss.sym_stack |>)`
-    by simp[sym_step_def, sym_step_op_def, sym_jump_def,
-            sym_jump_dest_def] >>
-  qexistsl_tac [`SUC (SUC 0)`, `0`] >>
-  simp[sym_steps_own_def, sym_step_own_eq, sym_terminal_def] >>
-  simp[Abbr `s1`, splice_pc_def, sym_with_pc_def,
-       sym_state_component_equality,
-       asmSemTheory.asm_state_component_equality, asmSemTheory.asm_next_def]
+  rw[asm_window_refines_own_def] >>
+  qexistsl_tac [`2`, `0`] >>
+  mp_tac (Q.INST [`pre` |-> `pfx`, `u` |-> `ss`] jump_delete_window_results) >> simp[]
 QED
 
 Theorem prune_inefficient_jumps_refines_own_under:

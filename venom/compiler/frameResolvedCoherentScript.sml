@@ -296,7 +296,13 @@ Proof
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
   `inst.inst_opcode = DALLOCA ==> w2n s.vs_initial_fmp <= w2n s.vs_fmp` by
     (strip_tac >> drule_all joint_reachable_dalloca >> strip_tac >>
-     fs[ptr_discipline_upto_def, gas_cut_def, joint_state_def, allocas_below_fmp_def] >> metis_tac[]) >>
+     `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+           vs0 C stk PG G tn fn inst s` by
+       (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+     fs[joint_state_def, ptr_discipline_upto_def, allocas_below_fmp_def] >>
+     metis_tac[]) >>
   irule resolved_annotation_transition >>
   goal_assum (drule_at Any) >> simp[] >> goal_assum (drule_at Any)
 QED

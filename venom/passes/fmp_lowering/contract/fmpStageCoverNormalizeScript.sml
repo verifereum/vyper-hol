@@ -9,6 +9,7 @@ Ancestors
 Theorem fmp_cov_from_endpoint:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   frame_reachable vs C stk PG G tn fn inst s /\ active_inst fn inst s /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G tn fn inst s /\
   ~s.vs_halted /\
   (restored ==> MEM inst.inst_opcode [DALLOCA; INVOKE] \/ is_terminator inst.inst_opcode) /\
   fmp_stage_rel D C' sm (w2n vs'.vs_initial_fmp) (w2n fmp) eom restored
@@ -28,6 +29,7 @@ Proof
       n = LENGTH (fn_insts fn) - s0.vs_inst_idx /\
       fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
       frame_reachable vs C stk PG G0 tn0 fn inst0 s0 /\
+      frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G0 tn0 fn inst0 s0 /\
       active_inst fn inst0 s0 /\ ~s0.vs_halted /\
       (restored0 ==> MEM inst0.inst_opcode [DALLOCA; INVOKE] \/
                      is_terminator inst0.inst_opcode) /\
@@ -35,6 +37,7 @@ Proof
         (w2n fmp) eom restored0 stk PG G0 tn0 fn s0 lo u ts ==>
       ?G1 tn1 inst1 s1 sm1 restored1.
         frame_reachable vs C stk PG G1 tn1 fn inst1 s1 /\
+        frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C stk PG G1 tn1 fn inst1 s1 /\
         active_inst fn inst1 s1 /\ ~s1.vs_halted /\
         inst1.inst_opcode <> SETFMP /\
         (restored1 ==> MEM inst1.inst_opcode [DALLOCA; INVOKE] \/
@@ -75,6 +78,14 @@ Proof
        (step_taint inst0 s0 post tn0) fn inst2
        (post with vs_inst_idx := SUC s0.vs_inst_idx)` by
        metis_tac[frame_reachable_next] >>
+     `~decode_stop G0 tn0 fn s0` by
+       (mp_tac (Q.INST [`fn` |-> `fn`, `s` |-> `s0`, `inst` |-> `inst0`, `G` |-> `G0`,
+                         `tn` |-> `tn0`] decodeStopReachTheory.decode_frame_window) >>
+        simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]) >>
+     `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+       vs C stk PG (step_prov PG G0 inst0 post) (step_taint inst0 s0 post tn0) fn inst2
+       (post with vs_inst_idx := SUC s0.vs_inst_idx)` by
+       (irule frame_reachable_while_next >> simp[] >> metis_tac[]) >>
      `~(post with vs_inst_idx := SUC s0.vs_inst_idx).vs_halted` by
        simp[Abbr `post`] >>
      `fmp_stage_rel D C' sm0 (w2n vs'.vs_initial_fmp)

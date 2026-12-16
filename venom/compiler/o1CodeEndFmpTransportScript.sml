@@ -81,6 +81,12 @@ Proof
   `?w. eval_operand (Var x) s = SOME w` by
     (drule_all fmp_stage_src_defined >>
      Cases_on `lookup_var x s` >> gvs[eval_operand_def]) >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     simp[listTheory.MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `taint_ok fn tn inst s` by metis_tac[] >>
   drule_all fmp_codecopy_source_equal_at >> simp[]
 QED
 
@@ -278,7 +284,7 @@ Proof
      qpat_assum `ef = strip_dalloca_restores f` (fn th =>
        simp[th, strip_dalloca_restores_insts, MEM_FILTER])) >>
   `MEM x (fn_ir_vars f)` by
-    (fs[fn_ir_vars_member, fn_insts_blocks_MEM] >> metis_tac[]) >>
+    (fs[irSupplyTheory.fn_ir_vars_member, fn_insts_blocks_MEM] >> metis_tac[]) >>
   `MEM x sp.irs_used_vars` by
     (fs[ir_supply_covers_fn_def, list_subset_def, EVERY_MEM] >> metis_tac[]) >>
   drule fresh_ir_var_contract >> strip_tac >>
@@ -792,11 +798,16 @@ Proof
             get_instruction bt t.vs_inst_idx = SOME ti` by
         metis_tac[active_inst_block_lookup] >>
       qpat_x_assum `!i. _ <= i /\ _ ==> _` (qspec_then `t.vs_inst_idx` mp_tac) >>
-      simp[] >> gvs[get_instruction_def, fmp_inserted_op_def]) >>
-  `?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
-        get_instruction bt t.vs_inst_idx = SOME ti` by
-    metis_tac[active_inst_block_lookup] >>
-  gvs[] >> drule_all ld_revert_pair_suffix_opcode >> simp[]
+      simp[] >> gvs[get_instruction_def, fmp_inserted_op_def])
+  >- (`?bt. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bt /\
+            get_instruction bt t.vs_inst_idx = SOME ti` by
+        metis_tac[active_inst_block_lookup] >>
+      gvs[] >> drule_all ld_revert_pair_suffix_opcode >> simp[]) >>
+  `get_instruction bb' t.vs_inst_idx = SOME ti` by
+    metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+  mp_tac (Q.INST [`n` |-> `LENGTH (DROP t.vs_inst_idx bb'.bb_instructions)`, `s` |-> `t`,
+    `bb` |-> `bb'`, `inst` |-> `ti`] decodeStopReachTheory.decode_pure_window) >>
+  simp[decodeAbortDefsTheory.pure_decode_opcode_def, decodeAbortDefsTheory.operand_only_opcode_def]
 QED
 
 Theorem fmp_lowering_code_end_relocate_static:
@@ -1192,7 +1203,8 @@ Proof
      qexistsl_tac [`C`, `static_mem_ok eom`] >> simp[] >>
      rpt strip_tac >> drule fn_seal_eq_fields >>
      fs[static_mem_ok_def, lowered_mem_fact_def, lowered_mem_ok_def,
-        in_revert_forward_def, EVERY_MEM, FORALL_PROD] >> metis_tac[]) >>
+        mem_check_exempt_def, in_revert_forward_def,
+        decodeAbortDefsTheory.decode_read_at_def, EVERY_MEM, FORALL_PROD] >> metis_tac[]) >>
   `EVERY make_ssa_input_ok C'.ctx_functions` by
     (fs[o1_pre_def, EVERY_MEM, o1_fn_row_def] >> metis_tac[]) >>
   drule code_end_offset_ok_seal_eq >>

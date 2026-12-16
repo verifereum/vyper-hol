@@ -491,7 +491,11 @@ Proof
   strip_tac >> simp[] >>
   drule_all ld_forward_prefix_alias_prov >> strip_tac >>
   `op_taint tn p = {}` by
-    (`taint_ok fn tn inst s` by metis_tac[ptr_discipline_def] >>
+    (`taint_ok fn tn inst s` by
+    (drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     (impl_tac >- (simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >> gvs[])) >>
+     fs[ptr_discipline_def, ptr_state_ok_def] >> metis_tac[]) >>
      gvs[taint_ok_def] >> first_x_assum (qspec_then `p` mp_tac) >> simp[]) >>
   `?yp. eval_operand p t = SOME yp /\
         ld_value_agree sites (op_prov H p) (op_taint tn p) x yp` by
