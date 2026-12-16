@@ -4,6 +4,7 @@ Ancestors
   dftGasFromListTraceDefs unitMemInv o1PassLift contextCodegenRelProps
   dftGasFromListReachBoundary venomInstProofs venomExecProofs
   venomExecSemantics contextCodegenRel venomInst list pair
+  mmScan dfgDefs
 
 Theorem mm_exec_block_entry:
   !s. reachability_closed Inv ctx /\
@@ -128,6 +129,47 @@ Definition mm_static_mem_ok_def:
 End
 
 Overload static_mem_ok = ``mmTraceProofs$mm_static_mem_ok``
+
+Definition mm_zero_write_def:
+  mm_zero_write fn inst <=>
+    is_zero_store inst \/ is_calldatasize_copy (dfg_build_function fn) inst
+End
+
+Definition mm_mem_ok_def:
+  mm_mem_ok L eom ctx fn inst s <=>
+    static_mem_ok eom ctx fn inst s \/
+    (s.vs_current_bb IN L /\ mm_zero_write fn inst)
+End
+
+Theorem mm_mem_ok_empty:
+  mm_mem_ok {} = static_mem_ok
+Proof
+  simp[FUN_EQ_THM, mm_mem_ok_def]
+QED
+
+Theorem mm_mem_ok_nonzero:
+  mm_mem_ok L eom ctx fn inst s /\ ~mm_zero_write fn inst ==>
+  static_mem_ok eom ctx fn inst s
+Proof
+  simp[mm_mem_ok_def] >> metis_tac[]
+QED
+
+Theorem mm_mem_ok_mono:
+  L SUBSET L' /\ mm_mem_ok L eom ctx fn inst s ==>
+  mm_mem_ok L' eom ctx fn inst s
+Proof
+  simp[mm_mem_ok_def, pred_setTheory.SUBSET_DEF] >> metis_tac[]
+QED
+
+Theorem mm_mem_ok_transport:
+  mm_mem_ok L eom ctx fn inst s /\
+  (static_mem_ok eom ctx fn inst s ==> static_mem_ok eom ctx fn' inst' t) /\
+  t.vs_current_bb = s.vs_current_bb /\
+  (mm_zero_write fn inst ==> mm_zero_write fn' inst') ==>
+  mm_mem_ok L eom ctx fn' inst' t
+Proof
+  simp[mm_mem_ok_def] >> metis_tac[]
+QED
 
 Theorem mm_entry_trace_bound:
   reachability_closed Inv ctx /\ fn_entry_inv Inv ctx fn s /\

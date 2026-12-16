@@ -6033,10 +6033,19 @@ Proof
     end) >>
   pure_once_rewrite_tac [bodySimFullTheory.stmt_frag_full_def] >>
   rpt gen_tac >> strip_tac >>
-  rangeForDriverLib.range_driver_static_tac range_full_outer_env
-    (BETA_RULE (Q.INST
-      [`P` |-> `\target. EXISTS (occurs_abi_decode_target target o SND) mods`]
-      range_full_static_pre)) >>
+  qpat_assum `stmt_env cenv lctx ret_ty (For id typ (Range e1 e2) n body) sa = _`
+    (SUBST_ALL_TAC o CONJUNCT1 o REWRITE_RULE [CONJUNCT1 range_full_outer_env]) >>
+  drule_all (BETA_RULE (Q.INST
+    [`P` |-> `\target. EXISTS (occurs_abi_decode_target target o SND) mods`]
+    range_full_static_pre)) >> strip_tac >>
+  `?tyv. evaluate_type (get_tenv cx) typ = SOME tyv` by
+    (drule_then assume_tac exprSimAbiDecodeEntryTypingTheory.abi_decode_inv_type_env >>
+     drule assignable_type_well_formed >>
+     simp[well_formed_type_def, optionTheory.IS_SOME_EXISTS]) >>
+  `!x z. cenv.ce_return_pc = SOME (PtrVar (Var x) z) ==> not_fresh_at sa x` by
+    (rpt strip_tac >>
+     qpat_assum `ret_pc_ok cenv sa s0`
+       (drule_then (ACCEPT_TAC o CONJUNCT1) o REWRITE_RULE [ret_pc_ok_def])) >>
   `cenv.ce_modules = mods` by
     (irule contract_inv_cenv_modules >>
      qexistsl [`ctx`,`cx`,`exps`] >> first_assum ACCEPT_TAC) >>
@@ -6146,13 +6155,15 @@ val range_join_rounds_source_tac =
 val range_join_rounds_post_tac =
   irule gas_outcome_full_mods_post_mono >>
   qexistsl [`\H res ee G tn t. res = INL () /\ Done H ee G tn t`,
-            `\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r`] >>
-  BETA_TAC >>
+            `\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r`];
+
+val range_join_rounds_done_tac =
+  rpt gen_tac >> simp[NoAsms, Abbr `Done`] >> strip_tac >>
+  qexists `cenv` >> rpt conj_tac >> first_assum ACCEPT_TAC;
+
+val range_join_rounds_exit_tac =
   conj_tac >-
-    (rpt gen_tac >> simp[NoAsms, Abbr `Done`] >> strip_tac >>
-     qexists `cenv` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (simp[NoAsms, Abbr `R`] >> rpt gen_tac >>
+    (simp_tac bool_ss [Abbr `R`] >> rpt gen_tac >>
      disch_then (qx_choose_then `ex` (CONJUNCTS_THEN2 SUBST1_TAC strip_assume_tac)) >>
      rpt conj_tac
      >>~- ([`halt_exit (* sg *)`],
@@ -6243,8 +6254,7 @@ Resume compile_for_range_frag_full[literal]:
   suspend "literal_rounds"
 QED
 
-fun range_join_rounds_tac frame =
-  range_join_rounds_source_tac >>
+val range_join_rounds_invariants_tac =
   rangeForDriverLib.range_join_rounds_invariants_framed_tac
     `body_const_cells_agree mods cx env ee /\ expr_sim_inv_mods mods cenv cx env ee`
     [`ctor_immutable_kept lo
@@ -6253,27 +6263,36 @@ fun range_join_rounds_tac frame =
     [`(!ir u. r = IntRet ir u ==>
         ctor_immutable_kept lo
           (stmts_accesses cenv.ce_modules [For id typ (Range e1 e2) n body])
-          cenv cx s0 tn0 u (SND gt))`] >>
-  range_join_rounds_post_tac >>
-  range_join_rounds_cons_tac >>
-  range_join_rounds_nil_tac >>
+          cenv cx s0 tn0 u (SND gt))`];
+
+val range_join_rounds_entry_tac =
   rangeForDriverLib.range_join_rounds_entry_with_tac
     (qpat_assum `contract_inv mods exps ctx cenv cx` (fn inv =>
        qpat_assum `MEM func ctx.ctx_functions`
-         (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi_mods o CONJ inv))) >>
-  rangeForDriverLib.range_join_rounds_sep_tac >>
+         (ACCEPT_TAC o MATCH_MP bodyFullIfExpReachTheory.body_inv_no_phi_mods o CONJ inv)));
+
+val range_join_rounds_frame_goal_tac =
   qpat_assum `ctor_immutable_kept lo [] cenv cx _ _ t _`
     (fn init =>
       let val tn = rand (concl init) in
         sg `ctor_immutable_kept lo (stmts_accesses cenv.ce_modules
           [For id typ (Range e1 e2) n body]) cenv cx s0 tn0 t ^tn`
-      end) >- frame >>
-  rangeForDriverLib.range_join_rounds_pack_tac;
+      end);
 
 Resume compile_for_range_frag_full[literal_rounds]:
-  range_join_rounds_tac
-    (irule ctor_immutable_kept_accesses_mono >>
-     qexists `[]` >> simp[])
+  range_join_rounds_source_tac >>
+  range_join_rounds_invariants_tac >>
+  range_join_rounds_post_tac >> BETA_TAC >>
+  conj_tac >- range_join_rounds_done_tac >>
+  range_join_rounds_exit_tac >>
+  range_join_rounds_cons_tac >>
+  range_join_rounds_nil_tac >>
+  range_join_rounds_entry_tac >>
+  rangeForDriverLib.range_join_rounds_sep_tac >>
+  range_join_rounds_frame_goal_tac
+  >- (irule ctor_immutable_kept_accesses_mono >>
+     qexists `[]` >> simp[]) >>
+  rangeForDriverLib.range_join_rounds_pack_tac
 QED
 
 fun range_bound_run_tac endpoint source entry_args ready =
@@ -6484,7 +6503,40 @@ Resume compile_for_range_frag_full[second_success]:
 QED
 
 Resume compile_for_range_frag_full[checked_init]:
-  rangeForDriverLib.range_computed_init_tac range_full_computed_bound range_full_init >>
+  `local_ptrs_reserved cenv st` by
+    (irule local_ptrs_reserved_next_var >> qexists_tac `sa` >> simp[]) >>
+  `ret_pc_ok cenv sa t2` by
+    (irule ret_pc_ok_frame >>
+     qpat_assum `ret_pc_ok cenv sa s0` (irule_at Any) >>
+     asm_rewrite_tac [arithmeticTheory.LESS_EQ_REFL]) >>
+  `return_buf_frame d cenv st t2` by
+    (irule return_buf_frame_frame >>
+     qpat_assum `return_buf_frame d cenv sa s0` (irule_at Any) >>
+     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, REFL_TAC]) >>
+  `!H. valid_horizon cx st0 H mid2.storage_trace ==>
+       stmt_state_rel H ctx func cenv cx mid2 t2 /\
+       storage_well_formed_on cx mid2 (FST H) /\
+       ghost_inv_at (DF H) lo d cenv cx mid2 G2 tn2 t2` by
+    (qx_gen_tac `H` >> disch_tac >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> expr_post H _ _ _ _ e2 _ _ _ _ _ _ _ _ /\ _`
+       (drule_then (strip_assume_tac o PURE_ONCE_REWRITE_RULE [expr_post_def])) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `n < dimword (:256)` by
+    (qpat_assum `type_stmt env ret_ty (For id typ (Range e1 e2) n body) = SOME env'`
+       (mp_then Any mp_tac range_full_computed_bound) >> asm_rewrite_tac []) >>
+  rangeForDriverLib.range_init_size_tac >>
+  `st.cs_next_var <= st.cs_next_var + 9` by decide_tac >>
+  rangeForDriverLib.range_init_outcome_tac range_full_init [`mid2`,`t2`,`G2`,`tn2`]
+    (disj2_tac >> qexistsl_tac [`op1`,`op2`,`rv`,`g1`,`z1`,`g2`,`z2`] >>
+     asm_rewrite_tac [] >>
+     simp[NoAsms,ASCIInumbersTheory.toString_inj,not_fresh_at_def,
+          DISJ_IMP_THM,FORALL_AND_THM]) >>
+  `bind (lift_sum (get_range_limits v1 v2))
+     (\rl. ignore_bind (check (compatible_bound (Dynamic n) (SND rl)) "For too long")
+       (eval_for cx tyv id body NONE (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)))) =
+   bind init (eval_for cx tyv id body NONE)` by
+    (simp[Abbr `init`, ignore_bind_def, bind_assoc, bind_return]) >>
+  pop_assum (fn th => mk_asm "init_bind" th >> SUBST1_TAC th) >>
   drule_all_then (assume_tac o BETA_RULE)
     (Q.INST [`d` |-> `d`, `cenv` |-> `cenv`, `sa` |-> `st`]
        bodyFullSharedTheory.gas_outcome_full_mods_return_buf_allocas_from) >>
@@ -6501,8 +6553,17 @@ Resume compile_for_range_frag_full[checked_init]:
 QED
 
 Resume compile_for_range_frag_full[range_rounds]:
-  range_join_rounds_tac
-    (qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
+  range_join_rounds_source_tac >>
+  range_join_rounds_invariants_tac >>
+  range_join_rounds_post_tac >> BETA_TAC >>
+  conj_tac >- range_join_rounds_done_tac >>
+  range_join_rounds_exit_tac >>
+  range_join_rounds_cons_tac >>
+  range_join_rounds_nil_tac >>
+  range_join_rounds_entry_tac >>
+  rangeForDriverLib.range_join_rounds_sep_tac >>
+  range_join_rounds_frame_goal_tac
+  >- (qpat_assum `!H. valid_horizon _ _ H mid1.storage_trace ==>
        expr_post _ _ _ _ _ e1 _ _ _ _ _ _ _ _ /\ _`
        (qspec_then `storage_trace_horizon mid1.storage_trace` mp_tac) >>
      impl_tac >- simp[GSYM storage_trace_domain_def] >>
@@ -6531,6 +6592,7 @@ Resume compile_for_range_frag_full[range_rounds]:
           vyperSubscriptOverlapTheory.accesses_iterator_def,
           int_calls_stmt_def, int_calls_iterator_def,
           MEM_APPEND, MEM_nub, MEM_FLAT, MEM_MAP] >>
-     metis_tac[])
+     metis_tac[]) >>
+  rangeForDriverLib.range_join_rounds_pack_tac
 QED
 Finalise compile_for_range_frag_full

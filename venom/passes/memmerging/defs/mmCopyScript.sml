@@ -38,7 +38,7 @@ Datatype:
     cg_dst : num;
     cg_src : num;
     cg_length : num;
-    cg_inst_ids : num list  (* inst_id values, sorted by block position *)
+    cg_inst_ids : num list  (* instruction IDs in copy merge order *)
   |>
 End
 
@@ -105,7 +105,7 @@ End
 Definition insert_sorted_def:
   insert_sorted [] cg = [cg] /\
   insert_sorted (c :: rest) cg =
-    if cg.cg_dst < c.cg_dst then cg :: c :: rest
+    if cg.cg_dst <= c.cg_dst then cg :: c :: rest
     else c :: insert_sorted rest cg
 End
 

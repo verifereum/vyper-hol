@@ -38,9 +38,13 @@ Proof
   Cases_on `src` >> Cases_on `hi` >>
   fs[abiDecoderReentryTheory.abi_decoder_operand_live_def,
       abiDecoderReentryTheory.abi_decoder_older_vars_def, eval_operand_def] >>
-  simp[lookup_var_update_var, ASCIInumbersTheory.toString_inj] >>
+  simp[NoAsms, lookup_var_update_var, ASCIInumbersTheory.toString_inj] >>
+  asm_rewrite_tac [] >>
+  simp[blockPrefixEquivTheory.lookup_var_update_var_same,
+       blockPrefixEquivTheory.lookup_var_update_var_other,
+       ASCIInumbersTheory.toString_inj] >>
   simp[NoAsms, bool_to_word_def] >>
-  IF_CASES_TAC >>
+  TRY IF_CASES_TAC >>
   gvs[lookup_var_update_var, ASCIInumbersTheory.toString_inj]
 QED
 

@@ -24,27 +24,18 @@ Ancestors
 Theorem restore_spilled_plan_inventory_subset = fnPlanLineageInventoryTheory.restore_spilled_plan_inventory_subset
 
 (* A restore moves its operand from the spill map to the stack. *)
-Theorem do_restore_inventory_count[local] = fnPlanLineageInventoryTheory.do_restore_inventory_count
-
-Theorem restore_spilled_plan_inventory_count[local] = fnPlanLineageInventoryTheory.restore_spilled_plan_inventory_count
 
 (* The join reorder's target stack fits on the stack once its spilled
    operands are restored. *)
 Theorem restore_spilled_plan_length_floor = fnPlanLineageInventoryTheory.restore_spilled_plan_length_floor
 
-Theorem reorder_restore_length_mono[local] = fnPlanLineageInventoryTheory.reorder_restore_length_mono
-
 (* reorder_one keeps the target window on the stack, with no bound on the
    number of targets. *)
 Theorem reorder_one_length_floor = fnPlanLineageInventoryTheory.reorder_one_length_floor
 
-Theorem plan_steps_reorder_inventory_subset_nb[local] = fnPlanLineageInventoryTheory.plan_steps_reorder_inventory_subset_nb
-
 (* reorder_plan manufactures no operand, with no bound on the number of
    targets. *)
 Theorem reorder_plan_inventory_subset_nb = fnPlanLineageInventoryTheory.reorder_plan_inventory_subset_nb
-
-Theorem foldl_plan_inventory_subset[local] = fnPlanLineageInventoryTheory.foldl_plan_inventory_subset
 
 Theorem popmany_individual_inventory_subset = fnPlanLineageInventoryTheory.popmany_individual_inventory_subset
 
