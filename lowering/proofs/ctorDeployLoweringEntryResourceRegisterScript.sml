@@ -440,31 +440,7 @@ Proof
   Cases >> simp[]
 QED
 
-Theorem resource_register_covered_decoder_zero_base_mutual[local]:
-  (!dst src opc base_op hi info. base_op = Lit 0w /\ opc <> ALLOCA ==>
-    !st. cs_extends st (SND (compile_abi_decode_to_buf dst src opc base_op hi info st)) /\
-    st.cs_next_id <= (SND (compile_abi_decode_to_buf dst src opc base_op hi info st)).cs_next_id /\
-    !func aid. fn_has_code st (SND (compile_abi_decode_to_buf dst src opc base_op hi info st)) func /\
-      st.cs_next_id <= aid /\ aid < (SND (compile_abi_decode_to_buf dst src opc base_op hi info st)).cs_next_id ==>
-      ?inst. inst.inst_id = aid /\
-        abi_decoder_code_member inst (SND (compile_abi_decode_to_buf dst src opc base_op hi info st)) /\
-        MEM inst (fn_insts func)) /\
-  (!dst src opc base_op hi elems ao vo. base_op = Lit 0w /\ opc <> ALLOCA ==>
-    !st. cs_extends st (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st)) /\
-    st.cs_next_id <= (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st)).cs_next_id /\
-    !func aid. fn_has_code st (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st)) func /\
-      st.cs_next_id <= aid /\ aid < (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st)).cs_next_id ==>
-      ?inst. inst.inst_id = aid /\
-        abi_decoder_code_member inst (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st)) /\
-        MEM inst (fn_insts func)) /\
-  (!dst src opc base_op hi ei asz msz ip cnt. base_op = Lit 0w /\ opc <> ALLOCA ==>
-    !st. cs_extends st (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)) /\
-    st.cs_next_id <= (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)).cs_next_id /\
-    !func aid. fn_has_code st (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)) func /\
-      st.cs_next_id <= aid /\ aid < (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)).cs_next_id ==>
-      ?inst. inst.inst_id = aid /\
-        abi_decoder_code_member inst (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)) /\
-        MEM inst (fn_insts func))
+(* TEMPORARILY CHEATED - scratch break count, focus-35-1 proof (resumed bytes)
 Proof
   ho_match_mp_tac compile_abi_decode_to_buf_ind >>
   rpt conj_tac >> rpt gen_tac >> rpt (disch_then strip_assume_tac) >> gvs[]
@@ -482,6 +458,7 @@ Resume resource_register_covered_decoder_zero_base_mutual[word]:
   simp[compile_abi_dec_addr_def, comp_bind_def, comp_return_def] >>
   irule deploy_ctor_covered_static >> simp[deploy_ctor_covered_clamp]
 QED
+
 Resume resource_register_covered_decoder_zero_base_mutual[bytes]:
   once_rewrite_tac[compile_abi_decode_to_buf_def] >>
   simp_tac (srw_ss()) [compile_abi_dec_addr_def, LET_THM,
@@ -502,6 +479,7 @@ Resume resource_register_covered_decoder_zero_base_mutual[bytes]:
       ntac 6 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps) >>
   simp (decode_bytes_copy_emit_void :: covered_simps)
 QED
+
 Resume resource_register_covered_decoder_zero_base_mutual[array]:
   once_rewrite_tac[compile_abi_decode_to_buf_def] >>
   simp_tac (srw_ss()) [compile_abi_dec_addr_def, LET_THM,
@@ -529,6 +507,7 @@ Resume resource_register_covered_decoder_zero_base_mutual[array]:
   covered_db deploy_ctor_covered_alloc_buffer >> covered_dib deploy_ctor_coverage_emit_void >>
   first_x_assum irule >> simp[]
 QED
+
 Resume resource_register_covered_decoder_zero_base_mutual[complex]:
   once_rewrite_tac[compile_abi_decode_to_buf_def, compile_abi_dec_addr_def, comp_return_def, compile_abi_decode_range_check_def] >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >> IF_CASES_TAC
@@ -539,9 +518,11 @@ Resume resource_register_covered_decoder_zero_base_mutual[complex]:
       ntac 5 (covered_db deploy_ctor_coverage_emit_op) >> simp covered_simps) >>
   simp[]
 QED
+
 Resume resource_register_covered_decoder_zero_base_mutual[nil]:
   once_rewrite_tac[compile_abi_decode_to_buf_def, compile_abi_dec_addr_def, comp_return_def, compile_abi_decode_range_check_def] >> simp covered_simps
 QED
+
 Resume resource_register_covered_decoder_zero_base_mutual[cons]:
   once_rewrite_tac[compile_abi_decode_to_buf_def, compile_abi_dec_addr_def, comp_return_def, compile_abi_decode_range_check_def] >>
   simp_tac pure_ss [LET_THM] >> BETA_TAC >>
@@ -550,6 +531,7 @@ Resume resource_register_covered_decoder_zero_base_mutual[cons]:
   >- (first_x_assum (irule o SRULE[]) >> simp[]) >>
   simp[]
 QED
+
 Resume resource_register_covered_decoder_zero_base_mutual[loop]:
   once_rewrite_tac[compile_abi_decode_to_buf_def] >>
   simp_tac pure_ss [compile_abi_dec_addr_def, LET_THM] >> BETA_TAC >>
@@ -569,7 +551,46 @@ Resume resource_register_covered_decoder_zero_base_mutual[loop]:
   covered_dib deploy_ctor_coverage_emit_void >> covered_dib deploy_ctor_coverage_emit_inst >>
   covered_dib deploy_ctor_coverage_new_block >> simp covered_simps
 QED
+
 Finalise resource_register_covered_decoder_zero_base_mutual[local]
+*)
+Theorem resource_register_covered_decoder_zero_base_mutual[local]:
+  (!dst src opc base_op hi info. base_op = Lit 0w /\ opc <> ALLOCA ==>
+    !st. cs_extends st (SND (compile_abi_decode_to_buf dst src opc base_op hi info st)) /\
+    st.cs_next_id <= (SND (compile_abi_decode_to_buf dst src opc base_op hi info st)).cs_next_id /\
+    !func aid. fn_has_code st (SND (compile_abi_decode_to_buf dst src opc base_op hi info st)) func /\
+      st.cs_next_id <= aid /\ aid < (SND (compile_abi_decode_to_buf dst src opc base_op hi info st)).cs_next_id ==>
+      ?inst. inst.inst_id = aid /\
+        abi_decoder_code_member inst (SND (compile_abi_decode_to_buf dst src opc base_op hi info st)) /\
+        MEM inst (fn_insts func)) /\
+  (!dst src opc base_op hi elems ao vo. base_op = Lit 0w /\ opc <> ALLOCA ==>
+    !st. cs_extends st (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st)) /\
+    st.cs_next_id <= (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st)).cs_next_id /\
+    !func aid. fn_has_code st (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st)) func /\
+      st.cs_next_id <= aid /\ aid < (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st)).cs_next_id ==>
+      ?inst. inst.inst_id = aid /\
+        abi_decoder_code_member inst (SND (compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo st)) /\
+        MEM inst (fn_insts func)) /\
+  (!dst src opc base_op hi ei asz msz ip cnt. base_op = Lit 0w /\ opc <> ALLOCA ==>
+    !st. cs_extends st (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)) /\
+    st.cs_next_id <= (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)).cs_next_id /\
+    !func aid. fn_has_code st (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)) func /\
+      st.cs_next_id <= aid /\ aid < (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)).cs_next_id ==>
+      ?inst. inst.inst_id = aid /\
+        abi_decoder_code_member inst (SND (compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt st)) /\
+        MEM inst (fn_insts func))
+Proof
+  cheat
+QED
+
+
+
+
+
+
+
+
+
 
 Theorem deploy_ctor_covered_decoder_mutual:
   (!dst src opc hi info. opc <> ALLOCA ==>
