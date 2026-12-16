@@ -51,6 +51,16 @@ Proof
   fs[expr_sim_inv_def] >> metis_tac[]
 QED
 
+Theorem compile_shift_open[local]:
+  compile_shift v n signed signed_amount sa = (op,sb) ==> ~block_is_terminated sb
+Proof
+  Cases_on `signed_amount` >> simp[builtinMathTheory.compile_shift_def]
+  >- (Cases_on `signed` >> simp[comp_bind_def] >>
+      strip_tac >> rpt (pairarg_tac >> gvs[]) >>
+      drule compile_select_open >> simp[]) >>
+  strip_tac >> drule emit_op_nonterminator_open >> simp[venomInstTheory.is_terminator_def]
+QED
+
 Theorem compile_expr_open_general:
   !e tops ctx cenv cx env es tv es1 aty sa vv sb.
     body_inv tops ctx cenv cx /\
@@ -215,6 +225,12 @@ Resume compile_expr_open_general[builtin_dispatch]:
   >~ [`AddMod`] >- metis_tac[compile_dispatch_terminal_open]
   >~ [`MulMod`] >- metis_tac[compile_dispatch_terminal_open]
   >~ [`PowMod256`] >- metis_tac[compile_dispatch_terminal_open]
+  >~ [`compile_builtin_dispatch_body _ _ _ _ Shift _ _ = _`] >-
+    (qpat_x_assum `compile_builtin_dispatch_body _ _ _ _ Shift _ _ = _` mp_tac >>
+     simp[NoAsms, compile_builtin_dispatch_body_def] >>
+     rpt (pairarg_tac >> simp[]) >>
+     simp[oneline as_stack_val_def, AllCaseEqs()] >>
+     strip_tac >> gvs[] >> drule compile_shift_open >> simp[])
   >~ [`Env`] >- metis_tac[compile_dispatch_terminal_open]
   >~ [`BlockHash`] >- metis_tac[compile_dispatch_terminal_open]
   >~ [`BlobHash`] >- metis_tac[compile_dispatch_terminal_open]
