@@ -225,7 +225,7 @@ Proof
   qpat_x_assum `u.sym_base.as_pc = LENGTH pre \/ _` mp_tac >>
   asm_rewrite_tac[] >> disch_then assume_tac >>
   `pat <> []` by fs[asm_splice_ok_def] >>
-  drule_all (SIMP_RULE bool_ss [LET_THM] own_decode_read_result_splice) >>
+  drule_all own_decode_read_result_splice >>
   disch_then (qspec_then `repl` (map_every assume_tac o CONJUNCTS)) >>
   rpt gen_tac >>
   `(own_decode_read_result off read_size w u).sym_base.as_pc = SUC u.sym_base.as_pc` by
