@@ -108,13 +108,12 @@ Definition inst_mem_below_frontier_def:
       (source_memory_read_ranges inst s ++ source_memory_write_ranges inst s)
 End
 
-(* Each range is empty, below the alloca frontier, or inside the dynamic
-   region [vs_initial_fmp, vs_fmp) that DALLOCA allocates from. *)
+(* Each range is empty, below the alloca frontier, or starts at or above
+   vs_initial_fmp in the dynamic region. *)
 Definition inst_mem_below_frontiers_def:
   inst_mem_below_frontiers inst s <=>
     EVERY (\(off,len). len = 0 \/ off + len <= s.vs_alloca_next \/
-                       w2n s.vs_initial_fmp <= off /\
-                       off + len <= w2n s.vs_fmp)
+                       w2n s.vs_initial_fmp <= off)
       (source_memory_read_ranges inst s ++ source_memory_write_ranges inst s)
 End
 
@@ -126,12 +125,14 @@ Proof
 QED
 
 (* Raw memory may lie below the alloca frontier, in the dynamic region,
-   or in a revert forwarding pair. *)
+   or in a revert forwarding pair; a load may read anywhere when the rest
+   of its block fails for every word it reads. *)
 Definition inst_mem_ok_in_fn_def:
   inst_mem_ok_in_fn fn inst s <=>
     inst_mem_below_frontiers inst s \/
-    ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-         revert_forward_at bb s.vs_inst_idx
+    (?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+          revert_forward_at bb s.vs_inst_idx) \/
+    decode_read_at fn inst s
 End
 
 (* A DALLOCA's new free-memory pointer fits a word. *)
@@ -151,9 +152,10 @@ Definition dalloca_fmp_headroom_def:
           (2 ** 255 + 2 ** 64) < dimword (:256)
 End
 
-(* S3's raw memory fact: the frontier fits a word and every access is below
-   it or part of a revert forwarding; DALLOCA does not wrap and the
-   free-memory pointer stays at or above its initial value. *)
+(* S3's raw memory fact: the frontier fits a word. Accesses satisfy
+   inst_mem_ok_in_fn, including its dynamic ranges and the revert-forwarding
+   and decoder read exemptions. DALLOCA does not wrap and the free-memory
+   pointer stays at or above its initial value. *)
 Definition raw_unit_memory_ok_def:
   raw_unit_memory_ok ctx vs <=>
     ?Inv. codegen_reachability_package Inv ctx vs /\

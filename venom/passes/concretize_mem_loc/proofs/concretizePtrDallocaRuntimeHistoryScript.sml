@@ -18,6 +18,8 @@ Theorem ptr_dalloca_historical_output_mask_static:
   ptr_paired_prefix R lp positions lo vs C C'
     h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
   q < LENGTH done /\ n0 = EL q done /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
@@ -98,50 +100,6 @@ Proof
     `inst` |-> `(EL n0 h).po_inst`]
     (INST_TYPE [alpha |-> ``:num``] ptr_dalloca_runtime_mask_demands)) >>
   (impl_tac >- (fs[MEM] >> metis_tac[])) >> simp[]
-QED
-
-Theorem ptr_dalloca_historical_output_mask:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  q < LENGTH done /\ n0 = EL q done /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
-  callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\
-  max_live_eom C' = SOME eom /\ (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
-  (!j r op. j < n0 /\ r < LENGTH done /\ EL r done = j ==>
-    op_taint (EL r ht).po_taint op SUBSET op_taint (EL j h).po_taint op) /\
-  (!j r a. j < n0 /\ r < LENGTH done /\ EL r done = j /\ a < lo ==>
-    a IN (EL r ht).po_taint.t_mem ==> a IN (EL j h).po_taint.t_mem) /\
-  (!j r a. j < n0 /\ r < LENGTH done /\ EL r done = j /\ dyn_floor C vs <= a ==>
-    a IN (EL r ht).po_taint.t_mem ==> a IN (EL j h).po_taint.t_mem) /\
-  (!j r u tok id base size pos ix ts rw bw PTw TGw sw ew.
-    j < n0 /\ r < LENGTH done /\ EL r done = j /\
-    ~in_revert_forward (EL j h).po_fn (EL j h).po_state /\
-    (EL j h).po_inst.inst_opcode <> ASSIGN /\
-    MEM (Var u) (EL j h).po_inst.inst_operands /\
-    (inst_read_op (EL j h).po_inst = SOME (Var u) \/ (EL j h).po_inst.inst_opcode = INVOKE) /\
-    EL j H = (ts,rw,bw,PTw,TGw,sw,ew) /\ FLOOKUP TGw u = SOME (tok,id) /\
-    FLOOKUP (EL j h).po_prov u = SOME (base,size) /\
-    FLOOKUP bw (tok,id) = SOME (base,size) /\
-    FLOOKUP positions (Allocation id) = SOME (pos,size) /\ ix < size ==>
-    pos+ix IN (EL r ht).po_taint.t_mem ==> base+ix IN (EL j h).po_taint.t_mem) /\
-  (!a. a < lo ==> a IN (EL q ht).po_taint.t_mem ==> a IN (EL n0 h).po_taint.t_mem) /\
-  (!a. dyn_floor C vs <= a ==> a IN (EL q ht).po_taint.t_mem ==> a IN (EL n0 h).po_taint.t_mem) /\
-  ~in_revert_forward (EL n0 h).po_fn (EL n0 h).po_state /\
-  (!op. op_taint (EL q ht).po_taint op SUBSET op_taint (EL n0 h).po_taint op) /\
-  (EL q ht).po_taint.t_stor SUBSET (EL n0 h).po_taint.t_stor /\
-  (EL q ht).po_taint.t_trans SUBSET (EL n0 h).po_taint.t_trans ==>
-  out_taint (EL q ht).po_taint (EL q ht).po_inst (EL q ht).po_state SUBSET
-    out_taint (EL n0 h).po_taint (EL n0 h).po_inst (EL n0 h).po_state
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_dalloca_historical_output_mask_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
 QED
 
 (* The two raw executions below are obtained from the actual adjacent
@@ -263,6 +221,8 @@ Theorem ptr_dalloca_historical_runtime_next_static:
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   q < LENGTH done /\ n0 = EL q done /\ a = EL n0 h /\ t = EL q ht /\
   EL n0 H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
   ptr_tagged_chrono_step C token a (EL (SUC n0) h)
@@ -344,6 +304,20 @@ Proof
   map_every (fn pat => qpat_x_assum pat SUBST_ALL_TAC)
     [`tsEvent = tsj`, `rEvent = rj`, `bEvent = bj`, `ptEvent = PTj`,
      `tgEvent = TGj`, `sEvent = sj`, `eEvent = ej`] >>
+  `~decode_stop a.po_prov a.po_taint a.po_fn a.po_state` by
+    (qpat_assum `EVERY _ done` (mp_tac o REWRITE_RULE [EVERY_EL]) >>
+     disch_then (qspec_then `q` mp_tac) >> gvs[]) >>
+  `frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+     vs C a.po_stack a.po_params a.po_prov a.po_taint
+     a.po_fn a.po_inst a.po_state` by
+    (drule ptr_paired_prefix_transcript >> strip_tac >>
+     drule ptr_structural_transcript_erasure >> strip_tac >>
+     drule ptr_structural_trace_embedding >> strip_tac >>
+     `EL q done < LENGTH h` by fs[concretizePtrEventEmbeddingTheory.ptr_event_embedding_def, EVERY_EL, EL_APPEND_EQN] >>
+     drule_all ptr_structural_trace_source_while >> gvs[]) >>
+  `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
+    (qpat_assum `(_ /\ ~decode_stop _ _ _ _) ==> _` (drule_all_then strip_assume_tac) >>
+     first_assum ACCEPT_TAC) >>
   `?P0. EVERY (fn_ptr_ok P0) C.ctx_functions` by
     (fs[ptr_discipline_def, EVERY_MEM] >> metis_tac[]) >>
   drule o1_ctx_shape_instructions_wf >> strip_tac >>
@@ -461,6 +435,8 @@ Theorem ptr_dalloca_historical_runtime_next:
   callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
   (ctx_has_dalloca C ==> eom <= w2n vs.vs_initial_fmp) /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
   q < LENGTH done /\ n0 = EL q done /\ a = EL n0 h /\ t = EL q ht /\
   EL n0 H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
   ptr_tagged_chrono_step C token a (EL (SUC n0) h)

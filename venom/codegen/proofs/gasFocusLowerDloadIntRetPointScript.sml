@@ -1,6 +1,7 @@
 (* Reconstruct an actual successful IntRet at a bounded LowerDload point. *)
 Theory gasFocusLowerDloadIntRetPoint
 Ancestors
+  o1LowerDloadPtrDiscipline decodeAbortDefs
   gasFocusLowerDloadReturn o1SafeUpto lowerDloadEnvelopeControl contextActiveInstProps
   lowerDloadSafetyLocations lowerDloadSafetyAmbient lowerDloadSafetyRelation
   lowerDloadSafetyKernel lowerDloadOracleCallAssembly
@@ -82,8 +83,11 @@ Proof
      rpt strip_tac >> gvs[]) >>
   `gas_cut n vs s` by fs[gas_cut_def] >>
   `taint_ok fn tn inst s` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >>
-     metis_tac[]) >>
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_nonwindow]) >>
   ntac 3 (conj_tac >- asm_rewrite_tac[]) >>
   drule_all ld_focus_ret_correlated_terminal >>
   disch_then (qspec_then `C'` strip_assume_tac) >>

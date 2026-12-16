@@ -75,14 +75,6 @@ Proof
   fs[fmp_lower_inst_ordinary, AllCaseEqs()] >> gvs[]
 QED
 
-Theorem fmp_lower_inst_shape_ok:
-  fmp_lower_inst infos ctx runner s inst = SOME (out,s') /\ inst_shape_ok inst ==>
-  EVERY inst_shape_ok out
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] fmp_lower_inst_shape_ok_at))
-QED
-
 Theorem fmp_emit_restores_every:
   (!id base. MEM base bases ==> P (mk_inst id ASSIGN [Var base] [runner])) ==>
   fmp_emit_restores runner s bases = (out,s') ==> EVERY P out
@@ -154,13 +146,6 @@ Proof
        label_positions_ok_def, stackPlanTypesTheory.is_label_operand_def]
 QED
 
-Theorem fmp_emit_restores_shape_ok:
-  fmp_emit_restores runner s bases = (out,s') ==> EVERY inst_shape_ok out
-Proof
-  ACCEPT_TAC (PURE_REWRITE_RULE [inst_shape_ok_at_o1]
-    (Q.INST [`shape` |-> `ShapeO1`] fmp_emit_restores_shape_ok_at))
-QED
-
 Theorem fmp_lower_indexed_wf:
   fmp_lower_indexed infos ctx runner label k s restores insts =
     SOME (out,leftover,s') ==> EVERY inst_wf insts ==> EVERY inst_wf out
@@ -171,18 +156,6 @@ Proof
   >- (rpt strip_tac >> `inst_wf i` by (gvs[EVERY_MEM] >> metis_tac[]) >>
       drule_all fmp_lower_inst_wf >> simp[]) >>
   metis_tac[fmp_emit_restores_wf]
-QED
-
-Theorem fmp_lower_indexed_shape_ok:
-  fmp_lower_indexed infos ctx runner label k s restores insts =
-    SOME (out,leftover,s') ==> EVERY inst_shape_ok insts ==> EVERY inst_shape_ok out
-Proof
-  strip_tac >> drule fmp_lower_indexed_every >>
-  disch_then (qspec_then `inst_shape_ok` mp_tac) >>
-  strip_tac >> strip_tac >> first_x_assum irule >> conj_tac
-  >- (rpt strip_tac >> `inst_shape_ok i` by (gvs[EVERY_MEM] >> metis_tac[]) >>
-      drule_all fmp_lower_inst_shape_ok >> simp[]) >>
-  metis_tac[fmp_emit_restores_shape_ok]
 QED
 
 Theorem fmp_lower_blocks_wf:
@@ -197,20 +170,6 @@ Proof
   >- (rpt strip_tac >> `inst_wf i` by (gvs[EVERY_MEM] >> metis_tac[]) >>
       drule_all fmp_lower_inst_wf >> simp[]) >>
   metis_tac[fmp_emit_restores_wf]
-QED
-
-Theorem fmp_lower_blocks_shape_ok:
-  fmp_lower_blocks infos ctx runner s restores bbs =
-    SOME (FmpBlocksResult out leftover s') ==>
-  EVERY (\bb. EVERY inst_shape_ok bb.bb_instructions) bbs ==>
-  EVERY (\bb. EVERY inst_shape_ok bb.bb_instructions) out
-Proof
-  strip_tac >> drule fmp_lower_blocks_every >>
-  disch_then (qspec_then `inst_shape_ok` mp_tac) >>
-  strip_tac >> strip_tac >> first_x_assum irule >> conj_tac
-  >- (rpt strip_tac >> `inst_shape_ok i` by (gvs[EVERY_MEM] >> metis_tac[]) >>
-      drule_all fmp_lower_inst_shape_ok >> simp[]) >>
-  metis_tac[fmp_emit_restores_shape_ok]
 QED
 
 (* The pass neither introduces nor edits seeds, PHIs, or parameters. *)

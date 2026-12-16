@@ -43,6 +43,25 @@ val ld_transfer_point = ``\lo P C C' vs0 stk fn fn' source fs f0 A0 Sigma names 
     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
     (!cs. ld_return_cont C fn cs source ==> ld_return_cont C fn cs s)``;
 
+local
+  fun before_decode point =
+    let
+      val (args, body) = strip_abs point
+      val (witnesses, checks) = strip_exists body
+      val (sync, remaining) = dest_conj checks
+      val (_, [_, _, C, vs0, stk, PG, G, tn, fn0, inst, s, _, _, _, _]) =
+        strip_comb sync
+      val stopped = ``frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        ^vs0 ^C ^stk ^PG ^G ^tn ^fn0 ^inst ^s``
+    in
+      list_mk_abs (args, list_mk_exists (witnesses,
+        list_mk_conj [sync, stopped, remaining]))
+    end
+in
+  val ld_stopped_probe_point = before_decode ld_probe_point
+  val ld_stopped_transfer_point = before_decode ld_transfer_point
+end
+
 val ld_probe_entry = ``\C' fn' Point q.
   !k bb tp. lookup_block q.vs_current_bb fn'.fn_blocks = SOME bb /\
     eval_phis q bb.bb_instructions = OK tp /\

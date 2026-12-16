@@ -5,15 +5,6 @@ Ancestors
   dftGasOracleDefs dftRunRel dftStructural venomExecSemantics venomExecProps
   venomInst venomState venomWf o1PassContract unitShapeDefs contextCodegenRel list rich_list
 
-Theorem inv_ev_ftrace_current_bb:
-  !xs s t. inv_ev_ftrace orc p d ctx xs s t ==>
-    t.vs_current_bb = s.vs_current_bb
-Proof
-  Induct >> simp[inv_ev_ftrace_def] >> rpt strip_tac >>
-  drule_all ev_step_nonterm_current_bb >> strip_tac >>
-  first_x_assum drule >> simp[]
-QED
-
 Theorem inv_reachable_dret_exact_static:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
@@ -39,7 +30,7 @@ Proof
      simp[fn_insts_blocks_MEM] >> qexists_tac `bb` >> simp[]) >>
   drule_all inv_lookup_dret_prefix >> strip_tac >>
   `t.vs_current_bb = s0.vs_current_bb` by
-    metis_tac[inv_ev_ftrace_current_bb] >>
+    metis_tac[dftGasInvFlexibleTraceTheory.inv_ev_ftrace_current_bb] >>
   `get_instruction bb t.vs_inst_idx = SOME inst` by
     simp[get_instruction_def, EL_APPEND_EQN] >>
   `bb.bb_label = s0.vs_current_bb` by metis_tac[lookup_block_label] >>

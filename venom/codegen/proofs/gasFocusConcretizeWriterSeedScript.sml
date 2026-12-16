@@ -40,7 +40,6 @@ Proof
   `ptr_observation_reachable vs C (EL w h)` by
     (drule ptr_chrono_history_reachable >> simp[EVERY_EL]) >>
   fs[ptr_observation_reachable_def] >>
-  drule_all ptr_discipline_upto_at >> strip_tac >>
   drule ptr_frame_context_membership >> strip_tac >>
   drule ptr_frame_operand_instructions >> strip_tac >>
   `(EL w h).po_inst.inst_opcode <> DRET /\ label_positions_ok (EL w h).po_inst` by
@@ -55,6 +54,12 @@ Proof
     (drule_all ptr_step_write_max_containment >> simp[]) >>
   `w2n len <> 0` by decide_tac >>
   unabbrev_all_tac >>
+  `source_memory_write_ranges (EL w h).po_inst (EL w h).po_state <> []` by
+    (strip_tac >> gvs[]) >>
+  drule_all concretizeLayoutCutSafeTheory.frame_reachable_write_while >> strip_tac >>
+  drule_all ptr_discipline_upto_at >>
+  qpat_assum `~decode_stop _ _ _ _`
+    (fn guard => disch_then (strip_assume_tac o REWRITE_RULE [guard])) >>
   drule_all ptr_historical_write_classification_upto >>
   disch_then (DISJ_CASES_THEN2 (map_every assume_tac o CONJUNCTS) strip_assume_tac)
   >- (`F` by decide_tac) >>

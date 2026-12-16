@@ -7,7 +7,8 @@ Ancestors
   allocaFrontierBound unitTransformDefs
   o1LowerDloadShared fmpRestoreEraseProps
   functionInlinerContract o1PassContract contextCodegenRelProps
-  frameRawProjection frameJointTransition opcodeClass ptrSafeRun
+  frameAllocationOwnership[qualified,ignore_grammar]
+  frameJointTransition opcodeClass ptrSafeRun
   o1LowerDloadOccurrence o1LowerDloadJointPop o1LowerDloadJointRelation
   functionInlinerSiteRun functionInlinerSiteRel functionInlinerDefs
   functionInlinerSiteLayout lowerDloadPtrRawReachable frameExecutionPrefix
@@ -25,11 +26,9 @@ Theorem inl_fit_ret_source:
   ?ops pc. i.inst_operands = ops ++ [pc]
 Proof
   strip_tac >>
-  `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
-  drule occ_frame_reachable_projection >> strip_tac >>
-  drule_all frame_reachable_prefix_stack >> strip_tac >>
   `MEM fn C.ctx_functions` by
-    metis_tac[occ_frame_reachable_annotation] >>
+    metis_tac[occ_frame_reachable_projection,
+              ptrSafeRunTheory.frame_reachable_functions_member] >>
   `i.inst_opcode <> INVOKE` by metis_tac[step_inst_intret_not_invoke] >>
   `step_inst_base i s = IntRet ret send` by fs[step_inst_non_invoke] >>
   `pre_fmp_syntax_ok fn` by fs[fmp_free_ctx_def, EVERY_MEM] >>

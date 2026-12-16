@@ -44,7 +44,11 @@ Proof
     metis_tac[ld_annotated_scalar_prov] >>
   `ld_op_prov AG sz = NONE` by
     metis_tac[ld_annotated_scalar_prov] >>
-  drule_all ld_annotated_taint_ok >> strip_tac >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all ld_annotated_taint_ok_nonwindow >> strip_tac >>
   drule ld_taint_operand_clean >>
   disch_then (fn th =>
     qspec_then `off` mp_tac th >> qspec_then `sz` mp_tac th) >>

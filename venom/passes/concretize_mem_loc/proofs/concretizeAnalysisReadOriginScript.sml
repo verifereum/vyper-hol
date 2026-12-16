@@ -1,5 +1,6 @@
 Theory concretizeAnalysisReadOrigin
-Ancestors concretizeLayoutCutSafe o1SafeUpto venomWfProps
+Ancestors
+  ptrSafeRun[qualified] concretizeLayoutCutSafe o1SafeUpto venomWfProps
   concretizeAnalysisScanCoverage concretizePtrIncomingOrigins frameOriginCacheReach frameIncomingArgument
   frameAllocationOwnership frameReadOwnership frameJointDemand frameJointTransition frameJointTrace
   frameOriginHistory frameOriginReachable ptrDiscipline o1PassContract
@@ -50,7 +51,7 @@ Theorem joint_read_production_origin:
   j <= LENGTH es /\
   EL j (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   byte IN joint_reads (EL j (q0::qs)) /\ lo <= byte /\
-  ~in_revert_forward fn s ==>
+  ~frameRelocationBinding$joint_read_exempt (EL j (q0::qs)) ==>
   ?P ops v b sz.
     EVERY (fn_ptr_ok P) ctx.ctx_functions /\
     mem_read_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
@@ -73,7 +74,7 @@ Proof
     gvs[joint_config_reachable_def] >>
   drule joint_origin_history_erasure >> strip_tac >>
   drule origin_frame_erasure >> strip_tac >>
-  `MEM fn ctx.ctx_functions` by metis_tac[frame_reachable_functions_member] >>
+  `MEM fn ctx.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `EVERY wf_function ctx.ctx_functions` by
     gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   `EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions` by
@@ -85,8 +86,15 @@ Proof
     (strip_assume_tac o REWRITE_RULE [ptr_discipline_upto_def]) >>
   `EVERY (fn_ptr_ok P) ctx.ctx_functions` by
     (fs[EVERY_MEM] >> metis_tac[]) >>
-  `access_ok lo G fn inst s` by metis_tac[] >>
   `byte IN range_bytes (source_memory_read_ranges inst s)` by gvs[joint_reads_def] >>
+  `source_memory_read_ranges inst s <> []` by
+    (strip_tac >> gvs[range_bytes_def]) >>
+  `~in_revert_forward fn s /\ ~decode_stop G tn fn s` by
+    gvs[frameRelocationBindingTheory.joint_read_exempt_def] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 ctx stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule frame_reachable_access_while >> simp[]) >>
+  `access_ok lo G fn inst s` by (drule_all ptr_discipline_upto_at >> simp[]) >>
   drule_all access_ok_read_site >> strip_tac >>
   `ctx_has_dalloca ctx ==> FST (b,sz) < w2n vs0.vs_initial_fmp` by
     (strip_tac >> `byte < w2n vs0.vs_initial_fmp` by metis_tac[] >> simp[] >> decide_tac) >>

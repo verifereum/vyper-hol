@@ -1,21 +1,8 @@
 Theory dftGasInvForwardEffects
 Ancestors
-  dftNonSsa dftScheduleOrder dftRunRel venomEffects dftDefs
+  dftNonSsa dftStructural dftScheduleOrder dftRunRel venomEffects dftDefs
   dftCorrectness finite_map list rich_list passSharedDefs venomInst
   contextCodegenRel venomExecSemantics arithmetic
-
-Theorem inv_abort_scan_nofail_lookup[local]:
-  !xs acc runs inst.
-    EVERY (\a. a.inst_id = inst.inst_id ==>
-      dft_abort_kind a.inst_opcode = NoFail) xs ==>
-    FLOOKUP (FST (FOLDL abort_run_dep_step (acc,runs) xs)) inst.inst_id =
-    FLOOKUP acc inst.inst_id
-Proof
-  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
-  Cases_on `dft_abort_kind h.inst_opcode = NoFail` >>
-  simp[abort_run_dep_step_def] >>
-  gvs[finite_mapTheory.FLOOKUP_UPDATE]
-QED
 
 Theorem inv_dft_eda_nofail_lookup:
   ALL_DISTINCT (MAP (\a. a.inst_id) bi) /\ MEM inst bi /\
@@ -23,7 +10,7 @@ Theorem inv_dft_eda_nofail_lookup:
   FLOOKUP (dft_eda bi) inst.inst_id = FLOOKUP (build_eda bi) inst.inst_id
 Proof
   strip_tac >> simp[dft_eda_def, add_abort_run_deps_def] >>
-  irule inv_abort_scan_nofail_lookup >> simp[EVERY_MEM, MEM_FILTER] >>
+  irule abort_run_lookup_nofail >> simp[EVERY_MEM, MEM_FILTER] >>
   rpt strip_tac >>
   `a = inst` by metis_tac[dftCorrectnessTheory.all_distinct_map_mem_inj] >>
   gvs[]

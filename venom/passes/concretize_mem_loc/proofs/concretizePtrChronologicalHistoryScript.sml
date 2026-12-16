@@ -1,7 +1,7 @@
 Theory concretizePtrChronologicalHistory
 Ancestors
   concretizePtrHistoryDemand frameExecutionHistory ptrDiscipline venomExecSemantics venomInst list rich_list
-  pred_set codegenRel memLocDefs opcodeClass concretizeMemLocDefs
+  pred_set codegenRel memLocDefs opcodeClass concretizeMemLocDefs decodeStopReach[qualified]
 
 (* Full observations, including completed activations, never popped on return. *)
 Datatype:
@@ -118,13 +118,49 @@ Proof
   ho_match_mp_tac ptr_chrono_history_ind >> simp[LAST_APPEND]
 QED
 
+Theorem ptr_while_chrono_snoc[local]:
+  ptr_chrono_history vs C h a /\ ptr_chrono_step C a b /\
+  EVERY (\a. Q a.po_prov a.po_taint a.po_fn a.po_inst a.po_state) (FRONT h) /\
+  Q a.po_prov a.po_taint a.po_fn a.po_inst a.po_state ==>
+  ?ht. ptr_chrono_history vs C ht b /\
+       EVERY (\a. Q a.po_prov a.po_taint a.po_fn a.po_inst a.po_state) (FRONT ht)
+Proof
+  strip_tac >>
+  qexists_tac `h ++ [b]` >>
+  conj_tac >- metis_tac[ptr_chrono_history_rules] >>
+  drule ptr_chrono_history_end >> strip_tac >>
+  simp[FRONT_APPEND] >>
+  qpat_assum `h <> []` (fn th =>
+    ONCE_REWRITE_TAC [GSYM (MATCH_MP APPEND_FRONT_LAST th)]) >>
+  simp[EVERY_APPEND]
+QED
+
+Theorem ptr_while_has_chrono_history:
+  !Q vs ctx stk PG G tn fn inst s.
+    frame_reachable_while Q vs ctx stk PG G tn fn inst s ==>
+    ?h. ptr_chrono_history vs ctx h (ptr_observe stk PG G tn fn inst s) /\
+        EVERY (\a. Q a.po_prov a.po_taint a.po_fn a.po_inst a.po_state) (FRONT h)
+Proof
+  ho_match_mp_tac frame_reachable_while_ind >> rpt conj_tac
+  >- (rpt strip_tac >>
+      qexists_tac `[ptr_observe [] [] FEMPTY entry_taint fn inst s]` >>
+      simp[] >> irule (cj 1 ptr_chrono_history_rules) >> metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  irule ptr_while_chrono_snoc >>
+  rpt (goal_assum (drule_at Any)) >>
+  simp[ptr_observe_def] >>
+  metis_tac[SIMP_RULE (srw_ss()) [ptr_observe_def] ptr_chrono_step_rules]
+QED
+
 Theorem ptr_reachable_has_chrono_history:
   !vs0 ctx stk PG G tn fn inst s.
     frame_reachable vs0 ctx stk PG G tn fn inst s ==>
     ?h. ptr_chrono_history vs0 ctx h (ptr_observe stk PG G tn fn inst s)
 Proof
-  ho_match_mp_tac frame_reachable_ind >> rpt strip_tac >>
-  metis_tac[ptr_chrono_history_rules, ptr_chrono_step_rules]
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`\G tn fn inst s. T`, `vs0`, `ctx`, `stk`, `PG`,
+    `G`, `tn`, `fn`, `inst`, `s`] ptr_while_has_chrono_history) >>
+  simp[decodeStopReachTheory.frame_reachable_unguarded]
 QED
 
 (* Only ordinary steps can remove memory taint. The witness carries an
