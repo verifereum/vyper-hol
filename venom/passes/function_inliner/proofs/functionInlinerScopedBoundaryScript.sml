@@ -5,6 +5,7 @@ Ancestors
   functionInlinerSiteFitEntry
   frameFiniteExecution frameFiniteControl
   functionInlinerDefs functionInlinerSiteLayout indexedLists rich_list
+  o1LowerDloadOccurrence
   functionInlinerSiteRun functionInlinerSiteGuard functionInlinerSiteRel functionInlinerSiteInv
   functionInlinerContract functionInlinerDecodeHeadroom functionInlinerOrigin
   frameJointTransition frameExecutionPrefix frameSelectedDecoration
@@ -17,6 +18,19 @@ Overload inl_source_point[local] =
   ``\q. case q of JointConfig stk PG G tn fn i s oms om hs h =>
     <|bp_stack := stk; bp_params := PG; bp_prov := G; bp_taint := tn;
       bp_fn := fn; bp_state := s|>``
+
+Overload inl_boundary_splice_position[local] =
+  ``\site sp dst.
+    inl_splice_block_index site sp.bp_fn dst.bp_fn
+      (sp.bp_state.vs_current_bb,sp.bp_state.vs_inst_idx)
+      (dst.bp_state.vs_current_bb,dst.bp_state.vs_inst_idx) /\
+    dst.bp_fn =
+      (if sp.bp_fn = site.site_caller \/
+          (sp.bp_fn = site.site_callee /\
+           ?cf rest. sp.bp_stack = cf::rest /\ cf.cf_fn = site.site_caller /\
+             cf.cf_state.vs_current_bb = site.site_block.bb_label /\
+             cf.cf_state.vs_inst_idx = site.site_index)
+       then site.site_target else sp.bp_fn)``
 
 Triviality inl_boundary_entry_state:
   enters_block fn
@@ -147,16 +161,7 @@ Theorem inl_first_cut_record_flat_return:
   exec_block tfuel C' bb tp.bp_state = OK tpost /\
   enters_block tp.bp_fn tpost entered /\ active_inst tp.bp_fn next entered /\
   (!sp dst. MEM (sp,dst) [(p,tp);(q,tp with bp_state := entered)] ==>
-    inl_splice_block_index site sp.bp_fn dst.bp_fn
-      (sp.bp_state.vs_current_bb,sp.bp_state.vs_inst_idx)
-      (dst.bp_state.vs_current_bb,dst.bp_state.vs_inst_idx) /\
-    dst.bp_fn =
-      (if sp.bp_fn = site.site_caller \/
-          (sp.bp_fn = site.site_callee /\
-           ?cf rest. sp.bp_stack = cf::rest /\ cf.cf_fn = site.site_caller /\
-             cf.cf_state.vs_current_bb = site.site_block.bb_label /\
-             cf.cf_state.vs_inst_idx = site.site_index)
-       then site.site_target else sp.bp_fn)) ==>
+    inl_boundary_splice_position site sp dst) ==>
   ?tail tq tmarks'.
     tq.bp_fn = tp.bp_fn /\ tq.bp_stack = tp.bp_stack /\ tq.bp_state = entered /\
     lower_budget_path F (D,lo,explicit,C') troot (th ++ tail) tmarks' tq /\
@@ -205,6 +210,40 @@ Proof
   fs[]
 QED
 
+Theorem inl_first_cut_record_flat_call:
+  inl_splice_recorded_path C C' site root troot h th p tp links /\
+  lower_budget_path F (D,lo,explicit,C) root
+    (h ++ [BudgetCall (LENGTH h) p i callee cs q]) marks q /\
+  lower_budget_path F (D,lo,explicit,C') troot th tmarks tp /\
+  p.bp_fn = site.site_caller /\ p.bp_state.vs_current_bb = site.site_block.bb_label /\
+  p.bp_state.vs_inst_idx = site.site_index /\
+  active_inst tp.bp_fn j tp.bp_state /\ j.inst_opcode = JMP /\
+  step_inst tfuel C' j tp.bp_state = OK tpost /\ ~tpost.vs_halted /\
+  enters_block tp.bp_fn tpost entered /\ active_inst tp.bp_fn next entered /\
+  (!sp dst. MEM (sp,dst) [(p,tp);(q,tp with bp_state := entered)] ==>
+    inl_boundary_splice_position site sp dst) ==>
+  ?tq tmarks'.
+    tq.bp_fn = tp.bp_fn /\ tq.bp_stack = tp.bp_stack /\ tq.bp_state = entered /\
+    lower_budget_path F (D,lo,explicit,C') troot
+      (th ++ [BudgetStep (LENGTH th) tp j tfuel (OK tpost) tq]) tmarks' tq /\
+    inl_splice_recorded_path C C' site root troot
+      (h ++ [BudgetCall (LENGTH h) p i callee cs q])
+      (th ++ [BudgetStep (LENGTH th) tp j tfuel (OK tpost) tq])
+      q tq (links ++ [(LENGTH h,LENGTH th)])
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `is_terminator j.inst_opcode` by simp[is_terminator_def] >>
+  drule_all inl_boundary_record_block >>
+  disch_then (qx_choosel_then [`tm`,`tq`] strip_assume_tac) >>
+  qexistsl_tac [`tq`,`tm`] >> simp[] >>
+  irule inl_splice_recorded_path_edge >> simp[] >>
+  conj_tac >- (qexistsl_tac [`D`,`lo`,`explicit`,`marks`,`tm`] >> simp[]) >>
+  qpat_x_assum `!sp dst. MEM _ _ ==> _` (fn th =>
+    MAP_EVERY (strip_assume_tac o SIMP_RULE (srw_ss()) [] o C Q.SPECL th)
+      [[`p`,`tp`],[`q`,`tp with bp_state := entered`]]) >>
+  rpt gen_tac >> strip_tac >> gvs[]
+QED
+
 Theorem inl_first_cut_record_value:
   inl_splice_recorded_path C C' site root troot h th p tp links /\
   lower_budget_path F (D,lo,explicit,C) root
@@ -218,16 +257,7 @@ Theorem inl_first_cut_record_value:
   (i.inst_opcode = j.inst_opcode \/ is_param_opcode i.inst_opcode /\ j.inst_opcode = ASSIGN) /\
   (!sp dst. MEM (sp,dst) [(p,tp);
      (q,tp with bp_state := tpost with vs_inst_idx := SUC tp.bp_state.vs_inst_idx)] ==>
-    inl_splice_block_index site sp.bp_fn dst.bp_fn
-      (sp.bp_state.vs_current_bb,sp.bp_state.vs_inst_idx)
-      (dst.bp_state.vs_current_bb,dst.bp_state.vs_inst_idx) /\
-    dst.bp_fn =
-      (if sp.bp_fn = site.site_caller \/
-          (sp.bp_fn = site.site_callee /\
-           ?cf rest. sp.bp_stack = cf::rest /\ cf.cf_fn = site.site_caller /\
-             cf.cf_state.vs_current_bb = site.site_block.bb_label /\
-             cf.cf_state.vs_inst_idx = site.site_index)
-       then site.site_target else sp.bp_fn)) ==>
+    inl_boundary_splice_position site sp dst) ==>
   ?tq tmarks'.
     tq.bp_fn = tp.bp_fn /\ tq.bp_stack = tp.bp_stack /\
     tq.bp_state = tpost with vs_inst_idx := SUC tp.bp_state.vs_inst_idx /\
@@ -396,6 +426,7 @@ Theorem inl_first_cut_projected_entry:
     lower_budget_path F (D,lo,explicit,C) root [] [] root /\
     lower_budget_path F (D,lo,explicit,C') troot [] [] troot /\
     inl_splice_recorded_path C C' site root troot [] [] root troot [] /\
+    root = inl_source_point start /\
     root.bp_stack = [] /\ troot.bp_stack = [] /\
     root.bp_state = troot.bp_state /\
     root.bp_state = (vs with
@@ -562,4 +593,60 @@ Proof
   irule_at (Pos last) lower_budget_path_ret >> simp[] >>
   qexistsl_tac [`s_end`,`s'`,`ret`,`p`,`marks`,`j`,`rinst`,`fuel`,`f`] >>
   simp[Abbr`p`]
+QED
+
+Triviality inl_boundary_occurrence_edge:
+  joint_transition C q ev next /\
+  (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+    ?n owner U B HP H. occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H) ==>
+  case next of JointConfig stk PG G tn fn i s oms om hs h =>
+    ?n owner U B HP H. occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H
+Proof
+  PURE_ONCE_REWRITE_TAC [joint_transition_cases] >>
+  disch_then (CONJUNCTS_THEN2
+    (REPEAT_TCL DISJ_CASES_THEN (REPEAT_TCL CHOOSE_THEN STRIP_ASSUME_TAC))
+    assume_tac) >> gvs[]
+  >- (irule_at (Pos last) occ_frame_reachable_next >> simp[] >>
+      goal_assum drule >> simp[] >> qexists_tac `fuel` >> simp[])
+  >- (irule_at (Pos last) occ_frame_reachable_block >>
+      goal_assum drule >> simp[] >> metis_tac[])
+  >- (irule_at (Pos last) occ_frame_reachable_call >>
+      goal_assum drule >> simp[] >> metis_tac[]) >>
+  `LENGTH U = LENGTH (f::stk)` by metis_tac[occ_frame_reachable_stack_length] >>
+  Cases_on `U` >> fs[] >>
+  irule_at (Pos last) occ_frame_reachable_ret >> simp[] >> goal_assum drule >> simp[] >>
+  qexistsl_tac [`s_end`,`ret`,`fuel`] >> simp[]
+QED
+
+Theorem inl_first_cut_source_segment:
+  !pre start stop src marks.
+    joint_segment C start pre stop /\
+    lower_budget_path F (D,lo,explicit,C) root src marks (inl_source_point start) /\
+    (case start of JointConfig stk PG G tn fn i s oms om hs h =>
+      ?n owner U B HP H. occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H) /\
+    vs.vs_allocas = FEMPTY /\ ptr_discipline lo C vs ==>
+    ?suffix marks'.
+      LENGTH suffix = LENGTH pre /\
+      lower_budget_path F (D,lo,explicit,C) root (src ++ suffix) marks' (inl_source_point stop) /\
+      case stop of JointConfig stk PG G tn fn i s oms om hs h =>
+        ?n owner U B HP H.
+          occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+          occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s
+Proof
+  Induct
+  >- (simp[joint_segment_def] >> rpt gen_tac >> Cases_on `start` >> simp[] >>
+      strip_tac >> qexists_tac `marks` >> simp[] >>
+      drule occ_frame_reachable_annotation >> simp[] >> metis_tac[]) >>
+  qx_gen_tac `edge` >> PairCases_on `edge` >>
+  simp[joint_segment_def] >> rpt gen_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_first_cut_source_record_edge >> strip_tac >>
+  rename1 `lower_budget_path F _ root (src ++ [e]) em (inl_source_point edge1)` >>
+  drule_all inl_boundary_occurrence_edge >> strip_tac >>
+  first_x_assum (qspecl_then [`edge1`,`stop`,`src ++ [e]`,`em`] mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`suffix`,`done`] strip_assume_tac) >>
+  qexistsl_tac [`e::suffix`,`done`] >> simp[] >>
+  qpat_x_assum `lower_budget_path F _ root ((src ++ [_]) ++ suffix) done _`
+    (ACCEPT_TAC o REWRITE_RULE [APPEND] o ONCE_REWRITE_RULE [GSYM APPEND_ASSOC])
 QED
