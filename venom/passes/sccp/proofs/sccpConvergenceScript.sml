@@ -6,7 +6,7 @@
  *
  * EXPORTED: sccp_join_absorption, cfg_edge_symmetry_sccp,
  *   sccp_measure_bounded, sccp_measure_monotone,
- *   sccp_measure_inv_preserved, sccp_measure_inv_initial
+ *   sccp_measure_inv_preserved, sccp_worklist_initial
  *)
 
 Theory sccpConvergence
@@ -248,45 +248,6 @@ Proof
   rpt strip_tac >> simp[df_boundary_def] >>
   Cases_on `FLOOKUP st.ds_boundary lbl` >> simp[sccp_bottom_inv] >>
   fs[sccp_state_inv_def] >> res_tac
-QED
-
-(* ===== Initial state ===== *)
-
-Theorem sccp_init_state_inv[local]:
-  !fn.
-    case OPTION_MAP (\lbl. (lbl, sccp_bottom)) (fn_entry_label fn) of
-      NONE => sccp_state_inv fn
-        (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks))
-    | SOME (lbl,v) => sccp_state_inv fn
-        (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks) with
-         ds_boundary :=
-           (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks)).ds_boundary
-             |+ (lbl,v))
-Proof
-  gen_tac >> Cases_on `fn_entry_label fn` >>
-  simp[sccp_state_inv_def, init_df_state_def, FLOOKUP_UPDATE] >>
-  rpt strip_tac >>
-  gvs[AllCaseEqs(), sccp_bottom_inv] >>
-  imp_res_tac foldl_fempty_val >> gvs[sccp_bottom_inv]
-QED
-
-(* measure_inv for initial state *)
-Theorem sccp_measure_inv_initial:
-  !fn.
-    wf_function fn ==>
-    case OPTION_MAP (\lbl. (lbl, sccp_bottom)) (fn_entry_label fn) of
-      NONE => sccp_measure_inv fn
-        (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks))
-    | SOME (lbl,v) => sccp_measure_inv fn
-        (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks) with
-         ds_boundary :=
-           (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks)).ds_boundary
-             |+ (lbl,v))
-Proof
-  rpt strip_tac >>
-  simp[sccp_measure_inv_def, init_df_state_def, LET_THM] >>
-  mp_tac (SPEC_ALL sccp_init_state_inv) >>
-  Cases_on `fn_entry_label fn` >> simp[init_df_state_def]
 QED
 
 (* ===== Measure bounded ===== *)
@@ -685,7 +646,7 @@ QED
 (* ===== sccp_val_measure strict when join differs ===== *)
 
 (* const_lookup on sccp_join *)
-Triviality const_lookup_sccp_join[local]:
+Theorem const_lookup_sccp_join:
   !a b v.
     const_lookup (sccp_join a b).sl_vals v =
     const_meet (const_lookup a.sl_vals v) (const_lookup b.sl_vals v)
@@ -1031,7 +992,7 @@ QED
 
 (* Fold from populate submap: for each label in the list, the fold inst_map
    is a submap of the final populated ds_inst *)
-Triviality populate_inst_submap[local]:
+Theorem sccp_populate_inst_submap:
   !dir bottom join transfer edge_transfer ctx entry_val cfg bbs lbls st
    lbl bb.
     MEM lbl lbls /\ ALL_DISTINCT lbls /\
@@ -1178,6 +1139,20 @@ Triviality init_df_state_boundary_fdom[local]:
     FDOM (init_df_state bottom lbls).ds_boundary = set lbls
 Proof
   simp[init_df_state_def, foldl_fupdate_fdom]
+QED
+
+Theorem sccp_worklist_initial:
+  wf_function fn ==>
+  sccp_measure_inv fn (init_df_state sccp_bottom (fn_labels fn)) /\
+  set (fn_labels fn) SUBSET (FDOM (init_df_state sccp_bottom (fn_labels fn)).ds_boundary) /\
+  EVERY (\lbl. MEM lbl (fn_labels fn))
+    (case fn_entry_label fn of NONE => [] | SOME lbl => [lbl])
+Proof
+  strip_tac >> simp[init_df_state_boundary_fdom] >> conj_tac
+  >- (simp[sccp_measure_inv_def, init_df_state_def, sccp_state_inv_def] >>
+      metis_tac[foldl_fempty_val, sccp_bottom_inv]) >>
+  Cases_on `fn.fn_blocks` >>
+  simp[fn_entry_label_def, entry_block_def, fn_labels_def]
 QED
 
 (* populate_inst_mem: key in populated ds_inst implies MEM label *)
@@ -1371,15 +1346,9 @@ Proof
         simp[] >> disch_then (qspec_then `fn` SUBST1_TAC) >>
         IF_CASES_TAC >> simp[df_process_block_inst_unchanged]) >>
     disch_then (qspec_then `work` mp_tac) >>
-    simp[Abbr `work`, init_df_state_def, init_df_state_boundary_fdom] >>
-    impl_tac
-    >- (conj_tac
-        >- (fs[fn_labels_def] >> simp[GSYM init_df_state_def, sccp_measure_inv_def,
-             init_df_state_def, sccp_state_inv_def] >>
-            metis_tac[foldl_fempty_val, sccp_bottom_inv]) >>
-        Cases_on `fn.fn_blocks` >>
-        simp[fn_entry_label_def, entry_block_def, fn_labels_def, foldl_fupdate_fdom, SUBSET_DEF]) >>
-    simp[fn_labels_def]) >>
+    `(init_df_state sccp_bottom (fn_labels fn)).ds_inst = FEMPTY` by
+      simp[init_df_state_def] >>
+    simp[Abbr `work`, sccp_worklist_initial] >> simp[fn_labels_def]) >>
   qabbrev_tac `result = df_populate_inst Forward sccp_bottom sccp_join
     sccp_transfer_inst sccp_edge_transfer fn
     (OPTION_MAP (\lbl. (lbl,sccp_bottom with sl_executable := T)) (fn_entry_label fn))
