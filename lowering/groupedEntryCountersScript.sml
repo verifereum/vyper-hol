@@ -99,6 +99,13 @@ Proof
   simp[compile_entry_checks_ci_mono, compile_external_function_body_ci_mono]
 QED
 
+Theorem compile_selector_case_ci_mono:
+  (!sc. ci_mono sc (SND (action sc))) ==>
+  ci_mono st (SND (compile_selector_case mid sel lbl (action : unit compiler) st))
+Proof
+  strip_tac >> rewrite_tac[compile_selector_case_def] >> counter_steps []
+QED
+
 Theorem linear_fn_checks_ci_mono:
   !sels st. ci_mono st (SND (compile_linear_fn_checks mid sels packages st))
 Proof

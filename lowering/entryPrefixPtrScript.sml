@@ -514,7 +514,7 @@ QED
 
 
 
-Theorem selector_case_branch_ptr_endpoint[local]:
+Theorem selector_case_branch_ptr_endpoint:
   lookup_block st.cs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb (LENGTH st.cs_current_insts) =
     SOME (mk_inst st.cs_next_id EQ [mid; Lit (n2w sel)]
