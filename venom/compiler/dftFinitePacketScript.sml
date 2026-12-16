@@ -22,7 +22,7 @@ Ancestors
   dftPacketCallUpdate[qualified,ignore_grammar]
   dftPacketCallRootConservation[qualified,ignore_grammar]
   dftPacketFirstBodyObservation dftPacketPreterminalGeometry dftPacketShapeFacts dftPacketRevertForward
-  dftPacketInvokeObservation dftPacketBodySuccessorObservation
+  dftGasInvCallerExtract dftPacketBodySuccessorObservation
 
 (* Retained native DFT packet and the semantic suspended callers. *)
 Definition dft_focus_packet_rel_at_def:
@@ -2371,8 +2371,9 @@ Theorem dft_packet_current_cut_paired_oracle:
       (trace_block p d (N-d) C8 fn
         (bt with bb_instructions := TAKE (LENGTH ps + LENGTH (TAKE pos ys)) bt.bb_instructions) be)
 Proof
-  pure_rewrite_tac[dft_focus_packet_rel_o1_def, o1_ctx_shape_at_o1, inst_shape_ok_at_o1] >>
-  rpt gen_tac >> MATCH_ACCEPT_TAC dft_packet_current_cut_paired_oracle_at
+  pure_rewrite_tac[dft_focus_packet_rel_o1_def] >> rpt gen_tac >>
+  MATCH_ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1, inst_shape_ok_at_o1]
+    (Q.SPEC `ShapeO1` dft_packet_current_cut_paired_oracle_at))
 QED
 
 Theorem dft_packet_call_rooted_setup_at:
