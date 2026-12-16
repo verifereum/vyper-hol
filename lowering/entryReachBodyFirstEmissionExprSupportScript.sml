@@ -2,7 +2,7 @@ Theory entryReachBodyFirstEmissionExprSupport
 Ancestors
   entryReachBodyFirstEmissionSupport compilerFirstEmission externalEntryShape
   exprLowering compileEnv fragExec emitHelper venomInst finite_map list builtinSystem
-  boolChainOperandsCons
+  boolChainOperandsCons abiDecoderAppend
 
 Theorem first_emission_bytelike_literal[local]:
   !bs n a x b. compile_bytelike_literal bs n a = (x,b) ==>
@@ -567,11 +567,13 @@ Proof
           Cases_on `t` >> simp[cs_extends_refl] >>
           ho_match_mp_tac first_emission_lower_value >> metis_tac[]) >>
       gen_tac >> ho_match_mp_tac first_emission_pair_let >> conj_tac
-      >- (rpt strip_tac >> drule_at Any
-           (CONJUNCT2 (CONJUNCT2 first_emission_emit_helpers)) >> simp[]) >>
-      gen_tac >> ho_match_mp_tac first_emission_pair_let >> conj_tac
-      >- (rpt strip_tac >> drule_at Any
-           (CONJUNCT1 (CONJUNCT2 first_emission_emit_helpers)) >> simp[]) >>
+      >- (rewrite_tac[compile_send_def] >>
+          ho_match_mp_tac first_emission_strong >>
+          ho_match_mp_tac first_emission_strong_bind >> conj_tac
+          >- metis_tac[first_emission_alloc_buffer] >>
+          gen_tac >> rewrite_tac[GSYM cs_appends_def] >>
+          irule cs_appends_bind >> simp[cs_appends_abi_alloc_buffer] >>
+          gen_tac >> irule cs_appends_bind >> simp[cs_appends_emit_helpers]) >>
       simp[cs_extends_refl]) >>
   map_every qid_spec_tac [`b`, `x`, `a`] >>
   ho_match_mp_tac first_emission_pair_let >> conj_tac
