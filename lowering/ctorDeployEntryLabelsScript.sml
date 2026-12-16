@@ -29,7 +29,7 @@ Proof
   Induct >> simp[compile_register_constructor_args_def, comp_return_labels] >>
   qx_gen_tac `arg` >> PairCases_on `arg` >>
   once_rewrite_tac[compile_register_constructor_args_def] >>
-  deploy_labels deploy_label_rules
+  deploy_labels (compile_register_abi_arg_labels :: deploy_label_rules)
 QED
 
 Theorem compile_deploy_entry_labels:

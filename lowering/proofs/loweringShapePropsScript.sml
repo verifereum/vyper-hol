@@ -14904,12 +14904,13 @@ QED
 Finalise compile_decode_args_shape_mode
 
 Theorem compile_register_abi_arg_shape_mode:
-  !cenv name prim dyn info sz offset.
+  !cenv name prim dyn info sz offset opc hi adj.
+    (opc = CALLDATALOAD \/ opc = DLOAD) ==>
     shape_mode_step static F compiler_label (\st. cenv_shape_mode_ok static st cenv)
-      (compile_register_abi_arg cenv name prim dyn info sz offset CALLDATALOAD (Lit 0w) 4)
+      (compile_register_abi_arg cenv name prim dyn info sz offset opc (Lit hi) adj)
       (\ce st. cenv_shape_mode_ok static st ce /\ ce.ce_return_pc = cenv.ce_return_pc)
 Proof
-  rpt gen_tac >> pure_rewrite_tac[compile_register_abi_arg_def, LET_THM] >> BETA_TAC >>
+  rpt gen_tac >> disch_tac >> pure_rewrite_tac[compile_register_abi_arg_def, LET_THM] >> BETA_TAC >>
   extbodies_cenv_emit_bind `[]` `head_ptr` (suspend "source")
 QED
 Resume compile_register_abi_arg_shape_mode[source]:
@@ -14917,8 +14918,10 @@ Resume compile_register_abi_arg_shape_mode[source]:
   qexists_tac `\src st. cenv_shape_mode_ok static st cenv /\ EVERY (plain_operand st) [src]` >>
   conj_tac >- suspend "allocate" >>
   Cases_on `dyn /\ ~prim` >> pure_asm_rewrite_tac[NOT_CLAUSES, AND_CLAUSES, COND_CLAUSES]
-  >- extbodies_cenv_emit_bind `[head_ptr]` `offset_val`
+  >- (extbodies_cenv_emit_bind `[head_ptr]` `offset_val`
        (extbodies_cenv_emit_bind `[offset_val; head_ptr]` `src` (suspend "guard")) >>
+      qpat_x_assum `opc = CALLDATALOAD \/ opc = DLOAD`
+        (DISJ_CASES_THEN SUBST1_TAC) >> extbodies_opcode_tac) >>
   irule shape_step_return_mode >> simp[]
 QED
 Resume compile_register_abi_arg_shape_mode[guard]:
@@ -14932,7 +14935,7 @@ Resume compile_register_abi_arg_shape_mode[guard]:
   conj_tac >- simp[] >> conj_tac >- simp[] >> conj_tac >- simp[] >>
   ho_match_mp_tac extbodies_cenv_frame_mode >>
   ho_match_mp_tac extbodies_frame_mode >>
-  qexists_tac `\st. EVERY (plain_operand st) [src; Lit 4w]` >>
+  qexists_tac `\st. EVERY (plain_operand st) [src; Lit (n2w adj)]` >>
   simp_tac bool_ss [shape_stable_plain_operands_mode] >>
   simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def,
        compile_abi_arg_ptr_guard_shape_mode]
@@ -14966,11 +14969,15 @@ Resume compile_register_abi_arg_shape_mode[decode]:
   conj_tac >- simp[] >> conj_tac >- simp[] >> conj_tac >- simp[] >>
   ho_match_mp_tac extbodies_cenv_frame_mode >>
   ho_match_mp_tac extbodies_frame_mode >>
-  qexists_tac `\st. EVERY (plain_operand st) [buf.buf_operand; src; Lit 0w; Lit 0w]` >>
+  qexists_tac `\st. EVERY (plain_operand st) [buf.buf_operand; src; Lit 0w; Lit hi]` >>
   simp_tac bool_ss [shape_stable_plain_operands_mode] >>
-  simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def, compile_abi_decode_shape_mode]
+  simp[plain_operand_def, stackPlanTypesTheory.is_label_operand_def] >>
+  irule shape_step_conseq_mode >>
+  irule_at Any (cj 1 compile_abi_decode_shape_supported_mode) >>
+  qexists_tac `\st. T` >>
+  simp[shape_mode_stable_def, plain_operand_def, stackPlanTypesTheory.is_label_operand_def]
 QED
-Finalise compile_register_abi_arg_shape_mode[local]
+Finalise compile_register_abi_arg_shape_mode
 
 Theorem compile_register_positional_args_shape_mode:
   !args cenv offset.
@@ -14989,7 +14996,7 @@ Proof
   irule shape_step_bind_mode >>
   qexists_tac `\ce st. cenv_shape_mode_ok static st ce /\ ce.ce_return_pc = cenv.ce_return_pc` >>
   conj_tac >- suspend "registered" >>
-  irule compile_register_abi_arg_shape_mode
+  irule compile_register_abi_arg_shape_mode >> simp[]
 QED
 Resume compile_register_positional_args_shape_mode[registered]:
   qx_gen_tac `ce` >> BETA_TAC >>

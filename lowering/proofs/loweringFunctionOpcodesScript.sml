@@ -135,14 +135,15 @@ Proof
   impl_tac >- simp[DISJ_IMP_THM] >> simp[]
 QED
 
-Theorem outcomes_free_register_abi_arg[local]:
+Theorem outcomes_free_register_abi_arg:
   (!opc. MEM opc [ADD; MUL; LT; GT; EQ; AND; NOT; ISZERO; SHR; SHL;
      SIGNEXTEND; ASSERT; MLOAD; MSTORE; MCOPY; ALLOCA; JMP; JNZ] ==> P opc) /\
-  P DLOAD /\ P DLOADBYTES ==>
+  P opc /\ (opc = CALLDATALOAD ==> P CALLDATACOPY) /\
+  (opc = DLOAD ==> P DLOADBYTES) ==>
   !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
     EVERY (\i. P i.inst_opcode)
       (state_insts (SND (compile_register_abi_arg ce name prim dyn info n off
-                         DLOAD hi base_adj st)))
+                         opc hi base_adj st)))
 Proof
   strip_tac >> drule outcomes_free_abi_decode >> strip_tac >>
   fs[DISJ_IMP_THM, FORALL_AND_THM] >>
@@ -169,7 +170,8 @@ Proof
   qmatch_goalsub_rename_tac `compile_register_constructor_args _ ((nm,_)::_)` >>
   Cases_on `FLOOKUP ce.ce_vars nm` >> simp[compile_register_constructor_args_def] >>
   rename1 `SOME loc` >> Cases_on `var_location_memory_size loc` >> simp[] >>
-  qid_spec_tac `st` >> ho_match_mp_tac every_state_insts_bind >> simp[]
+  qid_spec_tac `st` >> ho_match_mp_tac every_state_insts_bind >> simp[] >>
+  rpt strip_tac >> first_x_assum irule >> simp[]
 QED
 
 Theorem register_constructor_args_defaults:

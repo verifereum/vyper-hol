@@ -4475,7 +4475,7 @@ Proof
                      compile_abi_arg_ptr_guard_labels :: stmt_labels_rws)
 QED
 
-Theorem compile_register_abi_arg_labels[local]:
+Theorem compile_register_abi_arg_labels:
   !cenv name prim dyn info size off opc hi adj s.
     cs_extends s (SND (compile_register_abi_arg cenv name prim dyn info size off opc hi adj s)) /\
     EVERY (isPREFIX "@") (added_labels s
