@@ -199,11 +199,18 @@ Proof
   `frame_reachable vs0 C stk PG G tn fn inst s` by
     (fs[joint_config_reachable_def] >>
      metis_tac[joint_origin_history_erasure, origin_frame_erasure]) >>
-  `taint_ok fn tn inst s` by metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
   `step_inst_base inst s = OK post` by
     (qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
      simp[joint_transition_ordinary, step_inst_def]) >>
   drule_all sha3_execution_envelope >> strip_tac >>
+  `~decode_stop G tn fn s` by
+    fs[joint_read_exempt_def] >>
+  `source_memory_read_ranges inst s <> []` by
+    simp[source_memory_read_ranges_def, memory_range_of_operands_def] >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 C stk PG G tn fn inst s /\ ~decode_stop G tn fn s` by
+    (irule frame_reachable_access_while >> simp[]) >>
+  `taint_ok fn tn inst s` by metis_tac[layout_cut_safe_ptr_edge, layout_cut_safe_ptr_at, layout_cut_safe_ptr_cfg] >>
   `!u. FLOOKUP rv u <> NONE ==> u IN fn_pv P fn` by
     (drule resolved_config_current >> simp[] >> strip_tac >>
      rpt strip_tac >> irule reachable_resolved_support >>

@@ -88,6 +88,11 @@ Proof
   >~ [`eval_expr _ (TopLevelName _ _) _`]
   >- (rename1 `TopLevelName _ nsid` >> Cases_on `nsid` >>
       simp[Once vyperInterpreterTheory.evaluate_def])
+  >~ [`eval_expr _ (FlagMember _ _ _) _`]
+  >- (rename1 `FlagMember _ nsid _` >> PairCases_on `nsid` >>
+      gvs[unspecified_behaviour_exempt_def, Once vyperInterpreterTheory.evaluate_def,
+          vyperStateTheory.lookup_flag_mem_def] >>
+      rpt CASE_TAC >> simp[vyperStateTheory.return_def, vyperStateTheory.raise_def])
   >> TRY (qmatch_goalsub_rename_tac `eval_expr _ (IfExp _ _ _ _) _` >>
           suspend "ifexp")
   >~ [`eval_expr _ (StructLit _ _ _) _`]

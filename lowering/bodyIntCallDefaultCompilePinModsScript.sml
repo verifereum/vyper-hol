@@ -49,6 +49,8 @@ Proof
        (once_rewrite_tac[compile_expr_body_def] >> simp[vyperASTTheory.expr_type_def])
      >~ [`compile_expr_body _ _ _ _ _ (Literal _ _) _`] >-
        (once_rewrite_tac[compile_expr_body_def] >> simp[vyperASTTheory.expr_type_def])
+     >~ [`compile_expr_body _ _ _ _ _ (FlagMember _ _ _) _`] >-
+       (once_rewrite_tac[compile_expr_body_def] >> simp[vyperASTTheory.expr_type_def])
      >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _) _`] >-
        (irule runtime_default_ifexp_body_module_pin >> asm_rewrite_tac[ETA_AX] >> qexists_tac `mods` >>
         asm_rewrite_tac[])

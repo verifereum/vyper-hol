@@ -617,9 +617,6 @@ Proof
      `lower_value compile_expr cenv (expr_type e1) e2 sh1 = (m,cb)` by simp[] >>
      qpat_assum `!m cb. bytestring_literal_hash e2 = NONE /\ _ ==> ?shadow_cb. _` drule_all >>
      strip_tac >> qexistsl_tac [`shadow_sh1`, `shadow_cb`] >> simp[] >>
-     `lower_value compile_expr (gas_shadow_env T cenv) (expr_type e1)
-        (gas_shadow_expr e2) shadow_sh1 = (m,shadow_cb)` by gvs[] >>
-     simp[] >>
      conj_tac >- (irule expr_body_pre_mods_value_admissible >> metis_tac[]) >>
      irule bodyMemoryDefsTheory.return_buf_frame_frame >>
      qexistsl_tac [`cenv`, `s0`, `sa`] >> simp[] >> fs[wb_frame_def]) >>
@@ -684,7 +681,14 @@ Resume bop_bytestring_eqne_sim_full[digest_suffix]:
         INL (BoolV (if bop = Eq then w1 = w2 else w1 <> w2))` by
     (MATCH_MP_TAC (Q.INST [`tenv` |-> `get_tenv cx`, `tv` |-> `tv`, `tv'` |-> `tv'`,
        `d1` |-> `w1`, `d2` |-> `w2`] comparison_source_result_fitted) >>
-     simp[] >> rpt conj_tac >> metis_tac[byteTheory.word_of_bytes_be_def]) >>
+     simp[] >> rpt conj_tac
+     >~ [`?cap. expr_type e1 = BaseT (BytesT (Dynamic cap)) \/
+                  expr_type e1 = BaseT (StringT cap)`] >-
+       (qpat_assum `(?n. expr_type e1 = BaseT (BytesT (Dynamic n))) \/ _`
+          strip_assume_tac >> simp[]) >>
+     qmatch_goalsub_rename_tac `value = BytesV _ /\ digest = _` >>
+     qpat_assum `value = BytesV _ \/ _` strip_assume_tac >>
+     simp[Abbr `digest`, byteTheory.word_of_bytes_be_def]) >>
   irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl_tac [`Gf`, `fin`, `INL (BoolV (if bop = Eq then w1 = w2 else w1 <> w2))`,
     `final`, `tnf`] >>

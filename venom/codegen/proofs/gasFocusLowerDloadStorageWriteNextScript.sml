@@ -69,7 +69,14 @@ Proof
      qpat_x_assum `gas_cut n vs q` mp_tac >>
      simp[Abbr `q`, gas_cut_def, LENGTH_DROP] >> decide_tac) >>
   `taint_ok fn tn inst s` by
-    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> metis_tac[]) >>
+    (fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
+     `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac
+       o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     fs[ptr_discipline_upto_def]) >>
   drule_all ld_sync_storage_write_effect_at >> strip_tac >>
   `step_inst 0 C inst s = OK ss` by (fs[step_inst_non_invoke] >> (gvs[step_inst_non_invoke])) >>
   drule_all ld_sync_ghost_step >> strip_tac >>

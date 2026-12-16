@@ -28,7 +28,7 @@ Proof
     (irule (cj 2 fmp_pop_at_every) >> simp[]) >>
   fs[EVERY_MEM] >> rpt strip_tac >>
   `fmp_dalloca_output fn v` by metis_tac[] >>
-  gvs[fmp_dalloca_output_def, fn_ir_vars_member, venomInstTheory.fn_insts_def,
+  gvs[fmp_dalloca_output_def, irSupplyTheory.fn_ir_vars_member, venomInstTheory.fn_insts_def,
       fn_insts_blocks_MEM, MEM_FLAT, MEM_MAP] >> metis_tac[]
 QED
 

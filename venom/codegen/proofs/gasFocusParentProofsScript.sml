@@ -17,7 +17,6 @@ Ancestors
   gasFocusInitialSingletonCut
   gasFocusLowerDloadCutGuards
   gasFocusLowerDloadInvokeSetup
-  gasFocusLowerDloadOrdinarySafety
   gasFocusLowerDloadRoot
   gasFocusMakeSsaContext
   gasFocusMakeSsaFinite

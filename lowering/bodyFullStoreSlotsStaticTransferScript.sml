@@ -143,6 +143,37 @@ Proof
   simp[entry_prov_def, entry_taint_vars_def]
 QED
 
+Triviality decode_base_static_ok:
+  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3]) /\
+  step_inst_base inst s = OK t ==>
+  step_inst_base inst (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) =
+  OK (t with vs_call_ctx := (t.vs_call_ctx with cc_static := T))
+Proof
+  strip_tac >>
+  gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+      decodeAbortDefsTheory.operand_only_opcode_def] >>
+  gvs[step_inst_base_opcode_eqs] >>
+  gvs[exec_pure1_def, exec_pure2_def, exec_pure3_def, exec_read1_def,
+      LET_THM, mload_def] >>
+  gvs[AllCaseEqs()]
+QED
+
+Triviality decode_read_prefix_static:
+  get_instruction bb s.vs_inst_idx = SOME inst /\
+  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\ decode_abort_prefix_at bb s ==>
+  decode_abort_prefix_at bb (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T))
+Proof
+  strip_tac >>
+  mp_tac (BETA_RULE (Q.INST [`move` |->
+    `\s. s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)`]
+    decodeAbortDefsTheory.decode_abort_prefix_at_state_map)) >>
+  impl_tac
+  >- (simp[decodeAbortDefsTheory.decode_fault_at_def, update_var_def, venom_state_fupdcanon] >>
+      metis_tac[SIMP_RULE (srw_ss()) [] decode_base_static_ok]) >>
+  disch_then (qspecl_then [`bb`, `s`] mp_tac) >> simp[]
+QED
+
 Theorem store_slots_readonly_edge_static:
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME i /\
@@ -166,6 +197,13 @@ Proof
     (irule slots_static_ghost >> simp[MEM] >> metis_tac[]) >>
   drule_all (SRULE[MEM] slots_static_ptr_safe) >> strip_tac >>
   drule (SRULE[MEM] slots_static_checks) >> strip_tac >>
+  Q.SUBGOAL_THEN
+    `revert_forward_at bb s.vs_inst_idx \/
+     (i.inst_opcode = MLOAD \/ i.inst_opcode = ILOAD \/ i.inst_opcode = SHA3) /\
+       decode_abort_prefix_at bb (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) \/
+     mem_safe_step fuel ctx i (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T))` ASSUME_TAC
+  >- metis_tac[SIMP_RULE (srw_ss()) [] decode_read_prefix_static] >>
+  qpat_x_assum `revert_forward_at _ _ \/ _ /\ decode_abort_prefix_at bb s \/ _` kall_tac >>
   `gas_events_step fuel ctx func.fn_name i
      (s with vs_call_ctx := (s.vs_call_ctx with cc_static := T)) = [] /\
    gas_count_step fuel ctx i

@@ -127,6 +127,9 @@ Proof
   ho_match_mp_tac subst_consts_expr_mods_ind >>
   simp[runtime_constant_expr_def, frame_place_expr_other] >>
   rpt conj_tac >> rpt gen_tac >> rpt strip_tac >> gvs[EVERY_DEF]
+  >>~- ([`eval_expr cx (FlagMember _ _ _)`],
+      simp[subst_consts_expr_mods_def, const_computations_related_refl,
+           const_results_related_def])
   >>~- ([`eval_expr cx (TopLevelName ty (src,id))`],
       Cases_on `ALOOKUP E (src,id)` >>
       simp[subst_consts_expr_mods_def, const_computations_related_refl,

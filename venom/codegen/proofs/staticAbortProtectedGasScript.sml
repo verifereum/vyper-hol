@@ -1,8 +1,9 @@
 Theory staticAbortProtectedGas
 Ancestors
-  fnStaticAbortBodyFacts symBlockBody symFrameControl fnBlockBodySteps
+  fnStaticAbortBodyFacts symFrameControl fnBlockBodySteps
   unitShapeDefs venomInst symFrameControlDischargeOwn symFrameBoundaryPairing
   fnStaticAbortBoundary codegenSymRel
+  decodeAbortDefs[qualified]
 
 (* Only the current instruction needs memory separation.  Neither relaxed
    continuation is entered by this protected GAS step. *)
@@ -44,7 +45,11 @@ Proof
   drule_all body_plan_inv_inst_reloc >> strip_tac >>
   drule_all body_plan_inv_step_reloc >> strip_tac >>
   drule_all body_plan_inv_static_reloc >> strip_tac >>
-  drule_all body_inv_abort_memory_reloc >> strip_tac >>
+  `~decode_read_at fn inst vs` by
+    (strip_tac >> drule decodeAbortDefsTheory.decode_read_at_opcode >> simp[]) >>
+  drule_all_then
+    (strip_assume_tac o REWRITE_RULE [ASSUME ``~decode_read_at fn inst vs``])
+    body_inv_abort_memory_reloc >>
   `context_spill_step_safe cpl vs vs1` by metis_tac[] >>
   `inst.inst_opcode <> INVOKE` by simp[] >>
   `!e. step_inst fuel ctx inst vs <> Error e` by simp[] >>

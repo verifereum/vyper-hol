@@ -85,16 +85,6 @@ Proof
   strip_tac >> simp[fmp_stage_root_def]
 QED
 
-Theorem fmp_cover_erased_cut[local]:
-  n <= idx /\ n <= LENGTH xs /\
-  EVERY (\i. i.inst_opcode <> SETFMP) (TAKE n xs) ==>
-  n <= fmp_erased_index xs idx
-Proof
-  strip_tac >>
-  `LENGTH (TAKE n xs) = n` by simp[LENGTH_TAKE_EQ] >>
-  drule fmpRestoreErasePlanTheory.fmp_erased_index_kept_prefix >>
-  disch_then (qspecl_then [`DROP n xs`, `idx`] mp_tac) >> simp[]
-QED
 
 (* A forwarding instruction is past the source cut, even after erasure:
    neither its parameter prefix nor its PHI prefix contains a SETFMP. *)
@@ -107,30 +97,24 @@ Theorem fmp_cover_forward_cut[local]:
      LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions)
    else phi_prefix_length bb.bb_instructions) <= fmp_erased_index bb.bb_instructions idx
 Proof
-  strip_tac >> Cases_on `fn_entry_label fn = SOME lbl` >> simp[]
-  >- (`?users pc tail. split_fmp_entry fn = SOME (FmpEntryLayout users pc tail)` by
-        (qpat_x_assum `IS_SOME _` mp_tac >>
-         simp[optionTheory.IS_SOME_EXISTS, fmp_stage_root_def, AllCaseEqs()] >>
-         rpt strip_tac >> metis_tac[]) >>
-      drule_all fmp_control_entry_prefix >> strip_tac >>
-      `LENGTH prefix <= idx` by
-        (spose_not_then assume_tac >> `idx < LENGTH prefix` by decide_tac >>
-         qpat_assum `EVERY _ prefix` (qspec_then `idx` mp_tac o REWRITE_RULE [EVERY_EL]) >>
-         fs[rich_listTheory.EL_APPEND1]) >>
-      `EVERY (\i. i.inst_opcode <> SETFMP) prefix` by
-        (fs[EVERY_MEM, is_param_opcode_iff] >> rpt strip_tac >>
-         first_x_assum drule >> simp[]) >>
-      qpat_x_assum `LENGTH prefix = _` kall_tac >>
-      simp[] >> irule fmp_cover_erased_cut >> simp[TAKE_APPEND1]) >>
-  irule fmp_cover_erased_cut >> simp[phi_prefix_length_le] >>
-  conj_tac
+  strip_tac >>
+  `?layout. split_fmp_entry fn = SOME layout` by
+    (qpat_x_assum `IS_SOME _` mp_tac >>
+     simp[optionTheory.IS_SOME_EXISTS, fmp_stage_root_def, AllCaseEqs()] >>
+     rpt strip_tac >> metis_tac[]) >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `layout` |-> `layout`, `lbl` |-> `lbl`,
+    `bb` |-> `bb`, `lo` |-> `idx`,
+    `n` |-> `if fn_entry_label fn = SOME lbl then
+      LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions)
+    else phi_prefix_length bb.bb_instructions`] fmp_decode_prefix_erased) >> simp[] >>
+  impl_tac
   >- (spose_not_then assume_tac >>
-      `idx < phi_prefix_length bb.bb_instructions` by decide_tac >>
-      drule phi_prefix_length_el_phi >> simp[]) >>
-  simp[EVERY_EL, LENGTH_TAKE_EQ, phi_prefix_length_le] >>
-  gen_tac >> disch_tac >> simp[EL_TAKE, phi_prefix_length_el_phi]
+      `idx < (if fn_entry_label fn = SOME lbl then
+               LENGTH (FILTER (\i. is_param_opcode i.inst_opcode) bb.bb_instructions)
+             else phi_prefix_length bb.bb_instructions)` by fs[arithmeticTheory.NOT_LESS_EQUAL] >>
+      drule_all fmp_control_prefix_opcode >> simp[]) >>
+  simp[]
 QED
-
 Theorem fmp_cover_interval_fetch:
   fmp_stage_lowered infos ctx runner fn fn' /\
   lookup_block lbl fn.fn_blocks = SOME bb /\

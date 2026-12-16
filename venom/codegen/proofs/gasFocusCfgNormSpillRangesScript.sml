@@ -12,6 +12,7 @@ Theorem focus_cfg_norm_pre_edge_ranges:
     (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
   generate_context_plan C9 = SOME cpl /\
   ~in_revert_forward fn9 s9 /\
+  (inst_mem_ranges inst9 s9 = [] \/ ~decode_read_at fn8 inst8 s8) /\
   ((inst_mem_ranges inst9 s9 <> [] /\
     inst_mem_ranges inst9 s9 = inst_mem_ranges inst8 s8 /\
     ~in_revert_forward fn8 s8) ==>
@@ -21,9 +22,10 @@ Theorem focus_cfg_norm_pre_edge_ranges:
   context_source_memory_writes_disjoint cpl inst9 s9
 Proof
   strip_tac >>
-  `lowered_mem_ok cpl.cp_max_static_eom cpl.cp_initial_fmp C9 fn9 inst9 s9` by
-    (Cases_on `inst_mem_ranges inst9 s9 = []`
-     >- simp[lowered_mem_ok_def] >>
+  `EVERY (\(off,len). len = 0 \/ off + len <= cpl.cp_max_static_eom \/
+                                  cpl.cp_initial_fmp <= off)
+      (inst_mem_ranges inst9 s9)` by
+    (Cases_on `inst_mem_ranges inst9 s9 = []` >> simp[] >>
      `inst_mem_ranges inst9 s9 = inst_mem_ranges inst8 s8 /\
       ~in_revert_forward fn8 s8` by
        (Cases_on `current` >> gvs[cfg_norm_joint_cursors_def] >>
@@ -33,9 +35,9 @@ Proof
      `lowered_mem_fact cpl.cp_max_static_eom C8 fn8 inst8 s8 /\
       cpl.cp_initial_fmp <= w2n s8.vs_initial_fmp` by simp[] >>
      fs[lowered_mem_fact_def, lowered_mem_ok_def, EVERY_MEM, FORALL_PROD] >>
-     rpt strip_tac >> first_x_assum drule >> decide_tac) >>
+     rpt strip_tac >> gvs[] >> first_x_assum drule >> decide_tac) >>
   drule generate_context_plan_spill_gap >> strip_tac >>
-  conj_tac
-  >- (irule lowered_reads_disjoint >> metis_tac[]) >>
-  irule lowered_writes_disjoint >> metis_tac[]
+  irule unitMemInvTheory.bounded_inst_mem_ranges_disjoint >>
+  qexistsl_tac [`cpl.cp_max_static_eom`, `cpl.cp_initial_fmp`] >>
+  asm_rewrite_tac[] >> metis_tac[]
 QED

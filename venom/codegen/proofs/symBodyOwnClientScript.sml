@@ -2,6 +2,7 @@
 Theory symBodyOwnClient
 Ancestors
   symBodyOwnPrepare symBodyInvokeOwn symBlockBodyOwnCore
+  symFnSimSpec
 
 (* Parse-time abbreviations for the existing expanded client contracts only. *)
 val _ = Parse.temp_overload_on ("own_body_result",
@@ -14,7 +15,8 @@ val _ = Parse.temp_overload_on ("own_body_result",
        ?n as'. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as') \/
                 (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as')) /\
                venom_asm_terminal_rel vs' as' /\
-               sym_terminal (sym_steps_mode allow_own prog env own n ss)) /\
+               (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+                sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs')) /\
     (!rv vs'. res = IntRet rv vs' ==>
        ?n as' ss'. asm_steps lo o2pc prog n as = AsmOK as' /\
                as'.as_pc = pc_ret /\
@@ -88,7 +90,8 @@ val _ = Parse.temp_overload_on ("own_invoke_outcomes",
       ?n as1. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as1) \/
                (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as1)) /\
         venom_asm_terminal_rel vs1 as1 /\
-        sym_terminal (sym_steps_mode allow_own prog env own n ss))``);
+        (sym_terminal (sym_steps_mode allow_own prog env own n ss) \/
+         sym_decode_abort allow_own lo o2pc prog env own ctx as ss a vs1))``);
 
 val _ = Parse.temp_overload_on ("own_invoke_cut",
   ``\allow_own fuel rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg cfg ch

@@ -94,6 +94,7 @@ Proof
   rewrite_tac[inliner_guarded_taint_def] >> conj_tac
   >- (map_every qx_gen_tac [`tstk`, `tPG`, `tG`, `ttn`, `tfn`, `ti`, `t`, `fuel`, `z`] >>
       strip_tac >>
+      drule_then assume_tac inliner_checked_reachable_guarded >>
       `~inliner_cut_safe_window tfn t` by
         (irule guarded_request_outside_window >> goal_assum drule >> metis_tac[]) >>
       asm_x "request_back" (drule_all_then strip_assume_tac) >>

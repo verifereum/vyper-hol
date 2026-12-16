@@ -91,8 +91,12 @@ Theorem ptr_dalloca_actual_event_context_static:
     ptr_mixed_vars bj positions TGj a.po_taint a.po_fn t.po_fn a.po_state t.po_state /\
     a.po_state.vs_labels = t.po_state.vs_labels /\
     fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn) /\
-    taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
-    access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
+    ((frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+        vs C a.po_stack a.po_params a.po_prov a.po_taint
+        a.po_fn a.po_inst a.po_state /\
+      ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state) ==>
+     access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
+     taint_ok a.po_fn a.po_taint a.po_inst a.po_state) /\
     label_positions_ok a.po_inst /\ a.po_inst.inst_opcode <> DRET /\
     (!u. u IN FDOM TGj ==> u IN fn_pv P a.po_fn) /\
     t.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
@@ -125,39 +129,6 @@ Proof
      drule ptr_structural_transcript_erasure >> strip_tac >>
      drule_all ptr_paired_samples_post_returndata >> simp[]) >>
   rpt (goal_assum (drule_at Any)) >> gvs[] >> metis_tac[]
-QED
-
-Theorem ptr_dalloca_actual_event_context:
-  ptr_paired_prefix R lp positions lo vs C C'
-    h endpoint ht at done tokens registry births PT TG saved entries H calls ws /\
-  ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
-    (o1_walk_view rpolicy 2) C C' /\
-  o1_ctx_shape C /\ o1_run_state_ok vs /\
-  EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
-  mem_inv raw_mem_ok C vs /\ fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
-  EVERY ssa_form C.ctx_functions /\ ctx_inst_ids_distinct C /\
-  callee_first names C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
-  EVERY fn_defs_reach_uses C.ctx_functions /\ max_live_eom C' = SOME eom /\
-  q < LENGTH done /\ a = EL (EL q done) h /\ t = EL q ht /\
-  ~in_revert_forward a.po_fn a.po_state ==>
-  ?P tsj rj bj PTj TGj sj ej.
-    EL (EL q done) H = (tsj,rj,bj,PTj,TGj,sj,ej) /\
-    ptr_source_ownership vs C (TAKE (SUC (EL q done)) h) a tsj rj bj PTj TGj sj /\
-    ptr_observation_reachable vs C a /\
-    ptr_mixed_vars bj positions TGj a.po_taint a.po_fn t.po_fn a.po_state t.po_state /\
-    a.po_state.vs_labels = t.po_state.vs_labels /\
-    fn_ptr_ok P a.po_fn /\ opaque_use_ok a.po_fn /\ MEM a.po_inst (fn_insts a.po_fn) /\
-    taint_ok a.po_fn a.po_taint a.po_inst a.po_state /\
-    access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
-    label_positions_ok a.po_inst /\ a.po_inst.inst_opcode <> DRET /\
-    (!u. u IN FDOM TGj ==> u IN fn_pv P a.po_fn) /\
-    t.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst /\
-    (EL (SUC (EL q done)) h).po_state.vs_returndata =
-      (EL (SUC q) ht).po_state.vs_returndata
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_dalloca_actual_event_context_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
 QED
 
 Theorem ptr_dalloca_written_instruction:
@@ -274,7 +245,17 @@ Proof
     (drule_all ptr_dalloca_written_instruction >> simp[]) >>
   qpat_x_assum `_ IN range_bytes _ \/ _ IN range_bytes _` mp_tac >>
   pure_once_rewrite_tac[] >> disch_tac >> gns[] >>
-  drule_all ptr_dalloca_two_sided_write_operands >> strip_tac >>
+  `access_ok lo a.po_prov a.po_fn a.po_inst a.po_state /\
+   taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
+    (simp[] >> qpat_assum `(_ /\ ~decode_stop _ _ _ _) ==> _` irule >>
+     once_rewrite_tac[CONJ_COMM] >>
+     irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     qpat_assum `_ IN range_bytes _ \/ _ IN range_bytes _` strip_assume_tac >>
+     drule ptr_step_write_opcode >> simp[] >> strip_tac >>
+     gvs[concretizePtrChronologicalHistoryTheory.ptr_observation_reachable_def,
+         decodeAbortDefsTheory.pure_decode_opcode_def,
+         decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  gns[] >> drule_all ptr_dalloca_two_sided_write_operands >> strip_tac >>
   drule_all ptr_paired_historical_event_static >> strip_tac >>
   `EL q done < LENGTH h /\ vs.vs_allocas = FEMPTY` by
     (gns[o1_run_state_ok_def, unitTransformDefsTheory.o1_initial_state_ok_def] >> decide_tac) >>

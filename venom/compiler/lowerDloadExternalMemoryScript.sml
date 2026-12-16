@@ -134,7 +134,11 @@ Proof
   strip_tac >>
   drule ld_normal_data_frame >> disch_then (strip_assume_tac o SRULE[ld_frame_data_def]) >>
   drule ld_normal_data_geometry >> strip_tac >>
-  drule_all ld_annotated_access_ok >> strip_tac >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
+  drule_all ld_annotated_access_ok_nonwindow >> strip_tac >>
   `op_taint tn ops.iao_ofst = {}` by
     (drule ld_annotated_external_clean >>
      disch_then (qspec_then `lo` mp_tac) >>
