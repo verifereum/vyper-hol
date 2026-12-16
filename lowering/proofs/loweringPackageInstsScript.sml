@@ -25,6 +25,25 @@ Proof
   gvs[mk_internal_function_metadata, MEM_APPEND] >> metis_tac[]
 QED
 
+Theorem place_abi_encode_exit_mem[local]:
+  MEM bb (place_abi_encode_exit blocks labels) <=> MEM bb blocks
+Proof
+  PairCases_on `labels` >> simp[place_abi_encode_exit_def] >>
+  BasicProvers.every_case_tac >> simp[] >>
+  imp_res_tac split_blocks_at_partition >> gvs[MEM_APPEND] >> metis_tac[]
+QED
+
+Theorem order_abi_encode_blocks_mem:
+  MEM bb (order_abi_encode_blocks blocks) <=> MEM bb blocks
+Proof
+  `!scan acc. MEM bb (FOLDL
+      (\placed block. case abi_encode_exit_placement block of
+                         NONE => placed | SOME p => place_abi_encode_exit placed p)
+      acc scan) <=> MEM bb acc` suffices_by simp[order_abi_encode_blocks_def] >>
+  Induct >> simp[] >> rw[] >>
+  Cases_on `abi_encode_exit_placement h` >> simp[place_abi_encode_exit_mem]
+QED
+
 Theorem extract_context_with_internals_every:
   extract_context_with_internals entry internals st = SOME (ctx,data) /\
   EVERY P (state_insts st) ==>
@@ -35,7 +54,7 @@ Proof
   drule package_internal_blocks_subset >> strip_tac >>
   gvs[mk_venom_context_def, fn_insts_def, mk_raw_function_def,
       EVERY_MEM, MEM_fn_insts_blocks_iff, state_insts_def, MEM_FLAT,
-      MEM_MAP] >> rpt strip_tac >> gvs[] >> metis_tac[]
+      MEM_MAP] >> rpt strip_tac >> gvs[order_abi_encode_blocks_mem] >> metis_tac[]
 QED
 
 Theorem extract_context_with_internals_inst_subset:
