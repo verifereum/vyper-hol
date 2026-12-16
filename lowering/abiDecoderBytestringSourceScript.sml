@@ -106,13 +106,14 @@ QED
 
 Theorem abi_decoder_bytestring_source_outcome:
   compile_abi_decode_to_buf dst pos MLOAD base_op hi (DecBytestring n) st = ((),st') /\
-  base_op <> Lit 0w /\ hi <> Lit 0w /\
+  hi <> Lit 0w /\
   eval_operand pos s = SOME (n2w p) /\ eval_operand base_op s = SOME (n2w b) /\
   eval_operand dst s = SOME (n2w d) /\ eval_operand hi s = SOME (n2w h) /\
   c = w2n (abi_decode_load MLOAD (n2w (b+p):bytes32) s) /\
   p < dimword (:256) /\ b+h < dimword (:256) /\
+  p + 32 + n < dimword (:256) /\
   d+abi_decode_bytes_copy_size n < dimword (:256) /\
-  (b+h <= d \/ d+abi_decode_bytes_copy_size n <= b) /\
+  (b+h <= d \/ d+abi_decode_bytes_copy_size n <= b+p) /\
   fresh_vars_wrt st s /\ decode_site_resources ctx fn s /\
   {a | d <= a /\ a < d+abi_decode_bytes_copy_size n} SUBSET writes /\
   d+abi_decode_bytes_copy_size n <= s.vs_alloca_next /\

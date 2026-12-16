@@ -25,8 +25,8 @@ Theorem abi_builtin_valid_wrapped_bytes_ready:
   abi_builtin_valid_wrapped_bytes_pre n at bs payload st data min_size max_size p d s /\
   (p + 32 + LENGTH bs <= d \/ d + abi_decode_bytes_copy_size n <= p + 32) ==>
   ?prepared. run_inst_seq (emitted_insts st ready) s = OK prepared /\
-    abi_valid_wrapped_bytes_pre n at bs payload ready (Lit 0w) (FST ops)
-      (FST (SND ops)) (SND (SND ops)) (p + 32) 0 d prepared /\
+    abi_valid_wrapped_bytes_pre n at bs payload ready (FST (SND ops)) (FST ops)
+      (Lit 0w) (SND (SND ops)) 0 (p + 32) d prepared /\
     abi_builtin_allocation_frame st.cs_next_var
       (abi_builtin_decode_output_site st min_size max_size) (abi_decode_bytes_copy_size n)
       s prepared /\ inst_extends st ready
@@ -38,7 +38,8 @@ Proof
     (MAP_EVERY assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_builtin_valid_bytes_resources_def]) >>
   qexists_tac `prepared` >>
   asm_simp_tac (srw_ss()) [abi_valid_wrapped_bytes_pre_def, eval_operand_def] >>
-  disj2_tac >> qexists_tac `LENGTH bs` >> simp[]
+  disj2_tac >> qexists_tac `p + 32 + LENGTH bs` >>
+  simp[LESS_MOD] >> decide_tac
 QED
 
 (* ===== Bytes ===== *)
@@ -86,8 +87,8 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule lower_abi_decode_setup_trace >> strip_tac >>
   drule_all abi_builtin_valid_wrapped_bytes_ready >> strip_tac >>
-  `FST (SND ops) <> Lit 0w ==> (p + 32) + 0 + LENGTH bs <= d \/
-    d + abi_decode_bytes_copy_size n <= (p + 32) + 0` by simp[] >>
+  SUBGOAL_THEN ``0 + (p + 32) + LENGTH (bs:byte list) <= d \/
+    d + abi_decode_bytes_copy_size n <= 0 + (p + 32)`` assume_tac >- decide_tac >>
   drule_all abi_valid_wrapped_bytes_sequence >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts ready final) prepared = OK actual` >>
   drule abi_decoder_wrapped_bytes_shape >> strip_tac >>
