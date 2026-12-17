@@ -376,7 +376,7 @@ Proof
   simp[]
 QED
 
-Theorem transform_block_mode_supply_every[local]:
+Theorem transform_block_mode_supply_every:
   (!i. P i ==> P (mk_nop_from i)) /\
   (!cg s i out t. apply_groups_inst_supply mode [] [(i.inst_id,cg)] s i = (out,t) /\
                   P i ==> EVERY P out) /\

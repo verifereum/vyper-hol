@@ -50,7 +50,7 @@ Ancestors
   (* O2 instruction shape, pass contracts and data-reference obligation *)
   o2FunctionInlinerContract o2PassDataRefs
   (* O2 per-function passes between FmpLowering and FmpPrune *)
-  o2MiddleStretch
+  o2MiddleStretch o2PassNoAlloca
   (* memory passes *)
   loadElim
   deadStoreElim
