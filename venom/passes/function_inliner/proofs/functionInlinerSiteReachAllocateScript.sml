@@ -377,6 +377,45 @@ Proof
   simp[new_site_bytes_def, EXTENSION, FLOOKUP_DEF] >> metis_tac[]
 QED
 
+Theorem inl_projected_dalloca_live_ghosts:
+  inl_frame_projection discarded f s G H tn.t_var /\
+  inl_frame_projection (discarded DIFF set i.inst_outputs) g post
+    (step_prov PG G i sp) (occurrence_step f.if_owner HP H i sp)
+    (step_taint i s sp tn).t_var /\
+  inl_reach_live_ghost discarded sites dyn f tG tt.t_var /\
+  i.inst_opcode = DALLOCA /\ j.inst_opcode = DALLOCA /\
+  i.inst_operands = [op] /\ j.inst_operands = [rop] /\ i.inst_outputs = [v] /\
+  eval_operand op s = SOME sz /\ eval_operand rop t = SOME sz /\
+  dalloca_no_wrap i s /\ dalloca_no_wrap j t /\
+  step_inst_base i s = OK sp /\ step_inst_base j t = OK tp /\
+  dyn SUBMAP dyn' /\
+  dyn' = (if venomLayout$ceil32 (w2n sz) = 0 then dyn else
+    dyn |+ ((w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)),w2n t.vs_fmp)) /\
+  g.if_var = f.if_var /\ inl_effect_outputs f fs i j /\
+  FDOM post.vs_vars SUBSET FDOM s.vs_vars UNION set i.inst_outputs ==>
+  inl_reach_live_ghost (discarded DIFF set i.inst_outputs) sites dyn' g
+    (step_prov tPG tG j tp) (step_taint j t tp tt).t_var
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `j.inst_outputs = [f.if_var v]` by fs[inl_effect_outputs_def] >>
+  `w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256) /\
+    w2n t.vs_fmp + venomLayout$ceil32 (w2n sz) < dimword (:256)` by
+    fs[dalloca_no_wrap_def, eval_operands_def] >>
+  `out_prov PG G i sp = SOME (w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)) /\
+   out_prov tPG tG j tp = SOME (w2n t.vs_fmp,venomLayout$ceil32 (w2n sz))` by
+    (conj_tac >> irule lowerDloadLifetimeTheory.ld_dalloca_provenance >> metis_tac[]) >>
+  `inl_reach_prov sites dyn' (occurrence_out f.if_owner HP H i sp)
+    (out_prov PG G i sp) (out_prov tPG tG j tp)` by
+    (Cases_on `venomLayout$ceil32 (w2n sz) = 0` >>
+     fs[occurrence_out_def, inl_reach_prov_def, FLOOKUP_UPDATE]) >>
+  `inl_reach_live_ghost discarded sites dyn' f tG tt.t_var` by
+    metis_tac[inl_reach_live_ghost_submaps, SUBMAP_REFL] >>
+  `out_taint tt j t SUBSET out_taint tn i s` by simp[out_taint_def] >>
+  qpat_x_assum `dyn' = _` (K ALL_TAC) >>
+  irule inl_reach_live_ghost_step >> simp[] >>
+  qexistsl_tac [`G`,`H`,`HP`,`PG`,`f`,`fs`,`post`,`s`,`sp`,`tn`] >> gvs[]
+QED
+
 Theorem inl_reach_alloc_post_cache[local]:
   guarded_frame_reachable vs C stk PG G tn fn i s /\
   vs.vs_allocas = FEMPTY /\ lo <= vs.vs_alloca_next /\
