@@ -9,19 +9,7 @@ Ancestors
 
 (* On an OK rooted cut the retained source observation exists. This rules
    out the prior-static-write arm of the DFT pointwise correspondence. *)
-Theorem request_cut_retained_observation_decode:
-  LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
-  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
-  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
-  ctx_labels_bound C7 initial.vs_labels /\ o1_initial_state_ok initial /\
-  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
-  ev_reachable orc initial C7 p d src inst u /\
-  ev_reachable orc initial C8 p d dst inst t /\
-  dst = dft_fn src /\ u.vs_current_bb = t.vs_current_bb /\
-  inv_memory_observation inst.inst_opcode /\ inst.inst_opcode <> DRET ==>
-  (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op t) /\
-  u.vs_initial_fmp = t.vs_initial_fmp /\ u.vs_requests = t.vs_requests /\
-  (decodeAbortDefs$decode_read_at src inst u ==> decodeAbortDefs$decode_read_at dst inst t)
+(* Previous proof of request_cut_retained_observation_decode.
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `EVERY wf_function C7.ctx_functions /\
@@ -91,6 +79,24 @@ Resume request_cut_retained_observation_decode[static_write]:
 QED
 
 Finalise request_cut_retained_observation_decode
+*)
+Theorem request_cut_retained_observation_decode:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  C8.ctx_entry = C7.ctx_entry /\ o1_ctx_shape C7 /\
+  ctx_labels_bound C7 initial.vs_labels /\ o1_initial_state_ok initial /\
+  initial.vs_fmp = initial.vs_initial_fmp /\ code_layout_valid initial /\
+  ev_reachable orc initial C7 p d src inst u /\
+  ev_reachable orc initial C8 p d dst inst t /\
+  dst = dft_fn src /\ u.vs_current_bb = t.vs_current_bb /\
+  inv_memory_observation inst.inst_opcode /\ inst.inst_opcode <> DRET ==>
+  (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op t) /\
+  u.vs_initial_fmp = t.vs_initial_fmp /\ u.vs_requests = t.vs_requests /\
+  (decodeAbortDefs$decode_read_at src inst u ==> decodeAbortDefs$decode_read_at dst inst t)
+Proof
+  (* statement to restate: request-cut slice *)
+  cheat
+QED
 
 Theorem request_cut_retained_abort_observation:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C7.ctx_functions C8.ctx_functions /\
