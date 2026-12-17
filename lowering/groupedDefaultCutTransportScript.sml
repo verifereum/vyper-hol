@@ -59,13 +59,12 @@ Theorem grouped_cut_instruction_bounds:
   compile_group_dispatch_linear groups fallback sf = (jobs,sd) /\
   cs_extends cut sd /\ sd.cs_next_var <= entry.cs_next_var /\ sd.cs_next_id <= entry.cs_next_id ==>
   !i. MEM i (state_insts cut) ==>
-    i.inst_opcode <> INVOKE /\ (i.inst_opcode = ALLOCA ==> i.inst_id < entry.cs_next_id) /\
     EVERY (not_fresh_at entry) i.inst_outputs
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `state_insts sf = [] /\ shape_state sf` by
-    (drule fresh_label_props >> simp[initial_compile_state_def,state_insts_def,all_blocks_def] >>
-     strip_tac >> irule shape_state_same_code >> qexists_tac `initial_compile_state "__entry"` >>
+  `shape_state sf` by
+    (drule fresh_label_props >> strip_tac >>
+     irule shape_state_same_code >> qexists_tac `initial_compile_state "__entry"` >>
      simp[shape_state_initial_compile_state,initial_compile_state_def]) >>
   `jump_label_ok fallback /\ ~label_sfx "dispatch" fallback` by
     (`fresh_label_output "fallback" 0 = fallback` by
@@ -76,20 +75,9 @@ Proof
      simp[jump_label_ok_def,compiler_label_def,fresh_label_output_in_future,label_sfx_def] >>
      metis_tac[fresh_label_output_inj, EVAL ``"fallback" <> "dispatch"`` |> EQT_ELIM]) >>
   drule_all checked_group_dispatch_shape >> strip_tac >>
-  drule_all checked_group_dispatch_safe_opcodes >> strip_tac >>
-  drule entry_ids_group_dispatch >> strip_tac >> rpt gen_tac >> disch_tac >>
+  rpt gen_tac >> disch_tac >>
   `MEM i (state_insts sd)` by metis_tac[state_insts_cs_extends,MEM_APPEND] >>
-  qpat_assum `EVERY _ (state_insts sd)` (assume_tac o SIMP_RULE bool_ss [EVERY_MEM]) >>
-  qpat_assum `entry_alloca_ids sf sd` (strip_assume_tac o REWRITE_RULE [entry_alloca_ids_def]) >>
   qpat_assum `shape_state sd` (strip_assume_tac o REWRITE_RULE [shape_state_def,shape_base_state_def]) >>
-  qpat_assum `!i. MEM i (state_insts sd) ==> _ /\ _`
-    (qspec_then `i` mp_tac) >> simp[] >> strip_tac
-  >- (strip_tac >>
-      qpat_assum `!i. MEM i (state_insts sd) /\ i.inst_opcode = ALLOCA ==> _`
-        (qspec_then `i` (drule_all_then strip_assume_tac))
-      >- (qpat_assum `MEM i (state_insts sf)` mp_tac >>
-          qpat_assum `state_insts sf = []` (fn th => simp_tac bool_ss [th,MEM])) >>
-      irule LESS_LESS_EQ_TRANS >> qexists_tac `sd.cs_next_id` >> simp[]) >>
   simp[EVERY_MEM] >> rpt strip_tac >> irule loweringShapeDefsTheory.not_fresh_at_mono >>
   qexists_tac `sd` >> simp[] >> first_x_assum irule >> qexists_tac `i` >> simp[]
 QED

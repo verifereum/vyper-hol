@@ -121,8 +121,6 @@ Proof
   simp[Abbr `t`, vars_pc_only_inst_idx, vars_pc_only_update_var,
        vars_pc_only_refl, control_moves_keep_vars, update_var_def,
        eval_operand_def, lookup_var_def, FLOOKUP_UPDATE] >>
-  conj_tac >- (fs[allocas_from_def, update_var_def] >> metis_tac[]) >>
-  conj_tac >- (rpt strip_tac >> fs[allocas_below_fmp_def] >> metis_tac[]) >>
   rpt strip_tac >>
   irule ptr_safe_run_scalar_continuation >>
   qexistsl_tac [`bb`, `mk_inst id CALLVALUE [] [out]`,

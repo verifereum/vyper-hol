@@ -66,6 +66,19 @@ Proof
        goal_assum $ drule_at (Pat `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`) >> simp[]]
 QED
 
+Theorem compile_register_abi_arg_open:
+  compile_register_abi_arg ce name prim dyn info msz off opc hi adj sa = (ce',sb) ==>
+  ~block_is_terminated sb
+Proof
+  Cases_on `dyn /\ ~prim` >>
+  simp[compile_register_abi_arg_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def, LET_THM] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+  irule compile_abi_decode_to_buf_open >>
+  goal_assum (drule_at (Pat `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`)) >>
+  metis_tac[compile_alloc_buffer_open]
+QED
+
 Theorem compile_register_positional_args_open:
   !args cenv off sa cenv' sb.
     ~block_is_terminated sa /\
@@ -79,9 +92,5 @@ Proof
   rpt (pairarg_tac >> gvs[]) >>
   last_x_assum irule >>
   goal_assum $ drule_at (Pat `compile_register_positional_args _ _ _ _ = _`) >>
-  simp[] >>
-  irule compile_decode_args_open >>
-  goal_assum $ drule_at (Pat `compile_decode_args _ _ _ _ _ _ _ = _`) >>
-  simp[is_terminator_def] >>
-  irule compile_alloc_buffer_open >> goal_assum $ drule_at Any
+  simp[] >> metis_tac[compile_register_abi_arg_open]
 QED

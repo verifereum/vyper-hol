@@ -104,7 +104,11 @@ Proof
   simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >>
   first_x_assum irule >>
-  goal_assum (drule_at Any) >> simp[]
+  goal_assum (drule_at Any) >> simp[] >>
+  qpat_x_assum `compile_register_abi_arg _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[compile_register_abi_arg_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[]
 QED
 
 Theorem materialize_internal_params_body_inv[local]:
@@ -173,7 +177,12 @@ fun register_args_bound_tac def =
   rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
   simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >>
-  first_x_assum drule_all >> simp[FLOOKUP_UPDATE] >> rw[] >> gvs[];
+  first_x_assum drule_all >> simp[FLOOKUP_UPDATE] >> rw[] >> gvs[] >>
+  qpat_x_assum `compile_register_abi_arg _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[compile_register_abi_arg_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[FLOOKUP_UPDATE] >>
+  metis_tac[];
 
 Theorem compile_register_positional_args_bound:
   !args cenv off st cenv' st' n l.

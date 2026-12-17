@@ -77,7 +77,7 @@ Proof
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac (qx_choose_then `tvs` strip_assume_tac)))) >>
   drule_all linked_linear_selected_registration_code >>
-  disch_then (qx_choosel_then [`fn`,`fl`,`ds`,`de`,`opened`,`checked`,
+  disch_then (qx_choosel_then [`fn`,`fl`,`ds`,`mid`,`de`,`fallback_open`,`opened`,`checked`,
     `registered_env`,`registered`,`last`] strip_assume_tac) >>
   drule_then strip_assume_tac lower_vyper_runtime_unit_raw_shape_mods >>
   qabbrev_tac `sels = MAP (\(sel,l,z). (sel,l))
@@ -86,16 +86,27 @@ Proof
                                 vs_inst_idx := 0|>` >>
   `EVERY (\(sel,l). sel < 2 ** 32) sels` by
     simp[Abbr `sels`, linear_selectors_lt] >>
-  `linear_dispatch_target vs.vs_call_ctx.cc_calldata sels fl = lbl` by
+  qabbrev_tac `packs = MAP (set_external_package_target rp.rpol_target o
+    package_external_fn_unit mods T (K global_nonreentrant_slot)) exts` >>
+  `!fallback. linear_dispatch_target vs.vs_call_ctx.cc_calldata sels fallback = lbl` by
     (drule_all (SRULE [LET_THM] linked_classified_linear_routes) >>
      disch_then (qspec_then `vs.vs_call_ctx.cc_calldata` (mp_tac o cj 2)) >>
      disch_then (qspecl_then [`src`,`mut`,`nr`,`rr`,`name`,`args`,`[]`,`ret`,`code`] mp_tac) >>
      fs[Abbr `sels`]) >>
-  `compile_selector_dispatch_linear sels fl ds = ((),de)` by simp[Abbr `sels`] >>
-  drule_all linked_linear_dispatch_entry_path >>
+  `LENGTH vs.vs_call_ctx.cc_calldata < dimword (:256)` by
+    (fs[initial_venom_state_rel_mods_def, venom_env_rel_def] >>
+     drule_all_then ACCEPT_TAC call_ctx_rel_calldata_length) >>
+  mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `sels` |-> `sels`,
+    `packs` |-> `packs`, `fb_st` |-> `fallback_open`]
+    linked_linear_dispatch_entry_path) >>
+  impl_tac >-
+    fs[initial_venom_state_rel_mods_def, Abbr `packs`, Abbr `sels`,
+       linear_selectors_lt, linked_linear_selector_coverage] >>
   disch_then (qx_choosel_then [`p`,`G0`,`tn0`] strip_assume_tac) >>
   `fresh_vars_wrt opened p` by
-    (irule fresh_vars_wrt_mono >> qexists_tac `de` >> simp[]) >>
+    (qpat_assum `!pkg opened. _ ==> fresh_vars_wrt opened p`
+       (qspecl_then [`(lbl,ce,pos,mc,pay,nr,key,tr,view,code,rt)`,`opened`] mp_tac) >>
+     fs[Abbr `packs`, Abbr `sels`]) >>
   `4 <= LENGTH p.vs_call_ctx.cc_calldata` by simp[] >>
   mp_tac (Q.INST [`PG` |-> `[]`, `lo` |-> `0`, `ctx` |-> `unit.cu_context`,
     `s` |-> `p`, `m` |-> `mc`, `tn` |-> `tn0`, `G` |-> `G0`]

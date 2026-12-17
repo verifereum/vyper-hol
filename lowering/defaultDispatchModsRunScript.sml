@@ -1,6 +1,6 @@
 Theory defaultDispatchModsRun
 Ancestors
-  compileUnit compileVyper compileEnv loweringShapeDefs bodyFullShadowInternalCode list
+  compileUnit compileVyper compileEnv loweringShapeDefs vyperCompiler list pair
 
 (* The default-free linked runtime uses the ordinary dispatcher. *)
 Theorem default_unit_linear_run:
@@ -32,9 +32,24 @@ Proof
   >- (simp[EVERY_MAP, EVERY_MEM] >> qx_gen_tac `src` >> PairCases_on `src` >>
       simp[package_external_fn_unit_def, set_external_package_target_def,
            jump_label_ok_def]) >>
-  simp_tac std_ss [Abbr `ips`, internal_fn_descriptors_map, EVERY_MAP,
-                   combinTheory.o_DEF] >>
-  simp[EVERY_MEM] >> qx_gen_tac `src` >> PairCases_on `src` >>
-  simp[package_internal_fn_unit_def, set_internal_package_target_def,
-       internal_label_ok_def, internal_fn_label_def]
+  simp[Abbr `ips`] >>
+  qabbrev_tac `fs = order_internals_unit
+    (runtime_internal_order_unit (exported_runtime_fns mods exps)
+      (main_module mods) ints) ints` >>
+  pop_assum kall_tac >> Induct_on `fs` >> simp[internal_fn_descriptors_def] >>
+  gen_tac >> PairCases_on `h` >>
+  fs[combinTheory.o_DEF, package_internal_fn_unit_def, set_internal_package_target_def,
+       internal_fn_descriptors_def, internal_label_ok_def, internal_fn_label_def]
+QED
+
+Theorem linked_runtime_selector_labels:
+  MAP (FST o SND) (build_selectors tenv (MAP SND fs)) =
+    MAP FST (MAP (set_external_package_target target o
+      package_external_fn_unit mods tr keys) fs) /\
+  EVERY (\p. isPREFIX "fn_" (FST p))
+    (MAP (set_external_package_target target o package_external_fn_unit mods tr keys) fs)
+Proof
+  Induct_on `fs` >> simp[build_selectors_def] >> gen_tac >> PairCases_on `h` >>
+  fs[build_selectors_def, compute_selector_def, package_external_fn_unit_def,
+     set_external_package_target_def, combinTheory.o_DEF]
 QED
