@@ -5,6 +5,7 @@ Ancestors
   venomInst venomState venomExecSemantics list rich_list
   bodyFullAbiDecodeFiniteGuard bodyPtrBopScalarDynamic genBlockSim
   fragGasOriginPtr fragGasPathPtr fragGasPath
+  abiDecoderReentry compileEnv emitHelper emitHelperProps loweringStateRelDefs
 
 (* Both paths end at the cursor fixed by the successful scalar sequence.
    The memory-taint frame belongs to the very same ghost witnesses. *)
@@ -99,4 +100,53 @@ Proof
   `run_from (m+n) ctx fn s = Abort Revert_abort v` by
     (irule gas_run_from_fuel_mono >> simp[] >> qexists_tac `n` >> simp[]) >>
   qexistsl_tac [`t with vs_inst_idx := j`, `Gf`, `tnf`] >> gvs[]
+QED
+
+(* The dynamic offset is unconstrained.  The actual-position ADD is allowed
+   to wrap, in which case the emitted underflow guard rejects. *)
+Theorem abi_decode_member_actual_run:
+  emit_op ADD [src;offset] sa = (actual,sm) /\
+  abi_decode_ge_guard actual src sm = ((),sb) /\
+  eval_operand src s = SOME sw /\ eval_operand offset s = SOME ow /\
+  abi_decoder_operand_live sa.cs_next_var src ==>
+  (?t. run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort t) \/
+  (?t. run_inst_seq (emitted_insts sa sb) s = OK t /\
+    eval_operand actual t = SOME (sw+ow) /\ w2n sw <= w2n (sw+ow))
+Proof
+  simp[abiDecoderGuardTheory.abi_decode_ge_guard_def,
+       comp_bind_def, comp_ignore_bind_def, emit_op_def, emit_void_def,
+       fresh_var_def, fresh_id_def, emit_def, comp_return_def] >>
+  strip_tac >> gvs[] >>
+  `!n w u. sa.cs_next_var <= n ==>
+    eval_operand src (update_var (STRING #"%" (toString n)) w u) =
+      eval_operand src u` by
+    (rpt strip_tac >> irule exprSimWordBuiltinsTheory.eval_operand_update_not_fresh >>
+     qexists_tac `sa` >> conj_tac >-
+       (rpt strip_tac >> gvs[abi_decoder_operand_live_def,
+          abi_decoder_older_vars_def, not_fresh_at_def]) >> simp[]) >>
+  `!x w u. eval_operand (Var x) (update_var x w u) = SOME w` by
+    simp[eval_operand_update_var] >>
+  simp_tac (srw_ss()) [emitted_insts_def] >>
+  pure_rewrite_tac[GSYM APPEND_ASSOC] >>
+  simp_tac (srw_ss()) [DROP_LENGTH_APPEND] >>
+  simp[Once run_inst_seq_def, mk_inst_def, Once step_inst_base_def,
+       exec_pure2_def] >>
+  simp[Once run_inst_seq_def, Once step_inst_base_def,
+       exec_pure2_def, eval_operand_update_var] >>
+  simp[Once run_inst_seq_def, Once step_inst_base_def,
+       exec_pure1_def, eval_operand_update_var] >>
+  simp[Once run_inst_seq_def, Once step_inst_base_def,
+       eval_operand_update_var] >>
+  Cases_on `w2n (sw+ow) < w2n sw` >- simp[] >>
+  disj2_tac >>
+  simp[Once run_inst_seq_def, Once step_inst_base_def, exec_pure2_def] >>
+  simp[Once run_inst_seq_def, Once step_inst_base_def,
+       exec_pure2_def, exec_pure1_def] >>
+  simp[Once run_inst_seq_def, Once step_inst_base_def,
+       exec_pure2_def, exec_pure1_def] >>
+  simp[Once run_inst_seq_def, Once step_inst_base_def,
+       exec_pure2_def, exec_pure1_def] >>
+  simp[run_inst_seq_def] >>
+  simp[eval_operand_def, lookup_var_def, update_var_def,
+       finite_mapTheory.FLOOKUP_UPDATE, ASCIInumbersTheory.toString_inj]
 QED
