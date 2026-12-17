@@ -16,6 +16,7 @@ Ancestors
   fnBlockBodySteps codegenSymRel asmSymSem asmOptimizer asmSymBridge asmSymPc
   deepInstSim venomRunBounded codegenRequestPrefix jointRequestCut asmSem
   asmOptMergeJumpdests dftGasInvFlexibleTrace dftRunRel
+  decodeReadProtected createSizeExit
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -1393,3 +1394,48 @@ val () = print_text "stop requests prefix of the halting create's" stop_requests
 val () = if List.all (fn c => is_const (fst (strip_comb c)))
               [``inv_ev_ftrace orc p d C l s0 t``, ``dft_fn_rel fn fn'``]
          then () else raise Fail "inv_ev_ftrace or dft_fn_rel is not a constant";
+
+(* ===== Round 16: the create window's gas bound =====
+   The twin of decode_active_protected_suffix's gas half: at the codegen
+   cut, the run from the first excused read to the halting create's exit
+   stays within the decode budget, every step under the word ceiling, for
+   every word each excused read returns.  The create's size bound rides in
+   the window's memory fact, which create_halt_run checks at every create. *)
+val create_window_gas_bound_text = ``
+  body_plan_inv_reloc rp unit cpl p unit.cu_context lo (build_offset_to_pc p)
+    fi fn r lv dfg cfg ch growth sb ctr fn_ops ps_end bb ps_l h promised
+    ps_dfs block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0
+    u a ra pc_ret rest mem0 /\
+  sym_frame_inv_own lo p env own unit.cu_context cpl fn ret srest labs ps a ss /\
+  create_halt_exempt
+    (\fn i v. (decode_read_at fn i v \/ source_memory_reads_disjoint cpl i v) /\
+              inst_create_size_ok i v) fn u /\
+  code_labels_agree p lo /\ asm_static_wf p /\
+  (if allow_own then label_flow_own_ok unit.cu_context else label_flow_ok unit.cu_context) /\
+  (~allow_own \/ target_code = own) /\
+  sym_unit_static_ok unit /\ (!l. MEM (AsmDataHeader l) p ==> l IN FDOM env) ==>
+  sym_protected_within (sym_gas_ok (2 * dimword (:256))) p env target_code
+    (LENGTH (FLAT (MAP fn_insts unit.cu_context.ctx_functions)))
+    (SUC (SUC (LENGTH (FLAT (MAP fn_insts unit.cu_context.ctx_functions))) *
+          (LENGTH p + 8))) ss``;
+
+(* The unit's halt line in the excuse case, cause named: an oversized
+   create, or a create met with no outcome left. *)
+val excuse_halt_line_text = ``
+  !n. terminates (run_context n unit vraw) ==>
+    ?u. run_context n unit vraw = Abort ExHalt_abort u /\
+        (oversized_create_abort unit (Abort ExHalt_abort u) \/
+         u.vs_outcomes = [] /\ ~u.vs_call_ctx.cc_static /\
+         ?fn bb inst. MEM fn unit.ctx_functions /\
+           lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
+           get_instruction bb u.vs_inst_idx = SOME inst /\
+           MEM inst.inst_opcode [CREATE; CREATE2])``;
+val () = List.app (uncurry print_text)
+  [("create window gas bound", create_window_gas_bound_text),
+   ("excuse halt line, cause named", excuse_halt_line_text)];
+val () = if List.all (fn c => is_const (fst (strip_comb c)))
+              [``body_plan_inv_reloc rp unit cpl p ctx lo o2pc fi fn r lv dfg cfg ch growth sb ctr fn_ops ps_end bb ps_l h promised ps_dfs block_ops ps_dfs_after ps_after prefix_ops rest_ops k ps pc0 u a ra pc_ret rest mem0``,
+               ``sym_protected_within P p env own h k ss``,
+               ``oversized_create_abort c r``, ``inst_create_size_ok i v``,
+               ``create_halt_exempt M fn u``]
+         then () else raise Fail "a named relation is not a constant";
