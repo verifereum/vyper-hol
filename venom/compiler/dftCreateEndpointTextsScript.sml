@@ -532,3 +532,92 @@ val () = List.app (fn (name, statement) =>
    ("halted_request_bound", halted_request_bound),
    ("create_halt_core_tie_unfrozen", create_halt_core_tie_unfrozen),
    ("request_bound_to_slice", request_bound_to_slice)];
+
+fun pinned_pred m = ``
+  \fn i st. ^m fn i st /\
+    (st.vs_inst_idx = j ==>
+       st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ)``;
+
+val generic_m = ``M:ir_function -> instruction -> venom_state -> bool``;
+
+val clip_create_ok_back = ``
+  (i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2) /\
+  step_inst_base i (s with vs_outcomes := TAKE n s.vs_outcomes) = OK v ==>
+  ?m u. n = SUC m /\ step_inst_base i s = OK u /\
+        v = u with vs_outcomes := TAKE m u.vs_outcomes``;
+
+val clip_plain_ok_back = ``
+  Eff_MEMORY NOTIN write_effects i.inst_opcode /\
+  i.inst_opcode <> CREATE /\ i.inst_opcode <> CREATE2 /\
+  step_inst_base i (s with vs_outcomes := TAKE n s.vs_outcomes) = OK v ==>
+  ?u. step_inst_base i s = OK u /\ v = u with vs_outcomes := TAKE n u.vs_outcomes``;
+
+val clip_assert_back = ``
+  MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
+  (!e. step_inst_base i (s with vs_outcomes := TAKE n s.vs_outcomes) <> Error e) ==>
+  !e. step_inst_base i s <> Error e``;
+
+val lowered_mem_fact_outcomes = ``
+  lowered_mem_fact eom C fn i (st with vs_outcomes := os) = lowered_mem_fact eom C fn i st``;
+
+val walk_clip_real = ``
+  (!fn i st os. ^generic_m fn i (st with vs_outcomes := os) = ^generic_m fn i st) /\
+  EVERY inst_wf bb.bb_instructions /\
+  create_halt_run ^(pinned_pred generic_m) fn bb j tv
+    (s with vs_outcomes := TAKE n s.vs_outcomes) /\
+  (w2n SZ > 2 * max_code_size \/ s.vs_call_ctx.cc_static \/
+   LENGTH s.vs_outcomes <= LENGTH RQ - LENGTH s.vs_requests) ==>
+  create_halt_run ^(pinned_pred generic_m) fn bb j tv s``;
+
+val clipped_pinned_walk = ``
+  create_halt_run ^(pinned_pred ``lowered_mem_fact eom C'``) fn' bb' j {}
+    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes)``;
+
+val halted_position_hyps =
+  list_mk_conj [halt_block_facts, halted_source_facts,
+                ``EVERY inst_wf bb'.bb_instructions``, clipped_pinned_walk];
+
+val walk_sz = valOf (List.find (fn v => fst (dest_var v) = "SZ") (free_vars clipped_pinned_walk));
+
+val halted_positions = mk_imp (halted_position_hyps, ``
+  LENGTH RQ <= k /\
+  !c. EL j bb'.bb_instructions = c ==>
+    (c.inst_id = x.inst_id /\ RQ = sX.vs_requests /\
+     (w2n ^walk_sz > 2 * max_code_size \/
+      LENGTH t.vs_outcomes <= LENGTH RQ - LENGTH t.vs_requests)) \/
+    (MEM x.inst_id (MAP (\i. i.inst_id) (DROP (SUC j) bb'.bb_instructions)) /\
+     MEM c pre /\ LENGTH RQ = k /\
+     isPREFIX RQ sX.vs_requests /\ SUC k <= LENGTH sX.vs_requests /\
+     ?sc u. ev_reachable orc s C p d fn c sc /\ sc.vs_requests = RQ /\
+            step_inst_base c sc = OK u /\ LENGTH u.vs_requests = SUC k)``);
+
+val halted_real_walk = mk_imp (mk_conj (halted_position_hyps, ``k = LENGTH sX.vs_requests``), ``
+  RQ = sX.vs_requests /\
+  create_halt_run ^(pinned_pred ``lowered_mem_fact eom C'``) fn' bb' j {} t``);
+
+val () =
+  let
+    val (walk_ante, _) = dest_imp walk_clip_real
+    val walk_hyp = el 3 (strip_conj walk_ante)
+    val inst = [``M:ir_function -> instruction -> venom_state -> bool`` |-> ``lowered_mem_fact eom C'``,
+                ``fn:ir_function`` |-> ``fn':ir_function``, ``bb:basic_block`` |-> ``bb':basic_block``,
+                ``tv:string set`` |-> ``{}:string set``, ``s:venom_state`` |-> ``t:venom_state``,
+                ``n:num`` |-> ``k - LENGTH (t:venom_state).vs_requests``]
+    val walk_hyp' = subst inst walk_hyp
+    val stop_walk = hd (strip_conj stop_size_predicate)
+  in
+    if aconv walk_hyp' clipped_pinned_walk andalso aconv clipped_pinned_walk stop_walk
+    then () else raise Fail "Clipped walks differ between the walk lemma, the positions text and the predicate"
+  end;
+
+val () = List.app (fn (name, statement) =>
+  (if type_of statement = bool then () else raise Fail ("Expected a proposition: " ^ name);
+   print (name ^ " free: " ^
+          String.concatWith " " (map (fst o dest_var) (free_vars statement)) ^ "\n")))
+  [("clip_create_ok_back", clip_create_ok_back),
+   ("clip_plain_ok_back", clip_plain_ok_back),
+   ("clip_assert_back", clip_assert_back),
+   ("lowered_mem_fact_outcomes", lowered_mem_fact_outcomes),
+   ("walk_clip_real", walk_clip_real),
+   ("halted_positions", halted_positions),
+   ("halted_real_walk", halted_real_walk)];
