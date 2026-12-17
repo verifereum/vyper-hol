@@ -278,7 +278,7 @@ Proof
   simp[eval_operand_def, op_taint_def, op_prov_def] >> decide_tac
 QED
 
-Theorem scalar_binop_frag_ptr_origin_core[local]:
+Theorem binop_frag_ptr_origin_core[local]:
   !cx ctx PG sa sb id opc f left right out s a b G tn R.
     (opc = ADD /\ f = word_add \/ opc = MUL /\ f = word_mul) /\
     sb.cs_current_bb = sa.cs_current_bb /\
@@ -286,13 +286,13 @@ Theorem scalar_binop_frag_ptr_origin_core[local]:
       [mk_inst id opc [left;right] [out]] /\
     eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
     op_taint tn left = {} /\ op_taint tn right = {} /\
-    op_prov G left = NONE /\ op_prov G right = NONE ==>
+    (opc = MUL ==> op_prov G left = NONE) /\ op_prov G right = NONE ==>
     ?HG u.
       frag_exec_ptr H cx ctx PG sa sb
         (\g z v. g = G /\ z = tn /\ v = s)
         (\g z v. g = HG /\ z = u /\
           v = (update_var out (f a b) s with vs_inst_idx := SUC s.vs_inst_idx)) R /\
-      op_taint u (Var out) = {} /\ op_prov HG (Var out) = NONE /\
+      op_taint u (Var out) = {} /\ op_prov HG (Var out) = (if opc = ADD then op_prov G left else NONE) /\
       u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\
       (!q. q <> out ==> FLOOKUP HG q = FLOOKUP G q /\
         op_taint u (Var q) = op_taint tn (Var q)) /\
@@ -366,10 +366,56 @@ Proof
      rpt strip_tac >> gvs[] >>
      irule exprPtrUnwrapScalarEdgesTheory.ptr_inst_ok_copy_arith >> simp[allocas_from_def]) >>
   RULE_ASSUM_TAC (PURE_REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  `opc = ADD \/ opc = MUL` by metis_tac[] >>
+  Cases_on `opc = ADD`
+  >- (gvs[] >>
+      simp[copy_len_binop_ghost_frame, op_prov_def, step_prov_def,
+           out_prov_def, mk_inst_def, set_prov_def, FLOOKUP_DRESTRICT,
+           first_prov_def, imm_taint_def, step_taint_def, update_var_def] >>
+      Cases_on `op_prov G left` >> gvs[op_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT]) >>
+  `opc = MUL` by metis_tac[] >>
   drule_at (Pat `HG = step_prov _ _ _ _`) setup_scalar_binop_ghost >>
   disch_then (qspecl_then [`f a b`, `u`, `tn`, `s`] mp_tac) >>
   asm_rewrite_tac [] >> strip_tac >> metis_tac[])
+QED
+
+Theorem scalar_binop_frag_ptr_origin_core[local]:
+  !cx ctx PG sa sb id opc f left right out s a b G tn R.
+    (opc = ADD /\ f = word_add \/ opc = MUL /\ f = word_mul) /\
+    sb.cs_current_bb = sa.cs_current_bb /\
+    sb.cs_current_insts = sa.cs_current_insts ++
+      [mk_inst id opc [left;right] [out]] /\
+    eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
+    op_taint tn left = {} /\ op_taint tn right = {} /\
+    op_prov G left = NONE /\ op_prov G right = NONE ==>
+    ?HG u.
+      frag_exec_ptr H cx ctx PG sa sb
+        (\g z v. g = G /\ z = tn /\ v = s)
+        (\g z v. g = HG /\ z = u /\
+          v = (update_var out (f a b) s with vs_inst_idx := SUC s.vs_inst_idx)) R /\
+      op_taint u (Var out) = {} /\ op_prov HG (Var out) = NONE /\
+      u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\
+      (!q. q <> out ==> FLOOKUP HG q = FLOOKUP G q /\
+        op_taint u (Var q) = op_taint tn (Var q)) /\
+      u.t_imm = tn.t_imm /\
+      (!D lower ctx' func.
+        fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
+        s.vs_current_bb = sa.cs_current_bb /\
+        s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+          (update_var out (f a b) s with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
+        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+      (!D lower explicit ctx' func.
+        fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
+        ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+        s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+          (OK (update_var out (f a b) s with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
+      (!q. q <> out ==> FLOOKUP u.t_var q = FLOOKUP tn.t_var q)
+Proof
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`cx`,`ctx`,`PG`,`sa`,`sb`,`id`,`opc`,`f`,
+    `left`,`right`,`out`,`s`,`a`,`b`,`G`,`tn`,`R`] binop_frag_ptr_origin_core) >>
+  simp[]
 QED
 
 Theorem scalar_binop_frag_ptr_core[local]:
@@ -782,6 +828,58 @@ Proof
 QED
 
 
+Theorem emit_binop_endpoint_ptr_origin_core_exact_frame:
+  !opc left right sa out sb s t a b G tn cx ctx PG R.
+    (opc = ADD \/ opc = MUL) /\
+    emit_op opc [left;right] sa = (out,sb) /\
+    eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
+    op_taint tn left = {} /\ op_taint tn right = {} /\
+    (opc = MUL ==> op_prov G left = NONE) /\ op_prov G right = NONE /\
+    run_inst_seq (emitted_insts sa sb) s = OK t ==>
+    ?HG u. op_taint u out = {} /\ op_prov HG out = (if opc = ADD then op_prov G left else NONE) /\
+      frag_exec_ptr H cx ctx PG sa sb
+        (\g z v. g = G /\ z = tn /\ v = s)
+        (\g z v. g = HG /\ z = u /\ v = (t with vs_inst_idx := SUC s.vs_inst_idx)) R /\
+      t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
+      u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\
+      (!q. not_fresh_at sa q ==> lookup_var q t = lookup_var q s /\
+        FLOOKUP HG q = FLOOKUP G q /\ op_taint u (Var q) = op_taint tn (Var q)) /\
+      t.vs_allocas = s.vs_allocas /\ u.t_imm = tn.t_imm /\
+      (!D lower ctx' func.
+        fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
+        s.vs_current_bb = sa.cs_current_bb /\
+        s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+        (!fuel. ptr_safe_run D lower fuel ctx' func PG HG u
+          (t with vs_inst_idx := LENGTH sb.cs_current_insts)) ==>
+        !fuel. ptr_safe_run D lower fuel ctx' func PG G tn s) /\
+      (!D lower explicit ctx' func.
+        fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx' ==> allocas_below_fmp s) /\
+        ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+        s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+        gas_origin_ptr_path (D,lower,explicit,ctx',func,PG) (s,G,tn) []
+          (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
+      (!q. not_fresh_at sa q ==> FLOOKUP u.t_var q = FLOOKUP tn.t_var q)
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule emitted_insts_emit_op >> strip_tac >>
+  qabbrev_tac `x = "%" ++ toString sa.cs_next_var` >>
+  qabbrev_tac `f : 256 word -> 256 word -> 256 word = if opc = ADD then word_add else word_mul` >>
+  SUBGOAL_THEN ``opc = ADD /\ (f : 256 word -> 256 word -> 256 word) = word_add \/ opc = MUL /\ f = word_mul`` ASSUME_TAC
+  >- fs[Abbr `f`] >>
+  `sb.cs_current_bb = sa.cs_current_bb` by
+    (drule emit_op_same_blocks >> simp[same_blocks_def]) >>
+  `t = update_var x (f a b) s` by
+    gvs[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def] >>
+  `!q. not_fresh_at sa q ==> q <> x` by
+    (simp[not_fresh_at_def, Abbr `x`] >> metis_tac[LESS_EQ_REFL]) >>
+  mp_tac (Q.SPECL [`cx`,`ctx`,`PG`,`sa`,`sb`,`sa.cs_next_id`,`opc`,`f`,
+    `left`,`right`,`x`,`s`,`a`,`b`,`G`,`tn`,`R`] binop_frag_ptr_origin_core) >>
+  impl_tac >- simp[Abbr `x`] >>
+  disch_then (qx_choosel_then [`HG`,`u`] strip_assume_tac) >>
+  qexistsl_tac [`HG`,`u`] >>
+  gvs[Abbr `x`, update_var_def, lookup_var_def, FLOOKUP_UPDATE] >> metis_tac[]
+QED
+
 Theorem emit_scalar_binop_endpoint_ptr_origin_core_exact_frame:
   !opc left right sa out sb s t a b G tn cx ctx PG R.
     (opc = ADD \/ opc = MUL) /\
@@ -814,24 +912,10 @@ Theorem emit_scalar_binop_endpoint_ptr_origin_core_exact_frame:
           (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),HG,u)) /\
       (!q. not_fresh_at sa q ==> FLOOKUP u.t_var q = FLOOKUP tn.t_var q)
 Proof
-  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule emitted_insts_emit_op >> strip_tac >>
-  qabbrev_tac `x = "%" ++ toString sa.cs_next_var` >>
-  qabbrev_tac `f : 256 word -> 256 word -> 256 word = if opc = ADD then word_add else word_mul` >>
-  `opc = ADD /\ f = word_add \/ opc = MUL /\ f = word_mul` by
-    (gvs[Abbr `f`]) >>
-  `sb.cs_current_bb = sa.cs_current_bb` by
-    (drule emit_op_same_blocks >> simp[same_blocks_def]) >>
-  `t = update_var x (f a b) s` by
-    gvs[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def] >>
-  `!q. not_fresh_at sa q ==> q <> x` by
-    (simp[not_fresh_at_def, Abbr `x`] >> metis_tac[LESS_EQ_REFL]) >>
-  drule_at (Pat `sb.cs_current_insts = _`) scalar_binop_frag_ptr_origin_core >>
-  disch_then (qspecl_then [`H`,`cx`, `ctx`, `PG`, `f`] mp_tac) >>
-  simp[] >> disch_then drule_all >>
-  disch_then (qspec_then `R` strip_assume_tac) >>
-  qexistsl_tac [`HG`, `u`] >>
-  gvs[update_var_def, lookup_var_def, FLOOKUP_UPDATE] >> metis_tac[]
+  rpt gen_tac >> strip_tac >>
+  mp_tac (Q.SPECL [`opc`,`left`,`right`,`sa`,`out`,`sb`,`s`,`t`,`a`,`b`,
+    `G`,`tn`,`cx`,`ctx`,`PG`,`R`] emit_binop_endpoint_ptr_origin_core_exact_frame) >>
+  simp[]
 QED
 
 Theorem emit_scalar_binop_endpoint_ptr_origin_core:
