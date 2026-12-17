@@ -119,7 +119,24 @@ Proof
   ho_match_mp_tac gas_origin_ptr_path_strongind >> rpt conj_tac >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> gvs[]
   >- (qexistsl_tac [`[]`,`OK (s with vs_outcomes := os)`,`G`,`tn`] >>
-      fs[gas_origin_ptr_path_rules, at_point_def]) >>
+      fs[gas_origin_ptr_path_rules, at_point_def])
+  >>~- ([`decode_stop G tn fn s`],
+    `~s.vs_halted` by
+      (qpat_x_assum `gas_path _ _ _ _ _` mp_tac >>
+       simp[Once gas_path_cases, gas_path_edge_def] >> metis_tac[]) >>
+    `decode_stop G tn fn (s with vs_outcomes := os)` by
+      simp[decode_stop_outcomes_update] >>
+    `lookup_block (s with vs_outcomes := os).vs_current_bb fn.fn_blocks = SOME bb /\
+     allocas_from lo (s with vs_outcomes := os) /\
+     (ctx_has_dalloca ctx ==> allocas_below_fmp (s with vs_outcomes := os))` by
+      (fs[allocas_from_def, allocas_below_fmp_def] >> metis_tac[]) >>
+    mp_tac (Q.INST [`s` |-> `s with vs_outcomes := os`, `func` |-> `fn`,
+        `ctx` |-> `ctx`, `PG` |-> `PG`, `explicit` |-> `explicit`,
+        `lo` |-> `lo`, `bb` |-> `bb`, `G` |-> `G`, `tn` |-> `tn`]
+      gas_origin_ptr_path_decode_stop) >>
+    impl_tac >- (rpt conj_tac >> simp[NoAsms] >> first_assum ACCEPT_TAC) >>
+    disch_then (qx_choosel_then [`restored`, `J`, `tj`] strip_assume_tac) >>
+    qexistsl_tac [`[]`, `Abort Revert_abort restored`, `J`, `tj`] >> simp[]) >>
   `~s.vs_halted /\ ?bb inst.
       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
       get_instruction bb s.vs_inst_idx = SOME inst` by

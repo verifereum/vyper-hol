@@ -77,7 +77,8 @@ Proof
   `abi_malformed_entry H ctx func cenv cx es start sites dstid live
     base_op hi src dst B L xs p d outsz u` by
     (irule abi_malformed_aggregate_reentry >> simp[] >>
-     fs[abi_malformed_entry_def] >> goal_assum (drule_at Any) >> simp[]) >>
+     fs[abi_malformed_entry_def, abi_decoder_operand_live_def] >>
+     goal_assum (drule_at Any) >> simp[abi_decoder_operand_live_def]) >>
   `abi_valid_allocated_effect ctx func cenv cx es start.cs_next_var
      sites dstid d outsz origin u` by
     (irule abi_valid_allocated_effect_trans >> qexists_tac `s` >> simp[]) >>
@@ -166,17 +167,23 @@ Theorem abi_valid_allocated_dynamic_setup:
     t.vs_memory = s.vs_memory
 Proof
   strip_tac >>
-  `eval_operand src s = SOME (n2w p) /\ eval_operand dst s = SOME (n2w d) /\
-   eval_operand base_op s = SOME (n2w B) /\ eval_operand hi s = SOME (n2w L) /\
+  `eval_operand src s = SOME (n2w (B+p)) /\ eval_operand dst s = SOME (n2w d) /\
+   eval_operand base_op s = SOME 0w /\ eval_operand hi s = SOME (n2w (B+L)) /\
    B+L < dimword (:256) /\ mem_bytes_at B L (abi_decode_source MLOAD s) = xs /\
    EVERY (abi_decoder_operand_live st.cs_next_var) [base_op;hi;src;dst]` by
-    fs[abi_malformed_entry_def, abi_malformed_allocated_window_def, abi_decode_source_def] >>
+    fs[abi_malformed_entry_def, abi_malformed_allocated_window_def,
+       abi_decode_source_def, eval_operand_def] >>
   `abi_decode_load MLOAD (n2w (B+(p+32+j*asz)):bytes32) s = n2w off` by
-    (metis_tac[abi_checked_offset_load]) >>
+    (drule_all (Q.INST [`pos` |-> `p+32+j*asz`, `opc` |-> `MLOAD`]
+       abi_checked_offset_load) >> simp[]) >>
+  `abi_decode_load MLOAD (n2w (0+(B+p+32+j*asz)):bytes32) s = n2w off` by
+    (`0+(B+p+32+j*asz) = B+(p+32+j*asz)` by decide_tac >>
+     pop_assum SUBST1_TAC >> first_assum ACCEPT_TAC) >>
   qhdtm_assum `EVERY` (strip_assume_tac o PURE_REWRITE_RULE [EVERY_DEF]) >>
   SUBGOAL_THEN ``hi = Lit 0w \/ ?hb. eval_operand hi s = SOME (n2w hb) /\
-    p+32+off+asz <= hb /\ hb < dimword (:256)`` assume_tac
-  >- (disj2_tac >> qexists_tac `L` >> simp[]) >>
+    B+p+32+off+asz <= hb /\ hb < dimword (:256)`` assume_tac
+  >- (disj2_tac >> qexists_tac `B+L` >> asm_simp_tac bool_ss [] >>
+      qpat_assum `p+32+off+asz <= L` mp_tac >> decide_tac) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   drule_all abi_decode_dynamic_element_setup_reentry >> strip_tac >>
   qpat_x_assum `hi = Lit 0w \/ _` kall_tac >>
@@ -193,12 +200,18 @@ Proof
   `eval_operand ip t = SOME ipw` by
     (fs[abi_decoder_address_frame_def] >> metis_tac[]) >>
   `t.vs_memory = s.vs_memory` by fs[abi_decoder_address_frame_def] >>
-  qexists_tac `t` >> simp[] >> irule abi_malformed_child_entry >>
+  `d+outsz < dimword (:256)` by fs[abi_malformed_entry_def] >>
+  `eval_operand (FST (SND ops)) t = SOME (n2w (B+(p+32+off)))` by
+    (`B+(p+32+off) = B+p+32+off` by decide_tac >>
+     pop_assum SUBST1_TAC >> first_assum ACCEPT_TAC) >>
+  `abi_decoder_operand_live en.cs_next_var base_op /\
+   abi_decoder_operand_live en.cs_next_var hi` by
+    (conj_tac >> irule abi_decoder_operand_live_mono >>
+     qexists_tac `st.cs_next_var` >> simp[]) >>
+  qexists_tac `t` >> asm_simp_tac bool_ss [] >> irule abi_malformed_child_entry >>
   qhdtm_assum `abi_malformed_entry` (irule_at Any) >>
   qhdtm_assum `abi_malformed_resource_post` (irule_at Any) >>
-  fs[abi_malformed_entry_def, EVERY_DEF] >>
-  rpt conj_tac >> TRY (irule abi_decoder_operand_live_mono >>
-    qexists_tac `st.cs_next_var` >> simp[] >> NO_TAC) >> decide_tac
+  asm_simp_tac bool_ss [EVERY_DEF, SUBSET_REFL] >> decide_tac
 QED
 
 (* Keep the explicit read-only header witness for successful prefix transport. *)
