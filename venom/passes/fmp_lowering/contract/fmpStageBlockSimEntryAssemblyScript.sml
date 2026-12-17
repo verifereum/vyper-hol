@@ -1445,7 +1445,7 @@ QED
 
 (* The source and target both enter immediately after their PHIs. The
    source points are raw, but the analysis handoff uses the erased edge. *)
-Theorem fmp_entry_jump_frame_erased_core[local]:
+Theorem fmp_entry_jump_frame_at:
   wf_function fn /\ ssa_form fn /\
   lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb /\
   lookup_block lbl fn.fn_blocks = SOME bb /\
@@ -1464,16 +1464,15 @@ Theorem fmp_entry_jump_frame_erased_core[local]:
   (!v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
      ~MEM v i.inst_outputs) ==> lookup_var v s = lookup_var v sb) /\
   fmp_sites_ok sm fmp0 raw0 lo sb.vs_fmp /\
-  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var sb tb /\
-  (!infos ctx runner. fmp_stage_lowered infos ctx runner fn fn' ==>
-    fmp_stage_root_at infos ctx fn lbl = NONE /\
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var sb tb /\
+  (fmp_stage_root_at infos ctx fn lbl = NONE /\
     fmp_stage_tidx (fmp_stage_plan infos ctx fn) NONE lbl bb.bb_instructions
       (phi_prefix_length bb.bb_instructions) = phi_prefix_length bb.bb_instructions /\
     (fmp_stage_roots infos ctx fn <> [] ==>
       (fmp_stage_before_root infos ctx fn sb.vs_current_bb sb.vs_inst_idx <=>
        fmp_stage_before_root infos ctx fn lbl (phi_prefix_length bb.bb_instructions)))) /\
-  (!infos ctx runner states env st.
-    fmp_stage_lowered infos ctx runner fn fn' /\ fmp_stage_roots infos ctx fn <> [] /\
+  (!states env st.
+    fmp_stage_roots infos ctx fn <> [] /\
     fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
     fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
     df_at NONE states sb.vs_current_bb (fmp_erased_index pb.bb_instructions sb.vs_inst_idx) = SOME st /\
@@ -1483,18 +1482,17 @@ Theorem fmp_entry_jump_frame_erased_core[local]:
     fmp_frame_covers sm env eb lo (DRESTRICT (entry_prov fn (jump_to lbl sb) G)
       (set (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) lbl
         (fmp_erased_index bb.bb_instructions (phi_prefix_length bb.bb_instructions)))))) ==>
-  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
+  fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo F fn fn' PG
     (entry_prov fn (jump_to lbl sb) G) (entry_taint_vars fn (jump_to lbl sb) tn).t_var s u
 Proof
   strip_tac >>
   qpat_assum `lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb` (fn th =>
-    qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-             (strip_assume_tac o SRULE [fmp_frame_rel_def, LET_THM, th])) >>
-  qpat_x_assum `!ii cc rr. fmp_stage_lowered ii cc rr fn fn' ==> _` drule >> strip_tac >>
+    qpat_x_assum `fmp_frame_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+             (strip_assume_tac o SRULE [fmp_frame_rel_at_def, LET_THM, th])) >>
   qpat_x_assum `s = _` (strip_assume_tac o SRULE [venom_state_component_equality, jump_to_def]) >>
   qpat_x_assum `u = _` (strip_assume_tac o SRULE [venom_state_component_equality, jump_to_def]) >>
   `fmp_params_rel sm PG s u` by fs[fmp_params_rel_def] >>
-  simp[fmp_frame_rel_def] >> qexistsl [`infos`, `ctx`, `runner`] >> simp[] >>
+  simp[fmp_frame_rel_at_def] >>
   conj_tac >- (rpt strip_tac >> first_x_assum irule >> metis_tac[]) >>
   conj_tac >- (rpt gen_tac >> strip_tac >> first_x_assum drule >> simp[]) >>
   Cases_on `fmp_stage_roots infos ctx fn` >> simp[] >>
@@ -1505,7 +1503,7 @@ Proof
     (Cases_on `epb.bb_instructions` >> fs[]) >>
   `(EL sb.vs_inst_idx pb.bb_instructions).inst_opcode <> SETFMP` by fs[] >>
   `fmp_stage_roots infos ctx fn <> []` by simp[] >>
-  qpat_x_assum `!infos ctx runner states env st. _` drule_all >> strip_tac >>
+  qpat_x_assum `!states env st. _` (drule_all o SRULE []) >> strip_tac >>
   `MEM ebb.bb_label (cfg_succs_of (cfg_analyze (strip_dalloca_restores fn)) epb.bb_label) /\
    df_at NONE states epb.bb_label (fmp_erased_index pb.bb_instructions sb.vs_inst_idx) = SOME st /\
    EL (fmp_erased_index pb.bb_instructions sb.vs_inst_idx) epb.bb_instructions =
@@ -1563,7 +1561,7 @@ Proof
   qpat_x_assum `if fn_is_context_entry _ _ then _ else _` mp_tac >>
   Cases_on `fn_is_context_entry ctx fn` >>
   pop_assum (PURE_REWRITE_TAC o (fn th => [th, COND_CLAUSES])) >> strip_tac
-  >- (qexists `seed` >> conj_tac
+  >- (conj_tac
       >- (irule fmp_entry_floor_successor >> conj_tac >- first_assum ACCEPT_TAC >>
           qexists `sb.vs_current_bb` >> simp[]) >>
       conj_tac
@@ -1582,6 +1580,61 @@ Proof
   simp[] >> qpat_assum `!seed base. fmp_ledger_source_marks seed base sb regions ==> _` irule >>
   first_assum ACCEPT_TAC
 QED
+
+Theorem fmp_entry_jump_frame_erased_core[local]:
+  wf_function fn /\ ssa_form fn /\
+  lookup_block sb.vs_current_bb fn.fn_blocks = SOME pb /\
+  lookup_block lbl fn.fn_blocks = SOME bb /\
+  LENGTH pb.bb_instructions = SUC sb.vs_inst_idx /\
+  MEM (EL sb.vs_inst_idx pb.bb_instructions).inst_opcode [JMP; JNZ; DJMP] /\
+  MEM lbl (cfg_succs_of (cfg_analyze fn) sb.vs_current_bb) /\
+  s = (jump_to lbl sb) with <|vs_vars := s.vs_vars;
+      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
+  u = (jump_to lbl tb) with <|vs_vars := u.vs_vars;
+      vs_inst_idx := phi_prefix_length bb.bb_instructions|> /\
+  fmp_env_rel sm fn (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) lbl
+    (fmp_erased_index bb.bb_instructions (phi_prefix_length bb.bb_instructions)))
+    (entry_prov fn (jump_to lbl sb) G) (entry_taint_vars fn (jump_to lbl sb) tn).t_var s u /\
+  (!v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
+     ~MEM v i.inst_outputs) ==> lookup_var v u = lookup_var v tb) /\
+  (!v. (!i. MEM i bb.bb_instructions /\ i.inst_opcode = PHI ==>
+     ~MEM v i.inst_outputs) ==> lookup_var v s = lookup_var v sb) /\
+  fmp_sites_ok sm fmp0 raw0 lo sb.vs_fmp /\
+  fmp_frame_rel sm fmp0 raw0 eb elo lo T fn fn' PG G tn.t_var sb tb /\
+  (!infos ctx runner. fmp_stage_lowered infos ctx runner fn fn' ==>
+    fmp_stage_root_at infos ctx fn lbl = NONE /\
+    fmp_stage_tidx (fmp_stage_plan infos ctx fn) NONE lbl bb.bb_instructions
+      (phi_prefix_length bb.bb_instructions) = phi_prefix_length bb.bb_instructions /\
+    (fmp_stage_roots infos ctx fn <> [] ==>
+      (fmp_stage_before_root infos ctx fn sb.vs_current_bb sb.vs_inst_idx <=>
+       fmp_stage_before_root infos ctx fn lbl (phi_prefix_length bb.bb_instructions)))) /\
+  (!infos ctx runner states env st.
+    fmp_stage_lowered infos ctx runner fn fn' /\ fmp_stage_roots infos ctx fn <> [] /\
+    fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states /\
+    fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+    df_at NONE states sb.vs_current_bb (fmp_erased_index pb.bb_instructions sb.vs_inst_idx) = SOME st /\
+    fmp_frame_covers sm env eb lo (DRESTRICT G (set (live_vars_at
+      (liveness_analyze (strip_dalloca_restores fn)) sb.vs_current_bb
+      (fmp_erased_index pb.bb_instructions sb.vs_inst_idx)))) ==>
+    fmp_frame_covers sm env eb lo (DRESTRICT (entry_prov fn (jump_to lbl sb) G)
+      (set (live_vars_at (liveness_analyze (strip_dalloca_restores fn)) lbl
+        (fmp_erased_index bb.bb_instructions (phi_prefix_length bb.bb_instructions)))))) ==>
+  fmp_frame_rel sm fmp0 raw0 eb elo lo F fn fn' PG
+    (entry_prov fn (jump_to lbl sb) G) (entry_taint_vars fn (jump_to lbl sb) tn).t_var s u
+Proof
+  strip_tac >>
+  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_frame_rel_at_iff]) >>
+  simp[fmp_frame_rel_at_iff] >>
+  qexistsl [`infos`, `ctx`, `runner`, `seed`] >>
+  `fmp_stage_lowered infos ctx runner fn fn'` by fs[fmp_frame_rel_at_def] >>
+  qpat_x_assum `!i c r. fmp_stage_lowered i c r fn fn' ==> _` drule >> strip_tac >>
+  qpat_x_assum `!i c r states env st. _`
+    (qspecl_then [`infos`, `ctx`, `runner`] assume_tac) >>
+  irule (Q.INST [`bb` |-> `bb`, `pb` |-> `pb`] fmp_entry_jump_frame_at) >>
+  simp[] >> qexists_tac `tb` >> fs[]
+QED
+
 
 Theorem fmp_entry_frame_from_geometry:
   wf_function fn /\ fn_inst_wf fn /\ ssa_form fn /\
