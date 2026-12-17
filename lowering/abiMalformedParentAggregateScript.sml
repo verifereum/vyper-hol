@@ -24,17 +24,17 @@ Theorem abi_malformed_aggregate_guard_run:
     fresh_vars_wrt ceiling t)
 Proof
   strip_tac >>
-  `hi <> Lit 0w /\ eval_operand src s = SOME (n2w p) /\
-   eval_operand hi s = SOME (n2w L) /\ p < dimword (:256) /\
-   L < dimword (:256) /\
+  `hi <> Lit 0w /\ eval_operand src s = SOME (n2w (B+p)) /\
+   eval_operand hi s = SOME (n2w (B+L)) /\ B+p < dimword (:256) /\
+   B+L < dimword (:256) /\
    abi_decoder_operand_live st.cs_next_var src /\
    abi_decoder_operand_live st.cs_next_var hi` by
     (fs[abi_malformed_entry_def, abi_malformed_allocated_window_def] >> decide_tac) >>
   drule abi_decoder_complex_guard_code >> strip_tac >>
   `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts st en)` by
     fs[EVERY_CONJ] >>
-  `eval_operand src (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w p) /\
-   eval_operand hi (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w L) /\
+  `eval_operand src (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w (B+p)) /\
+   eval_operand hi (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w (B+L)) /\
    fresh_vars_wrt st (abi_decoder_prune_vars st.cs_next_var s)` by
     simp[abi_decoder_prune_eval, abi_decoder_prune_fresh] >>
   `comp_bind (emit_op ADD [src; Lit (n2w H)])
@@ -46,8 +46,8 @@ Proof
       `sz` |-> `Lit (n2w H)`] abi_aggregate_head_guard_total) >> strip_tac
   >- (disj1_tac >> drule_all abi_decoder_sequence_revert_reentry >> simp[]) >>
   `p+H <= L` by
-    (qpat_x_assum `w2n (n2w p) + H <= w2n (n2w L)` mp_tac >>
-     simp[w2n_n2w]) >>
+    (qpat_x_assum `w2n (n2w (B+p)) + H <= w2n (n2w (B+L))` mp_tac >>
+     simp[w2n_n2w,LESS_MOD] >> decide_tac) >>
   drule_all abi_decoder_sequence_reentry_prefix >> strip_tac >>
   `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s actual` by
     (`stmt_state_rel HZ ctx func cenv cx es s` by fs[abi_malformed_entry_def] >>
@@ -85,7 +85,7 @@ QED
 
 Theorem abi_malformed_aggregate_end_guard_fragment:
   abi_decode_complex_end_guard src hi H st = ((),en) /\
-  p+H < dimword (:256) /\
+  B+p+H < dimword (:256) /\
   en.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling incoming /\
   abi_malformed_entry HZ ctx func cenv cx es st sites dstid live
     base_op hi src dst B L xs p d outsz incoming ==>
@@ -169,7 +169,7 @@ Proof
   `H = SUM (MAP abi_member_head_size (MAP (vyper_to_abi_type env) tys))` by
     (drule_all abi_decoder_member_infos_layout >> simp[Abbr `H`]) >>
   `mid.cs_next_var <= ceiling.cs_next_var` by decide_tac >>
-  `p+H < dimword (:256)` by
+  `B+p+H < dimword (:256)` by
     (drule_all abi_malformed_entry_nowrap >> strip_tac >>
      drule_all abi_malformed_member_head_capacity >> decide_tac) >>
   drule_all abi_malformed_aggregate_end_guard_fragment >>
