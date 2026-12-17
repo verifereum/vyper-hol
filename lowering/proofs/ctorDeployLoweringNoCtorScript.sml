@@ -2595,7 +2595,7 @@ Proof
       e2eDefsTheory.logs_correspond_def] >>
   Cases_on `MEM tx.target am.pending_deletions`
   >- simp[process_deletions_update_mem, accounts_agree_refl] >>
-  simp[lookup_account_process_deletions_other, accounts_agree_refl]
+  simp[vfmExecutionPropTheory.lookup_account_process_deletions_other, accounts_agree_refl]
 QED
 
 (* Without a constructor, load_contract runs the synthetic empty one, and the

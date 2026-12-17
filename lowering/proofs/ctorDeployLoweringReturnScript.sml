@@ -922,5 +922,5 @@ Proof
      code := (lookup_account tx.target st.accounts).code =
    lookup_account tx.target before.vs_accounts` by
     simp[vfmStateTheory.account_state_component_equality] >>
-  fs[vfmProgTheory.lookup_account_process_deletions_other]
+  fs[vfmExecutionPropTheory.lookup_account_process_deletions_other]
 QED
