@@ -260,6 +260,24 @@ Proof
   qexists_tac `entered` >> simp[]
 QED
 
+Overload inl_boundary_cursor[local] =
+  ``\p i. <|rc_stack := p.bp_stack; rc_params := p.bp_params; rc_prov := p.bp_prov;
+    rc_taint := p.bp_taint; rc_fn := p.bp_fn; rc_inst := i; rc_state := p.bp_state|>``
+
+Triviality inl_boundary_copy_prepend:
+  !k first middle last.
+    inl_reach_copy_steps C 1 first middle /\ inl_reach_copy_steps C k middle last ==>
+    inl_reach_copy_steps C (SUC k) first last
+Proof
+  Induct >- simp[cj 1 inl_reach_copy_steps_def] >>
+  rpt gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`p`,`fuel`,`post`] (MAP_EVERY assume_tac o CONJUNCTS) o
+     PURE_REWRITE_RULE [Once inl_reach_copy_steps_def])) >>
+  `inl_reach_copy_steps C (SUC k) first p` by metis_tac[] >>
+  PURE_ONCE_REWRITE_TAC [inl_reach_copy_steps_def] >>
+  qexistsl_tac [`p`,`fuel`,`post`] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 Triviality inl_first_cut_record_return_tail:
   (!C i s r. finite_step C i s r ==> T) /\
   (!C bb s r. finite_block C bb s r ==>
@@ -270,14 +288,21 @@ Triviality inl_first_cut_record_return_tail:
         MEM (EL k bb.bb_instructions).inst_opcode [ASSIGN; JMP]) /\
       enters_block fn post entered /\ active_inst fn next entered /\
       lower_budget_path F (D,lo,explicit,C) root h marks p ==>
-      ?tail marks' q.
+      ?tail marks' q first last tfuel.
         tail <> [] /\
         (case HD tail of BudgetStep k pre i fuel result dst => pre = p | _ => F) /\
         EVERY (\event. case event of
           BudgetStep k pre i fuel result dst => MEM i.inst_opcode [ASSIGN; JMP]
           | _ => F) tail /\
         lower_budget_path F (D,lo,explicit,C) root (h ++ tail) marks' q /\
-        q.bp_fn = fn /\ q.bp_stack = p.bp_stack /\ q.bp_state = entered) /\
+        q.bp_fn = fn /\ q.bp_stack = p.bp_stack /\ q.bp_state = entered /\
+        inl_reach_active (inl_boundary_cursor p first) /\
+        inl_reach_copy_steps C (PRE (LENGTH tail)) (inl_boundary_cursor p first) last /\
+        inl_reach_active last /\ last.rc_inst.inst_opcode = JMP /\
+        step_inst tfuel C last.rc_inst last.rc_state = OK post /\
+        q.bp_params = last.rc_params /\
+        q.bp_prov = entry_prov fn post last.rc_prov /\
+        q.bp_taint = entry_taint_vars fn post last.rc_taint) /\
   (!C fn s r. finite_run C fn s r ==> T)
 Proof
   ho_match_mp_tac finite_step_strongind >> simp[] >> rpt conj_tac
@@ -292,7 +317,9 @@ Proof
       `step_inst n C i p.bp_state = OK post` by simp[] >>
       drule_all inl_boundary_record_block >>
       disch_then (qx_choosel_then [`tm`,`q`] strip_assume_tac) >>
-      qexistsl_tac [`[BudgetStep (LENGTH h) p i n (OK post) q]`,`tm`,`q`] >> fs[])
+      qexistsl_tac [`[BudgetStep (LENGTH h) p i n (OK post) q]`,`tm`,`q`,
+        `i`,`inl_boundary_cursor p i`,`n`] >>
+      gvs[inl_reach_copy_steps_def, inl_reach_active_def, is_terminator_def])
   >- (rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >> gvs[] >>
       rename1 `finite_step C i p.bp_state (OK mid)` >>
       `active_inst p.bp_fn i p.bp_state` by
@@ -305,16 +332,29 @@ Proof
       drule_all finite_step_nonterminator_control >> strip_tac >>
       drule (cj 1 finite_execution_realizable) >> strip_tac >>
       `step_inst n C i p.bp_state = OK mid` by simp[] >>
-      drule_all inl_room_record_value_step >>
+      drule_all inl_room_record_value_ghosts >>
       disch_then (qx_choosel_then [`tm`,`q`] strip_assume_tac) >>
       first_x_assum (qspecl_then [`entered`,`next`,`D`,`lo`,`explicit`,
         `root`,`h ++ [BudgetStep (LENGTH h) p i n (OK mid) q]`,`tm`,`q`] mp_tac) >>
       impl_tac >- simp[] >>
-      disch_then (qx_choosel_then [`tail`,`tm'`,`q'`] strip_assume_tac) >>
+      disch_then (qx_choosel_then [`tail`,`tm'`,`q'`,`first`,`last`,`tfuel`]
+        (MAP_EVERY assume_tac o CONJUNCTS)) >>
       qpat_x_assum `lower_budget_path F _ root ((_ ++ [_]) ++ tail) tm' q'`
         (assume_tac o REWRITE_RULE [APPEND] o ONCE_REWRITE_RULE [GSYM APPEND_ASSOC]) >>
-      qexistsl_tac [`BudgetStep (LENGTH h) p i n (OK mid) q::tail`,`tm'`,`q'`] >>
-      fs[]) >>
+      `inl_reach_copy_steps C 1 (inl_boundary_cursor p i) (inl_boundary_cursor q first)` by
+        (PURE_ONCE_REWRITE_TAC [arithmeticTheory.ONE] >>
+         simp_tac (srw_ss()) [inl_reach_copy_steps_def, inl_reach_active_def] >>
+         qexistsl_tac [`n`,`mid`] >> gvs[is_terminator_def, inl_reach_active_def]) >>
+      `inl_reach_copy_steps C (PRE (LENGTH tail)) (inl_boundary_cursor q first) last` by
+        (BETA_TAC >> qpat_assum `q.bp_state = _` (PURE_ONCE_REWRITE_TAC o single) >>
+         first_assum ACCEPT_TAC) >>
+      drule_all inl_boundary_copy_prepend >> strip_tac >>
+      `SUC (PRE (LENGTH tail)) = LENGTH tail` by (Cases_on `tail` >> fs[]) >>
+      RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) [MEM, inl_reach_active_def,
+        ASSUME ``SUC (PRE (LENGTH (tail:lower_budget_event list))) = LENGTH tail``]) >>
+      qexistsl_tac [`BudgetStep (LENGTH h) p i n (OK mid) q::tail`,`tm'`,`q'`,
+        `i`,`last`,`tfuel`] >>
+      simp[inl_reach_active_def] >> metis_tac[]) >>
   rpt strip_tac >> gvs[]
 QED
 
@@ -348,8 +388,15 @@ Triviality inl_first_cut_record_flat_return:
   enters_block tp.bp_fn tpost entered /\ active_inst tp.bp_fn next entered /\
   (!sp dst. MEM (sp,dst) [(p,tp);(q,tp with bp_state := entered)] ==>
     inl_boundary_splice_position site sp dst) ==>
-  ?tail tq tmarks'.
+  ?tail tq tmarks' first last jf.
     tq.bp_fn = tp.bp_fn /\ tq.bp_stack = tp.bp_stack /\ tq.bp_state = entered /\
+    inl_reach_active (inl_boundary_cursor tp first) /\
+    inl_reach_copy_steps C' (PRE (LENGTH tail)) (inl_boundary_cursor tp first) last /\
+    inl_reach_active last /\ last.rc_inst.inst_opcode = JMP /\
+    step_inst jf C' last.rc_inst last.rc_state = OK tpost /\
+    tq.bp_params = last.rc_params /\
+    tq.bp_prov = entry_prov tp.bp_fn tpost last.rc_prov /\
+    tq.bp_taint = entry_taint_vars tp.bp_fn tpost last.rc_taint /\
     lower_budget_path F (D,lo,explicit,C') troot (th ++ tail) tmarks' tq /\
     inl_splice_recorded_path C C' site root troot
       (h ++ [BudgetReturn (LENGTH h) p i fuel ret post bound q])
@@ -373,7 +420,8 @@ Proof
   disch_then (qspecl_then [`entered`,`next`,`D`,`lo`,
     `explicit`,`troot`,`th`,`tmarks`,`tp`] mp_tac) >>
   impl_tac >- simp[] >>
-  disch_then (qx_choosel_then [`tail`,`tm`,`tq`] strip_assume_tac) >>
+  disch_then (qx_choosel_then [`tail`,`tm`,`tq`,`first`,`last`,`jump_fuel`]
+    (MAP_EVERY assume_tac o CONJUNCTS)) >>
   qpat_x_assum `!sp dst. MEM _ _ ==> _` (fn th =>
     MAP_EVERY (strip_assume_tac o SIMP_RULE (srw_ss()) [] o C Q.SPECL th)
       [[`p`,`tp`],[`q`,`tp with bp_state := entered`]]) >>
@@ -383,13 +431,12 @@ Proof
     "ord pre j jf tret tend restored dst"]
   >- (RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >>
       qpat_x_assum `pre = tp` SUBST_ALL_TAC >>
-      qexistsl_tac [`BudgetStep ord tp j jf res dst::more`,`tq`,`tm`] >>
-      conj_tac >-
-        (qpat_assum `tq.bp_fn = tp.bp_fn` (fn eq =>
-           qpat_assum `tp.bp_fn = site.site_target` (ACCEPT_TAC o TRANS eq))) >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      conj_tac >- first_assum ACCEPT_TAC >>
-      conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl_tac [`BudgetStep ord tp j jf res dst::more`,`tq`,`tm`,`first`,`last`,`jump_fuel`] >>
+      qpat_assum `tp.bp_fn = site.site_target` (fn eq =>
+        RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) [eq]) >>
+        PURE_ONCE_REWRITE_TAC [eq] >> assume_tac eq) >>
+      simp_tac (srw_ss()) [] >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
       irule inl_splice_recorded_path_edge >> simp[] >>
       conj_tac >- (qexistsl_tac [`D`,`lo`,`explicit`,`marks`,`tm`] >> simp[]) >>
       rpt gen_tac >> rpt strip_tac >> gvs[]) >>
