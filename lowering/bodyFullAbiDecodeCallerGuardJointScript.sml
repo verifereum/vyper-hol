@@ -131,6 +131,7 @@ Theorem abi_decode_caller_guard_joint:
        abi_decoder_operand_live header_st.cs_next_var hi /\
        eval_operand hi v = eval_operand hi u /\
        op_prov Gh hi = op_prov Gp hi /\ op_taint tnh hi = op_taint tnp hi /\
+       op_prov Gh src = op_prov Gp src /\
        v.vs_memory = s.vs_memory /\ v.vs_allocas = s.vs_allocas /\
        v.vs_alloca_next = s.vs_alloca_next /\
        state_frame v = state_frame (s with vs_inst_idx := v.vs_inst_idx) /\
@@ -287,6 +288,10 @@ Resume abi_decode_caller_guard_joint[success]:
     (Cases_on `hi` >>
      fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def,
         eval_operand_def, op_prov_def, op_taint_def, GSYM loweringStateRelDefsTheory.not_fresh_at_def]) >>
+  `op_prov G' src = op_prov Gp src` by
+    (qpat_assum `src = Var input` SUBST1_TAC >>
+     fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, op_prov_def,
+        GSYM loweringStateRelDefsTheory.not_fresh_at_def]) >>
   Q_TAC (C SUBGOAL_THEN ASSUME_TAC) `?p. src = Var p /\
     abi_decode_ptr_window G' tn' v p (n2w (b+32)) (LENGTH input_bytes)`
   >- (qexists_tac `input` >> asm_rewrite_tac[]) >>

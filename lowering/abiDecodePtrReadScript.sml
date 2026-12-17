@@ -8,7 +8,7 @@ Ancestors
   venomExecSemantics venomInst words arithmetic finite_map emitHelper compileEnv fragGasPathPtr
   exprSimAccounts freshWrites fragExec stateFrame fragGasSeqPtr
   abiDecodePtrEmit assignTuplePtrCopyLen
-  fragExecMem instMemFrontier
+  fragExecMem instMemFrontier logInstSeqPtr[qualified,ignore_grammar]
 
 Theorem abi_decode_relative_load_mem_ok:
   compile_abi_dec_addr (Var src) pos sa = (addr,sb) /\
@@ -35,6 +35,32 @@ Proof
     step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def, exec_read1_def,
     eval_operand_def, below_frontier_MLOAD, lookup_var_def, update_var_def,
     FLOOKUP_UPDATE]
+QED
+
+Theorem abi_decode_end_operand_add:
+  emit_op ADD [Var src;len] sa = (hi,sb) /\
+  eval_operand (Var src) s = SOME aw /\ eval_operand len s = SOME nw /\
+  op_taint tn (Var src) = {} /\ op_taint tn len = {} /\
+  op_prov G len = NONE /\ not_fresh_at sa src /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  inst_seq_ptr D 0 ctx func PG G tn (emitted_insts sa sb) s G' tn' ==>
+  abi_decode_end_operand G' tn' (Var src) hi
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `emit_op ADD _ _ = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
+  qpat_x_assum `hi = Var _` SUBST_ALL_TAC >>
+  mp_tac (Q.INST [`opc` |-> `ADD`, `f` |-> `word_add`, `left` |-> `Var src`,
+    `right` |-> `len`, `D` |-> `D`, `PG` |-> `PG`, `fn` |-> `func`,
+    `sa` |-> `sa`, `out` |-> `STRING #"%" (toString sa.cs_next_var)`,
+    `sb` |-> `sb`, `s` |-> `s`, `a` |-> `aw`,
+    `b` |-> `nw`, `tn` |-> `tn`, `ctx` |-> `ctx`, `G` |-> `G`]
+    logInstSeqPtrTheory.emit_copy_len_binop_seq_ptr) >>
+  (impl_tac >- simp[]) >>
+  disch_then (qx_choosel_then [`H`, `th`, `t`] (map_every assume_tac o CONJUNCTS)) >>
+  `H = G' /\ th = tn'` by metis_tac[inst_seq_ptr_ghost_unique] >> gvs[] >>
+  qpat_assum `!p. not_fresh_at sa p ==> _` (qspec_then `src` strip_assume_tac) >>
+  Cases_on `op_prov G (Var src)` >>
+  fs[abi_decode_end_operand_def, first_prov_def, op_prov_def]
 QED
 
 Theorem abi_decode_ptr_relative_window:

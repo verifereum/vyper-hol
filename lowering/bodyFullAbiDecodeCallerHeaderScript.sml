@@ -32,6 +32,7 @@ Theorem caller_header_end_add[local]:
     ghost_kept_at lo ce es0 origin G0 tn0 s0 Gp tnp) /\
   abi_decode_ptr_window Gp tnp u input (n2w a) n /\
   eval_operand len u = SOME (n2w n) /\ op_taint tnp len = {} /\
+  op_prov Gp len = NONE /\ not_fresh_at sa input /\
   a+n < dimword (:256) ==>
   ?v Gq tnq.
     (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
@@ -40,6 +41,7 @@ Theorem caller_header_end_add[local]:
     ~v.vs_halted /\ v.vs_current_bb = sb.cs_current_bb /\
     v.vs_inst_idx = LENGTH sb.cs_current_insts /\
     eval_operand hi v = SOME (n2w (a+n)) /\
+    abi_decode_end_operand Gq tnq (Var input) hi /\
     abi_decoder_operand_live sb.cs_next_var hi /\
     v.vs_memory = u.vs_memory /\ v.vs_allocas = u.vs_allocas /\
     v.vs_alloca_next = u.vs_alloca_next /\
@@ -106,6 +108,13 @@ Proof
        (fn th => simp[GSYM th, NoAsms])) >>
   `state_frame t = state_frame (u with vs_inst_idx := t.vs_inst_idx)` by
     simp[state_frame_def, venom_state_component_equality] >>
+  `eval_operand (Var input) u = SOME (n2w a) /\ op_taint tnp (Var input) = {}` by
+    (fs[abi_decode_ptr_window_def, ptr_covers_def, eval_operand_def] >> gvs[]) >>
+  `abi_decode_end_operand G' tn' (Var input) hi` by
+    (MATCH_MP_TAC (Q.INST [`D` |-> `D0`, `G` |-> `Gp`, `PG` |-> `PG`,
+       `aw` |-> `n2w a`, `ctx` |-> `ctx`, `func` |-> `fn`, `len` |-> `len`,
+       `nw` |-> `n2w n`, `s` |-> `u`, `sa` |-> `sa`, `sb` |-> `sb`,
+       `tn` |-> `tnp`] abi_decode_end_operand_add) >> simp[]) >>
   qexistsl [`t`, `G'`, `tn'`] >>
   `abi_decoder_operand_live sb.cs_next_var hi` by metis_tac[abi_decoder_operand_live_emit] >>
   `eval_operand hi t = SOME (n2w (a+n))` by
@@ -167,6 +176,7 @@ Theorem abi_decode_caller_header_joint:
        abi_decoder_operand_live header_st.cs_next_var (FST (SND inputs)) /\
        abi_decoder_operand_live header_st.cs_next_var (SND (SND inputs)) /\
        eval_operand (SND (SND inputs)) u = SOME (n2w (b+32+LENGTH input_bytes)) /\
+       abi_decode_end_operand Gh tnh (FST (SND inputs)) (SND (SND inputs)) /\
        u.vs_memory = s.vs_memory /\ u.vs_allocas = s.vs_allocas /\
        u.vs_alloca_next = s.vs_alloca_next /\
        state_frame u = state_frame (s with vs_inst_idx := u.vs_inst_idx) /\
@@ -214,6 +224,8 @@ Proof
               LESS_EQ_TRANS] >>
   qpat_assum `?input. src = Var input /\ _` strip_assume_tac >>
   qpat_x_assum `src = Var input` SUBST_ALL_TAC >>
+  `not_fresh_at sb input` by
+    fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def] >>
   mp_tac (Q.INST [`sa` |-> `sb`, `sb` |-> `end_st`, `a` |-> `b+32`,
      `n` |-> `LENGTH (input_bytes:word8 list)`] caller_header_end_add) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
@@ -269,6 +281,8 @@ Proof
   qpat_x_assum `(?v. r = Abort Revert_abort v) \/ _`
     (DISJ_CASES_THEN (qx_choose_then `ret` (map_every assume_tac o CONJUNCTS))) >-
     (disj1_tac >> qexists_tac `ret` >> first_assum ACCEPT_TAC) >>
+  `abi_decode_end_operand Gh tnh (Var input) hi` by
+    fs[abi_decode_end_operand_def] >>
   disj2_tac >> qexistsl_tac [`ret`, `input`] >>
   qpat_assum `?x. Var input = Var x /\ abi_decode_ptr_window Gh tnh ret x _ _`
     (assume_tac o SIMP_RULE (srw_ss()) []) >>
