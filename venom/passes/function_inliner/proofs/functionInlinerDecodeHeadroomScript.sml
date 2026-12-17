@@ -139,6 +139,32 @@ Definition inl_decode_no_stale_reads_def:
     else inl_decode_suffix_no_stale_reads discarded (inst::rest))
 End
 
+Triviality inl_union_diff:
+  (left UNION right) DIFF removed = (left DIFF removed) UNION (right DIFF removed)
+Proof
+  simp[EXTENSION] >> metis_tac[]
+QED
+
+Triviality inl_decode_suffix_no_stale_reads_union:
+  !code left right.
+    inl_decode_suffix_no_stale_reads left code /\
+    inl_decode_suffix_no_stale_reads right code ==>
+    inl_decode_suffix_no_stale_reads (left UNION right) code
+Proof
+  Induct >> simp[inl_decode_suffix_no_stale_reads_def] >>
+  rpt gen_tac >>
+  Cases_on `inl_has_decode_assert (h::code)` >>
+  simp[inl_union_diff] >> metis_tac[]
+QED
+
+Theorem inl_decode_no_stale_reads_union:
+  inl_decode_no_stale_reads left code /\ inl_decode_no_stale_reads right code ==>
+  inl_decode_no_stale_reads (left UNION right) code
+Proof
+  Cases_on `code` >> simp[inl_decode_no_stale_reads_def, inl_union_diff] >>
+  rw[] >> metis_tac[inl_decode_suffix_no_stale_reads_union]
+QED
+
 Triviality inl_decode_run_has_assert:
   !code s. pure_decode_run code s ==> inl_has_decode_assert code
 Proof

@@ -839,6 +839,34 @@ Proof
   mp_tac inl_decode_forward_room_from_headroom >> asm_rewrite_tac[]
 QED
 
+Theorem inl_decode_forward_room_from_opening:
+  inl_scratch_live_values {} saved dyn f t opening_fmp /\
+  (!id b c z. FLOOKUP sites id = SOME (b,c,z) ==> c+z < 2 ** 254) /\
+  (!b z c. FLOOKUP saved (b,z) = SOME c ==> c+z <= w2n opening_fmp) /\
+  (!b c. FLOOKUP dyn (b,0) <> SOME c) /\
+  w2n opening_fmp < 2 ** 254 ==>
+  inl_decode_forward_room sites dyn f t
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  simp_tac bool_ss [inl_decode_forward_room_def] >>
+  conj_tac >- metis_tac[inl_decode_span_room_small] >>
+  conj_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `z <> 0` by (strip_tac >> gvs[] >> metis_tac[]) >>
+      `FLOOKUP saved (b,z) = SOME c` by
+        (qpat_assum `inl_scratch_live_values {} _ _ _ _ _`
+          (mp_tac o Q.SPECL [`v`, `x`, `b`, `z`] o
+            REWRITE_RULE [inl_scratch_live_values_def]) >> simp[]) >>
+      first_x_assum drule >> strip_tac >>
+      irule inl_decode_span_room_small >> decide_tac) >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `inl_scratch_live_values {} _ _ _ _ _`
+    (mp_tac o Q.SPECL [`v`, `x`, `b`, `0`] o REWRITE_RULE [inl_scratch_live_values_def]) >>
+  simp[] >> strip_tac >>
+  qexists_tac `d` >> simp[] >>
+  irule inl_decode_span_room_small >> decide_tac
+QED
+
 Triviality inl_decode_forward_value:
   inl_vars_agree sites dyn f t /\ f.if_tvar = tn.t_var /\
   occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov /\
