@@ -4,13 +4,16 @@ Ancestors
   bodyFullAbiDecodeArrayScratch
   abiDecoderCoherence exprLowering vyperTypeSystem
   abiDecodeRanges valueEncodingProps vyperValue words arithmetic
-  abiDecoderBulk abiDecoderDynarrayPrefix abiDecoderArrayLoopInit
+  abiDecoderBulk abiDecoderDynarrayPrefix abiDecoderDynarrayMemoryPrefix
+  abiDecoderArrayLoopInit abiDecoderPrimitiveArrayMemoryInit
   abiDecoderIndexInit abiDecoderRecursiveArray abiEncoderChildContext
   emitHelperProps exprLoweringProps
   abiDecoderReentry fragExec fragGasOriginPtrLoop fragGasPath
   compileEnv emitHelper venomExecSemantics venomInst
   abiDecoderContract abiDecoderComposition abiEncoder loweringStateRelDefs
   normalizationPrefixPtr typedSArrayDynSafety valueEncodingTyping
+  abiMalformedEntryProps[qualified,ignore_grammar]
+  abiDecodePtrMemberFrame decodeAbortDefs
   exprSimAggregateEncoding pred_set
   bodyFullAbiDecodeCutPath
 Libs
@@ -19,34 +22,42 @@ Libs
   bodyFullAbiDecodeCutPathLib bodyFullAbiDecodeCutArraySyntaxLib
 
 Theorem array_compile_phases[local]:
-  !dst src input hi ei asz msz dyn maxn start finish.
-  compile_abi_decode_to_buf dst src MLOAD (Var input) hi
+  !dst src base_op hi ei asz msz dyn maxn start finish.
+  compile_abi_decode_to_buf dst src MLOAD base_op hi
     (DecDynArray ei asz msz dyn maxn) start = ((),finish) ==>
   ?addr sg cnt sh.
-    abi_decode_dynarray_position_prefix src MLOAD (Var input) hi maxn asz start = (addr,sg) /\
+    abi_decode_dynarray_memory_prefix src base_op hi maxn asz start = (addr,sg) /\
     abi_decode_array_header dst addr MLOAD sg = (cnt,sh) /\
     (if ~dyn /\ ~dec_info_needs_clamp ei then
-       abi_decode_bulk_payload dst src cnt msz MLOAD (Var input) sh = ((),finish)
+       abi_decode_bulk_payload dst src cnt msz MLOAD base_op sh = ((),finish)
      else ?ip sl. abi_decode_index_init sh = (ip,sl) /\
-       compile_abi_decode_dyn_loop dst src MLOAD (Var input) hi ei asz msz ip cnt sl =
+       compile_abi_decode_dyn_loop dst src MLOAD base_op hi ei asz msz ip cnt sl =
          ((),finish))
 Proof
   rpt gen_tac >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   Cases_on `dyn \/ dec_info_needs_clamp ei`
-  >- (strip_tac >> drule_all abi_decode_loop_array_trace >> strip_tac >>
-      drule abi_decode_array_loop_init_trace >> strip_tac >>
+  >- (strip_tac >> drule_all abi_decode_memory_loop_array_trace >> strip_tac >>
+      drule abi_decode_memory_array_loop_init_trace >> strip_tac >>
       qexistsl [`addr`, `guard_st`, `cnt`, `header_st`] >> gvs[] >> metis_tac[]) >>
   `~dyn /\ ~dec_info_needs_clamp ei` by metis_tac[] >>
   `dyn = F` by simp[] >>
+  `hi = Lit 0w ==> abi_decode_dynarray_position_prefix src MLOAD base_op hi maxn asz =
+                    abi_decode_dynarray_memory_prefix src base_op hi maxn asz` by
+    simp[abi_decode_dynarray_position_prefix_def, abi_decode_dynarray_memory_prefix_def,
+         abiDecoderBytesBoundTheory.abi_decode_bytes_head_def,
+         abiDecoderDynarrayBoundTheory.abi_decode_dynarray_payload_guard_def,
+         abiDecoderDynarrayBoundTheory.abi_decode_dynarray_memory_end_guard_def,
+         FUN_EQ_THM, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   asm_simp_tac (srw_ss()) [abi_decode_bulk_phases, abi_decode_bulk_body_def, comp_bind_def] >>
-  Cases_on `abi_decode_dynarray_position_prefix src MLOAD (Var input) hi maxn asz start` >>
-  rename1 `abi_decode_dynarray_position_prefix _ _ _ _ _ _ _ = (addr,sg)` >>
-  Cases_on `abi_decode_array_header dst addr MLOAD sg` >> simp[LET_THM]
+  Cases_on `abi_decode_dynarray_memory_prefix src base_op hi maxn asz start` >>
+  rename1 `abi_decode_dynarray_memory_prefix _ _ _ _ _ _ = (addr,sg)` >>
+  Cases_on `abi_decode_array_header dst addr MLOAD sg` >>
+  Cases_on `hi = Lit 0w` >> gvs[LET_THM]
 QED
 
 Theorem array_prepare_straight[local]:
-  abi_decode_dynarray_position_prefix src MLOAD (Var input) hi maxn asz start = (addr,sg) /\
+  abi_decode_dynarray_memory_prefix src base_op hi maxn asz start = (addr,sg) /\
   abi_decode_array_header dst addr MLOAD sg = (cnt,sh) ==>
   sh.cs_blocks = start.cs_blocks /\ sh.cs_current_bb = start.cs_current_bb /\
   inst_extends start sh /\
@@ -55,7 +66,7 @@ Theorem array_prepare_straight[local]:
 Proof
   strip_tac >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+  drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
   drule_all abi_decode_array_header_shape >> strip_tac >>
   `emitted_insts start sh = emitted_insts start sg ++ emitted_insts sg sh` by
     (irule exprLoweringPropsTheory.emitted_insts_append >>
@@ -66,7 +77,7 @@ Proof
 QED
 
 Theorem array_bulk_payload_layout[local]:
-  abi_decode_bulk_payload dst src cnt msz MLOAD (Var input) sa = ((),sf) ==>
+  abi_decode_bulk_payload dst src cnt msz MLOAD (Lit 0w) sa = ((),sf) ==>
   cs_extends sa sf /\ sf.cs_blocks = sa.cs_blocks /\
   sf.cs_current_bb = sa.cs_current_bb /\ inst_extends sa sf /\
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
@@ -83,10 +94,30 @@ Proof
 QED
 
 Theorem array_bulk_payload_extends[local]:
-  abi_decode_bulk_payload dst src cnt msz MLOAD (Var input) sa = ((),sf) ==>
+  abi_decode_bulk_payload dst src cnt msz MLOAD (Lit 0w) sa = ((),sf) ==>
   cs_extends sa sf
 Proof
   strip_tac >> drule array_bulk_payload_layout >> simp[]
+QED
+
+Theorem array_prepare_counters[local]:
+  abi_decode_dynarray_memory_prefix src (Lit 0w) (Var hi) maxn asz start = (addr,sg) /\
+  abi_decode_array_header dst addr MLOAD sg = (cnt,sh) ==>
+  start.cs_next_var <= sh.cs_next_var /\ start.cs_next_id <= sh.cs_next_id
+Proof
+  strip_tac >>
+  `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
+  drule_all abi_decode_array_header_shape >> strip_tac >>
+  qpat_assum `abi_decode_dynarray_memory_prefix _ _ _ _ _ _ = _` mp_tac >>
+  simp[NoAsms, abi_decode_dynarray_memory_prefix_trace,
+    abiDecoderRangeTheory.compile_abi_dec_addr_zero, abi_decode_dynarray_memory_end_guard_eq,
+    abiDecoderDynarrayBoundTheory.abi_decode_dynarray_end_guard_def,
+    abiDecoderDynarrayBoundTheory.abi_decode_dynarray_end_def,
+    abiDecoderGuardsTheory.abi_decode_count_guard_def,
+    abiDecoderGuardTheory.abi_decode_le_guard_def, compile_abi_decode_end_check_def,
+    comp_bind_def, comp_ignore_bind_def, comp_return_def, emit_op_def, emit_void_def,
+    fresh_var_def, fresh_id_def, emit_def] >>
+  strip_tac >> qpat_x_assum `_ = sg` (SUBST_ALL_TAC o SYM) >> simp[]
 QED
 
 (* Both suffixes return the indexed certificate and the clean count at
@@ -193,13 +224,49 @@ Proof
      rewrite_tac[valueEncodingTheory.type_memory_size_def] >>
      qpat_assum `elem_mem_sz = type_memory_size ev` (rewrite_tac o single o SYM) >>
      qpat_assum `output_base + output_cap < dimword (:256)` mp_tac >> decide_tac) >>
+  `output_base + output_cap < 2 ** 254` by
+    (qpat_assum `?H. V H` (qx_choose_then `H0` assume_tac) >>
+     `stmt_state_rel H0 ctx fn ce cx es s` by
+       (qpat_assum `!H. V H ==> stmt_state_rel H ctx fn ce cx es s /\ _`
+          (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
+     qpat_assum `stmt_state_rel H0 ctx fn ce cx es s` (fn rel =>
+       qpat_assum `FLOOKUP s.vs_allocas output_id = SOME (output_base,output_cap)`
+         (fn site => ACCEPT_TAC (MATCH_MP
+           (SPEC_ALL abiMalformedEntryPropsTheory.abi_decode_source_alloca_bound)
+           (CONJ rel site))))) >>
+  `max_count * elem_abi_sz < 2 ** 254` by
+    (`max_count * elem_abi_sz <= max_count * elem_mem_sz` by simp[LE_MULT_LCANCEL] >>
+     qpat_assum `d + type_memory_size tv <= _` mp_tac >>
+     qpat_assum `tv = ArrayTV ev _` (rewrite_tac o single) >>
+     rewrite_tac[valueEncodingTheory.type_memory_size_def] >>
+     qpat_assum `elem_mem_sz = type_memory_size ev` (rewrite_tac o single o SYM) >>
+     decide_tac) >>
   qpat_x_assum `?p. dst = Var p /\ _` (qx_choose_then `dp` strip_assume_tac) >>
   qpat_x_assum `dst = Var dp` SUBST_ALL_TAC >>
-  qpat_x_assum `base_op = Var input` SUBST_ALL_TAC >>
+  qpat_x_assum `base_op = Lit 0w` SUBST_ALL_TAC >>
   qpat_x_assum `load_opc = MLOAD` SUBST_ALL_TAC >>
-  qpat_x_assum `?off h. eval_operand _ s = SOME (n2w off) /\
-      _ /\ off < dimword (:256) /\ h <= LENGTH input_bytes`
-    (qx_choose_then `off` (qx_choose_then `h` strip_assume_tac)) >>
+  qpat_x_assum `?sp hp off h ib isz. src_op = Var sp /\ _`
+    (qx_choosel_then [`src_var`, `hi_var`, `src_abs`, `hi_abs`, `ib`, `isz`]
+      (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `?off h. eval_operand src_op s = SOME (n2w (w2n input_word+off)) /\
+      eval_operand hi_op s = SOME (n2w (w2n input_word+h)) /\ P off h`
+    (qx_choosel_then [`off`,`h`] (map_every assume_tac o CONJUNCTS)) >>
+  `w2n input_word+h < dimword (:256) /\ hi_abs < dimword (:256)` by
+    (qpat_assum `h <= LENGTH input_bytes` mp_tac >>
+     qpat_assum `hi_abs <= w2n input_word+LENGTH input_bytes` mp_tac >>
+     qpat_assum `w2n input_word+LENGTH input_bytes < dimword (:256)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+  `w2n input_word+off = src_abs /\ w2n input_word+h = hi_abs` by
+    (conj_tac
+     >- (Q.UNDISCH_TAC `eval_operand src_op s = SOME (n2w src_abs)` >>
+         asm_simp_tac bool_ss [optionTheory.SOME_11, wordsTheory.n2w_11, LESS_MOD])
+     >> Q.UNDISCH_TAC `eval_operand hi_op s = SOME (n2w hi_abs)` >>
+     asm_simp_tac bool_ss [optionTheory.SOME_11, wordsTheory.n2w_11, LESS_MOD]) >>
+  `!bb v. h < off+32 /\ hi_op = Var v /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+    anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) v` by
+    (qpat_assum `(?a b c d e. DecDynArray _ _ _ _ _ = DecDynArray a b c d e) ==> P`
+       mp_tac >> simp[]) >>
   qpat_assum `tv = ArrayTV ev _` SUBST_ALL_TAC >>
   drule array_compile_phases >>
   disch_then (qx_choose_then `addr` (qx_choose_then `sg`
@@ -228,18 +295,38 @@ Proof
           abi_decoder_older_vars_def, not_fresh_at_def]) >>
   `ptr_covers G tn dp s (type_memory_size (ArrayTV ev (Dynamic max_count)))` by
     (qpat_assum `ptr_covers G tn dp s _` mp_tac >> simp[NoAsms]) >>
+  `op_taint tn (Var input) = {}` by
+    (qpat_assum `abi_decode_ptr_window G tn s input _ _` mp_tac >>
+     simp[NoAsms, abi_decode_ptr_window_def, bodyPtrDefsTheory.ptr_covers_def]) >>
   `EVERY (\(aid,q,b,k,bytes). b+k <= d \/
        d + type_memory_size (ArrayTV ev (Dynamic max_count)) <= b) live` by
     (qpat_assum `EVERY (\(aid,p,b,k,bytes). aid < _ /\ (_ \/ _)) live` mp_tac >>
      simp[NoAsms, listTheory.EVERY_MEM] >> disch_tac >>
      qx_gen_tac `entry` >> disch_tac >>
      first_x_assum drule >> PairCases_on `entry` >> simp[]) >>
+  `max_count < dimword (:256)` by
+    (`1 <= elem_mem_sz` by fs[type_memory_size_slots] >>
+     `max_count * 1 <= max_count * elem_mem_sz` by
+       (irule LESS_MONO_MULT2 >> simp[]) >>
+     qpat_assum `d + type_memory_size _ <= output_base+output_cap` mp_tac >>
+     rewrite_tac[valueEncodingTheory.type_memory_size_def] >>
+     qpat_assum `elem_mem_sz = type_memory_size ev` (rewrite_tac o single o SYM) >>
+     qpat_assum `output_base+output_cap < dimword (:256)` mp_tac >>
+     qpat_assum `max_count * 1 <= _` mp_tac >>
+     rewrite_tac[MULT_RIGHT_1] >>
+     qabbrev_tac `span = max_count * elem_mem_sz` >>
+     qabbrev_tac `limit = dimword (:256)` >>
+     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
   mp_tac (Q.INST [`dst` |-> `dp`, `src` |-> `src_op`, `hi` |-> `hi_op`,
                   `tv` |-> `ev`, `maxn` |-> `max_count`, `stride` |-> `elem_abi_sz`,
-                  `guard_st` |-> `sg`, `header_st` |-> `sh`]
+                  `guard_st` |-> `sg`, `header_st` |-> `sh`,
+                  `off` |-> `off`, `h` |-> `h`]
     abi_decode_array_prepare_width_joint) >>
   (impl_tac >-
-    (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+    (BETA_TAC >> asm_simp_tac bool_ss [] >> rpt conj_tac >>
+     rpt strip_tac >> asm_simp_tac bool_ss [] >>
+     FIRST [qexistsl_tac [`src_var`,`hi_var`,`ib`,`isz`] >> asm_simp_tac bool_ss [],
+            first_assum (fn th => drule_all th >> disch_then ACCEPT_TAC)])) >>
   BETA_TAC >>
   disch_then (qx_choose_then `r0` (qx_choose_then `G1` (qx_choose_then `tn1`
     (CONJUNCTS_THEN2 (mk_asm "prep_path")
@@ -269,9 +356,9 @@ Proof
   qpat_x_assum `?t n cvar. r0 = OK t /\ _`
     (qx_choose_then `u` (qx_choose_then `n` (qx_choose_then `cvar`
       (map_every assume_tac o CONJUNCTS)))) >>
-  `start.cs_next_var <= sh.cs_next_var` by
-    (drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
-     drule_all abi_decode_array_header_shape >> strip_tac >> simp[]) >>
+  `start.cs_next_var <= sh.cs_next_var /\ start.cs_next_id <= sh.cs_next_id` by
+    (qpat_assum `hi_op = Var hi_var` SUBST_ALL_TAC >>
+     drule_all array_prepare_counters >> simp[]) >>
   `!x. not_fresh_at start x ==> not_fresh_at sh x` by
     (rpt strip_tac >> irule freshWritesTheory.not_fresh_at_mono >>
      qexists `start` >> simp[]) >>
@@ -279,19 +366,6 @@ Proof
         abi_decoder_operand_live sh.cs_next_var op` by
     (rpt strip_tac >> irule abi_decoder_operand_live_mono >>
      qexists `start.cs_next_var` >> simp[]) >>
-  `max_count < dimword (:256)` by
-    (`1 <= elem_mem_sz` by fs[type_memory_size_slots] >>
-     `max_count * 1 <= max_count * elem_mem_sz` by
-       (irule LESS_MONO_MULT2 >> simp[]) >>
-     qpat_assum `d + type_memory_size _ <= output_base+output_cap` mp_tac >>
-     rewrite_tac[valueEncodingTheory.type_memory_size_def] >>
-     qpat_assum `elem_mem_sz = type_memory_size ev` (rewrite_tac o single o SYM) >>
-     qpat_assum `output_base+output_cap < dimword (:256)` mp_tac >>
-     qpat_assum `max_count * 1 <= _` mp_tac >>
-     rewrite_tac[MULT_RIGHT_1] >>
-     qabbrev_tac `span = max_count * elem_mem_sz` >>
-     qabbrev_tac `limit = dimword (:256)` >>
-     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
   `32+n*elem_mem_sz <= type_memory_size (ArrayTV ev (Dynamic max_count))` by
     (rewrite_tac[valueEncodingTheory.type_memory_size_def] >>
      qpat_assum `elem_mem_sz = type_memory_size ev` (rewrite_tac o single o SYM) >> simp[]) >>
@@ -315,106 +389,6 @@ Proof
   asm_simp_tac bool_ss [] >> disch_tac
   >- suspend "bulk" >>
   suspend "loop"
-QED
-
-Resume abi_decode_array_guarded_decorated[bulk]:
-  asm_x "loop_ih" kall_tac >>
-  `~observe_array` by
-    (disch_tac >> asm "crossing" (strip_assume_tac o UNDISCH) >>
-     drule array_bulk_payload_layout >> strip_tac >> metis_tac[]) >>
-  `elem_abi_sz = elem_mem_sz` by
-    (qpat_assum `~elem_is_dyn ==> _` mp_tac >> simp[]) >>
-  `ptr_covers G1 tn1 dp u (32+n*elem_mem_sz)` by
-    (irule reasonCopySourcePtrTheory.ptr_covers_mono >>
-     qexists `type_memory_size (ArrayTV ev (Dynamic max_count))` >> simp[]) >>
-  `off+32+n*elem_mem_sz <= LENGTH input_bytes` by
-    (qpat_assum `off+32+n*elem_abi_sz <= LENGTH input_bytes` mp_tac >>
-     qpat_assum `elem_abi_sz = elem_mem_sz` (rewrite_tac o single) >> simp[]) >>
-  Q_TAC (fn tm => SUBGOAL_THEN tm ASSUME_TAC)
-    `w2n input_word+LENGTH input_bytes <= d+32 \/ d+32+n*elem_mem_sz <= w2n input_word`
-  >- (qpat_assum `w2n input_word+LENGTH input_bytes <= d \/ d+32+n*elem_mem_sz <= _` mp_tac >>
-      simp[NoAsms]) >>
-  `EVERY (\(aid,p,b,k,bytes). b+k <= d+32 \/ d+32+n*elem_mem_sz <= b) live` by
-    (qpat_assum `EVERY (\(aid,q,b,k,bytes). b+k <= d \/ _) live` mp_tac >>
-     simp_tac bool_ss [listTheory.EVERY_MEM] >> disch_tac >>
-     qx_gen_tac `entry` >> disch_tac >> first_x_assum drule >>
-     PairCases_on `entry` >>
-     CONV_TAC (DEPTH_CONV pairLib.PAIRED_BETA_CONV) >>
-     qpat_assum `32+n*elem_mem_sz <= type_memory_size _` mp_tac >>
-     qabbrev_tac `span = n*elem_mem_sz` >>
-     qabbrev_tac `cap = type_memory_size (ArrayTV ev (Dynamic max_count))` >>
-     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-  `EVERY (\(a,bytes). a+LENGTH bytes <= d+32 \/ d+32+n*elem_mem_sz <= a) protected` by
-    (qpat_assum `EVERY (\(b,bytes). b+LENGTH bytes <= d \/ _) protected` mp_tac >>
-     simp_tac bool_ss [listTheory.EVERY_MEM] >> disch_tac >>
-     qx_gen_tac `entry` >> disch_tac >> first_x_assum drule >>
-     PairCases_on `entry` >>
-     CONV_TAC (DEPTH_CONV pairLib.PAIRED_BETA_CONV) >>
-     qpat_assum `32+n*elem_mem_sz <= type_memory_size _` mp_tac >>
-     qabbrev_tac `span = n*elem_mem_sz` >>
-     qabbrev_tac `cap = type_memory_size (ArrayTV ev (Dynamic max_count))` >>
-     qabbrev_tac `len = LENGTH entry1` >>
-     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
-  `abi_decode_bulk_payload (Var dp) src_op cnt elem_mem_sz MLOAD (Var input) sh = ((),finish')` by
-    (qpat_assum `cnt = Var cvar` (rewrite_tac o single) >>
-     qpat_assum `elem_mem_sz = type_memory_size ev` (rewrite_tac o single) >>
-     first_assum ACCEPT_TAC) >>
-  `abi_decoder_operand_live sh.cs_next_var (Var dp) /\
-   abi_decoder_operand_live sh.cs_next_var (Var input)` by
-    (conj_tac >> qpat_assum `!op. abi_decoder_operand_live start.cs_next_var op ==> _`
-        irule >> first_assum ACCEPT_TAC) >>
-  mp_tac (Q.INST [`sa` |-> `sh`, `sf` |-> `finish'`, `s` |-> `u`,
-                  `G` |-> `G1`, `tn` |-> `tn1`, `src` |-> `src_op`,
-                  `tv` |-> `ev`, `msz` |-> `elem_mem_sz`]
-    abi_decode_array_bulk_robust_conditional) >>
-  (impl_tac >-
-    (BETA_TAC >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  BETA_TAC >>
-  disch_then (qx_choose_then `t` (qx_choose_then `Gf` (qx_choose_then `tnf`
-    (map_every assume_tac o CONJUNCTS)))) >>
-  qexistsl [`OK t`, `Gf`, `tnf`] >>
-  reverse conj_tac >- simp[] >>
-  conj_tac >-
-    (rpt strip_tac >> irule gas_origin_ptr_path_trans >>
-     qexistsl [`G1`, `u`, `tn1`] >> conj_tac
-     >- (asm "prep_path" (qspec_then `DF H` mp_tac) >> simp[]) >>
-     first_x_assum irule) >>
-  conj_tac >-
-    (qx_gen_tac `obs` >> disch_tac >> drule_all fn_has_code_split >> strip_tac >>
-     irule (SRULE [] (Q.INST [`n` |-> `0`, `m` |-> `0`] gas_path_then)) >>
-     qexists `u` >> conj_tac
-     >- (asm "prep_obs" (qspec_then `obs` mp_tac) >> simp[]) >>
-     first_x_assum irule >> simp[]) >>
-  disj1_tac >> qexists `t` >>
-  `!x. not_fresh_at start x ==>
-       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
-       op_taint tnf (Var x) = op_taint tn (Var x)` by
-    (qx_gen_tac `x` >> disch_tac >>
-     `not_fresh_at sh x` by (first_x_assum irule >> first_assum ACCEPT_TAC) >>
-     qpat_assum `!x. not_fresh_at sh x ==> lookup_var x t = _ /\ _`
-       (qspec_then `x` mp_tac) >>
-     qpat_assum `!x. not_fresh_at start x ==> lookup_var x u = _ /\ _`
-       (qspec_then `x` mp_tac) >> simp[]) >>
-  `!i. output_base <= i /\ i < output_base+output_cap /\ i IN tnf.t_mem ==>
-     i IN tn.t_mem` by
-    (qx_gen_tac `i` >> strip_tac >>
-     qpat_assum `!i. output_base <= i /\ _ /\ i IN tn1.t_mem ==> _` irule >>
-     simp[] >> first_x_assum irule >> simp[]) >>
-  `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
-       (i IN tnf.t_mem ==> i IN tn.t_mem)` by
-    (gen_tac >> disch_tac >>
-     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = _ /\ _`
-       (qspec_then `i` (mp_tac o UNDISCH)) >>
-     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`
-       (qspec_then `i` (mp_tac o UNDISCH)) >>
-     simp[]) >>
-  simp_tac bool_ss [] >> rpt conj_tac >>
-  FIRST [first_assum ACCEPT_TAC,
-    match_mp_tac array_robust_from_count >>
-    conj_tac >- simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
-    conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
-    qpat_assum `elem_mem_sz = type_memory_size ev` (rewrite_tac o single o SYM) >>
-    rpt strip_tac >> first_x_assum irule >> simp[]]
 QED
 
 Resume abi_decode_array_guarded_decorated[loop]:
@@ -520,11 +494,7 @@ Resume abi_decode_array_guarded_decorated[loop]:
             (qspecl_then [`a`,`32`] mp_tac) >> simp[Abbr `a`]) >>
        simp[Abbr `a`]) g)) >>
   `start.cs_next_id <= sl.cs_next_id` by
-    (drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
-     drule_all abi_decode_array_header_shape >> strip_tac >>
-     qpat_assum `start.cs_next_id <= sg.cs_next_id` mp_tac >>
-     qpat_assum `sh.cs_next_id = sg.cs_next_id + 2` mp_tac >>
-     qpat_assum `sh.cs_next_id < sl.cs_next_id` mp_tac >> simp[NoAsms]) >>
+    (irule LESS_EQ_TRANS >> qexists_tac `sh.cs_next_id` >> simp[]) >>
   `EVERY (\(aid,p,b,k,bytes). aid < sl.cs_next_id /\
        (b+k <= d \/ d+(32+n*elem_mem_sz) <= b)) live` by
     (qpat_assum `EVERY (\(aid,p,b,k,bytes). aid < start.cs_next_id /\ (_ \/ _)) live` mp_tac >>
@@ -563,11 +533,48 @@ Resume abi_decode_array_guarded_decorated[loop]:
      qabbrev_tac `span = n*elem_abi_sz` >> POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
   `eval_operand (Var dp) u = SOME (n2w d)` by
     (simp_tac bool_ss [venomStateTheory.eval_operand_def] >> first_assum ACCEPT_TAC) >>
-  `?ci cp. MEM ci (fn_insts fn) /\ ci.inst_opcode = ALLOCA /\
-     ci.inst_outputs = [cp] /\ ci.inst_id = sh.cs_next_id /\
-     not_local_ptr ce es.scopes cp` by
-    (qexistsl [`mk_inst sh.cs_next_id ALLOCA [Lit 32w] [counter]`, `counter`] >>
-     conj_tac >- first_assum ACCEPT_TAC >> simp[mk_inst_def]) >>
+  `abi_decode_end_operand G2 tn2 src_op hi_op` by
+    (PURE_REWRITE_TAC [abi_decode_end_operand_def] >>
+     map_every (fn equality => qpat_assum equality (PURE_REWRITE_TAC o single))
+       [`op_prov G2 src_op = op_prov G1 src_op`,
+        `op_prov G2 hi_op = op_prov G1 hi_op`,
+        `op_taint tn2 hi_op = op_taint tn1 hi_op`] >>
+     qpat_assum `abi_decode_end_operand G1 tn1 src_op hi_op`
+       (ACCEPT_TAC o PURE_REWRITE_RULE [abi_decode_end_operand_def])) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp v` by
+    (qpat_assum `?H. V H` (qx_choose_then `H0` assume_tac) >>
+     qpat_assum `!H. V H ==> stmt_state_rel H ctx fn ce cx es v /\ _`
+       (qspec_then `H0` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (MATCH_ACCEPT_TAC o MATCH_MP
+       bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o CONJUNCT1)) >>
+  `!bb. MEM bb fn.fn_blocks /\ bb.bb_label = v.vs_current_bb ==>
+        lookup_block v.vs_current_bb fn.fn_blocks = SOME bb` by
+    (rpt strip_tac >> irule venomExecPropsTheory.MEM_lookup_block >>
+     qpat_assum `ALL_DISTINCT (fn_labels fn)`
+       (assume_tac o PURE_REWRITE_RULE [fn_labels_def]) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  Q.SUBGOAL_THEN `?p q a b base cap.
+     src_op = Var p /\ hi_op = Var q /\
+     ~retpc_var fn p /\ ~retpc_var fn q /\
+     eval_operand src_op v = SOME (n2w a) /\ eval_operand hi_op v = SOME (n2w b) /\
+     FLOOKUP G2 input = SOME (base,cap) /\ FLOOKUP G2 p = SOME (base,cap) /\
+     0 < cap /\ base+cap < 2 ** 254 /\ base <= a /\ a <= base+cap /\
+     base <= b /\ b <= base+cap /\
+     w2n input_word <= a /\ a < dimword (:256) /\
+     w2n input_word <= b /\ b <= w2n input_word+LENGTH input_bytes`
+     assume_tac >-
+    (qpat_assum `?sp hp b cap. src_op = Var sp /\ hi_op = Var hp /\ _` mp_tac >>
+     disch_then (qx_choosel_then [`sp`,`hp`,`site_base`,`site_cap`]
+       (map_every assume_tac o CONJUNCTS)) >>
+     qexistsl [`sp`,`hp`,`w2n input_word+off`,`w2n input_word+h`,`site_base`,`site_cap`] >>
+     qpat_assum `src_op = Var sp` (fn eq =>
+       qpat_assum `op_prov G2 src_op = op_prov G1 src_op`
+         (mp_tac o PURE_REWRITE_RULE [eq, op_prov_def])) >>
+     qpat_assum `op_prov G2 (Var input) = op_prov G1 (Var input)`
+       (mp_tac o PURE_REWRITE_RULE [op_prov_def]) >>
+     qpat_assum `h <= LENGTH input_bytes` mp_tac >>
+     asm_simp_tac bool_ss [TypeBase.case_def_of ``:operand``, LESS_EQ_ADD, LE_ADD_LCANCEL]) >>
   `!name b k. local_region ce es.scopes v name b k ==> cell+32 <= b \/ b+k <= cell` by
     (qpat_assum `!name b sz. local_region ce es.scopes v name b sz ==> b+sz <= cell \/ _`
        mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]) >>
@@ -578,25 +585,26 @@ Resume abi_decode_array_guarded_decorated[loop]:
   disch_then (qspecl_then [`env`,`sf`,`et`,`ev`,`live`,`protected`,`sl`,`finish'`,
       `v`,`G2`,`tn2`,`d`,`sh.cs_next_id`,`counter`,`cell`,`n`,`0`,`srcbase`,`off`,`h`] mp_tac) >>
   (impl_tac >- (conj_tac >-
-    (simp_tac bool_ss [SUB_EQUAL_0, ADD_CLAUSES, ZERO_LESS_EQ] >>
-    rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
-    asm_simp_tac bool_ss [GSYM ADD_ASSOC] >>
-    rpt (FIRST [first_assum ACCEPT_TAC, conj_tac])
-    >- (qexistsl [`mk_inst sh.cs_next_id ALLOCA [Lit 32w] [counter]`, `counter`] >>
-        (conj_tac >- first_assum ACCEPT_TAC) >>
-        simp[mk_inst_def])
-    >- (qpat_assum `elem_mem_sz = type_memory_size ev` (rewrite_tac o single o SYM) >>
-        first_assum ACCEPT_TAC)
-    >- (qpat_assum `w2n input_word+LENGTH input_bytes <= cell \/ cell+32 <= w2n input_word` mp_tac >>
-        POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[])
-    >- (qpat_assum `ip = Var counter` (rewrite_tac o single o SYM) >>
-        first_assum ACCEPT_TAC)
-    >- (qexists `dp` >>
-        qpat_assum `elem_mem_sz = type_memory_size ev` (rewrite_tac o single o SYM) >>
-        simp_tac bool_ss [] >> conj_tac >> first_assum ACCEPT_TAC)
-    >- (qexistsl [`off`,`h`] >> simp_tac bool_ss [] >> conj_tac >> first_assum ACCEPT_TAC)
-    >> qpat_assum `elem_mem_sz = type_memory_size ev` (rewrite_tac o single o SYM)
-    >> rewrite_tac [ADD_ASSOC] >> first_assum ACCEPT_TAC) >>
+    (qpat_assum `srcbase = w2n input_word` (PURE_REWRITE_TAC o single) >>
+     RULE_ASSUM_TAC (PURE_REWRITE_RULE [ADD_ASSOC]) >>
+     simp_tac bool_ss [SUB_EQUAL_0, ADD_CLAUSES, ZERO_LESS_EQ, ADD_ASSOC] >>
+     rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
+     FIRST [
+       asm_simp_tac bool_ss [TypeBase.distinct_of ``:operand``] >> NO_TAC,
+       qexistsl [`mk_inst sh.cs_next_id ALLOCA [Lit 32w] [counter]`, `counter`] >>
+       (conj_tac >- first_assum ACCEPT_TAC) >> simp[mk_inst_def] >> NO_TAC,
+       qpat_assum `elem_mem_sz = type_memory_size ev` (rewrite_tac o single o SYM) >>
+       first_assum ACCEPT_TAC,
+       qpat_assum `w2n input_word+LENGTH input_bytes <= cell \/ cell+32 <= w2n input_word`
+         mp_tac >> POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[],
+       qpat_assum `ip = Var counter` (rewrite_tac o single o SYM) >>
+       first_assum ACCEPT_TAC,
+       map_every (fn eq => qpat_assum eq (PURE_REWRITE_TAC o single))
+         [`src_op = Var src_var`, `hi_op = Var hi_var`, `cnt = Var cvar`,
+          `elem_info = type_to_abi_dec_info sf ce et`,
+          `elem_abi_sz = abi_embedded_static_size ce.ce_struct_fields et`,
+          `elem_mem_sz = type_memory_size ev`] >> first_assum ACCEPT_TAC,
+       qexists `dp` >> asm_simp_tac bool_ss [] >> NO_TAC]) >>
     qpat_assum `observe_array ==> (^array_crossing) sl finish'`
       (ACCEPT_TAC o BETA_RULE))) >>
   disch_then (qx_choose_then `r` (qx_choose_then `Gf` (qx_choose_then `tnf`
@@ -694,6 +702,110 @@ Resume abi_decode_array_guarded_decorated[loop]:
   rpt strip_tac >>
   qpat_assum `!i. 0 <= i /\ i < n ==> !v. value_has_type ev v /\ _ ==> _` irule >>
   simp[]
+QED
+
+Resume abi_decode_array_guarded_decorated[bulk]:
+  asm_x "loop_ih" kall_tac >>
+  `~observe_array` by
+    (disch_tac >> asm "crossing" (strip_assume_tac o UNDISCH) >>
+     drule array_bulk_payload_layout >> strip_tac >> metis_tac[]) >>
+  `elem_abi_sz = elem_mem_sz` by
+    (qpat_assum `~elem_is_dyn ==> _` mp_tac >> simp[]) >>
+  `ptr_covers G1 tn1 dp u (32+n*elem_mem_sz)` by
+    (irule reasonCopySourcePtrTheory.ptr_covers_mono >>
+     qexists `type_memory_size (ArrayTV ev (Dynamic max_count))` >> simp[]) >>
+  `off+32+n*elem_mem_sz <= LENGTH input_bytes` by
+    (qpat_assum `off+32+n*elem_abi_sz <= LENGTH input_bytes` mp_tac >>
+     qpat_assum `elem_abi_sz = elem_mem_sz` (rewrite_tac o single) >> simp[]) >>
+  Q_TAC (fn tm => SUBGOAL_THEN tm ASSUME_TAC)
+    `w2n input_word+LENGTH input_bytes <= d+32 \/ d+32+n*elem_mem_sz <= w2n input_word`
+  >- (qpat_assum `w2n input_word+LENGTH input_bytes <= d \/ d+32+n*elem_mem_sz <= _` mp_tac >>
+      simp[NoAsms]) >>
+  `EVERY (\(aid,p,b,k,bytes). b+k <= d+32 \/ d+32+n*elem_mem_sz <= b) live` by
+    (qpat_assum `EVERY (\(aid,q,b,k,bytes). b+k <= d \/ _) live` mp_tac >>
+     simp_tac bool_ss [listTheory.EVERY_MEM] >> disch_tac >>
+     qx_gen_tac `entry` >> disch_tac >> first_x_assum drule >>
+     PairCases_on `entry` >>
+     CONV_TAC (DEPTH_CONV pairLib.PAIRED_BETA_CONV) >>
+     qpat_assum `32+n*elem_mem_sz <= type_memory_size _` mp_tac >>
+     qabbrev_tac `span = n*elem_mem_sz` >>
+     qabbrev_tac `cap = type_memory_size (ArrayTV ev (Dynamic max_count))` >>
+     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+  `EVERY (\(a,bytes). a+LENGTH bytes <= d+32 \/ d+32+n*elem_mem_sz <= a) protected` by
+    (qpat_assum `EVERY (\(b,bytes). b+LENGTH bytes <= d \/ _) protected` mp_tac >>
+     simp_tac bool_ss [listTheory.EVERY_MEM] >> disch_tac >>
+     qx_gen_tac `entry` >> disch_tac >> first_x_assum drule >>
+     PairCases_on `entry` >>
+     CONV_TAC (DEPTH_CONV pairLib.PAIRED_BETA_CONV) >>
+     qpat_assum `32+n*elem_mem_sz <= type_memory_size _` mp_tac >>
+     qabbrev_tac `span = n*elem_mem_sz` >>
+     qabbrev_tac `cap = type_memory_size (ArrayTV ev (Dynamic max_count))` >>
+     qabbrev_tac `len = LENGTH entry1` >>
+     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+  `abi_decode_bulk_payload (Var dp) src_op cnt elem_mem_sz MLOAD (Lit 0w) sh = ((),finish')` by
+    (qpat_assum `cnt = Var cvar` (rewrite_tac o single) >>
+     qpat_assum `src_op = Var src_var` (rewrite_tac o single) >>
+     qpat_assum `elem_mem_sz = type_memory_size ev` (rewrite_tac o single) >>
+     first_assum ACCEPT_TAC) >>
+  `abi_decoder_operand_live sh.cs_next_var (Var dp) /\
+   abi_decoder_operand_live sh.cs_next_var (Var input)` by
+    (conj_tac >> qpat_assum `!op. abi_decoder_operand_live start.cs_next_var op ==> _`
+        irule >> first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`sa` |-> `sh`, `sf` |-> `finish'`, `s` |-> `u`,
+                  `G` |-> `G1`, `tn` |-> `tn1`, `src` |-> `src_op`,
+                  `tv` |-> `ev`, `msz` |-> `elem_mem_sz`]
+    abi_decode_array_bulk_robust_conditional) >>
+  (impl_tac >-
+    (BETA_TAC >> rpt conj_tac >>
+     FIRST [first_assum ACCEPT_TAC,
+       qpat_assum `?sp hp b cap. src_op = Var sp /\ hi_op = Var hp /\ _` strip_assume_tac >>
+       qexistsl_tac [`sp`,`b`,`cap`] >> asm_rewrite_tac[]])) >>
+  BETA_TAC >>
+  disch_then (qx_choose_then `t` (qx_choose_then `Gf` (qx_choose_then `tnf`
+    (map_every assume_tac o CONJUNCTS)))) >>
+  qexistsl [`OK t`, `Gf`, `tnf`] >>
+  reverse conj_tac >- simp[] >>
+  conj_tac >-
+    (rpt strip_tac >> irule gas_origin_ptr_path_trans >>
+     qexistsl [`G1`, `u`, `tn1`] >> conj_tac
+     >- (asm "prep_path" (qspec_then `DF H` mp_tac) >> simp[]) >>
+     first_x_assum irule) >>
+  conj_tac >-
+    (qx_gen_tac `obs` >> disch_tac >> drule_all fn_has_code_split >> strip_tac >>
+     irule (SRULE [] (Q.INST [`n` |-> `0`, `m` |-> `0`] gas_path_then)) >>
+     qexists `u` >> conj_tac
+     >- (asm "prep_obs" (qspec_then `obs` mp_tac) >> simp[]) >>
+     first_x_assum irule >> simp[]) >>
+  disj1_tac >> qexists `t` >>
+  `!x. not_fresh_at start x ==>
+       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
+       op_taint tnf (Var x) = op_taint tn (Var x)` by
+    (qx_gen_tac `x` >> disch_tac >>
+     `not_fresh_at sh x` by (first_x_assum irule >> first_assum ACCEPT_TAC) >>
+     qpat_assum `!x. not_fresh_at sh x ==> lookup_var x t = _ /\ _`
+       (qspec_then `x` mp_tac) >>
+     qpat_assum `!x. not_fresh_at start x ==> lookup_var x u = _ /\ _`
+       (qspec_then `x` mp_tac) >> simp[]) >>
+  `!i. output_base <= i /\ i < output_base+output_cap /\ i IN tnf.t_mem ==>
+     i IN tn.t_mem` by
+    (qx_gen_tac `i` >> strip_tac >>
+     qpat_assum `!i. output_base <= i /\ _ /\ i IN tn1.t_mem ==> _` irule >>
+     simp[] >> first_x_assum irule >> simp[]) >>
+  `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = mem_bytes_at i 1 s.vs_memory /\
+       (i IN tnf.t_mem ==> i IN tn.t_mem)` by
+    (gen_tac >> disch_tac >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 t.vs_memory = _ /\ _`
+       (qspec_then `i` (mp_tac o UNDISCH)) >>
+     qpat_assum `!i. i < lo ==> mem_bytes_at i 1 u.vs_memory = _ /\ _`
+       (qspec_then `i` (mp_tac o UNDISCH)) >>
+     simp[]) >>
+  simp_tac bool_ss [] >> rpt conj_tac >>
+  FIRST [first_assum ACCEPT_TAC,
+    match_mp_tac array_robust_from_count >>
+    conj_tac >- simp[] >> conj_tac >- first_assum ACCEPT_TAC >>
+    conj_tac >- first_assum ACCEPT_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+    qpat_assum `elem_mem_sz = type_memory_size ev` (rewrite_tac o single o SYM) >>
+    rpt strip_tac >> first_x_assum irule >> simp[]]
 QED
 
 Finalise abi_decode_array_guarded_decorated

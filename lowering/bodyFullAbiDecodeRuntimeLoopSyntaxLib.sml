@@ -8,7 +8,8 @@ open bodyFullAbiDecodeInterfaceTheory abiDecoderLoopSetupTheory abiEncoderTheory
      loweringStateRelDefsTheory wordsTheory listTheory rich_listTheory
      finite_mapTheory arithmeticTheory valueEncodingPropsTheory ptrDisciplineTheory
      abiDecoderCoherenceTheory abiDecoderMemberInfosTheory abiDecoderReentryTheory
-     abiDecoderOffsetTheory abiDecoderExecutionTheory
+     abiDecoderOffsetTheory abiDecoderExecutionTheory abiDecodePtrMemberFrameTheory
+     loweringShapeRulesTheory decodeAbortDefsTheory
 
 val owned_decoder_state = ``\live protected st s G tn.
   alloca_history fn s /\ lo <= s.vs_alloca_next /\
@@ -64,8 +65,8 @@ val loop_resource = ``\anchor j s G tn.
   ptr_covers G tn dst s (32+n*msz) /\
   FLOOKUP G dst = SOME (output_base,output_cap) /\
   output_base <= d /\ d+32+n*msz <= output_base+output_cap /\
-  eval_operand src s = SOME (n2w srcoff) /\
-  eval_operand hi s = SOME (n2w h) /\
+  eval_operand src s = SOME (n2w (w2n input_word+srcoff)) /\
+  eval_operand hi s = SOME (n2w (w2n input_word+h)) /\
   srcoff+32+n*asz <= h /\ h <= LENGTH input_bytes /\
   mem_word_at (w2n input_word+srcoff) s.vs_memory = n2w n /\
   lookup_var counter s = SOME (n2w cell) /\
@@ -78,7 +79,15 @@ val loop_resource = ``\anchor j s G tn.
   lo <= cell /\
   (!name b k. local_region ce es.scopes s name b k ==>
     cell+32 <= b \/ b+k <= cell) /\
-  op_prov G src = NONE /\ op_prov G hi = NONE /\
+  (?sp hp b cap. src = Var sp /\ hi = Var hp /\
+    ~retpc_var fn sp /\ ~retpc_var fn hp /\
+    FLOOKUP G input = SOME (b,cap) /\ FLOOKUP G sp = SOME (b,cap) /\
+    0 < cap /\ b+cap < 2 ** 254 /\
+    b <= w2n input_word+srcoff /\ w2n input_word+srcoff <= b+cap /\
+    b <= w2n input_word+h /\ w2n input_word+h <= b+cap) /\
+  abi_decode_end_operand G tn src hi /\
+  ALL_DISTINCT (fn_labels fn) /\ retpc_shape_ok fn /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   op_taint tn src = {} /\ op_taint tn hi = {} /\
   op_taint tn (Var dst) = {} /\ op_taint tn (Var counter) = {} /\ j <= n /\
   (w2n input_word+LENGTH input_bytes <= d \/ d+32+n*msz <= w2n input_word) /\
@@ -128,19 +137,60 @@ val owned_decoder_pre = ``(^decoder_pre) (\src hi s rest.
   (?off h. eval_operand src s = SOME (n2w off) /\
     eval_operand hi s = SOME (n2w h) /\ off <= h /\ h <= LENGTH input_bytes) /\ rest)``;
 
-val guarded_decoder_pre = ``(^decoder_pre) (\src hi s rest.
-  (?off h. eval_operand src s = SOME (n2w off) /\
-    eval_operand hi s = SOME (n2w h) /\ off < dimword (:256) /\
-    h <= LENGTH input_bytes) /\ hi <> Lit 0w /\ rest)``;
+val guarded_decoder_pre = ``\live protected start finish dst src opc base_op hi d write_start size s G tn.
+  opc = MLOAD /\ fn_has_code start finish fn /\ fn_inst_ids_distinct fn /\
+  local_ptrs_reserved ce start /\ (?H. V H) /\
+  w2n input_word+LENGTH input_bytes < dimword (:256) /\
+  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at origin x) /\
+  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at origin x) /\
+  ~s.vs_halted /\ s.vs_current_bb = start.cs_current_bb /\
+  s.vs_inst_idx = LENGTH start.cs_current_insts /\
+  eval_operand dst s = SOME (n2w d) /\
+  (?p. dst = Var p /\ ptr_covers G tn p s (write_start-d+size) /\
+       FLOOKUP G p = SOME (output_base,output_cap)) /\
+  base_op = Lit 0w /\
+  (?src_var hi_var off h ib isz.
+     src = Var src_var /\ hi = Var hi_var /\
+     ~retpc_var fn src_var /\ ~retpc_var fn hi_var /\
+     eval_operand src s = SOME (n2w off) /\ eval_operand hi s = SOME (n2w h) /\
+     FLOOKUP G input = SOME (ib,isz) /\ FLOOKUP G src_var = SOME (ib,isz) /\
+     0 < isz /\ ib+isz < 2 ** 254 /\ ib <= off /\ off <= ib+isz /\ ib <= h /\ h <= ib+isz /\
+     w2n input_word <= off /\ off < dimword (:256) /\
+     w2n input_word <= h /\ h <= w2n input_word+LENGTH input_bytes) /\
+  abi_decode_end_operand G tn src hi /\
+  op_taint tn dst = {} /\ op_taint tn src = {} /\
+  abi_decoder_operand_live start.cs_next_var dst /\
+  abi_decoder_operand_live start.cs_next_var src /\
+  abi_decoder_operand_live start.cs_next_var hi /\
+  abi_decoder_operand_live start.cs_next_var (Var input) /\
+  output_base <= d /\ d <= write_start /\ write_start+size <= output_base+output_cap /\
+  (w2n input_word+LENGTH input_bytes <= write_start \/
+    write_start+size <= w2n input_word) /\
+  EVERY (\(aid,p,b,k,bytes). aid < start.cs_next_id /\
+    (b+k <= write_start \/ write_start+size <= b)) live /\
+  EVERY (\(a,bytes). a+LENGTH bytes <= write_start \/ write_start+size <= a) protected /\
+  (^owned_decoder_state) live protected start s G tn /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ALL_DISTINCT (fn_labels fn) /\ retpc_shape_ok fn /\
+  (!bb. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb ==>
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb)``;
 
 val guarded_to_buf_entry = ``\dst src opc base_op hi info env sf ty tv live protected start finish s G tn d.
     abi_decoder_coherent ce env sf ty tv /\
     info = type_to_abi_dec_info sf ce ty /\
-    (?off h. eval_operand src s = SOME (n2w off) /\
-       eval_operand hi s = SOME (n2w h) /\ off < dimword (:256) /\
-       h <= LENGTH input_bytes /\
+    (?off h. eval_operand src s = SOME (n2w (w2n input_word+off)) /\
+       eval_operand hi s = SOME (n2w (w2n input_word+h)) /\
+       w2n input_word+off < dimword (:256) /\ h <= LENGTH input_bytes /\
        ((?clamp. info = DecPrimWord clamp) ==>
-         off + abi_member_head_size (vyper_to_abi_type env ty) <= h)) /\
+         off + abi_member_head_size (vyper_to_abi_type env ty) <= h) /\
+       ((?ei abi_sz mem_sz dyn maxn. info = DecDynArray ei abi_sz mem_sz dyn maxn) ==>
+         !bb v. h < off+32 /\ hi = Var v /\
+           lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+           anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) v) /\
+       ((?maxn. info = DecBytestring maxn) ==>
+         !bb v. h < off+32 /\ hi = Var v /\
+           lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
+           anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+6) v)) /\
     compile_abi_decode_to_buf dst src opc base_op hi info start = ((),finish) /\
     (^guarded_decoder_pre) live protected start finish dst src opc base_op hi d d
       (type_memory_size tv) s G tn``;
@@ -177,9 +227,8 @@ val old_loop_entry = ``\dst src opc base_op hi ei asz msz ip cnt
     asz = abi_embedded_static_size ce.ce_struct_fields ty /\
     msz = type_memory_size tv /\ n < dimword (:256) /\ j <= n /\
     hi <> Lit 0w /\
-    eval_operand base_op s = SOME (n2w srcbase) /\
-    eval_operand src s = SOME (n2w srcoff) /\
-    eval_operand hi s = SOME (n2w h) /\
+    eval_operand src s = SOME (n2w (srcbase+srcoff)) /\
+    eval_operand hi s = SOME (n2w (srcbase+h)) /\
     srcoff + 32 + n * asz <= h /\ h <= LENGTH input_bytes /\
     mem_word_at (srcbase+srcoff) s.vs_memory = n2w n /\
     eval_operand cnt s = SOME (n2w n) /\ op_taint tn cnt = {} /\
@@ -202,7 +251,7 @@ val old_loop_entry = ``\dst src opc base_op hi ei asz msz ip cnt
     EVERY (\(a,bytes). a+LENGTH bytes <= cell \/ cell+32 <= a) protected /\
     compile_abi_decode_dyn_loop dst src opc base_op hi ei asz msz ip cnt
       start = ((),finish) /\
-    (^owned_decoder_pre) live protected start finish dst src opc base_op hi d d (32+n*msz)
+    (^guarded_decoder_pre) live protected start finish dst src opc base_op hi d d (32+n*msz)
       s G tn``;
 
 val repaired_loop_entry = ``\dst src opc base_op hi ei asz msz ip cnt
@@ -253,8 +302,8 @@ val body_statement = snd (dest_abs ``\(s:venom_state).
   abi_decoder_operand_live anchor.cs_next_var (Var input) /\
   anchor.cs_next_var <= loop_body.cs_next_var /\ anchor.cs_next_id <= loop_body.cs_next_id /\
   abi_decode_array_element_setup (Var counter) src (Var dst) MLOAD
-    (Var input) hi ei asz msz loop_body = ((idx,child_src,child_dst),child) /\
-  compile_abi_decode_to_buf child_dst child_src MLOAD (Var input) hi ei child =
+    (Lit 0w) hi ei asz msz loop_body = ((idx,child_src,child_dst),child) /\
+  compile_abi_decode_to_buf child_dst child_src MLOAD (Lit 0w) hi ei child =
     ((),returned) /\
   fn_has_code loop_body child fn /\ fn_has_code child returned fn /\
   idx = Var iv /\ loop_body.cs_next_var <= child.cs_next_var /\
@@ -265,7 +314,7 @@ val body_statement = snd (dest_abs ``\(s:venom_state).
         abi_decode_backedge_insts returned.cs_next_id iv nv (Var counter) hdr|> /\
   lookup_block hdr fn.fn_blocks = SOME hdr_bb /\
   phi_prefix_length hdr_bb.bb_instructions = 0 /\
-  (^guarded_to_buf_motive) child_dst child_src MLOAD (Var input) hi ei /\
+  (^guarded_to_buf_motive) child_dst child_src MLOAD (Lit 0w) hi ei /\
   (^loop_resource) anchor j s G tn /\ j<n /\ ~s.vs_halted /\
   s.vs_current_bb = loop_body.cs_current_bb /\
   s.vs_inst_idx = LENGTH loop_body.cs_current_insts ==>

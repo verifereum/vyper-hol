@@ -664,7 +664,7 @@ Proof
   fs[Abbr `R`, lookup_var_def, op_taint_def, word_mul_n2w, word_add_n2w]
 QED
 
-Theorem allocated_dynarray_prefix_opcodes[local]:
+Theorem allocated_dynarray_prefix_opcodes:
   abi_decode_dynarray_memory_prefix (Var src) (Lit 0w) (Var hi) maxn stride sa = (addr,sb) ==>
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
     i.inst_opcode <> GAS /\ i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA /\
