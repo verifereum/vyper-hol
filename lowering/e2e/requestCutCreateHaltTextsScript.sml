@@ -14,6 +14,7 @@ Ancestors
   decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
   fnBlockBodySteps codegenSymRel asmSymSem asmOptimizer asmSymBridge asmSymPc
+  deepInstSim venomRunBounded
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -1143,3 +1144,75 @@ val () = List.app (uncurry print_text) round9_texts;
 val () = if List.all (fn t => is_const (fst (strip_comb t)))
                      [``oEL i l``, ``request_agree_except D r r'``, ``request_prefix_rel D l l'``]
          then () else raise Fail "a round-9 name is not a constant";
+
+(* ===== Round 9 A, B, C ===== *)
+
+(* A: the converse of prepared_creation_safe. An assembly create whose size
+   word is within bound means the Venom create at the same point is not
+   oversized. Not in the tree. *)
+val prepared_creation_size_back_text = ``
+  inst_wf inst /\ MEM inst.inst_opcode [CREATE; CREATE2] /\
+  venom_asm_rel lo arranged vs mid /\
+  arranged.ps_stack = stack_pop (LENGTH (compute_operands inst)) arranged.ps_stack ++
+    compute_operands inst /\
+  EVERY (\op. op <> dead_stack_marker) (compute_operands inst) /\
+  (!op. MEM op (compute_operands inst) ==> eval_operand op vs = operand_val vs lo op) /\
+  w2n (EL 2 mid.as_stack) <= 2 * max_code_size ==>
+  inst_create_size_ok inst vs``;
+
+(* The window exit with the create's size word named: SZ is the size operand
+   at j, untainted and so the same in every branch. *)
+fun window_exit_sz rq sz = ``\p r.
+  (?out. r = SymRevert out /\ isPREFIX out.sym_base.as_requests ^rq) \/
+  (?out. r = SymFault out /\ isPREFIX out.sym_base.as_requests ^rq) \/
+  (?c c' v off stk. r = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
+       MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
+       c.sym_stack = Val v :: Val off :: Val ^sz :: stk /\
+       LENGTH c.sym_base.as_requests = LENGTH ^rq /\
+       sym_steps_own p env own 1 c = SymOK c' /\
+       LENGTH ^rq < LENGTH c'.sym_base.as_requests)``;
+
+(* C: the walk's predicate pinned at j to the requests RQ and the size SZ. *)
+fun pinned_at M rq sz = ``\fn i st. ^M fn i st /\
+  (st.vs_inst_idx = j ==>
+     st.vs_requests = ^rq /\ eval_operand (EL 2 i.inst_operands) st = SOME ^sz)``;
+
+val pin_supplier_text = ``
+  create_halt_run M fn bb j tv s ==>
+  ?RQ SZ. isPREFIX s.vs_requests RQ /\
+    create_halt_run ^(pinned_at ``M:ir_function -> instruction -> venom_state -> bool``
+                         ``RQ:call_request list`` ``SZ:bytes32``) fn bb j tv s``;
+
+(* B: the read with the walk on the clipped copy and the codegen relation and
+   the trace on the unclipped state s; the exit and the pin as above. *)
+val window_read_clipped_text =
+  let
+    val (hyp, c) = dest_imp read_opcode_text
+    val (evs, body) = strip_exists c
+    val smid = el 3 evs and off = el 4 evs and read_size = el 5 evs
+    val [p, env, own, s, fnv, i] =
+      map (var_named read_opcode_text) ["p", "env", "own", "s", "fn", "i"]
+    val bbv = mk_var ("bb", optionSyntax.dest_option (snd (strip_fun (type_of ``lookup_block``))))
+    val clipped = ``^s with vs_outcomes := TAKE (k - LENGTH (^s).vs_requests) (^s).vs_outcomes``
+    val window =
+      ``~(^s).vs_call_ctx.cc_static /\ ~M ^fnv ^i ^s /\
+        lookup_block (^s).vs_current_bb (^fnv).fn_blocks = SOME ^bbv /\
+        create_halt_run M ^fnv ^bbv j {} ^clipped``
+    val trace =
+      ``?RQ SZ. isPREFIX (^s).vs_requests RQ /\
+          create_halt_run ^(pinned_at ``M:ir_function -> instruction -> venom_state -> bool``
+                              ``RQ:call_request list`` ``SZ:bytes32``) ^fnv ^bbv j {} ^clipped /\
+          !w. asm_own_read_trace ^(window_exit_sz ``RQ:call_request list`` ``SZ:bytes32``)
+                ^window_cond ^p ^env ^own (j - (^s).vs_inst_idx)
+                (own_decode_read_result ^off ^read_size w ^smid)``
+  in mk_imp (mk_conj (hyp, window), list_mk_exists (evs, mk_conj (body, trace))) end;
+
+val round9abc_texts =
+  [("prepared_creation_size_back", prepared_creation_size_back_text),
+   ("create_halt_run_pin (supplier of RQ and SZ)", pin_supplier_text),
+   ("protected read with its window trace, walk on the clipped copy", window_read_clipped_text)];
+val () = List.app (uncurry print_text) round9abc_texts;
+val () = if List.all (fn t => is_const (fst (strip_comb t)))
+                     [``inst_create_size_ok i s``, ``venom_asm_rel lo ps vs st``,
+                      ``stack_pop n l``, ``compute_operands i``]
+         then () else raise Fail "a round-9 A name is not a constant";
