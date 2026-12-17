@@ -559,6 +559,11 @@ Proof
     (fs[allocas_below_fmp_def] >> rpt strip_tac >> res_tac) >>
   `a+k <= m.vs_alloca_next /\ d+cap <= m.vs_alloca_next /\
    mload a m = n2w (LENGTH payload)` by fs[mload_def] >>
+  `not_fresh_at cm dst /\ not_fresh_at cm src` by
+    (qpat_assum `abi_decode_ptr_window H th m src (n2w a) k`
+       (assume_tac o CONJUNCT1 o PURE_REWRITE_RULE [abi_decode_ptr_window_def]) >>
+     fs[fresh_vars_wrt_def, not_fresh_at_def, lookup_var_def] >>
+     metis_tac[optionTheory.NOT_SOME_NONE, GREATER_EQ, TO_FLOOKUP]) >>
   mp_tac (Q.INST [`B` |-> `a`, `p` |-> `0`, `L` |-> `k`, `c` |-> `LENGTH (payload:word8 list)`,
     `s` |-> `m`, `G` |-> `H`, `tn` |-> `th`, `ar` |-> `src`, `srcvar` |-> `src`, `D` |-> `D0`]
     abi_decode_valid_bytes_memory_tail_certificate) >>
