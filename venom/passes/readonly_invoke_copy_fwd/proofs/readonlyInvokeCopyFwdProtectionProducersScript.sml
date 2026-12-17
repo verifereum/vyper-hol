@@ -2,6 +2,7 @@
    from calls later in the same owner visit. *)
 Theory readonlyInvokeCopyFwdProtectionProducers
 Ancestors
+  basePtrDefs cfgAnalysis dfIterateDefs While
   readonlyInvokeCopyFwdProtection readonlyInvokeCopyFwdPlan
   readonlyInvokeCopyFwdDefs invokeCopyFwdCommonDefs venomExecSemantics
   indexedLists list dfgDefs venomInst finite_map readonlyMemoryArgsProps
@@ -84,6 +85,24 @@ Proof
   gen_tac >> IF_CASES_TAC >> simp[] >> IF_CASES_TAC >> simp[]
 QED
 
+Theorem ricf_late_call_bp[local]:
+  bp_analyze (cfg_analyze ricf_late_call_fn) ricf_late_call_fn =
+    FEMPTY |+ ("src", [Ptr (Allocation 1) (SOME 0)])
+           |+ ("dst", [Ptr (Allocation 2) (SOME 0)])
+Proof
+  qabbrev_tac `bp = FEMPTY |+ ("src", [Ptr (Allocation 1) (SOME 0)])
+                          |+ ("dst", [Ptr (Allocation 2) (SOME 0)])` >>
+  `(cfg_analyze ricf_late_call_fn).cfg_dfs_pre = ["entry"]` by EVAL_TAC >>
+  `SND (bp_one_pass ricf_late_call_fn ["entry"] FEMPTY) = bp` by
+    (simp[Abbr `bp`] >> EVAL_TAC >> simp[FUPDATE_COMMUTES]) >>
+  `SND (bp_one_pass ricf_late_call_fn ["entry"] bp) = bp` by
+    (simp[Abbr `bp`] >> EVAL_TAC >> simp[FUPDATE_EQ, FUPDATE_COMMUTES]) >>
+  `bp <> FEMPTY` by simp[Abbr `bp`] >>
+  simp[bp_analyze_def, dfIterateDefsTheory.df_iterate_def] >>
+  once_rewrite_tac[WhileTheory.WHILE] >> simp[] >>
+  once_rewrite_tac[WhileTheory.WHILE] >> simp[]
+QED
+
 Theorem ricf_late_call_forward_accepted:
   ricf_try_forward ricf_late_call_ctx ricf_late_call_block 2 =
     SOME (SOME "src",[(mk_inst 4 INVOKE [Label "reader";Var "dst"] [],1)])
@@ -106,7 +125,8 @@ Proof
   simp[Once icf_assign_root_def, dfg_get_def_def,
        ricf_late_call_dfg_fields, FLOOKUP_UPDATE, mk_inst_def] >>
   simp[Once icf_assign_root_def, dfg_get_def_def,
-       ricf_late_call_dfg_fields, FLOOKUP_UPDATE, mk_inst_def]
+       ricf_late_call_dfg_fields, FLOOKUP_UPDATE, mk_inst_def] >>
+  simp[ricf_dynamic_source_def, ricf_late_call_bp] >> EVAL_TAC
 QED
 
 Theorem ricf_late_call_is_mutable:

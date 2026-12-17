@@ -240,6 +240,8 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> disch_tac >>
   spose_not_then assume_tac >>
   `ptr_discipline_upto lo n C vs` by fs[o1_ptr_safe_upto_def] >>
+  `EVERY pre_fmp_syntax_ok C.ctx_functions` by
+    (fs[o1_ptr_safe_upto_def, fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   drule ptr_paired_prefix_transcript >> strip_tac >>
   drule ptr_structural_transcript_erasure >> strip_tac >>
   drule ptr_structural_trace_target >> strip_tac >>

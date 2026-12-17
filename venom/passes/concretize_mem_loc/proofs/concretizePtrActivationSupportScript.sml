@@ -150,25 +150,3 @@ Proof
   strip_tac >> drule ptr_frame_table_support_invariant >> simp[EVERY_EL] >>
   metis_tac[]
 QED
-
-Theorem ptr_frame_production_singleton_write_site:
-  frame_reachable vs0 ctx stk PG G tn fn inst s /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
-  ptr_discipline lo ctx vs0 /\
-  wf_function fn /\ all_reachable fn /\ ssa_form fn /\
-  ptr_bp_origins fn (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
-  MEM inst (fn_insts fn) /\ mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
-  bp_get_ptrs (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) v =
-    [Ptr (Allocation aid) off] /\ FLOOKUP G v = SOME site ==>
-  FLOOKUP s.vs_allocas aid = SOME site
-Proof
-  strip_tac >>
-  `MEM fn ctx.ctx_functions /\ ptr_params_ok P fn PG` by
-    metis_tac[concretizePtrParamSupportTheory.ptr_frame_current_static] >>
-  `ptr_site_supported
-    (pointer_derived_vars fn (ptr_frame_site_roots (dyn_floor ctx vs0) fn s.vs_allocas PG site)) G site` by
-    metis_tac[ptr_frame_current_table_support] >>
-  irule ptr_param_supported_production_singleton_write_site >>
-  fs[EVERY_MEM] >> metis_tac[]
-QED

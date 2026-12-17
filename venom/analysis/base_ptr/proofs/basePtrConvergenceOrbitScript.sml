@@ -1,7 +1,7 @@
 Theory basePtrConvergenceOrbit
 Ancestors
   basePtrConvergenceTransfer basePtrConvergenceOrder basePtrDefs
-  allocaRemapSSA venomWf venomInst finite_map list pred_set dfIterateProofs arithmetic venomFnInstsProofs
+  basePtrProofs allocaRemapSSA venomWf venomInst finite_map list pred_set dfIterateProofs arithmetic venomFnInstsProofs
 
 Theorem inst_output_member:
   inst_output i = SOME out ==> MEM out i.inst_outputs
@@ -13,7 +13,7 @@ Theorem ssa_unique_writers:
   ssa_form fn ==> bp_unique_writers (fn_insts fn)
 Proof
   simp[bp_unique_writers_def] >>
-  metis_tac[allocaRemapSSATheory.ssa_unique_output, inst_output_member]
+  metis_tac[allocaRemapSSATheory.ssa_unique_output, bp_inst_output_member]
 QED
 
 Definition bp_vars_def:
@@ -37,11 +37,11 @@ QED
 
 Theorem bp_inst_support:
   MEM i insts ==>
-  (!out. inst_output i = SOME out ==> out IN bp_vars insts) /\
+  (!out. bp_inst_output i = SOME out ==> out IN bp_vars insts) /\
   Allocation i.inst_id IN bp_allocs insts
 Proof
   simp[bp_vars_def, bp_allocs_def, MEM_FLAT, MEM_MAP] >>
-  metis_tac[inst_output_member]
+  metis_tac[bp_inst_output_member]
 QED
 
 Theorem bp_inv_handle:
