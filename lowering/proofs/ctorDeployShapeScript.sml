@@ -377,7 +377,7 @@ Proof
   pairarg_tac >> gvs[AllCaseEqs()] >> rpt strip_tac >>
   gvs[mk_raw_function_def] >>
   drule package_internal_blocks_raw_defaults >>
-  simp[EVERY_MEM, function_raw_metadata_defaults_def]
+  simp[EVERY_MAP, EVERY_MEM, function_raw_metadata_defaults_def]
 QED
 
 Theorem lower_vyper_deploy_unit_eom_none:

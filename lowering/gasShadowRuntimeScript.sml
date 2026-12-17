@@ -3,7 +3,7 @@ Theory gasShadowRuntime
 Ancestors
   gasShadowModuleDefs gasShadowCompileStmt gasShadowCompileStmtBase
   gasShadowState gasShadow moduleLowering list compileEnv
-  gasShadowRuntimeOps gasShadowRuntimeDispatch gasShadowRuntimeBodies gasShadowInternal
+  gasShadowCompileStmtOps gasShadowRuntimeOps gasShadowRuntimeDispatch gasShadowRuntimeBodies gasShadowInternal
 
 Theorem gas_shadow_compile_generate_runtime:
   !sels exts ints fb dispatch buckets metadata dense entry_info.
@@ -23,19 +23,19 @@ Proof
   gen_tac >> BETA_TAC >>
   match_mp_tac gas_shadow_compiles_bind >> conj_tac
   >- (Cases_on `dispatch` >>
-      simp[gas_shadow_compiles_compile_selector_dispatch_linear,
+      simp[comp_ignore_bind_def, gas_shadow_compiles_bind,
            gas_shadow_compiles_compile_selector_dispatch_sparse,
-           gas_shadow_compiles_compile_selector_dispatch_dense]) >>
-  gen_tac >> BETA_TAC >>
-  match_mp_tac gas_shadow_compiles_bind >> conj_tac
-  >- simp[gas_shadow_compiles_compile_external_fn_bodies] >>
+           gas_shadow_compiles_compile_selector_dispatch_dense,
+           gas_shadow_compiles_compile_external_fn_bodies,
+           gas_shadow_compiles_linear_dispatch_prefix,
+           gas_shadow_compiles_linear_fn_checks, gas_shadow_compiles_emit_inst]) >>
   gen_tac >> BETA_TAC >>
   match_mp_tac gas_shadow_compiles_bind >> conj_tac
   >- simp[gas_shadow_compiles_new_block] >>
   gen_tac >> BETA_TAC >>
   match_mp_tac gas_shadow_compiles_bind >> conj_tac
   >- (Cases_on `fb` >> TRY (rename1 `SOME pkg` >> PairCases_on `pkg`) >>
-      simp[gas_shadow_compiles_emit_inst, gas_shadow_fallback_package_def,
+      simp[gas_shadow_compiles_empty_revert, gas_shadow_fallback_package_def,
            gas_shadow_compiles_compile_fallback_body]) >>
   simp[gas_shadow_compiles_bind, gas_shadow_compiles_return,
        gas_shadow_compile_internal_fn_bodies]
@@ -81,7 +81,7 @@ Proof
   gen_tac >> BETA_TAC >>
   match_mp_tac gas_shadow_compiles_bind >> conj_tac
   >- (Cases_on `fb` >> TRY (rename1 `SOME pkg` >> PairCases_on `pkg`) >>
-      simp[gas_shadow_compiles_emit_inst, gas_shadow_fallback_package_def,
+      simp[gas_shadow_compiles_empty_revert, gas_shadow_fallback_package_def,
            gas_shadow_compiles_compile_fallback_body]) >>
   simp[gas_shadow_compiles_bind, gas_shadow_compiles_return,
        gas_shadow_compile_internal_fn_bodies]

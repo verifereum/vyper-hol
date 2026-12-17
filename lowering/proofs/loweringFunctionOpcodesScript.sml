@@ -135,6 +135,26 @@ Proof
   impl_tac >- simp[DISJ_IMP_THM] >> simp[]
 QED
 
+Theorem outcomes_free_register_abi_arg:
+  (!opc. MEM opc [ADD; MUL; LT; GT; EQ; AND; NOT; ISZERO; SHR; SHL;
+     SIGNEXTEND; ASSERT; MLOAD; MSTORE; MCOPY; ALLOCA; JMP; JNZ] ==> P opc) /\
+  P opc /\ (opc = CALLDATALOAD ==> P CALLDATACOPY) /\
+  (opc = DLOAD ==> P DLOADBYTES) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode)
+      (state_insts (SND (compile_register_abi_arg ce name prim dyn info n off
+                         opc hi base_adj st)))
+Proof
+  strip_tac >> drule outcomes_free_abi_decode >> strip_tac >>
+  fs[DISJ_IMP_THM, FORALL_AND_THM] >>
+  simp[compile_register_abi_arg_def] >>
+  rpt (FIRST [CHANGED_TAC (simp[opcode_every_emit_op, outcomes_free_abi_arg_ptr_guard,
+      outcomes_free_alloc_buffer, every_state_insts_return]),
+    IF_CASES_TAC, ho_match_mp_tac every_state_insts_bind >> conj_tac,
+    ho_match_mp_tac every_state_insts_ignore_bind >> conj_tac, gen_tac]) >>
+  first_x_assum irule >> simp[]
+QED
+
 Theorem outcomes_free_register_constructor_args:
   (!opc. MEM opc [ADD; MUL; LT; GT; EQ; AND; NOT; ISZERO; SHR; SHL;
      SIGNEXTEND; ASSERT; MLOAD; MSTORE; MCOPY; ALLOCA; JMP; JNZ] ==> P opc) /\
@@ -144,20 +164,14 @@ Theorem outcomes_free_register_constructor_args:
   EVERY (\i. P i.inst_opcode)
     (state_insts (SND (compile_register_constructor_args ce args off sz st)))
 Proof
-  strip_tac >> drule outcomes_free_decode_args >> strip_tac >>
-  `P ALLOCA` by fs[] >>
+  strip_tac >> drule outcomes_free_register_abi_arg >> strip_tac >>
   Induct >- simp[compile_register_constructor_args_def, every_state_insts_return] >>
-  qx_gen_tac `arg` >> PairCases_on `arg` >> rpt strip_tac >>
+  qx_gen_tac `arg` >> PairCases_on `arg` >> rpt gen_tac >>
   qmatch_goalsub_rename_tac `compile_register_constructor_args _ ((nm,_)::_)` >>
-  Cases_on `FLOOKUP ce.ce_vars nm` >>
-  simp[compile_register_constructor_args_def] >>
-  rpt (FIRST [gen_tac, strip_tac,
-    CHANGED_TAC (gvs[outcomes_free_alloc_buffer, every_state_insts_return]),
-    irule every_state_insts_bind, irule every_state_insts_ignore_bind, conj_tac,
-    IF_CASES_TAC,
-    (qmatch_goalsub_rename_tac `var_location_memory_size loc` >>
-      Cases_on `var_location_memory_size loc`)]) >>
-  qpat_x_assum `!ce off sz st. _` irule >> simp[]
+  Cases_on `FLOOKUP ce.ce_vars nm` >> simp[compile_register_constructor_args_def] >>
+  rename1 `SOME loc` >> Cases_on `var_location_memory_size loc` >> simp[] >>
+  qid_spec_tac `st` >> ho_match_mp_tac every_state_insts_bind >> simp[] >>
+  rpt strip_tac >> first_x_assum irule >> simp[]
 QED
 
 Theorem register_constructor_args_defaults:
@@ -172,7 +186,10 @@ Proof
   qmatch_goalsub_rename_tac `var_location_memory_size loc` >>
   Cases_on `var_location_memory_size loc` >> simp[] >>
   simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
-  rpt (pairarg_tac >> gvs[])
+  rpt (pairarg_tac >> gvs[]) >>
+  qpat_x_assum `compile_register_abi_arg _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[compile_register_abi_arg_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[]
 QED
 
 Theorem every_state_insts_constructor_args_bind[local]:

@@ -475,7 +475,7 @@ Proof
   `cs_extends sm s6 /\ sm.cs_next_var <= s6.cs_next_var` by
     metis_tac[revert_reason_grows] >>
   `cs_extends s5 s6` by metis_tac[cs_extends_trans] >>
-  drule_all assert_lit_compiler_code >> strip_tac >>
+  drule_all stmtSimAssertPropsTheory.assert_compiler_code >> strip_tac >>
   `sa.cs_next_var <= s5.cs_next_var` by
     (drule (cj 2 compile_expr_grows) >> strip_tac >>
      imp_res_tac fresh_label_props >> imp_res_tac new_block_props >>

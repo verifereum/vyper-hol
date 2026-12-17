@@ -2,6 +2,7 @@ Theory runtimeSymSrcModuleArgs
 Ancestors
   runtimeSymSrcInterfaces runtimeSymSrcEmission moduleLowering finite_map compileEnv loweringShapeDefs emitHelper
   exprLowering builtinStrings stackPlanTypes runtimeSymSrcAbiArgGuard
+  runtimeSymSrcContext runtimeSymSrcAbiDecode
 
 Theorem runtime_sym_register_kwarg_vars:
   !vars ce. runtime_sym_env tops ce /\
@@ -38,42 +39,6 @@ Proof
   simp[]
 QED
 
-Theorem runtime_sym_register_positional_args:
-  (!n s b s'. EVERY runtime_sym_inst (state_insts s) /\
-     compile_alloc_buffer n s = (b,s') ==>
-     EVERY runtime_sym_inst (state_insts s') /\
-     ~is_label_operand b.buf_operand) /\
-  (!ce args off s u s'. runtime_sym_env tops ce /\
-     EVERY runtime_sym_inst (state_insts s) /\
-     compile_decode_args ce args off CALLDATALOAD (Lit 0w) 4 s = (u,s') ==>
-     EVERY runtime_sym_inst (state_insts s')) ==>
-  !args ce off s ce' s'. runtime_sym_env tops ce /\
-    EVERY runtime_sym_inst (state_insts s) /\
-    compile_register_positional_args ce args off s = (ce',s') ==>
-    runtime_sym_env tops ce' /\ EVERY runtime_sym_inst (state_insts s')
-Proof
-  strip_tac >> Induct >>
-  simp[compile_register_positional_args_def, comp_return_def] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp[compile_register_positional_args_def] >>
-  Cases_on `FLOOKUP ce.ce_vars h0` >> simp[]
-  >- metis_tac[] >>
-  Cases_on `var_location_memory_size x` >> simp[]
-  >- metis_tac[] >>
-  simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >>
-  strip_tac >>
-  first_assum (drule_at (Pat `compile_alloc_buffer _ _ = _`)) >>
-  disch_then drule >> strip_tac >>
-  `runtime_sym_env tops (ce with ce_vars updated_by
-      (\m. m |+ (h0,PtrVar buf.buf_operand x')))` by
-    (irule runtime_sym_env_update >> simp[runtime_sym_loc_def]) >>
-  first_assum (drule_at (Pat `compile_decode_args _ _ _ _ _ _ _ = _`)) >>
-  disch_then drule >> disch_then drule >> strip_tac >>
-  first_x_assum (drule_at (Pat `compile_register_positional_args _ _ _ _ = _`)) >>
-  simp[]
-QED
-
 Theorem runtime_sym_kwarg_calldata_source:
   EVERY runtime_sym_inst (state_insts s) /\
   (do head <- emit_op ADD [Lit 4w; Lit (n2w (off - 4))];
@@ -96,6 +61,57 @@ Proof
   simp[is_label_operand_def] >> strip_tac >>
   drule_at (Pat `compile_abi_arg_ptr_guard _ _ _ _ = _`)
     runtime_sym_abi_arg_ptr_guard >> simp[is_label_operand_def]
+QED
+
+Theorem runtime_sym_register_calldata_arg[local]:
+  runtime_sym_env tops ce /\ EVERY runtime_sym_inst (state_insts s) /\
+  compile_register_abi_arg ce name prim dyn info nbytes off CALLDATALOAD (Lit 0w) 4 s =
+    (ce',s') ==>
+  runtime_sym_env tops ce' /\ EVERY runtime_sym_inst (state_insts s')
+Proof
+  simp[compile_register_abi_arg_def, comp_bind_def, comp_ignore_bind_def] >>
+  rpt (pairarg_tac >> simp[]) >> strip_tac >>
+  gvs[comp_return_def] >>
+  `EVERY runtime_sym_inst (state_insts cs'') /\ ~is_label_operand src` by
+    (irule runtime_sym_kwarg_calldata_source >>
+     qexistsl_tac [`dyn /\ ~prim`, `off`, `s`] >>
+     simp[NoAsms, comp_bind_def, comp_ignore_bind_def] >>
+     pure_asm_rewrite_tac[] >> CONV_TAC (DEPTH_CONV pairLib.PAIRED_BETA_CONV) >>
+     asm_rewrite_tac[]) >>
+  drule_at (Pat `compile_alloc_buffer _ _ = _`) runtime_sym_alloc_buffer >>
+  simp[] >> strip_tac >>
+  conj_tac
+  >- (irule runtime_sym_env_update >> simp[runtime_sym_loc_def]) >>
+  drule_at (Pat `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`)
+    runtime_sym_abi_decode_to_buf >> simp[is_label_operand_def]
+QED
+
+Theorem runtime_sym_register_positional_args:
+  (!n s b s'. EVERY runtime_sym_inst (state_insts s) /\
+     compile_alloc_buffer n s = (b,s') ==>
+     EVERY runtime_sym_inst (state_insts s') /\
+     ~is_label_operand b.buf_operand) /\
+  (!ce args off s u s'. runtime_sym_env tops ce /\
+     EVERY runtime_sym_inst (state_insts s) /\
+     compile_decode_args ce args off CALLDATALOAD (Lit 0w) 4 s = (u,s') ==>
+     EVERY runtime_sym_inst (state_insts s')) ==>
+  !args ce off s ce' s'. runtime_sym_env tops ce /\
+    EVERY runtime_sym_inst (state_insts s) /\
+    compile_register_positional_args ce args off s = (ce',s') ==>
+    runtime_sym_env tops ce' /\ EVERY runtime_sym_inst (state_insts s')
+Proof
+  strip_tac >> Induct >>
+  simp[compile_register_positional_args_def, comp_return_def] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  simp[compile_register_positional_args_def] >>
+  Cases_on `FLOOKUP ce.ce_vars h0` >> simp[]
+  >- metis_tac[] >>
+  Cases_on `var_location_memory_size x` >> simp[]
+  >- metis_tac[] >>
+  simp[comp_bind_def] >> pairarg_tac >> simp[] >> strip_tac >>
+  drule_all runtime_sym_register_calldata_arg >> strip_tac >>
+  first_x_assum (drule_at (Pat `compile_register_positional_args _ _ _ _ = _`)) >>
+  asm_rewrite_tac[]
 QED
 
 Theorem runtime_sym_init_kwargs:

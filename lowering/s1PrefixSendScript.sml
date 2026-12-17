@@ -9,6 +9,7 @@ Ancestors
   exprSimPrecompiles exprSimDefs bodyPtrDefs venomState vyperValue
   bodyInvCodeProps bodyFullSendSource gasOutcomeFull
   bodyFullPredsMods[qualified] contractInvContextProps[qualified]
+  exprLoweringProps loweringShapeDefs bodyFullAllocaFresh bodyAppendLocalSource[qualified]
 
 Theorem send_expr_sim_prefix:
   !DF lo d ctx shadow_ctx PG func shadow_func tops cenv cx env ty ann
@@ -33,6 +34,13 @@ Proof
        expr_body_pre_mods [(NONE,tops)] cenv cx env e ee /\ is_word_type (expr_type e)` by
     metis_tac[send_full_member_pre] >>
   drule expr_body_pre_mods_inv >> strip_tac >>
+  `wb_args_shape cenv expr_type args` by
+    (rewrite_tac[wb_args_shape_def] >> rpt gen_tac >>
+     disch_then (map_every assume_tac o CONJUNCTS) >>
+     qpat_assum `!e ee. MEM e args /\ expr_sim_inv_mods _ _ _ _ ee ==> _`
+       (qspecl_then [`e`,`es`] mp_tac) >>
+     impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+     drule_all_then ACCEPT_TAC bodyAppendLocalSourceTheory.expr_body_pre_mods_lower_value_word_shape) >>
   drule (iffLR bodySimTheory.body_inv_split_def) >> strip_tac >>
   drule (iffLR bodySimTheory.cenv_module_pins_split_def) >> strip_tac >>
   drule contract_inv_cenv_modules >> strip_tac >>
@@ -65,9 +73,19 @@ Proof
     (conj_tac >> irule (cj 1 (REWRITE_RULE [exprLoweringPropsTheory.ci_mono_def]
                               ci_mono_lower_word_args)) >> metis_tac[]) >>
   `cs_extends sm sb /\ cs_extends shadow_sm shadow_sb` by
-    metis_tac[send_tail_shape] >>
+    metis_tac[compile_send_mono, ci_mono_def] >>
   `fn_has_code sa sm func /\ fn_has_code sm sb func /\
    fn_has_code shadow_sa shadow_sm shadow_func` by metis_tac[fn_has_code_split] >>
+  qpat_assum `compile_send addr_op val_op gas_op sm = ((),sb)`
+    (qx_choosel_then [`arg_buf`,`sm1`,`ret_buf`,`sm2`,`success`,`call_end`]
+      strip_assume_tac o MATCH_MP compile_send_buffer_tail) >>
+  `ci_mono sa sm` by metis_tac[ci_mono_lower_word_args] >>
+  `ci_mono sm sm1 /\ ci_mono sm1 sm2` by
+    metis_tac[ci_mono_compile_alloc_buffer, pairTheory.SND] >>
+  `cs_extends sm2 sb` by (drule_all send_tail_shape >> simp[]) >>
+  fs[ci_mono_def] >>
+  `fn_has_code sm sm1 func /\ fn_has_code sm1 sm2 func /\ fn_has_code sm2 sb func` by
+    metis_tac[fn_has_code_mid, cs_extends_trans, cs_extends_refl] >>
   suspend "operands"
 QED
 
@@ -127,7 +145,8 @@ Resume send_expr_sim_prefix[call]:
      qpat_assum `expr_body_pre _ _ _ (Call _ _ _ _) _` (irule_at Any) >>
      qpat_assum `!tail. eval_exprs _ _ _ = _` (qspec_then `[]` (irule_at Any))) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
-       stmt_state_rel H ctx func cenv cx mid t /\ ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t` by
+       stmt_state_rel H ctx func cenv cx mid t /\ storage_well_formed_on cx mid (FST H) /\
+       ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t` by
     (rpt gen_tac >> strip_tac >>
      qpat_x_assum `!H. valid_horizon _ _ H mid.storage_trace ==> _`
        (qspec_then `H` mp_tac) >>
@@ -140,8 +159,55 @@ Resume send_expr_sim_prefix[call]:
   pure_rewrite_tac[typed_args_post_def] >> strip_tac >>
   `~t.vs_halted` by
     (drule gas_origin_ptr_path_exec >> simp[exit_result_def]) >>
-  `allocas_from lo t` by fs[ghost_inv_at_def] >>
-  `(ctx_has_dalloca ctx ==> allocas_below_fmp t)` by metis_tac[stmt_state_rel_allocas_below_fmp] >>
+  `local_ptrs_reserved cenv sm /\ local_ptrs_reserved cenv sm1` by
+    metis_tac[local_ptrs_reserved_next_var] >>
+  `(!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==>
+      not_fresh_at sm p /\ not_fresh_at sm1 p) /\
+    (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==>
+      not_fresh_at sm p /\ not_fresh_at sm1 p)` by
+    metis_tac[not_fresh_at_mono] >>
+  `?H. valid_horizon cx st0 H mid.storage_trace` by
+    (qexists `storage_trace_horizon mid.storage_trace` >> simp[]) >>
+  mp_tac (Q.INST [`n` |-> `0`, `a` |-> `sm`, `b` |-> `sm1`, `s` |-> `t`,
+     `es` |-> `mid`, `G` |-> `G1`, `tn` |-> `tn1`, `buf` |-> `arg_buf`,
+     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] alloc_buffer_full_path) >>
+  impl_tac >- (simp[] >> qexists `storage_trace_horizon mid.storage_trace` >> simp[]) >>
+  disch_then (qx_choosel_then [`ap`,`arg_off`,`t1`,`Ga`,`tna`,`alloc1`] strip_assume_tac) >>
+  mp_tac (Q.INST [`n` |-> `0`, `a` |-> `sm1`, `b` |-> `sm2`, `s` |-> `t1`,
+     `es` |-> `mid`, `G` |-> `Ga`, `tn` |-> `tna`, `buf` |-> `ret_buf`,
+     `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] alloc_buffer_full_path) >>
+  impl_tac >- (simp[] >> qexists `storage_trace_horizon mid.storage_trace` >> simp[]) >>
+  disch_then (qx_choosel_then [`rp`,`ret_off`,`t2`,`Gb`,`tnb`,`alloc2`] strip_assume_tac) >>
+  `eval_operand ret_buf.buf_operand t2 = SOME ret_off /\ op_taint tnb ret_buf.buf_operand = {} /\
+   eval_operand arg_buf.buf_operand t1 = SOME arg_off /\ op_taint tna arg_buf.buf_operand = {}` by
+    fs[ptr_covers_def] >>
+  suspend "allocated_call"
+QED
+
+Resume send_expr_sim_prefix[allocated_call]:
+  `!operand. (!p. operand = Var p ==> not_fresh_at sm p) ==>
+     eval_operand operand t2 = eval_operand operand t /\ op_taint tnb operand = op_taint tn1 operand` by
+    (rpt strip_tac >>
+     `!p. operand = Var p ==> not_fresh_at sm1 p` by
+       (rpt strip_tac >> irule loweringShapeDefsTheory.not_fresh_at_mono >>
+        qexists `sm` >> simp[]) >>
+     qpat_assum `!a. _ ==> eval_operand a t2 = eval_operand a t1 /\ _`
+       (qspec_then `operand` (drule_then strip_assume_tac)) >>
+     qpat_assum `!a. _ ==> eval_operand a t1 = eval_operand a t /\ _`
+       (qspec_then `operand` (drule_then strip_assume_tac)) >> simp[]) >>
+  `eval_operand arg_buf.buf_operand t2 = SOME arg_off /\ op_taint tnb arg_buf.buf_operand = {}` by
+    (qpat_assum `!a. _ ==> eval_operand a t2 = eval_operand a t1 /\ _`
+       (qspec_then `arg_buf.buf_operand` mp_tac) >> simp[]) >>
+  qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> stmt_state_rel _ _ _ _ _ _ t2 /\ _`
+    (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then strip_assume_tac)) >>
+  `allocas_from lo t2` by fs[ghost_inv_at_def] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp t2` by
+    (drule stmt_state_rel_allocas_below_fmp >> simp[]) >>
+  `lookup_var ap t2 = SOME arg_off` by
+    (qpat_assum `arg_buf.buf_operand = Var ap` (fn arg =>
+     qpat_assum `eval_operand arg_buf.buf_operand t2 = SOME arg_off`
+       (ACCEPT_TAC o REWRITE_RULE [arg, eval_operand_def]))) >>
+  drule_all lower_word_args_shape_ready >> strip_tac >>
   `LENGTH vs = (if has_gas then 3 else 2)` by metis_tac[LIST_REL_LENGTH] >>
   qpat_x_assum `LENGTH args = LENGTH vs` kall_tac >>
   rewrite_tac[gas_prefix_full_bind_read_result] >>
@@ -150,8 +216,14 @@ Resume send_expr_sim_prefix[call]:
   qpat_x_assum `LENGTH vs = _` mp_tac >>
   simp[LENGTH_EQ_NUM_compute] >> strip_tac >> strip_tac >>
   gvs[cj 1 evaluate_type_def] >>
+  irule gas_prefix_full_zero_prefix_guarded >>
+  simp[storage_trace_frame_send] >>
+  qexistsl [`Ga`,`t1`,`tna`] >> simp[] >>
+  irule gas_prefix_full_zero_prefix_guarded >>
+  simp[storage_trace_frame_send] >>
+  qexistsl [`Gb`,`t2`,`tnb`] >> simp[] >>
   irule send_call_tail_prefix >>
-  qpat_assum `emit_op CALL _ sm = _` (irule_at Any) >>
+  qpat_assum `emit_op CALL _ sm2 = _` (irule_at Any) >>
   qpat_assum `emit_void ASSERT _ _ = _` (irule_at Any) >>
   simp[vyperInterpreterTheory.ext_call_kwarg_def, eval_operand_def,
        address_typed_dest, uint256_typed_dest, ptrDisciplineTheory.op_taint_def] >>

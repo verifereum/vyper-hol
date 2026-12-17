@@ -11,7 +11,7 @@ Ancestors
 
 Theorem send_tail_path_full[local]:
   expr_has_effect e /\
-  emit_op CALL [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] sm = (success,s3) /\
+  emit_op CALL [gas; addr; value; args_buf; Lit 0w; ret_buf; Lit 0w] sm = (success,s3) /\
   emit_void ASSERT [success] s3 = (void,sb) /\ fn_has_code sm sb fn /\
   fn_inst_ids_distinct fn /\ alloca_history fn s /\
   local_ptrs_reserved cenv sm /\ sa.cs_next_var <= sm.cs_next_var /\
@@ -25,7 +25,9 @@ Theorem send_tail_path_full[local]:
   ~s.vs_halted /\
   s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts /\
   outcomes_accounts_typed es1.outcomes /\ accounts_runtime_well_typed es1.accounts /\
+  op_taint tn args_buf = {} /\ op_taint tn ret_buf = {} /\
   op_taint tn gas = {} /\ op_taint tn addr = {} /\ op_taint tn value = {} /\
+  eval_operand args_buf s = SOME arg_off /\ eval_operand ret_buf s = SOME ret_off /\
   eval_operand gas s = SOME gw /\
   w2n gw = (case OPTION_BIND (ext_call_kwarg EKGas [EKGas] gas_vs) dest_NumV of
                NONE => 0 | SOME g => g) /\
@@ -58,9 +60,9 @@ Proof
   `~not_fresh_at sm out /\ ~not_fresh_at sa out` by
     (gvs[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
   qabbrev_tac `inst = mk_inst sm.cs_next_id CALL
-    [gas;addr;value;Lit 0w;Lit 0w;Lit 0w;Lit 0w] [out]` >>
+    [gas; addr; value; args_buf; Lit 0w; ret_buf; Lit 0w] [out]` >>
   `inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
-   inst.inst_operands = [gas;addr;value;Lit 0w;Lit 0w;Lit 0w;Lit 0w] /\
+   inst.inst_operands = [gas; addr; value; args_buf; Lit 0w; ret_buf; Lit 0w] /\
    get_instruction bb s.vs_inst_idx = SOME inst /\
    get_instruction bb (SUC s.vs_inst_idx) =
      SOME (mk_inst (sm.cs_next_id + 1) ASSERT [Var out] []) /\
@@ -127,10 +129,12 @@ QED
 Resume send_tail_path_full[normal]:
   qmatch_asmsub_abbrev_tac `step_inst_base inst s = OK u` >>
   `stmt_state_rel H0 ctx fn cenv cx es1 s` by metis_tac[] >>
+  drule_all send_call_runtime_frame_buffers >> strip_tac >>
+  `?n. t.vs_memory = s.vs_memory ++ REPLICATE n 0w` by
+    (fs[Abbr `u`, update_var_def] >> metis_tac[]) >>
   `ghost_kept_at lo cenv es1 sm G tn s (step_prov PG G inst u)
      (step_taint inst s u tn)` by
-    (drule_all send_call_runtime_frame >> strip_tac >>
-     irule callStepPtrTheory.call_ghost_kept_at >> metis_tac[]) >>
+    (irule callStepPtrTheory.call_ghost_kept_at >> metis_tac[]) >>
   `u.vs_current_bb = s.vs_current_bb /\ u.vs_alloca_next = s.vs_alloca_next /\
    u.vs_allocas = s.vs_allocas` by
     (simp[Abbr `u`,update_var_def] >>
@@ -153,7 +157,10 @@ Resume send_tail_path_full[normal]:
   `expr_post H ctx fn cenv cx e es sa sb s0 es' NoneV (Lit 0w) z` by
     (simp[Abbr `z`,Abbr `u`] >> irule send_tail_none_post >> simp[] >>
      conj_tac >- (qexists_tac `sm` >> simp[]) >>
-     qexistsl_tac [`es1`,`s`] >> simp[]) >>
+     qexistsl_tac [`es1`,`s`] >>
+     simp[] >> conj_tac >- (qexists_tac `n` >> simp[]) >>
+     qpat_assum `t.vs_memory = _` (fn th => ONCE_REWRITE_TAC [GSYM th]) >>
+     first_assum ACCEPT_TAC) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp z` by
     (qpat_assum `expr_post H ctx fn cenv cx e es sa sb s0 es' NoneV (Lit 0w) z`
        (ACCEPT_TAC o MATCH_MP
@@ -163,19 +170,13 @@ Resume send_tail_path_full[normal]:
       (step_taint inst s u tn) z` by
     (`ghost_inv_at (DF H) lo d cenv cx es' (step_prov PG G inst u)
         (step_taint inst s u tn) u` by
-       (irule send_call_ghost_inv_at >> simp[] >>
+       (irule send_call_ghost_inv_buffers_at >> simp[] >>
         fs[local_ptrs_reserved_def] >> metis_tac[]) >>
      simp[Abbr `z`,ghostPcTransportPtrTheory.ghost_inv_at_inst_idx]) >>
   `ctor_immutable_kept lo [] cenv cx s tn z (step_taint inst s u tn)` by
-    (drule_all send_call_runtime_frame >> strip_tac >>
-     qpat_assum `inst.inst_opcode = CALL` (fn opc =>
-       qpat_assum `inst.inst_operands = _` (fn ops =>
-         simp[ctor_immutable_kept_def, Abbr `z`, opc, ops,
-              step_taint_def, out_taint_def, mem_taint_def, new_site_bytes_def,
-              step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
-              written_taint_def, range_bytes_def, eval_operand_def,
-              set_var_taint_def, finite_mapTheory.FLOOKUP_DEF])) >>
-     rpt strip_tac >> fs[]) >>
+    (`(step_taint inst s u tn).t_mem = tn.t_mem` by
+       (irule callStepPtrTheory.call_zero_region_memory_taint >> metis_tac[]) >>
+     simp[ctor_immutable_kept_def, Abbr `z`, valueEncodingProofsTheory.mem_bytes_at_append_zero]) >>
   qexists_tac `z` >> simp[] >> fs[Abbr `z`]
 QED
 
@@ -203,7 +204,7 @@ Finalise send_tail_path_full[local]
 
 Theorem send_tail_outcome_full:
   expr_has_effect e /\
-  emit_op CALL [gas;addr;value;Lit 0w;Lit 0w;Lit 0w;Lit 0w] sm = (success,s3) /\
+  emit_op CALL [gas; addr; value; args_buf; Lit 0w; ret_buf; Lit 0w] sm = (success,s3) /\
   emit_void ASSERT [success] s3 = (void,sb) /\ fn_has_code sm sb fn /\
   fn_inst_ids_distinct fn /\ alloca_history fn s /\
   local_ptrs_reserved cenv sm /\ sa.cs_next_var <= sm.cs_next_var /\
@@ -217,7 +218,9 @@ Theorem send_tail_outcome_full:
   ~s.vs_halted /\
   s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts /\
   outcomes_accounts_typed es1.outcomes /\ accounts_runtime_well_typed es1.accounts /\
+  op_taint tn args_buf = {} /\ op_taint tn ret_buf = {} /\
   op_taint tn gas = {} /\ op_taint tn addr = {} /\ op_taint tn value = {} /\
+  eval_operand args_buf s = SOME arg_off /\ eval_operand ret_buf s = SOME ret_off /\
   eval_operand gas s = SOME gw /\
   w2n gw = (case OPTION_BIND (ext_call_kwarg EKGas [EKGas] gas_vs) dest_NumV of
                NONE => 0 | SOME g => g) /\

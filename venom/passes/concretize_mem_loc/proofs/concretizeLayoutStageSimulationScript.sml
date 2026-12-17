@@ -1125,7 +1125,17 @@ Proof
        (ho_match_mp_tac run_defs_ind >> rpt conj_tac
         >- (rpt gen_tac >> strip_tac >>
             CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [step_inst_def])) >>
-            simp[] >> BasicProvers.every_case_tac >> gvs[])
+            Cases_on `i.inst_opcode = INVOKE` >> simp[] >>
+            Cases_on `decode_invoke i` >> simp[] >>
+            rename1 `decode_invoke i = SOME call` >> PairCases_on `call` >> simp[] >>
+            Cases_on `lookup_function call0 X.ctx_functions` >> simp[] >>
+            rename1 `lookup_function call0 X.ctx_functions = SOME callee` >>
+            Cases_on `eval_operands call1 u` >> simp[] >>
+            rename1 `eval_operands call1 u = SOME args` >>
+            Cases_on `setup_callee callee args u` >> simp[] >>
+            rename1 `setup_callee callee args u = SOME entry` >>
+            qpat_x_assum `!a b c d e. _ ==> run_blocks k X d e = _` mp_tac >>
+            simp[])
         >- (rpt gen_tac >> strip_tac >>
             CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
             qmatch_goalsub_rename_tac `get_instruction b u.vs_inst_idx` >>
@@ -1146,7 +1156,17 @@ Proof
        (ho_match_mp_tac gas_events_defs_ind >> rpt conj_tac
         >- (rpt gen_tac >> strip_tac >>
             CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [gas_events_step_def])) >>
-            simp[] >> BasicProvers.every_case_tac >> gvs[])
+            Cases_on `i.inst_opcode = INVOKE` >> simp[] >>
+            Cases_on `decode_invoke i` >> simp[] >>
+            rename1 `decode_invoke i = SOME call` >> PairCases_on `call` >> simp[] >>
+            Cases_on `lookup_function call0 X.ctx_functions` >> simp[] >>
+            rename1 `lookup_function call0 X.ctx_functions = SOME callee` >>
+            Cases_on `eval_operands call1 u` >> simp[] >>
+            rename1 `eval_operands call1 u = SOME args` >>
+            Cases_on `setup_callee callee args u` >> simp[] >>
+            rename1 `setup_callee callee args u = SOME entry` >>
+            qpat_x_assum `!a b c d e. _ ==> gas_events_blocks k X d e = _` mp_tac >>
+            simp[])
         >- (rpt gen_tac >> strip_tac >>
             CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [gas_events_block_def])) >>
             qmatch_goalsub_rename_tac `get_instruction b u.vs_inst_idx` >>

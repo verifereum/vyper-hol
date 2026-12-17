@@ -9,6 +9,7 @@ Ancestors
   sendSourceFrame typedWordArgsSimPtr exprSimHypsDefs exprSimPrecompiles bodyPtrDefs fragExec
   gasSummaryComposePtr gasSummaryComposePtrAll gasExemptCert gasSummaryCompose vyperState typedWordArgsFactsPtr
   typedWordArgsPostPtr exprStackPtr
+  bodyPtrMakeArrayAllocBuffer bodyPtrTypeBuiltinsEmptyAlloc exprSimAlloc
 
 Theorem ptr_inst_ok_assert:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ op_taint tn op = {} /\
@@ -101,6 +102,73 @@ Proof
   irule access_ok_call >> simp[eval_operand_def]
 QED
 
+Theorem ptr_inst_ok_send_buffers_at:
+  inst.inst_opcode = CALL /\
+  inst.inst_operands = [gas; addr; value; args; Lit 0w; ret; Lit 0w] /\
+  eval_operand gas s = SOME gw /\ eval_operand addr s = SOME aw /\
+  eval_operand value s = SOME vw /\
+  eval_operand args s = SOME arg_off /\ eval_operand ret s = SOME ret_off /\
+  op_taint tn args = {} /\ op_taint tn ret = {} /\
+  op_taint tn gas = {} /\ op_taint tn addr = {} /\
+  op_taint tn value = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  allocas_from lo s /\ stor_taint_ok_at D tn s ==>
+  ptr_inst_ok D lo fuel ctx fn G tn inst s
+Proof
+  strip_tac >> irule ptr_inst_ok_call >> simp[] >>
+  gvs[stor_taint_ok_at_def] >> conj_tac
+  >- (irule taint_ok_call >>
+      gvs[op_taint_def, source_memory_read_ranges_def,
+          mem_read_ops_def, memory_range_of_operands_def, eval_operand_def]) >>
+  irule access_ok_call >> simp[eval_operand_def]
+QED
+
+Theorem ptr_inst_ok_send_call_at:
+  inst.inst_opcode = CALL /\
+  inst.inst_operands = [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] /\
+  eval_operand gas s = SOME gw /\ eval_operand addr s = SOME aw /\
+  eval_operand value s = SOME vw /\
+  op_taint tn gas = {} /\ op_taint tn addr = {} /\
+  op_taint tn value = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  allocas_from lo s /\ stor_taint_ok_at D tn s ==>
+  ptr_inst_ok D lo fuel ctx fn G tn inst s
+Proof
+  strip_tac >>
+  irule (Q.INST [`args` |-> `Lit 0w`, `ret` |-> `Lit 0w`,
+    `arg_off` |-> `0w`, `ret_off` |-> `0w`, `gas` |-> `gas`,
+    `addr` |-> `addr`, `value` |-> `value`, `gw` |-> `gw`,
+    `aw` |-> `aw`, `vw` |-> `vw`] ptr_inst_ok_send_buffers_at) >>
+  gvs[eval_operand_def, op_taint_def]
+QED
+
+Theorem send_call_step_buffers:
+  inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
+  inst.inst_operands = [gas; addr; value; args; Lit 0w; ret; Lit 0w] /\
+  eval_operand gas s = SOME gw /\ eval_operand addr s = SOME aw /\
+  eval_operand value s = SOME vw /\ eval_operand args s = SOME arg_off /\
+  eval_operand ret s = SOME ret_off /\ step_inst_base inst s = OK u ==>
+  step_inst_base inst s =
+    OK (update_var out
+      (FST (consume_call_outcome
+        (venom_call_request s aw vw 0w 0w F with cr_gas := SOME (w2n gw)) (w2n ret_off) 0 s))
+      (SND (consume_call_outcome
+        (venom_call_request s aw vw 0w 0w F with cr_gas := SOME (w2n gw)) (w2n ret_off) 0 s)))
+Proof
+  strip_tac >>
+  `venom_call_request s aw vw arg_off 0w s.vs_call_ctx.cc_static =
+   venom_call_request s aw vw 0w 0w F` by simp[venom_call_request_def, read_memory_def] >>
+  `~(s.vs_call_ctx.cc_static /\ vw <> 0w)` by
+    (Cases_on `s.vs_call_ctx.cc_static` >> simp[] >>
+     Cases_on `vw = 0w` >> simp[] >>
+     qpat_x_assum `step_inst_base inst s = OK u` mp_tac >>
+     simp[step_inst_base_opcode_eqs, eval_operand_def,
+          Excl "consume_call_outcome_eq"]) >>
+  qpat_x_assum `step_inst_base inst s = OK u` mp_tac >>
+  Cases_on `s.vs_outcomes = []` >>
+  simp[step_inst_base_opcode_eqs, eval_operand_def, exec_ext_call_def,
+       Excl "consume_call_outcome_eq"] >>
+  pairarg_tac >> simp[Excl "consume_call_outcome_eq"]
+QED
+
 Theorem send_call_step:
   inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
   inst.inst_operands = [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] /\
@@ -114,19 +182,30 @@ Theorem send_call_step:
         (venom_call_request s aw vw 0w 0w F with cr_gas := SOME (w2n gw)) 0 0 s)))
 Proof
   strip_tac >>
-  `venom_call_request s aw vw 0w 0w s.vs_call_ctx.cc_static =
-   venom_call_request s aw vw 0w 0w F` by simp[venom_call_request_def] >>
-  `~(s.vs_call_ctx.cc_static /\ vw <> 0w)` by
-    (Cases_on `s.vs_call_ctx.cc_static` >> simp[] >>
-     Cases_on `vw = 0w` >> simp[] >>
-     qpat_x_assum `step_inst_base inst s = OK u` mp_tac >>
-     simp[step_inst_base_opcode_eqs, eval_operand_def,
-          Excl "consume_call_outcome_eq"]) >>
-  qpat_x_assum `step_inst_base inst s = OK u` mp_tac >>
-  Cases_on `s.vs_outcomes = []` >>
-  simp[step_inst_base_opcode_eqs, eval_operand_def, exec_ext_call_def,
-       Excl "consume_call_outcome_eq"] >>
-  pairarg_tac >> simp[Excl "consume_call_outcome_eq"]
+  mp_tac (Q.INST [`inst` |-> `inst`, `s` |-> `s`, `u` |-> `u`,
+    `gas` |-> `gas`, `addr` |-> `addr`, `value` |-> `value`, `out` |-> `out`,
+    `gw` |-> `gw`, `aw` |-> `aw`, `vw` |-> `vw`, `args` |-> `Lit 0w`,
+    `ret` |-> `Lit 0w`, `arg_off` |-> `0w`, `ret_off` |-> `0w`]
+    send_call_step_buffers) >> simp[eval_operand_def, Excl "consume_call_outcome_eq"]
+QED
+
+Theorem send_call_runtime_frame_buffers:
+  inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
+  inst.inst_operands = [gas; addr; value; args; Lit 0w; ret; Lit 0w] /\
+  eval_operand gas s = SOME gw /\ eval_operand addr s = SOME aw /\
+  eval_operand value s = SOME vw /\ eval_operand args s = SOME arg_off /\
+  eval_operand ret s = SOME ret_off /\ step_inst_base inst s = OK u ==>
+  u.vs_memory = s.vs_memory ++ REPLICATE (w2n ret_off - LENGTH s.vs_memory) 0w /\
+  u.vs_allocas = s.vs_allocas /\ u.vs_alloca_next = s.vs_alloca_next /\
+  u.vs_fmp = s.vs_fmp /\ u.vs_call_ctx = s.vs_call_ctx /\
+  u.vs_immutables = s.vs_immutables /\
+  (!p. p <> out ==> lookup_var p u = lookup_var p s)
+Proof
+  strip_tac >> drule_all send_call_step_buffers >>
+  gvs[Excl "consume_call_outcome_eq"] >>
+  simp[consume_call_outcome_eq, empty_return_write_memory,
+       update_var_def, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
+  metis_tac[]
 QED
 
 Theorem send_call_runtime_frame:
@@ -217,6 +296,24 @@ Proof
   qexistsl_tac [`0w`, `aw`, `0w`, `SOME (w2n gw)`, `0`, `0`, `vw`] >> simp[]
 QED
 
+Theorem send_call_stor_taint_buffers_at:
+  stor_taint_ok_at D tn s /\
+  inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
+  inst.inst_operands = [gas; addr; value; args; Lit 0w; ret; Lit 0w] /\
+  eval_operand gas s = SOME gw /\ eval_operand addr s = SOME aw /\
+  eval_operand value s = SOME vw /\ eval_operand args s = SOME arg_off /\
+  eval_operand ret s = SOME ret_off /\ step_inst_base inst s = OK u ==>
+  stor_taint_ok_at D (step_taint inst s u tn) u
+Proof
+  strip_tac >> drule_all send_call_runtime_frame_buffers >> strip_tac >>
+  irule call_stor_taint_ok_at >> simp[] >> strip_tac >>
+  drule_all send_call_step_buffers >> strip_tac >>
+  gvs[update_var_def, Excl "consume_call_outcome_eq"] >>
+  irule consume_call_no_reset_accounts >>
+  simp[Excl "consume_call_outcome_eq"] >>
+  qexistsl_tac [`0w`, `aw`, `0w`, `SOME (w2n gw)`, `w2n ret_off`, `0`, `vw`] >> simp[]
+QED
+
 Theorem send_call_ghost_inv_at:
   ghost_inv_at D lo d cenv cx es G tn s /\
   es'.scopes = es.scopes /\
@@ -242,6 +339,32 @@ Proof
   `(step_taint inst s u tn).t_mem = tn.t_mem` by
     (irule call_zero_region_memory_taint >> metis_tac[]) >>
   irule call_ghost_inv_at >> metis_tac[]
+QED
+
+Theorem send_call_ghost_inv_buffers_at:
+  ghost_inv_at D lo d cenv cx es G tn s /\
+  es'.scopes = es.scopes /\
+  inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
+  inst.inst_operands = [gas; addr; value; args; Lit 0w; ret; Lit 0w] /\
+  eval_operand gas s = SOME gw /\ eval_operand addr s = SOME aw /\
+  eval_operand value s = SOME vw /\ eval_operand args s = SOME arg_off /\
+  eval_operand ret s = SOME ret_off /\ step_inst_base inst s = OK u /\
+  (!n p sz. FLOOKUP cenv.ce_vars n = SOME (PtrVar (Var p) sz) ==> p <> out) /\
+  (!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==> p <> out) /\
+  (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> p <> out) /\
+  (!x. lo <> 0 /\ cenv.ce_imm_alloca = SOME (Var x) ==> x <> out) ==>
+  ghost_inv_at D lo d cenv cx es' (step_prov PG G inst u)
+    (step_taint inst s u tn) u
+Proof
+  strip_tac >>
+  `stor_taint_ok_at D tn s` by gvs[bodyPtrDefsTheory.ghost_inv_at_def] >>
+  drule_all send_call_runtime_frame_buffers >> strip_tac >>
+  `stor_taint_ok_at D (step_taint inst s u tn) u` by
+    (irule send_call_stor_taint_buffers_at >> metis_tac[]) >>
+  `(step_taint inst s u tn).t_mem = tn.t_mem` by
+    (irule call_zero_region_memory_taint >> metis_tac[]) >>
+  irule call_ghost_inv_at_same_bytes >>
+  gvs[valueEncodingProofsTheory.mem_bytes_at_append_zero] >> metis_tac[]
 QED
 
 Theorem call_assert_ok_path_ptr:
@@ -351,7 +474,8 @@ Theorem send_read_call_step:
   stmt_state_rel H ctx fn cenv cx es s /\
   outcomes_accounts_typed es.outcomes /\ accounts_runtime_well_typed es.accounts /\
   inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
-  inst.inst_operands = [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] /\
+  inst.inst_operands = [gas; addr; value; args; Lit 0w; ret; Lit 0w] /\
+  eval_operand args s = SOME arg_off /\ eval_operand ret s = SOME ret_off /\
   eval_operand gas s = SOME gw /\
   w2n gw = (case OPTION_BIND (ext_call_kwarg EKGas [EKGas] gas_vs) dest_NumV of
                NONE => 0 | SOME g => g) /\
@@ -366,7 +490,8 @@ Theorem send_read_call_step:
                       vs_transient := s'.vs_transient;
                       vs_logs := s'.vs_logs;
                       vs_pending_deletions := s'.vs_pending_deletions;
-                      vs_returndata := s'.vs_returndata |> /\
+                      vs_returndata := s'.vs_returndata; vs_memory := s'.vs_memory |> /\
+    (?n. s'.vs_memory = s.vs_memory ++ REPLICATE n 0w) /\
     (((res = INR (Error (RuntimeError "write in static context")) \/
        res = INR (Error (RuntimeError "take_call_outcome"))) /\
       step_inst_base inst s = Abort ExHalt_abort (halt_state (set_returndata [] s))) \/
@@ -375,27 +500,31 @@ Theorem send_read_call_step:
      (res = INR (Error (RuntimeError "send failed")) /\
       step_inst_base inst s = OK (update_var out 0w s')))
 Proof
-  strip_tac >> drule eval_send_read >> strip_tac >>
-  `state_rel H fn cenv cx es s` by fs[exprLoweringPropsTheory.stmt_state_rel_def] >>
-  `?os. es.outcomes = SOME os` by fs[loweringStateRelDefsTheory.state_rel_def] >>
-  drule_all eval_send_outcome_typed >> strip_tac >>
-  drule_all extCallOracleStepTheory.send_call_oracle_step >>
-  strip_tac >> gvs[]
-  >- (qexists_tac `s` >> simp[])
-  >- (qexists_tac `s` >> simp[]) >>
-  metis_tac[]
+  strip_tac >>
+  `inst = mk_inst inst.inst_id CALL [gas; addr; value; args; Lit 0w; ret; Lit 0w] [out]` by
+    simp[instruction_component_equality, mk_inst_def] >>
+  mp_tac (Q.INST [`args_buf` |-> `args`, `ret_buf` |-> `ret`,
+    `gas_op` |-> `gas`, `addr_op` |-> `addr`, `val_op` |-> `value`,
+    `t` |-> `s`, `es1` |-> `es`, `func` |-> `fn`,
+    `out` |-> `out`, `id` |-> `inst.inst_id`] send_call_read_step_buffers) >>
+  impl_tac >- simp[] >>
+  qpat_x_assum `inst = mk_inst _ _ _ _` (fn th =>
+    disch_then (strip_assume_tac o ONCE_REWRITE_RULE [GSYM th])) >>
+  qexists_tac `t'` >> simp[] >> metis_tac[]
 QED
 
 Theorem send_read_checked_tail:
   stmt_state_rel H ctx fn cenv cx es s /\ stor_taint_ok H cx tn s /\
   outcomes_accounts_typed es.outcomes /\ accounts_runtime_well_typed es.accounts /\
   inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
-  inst.inst_operands = [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] /\
+  inst.inst_operands = [gas; addr; value; args; Lit 0w; ret; Lit 0w] /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   get_instruction bb (SUC s.vs_inst_idx) = SOME (mk_inst aid ASSERT [Var out] []) /\
+  op_taint tn args = {} /\ op_taint tn ret = {} /\
   op_taint tn gas = {} /\ op_taint tn addr = {} /\ op_taint tn value = {} /\
+  eval_operand args s = SOME arg_off /\ eval_operand ret s = SOME ret_off /\
   eval_operand gas s = SOME gw /\
   w2n gw = (case OPTION_BIND (ext_call_kwarg EKGas [EKGas] gas_vs) dest_NumV of
                NONE => 0 | SOME g => g) /\
@@ -412,7 +541,8 @@ Theorem send_read_checked_tail:
     t = s with <| vs_outcomes := t.vs_outcomes; vs_requests := t.vs_requests;
                   vs_accounts := t.vs_accounts; vs_transient := t.vs_transient;
                   vs_logs := t.vs_logs; vs_pending_deletions := t.vs_pending_deletions;
-                  vs_returndata := t.vs_returndata |> /\
+                  vs_returndata := t.vs_returndata; vs_memory := t.vs_memory |> /\
+    (?n. t.vs_memory = s.vs_memory ++ REPLICATE n 0w) /\
     u = update_var out w t /\ step_inst_base inst s = OK u /\
     eval_operand (Var out) u = SOME w /\
     ((res = INL NoneV /\ w = 1w /\ state_rel H fn cenv cx es' t /\
@@ -427,13 +557,14 @@ Theorem send_read_checked_tail:
 Proof
   strip_tac >>
   `ptr_inst_ok (cx_dead H cx) 0 0 ctx fn G tn inst s` by
-    (irule ptr_inst_ok_send_call >> metis_tac[]) >>
+    (irule ptr_inst_ok_send_buffers_at >>
+     fs[bodyPtrDefsTheory.stor_taint_ok_cx_dead, allocas_from_def] >> metis_tac[]) >>
   `IS_SOME (eval_operand gas s)` by simp[] >>
   `!w st. eval_operand (Var out) (update_var out w st) = SOME w` by
     simp[eval_operand_def, lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
   drule_all send_read_call_step >>
-  disch_then (qx_choose_then `s'` (CONJUNCTS_THEN2 assume_tac
-    (DISJ_CASES_THEN2 (CONJUNCTS_THEN2 assume_tac assume_tac) strip_assume_tac)))
+  disch_then (qx_choose_then `s'` (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+    (DISJ_CASES_THEN2 (CONJUNCTS_THEN2 assume_tac assume_tac) strip_assume_tac))))
   >- (disj1_tac >> simp[] >>
       drule_at (Pat `step_inst_base _ _ = _`) gas_path_ptr_abort >>
       simp[is_terminator_def])
@@ -451,7 +582,8 @@ Theorem send_read_state_rel_any:
   stmt_state_rel H ctx fn cenv cx es s /\
   outcomes_accounts_typed es.outcomes /\ accounts_runtime_well_typed es.accounts /\
   inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
-  inst.inst_operands = [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] /\
+  inst.inst_operands = [gas; addr; value; args; Lit 0w; ret; Lit 0w] /\
+  eval_operand args s = SOME arg_off /\ eval_operand ret s = SOME ret_off /\
   eval_operand gas s = SOME gw /\
   w2n gw = (case OPTION_BIND (ext_call_kwarg EKGas [EKGas] gas_vs) dest_NumV of
                NONE => 0 | SOME g => g) /\
@@ -479,12 +611,14 @@ Theorem send_read_checked_tail_uniform[local]:
   valid_horizon cx st0 H0 es'.storage_trace /\
   outcomes_accounts_typed es.outcomes /\ accounts_runtime_well_typed es.accounts /\
   inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
-  inst.inst_operands = [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] /\
+  inst.inst_operands = [gas; addr; value; args; Lit 0w; ret; Lit 0w] /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   get_instruction bb (SUC s.vs_inst_idx) = SOME (mk_inst aid ASSERT [Var out] []) /\
+  op_taint tn args = {} /\ op_taint tn ret = {} /\
   op_taint tn gas = {} /\ op_taint tn addr = {} /\ op_taint tn value = {} /\
+  eval_operand args s = SOME arg_off /\ eval_operand ret s = SOME ret_off /\
   eval_operand gas s = SOME gw /\
   w2n gw = (case OPTION_BIND (ext_call_kwarg EKGas [EKGas] gas_vs) dest_NumV of
                NONE => 0 | SOME g => g) /\
@@ -502,7 +636,7 @@ Theorem send_read_checked_tail_uniform[local]:
     t = s with <| vs_outcomes := t.vs_outcomes; vs_requests := t.vs_requests;
                   vs_accounts := t.vs_accounts; vs_transient := t.vs_transient;
                   vs_logs := t.vs_logs; vs_pending_deletions := t.vs_pending_deletions;
-                  vs_returndata := t.vs_returndata |> /\
+                  vs_returndata := t.vs_returndata; vs_memory := t.vs_memory |> /\
     u = update_var out w t /\ step_inst_base inst s = OK u /\
     eval_operand (Var out) u = SOME w /\
     ((res = INL NoneV /\ w = 1w /\
@@ -546,7 +680,8 @@ Proof
         (qpat_assum `t = _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
       conj_tac >- (drule_all send_read_state_rel_any >> simp[]) >>
       `ptr_inst_ok (cx_dead H1 cx) 0 0 ctx fn G tn inst s` by
-        (irule ptr_inst_ok_send_call >> metis_tac[]) >>
+        (irule ptr_inst_ok_send_buffers_at >>
+     fs[bodyPtrDefsTheory.stor_taint_ok_cx_dead, allocas_from_def] >> metis_tac[]) >>
       `w <> 0w` by simp[] >>
       irule call_assert_ok_path_ptr >> metis_tac[]) >>
   disj2_tac >> ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -554,7 +689,8 @@ Proof
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` (qspec_then `H1` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
   `ptr_inst_ok (cx_dead H1 cx) 0 0 ctx fn G tn inst s` by
-    (irule ptr_inst_ok_send_call >> metis_tac[]) >>
+    (irule ptr_inst_ok_send_buffers_at >>
+     fs[bodyPtrDefsTheory.stor_taint_ok_cx_dead, allocas_from_def] >> metis_tac[]) >>
   irule call_assert_fail_path_ptr >> metis_tac[]
 QED
 
@@ -568,14 +704,14 @@ Theorem send_tail_none_post:
   t = s with <| vs_outcomes := t.vs_outcomes; vs_requests := t.vs_requests;
                 vs_accounts := t.vs_accounts; vs_transient := t.vs_transient;
                 vs_logs := t.vs_logs; vs_pending_deletions := t.vs_pending_deletions;
-                vs_returndata := t.vs_returndata |> ==>
+                vs_returndata := t.vs_returndata; vs_memory := t.vs_memory |> /\
+  (?n. t.vs_memory = s.vs_memory ++ REPLICATE n 0w) ==>
   expr_post H ctx fn cenv cx e es sa sb s0 es' NoneV (Lit 0w)
     ((update_var out w t) with vs_inst_idx := k)
 Proof
   strip_tac >>
   `t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
    t.vs_fmp = s.vs_fmp /\ t.vs_initial_fmp = s.vs_initial_fmp /\
-   t.vs_memory = s.vs_memory /\
    t.vs_vars = s.vs_vars /\ t.vs_labels = s.vs_labels` by
     (qpat_x_assum `t = _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
   `!ce. immutable_alloca_sep fn ce cx es1 s ==>
@@ -595,7 +731,7 @@ Proof
         (irule immutable_base_zero_frame >> qexists_tac `s` >>
          simp[lookup_var_def] >> metis_tac[stateRelProjTheory.stmt_state_rel_immutable_base_zero]) >>
       irule stmt_state_rel_allocas_frame >>
-      simp[] >> qexistsl_tac [`es1`, `s`] >> simp[]) >>
+      simp[] >> qexistsl_tac [`es1`, `s`] >> simp[LENGTH_APPEND]) >>
   irule expr_post_none_intro >> simp[stmt_state_rel_inst_idx] >>
   `wb_frame cenv es es' sa s0 s` by
     (qpat_x_assum `wb_frame cenv es es1 sa s0 s` mp_tac >>
@@ -603,15 +739,16 @@ Proof
        loweringPostsTheory.locals_kept_def] >>
      qpat_x_assum `es'.scopes = es1.scopes` (fn th => pure_rewrite_tac[th]) >>
      disch_then ACCEPT_TAC) >>
-  irule wb_frame_readonly_tail >> qexists_tac `sm` >>
+  irule wb_frame_zero_pad_tail >>
   qpat_assum `wb_frame cenv es es' sa s0 s` (irule_at Any) >>
+  qexists_tac `sm` >>
   simp[update_var_def, lookup_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
   rw[] >> gvs[not_fresh_at_def] >> metis_tac[]
 QED
 
 Theorem send_tail_path_ptr:
   expr_has_effect e /\
-  emit_op CALL [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] sm = (success, s3) /\
+  emit_op CALL [gas; addr; value; args; Lit 0w; ret; Lit 0w] sm = (success, s3) /\
   emit_void ASSERT [success] s3 = (void, sb) /\ fn_has_code sm sb fn /\
   local_ptrs_reserved cenv sm /\ sa.cs_next_var <= sm.cs_next_var /\
   (!H. valid_horizon cx st0 H es'.storage_trace ==>
@@ -624,6 +761,8 @@ Theorem send_tail_path_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts /\
   outcomes_accounts_typed es1.outcomes /\ accounts_runtime_well_typed es1.accounts /\
+  eval_operand args s = SOME arg_off /\ eval_operand ret s = SOME ret_off /\
+  op_taint tn args = {} /\ op_taint tn ret = {} /\
   op_taint tn gas = {} /\ op_taint tn addr = {} /\ op_taint tn value = {} /\
   eval_operand gas s = SOME gw /\
   w2n gw = (case OPTION_BIND (ext_call_kwarg EKGas [EKGas] gas_vs) dest_NumV of
@@ -653,9 +792,9 @@ Proof
   `~not_fresh_at sm out /\ ~not_fresh_at sa out` by
     (gvs[not_fresh_at_def] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
   qabbrev_tac `inst = mk_inst sm.cs_next_id CALL
-    [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] [out]` >>
+    [gas; addr; value; args; Lit 0w; ret; Lit 0w] [out]` >>
   `inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
-   inst.inst_operands = [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] /\
+   inst.inst_operands = [gas; addr; value; args; Lit 0w; ret; Lit 0w] /\
    get_instruction bb s.vs_inst_idx = SOME inst /\
    get_instruction bb (SUC s.vs_inst_idx) =
      SOME (mk_inst (sm.cs_next_id + 1) ASSERT [Var out] []) /\
@@ -684,7 +823,7 @@ Proof
   qpat_x_assum `_ = STRING _ _` kall_tac >>
   rpt (qpat_x_assum `get_instruction _ _ = _` kall_tac) >>
   rpt (qpat_x_assum `lookup_block _ _ = _` kall_tac) >>
-  rpt (qpat_x_assum `op_taint _ _ = _` kall_tac) >>
+
   qpat_x_assum `dest_AddressV _ = _` kall_tac >>
   qpat_x_assum `dest_NumV _ = _` kall_tac >>
   qpat_x_assum `cs_extends _ _` kall_tac >>
@@ -695,9 +834,12 @@ QED
 
 Resume send_tail_path_ptr[normal]:
   qmatch_asmsub_abbrev_tac `step_inst_base inst s = OK u` >>
+  drule_all send_call_runtime_frame_buffers >> strip_tac >>
+  `?n. t.vs_memory = s.vs_memory ++ REPLICATE n 0w` by
+    (fs[Abbr `u`, update_var_def] >> metis_tac[]) >>
   `ghost_kept cenv es sa G tn s (step_prov PG G inst u)
      (step_taint inst s u tn)` by
-    (irule send_call_ghost_kept >> metis_tac[]) >>
+    (irule call_ghost_kept >> metis_tac[]) >>
   `(u with <| vs_prev_bb := u.vs_prev_bb; vs_current_bb := u.vs_current_bb;
                vs_inst_idx := SUC (SUC s.vs_inst_idx) |>) =
    (u with vs_inst_idx := SUC (SUC s.vs_inst_idx))` by
@@ -729,11 +871,16 @@ Resume send_tail_path_ptr[normal]:
   >- simp[]
   >- (simp[Abbr `u`] >> irule send_tail_none_post >> simp[] >>
       conj_tac >- (qexists_tac `sm` >> simp[]) >>
-      qexistsl_tac [`es1`, `s`] >> simp[])
+      qexistsl_tac [`es1`, `s`] >>
+      simp[] >> conj_tac >- (qexists_tac `n` >> simp[]) >>
+      qpat_assum `t.vs_memory = _` (fn th => ONCE_REWRITE_TAC [GSYM th]) >>
+      first_assum ACCEPT_TAC)
   >- (`ghost_inv H d cenv cx es' (step_prov PG G inst u)
          (step_taint inst s u tn) u` by
-        (irule send_call_ghost_inv >> simp[] >>
-         fs[local_ptrs_reserved_def] >> metis_tac[]) >>
+        (rewrite_tac[bodyPtrDefsTheory.ghost_inv_cx_dead] >>
+         irule send_call_ghost_inv_buffers_at >>
+         fs[bodyPtrDefsTheory.ghost_inv_cx_dead, local_ptrs_reserved_def] >>
+         metis_tac[]) >>
       `u with vs_inst_idx := SUC (SUC s.vs_inst_idx) =
        u with <| vs_prev_bb := u.vs_prev_bb; vs_current_bb := u.vs_current_bb;
                  vs_inst_idx := SUC (SUC s.vs_inst_idx) |>` by
@@ -775,7 +922,7 @@ Finalise send_tail_path_ptr
 
 Theorem send_tail_summary_ptr:
   expr_has_effect e /\
-  emit_op CALL [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] sm = (success, s3) /\
+  emit_op CALL [gas; addr; value; args; Lit 0w; ret; Lit 0w] sm = (success, s3) /\
   emit_void ASSERT [success] s3 = (void, sb) /\ fn_has_code sm sb fn /\
   local_ptrs_reserved cenv sm /\ sa.cs_next_var <= sm.cs_next_var /\
   (!H. valid_horizon cx st0 H es1.storage_trace ==>
@@ -788,6 +935,8 @@ Theorem send_tail_summary_ptr:
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts /\
   outcomes_accounts_typed es1.outcomes /\ accounts_runtime_well_typed es1.accounts /\
+  eval_operand args s = SOME arg_off /\ eval_operand ret s = SOME ret_off /\
+  op_taint tn args = {} /\ op_taint tn ret = {} /\
   op_taint tn gas = {} /\ op_taint tn addr = {} /\ op_taint tn value = {} /\
   eval_operand gas s = SOME gw /\
   w2n gw = (case OPTION_BIND (ext_call_kwarg EKGas [EKGas] gas_vs) dest_NumV of
@@ -873,6 +1022,136 @@ Proof
 QED
 
 
+Theorem send_zero_buffer_prefix[local]:
+  compile_alloc_buffer 0 a = (buf,b) /\ fn_has_code a b func /\
+  fn_inst_ids_distinct func /\ local_ptrs_reserved cenv a /\
+  (!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==> not_fresh_at a p) /\
+  (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at a p) /\
+  ~ctx_has_dalloca ctx /\ ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
+  s.vs_inst_idx = LENGTH a.cs_current_insts /\
+  valid_horizon cx st0 H0 ee.storage_trace /\
+  (!H. valid_horizon cx st0 H ee.storage_trace ==>
+       stmt_state_rel H ctx func cenv cx ee s /\ ghost_inv H d cenv cx ee G tn s) /\
+  wb_frame cenv es ee sa s0 s /\ sa.cs_next_var <= a.cs_next_var ==>
+  ?u G' tn' w.
+    (!D. gas_path_ptr D 0 ctx func PG G tn s 0 G' tn' (OK u)) /\
+    (!H. valid_horizon cx st0 H ee.storage_trace ==>
+         stmt_state_rel H ctx func cenv cx ee u /\ ghost_inv H d cenv cx ee G' tn' u) /\
+    ~u.vs_halted /\ u.vs_current_bb = b.cs_current_bb /\
+    u.vs_inst_idx = LENGTH b.cs_current_insts /\
+    wb_frame cenv es ee sa s0 u /\ ghost_kept cenv ee a G tn s G' tn' /\
+    eval_operand buf.buf_operand u = SOME w /\ op_taint tn' buf.buf_operand = {} /\
+    (!x. buf.buf_operand = Var x ==> not_fresh_at b x) /\
+    (!op. (!x. op = Var x ==> not_fresh_at a x) ==>
+      eval_operand op u = eval_operand op s /\ op_taint tn' op = op_taint tn op)
+Proof
+  strip_tac >>
+  drule_all buffer_alloc_code >> simp[] >> strip_tac >>
+  drule loweringHaltTheory.compile_alloc_buffer_insts >> strip_tac >>
+  qpat_assum `fn_has_code a b func` (strip_assume_tac o REWRITE_RULE [fn_has_code_def]) >>
+  `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by metis_tac[] >>
+  `isPREFIX (emitted_insts a b) (DROP s.vs_inst_idx bb.bb_instructions)` by
+    fs[rich_listTheory.IS_PREFIX_APPEND, emitted_insts_def,
+       DROP_APPEND] >>
+  suspend "run"
+QED
+
+Resume send_zero_buffer_prefix[run]:
+  `!H D. valid_horizon cx st0 H ee.storage_trace ==>
+    ?v w G1 tn1.
+      G1 = step_prov PG G (mk_inst a.cs_next_id ALLOCA [Lit 0w]
+        [STRING #"%" (toString a.cs_next_var)]) v /\
+      tn1 = step_taint (mk_inst a.cs_next_id ALLOCA [Lit 0w]
+        [STRING #"%" (toString a.cs_next_var)]) s v tn /\
+      run_inst_seq (emitted_insts a b) s = OK v /\
+      stmt_state_rel H ctx func cenv cx ee v /\
+      eval_operand buf.buf_operand v = SOME w /\
+      v.vs_memory = s.vs_memory /\
+      (!x. not_fresh_at a x ==> lookup_var x v = lookup_var x s) /\
+      (!aid e. FLOOKUP s.vs_allocas aid = SOME e ==> FLOOKUP v.vs_allocas aid = SOME e) /\
+      ptr_covers G1 tn1 (STRING #"%" (toString a.cs_next_var))
+        (v with vs_inst_idx := SUC s.vs_inst_idx) 0 /\
+      not_fresh_at b (STRING #"%" (toString a.cs_next_var)) /\
+      gas_path_ptr D 0 ctx func PG G tn s 0 G1 tn1
+        (OK (v with vs_inst_idx := SUC s.vs_inst_idx))` by
+    (rpt strip_tac >>
+     `stmt_state_rel H ctx func cenv cx ee s` by metis_tac[] >>
+     mp_tac (Q.INST [`sz` |-> `0`, `es` |-> `ee`, `sa` |-> `a`,
+       `sm` |-> `b`] (INST_TYPE [alpha |-> ``:256``] literal_alloc_buffer_ptr_run)) >>
+     impl_tac >- fs[] >> strip_tac >> qexistsl_tac [`u`, `w`, `G1`, `tn1`] >>
+     gvs[]) >>
+  qpat_assum `!H D. valid_horizon _ _ H _ ==> _`
+    (qspecl_then [`H0`, `cx_dead H0 cx`]
+      (fn th => qpat_assum `valid_horizon cx st0 H0 ee.storage_trace`
+        (strip_assume_tac o MATCH_MP th))) >>
+  drule alloc_buffer_emitted >> strip_tac >>
+  qabbrev_tac `x = STRING #"%" (toString a.cs_next_var)` >>
+  qabbrev_tac `i = mk_inst a.cs_next_id ALLOCA [Lit 0w] [x]` >>
+  `step_inst_base i s = OK v` by gvs[run_inst_seq_def, AllCaseEqs()] >>
+  `v.vs_current_bb = s.vs_current_bb /\ ~v.vs_halted /\ v.vs_labels = s.vs_labels` by
+    (mp_tac (Q.INST [`n` |-> `0`, `id` |-> `a.cs_next_id`, `out` |-> `x`,
+       `u` |-> `v`] literal_alloca_static_frame) >> simp[Abbr `i`]) >>
+  `~not_fresh_at a x` by simp[Abbr `x`, alloc_buffer_root_fresh] >>
+  `!q. not_fresh_at a q ==> op_taint tn1 (Var q) = op_taint tn (Var q)` by
+    (rpt strip_tac >>
+     mp_tac (Q.INST [`n` |-> `0`, `id` |-> `a.cs_next_id`, `out` |-> `x`,
+       `u` |-> `v`, `H` |-> `H0`, `es` |-> `ee`]
+       (INST_TYPE [alpha |-> ``:256``] literal_alloca_old_ghost)) >>
+     impl_tac >- fs[Abbr `i`] >> strip_tac >>
+     fs[Abbr `i`] >> metis_tac[]) >>
+  qexistsl_tac [`v with vs_inst_idx := SUC s.vs_inst_idx`, `G1`, `tn1`, `w`] >>
+  simp[stmt_state_rel_inst_idx, arithmeticTheory.ADD1] >>
+  rpt conj_tac
+  >- suspend "path"
+  >- suspend "ghost"
+  >- suspend "frame"
+  >- suspend "kept"
+  >- (gvs[ptr_covers_def])
+  >- suspend "operand"
+QED
+
+Resume send_zero_buffer_prefix[path]:
+  gen_tac >>
+  qpat_assum `!H D. valid_horizon _ _ H _ ==> _`
+    (qspecl_then [`H0`, `D`] (fn th =>
+       qpat_assum `valid_horizon cx st0 H0 ee.storage_trace`
+         (strip_assume_tac o MATCH_MP th))) >>
+  gvs[arithmeticTheory.ADD1]
+QED
+
+Resume send_zero_buffer_prefix[ghost]:
+  rpt strip_tac >>
+  qpat_assum `!H D. valid_horizon _ _ H _ ==> _`
+    (qspecl_then [`H`, `cx_dead H0 cx`] (fn th =>
+       qpat_assum `valid_horizon cx st0 H ee.storage_trace`
+         (strip_assume_tac o MATCH_MP th))) >>
+  gvs[stmt_state_rel_inst_idx] >>
+  mp_tac (Q.SPECL [`ctx`, `func`, `cenv`, `cx`, `ee`, `s`, `a.cs_next_id`,
+    `0`, `x`, `v`, `PG`, `G`, `tn`, `d`] empty_alloc_ghost_inv) >>
+  simp[ghost_inv_at_inst_idx, bodyPtrDefsTheory.ghost_inv_cx_dead] >>
+  impl_tac >- (fs[Abbr `i`, local_ptrs_reserved_def] >> metis_tac[]) >>
+  simp[Abbr `i`]
+QED
+
+Resume send_zero_buffer_prefix[frame]:
+  irule wb_frame_readonly_tail >>
+  qexistsl_tac [`a`, `s`] >> fs[lookup_var_def] >> metis_tac[]
+QED
+
+Resume send_zero_buffer_prefix[kept]:
+  `stmt_state_rel H0 ctx func cenv cx ee s` by metis_tac[] >>
+  mp_tac (Q.SPECL [`ctx`, `func`, `cenv`, `cx`, `ee`, `s`, `a`, `0`,
+     `x`, `v`, `PG`, `G`, `tn`] (Q.INST [`H` |-> `H0`] empty_alloc_ghost_kept)) >>
+  fs[Abbr `i`]
+QED
+
+Resume send_zero_buffer_prefix[operand]:
+  Cases_on `op` >> simp[eval_operand_def, op_taint_def, lookup_var_def] >>
+  gvs[op_taint_def, lookup_var_def]
+QED
+
+Finalise send_zero_buffer_prefix[local]
+
 Theorem send_expr_sim_ptr:
   expr_body_pre cenv cx env (Call ann (Send has_gas) args dflt) es /\
   typed_args_ready ctx func cenv cx expr_type (expr_sim_inv cenv cx env) args /\
@@ -889,9 +1168,22 @@ Proof
   drule lower_value_send >> strip_tac >> gvs[] >>
   drule_all compile_expr_send >> strip_tac >>
   drule_all lower_word_args_shape_ready >> strip_tac >>
-  drule_all send_tail_shape >> strip_tac >>
+  drule compile_send_buffer_tail >>
+  disch_then (qx_choosel_then [`arg_buf`, `sm1`, `ret_buf`, `sm2`, `success`, `sc`]
+    strip_assume_tac) >>
+  qpat_assum `compile_alloc_buffer 0 sm = _` (fn th =>
+    assume_tac (REWRITE_RULE [th, pairTheory.SND]
+      (Q.SPECL [`0`, `sm`] ci_mono_compile_alloc_buffer))) >>
+  qpat_assum `compile_alloc_buffer 0 sm1 = _` (fn th =>
+    assume_tac (REWRITE_RULE [th, pairTheory.SND]
+      (Q.SPECL [`0`, `sm1`] ci_mono_compile_alloc_buffer))) >>
+  `cs_extends sm2 sb` by (drule_all send_tail_shape >> simp[]) >>
+  fs[ci_mono_def] >>
+  `cs_extends sm sb` by metis_tac[cs_extends_trans] >>
   `fn_has_code sa sm func /\ fn_has_code sm sb func` by
     metis_tac[fn_has_code_mid, cs_extends_refl] >>
+  `fn_has_code sm sm1 func /\ fn_has_code sm1 sm2 func /\
+   fn_has_code sm2 sb func` by metis_tac[fn_has_code_split, cs_extends_trans] >>
   `!ee gs. expr_sim_inv cenv cx env ee ==>
       expr_sim_inv cenv cx env (ee with gas_obs := gs)` by simp[] >>
   drule_all lower_typed_args_sim_ptr >> disch_tac >>
@@ -968,6 +1260,13 @@ Resume send_expr_sim_ptr[normal]:
   qpat_x_assum `gas_admissible _ _ _` kall_tac >>
   qpat_x_assum `lower_value _ _ _ _ _ = _` kall_tac >>
   qpat_x_assum `compile_expr _ _ _ _ = _` kall_tac >>
+  `MAP FDOM es.scopes = MAP FDOM ee.scopes` by
+    (qpat_assum `gas_marked_exec _ _ _ _ _ _ _ _`
+       (mp_tac o REWRITE_RULE [gasSummaryTheory.gas_marked_exec_def]) >>
+     strip_tac >> first_x_assum (qspec_then `[]` mp_tac) >> simp[] >>
+     disch_then (mp_tac o MATCH_MP
+       vyperEvalExprPreservesScopesDomTheory.eval_exprs_preserves_scopes_dom) >>
+     simp[Abbr `ee`]) >>
   qpat_x_assum `gas_marked_exec _ _ _ _ _ _ _ _` kall_tac >>
   qpat_x_assum `gas_path_ptr _ _ _ _ _ _ _ _ _ _ _ _` kall_tac >>
   gvs[] >>
@@ -1012,18 +1311,64 @@ Resume send_expr_sim_ptr[tail_summary]:
   `expr_has_effect (Call NoneT (Send has_gas) (a::v::gs) dflt)` by simp[loweringPostsTheory.expr_has_effect_thm] >>
   `post_value_type cenv (Call NoneT (Send has_gas) (a::v::gs) dflt) =
    expr_type (Call NoneT (Send has_gas) (a::v::gs) dflt)` by simp[] >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
-    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _`
-       (drule_then strip_assume_tac) >>
-     strip_tac >>
-     fs[stmt_state_rel_def, fmp_room_def, allocas_below_fmp_def,
-        venomMemDefsTheory.alloca_inv_def, venomMemDefsTheory.alloca_next_valid_def] >>
-     rpt strip_tac >> res_tac >> decide_tac) >>
-  drule_all (Q.INST [`e` |-> `Call NoneT (Send has_gas) (a::v::gs) dflt`]
+  `local_ptrs_reserved cenv sm1 /\ local_ptrs_reserved cenv sm2` by
+    metis_tac[local_ptrs_reserved_next_var] >>
+  `!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==> not_fresh_at sm1 p /\
+     not_fresh_at sm2 p` by metis_tac[stmtFragPtrTheory.not_fresh_at_mono] >>
+  `!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> not_fresh_at sm1 p /\
+     not_fresh_at sm2 p` by metis_tac[stmtFragPtrTheory.not_fresh_at_mono] >>
+  `sa.cs_next_var <= sm1.cs_next_var /\ sa.cs_next_var <= sm2.cs_next_var /\
+   sa.cs_next_id <= sm1.cs_next_id /\ sa.cs_next_id <= sm2.cs_next_id` by decide_tac >>
+  mp_tac (Q.INST [`a` |-> `sm`, `b` |-> `sm1`, `s` |-> `t`,
+    `buf` |-> `arg_buf`] send_zero_buffer_prefix) >>
+  impl_tac >- (simp[] >> metis_tac[]) >>
+  disch_then (qx_choosel_then [`t1`, `G1`, `tn1`, `arg_off`] strip_assume_tac) >>
+  mp_tac (Q.INST [`a` |-> `sm1`, `b` |-> `sm2`, `s` |-> `t1`,
+    `buf` |-> `ret_buf`, `G` |-> `G1`, `tn` |-> `tn1`] send_zero_buffer_prefix) >>
+  impl_tac >- (simp[] >> metis_tac[]) >>
+  disch_then (qx_choosel_then [`t2`, `G2`, `tn2`, `ret_off`] strip_assume_tac) >>
+  `!D. gas_path_ptr D 0 ctx func PG G tn t 0 G2 tn2 (OK t2)` by
+    (gen_tac >>
+     qpat_assum `!D. gas_path_ptr D _ _ _ _ G tn t _ _ _ _` (qspec_then `D` assume_tac) >>
+     qpat_assum `!D. gas_path_ptr D _ _ _ _ G1 tn1 t1 _ _ _ _` (qspec_then `D` assume_tac) >>
+     drule_all gas_path_ptr_then >> simp[]) >>
+  suspend "allocated_tail"
+QED
+
+Resume send_expr_sim_ptr[allocated_tail]:
+  `!H. valid_horizon cx st0 H ee.storage_trace ==>
+     stmt_state_rel H ctx func cenv cx ee t2 /\
+     storage_well_formed_on cx ee (FST H) /\ ghost_inv H d cenv cx ee G2 tn2 t2` by
+    metis_tac[] >>
+  `!op. (!p. op = Var p ==> not_fresh_at sm p) ==>
+     eval_operand op t2 = eval_operand op t /\ op_taint tn2 op = op_taint tn op` by
+    (rpt strip_tac >>
+     `!p. op = Var p ==> not_fresh_at sm1 p` by
+       metis_tac[stmtFragPtrTheory.not_fresh_at_mono] >>
+     res_tac >> simp[]) >>
+  `eval_operand arg_buf.buf_operand t2 = SOME arg_off /\
+   op_taint tn2 arg_buf.buf_operand = {}` by metis_tac[] >>
+  `eval_operand gas_op t2 = eval_operand gas_op t /\
+   eval_operand addr_op t2 = eval_operand addr_op t /\
+   eval_operand val_op t2 = eval_operand val_op t /\
+   op_taint tn2 gas_op = {} /\ op_taint tn2 addr_op = {} /\ op_taint tn2 val_op = {}` by
+    (fs[EVERY_APPEND] >> Cases_on `has_gas` >> gvs[op_taint_def, eval_operand_def] >>
+     metis_tac[]) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp t2` by simp[] >>
+  mp_tac (Q.INST [`e` |-> `Call NoneT (Send has_gas) (a::v::gs) dflt`,
+      `sm` |-> `sm2`, `s` |-> `t2`, `G` |-> `G2`, `tn` |-> `tn2`,
+      `fn` |-> `func`, `es1` |-> `ee`, `s3` |-> `sc`, `void` |-> `()`,
+      `gas` |-> `gas_op`, `addr` |-> `addr_op`, `value` |-> `val_op`,
+      `args` |-> `arg_buf.buf_operand`, `ret` |-> `ret_buf.buf_operand`,
+      `aw` |-> `typed_val_to_w256 (BaseTV AddressT) to_v`,
+      `vw` |-> `typed_val_to_w256 (BaseTV (UintT 256)) amount_v`]
     send_tail_summary_ptr) >>
-  disch_then (qspec_then `PG` mp_tac) >>
+  impl_tac >- (simp[] >> metis_tac[]) >>
   disch_tac >> fs[SF ETA_ss] >>
   rewrite_tac[gas_outcome_ptr_def] >> qexists_tac `[]` >> disj2_tac >> disj1_tac >>
+  irule (Q.INST [`n` |-> `0`, `marks` |-> `[]`]
+    gas_summary_ptr_at_prefix |> SIMP_RULE (srw_ss()) []) >>
+  qexistsl_tac [`G2`, `t2`, `tn2`] >> simp[] >>
   irule gas_summary_ptr_at_conseq >> goal_assum (drule_at Any) >>
   conj_tac >- suspend "tail_post" >> simp[]
 QED
@@ -1035,7 +1380,17 @@ Resume send_expr_sim_ptr[tail_post]:
   >- (strip_tac >> irule callStepPtrTheory.ptr_buf_ok_zero_type >>
       simp[callStepPtrTheory.send_none_buffer_size]) >>
   irule (INST_TYPE [alpha |-> ``:256``] wordArgsPtrTheory.ghost_kept_wb_trans) >>
-  qpat_assum `ghost_kept cenv es sa G tn t _ _` (irule_at (Pos last)) >>
+  qpat_assum `ghost_kept cenv es sa G2 tn2 t2 _ _` (irule_at (Pos last)) >>
+  qpat_assum `wb_frame cenv es ee sa s0 t2` (irule_at Any) >>
+  qpat_assum `stmt_state_rel H0 ctx func cenv cx es s0` (irule_at Any) >>
+  simp[] >>
+  irule (INST_TYPE [alpha |-> ``:256``] wordArgsPtrTheory.ghost_kept_wb_trans) >>
+  qpat_assum `ghost_kept cenv ee sm1 G1 tn1 t1 G2 tn2` (irule_at (Pos last)) >>
+  qpat_assum `wb_frame cenv es ee sa s0 t1` (irule_at Any) >>
+  qpat_assum `stmt_state_rel H0 ctx func cenv cx es s0` (irule_at Any) >>
+  simp[] >>
+  irule (INST_TYPE [alpha |-> ``:256``] wordArgsPtrTheory.ghost_kept_wb_trans) >>
+  qpat_assum `ghost_kept cenv ee sm G tn t G1 tn1` (irule_at (Pos last)) >>
   qpat_assum `ghost_kept cenv es sa G0 tn0 s0 G tn` (irule_at Any) >>
   qpat_assum `wb_frame cenv es ee sa s0 t` (irule_at Any) >>
   qpat_assum `stmt_state_rel H0 ctx func cenv cx es s0` (irule_at Any) >>
@@ -1059,20 +1414,3 @@ Proof
 QED
 
 (* Zero-region send checks at the frame's reserved allocation bound. *)
-Theorem ptr_inst_ok_send_call_at:
-  inst.inst_opcode = CALL /\
-  inst.inst_operands = [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] /\
-  eval_operand gas s = SOME gw /\ eval_operand addr s = SOME aw /\
-  eval_operand value s = SOME vw /\
-  op_taint tn gas = {} /\ op_taint tn addr = {} /\
-  op_taint tn value = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  allocas_from lo s /\ stor_taint_ok_at D tn s ==>
-  ptr_inst_ok D lo fuel ctx fn G tn inst s
-Proof
-  strip_tac >> irule ptr_inst_ok_call >> simp[] >>
-  gvs[stor_taint_ok_at_def] >> conj_tac
-  >- (irule taint_ok_call >>
-      gvs[op_taint_def, source_memory_read_ranges_def,
-          mem_read_ops_def, memory_range_of_operands_def, eval_operand_def]) >>
-  irule access_ok_call >> simp[eval_operand_def]
-QED
