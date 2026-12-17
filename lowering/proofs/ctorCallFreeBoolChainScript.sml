@@ -15,58 +15,43 @@ Proof
   gvs[EVERY_MEM] >> metis_tac[LESS_EQ_REFL]
 QED
 
-(* A fixed memory array emits each of the three BoolChain control opcodes.
-   The existing uniform membership-frame hypothesis therefore supplies them. *)
-Theorem array_membership_frame_chain_opcodes:
-  (!v vv t isin st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts
-      (SND (compile_var_array_membership ce v vv t isin st)))) ==>
-  P ASSIGN /\ P JMP /\ P JNZ
-Proof
-  disch_then (qspecl_then
-    [`Lit 0w`, `StackValue (BaseT BoolT) (Lit 0w)`,
-     `ArrayT (BaseT BoolT) (Fixed 1)`, `T`, `initial_compile_state ""`] mp_tac) >>
-  simp[outcomes_free_state_insts, initial_compile_state_def,
-       compile_var_array_membership_def, vv_operand_def, vv_location_def,
-       comp_bind_def, comp_return_def] >>
-  simp[compile_array_membership_loop_def, compile_ptr_load_def,
-       emit_inst_def, emit_op_def, comp_ignore_bind_def] >>
-  simp[comp_bind_def, comp_return_def, fresh_var_def, fresh_label_def,
-       fresh_id_def, new_block_def, emit_def, mk_inst_def]
-QED
-
-Theorem opcode_every_bool_chain_ops:
+Theorem opcode_every_bool_chain_ops_suffix:
   P ASSIGN /\ P JMP /\ P JNZ ==>
-  !es. EVERY (\e. !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts
+  !es. EVERY (\e. !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len
       (SND (lower_value cfn cenv (BaseT BoolT) e st)))) es ==>
-  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts
+  !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len
       (SND (compile_bool_chain_ops cfn cenv is_and result exit es st)))
 Proof
   strip_tac >> Induct_on `es`
-  >- simp[compile_bool_chain_ops_def, every_state_insts_return] >>
+  >- simp[compile_bool_chain_ops_def, every_state_insts_return_suffix] >>
   gen_tac >> simp[EVERY_DEF] >> strip_tac >>
   rename1 `compile_bool_chain_ops _ _ _ _ _ (e::es)` >>
   Cases_on `es` >> Cases_on `is_and` >>
   once_rewrite_tac[compile_bool_chain_ops_def] >>
-  rpt (FIRST [ho_match_mp_tac every_state_insts_bind >> conj_tac,
-    ho_match_mp_tac every_state_insts_ignore_bind >> conj_tac,
-    CHANGED_TAC (simp[every_state_insts_return, every_state_insts_fresh_label,
-      every_state_insts_new_block, opcode_every_emit_inst]), gen_tac])
+  rpt (FIRST [ho_match_mp_tac every_state_insts_bind_suffix >> conj_tac,
+    ho_match_mp_tac every_state_insts_ignore_bind_suffix >> conj_tac,
+    CHANGED_TAC (simp[every_state_insts_return_suffix, every_state_insts_fresh_label_suffix,
+      every_state_insts_new_block_suffix, opcode_every_emit_inst_suffix]), gen_tac])
 QED
+
+Theorem opcode_every_bool_chain_ops =
+  SIMP_RULE bool_ss [state_inst_suffix_zero]
+    (Q.INST [`prefix_len` |-> `0`, `allow_params` |-> `T`] opcode_every_bool_chain_ops_suffix)
+
 
 Theorem opcode_every_bool_chain_children:
   (!e ety st. expr_size e < list_size expr_size args /\
       ~supported_expr_exists R e /\ ~supported_expr_exists Q e ==>
-    EVERY P (state_insts st) ==>
-    EVERY P (state_insts (SND (cfn cenv ety e st)))) /\
-  (!vv st. EVERY P (state_insts st) ==>
-    EVERY P (state_insts (SND (unwrap_value cenv vv st)))) /\
+    EVERY P (state_inst_suffix prefix_len st) ==>
+    EVERY P (state_inst_suffix prefix_len (SND (cfn cenv ety e st)))) /\
+  (!vv st. EVERY P (state_inst_suffix prefix_len st) ==>
+    EVERY P (state_inst_suffix prefix_len (SND (unwrap_value cenv vv st)))) /\
   ~supported_exprs_exists R args /\ ~supported_exprs_exists Q args /\
   MEM arg args ==>
-  EVERY (\e. !st. EVERY P (state_insts st) ==>
-    EVERY P (state_insts (SND (lower_value cfn cenv (BaseT BoolT) e st))))
+  EVERY (\e. !st. EVERY P (state_inst_suffix prefix_len st) ==>
+    EVERY P (state_inst_suffix prefix_len (SND (lower_value cfn cenv (BaseT BoolT) e st))))
     (bool_chain_operands d k arg)
 Proof
   strip_tac >>
