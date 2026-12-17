@@ -121,7 +121,10 @@ Proof
   first_x_assum drule >> gvs[EVERY_MEM, static_abort_terminal_opcode_def] >> metis_tac[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof stop
+Theorem inv_abort_call_effects:
+  MEM c.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] ==>
+  (Eff_MEMORY IN write_effects c.inst_opcode \/ MEM c.inst_opcode [CREATE; CREATE2]) /\
+  (static_abort_terminal_opcode w.inst_opcode ==> dft_must_order w c)
 Proof
   strip_tac >> conj_tac
   >- (pop_assum mp_tac >> simp[] >> rpt strip_tac >>
@@ -130,14 +133,6 @@ Proof
     (pop_assum mp_tac >> simp[] >> rpt strip_tac >> simp[read_effects_def]) >>
   simp[static_abort_terminal_opcode_def] >> rpt strip_tac >>
   simp[dft_must_order_def, write_effects_def, all_effects_def]
-QED
-*)
-Theorem inv_abort_call_effects:
-  MEM c.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] ==>
-  Eff_MEMORY IN write_effects c.inst_opcode /\
-  (static_abort_terminal_opcode w.inst_opcode ==> dft_must_order w c)
-Proof
-  cheat
 QED
 
 Theorem inv_abort_normalized_inversion:
@@ -218,12 +213,14 @@ Theorem inv_abort_normalized_call_exclusion:
   inv_memory_observation obs.inst_opcode /\
   static_abort_terminal_opcode w.inst_opcode /\
   id_before (obs::later) x w /\
+  ~static_abort_terminal_opcode x.inst_opcode /\
   (id_before source x obs \/ id_before source w x) ==>
   ~MEM x.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2]
 Proof
-  strip_tac >> (disch_tac >>
-  drule inv_abort_call_effects >>
-  disch_then (qspec_then `w` strip_assume_tac) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >> disch_tac >>
+  `Eff_MEMORY IN write_effects x.inst_opcode /\ dft_must_order w x` by
+    (drule inv_abort_call_effects >> disch_then (qspec_then `w` mp_tac) >>
+     fs[static_abort_terminal_opcode_def]) >>
   `id_before (consumed ++ obs::later) x w` by
     metis_tac[id_before_append_right] >>
   `ALL_DISTINCT (consumed ++ obs::later)` by metis_tac[ALL_DISTINCT_PERM] >>
@@ -240,7 +237,52 @@ Proof
   `~dft_must_order x obs` by
     (drule_all inv_abort_normalized_inversion >> simp[]) >>
   drule inv_crossing_candidate_necessary >>
-  metis_tac[inv_memory_writer_cannot_cross])
+  metis_tac[inv_memory_writer_cannot_cross]
+QED
+
+Triviality inv_abort_first_terminal:
+  ALL_DISTINCT xs /\ MEM endpoint xs /\
+  static_abort_terminal_opcode endpoint.inst_opcode ==>
+  ?w. MEM w xs /\ static_abort_terminal_opcode w.inst_opcode /\
+    !x. id_before xs x w ==>
+      ~static_abort_terminal_opcode x.inst_opcode /\ id_before xs x endpoint
+Proof
+  strip_tac >>
+  Cases_on `SPLITP (\x. static_abort_terminal_opcode x.inst_opcode) xs` >>
+  rename1 `_ = (front, suffix)` >>
+  `xs = front ++ suffix` by metis_tac[SPLITP_JOIN] >>
+  `EVERY (\x. ~static_abort_terminal_opcode x.inst_opcode) front /\
+   (~NULL suffix ==> static_abort_terminal_opcode (HD suffix).inst_opcode)` by
+    (drule SPLITP_IMP >> simp[combinTheory.o_DEF]) >>
+  `MEM endpoint suffix` by (fs[EVERY_MEM] >> metis_tac[MEM_APPEND]) >>
+  Cases_on `suffix` >- fs[] >>
+  rename1 `xs = front ++ first::rest` >>
+  `~MEM first front /\ ~MEM first rest` by fs[ALL_DISTINCT_APPEND] >>
+  `static_abort_terminal_opcode first.inst_opcode` by fs[] >>
+  qexists_tac `first` >> simp[] >> rpt strip_tac >>
+  `MEM x front` by
+    (qpat_assum `id_before _ x first` mp_tac >>
+     simp_tac (srw_ss()) [dftSsaPreserveTheory.id_before_append,
+          dftSsaPreserveTheory.id_before_cons] >> metis_tac[id_before_mem]) >>
+  fs[EVERY_MEM, dftSsaPreserveTheory.id_before_append] >> metis_tac[]
+QED
+
+Triviality inv_call_not_after_crossed_terminal:
+  dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
+  lookup_block name fn.fn_blocks = SOME bb /\
+  lookup_block name fn'.fn_blocks = SOME bb' /\
+  bb.bb_instructions = pseudos ++ source /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) source /\
+  MAP (\i. i.inst_id) bb'.bb_instructions =
+    MAP (\i. i.inst_id) (pseudos ++ target) /\
+  static_abort_terminal_opcode endpoint.inst_opcode /\
+  MEM x.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2] /\
+  id_before target x endpoint ==>
+  ~id_before source endpoint x
+Proof
+  strip_tac >> disch_tac >>
+  drule_all inv_abort_normalized_inversion >> strip_tac >>
+  drule inv_abort_call_effects >> metis_tac[]
 QED
 
 Theorem inv_missing_write_suffix_order:
@@ -265,9 +307,13 @@ Theorem inv_missing_write_suffix_order:
       ~MEM x.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2])
 Proof
   strip_tac >>
-  `MEM w srcpre /\ ~MEM w consumed` by gvs[MEM_FILTER] >>
-  `MEM w (obs::later)` by
-    (drule PERM_MEM_EQ >> disch_then (qspec_then `w` mp_tac) >> simp[]) >>
+  rename1 `static_abort_terminal_opcode endpoint.inst_opcode` >>
+  `MEM endpoint srcpre /\ ~MEM endpoint consumed` by gvs[MEM_FILTER] >>
+  `MEM endpoint (obs::later)` by
+    (drule PERM_MEM_EQ >> disch_then (qspec_then `endpoint` mp_tac) >> simp[]) >>
+  `ALL_DISTINCT (obs::later)` by
+    (drule ALL_DISTINCT_PERM >> simp[ALL_DISTINCT_APPEND]) >>
+  drule_all inv_abort_first_terminal >> strip_tac >>
   qexists_tac `w` >> asm_rewrite_tac[] >>
   gen_tac >> strip_tac >>
   `id_before (consumed ++ obs::later) x w` by
@@ -277,13 +323,24 @@ Proof
     simp[MAP_APPEND] >>
   conj_tac
   >- (drule_all inv_abort_normalized_nonterminator >> simp[]) >>
-  `id_before (srcpre ++ obs::srcpost) x obs \/
-   id_before (srcpre ++ obs::srcpost) w x` suffices_by
-    (disch_tac >> drule_all inv_abort_normalized_call_exclusion >> simp[]) >>
+  disch_tac >>
+  qpat_x_assum `!x. id_before (obs::later) x w ==> _` drule >> strip_tac >>
+  `id_before (consumed ++ obs::later) x endpoint` by
+    metis_tac[id_before_append_right] >>
+  `~id_before (srcpre ++ obs::srcpost) endpoint x` by
+    (qpat_x_assum `static_abort_terminal_opcode w.inst_opcode` kall_tac >>
+     drule_all inv_call_not_after_crossed_terminal >> simp[]) >>
   `MEM x (srcpre ++ obs::srcpost)` by metis_tac[id_before_mem, PERM_MEM_EQ] >>
-  simp[dftSsaPreserveTheory.id_before_append,
-       dftSsaPreserveTheory.id_before_cons] >>
-  gvs[MEM_APPEND, MEM] >> metis_tac[]
+  `MEM x srcpre` by
+    (CCONTR_TAC >>
+     `MEM x (obs::srcpost)` by fs[MEM_APPEND] >>
+     qpat_x_assum `~id_before (srcpre ++ obs::srcpost) endpoint x` mp_tac >>
+     simp[dftSsaPreserveTheory.id_before_append]) >>
+  `id_before (srcpre ++ obs::srcpost) x obs` by
+    simp[dftSsaPreserveTheory.id_before_append] >>
+  qpat_assum `id_before (srcpre ++ obs::srcpost) x obs`
+    (fn th => assume_tac (DISJ1 th ``id_before (srcpre ++ obs::srcpost) (w:instruction) x``)) >>
+  drule_all inv_abort_normalized_call_exclusion >> simp[]
 QED
 
 Theorem inv_abort_source_order_witness:
@@ -354,8 +411,12 @@ Theorem inv_source_prefix_suffix_order:
       ~MEM x.inst_opcode [INVOKE; CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2])
 Proof
   strip_tac >> drule_all inv_abort_source_order_witness >> strip_tac >>
-  `~MEM w consumed` by (gvs[EVERY_MEM] >> metis_tac[]) >>
-  `MEM w (obs::later)` by metis_tac[PERM_MEM_EQ, MEM_APPEND] >>
+  rename1 `static_abort_terminal_opcode endpoint.inst_opcode` >>
+  `~MEM endpoint consumed` by (gvs[EVERY_MEM] >> metis_tac[]) >>
+  `MEM endpoint (obs::later)` by metis_tac[PERM_MEM_EQ, MEM_APPEND] >>
+  `ALL_DISTINCT (obs::later)` by
+    (drule ALL_DISTINCT_PERM >> simp[ALL_DISTINCT_APPEND]) >>
+  drule_all inv_abort_first_terminal >> strip_tac >>
   qexists_tac `w` >> asm_rewrite_tac[] >>
   gen_tac >> strip_tac >>
   `id_before (consumed ++ obs::later) x w` by
@@ -366,13 +427,18 @@ Proof
   conj_tac
   >- (drule_all inv_abort_normalized_nonterminator >> simp[]) >>
   disch_tac >>
+  qpat_x_assum `!x. id_before (obs::later) x w ==> _` drule >> strip_tac >>
+  `id_before (consumed ++ obs::later) x endpoint` by
+    metis_tac[id_before_append_right] >>
+  `~id_before (srcpre ++ obs::srcpost) endpoint x` by
+    (qpat_x_assum `static_abort_terminal_opcode w.inst_opcode` kall_tac >>
+     drule_all inv_call_not_after_crossed_terminal >> simp[]) >>
   `MEM x (srcpre ++ obs::srcpost)` by metis_tac[id_before_mem, PERM_MEM_EQ] >>
-  `ALL_DISTINCT (obs::later)` by
-    (drule ALL_DISTINCT_PERM >> simp[ALL_DISTINCT_APPEND]) >>
-  `x <> w` by metis_tac[id_before_distinct_endpoints] >>
-  `id_before (srcpre ++ obs::srcpost) x obs \/
-   id_before (srcpre ++ obs::srcpost) w x` by metis_tac[] >>
-  metis_tac[inv_abort_normalized_call_exclusion]
+  `x <> endpoint` by metis_tac[id_before_distinct_endpoints] >>
+  `id_before (srcpre ++ obs::srcpost) x obs` by metis_tac[] >>
+  qpat_assum `id_before (srcpre ++ obs::srcpost) x obs`
+    (fn th => assume_tac (DISJ1 th ``id_before (srcpre ++ obs::srcpost) (w:instruction) x``)) >>
+  drule_all inv_abort_normalized_call_exclusion >> simp[]
 QED
 
 Theorem inv_abort_interval_id_bridge:
