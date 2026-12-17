@@ -41,9 +41,9 @@ QED
    le_distinct_singleton_selection these justify singleton list equality.
    Actual-path population is not missing: le_analyze_boundary_some and
    le_analyze_at_some apply on cfg_dfs_pre, and le_occ_prefix_route supplies
-   a CFG path for the actual occurrence trace. Old-boundary accumulation
-   is handled only syntactically by le_analyze_boundary_absorbs and the
-   supported/nonempty invariants; it does not prove semantic persistence.
+   a CFG path for the actual occurrence trace. The fixpoint result
+   le_analyze_accumulating_fixpoint and the supported/nonempty invariants
+   supply syntactic facts about the analysis boundaries.
 
    Remaining exact proof-interface obligations:
    1. For a reached ordinary load with analysis lookup SOME [Var v], show
