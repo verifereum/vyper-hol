@@ -5,7 +5,7 @@ Ancestors
   runtimePeakMemoryStmtOps runtimePeakMemoryBuiltins runtimePeakMemoryArity runtimePeakMemorySourceGate
   runtimePeakMemoryCode runtimePeakMemoryAbi extendRestoreStmtOutputs extendRestoreEmitOutputs
   extendRestoreDecodeCopy pointerConfinedDefs exprLoweringProps[qualified]
-  entryStatementStoreCode stmtLowering exprLowering loweringShapeProps supportedStmtTraverse
+  entryStatementStoreCode stmtLowering exprLowering moduleLowering loweringShapeProps supportedStmtTraverse
   supportedExprTraverse compileEnv context emitHelper venomInst vyperAST list fragFuel
   symbolicSourceCompilerFrame symbolicSourceCompilerCopyFrame symbolicSourceCompilerAbiFrame
   symbolicSourceCompilerExprFrame symbolicSourceCompilerAddressFrame
@@ -902,21 +902,24 @@ Theorem peak_stage_abi_decode_helpers[local]:
   peak_expr_stage t p (compile_abi_clamp_basetype v clamp) /\
   peak_expr_stage t p (compile_abi_dec_addr base_ptr' pos) /\
   peak_expr_stage t p (compile_abi_decode_range_check lo hi lim) /\
-  peak_expr_stage t p (compile_getelemptr_abi src dyn off MLOAD base_ptr' hi) /\
-  peak_expr_stage t p (compile_abi_decode_dyn_elem_ptr MLOAD base_ptr' src srcptr hi sz)
+  ((opc = MLOAD \/ opc = CALLDATALOAD \/ opc = DLOAD) ==>
+   peak_expr_stage t p (compile_getelemptr_abi src dyn off opc base_ptr' hi) /\
+   peak_expr_stage t p (compile_abi_decode_dyn_elem_ptr opc base_ptr' src srcptr hi sz) /\
+   peak_expr_stage t p (compile_abi_arg_ptr_guard opc src srcptr))
 Proof
   Cases_on `clamp` >> simp[compile_abi_clamp_basetype_def] >>
+  rpt strip_tac >> gvs[] >>
   peak_stage_through [compile_abi_int_clamp_def, compile_abi_bytes_clamp_def,
     compile_abi_dec_addr_def, compile_abi_decode_range_check_def,
-    compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] []
+    compile_abi_arg_ptr_guard_def, compile_getelemptr_abi_def, compile_abi_decode_dyn_elem_ptr_def] []
 QED
 
 Theorem peak_stage_abi_decode[local]:
-  (!dst src opc bop hi info t p. opc = MLOAD ==>
+  (!dst src opc bop hi info t p. (opc = MLOAD \/ opc = CALLDATALOAD \/ opc = DLOAD) ==>
     peak_expr_stage t p (compile_abi_decode_to_buf dst src opc bop hi info)) /\
-  (!dst src opc bop hi elems ao vo t p. opc = MLOAD ==>
+  (!dst src opc bop hi elems ao vo t p. (opc = MLOAD \/ opc = CALLDATALOAD \/ opc = DLOAD) ==>
     peak_expr_stage t p (compile_abi_decode_complex_elems dst src opc bop hi elems ao vo)) /\
-  (!dst src opc bop hi ei asz msz ip cnt t p. opc = MLOAD ==>
+  (!dst src opc bop hi ei asz msz ip cnt t p. (opc = MLOAD \/ opc = CALLDATALOAD \/ opc = DLOAD) ==>
     peak_expr_stage t p (compile_abi_decode_dyn_loop dst src opc bop hi ei asz msz ip cnt))
 Proof
   ho_match_mp_tac compile_abi_decode_to_buf_ind >>
@@ -2726,7 +2729,7 @@ Proof
   metis_tac[]
 QED
 
-Theorem peak_stmt_decode_bind_result[local]:
+Theorem peak_stmt_decode_bind_result:
   peak_stmt_decode reserved t {} m /\ (!a. P (FST (m a))) /\
   (!x. P x ==> peak_stmt_decode reserved t p (f x)) ==>
   peak_stmt_decode reserved t p (comp_bind m f)
@@ -2745,7 +2748,7 @@ Proof
   irule peak_decode_region_step_compose >> qexists_tac `b` >> simp[]
 QED
 
-Theorem peak_stmt_decode_binds[local]:
+Theorem peak_stmt_decode_binds:
   (peak_stmt_decode reserved t {} m /\ (!x. peak_stmt_decode reserved t p (f x)) ==>
     peak_stmt_decode reserved t p (comp_bind m f)) /\
   (peak_stmt_decode reserved t {} m /\ peak_stmt_decode reserved t p n ==>
@@ -2755,7 +2758,7 @@ Proof
   irule peak_stmt_decode_bind_result >> simp[] >> qexists_tac `K T` >> simp[]
 QED
 
-Theorem peak_stmt_decode_lift[local]:
+Theorem peak_stmt_decode_lift:
   t SUBSET u /\ peak_stmt_decode reserved t {} m ==> peak_stmt_decode reserved u p m
 Proof
   simp[peak_stmt_decode_def] >>
@@ -2768,7 +2771,7 @@ Proof
   metis_tac[peak_stmt_decode_lift]
 QED
 
-Theorem peak_stmt_decode_fresh_label[local]:
+Theorem peak_stmt_decode_fresh_label:
   (!l. l NOTIN p ==> peak_stmt_decode reserved (l INSERT t) (l INSERT p) (f l)) ==>
   peak_stmt_decode reserved t p (comp_bind (fresh_label suffix) f)
 Proof
@@ -2788,7 +2791,7 @@ Proof
   metis_tac[peak_stmt_step_ok]
 QED
 
-Theorem peak_stmt_decode_fresh_var[local]:
+Theorem peak_stmt_decode_fresh_var:
   (!v. peak_stmt_decode (v::reserved) t p (f v)) ==>
   peak_stmt_decode reserved t p (comp_bind fresh_var f)
 Proof
@@ -2807,7 +2810,7 @@ Proof
   simp[comp_bind_def] >> irule peak_decode_region_step_fresh_var >> fs[] >> metis_tac[]
 QED
 
-Theorem peak_stmt_decode_block[local]:
+Theorem peak_stmt_decode_block:
   l IN t /\ l IN p /\ (!x. peak_stmt_decode reserved t (p DELETE l) (f x)) ==>
   peak_stmt_decode reserved t p (comp_bind (new_block l) f)
 Proof
@@ -2828,21 +2831,21 @@ Proof
   fs[peak_stmt_decode_def] >> metis_tac[pairTheory.SND, pred_setTheory.IN_SING]
 QED
 
-Theorem peak_stmt_decode_block_ignore[local]:
+Theorem peak_stmt_decode_block_ignore:
   l IN t /\ l IN p /\ peak_stmt_decode reserved t (p DELETE l) m ==>
   peak_stmt_decode reserved t p (comp_ignore_bind (new_block l) m)
 Proof
   simp[comp_ignore_bind_def, peak_stmt_decode_block]
 QED
 
-Theorem peak_stmt_decode_primitive[local,simp]:
+Theorem peak_stmt_decode_primitive[simp]:
   peak_stmt_decode reserved t p (comp_return x) /\ peak_stmt_decode reserved t p comp_get
 Proof
   conj_tac >> irule peak_stmt_decode_from_expr >> simp[] >>
   irule extend_pointer_outputs_from_copy >> simp[]
 QED
 
-Theorem peak_stmt_decode_emit[local]:
+Theorem peak_stmt_decode_emit:
   opc <> SETFMP /\ EVERY (\l. l IN t) (extend_window_targets (mk_inst 0 opc ops [])) ==>
   peak_stmt_decode reserved t p (emit_op opc ops) /\
   peak_stmt_decode reserved t p (emit_void opc ops) /\
@@ -2852,7 +2855,7 @@ Proof
   simp[peak_expr_stage_emit] >> irule extend_pointer_outputs_from_copy >> simp[]
 QED
 
-Theorem peak_stmt_decode_assign[local,simp]:
+Theorem peak_stmt_decode_assign[simp]:
   MEM ctr reserved ==> peak_stmt_decode reserved t p (emit_inst ASSIGN [value] [ctr])
 Proof
   strip_tac >> irule peak_stmt_decode_from_expr >>
@@ -2887,7 +2890,7 @@ Proof
   simp[declare_local_def] >> peak_stage_tac []
 QED
 
-Theorem peak_stmt_decode_exprs[local,simp]:
+Theorem peak_stmt_decode_exprs[simp]:
   peak_stmt_decode reserved t p (compile_expr ce ty e) /\
   peak_stmt_decode reserved t p (lower_value compile_expr ce ty e) /\
   peak_stmt_decode reserved t p (compile_target_reference compile_expr ce bt)
@@ -2898,7 +2901,7 @@ Proof
   metis_tac[peak_stage_compile_expr, peak_stage_lower_value, peak_stage_target_ref]
 QED
 
-Theorem peak_stmt_decode_closed[local]:
+Theorem peak_stmt_decode_closed:
   peak_stmt_decode reserved t {} m <=>
     (!a. compile_state_ok a ==> peak_target_region_step (\chunk k. T) t {} a (SND (m a))) /\
     (!a. compile_state_ok a /\ EVERY (not_fresh_at a) reserved ==>
@@ -3248,7 +3251,7 @@ Proof
   peak_stage_tac [peak_stage_ext_args, peak_stage_compile_expr, peak_stage_abi_payload]
 QED
 
-Theorem peak_stmt_decode_finish_ops[local,simp]:
+Theorem peak_stmt_decode_finish_ops[simp]:
   peak_stmt_decode reserved t p (compile_nonreentrant_unlock key tr view) /\
   peak_stmt_decode reserved t p (compile_return_unlock ce) /\
   peak_stmt_decode reserved t p (compile_internal_return_from_env ce ty sty v pc) /\
@@ -3319,4 +3322,49 @@ Theorem peak_compile_stmts_decode_region:
     (SND (compile_stmts ce lc ty stmts a))
 Proof
   metis_tac[peak_stmt_decode_mutual, peak_stmt_decode_closed]
+QED
+
+Theorem peak_stmt_decode_stmts:
+  peak_stmt_decode reserved (peak_stmt_targets ce lc) {} (compile_stmts ce lc ty stmts)
+Proof
+  simp[peak_stmt_decode_mutual]
+QED
+
+Theorem peak_stmt_decode_abi_args[simp]:
+  !args ce off opc hi adj.
+    (opc = CALLDATALOAD \/ opc = DLOAD) ==>
+    peak_stmt_decode reserved t p (compile_decode_args ce args off opc hi adj)
+Proof
+  Induct >> simp[compile_decode_args_def] >> gen_tac >> PairCases_on `h` >>
+  simp[compile_decode_args_def] >> rpt strip_tac >> gvs[] >>
+  peak_decode_tac [] >> irule peak_stmt_decode_from_expr >>
+  simp[peak_stage_abi_decode_helpers, peak_stage_abi_decode, extend_emit_abi_decode] >>
+  irule extend_pointer_outputs_from_copy >>
+  simp[compile_abi_arg_ptr_guard_def, extend_emit_abi_decode, extend_copy_outputs_bind]
+QED
+
+Theorem peak_stmt_decode_fixed_region[simp]:
+  peak_stmt_decode reserved t p (compile_fixed_region_with_id n)
+Proof
+  `compile_fixed_region_with_id n =
+     do a <- comp_get;
+        out <- fresh_var;
+        emit_inst ASSIGN [Lit 0w] [out];
+        return (a.cs_next_id, <|buf_operand := Var out; buf_size := n|>)
+     od` by
+    simp[FUN_EQ_THM, compile_fixed_region_with_id_def, emit_inst_def, comp_bind_def,
+         comp_ignore_bind_def, comp_get_def, fresh_var_def, fresh_id_def, emit_def, comp_return_def] >>
+  pop_assum SUBST1_TAC >> peak_decode_tac []
+QED
+
+Theorem peak_stmt_decode_alloc_buffer[simp]:
+  peak_stmt_decode reserved t p (compile_alloc_buffer n)
+Proof
+  simp[peak_stmt_decode_control_ops]
+QED
+
+Theorem peak_stmt_decode_lock[simp]:
+  peak_stmt_decode reserved t p (compile_nonreentrant_lock key tr view)
+Proof
+  simp[compile_nonreentrant_lock_def] >> peak_decode_tac []
 QED

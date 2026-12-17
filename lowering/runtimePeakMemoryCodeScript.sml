@@ -2514,6 +2514,7 @@ Theorem peak_scratch_window_frame[local]:
   extend_copy_output_frame [] a1 b ==>
   ?b0 mids bk. bk.bb_label = b.cs_current_bb /\
     peak_restore_region a c b0 (LENGTH a.cs_current_insts) mids bk (LENGTH b.cs_current_insts) /\
+    peak_new_position a c b0 (LENGTH a.cs_current_insts) /\
     (EL (LENGTH a.cs_current_insts) b0.bb_instructions).inst_outputs = [v] /\
     extend_copy_window_frame a c v
       (extend_copy_window_slices b0 (LENGTH a.cs_current_insts) mids bk
@@ -2560,6 +2561,10 @@ Proof
      [STRING #"%" (toString a.cs_next_var)]` by
     fs[peak_restore_region_def, loweringCallBudgetHistoryTheory.extend_restore_ok_def, LET_THM] >>
   qpat_x_assum `bk = <|bb_label := _; bb_instructions := _|>` (K ALL_TAC) >>
+  `peak_new_position a c b0 (LENGTH a.cs_current_insts)` by
+    (irule peak_new_position_intro >> simp[] >>
+     fs[peak_restore_region_def, loweringCallBudgetHistoryTheory.extend_restore_ok_def,
+        compile_state_ok_def, MEM_MAP] >> metis_tac[]) >>
   qexistsl_tac [`b0`,`mids`,`bk`] >> fs[extend_copy_window_slices_def]
 QED
 
@@ -2623,6 +2628,7 @@ Theorem peak_compile_extend_array_window_frame:
   !closing r. peak_new_position st c closing r /\
     (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
     ?opening a mids root. peak_restore_region st c opening a mids closing r /\
+      peak_new_position st c opening a /\
       (EL a opening.bb_instructions).inst_outputs = [root] /\
       extend_copy_window_frame st c root (extend_copy_window_slices opening a mids closing r)
 Proof
@@ -2690,6 +2696,8 @@ Proof
     fs[peak_restore_region_def, loweringCallBudgetHistoryTheory.extend_restore_ok_def] >>
   `closing = bk` by
     metis_tac[peak_new_position_data, peak_blocks_same_label] >>
+  `peak_new_position st c b0 (LENGTH a.cs_current_insts)` by
+    metis_tac[peak_new_position_lift_later] >>
   qexistsl_tac [`b0`,`LENGTH a.cs_current_insts`,`mids`,`v`] >> simp[] >>
   `st.cs_next_label <= a.cs_next_label` by fs[peak_emit_step_def] >>
   drule compiler_labels_future_antimono >> strip_tac >>
@@ -4104,18 +4112,21 @@ Definition peak_decode_region_step_def:
      !closing r. peak_new_position a b closing r /\
        (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
        ?opening j mids root. peak_restore_region a b opening j mids closing r /\
+         peak_new_position a b opening j /\
          (EL j opening.bb_instructions).inst_outputs = [root] /\
          extend_copy_window_frame a b root (extend_copy_window_slices opening j mids closing r))
 End
 
 Theorem peak_decode_restore_transport[local]:
   peak_restore_region a b opening j mids closing r /\
+  peak_new_position a b opening j /\
   (EL j opening.bb_instructions).inst_outputs = [root] /\
   extend_copy_window_frame a b root (extend_copy_window_slices opening j mids closing r) /\
   compile_state_ok b /\ cs_extends a b /\ peak_target_emit_step allowed b c /\
   (!lbl. lbl IN allowed ==> lbl NOTIN compiler_labels_future a.cs_next_label) /\
   extend_pointer_output_frame reserved b c /\ EVERY (not_fresh_at a) reserved ==>
   ?opening' closing'. peak_restore_region a c opening' j mids closing' r /\
+    peak_new_position a c opening' j /\
     closing'.bb_label = closing.bb_label /\ MEM closing' (all_blocks c) /\
     (EL j opening'.bb_instructions).inst_outputs = [root] /\
     extend_copy_window_frame a c root (extend_copy_window_slices opening' j mids closing' r)
@@ -4133,6 +4144,7 @@ Proof
      `MEM opening (all_blocks c)` by
        metis_tac[peak_finished_blocks_extend, peak_finished_block_in_stream] >>
      `b0' = opening` by metis_tac[peak_blocks_same_label] >> fs[]) >>
+  `peak_new_position a c b0' j` by metis_tac[peak_new_position_lift_old] >>
   qexistsl_tac [`b0'`, `bk'`] >> simp[EL_APPEND_EQN] >>
   drule_all extend_copy_window_slices_append >> simp[] >>
   strip_tac >> metis_tac[extend_copy_window_frame_append]
@@ -4154,7 +4166,8 @@ Proof
   Cases_on `peak_new_position b c closing r`
   >- (qpat_x_assum `!closing r. peak_new_position b c closing r /\ _ ==> _`
         drule_all >> strip_tac >>
-      metis_tac[peak_restore_region_weaken_input, extend_copy_window_frame_prepend]) >>
+      metis_tac[peak_restore_region_weaken_input, peak_new_position_lift_later,
+                extend_copy_window_frame_prepend]) >>
   drule_all peak_new_position_split >> strip_tac >>
   `(EL r old.bb_instructions).inst_opcode = SETFMP` by metis_tac[] >>
   qpat_x_assum `!closing r. peak_new_position a b closing r /\ _ ==> _`
