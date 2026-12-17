@@ -3368,3 +3368,65 @@ Theorem peak_stmt_decode_lock[simp]:
 Proof
   simp[compile_nonreentrant_lock_def] >> peak_decode_tac []
 QED
+
+Theorem peak_stmt_decode_mono:
+  t SUBSET u /\ p SUBSET q /\ peak_stmt_decode reserved t p m ==>
+  peak_stmt_decode reserved u q m
+Proof
+  simp[peak_stmt_decode_def, peak_stmt_stage_def] >> strip_tac >>
+  `!a. (!l. l IN q ==> label_external a l) ==> (!l. l IN p ==> label_external a l)` by
+    fs[pred_setTheory.SUBSET_DEF] >>
+  conj_tac >> rpt strip_tac
+  >- (irule peak_stmt_mono >> metis_tac[]) >>
+  irule peak_decode_region_step_widen >> metis_tac[]
+QED
+
+Theorem peak_stmt_decode_partition:
+  DISJOINT p q /\ peak_stmt_decode reserved t p m /\
+  (!a. P (FST (m a))) /\ (!x. P x ==> peak_stmt_decode reserved t q (f x)) ==>
+  peak_stmt_decode reserved t (p UNION q) (comp_bind m f)
+Proof
+  simp[peak_stmt_decode_def, peak_stmt_stage_def] >> strip_tac >>
+  `!a. compile_state_ok a /\ (!l. l IN p UNION q ==> label_external a l) ==>
+    peak_target_region_step (\chunk k. T) t p a (SND (m a)) /\
+    compile_state_ok (SND (m a)) /\ (!l. l IN q ==> label_external (SND (m a)) l)` by
+    (gen_tac >> strip_tac >>
+     `!l. l IN p ==> label_external a l` by simp[pred_setTheory.IN_UNION] >>
+     `peak_target_region_step (\chunk k. T) t p a (SND (m a))` by simp[] >>
+     `compile_state_ok (SND (m a))` by metis_tac[peak_stmt_step_ok] >>
+     simp[] >> rpt strip_tac >>
+     irule peak_stmt_step_external >>
+     qexistsl_tac [`a`, `p`, `t`, `\chunk k. T`] >>
+     fs[pred_setTheory.DISJOINT_ALT, pred_setTheory.IN_UNION] >> metis_tac[]) >>
+  fs[pred_setTheory.IN_UNION] >>
+  conj_tac >> rpt strip_tac >> simp[comp_bind_def, pairTheory.UNCURRY] >>
+  qpat_assum `!a. _ ==> _ /\ compile_state_ok (SND (m a)) /\ _`
+    (qspec_then `a` mp_tac) >>
+  (impl_tac >- (conj_tac >> first_assum ACCEPT_TAC)) >> strip_tac >>
+  qpat_assum `!x. P x ==> _` (qspec_then `FST (m a)` mp_tac) >>
+  (impl_tac >- (first_assum MATCH_ACCEPT_TAC)) >> strip_tac
+  >- (`peak_target_region_step (\chunk k. T) t q (SND (m a))
+        (SND (f (FST (m a)) (SND (m a))))` by simp[] >>
+      irule peak_target_region_step_compose >> qexists_tac `SND (m a)` >> conj_tac
+      >- (irule peak_stmt_mono >> qexistsl_tac [`t`, `p`] >> simp[pred_setTheory.SUBSET_DEF]) >>
+      irule peak_stmt_mono >> qexistsl_tac [`t`, `q`] >> simp[pred_setTheory.SUBSET_DEF]) >>
+  irule peak_decode_region_step_compose >> qexists_tac `SND (m a)` >>
+  `peak_decode_region_step reserved t a (SND (m a))` by
+    metis_tac[pred_setTheory.IN_UNION] >>
+  `a.cs_next_var <= (SND (m a)).cs_next_var` by
+    fs[peak_decode_region_step_def, extend_pointer_output_frame_def, exprLoweringPropsTheory.ci_mono_def] >>
+  `EVERY (not_fresh_at (SND (m a))) reserved` by
+    (fs[EVERY_MEM] >> metis_tac[not_fresh_at_mono]) >>
+  simp[] >> metis_tac[pred_setTheory.IN_UNION]
+QED
+
+Theorem peak_stmt_decode_calldata[simp]:
+  peak_stmt_decode reserved t p (compile_abi_arg_ptr_guard CALLDATALOAD v parent) /\
+  peak_stmt_decode reserved t p (compile_abi_decode_to_buf dst src CALLDATALOAD bop hi info) /\
+  peak_stmt_decode reserved t p (compile_store_bytestring src dst)
+Proof
+  rpt conj_tac >> irule peak_stmt_decode_from_expr >>
+  simp[peak_stage_abi_decode_helpers, peak_stage_abi_decode] >>
+  irule extend_pointer_outputs_from_copy >>
+  simp[extend_emit_abi_decode, compile_abi_arg_ptr_guard_def, extend_copy_outputs_bind]
+QED
