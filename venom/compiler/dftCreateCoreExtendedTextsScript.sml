@@ -61,7 +61,9 @@ fun extended tm bb =
   in ``^t with <|vs_gas_readings := (^t).vs_gas_readings ++ gas_pad ^orc ^p ^d ^bb ^t;
                 vs_outcomes := TAKE (^k - LENGTH (^t).vs_requests) (^t).vs_outcomes|>`` end;
 
-(* The exemption with the pad named: the block gas_pad reads is bound outside. *)
+(* The exemption with the pad named: the block gas_pad reads is bound outside.
+   Its memory predicate lowered_mem_fact is blind to the reading list:
+   lowered_mem_fact_gas_readings (dftContractGasScript.sml:232). *)
 fun exempt_extended tm =
   let
     val fn' = var_named tm "fn'"
@@ -99,7 +101,9 @@ val dft_create_halt_core_text =
     val (ante, _) = dest_imp core_c
     val (og, ng) = (old_premise core_c, new_premise core_c)
     val () = expect_once "core premise" og ante
-  in mk_imp (subst [og |-> ng] ante, exempt_extended core_c) end;
+    val ante' = subst [og |-> ng] ante
+  in if aconv (subst [ng |-> og] ante') ante then mk_imp (ante', exempt_extended core_c)
+     else raise Fail "dft_create_halt_core: back-substitution differs" end;
 
 (* The one step each restated proof takes in place of its old premise. *)
 val gas_pad_agree_text =
