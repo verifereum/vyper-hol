@@ -966,7 +966,9 @@ Proof
   `type_memory_size_fields (ZIP (MAP FST args,tvs)) = type_memory_size_list tvs` by
     (irule type_memory_size_fields_zip >> simp[]) >>
   `type_memory_bytes ce (StructT nsid) = SUM (MAP (type_memory_bytes ce) (MAP SND args))` by
-    fs[abi_decoder_metadata_def, Once type_memory_size_def, Excl "enc_def"] >>
+    (qpat_assum `abi_decoder_metadata ce env (StructT nsid) _ _ _ _`
+       (mp_tac o List.last o CONJUNCTS o PURE_REWRITE_RULE [abi_decoder_metadata_def]) >>
+     simp[Once type_memory_size_def, Excl "enc_def"]) >>
   drule_all abi_decoder_struct_field_types >> strip_tac >>
   drule abi_decoder_struct_infos >> strip_tac >>
   `vyper_to_abi_type env (StructT nsid) =
