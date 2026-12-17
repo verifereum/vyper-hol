@@ -1,7 +1,8 @@
 (* One path carries GAS provenance, memory checks and pointer ghosts. *)
 Theory fragGasOriginPtr
 Ancestors
-  fragGasOrigin fragGasPathPtr fragGasFocus fragGasPath decodeStopReach ptrSafeRun ptrDiscipline
+  fragGasOrigin fragGasPathPtr fragGasFocus fragGasPath decodeStopReach decodeAbortBlock
+  ptrSafeRun ptrDiscipline
   gasCount gasEvents gasOracleReplay venomExecProofs fragExec
   venomExecSemantics venomInst venomState finite_map list arithmetic
 
@@ -40,6 +41,28 @@ Inductive gas_origin_ptr_path:
      gas_origin_ptr_path (D, lo, explicit, ctx, func, PG)
        (s, G, tn) [] (Abort Revert_abort post, G', tn'))
 End
+
+Theorem gas_origin_ptr_path_decode_stop:
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  decode_stop G tn func s /\ ~s.vs_halted /\ allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  ?post G' tn'.
+    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (Abort Revert_abort post,G',tn')) /\
+    gas_path ctx func s 0 (Abort Revert_abort post) /\
+    post.vs_returndata = [] /\ post.vs_requests = s.vs_requests
+Proof
+  strip_tac >>
+  drule_all decode_stop_at_block >> strip_tac >>
+  drule_all (decode_abort_block_observations |> Q.INST [`fuel` |-> `0`]) >>
+  disch_then (qspec_then `ctx` (qx_choose_then `post` strip_assume_tac)) >>
+  drule_all decode_abort_prefix_gas_path >> strip_tac >>
+  Cases_on `ghost_run 0 ctx func PG G tn s` >>
+  rename1 `ghost_run 0 ctx func PG G tn s = (G',tn')` >>
+  qexistsl_tac [`post`, `G'`, `tn'`] >> simp[] >>
+  gen_tac >> irule (cj 4 gas_origin_ptr_path_rules) >>
+  simp[run_from_def] >> qexists_tac `0` >> simp[]
+QED
 
 (* A focused call enters its child without claiming anything about the
    child's unexecuted suffix. Completed calls use the checked path edge. *)
