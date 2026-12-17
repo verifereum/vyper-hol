@@ -14,6 +14,7 @@ Ancestors
   contextCodegenRel codegenRel ptrSafeRun logInstSeqPtr[qualified,ignore_grammar]
   defaultBytesGuardPrelude[qualified] bodyPtrBopScalarOutcome
   fragGasCopySeqLiftProps fragGasOriginPtr fragExecMem instMemFrontier memSafeRun unitTransformDefs
+  allocasBelowFmpUpdatesProps
 
 (* The actual-position ADD and its optional underflow guard are wholly scalar.
    This certificate says nothing about whether the guard succeeds. *)
@@ -55,7 +56,7 @@ Theorem abi_decode_same_site_compare_pass:
   FLOOKUP G left = SOME (b,sz) /\ FLOOKUP G right = SOME (b,sz) /\
   0 < sz /\ b <= w2n x /\ w2n x <= b+sz /\ b <= w2n y /\ w2n y <= b+sz /\
   op_taint tn (Var left) = {} /\ op_taint tn (Var right) = {} /\
-  ~ctx_has_dalloca ctx ==>
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?t G' tn'. run_inst_seq (emitted_insts sa sb) s = OK t /\
     inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
     t = update_var out 0w s /\ op_prov G' (Var out) = NONE /\ op_taint tn' (Var out) = {} /\
@@ -115,7 +116,8 @@ Theorem abi_decode_ptr_bound_pass_ptr[local]:
   b <= w2n p /\ w2n h <= b+sz /\
   op_taint tn (Var child) = {} /\ op_taint tn (Var parent) = {} /\
   not_fresh_at sa child /\ not_fresh_at sa parent /\ not_fresh_at sa hi /\
-  ~ctx_has_dalloca ctx /\ run_inst_seq (emitted_insts sa sb) s = OK u ==>
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  run_inst_seq (emitted_insts sa sb) s = OK u ==>
   ?G' tn'. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
     w2n p <= w2n q /\ w2n q <= w2n h /\
     (!x. not_fresh_at sa x ==> lookup_var x u = lookup_var x s /\
@@ -171,10 +173,22 @@ Resume abi_decode_ptr_bound_pass_ptr[compares]:
   `lookup_var child s1 = SOME q /\ lookup_var hi s1 = SOME h /\
    FLOOKUP G1 child = SOME (b,sz) /\ FLOOKUP G1 hi = SOME (b,sz) /\
    op_taint tn1 (Var child) = {} /\ op_taint tn1 (Var hi) = {}` by metis_tac[] >>
+  `s1 = update_var underflow 0w s` by
+    (qpat_x_assum `run_inst_seq (emitted_insts sa c1) s = _` mp_tac >>
+     simp[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def,
+          eval_operand_def, bool_to_word_def]) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp s1` by
+    (qpat_assum `s1 = update_var _ _ _` SUBST1_TAC >>
+     rewrite_tac[allocas_below_fmp_updates] >> first_assum ACCEPT_TAC) >>
   drule_all (SRULE [] (Q.INST [`opc` |-> `GT`, `s` |-> `s1`, `G` |-> `G1`, `tn` |-> `tn1`] abi_decode_same_site_compare_pass)) >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
   rename1 `run_inst_seq (emitted_insts c1 c2) s1 = OK s2` >>
   rename1 `inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts c1 c2) s1 G2 tn2` >>
+  `s2 = update_var above 0w s1` by
+    (qpat_x_assum `s1 = update_var _ _ _` kall_tac >>
+     qpat_x_assum `run_inst_seq (emitted_insts c1 c2) s1 = _` mp_tac >>
+     simp[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def,
+          eval_operand_def, bool_to_word_def]) >>
   `op_prov G2 (Var underflow) = NONE /\ op_taint tn2 (Var underflow) = {}` by
     (fs[op_prov_def] >> metis_tac[]) >>
   suspend "scalar_tail"
@@ -220,7 +234,9 @@ Resume abi_decode_ptr_bound_pass_ptr[scalar_tail]:
     (drule bop_scalar_seq_opcodes >> simp[EVERY_CONJ]) >>
   `run_inst_seq (emitted_insts c2 sb) (s2 with vs_inst_idx := k) = OK (u with vs_inst_idx := k)` by
     simp[run_inst_seq_inst_idx, exec_result_map_def] >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp (s2 with vs_inst_idx := k)` by simp[] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp (s2 with vs_inst_idx := k)` by
+    (qpat_assum `s2 = update_var _ _ _` SUBST1_TAC >>
+     rewrite_tac[allocas_below_fmp_updates] >> first_assum ACCEPT_TAC) >>
   drule_all bop_scalar_seq_run >> disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
   qexistsl_tac [`G'`, `tn'`] >> simp[op_taint_def]
 QED
@@ -228,15 +244,6 @@ QED
 Resume abi_decode_ptr_bound_pass_ptr[compose]:
   strip_tac >>
   qpat_x_assum `!k. ?G' tn'. _` (qspec_then `s.vs_inst_idx + 2` strip_assume_tac) >>
-  `s1 = update_var underflow 0w s` by
-    (qpat_x_assum `run_inst_seq (emitted_insts sa c1) s = _` mp_tac >>
-     simp[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def,
-          eval_operand_def, bool_to_word_def]) >>
-  `s2 = update_var above 0w s1` by
-    (qpat_x_assum `s1 = update_var _ _ _` kall_tac >>
-     qpat_x_assum `run_inst_seq (emitted_insts c1 c2) s1 = _` mp_tac >>
-     simp[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def,
-          eval_operand_def, bool_to_word_def]) >>
   `s1.vs_inst_idx = s.vs_inst_idx /\ s2.vs_inst_idx = s.vs_inst_idx` by
     simp[update_var_def] >>
   `inst_seq_ptr D 0 ctx fn PG G1 tn1 (emitted_insts c1 c2)
@@ -248,7 +255,7 @@ Resume abi_decode_ptr_bound_pass_ptr[compose]:
        exec_pure2_def, eval_operand_def, lookup_var_def, update_var_def,
        FLOOKUP_UPDATE, ptr_inst_ok_def, access_ok_def, taint_ok_def,
        step_inst_non_invoke, source_memory_read_ranges_def,
-       source_memory_write_ranges_def, allocas_from_def,
+       source_memory_write_ranges_def, allocas_from_def, allocas_below_fmp_def,
        step_prov_def, step_taint_def, mem_taint_def, store_taint_def,
        imm_taint_def, adopt_reset_def, step_writes_def, new_site_bytes_def,
        written_taint_def, out_prov_def] >>
@@ -324,7 +331,7 @@ QED
 
 Theorem abi_decode_getelemptr_success_ptr:
   compile_getelemptr_abi (Var parent) T off MLOAD (Lit 0w) (Var hi) sa = (v,sb) /\
-  fn_has_code sa sb func /\ ~ctx_has_dalloca ctx /\ ~s.vs_halted /\
+  fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   abi_decode_ptr_window G tn s parent p (w2n h - w2n p) /\
@@ -390,7 +397,11 @@ Resume abi_decode_getelemptr_success_ptr[addition]:
   `v = Var child` by simp[Abbr `child`] >>
   qpat_x_assum `v = Var child` SUBST_ALL_TAC >>
   `not_fresh_at mid child` by simp[not_fresh_at_def, Abbr `child`, ASCIInumbersTheory.toString_inj] >>
-  `(ctx_has_dalloca ctx ==> allocas_below_fmp r)` by simp[] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp r` by
+    (qpat_assum `state_frame r = _`
+       (mp_tac o Q.AP_TERM `allocas_below_fmp`) >>
+     rewrite_tac[state_frame_def, allocas_below_fmp_updates] >>
+     disch_then SUBST1_TAC >> first_assum ACCEPT_TAC) >>
   drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`, `f` |-> `word_add`, `s` |-> `r`, `tn` |-> `tn1`]
     emit_copy_len_binop_normalized_ptr)) >>
   disch_then (qspecl_then [`func`, `PG`, `G1`, `D`] strip_assume_tac) >>
@@ -459,6 +470,15 @@ Resume abi_decode_getelemptr_success_ptr[bound]:
         simp[exec_result_map_def, venom_state_component_equality]) >>
      disch_tac >> gvs[venom_state_fupdcanon, venom_state_component_equality]) >>
   `not_fresh_at mid parent /\ not_fresh_at mid hi` by metis_tac[] >>
+  `m = r with <|vs_vars := m.vs_vars; vs_inst_idx := m.vs_inst_idx|>` by
+    (qpat_x_assum `run_inst_seq (emitted_insts c2 mid) r =
+       OK (m with vs_inst_idx := LENGTH c2.cs_current_insts)` kall_tac >>
+     qpat_x_assum `run_inst_seq (emitted_insts c2 mid) r = _` mp_tac >>
+     simp[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def,
+          eval_operand_def, update_var_def, venom_state_component_equality]) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp m` by
+    (qpat_assum `m = r with <|vs_vars := _; vs_inst_idx := _|>` SUBST1_TAC >>
+     rewrite_tac[allocas_below_fmp_updates] >> first_assum ACCEPT_TAC) >>
   drule_all (Q.INST [`s` |-> `m`, `G` |-> `G2`, `tn` |-> `tn2`]
     abi_decode_ptr_bound_pass_ptr) >>
   disch_then (qspecl_then [`func`, `PG`, `D`] strip_assume_tac) >>
@@ -501,12 +521,6 @@ Resume abi_decode_getelemptr_success_ptr[finish]:
      qpat_assum `run_inst_seq (emitted_insts sa sb) s = OK u`
        (fn th => pure_rewrite_tac[th]) >>
      simp[exec_result_map_def, venom_state_component_equality]) >>
-  `m = r with <|vs_vars := m.vs_vars; vs_inst_idx := m.vs_inst_idx|>` by
-    (qpat_x_assum `run_inst_seq (emitted_insts c2 mid) r =
-       OK (m with vs_inst_idx := LENGTH c2.cs_current_insts)` kall_tac >>
-     qpat_x_assum `run_inst_seq (emitted_insts c2 mid) r = _` mp_tac >>
-     simp[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def,
-          eval_operand_def, update_var_def, venom_state_component_equality]) >>
   `sb.cs_current_bb = sa.cs_current_bb` by
     (imp_res_tac emit_op_extends >> fs[same_blocks_def] >> metis_tac[]) >>
   `state_frame u = state_frame s /\ ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
@@ -558,7 +572,7 @@ Finalise abi_decode_getelemptr_success_ptr
 
 Theorem abi_decode_getelemptr_success_origin:
   compile_getelemptr_abi (Var parent) T off MLOAD (Lit 0w) (Var hi) sa = (v,sb) /\
-  fn_has_code sa sb func /\ ~ctx_has_dalloca ctx /\ ~s.vs_halted /\
+  fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   abi_decode_ptr_window G tn s parent p (w2n h - w2n p) /\
   FLOOKUP G parent = SOME (ib,isz) /\ 0 < isz /\
@@ -596,8 +610,17 @@ Proof
    emitted_insts sa sb = emitted_insts sa c2 ++ emitted_insts c2 sb` by
     (rpt conj_tac >> irule emitted_insts_append >>
      metis_tac[inst_extends_def, inst_extends_emit_op]) >>
+  `EVERY (\i. i.inst_opcode <> DALLOCA) (emitted_insts mid sb)` by
+    (qpat_assum `compile_abi_decode_ptr_bound _ _ _ _ = _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[compile_abi_decode_ptr_bound_def, comp_bind_def] >>
+     rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+     imp_res_tac emitted_insts_emit_op >> imp_res_tac emitted_insts_emit_void >>
+     simp[emitted_insts_def] >> pure_rewrite_tac[GSYM APPEND_ASSOC] >>
+     simp[DROP_LENGTH_APPEND, mk_inst_def]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
-      i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts sa sb)` by
+      i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS /\ i.inst_opcode <> DALLOCA)
+      (emitted_insts sa sb)` by
     (imp_res_tac emitted_insts_emit_op >>
      simp[EVERY_APPEND, mk_inst_def, is_terminator_def, EVERY_CONJ] >>
      fs[EVERY_CONJ]) >>
@@ -618,6 +641,12 @@ Proof
   `run_inst_seq_mem_ok (emitted_insts sa sb) s` by
     (qpat_assum `emitted_insts sa sb = _` SUBST1_TAC >>
      irule run_inst_seq_mem_ok_append >> simp[]) >>
+  `ctx_has_dalloca ctx ==> !pre i post u.
+     emitted_insts sa sb = pre ++ i::post /\ run_inst_seq pre s = OK u ==>
+     unitTransformDefs$dalloca_no_wrap i u` by
+    (fs[EVERY_MEM] >> rpt strip_tac >>
+     `MEM i (emitted_insts sa sb)` by fs[MEM_APPEND] >>
+     simp[dalloca_no_wrap_non_dalloca]) >>
   suspend "origin"
 QED
 
@@ -637,6 +666,10 @@ Resume abi_decode_getelemptr_success_origin[origin]:
     (gen_tac >> drule_all abi_decode_getelemptr_success_ptr >>
      disch_then (qspecl_then [`PG`,`D`] strip_assume_tac) >>
      metis_tac[inst_seq_ptr_ghost_unique]) >>
+  `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
+      i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts sa sb)` by
+    (qpat_assum `EVERY (\i. _ /\ _ /\ _ /\ _ /\ _) (emitted_insts sa sb)` mp_tac >>
+     simp_tac bool_ss [EVERY_CONJ]) >>
   `!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),H,tm)` by
     (rpt gen_tac >>
