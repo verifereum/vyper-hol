@@ -146,6 +146,35 @@ Proof
   fs[LENGTH_DROP] >> decide_tac
 QED
 
+Theorem inl_room_record_value_ghosts:
+  lower_budget_path F (D,lo,explicit,C) root h marks p /\
+  active_inst p.bp_fn i p.bp_state /\
+  ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+  step_inst fuel C i p.bp_state = OK post /\
+  active_inst p.bp_fn next (post with vs_inst_idx := SUC p.bp_state.vs_inst_idx) ==>
+  ?marks' q.
+    lower_budget_path F (D,lo,explicit,C) root
+      (h ++ [BudgetStep (LENGTH h) p i fuel (OK post) q]) marks' q /\
+    q.bp_fn = p.bp_fn /\ q.bp_stack = p.bp_stack /\
+    q.bp_state = post with vs_inst_idx := SUC p.bp_state.vs_inst_idx /\
+    q.bp_params = p.bp_params /\
+    q.bp_prov = step_prov p.bp_params p.bp_prov i post /\
+    q.bp_taint = step_taint i p.bp_state post p.bp_taint
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qabbrev_tac `q = p with <|
+    bp_state := post with vs_inst_idx := SUC p.bp_state.vs_inst_idx;
+    bp_prov := step_prov p.bp_params p.bp_prov i post;
+    bp_taint := step_taint i p.bp_state post p.bp_taint |>` >>
+  `q.bp_fn = p.bp_fn /\ q.bp_stack = p.bp_stack /\
+   q.bp_state = post with vs_inst_idx := SUC p.bp_state.vs_inst_idx` by
+    simp[Abbr `q`] >>
+  mp_tac (Q.INST [`j` |-> `next`, `t` |-> `post`, `ctx` |-> `C`,
+                  `checked` |-> `F`] (SPEC_ALL lower_budget_path_next)) >>
+  impl_tac >- simp[Abbr `q`] >>
+  disch_tac >> goal_assum drule >> simp[Abbr `q`]
+QED
+
 Theorem inl_room_record_value_step:
   lower_budget_path F (D,lo,explicit,C) root h marks p /\
   active_inst p.bp_fn i p.bp_state /\
@@ -159,17 +188,9 @@ Theorem inl_room_record_value_step:
     q.bp_state = post with vs_inst_idx := SUC p.bp_state.vs_inst_idx
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  qabbrev_tac `q = p with <|
-    bp_state := post with vs_inst_idx := SUC p.bp_state.vs_inst_idx;
-    bp_prov := step_prov p.bp_params p.bp_prov i post;
-    bp_taint := step_taint i p.bp_state post p.bp_taint |>` >>
-  `q.bp_fn = p.bp_fn /\ q.bp_stack = p.bp_stack /\
-   q.bp_state = post with vs_inst_idx := SUC p.bp_state.vs_inst_idx` by
-    simp[Abbr `q`] >>
-  mp_tac (Q.INST [`j` |-> `next`, `t` |-> `post`, `ctx` |-> `C`,
-                  `checked` |-> `F`] (SPEC_ALL lower_budget_path_next)) >>
-  impl_tac >- simp[Abbr `q`] >>
-  disch_tac >> goal_assum drule >> simp[]
+  drule_all inl_room_record_value_ghosts >>
+  disch_then (qx_choosel_then [`marks'`,`q`] strip_assume_tac) >>
+  qexistsl_tac [`marks'`,`q`] >> simp[]
 QED
 
 Theorem inl_room_aligned_record_value_step:

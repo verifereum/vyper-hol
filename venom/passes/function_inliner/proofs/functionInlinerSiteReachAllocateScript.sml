@@ -314,15 +314,6 @@ Proof
   fs[inl_reach_mem_taint_def, IN_UNION] >> metis_tac[]
 QED
 
-Theorem inl_reach_prov_submaps[local]:
-  sites SUBMAP sites' /\ dyn SUBMAP dyn' /\ inl_reach_prov sites dyn h g q ==>
-  inl_reach_prov sites' dyn' h g q
-Proof
-  Cases_on `g` >> simp[inl_reach_prov_def] >>
-  PairCases_on `x` >> Cases_on `h` >> simp[inl_reach_prov_def] >>
-  fs[SUBMAP_FLOOKUP_EQN] >> metis_tac[]
-QED
-
 Theorem inl_reach_alloc_param_ghost[local]:
   inl_reach_param_ghost sites dyn HP PG tPG /\ sites SUBMAP sites' /\ dyn SUBMAP dyn' ==>
   inl_reach_param_ghost sites' dyn' HP PG tPG

@@ -141,6 +141,15 @@ Definition inl_reach_prov_def:
          | NONE => FLOOKUP dyn (b,z) = SOME c \/ z = 0)
 End
 
+Theorem inl_reach_prov_submaps:
+  sites SUBMAP sites' /\ dyn SUBMAP dyn' /\ inl_reach_prov sites dyn h g q ==>
+  inl_reach_prov sites' dyn' h g q
+Proof
+  Cases_on `g` >> simp[inl_reach_prov_def] >>
+  PairCases_on `x` >> Cases_on `h` >> simp[inl_reach_prov_def] >>
+  fs[SUBMAP_FLOOKUP_EQN] >> metis_tac[]
+QED
+
 (* Two live positive-sized ranges at the same source address cannot be
    split between a static occurrence and the dynamic part of the heap. *)
 Theorem aligned_prov_separation[local]:
@@ -304,6 +313,26 @@ Definition inl_reach_live_ghost_def:
       op_taint (entry_taint with t_var := tv) (Var (f.if_var v)) SUBSET
       op_taint (entry_taint with t_var := f.if_tvar) (Var v)
 End
+
+Theorem inl_reach_live_ghost_submaps:
+  sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
+  inl_reach_live_ghost discarded sites dyn f tG ttv ==>
+  inl_reach_live_ghost discarded sites' dyn' f tG ttv
+Proof
+  simp[inl_reach_live_ghost_def] >> metis_tac[inl_reach_prov_submaps]
+QED
+
+Theorem inl_reach_live_operand:
+  inl_reach_live_ghost discarded sites dyn f tG tt.t_var /\ f.if_tvar = tn.t_var /\
+  (!v. op = Var v ==> v IN FDOM f.if_state.vs_vars /\ v NOTIN discarded) ==>
+  op_taint tt (inl_map_operand f.if_var op) SUBSET op_taint tn op /\
+  inl_reach_prov sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
+    (op_prov tG (inl_map_operand f.if_var op))
+Proof
+  Cases_on `op` >> simp[inl_map_operand_def, op_taint_def, op_prov_def,
+    inl_reach_prov_def] >>
+  simp[inl_reach_live_ghost_def, op_taint_def] >> metis_tac[inl_reach_prov_def]
+QED
 
 Theorem inl_reach_live_ghost_restore:
   inl_frame_projection discarded f s G H tv /\

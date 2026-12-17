@@ -72,9 +72,10 @@ Theorem aligned_operand_ghost[local]:
   inl_reach_prov sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
     (op_prov tG (inl_map_operand f.if_var op))
 Proof
-  Cases_on `op` >> simp[inl_map_operand_def, op_taint_def, op_prov_def,
-    inl_reach_prov_def] >>
-  simp[inl_reach_frame_ghost_def, op_taint_def] >> metis_tac[inl_reach_prov_def]
+  strip_tac >>
+  irule inl_reach_live_operand >> simp[] >>
+  qexists_tac `{}:string set` >>
+  fs[inl_reach_frame_ghost_def, inl_reach_live_ghost_def]
 QED
 
 (* The per-cursor syntax contract permits synthesized ASSIGN and JMP,
