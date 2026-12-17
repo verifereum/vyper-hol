@@ -294,7 +294,8 @@ Proof
   PairCases >> rpt gen_tac >> PURE_ONCE_REWRITE_TAC [compile_init_kwargs_def] >>
   PURE_REWRITE_TAC [compile_abi_arg_ptr_guard_def] >>
   fuel_auto [fuel_ok_emit_op, fuel_ok_emit_void,
-             fuel_ok_compile_abi_decode_to_buf, fuel_ok_context_storage] >>
+             fuel_ok_compile_abi_decode_to_buf, fuel_ok_context_storage,
+             CONJUNCT1 fuel_ok_typed_memory_family] >>
   simp[is_terminator_def]
 QED
 

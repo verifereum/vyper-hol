@@ -9,7 +9,7 @@ Theorem grouped_checked_default_syntax:
   check_contract F layouts addr [(NONE,tops)] = SOME art /\
   MEM (FunctionDecl External mut nr rr name args dflts ret fbody) tops ==>
   LENGTH dflts <= LENGTH args /\
-  LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (type_env_all_modules [(NONE,tops)]) t u))
+  LIST_REL (type_widens_to (type_env_all_modules [(NONE,tops)]))
     (MAP expr_type dflts) (MAP SND (DROP (LENGTH args - LENGTH dflts) args)) /\
   EVERY (runtime_constant_expr [(NONE,tops)]) dflts /\
   EVERY (runtime_constant_expr [(NONE,tops)])
@@ -24,7 +24,6 @@ Proof
   simp[check_function_body_def, defaults_env_function_entry_env,
     subst_consts_mods_singleton, consts_env_mods_singleton] >> strip_tac >>
   drule_then assume_tac defaults_relation_length_le >>
-  drule_all_then assume_tac params_ok_default_types >>
   `!id r. ALOOKUP (module_consts_env tops []) id = SOME r ==>
     constant_expr [(NONE,tops)] r` by
     (rpt gen_tac >> strip_tac >>

@@ -265,7 +265,8 @@ Proof
   Cases_on `is_word_type ty` >> Cases_on `is_bytestring_type ty` >>
   Cases_on `type_memory_bytes ce ty` >>
   simp[exprLoweringTheory.compile_materialize_vv_def, exprLoweringTheory.unwrap_value_def,
-       contextTheory.compile_store_memory_def,
+       contextTheory.compile_store_memory_def, contextTheory.same_memory_layout_def,
+       contextTheory.punnable_reflexive,
        contextTheory.compile_alloc_buffer_def,
        contextTheory.compile_store_bytestring_def,
        contextTheory.compile_bytestring_copy_len_def,
@@ -299,7 +300,8 @@ Proof
     (spose_not_then assume_tac >>
      drule valueCopyBytesTheory.bytestring_memory_bytes_positive >>
      disch_then (qspec_then `ce` mp_tac) >> simp[]) >>
-  simp[contextTheory.compile_store_memory_def,
+  simp[contextTheory.compile_store_memory_def, contextTheory.same_memory_layout_def,
+       contextTheory.punnable_reflexive,
        contextTheory.compile_copy_memory_def]
 QED
 
@@ -1413,7 +1415,8 @@ Theorem materialize_store_straight_free[local]:
   dec_straight su sb /\
   EVERY (\i. i.inst_opcode <> GAS) (emitted_insts su sb)
 Proof
-  simp[contextTheory.compile_store_memory_def] >> strip_tac >>
+  simp[contextTheory.compile_store_memory_def, contextTheory.same_memory_layout_def,
+       contextTheory.punnable_reflexive] >> strip_tac >>
   Cases_on `is_bytestring_type ty`
   >- (gvs[contextTheory.compile_store_bytestring_def,
           contextTheory.compile_bytestring_copy_len_def,

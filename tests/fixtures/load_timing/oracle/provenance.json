@@ -9,6 +9,10 @@
       "sha256": "f5da4c6012c57b7113c68f9f83a0171999a2818a86c18a5a5bf038a0e19db3dd"
     },
     {
+      "path": "bytecode/patches/5470-constant-use-site-fold.patch",
+      "sha256": "08cfe29a155ad745fac22f7de3bc04f73271d196d501addecd8ac7eab00bec62"
+    },
+    {
       "path": "bytecode/patches/5493-allocation-ties.patch",
       "sha256": "398dbe3e70114cbbf298d731d43d6011cf586282278dba18d87f6439b8a790f3"
     }

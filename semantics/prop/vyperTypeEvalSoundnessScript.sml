@@ -2993,7 +2993,6 @@ Resume eval_scc_type_sound_results_mutual[Expr_Call_IntCall]:
   disch_then (CONJUNCTS_THEN2 assume_tac
     (qx_choose_then `env_body` (qx_choose_then `ret_tv` (qx_choose_then `env_after`
       (fn th => map_every assume_tac (CONJUNCTS th)))))) >>
-  drule_then assume_tac default_types_widen >>
   simp_tac(srw_ss())[get_scopes_def, return_def] >>
   BasicProvers.TOP_CASE_TAC >>
   `get_scopes args_st = (INL args_st.scopes,args_st)` by

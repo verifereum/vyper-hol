@@ -43,7 +43,7 @@ Theorem extcall_default_copy_capacity_joint:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `compile_copy_memory (Var dst) src (type_memory_size tv) a = ((),b)` by
-    fs[compile_store_memory_def] >>
+    fs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
   Cases_on `type_memory_size tv = 0`
   >- (`b = a` by fs[compile_copy_memory_zero] >>
       drule_all return_zero_wf_memory >> strip_tac >>

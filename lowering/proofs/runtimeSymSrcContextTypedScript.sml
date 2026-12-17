@@ -147,7 +147,7 @@ Proof
         (mp_then Any mp_tac runtime_sym_emit_void) >> simp[]) >>
   Cases_on `is_bytestring_type dty`
   >- (simp[] >> metis_tac[runtime_sym_store_bytestring]) >>
-  Cases_on `dty <> sty /\ ~tuple_memory_layout_eq dty sty` >> simp[]
+  Cases_on `~same_memory_layout ce sty dty` >> simp[]
   >- metis_tac[runtime_sym_store_memory_typed] >>
   metis_tac[runtime_sym_copy_memory]
 QED
