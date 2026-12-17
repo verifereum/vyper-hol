@@ -537,14 +537,32 @@ Proof
   qpat_assum `(?output input. op_prov Gs (Var input) = _ /\ _) /\ _`
     (assume_tac o CONJUNCT1) >>
   asm_x "guarded_entry" (CONJUNCTS_THEN2 (mk_asm "guarded_root") (mk_asm "guarded_side")) >>
-  asm "guarded_root" (fn th =>
-    mp_tac (PART_MATCH (rand o rand o rand o lhand)
-      (BETA_RULE (SPEC_ALL caller_cut_guarded_root_entry)) (concl th))) >>
+  qpat_assum `abi_builtin_decode_setup data _ _ _ start = (ops,ready)` (fn setup =>
+    asm "guarded_root" (fn th =>
+    let
+      val bridge = BETA_RULE (Q.INST [
+        `V` |-> `\H. valid_horizon cx st0 H es1.storage_trace`,
+        `st` |-> `start`, `t` |-> `ready_state`, `G'` |-> `Gs`, `tn'` |-> `ts`,
+        `fn` |-> `func`, `origin` |-> `sa`, `input_bytes` |-> `bs`,
+        `es` |-> `es1`, `es0` |-> `es`] (SPEC_ALL caller_cut_guarded_root_entry))
+      fun setup_and_decode setup entry =
+        let
+          val facts = strip_conj entry
+        in
+          list_mk_conj [setup, hd facts, List.nth (facts, 3)]
+        end
+      fun select tm =
+        let val (setup, rest) = dest_conj (lhand tm)
+        in setup_and_decode setup (rand (rand rest)) end
+    in
+      mp_tac (PART_MATCH select bridge (setup_and_decode (concl setup) (concl th)))
+    end)) >>
   (impl_tac >-
     (conj_tac >- first_assum ACCEPT_TAC >>
      conj_tac >- first_assum ACCEPT_TAC >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     asm "guarded_root" ACCEPT_TAC)) >>
+     conj_tac >- (simp_tac pure_ss [GSYM CONJ_ASSOC] >> first_assum ACCEPT_TAC) >>
+     simp_tac pure_ss [GSYM CONJ_ASSOC] >>
+     asm "guarded_root" (ACCEPT_TAC o PURE_REWRITE_RULE [GSYM CONJ_ASSOC]))) >>
   disch_then (fn th => asm "guarded_side" (mk_asm "guarded_entry" o CONJ th)) >>
   asm "guarded_entry" (fn th =>
     let
