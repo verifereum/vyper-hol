@@ -1,6 +1,7 @@
 Theory functionInlinerScopedBoundary
 Ancestors
   functionInlinerSpliceHistory functionInlinerScopedFit functionInlinerScopedRoom
+  loweringBudgetPathDeterminism
   functionInlinerRestoreLive functionInlinerRestoreLiveness
   extendRestoreGeometry pointerConfinedDefs
   functionInlinerRestoreContract functionInlinerRestoreDiscipline relation
@@ -1053,6 +1054,7 @@ Triviality inl_first_cut_projected_entry:
     inl_splice_recorded_path C C' site root troot [] [] root troot [] /\
     root = inl_source_point start /\
     root.bp_stack = [] /\ troot.bp_stack = [] /\
+    lower_budget_entry_point vs C root /\ lower_budget_entry_point vs C' troot /\
     root.bp_state = troot.bp_state /\
     root.bp_state = (vs with
       <|vs_prev_bb := NONE; vs_current_bb := root.bp_state.vs_current_bb;
@@ -1090,7 +1092,8 @@ Proof
     (irule lower_budget_path_entry >> simp[Abbr`root`] >> metis_tac[]) >>
   `lower_budget_path F (D,lo,explicit,C') troot [] [] troot` by
     (irule lower_budget_path_entry >> simp[Abbr`root`, Abbr`troot`] >> metis_tac[]) >>
-  `inl_splice_recorded_path C C' site root troot [] [] root troot []` by
+  `inl_splice_recorded_path C C' site root troot [] [] root troot [] /\
+   lower_budget_entry_point vs C root /\ lower_budget_entry_point vs C' troot` by
     (qhdtm_assum `inl_site_boundary_projected`
        (strip_assume_tac o REWRITE_RULE [inl_site_boundary_projected_def]) >>
      qpat_assum `inl_site_layout _ _ _ _ _ _`
@@ -1107,7 +1110,7 @@ Proof
                       if nm = site.site_caller.fn_name then SOME site.site_target
                       else lookup_function nm C.ctx_functions`
          (qspec_then `name` mp_tac) >> simp[] >> Cases_on `fn = site.site_caller` >> simp[]) >>
-     `fn_entry_label a.ia_fn = SOME lbl` by
+     `fn_entry_label a.ia_fn = SOME lbl /\ enters_block a.ia_fn s s` by
        (Cases_on `fn = site.site_caller` >> fs[] >>
         `~MEM (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
           (fn_labels site.site_caller)` by
@@ -1124,9 +1127,12 @@ Proof
         `site.site_target.fn_name = site.site_caller.fn_name` by
           metis_tac[inline_one_site_name] >>
         metis_tac[lookup_function_selected_name, optionTheory.SOME_11]) >>
-     irule inl_splice_recorded_path_entry >>
-     Cases_on `fn = site.site_caller` >>
-     gvs[Abbr`root`, Abbr`troot`, inl_splice_block_index_def, fn_entry_state_def]) >>
+     conj_tac
+     >- (irule inl_splice_recorded_path_entry >>
+         Cases_on `fn = site.site_caller` >>
+         gvs[Abbr`root`, Abbr`troot`, inl_splice_block_index_def, fn_entry_state_def]) >>
+     simp_tac (srw_ss()) [Abbr`root`, Abbr`troot`, lower_budget_entry_point_def] >>
+     metis_tac[]) >>
   qexistsl_tac [`f`,`a`,`root`,`troot`] >>
   gvs[Abbr`root`, Abbr`troot`] >>
   irule inl_entry_occurrence_annotation >> simp[]
@@ -5014,7 +5020,8 @@ Proof
 QED
 
 Overload inl_boundary_root[local] =
-  ``\vs root.
+  ``\vs C root.
+    lower_budget_entry_point vs C root /\
     root.bp_stack = [] /\ root.bp_state.vs_initial_fmp = vs.vs_initial_fmp /\
     root.bp_state.vs_fmp = vs.vs_fmp /\ root.bp_state.vs_call_ctx = vs.vs_call_ctx /\
     root.bp_state.vs_outcomes = vs.vs_outcomes``
@@ -5039,7 +5046,7 @@ Overload inl_boundary_prefix[local] =
       lower_budget_path F (D,lo,explicit,C) root source marks (inl_source_point cfg) /\
       lower_budget_path F (D,lo,explicit,C') troot target tmarks tq /\
       inl_splice_recorded_path C C' site root troot source target (inl_source_point cfg) tq links /\
-      LENGTH source = LENGTH pre /\ inl_boundary_root vs root /\ inl_boundary_root vs troot /\
+      LENGTH source = LENGTH pre /\ inl_boundary_root vs C root /\ inl_boundary_root vs C' troot /\
       tq.bp_fn = a.ia_fn /\ tq.bp_state = a.ia_state /\ inl_boundary_target_stack tq suspended``
 
 Triviality inl_boundary_prefix_entry:
@@ -5060,8 +5067,10 @@ Proof
   simp_tac bool_ss [joint_config_case_def] >>
   `frames = []` by metis_tac[] >>
   `f.if_state = st` by fs[inl_site_boundary_projected_def, inl_frame_projection_def] >>
-  `inl_boundary_root vs root /\ inl_boundary_root vs troot` by
+  `inl_boundary_root vs C root /\ inl_boundary_root vs C' troot` by
     (BETA_TAC >>
+     simp_tac bool_ss [ASSUME ``lower_budget_entry_point vs C root``,
+       ASSUME ``lower_budget_entry_point vs C' troot``] >>
      qpat_assum `root.bp_state = troot.bp_state` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
      qpat_assum `root.bp_state = (vs with <|vs_prev_bb := NONE; vs_current_bb := _; vs_inst_idx := 0|>)`
        (fn th => PURE_ONCE_REWRITE_TAC [th]) >>

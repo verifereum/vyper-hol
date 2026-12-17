@@ -81,6 +81,55 @@ Inductive inl_splice_recorded_path:
       q tq (links ++ [(LENGTH h,LENGTH th)]))
 End
 
+Theorem inl_splice_recorded_cut:
+  !C C' site root troot h th q tq links.
+    inl_splice_recorded_path C C' site root troot h th q tq links ==>
+    !k. k <= LENGTH th ==>
+    (?h0 th0 p tp ls.
+       inl_splice_recorded_path C C' site root troot h0 th0 p tp ls /\
+       IS_PREFIX h h0 /\ IS_PREFIX th th0 /\ LENGTH th0 = k) \/
+    (k < LENGTH th /\
+     ?m p i fuel r tp.
+       EL k th = BudgetStep m p i fuel r tp /\ MEM i.inst_opcode [ASSIGN; JMP])
+Proof
+  ho_match_mp_tac inl_splice_recorded_path_strongind >> conj_tac
+  >- (rpt gen_tac >> strip_tac >> gen_tac >> simp[] >> strip_tac >>
+      metis_tac[inl_splice_recorded_path_entry]) >>
+  rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rename1 `?D lo explicit marks tmarks.
+    lower_budget_path F (D,lo,explicit,C) root (h ++ [e]) marks qnext /\
+    lower_budget_path F (D,lo,explicit,C') troot (th ++ te::extra) tmarks tnext` >>
+  qx_gen_tac `k` >> disch_tac >>
+  Cases_on `k <= LENGTH th`
+  >- (qpat_assum `!k. k <= LENGTH th ==> _`
+       (qspec_then `k` mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
+      disch_then strip_assume_tac
+      >- (disj1_tac >> rpt (goal_assum (drule_at Any)) >>
+          fs[IS_PREFIX_APPEND] >> metis_tac[APPEND_ASSOC]) >>
+      disj2_tac >> fs[EL_APPEND_EQN, LENGTH_APPEND]) >>
+  Cases_on `k = LENGTH (th ++ te::extra)`
+  >- (disj1_tac >> qexistsl_tac [`h ++ [e]`, `th ++ te::extra`, `qnext`, `tnext`,
+        `links ++ [(LENGTH h,LENGTH th)]`] >>
+      asm_rewrite_tac[IS_PREFIX_REFL] >>
+      irule inl_splice_recorded_path_edge >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl_tac [`q`,`tq`] >> asm_rewrite_tac[]) >>
+  `LENGTH th < k /\ k < LENGTH (th ++ te::extra)` by decide_tac >>
+  `0 < k - LENGTH th /\ k - LENGTH th < LENGTH (te::extra)` by
+    (fs[LENGTH_APPEND] >> decide_tac) >>
+  disj2_tac >> asm_rewrite_tac[] >>
+  Cases_on `e` >> Cases_on `te` >> gvs[] >>
+  `extra <> []` by (strip_tac >> fs[]) >>
+  gvs[] >>
+  qmatch_asmsub_abbrev_tac `EVERY _ tail_events` >>
+  `PRE (k - LENGTH th) < LENGTH tail_events /\ k - LENGTH th <> 0` by decide_tac >>
+  simp[EL_APPEND_EQN, EL_CONS] >>
+  qpat_assum `EVERY _ tail_events`
+    (qspec_then `PRE (k - LENGTH th)` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+  asm_rewrite_tac[] >>
+  Cases_on `EL (PRE (k - LENGTH th)) tail_events` >> simp[]
+QED
+
 Overload inl_splice_quiet[local] =
   ``\e. case e of
           BudgetStep n p i fuel res q =>
@@ -840,6 +889,69 @@ Triviality inl_splice_root_member:
 Proof
   ho_match_mp_tac inl_splice_recorded_path_ind >>
   simp[PULL_EXISTS] >> metis_tac[venomInstTheory.lookup_function_MEM]
+QED
+
+Theorem inl_splice_align_recorded_cut:
+  inl_splice_recorded_path C C' site root troot h th q tq links /\
+  lower_budget_path F (D,lo,explicit,C') troot th tmarks tq /\
+  lower_budget_path F (D',lo',explicit',C') troot actual amarks u /\
+  troot.bp_stack = [] /\ MEM troot.bp_fn C'.ctx_functions /\
+  (!f. MEM f C'.ctx_functions ==> ALL_DISTINCT (fn_labels f)) /\
+  LENGTH actual <= LENGTH th /\ active_inst u.bp_fn i u.bp_state ==>
+  (?h0 th0 p ls.
+     inl_splice_recorded_path C C' site root troot h0 th0 p u ls /\
+     IS_PREFIX h h0 /\ IS_PREFIX th th0 /\ LENGTH th0 = LENGTH actual) \/
+  MEM i.inst_opcode [ASSIGN; JMP]
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule inl_splice_recorded_cut >>
+  disch_then (qspec_then `LENGTH (actual:lower_budget_event list)` mp_tac) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  disch_then strip_assume_tac
+  >- (disj1_tac >>
+      rename1 `inl_splice_recorded_path C C' site root troot h0 th0 p v ls` >>
+      `v = u` by
+        (qpat_assum `inl_splice_recorded_path C C' site root troot h0 th0 p v ls`
+           (strip_assume_tac o ONCE_REWRITE_RULE [inl_splice_recorded_path_cases])
+         >- (gvs[] >>
+             qpat_assum `lower_budget_path F _ _ [] _ _`
+               (mp_tac o ONCE_REWRITE_RULE [lower_budget_path_cases]) >>
+             simp[GSYM SNOC_APPEND, NOT_SNOC_NIL] >> strip_tac >> simp[]) >>
+         qpat_assum `th0 = _` (fn th =>
+           qpat_assum `lower_budget_path F (_,_,_,C') troot _ _ v`
+             (mp_tac o PURE_REWRITE_RULE [GSYM th])) >>
+         rename1 `lower_budget_path F (D0,lo0,explicit0,C') troot _ mk v` >>
+         disch_tac >>
+         mp_tac (Q.SPECL [`F`,`F`,`D0`,`lo0`,`explicit0`,`D'`,`lo'`,`explicit'`,
+           `C'`,`troot`,`th0`,`mk`,`v`,`actual`,`amarks`,`u`]
+           lower_budget_path_cursor_sync) >>
+         asm_rewrite_tac[] >> simp[]) >>
+      qexistsl_tac [`h0`,`th0`,`p`,`ls`] >> fs[]) >>
+  disj2_tac >>
+  rename1 `EL (LENGTH actual) th = BudgetStep m v j fuel res w` >>
+  qpat_assum `lower_budget_path F _ troot th _ _`
+    (mp_tac o MATCH_MP (SPEC_ALL inl_splice_recorded_steps)) >>
+  disch_then (qspecl_then [`LENGTH (actual:lower_budget_event list)`,`m`,`v`,`j`,
+    `fuel`,`res`,`w`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then strip_assume_tac >>
+  rename1 `res = OK post` >>
+  `EL (LENGTH actual) th = BudgetStep (LENGTH actual) v j fuel (OK post) w` by metis_tac[] >>
+  drule_all lower_budget_path_at_base_step >> strip_tac >>
+  `LENGTH (TAKE (LENGTH (actual:lower_budget_event list)) th) = LENGTH actual` by
+    simp[LENGTH_TAKE] >>
+  `v = u` by
+    (rename1 `lower_budget_path F (D,lo,explicit,C') troot (TAKE _ th) mk v` >>
+     mp_tac (Q.SPECL [`F`,`F`,`D`,`lo`,`explicit`,`D'`,`lo'`,`explicit'`,
+       `C'`,`troot`,`TAKE (LENGTH (actual:lower_budget_event list)) th`,
+       `mk`,`v`,`actual`,`amarks`,`u`]
+       lower_budget_path_cursor_sync) >>
+     asm_rewrite_tac[] >> simp[]) >>
+  `MEM u.bp_fn C'.ctx_functions` by metis_tac[lower_budget_path_current_fn_mem] >>
+  `i = j` by
+    (fs[] >> metis_tac[lowerDloadPtrRawReachableTheory.active_inst_block_lookup,
+                       optionTheory.SOME_11]) >>
+  fs[]
 QED
 
 Triviality inl_splice_cursor_wf:
