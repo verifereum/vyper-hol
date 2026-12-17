@@ -7,7 +7,7 @@ Ancestors
   fmpWfDefs fmpStageOpBase fmpStageOpBaseActual fmpLowerSequenceExec
   decodeAbortDefs decodeStopReach ptrStaticDiscipline ptrDiscipline pointerConfinedDefs
   unitShapeDefs o2UnitShapeDefs venomExecSemantics venomInst venomState list finite_map words
-  fmpStageDallocaMarks fmpRestoreEraseShape cfgDefs unitMemInv passSimulationDefs
+  fmpStageDallocaMarks fmpStageFmpSteps fmpRestoreEraseShape cfgDefs unitMemInv passSimulationDefs
   pred_set arithmetic fmpReclaimDefs fmpSourceSiteCuts fmpRestoreEraseProps
   livenessDefs While
 
@@ -248,4 +248,61 @@ Proof
   drule_all fmp_stretch_source_next_sites >> strip_tac >>
   qexistsl_tac [`s1`, `t1`, `out`, `size_op`, `sz`, `plus31`, `mask`,
     `aligned`, `bb'`, `ai`, `ni`, `mi`, `bi`, `tail`] >> gvs[]
+QED
+
+Theorem fmp_stretch_target_restore:
+  fmp_stretch_root D X X' vs' fmp eom /\ MEM fn X.ctx_functions /\
+  source_frame_sites (w2n fmp) stk PG G fn s /\
+  active_inst fn inst s /\ ~s.vs_halted /\
+  lookup_function fn.fn_name X'.ctx_functions = SOME fn' /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn' PG G tn s t fl /\
+  (~fn_is_context_entry ctx fn ==>
+    fmp_frontier_rel (case fl of NONE => w2n vs'.vs_initial_fmp | SOME n => n)
+      (w2n fmp) elo (case stk of [] => fmp | h::_ => h.cf_state.vs_fmp) /\
+    fmp_stretch_floor sm (w2n fmp) lo eom stk s.vs_fmp fl) /\
+  (fn_is_context_entry ctx fn ==> fl = NONE \/ fl = SOME seed) /\
+  (!n. fl = SOME n ==> n <= lo) ==>
+  ?n t1 cut sm1.
+    (!k. fmp_target_run k X' fn.fn_name t n t1) /\
+    t1.vs_gas_readings = t.vs_gas_readings /\ cut <= lo /\
+    sm1 = DRESTRICT sm {key | key IN FDOM sm /\ FST (sm ' key) < cut} /\
+    DRESTRICT sm1 {key | FST key < fmp_frame_base (w2n fmp) stk} =
+      DRESTRICT sm {key | FST key < fmp_frame_base (w2n fmp) stk} /\
+    fmp_focus_rel_at infos ctx runner seed D sm1 (w2n vs'.vs_initial_fmp)
+      (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo cut T fn fn' PG G tn s t1 fl /\
+    (~fn_is_context_entry ctx fn ==> fmp_stretch_floor sm1 (w2n fmp) cut eom stk s.vs_fmp fl) /\
+    (!m. fl = SOME m ==> m <= cut) /\
+    ((n = 0 /\ t1 = t /\ cut = lo /\ sm1 = sm) \/
+     (n = 1 /\ ?dst id target.
+       lookup_block t.vs_current_bb fn'.fn_blocks = SOME dst /\
+       t.vs_inst_idx < LENGTH dst.bb_instructions /\
+       EL t.vs_inst_idx dst.bb_instructions = mk_inst id ASSIGN [Var target] [runner] /\
+       lookup_var target t = SOME (n2w cut) /\
+       t1 = (update_var runner (n2w cut) t) with vs_inst_idx := SUC t.vs_inst_idx))
+Proof
+  strip_tac >>
+  drule_all fmp_stretch_source_sites_static >> strip_tac >>
+  drule source_frame_sites_bounds >> strip_tac >>
+  `!b z. MEM (SOME (b,z)) PG /\ 0 < z ==> b + z <= fmp_frame_base (w2n fmp) stk` by
+    fs[EVERY_MEM] >>
+  drule_all fmp_focus_restore >> strip_tac >>
+  qexistsl [`n`, `t1`, `cut`, `sm1`] >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC)
+  >- gvs[]
+  >- gvs[]
+  >- gvs[]
+  >- gvs[]
+  >- simp[update_var_def]
+  >- (strip_tac >>
+      qpat_assum `~fn_is_context_entry ctx fn ==> _` drule >> strip_tac >>
+      qpat_assum `fmp_focus_rel_at infos ctx runner seed D sm1 _ _ _ _ _ cut T _ _ _ _ tn s t1 fl`
+        (strip_assume_tac o REWRITE_RULE [fmp_focus_rel_at_def]) >>
+      Cases_on `fl` >> gvs[fmp_stretch_floor_def, fmp_frontier_rel_def] >> decide_tac)
+  >- (rpt strip_tac >>
+      Cases_on `fn_is_context_entry ctx fn` >- (res_tac >> gvs[]) >>
+      qpat_assum `~fn_is_context_entry ctx fn ==> _` drule >> strip_tac >>
+      gvs[fmp_frontier_rel_def] >> decide_tac) >>
+  DISJ2_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl [`dst`, `id`, `target`] >> rpt conj_tac >> first_assum ACCEPT_TAC
 QED
