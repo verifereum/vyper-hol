@@ -5404,6 +5404,18 @@ Proof
   qexistsl_tac [`k`, `cb`, `fn`, `mids`, `ob`, `r`, `v`] >> simp[]
 QED
 
+Triviality inl_boundary_coframe_owner:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn ==>
+  !g. MEM g fs ==> MEM g.if_owner (MAP (\u. u.of_owner) U)
+Proof
+  Cases_on `fs` >- simp[] >>
+  Cases_on `t` >>
+  simp[inl_site_boundary_projected_def, inl_saved_frame_projected_def, PULL_EXISTS] >>
+  metis_tac[]
+QED
+
 Triviality inl_boundary_coframe_retpc_clean:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
@@ -5954,6 +5966,10 @@ Triviality inl_boundary_ordinary_saved:
     inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
       suspended sites' dyn' g na /\
     inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
+    (!tPG tG tt.
+      EVERY (\cf. inl_reach_live_ghost (discarded cf.if_owner) sites dyn cf tG tt.t_var) fs ==>
+      EVERY (\cf. inl_reach_live_ghost (discarded' cf.if_owner) sites' dyn' cf
+        (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var) fs) /\
     (inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode \/
      MEM i.inst_opcode [ALLOCA;DALLOCA] \/
      inl_scalar_opcode i.inst_opcode ==>
@@ -6046,6 +6062,23 @@ Proof
        (drule_then (qx_choose_then `sz` (MAP_EVERY assume_tac o CONJUNCTS))) >>
      qexists_tac `sz` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then assume_tac >>
+  `inl_effect_outputs f fs i a.ia_inst` by
+    (Cases_on `is_param_opcode i.inst_opcode`
+     >- (qpat_assum `is_param_opcode i.inst_opcode ==> inl_effect_outputs _ _ _ _ /\ _`
+           (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
+     `~MEM i.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP]` by
+       (simp[MEM] >> rpt conj_tac >> strip_tac >> fs[is_terminator_def]) >>
+     drule_all inl_first_cut_mapped_value_inst >> simp[]) >>
+  `!cf. MEM cf fs ==> discarded' cf.if_owner = discarded cf.if_owner` by
+    (drule_then assume_tac inl_boundary_coframe_owner >>
+     simp[Abbr `discarded'`] >> metis_tac[]) >>
+  `!tPG tG tt.
+    EVERY (\cf. inl_reach_live_ghost (discarded cf.if_owner) sites dyn cf tG tt.t_var) fs ==>
+    EVERY (\cf. inl_reach_live_ghost (discarded' cf.if_owner) sites' dyn' cf
+      (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var) fs` by
+    (rpt gen_tac >> disch_tac >>
+     drule_all_then assume_tac inl_reach_live_ghost_coframes >>
+     fs[EVERY_MEM] >> metis_tac[inl_reach_live_ghost_submaps]) >>
   `inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode \/
      MEM i.inst_opcode [ALLOCA;DALLOCA] \/
      inl_scalar_opcode i.inst_opcode ==>
@@ -6768,6 +6801,11 @@ Triviality inl_boundary_ordinary_packet:
     inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
       suspended sites' dyn' g na /\
     inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
+    (i.inst_opcode <> SETFMP ==>
+      !tPG tG tt.
+        EVERY (\cf. inl_reach_live_ghost (discarded cf.if_owner) sites dyn cf tG tt.t_var) fs ==>
+        EVERY (\cf. inl_reach_live_ghost (discarded' cf.if_owner) sites' dyn' cf
+          (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var) fs) /\
     (inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode \/
      MEM i.inst_opcode [ALLOCA;DALLOCA] \/
      inl_scalar_opcode i.inst_opcode ==>

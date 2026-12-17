@@ -150,18 +150,29 @@ Proof
   fs[inl_reach_frame_ghost_def, op_taint_def]
 QED
 
+Theorem inl_reach_live_ghost_coframes:
+  EVERY (\g. inl_reach_live_ghost (discarded g.if_owner) sites dyn g tG tt.t_var) fs /\
+  inl_effect_outputs f fs i j ==>
+  EVERY (\g. inl_reach_live_ghost (discarded g.if_owner) sites dyn g
+      (step_prov tPG tG j tp) (step_taint j t tp tt).t_var) fs
+Proof
+  simp[inl_effect_outputs_def, inl_reach_live_ghost_def, EVERY_MEM,
+       MEM_MAP, step_prov_def, step_taint_def, op_taint_def] >>
+  strip_tac >> rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+  `~MEM (g.if_var v) (MAP f.if_var i.inst_outputs)` by
+    (simp[MEM_MAP] >> metis_tac[]) >>
+  simp[set_prov_non_output, set_var_taint_lookup]
+QED
+
 Theorem scalar_ghost_coframes:
   EVERY (\g. inl_reach_frame_ghost sites dyn g tG tt.t_var) fs /\
   inl_effect_outputs f fs i j ==>
   EVERY (\g. inl_reach_frame_ghost sites dyn g
       (step_prov tPG tG j tp) (step_taint j t tp tt).t_var) fs
 Proof
-  simp[inl_effect_outputs_def, inl_reach_frame_ghost_def, EVERY_MEM,
-       MEM_MAP, step_prov_def, step_taint_def, op_taint_def] >>
-  strip_tac >> rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
-  `~MEM (g.if_var v) (MAP f.if_var i.inst_outputs)` by
-    (simp[MEM_MAP] >> metis_tac[]) >>
-  simp[set_prov_non_output, set_var_taint_lookup]
+  mp_tac (Q.INST [`discarded` |-> `K ({}:string set)`]
+    (SPEC_ALL inl_reach_live_ghost_coframes)) >>
+  simp[inl_reach_live_ghost_def, inl_reach_frame_ghost_def]
 QED
 
 Triviality projected_live_lookups:
