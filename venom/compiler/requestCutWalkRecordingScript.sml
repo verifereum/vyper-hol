@@ -131,6 +131,8 @@ Proof
   qpat_assum `o1_src_inv D (stage 2) clip`
     (strip_assume_tac o REWRITE_RULE [o1_src_inv_def]) >>
   `ctx_has_dalloca (stage 2) ==> eom <= w2n clip.vs_initial_fmp` by simp[] >>
+  `EVERY pre_fmp_syntax_ok (stage 2).ctx_functions` by
+    (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   drule_all (Q.INST [`C` |-> `stage 2`, `CT` |-> `stage 3`]
     request_cut_concretize_paired) >>
   disch_then (qx_choosel_then [`stk2`,`PG2`,`G2`,`tn2`,`f2`,`s2`,`u2`]

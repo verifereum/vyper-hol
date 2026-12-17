@@ -434,6 +434,8 @@ Proof
   qpat_x_assum `o1_inv D 2 C v` (strip_assume_tac o SIMP_RULE (srw_ss()) [o1_inv_def,o1_src_inv_def]) >>
   `ctx_has_dalloca C ==> !n. max_live_eom CT = SOME n ==> n <= w2n v.vs_initial_fmp` by
     metis_tac[optionTheory.SOME_11] >>
+  `EVERY pre_fmp_syntax_ok C.ctx_functions` by
+    (fs[fmp_free_ctx_def, EVERY_MEM] >> metis_tac[]) >>
   rename1 `fixed_region_reserved lo C` >>
   mp_tac (Q.INST [`C` |-> `C`, `CT` |-> `CT`, `rpolicy` |-> `rp`, `clip0` |-> `v`,
     `i` |-> `i`, `gn` |-> `fnT`, `t` |-> `t`, `stk` |-> `stk`, `PG` |-> `PG`,

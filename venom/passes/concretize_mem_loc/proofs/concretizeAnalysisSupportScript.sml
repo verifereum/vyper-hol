@@ -1,7 +1,8 @@
 Theory concretizeAnalysisSupport
 Ancestors concretizeAnalysisRoots concretizeAnalysisBoundary pointerClosure
   ptrDiscipline pointerConfinedDefs basePtrDefs basePtrProofs
-  concretizeMemLocDefs cfgNormBase execEquivParamBase list pred_set finite_map venomInst
+  concretizeMemLocDefs cfgNormBase execEquivParamBase fmpRestoreCheck
+  list pred_set finite_map venomInst
 
 Definition bp_supported_def:
   bp_supported pv r <=> !v. bp_get_ptrs r v <> [] ==> v IN pv
@@ -22,7 +23,8 @@ QED
 
 Theorem bp_supported_inst:
   bp_supported pv r /\ MEM inst (fn_insts fn) /\
-  alloca_roots fn SUBSET pv /\
+  (MEM inst.inst_opcode [ALLOCA; DALLOCA; BUMP] ==>
+     !v. bp_inst_output inst = SOME v ==> v IN pv) /\
   (!i u v. MEM i (fn_insts fn) /\
      is_pointer_preserving_op i.inst_opcode /\
      MEM (Var u) i.inst_operands /\ u IN pv /\
@@ -30,19 +32,18 @@ Theorem bp_supported_inst:
   bp_supported pv (SND (bp_handle_inst r inst))
 Proof
   strip_tac >>
-  Cases_on `inst_output inst`
+  Cases_on `bp_inst_output inst`
   >- simp[bp_handle_inst_def] >>
-  rename1 `inst_output inst = SOME out` >>
-  `MEM out inst.inst_outputs` by
-    (gvs[inst_output_def, AllCaseEqs()] >> simp[]) >>
+  rename1 `bp_inst_output inst = SOME out` >>
+  `MEM out inst.inst_outputs` by metis_tac[bp_inst_output_member] >>
   `!u. MEM (Var u) inst.inst_operands /\ bp_get_ptrs r u <> [] /\
        is_pointer_preserving_op inst.inst_opcode ==> out IN pv` by
     metis_tac[bp_supported_def] >>
   Cases_on `inst.inst_opcode` >>
   simp[bp_handle_inst_def]
-  >~ [`is_pointer_preserving_op ALLOCA`] >-
-    (irule bp_supported_update >> simp[] >>
-     gvs[SUBSET_DEF, alloca_roots_def] >> metis_tac[])
+  >~ [`inst.inst_opcode = ALLOCA`] >- (irule bp_supported_update >> simp[])
+  >~ [`inst.inst_opcode = DALLOCA`] >- (irule bp_supported_update >> simp[])
+  >~ [`inst.inst_opcode = BUMP`] >- (irule bp_supported_update >> simp[])
   >~ [`is_pointer_preserving_op PHI`] >-
     (Cases_on `bp_normalize (bp_get_ptrs r out ++
        FLAT (MAP (bp_get_ptrs r) (MAP SND (phi_pairs inst.inst_operands)))) = []`
@@ -72,14 +73,24 @@ Proof
 QED
 
 Theorem bp_supported_fn_inst:
+  pre_fmp_syntax_ok fn /\
   bp_supported (fn_pv P fn) r /\ MEM inst (fn_insts fn) ==>
   bp_supported (fn_pv P fn) (SND (bp_handle_inst r inst))
 Proof
-  strip_tac >> irule bp_supported_inst >> simp[] >>
-  qexists `fn` >> simp[fn_pv_def] >> conj_tac
-  >- metis_tac[pointer_derived_vars_closed, ptr_roots_finite] >>
-  irule SUBSET_TRANS >> qexists `ptr_roots P fn` >>
-  simp[pointer_derived_vars_roots, ptr_roots_finite, ptr_roots_def, SUBSET_DEF]
+  strip_tac >>
+  `inst.inst_opcode <> BUMP` by
+    (qpat_x_assum `pre_fmp_syntax_ok _` mp_tac >>
+     simp[pre_fmp_syntax_ok_def, EVERY_MEM] >>
+     disch_then (qspec_then `inst` mp_tac) >>
+     CCONTR_TAC >> gvs[pre_fmp_opcode_def]) >>
+  irule bp_supported_inst >> simp[] >>
+  conj_tac
+  >- (simp[fn_pv_def] >> rpt strip_tac >>
+      `v IN ptr_roots P fn` by
+        (gvs[bp_inst_output_def, ptr_roots_def, alloca_roots_def] >> metis_tac[]) >>
+      metis_tac[pointer_derived_vars_roots, ptr_roots_finite, SUBSET_DEF]) >>
+  qexists `fn` >> simp[fn_pv_def] >>
+  metis_tac[pointer_derived_vars_closed, ptr_roots_finite]
 QED
 
 Theorem bp_supported_block:
@@ -129,7 +140,7 @@ Proof
 QED
 
 Theorem bp_supported_fn_block:
-  !insts r. bp_supported (fn_pv P fn) r /\
+  !insts r. pre_fmp_syntax_ok fn /\ bp_supported (fn_pv P fn) r /\
     EVERY (\i. MEM i (fn_insts fn)) insts ==>
     bp_supported (fn_pv P fn) (SND (bp_process_block r insts))
 Proof
@@ -137,36 +148,22 @@ Proof
 QED
 
 Theorem bp_supported_fn_pass_aux:
-  !order r. bp_supported (fn_pv P fn) r ==>
+  !order r. pre_fmp_syntax_ok fn /\ bp_supported (fn_pv P fn) r ==>
     bp_supported (fn_pv P fn) (SND (bp_one_pass_aux fn r order))
 Proof
   rpt strip_tac >> irule bp_supported_pass_aux >> metis_tac[bp_supported_fn_inst]
 QED
 
 Theorem bp_supported_fn_fuel:
-  !n r. bp_supported (fn_pv P fn) r ==>
+  !n r. pre_fmp_syntax_ok fn /\ bp_supported (fn_pv P fn) r ==>
     bp_supported (fn_pv P fn) (bp_iterate_fuel n fn order r)
 Proof
   rpt strip_tac >> irule bp_supported_fuel >> metis_tac[bp_supported_fn_inst]
 QED
 
 Theorem bp_supported_production:
+  pre_fmp_syntax_ok fn ==>
   bp_supported (fn_pv P fn) (bp_iterate_fuel n fn order FEMPTY)
 Proof
-  irule bp_supported_fn_fuel >> simp[bp_supported_def, bp_get_ptrs_def]
-QED
-
-Theorem bp_supported_alloca_production:
-  bp_supported (pointer_derived_vars fn (alloca_roots fn))
-    (bp_iterate_fuel n fn order FEMPTY)
-Proof
-  `FINITE (alloca_roots fn)` by
-    (irule SUBSET_FINITE_I >> qexists `ptr_roots (\v k. F) fn` >>
-     simp[ptr_roots_finite, ptr_roots_def, SUBSET_DEF]) >>
-  irule bp_supported_fuel >> reverse conj_tac
-  >- simp[bp_supported_def, bp_get_ptrs_def] >>
-  rpt strip_tac >> irule bp_supported_inst >> simp[] >>
-  qexists `fn` >> simp[] >> conj_tac
-  >- metis_tac[pointer_derived_vars_closed] >>
-  simp[pointer_derived_vars_roots]
+  strip_tac >> irule bp_supported_fn_fuel >> simp[bp_supported_def, bp_get_ptrs_def]
 QED
