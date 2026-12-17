@@ -484,8 +484,12 @@ Proof
          simp[] >> BasicProvers.every_case_tac >> gvs[])
      >- (rpt gen_tac >> strip_tac >>
          CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [exec_block_def])) >>
-         Cases_on `get_instruction bb s.vs_inst_idx` >> gvs[] >>
-         BasicProvers.every_case_tac >> gvs[])
+         Cases_on `get_instruction b s.vs_inst_idx` >> simp[] >>
+         rename1 `get_instruction b s.vs_inst_idx = SOME inst` >>
+         `step_inst k (X with ctx_functions := MAP lift X.ctx_functions) inst s =
+          step_inst k X inst s` by metis_tac[] >>
+         Cases_on `step_inst k X inst s` >> simp[] >>
+         IF_CASES_TAC >> simp[])
      >- (rpt gen_tac >> strip_tac >>
          CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [run_blocks_def])) >>
          Cases_on `k` >> gvs[] >> BasicProvers.every_case_tac >> gvs[])) >>
