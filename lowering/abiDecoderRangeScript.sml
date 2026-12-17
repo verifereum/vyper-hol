@@ -3,7 +3,37 @@ Ancestors
   abiEncoder emitHelperProps exprLoweringProps compileEnv emitHelper
   venomExecSemantics venomExecProofs venomInst venomState words arithmetic list rich_list
   ptrDiscipline finite_map venomLayout decodeAbortDefs unitShapeDefs
-  contextCodegenRel codegenRel
+  contextCodegenRel codegenRel loweringStateRelDefs
+
+Theorem abi_decode_ptr_bound_pass:
+  compile_abi_decode_ptr_bound checked_op parent hi st = ((),en) /\
+  eval_operand checked_op s = SOME q /\ eval_operand parent s = SOME p /\
+  eval_operand hi s = SOME h /\
+  (!x. checked_op = Var x \/ parent = Var x \/ hi = Var x ==> not_fresh_at st x) /\
+  run_inst_seq (emitted_insts st en) s = OK t ==>
+  w2n p <= w2n q /\ w2n q <= w2n h
+Proof
+  simp[compile_abi_decode_ptr_bound_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  gvs[emitted_insts_def] >>
+  `!i. not_fresh_at st (STRING #"%"
+       (toString (st.cs_next_var+i))) ==> F` by simp[not_fresh_at_def] >>
+  `!i. checked_op <> Var (STRING #"%" (toString (st.cs_next_var+i))) /\
+       parent <> Var (STRING #"%" (toString (st.cs_next_var+i))) /\
+       hi <> Var (STRING #"%" (toString (st.cs_next_var+i)))` by
+    metis_tac[] >>
+  qpat_assum `!i. checked_op <> Var _ /\ _`
+    (qspec_then `0` (strip_assume_tac o SIMP_RULE (srw_ss()) [])) >>
+  Cases_on `w2n q < w2n p` >> Cases_on `w2n q > w2n h` >>
+  qpat_x_assum `run_inst_seq _ _ = _` mp_tac >>
+  PURE_REWRITE_TAC [GSYM APPEND_ASSOC, DROP_LENGTH_APPEND, APPEND] >>
+  rpt (CHANGED_TAC (asm_simp_tac (srw_ss())
+    [Once run_inst_seq_def, DROP_LENGTH_APPEND, mk_inst_def, step_inst_base_opcode_eqs,
+     exec_pure1_def, exec_pure2_def, bool_to_word_def, slot_copy_operand_update,
+     WORD_OR_IDEM, WORD_OR_CLAUSES])) >>
+  strip_tac >> decide_tac
+QED
 
 Theorem abi_decode_pure_emit_frame:
   emit_op opc ops st = (v,st') /\
