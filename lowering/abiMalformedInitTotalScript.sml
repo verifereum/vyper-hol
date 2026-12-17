@@ -42,17 +42,20 @@ Proof
   qpat_x_assum `_ \/ _` strip_assume_tac
   >- (drule abi_decode_array_loop_init_trace >> strip_tac >>
       drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
-      `hi <> Lit 0w /\ p < dimword (:256) /\ L < dimword (:256) /\
-       eval_operand src s = SOME (n2w p) /\
-       eval_operand base_op s = SOME (n2w B) /\
-       eval_operand hi s = SOME (n2w L)` by
-        (fs[abi_malformed_entry_def, abi_malformed_allocated_window_def] >> decide_tac) >>
+      `hi <> Lit 0w /\ B+p < dimword (:256) /\ B+L < dimword (:256) /\
+       eval_operand src s = SOME (n2w (B+p)) /\
+       eval_operand base_op s = SOME 0w /\
+       eval_operand hi s = SOME (n2w (B+L))` by
+        (fs[abi_malformed_entry_def, abi_malformed_allocated_window_def, eval_operand_def] >> decide_tac) >>
       qexistsl_tac [`guard_st`, `header_st`, `cnt`, `ip`, `addr`] >> simp[] >>
-      drule_all abi_malformed_dynarray_prefix_total >> strip_tac
+      mp_tac (Q.INST [`p` |-> `B+p`,`b` |-> `0`, `h` |-> `B+L`,
+        `en` |-> `guard_st`, `opc` |-> `MLOAD`, `pos` |-> `src`]
+        abi_malformed_dynarray_prefix_total) >>
+      impl_tac >- simp[] >> simp_tac bool_ss [ADD_CLAUSES] >> strip_tac
       >- (disj1_tac >> qexists_tac `t` >> simp[]) >>
       drule_all abi_malformed_dynarray_prefix_resource >> strip_tac >>
       drule_all abi_malformed_dynarray_prefix_entry >> strip_tac >>
-      disj2_tac >> qexistsl_tac [`c`, `t`] >> fs[]) >>
+      disj2_tac >> qexistsl_tac [`c`, `t`] >> simp[] >> decide_tac) >>
   drule abi_decode_memory_array_loop_init_trace >> strip_tac >>
   drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
   drule abi_decode_memory_prefix_shape >> strip_tac >>

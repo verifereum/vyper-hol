@@ -53,12 +53,12 @@ Theorem extcall_return_allocated_decoder_entry:
   abi_decoder_coherent cenv env cenv.ce_struct_fields rt tv /\
   abi_decode_bytes_widths env rt /\ assignable_type env rt /\
   type_memory_size tv < dimword (:256) /\
-  compile_abi_decode_to_buf (Var output) (Lit 0w) MLOAD (Var source) hi
+  compile_abi_decode_to_buf (Var output) (Var source) MLOAD (Lit 0w) hi
     (type_to_abi_dec_info cenv.ce_struct_fields cenv rt) st = ((),en) /\
   fn_has_code st en func /\ fn_inst_ids_distinct func /\
   abi_malformed_entry H0 ctx func cenv cx es st
     (abi_malformed_scratch_sites st en func) dstid live
-    (Var source) hi (Lit 0w) (Var output) (w2n ro) (LENGTH (TAKE cap bs)) (TAKE cap bs) 0 dest
+    (Lit 0w) hi (Var source) (Var output) (w2n ro) (LENGTH (TAKE cap bs)) (TAKE cap bs) 0 dest
     (type_memory_bytes cenv rt) u /\
   ~u.vs_halted /\ u.vs_current_bb = st.cs_current_bb /\
   u.vs_inst_idx = LENGTH st.cs_current_insts /\
@@ -78,20 +78,19 @@ Theorem extcall_return_allocated_decoder_entry:
   lookup_var output u = lookup_var output entry /\
   FLOOKUP Gf output = FLOOKUP GP output /\
   op_taint tm (Var output) = op_taint tp (Var output) /\
-  op_prov Gf hi = NONE /\ op_taint tm hi = {} /\
+  abi_decode_end_operand Gf tm (Var source) hi /\
   alloca_history func entry /\ alloca_inv entry /\
   gas_path_mem ctx func entry 0 (OK u) /\
   ghost_inv_at D lo rb cenv cx es Gf tm u ==>
   abi_decode_ptr_window Gf tm u source ro (LENGTH (TAKE cap bs)) /\
   ptr_covers Gf tm output u (type_memory_bytes cenv rt) /\
-  op_prov Gf (Lit 0w) = NONE /\ op_prov Gf hi = NONE /\
-  op_taint tm (Lit 0w) = {} /\ op_taint tm hi = {} /\
+  abi_decode_end_operand Gf tm (Var source) hi /\
   alloca_history func u /\ allocas_from lo u /\ lo <= u.vs_alloca_next /\
   ?ceiling. fresh_vars_wrt ceiling u /\ en.cs_next_var <= ceiling.cs_next_var /\
     (!v. evaluate_abi_decode_return env ret_type bs = INL v ==>
       abi_valid_allocated_entry H0 cenv env cenv.ce_struct_fields rt tv
         (if needs_external_call_wrap ret_type then ArrayV (TupleV [v]) else v)
-        ctx func cenv cx es st en (Var source) hi (Lit 0w) (Var output)
+        ctx func cenv cx es st en (Lit 0w) hi (Var source) (Var output)
         (w2n ro) (LENGTH (TAKE cap bs)) (TAKE cap bs) 0 dest dstid live ceiling u) /\
     (!err. evaluate_abi_decode_return env ret_type bs = INR err ==>
       (?av. has_type (vyper_to_abi_type env rt) av) /\

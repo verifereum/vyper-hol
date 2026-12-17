@@ -10,14 +10,13 @@ Ancestors
   exprSimHypsDefs[qualified]
 
 Theorem extcall_return_sized_decode:
-  (!H0 ce env sf ty tv v ctx func cenv cx es st en source hi pos output
+  (!H0 ce env sf ty tv v ctx func cenv cx es st en source hi output
     B L xs p d dstid live ceiling s G tn lo PG.
     abi_valid_allocated_entry H0 ce env sf ty tv v ctx func cenv cx es
-      st en (Var source) hi pos (Var output) B L xs p d dstid live ceiling s /\
-    abi_decode_ptr_window G tn s source (n2w B) L /\
+      st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s /\
+    abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
     ptr_covers G tn output s (type_memory_bytes ce ty) /\
-    op_prov G pos = NONE /\ op_prov G hi = NONE /\
-    op_taint tn pos = {} /\ op_taint tn hi = {} /\
+    abi_decode_end_operand G tn (Var source) hi /\
     allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
     ?u G' tn'.
       abi_valid_allocated_post tv v ctx func cenv cx es st en ceiling dstid
@@ -27,7 +26,7 @@ Theorem extcall_return_sized_decode:
       (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
         (s,G,tn) [] (OK u,G',tn')) /\
       ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
-      abi_decode_ptr_window G' tn' u source (n2w B) L /\
+      abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
       (!mem. mem_agree_outside tn'.t_mem u.vs_memory mem ==>
          val_in_memory tv v d mem) /\
       (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
@@ -40,11 +39,11 @@ Theorem extcall_return_sized_decode:
               (abi_malformed_scratch_sites st en func) s u a 1 ==>
            (a IN tn'.t_mem <=> a IN tn.t_mem)) /\
       alloca_history func u /\ allocas_from lo u /\ lo <= u.vs_alloca_next) ==>
-  (!H0 ce env sf ty tv ctx func cenv cx es st en source hi pos output
+  (!H0 ce env sf ty tv ctx func cenv cx es st en source hi output
     B L xs p d dstid live ceiling s G tn lo PG bytes.
     abi_decoder_coherent ce env sf ty tv /\
     abi_decode_bytes_widths env ty /\
-    compile_abi_decode_to_buf (Var output) pos MLOAD (Var source) hi
+    compile_abi_decode_to_buf (Var output) (Var source) MLOAD (Lit 0w) hi
       (type_to_abi_dec_info sf ce ty) st = ((),en) /\
     fn_has_code st en func /\ fn_inst_ids_distinct func /\
     (?av. has_type (vyper_to_abi_type env ty) av) /\
@@ -52,7 +51,7 @@ Theorem extcall_return_sized_decode:
     abi_size_bound sf ty < dimword (:256) /\
     abi_malformed_entry H0 ctx func cenv cx es st
       (abi_malformed_scratch_sites st en func) dstid live
-      (Var source) hi pos (Var output) B L xs p d (type_memory_bytes ce ty) s /\
+      (Lit 0w) hi (Var source) (Var output) B L xs p d (type_memory_bytes ce ty) s /\
     (case type_to_abi_dec_info sf ce ty of DecPrimWord clamp => p+32 <= L | _ => T) /\
     fresh_vars_wrt ceiling s /\ en.cs_next_var <= ceiling.cs_next_var /\
     ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
@@ -61,10 +60,9 @@ Theorem extcall_return_sized_decode:
       else TAKE (static_length (vyper_to_abi_type env ty)) (DROP p xs)) /\
     ~(vyper_decode_valid_enc (vyper_to_abi_type env ty) bytes /\
       abi_vyper_admissible env ty (dec (vyper_to_abi_type env ty) bytes)) /\
-    abi_decode_ptr_window G tn s source (n2w B) L /\
+    abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
     ptr_covers G tn output s (type_memory_bytes ce ty) /\
-    op_prov G pos = NONE /\ op_prov G hi = NONE /\
-    op_taint tn pos = {} /\ op_taint tn hi = {} /\
+    abi_decode_end_operand G tn (Var source) hi /\
     allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
     ?u G' tn'.
       u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
@@ -79,14 +77,14 @@ Theorem extcall_return_sized_decode:
     [ret_type] else ret_type) /\
   abi_static_size cenv.ce_struct_fields (if needs_external_call_wrap ret_type then TupleT [ret_type]
     else ret_type) <= LENGTH bs /\
-  compile_abi_decode_to_buf (Var output) (Lit 0w) MLOAD (Var source) hi
+  compile_abi_decode_to_buf (Var output) (Var source) MLOAD (Lit 0w) hi
     (type_to_abi_dec_info cenv.ce_struct_fields cenv (if needs_external_call_wrap ret_type then TupleT
       [ret_type] else ret_type)) hs = ((),de) /\
   fn_has_code hs de func /\ fn_inst_ids_distinct func /\
   valid_horizon cx st0 H0 ee.storage_trace /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
     abi_malformed_entry H ctx func cenv cx ee hs (abi_malformed_scratch_sites hs de func) dstid live
-      (Var source) hi (Lit 0w) (Var output) (w2n ro) (LENGTH (TAKE cap bs)) (TAKE cap bs) 0 dest
+      (Lit 0w) hi (Var source) (Var output) (w2n ro) (LENGTH (TAKE cap bs)) (TAKE cap bs) 0 dest
         (type_memory_bytes cenv (if needs_external_call_wrap ret_type then TupleT [ret_type] else
         ret_type)) u) /\
   ~u.vs_halted /\ u.vs_current_bb = hs.cs_current_bb /\
@@ -104,8 +102,7 @@ Theorem extcall_return_sized_decode:
   (!i. i < t.vs_alloca_next ==> (i IN tm.t_mem <=> i IN tn.t_mem)) /\
   ptr_covers Gf tm output u (type_memory_bytes cenv (if needs_external_call_wrap ret_type then TupleT
     [ret_type] else ret_type)) /\
-  op_prov Gf hi = NONE /\
-  op_taint tm hi = {} /\
+  abi_decode_end_operand Gf tm (Var source) hi /\
   alloca_history func u /\
   wb_frame cenv es ee sa s0 u /\ local_ptrs_reserved cenv sa /\
   MAP FDOM es.scopes = MAP FDOM ee.scopes /\
@@ -183,7 +180,7 @@ Proof
       qpat_x_assum `!v. INL _ = INL v ==> _`
         (qspec_then `value` (assume_tac o REWRITE_RULE [])) >>
       asm_x "valid" (drule_at_then (Pat `abi_valid_allocated_entry`)
-        (drule_all o SIMP_RULE bool_ss [n2w_w2n])) >>
+        (drule_all o SIMP_RULE bool_ss [n2w_w2n,arithmeticTheory.ADD_CLAUSES,arithmeticTheory.SUB_0])) >>
       disch_then (qspec_then `PG` (qx_choose_then `z` (qx_choose_then `Gd`
         (qx_choose_then `td` (map_every assume_tac o CONJUNCTS))))) >>
       qhdtm_assum `abi_valid_allocated_post`
@@ -208,7 +205,7 @@ Proof
     (qspec_then `err` (map_every assume_tac o CONJUNCTS o REWRITE_RULE [])) >>
   asm_x "reject" (drule_at_then (Pat `abi_malformed_entry`)
     (drule_at_then (Pat `abi_decoder_coherent`)
-      (mp_tac o SIMP_RULE bool_ss [n2w_w2n,DROP_0,arithmeticTheory.ADD_CLAUSES,DE_MORGAN_THM]))) >>
+      (mp_tac o SIMP_RULE bool_ss [n2w_w2n,DROP_0,arithmeticTheory.ADD_CLAUSES,arithmeticTheory.SUB_0,DE_MORGAN_THM]))) >>
   disch_then (qspecl_then [`ceiling`,`Gf`,`tm`,`lo`,`PG`] mp_tac) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choose_then `z` (qx_choose_then `Gr` (qx_choose_then `tr`
