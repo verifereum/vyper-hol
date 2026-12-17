@@ -4,7 +4,7 @@ Ancestors
   bodyFullAbiDecodeArrayScratch
   abiDecoderCoherence exprLowering vyperTypeSystem
   abiDecodeRanges valueEncodingProps vyperValue words arithmetic
-  abiDecoderBulk abiDecoderDynarrayPrefix abiDecoderDynarrayMemoryPrefix
+  abiDecoderBulk abiDecoderAppend abiDecoderDynarrayPrefix abiDecoderDynarrayMemoryPrefix
   abiDecoderArrayLoopInit abiDecoderPrimitiveArrayMemoryInit
   abiDecoderIndexInit abiDecoderRecursiveArray abiEncoderChildContext
   emitHelperProps exprLoweringProps
@@ -13,7 +13,7 @@ Ancestors
   abiDecoderContract abiDecoderComposition abiEncoder loweringStateRelDefs
   normalizationPrefixPtr typedSArrayDynSafety valueEncodingTyping
   abiMalformedEntryProps[qualified,ignore_grammar]
-  abiDecodePtrMemberFrame decodeAbortDefs
+  abiDecodePtrMemberFrame abiDecodeRejectArrayCountLoad decodeAbortDefs
   exprSimAggregateEncoding pred_set
   bodyFullAbiDecodeCutPath
 Libs
@@ -98,6 +98,50 @@ Theorem array_bulk_payload_extends[local]:
   cs_extends sa sf
 Proof
   strip_tac >> drule array_bulk_payload_layout >> simp[]
+QED
+
+Triviality array_tail_extends:
+  (if ~dyn /\ ~dec_info_needs_clamp ei then
+       abi_decode_bulk_payload dst src cnt msz MLOAD (Lit 0w) sh = ((),sf)
+   else ?ip sl. abi_decode_index_init sh = (ip,sl) /\
+       compile_abi_decode_dyn_loop dst src MLOAD (Lit 0w) hi ei asz msz ip cnt sl =
+         ((),sf)) ==> cs_extends sh sf
+Proof
+  Cases_on `~dyn /\ ~dec_info_needs_clamp ei` >>
+  asm_simp_tac bool_ss [] >> strip_tac
+  >- (drule array_bulk_payload_extends >> simp[]) >>
+  rename1 `abi_decode_index_init sh = (ip,sl)` >>
+  drule abi_decode_index_init_shape >> strip_tac >>
+  `cs_extends sl sf` by
+    (irule (REWRITE_RULE [cs_appends_def] (cj 3 cs_appends_abi_decode_mutual)) >>
+     goal_assum (drule_at Any)) >>
+  irule cs_extends_trans >> qexists `sl` >> simp[] >>
+  irule abi_encoder_straight_extends >> simp[]
+QED
+
+Theorem abi_decode_dynarray_compile_anchor_code:
+  compile_abi_decode_to_buf dst (Var src) MLOAD (Lit 0w) (Var hi)
+    (DecDynArray ei asz msz dyn maxn) sa = ((),sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\ fn_has_code sa sb func /\
+  lookup_block sa.cs_current_bb func.fn_blocks = SOME bb ==>
+  (?rest. bb.bb_instructions = sa.cs_current_insts ++ rest) /\
+  MEM (Var src) (EL (LENGTH sa.cs_current_insts) bb.bb_instructions).inst_operands /\
+  ~writes_between bb.bb_instructions hi
+    (LENGTH sa.cs_current_insts) (LENGTH sa.cs_current_insts+7)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule array_compile_phases >>
+  disch_then (qx_choosel_then [`addr`, `sg`, `cnt`, `sh`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
+  drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
+  drule_all abi_decode_array_header_shape >> strip_tac >>
+  `cs_extends sa sg /\ cs_extends sg sh` by
+    (conj_tac >> irule abi_encoder_straight_extends >> simp[]) >>
+  `cs_extends sh sb` by (irule array_tail_extends >> goal_assum (drule_at Any)) >>
+  `fn_has_code sa sg func` by metis_tac[fn_has_code_split, cs_extends_trans] >>
+  drule_all abi_decode_dynarray_absolute_anchor_code >> simp[]
 QED
 
 Theorem array_prepare_counters[local]:
@@ -275,16 +319,7 @@ Proof
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   drule_all array_prepare_straight >> strip_tac >>
   `cs_extends start sh` by (irule abi_encoder_straight_extends >> simp[]) >>
-  `cs_extends sh finish'` by
-    (qpat_x_assum `(if _ then _ else _)` mp_tac >>
-     Cases_on `~elem_is_dyn /\ ~dec_info_needs_clamp elem_info` >>
-     asm_simp_tac bool_ss [] >> strip_tac
-     >- (drule array_bulk_payload_extends >> simp[]) >>
-     rename1 `abi_decode_index_init sh = (ip,sl)` >>
-     drule abi_decode_index_init_shape >> strip_tac >>
-     drule_all abi_decoder_recursive_loop_end >> strip_tac >>
-     irule cs_extends_trans >> qexists `sl` >> simp[] >>
-     irule abi_encoder_straight_extends >> simp[]) >>
+  `cs_extends sh finish'` by (irule array_tail_extends >> goal_assum (drule_at Any)) >>
   `fn_has_code start sh fn /\ fn_has_code sh finish' fn` by
     (irule fn_has_code_split >> simp[]) >>
   `lookup_var dp s = SOME (n2w d) /\ not_fresh_at start dp /\ not_fresh_at start input` by
