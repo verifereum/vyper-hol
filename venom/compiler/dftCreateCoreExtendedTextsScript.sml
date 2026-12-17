@@ -1,7 +1,7 @@
 Theory dftCreateCoreExtendedTexts
 Ancestors
   dftCreateHaltedPositions dftCreateWalkReference dftCreateHaltCore dftPacketReservedGas
-  dftCreateRowsStageTexts createHaltRun createHaltDefs dftGasAheadDefs venomInst venomState list rich_list
+  dftCreateRowsStageTexts createHaltDefs dftGasAheadDefs venomInst venomState list rich_list
 
 (* The oracle's values at the GAS reads ahead in the block, up to the first
    INVOKE, past those that still have a reading. *)
@@ -17,15 +17,6 @@ End
 fun var_named tm n = valOf (List.find (fn v => fst (dest_var v) = n) (free_vars tm));
 fun print_text name tm =
   (print ("\n=== " ^ name ^ " ===\n"); print_term tm; print "\n");
-
-(* create_halt_exempt_def's new text: the walk on the given state with its
-   readings extended by some list. *)
-val create_halt_exempt_new_text = ``
-  !M fn s. create_halt_exempt M fn s <=>
-    ~s.vs_call_ctx.cc_static /\
-    ?pad bb j. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-               create_halt_run M fn bb j {}
-                 (s with vs_gas_readings := s.vs_gas_readings ++ pad)``;
 
 (* The core's new premise: reserved_gas_agree_budget's first conjunct at the
    core's state t and function fn'. *)
@@ -70,6 +61,17 @@ fun extended tm bb =
   in ``^t with <|vs_gas_readings := (^t).vs_gas_readings ++ gas_pad ^orc ^p ^d ^bb ^t;
                 vs_outcomes := TAKE (^k - LENGTH (^t).vs_requests) (^t).vs_outcomes|>`` end;
 
+(* The exemption with the pad named: the block gas_pad reads is bound outside. *)
+fun exempt_extended tm =
+  let
+    val fn' = var_named tm "fn'"
+    val t = var_named tm "t"
+    val eom = var_named tm "eom"
+    val C' = var_named tm "C'"
+    val bb = mk_var ("bb", optionSyntax.dest_option (snd (strip_fun (type_of ``lookup_block``))))
+  in ``?^bb. lookup_block (^t).vs_current_bb (^fn').fn_blocks = SOME ^bb /\
+             create_halt_exempt (lowered_mem_fact ^eom ^C') ^fn' ^(extended tm bb)`` end;
+
 fun occurrences small big = length (find_terms (aconv small) big);
 fun expect_once what small big =
   if occurrences small big = 1 then () else raise Fail (what ^ ": not exactly one occurrence");
@@ -88,24 +90,16 @@ fun restate name th =
     val back = subst [ng |-> og, nc |-> oc] restated
   in if aconv back c then restated else raise Fail (name ^ ": back-substitution differs") end;
 
-(* The core: premise swapped; beside the exemption, the walk on the
-   extended state. *)
+(* The core: premise swapped; the conclusion is the exemption on the
+   extended clipped state, the pad named. *)
 val core_c = concl (SPEC_ALL dft_create_halt_core);
 val core_bb = mk_var ("bb", optionSyntax.dest_option (snd (strip_fun (type_of ``lookup_block``))));
 val dft_create_halt_core_text =
   let
-    val (ante, concl') = dest_imp core_c
+    val (ante, _) = dest_imp core_c
     val (og, ng) = (old_premise core_c, new_premise core_c)
     val () = expect_once "core premise" og ante
-   
-    val fn' = var_named core_c "fn'"
-    val t = var_named core_c "t"
-    val eom = var_named core_c "eom"
-    val C' = var_named core_c "C'"
-    val walk = ``?^core_bb j. lookup_block (^t).vs_current_bb (^fn').fn_blocks = SOME ^core_bb /\
-                   create_halt_run (lowered_mem_fact ^eom ^C') ^fn' ^core_bb j {}
-                     ^(extended core_c core_bb)``
-  in mk_imp (subst [og |-> ng] ante, mk_conj (concl', walk)) end;
+  in mk_imp (subst [og |-> ng] ante, exempt_extended core_c) end;
 
 (* The one step each restated proof takes in place of its old premise. *)
 val gas_pad_agree_text =
@@ -169,27 +163,31 @@ val lowered_inv_under_requests_text =
     val (og, ng) = (old_premise c, mk_imp (mk_neg fact, new_premise c))
     val () = expect_once "lowered_inv_under_requests premise" og c
     val restated = subst [og |-> ng] c
-  in if aconv (subst [ng |-> og] restated) c then restated
-     else raise Fail "lowered_inv_under_requests: back-substitution differs" end;
+    val () = if aconv (subst [ng |-> og] restated) c then ()
+             else raise Fail "lowered_inv_under_requests: back-substitution differs"
+    val (ante, disj) = dest_imp restated
+    val (d1, rest) = dest_disj disj
+    val (d2, d3) = dest_disj rest
+    val () = if is_comb d3 andalso same_const (fst (strip_comb d3)) ``create_halt_exempt``
+             then () else raise Fail "lowered_inv_under_requests: third disjunct"
+  in mk_imp (ante, list_mk_disj [d1, d2, exempt_extended c]) end;
 
-(* create_halt_exempt_exec_block_abort (createHaltRunScript.sml:562): the
-   abort is of the block run from the state with the exemption's own pad. *)
-val create_halt_exempt_exec_block_abort_old =
-  concl (SPEC_ALL create_halt_exempt_exec_block_abort);
-val create_halt_exempt_exec_block_abort_text = ``
-  create_halt_exempt M fn s /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  EVERY inst_wf bb.bb_instructions ==>
-  ?pad a u. exec_block fuel ctx bb (s with vs_gas_readings := s.vs_gas_readings ++ pad) =
-            Abort a u``;
-val () =
-  if aconv (fst (dest_imp create_halt_exempt_exec_block_abort_old))
-           (fst (dest_imp create_halt_exempt_exec_block_abort_text)) then ()
-  else raise Fail "create_halt_exempt_exec_block_abort: hypotheses differ";
+(* Under the full gas_ahead_agree the pad is zeros. *)
+val gas_pad_zeros_text = ``
+  gas_ahead_agree (orc : (num # num) list # num # num -> 256 word) p d fn t /\
+  lookup_block t.vs_current_bb fn.fn_blocks = SOME bb ==>
+  gas_pad orc p d bb t = REPLICATE (LENGTH (gas_pad orc p d bb t)) 0w``;
+
+(* Zero unpad: readings extended by zeros give the walk on the state, for a
+   memory predicate that holds on the state when it holds with zeros added. *)
+val create_halt_run_zero_unpad_text = ``
+  (!f i u m. (M : ir_function -> instruction -> venom_state -> bool) f i (u with vs_gas_readings := u.vs_gas_readings ++ REPLICATE m 0w) ==>
+             M f i u) /\
+  create_halt_run M fn bb j tv (s with vs_gas_readings := s.vs_gas_readings ++ REPLICATE n 0w) ==>
+  create_halt_run M fn bb j tv s``;
 
 val texts =
-  [("create_halt_exempt_def (new equation)", create_halt_exempt_new_text),
-   ("dft_create_halt_core", dft_create_halt_core_text),
+  [("dft_create_halt_core", dft_create_halt_core_text),
    ("gas_pad_agree", gas_pad_agree_text),
    ("walk_reference_create_prefix", walk_reference_create_prefix_text),
    ("walk_reference_at_create", walk_reference_at_create_text),
@@ -199,7 +197,8 @@ val texts =
    ("halted_request_bound", halted_request_bound_text),
    ("halted_real_walk", halted_real_walk_text),
    ("lowered_inv_under_requests (not among the six points)", lowered_inv_under_requests_text),
-   ("create_halt_exempt_exec_block_abort", create_halt_exempt_exec_block_abort_text)];
+   ("gas_pad_zeros", gas_pad_zeros_text),
+   ("create_halt_run_zero_unpad", create_halt_run_zero_unpad_text)];
 val () = List.app (uncurry print_text) texts;
 val () = List.app (fn (n, t) => if type_of t = bool andalso null (type_vars_in_term t) then ()
                                 else raise Fail (n ^ ": not a closed-type boolean")) texts;
