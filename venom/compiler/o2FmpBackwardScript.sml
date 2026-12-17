@@ -4,7 +4,7 @@ Ancestors
   o2FmpBlockEntry fmpStageCoverBack fmpStageCoverBackKeptOps fmpStageCoverBackParam
   fmpStageTermSimJump fmpStageRunnerFacts simplifyCfgSimTools
   fmpStageFocus fmpStageRel fmpRestoreEraseProps fmpRestoreCheck
-  ptrDiscipline ptrSafeRun contextActiveInstProps unitTransformDefs
+  ptrDiscipline ptrSafeRun contextActiveInstProps contextCodegenRel unitTransformDefs
   passSimulationDefs venomExecSemantics venomWf words
   venomInst venomState finite_map list
 
@@ -152,4 +152,15 @@ Proof
   strip_tac >>
   `fmp_stage_input D X (fmp_src_root vs' fmp gs)` by fs[fmp_stretch_root_def] >>
   fs[fmp_stage_input_def] >> drule_all fmp_invoke_not_entry >> simp[]
+QED
+
+Theorem fmp_stretch_back_forward:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb s.vs_inst_idx j ==>
+  ?reason u. exec_block k X bb s = Abort reason u
+Proof
+  strip_tac >> drule_all fmp_stretch_source_context >> strip_tac >>
+  drule_all fmp_frame_forward_abort >> simp[]
 QED

@@ -21,6 +21,8 @@ Ancestors
   makeSsaCurrentLockstep makeSsaCurrentPhiBatchRuntime analysisSimProofsBase
   venomExecProofs rich_list
   fmpStageCallArity fmpStageCoverBackParam fmpStageCoverBackKeptOps
+  o1PassLift simplifyCfgSimTools contextActiveInstProps contextCodegenRelProps fnBlockBodyHelpers
+  venomInstProofs dftGasToListReachBoundary unitShapeDefs stackPlanTypes
 
 Theorem fmp_frame_src_entry:
   o1_ctx_shape_at shape C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
@@ -229,4 +231,109 @@ Proof
     fs[fmp_stage_ctx_def, o1_run_state_ok_def, o1_initial_state_ok_def] >>
   drule_all fmp_frame_src_entry >> strip_tac >>
   drule_all fmp_frame_back_block_entry >> simp[]
+QED
+
+Theorem fmp_source_forward_operands[local]:
+  wf_function fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\
+  fn_entry_state fn r /\ frame_reach C fn r inst s /\ inst_shape_ok_at shape inst /\
+  MEM inst.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT] ==>
+  inst_wf inst /\ EVERY (\op. IS_SOME (eval_operand op s)) inst.inst_operands
+Proof
+  strip_tac >>
+  `active_inst fn inst s` by metis_tac[frame_reach_active] >>
+  `inst_shape_ok inst` by
+    (`~MEM inst.inst_opcode [DJMP; OFFSET; CODECOPY; ADD]` by fs[MEM] >>
+     fs[inst_shape_ok_at_regular_opcode]) >>
+  `~MEM inst.inst_opcode [JMP; JNZ; PHI; INVOKE; ADD; CODECOPY]` by fs[MEM] >>
+  `EVERY (\op. ~is_label_operand op) inst.inst_operands` by
+    metis_tac[label_positions_ok_other, inst_shape_ok_def] >>
+  conj_tac >- metis_tac[active_inst_wf] >>
+  `inst.inst_opcode <> PHI` by fs[MEM] >>
+  simp[EVERY_MEM] >> Cases >> simp[eval_operand_def] >> rpt strip_tac
+  >- (drule_all scfg_frame_operand_defined >> simp[]) >>
+  fs[EVERY_MEM] >> res_tac >> gvs[is_label_operand_def]
+QED
+
+Theorem fmp_source_forward_suffix[local]:
+  !n s inst.
+    wf_function fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\
+    fn_entry_state fn r /\ frame_reach C fn r inst s /\
+    EVERY (inst_shape_ok_at shape) (fn_insts fn) /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME inst /\ j = s.vs_inst_idx + n /\
+    get_instruction bb j = SOME ri /\ ri.inst_opcode = REVERT /\
+    (!i ii. s.vs_inst_idx <= i /\ i < j /\ get_instruction bb i = SOME ii ==>
+      MEM ii.inst_opcode [RETURNDATACOPY; ASSIGN]) ==>
+    ?reason u. exec_block k C bb s = Abort reason u
+Proof
+  Induct
+  >- (rpt gen_tac >> simp[] >> strip_tac >> gvs[] >>
+      `inst_shape_ok_at shape inst` by
+        (fs[EVERY_MEM] >> metis_tac[active_inst_mem_fn_insts, frame_reach_active]) >>
+      `MEM inst.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT]` by simp[] >>
+      drule_all fmp_source_forward_operands >> strip_tac >>
+      gvs[inst_wf_def, LENGTH_EQ_NUM_compute, optionTheory.IS_SOME_EXISTS] >>
+      simp[Once exec_block_def, step_inst_non_invoke, step_inst_base_opcode_eqs]) >>
+  rpt gen_tac >> strip_tac >>
+  `s.vs_inst_idx < j` by decide_tac >>
+  (Q.SUBGOAL_THEN `MEM inst.inst_opcode [RETURNDATACOPY; ASSIGN]` assume_tac
+   >- metis_tac[arithmeticTheory.LESS_EQ_REFL]) >>
+  `inst_shape_ok_at shape inst` by
+    (fs[EVERY_MEM] >> metis_tac[active_inst_mem_fn_insts, frame_reach_active]) >>
+  (Q.SUBGOAL_THEN `MEM inst.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT]` assume_tac
+   >- fs[MEM]) >>
+  drule_all fmp_source_forward_operands >> strip_tac >>
+  `(?v. step_inst k C inst s = OK v) \/ (?reason v. step_inst k C inst s = Abort reason v)` by
+    (fs[MEM] >> gvs[inst_wf_def, LENGTH_EQ_NUM_compute, optionTheory.IS_SOME_EXISTS] >>
+     simp[step_inst_non_invoke, step_inst_base_opcode_eqs] >> IF_CASES_TAC >> simp[])
+  >~ [`step_inst k C inst s = Abort _ _`] >- simp[Once exec_block_def] >>
+  `~is_terminator inst.inst_opcode` by gvs[MEM, is_terminator_def] >>
+  drule_all step_preserves_control_flow >> strip_tac >>
+  rename1 `step_inst k C inst s = OK v` >>
+  qabbrev_tac `next = v with vs_inst_idx := SUC s.vs_inst_idx` >>
+  `next.vs_inst_idx <= j /\ j < LENGTH bb.bb_instructions` by
+    (fs[Abbr `next`, get_instruction_def, AllCaseEqs()] >> decide_tac) >>
+  `lookup_block next.vs_current_bb fn.fn_blocks = SOME bb` by simp[Abbr `next`] >>
+  `?ii. get_instruction bb next.vs_inst_idx = SOME ii` by
+    (simp[get_instruction_def] >> decide_tac) >>
+  `active_inst fn ii next` by metis_tac[lookup_instruction_active] >>
+  `frame_reach C fn r ii next` by
+    (simp[Abbr `next`] >> irule (cj 2 frame_reach_rules) >> metis_tac[]) >>
+  qpat_x_assum `!s inst. _ ==> ?reason u. _` (qspecl_then [`next`, `ii`] mp_tac) >>
+  (impl_tac >- (
+    simp[] >> rpt strip_tac >> fs[Abbr `next`] >>
+    metis_tac[arithmeticTheory.LESS_EQ_TRANS, arithmeticTheory.LESS_EQ_SUC_REFL])) >>
+  strip_tac >> simp[Once exec_block_def, Abbr `next`]
+QED
+
+Theorem fmp_frame_forward_abort:
+  o1_ctx_shape_at shape C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  fn_defs_reach_uses fn /\ frame_reachable vs C stk PG G tn fn inst s /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb s.vs_inst_idx j ==>
+  ?reason u. exec_block k C bb s = Abort reason u
+Proof
+  strip_tac >>
+  `EVERY (inst_shape_ok_at shape) (fn_insts fn)` by
+    (drule frame_reachable_functions_member >> strip_tac >>
+     `o1_fn_shape_at shape C fn` by
+       (Cases_on `shape` >> fs[o1_ctx_shape_at_def, o1_ctx_shape_def, EVERY_MEM]) >>
+     `fn_shape_ok_at shape fn` by
+       (Cases_on `shape` >> fs[o1_fn_shape_at_def, o1_fn_shape_def]) >>
+     fs[fn_shape_ok_at_components]) >>
+  drule_all fmp_frame_src_entry >> strip_tac >>
+  `active_inst fn inst s` by metis_tac[frame_reach_active] >>
+  `ALL_DISTINCT (fn_labels fn)` by fs[wf_function_def] >>
+  `get_instruction bb s.vs_inst_idx = SOME inst` by
+    metis_tac[active_inst_lookup_distinct, optionTheory.SOME_11] >>
+  qpat_assum `revert_forward_pair _ _ _`
+    (strip_assume_tac o REWRITE_RULE [revert_forward_pair_def]) >>
+  irule fmp_source_forward_suffix >>
+  conj_tac >- (
+    qexistsl_tac [`j`, `j - s.vs_inst_idx`, `inst2`] >>
+    simp[] >> rpt strip_tac >>
+    Cases_on `i = s.vs_inst_idx` >> gvs[] >>
+    `s.vs_inst_idx < i` by decide_tac >> metis_tac[]) >>
+  qexistsl_tac [`fn`, `inst`, `r`, `shape`] >>
+  simp[] >> metis_tac[optionTheory.SOME_11]
 QED
