@@ -137,28 +137,3 @@ Proof
   qpat_x_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
     (mp_tac o MATCH_MP le_collected_action_freshness o SYM) >> simp[]
 QED
-
-Theorem le_optional_mapi_output_sublist:
-  !xs f. (!i x. f i x = [] \/ MAP out (f i x) = [g x]) ==>
-  sublist (MAP out (FLAT (MAPi f xs))) (MAP g xs)
-Proof
-  Induct >- simp[sublist_def] >> rpt gen_tac >> strip_tac >>
-  `sublist (MAP out (FLAT (MAPi (f o SUC) xs))) (MAP g xs)` by
-    (first_x_assum irule >> gvs[combinTheory.o_DEF]) >>
-  qpat_x_assum `!f'. (!i x. _) ==> _` kall_tac >>
-  qpat_x_assum `!i x. _` (qspecl_then [`0`, `h`] strip_assume_tac) >>
-  fs[indexedListsTheory.MAPi_def, combinTheory.o_DEF] >>
-  metis_tac[sublist_cons, sublist_cons_include]
-QED
-
-Theorem le_optional_blocks_output_sublist:
-  !bs. (!b i x. f b i x = [] \/ MAP out (f b i x) = [g x]) ==>
-  sublist (MAP out (FLAT (MAP (\b. FLAT (MAPi (f b) (insts b))) bs)))
-          (FLAT (MAP (\b. MAP g (insts b)) bs))
-Proof
-  Induct >- simp[sublist_def] >> rpt gen_tac >> strip_tac >>
-  pure_rewrite_tac[MAP, FLAT, MAP_APPEND] >> BETA_TAC >>
-  irule sublist_append_pair >> conj_tac
-  >- (irule le_optional_mapi_output_sublist >> metis_tac[]) >>
-  first_x_assum irule >> metis_tac[]
-QED
