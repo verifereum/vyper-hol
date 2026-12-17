@@ -19,6 +19,7 @@ Ancestors
   evalCompilerSiblingScopeTypes
   (* Linked runtime dispatch and entry proofs. *)
   defaultDispatchMods dispatchedCallAssemblyMods
+  loweringParamPrefix[qualified]
   entryCreateNativeCut entryCreateReject loweringCreateSize
   (* exact Python parity for every retained raw-system and creation fixture *)
   evalCompilerRawSystem evalCompilerCreateBuiltins
