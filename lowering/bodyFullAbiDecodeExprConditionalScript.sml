@@ -4,7 +4,7 @@ Ancestors
   bodyFullPreds bodyFullOfVV bodyFullExprGeneric bodyFullAllocGeneric
   bodyFullAbiDecodeCallerFull bodyFullAbiDecodeCallerSetupOrigin
   bodyFullAbiDecodeCallerCutEndpoint bodyFullAbiDecodeCallerEntryOrigin
-  bodyFullAbiDecodeInputOrigin
+  bodyFullAbiDecodeInputOrigin bodyFullAbiDecodeCallerEntry[qualified]
   bodySimFull exprSimAbiDecodeEntryTyping
   gasOutcomeFullCompose exprSimHyps exprSimSource exprLowering compileEnv
   exprSimAbiDecodeBodySuccess exprSimAbiDecodeOblivious exprSimAbiDecodeCompose
@@ -15,9 +15,15 @@ Ancestors
   vyperTypeInvariants vyperTyping bodyInvCodeProps exprBodyPreProps
   bodyFullPredsMods[qualified] bodyInvSplit[qualified] bodyFullPostsMods
   exprSimSliceCompose gasOutcomeFullBindMods gasOutcomeFullMods gasExemptCertMods
+  gasOutcomeFullPostPathMods gasOriginGhostSitePlacement stateRelProj
   exprSimAbiDecodeBodyEntry exprBodyPreTypingProps vyperTypeEvalSoundness
   exprSimAbiDecodeEntryLayout exprSimAbiDecodeEntryMetadata allocLimits vyperTypeSystem
   bodyPtrDefs loweringPosts loweringStateRelDefs
+  abiBuiltinDecodeSetup abiBuiltinLengthGuard abiBuiltinBoundTests
+  abiBuiltinDecodeHeader extcallReturnDecoderCode
+  exprSimAbiDecodeSuffixWrites exprSimAbiGasBridge context emitHelper venomInst list rich_list
+  loweringParamPrefix runtimeUnitShapeMods ctorDeployShapeMods linkedRawUnitShape
+  callLayoutDefs unitShapeDefs venomWf vyperCompiler
 
 (* Retain the two closed producer propositions at the checked caller boundary. *)
 local
@@ -68,6 +74,62 @@ Proof
   drule lower_abi_decode_frag_facts >> strip_tac >>
   drule_all fn_has_code_split >> strip_tac >>
   simp[lower_value_def, comp_bind_def] >> metis_tac[]
+QED
+
+Theorem abi_decode_setup_first_instruction[local]:
+  abi_builtin_decode_setup data min_size max_size outsz st = (ops,ready) ==>
+  ?inst tail_code.
+    ready.cs_current_insts = st.cs_current_insts ++ inst::tail_code /\
+    inst.inst_opcode = MLOAD
+Proof
+  Cases_on `min_size = max_size` >>
+  simp[abi_builtin_decode_setup_def, abi_builtin_decode_output_site_def,
+    abi_builtin_decode_header_def, abi_builtin_length_guard_def,
+    abi_builtin_interval_guard_def, abi_builtin_eq_guard_def, abi_builtin_bound_test_def,
+    compile_alloc_buffer_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+    emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+  pure_rewrite_tac [GSYM APPEND_ASSOC] >> simp[mk_inst_def]
+QED
+
+Theorem lower_abi_decode_first_instruction[local]:
+  lower_abi_decode data info min_size max_size outsz st = (out,final) /\
+  fn_has_code st final fn ==>
+  ?bb inst. lookup_block st.cs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb (LENGTH st.cs_current_insts) = SOME inst /\
+    inst.inst_opcode = MLOAD
+Proof
+  strip_tac >> drule abiBuiltinDecodeCorrectTheory.lower_abi_decode_setup_trace >>
+  strip_tac >> drule_then strip_assume_tac abi_decode_setup_first_instruction >>
+  drule abi_builtin_decode_setup_shape >> strip_tac >>
+  `cs_extends st ready` by
+    (irule abiEncoderChildContextTheory.abi_encoder_straight_extends >> simp[]) >>
+  `cs_extends ready final` by (drule abiDecoderAppendTheory.cs_extends_abi_decode >> simp[]) >>
+  drule_all_then strip_assume_tac fn_has_code_split >>
+  drule_all_then strip_assume_tac fn_has_code_same_block >>
+  first_x_assum (qspec_then `0` assume_tac) >> gvs[] >> metis_tac[]
+QED
+
+Theorem decoder_function_param_prefix[local]:
+  contract_inv mods exps ctx ce cx /\ MEM fn ctx.ctx_functions ==>
+  EVERY bb_well_formed fn.fn_blocks /\ first_block_no_preds fn /\
+  canonical_param_prefix fn
+Proof
+  strip_tac >>
+  qpat_x_assum `contract_inv _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [bodyInvSplitTheory.contract_inv_def]) >>
+  strip_tac >> rename1 `ctx = unit.cu_context` >>
+  `lowering_context_ok unit.cu_context /\ o1_source_unit_ok unit /\
+   EVERY canonical_param_prefix unit.cu_context.ctx_functions` by
+    (Cases_on `cx.in_deploy` >> gvs[]
+     >- metis_tac[lower_vyper_deploy_unit_raw_shape_mods,
+          lowered_deploy_unit_source_shape_mods,
+          lower_vyper_deploy_unit_mods_param_prefix] >>
+     metis_tac[lower_vyper_runtime_unit_raw_shape_mods,
+       lowered_runtime_unit_source_shape_mods,
+       lower_vyper_runtime_unit_mods_param_prefix]) >>
+  fs[lowering_context_ok_def, ptr_ok_check_def, o1_source_unit_ok_def,
+     wf_function_def, EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem abi_decode_setup_producer_checked[local]:
@@ -371,11 +433,21 @@ Resume abi_decode_singleton_vv_full[continuation]:
                  qpat_assum `abi_decode_ptr_window G1 tn1 s data_var _ _`
                    (assume_tac o CONJUNCT1 o CONJUNCT2 o
                     REWRITE_RULE [abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def]) >>
-                 drule_all abi_decode_input_site_bound >> simp[]) >>
+                 qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
+                   expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+                   (qspec_then `storage_trace_horizon mid.storage_trace`
+                      (drule_then strip_assume_tac)) >>
+                 irule (INST_TYPE [alpha |-> ``:256``] abi_decode_input_site_bound) >>
+                 goal_assum (drule_at Any) >> simp[] >>
+                 qexistsl_tac [`G1`,`tn1`] >> simp[] >>
+                 qpat_assum `ptr_covers G1 tn1 data_var s (32 + LENGTH bs)`
+                   (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM])) >>
               qexistsl_tac [`output`,`input`] >> asm_rewrite_tac[] >>
               rename1 `FLOOKUP Gs input = SOME (site_base,site_size)` >>
               qexistsl_tac [`site_base`,`site_size`] >> asm_rewrite_tac[]) >>
-           simp[]) >>
+           simp[] >>
+           drule_all_then ACCEPT_TAC
+             bodyFullAbiDecodeCallerEntryTheory.abi_decode_caller_function_shape) >>
         asm "ready_origin" ACCEPT_TAC)) >>
      let val rules = [AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]
      in
@@ -383,10 +455,27 @@ Resume abi_decode_singleton_vv_full[continuation]:
        SIMP_TAC (srw_ss()) rules >> pop_assum ACCEPT_TAC
      end) >>
   qpat_assum `expr_type e = BaseT _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
-  disch_tac >> irule gas_outcome_full_mods_post_mono >>
+  disch_tac >> irule gas_outcome_full_mods_post_path >>
   goal_assum (drule_at Any) >>
   simp[expr_type_def,contextTheory.vv_location_def,contextTheory.mk_ptr_def] >>
   rpt strip_tac >> gvs[] >>
+  conj_tac >-
+    (`alloca_inv s` by
+       (qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
+          expr_post H ctx func ce cx e es sa start s0 mid (BytesV bs) data s /\ _`
+          (qspec_then `storage_trace_horizon mid.storage_trace`
+             (drule_then (assume_tac o MATCH_MP exprSimWordArgsTheory.expr_post_state o CONJUNCT1))) >>
+        drule stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >> simp[]) >>
+     drule_all_then strip_assume_tac decoder_function_param_prefix >>
+     drule_all_then strip_assume_tac lower_abi_decode_first_instruction >>
+     irule gas_origin_ptr_path_after_params_ghost_sites_placed >>
+     rename1 `gas_origin_ptr_path _ (s,G1,tn1) decode_marks (OK t,G',tn')` >>
+     qexistsl_tac [`DF H`, `G1`, `PG`, `gas_explicit_sites ctx shadow_ctx`,
+                   `func`, `lo`, `decode_marks`, `s`, `tn1`, `tn'`] >> simp[] >>
+     strip_tac >>
+     Cases_on `func.fn_blocks`
+     >- fs[canonical_param_prefix_iff] >>
+     gvs[lookup_block_def, FIND_thm] >> qexists_tac `inst` >> simp[]) >>
   `expr_accesses ce.ce_modules (TypeBuiltin ty (AbiDecode unwrap) ty [e]) =
    expr_accesses ce.ce_modules e` by
     simp[NoAsms,vyperSubscriptOverlapTheory.expr_accesses_def,
