@@ -103,7 +103,8 @@ Proof
         fs[abi_malformed_entry_def]) >>
      `EVERY (abi_decoder_operand_live loop_st.cs_next_var) [base_op;hi;src;dst]` by
        (fs[abi_malformed_entry_def, EVERY_DEF] >> rpt conj_tac >>
-        irule abi_decoder_operand_live_mono >> qexists_tac `st.cs_next_var` >> simp[]) >>
+        irule abi_decoder_operand_live_mono >> qexists_tac `st.cs_next_var` >>
+        simp[abi_decoder_operand_live_def] >> decide_tac) >>
      `abi_malformed_allocated_window live B L xs incoming /\
       live NOTIN abi_malformed_scratch_sites st en func /\ live <> dstid /\
       abi_malformed_destination func cenv es.scopes dstid d outsz incoming` by
