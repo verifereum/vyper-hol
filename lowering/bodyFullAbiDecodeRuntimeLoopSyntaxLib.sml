@@ -104,39 +104,6 @@ val loop_inv = ``\anchor hdr sin Gin tnin k s G tn.
   s.vs_current_bb = hdr /\ s.vs_inst_idx = 0 /\
   (^frame) anchor sin Gin tnin s G tn``;
 
-(* Pass the tail of the conjunction to the offset check so that both
-   expansions retain Interface's original conjunction structure. *)
-val decoder_pre = ``\offset_ok live protected start finish dst src opc base_op hi d write_start size s G tn.
-  opc = MLOAD /\ fn_has_code start finish fn /\ fn_inst_ids_distinct fn /\
-  local_ptrs_reserved ce start /\ (?H. V H) /\
-  w2n input_word+LENGTH input_bytes < dimword (:256) /\
-  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at origin x) /\
-  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at origin x) /\
-  ~s.vs_halted /\ s.vs_current_bb = start.cs_current_bb /\
-  s.vs_inst_idx = LENGTH start.cs_current_insts /\
-  eval_operand dst s = SOME (n2w d) /\
-  (?p. dst = Var p /\ ptr_covers G tn p s (write_start-d+size) /\
-       FLOOKUP G p = SOME (output_base,output_cap)) /\
-  base_op = Var input /\ offset_ok src hi s
-    (op_prov G src = NONE /\ op_prov G hi = NONE /\
-     op_taint tn dst = {} /\ op_taint tn src = {} /\
-     op_taint tn base_op = {} /\ op_taint tn hi = {} /\
-     abi_decoder_operand_live start.cs_next_var dst /\
-     abi_decoder_operand_live start.cs_next_var src /\
-     abi_decoder_operand_live start.cs_next_var base_op /\
-     abi_decoder_operand_live start.cs_next_var hi /\
-     output_base <= d /\ d <= write_start /\ write_start+size <= output_base+output_cap /\
-     (w2n input_word+LENGTH input_bytes <= write_start \/
-       write_start+size <= w2n input_word) /\
-     EVERY (\(aid,p,b,k,bytes). aid < start.cs_next_id /\
-       (b+k <= write_start \/ write_start+size <= b)) live /\
-     EVERY (\(a,bytes). a+LENGTH bytes <= write_start \/ write_start+size <= a) protected /\
-     (^owned_decoder_state) live protected start s G tn)``;
-
-val owned_decoder_pre = ``(^decoder_pre) (\src hi s rest.
-  (?off h. eval_operand src s = SOME (n2w off) /\
-    eval_operand hi s = SOME (n2w h) /\ off <= h /\ h <= LENGTH input_bytes) /\ rest)``;
-
 val guarded_decoder_pre = ``\live protected start finish dst src opc base_op hi d write_start size s G tn.
   opc = MLOAD /\ fn_has_code start finish fn /\ fn_inst_ids_distinct fn /\
   local_ptrs_reserved ce start /\ (?H. V H) /\
@@ -212,11 +179,11 @@ val bounded_complex_elems_motive = ``\dst src opc base_op hi elems ao vo.
     (?off h. eval_operand src s = SOME (n2w off) /\
       eval_operand hi s = SOME (n2w h) /\
       off+ao+SUM (MAP (abi_embedded_static_size ce.ce_struct_fields) tys) <= h /\
-      h <= LENGTH input_bytes) /\
+      h <= w2n input_word+LENGTH input_bytes) /\
     compile_abi_decode_complex_elems dst src opc base_op hi elems ao vo start =
       ((),finish) /\
     eval_operand dst s = SOME (n2w d) /\
-    (^owned_decoder_pre) live protected start finish dst src opc base_op hi d (d+vo)
+    (^guarded_decoder_pre) live protected start finish dst src opc base_op hi d (d+vo)
       (SUM (MAP (type_memory_bytes ce) tys)) s G tn ==>
     (^owned_decoder_post) live protected start finish s G tn``;
 

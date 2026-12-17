@@ -82,11 +82,11 @@ QED
 
 Theorem guarded_cut_noncrossing_replay[local]:
   ^outer_layout ==>
-  !a b s u r dst' src' input' hi.
+  !a b s u r dst' src' hi.
     (^span) a b /\ ~(^crosses) a b /\ hi <> Lit 0w /\
-    ((?ei. compile_abi_decode_to_buf dst' src' MLOAD (Var input') hi ei a = ((),b)) \/
+    ((?ei. compile_abi_decode_to_buf dst' src' MLOAD (Lit 0w) hi ei a = ((),b)) \/
      (?rest ao' vo'. compile_abi_decode_complex_elems dst' src' MLOAD
-         (Var input') hi rest ao' vo' a = ((),b))) /\
+         (Lit 0w) hi rest ao' vo' a = ((),b))) /\
     (^related) a s u /\ (!obs. fn_has_code a b obs ==> gas_path ctx obs s 0 r) /\
     (^endpoints) b r ==> (^replay) u b r
 Proof

@@ -115,7 +115,7 @@ QED
 
 (* The original pointer path fixes the same failing cursor as the raw run.
    A compatible observer fetches the same instructions through that cursor. *)
-Theorem abi_decode_revert_observed:
+Theorem abi_decode_revert_observed_pc:
   fn_has_code sa sb fn /\ sb.cs_current_bb = sa.cs_current_bb /\
   sb.cs_current_insts = sa.cs_current_insts ++ code /\
   EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
@@ -125,6 +125,7 @@ Theorem abi_decode_revert_observed:
   run_inst_seq code s = Abort Revert_abort t /\
   gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
     (Abort Revert_abort r,Gf,tnf) ==>
+  (?j. r = t with vs_inst_idx := j) /\
   !obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort r)
 Proof
   strip_tac >>
@@ -149,5 +150,20 @@ Proof
     (irule gas_run_from_fuel_mono >> simp[] >> qexists_tac `m` >> simp[]) >>
   `run_from (m+n) ctx fn s = Abort Revert_abort r` by
     (irule gas_run_from_fuel_mono >> simp[] >> qexists_tac `n` >> simp[]) >>
-  gvs[]
+  gvs[] >> qexists_tac `j` >> REFL_TAC
+QED
+
+Theorem abi_decode_revert_observed:
+  fn_has_code sa sb fn /\ sb.cs_current_bb = sa.cs_current_bb /\
+  sb.cs_current_insts = sa.cs_current_insts ++ code /\
+  EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
+             ~is_terminator i.inst_opcode) code /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  run_inst_seq code s = Abort Revert_abort t /\
+  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (Abort Revert_abort r,Gf,tnf) ==>
+  !obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort r)
+Proof
+  disch_then (ACCEPT_TAC o CONJUNCT2 o MATCH_MP abi_decode_revert_observed_pc)
 QED
