@@ -2,7 +2,7 @@ Theory abiDecodePtrBytesMember
 Ancestors
   loweringStateRelDefs
   abiDecodePtrBytesTail abiDecodePtrRead abiDecodePtrPrims abiDecodePtrScalarFrame
-  abiDecodePtrHead
+  abiDecodePtrHead[qualified,ignore_grammar]
   abiDecodePtrBytesPrefixLive abiDecoderBytesMemoryTailShape
   abiDecoderBytesBound abiDecoderRange abiDecoderGuard abiDecoderGuards abiDecoderContract
   emitHelperProps exprLoweringProps
@@ -856,7 +856,7 @@ Proof
   gvs[] >>
   mp_tac (Q.INST [`opc` |-> `GT`, `left` |-> `endpoint`, `right` |-> `hi`,
     `x` |-> `q`, `y` |-> `h`, `out` |-> `bad`, `sb` |-> `c1`]
-    abi_decode_same_site_compare_pass) >>
+    abiDecodePtrHeadTheory.abi_decode_same_site_compare_pass) >>
   (impl_tac >- (simp[] >> decide_tac)) >>
   disch_then (qx_choosel_then [`v`, `G1`, `tn1`] strip_assume_tac) >>
   `emitted_insts sa sb = emitted_insts sa c1 ++ emitted_insts c1 sb /\
