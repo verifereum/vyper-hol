@@ -2,6 +2,7 @@ Theory functionInlinerScopedBoundary
 Ancestors
   functionInlinerSpliceHistory functionInlinerScopedFit functionInlinerScopedRoom
   loweringBudgetPathDeterminism functionInlinerSiteReachSync lowerDloadPtrRetpcClean
+  functionInlinerSiteScalarStep functionInlinerSiteReachOrdinaryPost
   functionInlinerRestoreLive functionInlinerRestoreLiveness
   extendRestoreGeometry pointerConfinedDefs
   functionInlinerRestoreContract functionInlinerRestoreDiscipline relation
@@ -66,6 +67,37 @@ Proof
   drule_at (Pat `eval_phis _ _ = OK _`) eval_phis_no_prev >> simp[]
 QED
 
+Triviality inl_boundary_taint_operands:
+  inl_frame_projection discarded f s G H tn.t_var /\
+  (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) /\
+  masked = tn with t_var := f.if_tvar ==>
+  out_taint masked i s = out_taint tn i s /\
+  written_taint masked i s = written_taint tn i s /\
+  (!opc X. store_taint opc masked i s X = store_taint opc tn i s X) /\
+  imm_taint masked i s = imm_taint tn i s
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (Q.INST [`tv` |-> `tn.t_var`] (SPEC_ALL inl_first_cut_projected_operands)) >>
+  impl_tac >- simp[] >> strip_tac >>
+  `!op. MEM op i.inst_operands ==> op_taint masked op = op_taint tn op` by
+    (rpt strip_tac >> first_x_assum drule >>
+     Cases_on `op` >> simp[op_taint_def]) >>
+  `masked.t_mem = tn.t_mem /\ masked.t_stor = tn.t_stor /\
+    masked.t_trans = tn.t_trans /\ masked.t_imm = tn.t_imm` by simp[] >>
+  qpat_x_assum `masked = _` (K ALL_TAC) >>
+  Cases_on `i.inst_operands` >-
+      simp[out_taint_def, written_taint_def, store_taint_def, imm_taint_def] >>
+     Cases_on `t` >-
+      (rename1 `i.inst_operands = [op]` >> Cases_on `eval_operand op s` >>
+       fs[out_taint_def, written_taint_def, store_taint_def, imm_taint_def]) >>
+     Cases_on `t'` >-
+      (rename1 `i.inst_operands = [op;arg]` >>
+       Cases_on `eval_operand op s` >> Cases_on `eval_operand arg s` >>
+       fs[out_taint_def, written_taint_def, store_taint_def, imm_taint_def]) >>
+     Cases_on `t` >>
+     fs[out_taint_def, written_taint_def, store_taint_def, imm_taint_def]
+QED
+
 Triviality inl_boundary_taint_step:
   inl_frame_projection discarded f s G H tn.t_var /\
   (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) /\
@@ -76,29 +108,8 @@ Triviality inl_boundary_taint_step:
       post (step_taint i s post tn).t_var
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  mp_tac (Q.INST [`tv` |-> `tn.t_var`] (SPEC_ALL inl_first_cut_projected_operands)) >>
-  impl_tac >- simp[] >> strip_tac >>
-  `!op. MEM op i.inst_operands ==> op_taint masked op = op_taint tn op` by
-    (rpt strip_tac >> first_x_assum drule >>
-     Cases_on `op` >> simp[op_taint_def]) >>
-  `masked.t_mem = tn.t_mem /\ masked.t_stor = tn.t_stor /\
-    masked.t_trans = tn.t_trans /\ masked.t_imm = tn.t_imm` by simp[] >>
+  drule_all inl_boundary_taint_operands >> strip_tac >>
   qpat_x_assum `masked = _` mp_tac >>
-  `(out_taint masked i s = out_taint tn i s) /\
-   (written_taint masked i s = written_taint tn i s) /\
-   (!opc X. store_taint opc masked i s X = store_taint opc tn i s X) /\
-   imm_taint masked i s = imm_taint tn i s` by
-    (Cases_on `i.inst_operands` >-
-      simp[out_taint_def, written_taint_def, store_taint_def, imm_taint_def] >>
-     Cases_on `t` >-
-      (rename1 `i.inst_operands = [op]` >> Cases_on `eval_operand op s` >>
-       fs[out_taint_def, written_taint_def, store_taint_def, imm_taint_def]) >>
-     Cases_on `t'` >-
-      (rename1 `i.inst_operands = [op;arg]` >>
-       Cases_on `eval_operand op s` >> Cases_on `eval_operand arg s` >>
-       fs[out_taint_def, written_taint_def, store_taint_def, imm_taint_def]) >>
-     Cases_on `t` >>
-     fs[out_taint_def, written_taint_def, store_taint_def, imm_taint_def]) >>
   simp[step_taint_def, LET_THM, mem_taint_def] >>
   disch_then SUBST_ALL_TAC >>
   qpat_assum `inl_frame_projection _ _ _ _ _ _`
@@ -109,6 +120,84 @@ Proof
   rw[set_var_taint_def, inl_decode_mask_tvar_def, FLOOKUP_EXT, FUN_EQ_THM,
     FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, FLOOKUP_FUNION, FLOOKUP_FUN_FMAP] >>
   rpt (COND_CASES_TAC >> fs[])
+QED
+
+Triviality inl_boundary_scalar_output_ghosts:
+  inl_frame_projection discarded f s G H tn.t_var /\
+  (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) /\
+  inl_reach_live_ghost discarded sites dyn f tG tt.t_var /\
+  occurrence_env_ok fl B owners f.if_occ f.if_prov /\
+  inl_scalar_opcode i.inst_opcode /\ inst_wf i /\ j.inst_opcode = i.inst_opcode /\
+  j.inst_operands = MAP (inl_map_operand f.if_var) i.inst_operands /\
+  inl_scalar_decoded sites dyn f HP PG (tn with t_var := f.if_tvar) i j t /\
+  (i.inst_opcode = PARAM ==> inl_reach_param_ghost sites dyn HP PG tPG) ==>
+  inl_reach_prov sites dyn (occurrence_out f.if_owner HP H i sp)
+    (out_prov PG G i sp) (out_prov tPG tG j tp) /\
+  out_taint tt j t SUBSET out_taint tn i s
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qabbrev_tac `tm = tn with t_var := f.if_tvar` >>
+  `f.if_state = s /\ f.if_prov = DRESTRICT G (COMPL discarded) /\
+    f.if_occ = DRESTRICT H (COMPL discarded)` by fs[inl_frame_projection_def] >>
+  `!op. MEM op i.inst_operands ==>
+    (op_prov f.if_prov op = NONE ==> op_prov f.if_occ op = NONE) /\
+    op_taint tt (inl_map_operand f.if_var op) SUBSET op_taint tm op /\
+    inl_reach_prov sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
+      (op_prov tG (inl_map_operand f.if_var op))` by
+    (rpt gen_tac >> disch_tac >> conj_tac
+     >- (drule occurrence_op_erasure >> disch_then (qspec_then `op` mp_tac) >>
+         simp[occurrence_param_ok_def] >> metis_tac[optionTheory.NOT_SOME_NONE]) >>
+     irule inl_reach_live_operand >> simp[Abbr `tm`] >>
+     qexists_tac `discarded:string set` >> simp[] >>
+     `EVERY (\x. IS_SOME (eval_operand x f.if_state)) i.inst_operands` by
+       fs[inl_scalar_decoded_def] >>
+     fs[EVERY_MEM] >> qx_gen_tac `v` >> disch_then SUBST_ALL_TAC >>
+     conj_tac
+     >- (`IS_SOME (eval_operand (Var v) s)` by metis_tac[] >>
+         Cases_on `v IN FDOM s.vs_vars` >> fs[eval_operand_def, lookup_var_def, FLOOKUP_DEF]) >>
+     metis_tac[]) >>
+  `out_taint tm i s = out_taint tn i s` by
+    (mp_tac (Q.INST [`masked` |-> `tm`] (SPEC_ALL inl_boundary_taint_operands)) >>
+     simp[Abbr `tm`]) >>
+  `out_prov PG f.if_prov i sp = out_prov PG G i sp /\
+    occurrence_out f.if_owner HP f.if_occ i sp = occurrence_out f.if_owner HP H i sp` by
+    simp[inl_boundary_output_prov] >>
+  conj_tac
+  >- (qpat_x_assum `out_prov PG f.if_prov i sp = _` (PURE_ONCE_REWRITE_TAC o single o GSYM) >>
+      qpat_x_assum `occurrence_out _ _ f.if_occ _ _ = _` (PURE_ONCE_REWRITE_TAC o single o GSYM) >>
+      irule inl_scalar_prov >> simp[] >>
+      qexistsl_tac [`t`,`tm`] >> simp[]) >>
+  qpat_x_assum `out_taint tm i s = _` (PURE_ONCE_REWRITE_TAC o single o GSYM) >>
+  qpat_assum `f.if_state = s` (PURE_ONCE_REWRITE_TAC o single o GSYM) >>
+  irule inl_scalar_out_taint >> simp[] >>
+  qexistsl_tac [`HP`,`PG`,`dyn`,`sites`] >> simp[]
+QED
+
+Theorem inl_projected_scalar_live_ghosts:
+  inl_frame_projection discarded f s G H tn.t_var /\
+  inl_frame_projection (discarded DIFF set i.inst_outputs) g post
+    (step_prov PG G i sp) (occurrence_step f.if_owner HP H i sp)
+    (step_taint i s sp tn).t_var /\
+  (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) /\
+  inl_reach_live_ghost discarded sites dyn f tG tt.t_var /\
+  occurrence_env_ok fl B owners f.if_occ f.if_prov /\
+  inl_scalar_opcode i.inst_opcode /\ inst_wf i /\ j.inst_opcode = i.inst_opcode /\
+  j.inst_operands = MAP (inl_map_operand f.if_var) i.inst_operands /\
+  inl_scalar_decoded sites dyn f HP PG (tn with t_var := f.if_tvar) i j t /\
+  (i.inst_opcode = PARAM ==> inl_reach_param_ghost sites dyn HP PG tPG) /\
+  g.if_var = f.if_var /\ inl_effect_outputs f fs i j /\
+  FDOM post.vs_vars SUBSET FDOM s.vs_vars UNION set i.inst_outputs ==>
+  inl_reach_live_ghost (discarded DIFF set i.inst_outputs) sites dyn g
+    (step_prov tPG tG j tp) (step_taint j t tp tt).t_var
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  mp_tac (SPEC_ALL inl_boundary_scalar_output_ghosts) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `i.inst_outputs = [] \/ ?v. i.inst_outputs = [v]` by
+    (irule inl_scalar_outputs >> simp[]) >>
+  irule inl_reach_live_ghost_step >> simp[] >>
+  qexistsl_tac [`G`,`H`,`HP`,`PG`,`f`,`fs`,`post`,`s`,`sp`,`tn`] >> fs[]
 QED
 
 Triviality inl_boundary_effect_projection:

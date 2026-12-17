@@ -190,6 +190,15 @@ Proof
   simp[op_prov_def, FLOOKUP_DRESTRICT] >> metis_tac[]
 QED
 
+Theorem inl_boundary_output_prov:
+  (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) ==>
+  out_prov PG (DRESTRICT G (COMPL discarded)) i post = out_prov PG G i post /\
+  occurrence_out owner HP (DRESTRICT H (COMPL discarded)) i post =
+    occurrence_out owner HP H i post
+Proof
+  simp[out_prov_def, occurrence_out_def, inl_restore_prov_reads]
+QED
+
 Theorem inl_boundary_prov_step:
   (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) ==>
   step_prov PG (DRESTRICT G (COMPL discarded)) i post =
@@ -199,8 +208,8 @@ Theorem inl_boundary_prov_step:
       (COMPL (discarded DIFF set i.inst_outputs))
 Proof
   strip_tac >>
-  simp[step_prov_def, out_prov_def, occurrence_step_def, occurrence_out_def,
-       inl_restore_prov_reads, inl_restore_set_prov_project]
+  simp[step_prov_def, occurrence_step_def, inl_boundary_output_prov,
+    inl_restore_set_prov_project]
 QED
 
 Theorem inl_restore_prov_restrict_outputs:
