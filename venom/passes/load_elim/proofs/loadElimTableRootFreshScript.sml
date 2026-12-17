@@ -1,0 +1,364 @@
+Theory loadElimTableRootFresh
+Ancestors
+  loadElimDefs loadElimStaticGeneration loadElimBoundaryProvenance
+  loadElimTransferProvenance loadElimFrameVisits loadElimTemporalDominance
+  loadElimDefinitionCuts loadElimBackwardSelectionAudit
+  dfAnalyzeDefs worklistDefs o1PassLift allocaHistory dftGasFromListTraceDefs
+  cfgDefs cfgAnalysisProps venomWf venomWfProps venomInst venomExecProofs
+  venomInstructionPositionProps venomExecSemantics venomState
+  finite_map list rich_list arithmetic
+
+Theorem le_configured_generation_nonphi:
+  le_configured_context ctx /\ le_transfer_generates ctx inst key op ==>
+  inst.inst_opcode <> PHI
+Proof
+  strip_tac >> strip_tac >>
+  `load_transfer ctx inst (SOME FEMPTY) = SOME FEMPTY` by
+    (drule_all le_configured_phi_transfer >> simp[unwrap_load_lattice_def]) >>
+  drule le_transfer_generates_lookup >>
+  disch_then (qspec_then `SOME FEMPTY` mp_tac) >>
+  simp[unwrap_load_lattice_def]
+QED
+
+Overload "visit_offset"[local] = ``
+  \r (rows : (basic_block # list_visit list) list).
+    LENGTH (FLAT (MAP SND (TAKE r rows)))
+``
+
+Theorem le_visit_row_index[local]:
+  !rows k. k < LENGTH (FLAT (MAP SND rows)) ==>
+  ?r j. r < LENGTH rows /\ j < LENGTH (SND (EL r rows)) /\
+        k = visit_offset r rows + j
+Proof
+  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
+  Cases_on `k < LENGTH (SND h)`
+  >- (qexistsl_tac [`0`, `k`] >> simp[]) >>
+  `k - LENGTH (SND h) < LENGTH (FLAT (MAP SND rows))` by decide_tac >>
+  first_x_assum drule >> strip_tac >>
+  qexistsl_tac [`SUC r`, `j`] >> simp[] >> decide_tac
+QED
+
+Theorem le_visit_row_lookup[local]:
+  !rows r j. r < LENGTH rows /\ j < LENGTH (SND (EL r rows)) ==>
+  visit_offset r rows + j < LENGTH (FLAT (MAP SND rows)) /\
+  EL (visit_offset r rows + j) (FLAT (MAP SND rows)) = EL j (SND (EL r rows))
+Proof
+  Induct >> simp[] >> qx_gen_tac `row` >> Cases
+  >- (simp[] >> strip_tac >> simp[EL_APPEND1] >> decide_tac) >>
+  simp[] >> rpt strip_tac >>
+  first_x_assum drule_all >> strip_tac >>
+  `LENGTH (SND row) <= LENGTH (SND row) + visit_offset n rows + j` by decide_tac >>
+  fs[EL_APPEND2] >> metis_tac[ADD_COMM]
+QED
+
+Theorem le_visit_row_order[local]:
+  !rows r q j. r < q /\ q < LENGTH rows /\ j < LENGTH (SND (EL r rows)) ==>
+  visit_offset r rows + j < visit_offset q rows
+Proof
+  Induct >> simp[] >> rpt gen_tac >> Cases_on `q` >> simp[] >>
+  Cases_on `r` >> simp[] >> rpt strip_tac >>
+  res_tac >> decide_tac
+QED
+
+Theorem le_path_drop[local]:
+  !path r. is_fn_path fn path ==> is_fn_path fn (DROP r path)
+Proof
+  Induct >> simp[] >> rpt gen_tac >> Cases_on `r` >> simp[] >>
+  Cases_on `path` >> gvs[is_fn_path_def]
+QED
+
+Overload "root_dominates_generators"[local] = ``
+  \fn ctx key aid.
+    !gb gi op. MEM gb fn.fn_blocks /\ MEM gi gb.bb_instructions /\
+     le_transfer_generates ctx gi key op ==>
+     ?ab a. MEM ab fn.fn_blocks /\ MEM a ab.bb_instructions /\ a.inst_id = aid /\
+       fn_dominates fn ab.bb_label gb.bb_label /\
+       (ab = gb ==>
+        ?m n. m < n /\ n < LENGTH gb.bb_instructions /\
+              EL m gb.bb_instructions = a /\ EL n gb.bb_instructions = gi)
+``
+
+Theorem le_dominated_generator_position[local]:
+  wf_function fn /\ MEM ab fn.fn_blocks /\
+  a < LENGTH ab.bb_instructions /\ (EL a ab.bb_instructions).inst_id = aid /\
+  MEM gb fn.fn_blocks /\ n < LENGTH gb.bb_instructions /\
+  le_transfer_generates ctx (EL n gb.bb_instructions) key op /\
+  root_dominates_generators fn ctx key aid ==>
+  fn_dominates fn ab.bb_label gb.bb_label /\ (ab = gb ==> a < n)
+Proof
+  strip_tac >>
+  last_x_assum (qspecl_then [`gb`, `EL n gb.bb_instructions`, `op`] mp_tac) >>
+  simp[EL_MEM] >> strip_tac >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+  rename1 `MEM root rb.bb_instructions` >>
+  `?r. r < LENGTH rb.bb_instructions /\ EL r rb.bb_instructions = root` by
+    metis_tac[MEM_EL] >>
+  `rb = ab /\ r = a` by metis_tac[fn_inst_ids_distinct_position_unique] >>
+  gvs[] >> strip_tac >> gvs[] >>
+  `m < LENGTH ab.bb_instructions` by decide_tac >>
+  metis_tac[fn_inst_ids_distinct_position_unique]
+QED
+
+Theorem le_splice_arrival[local]:
+  is_fn_path fn labels /\ fn_entry_label fn = SOME (HD labels) /\
+  r <= q /\ q < LENGTH labels ==>
+  ?pre.
+    is_fn_path fn (pre ++ [EL r labels]) /\
+    fn_entry_label fn = SOME (HD (pre ++ [EL r labels])) /\
+    ~MEM (EL r labels) pre /\
+    is_fn_path fn (pre ++ DROP r (TAKE (SUC q) labels)) /\
+    fn_entry_label fn = SOME (HD (pre ++ DROP r (TAKE (SUC q) labels))) /\
+    LAST (pre ++ DROP r (TAKE (SUC q) labels)) = EL q labels
+Proof
+  strip_tac >>
+  `r < LENGTH labels` by decide_tac >>
+  drule is_fn_path_prefix_at >> disch_then (qspec_then `r` mp_tac) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`b` |-> `EL r labels`]
+    (Q.SPEC `TAKE (SUC r) labels` is_fn_path_first_arrival)) >>
+  simp[] >> strip_tac >>
+  qexists_tac `pre` >> simp[] >>
+  `r < LENGTH (TAKE (SUC q) labels)` by simp[LENGTH_TAKE] >>
+  `DROP r (TAKE (SUC q) labels) =
+    EL r labels :: DROP (SUC r) (TAKE (SUC q) labels)` by
+    (drule DROP_EL_CONS >> simp[ADD1, EL_TAKE]) >>
+  `is_fn_path fn (DROP r (TAKE (SUC q) labels))` by
+    simp[le_path_drop, is_fn_path_take] >>
+  conj_tac >- metis_tac[le_path_splice] >>
+  conj_tac >- (Cases_on `pre` >> gvs[]) >>
+  qpat_x_assum `DROP _ _ = _::_` kall_tac >>
+  qabbrev_tac `route = DROP r (TAKE (SUC q) labels)` >>
+  `LENGTH route = SUC (q - r)` by
+    (simp[Abbr`route`, LENGTH_TAKE] >> decide_tac) >>
+  `route <> []` by
+    (strip_tac >> qpat_x_assum `LENGTH route = _` mp_tac >> simp[]) >>
+  simp[LAST_APPEND_NOT_NIL] >>
+  drule LAST_EL >> simp[] >> disch_then SUBST1_TAC >>
+  `q - r + r = q` by decide_tac >>
+  simp[Abbr`route`, EL_DROP, EL_TAKE]
+QED
+
+Theorem le_path_dominated_generation[local]:
+  wf_function fn /\ fn_inst_wf fn /\ le_configured_context ctx /\
+  EVERY (\bb. MEM bb fn.fn_blocks) blocks /\
+  labels = MAP (\bb. bb.bb_label) blocks /\
+  is_fn_path fn labels /\ fn_entry_label fn = SOME (HD labels) /\
+  r <= q /\ q < LENGTH blocks /\ ab = EL r blocks /\ bb = EL q blocks /\
+  a < LENGTH ab.bb_instructions /\ (EL a ab.bb_instructions).inst_id = aid /\
+  cut < LENGTH bb.bb_instructions /\
+  FLOOKUP (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) bb.bb_label cut)) key = SOME vals /\
+  root_dominates_generators fn ctx key aid ==>
+  ?g n op. r <= g /\ g <= q /\ n < LENGTH (EL g blocks).bb_instructions /\
+           (g = r ==> a < n) /\ (g = q ==> n < cut) /\
+           le_transfer_generates ctx (EL n (EL g blocks).bb_instructions) key op
+Proof
+  strip_tac >>
+  `q < LENGTH labels /\ r < LENGTH labels /\ r < LENGTH blocks` by
+    (fs[] >> decide_tac) >>
+  `EL r labels = ab.bb_label /\ EL q labels = bb.bb_label` by fs[EL_MAP] >>
+  `MEM ab fn.fn_blocks /\ MEM bb fn.fn_blocks` by fs[EVERY_EL] >>
+  drule_all le_splice_arrival >> strip_tac >>
+  qabbrev_tac `path = pre ++ DROP r (TAKE (SUC q) labels)` >>
+  `LENGTH path = LENGTH pre + SUC q - r` by
+    (simp[Abbr`path`, LENGTH_TAKE] >> decide_tac) >>
+  `path <> []` by
+    (strip_tac >> qpat_x_assum `LENGTH path = _` mp_tac >>
+     simp[] >> decide_tac) >>
+  `cut <= LENGTH bb.bb_instructions` by decide_tac >>
+  drule le_analyze_accumulating_fixpoint >> strip_tac >>
+  drule_at (Pat `FLOOKUP _ _ = SOME _`) le_static_path_presence_generation >>
+  disch_then (qspec_then `path` mp_tac) >>
+  impl_tac >- simp[] >> strip_tac
+  >- suspend "earlier" >>
+  `?n. n < cut /\ n < LENGTH bb.bb_instructions /\
+       EL n bb.bb_instructions = inst` by
+    (qpat_x_assum `MEM inst (TAKE _ _)` mp_tac >>
+     simp[MEM_EL, LENGTH_TAKE] >>
+     disch_then (qx_choose_then `n` strip_assume_tac) >>
+     `n < LENGTH bb.bb_instructions` by decide_tac >>
+     qexists_tac `n` >> gvs[EL_TAKE]) >>
+  `le_transfer_generates ctx (EL n bb.bb_instructions) key op` by simp[] >>
+  `ab = bb ==> a < n` by
+    (mp_tac (Q.INST [`fn` |-> `fn`, `ab` |-> `ab`, `a` |-> `a`, `aid` |-> `aid`,
+                     `gb` |-> `bb`, `n` |-> `n`, `ctx` |-> `ctx`, `key` |-> `key`,
+                     `op` |-> `op`] le_dominated_generator_position) >>
+     impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+     disch_then (ACCEPT_TAC o cj 2)) >>
+  qexistsl_tac [`q`, `n`, `op`] >>
+  qpat_assum `bb = EL q blocks` (fn th => REWRITE_TAC [GSYM th]) >> simp[]
+QED
+
+Resume le_path_dominated_generation[earlier]:
+  `?n. n < LENGTH gb.bb_instructions /\ EL n gb.bb_instructions = inst` by
+    metis_tac[MEM_EL] >>
+  `le_transfer_generates ctx (EL n gb.bb_instructions) key op` by simp[] >>
+  `fn_dominates fn ab.bb_label gb.bb_label /\ (ab = gb ==> a < n)` by
+    (mp_tac (Q.INST [`fn` |-> `fn`, `ab` |-> `ab`, `a` |-> `a`, `aid` |-> `aid`,
+                     `gb` |-> `gb`, `n` |-> `n`, `ctx` |-> `ctx`, `key` |-> `key`,
+                     `op` |-> `op`] le_dominated_generator_position) >>
+     impl_tac >- (rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >> simp[]) >>
+  `LENGTH pre <= j` by
+    (CCONTR_TAC >>
+     `j < LENGTH pre` by decide_tac >>
+     `MEM gb.bb_label pre` by
+       (qpat_x_assum `gb.bb_label = EL j path` SUBST1_TAC >>
+        simp[Abbr`path`, EL_APPEND1, EL_MEM]) >>
+     mp_tac (Q.INST [`fn` |-> `fn`, `pre` |-> `pre`, `db` |-> `ab`,
+                      `gb` |-> `gb`] le_first_arrival_no_earlier_dominance) >>
+     impl_tac >-
+       (qpat_assum `EL r labels = ab.bb_label` (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th])) >>
+        rpt conj_tac >> FIRST_ASSUM ACCEPT_TAC) >>
+     simp[]) >>
+  qabbrev_tac `g = r + (j - LENGTH pre)` >>
+  `r <= g /\ g < q /\ g < LENGTH blocks /\ g < LENGTH labels` by
+    (fs[Abbr`g`] >> decide_tac) >>
+  `gb.bb_label = EL g labels` by
+    (qpat_x_assum `gb.bb_label = EL j path` SUBST1_TAC >>
+     `j - LENGTH pre + r = g` by simp[Abbr`g`, ADD_COMM] >>
+     simp[Abbr`path`, EL_APPEND2, EL_DROP, EL_TAKE, LENGTH_TAKE]) >>
+  `gb = EL g blocks` by
+    (irule same_label_same_block >> conj_tac
+     >- (qpat_assum `gb.bb_label = EL g labels` (fn th => ONCE_REWRITE_TAC [th]) >>
+         qpat_assum `labels = _` (fn th => ONCE_REWRITE_TAC [th]) >>
+         simp[EL_MAP]) >>
+     qexists_tac `fn` >> fs[EVERY_EL]) >>
+  `g = r ==> ab = gb` by metis_tac[] >>
+  qexistsl_tac [`g`, `n`, `op`] >>
+  `g <= q /\ g <> q` by decide_tac >>
+  metis_tac[]
+QED
+
+Finalise le_path_dominated_generation
+
+Theorem le_frame_block_lookup[local]:
+  le_frame_block p fn row /\ j < LENGTH (SND row) ==>
+  MEM (FST row) fn.fn_blocks /\
+  phi_prefix_length (FST row).bb_instructions + j < LENGTH (FST row).bb_instructions /\
+  ?e t. EL j (SND row) =
+    (e,fn,EL (phi_prefix_length (FST row).bb_instructions + j)
+             (FST row).bb_instructions,t) /\
+    t.vs_current_bb = (FST row).bb_label /\
+    t.vs_inst_idx = phi_prefix_length (FST row).bb_instructions + j
+Proof
+  Cases_on `row` >> simp[le_frame_block_def] >> strip_tac >>
+  first_x_assum drule >> metis_tac[]
+QED
+
+Theorem le_table_root_fresh_dominated:
+  wf_function fn /\ fn_inst_wf fn /\ wf_ssa fn /\ first_block_no_phi fn /\
+  fn_entry_state fn s /\
+  le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
+  ctx.lctx_bp = bp_analyze (cfg_analyze fn) fn /\
+  vs = frame_visits [] (trace_function fuel X fn s) /\
+  k < LENGTH vs /\ EL k vs = (e,fn,inst,t) /\
+  key IN FDOM (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) t.vs_current_bb t.vs_inst_idx)) /\
+  (!gb gi op. MEM gb fn.fn_blocks /\ MEM gi gb.bb_instructions /\
+     le_transfer_generates ctx gi key op ==>
+     ?ab a. MEM ab fn.fn_blocks /\ MEM a ab.bb_instructions /\ a.inst_id = aid /\
+       fn_dominates fn ab.bb_label gb.bb_label /\
+       (ab = gb ==>
+        ?m n. m < n /\ n < LENGTH gb.bb_instructions /\
+              EL m gb.bb_instructions = a /\ EL n gb.bb_instructions = gi)) ==>
+  !i. i < k /\ (FST (SND (SND (EL i vs)))).inst_id = aid ==>
+    ?j op. i < j /\ j < k /\
+      le_transfer_generates ctx (FST (SND (SND (EL j vs)))) key op
+Proof
+  strip_tac >> gen_tac >> strip_tac >>
+  `fn_entry_label fn = SOME s.vs_current_bb` by fs[fn_entry_state_def] >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `lbl` |-> `s.vs_current_bb`,
+                   `fuel` |-> `fuel`, `ctx` |-> `X`, `s` |-> `s`]
+    le_frame_visits_path) >> simp[] >> strip_tac >>
+  `i < LENGTH (FLAT (MAP SND rows)) /\ k < LENGTH (FLAT (MAP SND rows))` by
+    metis_tac[LESS_TRANS] >>
+  qspecl_then [`rows`, `i`] mp_tac le_visit_row_index >> simp[] >>
+  disch_then (qx_choose_then `r` (qx_choose_then `x` strip_assume_tac)) >>
+  qspecl_then [`rows`, `k`] mp_tac le_visit_row_index >> simp[] >>
+  disch_then (qx_choose_then `q` (qx_choose_then `y` strip_assume_tac)) >>
+  `r <= q` by
+    (CCONTR_TAC >> `q < r` by decide_tac >>
+     qspecl_then [`rows`, `q`, `r`, `y`] mp_tac le_visit_row_order >>
+     simp[] >> decide_tac) >>
+  `EL i vs = EL x (SND (EL r rows))` by
+    (qspecl_then [`rows`, `r`, `x`] mp_tac le_visit_row_lookup >> simp[]) >>
+  `EL k vs = EL y (SND (EL q rows))` by
+    (qpat_x_assum `EL k vs = _` kall_tac >>
+     qspecl_then [`rows`, `q`, `y`] mp_tac le_visit_row_lookup >> simp[]) >>
+  `le_frame_block [] fn (EL r rows) /\ le_frame_block [] fn (EL q rows)` by
+    fs[EVERY_EL] >>
+  mp_tac (Q.INST [`row` |-> `EL r rows`, `p` |-> `[]:(num # num) list`,
+                   `fn` |-> `fn`, `j` |-> `x`] le_frame_block_lookup) >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`row` |-> `EL q rows`, `p` |-> `[]:(num # num) list`,
+                   `fn` |-> `fn`, `j` |-> `y`] le_frame_block_lookup) >>
+  simp[] >> strip_tac >>
+  qabbrev_tac `blocks = MAP FST rows` >>
+  qabbrev_tac `ab = FST (EL r rows)` >>
+  qabbrev_tac `bb = FST (EL q rows)` >>
+  qabbrev_tac `a = phi_prefix_length ab.bb_instructions + x` >>
+  qabbrev_tac `cut = phi_prefix_length bb.bb_instructions + y` >>
+  `t.vs_current_bb = bb.bb_label /\ t.vs_inst_idx = cut /\
+   (EL a ab.bb_instructions).inst_id = aid` by gvs[] >>
+  `?vals. FLOOKUP (unwrap_load_lattice
+    (df_at NONE (load_analyze ctx fn) bb.bb_label cut)) key = SOME vals` by
+    fs[FLOOKUP_DEF] >>
+  `EVERY (\b. MEM b fn.fn_blocks) blocks` by
+    (simp[Abbr`blocks`, EVERY_MAP, EVERY_MEM] >>
+     qx_gen_tac `row` >> strip_tac >>
+     `le_frame_block [] fn row` by fs[EVERY_MEM] >>
+     Cases_on `row` >> fs[le_frame_block_def]) >>
+  qabbrev_tac `labels = MAP (\b. b.bb_label) blocks` >>
+  `labels = MAP (\row. (FST row).bb_label) rows` by
+    simp[Abbr`labels`, Abbr`blocks`, MAP_MAP_o, combinTheory.o_DEF] >>
+  `fn_entry_label fn = SOME (HD labels)` by
+    (Cases_on `rows` >> gvs[]) >>
+  `ab = EL r blocks /\ bb = EL q blocks /\ LENGTH blocks = LENGTH rows` by
+    simp[Abbr`blocks`, Abbr`ab`, Abbr`bb`, EL_MAP] >>
+  mp_tac (Q.INST [`fn` |-> `fn`, `ctx` |-> `ctx`, `blocks` |-> `blocks`,
+                   `labels` |-> `labels`, `r` |-> `r`, `q` |-> `q`,
+                   `ab` |-> `ab`, `bb` |-> `bb`, `a` |-> `a`, `cut` |-> `cut`,
+                   `key` |-> `key`, `aid` |-> `aid`, `vals` |-> `vals`]
+    le_path_dominated_generation) >>
+  impl_tac >-
+    (qpat_assum `root_dominates_generators fn ctx key aid`
+       (fn th => PURE_ONCE_REWRITE_TAC [EQT_INTRO th]) >>
+     gvs[Abbr`a`, Abbr`cut`]) >>
+  strip_tac >>
+  `g < LENGTH rows` by decide_tac >>
+  `EL g blocks = FST (EL g rows)` by simp[Abbr`blocks`, EL_MAP] >>
+  qabbrev_tac `gb = FST (EL g rows)` >>
+  `phi_prefix_length gb.bb_instructions <= n` by
+    (CCONTR_TAC >>
+     `n < phi_prefix_length gb.bb_instructions` by decide_tac >>
+     metis_tac[history_phi_prefix_opcode, le_configured_generation_nonphi]) >>
+  qabbrev_tac `z = n - phi_prefix_length gb.bb_instructions` >>
+  `phi_prefix_length gb.bb_instructions + z = n` by
+    (fs[Abbr`z`] >> decide_tac) >>
+  `z < LENGTH (SND (EL g rows))` by
+    (Cases_on `g = q` >- (gvs[Abbr`cut`, Abbr`bb`, Abbr`gb`] >> decide_tac) >>
+     `SUC g < LENGTH rows` by decide_tac >>
+     `LENGTH (SND (EL g rows)) + phi_prefix_length gb.bb_instructions =
+         LENGTH gb.bb_instructions` by
+       (qpat_assum `!j. SUC j < LENGTH rows ==> _` (qspec_then `g` mp_tac) >>
+        simp[Abbr`gb`]) >>
+     `n < LENGTH gb.bb_instructions` by fs[] >>
+     decide_tac) >>
+  qexistsl_tac [`visit_offset g rows + z`, `op`] >>
+  conj_tac
+  >- (Cases_on `g = r` >- (gvs[Abbr`a`, Abbr`ab`, Abbr`gb`] >> decide_tac) >>
+     `r < g` by decide_tac >>
+     qspecl_then [`rows`, `r`, `g`, `x`] mp_tac le_visit_row_order >>
+     simp[] >> decide_tac) >>
+  conj_tac
+  >- (Cases_on `g = q` >- (gvs[Abbr`cut`, Abbr`bb`, Abbr`gb`] >> decide_tac) >>
+     `g < q` by decide_tac >>
+     qspecl_then [`rows`, `g`, `q`, `z`] mp_tac le_visit_row_order >>
+     simp[] >> decide_tac) >>
+  `le_frame_block [] fn (EL g rows)` by fs[EVERY_EL] >>
+  qspecl_then [`rows`, `g`, `z`] mp_tac le_visit_row_lookup >>
+  simp[] >> strip_tac >>
+  mp_tac (Q.INST [`row` |-> `EL g rows`, `p` |-> `[]:(num # num) list`,
+                   `fn` |-> `fn`, `j` |-> `z`] le_frame_block_lookup) >>
+  simp[] >> strip_tac >> fs[]
+QED

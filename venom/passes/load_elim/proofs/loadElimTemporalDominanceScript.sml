@@ -3,7 +3,7 @@ Ancestors
   loadElimDefinitionCuts loadElimNormalizeAvailability simplifyCfgWfssa venomWfProps
   venomExecProofs venomWf venomInst list rich_list
 
-Theorem le_path_splice[local]:
+Theorem le_path_splice:
   !pre a tail. is_fn_path fn (pre ++ [a]) /\
     is_fn_path fn (a::tail) ==> is_fn_path fn (pre ++ a::tail)
 Proof
