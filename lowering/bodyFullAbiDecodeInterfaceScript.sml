@@ -4,7 +4,7 @@
    original state to the extra ownership conjuncts in LeafCases. *)
 Theory bodyFullAbiDecodeInterface
 Ancestors
-  bodyFullAbiDecodeMotiveProbe abiBuiltinDecodeSetup
+  bodyFullAbiDecodeMotiveProbe abiBuiltinDecodeSetup abiDecodePtrMemberFrame
 
 val owned_decoder_state = ``\st s G tn.
   alloca_history fn s /\ lo <= s.vs_alloca_next /\
@@ -190,8 +190,7 @@ Proof
   simp[GSYM CONJ_ASSOC]
 QED
 
-(* Unlike owned pre, guarded pre does not require off<=h.  Every other
-   conjunct is retained, and hi is syntactically bounded. *)
+(* The guarded memory decoder uses absolute operands within the input site. *)
 val guarded_decoder_pre = ``\start finish dst src opc base_op hi d write_start size s G tn.
   opc = MLOAD /\ fn_has_code start finish fn /\ fn_inst_ids_distinct fn /\
   ~ctx_has_dalloca ctx /\ local_ptrs_reserved ce start /\ (?H. V H) /\
@@ -203,16 +202,18 @@ val guarded_decoder_pre = ``\start finish dst src opc base_op hi d write_start s
   eval_operand dst s = SOME (n2w d) /\
   (?p. dst = Var p /\ ptr_covers G tn p s (write_start-d+size) /\
        FLOOKUP G p = SOME (output_base,output_cap)) /\
-  base_op = Var input /\
-  (?off h. eval_operand src s = SOME (n2w off) /\
-     eval_operand hi s = SOME (n2w h) /\ off < dimword (:256) /\
-     h <= LENGTH input_bytes) /\ hi <> Lit 0w /\
-  op_prov G src = NONE /\ op_prov G hi = NONE /\
+  base_op = Lit 0w /\
+  (?src_var hi_var off h ib isz.
+     src = Var src_var /\ hi = Var hi_var /\
+     eval_operand src s = SOME (n2w off) /\ eval_operand hi s = SOME (n2w h) /\
+     FLOOKUP G input = SOME (ib,isz) /\ FLOOKUP G src_var = SOME (ib,isz) /\
+     0 < isz /\ ib <= off /\ off <= ib+isz /\ ib <= h /\ h <= ib+isz /\
+     w2n input_word <= off /\ off < dimword (:256) /\
+     w2n input_word <= h /\ h <= w2n input_word+LENGTH input_bytes) /\
+  abi_decode_end_operand G tn src hi /\
   op_taint tn dst = {} /\ op_taint tn src = {} /\
-  op_taint tn base_op = {} /\ op_taint tn hi = {} /\
   abi_decoder_operand_live start.cs_next_var dst /\
   abi_decoder_operand_live start.cs_next_var src /\
-  abi_decoder_operand_live start.cs_next_var base_op /\
   abi_decoder_operand_live start.cs_next_var hi /\
   output_base <= d /\ d <= write_start /\ write_start+size <= output_base+output_cap /\
   (w2n input_word+LENGTH input_bytes <= write_start \/
@@ -227,7 +228,7 @@ val guarded_to_buf_entry = ``\dst src opc base_op hi info env sf ty tv live prot
     info = type_to_abi_dec_info sf ce ty /\
     (?off h. eval_operand src s = SOME (n2w off) /\
        eval_operand hi s = SOME (n2w h) /\ off < dimword (:256) /\
-       h <= LENGTH input_bytes /\
+       h <= w2n input_word+LENGTH input_bytes /\
        ((?clamp. info = DecPrimWord clamp) ==>
          off + abi_member_head_size (vyper_to_abi_type env ty) <= h)) /\
     compile_abi_decode_to_buf dst src opc base_op hi info start = ((),finish) /\
@@ -308,32 +309,35 @@ Theorem abi_decode_guarded_primitive_entry:
   !finish.
   (^guarded_to_buf_entry) dst src opc base_op hi (DecPrimWord clamp)
     env sf ty tv live protected start finish s G tn d ==>
-  (^owned_to_buf_entry) dst src opc base_op hi (DecPrimWord clamp)
-    env sf ty tv live protected start finish s G tn d
+  ?off h. eval_operand src s = SOME (n2w off) /\
+    eval_operand hi s = SOME (n2w h) /\
+    off + abi_member_head_size (vyper_to_abi_type env ty) <= h /\
+    h <= w2n input_word+LENGTH input_bytes
 Proof
-  BETA_TAC >> rpt strip_tac >>
-  pure_asm_rewrite_tac[] >>
-  metis_tac[arithmeticTheory.LESS_EQ_ADD, arithmeticTheory.LESS_EQ_TRANS]
+  BETA_TAC >> gen_tac >>
+  disch_then (strip_assume_tac o cj 3) >>
+  qexistsl_tac [`off`, `h`] >> simp[]
 QED
 
 Theorem abi_decode_bounded_root_entry:
   !finish.
-  (^owned_to_buf_entry) dst (Lit 0w) opc base_op hi info
-    env sf ty tv live protected start finish s G tn d /\ hi <> Lit 0w ==>
-  (^guarded_to_buf_entry) dst (Lit 0w) opc base_op hi info
+  abi_decoder_coherent ce env sf ty tv /\
+  info = type_to_abi_dec_info sf ce ty /\
+  compile_abi_decode_to_buf dst src opc base_op hi info start = ((),finish) /\
+  (^guarded_decoder_pre) start finish dst src opc base_op hi d d
+    (type_memory_size tv) s G tn /\
+  eval_operand src s = SOME input_word /\
+  eval_operand hi s = SOME (n2w (w2n input_word+LENGTH input_bytes)) /\
+  abi_member_head_size (vyper_to_abi_type env ty) <= LENGTH input_bytes ==>
+  (^guarded_to_buf_entry) dst src opc base_op hi info
     env sf ty tv live protected start finish s G tn d
 Proof
-  BETA_TAC >> gen_tac >> strip_tac >>
-  `LENGTH input_bytes < dimword (:256)` by decide_tac >>
-  `off < dimword (:256) /\ off' < dimword (:256)` by decide_tac >>
-  `h < dimword (:256) /\ h' < dimword (:256)` by decide_tac >>
-  `off = off'` by
-    (qpat_x_assum `eval_operand (Lit 0w) s = SOME (n2w off)` mp_tac >>
-     asm_rewrite_tac[] >> simp[wordsTheory.n2w_11]) >>
-  `h = h'` by
-    (qpat_x_assum `eval_operand hi s = SOME (n2w h)` mp_tac >>
-     asm_rewrite_tac[] >> simp[wordsTheory.n2w_11]) >>
-  asm_rewrite_tac[] >> metis_tac[]
+  BETA_TAC >> gen_tac >>
+  disch_then (CONJUNCTS_THEN2 assume_tac $
+    CONJUNCTS_THEN2 assume_tac $ CONJUNCTS_THEN2 assume_tac $
+    CONJUNCTS_THEN2 (fn th => assume_tac th >> assume_tac (cj 7 th)) strip_assume_tac) >>
+  PURE_ASM_REWRITE_TAC [] >> simp[] >>
+  qexistsl_tac [`w2n input_word`, `w2n input_word+LENGTH input_bytes`] >> simp[]
 QED
 
 (* CallerEntry preparation (.13).  These terms describe resources to be
