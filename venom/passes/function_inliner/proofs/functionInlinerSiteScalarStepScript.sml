@@ -416,7 +416,7 @@ Proof
   simp[venomWfTheory.inst_wf_def, LENGTH_EQ_NUM_compute] >> metis_tac[]
 QED
 
-Theorem scalar_param_ghost[local]:
+Theorem scalar_param_ghost:
   inl_reach_param_ghost sites dyn HP PG tPG ==>
   inl_reach_prov sites dyn (if n < LENGTH HP then EL n HP else NONE)
      (if n < LENGTH PG then EL n PG else NONE)
