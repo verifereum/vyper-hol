@@ -8,20 +8,6 @@ Ancestors
   asmSplice asmSpliceWithinOwn asmSymSemWithin
   asmSymSem asmSem asmSpliceOwn asmSymPc asmWf asmOptimizer asmIR list
 
-val closed_all = ``
-  !p q.
-    (!r. Exit p r ==> sym_terminal r \/ ?a. r = SymOK a) /\
-    (!r r'. sym_terminal r /\ sym_result_rel r r' /\ Exit p r ==> Exit q r') /\
-    (!a. Exit p (SymOK a) ==>
-         a.sym_base.as_pc < LENGTH p /\ asm_own_protected_mark (EL a.sym_base.as_pc p)) /\
-    (!a b. b = sym_with_pc b.sym_base.as_pc a /\ Exit p (SymOK a) /\
-           b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
-           Exit q (SymOK b)) /\
-    (!x y a b. rn_rel x y a b /\ Exit p (SymOK a) /\
-               b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
-               Exit q (SymOK b)) /\
-    (!a b. a.sym_base.as_requests = b.sym_base.as_requests /\ Cond a ==> Cond b)``;
-
 Triviality own_decode_read_marked:
   !read_size. asm_own_protected_mark (own_decode_read_opcode read_size)
 Proof
@@ -33,7 +19,19 @@ Triviality rename_site_own_read_trace:
   (next = AsmLabel y /\ y <> x \/ next = AsmPushLabel y /\ third = AsmOp "JUMP") /\
   q = MAP (rename_push_label x y) p ==>
   !Exit Cond env own h start.
-    ^closed_all /\ asm_own_read_trace Exit Cond p env own h (sym_init start) ==>
+    (!p q.
+      (!r. Exit p r ==> sym_terminal r \/ ?a. r = SymOK a) /\
+      (!r r'. sym_terminal r /\ sym_result_rel r r' /\ Exit p r ==> Exit q r') /\
+      (!a. Exit p (SymOK a) ==>
+           a.sym_base.as_pc < LENGTH p /\ asm_own_protected_mark (EL a.sym_base.as_pc p)) /\
+      (!a b. b = sym_with_pc b.sym_base.as_pc a /\ Exit p (SymOK a) /\
+             b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
+             Exit q (SymOK b)) /\
+      (!x y a b. rn_rel x y a b /\ Exit p (SymOK a) /\
+                 b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
+                 Exit q (SymOK b)) /\
+      (!a b. a.sym_base.as_requests = b.sym_base.as_requests /\ Cond a ==> Cond b)) /\
+    asm_own_read_trace Exit Cond p env own h (sym_init start) ==>
     asm_own_read_trace Exit Cond q env own h (sym_init start)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >> rpt gen_tac >>
@@ -67,12 +65,35 @@ Theorem merge_jumpdests_own_read_trace_wf:
   !p. asm_static_wf p ==>
     asm_static_wf (FST (merge_jumpdests p)) /\
     !Exit Cond env own h start.
-      ^closed_all /\
+      (!p q.
+        (!r. Exit p r ==> sym_terminal r \/ ?a. r = SymOK a) /\
+        (!r r'. sym_terminal r /\ sym_result_rel r r' /\ Exit p r ==> Exit q r') /\
+        (!a. Exit p (SymOK a) ==>
+             a.sym_base.as_pc < LENGTH p /\ asm_own_protected_mark (EL a.sym_base.as_pc p)) /\
+        (!a b. b = sym_with_pc b.sym_base.as_pc a /\ Exit p (SymOK a) /\
+               b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
+               Exit q (SymOK b)) /\
+        (!x y a b. rn_rel x y a b /\ Exit p (SymOK a) /\
+                   b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
+                   Exit q (SymOK b)) /\
+        (!a b. a.sym_base.as_requests = b.sym_base.as_requests /\ Cond a ==> Cond b)) /\
       asm_own_read_trace Exit Cond p env own h (sym_init start) ==>
       asm_own_read_trace Exit Cond (FST (merge_jumpdests p)) env own h (sym_init start)
 Proof
   mp_tac (Q.SPEC `\p q. !Exit Cond env own h start.
-    ^closed_all /\ asm_own_read_trace Exit Cond p env own h (sym_init start) ==>
+    (!p q.
+      (!r. Exit p r ==> sym_terminal r \/ ?a. r = SymOK a) /\
+      (!r r'. sym_terminal r /\ sym_result_rel r r' /\ Exit p r ==> Exit q r') /\
+      (!a. Exit p (SymOK a) ==>
+           a.sym_base.as_pc < LENGTH p /\ asm_own_protected_mark (EL a.sym_base.as_pc p)) /\
+      (!a b. b = sym_with_pc b.sym_base.as_pc a /\ Exit p (SymOK a) /\
+             b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
+             Exit q (SymOK b)) /\
+      (!x y a b. rn_rel x y a b /\ Exit p (SymOK a) /\
+                 b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
+                 Exit q (SymOK b)) /\
+      (!a b. a.sym_base.as_requests = b.sym_base.as_requests /\ Cond a ==> Cond b)) /\
+    asm_own_read_trace Exit Cond p env own h (sym_init start) ==>
     asm_own_read_trace Exit Cond q env own h (sym_init start)`
     merge_jumpdests_prefix_transport_wf_for) >>
   BETA_TAC >> impl_tac >- (
@@ -87,7 +108,20 @@ QED
 val read_trace_program_rel = ``\p q.
   asm_static_wf p ==> asm_static_wf q /\
   !Exit Cond env own h start.
-    start.as_pc = 0 /\ ^closed_all /\ asm_own_read_trace Exit Cond p env own h (sym_init start) ==>
+    start.as_pc = 0 /\
+    (!p q.
+      (!r. Exit p r ==> sym_terminal r \/ ?a. r = SymOK a) /\
+      (!r r'. sym_terminal r /\ sym_result_rel r r' /\ Exit p r ==> Exit q r') /\
+      (!a. Exit p (SymOK a) ==>
+           a.sym_base.as_pc < LENGTH p /\ asm_own_protected_mark (EL a.sym_base.as_pc p)) /\
+      (!a b. b = sym_with_pc b.sym_base.as_pc a /\ Exit p (SymOK a) /\
+             b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
+             Exit q (SymOK b)) /\
+      (!x y a b. rn_rel x y a b /\ Exit p (SymOK a) /\
+                 b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
+                 Exit q (SymOK b)) /\
+      (!a b. a.sym_base.as_requests = b.sym_base.as_requests /\ Cond a ==> Cond b)) /\
+    asm_own_read_trace Exit Cond p env own h (sym_init start) ==>
     asm_own_read_trace Exit Cond q env own h (sym_init start)``;
 
 Triviality read_trace_splice_site:
@@ -195,7 +229,18 @@ QED
 
 Theorem asm_opt_finalizer_own_read_trace:
   asm_opt_finalizer rp p = SOME q /\ asm_static_wf p /\ start.as_pc = 0 /\
-  ^closed_all /\
+  (!p q.
+    (!r. Exit p r ==> sym_terminal r \/ ?a. r = SymOK a) /\
+    (!r r'. sym_terminal r /\ sym_result_rel r r' /\ Exit p r ==> Exit q r') /\
+    (!a. Exit p (SymOK a) ==>
+         a.sym_base.as_pc < LENGTH p /\ asm_own_protected_mark (EL a.sym_base.as_pc p)) /\
+    (!a b. b = sym_with_pc b.sym_base.as_pc a /\ Exit p (SymOK a) /\
+           b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
+           Exit q (SymOK b)) /\
+    (!x y a b. rn_rel x y a b /\ Exit p (SymOK a) /\
+               b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = EL a.sym_base.as_pc p ==>
+               Exit q (SymOK b)) /\
+    (!a b. a.sym_base.as_requests = b.sym_base.as_requests /\ Cond a ==> Cond b)) /\
   asm_own_read_trace Exit Cond p env own h (sym_init start) ==>
   asm_own_read_trace Exit Cond q env own h (sym_init start)
 Proof
