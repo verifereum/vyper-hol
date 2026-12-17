@@ -65,9 +65,15 @@ Proof
   Cases_on `eval_operands ops s` >> Cases_on `eval_operands ops t` >> gvs[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, proof stop
+Theorem concretize_static_write_abort_complete:
+  static_only_abort_opcode inst.inst_opcode /\
+  variable_domains s t /\ s.vs_labels = t.vs_labels /\
+  s.vs_call_ctx.cc_static = t.vs_call_ctx.cc_static /\
+  step_inst_base inst s = Abort a post ==>
+  ?post'. step_inst_base inst t = Abort a post' /\
+    dead_result_rel D (Abort a post) (Abort a post')
 Proof
-  simp[static_abort_terminal_opcode_def, MEM] >> strip_tac >>
+  simp[static_only_abort_opcode_def, MEM] >> strip_tac >>
   drule step_inst_base_static_write_abort >> simp[] >> strip_tac >>
   `IS_SOME (eval_operands inst.inst_operands t)` by
     (drule_all eval_operands_domain_agreement >>
@@ -75,17 +81,6 @@ Proof
   `step_inst_base inst t = Abort ExHalt_abort (halt_state (set_returndata [] t))` by
     (irule step_inst_base_static_write_guard >> simp[]) >>
   gvs[dead_result_rel_def]
-QED
-*)
-Theorem concretize_static_write_abort_complete:
-  static_abort_terminal_opcode inst.inst_opcode /\
-  variable_domains s t /\ s.vs_labels = t.vs_labels /\
-  s.vs_call_ctx.cc_static = t.vs_call_ctx.cc_static /\
-  step_inst_base inst s = Abort a post ==>
-  ?post'. step_inst_base inst t = Abort a post' /\
-    dead_result_rel D (Abort a post) (Abort a post')
-Proof
-  cheat
 QED
 
 val _ = export_theory();

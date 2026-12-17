@@ -8,6 +8,11 @@ Definition static_abort_terminal_opcode_def:
     MEM opc [SSTORE; TSTORE; LOG; CREATE; CREATE2]
 End
 
+Definition static_only_abort_opcode_def:
+  static_only_abort_opcode (opc : opcode) <=>
+    MEM opc [SSTORE; TSTORE; LOG]
+End
+
 Definition static_abort_terminal_arity_def:
   static_abort_terminal_arity (opc : opcode) (topics : num) =
     if opc = LOG then 2 + topics

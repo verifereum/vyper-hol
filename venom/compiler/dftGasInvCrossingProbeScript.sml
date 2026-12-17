@@ -132,44 +132,34 @@ Proof
   PairCases_on `allocation` >> simp[]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, tactic timeout with widened endpoint premise
-Proof
-  simp[static_abort_terminal_opcode_def] >> rpt strip_tac >>
-  gvs[step_inst_non_invoke] >>
-  gvs[Once step_inst_base_def, AllCaseEqs(), exec_write2_def]
-QED
-*)
 Theorem inv_static_class_no_abort:
-  static_abort_terminal_opcode inst.inst_opcode /\
+  static_only_abort_opcode inst.inst_opcode /\
   ~s.vs_call_ctx.cc_static ==>
   step_inst fuel ctx inst s <> Abort a t
 Proof
-  cheat
+  simp[static_only_abort_opcode_def] >> rpt strip_tac >>
+  gvs[step_inst_non_invoke] >>
+  gvs[Once step_inst_base_def, AllCaseEqs(), exec_write2_def]
 QED
 
-(* TEMPORARILY CHEATED - scratch break count, create is not total in non-static frames
+Theorem inv_oracle_static_class_total:
+  inst_wf inst /\ static_only_abort_opcode inst.inst_opcode /\
+  ~s.vs_call_ctx.cc_static /\
+  (!op. MEM op inst.inst_operands ==> ?v. eval_operand op s = SOME v) ==>
+  ?t. ev_step orc p d fuel ctx inst s = OK t
 Proof
   strip_tac >>
   `opcode_fail_class inst.inst_opcode = CanExHalt /\
    ~is_terminator inst.inst_opcode /\
    ~dft_swap_runtime_error_opcode inst.inst_opcode /\
    inst.inst_opcode <> GAS /\ inst.inst_opcode <> INVOKE` by
-    (gvs[static_abort_terminal_opcode_def, opcode_fail_class_def, is_terminator_def,
+    (gvs[static_only_abort_opcode_def, opcode_fail_class_def, is_terminator_def,
          dft_swap_runtime_error_opcode_def]) >>
   drule_all dft_swap_canexhalt_operand_defined >>
   disch_then (qspecl_then [`fuel`, `ctx`] mp_tac) >>
   strip_tac
   >- gvs[ev_step_def, step_inst_non_invoke] >>
   metis_tac[inv_static_class_no_abort]
-QED
-*)
-Theorem inv_oracle_static_class_total:
-  inst_wf inst /\ static_abort_terminal_opcode inst.inst_opcode /\
-  ~s.vs_call_ctx.cc_static /\
-  (!op. MEM op inst.inst_operands ==> ?v. eval_operand op s = SOME v) ==>
-  ?t. ev_step orc p d fuel ctx inst s = OK t
-Proof
-  cheat
 QED
 
 Theorem inv_memory_observation_covers_ranges:
@@ -196,5 +186,9 @@ Proof
   >- (Cases_on `x.inst_opcode = ALLOCA`
       >- metis_tac[inv_oracle_alloca_total] >>
       irule inv_oracle_nofail_total >> simp[]) >>
-  irule inv_oracle_static_class_total >> simp[]
+  `Eff_MEMORY NOTIN write_effects x.inst_opcode` by
+    metis_tac[inv_memory_writer_cannot_cross] >>
+  irule inv_oracle_static_class_total >>
+  gvs[static_abort_terminal_opcode_def, static_only_abort_opcode_def,
+      write_effects_def, all_effects_def]
 QED
