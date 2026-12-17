@@ -1637,6 +1637,78 @@ Proof
   disj2_tac >> disj1_tac >> first_assum ACCEPT_TAC
 QED
 
+Theorem lower_budget_extend_pending_opening:
+  root.bp_stack = [] /\
+  fn_entry_label root.bp_fn = SOME start.vs_current_bb /\
+  enters_block root.bp_fn start root.bp_state /\
+  lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
+  ALL_DISTINCT (fn_labels q.bp_fn) /\
+  extend_restore_ok q.bp_fn.fn_blocks b0 a mids bk r /\
+  ^extend_protected_quote q.bp_fn b0 a mids bk r q.bp_state /\
+  (!i. active_inst q.bp_fn i q.bp_state ==> i.inst_opcode <> DALLOCA) ==>
+  ?n p i f t p'.
+    lower_history_restore_pending h q n /\
+    EL n h = BudgetStep n p i f (OK t) p' /\
+    i.inst_opcode = DALLOCA /\ p.bp_fn = q.bp_fn /\ p.bp_stack = q.bp_stack /\
+    lookup_block p.bp_state.vs_current_bb q.bp_fn.fn_blocks = SOME b0 /\
+    p.bp_state.vs_inst_idx = a
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS o BETA_RULE) >>
+  drule (BETA_RULE extend_static_region) >> strip_tac >>
+  `~(^extend_P_quote q.bp_fn b0 a mids bk r root)` by
+    (BETA_TAC >> Cases_on `root.bp_fn = q.bp_fn` >> simp[] >>
+     `fn_entry_label q.bp_fn = SOME start.vs_current_bb /\
+       enters_block q.bp_fn start root.bp_state` by metis_tac[] >>
+     drule_all (BETA_RULE extend_function_entry_outside) >> simp[]) >>
+  mp_tac (BETA_RULE (Q.INST
+    [`A` |-> `^extend_A_quote q.bp_fn b0 a`, `P` |-> `^extend_P_quote q.bp_fn b0 a mids bk r`,
+     `R` |-> `^extend_R_quote q.bp_fn bk r`] extend_protected_has_live)) >>
+  impl_tac >-
+    (conj_tac >- (pop_assum mp_tac >> BETA_TAC >> simp[]) >>
+     match_mp_tac (BETA_RULE (Q.INST [`fn` |-> `q.bp_fn`] extend_path_transitions)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qspecl_then [`h`, `marks`, `q`] mp_tac) >>
+  impl_tac >- (BETA_TAC >> simp[]) >>
+  disch_then (qx_choose_then `n` (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `?p i f t p'. _` (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qexistsl_tac [`n`, `p`, `i`, `f`, `t`, `p'`] >>
+  fs[lower_history_restore_pending_def, lower_event_allocates_def] >>
+  rpt strip_tac >>
+  qpat_assum `!j. n < j /\ j < LENGTH h ==> _` drule_all >>
+  simp[]
+QED
+
+Theorem lower_budget_extend_pending_cursor:
+  root.bp_stack = [] /\
+  lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
+  n < LENGTH h /\
+  (!j. n < j /\ j < LENGTH h ==> ~lower_event_sets_fmp (EL j h)) /\
+  EL n h = BudgetStep n p i fuel (OK t) p' /\
+  ALL_DISTINCT (fn_labels p.bp_fn) /\
+  extend_restore_ok p.bp_fn.fn_blocks b0 a mids bk r /\
+  lookup_block p.bp_state.vs_current_bb p.bp_fn.fn_blocks = SOME b0 /\
+  p.bp_state.vs_inst_idx = a ==>
+  q.bp_fn = p.bp_fn /\ q.bp_stack = p.bp_stack /\
+  ^extend_protected_quote p.bp_fn b0 a mids bk r q.bp_state
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule (BETA_RULE extend_static_region) >> strip_tac >>
+  mp_tac (BETA_RULE (Q.INST
+    [`A` |-> `^extend_A_quote p.bp_fn b0 a`, `P` |-> `^extend_P_quote p.bp_fn b0 a mids bk r`,
+     `R` |-> `^extend_R_quote p.bp_fn bk r`] extend_live_or_restored)) >>
+  impl_tac >-
+    (match_mp_tac (BETA_RULE (Q.INST [`fn` |-> `p.bp_fn`] extend_path_transitions)) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qspecl_then [`h`, `marks`, `q`, `n`, `p`, `i`, `fuel`, `t`, `p'`] mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (DISJ_CASES_THEN (REPEAT_TCL CHOOSE_THEN STRIP_ASSUME_TAC))
+  >- gvs[] >>
+  fs[lower_history_restored_def] >>
+  rename1 `EL close_idx h = BudgetStep close_idx rp ri rf (OK rt) rq` >>
+  qpat_x_assum `!j. n < j /\ j < LENGTH h ==> _` (qspec_then `close_idx` mp_tac) >>
+  simp[lower_event_sets_fmp_def]
+QED
+
 Theorem extend_finish_on_path[local]:
   ~P root /\ ^extend_path_transitions_quote A P R v D lo explicit ctx root /\
   lower_budget_path F (D,lo,explicit,ctx) root h m p /\
