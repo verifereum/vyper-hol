@@ -276,10 +276,26 @@ Theorem dft_create_halt_core:
   (!p d fn inst t. ev_reachable orc s C p d fn inst t /\ LENGTH t.vs_requests <= k ==>
      lowered_mem_fact eom C fn inst t) /\
   ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
-  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  (!bb' m.
+     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+     t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH t.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))))
+               t.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r) /\
   LENGTH t.vs_requests <= k /\ ~lowered_mem_fact eom C' fn' inst t ==>
-  create_halt_exempt (lowered_mem_fact eom C') fn'
-    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes)
+  ?bb j. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
+         create_halt_run (lowered_mem_fact eom C') fn' bb j {}
+           (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t;
+                     vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>)
 Proof
   strip_tac >>
   qabbrev_tac `tOracle = t with vs_gas_readings := s.vs_gas_readings` >>
@@ -664,16 +680,20 @@ Resume dft_create_halt_core[source_reached]:
      mp_tac (Q.INST [`fn` |-> `fn`, `inst` |-> `c`, `sS` |-> `sr`,
        `t` |-> `rcreate with vs_inst_idx := j`, `C` |-> `C`, `C'` |-> `C'`,
        `eom` |-> `eom`] halt_observation_paired_fact) >> simp[] >> metis_tac[]) >>
-  qabbrev_tac `tCut = t with vs_outcomes := TAKE n t.vs_outcomes` >>
+  qabbrev_tac `tCut = t with
+    <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb' t;
+      vs_outcomes := TAKE n t.vs_outcomes|>` >>
   `~t.vs_call_ctx.cc_static` by
     (`~tOracle.vs_call_ctx.cc_static` by metis_tac[inv_ev_reachable_nonstatic] >>
      fs[Abbr `tOracle`]) >>
+  `lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb'` by fs[Abbr `tOracle`] >>
   `lookup_block tCut.vs_current_bb fn'.fn_blocks = SOME bb'` by
-    (`tCut.vs_current_bb = tOracle.vs_current_bb` by simp[Abbr `tCut`, Abbr `tOracle`] >>
-     metis_tac[]) >>
+    (simp[Abbr `tCut`] >> metis_tac[]) >>
   `gas_ahead_agree_upto orc p d fn' tCut n` by
-    (qpat_x_assum `gas_ahead_agree_upto orc p d fn' t _` mp_tac >>
-     qunabbrev_tac `tCut` >> simp_tac (srw_ss()) [gas_ahead_agree_upto_def, Abbr `n`]) >>
+    (irule gas_ahead_agree_upto_bridge >>
+     qunabbrev_tac `tCut` >>
+     MATCH_MP_TAC (Q.INST [`bb` |-> `bb'`, `os` |-> `TAKE n t.vs_outcomes`] gas_pad_agree) >>
+     asm_rewrite_tac[]) >>
   `tCut.vs_inst_idx = LENGTH front` by fs[Abbr `tCut`, Abbr `tOracle`] >>
   `bb'.bb_instructions = front ++ actual ++ c::back` by
     (PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >>
@@ -805,12 +825,11 @@ Resume dft_create_halt_core[source_reached]:
   *)
   `!a i b v. actual ++ [c] = a ++ i::b /\ MEM v (inst_uses i) ==>
       v IN FDOM tCut.vs_vars \/ EXISTS (\x. MEM v x.inst_outputs) a` by (halt_open_goal_tac "REACHED SOURCE OPERAND DOMAIN" >> cheat) >>
-  `create_halt_exempt (lowered_mem_fact eom C') fn' tCut` suffices_by
-    (qpat_assum `Abbrev (tCut = _)` (fn th =>
-       PURE_REWRITE_TAC [REWRITE_RULE [markerTheory.Abbrev_def] th]) >> simp[Abbr `n`]) >>
-  PURE_REWRITE_TAC[create_halt_exempt_def] >>
-  conj_tac >- simp[Abbr `tCut`] >>
-  qexistsl_tac [`bb'`, `j`] >> conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`bb'`, `j`] >>
+  `tCut.vs_current_bb = t.vs_current_bb` by simp[Abbr `tCut`] >>
+  conj_tac >- metis_tac[] >>
+  `create_halt_run (lowered_mem_fact eom C') fn' bb' j {} tCut` suffices_by
+    (qunabbrev_tac `tCut` >> qunabbrev_tac `n` >> simp[venom_state_fupdcanon]) >>
   mp_tac (Q.SPECL [`actual`, `front`, `tCut`, `tOracle`, `{}`, `n`]
     (Q.INST [`C` |-> `C`, `C'` |-> `C'`, `fn` |-> `fn'`, `bb` |-> `bb'`,
       `kept` |-> `kept`, `dirty` |-> `dirty`, `c` |-> `c`, `j` |-> `j`,
