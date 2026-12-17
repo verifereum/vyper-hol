@@ -666,9 +666,10 @@ Theorem abi_decode_end_check_joint_observed:
       FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all (Q.INST [`D` |-> `<|d_stor := K (K {}); d_trans := K (K {});
-    d_imm := K {}; d_ret := K {}|>`] abi_decode_end_check_pass_ptr) >>
-  disch_then (qspecl_then [`fn`,`PG`]
+  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
+  drule_all abi_decode_end_check_pass_ptr >>
+  disch_then (qspecl_then [`fn`,`PG`,`<|d_stor := K (K {}); d_trans := K (K {});
+    d_imm := K {}; d_ret := K {}|>`]
     (qx_choosel_then [`u`,`Gf`,`tnf`] strip_assume_tac)) >>
   drule compile_abi_decode_end_check_fragment_shape >> strip_tac >>
   `sa.cs_next_var <= sb.cs_next_var /\ sa.cs_next_id <= sb.cs_next_id /\

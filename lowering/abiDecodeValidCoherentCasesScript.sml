@@ -9,14 +9,14 @@ Ancestors
    maps. In particular both map parameters change for struct members. *)
 local
 val C = ``\ce env sf ty tv.
- !v ctx func cenv cx es st en source hi pos output B L xs p d dstid live ceiling s H0.
+ !v ctx func cenv cx es st en source hi output B L xs p d dstid live ceiling s H0.
  abi_valid_allocated_entry H0 ce env sf ty tv v ctx func cenv cx es
-   st en (Var source) hi pos (Var output) B L xs p d dstid live ceiling s ==>
+   st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s ==>
  !G tn PG lo.
- abi_decode_ptr_window G tn s source (n2w B) L /\
+ abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
  ptr_covers G tn output s (type_memory_bytes ce ty) /\
- op_prov G pos = NONE /\ op_prov G hi = NONE /\
- op_taint tn pos = {} /\ op_taint tn hi = {} /\
+ (?b sz. FLOOKUP G source = SOME (b,sz) /\ 0 < sz) /\
+ abi_decode_end_operand G tn (Var source) hi /\
  allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
  ?u G' tn'.
    abi_valid_allocated_post tv v ctx func cenv cx es st en ceiling dstid
@@ -26,7 +26,7 @@ val C = ``\ce env sf ty tv.
    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
      (s,G,tn) [] (OK u,G',tn')) /\
    ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
-   abi_decode_ptr_window G' tn' u source (n2w B) L /\
+   abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
    (!mem. mem_agree_outside tn'.t_mem u.vs_memory mem ==>
       val_in_memory tv v d mem) /\
    (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
@@ -70,11 +70,11 @@ Theorem abi_valid_allocated_joint_from_cases:
        dec_info_needs_clamp (type_to_abi_dec_info sf ce ty)) ==>
       (^C) ce env sf (ArrayT ty (Dynamic n)) (ArrayTV tv (Dynamic n)))) ==>
   abi_valid_allocated_entry H0 ce env sf ty tv v ctx func cenv cx es
-    st en (Var source) hi pos (Var output) B L xs p d dstid live ceiling s /\
-  abi_decode_ptr_window G tn s source (n2w B) L /\
+    st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s /\
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
   ptr_covers G tn output s (type_memory_bytes ce ty) /\
-  op_prov G pos = NONE /\ op_prov G hi = NONE /\
-  op_taint tn pos = {} /\ op_taint tn hi = {} /\
+  (?b sz. FLOOKUP G source = SOME (b,sz) /\ 0 < sz) /\
+  abi_decode_end_operand G tn (Var source) hi /\
   allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s
   ==>
   ?u G' tn'.
@@ -85,7 +85,7 @@ Theorem abi_valid_allocated_joint_from_cases:
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK u,G',tn')) /\
     ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
-    abi_decode_ptr_window G' tn' u source (n2w B) L /\
+    abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
     (!mem. mem_agree_outside tn'.t_mem u.vs_memory mem ==>
        val_in_memory tv v d mem) /\
     (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
