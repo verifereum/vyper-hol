@@ -20,7 +20,7 @@
 
 Theory availExprDefs
 Ancestors
-  venomEffects dfgDefs cfgDefs dfAnalyzeDefs basePtrDefs
+  venomEffects dfgDefs cfgDefs dfAnalyzeDefs basePtrDefs dfAnalyzeOptDefs
 
 (* is_pseudo from venomInstTheory *)
 
@@ -32,6 +32,7 @@ Datatype:
   | ExprLit bytes32
   | ExprLabel string
   | ExprOp opcode (avail_expr list)
+  | ExprRef num
 End
 
 (* Total order for canonical sorting *)
@@ -42,10 +43,12 @@ Definition expr_leq_def:
   (expr_leq (ExprLit l1) (ExprLit l2) = (w2n l1 <= w2n l2)) /\
   (expr_leq (ExprLit _) (ExprLabel _) = T) /\
   (expr_leq (ExprLit _) (ExprOp _ _) = T) /\
+  (expr_leq (ExprLit _) (ExprRef _) = T) /\
   (expr_leq (ExprLabel _) (ExprVar _) = F) /\
   (expr_leq (ExprLabel _) (ExprLit _) = F) /\
   (expr_leq (ExprLabel s1) (ExprLabel s2) = (s1 <= s2)) /\
   (expr_leq (ExprLabel _) (ExprOp _ _) = T) /\
+  (expr_leq (ExprLabel _) (ExprRef _) = T) /\
   (expr_leq (ExprOp _ _) (ExprVar _) = F) /\
   (expr_leq (ExprOp _ _) (ExprLit _) = F) /\
   (expr_leq (ExprOp _ _) (ExprLabel _) = F) /\
@@ -53,6 +56,9 @@ Definition expr_leq_def:
     if opcode2num op1 < opcode2num op2 then T
     else if opcode2num op1 > opcode2num op2 then F
     else expr_list_leq args1 args2) /\
+  (expr_leq (ExprOp _ _) (ExprRef _) = T) /\
+  (expr_leq (ExprRef n1) (ExprRef n2) = (n1 <= n2)) /\
+  (expr_leq (ExprRef _) _ = F) /\
   (expr_list_leq [] _ = T) /\
   (expr_list_leq _ [] = F) /\
   (expr_list_leq (e1::es1) (e2::es2) =
@@ -129,6 +135,7 @@ Definition expr_effects_def:
   (expr_effects (ExprVar _) = empty_effects) /\
   (expr_effects (ExprLit _) = empty_effects) /\
   (expr_effects (ExprLabel _) = empty_effects) /\
+  (expr_effects (ExprRef _) = empty_effects) /\
   (expr_effects (ExprOp op args) =
     (read_effects op UNION write_effects op) UNION
     BIGUNION (set (MAP expr_effects args)))
@@ -139,10 +146,7 @@ Termination
   res_tac >> simp[]
 End
 
-(* Root-only effects: effects of the root opcode only.
-   Matches Python's remove_effect which checks expr.opcode only.
-   Makes ae an overapproximation — CSE uses operand identity (canon map)
-   to filter false matches. *)
+(* Read and write effects of the root opcode. *)
 Definition root_effects_def:
   (root_effects (ExprOp op _) = read_effects op UNION write_effects op) /\
   (root_effects _ = empty_effects)
@@ -163,11 +167,7 @@ Definition avail_add_def:
     | SOME insts => ae |+ (expr, insts ++ [inst])
 End
 
-(* Remove expressions whose ROOT opcode conflicts with the given effects.
-   Matches Python's remove_effect(effect) which only checks expr.opcode.
-   This is an overapproximation — keeps expressions with affected
-   sub-expressions. CSE's canon map + operand_ids check filters out
-   false positives at lookup time. *)
+(* Remove expressions whose root effects overlap the given effects. *)
 Definition avail_remove_effect_def:
   avail_remove_effect (ae : avail_exprs) (eff : effects) =
     if eff = empty_effects then ae
@@ -211,10 +211,10 @@ Definition avail_remove_conflicts_def:
     let ae' =
       if DISJOINT writes avail_loc_effects then ae
       else
-        let kept = FMAP_MAP2 (\(expr, srcs).
-          if root_effects expr = empty_effects then srcs
-          else FILTER (\src. ~avail_loc_conflict ctx inst src) srcs) ae in
-        DRESTRICT kept {expr | FLOOKUP kept expr <> SOME []}
+        DRESTRICT ae {expr | root_effects expr = empty_effects \/
+                             (case FLOOKUP ae expr of
+                                SOME (src :: _) => ~avail_loc_conflict ctx inst src
+                              | _ => T)}
     in
     avail_remove_effect ae' (writes DIFF avail_loc_effects)
 End
@@ -261,21 +261,79 @@ Definition avail_nonidempotent_def:
     op = ALLOCA \/ op = DALLOCA \/ op = BUMP \/ op = MEMTOP
 End
 
+Type canon_map = ``:(num, num) fmap``
+
+Definition operand_producer_def:
+  operand_producer (dfg : dfg_analysis) visited (Var v) =
+    (if v IN visited then NONE
+     else case FLOOKUP dfg.dfg_defs v of
+       NONE => NONE
+     | SOME inst =>
+         if inst.inst_opcode = ASSIGN then
+           (case inst.inst_operands of
+              [op] => operand_producer dfg (v INSERT visited) op
+            | _ => SOME inst.inst_id)
+         else SOME inst.inst_id) /\
+  operand_producer dfg visited (Lit _) = NONE /\
+  operand_producer dfg visited (Label _) = NONE
+Termination
+  WF_REL_TAC `measure (λ(dfg, visited, op).
+    CARD (FDOM dfg.dfg_defs DIFF visited))` >>
+  rw[] >>
+  irule pred_setTheory.CARD_PSUBSET >> conj_tac
+  >- simp[pred_setTheory.FINITE_DIFF, finite_mapTheory.FDOM_FINITE]
+  >> simp[pred_setTheory.PSUBSET_DEF, pred_setTheory.SUBSET_DEF,
+          pred_setTheory.EXTENSION]
+  >> qexists_tac `v` >> fs[finite_mapTheory.FLOOKUP_DEF]
+End
+
+Definition canonical_id_def:
+  canonical_id (canon : canon_map) id =
+    case FLOOKUP canon id of
+      SOME rep => rep
+    | NONE => id
+End
+
+Definition avail_operand_key_def:
+  avail_operand_key dfg (reps : canon_map) op =
+    case (mk_operand_expr dfg [] op, operand_producer dfg {} op) of
+      (ExprOp _ _, SOME id) => ExprRef (canonical_id reps id)
+    | (e, _) => e
+End
+
+Definition avail_key_def:
+  avail_key dfg reps inst =
+    canon_expr (ExprOp inst.inst_opcode
+                  (MAP (avail_operand_key dfg reps) inst.inst_operands))
+End
+
+Datatype:
+  avail_state = <| as_exprs : avail_exprs; as_reps : canon_map |>
+End
+
+Definition avail_init_def:
+  avail_init = <| as_exprs := avail_empty; as_reps := FEMPTY |>
+End
+
 Definition avail_transfer_inst_def:
-  avail_transfer_inst ctx inst (ae : avail_exprs) =
+  avail_transfer_inst ctx inst (st : avail_state) =
     if is_pseudo inst.inst_opcode ∨
        inst.inst_opcode = ASSIGN ∨
-       is_terminator inst.inst_opcode then ae
+       is_terminator inst.inst_opcode then st
     else if LENGTH inst.inst_outputs > 1 then
       (* No expression for multi-output instructions, but their writes
          still invalidate available expressions *)
-      avail_remove_conflicts ctx inst ae
+      st with as_exprs := avail_remove_conflicts ctx inst st.as_exprs
     else
-      let expr = mk_expr ctx.ac_dfg inst in
-      let ae' = avail_remove_conflicts ctx inst ae in
-      if avail_nonidempotent inst.inst_opcode then ae'
-      else if avail_self_conflict ctx inst then ae'
-      else avail_add ae' expr inst
+      let key = avail_key ctx.ac_dfg st.as_reps inst in
+      let rep = case avail_get_source st.as_exprs key of
+                  NONE => inst.inst_id
+                | SOME src => canonical_id st.as_reps src.inst_id in
+      let reps = st.as_reps |+ (inst.inst_id, rep) in
+      let ae' = avail_remove_conflicts ctx inst st.as_exprs in
+      if avail_nonidempotent inst.inst_opcode ∨ avail_self_conflict ctx inst
+      then <| as_exprs := ae'; as_reps := reps |>
+      else <| as_exprs := avail_add ae' key inst; as_reps := reps |>
 End
 
 (* ===== Option-wrapped lattice for df_analyze ===== *)
@@ -286,7 +344,9 @@ End
 Definition avail_meet_opt_def:
   avail_meet_opt NONE x = x ∧
   avail_meet_opt x NONE = x ∧
-  avail_meet_opt (SOME a) (SOME b) = SOME (avail_meet_two a b)
+  avail_meet_opt (SOME a) (SOME b) =
+    SOME <| as_exprs := avail_meet_two a.as_exprs b.as_exprs;
+            as_reps := FUNION a.as_reps b.as_reps |>
 End
 
 (* Per-instruction transfer wrapped for option lattice.
@@ -294,16 +354,16 @@ End
    SOME ae → SOME (transfer ae). *)
 Definition avail_transfer_opt_def:
   avail_transfer_opt (ctx : avail_ctx) (inst : instruction)
-                     (ae_opt : avail_exprs option) =
-    case ae_opt of
-      NONE => SOME (avail_transfer_inst ctx inst avail_empty)
-    | SOME ae => SOME (avail_transfer_inst ctx inst ae)
+                     (st_opt : avail_state option) =
+    case st_opt of
+      NONE => SOME (avail_transfer_inst ctx inst avail_init)
+    | SOME st => SOME (avail_transfer_inst ctx inst st)
 End
 
 (* Edge transfer: identity (no edge-specific handling). *)
 Definition avail_edge_transfer_def:
   avail_edge_transfer (ctx : avail_ctx) (src : string) (dst : string)
-                      (ae_opt : avail_exprs option) = ae_opt
+                      (st_opt : avail_state option) = st_opt
 End
 
 (* ===== Top-level analysis via df_analyze ===== *)
@@ -315,44 +375,49 @@ Definition avail_analyze_def:
   avail_analyze fn =
     let ctx = <| ac_dfg := dfg_build_function fn;
                  ac_bp := bp_analyze (cfg_analyze fn) fn |> in
-    let iteration = <| di_missing_neighbor := SOME (SOME avail_empty);
+    let iteration = <| di_missing_neighbor := SOME (SOME avail_init);
                        di_overwrite := T;
                        di_entry_only := T |> in
-    df_analyze_with iteration Forward NONE avail_meet_opt avail_transfer_opt
-      avail_edge_transfer ctx
-      (OPTION_MAP (λlbl. (lbl, SOME avail_empty)) (fn_entry_label fn)) fn
+    let same_table = (λold new.
+      case (old, new) of
+        (NONE, NONE) => T
+      | (SOME a, SOME b) => a.as_exprs = b.as_exprs
+      | _ => F) in
+    df_analyze_with_opt iteration Forward NONE avail_meet_opt
+      avail_transfer_opt avail_edge_transfer ctx
+      (OPTION_MAP (λlbl. (lbl, SOME avail_init)) (fn_entry_label fn)) same_table fn
 End
 
 (* ===== Query API ===== *)
 
-(* Unwrap option lattice value to avail_exprs. *)
+(* The default availability state has empty expressions and representatives. *)
 Definition avail_unwrap_def:
-  avail_unwrap NONE = avail_empty ∧
-  avail_unwrap (SOME ae) = ae
+  avail_unwrap NONE = avail_init ∧
+  avail_unwrap (SOME st) = st
 End
 
 (* Available expressions at block exit = boundary value. *)
 Definition ae_lookup_bb_out_def:
   ae_lookup_bb_out fn lbl =
-    avail_unwrap (df_boundary NONE (avail_analyze fn) lbl)
+    avail_unwrap
+      (OPTION_BIND (avail_analyze fn) (λresult. df_boundary NONE result lbl))
 End
 
 (* Available expressions before instruction idx in block lbl. *)
 Definition ae_lookup_inst_def:
   ae_lookup_inst fn lbl idx =
-    avail_unwrap (df_at NONE (avail_analyze fn) lbl idx)
+    avail_unwrap
+      (OPTION_BIND (avail_analyze fn) (λresult. df_at NONE result lbl idx))
 End
 
-(* Query: find a prior instruction computing the same expression.
-   dfg needed to compute mk_expr for the queried instruction. *)
+(* Query the availability key and its first source before the instruction. *)
 Definition avail_get_expression_def:
   avail_get_expression fn lbl idx inst =
-    let dfg = dfg_build_function fn in
-    let expr = mk_expr dfg inst in
-    let ae = ae_lookup_inst fn lbl idx in
-    case avail_get_source ae expr of
+    let st = ae_lookup_inst fn lbl idx in
+    let key = avail_key (dfg_build_function fn) st.as_reps inst in
+    case avail_get_source st.as_exprs key of
       NONE => NONE
     | SOME src =>
         if src.inst_id = inst.inst_id then NONE
-        else SOME (expr, src)
+        else SOME (key, src)
 End

@@ -8,24 +8,14 @@
  * Replaces instructions whose expression is already available with
  * ASSIGN from the existing result variable.
  *
- * Uses the available expression analysis (availExprDefs) as a candidate
- * pool with root-only effect removal (overapproximation). Correctness
- * is ensured by a canon map + operand identity check that models
- * Python's object identity (`is`) in same_ops.
+ * Availability keys record the producers of expression operands.
  *
  * TOP-LEVEL:
- *   cse_inst              — per-instruction transform (given avail + canon)
+ *   cse_inst              — per-instruction transform
  *   cse_function          — function-level transform
  *
- * Helper (canon map):
- *   operand_producer      — follow ASSIGN chains to ultimate producer id
- *   canonical_id          — transitive canon lookup with identity fallback
- *   canonical_operand_ids — list of canonical producer ids for operands
- *   compute_canon_block   — build canon entries for one block
- *   compute_canon         — build canon map for entire function
- *
  * Helper (lookup):
- *   cse_lookup            — find ae match with operand identity check
+ *   cse_lookup            — find the first source for the availability key
  *   cse_lookup_same_bb    — same-block variant
  *   cse_skip_opcode       — opcodes excluded from CSE
  *   cse_expr_cost         — expression gas estimate for cross-block CSE
@@ -65,152 +55,26 @@ Definition cse_skip_opcode_def:
   cse_skip_opcode _ = F
 End
 
-(* ===== Canon Map: Operand Identity ===== *)
+(* ===== CSE Lookup ===== *)
 
-(* Models Python's inst_to_expr cache + object identity in same_ops.
-   canon : num |-> num maps instruction IDs to their canonical
-   representative — the earliest instruction computing the same
-   expression with provably identical operand sources. *)
-
-Type canon_map = ``:(num, num) fmap``
-
-(* Follow ASSIGN chains in the DFG to find the ultimate non-ASSIGN
-   producing instruction's ID. Returns NONE for literals/labels or
-   if the variable has no DFG entry. visited set for termination. *)
-Definition operand_producer_def:
-  operand_producer (dfg : dfg_analysis) visited (Var v) =
-    (if v IN visited then NONE
-     else case FLOOKUP dfg.dfg_defs v of
-       NONE => NONE
-     | SOME inst =>
-         if inst.inst_opcode = ASSIGN then
-           (case inst.inst_operands of
-              [op] => operand_producer dfg (v INSERT visited) op
-            | _ => SOME inst.inst_id)
-         else SOME inst.inst_id) /\
-  operand_producer dfg visited (Lit _) = NONE /\
-  operand_producer dfg visited (Label _) = NONE
-Termination
-  WF_REL_TAC `measure (λ(dfg, visited, op).
-    CARD (FDOM dfg.dfg_defs DIFF visited))` >>
-  rw[] >>
-  irule pred_setTheory.CARD_PSUBSET >> conj_tac
-  >- simp[pred_setTheory.FINITE_DIFF, finite_mapTheory.FDOM_FINITE]
-  >> simp[pred_setTheory.PSUBSET_DEF, pred_setTheory.SUBSET_DEF,
-          pred_setTheory.EXTENSION]
-  >> qexists_tac `v` >> fs[finite_mapTheory.FLOOKUP_DEF]
-End
-
-(* Transitive canon lookup. If id is in the map, return its
-   representative; otherwise id is its own representative. *)
-Definition canonical_id_def:
-  canonical_id (canon : canon_map) id =
-    case FLOOKUP canon id of
-      SOME rep => rep
-    | NONE => id
-End
-
-(* Canonical operand producer IDs for an instruction's operands.
-   Each operand is resolved to its ultimate producer via the DFG,
-   then mapped through the canon map for transitive canonicalization. *)
-Definition canonical_operand_ids_def:
-  canonical_operand_ids (canon : canon_map) (dfg : dfg_analysis)
-                        (inst : instruction) =
-    MAP (\op. OPTION_MAP (canonical_id canon)
-                         (operand_producer dfg {} op))
-        inst.inst_operands
-End
-
-(* Check that two instructions have matching canonical operand IDs.
-   This models Python's same_ops `is` check: two expressions match
-   only if their sub-expression operands come from the same canonical
-   producing instructions. *)
-Definition operand_ids_match_def:
-  operand_ids_match canon dfg inst src =
-    let ids = canonical_operand_ids canon dfg inst in
-    let src_ids = canonical_operand_ids canon dfg src in
-    ids = src_ids \/
-    (is_commutative inst.inst_opcode /\ ids = REVERSE src_ids)
-End
-
-(* ===== Compute Canon Map ===== *)
-
-(* Map the instruction to the first available source with matching
-   canonical operand IDs. inst_ae is the state before the instruction. *)
-Definition compute_canon_inst_def:
-  compute_canon_inst (dfg : dfg_analysis) (canon : canon_map)
-                     (inst_ae : avail_exprs) (inst : instruction) =
-    if is_pseudo inst.inst_opcode ∨
-       inst.inst_opcode = ASSIGN ∨
-       is_terminator inst.inst_opcode then canon
-    else if LENGTH inst.inst_outputs > 1 then canon
-    else
-      let expr = mk_expr dfg inst in
-      case FLOOKUP inst_ae expr of
-        NONE => canon
-      | SOME srcs =>
-          case FIND (\s. s.inst_id <> inst.inst_id /\
-                        operand_ids_match canon dfg inst s) srcs of
-            NONE => canon
-          | SOME src => canon |+ (inst.inst_id, canonical_id canon src.inst_id)
-End
-
-(* Process one block: fold compute_canon_inst over instructions,
-   using df_at for each instruction's ae state. *)
-Definition compute_canon_block_def:
-  compute_canon_block (dfg : dfg_analysis)
-                      (result : avail_exprs option df_state)
-                      (canon : canon_map) (bb : basic_block) =
-    let lbl = bb.bb_label in
-    FST (FOLDL
-      (\(c, idx) inst.
-        let ae = avail_unwrap (df_at NONE result lbl idx) in
-        (compute_canon_inst dfg c ae inst, idx + 1n))
-      (canon, 0n)
-      bb.bb_instructions)
-End
-
-(* Compute canon map for entire function: fold over blocks. *)
-Definition compute_canon_def:
-  compute_canon (dfg : dfg_analysis)
-                (result : avail_exprs option df_state)
-                (fn : ir_function) =
-    FOLDL (compute_canon_block dfg result) FEMPTY fn.fn_blocks
-End
-
-(* ===== CSE Lookup with Operand Identity ===== *)
-
-(* Find an ae source for inst's expression, filtered by operand identity.
-   After structural ae match, verify canonical operand IDs agree. *)
 Definition cse_lookup_def:
-  cse_lookup (canon : canon_map) (dfg : dfg_analysis)
-             (av : avail_exprs) inst =
-    let expr = mk_expr dfg inst in
-    case FLOOKUP av expr of
+  cse_lookup (dfg : dfg_analysis) (st : avail_state) inst =
+    case avail_get_source st.as_exprs (avail_key dfg st.as_reps inst) of
       NONE => NONE
-    | SOME srcs =>
-        let valid = FILTER (\s. s.inst_id <> inst.inst_id /\
-                                operand_ids_match canon dfg inst s) srcs in
-        case valid of
-          [] => NONE
-        | first :: _ => SOME (first, expr)
+    | SOME src => if src.inst_id = inst.inst_id then NONE else SOME src
 End
 
 (* Same-block variant: additionally filter for same-block sources. *)
 Definition cse_lookup_same_bb_def:
-  cse_lookup_same_bb (canon : canon_map) (dfg : dfg_analysis)
-                     (av : avail_exprs) (bb_inst_ids : num set) inst =
-    let expr = mk_expr dfg inst in
-    case FLOOKUP av expr of
+  cse_lookup_same_bb (dfg : dfg_analysis) (st : avail_state)
+                     (bb_inst_ids : num set) inst =
+    case FLOOKUP st.as_exprs (avail_key dfg st.as_reps inst) of
       NONE => NONE
     | SOME srcs =>
-        let same_bb = FILTER (\s. s.inst_id <> inst.inst_id /\
-                                  s.inst_id IN bb_inst_ids /\
-                                  operand_ids_match canon dfg inst s)
-                             srcs in
-        case same_bb of
+        case FILTER (\s. s.inst_id <> inst.inst_id /\
+                         s.inst_id IN bb_inst_ids) srcs of
           [] => NONE
-        | first :: _ => SOME (first, expr)
+        | first :: _ => SOME first
 End
 
 (* ===== Per-instruction transform ===== *)
@@ -324,23 +188,24 @@ Termination
 End
 
 Definition cse_inst_def:
-  cse_inst cutoff (bb_inst_ids : num set) (canon : canon_map)
-           (dav : dfg_analysis # avail_exprs option) inst =
-    case dav of (dfg, av_opt) =>
-    let av = avail_unwrap av_opt in
+  cse_inst cutoff (bb_inst_ids : num set)
+           (dst : dfg_analysis # avail_state option) inst =
+    case dst of (dfg, st_opt) =>
+    let st = avail_unwrap st_opt in
     if cse_skip_opcode inst.inst_opcode then inst
     else if is_terminator inst.inst_opcode then inst
     else if inst.inst_opcode = INVOKE then inst
     else if avail_nonidempotent inst.inst_opcode then inst
     else
     let try_replace = \make_replacement.
-      case cse_lookup canon dfg av inst of
+      case cse_lookup dfg st inst of
         NONE => inst
-      | SOME (src_inst, expr) =>
-          if cutoff < cse_expr_cost expr then make_replacement src_inst
+      | SOME src_inst =>
+          if cutoff < cse_expr_cost (mk_expr dfg inst)
+          then make_replacement src_inst
           else
-            case cse_lookup_same_bb canon dfg av bb_inst_ids inst of
-              SOME (bb_src, _) => make_replacement bb_src
+            case cse_lookup_same_bb dfg st bb_inst_ids inst of
+              SOME bb_src => make_replacement bb_src
             | NONE => inst
     in
     case inst.inst_outputs of
@@ -356,26 +221,26 @@ End
 
 (* ===== Function-level transform ===== *)
 
-(* CSE block transform: MAPi + df_at with per-block bb_inst_ids context
-   and the canon map for operand identity checks. *)
+(* Use the analysis value at each instruction in the block. *)
 Definition cse_block_transform_def:
-  cse_block_transform cutoff (canon : canon_map) (dfg : dfg_analysis)
-                      (result : avail_exprs option df_state) bb =
+  cse_block_transform cutoff (dfg : dfg_analysis)
+                      (result : avail_state option df_state) bb =
     let bb_ids = set (MAP (\inst. inst.inst_id) bb.bb_instructions) in
     bb with bb_instructions :=
       MAPi (\idx inst.
-        cse_inst cutoff bb_ids canon
+        cse_inst cutoff bb_ids
           (dfg, df_at NONE result bb.bb_label idx) inst)
         bb.bb_instructions
 End
 
-(* Single CSE pass: analyze, compute canon, transform. *)
+(* Transform the function only when its analysis returns a result. *)
 Definition cse_single_pass_def:
   cse_single_pass cutoff fn =
-    let dfg = dfg_build_function fn in
-    let result = avail_analyze fn in
-    let canon = compute_canon dfg result fn in
-    function_map_transform (cse_block_transform cutoff canon dfg result) fn
+    case avail_analyze fn of
+      NONE => fn
+    | SOME result =>
+        function_map_transform
+          (cse_block_transform cutoff (dfg_build_function fn) result) fn
 End
 
 (* Python runs CSE in a loop until fixpoint.
