@@ -6,34 +6,34 @@ Ancestors
 (* An enabled non-PHI write, including writes whose value is unchanged.
    No-op arithmetic branches are deliberately not constructors. *)
 Inductive bp_write:
-[~alloca:]
-  (!i r out. inst_output i = SOME out /\ i.inst_opcode = ALLOCA ==>
+[~allocation:]
+  (!i r out. bp_inst_output i = SOME out /\ MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP] ==>
      bp_write i r [ptr_from_alloca i])
 [~assign:]
-  (!i r out src. inst_output i = SOME out /\ i.inst_opcode = ASSIGN /\
+  (!i r out src. bp_inst_output i = SOME out /\ i.inst_opcode = ASSIGN /\
      i.inst_operands = [Var src] ==>
      bp_write i r (bp_get_ptrs r src))
 [~add_lit:]
-  (!i r out src n. inst_output i = SOME out /\ i.inst_opcode = ADD /\
+  (!i r out src n. bp_inst_output i = SOME out /\ i.inst_opcode = ADD /\
      (i.inst_operands = [Var src; Lit n] \/ i.inst_operands = [Lit n; Var src]) /\
      bp_get_ptrs r src <> [] ==>
      bp_write i r (MAP (\p. offset_by p (SOME (w2n n))) (bp_get_ptrs r src)))
 [~add_left:]
-  (!i r out x y. inst_output i = SOME out /\ i.inst_opcode = ADD /\
+  (!i r out x y. bp_inst_output i = SOME out /\ i.inst_opcode = ADD /\
      i.inst_operands = [Var x; Var y] /\
      bp_get_ptrs r x <> [] /\ bp_get_ptrs r y = [] ==>
      bp_write i r (MAP (\p. offset_by p NONE) (bp_get_ptrs r x)))
 [~add_right:]
-  (!i r out x y. inst_output i = SOME out /\ i.inst_opcode = ADD /\
+  (!i r out x y. bp_inst_output i = SOME out /\ i.inst_opcode = ADD /\
      i.inst_operands = [Var x; Var y] /\
      bp_get_ptrs r x = [] /\ bp_get_ptrs r y <> [] ==>
      bp_write i r (MAP (\p. offset_by p NONE) (bp_get_ptrs r y)))
 [~sub_lit:]
-  (!i r out src n. inst_output i = SOME out /\ i.inst_opcode = SUB /\
+  (!i r out src n. bp_inst_output i = SOME out /\ i.inst_opcode = SUB /\
      i.inst_operands = [Var src; Lit n] /\ bp_get_ptrs r src <> [] ==>
      bp_write i r (MAP (\p. sub_offset_by p (SOME (w2n n))) (bp_get_ptrs r src)))
 [~sub_var:]
-  (!i r out x y. inst_output i = SOME out /\ i.inst_opcode = SUB /\
+  (!i r out x y. bp_inst_output i = SOME out /\ i.inst_opcode = SUB /\
      i.inst_operands = [Var x; Var y] /\
      bp_get_ptrs r x <> [] /\ bp_get_ptrs r y = [] ==>
      bp_write i r (MAP (\p. offset_by p NONE) (bp_get_ptrs r x)))
@@ -41,7 +41,7 @@ End
 
 Theorem bp_write_transfer:
   !i r ps. bp_write i r ps ==>
-  !out. inst_output i = SOME out ==>
+  !out. bp_inst_output i = SOME out ==>
     SND (bp_handle_inst r i) = r |+ (out,ps)
 Proof
   ho_match_mp_tac bp_write_ind >>
@@ -75,13 +75,13 @@ QED
    for the same output.  SSA will supply this interface for fn_I. *)
 Definition bp_unique_writers_def:
   bp_unique_writers insts <=>
-  !i j out. MEM i insts /\ MEM j insts /\ inst_output i = SOME out /\
-            inst_output j = SOME out ==> i = j
+  !i j out. MEM i insts /\ MEM j insts /\ bp_inst_output i = SOME out /\
+            bp_inst_output j = SOME out ==> i = j
 End
 
 Definition bp_history_def:
   bp_history insts r <=>
-  !i out. MEM i insts /\ i.inst_opcode <> PHI /\ inst_output i = SOME out ==>
+  !i out. MEM i insts /\ i.inst_opcode <> PHI /\ bp_inst_output i = SOME out ==>
     bp_get_ptrs r out = [] \/
     ?s. bp_map_le s r /\ bp_write i s (bp_get_ptrs r out)
 End
@@ -93,7 +93,7 @@ Proof
 QED
 
 Theorem bp_transfer_nonphi_cases:
-  i.inst_opcode <> PHI /\ inst_output i = SOME out ==>
+  i.inst_opcode <> PHI /\ bp_inst_output i = SOME out ==>
   SND (bp_handle_inst r i) = r \/
   ?ps. bp_write i r ps /\ SND (bp_handle_inst r i) = r |+ (out,ps)
 Proof
@@ -115,9 +115,9 @@ Theorem bp_handle_inst_growth:
   MEM i insts /\ bp_history insts r /\ bp_map_wf V A r ==>
   bp_map_le r (SND (bp_handle_inst r i))
 Proof
-  strip_tac >> Cases_on `inst_output i`
+  strip_tac >> Cases_on `bp_inst_output i`
   >- simp[bp_handle_inst_def] >>
-  rename1 `inst_output i = SOME out` >>
+  rename1 `bp_inst_output i = SOME out` >>
   Cases_on `i.inst_opcode = PHI`
   >- (simp[bp_handle_inst_def] >> IF_CASES_TAC >> simp[] >>
       irule bp_map_le_write >> irule bp_normalize_prefix_growth >>
@@ -145,7 +145,7 @@ Proof
   disch_then (qspec_then `r` strip_assume_tac)
       >- (fs[bp_history_def] >> metis_tac[]) >>
       gvs[bp_get_ptrs_update] >> disj2_tac >> qexists_tac `r` >> simp[]) >>
-  `inst_output i <> SOME out` by
+  `bp_inst_output i <> SOME out` by
     (fs[bp_unique_writers_def] >> metis_tac[]) >>
   `bp_get_ptrs (SND (bp_handle_inst r i)) out = bp_get_ptrs r out` by
     (Cases_on `bp_handle_inst r i` >> simp[] >>
@@ -160,7 +160,7 @@ Theorem bp_offset_base[simp]:
   ptr_base (offset_by p d) = ptr_base p
 Proof
   Cases_on `p` >> rename1 `Ptr a off` >> Cases_on `off` >> Cases_on `d` >>
-  simp[offset_by_def, ptr_base_def]
+  simp[offset_by_dimword, ptr_base_def] >> IF_CASES_TAC >> simp[ptr_base_def]
 QED
 
 Theorem bp_sub_offset_base[simp]:
@@ -172,7 +172,7 @@ QED
 
 Theorem bp_write_wf_value:
   !i r ps. bp_write i r ps ==>
-  !V A. bp_map_wf V A r /\ (i.inst_opcode = ALLOCA ==> Allocation i.inst_id IN A) ==>
+  !V A. bp_map_wf V A r /\ (MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP] ==> Allocation i.inst_id IN A) ==>
     ALL_DISTINCT (MAP ptr_base ps) /\ set (MAP ptr_base ps) SUBSET A
 Proof
   ho_match_mp_tac bp_write_ind >> rpt strip_tac >>
@@ -188,12 +188,12 @@ QED
 
 Theorem bp_handle_inst_wf:
   bp_map_wf V A r /\
-  (!out. inst_output i = SOME out ==> out IN V) /\
-  (i.inst_opcode = ALLOCA ==> Allocation i.inst_id IN A) ==>
+  (!out. bp_inst_output i = SOME out ==> out IN V) /\
+  (MEM i.inst_opcode [ALLOCA; DALLOCA; BUMP] ==> Allocation i.inst_id IN A) ==>
   bp_map_wf V A (SND (bp_handle_inst r i))
 Proof
-  strip_tac >> Cases_on `inst_output i` >- simp[bp_handle_inst_def] >>
-  rename1 `inst_output i = SOME out` >>
+  strip_tac >> Cases_on `bp_inst_output i` >- simp[bp_handle_inst_def] >>
+  rename1 `bp_inst_output i = SOME out` >>
   Cases_on `i.inst_opcode = PHI`
   >- (simp[bp_handle_inst_def] >> IF_CASES_TAC >> simp[] >>
       irule bp_map_wf_update >> simp[bp_normalize_distinct_bases] >>

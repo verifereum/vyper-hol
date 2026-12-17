@@ -14,12 +14,12 @@ Theorem ptr_dalloca_runtime_affine_values:
   fn_ptr_ok P fn /\ MEM inst (fn_insts fn) /\
   (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\
   inst.inst_operands = [a;b] /\ FDOM G SUBSET fn_pv P fn /\
-  ptr_dalloca_ghost_vars G tn.t_var s Gt tnt.t_var t /\
+  ptr_dalloca_ghost_vars G tn.t_var s target_prov tnt.t_var t /\
   ptr_ledger_erases dyn births TG G /\
   ptr_mixed_vars births positions TG tn f g s t /\
   s.vs_labels = t.vs_labels /\
   (!op. MEM op [a;b] ==> ptr_nonopaque_operand f op /\ op_taint tn op = {}) /\
-  out_prov PGt Gt inst t = SOME site ==>
+  out_prov PGt target_prov inst t = SOME site ==>
   !op. MEM op [a;b] ==> eval_operand op s = eval_operand op t
 Proof
   strip_tac >>
@@ -42,15 +42,15 @@ Theorem ptr_dalloca_runtime_affine_sites:
   (inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\
   inst.inst_operands = [a;b] /\ FDOM G SUBSET fn_pv P fn /\
   ptr_ledger_erases dyn births TG G /\
-  (!v site. FLOOKUP Gt v = SOME site ==>
+  (!v site. FLOOKUP target_prov v = SOME site ==>
      FLOOKUP G v = SOME site /\ FLOOKUP TG v = NONE) /\
   (!v site. FLOOKUP TG v = NONE /\ FLOOKUP G v = SOME site ==>
-     FLOOKUP Gt v = SOME site) ==>
-  (!site. out_prov PGt Gt inst t = SOME site ==>
+     FLOOKUP target_prov v = SOME site) ==>
+  (!site. out_prov PGt target_prov inst t = SOME site ==>
      out_prov PG G inst s = SOME site /\ out_prov PT TG inst s = NONE) /\
   (!site. out_prov PT TG inst s = NONE /\
      out_prov PG G inst s = SOME site ==>
-     out_prov PGt Gt inst t = SOME site)
+     out_prov PGt target_prov inst t = SOME site)
 Proof
   strip_tac >>
   `~(?v w. a = Var v /\ b = Var w /\
@@ -66,10 +66,10 @@ Proof
      metis_tac[]) >>
   `!v. v NOTIN fn_pv P fn ==> FLOOKUP G v = NONE` by
     (fs[SUBSET_DEF, FLOOKUP_DEF] >> metis_tac[]) >>
-  `!v. v NOTIN fn_pv P fn ==> FLOOKUP Gt v = NONE` by
-    (rpt strip_tac >> Cases_on `FLOOKUP Gt v` >> gvs[] >>
-     rename1 `FLOOKUP Gt v = SOME surviving` >>
-     qpat_x_assum `!v site. FLOOKUP Gt v = SOME site ==> _`
+  `!v. v NOTIN fn_pv P fn ==> FLOOKUP target_prov v = NONE` by
+    (rpt strip_tac >> Cases_on `FLOOKUP target_prov v` >> gvs[] >>
+     rename1 `FLOOKUP target_prov v = SOME surviving` >>
+     qpat_x_assum `!v site. FLOOKUP target_prov v = SOME site ==> _`
        (qspecl_then [`v`,`surviving`] mp_tac) >> simp[]) >>
   qpat_x_assum `ptr_ledger_erases _ _ _ _` kall_tac >>
   qpat_x_assum `FDOM G SUBSET _` kall_tac >>
@@ -81,18 +81,18 @@ QED
 (* The update boundary is independent of the producer opcode.  Its site
    premises will be discharged from input operands, never from output maps. *)
 Theorem ptr_dalloca_runtime_set_sites:
-  (!v site. FLOOKUP Gt v = SOME site ==>
+  (!v site. FLOOKUP target_prov v = SOME site ==>
      FLOOKUP G v = SOME site /\ FLOOKUP TG v = NONE) /\
   (!v site. FLOOKUP TG v = NONE /\ FLOOKUP G v = SOME site ==>
-     FLOOKUP Gt v = SOME site) /\
+     FLOOKUP target_prov v = SOME site) /\
   (!site. pt = SOME site ==> p = SOME site /\ own = NONE) /\
   (!site. own = NONE /\ p = SOME site ==> pt = SOME site) ==>
-  (!v site. FLOOKUP (set_prov Gt outs pt) v = SOME site ==>
+  (!v site. FLOOKUP (set_prov target_prov outs pt) v = SOME site ==>
      FLOOKUP (set_prov G outs p) v = SOME site /\
      FLOOKUP (set_prov TG outs own) v = NONE) /\
   (!v site. FLOOKUP (set_prov TG outs own) v = NONE /\
      FLOOKUP (set_prov G outs p) v = SOME site ==>
-     FLOOKUP (set_prov Gt outs pt) v = SOME site)
+     FLOOKUP (set_prov target_prov outs pt) v = SOME site)
 Proof
   strip_tac >> simp[FLOOKUP_set_prov] >>
   rpt strip_tac >> Cases_on `MEM v outs` >> gvs[] >>
@@ -100,14 +100,14 @@ Proof
 QED
 
 Theorem ptr_dalloca_runtime_set_vars:
-  ptr_dalloca_ghost_vars G V s Gt Vt t /\
+  ptr_dalloca_ghost_vars G V s target_prov Vt t /\
   (!site. pt = SOME site ==> p = SOME site) /\ mt SUBSET m /\
   (!v. ~MEM v outs ==>
      lookup_var v s' = lookup_var v s /\ lookup_var v t' = lookup_var v t) /\
   (!v site. outs = [v] /\ pt = SOME site ==>
      lookup_var v s' = lookup_var v t') ==>
   ptr_dalloca_ghost_vars (set_prov G outs p) (set_var_taint V outs m) s'
-    (set_prov Gt outs pt) (set_var_taint Vt outs mt) t'
+    (set_prov target_prov outs pt) (set_var_taint Vt outs mt) t'
 Proof
   simp[ptr_dalloca_ghost_vars_def, op_taint_def] >> strip_tac >>
   conj_tac
@@ -124,10 +124,10 @@ Theorem ptr_dalloca_runtime_param_sites:
      EL k PG = SOME site /\ EL k PT = NONE) /\
   (!k site. k < LENGTH PG /\ EL k PT = NONE /\ EL k PG = SOME site ==>
      EL k PGt = SOME site) ==>
-  (!site. out_prov PGt Gt inst t = SOME site ==>
+  (!site. out_prov PGt target_prov inst t = SOME site ==>
      out_prov PG G inst s = SOME site /\ out_prov PT TG inst s = NONE) /\
   (!site. out_prov PT TG inst s = NONE /\ out_prov PG G inst s = SOME site ==>
-     out_prov PGt Gt inst t = SOME site)
+     out_prov PGt target_prov inst t = SOME site)
 Proof
   strip_tac >> gvs[out_prov_def] >>
   Cases_on `inst.inst_operands` >> gvs[] >>
@@ -142,7 +142,7 @@ Theorem ptr_dalloca_runtime_param_values:
      EL k s.vs_params = EL k t.vs_params) /\
   step_inst fuel C inst s = OK s' /\
   step_inst fuelt Ct inst t = OK t' /\
-  out_prov PGt Gt inst t' = SOME site ==>
+  out_prov PGt target_prov inst t' = SOME site ==>
   !v. MEM v inst.inst_outputs ==> lookup_var v s' = lookup_var v t'
 Proof
   strip_tac >>
@@ -161,7 +161,7 @@ Theorem ptr_dalloca_runtime_dynamic_values:
   step_inst fuelt Ct inst t = OK t' ==>
   s'.vs_fmp = t'.vs_fmp /\
   (!v. MEM v inst.inst_outputs ==> lookup_var v s' = lookup_var v t') /\
-  out_prov PG G inst s' = out_prov PGt Gt inst t'
+  out_prov PG G inst s' = out_prov PGt target_prov inst t'
 Proof
   strip_tac >> drule_all ptr_dalloca_execution >>
   disch_then (qspec_then `C` strip_assume_tac) >>
@@ -172,14 +172,14 @@ QED
 
 Theorem ptr_dalloca_runtime_assign_sites:
   inst.inst_opcode = ASSIGN /\ inst.inst_operands = [op] /\
-  (!v site. FLOOKUP Gt v = SOME site ==>
+  (!v site. FLOOKUP target_prov v = SOME site ==>
      FLOOKUP G v = SOME site /\ FLOOKUP TG v = NONE) /\
   (!v site. FLOOKUP TG v = NONE /\ FLOOKUP G v = SOME site ==>
-     FLOOKUP Gt v = SOME site) ==>
-  (!site. out_prov PGt Gt inst t = SOME site ==>
+     FLOOKUP target_prov v = SOME site) ==>
+  (!site. out_prov PGt target_prov inst t = SOME site ==>
      out_prov PG G inst s = SOME site /\ out_prov PT TG inst s = NONE) /\
   (!site. out_prov PT TG inst s = NONE /\ out_prov PG G inst s = SOME site ==>
-     out_prov PGt Gt inst t = SOME site)
+     out_prov PGt target_prov inst t = SOME site)
 Proof
   strip_tac >> Cases_on `op` >>
   gvs[out_prov_def, first_prov_def, op_prov_def] >>
@@ -210,10 +210,10 @@ Theorem ptr_dalloca_runtime_next_sites:
   ((inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) ==>
      ?a b. inst.inst_operands = [a;b]) /\
   (inst.inst_opcode = ASSIGN ==> ?op. inst.inst_operands = [op]) /\
-  (!v site. FLOOKUP Gt v = SOME site ==>
+  (!v site. FLOOKUP target_prov v = SOME site ==>
      FLOOKUP G v = SOME site /\ FLOOKUP TG v = NONE) /\
   (!v site. FLOOKUP TG v = NONE /\ FLOOKUP G v = SOME site ==>
-     FLOOKUP Gt v = SOME site) /\
+     FLOOKUP target_prov v = SOME site) /\
   LENGTH PT = LENGTH PG /\ LENGTH PG = LENGTH PGt /\
   (!k site. k < LENGTH PG /\ EL k PGt = SOME site ==>
      EL k PG = SOME site /\ EL k PT = NONE) /\
@@ -223,14 +223,14 @@ Theorem ptr_dalloca_runtime_next_sites:
   (inst.inst_opcode = DALLOCA ==>
      eval_operands inst.inst_operands s = eval_operands inst.inst_operands t) /\
   step_inst fuel C inst s = OK s' /\ step_inst fuelt Ct inst t = OK t' ==>
-  (!site. out_prov PGt Gt inst t' = SOME site ==>
+  (!site. out_prov PGt target_prov inst t' = SOME site ==>
      out_prov PG G inst s' = SOME site) /\
-  (!v site. FLOOKUP (step_prov PGt Gt inst t') v = SOME site ==>
+  (!v site. FLOOKUP (step_prov PGt target_prov inst t') v = SOME site ==>
      FLOOKUP (step_prov PG G inst s') v = SOME site /\
      FLOOKUP (ptr_tagged_step token PT TG inst s') v = NONE) /\
   (!v site. FLOOKUP (ptr_tagged_step token PT TG inst s') v = NONE /\
      FLOOKUP (step_prov PG G inst s') v = SOME site ==>
-     FLOOKUP (step_prov PGt Gt inst t') v = SOME site)
+     FLOOKUP (step_prov PGt target_prov inst t') v = SOME site)
 Proof
   strip_tac >>
   Cases_on `inst.inst_opcode = DALLOCA`
@@ -238,10 +238,10 @@ Proof
       conj_tac >- metis_tac[] >>
       simp[step_prov_def, ptr_tagged_step_def] >>
       irule ptr_dalloca_runtime_set_sites >> simp[] >> metis_tac[]) >>
-  `(!site. out_prov PGt Gt inst t' = SOME site ==>
+  `(!site. out_prov PGt target_prov inst t' = SOME site ==>
        out_prov PG G inst s' = SOME site /\ out_prov PT TG inst s' = NONE) /\
    (!site. out_prov PT TG inst s' = NONE /\ out_prov PG G inst s' = SOME site ==>
-       out_prov PGt Gt inst t' = SOME site)` by
+       out_prov PGt target_prov inst t' = SOME site)` by
     (Cases_on `inst.inst_opcode = PARAM`
      >- (irule ptr_dalloca_runtime_param_sites >> simp[]) >>
      Cases_on `inst.inst_opcode = ASSIGN`
@@ -256,9 +256,9 @@ QED
 
 Theorem ptr_dalloca_runtime_assign_values:
   inst.inst_opcode = ASSIGN /\ inst.inst_operands = [op] /\
-  ptr_dalloca_ghost_vars G V s Gt Vt t /\
+  ptr_dalloca_ghost_vars G V s target_prov Vt t /\
   step_inst fuel C inst s = OK s' /\ step_inst fuelt Ct inst t = OK t' /\
-  out_prov PGt Gt inst t' = SOME site ==>
+  out_prov PGt target_prov inst t' = SOME site ==>
   !v. MEM v inst.inst_outputs ==> lookup_var v s' = lookup_var v t'
 Proof
   rpt strip_tac >> irule ptr_dalloca_runtime_copy_values >>
@@ -274,7 +274,7 @@ Theorem ptr_dalloca_runtime_next_values:
   ((inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) ==>
      ?a b. inst.inst_operands = [a;b]) /\
   (inst.inst_opcode = ASSIGN ==> ?op. inst.inst_operands = [op]) /\
-  ptr_dalloca_ghost_vars G tn.t_var s Gt tnt.t_var t /\
+  ptr_dalloca_ghost_vars G tn.t_var s target_prov tnt.t_var t /\
   ptr_ledger_erases dyn births TG G /\
   ptr_mixed_vars births positions TG tn f g s t /\ s.vs_labels = t.vs_labels /\
   ((inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) ==>
@@ -286,7 +286,7 @@ Theorem ptr_dalloca_runtime_next_values:
   (inst.inst_opcode = DALLOCA ==>
      eval_operands inst.inst_operands s = eval_operands inst.inst_operands t) /\
   step_inst fuel C inst s = OK s' /\ step_inst fuelt Ct inst t = OK t' /\
-  out_prov PGt Gt inst t' = SOME site ==>
+  out_prov PGt target_prov inst t' = SOME site ==>
   !v. MEM v inst.inst_outputs ==> lookup_var v s' = lookup_var v t'
 Proof
   rpt strip_tac >>
@@ -298,7 +298,7 @@ Proof
   >- (irule ptr_dalloca_runtime_assign_values >> metis_tac[]) >>
   `inst.inst_opcode = ADD \/ inst.inst_opcode = SUB` by
     (spose_not_then assume_tac >> gvs[out_prov_def]) >>
-  `out_prov PGt Gt inst t = SOME site` by fs[out_prov_def] >>
+  `out_prov PGt target_prov inst t = SOME site` by fs[out_prov_def] >>
   `!op. MEM op inst.inst_operands ==> eval_operand op s = eval_operand op t` by
     (fs[] >> drule ptr_dalloca_runtime_affine_values >>
      disch_then drule >> simp[] >> disch_then drule >> simp[] >>
@@ -346,23 +346,23 @@ QED
 Theorem ptr_dalloca_runtime_static_next:
   inst.inst_opcode = ALLOCA /\ instt.inst_opcode = ASSIGN /\
   instt.inst_operands = [Lit pos] /\ instt.inst_outputs = inst.inst_outputs /\
-  ptr_dalloca_ghost_vars G tn.t_var s Gt tnt.t_var t /\
-  (!v site. FLOOKUP Gt v = SOME site ==> FLOOKUP TG v = NONE) /\
+  ptr_dalloca_ghost_vars G tn.t_var s target_prov tnt.t_var t /\
+  (!v site. FLOOKUP target_prov v = SOME site ==> FLOOKUP TG v = NONE) /\
   (!v site. FLOOKUP TG v = NONE /\ FLOOKUP G v = SOME site ==>
-     FLOOKUP Gt v = SOME site) /\
+     FLOOKUP target_prov v = SOME site) /\
   step_inst fuel C inst s = OK s' /\ step_inst fuelt Ct instt t = OK t' ==>
   ptr_dalloca_ghost_vars (step_prov PG G inst s') (step_taint inst s s' tn).t_var
     (s' with vs_inst_idx := SUC s.vs_inst_idx)
-    (step_prov PGt Gt instt t') (step_taint instt t t' tnt).t_var
+    (step_prov PGt target_prov instt t') (step_taint instt t t' tnt).t_var
     (t' with vs_inst_idx := SUC t.vs_inst_idx) /\
-  (!v site. FLOOKUP (step_prov PGt Gt instt t') v = SOME site ==>
+  (!v site. FLOOKUP (step_prov PGt target_prov instt t') v = SOME site ==>
      FLOOKUP (ptr_tagged_step token PT TG inst s') v = NONE) /\
   (!v site. FLOOKUP (ptr_tagged_step token PT TG inst s') v = NONE /\
      FLOOKUP (step_prov PG G inst s') v = SOME site ==>
-     FLOOKUP (step_prov PGt Gt instt t') v = SOME site)
+     FLOOKUP (step_prov PGt target_prov instt t') v = SOME site)
 Proof
   strip_tac >>
-  `out_prov PGt Gt instt t' = NONE /\ out_taint tnt instt t = {}` by
+  `out_prov PGt target_prov instt t' = NONE /\ out_taint tnt instt t = {}` by
     simp[out_prov_def, first_prov_def, op_prov_def, out_taint_def,
          eval_operand_def, op_taint_def] >>
   conj_tac
@@ -370,7 +370,7 @@ Proof
       irule ptr_dalloca_runtime_set_vars >> simp[] >>
       goal_assum (drule_at Any) >> simp[lookup_var_def] >>
       metis_tac[step_inst_preserves_lookup, lookup_var_def]) >>
-  `!v site. FLOOKUP Gt v = SOME site ==>
+  `!v site. FLOOKUP target_prov v = SOME site ==>
      FLOOKUP G v = SOME site /\ FLOOKUP TG v = NONE` by
     (fs[ptr_dalloca_ghost_vars_def] >> metis_tac[]) >>
   simp[ptr_tagged_step_def, step_prov_def, out_prov_def] >>
@@ -389,10 +389,10 @@ Theorem ptr_dalloca_runtime_next:
   ((inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) ==>
      ?a b. inst.inst_operands = [a;b]) /\
   (inst.inst_opcode = ASSIGN ==> ?op. inst.inst_operands = [op]) /\
-  ptr_dalloca_ghost_vars G tn.t_var s Gt tnt.t_var t /\
-  (!v site. FLOOKUP Gt v = SOME site ==> FLOOKUP TG v = NONE) /\
+  ptr_dalloca_ghost_vars G tn.t_var s target_prov tnt.t_var t /\
+  (!v site. FLOOKUP target_prov v = SOME site ==> FLOOKUP TG v = NONE) /\
   (!v site. FLOOKUP TG v = NONE /\ FLOOKUP G v = SOME site ==>
-     FLOOKUP Gt v = SOME site) /\
+     FLOOKUP target_prov v = SOME site) /\
   ptr_ledger_erases dyn births TG G /\
   ptr_mixed_vars births positions TG tn f g s t /\ s.vs_labels = t.vs_labels /\
   ((inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) ==>
@@ -425,18 +425,18 @@ Theorem ptr_dalloca_runtime_next:
   step_inst fuel C inst s = OK s' /\ step_inst fuelt Ct instt t = OK t' ==>
   ptr_dalloca_ghost_vars (step_prov PG G inst s') (step_taint inst s s' tn).t_var
     (s' with vs_inst_idx := SUC s.vs_inst_idx)
-    (step_prov PGt Gt instt t') (step_taint instt t t' tnt).t_var
+    (step_prov PGt target_prov instt t') (step_taint instt t t' tnt).t_var
     (t' with vs_inst_idx := SUC t.vs_inst_idx) /\
-  (!v site. FLOOKUP (step_prov PGt Gt instt t') v = SOME site ==>
+  (!v site. FLOOKUP (step_prov PGt target_prov instt t') v = SOME site ==>
      FLOOKUP (ptr_tagged_step token PT TG inst s') v = NONE) /\
   (!v site. FLOOKUP (ptr_tagged_step token PT TG inst s') v = NONE /\
      FLOOKUP (step_prov PG G inst s') v = SOME site ==>
-     FLOOKUP (step_prov PGt Gt instt t') v = SOME site)
+     FLOOKUP (step_prov PGt target_prov instt t') v = SOME site)
 Proof
   strip_tac
   >- (irule ptr_dalloca_runtime_static_next >> metis_tac[]) >>
   qpat_x_assum `instt = inst` SUBST_ALL_TAC >>
-  `!v site. FLOOKUP Gt v = SOME site ==>
+  `!v site. FLOOKUP target_prov v = SOME site ==>
      FLOOKUP G v = SOME site /\ FLOOKUP TG v = NONE` by
     (fs[ptr_dalloca_ghost_vars_def] >> metis_tac[]) >>
   drule_all ptr_dalloca_runtime_next_sites >>
