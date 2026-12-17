@@ -52,7 +52,7 @@ Ancestors
   (* O2 per-function passes between FmpLowering and FmpPrune *)
   o2MiddleStretch
   (* memory passes *)
-  loadElim o2DynRootsDefs loadElimRootDominance
+  loadElim o2DynRootsDefs loadElimRootDominance loadElimFrameVisits
   deadStoreElim
   memoryCopyElision
   (* dataflow-driven passes *)
