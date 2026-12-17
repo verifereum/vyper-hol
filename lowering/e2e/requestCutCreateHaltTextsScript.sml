@@ -1569,3 +1569,46 @@ val () = if List.all (fn c => is_const (fst (strip_comb c)))
 val () = if null (free_vars kept_pipeline_correct_text) andalso
             null (free_vars merged_run_bounded_text)
          then () else raise Fail "a closed text has a free variable";
+
+(* ===== Round 20: the same text for every stop kind =====
+   The block entry is left open: at a stop in the pseudo segment after the
+   PHIs (no body entry) the earlier states of the stop's visit are PARAM,
+   FMP_PARAM or RETPC_PARAM entries, where the memory fact holds outright. *)
+val focus_trace_gas_agree_any_stop_text = ``
+  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
+    (JointConfig stk PG G tn fn inst s oms om hs h) raw_slots sites unused /\
+  FLOOKUP blocks (p,d) =
+    SOME (bb,bt,ps,xs,ys,sched,in_state,h0,body_entry,pos,OK s,F,NONE) /\
+  keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))) /\
+  wkeys = FILTER (\key. MEM key keys)
+        (MAP (\i. (p,d,i.inst_id))
+          (FILTER (\i. i.inst_opcode = GAS)
+            (FST (SPLITP (\i. i.inst_opcode = INVOKE) (DROP pos ys))))) /\
+  n = MIN (LENGTH wkeys) (LENGTH unused) /\
+  resv = ZIP (TAKE n wkeys,TAKE n unused) /\
+  LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+    (MAP (ALOOKUP (obs ++ resv)) keys) raw /\
+  orc = (\key. case ALOOKUP (obs ++ ZIP (keys,raw)) key of
+                 NONE => 0w | SOME w => w) /\
+  ix < j /\
+  EL ix (dftGasFromListTraceDefs$trace_blocks [] 0 N C8 root_tf root_entry) =
+    ((p',d',inst'.inst_id),fn',inst',t) /\
+  ~lowered_mem_fact eom C8 fn' inst' t ==>
+  !bb' m.
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+    (EL m bb'.bb_instructions).inst_opcode = GAS /\
+    EVERY (\i. i.inst_opcode <> INVOKE)
+      (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions)) /\
+    LENGTH (FILTER (\i. i.inst_opcode = GAS)
+      (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))) <
+      LENGTH t.vs_gas_readings ==>
+    orc (p',d',(EL m bb'.bb_instructions).inst_id) =
+    case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                 (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))))
+              t.vs_gas_readings of
+      [] => 0w
+    | r :: _ => r``;
+val () = print_text "focus trace gas agreement, any stop" focus_trace_gas_agree_any_stop_text;
