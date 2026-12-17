@@ -212,8 +212,13 @@ fun config_parts eqn =
   let val args = snd (strip_comb (rhs eqn))
   in (rand (rator (lhs eqn)), el 5 args, el 7 args) end;
 
+(* The code generation side's predicate: a decode read keeps its own arm,
+   as in lowered_mem_ok. *)
+fun codegen_pred cpl = ``
+  \(fn:ir_function) i u. decode_read_at fn i u \/ source_memory_reads_disjoint ^cpl i u``;
+
 fun codegen_exempt cpl k fn0 s0 = ``
-  create_halt_exempt (\(fn:ir_function) i u. source_memory_reads_disjoint ^cpl i u) ^fn0
+  create_halt_exempt ^(codegen_pred cpl) ^fn0
     (^s0 with vs_outcomes := TAKE (LENGTH ^k.vs_requests - LENGTH ^s0.vs_requests) ^s0.vs_outcomes)``;
 
 (* No configuration at or before the one named by el is excused. *)
@@ -311,7 +316,7 @@ val window_common_text =
     val (cpl, k, fn0, s0) =
       (var_named window_hyps "cpl", var_named window_hyps "s",
        var_named window_hyps "fn0", var_named window_hyps "s0")
-    val M = ``\(fn:ir_function) i u. source_memory_reads_disjoint ^cpl i u``
+    val M = codegen_pred cpl
     val clip = ``^s0 with vs_outcomes := TAKE (LENGTH ^k.vs_requests - LENGTH ^s0.vs_requests) ^s0.vs_outcomes``
     val bb = mk_var ("bb", el 3 (fst (strip_fun (type_of ``create_halt_run``))))
   in ``
@@ -422,53 +427,43 @@ val window_inst_wf_text =
     EVERY inst_wf ^bb.bb_instructions``
   end;
 
-(* Monotonicity of the window run in its predicate, asking the implication
-   only where the predicate is consulted (creates and memory reads) and only
-   at states from which the run under the stronger predicate still holds. *)
-val mono_on_run_text =
-  let
-    val tys = fst (strip_fun (type_of ``create_halt_run``))
-    val (M1, M2, f, bb) =
-      (mk_var ("M1", el 1 tys), mk_var ("M2", el 1 tys),
-       mk_var ("fn", el 2 tys), mk_var ("bb", el 3 tys))
+(* The instance the two trace helpers need: from the chain's exemption at a
+   configuration to the code generation one, through create_halt_run_mono.
+   The ctx-wide EVERY inst_wf is a gained hypothesis. *)
+val instance_hyps = ``
+  ^consumer_hyps /\
+  EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions``;
+
+val mono_instance_text =
+  let val (cplan, t) = (var_named consumer_hyps "cplan", var_named consumer_hyps "t")
   in ``
-    !^M1 ^M2 ^f ^bb j tv1 tv2 s.
-      EVERY inst_wf ^bb.bb_instructions /\
-      (!i u tu.
-         u.vs_current_bb = s.vs_current_bb /\
-         u.vs_initial_fmp = s.vs_initial_fmp /\
-         get_instruction ^bb u.vs_inst_idx = SOME i /\
-         (MEM i.inst_opcode [CREATE; CREATE2] \/
-          Eff_MEMORY IN read_effects i.inst_opcode) /\
-         create_halt_run ^M1 ^f ^bb j tu u /\ ^M1 ^f i u ==>
-         ^M2 ^f i u) /\
-      tv2 SUBSET tv1 /\ create_halt_run ^M1 ^f ^bb j tv1 s ==>
-      create_halt_run ^M2 ^f ^bb j tv2 s``
+    ^instance_hyps /\
+    create_halt_exempt (lowered_mem_fact eom ctx) fn1
+      (s1 with vs_outcomes := TAKE (LENGTH ^t.vs_requests - LENGTH s1.vs_requests) s1.vs_outcomes) ==>
+    ^(codegen_exempt cplan t ``fn1:ir_function`` ``s1:venom_state``)``
   end;
 
-(* The instance the two trace helpers need: from the chain's exemption at a
-   configuration to the codegen one. The ctx-wide EVERY inst_wf is a gained
-   hypothesis; the last premise is the fact no hypothesis gives. *)
-val mono_instance_text =
+(* create_halt_run_mono's implication at the instance, for the excused
+   block of configuration j; the clipped state has s1's block and fmp. *)
+val mono_premise_text =
   let
+    val cplan = var_named consumer_hyps "cplan"
     val bb = mk_var ("bb", el 3 (fst (strip_fun (type_of ``create_halt_run``))))
   in ``
-    ^consumer_hyps /\
-    EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
-    (!^bb jx tu u i.
-       lookup_block s1.vs_current_bb fn1.fn_blocks = SOME ^bb /\
-       u.vs_current_bb = s1.vs_current_bb /\
-       u.vs_initial_fmp = s1.vs_initial_fmp /\
-       get_instruction ^bb u.vs_inst_idx = SOME i /\
-       create_halt_run (lowered_mem_fact eom ctx) fn1 ^bb jx tu u ==>
-       ~decodeAbortDefs$decode_read_at fn1 i u) /\
-    create_halt_exempt (lowered_mem_fact eom ctx) fn1
-      (s1 with vs_outcomes := TAKE (LENGTH t.vs_requests - LENGTH s1.vs_requests) s1.vs_outcomes) ==>
-    create_halt_exempt (\(fn:ir_function) i u. source_memory_reads_disjoint cplan i u) fn1
-      (s1 with vs_outcomes := TAKE (LENGTH t.vs_requests - LENGTH s1.vs_requests) s1.vs_outcomes)``
+    ^instance_hyps /\ lookup_block s1.vs_current_bb fn1.fn_blocks = SOME ^bb ==>
+    EVERY inst_wf ^bb.bb_instructions /\
+    !i u. u.vs_current_bb = s1.vs_current_bb /\
+          u.vs_initial_fmp = s1.vs_initial_fmp /\
+          get_instruction ^bb u.vs_inst_idx = SOME i /\
+          ~MEM i.inst_opcode [RETURNDATACOPY; REVERT] /\
+          lowered_mem_fact eom ctx fn1 i u ==>
+          decode_read_at fn1 i u \/ source_memory_reads_disjoint ^cplan i u``
   end;
 
-val () = List.app (uncurry print_text)
+(* The exemption the window arm consumes. *)
+val window_exempt_text = List.last (strip_conj window_hyps);
+
+val all_texts =
   [("request_cut_dft_cfg_invariants", dft_cfg_invariants_text),
    ("request_cut_covered_invariants", covered_invariants_text),
    ("request_cut_recording_through_o1", recording_through_o1_text),
@@ -489,6 +484,22 @@ val () = List.app (uncurry print_text)
    ("request_cut_frontier_guards_reloc", frontier_guards_text),
    ("request_cut_retained_memory_guard", retained_guard_text),
    ("window arm: EVERY inst_wf for the excused block", window_inst_wf_text),
-   ("create_halt_run monotone on the run", mono_on_run_text),
-   ("monotonicity instance for the trace helpers", mono_instance_text)];
+   ("monotonicity instance for the trace helpers", mono_instance_text),
+   ("create_halt_run_mono's implication at the instance", mono_premise_text),
+   ("exemption the window arm consumes", window_exempt_text)];
+
+val () = List.app (uncurry print_text) all_texts;
+
+(* Which texts hand the code generation predicate to create_halt_exempt or
+   create_halt_run; the signed link must not be one of them. *)
+fun sees_codegen_pred t =
+  can (find_term (fn x => is_abs x andalso
+                   can (find_term (same_const ``decode_read_at``)) x andalso
+                   can (find_term (same_const ``source_memory_reads_disjoint``)) x)) t;
+
+val () = List.app (fn (l, t) =>
+  if sees_codegen_pred t then print ("SEES CODEGEN PREDICATE: " ^ l ^ "\n") else ()) all_texts;
+
+val () = if sees_codegen_pred signed_link_exempting
+         then raise Fail "the signed link sees the code generation predicate" else ();
 
