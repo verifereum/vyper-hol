@@ -7,6 +7,8 @@ Ancestors
   fmpWfDefs fmpStageOpBase fmpStageOpBaseActual fmpLowerSequenceExec
   decodeAbortDefs decodeStopReach ptrStaticDiscipline ptrDiscipline pointerConfinedDefs
   unitShapeDefs o2UnitShapeDefs venomExecSemantics venomInst venomState list finite_map words
+  fmpStageOpFrame fmpStageOpCode fmpStageOpSimPureScalar
+  o1LowerDloadRelocationKernel o1LowerDloadShared
   fmpStageDallocaMarks fmpStageFmpSteps fmpRestoreEraseShape cfgDefs unitMemInv passSimulationDefs
   pred_set arithmetic fmpReclaimDefs fmpSourceSiteCuts fmpRestoreEraseProps
   livenessDefs While
@@ -305,4 +307,96 @@ Proof
       gvs[fmp_frontier_rel_def] >> decide_tac) >>
   DISJ2_TAC >> conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl [`dst`, `id`, `target`] >> rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
+Theorem fmp_stretch_clean_scalar_step:
+  fmp_stretch_root D X X' vs' fmp eom /\ ctx.ctx_entry = X.ctx_entry /\
+  (!zs. ?stk_zs. stack_gas_variant stk stk_zs /\
+     frame_reachable (fmp_src_root vs' fmp (p ++ zs)) X stk_zs PG G tn
+       fn inst (s with vs_gas_readings := zs)) /\
+  frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
+  source_frame_sites (w2n fmp) stk PG G fn s /\
+  active_inst fn inst s /\ ~s.vs_halted /\
+  s.vs_gas_readings = t.vs_gas_readings /\
+  MEM inst.inst_opcode [MUL; Div; Mod; SDIV; SMOD; Exp; ADDMOD; MULMOD;
+    SLT; SGT; ISZERO; AND; OR; XOR; NOT; SIGNEXTEND; BYTE; OFFSET] /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn' PG G tn s t fl /\
+  step_inst k X inst s = r /\ terminates r ==>
+  ?s1 t1. r = OK s1 /\ active_inst fn' inst t /\ step_inst k X' inst t = OK t1 /\
+    s1.vs_gas_readings = t1.vs_gas_readings /\ s1.vs_fmp = s.vs_fmp /\
+    fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+      (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
+      PG (step_prov PG G inst s1) (step_taint inst s s1 tn)
+      (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx) fl /\
+    source_frame_sites (w2n fmp) stk PG (step_prov PG G inst s1)
+      fn (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+Proof
+  strip_tac >>
+  drule decodeStopReachTheory.frame_reachable_while_unrestricted >> strip_tac >>
+  drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
+  drule fmp_stretch_root_wf >> strip_tac >>
+  drule_all fmp_stretch_source_sites_static >> strip_tac >>
+  drule_all fmp_source_erased_reachable >> strip_tac >>
+  drule source_frame_sites_bounds >> strip_tac >>
+  `!b z. MEM (SOME (b,z)) PG /\ 0 < z ==> b + z <= fmp_frame_base (w2n fmp) stk` by
+    fs[EVERY_MEM] >>
+  `fmp_stage_input D X (fmp_src_root vs' fmp gs)` by fs[fmp_stretch_root_def] >>
+  `opaque_use_ok fn /\ (fn_is_context_entry ctx fn ==> entry_fn_no_params fn)` by
+    (fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
+     res_tac >> gvs[o1_fn_shape_at_def, fn_shape_ok_at_def, fn_is_context_entry_def]) >>
+  qpat_x_assum `fmp_stage_input _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_stage_input_def, o1_static_inv_def]) >>
+  rename1 `EVERY (fn_static_ptr_ok ptrs) X.ctx_functions` >>
+  `taint_ok fn tn inst s` by metis_tac[ptr_state_ok_def] >>
+  `pre_fmp_opcode inst.inst_opcode` by fs[MEM, pre_fmp_opcode_def] >>
+  `~is_terminator inst.inst_opcode /\
+    ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; SETFMP]` by
+    fs[MEM, is_terminator_def] >>
+  `FDOM G SUBSET fn_pv ptrs fn` by
+    (drule fmp_stage_prov_support >> disch_then (qspec_then `ptrs` mp_tac) >> simp[]) >>
+  `ptr_use_static_ok ptrs (fn_pv ptrs fn) inst` by
+    (irule fmp_static_use_retained >> fs[EVERY_MEM] >>
+     metis_tac[active_inst_mem_fn_insts]) >>
+  qpat_assum `fmp_focus_rel_at infos ctx runner seed D sm _ _ eom _ elo lo F fn fn' PG G tn s t fl`
+    (strip_assume_tac o REWRITE_RULE [fmp_focus_rel_at_def]) >>
+  `active_inst fn' inst t` by
+    (mp_tac (Q.INST [`fn` |-> `fn`, `fn'` |-> `fn'`, `inst` |-> `inst`,
+      `s` |-> `s`, `t` |-> `t`, `restored` |-> `F`, `tv` |-> `tn.t_var`,
+      `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n (fmp:256 word)`,
+      `eb` |-> `fmp_frame_base (w2n (fmp:256 word)) stk`, `elo` |-> `elo`, `lo` |-> `lo`,
+      `sm` |-> `sm`, `PG` |-> `PG`, `G` |-> `G`,
+      `infos` |-> `infos`, `ctx` |-> `ctx`, `runner` |-> `runner`, `seed` |-> `seed`]
+        fmp_frame_target_inst_at) >>
+     simp[] >> fs[MEM]) >>
+  drule_all fmp_focus_clean_scalar_update >>
+  disch_then (qspec_then `X'` strip_assume_tac) >>
+  qpat_x_assum `r = _` SUBST_ALL_TAC >>
+  qabbrev_tac `s1 = update_var out x s` >>
+  qabbrev_tac `t1 = update_var out y t` >>
+  `step_inst k X inst s = OK s1 /\ inst.inst_opcode <> INVOKE` by fs[] >>
+  `fmp_stage_lowered infos ctx runner fn fn'` by fs[fmp_frame_rel_at_def] >>
+  drule_all fmp_stretch_source_next_sites >> strip_tac >>
+  `fmp_frame_rel_at infos ctx runner seed sm (w2n vs'.vs_initial_fmp) (w2n fmp)
+     (fmp_frame_base (w2n fmp) stk) elo lo F fn fn'
+     PG (step_prov PG G inst s1) (step_taint inst s s1 tn).t_var
+     (s1 with vs_inst_idx := SUC s.vs_inst_idx) (t1 with vs_inst_idx := SUC t.vs_inst_idx)` by
+    (mp_tac (Q.INST [`fn` |-> `fn`, `fn'` |-> `fn'`, `inst` |-> `inst`,
+       `s` |-> `s`, `t` |-> `t`, `s1` |-> `s1`, `t1` |-> `t1`, `tn` |-> `tn`,
+       `fmp0` |-> `w2n vs'.vs_initial_fmp`, `raw0` |-> `w2n (fmp:256 word)`,
+       `eb` |-> `fmp_frame_base (w2n (fmp:256 word)) stk`, `elo` |-> `elo`, `lo` |-> `lo`,
+       `sm` |-> `sm`, `PG` |-> `PG`, `G` |-> `G`,
+       `infos` |-> `infos`, `ctx` |-> `ctx`, `runner` |-> `runner`, `seed` |-> `seed`]
+         fmp_frame_ordinary_suc) >>
+     impl_tac >-
+       (simp[Abbr `s1`, Abbr `t1`, update_var_def, FLOOKUP_UPDATE] >> rpt conj_tac
+        >- metis_tac[] >>
+        rpt strip_tac >> gvs[op_taint_def, FLOOKUP_UPDATE, fmp_value_rel_def,
+                             ld_value_agree_scalar, update_var_def]) >>
+     simp[]) >>
+  qexistsl_tac [`s1`, `t1`] >> simp[] >>
+  simp[fmp_focus_rel_at_def] >>
+  fs[Abbr `s1`, Abbr `t1`, update_var_def, o1LowerDloadSharedTheory.ld_shared_agree_def] >>
+  gvs[]
 QED
