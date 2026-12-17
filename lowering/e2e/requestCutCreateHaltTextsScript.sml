@@ -13,7 +13,7 @@ Ancestors
   guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
   decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
-  fnBlockBodySteps codegenSymRel asmSymSem
+  fnBlockBodySteps codegenSymRel asmSymSem asmOptimizer asmSymBridge
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -936,3 +936,173 @@ End
            (LENGTH s.vs_requests + LENGTH s.vs_outcomes) h
            (own_decode_read_result off read_size w smid)
 *)
+
+(* ===== Round 8: one general read trace, two instances =====
+   No definition is made here. The general trace is the free variable
+   asm_own_read_trace: its defining equations, the instance lemma, the window
+   instance, the transport statements and the redrafted read are checked as
+   terms. A definition would state the equations below with it as a constant. *)
+
+(* The general definition: the exit is a predicate on the program and the step
+   result, the condition at a read a predicate on the state. *)
+val read_trace_def_text = ``
+  (!Exit Cond p env own s.
+     asm_own_read_trace Exit Cond p env own 0 s =
+       ?n. Exit p (sym_steps_own p env own n s)) /\
+  (!Exit Cond p env own h s.
+     asm_own_read_trace Exit Cond p env own (SUC h) s =
+       ((?n. Exit p (sym_steps_own p env own n s)) \/
+        ?n a off read_size stk.
+          sym_steps_own p env own n s = SymOK a /\
+          a.sym_base.as_pc < LENGTH p /\
+          EL a.sym_base.as_pc p = own_decode_read_opcode read_size /\
+          a.sym_stack = MAP Val (own_decode_read_args off read_size) ++ stk /\
+          Cond a /\
+          !w. asm_own_read_trace Exit Cond p env own h
+                (own_decode_read_result off read_size w a)))``;
+
+fun protected_exit rq = ``\p r. ?out. r = SymRevert out /\
+  out.sym_base.as_requests = ^rq /\ out.sym_base.as_returndata = []``;
+fun protected_cond rq = ``\a:sym_state. a.sym_base.as_requests = ^rq``;
+
+(* The instance lemma: the protected trace keeps its text and is the general
+   trace at the revert exit with exact requests and empty returndata. *)
+val protected_instance_text = ``
+  !p env own rq h s.
+    asm_own_protected_trace p env own rq h s <=>
+    asm_own_read_trace ^(protected_exit ``rq:call_request list``)
+      ^(protected_cond ``rq:call_request list``) p env own h s``;
+
+(* The window instance: a revert or a fault whose requests are a prefix of RQ,
+   the requests at the halting create, or arrival at a CREATE/CREATE2 with
+   LENGTH RQ requests recorded, so the create records request LENGTH RQ.
+   Nothing reads the requests at a read, so its condition is T. *)
+fun window_exit rq = ``\p r.
+  (?out. r = SymRevert out /\ isPREFIX out.sym_base.as_requests ^rq) \/
+  (?out. r = SymFault out /\ isPREFIX out.sym_base.as_requests ^rq) \/
+  (?c. r = SymOK c /\ c.sym_base.as_pc < LENGTH p /\
+       MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
+       LENGTH c.sym_base.as_requests = LENGTH ^rq)``;
+val window_cond = ``\a:sym_state. T``;
+val window_instance_text = ``
+  !RQ p env own h s.
+    asm_own_window_trace RQ p env own h s <=>
+    asm_own_read_trace ^(window_exit ``RQ:call_request list``) ^window_cond
+      p env own h s``;
+
+(* Transport statements on the general form. *)
+val read_trace_prepend_text = ``
+  sym_steps_own p env own n s = SymOK t /\
+  asm_own_read_trace Exit Cond p env own h t ==>
+  asm_own_read_trace Exit Cond p env own h s``;
+
+val read_trace_mono_text = ``
+  asm_own_read_trace Exit Cond p env own h s /\ h <= h' ==>
+  asm_own_read_trace Exit Cond p env own h' s``;
+
+(* Closure of the two predicates between programs p and q, with Mark the
+   opcodes at which a hand-off relation is supplied. *)
+fun closed_between Mark p q = ``
+  (!r. Exit ^p r ==> sym_terminal r \/ ?a. r = SymOK a) /\
+  (!r r'. sym_terminal r /\ sym_result_rel r r' /\ Exit ^p r ==> Exit ^q r') /\
+  (!a. Exit ^p (SymOK a) ==>
+       a.sym_base.as_pc < LENGTH ^p /\ ^Mark (EL a.sym_base.as_pc ^p)) /\
+  (!a b. Exit ^p (SymOK a) /\ b.sym_base.as_pc < LENGTH ^q /\
+         EL b.sym_base.as_pc ^q = EL a.sym_base.as_pc ^p /\
+         b.sym_base.as_requests = a.sym_base.as_requests ==> Exit ^q (SymOK b)) /\
+  (!a b. a.sym_base.as_requests = b.sym_base.as_requests /\ Cond a ==> Cond b)``;
+
+val read_marks = ``\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3"``;
+val closed_all = ``!p q. ^(closed_between read_marks ``p:asm_inst list`` ``q:asm_inst list``)``;
+
+val read_trace_handoffs_text = ``
+  !p q env own R Exit Cond Mark.
+    (!n u v. R u v ==>
+      (!a. sym_steps_own p env own n u = SymOK a /\
+           a.sym_base.as_pc < LENGTH p /\ Mark (EL a.sym_base.as_pc p) ==>
+         ?m b. sym_steps_own q env own m v = SymOK b /\
+               b.sym_base.as_pc < LENGTH q /\
+               EL b.sym_base.as_pc q = EL a.sym_base.as_pc p /\ R a b) /\
+      (sym_terminal (sym_steps_own p env own n u) ==>
+         ?m. sym_result_rel (sym_steps_own p env own n u)
+                            (sym_steps_own q env own m v))) /\
+    (!a b. R a b ==> a.sym_base.as_requests = b.sym_base.as_requests) /\
+    (!a b off read_size stk.
+       R a b /\ a.sym_stack = MAP Val (own_decode_read_args off read_size) ++ stk /\
+       a.sym_base.as_pc < LENGTH p /\ EL a.sym_base.as_pc p = own_decode_read_opcode read_size /\
+       b.sym_base.as_pc < LENGTH q /\ EL b.sym_base.as_pc q = own_decode_read_opcode read_size ==>
+       ?rest. b.sym_stack = MAP Val (own_decode_read_args off read_size) ++ rest /\
+         !w. R (own_decode_read_result off read_size w a)
+               (own_decode_read_result off read_size w b)) /\
+    (!read_size. Mark (own_decode_read_opcode read_size)) /\
+    ^(closed_between ``Mark:asm_inst -> bool`` ``p:asm_inst list`` ``q:asm_inst list``) ==>
+    !h u v. R u v /\ asm_own_read_trace Exit Cond p env own h u ==>
+            asm_own_read_trace Exit Cond q env own h v``;
+
+val read_trace_merge_jumpdests_text = ``
+  !p. asm_static_wf p ==>
+    asm_static_wf (FST (merge_jumpdests p)) /\
+    !Exit Cond env own h start.
+      ^closed_all /\
+      asm_own_read_trace Exit Cond p env own h (sym_init start) ==>
+      asm_own_read_trace Exit Cond (FST (merge_jumpdests p)) env own h (sym_init start)``;
+
+val read_trace_finalizer_text = ``
+  asm_opt_finalizer rp p = SOME q /\ asm_static_wf p /\ start.as_pc = 0 /\
+  ^closed_all /\
+  asm_own_read_trace Exit Cond p env own h (sym_init start) ==>
+  asm_own_read_trace Exit Cond q env own h (sym_init start)``;
+
+(* The replay: CExit is the concrete exit; the closure is that a symbolic exit
+   at step n is a concrete exit at step n from every related start. *)
+val read_trace_replay_text = ``
+  !h ss. asm_static_wf q /\
+    (!n ss b. Exit q (sym_steps_own q env own n ss) /\
+       asm_sym_rel_own (SND (compute_label_offsets q)) q env own b ss ==>
+       CExit (asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q n b)) /\
+    asm_own_read_trace Exit Cond q env own h ss ==>
+    ?k. !b.
+      asm_sym_rel_own (SND (compute_label_offsets q)) q env own b ss ==>
+      ?n. n <= k /\
+          CExit (asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q n b)``;
+
+(* The producer of h: a window walk never passes its create, so
+   j - s.vs_inst_idx bounds the excused reads left, and the trace is monotone
+   in h. *)
+val halt_run_index_text = ``
+  !tv s. create_halt_run M fn bb j tv s ==> s.vs_inst_idx <= j``;
+
+(* The redrafted protected read: the opcode fact for the decode premise, the
+   window from the read, and the window trace after it for every word. *)
+val window_read_text =
+  let
+    val (hyp, c) = dest_imp read_opcode_text
+    val (evs, body) = strip_exists c
+    val smid = el 3 evs and off = el 4 evs and read_size = el 5 evs
+    val [p, env, own, s, fnv, i] =
+      map (var_named read_opcode_text) ["p", "env", "own", "s", "fn", "i"]
+    val bbv = mk_var ("bb", optionSyntax.dest_option (snd (strip_fun (type_of ``lookup_block``))))
+    val window =
+      ``~(^s).vs_call_ctx.cc_static /\ ~M ^fnv ^i ^s /\
+        lookup_block (^s).vs_current_bb (^fnv).fn_blocks = SOME ^bbv /\
+        create_halt_run M ^fnv ^bbv j {} ^s``
+    val trace =
+      ``?RQ. isPREFIX (^s).vs_requests RQ /\
+          !w. asm_own_read_trace ^(window_exit ``RQ:call_request list``) ^window_cond
+                ^p ^env ^own (j - (^s).vs_inst_idx)
+                (own_decode_read_result ^off ^read_size w ^smid)``
+  in mk_imp (mk_conj (hyp, window), list_mk_exists (evs, mk_conj (body, trace))) end;
+
+val round8_texts =
+  [("asm_own_read_trace equations (definition text)", read_trace_def_text),
+   ("asm_own_protected_trace instance", protected_instance_text),
+   ("window instance (abbreviation text)", window_instance_text),
+   ("asm_own_read_trace_prepend", read_trace_prepend_text),
+   ("asm_own_read_trace_mono", read_trace_mono_text),
+   ("asm_own_read_trace_if_handoffs", read_trace_handoffs_text),
+   ("merge_jumpdests_own_read_trace_wf", read_trace_merge_jumpdests_text),
+   ("asm_opt_finalizer_own_read_trace", read_trace_finalizer_text),
+   ("asm_own_read_trace_replay_within", read_trace_replay_text),
+   ("create_halt_run_index_le", halt_run_index_text),
+   ("protected read with its window trace", window_read_text)];
+val () = List.app (uncurry print_text) round8_texts;
