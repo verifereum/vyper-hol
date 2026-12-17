@@ -10,13 +10,6 @@ Ancestors
 val _ = Parse.hide "tops";
 val _ = Parse.hide "body";
 
-Theorem comp_ignore_bind_return_unit[local]:
-  comp_ignore_bind (m:unit compiler) (comp_return ()) = m
-Proof
-  simp[FUN_EQ_THM, comp_ignore_bind_def, comp_bind_def, comp_return_def,
-       pairTheory.ELIM_UNCURRY, pairTheory.PAIR_FST_SND_EQ, oneTheory.one]
-QED
-
 Theorem compile_generate_deploy_prefix_split[local]:
   compile_generate_deploy has rt imm args sz ifns env ss pay nr key trans =
   comp_ignore_bind

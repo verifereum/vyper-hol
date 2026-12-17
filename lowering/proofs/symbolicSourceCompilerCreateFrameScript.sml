@@ -39,8 +39,9 @@ Proof
   Cases_on `salt` >> simp[compile_create_salt_def, symbolic_frame_lower_value]
 QED
 
-Theorem symbolic_frame_create_blueprint_args:
-  (!opc ops. symbolic_frame R (emit_op opc ops)) /\
+Theorem symbolic_frame_create_blueprint_args_memory_ops:
+  (!ops. symbolic_frame R (emit_op MLOAD ops)) /\
+  (!ops. symbolic_frame R (emit_op ADD ops)) /\
   symbolic_frame R (emit_inst INVALID [] []) /\
   (!copy vv. symbolic_frame R (compile_snapshot_vv cenv copy vv)) /\
   (!n. symbolic_frame R (compile_alloc_buffer n)) /\
@@ -60,8 +61,22 @@ Proof
   rw[compile_create_blueprint_args_def] >> frame_tac
 QED
 
-Theorem symbolic_frame_create_snapshot:
+Theorem symbolic_frame_create_blueprint_args:
   (!opc ops. symbolic_frame R (emit_op opc ops)) /\
+  symbolic_frame R (emit_inst INVALID [] []) /\
+  (!copy vv. symbolic_frame R (compile_snapshot_vv cenv copy vv)) /\
+  (!n. symbolic_frame R (compile_alloc_buffer n)) /\
+  (!dst rows. symbolic_frame R (compile_abi_encode_values_to_buf cenv dst rows)) /\
+  (!vv. symbolic_frame R (unwrap_value cenv vv)) /\
+  (!e. MEM e es ==> symbolic_frame R (cfn cenv (expr_type e) e)) ==>
+  symbolic_frame R (compile_create_blueprint_args cfn cenv raw later_es es)
+Proof
+  strip_tac >> irule symbolic_frame_create_blueprint_args_memory_ops >> simp[]
+QED
+
+Theorem symbolic_frame_create_snapshot_memory_ops:
+  (!ops. symbolic_frame R (emit_op MLOAD ops)) /\
+  (!ops. symbolic_frame R (emit_op ADD ops)) /\
   (!n. symbolic_frame R (compile_alloc_buffer n)) /\
   (!p d n loc. symbolic_frame R (compile_slot_to_memory p d n loc)) /\
   (!b a p d n off. symbolic_frame R (compile_imm_copy_to_memory b a p d n off)) /\
@@ -74,8 +89,20 @@ Proof
   rename1 `vv_location vv = SOME loc` >> Cases_on `loc` >> simp[]
 QED
 
-Theorem symbolic_frame_raw_create:
+Theorem symbolic_frame_create_snapshot:
   (!opc ops. symbolic_frame R (emit_op opc ops)) /\
+  (!n. symbolic_frame R (compile_alloc_buffer n)) /\
+  (!p d n loc. symbolic_frame R (compile_slot_to_memory p d n loc)) /\
+  (!b a p d n off. symbolic_frame R (compile_imm_copy_to_memory b a p d n off)) /\
+  (!d s n. symbolic_frame R (compile_copy_memory_dynamic d s n)) ==>
+  symbolic_frame R (compile_create_snapshot cenv vv ty)
+Proof
+  strip_tac >> irule symbolic_frame_create_snapshot_memory_ops >> simp[]
+QED
+
+Theorem symbolic_frame_raw_create_memory_ops:
+  (!ops. symbolic_frame R (emit_op MLOAD ops)) /\
+  (!ops. symbolic_frame R (emit_op ADD ops)) /\
   symbolic_frame R (cfn cenv (expr_type bytecode) bytecode) /\
   symbolic_frame R (lower_value cfn cenv (expr_type value) value) /\
   (!vv ty. symbolic_frame R (compile_create_snapshot cenv vv ty)) /\
@@ -93,6 +120,22 @@ Proof
   match_mp_tac symbolic_frame_bind >> conj_tac
   >- (IF_CASES_TAC >> frame_tac) >>
   simp[pairTheory.FORALL_PROD] >> frame_tac
+QED
+
+Theorem symbolic_frame_raw_create:
+  (!opc ops. symbolic_frame R (emit_op opc ops)) /\
+  symbolic_frame R (cfn cenv (expr_type bytecode) bytecode) /\
+  symbolic_frame R (lower_value cfn cenv (expr_type value) value) /\
+  (!vv ty. symbolic_frame R (compile_create_snapshot cenv vv ty)) /\
+  (!n. symbolic_frame R (compile_alloc_buffer n)) /\
+  (!d s n. symbolic_frame R (compile_copy_memory_dynamic d s n)) /\
+  symbolic_frame R (compile_create_ctor_args cfn cenv es) /\
+  (!dst rows. symbolic_frame R (compile_abi_encode_values_to_buf cenv dst rows)) /\
+  symbolic_frame R (compile_create_salt cfn cenv salt) /\
+  (!p n v s b. symbolic_frame R (compile_create_dispatch p n v s b)) ==>
+  symbolic_frame R (compile_raw_create cfn cenv bytecode value es salt rof)
+Proof
+  strip_tac >> irule symbolic_frame_raw_create_memory_ops >> simp[]
 QED
 
 Theorem symbolic_frame_blueprint_offset[local]:

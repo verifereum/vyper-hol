@@ -1,61 +1,64 @@
 Theory loweringCallOpcodes
 Ancestors list pair vyperAST exprLowering compileEnv context venomInst
   loweringShapeDefs loweringShapeProps exprCallbackContracts supportedExprTraverse
+  exprValueWrapperStateProps
   ctorCallFreeRules ctorCallFreeValues ctorCallFreeCallbacks
-  loweringCallArgsOpcodes loweringExtCallOpcodes builtinSystem ctorCallFreeOps
+  loweringCallArgsOpcodes loweringExtCallOpcodes loweringCreateOpcodes builtinSystem ctorCallFreeOps
 
 Theorem opcode_every_intcall:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
-         opc <> CREATE /\ opc <> CREATE2 ==> P opc) /\ P INVOKE /\
+         opc <> CREATE /\ opc <> CREATE2 /\
+         (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc) /\ P INVOKE /\
   (!e ty st. MEM e (omitted_defaults ce (nsid_to_string id) (LENGTH args)) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (cfn (cenv_without_defaults ce (nsid_to_string id)) ty e st)))) /\
-  (!e ty st. MEM e args ==> EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts (SND (cfn ce ty e st)))) ==>
-  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+      (state_inst_suffix prefix_len (SND (cfn (cenv_without_defaults ce (nsid_to_string id)) ty e st)))) /\
+  (!e ty st. MEM e args ==> EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND (cfn ce ty e st)))) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (compile_call cfn ce rt ty (IntCall abstract id) args d st)))
+      (state_inst_suffix prefix_len (SND (compile_call cfn ce rt ty (IntCall abstract id) args d st)))
 Proof
   strip_tac >>
   qabbrev_tac `info = ce.ce_func_info (nsid_to_string id)` >>
   PairCases_on `info` >>
   qpat_x_assum `Abbrev _`
     (assume_tac o GSYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  `!ops n st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+  `!ops n st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (emit_multi_op INVOKE ops n st)))` by
-    simp[every_state_insts_emit_multi_op, mk_inst_def] >>
+      (state_inst_suffix prefix_len (SND (emit_multi_op INVOKE ops n st)))` by
+    simp[every_state_insts_emit_multi_op_suffix, mk_inst_def] >>
   simp[compile_call_def] >> rpt strip_tac >>
   rpt (FIRST [pairarg_tac >> gvs[], IF_CASES_TAC >> gvs[], CASE_TAC >> gvs[]]) >>
   metis_tac[UNDISCH opcode_every_alloc_buffer,
     UNDISCH opcode_every_stage_intcall_args,
     UNDISCH opcode_every_store_multi_results,
-    opcode_every_emit_op, opcode_every_emit_void, SND]
+    opcode_every_emit_op_suffix, opcode_every_emit_void_suffix, SND]
 QED
 
 Theorem opcode_every_extcall:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
-         opc <> CREATE /\ opc <> CREATE2 ==> P opc) /\ P RETURNDATACOPY /\
-  (!e ty st. MEM e args ==> EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts (SND (cfn ce ty e st)))) ==>
-  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+         opc <> CREATE /\ opc <> CREATE2 /\
+         (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc) /\ P RETURNDATACOPY /\
+  (!e ty st. MEM e args ==> EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND (cfn ce ty e st)))) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (compile_call cfn ce rt ty
+      (state_inst_suffix prefix_len (SND (compile_call cfn ce rt ty
         (ExtCall static skip (name,tys,ret) kws) args d st)))
 Proof
   strip_tac >> Cases_on `args`
   >- (simp[compile_call_def] >> rpt strip_tac >> pairarg_tac >> gvs[] >>
-      `P INVALID` by simp[] >> metis_tac[opcode_every_emit_inst, SND]) >>
+      `P INVALID` by simp[] >> metis_tac[opcode_every_emit_inst_suffix, SND]) >>
   rename1 `h::t` >>
   `!e ety. MEM e (h::t) ==> !st.
-    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (lower_value cfn ce ety e st)))` by
+      (state_inst_suffix prefix_len (SND (lower_value cfn ce ety e st)))` by
     (rpt gen_tac >> strip_tac >> ho_match_mp_tac every_state_insts_lower_value >>
      simp[UNDISCH opcode_every_unwrap_value]) >>
-  `!st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts (SND
+  `!st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND
       (compile_ext_call_args cfn ce (DROP (LENGTH tys) t)
         (MAP (lowered_value_type ce) (TAKE (LENGTH tys) t))
         (TAKE (LENGTH tys) t) st)))` by
@@ -64,8 +67,8 @@ Proof
        `DROP (LENGTH tys) t`] (UNDISCH opcode_every_ext_call_args)) >>
      rpt strip_tac >>
      first_x_assum irule >> metis_tac[rich_listTheory.MEM_TAKE, MEM]) >>
-  `!st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts (SND
+  `!st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND
       (compile_ext_call_kwargs cfn ce ret kws (DROP (LENGTH tys) t) st)))` by
     (ho_match_mp_tac (Q.SPECL [`DROP (LENGTH tys) t`, `kws`, `cfn`, `ce`, `ret`]
        (UNDISCH opcode_every_ext_call_kwargs)) >> rpt strip_tac >>
@@ -73,90 +76,94 @@ Proof
   simp[compile_call_def] >> rpt strip_tac >>
   rpt (FIRST [pairarg_tac >> gvs[], IF_CASES_TAC >> gvs[], BasicProvers.FULL_CASE_TAC >> gvs[]]) >>
   `P GAS` by simp[] >>
-  metis_tac[opcode_every_external_call_kwargs, opcode_every_emit_op, SND]
+  metis_tac[opcode_every_external_call_kwargs, opcode_every_emit_op_suffix, SND]
 
 QED
 
 Theorem opcode_every_send:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
-         opc <> CREATE /\ opc <> CREATE2 ==> P opc) /\
-  (!e ty st. MEM e args ==> EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts (SND (cfn ce ty e st)))) ==>
-  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+         opc <> CREATE /\ opc <> CREATE2 /\
+         (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc) /\
+  (!e ty st. MEM e args ==> EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND (cfn ce ty e st)))) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (compile_call cfn ce rt ty (Send gas) args d st)))
+      (state_inst_suffix prefix_len (SND (compile_call cfn ce rt ty (Send gas) args d st)))
 Proof
   strip_tac >>
   `!e ety. MEM e (args) ==> !st.
-    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (lower_value cfn ce ety e st)))` by
+      (state_inst_suffix prefix_len (SND (lower_value cfn ce ety e st)))` by
     (rpt gen_tac >> strip_tac >> ho_match_mp_tac every_state_insts_lower_value >>
      simp[UNDISCH opcode_every_unwrap_value]) >>
   simp[compile_call_def] >> rpt strip_tac >>
   rpt (FIRST [pairarg_tac >> gvs[], IF_CASES_TAC >> gvs[],
     BasicProvers.FULL_CASE_TAC >> gvs[]]) >>
   `P INVALID /\ P CALL /\ P ASSERT` by simp[] >>
-  metis_tac[opcode_every_emit_op, opcode_every_emit_void, opcode_every_emit_inst, SND]
+  metis_tac[opcode_every_emit_op_suffix, opcode_every_emit_void_suffix, opcode_every_emit_inst_suffix, SND]
 
 QED
 
 Theorem opcode_every_raw_revert_data[local]:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
-         opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
-  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+         opc <> CREATE /\ opc <> CREATE2 /\
+         (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (compile_raw_revert data st)))
+      (state_inst_suffix prefix_len (SND (compile_raw_revert data st)))
 Proof
   strip_tac >> simp[compile_raw_revert_def] >>
-  rpt (FIRST [ho_match_mp_tac every_state_insts_bind >> conj_tac,
-    ho_match_mp_tac every_state_insts_ignore_bind >> conj_tac,
-    gen_tac, CHANGED_TAC (simp[opcode_every_emit_op, opcode_every_emit_inst])])
+  rpt (FIRST [ho_match_mp_tac every_state_insts_bind_suffix >> conj_tac,
+    ho_match_mp_tac every_state_insts_ignore_bind_suffix >> conj_tac,
+    gen_tac, CHANGED_TAC (simp[opcode_every_emit_op_suffix, opcode_every_emit_inst_suffix])])
 QED
 
 Theorem opcode_every_raw_revert:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
-         opc <> CREATE /\ opc <> CREATE2 ==> P opc) /\
-  (!e ty st. MEM e args ==> EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts (SND (cfn ce ty e st)))) ==>
-  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+         opc <> CREATE /\ opc <> CREATE2 /\
+         (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc) /\
+  (!e ty st. MEM e args ==> EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND (cfn ce ty e st)))) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (compile_call cfn ce rt ty RawRevert args d st)))
+      (state_inst_suffix prefix_len (SND (compile_call cfn ce rt ty RawRevert args d st)))
 Proof
   strip_tac >>
   `!e ety. MEM e (args) ==> !st.
-    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (lower_value cfn ce ety e st)))` by
+      (state_inst_suffix prefix_len (SND (lower_value cfn ce ety e st)))` by
     (rpt gen_tac >> strip_tac >> ho_match_mp_tac every_state_insts_lower_value >>
      simp[UNDISCH opcode_every_unwrap_value]) >>
   simp[compile_call_def] >> rpt strip_tac >>
   rpt (FIRST [pairarg_tac >> gvs[], BasicProvers.FULL_CASE_TAC >> gvs[]]) >>
   `P INVALID` by simp[] >>
-  metis_tac[UNDISCH opcode_every_raw_revert_data, opcode_every_emit_inst, SND]
+  metis_tac[UNDISCH opcode_every_raw_revert_data, opcode_every_emit_inst_suffix, SND]
 
 QED
 
 Theorem opcode_every_raw_log:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
-         opc <> CREATE /\ opc <> CREATE2 ==> P opc) /\
+         opc <> CREATE /\ opc <> CREATE2 /\
+         (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc) /\
   (!e ty st. MEM e (args ++ FLAT (MAP raw_log_topic_exprs args)) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts (SND (cfn ce ty e st)))) ==>
-  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND (cfn ce ty e st)))) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (compile_call cfn ce rt ty RawLog args d st)))
+      (state_inst_suffix prefix_len (SND (compile_call cfn ce rt ty RawLog args d st)))
 Proof
   strip_tac >>
   `!e ety. MEM e (args ++ FLAT (MAP raw_log_topic_exprs args)) ==> !st.
-    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (lower_value cfn ce ety e st)))` by
+      (state_inst_suffix prefix_len (SND (lower_value cfn ce ety e st)))` by
     (rpt gen_tac >> strip_tac >> ho_match_mp_tac every_state_insts_lower_value >>
      simp[UNDISCH opcode_every_unwrap_value]) >>
   `!topic_expr. MEM topic_expr args ==> !st.
-    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts (SND
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND
       (compile_multi_exprs cfn ce (raw_log_topic_exprs topic_expr) st)))` by
     (rpt gen_tac >> strip_tac >>
      ho_match_mp_tac (Q.SPECL [`raw_log_topic_exprs topic_expr`, `cfn`, `ce`]
@@ -169,55 +176,58 @@ Proof
     BasicProvers.FULL_CASE_TAC >> gvs[]]) >>
   `P INVALID /\ P MLOAD /\ P ADD /\ P MSTORE /\ P LOG` by simp[] >>
   metis_tac[UNDISCH opcode_every_alloc_buffer,
-    opcode_every_emit_op, opcode_every_emit_void, opcode_every_emit_inst, SND]
+    opcode_every_emit_op_suffix, opcode_every_emit_void_suffix, opcode_every_emit_inst_suffix, SND]
 
 QED
 
 Theorem opcode_every_raw_call_outbuf[local]:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
-         opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
-  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+         opc <> CREATE /\ opc <> CREATE2 /\
+         (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (compile_raw_call_outbuf n st)))
+      (state_inst_suffix prefix_len (SND (compile_raw_call_outbuf n st)))
 Proof
   strip_tac >> simp[compile_raw_call_outbuf_def] >>
-  rpt (FIRST [ho_match_mp_tac every_state_insts_bind >> conj_tac,
-    ho_match_mp_tac every_state_insts_ignore_bind >> conj_tac,
+  rpt (FIRST [ho_match_mp_tac every_state_insts_bind_suffix >> conj_tac,
+    ho_match_mp_tac every_state_insts_ignore_bind_suffix >> conj_tac,
     IF_CASES_TAC, gen_tac,
-    CHANGED_TAC (simp[every_state_insts_return, opcode_every_emit_op,
+    CHANGED_TAC (simp[every_state_insts_return_suffix, opcode_every_emit_op_suffix,
                       UNDISCH opcode_every_alloc_buffer])])
 QED
 
 Theorem opcode_every_raw_call_finish[local]:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
-         opc <> CREATE /\ opc <> CREATE2 ==> P opc) /\ P RETURNDATACOPY ==>
-  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+         opc <> CREATE /\ opc <> CREATE2 /\
+         (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc) /\ P RETURNDATACOPY ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (compile_raw_call_finish to data len gas value ct
+      (state_inst_suffix prefix_len (SND (compile_raw_call_finish to data len gas value ct
                            n rof out out_ptr st)))
 Proof
   strip_tac >> Cases_on `ct` >> Cases_on `rof` >>
   Cases_on `n > 0` >> simp[compile_raw_call_finish_def] >>
-  rpt (FIRST [ho_match_mp_tac every_state_insts_bind >> conj_tac,
-    ho_match_mp_tac every_state_insts_ignore_bind >> conj_tac, gen_tac,
-    CHANGED_TAC (simp[every_state_insts_return, every_state_insts_fresh_label,
-      every_state_insts_new_block, opcode_every_emit_op, opcode_every_emit_void,
-      opcode_every_emit_inst, UNDISCH opcode_every_alloc_buffer,
-      outcomes_free_compile_select])])
+  rpt (FIRST [ho_match_mp_tac every_state_insts_bind_suffix >> conj_tac,
+    ho_match_mp_tac every_state_insts_ignore_bind_suffix >> conj_tac, gen_tac,
+    CHANGED_TAC (simp[every_state_insts_return_suffix, every_state_insts_fresh_label_suffix,
+      every_state_insts_new_block_suffix, opcode_every_emit_op_suffix, opcode_every_emit_void_suffix,
+      opcode_every_emit_inst_suffix, UNDISCH opcode_every_alloc_buffer,
+      outcomes_free_compile_select_suffix])])
 QED
 
 Theorem opcode_every_msg_data_to_memory[local]:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
-         opc <> CREATE /\ opc <> CREATE2 ==> P opc) ==>
-  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+         opc <> CREATE /\ opc <> CREATE2 /\
+         (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (compile_msg_data_to_memory st)))
+      (state_inst_suffix prefix_len (SND (compile_msg_data_to_memory st)))
 Proof
   strip_tac >> simp[compile_msg_data_to_memory_def, compile_alloc_dynamic_def] >>
-  rpt (FIRST [ho_match_mp_tac every_state_insts_bind >> conj_tac,
-    ho_match_mp_tac every_state_insts_ignore_bind >> conj_tac, gen_tac,
-    CHANGED_TAC (simp[every_state_insts_return, opcode_every_emit_op,
-                      opcode_every_emit_void])])
+  rpt (FIRST [ho_match_mp_tac every_state_insts_bind_suffix >> conj_tac,
+    ho_match_mp_tac every_state_insts_ignore_bind_suffix >> conj_tac, gen_tac,
+    CHANGED_TAC (simp[every_state_insts_return_suffix, opcode_every_emit_op_suffix,
+                      opcode_every_emit_void_suffix])])
 QED
 
 Theorem snd_same_state[local]:
@@ -227,33 +237,34 @@ Proof
 QED
 
 Theorem opcode_every_default_gas[local]:
-  P GAS /\ EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+  P GAS /\ EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
   EVERY (\i. P i.inst_opcode)
-    (state_insts (SND (case gas of NONE => emit_op GAS [] st | SOME g => (g,st))))
+    (state_inst_suffix prefix_len (SND (case gas of NONE => emit_op GAS [] st | SOME g => (g,st))))
 Proof
-  Cases_on `gas` >> simp[opcode_every_emit_op]
+  Cases_on `gas` >> simp[opcode_every_emit_op_suffix]
 QED
 
 Theorem opcode_every_raw_call[local]:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
-         opc <> CREATE /\ opc <> CREATE2 ==> P opc) /\ P RETURNDATACOPY /\
-  (!e ty st. MEM e args ==> EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts (SND (cfn ce ty e st)))) ==>
-  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+         opc <> CREATE /\ opc <> CREATE2 /\
+         (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc) /\ P RETURNDATACOPY /\
+  (!e ty st. MEM e args ==> EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND (cfn ce ty e st)))) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (compile_call cfn ce rt ty
+      (state_inst_suffix prefix_len (SND (compile_call cfn ce rt ty
         (if with_calldata then RawCallCalldataTarget flags else RawCallTarget flags)
         args d st)))
 Proof
   strip_tac >>
   `!e ety. MEM e args ==> !st.
-    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts (SND (lower_value cfn ce ety e st)))` by
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND (lower_value cfn ce ety e st)))` by
     (rpt gen_tac >> strip_tac >> ho_match_mp_tac every_state_insts_lower_value >>
      simp[UNDISCH opcode_every_unwrap_value]) >>
   `!kw st. (!e. MEM e kw ==> MEM e args) ==>
-      EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-      EVERY (\i. P i.inst_opcode) (state_insts (SND
+      EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+      EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND
         (compile_ext_call_kwargs cfn ce NoneT flags.rcf_kws kw st)))` by
     (rpt gen_tac >> strip_tac >>
      qspecl_then [`kw`, `flags.rcf_kws`, `cfn`, `ce`, `NoneT`]
@@ -265,71 +276,86 @@ Proof
   `P INVALID /\ P GAS /\ P MLOAD /\ P ADD` by simp[] >>
   rpt (qpat_x_assum `_ = (_,_)`
     (SUBST1_TAC o SYM o PURE_REWRITE_RULE [pairTheory.SND] o Q.AP_TERM `SND`)) >>
-  rpt (FIRST [irule opcode_every_raw_call_finish,
-              irule opcode_every_raw_call_outbuf,
-              irule opcode_every_msg_data_to_memory,
+  qpat_assum `!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
+      opc <> CREATE /\ opc <> CREATE2 /\
+      (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc`
+    (fn base => rpt (FIRST
+      [irule (MP (CONV_RULE (REWR_CONV (GSYM AND_IMP_INTRO)) opcode_every_raw_call_finish) base),
+       irule (MP opcode_every_raw_call_outbuf base),
+       irule (MP opcode_every_msg_data_to_memory base),
               irule opcode_every_default_gas,
-              irule opcode_every_emit_inst, irule opcode_every_emit_op,
+              irule opcode_every_emit_inst_suffix, irule opcode_every_emit_op_suffix,
               qpat_assum `!kw st'. _ ==> _ ==> EVERY _
-                (state_insts (SND (compile_ext_call_kwargs _ _ _ _ kw st')))` irule,
+                (state_inst_suffix prefix_len (SND (compile_ext_call_kwargs _ _ _ _ kw st')))` irule,
               qpat_assum `!e ety. _ ==> !st'. _ ==> EVERY _
-                (state_insts (SND (lower_value _ _ ety e st')))` irule] >> simp[])
+                (state_inst_suffix prefix_len (SND (lower_value _ _ ety e st')))` irule] >> simp[]))
 QED
 
 Theorem opcode_every_selfdestruct[local]:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
-         opc <> CREATE /\ opc <> CREATE2 ==> P opc) /\
-  (!e ty st. MEM e args ==> EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts (SND (cfn ce ty e st)))) ==>
-  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+         opc <> CREATE /\ opc <> CREATE2 /\
+         (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc) /\
+  (!e ty st. MEM e args ==> EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND (cfn ce ty e st)))) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (compile_call cfn ce rt ty SelfDestructTarget args d st)))
+      (state_inst_suffix prefix_len (SND (compile_call cfn ce rt ty SelfDestructTarget args d st)))
 Proof
   strip_tac >>
   `!e ety. MEM e args ==> !st.
-    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts (SND (lower_value cfn ce ety e st)))` by
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND (lower_value cfn ce ety e st)))` by
     (rpt gen_tac >> strip_tac >> ho_match_mp_tac every_state_insts_lower_value >>
      simp[UNDISCH opcode_every_unwrap_value]) >>
   simp[compile_call_def, compile_selfdestruct_def] >> rpt strip_tac >>
   rpt (FIRST [pairarg_tac >> gvs[], BasicProvers.FULL_CASE_TAC >> gvs[]]) >>
   `P INVALID /\ P SELFDESTRUCT` by simp[] >>
-  metis_tac[SND, opcode_every_emit_inst, opcode_every_emit_void, MEM]
+  metis_tac[SND, opcode_every_emit_inst_suffix, opcode_every_emit_void_suffix, MEM]
 QED
 
 Theorem opcode_every_call:
   (!opc. opc <> RETURNDATACOPY /\ opc <> INVOKE /\
-         opc <> CREATE /\ opc <> CREATE2 ==> P opc) /\
+         opc <> CREATE /\ opc <> CREATE2 /\
+         (allow_params \/ opc <> PARAM /\ opc <> RETPC_PARAM /\ opc <> FMP_PARAM) ==> P opc) /\
   P INVOKE /\ P RETURNDATACOPY /\
-  ~expr_create_root (Call ann target args d) /\
+  (expr_create_root (Call ann target args d) ==> P CREATE /\ P CREATE2) /\
   (!id abstract. target = IntCall abstract id ==>
     !e ty st. MEM e (omitted_defaults ce (nsid_to_string id) (LENGTH args)) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (cfn (cenv_without_defaults ce (nsid_to_string id)) ty e st)))) /\
+      (state_inst_suffix prefix_len (SND (cfn (cenv_without_defaults ce (nsid_to_string id)) ty e st)))) /\
   (!e ty st. MEM e (call_callback_children args d) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts st) ==>
-    EVERY (\i. P i.inst_opcode) (state_insts (SND (cfn ce ty e st)))) ==>
-  !st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
+    EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len (SND (cfn ce ty e st)))) ==>
+  !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
     EVERY (\i. P i.inst_opcode)
-      (state_insts (SND (compile_call cfn ce rt ty target args d st)))
+      (state_inst_suffix prefix_len (SND (compile_call cfn ce rt ty target args d st)))
 Proof
-  strip_tac >> Cases_on `target` >> gvs[expr_create_root_def] >>
+  disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
+  Cases_on `target` >> gvs[expr_create_root_def] >>
+  all_tac >~ [`compile_call _ _ _ _ (CreateTarget _ _ _ _) _ _ _`] >-
+    (simp[compile_call_def, dalloca_windows_state_wrappers] >>
+     rpt strip_tac >> irule opcode_every_create_call >>
+     simp[] >> conj_tac
+     >- (fs[call_callback_children_def] >> metis_tac[MEM_APPEND]) >>
+     qexists_tac `allow_params` >> first_assum ACCEPT_TAC) >>
   all_tac >~ [`compile_call _ _ _ _ (ExtCall _ _ signature _) _ _ _`] >-
-    (PairCases_on `signature` >> ho_match_mp_tac opcode_every_extcall >> simp[] >>
-     rpt strip_tac >> first_x_assum irule >>
-     gvs[call_callback_children_def] >> metis_tac[MEM_APPEND]) >>
+    (PairCases_on `signature` >> ho_match_mp_tac opcode_every_extcall >> simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     fs[call_callback_children_def] >> metis_tac[MEM_APPEND]) >>
   all_tac >~ [`compile_call _ _ _ _ (RawCallTarget _) _ _ _`] >-
     (ho_match_mp_tac (SIMP_RULE (srw_ss()) []
-        (Q.INST [`with_calldata` |-> `F`] opcode_every_raw_call)) >> simp[] >>
+        (Q.INST [`with_calldata` |-> `F`] opcode_every_raw_call)) >> simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
      gvs[call_callback_children_def] >> metis_tac[MEM_APPEND]) >>
   all_tac >~ [`compile_call _ _ _ _ (RawCallCalldataTarget _) _ _ _`] >-
     (ho_match_mp_tac (SIMP_RULE (srw_ss()) []
-        (Q.INST [`with_calldata` |-> `T`] opcode_every_raw_call)) >> simp[] >>
+        (Q.INST [`with_calldata` |-> `T`] opcode_every_raw_call)) >> simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
      gvs[call_callback_children_def] >> metis_tac[MEM_APPEND]) >>
   FIRST [ho_match_mp_tac opcode_every_intcall, ho_match_mp_tac opcode_every_extcall,
     ho_match_mp_tac opcode_every_send, ho_match_mp_tac opcode_every_raw_log,
     ho_match_mp_tac opcode_every_raw_revert, ho_match_mp_tac opcode_every_selfdestruct] >>
-  simp[] >> rpt strip_tac >> first_x_assum irule >>
-  gvs[call_callback_children_def] >> metis_tac[MEM_APPEND]
+  simp[] >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  map_every qx_gen_tac [`e`, `ety`, `s`] >> strip_tac >>
+  qpat_assum `!e ty st. MEM e (call_callback_children args d) ==> _`
+    (qspecl_then [`e`, `ety`, `s`] match_mp_tac) >>
+  simp[call_callback_children_def, MEM_APPEND]
 QED
