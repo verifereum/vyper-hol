@@ -1,19 +1,16 @@
 (* First failure in the common dynamic-array guards, or entry to the loop arm. *)
 Theory abiDecodeRejectArrayPrefix
 Ancestors
-  abiDecodeRejectArrayLayout abiDecodeRejectArrayCountLoad abiDecodeRejectArraySpan
+  abiDecodeRejectArrayCountLoad abiDecoderDynarrayMemoryPrefix abiDecoderArrayLoopInit
+  abiDecoderPrimitiveArrayMemoryInit abiDecoderBulk abiDecoderIndexInit
+  exprLoweringProps exprSimAbiDecodeWidthBoundary abiMalformedNavigation
+  stateRelProj allocaSiteResource abiDecodePtrMemberFrame abiDecoderContract
+  fragExec compileEnv venomInst venomState decodeAbortDefs bodyPtrDefs
+  finite_map emitHelperProps loweringStateRelDefs abiEncoder externalEntryShape rich_list
   abiDecodeRejectBulkDomain abiMalformedAggregateFirstBadChild
   abiDecoderRecursiveArray abiMalformedBoundedContract abiDecoderCoherence
   abiMalformedRecursiveInterface valueEncodingProps fragGasOriginPtr
-  abiDecoderReentry exprLowering contractABI vyperABI words list arithmetic
-
-(* Use the exact closed propositions that FirstFailure will discharge. *)
-val (layout_cut, _) =
-  boolSyntax.dest_conj (#1 (boolSyntax.dest_imp (concl malformed_dynarray_guard_layout)));
-val (head_cut, load_imp) = boolSyntax.dest_imp (concl malformed_dynarray_head_load_outcome);
-val (load_cut, _) = boolSyntax.dest_imp load_imp;
-val (compare_cut, abort_imp) = boolSyntax.dest_imp (concl malformed_dynarray_compare_span_abort);
-val (abort_cut, _) = boolSyntax.dest_imp abort_imp;
+  abiDecoderReentry exprLowering contractABI vyperABI vyperTypeSystem words list arithmetic
 
 (* Notation for the selected arm of malformed_aggregate_first_bad_child. *)
 val abi_view = ``\a q. if is_dynamic a then DROP q (xs:word8 list)
@@ -61,29 +58,77 @@ val member_scan = ``\ce e f par b v0 ts.
   (^member_meta) ce e f par v0 ts i /\
   (^member_bad) ce e f b ((^head_prefix) e ts i) (EL i ts)``;
 
+
+Theorem absolute_dynarray_guard_contained[local]:
+  compile_abi_decode_to_buf dst (Var src) MLOAD (Lit 0w) (Var hi)
+     (DecDynArray ei stride mem_sz elem_dyn cap) st = ((),en) /\
+  fn_has_code st en func ==>
+  ?addr sp.
+    abi_decode_dynarray_memory_prefix (Var src) (Lit 0w) (Var hi)
+      cap stride st = (addr,sp) /\ fn_has_code st sp func
+Proof
+  strip_tac >>
+  `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
+  Cases_on `elem_dyn \/ dec_info_needs_clamp ei`
+  >- (drule_all abi_decode_memory_loop_array_trace >> strip_tac >>
+      drule abi_decode_memory_array_loop_init_trace >> strip_tac >>
+      drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
+      drule_all abi_decode_array_header_shape >> strip_tac >>
+      drule abi_decode_index_init_shape >> strip_tac >>
+      `cs_extends loop_st en` by
+        metis_tac[cj 1 (cj 3 compile_abi_decode_labels), pairTheory.SND] >>
+      gns[inst_extends_def] >>
+      `cs_extends st guard_st /\ cs_extends guard_st header_st /\
+       cs_extends header_st loop_st` by
+        (rpt conj_tac >> irule cs_extends_same_block >> simp[IS_PREFIX_APPEND]) >>
+      `cs_extends guard_st en` by metis_tac[cs_extends_trans] >>
+      metis_tac[fn_has_code_split]) >>
+  fs[] >>
+  qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[abi_decode_bulk_phases, comp_bind_def] >>
+  pairarg_tac >> strip_tac >> gvs[] >>
+  drule_all abi_decode_bulk_body_shape >> strip_tac >>
+  drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
+  rename1 `abi_decode_bulk_body _ _ _ _ _ _ sp = ((),en)` >>
+  `cs_extends sp en` by
+    (irule cs_extends_same_block >> fs[inst_extends_def, IS_PREFIX_APPEND, APPEND_ASSOC] >>
+     simp[GSYM APPEND_ASSOC, IS_PREFIX_APPEND]) >>
+  `cs_extends st sp` by
+    (irule cs_extends_same_block >> fs[inst_extends_def, IS_PREFIX_APPEND]) >>
+  simp[] >> metis_tac[fn_has_code_split]
+QED
+
 Theorem malformed_dynarray_prefix_or_bulk_joint:
-  ^layout_cut ==> ^head_cut ==> ^load_cut ==> ^compare_cut ==> ^abort_cut ==>
   abi_decoder_coherent ce env sf (ArrayT ty (Dynamic cap)) (ArrayTV tv (Dynamic cap)) /\
   abi_decode_bytes_widths env (ArrayT ty (Dynamic cap)) /\
   type_to_abi_dec_info sf ce (ArrayT ty (Dynamic cap)) =
     DecDynArray ei stride mem_sz elem_dyn cap /\
-  compile_abi_decode_to_buf (Var output) pos MLOAD (Var source) hi
+  compile_abi_decode_to_buf (Var output) (Var src) MLOAD (Lit 0w) (Var hi)
     (DecDynArray ei stride mem_sz elem_dyn cap) st = ((),en) /\
   fn_has_code st en func /\
   (?av. has_type (vyper_to_abi_type env (ArrayT ty (Dynamic cap))) av) /\
   assignable_type env (ArrayT ty (Dynamic cap)) /\
   type_memory_size (ArrayTV tv (Dynamic cap)) < dimword(:256) /\
   abi_size_bound sf (ArrayT ty (Dynamic cap)) < dimword(:256) /\
-  abi_malformed_entry H0 ctx func cenv cx es st
-    (abi_malformed_scratch_sites st en func) dstid live
-    (Var source) hi pos (Var output) B L xs p d
+  stmt_state_rel H0 ctx func cenv cx es s /\
+  abi_malformed_destination func cenv es.scopes dstid d
     (type_memory_bytes ce (ArrayT ty (Dynamic cap))) s /\
+  FLOOKUP s.vs_allocas live = SOME (B,sz) /\
+  FLOOKUP G src = SOME (B,sz) /\ FLOOKUP G hi = SOME (B,sz) /\ 0 < sz /\
+  p <= L /\ L <= sz /\ mem_bytes_at B L s.vs_memory = xs /\
+  abi_decoder_operand_live st.cs_next_var (Var src) /\
+  abi_decoder_operand_live st.cs_next_var (Var hi) /\
+  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
+  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM src i.inst_outputs) /\
+  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM hi i.inst_outputs) /\
+  (!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb ==>
+     anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) hi) /\
   ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts /\
   ~(^abi_ok) env (ArrayT ty (Dynamic cap)) (DROP p xs) /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ abi_decode_ptr_window G tn s source (n2w B) L /\
-  op_prov G pos = NONE /\ op_taint tn pos = {} /\
-  op_prov G hi = NONE /\ op_taint tn hi = {} /\ allocas_from lo s ==>
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\
+  abi_decode_ptr_window G tn s src (n2w (B+p)) (L-p) /\
+  lookup_var hi s = SOME (n2w (B+L)) /\ op_taint tn (Var hi) = {} ==>
   (?u H z.
     u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
     u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
@@ -94,21 +139,49 @@ Theorem malformed_dynarray_prefix_or_bulk_joint:
     n <= cap /\ p+32+n*stride <= L /\
     (^member_scan) ce env sf (ArrayT ty (Dynamic cap)) (p+32) 32 (REPLICATE n ty))
 Proof
-  BETA_TAC >> ntac 5 disch_tac >> disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
-  `hi <> Lit 0w /\ p < dimword(:256) /\ abi_malformed_allocated_window live B L xs s`
-    by fs[abi_malformed_entry_def] >>
-  `mem_bytes_at B L s.vs_memory = xs /\ B+L < dimword(:256)`
-    by fs[abi_malformed_allocated_window_def] >>
-  `LENGTH xs = L /\ L < dimword(:256)` by
+  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `alloca_inv s /\ s.vs_alloca_next < 2 ** 254` by
+    fs[stmt_state_rel_def, alloca_room_def] >>
+  `B+sz <= s.vs_alloca_next` by metis_tac[alloca_site_registered_below] >>
+  `B+sz < 2 ** 254 /\ B+L < dimword (:256) /\ p <= sz /\ p < dimword (:256)` by
+    (fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+  `LENGTH xs = L /\ L < dimword (:256)` by
     (conj_tac >- metis_tac[LENGTH_mem_bytes_at] >> decide_tac) >>
-  drule_all malformed_dynarray_guard_layout >> strip_tac >>
+  `d+type_memory_bytes ce (ArrayT ty (Dynamic cap)) <= s.vs_alloca_next` by
+    (qpat_assum `abi_malformed_destination _ _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [abi_malformed_destination_def]) >>
+     drule_all alloca_site_registered_below >> decide_tac) >>
+  `abi_decoder_coherent ce env sf ty tv` by fs[abi_decoder_coherent_array_iff] >>
+  `cap*stride < 2 ** 254` by
+    (drule abi_decoder_coherent_header >> simp_tac bool_ss [abi_decoder_header_def] >>
+     strip_tac >>
+     `stride = abi_member_head_size (vyper_to_abi_type env ty)` by
+       fs[type_to_abi_dec_info_def] >>
+     `assignable_type env ty` by fs[assignable_type_def] >>
+     `stride <= type_memory_bytes ce ty` by metis_tac[abi_decode_embedded_head_le_memory] >>
+     `cap*stride <= cap*type_memory_bytes ce ty` by simp[LE_MULT_LCANCEL] >>
+     qpat_assum `d+type_memory_bytes _ _ <= _` (mp_tac o SRULE [type_memory_bytes_def]) >> decide_tac) >>
+  `cap < dimword (:256)` by metis_tac[abi_decoder_coherent_array_capacity] >>
+  drule_all absolute_dynarray_guard_contained >> strip_tac >>
+  qabbrev_tac `n = w2n (mload (B+p) s)` >>
+  `n = w2n (mload (B+p) s) /\ B+L <= s.vs_alloca_next` by
+    (simp[Abbr `n`] >> decide_tac) >>
   drule_all malformed_dynarray_head_load_outcome >>
   disch_then (qspec_then `PG`
     (DISJ_CASES_THEN2 (fn th => disj1_tac >> ACCEPT_TAC th) STRIP_ASSUME_TAC)) >>
-  qabbrev_tac `n = w2n (mload (B+p) s)` >>
-  Cases_on `n <= cap /\ p+32+n*stride <= L`
-  >- (qpat_x_assum `n <= cap /\ _` strip_assume_tac >>
-      `n = w2n (mload (B+p) s)` by simp[Abbr `n`] >>
+  `n = abi_head_word (DROP p xs)` by
+        (`mem_bytes_at B L (abi_decode_source MLOAD s) = xs` by simp[abi_decode_source_def] >>
+         drule_all abi_checked_offset_load >>
+         `B+p < dimword (:256)` by decide_tac >>
+         disch_then (CONJUNCTS_THEN2
+           (mp_tac o Q.AP_TERM `w2n:bytes32 -> num`) assume_tac) >>
+         `w2n (n2w (B+p):bytes32) = B+p /\
+          w2n (n2w (abi_head_word (DROP p xs)):bytes32) = abi_head_word (DROP p xs)` by
+           (conj_tac >> PURE_REWRITE_TAC [w2n_n2w] >> irule LESS_MOD >> first_assum ACCEPT_TAC) >>
+         simp_tac bool_ss [abi_decode_load_def] >>
+         qpat_assum `w2n (n2w (B+p):bytes32) = _` (pure_once_rewrite_tac o single) >>
+         qpat_assum `w2n (n2w (abi_head_word _):bytes32) = _` (pure_once_rewrite_tac o single) >>
+         qpat_assum `n = w2n (mload _ s)` (pure_once_rewrite_tac o single) >> simp_tac bool_ss []) >>
       drule_all_then assume_tac malformed_dynarray_passing_not_bulk >>
       disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
       conj_tac >- first_assum ACCEPT_TAC >> qexists_tac `n` >>
@@ -130,29 +203,5 @@ Proof
       qpat_assum `~(LENGTH xs < p+32)` (rewrite_tac o single) >>
       qpat_assum `~(cap < n)` (rewrite_tac o single) >>
       simp_tac bool_ss [LET_THM] >>
-      disch_then (fn th => ACCEPT_TAC (List.last (CONJUNCTS th)))) >>
-  disj1_tac >>
-  `cap < dimword(:256)` by metis_tac[abi_decoder_coherent_array_capacity] >>
-  `cap*stride < dimword(:256)` by
-    (qpat_assum `abi_decoder_coherent _ _ _ (ArrayT _ _) _`
-       (strip_assume_tac o REWRITE_RULE[abi_decoder_coherent_array_iff]) >>
-     `stride = abi_member_head_size (vyper_to_abi_type env ty)` by
-       (qpat_assum `type_to_abi_dec_info _ _ (ArrayT _ _) = _`
-          (strip_assume_tac o SIMP_RULE (srw_ss()) [type_to_abi_dec_info_def]) >>
-        qpat_assum `abi_decoder_coherent _ _ _ ty _`
-          (mp_then Any mp_tac abi_decoder_coherent_header) >>
-        simp[abi_decoder_header_def]) >>
-     drule_all abi_malformed_array_capacity >>
-     simp[vyperASTTheory.bound_case_def]) >>
-  `n <= cap ==> n*stride < dimword(:256) /\ L < p+32+n*stride` by
-    (strip_tac >> `n*stride <= cap*stride` by simp[LE_MULT_RCANCEL] >> decide_tac) >>
-  `p+32 < dimword(:256)` by decide_tac >>
-  `!op. op IN {head;cnt;hi} ==> op_prov H op = NONE /\ op_taint z op = {}` by
-    simp[DISJ_IMP_THM] >>
-  qunabbrev_tac `n` >>
-  drule_all malformed_dynarray_compare_span_abort >>
-  disch_then (qspec_then `PG`
-    (qx_choose_then `u` (qx_choose_then `HG` (qx_choose_then `tz` strip_assume_tac)))) >>
-  qexistsl_tac [`u`,`HG`,`tz`] >> simp[] >>
-  rpt gen_tac >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]
+      disch_then (fn th => ACCEPT_TAC (List.last (CONJUNCTS th)))
 QED
