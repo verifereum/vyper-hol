@@ -8,9 +8,7 @@ Theorem le_compute_action_join_input:
   wf_function fn /\ MEM bb fn.fn_blocks /\
   le_fold_preserves ctx bb.bb_instructions k /\
   FLOOKUP (unwrap_load_lattice
-    (df_boundary NONE (load_analyze ctx fn) bb.bb_label)) k = SOME xs /\
-  compute_phi_action m (cfg_analyze fn) (load_analyze ctx fn) k lbl inst = SOME pa /\
-  pa.pa_join_lbl = bb.bb_label ==>
+    (df_boundary NONE (load_analyze ctx fn) bb.bb_label)) k = SOME xs ==>
   FLOOKUP (le_input_map fn (load_analyze ctx fn) bb.bb_label) k = SOME xs
 Proof
   strip_tac >>

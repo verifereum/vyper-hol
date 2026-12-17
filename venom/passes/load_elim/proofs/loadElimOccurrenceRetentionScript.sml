@@ -34,9 +34,7 @@ Theorem le_action_capture_block_retention:
   wf_function fn /\ MEM bb fn.fn_blocks /\
   FLOOKUP (unwrap_load_lattice
     (df_boundary NONE (load_analyze ctx fn) bb.bb_label)) k = SOME xs /\
-  MEM a xs /\ MEM b xs /\ a <> b /\
-  compute_phi_action m (cfg_analyze fn) (load_analyze ctx fn) k lbl inst = SOME pa /\
-  pa.pa_join_lbl = bb.bb_label ==>
+  MEM a xs /\ MEM b xs /\ a <> b ==>
   ?ys. 1 < LENGTH ys /\
     !n. n <= LENGTH bb.bb_instructions ==>
       FLOOKUP (unwrap_load_lattice
@@ -92,8 +90,7 @@ Theorem le_action_full_suffix_retention:
   FLOOKUP (unwrap_load_lattice
     (df_boundary NONE (load_analyze ctx fn) (LAST (j::post)))) k = SOME ops /\
   MEM a ops /\ MEM b ops /\ a <> b /\
-  compute_phi_action m (cfg_analyze fn) (load_analyze ctx fn) k lbl inst = SOME pa /\
-  pa.pa_join_lbl = j /\ MEM bb fn.fn_blocks /\ MEM bb.bb_label (j::post) ==>
+  MEM bb fn.fn_blocks /\ MEM bb.bb_label (j::post) ==>
   ?ys. 1 < LENGTH ys /\
     !n. n <= LENGTH bb.bb_instructions ==>
       FLOOKUP (unwrap_load_lattice
@@ -136,8 +133,7 @@ Theorem le_action_partial_suffix_retention:
   FLOOKUP (unwrap_load_lattice
     (df_at NONE (load_analyze ctx fn) (LAST (j::post)) 0)) k = SOME ops /\
   MEM a ops /\ MEM b ops /\ a <> b /\
-  compute_phi_action m (cfg_analyze fn) (load_analyze ctx fn) k lbl inst = SOME pa /\
-  pa.pa_join_lbl = j /\ MEM bb fn.fn_blocks /\
+  MEM bb fn.fn_blocks /\
   MEM bb.bb_label (FRONT (j::post)) ==>
   ?ys. 1 < LENGTH ys /\
     !n. n <= LENGTH bb.bb_instructions ==>

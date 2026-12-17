@@ -222,3 +222,28 @@ Proof
      disch_then (qspecl_then [`bb`, `i'`, `v`] mp_tac) >> gvs[]) >>
   gvs[le_occ_wrote_def] >> metis_tac[]
 QED
+
+Theorem le_valid_route_blocks:
+  !es. EVERY (le_occ_valid C fn) es ==>
+  EVERY (\l. ?bb. MEM bb fn.fn_blocks /\ bb.bb_label = l) (le_occ_route es)
+Proof
+  Induct >> simp[le_occ_route_def] >> Cases_on `h` >>
+  simp[le_occ_route_def, le_occ_valid_def] >>
+  metis_tac[livenessTransferProofsTheory.lookup_block_mem]
+QED
+
+Theorem le_occ_prefix_route_blocks:
+  le_occ_prefix C fn s0 es i s ==>
+  EVERY (\l. ?bb. MEM bb fn.fn_blocks /\ bb.bb_label = l) (le_occ_route es)
+Proof
+  metis_tac[le_occ_prefix_valid, le_valid_route_blocks]
+QED
+
+Theorem le_route_phi_split:
+  !es. MEM lbl (le_occ_route es) ==>
+  ?before after bb u v.
+    es = before ++ [PhiOcc bb u v] ++ after /\ bb.bb_label = lbl
+Proof
+  Induct >- simp[le_occ_route_def] >> Cases_on `h` >>
+  simp[le_occ_route_def] >> metis_tac[APPEND, APPEND_ASSOC]
+QED

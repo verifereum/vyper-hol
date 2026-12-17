@@ -4,7 +4,7 @@ Ancestors
   loadElimNormalizeAvailability loadElimReachableNormalize loadElimReachableSSA
   simplifyCfgPhiRepair simplifyCfgStruct
   simplifyCfgWfssa venomExecProofs venomWf venomInst list rich_list
-  loadElimActionPlacement loadElimOccurrenceCoverage mem2varBlockSimHelpers
+  loadElimOccurrenceCoverage mem2varBlockSimHelpers
 
 Theorem le_occ_assign_crossing:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\

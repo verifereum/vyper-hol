@@ -156,15 +156,10 @@ Theorem le_occ_latest_join_source_read:
     (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
     (load_analyze ctx fn) /\
   le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
-  compute_phi_action m (cfg_analyze fn) (load_analyze ctx fn) key
-    s.vs_current_bb i = SOME pa /\
-  bb.bb_label = pa.pa_join_lbl /\
-  i.inst_opcode = ctx.lctx_config.lc_load /\ i.inst_operands = [addr] /\
-  key = load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
-    (normalize_operand ctx.lctx_dfg []) i /\
+  find_join_block (cfg_analyze fn) {} s.vs_current_bb = bb.bb_label /\
   FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
     s.vs_current_bb s.vs_inst_idx)) key = SOME ops /\ 1 < LENGTH ops /\
-  (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> pa.pa_join_lbl) ==>
+  (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> bb.bb_label) ==>
   le_key_read ctx.lctx_addr_space key u = le_key_read ctx.lctx_addr_space key s
 Proof
   strip_tac >>

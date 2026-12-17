@@ -1,9 +1,9 @@
 Theory loadElimLatestRetention
 Ancestors
-  loadElimOccurrenceRetention loadElimOccurrencePositions loadElimActionPlacement
+  loadElimOccurrenceRetention loadElimOccurrencePositions loadElimOccurrenceCoverage
   loadElimOccurrence
   loadElimSingletonSuffix loadElimSolverProvenance loadElimGeneratedSupport
-  loadElimPhiCapture loadElimActualGeneration loadElimSupportHelpers
+  loadElimActualGeneration loadElimSupportHelpers
   loadElimDefs venomExecProps venomWf list rich_list finite_map pred_set
 
 Theorem le_occ_latest_join_multivalue_retention:
@@ -17,15 +17,10 @@ Theorem le_occ_latest_join_multivalue_retention:
     (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
     (load_analyze ctx fn) /\
   le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
-  compute_phi_action m (cfg_analyze fn) (load_analyze ctx fn) key
-    s.vs_current_bb i = SOME pa /\
-  bb.bb_label = pa.pa_join_lbl /\
-  i.inst_opcode = ctx.lctx_config.lc_load /\ i.inst_operands = [addr] /\
-  key = load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
-    (normalize_operand ctx.lctx_dfg []) i /\
+  find_join_block (cfg_analyze fn) {} s.vs_current_bb = bb.bb_label /\
   FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn)
     s.vs_current_bb s.vs_inst_idx)) key = SOME ops /\ 1 < LENGTH ops /\
-  (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> pa.pa_join_lbl) ==>
+  (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> bb.bb_label) ==>
   (!b n fuel x y. MEM (StepOcc b n fuel x y) (PhiOcc bb u p :: suffix) ==>
     ?vs. 1 < LENGTH vs /\
       FLOOKUP (unwrap_load_lattice (df_at NONE (load_analyze ctx fn) b.bb_label n)) key = SOME vs /\
@@ -70,8 +65,6 @@ Proof
      fs[le_lattice_supported_def] >> metis_tac[]) >>
   `?a b. MEM a ops /\ MEM b ops /\ a <> b` by
     (Cases_on `ops` >> gvs[] >> Cases_on `t` >> gvs[] >> metis_tac[]) >>
-  `find_join_block (cfg_analyze fn) {} s.vs_current_bb = bb.bb_label` by
-    metis_tac[le_compute_phi_action_certificate] >>
   `!b. MEM b fn.fn_blocks /\
      MEM b.bb_label (FRONT (bb.bb_label :: le_occ_route suffix)) ==>
      ?ys. 1 < LENGTH ys /\ !n. n <= LENGTH b.bb_instructions ==>
