@@ -5,6 +5,7 @@ Ancestors
   functionInlinerSiteScalarStep functionInlinerSiteReachOrdinaryPost
   functionInlinerSiteReachMemoryStep functionInlinerSiteReachMemoryBytes
   functionInlinerSiteReachMemorySharedInputs functionInlinerSiteReachEffects
+  functionInlinerSiteReachAllocate
   lowerDloadExternalEffects[qualified,ignore_grammar]
   functionInlinerSiteReachBranchPhiInputs functionInlinerSiteReachBranch
   functionInlinerRestoreLive functionInlinerRestoreLiveness
@@ -2114,6 +2115,10 @@ Triviality inl_first_cut_replay_dalloca:
     (SOME (OriginOrdinary fuel post)) q' ==>
   ?f' a' tp dyn' sz.
     a.ia_inst.inst_opcode = i.inst_opcode /\
+    inl_effect_outputs f fs i a.ia_inst /\
+    dalloca_no_wrap a.ia_inst a.ia_state /\
+    w2n post.vs_fmp = w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) /\
+    w2n tp.vs_fmp = w2n a.ia_state.vs_fmp + venomLayout$ceil32 (w2n sz) /\
     eval_operands i.inst_operands s = SOME [sz] /\
     eval_operands a.ia_inst.inst_operands a.ia_state = SOME [sz] /\
     dyn' = (if venomLayout$ceil32 (w2n sz) = 0 then dyn else
@@ -5298,6 +5303,10 @@ Triviality inl_boundary_replay_nonrestore:
     (i.inst_opcode <> ALLOCA ==> sites' = sites) /\
     (i.inst_opcode <> DALLOCA ==> dyn' = dyn) /\
     (i.inst_opcode = DALLOCA ==> ?sz.
+      inl_effect_outputs f fs i a.ia_inst /\
+      dalloca_no_wrap a.ia_inst a.ia_state /\
+      w2n post.vs_fmp = w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) /\
+      w2n tp.vs_fmp = w2n a.ia_state.vs_fmp + venomLayout$ceil32 (w2n sz) /\
       eval_operands i.inst_operands s = SOME [sz] /\
       eval_operands a.ia_inst.inst_operands a.ia_state = SOME [sz] /\
       dyn' = (if venomLayout$ceil32 (w2n sz) = 0 then dyn else
@@ -5573,7 +5582,8 @@ Triviality inl_boundary_ordinary_saved:
     inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
       suspended sites' dyn' g na /\
     inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
-    (inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode ==>
+    (inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode \/
+     i.inst_opcode = DALLOCA ==>
       !tPG tG tt.
         inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var /\
         inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt /\
@@ -5653,9 +5663,15 @@ Proof
      simp[] >> impl_tac >- fs[Abbr `discarded'`] >> disch_then ACCEPT_TAC) >>
   `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   mp_tac (BETA_RULE (SPEC_ALL inl_boundary_windows_next)) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  impl_tac >-
+    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     disch_tac >>
+     qpat_assum `i.inst_opcode = DALLOCA ==> ?sz. _`
+       (drule_then (qx_choose_then `sz` (MAP_EVERY assume_tac o CONJUNCTS))) >>
+     qexists_tac `sz` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
   disch_then assume_tac >>
-  `inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode ==>
+  `inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode \/
+     i.inst_opcode = DALLOCA ==>
       !tPG tG tt.
         inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var /\
         inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt /\
@@ -5667,8 +5683,8 @@ Proof
           (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt)` by
     (disch_tac >> qx_genl_tac [`tPG`,`tG`,`tt`] >>
      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-     `i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA` by fs[MEM] >>
-     `sites' = sites /\ dyn' = dyn /\ discarded' owner = discarded owner DIFF set i.inst_outputs` by
+     `i.inst_opcode <> ALLOCA` by fs[MEM] >>
+     `sites' = sites /\ discarded' owner = discarded owner DIFF set i.inst_outputs` by
        simp[Abbr `discarded'`] >>
      `g.if_var = f.if_var` by
        (qpat_assum `!tv. g with if_tvar := tv = _` (qspec_then `g.if_tvar` mp_tac) >>
@@ -5680,6 +5696,65 @@ Proof
        (qpat_assum `inl_frame_projection (discarded' owner) g _ _ _ _` (fn th =>
           qpat_assum `discarded' owner = _` (mp_tac o (fn eq => SUBS [eq] th))) >>
         simp_tac bool_ss [] >> asm_rewrite_tac[]) >>
+     Cases_on `i.inst_opcode = DALLOCA`
+     >- (qpat_assum `i.inst_opcode = DALLOCA ==> ?sz. _`
+          (drule_then (qx_choose_then `sz` (MAP_EVERY assume_tac o CONJUNCTS))) >>
+         `a.ia_inst.inst_opcode = DALLOCA` by fs[is_param_opcode_def] >>
+         `?op v. i.inst_operands = [op] /\ eval_operand op s = SOME sz /\ i.inst_outputs = [v]` by
+           (qpat_assum `step_inst fuel C i s = OK post`
+              (mp_then Any mp_tac
+                (iffLR (MATCH_MP lowerDloadPtrDallocaTheory.dalloca_step_success
+                  (ASSUME ``i.inst_opcode = DALLOCA``)))) >>
+            strip_tac >> fs[eval_operands_def] >> metis_tac[]) >>
+         `?rop w. a.ia_inst.inst_operands = [rop] /\ eval_operand rop a.ia_state = SOME sz /\
+           a.ia_inst.inst_outputs = [w]` by
+           (qpat_assum `step_inst 0 C' a.ia_inst a.ia_state = OK tp`
+              (mp_then Any mp_tac
+                (iffLR (MATCH_MP lowerDloadPtrDallocaTheory.dalloca_step_success
+                  (ASSUME ``a.ia_inst.inst_opcode = DALLOCA``)))) >>
+            strip_tac >> fs[eval_operands_def] >> metis_tac[]) >>
+         `ctx_has_dalloca C` by
+           (qpat_assum `raw_reachable vs C fn i s`
+              (strip_assume_tac o MATCH_MP raw_reachable_members) >>
+            simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
+         `dyn_floor C vs <= w2n s.vs_fmp` by
+           (qpat_assum `raw_reachable vs C fn i s`
+              (assume_tac o SYM o MATCH_MP ctxLookupAgreeTheory.raw_reachable_initial_fmp) >>
+            fs[allocas_below_fmp_def, dyn_floor_def]) >>
+         `w2n s.vs_fmp <= w2n a.ia_state.vs_fmp` by
+           (qpat_assum `inl_frame_projection (discarded owner) f s _ _ _`
+              (assume_tac o CONJUNCT1 o REWRITE_RULE [inl_frame_projection_def]) >>
+            qpat_assum `f.if_state = s` (fn th =>
+              qpat_assum `inl_R _ _ _ _ _ _ (f::fs) a.ia_state`
+                (strip_assume_tac o SUBS [th] o SIMP_RULE (srw_ss()) [inl_R_def, LET_THM])) >>
+            first_assum ACCEPT_TAC) >>
+         `dalloca_no_wrap i s /\ dyn_floor C vs <= w2n a.ia_state.vs_fmp` by
+           (fs[dalloca_no_wrap_def, eval_operands_def] >> Omega.OMEGA_TAC) >>
+         `FDOM (next_inst post).vs_vars SUBSET FDOM s.vs_vars UNION set i.inst_outputs` by
+           (qpat_assum `FDOM post.vs_vars = _` (fn th =>
+              simp_tac (srw_ss()) [next_inst_def, th, SUBSET_REFL])) >>
+         qpat_assum `sites' = sites` (PURE_ONCE_REWRITE_TAC o single) >>
+         conj_tac
+         >- (mp_tac (INST [mk_var ("discarded", ``:string set``) |->
+                ``(discarded:num -> string set) owner``]
+               (Q.INST [`sp` |-> `post`, `post` |-> `next_inst post`,
+                 `j` |-> `a.ia_inst`, `t` |-> `a.ia_state`]
+                 (SPEC_ALL inl_projected_dalloca_live_ghosts))) >>
+             impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+             asm_rewrite_tac[]) >>
+         `inl_reach_shared_taint (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt) /\
+          inl_reach_mem_taint lo sites dyn'
+            (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt)` by
+           (mp_tac (Q.INST [`sp` |-> `post`, `j` |-> `a.ia_inst`, `t` |-> `a.ia_state`,
+               `fl` |-> `dyn_floor C vs`] (SPEC_ALL (INST_TYPE [alpha |-> ``:num # num``, beta |-> ``:num # num``]
+                 inl_projected_dalloca_taints))) >>
+            impl_tac >-
+              (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+               qpat_assum `ctx_has_dalloca C ==> ld_dyn_floor_ok _ _ _ _`
+                 (drule_then mp_tac) >> simp_tac (srw_ss()) [ld_dyn_floor_ok_def] >> strip_tac >> first_assum ACCEPT_TAC) >>
+            asm_rewrite_tac[]) >>
+         conj_tac >> first_assum ACCEPT_TAC) >>
+     `dyn' = dyn` by simp[] >>
      Cases_on `inl_boundary_effect_opcode i.inst_opcode`
      >- (qpat_assum `inl_boundary_effect_opcode i.inst_opcode ==> _`
           (drule_then strip_assume_tac) >>
@@ -6201,7 +6276,8 @@ Triviality inl_boundary_ordinary_packet:
     inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
       suspended sites' dyn' g na /\
     inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
-    (inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode ==>
+    (inl_boundary_memory_opcode i.inst_opcode \/ inl_boundary_effect_opcode i.inst_opcode \/
+     i.inst_opcode = DALLOCA ==>
       !tPG tG tt.
         inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var /\
         inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt /\

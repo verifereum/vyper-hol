@@ -493,6 +493,44 @@ Proof
   TRY (qpat_assum `!d e l. FLOOKUP dyn (d,l) = SOME e ==> _` drule) >> decide_tac
 QED
 
+Theorem inl_projected_dalloca_taints:
+  i.inst_opcode = DALLOCA /\ j.inst_opcode = DALLOCA /\
+  i.inst_operands = [op] /\ j.inst_operands = [rop] /\
+  i.inst_outputs = [v] /\ j.inst_outputs = [w] /\
+  eval_operand op s = SOME sz /\ eval_operand rop t = SOME sz /\
+  step_inst_base i s = OK sp /\ step_inst_base j t = OK tp /\
+  w2n sp.vs_fmp = w2n s.vs_fmp + venomLayout$ceil32 (w2n sz) /\
+  w2n tp.vs_fmp = w2n t.vs_fmp + venomLayout$ceil32 (w2n sz) /\
+  fl <= w2n t.vs_fmp /\ ld_dyn_floor_ok fl lo sites FEMPTY /\
+  inl_dynamic_geometry fl dyn s t /\
+  inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt ==>
+  inl_reach_shared_taint (step_taint i s sp tn) (step_taint j t tp tt) /\
+  inl_reach_mem_taint lo sites
+    (if venomLayout$ceil32 (w2n sz) = 0 then dyn else
+       dyn |+ ((w2n s.vs_fmp,venomLayout$ceil32 (w2n sz)),w2n t.vs_fmp))
+    (step_taint i s sp tn) (step_taint j t tp tt)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qpat_assum `step_inst_base i s = OK sp` (mp_then Any drule_all inl_reach_dalloc_fields) >>
+  strip_tac >>
+  qpat_assum `step_inst_base j t = OK tp` (mp_then Any drule_all inl_reach_dalloc_fields) >>
+  strip_tac >>
+  `step_taint i s sp tn = tn with
+    <|t_mem := tn.t_mem UNION new_site_bytes s sp; t_var := tn.t_var |+ (v,{})|>` by
+    (irule inl_alloc_step_taint >> simp[]) >>
+  `step_taint j t tp tt = tt with
+    <|t_mem := tt.t_mem UNION new_site_bytes t tp; t_var := tt.t_var |+ (w,{})|>` by
+    (irule inl_alloc_step_taint >> simp[]) >>
+  conj_tac >- fs[inl_reach_shared_taint_def] >>
+  irule inl_reach_alloc_dynamic_mem >>
+  rpt conj_tac
+  >- (fs[ld_dyn_floor_ok_def] >> metis_tac[LESS_EQ_TRANS])
+  >- (qpat_assum `inl_dynamic_geometry fl dyn s t` mp_tac >>
+      rpt (pop_assum kall_tac) >> simp[inl_dynamic_geometry_def] >> metis_tac[])
+  >- (fs[ld_dyn_floor_ok_def] >> decide_tac) >>
+  qexistsl_tac [`tn`,`tt`] >> asm_simp_tac (srw_ss()) []
+QED
+
 Theorem inl_reach_alloc_boundary[local]:
   inl_site_boundary vs C C' lo D site
     (JointConfig stk PG G tn fn i s [] FEMPTY [] []) n owner U B HP H f fs a susp sites dyn /\
