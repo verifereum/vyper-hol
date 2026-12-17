@@ -7,38 +7,35 @@ Ancestors
   venomExecSemantics venomInst venomState list rich_list pred_set sorting
   dftSsaPreserve dftPermSim venomWf dftWf
 
-(* A crossing instruction at a memory observation cannot consume an oracle
-   outcome. Calls and invokes write memory, including computed precompiles. *)
-(* TEMPORARILY CHEATED - scratch break count, proof stop
+(* Only CREATE and CREATE2 can record a request without writing memory. *)
+Theorem inv_memory_write_at_request[local]:
+  (x.inst_opcode = INVOKE \/ is_ext_call_op x.inst_opcode) ==>
+  Eff_MEMORY IN write_effects x.inst_opcode \/
+  (MEM x.inst_opcode [CREATE; CREATE2] /\ Eff_MEMORY IN read_effects x.inst_opcode)
 Proof
   Cases_on `x.inst_opcode` >>
   simp[is_ext_call_op_def, venomEffectsTheory.write_effects_def,
-       venomEffectsTheory.all_effects_def]
-QED
-*)
-Theorem inv_memory_write_at_request[local]:
-  (x.inst_opcode = INVOKE \/ is_ext_call_op x.inst_opcode) ==>
-  Eff_MEMORY IN write_effects x.inst_opcode
-Proof
-  cheat
+       venomEffectsTheory.read_effects_def, venomEffectsTheory.all_effects_def]
 QED
 
 Theorem inv_request_not_before_memory[local]:
   (Eff_MEMORY IN read_effects y.inst_opcode \/ Eff_MEMORY IN write_effects y.inst_opcode) /\
+  ~MEM x.inst_opcode [CREATE; CREATE2] /\
   ~dft_must_order x y ==>
   x.inst_opcode <> INVOKE /\ ~is_ext_call_op x.inst_opcode
 Proof
   simp[dft_must_order_def, IN_DISJOINT] >>
-  metis_tac[inv_memory_write_at_request, IN_UNION]
+  metis_tac[SIMP_RULE bool_ss [MEM] inv_memory_write_at_request, IN_UNION]
 QED
 
 Theorem inv_request_not_after_memory[local]:
   (Eff_MEMORY IN read_effects x.inst_opcode \/ Eff_MEMORY IN write_effects x.inst_opcode) /\
+  ~MEM y.inst_opcode [CREATE; CREATE2] /\
   ~dft_must_order x y ==>
   y.inst_opcode <> INVOKE /\ ~is_ext_call_op y.inst_opcode
 Proof
   simp[dft_must_order_def, IN_DISJOINT] >>
-  metis_tac[inv_memory_write_at_request, IN_UNION]
+  metis_tac[SIMP_RULE bool_ss [MEM] inv_memory_write_at_request, IN_UNION]
 QED
 
 Theorem inv_ev_ftrace_oracle[local]:
@@ -61,8 +58,8 @@ Proof
 QED
 
 (* The completed and sorted traces differ at the observation only by
-   instructions that commute across it. Neither extra trace consumes an
-   outcome or appends a request. *)
+   instructions that commute across it. Excluding creation from the crossed
+   instructions keeps the request and outcome lists equal. *)
 Theorem inv_completed_observation_oracle:
   dft_fn_rel fn fn' /\ MEM bb fn.fn_blocks /\
   lookup_block name fn.fn_blocks = SOME bb /\
@@ -75,6 +72,8 @@ Theorem inv_completed_observation_oracle:
   inv_memory_observation obs.inst_opcode /\
   EVERY (\i. inst_shape_ok i /\ ~is_terminator i.inst_opcode /\ ~dft_must_order i obs)
     (FILTER (\i. ~MEM i consumed) srcpre) /\
+  EVERY (\i. ~MEM i.inst_opcode [CREATE; CREATE2]) (FILTER (\i. ~MEM i consumed) srcpre) /\
+  EVERY (\i. ~MEM i.inst_opcode [CREATE; CREATE2]) (FILTER (\i. MEM i consumed) srcpost) /\
   s0.vs_inst_idx = LENGTH pseudos /\
   inv_ev_trace orc p d 0 ctx (FILTER (\i. ~MEM i consumed) srcpre) sT u /\
   (!op. MEM op obs.inst_operands ==> eval_operand op u = eval_operand op sT) /\
@@ -113,19 +112,22 @@ Proof
     (assume_tac o MATCH_MP dftGasInvCrossingProbeTheory.inv_memory_observation_touches_memory) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_ext_call_op i.inst_opcode)
     (FILTER (\i. ~MEM i consumed) srcpre)` by
-    (fs[EVERY_MEM] >> metis_tac[inv_request_not_before_memory]) >>
+    (fs[EVERY_MEM] >> metis_tac[SIMP_RULE bool_ss [MEM] inv_request_not_before_memory]) >>
   `u.vs_outcomes = sT.vs_outcomes /\ u.vs_requests = sT.vs_requests` by
     metis_tac[inv_ev_trace_ftrace, inv_ev_ftrace_oracle] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_ext_call_op i.inst_opcode)
     (FILTER (\i. MEM i consumed) srcpost)` by
     (drule_all dft_fn_rel_lookup_order >> strip_tac >>
      simp[EVERY_MEM, MEM_FILTER] >> gen_tac >> strip_tac >>
-     qpat_x_assum `EVERY _ (FILTER (\i. MEM i consumed) srcpost)`
+     qpat_x_assum `EVERY (\z. MEM z bb.bb_instructions /\ _) (FILTER (\i. MEM i consumed) srcpost)`
        (mp_tac o Q.SPEC `i` o REWRITE_RULE [EVERY_MEM]) >> simp[MEM_FILTER] >>
      disch_then (map_every assume_tac o CONJUNCTS) >>
      `~dft_must_order obs i` by
        (irule dft_inversion_not_must_order >> simp[] >>
         qexistsl_tac [`bb`, `bb'`] >> simp[]) >>
+     `~MEM i.inst_opcode [CREATE; CREATE2]` by
+       (qpat_assum `EVERY (\z. ~MEM z.inst_opcode [CREATE; CREATE2]) _`
+         (mp_tac o Q.SPEC `i` o REWRITE_RULE [EVERY_MEM]) >> simp[MEM_FILTER]) >>
      drule_all inv_request_not_after_memory >> simp[]) >>
   `u.vs_outcomes = sS.vs_outcomes /\ u.vs_requests = sS.vs_requests` by
     metis_tac[inv_ev_ftrace_oracle] >>
