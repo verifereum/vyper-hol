@@ -135,16 +135,16 @@ Proof
   drule abi_decoder_complex_end_guard_code >> strip_tac >>
   `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts st en)` by
     fs[EVERY_CONJ] >>
-  `eval_operand src (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w p) /\
-   hi <> Lit 0w /\ L < dimword (:256) /\
-   eval_operand hi (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w L) /\
+  `eval_operand src (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w (B+p)) /\
+   hi <> Lit 0w /\ B+L < dimword (:256) /\ p <= L /\
+   eval_operand hi (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w (B+L)) /\
    fresh_vars_wrt st (abi_decoder_prune_vars st.cs_next_var s)` by
     fs[abi_malformed_entry_def, abi_malformed_allocated_window_def,
        abi_decoder_prune_eval, abi_decoder_prune_fresh, EVERY_DEF] >>
   drule_at (Pat `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`)
     abi_decode_empty_complex_sequence >>
-  disch_then (qspecl_then [`p`, `abi_decoder_prune_vars st.cs_next_var s`] mp_tac) >>
-  (impl_tac >- (simp[] >> qexists_tac `L` >> simp[])) >> strip_tac >>
+  disch_then (qspecl_then [`B+p`, `abi_decoder_prune_vars st.cs_next_var s`] mp_tac) >>
+  (impl_tac >- (simp[] >> qexists_tac `B+L` >> simp[])) >> strip_tac >>
   drule_all abi_decoder_sequence_reentry_prefix >> strip_tac >>
   `EVERY (\i. (fresh_write_op i.inst_opcode \/ abi_decode_source_opcode i.inst_opcode) /\
        EVERY (\x. ~not_fresh_at st x) i.inst_outputs) (emitted_insts st en)` by
