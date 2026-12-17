@@ -74,8 +74,9 @@ fun with_exemption c =
       [_] => changed c (map_matching is_cut_lam exempt_lam c)
     | lams => raise Fail ("cut predicates found: " ^ Int.toString (length lams));
 
-(* The core's GAS-ahead premise, counted to the requests left before the
-   cut, at the event key of the scheduled stage's raw-to-event cover. *)
+(* The core's GAS-ahead premise, agreement where a reading is left
+   (reserved_gas_agree_budget's first conjunct), at the event key of the
+   scheduled stage's raw-to-event cover. *)
 fun is_cover_exists t =
   is_exists t andalso
   (let val (vs, body) = strip_exists t
@@ -96,11 +97,22 @@ fun gas_ahead_cover cover =
     val args = snd (strip_comb ev)
     val (orc, vs0, p, d, f) = (el 1 args, el 2 args, el 4 args, el 5 args, el 6 args)
     val t = rand (el 8 args)
-    val k = snd (numSyntax.dest_leq (valOf (List.find (fn x =>
-              numSyntax.is_leq x andalso aconv (fst (numSyntax.dest_leq x)) ``LENGTH ^t.vs_requests``)
-              (strip_conj hyp))))
     val ev' = ``^ev /\ (~(^vs0).vs_call_ctx.cc_static ==>
-                  gas_ahead_agree_upto ^orc ^p ^d ^f ^t (^k - LENGTH ^t.vs_requests))``
+      !bb' m.
+        lookup_block (^t).vs_current_bb (^f).fn_blocks = SOME bb' /\
+        (^t).vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+        (EL m bb'.bb_instructions).inst_opcode = GAS /\
+        EVERY (\i. i.inst_opcode <> INVOKE)
+          (TAKE (m - (^t).vs_inst_idx) (DROP (^t).vs_inst_idx bb'.bb_instructions)) /\
+        LENGTH (FILTER (\i. i.inst_opcode = GAS)
+          (TAKE (m - (^t).vs_inst_idx) (DROP (^t).vs_inst_idx bb'.bb_instructions))) <
+          LENGTH (^t).vs_gas_readings ==>
+        ^orc (^p,^d,(EL m bb'.bb_instructions).inst_id) =
+        case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                     (TAKE (m - (^t).vs_inst_idx) (DROP (^t).vs_inst_idx bb'.bb_instructions))))
+                  (^t).vs_gas_readings of
+          [] => 0w
+        | r :: _ => r)``
   in list_mk_forall (xs, mk_imp (hyp, list_mk_exists (vs, ev'))) end;
 
 fun with_gas_ahead c =
