@@ -1,8 +1,8 @@
 (* Attach both possible origins of the input payload to the actual caller
-   setup witnesses and forward the same invariant into the guarded entry. *)
+   setup witnesses. *)
 Theory bodyFullAbiDecodeCallerEntryOrigin
 Ancestors
-  bodyFullAbiDecodeCallerSetupEntry bodyFullAbiDecodeCallerEntryContained
+  bodyFullAbiDecodeCallerSetupEntry
   exprSimAbiDecodeFootprint exprOpenFirstOperand exprSimHyps vyperValue
   compileEnv abiBuiltinDecodeSetup exprSimAbiDecodeBodyEntry
 
@@ -58,20 +58,4 @@ Proof
   >- (disj1_tac >> goal_assum (drule_at Any) >>
       simp[] >> metis_tac[arithmeticTheory.LESS_TRANS]) >>
   disj2_tac >> goal_assum (drule_at Any) >> simp[]
-QED
-
-val (entry_pre, entry_post) =
-  dest_imp (#2 (strip_forall (concl abi_decode_caller_guarded_entry_contained)));
-val ready_origin = ``(^caller_input_origin) t b``;
-val guarded_origin_stmt =
-  mk_imp (mk_conj (entry_pre, ready_origin), mk_conj (entry_post, ready_origin));
-
-Theorem abi_decode_caller_guarded_entry_origin:
-  ^(list_mk_forall (free_vars guarded_origin_stmt, guarded_origin_stmt))
-Proof
-  rpt gen_tac >>
-  disch_then (CONJUNCTS_THEN2
-    (assume_tac o MATCH_MP (GEN_ALL abi_decode_caller_guarded_entry_contained))
-    assume_tac) >>
-  conj_tac >> first_assum ACCEPT_TAC
 QED

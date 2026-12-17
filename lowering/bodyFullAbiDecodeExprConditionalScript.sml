@@ -398,6 +398,10 @@ Resume abi_decode_singleton_vv_full[continuation]:
         drule_all_then strip_assume_tac fn_has_code_split) >>
      BETA_TAC >> rpt gen_tac >> disch_tac >>
      pop_assum (CONJUNCTS_THEN2 (mk_asm "setup_success") (mk_asm "ready_origin")) >>
+     reverse conj_tac >-
+       (simp_tac (srw_ss()) [AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM] >>
+        asm "ready_origin"
+          (ACCEPT_TAC o SIMP_RULE (srw_ss()) [AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM])) >>
      asm_x "entry_origin" (CONJUNCTS_THEN2 (mk_asm "setup_pre") kall_tac) >>
      qpat_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`
        (fn code => asm "setup_pre" (fn pre =>
@@ -409,46 +413,44 @@ Resume abi_decode_singleton_vv_full[continuation]:
               `es0` |-> `es`, `input_bytes` |-> `bs`,
               `env` |-> `get_tenv cx`, `ty` |-> `wty`, `tv` |-> `wtv`]
              (SPEC_ALL (INST_TYPE [alpha |-> ``:256``]
-                abi_decode_caller_guarded_entry_origin)))
+                bodyFullAbiDecodeCallerEntryTheory.abi_decode_caller_shared_entry)))
            fun select tm =
-             let val assumptions = lhand (lhand tm)
+             let val assumptions = lhand tm
              in mk_conj (lhand (lhand assumptions), lhand (funpow 6 rand assumptions)) end
          in
            mp_tac (PART_MATCH select entry
              (mk_conj (lhand (concl pre), concl code)))
          end)) >>
      (impl_tac >-
-       (conj_tac >-
-         (conj_tac >- asm "setup_pre" ACCEPT_TAC >>
-           conj_tac >-
-             (asm "setup_success" (qx_choose_then `output` (qx_choose_then `input`
-                (map_every assume_tac o CONJUNCTS))) >>
-              `?ib isz. FLOOKUP Gs input = SOME (ib,isz) /\
-                 0 < isz /\ ib + isz < 2 ** 254` by
-                (asm "setup_pre" (map_every assume_tac o CONJUNCTS) >>
-                 qpat_x_assum `data = Var data_var` SUBST_ALL_TAC >>
-                 `FLOOKUP Gs input = FLOOKUP G1 data_var` by
-                   (qpat_assum `op_prov Gs (Var input) = op_prov G1 (Var data_var)`
-                      (ACCEPT_TAC o SIMP_RULE (srw_ss()) [ptrDisciplineTheory.op_prov_def])) >>
-                 qpat_assum `abi_decode_ptr_window G1 tn1 s data_var _ _`
-                   (assume_tac o CONJUNCT1 o CONJUNCT2 o
-                    REWRITE_RULE [abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def]) >>
-                 qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
-                   expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
-                   (qspec_then `storage_trace_horizon mid.storage_trace`
-                      (drule_then strip_assume_tac)) >>
-                 irule (INST_TYPE [alpha |-> ``:256``] abi_decode_input_site_bound) >>
-                 goal_assum (drule_at Any) >> simp[] >>
-                 qexistsl_tac [`G1`,`tn1`] >> simp[] >>
-                 qpat_assum `ptr_covers G1 tn1 data_var s (32 + LENGTH bs)`
-                   (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM])) >>
-              qexistsl_tac [`output`,`input`] >> asm_rewrite_tac[] >>
-              rename1 `FLOOKUP Gs input = SOME (site_base,site_size)` >>
-              qexistsl_tac [`site_base`,`site_size`] >> asm_rewrite_tac[]) >>
-           simp[] >>
-           drule_all_then ACCEPT_TAC
-             bodyFullAbiDecodeCallerEntryTheory.abi_decode_caller_function_shape) >>
-        asm "ready_origin" ACCEPT_TAC)) >>
+       (conj_tac >- asm "setup_pre" ACCEPT_TAC >>
+         conj_tac >-
+           (asm "setup_success" (qx_choose_then `output` (qx_choose_then `input`
+              (map_every assume_tac o CONJUNCTS))) >>
+            `?ib isz. FLOOKUP Gs input = SOME (ib,isz) /\
+               0 < isz /\ ib + isz < 2 ** 254` by
+              (asm "setup_pre" (map_every assume_tac o CONJUNCTS) >>
+               qpat_x_assum `data = Var data_var` SUBST_ALL_TAC >>
+               `FLOOKUP Gs input = FLOOKUP G1 data_var` by
+                 (qpat_assum `op_prov Gs (Var input) = op_prov G1 (Var data_var)`
+                    (ACCEPT_TAC o SIMP_RULE (srw_ss()) [ptrDisciplineTheory.op_prov_def])) >>
+               qpat_assum `abi_decode_ptr_window G1 tn1 s data_var _ _`
+                 (assume_tac o CONJUNCT1 o CONJUNCT2 o
+                  REWRITE_RULE [abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def]) >>
+               qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
+                 expr_post H _ _ _ _ _ _ _ _ _ _ _ _ _ /\ _`
+                 (qspec_then `storage_trace_horizon mid.storage_trace`
+                    (drule_then strip_assume_tac)) >>
+               irule (INST_TYPE [alpha |-> ``:256``] abi_decode_input_site_bound) >>
+               goal_assum (drule_at Any) >> simp[] >>
+               qexistsl_tac [`G1`,`tn1`] >> simp[] >>
+               qpat_assum `ptr_covers G1 tn1 data_var s (32 + LENGTH bs)`
+                 (ACCEPT_TAC o ONCE_REWRITE_RULE [arithmeticTheory.ADD_COMM])) >>
+            qexistsl_tac [`output`,`input`] >> asm_rewrite_tac[] >>
+            rename1 `FLOOKUP Gs input = SOME (site_base,site_size)` >>
+            qexistsl_tac [`site_base`,`site_size`] >> asm_rewrite_tac[]) >>
+         simp[] >>
+         drule_all_then ACCEPT_TAC
+           bodyFullAbiDecodeCallerEntryTheory.abi_decode_caller_function_shape)) >>
      let val rules = [AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]
      in
        disch_then (assume_tac o SIMP_RULE (srw_ss()) rules) >>

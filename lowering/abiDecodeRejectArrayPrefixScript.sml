@@ -11,6 +11,9 @@ Ancestors
   abiDecoderRecursiveArray abiMalformedBoundedContract abiDecoderCoherence
   abiMalformedRecursiveInterface valueEncodingProps fragGasOriginPtr
   abiDecoderReentry unitShapeDefs exprLowering contractABI vyperABI vyperTypeSystem words list arithmetic
+  abiDecodePtrBytesMember abiDecoderRange
+Libs
+  markerLib
 
 (* Notation for the selected arm of malformed_aggregate_first_bad_child. *)
 val abi_view = ``\a q. if is_dynamic a then DROP q (xs:word8 list)
@@ -219,4 +222,112 @@ Proof
       qpat_assum `~(cap < n)` (rewrite_tac o single) >>
       simp_tac bool_ss [LET_THM] >>
       disch_then (fn th => ACCEPT_TAC (List.last (CONJUNCTS th)))
+QED
+
+(* The selector's ASSERT still supplies the end operand after the
+   destination ADD and the straight-line child header. *)
+Theorem member_child_end_anchored[local]:
+  compile_getelemptr_abi parent T ao MLOAD (Lit 0w) (Var hi) sa = (child,select_end) /\
+  emit_op ADD args select_end = (dst,head_start) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\
+  insts = head_start.cs_current_insts ++ code ++ rest /\
+  n <= LENGTH code /\ EVERY (\i. ~MEM hi i.inst_outputs) code ==>
+  anchored_before insts (LENGTH head_start.cs_current_insts)
+                        (LENGTH head_start.cs_current_insts+n) hi
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `?mid. compile_abi_decode_ptr_bound child parent (Var hi) mid = ((),select_end) /\
+     sa.cs_next_var <= mid.cs_next_var /\ sa.cs_next_var <= select_end.cs_next_var` by
+    (qpat_assum `compile_getelemptr_abi _ _ _ _ _ _ _ = _` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[compile_getelemptr_abi_def, abiDecoderRangeTheory.compile_abi_dec_addr_zero,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def,
+       emitHelperTheory.emit_op_def, fresh_var_def, fresh_id_def, emit_def] >>
+     pairarg_tac >> strip_tac >> gvs[] >>
+     goal_assum (drule_at Any) >>
+     qpat_x_assum `compile_abi_decode_ptr_bound _ _ _ _ = _` mp_tac >>
+     simp[compile_abi_decode_ptr_bound_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def, emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
+       fresh_var_def, fresh_id_def, emit_def] >>
+     strip_tac >> gvs[]) >>
+  pop_assum strip_assume_tac >>
+  `abi_decoder_operand_live mid.cs_next_var (Var hi) /\
+    hi <> STRING #"%" (toString select_end.cs_next_var)` by
+    (conj_tac
+     >- (irule abi_decoder_operand_live_mono >> qexists_tac `sa.cs_next_var` >> simp[]) >>
+     qpat_assum `abi_decoder_operand_live sa.cs_next_var (Var hi)`
+       (mp_tac o SIMP_RULE (srw_ss()) [abi_decoder_operand_live_def, abi_decoder_older_vars_def]) >>
+     disch_then (qspec_then `select_end.cs_next_var` mp_tac) >> simp[]) >>
+  drule emitted_insts_emit_op >> strip_tac >>
+  irule abi_decode_ptr_bound_anchors_end >>
+  conj_tac >- simp[] >>
+  qexistsl [`child`, `parent`,
+    `[mk_inst select_end.cs_next_id ADD args [STRING #"%" (toString select_end.cs_next_var)]] ++
+      code ++ rest`, `mid`, `select_end`] >>
+  reverse conj_tac
+  >- (asm_simp_tac bool_ss [] >>
+      MAP_EVERY (fn pat => qpat_assum pat (PURE_ONCE_REWRITE_TAC o single))
+        [`insts = _`, `head_start.cs_current_insts = _`] >>
+      simp[APPEND_ASSOC]) >>
+  MAP_EVERY (fn pat => qpat_assum pat (PURE_ONCE_REWRITE_TAC o single))
+    [`insts = _`, `head_start.cs_current_insts = _`] >>
+  PURE_REWRITE_TAC [GSYM APPEND_ASSOC] >>
+  strip_tac >>
+  qpat_x_assum `writes_between _ hi _ _`
+    (qx_choose_then `i` (map_every assume_tac o CONJUNCTS) o
+     REWRITE_RULE [writes_between_def]) >>
+  RULE_ASSUM_TAC (SIMP_RULE bool_ss [LENGTH_APPEND, LENGTH]) >>
+
+  Cases_on `i = LENGTH select_end.cs_current_insts`
+  >- gvs[EL_APPEND_EQN, mk_inst_def] >>
+  `i - LENGTH select_end.cs_current_insts - 1 < LENGTH code` by gvs[] >>
+  qpat_assum `EVERY _ code` (mp_tac o REWRITE_RULE [EVERY_EL]) >>
+  disch_then (qspec_then `i - LENGTH select_end.cs_current_insts - 1` mp_tac) >>
+  gvs[EL_APPEND_EQN, mk_inst_def]
+QED
+
+val child_anchor_witnesses =
+  conj_tac
+  >- (asm "child_shape" (EXISTS_TAC o find_term listSyntax.is_list o rhs o concl) >>
+      simp[GSYM IS_PREFIX_APPEND, ALL_DISTINCT, mk_inst_def]) >>
+  qexistsl [`ao`, `args`, `Var child_src`, `Var child_dst`, `parent`, `sa`, `select_end`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC;
+
+Theorem member_dynamic_child_anchored:
+  compile_getelemptr_abi parent T ao MLOAD (Lit 0w) (Var hi) sa = (Var child_src,select_end) /\
+  emit_op ADD args select_end = (Var child_dst,head_start) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\
+  abi_decoder_operand_live head_start.cs_next_var (Var child_src) /\
+  abi_decoder_operand_live head_start.cs_next_var (Var hi) /\
+  fn_has_code head_start sf_end fn /\
+  compile_abi_decode_to_buf (Var child_dst) (Var child_src) MLOAD (Lit 0w) (Var hi)
+    info head_start = ((),sf_end) /\
+  lookup_block head_start.cs_current_bb fn.fn_blocks = SOME bb ==>
+  (((?maxn. info = DecBytestring maxn) ==>
+     anchored_before bb.bb_instructions (LENGTH head_start.cs_current_insts)
+       (LENGTH head_start.cs_current_insts+6) hi) /\
+   ((?ei stride msz dyn maxn. info = DecDynArray ei stride msz dyn maxn) ==>
+     anchored_before bb.bb_instructions (LENGTH head_start.cs_current_insts)
+       (LENGTH head_start.cs_current_insts+7) hi))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >> conj_tac >> strip_tac
+  >- (qpat_x_assum `info = DecBytestring _` SUBST_ALL_TAC >>
+      drule_all abi_decode_bytes_absolute_prefix_code >> strip_tac >>
+      qpat_assum `sf_end.cs_current_insts = _` (mk_asm "child_shape") >>
+      qpat_assum `fn_has_code head_start sf_end fn`
+        (mp_tac o CONJUNCT2 o REWRITE_RULE [fn_has_code_def]) >>
+      simp[IS_PREFIX_APPEND] >> strip_tac >> gvs[] >>
+      irule member_child_end_anchored >>
+      asm_simp_tac bool_ss [GSYM APPEND_ASSOC] >>
+      child_anchor_witnesses) >>
+  qpat_x_assum `info = DecDynArray _ _ _ _ _` SUBST_ALL_TAC >>
+  drule_all absolute_dynarray_guard_contained >> strip_tac >>
+  drule_all abi_decode_dynarray_absolute_prefix_code >> strip_tac >>
+  qpat_assum `sp.cs_current_insts = _` (mk_asm "child_shape") >>
+      qpat_assum `fn_has_code head_start sp fn`
+        (mp_tac o CONJUNCT2 o REWRITE_RULE [fn_has_code_def]) >>
+      simp[IS_PREFIX_APPEND] >> strip_tac >> gvs[] >>
+      irule member_child_end_anchored >>
+      asm_simp_tac bool_ss [GSYM APPEND_ASSOC] >>
+      child_anchor_witnesses
 QED

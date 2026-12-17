@@ -10,7 +10,7 @@ Ancestors
   fragGasOriginPtr compileEnv venomState ptrDiscipline list rich_list arithmetic
   abiDecodeRejectMemberSetup abiMalformedEntryProps stateRelProj
   abiMalformedSiteFrame unitShapeDefs loweringStateRelDefs words pred_set
-  bodyFullAbiDecodeCutMemberBind decodeAbortDefs abiDecoderMemberSetup abiEncoder
+  abiDecodeRejectArrayPrefix decodeAbortDefs abiDecoderMemberSetup abiEncoder
 
 val worlds = ``\s t. t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
   t.vs_call_ctx = s.vs_call_ctx /\ t.vs_immutables = s.vs_immutables``;

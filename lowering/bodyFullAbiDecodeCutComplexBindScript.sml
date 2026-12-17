@@ -114,10 +114,9 @@ Proof
   (impl_tac >- (
     qpat_assum `?out. dst = Var out /\ _`
       (assume_tac o SIMP_RULE bool_ss [arithmeticTheory.SUB_EQUAL_0, arithmeticTheory.ADD_CLAUSES]) >>
-    SIMP_TAC bool_ss [arithmeticTheory.SUB_EQUAL_0, arithmeticTheory.ADD_CLAUSES,
-                     arithmeticTheory.LESS_EQ_REFL, compileEnvTheory.abi_dec_info_distinct] >>
-    rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
-    qexistsl [`p`, `h`] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+    asm_simp_tac bool_ss [arithmeticTheory.SUB_EQUAL_0, arithmeticTheory.ADD_CLAUSES,
+                         arithmeticTheory.LESS_EQ_REFL] >>
+    rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (DISJ_CASES_THEN2
     (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS))
     (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)))
