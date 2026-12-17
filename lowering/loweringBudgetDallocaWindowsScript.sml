@@ -1639,8 +1639,8 @@ QED
 
 Theorem lower_budget_extend_pending_opening:
   root.bp_stack = [] /\
-  fn_entry_label root.bp_fn = SOME start.vs_current_bb /\
-  enters_block root.bp_fn start root.bp_state /\
+  fn_entry_label root.bp_fn = SOME root.bp_state.vs_current_bb /\
+  root.bp_state.vs_inst_idx = 0 /\
   lower_budget_path F (D,lo,explicit,ctx) root h marks q /\
   ALL_DISTINCT (fn_labels q.bp_fn) /\
   extend_restore_ok q.bp_fn.fn_blocks b0 a mids bk r /\
@@ -1657,9 +1657,14 @@ Proof
   drule (BETA_RULE extend_static_region) >> strip_tac >>
   `~(^extend_P_quote q.bp_fn b0 a mids bk r root)` by
     (BETA_TAC >> Cases_on `root.bp_fn = q.bp_fn` >> simp[] >>
-     `fn_entry_label q.bp_fn = SOME start.vs_current_bb /\
-       enters_block q.bp_fn start root.bp_state` by metis_tac[] >>
-     drule_all (BETA_RULE extend_function_entry_outside) >> simp[]) >>
+     rpt strip_tac >>
+     `b = HD q.bp_fn.fn_blocks` by
+       (qpat_x_assum `fn_entry_label _ = _` mp_tac >>
+        simp[fn_entry_label_def, entry_block_def, AllCaseEqs()] >>
+        strip_tac >> `MEM (HD q.bp_fn.fn_blocks) q.bp_fn.fn_blocks` by
+          (Cases_on `q.bp_fn.fn_blocks` >> gvs[]) >>
+        metis_tac[MEM_lookup_block, fn_labels_def, optionTheory.SOME_11]) >>
+     Cases_on `b0 = bk` >> gvs[]) >>
   mp_tac (BETA_RULE (Q.INST
     [`A` |-> `^extend_A_quote q.bp_fn b0 a`, `P` |-> `^extend_P_quote q.bp_fn b0 a mids bk r`,
      `R` |-> `^extend_R_quote q.bp_fn bk r`] extend_protected_has_live)) >>

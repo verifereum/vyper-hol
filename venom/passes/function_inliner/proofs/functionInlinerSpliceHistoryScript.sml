@@ -143,6 +143,68 @@ Proof
   metis_tac[]
 QED
 
+Theorem inl_splice_unrestored_allocation_origin:
+  !C C' site root troot h th q tq links.
+    inl_splice_recorded_path C C' site root troot h th q tq links ==>
+    !tn. tn < LENGTH th /\ lower_event_allocates (EL tn th) /\
+         (!j. tn < j /\ j < LENGTH th ==> ~lower_event_sets_fmp (EL j th)) ==>
+      ?n. n < LENGTH h /\ lower_event_allocates (EL n h) /\ MEM (n,tn) links /\
+        (!j. n < j /\ j < LENGTH h ==> ~lower_event_sets_fmp (EL j h)) /\
+        case (EL n h,EL tn th) of
+          (BudgetStep a p i fuel post next,BudgetStep ta tp ti tfuel tpost tnext) =>
+            inl_splice_block_index site p.bp_fn tp.bp_fn
+              (p.bp_state.vs_current_bb,p.bp_state.vs_inst_idx)
+              (tp.bp_state.vs_current_bb,tp.bp_state.vs_inst_idx) /\
+            tp.bp_fn =
+              (if p.bp_fn = site.site_caller \/
+                  (p.bp_fn = site.site_callee /\
+                   ?cf rest. p.bp_stack = cf::rest /\ cf.cf_fn = site.site_caller /\
+                     cf.cf_state.vs_current_bb = site.site_block.bb_label /\
+                     cf.cf_state.vs_inst_idx = site.site_index)
+               then site.site_target else p.bp_fn)
+        | _ => F
+Proof
+  ho_match_mp_tac inl_splice_recorded_path_ind >>
+  conj_tac >- simp[] >>
+  rpt gen_tac >> strip_tac >> gen_tac >> strip_tac >>
+  rename1 `tn < LENGTH (th ++ te::extra)` >>
+  Cases_on `tn < LENGTH th`
+  >- (`~lower_event_sets_fmp te` by
+        (`LENGTH th < LENGTH (th ++ te::extra)` by simp[] >>
+         `~lower_event_sets_fmp (EL (LENGTH th) (th ++ te::extra))` by res_tac >>
+         fs[EL_APPEND_EQN]) >>
+      `~lower_event_sets_fmp e` by
+        (Cases_on `e` >> Cases_on `te` >> fs[lower_event_sets_fmp_def]) >>
+      `!j. tn < j /\ j < LENGTH th ==> ~lower_event_sets_fmp (EL j th)` by
+        (gen_tac >> strip_tac >>
+         `j < LENGTH (th ++ te::extra)` by (simp[] >> decide_tac) >>
+         `~lower_event_sets_fmp (EL j (th ++ te::extra))` by res_tac >>
+         gvs[EL_APPEND_EQN]) >>
+      qpat_x_assum `!tn. tn < LENGTH th /\ _ ==> _` (qspec_then `tn` mp_tac) >>
+      impl_tac >- fs[EL_APPEND_EQN] >> strip_tac >>
+      qexists_tac `n` >> simp[EL_APPEND_EQN, MEM_APPEND] >>
+      conj_tac
+      >- (gen_tac >> strip_tac >> Cases_on `j < LENGTH h`
+          >- (simp[] >> res_tac) >>
+          `j = LENGTH h` by decide_tac >> gvs[]) >>
+      fs[]) >>
+  `?j. tn = LENGTH th + j /\ j < LENGTH (te::extra) /\
+      lower_event_allocates (EL j (te::extra))` by
+    (qexists_tac `tn - LENGTH th` >> fs[EL_APPEND_EQN] >> decide_tac) >>
+  `j = 0 /\ lower_event_allocates te` by
+    (Cases_on `e` >> Cases_on `te` >> gvs[lower_event_allocates_def] >>
+     Cases_on `j` >> gvs[lower_event_allocates_def] >>
+     rename1 `lower_event_allocates (EL offset extra)` >>
+     fs[EVERY_EL] >>
+     qpat_x_assum `!m. m < LENGTH extra ==> _` (qspec_then `offset` mp_tac) >>
+     Cases_on `EL offset extra` >> gvs[lower_event_allocates_def]) >>
+  `tn = LENGTH th` by simp[] >>
+  qpat_assum `!sp dst. MEM (sp,dst) _ ==> _`
+    (qspecl_then [`q`,`tq`] (strip_assume_tac o SIMP_RULE (srw_ss()) [])) >>
+  Cases_on `te` >> Cases_on `e` >> gvs[lower_event_allocates_def] >>
+  qexists_tac `LENGTH h` >> simp[EL_APPEND_EQN, MEM_APPEND, lower_event_allocates_def]
+QED
+
 Triviality inl_splice_interior_positions:
   MEM inst (inl_restore_interior opening a mids closing r) /\
   (opening <> closing ==> r <= LENGTH closing.bb_instructions) ==>
