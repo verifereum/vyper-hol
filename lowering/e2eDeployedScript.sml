@@ -445,7 +445,7 @@ Proof
              code := (lookup_account tx.target am'.accounts).code)
           es'.rollback.accounts)`, `am'`, `h`] >>
      fs[lookup_account_process_deletions,
-        vfmProgTheory.lookup_account_update_account_same]) >>
+        vfmExecutionPropTheory.lookup_account_update_account_same]) >>
   `r = INL () \/ r = INR NONE` by
     (fs[frame_outcome_def] >> Cases_on `rest` >> fs[]) >>
   `(process_deletions es'.rollback.toDelete es'.rollback.accounts tx.target).storage =
@@ -757,7 +757,7 @@ Proof
      rw[lookup_account_process_deletions] >> simp[] >>
      `process_deletions es'.rollback.toDelete es'.rollback.accounts tx.target =
         es'.rollback.accounts tx.target` by
-       (mp_tac (vfmProgTheory.lookup_account_process_deletions_other |> Q.INST
+       (mp_tac (vfmExecutionPropTheory.lookup_account_process_deletions_other |> Q.INST
           [`addr` |-> `tx.target`, `toDelete` |-> `es'.rollback.toDelete`,
            `acc` |-> `es'.rollback.accounts`]) >>
         impl_tac >-

@@ -392,7 +392,7 @@ QED
         [p23_call_tx_def, vyperContextTheory.call_txn_accfupds, combinTheory.K_THM]
       val call_target = tx_projection provider
       val provider_code = EQT_ELIM (SIMP_CONV (srw_ss())
-        [call_target, p23_frame_def, vfmProgTheory.lookup_account_update_account_same]
+        [call_target, p23_frame_def, vfmExecutionPropTheory.lookup_account_update_account_same]
         ``(lookup_account ^provider (^es).rollback.accounts).code =
           (FST (HD (^es).contexts)).msgParams.code``)
       val call_entry_premises = CONJUNCTS (MATCH_MP call_state_rel_to_entry
