@@ -145,6 +145,24 @@ Proof
   gvs[AllCaseEqs(), finite_mapTheory.FLOOKUP_DRESTRICT]
 QED
 
+Theorem avail_remove_conflicts_lookup:
+  FLOOKUP (avail_remove_conflicts ctx inst ae) key = SOME xs ⇔
+  FLOOKUP ae key = SOME xs ∧
+  DISJOINT (root_effects key) (write_effects inst.inst_opcode DIFF avail_loc_effects) ∧
+  (DISJOINT (write_effects inst.inst_opcode) avail_loc_effects ∨
+   root_effects key = empty_effects ∨
+   ∀src rest. xs = src::rest ⇒ ¬avail_loc_conflict ctx inst src)
+Proof
+  Cases_on `FLOOKUP ae key`
+  >- (simp[] >> strip_tac >> drule avail_remove_conflicts_lookup_subset >> simp[]) >>
+  Cases_on `xs` >> Cases_on `x` >>
+  simp[avail_remove_conflicts_def, avail_remove_effect_def] >>
+  rpt (IF_CASES_TAC >>
+       gvs[finite_mapTheory.FLOOKUP_DRESTRICT, finite_mapTheory.TO_FLOOKUP,
+           venomEffectsTheory.empty_effects_def, AllCaseEqs()]) >>
+  eq_tac >> strip_tac >> gvs[]
+QED
+
 Theorem avail_transfer_inst_nonidempotent_no_new_keys:
   ∀ctx inst ae st.
     is_nonidempotent inst.inst_opcode ⇒
