@@ -1,6 +1,6 @@
 Theory dftCreateWalkReference
 Ancestors
-  createHaltRunPin createHaltRun createHaltDefs dftGasAheadDefs
+  createHaltRunPin createHaltRun createHaltDefs dftGasAheadDefs dftCreateHaltPrefix
   dftGasInvFlexibleTrace dftGasInvCreateCrossing dftGasOracleDefs
   gasOracleReplay stateEquiv requestCutOracleReplay instIdxIndep oracleExecProps
   venomExecSemantics venomExecProofs venomInstProofs1 venomState venomInst venomWf
@@ -136,12 +136,12 @@ Triviality walk_reference_prefix:
   EVERY inst_wf bb.bb_instructions /\
   lookup_block a.vs_current_bb fn.fn_blocks = SOME bb /\
   gas_ahead_agree_upto orc p d fn a n /\ LENGTH a.vs_outcomes <= n /\
-  create_halt_run M fn bb j tv a /\ a.vs_inst_idx <= jy /\ jy <= j /\
-  inv_ev_ftrace orc p d C
+  create_halt_run M fn bb j tv a /\ a.vs_inst_idx <= jy /\ jy <= j ==>
+  ?ry v ts e. inv_ev_ftrace orc p d C
     (FILTER (\i. ~assert_at i)
       (TAKE (jy - a.vs_inst_idx) (DROP a.vs_inst_idx bb.bb_instructions)))
-    (ref_state a tail gs idx) ry ==>
-  ?v ts e. create_halt_run M fn bb j ts v /\ v.vs_inst_idx = jy /\
+    (ref_state a tail gs idx) ry /\
+    create_halt_run M fn bb j ts v /\ v.vs_inst_idx = jy /\
     v.vs_requests = a.vs_requests ++ e /\ LENGTH e <= n /\
     v.vs_outcomes = DROP (LENGTH e) a.vs_outcomes /\
     ry = ref_state v tail gs ry.vs_inst_idx
@@ -150,7 +150,7 @@ Proof
   measureInduct_on `jy - a.vs_inst_idx` >>
   rpt strip_tac >>
   Cases_on `a.vs_inst_idx = jy`
-  >- (qexistsl_tac [`a`, `tv`, `[]`] >>
+  >- (qexistsl_tac [`ref_state a tail gs idx`, `a`, `tv`, `[]`] >>
       gvs[inv_ev_ftrace_def, venom_state_fupdcanon]) >>
   drule pin_run_fetch >> strip_tac >>
   rename1 `get_instruction bb a.vs_inst_idx = SOME i` >>
@@ -202,26 +202,17 @@ Resume walk_reference_prefix[step]:
     (irule walk_gas_next >> qexistsl_tac [`bb`, `i`, `n`, `a`] >>
      simp[next_inst_def] >>
      Cases_on `create_at i` >> fs[] >> decide_tac) >>
-  `inv_ev_ftrace orc p d C
-      (FILTER (\i. ~assert_at i)
-        (TAKE (jy - SUC a.vs_inst_idx) (DROP (SUC a.vs_inst_idx) bb.bb_instructions)))
-      (ref_state (next_inst post) tail gs (SUC idx)) ry` by
-    (qpat_x_assum `inv_ev_ftrace _ _ _ _ _ _ _` mp_tac >>
-     fs[MEM, inv_ev_ftrace_def, next_inst_def, venom_state_fupdcanon] >>
-     rpt strip_tac >>
-     qpat_assum `!fuel. ev_step _ _ _ _ _ _ _ = OK _`
-       (mp_tac o Q.SPEC `fuel`) >>
-     fs[venom_state_fupdcanon]) >>
   qpat_x_assum `!y:num. _ < _ ==> _` (qspec_then `SUC a.vs_inst_idx` mp_tac) >>
   impl_tac >- decide_tac >>
   disch_then (qspec_then `next_inst post` mp_tac) >>
   simp[] >> rename1 `create_halt_run M fn bb j us u` >>
   disch_then (qspecl_then [`us`, `n - LENGTH e`, `SUC idx`] mp_tac) >>
   impl_tac >- (gvs[next_inst_def, venom_state_fupdcanon] >> COND_CASES_TAC >> fs[] >> decide_tac) >>
-  disch_then (qx_choosel_then [`z`, `zs`, `es`] (map_every assume_tac o CONJUNCTS)) >>
-  qexistsl_tac [`z`, `zs`, `e ++ es`] >>
-  fs[next_inst_def, DROP_DROP_T, APPEND_ASSOC, ADD_COMM] >>
-  Cases_on `create_at i` >> fs[] >> decide_tac
+  disch_then (qx_choosel_then [`ry`, `z`, `zs`, `es`] (map_every assume_tac o CONJUNCTS)) >>
+  `LENGTH es + LENGTH e <= n` by decide_tac >>
+  qexistsl_tac [`ry`, `z`, `zs`, `e ++ es`] >>
+  fs[next_inst_def, DROP_DROP_T, APPEND_ASSOC, ADD_COMM, MEM, Once inv_ev_ftrace_def] >>
+  Cases_on `i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2` >> fs[] >> decide_tac
 QED
 
 Finalise walk_reference_prefix[local]
@@ -250,7 +241,7 @@ Proof
   decide_tac
 QED
 
-Triviality walk_reference_at_create_full:
+Theorem walk_reference_create_prefix:
   EVERY inst_wf bb'.bb_instructions /\
   tOracle = t with vs_gas_readings := s.vs_gas_readings /\
   ev_reachable orc s C' p d fn' inst tOracle /\
@@ -265,11 +256,11 @@ Triviality walk_reference_at_create_full:
     fn' bb' j {}
     (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) /\
   tOracle.vs_inst_idx <= jy /\ jy <= j /\
-  MEM (EL jy bb'.bb_instructions).inst_opcode [CREATE; CREATE2] /\
-  inv_ev_ftrace orc p d C
+  MEM (EL jy bb'.bb_instructions).inst_opcode [CREATE; CREATE2] ==>
+  ?ry. inv_ev_ftrace orc p d C
     (FILTER (\i. ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE])
        (TAKE (jy - tOracle.vs_inst_idx) (DROP tOracle.vs_inst_idx bb'.bb_instructions)))
-    tOracle ry ==>
+    tOracle ry /\
   LENGTH ry.vs_requests <= k /\
   ry.vs_outcomes = DROP (LENGTH ry.vs_requests - LENGTH t.vs_requests) t.vs_outcomes /\
   (jy < j ==> ?u. step_inst_base (EL jy bb'.bb_instructions) ry = OK u) /\
@@ -303,7 +294,11 @@ Proof
     (BETA_TAC >>
      qpat_assum `ref_state a _ _ _ = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
      fs[]) >>
-  disch_then (qx_choosel_then [`v`, `ts`, `e`] (map_every assume_tac o CONJUNCTS)) >>
+  disch_then (qx_choosel_then [`ry`, `v`, `ts`, `e`] (map_every assume_tac o CONJUNCTS)) >>
+  qexists_tac `ry` >> conj_tac >-
+    (qpat_assum `inv_ev_ftrace _ _ _ _ _ _ ry` mp_tac >>
+     qpat_assum `ref_state a _ _ _ = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+     simp[]) >>
   drule pin_run_fetch >> strip_tac >>
   rename1 `get_instruction bb' v.vs_inst_idx = SOME i` >>
   `EL jy bb'.bb_instructions = i /\ create_at i` by
@@ -376,7 +371,11 @@ Theorem walk_reference_at_create:
      ry.vs_requests = RQ /\
      eval_operand (EL 2 (EL jy bb'.bb_instructions).inst_operands) ry = SOME SZ)
 Proof
-  strip_tac >> drule_all walk_reference_at_create_full >> simp[]
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all walk_reference_create_prefix >>
+  disch_then (qspec_then `C` (qx_choose_then `r` strip_assume_tac)) >>
+  `r = ry` by metis_tac[create_halt_ftrace_unique] >>
+  gvs[]
 QED
 
 Theorem walk_reference_stop_cause:
@@ -402,5 +401,9 @@ Theorem walk_reference_stop_cause:
   jy = j /\ w2n SZ <= 2 * max_code_size /\ ~ry.vs_call_ctx.cc_static ==>
   LENGTH ry.vs_requests = k \/ ry.vs_outcomes = []
 Proof
-  strip_tac >> drule_all walk_reference_at_create_full >> simp[]
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all walk_reference_create_prefix >>
+  disch_then (qspec_then `C` (qx_choose_then `r` strip_assume_tac)) >>
+  `r = ry` by metis_tac[create_halt_ftrace_unique] >>
+  gvs[]
 QED
