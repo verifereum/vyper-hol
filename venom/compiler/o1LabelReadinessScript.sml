@@ -254,10 +254,9 @@ Proof
            indexedListsTheory.MEM_MAPi, MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
       metis_tac[assert_elim_label_origin, MEM_EL])
   >~ [`phiTransform$transform_function _`]
-  >- (gvs[phiTransformTheory.transform_function_def,
-           phiTransformTheory.transform_block_def,
-           phiTransformTheory.transform_insts_def, MEM_FLAT, PULL_EXISTS, MEM_MAP, MEM_FILTER] >>
-      metis_tac[phi_label_origin])
+  >- metis_tac[phi_label_origin,
+        SIMP_RULE (srw_ss()) [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+          phiTransformTheory.phi_transform_function_inst_mem]
   >~ [`literalsCodesizeDefs$lit_codesize_function _`]
   >- (gvs[literalsCodesizeDefsTheory.lit_codesize_function_def,
            passTransformTheory.function_map_transform_def,
