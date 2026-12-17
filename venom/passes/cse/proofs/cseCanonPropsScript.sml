@@ -517,3 +517,21 @@ Proof
       gvs[GSYM rich_listTheory.SNOC_APPEND, listTheory.FRONT_SNOC]) >>
   simp[cse_point_has_id_def] >> decide_tac
 QED
+
+Theorem cse_static_trace_advance:
+ !n ps lbl k bb fn.
+ cse_static_trace fn ps /\ LAST ps = (lbl,k) /\
+ lookup_block lbl fn.fn_blocks = SOME bb /\ k + n <= LENGTH bb.bb_instructions ==>
+ cse_static_trace fn
+   (ps ++ GENLIST (\i. (lbl,k + SUC i)) n)
+Proof
+ Induct >> simp[listTheory.GENLIST] >> rpt gen_tac >> strip_tac >>
+ `cse_static_trace fn (ps ++ GENLIST (\i. (lbl,k + SUC i)) n)` by
+   (first_x_assum irule >> simp[]) >>
+ rewrite_tac[rich_listTheory.SNOC_APPEND, listTheory.APPEND_ASSOC,
+             arithmeticTheory.ADD_CLAUSES] >>
+ irule (cj 2 cse_static_trace_rules) >>
+ conj_tac >- (qexists_tac `bb` >> simp[]) >>
+ conj_tac >- (Cases_on `n` >> simp[listTheory.GENLIST]) >>
+ gvs[arithmeticTheory.ADD_CLAUSES]
+QED

@@ -111,6 +111,59 @@ Proof
   simp[]
 QED
 
+Theorem avail_fold_snapshot_origin[local]:
+  ∀insts ae st.
+    FLOOKUP (SND (FOLDL (avail_transfer_inst ctx) (ae, st) insts)).aw_snapshots id =
+      SOME snapshot ⇒
+    FLOOKUP st.aw_snapshots id = SOME snapshot ∨
+    ∃inst. MEM inst insts ∧ inst.inst_id = id ∧
+      ¬is_pseudo inst.inst_opcode ∧ inst.inst_opcode ≠ ASSIGN ∧
+      ¬is_terminator inst.inst_opcode ∧ LENGTH inst.inst_outputs ≤ 1
+Proof
+  Induct >> simp[] >> rpt gen_tac >>
+  Cases_on `avail_transfer_inst ctx (ae, st) h` >> simp[] >>
+  strip_tac >> first_x_assum drule >> strip_tac
+  >- (mp_tac (Q.INST [`inst` |-> `h`] avail_transfer_snapshot_lookup) >>
+      simp[] >> IF_CASES_TAC >> metis_tac[]) >>
+  metis_tac[]
+QED
+
+Theorem avail_analyze_snapshot_eligible:
+  wf_function fn ∧ avail_analyze fn = SOME result ∧ MEM inst (fn_insts fn) ∧
+  FLOOKUP result.aw_snapshots inst.inst_id = SOME snapshot ⇒
+    ¬is_pseudo inst.inst_opcode ∧ inst.inst_opcode ≠ ASSIGN ∧
+    ¬is_terminator inst.inst_opcode ∧ LENGTH inst.inst_outputs ≤ 1
+Proof
+  strip_tac >>
+  qabbrev_tac `eligible = λst. ∀id value.
+    FLOOKUP st.aw_snapshots id = SOME value ⇒
+    ∃i. MEM i (fn_insts fn) ∧ i.inst_id = id ∧
+      ¬is_pseudo i.inst_opcode ∧ i.inst_opcode ≠ ASSIGN ∧
+      ¬is_terminator i.inst_opcode ∧ LENGTH i.inst_outputs ≤ 1` >>
+  `eligible result` by
+    (irule avail_analyze_invariant >> simp[Abbr `eligible`] >>
+     qexists_tac `fn` >> simp[] >>
+     rpt gen_tac >> strip_tac >> simp[avail_process_block_def] >>
+     IF_CASES_TAC >> simp[] >>
+     Cases_on `lookup_block lbl fn.fn_blocks` >> simp[] >>
+     pairarg_tac >> gvs[] >> rpt strip_tac >>
+     rename1 `lookup_block lbl fn.fn_blocks = SOME bb` >>
+     mp_tac (Q.SPECL [`bb.bb_instructions`,
+        `avail_block_input (cfg_analyze fn) (fn_entry_label fn) st lbl`,
+        `st`] (Q.INST [
+        `ctx` |-> `<|ac_dfg := dfg_build_function fn;
+                     ac_bp := bp_analyze (cfg_analyze fn) fn|>`,
+        `snapshot` |-> `value`] avail_fold_snapshot_origin)) >>
+     simp[] >> strip_tac
+     >- metis_tac[] >>
+     simp[fn_insts_def, fn_insts_blocks_flat, listTheory.MEM_FLAT, listTheory.MEM_MAP] >>
+     metis_tac[lookup_block_MEM]) >>
+  gvs[Abbr `eligible`] >>
+  first_x_assum drule >> strip_tac >>
+  `i = inst` by metis_tac[wf_function_def, fn_inst_ids_distinct_inj] >>
+  gvs[]
+QED
+
 Theorem avail_process_block_boundaries:
   (avail_process_block ctx cfg entry bbs lbl st).aw_inputs =
     (if ∃bb. lookup_block lbl bbs = SOME bb then

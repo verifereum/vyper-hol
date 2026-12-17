@@ -1,5 +1,5 @@
 Theory cseHistoryProps
-Ancestors cseExecutionProps passSharedProps venomExecSemantics venomState stateEquiv execEquivProofs
+Ancestors cseExecutionProps cseSsaProps passSharedProps venomExecSemantics venomState stateEquiv execEquivProofs
   cfgAnalysisProps analysisSimProps venomInstIdsProps venomInstProps venomExecProps
   venomWf venomWfProps venomInst venomExecProofs list cfgDefs cseCanonProps instIdxIndep
   cfgCorrectnessProof cfgHelpers
@@ -792,15 +792,6 @@ Proof
  gvs[lookup_var_def]
 QED
 
-Theorem cse_path_prefix_projection:
- !left a tail. is_fn_path fn ((left ++ [a]) ++ tail) ==>
- is_fn_path fn (left ++ [a])
-Proof
- Induct >- simp[is_fn_path_def] >> rpt gen_tac >>
- Cases_on `left` >> simp[is_fn_path_def] >> rpt strip_tac >>
- fs[APPEND] >> first_x_assum irule >> qexists_tac `tail` >> simp[]
-QED
-
 Theorem cse_first_dominator_excludes[local]:
  fn_dominates fn d a /\ d <> a /\
  is_fn_path fn (pre ++ [d]) /\
@@ -927,23 +918,6 @@ Proof
  first_x_assum drule >> strip_tac >>
  qexistsl_tac [`h::pre`, `ev`, `post`] >>
  simp[arithmeticTheory.ADD_CLAUSES]
-QED
-
-Theorem cse_static_trace_advance:
- !n ps lbl k bb fn.
- cse_static_trace fn ps /\ LAST ps = (lbl,k) /\
- lookup_block lbl fn.fn_blocks = SOME bb /\ k + n <= LENGTH bb.bb_instructions ==>
- cse_static_trace fn
-   (ps ++ GENLIST (\i. (lbl,k + SUC i)) n)
-Proof
- Induct >> simp[GENLIST] >> rpt gen_tac >> strip_tac >>
- `cse_static_trace fn (ps ++ GENLIST (\i. (lbl,k + SUC i)) n)` by
-   (first_x_assum irule >> simp[]) >>
- rewrite_tac[rich_listTheory.SNOC_APPEND, APPEND_ASSOC, arithmeticTheory.ADD_CLAUSES] >>
- irule (cj 2 cse_static_trace_rules) >>
- conj_tac >- (qexists_tac `bb` >> simp[]) >>
- conj_tac >- (Cases_on `n` >> simp[GENLIST]) >>
- gvs[arithmeticTheory.ADD_CLAUSES]
 QED
 
 Theorem cse_phi_points_cursor[local]:
