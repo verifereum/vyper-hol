@@ -32,3 +32,31 @@ Proof
       strip_tac >> drule runtime_future_label_prefix >> simp[]) >>
   drule_all dalloca_windows_compile_stmt_targets_all >> simp[]
 QED
+
+Theorem lower_vyper_deploy_unit_mods_decode_windows:
+  lower_vyper_deploy_unit_mods mods exps rp runtime_bc = SOME unit ==>
+  !fn. MEM fn unit.cu_context.ctx_functions ==> function_decode_windows fn
+Proof
+  Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
+  Cases_on `r2` >> simp[lower_vyper_deploy_unit_mods_def, AllCaseEqs()]
+  >- (simp[set_constructor_package_target_def] >>
+      rpt strip_tac >> irule run_deploy_lowering_no_ctor_decode_windows >>
+      rpt (goal_assum (drule_at Any))) >>
+  pairarg_tac >> simp[] >>
+  rpt strip_tac >> irule run_deploy_lowering_decode_windows >>
+  goal_assum (drule_at (Pat `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = SOME _`)) >>
+  simp[runtime_linked_internal_descriptor_labels, linked_internal_package_exit]
+QED
+
+Theorem lowered_units_decode_windows:
+  (lower_vyper_runtime_unit source_tops rp = SOME unit \/
+   lower_vyper_deploy_unit source_tops rp runtime_bc = SOME unit \/
+   lower_vyper_runtime_unit_mods mods exps rp = SOME unit \/
+   lower_vyper_deploy_unit_mods mods exps rp runtime_bc = SOME unit) ==>
+  !fn. MEM fn unit.cu_context.ctx_functions ==> function_decode_windows fn
+Proof
+  rpt strip_tac >>
+  metis_tac[lower_vyper_runtime_unit_mods_decode_windows,
+            lower_vyper_deploy_unit_mods_decode_windows,
+            lower_vyper_runtime_unit_mods_singleton, lower_vyper_deploy_unit_mods_singleton]
+QED
