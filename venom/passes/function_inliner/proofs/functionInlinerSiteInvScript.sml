@@ -1,7 +1,7 @@
 Theory functionInlinerSiteInv
 Ancestors
   fcgReachableContext
-  functionInlinerContract functionInlinerShapeCheck functionInlinerDefs o1PassContract lowerDloadDefs
+  functionInlinerContract functionInlinerRestoreContract functionInlinerShapeCheck functionInlinerDefs o1PassContract lowerDloadDefs
   ptrDiscipline contextRawReachable unitMemInv unitTransformDefs callLayoutDefs
   unitShapeDefs contextCodegenRel venomExecSemantics venomWf venomInst venomState
   allocaFrontierBound ctxLookupAgreeHelpers fcgCorrectnessProof fcgDefs
@@ -59,8 +59,7 @@ Definition inliner_site_inv_def:
     (?P W. (!nm. W nm SUBSET P nm) /\
            EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
              C.ctx_functions /\ inline_ptr_ok P W (reachable_ctx C)) /\
-    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-      (reachable_ctx C).ctx_functions /\
+    EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
       (reachable_ctx C).ctx_functions /\
     inliner_site_fresh C ist
@@ -152,11 +151,8 @@ Proof
      (reachable_ctx C).ctx_functions` by
     (CONV_TAC (REWR_CONV EVERY_MEM) >> rpt strip_tac >> BETA_TAC >>
      irule inliner_input_guard_names >> qexists `C` >> simp[]) >>
-  `EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-    (reachable_ctx C).ctx_functions` by
-    (qpat_assum `inliner_input_guard C`
-       (mp_tac o CONJUNCT2 o PURE_REWRITE_RULE [inliner_input_guard_def]) >>
-     simp[EVERY_MEM] >> metis_tac[]) >>
+  `EVERY inl_restore_discipline (reachable_ctx C).ctx_functions` by
+    fs[inliner_input_guard_def, EVERY_MEM] >>
   fs[inliner_stage_inv_def, o1_src_inv_def, inliner_input_guard_def,
      inliner_input_memory_ok_def] >>
   `!lo. inliner_uncut_rfp_checked lo C vs` by

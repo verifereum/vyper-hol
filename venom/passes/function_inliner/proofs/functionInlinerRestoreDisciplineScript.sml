@@ -6420,6 +6420,67 @@ Proof
   metis_tac[]
 QED
 
+Triviality inl_restore_fix_decode_window:
+  wf_function fn /\
+  extend_restore_ok fn.fn_blocks opening j mids closing r /\
+  extend_restore_ok (fix_all_phis fn).fn_blocks
+    (inl_restore_fix_block fn opening) j (MAP (inl_restore_fix_block fn) mids)
+    (inl_restore_fix_block fn closing) r /\
+  (EL j opening.bb_instructions).inst_outputs = [v] /\
+  EL j (inl_restore_fix_block fn opening).bb_instructions = EL j opening.bb_instructions /\
+  extend_decode_window_ok fn opening j mids closing r ==>
+  extend_decode_window_ok (fix_all_phis fn)
+    (inl_restore_fix_block fn opening) j (MAP (inl_restore_fix_block fn) mids)
+    (inl_restore_fix_block fn closing) r
+Proof
+  strip_tac >>
+  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\ EVERY (\bb. MEM bb fn.fn_blocks) mids /\
+    EVERY (\i. i.inst_opcode <> PHI) (inl_restore_interior opening j mids closing r)` by
+    fs[extend_restore_ok_def, LET_THM, inl_restore_interior_def, EVERY_MEM] >>
+  `(EL j (inl_restore_fix_block fn opening).bb_instructions).inst_outputs = [v]` by metis_tac[] >>
+  qpat_assum `extend_restore_ok (fix_all_phis fn).fn_blocks _ _ _ _ _` (fn geo =>
+    qpat_assum `(EL j (inl_restore_fix_block fn opening).bb_instructions).inst_outputs = [v]` (fn outs =>
+      REWRITE_TAC [MATCH_MP extend_decode_window_positions (CONJ geo outs)])) >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `(EL k bb.bb_instructions).inst_opcode = ASSERT` >>
+  `MEM bb (fix_all_phis fn).fn_blocks` by metis_tac[inl_restore_inside_member] >>
+  `?src. MEM src fn.fn_blocks /\ bb = inl_restore_fix_block fn src` by
+    (qpat_x_assum `MEM bb (fix_all_phis fn).fn_blocks` mp_tac >>
+     simp[inl_restore_fix_blocks, MEM_MAP] >> metis_tac[]) >>
+  `bb_well_formed src` by metis_tac[venomExecProofsTheory.wf_function_bb_well_formed] >>
+  `k < LENGTH src.bb_instructions` by
+    metis_tac[inl_restore_fix_block_length] >>
+  `!n. inl_restore_inside (inl_restore_fix_block fn opening) j
+    (MAP (inl_restore_fix_block fn) mids) (inl_restore_fix_block fn closing) r bb n <=>
+    inl_restore_inside opening j mids closing r src n` by
+    metis_tac[inl_restore_fix_inside] >>
+  `!n. n <= k /\ inl_restore_inside opening j mids closing r src n ==>
+        EL n bb.bb_instructions = EL n src.bb_instructions` by
+    (rpt strip_tac >> `n < LENGTH src.bb_instructions` by metis_tac[LESS_EQ_LESS_TRANS] >>
+     `MEM (EL n src.bb_instructions) (inl_restore_interior opening j mids closing r)` by
+       metis_tac[inl_restore_interior_as_positions] >>
+     `(EL n src.bb_instructions).inst_opcode <> PHI` by
+       (qpat_x_assum `EVERY (\i. i.inst_opcode <> PHI) _`
+         (mp_tac o SPEC (Parse.Term `EL n src.bb_instructions`) o REWRITE_RULE [EVERY_MEM]) >>
+        simp[]) >>
+     metis_tac[inl_restore_fix_block_nonphi]) >>
+  `inl_restore_inside opening j mids closing r src k` by metis_tac[] >>
+  `(EL k src.bb_instructions).inst_opcode = ASSERT` by metis_tac[LESS_EQ_REFL] >>
+  qpat_assum `extend_restore_ok fn.fn_blocks opening j mids closing r` (fn geo =>
+    qpat_assum `(EL j opening.bb_instructions).inst_outputs = [v]` (fn outs =>
+      qpat_assum `extend_decode_window_ok fn opening j mids closing r` (fn ok =>
+        assume_tac (EQ_MP (MATCH_MP extend_decode_window_positions (CONJ geo outs)) ok)))) >>
+  qpat_x_assum `!bb k. k < LENGTH bb.bb_instructions /\ _ ==> _`
+    (qspecl_then [`src`,`k`] mp_tac) >>
+  asm_rewrite_tac[] >> strip_tac >>
+  qexists_tac `d` >> asm_rewrite_tac[] >>
+  `d <= k` by decide_tac >> conj_tac >- metis_tac[] >>
+  rpt strip_tac >>
+  `d <= p` by decide_tac >>
+  `inl_restore_inside opening j mids closing r src p` by metis_tac[inl_restore_inside_interval] >>
+  metis_tac[inl_restore_fix_derived, SUBSET_DEF]
+QED
+
 Theorem inl_restore_discipline_fix_all_phis:
   wf_function fn /\ ssa_form fn /\
   EVERY (\bb. bb_well_formed bb /\ extend_window_targets (LAST bb.bb_instructions) =
@@ -6443,6 +6504,7 @@ Proof
   qexistsl_tac [`inl_restore_fix_block fn opening`,`j`,`MAP (inl_restore_fix_block fn) mids`,`v`] >>
   asm_rewrite_tac[] >> rpt conj_tac
   >- metis_tac[inl_restore_fix_window]
+  >- metis_tac[inl_restore_fix_window, inl_restore_fix_decode_window]
   >- metis_tac[inl_restore_fix_confined] >>
   metis_tac[inl_restore_fix_redefined]
 QED

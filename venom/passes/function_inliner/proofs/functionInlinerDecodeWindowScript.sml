@@ -91,3 +91,13 @@ Proof
   rw[extend_restore_ok_def, LET_THM, inl_restore_inside_def, EVERY_MEM] >>
   metis_tac[]
 QED
+
+Theorem inl_restore_inside_interval:
+  inl_restore_inside opening a mids closing r bb d /\
+  inl_restore_inside opening a mids closing r bb k /\ d <= p /\ p <= k ==>
+  inl_restore_inside opening a mids closing r bb p
+Proof
+  simp[inl_restore_inside_def] >> IF_CASES_TAC >> strip_tac >>
+  Cases_on `bb = opening` >> Cases_on `bb = closing` >>
+  Cases_on `MEM bb mids` >> fs[] >> decide_tac
+QED
