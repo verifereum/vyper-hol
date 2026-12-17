@@ -536,8 +536,20 @@ Resume memory_copy_loop_operand_origin_ptr_uniform[body]:
   `eval_operand count t = SOME (n2w n)` by
     (irule topcopy_frame_operand >> metis_tac[]) >>
   `op_taint tnf count = {} /\ op_prov Gf count = NONE` by
-    (Cases_on `count` >> simp[op_taint_def, op_prov_def] >>
-     fs[op_taint_def, op_prov_def, Excl "isPREFIX"] >> metis_tac[]) >>
+    (Cases_on `count` >> simp_tac (srw_ss()) [op_taint_def, op_prov_def] >>
+     rename1 `eval_operand (Var count_var) t = SOME (n2w n)` >>
+     `not_fresh_at sa count_var` by
+       (qpat_assum `!y. Var count_var = Var y ==> not_fresh_at sa y`
+          (qspec_then `count_var` MATCH_MP_TAC) >> REFL_TAC) >>
+     `~MEM count_var [cv;mv;sv;vv;dv;nv]` by
+       (qpat_assum `!y. not_fresh_at sa y ==> ~MEM y [cv;mv;sv;vv;dv;nv]`
+          (qspec_then `count_var` MATCH_MP_TAC) >> first_assum ACCEPT_TAC) >>
+     qpat_assum `!y. ~MEM y [cv;mv;sv;vv;dv;nv] ==> FLOOKUP Gf y = _ /\ _`
+       (qspec_then `count_var` mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `op_taint tj (Var count_var) = {}` mp_tac >>
+     qpat_assum `op_prov Gj (Var count_var) = NONE` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[op_taint_def, op_prov_def]) >>
   qexistsl_tac [`t`,`Gf`,`tnf`] >> simp[] >>
   reverse conj_tac
   >- (drule copy_store_taint_bound_step >> simp[]) >>
