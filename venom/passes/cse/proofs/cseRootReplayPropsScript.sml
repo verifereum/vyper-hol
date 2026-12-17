@@ -152,7 +152,6 @@ Proof
  >- suspend "MSTORE_direct"
  >- suspend "MSTORE8_direct"
  >- suspend "MCOPY_direct"
- >- suspend "MEMTOP_direct"
  >- suspend "SLOAD_direct"
  >- suspend "SSTORE_direct"
  >- suspend "TLOAD_direct"
@@ -302,11 +301,6 @@ Resume cse_singleton_two_state_replay[MSTORE8_direct]:
 QED
 Resume cse_singleton_two_state_replay[MCOPY_direct]:
  gvs[inst_wf_def]
-QED
-Resume cse_singleton_two_state_replay[MEMTOP_direct]:
- cseReplayLib.selected_base_tac >> gvs[read_effects_def] >>
- irule exec_read0_output_replay >>
- rpt (goal_assum $ drule_at (Pat `exec_read0 _ _ _ = _`)) >> simp[]
 QED
 Resume cse_singleton_two_state_replay[SLOAD_direct]:
  cseReplayLib.selected_base_tac >> gvs[read_effects_def] >>
