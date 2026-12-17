@@ -186,7 +186,7 @@ class ReferenceWorker:
                     copyfile(root / "source.vy", directory / "source.vy")
                     write_json(directory / "case.json", sequence)
                 status = self._capture(directory, sequence, config["seed"], program,
-                                       request.reference)
+                                       request.reference, sequence_index=index)
             os.dup2(idle, 1)
             os.dup2(idle, 2)
             yield status
@@ -194,7 +194,8 @@ class ReferenceWorker:
                 return
 
     def _capture(self, directory: Path, config: dict, program_seed: str,
-                 program: Callable[[], ReferenceProgram], reference: Reference) -> str:
+                 program: Callable[[], ReferenceProgram], reference: Reference,
+                 *, sequence_index: int) -> str:
         from bytecode_state_oracle import CompilerRejected, verify_vyper
 
         response = {"status": "reference-error", "checkpoints": 0}
@@ -210,7 +211,7 @@ class ReferenceWorker:
                 calls = ([] if run.contract is None else
                          plan_calls(run.abi, program_seed, config["calls_per_case"],
                                     run.addresses, generated=config.get("generated", False),
-                                    call_seed=config["seed"]))
+                                    call_seed=config["seed"], sequence_index=sequence_index))
             write_json(directory / "calls.json", {
                 "constructor_args": config.get("constructor_args", []),
                 "deployment_value": config.get("deployment_value", 0), "calls": calls,

@@ -36,6 +36,20 @@ class NativeProtocolTests(unittest.TestCase):
 @unittest.skipUnless(os.environ.get("VYPER_STATE_VYPER"),
                      "set VYPER_STATE_VYPER to a clean VYPER_PIN checkout for real integration")
 class StateDriverIntegrationTests(unittest.TestCase):
+    def test_empty_raw_return_reaches_native_replay(self) -> None:
+        source = self.directory / "raw.vy"
+        source.write_text(
+            "@external\n@raw_return\ndef echo(data: Bytes[33]) -> Bytes[33]:\n    return data\n"
+        )
+        calls = self.directory / "raw.json"
+        calls.write_text(json.dumps({"calls": [
+            {"function": "echo", "args": ["0x"]},
+            {"function": "echo", "args": ["0x61"]},
+        ]}))
+        traces = json.loads(self.run_native_calls(source, calls, self.output).read_text())
+        self.assertEqual([trace["output"] for trace in traces
+                          if trace["trace_type"] == "call"], ["", "61"])
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
