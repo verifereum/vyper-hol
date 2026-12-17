@@ -5,7 +5,8 @@ Ancestors
   bodyFullAbiDecodeMemberPrefix valueEncodingTyping
   fragGasOriginPtrLoop fragGasPath fragExec externalEntryShape abiDecodePtrPrims
   abiDecoderMemberInfos abiDecoderCoherence abiEncoder abiDecoderRange
-  loweringShapeRules bodyFullAbiDecodeComplexPrefixSlice
+  loweringShapeRules bodyFullAbiDecodeComplexPrefixSlice bodyFullAbiDecodeComplexPrefix
+  abiMalformedEntryProps
   compileEnv words list rich_list finite_map
 Libs
   bodyFullAbiDecodeCutPathLib bodyFullAbiDecodeLoopObservedSyntaxLib
@@ -54,15 +55,17 @@ val marked_complex = mark_with span guarded_plus_typed complex_inputs;
 
 Theorem complex_header_straight[local]:
   emit_op ADD [src;Lit (n2w sz)] a = (e,sm) /\
-  compile_abi_decode_range_check src e hi sm = ((),b) ==>
-  b.cs_blocks = a.cs_blocks /\
+  compile_abi_decode_end_check e hi sm = ((),b) ==>
+  cs_extends a b /\ b.cs_blocks = a.cs_blocks /\
   EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> PHI /\
              ~is_terminator i.inst_opcode) (emitted_insts a b)
 Proof
-  strip_tac >> conj_tac
-  >- (drule_then strip_assume_tac emit_op_facts >>
-      drule_then strip_assume_tac compile_abi_decode_range_check_fragment_shape >> simp[]) >>
-  drule_all_then strip_assume_tac abi_decode_complex_header_shape >>
+  strip_tac >>
+  drule_then strip_assume_tac emit_op_facts >>
+  drule_then strip_assume_tac compile_abi_decode_end_check_fragment_shape >>
+  drule_all_then strip_assume_tac abi_decode_complex_memory_header_shape >>
+  conj_tac >- (irule cs_extends_same_block >> fs[emitHelperPropsTheory.inst_extends_def, IS_PREFIX_APPEND]) >>
+  conj_tac >- simp[] >>
   simp[EVERY_MEM] >> qx_gen_tac `i` >> strip_tac >>
   qpat_x_assum `EVERY _ (emitted_insts a b)` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
   disch_then (qspec_then `i` mp_tac) >>
@@ -81,10 +84,40 @@ Proof
     (CONJUNCTS_THEN2 (mk_asm "prefix") (mk_asm "member_ih"))) >> rpt gen_tac >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   rename1 `compile_abi_decode_to_buf dst src opc base_op hi (DecComplex dyn infos) start = ((),last)` >>
+  qpat_assum `?sp hp p h ib isz. src = Var sp /\ hi = Var hp /\ _`
+    (qx_choosel_then [`sp`,`hp`,`p`,`h`,`ib`,`isz`]
+      (map_every assume_tac o CONJUNCTS)) >>
+  `!off. eval_operand src s = SOME (n2w off) /\ off < dimword (:256) ==>
+         off + FOLDR (\(_,asz,_) acc. asz+acc) 0 infos < dimword (:256)` by
+    (qx_gen_tac `src_addr` >> strip_tac >>
+     `src_addr = p` by
+       (MAP_EVERY (fn pat => qpat_assum pat mp_tac)
+          [`eval_operand src s = SOME (n2w src_addr)`, `eval_operand src s = SOME (n2w p)`,
+           `src_addr < dimword (:256)`, `p < dimword (:256)`] >>
+        POP_ASSUM_LIST (K all_tac) >> simp[n2w_11, arithmeticTheory.LESS_MOD]) >>
+     qpat_assum `?H. V H` strip_assume_tac >>
+     qpat_assum `!H. V H ==> stmt_state_rel H _ _ _ _ _ s /\ _`
+       (drule_then (map_every assume_tac o CONJUNCTS)) >>
+     `output_base+output_cap < 2 ** 254` by
+       (drule_all abi_decode_source_alloca_bound >> simp[]) >>
+     qpat_assum `DecComplex dyn infos = type_to_abi_dec_info sf ce ty`
+       (assume_tac o SYM) >>
+     drule_all abi_decode_complex_head_fits_memory >>
+     MAP_EVERY (fn pat => qpat_assum pat mp_tac)
+       [`src_addr = p`, `p <= ib + isz`, `ib + isz < 2 ** 254`,
+        `d + type_memory_size tv <= output_base + output_cap`,
+        `output_base + output_cap < 2 ** 254`] >>
+     POP_ASSUM_LIST (K all_tac) >> simp[dimword_def] >> decide_tac) >>
   asm_x "prefix"
     (qspecl_then [`env`, `sf`, `ty`, `tv`, `live`, `protected`, `start`,
                   `s`, `G`, `tn`, `d`, `last`] mp_tac) >>
-  (impl_tac >- (gns[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  (impl_tac >- (
+    qpat_assum `?out. dst = Var out /\ _`
+      (assume_tac o SIMP_RULE bool_ss [arithmeticTheory.SUB_EQUAL_0, arithmeticTheory.ADD_CLAUSES]) >>
+    SIMP_TAC bool_ss [arithmeticTheory.SUB_EQUAL_0, arithmeticTheory.ADD_CLAUSES,
+                     arithmeticTheory.LESS_EQ_REFL, compileEnvTheory.abi_dec_info_distinct] >>
+    rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]) >>
+    qexistsl [`p`, `h`] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (DISJ_CASES_THEN2
     (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS))
     (REPEAT_TCL CHOOSE_THEN (map_every assume_tac o CONJUNCTS)))
@@ -112,22 +145,21 @@ Proof
        (mp_tac o AP_TERM ``FOLDR (\(_:abi_dec_info,asz:num,_:num) acc. asz+acc) 0``) >>
      simp[abi_decoder_member_infos_def, rich_listTheory.FOLDR_MAP,
           rich_listTheory.SUM_FOLDR]) >>
-  `cs_extends start sb` by
-    (irule cs_extends_trans >> qexists `sm` >>
-     conj_tac
-     >- (drule exprSimAccountsTheory.emit_op_extends_next_var >> simp[]) >>
-     mp_tac (Q.SPECL [`src`, `e`, `hi`, `sm`, `K T`]
-       compile_abi_decode_range_check_labels) >> simp[]) >>
+  drule_all_then strip_assume_tac complex_header_straight >>
   `cs_extends sb last` by
     (mp_tac (Q.SPECL [`dst`, `src`, `opc`, `base_op`, `hi`, `infos`, `0`, `0`, `sb`]
        (cj 2 compile_abi_decode_labels)) >> simp[]) >>
-  `sb.cs_blocks = start.cs_blocks` by
-    (drule_all_then strip_assume_tac complex_header_straight >> simp[]) >>
   asm_x "span" (drule_all_then strip_assume_tac) >>
   asm_x "member_ih"
     (qspecl_then [`env1`, `sf1`, `[]`, `[]`, `tys1`, `tvs1`, `live`, `protected`,
                   `sb`, `last`, `t`, `Gf`, `tnf`, `d`] mp_tac) >>
-  (impl_tac >- (gns[] >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  (impl_tac >- (
+    qpat_x_assum `(^input_origin) t` (assume_tac o BETA_RULE) >>
+    MAP_EVERY (fn pat => qpat_assum pat SUBST1_TAC)
+      [`SUM (MAP (type_memory_bytes ce) tys1) = _`,
+       `SUM (MAP (abi_embedded_static_size ce.ce_struct_fields) tys1) = _`] >>
+    SIMP_TAC bool_ss [APPEND, LENGTH, MAP, SUM, arithmeticTheory.ADD_CLAUSES] >>
+    rpt (FIRST [first_assum ACCEPT_TAC, conj_tac]))) >>
   disch_then (qx_choose_then `r` (qx_choose_then `G'` (qx_choose_then `tn'`
     (CONJUNCTS_THEN2 (map_every assume_tac o CONJUNCTS) (mk_asm "certificate"))))) >>
   qexistsl [`r`, `G'`, `tn'`] >>
@@ -145,7 +177,7 @@ Proof
       (qx_choose_then `u` assume_tac))
   >- (disj1_tac >> qexists `u` >>
       `start.cs_next_var <= sb.cs_next_var` by
-        (drule_all abi_decode_complex_header_shape >> simp[]) >>
+        (drule_all abi_decode_complex_memory_header_shape >> simp[]) >>
       `!x. not_fresh_at start x ==>
         lookup_var x u = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
         op_taint tn' (Var x) = op_taint tn (Var x)` by
@@ -302,11 +334,6 @@ QED
 
 Resume abi_decode_cut_complex_from_prefix[prefix_normal]:
   drule_all_then strip_assume_tac complex_header_straight >>
-  `cs_extends a sb` by
-    (irule cs_extends_trans >> qexists `sm` >> conj_tac
-     >- (drule exprSimAccountsTheory.emit_op_extends_next_var >> simp[]) >>
-     mp_tac (Q.SPECL [`src`, `e`, `hi`, `sm`, `K T`]
-       compile_abi_decode_range_check_labels) >> simp[]) >>
   `cs_extends sb final` by
     (irule cs_extends_trans >> qexists `b` >> simp[] >>
      mp_tac (Q.SPECL [`dst`, `src`, `opc`, `base_op`, `hi`, `infos`, `0`, `0`, `sb`]
