@@ -1,8 +1,9 @@
 (* Join the successful bounded MLOAD bytes phases before variable replay. *)
 Theory abiDecodeValidBytesPruned
 Ancestors
-  abiDecodeValidBytesPrefix abiDecodeValidBytesTail abiDecoderValidBytes
-  abiDecoderBytesPrefix abiDecoderBytesPhases abiDecoderContract
+  abiDecodeValidArrayHeader abiDecodeValidBytesTail abiDecoderValidBytes
+  abiDecoderBytesLoadFirstPrefix abiDecoderBytesMemoryTailShape
+  abiDecoderBytesPrefix abiDecoderBytesPhases assignTuplePtrCopyLen abiDecoderContract
   abiDecodePtrMemberFrame assignTuplePtrLocalBytesCopy fragExecMem fragGasSeqPtr
   bodyPtrDefs ptrDiscipline loweringStateRelDefs valueCopy
   emitHelperProps exprLoweringProps compileEnv freshWrites
@@ -54,30 +55,67 @@ Proof
   `lookup_var dst s = SOME (n2w d)` by fs[eval_operand_def] >>
   `32+contractABI$ceil32 (LENGTH payload) <= cap` by
     (drule ceil32_mono >> decide_tac) >>
-  rename1 `compile_abi_decode_to_buf _ _ _ _ _ _ sa = ((),en)` >>
-  Cases_on `abi_decode_bytes_position_prefix pos MLOAD (Var src) hi n sa` >>
-  rename1 `_ = (ac,cm)` >> Cases_on `ac` >> rename1 `_ = ((addr,cnt),cm)` >>
-  `abi_decode_bytes_runtime_tail (Var dst) addr cnt cm = ((),en)` by
-    fs[abi_decode_bytes_prefix_phases, comp_bind_def] >>
-  drule_all abi_decode_valid_bytes_prefix_certificate >>
-  disch_then (qspecl_then
-    [`fn`, `PG`, `<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |> `]
-    strip_assume_tac) >>
-  qpat_x_assum `addr = Var _` SUBST_ALL_TAC >>
-  drule abi_decode_bytes_runtime_tail_shape >> strip_tac >>
+  `?addr c1 cnt c2 cm.
+    compile_abi_dec_addr (Var src) pos sa = (addr,c1) /\
+    abi_decode_count_guard MLOAD addr n c1 = (cnt,c2) /\
+    abi_decode_bytes_end_guard pos cnt hi c2 = ((),cm) /\
+    abi_decode_bytes_memory_tail (Var dst) addr cm = ((),en)` by
+    (qpat_assum `compile_abi_decode_to_buf _ _ _ _ _ _ sa = _` mp_tac >>
+     simp_tac bool_ss [abi_decode_bytes_memory_phases, comp_bind_def,
+       comp_ignore_bind_def, LET_THM] >>
+     ntac 3 (pairarg_tac >> simp[]) >> strip_tac >> gvs[]) >>
+  rename1 `compile_abi_dec_addr (Var src) pos sa = (addr,c1)` >>
+  rename1 `abi_decode_count_guard MLOAD addr n c1 = (cnt,c2)` >>
+  rename1 `abi_decode_bytes_end_guard pos cnt hi c2 = ((),cm)` >>
+  `mload (w2n (n2w (B+p):bytes32)) s = n2w (LENGTH payload)` by
+    fs[abi_decode_load_def] >>
+  drule_all abi_decode_bytes_load_first_prefix_sequence >>
+  disch_then (qx_choose_then `first` (map_every assume_tac o CONJUNCTS)) >>
+  qabbrev_tac `D0 = <|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>` >>
+  mp_tac (Q.INST [`source` |-> `src`, `sb` |-> `c1`, `sc` |-> `c2`,
+    `sf` |-> `cm`, `maxn` |-> `n`, `width` |-> `32+LENGTH (payload:word8 list)`,
+    `u` |-> `first`, `func` |-> `fn`, `D` |-> `D0`]
+    abi_decode_memory_count_prefix_certificate) >>
+  (impl_tac >- simp[DISJ_IMP_THM]) >>
+  disch_then (qx_choosel_then [`ar`, `H`, `th`] (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `addr = Var ar` SUBST_ALL_TAC >>
+  qabbrev_tac `m = first with vs_inst_idx := LENGTH cm.cs_current_insts` >>
+  `!x. lookup_var x m = lookup_var x first` by simp[Abbr `m`, lookup_var_def] >>
+  `!H th x b n. abi_decode_ptr_window H th m x b n <=>
+                 abi_decode_ptr_window H th first x b n` by
+    simp[abi_decode_ptr_window_def, ptr_covers_def] >>
+  `fresh_vars_wrt cm m` by
+    (qpat_assum `fresh_vars_wrt cm first` mp_tac >>
+     simp[NoAsms, Abbr `m`, fresh_vars_wrt_def]) >>
+  `lookup_var dst m = SOME (n2w d)` by
+    (qpat_assum `!x. not_fresh_at sa x ==> _` (qspec_then `dst` mp_tac) >> simp[]) >>
+  `m.vs_memory = s.vs_memory /\ m.vs_alloca_next = s.vs_alloca_next /\
+   m.vs_inst_idx = LENGTH cm.cs_current_insts /\
+   m.vs_allocas = s.vs_allocas /\ m.vs_fmp = s.vs_fmp /\
+   m.vs_initial_fmp = s.vs_initial_fmp` by
+    (simp[Abbr `m`] >> rpt conj_tac >>
+     qpat_assum `first = s with vs_vars := _` (fn th => simp[Once th])) >>
+  `abi_decode_ptr_window H th m ar (n2w (B+p)) (32+LENGTH payload) /\
+   abi_decode_ptr_window H th m src (n2w B) L /\
+   (!x. not_fresh_at sa x ==> lookup_var x m = lookup_var x s /\
+      FLOOKUP H x = FLOOKUP G x /\ op_taint th (Var x) = op_taint tn (Var x))` by
+    simp[] >>
+  `ptr_covers H th dst m cap` by
+    (irule ptr_covers_lookup_frame >> qexistsl [`G`, `s`, `tn`] >> simp[]) >>
+  `run_inst_seq (emitted_insts sa cm) s = OK (m with vs_inst_idx := s.vs_inst_idx)` by
+    (simp[Abbr `m`] >>
+     qpat_assum `first = s with vs_vars := _` SUBST1_TAC >>
+     simp[venom_state_component_equality]) >>
+  drule abi_decode_bytes_memory_tail_inst_extends >> strip_tac >>
   `B+L <= m.vs_alloca_next /\ d+cap <= m.vs_alloca_next` by simp[] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp m` by
-    (`allocas_below_fmp m <=> allocas_below_fmp s` by
-       asm_rewrite_tac[ptrDisciplineTheory.allocas_below_fmp_def] >>
-     qpat_assum `allocas_below_fmp m <=> allocas_below_fmp s`
-       (fn th => PURE_REWRITE_TAC [th]) >>
-     first_assum ACCEPT_TAC) >>
-  drule_all abi_decode_valid_bytes_tail_certificate >>
-  disch_then (qspecl_then
-    [`fn`, `PG`, `<| d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {} |> `]
-    strip_assume_tac) >>
-  `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts cm en)` by
-    (fs[EVERY_MEM] >> metis_tac[]) >>
+    (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s` mp_tac >>
+     simp[NoAsms, ptrDisciplineTheory.allocas_below_fmp_def] >>
+     simp[] >> metis_tac[]) >>
+  `mload (B+p) m = n2w (LENGTH payload)` by fs[mload_def, w2n_n2w] >>
+  drule_all abi_decode_valid_bytes_memory_tail_certificate >>
+  disch_then (qspecl_then [`fn`, `PG`, `D0`] strip_assume_tac) >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa cm)` by fs[EVERY_CONJ] >>
   `emitted_insts sa en = emitted_insts sa cm ++ emitted_insts cm en` by
     (irule emitted_insts_append >> fs[inst_extends_def]) >>
   `m.vs_inst_idx = s.vs_inst_idx + LENGTH (emitted_insts sa cm) /\
@@ -89,8 +127,6 @@ Proof
     (simp[] >> irule run_inst_seq_mem_ok_append >> simp[]) >>
   `raw = t with vs_inst_idx := s.vs_inst_idx` by
     (qpat_x_assum `run_inst_seq (emitted_insts sa en) s = OK raw` mp_tac >> simp[]) >>
-  `sa.cs_next_var <= cm.cs_next_var` by
-    (drule_all abi_decode_bytes_position_prefix_shape >> simp[]) >>
   `!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
        FLOOKUP Gf x = FLOOKUP G x /\ op_taint tf (Var x) = op_taint tn (Var x)` by
     (rpt gen_tac >> strip_tac >>
