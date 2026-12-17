@@ -186,12 +186,13 @@ Theorem extcall_request_keyword_packed_cut:
          (abi_static_size cenv.ce_struct_fields
            (if needs_external_call_wrap rt then TupleT [rt] else rt))
          (abi_size_bound cenv.ce_struct_fields
-           (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\hi.
-       comp_ignore_bind
-         (compile_abi_decode_to_buf r.buf_operand (Lit 0w) MLOAD buf hi
-           (type_to_abi_dec_info cenv.ce_struct_fields cenv
-             (if needs_external_call_wrap rt then TupleT [rt] else rt)))
-         (comp_return r.buf_operand)))) sr = (result,sb) /\
+           (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\bound.
+       comp_bind (emit_op ADD [buf;bound]) (\hi.
+         comp_ignore_bind
+           (compile_abi_decode_to_buf r.buf_operand buf MLOAD (Lit 0w) hi
+             (type_to_abi_dec_info cenv.ce_struct_fields cenv
+               (if needs_external_call_wrap rt then TupleT [rt] else rt)))
+           (comp_return r.buf_operand))))) sr = (result,sb) /\
     fn_has_code sp sr func /\ fn_has_code sr sb func /\
     LENGTH vs = LENGTH ats /\ LENGTH kws = LENGTH opts /\
     dest_AddressV v = SOME target /\
@@ -494,7 +495,8 @@ Resume extcall_request_keyword_packed_cut[buffer_layout]:
            rpt (FIRST [irule comp_bind_labels, irule comp_ignore_bind_labels] >>
              conj_tac >> rpt gen_tac >> BETA_TAC >>
              simp[compile_alloc_buffer_labels,compile_default_return_path_labels,
-                  compile_return_value_decode_labels,compile_abi_decode_labels,comp_return_labels])) >>
+                  compile_return_value_decode_labels,emit_op_labels,
+                  compile_abi_decode_labels,comp_return_labels])) >>
        first_x_assum (qspec_then `sr` (ACCEPT_TAC o CONJUNCT1)))) >>
   sg `fn_has_code s5 sb1 func /\ fn_has_code sb1 sb2 func /\
       fn_has_code sb2 sb3 func /\ fn_has_code sb3 sp func /\

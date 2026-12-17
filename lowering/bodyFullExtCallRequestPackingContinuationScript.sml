@@ -44,12 +44,13 @@ Theorem extcall_request_packing_continuation:
           (abi_static_size cenv.ce_struct_fields
             (if needs_external_call_wrap rt then TupleT [rt] else rt))
           (abi_size_bound cenv.ce_struct_fields
-            (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\hi.
-        comp_ignore_bind
-          (compile_abi_decode_to_buf r.buf_operand (Lit 0w) MLOAD buf hi
-            (type_to_abi_dec_info cenv.ce_struct_fields cenv
-              (if needs_external_call_wrap rt then TupleT [rt] else rt)))
-          (comp_return r.buf_operand))))
+            (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\bound.
+        comp_bind (emit_op ADD [buf;bound]) (\hi.
+          comp_ignore_bind
+            (compile_abi_decode_to_buf r.buf_operand buf MLOAD (Lit 0w) hi
+              (type_to_abi_dec_info cenv.ce_struct_fields cenv
+                (if needs_external_call_wrap rt then TupleT [rt] else rt)))
+            (comp_return r.buf_operand)))))
     addr buf hasdef def dt sr = (result,sb) /\
   vv = (if rt = NoneT then StackValue ann result
         else LocatedValue ann (mk_ptr result LocMemory)) /\
@@ -133,12 +134,13 @@ Theorem extcall_request_packing_continuation:
             (abi_static_size cenv.ce_struct_fields
               (if needs_external_call_wrap rt then TupleT [rt] else rt))
             (abi_size_bound cenv.ce_struct_fields
-              (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\hi.
-          comp_ignore_bind
-            (compile_abi_decode_to_buf r.buf_operand (Lit 0w) MLOAD buf hi
-              (type_to_abi_dec_info cenv.ce_struct_fields cenv
-                (if needs_external_call_wrap rt then TupleT [rt] else rt)))
-            (comp_return r.buf_operand))))
+              (if needs_external_call_wrap rt then TupleT [rt] else rt))) (\bound.
+          comp_bind (emit_op ADD [buf;bound]) (\hi.
+            comp_ignore_bind
+              (compile_abi_decode_to_buf r.buf_operand buf MLOAD (Lit 0w) hi
+                (type_to_abi_dec_info cenv.ce_struct_fields cenv
+                  (if needs_external_call_wrap rt then TupleT [rt] else rt)))
+              (comp_return r.buf_operand)))))
       addr buf hasdef def dt sr = (result,sb) /\
     vv = (if rt = NoneT then StackValue ann result
           else LocatedValue ann (mk_ptr result LocMemory)) /\
