@@ -17,7 +17,7 @@ Ancestors
   functionInlinerSiteFitCloneReturnSide reachableNonhalted
   functionInlinerSiteFitHistoryClonePop functionInlinerSiteReplayReturnBind ptrDisciplineCallCtx
   functionInlinerSiteReachParamRoute functionInlinerSiteReachCallOrigin
-  functionInlinerSiteReachCalls functionInlinerSiteReachRewrite
+  functionInlinerSiteReachCalls functionInlinerSiteReachRewrite functionInlinerSiteReachCloneGhost
   functionInlinerSiteFitOrdinarySupport functionInlinerSiteFitVarSupport
   functionInlinerSiteFitMemoryWrites functionInlinerSiteFitObservedEffects
   functionInlinerSiteFitStorageEffects functionInlinerSiteReplayAdvanceMemoryArgs
@@ -3455,6 +3455,15 @@ Triviality inl_first_cut_replay_flat_return:
       (!v. MEM (Var v) cops ==> ~MEM v cf.cf_inst.inst_outputs) /\
       !tG tt. inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var ==>
         !op. MEM op cops ==> op_prov tG op = NONE /\ op_taint tt op = {}) /\
+    (!G0 tv0 tG tt tG' tt'.
+      inl_reach_live_ghost (discarded u.of_owner) sites0 dyn0 g G0 tv0 /\
+      inl_reach_live_ghost (discarded u.of_owner) sites dyn g tG tt.t_var /\
+      inl_reach_zero_offsets g tG a.ia_state /\
+      tG' = DRESTRICT tG (COMPL (set cf.cf_inst.inst_outputs)) /\
+      (!v. op_taint tt' (Var v) =
+        if MEM v cf.cf_inst.inst_outputs then {} else op_taint tt (Var v)) ==>
+      inl_reach_live_ghost (discarded u.of_owner DIFF set cf.cf_inst.inst_outputs)
+        sites0 dyn0 g' tG' tt'.t_var /\ inl_reach_zero_offsets g' tG' b.ia_state) /\
     occurrence_annotation_ok (dyn_floor C vs) n u.of_owner U (DRESTRICT B {key | FST key <> owner})
       u.of_params (DRESTRICT u.of_prov (COMPL (set cf.cf_inst.inst_outputs)))
       stk cf.cf_params (DRESTRICT cf.cf_prov (COMPL (set cf.cf_inst.inst_outputs)))
@@ -3645,6 +3654,38 @@ Resume inl_first_cut_replay_flat_return[resume]:
   `inl_available g'.if_var g'.if_state b.ia_state` by
     (qpat_assum `inl_available g'.if_var _ b.ia_state` mp_tac >>
      simp_tac (srw_ss()) [Abbr `g'`]) >>
+  `g'.if_state = res /\ g' = inl_reach_return_frame g outs res` by
+    simp_tac (srw_ss()) [Abbr `g'`, Abbr `res`, Abbr `keep`,
+      inl_reach_return_frame_def, LET_THM, ASSUME ``g.if_state = cf.cf_state``] >>
+  `!G0 tv0 tG tt tG' tt'.
+      inl_reach_live_ghost (discarded u.of_owner) sites0 dyn0 g G0 tv0 /\
+      inl_reach_live_ghost (discarded u.of_owner) sites dyn g tG tt.t_var /\
+      inl_reach_zero_offsets g tG a.ia_state /\
+      tG' = DRESTRICT tG (COMPL (set outs)) /\
+      (!v. op_taint tt' (Var v) = if MEM v outs then {} else op_taint tt (Var v)) ==>
+      inl_reach_live_ghost (discarded u.of_owner DIFF set outs)
+        sites0 dyn0 g' tG' tt'.t_var /\ inl_reach_zero_offsets g' tG' b.ia_state` by
+    (rpt gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     `g.if_var = I /\ a.ia_fn = site.site_target` by fs[inl_site_frame_position_def] >>
+     `b.ia_state = jump_to site.site_return tpost` by
+       (qpat_assum `enters_block a.ia_fn _ b.ia_state`
+          (assume_tac o PURE_REWRITE_RULE [ASSUME ``a.ia_fn = site.site_target``]) >>
+        drule_all functionInlinerSiteReplayCloneCodeTheory.inl_reach_return_enter_zero >> simp[]) >>
+     PURE_ONCE_REWRITE_TAC [ASSUME ``g' = inl_reach_return_frame g outs res``] >>
+     conj_tac
+     >- (qunabbrev_tac `res` >>
+         irule inl_reach_clone_return_live_ghost >>
+         rpt conj_tac
+         >- first_assum ACCEPT_TAC
+         >- (qexistsl_tac [`f.if_state`,`ret.iret_values`] >> simp[Abbr `outs`])
+         >- (qexistsl_tac [`tG`,`dyn`,`sites`,`tt`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+         qexistsl_tac [`G0`,`tv0`] >> first_assum ACCEPT_TAC) >>
+     qpat_assum `tG' = _` SUBST1_TAC >>
+     irule inl_reach_return_zero_offsets >>
+     conj_tac
+     >- (qexistsl_tac [`post`,`f.if_state`,`ret.iret_values`] >> simp[Abbr `res`, Abbr `outs`]) >>
+     qexistsl_tac [`a.ia_state`,`a.ia_state`,`tpost`,`ret.iret_values`] >>
+     simp[Abbr `outs`, jump_to_def]) >>
   qexistsl_tac [`b`,`bb`,`tpost`,`g'`] >>
   simp_tac (srw_ss()) [inl_site_boundary_projected_def] >>
   MAP_EVERY qunabbrev_tac [`tn'`,`keep`,`outs`,`res`,`new_mask`] >>
@@ -3655,7 +3696,10 @@ Resume inl_first_cut_replay_flat_return[resume]:
   qpat_x_assum `a.ia_state.vs_params = a0.ia_state.vs_params` SUBST_ALL_TAC >>
   qpat_x_assum `b.ia_state.vs_fmp = a.ia_state.vs_fmp` SUBST_ALL_TAC >>
   `fn = site.site_callee` by metis_tac[] >>
-  simp[] >> qexistsl_tac [`cops`,`cpc`] >> gvs[] >> first_assum ACCEPT_TAC
+  simp[] >> conj_tac >- (qexistsl_tac [`cops`,`cpc`] >> gvs[] >> first_assum ACCEPT_TAC) >>
+  qpat_assum `g' = inl_reach_return_frame g _ _` (fn eq =>
+    qpat_assum `!G0 tv0 tG tt tG' tt'. _ ==> _`
+      (ACCEPT_TAC o SIMP_RULE (srw_ss()) [eq]))
 QED
 
 Finalise inl_first_cut_replay_flat_return[local]
