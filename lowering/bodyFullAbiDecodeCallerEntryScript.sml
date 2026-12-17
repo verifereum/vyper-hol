@@ -2,6 +2,7 @@
 Theory bodyFullAbiDecodeCallerEntry
 Ancestors
   bodyFullAbiDecodeInterface abiBuiltinDecodeSetup
+  bodyFullHashKeccakFixed[qualified,ignore_grammar]
   exprSimAbiDecodeResources exprSimAbiDecodeInputBound
   exprSimAbiDecodeChildBounds exprSimAbiDecodeMinimumLayout abiDecoderLayoutBounds
   representationCleanPtr exprLoweringProps abiArgsLabelBoundary
@@ -75,6 +76,8 @@ val guarded_decoder_pre = ``\start finish dst src opc base_op hi d write_start s
     (b+k <= write_start \/ write_start+size <= b)) live /\
   EVERY (\(a,bytes). a+LENGTH bytes <= write_start \/ write_start+size <= a) protected /\
   (^owned_decoder_state) start s G tn /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ALL_DISTINCT (fn_labels fn) /\ retpc_shape_ok fn /\
   (!bb. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb ==>
     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb)``;
 
@@ -259,6 +262,13 @@ Proof
      simp[abiCallerAbiShapeTheory.abi_caller_abi_shape_def] >>
      strip_tac >> simp[abiDecodeRangesTheory.abi_member_head_size_def] >>
      metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
+  `ALL_DISTINCT (fn_labels fn)` by simp[fn_labels_def] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp t` by
+    (qpat_assum `?H. V H`
+       (qx_choose_then `H0`
+         (fn th => qpat_assum `!H. V H ==> stmt_state_rel H ctx fn ce cx es t /\ _`
+           (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp o
+             CONJUNCT1 o C MATCH_MP th)))) >>
   qpat_x_assum `outsz = type_memory_size tv` SUBST_ALL_TAC >>
   qpat_x_assum `min_size = abi_static_size ce.ce_struct_fields ty` SUBST_ALL_TAC >>
   asm_simp_tac (srw_ss()) [venomStateTheory.eval_operand_def] >>
