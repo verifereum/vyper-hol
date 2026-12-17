@@ -462,9 +462,53 @@ val bytes_load_check_code = ``[
   mk_inst end_ok_id ISZERO [Var past] [end_ok];
   mk_inst end_assert_id ASSERT [Var end_ok] []]``
 
-Theorem abi_decode_bytes_read_window_anchored:
+Theorem abi_decode_bytes_absolute_prefix_code[local]:
+  compile_abi_decode_to_buf (Var dst) (Var src) MLOAD (Lit 0w) (Var hi)
+    (DecBytestring max_len) sa = ((),sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) ==>
+  ?rest load_id clamp_id len_ok_id len_assert_id data_id end_id past_id
+       end_ok_id end_assert_id len_var over len_ok data_start endp past end_ok.
+    sb.cs_current_bb = sa.cs_current_bb /\
+    sb.cs_current_insts = sa.cs_current_insts ++ ^bytes_load_check_code ++ rest /\
+    ALL_DISTINCT [src; len_var; over; len_ok; data_start; endp; past; end_ok] /\
+    ALL_DISTINCT [hi; len_var; over; len_ok; data_start; endp; past; end_ok]
+Proof
+  strip_tac >>
+  `Var hi <> Lit 0w` by simp[] >>
+  drule_all abi_decode_bytes_member_phases >>
+  disch_then (qx_choosel_then [`addr`, `cnt`, `addr_st`, `c2`, `c3`, `c4`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `compile_abi_dec_addr _ _ _ = _`
+    (strip_assume_tac o REWRITE_RULE [compile_abi_dec_addr_zero, pairTheory.PAIR_EQ]) >>
+  qpat_x_assum `sa = addr_st` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `Var src = addr` (SUBST_ALL_TAC o SYM) >>
+  `sb.cs_current_bb = sa.cs_current_bb` by
+    fs[inst_extends_def, same_blocks_def] >>
+  qpat_x_assum `inst_extends _ sb` (assume_tac o REWRITE_RULE [inst_extends_def]) >>
+  qpat_x_assum `emit_op MLOAD _ _ = _` mp_tac >>
+  qpat_x_assum `abi_decode_le_guard _ _ _ = _` mp_tac >>
+  qpat_x_assum `abi_decode_bytes_end_guard _ _ _ _ = _` mp_tac >>
+  simp_tac (srw_ss()) [abi_decode_bytes_end_guard_def, abi_decode_bytes_end_def,
+    abi_decode_le_guard_def, comp_bind_def, comp_ignore_bind_def, comp_return_def,
+    emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
+  rpt strip_tac >> gvs[] >>
+  map_every (fn n => qexists_tac `sa.cs_next_id + ^(numSyntax.term_of_int n)`)
+    [0,1,2,3,4,5,6,7,8] >>
+  map_every (fn n => qexists_tac
+    `STRING #"%" (toString (sa.cs_next_var + ^(numSyntax.term_of_int n)))`)
+    [0,1,2,3,4,5,6] >>
+  qpat_x_assum `abi_decoder_operand_live _ (Var src)` mp_tac >>
+  qpat_x_assum `abi_decoder_operand_live _ (Var hi)` mp_tac >>
+  simp[abiDecoderReentryTheory.abi_decoder_operand_live_def,
+       abiDecoderReentryTheory.abi_decoder_older_vars_def,
+       ALL_DISTINCT, ASCIInumbersTheory.toString_inj]
+QED
+
+Theorem abi_decode_bytes_read_window_anchored[local]:
   insts = pre ++ ^bytes_load_check_code ++ rest /\
-  ALL_DISTINCT [src; hi; len_var; over; len_ok; data_start; endp; past; end_ok] /\
+  ALL_DISTINCT [src; len_var; over; len_ok; data_start; endp; past; end_ok] /\
+  ALL_DISTINCT [hi; len_var; over; len_ok; data_start; endp; past; end_ok] /\
   anchored_before insts (LENGTH pre) (LENGTH pre+6) hi ==>
   read_window_anchored insts (LENGTH pre) (LENGTH pre+8)
 Proof
@@ -499,7 +543,8 @@ Proof
 QED
 
 Theorem abi_decode_bytes_read_short_check[local]:
-  ALL_DISTINCT [src; hi; len_var; over; len_ok; data_start; endp; past; end_ok] /\
+  ALL_DISTINCT [src; len_var; over; len_ok; data_start; endp; past; end_ok] /\
+  ALL_DISTINCT [hi; len_var; over; len_ok; data_start; endp; past; end_ok] /\
   lookup_var src t = SOME (n2w p) /\ lookup_var hi t = SOME (n2w h) /\
   lookup_var len_var t = SOME len /\
   h < p+32 /\ h < dimword (:256) /\ p+32+max_len < dimword (:256) ==>
@@ -517,12 +562,13 @@ Proof
   fs[FLOOKUP_UPDATE, AllCaseEqs(), GSYM word_add_n2w, w2n_add_2] >> decide_tac
 QED
 
-Theorem abi_decode_bytes_short_head_stop:
+Theorem abi_decode_bytes_short_head_stop[local]:
   lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
   (!blk. MEM blk func.fn_blocks /\ blk.bb_label = s.vs_current_bb ==> blk = bb) /\
   bb.bb_instructions = pre ++ ^bytes_load_check_code ++ rest /\
   s.vs_inst_idx = LENGTH pre /\
-  ALL_DISTINCT [src; hi; len_var; over; len_ok; data_start; endp; past; end_ok] /\
+  ALL_DISTINCT [src; len_var; over; len_ok; data_start; endp; past; end_ok] /\
+  ALL_DISTINCT [hi; len_var; over; len_ok; data_start; endp; past; end_ok] /\
   anchored_before bb.bb_instructions (LENGTH pre) (LENGTH pre+6) hi /\
   FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\ 0 < cap /\
   src_off <= cap /\ hi_off <= cap /\ b+cap < 2 ** 254 /\
@@ -607,3 +653,100 @@ Resume abi_decode_bytes_short_head_stop[relocated]:
 QED
 
 Finalise abi_decode_bytes_short_head_stop
+
+(* A dynamic child inherits the bound checked by its parent in this block. *)
+Theorem abi_decode_ptr_bound_anchors_end:
+  compile_abi_decode_ptr_bound child parent (Var hi) sa = ((),sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\
+  insts = sb.cs_current_insts ++ rest /\
+  LENGTH sb.cs_current_insts <= k /\ k <= p /\
+  ~writes_between insts hi (LENGTH sb.cs_current_insts) p ==>
+  anchored_before insts k p hi
+Proof
+  simp[compile_abi_decode_ptr_bound_def, comp_bind_def, comp_ignore_bind_def,
+    comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `_ = sb` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `insts = _` SUBST_ALL_TAC >>
+  qabbrev_tac `j = LENGTH sa.cs_current_insts` >>
+  RULE_ASSUM_TAC (PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >>
+  PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND] >>
+  irule (cj 1 anchored_before_rules) >>
+  qexistsl_tac [`j+4`, `j+1`] >>
+  fs[Abbr `j`, EL_APPEND_EQN, mk_inst_def, MIN_DEF, MAX_DEF, LET_THM] >>
+  conj_tac >- suspend "writes" >>
+  suspend "dependency"
+QED
+
+Resume abi_decode_ptr_bound_anchors_end[dependency]:
+  markerLib.RESUME_TAC >>
+  irule (cj 2 relationTheory.RTC_RULES) >>
+  qexists_tac `LENGTH sa.cs_current_insts+3` >>
+  irule_at Any (cj 2 relationTheory.RTC_RULES) >>
+  qexists_tac `LENGTH sa.cs_current_insts+2` >>
+  irule_at Any relationTheory.RTC_SINGLE >>
+  simp[pure_dda_step_def, writes_between_def, EL_APPEND_EQN, mk_inst_def,
+       pure_decode_opcode_def, operand_only_opcode_def] >>
+  rpt conj_tac >> gen_tac >> decide_tac
+QED
+
+Resume abi_decode_ptr_bound_anchors_end[writes]:
+  markerLib.RESUME_TAC >>
+  strip_tac >>
+  qpat_x_assum `writes_between _ hi _ _`
+    (qx_choose_then `i` (map_every assume_tac o CONJUNCTS) o
+     REWRITE_RULE [writes_between_def]) >>
+  Cases_on `LENGTH sa.cs_current_insts+5 <= i`
+  >- (qpat_x_assum `~writes_between _ hi _ _` mp_tac >>
+      rewrite_tac [writes_between_def] >>
+      simp_tac bool_ss [] >> qexists_tac `i` >> simp[]) >>
+  `i = LENGTH sa.cs_current_insts+1 \/ i = LENGTH sa.cs_current_insts+2 \/
+   i = LENGTH sa.cs_current_insts+3 \/ i = LENGTH sa.cs_current_insts+4` by decide_tac >>
+  gvs[EL_APPEND_EQN, mk_inst_def, abiDecoderReentryTheory.abi_decoder_operand_live_def,
+      abiDecoderReentryTheory.abi_decoder_older_vars_def] >> res_tac
+QED
+
+Finalise abi_decode_ptr_bound_anchors_end
+
+Theorem abi_decode_bytes_absolute_short_stop:
+  compile_abi_decode_to_buf (Var dst) (Var src) MLOAD (Lit 0w) (Var hi)
+    (DecBytestring max_len) sa = ((),sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\ fn_has_code sa sb func /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  (!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb ==>
+    (!blk. MEM blk func.fn_blocks /\ blk.bb_label = s.vs_current_bb ==> blk = bb) /\
+    anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+6) hi) /\
+  FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\ 0 < cap /\
+  src_off <= cap /\ hi_off <= cap /\ b+cap < 2 ** 254 /\
+  max_len < 2 ** 254 /\ hi_off < src_off+32 /\
+  lookup_var src s = SOME (n2w (b+src_off)) /\
+  lookup_var hi s = SOME (n2w (b+hi_off)) /\
+  ~retpc_var func src /\ ~retpc_var func hi /\
+  op_taint tn (Var src) = {} /\ op_taint tn (Var hi) = {} ==>
+  decode_stop G tn func s
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all abi_decode_bytes_absolute_prefix_code >>
+  disch_then (qx_choosel_then
+    [`tail`, `load_id`, `clamp_id`, `len_ok_id`, `len_assert_id`, `data_id`,
+     `end_id`, `past_id`, `end_ok_id`, `end_assert_id`, `len_var`, `over`,
+     `len_ok`, `data_start`, `endp`, `past`, `end_ok`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `fn_has_code sa sb func`
+    (mp_tac o CONJUNCT2 o REWRITE_RULE [fn_has_code_def]) >>
+  asm_rewrite_tac [IS_PREFIX_APPEND] >>
+  disch_then (qx_choose_then `bb` (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `suffix` assume_tac))) >>
+  `bb.bb_instructions = sa.cs_current_insts ++ ^bytes_load_check_code ++ (tail ++ suffix)` by
+    (pure_once_rewrite_tac [APPEND_ASSOC] >> simp[APPEND_ASSOC]) >>
+  `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
+  qpat_x_assum `!bb. lookup_block _ _ = SOME bb ==> _`
+    (drule_then (map_every assume_tac o CONJUNCTS)) >>
+  `anchored_before bb.bb_instructions (LENGTH sa.cs_current_insts)
+     (LENGTH sa.cs_current_insts+6) hi` by
+    (qpat_assum `s.vs_inst_idx = _` (fn idx =>
+       qpat_assum `anchored_before bb.bb_instructions _ _ hi`
+         (ACCEPT_TAC o REWRITE_RULE [idx]))) >>
+  drule_all abi_decode_bytes_short_head_stop >> simp[]
+QED
