@@ -81,19 +81,16 @@ Definition inl_reach_phi_frame_def:
 End
 
 Theorem inl_reach_phi_ghost_write[local]:
-  inl_reach_frame_ghost sites dyn f tG tv /\
+  inl_reach_live_ghost discarded sites dyn f tG tv /\
   inl_reach_prov sites dyn h g tg /\ tm SUBSET m /\ INJ f.if_var UNIV UNIV ==>
-  inl_reach_frame_ghost sites dyn
+  inl_reach_live_ghost (discarded DELETE v) sites dyn
     (f with <|if_state := update_var v x f.if_state;
       if_occ := set_prov f.if_occ [v] h; if_prov := set_prov f.if_prov [v] g;
       if_tvar := f.if_tvar |+ (v,m)|>)
     (set_prov tG [f.if_var v] tg) (tv |+ (f.if_var v,tm))
 Proof
-  simp[inl_reach_frame_ghost_def, update_var_def, FDOM_FUPDATE, INJ_DEF] >>
-  strip_tac >> qx_gen_tac `u` >> strip_tac
-  >- (gvs[] >> Cases_on `h` >> Cases_on `g` >> Cases_on `tg` >>
-      gvs[set_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, op_taint_def]) >>
-  Cases_on `u = v`
+  simp[inl_reach_live_ghost_def, update_var_def, FDOM_FUPDATE, INJ_DEF] >>
+  strip_tac >> qx_gen_tac `u` >> disch_tac >> Cases_on `u = v`
   >- (gvs[] >> Cases_on `h` >> Cases_on `g` >> Cases_on `tg` >>
       gvs[set_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT, op_taint_def]) >>
   `v <> u /\ f.if_var u <> f.if_var v /\ f.if_var v <> f.if_var u` by metis_tac[] >>
@@ -102,11 +99,11 @@ Proof
 QED
 
 Theorem inl_reach_phi_ghost_other[local]:
-  inl_reach_frame_ghost sites dyn g tG tv /\
+  inl_reach_live_ghost discarded sites dyn g tG tv /\
   (!u. u IN FDOM g.if_state.vs_vars ==> g.if_var u <> v) ==>
-  inl_reach_frame_ghost sites dyn g (set_prov tG [v] tg) (tv |+ (v,tm))
+  inl_reach_live_ghost discarded sites dyn g (set_prov tG [v] tg) (tv |+ (v,tm))
 Proof
-  simp[inl_reach_frame_ghost_def, op_taint_def] >> strip_tac >> qx_gen_tac `u` >> strip_tac >>
+  simp[inl_reach_live_ghost_def, op_taint_def] >> strip_tac >> qx_gen_tac `u` >> strip_tac >>
   `g.if_var u <> v /\ v <> g.if_var u` by metis_tac[] >>
   Cases_on `tg` >> fs[set_prov_def, FLOOKUP_UPDATE, FLOOKUP_DRESTRICT] >> metis_tac[]
 QED
@@ -148,7 +145,7 @@ Proof
   fs[set_prov_non_output, update_var_def, FLOOKUP_UPDATE] >> metis_tac[]
 QED
 
-Theorem inl_reach_phi_prefix_ghost[local]:
+Theorem inl_reach_phi_prefix_live_ghost:
   !instrs tinstrs sp tp.
     EVERY (\i. i.inst_opcode = PHI) instrs /\
     LIST_REL (inl_reach_phi_input sites dyn f t tG tt) instrs tinstrs /\
@@ -156,14 +153,22 @@ Theorem inl_reach_phi_prefix_ghost[local]:
     eval_phis f.if_state instrs = OK sp /\ eval_phis t tinstrs = OK tp /\
     INJ f.if_var UNIV UNIV /\
     (!g u v. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+    inl_available f.if_var f.if_state t /\
+    inl_reach_live_ghost discarded sites dyn f tG tt.t_var /\
+    inl_reach_zero_offsets f tG t /\
     EVERY (\g. inl_available g.if_var g.if_state t /\
-               inl_reach_frame_ghost sites dyn g tG tt.t_var /\
-               inl_reach_zero_offsets g tG t) (f::fs) ==>
+               inl_reach_live_ghost (saved_discarded g) sites dyn g tG tt.t_var /\
+               inl_reach_zero_offsets g tG t) fs ==>
+    inl_available f.if_var sp tp /\
+    inl_reach_live_ghost (discarded DIFF set (FLAT (MAP (\i. i.inst_outputs) instrs))) sites dyn
+      (inl_reach_phi_frame f instrs sp) (phis_prov t.vs_prev_bb tG tinstrs)
+      (phis_taint t.vs_prev_bb tt tinstrs) /\
+    inl_reach_zero_offsets (inl_reach_phi_frame f instrs sp)
+      (phis_prov t.vs_prev_bb tG tinstrs) tp /\
     EVERY (\g. inl_available g.if_var g.if_state tp /\
-      inl_reach_frame_ghost sites dyn g (phis_prov t.vs_prev_bb tG tinstrs)
+      inl_reach_live_ghost (saved_discarded g) sites dyn g (phis_prov t.vs_prev_bb tG tinstrs)
         (phis_taint t.vs_prev_bb tt tinstrs) /\
-      inl_reach_zero_offsets g (phis_prov t.vs_prev_bb tG tinstrs) tp)
-        (inl_reach_phi_frame f instrs sp :: fs)
+      inl_reach_zero_offsets g (phis_prov t.vs_prev_bb tG tinstrs) tp) fs
 Proof
   Induct >> Cases_on `tinstrs` >>
   simp[eval_phis_def, phis_prov_def, phis_taint_def, inl_reach_phi_frame_def] >>
@@ -177,15 +182,18 @@ Proof
   simp[set_var_taint_def] >>
   rename1 `eval_phis f.if_state instrs = OK sp` >>
   rename1 `eval_phis t t' = OK tp` >>
+  conj_tac >- (irule inl_available_update >> fs[inl_reach_phi_frame_def]) >>
   conj_tac
-  >- (conj_tac
-      >- (irule inl_available_update >> fs[inl_reach_phi_frame_def]) >>
-      conj_tac
-      >- (qpat_assum `inl_reach_frame_ghost _ _ (inl_reach_phi_frame _ _ _) _ _`
+  >- (`discarded DIFF ({v} UNION set (FLAT (MAP (\i. i.inst_outputs) instrs))) =
+       (discarded DIFF set (FLAT (MAP (\i. i.inst_outputs) instrs))) DELETE v` by
+        (simp[EXTENSION] >> metis_tac[]) >>
+      pop_assum (PURE_ONCE_REWRITE_TAC o single) >>
+      qpat_assum `inl_reach_live_ghost _ _ _ (inl_reach_phi_frame _ _ _) _ _`
         (irule o SIMP_RULE (srw_ss()) [inl_reach_phi_frame_def] o
          MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] inl_reach_phi_ghost_write)) >>
-          simp[]) >>
-      qpat_assum `inl_reach_zero_offsets (inl_reach_phi_frame _ _ _) _ _`
+      simp[]) >>
+  conj_tac
+  >- (qpat_assum `inl_reach_zero_offsets (inl_reach_phi_frame _ _ _) _ _`
         (irule o SIMP_RULE (srw_ss()) [inl_reach_phi_frame_def] o
          MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] inl_reach_phi_zero_write)) >>
       fs[inl_reach_phi_frame_def] >> metis_tac[]) >>
@@ -223,6 +231,12 @@ Proof
   Induct >> simp[phis_taint_def, inl_reach_phi_taint_var]
 QED
 
+Triviality inl_reach_phi_empty_mask:
+  inl_reach_live_ghost {} sites dyn f tG tv = inl_reach_frame_ghost sites dyn f tG tv
+Proof
+  simp[inl_reach_live_ghost_def, inl_reach_frame_ghost_def]
+QED
+
 Theorem inl_reach_phi_batch:
   LIST_REL (inl_reach_phi_input sites dyn f t tG tt)
     (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions)
@@ -255,7 +269,9 @@ Proof
               inl_reach_frame_ghost sites dyn g tG tt.t_var /\
              inl_reach_zero_offsets g tG t) (f::fs)` by simp[] >>
   drule_all inl_reach_phi_prefix_ready >> strip_tac >>
-  drule_all inl_reach_phi_prefix_ghost >> strip_tac >>
+  mp_tac (Q.INST [`discarded` |-> `{}:string set`, `saved_discarded` |-> `K ({}:string set)`]
+    (Q.SPECL [`si`, `tj`, `sp`, `tp`] inl_reach_phi_prefix_live_ghost)) >>
+  simp[inl_reach_phi_empty_mask] >> strip_tac >>
   `f.if_tvar = tn.t_var` by simp[] >>
   `LIST_REL (\i j. (i.inst_opcode = PHI <=> j.inst_opcode = PHI) /\
         (i.inst_opcode = PHI ==> !v x. eval_one_phi f.if_state i = SOME (v,x) ==>
