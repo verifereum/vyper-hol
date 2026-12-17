@@ -23,6 +23,8 @@
   "compiler_patches": {
     "bytecode/patches/5345-create-memory-effects.patch": "9cd14dc145d837020c2abd078b24d1ef4eb75e3d3c18b0304b50d865003afddf",
     "bytecode/patches/5350-pop-subscript-overlap.patch": "f5da4c6012c57b7113c68f9f83a0171999a2818a86c18a5a5bf038a0e19db3dd",
+    "bytecode/patches/5470-constant-use-site-fold.patch": "08cfe29a155ad745fac22f7de3bc04f73271d196d501addecd8ac7eab00bec62",
+    "bytecode/patches/5478-unsigned-shift.patch": "6a8e7adb44d7ff11e90b1d32f0abbce8d04aa64378b7c0c02b519136d0287f3b",
     "bytecode/patches/5493-allocation-ties.patch": "398dbe3e70114cbbf298d731d43d6011cf586282278dba18d87f6439b8a790f3"
   },
   "dependencies": {

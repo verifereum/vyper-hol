@@ -3603,23 +3603,25 @@ Theorem builtin_membership_labels:
   cs_extends st (SND
     (case e of
        Builtin ann (MakeArray et bnd) elems =>
-         (let (ops, st') = compile_multi_exprs f cenv elems st in
-          if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
-          else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+         ((\(ops, st').
+            if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
+            else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+          (compile_multi_exprs f cenv elems st))
      | _ =>
-         (let (vv, st') = f cenv rhs_ty e st in
-          as_stack_val ret_ty
-            (compile_var_array_membership cenv needle vv rhs_ty is_in st')))) /\
+         ((\(vv, st'). as_stack_val ret_ty
+             (compile_var_array_membership cenv needle vv rhs_ty is_in st'))
+          (f cenv rhs_ty e st)))) /\
   EVERY (isPREFIX "@") (added_labels st (SND
     (case e of
        Builtin ann (MakeArray et bnd) elems =>
-         (let (ops, st') = compile_multi_exprs f cenv elems st in
-          if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
-          else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+         ((\(ops, st').
+            if is_in then as_stack_val ret_ty (compile_list_membership_in needle ops st')
+            else as_stack_val ret_ty (compile_list_membership_notin needle ops st'))
+          (compile_multi_exprs f cenv elems st))
      | _ =>
-         (let (vv, st') = f cenv rhs_ty e st in
-          as_stack_val ret_ty
-            (compile_var_array_membership cenv needle vv rhs_ty is_in st')))))
+         ((\(vv, st'). as_stack_val ret_ty
+             (compile_var_array_membership cenv needle vv rhs_ty is_in st'))
+          (f cenv rhs_ty e st)))))
 Proof
   disch_tac >> Cases_on `e` >> simp[LET_THM] >>
   TRY (rename1 `Builtin ann tag elems` >> Cases_on `tag` >> simp[LET_THM]) >>
@@ -3658,7 +3660,7 @@ Proof
   IF_CASES_TAC
   >- (ho_match_mp_tac pair_case_labels >> conj_tac
       >- (irule lower_value_labels >> simp[]) >>
-      rpt gen_tac >> irule (SRULE [LET_THM] builtin_membership_labels) >> simp[]) >>
+      rpt gen_tac >> irule builtin_membership_labels >> simp[]) >>
   IF_CASES_TAC >>
   rpt (ho_match_mp_tac pair_case_labels >> conj_tac >>
        TRY (irule bytestring_operand_hash_labels >> simp[] >> NO_TAC) >>
