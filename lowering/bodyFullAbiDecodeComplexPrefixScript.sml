@@ -6,6 +6,7 @@ Ancestors
   bodyFullAbiDecodeInterface bodyFullAbiDecodeFiniteGuard
   bodyFullAbiDecodeFiniteGuardEffect[qualified,ignore_grammar]
   bodyFullAbiDecodeBytesArithmetic abiDecodePtrPrims abiDecoderCoherence abiDecoderMemberInfos vyperABI valueEncoding
+  abiDecoderAppend
   abiDecoderReentry bodyPtrTypeBuiltinsBounds loweringStateRelDefs
   emitHelper compileEnv emitHelperProps exprLowering exprLoweringProps abiEncoder venomExecSemantics
   venomInst venomState words list rich_list finite_map
@@ -13,24 +14,24 @@ Ancestors
 (* Runtime guard totality needs operand liveness, not global freshness. *)
 Theorem abi_decode_complex_header_run[local]:
   emit_op ADD [pos;Lit (n2w static_sz)] sa = (e,sm) /\
-  compile_abi_decode_range_check pos e hi sm = ((),sb) /\
+  compile_abi_decode_end_check e hi sm = ((),sb) /\
   abi_decoder_operand_live sa.cs_next_var pos /\
   abi_decoder_operand_live sa.cs_next_var hi /\
   eval_operand pos s = SOME (n2w off) /\
   eval_operand hi s = SOME (n2w h) /\
-  off < dimword (:256) /\ static_sz < dimword (:256) /\ h < dimword (:256) ==>
+  off+static_sz < dimword (:256) /\ h < dimword (:256) ==>
   (?t. run_inst_seq (emitted_insts sa sb) s = Abort Revert_abort t) \/
   (?t. run_inst_seq (emitted_insts sa sb) s = OK t /\ off+static_sz <= h)
 Proof
-  simp[compile_abi_decode_range_check_def, comp_bind_def,
-       comp_ignore_bind_def, emit_op_def, emit_void_def, fresh_var_def,
-       fresh_id_def, emit_def, comp_return_def] >>
+  simp[compile_abi_decode_end_check_def, comp_bind_def, comp_ignore_bind_def,
+    emit_op_def, emit_void_def, fresh_var_def, fresh_id_def,
+    emit_def, comp_return_def] >>
   strip_tac >> gvs[] >>
   `!n w u. sa.cs_next_var <= n ==>
     eval_operand pos (update_var (STRING #"%" (toString n)) w u) = eval_operand pos u /\
     eval_operand hi (update_var (STRING #"%" (toString n)) w u) = eval_operand hi u` by
-    (rpt strip_tac >> irule exprSimWordBuiltinsTheory.eval_operand_update_not_fresh >> qexists_tac `sa` >> simp[] >>
-     rpt strip_tac >>
+    (rpt strip_tac >> irule exprSimWordBuiltinsTheory.eval_operand_update_not_fresh >>
+     qexists_tac `sa` >> simp[] >> rpt strip_tac >>
      gvs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def]) >>
   simp_tac (srw_ss()) [emitted_insts_def] >>
   pure_rewrite_tac[GSYM APPEND_ASSOC] >>
@@ -38,46 +39,14 @@ Proof
   `!w u. eval_operand (Lit w) u = SOME w` by simp[eval_operand_def] >>
   `!x w u. eval_operand (Var x) (update_var x w u) = SOME w` by
     simp[eval_operand_update_var] >>
-  simp[Once run_inst_seq_def, mk_inst_def, Once step_inst_base_def,
-       exec_pure2_def, exec_pure1_def] >>
-  simp[Once run_inst_seq_def, Once step_inst_base_def,
-       exec_pure2_def, exec_pure1_def] >>
-  simp[Once run_inst_seq_def, Once step_inst_base_def,
-       exec_pure2_def, exec_pure1_def] >>
-  simp[Once run_inst_seq_def, Once step_inst_base_def,
-       exec_pure2_def, exec_pure1_def, eval_operand_update_other,
-       ASCIInumbersTheory.toString_inj] >>
-  simp[Once run_inst_seq_def, Once step_inst_base_def,
-       exec_pure2_def, exec_pure1_def, eval_operand_update_other,
-       ASCIInumbersTheory.toString_inj] >>
-  simp[Once run_inst_seq_def, Once step_inst_base_def,
-       exec_pure2_def, exec_pure1_def, eval_operand_update_other,
-       ASCIInumbersTheory.toString_inj] >>
-  simp[Once run_inst_seq_def, Once step_inst_base_def] >>
-  Cases_on `w2n (n2w off + n2w static_sz : bytes32) < off \/
-            w2n (n2w off + n2w static_sz : bytes32) > h`
-  >- simp[] >>
-  gvs[] >>
-  `off + static_sz <= h` by
-    (irule abi_decode_checked_add_bound >> gvs[word_add_n2w, w2n_n2w]) >>
-  simp[Once run_inst_seq_def, Once step_inst_base_def,
-       exec_pure2_def, exec_pure1_def] >>
-  simp[Once run_inst_seq_def, Once step_inst_base_def,
-       exec_pure2_def, exec_pure1_def] >>
-  simp[Once run_inst_seq_def, Once step_inst_base_def,
-       exec_pure2_def, exec_pure1_def] >>
-  simp[Once run_inst_seq_def, Once step_inst_base_def,
-       exec_pure2_def, exec_pure1_def] >>
-  simp[Once run_inst_seq_def, Once step_inst_base_def,
-       exec_pure2_def, exec_pure1_def, eval_operand_update_other,
-       ASCIInumbersTheory.toString_inj] >>
-  simp[Once run_inst_seq_def, Once step_inst_base_def,
-       exec_pure2_def, exec_pure1_def, eval_operand_update_other,
-       ASCIInumbersTheory.toString_inj] >>
-  simp[Once run_inst_seq_def, Once step_inst_base_def,
-       exec_pure2_def, exec_pure1_def, eval_operand_update_other,
-       ASCIInumbersTheory.toString_inj] >>
-  simp[run_inst_seq_def, Once step_inst_base_def, WORD_AND_IDEM]
+  simp[Once run_inst_seq_def, mk_inst_def, step_inst_base_opcode_eqs, exec_pure2_def] >>
+  simp[Once run_inst_seq_def, step_inst_base_opcode_eqs, exec_pure2_def,
+       word_add_n2w, w2n_n2w, arithmeticTheory.LESS_MOD] >>
+  simp[Once run_inst_seq_def, step_inst_base_opcode_eqs, exec_pure1_def] >>
+  simp[run_inst_seq_def, step_inst_base_opcode_eqs, bool_to_word_def] >>
+  Cases_on `off + static_sz <= h` >>
+  simp[exec_pure2_def, exec_pure1_def, bool_to_word_def,
+       word_add_n2w, w2n_n2w, arithmeticTheory.LESS_MOD]
 QED
 
 Theorem abi_decode_coherent_dynamic_memory[local]:
@@ -307,6 +276,8 @@ val empty_member_entry = ``\dst src opc base_op hi elems env sf tys tvs live pro
 
 Theorem abi_decode_complex_prefix_raw_endpoint_effect:
   !finish.
+  (!off. eval_operand src s = SOME (n2w off) /\ off < dimword (:256) ==>
+     off + FOLDR (\(_,asz,_) acc. asz+acc) 0 infos < dimword (:256)) /\
   (^guarded_to_buf_entry) dst src opc base_op hi (DecComplex dyn infos)
     env sf ty tv live protected start finish s G tn d ==>
   (?t Gf tnf. (!H. V H ==> gas_origin_ptr_path
@@ -314,7 +285,7 @@ Theorem abi_decode_complex_prefix_raw_endpoint_effect:
     (?e sm sb raw j.
       emit_op ADD [src;Lit (n2w (FOLDR (\(_,asz,_) acc. asz+acc) 0 infos))]
         start = (e,sm) /\
-      compile_abi_decode_range_check src e hi sm = ((),sb) /\
+      compile_abi_decode_end_check e hi sm = ((),sb) /\
       run_inst_seq (emitted_insts start sb) s = Abort Revert_abort raw /\
       t = raw with vs_inst_idx := j)) \/
   (?env' sf' tys tvs e sm sb t Gf tnf.
@@ -324,7 +295,7 @@ Theorem abi_decode_complex_prefix_raw_endpoint_effect:
     type_memory_size tv = SUM (MAP (type_memory_bytes ce) tys) /\
     emit_op ADD [src;Lit (n2w (SUM (MAP (abi_embedded_static_size ce.ce_struct_fields) tys)))]
       start = (e,sm) /\
-    compile_abi_decode_range_check src e hi sm = ((),sb) /\
+    compile_abi_decode_end_check e hi sm = ((),sb) /\
     (!H. V H ==> gas_origin_ptr_path
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!x. not_fresh_at start x ==>
@@ -339,35 +310,36 @@ Proof
     strip_assume_tac >>
   `type_to_abi_dec_info sf ce ty = DecComplex dyn infos` by metis_tac[] >>
   drule_all abi_decode_complex_schema >> strip_tac >>
-  drule_all abi_decode_complex_bounded_split >> strip_tac >>
+  `compile_abi_decode_to_buf dst src MLOAD base_op hi (DecComplex dyn infos) start =
+      ((),finish')` by metis_tac[] >>
+  `off + FOLDR (\(_,asz,_) acc. asz+acc) 0 infos < dimword (:256)` by
+    (first_x_assum drule_all >> simp[]) >>
+  drule_all abi_decode_complex_memory_bounded_split >> strip_tac >>
   `FOLDR (\(_,asz,_) acc. asz+acc) 0 infos < dimword (:256)` by
     (drule abi_decode_member_head_bound >>
      asm_rewrite_tac[] >> decide_tac) >>
   `h < dimword (:256)` by decide_tac >>
-  drule_all abi_decode_complex_header_shape >> strip_tac >>
+  drule_all abi_decode_complex_memory_header_shape >> strip_tac >>
   `cs_extends start sb /\ cs_extends sb finish'` by
     (conj_tac
      >- (irule cs_extends_same_block >>
          conj_tac
-         >- (qpat_x_assum `compile_abi_decode_range_check _ _ _ _ = _` mp_tac >>
+         >- (qpat_x_assum `compile_abi_decode_end_check _ _ _ = _` mp_tac >>
              qpat_x_assum `emit_op ADD _ _ = _` mp_tac >>
-             simp[compile_abi_decode_range_check_def, comp_bind_def,
+             simp[compile_abi_decode_end_check_def, comp_bind_def,
                comp_ignore_bind_def, emit_op_def, emit_void_def,
                fresh_var_def, fresh_id_def, emit_def, comp_return_def] >>
              rpt strip_tac >> gvs[]) >>
          simp[] >> gvs[inst_extends_def, IS_PREFIX_APPEND]) >>
-     mp_tac (cj 2 externalEntryShapeTheory.compile_abi_decode_labels) >>
-     disch_then (qspecl_then [`dst`, `src`, `opc`, `base_op`, `hi`, `infos`, `0`, `0`, `sb`] mp_tac) >>
-     asm_rewrite_tac[] >> simp[]) >>
+     metis_tac[cj 2 cs_appends_abi_decode_mutual, fragExecTheory.cs_appends_def]) >>
   `fn_has_code start sb fn /\ fn_has_code sb finish' fn` by
     metis_tac[fragExecTheory.fn_has_code_split] >>
   `?B. bop_scalar_seq {x | not_fresh_at start x}
     {src;hi;Lit (n2w (FOLDR (\(_,asz,_) acc. asz+acc) 0 infos))}
     (emitted_insts start sb) B` by
-    (irule abi_decode_complex_header_scalar >>
-     conj_tac >- simp[] >>
-     goal_assum (drule_at Any) >>
-     goal_assum (drule_at Any) >> simp[]) >>
+    (irule abi_decode_complex_memory_header_scalar >> simp[] >>
+     qexistsl [`e`, `hi`, `src`, `sm`, `FOLDR (\(_,asz,_) acc. asz+acc) 0 infos`] >>
+     simp[]) >>
   pop_assum strip_assume_tac >>
   `!op. op IN {src;hi;Lit (n2w (FOLDR (\(_,asz,_) acc. asz+acc) 0 infos))} ==>
      op_prov G op = NONE /\ op_taint tn op = {}` by
@@ -390,13 +362,6 @@ Proof
       qexistsl_tac [`t with vs_inst_idx := j`, `Gf`, `tnf`] >>
       conj_tac >- simp[] >>
       qexistsl_tac [`e`, `sm`, `sb`, `t`, `j`] >> asm_rewrite_tac[] >> simp[]) >>
-  `start.cs_next_id <= sb.cs_next_id` by
-    (qpat_x_assum `compile_abi_decode_range_check _ _ _ _ = _` mp_tac >>
-     qpat_x_assum `emit_op ADD _ _ = _` mp_tac >>
-     simp[compile_abi_decode_range_check_def, comp_bind_def,
-       comp_ignore_bind_def, emit_op_def, emit_void_def,
-       fresh_var_def, fresh_id_def, emit_def, comp_return_def] >>
-     rpt strip_tac >> gvs[]) >>
   `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts start sb)` by
     (qpat_x_assum `EVERY (\i. (fresh_write_op _ \/ _) /\ _) _` mp_tac >>
      simp[EVERY_MEM] >> strip_tac >> gen_tac >> strip_tac >>
@@ -480,6 +445,8 @@ QED
 
 Theorem abi_decode_complex_prefix_raw_endpoint:
   !finish.
+  (!off. eval_operand src s = SOME (n2w off) /\ off < dimword (:256) ==>
+     off + FOLDR (\(_,asz,_) acc. asz+acc) 0 infos < dimword (:256)) /\
   (^guarded_to_buf_entry) dst src opc base_op hi (DecComplex dyn infos)
     env sf ty tv live protected start finish s G tn d ==>
   (?t Gf tnf. (!H. V H ==> gas_origin_ptr_path
@@ -487,7 +454,7 @@ Theorem abi_decode_complex_prefix_raw_endpoint:
     (?e sm sb raw j.
       emit_op ADD [src;Lit (n2w (FOLDR (\(_,asz,_) acc. asz+acc) 0 infos))]
         start = (e,sm) /\
-      compile_abi_decode_range_check src e hi sm = ((),sb) /\
+      compile_abi_decode_end_check e hi sm = ((),sb) /\
       run_inst_seq (emitted_insts start sb) s = Abort Revert_abort raw /\
       t = raw with vs_inst_idx := j)) \/
   (?env' sf' tys tvs e sm sb t Gf tnf.
@@ -497,7 +464,7 @@ Theorem abi_decode_complex_prefix_raw_endpoint:
     type_memory_size tv = SUM (MAP (type_memory_bytes ce) tys) /\
     emit_op ADD [src;Lit (n2w (SUM (MAP (abi_embedded_static_size ce.ce_struct_fields) tys)))]
       start = (e,sm) /\
-    compile_abi_decode_range_check src e hi sm = ((),sb) /\
+    compile_abi_decode_end_check e hi sm = ((),sb) /\
     (!H. V H ==> gas_origin_ptr_path
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!x. not_fresh_at start x ==>
@@ -519,6 +486,8 @@ QED
 
 Theorem abi_decode_complex_prefix_joint:
   !finish.
+  (!off. eval_operand src s = SOME (n2w off) /\ off < dimword (:256) ==>
+     off + FOLDR (\(_,asz,_) acc. asz+acc) 0 infos < dimword (:256)) /\
   (^guarded_to_buf_entry) dst src opc base_op hi (DecComplex dyn infos)
     env sf ty tv live protected start finish s G tn d ==>
   (?t Gf tnf. !H. V H ==> gas_origin_ptr_path
@@ -528,7 +497,7 @@ Theorem abi_decode_complex_prefix_joint:
     type_memory_size tv = SUM (MAP (type_memory_bytes ce) tys) /\
     emit_op ADD [src;Lit (n2w (SUM (MAP (abi_embedded_static_size ce.ce_struct_fields) tys)))]
       start = (e,sm) /\
-    compile_abi_decode_range_check src e hi sm = ((),sb) /\
+    compile_abi_decode_end_check e hi sm = ((),sb) /\
     (!H. V H ==> gas_origin_ptr_path
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!x. not_fresh_at start x ==>

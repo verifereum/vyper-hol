@@ -4,7 +4,8 @@ Ancestors
   exprSimWordBuiltins[qualified,ignore_grammar]
   bodyPtrBopScalarOutcome
   bodyFullAbiDecodeInterface bodyFullAbiDecodeFiniteGuard
-  bodyFullAbiDecodeBytesArithmetic abiDecodePtrPrims abiDecoderCoherence abiDecoderMemberInfos vyperABI valueEncoding
+  bodyFullAbiDecodeBytesArithmetic abiDecodePtrPrims abiDecoderAppend abiDecoderRange
+  abiDecoderCoherence abiDecoderMemberInfos vyperABI valueEncoding
   abiDecoderReentry bodyPtrTypeBuiltinsBounds loweringStateRelDefs
   emitHelper compileEnv emitHelperProps exprLowering exprLoweringProps abiEncoder venomExecSemantics
   venomInst venomState words list rich_list finite_map
@@ -17,6 +18,8 @@ Libs
 
 Theorem abi_decode_complex_prefix_observed_slice:
   !finish.
+  (!off. eval_operand src s = SOME (n2w off) /\ off < dimword (:256) ==>
+     off + FOLDR (\(_,asz,_) acc. asz+acc) 0 infos < dimword (:256)) /\
   (^guarded_to_buf_entry) dst src opc base_op hi (DecComplex dyn infos)
     env sf ty tv live protected start finish s G tn d ==>
   (?t Gf tnf. (!H. V H ==> gas_origin_ptr_path
@@ -25,7 +28,7 @@ Theorem abi_decode_complex_prefix_observed_slice:
     (?e sm sb.
       emit_op ADD [src;Lit (n2w (FOLDR (\(_,asz,_) acc. asz+acc) 0 infos))]
         start = (e,sm) /\
-      compile_abi_decode_range_check src e hi sm = ((),sb) /\
+      compile_abi_decode_end_check e hi sm = ((),sb) /\
       cs_extends start sb /\ cs_extends sb finish /\
       (!obs. fn_has_code start sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort t)))) \/
   (?env' sf' tys tvs e sm sb t Gf tnf.
@@ -33,7 +36,7 @@ Theorem abi_decode_complex_prefix_observed_slice:
     type_memory_size tv = SUM (MAP (type_memory_bytes ce) tys) /\
     emit_op ADD [src;Lit (n2w (SUM (MAP (abi_embedded_static_size ce.ce_struct_fields) tys)))]
       start = (e,sm) /\
-    compile_abi_decode_range_check src e hi sm = ((),sb) /\
+    compile_abi_decode_end_check e hi sm = ((),sb) /\
     (!H. V H ==> gas_origin_ptr_path
       (DF H,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
     (!x. not_fresh_at start x ==>
@@ -64,19 +67,20 @@ Resume abi_decode_complex_prefix_observed_slice[reject]:
     (irule cs_extends_trans >> qexists_tac `sm` >>
      conj_tac
      >- (drule exprSimAccountsTheory.emit_op_extends_next_var >> simp[]) >>
-     mp_tac (Q.SPECL [`src`, `e`, `hi`, `sm`, `K T`]
-       externalEntryShapeTheory.compile_abi_decode_range_check_labels) >> simp[]) >>
+     drule compile_abi_decode_end_check_fragment_shape >> strip_tac >>
+     irule cs_extends_same_block >> fs[inst_extends_def, IS_PREFIX_APPEND]) >>
   `cs_extends sb finish'` by
-    (drule_all abi_decode_complex_bounded_split >> strip_tac >>
+    (`compile_abi_decode_to_buf dst src MLOAD base_op hi (DecComplex dyn infos)
+        start = ((),finish')` by metis_tac[] >>
+     drule_all abi_decode_complex_memory_bounded_split >> strip_tac >>
      `sb = sb'` by gvs[] >>
-     mp_tac (Q.SPECL [`dst`, `src`, `opc`, `base_op`, `hi`, `infos`, `0`, `0`, `sb`]
-       (cj 2 externalEntryShapeTheory.compile_abi_decode_labels)) >> gvs[]) >>
+     metis_tac[cj 2 cs_appends_abi_decode_mutual, cs_appends_def]) >>
   `fn_has_code start sb fn` by metis_tac[fn_has_code_split] >>
-  drule_all abi_decode_complex_header_shape >> strip_tac >>
+  drule_all abi_decode_complex_memory_header_shape >> strip_tac >>
   `?B. bop_scalar_seq {x | not_fresh_at start x}
     {src;hi;Lit (n2w (FOLDR (\(_,asz,_) acc. asz+acc) 0 infos))}
     (emitted_insts start sb) B` by
-    (irule abi_decode_complex_header_scalar >>
+    (irule abi_decode_complex_memory_header_scalar >>
      conj_tac >- simp[] >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]) >>
   pop_assum strip_assume_tac >>
@@ -119,11 +123,11 @@ Resume abi_decode_complex_prefix_observed_slice[reject]:
 QED
 
 Resume abi_decode_complex_prefix_observed_slice[success]:
-  drule_all abi_decode_complex_header_shape >> strip_tac >>
+  drule_all abi_decode_complex_memory_header_shape >> strip_tac >>
   `?B. bop_scalar_seq {x | not_fresh_at start x}
     {src;hi;Lit (n2w (SUM (MAP (abi_embedded_static_size ce.ce_struct_fields) tys)))}
     (emitted_insts start sb) B` by
-    (irule abi_decode_complex_header_scalar >>
+    (irule abi_decode_complex_memory_header_scalar >>
      conj_tac >- simp[] >>
      goal_assum (drule_at Any) >> goal_assum (drule_at Any) >> simp[]) >>
   pop_assum strip_assume_tac >>

@@ -154,6 +154,65 @@ Proof
   qexists_tac `e INSERT A` >> simp[]
 QED
 
+Theorem abi_decode_complex_memory_header_shape:
+  emit_op ADD [pos;Lit (n2w static_sz)] sa = (e,sm) /\
+  compile_abi_decode_end_check e hi sm = ((),sb) ==>
+  inst_extends sa sb /\ sb.cs_current_bb = sa.cs_current_bb /\
+  sa.cs_next_var <= sb.cs_next_var /\ sa.cs_next_id <= sb.cs_next_id /\
+  EVERY (\i. (fresh_write_op i.inst_opcode \/ i.inst_opcode = MLOAD) /\
+    EVERY (not_fresh_at sb) i.inst_outputs) (emitted_insts sa sb)
+Proof
+  simp[compile_abi_decode_end_check_def, comp_bind_def, comp_ignore_bind_def,
+       emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def,
+       comp_return_def] >>
+  strip_tac >> gvs[] >>
+  rewrite_tac[GSYM APPEND_ASSOC] >>
+  simp[inst_extends_def, emitted_insts_def, DROP_LENGTH_APPEND] >>
+  pure_rewrite_tac[GSYM APPEND_ASSOC] >>
+  simp[DROP_LENGTH_APPEND, mk_inst_def, fresh_write_op_def,
+       not_fresh_at_def, ASCIInumbersTheory.toString_inj]
+QED
+
+Theorem abi_decode_complex_memory_header_scalar:
+  emit_op ADD [pos;Lit (n2w static_sz)] sa = (e,sm) /\
+  compile_abi_decode_end_check e hi sm = ((),sb) /\
+  pos IN A /\ hi IN A /\ Lit (n2w static_sz) IN A /\
+  (!x. x IN R ==> not_fresh_at sa x) ==>
+  ?B. bop_scalar_seq R A (emitted_insts sa sb) B
+Proof
+  simp_tac bool_ss [compile_abi_decode_end_check_def, comp_bind_def] >>
+  strip_tac >> fs[] >> rpt (pairarg_tac >> gvs[]) >>
+  rename1 `emit_op GT [e;hi] sm = (bad,c1)` >>
+  rename1 `emit_op ISZERO [bad] c1 = (ok,c2)` >>
+  `bop_scalar_seq R A (emitted_insts sa sm) (e INSERT A)` by
+    (irule bop_scalar_seq_emit_op >> simp[] >>
+     qexistsl [`ADD`, `[pos;Lit (n2w static_sz)]`] >> simp[]) >>
+  `!x. x IN R ==> not_fresh_at sm x` by
+    (qpat_assum `emit_op ADD _ sa = _`
+       (strip_assume_tac o MATCH_MP emitted_insts_emit_op) >>
+     rpt strip_tac >> qpat_assum `!x. x IN R ==> _` drule >>
+     simp[NoAsms, not_fresh_at_def] >>
+     metis_tac[DECIDE ``(a:num) + 1 <= b ==> a <= b``]) >>
+  `bop_scalar_seq R (e INSERT A) (emitted_insts sm c2)
+    (ok INSERT bad INSERT e INSERT A)` by
+    (qpat_assum `emit_op GT _ _ = _`
+       (mp_then Any mp_tac bop_scalar_seq_emit_iszero) >>
+     disch_then drule >> simp[]) >>
+  `bop_scalar_seq R (ok INSERT bad INSERT e INSERT A) (emitted_insts c2 sb)
+    (ok INSERT bad INSERT e INSERT A)` by
+    (drule bop_scalar_seq_emit_assert >> simp[]) >>
+  imp_res_tac inst_extends_emit_op >>
+  imp_res_tac inst_extends_emit_void >>
+  `inst_extends sm c2 /\ inst_extends sa c2` by metis_tac[inst_extends_trans] >>
+  `emitted_insts sa c2 = emitted_insts sa sm ++ emitted_insts sm c2` by
+    (irule emitted_insts_append >> fs[inst_extends_def]) >>
+  `emitted_insts sa sb = emitted_insts sa c2 ++ emitted_insts c2 sb` by
+    (irule emitted_insts_append >> fs[inst_extends_def]) >>
+  qexists_tac `ok INSERT bad INSERT e INSERT A` >>
+  simp[] >> irule bop_scalar_seq_append >> goal_assum (drule_at Any) >>
+  simp[] >> irule bop_scalar_seq_append >> goal_assum (drule_at Any) >> simp[]
+QED
+
 Theorem abi_decode_complex_guard_scalar:
   abi_decode_complex_head_guard pos hi n sa = ((),sb) /\
   pos IN A /\ hi IN A /\ (!w. Lit w IN A) /\
