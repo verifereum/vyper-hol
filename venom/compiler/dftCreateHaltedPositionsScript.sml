@@ -189,7 +189,21 @@ Theorem halted_positions:
   (!p d fn inst t. ev_reachable orc s C p d fn inst t /\ LENGTH t.vs_requests <= k ==>
      lowered_mem_fact eom C fn inst t) /\
   ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
-  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  (!bb' m.
+     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+     t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH t.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))))
+               t.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r) /\
   LENGTH t.vs_requests <= k /\ ~lowered_mem_fact eom C' fn' inst t /\
   tOracle = t with vs_gas_readings := s.vs_gas_readings /\
   ev_reachable orc s C' p d fn' inst tOracle /\
@@ -228,7 +242,8 @@ Theorem halted_positions:
        (st.vs_inst_idx = j ==>
           st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
     fn' bb' j {}
-    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) ==>
+    (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb' t;
+              vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>) ==>
   LENGTH RQ <= k /\
   !c. EL j bb'.bb_instructions = c ==>
     (c.inst_id = x.inst_id /\ RQ = sX.vs_requests /\
@@ -534,7 +549,21 @@ Theorem halted_stop_tie:
   (!p d fn inst t. ev_reachable orc s C p d fn inst t /\ LENGTH t.vs_requests <= k ==>
      lowered_mem_fact eom C fn inst t) /\
   ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
-  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  (!bb' m.
+     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+     t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH t.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))))
+               t.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r) /\
   LENGTH t.vs_requests <= k /\ ~lowered_mem_fact eom C' fn' inst t /\
   tOracle = t with vs_gas_readings := s.vs_gas_readings /\
   ev_reachable orc s C' p d fn' inst tOracle /\
@@ -573,7 +602,8 @@ Theorem halted_stop_tie:
        (st.vs_inst_idx = j ==>
           st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
     fn' bb' j {}
-    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) /\
+    (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb' t;
+              vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>) /\
   w2n SZ <= 2 * max_code_size /\
   k - LENGTH t.vs_requests < LENGTH t.vs_outcomes ==>
   isPREFIX RQ sX.vs_requests /\
@@ -620,7 +650,21 @@ Theorem halted_request_bound:
   (!p d fn inst t. ev_reachable orc s C p d fn inst t /\ LENGTH t.vs_requests <= k ==>
      lowered_mem_fact eom C fn inst t) /\
   ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
-  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  (!bb' m.
+     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+     t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH t.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))))
+               t.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r) /\
   LENGTH t.vs_requests <= k /\ ~lowered_mem_fact eom C' fn' inst t /\
   tOracle = t with vs_gas_readings := s.vs_gas_readings /\
   ev_reachable orc s C' p d fn' inst tOracle /\
@@ -659,7 +703,8 @@ Theorem halted_request_bound:
        (st.vs_inst_idx = j ==>
           st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
     fn' bb' j {}
-    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) ==>
+    (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb' t;
+              vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>) ==>
   ?fn1 i sS. ev_reachable orc s C p d fn1 i sS /\
              LENGTH sS.vs_requests <= k /\ isPREFIX RQ sS.vs_requests
 Proof
@@ -685,7 +730,21 @@ Theorem halted_real_walk:
   (!p d fn inst t. ev_reachable orc s C p d fn inst t /\ LENGTH t.vs_requests <= k ==>
      lowered_mem_fact eom C fn inst t) /\
   ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
-  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  (!bb' m.
+     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+     t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH t.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))))
+               t.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r) /\
   LENGTH t.vs_requests <= k /\ ~lowered_mem_fact eom C' fn' inst t /\
   tOracle = t with vs_gas_readings := s.vs_gas_readings /\
   ev_reachable orc s C' p d fn' inst tOracle /\
@@ -724,14 +783,16 @@ Theorem halted_real_walk:
        (st.vs_inst_idx = j ==>
           st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
     fn' bb' j {}
-    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) /\
+    (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb' t;
+              vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>) /\
   k = LENGTH sX.vs_requests ==>
   RQ = sX.vs_requests /\
   create_halt_run
     (\fn i st. lowered_mem_fact eom C' fn i st /\
        (st.vs_inst_idx = j ==>
           st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
-    fn' bb' j {} t
+    fn' bb' j {}
+    (t with vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb' t)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac halted_positions >> impl_tac >- (asm_rewrite_tac[] >> simp[APPEND_ASSOC]) >>
@@ -743,5 +804,9 @@ Proof
   drule_all halted_target_wf >> strip_tac >>
   MATCH_MP_TAC (Q.INST
     [`M` |-> `lowered_mem_fact eom C'`, `n` |-> `k - LENGTH t.vs_requests`] walk_clip_real) >>
-  BETA_TAC >> simp[lowered_mem_fact_outcomes] >> metis_tac[]
+  BETA_TAC >>
+  qpat_x_assum `create_halt_run _ fn' bb' j {} _` mp_tac >>
+  qpat_x_assum `w2n SZ > _ \/ _` mp_tac >>
+  simp[lowered_mem_fact_outcomes, venom_state_fupdcanon] >>
+  metis_tac[]
 QED

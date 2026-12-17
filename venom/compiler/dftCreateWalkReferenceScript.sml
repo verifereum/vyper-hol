@@ -247,14 +247,29 @@ Theorem walk_reference_create_prefix:
   ev_reachable orc s C' p d fn' inst tOracle /\
   lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb' /\
   s0.vs_current_bb = tOracle.vs_current_bb /\
-  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  (!bb' m.
+     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+     t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH t.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))))
+               t.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r) /\
   LENGTH t.vs_requests <= k /\
   create_halt_run
     (\fn i st. M fn i st /\
        (st.vs_inst_idx = j ==>
           st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
     fn' bb' j {}
-    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) /\
+    (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb' t;
+              vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>) /\
   tOracle.vs_inst_idx <= jy /\ jy <= j /\
   MEM (EL jy bb'.bb_instructions).inst_opcode [CREATE; CREATE2] ==>
   ?ry. inv_ev_ftrace orc p d C
@@ -273,13 +288,19 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `tOracle = _` SUBST_ALL_TAC >>
   qabbrev_tac `n = k - LENGTH t.vs_requests` >>
-  qabbrev_tac `a = t with vs_outcomes := TAKE n t.vs_outcomes` >>
+  qabbrev_tac `a = t with
+    <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb' t;
+      vs_outcomes := TAKE n t.vs_outcomes|>` >>
   `a.vs_inst_idx = t.vs_inst_idx /\ a.vs_current_bb = t.vs_current_bb /\
    a.vs_requests = t.vs_requests /\ a.vs_outcomes = TAKE n t.vs_outcomes` by
     simp[Abbr`a`] >>
-  `gas_ahead_agree_upto orc p d fn' a n /\ LENGTH a.vs_outcomes <= n` by
-    (qpat_assum `gas_ahead_agree_upto _ _ _ _ t _` (mp_tac o REWRITE_RULE [gas_ahead_agree_upto_def]) >>
-     simp[gas_ahead_agree_upto_def, Abbr`a`, LENGTH_TAKE_EQ]) >>
+  `lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb'` by fs[] >>
+  `gas_ahead_agree_upto orc p d fn' a n` by
+    (irule gas_ahead_agree_upto_bridge >>
+     qunabbrev_tac `a` >>
+     MATCH_MP_TAC (Q.INST [`bb` |-> `bb'`, `os` |-> `TAKE n t.vs_outcomes`] gas_pad_agree) >>
+     asm_rewrite_tac[]) >>
+  `LENGTH a.vs_outcomes <= n` by simp[LENGTH_TAKE_EQ] >>
   `ref_state a (DROP n t.vs_outcomes) s.vs_gas_readings t.vs_inst_idx =
      (t with vs_gas_readings := s.vs_gas_readings)` by
     simp[Abbr`a`, venom_state_fupdcanon, TAKE_DROP, venom_state_component_equality] >>
@@ -350,14 +371,29 @@ Theorem walk_reference_at_create:
   ev_reachable orc s C' p d fn' inst tOracle /\
   lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb' /\
   s0.vs_current_bb = tOracle.vs_current_bb /\
-  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  (!bb' m.
+     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+     t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH t.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))))
+               t.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r) /\
   LENGTH t.vs_requests <= k /\
   create_halt_run
     (\fn i st. M fn i st /\
        (st.vs_inst_idx = j ==>
           st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
     fn' bb' j {}
-    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) /\
+    (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb' t;
+              vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>) /\
   tOracle.vs_inst_idx <= jy /\ jy <= j /\
   MEM (EL jy bb'.bb_instructions).inst_opcode [CREATE; CREATE2] /\
   inv_ev_ftrace orc p d C
@@ -384,14 +420,29 @@ Theorem walk_reference_stop_cause:
   ev_reachable orc s C' p d fn' inst tOracle /\
   lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb' /\
   s0.vs_current_bb = tOracle.vs_current_bb /\
-  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  (!bb' m.
+     lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+     t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH t.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))))
+               t.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r) /\
   LENGTH t.vs_requests <= k /\
   create_halt_run
     (\fn i st. M fn i st /\
        (st.vs_inst_idx = j ==>
           st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
     fn' bb' j {}
-    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) /\
+    (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb' t;
+              vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>) /\
   tOracle.vs_inst_idx <= jy /\ jy <= j /\
   MEM (EL jy bb'.bb_instructions).inst_opcode [CREATE; CREATE2] /\
   inv_ev_ftrace orc p d C
