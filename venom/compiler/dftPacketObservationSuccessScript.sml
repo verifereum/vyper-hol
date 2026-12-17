@@ -1,6 +1,6 @@
 Theory dftPacketObservationSuccess
 Ancestors
-  dftGasInvCallerExtract dftGasInvExtraction dftGasNativePrefixReplay
+  dftGasInvCallerExtract dftGasInvTraceOrder dftGasInvExtraction dftGasNativePrefixReplay
   dftRunRel dftStructural dftCorrectness dftGasInvPrefixRun dftGasInvReachSlice
   gasOracleReplay dftScheduleOrder dftWf venomWf list rich_list sorting
 

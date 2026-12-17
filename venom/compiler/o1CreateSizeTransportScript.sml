@@ -158,7 +158,7 @@ Proof
   impl_tac >- simp[] >>
   disch_then (qx_choose_then `orc` (qx_choose_then `rds` strip_assume_tac)) >>
   qpat_x_assum `!fn inst t. raw_reachable v C8 fn inst t ==> _` drule >>
-  disch_then (qx_choose_then `p` (qx_choose_then `d` assume_tac)) >>
+  disch_then (qx_choose_then `p` (qx_choose_then `d` strip_assume_tac)) >>
   `?fn7 s7. ev_reachable orc v C7 p d fn7 inst s7 /\
      (!op. MEM op inst.inst_operands ==> eval_operand op s7 = eval_operand op s8)` by
     (Cases_on `v.vs_call_ctx.cc_static`

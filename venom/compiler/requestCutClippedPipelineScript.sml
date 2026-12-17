@@ -37,7 +37,7 @@ Proof
   simp[] >> disch_then (qx_choose_then `orc` strip_assume_tac) >>
   `raw_reachable clip_entry C fn inst clip_pre` by simp[Abbr `clip_entry`, Abbr `clip_pre`] >>
   qpat_assum `!fn inst t. raw_reachable clip_entry C fn inst t ==> _` drule >>
-  disch_then (qx_choosel_then [`p`, `d`] assume_tac) >>
+  disch_then (qx_choosel_then [`p`, `d`] strip_assume_tac) >>
   drule ev_reachable_trace_item >> simp[] >>
   disch_then (qx_choose_then `n` assume_tac) >>
   `step_inst_base inst (clip_pre with vs_gas_readings := clip_entry.vs_gas_readings) =

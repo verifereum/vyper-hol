@@ -9,7 +9,7 @@ Ancestors
   dftGasOracleToList dftGasOracleSim dftGasOracleInv venomWf
   o1DftStageSsa venomPassSchedule venomRetProps stackPlanGen
   contextRawReachable unitMemInv venomInst dftCorrectnessFinal
-  dftStaticAbortCompletion dftStaticAbortInterval dftStaticAbortExtension
+  dftStaticAbortCompletion dftStaticAbortInterval dftStaticAbortExtension dftStaticAbortTrace
   dftWaveStaticGasContract staticShadowEventReachable staticAbortDefs
 
 Theorem dft_ev_code_end_offset_ok[local]:

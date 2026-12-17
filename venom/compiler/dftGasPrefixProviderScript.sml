@@ -12,7 +12,7 @@ Ancestors alist[qualified,ignore_grammar] dftHelpers[qualified,ignore_grammar]
   dftGasFromListLocator dftGasFromListContextReach
   dftRunRel dftDefs o1PassContract contextRawReachable gasEvents gasCount
   venomExecSemantics venomState venomInst list sorting
-  dftGasInvResidualTrace dftGasInvFixedTrace dftGasInvExtraction venomInstProps venomInstProofs stateEquivProofs
+  dftGasInvResidualTrace dftGasInvFixedTrace dftGasInvExtraction dftGasInvTraceOrder[qualified] venomInstProps venomInstProofs stateEquivProofs
   dftBlockSim stateFrame venomEffects dftScheduleOrder
   dftGasInvSSAProbe unitShapeDefs venomWf option
   dftPermSim dftShape dftStructural dftCorrectness passSharedDefs
@@ -2351,7 +2351,7 @@ Resume native_successful_prefix_union_core[deleted_orders]:
   conj_tac >- gvs[] >>
   asm_rewrite_tac[] >> conj_tac
   >- (rpt strip_tac >> first_x_assum irule >> conj_tac
-      >- metis_tac[dftGasInvExtractionTheory.inv_id_before_filter_reflect] >>
+      >- metis_tac[dftGasInvTraceOrderTheory.inv_id_before_filter_reflect] >>
       simp_tac (srw_ss()) [APPEND, id_before_cons] >> simp[]) >>
   simp_tac (srw_ss()) [MEM_FILTER] >> rpt strip_tac >>
   first_x_assum irule >> simp[] >> qexists_tac `q` >> simp[]

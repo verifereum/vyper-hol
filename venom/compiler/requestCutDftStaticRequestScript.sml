@@ -1,6 +1,6 @@
 Theory requestCutDftStaticRequest
 Ancestors
-  dftStaticAbortCompletion dftStaticAbortExtension dftGasInvExtraction
+  dftStaticAbortCompletion dftStaticAbortExtension dftStaticAbortTrace dftGasInvExtraction
   dftGasInvRequestFields dftGasInvCrossingProbe dftScheduleOrder dftRunRel
   dftGasOracleDefs o1PassContract unitShapeDefs contextCodegenRel
   venomEffects venomInst venomState venomWf passSharedDefs pred_set list

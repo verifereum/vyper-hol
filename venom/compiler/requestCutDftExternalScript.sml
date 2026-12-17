@@ -1,6 +1,6 @@
 Theory requestCutDftExternal
 Ancestors
-  dftGasInvObservationOracle
+  dftGasInvObservationOracle dftGasInvObservationSetup
   requestCutDftStaticRequest dftStaticAbortCompletion dftGasInvExtraction
   dftGasInvPrefixReach dftGasInvRequestFields dftGasInvFlexibleTrace
   dftGasInvCrossingProbe dftGasInvOracleFrame
