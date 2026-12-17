@@ -8,7 +8,7 @@ Ancestors
 
 (* The static-write alternative at a scheduled observation cannot precede
    an external request that has already reached its scheduled cursor. *)
-Theorem external_static_write_must_order[local]:
+Theorem external_static_write_must_order:
   is_ext_call_op obs.inst_opcode /\ static_abort_terminal_opcode x.inst_opcode ==>
   dft_must_order x obs
 Proof

@@ -1,7 +1,7 @@
 Theory requestCutDftExternal
 Ancestors
   dftGasInvObservationOracle dftGasInvObservationSetup
-  requestCutDftStaticRequest dftStaticAbortCompletion dftGasInvExtraction
+  requestCutDftStaticRequest dftStaticAbortExtension staticAbortDefs dftGasInvExtraction
   dftGasInvPrefixReach dftGasInvRequestFields dftGasInvFlexibleTrace
   dftGasInvCrossingProbe dftGasInvOracleFrame dftGasInvInversion
   dftGasInvCreateCrossing dftGasInvCallerExtract dftGasInvResidualTrace dftGasInvTraceOrder
@@ -26,15 +26,11 @@ Theorem request_cut_dft_external_fields:
     s.vs_requests = t.vs_requests /\ s.vs_outcomes = t.vs_outcomes
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `initial.vs_call_ctx.cc_static`
-  >- (drule_all request_cut_dft_static_external_fields >> simp[]) >>
   `inv_memory_observation inst.inst_opcode` by
     (Cases_on `inst.inst_opcode` >> gvs[is_ext_call_op_def, inv_memory_observation_def]) >>
   drule_all inv_observation_normalized_setup >>
   disch_then (qx_choosel_then [`fn`,`s0`,`start`,`bb`,`bb'`,`pseudos`,
     `srcpre`,`srcpost`,`consumed`,`later`] strip_assume_tac) >>
-  `o1_run_state_ok initial` by simp[o1_run_state_ok_def] >>
-  `~s0.vs_call_ctx.cc_static` by metis_tac[inv_ev_reachable_nonstatic] >>
   drule_all inv_lookup_call_crossings >> strip_tac >>
   `FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre = [] /\
    FILTER (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost = []` by
@@ -51,13 +47,21 @@ Proof
   drule_all inv_lookup_block_contract >> strip_tac >>
   drule_all dftGasInvExtractionTheory.inv_lookup_missing_predecessors >>
   strip_tac >>
-  `~t.vs_call_ctx.cc_static` by metis_tac[inv_ftrace_call_ctx] >>
   `dft_remaining_inv fn bb
     (FILTER (\i. ~MEM i consumed) srcpre ++
       inst::FILTER (\i. ~MEM i consumed) srcpost) t` by
     (drule_all inv_ftrace_remaining >> simp[FILTER_APPEND_DISTRIB]) >>
   `?u. inv_ev_trace orc p d 0 C (FILTER (\i. ~MEM i consumed) srcpre) t u` by
-    (mp_tac (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `t`]
+    (Cases_on `t.vs_call_ctx.cc_static`
+     >- (`EVERY (\i. ~static_abort_terminal_opcode i.inst_opcode)
+           (FILTER (\i. ~MEM i consumed) srcpre)` by
+           (fs[EVERY_MEM] >> metis_tac[external_static_write_must_order]) >>
+         mp_tac (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `t`]
+           (Q.INST [`y` |-> `inst`, `post` |-> `FILTER (\i. ~MEM i consumed) srcpost`,
+                    `fuel` |-> `0`, `ctx` |-> `C`]
+             inv_remaining_trace_extension_no_static_writes)) >>
+         simp[] >> metis_tac[]) >>
+     mp_tac (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `t`]
        (Q.INST [`y` |-> `inst`, `post` |-> `FILTER (\i. ~MEM i consumed) srcpost`,
                 `fuel` |-> `0`, `ctx` |-> `C`]
          inv_remaining_trace_extension)) >>
