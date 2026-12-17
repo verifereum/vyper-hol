@@ -142,7 +142,8 @@ val halted_real_walk_text =
 
 (* lowered_inv_under_requests as at dftCreateRowsStageTextsScript.sml:7 on the
    rows head, then with only its gas line (:17) moved to the new premise under
-   the same guard. Not among the plan session's six points. *)
+   the same guard and the memory fact's failure at the row's own instance.
+   Not among the plan session's six points. *)
 val lowered_inv_under_requests_old = ``
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
@@ -162,7 +163,10 @@ val lowered_inv_under_requests_old = ``
 val lowered_inv_under_requests_text =
   let
     val c = lowered_inv_under_requests_old
-    val (og, ng) = (old_premise c, new_premise c)
+    val fact = list_mk_comb (``lowered_mem_fact``,
+                 map (var_named c) ["eom", "C'", "fn'", "inst", "t"])
+    val () = expect_once "lowered_inv_under_requests memory fact" fact c
+    val (og, ng) = (old_premise c, mk_imp (mk_neg fact, new_premise c))
     val () = expect_once "lowered_inv_under_requests premise" og c
     val restated = subst [og |-> ng] c
   in if aconv (subst [ng |-> og] restated) c then restated
