@@ -736,3 +736,182 @@ Proof
   mp_tac (Q.INST [`ctx` |-> `dunit.cu_context`] raw_headroom_from_dalloca_windows) >>
   simp[]
 QED
+
+val [deploy_decode_bind, deploy_decode_ignore] = CONJUNCTS peak_stmt_decode_binds;
+
+fun deploy_decode_tac facts =
+  rpt (FIRST [
+    CHANGED_TAC (simp (facts @ [LET_THM, GSYM comp_bind_def, peak_stmt_decode_emit,
+      peak_extend_window_targets_mk_inst, venomStateTheory.get_label_def, DELETE_INSERT])),
+    irule (cj 3 peak_stmt_decode_emit) >> simp[peak_extend_window_targets_mk_inst],
+    conj_tac, gen_tac, disch_tac, irule deploy_decode_bind >> BETA_TAC,
+    irule peak_stmt_decode_block_ignore, irule deploy_decode_ignore,
+    (fn g as (_,w) => if boolSyntax.is_cond (rand w) then IF_CASES_TAC g else NO_TAC g)]);
+
+Theorem deploy_decode_register_args[local,simp]:
+  !args ce off data_size p.
+    peak_stmt_decode reserved t p (compile_register_constructor_args ce args off data_size)
+Proof
+  Induct >> simp[compile_register_constructor_args_def] >>
+  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  Cases_on `FLOOKUP ce.ce_vars h0` >> simp[Once compile_register_constructor_args_def] >>
+  rename1 `var_location_memory_size loc` >>
+  Cases_on `var_location_memory_size loc` >>
+  simp[fragFuelTheory.comp_bind_return] >> deploy_decode_tac []
+QED
+
+Theorem deploy_decode_epilogue[local,simp]:
+  peak_stmt_decode reserved t p (compile_constructor_epilogue runtime_size cap imm)
+Proof
+  simp[compile_constructor_epilogue_def, fragFuelTheory.comp_bind_return] >>
+  deploy_decode_tac []
+QED
+
+Theorem deploy_decode_constructor_scope[local]:
+  (!exit. peak_stmt_decode reserved {exit} {} n) ==>
+  peak_stmt_decode reserved {} {}
+    (do exit <- fresh_label "ctor_exit";
+        compile_stmts (env with ce_ctor_exit_label := SOME exit) NoLoop NoneT body;
+        cs <- comp_get;
+        (if block_is_terminated cs then comp_return ()
+         else emit_inst JMP [Label exit] []);
+        new_block exit;
+        n
+     od)
+Proof
+  strip_tac >> irule peak_stmt_decode_fresh_label >> simp[] >>
+  gen_tac >> BETA_TAC >>
+  irule deploy_decode_ignore >> conj_tac
+  >- (qabbrev_tac `cenv = env with ce_ctor_exit_label := SOME l` >>
+      `peak_stmt_targets cenv NoLoop = {l}` by
+        simp[Abbr `cenv`, peak_stmt_targets_def, EXTENSION] >>
+      pop_assum (SUBST1_TAC o SYM) >> simp[peak_stmt_decode_stmts]) >>
+  deploy_decode_tac []
+QED
+
+Theorem deploy_decode_constructor_prefix[local]:
+  peak_stmt_decode [] {} {}
+    (compile_generate_deploy T runtime_size cap args data_size [] ce body pay nr key tr)
+Proof
+  `?x y z view. ce.ce_nonreentrant = (x,y,z,view)` by metis_tac[pairTheory.ABS_PAIR_THM] >>
+  simp[compile_generate_deploy_def, compile_internal_fn_bodies_def] >>
+  irule deploy_decode_ignore >> reverse conj_tac
+  >- (irule deploy_decode_bind >> conj_tac
+      >- (gen_tac >> BETA_TAC >> irule deploy_decode_bind >> simp[] >>
+          gen_tac >> BETA_TAC >> irule deploy_decode_ignore >> reverse conj_tac
+          >- (irule deploy_decode_constructor_scope >> simp[] >> deploy_decode_tac []) >>
+          deploy_decode_tac []) >>
+      deploy_decode_tac []) >>
+  deploy_decode_tac []
+QED
+
+Theorem run_deploy_lowering_no_ctor_decode_windows:
+  run_deploy_lowering F rp bc ilen args data_size ints ce ss pay nr key tr lbl =
+    SOME dunit /\ MEM fn dunit.cu_context.ctx_functions ==>
+  function_decode_windows fn
+Proof
+  simp[run_deploy_lowering_def, compile_generate_deploy_def,
+       comp_ignore_bind_def, comp_bind_def, comp_return_def, pairTheory.ELIM_UNCURRY] >>
+  qabbrev_tac `st' = SND (compile_simple_deploy (LENGTH (bc:byte list)) ilen
+                              (initial_compile_state lbl))` >>
+  gvs[AllCaseEqs()] >>
+  rpt strip_tac >> gvs[install_immutable_reservation_def] >>
+  `compile_simple_deploy (LENGTH bc) ilen =
+   compile_constructor_epilogue (LENGTH bc + ilen) 0 (Lit 0w)` by
+    simp[compile_simple_deploy_def, compile_constructor_epilogue_def] >>
+  `EVERY (\i. i.inst_opcode <> SETFMP) (state_insts st')` by
+    (mp_tac (Q.INST [`P` |-> `\opc. opc <> SETFMP`,
+        `sz` |-> `LENGTH (bc:byte list) + ilen`, `cap` |-> `0`, `imm` |-> `Lit 0w`]
+      outcomes_free_constructor_epilogue) >> simp[] >>
+     disch_then (qspec_then `initial_compile_state lbl` mp_tac) >>
+     fs[Abbr `st'`, loweringPackageInstsTheory.initial_compile_state_insts]) >>
+  drule_all loweringPackageInstsTheory.extract_context_with_internals_every >>
+  simp[fn_insts_def, EVERY_MEM, function_decode_windows_def] >>
+  metis_tac[EL_MEM, unitShapeDefsTheory.MEM_fn_insts_blocks]
+QED
+
+Theorem deploy_decode_internal_segments[local]:
+  compile_internal_fn_bodies ints mid = (r,fin) /\
+  compile_state_ok mid /\
+  EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future mid.cs_next_label)
+    (extend_window_targets i)) (state_insts mid) /\
+  ALL_DISTINCT (MAP FST (internal_fn_descriptors ints)) /\
+  EVERY (\d. label_external mid (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (\(k,ce,ps,buf,nr,key,tr,vw,ctor,im,ss,rt). ce.ce_ctor_exit_label = NONE) ints ==>
+  ?segs. all_blocks fin = all_blocks mid ++ FLAT segs /\
+    LIST_REL (\d seg. seg <> [] /\ (HD seg).bb_label = FST d /\
+                  EVERY (\bb. isPREFIX "@" bb.bb_label) (TL seg))
+      (internal_fn_descriptors ints) segs /\
+    EVERY (\seg. !fn. fn.fn_blocks = seg ==> function_decode_windows fn) segs
+Proof
+  strip_tac >>
+  irule (BETA_RULE (Q.INST [`cert` |-> `peak_decode_region_step [] {}`,
+    `window` |-> `\chunk k. T`] runtime_internal_certified_segments)) >> simp[] >>
+  conj_tac
+  >- (rpt strip_tac >> irule runtime_decode_region_slice_windows >> metis_tac[NOT_IN_EMPTY]) >>
+  simp_tac bool_ss [EVERY_MEM] >> qx_gen_tac `pkg` >> PairCases_on `pkg` >>
+  simp[] >> rpt strip_tac >>
+  `pkg1.ce_ctor_exit_label = NONE` by
+    (qpat_assum `EVERY (\(_,ce,_,_,_,_,_,_,_,_,_,_). _) ints`
+       (mp_tac o SIMP_RULE bool_ss [EVERY_MEM]) >>
+     disch_then (qspec_then `(pkg0,pkg1,pkg2,pkg3,pkg4,pkg5,pkg6,pkg7,pkg8,pkg9,pkg10,pkg11)` mp_tac) >>
+     simp[]) >>
+  `peak_stmt_decode [] {} {}
+     (compile_internal_function pkg1 pkg2 pkg3 pkg4 pkg5 pkg6 pkg7 pkg8 pkg9 pkg10 pkg11)` by
+    metis_tac[runtime_decode_internal_body] >>
+  fs[peak_stmt_decode_closed]
+QED
+
+Theorem deploy_extract_decode_windows[local]:
+  peak_target_region_step (\chunk k. T) {} {} (initial_compile_state "__deploy") mid /\
+  peak_decode_region_step [] {} (initial_compile_state "__deploy") mid /\
+  compile_internal_fn_bodies ints mid = (r,fin) /\
+  extract_context_with_internals "__deploy" ints fin = SOME (ctx,data) /\
+  lowering_context_ok (install_immutable_reservation ilen ctx) /\
+  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (\(k,ce,ps,buf,nr,key,tr,vw,ctor,im,ss,rt). ce.ce_ctor_exit_label = NONE) ints ==>
+  !fn. MEM fn ctx.ctx_functions ==> function_decode_windows fn
+Proof
+  strip_tac >>
+  drule_all_then assume_tac deploy_packaged_context_descriptors_distinct >>
+  drule_then strip_assume_tac deploy_entry_region_targets >>
+  `EVERY (\d. label_external mid (FST d)) (internal_fn_descriptors ints) /\
+   EVERY (\d. ~isPREFIX "@" (FST d) /\
+            ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks mid)))
+     (internal_fn_descriptors ints)` by
+    (qpat_assum `EVERY (\d. isPREFIX "internal " (FST d)) _` mp_tac >>
+     pure_rewrite_tac[EVERY_MEM] >> metis_tac[deploy_entry_region_descriptor]) >>
+  drule_all_then strip_assume_tac deploy_decode_internal_segments >>
+  `!fn. MEM fn ctx.ctx_functions ==> fn.fn_blocks = all_blocks mid \/ MEM fn.fn_blocks segs` by
+    (drule_at (Pat `extract_context_with_internals _ _ _ = SOME _`)
+       (Q.INST [`tail_label_ok` |-> `isPREFIX "@"`] runtime_extract_region_segments) >>
+     rpt gen_tac >> disch_then (qspecl_then [`segs`,`all_blocks mid`] mp_tac) >> simp[]) >>
+  rpt strip_tac >>
+  qpat_assum `!fn. MEM fn ctx.ctx_functions ==> _` drule >> strip_tac
+  >- (irule runtime_decode_initial_slice >>
+      qexistsl_tac [`"__deploy"`,`mid`,`{}`] >> simp[] >>
+      strip_tac >> drule runtime_future_label_prefix >> simp[]) >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem run_deploy_lowering_decode_windows:
+  run_deploy_lowering T rp bc ilen args data_size ints ce ss pay nr key tr "__deploy" = SOME dunit /\
+  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (\(k,env,ps,buf,nr,key,tr,vw,ctor,im,ss,rt). env.ce_ctor_exit_label = NONE) ints ==>
+  !fn. MEM fn dunit.cu_context.ctx_functions ==> function_decode_windows fn
+Proof
+  strip_tac >>
+  `"__deploy" NOTIN compiler_labels_future 0` by
+    (strip_tac >> drule runtime_future_label_prefix >> simp[]) >>
+  `compile_state_ok (initial_compile_state "__deploy")` by
+    simp[compile_state_ok_def, initial_compile_state_def, bound_labels_def, DISJOINT_ALT] >>
+  imp_res_tac (SIMP_RULE std_ss [peak_stmt_decode_closed] deploy_decode_constructor_prefix) >>
+  qpat_x_assum `run_deploy_lowering _ _ _ _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+  simp[run_deploy_lowering_def] >> pairarg_tac >> gvs[AllCaseEqs()] >>
+  strip_tac >> gvs[] >>
+  qpat_x_assum `compile_generate_deploy _ _ _ _ _ _ _ _ _ _ _ _ _ = _`
+    (assume_tac o ONCE_REWRITE_RULE [ctorDeployEntryLabelsTheory.compile_deploy_internal_suffix]) >>
+  simp[install_immutable_reservation_def] >>
+  rpt strip_tac >> irule deploy_extract_decode_windows >>
+  rpt (goal_assum (drule_at Any)) >> simp[]
+QED
