@@ -140,7 +140,7 @@ Proof
   Cases_on `t` >> simp[]
 QED
 
-Triviality inl_fit_empty_boundary:
+Theorem inl_fit_empty_boundary:
   inl_site_boundary_projected (\serial. {}) vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn <=>
