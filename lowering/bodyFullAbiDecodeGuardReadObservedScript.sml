@@ -557,7 +557,8 @@ Finalise abi_decode_bytes_owned_load_frame_joint_observed
 
 Theorem abi_decode_bytes_absolute_load_joint:
   emit_op MLOAD [Var src] sa = (v,sb) /\ fn_has_code sa sb fn /\
-  ~ctx_has_dalloca ctx /\ ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ allocas_from lo s /\
   (^owned_decoder_state) sa s G tn /\
   abi_decode_ptr_window G tn s src addr 32 /\ w2n addr+32 <= s.vs_alloca_next /\
