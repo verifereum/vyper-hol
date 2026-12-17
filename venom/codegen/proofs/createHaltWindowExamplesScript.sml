@@ -6,6 +6,8 @@ Ancestors
   venomState venomExecSemantics decodeAbortDefs contextCodegenRel
   fnBlockBodySteps stackPlanGen fnPlanLineage unitShapeDefs
   frameRel fnBlockPlanStatic fnPlanPlaceRevertPostamble venomInst
+  createHaltWindowHandoff asmOwnDecodeReadValue asmOwnProtectedWithin asmSymSemWithin
+  asmSymOwnCode asmSymSem asmSpliceOwn asmSymWithin asmOwnProtectedTrace
 Libs
   wordsLib
 
@@ -274,6 +276,81 @@ Proof
   EVAL_TAC
 QED
 
+Definition window_log_example_def:
+  window_log_example =
+    [mk_inst 0 LOG [Lit 0w; Lit 0w; Lit 0w] ["ghost"];
+     mk_inst 1 ASSERT [Var "ghost"] [];
+     mk_inst 2 CREATE [Lit 0w; Lit 0w; Lit 0w] ["created"];
+     mk_inst 3 STOP [] []]
+End
+
+val log_fn = “probe_fn window_log_example”;
+val log_bb = “probe_bb window_log_example”;
+val log_ctx = “probe_ctx ^log_fn”;
+
+Theorem window_log_shape:
+  inst_wf (HD window_log_example) = F
+Proof
+  EVAL_TAC
+QED
+
+Theorem window_log_run:
+  create_halt_run (\fn i u. i.inst_opcode <> LOG)
+    ^log_fn ^log_bb 2 {} (probe_initial F) = T
+Proof
+  rewrite_tac (map EVAL [log_fn, log_bb, “probe_initial F”]) >>
+  eval_window_step >> gen_tac >> eval_window_step >> eval_window_step >>
+  CONV_TAC (RAND_CONV (REWR_CONV (GSYM ETA_THM))) >>
+  Cases_on ‘w = 0w’ >> gvs[] >> eval_window_step >>
+  CONV_TAC (RAND_CONV (REWR_CONV (GSYM ETA_THM))) >> simp[]
+QED
+
+Theorem window_log_exec:
+  exec_block 0 ^log_ctx ^log_bb (probe_initial F) = Error "undefined operand"
+Proof
+  EVAL_TAC
+QED
+
+Definition window_decode_word_example_def:
+  window_decode_word_example =
+    [mk_inst 0 MLOAD [Lit 64w] ["gate"];
+     mk_inst 1 MLOAD [Var "gate"] ["word"];
+     mk_inst 2 ASSERT [Var "gate"] [];
+     mk_inst 3 CREATE [Lit 0w; Lit 0w; Lit 0w] ["created"];
+     mk_inst 4 STOP [] []]
+End
+
+Definition asm_own_create_window_trace_def:
+  (asm_own_create_window_trace P replace p env own cut 0 rqs s <=> F) /\
+  (asm_own_create_window_trace P replace p env own cut (SUC k) rqs s <=>
+    s.sym_base.as_requests = rqs /\
+    s.sym_base.as_pc < LENGTH p /\
+    let op_at = EL s.sym_base.as_pc p in
+      P op_at s.sym_stack /\
+      if replace s then
+        ?off read_size stk.
+          op_at = own_decode_read_opcode read_size /\
+          s.sym_stack = MAP Val (own_decode_read_args off read_size) ++ stk /\
+          (!w. asm_own_create_window_trace P replace p env own cut k rqs
+                 (own_decode_read_result off read_size w s))
+      else
+        case sym_step_own p env own op_at s of
+          SymOK t =>
+            if MEM op_at [AsmOp "CREATE"; AsmOp "CREATE2"] then
+              ?rq. t.sym_base.as_requests = record_request rq rqs /\
+                   (cut = SOME t \/
+                    asm_own_create_window_trace P replace p env own cut k
+                      (record_request rq rqs) t)
+            else t.sym_base.as_requests = rqs /\
+                 asm_own_create_window_trace P replace p env own cut k rqs t
+        | SymRevert t =>
+            cut = NONE /\ t.sym_base.as_requests = rqs /\ t.sym_base.as_returndata = []
+        | SymFault t =>
+            cut = NONE /\ t.sym_base.as_requests = rqs /\
+            MEM op_at [AsmOp "CREATE"; AsmOp "CREATE2"; AsmOp "INVALID"]
+        | _ => F)
+End
+
 fun evaluated tm = rhs (concl (EVAL tm));
 
 fun compile_window name example initial =
@@ -474,7 +551,7 @@ fun window_body_inputs (unit, ctx, fn_tm, bb, plan, prog, lo, o2pc, codegen, sha
       in (term,setup,resolve >> rewrite_tac [no_forward],plan_witnesses,finish) end
   in (cursor, instance) end;
 
-val (_, d_body) = window_body_inputs
+val (d_cursor, d_body) = window_body_inputs
   (d_unit,d_ctx,d_fn,d_bb,d_plan,d_prog,d_lo,d_o2pc,d_codegen,window_d_unit_shape);
 val (_, assert_body) = window_body_inputs
   (assert_unit,assert_ctx,assert_fn,assert_bb,assert_plan,assert_prog,assert_lo,
@@ -741,4 +818,324 @@ Theorem window_d_dft_result_instance:
    | _ => NONE) = SOME (0,5,[],[],T)
 Proof
   rewrite_tac[d_venom_exit, dftRunRelTheory.dft_res_rel_def] >> EVAL_TAC >> simp[]
+QED
+
+val decode_word_fn = evaluated “probe_fn window_decode_word_example”;
+val decode_word_bb = evaluated “probe_bb window_decode_word_example”;
+val decode_word_inst = evaluated “EL 1 (^decode_word_bb).bb_instructions”;
+fun decode_word_state w = evaluated
+  “update_var "gate" ^w (probe_initial F) with vs_inst_idx := 1”;
+val decode_zero = decode_word_state “0w:256 word”;
+val decode_one = decode_word_state “1w:256 word”;
+val eval_decoder = computeLib.RESTR_EVAL_CONV
+  [“read_window_anchored”, “pure_decode_run”, “word_of_bytes”, “decode_abort_prefix_at”];
+val eval_decoder_prefix = computeLib.RESTR_EVAL_CONV
+  [“read_window_anchored”, “pure_decode_run”, “word_of_bytes”]
+  THENC REWRITE_CONV [invalid_mload_zero, window_word_of_zero_bytes];
+
+val enter_decoder =
+  rewrite_tac [decode_read_at_def] >> CONV_TAC eval_decoder >> simp[] >>
+  rewrite_tac [decode_abort_prefix_at_def] >> CONV_TAC eval_decoder_prefix >> simp[];
+
+Theorem window_decode_fact_at_zero:
+  decode_read_at ^decode_word_fn ^decode_word_inst ^decode_zero = T
+Proof
+  enter_decoder >>
+  qexists_tac ‘2’ >> simp[] >> conj_tac
+  >- (simp[read_window_anchored_def] >> rpt strip_tac >>
+      ‘p = 2’ by decide_tac >> gvs[] >>
+      disj2_tac >> irule anchored_before_use >> qexistsl_tac [‘1’,‘1’] >>
+      rw[writes_between_def, relationTheory.RTC_REFL] >>
+      Cases_on ‘i = 1’ >> gvs[] >> decide_tac) >>
+  simp [pure_decode_run_def, decode_fault_at_def] >> EVAL_TAC >> simp[]
+QED
+
+Theorem window_decode_fact_at_one:
+  decode_read_at ^decode_word_fn ^decode_word_inst ^decode_one = F
+Proof
+  enter_decoder >> rpt strip_tac >>
+  Cases_on ‘read_window_anchored (^decode_word_bb).bb_instructions 1 m’ >>
+  fs[] >>
+  ‘m = 2’ by
+    (qpat_x_assum ‘read_window_anchored _ _ _’ mp_tac >>
+     simp[read_window_anchored_def] >> strip_tac >>
+     ‘m = 2 \/ m = 3 \/ m = 4’ by decide_tac >>
+     gvs[]) >>
+  gvs[] >> qexists_tac ‘0w’ >>
+  simp [pure_decode_run_def, decode_fault_at_def] >> EVAL_TAC >> simp[]
+QED
+
+val d_first = evaluated “EL 0 (^d_bb).bb_instructions”;
+val d_word = evaluated “EL 3 (^d_bb).bb_instructions”;
+val d_before_word = block_prefix_steps d_bb d_venom 3;
+val d_first_step = eval_v “block_step ^d_bb ^d_venom”;
+val d_word_step = eval_v “block_step ^d_bb ^d_before_word”;
+val (d_word_pre, _, _) = d_cursor “3:num”;
+val d_word_count = numSyntax.int_of_term
+  (evaluated “LENGTH (execute_plan (^d_plan).cp_initial_fmp ^d_word_pre)”);
+val d_word_prefix = asm_example_steps d_prog d_lo d_o2pc d_body_asm d_word_count;
+val d_word_asm = rand (rhs (concl d_word_prefix));
+val (d_word_inv, d_word_setup, d_word_resolve, d_word_plan, d_word_finish) =
+  d_body “3:num” d_before_word d_word_asm;
+
+Theorem window_d_read_memory_premises:
+  (get_instruction ^d_bb 0 = SOME ^d_first /\
+   get_instruction ^d_bb 3 = SOME ^d_word /\
+   (^d_first).inst_opcode = MLOAD /\ (^d_first).inst_outputs = ["plain"] /\
+   (^d_word).inst_opcode = MLOAD /\ (^d_word).inst_outputs = ["word"] /\
+   source_memory_reads_disjoint ^d_plan ^d_first ^d_venom /\
+   source_memory_reads_disjoint ^d_plan ^d_word ^d_before_word /\
+   (case block_step ^d_bb ^d_venom of (OK _,F) => T | _ => F) /\
+   (case block_step ^d_bb ^d_before_word of (OK _,F) => T | _ => F)) = T
+Proof
+  rewrite_tac[d_first_step,d_word_step] >> EVAL_TAC >> rw[] >> EVAL_TAC
+QED
+
+Theorem window_d_decoder_word:
+  decode_read_at ^d_fn ^d_word ^d_before_word = T
+Proof
+  rewrite_tac (map EVAL [d_fn]) >> enter_decoder >>
+  qexists_tac ‘5’ >> simp[] >> conj_tac
+  >- (simp[read_window_anchored_def] >> rpt strip_tac >>
+      ‘p = 4 \/ p = 5’ by decide_tac >> gvs[] >> EVAL_TAC >>
+      rpt strip_tac >> disj1_tac >>
+      FIRST [qexists_tac ‘3’ >> EVAL_TAC >> NO_TAC, qexists_tac ‘4’ >> EVAL_TAC]) >>
+  simp_tac std_ss [Once pure_decode_run_def] >>
+  CONV_TAC eval_decoder >> simp[WORD_MULT_CLAUSES] >>
+  simp_tac std_ss [Once pure_decode_run_def] >>
+  CONV_TAC eval_decoder >> simp[decode_fault_at_def] >> EVAL_TAC >> simp[]
+QED
+
+Theorem window_d_word_body_inv:
+  ^d_word_inv = T
+Proof
+  d_word_setup >> pure_once_rewrite_tac [EQ_CLAUSES] >> rpt conj_tac >>
+  TRY (FIRST (map ACCEPT_TAC (CONJUNCTS
+    (REWRITE_RULE [body_plan_inv_reloc_def] (EQT_ELIM window_d_body_inv))))) >>
+  d_word_resolve >>
+  TRY (d_word_plan >> NO_TAC) >>
+  TRY (qmatch_goalsub_rename_tac ‘fn_frame_inv _ _ _ _ _ _ _ _ _ _’ >>
+       pure_rewrite_tac [fn_frame_inv_def, context_venom_asm_rel_def, frame_view_def]) >>
+  EVAL_TAC >>
+  d_word_finish >>
+  rewrite_tac[GSYM (EVAL “REPLICATE 96 (0w:word8)”)] >>
+  simp[EL_REPLICATE]
+QED
+
+val window_gas = “sym_gas_ok (2 * dimword (:256))”;
+val no_replaced_reads = “K F : sym_state -> bool”;
+val trace_env = “FEMPTY : string |-> word8 list”;
+
+fun window_symbolic_start a =
+  evaluated “(sym_init ^a) with sym_base updated_by (\b. b with as_pc := (^a).as_pc)”;
+
+val d_sym = window_symbolic_start d_body_asm;
+val return_sym = window_symbolic_start return_asm;
+val return_cut = window_symbolic_start return_second_asm;
+
+fun window_trace prog cut depth s =
+  “asm_own_create_window_trace ^window_gas ^no_replaced_reads ^prog ^trace_env []
+     ^cut ^(numSyntax.term_of_int depth) (^s).sym_base.as_requests ^s”;
+
+fun window_budget_eval predicate budget_arg equations tm =
+  let
+    val (_,args) = strip_comb tm
+    val depth = numSyntax.int_of_term (List.nth (args, budget_arg))
+    val equation = if depth = 0 then CONJUNCT1 equations else CONJUNCT2 equations
+    val numeral = if depth = 0 then ALL_CONV else
+      funpow (length args - budget_arg - 1) RATOR_CONV (RAND_CONV numLib.num_CONV)
+    val restricted = computeLib.RESTR_EVAL_CONV
+      [“word_of_bytes”, predicate]
+    val unfold = numeral THENC REWR_CONV equation THENC restricted THENC
+      SIMP_CONV (srw_ss()) [invalid_mload_zero, window_push_bytes, WORD_OR_CLAUSES,
+        WORD_MULT_CLAUSES, extCallOracleTheory.record_request_def] THENC restricted
+    val step = unfold tm
+    val next = rhs (concl step)
+  in
+    if same_const (fst (strip_comb next)) predicate then
+      TRANS step (window_budget_eval predicate budget_arg equations next)
+    else if aconv next T orelse aconv next F then step
+    else raise Fail ("window trace did not evaluate: " ^ term_to_string next)
+  end;
+
+val window_trace_eval =
+  window_budget_eval “asm_own_create_window_trace” 6 asm_own_create_window_trace_def;
+
+val d_trace = window_trace d_prog “NONE:sym_state option” 18 d_sym;
+val return_cut_trace = window_trace return_prog “SOME ^return_cut” 11 return_sym;
+val return_full_trace = window_trace return_prog “NONE:sym_state option” 15 return_sym;
+
+Theorem window_d_symbolic_trace:
+  ^d_trace = T
+Proof
+  ACCEPT_TAC (window_trace_eval d_trace)
+QED
+
+Theorem window_return_cut_trace:
+  ^return_cut_trace = T
+Proof
+  ACCEPT_TAC (window_trace_eval return_cut_trace)
+QED
+
+Theorem window_return_full_trace:
+  ^return_full_trace = T
+Proof
+  ACCEPT_TAC (window_trace_eval return_full_trace)
+QED
+
+Theorem window_d_decoder_plain:
+  decode_read_at ^d_fn ^d_first ^(evaluated d_venom) = F
+Proof
+  rewrite_tac (map EVAL [d_fn]) >> enter_decoder >>
+  rpt gen_tac >>
+  Cases_on ‘read_window_anchored (^(evaluated d_bb)).bb_instructions 0 m’ >>
+  fs[] >>
+  ‘m = 2’ by
+    (qpat_x_assum ‘read_window_anchored _ _ _’ mp_tac >>
+     simp[read_window_anchored_def] >> strip_tac >>
+     ‘m = 1 \/ m = 2 \/ m = 3 \/ m = 4 \/
+      m = 5 \/ m = 6 \/ m = 7 \/ m = 8’ by decide_tac >>
+     gvs[] >> qpat_x_assum ‘!p. _’ (qspec_then ‘3’ mp_tac) >>
+     EVAL_TAC) >>
+  gvs[] >> qexists_tac ‘0w’ >>
+  simp_tac std_ss [Once pure_decode_run_def] >> CONV_TAC eval_decoder >>
+  simp[WORD_OR_CLAUSES] >>
+  simp_tac std_ss [Once pure_decode_run_def] >> CONV_TAC eval_decoder >>
+  simp[decode_fault_at_def] >> EVAL_TAC
+QED
+
+Theorem window_d_every_word_handoff_premises:
+  ((!w. decode_read_at ^d_fn (EL 1 (^d_bb).bb_instructions)
+          (update_var "plain" w ^d_venom with vs_inst_idx := 1)) = F) /\
+  ((!w. decode_read_at ^d_fn (EL 4 (^d_bb).bb_instructions)
+          (update_var "word" w ^d_before_word with vs_inst_idx := 4)) = F)
+Proof
+  rewrite_tac [decode_read_at_def] >> EVAL_TAC >> simp[]
+QED
+
+val d_tail = window_run d_plan d_fn d_bb “6:num” d_before_word;
+
+Theorem window_d_decoder_tail:
+  ^d_tail = T
+Proof
+  rewrite_tac (map EVAL [d_fn,d_bb,d_plan]) >>
+  eval_window_step >> eval_window_step >> eval_window_step >> eval_window_step >>
+  CONV_TAC (RAND_CONV (REWR_CONV (GSYM ETA_THM))) >> simp[]
+QED
+
+val d_to_revert = asm_example_steps d_prog d_lo d_o2pc d_word_asm (18 - d_word_count);
+val d_venom_revert = eval_v “exec_block 0 ^d_ctx ^d_bb ^d_before_word”;
+
+Theorem window_d_decoder_cut:
+  (asm_steps ^d_lo ^d_o2pc ^d_prog ^(numSyntax.term_of_int d_word_count) ^d_body_asm =
+     AsmOK ^d_word_asm /\
+   (^d_word_asm).as_requests = (^d_before_word).vs_requests /\
+   (case (exec_block 0 ^d_ctx ^d_bb ^d_before_word,
+          asm_steps ^d_lo ^d_o2pc ^d_prog ^(numSyntax.term_of_int (18-d_word_count)) ^d_word_asm) of
+      (Abort Revert_abort post, AsmRevert out) =>
+        venom_asm_terminal_rel post out /\
+        out.as_requests = post.vs_requests /\
+        post.vs_requests = (^d_before_word).vs_requests
+    | _ => F)) = T
+Proof
+  rewrite_tac[d_word_prefix,d_to_revert,d_venom_revert] >> EVAL_TAC
+QED
+
+val d_at_assert = block_prefix_steps d_bb d_venom 5;
+val d_halt_venom = evaluated “next_inst ^d_at_assert”;
+val d_halt_inst = evaluated “EL 6 (^d_bb).bb_instructions”;
+
+Theorem window_d_create_source_premises:
+  (get_instruction ^d_bb 6 = SOME ^d_halt_inst /\
+   (^d_halt_inst).inst_opcode = CREATE /\
+   source_memory_reads_disjoint ^d_plan ^d_halt_inst ^d_halt_venom /\
+   eval_operands (^d_halt_inst).inst_operands ^d_halt_venom = SOME [0w;0w;0w] /\
+   (^d_halt_venom).vs_outcomes = [] /\
+   (case block_step ^d_bb ^d_halt_venom of
+      (Abort ExHalt_abort post,T) => post.vs_requests = []
+    | _ => F)) = T
+Proof
+  EVAL_TAC
+QED
+
+Theorem window_d_returning_create_premise:
+  (case block_step ^d_bb ^d_halt_venom of (OK _, F) => T | _ => F) = F
+Proof
+  EVAL_TAC
+QED
+
+val return_split_bound =
+  “sym_protected_within ^window_gas ^return_prog ^trace_env [] 0 11 ^return_sym”;
+
+Theorem window_return_split_bound_at_cut:
+  ^return_split_bound = F
+Proof
+  pure_once_rewrite_tac [CONJUNCT1 sym_protected_within_def] >>
+  CONV_TAC (LAND_CONV
+    (window_budget_eval “sym_run_within_for” 4 sym_run_within_for_def)) >> simp[]
+QED
+
+Theorem window_decode_f3_all_words:
+  (!w. (\fn i u. decode_read_at fn i u \/ source_memory_reads_disjoint ^d_plan i u)
+       ^decode_word_fn ^decode_word_inst
+       (update_var "gate" w (probe_initial F) with vs_inst_idx := 1)) = T
+Proof
+  rewrite_tac [source_memory_reads_disjoint_def] >>
+  ‘EVERY (\r. r.sr_spill_base = r.sr_spill_end) (^d_plan).cp_regions’ by EVAL_TAC >>
+  fs[listTheory.EVERY_MEM, pairTheory.FORALL_PROD] >> metis_tac[arithmeticTheory.LESS_EQ_REFL]
+QED
+
+val (_, d_ps0, _) = d_cursor “0:num”;
+val d_abort = rand (evaluated (rhs (concl d_venom_revert)));
+
+Theorem window_d_stopped_cut_premises:
+  (asm_steps ^d_lo ^d_o2pc ^d_prog 0 ^d_body_asm = AsmOK ^d_body_asm /\
+   sym_steps_mode T ^d_prog ^trace_env [] 0 ^d_sym = SymOK ^d_sym /\
+   sym_frame_inv_own ^d_lo ^d_prog ^trace_env []
+     ^d_ctx ^d_plan ^d_fn "entry" [] FEMPTY ^d_ps0 ^d_body_asm ^d_sym /\
+   create_halt_exempt
+     (\fn i u. decode_read_at fn i u \/ source_memory_reads_disjoint ^d_plan i u)
+     ^d_fn ^d_venom /\
+   (^d_body_asm).as_requests = (^d_venom).vs_requests /\
+   (^d_body_asm).as_requests = (^d_abort).vs_requests) = T
+Proof
+  pure_once_rewrite_tac [EQ_CLAUSES] >> rpt conj_tac
+  >- EVAL_TAC
+  >- EVAL_TAC
+  >- (rewrite_tac [codegenSymRelTheory.sym_frame_inv_own_def,
+                   asmSymBridgeTheory.asm_sym_rel_own_def] >>
+      EVAL_TAC >> simp[] >> rw[] >> EVAL_TAC)
+  >- (simp [create_halt_exempt_def] >> conj_tac >- EVAL_TAC >>
+      qexistsl_tac [‘^d_bb’,‘6’] >> rewrite_tac [window_d_run] >> EVAL_TAC)
+  >> EVAL_TAC
+QED
+
+Theorem window_d_raw_layout_premises:
+  (generate_context_plan (probe_ctx (dft_fn (probe_fn probe_d))) = NONE) /\
+  (codegen_assembly window_example_policy
+     <|cu_context := probe_ctx (dft_fn (probe_fn probe_d)); cu_data_segment := []|> = NONE) /\
+  (((probe_initial F).vs_initial_fmp = n2w (^d_plan).cp_initial_fmp) = F)
+Proof
+  EVAL_TAC
+QED
+
+val d_f3 = “\fn i u. decode_read_at fn i u \/ source_memory_reads_disjoint ^d_plan i u”;
+val d_first_post = rand (fst (pairSyntax.dest_pair (rhs (concl d_first_step))));
+val d_word_post = rand (fst (pairSyntax.dest_pair (rhs (concl d_word_step))));
+
+Theorem window_d_counterfactual_read_continuations:
+  ((!w. create_halt_run ^d_f3 ^d_fn ^d_bb 6 {"plain"}
+      (update_var "plain" w ^d_first_post)) = T) /\
+  ((!w. create_halt_run ^d_f3 ^d_fn ^d_bb 6 {"word"}
+      (update_var "word" w ^d_word_post)) = T)
+Proof
+  rewrite_tac (map EVAL [d_fn,d_bb,d_plan]) >>
+  pure_once_rewrite_tac [EQ_CLAUSES] >> conj_tac >> gen_tac
+  >- (‘(w:256 word) || 1w <> 0w’ by WORD_DECIDE_TAC >>
+      eval_window_step >> eval_window_step >> simp[] >>
+      eval_window_step >> eval_window_step >> eval_window_step >> eval_window_step >>
+      CONV_TAC (RAND_CONV (REWR_CONV (GSYM ETA_THM))) >> simp[]) >>
+  eval_window_step >> simp[WORD_MULT_CLAUSES] >>
+  eval_window_step >> eval_window_step >>
+  CONV_TAC (RAND_CONV (REWR_CONV (GSYM ETA_THM))) >> simp[]
 QED

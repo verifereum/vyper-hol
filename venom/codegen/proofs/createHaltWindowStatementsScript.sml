@@ -107,21 +107,44 @@ val window_halting_create = “
     venom_asm_terminal_rel v out /\
     out.as_requests = v.vs_requests /\ v.vs_requests = u.vs_requests”;
 
+fun window_cut tm =
+  let
+    val (qs, body) = strip_exists tm
+  in
+    case strip_conj body of
+      [numeric, symbolic, frame, sym_frame, cert, requests] =>
+        if is_disj cert andalso
+           same_const (fst (strip_comb (lhand cert))) “in_static_abort_prefix”
+        then
+          let
+            val [cut_fn, cut_vs] = snd (strip_comb (lhand cert))
+            val (_, conditional_args) = strip_comb frame
+            val args = List.drop (conditional_args, 3)
+            val cp = List.nth (args, 2)
+            val cut = rand (lhand requests)
+            val plan_args = List.filter (fn a => not (is_var a andalso fst (dest_var a) = "Inv")) args
+            val plan_frame = list_mk_comb (“body_plan_inv_reloc”, plan_args)
+            val window = “create_halt_exempt
+              (\fn i u. decode_read_at fn i u \/ source_memory_reads_disjoint ^cp i u)
+              ^cut_fn ^cut_vs”
+          in
+            SOME (list_mk_exists (qs, list_mk_conj
+              [numeric, symbolic, plan_frame, sym_frame, window, requests,
+               “(^cut).as_requests = (^cut_vs).vs_requests”]))
+          end
+        else NONE
+    | _ => NONE
+  end;
+
 fun widen_cut tm =
-  if is_disj tm andalso same_const (fst (strip_comb (lhand tm))) “in_static_abort_prefix”
-  then
-    let
-      val [cut_fn, cut_vs] = snd (strip_comb (lhand tm))
-    in
-      mk_disj (tm, “create_halt_exempt
-        (\fn i u. decode_read_at fn i u \/ source_memory_reads_disjoint cpl i u)
-        ^cut_fn ^cut_vs /\ cut.as_requests = (^cut_vs).vs_requests”)
-    end
-  else if is_abs tm then
-    let val (v, b) = dest_abs tm in mk_abs (v, widen_cut b) end
-  else if is_comb tm then
-    let val (f, x) = dest_comb tm in mk_comb (widen_cut f, widen_cut x) end
-  else tm;
+  case window_cut tm of
+    SOME arm => mk_disj (tm, arm)
+  | NONE =>
+      if is_abs tm then
+        let val (v, b) = dest_abs tm in mk_abs (v, widen_cut b) end
+      else if is_comb tm then
+        let val (f, x) = dest_comb tm in mk_comb (widen_cut f, widen_cut x) end
+      else tm;
 
 val stopped_fn_simulations_window_mode =
   widen_cut (concl stopped_fn_simulations_mode);
