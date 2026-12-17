@@ -7,6 +7,7 @@ Ancestors
   venomState abiDecoderContract abiDecoderDynarrayMemoryPrefix
   abiDecoderDynarrayBound abiDecoderGuards abiDecoderGuard abiDecoderRange
   ptrSafeRun decodeAbortDefs decodeStopReach decodeAbortBlock fragGasOrigin fragExec
+  fragGasSeqAbort fragGasMode fragGasPath fragGasPathPtr venomInstProofs
   venomExecProps unitShapeDefs decoderNavigationPtr stateFrame
   venomExecSemantics venomInst compileEnv
   emitHelper emitHelperProps bodyPtrDefs exprLoweringProps reasonCopySourcePtr finite_map words arithmetic list rich_list
@@ -128,6 +129,136 @@ Proof
      operand_only_opcode_def, mk_inst_def, step_inst_base_opcode_eqs,
      exec_pure1_def, exec_pure2_def, eval_operand_def, lookup_var_def,
      update_var_def, FLOOKUP_UPDATE, FUPDATE_LIST_THM, bool_to_word_def]))
+QED
+
+(* Only the instructions through the failing assertion affect the result. *)
+Theorem pure_decode_run_zero_path[local]:
+  !code s. pure_decode_run code s /\ ~s.vs_halted ==>
+  ?post. !ctx fn bb.
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) ==>
+    gas_path ctx fn s 0 (Abort Revert_abort post)
+Proof
+  Induct >- simp[pure_decode_run_def] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `pure_decode_run (h::code) s`
+    (DISJ_CASES_TAC o ONCE_REWRITE_RULE [pure_decode_run_def])
+  >- (pop_assum (strip_assume_tac o REWRITE_RULE [decode_fault_at_def]) >>
+      qexists_tac `revert_state (set_returndata [] s)` >>
+      rpt gen_tac >> strip_tac >>
+      drule instruction_prefix_cursor >> strip_tac >>
+      `step_inst_base h s = Abort Revert_abort (revert_state (set_returndata [] s))` by
+        simp[step_inst_base_opcode_eqs] >>
+      mp_tac (Q.SPECL [`F`,`ctx`,`fn`,`s`,`bb`,`h`,`Revert_abort`,
+                       `revert_state (set_returndata [] s)`] gas_marked_path_abort) >>
+      simp[gas_marked_path_def, is_terminator_def]) >>
+  pop_assum (CONJUNCTS_THEN2 assume_tac (qx_choose_then `u` strip_assume_tac)) >>
+  `~is_terminator h.inst_opcode /\ h.inst_opcode <> INVOKE /\ h.inst_opcode <> GAS` by
+    (Q.SUBGOAL_THEN `pure_decode_opcode h.inst_opcode \/
+        MEM h.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]`
+       (mp_tac o MATCH_MP decode_window_opcode_facts) >- fs[] >>
+     simp[]) >>
+  `step_inst 0 ARB h s = OK u` by simp[step_inst_non_invoke] >>
+  `~u.vs_halted /\ u.vs_current_bb = s.vs_current_bb` by
+    (conj_tac >- (drule_all step_preserves_halted >> simp[]) >>
+     drule_all step_preserves_control_flow >> simp[]) >>
+  first_x_assum (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
+  asm_simp_tac bool_ss [venom_state_accfupds] >>
+  disch_then (qx_choose_then `post` assume_tac) >>
+  qexists_tac `post` >> rpt gen_tac >> strip_tac >>
+  drule instruction_prefix_cursor >> strip_tac >>
+  `gas_path ctx fn (u with vs_inst_idx := SUC s.vs_inst_idx) 0
+       (Abort Revert_abort post)` by
+    (first_x_assum (qspecl_then [`ctx`,`fn`,`bb`] mp_tac) >> simp[]) >>
+  mp_tac (Q.SPECL [`F`,`ctx`,`fn`,`s`,`bb`,`h`,`u`,`0`,`Abort Revert_abort post`]
+    gas_marked_path_step) >> simp[gas_marked_path_def]
+QED
+
+Theorem abi_decode_dynarray_memory_prefix_revert_observed:
+  abi_decode_dynarray_memory_prefix (Var src) (Lit 0w) (Var hi)
+    max_count stride sa = (addr,sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  lookup_var src s = SOME (n2w p) /\ lookup_var hi s = SOME (n2w h) /\
+  h < dimword (:256) /\ max_count < dimword (:256) /\
+  p+32+max_count*stride < dimword (:256) /\
+  (max_count < w2n (mload p s) \/ h < p+32+w2n (mload p s)*stride) /\
+  fn_has_code sa sb func /\
+  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (Abort Revert_abort post,H,z) ==>
+  !obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort post)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all abi_decode_dynarray_absolute_prefix_code >>
+  disch_then (qx_choosel_then
+    [`load_id`, `clamp_id`, `len_ok_id`, `len_assert_id`, `data_id`, `avail_id`,
+     `end_id`, `past_id`, `end_ok_id`, `end_assert_id`, `count_var`, `over`, `len_ok`,
+     `payload`, `avail`, `endp`, `past`, `end_ok`] (map_every assume_tac o CONJUNCTS)) >>
+  qabbrev_tac `u = update_var count_var (mload p s) s` >>
+  `p < dimword (:256)` by decide_tac >>
+  `step_inst_base (mk_inst load_id MLOAD [Var src] [count_var]) s = OK u` by
+    simp[Abbr `u`, step_inst_base_opcode_eqs, mk_inst_def, exec_read1_def,
+         eval_operand_def, w2n_n2w] >>
+  qabbrev_tac `t = u with vs_inst_idx := SUC s.vs_inst_idx` >>
+  `count_var <> src /\ count_var <> hi` by
+    (qpat_x_assum `ALL_DISTINCT (_::_)` mp_tac >>
+     qpat_x_assum `ALL_DISTINCT (_::_)` mp_tac >>
+     simp[ALL_DISTINCT, EQ_SYM_EQ]) >>
+  qpat_x_assum `count_var = STRING _ _` (K ALL_TAC) >>
+  `pure_decode_run (TL ^dynarray_load_check_code) t` by
+    (irule abi_decode_dynarray_read_reject_check >>
+     asm_simp_tac bool_ss [] >>
+     qexistsl_tac [`h`,`mload p s`,`p`] >>
+     fs[Abbr `t`, Abbr `u`, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+  `~t.vs_halted /\ t.vs_current_bb = s.vs_current_bb` by
+    simp[Abbr `t`, Abbr `u`, update_var_def] >>
+  `t.vs_inst_idx = SUC s.vs_inst_idx` by simp[Abbr `t`] >>
+  drule_all pure_decode_run_zero_path >>
+  disch_then (qx_choose_then `raw_post` assume_tac) >>
+  `!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort raw_post)` by
+    (gen_tac >> disch_then (assume_tac o CONJUNCT2 o REWRITE_RULE [fn_has_code_def]) >>
+     `?bb. lookup_block s.vs_current_bb obs.fn_blocks = SOME bb /\
+        isPREFIX ^dynarray_load_check_code (DROP s.vs_inst_idx bb.bb_instructions)` by
+       (qpat_x_assum `?bb. lookup_block _ _ = _ /\ _`
+          (qx_choose_then `bb` strip_assume_tac) >>
+        qexists_tac `bb` >>
+        qpat_x_assum `isPREFIX _ _` (qx_choose_then `rest` assume_tac o
+          REWRITE_RULE [IS_PREFIX_APPEND]) >>
+        conj_tac >-
+          (qpat_assum `sb.cs_current_bb = _` (fn th =>
+             RULE_ASSUM_TAC (PURE_ONCE_REWRITE_RULE [th])) >> simp[]) >>
+        asm_simp_tac bool_ss [GSYM APPEND_ASSOC, DROP_LENGTH_APPEND, IS_PREFIX_APPEND] >>
+        qexists_tac `rest` >> REFL_TAC) >>
+     drule instruction_prefix_cursor >> strip_tac >>
+     `gas_path ctx obs t 0 (Abort Revert_abort raw_post)` by
+       (first_x_assum (qspecl_then [`ctx`,`obs`,`bb`] mp_tac) >>
+        qpat_assum `_.vs_current_bb = _.vs_current_bb` (fn th => PURE_REWRITE_TAC [th]) >>
+        qpat_assum `_.vs_inst_idx = SUC _.vs_inst_idx` (fn th => PURE_REWRITE_TAC [th]) >>
+        PURE_REWRITE_TAC [TL] >> impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+        DISCH_THEN ACCEPT_TAC) >>
+     mp_tac (Q.SPECL [`F`,`ctx`,`obs`,`s`,`bb`,
+       `mk_inst load_id MLOAD [Var src] [count_var]`,`u`,`0`,`Abort Revert_abort raw_post`]
+       gas_marked_path_step) >>
+     qunabbrev_tac `t` >>
+     asm_simp_tac bool_ss [gas_marked_path_def] >>
+     simp[mk_inst_def, is_terminator_def]) >>
+  `gas_path ctx func s 0 (Abort Revert_abort post)` by
+    (drule gas_origin_ptr_path_projections >> simp[] >> metis_tac[gas_path_ptr_erase]) >>
+  `gas_path ctx func s 0 (Abort Revert_abort raw_post)` by simp[] >>
+  `?fuel. run_from fuel ctx func s = Abort Revert_abort post` by
+    metis_tac[gas_path_exit, exit_result_def] >>
+  rename1 `run_from fuel ctx func s = Abort Revert_abort post` >>
+  `?other. run_from other ctx func s = Abort Revert_abort raw_post` by
+    metis_tac[gas_path_exit, exit_result_def] >>
+  rename1 `run_from other ctx func s = Abort Revert_abort raw_post` >>
+  `run_from (fuel+other) ctx func s = Abort Revert_abort post` by
+    (irule gas_run_from_fuel_mono >> simp[] >> qexists_tac `fuel` >> simp[]) >>
+  `run_from (fuel+other) ctx func s = Abort Revert_abort raw_post` by
+    (irule gas_run_from_fuel_mono >> simp[] >> qexists_tac `other` >> simp[]) >>
+  `raw_post = post` by metis_tac[exec_result_11] >>
+  qpat_x_assum `raw_post = post` SUBST_ALL_TAC >> first_assum ACCEPT_TAC
 QED
 
 Theorem abi_decode_dynarray_short_head_stop[local]:
