@@ -315,7 +315,7 @@ Proof
   Cases_on `is_bytestring_type ty`
   >- (gvs[compile_store_memory_def] >>
       drule buffer_store_bytestring_shape >> simp[]) >>
-  gvs[compile_store_memory_def] >> drule buffer_copy_memory_shape >> simp[]
+  gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >> drule buffer_copy_memory_shape >> simp[]
 QED
 
 Theorem buffer_copy_memory_encoding:
@@ -449,7 +449,7 @@ Proof
       drule_all (SRULE [] buffer_store_bytestring_encoding) >>
       strip_tac >> qexists_tac `q` >> simp[] >>
       rpt gen_tac >> strip_tac >> first_x_assum irule >> decide_tac) >>
-  gvs[compile_store_memory_def] >>
+  gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
   `val_footprint tv v <= type_memory_size tv` by
     simp[exprSimPropsTheory.val_footprint_le] >>
   drule_all (SRULE [] buffer_copy_memory_encoding) >> strip_tac >>
@@ -492,7 +492,7 @@ Proof
       drule_all buffer_store_bytestring_run >> strip_tac >> gvs[] >>
       simp[mcopy_def, immutableMemoryFrameTheory.immutable_write_memory_capacity,
            arithmeticTheory.MAX_DEF]) >>
-  gvs[compile_store_memory_def] >>
+  gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
   drule_all (SRULE [dimword_def] buffer_copy_memory_run) >> strip_tac >>
   Cases_on `type_memory_size tv = 0` >> gvs[] >>
   simp[mcopy_def, immutableMemoryFrameTheory.immutable_write_memory_capacity,

@@ -345,17 +345,20 @@ Resume len_full_suffix_scalar[storage]:
           codegenRelTheory.source_memory_write_ranges_def] >>
         rpt conj_tac
         >~ [`step_inst_base _ _ = _`]
-        >- simp[venomExecSemanticsTheory.step_inst_base_def, venomExecSemanticsTheory.exec_read1_def] >>
-        gvs[ghost_inv_at_def, ptrSafeRunTheory.ptr_inst_ok_def,
-            ptrDisciplineTheory.access_ok_def, ptrDisciplineTheory.taint_ok_def,
-            contextCodegenRelTheory.source_memory_read_ranges_def,
-            codegenRelTheory.source_memory_write_ranges_def,
-            venomExecSemanticsTheory.step_inst_non_invoke,
-            venomExecSemanticsTheory.step_inst_base_def,
-            venomExecSemanticsTheory.exec_read1_def, venomStateTheory.update_var_def] >>
+        >- simp[venomExecSemanticsTheory.step_inst_base_def, venomExecSemanticsTheory.exec_read1_def]
+        >~ [`ptr_inst_ok _ _ _ _ _ _ _ _ _`]
+        >- (`allocas_from lo t` by fs[ghost_inv_at_def] >>
+            simp[ptrSafeRunTheory.ptr_inst_ok_def,
+                 ptrDisciplineTheory.access_ok_def, ptrDisciplineTheory.taint_ok_def,
+                 contextCodegenRelTheory.source_memory_read_ranges_def,
+                 codegenRelTheory.source_memory_write_ranges_def,
+                 venomExecSemanticsTheory.step_inst_non_invoke,
+                 venomExecSemanticsTheory.step_inst_base_def,
+                 venomExecSemanticsTheory.exec_read1_def, venomStateTheory.update_var_def]) >>
         Cases_on `vv` >>
-        gvs[contextTheory.vv_location_def, contextTheory.vv_operand_def, vv_holds_def] >>
-        drule_all exprSimBopRestWordLoadSafetyTheory.rest_word_immutable_region_bound >> simp[])) >> simp[]) >>
+        fs[contextTheory.vv_location_def, contextTheory.vv_operand_def, vv_holds_def] >>
+        drule_all exprSimBopRestWordLoadSafetyTheory.rest_word_immutable_region_bound >>
+        simp[])) >> simp[]) >>
   `!x. not_fresh_at sm x ==> x <> STRING #"%" (toString sm.cs_next_var)` by
     (rpt strip_tac >> gvs[not_fresh_at_def] >>
      first_x_assum (qspec_then `sm.cs_next_var` mp_tac) >> simp[]) >>

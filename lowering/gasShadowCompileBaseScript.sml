@@ -119,12 +119,6 @@ Proof
   rw[] >> rpt CASE_TAC >> gs[]
 QED
 
-Theorem compile_store_memory_gas_shadow_env[simp]:
-  !cenv. compile_store_memory (gas_shadow_env sd cenv) = compile_store_memory cenv
-Proof
-  rw[FUN_EQ_THM, compile_store_memory_def]
-QED
-
 Theorem punnable_gas_shadow_env[simp]:
   (!cenv.
      punnable (gas_shadow_env sd cenv) = punnable cenv) /\
@@ -140,6 +134,12 @@ Theorem same_memory_layout_gas_shadow_env[simp]:
   !cenv. same_memory_layout (gas_shadow_env sd cenv) = same_memory_layout cenv
 Proof
   rw[FUN_EQ_THM, same_memory_layout_def]
+QED
+
+Theorem compile_store_memory_gas_shadow_env[simp]:
+  !cenv. compile_store_memory (gas_shadow_env sd cenv) = compile_store_memory cenv
+Proof
+  rw[FUN_EQ_THM, compile_store_memory_def]
 QED
 
 Theorem compile_store_slots_gas_shadow_env[simp]:

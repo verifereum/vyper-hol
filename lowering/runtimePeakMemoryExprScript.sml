@@ -86,7 +86,8 @@ QED
 Theorem dalloca_windows_store_same_type[local]:
   preserves_dalloca_windows window (compile_store_memory cenv src dst ty ty)
 Proof
-  simp[compile_store_memory_def, compile_store_bytestring_def,
+  simp[compile_store_memory_def, same_memory_layout_def, punnable_reflexive,
+       compile_store_bytestring_def,
        compile_bytestring_copy_len_def] >> windows_pure_tac >>
   Cases_on `type_memory_bytes cenv ty` >>
   simp[compile_copy_memory_def, dalloca_windows_emit_helpers, dalloca_windows_return]
