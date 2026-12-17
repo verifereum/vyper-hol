@@ -2,7 +2,7 @@ Theory loadElimInitialEntryActions
 Ancestors cfgCorrectnessProof
   loadElimAllBlockPopulation loadElimConvergence loadElimSupportHelpers
   loadElimJoinPlacement loadElimOriginHelpers loadElimPhiCapture loadElimOverwriteProofs
-  loadElimReachableBoundary loadElimDefs venomInst cfgDefs cfgAnalysisProps venomWf list pred_set finite_map
+  loadElimReachableBoundary loadElimRoundStructure loadElimDefs venomInst cfgDefs cfgAnalysisProps venomWf list pred_set finite_map
 
 Theorem le_boundary_find_join_nonentry:
   !cfg visited lbl. cfg = cfg_analyze fn ==>
@@ -79,25 +79,30 @@ Proof
 QED
 
 Theorem le_collected_action_nonentry:
-  wf_function fn /\
-  MEM pa (collect_phi_actions max_id ctx (cfg_analyze fn) (load_analyze ctx fn) fn) ==>
-  fn_entry_label fn <> SOME pa.pa_join_lbl
+  wf_function original /\ fn_labels fn = fn_labels original /\
+  MEM pa (FST (collect_phi_actions su max_id ctx (cfg_analyze original)
+    (load_analyze snapshot original) original fn)) ==>
+  fn_entry_label original <> SOME pa.pa_join_lbl
 Proof
   strip_tac >> drule collect_phi_actions_member >> strip_tac >>
-  drule le_compute_phi_action_certificate >> strip_tac >> gvs[] >>
-  irule le_point_find_join_nonentry >>
-  simp[] >> qexistsl [`bb`, `ctx`,
-    `load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
-       (normalize_operand ctx.lctx_dfg []) (EL idx bb.bb_instructions)`,
-    `idx`, `vs`] >>
-  simp[] >> irule venomExecPropsTheory.MEM_lookup_block >> simp[] >>
-  fs[wf_function_def, fn_labels_def]
+  drule le_compute_phi_action_certificate >> strip_tac >>
+  drule_all le_round_current_label_lookup >> strip_tac >>
+  `idx <= LENGTH orig.bb_instructions` by (gvs[] >> decide_tac) >>
+  qpat_assum `pa.pa_join_lbl = find_join_block _ _ _`
+    (fn th => PURE_REWRITE_TAC [th]) >>
+  match_mp_tac (Q.INST [`fn` |-> `original`, `bb` |-> `orig`,
+                `lbl` |-> `bb.bb_label`, `n` |-> `idx`,
+                `ctx` |-> `snapshot`, `ops` |-> `vs`,
+                `k` |-> `load_get_read_key visit_dfg ctx.lctx_bp ctx.lctx_addr_space
+                          (normalize_operand visit_dfg []) inst`]
+    le_point_find_join_nonentry) >>
+  fs[arithmeticTheory.GREATER_DEF]
 QED
 
 Theorem le_entry_phis_empty:
-  wf_function fn /\ fn_entry_label fn = SOME lbl ==>
-  phis_for_block
-    (collect_phi_actions max_id ctx (cfg_analyze fn) (load_analyze ctx fn) fn) lbl = []
+  wf_function original /\ fn_labels fn = fn_labels original /\ fn_entry_label original = SOME lbl ==>
+  phis_for_block (FST (collect_phi_actions su max_id ctx (cfg_analyze original)
+    (load_analyze snapshot original) original fn)) lbl = []
 Proof
   strip_tac >> simp[phis_for_block_def, FILTER_EQ_NIL, EVERY_MEM] >>
   metis_tac[le_collected_action_nonentry]
