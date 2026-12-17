@@ -7,6 +7,7 @@ Ancestors
   memSafeRun fragExec emitHelper emitHelperProps compileEnv
   venomExecSemantics venomInst venomState valueEncoding valueEncodingDefs
   valueEncodingProps exprSimProps finite_map pred_set list rich_list words
+  gasOriginGhostSitePlacement
 
 Theorem body_full_memory_copy_frame_path:
   compile_copy_memory (Var xd) (Var xs) n sa = ((),sb) /\
@@ -38,7 +39,8 @@ Theorem body_full_memory_copy_frame_path:
       (i IN tf.t_mem <=> i IN tn.t_mem)) /\
     (!x. not_fresh_at sa x ==>
       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
-      op_taint tf (Var x) = op_taint tn (Var x))
+      op_taint tf (Var x) = op_taint tn (Var x)) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `val_footprint tv v <= n` by metis_tac[val_footprint_le] >>
@@ -82,7 +84,8 @@ Proof
   qexistsl_tac [`sc with vs_inst_idx := LENGTH sb.cs_current_insts`,`G`,`tf`] >>
   conj_tac >- suspend "path" >>
   simp[op_taint_def] >>
-  simp[Abbr `sc`,mcopy_def,write_memory_with_expansion_def,lookup_var_def]
+  simp[Abbr `sc`,mcopy_def,write_memory_with_expansion_def,lookup_var_def,
+       ghost_sites_placed_def]
 QED
 
 Resume body_full_memory_copy_frame_path[exterior]:
@@ -178,7 +181,8 @@ Theorem body_full_memory_copy_path:
       (i IN tf.t_mem <=> i IN tn.t_mem)) /\
     (!x. not_fresh_at sa x ==>
       lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
-      op_taint tf (Var x) = op_taint tn (Var x))
+      op_taint tf (Var x) = op_taint tn (Var x)) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   mp_tac (SPEC_ALL body_full_memory_copy_frame_path) >>

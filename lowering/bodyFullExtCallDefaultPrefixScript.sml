@@ -62,6 +62,7 @@ Theorem extcall_default_prefix_store_entry:
        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK z,G',tn') /\
        expr_post H ctx func cenv cx e es sa sc s0 ee v op z /\
        ghost_inv_at (DF H) lo d cenv cx ee G' tn' z) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z) /\
     ghost_kept_at lo cenv es sa Gi ti s0 G' tn' /\
     ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 ti z tn' /\
     (!x. not_fresh_at sm x ==> lookup_var x z = lookup_var x s /\
@@ -176,6 +177,7 @@ Proof
   drule_all_then assume_tac
     (SIMP_RULE (srw_ss()) [listTheory.APPEND_NIL]
       (Q.INST [`as2` |-> `[]`] bodyPtrDefsTheory.ctor_immutable_kept_append)) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z` by metis_tac[] >>
   qexistsl [`q`, `dw`, `v`, `z`, `G'`, `tn'`, `sw`] >>
   simp[] >> first_assum ACCEPT_TAC
 QED

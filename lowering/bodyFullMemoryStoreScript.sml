@@ -83,8 +83,11 @@ Resume body_full_memory_store_path[flat]:
     (rpt strip_tac >> irule memory_value_rel_val_in_memory >> simp[] >>
      irule memory_layout_rel_value >> qexists_tac `stv` >> simp[] >>
      irule val_in_memory_memory_value_rel >> simp[]) >>
-  irule body_full_memory_copy_path >> simp[] >>
-  qexistsl_tac [`sw`,`xd`,`xs`] >> fs[]
+  mp_tac (Q.INST [`tv` |-> `dtv`, `n` |-> `type_memory_size dtv`]
+    (SPEC_ALL body_full_memory_copy_path)) >>
+  impl_tac >- gvs[arithmeticTheory.ADD_COMM] >>
+  disch_then (qx_choosel_then [`t`,`Gf`,`tf`] strip_assume_tac) >>
+  qexistsl_tac [`t`,`Gf`,`tf`] >> asm_rewrite_tac[] >> gvs[]
 QED
 
 Finalise body_full_memory_store_path

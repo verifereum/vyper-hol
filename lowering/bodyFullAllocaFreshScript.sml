@@ -19,7 +19,7 @@ Ancestors
   ptrSafetyTransport fragExecPtr fragGasSeqPtr fragExecMem instMemFrontier
   decoderGhostFramePtr abiBuiltinAllocation emitHelperProps exprLoweringProps
   loweringHalt bodyPtrDefs loweringStateRelDefs ptrDiscipline venomMemDefs
-  venomExecSemantics venomState venomInst finite_map pred_set
+  venomExecSemantics venomState venomInst finite_map pred_set gasOriginGhostSitePlacement
 
 (* Helper: the ALLOCA step itself, new or reused site. *)
 Theorem alloca_step_exact[local]:
@@ -89,6 +89,7 @@ Theorem alloc_buffer_origin_ptr_path_with_raw_endpoint:
     tn' = step_taint (mk_inst sa.cs_next_id ALLOCA [Lit (n2w n)] [q]) s r tn /\
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
            (s,G,tn) [] (OK t,G',tn')) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t with <| vs_vars := s.vs_vars; vs_allocas := s.vs_allocas;
@@ -175,6 +176,10 @@ Proof
       simp[Once EQ_SYM_EQ, listTheory.APPEND_EQ_CONS,
            Abbr `ins`, mk_inst_def,
            memSafeRunTheory.dalloca_no_wrap_non_dalloca]) >>
+  conj_tac
+  >- (strip_tac >> qunabbrev_tac `ins` >>
+      irule ghost_sites_placed_alloca >> qexists_tac `s` >>
+      fs[stmt_state_rel_def]) >>
   conj_tac >- simp[] >>
   conj_tac >- simp[] >>
   conj_tac
@@ -228,6 +233,7 @@ Theorem alloc_buffer_origin_ptr_path_exact:
     buf.buf_operand = Var q /\ not_fresh_at sb q /\
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
            (s,G,tn) [] (OK t,G',tn')) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t) /\
     t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t with <| vs_vars := s.vs_vars; vs_allocas := s.vs_allocas;

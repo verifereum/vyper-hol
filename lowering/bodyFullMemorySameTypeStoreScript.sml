@@ -57,8 +57,11 @@ Proof
   `val_store_size tv v = type_memory_size tv` by suspend "flat_size" >>
   `compile_copy_memory (Var xd) (Var xs) (type_memory_size tv) sa = ((),sb)` by
     gvs[compile_store_memory_def] >>
-  irule body_full_memory_copy_frame_path >> simp[] >>
-  qexistsl_tac [`sw`,`xd`,`xs`] >> gvs[]
+  mp_tac (Q.INST [`n` |-> `type_memory_size tv`]
+    (SPEC_ALL body_full_memory_copy_frame_path)) >>
+  impl_tac >- fs[] >>
+  disch_then (qx_choosel_then [`t`,`Gf`,`tf`] strip_assume_tac) >>
+  qexistsl_tac [`t`,`Gf`,`tf`] >> asm_rewrite_tac[] >> gvs[]
 QED
 
 Resume body_full_memory_same_type_store_path[flat_size]:
