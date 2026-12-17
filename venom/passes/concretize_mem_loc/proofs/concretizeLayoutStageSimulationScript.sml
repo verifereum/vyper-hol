@@ -1133,6 +1133,7 @@ Proof
                   run_blocks k (X with ctx_functions := MAP lift X.ctx_functions) (lift g) u)` by
        (ho_match_mp_tac run_defs_ind >> rpt conj_tac
         >- (rpt gen_tac >> strip_tac >>
+            Cases_on `i.inst_opcode = INVOKE` >> simp[step_inst_non_invoke] >>
             CONV_TAC (BINOP_CONV (ONCE_REWRITE_CONV [step_inst_def])) >>
             simp[] >> BasicProvers.every_case_tac >> gvs[])
         >- (rpt gen_tac >> strip_tac >>

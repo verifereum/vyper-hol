@@ -7,6 +7,7 @@ Ancestors
   fmpStageFmpStepsDallocaCode fmpStageOpSimMemSupport
   fmpLowerSequenceExec ptrStaticDiscipline unitMemInv frameViewFacts
   venomExecSemantics venomState words list finite_map passSimulationDefs
+Overload ceil32[local] = “venomLayout$ceil32”
 
 Theorem fmp_dalloca_operand_untainted:
   taint_ok fn tn inst s /\ inst.inst_opcode = DALLOCA /\

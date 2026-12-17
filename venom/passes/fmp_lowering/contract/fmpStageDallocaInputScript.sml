@@ -2,6 +2,7 @@ Theory fmpStageDallocaInput
 Ancestors
   fmpStageRel fmpRestoreErase fmpRestoreEraseProps fmpAnalysisProps fmpStageFmpStepsRestorePosition
   venomExecSemantics unitTransformDefs passSimulationDefs list words finite_map
+Overload ceil32[local] = “venomLayout$ceil32”
 
 Theorem fmp_dalloca_source:
   inst.inst_opcode = DALLOCA /\ dalloca_no_wrap inst s /\
@@ -16,8 +17,7 @@ Proof
   strip_tac >>
   gvs[step_inst_non_invoke, step_inst_base_def, AllCaseEqs(), terminates_def] >>
   gvs[unitTransformDefsTheory.dalloca_no_wrap_def] >>
-  simp[GSYM word_add_n2w, WORD_ADD_COMM] >>
-  first_assum ACCEPT_TAC
+  simp[GSYM word_add_n2w, WORD_ADD_COMM]
 QED
 
 Theorem fmp_dalloca_lowered_needs:
