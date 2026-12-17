@@ -12,6 +12,7 @@ Ancestors
   exprBodyPreProps bodyFullWordNotSource[qualified] bodyInvCodeProps
   bodyFullBopOperandEntry bodyFullValueBindExitPath gasOutcomeFullIntroMods
   exprSimAbiDecodeCompose[qualified] bodyFullHashKeccakFixed[qualified]
+  bodyGhostSiteFragment compilerInstructionSuffix stateRelProj builtinMath venomInst
 
 val _ = Parse.hide "body";
 
@@ -432,6 +433,19 @@ Resume pow_mod256_sim_full_from_suffix[parent]:
   qpat_assum `!H. valid_horizon _ _ H fin.storage_trace ==> gas_origin_ptr_path _ _ [] (OK u,G3,tn3) /\ _`
     (qspec_then `H` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
+  `ghost_sites_placed ctx G3 u` by
+    (`alloca_inv t2` by
+       (qpat_assum `expr_post H ctx func cenv cx x0' mid s1 s2 t fin w y t2`
+          (strip_assume_tac o PURE_REWRITE_RULE [loweringPostsTheory.expr_post_def]) >>
+        qpat_assum `stmt_state_rel H ctx func cenv cx fin t2`
+          (ACCEPT_TAC o CONJUNCT2 o MATCH_MP stmt_state_rel_local_ptrs_alloca)) >>
+     `emit_op Exp [x;y] s2 = (op,sb)` by fs[compile_pow_mod256_def] >>
+     drule added_insts_emit_op >> strip_tac >>
+     qpat_assum `gas_origin_ptr_path _ (t2,G2,tn2) [] (OK u,G3,tn3)`
+       (fn path => mp_tac (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+         (Q.INST [`ce` |-> `cenv`, `cx` |-> `cx`, `exps` |-> `exps`, `mods` |-> `mods`,
+            `sa` |-> `s2`, `sb` |-> `sb`] ghost_sites_placed_compiled_fragment)) path)) >>
+     fs[mk_inst_def, ci_mono_def]) >>
   simp[loweringPostsTheory.post_value_type_word, vyperASTTheory.expr_type_def,
        compileEnvTheory.is_word_type_def, bodyPtrDefsTheory.ptr_val_ok_def,
        exprSimMemDefsTheory.expr_store_bound_word, fragExecTheory.exit_result_def] >>

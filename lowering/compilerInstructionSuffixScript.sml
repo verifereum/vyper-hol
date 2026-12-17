@@ -399,6 +399,47 @@ Proof
   metis_tac[lookup_block_fn_insts, MEM_APPEND]
 QED
 
+Theorem fragment_first_instruction_added:
+  cs_extends sa sb /\ fn_has_code sa sb fn /\
+  (sa.cs_current_bb <> sb.cs_current_bb \/
+   LENGTH sa.cs_current_insts <> LENGTH sb.cs_current_insts) /\
+  lookup_block sa.cs_current_bb fn.fn_blocks = SOME bb /\
+  get_instruction bb (LENGTH sa.cs_current_insts) = SOME i ==>
+  MEM i (added_insts sa sb)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_assum `cs_extends sa sb` (strip_assume_tac o REWRITE_RULE [cs_extends_def]) >>
+  qpat_assum `cs_extends sa sb` (assume_tac o MATCH_MP state_insts_cs_extends) >>
+  Cases_on `new = []` >> gvs[]
+  >- (qpat_assum `isPREFIX sa.cs_current_insts sb.cs_current_insts`
+        (strip_assume_tac o REWRITE_RULE [IS_PREFIX_APPEND]) >>
+      rename1 `sb.cs_current_insts = sa.cs_current_insts ++ tail` >>
+      `0 < LENGTH tail` by fs[LENGTH_NON_NIL] >>
+      drule_all fn_has_code_same_block >> strip_tac >>
+      `i = EL 0 tail` by
+        (qpat_assum `!j. j < LENGTH tail ==> _` (qspec_then `0` mp_tac) >> gvs[]) >>
+      qpat_x_assum `state_insts sb = _` mp_tac >>
+      simp[state_insts_def, all_blocks_def, FLAT_APPEND, APPEND_ASSOC, APPEND_11] >>
+      disch_then (rewrite_tac o single o GSYM) >> Cases_on `tail` >> gvs[]) >>
+  `emitted_blocks sa sb = new` by (irule emitted_blocks_append >> simp[]) >>
+  `MEM (LAST new) new` by simp[MEM_LAST_NOT_NIL] >>
+  `bb = LAST new` by
+    (qpat_assum `fn_has_code sa sb fn`
+       (qspec_then `LAST new` mp_tac o CONJUNCT1 o REWRITE_RULE [fn_has_code_def]) >>
+     simp[]) >>
+  qpat_assum `isPREFIX sa.cs_current_insts (LAST new).bb_instructions`
+    (strip_assume_tac o REWRITE_RULE [IS_PREFIX_APPEND]) >>
+  rename1 `(LAST new).bb_instructions = sa.cs_current_insts ++ tail` >>
+  `added_insts sa sb = tail ++
+    FLAT (MAP (\b. b.bb_instructions) (REVERSE (FRONT new))) ++ sb.cs_current_insts` by
+    (qpat_x_assum `state_insts sb = _` mp_tac >>
+     simp[state_insts_def, all_blocks_def, REVERSE_APPEND, FLAT_APPEND] >>
+     `new = FRONT new ++ [LAST new]` by simp[APPEND_FRONT_LAST] >>
+     pop_assum (CONV_TAC o LAND_CONV o ONCE_REWRITE_CONV o single) >>
+     simp[REVERSE_APPEND, FLAT_APPEND, APPEND_ASSOC, APPEND_11]) >>
+  Cases_on `tail` >> gvs[get_instruction_def, EL_APPEND_EQN, AllCaseEqs()]
+QED
+
 Theorem added_insts_function_property:
   cs_extends sa sb /\ fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
   EVERY P (added_insts sa sb) /\

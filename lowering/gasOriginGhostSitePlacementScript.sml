@@ -186,14 +186,14 @@ Proof
   Cases_on `bb.bb_instructions` >> gvs[bb_succs_def, LAST_EL]
 QED
 
-Theorem gas_origin_edge_after_entry_index[local]:
+Theorem gas_origin_edge_entry_index_increases[local]:
   EVERY bb_well_formed fn.fn_blocks /\ first_block_no_preds fn /\
   gas_origin_edge memory explicit ctx fn s marks (OK t) /\
-  (s.vs_current_bb = (HD fn.fn_blocks).bb_label ==> k <= s.vs_inst_idx) /\
   t.vs_current_bb = (HD fn.fn_blocks).bb_label ==>
-  k <= t.vs_inst_idx
+  s.vs_current_bb = (HD fn.fn_blocks).bb_label /\ s.vs_inst_idx < t.vs_inst_idx
 Proof
-  rw[gas_origin_edge_def, exit_result_def] >> gvs[] >>
+  strip_tac >> qpat_x_assum `gas_origin_edge _ _ _ _ _ _ _` mp_tac >>
+  simp[gas_origin_edge_def, exit_result_def] >> strip_tac >> gvs[] >>
   `bb_well_formed bb /\
    ~MEM (HD fn.fn_blocks).bb_label (bb_succs bb)` by
     (fs[first_block_no_preds_def, EVERY_MEM] >> metis_tac[lookup_block_MEM])
@@ -222,7 +222,7 @@ Theorem gas_origin_path_after_entry_index[local]:
       t.vs_current_bb = (HD fn.fn_blocks).bb_label ==> k <= t.vs_inst_idx
 Proof
   ho_match_mp_tac gas_origin_path_ind >> simp[exit_result_def] >>
-  metis_tac[gas_origin_edge_after_entry_index]
+  metis_tac[gas_origin_edge_entry_index_increases, LESS_IMP_LESS_OR_EQ, LESS_EQ_TRANS]
 QED
 
 (* A path starting at a non-PARAM instruction cannot enter or go back
@@ -285,6 +285,52 @@ Proof
         (mp_tac o Q.SPEC `inst` o REWRITE_RULE [EVERY_MEM]) >>
       simp[]) >>
   simp[]
+QED
+
+Theorem gas_origin_ptr_path_fragment_ghost_sites_placed:
+  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
+  MEM fn ctx.ctx_functions /\ alloca_inv s /\ ghost_sites_placed ctx G s /\
+  EVERY bb_well_formed fn.fn_blocks /\ first_block_no_preds fn /\
+  canonical_param_prefix fn /\
+  (!bb inst. s.vs_current_bb = (HD fn.fn_blocks).bb_label /\
+    (s.vs_current_bb <> t.vs_current_bb \/ s.vs_inst_idx <> t.vs_inst_idx) /\
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME inst ==> inst.inst_opcode <> PARAM) ==>
+  ghost_sites_placed ctx H t
+Proof
+  strip_tac >>
+  qpat_assum `gas_origin_ptr_path _ _ _ _`
+    (strip_assume_tac o SIMP_RULE (srw_ss()) [Once gas_origin_ptr_path_cases, exit_result_def]) >>
+  gvs[] >>
+  rename1 `gas_origin_ptr_edge _ (s,G,tn) left (OK mid,G1,tn1)` >>
+  `gas_origin_edge T explicit ctx fn s left (OK mid)` by
+    fs[gas_origin_ptr_edge_def] >>
+  `t.vs_current_bb = (HD fn.fn_blocks).bb_label ==>
+    s.vs_inst_idx < t.vs_inst_idx` by
+    (strip_tac >>
+     qpat_assum `gas_origin_ptr_path _ (mid,G1,tn1) _ (OK t,H,u)`
+       (mp_tac o CONJUNCT1 o MATCH_MP gas_origin_ptr_path_projections) >>
+     disch_then (qspecl_then [`SUC s.vs_inst_idx`,`t`] mp_tac o
+       MATCH_MP gas_origin_path_after_entry_index) >>
+     simp[] >> impl_tac
+     >- (strip_tac >> drule_all gas_origin_edge_entry_index_increases >> simp[]) >>
+     decide_tac) >>
+  qpat_assum `gas_origin_ptr_path _ (s,G,tn) _ (OK t,H,u)`
+    (fn path => irule (MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+      gas_origin_ptr_path_after_params_ghost_sites_placed) path)) >>
+  simp[] >> strip_tac >>
+  `s.vs_current_bb <> t.vs_current_bb \/ s.vs_inst_idx <> t.vs_inst_idx` by
+    (CCONTR_TAC >> fs[]) >>
+  qpat_assum `gas_origin_edge _ _ _ _ s _ _`
+    (qx_choosel_then [`fuel`,`bb`,`inst`,`middle`]
+      (fn th => map_every assume_tac (List.take (CONJUNCTS th, 2))) o
+      CONJUNCT2 o REWRITE_RULE [gas_origin_edge_def]) >>
+  `inst.inst_opcode <> PARAM` by
+    (qpat_assum `!bb inst. _ ==> inst.inst_opcode <> PARAM`
+       (qspecl_then [`bb`,`inst`] mp_tac) >> simp[]) >>
+  Cases_on `fn.fn_blocks`
+  >- fs[canonical_param_prefix_iff] >>
+  gvs[lookup_block_def, FIND_thm] >> qexists_tac `inst` >> simp[]
 QED
 
 Theorem gas_origin_ptr_path_intcall_ghost_sites_placed:

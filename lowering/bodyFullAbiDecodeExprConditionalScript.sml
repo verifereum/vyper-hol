@@ -22,7 +22,7 @@ Ancestors
   abiBuiltinDecodeSetup abiBuiltinLengthGuard abiBuiltinBoundTests
   abiBuiltinDecodeHeader extcallReturnDecoderCode
   exprSimAbiDecodeSuffixWrites exprSimAbiGasBridge context emitHelper venomInst list rich_list
-  loweringParamPrefix runtimeUnitShapeMods ctorDeployShapeMods linkedRawUnitShape
+  bodyInvParamPrefix
   callLayoutDefs unitShapeDefs venomWf vyperCompiler
 
 (* Retain the two closed producer propositions at the checked caller boundary. *)
@@ -108,28 +108,6 @@ Proof
   drule_all_then strip_assume_tac fn_has_code_split >>
   drule_all_then strip_assume_tac fn_has_code_same_block >>
   first_x_assum (qspec_then `0` assume_tac) >> gvs[] >> metis_tac[]
-QED
-
-Theorem decoder_function_param_prefix[local]:
-  contract_inv mods exps ctx ce cx /\ MEM fn ctx.ctx_functions ==>
-  EVERY bb_well_formed fn.fn_blocks /\ first_block_no_preds fn /\
-  canonical_param_prefix fn
-Proof
-  strip_tac >>
-  qpat_x_assum `contract_inv _ _ _ _ _`
-    (mp_tac o REWRITE_RULE [bodyInvSplitTheory.contract_inv_def]) >>
-  strip_tac >> rename1 `ctx = unit.cu_context` >>
-  `lowering_context_ok unit.cu_context /\ o1_source_unit_ok unit /\
-   EVERY canonical_param_prefix unit.cu_context.ctx_functions` by
-    (Cases_on `cx.in_deploy` >> gvs[]
-     >- metis_tac[lower_vyper_deploy_unit_raw_shape_mods,
-          lowered_deploy_unit_source_shape_mods,
-          lower_vyper_deploy_unit_mods_param_prefix] >>
-     metis_tac[lower_vyper_runtime_unit_raw_shape_mods,
-       lowered_runtime_unit_source_shape_mods,
-       lower_vyper_runtime_unit_mods_param_prefix]) >>
-  fs[lowering_context_ok_def, ptr_ok_check_def, o1_source_unit_ok_def,
-     wf_function_def, EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem abi_decode_setup_producer_checked[local]:
@@ -468,7 +446,7 @@ Resume abi_decode_singleton_vv_full[continuation]:
           (qspec_then `storage_trace_horizon mid.storage_trace`
              (drule_then (assume_tac o MATCH_MP exprSimWordArgsTheory.expr_post_state o CONJUNCT1))) >>
         drule stateRelProjTheory.stmt_state_rel_local_ptrs_alloca >> simp[]) >>
-     drule_all_then strip_assume_tac decoder_function_param_prefix >>
+     drule_all_then strip_assume_tac contract_inv_function_param_prefix >>
      drule_all_then strip_assume_tac lower_abi_decode_first_instruction >>
      irule gas_origin_ptr_path_after_params_ghost_sites_placed >>
      rename1 `gas_origin_ptr_path _ (s,G1,tn1) decode_marks (OK t,G',tn')` >>
