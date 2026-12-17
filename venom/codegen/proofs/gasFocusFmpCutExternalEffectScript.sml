@@ -236,7 +236,10 @@ Proof
   >- (match_mp_tac (GEN_ALL cut_external_output) >>
       simp[MEM_APPEND] >> qexistsl_tac [`w2`,`r2`,`r1`] >> simp[]) >>
   simp[Excl "consume_call_outcome_eq"] >> qexists_tac `floor` >>
-  fs[update_var_def, Excl "consume_call_outcome_eq"]
+  asm_rewrite_tac [] >>
+  qpat_assum `ld_memory_agree _ _ (step_taint inst s (update_var out w2 r1) tn).t_mem _ _`
+    mp_tac >>
+  simp[NoAsms, update_var_def, Excl "consume_call_outcome_eq"]
 QED
 
 val create_update = ``\s r rq. s with

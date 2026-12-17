@@ -113,7 +113,7 @@ Proof
       simp[] >> fs[] >> decide_tac) >>
   `val_store_size tv v = type_memory_size tv` by
     metis_tac[val_store_size_non_bytestring] >>
-  gvs[compile_store_memory_def] >>
+  gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
   irule compile_copy_memory_body_mem_ok >>
   qexistsl_tac [`d`, `dst`, `type_memory_size tv`, `src`, `w`] >> simp[]
 QED
@@ -193,7 +193,8 @@ Proof
       simp[] >> metis_tac[])
   >- (irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
       `MEM i (emitted_insts sa sb)` by simp[MEM_APPEND] >>
-      Cases_on `is_bytestring_type ty` >> fs[compile_store_memory_def]
+      Cases_on `is_bytestring_type ty` >>
+      fs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive]
       >- (drule compile_store_bytestring_opcodes >> simp[EVERY_MEM] >>
           disch_then (qspec_then `i` mp_tac) >> simp[] >> strip_tac >> simp[]) >>
       Cases_on `type_memory_size tyv`

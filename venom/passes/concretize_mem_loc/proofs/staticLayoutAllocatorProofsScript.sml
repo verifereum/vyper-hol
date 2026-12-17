@@ -3,6 +3,7 @@
 Theory staticLayoutAllocatorProofs
 Ancestors
   concretizeMemLocDefs staticLayoutDefs list finite_map
+  basePtrDefs dfgCorrectnessProof venomFnInstsProofs venomWf mmDfgProofs
 
 (* Ordering is a separate interface from the canonical liveset map. *)
 Theorem ml_complete_order_priority_witness:
@@ -319,6 +320,29 @@ Proof
   >- (gvs[] >> qexists `inst` >> simp[] >>
       irule exact_static_alloca_opcode >> simp[])
   >> gvs[] >> qexists `inst` >> simp[]
+QED
+
+Theorem alloca_inst_not_dynamic:
+  wf_function fn /\ MEM inst (fn_insts fn) /\ inst.inst_opcode = ALLOCA ==>
+  ~allocation_is_dynamic (dfg_build_function fn) (Allocation inst.inst_id)
+Proof
+  strip_tac >>
+  drule dfg_build_function_ids_complete >> strip_tac >>
+  drule dfg_build_function_ids_sound >> strip_tac >>
+  `inst' = inst` by metis_tac[fn_insts_id_unique, wf_function_def, function_ids_key] >>
+  simp[allocation_is_dynamic_def]
+QED
+
+Theorem static_alloca_item_not_dynamic:
+  wf_function fn /\ static_alloca_items fn = SOME items /\
+  MEM (Allocation aid,sz) items ==>
+  ~allocation_is_dynamic (dfg_build_function fn) (Allocation aid)
+Proof
+  strip_tac >>
+  drule static_alloca_items_MEM >>
+  disch_then (qspec_then `(Allocation aid,sz)` assume_tac) >>
+  gvs[exact_static_alloca_def, AllCaseEqs()] >>
+  metis_tac[alloca_inst_not_dynamic]
 QED
 
 Theorem static_alloca_items_ALL_DISTINCT:

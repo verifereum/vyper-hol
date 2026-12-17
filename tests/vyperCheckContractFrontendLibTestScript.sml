@@ -790,8 +790,8 @@ fun check_fixture_rejected_in in_deploy path =
 
 val check_fixture_rejected = check_fixture_rejected_in false;
 
-(* Pinned Vyper accepts these inputs. The checker keeps exact types for
-   non-bytestring defaults, including arrays with wider element strides. *)
+(* Pinned Vyper accepts these inputs, including defaults with narrower
+   array capacities and element strides. *)
 val _ = app (fn (name, accepted) =>
   let
     val path = "fitprobe/" ^ name ^ ".json"
@@ -801,8 +801,8 @@ val _ = app (fn (name, accepted) =>
   end)
   [("mapkey_name", true), ("eq_name", true), ("extcall_tuple", true),
    ("custom_error", true), ("default_rv", true), ("default_arg_imm", true),
-   ("array_default", false), ("imm_default40", false),
-   ("const_default40", false)];
+   ("array_default", true), ("imm_default40", true),
+   ("const_default40", true)];
 
 (* Both code generators at the pin reject mutating calls in revert reasons.
    The nested calls check traversal through arguments as well as roots. *)

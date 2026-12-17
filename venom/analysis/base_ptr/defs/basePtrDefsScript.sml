@@ -46,12 +46,25 @@ End
 (* ===== Pointer Operations ===== *)
 
 (* Offset a pointer by a given amount.
- * If either offset is unknown, result offset is unknown. *)
+ * Exact when the sum fits in a word, unknown otherwise. *)
 Definition offset_by_def:
   offset_by (Ptr alloc (SOME base)) (SOME n) =
-    Ptr alloc (SOME (base + n)) ∧
+    (if base + n < 2 ** 256 then Ptr alloc (SOME (base + n))
+     else Ptr alloc NONE) ∧
   offset_by (Ptr alloc _) _ = Ptr alloc NONE
 End
+
+Theorem offset_by_dimword:
+  (offset_by (Ptr alloc (SOME k)) (SOME n) =
+     if k + n < dimword (:256) then Ptr alloc (SOME (k + n))
+     else Ptr alloc NONE) /\
+  offset_by (Ptr alloc (SOME k)) NONE = Ptr alloc NONE /\
+  offset_by (Ptr alloc NONE) delta = Ptr alloc NONE
+Proof
+  `dimword (:256) = 2 ** 256` by
+    REWRITE_TAC [wordsTheory.dimword_def, fcpLib.INDEX_CONV ``dimindex (:256)``] >>
+  asm_rewrite_tac[offset_by_def]
+QED
 
 (* Subtract from a pointer's offset.
  * Matches Python offset_by(-delta) for SUB instructions.
@@ -91,6 +104,14 @@ Definition ptr_from_alloca_def:
   ptr_from_alloca inst = Ptr (Allocation (inst.inst_id)) (SOME 0)
 End
 
+(* Pinned memory_location.py:28–30 classifies DALLOCA and BUMP as dynamic. *)
+Definition allocation_is_dynamic_def:
+  allocation_is_dynamic dfg (Allocation aid) <=>
+    case dfg_get_inst_by_id dfg aid of
+      SOME inst => MEM inst.inst_opcode [DALLOCA; BUMP]
+    | NONE => F
+End
+
 (* ===== Analysis State ===== *)
 
 (* Map from variable name to set of possible base pointers *)
@@ -106,12 +127,30 @@ End
 
 (* ===== Transfer Function ===== *)
 
+(* Pinned base_ptr_analysis.py:153–155 roots the first BUMP output. *)
+Definition bp_inst_output_def:
+  bp_inst_output inst =
+    if inst.inst_opcode = BUMP then oHD inst.inst_outputs else inst_output inst
+End
+
+Theorem bp_inst_output_empty[simp]:
+  inst.inst_outputs = [] ==> bp_inst_output inst = NONE
+Proof
+  simp[bp_inst_output_def, venomInstTheory.inst_output_def, listTheory.oHD_def]
+QED
+
+Theorem bp_inst_output_non_bump[simp]:
+  inst.inst_opcode <> BUMP ==> bp_inst_output inst = inst_output inst
+Proof
+  simp[bp_inst_output_def]
+QED
+
 (* Process a single instruction, updating the pointer map.
  * Returns (changed, new_result).
  * Matches Python _handle_inst. *)
 Definition bp_handle_inst_def:
   bp_handle_inst (result : bp_result) inst =
-    case inst_output inst of
+    case bp_inst_output inst of
       NONE => (F, result)
     | SOME out =>
         let original = bp_get_ptrs result out in
@@ -119,6 +158,9 @@ Definition bp_handle_inst_def:
           case inst.inst_opcode of
             (* alloca: fresh allocation at offset 0 *)
             ALLOCA => result |+ (out, [ptr_from_alloca inst])
+            (* Pinned base_ptr_analysis.py:166–167 also roots DALLOCA. *)
+          | DALLOCA => result |+ (out, [ptr_from_alloca inst])
+          | BUMP => result |+ (out, [ptr_from_alloca inst])
             (* add/sub: pointer arithmetic. Matches Python (c58034a22).
              * HOL semantic order: [lhs; rhs].
              * Python stack order: rhs, lhs = inst.operands.
@@ -239,6 +281,14 @@ Inductive bp_derives:
 [~alloca:]
   (∀bp P inst out.
      P inst ∧ inst.inst_opcode = ALLOCA ∧ inst_output inst = SOME out ⇒
+     bp_derives bp P out (Allocation inst.inst_id))
+[~dalloca:]
+  (∀bp P inst out.
+     P inst ∧ inst.inst_opcode = DALLOCA ∧ inst_output inst = SOME out ⇒
+     bp_derives bp P out (Allocation inst.inst_id))
+[~bump:]
+  (∀bp P inst out rest.
+     P inst ∧ inst.inst_opcode = BUMP ∧ inst.inst_outputs = out :: rest ⇒
      bp_derives bp P out (Allocation inst.inst_id))
 [~add_lit:]
   (∀bp P inst out x n a.

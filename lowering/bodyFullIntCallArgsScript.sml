@@ -1903,7 +1903,8 @@ Proof
   `sty = dty` by metis_tac[wideningZeroLayoutTheory.type_widens_to_zero_layout] >>
   gvs[] >>
   `cs = cu` by
-    gvs[contextTheory.compile_store_memory_def, contextPropsTheory.compile_copy_memory_zero,
+    gvs[contextTheory.compile_store_memory_def, contextTheory.same_memory_layout_def,
+        contextTheory.punnable_reflexive, contextPropsTheory.compile_copy_memory_zero,
         compileEnvTheory.comp_return_def] >>
   gvs[] >> qexistsl_tac [`z`, `G'`, `tn'`, `0`] >>
   simp[typedMemoryCopyTheory.typed_copy_state_frame_refl,

@@ -11012,7 +11012,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
        (fn eq => PURE_REWRITE_TAC [eq]) >>
      simp[NoAsms, fn_allocs_ok_unit_def, Abbr `allocation_env`, EVERY_MEM, FORALL_PROD] >>
      strip_tac >> first_assum ACCEPT_TAC) >>
-  `!n dst ty e. MEM (n,dst,ty,e) vars ==> MEM (n,ty) args /\ MEM e ds /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty))` by
+  `!n dst ty e. MEM (n,dst,ty,e) vars ==> MEM (n,ty) args /\ MEM e ds /\ type_widens_to (get_tenv cx) (expr_type e) ty` by
     (rpt gen_tac >> PURE_REWRITE_TAC [MEM_EL] >>
      disch_then (qx_choose_then `j` strip_assume_tac) >>
      `LENGTH (DROP (LENGTH args - LENGTH ds) args) = LENGTH vars /\ LENGTH ds = LENGTH vars` by
@@ -11064,7 +11064,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
       (DROP k vars) (DROP k (MAP (\(_,_,_,tv). tv) slots))` by
     (irule LIST_REL_DROP >> first_assum ACCEPT_TAC) >>
   `LIST_REL (\(n,dst,ty,e) (aid,p,base,tv).
-    dst = Var p /\ runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
+    dst = Var p /\ runtime_constant_expr mods e /\ type_widens_to (get_tenv cx) (expr_type e) ty /\
     (!es'. expr_sim_inv_mods mods default_env cx initializer_env es' ==>
       expr_body_pre_mods mods default_env cx initializer_env e es') /\
     lower_value compile_expr default_env ty e = lower_value compile_expr common.ec_env ty e /\

@@ -2,7 +2,7 @@ Theory runtimeSymSrcModuleArgs
 Ancestors
   runtimeSymSrcInterfaces runtimeSymSrcEmission moduleLowering finite_map compileEnv loweringShapeDefs emitHelper
   exprLowering builtinStrings stackPlanTypes runtimeSymSrcAbiArgGuard
-  runtimeSymSrcContext runtimeSymSrcAbiDecode
+  runtimeSymSrcContext runtimeSymSrcAbiDecode runtimeSymSrcContextTyped
 
 Theorem runtime_sym_register_kwarg_vars:
   !vars ce. runtime_sym_env tops ce /\
@@ -168,8 +168,13 @@ Proof
      >- (strip_tac >> drule_at (Pat `emit_void _ _ _ = _`) runtime_sym_emit_void >>
          simp[NoAsms] >> disch_then irule >> asm_rewrite_tac[]) >>
      IF_CASES_TAC >- (simp[] >> metis_tac[]) >>
-     simp[] >> strip_tac >> drule_at (Pat `emit_void _ _ _ = _`) runtime_sym_emit_void >>
-     simp[NoAsms, is_label_operand_def] >> disch_then irule >> asm_rewrite_tac[]) >>
+     IF_CASES_TAC
+     >- (simp[] >> strip_tac >> drule_at (Pat `emit_void _ _ _ = _`) runtime_sym_emit_void >>
+         simp[NoAsms, is_label_operand_def] >> disch_then irule >> asm_rewrite_tac[]) >>
+     strip_tac >>
+     drule_at (Pat `compile_store_memory_typed _ _ _ _ _ _ = _`)
+       runtime_sym_store_memory_typed >>
+     asm_rewrite_tac[]) >>
   first_x_assum (drule_at (Pat `compile_init_kwargs _ _ _ _ _ _ = _`)) >> simp[]
 QED
 

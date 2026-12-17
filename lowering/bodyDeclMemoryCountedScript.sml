@@ -141,7 +141,7 @@ Theorem compile_store_memory_same_no_gas:
   compile_store_memory cenv src dst ty ty sa = ((),sb) /\ ~is_word_type ty ==>
   EVERY (\i. i.inst_opcode <> GAS) (emitted_insts sa sb)
 Proof
-  rw[compile_store_memory_def]
+  rw[compile_store_memory_def, same_memory_layout_def, punnable_reflexive]
   >- (gvs[compile_store_bytestring_def, compile_bytestring_copy_len_def,
           emit_op_def, emit_void_def, comp_bind_def, comp_ignore_bind_def,
           comp_return_def, fresh_id_def, fresh_var_def, emit_def, LET_THM] >>
@@ -237,7 +237,7 @@ Proof
        drule logBytesCodePtrTheory.compile_store_bytestring_opcodes >>
        simp[EVERY_MEM] >> disch_then (qspec_then `i` mp_tac) >>
        simp[] >> strip_tac >> simp[],
-       fs[compile_store_memory_def] >>
+       fs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
        Cases_on `type_memory_size tyv` THENL
        [ gvs[compile_copy_memory_def, comp_return_def, emitted_insts_def],
          fs[compile_copy_memory_def] >> drule emitted_insts_emit_void >>

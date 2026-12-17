@@ -207,7 +207,7 @@ Proof
     disch_then (map_every assume_tac o CONJUNCTS o PURE_REWRITE_RULE [GSYM th] o Q.SPEC `k`)) >>
   drule_all grouped_passing_slot_types >> disch_tac >>
   `LIST_REL (\(n,dst,ty,e) (aid,q,base,tv).
-    dst = Var q /\ runtime_constant_expr [(NONE,tops)] e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv ^pcx) (expr_type e) ty)) /\
+    dst = Var q /\ runtime_constant_expr [(NONE,tops)] e /\ type_widens_to (get_tenv ^pcx) (expr_type e) ty /\
     (!es'. expr_sim_inv ^pce0 ^pcx ^penv es' ==> expr_body_pre ^pce0 ^pcx ^penv e es') /\
     lower_value compile_expr ^pce0 ty e = lower_value compile_expr ^pce ty e /\
     lower_value compile_expr (gas_shadow_env T ^pce0) ty (gas_shadow_expr e) =
