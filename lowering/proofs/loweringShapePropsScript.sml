@@ -16280,6 +16280,7 @@ Resume compile_init_kwargs_shape_mode[store]:
   simp[Abbr `P`, kwarg_vars_shape_mode_def] >>
   rpt IF_CASES_TAC >> simp[] >>
   FIRST [irule compile_store_bytestring_shape_mode,
+         ONCE_REWRITE_TAC [CONJ_COMM] >> irule (cj 1 compile_typed_copy_shape_mode),
          irule shape_step_emit_void_pre_mode >> extbodies_opcode_tac]
 QED
 Resume compile_init_kwargs_shape_mode[calldata]:

@@ -1369,7 +1369,9 @@ Resume body_extend_case_full[immutable_destination_view]:
   `n <= src_cap` by
     (drule_all (Q.SPECL [`cenv`,`e`] copy_lowered_fits_mods) >> simp[arg_type_fits_def]) >>
   `LENGTH ys <= src_cap` by
-    (`LENGTH ys <= n` by fs[val_wf_def] >>
+    (`LENGTH ys <= n` by
+       (qpat_assum `val_wf (ArrayTV stv (Dynamic n)) (ArrayV (DynArrayV ys))` mp_tac >>
+        simp[NoAsms, val_wf_def]) >>
      qpat_assum `LENGTH ys <= n` mp_tac >>
      qpat_assum `n <= src_cap` mp_tac >> POP_ASSUM_LIST kall_tac >> decide_tac) >>
   `LENGTH xs + LENGTH ys < dimword (:256) /\ SUC cap < dimword (:256)` by
@@ -2157,8 +2159,12 @@ Triviality extend_immutable_transfer_fields:
 Proof
   Induct >> simp[immutableCopyExecutionTheory.immutable_transfers_def] >>
   rpt gen_tac >> first_x_assum (qspecl_then [`off+32`,`immutable_word_transfer T T a b off s`] mp_tac) >>
-  simp[immutableCopyExecutionTheory.immutable_word_transfer_def,venomExecSemanticsTheory.istore_def,mstore_def,
-       venom_state_component_equality]
+  disch_then
+    (mp_tac o Q.AP_TERM `\st:venom_state. st with
+      <|vs_memory := s.vs_memory; vs_immutables := s.vs_immutables|>`) >>
+  simp_tac (srw_ss()) [LET_THM, venom_state_fupdfupds, venom_state_fupdcanon,
+    venom_state_fupdselfid, immutableCopyExecutionTheory.immutable_word_transfer_def,
+    venomExecSemanticsTheory.istore_def, mstore_def]
 QED
 
 Triviality extend_immutable_write_memory:
@@ -3155,7 +3161,9 @@ Resume body_extend_case_full[memory_ready]:
   `cap <= cap * type_memory_size dtv` by
     (`1 * cap <= type_memory_size dtv * cap` by simp[arithmeticTheory.LE_MULT_RCANCEL] >>
      pop_assum mp_tac >> once_rewrite_tac[arithmeticTheory.MULT_COMM] >> simp[]) >>
-  `LENGTH ys <= n` by fs[val_wf_def] >>
+  `LENGTH ys <= n` by
+    (qpat_assum `val_wf (ArrayTV _ (Dynamic n)) (ArrayV (DynArrayV ys))` mp_tac >>
+     simp[NoAsms, val_wf_def]) >>
   `LENGTH ys < 2 ** 64` by
     (drule_all_then (ACCEPT_TAC o cj 1) (Q.INST [`stride` |-> `type_memory_size dtv`]
        extend_stage_allocation_size)) >>

@@ -1287,7 +1287,7 @@ Definition check_function_body_def:
       stmts_no_control_escape body /\
       well_typed_exprs (defaults_env env) dflts /\
       EVERY (runtime_constant_expr mods) dflts /\
-      LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ arg_type_fits t u))
+      LIST_REL (type_widens_to tenv)
         (MAP expr_type dflts)
         (MAP SND (DROP (LENGTH args - LENGTH dflts) args)) /\
       (* The compiler lowers the constant-substituted body and defaults, so

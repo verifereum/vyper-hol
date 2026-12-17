@@ -5,7 +5,9 @@ Theory typedStoreContract
 Ancestors
   vyperEventArgCompat
   typedStoreLayout typedCopyTypeContract typedCopyContract typedBytesStoreProps
-  bytesCopyProps eventTopicValueProps
+  bytesCopyProps eventTopicValueProps memoryLayoutSource memoryLayoutRel
+  exprSimLayoutTransport[qualified,ignore_grammar] typeLayoutProps typedCopyBulkContract
+  typedCopyProducer vyperEventCompatibility loweringPosts[qualified,ignore_grammar]
   context compileEnv compileVyper vyperTypeContract vyperContext vyperTypeSystem vyperValue
 
 Definition memory_store_type_contract_def:
@@ -56,18 +58,37 @@ Proof
   Cases_on `is_bytestring_type fty`
   >- (mp_tac (Q.SPECL [`type_env tops`, `ctx`, `func`, `cenv`, `dst`, `src`, `fty`, `aty`, `ftv`, `atv`,
         `cs`, `ret`, `cs'`] compile_store_memory_bytes_contract) >> simp[]) >>
-  Cases_on `fty <> aty /\ ~tuple_memory_layout_eq fty aty`
-  >- (`typed_copy_type_contract ctx func cenv fty aty ftv atv` by fs[] >>
-      `compile_store_memory_typed cenv dst fty src aty cs = (ret,cs')` by
-        (qpat_x_assum `compile_store_memory _ _ _ _ _ _ = _` mp_tac >>
-         asm_simp_tac bool_ss [compile_store_memory_def]) >>
-      drule_all typed_copy_type_contract_result >> simp[]) >>
-  `compile_copy_memory dst src (type_memory_bytes cenv fty) cs = (ret,cs')` by
-    (qpat_x_assum `compile_store_memory _ _ _ _ _ _ = _` mp_tac >>
-     asm_simp_tac bool_ss [compile_store_memory_def]) >>
-  mp_tac (Q.SPECL [`tops`, `in_deploy`, `layouts`, `addr`, `art`, `ctx`, `func`, `cenv`, `dst`, `src`,
-    `fty`, `aty`, `ftv`, `atv`, `cs`, `ret`, `cs'`] checked_compile_copy_layout_contract) >>
-  impl_tac >- (rpt conj_tac >> FIRST [first_assum MATCH_ACCEPT_TAC, fs[] >> NO_TAC]) >> simp[]
+  Cases_on `same_memory_layout cenv aty fty`
+  >- (drule checked_contract_struct_args_unique >> strip_tac >>
+      `!ty tv. evaluate_type (type_env tops) ty = SOME tv ==>
+        type_memory_bytes cenv ty = type_memory_size tv` by
+        metis_tac[type_memory_bytes_evaluated] >>
+      `type_memory_bytes cenv fty = type_memory_size ftv` by
+        (qpat_assum `!ty tv. _ ==> type_memory_bytes cenv ty = _`
+          (qspecl_then [`fty`, `ftv`] mp_tac) >> simp[]) >>
+      `compile_copy_memory dst src (type_memory_size ftv) cs = (ret,cs')` by
+        gvs[compile_store_memory_def] >>
+      `loweringPosts$evaluated_memory_layout atv = loweringPosts$evaluated_memory_layout ftv` by
+        (qpat_assum `!ty tv. _ ==> type_memory_bytes cenv ty = _`
+          (mp_tac o MATCH_MP exprSimLayoutTransportTheory.compatible_evaluated_memory_layout) >>
+         disch_then (qspecl_then [`aty`, `fty`, `atv`, `ftv`] mp_tac o CONJUNCT1) >>
+         gs[event_arg_compatible_alias_def]) >>
+      `memory_layout_rel ftv atv` by
+        metis_tac[exprSimLayoutTransportTheory.equal_evaluated_memory_layout_rel] >>
+      `!v. value_has_type atv v ==> value_has_type ftv v` by
+        (mp_tac (Q.SPECL [`fty`, `aty`] (CONJUNCT1 event_arg_compatible_value_has_type)) >>
+         impl_tac >- first_assum MATCH_ACCEPT_TAC >>
+         disch_then (qspecl_then [`type_env tops`, `ftv`, `atv`] mp_tac) >> simp[]) >>
+      irule typed_copy_contract_source_layout >> simp[] >>
+      metis_tac[compile_copy_memory_contract]) >>
+  `fty <> aty /\ ~tuple_memory_layout_eq fty aty` by
+    (conj_tac
+     >- (strip_tac >> gvs[same_memory_layout_def, punnable_reflexive]) >>
+     metis_tac[tuple_memory_layout_eq_same_layout]) >>
+  `typed_copy_type_contract ctx func cenv fty aty ftv atv` by fs[] >>
+  `compile_store_memory_typed cenv dst fty src aty cs = (ret,cs')` by
+    gvs[compile_store_memory_def] >>
+  drule_all typed_copy_type_contract_result >> simp[]
 QED
 
 Theorem memory_store_type_contract_checked:

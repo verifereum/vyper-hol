@@ -56,7 +56,7 @@ Theorem grouped_checked_default_syntax_mods:
   MEM (FunctionDecl External mut nr rr name args defaults ret body) tops /\
   ds = subst_consts_exprs_mods (consts_env_mods mods) defaults ==>
   LENGTH ds <= LENGTH args /\
-  LIST_REL (\t u. t = u \/ (is_bytes_or_string_type u /\ type_widens_to (type_env_all_modules mods) t u))
+  LIST_REL (type_widens_to (type_env_all_modules mods))
     (MAP expr_type ds) (MAP SND (DROP (LENGTH args - LENGTH ds) args)) /\
   EVERY (runtime_constant_expr mods) ds /\
   well_typed_exprs (artifact_env art mods src) ds
@@ -67,7 +67,6 @@ Proof
   simp[check_function_body_def, defaults_env_function_entry_env] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then assume_tac defaults_relation_length_le >>
-  drule_all_then assume_tac params_ok_default_types >>
   `!es. subst_consts_exprs_mods (consts_env_mods mods) es =
         MAP (subst_consts_expr_mods (consts_env_mods mods)) es` by
     (Induct >> simp[subst_consts_expr_mods_def]) >>

@@ -71,6 +71,16 @@ Proof
   metis_tac[constant_expr_gas_shadow]
 QED
 
+Theorem runtime_constant_nonbytes_lowered_type:
+  !ce e. runtime_constant_expr mods e /\ ~is_bytestring_type (expr_type e) ==>
+    lowered_value_type ce e = expr_type e
+Proof
+  ho_match_mp_tac lowered_value_type_ind >>
+  simp[lowered_value_type_def, runtime_constant_expr_def,
+       runtime_constant_builtin_def, constant_builtin_def,
+       constant_type_builtin_def, is_bytestring_type_def, expr_type_def]
+QED
+
 Theorem runtime_default_compile_defaults_size[local]:
   cenv_defaults_size (ce with ce_vars := vars) = cenv_defaults_size ce
 Proof
@@ -130,14 +140,6 @@ Proof
   rpt (pairarg_tac >> fs[])
 QED
 
-Theorem runtime_default_store_vars[local]:
-  compile_store_memory (ce with ce_vars := vars) src dst dst_ty src_ty =
-  compile_store_memory ce src dst dst_ty src_ty
-Proof
-  simp[compile_store_memory_def, runtime_default_typed_copy_vars,
-       runtime_default_value_size]
-QED
-
 Theorem runtime_default_memory_layout_vars[local]:
   same_memory_layout (ce with ce_vars := vars) arm ty =
   same_memory_layout ce arm ty
@@ -149,6 +151,14 @@ Proof
      rpt conj_tac >> rpt gen_tac >> TRY (DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
      once_rewrite_tac[punnable_def] >> fs[runtime_default_value_size]) >>
   simp[same_memory_layout_def, runtime_default_value_size]
+QED
+
+Theorem runtime_default_store_vars[local]:
+  compile_store_memory (ce with ce_vars := vars) src dst dst_ty src_ty =
+  compile_store_memory ce src dst dst_ty src_ty
+Proof
+  simp[compile_store_memory_def, runtime_default_typed_copy_vars,
+       runtime_default_value_size, runtime_default_memory_layout_vars]
 QED
 
 Theorem runtime_default_ifexp_arm_vars[local]:
