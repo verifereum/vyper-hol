@@ -13,7 +13,7 @@ Ancestors
   targetSubscriptSplit bodyPtrBopInMemoryContents vyperTypeSystem
   vyperTypeExprResult vyperTypeExprSoundness vyperTypeInvariants vyperTyping
   vyperValue compileEnv valueEncoding vyperTypeEnv vyperInterpreter vyperState
-  exprSimHypsDefs[qualified]
+  exprSimHypsDefs[qualified] gasOriginGhostSitePlacement
 
 Definition array_tail_packet_def:
   array_tail_packet mods exps tops DF lo d ctx func cenv cx env bt e es et bd
@@ -826,6 +826,7 @@ Theorem array_tail_packet_initialized_source:
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
       (t2,G2,tn2) [] (OK t,G,tn)) /\
     array_length_frame sn t2 G2 tn2 t G tn /\
+    (ghost_sites_placed ctx G2 t2 ==> ghost_sites_placed ctx G t) /\
     eval_operand (FST rb) t = SOME b /\ eval_operand iop t = SOME iw /\
     eval_operand len t = SOME w /\
     op_taint tn (FST rb) = {} /\ op_taint tn iop = {} /\
@@ -902,6 +903,8 @@ Proof
   `allocas_from lo t` by
     (gvs[array_length_frame_def, allocas_from_def, venom_state_component_equality] >>
      metis_tac[]) >>
+  `ghost_sites_placed ctx G2 t2 ==> ghost_sites_placed ctx G' t` by
+    metis_tac[array_length_loader_ghost_sites_placed] >>
   qexistsl_tac [`w`, `t`, `G'`, `tn'`, `b`, `iw`] >>
   simp[]
 QED
@@ -977,7 +980,8 @@ Theorem array_tail_scalar_uniform:
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       eval_operand p t = SOME ((if dyn then b + n2w ws else b) + iw * n2w esz) /\
-      op_prov H p = op_prov G bop /\ op_taint tm p = {})
+      op_prov H p = op_prov G bop /\ op_taint tm p = {} /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx H t))
 Proof
   strip_tac >>
   `sc.cs_current_bb = sa.cs_current_bb` by fs[same_blocks_def] >>
@@ -1024,6 +1028,9 @@ Proof
      strip_tac >> gvs[emitted_insts_def] >>
      pure_rewrite_tac[GSYM APPEND_ASSOC] >>
      simp[rich_listTheory.DROP_LENGTH_APPEND, venomInstTheory.mk_inst_def]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx H' t'` by
+    (strip_tac >> qpat_assum `ghost_sites_placed ctx H sg ==> _` irule >>
+     simp[Abbr `sg`]) >>
   `!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (sg,H,tm) []
       (OK (t' with vs_inst_idx := LENGTH sb.cs_current_insts),H',tm')` by
     (gen_tac >> irule bodyFullUnwrapRunTheory.emitted_origin_ptr_path >>
@@ -1074,7 +1081,8 @@ Theorem array_tail_packet_finite_source:
       eval_operand (FST r) t3 = SOME
         ((if (case bd of Dynamic _ => T | _ => F) then b + n2w (word_scale loc) else b) +
          iw * n2w (elem_size_in_location cenv loc et)) /\
-      op_prov G3 (FST r) = op_prov G2 (FST rb) /\ op_taint tn3 (FST r) = {}) /\
+      op_prov G3 (FST r) = op_prov G2 (FST rb) /\ op_taint tn3 (FST r) = {} /\
+      (ghost_sites_placed ctx G2 t2 ==> ghost_sites_placed ctx G3 t3)) /\
     (!id path entry etv av.
       pv = PlaceR (MemoryPlace id path) /\
       lookup_scopes id mid2.scopes = SOME entry /\
@@ -1132,6 +1140,8 @@ Proof
   `eval_operand (FST rb) t2 = SOME b /\ eval_operand iop t2 = SOME iw /\
    op_prov G (FST rb) = op_prov G2 (FST rb)` by
     metis_tac[array_tail_length_frame_operand] >>
+  `idx_in_range (is_signed_type (expr_type e)) iw w /\
+    ghost_sites_placed ctx G2 t2 ==> ghost_sites_placed ctx H t'` by metis_tac[] >>
   qexistsl [`loc`, `b`, `iw`, `w`, `t'`, `H`, `tm`] >> simp[] >>
   conj_tac
   >- (rpt strip_tac >>
@@ -1472,7 +1482,8 @@ Theorem target_array_suffix_full:
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       target_ptr_ok cenv pv' r G tn t /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
-      t.vs_memory = t2.vs_memory /\ tn.t_mem = tn2.t_mem)
+      t.vs_memory = t2.vs_memory /\ tn.t_mem = tn2.t_mem /\
+      (ghost_sites_placed ctx G2 t2 ==> ghost_sites_placed ctx G t))
     (\H res ee gt q. expr_exit res q)
 Proof
   strip_tac >> drule array_tail_packet_finite_source >>
