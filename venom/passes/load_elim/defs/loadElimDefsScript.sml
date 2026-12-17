@@ -396,37 +396,6 @@ Definition compute_phi_action_def:
     else NONE
 End
 
-(* Collect all PHI actions for multi-value loads in the function. *)
-Definition collect_phi_actions_def:
-  collect_phi_actions su max_id ctx ir_cfg (result : load_lattice df_state) fn =
-    let norm = normalize_operand ctx.lctx_dfg [] in
-    let bp = ctx.lctx_bp in
-    let addr_sp = ctx.lctx_addr_space in
-    let candidates = FLAT (MAP (\bb.
-      FLAT (MAPi (\idx inst.
-        if inst.inst_opcode = ctx.lctx_config.lc_load then
-          (case (inst.inst_operands, inst.inst_outputs) of
-             ([addr], [_]) =>
-               let key = load_get_read_key ctx.lctx_dfg bp addr_sp norm inst in
-               (case FLOOKUP (unwrap_load_lattice
-                               (df_at NONE result bb.bb_label idx))
-                             key of
-                  SOME vs =>
-                    if LENGTH vs > 1 then [(key,bb.bb_label,inst)] else []
-                | NONE => [])
-           | _ => [])
-        else [])
-       bb.bb_instructions))
-      fn.fn_blocks) in
-    (* Inserting before the current first instruction reverses the order
-       of the PHIs at each join. *)
-    FOLDL (\(acc,s) (key,lbl,inst).
-      case compute_phi_action s max_id ir_cfg result key lbl inst of
-        NONE => (acc,s)
-      | SOME (action,s') => (action::acc,s'))
-      ([],su) candidates
-End
-
 (* ===== 0:N Prepend: PHI insertion ===== *)
 
 (* Build PHI instructions for a block from a list of phi_actions.
@@ -529,21 +498,69 @@ Definition mk_load_context_def:
        lctx_dfg := dfg |>
 End
 
-Definition load_elim_block_def:
-  load_elim_block ctx result actions bb =
-    let replaced = analysis_block_transform NONE result
-      (\ll inst. [load_elim_inst ctx actions ll inst]) bb in
-    replaced with bb_instructions :=
-      load_phi_prepend actions bb.bb_label ++ replaced.bb_instructions
+(* The lattice uses the original instruction indices. Only the producer
+   definitions used to normalize later operands change during this walk. *)
+Definition load_elim_visit_inst_def:
+  load_elim_visit_inst ctx ir_cfg result max_id lbl
+                      (actions,su,dfg,insts) (idx,inst) =
+    let live_ctx = ctx with lctx_dfg := dfg in
+    let ll = df_at NONE result lbl idx in
+    let phi =
+      if inst.inst_opcode = ctx.lctx_config.lc_load then
+        (case (inst.inst_operands, inst.inst_outputs) of
+           ([_], [_]) =>
+             let key = load_get_read_key dfg ctx.lctx_bp ctx.lctx_addr_space
+                         (normalize_operand dfg []) inst in
+             (case FLOOKUP (unwrap_load_lattice ll) key of
+                SOME vs =>
+                  if LENGTH vs > 1
+                  then compute_phi_action su max_id ir_cfg result key lbl inst
+                  else NONE
+              | NONE => NONE)
+         | _ => NONE)
+      else NONE in
+    let (actions',su',dfg',selected) =
+      case phi of
+        NONE => (actions,su,dfg,[])
+      | SOME (action,supply) =>
+          let phis = phis_for_block [action] action.pa_join_lbl in
+          let dfg' = FOLDL (\d p. dfg_add_defs d p.inst_outputs p) dfg phis in
+          (action::actions,supply,dfg',[action]) in
+    let inst' = load_elim_inst live_ctx selected ll inst in
+    let dfg' =
+      if inst'.inst_opcode = ASSIGN /\ inst.inst_opcode = ctx.lctx_config.lc_load
+      then dfg_add_defs dfg' inst'.inst_outputs inst'
+      else dfg' in
+    (actions',su',dfg',inst'::insts)
 End
 
-(* Run one effect type: analyze, compute PHIs, apply the block transform. *)
+(* PHIs accumulate in reverse visit order, as each is inserted before
+   the current first instruction of its join block. *)
+Definition collect_phi_actions_def:
+  collect_phi_actions su max_id ctx ir_cfg result fn =
+    let (actions,su',_,blocks) =
+      FOLDL (\(actions,s,dfg,blocks) bb.
+        let (actions',s',dfg',insts) =
+          FOLDL (load_elim_visit_inst ctx ir_cfg result max_id bb.bb_label)
+            (actions,s,dfg,[]) (MAPi (\i inst. (i,inst)) bb.bb_instructions) in
+        (actions',s',dfg',(bb with bb_instructions := REVERSE insts)::blocks))
+        ([],su,ctx.lctx_dfg,[]) fn.fn_blocks in
+    (actions,su',REVERSE blocks)
+End
+
+Definition load_elim_block_def:
+  load_elim_block actions bb =
+    bb with bb_instructions :=
+      load_phi_prepend actions bb.bb_label ++ bb.bb_instructions
+End
+
 Definition load_elim_one_def:
   load_elim_one su ctx ir_cfg fn =
     let result = load_analyze ctx fn in
     let max_id = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) in
-    let (actions,su') = collect_phi_actions su max_id ctx ir_cfg result fn in
-    (function_map_transform (load_elim_block ctx result actions) fn,su')
+    let (actions,su',blocks) = collect_phi_actions su max_id ctx ir_cfg result fn in
+    (function_map_transform (load_elim_block actions) (fn with fn_blocks := blocks),
+     su')
 End
 
 (* Fresh variables introduced by PHI insertion for a given set of actions *)
@@ -557,7 +574,8 @@ Definition load_elim_one_fresh_def:
   load_elim_one_fresh su ctx ir_cfg fn =
     let result = load_analyze ctx fn in
     let max_id = MAX (fn_max_inst_id fn) (PRE su.irs_next_inst) in
-    load_elim_fresh_vars (FST (collect_phi_actions su max_id ctx ir_cfg result fn))
+    let (actions,_,_) = collect_phi_actions su max_id ctx ir_cfg result fn in
+    load_elim_fresh_vars actions
 End
 
 (* Run all five effect types.
