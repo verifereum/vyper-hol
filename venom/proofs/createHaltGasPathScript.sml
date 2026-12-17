@@ -1,7 +1,8 @@
 Theory createHaltGasPath
 Ancestors
   venomExecProofs venomExecSemantics venomState venomCallOracleDefs gasOracleReplay
-  stateEquiv instIdxIndep list pair option words arithmetic
+  stateEquiv instIdxIndep gasCount venomInst venomEffects list rich_list relation
+  pair option words arithmetic
 
 Theorem block_step_continue_inst_idx:
   block_step bb a = (OK u, F) ==> u.vs_inst_idx = a.vs_inst_idx + 1
@@ -106,4 +107,76 @@ Proof
   drule_then (fn th => PURE_REWRITE_TAC[th]) base_step_gas_append >>
   Cases_on `step_inst_base i s` >> simp[exec_result_map_def] >>
   Cases_on `is_terminator i.inst_opcode` >> simp[next_inst_def, venom_state_fupdcanon]
+QED
+
+Triviality block_step_continue_gas:
+  get_instruction bb s.vs_inst_idx = SOME i /\ block_step bb s = (OK u,F) ==>
+  u.vs_gas_readings = DROP (if i.inst_opcode = GAS then 1 else 0) s.vs_gas_readings
+Proof
+  simp[block_step_def] >> strip_tac >>
+  Cases_on `step_inst_base i s` >> fs[] >>
+  Cases_on `is_terminator i.inst_opcode` >> gvs[] >>
+  mp_tac (Q.INST [`inst` |-> `i`] gas_count_base) >>
+  simp[gas_count_suffix_def, next_inst_def]
+QED
+
+Overload gas_count_between[local] =
+  ``\bb s j. LENGTH (FILTER (\i. i.inst_opcode = GAS)
+               (TAKE (j - s.vs_inst_idx) (DROP s.vs_inst_idx bb.bb_instructions)))``
+
+Triviality gas_count_advance:
+  get_instruction bb s.vs_inst_idx = SOME i /\
+  u.vs_inst_idx = s.vs_inst_idx + 1 /\ s.vs_inst_idx < j ==>
+  gas_count_between bb s j =
+  gas_count_between bb u j + (if i.inst_opcode = GAS then 1 else 0)
+Proof
+  strip_tac >> BETA_TAC >>
+  `DROP s.vs_inst_idx bb.bb_instructions = i :: DROP u.vs_inst_idx bb.bb_instructions` by
+    (qpat_x_assum `get_instruction _ _ = _` mp_tac >>
+     simp[get_instruction_def, AllCaseEqs(), DROP_CONS_EL, ADD1]) >>
+  `j - s.vs_inst_idx = SUC (j - u.vs_inst_idx)` by decide_tac >>
+  qpat_assum `j - s.vs_inst_idx = _` (fn th => PURE_REWRITE_TAC[th]) >>
+  qpat_assum `DROP s.vs_inst_idx _ = _` (fn th => PURE_REWRITE_TAC[th]) >>
+  Cases_on `i.inst_opcode = GAS` >> pop_assum (fn th => simp_tac (srw_ss()) [th, ADD1])
+QED
+
+Theorem window_path_gas_count:
+  RTC (\a b.
+        (?i u. get_instruction bb a.vs_inst_idx = SOME i /\
+          ((MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
+            (!e c. block_step bb a <> (Error e,c)) /\ b = next_inst a) \/
+           (~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] /\
+            block_step bb a = (OK u,F) /\
+            (b = u \/
+             ?out w. Eff_MEMORY IN read_effects i.inst_opcode /\ ~(M : ir_function -> instruction -> venom_state -> bool) fn i a /\
+                     i.inst_outputs = [out] /\ b = update_var out w u)))) /\
+        !i. get_instruction bb a.vs_inst_idx = SOME i /\ i.inst_opcode = GAS ==>
+            a.vs_gas_readings <> []) s u ==>
+  LENGTH (FILTER (\i. i.inst_opcode = GAS)
+    (TAKE (u.vs_inst_idx - s.vs_inst_idx) (DROP s.vs_inst_idx bb.bb_instructions))) <=
+  LENGTH s.vs_gas_readings
+Proof
+  qho_match_abbrev_tac `RTC path s u ==> _` >>
+  `!a b. RTC path a b ==>
+    a.vs_inst_idx <= b.vs_inst_idx /\ gas_count_between bb a b.vs_inst_idx <= LENGTH a.vs_gas_readings`
+    suffices_by (disch_then (qspecl_then [`s`,`u`] mp_tac) >> BETA_TAC >> metis_tac[]) >>
+  ho_match_mp_tac RTC_INDUCT >> BETA_TAC >> conj_tac >- simp[] >>
+  rpt gen_tac >> strip_tac >>
+  rename1 `path x y` >> rename1 `y.vs_inst_idx <= z.vs_inst_idx` >>
+  `?i. get_instruction bb x.vs_inst_idx = SOME i /\
+       y.vs_inst_idx = x.vs_inst_idx + 1 /\
+       (i.inst_opcode = GAS ==> x.vs_gas_readings <> []) /\
+       y.vs_gas_readings = DROP (if i.inst_opcode = GAS then 1 else 0) x.vs_gas_readings` by
+    (qpat_x_assum `path x y` mp_tac >> simp[Abbr `path`] >>
+     disch_then (CONJUNCTS_THEN2 (qx_choosel_then [`i`,`u`] strip_assume_tac) assume_tac) >>
+     qexists_tac `i` >>
+     fs[MEM, next_inst_def, ADD1, update_var_inst_idx] >>
+     (conj_tac >- metis_tac[block_step_continue_inst_idx]) >>
+     metis_tac[block_step_continue_gas]) >>
+  conj_tac >- decide_tac >>
+  `x.vs_inst_idx < z.vs_inst_idx` by decide_tac >>
+  drule_all gas_count_advance >> BETA_TAC >> disch_then SUBST1_TAC >>
+  Cases_on `i.inst_opcode = GAS` >> fs[LENGTH_DROP]
+  >- (`0 < LENGTH x.vs_gas_readings` by (Cases_on `x.vs_gas_readings` >> fs[]) >> decide_tac) >>
+  decide_tac
 QED
