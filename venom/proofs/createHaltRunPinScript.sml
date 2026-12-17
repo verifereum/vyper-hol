@@ -67,14 +67,14 @@ Proof
   imp_res_tac step_inst_base_preserves_all >> fs[]
 QED
 
-Triviality pin_run_fetch:
+Theorem pin_run_fetch:
   create_halt_run M fn bb j tv s ==>
   ?i. get_instruction bb s.vs_inst_idx = SOME i
 Proof
   Cases_on `get_instruction bb s.vs_inst_idx` >> simp[Once create_halt_run_def]
 QED
 
-Triviality pin_run_plain:
+Theorem pin_run_plain:
   EVERY inst_wf bb.bb_instructions /\ create_halt_run M fn bb j tv s /\
   s.vs_inst_idx <> j /\ get_instruction bb s.vs_inst_idx = SOME i /\
   ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] ==>
@@ -114,9 +114,9 @@ Resume pin_run_plain[read]:
   qpat_x_assum `!w. create_halt_run _ _ _ _ _ _` (qspec_then `w` mp_tac) >> simp[]
 QED
 
-Finalise pin_run_plain[local]
+Finalise pin_run_plain
 
-Triviality pin_run_assert:
+Theorem pin_run_assert:
   create_halt_run M fn bb j tv s /\
   s.vs_inst_idx <> j /\ get_instruction bb s.vs_inst_idx = SOME i /\
   MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE] ==>
@@ -129,7 +129,7 @@ Proof
   Cases_on `res` >> gvs[MEM] >> metis_tac[]
 QED
 
-Triviality pin_run_terminal:
+Theorem pin_run_terminal:
   create_halt_run M fn bb j tv s /\ s.vs_inst_idx = j /\
   get_instruction bb s.vs_inst_idx = SOME i ==>
   MEM i.inst_opcode [CREATE; CREATE2] /\ ~uses_taint i tv /\ M fn i s /\
