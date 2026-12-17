@@ -4,6 +4,7 @@ Ancestors
   loweringBudgetPathDeterminism functionInlinerSiteReachSync lowerDloadPtrRetpcClean
   functionInlinerSiteScalarStep functionInlinerSiteReachOrdinaryPost
   functionInlinerSiteReachMemoryStep functionInlinerSiteReachMemoryBytes
+  functionInlinerSiteReachMemorySharedInputs
   functionInlinerSiteReachBranchPhiInputs functionInlinerSiteReachBranch
   functionInlinerRestoreLive functionInlinerRestoreLiveness
   extendRestoreGeometry pointerConfinedDefs
@@ -1431,7 +1432,11 @@ Proof
     `f`,`fs`,`post`,`s`,`sp`,`tn`] >> fs[inl_reach_mem_taint_demand]
 QED
 
-Triviality inl_first_cut_memory_byte_inputs:
+Overload inl_boundary_memory_opcode[local] =
+  ``\op. MEM op [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;
+     RETURNDATACOPY;DLOADBYTES;EXTCODECOPY;SLOAD;TLOAD;ILOAD;SSTORE;TSTORE;ISTORE]``
+
+Triviality inl_first_cut_memory_inputs:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
@@ -1442,8 +1447,8 @@ Triviality inl_first_cut_memory_byte_inputs:
   step_inst fuel C i s = OK post /\ taint_ok fn tn i s /\
   access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
   a.ia_inst.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i a.ia_inst /\
-  MEM i.inst_opcode [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;
-                     RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] ==>
+  step_inst tfuel C' a.ia_inst a.ia_state = OK tp /\
+  inl_boundary_memory_opcode i.inst_opcode ==>
   inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s a.ia_inst a.ia_state
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -1477,6 +1482,43 @@ Proof
      impl_tac >- simp[Abbr `tm`] >>
      qpat_assum `!op. MEM op i.inst_operands ==> _ /\ _ /\ op_taint tm op = _`
        (drule_then strip_assume_tac) >> simp[]) >>
+  Cases_on `MEM i.inst_opcode [SLOAD;TLOAD;ILOAD;SSTORE;TSTORE;ISTORE]`
+  >- (match_mp_tac (Q.INST [`M` |-> `inl_map_operand f.if_var`,`G` |-> `f.if_prov`,
+        `ss` |-> `s`,`ts` |-> `a.ia_state`,`j` |-> `a.ia_inst`,
+        `fuel` |-> `tfuel`]
+        (SPEC_ALL (INST_TYPE [alpha |-> ``:ir_function``] inl_reach_memory_inputs_shared))) >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      >- fs[inl_operands_mapped_def]
+      >- (qx_genl_tac [`op`,`y`] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+          `op_prov G op = NONE /\ op_prov H op = NONE` by
+            (mp_tac (SPEC_ALL inl_fit_storage_operand_prov) >>
+             impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+               fs[MEM]) >>
+             simp_tac bool_ss []) >>
+          `?x. eval_operand op s = SOME x` by
+            (mp_tac (Q.INST [`j` |-> `i`, `ts` |-> `s`, `C'` |-> `C`, `tp` |-> `post`]
+               (SPEC_ALL inl_reach_shared_step_operands_defined)) >>
+             simp[eval_operands_IS_SOME_EVERY, EVERY_MEM, optionTheory.IS_SOME_EXISTS] >>
+             metis_tac[]) >>
+          `op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE` by metis_tac[] >>
+          conj_tac >- first_assum ACCEPT_TAC >>
+          qexists_tac `x` >> conj_tac >- first_assum ACCEPT_TAC >>
+          qpat_assum `!op x. MEM op i.inst_operands /\ eval_operand op s = SOME x ==> _`
+            (qspecl_then [`op`,`x`] mp_tac) >>
+          impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+          disch_then (qx_choose_then `x_tgt` strip_assume_tac) >>
+          qpat_x_assum `inl_value_agree _ _ _ _ _ x x_tgt` mp_tac >>
+          `x_tgt = y` by metis_tac[optionTheory.SOME_11] >>
+          simp[inl_value_agree_def]) >>
+      qx_genl_tac [`writing`,`io`,`x`,`y`,`len`] >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >> strip_tac >>
+      `access_ok lo f.if_prov (fn with fn_blocks := []) i s` by metis_tac[] >>
+      `~in_revert_forward (fn with fn_blocks := []) s` by
+        simp[in_revert_forward_def, lookup_block_def, FIND_thm] >>
+      drule_all inl_reach_range_source_bounds >> simp[]) >>
+  `MEM i.inst_opcode [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;
+                       RETURNDATACOPY;DLOADBYTES;EXTCODECOPY]` by
+    fs[GSYM DISJ_ASSOC, MEM] >>
   `!op. MEM op i.inst_operands ==> IS_SOME (eval_operand op s)` by
     (mp_tac (Q.INST [`j` |-> `i`,`t` |-> `s`,`tp` |-> `post`]
        (SPEC_ALL inl_reach_byte_step_operands_defined)) >> simp[]) >>
@@ -1716,8 +1758,7 @@ Triviality inl_first_cut_replay_mapped_value:
     a.ia_inst.inst_opcode = i.inst_opcode /\
     a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
     a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
-    (MEM i.inst_opcode [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;
-                       RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] ==>
+    (inl_boundary_memory_opcode i.inst_opcode ==>
      inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s a.ia_inst a.ia_state) /\
     inl_site_boundary_projected
       (\serial. if serial = owner then discarded owner DIFF set i.inst_outputs else discarded serial)
@@ -1754,7 +1795,7 @@ Proof
   qexistsl_tac [`fnxt`,`anxt`,`tpost`] >> asm_simp_tac bool_ss [] >>
   strip_tac >>
   `step_inst fuel C i s = OK post` by metis_tac[step_inst_non_invoke] >>
-  mp_tac (SPEC_ALL inl_first_cut_memory_byte_inputs) >>
+  mp_tac (Q.INST [`tfuel` |-> `0`,`tp` |-> `tpost`] (SPEC_ALL inl_first_cut_memory_inputs)) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
     >- (qexists_tac `P` >> first_assum ACCEPT_TAC) >> simp[]) >>
   simp_tac bool_ss []
