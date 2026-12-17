@@ -73,7 +73,7 @@ Proof
   irule scfg_path_use_defined >> metis_tac[]
 QED
 
-Triviality source_branch_fn_shape:
+Theorem inl_reach_source_branch_shape:
   inliner_shape_ok C /\
   frame_reachable vs C stk PG G tn fn i s ==>
   wf_function fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\
@@ -287,7 +287,7 @@ Proof
   fs[inl_reach_aligned_def, inl_reach_active_def, inl_reach_guarded_def] >>
   drule_all inl_fit_distinct_local_names >> strip_tac >>
   drule guarded_frame_reachable_plain >> strip_tac >>
-  drule_all source_branch_fn_shape >> strip_tac >>
+  drule_all inl_reach_source_branch_shape >> strip_tac >>
   fs[inl_site_boundary_def] >>
   fs[inl_R_def, LET_THM] >> metis_tac[]
 QED

@@ -224,7 +224,7 @@ Proof
   Cases_on `x'` >> simp[op_taint_def]
 QED
 
-Theorem inl_reach_phis_taint_var[local]:
+Theorem inl_reach_phis_taint_var:
   !instrs. phis_taint prev (tn with t_var := tv) instrs =
       phis_taint prev (entry_taint with t_var := tv) instrs
 Proof

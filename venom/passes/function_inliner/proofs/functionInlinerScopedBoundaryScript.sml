@@ -4,6 +4,7 @@ Ancestors
   loweringBudgetPathDeterminism functionInlinerSiteReachSync lowerDloadPtrRetpcClean
   functionInlinerSiteScalarStep functionInlinerSiteReachOrdinaryPost
   functionInlinerSiteReachMemoryStep
+  functionInlinerSiteReachBranchPhiInputs functionInlinerSiteReachBranch
   functionInlinerRestoreLive functionInlinerRestoreLiveness
   extendRestoreGeometry pointerConfinedDefs
   functionInlinerRestoreContract functionInlinerRestoreDiscipline relation
@@ -244,7 +245,9 @@ Triviality inl_boundary_record_block:
   ?marks' q.
     lower_budget_path F (D,lo,explicit,C) root
       (h ++ [BudgetStep (LENGTH h) p i fuel (OK post) q]) marks' q /\
-    q.bp_fn = p.bp_fn /\ q.bp_stack = p.bp_stack /\ q.bp_state = entered
+    q.bp_fn = p.bp_fn /\ q.bp_stack = p.bp_stack /\ q.bp_state = entered /\
+    q.bp_params = p.bp_params /\ q.bp_prov = entry_prov p.bp_fn post p.bp_prov /\
+    q.bp_taint = entry_taint_vars p.bp_fn post p.bp_taint
 Proof
   strip_tac >>
   qexistsl_tac [`marks ++ MAP (\key. key IN explicit)
@@ -2179,12 +2182,17 @@ Proof
   rpt conj_tac >> gen_tac >> rpt (COND_CASES_TAC >> fs[])
 QED
 
+Overload inl_boundary_live_frames[local] =
+  ``\discarded sites dyn f fs t tG tv.
+    EVERY (\g. inl_reach_live_ghost (discarded g.if_owner) sites dyn g tG tv /\
+      inl_reach_zero_offsets g tG t) (f::fs)``
+
 Triviality inl_first_cut_replay_branch:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
+  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
   taint_ok fn tn i s /\
@@ -2206,7 +2214,13 @@ Triviality inl_first_cut_replay_branch:
       (\serial. if serial = owner then discarded owner DIFF origin_entry_writes fn sp
                 else discarded serial)
       vs C C' lo D site q' n owner U B HP (entry_prov fn sp H)
-      f' fs a' suspended sites dyn
+      f' fs a' suspended sites dyn /\
+    (!tG tt. inl_boundary_live_frames discarded sites dyn f fs a.ia_state tG tt.t_var ==>
+      inl_boundary_live_frames
+        (\serial. if serial = owner then discarded owner DIFF origin_entry_writes fn sp
+                  else discarded serial)
+        sites dyn f' fs a'.ia_state (entry_prov a.ia_fn t tG)
+        (entry_taint_vars a.ia_fn t tt).t_var)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_x_assum `joint_transition`
@@ -2318,6 +2332,71 @@ Resume inl_first_cut_replay_branch[entry]:
     (irule occ_frame_reachable_block >> metis_tac[]) >>
   `!u. MEM u U ==> u.of_owner <> owner` by
     (fs[occurrence_annotation_ok_def, MEM_MAP] >> metis_tac[]) >>
+  `!g. MEM g fs ==> g.if_owner <> owner` by
+    (qx_gen_tac `g` >> Cases_on `fs` >- simp[] >> rename1 `MEM g (co::rest) ==> _` >>
+     Cases_on `rest` >> gvs[inl_saved_frame_projected_def] >> metis_tac[MEM]) >>
+  `!tG tt. inl_boundary_live_frames discarded sites dyn f fs a.ia_state tG tt.t_var ==>
+     inl_boundary_live_frames
+       (\serial. if serial = owner then discarded owner DIFF origin_entry_writes fn sp
+                 else discarded serial)
+       sites dyn f' fs a'.ia_state (entry_prov a.ia_fn t tG)
+       (entry_taint_vars a.ia_fn t tt).t_var` by
+    (rpt gen_tac >> simp_tac (srw_ss()) [] >>
+     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     `t = jump_to ((if fs = [] then I else STRCAT site.site_prefix) l) a.ia_state` by
+       (qpat_assum `t = jump_to _ _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+        Cases_on `fs` >> simp[]) >>
+     `?tb. lookup_block ((if fs = [] then I else STRCAT site.site_prefix) l)
+         a.ia_fn.fn_blocks = SOME tb` by
+       (qpat_assum `enters_block a.ia_fn t target` (mp_tac o REWRITE_RULE [enters_block_def]) >>
+        simp[jump_to_def] >> metis_tac[]) >>
+     drule_all inl_reach_source_branch_shape >> strip_tac >>
+     `step_inst 0 C i f.if_state = OK (jump_to l f.if_state)` by
+       (qpat_assum `i.inst_opcode = JMP \/ i.inst_opcode = JNZ` strip_assume_tac >>
+        fs[step_inst_non_invoke]) >>
+     mp_tac (Q.INST [`staint` |-> `tn`, `tp` |-> `t`, `target` |-> `target`]
+       (SPEC_ALL inl_reach_branch_phi_inputs)) >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+       fs[jump_to_def, EVERY_MEM] >> metis_tac[]) >>
+     disch_then (qx_choose_then `sb'` (MAP_EVERY assume_tac o CONJUNCTS)) >>
+     `sb' = bb` by metis_tac[optionTheory.SOME_11] >>
+     qpat_x_assum `sb' = bb` SUBST_ALL_TAC >>
+     qabbrev_tac `fp = f with if_state := sp` >>
+     `inl_vars_agree sites dyn fp t` by metis_tac[inl_R_vars_labels] >>
+     `EVERY (\g. inl_available g.if_var g.if_state t) (fp::fs)` by
+       (fs[Abbr `fp`, inl_available_def, lookup_var_def, EVERY_MEM, jump_to_def] >> metis_tac[]) >>
+     `inl_reach_live_ghost (discarded owner) sites dyn fp tG tt.t_var /\
+       inl_reach_zero_offsets fp tG t /\
+       EVERY (\g. inl_available g.if_var g.if_state t /\
+         inl_reach_live_ghost (discarded g.if_owner) sites dyn g tG tt.t_var /\
+         inl_reach_zero_offsets g tG t) fs` by
+       (fs[Abbr `fp`, inl_reach_live_ghost_def, inl_reach_zero_offsets_def, lookup_var_def,
+           EVERY_MEM, jump_to_def] >> metis_tac[]) >>
+     `lookup_block fp.if_state.vs_current_bb fp.if_fn.fn_blocks = SOME bb /\
+       lookup_block t.vs_current_bb a.ia_fn.fn_blocks = SOME tb` by
+       (conj_tac
+        >- (simp_tac (srw_ss()) [Abbr `fp`, ASSUME ``sp = jump_to l f.if_state``, jump_to_def] >>
+            first_assum ACCEPT_TAC) >>
+        qpat_assum `t = jump_to ((if _ then I else _) _) _`
+          (fn th => PURE_ONCE_REWRITE_TAC [th]) >> simp[jump_to_def]) >>
+     `LIST_REL (inl_reach_phi_selection fp t)
+        (TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions)
+        (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions)` by
+       (simp_tac (srw_ss()) [Abbr `fp`, ASSUME ``sp = jump_to l f.if_state``] >>
+        first_assum ACCEPT_TAC) >>
+     mp_tac (INST [mk_var ("discarded", ``:string set``) |->
+       ``(discarded:num -> string set) owner``, mk_var ("tn", ``:venom_state``) |->
+       ``target:venom_state``, mk_var ("saved_discarded", ``:inl_frame -> string set``) |->
+       ``\g:inl_frame. (discarded:num -> string set) g.if_owner``]
+       (Q.INST [`f` |-> `fp`, `sb` |-> `bb`, `tf` |-> `a.ia_fn`]
+         (SPEC_ALL inl_reach_entered_live_ghost))) >>
+     impl_tac >- (BETA_TAC >> rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+       simp_tac (srw_ss()) [Abbr `fp`] >> TRY (first_assum ACCEPT_TAC) >>
+       fs[EVERY_MEM]) >>
+     `inl_reach_phi_frame fp bb.bb_instructions sn = f'` by
+       simp[Abbr `fp`, Abbr `f'`, Abbr `masked`, inl_reach_phi_frame_def,
+         inl_fit_block_frame_def, inl_reach_phis_taint_var] >>
+     simp[Abbr `fp`, EVERY_MEM] >> metis_tac[]) >>
   qexistsl_tac [`f'`,`a'`] >>
   `~a.ia_state.vs_halted` by
     (qpat_assum `t = jump_to _ _` (fn eq =>
@@ -2327,7 +2406,8 @@ Resume inl_first_cut_replay_branch[entry]:
       a.ia_state) target` by
     (qpat_assum `t = jump_to _ _` (fn eq =>
        qpat_assum `enters_block a.ia_fn t target` (ACCEPT_TAC o REWRITE_RULE [eq]))) >>
-  simp[] >>
+  simp[] >> conj_tac
+  >- (
   mp_tac (Q.INST [`G'` |-> `entry_prov fn sp G`, `H'` |-> `entry_prov fn sp H`,
      `tn'` |-> `entry_taint_vars fn sp tn`, `j` |-> `next`, `s'` |-> `sn`,
      `oms'` |-> `oms`, `hs'` |-> `hs`, `om'` |-> `origin_entry fn sp om`,
@@ -2337,7 +2417,11 @@ Resume inl_first_cut_replay_branch[entry]:
        then discarded owner DIFF origin_entry_writes fn sp else discarded serial`]
     (SPEC_ALL inl_first_cut_reassemble_value)) >>
   impl_tac >- (simp_tac bool_ss [] >> rpt conj_tac >> asm_rewrite_tac[] >>
-    simp[]) >> simp[]
+    simp[]) >> simp[]) >>
+  qpat_assum `!tG tt. _ ==> _` (mp_tac o BETA_RULE) >>
+  simp[jump_to_def] >>
+  disch_then (fn th => map_every qx_gen_tac [`tG`,`tt`] >>
+    mp_tac (Q.SPECL [`tG`,`tt`] th)) >> simp[]
 QED
 
 Finalise inl_first_cut_replay_branch[local]
@@ -2367,7 +2451,9 @@ Triviality inl_first_cut_record_projected_block:
     inl_splice_recorded_path C C' site root troot
       (src ++ [BudgetStep (LENGTH src) p i fuel (OK post) (inl_source_point q')])
       (dst ++ [suffix]) (inl_source_point q') tq (links ++ [(LENGTH src,LENGTH dst)]) /\
-    tq.bp_fn = a'.ia_fn /\ tq.bp_state = a'.ia_state /\ tq.bp_stack = tp.bp_stack
+    tq.bp_fn = a'.ia_fn /\ tq.bp_state = a'.ia_state /\ tq.bp_stack = tp.bp_stack /\
+    tq.bp_params = tp.bp_params /\ tq.bp_prov = entry_prov a.ia_fn tpost tp.bp_prov /\
+    tq.bp_taint = entry_taint_vars a.ia_fn tpost tp.bp_taint
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_assum `joint_transition`
@@ -2406,7 +2492,9 @@ Proof
                 `marks'`,`tm`,`tq`] >>
   conj_tac >- first_assum ACCEPT_TAC >>
   conj_tac >- first_assum ACCEPT_TAC >>
-  reverse conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  reverse conj_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+    qpat_assum `tp.bp_fn = a.ia_fn` (fn eq => PURE_ONCE_REWRITE_TAC [GSYM eq]) >>
+    first_assum ACCEPT_TAC) >>
   irule inl_splice_recorded_path_edge >> simp[] >>
   conj_tac >- (qexistsl_tac [`D`,`lo`,`explicit`,`marks'`,`tm`] >> gvs[]) >>
   conj_tac >- (rpt gen_tac >> strip_tac >> gvs[]) >>
@@ -5104,7 +5192,7 @@ Triviality inl_boundary_block_saved:
     suspended sites dyn f a /\
   inl_boundary_discarded fn s.vs_current_bb s.vs_inst_idx (discarded owner) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
+  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\
   occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
   taint_ok fn tn i s /\
@@ -5119,7 +5207,10 @@ Triviality inl_boundary_block_saved:
     inl_boundary_saved discarded' vs C C' lo D site stk U fs na suspended sites dyn /\
     inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
       suspended sites dyn g na /\
-    inl_boundary_discarded fn g.if_state.vs_current_bb g.if_state.vs_inst_idx (discarded' owner)
+    inl_boundary_discarded fn g.if_state.vs_current_bb g.if_state.vs_inst_idx (discarded' owner) /\
+    (!tG tt. inl_boundary_live_frames discarded sites dyn f fs a.ia_state tG tt.t_var ==>
+      inl_boundary_live_frames discarded' sites dyn g fs na.ia_state
+        (entry_prov a.ia_fn tp tG) (entry_taint_vars a.ia_fn tp tt).t_var)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all inl_boundary_source_shape >> strip_tac >>
@@ -5278,7 +5369,7 @@ Triviality inl_boundary_prefix_block:
   inl_boundary_prefix vs C C' lo D explicit site pre
     (JointConfig stk PG G tn fn i s oms om hs h) /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
-  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
+  inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
   EVERY (fn_ptr_ok P) C.ctx_functions /\ taint_ok fn tn i s /\
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
     (SOME (OriginBlock fuel sp)) q' ==>
@@ -5959,7 +6050,7 @@ Proof
   `taint_ok fn tn i s` by
     (mp_tac (SPEC_ALL inl_first_cut_source_access) >>
      impl_tac >- asm_rewrite_tac[] >> strip_tac >> first_assum ACCEPT_TAC) >>
-  `vs.vs_vars = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
   `ev = NONE \/ (?fuel post. ev = SOME (OriginOrdinary fuel post)) \/
     (?fuel post. ev = SOME (OriginBlock fuel post)) \/
     (?fuel ret send post. ev = SOME (OriginResume fuel fn i s ret send post))` by
