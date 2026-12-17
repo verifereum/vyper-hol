@@ -3,6 +3,7 @@ Theory bodyFullAbiDecodeCutStraightSlice
 Ancestors
   abiDecoderAppend abiDecoderArrayInit abiDecoderArrayLoopInit abiDecoderBulk
   abiDecoderBytesPhases abiDecoderClampedWord abiDecoderLoopCode abiDecoderLoopEmit
+  abiDecoderPrimitiveArrayMemoryInit
   abiDecoderArraySetupCode abiDecoderArraySetupInputs
   abiDecoderRecursiveLoopLayout abiDecoderRange exprSimAbiDecodeCompositePrefix
   exprSimAbiDecodeSiteCoverage exprSimAbiGasBridge fragExec emitHelperProps
@@ -69,8 +70,8 @@ Proof
   BETA_TAC >> strip_tac >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   Cases_on `dyn \/ dec_info_needs_clamp ei`
-  >- (drule_all abi_decode_loop_array_trace >> strip_tac >>
-      drule_all abi_decode_array_loop_init_shape >> strip_tac >>
+  >- (drule_all abi_decode_memory_loop_array_trace >> strip_tac >>
+      drule_all abi_decode_memory_array_loop_init_shape >> strip_tac >>
       drule cut_loop_closes >> simp[]) >>
   `dyn = F` by fs[] >> gvs[] >>
   drule_all abi_decoder_bulk_shape >> simp[EVERY_MEM]
@@ -108,9 +109,9 @@ Resume cut_before_straight_mutual[complex]:
   gvs[compile_abi_decode_to_buf_def, comp_bind_def, comp_ignore_bind_def] >>
   pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >>
   rename1 `emit_op ADD _ a = (_,p)` >>
-  rename1 `compile_abi_decode_range_check _ _ _ p = ((),q)` >>
+  rename1 `compile_abi_decode_end_check _ _ p = ((),q)` >>
   drule (BETA_RULE cut_emit_add) >> strip_tac >>
-  drule compile_abi_decode_range_check_fragment_shape >> strip_tac >>
+  drule compile_abi_decode_end_check_fragment_shape >> strip_tac >>
   `cs_extends p q` by
     (irule cs_extends_same_block >> gvs[inst_extends_def, IS_PREFIX_APPEND]) >>
   `cs_extends q b` by
