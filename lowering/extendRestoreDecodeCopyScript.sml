@@ -679,7 +679,7 @@ val split_copy_outputs =
               irule extend_copy_outputs_ignore, conj_tac] >>
        simp[] >> rpt gen_tac);
 
-Theorem extend_copy_outputs_memory_ops[local,simp]:
+Theorem extend_copy_outputs_memory_ops[simp]:
   extend_copy_outputs reserved (compile_copy_memory dst src nbytes) /\
   extend_copy_outputs reserved (compile_copy_memory_dynamic dst src len) /\
   extend_copy_outputs reserved (compile_with_byte_offset dst off) /\

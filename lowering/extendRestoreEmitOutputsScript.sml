@@ -75,6 +75,10 @@ val step_emit_outputs =
 fun chain_emit_outputs defs =
   rpt (step_emit_outputs >> BETA_TAC >> simp defs >> rpt gen_tac) >> simp defs;
 
+fun emit_outputs_cases defs =
+  rpt (FIRST [CHANGED_TAC (simp defs), step_emit_outputs, gen_tac, conj_tac,
+              disch_tac, IF_CASES_TAC, BasicProvers.TOP_CASE_TAC] >> BETA_TAC);
+
 Theorem extend_emit_alloc_buffer[simp]:
   extend_copy_outputs reserved (compile_alloc_buffer n)
 Proof
@@ -226,6 +230,120 @@ Theorem extend_emit_multi_exprs:
 Proof
   Induct_on `es` >> simp[compile_multi_exprs_def] >> rpt strip_tac >>
   split_emit_outputs [extend_emit_lower_value] >> metis_tac[extend_emit_lower_value]
+QED
+
+Theorem extend_emit_array_subscript:
+  (!x. extend_copy_outputs reserved (loader x)) ==>
+  extend_copy_outputs reserved
+    (compile_array_subscript arr idx dyn static_count scale sz signed_idx loader)
+Proof
+  strip_tac >> Cases_on `dyn` >> Cases_on `signed_idx` >>
+  simp[compile_array_subscript_def] >> chain_emit_outputs []
+QED
+
+Theorem extend_emit_concat:
+  (!ty e. extend_copy_outputs reserved (cfn ce ty e)) ==>
+  !es dst infos off. extend_copy_outputs reserved (compile_concat cfn ce es dst infos off)
+Proof
+  strip_tac >> Induct >> simp[compile_concat_def] >> rpt gen_tac >>
+  Cases_on `infos` >> simp[compile_concat_def] >> PairCases_on `h'` >>
+  Cases_on `h'0` >> simp[compile_concat_def] >> chain_emit_outputs [extend_emit_lower_value]
+QED
+
+Theorem extend_emit_tuple:
+  (!ty e. extend_copy_outputs reserved (cfn ce ty e)) ==>
+  !es tys dst off. extend_copy_outputs reserved (compile_make_tuple cfn ce es tys dst off)
+Proof
+  strip_tac >> Induct >> simp[compile_make_tuple_def] >> rpt gen_tac >>
+  Cases_on `tys` >> simp[compile_make_tuple_def] >> chain_emit_outputs []
+QED
+
+Theorem extend_emit_array:
+  (!ty e. extend_copy_outputs reserved (cfn ce ty e)) ==>
+  extend_copy_outputs reserved (compile_make_array cfn ce es ty sz len_word dst)
+Proof
+  strip_tac >>
+  `!xs idx. extend_copy_outputs reserved
+    (compile_make_array_elems cfn ce xs ty sz len_word dst idx)` suffices_by
+    (strip_tac >> simp[compile_make_array_def] >> chain_emit_outputs []) >>
+  Induct >> simp[compile_make_array_elems_def, extend_copy_outputs_bind,
+                 extend_copy_outputs_ignore]
+QED
+
+Theorem extend_emit_struct:
+  (!ty e. extend_copy_outputs reserved (cfn ce ty e)) ==>
+  !fields dst off. extend_copy_outputs reserved (compile_struct_lit cfn ce ty fields dst off)
+Proof
+  strip_tac >> Induct >> simp[compile_struct_lit_def] >> rpt gen_tac >>
+  PairCases_on `h` >> simp[compile_struct_lit_def] >> chain_emit_outputs []
+QED
+
+Theorem extend_emit_store_byte_chunks[local,simp]:
+  !dst bytes off. extend_copy_outputs reserved (compile_store_byte_chunks dst bytes off)
+Proof
+  recInduct compile_store_byte_chunks_ind >> simp[compile_store_byte_chunks_def] >>
+  rpt strip_tac >> chain_emit_outputs []
+QED
+
+Theorem extend_emit_bytelike[simp]:
+  extend_copy_outputs reserved (compile_bytelike_literal bytes max_len)
+Proof
+  simp[compile_bytelike_literal_def] >> chain_emit_outputs []
+QED
+
+Theorem extend_emit_literal[simp]:
+  extend_copy_outputs reserved (compile_literal_vv ty lit)
+Proof
+  Cases_on `lit` >> simp[compile_literal_vv_def] >>
+  emit_outputs_cases [extend_copy_outputs_bind] >>
+  Cases_on `b` >> simp[compile_literal_vv_def]
+QED
+
+Theorem extend_emit_convert_helpers[local,simp]:
+  extend_copy_outputs reserved (load_bytestring_as_word v opc) /\
+  extend_copy_outputs reserved (compile_int_clamp signed bits v) /\
+  extend_copy_outputs reserved (compile_bytestring_widen_copy dst_sz v src_sz)
+Proof
+  simp[load_bytestring_as_word_def, compile_int_clamp_def,
+       compile_bytestring_widen_copy_def] >> emit_outputs_cases []
+QED
+
+Theorem extend_emit_convert[simp]:
+  extend_copy_outputs reserved (compile_type_convert v conv)
+Proof
+  Cases_on `conv` >> simp[compile_type_convert_def] >>
+  emit_outputs_cases [] >> PairCases_on `x` >> simp[] >> chain_emit_outputs []
+QED
+
+Theorem extend_emit_basic_exprs[simp]:
+  extend_copy_outputs reserved (compile_name_vv ce ty id) /\
+  extend_copy_outputs reserved (compile_bytestring_hash off) /\
+  extend_copy_outputs reserved (compile_neg v ty) /\
+  extend_copy_outputs reserved (compile_dynarray_pop base_op scale elem ctor imm loc) /\
+  extend_copy_outputs reserved (compile_env_var ev)
+Proof
+  rpt conj_tac
+  >- (simp[compile_name_vv_def] >> emit_outputs_cases [])
+  >- (simp[compile_bytestring_hash_def] >> chain_emit_outputs [])
+  >- (Cases_on `type_bounds ty` >> simp[compile_neg_def] >> chain_emit_outputs [])
+  >- (simp[compile_dynarray_pop_def] >> emit_outputs_cases []) >>
+  Cases_on `ev` >> simp[compile_env_var_def] >> emit_outputs_cases []
+QED
+
+Theorem extend_emit_attr:
+  extend_copy_outputs reserved (cfn ce ty e) ==>
+  extend_copy_outputs reserved (compile_attribute cfn ce ret_ty ty e field_name)
+Proof
+  strip_tac >> simp[compile_attribute_def] >> chain_emit_outputs []
+QED
+
+Theorem extend_emit_materialize[simp]:
+  extend_copy_outputs reserved (compile_materialize_vv ce ty v) /\
+  extend_copy_outputs reserved (compile_snapshot_vv ce copy v)
+Proof
+  `!t. extend_copy_outputs reserved (compile_materialize_vv ce t v)` by
+    (gen_tac >> simp[compile_materialize_vv_def] >> emit_outputs_cases []) >>
+  simp[compile_snapshot_vv_def] >> emit_outputs_cases []
 QED
 
 Theorem extend_emit_abi_encode_static[simp]:
