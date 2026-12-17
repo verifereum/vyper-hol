@@ -1,0 +1,172 @@
+Theory dftCreateEndpointTexts
+Ancestors
+  dftFinitePacket dftCreateHaltPrefix dftGasAheadDefs ptrDiscipline
+  alist rich_list list sorting
+
+val packet_window_gas_keys = ``
+  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
+    (JointConfig stk PG G tn fn inst s oms om hs h) raw_slots sites unused /\
+  FLOOKUP blocks (p,d) =
+    SOME (bb,bt,ps,xs,ys,sched,in_state,h0,body_entry,pos,OK s,F,NONE) /\
+  keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))) /\
+  wkeys = FILTER (\key. MEM key keys)
+        (MAP (\i. (p,d,i.inst_id))
+          (FILTER (\i. i.inst_opcode = GAS)
+            (FST (SPLITP (\i. i.inst_opcode = INVOKE) (DROP pos ys))))) ==>
+  ALL_DISTINCT wkeys /\ EVERY (\key. ~MEM key (MAP FST obs)) wkeys /\
+  (IS_SOME body_entry ==>
+     wkeys = MAP (\i. (p,d,i.inst_id))
+           (FILTER (\i. i.inst_opcode = GAS)
+             (FST (SPLITP (\i. i.inst_opcode = INVOKE) (DROP pos ys)))))
+``;
+
+val reserved_mask = ``
+  ALL_DISTINCT keys /\ ALL_DISTINCT (MAP FST obs) /\
+  raw_slots = MAP (ALOOKUP obs) keys /\
+  PERM (MAP (\(key,slot). (key,THE slot))
+    (FILTER (\(key,slot). IS_SOME slot) (ZIP (keys,raw_slots)))) obs /\
+  ALL_DISTINCT wkeys /\ EVERY (\key. ~MEM key (MAP FST obs) /\ MEM key keys) wkeys /\
+  n = MIN (LENGTH wkeys) (LENGTH unused) /\
+  resv = ZIP (TAKE n wkeys,TAKE n unused) /\
+  slots = MAP (ALOOKUP (obs ++ resv)) keys ==>
+  LENGTH slots = LENGTH raw_slots /\
+  ALL_DISTINCT (MAP FST (obs ++ resv)) /\
+  PERM (MAP (\(key,slot). (key,THE slot))
+    (FILTER (\(key,slot). IS_SOME slot) (ZIP (keys,slots)))) (obs ++ resv) /\
+  PERM (MAP THE (FILTER IS_SOME slots) ++ DROP n unused)
+       (MAP THE (FILTER IS_SOME raw_slots) ++ unused) /\
+  !raw. LIST_REL (\slot w. slot = NONE \/ slot = SOME w) slots raw ==>
+    LIST_REL (\slot w. slot = NONE \/ slot = SOME w) raw_slots raw /\
+    !key. ALOOKUP (obs ++ ZIP (keys,raw)) key =
+          ALOOKUP (obs ++ resv ++ ZIP (keys,raw)) key
+``;
+
+val reserved_gas_agree = ``
+  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
+    (JointConfig stk PG G tn fn inst s oms om hs h) raw_slots sites unused /\
+  FLOOKUP blocks (p,d) =
+    SOME (bb,bt,ps,xs,ys,sched,in_state,h0,SOME (be,hbe),pos,OK s,F,NONE) /\
+  keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))) /\
+  wkeys = FILTER (\key. MEM key keys)
+        (MAP (\i. (p,d,i.inst_id))
+          (FILTER (\i. i.inst_opcode = GAS)
+            (FST (SPLITP (\i. i.inst_opcode = INVOKE) (DROP pos ys))))) /\
+  n = MIN (LENGTH wkeys) (LENGTH unused) /\
+  resv = ZIP (TAKE n wkeys,TAKE n unused) /\
+  LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+    (MAP (ALOOKUP (obs ++ resv)) keys) raw /\
+  orc = (\key. case ALOOKUP (obs ++ ZIP (keys,raw)) key of
+                 NONE => 0w | SOME w => w) ==>
+  (!bb' m.
+     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb' /\
+     s.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH s.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions))))
+               s.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r) /\
+  (LENGTH wkeys <= LENGTH unused ==> !budget. gas_ahead_agree_upto orc p d fn s budget)
+``;
+
+val prefix_create_fields = ``
+  ALL_DISTINCT (sp ++ i::ss) /\ PERM (consumed ++ (a ++ i::b)) (sp ++ i::ss) /\
+  EVERY included sp /\ EVERY included consumed /\
+  EVERY (\x. ~is_terminator x.inst_opcode) a /\
+  (!x z. id_before (sp ++ i::ss) x z /\ id_before (consumed ++ (a ++ i::b)) z x ==>
+         dft_gas_swap_pair x z /\ inst_wf x /\ inst_wf z) /\
+  inv_ev_ftrace orc p d C (FILTER included (sp ++ i::ss)) s0 u /\
+  inv_ev_ftrace orc p d C consumed s0 r /\ inv_memory_observation i.inst_opcode ==>
+  ?sr ra.
+    inv_ev_ftrace orc p d C sp s0 sr /\
+    inv_ev_ftrace orc p d C
+       (FILTER (\x. (included x \/ x.inst_opcode = NOP) /\
+                    ~MEM x.inst_opcode [ASSERT; ASSERT_UNREACHABLE]) a) r ra /\
+    (!op. MEM op i.inst_operands ==> eval_operand op sr = eval_operand op ra) /\
+    sr.vs_initial_fmp = ra.vs_initial_fmp /\ sr.vs_current_bb = ra.vs_current_bb /\
+    sr.vs_call_entry_fmp = ra.vs_call_entry_fmp /\ sr.vs_call_ctx = ra.vs_call_ctx /\
+    LENGTH sr.vs_requests <=
+      LENGTH ra.vs_requests +
+      LENGTH (FILTER (\x. MEM x.inst_opcode [CREATE; CREATE2])
+                (FILTER (\x. ~MEM x (consumed ++ a)) sp)) /\
+    (MEM i.inst_opcode [CREATE; CREATE2] ==>
+       sr.vs_outcomes = ra.vs_outcomes /\ sr.vs_requests = ra.vs_requests /\
+       sr.vs_memory = ra.vs_memory /\ sr.vs_accounts = ra.vs_accounts /\
+       sr.vs_transient = ra.vs_transient)
+``;
+
+val create_request_tie = ``
+  ALL_DISTINCT (sp ++ i::ss) /\ PERM (consumed ++ (a ++ i::b)) (sp ++ i::ss) /\
+  EVERY included sp /\ EVERY included consumed /\
+  EVERY (\x. ~is_terminator x.inst_opcode) a /\
+  (!x z. id_before (sp ++ i::ss) x z /\ id_before (consumed ++ (a ++ i::b)) z x ==>
+         dft_gas_swap_pair x z /\ inst_wf x /\ inst_wf z) /\
+  inv_ev_ftrace orc p d C (FILTER included (sp ++ i::ss)) s0 u /\
+  inv_ev_ftrace orc p d C consumed s0 r /\
+  MEM i.inst_opcode [CREATE; CREATE2] /\
+  inv_ev_ftrace orc p d C sp s0 sr /\
+  step_inst fuel C i sr = OK post /\
+  LENGTH sr.vs_requests = k /\ k < LENGTH post.vs_requests ==>
+  ?ra v.
+    inv_ev_ftrace orc p d C
+       (FILTER (\x. (included x \/ x.inst_opcode = NOP) /\
+                    ~MEM x.inst_opcode [ASSERT; ASSERT_UNREACHABLE]) a) r ra /\
+    step_inst fuel' C' i ra = OK v /\
+    LENGTH ra.vs_requests = k /\
+    v.vs_requests = post.vs_requests /\ v.vs_outcomes = post.vs_outcomes /\
+    request_agree_except D (EL k post.vs_requests) (EL k v.vs_requests)
+``;
+
+val () = List.app (fn statement =>
+  if type_of statement = bool then () else raise Fail "Expected a proposition")
+  [packet_window_gas_keys, reserved_mask, reserved_gas_agree,
+   prefix_create_fields, create_request_tie];
+
+fun hypotheses statement = strip_conj (fst (dest_imp statement));
+
+val () =
+  if aconv (List.nth (hypotheses packet_window_gas_keys, 3))
+           (List.nth (hypotheses reserved_gas_agree, 3))
+  then () else raise Fail "Window keys differ between texts";
+
+val () =
+  let
+    val (old_ante, old_body) = dest_imp (concl (SPEC_ALL create_halt_reference_prefix_fields))
+    val (new_ante, new_body) = dest_imp prefix_create_fields
+    val (old_vars, old_inner) = strip_exists old_body
+    val (new_vars, new_inner) = strip_exists new_body
+    val old_conjs = strip_conj old_inner
+    val new_conjs = strip_conj new_inner
+    val shared = length old_conjs - 1
+    val (old_guard, old_fields) = dest_imp (last old_conjs)
+    val (new_guard, new_fields) = dest_imp (last new_conjs)
+  in
+    if aconv old_ante new_ante andalso
+       ListPair.allEq (uncurry aconv) (old_vars, new_vars) andalso
+       length new_conjs = length old_conjs andalso
+       ListPair.allEq (uncurry aconv) (List.take (old_conjs, shared),
+                                       List.take (new_conjs, shared)) andalso
+       aconv old_guard new_guard andalso
+       aconv old_fields (hd (strip_conj new_fields))
+    then () else raise Fail "Strengthened text is not the old statement plus field equalities"
+  end;
+
+val () =
+  let
+    val old_hyps = hypotheses (concl (SPEC_ALL create_halt_reference_prefix_fields))
+    val shared = List.take (old_hyps, length old_hyps - 1)
+  in
+    if ListPair.allEq (uncurry aconv)
+         (shared, List.take (hypotheses create_request_tie, length shared))
+    then () else raise Fail "Corollary hypotheses do not extend the prefix lemma's"
+  end;
