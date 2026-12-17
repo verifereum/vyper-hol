@@ -6,12 +6,6 @@ Ancestors venomWfProps concretizePtrEndpointOrigin concretizePtrOwnerSeeds
   concretizePtrChronologicalHistory concretizePtrLifetime venomInst ptrDiscipline
   list rich_list finite_map
 
-Theorem ptr_list_split[local]:
-  !i h. i < LENGTH h ==> h = TAKE i h ++ [EL i h] ++ DROP (SUC i) h
-Proof
-  Induct >> Cases >> simp[listTheory.APPEND, listTheory.TAKE_def, listTheory.DROP_def]
-QED
-
 Theorem ptr_endpoint_actual_protected_history:
   ptr_chrono_history vs C h endpoint /\ vs.vs_allocas = FEMPTY /\
   o1_ctx_shape C /\
