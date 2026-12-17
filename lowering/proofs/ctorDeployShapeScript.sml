@@ -205,45 +205,6 @@ QED
 
 (* ===== The lowered unit ===== *)
 
-(* The entry function of run_deploy_lowering is the generator's entry
-   blocks, whose instructions are entry code (lowered_inst_ok F): no PARAM.
-   The prefix is run_deploy_lowering_source_unit_ok's. *)
-Theorem run_deploy_lowering_entry_no_params[local]:
-  !has_constructor rpolicy runtime_bytecode immutables_len constructor_args
-   data_size ctor_internal_fns cenv body is_payable is_nonreentrant nkey
-   use_transient unit.
-    run_deploy_lowering has_constructor rpolicy runtime_bytecode immutables_len
-      constructor_args data_size ctor_internal_fns cenv body is_payable
-      is_nonreentrant nkey use_transient "__deploy" = SOME unit /\
-    (has_constructor ==>
-      cenv_static_ok cenv /\ cenv.ce_return_pc = NONE /\
-      ~supported_stmts_expr_exists expr_shape_root body) /\
-    (~has_constructor ==> ctor_internal_fns = []) /\
-    EVERY internal_fn_shape_ok ctor_internal_fns /\
-    EVERY (\d. internal_label_ok (FST d))
-      (internal_fn_descriptors ctor_internal_fns) /\
-    ALL_DISTINCT (MAP FST (internal_fn_descriptors ctor_internal_fns)) ==>
-    EVERY (\inst. ~is_param_opcode inst.inst_opcode)
-      (fn_insts (HD unit.cu_context.ctx_functions))
-Proof
-  rpt gen_tac >> strip_tac >>
-  `expr_shape_root_mode F = (\e. F)` by simp[FUN_EQ_THM, expr_shape_root_mode_def] >>
-  `!ce. cenv_static_ok ce ==> cenv_static_mode_ok F ce` by
-    (rpt strip_tac >>
-     gvs[cenv_static_ok_def, cenv_static_mode_ok_def, EVERY_MEM, supported_exists_false] >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `!ss. ~supported_stmts_expr_exists (expr_shape_root_mode F) ss` by
-    (gen_tac >> irule (cj 2 dynamic_raw_stmt_shape) >>
-     simp[FUN_EQ_THM, expr_shape_root_mode_def, expr_raw_shape_root_mode_def]) >>
-  `EVERY (internal_fn_shape_mode_ok F) ctor_internal_fns` by
-    (gvs[EVERY_MEM, pairTheory.FORALL_PROD, internal_fn_shape_ok_def,
-         internal_fn_shape_mode_ok_def] >> metis_tac[]) >>
-  drule (SIMP_RULE bool_ss [] (Q.INST [`static` |-> `F`]
-    run_deploy_lowering_source_unit_ok_mode)) >>
-  impl_tac >- metis_tac[] >>
-  simp[]
-QED
-
 Theorem checked_deploy_internal_function_names[local]:
   check_contract T layouts addr [(NONE,tops)] = SOME art ==>
   ALL_DISTINCT (supported_internal_function_names tops)
@@ -411,17 +372,6 @@ Proof
   irule unit_entry_no_params_from_first >> simp[] >>
   drule lower_vyper_deploy_unit_context_ok >>
   simp[lowering_context_ok_def, ctx_fn_names_def]
-QED
-
-Theorem lower_vyper_deploy_unit_o1_shape_extras_static[local]:
-  !tops rpolicy runtime_bc unit am tx.
-    lower_vyper_deploy_unit tops rpolicy runtime_bc = SOME unit /\
-    deploy_source_ok tops am tx /\
-    ~deploy_dalloca_form_occurs expr_raw_shape_root tops ==>
-    o1_source_unit_ok unit /\ unit_entry_no_params unit
-Proof
-  metis_tac[lower_vyper_deploy_unit_dynamic_source_unit_shape, deploy_source_ok_def,
-            deploy_typing_ok_def]
 QED
 
 Theorem lower_vyper_deploy_unit_source_shape_raw_call_calldata:
