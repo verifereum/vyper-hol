@@ -42,6 +42,36 @@ Proof
   qspec_then `s.vs_fmp` assume_tac w2n_lt >> gvs[]
 QED
 
+Theorem fmp_mem_value_range:
+  fmp_sites_ok sm fmp0 raw0 lo raw_fmp /\ lo < dimword (:256) /\
+  fmp_value_rel sm (op_prov G op) {} x y /\
+  (len <> 0 /\ (ceiling < w2n x+len \/ op_prov G op <> NONE) ==>
+   ?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\
+     b <= w2n x /\ w2n x+len <= b+z) ==>
+  len=0 \/ (w2n x=w2n y /\ w2n x+len<=ceiling) \/
+  (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
+    j+len<=z /\ w2n x=b+j /\ w2n y=c+j)
+Proof
+  strip_tac >> Cases_on `len=0` >> simp[] >>
+  Cases_on `op_prov G op = NONE`
+  >- (gvs[fmp_value_rel_def] >>
+      `x=y` by metis_tac[ld_value_agree_clean] >> gvs[] >>
+      Cases_on `ceiling < w2n x+len` >> gvs[] >>
+      gvs[op_prov_def]) >>
+  `?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\
+     b <= w2n x /\ w2n x+len <= b+z` by metis_tac[] >>
+  gvs[op_prov_def, fmp_value_rel_def, ld_value_agree_pointer,
+      FLOOKUP_fmp_ld_sites, AllCaseEqs()] >>
+  rename1 `FLOOKUP sm (b,z) = SOME (c,id)` >>
+  `b+z < dimword (:256) /\ c+z < dimword (:256)` by
+    (fs[fmp_sites_ok_def] >> metis_tac[w2n_lt, arithmeticTheory.LESS_EQ_LESS_TRANS]) >>
+  `w2n (x+n2w c-n2w b) = c+(w2n x-b)` by
+    (irule lower_dload_translate_endpoint >> simp[] >>
+     qexists_tac `z` >> simp[]) >>
+  disj2_tac >> qexistsl_tac [`(b,z)`,`b`,`c`,`z`,`w2n x-b`] >>
+  simp[FLOOKUP_fmp_ld_sites]
+QED
+
 Theorem fmp_mem_operand_range_point:
   wf_function fn /\ make_ssa_input_ok fn /\ active_inst fn inst s /\
   fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts /\
@@ -56,23 +86,12 @@ Theorem fmp_mem_operand_range_point:
      (?id b c z j. FLOOKUP (fmp_ld_sites sm) id = SOME (b,c,z) /\
        j+len<=z /\ w2n x=b+j /\ w2n y=c+j))
 Proof
-  strip_tac >>
-  drule_all fmp_stage_operand_point >> simp[] >> strip_tac >>
-  qexists_tac `y` >> simp[] >> Cases_on `len=0` >> simp[] >>
-  Cases_on `op_prov G op`
-  >- (`x=y` by metis_tac[fmp_mem_value_clean] >> gvs[] >>
-      Cases_on `ceiling < w2n x+len` >> gvs[op_prov_def]) >>
-  `?v b z. op = Var v /\ FLOOKUP G v = SOME (b,z) /\
-     b <= w2n x /\ w2n x+len <= b+z` by metis_tac[optionTheory.NOT_SOME_NONE] >>
-  `z <> 0` by decide_tac >>
-  gvs[op_prov_def, fmp_value_rel_def, ld_value_agree_pointer] >>
-  drule_all fmp_mem_sites_bounds >> strip_tac >> gvs[] >>
-  `b+z < dimword (:256) /\ c+z < dimword (:256)` by
-    metis_tac[fmp_mem_sites_bounds] >>
-  `w2n (x+n2w c-n2w b) = c+(w2n x-b)` by
-    (irule lower_dload_translate_endpoint >> simp[] >>
-     qexists_tac `z` >> simp[]) >>
-  disj2_tac >> qexistsl_tac [`(b,z)`,`b`,`c`,`z`,`w2n x-b`] >> simp[]
+  strip_tac >> drule_all fmp_stage_operand_point >> simp[] >> strip_tac >>
+  `fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp /\ lo < dimword (:256)` by
+    (drule fmp_mem_frontier_bound >> fs[fmp_stage_rel_def]) >>
+  qexists_tac `y` >> conj_tac >- asm_rewrite_tac[] >>
+  drule_all fmp_mem_value_range >>
+  simp[arithmeticTheory.ADD_COMM]
 QED
 
 Theorem fmp_mem_write_operand_range_point:
