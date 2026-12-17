@@ -1,7 +1,7 @@
 Theory fmpStageBlockSimEntryAssembly
 Ancestors
   fmpSourceRestoreCertificate[qualified] fmpRestoreErase[qualified]
-  fmpStageRel fmpStageBlockSimEntryPhis fmpStageBlockSimEntryLedger
+  fmpStageRel fmpStageFocus fmpStageBlockSimEntryPhis fmpStageBlockSimEntryLedger
   fmpStageBlockSimEntryShape words
   contextCodegenRel venomExecProofs fmpEntryRootPhase fmpStageFmpStepsLive
   fmpLowerSequenceExec fmpStepSupply
@@ -1117,7 +1117,7 @@ Proof
   simp[fmp_env_rel_def] >> metis_tac[]
 QED
 
-Theorem fmp_entry_root_destination_frame_erased[local]:
+Theorem fmp_entry_root_destination_frame_at[local]:
   wf_function fn /\ all_reachable fn /\
   fmp_stage_lowered infos ctx runner fn fn' /\ fn_is_context_entry ctx fn /\
   lookup_block lbl fn.fn_blocks = SOME bb /\ lbl <> (HD fn.fn_blocks).bb_label /\
@@ -1132,7 +1132,8 @@ Theorem fmp_entry_root_destination_frame_erased[local]:
     (fmp_erased_index bb.bb_instructions (phi_prefix_length bb.bb_instructions))) G1 tv1 s u /\
   fmp_entry_floor_witness infos ctx runner fn fn' fmp0 lbl seed /\
   fmp0 <= seed /\ seed <= raw0 ==>
-  fmp_frame_rel FEMPTY fmp0 raw0 raw0 fmp0 seed F fn fn' PG G1 tv1 s t1
+  fmp_frame_rel_at infos ctx runner seed FEMPTY fmp0 raw0 raw0 fmp0 seed F
+    fn fn' PG G1 tv1 s t1
 Proof
   (strip_tac >>
   `fmp_stage_roots infos ctx fn <> [] /\ fn.fn_fmp_signature = NONE` by
@@ -1163,11 +1164,10 @@ Proof
     (strip_assume_tac o SRULE [fmp_frame_rel_def, LET_THM]) >>
   qpat_x_assum `s = _` (strip_assume_tac o SRULE [venom_state_component_equality, jump_to_def]) >>
   qpat_x_assum `u = _` (strip_assume_tac o SRULE [venom_state_component_equality, jump_to_def]) >>
-  simp[fmp_frame_rel_def, fmp_frame_rel_def] >> qexistsl [`infos`, `ctx`, `runner`] >>
+  simp[fmp_frame_rel_at_def] >>
   Cases_on `fmp_stage_roots infos ctx fn` >>
   fs[update_var_def, fmp_params_rel_def, fmp_frame_covers_def, fmp_ledger_link_def,
-     lookup_var_def, FLOOKUP_UPDATE, FLOOKUP_EMPTY, fmp_stage_frontier_def, fmp_frontier_rel_def] >>
-  qexists `seed` >> simp[])
+     lookup_var_def, FLOOKUP_UPDATE, FLOOKUP_EMPTY, fmp_stage_frontier_def, fmp_frontier_rel_def])
 QED
 
 
@@ -1222,7 +1222,8 @@ Theorem fmp_entry_root_destination_frame:
   fmp_frame_rel FEMPTY fmp0 raw0 raw0 fmp0 seed F fn fn' PG G1 tv1 s t1
 Proof
   strip_tac >> drule_all fmp_entry_phi_env_erased >> strip_tac >>
-  drule_all fmp_entry_root_destination_frame_erased >> simp[]
+  drule_all fmp_entry_root_destination_frame_at >>
+  metis_tac[fmp_frame_rel_at_iff]
 QED
 
 Theorem fmp_entry_jump_drop_frame:
@@ -1318,8 +1319,10 @@ Proof
   drule_all (Q.INST [`fmp0` |-> `fmp0`, `raw` |-> `fmp`, `t` |-> `u`]
     (INST_TYPE [alpha |-> ``:venom_state``] fmp_run_entry_jump_root)) >> strip_tac >>
   qpat_x_assum `sm = FEMPTY` SUBST_ALL_TAC >>
-  drule_all fmp_entry_root_destination_frame_erased >> strip_tac >>
-  drule_all fmp_entry_root_destination_frame_erased >> strip_tac >>
+  drule_all fmp_entry_root_destination_frame_at >> strip_tac >>
+  `fmp_frame_rel FEMPTY fmp0 (w2n fmp) (w2n fmp) fmp0 seed F fn fn' PG
+    (entry_prov fn (jump_to lbl sb) G) (entry_taint_vars fn (jump_to lbl sb) tn).t_var s t1` by
+    metis_tac[fmp_frame_rel_at_iff] >>
   qexistsl_tac [`t1`, `seed`] >> simp[] >>
   conj_tac
   >- (qpat_assum `fmp_entry_floor_witness _ _ _ _ _ _ _ _`
