@@ -292,12 +292,21 @@ Theorem dft_create_halt_core:
        [] => 0w
      | r :: _ => r) /\
   LENGTH t.vs_requests <= k /\ ~lowered_mem_fact eom C' fn' inst t ==>
-  ?bb j. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
-         create_halt_run (lowered_mem_fact eom C') fn' bb j {}
-           (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t;
-                     vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>)
+  ?bb. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
+    create_halt_exempt (lowered_mem_fact eom C') fn'
+      (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t;
+                vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>)
 Proof
   strip_tac >>
+  `?bb j. lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
+          create_halt_run (lowered_mem_fact eom C') fn' bb j {}
+            (t with <|vs_gas_readings := t.vs_gas_readings ++ gas_pad orc p d bb t;
+                      vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes|>)` suffices_by
+    (disch_then (qx_choosel_then [`bb`, `j`] strip_assume_tac) >>
+     `~(t with vs_gas_readings := s.vs_gas_readings).vs_call_ctx.cc_static` by
+       metis_tac[inv_ev_reachable_nonstatic] >>
+     qexists_tac `bb` >> fs[create_halt_exempt_def, venom_state_fupdcanon] >>
+     qexists_tac `j` >> simp[]) >>
   qabbrev_tac `tOracle = t with vs_gas_readings := s.vs_gas_readings` >>
   `inst_mem_ranges inst tOracle = inst_mem_ranges inst t` by
     (irule supply_inst_mem_ranges_cong >> simp[Abbr `tOracle`] >>
