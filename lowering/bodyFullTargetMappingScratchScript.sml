@@ -6,7 +6,7 @@ Ancestors
   emitHelper context compileEnv pair fragExec
   bodyPtrDefs loweringStateRelDefs venomState venomInst
   finite_map words pred_set list rich_list ASCIInumbers freshWrites
-  ptrDiscipline fragGasCopyLoop venomExecSemantics loweringPosts venomMemDefs bodyMemoryDefs
+  ptrDiscipline ghostSitePlacement fragGasCopyLoop venomExecSemantics loweringPosts venomMemDefs bodyMemoryDefs
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
 
 Theorem mapping_scratch_runtime_restore:
@@ -53,6 +53,7 @@ Theorem mapping_slot_full_run_kept:
     alloca_history func t /\ allocas_from lo t /\
     s.vs_alloca_next <= t.vs_alloca_next /\
     ctor_immutable_kept lo [] cenv cx s tn t tm /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx HG t) /\
     (!H. P H ==>
        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) []
           (OK t,HG,tm) /\
@@ -71,7 +72,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by
     (qpat_assum `stmt_state_rel H0 ctx func cenv cx es s`
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
-  drule_all (INST_TYPE [beta |-> alpha] alloc_buffer_origin_ptr_path) >>
+  drule_all (INST_TYPE [beta |-> alpha] alloc_buffer_origin_ptr_path_exact) >>
   disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`] strip_assume_tac) >>
   suspend "tail"
 QED
@@ -171,7 +172,8 @@ Resume mapping_slot_full_run_kept[frames]:
   `u with <|vs_vars := t.vs_vars; vs_memory := t.vs_memory|> = t` by
     (irule mapping_scratch_runtime_restore >> metis_tac[]) >>
   `u.vs_current_bb = t.vs_current_bb /\
-   u.vs_inst_idx = t.vs_inst_idx /\ u.vs_labels = t.vs_labels` by
+   u.vs_inst_idx = t.vs_inst_idx /\ u.vs_labels = t.vs_labels /\
+   u.vs_initial_fmp = t.vs_initial_fmp /\ u.vs_alloca_next = t.vs_alloca_next` by
     (qpat_assum `u with <|vs_vars := _; vs_memory := _|> = t`
       (SUBST1_TAC o SYM) >> simp[]) >>
   conj_tac >- metis_tac[] >>
@@ -258,6 +260,7 @@ Resume mapping_slot_full_run_kept[runtime]:
   conj_tac >- (simp[allocas_from_def] >> metis_tac[allocas_from_def]) >>
   conj_tac >- simp[] >>
   conj_tac >- suspend "immutable_frame" >>
+  conj_tac >- suspend "placement" >>
   gen_tac >> disch_tac >>
   qpat_assum `!H. P H ==> gas_origin_ptr_path _ _ _ _ /\ _` drule >>
   strip_tac >>
@@ -268,6 +271,20 @@ Resume mapping_slot_full_run_kept[runtime]:
 QED
 Resume mapping_slot_full_run_kept[immutable_frame]:
   simp[ctor_immutable_kept_def]
+QED
+Resume mapping_slot_full_run_kept[placement]:
+  PURE_REWRITE_TAC [ghost_sites_placed_inst_idx] >> strip_tac >>
+  `ghost_sites_placed ctx G' t` by res_tac >>
+  qpat_assum `HG = DRESTRICT _ _` (fn th => PURE_REWRITE_TAC [th]) >>
+  irule ghost_sites_placed_restrict >>
+  PURE_REWRITE_TAC [ghost_sites_placed_def] >> rpt gen_tac >>
+  simp[FLOOKUP_UPDATE] >> IF_CASES_TAC >> simp[] >> strip_tac
+  >- (qpat_assum `ghost_sites_placed ctx G' t`
+        (mp_tac o Q.SPECL [`q`, `root`, `cap`] o REWRITE_RULE [ghost_sites_placed_def]) >>
+      simp[] >> metis_tac[]) >>
+  qpat_x_assum `ghost_sites_placed ctx G' t`
+    (mp_tac o Q.SPECL [`x`, `b`, `sz`] o REWRITE_RULE [ghost_sites_placed_def]) >>
+  simp[]
 QED
 Finalise mapping_slot_full_run_kept
 

@@ -3,7 +3,7 @@ Ancestors
   bodyFullTargetDefs gasOutcomeFull gasOutcomeFullMods[qualified] fragGasOriginPtr targetSubscriptMapping
   targetSubscriptSplit bodyPtrDefs gasContext targetPlaceSimDefs
   vyperStorageTrace vyperStorageFootprint vyperInterpreter vyperState
-  loweringPosts exprLoweringProps vyperStorage compileEnv gasSummary
+  ptrDiscipline loweringPosts exprLoweringProps vyperStorage compileEnv gasSummary
 
 Theorem mapping_extension_full_outcome:
   extend_place cx (HashMapRef tr base_slot kt vt) (ValueSubscript v) mid2 = (res,ee) /\
@@ -17,6 +17,7 @@ Theorem mapping_extension_full_outcome:
   t.vs_current_bb = sb.cs_current_bb /\
   t.vs_inst_idx = LENGTH sb.cs_current_insts /\
   alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+  ghost_sites_placed ctx G t /\
   wb_frame cenv es mid2 sa s0 t /\
   ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
   ctor_immutable_kept lo accesses cenv cx s0 tn0 t tn /\
@@ -35,6 +36,7 @@ Theorem mapping_extension_full_outcome:
       t.vs_current_bb = sb.cs_current_bb /\
       t.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+      ghost_sites_placed ctx G t /\
       ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
       target_ptr_ok cenv pv'
         (slot,SOME (slot_loc tr),SOME (value_type_place vt)) G tn t /\

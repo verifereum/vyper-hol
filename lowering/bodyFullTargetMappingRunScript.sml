@@ -3,7 +3,7 @@ Ancestors
   bodyFullTargetMappingKey bodyFullTargetMappingScratch targetSubscriptMapping
   exprOperandVar exprSimWordArgs exprSimProps exprSimMapKey
   bodyPtrDefs loweringPosts exprLoweringProps fragGasOriginPtr
-  bodyFullUnwrapRun ptrDiscipline loweringStateRelDefs
+  bodyFullUnwrapRun ptrDiscipline ghostSitePlacement loweringStateRelDefs
   bodyFullHashKeccakFixed[qualified,ignore_grammar]
   allocaHistory venomState compileEnv finite_map words pred_set list pair fragExec
 
@@ -49,6 +49,7 @@ Theorem mapping_suffix_full_run_kept:
     alloca_history func t /\ allocas_from lo t /\
     s.vs_alloca_next <= t.vs_alloca_next /\
     ctor_immutable_kept lo [] cenv cx s tn t tm /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx HG t) /\
     (!H. P H ==>
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,HG,tm) /\
       stmt_state_rel H ctx func cenv cx es t /\
