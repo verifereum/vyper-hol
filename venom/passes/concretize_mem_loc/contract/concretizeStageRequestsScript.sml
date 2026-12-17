@@ -6,7 +6,7 @@
  *)
 Theory concretizeStageRequests
 Ancestors
-  concretizeStageSim o1RequestContract o1PassContract ptrDiscipline
+  concretizeStageSim dfgDefs fmpRestoreCheck o1RequestContract o1PassContract ptrDiscipline
   unitMemInv concretizeMemLocDefs venomPassDispatcher cfgWf
   concretizeLayoutStageSimulation concretizeLayoutCorridorRequests
   concretizeLayoutRequestRelations concretizeLayoutRequestRun
@@ -39,6 +39,7 @@ Theorem layout_stage_request_finite_abort_headroom_static[local]:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
@@ -156,7 +157,8 @@ Proof
                     context_mem_livesets k ctx g bpr cfg` by
     simp[context_mem_livesets_def, context_alloca_size_def,
          get_alloca_size_def, mem_liveness_analyze_fuel_def,
-         ml_mark_stores_live_def, ml_compute_livesets_def, ml_escaped_allocas_def] >>
+         ml_mark_stores_live_def, ml_compute_livesets_def, ml_escaped_allocas_def,
+         dfg_build_function_def, venomInstTheory.fn_insts_def] >>
   `!g esc. o1_alloc_order_key (lift g) esc = o1_alloc_order_key g esc` by
     simp[FUN_EQ_THM, o1_alloc_order_key_def] >>
   `!k ctx g bpr cfg seed rs.
@@ -164,7 +166,8 @@ Proof
       compute_alloc_map_fuel_in_context k ctx g bpr cfg seed rs` by
     simp[compute_alloc_map_fuel_in_context_def, ml_ordered_keys_def,
          context_alloca_size_def, get_alloca_size_def, alloc_liveset_items_ordered_def,
-         o1_alloc_order_key_def, ml_escaped_allocas_def] >>
+         o1_alloc_order_key_def, ml_escaped_allocas_def,
+         dfg_build_function_def, venomInstTheory.fn_insts_def] >>
   `!g. cfg_analyze (lift g) = cfg_analyze g` by
     simp[cfgDefsTheory.cfg_analyze_def, venomInstTheory.entry_block_def] >>
   `!k ctx rs g. compute_function_layout_fuel_in_context k (rb ctx) rs (lift g) =
@@ -402,6 +405,10 @@ Proof
                                 eom <= w2n vs.vs_initial_fmp)` by metis_tac[] >>
   `EVERY (\g. g.fn_eom = NONE) B.ctx_functions` by
     fs[EVERY_MAP, combinTheory.o_DEF] >>
+  `EVERY pre_fmp_syntax_ok B.ctx_functions` by
+    (`!g. pre_fmp_syntax_ok (lift g) <=> pre_fmp_syntax_ok g` by
+       simp[pre_fmp_syntax_ok_def, venomInstTheory.fn_insts_def] >>
+     simp[EVERY_MAP, combinTheory.o_DEF, ETA_AX]) >>
   `EVERY ssa_form B.ctx_functions` by
     (`!g. ssa_form (lift g) <=> ssa_form g` by simp[ssa_form_def] >>
      simp[EVERY_MAP, combinTheory.o_DEF, ETA_AX]) >>
@@ -578,6 +585,7 @@ Theorem concretize_stage_abort_rq_headroom_static:
     (o1_walk_view rpolicy 2) C C' /\
   o1_ctx_shape C /\ (o1_initial_state_ok vs /\ vs.vs_fmp = vs.vs_initial_fmp /\ code_layout_valid vs) /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   mem_inv raw_mem_ok C vs /\
   fixed_region_reserved lo C /\ ptr_discipline lo C vs /\
   dead_wf D /\ taint_within D C vs /\ EVERY ssa_form C.ctx_functions /\
