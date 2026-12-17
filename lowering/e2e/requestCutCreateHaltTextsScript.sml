@@ -17,7 +17,7 @@ Ancestors
   deepInstSim venomRunBounded codegenRequestPrefix jointRequestCut asmSem
   asmOptMergeJumpdests dftGasInvFlexibleTrace dftRunRel
   decodeReadProtected createSizeExit dftFinitePacket dftGasFromListTraceDefs
-  o1PipelineCorrect
+  o1PipelineCorrect dftWaveStaticGasContract
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -336,8 +336,14 @@ val window_hyps =
       EL j0 (^q0::^qs) = JointConfig stk0 PG0 G0 tn0 fn0 inst0 s0 oms0 om0 hs0 h0``
     val el0 = List.last (strip_conj excused)
     val (_, fn0, s0) = config_parts el0
+    val (prog, env, vs0, es0) =
+      (var_named hyps "prog", var_named hyps "env", var_named hyps "vs0", var_named hyps "es0")
+    val ready = ``
+      !n a. sym_steps_own ^prog ^env ^vs0.vs_code n (sym_init (entry_asm_state ^vs0 ^es0)) = SymOK a /\
+            a.sym_base.as_pc < LENGTH ^prog /\ EL a.sym_base.as_pc ^prog = AsmOp "GAS" ==>
+            a.sym_base.as_gas_readings <> []``
   in
-    list_mk_conj [hyps', excused, codegen_exempt cpl k fn0 s0 (pad_named "pad")]
+    list_mk_conj [hyps', ready, excused, codegen_exempt cpl k fn0 s0 (pad_named "pad")]
   end;
 
 val window_common_text =
@@ -397,24 +403,19 @@ fun stage9_cut_inv base = ``
   mem_inv (\ctx fn inst t.
     (LENGTH t.vs_requests <= ^(var_named base "k") /\ ~in_static_abort_prefix fn t) ==>
     lowered_mem_ok ^(var_named base "eom") (w2n t.vs_initial_fmp) ctx fn inst t \/
-    ?p d bb. lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
-      create_halt_exempt (lowered_mem_fact ^(var_named base "eom") ctx) fn
-        (t with <|vs_gas_readings :=
-                    t.vs_gas_readings ++ gas_pad ^(var_named base "orc") p d bb t;
-                  vs_outcomes := TAKE (^(var_named base "k") - LENGTH t.vs_requests) t.vs_outcomes|>))
+    ?pad. create_halt_exempt (lowered_mem_fact ^(var_named base "eom") ctx) fn
+      (t with <|vs_gas_readings := t.vs_gas_readings ++ pad;
+                vs_outcomes := TAKE (^(var_named base "k") - LENGTH t.vs_requests) t.vs_outcomes|>))
     ^(var_named base "C9") ^(var_named base "initial")``;
 
-(* The padded exemption at the stage-9 stop, at the base's oracle position. *)
+(* The padded exemption at the stage-9 stop, under the free pad the
+   transport carries. *)
 fun padded_exempt9 base = ``
-  ?bb. lookup_block ^(var_named base "s9").vs_current_bb ^(var_named base "fn9").fn_blocks = SOME bb /\
-    create_halt_exempt (lowered_mem_fact ^(var_named base "eom") ^(var_named base "C9"))
-      ^(var_named base "fn9")
-      (^(var_named base "s9") with <|vs_gas_readings :=
-           ^(var_named base "s9").vs_gas_readings ++
-           gas_pad ^(var_named base "orc") ^(var_named base "p") ^(var_named base "d") bb
-             ^(var_named base "s9");
-         vs_outcomes := TAKE (^(var_named base "k") - LENGTH ^(var_named base "s9").vs_requests)
-           ^(var_named base "s9").vs_outcomes|>)``;
+  create_halt_exempt (lowered_mem_fact ^(var_named base "eom") ^(var_named base "C9"))
+    ^(var_named base "fn9")
+    (^(var_named base "s9") with <|vs_gas_readings := ^(var_named base "s9").vs_gas_readings ++ pad;
+       vs_outcomes := TAKE (^(var_named base "k") - LENGTH ^(var_named base "s9").vs_requests)
+         ^(var_named base "s9").vs_outcomes|>)``;
 
 fun excused9 base = ``
   ~in_static_abort_prefix ^(var_named base "fn9") ^(var_named base "s9") /\
@@ -446,7 +447,7 @@ val frontier_guards_text =
       in mk_imp (a, mk_conj (mk_disj (arms, halted), ev)) end
     val hyps' = changed hyps (map_matching is_observation_premise add_arm hyps)
   in
-    mk_imp (mk_conj (hyps', stage9_cut_inv base), mk_disj (goal, excused9 base))
+    mk_imp (mk_conj (hyps', stage9_cut_inv base), mk_disj (goal, mk_exists (pad_named "pad", excused9 base)))
   end;
 
 val retained_guard_text =
@@ -454,7 +455,7 @@ val retained_guard_text =
     val base = concl request_cut_retained_memory_guard
     val (hyps, goal) = dest_imp base
   in
-    mk_imp (mk_conj (hyps, stage9_cut_inv base), mk_disj (goal, excused9 base))
+    mk_imp (mk_conj (hyps, stage9_cut_inv base), mk_disj (goal, mk_exists (pad_named "pad", excused9 base)))
   end;
 
 (* Where the window arm has EVERY inst_wf for the excused block: from the
@@ -687,10 +688,9 @@ val local_evidence_supplier_text =
     LENGTH s8.vs_requests <= k /\
     (~in_static_abort_prefix fn8 s8 ==>
      lowered_mem_fact eom C8 fn8 inst8 s8 \/
-     ?bb. lookup_block s8.vs_current_bb fn8.fn_blocks = SOME bb /\
-       create_halt_exempt (lowered_mem_fact eom C8) fn8
-         (s8 with <|vs_gas_readings := s8.vs_gas_readings ++ gas_pad ^(var_named base "orc") ^(var_named base "p") ^(var_named base "d") bb s8;
-                    vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes|>)) ==>
+     create_halt_exempt (lowered_mem_fact eom C8) fn8
+       (s8 with <|vs_gas_readings := s8.vs_gas_readings ++ pad;
+                  vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes|>)) ==>
     ^(local_evidence9 base)``
   end;
 
@@ -1628,3 +1628,91 @@ val focus_trace_gas_agree_any_stop_text = ``
       [] => 0w
     | r :: _ => r``;
 val () = print_text "focus trace gas agreement, any stop" focus_trace_gas_agree_any_stop_text;
+
+(* ===== Round 22: the wave statement, the two routes side by side =====
+   W (witness route): the lift hypothesis carries the full GAS-ahead
+   agreement at the position it names, and the excuse is on the real state.
+   F (focus route): the lift hypothesis carries the row's guarded premise at
+   the position it names, and the excuse is on the padded state at a
+   position whose premise holds. *)
+val wave_base = concl dftWaveStaticGasContractTheory.dft_ctx_replay_gas_wave_static_abort;
+val (wave_C, wave_C', wave_vs', wave_rds, wave_orc) =
+  (var_named wave_base "C", var_named wave_base "C'", var_named wave_base "vs'",
+   var_named wave_base "rds", var_named wave_base "orc");
+
+fun is_lift t =
+  is_forall t andalso length (fst (strip_forall t)) = 3 andalso
+  (let val b = snd (strip_forall t) in
+     is_imp_only b andalso is_app_of ``raw_reachable`` (fst (dest_imp b)) andalso
+     is_exists (snd (dest_imp b)) end);
+
+fun lift_with prem t =
+  let val (vs, body) = strip_forall t
+      val (a, c) = dest_imp body
+      val (pd, e) = strip_exists c
+  in list_mk_forall (vs, mk_imp (a, list_mk_exists (pd, mk_conj (e, prem vs pd)))) end;
+
+fun full_prem [fnv, _, tv] [pv, dv] = ``gas_ahead_agree ^wave_orc ^pv ^dv ^fnv ^tv``;
+fun guarded_prem [fnv, instv, tv] [pv, dv] = ``
+  !eom. max_live_eom ^wave_C' = SOME eom /\ ~lowered_mem_fact eom ^wave_C' ^fnv ^instv ^tv ==>
+  !bb' m.
+    lookup_block ^tv.vs_current_bb ^fnv.fn_blocks = SOME bb' /\
+    ^tv.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+    (EL m bb'.bb_instructions).inst_opcode = GAS /\
+    EVERY (\i. i.inst_opcode <> INVOKE)
+      (TAKE (m - ^tv.vs_inst_idx) (DROP ^tv.vs_inst_idx bb'.bb_instructions)) /\
+    LENGTH (FILTER (\i. i.inst_opcode = GAS)
+      (TAKE (m - ^tv.vs_inst_idx) (DROP ^tv.vs_inst_idx bb'.bb_instructions))) <
+      LENGTH ^tv.vs_gas_readings ==>
+    ^wave_orc (^pv,^dv,(EL m bb'.bb_instructions).inst_id) =
+    case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                 (TAKE (m - ^tv.vs_inst_idx) (DROP ^tv.vs_inst_idx bb'.bb_instructions))))
+              ^tv.vs_gas_readings of
+      [] => 0w
+    | r :: _ => r``;
+
+val wave_halt_line = ``
+  !n. terminates (run_context n ^wave_C (^wave_vs' with vs_gas_readings := ^wave_rds)) ==>
+    ?u. run_context n ^wave_C (^wave_vs' with vs_gas_readings := ^wave_rds) = Abort ExHalt_abort u /\
+        (oversized_create_abort ^wave_C (Abort ExHalt_abort u) \/
+         u.vs_outcomes = [] /\ ~u.vs_call_ctx.cc_static /\
+         ?fn bb inst. MEM fn ^wave_C.ctx_functions /\
+           lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
+           get_instruction bb u.vs_inst_idx = SOME inst /\
+           MEM inst.inst_opcode [CREATE; CREATE2])``;
+
+val wave_excuse_real = ``
+  (?eom. max_live_eom ^wave_C' = SOME eom /\
+     mem_inv (\ctx fn inst s. create_halt_exempt (lowered_mem_fact eom ctx) fn s \/
+                              lowered_mem_fact eom ctx fn inst s) ^wave_C' ^wave_vs') /\
+  ^wave_halt_line``;
+
+val wave_excuse_padded = ``
+  (?eom. max_live_eom ^wave_C' = SOME eom /\
+     mem_inv (\ctx fn inst s.
+       lowered_mem_fact eom ctx fn inst s \/
+       ?p d bb. ev_reachable ^wave_orc ^wave_vs' ctx p d fn inst
+                  (s with vs_gas_readings := ^wave_vs'.vs_gas_readings) /\
+         lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+         create_halt_exempt (lowered_mem_fact eom ctx) fn
+           (s with vs_gas_readings := s.vs_gas_readings ++ gas_pad ^wave_orc p d bb s))
+       ^wave_C' ^wave_vs') /\
+  ^wave_halt_line``;
+
+fun is_inv_case t =
+  is_imp_only t andalso is_app_of ``o1_lowered_inv`` (fst (dest_imp t)) andalso
+  is_disj (snd (dest_imp t));
+
+fun wave_text prem excuse =
+  let val (hyps, concl') = dest_imp wave_base
+      val hyps' = changed hyps (map_matching is_lift (lift_with prem) hyps)
+      val concl'' = changed concl'
+        (map_matching is_inv_case
+          (fn t => let val (a, c) = dest_imp t in mk_imp (a, mk_disj (c, excuse)) end) concl')
+  in mk_imp (hyps', concl'') end;
+
+val wave_witness_text = wave_text full_prem wave_excuse_real;
+val wave_focus_text = wave_text guarded_prem wave_excuse_padded;
+val () = List.app (uncurry print_text)
+  [("wave statement, witness route", wave_witness_text),
+   ("wave statement, focus route", wave_focus_text)];
