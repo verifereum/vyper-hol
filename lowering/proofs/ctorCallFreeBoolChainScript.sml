@@ -15,6 +15,26 @@ Proof
   gvs[EVERY_MEM] >> metis_tac[LESS_EQ_REFL]
 QED
 
+(* A fixed memory array emits each of the three BoolChain control opcodes.
+   The existing uniform membership-frame hypothesis therefore supplies them. *)
+Theorem array_membership_frame_chain_opcodes:
+  (!v vv t isin st. EVERY (\i. P i.inst_opcode) (state_insts st) ==>
+    EVERY (\i. P i.inst_opcode) (state_insts
+      (SND (compile_var_array_membership ce v vv t isin st)))) ==>
+  P ASSIGN /\ P JMP /\ P JNZ
+Proof
+  disch_then (qspecl_then
+    [`Lit 0w`, `StackValue (BaseT BoolT) (Lit 0w)`,
+     `ArrayT (BaseT BoolT) (Fixed 1)`, `T`, `initial_compile_state ""`] mp_tac) >>
+  simp[outcomes_free_state_insts, initial_compile_state_def,
+       compile_var_array_membership_def, vv_operand_def, vv_location_def,
+       comp_bind_def, comp_return_def] >>
+  simp[compile_array_membership_loop_def, compile_ptr_load_def,
+       emit_inst_def, emit_op_def, comp_ignore_bind_def] >>
+  simp[comp_bind_def, comp_return_def, fresh_var_def, fresh_label_def,
+       fresh_id_def, new_block_def, emit_def, mk_inst_def]
+QED
+
 Theorem opcode_every_bool_chain_ops_suffix:
   P ASSIGN /\ P JMP /\ P JNZ ==>
   !es. EVERY (\e. !st. EVERY (\i. P i.inst_opcode) (state_inst_suffix prefix_len st) ==>
