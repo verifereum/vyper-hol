@@ -11,7 +11,7 @@ Ancestors compileVyper compileUnit evalCompiler evalCompilerSubsetAbiBuiltins ev
   evalCompilerSubsetAbiExternalCalls evalCompilerSubsetAbiExternal evalCompilerSubsetAbiInternalCalls
   evalCompilerSubsetBuiltins evalCompilerSubsetControlDeploy evalCompilerSubsetScalars evalCompilerSubsetState
   integer_word alist jsonToVyperCV vyperTestRunner supportedProgram asmOptimizer dispatchForTesting
-  decodePinOrder venomPositionTrace
+  decodePinOrder expMod venomPositionTrace
 Libs EmitML finite_mapLib wordsLib cv_typeLib memoryStoreWitnessLib
 
 val o1_schedules = let
@@ -753,8 +753,8 @@ val code_rewrites = [pipeline_equation,
        full_simp_tac std_ss
          [arithmeticTheory.ODD_EVEN, integerTheory.INT_EXP_NEG]),
      prove (``word_exp (b : 'a word) e =
-                n2w (vfmExecution$modexp (w2n b) (w2n e) (dimword (:'a)) 1)``,
-       simp[wordsTheory.word_exp_def, vfmExecutionTheory.modexp_exp,
+                n2w (expMod$exp_mod_binary (w2n b) (w2n e) (dimword (:'a)))``,
+       simp[wordsTheory.word_exp_def, expModTheory.exp_mod_binary_eqn,
             wordsTheory.ZERO_LT_dimword, wordsTheory.n2w_mod])]);
 (* Some code rewrites match implications. Short-circuit the ones left over. *)
 val rewrite_rhs_conv =
