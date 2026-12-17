@@ -228,6 +228,7 @@ Theorem subscript_copied_bind_caller_frames:
        ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses ce.ce_modules obj)
          ce cx s0 tn0 s tn1 /\
        alloca_history func s /\ s0.vs_alloca_next <= s.vs_alloca_next /\
+       ghost_sites_placed ctx G1 s /\
        ~s.vs_halted /\ s.vs_current_bb = sm.cs_current_bb /\
        s.vs_inst_idx = LENGTH sm.cs_current_insts ==>
        ?u Gc tnc q w atv.
@@ -248,6 +249,7 @@ Theorem subscript_copied_bind_caller_frames:
          return_buf_frame d ce sc u /\
          local_ptrs_reserved ce sc /\ alloca_history func u /\ allocas_from lo u /\
          (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\ s.vs_alloca_next <= u.vs_alloca_next /\
+         ghost_sites_placed ctx Gc u /\
          (!x. not_fresh_at sm x ==> lookup_var x u = lookup_var x s /\
              FLOOKUP Gc x = FLOOKUP G1 x /\ op_taint tnc (Var x) = op_taint tn1 (Var x)) /\
          (!aid entry. FLOOKUP s.vs_allocas aid = SOME entry ==> FLOOKUP u.vs_allocas aid = SOME entry) /\
@@ -286,6 +288,7 @@ Theorem subscript_copied_bind_caller_frames:
        return_buf_frame d ce sa s0 /\ storage_trace_domain cx st0 fin.storage_trace /\
        fin.gas_obs = [] /\ ~z.vs_halted /\ z.vs_current_bb = si.cs_current_bb /\
        z.vs_inst_idx = LENGTH si.cs_current_insts /\ alloca_history func z /\
+       ghost_sites_placed ctx Gi z /\
        s0.vs_alloca_next <= z.vs_alloca_next /\
        (!H. valid_horizon cx st0 H fin.storage_trace ==>
           stmt_state_rel H ctx func ce cx es s0 /\
@@ -309,6 +312,7 @@ Theorem subscript_copied_bind_caller_frames:
              (lowered_value_type ce (Subscript ann obj idx)) ee tv vv t /\
            t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
            alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+           ghost_sites_placed ctx G t /\
            s0.vs_alloca_next <= t.vs_alloca_next /\ ghost_inv_at (DF H) lo d ce cx ee G tn t /\
            ptr_vv_ok cx (post_value_type ce (Subscript ann obj idx)) tv vv ee G tn t /\
            (!v. tv = Value v /\ ~is_word_type (post_value_type ce (Subscript ann obj idx)) /\
