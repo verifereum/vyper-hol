@@ -53,7 +53,7 @@ Proof
             write_effects_sound_transient, step_inst_ok_preserves_call_ctx]
 QED
 
-Theorem inv_ev_ftrace_request_fields[local]:
+Theorem inv_ev_ftrace_request_fields:
   !xs s t.
     is_ext_call_op obs.inst_opcode /\
     EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> INVOKE /\
