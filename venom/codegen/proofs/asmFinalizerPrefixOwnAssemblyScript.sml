@@ -3,7 +3,7 @@ Ancestors
   asmFinalizerPrefixFrame asmFinalizerPrefixStatic asmFinalizerPrefixOwn
   codegenEntryRel codegenSymRel asmDataEnv asmSymBridge asmSymSem arithmetic
   asmRelocDataEnv asmSymOwnStep asmSymModeOwn asmSymForwardOwn asmSpliceOwn
-  fnPlanPlaceRevertPostamble asmSem
+  fnPlanPlaceRevertPostamble asmSem asmFrameRel
 
 val transport_own = ``asm_prefix_transport_own``;
 
@@ -104,4 +104,52 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule_all_then assume_tac (BETA_RULE accepted_finalizers_prefix_transport_own) >>
   drule_all_then ACCEPT_TAC (BETA_RULE focus_finalizer_prefix_bridge_own_conditional)
+QED
+
+Theorem reader_gas_readiness:
+  fin IN accepted_finalizers /\ fin rpolicy prog = SOME prog' /\
+  asm_static_wf prog /\
+  asm_frame_rel prog' vs0.vs_data_section es0 (entry_asm_state vs0 es0) es0 /\
+  run_call es0 = SOME (result,final) /\ ~frame_resource_starved es0 result final ==>
+  !n a.
+    sym_steps_own prog (asm_data_env prog' vs0.vs_code) vs0.vs_code n
+      (sym_init (entry_asm_state vs0 es0)) = SymOK a /\
+    a.sym_base.as_pc < LENGTH prog /\ EL a.sym_base.as_pc prog = AsmOp "GAS" ==>
+    a.sym_base.as_gas_readings <> []
+Proof
+  strip_tac >>
+  drule_all finalizer_prefix_static >>
+  disch_then (qspec_then `vs0.vs_data_section` strip_assume_tac) >>
+  `asm_frame_rel_tail [] prog' vs0.vs_data_section es0 (entry_asm_state vs0 es0) es0` by
+    simp[asm_frame_rel_tail_nil] >>
+  drule_all finalizer_frame_prefix_ready >>
+  disch_then (qx_choose_then `B` assume_tac) >>
+  qspecl_then [`fin`,`rpolicy`,`prog`,`prog'`] mp_tac
+    accepted_finalizers_prefix_transport_own >> BETA_TAC >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `kk` strip_assume_tac) >>
+  qabbrev_tac `E = entry_asm_state vs0 es0` >>
+  qabbrev_tac `env = asm_data_env prog' vs0.vs_code` >>
+  `E.as_pc = 0 /\ E.as_code = vs0.vs_code` by simp[Abbr `E`, entry_asm_state_def] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!env own s n a. _`
+    (qspecl_then [`env`,`vs0.vs_code`,`E`,`n`,`a`] mp_tac) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qspec_then `"GAS"` mp_tac o CONJUNCT2) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`m`,`b`] strip_assume_tac) >>
+  qabbrev_tac `lo = SND (compute_label_offsets prog')` >>
+  `code_labels_agree prog' lo` by simp[Abbr `lo`] >>
+  `asm_sym_rel_own lo prog' env vs0.vs_code E (sym_init E)` by
+    (irule asm_sym_rel_own_init >>
+     simp[Abbr `lo`, Abbr `env`, asm_data_env_lo_ok_canonical, asm_data_env_ok_asm_data_env]) >>
+  drule_all_then strip_assume_tac (SIMP_RULE bool_ss [sym_steps_mode_def]
+    (Q.INST [`allow_own` |-> `T`, `p` |-> `prog'`] asm_sym_steps_mode_sim)) >>
+  qunabbrev_tac `lo` >>
+  qpat_assum `!n b. asm_steps _ _ prog' _ _ = _ ==> _` drule >> strip_tac >>
+  qpat_assum `asm_sym_rel_own _ prog' env _ cs' b`
+    (fn th => mp_tac (MATCH_MP asm_sym_rel_own_pc th) >>
+              mp_tac (MATCH_MP asm_sym_rel_own_gas_readings th)) >>
+  qpat_x_assum `(b.sym_base with as_pc := 0) = _` mp_tac >>
+  simp[asm_state_component_equality] >> metis_tac[]
 QED
