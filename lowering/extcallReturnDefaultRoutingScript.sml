@@ -7,7 +7,7 @@ Ancestors
 
 Theorem return_default_path_intervals:
   compile_default_return_path ce rt dt base_op dst dop addr skip lo cap info a = (op,b) ==>
-  ?rds iz dl cl xl a1 a2 a3 a4 a5 a6 ds de ck dj cs hs he cj old1 old2 old3 hi.
+  ?rds iz dl cl xl a1 a2 a3 a4 a5 a6 ds de ck dj cs hs he cj old1 old2 old3 bound bs hi.
     emit_op RETURNDATASIZE [] a = (rds,a1) /\
     emit_op ISZERO [rds] a1 = (iz,a2) /\
     fresh_label "extcall_default" a2 = (dl,a3) /\
@@ -19,8 +19,9 @@ Theorem return_default_path_intervals:
     (if skip then comp_return () else compile_extcodesize_check addr) de = ((),ck) /\
     emit_inst JMP [Label xl] [] ck = ((),dj) /\
     new_block cl dj = (old2,cs) /\
-    compile_return_value_decode lo cap cs = (hi,hs) /\
-    compile_abi_decode_to_buf dst (Lit 0w) MLOAD base_op hi info hs = ((),he) /\
+    compile_return_value_decode lo cap cs = (bound,bs) /\
+    emit_op ADD [base_op;bound] bs = (hi,hs) /\
+    compile_abi_decode_to_buf dst base_op MLOAD (Lit 0w) hi info hs = ((),he) /\
     emit_inst JMP [Label xl] [] he = ((),cj) /\
     new_block xl cj = (old3,b) /\ op = dst
 Proof

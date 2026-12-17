@@ -36,7 +36,7 @@ Proof
     (Cases_on `av` >> fs[has_type_def] >>
      drule abi_malformed_outcome_inhabited_members >> simp[]) >>
   gvs[abi_decoder_tuple_infos] >>
-  simp_tac bool_ss [abi_malformed_constructor_outcome_def] >> strip_tac >>
+  simp_tac (srw_ss()) [abi_malformed_constructor_outcome_def] >> strip_tac >>
   rpt gen_tac >> strip_tac >>
   irule frag_outcome_compose >>
   drule_all abi_malformed_outcome_aggregate >>
@@ -101,7 +101,7 @@ Proof
      Cases_on `av` >> simp[has_type_def] >> strip_tac >>
      drule has_types_length >> simp[vyper_to_abi_types_MAP]) >>
   drule abi_decoder_struct_infos >> strip_tac >> fs[] >>
-  simp_tac bool_ss [abi_malformed_constructor_outcome_def] >> strip_tac >>
+  simp_tac (srw_ss()) [abi_malformed_constructor_outcome_def] >> strip_tac >>
   rpt gen_tac >> strip_tac >>
   irule frag_outcome_compose >>
   drule_all abi_malformed_outcome_aggregate >>
@@ -159,7 +159,7 @@ Proof
     (qpat_x_assum `has_type _ av` mp_tac >> simp[Once vyper_to_abi_type_def] >>
      Cases_on `av` >> simp[has_type_def]) >>
   fs[abi_decoder_fixed_array_infos] >>
-  simp_tac bool_ss [abi_malformed_constructor_outcome_def] >> strip_tac >>
+  simp_tac (srw_ss()) [abi_malformed_constructor_outcome_def] >> strip_tac >>
   rpt gen_tac >> strip_tac >> gvs[] >>
   `LIST_REL (abi_decoder_coherent ce env sf) (REPLICATE n ty) (REPLICATE n tv) /\
    EVERY (assignable_type env) (REPLICATE n ty) /\

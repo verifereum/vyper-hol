@@ -4,7 +4,7 @@ Ancestors
   abiMalformedOutcomeLoop abiMalformedInitTotal abiMalformedInitResource
   abiMalformedZeroTraversal abiMalformedCompiledZero abiMalformedRecursiveInterface
   abiDecoderArrayLoopInit abiDecoderIndexInit abiDecoderArrayInitReentry abiDecoderArrayInit
-  abiDecoderDynarrayPrefix abiDecodeRanges
+  abiDecoderDynarrayMemoryPrefix abiDecoderPrimitiveArrayMemoryInit abiDecodeRanges
   abiDecoderRecursiveArray abiDecoderLoopCode abiDecoderRecursiveLoopEntry
   abiDecoderLoopEmit abiDecoderRecursiveLoopLayout abiDecoderArraySetupCode
   abiMalformedOutcomeContract abiDecoderContract abiDecoderReentry abiEncoder
@@ -13,7 +13,7 @@ Ancestors
   finite_map pred_set arithmetic
 
 Theorem abi_malformed_initialized_loop_outcome:
-  abi_decode_array_loop_init dst src MLOAD base_op hi maxn abi_sz st = ((ip,cnt),loop_st) /\
+  abi_decode_memory_array_loop_init dst src base_op hi maxn abi_sz st = ((ip,cnt),loop_st) /\
   compile_abi_decode_dyn_loop dst src MLOAD base_op hi di abi_sz mem_sz ip cnt loop_st = ((),en) /\
   fn_has_code st en func /\ fn_inst_ids_distinct func /\
   abi_malformed_entry H ctx func cenv cx es st
@@ -22,7 +22,7 @@ Theorem abi_malformed_initialized_loop_outcome:
   fresh_vars_wrt ceiling incoming /\ en.cs_next_var <= ceiling.cs_next_var /\
   incoming.vs_current_bb = st.cs_current_bb /\
   incoming.vs_inst_idx = LENGTH st.cs_current_insts /\ ~incoming.vs_halted /\
-  maxn < dimword (:256) /\ maxn*abi_sz < dimword (:256) /\ 32 <= outsz /\
+  maxn < dimword (:256) /\ p <= L /\ 32 + maxn*abi_sz <= outsz /\
   (maxn <> 0 ==>
     abi_sz = abi_member_head_size (vyper_to_abi_type env ty) /\
     dec_info_needs_offset di = is_dynamic (vyper_to_abi_type env ty) /\
@@ -47,13 +47,13 @@ Theorem abi_malformed_initialized_loop_outcome:
 Proof
   strip_tac >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decode_array_loop_init_shape >> strip_tac >>
-  drule_all abi_decode_array_loop_init_site_bounds >> strip_tac >>
+  drule_all abi_decode_memory_array_loop_init_shape >> strip_tac >>
+  drule_all abi_decode_memory_array_loop_init_counters >> strip_tac >>
   drule_all abi_decoder_recursive_loop_end >> strip_tac >>
   `cs_extends st loop_st` by (irule cs_extends_same_block >> simp[]) >>
   `fn_has_code st loop_st func /\ fn_has_code loop_st en func` by
     metis_tac[fn_has_code_split] >>
-  drule abi_decode_array_loop_init_trace >> strip_tac >>
+  drule abi_decode_memory_array_loop_init_trace >> strip_tac >>
   drule abi_decode_index_init_trace >> strip_tac >>
   drule abi_decode_index_init_shape >> strip_tac >>
   `fn_has_code header_st allocation_st func` by
@@ -61,7 +61,7 @@ Proof
        (irule cs_extends_same_block >>
         metis_tac[inst_extends_def, IS_PREFIX_APPEND]) >>
      `cs_extends st header_st` by
-       (drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+       (drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
         drule_all abi_decode_array_header_shape >> strip_tac >>
         irule cs_extends_same_block >>
         metis_tac[inst_extends_trans, inst_extends_def, IS_PREFIX_APPEND]) >>
@@ -84,11 +84,13 @@ Proof
      goal_assum (drule_at Any) >> simp[mk_inst_def]) >>
   gvs[] >>
   `loop_st.cs_next_var <= ceiling.cs_next_var` by decide_tac >>
-  `maxn * abi_sz < dimword (:256)` by metis_tac[MULT_COMM] >>
   `MEM (mk_inst (loop_st.cs_next_id-2) ALLOCA [Lit 32w]
     [STRING #"%" (toString (loop_st.cs_next_var-1))]) (fn_insts func) /\
    loop_st.cs_next_id-2 IN abi_malformed_scratch_sites st en func` by simp[] >>
-  drule_all abi_malformed_init_fragment >> strip_tac >>
+  `32 + maxn*abi_sz <= outsz` by fs[] >>
+  `maxn*abi_sz < dimword (:256)` by
+    (fs[abi_malformed_entry_def] >> decide_tac) >>
+  drule_all abi_malformed_memory_init_fragment >> strip_tac >>
   drule frag_outcome_apply >>
   disch_then (qspecl_then [`incoming`, `func`] mp_tac) >> simp[] >> strip_tac >>
   irule frag_outcome_compose >> goal_assum (drule_at Any) >> simp[] >>
@@ -111,7 +113,7 @@ Proof
      fs[abi_malformed_entry_def, abi_malformed_resource_post_def, EVERY_DEF]) >>
   `header_st.cs_next_id <> live /\ header_st.cs_next_id <> dstid` by
     (fs[abi_malformed_entry_def] >> metis_tac[]) >>
-  drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+  drule abi_decode_memory_prefix_shape >> strip_tac >>
   drule_all abi_decode_array_header_shape >> strip_tac >>
   `not_local_ptr cenv es.scopes (STRING #"%" (toString header_st.cs_next_var))` by
     (irule local_ptrs_reserved_fresh >> qexists_tac `header_st` >> simp[] >>

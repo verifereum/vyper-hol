@@ -2,6 +2,7 @@
 Theory abiMalformedBytesExecution
 Ancestors
   abiMalformedBulkConstructor abiMalformedRecursiveInterface abiBoundedLeafReflection
+  abiDecoderBytes abiDecoderBytestringOutcome abiDecoderBytesMemoryTailShape abiDecoderGuard
   abiDecoderComposition abiDecoderBytesFrame abiDecoderAbortReentry
   abiMalformedConstructorContract abiMalformedConstructorInduction
   abiDecoderBytestringCases abiEncoder fragExec contractABI vyperABI
@@ -10,7 +11,7 @@ Ancestors
   abiDecoderBytesRuntime abiDecoderBytesPhases abiDecoderBytesBound abiDecoderGuards
   abiDecoderRange abiDecoderContract abiDecoderReentry abiEncoder
   emitHelper emitHelperProps exprLowering exprLoweringProps compileEnv loweringStateRelDefs venomInst
-  venomState venomExecSemantics venomExecProofs words finite_map list rich_list arithmetic
+  venomMemDefs venomState venomExecSemantics venomExecProofs words finite_map list rich_list arithmetic
 
 Theorem abi_malformed_bytes_prefix_step[local]:
   MEM inst.inst_opcode [ADD; LT; GT; ISZERO; AND; ASSERT; MLOAD] /\
@@ -245,99 +246,128 @@ Proof
   drule_all abi_malformed_child_entry >> simp[]
 QED
 
-Theorem abi_malformed_bytes_fresh_total:
-  compile_abi_decode_to_buf dst src MLOAD base_op hi (DecBytestring n) st = ((),en) /\
-  abi_decoder_coherent ce env sf ty tv /\
-  type_to_abi_dec_info sf ce ty = DecBytestring n /\
-  type_memory_bytes ce ty <= outsz /\ fresh_vars_wrt st s /\ fn_inst_ids_distinct func /\
-  abi_malformed_entry H ctx func cenv cx es st sites dstid live
-    base_op hi src dst B L xs p d outsz s ==>
-  (?t. run_inst_seq (emitted_insts st en) s = Abort Revert_abort t) \/
-  (?t. run_inst_seq (emitted_insts st en) s = OK t /\ fresh_vars_wrt en t /\
-    abi_malformed_reflected_post env ty (DROP p xs)
-      ctx func cenv cx es st.cs_next_var sites dstid s t)
+Theorem abi_malformed_memory_bytes_instructions[local]:
+  compile_abi_decode_to_buf dst src MLOAD base_op hi (DecBytestring n) st = ((),en) ==>
+  EVERY (\i. MEM i.inst_opcode [ADD; NOT; AND; MSTORE; MCOPY; LT; GT; ISZERO; ASSERT; MLOAD] /\
+    (!x. not_fresh_at st x ==> ~MEM x i.inst_outputs)) (emitted_insts st en) /\
+  en.cs_blocks = st.cs_blocks /\ en.cs_current_bb = st.cs_current_bb /\
+  inst_extends st en
 Proof
-  strip_tac >>
-  `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  `d+outsz < dimword (:256)` by fs[abi_malformed_entry_def] >>
-  drule_all abi_malformed_bytestring_capacity >> strip_tac >>
-  qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
-  asm_simp_tac bool_ss [abi_decode_bytes_prefix_phases, comp_bind_def, LET_THM] >>
-  pairarg_tac >> disch_tac >> gvs[] >> PairCases_on `ac` >> gvs[] >>
-  drule_all abi_malformed_bytes_prefix_reflected_total >> strip_tac
-  >- suspend "abort" >>
-  rename1 `run_inst_seq (emitted_insts st mid) s = OK s1` >>
-  `abi_malformed_entry H ctx func cenv cx es mid sites dstid live
-     base_op hi src dst B L xs p d outsz s1` by
-    (drule_all abi_malformed_bytes_prefix_entry >> simp[]) >>
-  drule_all abi_decode_bytes_position_prefix_shape >> strip_tac >>
-  Cases_on `base_op = Lit 0w`
-  >- suspend "fixed" >>
-  suspend "runtime"
+  simp_tac bool_ss [abi_decode_bytes_memory_phases, comp_bind_def,
+    comp_ignore_bind_def, LET_THM] >>
+  Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
+  simp[compile_abi_dec_addr_def, abi_decode_count_guard_def,
+    abi_decode_bytes_end_guard_def, abi_decode_bytes_end_def, abi_decode_le_guard_def,
+    abi_decode_bytes_memory_tail_def, comp_bind_def, comp_ignore_bind_def,
+    comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[inst_extends_def, emitted_insts_def] >>
+  pure_rewrite_tac [GSYM APPEND_ASSOC, APPEND] >>
+  simp[DROP_LENGTH_APPEND, mk_inst_def, not_fresh_at_def] >>
+  rpt strip_tac >> first_x_assum irule >> simp[]
 QED
-
-Resume abi_malformed_bytes_fresh_total[abort]:
-  disj1_tac >> drule_all abi_decode_bytes_position_prefix_shape >> strip_tac >>
-  `inst_extends cs' en` by
-    (Cases_on `base_op = Lit 0w` >> gvs[abi_decode_copy_opcode_def] >>
-     metis_tac[inst_extends_emit_void, abi_decode_bytes_runtime_tail_shape]) >>
-  drule_all run_inst_seq_abort_extends >> simp[] >> metis_tac[]
-QED
-Resume abi_malformed_bytes_fresh_total[fixed]:
-  gvs[abi_decode_copy_opcode_def] >> disj2_tac >>
-  drule_all abi_malformed_bytes_fixed_tail_resource >> strip_tac >>
-  `inst_extends mid en` by metis_tac[inst_extends_emit_void] >>
-  drule_all abi_decode_sequence_chain >> strip_tac >>
-  qexists_tac `t` >> simp[] >>
-  `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s1 t` by
-    (irule abi_malformed_resource_weaken >>
-     qexistsl_tac [`mid.cs_next_var`, `sites`] >> simp[]) >>
-  fs[abi_malformed_reflected_post_def] >>
-  drule_all abi_malformed_resource_trans >> simp[]
-QED
-Resume abi_malformed_bytes_fresh_total[runtime]:
-  gvs[] >> disj2_tac >>
-  `B+L < dimword (:256)` by
-    fs[abi_malformed_entry_def, abi_malformed_allocated_window_def] >>
-  `c+31 < dimword (:256) /\ 32+c < dimword (:256) /\ B+p < dimword (:256)` by decide_tac >>
-  `32+32*((c+31) DIV 32) <= outsz` by
-    (qpat_assum `c <= n` (mp_then Any mp_tac abi_decode_bytes_round_capacity) >> decide_tac) >>
-  drule_all abi_malformed_bytes_runtime_tail_resource >> strip_tac >>
-  `inst_extends mid en` by metis_tac[abi_decode_bytes_runtime_tail_shape] >>
-  drule_all abi_decode_sequence_chain >> strip_tac >>
-  qexists_tac `t` >> simp[] >>
-  `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s1 t` by
-    (irule abi_malformed_resource_weaken >>
-     qexistsl_tac [`mid.cs_next_var`, `sites`] >> simp[]) >>
-  fs[abi_malformed_reflected_post_def] >>
-  drule_all abi_malformed_resource_trans >> simp[]
-QED
-Finalise abi_malformed_bytes_fresh_total
 
 Theorem abi_malformed_bytes_lookup:
   compile_abi_decode_to_buf dst src MLOAD base_op hi (DecBytestring n) st = ((),en) /\
   run_inst_seq (emitted_insts st en) s = OK t ==>
   !x. not_fresh_at st x ==> lookup_var x t = lookup_var x s
 Proof
-  strip_tac >> simp[lookup_var_def] >>
-  match_mp_tac (Q.SPECL [`emitted_insts st en`, `not_fresh_at st`]
-    abi_malformed_bytes_tail_sequence_lookup) >>
-  reverse conj_tac >- simp[] >>
-  qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
-  simp_tac bool_ss [abi_decode_bytes_prefix_phases, abi_decode_source_opcode_def,
-    comp_bind_def, LET_THM] >>
-  Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
-  simp[abi_decode_bytes_position_prefix_def, abi_decode_bytes_head_def,
-    compile_abi_dec_addr_def, abi_decode_count_guard_def,
-    abi_decode_bytes_payload_guard_def, compile_abi_decode_range_check_def,
-    abi_decode_copy_opcode_def, abi_decode_bytes_runtime_tail_def,
-    comp_bind_def, comp_ignore_bind_def, comp_return_def,
-    emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
-  strip_tac >> gvs[emitted_insts_def] >>
-  pure_rewrite_tac [GSYM APPEND_ASSOC, APPEND] >>
-  simp[DROP_LENGTH_APPEND, mk_inst_def, not_fresh_at_def] >>
-  rpt strip_tac >> first_x_assum irule >> simp[]
+  strip_tac >> drule abi_malformed_memory_bytes_instructions >> strip_tac >>
+  match_mp_tac (REWRITE_RULE [GSYM lookup_var_def]
+    (Q.SPECL [`emitted_insts st en`, `not_fresh_at st`, `s`, `t`]
+      abi_malformed_bytes_tail_sequence_lookup)) >> simp[]
 QED
+
+Theorem abi_malformed_bytes_fresh_total:
+  compile_abi_decode_to_buf dst src MLOAD base_op hi (DecBytestring n) st = ((),en) /\
+  abi_decoder_coherent ce env sf ty tv /\
+  type_to_abi_dec_info sf ce ty = DecBytestring n /\
+  type_memory_bytes ce ty <= outsz /\ fresh_vars_wrt st s /\ fn_inst_ids_distinct func /\
+  abi_malformed_entry H ctx func cenv cx es st sites dstid live
+    base_op hi src dst B L xs p d outsz s /\ p <= L ==>
+  (?t. run_inst_seq (emitted_insts st en) s = Abort Revert_abort t) \/
+  (?t. run_inst_seq (emitted_insts st en) s = OK t /\ fresh_vars_wrt en t /\
+    abi_malformed_reflected_post env ty (DROP p xs)
+      ctx func cenv cx es st.cs_next_var sites dstid s t)
+Proof
+  strip_tac >>
+  drule_all abi_malformed_entry_nowrap >> strip_tac >>
+  `d+outsz < dimword (:256) /\ hi <> Lit 0w /\ p < dimword (:256) /\
+   B+L < dimword (:256) /\ L < dimword (:256) /\ mem_bytes_at B L s.vs_memory = xs /\
+   eval_operand src s = SOME (n2w p) /\ eval_operand dst s = SOME (n2w d) /\
+   eval_operand base_op s = SOME (n2w B) /\ eval_operand hi s = SOME (n2w L) /\
+   local_ptrs_reserved cenv st` by
+    (fs[abi_malformed_entry_def, abi_malformed_allocated_window_def] >> decide_tac) >>
+  drule_all abi_malformed_bytestring_capacity >> strip_tac >>
+  `n <= 32*((n+31) DIV 32)` by
+    (`(n+31) MOD 32 < 32` by simp[] >>
+     qspec_then `32` mp_tac DIVISION >> simp[] >>
+     disch_then (qspec_then `n+31` mp_tac) >> decide_tac) >>
+  qabbrev_tac `c = w2n (abi_decode_load MLOAD (n2w (B+p):bytes32) s)` >>
+  `abi_decode_load MLOAD (n2w (B+p):bytes32) s = n2w c /\ c < dimword (:256)`
+    by simp[Abbr `c`, w2n_lt] >>
+  Cases_on `c <= n /\ p+32+c <= L`
+  >- suspend "success" >>
+  `n < dimword (:256)` by decide_tac >>
+  Q.SUBGOAL_THEN `n < c \/ L < w2n (n2w (p+32+c):bytes32)` assume_tac
+  >- (Cases_on `c <= n` >> simp[w2n_n2w, LESS_MOD] >> decide_tac) >>
+  disj1_tac >> drule_all abi_decoder_bytes_revert >> simp[]
+QED
+
+Resume abi_malformed_bytes_fresh_total[success]:
+  pop_assum strip_assume_tac >> disj2_tac >>
+  Q.SUBGOAL_THEN `B+L <= d \/ d+outsz <= B` assume_tac
+  >- (fs[abi_malformed_entry_def, abi_malformed_allocated_window_def,
+        abi_malformed_destination_def, stmt_state_rel_def, alloca_inv_def,
+        allocas_non_overlapping_def] >>
+     qpat_x_assum `!a1 a2 b1 sz1 b2 sz2. _` drule_all >> decide_tac) >>
+  Q.SUBGOAL_THEN
+    `B+p < dimword (:256) /\ n < dimword (:256) /\
+     d+abi_decode_bytes_copy_size n < dimword (:256) /\
+     (B+p+32+c <= d \/ d+abi_decode_bytes_copy_size n <= B+p)`
+    (MAP_EVERY assume_tac o CONJUNCTS)
+  >-
+    (simp[abi_decode_bytes_copy_size_def] >> decide_tac) >>
+  Q.SUBGOAL_THEN `hi = Lit 0w \/ ?h. eval_operand hi s = SOME (n2w h) /\
+    p+32+c <= h /\ h < dimword (:256)` assume_tac >- metis_tac[] >>
+  drule_all abi_decode_bytes_memory_sequence_exact >> strip_tac >>
+  drule abi_malformed_memory_bytes_instructions >> strip_tac >>
+  `EVERY (\i. MEM i.inst_opcode [ADD; NOT; AND; LT; GT; ISZERO; ASSERT; MLOAD; MSTORE; MCOPY])
+      (emitted_insts st en)` by
+    (irule listTheory.EVERY_MONOTONIC >>
+     goal_assum (drule_at Any) >> simp[] >> metis_tac[]) >>
+  drule_all abi_malformed_bytes_sequence_mask >> strip_tac >>
+  mp_tac (Q.INST [`t` |-> `t:venom_state`] abi_malformed_bytes_lookup) >>
+  (impl_tac >- simp[]) >> disch_then assume_tac >>
+  `32*((c+31) DIV 32) <= 32*((n+31) DIV 32)` by
+    (qpat_assum `c <= n` (mp_then Any mp_tac abi_decode_bytes_round_capacity) >>
+     decide_tac) >>
+  qabbrev_tac `v = mcopy d (B+p) (32+c) (mstore (d+32*((c+31) DIV 32)) 0w s)` >>
+  `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s v` by
+    (simp_tac bool_ss [Abbr `v`] >> irule abi_malformed_bytes_store_copy_resource >>
+     simp[] >>
+     qexistsl_tac [`B`, `H`, `L`, `base_op`, `dst`, `hi`, `live`, `outsz`, `p`, `src`, `xs`] >>
+     simp[] >> decide_tac) >>
+  `v = s with vs_memory := v.vs_memory` by
+    simp_tac bool_ss [Abbr `v`, Once abi_malformed_store_copy_mask] >>
+  `v.vs_vars = s.vs_vars` by
+    (qpat_assum `v = s with vs_memory := _` SUBST1_TAC >> simp[]) >>
+  `t = v with vs_vars := t.vs_vars` by
+    (qpat_assum `v = s with vs_memory := _` SUBST1_TAC >>
+     qpat_assum `t.vs_memory = v.vs_memory` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+     qpat_assum `t = s with <|vs_vars := _; vs_memory := _|>` mp_tac >>
+     simp_tac (srw_ss()) [venom_state_fupdcanon]) >>
+  `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s t` by
+    (irule abi_malformed_resource_register_update >> simp[] >>
+     qexists_tac `v` >> simp[lookup_var_def]) >>
+  `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
+  `mem_bytes_at (B+p) (L-p) (abi_decode_source MLOAD s) = DROP p xs` by
+    (simp[abi_decode_source_def] >> metis_tac[abi_malformed_source_suffix]) >>
+  `32+c <= L-p` by decide_tac >>
+  drule_all abi_decoder_bytestring_memory_reflect >> strip_tac >>
+  qexists_tac `t` >> simp[abi_malformed_reflected_post_def]
+QED
+
+Finalise abi_malformed_bytes_fresh_total
 
 Theorem abi_malformed_bytes_reflected_run:
   compile_abi_decode_to_buf dst src MLOAD base_op hi (DecBytestring n) st = ((),en) /\
@@ -346,7 +376,7 @@ Theorem abi_malformed_bytes_reflected_run:
   type_memory_bytes ce ty <= outsz /\ fn_inst_ids_distinct func /\
   en.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s /\
   abi_malformed_entry H ctx func cenv cx es st sites dstid live
-    base_op hi src dst B L xs p d outsz s ==>
+    base_op hi src dst B L xs p d outsz s /\ p <= L ==>
   (?t. run_inst_seq (emitted_insts st en) s = Abort Revert_abort t) \/
   (?t. run_inst_seq (emitted_insts st en) s = OK t /\ fresh_vars_wrt ceiling t /\
     abi_malformed_reflected_post env ty (DROP p xs)
@@ -397,9 +427,10 @@ Proof
   simp[abi_malformed_constructor_def] >> rpt strip_tac >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   drule_all abi_decoder_bytes_reentry_code >> strip_tac >>
-  drule_all abi_decode_bytes_position_shape >> strip_tac >>
+  drule abi_malformed_memory_bytes_instructions >> strip_tac >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
-      (emitted_insts st en)` by (fs[EVERY_MEM] >> metis_tac[]) >>
+      (emitted_insts st en)` by
+    (fs[EVERY_MEM] >> metis_tac[abi_decoder_reentry_non_invoke]) >>
   irule frag_exec_run_inst_seq >> fs[inst_extends_def] >>
   rpt strip_tac >> gvs[] >>
   drule_all abi_malformed_bytes_reflected_run >> strip_tac

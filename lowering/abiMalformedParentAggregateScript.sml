@@ -1,13 +1,15 @@
 (* Shared checked head guard and aggregate member execution boundary. *)
 Theory abiMalformedParentAggregate
 Ancestors
+  abiDecoderComplexExecute abiDecoderEmpty
   abiMalformedConstructorContract abiMalformedMembersFold abiMalformedMembers
   abiMalformedLeafProbe abiMalformedMemberSetup abiDecoderComplexGuard abiDecoderComplexHead
   abiDecoderReentry abiDecoderAbortReentry abiDecoderReentryPointer
   abiDecoderVarSequence abiMalformedRecursiveInterface abiDecoderContract
   exprLoweringProps localPtrsProps abiEncoder emitHelper emitHelperProps
   abiDecoderMemberInfos abiDecoderCoherence abiDecoderCode abiDecoderCounters
-  abiDecoderAppend abiVyperAdmissible contractABI vyperABI valueEncoding
+  abiDecoderAppend abiVyperAdmissible abiDecoderEmpty vyperTypeSystem
+  contractABI vyperABI valueEncoding valueEncodingProps abiDecodeRanges
   fragExec compileEnv loweringStateRelDefs venomState venomExecSemantics words list arithmetic
 
 Theorem abi_malformed_aggregate_guard_run:
@@ -81,6 +83,50 @@ Proof
 QED
 
 
+Theorem abi_malformed_aggregate_end_guard_fragment:
+  abi_decode_complex_end_guard src hi H st = ((),en) /\
+  p+H < dimword (:256) /\
+  en.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling incoming /\
+  abi_malformed_entry HZ ctx func cenv cx es st sites dstid live
+    base_op hi src dst B L xs p d outsz incoming ==>
+  frag_exec ctx st en (\s. s = incoming)
+    (\t. p+H <= L /\
+      abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid incoming t /\
+      fresh_vars_wrt ceiling t) (\r. ?v. r = Abort Revert_abort v)
+Proof
+  strip_tac >> drule abi_decoder_complex_end_guard_code >> strip_tac >>
+  `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
+      (emitted_insts st en)` by fs[EVERY_CONJ] >>
+  irule frag_exec_run_inst_seq >> simp[] >> rpt strip_tac >> gvs[] >>
+  `en.cs_next_var <= ceiling.cs_next_var` by fs[] >>
+  drule_all (SRULE [AC ADD_ASSOC ADD_COMM] abi_malformed_aggregate_end_guard_run) >> strip_tac
+  >- (disj2_tac >> goal_assum (drule_at Any) >> simp[]) >>
+  disj1_tac >> goal_assum (drule_at Any) >>
+  fs[abi_malformed_resource_post_inst_idx, fresh_vars_wrt_def]
+QED
+
+
+Theorem abi_malformed_member_head_capacity:
+  !tys tvs. LIST_REL (abi_decoder_coherent ce env sf) tys tvs /\
+    EVERY (assignable_type env) tys ==>
+    SUM (MAP abi_member_head_size (MAP (vyper_to_abi_type env) tys)) <=
+    type_memory_size_list tvs
+Proof
+  Induct >- (gen_tac >> Cases_on `tvs` >> simp[type_memory_size_def]) >>
+  rpt gen_tac >> Cases_on `tvs` >> simp[type_memory_size_def] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS o ONCE_REWRITE_RULE [CONJ_ASSOC]) >>
+  first_x_assum (qspec_then `t` mp_tac) >> simp[] >> strip_tac >>
+  rename1 `abi_decoder_coherent ce env sf ty tv` >>
+  drule abi_decoder_coherent_header >>
+  simp_tac bool_ss [abi_decoder_header_def] >> strip_tac >>
+  `0 < type_slot_size tv` by
+    (irule assignable_type_slot_size_pos >> metis_tac[]) >>
+  Cases_on `is_dynamic (vyper_to_abi_type env ty)` >>
+  fs[abi_member_head_size_def, type_memory_size_slots] >> decide_tac
+QED
+
+
+
 Theorem abi_malformed_aggregate_fragment:
   compile_abi_decode_to_buf dst src MLOAD base_op hi
     (DecComplex dynamic (abi_decoder_member_infos sf ce tys)) st = ((),en) /\
@@ -92,7 +138,7 @@ Theorem abi_malformed_aggregate_fragment:
   type_memory_size_list tvs <= outsz /\
   SUM (MAP abi_member_head_size (MAP (vyper_to_abi_type env) tys)) < dimword (:256) /\
   fn_inst_ids_distinct func /\ fn_has_code st en func /\
-  en.cs_next_var <= ceiling.cs_next_var /\
+  en.cs_next_var <= ceiling.cs_next_var /\ p <= L /\
   abi_malformed_entry HZ ctx func cenv cx es st
     (abi_malformed_scratch_sites st en func) dstid live
     base_op hi src dst B L xs p d outsz incoming /\ fresh_vars_wrt ceiling incoming ==>
@@ -104,12 +150,13 @@ Theorem abi_malformed_aggregate_fragment:
         (abi_malformed_scratch_sites st en func) dstid incoming u /\
       fresh_vars_wrt ceiling u) (\r. ?v. r = Abort Revert_abort v)
 Proof
-  simp_tac bool_ss [abi_decode_complex_phases, comp_ignore_bind_def, comp_bind_def] >>
-  simp_tac bool_ss [LET_THM] >> pairarg_tac >> strip_tac >> gvs[] >>
-  rename1 `abi_decode_complex_head_guard src hi _ st = ((),mid)` >>
-  qmatch_asmsub_abbrev_tac `abi_decode_complex_head_guard src hi H st` >>
-  drule abi_decode_complex_head_guard_shape >> strip_tac >>
-  drule abi_decoder_complex_guard_code >> strip_tac >>
+  strip_tac >>
+  `hi <> Lit 0w` by fs[abi_malformed_entry_def] >>
+  drule (SIMP_RULE (srw_ss()) []
+    (Q.INST [`opc` |-> `MLOAD`] abi_decoder_complex_trace)) >> strip_tac >>
+  rename1 `abi_decode_complex_end_guard src hi _ st = ((),mid)` >>
+  qmatch_asmsub_abbrev_tac `abi_decode_complex_end_guard src hi H st` >>
+  drule abi_decoder_complex_end_guard_code >> strip_tac >>
   `cs_extends st mid` by (simp[cs_extends_def] >> qexists_tac `[]` >> simp[]) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   drule_all abi_decoder_complex_elems_code >> strip_tac >>
@@ -122,8 +169,10 @@ Proof
   `H = SUM (MAP abi_member_head_size (MAP (vyper_to_abi_type env) tys))` by
     (drule_all abi_decoder_member_infos_layout >> simp[Abbr `H`]) >>
   `mid.cs_next_var <= ceiling.cs_next_var` by decide_tac >>
-  `H < dimword (:256)` by fs[] >>
-  drule_all abi_malformed_aggregate_guard_fragment >>
+  `p+H < dimword (:256)` by
+    (drule_all abi_malformed_entry_nowrap >> strip_tac >>
+     drule_all abi_malformed_member_head_capacity >> decide_tac) >>
+  drule_all abi_malformed_aggregate_end_guard_fragment >>
   disch_then (irule o MATCH_MP frag_exec_then) >> simp[] >> rpt strip_tac >>
   `abi_malformed_scratch_sites mid en func SUBSET
      abi_malformed_scratch_sites st en func` by

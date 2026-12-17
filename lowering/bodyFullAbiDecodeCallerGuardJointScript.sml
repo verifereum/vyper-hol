@@ -64,7 +64,7 @@ QED
 
 Theorem abi_decode_caller_guard_joint:
   abi_builtin_decode_setup data min_size max_size outsz st = (ops,ready) /\
-  fn_has_code st ready fn /\ fn_inst_ids_distinct fn /\
+  fn_has_code st ready fn /\ fn_has_code sb header_st fn /\ fn_inst_ids_distinct fn /\
   local_ptrs_reserved ce st /\ origin.cs_next_var <= st.cs_next_var /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at origin x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at origin x) /\
@@ -94,7 +94,8 @@ Theorem abi_decode_caller_guard_joint:
    FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) =
      SOME (d,outsz)) /\
   emit_op MLOAD [data] st = (len,sa) /\
-  emit_op ADD [data;Lit 32w] sa = (src,sb) /\
+  st.cs_next_var <= sb.cs_next_var /\
+  abi_decoder_operand_live sb.cs_next_var hi /\
   abi_builtin_length_guard len min_size max_size sb = ((),header_st) /\
   ~u.vs_halted /\ u.vs_current_bb = sb.cs_current_bb /\
   u.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -127,6 +128,9 @@ Theorem abi_decode_caller_guard_joint:
        op_prov Gh len = NONE /\ op_taint tnh len = {} /\ op_taint tnh src = {} /\
        abi_decoder_operand_live header_st.cs_next_var len /\
        abi_decoder_operand_live header_st.cs_next_var src /\
+       abi_decoder_operand_live header_st.cs_next_var hi /\
+       eval_operand hi v = eval_operand hi u /\
+       op_prov Gh hi = op_prov Gp hi /\ op_taint tnh hi = op_taint tnp hi /\
        v.vs_memory = s.vs_memory /\ v.vs_allocas = s.vs_allocas /\
        v.vs_alloca_next = s.vs_alloca_next /\
        state_frame v = state_frame (s with vs_inst_idx := v.vs_inst_idx) /\
@@ -143,23 +147,7 @@ Proof
   `LENGTH input_bytes < dimword (:256)` by decide_tac >>
   drule_all abi_decode_caller_guard_runtime >>
   disch_then (fn th => map_every assume_tac (CONJUNCTS th)) >>
-  drule abi_builtin_decode_setup_trace >> strip_tac >>
-  `?buf. compile_alloc_buffer outsz header_st = (buf,ready)` by
-    (qpat_x_assum `abi_builtin_decode_header _ _ _ _ = _` mp_tac >>
-     simp[abi_builtin_decode_header_def, comp_bind_def, comp_ignore_bind_def,
-          comp_return_def] >> strip_tac >> gvs[]) >>
-  `cs_extends st sa /\ cs_extends sa sb /\ cs_extends header_st ready` by
-    (drule abi_builtin_alloc_buffer_shape >> strip_tac >>
-     rpt conj_tac >> irule cs_extends_same_block >>
-     metis_tac[emit_op_extends, same_blocks_def, IS_PREFIX_APPEND]) >>
   drule abi_builtin_length_guard_shape >> strip_tac >>
-  `cs_extends st sb` by metis_tac[cs_extends_trans] >>
-  `cs_extends sb header_st` by metis_tac[cs_extends_same_block] >>
-  `fn_has_code sb header_st fn` by metis_tac[fn_has_code_mid] >>
-  `st.cs_next_var <= sb.cs_next_var` by
-    (`sa.cs_next_var = st.cs_next_var + 1` by metis_tac[emitted_insts_emit_op] >>
-     `sb.cs_next_var = sa.cs_next_var + 1` by metis_tac[emitted_insts_emit_op] >>
-     decide_tac) >>
   `sb.cs_next_var <= header_st.cs_next_var` by
     (Cases_on `min_size = max_size` >> simp[]) >>
   `allocas_from lo u /\ lo <= u.vs_alloca_next` by
@@ -292,6 +280,13 @@ Resume abi_decode_caller_guard_joint[success]:
   `abi_decoder_operand_live header_st.cs_next_var len /\
    abi_decoder_operand_live header_st.cs_next_var src` by
     metis_tac[abi_decoder_operand_live_mono] >>
+  `abi_decoder_operand_live header_st.cs_next_var hi` by
+    metis_tac[abi_decoder_operand_live_mono] >>
+  `eval_operand hi v = eval_operand hi u /\
+   op_prov G' hi = op_prov Gp hi /\ op_taint tn' hi = op_taint tnp hi` by
+    (Cases_on `hi` >>
+     fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def,
+        eval_operand_def, op_prov_def, op_taint_def, GSYM loweringStateRelDefsTheory.not_fresh_at_def]) >>
   Q_TAC (C SUBGOAL_THEN ASSUME_TAC) `?p. src = Var p /\
     abi_decode_ptr_window G' tn' v p (n2w (b+32)) (LENGTH input_bytes)`
   >- (qexists_tac `input` >> asm_rewrite_tac[]) >>

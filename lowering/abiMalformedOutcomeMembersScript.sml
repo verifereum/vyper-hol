@@ -1,6 +1,7 @@
 (* Recursive member folds consume fixed-function outcomes only. *)
 Theory abiMalformedOutcomeMembers
 Ancestors
+  abiDecoderComplexExecute abiDecoderEmpty
   abiMalformedOutcomeContract abiMalformedMemberSetup abiMalformedMembers
   abiMalformedParentAggregate abiDecoderComplexGuard
   abiMalformedMemberReflection abiMalformedRecursiveInterface abiDecoderMemberCons
@@ -236,7 +237,7 @@ Theorem abi_malformed_outcome_aggregate:
   type_memory_size_list tvs <= outsz /\
   SUM (MAP abi_member_head_size (MAP (vyper_to_abi_type env) tys)) < dimword (:256) /\
   fn_inst_ids_distinct func /\ fn_has_code st en func /\
-  en.cs_next_var <= ceiling.cs_next_var /\
+  en.cs_next_var <= ceiling.cs_next_var /\ p <= L /\
   abi_malformed_entry HZ ctx func cenv cx es st
     (abi_malformed_scratch_sites st en func) dstid live
     base_op hi src dst B L xs p d outsz incoming /\ fresh_vars_wrt ceiling incoming /\
@@ -250,12 +251,13 @@ Theorem abi_malformed_outcome_aggregate:
         (abi_malformed_scratch_sites st en func) dstid incoming u /\
       fresh_vars_wrt ceiling u) (\r. ?v. r = Abort Revert_abort v)
 Proof
-  simp_tac bool_ss [abi_decode_complex_phases, comp_ignore_bind_def, comp_bind_def] >>
-  simp_tac bool_ss [LET_THM] >> pairarg_tac >> strip_tac >> gvs[] >>
-  rename1 `abi_decode_complex_head_guard src hi _ st = ((),mid)` >>
-  qmatch_asmsub_abbrev_tac `abi_decode_complex_head_guard src hi H st` >>
-  drule abi_decode_complex_head_guard_shape >> strip_tac >>
-  drule abi_decoder_complex_guard_code >> strip_tac >>
+  strip_tac >>
+  `hi <> Lit 0w` by fs[abi_malformed_entry_def] >>
+  drule (SIMP_RULE (srw_ss()) []
+    (Q.INST [`opc` |-> `MLOAD`] abi_decoder_complex_trace)) >> strip_tac >>
+  rename1 `abi_decode_complex_end_guard src hi _ st = ((),mid)` >>
+  qmatch_asmsub_abbrev_tac `abi_decode_complex_end_guard src hi H st` >>
+  drule abi_decoder_complex_end_guard_code >> strip_tac >>
   `cs_extends st mid` by (simp[cs_extends_def] >> qexists_tac `[]` >> simp[]) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   drule_all abi_decoder_complex_elems_code >> strip_tac >>
@@ -268,8 +270,10 @@ Proof
   `H = SUM (MAP abi_member_head_size (MAP (vyper_to_abi_type env) tys))` by
     (drule_all abi_decoder_member_infos_layout >> simp[Abbr `H`]) >>
   `mid.cs_next_var <= ceiling.cs_next_var` by decide_tac >>
-  `H < dimword (:256)` by fs[] >>
-  drule_all abi_malformed_aggregate_guard_fragment >> disch_then assume_tac >>
+  `p+H < dimword (:256)` by
+    (drule_all abi_malformed_entry_nowrap >> strip_tac >>
+     drule_all abi_malformed_member_head_capacity >> decide_tac) >>
+  drule_all abi_malformed_aggregate_end_guard_fragment >> disch_then assume_tac >>
   drule frag_outcome_apply >> simp[] >>
   disch_then (qspec_then `func` mp_tac) >> simp[] >> disch_then assume_tac >>
   irule frag_outcome_compose >>

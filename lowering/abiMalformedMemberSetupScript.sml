@@ -61,7 +61,7 @@ Theorem abi_malformed_member_setup_total:
   EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op;hi] /\
   en.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s ==>
   (?t. run_inst_seq (emitted_insts st en) s = Abort Revert_abort t) \/
-  (p + (if dyn then off else ao) < dimword (:256) \/ ~dyn) /\
+  (dyn ==> p + off <= w2n h) /\
   ?t. run_inst_seq (emitted_insts st en) s = OK t /\
     eval_operand (FST ops) t = SOME (n2w (p + if dyn then off else ao)) /\
     eval_operand (SND ops) t = SOME (n2w (d + vo)) /\
@@ -72,7 +72,7 @@ Proof
   `(?t. run_inst_seq (emitted_insts st en) s = Abort Revert_abort t) \/
    (dyn ==> p + off <= w2n h)` suffices_by
     (strip_tac >- (disj1_tac >> metis_tac[]) >>
-     disj2_tac >> conj_tac >- (Cases_on `dyn` >> fs[ADD_COMM] >> metis_tac[w2n_lt, LESS_EQ_LESS_TRANS]) >>
+     disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
      fs[EVERY_DEF] >>
      drule abi_decode_member_setup_reentry >>
      disch_then (drule_at (Pat `eval_operand _ _ = SOME (n2w _)`)) >>
@@ -146,6 +146,7 @@ Theorem abi_malformed_member_setup_observed:
   en.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s ==>
   (?t. run_inst_seq (emitted_insts st en) s = Abort Revert_abort t) \/
   ?t. run_inst_seq (emitted_insts st en) s = OK t /\
+    p + (if dyn then abi_head_word (DROP (p+ao) xs) else ao) <= L /\
     abi_malformed_entry H ctx func cenv cx es en sites dstid live
       base_op hi (FST ops) (SND ops) B L xs
       (p + if dyn then abi_head_word (DROP (p+ao) xs) else ao)
@@ -172,10 +173,12 @@ Proof
   drule_all abi_malformed_member_setup_total >> strip_tac
   >- (disj1_tac >> metis_tac[]) >>
   disj2_tac >> goal_assum (drule_at Any) >> simp[] >>
+  `L < dimword (:256)` by decide_tac >>
+  conj_tac >- (Cases_on `dyn` >> fs[w2n_n2w, LESS_MOD] >> decide_tac) >>
   drule abi_malformed_member_setup_entry >>
   disch_then (drule_at (Pat `abi_malformed_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
   disch_then irule >> simp[] >>
-  Cases_on `dyn` >> fs[] >> decide_tac
+  Cases_on `dyn` >> fs[w2n_n2w, LESS_MOD] >> decide_tac
 QED
 
 Theorem abi_malformed_entry_inst_idx:
@@ -206,7 +209,8 @@ Theorem abi_malformed_member_setup_fragment:
     (\v. v = incoming /\
       abi_malformed_entry H ctx func cenv cx es st sites dstid live
         base_op hi src dst B L xs p d outsz v /\ fresh_vars_wrt ceiling v)
-    (\u. abi_malformed_entry H ctx func cenv cx es en sites dstid live
+    (\u. p + (if dyn then abi_head_word (DROP (p+ao) xs) else ao) <= L /\
+      abi_malformed_entry H ctx func cenv cx es en sites dstid live
       base_op hi (FST ops) (SND ops) B L xs
       (p + if dyn then abi_head_word (DROP (p+ao) xs) else ao)
       (d+vo) childsz u /\

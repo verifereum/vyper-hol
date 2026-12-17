@@ -120,13 +120,12 @@ Proof
      qpat_x_assum `abi_builtin_decode_header _ _ _ _ = _` mp_tac >>
      simp[abi_builtin_decode_header_def, comp_bind_def,
           comp_ignore_bind_def, comp_return_def, LET_THM] >>
-     pairarg_tac >> simp[] >>
-     rename1 `abi_builtin_length_guard (Var lv) min_size max_size sb = _` >>
-     strip_tac >> gvs[] >>
+     pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >> gvs[] >>
+     rename1 `abi_builtin_length_guard _ _ _ end_st = ((),guard_st)` >>
+     `cs_extends sb end_st` by metis_tac[emit_op_extends_next_var] >>
      drule abi_builtin_length_guard_shape >> strip_tac >>
-     irule cs_extends_trans >>
-     first_assum (irule_at Any o MATCH_MP compile_alloc_buffer_extends) >>
-     simp[cs_extends_def] >> qexists_tac `[]` >> simp[]) >>
+     `cs_extends end_st guard_st` by (irule cs_extends_same_block >> simp[]) >>
+     metis_tac[compile_alloc_buffer_extends, cs_extends_trans]) >>
   `fn_has_code st sb fn` by
     metis_tac[fragExecTheory.fn_has_code_split, cs_extends_trans] >>
   `fn_has_code sa sb fn` by metis_tac[fragExecTheory.fn_has_code_split] >>

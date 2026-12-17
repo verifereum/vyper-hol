@@ -38,10 +38,11 @@ Theorem extcall_request_buffer_layout:
          compile_default_return_path ce rt dt ba.buf_operand r.buf_operand
            def addr skip minsz cap adec)
      else comp_bind (compile_alloc_buffer retbytes) (\r.
-       comp_bind (compile_return_value_decode minsz cap) (\hi.
-       comp_ignore_bind (compile_abi_decode_to_buf r.buf_operand (Lit 0w)
-                          MLOAD ba.buf_operand hi adec)
-                        (comp_return r.buf_operand)))) sr = (ro,sb)
+       comp_bind (compile_return_value_decode minsz cap) (\bound.
+       comp_bind (emit_op ADD [ba.buf_operand; bound]) (\hi.
+       comp_ignore_bind (compile_abi_decode_to_buf r.buf_operand ba.buf_operand
+                          MLOAD (Lit 0w) hi adec)
+                        (comp_return r.buf_operand))))) sr = (ro,sb)
 Proof
   simp[compile_external_call_kwargs_def, comp_bind_def,
        comp_ignore_bind_def, comp_return_def] >>

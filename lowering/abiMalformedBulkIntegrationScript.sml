@@ -8,6 +8,7 @@ Ancestors
   abiMalformedBytesExecution abiMalformedRecursiveInterface abiMalformedBulkConstructor
   localPtrsProps abiDecoderReentry abiDecoderRange abiDecodeRanges
   abiMalformedConstructorContract abiDecoderComposition abiDecoderDynarrayPrefix
+  abiDecoderDynarrayMemoryPrefix abiDecoderGuard exprSimAbiDecodeArrayPrefix
   abiDecoderBulk abiEncoder emitHelper emitHelperProps exprLoweringProps
   abiDecoderBytesBound abiDecoderGuards abiDecoderDynarrayBound abiDecoderArrayHeader
   abiDecoderBulkExecute abiDecoderVarSequence abiDecoderAbortReentry
@@ -131,6 +132,23 @@ Proof
   metis_tac[]
 QED
 
+Theorem abi_malformed_memory_prefix_code[local]:
+  abi_decode_dynarray_memory_prefix src base_op hi maxn stride st = (addr,en) ==>
+  EVERY (\i. (fresh_write_op i.inst_opcode \/ abi_decode_source_opcode i.inst_opcode) /\
+    EVERY (\x. ~not_fresh_at st x) i.inst_outputs) (emitted_insts st en) /\
+  st.cs_next_var <= en.cs_next_var
+Proof
+  Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
+  simp[abi_decode_dynarray_memory_prefix_def, abi_decode_dynarray_memory_end_guard_def,
+    compile_abi_decode_end_check_def, compile_abi_dec_addr_def, abi_decode_count_guard_def,
+    comp_bind_def, comp_ignore_bind_def, comp_return_def,
+    emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[emitted_insts_def] >>
+  pure_rewrite_tac [GSYM APPEND_ASSOC, APPEND] >>
+  simp[DROP_LENGTH_APPEND, mk_inst_def, fresh_write_op_def,
+    abi_decode_source_opcode_def, not_fresh_at_def]
+QED
+
 Theorem abi_malformed_dynarray_prefix_resource:
   abi_decode_dynarray_position_prefix src MLOAD base_op hi maxn stride st = (addr,en) /\
   run_inst_seq (emitted_insts st en) s = OK t /\
@@ -145,17 +163,15 @@ Proof
   irule abi_malformed_resource_refl >> fs[abi_malformed_entry_def] >> metis_tac[]
 QED
 
-Theorem abi_malformed_dynarray_prefix_entry:
-  abi_decode_dynarray_position_prefix src MLOAD base_op hi maxn stride st = (addr,en) /\
-  run_inst_seq (emitted_insts st en) s = OK t /\
+Theorem abi_malformed_read_prefix_entry[local]:
   abi_malformed_entry H ctx func cenv cx es st sites dstid live
-    base_op hi src dst B L xs p d outsz s ==>
+    base_op hi src dst B L xs p d outsz s /\
+  abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s t /\
+  st.cs_next_var <= en.cs_next_var ==>
   abi_malformed_entry H ctx func cenv cx es en sites dstid live
     base_op hi src dst B L xs p d outsz t
 Proof
-  strip_tac >> drule_all abi_malformed_dynarray_prefix_resource >> strip_tac >>
-  `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+  strip_tac >>
   `local_ptrs_reserved cenv en` by
     (irule local_ptrs_reserved_next_var >> qexists_tac `st` >> fs[abi_malformed_entry_def]) >>
   `EVERY (abi_decoder_operand_live en.cs_next_var) [base_op;hi;src;dst]` by
@@ -169,6 +185,85 @@ Proof
   qexistsl_tac [`d`, `dst`, `outsz`, `p`, `s`, `sites`, `src`, `st`] >> simp[]
 QED
 
+Theorem abi_malformed_dynarray_prefix_entry:
+  abi_decode_dynarray_position_prefix src MLOAD base_op hi maxn stride st = (addr,en) /\
+  run_inst_seq (emitted_insts st en) s = OK t /\
+  abi_malformed_entry H ctx func cenv cx es st sites dstid live
+    base_op hi src dst B L xs p d outsz s ==>
+  abi_malformed_entry H ctx func cenv cx es en sites dstid live
+    base_op hi src dst B L xs p d outsz t
+Proof
+  strip_tac >> drule_all abi_malformed_dynarray_prefix_resource >> strip_tac >>
+  `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
+  drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+  drule_all abi_malformed_read_prefix_entry >> simp[]
+QED
+
+Theorem abi_malformed_memory_prefix_success:
+  abi_decode_dynarray_memory_prefix src base_op hi maxn stride st = (addr,en) /\
+  run_inst_seq (emitted_insts st en) s = OK t /\
+  abi_malformed_entry H ctx func cenv cx es st sites dstid live
+    base_op hi src dst B L xs p d outsz s ==>
+  abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s t /\
+  abi_malformed_entry H ctx func cenv cx es en sites dstid live
+    base_op hi src dst B L xs p d outsz t /\
+  t = s with vs_vars := t.vs_vars
+Proof
+  strip_tac >> drule abi_malformed_memory_prefix_code >> strip_tac >>
+  `stmt_state_rel H ctx func cenv cx es s /\ local_ptrs_reserved cenv st`
+    by fs[abi_malformed_entry_def] >>
+  drule_all abi_malformed_read_sequence_resource >>
+  disch_then (qspecl_then [`sites`, `dstid`] strip_assume_tac) >>
+  drule_all abi_malformed_read_prefix_entry >> strip_tac >>
+  drule_all abi_malformed_read_sequence_frame >> simp[]
+QED
+
+Theorem abi_malformed_memory_prefix_total:
+  abi_decode_dynarray_memory_prefix src base_op hi maxn stride st = (addr,en) /\
+  maxn < dimword (:256) /\ 32 + maxn * stride <= outsz /\
+  fresh_vars_wrt st s /\ p <= L /\
+  abi_malformed_entry H ctx func cenv cx es st sites dstid live
+    base_op hi src dst B L xs p d outsz s ==>
+  (?t. run_inst_seq (emitted_insts st en) s = Abort Revert_abort t) \/
+  (?c t. c <= maxn /\ p + 32 + c * stride <= L /\
+    abi_decode_load MLOAD (n2w (B+p) : bytes32) s = n2w c /\
+    run_inst_seq (emitted_insts st en) s = OK t /\
+    eval_operand addr t = SOME (n2w (B+p)) /\ fresh_vars_wrt en t /\
+    t.vs_memory = s.vs_memory /\
+    abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s t /\
+    abi_malformed_entry H ctx func cenv cx es en sites dstid live
+      base_op hi src dst B L xs p d outsz t)
+Proof
+  strip_tac >> drule_all abi_malformed_entry_nowrap >> strip_tac >>
+  `hi <> Lit 0w /\ eval_operand src s = SOME (n2w p) /\
+    eval_operand base_op s = SOME (n2w B) /\ eval_operand hi s = SOME (n2w L) /\
+    L < dimword (:256)` by
+    (fs[abi_malformed_entry_def, abi_malformed_allocated_window_def] >> decide_tac) >>
+  qabbrev_tac `c = w2n (abi_decode_load MLOAD (n2w (B+p):bytes32) s)` >>
+  `abi_decode_load MLOAD (n2w (B+p):bytes32) s = n2w c /\ c < dimword (:256)`
+    by simp[Abbr `c`, w2n_lt] >>
+  Cases_on `c <= maxn /\ p + 32 + c*stride <= L`
+  >- (disj2_tac >> pop_assum strip_assume_tac >>
+      Q.SUBGOAL_THEN `hi = Lit 0w \/ ?h. eval_operand hi s = SOME (n2w h) /\
+        p + 32 + c*stride <= h /\ h < dimword (:256)` assume_tac >- metis_tac[] >>
+      drule_all abi_decode_dynarray_memory_prefix_sequence >> strip_tac >>
+      drule abi_malformed_memory_prefix_code >> strip_tac >>
+      `stmt_state_rel H ctx func cenv cx es s /\ local_ptrs_reserved cenv st`
+        by fs[abi_malformed_entry_def] >>
+      drule_all abi_malformed_read_sequence_resource >>
+      disch_then (qspecl_then [`sites`, `dstid`] assume_tac) >>
+      drule_all abi_malformed_read_prefix_entry >> strip_tac >>
+      qexistsl_tac [`c`,`t`] >> simp[]) >>
+  Q.SUBGOAL_THEN `maxn < c \/ L < w2n (n2w (p+32+c*stride):bytes32)` assume_tac
+  >- (Cases_on `c <= maxn` >|
+      [disj2_tac >>
+       `c*stride <= maxn*stride` by simp[] >>
+       `p+32+c*stride < dimword (:256)` by decide_tac >>
+       asm_simp_tac bool_ss [w2n_n2w, LESS_MOD] >> decide_tac,
+       disj1_tac >> decide_tac]) >>
+  disj1_tac >> drule_all abi_decode_dynarray_memory_prefix_revert >> simp[]
+QED
+
 Theorem abi_malformed_bulk_fresh_total:
   compile_abi_decode_to_buf dst src MLOAD base_op hi
     (DecDynArray ei abi_sz mem_sz F maxn) st = ((),en) /\
@@ -179,7 +274,7 @@ Theorem abi_malformed_bulk_fresh_total:
   type_memory_bytes ce (ArrayT ty (Dynamic maxn)) <= outsz /\
   fresh_vars_wrt st s /\ fn_inst_ids_distinct func /\
   abi_malformed_entry H ctx func cenv cx es st sites dstid live
-    base_op hi src dst B L xs p d outsz s ==>
+    base_op hi src dst B L xs p d outsz s /\ p <= L ==>
   (?t. run_inst_seq (emitted_insts st en) s = Abort Revert_abort t) \/
   (?t. run_inst_seq (emitted_insts st en) s = OK t /\ fresh_vars_wrt en t /\
     abi_malformed_reflected_post env (ArrayT ty (Dynamic maxn)) (DROP p xs)
@@ -200,13 +295,10 @@ Proof
   pairarg_tac >> disch_tac >> fs[] >>
   qpat_x_assum `(\(addr,cs'). _) _ = _` mp_tac >>
   asm_simp_tac std_ss [] >> disch_tac >>
-  `L < dimword (:256) /\ maxn*mem_sz < dimword (:256)` by decide_tac >>
-  drule_all abi_malformed_dynarray_prefix_total >> strip_tac
+  `32+maxn*mem_sz <= outsz /\ maxn*mem_sz < dimword (:256)` by decide_tac >>
+  drule_all abi_malformed_memory_prefix_total >> strip_tac
   >- suspend "abort" >>
   rename1 `run_inst_seq (emitted_insts st mid) s = OK s1` >>
-  `abi_malformed_entry H ctx func cenv cx es mid sites dstid live
-     base_op hi src dst B L xs p d outsz s1` by
-    (drule_all abi_malformed_dynarray_prefix_entry >> simp[]) >>
   `B+p+32 < dimword (:256) /\ d+32 < dimword (:256) /\
    c*mem_sz < dimword (:256) /\ 32+c*mem_sz <= outsz` by
     (conj_tac >- decide_tac >> conj_tac >- decide_tac >>
@@ -215,21 +307,20 @@ Proof
   `B+p < dimword (:256)` by decide_tac >>
   `mload (w2n (n2w (B+p):bytes32)) s1 = n2w c` by simp[w2n_n2w, LESS_MOD] >>
   drule_all abi_malformed_bulk_body_resource >> strip_tac >>
-  drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+  drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
   drule_all abi_decode_sequence_chain >> strip_tac >>
   disj2_tac >> qexists_tac `t` >> simp[] >>
   suspend "reflect"
 QED
 
 Resume abi_malformed_bulk_fresh_total[abort]:
-  disj1_tac >> drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+  disj1_tac >> drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
   drule_all abi_decode_bulk_body_shape >> strip_tac >>
   drule_all run_inst_seq_abort_extends >> simp[] >> metis_tac[]
 QED
 
 Resume abi_malformed_bulk_fresh_total[reflect]:
-  `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s s1` by
-    (drule_all abi_malformed_dynarray_prefix_resource >> simp[]) >>
+  drule abi_malformed_memory_prefix_code >> strip_tac >>
   `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s1 t` by
     (irule abi_malformed_resource_weaken >>
      qexistsl_tac [`mid.cs_next_var`, `sites`] >> simp[]) >>
@@ -307,14 +398,15 @@ Proof
   asm_simp_tac bool_ss [abi_decode_bulk_phases, abi_decode_source_opcode_def,
     comp_bind_def, LET_THM] >>
   Cases_on `hi = Lit 0w` >> Cases_on `base_op = Lit 0w` >>
-  simp[abi_decode_dynarray_position_prefix_def, abi_decode_bytes_head_def,
-    compile_abi_dec_addr_def, abi_decode_count_guard_def,
+  simp[abi_decode_dynarray_memory_prefix_def, abi_decode_dynarray_memory_end_guard_def,
+    abi_decode_dynarray_position_prefix_def, abi_decode_bytes_head_def,
     abi_decode_dynarray_payload_guard_def, compile_abi_decode_range_check_def,
+    compile_abi_dec_addr_def, abi_decode_count_guard_def, compile_abi_decode_end_check_def,
     abi_decode_bulk_body_def, abi_decode_array_header_def,
     abi_decode_bulk_payload_def, abi_decode_copy_opcode_def,
     comp_bind_def, comp_ignore_bind_def, comp_return_def,
     emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
-  strip_tac >> gvs[emitted_insts_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[emitted_insts_def] >>
   pure_rewrite_tac [GSYM APPEND_ASSOC, APPEND] >>
   simp[DROP_LENGTH_APPEND, mk_inst_def, not_fresh_at_def] >>
   rpt strip_tac >> first_x_assum irule >> simp[]
@@ -331,7 +423,7 @@ Theorem abi_malformed_bulk_reflected_run:
   fn_inst_ids_distinct func /\
   en.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s /\
   abi_malformed_entry H ctx func cenv cx es st sites dstid live
-    base_op hi src dst B L xs p d outsz s ==>
+    base_op hi src dst B L xs p d outsz s /\ p <= L ==>
   (?t. run_inst_seq (emitted_insts st en) s = Abort Revert_abort t) \/
   (?t. run_inst_seq (emitted_insts st en) s = OK t /\ fresh_vars_wrt ceiling t /\
     abi_malformed_reflected_post env (ArrayT ty (Dynamic maxn)) (DROP p xs)

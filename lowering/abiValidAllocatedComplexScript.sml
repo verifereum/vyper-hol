@@ -1,8 +1,9 @@
-(* Successful complex head guard over allocation-backed resources. *)
+(* Successful complex guard over allocation-backed resources. *)
 Theory abiValidAllocatedComplex
 Ancestors
   abiValidAllocatedMembers abiValidAllocatedContract abiValidAllocatedMemberJoin[qualified]
   abiDecoderComplexExecute abiDecoderComplexGuard abiDecoderComplexHead
+  abiDecoderEmpty abiDecoderMemberCons abiDecoderCode fragExec
   abiMalformedConstructorContract abiMalformedRecursiveInterface abiMalformedSiteFrame
   abiDecoderSequenceReach abiDecoderReentry abiDecoderReentryPointer
   abiDecoderContract abiDecoderTypedCompose abiDecoderLoop abiDecoderDynamicLoopSetup
@@ -12,7 +13,8 @@ Ancestors
   abiMalformedMemberSetup
 
 Theorem abi_valid_allocated_complex_guard:
-  abi_decode_complex_head_guard src hi H st = ((),middle) /\
+  (abi_decode_complex_head_guard src hi H st = ((),middle) \/
+   abi_decode_complex_end_guard src hi H st = ((),middle)) /\
   fn_has_code st middle func /\
   abi_malformed_entry HZ ctx func cenv cx es st sites dstid live
     base_op hi src dst B L xs p d n s /\
@@ -28,26 +30,39 @@ Theorem abi_valid_allocated_complex_guard:
     t.vs_alloca_next = s.vs_alloca_next /\
     abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s t
 Proof
-  strip_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_assum `abi_malformed_entry`
     (map_every assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_malformed_entry_def]) >>
   `L < dimword (:256)` by
     (fs[abi_malformed_allocated_window_def] >> decide_tac) >>
   `abi_decoder_operand_live st.cs_next_var src /\
    abi_decoder_operand_live st.cs_next_var hi` by fs[] >>
-  drule abi_decoder_complex_guard_reentry >>
-  disch_then (qspecl_then [`p`, `ceiling`, `s`] mp_tac) >>
-  (impl_tac >- (simp[] >> qexists_tac `L` >> simp[])) >> strip_tac >>
-  drule abi_malformed_complex_guard_writes >> strip_tac >>
+  `?actual. run_inst_seq (emitted_insts st middle) s = OK actual /\
+     fresh_vars_wrt ceiling actual /\
+     abi_decoder_address_frame st.cs_next_var s actual /\
+     inst_extends st middle` by
+    (qpat_x_assum `_ \/ _` strip_assume_tac
+     >- (drule abi_decoder_complex_guard_reentry >>
+         disch_then (qspecl_then [`p`, `ceiling`, `s`] mp_tac) >>
+         impl_tac >- (simp[] >> qexists_tac `L` >> simp[]) >> simp[]) >>
+     drule_all abi_decode_complex_end_guard_reentry >> simp[]) >>
+  `EVERY (\i. (fresh_write_op i.inst_opcode \/
+               abi_decode_source_opcode i.inst_opcode) /\
+             EVERY (\x. ~not_fresh_at st x) i.inst_outputs)
+      (emitted_insts st middle)` by
+    metis_tac[abi_malformed_complex_guard_writes, abi_malformed_complex_end_guard_writes] >>
   drule_all abi_malformed_read_sequence_frame >> strip_tac >>
   `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s actual` by
     (first_assum (mp_then (Pat `stmt_state_rel _ _ _ _ _ _ _`) irule abi_malformed_read_sequence_resource) >>
      simp[] >> qexists_tac `emitted_insts st middle` >> simp[]) >>
-  drule abi_decoder_complex_guard_code >> strip_tac >>
+  `middle.cs_blocks = st.cs_blocks /\ middle.cs_current_bb = st.cs_current_bb` by
+    metis_tac[abi_decoder_complex_guard_code, abi_decoder_complex_end_guard_code] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
       (emitted_insts st middle)` by
-    (fs[EVERY_MEM] >> metis_tac[fresh_write_op_simple, abi_decode_source_opcode_def,
-                              is_terminator_def]) >>
+    (qpat_x_assum `_ \/ _` strip_assume_tac
+     >- (drule abi_decode_complex_head_guard_shape >>
+         drule abi_decoder_complex_guard_code >> simp[EVERY_CONJ]) >>
+     drule abi_decoder_complex_end_guard_code >> simp[EVERY_CONJ]) >>
   drule_all abi_decoder_run_sequence_reach >>
   disch_then (qspec_then `ctx` strip_assume_tac) >>
   qexists_tac `t` >> simp[] >>
@@ -58,7 +73,8 @@ Proof
 QED
 
 Theorem abi_valid_allocated_complex_members_entry:
-  abi_decode_complex_head_guard src hi H st = ((),middle) /\
+  (abi_decode_complex_head_guard src hi H st = ((),middle) \/
+   abi_decode_complex_end_guard src hi H st = ((),middle)) /\
   compile_abi_decode_complex_elems dst src MLOAD base_op hi
     (abi_decoder_member_infos sf ce tys) 0 0 middle = ((),en) /\
   fn_has_code st en func /\ fn_inst_ids_distinct func /\
@@ -82,9 +98,21 @@ Theorem abi_valid_allocated_complex_members_entry:
     abi_valid_allocated_members_entry HZ ce env sf tys tvs vs ctx func cenv cx es
       middle en base_op hi src dst B L xs p d n 0 0 dstid live ceiling t
 Proof
-  strip_tac >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `cs_extends st middle /\ st.cs_next_id <= middle.cs_next_id /\
+   st.cs_next_var <= middle.cs_next_var` by
+    (qpat_x_assum `_ \/ _` strip_assume_tac
+     >- (drule abi_decoder_complex_guard_code >>
+         drule abi_decode_complex_head_guard_shape >> strip_tac >> strip_tac >>
+         simp[] >> irule cs_extends_same_block >> simp[]) >>
+     drule abi_decoder_complex_end_guard_code >> strip_tac >>
+     simp[] >> irule cs_extends_same_block >> simp[]) >>
+  drule abi_decoder_members_extends >> strip_tac >>
+  mp_tac (Q.SPECL [`st`, `middle`, `en`, `func`] fn_has_code_split) >>
+  asm_simp_tac bool_ss [] >> strip_tac >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  drule_all abi_decoder_complex_code >> strip_tac >>
+  drule_all abi_decoder_complex_elems_code >>
+  simp_tac bool_ss [abi_decoder_code_def] >> strip_tac >>
   `middle.cs_next_var <= ceiling.cs_next_var` by decide_tac >>
   drule_all abi_valid_allocated_complex_guard >> strip_tac >>
   `abi_malformed_scratch_sites middle en func SUBSET
@@ -164,6 +192,7 @@ Proof
   strip_tac >> drule abi_decoder_complex_trace >> strip_tac >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   drule_all abi_decoder_complex_code >> strip_tac >>
+  qpat_x_assum `(if _ then _ else _) _ = _` (assume_tac o SIMP_RULE bool_ss []) >>
   drule abi_decoder_member_infos_layout >> strip_tac >>
   `LENGTH xs = L` by
     (fs[abi_malformed_entry_def, abi_malformed_allocated_window_def] >>
@@ -174,7 +203,13 @@ Proof
   `type_memory_size_list tvs <= type_memory_size_list tvs` by simp[] >>
   `p + FOLDR (\(_,asz,_) acc. asz + acc) 0
       (abi_decoder_member_infos sf ce tys) <= L` by simp[] >>
-  drule_all abi_valid_allocated_complex_members_entry >> strip_tac >>
+  rename1 `abi_malformed_entry hist ctx func cenv cx es st
+     (abi_malformed_scratch_sites st en func) dstid live
+     base_op hi src dst B L xs p d (type_memory_size_list tvs) s` >>
+  mp_tac (Q.INST [`H` |-> `FOLDR (\(_,asz,_) acc. asz + acc) 0
+         (abi_decoder_member_infos sf ce tys)`, `n` |-> `type_memory_size_list tvs`,
+         `HZ` |-> `hist`] abi_valid_allocated_complex_members_entry) >>
+  impl_tac >- asm_simp_tac bool_ss [] >> strip_tac >>
   qhdtm_x_assum `abi_valid_allocated_members_contract`
     (mp_tac o PURE_REWRITE_RULE [abi_valid_allocated_members_contract_def]) >>
   disch_then drule >> strip_tac >>

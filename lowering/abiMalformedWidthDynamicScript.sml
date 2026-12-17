@@ -2,7 +2,8 @@
 Theory abiMalformedWidthDynamic
 Ancestors
   abiDecoderValidArraySetupInputs abiValidMembers abiMalformedPrefix abiValidAggregateHeads abiDecoderOffset abiDecoderWordTyped abiMalformedInitializedLoop abiWidthInhabited abiMalformedOutcomeParents abiMalformedOutcomeLoop abiMalformedInitTotal
-  abiMalformedBoundedContract abiEncoder
+  abiMalformedBoundedContract abiEncoder exprSimAbiDecodeWidthBoundary
+  abiDecoderPrimitiveArrayMemoryInit
   abiMalformedInitResource abiMalformedBulkCaller abiMalformedChildPremises
   abiMalformedZeroTraversal abiMalformedConstructorInduction
   abiDecoderArrayLoopInit abiDecoderIndexInit abiDecoderArrayInitReentry
@@ -37,9 +38,9 @@ Proof
 QED
 
 Resume abi_malformed_width_dynamic_outcome[recursive]:
-  drule_all abi_decode_loop_array_trace >> strip_tac >>
-  drule abi_decode_array_loop_init_trace >> strip_tac >>
-  simp_tac bool_ss [abi_malformed_constructor_outcome_def] >> strip_tac >>
+  drule_all abi_decode_memory_loop_array_trace >> strip_tac >>
+  drule abi_decode_memory_array_loop_init_trace >> strip_tac >>
+  simp_tac (srw_ss()) [abi_malformed_constructor_outcome_def] >> strip_tac >>
   rpt gen_tac >> strip_tac >> gvs[] >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   qpat_assum `abi_decoder_coherent ce env sf ty tv`
@@ -92,7 +93,17 @@ Resume abi_malformed_width_dynamic_outcome[recursive]:
      qpat_x_assum `abi_malformed_bounded_type_outcome ce env sf ty tv` mp_tac >>
      simp_tac bool_ss [abi_malformed_bounded_type_outcome_def] >>
      disch_then irule >> simp[] >> qexists_tac `a` >> simp[]) >>
-  `maxn * abi_embedded_static_size ce.ce_struct_fields ty < dimword (:256)` by simp[] >>
+  `32 + maxn * abi_embedded_static_size ce.ce_struct_fields ty <= outsz` by
+    (Cases_on `maxn = 0` >- fs[] >>
+     `assignable_type env ty` by
+       (qpat_x_assum `assignable_type env (ArrayT ty (Dynamic maxn))` mp_tac >>
+        simp[assignable_type_def]) >>
+     `abi_embedded_static_size ce.ce_struct_fields ty <= type_memory_bytes ce ty` by
+       metis_tac[abi_decode_embedded_head_le_memory] >>
+     `maxn * abi_embedded_static_size ce.ce_struct_fields ty <= maxn * type_memory_bytes ce ty` by simp[] >>
+     qpat_x_assum `type_memory_bytes ce (ArrayT ty (Dynamic maxn)) <= outsz`
+       (assume_tac o REWRITE_RULE [type_memory_bytes_def]) >>
+     decide_tac) >>
   drule_all abi_malformed_initialized_loop_outcome >>
   disch_tac >> irule frag_outcome_compose >> goal_assum (drule_at Any) >> simp[] >>
   rpt strip_tac >> irule frag_outcome_refl >> simp[] >>
