@@ -3,7 +3,7 @@ Ancestors
   dftGasInvCrossingProbe dftGasInvFlexibleTrace dftGasOracleDefs
   dftGasSimLocalBoundary dftRunRel dftScheduleOrder venomEffects
   venomExecSemantics venomInst venomInstProofs3 venomState venomCallOracleDefs
-  oracleExecProps extCallOracle pred_set list rich_list arithmetic
+  oracleExecProps extCallOracle pred_set list rich_list arithmetic sorting
 
 Theorem inv_crossed_memory_effect:
   inv_memory_observation obs.inst_opcode /\
@@ -32,6 +32,55 @@ Proof
   simp[] >> rpt strip_tac >>
   gvs[dft_must_order_def, read_effects_def, write_effects_def,
       all_effects_def, DISJOINT_INSERT]
+QED
+
+Theorem inv_create_crossings_one_side:
+  dftScheduleOrder$dft_block_rel bb bb' /\
+  ALL_DISTINCT (MAP (\i. i.inst_id) bb'.bb_instructions) /\
+  bb.bb_instructions = pseudos ++ (srcpre ++ obs::srcpost) /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ obs::srcpost) /\
+  MAP (\i. i.inst_id) bb'.bb_instructions =
+    MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ obs::later) /\
+  ALL_DISTINCT (srcpre ++ obs::srcpost) /\
+  PERM (consumed ++ obs::later) (srcpre ++ obs::srcpost) ==>
+  FILTER (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost = [] \/
+  FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre = []
+Proof
+  strip_tac >> Cases_on `FILTER
+    (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost`
+  >- simp[] >> simp[FILTER_EQ_NIL, EVERY_MEM] >> qx_gen_tac `x` >> strip_tac >>
+  spose_not_then strip_assume_tac >>
+  rename1 `FILTER
+    (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost = y::ys` >>
+  `MEM y (FILTER
+    (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost)` by
+    (pure_asm_rewrite_tac[] >> simp[]) >>
+  qpat_x_assum `MEM y (FILTER _ srcpost)`
+    (strip_assume_tac o SIMP_RULE bool_ss [MEM_FILTER]) >>
+  `x <> obs` by (gvs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
+  `MEM x later` by
+    (drule PERM_MEM_EQ >> disch_then (qspec_then `x` mp_tac) >> simp[]) >>
+  `id_before (MAP (\i. i.inst_id) bb.bb_instructions) x.inst_id y.inst_id /\
+   id_before (MAP (\i. i.inst_id) bb'.bb_instructions) y.inst_id x.inst_id` by
+    (asm_rewrite_tac[MAP_APPEND] >>
+     simp[dftSsaPreserveTheory.id_before_append,
+          dftSsaPreserveTheory.id_before_cons, MEM_MAP] >> metis_tac[]) >>
+  `MEM x bb.bb_instructions /\ MEM y bb.bb_instructions /\
+    ~is_pseudo x.inst_opcode /\ ~is_pseudo y.inst_opcode` by
+    (fs[EVERY_MEM] >> metis_tac[MEM_APPEND, MEM]) >>
+  mp_tac (Q.INST [`x` |-> `x`, `y` |-> `y`] dft_inversion_not_must_order) >>
+  asm_simp_tac bool_ss [MAP_APPEND] >>
+  `dft_must_order x y` by (irule inv_crossed_creates_have_order >> simp[] >> metis_tac[]) >>
+  asm_simp_tac bool_ss []
+QED
+
+Theorem inv_create_external_effects:
+  MEM x.inst_opcode [CREATE; CREATE2] /\ is_ext_call_op y.inst_opcode ==>
+  Eff_RETURNDATA IN write_effects x.inst_opcode /\
+  Eff_RETURNDATA IN read_effects y.inst_opcode
+Proof
+  simp[] >> rpt strip_tac >> Cases_on `y.inst_opcode` >>
+  gvs[is_ext_call_op_def, read_effects_def, write_effects_def, all_effects_def]
 QED
 
 Theorem inv_ev_create_request_step:
@@ -82,4 +131,15 @@ Proof
   qexists_tac `extra ++ tail_extra` >> simp[APPEND_ASSOC] >>
   Cases_on `h.inst_opcode = CREATE \/ h.inst_opcode = CREATE2` >>
   simp[DROP_DROP_T] >> simp[Once ADD_COMM]
+QED
+
+Theorem inv_ev_crossed_trace_same_oracle:
+  inv_memory_observation obs.inst_opcode /\
+  EVERY (\x. dft_gas_swap_pair x obs) xs /\
+  FILTER (\x. MEM x.inst_opcode [CREATE; CREATE2]) xs = [] /\
+  inv_ev_ftrace orc p d ctx xs s t ==>
+  t.vs_requests = s.vs_requests /\ t.vs_outcomes = s.vs_outcomes
+Proof
+  strip_tac >> drule_all (SPEC_ALL inv_ev_crossed_request_trace) >>
+  simp[] >> strip_tac >> gvs[LENGTH_NIL]
 QED

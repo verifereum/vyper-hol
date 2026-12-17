@@ -3,9 +3,10 @@ Ancestors
   dftGasInvObservationOracle dftGasInvObservationSetup
   requestCutDftStaticRequest dftStaticAbortCompletion dftGasInvExtraction
   dftGasInvPrefixReach dftGasInvRequestFields dftGasInvFlexibleTrace
-  dftGasInvCrossingProbe dftGasInvOracleFrame
+  dftGasInvCrossingProbe dftGasInvOracleFrame dftGasInvInversion
+  dftGasInvCreateCrossing dftGasInvCallerExtract dftGasInvResidualTrace dftGasInvTraceOrder
   dftGasFromListRestore dftGasToListReachBoundary dftRunRel dftGasOracleDefs o1PassContract unitShapeDefs
-  contextCodegenRel jointRequestCut venomExecSemantics venomExecProofs venomWf venomInst venomState list
+  contextCodegenRel jointRequestCut venomEffects venomExecSemantics venomExecProofs venomWf venomInst venomState list sorting pred_set
 
 (* A reached scheduled call uses the same request fields in the original
    order. The static branch excludes a preceding write in this block. *)
@@ -34,8 +35,47 @@ Proof
     `srcpre`,`srcpost`,`consumed`,`later`] strip_assume_tac) >>
   `o1_run_state_ok initial` by simp[o1_run_state_ok_def] >>
   `~s0.vs_call_ctx.cc_static` by metis_tac[inv_ev_reachable_nonstatic] >>
-  drule_all inv_lookup_normalized_observation_oracle >>
-  disch_then (qx_choose_then `sS` strip_assume_tac) >>
+  drule_all inv_lookup_call_crossings >> strip_tac >>
+  `FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre = [] /\
+   FILTER (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost = []` by
+    (fs[FILTER_EQ_NIL, EVERY_MEM, MEM_FILTER] >> rpt strip_tac >>
+     imp_res_tac inv_create_external_effects >>
+     fs[dft_gas_swap_pair_def, effects_independent_def, IN_DISJOINT] >> metis_tac[]) >>
+  `ALL_DISTINCT (consumed ++ inst::later)` by metis_tac[ALL_DISTINCT_PERM] >>
+  `ALL_DISTINCT consumed /\ ~MEM inst consumed` by
+    (fs[ALL_DISTINCT_APPEND] >> metis_tac[]) >>
+  `EVERY (\i. MEM i (srcpre ++ inst::srcpost)) consumed` by
+    (simp[EVERY_MEM] >> gen_tac >> strip_tac >>
+     drule PERM_MEM_EQ >> disch_then (qspec_then `i` mp_tac) >> simp[]) >>
+  `wf_function fn /\ wf_ssa fn` by metis_tac[dft_fn_rel_def] >>
+  drule_all inv_lookup_block_contract >> strip_tac >>
+  drule_all dftGasInvExtractionTheory.inv_lookup_missing_predecessors >>
+  strip_tac >>
+  `~t.vs_call_ctx.cc_static` by metis_tac[inv_ftrace_call_ctx] >>
+  `dft_remaining_inv fn bb
+    (FILTER (\i. ~MEM i consumed) srcpre ++
+      inst::FILTER (\i. ~MEM i consumed) srcpost) t` by
+    (drule_all inv_ftrace_remaining >> simp[FILTER_APPEND_DISTRIB]) >>
+  `?u. inv_ev_trace orc p d 0 C (FILTER (\i. ~MEM i consumed) srcpre) t u` by
+    (mp_tac (Q.SPECL [`FILTER (\i. ~MEM i consumed) srcpre`, `t`]
+       (Q.INST [`y` |-> `inst`, `post` |-> `FILTER (\i. ~MEM i consumed) srcpost`,
+                `fuel` |-> `0`, `ctx` |-> `C`]
+         inv_remaining_trace_extension)) >>
+     simp[] >> strip_tac >- metis_tac[] >>
+     `MEM x (FILTER (\i. ~MEM i consumed) srcpre)` by simp[] >>
+     fs[FILTER_EQ_NIL, EVERY_MEM, MEM_FILTER] >> metis_tac[]) >>
+  `inv_ev_ftrace orc p d C
+    (consumed ++ FILTER (\i. ~MEM i consumed) srcpre) s0 u` by
+    metis_tac[inv_ev_trace_ftrace, inv_ev_ftrace_append] >>
+  drule_all dftGasInvExtractionTheory.inv_lookup_completed_sort >>
+  simp[inv_ev_ftrace_append] >> strip_tac >>
+  rename1 `inv_ev_ftrace orc p d C srcpre s0 sS` >>
+  `inv_ev_prefix orc p d C bb (LENGTH srcpre) s0 sS` by
+    (qspecl_then [`srcpre`, `pseudos`, `s0`, `sS`] mp_tac
+       (Q.INST [`b` |-> `inst::srcpost`, `ctx` |-> `C`] inv_ev_ftrace_slice) >>
+     simp[APPEND_ASSOC]) >>
+  `sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre` by
+    metis_tac[inv_ev_ftrace_idx] >>
   `get_instruction bb sS.vs_inst_idx = SOME inst` by
     simp[get_instruction_def, EL_APPEND_EQN] >>
   `active_inst fn start s0` by

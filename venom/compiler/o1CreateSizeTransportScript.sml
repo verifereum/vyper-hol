@@ -5,7 +5,7 @@ Ancestors
   o1ContractCfgNorm cfgNormSupplySim cfgNormDefs
   jointRequestCut frameRawProjection frameJointTrace frameJointTransition
   dftContractGas dftGasInvMemoryObservation dftGasInvCrossingProbe
-  requestCutDftStaticRequest
+  requestCutDftExternal
   dftGasOracleDefs dftRunRel dftDefs gasOracleReplay o1PassContract
   requestCutStageFacts o1DftStageSsa unitTransformDefs venomPassSchedule
   o1CodeEndSueTransport o1ContractSue o1PassLift singleUseExpansionSupplySim
@@ -161,13 +161,7 @@ Proof
   disch_then (qx_choose_then `p` (qx_choose_then `d` strip_assume_tac)) >>
   `?fn7 s7. ev_reachable orc v C7 p d fn7 inst s7 /\
      (!op. MEM op inst.inst_operands ==> eval_operand op s7 = eval_operand op s8)` by
-    (Cases_on `v.vs_call_ctx.cc_static`
-     >- (drule_all request_cut_dft_static_external_fields >> simp[] >> metis_tac[]) >>
-     `o1_run_state_ok v` by simp[o1_run_state_ok_def] >>
-     `inv_memory_observation inst.inst_opcode` by
-       (Cases_on `inst.inst_opcode` >>
-        gvs[is_ext_call_op_def, inv_memory_observation_def]) >>
-     drule_all inv_reachable_memory_observation_oracle >> simp[] >> metis_tac[]) >>
+    (drule_all request_cut_dft_external_fields >> simp[] >> metis_tac[]) >>
   qpat_x_assum `!p d fn inst t. ev_reachable orc v C7 p d fn inst t ==> _`
     (qspecl_then [`p`, `d`, `fn7`, `inst`, `s7`] mp_tac) >>
   simp[] >> strip_tac >>

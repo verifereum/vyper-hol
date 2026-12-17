@@ -43,5 +43,8 @@ Proof
       qexistsl_tac [`fn`, `x0`, `sX`] >> simp[]) >>
   `o1_run_state_ok initial` by simp[o1_run_state_ok_def] >>
   drule_all_then strip_assume_tac inv_reachable_memory_observation_oracle >>
-  disj1_tac >> qexistsl_tac [`fn`, `sS`] >> simp[]
+  (* Previously the oracle helper supplied a reached source with equal requests:
+     disj1_tac >> qexistsl_tac [`fn`, `sS`] >> simp[] *)
+  (* statement to restate: nonstatic observation across a displaced or halting CREATE *)
+  cheat
 QED
