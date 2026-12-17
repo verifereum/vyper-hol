@@ -61,7 +61,7 @@ val guarded_decoder_pre = ``\start finish dst src opc base_op hi d write_start s
      ~retpc_var fn src_var /\ ~retpc_var fn hi_var /\
      eval_operand src s = SOME (n2w off) /\ eval_operand hi s = SOME (n2w h) /\
      FLOOKUP G input = SOME (ib,isz) /\ FLOOKUP G src_var = SOME (ib,isz) /\
-     0 < isz /\ ib <= off /\ off <= ib+isz /\ ib <= h /\ h <= ib+isz /\
+     0 < isz /\ ib + isz < 2 ** 254 /\ ib <= off /\ off <= ib+isz /\ ib <= h /\ h <= ib+isz /\
      w2n input_word <= off /\ off < dimword (:256) /\
      w2n input_word <= h /\ h <= w2n input_word+LENGTH input_bytes) /\
   abi_decode_end_operand G tn src hi /\
