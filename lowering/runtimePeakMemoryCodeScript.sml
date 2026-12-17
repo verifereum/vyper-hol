@@ -4283,3 +4283,21 @@ Proof
   >- (irule peak_restore_region_weaken_input >> qexists_tac `b` >> simp[]) >>
   irule extend_copy_window_frame_prepend >> qexistsl_tac [`b`, `reserved`] >> simp[]
 QED
+
+Theorem peak_target_region_unrestricted_no_restore:
+  peak_target_emit_step allowed a b /\
+  EVERY (\l. l IN binds UNION
+    (compiler_labels_future a.cs_next_label DIFF compiler_labels_future b.cs_next_label))
+    (added_labels a b) /\
+  EVERY (\i. i.inst_opcode <> SETFMP) (added_insts a b) ==>
+  peak_target_region_step (\chunk k. T) allowed binds a b
+Proof
+  simp[peak_target_region_step_def] >> strip_tac >>
+  `cs_extends a b /\ compile_state_ok b` by fs[peak_target_emit_step_def] >>
+  strip_tac >> conj_tac
+  >- (rpt gen_tac >> strip_tac >> disj1_tac >>
+      drule peak_new_position_data >> strip_tac >> simp[peak_local_window_def] >>
+      qexistsl_tac [`[]`, `bb.bb_instructions`, `[]`, `j`] >> simp[]) >>
+  rpt gen_tac >> strip_tac >> drule_all peak_new_position_added >>
+  fs[EVERY_MEM] >> metis_tac[]
+QED

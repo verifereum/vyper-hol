@@ -19,7 +19,7 @@ fun pointer_emit_tac rules =
               gen_tac, conj_tac, disch_tac, CHANGED_TAC pairarg_tac,
               IF_CASES_TAC, BasicProvers.TOP_CASE_TAC] >> BETA_TAC);
 
-Theorem extend_stmt_exprs[local,simp]:
+Theorem extend_stmt_exprs[simp]:
   extend_pointer_outputs reserved (compile_expr ce ty e) /\
   extend_pointer_outputs reserved (lower_value compile_expr ce ty e) /\
   extend_pointer_outputs reserved (compile_get_target_ptr compile_expr ce bt) /\
@@ -35,7 +35,7 @@ Proof
     extend_emit_compile_expr, extend_emit_lower_value, extend_emit_basic_exprs]
 QED
 
-Theorem extend_stmt_core[local,simp]:
+Theorem extend_stmt_core[simp]:
   extend_pointer_outputs reserved (emit_jmp_if_not_terminated lbl) /\
   extend_pointer_outputs reserved (declare_local ce id ty) /\
   extend_pointer_outputs reserved (declare_stmt_local ce stmt) /\
@@ -49,19 +49,19 @@ Proof
   pointer_emit_tac [is_pointer_preserving_op_def]
 QED
 
-Theorem extend_stmt_imm_word[local,simp]:
+Theorem extend_stmt_imm_word[simp]:
   extend_pointer_outputs reserved (compile_imm_store_word imm dst v)
 Proof
   simp[compile_imm_store_word_def] >> pointer_emit_tac []
 QED
 
-Theorem extend_stmt_imm_words[local,simp]:
+Theorem extend_stmt_imm_words[simp]:
   !n off. extend_pointer_outputs reserved (compile_imm_store_words imm src dst n off)
 Proof
   Induct >> simp[compile_imm_store_words_def] >> pointer_emit_tac []
 QED
 
-Theorem extend_stmt_copy_ops[local,simp]:
+Theorem extend_stmt_copy_ops[simp]:
   extend_pointer_outputs reserved (compile_store_slots ce src dst ty tr) /\
   extend_pointer_outputs reserved (compile_ptr_store ctor imm loc dst v) /\
   extend_pointer_outputs reserved (compile_assign_value ce dst loc v prim sloc dty sty sz) /\
@@ -74,14 +74,14 @@ Proof
   pointer_emit_tac [cj 1 extend_slot_copy_outputs, cj 1 extend_typed_copy_outputs]
 QED
 
-Theorem extend_stmt_recheck[local,simp]:
+Theorem extend_stmt_recheck[simp]:
   !ancestors. extend_pointer_outputs reserved (compile_recheck_target ce ancestors)
 Proof
   Induct >> simp[compile_recheck_target_def] >> gen_tac >> PairCases_on `h` >>
   simp[compile_recheck_target_def] >> pointer_emit_tac []
 QED
 
-Theorem extend_stmt_store_ops[local,simp]:
+Theorem extend_stmt_store_ops[simp]:
   extend_pointer_outputs reserved (compile_store_at_loc imm dst v opt) /\
   extend_pointer_outputs reserved (compile_dynarray_append ce dst v stride n dty sty cap prim loc)
 Proof
@@ -91,13 +91,13 @@ Proof
   simp[compile_dynarray_append_def] >> pointer_emit_tac []
 QED
 
-Theorem extend_stmt_return_elems[local,simp]:
+Theorem extend_stmt_return_elems[simp]:
   !tys off. extend_pointer_outputs reserved (compile_load_tuple_elements ce src tys off)
 Proof
   Induct >> simp[compile_load_tuple_elements_def] >> pointer_emit_tac []
 QED
 
-Theorem extend_stmt_return_ops[local,simp]:
+Theorem extend_stmt_return_ops[simp]:
   extend_pointer_outputs reserved (compile_nonreentrant_unlock key tr view) /\
   extend_pointer_outputs reserved (compile_return_unlock ce) /\
   extend_pointer_outputs reserved (compile_internal_return_from_env ce ty sty v pc) /\
@@ -110,14 +110,14 @@ Proof
   pointer_emit_tac [cj 2 extend_emit_abi_encode, cj 1 extend_typed_copy_outputs]
 QED
 
-Theorem extend_stmt_ext_args[local,simp]:
+Theorem extend_stmt_ext_args[simp]:
   extend_pointer_outputs reserved (compile_ext_call_args compile_expr ce kws tys es)
 Proof
   irule extend_pointer_outputs_from_copy >>
   simp[extend_emit_ext_positional, extend_emit_compile_expr]
 QED
 
-Theorem extend_stmt_reason[local,simp]:
+Theorem extend_stmt_reason[simp]:
   extend_pointer_outputs reserved (compile_reason_message ce e) /\
   extend_pointer_outputs reserved (compile_revert_with_reason ce msg ty n) /\
   extend_pointer_outputs reserved (compile_revert_with_custom_error ce err)
@@ -132,14 +132,14 @@ Proof
   pointer_emit_tac []
 QED
 
-Theorem extend_stmt_tuple_load[local,simp]:
+Theorem extend_stmt_tuple_load[simp]:
   !tys off. extend_pointer_outputs reserved (compile_tuple_load_all ce src tys off)
 Proof
   Induct >> simp[compile_tuple_load_all_def, compile_load_memory_def] >>
   pointer_emit_tac []
 QED
 
-Theorem extend_stmt_tuple_store[local,simp]:
+Theorem extend_stmt_tuple_store[simp]:
   !tys targets vals. extend_pointer_outputs reserved (compile_tuple_store_all ce tys targets vals)
 Proof
   Induct >> Cases_on `targets` >> Cases_on `vals` >> simp[compile_tuple_store_all_def] >>
@@ -147,13 +147,13 @@ Proof
   simp[compile_tuple_store_all_def] >> pointer_emit_tac []
 QED
 
-Theorem extend_stmt_tuple_unpack[local,simp]:
+Theorem extend_stmt_tuple_unpack[simp]:
   extend_pointer_outputs reserved (compile_tuple_unpack ce ty stage targets src)
 Proof
   simp[compile_tuple_unpack_def] >> pointer_emit_tac []
 QED
 
-Theorem extend_stmt_log_topics[local,simp]:
+Theorem extend_stmt_log_topics[simp]:
   !topics. extend_pointer_outputs reserved (compile_log_saved_topics ce topics)
 Proof
   Induct >> simp[compile_log_saved_topics_def] >> gen_tac >> PairCases_on `h` >>
@@ -167,7 +167,7 @@ Proof
   Induct >> simp[clear_slot_words_def] >> pointer_emit_tac []
 QED
 
-Theorem extend_stmt_clear_slot_ops[local,simp]:
+Theorem extend_stmt_clear_slot_ops[simp]:
   (!ce dst ty opc reserved. extend_pointer_outputs reserved
      (compile_store_empty_slots ce dst ty opc)) /\
   (!ce dst tys off opc reserved. extend_pointer_outputs reserved
@@ -181,14 +181,14 @@ Proof
   pointer_emit_tac [] >> fs[]
 QED
 
-Theorem extend_stmt_log_eval[local,simp]:
+Theorem extend_stmt_log_eval[simp]:
   !es. extend_pointer_outputs reserved (compile_log_eval_all ce es)
 Proof
   Induct >> simp[compile_log_eval_all_def, compile_log_save_arg_def] >>
   pointer_emit_tac []
 QED
 
-Theorem extend_stmt_range_check[local,simp]:
+Theorem extend_stmt_range_check[simp]:
   extend_pointer_outputs reserved
     (compile_range_bound_checks first last rounds bound signed)
 Proof
