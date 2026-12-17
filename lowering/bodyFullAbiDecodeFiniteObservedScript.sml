@@ -1,7 +1,7 @@
 Theory bodyFullAbiDecodeFiniteObserved
 Ancestors
   bodyFullAbiDecodeFiniteGuard fragGasSeqAbort fragGasSeq fragGasPath
-  fragExec exprLoweringProps instIdxIndep venomExecSemantics venomInstProofs
+  fragExec fragGasOriginPtr fragGasPathPtr exprLoweringProps instIdxIndep venomExecSemantics venomInstProofs
   venomInst venomState list rich_list
 
 (* The raw certificate fixes the physical successor before any observer is
@@ -80,4 +80,74 @@ Proof
           is_terminator_def] >>
      disch_then irule >> qexists_tac `bb` >> gvs[mk_inst_def, arithmeticTheory.ADD_COMM]) >>
   drule_all gas_path_then >> simp[]
+QED
+
+Theorem run_inst_seq_abort_zero_observers[local]:
+  !code s t a.
+    ~s.vs_halted /\
+    EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
+               ~is_terminator i.inst_opcode) code /\
+    run_inst_seq code s = Abort a t ==>
+    ?j. !ctx func bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+      isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) ==>
+      gas_marked_path F ctx func s 0 (Abort a (t with vs_inst_idx := j))
+Proof
+  Induct_on `code` >- simp[run_inst_seq_def] >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `step_inst_base h s` >>
+  gvs[run_inst_seq_def, Excl "isPREFIX"]
+  >- (rename1 `step_inst_base h s = OK u` >>
+      `!ctx. step_inst 0 ctx h s = OK u` by simp[step_inst_non_invoke] >>
+      `~u.vs_halted /\ u.vs_current_bb = s.vs_current_bb` by
+        metis_tac[step_preserves_halted, step_preserves_control_flow] >>
+      `EVERY (\i. ~is_terminator i.inst_opcode) code` by fs[EVERY_MEM] >>
+      first_x_assum (qspec_then `u with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
+      disch_then (qspec_then `t with vs_inst_idx := SUC s.vs_inst_idx` mp_tac) >>
+      simp[run_inst_seq_inst_idx, exec_result_map_def, Excl "isPREFIX"] >>
+      strip_tac >> qexists_tac `j` >> rpt strip_tac >>
+      drule instruction_prefix_cursor >> strip_tac >>
+      drule_at (Pat `step_inst_base _ _ = OK _`) gas_marked_path_step >>
+      simp[] >> disch_then irule >> metis_tac[]) >>
+  qexists_tac `t.vs_inst_idx` >> simp[Excl "isPREFIX"] >> rpt strip_tac >>
+  drule instruction_prefix_cursor >> strip_tac >>
+  drule gas_marked_path_abort >> simp[] >> metis_tac[]
+QED
+
+(* The original pointer path fixes the same failing cursor as the raw run.
+   A compatible observer fetches the same instructions through that cursor. *)
+Theorem abi_decode_revert_observed:
+  fn_has_code sa sb fn /\ sb.cs_current_bb = sa.cs_current_bb /\
+  sb.cs_current_insts = sa.cs_current_insts ++ code /\
+  EVERY (\i. i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
+             ~is_terminator i.inst_opcode) code /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  run_inst_seq code s = Abort Revert_abort t /\
+  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
+    (Abort Revert_abort r,Gf,tnf) ==>
+  !obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort r)
+Proof
+  strip_tac >>
+  drule_all run_inst_seq_abort_zero_observers >> strip_tac >>
+  `!obs. fn_has_code sa sb obs ==>
+    gas_path ctx obs s 0 (Abort Revert_abort (t with vs_inst_idx := j))` by
+    (rpt strip_tac >>
+     `?bb. lookup_block s.vs_current_bb obs.fn_blocks = SOME bb /\
+        isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions)` by
+       (gvs[fn_has_code_def, IS_PREFIX_APPEND] >>
+        simp[DROP_APPEND1, DROP_LENGTH_NIL]) >>
+     first_x_assum (qspecl_then [`ctx`,`obs`,`bb`] mp_tac) >>
+     simp[fragGasModeTheory.gas_marked_path_def]) >>
+  `gas_path ctx fn s 0 (Abort Revert_abort r)` by
+    (drule gas_origin_ptr_path_projections >>
+     simp[] >> metis_tac[gas_path_ptr_erase]) >>
+  `?m. run_from m ctx fn s = Abort Revert_abort (t with vs_inst_idx := j)` by
+    (irule gas_path_exit >> simp[exit_result_def] >> metis_tac[]) >>
+  `?n. run_from n ctx fn s = Abort Revert_abort r` by
+    (irule gas_path_exit >> simp[exit_result_def] >> metis_tac[]) >>
+  `run_from (m+n) ctx fn s = Abort Revert_abort (t with vs_inst_idx := j)` by
+    (irule gas_run_from_fuel_mono >> simp[] >> qexists_tac `m` >> simp[]) >>
+  `run_from (m+n) ctx fn s = Abort Revert_abort r` by
+    (irule gas_run_from_fuel_mono >> simp[] >> qexists_tac `n` >> simp[]) >>
+  gvs[]
 QED

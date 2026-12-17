@@ -2,7 +2,7 @@
 Theory abiDecoderNavigationTotal
 Ancestors
   abiDecoderAbortReentry abiDecoderReentryPointer abiDecoderReentry
-  abiDecoderVarExtend exprSimAbiDecodeCompositePrefix abiDecoderMemberBound
+  abiDecoderVarExtend abiDecoderVarSequence exprSimAbiDecodeCompositePrefix abiDecoderMemberBound
   abiDecoderGuard abiDecoderGuards abiDecoderContract abiDecoderRange
   abiEncoder emitHelper emitHelperProps exprLoweringProps compileEnv
   venomExecSemantics venomState words arithmetic
@@ -116,4 +116,64 @@ Proof
   drule_all abi_decoder_vars_extend_eval >> strip_tac >>
   drule_all abi_decoder_vars_extend_observations >> strip_tac >>
   goal_assum (drule_at Any) >> gvs[abi_decoder_prune_vars_def]
+QED
+
+(* Member navigation overwrites its own temporaries, so an existing value in
+   one of those slots does not affect the bounded selection. *)
+Theorem abi_decode_member_pointer_run:
+  compile_getelemptr_abi src dyn off MLOAD (Lit 0w) hi st = (out,st') /\
+  hi <> Lit 0w /\ eval_operand src s = SOME (n2w p) /\
+  eval_operand hi s = SOME (n2w endpoint_n) /\
+  p+off < dimword (:256) /\ endpoint_n < dimword (:256) /\
+  abi_decoder_operand_live st.cs_next_var src /\
+  abi_decoder_operand_live st.cs_next_var hi ==>
+  ((dyn /\ endpoint_n < p + w2n (mload (p+off) s)) ==>
+    ?u. run_inst_seq (emitted_insts st st') s = Abort Revert_abort u) /\
+  ((~dyn \/ p + w2n (mload (p+off) s) <= endpoint_n) ==>
+    ?u. run_inst_seq (emitted_insts st st') s = OK u /\
+      eval_operand out u =
+        SOME (n2w (p + if dyn then w2n (mload (p+off) s) else off)))
+Proof
+  strip_tac >>
+  qabbrev_tac `clean = abi_decoder_prune_vars st.cs_next_var s` >>
+  `eval_operand src clean = SOME (n2w p) /\
+   eval_operand hi clean = SOME (n2w endpoint_n) /\ fresh_vars_wrt st clean` by
+    simp[Abbr `clean`, abi_decoder_prune_eval, abi_decoder_prune_fresh] >>
+  qabbrev_tac `delta = w2n (mload (p+off) s)` >>
+  `abi_decode_load MLOAD (n2w (0+(p+off)):bytes32) clean = n2w delta` by
+    simp[Abbr `clean`, Abbr `delta`, abi_decode_load_def, abi_decode_source_def,
+      abi_decoder_prune_vars_def, mload_def, w2n_n2w, LESS_MOD, AC ADD_COMM ADD_ASSOC] >>
+  `abi_decode_source_opcode MLOAD /\ eval_operand (Lit 0w) clean = SOME (n2w 0)` by
+    simp[abi_decode_source_opcode_def, eval_operand_def] >>
+  drule_all abi_decoder_member_pointer_code >> strip_tac >>
+  conj_tac
+  >- (strip_tac >>
+      `w2n (n2w endpoint_n : bytes32) < p + delta` by simp[w2n_n2w, LESS_MOD] >>
+      `delta < dimword (:256) /\ p < dimword (:256)` by
+        (conj_tac >- simp[Abbr `delta`, w2n_lt] >> decide_tac) >>
+      `?u. run_inst_seq (emitted_insts st st') clean = Abort Revert_abort u` by
+        (mp_tac (Q.INST [`B` |-> `0`, `s` |-> `clean`,
+          `h` |-> `n2w endpoint_n`, `base_op` |-> `Lit 0w`,
+          `opc` |-> `MLOAD`, `member_op` |-> `out`]
+          abi_decode_dynamic_member_pointer_revert) >> fs[]) >>
+      qunabbrev_tac `clean` >>
+      drule_all abi_decoder_sequence_revert_reentry >> simp[]) >>
+  disch_tac >>
+  `dyn ==> eval_operand (Lit 0w) clean = SOME (n2w 0) /\
+    abi_decode_load MLOAD (n2w (0+(p+off)):bytes32) clean = n2w delta /\
+    p+delta < dimword (:256) /\
+    (hi = Lit 0w \/ ?hb. eval_operand hi clean = SOME (n2w hb) /\
+      p+delta <= hb /\ hb < dimword (:256))` by
+    (strip_tac >> fs[] >>
+     qexists_tac `endpoint_n` >> simp[LESS_MOD]) >>
+  mp_tac (Q.INST [`s` |-> `clean`, `src_base` |-> `0`, `sb` |-> `p`,
+    `payload_off` |-> `delta`, `opc` |-> `MLOAD`, `base_op` |-> `Lit 0w`,
+    `member_op` |-> `out`] abi_decoder_member_pointer_sequence) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  `abi_decoder_vars_extend s.vs_vars clean s` by
+    simp[Abbr `clean`, abi_decoder_prune_extension] >>
+  drule_all abi_decoder_sequence_vars_extend >> strip_tac >>
+  rename1 `run_inst_seq (emitted_insts st st') s = OK reached` >>
+  qexists_tac `reached` >> asm_rewrite_tac[] >>
+  drule_all_then ACCEPT_TAC abi_decoder_vars_extend_eval
 QED
