@@ -404,7 +404,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality inl_reach_return_coframe_zero_offsets:
+Theorem inl_reach_return_coframe_zero_offsets:
   EVERY (\g. inl_reach_zero_offsets g tG t) fs /\
   bind_outputs outs vals (merge_callee_state t tu) = SOME tp ==>
   EVERY (\g. inl_reach_zero_offsets g
@@ -419,16 +419,17 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_reach_return_ghost:
-  inl_reach_frame_ghost sites dyn f tG tv /\ INJ f.if_var UNIV UNIV /\
+Theorem inl_reach_return_live_ghost:
+  inl_reach_live_ghost discarded sites dyn f tG tv /\ INJ f.if_var UNIV UNIV /\
   bind_outputs outs vals (merge_callee_state f.if_state u) = SOME post ==>
-  inl_reach_frame_ghost sites dyn
+  inl_reach_live_ghost (discarded DIFF set outs) sites dyn
     (inl_reach_return_frame f outs (post with vs_inst_idx := idx))
     (DRESTRICT tG (COMPL (set (MAP f.if_var outs))))
     (DRESTRICT tv (COMPL (set (MAP f.if_var outs))))
 Proof
-  simp[inl_reach_frame_ghost_def, inl_reach_return_frame_def, LET_THM] >>
-  strip_tac >> gen_tac >> strip_tac >> Cases_on `MEM v outs`
+  simp[inl_reach_live_ghost_def, inl_reach_return_frame_def, LET_THM] >>
+  strip_tac >> gen_tac >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Cases_on `MEM v outs`
   >- (`MEM (f.if_var v) (MAP f.if_var outs)` by metis_tac[MEM_MAP] >>
       simp[FLOOKUP_DRESTRICT, inl_reach_prov_def, op_taint_def]) >>
   `~MEM (f.if_var v) (MAP f.if_var outs)` by
@@ -438,8 +439,34 @@ Proof
   `v IN FDOM f.if_state.vs_vars` by
     (Cases_on `v IN FDOM f.if_state.vs_vars` >>
      gvs[lookup_var_def, merge_callee_state_def, FLOOKUP_DEF]) >>
+  `v NOTIN discarded` by fs[] >>
   first_x_assum (drule_then assume_tac) >>
   fs[FLOOKUP_DRESTRICT, op_taint_def]
+QED
+
+Theorem inl_reach_return_ghost:
+  inl_reach_frame_ghost sites dyn f tG tv /\ INJ f.if_var UNIV UNIV /\
+  bind_outputs outs vals (merge_callee_state f.if_state u) = SOME post ==>
+  inl_reach_frame_ghost sites dyn
+    (inl_reach_return_frame f outs (post with vs_inst_idx := idx))
+    (DRESTRICT tG (COMPL (set (MAP f.if_var outs))))
+    (DRESTRICT tv (COMPL (set (MAP f.if_var outs))))
+Proof
+  mp_tac (Q.INST [`discarded` |-> `{}:string set`] (SPEC_ALL inl_reach_return_live_ghost)) >>
+  simp[inl_reach_live_ghost_def, inl_reach_frame_ghost_def]
+QED
+
+Theorem inl_reach_return_coframe_live_ghost:
+  EVERY (\g. inl_reach_live_ghost (discarded g.if_owner) sites dyn g tG tv) fs /\
+  (!g v k. MEM g fs /\ MEM v outs /\ k IN FDOM g.if_state.vs_vars ==>
+    g.if_var k <> ren v) ==>
+  EVERY (\g. inl_reach_live_ghost (discarded g.if_owner) sites dyn g
+    (DRESTRICT tG (COMPL (set (MAP ren outs))))
+    (DRESTRICT tv (COMPL (set (MAP ren outs))))) fs
+Proof
+  simp[EVERY_MEM, inl_reach_live_ghost_def] >> rpt strip_tac >>
+  `~MEM (g.if_var v) (MAP ren outs)` by (simp[MEM_MAP] >> metis_tac[]) >>
+  fs[FLOOKUP_DRESTRICT, op_taint_def] >> metis_tac[]
 QED
 
 Theorem inl_reach_return_coframe_ghost:
@@ -450,9 +477,9 @@ Theorem inl_reach_return_coframe_ghost:
     (DRESTRICT tG (COMPL (set (MAP ren outs))))
     (DRESTRICT tv (COMPL (set (MAP ren outs))))) fs
 Proof
-  simp[EVERY_MEM, inl_reach_frame_ghost_def] >> rpt strip_tac >>
-  `~MEM (g.if_var v) (MAP ren outs)` by (simp[MEM_MAP] >> metis_tac[]) >>
-  fs[FLOOKUP_DRESTRICT, op_taint_def] >> metis_tac[]
+  mp_tac (Q.INST [`discarded` |-> `K ({}:string set)`]
+    (SPEC_ALL inl_reach_return_coframe_live_ghost)) >>
+  simp[inl_reach_live_ghost_def, inl_reach_frame_ghost_def]
 QED
 
 Theorem inl_reach_return_position:

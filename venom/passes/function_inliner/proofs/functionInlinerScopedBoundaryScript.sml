@@ -3035,6 +3035,9 @@ Triviality inl_first_cut_target_record_return:
   b.ia_state = post with vs_inst_idx := SUC cf.cf_state.vs_inst_idx /\
   lower_budget_path F (D,lo,explicit,C') root dst marks p ==>
   ?q marks'. q.bp_fn = b.ia_fn /\ q.bp_state = b.ia_state /\ q.bp_stack = stk /\
+    q.bp_params = cf.cf_params /\
+    q.bp_prov = DRESTRICT cf.cf_prov (COMPL (set cf.cf_inst.inst_outputs)) /\
+    q.bp_taint = p.bp_taint with t_var := DRESTRICT cf.cf_tvar (COMPL (set cf.cf_inst.inst_outputs)) /\
     lower_budget_path F (D,lo,explicit,C') root
       (dst ++ [BudgetReturn (LENGTH dst) p a.ia_inst fuel ret a.ia_state post q]) marks' q
 Proof
@@ -3072,7 +3075,10 @@ Triviality inl_first_cut_record_retained_return:
     lower_budget_path F (D,lo,explicit,C') troot (dst ++ [te]) tmarks' tq /\
     inl_splice_recorded_path C C' site root troot (src ++ [e]) (dst ++ [te])
       (inl_source_point next) tq (links ++ [(LENGTH src,LENGTH dst)]) /\
-    tq.bp_fn = b.ia_fn /\ tq.bp_state = b.ia_state /\ tq.bp_stack = rest
+    tq.bp_fn = b.ia_fn /\ tq.bp_state = b.ia_state /\ tq.bp_stack = rest /\
+    tq.bp_params = cf.cf_params /\
+    tq.bp_prov = DRESTRICT cf.cf_prov (COMPL (set cf.cf_inst.inst_outputs)) /\
+    tq.bp_taint = tp.bp_taint with t_var := DRESTRICT cf.cf_tvar (COMPL (set cf.cf_inst.inst_outputs))
 Proof
   strip_tac >>
   drule_all inl_first_cut_source_record_return >> strip_tac >>
@@ -3161,6 +3167,16 @@ Triviality inl_first_cut_replay_retained_return:
     b.ia_fn = a0.ia_fn /\ b.ia_entry = a0.ia_entry /\
     b.ia_state.vs_params = a0.ia_state.vs_params /\ b.ia_state.vs_fmp = a0.ia_state.vs_fmp /\
     b.ia_state = tpost with vs_inst_idx := SUC a0.ia_state.vs_inst_idx /\
+    (!tG tt.
+      inl_boundary_live_frames discarded sites0 dyn0 g gs a0.ia_state tG tt.t_var ==>
+      inl_reach_live_ghost (discarded u.of_owner DIFF set cf.cf_inst.inst_outputs)
+        sites0 dyn0 g' (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs)))
+        (DRESTRICT tt.t_var (COMPL (set a0.ia_inst.inst_outputs))) /\
+      inl_reach_zero_offsets g' (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs))) b.ia_state /\
+      EVERY (\w. inl_reach_live_ghost (discarded w.if_owner) sites0 dyn0 w
+        (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs)))
+        (DRESTRICT tt.t_var (COMPL (set a0.ia_inst.inst_outputs))) /\
+        inl_reach_zero_offsets w (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs))) b.ia_state) gs) /\
     inl_site_boundary_projected
       (\serial. if serial = u.of_owner then discarded serial DIFF set cf.cf_inst.inst_outputs
                 else discarded serial)
@@ -3288,9 +3304,48 @@ Resume inl_first_cut_replay_retained_return[resume]:
   `inl_available g'.if_var g'.if_state b.ia_state` by
     (simp_tac (srw_ss()) [Abbr `g'`] >>
      qpat_assum `inl_available g.if_var _ b.ia_state` mp_tac >> simp[]) >>
+  `g' = inl_reach_return_frame g outs res` by
+    simp_tac (srw_ss()) [Abbr `g'`, Abbr `res`, Abbr `keep`,
+      inl_reach_return_frame_def, LET_THM, ASSUME ``g.if_state = cf.cf_state``] >>
+  `!tG tt. inl_boundary_live_frames discarded sites0 dyn0 g gs a0.ia_state tG tt.t_var ==>
+      inl_reach_live_ghost (discarded u.of_owner DIFF set outs)
+        sites0 dyn0 g' (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs)))
+        (DRESTRICT tt.t_var (COMPL (set a0.ia_inst.inst_outputs))) /\
+      inl_reach_zero_offsets g' (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs))) b.ia_state /\
+      EVERY (\w. inl_reach_live_ghost (discarded w.if_owner) sites0 dyn0 w
+        (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs)))
+        (DRESTRICT tt.t_var (COMPL (set a0.ia_inst.inst_outputs))) /\
+        inl_reach_zero_offsets w (DRESTRICT tG (COMPL (set a0.ia_inst.inst_outputs))) b.ia_state) gs` by
+    (simp_tac (srw_ss()) [EVERY_CONJ] >> rpt gen_tac >>
+     disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+     conj_tac
+     >- (PURE_ONCE_REWRITE_TAC [ASSUME ``g' = inl_reach_return_frame g outs res``] >>
+         qpat_assum `a0.ia_inst.inst_outputs = _` (PURE_ONCE_REWRITE_TAC o single) >>
+         qunabbrev_tac `res` >>
+         irule inl_reach_return_live_ghost >>
+         conj_tac >- (qexistsl_tac [`s`,`ret.iret_values`] >> first_assum ACCEPT_TAC) >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         qpat_assum `g.if_owner = u.of_owner` (fn th => PURE_ONCE_REWRITE_TAC [GSYM th]) >>
+         first_assum ACCEPT_TAC) >>
+     conj_tac
+     >- (PURE_ONCE_REWRITE_TAC [ASSUME ``g' = inl_reach_return_frame g outs res``] >>
+         irule inl_reach_return_zero_offsets >> conj_tac
+         >- (qexistsl_tac [`post`,`s`,`ret.iret_values`] >> simp[Abbr `res`]) >>
+         qexistsl_tac [`a0.ia_state`,`merge_callee_state a0.ia_state a.ia_state`,
+           `tpost`,`ret.iret_values`] >> simp[] >> simp[merge_callee_state_def]) >>
+     conj_tac
+     >- (qpat_assum `a0.ia_inst.inst_outputs = _` (PURE_ONCE_REWRITE_TAC o single) >>
+         irule inl_reach_return_coframe_live_ghost >> rpt conj_tac >> simp[]) >>
+     qpat_assum `b.ia_state = _` (PURE_ONCE_REWRITE_TAC o single) >>
+     irule inl_reach_return_coframe_zero_offsets >>
+     qexistsl_tac [`a0.ia_state`,`a.ia_state`,`ret.iret_values`] >>
+     simp[]) >>
   qexistsl_tac [`b`,`tpost`,`g'`] >>
   simp_tac (srw_ss()) [inl_site_boundary_projected_def,
     ASSUME ``ret.iret_adopt_fmp = NONE``, adopt_return_fmp_def] >>
+  qpat_x_assum `!tG tt. inl_boundary_live_frames _ _ _ _ _ _ _ _ ==> _`
+    (assume_tac o SIMP_RULE (srw_ss()) [Abbr `outs`]) >>
+  ntac 8 (conj_tac >- (first_assum ACCEPT_TAC ORELSE simp[])) >>
   MAP_EVERY qunabbrev_tac [`tn'`,`keep`,`outs`,`res`,`new_mask`] >>
   qpat_x_assum `sites0 = DRESTRICT _ _` SUBST_ALL_TAC >>
   Cases_on `gs` >> simp[]
