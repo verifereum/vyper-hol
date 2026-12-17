@@ -26,7 +26,8 @@ Proof
   qpat_x_assum `in_revert_forward _ _`
     (strip_assume_tac o REWRITE_RULE[in_revert_forward_def,revert_forward_at_def]) >>
   `inliner_shape_ok C` by fs[inliner_guarded_site_inv_def] >>
-  drule_all inl_reach_prefix_source >> strip_tac >>
+  drule_all inl_reach_prefix_source >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   Cases_on `revert_forward_pair bb s.rc_state.vs_inst_idx j`
   >- (`inl_site_frame_position site w.rw_frame w.rw_coframes w.rw_activation /\
        w.rw_frame.if_fn = s.rc_fn /\ w.rw_frame.if_state = s.rc_state /\

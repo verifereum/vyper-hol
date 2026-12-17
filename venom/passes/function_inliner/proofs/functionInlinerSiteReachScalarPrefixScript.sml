@@ -22,7 +22,8 @@ Theorem inl_reach_retained_scalar_fields:
     ~(s.rc_state.vs_current_bb = site.site_block.bb_label /\ s.rc_state.vs_inst_idx = site.site_index))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all inl_reach_prefix_source >> strip_tac >>
+  drule_all inl_reach_prefix_source >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all inl_reach_prefix_source_inst >> strip_tac >>
   `~MEM s.rc_inst.inst_opcode [JMP;JNZ;PHI;INVOKE;RET;RETFMP]` by
     (Cases_on `s.rc_inst.inst_opcode` >> fs[inl_scalar_opcode_def, scalar_binary_opcode_def, is_read0_opcode_def]) >>

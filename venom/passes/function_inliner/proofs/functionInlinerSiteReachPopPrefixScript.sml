@@ -23,11 +23,13 @@ Proof
   drule_all_then assume_tac inl_reach_aligned_headroom >>
   `inliner_shape_ok C /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions)` by
     metis_tac[inliner_guarded_shape_ptr] >>
-  drule_all inl_reach_prefix_source >> strip_tac >>
+  drule_all inl_reach_prefix_source >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule step_inst_intret_opcodes >> strip_tac >>
   `s.rc_inst.inst_opcode = t.rc_inst.inst_opcode` by
     (drule_all inl_reach_aligned_operands >> simp[LET_THM] >> strip_tac >> fs[MEM]) >>
-  `t.rc_inst.inst_opcode = RET` by (fs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >> (metisTools.METIS_TAC [])) >>
+  `t.rc_inst.inst_opcode = RET` by
+    gvs[fmpRestoreCheckTheory.pre_fmp_opcode_def] >>
   `w.rw_coframes = []` by
     (CCONTR_TAC >>
      `MEM s.rc_inst.inst_opcode [RET;RETFMP]` by simp[] >>

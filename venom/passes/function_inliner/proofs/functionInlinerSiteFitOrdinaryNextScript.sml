@@ -15,20 +15,6 @@ Ancestors
   venomState lowerDloadDefs unitTransformDefs o1LowerDloadJointRelation finite_map pred_set list
   functionInlinerSiteReplayAdvanceMemoryArgs
 
-Theorem inl_fit_geometry_empty_cache:
-  ld_joint_geometry sites (FEMPTY : num # num |-> 'aid # num) lo owners <=>
-  ld_joint_geometry sites (FEMPTY : num # num |-> num # num) lo owners
-Proof
-  simp[ld_joint_geometry_def]
-QED
-
-Theorem inl_fit_floor_empty_cache:
-  ld_dyn_floor_ok floor lo sites (FEMPTY : 'id |-> 'aid # num) <=>
-  ld_dyn_floor_ok floor lo sites (FEMPTY : num # num |-> num # num)
-Proof
-  simp[ld_dyn_floor_ok_def]
-QED
-
 (* Select the effect at the given activation; all cases keep that witness. *)
 Triviality inl_fit_ordinary_mapped_effect:
   inl_fit_at vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
@@ -121,47 +107,6 @@ Proof
   drule_all inl_fit_ordinary_mapped_effect >> simp[]
 QED
 
-(* A cloned parameter executes ASSIGN, so replay uses the clone PC theorem
-   without the same-opcode requirement of inl_fit_value_next_position. *)
-Triviality inl_fit_ordinary_clone_position:
-  inl_site_layout C C' id ist ist' site /\
-  inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\ fs <> [] /\
-  active_inst f.if_fn i f.if_state /\
-  ~is_terminator i.inst_opcode /\ ~is_terminator a.ia_inst.inst_opcode /\
-  step_inst fuel C i f.if_state = OK post /\
-  step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
-  active_inst f.if_fn next (post with vs_inst_idx := SUC f.if_state.vs_inst_idx) ==>
-  ?a'. inl_at_activation vs C' a' /\
-    inl_site_frame_position site
-      (f with if_state := post with vs_inst_idx := SUC f.if_state.vs_inst_idx) fs a' /\
-    a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
-    a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry
-Proof
-  Cases_on `fs` >> simp[inl_site_frame_position_def, inl_at_activation_def] >>
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  `MEM f.if_state.vs_current_bb (fn_labels site.site_callee)` by
-    (qpat_assum `active_inst _ i _` (strip_assume_tac o REWRITE_RULE [active_inst_def]) >>
-     simp[fn_labels_def, MEM_MAP] >> metis_tac[]) >>
-  drule inl_site_selected_invoke >> strip_tac >>
-  fs[inl_site_layout_def, LET_THM] >>
-  rename1 `oEL b site.site_caller.fn_blocks = SOME site.site_block` >>
-  `~MEM a.ia_state.vs_current_bb (fn_labels site.site_caller) /\
-    a.ia_state.vs_current_bb <> site.site_return` by
-    (qpat_assum `!l. MEM l (fn_labels site.site_callee) ==> _`
-       (drule_then strip_assume_tac) >> metis_tac[inl_clone_pc_def]) >>
-  `?j. execution_prefix C' site.site_target a.ia_entry j
-         (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx) /\
-       inl_clone_pc site.site_prefix (post with vs_inst_idx := SUC f.if_state.vs_inst_idx)
-         (tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx)` by
-    (irule inl_site_clone_next >> simp[] >>
-     conj_tac >- (qexistsl_tac [`C`,`fuel`,`i`] >> simp[]) >>
-     conj_tac >- (qexistsl_tac [`b`,`site.site_callee`,`site.site_caller`,
-       `site.site_index`,`ist`,`ist'`,`next`,`id`,`site.site_block`] >> simp[] >> metis_tac[]) >>
-     qexistsl_tac [`0`,`a.ia_inst`] >> simp[]) >>
-  qexists_tac `a with <|ia_inst := j; ia_state := tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx|>` >>
-  simp[] >> metis_tac[]
-QED
-
 (* Use the source constructor on this packet's annotation, not an
    independently existential occurrence witness. *)
 Triviality inl_fit_ordinary_source_advance:
@@ -194,31 +139,6 @@ Proof
   drule occurrence_annotation_next >>
   disch_then (qspecl_then [`post`,`i`,`SUC s.vs_inst_idx`,`fuel`,`C`] mp_tac) >>
   simp[occurrence_sites_step_def] >> metis_tac[]
-QED
-
-Theorem inl_fit_ordinary_position:
-  inl_site_layout C C' id ist ist' site /\
-  inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
-  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
-  ~is_terminator i.inst_opcode /\ ~is_terminator a.ia_inst.inst_opcode /\
-  i.inst_opcode <> INVOKE /\ i.inst_opcode <> PHI /\
-  (a.ia_inst.inst_opcode = i.inst_opcode \/ fs <> []) /\
-  step_inst fuel C i f.if_state = OK post /\
-  step_inst 0 C' a.ia_inst a.ia_state = OK tp /\
-  active_inst f.if_fn next (post with vs_inst_idx := SUC f.if_state.vs_inst_idx) ==>
-  ?a'. inl_at_activation vs C' a' /\
-    inl_site_frame_position site
-      (f with if_state := post with vs_inst_idx := SUC f.if_state.vs_inst_idx) fs a' /\
-    a'.ia_state = tp with vs_inst_idx := SUC a.ia_state.vs_inst_idx /\
-    a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry
-Proof
-  disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  Cases_on `a.ia_inst.inst_opcode = i.inst_opcode`
-  >- (`fs = [] ==> a.ia_inst = i` by
-        (disch_then SUBST_ALL_TAC >> drule_all inl_site_replay_retained_code >> simp[]) >>
-      drule_all inl_fit_value_next_position >> simp[]) >>
-  `fs <> []` by fs[] >>
-  drule_all inl_fit_ordinary_clone_position >> simp[]
 QED
 
 Triviality inl_fit_ordinary_next_at:
