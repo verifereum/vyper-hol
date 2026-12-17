@@ -675,16 +675,22 @@ Proof
   fs[MEM] >> Cases_on `a = b` >> gvs[optionTheory.SOME_11] >> metis_tac[]
 QED
 
-Theorem inl_fit_masked_binary_effect:
+Theorem inl_fit_masked_binary_inputs:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
-  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
-  inl_operands_mapped f.if_var i j /\ inst_wf i /\ MEM i.inst_opcode [SHL;SHR;SAR;MUL] /\
+  MEM i.inst_opcode [SHL;SHR;SAR;MUL] /\
   active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\ MEM i (fn_insts f.if_fn) /\
   taint_ok f.if_fn tn i f.if_state /\
   (!op. MEM op i.inst_operands ==> op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE) /\
   step_inst_base i f.if_state = OK post ==>
-  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
-    (OK post) (step_inst_base j t)
+  ?a b v x z y w. i.inst_operands = [a;b] /\ i.inst_outputs = [v] /\
+    eval_operand a f.if_state = SOME x /\ eval_operand b f.if_state = SOME z /\
+    eval_operand (inl_map_operand f.if_var a) t = SOME y /\
+    eval_operand (inl_map_operand f.if_var b) t = SOME w /\
+    word_agree_except (op_taint tn a) x y /\ word_agree_except (op_taint tn b) z w /\
+    (i.inst_opcode <> MUL ==> x = y) /\
+    (i.inst_opcode = MUL ==>
+      (op_taint tn a = {} \/ (op_taint tn b = {} /\ (z = 0w \/ z = 1w))) /\
+      (op_taint tn b = {} \/ (op_taint tn a = {} /\ (x = 0w \/ x = 1w))))
 Proof
   strip_tac >>
   `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` by fs[] >>
@@ -702,6 +708,24 @@ Proof
     (qpat_assum `!op w. _ ==> ?y. _` (qspecl_then [`b`,`z`] mp_tac) >> simp[]) >>
   drule_all inl_fit_masked_binary_side >> strip_tac >>
   `i.inst_opcode <> MUL ==> x = y` by metis_tac[word_agree_except_empty] >>
+  qexistsl_tac [`y`,`w`] >> asm_rewrite_tac[]
+QED
+
+Theorem inl_fit_masked_binary_effect:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i j /\ inst_wf i /\ MEM i.inst_opcode [SHL;SHR;SAR;MUL] /\
+  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\ MEM i (fn_insts f.if_fn) /\
+  taint_ok f.if_fn tn i f.if_state /\
+  (!op. MEM op i.inst_operands ==> op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE) /\
+  step_inst_base i f.if_state = OK post ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
+    (OK post) (step_inst_base j t)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all inl_fit_masked_binary_inputs >>
+  disch_then (qx_choosel_then [`a`,`b`,`v`,`x`,`z`,`y`,`w`]
+    (MAP_EVERY assume_tac o CONJUNCTS)) >>
   fs[inl_effect_outputs_def, inl_operands_mapped_def] >>
   simp[inl_effect_result_def, LET_THM] >>
   irule (SIMP_RULE (srw_ss()) [LET_THM] inl_masked_binary_step) >> fs[word_agree_except_def]
