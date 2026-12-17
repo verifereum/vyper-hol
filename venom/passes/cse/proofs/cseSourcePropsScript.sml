@@ -1,6 +1,7 @@
 Theory cseSourceProps
 Ancestors dfAnalyzeDefs dfAnalyzeProofs dfOverwriteProofs worklistWfProofs
           availOverwriteProofs availExprDefs venomWfProps venomExecProps cseCanonProps availExprProofs
+          dfAnalyzeOptDefs worklistDefs
 
 Theorem df_fold_forward_transfer_cong:
  !is idx a im.
@@ -74,98 +75,124 @@ Proof
  simp[df_analyze_with_def]
 QED
 
-(* This guard changes no transfer actually invoked by this function's analysis. *)
-Definition cse_guarded_avail_transfer_def:
- cse_guarded_avail_transfer fn d inst a =
-   if MEM inst (fn_insts fn) then avail_transfer_opt d inst a else a
+Definition cse_sources_valid_def[local]:
+  cse_sources_valid ctx fn ae ⇔
+    ∀key xs src. FLOOKUP ae key = SOME xs ∧ MEM src xs ⇒
+      MEM src (fn_insts fn) ∧ ¬is_pseudo src.inst_opcode ∧
+      src.inst_opcode ≠ ASSIGN ∧ ¬is_terminator src.inst_opcode ∧
+      LENGTH src.inst_outputs ≤ 1 ∧ ¬avail_nonidempotent src.inst_opcode ∧
+      ¬avail_self_conflict ctx src
 End
 
-Theorem cse_guarded_avail_analyze:
- df_analyze_with iteration dir bottom join (cse_guarded_avail_transfer fn) edge d entry fn =
- df_analyze_with iteration dir bottom join avail_transfer_opt edge d entry fn
-Proof
- irule df_analyze_transfer_cong >> simp[cse_guarded_avail_transfer_def]
-QED
-
-Definition cse_sources_valid_def:
- cse_sources_valid fn a <=>
-  !e src. (?xs. FLOOKUP (avail_unwrap a) e = SOME xs /\ MEM src xs) ==>
-    MEM src (fn_insts fn) /\
-    avail_source_birth (dfg_build_function fn) e src src
+Definition cse_stored_sources_valid_def[local]:
+  cse_stored_sources_valid ctx fn st ⇔
+    (∀lbl table. FLOOKUP st.aw_outputs lbl = SOME table ⇒
+       cse_sources_valid ctx fn table) ∧
+    (∀id snapshot. FLOOKUP st.aw_snapshots id = SOME snapshot ⇒
+       cse_sources_valid ctx fn snapshot.as_exprs)
 End
 
-Theorem cse_sources_valid_bottom:
- cse_sources_valid fn NONE /\ cse_sources_valid fn (SOME avail_empty)
+Theorem cse_sources_valid_transfer[local]:
+  MEM inst (fn_insts fn) ∧ cse_sources_valid ctx fn ae ∧
+  cse_stored_sources_valid ctx fn st ∧ avail_transfer_inst ctx (ae,st) inst = (table,st') ⇒
+  cse_sources_valid ctx fn table ∧ cse_stored_sources_valid ctx fn st'
 Proof
- simp[cse_sources_valid_def, avail_unwrap_def, avail_empty_def]
+  strip_tac >> conj_tac
+  >- (simp[cse_sources_valid_def] >> rpt gen_tac >> strip_tac >>
+      drule avail_transfer_inst_sources >>
+      disch_then (qspecl_then [`src`, `key`] mp_tac) >>
+      Cases_on `is_pseudo inst.inst_opcode ∨ inst.inst_opcode = ASSIGN ∨
+                is_terminator inst.inst_opcode` >> simp[] >> strip_tac >>
+      gvs[cse_sources_valid_def] >>
+      metis_tac[avail_remove_conflicts_lookup_subset]) >>
+  `st'.aw_outputs = st.aw_outputs` by
+    metis_tac[avail_transfer_inst_boundaries, pairTheory.SND] >>
+  fs[cse_stored_sources_valid_def] >> conj_tac
+  >- metis_tac[] >>
+  rpt strip_tac >>
+  `FLOOKUP st'.aw_snapshots id =
+    if id = inst.inst_id ∧ ¬is_pseudo inst.inst_opcode ∧
+       inst.inst_opcode ≠ ASSIGN ∧ ¬is_terminator inst.inst_opcode ∧
+       LENGTH inst.inst_outputs ≤ 1
+    then SOME <|as_exprs := ae; as_reps := st.aw_reps|>
+    else FLOOKUP st.aw_snapshots id` by
+    (mp_tac (Q.INST [`id` |-> `id`] avail_transfer_snapshot_lookup) >> simp[]) >>
+  pop_assum mp_tac >> IF_CASES_TAC >> gvs[] >> metis_tac[]
 QED
 
-Theorem cse_sources_valid_meet:
- !a b. cse_sources_valid fn a /\ cse_sources_valid fn b ==>
- cse_sources_valid fn (avail_meet_opt a b)
+Theorem cse_sources_valid_fold[local]:
+  ∀insts ae st table st'.
+    EVERY (λinst. MEM inst (fn_insts fn)) insts ∧ cse_sources_valid ctx fn ae ∧
+    cse_stored_sources_valid ctx fn st ∧
+    FOLDL (avail_transfer_inst ctx) (ae,st) insts = (table,st') ⇒
+    cse_sources_valid ctx fn table ∧ cse_stored_sources_valid ctx fn st'
 Proof
- Cases >> Cases >>
- simp[avail_meet_opt_def, cse_sources_valid_def, avail_unwrap_def,
-      avail_meet_two_source_member] >> metis_tac[]
+  Induct >> simp[] >> rpt gen_tac >>
+  Cases_on `avail_transfer_inst ctx (ae,st) h` >> rpt strip_tac >>
+  drule_all cse_sources_valid_transfer >> strip_tac >>
+  first_x_assum drule_all >> simp[]
 QED
 
-Theorem cse_sources_valid_transfer:
- !i a. cse_sources_valid fn a ==>
- cse_sources_valid fn (cse_guarded_avail_transfer fn (dfg_build_function fn) i a)
+Theorem cse_sources_valid_input[local]:
+  cse_stored_sources_valid ctx fn st ⇒ cse_sources_valid ctx fn (avail_block_input cfg entry st lbl)
 Proof
- rpt gen_tac >> simp[cse_guarded_avail_transfer_def] >>
- IF_CASES_TAC >> simp[] >>
- Cases_on `a` >>
- simp[cse_sources_valid_def, avail_transfer_opt_def, avail_unwrap_def,
-      avail_empty_def, avail_transfer_inst_source_member,
-      avail_source_birth_def] >>
- rpt strip_tac >> gvs[] >> metis_tac[]
+  strip_tac >> simp[cse_sources_valid_def] >> rpt gen_tac >> strip_tac >>
+  Cases_on `entry = SOME lbl` >- gvs[avail_block_input_def, avail_empty_def] >>
+  Cases_on `cfg_preds_of cfg lbl`
+  >- gvs[avail_block_input_def, avail_empty_def] >>
+  `MEM h (cfg_preds_of cfg lbl)` by simp[] >>
+  `∃ys. FLOOKUP (avail_block_output st h) key = SOME ys ∧ MEM src ys` by
+    metis_tac[avail_block_input_source] >>
+  Cases_on `FLOOKUP st.aw_outputs h` >>
+  gvs[cse_stored_sources_valid_def, avail_block_output_def, avail_empty_def] >>
+  metis_tac[cse_sources_valid_def]
 QED
 
-Theorem cse_avail_analyze_sources_valid:
- !fn. wf_function fn ==>
- (!lbl idx. cse_sources_valid fn (df_at NONE (avail_analyze fn) lbl idx)) /\
- (!lbl. cse_sources_valid fn (df_boundary NONE (avail_analyze fn) lbl))
+Theorem cse_sources_valid_process[local]:
+  cse_stored_sources_valid ctx fn st ⇒
+  cse_stored_sources_valid ctx fn (avail_process_block ctx cfg entry fn.fn_blocks lbl st)
 Proof
- gen_tac >> disch_tac >>
- simp_tac bool_ss [avail_analyze_def, LET_THM,
-                   GSYM cse_guarded_avail_analyze] >>
- irule df_analyze_with_values_valid >>
- simp[cse_sources_valid_bottom, cse_sources_valid_meet,
-      cse_sources_valid_transfer, avail_edge_transfer_def] >>
- reverse conj_tac
- >- (Cases_on `fn_entry_label fn` >> simp[cse_sources_valid_bottom]) >>
- `df_process_block_with
-   <|di_missing_neighbor := SOME (SOME avail_empty); di_overwrite := T;
-     di_entry_only := T|> Forward NONE avail_meet_opt
-   (cse_guarded_avail_transfer fn) avail_edge_transfer (dfg_build_function fn)
-   (OPTION_MAP (λl. (l,SOME avail_empty)) (fn_entry_label fn))
-   (cfg_analyze fn) fn.fn_blocks = avail_overwrite_process fn` by
-   (simp[avail_overwrite_process_def] >> irule df_process_block_transfer_cong >>
-    simp[cse_guarded_avail_transfer_def]) >>
- simp[avail_overwrite_terminates]
+  strip_tac >> simp[avail_process_block_def] >> IF_CASES_TAC >> simp[] >>
+  Cases_on `lookup_block lbl fn.fn_blocks` >> simp[] >> pairarg_tac >>
+  rename1 `lookup_block lbl fn.fn_blocks = SOME bb` >>
+  `EVERY (λinst. MEM inst (fn_insts fn)) bb.bb_instructions` by
+    (simp[listTheory.EVERY_MEM, venomInstTheory.fn_insts_def] >> rpt strip_tac >>
+     irule venomInstTheory.fmp_fn_insts_blocks_intro >>
+     metis_tac[venomExecPropsTheory.lookup_block_MEM]) >>
+  `cse_sources_valid ctx fn (avail_block_input cfg entry st lbl)` by
+    metis_tac[cse_sources_valid_input] >>
+  drule_all cse_sources_valid_fold >> strip_tac >>
+  gvs[cse_stored_sources_valid_def, finite_mapTheory.FLOOKUP_UPDATE] >> conj_tac
+  >- (rpt gen_tac >> IF_CASES_TAC >> simp[] >> metis_tac[]) >>
+  metis_tac[]
 QED
 
 Theorem cse_avail_source_provenance:
- !fn lbl idx e xs src.
- wf_function fn /\
- FLOOKUP (avail_unwrap (df_at NONE (avail_analyze fn) lbl idx)) e = SOME xs /\
- MEM src xs ==>
- MEM src (fn_insts fn) /\
- avail_source_birth (dfg_build_function fn) e src src
+  avail_analyze fn = SOME result ∧
+  FLOOKUP result.aw_snapshots id = SOME snapshot ∧
+  FLOOKUP snapshot.as_exprs key = SOME xs ∧ MEM src xs ⇒
+    MEM src (fn_insts fn) ∧ ¬is_pseudo src.inst_opcode ∧
+    src.inst_opcode ≠ ASSIGN ∧ ¬is_terminator src.inst_opcode ∧
+    LENGTH src.inst_outputs ≤ 1 ∧ ¬avail_nonidempotent src.inst_opcode ∧
+    ¬avail_self_conflict
+      <|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|> src
 Proof
- rpt strip_tac >> drule cse_avail_analyze_sources_valid >>
- simp[cse_sources_valid_def] >> metis_tac[]
-QED
-
-Theorem cse_avail_get_source_provenance:
- !fn lbl idx e src.
- wf_function fn /\
- avail_get_source (avail_unwrap (df_at NONE (avail_analyze fn) lbl idx)) e = SOME src ==>
- MEM src (fn_insts fn) /\
- avail_source_birth (dfg_build_function fn) e src src
-Proof
- rpt gen_tac >> simp[avail_get_source_def, AllCaseEqs()] >>
- rpt strip_tac >> gvs[] >>
- metis_tac[cse_avail_source_provenance, listTheory.MEM]
+  strip_tac >>
+  qabbrev_tac `ctx = <|ac_dfg := dfg_build_function fn;
+                      ac_bp := bp_analyze (cfg_analyze fn) fn|>` >>
+  `cse_stored_sources_valid ctx fn result` suffices_by
+    (simp[cse_stored_sources_valid_def, cse_sources_valid_def] >> metis_tac[]) >>
+  fs[avail_analyze_def, wl_iterate_opt_def, GSYM markerTheory.Abbrev_def] >>
+  rename1 `OWHILE _ _ _ = SOME final` >>
+  PairCases_on `final` >> gvs[] >>
+  qmatch_asmsub_abbrev_tac `OWHILE guard advance init = SOME _` >>
+  mp_tac (WhileTheory.OWHILE_INV_IND
+    |> INST_TYPE [alpha |-> ``:string list # avail_work_state``]
+    |> Q.INST [`P` |-> `λp. cse_stored_sources_valid ctx fn (SND p)`]) >>
+  disch_then (qspecl_then [`guard`, `advance`, `init`] mp_tac) >>
+  impl_tac
+  >- (conj_tac >- simp[Abbr `init`, cse_stored_sources_valid_def] >>
+      Cases >> Cases_on `q` >> simp[Abbr `advance`, wl_step_def] >>
+      rw[] >> gvs[] >> irule cse_sources_valid_process >> simp[Abbr `ctx`]) >>
+  disch_then (qspec_then `(final0,final1)` mp_tac) >> simp[]
 QED
