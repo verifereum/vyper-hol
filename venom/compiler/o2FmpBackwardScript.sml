@@ -1,10 +1,11 @@
 Theory o2FmpBackward
 Ancestors
   o2FmpLoweringHandoffDefs o2PassContract o1PassContract o2UnitShapeDefs
-  o2FmpBlockEntry fmpStageCoverBack fmpStageCoverBackKeptOps fmpStageTermSimJump
+  o2FmpBlockEntry fmpStageCoverBack fmpStageCoverBackKeptOps fmpStageCoverBackParam
+  fmpStageTermSimJump simplifyCfgSimTools
   fmpStageFocus fmpStageRel fmpRestoreEraseProps fmpRestoreCheck
   ptrDiscipline ptrSafeRun contextActiveInstProps unitTransformDefs
-  passSimulationDefs venomExecSemantics venomWf unitShapeDefs words
+  passSimulationDefs venomExecSemantics venomWf words
   venomInst venomState finite_map list
 
 Theorem fmp_stretch_src_defined:
@@ -62,12 +63,39 @@ Proof
   `fmp_stage_input D X (fmp_src_root vs' fmp gs)` by fs[fmp_stretch_root_def] >>
   `pre_fmp_syntax_ok fn` by fs[fmp_stage_input_def, o1_static_inv_def, fmp_free_ctx_def, EVERY_MEM] >>
   `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
-  `inst_wf inst` by
-    (qpat_assum `MEM inst (fn_insts fn)`
-       (strip_assume_tac o REWRITE_RULE [fn_insts_def, MEM_fn_insts_blocks_iff]) >>
-     fs[fn_inst_wf_def, EVERY_MEM] >> res_tac) >>
+  `inst_wf inst` by metis_tac[active_inst_wf] >>
   `pre_fmp_opcode inst.inst_opcode` by
     (drule_all pre_fmp_syntax_ok_opcode >> fs[MEM]) >>
   irule fmp_frame_back_kept_nonparam_point >> fs[MEM] >>
   qexistsl_tac [`X'`, `k'`, `t`] >> simp[]
+QED
+
+Theorem fmp_stretch_back_param:
+  fmp_stretch_entry D X vr vs' fmp eom sm elo stk PG0 G0 tn0 p fl fn fn' ei se te /\
+  s.vs_params = se.vs_params /\ active_inst fn inst s /\ inst.inst_opcode = PARAM /\
+  fmp_stage_lowered infos ctx runner fn fn' ==>
+  terminates (step_inst k X inst s)
+Proof
+  strip_tac >>
+  `LENGTH (fn_user_param_insts fn) <= LENGTH s.vs_params` by fs[fmp_stretch_entry_def] >>
+  irule fmp_frame_back_param >> metis_tac[active_inst_mem_fn_insts]
+QED
+
+Theorem fmp_stretch_back_fmp_ops:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  active_inst fn inst s /\ MEM inst.inst_opcode [DALLOCA; RETPC_PARAM] ==>
+  terminates (step_inst k X inst s)
+Proof
+  strip_tac >>
+  drule frame_reachable_functions_member >> strip_tac >>
+  `fn_inst_wf fn /\ fn_shape_ok_at ShapeO2 fn` by
+    (fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
+     res_tac >> gvs[o1_fn_shape_at_def]) >>
+  `inst_wf inst` by metis_tac[active_inst_wf] >>
+  `inst_shape_ok_at ShapeO2 inst` by
+    (fs[fn_shape_ok_at_def, EVERY_MEM] >> metis_tac[active_inst_mem_fn_insts]) >>
+  irule (Q.INST [`shape` |-> `ShapeO2`] fmp_ops_step_terminates_at) >>
+  simp[] >> rpt strip_tac >> `inst.inst_opcode <> PHI` by fs[MEM] >>
+  drule_all fmp_stretch_src_defined >> simp[]
 QED
