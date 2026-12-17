@@ -85,29 +85,25 @@ QED
 
 (* ===== Meet / Lattice ===== *)
 
-Theorem inter_fdom_finite[local]:
-  ∀(a : avail_exprs) (b : avail_exprs). FINITE (FDOM a ∩ FDOM b)
+Theorem avail_meet_two_FDOM_SUBSET:
+  FDOM (avail_meet_two a b) ⊆ FDOM a ∩ FDOM b
 Proof
-  metis_tac[pred_setTheory.INTER_FINITE, finite_mapTheory.FDOM_FINITE]
-QED
-
-Theorem avail_meet_two_FDOM:
-  ∀a b. FDOM (avail_meet_two a b) = FDOM a ∩ FDOM b
-Proof
-  rw[avail_meet_two_def] >>
-  simp[finite_mapTheory.FUN_FMAP_DEF, inter_fdom_finite]
+  rw[avail_meet_two_def, finite_mapTheory.FDOM_DRESTRICT,
+     finite_mapTheory.FMAP_MAP2_THM, pred_setTheory.SUBSET_DEF]
 QED
 
 Theorem avail_meet_two_FDOM_SUBSET_l:
   ∀a b. FDOM (avail_meet_two a b) ⊆ FDOM a
 Proof
-  simp[avail_meet_two_FDOM, pred_setTheory.INTER_SUBSET]
+  metis_tac[avail_meet_two_FDOM_SUBSET, pred_setTheory.INTER_SUBSET,
+            pred_setTheory.SUBSET_TRANS]
 QED
 
 Theorem avail_meet_two_FDOM_SUBSET_r:
   ∀a b. FDOM (avail_meet_two a b) ⊆ FDOM b
 Proof
-  simp[avail_meet_two_FDOM, pred_setTheory.INTER_SUBSET]
+  metis_tac[avail_meet_two_FDOM_SUBSET, pred_setTheory.INTER_SUBSET,
+            pred_setTheory.SUBSET_TRANS]
 QED
 
 Theorem avail_block_input_eq_pred_meet:
@@ -122,52 +118,65 @@ QED
 
 (* ===== Transfer ===== *)
 
-Theorem avail_transfer_inst_skip:
-  ∀dfg inst ae.
+Theorem avail_transfer_inst_skip_pair:
+  ∀ctx inst ae st.
     (is_pseudo inst.inst_opcode ∨
      inst.inst_opcode = ASSIGN ∨
      is_terminator inst.inst_opcode) ⇒
-    avail_transfer_inst dfg inst ae = ae
+    avail_transfer_inst ctx (ae, st) inst = (ae, st)
 Proof
   simp[avail_transfer_inst_def]
 QED
 
-Theorem avail_transfer_inst_nonidempotent_no_add:
-  ∀dfg inst ae.
+Theorem avail_remove_conflicts_FDOM_SUBSET:
+  ∀ctx inst ae. FDOM (avail_remove_conflicts ctx inst ae) ⊆ FDOM ae
+Proof
+  rw[avail_remove_conflicts_def, avail_remove_effect_def,
+     finite_mapTheory.FDOM_DRESTRICT, pred_setTheory.SUBSET_DEF,
+     pred_setTheory.IN_INTER] >> fs[]
+QED
+
+Theorem avail_remove_conflicts_lookup_subset:
+  FLOOKUP (avail_remove_conflicts ctx inst ae) expr = SOME sources ⇒
+  FLOOKUP ae expr = SOME sources
+Proof
+  rw[avail_remove_conflicts_def, avail_remove_effect_def,
+     finite_mapTheory.FLOOKUP_DRESTRICT] >>
+  gvs[AllCaseEqs(), finite_mapTheory.FLOOKUP_DRESTRICT]
+QED
+
+Theorem avail_transfer_inst_nonidempotent_no_new_keys:
+  ∀ctx inst ae st.
     is_nonidempotent inst.inst_opcode ⇒
-    FDOM (avail_transfer_inst dfg inst ae) ⊆ FDOM ae
+    FDOM (FST (avail_transfer_inst ctx (ae, st) inst)) ⊆ FDOM ae
 Proof
-  rw[avail_transfer_inst_def, avail_nonidempotent_def] >>
-  simp[avail_remove_effect_FDOM_SUBSET]
+  rw[avail_transfer_inst_def, avail_nonidempotent_def,
+     avail_remove_conflicts_FDOM_SUBSET] >>
+  BasicProvers.PURE_FULL_CASE_TAC >>
+  fs[pairTheory.FORALL_PROD, avail_remove_conflicts_FDOM_SUBSET] >>
+  pairarg_tac >> simp[avail_remove_conflicts_FDOM_SUBSET]
 QED
 
-Theorem avail_transfer_inst_preserves:
-  ∀dfg inst ae expr insts.
-    FLOOKUP ae expr = SOME insts ∧
-    DISJOINT (root_effects expr) (write_effects inst.inst_opcode) ∧
-    expr ≠ mk_expr dfg inst ⇒
-    FLOOKUP (avail_transfer_inst dfg inst ae) expr = SOME insts
+Theorem avail_transfer_inst_table:
+  ¬is_pseudo inst.inst_opcode ∧ inst.inst_opcode ≠ ASSIGN ∧
+  ¬is_terminator inst.inst_opcode ∧ LENGTH inst.inst_outputs ≤ 1 ∧
+  ¬avail_nonidempotent inst.inst_opcode ∧ ¬avail_self_conflict ctx inst ∧
+  avail_transfer_inst ctx (ae, st) inst = (out, st') ⇒
+  ∃key. avail_result_key st' inst = SOME key ∧
+        out = avail_add (avail_remove_conflicts ctx inst ae) key inst
 Proof
-  rw[avail_transfer_inst_def] >>
-  simp[avail_add_lookup_other, avail_remove_effect_preserves]
-QED
-
-Theorem avail_transfer_inst_adds:
-  ∀dfg inst ae.
-    ¬is_pseudo inst.inst_opcode ∧
-    inst.inst_opcode ≠ ASSIGN ∧
-    ¬is_terminator inst.inst_opcode ∧
-    LENGTH inst.inst_outputs ≤ 1 ∧
-    ¬avail_nonidempotent inst.inst_opcode ∧
-    ¬has_conflicting_effects inst.inst_opcode ∧
-    mk_expr dfg inst ∉ FDOM (avail_remove_effect ae
-                               (write_effects inst.inst_opcode)) ⇒
-    FLOOKUP (avail_transfer_inst dfg inst ae)
-            (mk_expr dfg inst) = SOME [inst]
-Proof
-  rw[avail_transfer_inst_def] >>
-  irule avail_add_lookup_same >>
-  fs[finite_mapTheory.FLOOKUP_DEF]
+  strip_tac >>
+  qpat_x_assum `avail_transfer_inst _ _ _ = _` mp_tac >>
+  simp[avail_transfer_inst_def] >>
+  Cases_on `avail_get_source ae (avail_key ctx.ac_dfg st.aw_reps inst)` >>
+  simp[] >- (strip_tac >> gvs[avail_result_key_def, finite_mapTheory.FLOOKUP_UPDATE]) >>
+  rename1 `avail_get_source _ _ = SOME src` >>
+  Cases_on `FLOOKUP st.aw_reps src.inst_id` >>
+  simp[] >- (strip_tac >> gvs[avail_result_key_def, finite_mapTheory.FLOOKUP_UPDATE]) >>
+  rename1 `FLOOKUP st.aw_reps src.inst_id = SOME token` >>
+  Cases_on `FLOOKUP st.aw_keys token` >>
+  simp[] >> strip_tac >>
+  gvs[avail_result_key_def, finite_mapTheory.FLOOKUP_UPDATE]
 QED
 
 (* ===== Expression Effects ===== *)
@@ -269,6 +278,8 @@ Proof
         DISJ2_TAC >> metis_tac[]
       ]
     ],
+    (* ExprRef *)
+    Cases_on `y` >> Cases_on `z` >> simp[expr_leq_def],
     (* [] *)
     simp[expr_leq_def],
     (* x::l1 *)
@@ -360,21 +371,19 @@ Theorem avail_get_expression_diff:
     avail_get_expression fn lbl idx inst = SOME (expr, src) ⇒
     src.inst_id ≠ inst.inst_id
 Proof
-  simp_tac std_ss [avail_get_expression_def, avail_get_source_def] >>
-  rpt gen_tac >> simp_tac std_ss [LET_THM] >> strip_tac >>
-  rpt (BasicProvers.FULL_CASE_TAC >> fs[]) >> fs[]
+  rw[avail_get_expression_def] >>
+  BasicProvers.FULL_CASE_TAC >> gvs[]
 QED
 
-Theorem avail_get_expression_available:
+Theorem avail_get_expression_snapshot:
   ∀fn lbl idx inst expr src.
     avail_get_expression fn lbl idx inst = SOME (expr, src) ⇒
-    ∃insts. FLOOKUP (ae_lookup_inst fn lbl idx) expr = SOME insts ∧
+    ∃insts. FLOOKUP (ae_lookup_inst fn lbl idx).as_exprs expr = SOME insts ∧
             MEM src insts
 Proof
-  simp_tac std_ss [avail_get_expression_def, avail_get_source_def] >>
-  rpt gen_tac >> simp_tac std_ss [LET_THM] >> strip_tac >>
-  rpt (BasicProvers.FULL_CASE_TAC >> fs[]) >>
-  qexists_tac `h::t` >> gvs[listTheory.MEM]
+  rw[avail_get_expression_def] >>
+  fs[ae_lookup_inst_def, avail_unwrap_def, avail_get_source_def] >>
+  rpt (BasicProvers.FULL_CASE_TAC >> fs[listTheory.MEM])
 QED
 
 (* Source membership boundaries, independent of execution semantics. *)
@@ -402,6 +411,22 @@ Proof
   Cases_on `DISJOINT (root_effects e) eff` >> simp[]
 QED
 
+Theorem avail_meet_two_lookup:
+  FLOOKUP (avail_meet_two a b) expr =
+    case (FLOOKUP a expr, FLOOKUP b expr) of
+      (SOME xs, SOME ys) =>
+        (case FILTER (λinst. MEM inst ys) xs of
+           [] => NONE
+         | sources => SOME sources)
+    | _ => NONE
+Proof
+  simp[avail_meet_two_def, finite_mapTheory.FLOOKUP_DRESTRICT,
+       finite_mapTheory.FLOOKUP_FMAP_MAP2, finite_mapTheory.TO_FLOOKUP] >>
+  Cases_on `FLOOKUP b expr` >> Cases_on `FLOOKUP a expr` >>
+  fs[] >> rename1 `FILTER (λinst. MEM inst ys) xs` >>
+  Cases_on `FILTER (λinst. MEM inst ys) xs` >> simp[]
+QED
+
 Theorem avail_meet_two_source_member:
   !a b e i.
     (?xs. FLOOKUP (avail_meet_two a b) e = SOME xs /\ MEM i xs) <=>
@@ -409,70 +434,54 @@ Theorem avail_meet_two_source_member:
     (?xs. FLOOKUP b e = SOME xs /\ MEM i xs)
 Proof
   rpt gen_tac >>
-  simp[avail_meet_two_def, finite_mapTheory.FLOOKUP_DEF,
-       inter_fdom_finite, finite_mapTheory.FUN_FMAP_DEF] >>
-  Cases_on `e IN FDOM a` >> Cases_on `e IN FDOM b` >>
-  simp[listTheory.MEM_FILTER, CONJ_COMM]
+  Cases_on `FLOOKUP a e` >> Cases_on `FLOOKUP b e` >>
+  simp[avail_meet_two_lookup] >> rename1 `FLOOKUP a e = SOME xs` >>
+  rename1 `FLOOKUP b e = SOME ys` >>
+  `MEM i (FILTER (λinst. MEM inst ys) xs) ⇔ MEM i xs ∧ MEM i ys`
+    by simp[listTheory.MEM_FILTER, CONJ_COMM] >>
+  Cases_on `FILTER (λinst. MEM inst ys) xs` >>
+  fs[] >> metis_tac[]
 QED
 
-Theorem avail_transfer_inst_source_member:
-  !d inst ae e i.
-    (?xs. FLOOKUP (avail_transfer_inst d inst ae) e = SOME xs /\ MEM i xs) <=>
-    if is_pseudo inst.inst_opcode \/ inst.inst_opcode = ASSIGN \/
-       is_terminator inst.inst_opcode then
-      (?xs. FLOOKUP ae e = SOME xs /\ MEM i xs)
-    else
-      ((?xs. FLOOKUP ae e = SOME xs /\ MEM i xs) /\
-       DISJOINT (root_effects e) (write_effects inst.inst_opcode)) \/
-      (LENGTH inst.inst_outputs <= 1 /\
-       ~avail_nonidempotent inst.inst_opcode /\
-       ~has_conflicting_effects inst.inst_opcode /\
-       e = mk_expr d inst /\ i = inst)
+Theorem avail_transfer_inst_sources:
+  avail_transfer_inst ctx (ae, st) inst = (out, st') ⇒
+  ((∃xs. FLOOKUP out key = SOME xs ∧ MEM src xs) ⇔
+   if is_pseudo inst.inst_opcode ∨ inst.inst_opcode = ASSIGN ∨
+      is_terminator inst.inst_opcode then
+     ∃xs. FLOOKUP ae key = SOME xs ∧ MEM src xs
+   else
+     (∃xs. FLOOKUP (avail_remove_conflicts ctx inst ae) key = SOME xs ∧ MEM src xs) ∨
+     (LENGTH inst.inst_outputs ≤ 1 ∧ ¬avail_nonidempotent inst.inst_opcode ∧
+      ¬avail_self_conflict ctx inst ∧ avail_result_key st' inst = SOME key ∧
+      src = inst))
 Proof
-  rpt gen_tac >> simp[avail_transfer_inst_def] >>
-  Cases_on `is_pseudo inst.inst_opcode \/ inst.inst_opcode = ASSIGN \/
-            is_terminator inst.inst_opcode` >> simp[] >>
-  Cases_on `LENGTH inst.inst_outputs > 1` >> simp[]
-  >- simp[avail_remove_effect_source_member] >>
-  Cases_on `avail_nonidempotent inst.inst_opcode` >> simp[]
-  >- simp[avail_remove_effect_source_member] >>
-  Cases_on `has_conflicting_effects inst.inst_opcode` >> simp[] >>
-  simp[avail_add_source_member, avail_remove_effect_source_member]
+  strip_tac >>
+  Cases_on `is_pseudo inst.inst_opcode ∨ inst.inst_opcode = ASSIGN ∨
+            is_terminator inst.inst_opcode` >>
+  simp[] >- metis_tac[avail_transfer_inst_skip_pair, pairTheory.PAIR_EQ] >>
+  Cases_on `LENGTH inst.inst_outputs > 1`
+  >- gvs[avail_transfer_inst_def] >>
+  Cases_on `avail_nonidempotent inst.inst_opcode ∨ avail_self_conflict ctx inst`
+  >- (gvs[avail_transfer_inst_def] >>
+      pairarg_tac >> gvs[] >> metis_tac[]) >>
+  gvs[arithmeticTheory.NOT_LESS] >>
+  `∃chosen. avail_result_key st' inst = SOME chosen ∧
+            out = avail_add (avail_remove_conflicts ctx inst ae) chosen inst`
+    by (irule avail_transfer_inst_table >> simp[arithmeticTheory.NOT_LESS] >>
+        qexists_tac `st` >> simp[]) >>
+  gvs[avail_add_source_member] >> metis_tac[]
 QED
 
-Theorem avail_transfer_inst_source_inversion:
-  !d inst ae e i xs.
-    FLOOKUP (avail_transfer_inst d inst ae) e = SOME xs /\ MEM i xs ==>
-    (?ys. FLOOKUP ae e = SOME ys /\ MEM i ys) \/
-    (i = inst /\ e = mk_expr d inst)
+Theorem avail_transfer_inst_source_origin:
+  FLOOKUP (FST (avail_transfer_inst ctx (ae, st) inst)) key = SOME sources ∧
+  MEM src sources ⇒
+  (∃before. FLOOKUP ae key = SOME before ∧ MEM src before) ∨ src = inst
 Proof
-  rpt gen_tac >>
-  `(?xs. FLOOKUP (avail_transfer_inst d inst ae) e = SOME xs /\ MEM i xs) ==>
-   (?ys. FLOOKUP ae e = SOME ys /\ MEM i ys) \/
-   (i = inst /\ e = mk_expr d inst)` suffices_by metis_tac[] >>
-  simp[avail_transfer_inst_source_member] >>
-  Cases_on `is_pseudo inst.inst_opcode \/ inst.inst_opcode = ASSIGN \/
-            is_terminator inst.inst_opcode` >> simp[] >> metis_tac[]
-QED
-
-Theorem foldl_latest_birth[local]:
-  !T P S B.
-    (!x a. P (T x a) <=> (P a /\ S x) \/ B x) ==>
-    !xs a. P (FOLDL (\a x. T x a) a xs) <=>
-      (P a /\ EVERY (\x. S x /\ ~B x) xs) \/
-      (?pre x post. xs = pre ++ [x] ++ post /\ B x /\
-                    EVERY (\y. S y /\ ~B y) post)
-Proof
-  rpt gen_tac >> strip_tac >> Induct >> simp[] >>
-  rpt gen_tac >> simp[listTheory.FOLDL] >>
-  eq_tac
-  >- (disch_then (DISJ_CASES_THEN2 assume_tac strip_assume_tac)
-      >- (Cases_on `B h`
-          >- (disj2_tac >> qexistsl_tac [`[]`, `h`, `xs`] >> simp[]) >>
-          disj1_tac >> gvs[]) >>
-      disj2_tac >> qexistsl_tac [`h::pre`, `x`, `post`] >> simp[]) >>
-  strip_tac >- metis_tac[] >>
-  Cases_on `pre` >> gvs[] >> metis_tac[]
+  Cases_on `avail_transfer_inst ctx (ae, st) inst` >> simp[] >> strip_tac >>
+  drule avail_transfer_inst_sources >> strip_tac >>
+  Cases_on `is_pseudo inst.inst_opcode ∨ inst.inst_opcode = ASSIGN ∨
+            is_terminator inst.inst_opcode` >>
+  fs[] >> metis_tac[avail_remove_conflicts_lookup_subset]
 QED
 
 (* Proof-only occurrence classification, not an executable transfer. *)
@@ -493,41 +502,16 @@ Definition avail_source_birth_def:
     e = mk_expr d inst /\ src = inst
 End
 
-Theorem avail_fold_latest_source:
-  !d e src xs ae.
-    (?vs. FLOOKUP (FOLDL (\a inst. avail_transfer_inst d inst a) ae xs) e =
-          SOME vs /\ MEM src vs) <=>
-    ((?vs. FLOOKUP ae e = SOME vs /\ MEM src vs) /\
-     EVERY (\inst. avail_source_survives e inst /\
-                   ~avail_source_birth d e src inst) xs) \/
-    (?pre inst post. xs = pre ++ [inst] ++ post /\
-      avail_source_birth d e src inst /\
-      EVERY (\i. avail_source_survives e i /\
-                 ~avail_source_birth d e src i) post)
+Theorem avail_transfer_fold_source_origin:
+  ∀insts ae st key src sources.
+    FLOOKUP (FST (FOLDL (avail_transfer_inst ctx) (ae, st) insts)) key =
+      SOME sources ∧ MEM src sources ⇒
+    (∃before. FLOOKUP ae key = SOME before ∧ MEM src before) ∨ MEM src insts
 Proof
-  rpt gen_tac >>
-  qspecl_then [`\inst a. avail_transfer_inst d inst a`,
-               `\a. ?vs. FLOOKUP a e = SOME vs /\ MEM src vs`,
-               `avail_source_survives e`, `avail_source_birth d e src`]
-    mp_tac foldl_latest_birth >>
-  (impl_tac >- (
-    rpt gen_tac >> simp[avail_transfer_inst_source_member,
-      avail_source_survives_def, avail_source_birth_def] >>
-    Cases_on `is_pseudo x.inst_opcode \/ x.inst_opcode = ASSIGN \/
-              is_terminator x.inst_opcode` >> simp[] >> metis_tac[])) >>
-  simp[]
-QED
-
-Theorem avail_fold_empty_latest_source:
-  !d e src xs.
-    (?vs. FLOOKUP (FOLDL (\a inst. avail_transfer_inst d inst a) FEMPTY xs) e =
-          SOME vs /\ MEM src vs) <=>
-    (?pre inst post. xs = pre ++ [inst] ++ post /\
-      avail_source_birth d e src inst /\
-      EVERY (\i. avail_source_survives e i /\
-                 ~avail_source_birth d e src i) post)
-Proof
-  simp[avail_fold_latest_source]
+  Induct >> simp[] >> rpt gen_tac >>
+  Cases_on `avail_transfer_inst ctx (ae, st) h` >>
+  strip_tac >> gvs[] >>
+  metis_tac[avail_transfer_inst_source_origin, pairTheory.FST]
 QED
 
 Definition avail_sublist_def:
@@ -551,60 +535,22 @@ Proof
   irule sublist_cons_include >> simp[]
 QED
 
-Theorem avail_meet_two_lookup:
-  FLOOKUP (avail_meet_two a b) expr =
-    case (FLOOKUP a expr, FLOOKUP b expr) of
-      (SOME xs, SOME ys) => SOME (FILTER (\i. MEM i ys) xs)
-    | _ => NONE
-Proof
-  simp[avail_meet_two_def, finite_mapTheory.FLOOKUP_FUN_FMAP,
-       inter_fdom_finite, pred_setTheory.IN_INTER] >>
-  Cases_on `FLOOKUP a expr` >> Cases_on `FLOOKUP b expr` >>
-  fs[finite_mapTheory.FLOOKUP_DEF]
-QED
-
 Theorem avail_meet_two_sublist:
   avail_sublist a a' /\ avail_sublist b b' ==>
   avail_sublist (avail_meet_two a b) (avail_meet_two a' b')
 Proof
   rw[avail_sublist_def, avail_meet_two_lookup] >>
   Cases_on `FLOOKUP a expr` >> Cases_on `FLOOKUP b expr` >> fs[] >>
+  rename1 `FLOOKUP a expr = SOME left` >>
+  rename1 `FLOOKUP b expr = SOME right` >>
+  Cases_on `FILTER (λi. MEM i right) left` >> gvs[] >>
   qpat_x_assum `!k vs. FLOOKUP a k = SOME vs ==> _` drule >>
   qpat_x_assum `!k vs. FLOOKUP b k = SOME vs ==> _` drule >>
-  rpt strip_tac >> gvs[] >> irule sublist_filter_weaken >>
-  metis_tac[sublist_mem]
-QED
-
-Theorem avail_remove_effect_sublist[local]:
-  avail_sublist a b ==>
-  avail_sublist (avail_remove_effect a eff) (avail_remove_effect b eff)
-Proof
-  Cases_on `eff = empty_effects` >> simp[avail_remove_effect_def] >>
-  rw[avail_sublist_def, finite_mapTheory.FLOOKUP_DRESTRICT,
-     pred_setTheory.GSPECIFICATION] >>
-  gvs[finite_mapTheory.FLOOKUP_DEF] >> metis_tac[]
-QED
-
-Theorem avail_add_sublist[local]:
-  avail_sublist a b ==>
-  avail_sublist (avail_add a key inst) (avail_add b key inst)
-Proof
-  rw[avail_sublist_def] >>
-  Cases_on `expr = key`
-  >- (gvs[avail_add_def, finite_mapTheory.FLOOKUP_UPDATE] >>
-      Cases_on `FLOOKUP a expr` >> Cases_on `FLOOKUP b expr` >>
-      gvs[finite_mapTheory.FLOOKUP_UPDATE, rich_listTheory.sublist_refl,
-          rich_listTheory.sublist_member_sing,
-          GSYM rich_listTheory.sublist_suffix] >>
-      metis_tac[optionTheory.option_CLAUSES]) >>
-  gvs[avail_add_lookup_other] >> metis_tac[]
-QED
-
-Theorem avail_transfer_inst_sublist:
-  avail_sublist a b ==>
-  avail_sublist (avail_transfer_inst dfg inst a)
-                (avail_transfer_inst dfg inst b)
-Proof
-  rw[avail_transfer_inst_def] >>
-  metis_tac[avail_remove_effect_sublist, avail_add_sublist]
+  rpt strip_tac >> gvs[] >>
+  rename1 `FLOOKUP a' expr = SOME xs'` >>
+  rename1 `FLOOKUP b' expr = SOME ys'` >>
+  `sublist (FILTER (λi. MEM i right) left) (FILTER (λi. MEM i ys') xs')` by
+    (irule sublist_filter_weaken >> metis_tac[sublist_mem]) >>
+  Cases_on `FILTER (λi. MEM i ys') xs'` >>
+  gvs[] >> drule sublist_length >> simp[]
 QED
