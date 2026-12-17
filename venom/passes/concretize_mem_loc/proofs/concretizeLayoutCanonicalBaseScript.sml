@@ -530,7 +530,8 @@ Theorem layout_canonical_ordinary_nonterm_pending:
   layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
     q n i s j t (INL g) /\
   layout_base_lookahead C q0 path q n i s /\ decoration_at fn i s q /\
-  callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
   (MEM i.inst_opcode [NOP; ALLOCA; ASSIGN; ADD; SUB; SHL; SHR; SAR; OFFSET;
@@ -840,7 +841,8 @@ Theorem layout_canonical_ordinary_nonterm_success_headroom_static:
   layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
     q n i s j t (INL g) /\
   layout_base_lookahead C q0 path q n i s /\ decoration_at fn i s q /\
-  callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
   (MEM i.inst_opcode [NOP; ALLOCA; ASSIGN; ADD; SUB; SHL; SHR; SAR; OFFSET;
@@ -906,7 +908,8 @@ Theorem layout_canonical_ordinary_nonterm_success:
   layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
     q n i s j t (INL g) /\
   layout_base_lookahead C q0 path q n i s /\ decoration_at fn i s q /\
-  callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   fixed_region_reserved lo C /\ activation_depth q0 = 0 /\
   (MEM i.inst_opcode [NOP; ALLOCA; ASSIGN; ADD; SUB; SHL; SHR; SAR; OFFSET;

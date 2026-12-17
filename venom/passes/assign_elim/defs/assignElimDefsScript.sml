@@ -35,9 +35,7 @@ Ancestors
 
 (* ===== Copy propagation lattice ===== *)
 
-(* Maps variable name → source operand (Var or Lit).
-   Handles both variable-source and literal-source assigns,
-   matching Python's _process_store which handles any operand type. *)
+(* Maps variable names to source operands. *)
 Type copy_lattice = ``:(string, operand) fmap``
 
 (* Join on raw fmaps: intersection — keep only copies that agree *)
@@ -50,7 +48,7 @@ End
 
 Definition copy_prop_join_raw_def:
   copy_prop_join_raw (c1 : copy_lattice) (c2 : copy_lattice) =
-    DRESTRICT c1 { x | copy_agree c1 c2 x }
+    DRESTRICT c1 (copy_agree c1 c2)
 End
 
 (* OPTION-wrapped join: NONE = ⊤ (identity for meet).
@@ -74,19 +72,18 @@ Definition copy_prop_transfer_def:
                      (copies_opt : copy_lattice option) =
     let copies = case copies_opt of NONE => FEMPTY | SOME c => c in
     let killed = set (inst_defs inst) in
-    (* Kill entries whose key is in killed *)
-    let copies_k = DRESTRICT copies (COMPL killed) in
-    (* Also kill entries whose value references a killed variable *)
-    let copies' = DRESTRICT copies_k
-                    (COMPL {x | ?y. FLOOKUP copies_k x = SOME (Var y) /\
-                                    y IN killed}) in
+    let copies' = DRESTRICT copies
+      (\x. x NOTIN killed /\
+           case FLOOKUP copies x of
+             SOME (Var y) => y NOTIN killed
+           | _ => T) in
     SOME (
     if is_forwardable_assign phi_vars inst then
       (case (inst.inst_operands, inst.inst_outputs) of
         ([src_op], [dst]) =>
           (* Transitive: resolve Var source through existing copies.
              Python achieves this by in-place mutation during iteration.
-             Lit sources don't need resolution. *)
+             Literals and labels don't need resolution. *)
           let root = case src_op of
                        Var v =>
                          (case FLOOKUP copies' v of

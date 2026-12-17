@@ -9,6 +9,7 @@ Ancestors
 Definition ac_merge_safe_labels_def:
   ac_merge_safe_labels fn s <=>
     !inst l. MEM inst (fn_insts fn) /\ ac_is_safe_between inst /\
+      inst.inst_opcode <> PHI /\
       MEM (Label l) inst.inst_operands ==> l IN FDOM s.vs_labels
 End
 

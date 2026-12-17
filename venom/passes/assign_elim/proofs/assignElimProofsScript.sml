@@ -49,8 +49,8 @@ Proof
   rename1 `copy_sound (copy_prop_join_raw m1 m2) s` >>
   fs[copy_sound_def, copy_prop_join_raw_def] >>
   rpt strip_tac >>
-  fs[FLOOKUP_DRESTRICT, copy_agree_def] >>
-  Cases_on `FLOOKUP m2 x` >> gvs[]
+  fs[FLOOKUP_DRESTRICT, copy_agree_def, IN_DEF] >>
+  Cases_on `FLOOKUP m1 x` >> Cases_on `FLOOKUP m2 x` >> gvs[]
 QED
 
 Theorem copy_sound_join_left[local]:
