@@ -13,7 +13,7 @@ Ancestors
   finite_map string pred_set context venomInstProofs unitTransformDefs
   ptrSafeRun contextCodegenRel codegenRel memSafeRun arithmetic
 
-Theorem allocated_word_decode_phases[local]:
+Theorem allocated_word_decode_phases:
   compile_abi_decode_to_buf (Var dst) (Var src) MLOAD (Lit 0w) hi
     (DecPrimWord clamp) sa = ((),sb) ==>
   ?value c2 c3.

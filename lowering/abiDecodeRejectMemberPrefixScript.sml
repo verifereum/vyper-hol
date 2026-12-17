@@ -10,6 +10,7 @@ Ancestors
   fragGasOriginPtr compileEnv venomState ptrDiscipline list rich_list arithmetic
   abiDecodeRejectMemberSetup abiMalformedEntryProps stateRelProj
   abiMalformedSiteFrame unitShapeDefs loweringStateRelDefs words pred_set
+  bodyFullAbiDecodeCutMemberBind decodeAbortDefs abiDecoderMemberSetup abiEncoder
 
 val worlds = ``\s t. t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
   t.vs_call_ctx = s.vs_call_ctx /\ t.vs_immutables = s.vs_immutables``;
@@ -18,14 +19,22 @@ val path = ``\s G tn out H z. !D explicit.
 val abort = ``\s G tn. ?u H z. (^worlds) s u /\ (^path) s G tn (Abort Revert_abort u) H z``;
 val pc = ``\st s. fresh_vars_wrt ceiling s /\ ~s.vs_halted /\
   s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts``;
-val ghosts = ``\p q x k s G tn.
+val guarded_ghosts = ``\p q x k s G tn extra.
   (?src ep. p = Var src /\ hi = Var ep /\
     ~retpc_var func src /\ ~retpc_var func ep /\
     abi_decode_ptr_window G tn s src (n2w (B+q)) (L-q) /\
     abi_decode_end_operand G tn p hi /\
-    (?b sz. FLOOKUP G src = SOME (b,sz) /\ 0 < sz /\ b+sz < 2 ** 254)) /\
+    (?b sz. FLOOKUP G src = SOME (b,sz) /\ 0 < sz /\ b+sz < 2 ** 254) /\ extra ep) /\
   ptr_covers G tn x s k /\
   allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s``;
+val ghosts = rhs (concl (SIMP_CONV bool_ss []
+  ``\p q x k s G tn. (^guarded_ghosts) p q x k s G tn (\_. T)``));
+val short_anchor = ``\di q s ep.
+  !bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb ==>
+    (((?n. di = DecBytestring n) /\ q+32 > L ==>
+       anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+6) ep) /\
+     ((?ei stride msz dyn cap. di = DecDynArray ei stride msz dyn cap) /\ q+32 > L ==>
+       anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) ep))``;
 val entry = ``\st en p x q a k s.
   abi_malformed_entry H0 ctx func cenv cx es st
     (abi_malformed_scratch_sites st en func) dstid live
@@ -45,7 +54,8 @@ val child_contract = ``\ty. !st en p x q a s G tn.
   (case type_to_abi_dec_info (sf:string |-> (string # type # num) list) ce ty of DecPrimWord clamp => q+32 <= L | _ => T) /\
   (^pc) st s /\ en.cs_next_var <= ceiling.cs_next_var /\
   (^malformed_view) ty ((^source_view) ty q) /\
-  (^ghosts) p q x (type_memory_bytes ce ty) s G tn ==> (^abort) s G tn``;
+  (^guarded_ghosts) p q x (type_memory_bytes ce ty) s G tn
+    ((^short_anchor) (type_to_abi_dec_info sf ce ty) q s) ==> (^abort) s G tn``;
 
 (* The ordinary child success specification, at the fixed external parameters. *)
 val valid_child = ``!ty tv v st en p x q a s G tn.
@@ -159,6 +169,53 @@ Proof
        FLOOKUP G1 v = FLOOKUP G v /\ op_taint tn1 (Var v) = op_taint tn (Var v)` by
     simp[abi_decoder_operand_live_def, abi_decoder_older_vars_def, GSYM not_fresh_at_def] >>
   Cases_on `i` >- (
+    `(^short_anchor) (type_to_abi_dec_info sf ce ty) ((^source_pos) ty ao) r ep` by
+      (BETA_TAC >> gen_tac >> disch_tac >> conj_tac >>
+       disch_then (CONJUNCTS_THEN2 strip_assume_tac kall_tac) >>
+       `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` by
+         (asm_rewrite_tac [dec_info_needs_offset_def]) >>
+       `abi_decoder_operand_live st.cs_next_var (Var ep) /\
+        abi_decoder_operand_live mid.cs_next_var (Var ep)` by
+         (qpat_assum `abi_malformed_entry H0 ctx func cenv cx es st _ dstid live
+            (Lit 0w) hi (Var src) (Var output) B L xs b d outsz s`
+            (mp_tac o REWRITE_RULE [abi_malformed_entry_def, EVERY_DEF]) >>
+          qpat_assum `hi = Var ep` (fn eq => PURE_ONCE_REWRITE_TAC [eq]) >>
+          strip_tac >> simp[] >>
+          irule abi_decoder_operand_live_mono >> qexists_tac `st.cs_next_var` >>
+          simp[]) >>
+       `?sel. compile_getelemptr_abi (Var src) T ao MLOAD (Lit 0w) (Var ep) st =
+          (Var y,sel) /\ emit_op ADD [Var output;Lit (n2w vo)] sel = (Var x,mid)` by
+         (Cases_on `compile_getelemptr_abi (Var src) T ao MLOAD (Lit 0w) (Var ep) st` >>
+          rename1 `compile_getelemptr_abi (Var src) T ao MLOAD (Lit 0w) (Var ep) st =
+            (child_src,sel)` >>
+          Cases_on `emit_op ADD [Var output;Lit (n2w vo)] sel` >>
+          qpat_x_assum `abi_decode_member_setup _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+          asm_simp_tac bool_ss [abi_decode_member_setup_def, comp_bind_def, comp_return_def,
+            pairTheory.UNCURRY] >> strip_tac >>
+          gvs[pairTheory.UNCURRY]) >>
+       `abi_decoder_operand_live mid.cs_next_var (Var y)` by
+         (drule abi_decode_member_setup_counters >> simp[]) >>
+       `compile_abi_decode_to_buf (Var x) (Var y) MLOAD (Lit 0w) (Var ep)
+         (type_to_abi_dec_info sf ce ty) mid = ((),child)` by
+         (qpat_x_assum `compile_abi_decode_to_buf (SND ops) _ _ _ _ _ mid = _` mp_tac >>
+          asm_simp_tac bool_ss []) >>
+       qpat_assum `(^pc) mid r` (strip_assume_tac o BETA_RULE) >>
+       `lookup_block mid.cs_current_bb func.fn_blocks = SOME bb` by metis_tac[] >>
+       mp_tac (Q.INST [`parent` |-> `Var src`, `hi` |-> `ep`, `sa` |-> `st`,
+          `child_src` |-> `y`, `select_end` |-> `sel`, `args` |-> `[Var output;Lit (n2w vo)]`,
+          `child_dst` |-> `x`, `head_start` |-> `mid`, `sf_end` |-> `child`,
+          `fn` |-> `func`, `info` |->
+            `type_to_abi_dec_info (sf:string |-> (string # type # num) list) ce ty`]
+          (SPEC_ALL member_dynamic_child_anchored)) >>
+       impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> simp[]) >>
+    `(^guarded_ghosts) (FST ops) ((^source_pos) ty ao) x
+        (type_memory_bytes ce ty) r G1 tn1
+        ((^short_anchor) (type_to_abi_dec_info sf ce ty) ((^source_pos) ty ao) r)` by
+      (RULE_ASSUM_TAC BETA_RULE >> BETA_TAC >>
+       qpat_x_assum `?src ep. FST ops = Var src /\ _`
+         (qx_choosel_then [`child_src`,`child_ep`] (map_every assume_tac o CONJUNCTS)) >>
+       qexistsl_tac [`child_src`,`ep`] >>
+       rpt conj_tac >> first_assum ACCEPT_TAC ORELSE metis_tac[operand_11]) >>
     `case type_to_abi_dec_info sf ce ty of
        DecPrimWord clamp => (^source_pos) ty ao + 32 <= L | _ => T` by
       (BETA_TAC >> Cases_on `type_to_abi_dec_info sf ce ty` >> simp[] >>
@@ -166,8 +223,12 @@ Proof
        fs[abi_decoder_needs_offset_iff, abi_decoder_dynamic_def, abi_member_head_size_def]) >>
     qpat_assum `!st en p x q a s G tn. _` (qspecl_then
       [`mid`, `child`, `FST ops`, `x`, `(^source_pos) ty ao`, `d+vo`, `r`, `G1`, `tn1`] mp_tac) >>
-    (impl_tac >- (asm "view" mp_tac >> simp_tac bool_ss [] >> strip_tac >>
-      asm_simp_tac bool_ss [] >> gvs[])) >>
+    (impl_tac >-
+      (asm "view" mp_tac >> simp_tac bool_ss [] >> strip_tac >>
+       RULE_ASSUM_TAC (SIMP_RULE bool_ss []) >>
+       asm_simp_tac bool_ss [] >> gvs[] >>
+       qpat_assum `!bb. lookup_block mid.cs_current_bb _ = SOME bb ==> _` mp_tac >>
+       POP_ASSUM_LIST (K all_tac) >> metis_tac[])) >>
     disch_then (qx_choose_then `u` (qx_choose_then `H` (qx_choose_then `z` strip_assume_tac))) >>
     qexistsl_tac [`u`, `H`, `z`] >> simp[] >> rpt gen_tac >>
     qpat_assum `!D explicit. gas_origin_ptr_path _ (s,G,tn) [] _`

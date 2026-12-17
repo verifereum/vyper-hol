@@ -647,7 +647,7 @@ Theorem malformed_dynarray_head_load_outcome:
   abi_decoder_operand_live sa.cs_next_var (Var hi) /\ fn_has_code sa sb func /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
-  (!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb ==>
+  (!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\ hi_off < src_off+32 ==>
     anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) hi) /\
   FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\ 0 < cap /\
   src_off <= hi_off /\ hi_off <= cap /\ b+cap < 2 ** 254 /\
@@ -672,6 +672,9 @@ Proof
      `op_taint tn (Var src) = {} /\ lookup_var src s = SOME (n2w (b+src_off))` by
        (fs[abi_decode_ptr_window_def, ptr_covers_def] >> metis_tac[optionTheory.SOME_11]) >>
      `hi_off < src_off+32` by decide_tac >>
+     `!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb ==>
+       anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) hi` by
+       metis_tac[] >>
      drule_all malformed_dynarray_short_head_outcome >> strip_tac >> metis_tac[])] >>
   Cases_on `n <= max_count /\ src_off+32+n*stride <= hi_off` >- simp[] >>
   disj1_tac >>
