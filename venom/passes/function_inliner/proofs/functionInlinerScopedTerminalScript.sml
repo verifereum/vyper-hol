@@ -1,5 +1,7 @@
 Theory functionInlinerScopedTerminal
 Ancestors
+  functionInlinerTerminalPath functionInlinerScopedBoundary functionInlinerSiteGuard
+  decodeStopReach lowerDloadPtrRawReachable unitMemInv frameJointTransition list pred_set
   functionInlinerSiteReplayExit functionInlinerSiteRun functionInlinerSiteInv
   functionInlinerSiteShape functionInlinerRestoreDiscipline
   functionInlinerRestoreContract functionInlinerSiteLayout
@@ -102,4 +104,94 @@ Proof
     inl_decode_no_stale_reads (discarded owner) (DROP s.vs_inst_idx bb.bb_instructions)` by
     metis_tac[optionTheory.SOME_11] >>
   drule_all inl_scoped_terminal_decode_replay >> simp[]
+QED
+
+Triviality inl_terminal_checked_sources:
+  ptr_discipline lo C vs /\
+  (!stk PG G tn fn i s.
+     frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+       vs C stk PG G tn fn i s /\ ~cut_safe_decode_stop G tn fn s ==>
+     ptr_state_ok lo G tn fn i s) ==>
+  !stk PG G tn fn i s.
+    frame_reachable_while (\G tn fn i s. ~cut_safe_decode_stop G tn fn s)
+      vs C stk PG G tn fn i s ==>
+    (ptr_state_ok lo G tn fn i s \/ cut_safe_decode_stop G tn fn s) /\
+    allocas_from lo s /\ (ctx_has_dalloca C ==> allocas_below_fmp s)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_tac >>
+  conj_tac >- metis_tac[] >>
+  drule_then assume_tac frame_reachable_while_unrestricted >>
+  drule_then strip_assume_tac frame_reachable_decode_stop_fields
+  >- (fs[ptr_discipline_def] >> metis_tac[]) >>
+  fs[ptr_discipline_def, allocas_from_def, allocas_below_fmp_def] >> metis_tac[]
+QED
+
+Triviality inl_terminal_source_lookup:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inliner_shape_ok C /\ mem_inv raw_mem_ok C vs ==>
+  wf_function fn /\ fn_inst_wf fn /\
+  ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+       get_instruction bb s.vs_inst_idx = SOME i
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_then strip_assume_tac inliner_shape_context_functions >>
+  `occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H` by
+    fs[inl_site_boundary_projected_def] >>
+  drule_then assume_tac occ_frame_reachable_projection >>
+  drule_all_then assume_tac frame_reachable_inliner_ctx >>
+  `o1_fn_shape (reachable_ctx C) fn` by
+    fs[inliner_shape_ok_def, o1_ctx_shape_def, EVERY_MEM] >>
+  fs[o1_fn_shape_def, wf_function_def] >>
+  drule_all_then assume_tac frameRawProjectionTheory.frame_reachable_raw >>
+  drule_then assume_tac raw_reachable_active >>
+  metis_tac[active_inst_block_lookup]
+QED
+
+Theorem inl_scoped_splice_result:
+  run_context fuel C vs = r /\ terminates r /\
+  inl_site_layout C C' id ist ist' site /\ inliner_site_inv D C vs ist /\
+  ctx_wf C' /\ fmp_free_ctx C' /\ dead_wf D /\ o1_run_state_ok vs /\
+  inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\
+  mem_inv (\ctx fn i s. inl_scoped_headroom_at (inl_restore_interior_at fn s) ctx fn i s)
+    C' vs ==>
+  inl_target_result D C' vs r
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qhdtm_assum `inliner_site_inv`
+    (strip_assume_tac o PURE_REWRITE_RULE [inliner_site_inv_def]) >>
+  mp_tac (SPEC_ALL inl_terminal_checked_sources) >>
+  impl_tac >- asm_rewrite_tac[] >> disch_then assume_tac >>
+  drule_then assume_tac inliner_site_inv_wf >>
+  drule_all_then assume_tac inl_context_result_cases >>
+  drule_all inl_terminating_context_path >> strip_tac >>
+  drule_all inl_first_terminal_path >>
+  disch_then (qx_choosel_then [`pre`, `suffix`, `qc`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  namedCases_on `qc` ["stk PG G tn fn i s oms om hs h"] >>
+  RULE_ASSUM_TAC (SIMP_RULE pure_ss [joint_config_case_def]) >>
+  Cases_on `cut_safe_decode_stop G tn fn s`
+  >- (`!fn i s. raw_reachable vs C' fn i s ==>
+        inl_scoped_headroom_at (inl_restore_interior_at fn s) C' fn i s` by
+        fs[mem_inv_raw_reachable] >>
+      mp_tac (Q.INST [`start` |-> `q`] (SPEC_ALL inl_projected_prefix_decoder)) >>
+      impl_tac >- (asm_rewrite_tac[] >> qexistsl_tac [`P`, `W'`] >> simp[]) >>
+      strip_tac >>
+      drule_all inl_terminal_source_lookup >> strip_tac >>
+      drule_all inl_scoped_terminal_decode_replay >> simp[]) >>
+  mp_tac (Q.INST [`start` |-> `q`] (SPEC_ALL inl_projected_prefix_boundary)) >>
+  impl_tac >- (asm_rewrite_tac[] >> qexistsl_tac [`P`, `W'`] >> simp[]) >>
+  strip_tac >>
+  drule_all inl_terminal_source_lookup >> strip_tac >>
+  `!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands` by metis_tac[] >>
+  qpat_x_assum `cut_safe_decode_stop _ _ _ _ \/ _` mp_tac >>
+  asm_rewrite_tac[] >> strip_tac
+  >- (fs[] >>
+      mp_tac (Q.INST [`inst` |-> `i`, `w` |-> `suffix`, `bb` |-> `bb'`]
+        (SPEC_ALL inl_site_replay_projected_forward_exit)) >>
+      simp[]) >>
+  qpat_x_assum `JointConfig _ _ _ _ _ _ _ _ _ _ _ = qe` (SUBST_ALL_TAC o SYM) >>
+  mp_tac (SPEC_ALL inl_site_replay_projected_exit) >>
+  simp[]
 QED
