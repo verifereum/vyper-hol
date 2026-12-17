@@ -4262,6 +4262,19 @@ Proof
   metis_tac[]
 QED
 
+Theorem inline_at_site_reachable_restore_discipline:
+  inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\
+  MEM callee (reachable_ctx C).ctx_functions /\
+  EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions ==>
+  EVERY inl_restore_discipline (reachable_ctx (C with ctx_functions := fns)).ctx_functions
+Proof
+  simp[EVERY_MEM] >> rpt strip_tac >>
+  drule_all (SIMP_RULE bool_ss [EVERY_MEM] inline_at_site_reachable_origin) >>
+  strip_tac >> metis_tac[inl_restore_discipline_inline_one_site]
+QED
+
 Theorem inl_restore_cfg_region_entry[local]:
   ALL_DISTINCT (fn_labels fn) /\ fn_succs_closed fn /\
   MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
