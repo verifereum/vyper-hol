@@ -13,7 +13,9 @@ Ancestors
   abiDecodePtrScalarAbort abiDecodePtrContinuation fragGasSeqPtr
   abiDecodePtrMemberFrame bodyPtrDefs ptrDiscipline finite_map
   bodyPtrBopScalarOutcome bodyPtrBopHashSuffix abiDecoderBytesRuntime
-  assignTuplePtrLocalBytesCopy fragExec stateFrame
+  assignTuplePtrLocalBytesCopy fragExec stateFrame decodeAbortDefs unitShapeDefs
+Libs
+  markerLib
 
 Theorem abi_decode_range_success_bounds:
   compile_abi_decode_range_check src e hi st = ((),st') /\
@@ -301,7 +303,7 @@ Proof
      simp[Abbr `c`, abi_decode_load_def, mload_def]) >>
   `eval_operand base_op s = SOME (n2w (w2n b)) /\
     p < dimword (:256) /\ c < dimword (:256) /\ n < dimword (:256)` by
-    simp[Abbr `c`, w2n_lt] >>
+    (simp[Abbr `c`, w2n_lt] >> fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `~(n < c \/ h < w2n (n2w (p+32+c):bytes32))` by
     (disch_tac >> drule_all abi_decoder_bytes_revert >> simp[]) >>
   `p+32+c < dimword (:256)` by decide_tac >>
@@ -355,7 +357,8 @@ Proof
     fs[abi_decode_ptr_window_def, eval_operand_def] >>
   drule_all abi_decode_bytes_member_success_bounds >> strip_tac >>
   `p+32 <= h /\ w2n b+p < dimword (:256)` by decide_tac >>
-  `w2n (b+n2w p) = w2n b+p` by simp[w2n_add_2] >>
+  `w2n (b+n2w p) = w2n b+p` by
+    (simp[w2n_add_2] >> fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   qpat_assum `w2n (b+n2w p) = w2n b+p`
     (fn th => RULE_ASSUM_TAC (REWRITE_RULE [th]) >> REWRITE_TAC [th]) >>
   qabbrev_tac `c = w2n (mload (w2n b+p) s)` >>
@@ -447,3 +450,160 @@ Proof
   rpt (pop_assum kall_tac) >>
   pure_rewrite_tac [GSYM word_add_n2w, n2w_w2n] >> simp[ADD_COMM]
 QED
+
+val bytes_load_check_code = ``[
+  mk_inst load_id MLOAD [Var src] [len_var];
+  mk_inst clamp_id GT [Var len_var; Lit (n2w max_len)] [over];
+  mk_inst len_ok_id ISZERO [Var over] [len_ok];
+  mk_inst len_assert_id ASSERT [Var len_ok] [];
+  mk_inst data_id ADD [Var src; Lit 32w] [data_start];
+  mk_inst end_id ADD [Var data_start; Var len_var] [endp];
+  mk_inst past_id GT [Var endp; Var hi] [past];
+  mk_inst end_ok_id ISZERO [Var past] [end_ok];
+  mk_inst end_assert_id ASSERT [Var end_ok] []]``
+
+Theorem abi_decode_bytes_read_window_anchored:
+  insts = pre ++ ^bytes_load_check_code ++ rest /\
+  ALL_DISTINCT [src; hi; len_var; over; len_ok; data_start; endp; past; end_ok] /\
+  anchored_before insts (LENGTH pre) (LENGTH pre+6) hi ==>
+  read_window_anchored insts (LENGTH pre) (LENGTH pre+8)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `anchored_before insts (LENGTH pre) (LENGTH pre+4) src` by
+    (irule (cj 1 anchored_before_rules) >>
+     qexistsl_tac [`LENGTH pre`, `LENGTH pre`] >>
+     qpat_x_assum `insts = _` SUBST_ALL_TAC >>
+     simp[relationTheory.RTC_REFL, EL_APPEND_EQN, mk_inst_def] >>
+     disch_then (qx_choose_then `i` (map_every assume_tac o CONJUNCTS) o
+       REWRITE_RULE [writes_between_def]) >>
+     fs[MIN_DEF, MAX_DEF] >>
+     `i = LENGTH pre \/ i = LENGTH pre+1 \/ i = LENGTH pre+2 \/
+       i = LENGTH pre+3` by decide_tac >>
+     gvs[EL_APPEND_EQN, mk_inst_def]) >>
+  qpat_x_assum `insts = _` SUBST_ALL_TAC >>
+  simp[read_window_anchored_def, EL_APPEND_EQN, mk_inst_def] >>
+  qx_gen_tac `p` >> strip_tac >>
+  `p = LENGTH pre+1 \/ p = LENGTH pre+2 \/ p = LENGTH pre+3 \/
+    p = LENGTH pre+4 \/ p = LENGTH pre+5 \/ p = LENGTH pre+6 \/
+    p = LENGTH pre+7 \/ p = LENGTH pre+8` by decide_tac >>
+  gvs[EL_APPEND_EQN, mk_inst_def, pure_decode_opcode_def, operand_only_opcode_def] >>
+  rpt strip_tac >> gvs[] >>
+  disj1_tac >>
+  FIRST [qexists_tac `LENGTH pre` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
+         qexists_tac `LENGTH pre+1` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
+         qexists_tac `LENGTH pre+2` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
+         qexists_tac `LENGTH pre+4` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
+         qexists_tac `LENGTH pre+5` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
+         qexists_tac `LENGTH pre+6` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
+         qexists_tac `LENGTH pre+7` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC]
+QED
+
+Theorem abi_decode_bytes_read_short_check[local]:
+  ALL_DISTINCT [src; hi; len_var; over; len_ok; data_start; endp; past; end_ok] /\
+  lookup_var src t = SOME (n2w p) /\ lookup_var hi t = SOME (n2w h) /\
+  lookup_var len_var t = SOME len /\
+  h < p+32 /\ h < dimword (:256) /\ p+32+max_len < dimword (:256) ==>
+  pure_decode_run (TL ^bytes_load_check_code) t
+Proof
+  simp[ALL_DISTINCT, lookup_var_def] >> strip_tac >> gvs[] >>
+  Cases_on `w2n len <= max_len` >>
+  `max_len < dimword (:256)` by decide_tac >>
+  RULE_ASSUM_TAC (CONV_RULE (TRY_CONV (RAND_CONV SYM_CONV))) >>
+  (rpt (CHANGED_TAC (asm_simp_tac (srw_ss())
+    [Once pure_decode_run_def, decode_fault_at_def, pure_decode_opcode_def,
+     operand_only_opcode_def, mk_inst_def, step_inst_base_opcode_eqs,
+     exec_pure1_def, exec_pure2_def, eval_operand_def, lookup_var_def,
+     update_var_def, FLOOKUP_UPDATE, FUPDATE_LIST_THM, word_add_n2w, bool_to_word_def]))) >>
+  fs[FLOOKUP_UPDATE, AllCaseEqs(), GSYM word_add_n2w, w2n_add_2] >> decide_tac
+QED
+
+Theorem abi_decode_bytes_short_head_stop:
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  (!blk. MEM blk func.fn_blocks /\ blk.bb_label = s.vs_current_bb ==> blk = bb) /\
+  bb.bb_instructions = pre ++ ^bytes_load_check_code ++ rest /\
+  s.vs_inst_idx = LENGTH pre /\
+  ALL_DISTINCT [src; hi; len_var; over; len_ok; data_start; endp; past; end_ok] /\
+  anchored_before bb.bb_instructions (LENGTH pre) (LENGTH pre+6) hi /\
+  FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\ 0 < cap /\
+  src_off <= cap /\ hi_off <= cap /\ b+cap < 2 ** 254 /\
+  max_len < 2 ** 254 /\ hi_off < src_off+32 /\
+  lookup_var src s = SOME (n2w (b+src_off)) /\
+  lookup_var hi s = SOME (n2w (b+hi_off)) /\
+  ~retpc_var func src /\ ~retpc_var func hi /\
+  op_taint tn (Var src) = {} /\ op_taint tn (Var hi) = {} ==>
+  decode_stop G tn func s
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `read_window_anchored bb.bb_instructions (LENGTH pre) (LENGTH pre+8)` by
+    metis_tac[abi_decode_bytes_read_window_anchored] >>
+  `LENGTH pre < LENGTH bb.bb_instructions /\
+    EL (LENGTH pre) bb.bb_instructions = mk_inst load_id MLOAD [Var src] [len_var]` by
+    simp[EL_APPEND_EQN] >>
+  `TAKE 8 (DROP (SUC (LENGTH pre)) bb.bb_instructions) = TL ^bytes_load_check_code` by
+    (qpat_assum `bb.bb_instructions = _` SUBST1_TAC >>
+     PURE_ONCE_REWRITE_TAC [rich_listTheory.DROP_SUC] >>
+     PURE_REWRITE_TAC [GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >>
+     simp[]) >>
+  `!t p h. h < p+32 /\ h < dimword (:256) /\ p+32+max_len < dimword (:256) /\
+       lookup_var src t = SOME (n2w p) /\ lookup_var hi t = SOME (n2w h) ==>
+      ?u. step_inst_base (mk_inst load_id MLOAD [Var src] [len_var]) t = OK u /\
+        !v. pure_decode_run (TL ^bytes_load_check_code)
+         (update_var len_var v u with vs_inst_idx := SUC t.vs_inst_idx)` by
+    (rpt strip_tac >>
+     qexists_tac `update_var len_var (mload (w2n (n2w p : bytes32)) t) t` >>
+     conj_tac >-
+       simp[step_inst_base_opcode_eqs, mk_inst_def, exec_read1_def, eval_operand_def] >>
+     gen_tac >> irule abi_decode_bytes_read_short_check >>
+     asm_rewrite_tac [] >> conj_tac >-
+       (qexists_tac `v` >> simp[lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+     qexistsl_tac [`h`, `p`] >>
+     fs[ALL_DISTINCT, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+  `b+hi_off < dimword (:256) /\ b+src_off+32+max_len < dimword (:256)` by
+    (fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+  `?u. step_inst_base (mk_inst load_id MLOAD [Var src] [len_var]) s = OK u /\
+       !v. pure_decode_run (TL ^bytes_load_check_code)
+         (update_var len_var v u with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (first_x_assum (qspecl_then [`s`, `b+src_off`, `b+hi_off`] mp_tac) >> simp[]) >>
+  qpat_x_assum `bb.bb_instructions = _` kall_tac >>
+  simp_tac bool_ss [decode_stop_def, in_decode_abort_prefix_def,
+    decode_abort_prefix_at_def, decode_prefix_reloc_ok_def] >>
+  asm_simp_tac (srw_ss()) [mk_inst_def] >>
+  conj_tac >-
+    (qexistsl_tac [`LENGTH pre+8`, `u`] >> fs[mk_inst_def] >>
+     gen_tac >> qpat_x_assum `!v. pure_decode_run _ _` (qspec_then `v` mp_tac) >>
+     simp[]) >>
+  map_every qx_gen_tac [`reloc`, `t`] >> strip_tac >>
+  suspend "relocated"
+QED
+
+Resume abi_decode_bytes_short_head_stop[relocated]:
+  markerLib.RESUME_TAC >>
+  `reloc src = reloc hi` by
+    (qpat_assum `!u v b sz. _ ==> reloc u = reloc v`
+       (qspecl_then [`src`, `hi`, `b`, `cap`] mp_tac) >> simp[]) >>
+  `reloc hi+cap < 2 ** 254` by
+    (qpat_assum `!v b sz. FLOOKUP G v = SOME (b,sz) ==> _ /\ _`
+       (qspecl_then [`hi`, `b`, `cap`] mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (mp_tac o CONJUNCT2) >>
+     qpat_assum `b + cap < _` mp_tac >>
+     simp_tac (srw_ss()) [] >> decide_tac) >>
+  `reloc hi+hi_off < dimword (:256) /\
+    reloc hi+src_off+32+max_len < dimword (:256)` by
+    (fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+  `lookup_var src t = SOME (n2w (reloc hi+src_off)) /\
+    lookup_var hi t = SOME (n2w (reloc hi+hi_off))` by
+    (qpat_assum `!v. ~retpc_var func v /\ _ ==> _` (fn th =>
+       map_every (fn nm => mp_tac (Q.SPEC nm th)) [`src`, `hi`]) >>
+     asm_simp_tac (srw_ss()) [reloc_var_val_def] >>
+     PURE_REWRITE_TAC [GSYM word_add_n2w, GSYM WORD_ADD_ASSOC,
+       WORD_ADD_SUB_SYM, WORD_SUB_REFL, WORD_ADD_0] >> simp[WORD_ADD_COMM]) >>
+  qpat_assum `!t p h. _ ==> _`
+    (qspecl_then [`t`, `reloc hi+src_off`, `reloc hi+hi_off`] mp_tac) >>
+  (impl_tac >- simp[]) >>
+  disch_then (qx_choose_then `moved` strip_assume_tac) >>
+  qexistsl_tac [`LENGTH pre+8`, `moved`] >>
+  fs[mk_inst_def]
+QED
+
+Finalise abi_decode_bytes_short_head_stop
