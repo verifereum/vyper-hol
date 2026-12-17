@@ -186,7 +186,7 @@ QED
 Theorem allocated_bytes_add:
   emit_op ADD [Var src;off] sa = (op,sb) /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ fresh_vars_wrt sa s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   eval_operand (Var src) s = SOME x /\ eval_operand off s = SOME y /\
   op_taint tn (Var src) = {} /\ op_taint tn off = {} /\ op_prov G off = NONE /\
   not_fresh_at sa src ==>
@@ -198,7 +198,7 @@ Theorem allocated_bytes_add:
     inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t = (s with vs_vars := t.vs_vars) with vs_inst_idx := LENGTH sb.cs_current_insts /\
-    fresh_vars_wrt sb t /\ not_fresh_at sb out /\
+    (fresh_vars_wrt sa s ==> fresh_vars_wrt sb t) /\ not_fresh_at sb out /\
     eval_operand op t = SOME (x+y) /\ op_taint th op = {} /\
     FLOOKUP H out = FLOOKUP G src /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
@@ -225,8 +225,8 @@ Proof
      qpat_assum `run_inst_seq (emitted_insts sa sb) s = OK (update_var _ _ _)`
        (fn th => PURE_REWRITE_TAC [th, exec_result_11]) >>
      simp[NoAsms, update_var_def, venom_state_component_equality] >> simp[]) >>
-  `fresh_vars_wrt sb t` by
-    (drule_all abi_decode_add_sequence >> strip_tac >>
+  `fresh_vars_wrt sa s ==> fresh_vars_wrt sb t` by
+    (disch_tac >> drule_all abi_decode_add_sequence >> strip_tac >>
      qpat_assum `run_inst_seq (emitted_insts sa sb) s = OK (t with vs_inst_idx := _)` (fn th =>
        qpat_assum `run_inst_seq (emitted_insts sa sb) s = OK t'`
          (assume_tac o PURE_REWRITE_RULE [th, exec_result_11])) >>
@@ -262,7 +262,7 @@ QED
 
 Theorem allocated_bytes_guard:
   abi_decode_le_guard (Var ep) (Var hi) sa = ((),sb) /\
-  s.vs_inst_idx = LENGTH sa.cs_current_insts /\ fresh_vars_wrt sa s /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   eval_operand (Var ep) s = SOME q /\ eval_operand (Var hi) s = SOME h /\
   FLOOKUP G ep = SOME (b,sz) /\ abi_decode_end_operand G tn (Var ep) (Var hi) /\
   0 < sz /\ b <= w2n q /\ w2n q <= w2n h /\ w2n h <= b+sz /\
@@ -274,7 +274,8 @@ Theorem allocated_bytes_guard:
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
     inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
-    u.vs_inst_idx = LENGTH sb.cs_current_insts /\ fresh_vars_wrt sb u /\
+    u.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    (fresh_vars_wrt sa s ==> fresh_vars_wrt sb u) /\
     u = (s with vs_vars := u.vs_vars) with vs_inst_idx := LENGTH sb.cs_current_insts /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
     th.t_trans = tn.t_trans /\ th.t_imm = tn.t_imm /\
@@ -287,8 +288,9 @@ Proof
   `lookup_var ep s = SOME q /\ lookup_var hi s = SOME h` by fs[eval_operand_def] >>
   drule_all abi_decode_end_check_pass_ptr >>
   disch_then (qspecl_then [`fn`,`PG`,`D`] (qx_choosel_then [`v`,`H`,`th`] strip_assume_tac)) >>
-  drule_all abi_decode_le_guard_sequence >> strip_tac >>
-  `fresh_vars_wrt sb v` by metis_tac[exec_result_11] >>
+  `fresh_vars_wrt sa s ==> fresh_vars_wrt sb v` by
+    (disch_tac >> drule_all abi_decode_le_guard_sequence >> strip_tac >>
+     metis_tac[exec_result_11]) >>
   qpat_assum `abi_decode_le_guard _ _ _ = _`
     (mp_then Any (qspecl_then [`{}:string set`,`{Var ep;Var hi}`] mp_tac)
       abi_decode_le_guard_scalar) >>
@@ -342,9 +344,9 @@ Proof
   qexists_tac `t with vs_inst_idx := s.vs_inst_idx` >> simp[]
 QED
 
-Theorem allocated_bytes_end[local]:
+Theorem allocated_bytes_end:
   abi_decode_bytes_end_guard (Var src) (Var cv) (Var hi) sa = ((),sb) /\
-  s.vs_inst_idx = LENGTH sa.cs_current_insts /\ fresh_vars_wrt sa s /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   eval_operand (Var src) s = SOME (n2w a) /\
   eval_operand (Var cv) s = SOME (n2w c) /\
@@ -359,7 +361,8 @@ Theorem allocated_bytes_end[local]:
     run_inst_seq_mem_ok (emitted_insts sa sb) s /\
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb) /\
     inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s H th /\
-    u.vs_inst_idx = LENGTH sb.cs_current_insts /\ fresh_vars_wrt sb u /\
+    u.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    (fresh_vars_wrt sa s ==> fresh_vars_wrt sb u) /\
     u = (s with vs_vars := u.vs_vars) with vs_inst_idx := LENGTH sb.cs_current_insts /\
     th.t_mem = tn.t_mem /\ th.t_stor = tn.t_stor /\
     th.t_trans = tn.t_trans /\ th.t_imm = tn.t_imm /\
@@ -432,6 +435,11 @@ Proof
     (map_every (fn eq => qpat_assum eq (fn th => once_rewrite_tac [th]))
        [`u = _ with vs_inst_idx := _`, `t2 = _ with vs_inst_idx := _`, `t1 = _ with vs_inst_idx := _`] >>
      simp[venom_state_fupdfupds, combinTheory.o_DEF]) >>
+  `fresh_vars_wrt sa s ==> fresh_vars_wrt sb u` by
+    (disch_tac >>
+     qpat_assum `fresh_vars_wrt sa s ==> fresh_vars_wrt c1 t1` (drule_then assume_tac) >>
+     qpat_assum `fresh_vars_wrt c1 t1 ==> fresh_vars_wrt c2 t2` (drule_then assume_tac) >>
+     qpat_assum `fresh_vars_wrt c2 t2 ==> fresh_vars_wrt sb u` (drule_then ACCEPT_TAC)) >>
   qexistsl_tac [`u`,`H`,`th`] >>
   simp[venom_state_fupdfupds, combinTheory.o_DEF] >>
   fs[venom_state_component_equality]
@@ -559,6 +567,11 @@ Proof
     (fs[allocas_below_fmp_def] >> rpt strip_tac >> res_tac) >>
   `a+k <= m.vs_alloca_next /\ d+cap <= m.vs_alloca_next /\
    mload a m = n2w (LENGTH payload)` by fs[mload_def] >>
+  `not_fresh_at cm dst /\ not_fresh_at cm src` by
+    (qpat_assum `abi_decode_ptr_window H th m src (n2w a) k`
+       (assume_tac o CONJUNCT1 o PURE_REWRITE_RULE [abi_decode_ptr_window_def]) >>
+     fs[fresh_vars_wrt_def, not_fresh_at_def, lookup_var_def] >>
+     metis_tac[optionTheory.NOT_SOME_NONE, GREATER_EQ, TO_FLOOKUP]) >>
   mp_tac (Q.INST [`B` |-> `a`, `p` |-> `0`, `L` |-> `k`, `c` |-> `LENGTH (payload:word8 list)`,
     `s` |-> `m`, `G` |-> `H`, `tn` |-> `th`, `ar` |-> `src`, `srcvar` |-> `src`, `D` |-> `D0`]
     abi_decode_valid_bytes_memory_tail_certificate) >>

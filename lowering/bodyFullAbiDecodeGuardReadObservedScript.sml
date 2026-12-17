@@ -121,6 +121,7 @@ Theorem abi_decode_bytes_scalar_frame_joint:
     u.vs_inst_idx = LENGTH sb.cs_current_insts /\
     (^owned_decoder_state) sb u Gf tnf /\
     u.vs_memory = s.vs_memory /\ tnf.t_mem = tn.t_mem /\ allocas_from lo u /\
+    u.vs_allocas = s.vs_allocas /\
     (!op. op IN B ==> op_prov Gf op = NONE /\ op_taint tnf op = {}) /\
     (!x. not_fresh_at sa x ==>
        lookup_var x u = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
@@ -350,6 +351,7 @@ Theorem abi_decode_bytes_count_joint_observed:
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     (^owned_decoder_state) sb t Gf tnf /\ c <= n /\
     t.vs_memory = s.vs_memory /\ tnf.t_mem = tn.t_mem /\ allocas_from lo t /\
+    t.vs_allocas = s.vs_allocas /\
     (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
       FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x)) /\
     (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK t))) \/
@@ -576,6 +578,7 @@ Theorem abi_decode_bytes_absolute_load_joint:
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t.vs_memory = s.vs_memory /\ tnf.t_mem = tn.t_mem /\ allocas_from lo t /\
     (^owned_decoder_state) sb t Gf tnf /\
+    t.vs_allocas = s.vs_allocas /\
     (!x. not_fresh_at sa x ==>
        lookup_var x t = lookup_var x s /\ FLOOKUP Gf x = FLOOKUP G x /\
        op_taint tnf (Var x) = op_taint tn (Var x))
@@ -629,9 +632,9 @@ Proof
     (gen_tac >> simp[Abbr `t`, NoAsms] >>
      qpat_assum `!D lower explicit ctx' func. _ ==> gas_origin_ptr_path _ _ _ _`
        (qspecl_then [`D`, `lo`, `explicit`, `ctx`, `fn`] mp_tac) >> simp[]) >>
+  `t.vs_allocas = s.vs_allocas` by simp[Abbr `t`] >>
   `allocas_from lo t` by
-    (`t.vs_allocas = s.vs_allocas` by simp[Abbr `t`] >>
-     pure_rewrite_tac [allocas_from_def] >>
+    (pure_rewrite_tac [allocas_from_def] >>
      qpat_assum `t.vs_allocas = s.vs_allocas` (fn th => PURE_REWRITE_TAC [th]) >>
      qpat_assum `allocas_from lo s` (ACCEPT_TAC o REWRITE_RULE [allocas_from_def])) >>
   qexistsl_tac [`out`, `t`, `Gf`, `tnf`] >>

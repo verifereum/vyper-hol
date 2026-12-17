@@ -12,7 +12,7 @@ Ancestors
   assignTuplePtrCopyLen reasonCopySourcePtr
   abiDecoderBytesPhases abiDecoderBytesMemory abiDecoderContract bodyPtrIfExpBytesCounted bodyPtrIfExpBytesFrame
   decoderGhostFramePtr bodyPtrDefs valueCopy abiDecoderBytesLoadFirstTail
-  venomState venomExecSemantics venomInst ptrDiscipline
+  venomState venomExecSemantics venomInst ptrDiscipline varsExt
   list pred_set finite_map words arithmetic
 
 Theorem bytes_tail_round_code[local]:
@@ -171,7 +171,7 @@ Theorem bytes_tail_round_certificate[local]:
     emit_op ADD [cnt;Lit 31w] c1 = (up,c2))) /\
   emit_op AND [up;mask] c2 = (rounded,sb) /\
   eval_operand cnt s = SOME (n2w c) /\
-  c+31 < dimword(:256) /\ fresh_vars_wrt sa s /\
+  c+31 < dimword(:256) /\ (!x. cnt = Var x ==> not_fresh_at sa x) /\
   op_prov G cnt = NONE /\ op_taint tn cnt = {} /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?r Gr tr.
@@ -191,13 +191,17 @@ Theorem bytes_tail_round_certificate[local]:
     EVERY (\i. ~is_terminator i.inst_opcode) (emitted_insts sa sb)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `?r. run_inst_seq (emitted_insts sa sb) s = OK r /\
-       eval_operand rounded r = SOME (n2w (32*((c+31) DIV 32))) /\
-       fresh_vars_wrt sb r` by
+  `eval_operand cnt (drop_fresh sa s) = SOME (n2w c)` by
+    simp[eval_operand_drop_fresh] >>
+  assume_tac (Q.SPECL [`sa`,`s`] fresh_vars_wrt_drop_fresh) >>
+  Q.SUBGOAL_THEN
+    `?r. run_inst_seq (emitted_insts sa sb) (drop_fresh sa s) = OK r /\
+         eval_operand rounded r = SOME (n2w (32*((c+31) DIV 32))) /\
+         fresh_vars_wrt sb r`
+    (qx_choose_then `clean` (map_every assume_tac o CONJUNCTS)) >-
     (qpat_x_assum `_ \/ _` strip_assume_tac
      >- (drule_all bytes_tail_round_run >> simp[])
      >> drule_all bytes_tail_mask_first_run >> simp[]) >>
-  rename1 `run_inst_seq (emitted_insts sa sb) s = OK r` >>
   `bop_scalar_seq {x | not_fresh_at sa x} {cnt;Lit 31w} (emitted_insts sa sb)
      (rounded INSERT mask INSERT up INSERT {cnt;Lit 31w}) /\
    sb.cs_current_insts = sa.cs_current_insts ++ emitted_insts sa sb /\
@@ -208,6 +212,24 @@ Proof
      >- (drule_all bytes_tail_round_code >> simp[])
      >> drule_all bytes_tail_mask_first_code >>
      simp[INSERT_COMM]) >>
+  `EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+       ~is_ext_call_op i.inst_opcode) (emitted_insts sa sb)` by
+    (simp[EVERY_MEM] >> gen_tac >> disch_tac >> conj_tac
+     >- (qpat_assum `EVERY (\i. ~is_terminator i.inst_opcode) _`
+          (MATCH_MP_TAC o SIMP_RULE bool_ss [EVERY_MEM]) >>
+         first_assum ACCEPT_TAC) >>
+     drule_all_then (mp_tac o CONJUNCT1) bop_scalar_seq_outputs >>
+     strip_tac >> fs[is_ext_call_op_def]) >>
+  mp_tac (Q.SPECL [`emitted_insts sa sb`, `drop_fresh sa s`, `s`] run_inst_seq_vars_ext) >>
+  impl_tac >- simp[vars_ext_drop_fresh] >>
+  asm_simp_tac bool_ss [vars_ext_result_def] >>
+  disch_then (qx_choose_then `r` (map_every assume_tac o CONJUNCTS)) >>
+  `eval_operand rounded r = SOME (n2w (32*((c+31) DIV 32)))` by
+    (qpat_assum `vars_ext clean r`
+       (map_every assume_tac o CONJUNCTS o PURE_REWRITE_RULE [vars_ext_def]) >>
+     qpat_assum `r = clean with vs_vars := _` (once_rewrite_tac o single) >>
+     qspecl_then [`rounded`,`clean`,`r.vs_vars`] mp_tac eval_operand_vars_ext >>
+     simp[]) >>
   `!op. op IN {cnt;Lit 31w} ==> op_prov G op = NONE /\ op_taint tn op = {}` by
     (simp[] >> rpt strip_tac >> gvs[op_prov_def, op_taint_def]) >>
   drule_all bop_scalar_seq_run >>
@@ -499,7 +521,8 @@ QED
 
 Theorem bytes_memory_tail_cuts[local]:
   abi_decode_bytes_memory_tail (Var dst) (Var ar) cm = ((),en) /\
-  s.vs_inst_idx = LENGTH cm.cs_current_insts /\ fresh_vars_wrt cm s /\
+  s.vs_inst_idx = LENGTH cm.cs_current_insts /\
+  not_fresh_at cm dst /\ not_fresh_at cm ar /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   abi_decode_ptr_window G tn s ar (n2w a) (32+c) /\ mload a s = n2w c /\
   lookup_var dst s = SOME (n2w d) /\ ptr_covers G tn dst s cap /\
@@ -524,9 +547,6 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `lookup_var ar s = SOME (n2w a) /\ ptr_covers G tn ar s (32+c)` by
     fs[abi_decode_ptr_window_def] >>
-  `not_fresh_at cm dst /\ not_fresh_at cm ar` by
-    (fs[fresh_vars_wrt_def, not_fresh_at_def, lookup_var_def] >>
-     metis_tac[optionTheory.NOT_SOME_NONE, GREATER_EQ, TO_FLOOKUP]) >>
   qpat_x_assum `abi_decode_bytes_memory_tail _ _ _ = _` mp_tac >>
   simp_tac bool_ss [abi_decode_bytes_memory_tail_def, comp_bind_def,
     comp_ignore_bind_def, LET_THM] >>
@@ -559,20 +579,11 @@ Proof
   drule_all bytes_tail_count_certificate >>
   disch_then (qspecl_then [`fn`, `PG`, `G1`, `D`]
     (qx_choosel_then [`u2`, `G2`, `t2`] (map_every assume_tac o CONJUNCTS))) >>
-  `fresh_vars_wrt c2 u2` by
-    (`abi_decode_source_opcode MLOAD /\ eval_operand (Var ar) s = SOME (n2w a)` by
-       simp[abi_decode_source_opcode_def, eval_operand_def] >>
-     drule_all abi_decode_read >>
-     disch_then (qx_choose_then `raw1` strip_assume_tac) >>
-     `raw1 = u1 with vs_inst_idx := s.vs_inst_idx` by metis_tac[exec_result_11] >>
-     `fresh_vars_wrt c1 u1` by gvs[fresh_vars_wrt_def] >>
-     `eval_operand (Lit 32w) u1 = SOME 32w` by simp[eval_operand_def] >>
-     drule_all emit_op_ADD_correct >>
-     disch_then (qx_choose_then `raw2` strip_assume_tac) >>
-     `raw2 = u2 with vs_inst_idx := u1.vs_inst_idx` by metis_tac[exec_result_11] >>
-     gvs[fresh_vars_wrt_def]) >>
   `not_fresh_at c1 len /\ not_fresh_at c2 sz` by
     (imp_res_tac emit_op_facts >> gvs[]) >>
+  `!x. Var len = Var x ==> not_fresh_at c2 x` by
+    (simp_tac (srw_ss()) [] >> irule not_fresh_at_mono >>
+     qexists_tac `c1` >> simp[]) >>
   `eval_operand (Var len) u2 = SOME (n2w c) /\
    op_prov G2 (Var len) = NONE /\ op_taint t2 (Var len) = {}` by
     (qpat_assum `!x. not_fresh_at c1 x ==> _`
@@ -702,6 +713,9 @@ Proof
   `c+31 < dimword(:256)` by
     (qpat_assum `c <= _` mp_tac >> qpat_assum `contractABI$ceil32 c + 32 <= _` mp_tac >>
      qpat_assum `cap + d < _` mp_tac >> decide_tac) >>
+  `!x. cnt = Var x ==> not_fresh_at cm x` by
+    (rpt strip_tac >> fs[eval_operand_def, fresh_vars_wrt_def, not_fresh_at_def, lookup_var_def] >>
+     metis_tac[optionTheory.NOT_SOME_NONE, GREATER_EQ, TO_FLOOKUP]) >>
   drule_all bytes_tail_round_add_first >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
   `?lv. last = Var lv` by
@@ -945,9 +959,32 @@ Proof
   simp[abi_decode_ptr_window_def, w2n_n2w]
 QED
 
+Theorem bytes_memory_tail_vars_ext[local]:
+  abi_decode_bytes_memory_tail dst addr cm = ((),en) /\
+  run_inst_seq (emitted_insts cm en) (drop_fresh cm s) = OK clean ==>
+  ?raw. run_inst_seq (emitted_insts cm en) s = OK raw /\ vars_ext clean raw
+Proof
+  strip_tac >>
+  mp_tac (Q.SPECL [`emitted_insts cm en`, `drop_fresh cm s`, `s`] run_inst_seq_vars_ext) >>
+  impl_tac >-
+    (simp[vars_ext_drop_fresh] >>
+     qpat_x_assum `abi_decode_bytes_memory_tail _ _ _ = _` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[abi_decode_bytes_memory_tail_def, comp_bind_def, comp_ignore_bind_def,
+       emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def,
+       comp_return_def] >>
+     disch_then (SUBST1_TAC o SYM) >>
+     simp_tac (srw_ss()) [emitted_insts_def] >>
+     PURE_REWRITE_TAC [GSYM APPEND_ASSOC] >>
+     PURE_REWRITE_TAC [rich_listTheory.DROP_LENGTH_APPEND] >>
+     simp[mk_inst_def, is_terminator_def, is_ext_call_op_def]) >>
+  asm_simp_tac bool_ss [vars_ext_result_def]
+QED
+
 Theorem abi_decode_valid_bytes_memory_tail_certificate:
   abi_decode_bytes_memory_tail (Var dst) (Var ar) cm = ((),en) /\
-  s.vs_inst_idx = LENGTH cm.cs_current_insts /\ fresh_vars_wrt cm s /\
+  s.vs_inst_idx = LENGTH cm.cs_current_insts /\
+  not_fresh_at cm dst /\ not_fresh_at cm ar /\ not_fresh_at cm srcvar /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ mload (B+p) s = n2w c /\
   abi_decode_ptr_window G tn s srcvar (n2w B) L /\
   abi_decode_ptr_window G tn s ar (n2w (B+p)) (32+c) /\
@@ -1000,17 +1037,28 @@ Proof
   drule_all bytes_tail_taint_ranges >> strip_tac >>
   `eval_operand (Var dst) s = SOME (n2w d) /\
    eval_operand (Var ar) s = SOME (n2w a)` by simp[eval_operand_def] >>
-  `c+32 < dimword(:256) /\ d+(32+contractABI$ceil32 c) < dimword(:256) /\
-   (a+32+c <= d \/ d+(32+contractABI$ceil32 c) <= a)` by
+  `c+32 < dimword(:256) /\ d+(32+contractABI$ceil32 c) < dimword(:256)` by decide_tac >>
+  Q.SUBGOAL_THEN `a+32+c <= d \/ d+(32+contractABI$ceil32 c) <= a`
+    assume_tac >-
     (qpat_assum `regions_disjoint B L d cap` mp_tac >>
-     rewrite_tac[loweringStateRelDefsTheory.regions_disjoint_def] >>
-     decide_tac) >>
-  qpat_assum `abi_decode_bytes_memory_tail _ _ _ = _`
-    (mp_then Any mp_tac (Q.INST [`n` |-> `c`]
-      (REWRITE_RULE [GSYM contractABITheory.ceil32_def] abi_decode_bytes_load_first_tail_memory))) >>
-  disch_then (qspecl_then [`s`, `d`, `c`, `a`] mp_tac) >>
-  (impl_tac >- simp[]) >>
-  disch_then (qx_choose_then `raw` strip_assume_tac) >>
+     rewrite_tac[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
+  `mload a (drop_fresh cm s) = mload a s` by simp[NoAsms,drop_fresh_def,mload_def] >>
+  Q.SUBGOAL_THEN `?tail_state.
+      run_inst_seq (emitted_insts cm en) (drop_fresh cm s) = OK tail_state /\
+      abi_decode_frame d (32+contractABI$ceil32 c) (drop_fresh cm s) tail_state`
+    (qx_choose_then `tail_state` (map_every assume_tac o CONJUNCTS)) >-
+    (qpat_assum `abi_decode_bytes_memory_tail _ _ _ = _`
+       (mp_then Any mp_tac (Q.INST [`n` |-> `c`]
+         (REWRITE_RULE [GSYM contractABITheory.ceil32_def] abi_decode_bytes_load_first_tail_memory))) >>
+     disch_then (qspecl_then [`drop_fresh cm s`, `d`, `c`, `a`] mp_tac) >>
+     impl_tac >- simp[eval_operand_drop_fresh, fresh_vars_wrt_drop_fresh] >>
+     disch_then (qx_choose_then `u` (map_every assume_tac o CONJUNCTS)) >>
+     qexists `u` >> asm_rewrite_tac []) >>
+  mp_tac (bytes_memory_tail_vars_ext |>
+    Q.INST [`dst` |-> `Var dest`, `addr` |-> `Var ar`, `clean` |-> `tail_state`] |>
+    Q.INST [`dest` |-> `dst`]) >>
+  impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `raw` (map_every assume_tac o CONJUNCTS)) >>
   `raw = t with vs_inst_idx := s.vs_inst_idx` by
     (qpat_assum `run_inst_seq _ _ = OK raw` mp_tac >>
      qpat_assum `run_inst_seq _ _ = OK (t with vs_inst_idx := _)` mp_tac >>
@@ -1018,15 +1066,20 @@ Proof
   `t.vs_call_ctx = s.vs_call_ctx /\ t.vs_data_section = s.vs_data_section /\
    mem_agree_outside {i | d <= i /\ i < d+(32+contractABI$ceil32 c)}
      t.vs_memory s.vs_memory` by
-    (qpat_assum `raw = _` SUBST_ALL_TAC >>
-     gvs[abi_decode_frame_def, mem_agree_outside_def] >>
+    (`t.vs_memory = tail_state.vs_memory /\ t.vs_call_ctx = tail_state.vs_call_ctx /\
+      t.vs_data_section = tail_state.vs_data_section` by
+       (qpat_assum `vars_ext tail_state raw`
+          (mp_tac o CONJUNCT2 o PURE_REWRITE_RULE [vars_ext_def]) >>
+        qpat_assum `raw = t with vs_inst_idx := _` (PURE_ONCE_REWRITE_TAC o single) >>
+        disch_then (fn eq =>
+          map_every (mp_tac o (fn f => AP_TERM f eq))
+            [``\v:venom_state. v.vs_memory``,``\v:venom_state. v.vs_call_ctx``,
+             ``\v:venom_state. v.vs_data_section``]) >> simp[]) >>
+     fs[abi_decode_frame_def, mem_agree_outside_def, drop_fresh_def] >>
      rpt strip_tac >> first_x_assum irule >> decide_tac) >>
   `lookup_var srcvar s = SOME (n2w B) /\ ptr_covers G tn srcvar s L /\
    (!i. B <= i /\ i < B+L ==> i NOTIN tn.t_mem)` by
     fs[abi_decode_ptr_window_def, w2n_n2w] >>
-  `not_fresh_at cm srcvar /\ not_fresh_at cm ar /\ not_fresh_at cm dst` by
-    (fs[fresh_vars_wrt_def, not_fresh_at_def, lookup_var_def] >>
-     metis_tac[optionTheory.NOT_SOME_NONE, GREATER_EQ, TO_FLOOKUP]) >>
   `!i. B <= i /\ i < B+L ==> ~(d <= i /\ i < d+(32+contractABI$ceil32 c))` by
     (qpat_assum `32+contractABI$ceil32 c <= cap` mp_tac >>
      qpat_assum `regions_disjoint B L d cap` mp_tac >>
