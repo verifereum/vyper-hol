@@ -285,7 +285,7 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp b` by
     (qhdtm_assum `abi_malformed_entry`
        (ACCEPT_TAC o MATCH_MP abiMalformedEntryPropsTheory.abi_malformed_entry_allocas_below_fmp)) >>
-  drule_all malformed_indexed_reads_joint_frame_at_vars >>
+  drule_all malformed_indexed_reads_joint_frame >>
   disch_then (qspec_then `PG` (qx_choosel_then [`data`,`head`,`cut`,`t`,`H`,`z`] strip_assume_tac)) >>
   `alloca_history func t` by (irule body_full_path_alloca_history >> metis_tac[]) >>
   `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid b t` by
