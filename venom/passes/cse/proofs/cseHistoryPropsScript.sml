@@ -1203,15 +1203,6 @@ Definition cse_phase_has_source_def:
      FLOOKUP (ae_lookup_inst fn s.vs_current_bb 0) e = SOME xs /\ MEM src xs)
 End
 
-Theorem cse_prefix_phase_unique[local]:
- cse_prefix ctx fn fuel0 s0 events ph /\
- cse_prefix ctx fn fuel0 s0 events ph' ==> ph = ph'
-Proof
- once_rewrite_tac[cse_prefix_cases] >>
- simp[GSYM rich_listTheory.SNOC_APPEND] >>
- rpt strip_tac >> gvs[]
-QED
-
 Theorem cse_source_interval_snoc[local]:
  cse_prefix ctx fn fuel0 s0 (events ++ [ev]) phase /\
  cse_phase_has_source fn phase e src /\

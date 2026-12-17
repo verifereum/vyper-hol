@@ -483,6 +483,36 @@ Proof
       first_x_assum irule >> simp[arithmeticTheory.LESS_OR_EQ])
 QED
 
+Theorem cse_trace_scan_source:
+  cse_static_trace fn ps ∧ wf_function fn ∧ avail_analyze fn = SOME result ∧
+  LAST ps = (lbl,k) ∧ lookup_block lbl fn.fn_blocks = SOME bb ∧
+  k ≤ LENGTH bb.bb_instructions ∧
+  ac = <|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|> ∧
+  FLOOKUP (FST (avail_scan ac fn result lbl bb k)) key = SOME sources ∧
+  MEM src sources ⇒
+  ∃q. MEM q (FRONT ps) ∧ cse_point_has_id fn q src.inst_id
+Proof
+  strip_tac >>
+  `ps ≠ []` by metis_tac[cse_static_trace_nonempty] >>
+  `MEM (lbl,k) ps` by metis_tac[rich_listTheory.MEM_LAST, listTheory.list_CASES] >>
+  `MEM lbl (cfg_analyze fn).cfg_dfs_pre` by metis_tac[cse_static_trace_reachable] >>
+  drule_all avail_analyze_prefix_scan >> strip_tac >>
+  drule_all (Q.SPEC `k` avail_scan_source_origin) >> strip_tac
+  >- metis_tac[cse_trace_input_source] >>
+  qpat_x_assum `MEM src (TAKE k bb.bb_instructions)`
+    (strip_assume_tac o REWRITE_RULE [listTheory.MEM_EL]) >>
+  `n < k ∧ EL n bb.bb_instructions = src` by
+    gvs[rich_listTheory.EL_TAKE] >>
+  drule_all cse_static_trace_coverage >> strip_tac >>
+  `MEM (lbl,n) ps` by
+    (qpat_x_assum `∀j. j ≤ k ⇒ MEM (lbl,j) ps` irule >> decide_tac) >>
+  qexists_tac `(lbl,n)` >>
+  conj_tac
+  >- (qspec_then `ps` strip_assume_tac rich_listTheory.SNOC_CASES >>
+      gvs[GSYM rich_listTheory.SNOC_APPEND, listTheory.FRONT_SNOC]) >>
+  simp[cse_point_has_id_def] >> decide_tac
+QED
+
 Theorem cse_trace_snapshot_source:
   cse_static_trace fn ps ∧ wf_function fn ∧ avail_analyze fn = SOME result ∧
   LAST ps = (lbl,k) ∧ lookup_block lbl fn.fn_blocks = SOME bb ∧
@@ -497,25 +527,44 @@ Proof
   `ps ≠ []` by metis_tac[cse_static_trace_nonempty] >>
   `MEM (lbl,k) ps` by metis_tac[rich_listTheory.MEM_LAST, listTheory.list_CASES] >>
   `MEM lbl (cfg_analyze fn).cfg_dfs_pre` by metis_tac[cse_static_trace_reachable] >>
-  `bb.bb_instructions = TAKE k bb.bb_instructions ++ inst::DROP (SUC k) bb.bb_instructions` by
-    (mp_tac (ISPECL [``k:num``, ``(bb:basic_block).bb_instructions``]
-              rich_listTheory.TAKE_DROP_SUC) >>
-     PURE_REWRITE_TAC [GSYM listTheory.APPEND_ASSOC, listTheory.APPEND] >>
+  qabbrev_tac `ac = <|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|>` >>
+  `avail_scan_matches ac fn result lbl bb (avail_scan ac fn result lbl bb)` by
+    (irule avail_analyze_prefix_scan >> simp[Abbr `ac`]) >>
+  `get_instruction bb k = SOME inst` by simp[venomInstTheory.get_instruction_def] >>
+  `FST (avail_scan ac fn result lbl bb k) = snapshot.as_exprs` by
+    (fs[avail_scan_matches_def] >> res_tac >> gvs[]) >>
+  mp_tac (Q.INST [`ac` |-> `ac`] cse_trace_scan_source) >>
+  simp[Abbr `ac`] >> metis_tac[arithmeticTheory.LESS_OR_EQ]
+QED
+
+Theorem cse_trace_scan_predecessor_barrier:
+  cse_static_trace fn ps ∧ wf_function fn ∧ avail_analyze fn = SOME result ∧
+  LAST ps = (lbl,k) ∧ lookup_block lbl fn.fn_blocks = SOME bb ∧
+  cse_point_has_id fn (lbl,k) id ∧ cse_path_preorder fn id src.inst_id ∧
+  ac = <|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|> ∧
+  FLOOKUP (FST (avail_scan ac fn result lbl bb k)) key = SOME sources ⇒
+  ¬MEM src sources
+Proof
+  strip_tac >> strip_tac >>
+  `cse_point_has_id fn (LAST ps) id` by simp[] >>
+  drule_all cse_static_trace_first_id >> strip_tac >>
+  `p = (lbl,k)` by metis_tac[cse_point_has_id_injective] >>
+  `k ≤ LENGTH bb.bb_instructions` by
+    (fs[cse_point_has_id_def] >> gvs[] >> decide_tac) >>
+  `LAST (pre ++ [p]) = (lbl,k)` by simp[] >>
+  `∃q. MEM q (FRONT (pre ++ [p])) ∧ cse_point_has_id fn q src.inst_id` by
+    (match_mp_tac (Q.INST [`ps` |-> `pre ++ [p]`] cse_trace_scan_source) >>
      simp[]) >>
-  drule_all avail_analyze_snapshot_source >> strip_tac
-  >- metis_tac[cse_trace_input_source] >>
-  qpat_x_assum `MEM src (TAKE k bb.bb_instructions)`
-    (strip_assume_tac o REWRITE_RULE [listTheory.MEM_EL]) >>
-  `n < k ∧ EL n bb.bb_instructions = src` by
-    gvs[rich_listTheory.EL_TAKE] >>
-  drule_all cse_static_trace_coverage >> strip_tac >>
-  `MEM (lbl,n) ps` by
-    (qpat_x_assum `∀j. j ≤ k ⇒ MEM (lbl,j) ps` irule >> decide_tac) >>
-  qexists_tac `(lbl,n)` >>
-  conj_tac
-  >- (qspec_then `ps` strip_assume_tac rich_listTheory.SNOC_CASES >>
-      gvs[GSYM rich_listTheory.SNOC_APPEND, listTheory.FRONT_SNOC]) >>
-  simp[cse_point_has_id_def] >> decide_tac
+  pop_assum strip_assume_tac >>
+  `MEM q pre` by gvs[GSYM rich_listTheory.SNOC_APPEND, listTheory.FRONT_SNOC] >>
+  `pre ≠ []` by (Cases_on `pre` >> gvs[]) >>
+  `cse_static_trace fn pre` by
+    (irule cse_static_trace_prefix >> simp[] >> qexists_tac `[p]` >> simp[]) >>
+  drule_all cse_static_trace_member_prefix >> strip_tac >>
+  rename1 `LAST stem = q` >>
+  qpat_x_assum `cse_path_preorder fn _ _` mp_tac >>
+  simp[cse_path_preorder_def] >> qexists_tac `stem` >> simp[] >>
+  fs[listTheory.EVERY_MEM, listTheory.MEM_APPEND] >> metis_tac[]
 QED
 
 Theorem cse_static_trace_advance:

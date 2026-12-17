@@ -526,6 +526,29 @@ Proof
   gvs[]
 QED
 
+Theorem avail_scan_source_origin:
+  ∀idx. avail_scan_matches ctx fn result lbl bb scan ∧
+    idx ≤ LENGTH bb.bb_instructions ⇒
+  ∀key xs src. FLOOKUP (FST (scan idx)) key = SOME xs ∧ MEM src xs ⇒
+    (∃ys. FLOOKUP (avail_block_input (cfg_analyze fn) (fn_entry_label fn) result lbl)
+            key = SOME ys ∧ MEM src ys) ∨
+    MEM src (TAKE idx bb.bb_instructions)
+Proof
+  Induct >- simp[avail_scan_matches_def] >>
+  rpt gen_tac >> strip_tac >>
+  `idx < LENGTH bb.bb_instructions` by decide_tac >>
+  `get_instruction bb idx = SOME (EL idx bb.bb_instructions)` by simp[get_instruction_def] >>
+  `scan (SUC idx) = avail_transfer_inst ctx (scan idx) (EL idx bb.bb_instructions)` by
+    metis_tac[avail_scan_matches_def] >>
+  Cases_on `scan idx` >>
+  simp[rich_listTheory.TAKE_SUC] >> rpt strip_tac >>
+  drule_all avail_transfer_inst_source_origin >> strip_tac >> simp[] >>
+  `idx ≤ LENGTH bb.bb_instructions` by decide_tac >>
+  qpat_x_assum `_ ⇒ ∀key xs src. _` mp_tac >> simp[] >>
+  disch_then (qspecl_then [`key`, `before`, `src`] mp_tac) >>
+  simp[] >> strip_tac >> simp[] >> qexists_tac `ys` >> simp[]
+QED
+
 Theorem avail_analyze_snapshot_source:
   wf_function fn ∧ avail_analyze fn = SOME result ∧
   MEM lbl (cfg_analyze fn).cfg_dfs_pre ∧ lookup_block lbl fn.fn_blocks = SOME bb ∧

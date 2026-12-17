@@ -713,6 +713,36 @@ Proof
   first_x_assum drule >> simp[cse_phase_table_def]
 QED
 
+Theorem cse_prefix_phase_unique:
+ cse_prefix ctx fn fuel0 s0 events ph /\
+ cse_prefix ctx fn fuel0 s0 events ph' ==> ph = ph'
+Proof
+ once_rewrite_tac[cse_prefix_cases] >>
+ simp[GSYM rich_listTheory.SNOC_APPEND] >>
+ rpt strip_tac >> gvs[]
+QED
+
+Definition cse_phase_retains_def:
+  cse_phase_retains ac fn result key src phase ⇔
+    ∃xs. FLOOKUP (cse_phase_table ac fn result phase) key = SOME xs ∧ MEM src xs
+End
+
+Theorem cse_phase_retains_snoc[local]:
+  cse_prefix ctx fn fuel0 s0 (events ++ [ev]) phase ∧
+  cse_phase_retains ac fn result key src phase ∧
+  (∀k ph. (birth_index:num) < k ∧ k ≤ LENGTH events ∧
+    cse_prefix ctx fn fuel0 s0 (TAKE k events) ph ⇒
+    cse_phase_retains ac fn result key src ph) ⇒
+  ∀k ph. (birth_index:num) < k ∧ k ≤ LENGTH (events ++ [ev]) ∧
+    cse_prefix ctx fn fuel0 s0 (TAKE k (events ++ [ev])) ph ⇒
+    cse_phase_retains ac fn result key src ph
+Proof
+  rpt strip_tac >> Cases_on `k ≤ LENGTH events`
+  >- (gvs[rich_listTheory.TAKE_APPEND1] >> first_x_assum irule >> metis_tac[]) >>
+  `k = LENGTH (events ++ [ev])` by (fs[] >> decide_tac) >>
+  gvs[TAKE_LENGTH_ID_rwt] >> metis_tac[cse_prefix_phase_unique]
+QED
+
 Theorem cse_prefix_retained_source:
   ∀ctx fn fuel0 s0 events phase.
     cse_prefix ctx fn fuel0 s0 events phase ⇒
@@ -726,7 +756,10 @@ Theorem cse_prefix_retained_source:
       ¬is_terminator src.inst_opcode ∧ LENGTH src.inst_outputs ≤ 1 ∧
       ¬avail_nonidempotent src.inst_opcode ∧ ¬avail_self_conflict ac src ∧
       avail_result_key (SND (avail_scan ac fn result bb.bb_label bb (SUC s.vs_inst_idx))) src = SOME key ∧
-      EVERY (cse_event_retains ac fn result key src) post
+      EVERY (cse_event_retains ac fn result key src) post ∧
+      (∀k ph. LENGTH pre < k ∧ k ≤ LENGTH events ∧
+        cse_prefix ctx fn fuel0 s0 (TAKE k events) ph ⇒
+        cse_phase_retains ac fn result key src ph)
 Proof
   ho_match_mp_tac cse_prefix_strongind >> rpt conj_tac
   >- simp[cse_phase_table_def, avail_block_input_def, avail_empty_def]
@@ -747,8 +780,19 @@ Resume cse_prefix_retained_source[phi]:
   gvs[cse_phase_table_def, avail_scan_matches_def] >>
   rpt gen_tac >> strip_tac >>
   first_x_assum (qspecl_then [`key`, `src`, `xs`] mp_tac) >> simp[] >> strip_tac >>
+  `∀k ph. LENGTH pre < k ∧ k ≤ LENGTH (events ++ [CsePhi fuel bb s t]) ∧
+     cse_prefix ctx fn fuel0 s0 (TAKE k (events ++ [CsePhi fuel bb s t])) ph ⇒
+     cse_phase_retains
+       <|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|>
+       fn result key src ph` by
+    (match_mp_tac (Q.INST [`phase` |-> `CseExec fuel bb
+       (t with vs_inst_idx := phi_prefix_length bb.bb_instructions)`] cse_phase_retains_snoc) >>
+     conj_tac >- (irule cse_prefix_phi_extend >> simp[]) >>
+     conj_tac >- (simp[cse_phase_retains_def, cse_phase_table_def] >> metis_tac[]) >>
+     first_assum MATCH_ACCEPT_TAC) >>
   qexistsl_tac [`pre`, `post ++ [CsePhi fuel bb s t]`] >>
-  simp[APPEND_ASSOC, cse_event_retains_def] >> metis_tac[]
+  gvs[APPEND_ASSOC, EVERY_APPEND, cse_event_retains_def] >>
+  first_assum MATCH_ACCEPT_TAC
 QED
 
 Resume cse_prefix_retained_source[ordinary]:
@@ -775,15 +819,38 @@ Resume cse_prefix_retained_source[ordinary]:
       qpat_x_assum `∀key src xs. _ ⇒ ∃pre post fuel bb s t. _`
         (qspecl_then [`key`, `src`, `ys`] mp_tac) >>
       simp[cse_phase_table_def] >> strip_tac >>
+      `∀k ph. LENGTH pre < k ∧ k ≤ LENGTH (events ++ [CseStep fuel bb inst s t]) ∧
+         cse_prefix ctx fn fuel0 s0 (TAKE k (events ++ [CseStep fuel bb inst s t])) ph ⇒
+         cse_phase_retains ac fn result key src ph` by
+        (match_mp_tac (Q.INST [`phase` |-> `CseExec fuel bb (t with vs_inst_idx := SUC s.vs_inst_idx)`] cse_phase_retains_snoc) >>
+         conj_tac >- (irule cse_prefix_ordinary_extend >> simp[]) >>
+         conj_tac >- (simp[cse_phase_retains_def, cse_phase_table_def] >> metis_tac[]) >>
+         first_assum MATCH_ACCEPT_TAC) >>
       qexistsl_tac [`pre`, `post ++ [CseStep fuel bb inst s t]`] >>
-      simp[APPEND_ASSOC, cse_event_retains_def] >> metis_tac[])
+      gvs[APPEND_ASSOC, EVERY_APPEND, cse_event_retains_def] >>
+      first_assum MATCH_ACCEPT_TAC)
   >- (drule avail_remove_conflicts_lookup_subset >> strip_tac >>
       qpat_x_assum `∀key src xs. _ ⇒ ∃pre post fuel bb s t. _`
         (qspecl_then [`key`, `src`, `xs'`] mp_tac) >>
       simp[cse_phase_table_def] >> strip_tac >>
+      `∀k ph. LENGTH pre < k ∧ k ≤ LENGTH (events ++ [CseStep fuel bb inst s t]) ∧
+         cse_prefix ctx fn fuel0 s0 (TAKE k (events ++ [CseStep fuel bb inst s t])) ph ⇒
+         cse_phase_retains ac fn result key src ph` by
+        (match_mp_tac (Q.INST [`phase` |-> `CseExec fuel bb (t with vs_inst_idx := SUC s.vs_inst_idx)`] cse_phase_retains_snoc) >>
+         conj_tac >- (irule cse_prefix_ordinary_extend >> simp[]) >>
+         conj_tac >- (simp[cse_phase_retains_def, cse_phase_table_def] >> metis_tac[]) >>
+         first_assum MATCH_ACCEPT_TAC) >>
       qexistsl_tac [`pre`, `post ++ [CseStep fuel bb inst s t]`] >>
-      simp[APPEND_ASSOC, cse_event_retains_def] >> metis_tac[]) >>
-  qexistsl_tac [`events`, `[]`, `fuel`, `bb`, `s`, `t`] >> gvs[]
+      gvs[APPEND_ASSOC, EVERY_APPEND, cse_event_retains_def] >>
+      first_assum MATCH_ACCEPT_TAC) >>
+  qexistsl_tac [`events`, `[]`, `fuel`, `bb`, `s`, `t`] >> gvs[] >>
+  rpt strip_tac >>
+  `k = LENGTH (events ++ [CseStep fuel bb src s t])` by (fs[] >> decide_tac) >>
+  gvs[TAKE_LENGTH_ID_rwt] >>
+  drule_all cse_prefix_ordinary_extend >> strip_tac >>
+  `ph = CseExec fuel bb (t with vs_inst_idx := SUC s.vs_inst_idx)` by
+    metis_tac[cse_prefix_phase_unique] >>
+  gvs[cse_phase_retains_def, cse_phase_table_def] >> metis_tac[]
 QED
 
 Resume cse_prefix_retained_source[branch]:
@@ -807,7 +874,15 @@ Resume cse_prefix_retained_source[branch]:
   qpat_x_assum `∀key src xs. _ ⇒ ∃pre post fuel bb s t. _`
     (qspecl_then [`key`, `src`, `ys`] mp_tac) >>
   simp[cse_phase_table_def] >> strip_tac >>
+  `∀k ph. LENGTH pre < k ∧ k ≤ LENGTH (events ++ [CseStep fuel bb inst s t]) ∧
+     cse_prefix ctx fn fuel0 s0 (TAKE k (events ++ [CseStep fuel bb inst s t])) ph ⇒
+     cse_phase_retains ac fn result key src ph` by
+    (match_mp_tac (Q.INST [`phase` |-> `CseRun fuel t`] cse_phase_retains_snoc) >>
+     conj_tac >- (irule cse_prefix_branch_extend >> simp[]) >>
+     conj_tac >- (simp[cse_phase_retains_def, cse_phase_table_def] >> metis_tac[]) >>
+         first_assum MATCH_ACCEPT_TAC) >>
   qexistsl_tac [`pre`, `post ++ [CseStep fuel bb inst s t]`] >>
-  simp[APPEND_ASSOC, cse_event_retains_def] >> metis_tac[]
+  gvs[APPEND_ASSOC, EVERY_APPEND, cse_event_retains_def] >>
+  first_assum MATCH_ACCEPT_TAC
 QED
 Finalise cse_prefix_retained_source
