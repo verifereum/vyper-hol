@@ -102,19 +102,6 @@ Proof
   simp[le_boundary_reachable_def, df_boundary_def, le_populate_boundary]
 QED
 
-Theorem le_analyze_boundary_unvisited:
-  wf_function fn /\ ~MEM lbl (cfg_analyze fn).cfg_dfs_pre ==>
-  df_boundary NONE (load_analyze ctx fn) lbl = NONE
-Proof
-  strip_tac >> drule le_solver_iterate_reachable >>
-  disch_then (qspec_then `ctx` mp_tac) >> simp[] >> strip_tac >>
-  qpat_x_assum `le_boundary_reachable _ _` mp_tac >>
-  simp[load_analyze_def, df_analyze_def, le_solver_process_def] >>
-  Cases_on `fn_entry_label fn` >>
-  simp[fn_labels_def, le_boundary_reachable_def, df_boundary_def,
-       le_populate_boundary]
-QED
-
 Theorem le_analyze_lookup_reachable:
   wf_function fn /\
   FLOOKUP (unwrap_load_lattice (df_boundary NONE (load_analyze ctx fn) lbl)) k = SOME xs ==>
@@ -161,12 +148,15 @@ Theorem le_analyze_boundary_preserving_reverse:
   ?ys. FLOOKUP (unwrap_load_lattice (df_boundary NONE (load_analyze ctx fn) p)) k = SOME ys /\
        set xs SUBSET set ys
 Proof
-  strip_tac >> irule le_boundary_preserving_reverse >>
-  qexistsl [`bb`, `ctx`, `fn`] >>
-  simp[le_analyze_boundary_provenance] >>
+  strip_tac >>
   `MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre` by
     metis_tac[le_analyze_lookup_reachable] >>
-  drule le_load_analyze_fixpoint >>
-  disch_then (qspec_then `ctx` mp_tac) >>
-  simp[is_fixpoint_def] >> metis_tac[]
+  drule_all loadElimSolverProvenanceTheory.le_analyze_boundary_fold >>
+  disch_then (qspec_then `ctx` SUBST_ALL_TAC) >>
+  drule loadElimTransferProvenanceTheory.le_fold_preserves_lookup >>
+  disch_then (qspec_then `SOME
+    (loadElimOverwriteProofs$le_input_map fn (load_analyze ctx fn) bb.bb_label)`
+    assume_tac) >>
+  gvs[loadElimOverwriteProofsTheory.le_input_map_def, unwrap_load_lattice_def] >>
+  metis_tac[pred_setTheory.SUBSET_REFL]
 QED
