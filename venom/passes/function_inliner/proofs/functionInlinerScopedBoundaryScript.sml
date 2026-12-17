@@ -65,39 +65,6 @@ Proof
   drule_at (Pat `eval_phis _ _ = OK _`) eval_phis_no_prev >> simp[]
 QED
 
-Triviality inl_boundary_first_prov:
-  !ops G H. (!op. MEM op ops ==> op_prov G op = op_prov H op) ==>
-    first_prov G ops = first_prov H ops
-Proof
-  Induct >> simp[first_prov_def] >> rpt gen_tac >> strip_tac >>
-  simp[] >> Cases_on `op_prov H h` >> simp[]
-QED
-
-Triviality inl_boundary_prov_step:
-  (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) ==>
-  step_prov PG (DRESTRICT G (COMPL discarded)) i post =
-    DRESTRICT (step_prov PG G i post) (COMPL (discarded DIFF set i.inst_outputs)) /\
-  occurrence_step owner HP (DRESTRICT H (COMPL discarded)) i post =
-    DRESTRICT (occurrence_step owner HP H i post)
-      (COMPL (discarded DIFF set i.inst_outputs))
-Proof
-  strip_tac >>
-  `!P. first_prov (DRESTRICT P (COMPL discarded)) i.inst_operands =
-       first_prov P i.inst_operands` by
-    (gen_tac >> irule inl_boundary_first_prov >> Cases >>
-     simp[op_prov_def, FLOOKUP_DRESTRICT] >> metis_tac[]) >>
-  `!P params. out_prov params (DRESTRICT P (COMPL discarded)) i post =
-      out_prov params P i post` by simp[out_prov_def] >>
-  `!(P:string |-> num # num) p. set_prov (DRESTRICT P (COMPL discarded)) i.inst_outputs p =
-      DRESTRICT (set_prov P i.inst_outputs p)
-        (COMPL (discarded DIFF set i.inst_outputs))` by
-    (rpt gen_tac >> Cases_on `i.inst_outputs` >> simp[set_prov_def] >>
-     Cases_on `t` >> Cases_on `p` >>
-     rw[set_prov_def, FLOOKUP_EXT, FUN_EQ_THM, FLOOKUP_DRESTRICT, FLOOKUP_UPDATE] >>
-      rpt (COND_CASES_TAC >> fs[])) >>
-  simp[step_prov_def, occurrence_step_def, occurrence_out_def]
-QED
-
 Triviality inl_boundary_taint_step:
   inl_frame_projection discarded f s G H tn.t_var /\
   (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) /\
@@ -3505,13 +3472,6 @@ Proof
   qexistsl_tac [`bb`, `fn`, `k`, `lbl`] >> simp[]
 QED
 
-Overload inl_boundary_window_cursor[local] =
-  ``\fn ob k mids cb r s.
-    ?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-      if ob = cb then bb = ob /\ k < s.vs_inst_idx /\ s.vs_inst_idx <= r
-      else (bb = ob /\ k < s.vs_inst_idx) \/ MEM bb mids \/
-           (bb = cb /\ s.vs_inst_idx <= r)``
-
 Overload inl_boundary_window_walk[local] =
   ``\C C' site PG HP ob k mids cb r fs f0 opn i0 saved f a dyn.
     ?op rop sz v sp tp.
@@ -3837,26 +3797,6 @@ Proof
   strip_tac >> qexists_tac `bb` >>
   Cases_on `ob = cb` >> gvs[inl_restore_inside_def] >>
   metis_tac[arithmeticTheory.LESS_OR_EQ]
-QED
-
-Triviality inl_boundary_closing_outside:
-  extend_restore_ok fn.fn_blocks ob k mids cb r /\
-  ALL_DISTINCT (fn_labels fn) /\ active_inst fn i s /\
-  ~is_terminator i.inst_opcode /\
-  i.inst_opcode = SETFMP /\ step_inst fuel C i s = OK sp ==>
-  ~inl_boundary_window_cursor fn ob k mids cb r
-     (sp with vs_inst_idx := SUC s.vs_inst_idx)
-Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  drule_all (BETA_RULE lower_budget_extend_cursor_opcodes) >> strip_tac >>
-  mp_tac (BETA_RULE (Q.INST [`b0` |-> `ob`, `a` |-> `k`, `bk` |-> `cb`,
-    `ctx` |-> `C`, `u` |-> `sp`, `t` |-> `sp with vs_inst_idx := SUC s.vs_inst_idx`]
-    (SPEC_ALL lower_budget_extend_next_control))) >>
-  impl_tac >- simp[] >>
-  disch_then (PURE_ONCE_REWRITE_TAC o single o CONJUNCT1) >>
-  qpat_x_assum `_ ==> ~MEM v i.inst_outputs /\ _` mp_tac >>
-  qpat_x_assum `_ ==> i.inst_opcode = DALLOCA /\ _` mp_tac >>
-  simp[]
 QED
 
 Triviality inl_boundary_window_open_fields:
