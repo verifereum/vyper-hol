@@ -15,7 +15,7 @@ Ancestors
   vyperTypeInvariants vyperTypeExprSoundness vyperTypeEvalSoundness vyperTypeSystem
   exprPtrCtorCodeLoad exprSimCopy bodyFullUnwrapRun exprSimBopRestWordLoadSafety
   immutableCopyExecution entrySinkExtraction fragGasOriginPtrDead exprSimStorageCopy
-  bodyFullSubscriptArrayCodeOps bodyFullSubscriptArrayCodeBounds
+  bodyFullSubscriptArrayCodeOps bodyFullSubscriptArrayCodeBounds gasOriginGhostSitePlacement
   bodyPtrSignedConvertSourceFrame exprSimSubscriptArrayEndpoint
   exprSimSubscriptArrayCompose bodyFullGhostFrame bodyFullPathHistory
   targetSubscriptMemory vyperStorageFootprint vyperTypeEnv[qualified]
@@ -665,7 +665,8 @@ Theorem live_ctor_header_origin[local]:
       op_taint tnf (Var p) = op_taint tn (Var p)) /\
     allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     (!p n. not_fresh_at sa p /\ ptr_covers G tn p s n ==>
-      ptr_covers Gf tnf p t n)
+      ptr_covers Gf tnf p t n) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `D = <|d_stor := (\a st. {}); d_trans := (\a st. {});
@@ -703,6 +704,13 @@ Proof
      rpt strip_tac >> irule memSafeRunTheory.dalloca_no_wrap_non_dalloca >>
      drule copy_ctor_load_shape >> simp[listTheory.EVERY_APPEND] >>
      strip_tac >> gvs[]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by
+    (strip_tac >> irule inst_seq_ptr_ghost_sites_placed >>
+     qexistsl [`D`,`G`,`PG`,`emitted_insts sa sb`,`func`,`lo`,`s`,`tn`,`tnf`] >>
+     drule copy_ctor_load_shape >> simp[listTheory.EVERY_MEM] >>
+     strip_tac >> conj_tac
+     >- (rpt strip_tac >> res_tac >> gvs[venomInstTheory.is_terminator_def]) >>
+     disj2_tac >> rpt strip_tac >> res_tac >> gvs[]) >>
   qexistsl [`Gf`,`tnf`,`t`] >> simp[immutable_copy_read_def] >>
   drule gas_origin_ptr_path_dead_mono >> simp[Abbr `D`]
 QED
@@ -736,7 +744,8 @@ Theorem live_code_length_joint[local]:
     (!p. not_fresh_at sa p ==> lookup_var p t = lookup_var p s /\
       FLOOKUP Gf p = FLOOKUP G p /\ op_taint tnf (Var p) = op_taint tn (Var p)) /\
     (!H cenv cx es. stmt_state_rel H ctx func cenv cx es s /\ local_ptrs_reserved cenv sa ==>
-      stmt_state_rel H ctx func cenv cx es t)
+      stmt_state_rel H ctx func cenv cx es t) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
 Proof
   Cases_on `dyn` >> simp[compileEnvTheory.comp_return_def] >>
   disch_then (map_every assume_tac o CONJUNCTS)
@@ -810,7 +819,8 @@ Theorem live_code_element_joint[local]:
       lookup_var q sf = lookup_var q s /\ FLOOKUP Gf q = FLOOKUP G q /\
       op_taint tnf (Var q) = op_taint tn (Var q)) /\
     (!H cenv cx es. stmt_state_rel H ctx func cenv cx es s /\
-      local_ptrs_reserved cenv sa ==> stmt_state_rel H ctx func cenv cx es sf)
+      local_ptrs_reserved cenv sa ==> stmt_state_rel H ctx func cenv cx es sf) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf sf)
 Proof
   Cases_on `dyn` >>
   simp[exprSimArrayIndexTheory.array_elem_ptr_def, compileEnvTheory.comp_bind_def,
@@ -928,7 +938,9 @@ Theorem live_code_select_joint:
       op_taint tnf dst = {} /\ op_prov Gf dst = NONE /\
       !(H:(bool # bytes32 # type_value) list # num list) cenv cx es.
         stmt_state_rel H ctx func cenv cx es s /\ local_ptrs_reserved cenv sa ==>
-        stmt_state_rel H ctx func cenv cx es q)
+        stmt_state_rel H ctx func cenv cx es q) /\
+    (idx_in_range sgn (n2w i) (n2w cnt) /\ ghost_sites_placed ctx G s ==>
+     ghost_sites_placed ctx Gf q)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all live_code_compiler_cuts >>
@@ -992,7 +1004,8 @@ Resume live_code_select_joint[in_range]:
   >- (gen_tac >> metis_tac[fragGasOriginPtrLoopTheory.gas_origin_ptr_path_trans]) >>
   `!v. not_fresh_at sa v ==> not_fresh_at sh v /\ not_fresh_at sk v` by
     metis_tac[freshWritesTheory.not_fresh_at_mono] >>
-  conj_tac >- metis_tac[] >> rpt strip_tac >>
+  conj_tac >- metis_tac[] >>
+  rpt strip_tac >>
   `local_ptrs_reserved cenv sh /\ local_ptrs_reserved cenv sk` by
     metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_next_var] >>
   metis_tac[]

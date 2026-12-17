@@ -86,7 +86,8 @@ Theorem immutable_target_array_tail:
        target_ptr_ok cenv (PlaceR (ImmutablePlace src id (path ++ [ValueSubscript (IntV i)])))
          (dst,SOME LocCode,SOME (ValPT et)) G' tn' q /\
        op_prov G' dst = NONE /\ ghost_kept_at lo cenv es sa G0 tn0 s0 G' tn' /\
-       q.vs_memory = s.vs_memory /\ tn'.t_mem = tn.t_mem)
+       q.vs_memory = s.vs_memory /\ tn'.t_mem = tn.t_mem /\
+       (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' q))
     (\H res fin gt r. expr_exit res r /\ halt_exit H cx fin res r /\
       (ctx_has_dalloca ctx ==> !q. r = Halt q ==> allocas_below_fmp q))
 Proof
@@ -204,6 +205,9 @@ Resume immutable_target_array_tail[in_range]:
   qpat_x_assum `i = if sgn then _ else _` kall_tac >>
   drule_then (qx_choose_then `v` assume_tac)
     (REWRITE_RULE [optionTheory.IS_SOME_EXISTS] array_index_valid) >>
+  qpat_assum `idx_in_range sgn iw (n2w cnt)` (fn hr =>
+    qpat_assum `idx_in_range _ _ _ /\ ghost_sites_placed ctx G s ==> _`
+      (assume_tac o SIMP_RULE bool_ss [hr])) >>
   qpat_assum `idx_in_range _ _ _ ==> _` (drule_then strip_assume_tac) >>
   drule_all_then assume_tac array_element_step_offset >>
   drule_all_then strip_assume_tac exprSimPropsTheory.mem_path_offset_snoc >>

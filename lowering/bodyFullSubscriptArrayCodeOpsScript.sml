@@ -7,6 +7,7 @@ Ancestors
   emitHelperProps exprPtrUnwrapCodeEdges stmtAppendStorageRunPtr bodyPtrDefs
   context contextCodegenRel codegenRel ptrDiscipline venomExecSemantics venomInstProofs
   venomState venomInst finite_map words list arithmetic ghostSitePlacement
+  gasOriginGhostSitePlacement
 
 Theorem runtime_load_joint_path[local]:
   emit_op DLOAD [arg] sa = (Var out,sb) /\ fn_has_code sa sb func /\
@@ -76,7 +77,8 @@ Theorem compile_imm_load_word_runtime_joint_frame:
       lookup_var q sf = lookup_var q s /\ FLOOKUP Gf q = FLOOKUP G q /\
       op_taint tnf (Var q) = op_taint tn (Var q)) /\
     (!H cenv cx es. stmt_state_rel H ctx func cenv cx es s /\
-      local_ptrs_reserved cenv sa ==> stmt_state_rel H ctx func cenv cx es sf)
+      local_ptrs_reserved cenv sa ==> stmt_state_rel H ctx func cenv cx es sf) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf sf)
 Proof
   simp[compile_imm_load_word_runtime] >> strip_tac >>
   drule emit_op_facts >> strip_tac >> gvs[] >>
@@ -103,6 +105,10 @@ Proof
     op_taint (step_taint i s u tn) (Var p) = op_taint tn (Var p)` by
     simp[Abbr `i`, scalar_step_old_prov, scalar_step_old_taint] >>
   `!p. not_fresh_at sa p ==> p <> out` by metis_tac[] >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx (step_prov PG G i u) u` by
+    (strip_tac >> irule ghost_sites_placed_step_base_no_alloca >>
+     simp[Abbr `i`, mk_inst_def] >> qexists_tac `s` >>
+     simp[Abbr `u`, SIMP_RULE (srw_ss()) [mk_inst_def] exprSimUnwrapTheory.step_DLOAD]) >>
   simp[Abbr `i`, runtime_code_load_clean] >>
   simp[step_taint_def, mk_inst_def, set_var_taint_def,
        mem_taint_def, store_taint_def, imm_taint_def, step_writes_def,
@@ -231,7 +237,8 @@ Theorem scalar_mul_add_joint_frame:
       lookup_var q sf = lookup_var q s /\ FLOOKUP Gf q = FLOOKUP G q /\
       op_taint tnf (Var q) = op_taint tn (Var q)) /\
     (!H cenv cx es. stmt_state_rel H ctx func cenv cx es s /\
-      local_ptrs_reserved cenv sa ==> stmt_state_rel H ctx func cenv cx es sf)
+      local_ptrs_reserved cenv sa ==> stmt_state_rel H ctx func cenv cx es sf) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf sf)
 Proof
   strip_tac >>
   `ci_mono sa sm /\ ci_mono sm sb` by metis_tac[ci_mono_emit_op, pairTheory.SND] >>
@@ -298,7 +305,8 @@ Theorem code_dynamic_address_joint_frame:
       lookup_var q sf = lookup_var q s /\ FLOOKUP Gf q = FLOOKUP G q /\
       op_taint tnf (Var q) = op_taint tn (Var q)) /\
     (!H cenv cx es. stmt_state_rel H ctx func cenv cx es s /\
-      local_ptrs_reserved cenv sa ==> stmt_state_rel H ctx func cenv cx es sf)
+      local_ptrs_reserved cenv sa ==> stmt_state_rel H ctx func cenv cx es sf) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf sf)
 Proof
   strip_tac >>
   `ci_mono sa sm /\ ci_mono sm sn /\ ci_mono sn sb` by

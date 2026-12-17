@@ -7,6 +7,7 @@ Ancestors
   exprSimArrayIndex emitHelper freshWrites compileEnv loweringStateRelDefs
   ptrDiscipline venomState venomInst venomExecSemantics finite_map pred_set list rich_list
   exprLoweringProps unitTransformDefs contextCodegenRel codegenRel
+  gasOriginGhostSitePlacement
 
 Theorem bounds_suffix_layout[local]:
   array_bounds_check idx len sgn sa = ((),sb) /\
@@ -17,6 +18,7 @@ Theorem bounds_suffix_layout[local]:
               ~is_terminator i.inst_opcode /\ i.inst_opcode <> GAS /\
               i.inst_opcode <> DALLOCA)
     (emitted_insts sa sb) /\
+  EVERY (\i. i.inst_opcode <> PARAM) (emitted_insts sa sb) /\
   scalar_code {v | idx = Var v \/ len = Var v} (emitted_insts sa sb) /\
   writes_fresh sa (emitted_insts sa sb) /\
   run_inst_seq_mem_ok (emitted_insts sa sb) s
@@ -55,7 +57,8 @@ Theorem bounds_suffix_uniform[local]:
         ((if idx_in_range sgn a b then OK sf else Abort Revert_abort sf),Gf,tnf)) /\
     (idx_in_range sgn a b ==>
       sf.vs_inst_idx = LENGTH sb.cs_current_insts /\
-      (sf with vs_vars := s.vs_vars) = s with vs_inst_idx := sf.vs_inst_idx) /\
+      (sf with vs_vars := s.vs_vars) = s with vs_inst_idx := sf.vs_inst_idx /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf sf)) /\
     (~idx_in_range sgn a b ==>
       (sf with <|vs_vars := s.vs_vars; vs_inst_idx := s.vs_inst_idx|>) =
       revert_state (set_returndata [] s)) /\
@@ -109,6 +112,10 @@ Proof
             fs[EVERY_MEM] >>
           irule (cj 1 run_inst_seq_origin_ptr_lift) >>
           gvs[Abbr `D0`] >> metis_tac[]) >>
+      `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by
+        (strip_tac >> irule inst_seq_ptr_ghost_sites_placed >>
+         qexistsl [`D0`,`G`,`PG`,`code`,`func`,`0`,`s`,`tn`,`tnf`] >>
+         fs[EVERY_MEM]) >>
       fs[venom_state_component_equality, lookup_var_def] >> metis_tac[]) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> ALLOCA) code /\
    EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
@@ -154,7 +161,8 @@ Theorem array_bounds_check_read_only_joint_ok_frame:
       lookup_var q sf = lookup_var q s /\ FLOOKUP Gf q = FLOOKUP G q /\
       op_taint tnf (Var q) = op_taint tn (Var q)) /\
     (!H cenv cx es. stmt_state_rel H ctx func cenv cx es s /\
-      local_ptrs_reserved cenv sa ==> stmt_state_rel H ctx func cenv cx es sf)
+      local_ptrs_reserved cenv sa ==> stmt_state_rel H ctx func cenv cx es sf) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf sf)
 Proof
   strip_tac >> drule_all bounds_suffix_uniform >>
   disch_then (qspec_then `PG` mp_tac) >> simp[] >>
