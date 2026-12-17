@@ -171,9 +171,9 @@ Proof
   `abi_malformed_entry H ctx func cenv cx es st sites dstid live
     base_op hi src dst B L xs p d outsz (mstore at 0w s)` by
     (irule abi_malformed_child_entry >>
-     `p < dimword (:256) /\ d+outsz < dimword (:256) /\
+     `p <= L /\ d+outsz < dimword (:256) /\
       eval_operand dst (mstore at 0w s) = SOME (n2w d) /\
-      eval_operand src (mstore at 0w s) = SOME (n2w p) /\
+      eval_operand src (mstore at 0w s) = SOME (n2w (B+p)) /\
       EVERY (abi_decoder_operand_live st.cs_next_var) [base_op;hi;src;dst] /\
       local_ptrs_reserved cenv st` by
        fs[abi_malformed_entry_def, abi_malformed_resource_post_def] >>

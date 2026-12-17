@@ -108,9 +108,9 @@ Theorem abi_malformed_member_setup_entry:
   abi_malformed_entry H ctx func cenv cx es st sites dstid live
     base_op hi src dst B L xs p d outsz s /\
   run_inst_seq (emitted_insts st en) s = OK t /\
-  eval_operand (FST ops) t = SOME (n2w child_pos) /\
+  eval_operand (FST ops) t = SOME (n2w (B+child_pos)) /\
   eval_operand (SND ops) t = SOME (n2w (d + vo)) /\
-  child_pos < dimword (:256) /\ vo + childsz <= outsz ==>
+  child_pos <= L /\ vo + childsz <= outsz ==>
   abi_malformed_entry H ctx func cenv cx es en sites dstid live
     base_op hi (FST ops) (SND ops) B L xs child_pos (d + vo) childsz t /\
   abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s t
@@ -155,30 +155,36 @@ Theorem abi_malformed_member_setup_observed:
     fresh_vars_wrt ceiling t
 Proof
   strip_tac >>
-  `hi <> Lit 0w /\ p < dimword (:256) /\ B+L < dimword (:256) /\
+  `hi <> Lit 0w /\ B+p < dimword (:256) /\ B+L < dimword (:256) /\
    mem_bytes_at B L (abi_decode_source MLOAD s) = xs /\
-   eval_operand src s = SOME (n2w p) /\ eval_operand dst s = SOME (n2w d) /\
-   eval_operand base_op s = SOME (n2w B) /\ eval_operand hi s = SOME (n2w L) /\
+   eval_operand src s = SOME (n2w (B+p)) /\ eval_operand dst s = SOME (n2w d) /\
+   eval_operand base_op s = SOME 0w /\ eval_operand hi s = SOME (n2w (B+L)) /\
    EVERY (abi_decoder_operand_live st.cs_next_var) [src;dst;base_op;hi]` by
     fs[abi_malformed_entry_def, abi_malformed_allocated_window_def,
-       abi_decode_source_def] >>
+       abi_decode_source_def, eval_operand_def] >>
+  qabbrev_tac `off = abi_head_word (DROP (p+ao) xs)` >>
   `dyn ==> abi_decode_load MLOAD (n2w (B+(p+ao)):bytes32) s =
        n2w (abi_head_word (DROP (p+ao) xs)) /\
        abi_head_word (DROP (p+ao) xs) < dimword (:256)` by
     (strip_tac >> irule abi_checked_offset_load >> qexists_tac `L` >> simp[] >> fs[]) >>
-  `abi_head_word (DROP (p+ao) xs) < dimword (:256)` by
-    simp[abi_head_word_def, dec_number_def, dest_NumV_def, w2n_lt] >>
-  `dyn ==> abi_decode_load MLOAD (n2w (B+(p+ao)):bytes32) s =
-     n2w (abi_head_word (DROP (p+ao) xs))` by metis_tac[] >>
-  drule_all abi_malformed_member_setup_total >> strip_tac
+  `dyn ==> abi_decode_load MLOAD (n2w (B+p+ao):bytes32) s = n2w off` by
+    (fs[Abbr `off`, GSYM ADD_ASSOC] >> metis_tac[]) >>
+  `off < dimword (:256)` by simp[Abbr `off`, abi_head_word_def, dec_number_def, dest_NumV_def, w2n_lt] >>
+  drule_all (SIMP_RULE bool_ss [ADD_CLAUSES]
+    (Q.INST [`B` |-> `0`] abi_malformed_member_setup_total)) >> strip_tac
   >- (disj1_tac >> metis_tac[]) >>
   disj2_tac >> goal_assum (drule_at Any) >> simp[] >>
-  `L < dimword (:256)` by decide_tac >>
-  conj_tac >- (Cases_on `dyn` >> fs[w2n_n2w, LESS_MOD] >> decide_tac) >>
+  `(B+L) MOD dimword (:256) = B+L` by (irule LESS_MOD >> simp[]) >>
+  `p + (if dyn then off else ao) <= L` by
+    (Cases_on `dyn`
+     >- (qpat_x_assum `T ==> _ <= w2n (n2w (B+L):bytes32)` mp_tac >>
+         asm_simp_tac bool_ss [w2n_n2w] >> decide_tac) >>
+     qpat_x_assum `p + ao + (if F then 32 else 0) <= L` mp_tac >>
+     simp_tac bool_ss [ADD_CLAUSES] >> decide_tac) >>
+  conj_tac >- fs[Abbr `off`] >>
   drule abi_malformed_member_setup_entry >>
   disch_then (drule_at (Pat `abi_malformed_entry _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`)) >>
-  disch_then irule >> simp[] >>
-  Cases_on `dyn` >> fs[w2n_n2w, LESS_MOD] >> decide_tac
+  disch_then irule >> fs[Abbr `off`, GSYM ADD_ASSOC]
 QED
 
 Theorem abi_malformed_entry_inst_idx:
@@ -244,11 +250,11 @@ Theorem abi_malformed_aggregate_reentry:
 Proof
   strip_tac >>
   drule abi_malformed_child_entry >> disch_then irule >> simp[] >>
-  `p < dimword (:256) /\ d+outsz < dimword (:256) /\
-   eval_operand src s = SOME (n2w p) /\ eval_operand dst s = SOME (n2w d) /\
+  `p <= L /\ d+outsz < dimword (:256) /\
+   eval_operand src s = SOME (n2w (B+p)) /\ eval_operand dst s = SOME (n2w d) /\
    EVERY (abi_decoder_operand_live st.cs_next_var) [base_op;hi;src;dst]` by
     fs[abi_malformed_entry_def] >>
-  `eval_operand src t = SOME (n2w p) /\ eval_operand dst t = SOME (n2w d)` by
+  `eval_operand src t = SOME (n2w (B+p)) /\ eval_operand dst t = SOME (n2w d)` by
     (fs[abi_malformed_resource_post_def, EVERY_DEF] >> metis_tac[]) >>
   simp[] >> fs[EVERY_DEF] >> rpt conj_tac >>
   irule abi_decoder_operand_live_mono >> qexists_tac `st.cs_next_var` >> simp[]
