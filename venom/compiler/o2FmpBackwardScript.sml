@@ -2,7 +2,7 @@ Theory o2FmpBackward
 Ancestors
   o2FmpLoweringHandoffDefs o2PassContract o1PassContract o2UnitShapeDefs
   o2FmpBlockEntry fmpStageCoverBack fmpStageCoverBackKeptOps fmpStageCoverBackParam
-  fmpStageTermSimJump simplifyCfgSimTools
+  fmpStageTermSimJump fmpStageRunnerFacts simplifyCfgSimTools
   fmpStageFocus fmpStageRel fmpRestoreEraseProps fmpRestoreCheck
   ptrDiscipline ptrSafeRun contextActiveInstProps unitTransformDefs
   passSimulationDefs venomExecSemantics venomWf words
@@ -122,4 +122,34 @@ Proof
   drule_all fmp_stretch_source_context >> strip_tac >>
   drule_all fmp_frame_src_entry >> strip_tac >>
   drule_all fmp_frame_back_block_entry >> simp[]
+QED
+
+Theorem fmp_stretch_back_setfmp:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  active_inst fn inst s /\ inst.inst_opcode = SETFMP ==>
+  terminates (step_inst k X inst s)
+Proof
+  strip_tac >>
+  drule frame_reachable_functions_member >> strip_tac >>
+  `fmp_stage_input D X (fmp_src_root vs' fmp gs)` by fs[fmp_stretch_root_def] >>
+  `pre_fmp_syntax_ok fn` by fs[fmp_stage_input_def, o1_static_inv_def, fmp_free_ctx_def, EVERY_MEM] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `inst.inst_opcode <> PHI` by simp[] >>
+  `!v. MEM (Var v) inst.inst_operands ==> IS_SOME (lookup_var v s)` by
+    (rpt strip_tac >> drule_all fmp_stretch_src_defined >> simp[]) >>
+  drule_all fmp_frame_back_setfmp >> simp[]
+QED
+
+Theorem fmp_stretch_invoke_not_entry:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  active_inst fn inst s /\ inst.inst_opcode = INVOKE /\
+  decode_invoke inst = SOME (nm,ops) /\
+  lookup_function nm X.ctx_functions = SOME callee ==>
+  X.ctx_entry <> SOME nm
+Proof
+  strip_tac >>
+  `fmp_stage_input D X (fmp_src_root vs' fmp gs)` by fs[fmp_stretch_root_def] >>
+  fs[fmp_stage_input_def] >> drule_all fmp_invoke_not_entry >> simp[]
 QED

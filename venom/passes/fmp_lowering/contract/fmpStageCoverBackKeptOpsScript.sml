@@ -574,6 +574,17 @@ Proof
   qexistsl_tac [`C'`, `k'`, `t`] >> fs[MEM]
 QED
 
+Theorem fmp_frame_back_setfmp:
+  pre_fmp_syntax_ok fn /\ MEM inst (fn_insts fn) /\ inst.inst_opcode = SETFMP /\
+  (!v. MEM (Var v) inst.inst_operands ==> IS_SOME (lookup_var v s)) ==>
+  terminates (step_inst k C inst s)
+Proof
+  strip_tac >> drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
+  `?value. lookup_var v s = SOME value` by
+    (fs[optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
+  simp[step_inst_non_invoke, step_inst_base_def, eval_operand_def, terminates_def]
+QED
+
 Theorem fmp_stage_back_kept_nonparam:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
   fmp0 = w2n vs'.vs_initial_fmp /\ raw0 = w2n fmp /\
@@ -586,12 +597,7 @@ Theorem fmp_stage_back_kept_nonparam:
 Proof
   strip_tac >> drule_all fmp_stage_frame_facts >> strip_tac >>
   Cases_on `inst.inst_opcode = SETFMP`
-  >- (drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
-      `?value. lookup_var v s = SOME value` by
-        (fs[optionTheory.IS_SOME_EXISTS] >> metis_tac[]) >>
-      simp[venomExecSemanticsTheory.step_inst_non_invoke,
-           venomExecSemanticsTheory.step_inst_base_def,
-           venomStateTheory.eval_operand_def, passSimulationDefsTheory.terminates_def]) >>
+  >- (drule_all fmp_frame_back_setfmp >> simp[]) >>
   `pre_fmp_opcode inst.inst_opcode` by metis_tac[pre_fmp_syntax_ok_opcode] >>
   `inst_wf inst /\ inst_shape_ok inst /\ pre_fmp_opcode inst.inst_opcode` by
     (fs[o1_fn_shape_def, fn_inst_wf_def, fn_shape_ok_def, EVERY_MEM] >> metis_tac[fn_insts_def, MEM_fn_insts_blocks_iff]) >>
