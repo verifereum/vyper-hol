@@ -86,7 +86,7 @@ QED
 
 Theorem le_collected_transformed_output_fresh:
   ~MEM pa.pa_phi_out (fn_all_vars fn) /\
-  MEM pa (collect_phi_actions m ctx cfg result fn) /\
+  MEM pa (FST (collect_phi_actions su m ctx cfg result original fn)) /\
   MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions ==>
   ~MEM pa.pa_phi_out (load_elim_inst ctx actions ll inst).inst_outputs
 Proof
@@ -102,11 +102,11 @@ QED
 Theorem le_collected_other_join_phi_fresh:
   wf_function fn /\ le_configured_context ctx /\
   ~MEM pa.pa_phi_out (fn_all_vars fn) /\
-  MEM pa (collect_phi_actions m ctx cfg result fn) /\
+  MEM pa (FST (collect_phi_actions su m ctx cfg result original fn)) /\
   MEM bb fn.fn_blocks /\ bb.bb_label <> pa.pa_join_lbl ==>
   pa.pa_phi_out NOTIN le_phi_outputs
-    (phis_for_block (collect_phi_actions m ctx cfg result fn) bb.bb_label ++
-     MAPi (\n i. load_elim_inst ctx (collect_phi_actions m ctx cfg result fn) (lats n) i)
+    (phis_for_block (FST (collect_phi_actions su m ctx cfg result original fn)) bb.bb_label ++
+     MAPi (\n i. load_elim_inst ctx (FST (collect_phi_actions su m ctx cfg result original fn)) (lats n) i)
        bb.bb_instructions)
 Proof
   strip_tac >> irule le_selected_output_other_join >>

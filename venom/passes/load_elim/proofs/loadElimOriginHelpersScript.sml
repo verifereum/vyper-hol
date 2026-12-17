@@ -171,3 +171,97 @@ Proof
   simp[load_elim_inst_def] >> rpt strip_tac >>
   gvs[AllCaseEqs()]
 QED
+
+Triviality le_visit_inst_body:
+  load_elim_visit_inst ctx cfg result m lbl (actions,su,dfg,insts) (n,i) =
+    (actions',su',dfg',insts') ==>
+  ?selected.
+    insts' = load_elim_inst (ctx with lctx_dfg := dfg) selected
+               (df_at NONE result lbl n) i :: insts
+Proof
+  simp[load_elim_visit_inst_def, pairTheory.UNCURRY] >>
+  rpt (BasicProvers.TOP_CASE_TAC >> fs[]) >> metis_tac[]
+QED
+
+Triviality le_visit_body_list:
+  !items actions su dfg insts a s d body.
+    FOLDL (load_elim_visit_inst ctx cfg result m lbl)
+      (actions,su,dfg,insts) items = (a,s,d,body) ==>
+    ?tail. REVERSE body = REVERSE insts ++ tail /\
+      LIST_REL (\(n,i) j. ?graph selected.
+        j = load_elim_inst (ctx with lctx_dfg := graph) selected
+              (df_at NONE result lbl n) i) items tail
+Proof
+  Induct >> simp[] >> gen_tac >> PairCases_on `h` >> rpt gen_tac >>
+  qabbrev_tac `next = load_elim_visit_inst ctx cfg result m lbl
+    (actions,su,dfg,insts) (h0,h1)` >>
+  PairCases_on `next` >> fs[markerTheory.Abbrev_def] >>
+  qpat_x_assum `_ = load_elim_visit_inst _ _ _ _ _ _ _`
+    (fn th => assume_tac (MATCH_MP le_visit_inst_body (SYM th)) >>
+              ONCE_REWRITE_TAC [SYM th]) >>
+  strip_tac >> first_x_assum drule >> strip_tac >> gvs[] >>
+  metis_tac[]
+QED
+
+Theorem le_collected_block_bodies:
+  collect_phi_actions su m ctx cfg result original fn = (actions,su',blocks) ==>
+  LIST_REL (\bb b.
+    ?tail.
+      b.bb_label = bb.bb_label /\
+      b.bb_instructions =
+        TAKE (case lookup_block bb.bb_label original.fn_blocks of
+                NONE => 0
+              | SOME orig => LENGTH bb.bb_instructions - LENGTH orig.bb_instructions)
+             bb.bb_instructions ++ tail /\
+      LIST_REL (\(n,i) j. ?graph selected.
+        j = load_elim_inst (ctx with lctx_dfg := graph) selected
+              (df_at NONE result bb.bb_label n) i)
+        (MAPi (\n i. (n,i))
+          (DROP (case lookup_block bb.bb_label original.fn_blocks of
+                   NONE => 0
+                 | SOME orig => LENGTH bb.bb_instructions - LENGTH orig.bb_instructions)
+                bb.bb_instructions)) tail) fn.fn_blocks blocks
+Proof
+  simp[collect_phi_actions_def, pairTheory.UNCURRY] >>
+  qmatch_goalsub_abbrev_tac `FOLDL advance ([],su,ctx.lctx_dfg,[]) _` >>
+  qmatch_goalsub_abbrev_tac `LIST_REL related _ blocks` >>
+  `!bs actions s graph past a s' graph' result'.
+    FOLDL advance (actions,s,graph,past) bs = (a,s',graph',result') ==>
+    ?out. REVERSE result' = REVERSE past ++ out /\ LIST_REL related bs out` suffices_by
+    (disch_then (qspecl_then [`fn.fn_blocks`, `[]`, `su`, `ctx.lctx_dfg`, `[]`] mp_tac) >>
+     qabbrev_tac `final = FOLDL advance ([],su,ctx.lctx_dfg,[]) fn.fn_blocks` >>
+     PairCases_on `final` >> simp[] >> rpt strip_tac >> gvs[]) >>
+  Induct >> simp[] >> rpt gen_tac >>
+  simp[Abbr `advance`, pairTheory.UNCURRY] >>
+  qmatch_goalsub_abbrev_tac `REVERSE (SND (SND (SND visited)))` >>
+  PairCases_on `visited` >> fs[markerTheory.Abbrev_def] >>
+  strip_tac >> first_x_assum drule >> strip_tac >>
+  qpat_x_assum `_ = FOLDL (load_elim_visit_inst _ _ _ _ _) _ _`
+    (mp_tac o MATCH_MP le_visit_body_list o SYM) >>
+  strip_tac >> gvs[] >>
+  qexists_tac `(h with bb_instructions := REVERSE visited3)::out` >>
+  simp[Abbr `related`, pairTheory.UNCURRY] >>
+  metis_tac[]
+QED
+
+
+Theorem le_collected_blocks_related:
+  collect_phi_actions su m ctx cfg result original fn = (actions,su',blocks) ==>
+  LIST_REL (\bb b. b.bb_label = bb.bb_label /\
+    LIST_REL (\i j. i = j \/ ?graph selected ll.
+      j = load_elim_inst (ctx with lctx_dfg := graph) selected ll i)
+      bb.bb_instructions b.bb_instructions) fn.fn_blocks blocks
+Proof
+  strip_tac >> drule le_collected_block_bodies >>
+  disch_then (fn th => irule LIST_REL_mono >> irule_at Any th) >>
+  rpt gen_tac >> BETA_TAC >> strip_tac >> simp[] >>
+  rename1 `LIST_REL _ (MAPi _ (DROP _ bb.bb_instructions)) tail` >>
+  qmatch_asmsub_abbrev_tac `DROP omitted bb.bb_instructions` >>
+  qabbrev_tac `prefix = TAKE omitted bb.bb_instructions` >>
+  qabbrev_tac `suffix = DROP omitted bb.bb_instructions` >>
+  `bb.bb_instructions = prefix ++ suffix` by simp[Abbr `prefix`, Abbr `suffix`] >>
+  qpat_x_assum `bb.bb_instructions = _` (fn th => CONV_TAC (LAND_CONV (REWR_CONV th))) >>
+  irule LIST_REL_APPEND_suff >> conj_tac
+  >- simp[LIST_REL_EL_EQN] >>
+  fs[LIST_REL_EL_EQN, LENGTH_MAPi, EL_MAPi, pairTheory.UNCURRY] >> metis_tac[]
+QED

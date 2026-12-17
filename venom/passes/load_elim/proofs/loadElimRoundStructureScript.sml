@@ -1,6 +1,6 @@
 Theory loadElimRoundStructure
 Ancestors
-  loadElimPrependIndex loadElimTargetWrites loadElimOriginHelpers
+  loadElimOriginHelpers
   loadElimDefs loadElimKeyShapeInvariant passSharedDefs passTransform
   analysisSimDefs passSimulationDefs passSimulationProps cfgDefs venomInst venomExecSemantics
   list rich_list indexedLists ctxLookupAgreeHelpers
@@ -119,19 +119,118 @@ Proof
   simp[le_prepend_bb_succs, analysis_block_transform_prepend_def]
 QED
 
+Theorem le_round_blocks:
+  collect_phi_actions su (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst))
+    ctx g result original fn = (actions,su',blocks) ==>
+  LIST_REL (\bb b. b.bb_label = bb.bb_label /\
+    ?tail. b.bb_instructions = phis_for_block actions bb.bb_label ++ tail /\
+      LIST_REL (\i j. i = j \/ ?graph selected ll.
+        j = load_elim_inst (ctx with lctx_dfg := graph) selected ll i)
+        bb.bb_instructions tail)
+    fn.fn_blocks (FST (load_elim_one su ctx g result original fn)).fn_blocks
+Proof
+  strip_tac >> simp[load_elim_one_def, function_map_transform_def, LIST_REL_MAP2] >>
+  drule le_collected_blocks_related >>
+  disch_then (fn th => irule LIST_REL_mono >> irule_at Any th) >>
+  rpt gen_tac >> BETA_TAC >>
+  simp[load_elim_block_def, load_phi_prepend_def] >> metis_tac[]
+QED
+
+Triviality le_round_body_successors:
+  LIST_REL (\i j. get_successors j = get_successors i) xs ys ==>
+  (case ys of [] => [] | _ => get_successors (LAST ys)) =
+  (case xs of [] => [] | _ => get_successors (LAST xs))
+Proof
+  Cases_on `xs` >> Cases_on `ys` >> simp[LIST_REL_EL_EQN, LAST_EL] >>
+  strip_tac >> Cases_on `t'` >> gvs[] >>
+  first_x_assum irule >> simp[]
+QED
+
+Triviality le_round_block_successors:
+  le_configured_context ctx /\
+  b.bb_instructions = prefix ++ tail /\
+  EVERY (\i. i.inst_opcode = PHI) prefix /\
+  LIST_REL (\i j. i = j \/ ?graph selected ll.
+    j = load_elim_inst (ctx with lctx_dfg := graph) selected ll i)
+    bb.bb_instructions tail ==>
+  bb_succs b = bb_succs bb
+Proof
+  strip_tac >>
+  `LIST_REL (\i j. get_successors j = get_successors i) bb.bb_instructions tail` by
+    (irule LIST_REL_mono >>
+     qpat_x_assum `LIST_REL _ _ _` (irule_at Any) >>
+     rpt gen_tac >> BETA_TAC >> strip_tac >> simp[] >>
+     irule le_configured_inst_successors >>
+     fs[le_configured_context_def]) >>
+  drule le_round_body_successors >>
+  Cases_on `tail`
+  >- (fs[] >> drule le_phi_list_successors >>
+      Cases_on `prefix` >> simp[bb_succs_def]) >>
+  `LAST (prefix ++ h::t) = LAST (h::t)` by simp[LAST_APPEND_NOT_NIL] >>
+  Cases_on `prefix ++ h::t` >> Cases_on `bb.bb_instructions` >>
+  fs[bb_succs_def]
+QED
+
+Triviality le_cfg_of_related_blocks:
+  LIST_REL (\bb b. b.bb_label = bb.bb_label /\ bb_succs b = bb_succs bb)
+    fn.fn_blocks fn'.fn_blocks ==>
+  cfg_analyze fn' = cfg_analyze fn
+Proof
+  strip_tac >>
+  `MAP (\bb. bb.bb_label) fn'.fn_blocks = MAP (\bb. bb.bb_label) fn.fn_blocks /\
+   MAP (\bb. (bb.bb_label,bb_succs bb)) fn'.fn_blocks =
+   MAP (\bb. (bb.bb_label,bb_succs bb)) fn.fn_blocks` by
+    fs[LIST_REL_EL_EQN, LIST_EQ_REWRITE, EL_MAP] >>
+  `!bbs succs. build_preds bbs succs =
+    FOLDL (\m lbl.
+      FOLDR (\succ m2. m2 |+ (succ,
+        ordered_set_insert lbl (fmap_lookup_list m2 succ)))
+        m (fmap_lookup_list succs lbl))
+      (FOLDL (\m lbl. m |+ (lbl,[])) FEMPTY (MAP (\bb. bb.bb_label) bbs))
+      (MAP (\bb. bb.bb_label) bbs)` by
+    simp[build_preds_def, init_preds_def, FOLDL_MAP, combinTheory.o_DEF] >>
+  `!bbs. build_succs bbs =
+    FOLDL (\m entry. m |+ entry)
+      (FOLDL (\m lbl. m |+ (lbl,[])) FEMPTY (MAP (\bb. bb.bb_label) bbs))
+      (MAP (\bb. (bb.bb_label,bb_succs bb)) bbs)` by
+    simp[build_succs_def, init_succs_def, FOLDL_MAP, combinTheory.o_DEF] >>
+  `!succs. build_preds fn'.fn_blocks succs = build_preds fn.fn_blocks succs` by simp[] >>
+  `build_succs fn'.fn_blocks = build_succs fn.fn_blocks` by simp[] >>
+  qpat_x_assum `!bbs succs. build_preds bbs succs = _` kall_tac >>
+  qpat_x_assum `!bbs. build_succs bbs = _` kall_tac >>
+  simp[cfg_analyze_def, entry_block_def] >>
+  Cases_on `fn.fn_blocks` >> Cases_on `fn'.fn_blocks` >> fs[]
+QED
+
 Theorem le_round_cfg:
   le_configured_context ctx ==>
-  cfg_analyze (load_elim_one ctx g fn) = cfg_analyze fn
+  cfg_analyze (FST (load_elim_one su ctx g result original fn)) = cfg_analyze fn
 Proof
-  simp[load_elim_one_def, le_prepend_cfg]
+  strip_tac >> irule le_cfg_of_related_blocks >>
+  qabbrev_tac `collected = collect_phi_actions su
+    (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn` >>
+  PairCases_on `collected` >> fs[markerTheory.Abbrev_def] >>
+  qpat_x_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
+    (fn th => irule LIST_REL_mono >>
+              irule_at Any (MATCH_MP le_round_blocks (SYM th))) >>
+  rpt gen_tac >> BETA_TAC >> strip_tac >> simp[] >>
+  irule le_round_block_successors >>
+  qexistsl_tac [`ctx`, `phis_for_block collected0 x.bb_label`, `tail`] >>
+  simp[phis_for_block_def, EVERY_MAP, EVERY_FILTER]
 QED
 
 Theorem le_round_entry:
-  fn_entry_label (load_elim_one ctx g fn) = fn_entry_label fn
+  fn_entry_label (FST (load_elim_one su ctx g result original fn)) = fn_entry_label fn
 Proof
-  simp[load_elim_one_def, analysis_function_transform_prepend_def,
-       function_map_transform_def, fn_entry_label_def, entry_block_def] >>
-  Cases_on `fn.fn_blocks` >> simp[analysis_block_transform_prepend_def]
+  qabbrev_tac `collected = collect_phi_actions su
+    (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn` >>
+  PairCases_on `collected` >> fs[markerTheory.Abbrev_def] >>
+  qpat_x_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
+    (mp_tac o MATCH_MP le_round_blocks o SYM) >>
+  simp[fn_entry_label_def, entry_block_def] >>
+  Cases_on `fn.fn_blocks` >>
+  Cases_on `(FST (load_elim_one su ctx g result original fn)).fn_blocks` >>
+  simp[]
 QED
 
 Theorem le_prepend_no_memtop:
@@ -168,7 +267,21 @@ QED
 Theorem le_round_no_memtop:
   le_configured_context ctx /\
   EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts fn) ==>
-  EVERY (\i. i.inst_opcode <> MEMTOP) (fn_insts (load_elim_one ctx g fn))
+  EVERY (\i. i.inst_opcode <> MEMTOP)
+    (fn_insts (FST (load_elim_one su ctx g result original fn)))
 Proof
-  simp[load_elim_one_def, le_prepend_function_no_memtop]
+  strip_tac >>
+  qabbrev_tac `collected = collect_phi_actions su
+    (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst)) ctx g result original fn` >>
+  PairCases_on `collected` >> fs[markerTheory.Abbrev_def] >>
+  qpat_x_assum `_ = collect_phi_actions _ _ _ _ _ _ _`
+    (mp_tac o MATCH_MP le_round_blocks o SYM) >>
+  fs[fn_insts_def, fn_insts_EVERY_block] >> strip_tac >>
+  fs[EVERY_MEM] >>
+  rpt strip_tac >>
+  drule_all LIST_REL_MEM_IMP_R >> strip_tac >> gvs[] >>
+  qpat_x_assum `!bb. MEM bb _ ==> _` drule >> strip_tac
+  >- (drule phis_for_block_member >> strip_tac >> gvs[]) >>
+  drule_all LIST_REL_MEM_IMP_R >> strip_tac >> gvs[] >>
+  metis_tac[le_inst_no_memtop]
 QED
