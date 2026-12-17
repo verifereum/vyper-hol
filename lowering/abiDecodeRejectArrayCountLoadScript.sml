@@ -231,8 +231,7 @@ Theorem malformed_dynarray_short_head_outcome:
   max_count < dimword (:256) /\ max_count*stride < 2 ** 254 /\ hi_off < src_off+32 /\
   lookup_var src s = SOME (n2w (b+src_off)) /\
   lookup_var hi s = SOME (n2w (b+hi_off)) /\
-  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM src i.inst_outputs) /\
-  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM hi i.inst_outputs) /\
+  ~retpc_var func src /\ ~retpc_var func hi /\
   op_taint tn (Var src) = {} /\ op_taint tn (Var hi) = {} /\
   ~s.vs_halted /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
@@ -265,14 +264,6 @@ Proof
      `lookup_block s.vs_current_bb func.fn_blocks = SOME blk` by
        (irule MEM_lookup_block >> fs[fn_labels_def]) >>
      metis_tac[optionTheory.SOME_11]) >>
-  `!v. (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM v i.inst_outputs) ==>
-       ~retpc_var func v` by
-    (gen_tac >> strip_tac >> strip_tac >>
-     qpat_assum `retpc_shape_ok func`
-       (mp_tac o Q.SPECL [`i`,`v`] o cj 3 o REWRITE_RULE [retpc_shape_ok_def]) >>
-     simp[]) >>
-  `~retpc_var func src /\ ~retpc_var func hi` by
-    (conj_tac >> first_x_assum irule >> metis_tac[]) >>
   `anchored_before bb.bb_instructions (LENGTH sa.cs_current_insts)
      (LENGTH sa.cs_current_insts+7) hi` by
     (qpat_assum `s.vs_inst_idx = _` (fn idx =>
@@ -390,8 +381,7 @@ Theorem malformed_dynarray_readable_head_revert:
   max_count < dimword (:256) /\ max_count*stride < 2 ** 254 /\
   abi_decode_ptr_window G tn s src (n2w (b+src_off)) (hi_off-src_off) /\
   lookup_var hi s = SOME (n2w (b+hi_off)) /\ b+src_off+32 <= s.vs_alloca_next /\
-  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM src i.inst_outputs) /\
-  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM hi i.inst_outputs) /\
+  ~retpc_var func src /\ ~retpc_var func hi /\
   op_taint tn (Var hi) = {} /\ ~s.vs_halted /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   n = w2n (mload (b+src_off) s) /\
@@ -475,14 +465,6 @@ Resume malformed_dynarray_readable_head_revert[after_load]:
     (map_every qx_gen_tac [`arg`,`opinst`] >> strip_tac >> strip_tac >>
      qpat_assum `retpc_shape_ok func`
        (mp_tac o Q.SPECL [`opinst`,`arg`] o cj 3 o REWRITE_RULE [retpc_shape_ok_def]) >> fs[]) >>
-  `~retpc_var func src /\ ~retpc_var func hi` by
-    (conj_tac >> qpat_assum `!v i. MEM i (fn_insts func) /\ _ ==> ~retpc_var func v` irule
-     >- (qpat_assum `?i. MEM i (fn_insts func) /\ _ /\ MEM src i.inst_outputs`
-           (qx_choose_then `producer` strip_assume_tac) >>
-         qexists_tac `producer` >> simp[])
-     >> qpat_assum `?i. MEM i (fn_insts func) /\ _ /\ MEM hi i.inst_outputs`
-          (qx_choose_then `producer` strip_assume_tac) >>
-     qexists_tac `producer` >> simp[]) >>
   `~retpc_var func count_var` by
     (first_x_assum irule >>
      qexists_tac `mk_inst load_id MLOAD [Var src] [count_var]` >>
@@ -545,8 +527,7 @@ Theorem malformed_dynarray_head_load_outcome:
   max_count < dimword (:256) /\ max_count*stride < 2 ** 254 /\
   abi_decode_ptr_window G tn s src (n2w (b+src_off)) (hi_off-src_off) /\
   lookup_var hi s = SOME (n2w (b+hi_off)) /\ b+hi_off <= s.vs_alloca_next /\
-  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM src i.inst_outputs) /\
-  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM hi i.inst_outputs) /\
+  ~retpc_var func src /\ ~retpc_var func hi /\
   op_taint tn (Var hi) = {} /\ ~s.vs_halted /\ allocas_from lo s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   n = w2n (mload (b+src_off) s) ==>

@@ -10,7 +10,7 @@ Ancestors
   abiDecodeRejectBulkDomain abiMalformedAggregateFirstBadChild
   abiDecoderRecursiveArray abiMalformedBoundedContract abiDecoderCoherence
   abiMalformedRecursiveInterface valueEncodingProps fragGasOriginPtr
-  abiDecoderReentry exprLowering contractABI vyperABI vyperTypeSystem words list arithmetic
+  abiDecoderReentry unitShapeDefs exprLowering contractABI vyperABI vyperTypeSystem words list arithmetic
 
 (* Notation for the selected arm of malformed_aggregate_first_bad_child. *)
 val abi_view = ``\a q. if is_dynamic a then DROP q (xs:word8 list)
@@ -166,6 +166,14 @@ Proof
   qabbrev_tac `n = w2n (mload (B+p) s)` >>
   `n = w2n (mload (B+p) s) /\ B+L <= s.vs_alloca_next` by
     (simp[Abbr `n`] >> decide_tac) >>
+  `!v. (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM v i.inst_outputs) ==>
+       ~retpc_var func v` by
+    (gen_tac >> strip_tac >> strip_tac >>
+     qpat_assum `retpc_shape_ok func`
+       (mp_tac o Q.SPECL [`i`,`v`] o cj 3 o REWRITE_RULE [retpc_shape_ok_def]) >>
+     simp[]) >>
+  `~retpc_var func src /\ ~retpc_var func hi` by
+    (conj_tac >> first_x_assum irule >> metis_tac[]) >>
   drule_all malformed_dynarray_head_load_outcome >>
   disch_then (qspec_then `PG`
     (DISJ_CASES_THEN2 (fn th => disj1_tac >> ACCEPT_TAC th) STRIP_ASSUME_TAC)) >>
