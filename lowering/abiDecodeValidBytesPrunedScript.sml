@@ -178,7 +178,7 @@ Proof
   fs[Abbr `R`, Abbr `u`, lookup_var_def, op_taint_def]
 QED
 
-Theorem allocated_bytes_add[local]:
+Theorem allocated_bytes_add:
   emit_op ADD [Var src;off] sa = (op,sb) /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ fresh_vars_wrt sa s /\
@@ -255,7 +255,7 @@ Proof
   irule freshWritesTheory.not_fresh_at_mono >> qexists_tac `sa` >> simp[]
 QED
 
-Theorem allocated_bytes_guard[local]:
+Theorem allocated_bytes_guard:
   abi_decode_le_guard (Var ep) (Var hi) sa = ((),sb) /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\ fresh_vars_wrt sa s /\
   eval_operand (Var ep) s = SOME q /\ eval_operand (Var hi) s = SOME h /\
@@ -303,7 +303,7 @@ Proof
   fs[lookup_var_def, fresh_vars_wrt_def, venom_state_component_equality]
 QED
 
-Theorem allocated_bytes_prefix_append[local]:
+Theorem allocated_bytes_prefix_append:
   inst_extends sa sm /\ inst_extends sm sb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   t.vs_inst_idx = LENGTH sm.cs_current_insts /\ u.vs_inst_idx = LENGTH sb.cs_current_insts /\
