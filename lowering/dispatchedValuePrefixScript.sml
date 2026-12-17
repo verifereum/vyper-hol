@@ -1,6 +1,6 @@
 (* Installed nonpayable dispatch rejection, independent of source selection. *)
 Theory dispatchedValuePrefix
-Ancestors entryPrefixPtr fragGasOrigin fragGasPathMem fragGasSeqMem gasCount memSafeRun
+Ancestors entryChecksPtr runtimeBodyStartDefs entryPrefixPtr fragGasOrigin fragGasPathMem fragGasSeqMem gasCount memSafeRun
   instMemFrontier unitTransformDefs contextCodegenRel codegenRel entryValueRevertPtr entryDispatchPtr moduleLoweringProps moduleLowering
   compileEnv loweringStateRelDefs emitHelper fragExec ptrSafeRun ptrDiscipline
   venomExecSemantics venomInst venomState list finite_map words
@@ -183,4 +183,74 @@ Proof
   qexists_tac `preabort` >> conj_tac >- metis_tac[vars_pc_only_trans] >>
   irule gas_path_mem_zero_origin >> simp[] >>
   metis_tac[gas_path_mem_then, arithmeticTheory.ADD_CLAUSES]
+QED
+
+Theorem installed_linear_value_reject:
+  compile_linear_dispatch_prefix fallback st = (mid,ds) /\
+  linear_runtime_fallback_open selectors packages fallback mid ds fb_st /\
+  fn_has_code st ds fn /\ fn_has_code st fb_st fn /\
+  EVERY (\(sel,lbl). sel < 2 ** 32) selectors /\
+  EVERY (\p. IS_SOME (ALOOKUP packages (SND p))) selectors /\
+  LENGTH ss.vs_call_ctx.cc_calldata < dimword (:256) /\
+  fresh_vars_wrt st ss /\ ~ss.vs_halted /\
+  ss.vs_current_bb = st.cs_current_bb /\
+  ss.vs_inst_idx = 0 /\ st.cs_current_insts = [] /\
+  allocas_from lo ss /\ (ctx_has_dalloca ctx ==> allocas_below_fmp ss) /\
+  (!l b. lookup_block l fn.fn_blocks = SOME b ==> phi_prefix_length b.bb_instructions = 0) /\
+  ss.vs_call_ctx.cc_callvalue <> 0w /\
+  compile_entry_checks min_cds F opened = ((),checked) /\
+  fn_has_code opened checked fn /\ ~block_is_terminated opened /\
+  opened.cs_current_insts = [] /\
+  opened.cs_current_bb =
+    linear_dispatch_target ss.vs_call_ctx.cc_calldata selectors fallback ==>
+  (?preabort. vars_pc_only ss preabort /\
+    !explicit. gas_origin_path T explicit ctx fn ss []
+      (Abort Revert_abort (revert_state (set_returndata [] preabort)))) /\
+  !D PG G tn fuel. ptr_safe_blocks D lo fuel ctx fn PG G tn ss
+Proof
+  strip_tac >>
+  `ss.vs_inst_idx = LENGTH st.cs_current_insts` by simp[] >>
+  `!PG G tn. ?tt G' tn'.
+     gas_path_mem ctx fn ss 0 (OK tt) /\ vars_pc_only ss tt /\
+     tt.vs_current_bb = opened.cs_current_bb /\ tt.vs_inst_idx = 0 /\
+     ~tt.vs_halted /\
+     (!D. (!fuel. ptr_safe_blocks D lo fuel ctx fn PG G' tn' tt) ==>
+       !fuel. ptr_safe_run D lo fuel ctx fn PG G tn ss)` by
+    (rpt gen_tac >>
+     drule_all linear_runtime_dispatch_ptr_endpoint >>
+     disch_then (qspecl_then [`tn`, `PG`, `G`] mp_tac) >>
+     disch_then (qx_choosel_then [`tt`, `G'`, `tn'`, `fin`] strip_assume_tac) >>
+     qexistsl_tac [`tt`, `G'`, `tn'`] >> simp[]) >>
+  conj_tac
+  >- (qpat_assum `!PG G tn. ?tt G' tn'. _`
+        (qspecl_then [`[]`, `FEMPTY`, `entry_taint`] strip_assume_tac) >>
+      `tt.vs_call_ctx = ss.vs_call_ctx` by metis_tac[vars_pc_only_fields] >>
+      `tt.vs_call_ctx.cc_callvalue <> 0w` by simp[] >>
+      drule_all installed_check_reject_mem >>
+      disch_then (qspec_then `ctx` strip_assume_tac) >>
+      qexists_tac `preabort` >> conj_tac >- (irule vars_pc_only_trans >> qexists_tac `tt` >> simp[]) >>
+      gen_tac >> irule gas_path_mem_zero_origin >> simp[] >>
+      drule_all gas_path_mem_then >> simp[]) >>
+  rpt gen_tac >> irule ptr_safe_blocks_nonphi_run >>
+  reverse conj_tac
+  >- (drule_all compile_linear_dispatch_prefix_layout >> strip_tac >> gvs[mk_inst_def]) >>
+  qpat_assum `!PG G tn. ?tt G' tn'. _`
+    (qspecl_then [`PG`, `G`, `tn`] strip_assume_tac) >>
+  `tt.vs_call_ctx = ss.vs_call_ctx` by metis_tac[vars_pc_only_fields] >>
+  `tt.vs_allocas = ss.vs_allocas /\ tt.vs_fmp = ss.vs_fmp /\
+   tt.vs_initial_fmp = ss.vs_initial_fmp` by
+    fs[vars_pc_only_def, venom_state_component_equality] >>
+  `(allocas_from lo tt <=> allocas_from lo ss) /\
+   (allocas_below_fmp tt <=> allocas_below_fmp ss)` by
+    (PURE_REWRITE_TAC[allocas_from_def, allocas_below_fmp_def] >>
+     PURE_ASM_REWRITE_TAC[] >> simp[]) >>
+  `allocas_from lo tt /\ (ctx_has_dalloca ctx ==> allocas_below_fmp tt)` by
+    asm_rewrite_tac[] >>
+  qpat_assum `!D. _ ==> !fuel. ptr_safe_run D _ fuel _ _ _ _ _ _`
+    (qspec_then `D` irule) >>
+  irule ptr_safe_blocks_nonphi_run >>
+  reverse conj_tac
+  >- (drule_all compile_entry_checks_nonpayable_head >> strip_tac >> gvs[]) >>
+  irule compile_entry_checks_value_revert_ptr_safe >> simp[] >>
+  qexistsl_tac [`min_cds`, `opened`, `checked`] >> simp[]
 QED

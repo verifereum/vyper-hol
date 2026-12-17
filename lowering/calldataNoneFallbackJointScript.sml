@@ -2,7 +2,8 @@
 Theory calldataNoneFallbackJoint
 Ancestors entryDispatchRevert entrySourcePackages entryRejectCode defaultDispatchRouting
   entryValueRevertPtr vyperLoweringCorrect vyperCompiler
-  entryDispatchProps entryDispatchPtr compileVyper vyperCalldata
+  entryDispatchProps entryDispatchPtr compileVyper vyperCalldata runtimeBodyStartDefs
+  acceptedContextPhi
   loweringShapeProps loweringShapeDefs moduleLowering moduleLoweringProps
   compileEnv emitHelperProps fragExec contextCodegenRel venomInst venomState
   venomExecSemantics venomWf ptrSafeRun ptrDiscipline fragGasOriginPtr
@@ -48,7 +49,7 @@ Theorem none_fallback_entry_joint:
         (vs with <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                    vs_inst_idx := 0|>) entry_taint = entry_taint
 Proof
-  rpt gen_tac >> strip_tac >>
+  rpt gen_tac >> disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
   drule lower_vyper_runtime_unit_context_entry >> strip_tac >>
   rename1 `venomInst$lookup_function "__entry" _ = SOME func` >>
   drule_all lower_runtime_default_free_packages >> strip_tac >>
@@ -59,7 +60,7 @@ Proof
   `fb = NONE` by simp[package_fallback_fn_def, set_fallback_package_target_def] >>
   qpat_x_assum `fb = NONE` SUBST_ALL_TAC >>
   drule_all run_lowering_fallback_revert_code >>
-  disch_then (qx_choosel_then [`fallback`, `label_st`, `dispatch_st`,
+  disch_then (qx_choosel_then [`fallback`, `label_st`, `mid`, `dispatch_st`,
        `checks`, `entry_end`] strip_assume_tac) >>
   qabbrev_tac `ss = vs with <|vs_prev_bb := NONE;
     vs_current_bb := "__entry"; vs_inst_idx := 0|>` >>
@@ -78,12 +79,25 @@ Proof
   `linear_dispatch_target ss.vs_call_ctx.cc_calldata
      (MAP (\(sel,lbl,z). (sel,lbl)) sels) fallback = fallback` by
     (simp[Abbr `ss`] >> irule default_raw_fallback_target >> simp[]) >>
-  drule linear_dispatch_fallback_revert_joint >>
-  disch_then (qspecl_then [`entry_taint`, `ss`, `entry_end`, `checks`] mp_tac) >>
-  disch_then (qspecl_then [`0`, `func`, `unit.cu_context`] mp_tac) >>
-  disch_then (qspecl_then [`[]`, `FEMPTY`] mp_tac) >>
-  (impl_tac >- simp[Abbr `ss`]) >> strip_tac >>
-  drule_all compile_selector_dispatch_linear_layout >> strip_tac >>
+  `EVERY (\p. IS_SOME (ALOOKUP exts (SND p)))
+    (MAP (\(sel,lbl,z). (sel,lbl)) sels)` by
+    simp[source_linear_selectors_have_packages] >>
+  `!lbl bb. lookup_block lbl func.fn_blocks = SOME bb ==>
+     phi_prefix_length bb.bb_instructions = 0` by
+    (rpt strip_tac >> drule_all lower_vyper_runtime_unit_block_phi >> simp[]) >>
+  qpat_assum `linear_runtime_dispatch_prefix _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [linear_runtime_dispatch_prefix_def]) >>
+  `ss.vs_allocas = FEMPTY /\ ss.vs_alloca_next = 0` by
+    fs[Abbr `ss`, initial_venom_state_rel_def] >>
+  mp_tac (Q.INST [`fallback` |-> `fallback`, `st` |-> `label_st`,
+    `ds` |-> `dispatch_st`, `mid` |-> `mid`,
+    `selectors` |-> `MAP (\(sel,lbl,z). (sel,lbl)) (sels:(num # string # bool) list)`, `packages` |-> `exts`,
+    `sa` |-> `checks`, `sb` |-> `entry_end`, `ss` |-> `ss`, `fn` |-> `func`,
+    `ctx` |-> `unit.cu_context`, `PG` |-> `[]`, `G` |-> `FEMPTY`,
+    `tn` |-> `entry_taint`] linear_runtime_fallback_revert_joint) >>
+  impl_tac >- (gvs[Abbr `ss`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choosel_then [`s`, `G'`, `tn'`] strip_assume_tac) >>
+  drule_all compile_linear_dispatch_prefix_layout >> strip_tac >>
   `phi_prefix_length b0.bb_instructions = 0 /\
    entry_prov func ss FEMPTY = FEMPTY /\
    entry_taint_vars func ss entry_taint = entry_taint` by
@@ -91,5 +105,8 @@ Proof
      gvs[get_instruction_def, mk_inst_def, phi_prefix_length_def,
        entry_prov_def, entry_taint_vars_def, phis_prov_def, phis_taint_def,
        Abbr `ss`]) >>
-  qexistsl_tac [`func`, `s`, `G'`, `tn'`] >> simp[] >> metis_tac[]
+  qexistsl_tac [`func`, `s`, `G'`, `tn'`] >> simp[] >>
+  qexists_tac `b0` >> simp[] >>
+  qpat_assum `lookup_block label_st.cs_current_bb _ = SOME b0`
+    (ACCEPT_TAC o REWRITE_RULE [ASSUME ``label_st.cs_current_bb = "__entry"``])
 QED

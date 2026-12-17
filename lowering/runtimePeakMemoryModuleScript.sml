@@ -40,19 +40,42 @@ Proof
   windows_tac [compile_abi_arg_ptr_guard_def]
 QED
 
+Theorem dalloca_windows_register_abi_arg:
+  opc <> DALLOCA ==>
+  preserves_dalloca_windows window
+    (compile_register_abi_arg ce name prim dyn info mem_sz off opc hi adj)
+Proof
+  strip_tac >>
+  simp[compile_register_abi_arg_def] >>
+  windows_tac [compile_abi_arg_ptr_guard_def]
+QED
+
 Theorem dalloca_windows_register_positional_args:
   !args ce off. preserves_dalloca_windows window (compile_register_positional_args ce args off)
 Proof
   Induct >> simp[compile_register_positional_args_def, dalloca_windows_return] >>
   rpt gen_tac >> PairCases_on `h` >>
-  simp[compile_register_positional_args_def] >> windows_tac [dalloca_windows_decode_args]
+  simp[compile_register_positional_args_def] >> windows_tac [dalloca_windows_register_abi_arg]
+QED
+
+Theorem dalloca_windows_linear_dispatch_prefix:
+  preserves_dalloca_windows window (compile_linear_dispatch_prefix label)
+Proof
+  simp[compile_linear_dispatch_prefix_def] >> windows_tac []
+QED
+
+Theorem dalloca_windows_selector_case:
+  preserves_dalloca_windows window m ==>
+  preserves_dalloca_windows window (compile_selector_case mid sel label m)
+Proof
+  strip_tac >> simp[compile_selector_case_def] >> windows_tac []
 QED
 
 Theorem dalloca_windows_selector_checks:
   !sels mid. preserves_dalloca_windows window (compile_selector_checks mid sels)
 Proof
   Induct >> simp[compile_selector_checks_def, dalloca_windows_return] >>
-  Cases >> simp[compile_selector_checks_def] >> windows_tac []
+  Cases >> simp[compile_selector_checks_def] >> windows_tac [dalloca_windows_selector_case]
 QED
 
 Theorem dalloca_windows_emit_data_section[local]:
@@ -68,7 +91,7 @@ Theorem dalloca_windows_dispatch:
 Proof
   simp[compile_selector_dispatch_linear_def, compile_selector_dispatch_sparse_def,
        compile_selector_dispatch_dense_def, emit_dense_data_sections_def] >>
-  rpt conj_tac >> windows_tac [dalloca_windows_selector_checks,
+  rpt conj_tac >> windows_tac [dalloca_windows_selector_checks, dalloca_windows_linear_dispatch_prefix,
       dalloca_windows_emit_data_section, sortingTheory.QSORT_DEF,
       emit_dense_data_sections_def]
 QED

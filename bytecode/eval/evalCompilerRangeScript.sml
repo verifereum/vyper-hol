@@ -46,15 +46,15 @@ Theorem range_nonliteral_operands_checked:
   FILTER (\opc. opc = SUB \/ opc = ASSERT)
     (range_test_opcodes (BaseT (UintT 256))
       (Literal (BaseT (UintT 256)) (IntL 0))
-      (Name (BaseT (UintT 256)) "x") 0) = [SUB; ASSERT; ASSERT] /\
+      (Name (BaseT (UintT 256)) "x") 0) = [ASSERT; ASSERT; SUB] /\
   FILTER (\opc. opc = SUB \/ opc = ASSERT)
     (range_test_opcodes (BaseT (UintT 256))
       (Name (BaseT (UintT 256)) "x")
-      (Literal (BaseT (UintT 256)) (IntL 3)) 3) = [SUB; ASSERT; ASSERT] /\
+      (Literal (BaseT (UintT 256)) (IntL 3)) 3) = [ASSERT; ASSERT; SUB] /\
   FILTER (\opc. opc = SUB \/ opc = ASSERT)
     (range_test_opcodes (BaseT (IntT 256))
       (Name (BaseT (IntT 256)) "x")
-      (Name (BaseT (IntT 256)) "x") 0) = [SUB; ASSERT; ASSERT] /\
+      (Name (BaseT (IntT 256)) "x") 0) = [ASSERT; ASSERT; SUB] /\
   MEM SGT (range_test_opcodes (BaseT (IntT 256))
       (Name (BaseT (IntT 256)) "x")
       (Name (BaseT (IntT 256)) "x") 0)
@@ -106,7 +106,7 @@ Theorem range_empty_endpoint_checked:
   FILTER (\opc. opc = SUB \/ opc = ASSERT)
     (range_test_opcodes (BaseT (UintT 256))
       (TypeBuiltin (BaseT (UintT 256)) Empty (BaseT (UintT 256)) [])
-      (Literal (BaseT (UintT 256)) (IntL 2)) 1) = [SUB; ASSERT; ASSERT]
+      (Literal (BaseT (UintT 256)) (IntL 2)) 1) = [ASSERT; ASSERT; SUB]
 Proof
   EVAL_TAC
 QED

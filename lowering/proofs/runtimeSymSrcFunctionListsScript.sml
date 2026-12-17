@@ -43,6 +43,26 @@ Proof
   disch_then drule_all >> simp[]
 QED
 
+Theorem runtime_sym_external_fn_bodies_from_body:
+  !xs.
+    (!package s u s'. MEM package xs /\ EVERY P (state_insts s) /\
+       compile_external_fn_body (SND package) s = (u,s') ==> EVERY P (state_insts s')) ==>
+    !s u s'. EVERY P (state_insts s) /\
+      compile_external_fn_bodies xs s = (u,s') ==>
+      EVERY P (state_insts s')
+Proof
+  Induct >- simp[compile_external_fn_bodies_def, comp_return_def] >>
+  gen_tac >> Cases_on `h` >> strip_tac >> rpt gen_tac >>
+  simp[compile_external_fn_bodies_def, comp_ignore_bind_def, comp_bind_def] >>
+  pairarg_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
+  imp_res_tac runtime_sym_new_block_result >> gvs[] >>
+  `EVERY P (state_insts cs'')` by
+    (first_assum (qspec_then `(q,r)` mp_tac) >> simp[] >>
+     disch_then (drule_at (Pat `compile_external_fn_body _ _ = _`)) >> simp[]) >>
+  first_x_assum (drule_at (Pat `compile_external_fn_bodies _ _ = _`)) >>
+  simp[] >> metis_tac[]
+QED
+
 Theorem runtime_sym_external_fn_bodies:
   !xs.
     EVERY (\(lbl,ce,args,cds,payable,nr,key,trans,view,body,rt).
@@ -59,7 +79,8 @@ Proof
   Induct
   >- simp[compile_external_fn_bodies_def, comp_return_def] >>
   gen_tac >> PairCases_on `h` >> rpt strip_tac >>
-  gvs[compile_external_fn_bodies_def, comp_ignore_bind_def, comp_bind_def] >>
+  gvs[compile_external_fn_bodies_def, compile_external_fn_body_def,
+      comp_ignore_bind_def, comp_bind_assoc, comp_bind_def] >>
   pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >>
   pairarg_tac >> gvs[] >>
   `EVERY P (state_insts cs')` by
