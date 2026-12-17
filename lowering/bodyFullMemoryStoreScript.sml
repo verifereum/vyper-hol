@@ -4,7 +4,7 @@ Ancestors
   bodyFullMemoryCopy typedCopyOriginPtr typedMemoryCopy
   memoryLayoutDefs memoryLayoutSource memoryLayoutRel memoryValueEncoding
   context compileEnv bodyPtrDefs fragGasOriginPtr
-  valueEncoding valueEncodingDefs venomState
+  valueEncoding valueEncodingDefs venomState exprSimLayoutTransport
 
 Theorem body_full_memory_store_path:
   compile_store_memory cenv (Var xs) (Var xd) dty sty sa = ((),sb) /\
@@ -52,7 +52,7 @@ Theorem body_full_memory_store_path:
       op_taint tf (Var x) = op_taint tn (Var x))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  Cases_on `(dty = sty \/ tuple_memory_layout_eq dty sty) /\ ~is_bytestring_type dty`
+  Cases_on `same_memory_layout cenv sty dty /\ ~is_bytestring_type dty`
   >- suspend "flat" >>
   `is_bytestring_type dty ==> is_bytestring_type sty` by
     metis_tac[typed_copy_bytestring_source] >>
@@ -71,12 +71,13 @@ QED
 Resume body_full_memory_store_path[flat]:
   `compile_copy_memory (Var xd) (Var xs) (type_memory_size dtv) sa = ((),sb)` by
     gvs[compile_store_memory_def] >>
-  `tuple_memory_layout_eq dty sty ==>
-    memory_layout_key dty = memory_layout_key sty` by
-    (Cases_on `dty` >> Cases_on `sty` >>
-     simp[tuple_memory_layout_eq_def,memory_layout_key_tuple]) >>
-  `memory_layout_key dty = memory_layout_key sty` by metis_tac[] >>
-  `memory_layout_rel dtv stv` by metis_tac[memory_layout_key_evaluated] >>
+  `!ty tv. evaluate_type tenv ty = SOME tv ==>
+    type_memory_bytes cenv ty = type_memory_size tv` by
+    (rpt strip_tac >> irule typed_copy_memory_size >>
+     qexists_tac `tenv` >> simp[] >> metis_tac[]) >>
+  `memory_layout_rel dtv stv` by
+    (fs[vyperTypeSystemTheory.type_widens_to_def] >>
+     metis_tac[compatible_memory_layout_rel, vyperTypeSystemTheory.arg_type_fits_refl]) >>
   `type_memory_size dtv = type_memory_size stv` by fs[memory_layout_rel_def] >>
   `!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
     val_in_memory dtv v (w2n sw) mem` by

@@ -71,6 +71,15 @@ End
 
 (* ===== Per-mcopy Transform ===== *)
 
+(* Pinned copy_forwarding.py:86–92 blocks dynamic allocations.
+   ricf_try_forward requires an ALLOCA destination. *)
+Definition ricf_dynamic_source_def:
+  ricf_dynamic_source (ctx : icf_ctx) src_op <=>
+    case bp_ptr_from_op ctx.icf_bp src_op of
+      SOME p => allocation_is_dynamic ctx.icf_dfg (ptr_base p)
+    | NONE => F
+End
+
 (* Try to forward a single mcopy instruction.
    Matches Python _try_forward_readonly_copy.
 
@@ -121,6 +130,8 @@ Definition ricf_try_forward_def:
                  else
                  let actual_idxs = MAP THE invoke_idxs in
                  if EXISTS (\idx. idx < copy_idx) actual_idxs then NONE
+                 else
+                 if ricf_dynamic_source ctx src_op then NONE
                  else
                  (* Check no source clobber *)
                  if icf_has_src_clobber ctx.icf_dfg ctx.icf_aliases ctx.icf_bp

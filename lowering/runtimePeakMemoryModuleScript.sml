@@ -132,5 +132,6 @@ Proof
   rpt gen_tac >> PairCases_on `h` >>
   simp[compile_init_kwargs_def] >> rpt strip_tac >>
   windows_tac [compile_abi_arg_ptr_guard_def, dalloca_windows_lower_value,
-               dalloca_windows_store_bytestring] >> metis_tac[]
+               dalloca_windows_store_bytestring,
+               dalloca_windows_store_memory_typed] >> metis_tac[]
 QED

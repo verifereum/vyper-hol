@@ -1,10 +1,11 @@
 Theory concretizePtrKillIdentity
 Ancestors
   concretizePtrRuntimeTotality concretizePtrActivationSupport
-  concretizePtrRootCover concretizePtrSingletonSite concretizePtrKillProbe
+  concretizePtrRootCover concretizePtrKillProbe
   concretizePtrProductionCoverage concretizeAnalysisScanCoverage
   concretizePtrBPOrigins concretizePtrClosure concretizePtrFrameOrigins
-  concretizePtrRuntimeOrigins
+  concretizePtrRuntimeOrigins concretizeAnalysisBoundary
+  staticLayoutAllocatorProofs frameAllocationHistory
   concretizeMemLocDefs concretizeAnalysisRoots concretizeAnalysisExclusiveSources
   pointerConfinedDefs pointerClosure
   ptrDiscipline o1PassContract venomWf cfgWf cfgAnalysisProps basePtrDefs
@@ -23,15 +24,19 @@ Proof
 QED
 
 Theorem ptr_base_write_pure_local:
-  fn_ptr_ok P fn /\ ptr_bp_origins fn bp /\
+  fn_ptr_ok P fn /\ wf_function fn /\ ptr_bp_origins fn bp /\
   MEM inst (fn_insts fn) /\ mem_write_ops inst = SOME ops /\
-  ops.iao_ofst = Var v /\ find_base_allocas bp (Var v) = [Allocation aid] ==>
+  ops.iao_ofst = Var v /\ find_base_allocas (ml_static_ptrs (dfg_build_function fn) bp) (Var v) = [Allocation aid] ==>
   v IN (pointer_derived_vars fn (alloca_roots fn) DIFF
         pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn))
 Proof
   strip_tac >>
-  `?off. MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp v)` by
-    metis_tac[ptr_find_base_member, MEM] >>
+  `~allocation_is_dynamic (dfg_build_function fn) (Allocation aid) /\
+   ?off. MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp v)` by
+    (qpat_assum `find_base_allocas _ _ = [_]`
+       (mp_tac o AP_TERM ``MEM (Allocation aid)``) >>
+     simp[ptr_find_base_member, ml_static_ptrs_lookup, MEM_FILTER, ptr_base_def] >>
+     metis_tac[]) >>
   `v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn aid)` by
     metis_tac[ptr_bp_origins_def] >>
   `FINITE (alloca_roots fn)` by
@@ -40,16 +45,18 @@ Proof
   `pointer_derived_vars fn (ptr_bp_alloc_roots fn aid) SUBSET
     pointer_derived_vars fn (alloca_roots fn)` by
     (irule ptr_derived_mono >> simp[ptr_bp_alloc_roots_finite] >>
-     simp[SUBSET_DEF, ptr_bp_alloc_roots_def, alloca_roots_def] >> metis_tac[]) >>
+     metis_tac[ptr_bp_alloc_roots_static]) >>
   fs[fn_ptr_ok_def, SUBSET_DEF] >> metis_tac[]
 QED
 
 Theorem ptr_covered_base_write_site:
-  fn_ptr_ok P fn /\ ptr_bp_origins fn bp /\
+  fn_ptr_ok P fn /\ wf_function fn /\ ptr_bp_origins fn bp /\
   (!bid u. u IN pointer_derived_vars fn (ptr_bp_alloc_roots fn bid) ==>
     ?off. MEM (Ptr (Allocation bid) off) (bp_get_ptrs bp u)) /\
   MEM inst (fn_insts fn) /\ mem_write_ops inst = SOME ops /\
-  ops.iao_ofst = Var v /\ find_base_allocas bp (Var v) = [Allocation aid] /\
+  ops.iao_ofst = Var v /\ find_base_allocas (ml_static_ptrs (dfg_build_function fn) bp) (Var v) = [Allocation aid] /\
+  (!bid. FLOOKUP A bid = SOME site ==>
+    ~allocation_is_dynamic (dfg_build_function fn) (Allocation bid)) /\
   v IN pointer_derived_vars fn (ptr_frame_site_roots dyn fn A PG site) /\
   (!r. r IN ptr_frame_site_roots dyn fn A PG site ==>
     (?bid. FLOOKUP A bid = SOME site /\ r IN ptr_bp_alloc_roots fn bid) \/
@@ -70,8 +77,11 @@ Proof
       `v IN pointer_derived_vars fn (ptr_bp_alloc_roots fn bid)` by
         fs[SUBSET_DEF] >>
       `?off. MEM (Ptr (Allocation bid) off) (bp_get_ptrs bp v)` by metis_tac[] >>
-      `MEM (Allocation bid) (find_base_allocas bp (Var v))` by
-        metis_tac[ptr_find_base_member] >> gvs[]) >>
+      `MEM (Allocation bid)
+         (find_base_allocas (ml_static_ptrs (dfg_build_function fn) bp) (Var v))` by
+        (simp[ptr_find_base_member, ml_static_ptrs_lookup, MEM_FILTER, ptr_base_def] >>
+         metis_tac[]) >>
+      gvs[]) >>
   `pointer_derived_vars fn {r} SUBSET
      pointer_derived_vars fn (ptr_roots P fn DIFF alloca_roots fn)` by
     (irule ptr_derived_mono >> simp[ptr_roots_finite, SUBSET_DEF]) >>
@@ -84,10 +94,11 @@ Theorem ptr_reachable_base_write_identity_static:
   EVERY fn_inst_wf ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
   ptr_discipline lo ctx vs /\
-  wf_function fn /\ all_reachable fn /\
+  wf_function fn /\ all_reachable fn /\ pre_fmp_syntax_ok fn /\
   ptr_bp_origins fn (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
   MEM inst (fn_insts fn) /\ mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
-  find_base_allocas (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn)
+  find_base_allocas (ml_static_ptrs (dfg_build_function fn)
+    (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn))
     (Var v) = [Allocation aid] /\ lookup_var v s = SOME w ==>
   ?site. FLOOKUP G v = SOME site /\ FLOOKUP s.vs_allocas aid = SOME site
 Proof
@@ -101,6 +112,12 @@ Proof
   `?site. FLOOKUP G v = SOME site` by
     metis_tac[ptr_reachable_pure_local_totality_static, write_offset_observed] >>
   qexists `site` >> simp[] >>
+  `!bid. FLOOKUP s.vs_allocas bid = SOME site ==>
+    ~allocation_is_dynamic (dfg_build_function fn) (Allocation bid)` by
+    (gen_tac >> strip_tac >> PairCases_on `site` >>
+     `vs.vs_allocas = FEMPTY` by fs[unitTransformDefsTheory.o1_initial_state_ok_def] >>
+     drule_all frame_reachable_current_allocation_syntax >> strip_tac >>
+     metis_tac[alloca_inst_not_dynamic]) >>
   `ptr_site_supported
     (pointer_derived_vars fn
       (ptr_frame_site_roots (dyn_floor ctx vs) fn s.vs_allocas PG site)) G site` by
@@ -121,24 +138,6 @@ Proof
   fs[ptr_site_supported_def] >> metis_tac[]
 QED
 
-Theorem ptr_reachable_base_write_identity:
-  frame_reachable vs ctx stk PG G tn fn inst s /\ o1_run_state_ok vs /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY ssa_form ctx.ctx_functions /\
-  EVERY fn_inst_wf ctx.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
-  ptr_discipline lo ctx vs /\
-  wf_function fn /\ all_reachable fn /\
-  ptr_bp_origins fn (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
-  MEM inst (fn_insts fn) /\ mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
-  find_base_allocas (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn)
-    (Var v) = [Allocation aid] /\ lookup_var v s = SOME w ==>
-  ?site. FLOOKUP G v = SOME site /\ FLOOKUP s.vs_allocas aid = SOME site
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_reachable_base_write_identity_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
-QED
-
 Theorem evaluated_member[local]:
   !operands vals. eval_operands operands s = SOME vals ==>
   !op. MEM op operands ==> ?w. eval_operand op s = SOME w
@@ -153,11 +152,12 @@ Theorem ptr_reachable_successful_kill_identity_static:
   EVERY fn_inst_wf ctx.ctx_functions /\
   EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
   ptr_discipline lo ctx vs /\
-  wf_function fn /\ all_reachable fn /\
+  wf_function fn /\ all_reachable fn /\ pre_fmp_syntax_ok fn /\
   ptr_bp_origins fn (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
   MEM inst (fn_insts fn) /\
   ptr_ml_can_kill (Allocation aid)
-    (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) sizes inst /\
+    (ml_static_ptrs (dfg_build_function fn)
+      (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn)) sizes inst /\
   step_inst fuel ctx inst s = OK s' ==>
   ?ops v w site. mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
     lookup_var v s = SOME w /\ FLOOKUP G v = SOME site /\
@@ -173,27 +173,6 @@ Proof
     metis_tac[evaluated_member, eval_operand_def] >>
   drule_all ptr_reachable_base_write_identity_static >> strip_tac >>
   metis_tac[]
-QED
-
-Theorem ptr_reachable_successful_kill_identity:
-  frame_reachable vs ctx stk PG G tn fn inst s /\ o1_run_state_ok vs /\
-  EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY ssa_form ctx.ctx_functions /\
-  EVERY fn_inst_wf ctx.ctx_functions /\
-  EVERY (\f. EVERY inst_wf (fn_insts f)) ctx.ctx_functions /\
-  ptr_discipline lo ctx vs /\
-  wf_function fn /\ all_reachable fn /\
-  ptr_bp_origins fn (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) /\
-  MEM inst (fn_insts fn) /\
-  ptr_ml_can_kill (Allocation aid)
-    (bp_analyze_fuel (concretize_memloc_fuel fn) (cfg_analyze fn) fn) sizes inst /\
-  step_inst fuel ctx inst s = OK s' ==>
-  ?ops v w site. mem_write_ops inst = SOME ops /\ ops.iao_ofst = Var v /\
-    lookup_var v s = SOME w /\ FLOOKUP G v = SOME site /\
-    FLOOKUP s.vs_allocas aid = SOME site
-Proof
-  rpt gen_tac >> mp_tac (SPEC_ALL ptr_reachable_successful_kill_identity_static) >>
-  pure_rewrite_tac[o1PassContractTheory.o1_run_state_ok_def] >>
-  tautLib.TAUT_TAC
 QED
 
 (* This boundary establishes allocation identity, not production size

@@ -285,7 +285,7 @@ Theorem mm_local_representative_static_bounds[local]:
   is = bb.bb_instructions /\
   gs = (scan_block phase_dfg Mem2Mem bb).ss_flushed /\
   h = phi_prefix_length is /\ h <= r /\ r < LENGTH is /\ MEM g gs /\
-  rep_of_group is g = SOME ((EL r is).inst_id,g) /\ eom < dimword (:256) /\
+  rep_of_group is g = SOME ((EL r is).inst_id,g) /\
   (!q. h <= q /\ q <= r ==> (H q).vs_inst_idx = q /\
     (H q).vs_current_bb = bb.bb_label /\
     mm_mem_ok L eom ctx (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks)
@@ -512,7 +512,6 @@ Theorem mm_local_mem2mem_safe_prefix_execution[local]:
   (!i. mm_zero_write (fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks) i ==>
     mm_zero_write fn' i) /\
   FLAT (MAP chunk (TAKE h is)) = TAKE h is /\
-  eom < dimword (:256) /\
   state_equiv excluded (H h with vs_inst_idx := h) t0 ==>
   ?t. mm_local_safe_exec_prefix (mm_mem_ok L eom ctx fn') fuel ctx (FLAT (MAP chunk (TAKE (n-h) (DROP h is)))) t0 t /\
     mm_local_cut is gs H n excluded (h + LENGTH (FLAT (MAP chunk
@@ -616,7 +615,9 @@ Proof
     (qx_gen_tac `g` >> strip_tac >>
      `MEM g gs /\ rep_of_group is g = SOME ((EL r is).inst_id,g)` by
         metis_tac[mm_local_copy_rep_lookup] >>
-     drule_all mm_local_representative_finite_bounds >> strip_tac >>
+     `g.cg_dst < dimword (:256) /\ g.cg_src < dimword (:256) /\
+       g.cg_length < dimword (:256)` by
+       metis_tac[mm_local_representative_finite_bounds] >>
      drule_all mm_local_representative_static_bounds >> simp[]) >>
   `mm_local_safe_exec_prefix (mm_mem_ok L eom ctx fn') fuel ctx frag t u` by
     (mp_tac (Q.INST [`i` |-> `EL r (is:instruction list)`, `chunk` |-> `frag`,
@@ -660,7 +661,6 @@ Theorem mm_local_mem2mem_post_phi_trace:
   state_equiv excluded s t0 /\
   fn = fn0 with fn_blocks := LUPDATE bb index fn0.fn_blocks /\
   fn' = fn0 with fn_blocks := LUPDATE bb' index fn0.fn_blocks /\
-  eom < dimword (:256) /\
   EVERY (\((p,d',id),f,i,t). p = [] ==> mm_mem_ok L eom ctx f i t)
     (trace_block [] d fuel ctx fn bb s) /\
   ~(?err. exec_block fuel ctx bb s = Error err) ==>

@@ -7,13 +7,14 @@ Ancestors
   frameJointTransition frameOriginHistory frameActivationCache o1PassContract
   concretizeAnalysisPastUse concretizeAnalysisUsedDemand concretizePtrOrdering
   frameDemandTaint frameJointRevert frameOriginReachable frameAllocationOwnership frameDemandOwnership
-  ptrDiscipline unitTransformDefs venomWf venomInst finite_map list pred_set enumeral arithmetic
+  concretizeAnalysisRuntimeItems dfgDefs concretizeMemLocDefs ptrDiscipline unitTransformDefs venomWf venomInst finite_map list pred_set enumeral arithmetic
 
 Theorem concretize_untainted_owner_read_liveat_headroom_static:
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
   layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ n <= j /\ j <= LENGTH es /\
@@ -25,7 +26,8 @@ Theorem concretize_untainted_owner_read_liveat_headroom_static:
   b <= byte /\ byte < b + sz /\
   activation_location (EL n (q0::qs)) d owner p /\
   o1_walk_view rpolicy 2 C' owner observed /\
-  bp = bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner /\
+  bp = ml_static_ptrs (dfg_build_function owner)
+    (bp_analyze_fuel (concretize_memloc_fuel owner) (cfg_analyze owner) owner) /\
   sizes = (\a. if context_alloca_size owner
     (imported_mems_used observed.cu_context owner) a = 0 then NONE
     else SOME (context_alloca_size owner (imported_mems_used observed.cu_context owner) a)) /\
@@ -57,6 +59,8 @@ Resume concretize_untainted_owner_read_liveat_headroom_static[local]:
     (irule joint_activation_cache_byte_unique >>
      conj_tac >- (qexists_tac `byte` >> simp[]) >>
      goal_assum (drule_at (Pat `joint_config_reachable _ _ _`)) >> simp[]) >>
+  `pre_fmp_syntax_ok current` by
+    (drule_all activation_cache_source_owner >> metis_tac[EVERY_MEM]) >>
   gvs[] >> irule concretize_untainted_local_read_liveat_at_location_headroom_static >>
   goal_assum (drule_at (Pat `ml_iterate_fuel _ _ _ _ _ _ _ _ _ = _`)) >>
   goal_assum (drule_at (Pat `joint_trace _ _ _ _ _ _`)) >>
@@ -95,6 +99,7 @@ Theorem concretize_untainted_owner_read_liveset_headroom_static:
     (o1_walk_view rpolicy 2) C C' /\ o1_ctx_shape C /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   callee_first names C.ctx_functions /\ ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\
   EVERY ssa_form C.ctx_functions /\ EVERY fn_defs_reach_uses C.ctx_functions /\
   layout_cut_safe D lo ncut vs0 C q /\ EVERY all_reachable C.ctx_functions /\
   joint_trace vs0 C q0 es qs q /\ n <= j /\ j <= LENGTH es /\
@@ -130,7 +135,8 @@ Proof
      fs[EVERY_EL] >> metis_tac[]) >>
   `wf_function owner /\ all_reachable owner` by
     gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
-  `?la us. ml_iterate_fuel (concretize_memloc_fuel owner) bp
+  `?la us. ml_iterate_fuel (concretize_memloc_fuel owner)
+    (ml_static_ptrs (dfg_build_function owner) bp)
     (\nm. incr_ssort alloc_to (MAP FST (callee_mems_used observed.cu_context nm)))
     (\a. if context_alloca_size owner (imported_mems_used observed.cu_context owner) a = 0
          then NONE else SOME (context_alloca_size owner (imported_mems_used observed.cu_context owner) a))

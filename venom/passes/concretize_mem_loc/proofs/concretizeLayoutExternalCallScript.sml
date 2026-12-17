@@ -243,9 +243,9 @@ QED
 
 Theorem ext_call_success_envelope[local]:
   exec_ext_call inst s (gas:bytes32) (addr:bytes32) (value:bytes32)
-    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) is_static = OK post ==>
+    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) call_static = OK post ==>
   ?out w p. inst.inst_outputs = [out] /\
-    consume_call_outcome (venom_call_request s addr value off sz is_static with
+    consume_call_outcome (venom_call_request s addr value off sz call_static with
       cr_gas := SOME (w2n gas))
       (w2n ro) (w2n rs) s = (w,p) /\ post = update_var out w p
 Proof
@@ -256,7 +256,7 @@ QED
 
 Theorem concretize_ext_call_observation:
   MEM inst.inst_opcode [CALL; STATICCALL] /\
-  is_static = (inst.inst_opcode = STATICCALL \/ s.vs_call_ctx.cc_static) /\
+  call_static = (inst.inst_opcode = STATICCALL \/ s.vs_call_ctx.cc_static) /\
   concretize_local_obs s t /\ concretize_supplement D tn s t /\
   s.vs_call_ctx.cc_static = t.vs_call_ctx.cc_static /\
   tn.t_stor SUBSET D.d_stor s.vs_call_ctx.cc_address
@@ -265,8 +265,8 @@ Theorem concretize_ext_call_observation:
       (s.vs_transient s.vs_call_ctx.cc_address) /\
   read_memory (w2n off) (w2n sz) s = read_memory (w2n (offT:bytes32)) (w2n sz) t /\
   exec_ext_call inst s (gas:bytes32) (addr:bytes32) (value:bytes32)
-    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) is_static = OK post ==>
-  ?post'. exec_ext_call inst t gas addr value (offT:bytes32) sz (roT:bytes32) rs is_static = OK post' /\
+    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) call_static = OK post ==>
+  ?post'. exec_ext_call inst t gas addr value (offT:bytes32) sz (roT:bytes32) rs call_static = OK post' /\
     concretize_local_obs post post' /\
     concretize_supplement D (step_taint inst s post tn) post post' /\
     (?out w. inst.inst_outputs = [out] /\
@@ -276,9 +276,9 @@ Proof
   strip_tac >>
   `s.vs_outcomes <> []` by
     (CCONTR_TAC >> gvs[exec_ext_call_def, AllCaseEqs()]) >>
-  qabbrev_tac `rq = venom_call_request s addr value off sz is_static with
+  qabbrev_tac `rq = venom_call_request s addr value off sz call_static with
     cr_gas := SOME (w2n gas)` >>
-  qabbrev_tac `rqT = venom_call_request t addr value offT sz is_static with
+  qabbrev_tac `rqT = venom_call_request t addr value offT sz call_static with
     cr_gas := SOME (w2n gas)` >>
   `rq.cr_accounts = s.vs_accounts /\ rqT.cr_accounts = t.vs_accounts /\
    rq.cr_tStorage = s.vs_transient /\ rqT.cr_tStorage = t.vs_transient /\
@@ -314,7 +314,7 @@ QED
 
 Theorem ext_call_execution_fields:
   exec_ext_call inst s (gas:bytes32) (addr:bytes32) (value:bytes32)
-    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) is_static = OK post ==>
+    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) call_static = OK post ==>
   ?out w. inst.inst_outputs = [out] /\ (w = 0w \/ w = 1w) /\
     post.vs_vars = (update_var out w s).vs_vars /\
     post.vs_memory = (write_memory_with_expansion (w2n ro)
@@ -340,7 +340,7 @@ QED
 
 Theorem ext_call_memory[local]:
   exec_ext_call inst s (gas:bytes32) (addr:bytes32) (value:bytes32)
-    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) is_static = OK post ==>
+    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) call_static = OK post ==>
   post.vs_memory = (write_memory_with_expansion (w2n ro)
     (TAKE (w2n rs) post.vs_returndata) s).vs_memory
 Proof
@@ -351,7 +351,7 @@ QED
 
 Theorem concretize_ext_call_local_execution:
   MEM inst.inst_opcode [CALL; STATICCALL] /\
-  is_static = (inst.inst_opcode = STATICCALL \/ s.vs_call_ctx.cc_static) /\
+  call_static = (inst.inst_opcode = STATICCALL \/ s.vs_call_ctx.cc_static) /\
   local_rel (\u. F) (guarded_ptr Opaque L rv)
     (guarded_bytes Opaque rv tn) R concretize_local_obs s t /\
   concretize_supplement D tn s t /\
@@ -362,7 +362,7 @@ Theorem concretize_ext_call_local_execution:
       (s.vs_transient s.vs_call_ctx.cc_address) /\
   read_memory (w2n off) (w2n sz) s = read_memory (w2n (offT:bytes32)) (w2n sz) t /\
   exec_ext_call inst s (gas:bytes32) (addr:bytes32) (value:bytes32)
-    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) is_static = OK post /\
+    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) call_static = OK post /\
   (!a b. next a b /\ w2n ro <= a /\
      a < w2n ro + LENGTH (TAKE (w2n rs) post.vs_returndata) ==>
      b = w2n (roT:bytes32) + (a-w2n ro)) /\
@@ -370,7 +370,7 @@ Theorem concretize_ext_call_local_execution:
      a < w2n ro + LENGTH (TAKE (w2n rs) post.vs_returndata)) ==>
      R a b /\ ~(w2n roT <= b /\
        b < w2n roT + LENGTH (TAKE (w2n rs) post.vs_returndata))) ==>
-  ?post'. exec_ext_call inst t gas addr value offT sz roT rs is_static = OK post' /\
+  ?post'. exec_ext_call inst t gas addr value offT sz roT rs call_static = OK post' /\
     local_rel (\u. F) (guarded_ptr Opaque L (origin_set rv inst.inst_outputs NONE))
       (guarded_bytes Opaque (origin_set rv inst.inst_outputs NONE) (step_taint inst s post tn))
       next concretize_local_obs post post' /\
@@ -378,7 +378,7 @@ Theorem concretize_ext_call_local_execution:
 Proof
   strip_tac >>
   `concretize_local_obs s t` by metis_tac[local_rel_observation] >>
-  `?post'. exec_ext_call inst t gas addr value offT sz roT rs is_static = OK post' /\
+  `?post'. exec_ext_call inst t gas addr value offT sz roT rs call_static = OK post' /\
     concretize_local_obs post post' /\
     concretize_supplement D (step_taint inst s post tn) post post' /\
     (?out w. inst.inst_outputs = [out] /\
@@ -510,7 +510,7 @@ QED
 (* Every successful call appends its request. *)
 Theorem ext_call_execution_request_growth:
   exec_ext_call inst s (gas:bytes32) (addr:bytes32) (value:bytes32)
-    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) is_static = OK post ==>
+    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) call_static = OK post ==>
   LENGTH s.vs_requests < LENGTH post.vs_requests
 Proof
   strip_tac >> drule ext_call_success_envelope >> strip_tac >>
@@ -524,17 +524,17 @@ QED
 
 Theorem ext_call_execution_taint_masks:
   MEM inst.inst_opcode [CALL; STATICCALL] /\
-  is_static = (inst.inst_opcode = STATICCALL \/ s.vs_call_ctx.cc_static) /\
+  call_static = (inst.inst_opcode = STATICCALL \/ s.vs_call_ctx.cc_static) /\
   exec_ext_call inst s (gas:bytes32) (addr:bytes32) (value:bytes32)
-    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) is_static = OK post ==>
+    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) call_static = OK post ==>
   (step_taint inst s post tn).t_stor =
-    (if ~is_static /\
-        ~computed_precompile (venom_call_request s addr value off sz is_static) /\
+    (if ~call_static /\
+        ~computed_precompile (venom_call_request s addr value off sz call_static) /\
         s.vs_outcomes <> [] /\ (HD s.vs_outcomes).co_success
      then {} else tn.t_stor) /\
   (step_taint inst s post tn).t_trans =
-    (if ~is_static /\
-        ~computed_precompile (venom_call_request s addr value off sz is_static) /\
+    (if ~call_static /\
+        ~computed_precompile (venom_call_request s addr value off sz call_static) /\
         s.vs_outcomes <> [] /\ (HD s.vs_outcomes).co_success
      then {} else tn.t_trans)
 Proof
@@ -556,13 +556,13 @@ QED
 
 Theorem ext_call_execution_reset_agreement:
   MEM inst.inst_opcode [CALL; STATICCALL] /\
-  is_static = (inst.inst_opcode = STATICCALL \/ s.vs_call_ctx.cc_static) /\
+  call_static = (inst.inst_opcode = STATICCALL \/ s.vs_call_ctx.cc_static) /\
   s.vs_call_ctx.cc_static = t.vs_call_ctx.cc_static /\
   s.vs_outcomes = t.vs_outcomes /\
   read_memory (w2n off) (w2n sz) s = read_memory (w2n offT) (w2n sz) t /\
   exec_ext_call inst s (gas:bytes32) (addr:bytes32) (value:bytes32)
-    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) is_static = OK post /\
-  exec_ext_call inst t gas addr value (offT:bytes32) sz (roT:bytes32) rs is_static = OK post' ==>
+    (off:bytes32) (sz:bytes32) (ro:bytes32) (rs:bytes32) call_static = OK post /\
+  exec_ext_call inst t gas addr value (offT:bytes32) sz (roT:bytes32) rs call_static = OK post' ==>
   ?reset.
     (step_taint inst s post tn).t_stor = (if reset then {} else tn.t_stor) /\
     (step_taint inst t post' un).t_stor = (if reset then {} else un.t_stor) /\
@@ -570,17 +570,17 @@ Theorem ext_call_execution_reset_agreement:
     (step_taint inst t post' un).t_trans = (if reset then {} else un.t_trans)
 Proof
   strip_tac >>
-  `computed_precompile (venom_call_request s addr value off sz is_static) =
-   computed_precompile (venom_call_request t addr value offT sz is_static)` by
+  `computed_precompile (venom_call_request s addr value off sz call_static) =
+   computed_precompile (venom_call_request t addr value offT sz call_static)` by
     simp[computed_precompile_def, venom_call_request_def] >>
-  `is_static = (inst.inst_opcode = STATICCALL \/ t.vs_call_ctx.cc_static)` by
+  `call_static = (inst.inst_opcode = STATICCALL \/ t.vs_call_ctx.cc_static)` by
     metis_tac[] >>
   drule_all ext_call_execution_taint_masks >>
   disch_then (qspec_then `un` strip_assume_tac) >>
   rev_drule_all ext_call_execution_taint_masks >>
   disch_then (qspec_then `tn` strip_assume_tac) >>
-  qexists_tac `~is_static /\
-    ~computed_precompile (venom_call_request s addr value off sz is_static) /\
+  qexists_tac `~call_static /\
+    ~computed_precompile (venom_call_request s addr value off sz call_static) /\
     s.vs_outcomes <> [] /\ (HD s.vs_outcomes).co_success` >> simp[]
 QED
 
@@ -590,7 +590,8 @@ Theorem concretize_ext_call_local_complete_headroom_static:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ (o1_initial_state_ok vs0 /\ vs0.vs_fmp = vs0.vs_initial_fmp /\ code_layout_valid vs0) /\
   EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\ callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\ callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
@@ -850,7 +851,8 @@ Theorem concretize_ext_call_local_complete:
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\
   ctx_inst_ids_distinct C /\ o1_run_state_ok vs0 /\
   EVERY wf_function C.ctx_functions /\
-  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\ callee_first names C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\
+  vs0.vs_allocas = FEMPTY /\ layout_cut_safe D lo ncut vs0 C q /\ callee_first names C.ctx_functions /\ EVERY pre_fmp_syntax_ok C.ctx_functions /\
+  EVERY ssa_form C.ctx_functions /\
   EVERY fn_defs_reach_uses C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
   (ctx_has_dalloca C ==>
      ?eom. max_live_eom C' = SOME eom /\ eom <= w2n vs0.vs_initial_fmp) /\
