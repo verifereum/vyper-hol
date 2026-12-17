@@ -105,8 +105,10 @@ fun exempt_lam_padded lam =
 
 fun with_padded_exemption c =
   case find_terms is_cut_lam c of
-      [_] => changed c (map_matching is_cut_lam exempt_lam_padded c)
-    | lams => raise Fail ("cut predicates found: " ^ Int.toString (length lams));
+      [] => raise Fail "no cut predicate"
+    | lams =>
+        (print ("cut predicates padded: " ^ Int.toString (length lams) ^ "\n");
+         changed c (map_matching is_cut_lam exempt_lam_padded c));
 
 (* The core's GAS-ahead premise, agreement where a reading is left
    (reserved_gas_agree_budget's first conjunct), at the event key of the
@@ -1533,19 +1535,26 @@ val () = if List.all (fn c => is_const (fst (strip_comb c)))
    invariant, the static prefix as today (without ctx_abort_rq), and the
    halting-create excuse on the real state.  The static-only label
    hypothesis is asked only of a static frame. *)
-val pipeline_excuse_case_text = ``
-  (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
-     mem_inv (\ctx fn inst s. create_halt_exempt (lowered_mem_fact eom ctx) fn s \/
-                              lowered_mem_fact eom ctx fn inst s)
-       out.po_unit.cu_context vs_out) /\
-  !n. terminates (run_context n unit.cu_context vs_in) ==>
-    ?u. run_context n unit.cu_context vs_in = Abort ExHalt_abort u /\
-        (oversized_create_abort unit.cu_context (Abort ExHalt_abort u) \/
+(* The one excuse: the exempting invariant on the compiled run, and the
+   source run's halt at a create, oversized or with no outcome left. *)
+fun halt_line C vs = ``
+  !n. terminates (run_context n ^C ^vs) ==>
+    ?u. run_context n ^C ^vs = Abort ExHalt_abort u /\
+        (oversized_create_abort ^C (Abort ExHalt_abort u) \/
          u.vs_outcomes = [] /\ ~u.vs_call_ctx.cc_static /\
-         ?fn bb inst. MEM fn unit.cu_context.ctx_functions /\
+         ?fn bb inst. MEM fn ^C.ctx_functions /\
            lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
            get_instruction bb u.vs_inst_idx = SOME inst /\
            MEM inst.inst_opcode [CREATE; CREATE2])``;
+
+fun real_excuse C' vs' C vs = ``
+  (?eom. max_live_eom ^C' = SOME eom /\
+     mem_inv (\ctx fn inst s. create_halt_exempt (lowered_mem_fact eom ctx) fn s \/
+                              lowered_mem_fact eom ctx fn inst s) ^C' ^vs') /\
+  ^(halt_line C vs)``;
+
+val pipeline_excuse_case_text =
+  real_excuse ``out.po_unit.cu_context`` ``vs_out:venom_state`` ``unit.cu_context`` ``vs_in:venom_state``;
 
 val pipeline_hyps_text = ``
   o1_source_unit_ok unit /\
@@ -1568,18 +1577,21 @@ val source_facts_text = ``
   mem_inv dload_offset_ok unit.cu_context vs_in /\
   mem_inv dload_headroom_ok unit.cu_context vs_in``;
 
+val inv_or_static_text = ``
+  o1_lowered_inv out.po_unit.cu_context vs_out \/
+  (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
+     mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
+               lowered_mem_fact eom ctx fn inst s) out.po_unit.cu_context vs_out) /\
+  !fuel. terminates (run_context fuel unit.cu_context vs_in) ==>
+         ?u. run_context fuel unit.cu_context vs_in = Abort ExHalt_abort u``;
+
 val kept_pipeline_correct_text = ``
   !D lo rpolicy unit out vs_out fmp.
     o1_pipeline rpolicy unit = SOME out /\ ^pipeline_hyps_text ==>
     ?vs_in. raw_variant fmp vs_in vs_out /\
       (^source_facts_text ==>
        ctx_sim D unit.cu_context out.po_unit.cu_context vs_in vs_out /\
-       (o1_lowered_inv out.po_unit.cu_context vs_out \/
-        (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
-           mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
-                     lowered_mem_fact eom ctx fn inst s) out.po_unit.cu_context vs_out) /\
-        !fuel. terminates (run_context fuel unit.cu_context vs_in) ==>
-               ?u. run_context fuel unit.cu_context vs_in = Abort ExHalt_abort u) \/
+       (^inv_or_static_text) \/
        ^pipeline_excuse_case_text)``;
 
 val merged_run_bounded_text = ``
@@ -1693,33 +1705,9 @@ fun guarded_prem [fnv, instv, tv] [pv, dv] = ``
       [] => 0w
     | r :: _ => r``;
 
-val wave_halt_line = ``
-  !n. terminates (run_context n ^wave_C (^wave_vs' with vs_gas_readings := ^wave_rds)) ==>
-    ?u. run_context n ^wave_C (^wave_vs' with vs_gas_readings := ^wave_rds) = Abort ExHalt_abort u /\
-        (oversized_create_abort ^wave_C (Abort ExHalt_abort u) \/
-         u.vs_outcomes = [] /\ ~u.vs_call_ctx.cc_static /\
-         ?fn bb inst. MEM fn ^wave_C.ctx_functions /\
-           lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
-           get_instruction bb u.vs_inst_idx = SOME inst /\
-           MEM inst.inst_opcode [CREATE; CREATE2])``;
-
-val wave_excuse_real = ``
-  (?eom. max_live_eom ^wave_C' = SOME eom /\
-     mem_inv (\ctx fn inst s. create_halt_exempt (lowered_mem_fact eom ctx) fn s \/
-                              lowered_mem_fact eom ctx fn inst s) ^wave_C' ^wave_vs') /\
-  ^wave_halt_line``;
-
-val wave_excuse_padded = ``
-  (?eom. max_live_eom ^wave_C' = SOME eom /\
-     mem_inv (\ctx fn inst s.
-       lowered_mem_fact eom ctx fn inst s \/
-       ?p d bb. ev_reachable ^wave_orc ^wave_vs' ctx p d fn inst
-                  (s with vs_gas_readings := ^wave_vs'.vs_gas_readings) /\
-         lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-         create_halt_exempt (lowered_mem_fact eom ctx) fn
-           (s with vs_gas_readings := s.vs_gas_readings ++ gas_pad ^wave_orc p d bb s))
-       ^wave_C' ^wave_vs') /\
-  ^wave_halt_line``;
+val wave_src = ``^wave_vs' with vs_gas_readings := ^wave_rds``;
+val wave_halt_line = halt_line wave_C wave_src;
+val wave_excuse_real = real_excuse wave_C' wave_vs' wave_C wave_src;
 
 fun is_inv_case t =
   is_imp_only t andalso is_app_of ``o1_lowered_inv`` (fst (dest_imp t)) andalso
@@ -1734,10 +1722,7 @@ fun wave_text prem excuse =
   in mk_imp (hyps', concl'') end;
 
 val wave_witness_text = wave_text full_prem wave_excuse_real;
-val wave_focus_text = wave_text guarded_prem wave_excuse_padded;
-val () = List.app (uncurry print_text)
-  [("wave statement, witness route", wave_witness_text),
-   ("wave statement, focus route", wave_focus_text)];
+val () = print_text "wave statement, witness route" wave_witness_text;
 
 (* ===== Round 23: the chain invariants with ?pad inside the predicate ===== *)
 val dft_cfg_invariants_padded_text =
@@ -1817,21 +1802,94 @@ val sim_gas_oracle_excuse_text =
     fun is_step t =
       is_imp_only t andalso is_app_of ``o1_lowered_inv`` (fst (dest_imp t)) andalso
       is_app_of ``o1_lowered_inv`` (snd (dest_imp t))
-    val excuse = ``
-      (?eom. max_live_eom ^C' = SOME eom /\
-         mem_inv (\ctx fn inst s. create_halt_exempt (lowered_mem_fact eom ctx) fn s \/
-                                  lowered_mem_fact eom ctx fn inst s) ^C' ^vs') /\
-      !n. terminates (run_context n ^C ^vs) ==>
-        ?u. run_context n ^C ^vs = Abort ExHalt_abort u /\
-            (oversized_create_abort ^C (Abort ExHalt_abort u) \/
-             u.vs_outcomes = [] /\ ~u.vs_call_ctx.cc_static /\
-             ?fn bb inst. MEM fn ^C.ctx_functions /\
-               lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
-               get_instruction bb u.vs_inst_idx = SOME inst /\
-               MEM inst.inst_opcode [CREATE; CREATE2])``
+    val excuse = real_excuse C' vs' C vs
   in
     changed c (map_matching is_step
       (fn t => let val (a, b) = dest_imp t in mk_imp (a, mk_disj (b, excuse)) end) c)
   end;
 
 val () = print_text "dft_ctx_sim_gas_oracle, excuse case (W form)" sim_gas_oracle_excuse_text;
+
+(* ===== Round 25: the pipeline roots, all-dead shape, three cases =====
+   Hypotheses are the kept theorem's without dead_wf D; neither the static
+   case nor the excuse names D, so the plain-named theorem is the root with
+   the quantifiers swapped and the payload line projected away. *)
+val dead_D = var_named pipeline_hyps_text "D";
+val hyps_no_dead_text =
+  list_mk_conj (List.filter (not o aconv ``dead_wf ^dead_D``) (strip_conj pipeline_hyps_text));
+val () = if length (strip_conj hyps_no_dead_text) + 1 = length (strip_conj pipeline_hyps_text)
+         then () else raise Fail "dead_wf D is not exactly one hypothesis";
+
+val sim_fuel_text = ``
+  ctx_sim_fuel (cfg_norm_fuel out.po_unit.cu_context) D
+    unit.cu_context out.po_unit.cu_context vs_in vs_out``;
+val payload_text = ``
+  !fuel post. run_context fuel unit.cu_context vs_in = Abort Revert_abort post ==>
+    ?tpost. run_context (cfg_norm_fuel out.po_unit.cu_context fuel)
+              out.po_unit.cu_context vs_out = Abort Revert_abort tpost /\
+            tpost.vs_returndata = post.vs_returndata``;
+fun three_cases payload =
+  mk_disj (list_mk_conj (sim_fuel_text :: payload @ [inv_or_static_text]), pipeline_excuse_case_text);
+
+(* Correct level: the root, and the plain-named theorem as its corollary. *)
+val pipeline_root_text = ``
+  !lo rpolicy unit out vs_out fmp.
+    o1_pipeline rpolicy unit = SOME out /\ ^hyps_no_dead_text ==>
+    ?vs_in. raw_variant fmp vs_in vs_out /\
+      !D. dead_wf D ==> (^source_facts_text ==> ^(three_cases [payload_text]))``;
+val pipeline_plain_fuel_text = ``
+  !D lo rpolicy unit out vs_out fmp.
+    o1_pipeline rpolicy unit = SOME out /\ ^pipeline_hyps_text ==>
+    ?vs_in. raw_variant fmp vs_in vs_out /\
+      (^source_facts_text ==> ^(three_cases []))``;
+
+(* Compose level: the stage-facts root over the walk, same cases. *)
+val state_facts_text =
+  list_mk_conj (List.filter (fn c => tmem ``vs_out:venom_state`` (free_vars c) andalso
+                                     not (is_app_of ``fmp_variant_room`` c))
+                            (strip_conj hyps_no_dead_text));
+val stage_facts_root_text = ``
+  run_venom_pipeline mem_ok calling_ok post_ok rpolicy o1_pipeline_spec unit = SOME out /\
+  o1_source_unit_ok unit /\ unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit ==>
+  o1_ctx_shape out.po_unit.cu_context /\
+  entry_fn_first out.po_unit.cu_context /\
+  !fmp vs_out. ^state_facts_text ==>
+    ?vs_in. raw_variant fmp vs_in vs_out /\
+      !D. dead_wf D ==>
+        (o1_pre_walk_inv D unit.cu_context vs_in /\
+         fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out ==>
+         ^(three_cases [payload_text]))``;
+
+val () = if List.exists (fn t => tmem dead_D (free_vars t))
+              [inv_or_static_text, pipeline_excuse_case_text]
+         then raise Fail "a case names D" else ();
+val () = if List.all (null o free_vars)
+              [pipeline_root_text, pipeline_plain_fuel_text]
+         then () else raise Fail "a closed root has a free variable";
+val () = List.app (uncurry print_text)
+  [("ROOT pipeline theorem, all-dead, three cases", pipeline_root_text),
+   ("COROLLARY plain-named pipeline theorem, fuel form", pipeline_plain_fuel_text),
+   ("ROOT stage facts over the walk, three cases", stage_facts_root_text),
+   ("state facts", state_facts_text)];
+
+(* ===== Round 25: ?pad below the recording replay, same builder ===== *)
+val selected_request_replay_padded_text =
+  with_direct (var_named (concl focus_finalizer_selected_request_replay_own) "es0")
+    (with_padded_exemption (concl focus_finalizer_selected_request_replay_own));
+val guard_selected_padded_text =
+  with_direct es_var (with_padded_exemption (concl guard_selected_request_replay));
+val consumer_opt_padded_text = with_padded_exemption (concl codegen_request_cut_outcome_opt_own);
+val consumer_identity_padded_text = with_padded_exemption (concl codegen_request_cut_outcome_identity);
+val codegen_outcome_padded_text = with_padded_exemption (concl codegen_request_cut_outcome);
+val () = List.app (uncurry print_text)
+  [("PADDED focus_finalizer_selected_request_replay_own (SIGNED)", selected_request_replay_padded_text),
+   ("PADDED guard_selected_request_replay", guard_selected_padded_text),
+   ("PADDED codegen_request_cut_outcome_opt_own", consumer_opt_padded_text),
+   ("PADDED codegen_request_cut_outcome_identity", consumer_identity_padded_text),
+   ("PADDED codegen_request_cut_outcome (SIGNED)", codegen_outcome_padded_text)];
+
+(* ===== Round 25: the wave, shared statement gets the proof ===== *)
+val () = List.app (uncurry print_text)
+  [("WAVE PROOF TARGET: shared statement", wave_shared_text),
+   ("WAVE COROLLARY W: full agreement in the lift, excuse on the real state", wave_witness_text)];
