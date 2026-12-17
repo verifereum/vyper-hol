@@ -1277,3 +1277,25 @@ val round9_ruled_texts =
    ("stop_size_predicate (other worker's text)", stop_size_predicate),
    ("endpoint discharge of stop_size_predicate", endpoint_stop_size_text)];
 val () = List.app (uncurry print_text) round9_ruled_texts;
+
+(* The endpoint's two pinned walks: E1 at stage 8 (the core's exemption,
+   M := lowered_mem_fact eom C8) and the read's at stage 9 (the trace's RQ and
+   SZ). Nothing equates their RQ and SZ across the cursor pair; pin_runs_agree
+   is one block. Its cross-stage counterpart: *)
+fun pinned_j M rq sz jv = ``\fn i st. ^M fn i st /\
+  (st.vs_inst_idx = ^jv ==>
+     st.vs_requests = ^rq /\ eval_operand (EL 2 i.inst_operands) st = SOME ^sz)``;
+val pin_cross_stage_text = ``
+  cfg_norm_joint_cursors C8 C9 (schedules,current,saved)
+    (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
+    (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
+  lookup_block s8.vs_current_bb fn8.fn_blocks = SOME bb8 /\
+  lookup_block s9.vs_current_bb fn9.fn_blocks = SOME bb9 /\
+  create_halt_run ^(pinned_j ``M8:ir_function -> instruction -> venom_state -> bool``
+                      ``RQ8:call_request list`` ``SZ8:bytes32`` ``j8:num``) fn8 bb8 j8 {}
+    (s8 with vs_outcomes := TAKE n s8.vs_outcomes) /\
+  create_halt_run ^(pinned_j ``M9:ir_function -> instruction -> venom_state -> bool``
+                      ``RQ9:call_request list`` ``SZ9:bytes32`` ``j9:num``) fn9 bb9 j9 {}
+    (s9 with vs_outcomes := TAKE n s9.vs_outcomes) ==>
+  RQ8 = RQ9 /\ SZ8 = SZ9``;
+val () = print_text "pinned walks agree across the stage-8/9 cursor pair" pin_cross_stage_text;
