@@ -9,14 +9,13 @@
  *  - Inside a block the transform turns   ASSERT a; ...; ASSERT b
  *    (a = ISZERO p1, b = ISZERO p2, possibly through ASSIGN chains, and
  *    only ac_is_safe_between instructions in between) into
- *    NOP; ...; t = OR p1 p2; u = ISZERO t; ASSERT u.  t and u are fresh
+ *    ...; t = OR p2 p1; u = ISZERO t; ASSERT u.  t and u are fresh
  *    (outside the supply that covers fn), so on every path the original
  *    passes, the transformed run differs only in fresh variables.
  *  - When the original aborts at the first assert, the transformed run
  *    executes the instructions in between and aborts at the merged assert.
- *    Those instructions have no effects, so the abort states differ only
- *    in variables (execution_equiv UNIV) and in the GAS readings consumed
- *    by a GAS instruction in between (ac_abort_equiv).  The in-between
+ *    The abort relation erases variables, GAS readings and allocation
+ *    bookkeeping (ac_abort_equiv). The in-between
  *    instructions can't fail on an operand in the transformed run: a Var
  *    operand is defined (SSA dominance, below, or an earlier in-between
  *    instruction) and a Label operand is in vs_labels (the premise).
@@ -55,19 +54,21 @@ Ancestors
    agree except on the variables the transform took from the supply.  Halt
    and internal-return states agree on the execution frame, and internal
    returns on their values.  Aborts, reverts included, have the same kind
-   and agree on the execution frame up to the GAS readings, since a GAS read
-   between the two merged asserts still runs in the transformed function
-   after the original has aborted at the first. *)
+   and agree on the execution frame up to GAS readings and allocation
+   bookkeeping, since the transformed function may execute GAS or ALLOCA
+   after the original has aborted at the first assert. *)
 Theorem ac_transform_function_correct:
   !fuel ctx fn su s.
     wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
     ir_supply_covers_fn su fn /\
     (!inst l. MEM inst (fn_insts fn) /\ ac_is_safe_between inst /\
+              inst.inst_opcode <> PHI /\
               MEM (Label l) inst.inst_operands ==> l IN FDOM s.vs_labels) /\
     s.vs_inst_idx = 0 /\ fn_entry_label fn = SOME s.vs_current_bb ==>
     (?e. run_blocks fuel ctx fn s = Error e) \/
     lift_result (state_equiv (ac_fresh_vars su fn)) (execution_equiv UNIV)
-      (\s1 s2. ?gs. execution_equiv UNIV s1 (s2 with vs_gas_readings := gs))
+      (\s1 s2. ?gs al an. execution_equiv UNIV s1
+        (s2 with <| vs_gas_readings := gs; vs_allocas := al; vs_alloca_next := an |>))
       (run_blocks fuel ctx fn s)
       (run_blocks fuel ctx (FST (ac_transform_function su fn)) s)
 Proof

@@ -277,9 +277,10 @@ Theorem copies_restrict_sound[local]:
     (!v. ~MEM v inst.inst_outputs ==>
          lookup_var v s' = lookup_var v s) ==>
     copy_sound (DRESTRICT copies
-                  (COMPL killed INTER
-                   COMPL {x | ?y. FLOOKUP (DRESTRICT copies (COMPL killed)) x =
-                                    SOME (Var y) /\ y IN killed})) s'
+                  (\x. x NOTIN killed /\
+                       case FLOOKUP copies x of
+                         SOME (Var y) => y NOTIN killed
+                       | _ => T)) s'
 Proof
   rw[copy_sound_def, inst_defs_def] >> rpt strip_tac >>
   fs[FLOOKUP_DRESTRICT] >> rfs[] >>
@@ -287,7 +288,7 @@ Proof
     first_x_assum irule >> fs[]) >>
   `FLOOKUP copies x = SOME op` by fs[] >>
   res_tac >>
-  Cases_on `op` >> fs[eval_operand_def, lookup_var_def] >>
+  Cases_on `op` >> fs[eval_operand_def, lookup_var_def, IN_DEF] >>
   imp_res_tac venomExecPropsTheory.step_inst_preserves_labels_always >> fs[]
 QED
 
@@ -308,8 +309,7 @@ Proof
     (* Forwardable ASSIGN — need copy_sound of FEMPTY |+ (dst, root) *)
     `inst.inst_opcode = ASSIGN` by fs[is_forwardable_assign_def] >>
     `?src_op dst. inst.inst_operands = [src_op] /\
-                  inst.inst_outputs = [dst] /\
-                  (!l. src_op <> Label l)` by (
+                  inst.inst_outputs = [dst]` by (
       fs[is_forwardable_assign_def] >>
       BasicProvers.every_case_tac >> fs[]) >>
     fs[] >> simp[] >>
@@ -331,16 +331,16 @@ Proof
     >- (
       `inst.inst_opcode = ASSIGN` by fs[is_forwardable_assign_def] >>
       `?src_op dst. inst.inst_operands = [src_op] /\
-                    inst.inst_outputs = [dst] /\
-                    (!l. src_op <> Label l)` by (
+                    inst.inst_outputs = [dst]` by (
         fs[is_forwardable_assign_def] >>
         BasicProvers.every_case_tac >> fs[]) >>
       fs[] >> simp[] >>
       drule_all step_assign_result >> strip_tac >>
       qabbrev_tac `copies' = DRESTRICT x
-         (COMPL (set (inst_defs inst)) INTER
-          COMPL {z | ?y. FLOOKUP (DRESTRICT x (COMPL (set (inst_defs inst))))
-                            z = SOME (Var y) /\ MEM y (inst_defs inst)})` >>
+         (\k. k NOTIN set (inst_defs inst) /\
+              case FLOOKUP x k of
+                SOME (Var y) => y NOTIN set (inst_defs inst)
+              | _ => T)` >>
       `copy_sound copies' (update_var dst val s)` by (
         simp[Abbr `copies'`] >>
         mp_tac (Q.SPECL [`x`, `set (inst_defs inst)`, `s`,
