@@ -13,9 +13,9 @@ Theorem for_captured_storage_cons_from_stages_mods_kept:
   (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
   (!f inst u. frag_reachable ctx func s f inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-    for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-      (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,es,G,tn,s)) /\
+    for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+      (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,a::rs,es,G,tn,s)) /\
   gas_admissible (eval_for cx tyv id stmts cur (a::rs)) (stmt_res_ok lctx) es /\
   (!gs. for_index_in_bounds cx cur (LENGTH rs) (es with gas_obs := gs) =
         (INL T,es with gas_obs := gs)) /\
@@ -45,22 +45,22 @@ Theorem for_captured_storage_cons_from_stages_mods_kept:
        (\H (res:bool + exception) ee G1 tn1 t.
          ee.gas_obs = [] /\ ~t.vs_halted /\
          ?b. res = INL b /\ (b ==> Done H ee G1 tn1 t) /\
-             (~b ==> Guard ee /\ Keep tn1 t /\ for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-               (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-               (lvo,idx,incr) (p,dst,nb,sd) (H,k,a::rs,ee,G1,tn1,t) /\
+             (~b ==> Guard ee /\ Keep tn1 t /\ for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+               (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+               (lvo,idx,incr) (p,dst,nb,sd,stage) (H,k,a::rs,ee,G1,tn1,t) /\
                k < len /\ body_stmts_full_ok_mods c0.ce_modules exps cx stmts))
        (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)) /\
   (!ee G1 tn1 t.
      k < len /\ body_stmts_full_ok_mods c0.ce_modules exps cx stmts /\ Keep tn1 t /\
      (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-         (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-         (lvo,idx,incr) (p,dst,nb,sd) (H,k,a::rs,ee,G1,tn1,t)) ==>
+       for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+         (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+         (lvo,idx,incr) (p,dst,nb,sd,stage) (H,k,a::rs,ee,G1,tn1,t)) ==>
      ?u G2 tn2. !H. valid_horizon cx st0 H ee.storage_trace ==>
        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) [] (OK u,G2,tn2) /\
-       for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-         (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-         (lvo,idx,cond) (p,dst,nb,sd) (H,SUC k,rs,ee,G2,tn2,u) /\ Keep tn2 u) ==>
+       for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+         (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+         (lvo,idx,cond) (p,dst,nb,sd,stage) (H,SUC k,rs,ee,G2,tn2,u) /\ Keep tn2 u) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (read_result cx a) (\v. ignore_bind (push_scope_with_var id tyv v)
       (finally (try (ignore_bind (eval_stmts cx stmts) (return F))
@@ -68,13 +68,13 @@ Theorem for_captured_storage_cons_from_stages_mods_kept:
     (es,s,G,tn)
     (\H res ee G1 tn1 t. ee.gas_obs = [] /\ ~t.vs_halted /\
       ?b. res = INL b /\ (b ==> Done H ee G1 tn1 t) /\
-          (~b ==> Guard ee /\ Keep tn1 t /\ ?j. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-            (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-            (lvo,idx,cond) (p,dst,nb,sd) (H,j,rs,ee,G1,tn1,t)))
+          (~b ==> Guard ee /\ Keep tn1 t /\ ?j. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+            (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+            (lvo,idx,cond) (p,dst,nb,sd,stage) (H,j,rs,ee,G1,tn1,t)))
     (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)
 Proof
-  qabbrev_tac `Live = for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-    (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)` >>
+  qabbrev_tac `Live = for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+    (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)` >>
   qabbrev_tac `head = bind (read_result cx a) (push_scope_with_var id tyv)` >>
   qabbrev_tac `clean = finally (try (ignore_bind (eval_stmts cx stmts) (return F))
      handle_loop_exception) pop_scope` >>
@@ -124,7 +124,7 @@ Resume for_captured_storage_cons_from_stages_mods_kept[body_entry]:
   rename1 `read_result cx a es = (INL v,es)` >>
   `mid.storage_trace = es.storage_trace` by
     (qpat_assum `mid = es with <| scopes := _; gas_obs := [] |>` SUBST1_TAC >> simp[]) >>
-  `Live (lvo,idx,cond) (p,dst,nb,sd) (Hm,k,a::rs,es,G,tn,s)` by
+  `Live (lvo,idx,cond) (p,dst,nb,sd,stage) (Hm,k,a::rs,es,G,tn,s)` by
     (qpat_assum `!H. valid_horizon _ _ H es.storage_trace ==> Live _ _ _`
        (qspec_then `Hm` irule) >>
      qpat_assum `mid.storage_trace = es.storage_trace` (SUBST1_TAC o SYM) >>
@@ -188,7 +188,7 @@ Resume for_captured_storage_cons_from_stages_mods_kept[increment]:
         (qspec_then `H` mp_tac) >> (impl_tac >- first_assum ACCEPT_TAC) >>
       qpat_assum `res = INL T` (fn th => simp[NoAsms,th])) >>
   `!H. valid_horizon cx st0 H ee.storage_trace ==>
-    Live (lvo,idx,incr) (p,dst,nb,sd) (H,k,a::rs,ee,G1,tn1,t)` by
+    Live (lvo,idx,incr) (p,dst,nb,sd,stage) (H,k,a::rs,ee,G1,tn1,t)` by
     (qx_gen_tac `H` >> disch_tac >>
      qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==> _ /\ _ /\ (?b. _)`
        (qspec_then `H` mp_tac) >> (impl_tac >- first_assum ACCEPT_TAC) >>
@@ -215,9 +215,9 @@ Theorem for_captured_storage_cons_from_stages_mods:
   (!bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
   (!f inst u. frag_reachable ctx func s f inst u ==> dalloca_fmp_headroom inst u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
-    for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-      (lvo,idx,cond) (p,dst,nb,sd) (H,k,a::rs,es,G,tn,s)) /\
+    for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+      (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+      (lvo,idx,cond) (p,dst,nb,sd,stage) (H,k,a::rs,es,G,tn,s)) /\
   gas_admissible (eval_for cx tyv id stmts cur (a::rs)) (stmt_res_ok lctx) es /\
   (!gs. for_index_in_bounds cx cur (LENGTH rs) (es with gas_obs := gs) =
         (INL T,es with gas_obs := gs)) /\
@@ -247,22 +247,22 @@ Theorem for_captured_storage_cons_from_stages_mods:
        (\H (res:bool + exception) ee G1 tn1 t.
          ee.gas_obs = [] /\ ~t.vs_halted /\
          ?b. res = INL b /\ (b ==> Done H ee G1 tn1 t) /\
-             (~b ==> Guard ee /\ for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-               (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-               (lvo,idx,incr) (p,dst,nb,sd) (H,k,a::rs,ee,G1,tn1,t) /\
+             (~b ==> Guard ee /\ for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+               (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+               (lvo,idx,incr) (p,dst,nb,sd,stage) (H,k,a::rs,ee,G1,tn1,t) /\
                k < len /\ body_stmts_full_ok_mods c0.ce_modules exps cx stmts))
        (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)) /\
   (!ee G1 tn1 t.
      k < len /\ body_stmts_full_ok_mods c0.ce_modules exps cx stmts /\
      (!H. valid_horizon cx st0 H ee.storage_trace ==>
-       for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-         (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-         (lvo,idx,incr) (p,dst,nb,sd) (H,k,a::rs,ee,G1,tn1,t)) ==>
+       for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+         (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+         (lvo,idx,incr) (p,dst,nb,sd,stage) (H,k,a::rs,ee,G1,tn1,t)) ==>
      ?u G2 tn2. !H. valid_horizon cx st0 H ee.storage_trace ==>
        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G1,tn1) [] (OK u,G2,tn2) /\
-       for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-         (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-         (lvo,idx,cond) (p,dst,nb,sd) (H,SUC k,rs,ee,G2,tn2,u)) ==>
+       for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+         (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+         (lvo,idx,cond) (p,dst,nb,sd,stage) (H,SUC k,rs,ee,G2,tn2,u)) ==>
   gas_outcome_full_mods (DF,lo,explicit,ctx,func,PG) mods cx st0
     (bind (read_result cx a) (\v. ignore_bind (push_scope_with_var id tyv v)
       (finally (try (ignore_bind (eval_stmts cx stmts) (return F))
@@ -270,9 +270,9 @@ Theorem for_captured_storage_cons_from_stages_mods:
     (es,s,G,tn)
     (\H res ee G1 tn1 t. ee.gas_obs = [] /\ ~t.vs_halted /\
       ?b. res = INL b /\ (b ==> Done H ee G1 tn1 t) /\
-          (~b ==> Guard ee /\ ?j. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,typ,stmts)
-            (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,tyv,bd,vs,len)
-            (lvo,idx,cond) (p,dst,nb,sd) (H,j,rs,ee,G1,tn1,t)))
+          (~b ==> Guard ee /\ ?j. for_captured_storage_live exps (DF,lo,d,ctx,func,cx,c0,id,env,sty,stmts)
+            (e0,sa0,s0,G0,tn0) (em,sbExpr,bop,tr,slot,stv,bd,vs,len)
+            (lvo,idx,cond) (p,dst,nb,sd,stage) (H,j,rs,ee,G1,tn1,t)))
     (\H res ee gt r. ?ex. res = INR ex /\ R H ex ee gt r)
 Proof
   strip_tac >>

@@ -449,7 +449,7 @@ Proof
   simp[step_inst_base_opcode_eqs, exec_alloca_def, AllCaseEqs()] >> metis_tac[]
 QED
 
-Triviality inl_fit_alloca_replay:
+Theorem inl_fit_alloca_replay:
   inl_R lo D tn sites dyn ids (f::fs) t /\ f.if_tvar = tn.t_var /\
   i.inst_opcode = ALLOCA /\ i.inst_operands = [Lit sz] /\ i.inst_outputs = [v] /\
   j.inst_opcode = ALLOCA /\ j.inst_operands = [Lit sz] /\ j.inst_outputs = [f.if_var v] /\
@@ -489,7 +489,7 @@ Proof
   asm_simp_tac bool_ss [FLOOKUP_UPDATE, optionTheory.SOME_11, pairTheory.PAIR_EQ]
 QED
 
-Triviality inl_fit_alloca_site_fresh:
+Theorem inl_fit_alloca_site_fresh:
   ld_joint_erasure sites B /\ occurrence_allocas_ok B owner s /\
   FLOOKUP s.vs_allocas aid = NONE ==> FLOOKUP sites (owner,aid) = NONE
 Proof
@@ -498,7 +498,7 @@ Proof
   PairCases_on `x` >> fs[ld_joint_erasure_def] >> metis_tac[optionTheory.NOT_SOME_NONE]
 QED
 
-Triviality inl_fit_alloca_site_erasure:
+Theorem inl_fit_alloca_site_erasure:
   ld_joint_erasure sites B /\ i.inst_opcode = ALLOCA /\
   FLOOKUP sp.vs_allocas i.inst_id = SOME (b,z) ==>
   ld_joint_erasure (sites |+ ((owner,i.inst_id),(b,c,z)))
@@ -508,7 +508,7 @@ Proof
   rpt strip_tac >> IF_CASES_TAC >> gvs[] >> metis_tac[]
 QED
 
-Triviality inl_fit_alloca_hit_sites:
+Theorem inl_fit_alloca_hit_sites:
   inl_R lo D tn sites dyn ids (f::fs) t /\
   f.if_state = s /\ f.if_owner = owner /\ j.inst_id = f.if_alloca_id i.inst_id /\
   i.inst_opcode = ALLOCA /\ j.inst_opcode = ALLOCA /\
@@ -533,7 +533,7 @@ Proof
      drule_all inl_fit_alloca_result_fields >> simp[] >> metis_tac[]) >> simp[]
 QED
 
-Triviality inl_fit_alloca_result_range:
+Theorem inl_fit_alloca_result_range:
   i.inst_opcode = ALLOCA /\ i.inst_operands = [Lit sz] /\ i.inst_outputs = [v] /\
   step_inst_base i s = OK sp /\ FLOOKUP sp.vs_allocas i.inst_id = SOME (b,z) ==>
   (case FLOOKUP s.vs_allocas i.inst_id of

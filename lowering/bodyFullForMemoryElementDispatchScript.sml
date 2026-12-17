@@ -6,7 +6,9 @@ Ancestors
   vfmConstants vyperValue vyperTyping vyperTypeSystem
   memoryLayoutSource memoryLayoutRel layoutStoreProps
   fragGasOriginPtr reasonCopySourcePtr allocationPtr ptrDiscipline context
-  bodyPtrDefs finite_map list arithmetic pred_set words
+  bodyPtrDefs allocaSiteResource[qualified] venomMemDefs[qualified]
+  vyperTypeArgFits[qualified] valueEncodingTyping[qualified]
+  finite_map list arithmetic pred_set words
 
 (* Select the store used for a live memory child. The write extent can be
    smaller than the saved item allocation, which remains covered in full. *)
@@ -146,3 +148,77 @@ Resume for_memory_element_dispatch_joint_frame[relayout]:
 QED
 
 Finalise for_memory_element_dispatch_joint_frame
+
+(* The staged child has its own allocation and already holds the source value. *)
+Theorem for_staged_element_store_frame:
+  compile_store_memory c (Var xs) (Var xd) dty sty sa = ((),sb) /\
+  ~is_word_type dty /\
+  acyclic_struct_metadata c.ce_struct_fields /\
+  sfields_tenv_consistent c.ce_struct_fields tenv /\
+  (!name fields. FLOOKUP c.ce_struct_fields name = SOME fields ==>
+    ALL_DISTINCT (MAP FST fields) /\
+    EVERY (\(fname,fty,sz). !tv. evaluate_type tenv fty = SOME tv ==>
+      sz = type_memory_size tv) fields) /\
+  type_widens_to tenv sty dty /\
+  evaluate_type tenv sty = SOME stv /\ evaluate_type tenv dty = SOME dtv /\
+  value_has_type stv v /\
+  type_memory_bytes c dty = type_memory_size dtv /\
+  (!mem. mem_agree_outside tn.t_mem s.vs_memory mem ==>
+    val_in_memory stv v (w2n sw) mem) /\
+  alloca_inv s /\ s.vs_alloca_next < dimword (:256) /\
+  aidStage <> aidItem /\
+  FLOOKUP s.vs_allocas aidStage = SOME (w2n sw,type_memory_size stv) /\
+  FLOOKUP s.vs_allocas aidItem = SOME (w2n dw,capacity) /\
+  not_fresh_at sa xs /\ lookup_var xs s = SOME sw /\
+  ptr_covers G tn xs s (type_memory_size stv) /\
+  not_fresh_at sa xd /\ lookup_var xd s = SOME dw /\ ptr_covers G tn xd s capacity /\
+  type_memory_size dtv <= capacity /\ allocas_from lo s /\ lo <= s.vs_alloca_next /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  fn_has_code sa sb func /\ fn_inst_ids_distinct func /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
+  ?t Gf tnf.
+    value_has_type dtv v /\ val_wf dtv v /\
+    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf)) /\
+    ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
+    t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    val_in_memory dtv v (w2n dw) t.vs_memory /\
+    (!mem. mem_agree_outside tnf.t_mem t.vs_memory mem ==>
+      val_in_memory dtv v (w2n dw) mem) /\
+    FLOOKUP t.vs_allocas aidItem = SOME (w2n dw,capacity) /\
+    lookup_var xd t = SOME dw /\ ptr_covers Gf tnf xd t capacity /\
+    typed_copy_state_frame sa (w2n dw) capacity s t /\
+    (!i. ~(w2n dw <= i /\ i < w2n dw + capacity) ==>
+      (i IN tnf.t_mem <=> i IN tn.t_mem)) /\
+    tnf.t_stor = tn.t_stor /\ tnf.t_trans = tn.t_trans /\ tnf.t_imm = tn.t_imm /\
+    (!p. not_fresh_at sa p ==>
+      FLOOKUP Gf p = FLOOKUP G p /\ op_taint tnf (Var p) = op_taint tn (Var p))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `compile_iter_elem_copy c (Var xs) (Var xd) 0 LocMemory F dty sty sa = ((),sb)` by
+    simp[compile_iter_elem_copy_def] >>
+  `value_has_type dtv v` by
+    (drule_all vyperTypeArgFitsTheory.type_widens_to_value_has_type >> simp[]) >>
+  `val_wf stv v /\ val_wf dtv v` by
+    simp[valueEncodingTypingTheory.value_has_type_val_wf] >>
+  `w2n sw + type_memory_size stv <= s.vs_alloca_next /\
+   w2n dw + capacity <= s.vs_alloca_next` by
+    (conj_tac >> irule allocaSiteResourceTheory.alloca_site_registered_below >> simp[]
+     >- (qexists_tac `aidStage` >> first_assum ACCEPT_TAC) >>
+     qexists_tac `aidItem` >> first_assum ACCEPT_TAC) >>
+  SUBGOAL_THEN
+    ``w2n (sw:256 word) + type_memory_size stv <= w2n (dw:256 word) \/
+       w2n dw + capacity <= w2n sw`` ASSUME_TAC
+  >- (qpat_assum `alloca_inv s`
+       (mp_tac o cj 1 o REWRITE_RULE [venomMemDefsTheory.alloca_inv_def]) >>
+     rewrite_tac[venomMemDefsTheory.allocas_non_overlapping_def] >>
+     disch_then (qspecl_then [`aidStage`,`aidItem`,`w2n (sw:256 word)`,`type_memory_size stv`,
+       `w2n (dw:256 word)`,`capacity`] mp_tac) >> simp[]) >>
+  mp_tac (Q.INST [`bytes` |-> `0`, `vs` |-> `[Value v]`, `k` |-> `0`, `aid` |-> `aidItem`]
+    for_memory_element_dispatch_joint_frame) >>
+  impl_tac >-
+    (rpt conj_tac >> asm_rewrite_tac [] >> simp[] >> decide_tac) >>
+  disch_then (qx_choosel_then [`n`,`t`,`Gf`,`tnf`] (map_every assume_tac o CONJUNCTS)) >>
+  qexistsl [`t`,`Gf`,`tnf`] >> simp[] >>
+  irule typed_copy_state_frame_subinterval >> qexistsl [`w2n dw`,`n`] >> simp[]
+QED

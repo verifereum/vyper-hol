@@ -203,14 +203,18 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `base_from_widened_ifexp ce obj /\ p.ptr_location = LocMemory` by
     fs[vv_widened_local_def] >>
-  `!id. MEM (ReadAcc (LocalRef id)) (accesses_expr obj) ==>
+  `!id. MEM (ReadAcc (LocalRef id)) (widened_ifexp_base_accesses accesses_expr obj) ==>
         lookup_scopes id fin.scopes = lookup_scopes id mid.scopes` by
     (gen_tac >> strip_tac >>
-     `MEM (LocalRef id) (nonconstant_reads ce.ce_modules (expr_accesses ce.ce_modules obj))` by
-       (irule local_read_survives_filter >> simp[expr_accesses_def]) >>
+     `MEM (LocalRef id)
+        (nonconstant_reads ce.ce_modules
+          (widened_ifexp_base_accesses (expr_accesses ce.ce_modules) obj))` by
+       (irule local_read_survives_filter >>
+        Cases_on `obj` >> fs[widened_ifexp_base_accesses_def, expr_accesses_def]) >>
      `~MEM (WriteAcc (LocalRef id)) (accesses_expr idx)` by
        (strip_tac >>
-        `nonconstant_reads ce.ce_modules (expr_accesses ce.ce_modules obj) <> []` by
+        `nonconstant_reads ce.ce_modules
+           (widened_ifexp_base_accesses (expr_accesses ce.ce_modules) obj) <> []` by
           (strip_tac >> gvs[]) >>
         `MEM (WriteAcc (LocalRef id)) (expr_accesses ce.ce_modules idx)` by
           simp[expr_accesses_def] >>

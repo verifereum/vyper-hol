@@ -49,8 +49,8 @@ Theorem for_array_snapshot_length_setup_mods_kept:
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   expr_body_pre_mods mods c cx env e es /\ body_const_cells_agree mods cx env es /\
-  expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
-  evaluate_type (get_tenv cx) typ = SOME tyv /\
+  expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
   storage_trace_domain cx st0 em.storage_trace /\
   (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
      (INL rv,em with gas_obs := tail)) /\
@@ -67,7 +67,7 @@ Theorem for_array_snapshot_length_setup_mods_kept:
    entry cond bod incr exit idx invalid valid done_var next_var
    sa' stride off_op sm sum_op sn addr saCopy sbCopy sbBody sj shadow_sbCopy shadow_sbBody
    av xs vs tL GL tnL.
-    for_nonslot_layout (c,id,typ,e,typ,bd,ret_ty,loop_body) (func,shadow_func)
+    for_nonslot_layout (c,id,typ,e,sty,bd,ret_ty,loop_body) (func,shadow_func)
       (sa,vv,se,sha,she0,loc,len_op,sl) (bc,saD,saA,xd,capacity,aidItem)
       (entry,cond,bod,incr,exit,idx,invalid,valid,done_var,next_var)
       (sa',stride,off_op,sm,sum_op,sn,addr,saCopy,sbCopy)
@@ -80,14 +80,14 @@ Theorem for_array_snapshot_length_setup_mods_kept:
     (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
       (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return () /\
-    evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV tyv bd) /\
+    evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV stv bd) /\
     read_result cx rv em = (INL (ArrayV av),em) /\
-    value_has_type (ArrayTV tyv bd) (ArrayV av) /\
-    extract_elements (ArrayTV tyv bd) (ArrayV av) = SOME xs /\
+    value_has_type (ArrayTV stv bd) (ArrayV av) /\
+    extract_elements (ArrayTV stv bd) (ArrayV av) = SOME xs /\
     (loc = LocMemory \/ loc = LocCode) /\
     (loc = LocMemory ==> rv = Value (ArrayV av) \/ ?name path. rv = PlaceR (MemoryPlace name path)) /\
     (!name path. rv = PlaceR (MemoryPlace name path) ==>
-       runtime_place_typed cx em (MemoryPlace name path) (ArrayTV tyv bd)) /\
+       runtime_place_typed cx em (MemoryPlace name path) (ArrayTV stv bd)) /\
     (!name path. rv = PlaceR (MemoryPlace name path) ==>
        ?ent. lookup_scopes name em.scopes = SOME ent /\
          evaluate_subscripts ent.type ent.value path = INL (ArrayV av)) /\
@@ -128,7 +128,7 @@ Theorem for_array_snapshot_length_setup_mods_kept:
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   drule_all_then (qx_choosel_then [`vv0`,`se0`,`she0`,`loc`,`len_op`,`sl`] assume_tac)
-    (Q.INST [`sty` |-> `typ`] for_nonslot_array_layout_full) >>
+    for_nonslot_array_layout_full >>
   qpat_x_assum `?bc. _` strip_assume_tac >>
   `compile_expr c (expr_type e) e sa = (vv0,se0) /\
    loc = (case vv_location vv0 of NONE => LocMemory | SOME l => l) /\
@@ -184,8 +184,8 @@ Resume for_array_snapshot_length_setup_mods_kept[length]:
     drule_all_then ACCEPT_TAC (cj 2 for_array_replay_empty) >>
   `check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return ()` by
     (simp[FUN_EQ_THM,compatible_bound_def,check_def,assert_def,return_def,Abbr `vs`] >> decide_tac) >>
-  mp_tac (Q.INST [`saL` |-> `sl`, `G` |-> `Gu`, `tn` |-> `tu`]
-    nonslot_length_frame_kept) >>
+  mp_tac (Q.INST [`saL` |-> `sl`, `G` |-> `Gu`, `tn` |-> `tu`,
+    `typ` |-> `sty`, `tyv` |-> `stv`] nonslot_length_frame_kept) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`tL`,`GL`,`tnL`] (map_every assume_tac o CONJUNCTS)) >>
   qpat_assum `read_result cx rv em = (INL (ArrayV av),em)` (fn eq =>
@@ -225,7 +225,7 @@ Resume for_array_snapshot_length_setup_mods_kept[package]:
      disch_then ACCEPT_TAC) >>
   `vs = MAP Value xs` by simp[Abbr `vs`] >>
   `loc = LocMemory ==> rv = Value (ArrayV av) \/ ?name path. rv = PlaceR (MemoryPlace name path)` by simp[] >>
-  `!name path. rv = PlaceR (MemoryPlace name path) ==> runtime_place_typed cx em (MemoryPlace name path) (ArrayTV tyv bd)` by
+  `!name path. rv = PlaceR (MemoryPlace name path) ==> runtime_place_typed cx em (MemoryPlace name path) (ArrayTV stv bd)` by
     (qpat_assum `rv = Value _ \/ _` strip_assume_tac >> simp[]) >>
   `!name path. rv = PlaceR (MemoryPlace name path) ==>
     ?ent. lookup_scopes name em.scopes = SOME ent /\ evaluate_subscripts ent.type ent.value path = INL (ArrayV av)` by
@@ -249,8 +249,8 @@ Theorem for_array_snapshot_length_setup_mods:
   ret_pc_ok c sa s0 /\ return_buf_frame d c sa s0 /\ return_buf_sep d c em u /\
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   expr_body_pre_mods mods c cx env e es /\ body_const_cells_agree mods cx env es /\
-  expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
-  evaluate_type (get_tenv cx) typ = SOME tyv /\
+  expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
   storage_trace_domain cx st0 em.storage_trace /\
   (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
      (INL rv,em with gas_obs := tail)) /\
@@ -267,7 +267,7 @@ Theorem for_array_snapshot_length_setup_mods:
    entry cond bod incr exit idx invalid valid done_var next_var
    sa' stride off_op sm sum_op sn addr saCopy sbCopy sbBody sj shadow_sbCopy shadow_sbBody
    av xs vs tL GL tnL.
-    for_nonslot_layout (c,id,typ,e,typ,bd,ret_ty,loop_body) (func,shadow_func)
+    for_nonslot_layout (c,id,typ,e,sty,bd,ret_ty,loop_body) (func,shadow_func)
       (sa,vv,se,sha,she0,loc,len_op,sl) (bc,saD,saA,xd,capacity,aidItem)
       (entry,cond,bod,incr,exit,idx,invalid,valid,done_var,next_var)
       (sa',stride,off_op,sm,sum_op,sn,addr,saCopy,sbCopy)
@@ -280,14 +280,14 @@ Theorem for_array_snapshot_length_setup_mods:
     (!tail. array_iterator_results cx (expr_type e) rv (em with gas_obs := tail) =
       (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return () /\
-    evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV tyv bd) /\
+    evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV stv bd) /\
     read_result cx rv em = (INL (ArrayV av),em) /\
-    value_has_type (ArrayTV tyv bd) (ArrayV av) /\
-    extract_elements (ArrayTV tyv bd) (ArrayV av) = SOME xs /\
+    value_has_type (ArrayTV stv bd) (ArrayV av) /\
+    extract_elements (ArrayTV stv bd) (ArrayV av) = SOME xs /\
     (loc = LocMemory \/ loc = LocCode) /\
     (loc = LocMemory ==> rv = Value (ArrayV av) \/ ?name path. rv = PlaceR (MemoryPlace name path)) /\
     (!name path. rv = PlaceR (MemoryPlace name path) ==>
-       runtime_place_typed cx em (MemoryPlace name path) (ArrayTV tyv bd)) /\
+       runtime_place_typed cx em (MemoryPlace name path) (ArrayTV stv bd)) /\
     (!name path. rv = PlaceR (MemoryPlace name path) ==>
        ?ent. lookup_scopes name em.scopes = SOME ent /\
          evaluate_subscripts ent.type ent.value path = INL (ArrayV av)) /\
