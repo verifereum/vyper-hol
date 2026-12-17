@@ -302,23 +302,22 @@ Theorem abi_decode_complex_child_pointer_fetched_outcome:
   eval_operand hi s = SOME(n2w H) /\ p+off+32 <= H /\ B+H < dimword(:256) /\
   fresh_vars_wrt st s /\ fn_has_code st st' func /\ ~s.vs_halted /\
   s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts ==>
-  let delta = w2n(abi_decode_load MLOAD (n2w(B+p+off):bytes32) s);
-      q = if dyn then p+delta else p+off
-  in
-  ((~dyn \/ p+delta <= H) /\ ?t. decoder_straight_prefix func s t /\
+  ((~dyn \/ p+w2n(abi_decode_load MLOAD (n2w(B+p+off):bytes32) s) <= H) /\ ?t. decoder_straight_prefix func s t /\
     t.vs_current_bb = st'.cs_current_bb /\ t.vs_inst_idx = LENGTH st'.cs_current_insts /\
-    eval_operand member_op t = SOME(n2w q) /\ fresh_vars_wrt st' t /\
+    eval_operand member_op t =
+      SOME(n2w (if dyn then p+w2n(abi_decode_load MLOAD (n2w(B+p+off):bytes32) s)
+                else p+off)) /\ fresh_vars_wrt st' t /\
     (!op w. eval_operand op s = SOME w ==> eval_operand op t = SOME w) /\
     abi_decoder_address_frame st.cs_next_var s t) \/
-  (dyn /\ H < p+delta /\ ?encoded ix.
+  (dyn /\ H < p+w2n(abi_decode_load MLOAD (n2w(B+p+off):bytes32) s) /\ ?encoded ix.
     run_inst_seq (emitted_insts st st') s = Abort Revert_abort encoded /\
     run_from 0 ctx func s = Abort Revert_abort (encoded with vs_inst_idx := ix))
 Proof
   strip_tac >> Cases_on `dyn`
-  >- (asm_simp_tac bool_ss [LET_THM] >>
+  >- (asm_simp_tac bool_ss [] >>
       irule abi_decode_complex_dynamic_child_pointer_fetched >>
       simp[] >> qexistsl_tac [`B`, `base_op`, `hi`, `off`, `src`] >> simp[]) >>
-  asm_simp_tac bool_ss [LET_THM] >>
+  asm_simp_tac bool_ss [] >>
   irule abi_decode_complex_static_child_pointer_fetched >>
   `p+off < dimword(:256)` by decide_tac >> simp[] >>
   qexistsl_tac [`base_op`, `hi`, `src`] >> simp[]

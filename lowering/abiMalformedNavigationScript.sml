@@ -52,17 +52,6 @@ Proof
   drule_all abi_decode_dynamic_member_total >> simp[]
 QED
 
-Theorem abi_array_pointer_guard_shape[local]:
-  abi_decode_array_pointer_guard child src_data hi sz st = ((),st') ==>
-  inst_extends st st'
-Proof
-  simp[abi_decode_array_pointer_guard_def, comp_bind_def, comp_ignore_bind_def] >>
-  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
-  imp_res_tac abi_decode_ptr_bound_extends >> imp_res_tac inst_extends_emit_op >>
-  imp_res_tac compile_abi_decode_range_check_shape >>
-  metis_tac[inst_extends_trans]
-QED
-
 Theorem abi_array_pointer_guard_total:
   abi_decode_array_pointer_guard child src_data hi sz st = ((),st') /\
   eval_operand child s = SOME p /\ eval_operand src_data s = SOME d /\

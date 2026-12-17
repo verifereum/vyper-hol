@@ -212,10 +212,18 @@ Proof
         (type_memory_bytes ce ty) r G1 tn1
         ((^short_anchor) (type_to_abi_dec_info sf ce ty) ((^source_pos) ty ao) r)` by
       (RULE_ASSUM_TAC BETA_RULE >> BETA_TAC >>
-       qpat_x_assum `?src ep. FST ops = Var src /\ _`
-         (qx_choosel_then [`child_src`,`child_ep`] (map_every assume_tac o CONJUNCTS)) >>
-       qexistsl_tac [`child_src`,`ep`] >>
-       rpt conj_tac >> first_assum ACCEPT_TAC ORELSE metis_tac[operand_11]) >>
+       qpat_assum `(?src ep. FST ops = Var src /\ _) /\ _`
+         (qx_choosel_then [`child_src`,`child_ep`] (map_every assume_tac o CONJUNCTS) o
+          CONJUNCT1) >>
+       `child_ep = ep` by
+         (qpat_assum `hi = Var child_ep` mp_tac >>
+          qpat_assum `hi = Var ep` (PURE_ONCE_REWRITE_TAC o single) >>
+          simp[operand_11]) >>
+       qpat_x_assum `child_ep = ep` SUBST_ALL_TAC >>
+       conj_tac
+       >- (qexistsl_tac [`child_src`,`ep`] >> BETA_TAC >>
+           rpt conj_tac >> first_assum ACCEPT_TAC) >>
+       rpt conj_tac >> first_assum ACCEPT_TAC) >>
     `case type_to_abi_dec_info sf ce ty of
        DecPrimWord clamp => (^source_pos) ty ao + 32 <= L | _ => T` by
       (BETA_TAC >> Cases_on `type_to_abi_dec_info sf ce ty` >> simp[] >>

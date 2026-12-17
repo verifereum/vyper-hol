@@ -909,7 +909,7 @@ Proof
     [`r` |-> `w`, `Gr` |-> `Gw`, `tr` |-> `tw`, `memsz` |-> `type_memory_bytes ce ty`]
     finite_reject_child_return))) >>
   (impl_tac >-
-    (rpt (first_assum ACCEPT_TAC ORELSE conj_tac)
+    (asm_simp_tac bool_ss [] >> rpt conj_tac
      >- (qexistsl [`b`,`k`] >> asm_rewrite_tac[])
      >- (qexists_tac `ep` >> asm_rewrite_tac[]) >>
      asm_rewrite_tac[])) >>
@@ -1196,7 +1196,7 @@ Proof
      first_assum ACCEPT_TAC) >>
   rule_assum_tac BETA_RULE >>
   mp_tac (BETA_RULE finite_reject_select) >>
-  (impl_tac >- rpt (first_assum ACCEPT_TAC ORELSE conj_tac)) >>
+  (impl_tac >- asm_rewrite_tac[]) >>
   disch_then (qx_choose_then `i` (fn th => assume_tac th >> strip_assume_tac th)) >>
   `0 < maxn` by decide_tac >>
   `maxn < dimword (:256)` by
@@ -1251,7 +1251,7 @@ Proof
      TRY (goal_assum (drule_at Any) >> NO_TAC) >>
      qpat_assum `hdr = fresh_label_output _ _` (fn th => PURE_REWRITE_TAC[th]) >>
      RULE_ASSUM_TAC BETA_RULE >> BETA_TAC >>
-     rpt (first_assum ACCEPT_TAC ORELSE conj_tac))) >>
+     asm_rewrite_tac[])) >>
   disch_then (qspecl_then [`0`,`h`,`Gh`,`th`] mp_tac) >>
   (impl_tac >- (conj_tac >- simp[] >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`u`,`Gu`,`tu`] strip_assume_tac) >>

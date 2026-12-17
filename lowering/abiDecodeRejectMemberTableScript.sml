@@ -176,7 +176,7 @@ Proof
       rule_assum_tac BETA_RULE >>
       qpat_assum `!j. j <= i ==> _` (assume_tac o SIMP_RULE bool_ss [ADD_CLAUSES, LET_THM]) >>
       (impl_tac >-
-        (rpt (first_assum ACCEPT_TAC ORELSE conj_tac) >>
+        (asm_simp_tac bool_ss [] >>
          qexistsl_tac [`src`,`ep`] >> asm_rewrite_tac[] >>
          qexistsl_tac [`b'`,`sz`] >> asm_rewrite_tac[])) >>
       disch_then ACCEPT_TAC) >>
@@ -368,7 +368,7 @@ Proof
     (simp_tac bool_ss [] >> disch_tac >>
      rule_assum_tac BETA_RULE >>
      MATCH_MP_TAC (SIMP_RULE bool_ss [] malformed_table_head_then_prefix) >>
-     rpt (first_assum ACCEPT_TAC ORELSE conj_tac)) >>
+     asm_rewrite_tac[]) >>
   mp_tac malformed_table_scan_for_prefix >>
   simp_tac bool_ss [LET_THM, TAKE_LENGTH_ID_rwt] >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>

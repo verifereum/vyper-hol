@@ -240,35 +240,6 @@ Proof
 QED
 
 (* A single successful pure emission changes only the SSA map. *)
-Theorem abi_guard_emit_frame[local]:
-  emit_op opc ops st = (v,st') /\
-  (opc = ADD \/ opc = GT \/ opc = ISZERO) /\
-  run_inst_seq (emitted_insts st st') s = OK s' ==>
-  s'.vs_memory = s.vs_memory /\ s'.vs_call_ctx = s.vs_call_ctx /\
-  s'.vs_data_section = s.vs_data_section
-Proof
-  strip_tac >> drule emitted_insts_emit_op >> strip_tac >>
-  gvs[run_inst_seq_def] >>
-  qpat_x_assum `_ = OK s'` mp_tac >>
-  simp_tac (srw_ss()) [mk_inst_def] >>
-  simp_tac (srw_ss()) [step_inst_base_opcode_eqs] >>
-  simp[exec_pure2_def, exec_pure1_def, AllCaseEqs(), update_var_def] >>
-  rpt strip_tac >> gvs[]
-QED
-
-Theorem abi_decode_seq_compose[local]:
-  st1.cs_current_insts = st.cs_current_insts ++ emitted_insts st st1 /\
-  st2.cs_current_insts = st1.cs_current_insts ++ emitted_insts st1 st2 /\
-  run_inst_seq (emitted_insts st st1) s = OK s1 /\
-  run_inst_seq (emitted_insts st1 st2) s1 = OK s2 ==>
-  run_inst_seq (emitted_insts st st2) s = OK s2 /\
-  st2.cs_current_insts = st.cs_current_insts ++ emitted_insts st st2
-Proof
-  strip_tac >> drule_all emitted_insts_append >> strip_tac >>
-  conj_tac >- metis_tac[run_inst_seq_append] >>
-  simp[listTheory.APPEND_ASSOC]
-QED
-
 Theorem abi_decode_empty_bounded_sequence:
   compile_abi_decode_to_buf dst src opc base_op hi (DecComplex F []) st = ((),st') /\
   hi <> Lit 0w /\ fresh_vars_wrt st s /\

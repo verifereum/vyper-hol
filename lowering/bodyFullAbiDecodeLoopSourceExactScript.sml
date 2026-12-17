@@ -276,7 +276,7 @@ Resume abi_decode_loop_source_joint_exact[source_endpoint]:
     (irule bodyFullAbiDecodeRelativeLoadExactTheory.abi_decode_owned_scalar_frame_with_history_lower >>
      conj_tac >- asm_rewrite_tac[] >>
      qexistsl [`G`,`s`,`sa`,`tn`] >>
-     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE simp[])) >>
+     asm_simp_tac bool_ss [] >> simp[]) >>
   qexistsl [`u3`,`G3`,`T3`] >>
   conj_tac
   >- (qexists_tac `u3 with vs_inst_idx := s.vs_inst_idx` >>
@@ -326,9 +326,23 @@ Resume abi_decode_loop_source_joint_exact[source_endpoint]:
       conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
   qpat_x_assum `(^owned_decoder_state) sb u3 G3 T3`
     (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
-  rpt (first_assum ACCEPT_TAC ORELSE conj_tac) >>
-  asm_simp_tac bool_ss []
-
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+  asm_simp_tac bool_ss [] >>
+  conj_tac
+  >- (qpat_assum `!aid off sz. FLOOKUP s0.vs_allocas aid = SOME (off,sz) /\
+        aid < origin.cs_next_id ==> off+sz <= u3.vs_alloca_next` mp_tac >>
+      qpat_assum `u3.vs_alloca_next = s.vs_alloca_next` (PURE_ONCE_REWRITE_TAC o single) >>
+      simp_tac bool_ss []) >>
+  conj_tac
+  >- (qpat_assum `!name b sz. local_region ce es0.scopes s0 name b sz ==> _` mp_tac >>
+      qpat_assum `u3.vs_alloca_next = s.vs_alloca_next` (PURE_ONCE_REWRITE_TAC o single) >>
+      simp_tac bool_ss []) >>
+  conj_tac
+  >- (qx_gen_tac `H'` >> strip_tac >>
+      qpat_assum `!H. V H ==> _ /\ _ /\ ghost_kept_at lo ce es0 origin G0 tn0 s0 G3 T3`
+        (qspec_then `H'` mp_tac) >>
+      asm_simp_tac bool_ss []) >>
+  first_assum ACCEPT_TAC
 QED
 
 Finalise abi_decode_loop_source_joint_exact

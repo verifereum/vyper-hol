@@ -54,14 +54,6 @@ Proof
 QED
 
 (* Empty scratch regions do not constrain their base addresses. *)
-Theorem abi_decode_empty_site_cover_probe[local]:
-  (!a. 10 <= a /\ a < 20 ==> a NOTIN {a:num | 30 <= a}) /\
-  {a:num | 15 <= a /\ a < 15+0} SUBSET {a | 30 <= a} /\
-  ~abi_footprint_disjoint 10 10 [(15,0)]
-Proof
-  simp[abiDecoderFrameTheory.abi_footprint_disjoint_def, SUBSET_DEF]
-QED
-
 Theorem abi_decode_owned_rows_head_pre:
   abi_decode_owned_rows_pre ctx func ce env limit_st next scratch sites
     st dst src base_op hi B bs p d ao vo ((ei,ty,tv,asz,msz)::rows) s ==>

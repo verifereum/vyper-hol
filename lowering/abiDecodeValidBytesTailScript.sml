@@ -506,13 +506,15 @@ Proof
      simp[venom_state_component_equality]) >>
   qexistsl [`raw with vs_inst_idx := LENGTH sb.cs_current_insts`, `H`, `th`] >>
   conj_tac >- simp[venom_state_component_equality] >>
-  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  asm_simp_tac bool_ss [] >> rpt conj_tac >>
   simp[mk_inst_def, is_terminator_def, eval_operand_def, lookup_var_def]
   >- (`w2n (n2w a:bytes32) = a` by simp[w2n_n2w] >>
-      qpat_assum `w2n (n2w a:bytes32) = a` (fn index =>
-        qpat_assum `mload a s = n2w c` (fn count =>
-          qpat_assum `lookup_var len raw = SOME _`
-            (ACCEPT_TAC o REWRITE_RULE [lookup_var_def, index, count])))) >>
+      `len = STRING #"%" (toString sa.cs_next_var)` by fs[operand_11] >>
+      qpat_assum `len = STRING #"%" (toString sa.cs_next_var)` (fn result =>
+        qpat_assum `w2n (n2w a:bytes32) = a` (fn index =>
+          qpat_assum `mload a s = n2w c` (fn count =>
+            qpat_assum `lookup_var len raw = SOME _`
+              (ACCEPT_TAC o PURE_REWRITE_RULE [result, lookup_var_def, index, count]))))) >>
   rpt gen_tac >> strip_tac >>
   `not_fresh_at sb x` by
     (irule not_fresh_at_mono >> qexists_tac `sa` >> simp[]) >>

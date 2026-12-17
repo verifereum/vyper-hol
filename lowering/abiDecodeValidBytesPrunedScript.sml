@@ -305,8 +305,7 @@ Proof
   qexistsl_tac [`v with vs_inst_idx := LENGTH sb.cs_current_insts`,`H`,`th`] >>
   simp_tac (srw_ss())
     [venom_state_fupdfupds, combinTheory.o_DEF, lookup_var_def, fresh_vars_wrt_def] >>
-  rpt conj_tac >>
-  TRY (first_assum ACCEPT_TAC) >>
+  asm_simp_tac bool_ss [] >>
   fs[lookup_var_def, fresh_vars_wrt_def, venom_state_component_equality]
 QED
 

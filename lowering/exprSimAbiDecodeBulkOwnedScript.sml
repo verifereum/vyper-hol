@@ -413,11 +413,7 @@ Proof
     `n` |-> `w2n (mem_word_at (B+pos) s.vs_memory)`,
     `bs` |-> `mem_bytes_at (B+pos) (LENGTH bs-pos) s.vs_memory`]
     abi_decode_array_bulk_fetched_reentry_by_count) >>
-  (impl_tac >- (asm_simp_tac bool_ss [] >> rpt conj_tac >>
-     TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-     TRY (first_x_assum ACCEPT_TAC >> NO_TAC) >>
-     TRY (disj1_tac >> first_assum ACCEPT_TAC >> NO_TAC) >>
-     TRY (disj2_tac >> first_assum ACCEPT_TAC >> NO_TAC) >> decide_tac)) >>
+  (impl_tac >- (asm_simp_tac bool_ss [] >> rpt conj_tac >> decide_tac)) >>
   qpat_assum `abi_decode_source_view _ _ _ = _`
     (fn th => pure_rewrite_tac [GSYM th]) >>
   simp_tac bool_ss [abi_decode_context_result_def] >> strip_tac

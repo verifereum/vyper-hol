@@ -528,10 +528,12 @@ Proof
     `at` |-> `vyper_to_abi_type env ty`, `s` |-> `s:venom_state`,
     `ty` |-> `ty:type`, `env` |-> `env`] abi_array_memory_init_fetched_reentry) >>
   (impl_tac >- (
-    rpt conj_tac >>
-    TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-    TRY (ONCE_REWRITE_TAC [ADD_COMM] >> first_assum ACCEPT_TAC >> NO_TAC) >>
-    qpat_assum `!n. n <= maxn ==> _` (qspec_then `n:num` ACCEPT_TAC))) >>
+    qpat_assum `eval_operand src s = SOME (n2w (pos+off))`
+      (assume_tac o ONCE_REWRITE_RULE [ADD_COMM]) >>
+    qpat_assum `eval_operand hi s = SOME (n2w (LENGTH bs+off))`
+      (assume_tac o ONCE_REWRITE_RULE [ADD_COMM]) >>
+    qpat_assum `!n. n <= maxn ==> _` (qspec_then `n:num` assume_tac) >>
+    rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then
     (DISJ_CASES_THEN2 strip_assume_tac
       (fn th => strip_assume_tac th >>
@@ -811,9 +813,10 @@ Proof
                      simp[abiDecoderReentryTheory.abi_decoder_operand_live_def,
                        abiDecoderReentryTheory.abi_decoder_older_vars_def]) >>
                   `st.cs_next_var <= loop_st.cs_next_var` by decide_tac >>
-                  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
-                  irule abiDecoderReentryTheory.abi_decoder_operand_live_mono >>
-                  qexists_tac `st.cs_next_var` >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+                  rpt (conj_tac >-
+                    (irule abiDecoderReentryTheory.abi_decoder_operand_live_mono >>
+                     qexists_tac `st.cs_next_var` >> rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+                  first_assum ACCEPT_TAC) >>
               conj_tac
               >- (irule abi_array_index_outer_site >>
                   qexistsl [`st`,`ip`,`last`,`loop_st`] >>

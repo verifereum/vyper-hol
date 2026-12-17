@@ -677,8 +677,8 @@ Proof
           qpat_assum `inst_extends left right`
             (assume_tac o REWRITE_RULE [inst_extends_def]) >>
           simp_tac bool_ss [IS_PREFIX_APPEND] >>
-          rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-          qexists_tac `emitted_insts left right` >> first_assum ACCEPT_TAC) >>
+          asm_simp_tac bool_ss [] >>
+          qexists_tac `emitted_insts left right` >> asm_rewrite_tac[]) >>
        `cs_extends c3 en` by metis_tac[compileEnvTheory.cs_extends_trans] >>
        `cs_extends c2 en` by metis_tac[compileEnvTheory.cs_extends_trans] >>
        qspecl_then [`st`,`c2`,`en`,`func`] mp_tac fn_has_code_split >>
