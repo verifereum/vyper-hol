@@ -363,7 +363,9 @@ Resume abi_decode_singleton_vv_full[continuation]:
                    (assume_tac o CONJUNCT1 o CONJUNCT2 o
                     REWRITE_RULE [abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def]) >>
                  drule_all abi_decode_input_site_bound >> simp[]) >>
-              qexistsl_tac [`output`,`input`] >> asm_rewrite_tac[]) >>
+              qexistsl_tac [`output`,`input`] >> asm_rewrite_tac[] >>
+              rename1 `FLOOKUP Gs input = SOME (site_base,site_size)` >>
+              qexistsl_tac [`site_base`,`site_size`] >> asm_rewrite_tac[]) >>
            simp[]) >>
         asm "ready_origin" ACCEPT_TAC)) >>
      let val rules = [AC arithmeticTheory.ADD_ASSOC arithmeticTheory.ADD_COMM]
