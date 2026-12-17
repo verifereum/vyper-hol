@@ -4,6 +4,7 @@ Ancestors
   fmpRestoreRuntime fmpRestoreEraseProps fmpRestoreCheck venomInstProps
   frameHistoryCfg frameReachableAssignAlias ptrDisciplineControl frameRawProjection venomWf contextActiveInstProps fnBlockStepHelpers functionInlinerSiteReachFrameFmp
   functionInlinerSiteGuard functionInlinerSiteAccessAllocation functionInlinerSiteShape
+  lowerDloadDescriptorObservation
   frameActivationSeparation ctxLookupAgreeHelpers
   frameAllocationOwnership fmpStageReclaimSound
   allocaBudgetProps allocaFrontierBound venomMemProps venomMemDefs
@@ -42,19 +43,19 @@ Proof
   metis_tac[venomMemProofsTheory.step_inst_base_preserves_alloca_fields]
 QED
 
-Theorem guarded_memory_access_ranges[local]:
+Triviality guarded_memory_access_ranges:
   access_ok lo G fn inst s /\ lo <= s.vs_alloca_next /\
-  (!v site. FLOOKUP G v = SOME site ==> guarded_memory_site s site) ==>
+  (!v site. MEM (Var v) inst.inst_operands /\ FLOOKUP G v = SOME site ==>
+            guarded_memory_site s site) ==>
   inst_mem_below_frontiers inst s \/ in_revert_forward fn s
 Proof
-  strip_tac >> Cases_on `in_revert_forward fn s`
-  >- simp[] >>
+  strip_tac >> Cases_on `in_revert_forward fn s` >- simp[] >>
   `!off len. len = 0 \/ off + len <= lo \/
-     (?v b z. FLOOKUP G v = SOME (b,z) /\
+     (?v b z. MEM (Var v) inst.inst_operands /\ FLOOKUP G v = SOME (b,z) /\
               b <= off /\ off + len <= b + z) ==>
      len = 0 \/ guarded_memory_site s (off,len)` by
     (rpt strip_tac >> gs[guarded_memory_site_def] >>
-     first_x_assum drule >> simp[guarded_memory_site_def] >> decide_tac) >>
+     first_x_assum drule_all >> simp[guarded_memory_site_def] >> decide_tac) >>
   simp[inst_mem_below_frontiers_def, EVERY_MEM, pairTheory.FORALL_PROD,
        guarded_memory_site_def] >>
   fs[access_ok_def, guarded_memory_site_def] >> conj_tac >>
@@ -62,7 +63,8 @@ Proof
    Cases_on `len = 0` >> simp[] >>
    Cases_on `off + len <= lo`
    >- (simp[guarded_memory_site_def] >> decide_tac) >>
-   `lo < len + off` by decide_tac >> metis_tac[])
+   `lo < len + off` by decide_tac >>
+   metis_tac[ld_descriptor_offset_operand])
 QED
 
 Theorem guarded_memory_site_mono[local]:
