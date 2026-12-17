@@ -472,7 +472,8 @@ Theorem abi_decode_bytes_absolute_prefix_code[local]:
     sb.cs_current_bb = sa.cs_current_bb /\
     sb.cs_current_insts = sa.cs_current_insts ++ ^bytes_load_check_code ++ rest /\
     ALL_DISTINCT [src; len_var; over; len_ok; data_start; endp; past; end_ok] /\
-    ALL_DISTINCT [hi; len_var; over; len_ok; data_start; endp; past; end_ok]
+    ALL_DISTINCT [hi; len_var; over; len_ok; data_start; endp; past; end_ok] /\
+    len_var = STRING #"%" (toString sa.cs_next_var)
 Proof
   strip_tac >>
   `Var hi <> Lit 0w` by simp[] >>
@@ -497,7 +498,7 @@ Proof
     [0,1,2,3,4,5,6,7,8] >>
   map_every (fn n => qexists_tac
     `STRING #"%" (toString (sa.cs_next_var + ^(numSyntax.term_of_int n)))`)
-    [0,1,2,3,4,5,6] >>
+    [1,2,3,4,5,6] >>
   qpat_x_assum `abi_decoder_operand_live _ (Var src)` mp_tac >>
   qpat_x_assum `abi_decoder_operand_live _ (Var hi)` mp_tac >>
   simp[abiDecoderReentryTheory.abi_decoder_operand_live_def,
@@ -749,4 +750,71 @@ Proof
        qpat_assum `anchored_before bb.bb_instructions _ _ hi`
          (ACCEPT_TAC o REWRITE_RULE [idx]))) >>
   drule_all abi_decode_bytes_short_head_stop >> simp[]
+QED
+
+Theorem abi_decode_bytes_absolute_loaded_stop:
+  compile_abi_decode_to_buf (Var dst) (Var src) MLOAD (Lit 0w) (Var hi)
+    (DecBytestring max_len) sa = ((),sb) /\
+  emit_op MLOAD [Var src] sa = (Var cnt,sc) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\
+  fn_has_code sa sb func /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sc.cs_current_insts /\
+  (!bb. MEM bb func.fn_blocks /\ bb.bb_label = s.vs_current_bb ==>
+     lookup_block s.vs_current_bb func.fn_blocks = SOME bb) /\
+  FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\
+  FLOOKUP G cnt = NONE /\ 0 < cap /\
+  src_off+32 <= hi_off /\ hi_off <= cap /\ b+cap < 2 ** 254 /\
+  len <= max_len /\ max_len < 2 ** 254 /\ hi_off < src_off+32+len /\
+  lookup_var src s = SOME (n2w (b+src_off)) /\
+  lookup_var hi s = SOME (n2w (b+hi_off)) /\
+  lookup_var cnt s = SOME (n2w len) /\
+  ~retpc_var func src /\ ~retpc_var func hi /\ ~retpc_var func cnt /\
+  op_taint tn (Var src) = {} /\ op_taint tn (Var hi) = {} /\
+  op_taint tn (Var cnt) = {} ==>
+  decode_stop G tn func s
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all abi_decode_bytes_absolute_prefix_code >>
+  disch_then (qx_choosel_then
+    [`tail`, `load_id`, `clamp_id`, `len_ok_id`, `len_assert_id`, `data_id`,
+     `end_id`, `past_id`, `end_ok_id`, `end_assert_id`, `len_var`, `over`,
+     `len_ok`, `data_start`, `endp`, `past`, `end_ok`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  drule emitted_insts_emit_op >> strip_tac >>
+  `cnt = len_var /\ s.vs_inst_idx = LENGTH sa.cs_current_insts + 1` by fs[] >>
+  `src <> hi` by
+    (strip_tac >> gvs[] >>
+     `b+src_off < dimword (:256) /\ b+hi_off < dimword (:256)` by
+       (fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+     gvs[wordsTheory.n2w_11] >> decide_tac) >>
+  qpat_x_assum `fn_has_code sa sb func`
+    (mp_tac o CONJUNCT2 o REWRITE_RULE [fn_has_code_def]) >>
+  asm_rewrite_tac [IS_PREFIX_APPEND] >>
+  disch_then (qx_choose_then `bb` (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `suffix` assume_tac))) >>
+  `bb.bb_instructions = sa.cs_current_insts ++ ^bytes_load_check_code ++ (tail ++ suffix)` by
+    (pure_once_rewrite_tac [APPEND_ASSOC] >> simp[APPEND_ASSOC]) >>
+  `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
+  qabbrev_tac `code = TL ^bytes_load_check_code` >>
+  `DROP s.vs_inst_idx bb.bb_instructions = code ++ (tail ++ suffix)` by
+    (qpat_assum `bb.bb_instructions = sa.cs_current_insts ++ ^bytes_load_check_code ++ (tail ++ suffix)`
+       SUBST1_TAC >>
+     qpat_assum `s.vs_inst_idx = LENGTH sa.cs_current_insts + 1` SUBST1_TAC >>
+     pure_rewrite_tac [GSYM ADD1, rich_listTheory.DROP_SUC] >>
+     pure_rewrite_tac [GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >>
+     simp[Abbr `code`]) >>
+  `!blk. MEM blk func.fn_blocks /\ blk.bb_label = s.vs_current_bb ==> blk = bb` by
+    metis_tac[optionTheory.SOME_11] >>
+  mp_tac (Q.INST [`src` |-> `src`, `hi` |-> `hi`, `src_off` |-> `src_off`,
+    `hi_off` |-> `hi_off`, `len_var` |-> `len_var`, `len` |-> `len`,
+    `max_len` |-> `max_len`, `func` |-> `func`, `s` |-> `s`,
+    `G` |-> `G`, `tn` |-> `tn`, `bb` |-> `bb`, `b` |-> `b`, `cap` |-> `cap`,
+    `code` |-> `code`, `rest` |-> `tail ++ suffix`,
+    `over` |-> `over`, `len_ok` |-> `len_ok`, `data` |-> `data_start`,
+    `endp` |-> `endp`, `past` |-> `past`, `end_ok` |-> `end_ok`,
+    `id0` |-> `clamp_id`, `id1` |-> `len_ok_id`, `id2` |-> `len_assert_id`,
+    `id3` |-> `data_id`, `id4` |-> `end_id`, `id5` |-> `past_id`,
+    `id6` |-> `end_ok_id`, `id7` |-> `end_assert_id`] abi_decode_bytes_bound_or_stop) >>
+  gvs[Abbr `code`, ALL_DISTINCT] >> decide_tac
 QED
