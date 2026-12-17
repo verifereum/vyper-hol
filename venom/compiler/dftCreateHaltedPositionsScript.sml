@@ -171,7 +171,7 @@ QED
 
 Finalise halted_event_requests_prefix[local]
 
-Triviality halted_ftrace_requests_prefix:
+Theorem halted_ftrace_requests_prefix:
   !xs s u. inv_ev_ftrace orc p d C xs s u ==> s.vs_requests <<= u.vs_requests
 Proof
   Induct >> simp[inv_ev_ftrace_def] >> rpt strip_tac >>
@@ -482,7 +482,7 @@ Resume halted_positions[source_reach]:
   `get_instruction bb s0.vs_inst_idx = SOME startinst` by
     (drule_all active_inst_lookup_distinct >>
      disch_then (qx_choose_then `b0` strip_assume_tac) >>
-     `b0 = bb` by metis_tac[optionTheory.SOME_11] >> gvs[]) >>
+     `b0 = bb` by metis_tac[optionTheory.SOME_11] >> metis_tac[]) >>
   `bb.bb_label = s0.vs_current_bb` by metis_tac[lookup_block_label] >>
   irule inv_ev_prefix_reachable >>
   qexistsl_tac [`bb`, `startinst`, `LENGTH cpre`, `s0`] >> simp[]
