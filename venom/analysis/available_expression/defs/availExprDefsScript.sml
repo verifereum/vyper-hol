@@ -14,8 +14,8 @@
  *   avail_remove_effect, avail_add,
  *   avail_loc_spaces, avail_loc_effects, avail_loc_conflict,
  *   avail_remove_conflicts, avail_self_conflict,
- *   avail_get_source, avail_empty, avail_meet_two, avail_meet_opt,
- *   avail_transfer_opt, avail_edge_transfer, avail_unwrap
+ *   avail_get_source, avail_empty, avail_meet_two, avail_block_input,
+ *   avail_process_block, avail_output_changed
  *)
 
 Theory availExprDefs
@@ -233,13 +233,13 @@ End
 
 Definition avail_meet_two_def:
   avail_meet_two (a : avail_exprs) (b : avail_exprs) =
-    FUN_FMAP
-      (λexpr.
-        case (FLOOKUP a expr, FLOOKUP b expr) of
-          (SOME insts_a, SOME insts_b) =>
-            FILTER (λi. MEM i insts_b) insts_a
-        | _ => [])
-      (FDOM a INTER FDOM b)
+    let common =
+      FMAP_MAP2 (λ(expr, srcs).
+        case FLOOKUP b expr of
+          NONE => []
+        | SOME others => FILTER (λi. MEM i others) srcs)
+        (DRESTRICT a (FDOM b)) in
+    DRESTRICT common {expr | FLOOKUP common expr <> SOME []}
 End
 
 Definition avail_get_source_def:
@@ -315,109 +315,142 @@ Definition avail_init_def:
   avail_init = <| as_exprs := avail_empty; as_reps := FEMPTY |>
 End
 
+Datatype:
+  avail_work_state = <|
+    aw_inputs : string |-> avail_exprs;
+    aw_outputs : string |-> avail_exprs;
+    aw_snapshots : num |-> avail_state;
+    aw_reps : canon_map;
+    aw_keys : num |-> avail_expr;
+    aw_next : num
+  |>
+End
+
 Definition avail_transfer_inst_def:
-  avail_transfer_inst ctx inst (st : avail_state) =
+  avail_transfer_inst ctx (ae, st : avail_work_state) inst =
     if is_pseudo inst.inst_opcode ∨
        inst.inst_opcode = ASSIGN ∨
-       is_terminator inst.inst_opcode then st
+       is_terminator inst.inst_opcode then (ae, st)
     else if LENGTH inst.inst_outputs > 1 then
       (* No expression for multi-output instructions, but their writes
          still invalidate available expressions *)
-      st with as_exprs := avail_remove_conflicts ctx inst st.as_exprs
+      (avail_remove_conflicts ctx inst ae, st)
     else
-      let key = avail_key ctx.ac_dfg st.as_reps inst in
-      let rep = case avail_get_source st.as_exprs key of
-                  NONE => inst.inst_id
-                | SOME src => canonical_id st.as_reps src.inst_id in
-      let reps = st.as_reps |+ (inst.inst_id, rep) in
-      let ae' = avail_remove_conflicts ctx inst st.as_exprs in
-      if avail_nonidempotent inst.inst_opcode ∨ avail_self_conflict ctx inst
-      then <| as_exprs := ae'; as_reps := reps |>
-      else <| as_exprs := avail_add ae' key inst; as_reps := reps |>
+      let key = avail_key ctx.ac_dfg st.aw_reps inst in
+      let existing = OPTION_BIND (avail_get_source ae key)
+        (λsrc. OPTION_BIND (FLOOKUP st.aw_reps src.inst_id)
+          (λtoken. OPTION_MAP ($, token) (FLOOKUP st.aw_keys token))) in
+      let (rep, rep_key, keys, next) =
+        case existing of
+          NONE => (st.aw_next, key, st.aw_keys |+ (st.aw_next, key), SUC st.aw_next)
+        | SOME (token, rep_key) => (token, rep_key, st.aw_keys, st.aw_next) in
+      let snapshot = <| as_exprs := ae; as_reps := st.aw_reps |> in
+      let ae' = avail_remove_conflicts ctx inst ae in
+      let ae'' =
+        if avail_nonidempotent inst.inst_opcode ∨ avail_self_conflict ctx inst
+        then ae'
+        else avail_add ae' rep_key inst in
+      (ae'', st with <|
+        aw_snapshots := st.aw_snapshots |+ (inst.inst_id, snapshot);
+        aw_reps := st.aw_reps |+ (inst.inst_id, rep);
+        aw_keys := keys;
+        aw_next := next |>)
 End
 
-(* ===== Option-wrapped lattice for df_analyze ===== *)
-
-(* Meet with option wrapping: NONE = top (all expressions available).
-   FOLDL avail_meet_opt NONE [...] gives the intersection of non-NONE values.
-   This is needed because avail_meet_two has no finite identity element. *)
-Definition avail_meet_opt_def:
-  avail_meet_opt NONE x = x ∧
-  avail_meet_opt x NONE = x ∧
-  avail_meet_opt (SOME a) (SOME b) =
-    SOME <| as_exprs := avail_meet_two a.as_exprs b.as_exprs;
-            as_reps := FUNION a.as_reps b.as_reps |>
+Definition avail_block_output_def:
+  avail_block_output st lbl =
+    case FLOOKUP st.aw_outputs lbl of
+      NONE => avail_empty
+    | SOME out => out
 End
 
-(* Per-instruction transfer wrapped for option lattice.
-   NONE (top = unprocessed) → SOME (transfer starting from empty).
-   SOME ae → SOME (transfer ae). *)
-Definition avail_transfer_opt_def:
-  avail_transfer_opt (ctx : avail_ctx) (inst : instruction)
-                     (st_opt : avail_state option) =
-    case st_opt of
-      NONE => SOME (avail_transfer_inst ctx inst avail_init)
-    | SOME st => SOME (avail_transfer_inst ctx inst st)
+Definition avail_block_input_def:
+  avail_block_input cfg entry (st : avail_work_state) lbl =
+    if entry = SOME lbl then avail_empty
+    else
+      let outs = MAP (avail_block_output st) (cfg_preds_of cfg lbl) in
+      case outs of
+        [] => avail_empty
+      | a :: rest => FOLDL avail_meet_two a rest
 End
 
-(* Edge transfer: identity (no edge-specific handling). *)
-Definition avail_edge_transfer_def:
-  avail_edge_transfer (ctx : avail_ctx) (src : string) (dst : string)
-                      (st_opt : avail_state option) = st_opt
+Definition avail_process_block_def:
+  avail_process_block ctx cfg entry bbs lbl st =
+    let input = avail_block_input cfg entry st lbl in
+    if (case FLOOKUP st.aw_inputs lbl of
+          NONE => F
+        | SOME previous => previous = input)
+    then st
+    else
+      case lookup_block lbl bbs of
+        NONE => st
+      | SOME bb =>
+          let (out, st') = FOLDL (avail_transfer_inst ctx) (input, st)
+                                bb.bb_instructions in
+          st' with <| aw_inputs := st'.aw_inputs |+ (lbl, input);
+                       aw_outputs := st'.aw_outputs |+ (lbl, out) |>
 End
 
-(* ===== Top-level analysis via df_analyze ===== *)
+Definition avail_output_changed_def:
+  avail_output_changed lbl old new <=>
+    case (FLOOKUP old.aw_outputs lbl, FLOOKUP new.aw_outputs lbl) of
+      (SOME old_table, SOME new_table) => old_table <> new_table
+    | (NONE, NONE) => F
+    | _ => T
+End
 
-(* The worklist starts at entry and allows repeats.
-   A missing predecessor contributes the empty expression table.
-   The entry input stays empty even when entry has a predecessor. *)
 Definition avail_analyze_def:
   avail_analyze fn =
+    let cfg = cfg_analyze fn in
+    let entry = fn_entry_label fn in
     let ctx = <| ac_dfg := dfg_build_function fn;
-                 ac_bp := bp_analyze (cfg_analyze fn) fn |> in
-    let iteration = <| di_missing_neighbor := SOME (SOME avail_init);
-                       di_overwrite := T;
-                       di_entry_only := T |> in
-    let same_table = (λold new.
-      case (old, new) of
-        (NONE, NONE) => T
-      | (SOME a, SOME b) => a.as_exprs = b.as_exprs
-      | _ => F) in
-    df_analyze_with_opt iteration Forward NONE avail_meet_opt
-      avail_transfer_opt avail_edge_transfer ctx
-      (OPTION_MAP (λlbl. (lbl, SOME avail_init)) (fn_entry_label fn)) same_table fn
+                 ac_bp := bp_analyze cfg fn |> in
+    (* Fallback producer IDs are in the function and below the first token. *)
+    let next = SUC (FOLDL (λn inst. MAX n inst.inst_id) 0
+                     (FLAT (MAP (λbb. bb.bb_instructions) fn.fn_blocks))) in
+    let initial = <| aw_inputs := FEMPTY; aw_outputs := FEMPTY;
+                     aw_snapshots := FEMPTY; aw_reps := FEMPTY;
+                     aw_keys := FEMPTY; aw_next := next |> in
+    OPTION_MAP SND
+      (wl_iterate_opt avail_output_changed
+        (avail_process_block ctx cfg entry fn.fn_blocks) (cfg_succs_of cfg)
+        (case entry of NONE => [] | SOME lbl => [lbl]) initial)
 End
 
-(* ===== Query API ===== *)
-
-(* The default availability state has empty expressions and representatives. *)
 Definition avail_unwrap_def:
   avail_unwrap NONE = avail_init ∧
   avail_unwrap (SOME st) = st
 End
 
-(* Available expressions at block exit = boundary value. *)
 Definition ae_lookup_bb_out_def:
   ae_lookup_bb_out fn lbl =
-    avail_unwrap
-      (OPTION_BIND (avail_analyze fn) (λresult. df_boundary NONE result lbl))
+    case avail_analyze fn of
+      NONE => avail_empty
+    | SOME result => avail_block_output result lbl
 End
 
-(* Available expressions before instruction idx in block lbl. *)
 Definition ae_lookup_inst_def:
   ae_lookup_inst fn lbl idx =
     avail_unwrap
-      (OPTION_BIND (avail_analyze fn) (λresult. df_at NONE result lbl idx))
+      (OPTION_BIND (lookup_block lbl fn.fn_blocks) (λbb.
+         OPTION_BIND (get_instruction bb idx) (λinst.
+           OPTION_BIND (avail_analyze fn) (λresult.
+             FLOOKUP result.aw_snapshots inst.inst_id))))
 End
 
-(* Query the availability key and its first source before the instruction. *)
+Definition avail_result_key_def:
+  avail_result_key result inst =
+    OPTION_BIND (FLOOKUP result.aw_reps inst.inst_id) (FLOOKUP result.aw_keys)
+End
+
 Definition avail_get_expression_def:
   avail_get_expression fn lbl idx inst =
-    let st = ae_lookup_inst fn lbl idx in
-    let key = avail_key (dfg_build_function fn) st.as_reps inst in
-    case avail_get_source st.as_exprs key of
-      NONE => NONE
-    | SOME src =>
-        if src.inst_id = inst.inst_id then NONE
-        else SOME (key, src)
+    OPTION_BIND (avail_analyze fn) (λresult.
+      OPTION_BIND (lookup_block lbl fn.fn_blocks) (λbb.
+        OPTION_BIND (get_instruction bb idx) (λat_idx.
+          OPTION_BIND (FLOOKUP result.aw_snapshots at_idx.inst_id) (λst.
+            OPTION_BIND (avail_result_key result inst) (λkey.
+              OPTION_BIND (avail_get_source st.as_exprs key) (λsrc.
+                if src.inst_id = inst.inst_id then NONE
+                else SOME (key, src)))))))
 End

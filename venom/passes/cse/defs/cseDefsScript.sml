@@ -58,17 +58,17 @@ End
 (* ===== CSE Lookup ===== *)
 
 Definition cse_lookup_def:
-  cse_lookup (dfg : dfg_analysis) (st : avail_state) inst =
-    case avail_get_source st.as_exprs (avail_key dfg st.as_reps inst) of
+  cse_lookup key (st : avail_state) inst =
+    case avail_get_source st.as_exprs key of
       NONE => NONE
     | SOME src => if src.inst_id = inst.inst_id then NONE else SOME src
 End
 
 (* Same-block variant: additionally filter for same-block sources. *)
 Definition cse_lookup_same_bb_def:
-  cse_lookup_same_bb (dfg : dfg_analysis) (st : avail_state)
+  cse_lookup_same_bb key (st : avail_state)
                      (bb_inst_ids : num set) inst =
-    case FLOOKUP st.as_exprs (avail_key dfg st.as_reps inst) of
+    case FLOOKUP st.as_exprs key of
       NONE => NONE
     | SOME srcs =>
         case FILTER (\s. s.inst_id <> inst.inst_id /\
@@ -189,22 +189,23 @@ End
 
 Definition cse_inst_def:
   cse_inst cutoff (bb_inst_ids : num set)
-           (dst : dfg_analysis # avail_state option) inst =
-    case dst of (dfg, st_opt) =>
-    let st = avail_unwrap st_opt in
+           dfg (snapshot : (avail_expr # avail_state) option) inst =
     if cse_skip_opcode inst.inst_opcode then inst
     else if is_terminator inst.inst_opcode then inst
     else if inst.inst_opcode = INVOKE then inst
     else if avail_nonidempotent inst.inst_opcode then inst
     else
+    case snapshot of
+      NONE => inst
+    | SOME (key, st) =>
     let try_replace = \make_replacement.
-      case cse_lookup dfg st inst of
+      case cse_lookup key st inst of
         NONE => inst
       | SOME src_inst =>
           if cutoff < cse_expr_cost (mk_expr dfg inst)
           then make_replacement src_inst
           else
-            case cse_lookup_same_bb dfg st bb_inst_ids inst of
+            case cse_lookup_same_bb key st bb_inst_ids inst of
               SOME bb_src => make_replacement bb_src
             | NONE => inst
     in
@@ -224,12 +225,13 @@ End
 (* Use the analysis value at each instruction in the block. *)
 Definition cse_block_transform_def:
   cse_block_transform cutoff (dfg : dfg_analysis)
-                      (result : avail_state option df_state) bb =
+                      (result : avail_work_state) bb =
     let bb_ids = set (MAP (\inst. inst.inst_id) bb.bb_instructions) in
     bb with bb_instructions :=
-      MAPi (\idx inst.
-        cse_inst cutoff bb_ids
-          (dfg, df_at NONE result bb.bb_label idx) inst)
+      MAP (\inst.
+        cse_inst cutoff bb_ids dfg
+          (OPTION_BIND (avail_result_key result inst) (\key.
+             OPTION_MAP ($, key) (FLOOKUP result.aw_snapshots inst.inst_id))) inst)
         bb.bb_instructions
 End
 
