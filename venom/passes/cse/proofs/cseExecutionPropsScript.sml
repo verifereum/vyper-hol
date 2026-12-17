@@ -661,7 +661,7 @@ Proof
  rpt gen_tac >> strip_tac >> drule cse_prefix_control >> simp[]
 QED
 
-Theorem cse_scan_phi_prefix[local]:
+Theorem cse_scan_phi_prefix:
   ∀idx. avail_scan_matches ac fn result lbl bb scan ∧
     idx ≤ phi_prefix_length bb.bb_instructions ⇒ scan idx = scan 0
 Proof

@@ -2,165 +2,13 @@ Theory cseHistoryProps
 Ancestors cseExecutionProps cseSsaProps passSharedProps venomExecSemantics venomState stateEquiv execEquivProofs
   cfgAnalysisProps analysisSimProps venomInstIdsProps venomInstProps venomExecProps
   venomWf venomWfProps venomInst venomExecProofs list cfgDefs cseCanonProps instIdxIndep
-  cfgCorrectnessProof cfgHelpers
+  cfgCorrectnessProof cfgHelpers availExprDefs availOverwriteProofs availExprProofs
 
 Definition cse_event_survives_def:
  (cse_event_survives e (CsePhi n bb s t) <=> T) /\
  (cse_event_survives e (CseStep n bb inst s t) <=>
   avail_source_survives e inst)
 End
-
-Definition cse_source_history_def:
- cse_source_history d events e src <=>
- ?pre post n bb s t.
- events = pre ++ [CseStep n bb src s t] ++ post /\
- avail_source_birth d e src src /\ EVERY (cse_event_survives e) post
-End
-
-Theorem cse_source_history_append:
- !d events e src ev.
- cse_source_history d events e src /\ cse_event_survives e ev ==>
- cse_source_history d (events ++ [ev]) e src
-Proof
- rpt gen_tac >> simp[cse_source_history_def] >> strip_tac >>
- qexistsl_tac [`pre`, `post ++ [ev]`, `n`, `bb`, `s`, `t`] >>
- simp[APPEND_ASSOC]
-QED
-
-Theorem cse_source_history_birth:
- !d events e inst n bb s t.
- avail_source_birth d e inst inst ==>
- cse_source_history d (events ++ [CseStep n bb inst s t]) e inst
-Proof
- rpt strip_tac >> simp[cse_source_history_def] >>
- qexistsl_tac [`events`, `[]`, `n`, `bb`, `s`, `t`] >> simp[]
-QED
-
-Theorem cse_prefix_source_history:
- !ctx fn fuel0 s0 events phase.
- cse_prefix ctx fn fuel0 s0 events phase ==>
- wf_function fn /\ fn_inst_wf fn ==>
- case phase of
-   CseRun n s => (!bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
-     ?a. df_at NONE (avail_analyze fn) s.vs_current_bb 0 = SOME a /\
-       (!e src. (?xs. FLOOKUP a e = SOME xs /\ MEM src xs) ==>
-         cse_source_history (dfg_build_function fn) events e src))
- | CseExec n bb s =>
-     ?a. df_at NONE (avail_analyze fn) bb.bb_label s.vs_inst_idx = SOME a /\
-       (!e src. (?xs. FLOOKUP a e = SOME xs /\ MEM src xs) ==>
-         cse_source_history (dfg_build_function fn) events e src)
-Proof
- ho_match_mp_tac cse_prefix_strongind >> rpt conj_tac
- >- suspend "entry"
- >- suspend "phi"
- >- suspend "ordinary"
- >> suspend "branch"
-QED
-Resume cse_prefix_source_history[entry]:
- rpt gen_tac >> strip_tac >> strip_tac >> simp[] >>
- rpt strip_tac >>
- `cse_prefix ctx fn fuel0 s0 [] (CseRun fuel0 s0)` by
-   simp[cse_prefix_empty] >>
- drule_all cse_prefix_run_control >> strip_tac >>
- drule_all cse_avail_entry_empty >> strip_tac >>
- qexists_tac `a` >> simp[] >> metis_tac[]
-QED
-Resume cse_prefix_source_history[phi]:
- rpt gen_tac >> strip_tac >> strip_tac >> gvs[] >>
- drule_all cse_prefix_run_control >> strip_tac >>
- `bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_label] >>
- drule_all cse_avail_atomic_phi_some >> strip_tac >>
- qexists_tac `a` >> simp[] >> rpt strip_tac >>
- irule cse_source_history_append >> simp[cse_event_survives_def]
-QED
-Resume cse_prefix_source_history[ordinary]:
- rpt gen_tac >> strip_tac >> strip_tac >> gvs[] >>
- drule_all cse_prefix_exec_control >> strip_tac >>
- `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-  EL s.vs_inst_idx bb.bb_instructions = inst` by
-   gvs[get_instruction_def, AllCaseEqs()] >>
- `SUC s.vs_inst_idx <= LENGTH bb.bb_instructions` by decide_tac >>
- gvs[] >> drule_all cse_avail_at_intra >>
- simp[availExprDefsTheory.avail_transfer_opt_def] >> strip_tac >>
- rpt gen_tac >> strip_tac >>
- rename1 `FLOOKUP (avail_transfer_inst d j a) e = SOME xs` >>
- qspecl_then [`d`, `j`, `a`, `e`, `src`] mp_tac cse_transfer_source_cases >>
- (impl_tac >- metis_tac[]) >> strip_tac
- >- (irule cse_source_history_append >>
-     simp[cse_event_survives_def]) >>
- `src = j` by fs[availExprProofsTheory.avail_source_birth_def] >>
- gvs[] >> irule cse_source_history_birth >> simp[]
-QED
-Resume cse_prefix_source_history[branch]:
- rpt gen_tac >> strip_tac >> strip_tac >> gvs[] >>
- drule_all cse_prefix_exec_control >> strip_tac >>
- drule_all cse_terminator_boundary >> strip_tac >>
- `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-  EL s.vs_inst_idx bb.bb_instructions = inst` by
-   gvs[get_instruction_def, AllCaseEqs()] >>
- `SUC s.vs_inst_idx <= LENGTH bb.bb_instructions` by decide_tac >>
- gvs[] >>
- `SUC s.vs_inst_idx <= LENGTH bb.bb_instructions` by decide_tac >>
- drule_all cse_avail_at_intra >>
- simp[availExprDefsTheory.avail_transfer_opt_def,
-      availExprDefsTheory.avail_transfer_inst_def] >> strip_tac >>
- rpt gen_tac >> strip_tac >>
- drule_all cse_avail_boundary_member >> strip_tac >>
- drule_all cse_avail_entry_predecessor >> strip_tac >>
- qexists_tac `b'` >> simp[] >> rpt strip_tac >>
- irule cse_source_history_append >>
- simp[cse_event_survives_def, availExprProofsTheory.avail_source_survives_def] >>
- metis_tac[]
-QED
-Finalise cse_prefix_source_history
-
-Theorem cse_prefix_run_source_history:
- !ctx fn fuel0 s0 events n s bb.
- wf_function fn /\ fn_inst_wf fn /\
- cse_prefix ctx fn fuel0 s0 events (CseRun n s) /\
- lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
- ?a. df_at NONE (avail_analyze fn) s.vs_current_bb 0 = SOME a /\
-   (!e src. (?xs. FLOOKUP a e = SOME xs /\ MEM src xs) ==>
-     cse_source_history (dfg_build_function fn) events e src)
-Proof
- rpt strip_tac >> drule cse_prefix_source_history >> simp[]
-QED
-
-Theorem cse_prefix_exec_source_history:
- !ctx fn fuel0 s0 events n bb s.
- wf_function fn /\ fn_inst_wf fn /\
- cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ==>
- ?a. df_at NONE (avail_analyze fn) bb.bb_label s.vs_inst_idx = SOME a /\
-   (!e src. (?xs. FLOOKUP a e = SOME xs /\ MEM src xs) ==>
-     cse_source_history (dfg_build_function fn) events e src)
-Proof
- rpt strip_tac >> drule cse_prefix_source_history >> simp[]
-QED
-
-Theorem cse_prefix_run_avail_history:
- !ctx fn fuel0 s0 events n s bb e src xs.
- wf_function fn /\ fn_inst_wf fn /\
- cse_prefix ctx fn fuel0 s0 events (CseRun n s) /\
- lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
- FLOOKUP (ae_lookup_inst fn s.vs_current_bb 0) e = SOME xs /\ MEM src xs ==>
- cse_source_history (dfg_build_function fn) events e src
-Proof
- rpt strip_tac >> drule_all cse_prefix_run_source_history >> strip_tac >>
- gvs[availExprDefsTheory.ae_lookup_inst_def, availExprDefsTheory.avail_unwrap_def] >>
- metis_tac[]
-QED
-
-Theorem cse_prefix_exec_avail_history:
- !ctx fn fuel0 s0 events n bb s e src xs.
- wf_function fn /\ fn_inst_wf fn /\
- cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) /\
- FLOOKUP (ae_lookup_inst fn bb.bb_label s.vs_inst_idx) e = SOME xs /\ MEM src xs ==>
- cse_source_history (dfg_build_function fn) events e src
-Proof
- rpt strip_tac >> drule_all cse_prefix_exec_source_history >> strip_tac >>
- gvs[availExprDefsTheory.ae_lookup_inst_def, availExprDefsTheory.avail_unwrap_def] >>
- metis_tac[]
-QED
 
 Definition cse_event_input_def:
  (cse_event_input (CsePhi n bb s t) = s) /\
@@ -1181,209 +1029,64 @@ QED
    survival alone closes none of these variable epoch obligations.
    No closed induction invariant is claimed by this audit. *)
 
-(* Numbered last-write sub-interface needed at each variable operand:
-     cse_prefix ctx fn fuel0 s0 cut (CseExec n bb s) /\
-     wf_function fn /\ fn_inst_wf fn /\ cse_reachable_wf_ssa fn /\
-     get_instruction bb s.vs_inst_idx = SOME inst /\
-     inst.inst_opcode <> PHI /\ MEM (Var x) inst.inst_operands ==>
-     ?j. j < LENGTH cut /\ cse_event_writes (EL j cut) x /\
-       EVERY (\ev. ~cse_event_writes ev x) (DROP (SUC j) cut) /\
-       lookup_var x s = lookup_var x (cse_event_output (EL j cut)).
-   This is a numbered reformulation of the proved ordinary-use last-write
-   theorem. Apply independently to cut=pre and cut=events. It identifies
-   the two LAST writes, not the earlier representative occurrence reached
-   through ASSIGN; equality between those derivations remains missing. *)
-
 Definition cse_phase_has_source_def:
- (cse_phase_has_source fn (CseExec n bb s) e src <=>
-   ?xs. FLOOKUP (ae_lookup_inst fn bb.bb_label s.vs_inst_idx) e = SOME xs /\
-     MEM src xs) /\
- (cse_phase_has_source fn (CseRun n s) e src <=>
-   ?bb xs. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-     FLOOKUP (ae_lookup_inst fn s.vs_current_bb 0) e = SOME xs /\ MEM src xs)
+  cse_phase_has_source fn phase key src ⇔
+    case avail_analyze fn of
+      NONE => F
+    | SOME result => cse_phase_retains
+        <|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|>
+        fn result key src phase
 End
 
-Theorem cse_source_interval_snoc[local]:
- cse_prefix ctx fn fuel0 s0 (events ++ [ev]) phase /\
- cse_phase_has_source fn phase e src /\
- (!k ph. (birth_index:num) < k /\ k <= LENGTH events /\
-    cse_prefix ctx fn fuel0 s0 (TAKE k events) ph ==>
-    cse_phase_has_source fn ph e src) ==>
- !k ph. (birth_index:num) < k /\ k <= LENGTH (events ++ [ev]) /\
-    cse_prefix ctx fn fuel0 s0 (TAKE k (events ++ [ev])) ph ==>
-    cse_phase_has_source fn ph e src
-Proof
- rpt strip_tac >> Cases_on `k <= LENGTH events`
- >- (gvs[TAKE_APPEND1] >> first_x_assum irule >> metis_tac[]) >>
- `k = LENGTH (events ++ [ev])` by (fs[] >> decide_tac) >>
- gvs[TAKE_LENGTH_ID_rwt] >> metis_tac[cse_prefix_phase_unique]
-QED
-
-Theorem cse_prefix_source_interval:
- !ctx fn fuel0 s0 events phase.
- cse_prefix ctx fn fuel0 s0 events phase ==>
- wf_function fn /\ fn_inst_wf fn ==>
- !e src. cse_phase_has_source fn phase e src ==>
- ?pre post m sb u v.
-   events = pre ++ [CseStep m sb src u v] ++ post /\
-   cse_prefix ctx fn fuel0 s0 pre (CseExec m sb u) /\
-   avail_source_birth (dfg_build_function fn) e src src /\
-   EVERY (cse_event_survives e) post /\
-   (!k ph. LENGTH pre < k /\ k <= LENGTH events /\
-      cse_prefix ctx fn fuel0 s0 (TAKE k events) ph ==>
-      cse_phase_has_source fn ph e src)
-Proof
- ho_match_mp_tac cse_prefix_strongind >> rpt conj_tac
- >- suspend "entry"
- >- suspend "phi"
- >- suspend "ordinary"
- >> suspend "branch"
-QED
-Resume cse_prefix_source_interval[entry]:
- rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >>
- strip_tac >>
- `cse_prefix ctx fn fuel0 s0 [] (CseRun fuel0 s0)` by
-   simp[cse_prefix_empty] >>
- gvs[cse_phase_has_source_def] >>
- drule_all cse_prefix_run_avail_history >>
- simp[cse_source_history_def]
-QED
-Resume cse_prefix_source_interval[phi]:
- rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
- drule_all cse_prefix_run_control >> strip_tac >>
- `bb.bb_label = s.vs_current_bb` by metis_tac[lookup_block_label] >>
- drule_all cse_prefix_run_source_history >> strip_tac >>
- drule_all cse_avail_atomic_phi_some >> strip_tac >>
- gvs[cse_phase_has_source_def,
-     availExprDefsTheory.ae_lookup_inst_def,
-     availExprDefsTheory.avail_unwrap_def] >>
- qpat_x_assum `!e' src'. _ ==> ?pre post m sb u v. _`
-   (qspecl_then [`e`, `src`] mp_tac) >>
- (impl_tac >- metis_tac[]) >> strip_tac >>
- `!k ph. LENGTH pre < k /\ k <= LENGTH (events ++ [CsePhi fuel bb s t]) /\
-    cse_prefix ctx fn fuel0 s0 (TAKE k (events ++ [CsePhi fuel bb s t])) ph ==>
-    cse_phase_has_source fn ph e src` by
-   (match_mp_tac (Q.INST
-      [`phase` |-> `CseExec fuel bb (t with vs_inst_idx := phi_prefix_length bb.bb_instructions)`]
-      cse_source_interval_snoc) >>
-    conj_tac >- metis_tac[cse_prefix_phi_extend] >>
-    conj_tac
-    >- (simp[cse_phase_has_source_def, availExprDefsTheory.ae_lookup_inst_def,
-             availExprDefsTheory.avail_unwrap_def] >> metis_tac[]) >>
-    first_assum MATCH_ACCEPT_TAC) >>
- qexistsl_tac [`pre`, `post ++ [CsePhi fuel bb s t]`, `m`, `sb`, `u`, `v`] >>
- gvs[APPEND_ASSOC, cse_event_survives_def] >> first_assum MATCH_ACCEPT_TAC
-QED
-Resume cse_prefix_source_interval[ordinary]:
- rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
- drule_all cse_prefix_exec_control >> strip_tac >>
- drule_all cse_prefix_exec_source_history >> strip_tac >>
- `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-  EL s.vs_inst_idx bb.bb_instructions = inst` by
-   gvs[get_instruction_def, AllCaseEqs()] >>
- `SUC s.vs_inst_idx <= LENGTH bb.bb_instructions` by decide_tac >>
- gvs[] >> drule_all cse_avail_at_intra >>
- simp[availExprDefsTheory.avail_transfer_opt_def] >> strip_tac >>
- gvs[cse_phase_has_source_def, availExprDefsTheory.ae_lookup_inst_def,
-     availExprDefsTheory.avail_unwrap_def] >>
- rename1 `FLOOKUP (avail_transfer_inst d j a) e = SOME xs` >>
- qspecl_then [`d`, `j`, `a`, `e`, `src`] mp_tac cse_transfer_source_cases >>
- (impl_tac >- metis_tac[]) >> strip_tac
- >- suspend "inherited"
- >> suspend "birth"
-QED
-Resume cse_prefix_source_interval[inherited]:
- qpat_x_assum `!e' src'. _ ==> ?pre post m sb u v. _`
-   (qspecl_then [`e`, `src`] mp_tac) >>
- (impl_tac >- metis_tac[]) >> strip_tac >>
- `!k ph. LENGTH pre < k /\ k <= LENGTH (events ++ [CseStep fuel bb j s t]) /\
-    cse_prefix ctx fn fuel0 s0 (TAKE k (events ++ [CseStep fuel bb j s t])) ph ==>
-    cse_phase_has_source fn ph e src` by
-   (match_mp_tac (Q.INST
-      [`phase` |-> `CseExec fuel bb (t with vs_inst_idx := SUC s.vs_inst_idx)`]
-      cse_source_interval_snoc) >>
-    conj_tac >- metis_tac[cse_prefix_ordinary_extend] >>
-    conj_tac
-    >- (simp[cse_phase_has_source_def, availExprDefsTheory.ae_lookup_inst_def,
-             availExprDefsTheory.avail_unwrap_def] >> metis_tac[]) >>
-    first_assum MATCH_ACCEPT_TAC) >>
- qexistsl_tac [`pre`, `post ++ [CseStep fuel bb j s t]`, `m`, `sb`, `u`, `v`] >>
- gvs[APPEND_ASSOC, cse_event_survives_def] >> first_assum MATCH_ACCEPT_TAC
-QED
-Resume cse_prefix_source_interval[birth]:
- `src = j` by fs[availExprProofsTheory.avail_source_birth_def] >>
- gvs[] >> qexistsl_tac [`events`, `[]`, `fuel`, `bb`, `s`, `t`] >>
- simp[] >> rpt strip_tac >>
- `k = LENGTH (events ++ [CseStep fuel bb j s t])` by (simp[] >> decide_tac) >>
- gvs[TAKE_LENGTH_ID_rwt] >>
- `ph = CseExec fuel bb (t with vs_inst_idx := SUC s.vs_inst_idx)` by
-   metis_tac[cse_prefix_phase_unique, cse_prefix_ordinary_extend] >>
- gvs[cse_phase_has_source_def, availExprDefsTheory.ae_lookup_inst_def,
-     availExprDefsTheory.avail_unwrap_def] >> metis_tac[]
-QED
-Resume cse_prefix_source_interval[branch]:
- rpt gen_tac >> strip_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
- drule_all cse_prefix_exec_control >> strip_tac >>
- drule_all cse_prefix_exec_source_history >> strip_tac >>
- drule_all cse_terminator_boundary >> strip_tac >>
- `s.vs_inst_idx < LENGTH bb.bb_instructions /\
-  EL s.vs_inst_idx bb.bb_instructions = inst` by
-   gvs[get_instruction_def, AllCaseEqs()] >>
- `SUC s.vs_inst_idx <= LENGTH bb.bb_instructions` by decide_tac >>
- gvs[] >>
- `SUC s.vs_inst_idx <= LENGTH bb.bb_instructions` by decide_tac >>
- drule_all cse_avail_at_intra >>
- simp[availExprDefsTheory.avail_transfer_opt_def,
-      availExprDefsTheory.avail_transfer_inst_def] >> strip_tac >>
- gvs[cse_phase_has_source_def] >>
- drule_all cse_avail_boundary_member >> strip_tac >>
- drule_all cse_avail_entry_predecessor >> strip_tac >>
- gvs[availExprDefsTheory.ae_lookup_inst_def,
-     availExprDefsTheory.avail_unwrap_def] >>
- rename1 `step_inst fuel ctx j s = OK t` >>
- qpat_x_assum `!e' src'. _ ==> ?pre post m sb u v. _`
-   (qspecl_then [`e`, `src`] mp_tac) >>
- (impl_tac >- metis_tac[]) >> strip_tac >>
- `!k ph. LENGTH pre < k /\ k <= LENGTH (events ++ [CseStep fuel bb j s t]) /\
-    cse_prefix ctx fn fuel0 s0 (TAKE k (events ++ [CseStep fuel bb j s t])) ph ==>
-    cse_phase_has_source fn ph e src` by
-   (match_mp_tac (Q.INST [`phase` |-> `CseRun fuel t`]
-      cse_source_interval_snoc) >>
-    conj_tac >- metis_tac[cse_prefix_branch_extend] >>
-    conj_tac
-    >- (simp[cse_phase_has_source_def, availExprDefsTheory.ae_lookup_inst_def,
-             availExprDefsTheory.avail_unwrap_def] >> metis_tac[]) >>
-    first_assum MATCH_ACCEPT_TAC) >>
- qexistsl_tac [`pre`, `post ++ [CseStep fuel bb j s t]`, `m`, `sb`, `u`, `v`] >>
- gvs[APPEND_ASSOC, cse_event_survives_def,
-     availExprProofsTheory.avail_source_survives_def] >>
- first_assum MATCH_ACCEPT_TAC
-QED
-Finalise cse_prefix_source_interval
-
 Theorem cse_prefix_exec_avail_interval:
- !ctx fn fuel0 s0 events n bb s e src xs.
- wf_function fn /\ fn_inst_wf fn /\
- cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) /\
- FLOOKUP (ae_lookup_inst fn bb.bb_label s.vs_inst_idx) e = SOME xs /\ MEM src xs ==>
- ?pre post m sb u v.
-   events = pre ++ [CseStep m sb src u v] ++ post /\
-   cse_prefix ctx fn fuel0 s0 pre (CseExec m sb u) /\
-   avail_source_birth (dfg_build_function fn) e src src /\
-   EVERY (cse_event_survives e) post /\
-   (!k ph. LENGTH pre < k /\ k <= LENGTH events /\
-      cse_prefix ctx fn fuel0 s0 (TAKE k events) ph ==>
-      cse_phase_has_source fn ph e src)
+  wf_function fn ∧ fn_inst_wf fn ∧ avail_analyze fn = SOME result ∧
+  ac = <|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|> ∧
+  cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ∧
+  cse_phase_has_source fn (CseExec n bb s) key src ⇒
+  ∃pre post m sb u v.
+    events = pre ++ [CseStep m sb src u v] ++ post ∧
+    cse_prefix ctx fn fuel0 s0 pre (CseExec m sb u) ∧
+    ¬is_pseudo src.inst_opcode ∧ src.inst_opcode ≠ ASSIGN ∧
+    ¬is_terminator src.inst_opcode ∧ LENGTH src.inst_outputs ≤ 1 ∧
+    ¬avail_nonidempotent src.inst_opcode ∧ ¬avail_self_conflict ac src ∧
+    avail_result_key (SND (avail_scan ac fn result sb.bb_label sb (SUC u.vs_inst_idx))) src = SOME key ∧
+    EVERY (cse_event_retains ac fn result key src) post ∧
+    (∀k ph. LENGTH pre < k ∧ k ≤ LENGTH events ∧
+       cse_prefix ctx fn fuel0 s0 (TAKE k events) ph ⇒
+       cse_phase_has_source fn ph key src)
 Proof
- rpt gen_tac >> strip_tac >> drule cse_prefix_source_interval >>
- simp[cse_phase_has_source_def] >> metis_tac[]
+  strip_tac >>
+  fs[cse_phase_has_source_def, cse_phase_retains_def] >> gvs[] >>
+  drule cse_prefix_retained_source >> simp[] >>
+  disch_then (qspecl_then [`key`, `src`, `xs`] mp_tac) >>
+  simp[cse_phase_has_source_def, cse_phase_retains_def]
 QED
 
-(* The interval certificate selects a surviving birth, not an arbitrary older
-   visit of the same static source. It establishes analysis membership only.
-   Below, cse_prefix_exec_avail_output_persistence adds output-binding
-   persistence using SSA ownership and the self-source barrier. Canonical
-   representative epoch/value alignment remains a separate obligation. *)
+Theorem cse_prefix_exec_source_barrier[local]:
+  wf_function fn ∧ fn_inst_wf fn ∧ cse_path_preorder fn a src.inst_id ∧
+  cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) ∧
+  get_instruction bb s.vs_inst_idx = SOME ri ∧ ri.inst_id = a ⇒
+  ¬cse_phase_has_source fn (CseExec n bb s) key src
+Proof
+  strip_tac >>
+  Cases_on `avail_analyze fn` >> simp[cse_phase_has_source_def] >>
+  `cse_static_trace fn (cse_project_trace events (CseExec n bb s))` by
+    (drule cse_prefix_project_trace >> simp[]) >>
+  drule_all cse_prefix_exec_control >> strip_tac >>
+  `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by simp[] >>
+  `cse_point_has_id fn (bb.bb_label,s.vs_inst_idx) a` by
+    (gvs[cse_point_has_id_def, get_instruction_def, AllCaseEqs()] >> metis_tac[]) >>
+  `LAST (cse_project_trace events (CseExec n bb s)) = (bb.bb_label,s.vs_inst_idx)` by
+    simp[cse_project_trace_last, cse_phase_point_def] >>
+  simp[cse_phase_retains_def, cse_phase_table_def] >> rpt strip_tac >> gvs[] >>
+  mp_tac (Q.INST [`ps` |-> `cse_project_trace events (CseExec n bb s)`,
+    `id` |-> `ri.inst_id`,
+    `lbl` |-> `s.vs_current_bb`, `k` |-> `s.vs_inst_idx`,
+    `sources` |-> `xs`, `result` |-> `x`,
+    `ac` |-> `<|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|>`]
+    cse_trace_scan_predecessor_barrier) >>
+  simp[]
+QED
 
 Theorem cse_prefix_exec_predecessor_barrier:
  wf_function fn /\ fn_inst_wf fn /\
@@ -1392,17 +1095,7 @@ Theorem cse_prefix_exec_predecessor_barrier:
  get_instruction bb s.vs_inst_idx = SOME ri /\ ri.inst_id = a ==>
  ~cse_phase_has_source fn (CseExec n bb s) e src
 Proof
- strip_tac >>
- `cse_static_trace fn (cse_project_trace events (CseExec n bb s))` by
-   (drule cse_prefix_project_trace >> simp[]) >>
- drule_all cse_prefix_exec_control >> strip_tac >>
- `cse_point_has_id fn (bb.bb_label,s.vs_inst_idx) a` by
-   (gvs[cse_point_has_id_def, get_instruction_def, AllCaseEqs()] >> metis_tac[]) >>
- drule cse_static_trace_predecessor_barrier >>
- simp[cse_project_trace_last, cse_phase_point_def, cse_phase_has_source_def] >>
- strip_tac >>
- `LAST (cse_project_trace events (CseExec n bb s)) = (bb.bb_label,s.vs_inst_idx)` by
-   simp[cse_project_trace_last, cse_phase_point_def] >> metis_tac[]
+ metis_tac[cse_prefix_exec_source_barrier]
 QED
 
 Theorem cse_source_interval_predecessor_barrier:
@@ -1426,16 +1119,8 @@ Theorem cse_prefix_exec_self_source_barrier:
  get_instruction bb s.vs_inst_idx = SOME ri /\ ri.inst_id = src.inst_id ==>
  ~cse_phase_has_source fn (CseExec n bb s) e src
 Proof
- strip_tac >>
- `cse_static_trace fn (cse_project_trace events (CseExec n bb s))` by
-   (drule cse_prefix_project_trace >> simp[]) >>
- drule_all cse_prefix_exec_control >> strip_tac >>
- `cse_point_has_id fn (bb.bb_label,s.vs_inst_idx) src.inst_id` by
-   (gvs[cse_point_has_id_def, get_instruction_def, AllCaseEqs()] >> metis_tac[]) >>
- `LAST (cse_project_trace events (CseExec n bb s)) = (bb.bb_label,s.vs_inst_idx)` by
-   simp[cse_project_trace_last, cse_phase_point_def] >>
- drule cse_static_trace_self_source_barrier >>
- simp[cse_phase_has_source_def] >> strip_tac >> metis_tac[]
+  metis_tac[cse_prefix_exec_source_barrier, cse_path_preorder_reflexive,
+            relationTheory.reflexive_def]
 QED
 
 Theorem cse_prefix_step_input_cut[local]:
@@ -1519,13 +1204,17 @@ QED
 Theorem cse_prefix_exec_avail_output_persistence:
  wf_function fn /\ fn_inst_wf fn /\ cse_reachable_wf_ssa fn /\
  cse_prefix ctx fn fuel0 s0 events (CseExec n bb s) /\
- FLOOKUP (ae_lookup_inst fn bb.bb_label s.vs_inst_idx) e = SOME xs /\
- MEM src xs /\ src.inst_outputs = [out] ==>
+ avail_analyze fn = SOME result /\
+ ac = <|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|> /\
+ cse_phase_has_source fn (CseExec n bb s) e src /\ src.inst_outputs = [out] ==>
  ?pre post m sb u v.
    events = pre ++ [CseStep m sb src u v] ++ post /\
    cse_prefix ctx fn fuel0 s0 pre (CseExec m sb u) /\
-   avail_source_birth (dfg_build_function fn) e src src /\
-   EVERY (cse_event_survives e) post /\
+   ¬is_pseudo src.inst_opcode /\ src.inst_opcode ≠ ASSIGN /\
+   ¬is_terminator src.inst_opcode /\ LENGTH src.inst_outputs ≤ 1 /\
+   ¬avail_nonidempotent src.inst_opcode /\ ¬avail_self_conflict ac src /\
+   avail_result_key (SND (avail_scan ac fn result sb.bb_label sb (SUC u.vs_inst_idx))) src = SOME e /\
+   EVERY (cse_event_retains ac fn result e src) post /\
    (!k ph. LENGTH pre < k /\ k <= LENGTH events /\
       cse_prefix ctx fn fuel0 s0 (TAKE k events) ph ==>
       cse_phase_has_source fn ph e src) /\
@@ -1535,7 +1224,7 @@ Proof
  strip_tac >> drule_all cse_prefix_exec_avail_interval >> strip_tac >>
  `ssa_form fn` by gvs[cse_reachable_wf_ssa_def] >>
  `src.inst_opcode <> PHI` by
-   (strip_tac >> gvs[availExprProofsTheory.avail_source_birth_def, is_pseudo_def]) >>
+   (strip_tac >> gvs[is_pseudo_def]) >>
  `MEM (CseStep m sb src u v) events` by gvs[MEM_APPEND] >>
  drule_all cse_prefix_event_provenance >> simp[] >> strip_tac >>
  `MEM sb fn.fn_blocks` by metis_tac[lookup_block_MEM] >>
@@ -1608,12 +1297,15 @@ QED
 (* Interior PHI points below are syntactic analysis cuts, not runtime writes. *)
 Theorem cse_static_trace_phi_predecessor_barrier:
  wf_function fn /\ fn_inst_wf fn /\ cse_static_trace fn ps /\
+ avail_analyze fn = SOME result /\
+ ac = <|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|> /\
  LAST ps = (bb.bb_label,0) /\
  lookup_block bb.bb_label fn.fn_blocks = SOME bb /\
  k < phi_prefix_length bb.bb_instructions /\
  cse_path_preorder fn (EL k bb.bb_instructions).inst_id src.inst_id /\
  (EL k bb.bb_instructions).inst_id <> src.inst_id ==>
- ~(?xs. FLOOKUP (ae_lookup_inst fn bb.bb_label 0) e = SOME xs /\ MEM src xs)
+ ~(∃xs. FLOOKUP (avail_block_input (cfg_analyze fn) (fn_entry_label fn) result bb.bb_label)
+                  e = SOME xs ∧ MEM src xs)
 Proof
  strip_tac >>
  `k < LENGTH bb.bb_instructions` by
@@ -1626,18 +1318,18 @@ Proof
  `MEM bb.bb_label (cfg_analyze fn).cfg_dfs_pre` by
    (drule cse_static_trace_reachable >> simp[] >>
     metis_tac[cse_static_trace_nonempty, rich_listTheory.MEM_LAST, listTheory.list_CASES]) >>
- `ae_lookup_inst fn bb.bb_label k = ae_lookup_inst fn bb.bb_label 0` by
-   (irule cse_avail_phi_prefix_unwrap >> simp[] >>
-    rpt strip_tac >>
-    qspec_then `bb.bb_instructions` mp_tac analysisSimProofsBaseTheory.phi_prefix_all_phi >>
-    rewrite_tac[EVERY_EL] >> disch_then (qspec_then `j` mp_tac) >>
-    `j < phi_prefix_length bb.bb_instructions` by decide_tac >>
-    simp[LENGTH_TAKE, EL_TAKE, phi_prefix_length_le]) >>
- `cse_point_has_id fn
-   (LAST (ps ++ GENLIST (\i. (bb.bb_label,SUC i)) k))
-   (EL k bb.bb_instructions).inst_id` by
+ drule_all avail_analyze_prefix_scan >> strip_tac >>
+ `FST (avail_scan ac fn result bb.bb_label bb k) =
+  avail_block_input (cfg_analyze fn) (fn_entry_label fn) result bb.bb_label` by
+   (drule cse_scan_phi_prefix >> disch_then (qspec_then `k` mp_tac) >>
+    fs[avail_scan_matches_def] >> metis_tac[arithmeticTheory.LESS_OR_EQ]) >>
+ `cse_point_has_id fn (bb.bb_label,k) (EL k bb.bb_instructions).inst_id` by
    simp[cse_point_has_id_def] >>
- drule_all cse_static_trace_predecessor_barrier >> simp[] >> metis_tac[]
+ strip_tac >>
+ mp_tac (Q.INST [`ps` |-> `ps ++ GENLIST (λi. (bb.bb_label,SUC i)) k`,
+    `lbl` |-> `bb.bb_label`, `id` |-> `(EL k bb.bb_instructions).inst_id`,
+    `key` |-> `e`, `sources` |-> `xs`] cse_trace_scan_predecessor_barrier) >>
+ simp[]
 QED
 
 Theorem cse_prefix_run_phi_predecessor_barrier:
@@ -1653,8 +1345,12 @@ Proof
  `s.vs_current_bb = bb.bb_label` by metis_tac[lookup_block_label] >>
  drule_all cse_prefix_project_run >> strip_tac >>
  `lookup_block bb.bb_label fn.fn_blocks = SOME bb` by metis_tac[] >>
- drule_all cse_static_trace_phi_predecessor_barrier >>
- simp[cse_phase_has_source_def] >> metis_tac[]
+ Cases_on `avail_analyze fn` >> simp[cse_phase_has_source_def] >>
+ simp[cse_phase_retains_def, cse_phase_table_def] >> rpt strip_tac >>
+ mp_tac (Q.INST [`ps` |-> `cse_project_trace events (CseRun n s)`, `result` |-> `x`,
+    `ac` |-> `<|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|>`]
+    cse_static_trace_phi_predecessor_barrier) >>
+ simp[] >> metis_tac[]
 QED
 
 Theorem cse_prefix_phi_input_cut[local]:
@@ -1863,8 +1559,8 @@ Theorem cse_prefix_operand_producer_rewind_aux[local]:
  definer.inst_opcode <> ASSIGN /\ definer.inst_id = k /\
  eval_operand op s = eval_operand (Var v) u
 Proof
- recInduct cseDefsTheory.operand_producer_ind >> rpt strip_tac >>
- gvs[Once cseDefsTheory.operand_producer_def, AllCaseEqs()]
+ recInduct availExprDefsTheory.operand_producer_ind >> rpt strip_tac >>
+ gvs[Once availExprDefsTheory.operand_producer_def, AllCaseEqs()]
  >- (drule_all cse_dfg_assign_shape >> gvs[])
  >- suspend "copy"
  >- (drule_all cse_dfg_assign_shape >> gvs[]) >>
@@ -2009,7 +1705,7 @@ Theorem cse_copy_path_interpret[local]:
 Proof
  ho_match_mp_tac relationTheory.RTC_STRONG_INDUCT >> conj_tac
  >- (rpt strip_tac >> gvs[] >>
-     simp[cseDefsTheory.operand_producer_def,
+     simp[availExprDefsTheory.operand_producer_def,
           availExprDefsTheory.mk_operand_expr_def] >>
      `~MEM x visited` by metis_tac[relationTheory.RTC_REFL] >> simp[]) >>
  rpt gen_tac >> strip_tac >> gen_tac >>
@@ -2033,7 +1729,7 @@ Proof
  >- (simp[] >> rpt strip_tac >> gvs[] >>
      metis_tac[relationTheory.RTC_RULES]) >>
  strip_tac >> gvs[] >>
- simp[Once cseDefsTheory.operand_producer_def,
+ simp[Once availExprDefsTheory.operand_producer_def,
       Once availExprDefsTheory.mk_operand_expr_def,
       dfgDefsTheory.dfg_get_def_def, venomInstTheory.is_pseudo_def]
 QED
@@ -2060,7 +1756,7 @@ Proof
  disch_then (qspec_then `[]` mp_tac) >>
  (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
  qexistsl [`pre`, `post`, `m`, `cb`, `u`, `terminal_use`, `terminal`] >>
- simp[] >> gvs[cseDefsTheory.operand_producer_def]
+ simp[] >> gvs[availExprDefsTheory.operand_producer_def]
 QED
 
 Theorem cse_prefix_labels_frame[local]:
@@ -2706,8 +2402,8 @@ Theorem cse_prefix_some_operand_current_binding_aux[local]:
    (is_pseudo definer.inst_opcode \/ 1 < LENGTH definer.inst_outputs) ==>
    availExprDefs$mk_operand_expr d visited op = ExprVar v)
 Proof
- recInduct cseDefsTheory.operand_producer_ind >> rpt strip_tac >>
- gvs[Once cseDefsTheory.operand_producer_def, AllCaseEqs()]
+ recInduct availExprDefsTheory.operand_producer_ind >> rpt strip_tac >>
+ gvs[Once availExprDefsTheory.operand_producer_def, AllCaseEqs()]
  >- (drule_all cse_dfg_assign_shape >> gvs[])
  >- suspend "copy"
  >- (drule_all cse_dfg_assign_shape >> gvs[]) >>
