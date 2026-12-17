@@ -18,7 +18,7 @@ Ancestors
   evalAssignmentOrderChecks evalCompilerSourceShape evalCompilerPopSubscriptOverlap
   evalCompilerSiblingScopeTypes
   (* Linked runtime dispatch and entry proofs. *)
-  defaultDispatchMods dispatchedCallAssemblyMods
+  defaultDispatchModsSize dispatchedCallAssemblyMods
   entryCreateNativeCut entryCreateReject loweringCreateSize
   (* exact Python parity for every retained raw-system and creation fixture *)
   evalCompilerRawSystem evalCompilerCreateBuiltins

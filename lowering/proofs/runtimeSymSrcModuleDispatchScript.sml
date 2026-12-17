@@ -269,7 +269,7 @@ Proof
   PairCases_on `x` >> simp[] >> metis_tac[]
 QED
 
-Theorem runtime_sym_empty_revert[local]:
+Theorem runtime_sym_empty_revert:
   EVERY runtime_sym_inst (state_insts s) /\ compile_empty_revert s = (u,s') ==>
   EVERY runtime_sym_inst (state_insts s')
 Proof
