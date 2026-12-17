@@ -861,8 +861,8 @@ Definition extend_pointer_output_frame_def:
   extend_pointer_output_frame reserved a b <=>
     ci_mono a b /\
     !inst v. MEM inst (added_insts a b) /\
-      is_pointer_preserving_op inst.inst_opcode /\ MEM v inst.inst_outputs /\
-      not_fresh_at a v ==> MEM v reserved
+      is_pointer_preserving_op inst.inst_opcode /\ MEM v inst.inst_outputs ==>
+      MEM v reserved \/ (~not_fresh_at a v /\ not_fresh_at b v)
 End
 
 Definition extend_pointer_outputs_def:
@@ -883,7 +883,8 @@ Theorem extend_pointer_output_frame_compose:
   extend_pointer_output_frame reserved a c
 Proof
   simp[extend_pointer_output_frame_def] >> strip_tac >>
-  `ci_mono a c /\ cs_extends a b /\ cs_extends b c /\ a.cs_next_var <= b.cs_next_var` by
+  `ci_mono a c /\ cs_extends a b /\ cs_extends b c /\
+    a.cs_next_var <= b.cs_next_var /\ b.cs_next_var <= c.cs_next_var` by
     metis_tac[ci_mono_trans, ci_mono_def] >> simp[] >>
   drule_all added_insts_append >> disch_then SUBST1_TAC >>
   simp[MEM_APPEND] >> metis_tac[not_fresh_at_mono]
@@ -927,6 +928,7 @@ Proof
   simp[comp_bind_def, extend_pointer_output_frame_def] >>
   `cs_extends b c /\ ci_mono b c` by fs[extend_pointer_output_frame_def, ci_mono_def] >>
   `added_insts a c = added_insts b c` by metis_tac[added_insts_append, APPEND] >>
+  `b.cs_next_var <= c.cs_next_var` by fs[ci_mono_def] >>
   simp[] >> fs[extend_pointer_output_frame_def] >>
   metis_tac[ci_mono_trans, not_fresh_at_mono, MEM]
 QED

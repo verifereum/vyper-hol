@@ -448,7 +448,8 @@ QED
 Theorem extend_copy_reads_from_unique_outputs:
   (!i. MEM i is /\ i.inst_opcode <> ASSIGN ==>
       MEM i (fn_insts func) /\ ~MEM root i.inst_outputs /\
-      !v j. MEM v i.inst_outputs /\ MEM j (fn_insts func) /\ MEM v j.inst_outputs ==>
+      !v j. MEM v i.inst_outputs /\ MEM j (fn_insts func) /\
+            MEM v j.inst_outputs /\ is_pointer_preserving_op j.inst_opcode ==>
         j = i) ==>
   extend_copy_reads (pointer_derived_vars func {root}) is
 Proof
@@ -862,7 +863,8 @@ QED
 Theorem extend_copy_reads_at_frame:
   extend_copy_output_frame [] a b /\ not_fresh_at a root /\
   (!i. MEM i (added_insts a b) ==> MEM i (fn_insts func)) /\
-  (!i v. MEM i (fn_insts func) /\ ~MEM i (added_insts a b) /\ MEM v i.inst_outputs ==>
+  (!i v. MEM i (fn_insts func) /\ ~MEM i (added_insts a b) /\
+         MEM v i.inst_outputs /\ is_pointer_preserving_op i.inst_opcode ==>
      not_fresh_at a v \/ ~not_fresh_at b v) ==>
   extend_copy_reads (pointer_derived_vars func {root}) (added_insts a b)
 Proof
