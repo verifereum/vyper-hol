@@ -12,7 +12,7 @@ Ancestors
   requestCutFrontierGuards requestCutRetainedGuard relation
   guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
   decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
-  contextStaticAbortRel
+  contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -833,3 +833,72 @@ val () = if sees_codegen_pred link_round6_text orelse sees_codegen_pred replay_r
 val () = if List.exists (fn (_, _, t) => can (find_term (same_const ``gas_ahead_agree``)) t) round6_pairs
             orelse List.exists (fn (_, t) => can (find_term (same_const ``gas_ahead_agree``)) t) round6_new
          then raise Fail "a round-6 text keeps the unbounded GAS-ahead premise" else ();
+
+(* Round 7 (i): the stage-9 abort run in the non-static window case, the
+   counterpart of focus_cfg_static_abort_run_for with the halting-create
+   window at the stop configuration in place of the static prefix. *)
+val window_abort_run_text = ``
+  cfg_norm_joint_cursors C8 unit.cu_context (schedules,current,saved)
+    (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
+    (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
+  ~s8.vs_call_ctx.cc_static /\
+  lookup_block s8.vs_current_bb fn8.fn_blocks = SOME bb /\
+  create_halt_run (lowered_mem_fact eom C8) fn8 bb j {} s8 /\
+  inv_memory_observation inst9.inst_opcode /\
+  unit_shape_ok unit /\ codegen_ready unit.cu_context /\
+  EVERY wf_function unit.cu_context.ctx_functions /\
+  raw_reachable vs0 unit.cu_context fn9 inst9 s9 /\
+  (!fn i l. MEM fn unit.cu_context.ctx_functions /\ MEM i (fn_insts fn) /\
+    i.inst_opcode <> PHI /\ MEM (Label l) (compute_operands i) ==>
+    IS_SOME (FLOOKUP vs0.vs_labels l)) /\
+  (!fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+    ~MEM (Label "runtime_begin") inst.inst_operands) ==>
+  ?bound ab post. run_context bound unit.cu_context vs0 = Abort ab post /\
+    s8.vs_requests <<= post.vs_requests``;
+val () = print_text "focus_cfg_window_abort_run_for" window_abort_run_text;
+
+(* Round 7 (iv), NOT BUILT: a new definition is needed for the protected read
+   in a halting-create window, so its text stops here for the plan session.
+   A depth-indexed trace like asm_own_protected_trace, re-branching on !w at
+   every later excused read, with three exits: a revert with empty
+   returndata, a fault (a failed ASSERT_UNREACHABLE, or the halting create on
+   empty outcomes), and arrival at the create that records request kc.
+   Requests may grow through creates crossed on the way.
+
+Definition asm_own_window_exit_def:
+  asm_own_window_exit p env own rq kc s <=>
+    (?n out. sym_steps_own p env own n s = SymRevert out /\
+             isPREFIX rq out.sym_base.as_requests /\
+             out.sym_base.as_returndata = []) \/
+    (?n out. sym_steps_own p env own n s = SymFault out /\
+             isPREFIX rq out.sym_base.as_requests) \/
+    (?n c. sym_steps_own p env own n s = SymOK c /\
+           c.sym_base.as_pc < LENGTH p /\
+           MEM (EL c.sym_base.as_pc p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
+           isPREFIX rq c.sym_base.as_requests /\
+           LENGTH c.sym_base.as_requests = kc)
+End
+
+Definition asm_own_window_trace_def:
+  asm_own_window_trace p env own rq kc 0 s =
+    asm_own_window_exit p env own rq kc s /\
+  asm_own_window_trace p env own rq kc (SUC h) s =
+    (asm_own_window_exit p env own rq kc s \/
+     (?n a off read_size stk.
+        sym_steps_own p env own n s = SymOK a /\
+        a.sym_base.as_pc < LENGTH p /\
+        EL a.sym_base.as_pc p = own_decode_read_opcode read_size /\
+        a.sym_stack = MAP Val (own_decode_read_args off read_size) ++ stk /\
+        isPREFIX rq a.sym_base.as_requests /\
+        (!w. asm_own_window_trace p env own rq kc h
+               (own_decode_read_result off read_size w a))))
+End
+
+   The redrafted protected read then concludes, beside the unchanged resume
+   part, with kc = LENGTH s.vs_requests + LENGTH s.vs_outcomes on the
+   window's (clipped) state s and h the number of excused reads in the
+   window:
+     !w. asm_own_window_trace p env own s.vs_requests
+           (LENGTH s.vs_requests + LENGTH s.vs_outcomes) h
+           (own_decode_read_result off read_size w smid)
+*)
