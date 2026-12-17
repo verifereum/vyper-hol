@@ -178,34 +178,6 @@ Proof
   simp[cs_extends_def, IS_PREFIX_APPEND]
 QED
 
-Theorem assert_lit_compiler_code:
-  cs_extends sa s1 /\
-  fresh_label "assert_ok" s1 = (ok,s2) /\
-  fresh_label "assert_fail" s2 = (fl,s3) /\
-  emit_inst JNZ [op; Label ok; Label fl] [] s3 = ((),s4) /\
-  new_block fl s4 = (x5,s5) /\
-  cs_extends s5 s6 /\
-  new_block ok s6 = (x7,s7) /\ fn_has_code sa s7 func ==>
-  cs_extends s1 s2 /\ cs_extends s2 s3 /\ cs_extends s3 s4 /\
-  cs_extends s4 s5 /\ cs_extends s5 s6 /\ cs_extends s6 s7 /\
-  fn_has_code sa s1 func /\ fn_has_code s3 s4 func /\
-  fn_has_code s5 s6 func /\
-  s3.cs_current_bb = s1.cs_current_bb /\
-  s3.cs_current_insts = s1.cs_current_insts /\
-  s5.cs_current_bb = fl /\ s5.cs_current_insts = [] /\
-  s7.cs_current_bb = ok /\ s7.cs_current_insts = []
-Proof
-  strip_tac >>
-  imp_res_tac fresh_label_props >> imp_res_tac new_block_props >>
-  `cs_extends s1 s2 /\ cs_extends s2 s3 /\ cs_extends s3 s4 /\
-   cs_extends s4 s5 /\ cs_extends s6 s7` by
-    metis_tac[cs_extends_fresh_label, cs_extends_new_block,
-              cs_appends_emit_helpers, cs_appends_def] >>
-  simp[] >>
-  metis_tac[fn_has_code_split, fn_has_code_mid, cs_extends_trans,
-            cs_extends_refl]
-QED
-
 (* The continuation after the condition only appends storage observations. *)
 val lit_assert_cont_frame_tac =
   simp[vyperStorageTraceTheory.storage_trace_frame_cond,
@@ -246,7 +218,7 @@ Proof
   strip_tac >> gvs[] >>
   `cs_extends sa s1` by metis_tac[] >>
   drule_all lit_revert_extends >> strip_tac >>
-  drule_all assert_lit_compiler_code >> strip_tac >>
+  drule_all stmtSimAssertPropsTheory.assert_compiler_code >> strip_tac >>
   `sa.cs_next_var <= sb.cs_next_var` by
     (drule (cj 2 compile_expr_grows) >> strip_tac >>
      imp_res_tac fresh_label_props >> imp_res_tac new_block_props >>

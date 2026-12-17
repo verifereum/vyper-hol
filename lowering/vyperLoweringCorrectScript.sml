@@ -947,7 +947,8 @@ Proof
   pairarg_tac >> gvs[AllCaseEqs()] >> rpt strip_tac >>
   gvs[mk_raw_function_def] >>
   drule package_internal_blocks_raw_defaults >>
-  simp[listTheory.EVERY_MEM, function_raw_metadata_defaults_def]
+  simp[listTheory.EVERY_MAP, listTheory.EVERY_MEM,
+       function_raw_metadata_defaults_def]
 QED
 
 (* The grouped-defaults lowering builds its functions the same way. *)
@@ -961,7 +962,8 @@ Proof
   pairarg_tac >> gvs[AllCaseEqs()] >> rpt strip_tac >>
   gvs[mk_raw_function_def] >>
   drule package_internal_blocks_raw_defaults >>
-  simp[listTheory.EVERY_MEM, function_raw_metadata_defaults_def]
+  simp[listTheory.EVERY_MAP, listTheory.EVERY_MEM,
+       function_raw_metadata_defaults_def]
 QED
 
 (* The grouped-defaults lowering puts its entry first, as run_lowering does. *)
@@ -1022,7 +1024,8 @@ Proof
   pairarg_tac >> gvs[AllCaseEqs()] >> rpt strip_tac >>
   gvs[mk_raw_function_def] >>
   drule package_internal_blocks_raw_defaults >>
-  simp[listTheory.EVERY_MEM, function_raw_metadata_defaults_def]
+  simp[listTheory.EVERY_MAP, listTheory.EVERY_MEM,
+       function_raw_metadata_defaults_def]
 QED
 
 Theorem run_grouped_lowering_fmp_unsealed[local]:
@@ -1035,7 +1038,8 @@ Proof
   pairarg_tac >> gvs[AllCaseEqs()] >> rpt strip_tac >>
   gvs[mk_raw_function_def] >>
   drule package_internal_blocks_raw_defaults >>
-  simp[listTheory.EVERY_MEM, function_raw_metadata_defaults_def]
+  simp[listTheory.EVERY_MAP, listTheory.EVERY_MEM,
+       function_raw_metadata_defaults_def]
 QED
 
 (* Either lowering path leaves fn_eom and the FMP convention unset. *)

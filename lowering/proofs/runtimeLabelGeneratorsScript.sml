@@ -5,6 +5,21 @@ Ancestors
   moduleLowering stmtLowering compileEnv context emitHelper venomInst list
   loweringShapeDefs runtimeLabelSparseTargets runtimeLabelSparseBuckets
 
+Theorem rb_compile_selector_case_for[local]:
+  rb_operand_ok_for source_checks mid /\
+  rb_operand_ok_for source_checks (Label match_lbl) /\
+  rb_step_for source_checks (K T) action ==>
+  rb_step_for source_checks (K T) (compile_selector_case mid sel match_lbl action)
+Proof
+  strip_tac >> rewrite_tac[compile_selector_case_def] >>
+  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
+  irule rb_bind_fresh_label_for >> BETA_TAC >> gen_tac >> strip_tac >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_inst_for] >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_new_block_for] >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[] >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> simp[rb_new_block_for, rb_step_return_for]
+QED
+
 Theorem rb_compile_selector_checks_for[local]:
   !sels. (rb_operand_ok_for source_checks) mid /\
     EVERY (\(sel,lbl). (rb_operand_ok_for source_checks) (Label lbl)) sels ==>
@@ -13,27 +28,22 @@ Proof
   Induct >> simp[compile_selector_checks_def, rb_step_return_for] >>
   gen_tac >> PairCases_on `h` >>
   simp[compile_selector_checks_def] >> strip_tac >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
-  ntac 2 (irule rb_bind_fresh_label_for >> BETA_TAC >> gen_tac >> strip_tac) >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_inst_for] >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_new_block_for] >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- gvs[rb_emit_inst_for] >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_new_block_for] >>
-  first_x_assum irule >> gvs[]
+  irule rb_bind_fresh_label_for >> BETA_TAC >> gen_tac >> strip_tac >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+  simp[rb_compile_selector_case_for, rb_emit_inst_for]
 QED
 
-Theorem rb_compile_selector_dispatch_linear_for[local]:
-  EVERY (\(sel,lbl). (rb_operand_ok_for source_checks) (Label lbl)) sels /\
-  (rb_operand_ok_for source_checks) (Label fallback) ==>
-  (rb_step_for source_checks) (K T) (compile_selector_dispatch_linear sels fallback)
+Theorem rb_compile_linear_dispatch_prefix_for[local]:
+  rb_operand_ok_for source_checks (Label fallback) ==>
+  rb_step_for source_checks (rb_operand_ok_for source_checks)
+    (compile_linear_dispatch_prefix fallback)
 Proof
-  strip_tac >> rewrite_tac[compile_selector_dispatch_linear_def] >>
+  strip_tac >> rewrite_tac[compile_linear_dispatch_prefix_def] >>
   ntac 3 (irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac) >>
   irule rb_bind_fresh_label_for >> BETA_TAC >> gen_tac >> strip_tac >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_inst_for] >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_new_block_for] >>
-  ntac 2 (irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac) >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> simp[rb_compile_selector_checks_for, rb_emit_inst_for]
+  irule rb_bind_emit_op_for >> BETA_TAC >> simp[rb_emit_op_for]
 QED
 
 Theorem rb_compile_sparse_bucket_search_for[local]:
@@ -279,6 +289,27 @@ Proof
   first_x_assum irule >> simp[]
 QED
 
+Theorem rb_compile_register_abi_arg_for:
+  rb_env_ok_for source_checks ce /\ opc <> CODECOPY ==>
+  rb_step_for source_checks (rb_env_ok_for source_checks)
+    (compile_register_abi_arg ce name prim dyn info mem_size offset opc (Lit hi) adj)
+Proof
+  strip_tac >> simp_tac std_ss [compile_register_abi_arg_def, LET_THM] >>
+  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
+  irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks` >> BETA_TAC >>
+  reverse conj_tac
+  >- (IF_CASES_TAC >> simp[rb_step_return_for] >>
+      ntac 2 (irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac) >>
+      irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+      simp[rb_compile_abi_arg_ptr_guard_for, rb_step_return_for]) >>
+  gen_tac >> strip_tac >>
+  irule rb_bind_alloc_buffer_for >> BETA_TAC >> gen_tac >>
+  simp[rb_buffer_ok_for_def] >> strip_tac >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+  simp[cj 1 rb_abi_decode_for, rb_step_return_for,
+       rb_env_bind_local_for, rb_location_ok_for_def]
+QED
+
 Theorem rb_compile_register_positional_args_for[local]:
   !args ce offset. (rb_env_ok_for source_checks) ce ==>
     (rb_step_for source_checks) (rb_env_ok_for source_checks) (compile_register_positional_args ce args offset)
@@ -288,14 +319,8 @@ Proof
   rewrite_tac[compile_register_positional_args_def] >>
   Cases_on `FLOOKUP ce.ce_vars h0` >> simp[] >>
   rename1 `_ = SOME loc` >> Cases_on `var_location_memory_size loc` >> simp[] >>
-  irule rb_step_bind_for >> qexists_tac `(rb_buffer_ok_for source_checks)` >> BETA_TAC >>
-  reverse conj_tac >- simp[rb_compile_alloc_buffer_for] >> qx_gen_tac `buf` >> strip_tac >>
-  irule rb_bind_return_for >> BETA_TAC >>
-  `(rb_env_ok_for source_checks) (ce with ce_vars updated_by
-    (\m. m |+ (h0,PtrVar buf.buf_operand x)))` by
-      gvs[rb_env_bind_local_for, rb_buffer_ok_for_def, rb_location_ok_for_def] >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_compile_decode_args_for] >>
-  first_x_assum irule >> simp[]
+  irule rb_step_bind_for >> qexists_tac `rb_env_ok_for source_checks` >>
+  simp[rb_compile_register_abi_arg_for]
 QED
 
 Theorem rb_compile_init_kwargs_for[local]:
@@ -320,7 +345,8 @@ Proof
   reverse conj_tac >- (irule rb_lower_value_for >> gvs[rb_expr_contract_for_def]) >>
   gen_tac >> strip_tac >> irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
   >- (IF_CASES_TAC >> gvs[rb_emit_void_for] >> IF_CASES_TAC >>
-      gvs[rb_compile_store_bytestring_for, rb_emit_void_for]) >>
+      gvs[rb_compile_store_bytestring_for, rb_emit_void_for] >> IF_CASES_TAC >>
+      gvs[rb_emit_void_for, cj 1 rb_typed_memory_for]) >>
   first_x_assum irule >> gvs[]
 QED
 
@@ -354,17 +380,48 @@ Proof
        rb_compile_register_kwarg_vars_for]
 QED
 
+Theorem rb_compile_external_fn_body_for[local]:
+  rb_stmt_contract_for source_checks /\
+  rb_env_ok_for source_checks (FST package) ==>
+  rb_step_for source_checks (K T) (compile_external_fn_body package)
+Proof
+  PairCases_on `package` >>
+  simp[compile_external_fn_body_def] >> strip_tac >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+  simp[rb_compile_entry_checks_for, rb_compile_external_function_body_for]
+QED
+
 Theorem rb_compile_external_fn_bodies_for[local]:
   !packages. (rb_stmt_contract_for source_checks) /\
     EVERY (\(lbl,ce,args,min_cds,pay,nr,key,trans,view,stmts,ret). (rb_env_ok_for source_checks) ce)
       packages ==> (rb_step_for source_checks) (K T) (compile_external_fn_bodies packages)
 Proof
   Induct >> simp[compile_external_fn_bodies_def, rb_step_return_for] >>
-  PairCases >> simp_tac std_ss [pairTheory.pair_case_thm] >> strip_tac >>
-  rewrite_tac[compile_external_fn_bodies_def] >>
+  Cases_on `h` >> simp[compile_external_fn_bodies_def] >> strip_tac >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_new_block_for] >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_compile_entry_checks_for] >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_compile_external_function_body_for] >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
+  >- (irule rb_compile_external_fn_body_for >>
+      PairCases_on `r` >> gvs[]) >>
+  first_x_assum irule >> simp[]
+QED
+
+Theorem rb_compile_linear_fn_checks_for[local]:
+  !sels. rb_operand_ok_for source_checks mid /\
+    EVERY (\(sel,lbl). rb_operand_ok_for source_checks (Label lbl)) sels /\
+    rb_stmt_contract_for source_checks /\
+    EVERY (rb_external_package_ok_for source_checks) packages ==>
+    rb_step_for source_checks (K T) (compile_linear_fn_checks mid sels packages)
+Proof
+  Induct >> simp[compile_linear_fn_checks_def, rb_step_return_for] >>
+  Cases_on `h` >> simp[compile_linear_fn_checks_def] >> strip_tac >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
+  >- (Cases_on `ALOOKUP packages r` >> simp[rb_step_return_for] >>
+      irule rb_compile_selector_case_for >> simp[] >>
+      irule rb_compile_external_fn_body_for >> simp[] >>
+      drule alistTheory.ALOOKUP_MEM >>
+      fs[EVERY_MEM] >> strip_tac >>
+      first_x_assum drule >> PairCases_on `x` >>
+      simp[rb_external_package_ok_for_def]) >>
   first_x_assum irule >> simp[]
 QED
 
@@ -378,13 +435,10 @@ Proof
   Induct >> simp[compile_group_entries_def, rb_step_return_for] >>
   PairCases >> simp_tac std_ss [pairTheory.pair_case_thm] >> strip_tac >>
   rewrite_tac[compile_group_entries_def] >>
-  irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac >>
-  irule rb_bind_fresh_label_for >> BETA_TAC >> gen_tac >> strip_tac >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_inst_for] >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_new_block_for] >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_compile_entry_checks_for] >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_compile_entry_point_kwargs_for] >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_new_block_for] >>
+  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
+  >- (irule rb_compile_selector_case_for >> simp[] >>
+      irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+      simp[rb_compile_entry_checks_for, rb_compile_entry_point_kwargs_for]) >>
   first_x_assum irule >> simp[]
 QED
 
@@ -516,18 +570,27 @@ Proof
   irule rb_bind_fresh_label_for >> BETA_TAC >> gen_tac >> strip_tac >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
   >- (Cases_on `strategy` >> simp[] >>
-      FIRST [irule rb_compile_selector_dispatch_linear_for,
-             irule rb_compile_selector_dispatch_sparse_for,
-             irule rb_compile_selector_dispatch_dense_for] >>
-      gvs[rb_runtime_inputs_ok_for_def, EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD] >>
-      metis_tac[]) >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
-  >- (irule rb_compile_external_fn_bodies_for >>
+      all_tac >>~- ([`comp_bind (compile_linear_dispatch_prefix _) _`],
+        irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks` >>
+        BETA_TAC >> reverse conj_tac >- simp[rb_compile_linear_dispatch_prefix_for] >>
+        gen_tac >> strip_tac >>
+        irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+        simp[rb_emit_inst_for] >>
+        irule rb_compile_linear_fn_checks_for >>
+        gvs[rb_runtime_inputs_ok_for_def, EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD] >>
+        metis_tac[]) >>
+      irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >>
+      (conj_tac
+       >- (FIRST [irule rb_compile_selector_dispatch_sparse_for,
+                 irule rb_compile_selector_dispatch_dense_for] >>
+          gvs[rb_runtime_inputs_ok_for_def, EVERY_MAP, EVERY_MEM, pairTheory.FORALL_PROD] >>
+           metis_tac[])) >>
+      irule rb_compile_external_fn_bodies_for >>
       gvs[rb_runtime_inputs_ok_for_def, EVERY_MEM, pairTheory.FORALL_PROD,
           rb_external_package_ok_for_def] >> metis_tac[]) >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_new_block_for] >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
-  >- (Cases_on `fallback` >> simp[rb_emit_inst_for] >> PairCases_on `x` >> simp_tac std_ss [pairTheory.pair_case_thm] >>
+  >- (Cases_on `fallback` >> simp[rb_compile_empty_revert_for] >> PairCases_on `x` >> simp_tac std_ss [pairTheory.pair_case_thm] >>
       irule rb_compile_fallback_body_for >>
       gvs[rb_runtime_inputs_ok_for_def, rb_fallback_ok_for_def]) >>
   irule rb_step_bind_for >> qexists_tac `K T` >> BETA_TAC >> simp[rb_step_return_for] >>
@@ -544,17 +607,19 @@ Definition rb_job_ok_for_def:
 End
 
 Theorem rb_compile_external_groups_for[local]:
-  !groups. (rb_expr_contract_for source_checks) /\ (rb_operand_ok_for source_checks) mid /\ EVERY (rb_group_ok_for source_checks) groups ==>
+  !groups. rb_expr_contract_for source_checks /\ rb_stmt_contract_for source_checks /\
+    rb_operand_ok_for source_checks mid /\ EVERY (rb_group_ok_for source_checks) groups ==>
     (rb_step_for source_checks) (EVERY (rb_job_ok_for source_checks)) (compile_external_groups mid groups)
 Proof
   Induct >> simp[compile_external_groups_def, rb_step_return_for] >>
   Cases >> simp_tac std_ss [rb_group_ok_for_def] >> strip_tac
-  >- (PairCases_on `p` >> gvs[rb_group_ok_for_def] >>
+  >- (PairCases_on `p` >> Cases_on `p0` >> gvs[rb_group_ok_for_def] >>
       rewrite_tac[compile_external_groups_def] >>
-      irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_compile_selector_checks_for] >>
-      irule rb_step_bind_for >> qexists_tac `EVERY (rb_job_ok_for source_checks)` >> BETA_TAC >>
-      reverse conj_tac >- (first_x_assum irule >> simp[]) >>
-      gen_tac >> strip_tac >> simp[rb_step_return_for, rb_job_ok_for_def]) >>
+      irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
+      >- (irule rb_compile_selector_case_for >> simp[] >>
+          irule rb_compile_external_fn_body_for >>
+          PairCases_on `r` >> fs[rb_external_package_ok_for_def]) >>
+      first_x_assum irule >> simp[]) >>
   rewrite_tac[compile_external_groups_def] >>
   irule rb_step_bind_for >> qexists_tac `EVERY (\(name,ptr,ty,e). (rb_operand_ok_for source_checks) ptr)` >>
   BETA_TAC >> reverse conj_tac >- simp[rb_compile_create_kwarg_allocas_for] >>
@@ -582,16 +647,15 @@ Proof
 QED
 
 Theorem rb_compile_group_dispatch_linear_for[local]:
-  (rb_expr_contract_for source_checks) /\ EVERY (rb_group_ok_for source_checks) groups /\
+  rb_expr_contract_for source_checks /\ rb_stmt_contract_for source_checks /\
+  EVERY (rb_group_ok_for source_checks) groups /\
   (rb_operand_ok_for source_checks) (Label fallback) ==>
   (rb_step_for source_checks) (EVERY (rb_job_ok_for source_checks)) (compile_group_dispatch_linear groups fallback)
 Proof
   strip_tac >> rewrite_tac[compile_group_dispatch_linear_def] >>
-  ntac 3 (irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac) >>
-  irule rb_bind_fresh_label_for >> BETA_TAC >> gen_tac >> strip_tac >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_emit_inst_for] >>
-  irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_new_block_for] >>
-  ntac 2 (irule rb_bind_emit_op_for >> BETA_TAC >> simp[] >> gen_tac >> strip_tac) >>
+  irule rb_step_bind_for >> qexists_tac `rb_operand_ok_for source_checks` >> BETA_TAC >>
+  reverse conj_tac >- simp[rb_compile_linear_dispatch_prefix_for] >>
+  gen_tac >> strip_tac >>
   irule rb_step_bind_for >> qexists_tac `EVERY (rb_job_ok_for source_checks)` >> BETA_TAC >>
   reverse conj_tac >- simp[rb_compile_external_groups_for] >>
   gen_tac >> strip_tac >> irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> simp[rb_emit_inst_for, rb_step_return_for]
@@ -611,7 +675,7 @@ Proof
   >- simp[rb_compile_external_jobs_for] >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac >- simp[rb_new_block_for] >>
   irule (Q.INST [`P` |-> `K T`] rb_step_ignore_bind_for) >> conj_tac
-  >- (Cases_on `fallback` >> simp[rb_emit_inst_for] >> PairCases_on `x` >>
+  >- (Cases_on `fallback` >> simp[rb_compile_empty_revert_for] >> PairCases_on `x` >>
       simp_tac std_ss [pairTheory.pair_case_thm] >>
       irule rb_compile_fallback_body_for >>
       gvs[rb_grouped_runtime_inputs_ok_for_def, rb_fallback_ok_for_def]) >>

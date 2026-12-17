@@ -219,9 +219,10 @@ Theorem compile_log_stmt_trace:
       (FST (split_log_ops (ZIP (saved,MAP (lowered_value_type cenv) args)) flags)) sm =
       (topics,st) /\
     ((SND (split_log_ops (ZIP (saved,MAP (lowered_value_type cenv) args)) flags) = [] /\
-      emit_inst LOG
-        ((Lit (n2w (SUC (LENGTH topics))) :: REVERSE topics ++ [Lit (n2w hash)]) ++
-         [Lit 0w; Lit 0w]) [] st = ((),sf)) \/
+      ?buf sb. compile_alloc_buffer 0 st = (buf,sb) /\
+        emit_inst LOG
+          ((Lit (n2w (SUC (LENGTH topics))) :: REVERSE topics ++ [Lit (n2w hash)]) ++
+           [Lit 0w; buf.buf_operand]) [] sb = ((),sf)) \/
      (SND (split_log_ops (ZIP (saved,MAP (lowered_value_type cenv) args)) flags) <> [] /\
       ?buf sb len se.
         compile_alloc_buffer
@@ -246,7 +247,7 @@ Proof
   rename1 `_ = (topics,st)` >> simp[] >>
   Cases_on `data_rows` >> simp[comp_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> simp[comp_bind_def, comp_return_def]) >> strip_tac >>
-  qexistsl_tac [`saved`,`sm`,`topics`,`st`] >> simp[] >> metis_tac[]
+  metis_tac[]
 QED
 
 Theorem compile_log_stmt_snapshot_code:

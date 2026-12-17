@@ -875,6 +875,13 @@ Definition compile_extend_array_def:
     od
 End
 
+Definition compile_empty_revert_def:
+  compile_empty_revert =
+    do buf <- compile_alloc_buffer 0;
+       emit_inst REVERT [buf.buf_operand; Lit 0w] []
+    od
+End
+
 Definition compile_stmt_def:
   (* Pass: no-op *)
   compile_stmt cenv lctx ty (Pass : stmt) = return () ∧
@@ -1013,7 +1020,7 @@ Definition compile_stmt_def:
        fail_lbl <- fresh_label "assert_fail";
        emit_inst JNZ [cond_op; Label ok_lbl; Label fail_lbl] [];
        new_block fail_lbl;
-       emit_inst REVERT [Lit 0w; Lit 0w] [];
+       compile_empty_revert;
        new_block ok_lbl;
        return ()
     od ∧
@@ -1073,8 +1080,11 @@ Definition compile_stmt_def:
             if NULL data_rows then
               (* Python builder.log stores LOG operands in physical stack
                  order: topic_count, reversed topics, size, offset. *)
-              emit_inst (LOG : opcode)
-                (Lit (n2w n_topics) :: REVERSE all_topics ++ [Lit 0w; Lit 0w]) []
+              do log_buf <- compile_alloc_buffer 0;
+                 emit_inst (LOG : opcode)
+                   (Lit (n2w n_topics) :: REVERSE all_topics ++
+                      [Lit 0w; log_buf.buf_operand]) []
+              od
             else
               do abi_buf_alloc <- compile_alloc_buffer
                    (abi_size_bound cenv.ce_struct_fields (TupleT (MAP SND data_rows)));
@@ -1094,7 +1104,7 @@ Definition compile_stmt_def:
      with reason (Error(string) encoding), or a custom error (its selector
      and ABI-encoded arguments). *)
   compile_stmt cenv lctx ty (Raise RaiseBare) =
-    emit_inst REVERT [Lit 0w; Lit 0w] [] ∧
+    compile_empty_revert ∧
   compile_stmt cenv lctx ty (Raise RaiseUnreachable) =
     emit_inst INVALID [] [] ∧
   compile_stmt cenv lctx ty (Raise (RaiseReason reason_e)) =
@@ -1307,6 +1317,11 @@ Definition compile_stmt_def:
     (let is_signed = is_signed_type fty in
      do start_op <- lower_value compile_expr cenv fty start_e;
         end_op <- lower_value compile_expr cenv fty end_e;
+        rounds <-
+          (case (start_e, end_e) of
+             (Literal _ (IntL start_n), Literal _ (IntL end_n)) =>
+               return (Lit (i2w end_n - i2w start_n))
+           | _ => emit_op SUB [end_op; start_op]);
         body_cenv <- declare_local cenv id fty;
         emit_local_alloca body_cenv id;
         entry_lbl <- fresh_label "for_entry";
@@ -1320,15 +1335,6 @@ Definition compile_stmt_def:
         new_block entry_lbl;
         counter_var <- fresh_var;
         emit_inst ASSIGN [start_op] [counter_var];
-        (* Python always materializes end_val as start + rounds.  For a
-           statically bounded range the front end has provided literal ends,
-           so fold only the subtraction which computes rounds; retain the ADD
-           in Venom IR for identical stack planning. *)
-        rounds <-
-          (case (start_e, end_e) of
-             (Literal _ (IntL start_n), Literal _ (IntL end_n)) =>
-               return (Lit (i2w end_n - i2w start_n))
-           | _ => emit_op SUB [end_op; start_op]);
         (case (start_e, end_e) of
            (Literal _ (IntL _), Literal _ (IntL _)) => return ()
          | _ => compile_range_bound_checks start_op end_op rounds bound is_signed);

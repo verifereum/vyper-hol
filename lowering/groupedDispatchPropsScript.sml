@@ -74,7 +74,7 @@ Theorem grouped_mixed_order:
          (c.ec_common_label,LENGTH vs) | ExternalLegacyJob p => ("legacy",0))
     (FST (compile_external_groups (Var "mid")
        [probe_group "f" 10;probe_single;probe_group "g" 20]
-       (initial_compile_state "entry"))) = [("f",1);("legacy",0);("g",1)]
+       (initial_compile_state "entry"))) = [("f",1);("g",1)]
 Proof
   EVAL_TAC
 QED

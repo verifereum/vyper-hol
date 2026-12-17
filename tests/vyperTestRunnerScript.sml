@@ -3,7 +3,7 @@ Ancestors
   vyperSmallStepCV
   contractABI vyperABIDecode vyperABI vyperInterpreter vyperSmallStep jsonAST
   jsonToVyper vfmContext vfmExecution vfmTransaction vfmDecreasesGas
-  vyperStateCheckpoint vyperCheckpointStorage vyperCalldata
+  vyperStateCheckpoint vyperCheckpointStorage vyperCalldata extCallOracle
 Libs
   cv_transLib wordsLib
 
@@ -129,6 +129,23 @@ Datatype:
 End
 
 Datatype:
+  replay_outcome = <|
+    observedKind : call_kind;
+    observedTarget : address;
+    observedValue : num;
+    observedData : byte list;
+    observedStatic : bool;
+    observedCreated : address;
+    observedSuccess : bool;
+    observedReturn : byte list;
+    observedAccounts : checkpoint_account list;
+    observedTransient : (address # num # num) list;
+    observedLogs : (address # bytes32 list # byte list) list;
+    observedDeletions : address list
+  |>
+End
+
+Datatype:
   trace
   = Deployment deployment_trace
   | RawDeployment raw_deployment_trace
@@ -136,7 +153,102 @@ Datatype:
   | SetBalance address num
   | ClearTransientStorage
   | StateCheckpoint state_checkpoint
+  | SuppliedDeployment deployment_trace (replay_outcome list)
+  | SuppliedCall call_trace (replay_outcome list)
 End
+
+Definition replay_storage_def:
+  replay_storage [] store = store ∧
+  replay_storage ((key,value)::rows) store =
+    replay_storage rows (update_storage (n2w key) (n2w value) store)
+End
+val () = cv_auto_trans replay_storage_def;
+
+Definition replay_accounts_def:
+  replay_accounts [] accounts = accounts ∧
+  replay_accounts (row::rows) accounts =
+    replay_accounts rows
+      (update_account row.cpAddress
+        <| nonce := row.cpNonce; balance := row.cpBalance; code := row.cpCode;
+           storage := replay_storage row.cpStorage empty_storage |> accounts)
+End
+val () = cv_auto_trans replay_accounts_def;
+
+Definition replay_transient_def:
+  replay_transient [] transient = transient ∧
+  replay_transient ((address,key,value)::rows) transient =
+    replay_transient rows
+      (update_transient_storage address
+         (update_storage (n2w key) (n2w value) (lookup_transient_storage address transient))
+         transient)
+End
+val () = cv_auto_trans replay_transient_def;
+
+Definition replay_logs_def:
+  replay_logs [] = [] ∧
+  replay_logs ((address,topics,data)::rows) =
+    <| logger := address; topics := topics; data := data |> :: replay_logs rows
+End
+val () = cv_auto_trans replay_logs_def;
+
+Definition replay_outcome_def:
+  replay_outcome observation =
+    <| co_created := observation.observedCreated;
+       co_success := observation.observedSuccess;
+       co_returnData := observation.observedReturn;
+       co_accounts := replay_accounts observation.observedAccounts empty_accounts;
+       co_tStorage := replay_transient observation.observedTransient empty_transient_storage;
+       co_logs := replay_logs observation.observedLogs;
+       co_toDelete := observation.observedDeletions |>
+End
+val () = cv_auto_trans replay_outcome_def;
+
+(* The extra failure records the first unpaired request, even if it ends the
+   frame. The request matcher checks only the recorded outcomes. *)
+Definition replay_outcome_input_def:
+  replay_outcome_input NONE = NONE ∧
+  replay_outcome_input (SOME outcomes) =
+    SOME (MAP replay_outcome outcomes ++
+      [<| co_created := 0w;
+          co_success := F;
+          co_returnData := [];
+          co_accounts := empty_accounts;
+          co_tStorage := empty_transient_storage;
+          co_logs := [];
+          co_toDelete := [] |>])
+End
+val () = cv_auto_trans replay_outcome_input_def;
+
+Definition replay_request_matches_def:
+  replay_request_matches request observation ⇔
+    request.cr_kind = observation.observedKind ∧
+    request.cr_target = observation.observedTarget ∧
+    request.cr_value = observation.observedValue ∧
+    request.cr_data = observation.observedData ∧
+    request.cr_static = observation.observedStatic
+End
+val () = cv_auto_trans replay_request_matches_def;
+
+Definition replay_requests_match_def:
+  replay_requests_match allow_unused outcomes [] = (allow_unused ∨ NULL outcomes) ∧
+  replay_requests_match allow_unused outcomes (observation::observations) =
+    case observation of
+      StorageOutcome request _ =>
+        (case outcomes of
+           [] => F
+         | outcome::rest =>
+             replay_request_matches request outcome ∧
+             replay_requests_match allow_unused rest observations)
+    | _ => replay_requests_match allow_unused outcomes observations
+End
+val () = cv_auto_trans replay_requests_match_def;
+
+Definition supplied_requests_match_def:
+  supplied_requests_match allow_unused NONE events = T ∧
+  supplied_requests_match allow_unused (SOME outcomes) events =
+    replay_requests_match allow_unused outcomes events
+End
+val () = cv_auto_trans supplied_requests_match_def;
 
 Definition compute_vyper_args_def:
   compute_vyper_args all_mods ts vis name argTys cd = let
@@ -343,8 +455,22 @@ End
 
 val () = cv_auto_trans expected_failure_def;
 
+Definition replay_expected_failure_def:
+  replay_expected_failure outcomes ex ⇔
+    expected_failure ex ∨
+    (ex = Error (RuntimeError "precompile failed") ∧
+     case outcomes of
+       NONE => F
+     | SOME os => (case REVERSE os of
+         [] => F
+       | last::_ => ¬last.observedSuccess ∧ last.observedStatic ∧
+           last.observedKind = MessageCall ∧
+           MEM last.observedTarget [1w;2w;6w;7w]))
+End
+val () = cv_auto_trans replay_expected_failure_def;
+
 Definition run_deployment_def:
-  run_deployment am dt = let
+  run_deployment outcomes am dt = let
     sns = compute_selector_names dt.contractAbi;
     all_mods = annotate_sources_slots dt.storageLayout dt.sourceAst;
     ts = case ALOOKUP all_mods NONE of SOME ts => ts | NONE => [];
@@ -376,9 +502,15 @@ Definition run_deployment_def:
           ; base_fee := 0
           ; prev_randao := 0
           ; origin := dt.deployer |>;
-    in load_contract_trace NONE [] (increment_account_nonce dt.deployedAddress am)
+    in load_contract_trace (replay_outcome_input outcomes) []
+                           (increment_account_nonce dt.deployedAddress am)
                            tx all_mods dt.sourceExports;
-    res = case FST traced of INL (am', _) => INL am' | INR ex => INR ex
+    (* The source can detect a contract failure before bytecode issues a request. *)
+    allow_unused = (¬dt.deploymentSuccess ∧
+      (case FST traced of INL _ => F | INR ex => expected_failure ex));
+    res = if supplied_requests_match allow_unused outcomes (SND traced) then
+            case FST traced of INL (am', _) => INL am' | INR ex => INR ex
+          else INR (Error (RuntimeError "deployment outcome requests mismatch"))
   in (sns, res, SND traced)
 End
 
@@ -564,7 +696,7 @@ val () = cv_auto_trans dispatchable_def;
    contract is dispatchable, else the Python path, whose NONE keeps the
    calldata_rejected_msg verdict. *)
 Definition run_call_def:
-  run_call reads_gas sns am ct = let
+  run_call outcomes reads_gas sns am ct = let
     all_mods = case ALOOKUP am.sources ct.target of
                  SOME mods => mods
                | _ => [];
@@ -620,7 +752,8 @@ Definition run_call_def:
        (call_external_raw_return) from the declaration call_external runs. *)
     is_raw = call_external_raw_return am tx;
     gobs = if reads_gas then call_gas_readings am ct else [];
-    (res, am', _, observations) = call_external_trace NONE gobs am tx
+    (res, am', _, observations) =
+      call_external_trace (replay_outcome_input outcomes) gobs am tx
   in ((res, am'), (retType, (tenv, is_raw)), observations)
 End
 
@@ -826,10 +959,8 @@ Definition trace_code_addresses_def:
   trace_code_addresses snss = MAP FST snss
 End
 
-Definition run_trace_step_def:
-  run_trace_step snss (roots:checkpoint_roots option) am tr =
-  case tr
-  of Deployment dt =>
+Definition run_source_deployment_step_def:
+  run_source_deployment_step outcomes snss roots am dt =
     if dt.isBlueprint then
       (* Blueprint deployment: just store bytecode, no constructor *)
       let am' = am with accounts updated_by
@@ -842,7 +973,7 @@ Definition run_trace_step_def:
     else let
       (s_layout, t_layout) = extract_storage_layout dt.importMap dt.storageLayout;
       am_with_layout = am with layouts updated_by CONS (dt.deployedAddress, (s_layout, t_layout));
-      (sns,res,observations) = run_deployment am_with_layout dt;
+      (sns,res,observations) = run_deployment outcomes am_with_layout dt;
       res = if dt.deploymentSuccess then
               (* Set the bytecode in accounts after successful deployment *)
               case res of
@@ -855,7 +986,7 @@ Definition run_trace_step_def:
                         with code := dt.runtimeBytecode)))
               | err => err
             else (case res of
-                  | INR ex => if expected_failure ex then INL am else INR ex
+                  | INR ex => if replay_expected_failure outcomes ex then INL am else INR ex
                   | INL _ => INR (Error $ RuntimeError "deployment success"));
       res = case res of
               INL am' => INL (increment_account_nonce dt.deployer am')
@@ -882,22 +1013,13 @@ Definition run_trace_step_def:
         else roots
     in
       (snss, roots, res)
-   | RawDeployment dt =>
-     let res = run_raw_deployment am dt in
-     (snss, if dt.expectedSuccess ∧ ISL res
-            then OPTION_MAP (ADELKEY dt.expectedAddress) roots else roots, res)
-   | StateCheckpoint cp => (snss, roots,
-       case compare_state_checkpoint_with_storage roots (trace_code_addresses snss) am cp of
-       | NONE => INL am
-       | SOME message => INR (Error (RuntimeError message)))
-   | ClearTransientStorage => (snss, roots,
-       INL (am with tStorage := empty_transient_storage))
-   | SetBalance addr bal => (snss, roots,
-       INL (am with accounts updated_by
-            (update_account addr
-             ((lookup_account addr am.accounts) with balance := bal)))
-     )
-   | Call ct =>
+End
+val () = cv_auto_trans run_source_deployment_step_def;
+
+Definition run_source_call_step_def:
+  run_source_call_step outcomes
+    (snss:(address # bool # (byte list # string # abi_type list # abi_type list) list) list)
+    (roots:checkpoint_roots option) am ct =
      case ALOOKUP snss ct.target
      of NONE =>
         (* Exported calls are message calls: preserve the sender nonce and
@@ -916,20 +1038,24 @@ Definition run_trace_step_def:
                   else INR (Error $ RuntimeError "output mismatch")))
       | SOME (reads_gas, sns) => let
         ((result,am), (retType,(tenv,is_raw)), observations) =
-          run_call reads_gas sns am ct;
+          run_call outcomes reads_gas sns am ct;
         roots = if ISL result ∨ result = INR HaltException then
           OPTION_MAP (λknown.
             let addr = ct.target;
                 previous = case ALOOKUP known addr of NONE => [] | SOME rs => rs;
                 updated = checkpoint_observed_roots observations previous in
             (addr,updated)::ADELKEY addr known) roots
-          else roots in
-       (snss, roots, case result
+          else roots;
+        allow_unused = (IS_NONE ct.expectedOutput ∧
+          (case result of INL _ => F | INR ex => expected_failure ex)) in
+       (snss, roots, if ¬supplied_requests_match allow_unused outcomes observations then
+         INR (Error (RuntimeError "call outcome requests mismatch"))
+       else case result
        of
         | INR HaltException =>
             if ct.expectedOutput = SOME [] then INL am
             else INR (Error $ RuntimeError "halt output mismatch")
-       | INR ex => if IS_NONE ct.expectedOutput ∧ expected_failure ex
+       | INR ex => if IS_NONE ct.expectedOutput ∧ replay_expected_failure outcomes ex
                    then INL am else INR ex
        | INL v =>
        case ct.expectedOutput
@@ -938,6 +1064,31 @@ Definition run_trace_step_def:
               if external_returndata_agrees is_raw tenv retType v out
               then INL am
               else INR (Error $ RuntimeError "output mismatch"))
+End
+val () = run_source_call_step_def |> SRULE [pairTheory.pair_CASE_def] |> cv_auto_trans;
+
+Definition run_trace_step_def:
+  run_trace_step snss (roots:checkpoint_roots option) am tr =
+  case tr of
+     Deployment dt => run_source_deployment_step NONE snss roots am dt
+   | SuppliedDeployment dt outcomes => run_source_deployment_step (SOME outcomes) snss roots am dt
+   | Call ct => run_source_call_step NONE snss roots am ct
+   | SuppliedCall ct outcomes => run_source_call_step (SOME outcomes) snss roots am ct
+   | RawDeployment dt =>
+     let res = run_raw_deployment am dt in
+     (snss, if dt.expectedSuccess ∧ ISL res
+            then OPTION_MAP (ADELKEY dt.expectedAddress) roots else roots, res)
+   | StateCheckpoint cp => (snss, roots,
+       case compare_state_checkpoint_with_storage roots (trace_code_addresses snss) am cp of
+       | NONE => INL am
+       | SOME message => INR (Error (RuntimeError message)))
+   | ClearTransientStorage => (snss, roots,
+       INL (am with tStorage := empty_transient_storage))
+   | SetBalance addr bal => (snss, roots,
+       INL (am with accounts updated_by
+            (update_account addr
+             ((lookup_account addr am.accounts) with balance := bal)))
+     )
 End
 
 val () = cv_auto_trans run_trace_step_def;

@@ -504,7 +504,7 @@ QED
 Theorem erc20_deployed_code[local]:
   (lookup_account 2w erc20_deployed_accounts).code = erc20_runtime_bc
 Proof
-  simp[erc20_deployed_accounts_def, vfmProgTheory.lookup_account_update_account_same]
+  simp[erc20_deployed_accounts_def, vfmExecutionPropTheory.lookup_account_update_account_same]
 QED
 
 Theorem erc20_call_state:

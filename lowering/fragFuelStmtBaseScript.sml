@@ -105,6 +105,14 @@ Proof
   metis_tac[arithmeticTheory.LESS_EQ_TRANS]
 QED
 
+Theorem fuel_ok_compile_empty_revert:
+  !Wv E. fuel_ok Wv {} E compile_empty_revert
+Proof
+  rpt gen_tac >> simp_tac std_ss [compile_empty_revert_def] >>
+  fuel_auto [fuel_ok_compile_alloc_buffer, fuel_ok_emit_inst_any] >>
+  simp[is_terminator_def]
+QED
+
 Theorem fuel_ok_emit_local_alloca:
   !cenv id Wv E.
     cenv_ptrs_in Wv cenv ==> fuel_ok Wv {} E (emit_local_alloca cenv id)

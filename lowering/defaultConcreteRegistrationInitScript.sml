@@ -40,25 +40,26 @@ Theorem default_registration_singleton_stages:
   FLOOKUP ce.ce_vars name = SOME (MemLoc p msz) /\
   (prim ==> ?c. info = DecPrimWord c) /\
   compile_register_positional_args ce [(name,prim,dyn,sz,info)] off st = (cef,decoded) ==>
-  ?buf allocated head after_head src first.
-    compile_alloc_buffer msz st = (buf,allocated) /\
-    cef = ce with ce_vars updated_by (\m. m |+ (name,PtrVar buf.buf_operand msz)) /\
-    emit_op ADD [Lit 4w; Lit (n2w (off-4))] allocated = (head,after_head) /\
+  ?head after_head src before_alloc buf allocated.
+    emit_op ADD [Lit 4w; Lit (n2w (off-4))] st = (head,after_head) /\
     (if dyn /\ ~prim then
        ?offset after_load after_src.
          emit_op CALLDATALOAD [head] after_head = (offset,after_load) /\
          emit_op ADD [Lit 4w; offset] after_load = (src,after_src) /\
-         compile_abi_arg_ptr_guard CALLDATALOAD src (Lit 4w) after_src = ((),first)
-     else src = head /\ first = after_head) /\
+         compile_abi_arg_ptr_guard CALLDATALOAD src (Lit 4w) after_src = ((),before_alloc)
+     else src = head /\ before_alloc = after_head) /\
+    compile_alloc_buffer msz before_alloc = (buf,allocated) /\
     compile_abi_decode_to_buf buf.buf_operand src CALLDATALOAD (Lit 0w) (Lit 0w)
-      info first = ((),decoded)
+      info allocated = ((),decoded) /\
+    cef = ce with ce_vars updated_by (\m. m |+ (name,PtrVar buf.buf_operand msz))
 Proof
-  strip_tac >> drule register_positional_args_step >>
+  disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
+  drule register_positional_args_step >>
   simp[var_location_memory_size_def, register_positional_args_nil] >>
-  disch_then (fn th => fs[th, register_positional_args_nil]) >> gvs[] >>
-  drule registration_decoder_prelude >>
-  simp[FLOOKUP_UPDATE, var_location_decode_operand_def] >>
-  strip_tac >> rpt (goal_assum $ drule_at Any) >> simp[combinTheory.APPLY_UPDATE_THM]
+  disch_then (fn th => fs[th, register_positional_args_nil]) >>
+  drule compile_register_abi_arg_phases >>
+  Cases_on `prim` >> simp[] >> strip_tac >> gvs[] >>
+  rpt (goal_assum (drule_at Any)) >> simp[]
 QED
 
 Theorem default_registration_package_locations:

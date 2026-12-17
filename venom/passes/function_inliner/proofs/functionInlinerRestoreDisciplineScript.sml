@@ -1,5 +1,6 @@
 Theory functionInlinerRestoreDiscipline
 Ancestors
+  venomInstructionPositionProps
   extendRestoreGeometry functionInlinerRestoreContract
   loweringCallBudgetHistory pointerConfinedDefs pointerConfinedProps
   functionInlinerOrigin functionInlinerSiteLayout functionInlinerSiteShape
@@ -284,20 +285,9 @@ QED
 
 Theorem inl_restore_clone_target_set[local]:
   EVERY (\l. MEM l ls) (extend_window_targets i) ==>
-  EVERY (\l. l IN IMAGE (STRCAT p) targets)
+  EVERY (\l. test (l IN IMAGE (STRCAT p) targets))
         (extend_window_targets (clone_instruction p ls i)) =
-  EVERY (\l. l IN targets) (extend_window_targets i)
-Proof
-  strip_tac >> drule_then (qspec_then `p` SUBST1_TAC) inl_restore_clone_targets_closed >>
-  simp[EVERY_MAP, EVERY_MEM, MEM_MAP, IN_IMAGE, PULL_EXISTS, stringTheory.STRCAT_11] >>
-  metis_tac[stringTheory.STRCAT_11]
-QED
-
-Theorem inl_restore_clone_target_avoid[local]:
-  EVERY (\l. MEM l ls) (extend_window_targets i) ==>
-  EVERY (\l. l NOTIN IMAGE (STRCAT p) targets)
-        (extend_window_targets (clone_instruction p ls i)) =
-  EVERY (\l. l NOTIN targets) (extend_window_targets i)
+  EVERY (\l. test (l IN targets)) (extend_window_targets i)
 Proof
   strip_tac >> drule_then (qspec_then `p` SUBST1_TAC) inl_restore_clone_targets_closed >>
   simp[EVERY_MAP, EVERY_MEM, MEM_MAP, IN_IMAGE, PULL_EXISTS, stringTheory.STRCAT_11] >>
@@ -351,11 +341,15 @@ Proof
   `!bb i. MEM bb bbs /\ MEM i bb.bb_instructions ==>
        EVERY (\l. l IN IMAGE (STRCAT p) targets) (extend_window_targets (ci i)) =
        EVERY (\l. l IN targets) (extend_window_targets i)` by
-    (rpt strip_tac >> simp_tac bool_ss [Abbr `ci`] >> irule inl_restore_clone_target_set >> fs[EVERY_MEM] >> metis_tac[]) >>
+    (rpt strip_tac >> simp_tac bool_ss [Abbr `ci`] >>
+     irule (BETA_RULE (Q.INST [`test` |-> `\b:bool. b`] inl_restore_clone_target_set)) >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
   `!bb i. MEM bb bbs /\ MEM i bb.bb_instructions ==>
        EVERY (\l. l NOTIN IMAGE (STRCAT p) targets) (extend_window_targets (ci i)) =
        EVERY (\l. l NOTIN targets) (extend_window_targets i)` by
-    (rpt strip_tac >> simp_tac bool_ss [Abbr `ci`] >> irule inl_restore_clone_target_avoid >> fs[EVERY_MEM] >> metis_tac[]) >>
+    (rpt strip_tac >> simp_tac bool_ss [Abbr `ci`] >>
+     irule (BETA_RULE (Q.INST [`test` |-> `$~`] inl_restore_clone_target_set)) >>
+     fs[EVERY_MEM] >> metis_tac[]) >>
   `!bb. MEM bb bbs ==> MEM (cb bb) (MAP cb bbs)` by
     metis_tac[MEM_MAP_f] >>
   `!bs. EVERY (\bb. MEM bb bbs) bs ==> EVERY (\bb. MEM (cb bb) (MAP cb bbs)) bs` by
@@ -2685,23 +2679,6 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_restore_same_position[local]:
-  wf_function fn /\ MEM bb fn.fn_blocks /\ MEM cb fn.fn_blocks /\
-  i < LENGTH bb.bb_instructions /\ j < LENGTH cb.bb_instructions /\
-  EL i bb.bb_instructions = EL j cb.bb_instructions ==>
-  bb = cb /\ i = j
-Proof
-  strip_tac >>
-  Cases_on `bb = cb`
-  >- (`ALL_DISTINCT (fn_insts_blocks [cb])` by
-        (irule inl_restore_source_blocks_distinct >> simp[] >> metis_tac[]) >>
-      fs[fn_insts_blocks_def] >> metis_tac[ALL_DISTINCT_EL_IMP]) >>
-  `ALL_DISTINCT (fn_insts_blocks [bb;cb])` by
-    (irule inl_restore_source_blocks_distinct >> simp[] >> metis_tac[]) >>
-  fs[fn_insts_blocks_def, ALL_DISTINCT_APPEND] >>
-  metis_tac[EL_MEM]
-QED
-
 Theorem inl_restore_unique_confined_restore[local]:
   extend_restore_ok fn.fn_blocks opening a mids closing r /\
   inl_restore_confined fn opening a mids closing r /\
@@ -2758,7 +2735,7 @@ Proof
        drule_all inl_restore_splice_caller_confined >> strip_tac >>
        `MEM tclosing out.fn_blocks /\ tr < LENGTH tclosing.bb_instructions` by
          fs[extend_restore_ok_def, LET_THM] >>
-       `tclosing = closing /\ tr = r` by metis_tac[inl_restore_same_position] >>
+       `tclosing = closing /\ tr = r` by metis_tac[fn_inst_ids_distinct_position_unique, wf_function_def] >>
        metis_tac[]) >>
   `?sc sr. MEM sc callee.fn_blocks /\ sr < LENGTH sc.bb_instructions /\
       EL sr sc.bb_instructions = src` by
@@ -2786,7 +2763,7 @@ Proof
   `inst = EL tr tclosing.bb_instructions` by metis_tac[inl_restore_unique_confined_restore] >>
   `MEM tclosing out.fn_blocks /\ tr < LENGTH tclosing.bb_instructions` by
     fs[extend_restore_ok_def, LET_THM] >>
-  `tclosing = closing /\ tr = r` by metis_tac[inl_restore_same_position] >>
+  `tclosing = closing /\ tr = r` by metis_tac[fn_inst_ids_distinct_position_unique, wf_function_def] >>
   metis_tac[]
 QED
 
@@ -3393,7 +3370,7 @@ Proof
   `MEM src fn.fn_blocks` by fs[EVERY_MEM] >>
   `?idx. idx < LENGTH src.bb_instructions /\ EL idx src.bb_instructions = inst` by
     metis_tac[MEM_EL] >>
-  `bb = src` by metis_tac[inl_restore_same_position] >>
+  `bb = src` by metis_tac[fn_inst_ids_distinct_position_unique, wf_function_def] >>
   fs[]
 QED
 
@@ -3508,7 +3485,7 @@ Proof
        (simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[EL_MEM]) >>
      `EL tr closing.bb_instructions = EL r closing.bb_instructions` by
        metis_tac[inl_restore_unique_confined_restore] >>
-     metis_tac[inl_restore_same_position]) >>
+     metis_tac[fn_inst_ids_distinct_position_unique, wf_function_def]) >>
   simp[inl_restore_redefined_before_use_def] >> rpt strip_tac >>
   rename1 `w IN pointer_derived_vars out {STRCAT p v}` >>
   `?x. w = STRCAT p x /\ x IN pointer_derived_vars callee {v}` by
@@ -3831,7 +3808,7 @@ Proof
              disch_then (qspec_then `j` mp_tac) >>
              fs[EL_APPEND1, LENGTH_TAKE_EQ, MIN_DEF, EL_TAKE]) >>
           `j < LENGTH pre.bb_instructions` by decide_tac >>
-          `tb = pre /\ k = j` by metis_tac[inl_restore_same_position] >>
+          `tb = pre /\ k = j` by metis_tac[fn_inst_ids_distinct_position_unique, wf_function_def] >>
           gvs[inl_restore_caller_pos_def]) >>
       `LENGTH cont.bb_instructions = LENGTH src.bb_instructions - SUC i` by
         fs[inl_restore_caller_slice_def, LENGTH_DROP] >>
@@ -3841,13 +3818,13 @@ Proof
            (mp_tac o REWRITE_RULE [inl_restore_caller_slice_def]) >>
          simp[LENGTH_DROP] >> disch_then (qspec_then `j-i-1` mp_tac) >>
          fs[EL_DROP, ADD_COMM]) >>
-      `tb = cont /\ k = j-i-1` by metis_tac[inl_restore_same_position] >>
+      `tb = cont /\ k = j-i-1` by metis_tac[fn_inst_ids_distinct_position_unique, wf_function_def] >>
       gvs[inl_restore_caller_pos_def]) >>
   qpat_x_assum `!bb. MEM bb caller.fn_blocks /\ bb <> split ==> _`
     (qspec_then `src` mp_tac) >> simp[] >> strip_tac >>
   `j < LENGTH bb'.bb_instructions /\ EL j bb'.bb_instructions = EL j src.bb_instructions` by
     fs[inl_restore_caller_slice_def] >>
-  `tb = bb' /\ k = j` by metis_tac[inl_restore_same_position] >>
+  `tb = bb' /\ k = j` by metis_tac[fn_inst_ids_distinct_position_unique, wf_function_def] >>
   gvs[inl_restore_caller_pos_def]
 QED
 
@@ -4129,7 +4106,7 @@ Proof
        drule_all inl_restore_splice_caller_redefined >> strip_tac >>
        `MEM tclosing out.fn_blocks /\ tr < LENGTH tclosing.bb_instructions` by
          fs[extend_restore_ok_def, LET_THM] >>
-       `tclosing = closing /\ tr = r` by metis_tac[inl_restore_same_position] >>
+       `tclosing = closing /\ tr = r` by metis_tac[fn_inst_ids_distinct_position_unique, wf_function_def] >>
        metis_tac[]) >>
   `?sc sr. MEM sc callee.fn_blocks /\ sr < LENGTH sc.bb_instructions /\
       EL sr sc.bb_instructions = src` by
@@ -4161,7 +4138,7 @@ Proof
   `inst = EL tr tclosing.bb_instructions` by metis_tac[inl_restore_unique_confined_restore] >>
   `MEM tclosing out.fn_blocks /\ tr < LENGTH tclosing.bb_instructions` by
     fs[extend_restore_ok_def, LET_THM] >>
-  `tclosing = closing /\ tr = r` by metis_tac[inl_restore_same_position] >>
+  `tclosing = closing /\ tr = r` by metis_tac[fn_inst_ids_distinct_position_unique, wf_function_def] >>
   metis_tac[]
 QED
 
@@ -4215,7 +4192,7 @@ Proof
   rename1 `MEM b mids` >>
   qpat_assum `MEM inst b.bb_instructions` (strip_assume_tac o REWRITE_RULE [MEM_EL]) >>
   `MEM b fn.fn_blocks` by fs[EVERY_MEM] >>
-  `b = bb` by metis_tac[inl_restore_same_position] >>
+  `b = bb` by metis_tac[fn_inst_ids_distinct_position_unique, wf_function_def] >>
   metis_tac[]
 QED
 
@@ -4693,7 +4670,7 @@ Proof
         (qpat_x_assum `inl_restore_inside _ _ _ _ _ _ _` mp_tac >>
          Cases_on `opening = closing` >> fs[inl_restore_inside_def, EVERY_MEM] >>
          metis_tac[]) >>
-      metis_tac[inl_restore_same_position]) >>
+      metis_tac[fn_inst_ids_distinct_position_unique, wf_function_def]) >>
   metis_tac[]
 QED
 
@@ -4934,7 +4911,7 @@ Proof
   simp[inl_restore_confined_def, fn_insts_def, MEM_fn_insts_blocks_iff, PULL_EXISTS] >>
   disch_then (qspecl_then [`old`, `w`, `src`] mp_tac) >> simp[EL_MEM] >>
   strip_tac
-  >- ( `src = closing /\ k = r` by metis_tac[inl_restore_same_position] >>
+  >- ( `src = closing /\ k = r` by metis_tac[fn_inst_ids_distinct_position_unique, wf_function_def] >>
        gvs[]) >>
   `inl_restore_inside opening j mids closing r src k` by
     metis_tac[inl_restore_interior_position] >>
@@ -5519,8 +5496,9 @@ Proof
   >- (`src = closing /\ orig_idx = r` by
         (irule (Q.INST [`bb` |-> `src:basic_block`, `i` |-> `orig_idx:num`,
             `cb` |-> `closing:basic_block`, `j` |-> `r:num`, `fn` |-> `fn:ir_function`]
-            inl_restore_same_position) >>
-         simp[] >> qexists_tac `fn` >> simp[] >> metis_tac[scfg_chain_old_wf]) >>
+            fn_inst_ids_distinct_position_unique) >>
+         simp[] >> qexists_tac `fn` >> simp[] >>
+         metis_tac[scfg_chain_old_wf, wf_function_def]) >>
       gvs[]) >>
   `inl_restore_inside opening j mids closing r src orig_idx` by
     (`wf_function fn /\ EVERY (\bb. MEM bb fn.fn_blocks) mids` by

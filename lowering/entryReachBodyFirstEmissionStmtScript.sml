@@ -3,7 +3,7 @@ Ancestors
   entryReachBodyFirstEmissionExpr entryReachBodyFirstEmissionSupport
   entryReachBodyFirstEmissionExprSupport
   compilerFirstEmission externalEntryShape stmtLowering exprLowering
-  compileEnv fragExec emitHelper venomInst list
+  compileEnv fragExec emitHelper venomInst list copyAppend
 
 Theorem first_emission_log_topic[local]:
   !v bs a x b. compile_encode_log_topic v bs a = (x,b) ==>
@@ -853,8 +853,10 @@ val fe_simple_stmt =
   >>~- ([`compile_stmt _ (InLoop _ _) _ Continue`], ntac 5 gen_tac >> pure_rewrite_tac[compile_stmt_def] >> rpt strip_tac >>
     drule_at Any (cj 1 first_emission_emit_helpers) >> simp[] >> metis_tac[])
   >>~- ([`compile_stmt _ _ _ (Raise RaiseBare)`],
-    pure_rewrite_tac[compile_stmt_def] >> rpt strip_tac >>
-    drule_at Any (cj 1 first_emission_emit_helpers) >> simp[] >> metis_tac[])
+    ntac 3 gen_tac >> pure_rewrite_tac[compile_stmt_def, compile_empty_revert_def] >>
+    ho_match_mp_tac first_emission_bind >> conj_tac
+    >- metis_tac[first_emission_alloc_buffer] >>
+    rpt strip_tac >> drule_at Any (cj 1 first_emission_emit_helpers) >> simp[])
   >>~- ([`compile_stmt _ _ _ (Raise RaiseUnreachable)`],
     pure_rewrite_tac[compile_stmt_def] >> rpt strip_tac >>
     drule_at Any (cj 1 first_emission_emit_helpers) >> simp[] >> metis_tac[])
@@ -1322,10 +1324,10 @@ Resume first_emission_compile_stmt[assert_bare]:
   ho_match_mp_tac first_emission_strong >>
   ho_match_mp_tac first_emission_strong_ignore_bind >> conj_tac
   >- (rpt strip_tac >> drule_at Any (cj 1 first_emission_emit_helpers) >> simp[]) >>
-  rewrite_tac[GSYM cs_appends_def] >>
+  rewrite_tac[GSYM cs_appends_def, compile_empty_revert_def] >>
   rpt (FIRST [irule cs_appends_bind >> conj_tac,
               irule cs_appends_ignore_bind >> conj_tac, gen_tac] >> BETA_TAC >>
-       simp[cs_appends_emit_helpers, cs_appends_prims, cs_appends_return])
+       simp[cs_appends_emit_helpers, cs_appends_prims, cs_appends_return, copyAppendTheory.cs_appends_compile_alloc_buffer])
 QED
 
 Resume first_emission_compile_stmt[assert_unreachable]:
@@ -1432,7 +1434,10 @@ Resume first_emission_compile_stmt[log_stmt]:
   ntac 2 (ho_match_mp_tac first_emission_bind >> conj_tac
     >- metis_tac[first_emission_return] >> gen_tac >> BETA_TAC) >>
   IF_CASES_TAC
-  >- (rpt strip_tac >> drule_at Any (cj 1 first_emission_emit_helpers) >> simp[] >> metis_tac[]) >>
+  >- (ho_match_mp_tac first_emission_bind >> conj_tac
+      >- metis_tac[first_emission_alloc_buffer] >>
+      gen_tac >> BETA_TAC >>
+      rpt strip_tac >> drule_at Any (cj 1 first_emission_emit_helpers) >> simp[] >> metis_tac[]) >>
   ho_match_mp_tac first_emission_strong >>
   ho_match_mp_tac first_emission_strong_bind >> conj_tac
   >- metis_tac[first_emission_alloc_buffer] >>
@@ -1455,6 +1460,17 @@ Resume first_emission_compile_stmt[range_stmt]:
   ntac 2 (ho_match_mp_tac first_emission_bind >> conj_tac
     >- (match_mp_tac first_emission_lower_value >> metis_tac[first_emission_compile_expr]) >>
     gen_tac >> BETA_TAC) >>
+  ho_match_mp_tac first_emission_bind >> conj_tac
+  >- (Cases_on `start_e` >> simp[] >>
+      TRY (Cases_on `end_e` >> simp[]) >>
+      TRY (Cases_on `l'` >> simp[]) >>
+      TRY (Cases_on `l` >> simp[]) >>
+      rpt strip_tac >>
+      all_tac
+      >>~- ([`emit_op SUB _ _ = _`],
+        drule_at Any (cj 3 first_emission_emit_helpers) >> simp[] >> metis_tac[]) >>
+      imp_res_tac first_emission_return >> simp[]) >>
+  gen_tac >> BETA_TAC >>
   ho_match_mp_tac first_emission_bind >> conj_tac
   >- metis_tac[first_emission_declare_local] >>
   gen_tac >> BETA_TAC >> ho_match_mp_tac first_emission_ignore_bind >> conj_tac

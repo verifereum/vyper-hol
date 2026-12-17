@@ -1051,7 +1051,7 @@ Proof
   FIRST [fa1 (lv :: base @ helpers)] >>
   FIRST [fa1 (lv :: base @ helpers)] >>
   FIRST [fa1 (lv :: base @ helpers)] >>
-  FIRST [fa (lv :: base @ helpers)] >> simp[is_terminator_def]
+  FIRST [fa (lv :: base @ helpers)] >> simp[is_terminator_def, fuel_ok_compile_send]
 QED
 
 Theorem fuel_ok_compile_call_rawcall[local]:

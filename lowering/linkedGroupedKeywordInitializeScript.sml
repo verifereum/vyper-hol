@@ -43,7 +43,8 @@ Theorem grouped_omitted_initializers_mods:
       off 0 hi sha = ((),shb) /\
     fn_has_code sa sb fn /\ fn_has_code sha shb shfn /\ gas_shadow_state sa sha /\
     LIST_REL (\(n,dst,ty,e) (aid,p,base,tv).
-      dst = Var p /\ runtime_constant_expr mods e /\ (expr_type e = ty \/ (is_bytes_or_string_type ty /\ type_widens_to (get_tenv cx) (expr_type e) ty)) /\
+      dst = Var p /\ runtime_constant_expr mods e /\
+      type_widens_to (get_tenv cx) (expr_type e) ty /\
       (!es'. expr_sim_inv_mods mods (ce with ce_vars := FEMPTY) cx env es' ==>
         expr_body_pre_mods mods (ce with ce_vars := FEMPTY) cx env e es') /\
       lower_value compile_expr (ce with ce_vars := FEMPTY) ty e =
@@ -202,6 +203,8 @@ QED
 
 Resume grouped_omitted_initializers_mods[store]:
   `w2n (n2w h2':256 word) = h2'` by simp[wordsTheory.w2n_n2w] >>
+  `acyclic_struct_metadata ce.ce_struct_fields` by
+    (drule contract_inv_acyclic_struct_metadata >> simp[]) >>
   `local_ptrs_reserved (ce with ce_vars := FEMPTY) sa` by
     simp[local_ptrs_reserved_def, FLOOKUP_EMPTY] >>
   mp_tac (Q.INST [`dst` |-> `p`, `b` |-> `n2w h2':256 word`,

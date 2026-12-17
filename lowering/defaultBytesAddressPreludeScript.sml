@@ -67,7 +67,7 @@ Proof
 QED
 
 (* The two ADDs share this scalar boundary; neither needs runtime freshness. *)
-Theorem default_bytes_scalar_add_boundary[local]:
+Theorem default_bytes_scalar_add_boundary:
   emit_op ADD [left;right] sa = (out,sb) /\
   eval_operand left s = SOME a /\ eval_operand right s = SOME b /\
   op_taint tn left = {} /\ op_taint tn right = {} /\

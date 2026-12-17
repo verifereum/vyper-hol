@@ -61,7 +61,7 @@ Proof
   irule guard_agree_backend_well_formed >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`process_deletions e'.rollback.toDelete e'.rollback.accounts`, `am'`, `h`] >>
-  simp[GSYM lookup_account_def, lookup_account_process_deletions_other]
+  simp[GSYM lookup_account_def, vfmExecutionPropTheory.lookup_account_process_deletions_other]
 QED
 
 Theorem guard_terminal_backend_well_formed:
