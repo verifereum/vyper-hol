@@ -499,8 +499,8 @@ Proof
        vfmProgTheory.expanded_memory_def, vfmProgTheory.memory_expand_by_def,
        vfmProgTheory.memory_cost_def, vfmExecutionTheory.memory_expansion_cost_def,
        vfmConstantsTheory.word_size_def, vfmBufferTheory.buffer_length_of_list,
-       vfmProgTheory.lookup_account_update_account_same,
-       vfmProgTheory.lookup_account_update_account_other,
+       vfmExecutionPropTheory.lookup_account_update_account_same,
+       vfmExecutionPropTheory.lookup_account_update_account_other,
        vfmProgTheory.delegate_check_def, p23_delegation_bytes,
        vfmProgTheory.access_check_def, vfmProgTheory.msdomain_add_def,
        vfmProgTheory.access_cost_def, vfmProgTheory.accesses_add_def,
@@ -573,8 +573,8 @@ Proof
        vfmProgTheory.msdomain_add_def, vyperInterpreterTheory.initial_machine_state_def,
        value_transfer_ok_def, accounts_after_transfer_def,
        vfmStateTheory.account_empty_def, vfmStateTheory.empty_account_state_def,
-       vfmProgTheory.lookup_account_update_account_same,
-       vfmProgTheory.lookup_account_update_account_other,
+       vfmExecutionPropTheory.lookup_account_update_account_same,
+       vfmExecutionPropTheory.lookup_account_update_account_other,
        vfmContextTheory.make_delegation_def, vfmContextTheory.delegation_prefix_def,
        tx_block_fields_rel_def, p23_tx_params_def, loweringStateRelDefsTheory.tx_env_ok_def,
        vyperTypeContractSoundnessTheory.call_tx_well_typed_def,
@@ -601,8 +601,8 @@ Triviality p23_delegated_deployment:
   deployed ([], []) p23_tops p23_runtime_bc ^am 0x202w 0x200w
 Proof
   simp[deployed_def, account_immutables_def,
-       vfmProgTheory.lookup_account_update_account_same,
-       vfmProgTheory.lookup_account_update_account_other,
+       vfmExecutionPropTheory.lookup_account_update_account_same,
+       vfmExecutionPropTheory.lookup_account_update_account_other,
        vfmContextTheory.make_delegation_def, vfmContextTheory.delegation_prefix_def,
        immutableSectionRelTheory.installed_code_rel_def] >>
   conj_tac >- simp[SIMP_RULE (srw_ss()) [account_immutables_def] p23_immutables_section] >>
@@ -730,7 +730,7 @@ Proof
   simp[asmOptimizerTheory.accepted_finalizers_def,
        p23_call_tx_def, vyperContextTheory.empty_call_txn_def, p23_delegation_bytes,
        p23_runtime_length_eval, vfmExecutionPropTheory.LENGTH_make_delegation,
-       vfmProgTheory.lookup_account_update_account_same, account_immutables_def,
+       vfmExecutionPropTheory.lookup_account_update_account_same, account_immutables_def,
        p23_am_dep_post_def, p23_deploy_tx_def, vyperStateTheory.get_source_immutables_def] >>
   SIMP_TAC bool_ss [world_after_call_def, sumTheory.sum_case_def]
 QED
