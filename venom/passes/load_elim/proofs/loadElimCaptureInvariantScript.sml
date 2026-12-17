@@ -7,9 +7,9 @@ Ancestors
    separate from padded equivalence and from target instruction indices. *)
 Definition le_latest_captures_def:
   le_latest_captures m ctx cfg result actions h t <=>
-    !pa key lbl inst pre bb u p suffix.
+    !pa key lbl inst su su' pre bb u p suffix.
       MEM pa actions /\
-      compute_phi_action m cfg result key lbl inst = SOME pa /\
+      compute_phi_action su m cfg result key lbl inst = SOME (pa,su') /\
       h = pre ++ PhiOcc bb u p :: suffix /\
       bb.bb_label = pa.pa_join_lbl /\
       (!b x y. MEM (PhiOcc b x y) suffix ==> b.bb_label <> pa.pa_join_lbl) ==>

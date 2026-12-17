@@ -23,32 +23,100 @@ Proof
 QED
 
 Theorem compute_phi_action_origin:
-  compute_phi_action max_id cfg result key lbl inst = SOME pa ==>
+  compute_phi_action su max_id cfg result key lbl inst = SOME (pa,su') ==>
   pa.pa_load_id = inst.inst_id /\ pa.pa_load_lbl = lbl /\
-  pa.pa_phi_out = fresh_phi_var inst.inst_id /\
+  pa.pa_phi_out = FST (fresh_phi_var su) /\
   pa.pa_phi_id = fresh_phi_id max_id inst.inst_id
 Proof
+  Cases_on `fresh_phi_var su` >>
   simp[compute_phi_action_def] >> strip_tac >> gvs[]
 QED
 
+Triviality le_fold_member_origin:
+  !P Q advance.
+    (!acc item. P (advance acc item) ==> P acc \/ Q item) ==>
+    !items acc. P (FOLDL advance acc items) ==> P acc \/ EXISTS Q items
+Proof
+  rpt gen_tac >> strip_tac >> Induct >> simp[] >> metis_tac[]
+QED
+
 Theorem collect_phi_actions_member:
-  MEM pa (collect_phi_actions max_id ctx cfg result fn) ==>
-  ?bb idx inst addr out vs.
-    MEM bb fn.fn_blocks /\ idx < LENGTH bb.bb_instructions /\
-    EL idx bb.bb_instructions = inst /\
+  MEM pa (FST (collect_phi_actions su max_id ctx cfg result original fn)) ==>
+  ?bb inserted idx inst addr out vs visit_dfg visit_supply visit_supply'.
+    MEM bb fn.fn_blocks /\
+    inserted = (case lookup_block bb.bb_label original.fn_blocks of
+                  NONE => 0
+                | SOME orig =>
+                    LENGTH bb.bb_instructions - LENGTH orig.bb_instructions) /\
+    idx < LENGTH (DROP inserted bb.bb_instructions) /\
+    EL idx (DROP inserted bb.bb_instructions) = inst /\
     inst.inst_opcode = ctx.lctx_config.lc_load /\
     inst.inst_operands = [addr] /\ inst.inst_outputs = [out] /\
     FLOOKUP (unwrap_load_lattice (df_at NONE result bb.bb_label idx))
-      (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
-        (normalize_operand ctx.lctx_dfg []) inst) = SOME vs /\
+      (load_get_read_key visit_dfg ctx.lctx_bp ctx.lctx_addr_space
+        (normalize_operand visit_dfg []) inst) = SOME vs /\
     LENGTH vs > 1 /\
-    compute_phi_action max_id cfg result
-      (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
-        (normalize_operand ctx.lctx_dfg []) inst) bb.bb_label inst = SOME pa
+    compute_phi_action visit_supply max_id cfg result
+      (load_get_read_key visit_dfg ctx.lctx_bp ctx.lctx_addr_space
+        (normalize_operand visit_dfg []) inst) bb.bb_label inst = SOME (pa,visit_supply')
 Proof
-  simp[collect_phi_actions_def, MEM_FLAT, MEM_MAP, MEM_MAPi] >>
-  rpt strip_tac >>
-  gvs[MEM_FLAT, MEM_MAPi, AllCaseEqs()] >> metis_tac[]
+  qabbrev_tac `omitted = \bb.
+    case lookup_block bb.bb_label original.fn_blocks of
+      NONE => 0
+    | SOME orig => LENGTH bb.bb_instructions - LENGTH orig.bb_instructions` >>
+  qabbrev_tac `advance = \(actions,s,dfg,blocks) bb.
+    let (actions',s',dfg',insts) =
+      FOLDL (load_elim_visit_inst ctx cfg result max_id bb.bb_label)
+        (actions,s,dfg,REVERSE (TAKE (omitted bb) bb.bb_instructions))
+        (MAPi (\i inst. (i,inst)) (DROP (omitted bb) bb.bb_instructions)) in
+    (actions',s',dfg',(bb with bb_instructions := REVERSE insts)::blocks)` >>
+  `FST (collect_phi_actions su max_id ctx cfg result original fn) =
+   FST (FOLDL advance ([],su,ctx.lctx_dfg,[]) fn.fn_blocks)` by
+    simp[collect_phi_actions_def, Abbr `advance`, Abbr `omitted`, pairTheory.UNCURRY] >>
+  pop_assum SUBST1_TAC >>
+  qabbrev_tac `receipt = \lbl (idx,inst).
+    ?addr out vs visit_dfg visit_supply visit_supply'.
+      inst.inst_opcode = ctx.lctx_config.lc_load /\
+      inst.inst_operands = [addr] /\ inst.inst_outputs = [out] /\
+      FLOOKUP (unwrap_load_lattice (df_at NONE result lbl idx))
+        (load_get_read_key visit_dfg ctx.lctx_bp ctx.lctx_addr_space
+          (normalize_operand visit_dfg []) inst) = SOME vs /\
+      LENGTH vs > 1 /\
+      compute_phi_action visit_supply max_id cfg result
+        (load_get_read_key visit_dfg ctx.lctx_bp ctx.lctx_addr_space
+          (normalize_operand visit_dfg []) inst) lbl inst = SOME (pa,visit_supply')` >>
+  `!lbl cur item. MEM pa (FST (load_elim_visit_inst ctx cfg result max_id lbl cur item)) ==>
+                  MEM pa (FST cur) \/ receipt lbl item` by
+    (rpt gen_tac >> PairCases_on `cur` >> PairCases_on `item` >>
+     simp[load_elim_visit_inst_def, pairTheory.UNCURRY, Abbr `receipt`] >>
+     rpt (BasicProvers.TOP_CASE_TAC >> fs[]) >>
+     strip_tac >> gvs[AllCaseEqs()] >> metis_tac[]) >>
+  qabbrev_tac `items = \bb. MAPi (\i inst. (i,inst)) (DROP (omitted bb) bb.bb_instructions)` >>
+  `!acc bb. MEM pa (FST (advance acc bb)) ==>
+            MEM pa (FST acc) \/ EXISTS (receipt bb.bb_label) (items bb)` by
+    (rpt gen_tac >> PairCases_on `acc` >>
+     rename1 `MEM pa (FST (advance (actions,supply,graph,blocks) bb)) ==> _` >>
+     simp[Abbr `advance`, pairTheory.UNCURRY] >>
+     mp_tac (Q.ISPECL [`\cur:phi_action list # ir_supply # dfg_analysis # instruction list.
+                          MEM pa (FST cur)`,
+                       `(receipt:string -> num # instruction -> bool) bb.bb_label`,
+                       `load_elim_visit_inst ctx cfg result max_id bb.bb_label`]
+                      le_fold_member_origin) >>
+     simp[] >>
+     disch_then (qspecl_then
+       [`items bb`, `(actions,supply,graph,REVERSE (TAKE (omitted bb) bb.bb_instructions))`] mp_tac) >>
+     simp[Abbr `items`]) >>
+  mp_tac (Q.ISPECL [`\acc:phi_action list # ir_supply # dfg_analysis # basic_block list.
+                       MEM pa (FST acc)`,
+                    `\bb. EXISTS ((receipt:string -> num # instruction -> bool) bb.bb_label)
+                                 ((items:basic_block -> (num # instruction) list) bb)`,
+                    `advance:(phi_action list # ir_supply # dfg_analysis # basic_block list) ->
+                              basic_block -> phi_action list # ir_supply # dfg_analysis # basic_block list`] le_fold_member_origin) >>
+  simp[] >>
+  disch_then (qspecl_then [`fn.fn_blocks`, `([],su,ctx.lctx_dfg,[])`] mp_tac) >>
+  simp[EXISTS_MEM, Abbr `items`, MEM_MAPi, Abbr `receipt`, Abbr `omitted`, pairTheory.UNCURRY] >>
+  disch_then (fn th => disch_then (strip_assume_tac o MATCH_MP th)) >>
+  gvs[] >> metis_tac[]
 QED
 
 Theorem load_elim_inst_invoke[simp]:

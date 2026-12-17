@@ -104,7 +104,7 @@ Proof
 QED
 
 Theorem le_compute_phi_action_certificate:
-  compute_phi_action m cfg result key lbl inst = SOME pa ==>
+  compute_phi_action su m cfg result key lbl inst = SOME (pa,su') ==>
   pa.pa_join_lbl = find_join_block cfg {} lbl /\
   ?pairs. pa.pa_phi_ops = mk_phi_ops_from_pairs pairs /\
     MAP FST pairs = cfg_preds_of cfg pa.pa_join_lbl /\
@@ -112,6 +112,7 @@ Theorem le_compute_phi_action_certificate:
       (unwrap_load_lattice (df_boundary NONE result (FST pv))) key =
       SOME [Var (SND pv)]) pairs
 Proof
+  Cases_on `fresh_phi_var su` >>
   simp[compute_phi_action_def] >> strip_tac >> gvs[] >>
   qexists `MAP (\p. (p, THE (lattice_single_var
     (df_boundary NONE result p) key)))
@@ -124,7 +125,7 @@ Proof
 QED
 
 Theorem le_compute_phi_action_selected:
-  compute_phi_action m cfg result key lbl inst = SOME pa /\
+  compute_phi_action su m cfg result key lbl inst = SOME (pa,su') /\
   MEM pred (cfg_preds_of cfg pa.pa_join_lbl) ==>
   ?pairs v. pa.pa_phi_ops = mk_phi_ops_from_pairs pairs /\
     MAP FST pairs = cfg_preds_of cfg pa.pa_join_lbl /\
@@ -141,7 +142,7 @@ Proof
 QED
 
 Theorem le_compute_phi_action_capture:
-  compute_phi_action m cfg result key lbl inst = SOME pa /\
+  compute_phi_action su m cfg result key lbl inst = SOME (pa,su') /\
   MEM pa actions /\
   ALL_DISTINCT (MAP (\a. a.pa_phi_out) actions) /\
   ALL_DISTINCT (cfg_preds_of cfg pa.pa_join_lbl) /\
