@@ -2609,27 +2609,11 @@ Proof
   simp[peak_copy_action_ignore_bind]
 QED
 
-Theorem peak_extend_immutable_copy_outputs[local,simp]:
-  !n src dst off.
-    extend_copy_outputs reserved (compile_imm_copy_to_memory ctor imm src dst n off)
-Proof
-  Induct >> simp[compile_imm_copy_to_memory_def] >> rpt gen_tac >>
-  Cases_on `ctor` >> Cases_on `imm` >>
-  simp[compile_imm_load_word_def] >> split_extend_copy_outputs
-QED
-
 Theorem peak_extend_prefix_outputs[local,simp]:
   extend_copy_outputs reserved
     (do src <- unwrap_value ce vv; size <- peak_extend_size ce elem src; return (size,src) od)
 Proof
-  simp[peak_extend_size_def] >> split_extend_copy_outputs >>
-  Cases_on `vv` >> simp[exprLoweringTheory.unwrap_value_def] >>
-  IF_CASES_TAC >> simp[] >>
-  Cases_on `p.ptr_location` >> Cases_on `(type_memory_bytes ce t + 31) DIV 32 = 1` >>
-  simp[compile_ensure_in_memory_def, compile_alloc_buffer_def,
-       compile_storage_to_memory_def, compile_transient_to_memory_def,
-       compile_word_copy_loop_def, compile_word_copy_loop_op_def] >>
-  split_extend_copy_outputs
+  simp[peak_extend_size_def] >> split_extend_copy_outputs
 QED
 
 Theorem peak_compile_extend_array_decode:

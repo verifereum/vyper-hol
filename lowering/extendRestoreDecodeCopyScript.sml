@@ -639,6 +639,41 @@ Proof
   metis_tac[cs_extends_trans, LESS_EQ_TRANS, not_fresh_at_mono]
 QED
 
+Theorem extend_copy_fresh_vars[local]:
+  !n a. fresh_vars n a =
+    (GENLIST (\k. STRING #"%" (toString (a.cs_next_var + k))) n,
+     a with cs_next_var := a.cs_next_var + n)
+Proof
+  Induct >> simp[fresh_vars_def, comp_return_def, compile_state_fupdcanon] >>
+  simp[comp_bind_def, fresh_var_def, GENLIST_CONS, comp_return_def, combinTheory.o_DEF,
+       compile_state_fupdcanon, DECIDE ``x + (y + 1) = SUC x + y``,
+       DECIDE ``x + SUC y = SUC x + y``]
+QED
+
+Theorem extend_copy_outputs_multi[simp]:
+  extend_copy_outputs reserved (emit_multi_op opc ops n)
+Proof
+  simp[extend_copy_outputs_def, emit_multi_op_def, comp_bind_def,
+       extend_copy_fresh_vars] >> rpt strip_tac >>
+  qabbrev_tac `b = a with cs_next_var := a.cs_next_var + n` >>
+  Cases_on `emit_inst opc ops
+    (GENLIST (\k. STRING #"%" (toString (k + a.cs_next_var))) n) b` >>
+  fs[comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
+  rename1 `emit_inst _ _ _ _ = (value,c)` >>
+  drule added_insts_emit_inst >> strip_tac >> simp[extend_copy_output_frame_def] >>
+  `cs_extends a b /\ state_insts b = state_insts a /\ ci_mono a b` by
+    simp[Abbr `b`, ci_mono_def, cs_extends_def, state_insts_def, all_blocks_def] >>
+  `ci_mono a c /\ cs_extends b c` by metis_tac[ci_mono_trans, ci_mono_def] >>
+  `added_insts a b = []` by simp[added_insts_def] >>
+  `added_insts a c = added_insts b c` by metis_tac[added_insts_append, APPEND_NIL] >>
+  simp[mk_inst_def, MEM_GENLIST] >> rpt strip_tac >> disj2_tac >>
+  conj_tac
+  >- (simp[loweringStateRelDefsTheory.not_fresh_at_def] >> qexists_tac `a.cs_next_var + k` >> simp[]) >>
+  irule not_fresh_at_mono >> qexists_tac `b` >>
+  fs[ci_mono_def, Abbr `b`, loweringStateRelDefsTheory.not_fresh_at_def] >>
+  rpt strip_tac >> gvs[] >> fs[ASCIInumbersTheory.toString_11] >> decide_tac
+QED
+
 val split_copy_outputs =
   rpt (FIRST [irule extend_copy_outputs_fresh, irule extend_copy_outputs_bind,
               irule extend_copy_outputs_ignore, conj_tac] >>
@@ -710,6 +745,36 @@ Theorem extend_copy_outputs_word_loop[simp]:
 Proof
   simp[compile_word_copy_loop_base_def] >>
   split_copy_outputs >> rpt IF_CASES_TAC >> split_copy_outputs >> simp[]
+QED
+
+Theorem extend_copy_outputs_imm[simp]:
+  !n src dst off.
+    extend_copy_outputs reserved (compile_imm_copy_to_memory ctor imm src dst n off)
+Proof
+  Induct >> simp[compile_imm_copy_to_memory_def] >> rpt gen_tac >>
+  Cases_on `ctor` >> Cases_on `imm` >>
+  simp[compile_imm_load_word_def] >> split_copy_outputs >>
+  rename1 `compile_lit_byte_offset p off` >> Cases_on `p` >> Cases_on `off = 0` >>
+  simp[compile_lit_byte_offset_def]
+QED
+
+Theorem extend_copy_outputs_unwrap[simp]:
+  extend_copy_outputs reserved (unwrap_value ce vv)
+Proof
+  Cases_on `vv` >> simp[exprLoweringTheory.unwrap_value_def] >>
+  IF_CASES_TAC >> simp[] >>
+  Cases_on `p.ptr_location` >> Cases_on `(type_memory_bytes ce t + 31) DIV 32 = 1` >>
+  simp[compile_ensure_in_memory_def, compile_alloc_buffer_def,
+       compile_storage_to_memory_def, compile_transient_to_memory_def,
+       compile_word_copy_loop_def, compile_word_copy_loop_op_def] >>
+  split_copy_outputs
+QED
+
+Theorem extend_copy_outputs_store_memory[simp]:
+  extend_copy_outputs reserved (compile_store_memory ce src dst dty sty)
+Proof
+  simp[compile_store_memory_def, extend_typed_copy_outputs] >>
+  rpt IF_CASES_TAC >> simp[extend_typed_copy_outputs]
 QED
 
 Theorem extend_slot_loop_expand:
