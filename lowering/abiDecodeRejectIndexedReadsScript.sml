@@ -72,18 +72,18 @@ Proof
   >> fs[not_fresh_at_def]
 QED
 
-Theorem reject_indexed_scalar[local]:
+Theorem reject_indexed_binop[local]:
   emit_op opc [lhs;rhs] sa = (out,sb) /\ (opc = ADD \/ opc = MUL) /\
   eval_operand lhs s = SOME a /\ eval_operand rhs s = SOME b /\
   op_taint tn lhs = {} /\ op_taint tn rhs = {} /\
-  op_prov G lhs = NONE /\ op_prov G rhs = NONE /\
+  (opc = MUL ==> op_prov G lhs = NONE) /\ op_prov G rhs = NONE /\
   sb.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s /\
   fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t H u. t = (s with <|vs_vars := t.vs_vars; vs_inst_idx := LENGTH sb.cs_current_insts|>) /\
     eval_operand out t = SOME (if opc = ADD then a + b else a * b) /\
-    op_taint u out = {} /\ op_prov H out = NONE /\
+    op_taint u out = {} /\ op_prov H out = (if opc = ADD then op_prov G lhs else NONE) /\
     fresh_vars_wrt ceiling t /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
     t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
@@ -103,10 +103,10 @@ Theorem reject_indexed_scalar[local]:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all abi_decoder_binary_reentry >> strip_tac >>
-  drule_all emit_scalar_binop_endpoint_ptr_origin_core_exact_frame >>
+  drule_all emit_binop_endpoint_ptr_origin_core_exact_frame >>
   disch_then (qspecl_then [`ARB`,`ARB`,`ARB`,`PG`,`ARB`] strip_assume_tac) >>
   rename1 `run_inst_seq (emitted_insts sa sb) s = OK raw` >>
-  rename1 `op_prov H out = NONE` >>
+  rename1 `op_prov H out = (if opc = ADD then op_prov G lhs else NONE)` >>
   rename1 `op_taint u out = {}` >>
   `sb.cs_current_bb = sa.cs_current_bb` by
     (drule emit_op_same_blocks >> simp[same_blocks_def]) >>
@@ -180,7 +180,7 @@ Theorem indexed_read_coordinates_joint[local]:
   w2n slot + 32 <= s.vs_alloca_next /\ mload (w2n slot) s = n2w j /\
   eval_operand src s = SOME (n2w p) /\
   abi_decoder_operand_live sa.cs_next_var src /\
-  op_taint tn src = {} /\ op_prov G src = NONE /\
+  op_taint tn src = {} /\
   sb.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s /\
   fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
@@ -190,11 +190,11 @@ Theorem indexed_read_coordinates_joint[local]:
     eval_operand data t = SOME (n2w (p+32)) /\
     eval_operand head t = SOME (n2w (p+32+j*stride)) /\
     op_taint u idx = {} /\ op_prov H idx = NONE /\
-    op_taint u data = {} /\ op_prov H data = NONE /\
-    op_taint u head = {} /\ op_prov H head = NONE /\
+    op_taint u data = {} /\ op_prov H data = op_prov G src /\
+    op_taint u head = {} /\ op_prov H head = op_prov G src /\
     abi_decoder_operand_live sb.cs_next_var idx /\
     abi_decoder_operand_live sb.cs_next_var data /\
-    abi_decoder_operand_live sb.cs_next_var head /\
+    abi_decoder_operand_live sb.cs_next_var head /\ (∃q. head = Var q) /\
     sa.cs_next_var <= sb.cs_next_var /\
     fresh_vars_wrt ceiling t /\ t.vs_current_bb = sb.cs_current_bb /\
     t.vs_inst_idx = LENGTH sb.cs_current_insts /\
@@ -220,7 +220,7 @@ Proof
    c3.cs_next_var <= ceiling.cs_next_var` by decide_tac >>
   drule_all reject_indexed_mload >> disch_then (qspec_then `PG`
     (qx_choose_then `s1` (qx_choose_then `G1` (qx_choose_then `tn1` strip_assume_tac)))) >>
-  `eval_operand src s1 = SOME (n2w p) /\ op_prov G1 src = NONE /\
+  `eval_operand src s1 = SOME (n2w p) /\ op_prov G1 src = op_prov G src /\
    op_taint tn1 src = {}` by
     (drule_all indexed_live_values_frame >> simp[]) >>
   `eval_operand (Lit 32w) s1 = SOME 32w /\ op_taint tn1 (Lit 32w) = {} /\
@@ -230,7 +230,7 @@ Proof
     (qpat_assum `s1 = s with <|vs_vars := s1.vs_vars; vs_inst_idx := _|>` (fn th => once_rewrite_tac[th]) >>
      simp[NoAsms,allocas_below_fmp_def]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s1` by metis_tac[] >>
-  drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`, `sa` |-> `c1`] reject_indexed_scalar)) >>
+  drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`, `sa` |-> `c1`] reject_indexed_binop)) >>
   disch_then (qspec_then `PG`
     (qx_choose_then `s2` (qx_choose_then `G2` (qx_choose_then `tn2` strip_assume_tac)))) >>
   `eval_operand idx s2 = SOME (n2w j) /\ op_prov G2 idx = NONE /\
@@ -243,10 +243,10 @@ Proof
     (qpat_assum `s2 = s1 with <|vs_vars := s2.vs_vars; vs_inst_idx := _|>` (fn th => once_rewrite_tac[th]) >>
      simp[NoAsms,allocas_below_fmp_def]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s2` by metis_tac[] >>
-  drule_all (SRULE [] (Q.INST [`opc` |-> `MUL`, `sa` |-> `c2`] reject_indexed_scalar)) >>
+  drule_all (SRULE [] (Q.INST [`opc` |-> `MUL`, `sa` |-> `c2`] reject_indexed_binop)) >>
   disch_then (qspec_then `PG`
     (qx_choose_then `s3` (qx_choose_then `G3` (qx_choose_then `tn3` strip_assume_tac)))) >>
-  `eval_operand data s3 = SOME (n2w p + 32w) /\ op_prov G3 data = NONE /\
+  `eval_operand data s3 = SOME (n2w p + 32w) /\ op_prov G3 data = op_prov G src /\
    op_taint tn3 data = {}` by
     (`eval_operand data s3 = eval_operand data s2 /\
       op_prov G3 data = op_prov G2 data /\ op_taint tn3 data = op_taint tn2 data`
@@ -256,7 +256,7 @@ Proof
     (qpat_assum `s3 = s2 with <|vs_vars := s3.vs_vars; vs_inst_idx := _|>` (fn th => once_rewrite_tac[th]) >>
      simp[NoAsms,allocas_below_fmp_def]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s3` by metis_tac[] >>
-  drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`, `sa` |-> `c3`] reject_indexed_scalar)) >>
+  drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`, `sa` |-> `c3`] reject_indexed_binop)) >>
   disch_then (qspec_then `PG`
     (qx_choose_then `s4` (qx_choose_then `G4` (qx_choose_then `tn4` strip_assume_tac)))) >>
   `c1.cs_next_var <= c3.cs_next_var /\ c1.cs_next_var <= sb.cs_next_var /\
@@ -275,6 +275,8 @@ Proof
   `eval_operand data s4 = eval_operand data s2 /\ op_prov G4 data = op_prov G2 data /\
    op_taint tn4 data = op_taint tn2 data` by
     (irule indexed_live_values_frame >> simp[] >> qexists `c2` >> simp[]) >>
+  `∃q. head = Var q` by
+    (drule_all (Q.INST [`opc` |-> `ADD`, `sa` |-> `c3`] (SPEC_ALL emitted_insts_emit_op)) >> simp[]) >>
   qexistsl_tac [`s4`,`G4`,`tn4`] >>
   conj_tac
   >- (irule indexed_pc_frame_trans >> qexistsl [`LENGTH c3.cs_current_insts`,`s3`] >>
@@ -294,71 +296,16 @@ Proof
   irule gas_origin_ptr_path_trans >> qexistsl_tac [`G1`,`s1`,`tn1`] >> simp[]
 QED
 
-Theorem reject_indexed_pointer_add[local]:
-  emit_op ADD [Var bp;pos] sa = (out,sb) /\
-  abi_decode_ptr_window G tn s bp (n2w B) L /\
-  eval_operand pos s = SOME (n2w h) /\ op_taint tn pos = {} /\
-  op_prov G pos = NONE /\ h + 32 <= L /\ B + L < dimword(:256) /\
-  sb.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s /\
-  fn_has_code sa sb func /\ allocas_from lower s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
-  s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
-  ?q t H u. t = (s with <|vs_vars := t.vs_vars; vs_inst_idx := LENGTH sb.cs_current_insts|>) /\
-    out = Var q /\ lookup_var q t = SOME (n2w (B+h)) /\
-    ptr_covers H u q t 32 /\
-    fresh_vars_wrt ceiling t /\ t.vs_current_bb = sb.cs_current_bb /\
-    t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-    t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
-    t.vs_immutables = s.vs_immutables /\
-    t.vs_memory = s.vs_memory /\ t.vs_call_ctx = s.vs_call_ctx /\
-    t.vs_data_section = s.vs_data_section /\ t.vs_halted = s.vs_halted /\
-    t.vs_labels = s.vs_labels /\
-    t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
-    allocas_from lower t /\
-    u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\
-    u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    (!v. not_fresh_at sa v ==> lookup_var v t = lookup_var v s /\
-      FLOOKUP H v = FLOOKUP G v /\ FLOOKUP u.t_var v = FLOOKUP tn.t_var v /\
-      op_taint u (Var v) = op_taint tn (Var v)) /\
-    !D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
-      (OK t,H,u)
-Proof
-  strip_tac >> fs[abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def] >>
-  `eval_operand (Var bp) s = SOME (n2w B)` by simp[eval_operand_def] >>
-  `B < dimword(:256) /\ B + h < dimword(:256)` by decide_tac >>
-  `w2n (n2w B : bytes32) + h < dimword(:256)` by simp[w2n_n2w] >>
-  drule_all (SRULE [] (Q.INST [`opc` |-> `ADD`] abi_decoder_binary_reentry)) >>
-  strip_tac >> rename1 `run_inst_seq (emitted_insts sa sb) s = OK raw` >>
-  drule_all (Q.SPECL [`32`] (Q.GEN `n` (SPEC_ALL emit_ptr_offset_endpoint_ptr_origin_core_exact_frame))) >>
-  disch_then (qspecl_then [`ARB`,`ARB`,`ARB`,`PG`,`ARB`] strip_assume_tac) >>
-  rename1 `out = Var q` >> rename1 `ptr_covers H u q _ 32` >>
-  `raw = update_var (STRING #"%" (toString sa.cs_next_var)) (n2w B + n2w h) s` by
-    (drule emitted_insts_emit_op >> strip_tac >>
-     gvs[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def]) >>
-  `sb.cs_current_bb = sa.cs_current_bb` by
-    (drule emit_op_same_blocks >> simp[same_blocks_def]) >>
-  qexistsl_tac [`q`,`raw with vs_inst_idx := LENGTH sb.cs_current_insts`,`H`,`u`] >>
-  conj_tac >- fs[update_var_def] >>
-  simp[fresh_vars_wrt_inst_idx, lookup_var_def] >>
-  rpt conj_tac
-  >> fs[update_var_def, allocas_from_def, lookup_var_def, w2n_n2w, LESS_MOD,
-        word_add_n2w, AC ADD_COMM ADD_ASSOC]
-  >> TRY (first_assum ACCEPT_TAC)
-  >> TRY (FIRST_PROVE [fs[bodyPtrDefsTheory.ptr_covers_def, lookup_var_def]])
-  >> rpt strip_tac >> first_assum irule >> simp[]
-QED
-
-(* Stop at the loaded offset, before the potentially failing scalar tests. *)
+(* Stop at the loaded offset, before the pointer-bound guard. *)
 Theorem indexed_offset_read_joint[local]:
-  emit_op ADD [Var bp;head] sa = (addr,sm) /\
-  emit_op MLOAD [addr] sm = (off,sb) /\
-  abi_decode_ptr_window G tn s bp (n2w B) L /\
-  eval_operand head s = SOME (n2w h) /\ op_taint tn head = {} /\
-  op_prov G head = NONE /\ h + 32 <= L /\ B + L < dimword(:256) /\
+  emit_op MLOAD [Var q] sa = (off,sb) /\
+  abi_decode_ptr_window G tn s bp (n2w (B+p)) (L-p) /\
+  lookup_var q s = SOME (n2w (B+h)) /\ op_taint tn (Var q) = {} /\
+  FLOOKUP G q = FLOOKUP G bp /\ p <= h /\ h + 32 <= L /\ B + L < dimword(:256) /\
   B + L <= s.vs_alloca_next /\ mem_bytes_at B L s.vs_memory = xs /\
   sb.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s /\
-  fn_has_code sa sm func /\ fn_has_code sm sb func /\
-  allocas_from lower s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  fn_has_code sa sb func /\ allocas_from lower s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?t H u. t = (s with <|vs_vars := t.vs_vars; vs_inst_idx := LENGTH sb.cs_current_insts|>) /\
@@ -383,43 +330,25 @@ Theorem indexed_offset_read_joint[local]:
     !D explicit. gas_origin_ptr_path (D,lower,explicit,ctx,func,PG) (s,G,tn) []
       (OK t,H,u)
 Proof
-  strip_tac >> imp_res_tac exprSimAccountsTheory.emit_op_extends_next_var >>
-  `sm.cs_next_var <= ceiling.cs_next_var /\ sa.cs_next_var <= sb.cs_next_var`
-    by decide_tac >>
-  drule_all reject_indexed_pointer_add >>
-  disch_then (qspec_then `PG` (qx_choose_then `q`
-    (qx_choose_then `m` (qx_choose_then `M` (qx_choose_then `z` strip_assume_tac))))) >>
-  `B < dimword(:256) /\ B+h < dimword(:256)` by decide_tac >>
-  `!i. B+h <= i /\ i < B+h+32 ==> i NOTIN z.t_mem` by
-    (fs[abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def, w2n_n2w, LESS_MOD] >>
+  strip_tac >>
+  `B+h < dimword(:256) /\ B+p < dimword(:256)` by decide_tac >>
+  `ptr_covers G tn q s 32 /\
+   (!i. w2n (n2w (B+h) : bytes32) <= i /\ i < w2n (n2w (B+h) : bytes32) + 32 ==>
+        i NOTIN tn.t_mem)` by
+    (gvs[abi_decode_ptr_window_def, bodyPtrDefsTheory.ptr_covers_def, w2n_n2w, LESS_MOD] >>
+     rpt (conj_tac >- decide_tac) >>
      rpt strip_tac >> first_x_assum irule >> decide_tac) >>
-  `w2n (n2w (B+h):bytes32) + 32 <= m.vs_alloca_next /\ ~m.vs_halted` by
-    simp[w2n_n2w, LESS_MOD] >>
-  qpat_x_assum `addr = Var q` SUBST_ALL_TAC >>
-  `!i. w2n (n2w (B+h):bytes32) <= i /\ i < w2n (n2w (B+h):bytes32) + 32 ==>
-      i NOTIN z.t_mem` by simp[w2n_n2w, LESS_MOD] >>
-  `allocas_below_fmp m = allocas_below_fmp s` by
-    (qpat_assum `m = s with <|vs_vars := m.vs_vars; vs_inst_idx := _|>`
-       (fn th => once_rewrite_tac[th]) >>
-     simp[NoAsms,allocas_below_fmp_def]) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp m` by metis_tac[] >>
-  drule_all (Q.INST [`sa` |-> `sm`] reject_indexed_mload) >>
-  disch_then (qspec_then `PG`
-    (qx_choose_then `t` (qx_choose_then `H` (qx_choose_then `u` strip_assume_tac)))) >>
-  `abi_decode_load MLOAD (n2w (B+h):bytes32) m =
+  `w2n (n2w (B+h):bytes32) + 32 <= s.vs_alloca_next` by simp[w2n_n2w, LESS_MOD] >>
+  drule_all reject_indexed_mload >>
+  disch_then (qspec_then `PG` strip_assume_tac) >>
+  `abi_decode_load MLOAD (n2w (B+h):bytes32) s =
       n2w (abi_head_word (DROP h xs))` by
     (irule (cj 1 abi_checked_offset_load) >> simp[abi_decode_source_def] >>
      qexists `L` >> simp[]) >>
-  qexistsl_tac [`t`,`H`,`u`] >>
-  conj_tac
-  >- (irule indexed_pc_frame_trans >> qexistsl [`LENGTH sm.cs_current_insts`,`m`] >>
-      conj_tac >> first_assum ACCEPT_TAC) >>
-  fs[abi_decode_load_def, w2n_n2w, LESS_MOD] >>
-  conj_tac >- metis_tac[abi_decoder_operand_live_emit] >>
-  conj_tac
-  >- (MATCH_MP_TAC indexed_frame_trans >> qexistsl_tac [`M`,`m`,`sm`,`z`] >> simp[]) >>
-  rpt gen_tac >> irule gas_origin_ptr_path_trans >>
-  qexistsl_tac [`M`,`m`,`z`] >> simp[]
+  qexistsl_tac [`t`,`H`,`u`] >> simp[] >>
+  `(B+h) MOD dimword(:256) = B+h` by metis_tac[LESS_MOD] >>
+  fs[abi_decode_load_def, w2n_n2w] >>
+  metis_tac[abi_decoder_operand_live_emit, exprSimAccountsTheory.emit_op_extends_next_var]
 QED
 
 Theorem indexed_compile_grows[local]:
@@ -445,19 +374,14 @@ Proof
 QED
 
 Theorem indexed_compile_offset[local]:
-  compile_abi_decode_dyn_elem_ptr MLOAD (Var bp) head data hi stride mid = (child,nav) /\
+  compile_abi_decode_dyn_elem_ptr MLOAD (Lit 0w) head data hi stride mid = (child,nav) /\
   hi <> Lit 0w ==>
-  ?addr sm off cut cmp.
-    emit_op ADD [Var bp;head] mid = (addr,sm) /\
-    emit_op MLOAD [addr] sm = (off,cut) /\
+  ?off cut cmp.
+    emit_op MLOAD [head] mid = (off,cut) /\
     emit_op ADD [data;off] cut = (child,cmp) /\
     compile_abi_decode_ptr_bound child data hi cmp = ((),nav)
 Proof
   strip_tac >> qhdtm_x_assum `compile_abi_decode_dyn_elem_ptr` mp_tac >>
-  simp[abi_decode_bounded_array_pointer_phases, comp_bind_def,
-       comp_ignore_bind_def, comp_return_def, LET_THM] >>
-  pairarg_tac >> strip_tac >> gvs[] >> pairarg_tac >> gvs[] >>
-  qhdtm_x_assum `compile_abi_decode_dyn_elem_ptr` mp_tac >>
   simp[compile_abi_decode_dyn_elem_ptr_def, compile_abi_dec_addr_def,
        comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   pairarg_tac >> strip_tac >> gvs[] >> rpt (pairarg_tac >> gvs[]) >>
@@ -465,17 +389,16 @@ Proof
 QED
 
 Theorem indexed_element_setup_cut[local]:
-  abi_decode_array_element_setup (Var ip) src dst MLOAD (Var bp) hi di stride memsz sa =
+  abi_decode_array_element_setup (Var ip) src dst MLOAD (Lit 0w) hi di stride memsz sa =
     ((idx,child,dstop),sb) /\ hi <> Lit 0w /\ fn_has_code sa sb func ==>
   ?data head mid cut.
     abi_decode_array_head_setup (Var ip) src stride sa = ((idx,data,head),mid) /\
     fn_has_code sa mid func /\ mid.cs_next_var <= cut.cs_next_var /\
     cut.cs_next_var <= sb.cs_next_var /\ fn_has_code cut sb func /\
     (if dec_info_needs_offset di then
-       ?addr sm off cmp nav.
-         emit_op ADD [Var bp;head] mid = (addr,sm) /\
-         emit_op MLOAD [addr] sm = (off,cut) /\
-         fn_has_code mid sm func /\ fn_has_code sm cut func /\
+       ?off cmp nav.
+         emit_op MLOAD [head] mid = (off,cut) /\
+         fn_has_code mid cut func /\
          emit_op ADD [data;off] cut = (child,cmp) /\
          compile_abi_decode_ptr_bound child data hi cmp = ((),nav) /\
          fn_has_code cut nav func /\ fn_has_code nav sb func /\
@@ -490,8 +413,7 @@ Proof
       drule_all indexed_compile_offset >> strip_tac >>
       rename1 `abi_decode_array_head_setup _ _ _ sa = ((idx,data,head),mid)` >>
       rename1 `abi_decode_indexed_address dst idx memsz nav = (dstop,sb)` >>
-      rename1 `emit_op ADD [Var bp;head] mid = (addr,sm)` >>
-      rename1 `emit_op MLOAD [addr] sm = (off,cut)` >>
+      rename1 `emit_op MLOAD [head] mid = (off,cut)` >>
       rename1 `emit_op ADD [data;off] cut = (child,cmp)` >>
       `cs_extends sa mid /\ sa.cs_next_var <= mid.cs_next_var /\
        cs_extends cmp nav /\ cmp.cs_next_var <= nav.cs_next_var /\
@@ -503,7 +425,7 @@ Proof
       map_every (fn sts =>
         qspecl_then (sts @ [`func`]) mp_tac fn_has_code_split >>
         (impl_tac >- simp[]) >> strip_tac)
-        [[`sa`,`mid`,`sb`], [`mid`,`cut`,`sb`], [`mid`,`sm`,`cut`],
+        [[`sa`,`mid`,`sb`], [`mid`,`cut`,`sb`],
          [`cut`,`nav`,`sb`]] >>
       qexists `cut` >> simp[] >>
       rpt (conj_tac >- decide_tac) >> metis_tac[]) >>
@@ -519,15 +441,13 @@ QED
 (* Run the common read slice at the physical body entry. The offset arm
    stops immediately before adding the loaded delta to the data origin. *)
 Theorem malformed_indexed_reads_joint_frame:
-  abi_decode_array_element_setup (Var ip) src dst MLOAD (Var bp) hi di stride memsz sa =
+  abi_decode_array_element_setup (Var ip) (Var bp) dst MLOAD (Lit 0w) hi di stride memsz sa =
     ((idx,child,dstop),sb) /\ hi <> Lit 0w /\ fn_has_code sa sb func /\
   j < n /\ p+32+n*stride <= L /\ (dec_info_needs_offset di ==> 32 <= stride) /\
   lookup_var ip s = SOME slot /\ ptr_covers G tn ip s 32 /\ not_fresh_at sa ip /\
   (!i. w2n slot <= i /\ i < w2n slot+32 ==> i NOTIN tn.t_mem) /\
   w2n slot+32 <= s.vs_alloca_next /\ mload (w2n slot) s = n2w j /\
-  eval_operand src s = SOME (n2w p) /\ abi_decoder_operand_live sa.cs_next_var src /\
-  op_taint tn src = {} /\ op_prov G src = NONE /\
-  abi_decode_ptr_window G tn s bp (n2w B) L /\ not_fresh_at sa bp /\
+  abi_decode_ptr_window G tn s bp (n2w (B+p)) (L-p) /\ not_fresh_at sa bp /\
   B+L < dimword(:256) /\ B+L <= s.vs_alloca_next /\ mem_bytes_at B L s.vs_memory = xs /\
   sb.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s /\
   allocas_from lower s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
@@ -537,8 +457,8 @@ Theorem malformed_indexed_reads_joint_frame:
     sa.cs_next_var <= cut.cs_next_var /\ cut.cs_next_var <= sb.cs_next_var /\
     fn_has_code cut sb func /\
     eval_operand idx t = SOME (n2w j) /\ op_taint u idx = {} /\ op_prov H idx = NONE /\
-    eval_operand data t = SOME (n2w (p+32)) /\ op_taint u data = {} /\ op_prov H data = NONE /\
-    eval_operand head t = SOME (n2w (p+32+j*stride)) /\ op_taint u head = {} /\ op_prov H head = NONE /\
+    eval_operand data t = SOME (n2w (B+p+32)) /\ op_taint u data = {} /\ op_prov H data = op_prov G (Var bp) /\
+    eval_operand head t = SOME (n2w (B+p+32+j*stride)) /\ op_taint u head = {} /\ op_prov H head = op_prov G (Var bp) /\
     EVERY (abi_decoder_operand_live cut.cs_next_var) [idx;data;head] /\
     fresh_vars_wrt ceiling t /\ t.vs_current_bb = cut.cs_current_bb /\
     t.vs_inst_idx = LENGTH cut.cs_current_insts /\
@@ -549,7 +469,7 @@ Theorem malformed_indexed_reads_joint_frame:
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
     allocas_from lower t /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    abi_decode_ptr_window H u t bp (n2w B) L /\ ptr_covers H u ip t 32 /\
+    abi_decode_ptr_window H u t bp (n2w (B+p)) (L-p) /\ ptr_covers H u ip t 32 /\
     (!v sz. not_fresh_at sa v /\ ptr_covers G tn v s sz ==> ptr_covers H u v t sz) /\
     (!v. not_fresh_at sa v ==> lookup_var v t = lookup_var v s /\
       FLOOKUP H v = FLOOKUP G v /\ FLOOKUP u.t_var v = FLOOKUP tn.t_var v /\
@@ -570,10 +490,14 @@ Proof
   strip_tac >> drule_all indexed_element_setup_cut >> strip_tac >>
   `mid.cs_next_var <= ceiling.cs_next_var /\ cut.cs_next_var <= ceiling.cs_next_var`
     by decide_tac >>
+  `eval_operand (Var bp) s = SOME (n2w (B+p)) /\ op_taint tn (Var bp) = {} /\
+   abi_decoder_operand_live sa.cs_next_var (Var bp)` by
+    gvs[abi_decode_ptr_window_def, bodyPtrDefsTheory.ptr_covers_def,
+       eval_operand_def, calldataDynOwnedTheory.calldata_operand_live_not_fresh] >>
   drule_all indexed_read_coordinates_joint >>
   disch_then (qspec_then `PG`
     (qx_choose_then `m` (qx_choose_then `M` (qx_choose_then `z` strip_assume_tac)))) >>
-  `abi_decode_ptr_window M z m bp (n2w B) L` by
+  `abi_decode_ptr_window M z m bp (n2w (B+p)) (L-p)` by
     (irule abi_decode_ptr_window_frame >> metis_tac[]) >>
   `allocas_below_fmp m = allocas_below_fmp s` by
     (qpat_assum `m = s with <|vs_vars := m.vs_vars; vs_inst_idx := _|>`
@@ -587,7 +511,12 @@ Proof
          simp_tac bool_ss [MULT_CLAUSES] >> decide_tac) >>
       `B+L <= m.vs_alloca_next /\ mem_bytes_at B L m.vs_memory = xs /\ ~m.vs_halted`
         by simp[] >>
-      drule_all indexed_offset_read_joint >>
+      rename1 `head = Var x` >> qpat_x_assum `head = Var x` SUBST_ALL_TAC >>
+      `lookup_var x m = SOME (n2w (B+(p+32+j*stride))) /\
+       FLOOKUP M x = FLOOKUP M bp` by
+        (fs[eval_operand_def, op_prov_def] >> metis_tac[ADD_ASSOC]) >>
+      `p <= p+32+j*stride /\ p+32+j*stride+32 <= L` by decide_tac >>
+      drule_all (Q.INST [`h` |-> `p+32+j*stride`] (SPEC_ALL indexed_offset_read_joint)) >>
       disch_then (qspec_then `PG`
         (qx_choose_then `t` (qx_choose_then `H` (qx_choose_then `u` strip_assume_tac)))) >>
       `!v. not_fresh_at sa v ==> lookup_var v t = lookup_var v s /\
@@ -598,12 +527,12 @@ Proof
         `eval_operand ^opn t = eval_operand ^opn m /\
          op_prov H ^opn = op_prov M ^opn /\ op_taint u ^opn = op_taint z ^opn` by
           (irule indexed_live_values_frame >> simp[] >> qexists `mid` >> simp[]))
-        [``idx:operand``,``data:operand``,``head:operand``] >>
-      qexistsl_tac [`data`,`head`,`cut`,`t`,`H`,`u`] >>
+        [``idx:operand``,``data:operand``,``Var x``] >>
+      qexistsl_tac [`data`,`Var x`,`cut`,`t`,`H`,`u`] >>
       conj_tac
       >- (irule indexed_pc_frame_trans >> qexistsl [`LENGTH mid.cs_current_insts`,`m`] >>
           conj_tac >> first_assum ACCEPT_TAC) >>
-      simp[] >>
+      simp[AC ADD_ASSOC ADD_COMM] >>
       conj_tac >- metis_tac[abi_decoder_operand_live_mono] >>
       conj_tac >- (irule abi_decode_ptr_window_frame >> metis_tac[]) >>
       conj_tac >- (irule ptr_covers_old_transport >> qexistsl [`G`,`s`,`sa`,`tn`] >> simp[]) >>
@@ -613,21 +542,19 @@ Proof
       rpt gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`M`,`m`,`z`] >> simp[]) >>
   qpat_x_assum `cut = mid` SUBST_ALL_TAC >>
   qexistsl_tac [`data`,`mid`,`m`,`M`,`z`] >>
-  conj_tac >- first_assum ACCEPT_TAC >> simp[] >>
+  conj_tac >- first_assum ACCEPT_TAC >> simp[AC ADD_ASSOC ADD_COMM] >>
   conj_tac >- (irule ptr_covers_old_transport >> qexistsl [`G`,`s`,`sa`,`tn`] >> simp[]) >>
   rpt strip_tac >> irule ptr_covers_old_transport >> qexistsl [`G`,`s`,`sa`,`tn`] >> simp[]
 QED
 
 Theorem malformed_indexed_reads_joint:
-  abi_decode_array_element_setup (Var ip) src dst MLOAD (Var bp) hi di stride memsz sa =
+  abi_decode_array_element_setup (Var ip) (Var bp) dst MLOAD (Lit 0w) hi di stride memsz sa =
     ((idx,child,dstop),sb) /\ hi <> Lit 0w /\ fn_has_code sa sb func /\
   j < n /\ p+32+n*stride <= L /\ (dec_info_needs_offset di ==> 32 <= stride) /\
   lookup_var ip s = SOME slot /\ ptr_covers G tn ip s 32 /\ not_fresh_at sa ip /\
   (!i. w2n slot <= i /\ i < w2n slot+32 ==> i NOTIN tn.t_mem) /\
   w2n slot+32 <= s.vs_alloca_next /\ mload (w2n slot) s = n2w j /\
-  eval_operand src s = SOME (n2w p) /\ abi_decoder_operand_live sa.cs_next_var src /\
-  op_taint tn src = {} /\ op_prov G src = NONE /\
-  abi_decode_ptr_window G tn s bp (n2w B) L /\ not_fresh_at sa bp /\
+  abi_decode_ptr_window G tn s bp (n2w (B+p)) (L-p) /\ not_fresh_at sa bp /\
   B+L < dimword(:256) /\ B+L <= s.vs_alloca_next /\ mem_bytes_at B L s.vs_memory = xs /\
   sb.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s /\
   allocas_from lower s /\ ~ctx_has_dalloca ctx /\ ~s.vs_halted /\
@@ -636,8 +563,8 @@ Theorem malformed_indexed_reads_joint:
     sa.cs_next_var <= cut.cs_next_var /\ cut.cs_next_var <= sb.cs_next_var /\
     fn_has_code cut sb func /\
     eval_operand idx t = SOME (n2w j) /\ op_taint u idx = {} /\ op_prov H idx = NONE /\
-    eval_operand data t = SOME (n2w (p+32)) /\ op_taint u data = {} /\ op_prov H data = NONE /\
-    eval_operand head t = SOME (n2w (p+32+j*stride)) /\ op_taint u head = {} /\ op_prov H head = NONE /\
+    eval_operand data t = SOME (n2w (B+p+32)) /\ op_taint u data = {} /\ op_prov H data = op_prov G (Var bp) /\
+    eval_operand head t = SOME (n2w (B+p+32+j*stride)) /\ op_taint u head = {} /\ op_prov H head = op_prov G (Var bp) /\
     EVERY (abi_decoder_operand_live cut.cs_next_var) [idx;data;head] /\
     fresh_vars_wrt ceiling t /\ t.vs_current_bb = cut.cs_current_bb /\
     t.vs_inst_idx = LENGTH cut.cs_current_insts /\
@@ -648,7 +575,7 @@ Theorem malformed_indexed_reads_joint:
     t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
     allocas_from lower t /\
     u.t_mem = tn.t_mem /\ u.t_stor = tn.t_stor /\ u.t_trans = tn.t_trans /\ u.t_imm = tn.t_imm /\
-    abi_decode_ptr_window H u t bp (n2w B) L /\ ptr_covers H u ip t 32 /\
+    abi_decode_ptr_window H u t bp (n2w (B+p)) (L-p) /\ ptr_covers H u ip t 32 /\
     (!v sz. not_fresh_at sa v /\ ptr_covers G tn v s sz ==> ptr_covers H u v t sz) /\
     (!v. not_fresh_at sa v ==> lookup_var v t = lookup_var v s /\
       FLOOKUP H v = FLOOKUP G v /\ FLOOKUP u.t_var v = FLOOKUP tn.t_var v /\
