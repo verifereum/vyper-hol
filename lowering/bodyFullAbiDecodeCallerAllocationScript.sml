@@ -6,7 +6,7 @@ Ancestors
   bufferAllocationExecution allocaHistory ptrSafetyTransport
   abiBuiltinDecodeHeader abiBuiltinAllocation fragExec loweringStateRelDefs
   loweringHalt exprLoweringProps compileEnv emitHelperProps venomInst venomState venomExecSemantics
-  words list rich_list finite_map allocaBudgetProps
+  words list rich_list finite_map allocaBudgetProps abiDecodePtrMemberFrame
 
 (* Concrete 256-word horizon-type instances of the installed caller propositions. *)
 val owned_decoder_state = ``\st s G tn.
@@ -73,7 +73,7 @@ val caller_setup_pre = ``\data min_size max_size outsz st ready ops s G tn b dat
    FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) =
      SOME (d,outsz))``;
 
-val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G' tn' d hi_prov hi_taint.
+val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G' tn' d.
   ?output input.
     ~t.vs_halted /\ t.vs_current_bb = ready.cs_current_bb /\
     t.vs_inst_idx = LENGTH ready.cs_current_insts /\
@@ -90,9 +90,9 @@ val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G'
         d = s.vs_alloca_next) \/
      FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) =
        SOME (d,outsz)) /\
-    op_prov G' (SND (SND ops)) = hi_prov /\
+    abi_decode_end_operand G' tn' (FST (SND ops)) (SND (SND ops)) /\
+    (?ib isz. op_prov G' (FST (SND ops)) = SOME (ib,isz) /\ 0 < isz) /\
     op_taint tn' (FST ops) = {} /\ op_taint tn' (FST (SND ops)) = {} /\
-    op_taint tn' (SND (SND ops)) = hi_taint /\
     abi_decoder_operand_live ready.cs_next_var (FST ops) /\
     abi_decoder_operand_live ready.cs_next_var (FST (SND ops)) /\
     abi_decoder_operand_live ready.cs_next_var (SND (SND ops)) /\
@@ -114,6 +114,8 @@ Theorem abi_decode_caller_allocation_joint:
   eval_operand (SND (SND inputs)) u = SOME (n2w (b+32+LENGTH input_bytes)) /\
   min_size <= LENGTH input_bytes /\ LENGTH input_bytes <= max_size /\
   abi_decode_ptr_window Gh tnh u input (n2w (b+32)) (LENGTH input_bytes) /\
+  abi_decode_end_operand Gh tnh (FST (SND inputs)) (SND (SND inputs)) /\
+  op_prov Gh (FST (SND inputs)) = op_prov G data /\
   op_taint tnh (FST (SND inputs)) = {} /\
   abi_decoder_operand_live header_st.cs_next_var (SND (SND inputs)) /\
   abi_decoder_operand_live header_st.cs_next_var (FST (SND inputs)) /\
@@ -135,7 +137,6 @@ Theorem abi_decode_caller_allocation_joint:
       (u,Gh,tnh) [] (OK t,G',tn')) /\
     (!obs. fn_has_code header_st ready obs ==> gas_path ctx obs u 0 (OK t)) /\
     (^caller_setup_success) st ready ops s G tn b min_size max_size outsz t G' tn' d
-      (op_prov Gh (SND (SND inputs))) (op_taint tnh (SND (SND inputs)))
 Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >> strip_tac >>
   drule abi_builtin_decode_header_shape >> strip_tac >>
@@ -300,6 +301,33 @@ Resume abi_decode_caller_allocation_joint[owned]:
      rpt (pop_assum kall_tac) >>
      Cases_on `SND (SND inputs)` >>
      simp[ptrDisciplineTheory.op_prov_def, ptrDisciplineTheory.op_taint_def]) >>
+  `input <> out` by
+    (strip_tac >>
+     fs[abiDecoderReentryTheory.abi_decoder_operand_live_def,
+        abiDecoderReentryTheory.abi_decoder_older_vars_def, not_fresh_at_def]) >>
+  `op_prov G1 (Var input) = op_prov Gh (Var input)` by
+    (qpat_assum `!x. x <> out ==> lookup_var x v = lookup_var x u /\ _`
+       (fn frame => qpat_assum `input <> out`
+         (strip_assume_tac o MATCH_MP (Q.SPEC `input` frame))) >>
+     simp[ptrDisciplineTheory.op_prov_def]) >>
+  `abi_decode_end_operand G1 tn1 (Var input) (SND (SND inputs)) /\
+   op_prov G1 (Var input) = op_prov G data` by
+    (map_every (fn q => qpat_assum q mp_tac)
+       [`FST (SND inputs) = Var input`,
+        `op_prov Gh (FST (SND inputs)) = op_prov G data`,
+        `abi_decode_end_operand Gh tnh (FST (SND inputs)) (SND (SND inputs))`,
+        `op_prov G1 (SND (SND inputs)) = op_prov Gh (SND (SND inputs))`,
+        `op_taint tn1 (SND (SND inputs)) = op_taint tnh (SND (SND inputs))`,
+        `op_prov G1 (Var input) = op_prov Gh (Var input)`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >> simp[abi_decode_end_operand_def] >> metis_tac[]) >>
+  `?ib isz. op_prov G1 (Var input) = SOME (ib,isz) /\ 0 < isz` by
+    (qpat_assum `op_prov G1 (Var input) = op_prov G data`
+       (fn th => once_rewrite_tac[th]) >>
+     qpat_x_assum `abi_decode_ptr_window G tn s data_var _ _` mp_tac >>
+     asm_simp_tac bool_ss [abi_decode_ptr_window_def, bodyPtrDefsTheory.ptr_covers_def,
+       ptrDisciplineTheory.op_prov_def] >>
+     strip_tac >> rename1 `FLOOKUP G data_var = SOME (ib,isz)` >>
+     qexistsl_tac [`ib`, `isz`] >> simp[] >> decide_tac) >>
   `op_taint tn1 (Var out) = {} /\ op_taint tn1 (Var input) = {}` by
     metis_tac[bodyPtrDefsTheory.ptr_covers_def] >>
   `FLOOKUP G1 out = SOME (d,outsz)` by
