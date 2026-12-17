@@ -2,6 +2,7 @@ Theory o1CodeEndDftTransport
 Ancestors
   o1CodeEndCfgNormTransport unitTransformDefs
   dftGasInvResidualTrace gasOracleReplay dftGasInvMemoryObservation
+  dftGasInvFlexibleTrace dftGasInvReachSlice dftGasInvTraceOrder venomEffects
   o1LabelFlowLateDft o1DftStepAt codegenSymRel
   dftGasOracleDefs dftRunRel venomExecSemantics venomInstProofs1
   o1PassContract unitShapeDefs venomState contextCodegenRel venomExecProps
@@ -12,6 +13,33 @@ Ancestors
   dftStaticAbortCompletion dftStaticAbortInterval dftStaticAbortExtension dftStaticAbortTrace
   dftWaveStaticGasContract staticShadowEventReachable staticAbortDefs
 
+Triviality dft_ev_codecopy_observation:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  ctx_labels_bound C initial.vs_labels /\ o1_run_state_ok initial /\
+  ev_reachable orc initial C' p d fn' inst t /\ inst.inst_opcode = CODECOPY ==>
+  ?fn bb bb' sS. MEM fn C.ctx_functions /\ fn' = dft_fn fn /\ dft_fn_rel fn fn' /\
+    lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    ev_reachable orc initial C p d fn inst sS /\
+    sS.vs_current_bb = t.vs_current_bb /\
+    (!op. MEM op inst.inst_operands ==> eval_operand op sS = eval_operand op t) /\
+    sS.vs_initial_fmp = t.vs_initial_fmp /\ sS.vs_requests = t.vs_requests
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `inv_memory_observation inst.inst_opcode` by simp[inv_memory_observation_def] >>
+  mp_tac inv_reachable_ordered_memory_observation >>
+  impl_tac >- simp[write_effects_def] >>
+  disch_then (qx_choosel_then
+    [`fn`, `sS`, `s0`, `bb`, `bb'`, `pseudos`, `srcpre`, `srcpost`, `consumed`, `later`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  drule inv_ev_prefix_ftrace >> strip_tac >>
+  `sS.vs_current_bb = t.vs_current_bb` by metis_tac[inv_ev_ftrace_current_bb] >>
+  `sS.vs_initial_fmp = t.vs_initial_fmp` by metis_tac[inv_ev_ftrace_initial_fmp] >>
+  qexistsl_tac [`fn`, `bb`, `bb'`, `sS`] >> fs[]
+QED
+
 Theorem dft_ev_code_end_offset_ok[local]:
   LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
   LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
@@ -21,10 +49,9 @@ Theorem dft_ev_code_end_offset_ok[local]:
   code_end_offset_ok (\ctx fn inst t. ?p d. ev_reachable orc initial ctx p d fn inst t) C'
 Proof
   strip_tac >> rw[code_end_offset_ok_def] >>
-  `inv_memory_observation inst.inst_opcode` by simp[inv_memory_observation_def] >>
-  drule_all inv_reachable_memory_observation >>
+  drule_all dft_ev_codecopy_observation >>
   disch_then (qx_choosel_then
-    [`source`,`source_state`,`source_block`,`target_block`] strip_assume_tac) >>
+    [`source`,`source_block`,`target_block`,`source_state`] strip_assume_tac) >>
   `o1_fn_shape C source` by metis_tac[o1_ctx_shape_def, EVERY_MEM] >>
   `EVERY label_positions_ok (fn_insts source)` by
     fs[o1_fn_shape_def, fn_shape_ok_def, EVERY_MEM, inst_shape_ok_def] >>
@@ -163,7 +190,7 @@ Proof
       >- suspend "observation" >>
       suspend "write") >>
   `o1_run_state_ok initial` by simp[o1_run_state_ok_def] >>
-  drule_all inv_reachable_memory_observation_oracle >> strip_tac >>
+  drule_all dft_ev_codecopy_observation >> strip_tac >>
   disj1_tac >> metis_tac[ev_reachable_labels]
 QED
 
