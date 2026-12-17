@@ -255,9 +255,10 @@ Proof
   >- (rpt strip_tac >>
       drule_all gas_path_ptr_edge_lower_bound_transport >> strip_tac >>
       irule (cj 2 gas_path_ptr_rules) >> metis_tac[])
-  >> rpt strip_tac >>
-  drule_all gas_path_ptr_edge_lower_bound_transport >> strip_tac >>
-  metis_tac[gas_path_ptr_rules]
+  >- (rpt strip_tac >>
+      drule_all gas_path_ptr_edge_lower_bound_transport >> strip_tac >>
+      metis_tac[cj 3 gas_path_ptr_rules]) >>
+  rpt strip_tac >> irule (cj 4 gas_path_ptr_rules) >> simp[] >> metis_tac[]
 QED
 
 Theorem gas_path_ptr_edge_dead_mono:
@@ -287,9 +288,10 @@ Proof
   >- (rpt strip_tac >>
       drule_all gas_path_ptr_edge_dead_mono >> strip_tac >>
       irule (cj 2 gas_path_ptr_rules) >> metis_tac[])
-  >> rpt strip_tac >>
-  drule_all gas_path_ptr_edge_dead_mono >> strip_tac >>
-  metis_tac[gas_path_ptr_rules]
+  >- (rpt strip_tac >>
+      drule_all gas_path_ptr_edge_dead_mono >> strip_tac >>
+      metis_tac[cj 3 gas_path_ptr_rules]) >>
+  rpt strip_tac >> irule (cj 4 gas_path_ptr_rules) >> simp[] >> metis_tac[]
 QED
 
 (* A path checked with nothing dead is a path under every dead mask, with
