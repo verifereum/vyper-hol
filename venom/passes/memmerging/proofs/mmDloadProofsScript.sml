@@ -1,6 +1,7 @@
 (* A selected DLOAD and its users, rewritten throughout the function. *)
 Theory mmDloadProofs
 Ancestors
+  venomInstructionPositionProps
   venomFnInstsProofs mmTraceProofs
   lowerDloadConfiguredOrigins[qualified,ignore_grammar]
   makeSsaCurrentExecRuntime[qualified,ignore_grammar]
@@ -2891,19 +2892,6 @@ Proof
   metis_tac[makeSsaCurrentExecRuntimeTheory.current_exec_lookup_unwritten]
 QED
 
-Theorem mm_dload_instruction_position[local]:
-  wf_function fn /\ MEM a fn.fn_blocks /\ MEM b fn.fn_blocks /\
-  p < LENGTH a.bb_instructions /\ q < LENGTH b.bb_instructions /\
-  EL p a.bb_instructions = EL q b.bb_instructions ==>
-  a = b /\ p = q
-Proof
-  strip_tac >>
-  `MEM (EL p a.bb_instructions) a.bb_instructions /\
-    MEM (EL p a.bb_instructions) b.bb_instructions` by metis_tac[EL_MEM] >>
-  `a = b` by metis_tac[inst_in_unique_block, wf_function_def] >>
-  metis_tac[inst_ids_el_eq, wf_function_def]
-QED
-
 Theorem mm_dload_multi_exec_block[local]:
   fn_inst_wf fn /\ wf_function fn /\ wf_ssa fn /\
   wf_function fn' /\ ssa_form fn' /\ MEM db fn.fn_blocks /\
@@ -3001,8 +2989,10 @@ Proof
       >- (
         disj1_tac >> qexists `mk_nop_from i` >>
         `b = db /\ a1.vs_inst_idx = p` by
-          (mp_tac (Q.INST [`a` |-> `b`, `b` |-> `db`, `fn` |-> `fn`, `p` |-> `a1.vs_inst_idx`, `q` |-> `p`]
-             mm_dload_instruction_position) >> simp[Abbr `li`]) >>
+          (mp_tac (Q.INST [`bb` |-> `b`, `cb` |-> `db`, `fn` |-> `fn`,
+                     `i` |-> `a1.vs_inst_idx`, `j` |-> `p`]
+             fn_inst_ids_distinct_position_unique) >>
+           fs[wf_function_def, Abbr `li`]) >>
         `i.inst_opcode = DLOAD /\ i.inst_outputs = [old]` by simp[] >>
         `?u. step_inst fuel ctx i a1 = OK u` by
           (irule mm_dload_nonerror_load >> simp[] >> metis_tac[]) >>
@@ -3035,8 +3025,10 @@ Proof
         qabbrev_tac `copy = mk_dloadbytes_inst (i with inst_id := id) src dst` >>
         qabbrev_tac `reload = i with <|inst_opcode := MLOAD; inst_operands := [dst]; inst_outputs := [out]|>` >>
         `b = db /\ a1.vs_inst_idx = k` by
-          (mp_tac (Q.INST [`a` |-> `b`, `b` |-> `db`, `fn` |-> `fn`, `p` |-> `a1.vs_inst_idx`, `q` |-> `k`]
-             mm_dload_instruction_position) >> simp[Abbr `store`, Abbr `li`]) >>
+          (mp_tac (Q.INST [`bb` |-> `b`, `cb` |-> `db`, `fn` |-> `fn`,
+                     `i` |-> `a1.vs_inst_idx`, `j` |-> `k`]
+             fn_inst_ids_distinct_position_unique) >>
+           fs[wf_function_def, Abbr `store`, Abbr `li`]) >>
         `f i = [copy;reload]` by simp[Abbr `copy`, Abbr `reload`, Abbr `f`, mm_dload_multi_inst_def] >>
         `?u. step_inst fuel ctx i a1 = OK u` by
           (qpat_x_assum `~(?e. step_inst _ _ i a1 = _)` mp_tac >>
@@ -3561,8 +3553,9 @@ Proof
   Cases_on `i = store`
   >- (
     `b = db /\ q = k` by
-      (mp_tac (Q.INST [`a` |-> `b`, `b` |-> `db`, `p` |-> `q`, `q` |-> `k`]
-        mm_dload_instruction_position) >> simp[Abbr `i`, Abbr `store`]) >>
+      (mp_tac (Q.INST [`bb` |-> `b`, `cb` |-> `db`, `i` |-> `q`, `j` |-> `k`]
+        fn_inst_ids_distinct_position_unique) >>
+       fs[wf_function_def, Abbr `i`, Abbr `store`]) >>
     `j = 0 \/ j = 1` by (gvs[Abbr `i`] >> decide_tac) >>
     `!v. MEM (Var v) new.inst_operands ==>
        v <> old /\ (MEM (Var v) li.inst_operands \/ MEM (Var v) store.inst_operands)` by
