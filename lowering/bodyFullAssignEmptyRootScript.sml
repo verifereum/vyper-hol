@@ -18,6 +18,7 @@ Ancestors
   stmtReasonLitFragMemory gasOutcomeFullCompose gasOutcomeInitialDomainMods
   vyperStorageTrace vyperStorageFootprint exprLowering stmtLowering stmtSimProps exprBodyPreProps
   stmtSimDeclMem gasStorage gasShadow gasShadowCompileStmtBase fragGasOriginPtr
+  gasOriginGhostSitePlacement
 Libs
   monadsyntax
 
@@ -213,7 +214,8 @@ Theorem assign_empty_root_machine[local]:
     ~q.vs_halted /\ q.vs_allocas = s.vs_allocas /\ q.vs_alloca_next = s.vs_alloca_next /\
     q.vs_current_bb = sb.cs_current_bb /\ q.vs_inst_idx = LENGTH sb.cs_current_insts /\
     return_buf_frame d ce sb q /\ alloca_history func q /\
-    (ctx_has_dalloca ctx ==> allocas_below_fmp q)
+    (ctx_has_dalloca ctx ==> allocas_below_fmp q) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf q)
 Proof
   strip_tac >>
   `lo <> 0` by decide_tac >>
