@@ -59,7 +59,15 @@ Inductive gas_path_ptr:
      gas_path_ptr D lo ctx fn PG G tn s (n + m) G' tn' r) /\
   (!D lo ctx fn PG G tn s n G' tn' r.
      gas_path_ptr_edge D lo ctx fn PG G tn s n G' tn' r /\ exit_result r ==>
-     gas_path_ptr D lo ctx fn PG G tn s n G' tn' r)
+     gas_path_ptr D lo ctx fn PG G tn s n G' tn' r) /\
+  (!D lo ctx fn PG G tn s bb n post G' tn'.
+     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+     decode_stop G tn fn s /\ allocas_from lo s /\
+     (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+     gas_path ctx fn s n (Abort Revert_abort post) /\
+     (?fuel. run_from fuel ctx fn s = Abort Revert_abort post /\
+             ghost_run fuel ctx fn PG G tn s = (G', tn')) ==>
+     gas_path_ptr D lo ctx fn PG G tn s n G' tn' (Abort Revert_abort post))
 End
 
 (* The endpoint is shared by all valid horizons; each horizon selects its

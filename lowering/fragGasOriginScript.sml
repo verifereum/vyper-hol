@@ -5,6 +5,7 @@ Ancestors
   gasEvents gasEventsFuel gasEventsContext gasCount fragGasMode fragGasPath fragGasPathMem fragGasFocus
   fragExec fragExecMem memSafeRun unitTransformDefs
   venomExecSemantics venomInst venomState list arithmetic pred_set
+  decodeStopReach decodeAbortDefs
 
 Definition gas_origin_edge_def:
   gas_origin_edge memory explicit ctx func s marks r <=>
@@ -95,6 +96,59 @@ Proof
     metis_tac[cj 1 gas_events_length, LENGTH_NIL] >>
   rewrite_tac[gas_origin_edge_def] >> conj_tac >- simp[] >>
   qexistsl_tac [`fuel`, `bb`, `inst`, `middle`] >> simp[]
+QED
+
+Triviality decode_abort_edge_memory:
+  gas_path_edge ctx func s n r /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  decode_abort_prefix_at bb s ==>
+  n = 0 /\ gas_path_mem_edge ctx func s 0 r /\
+  (!u. r = OK u ==>
+       lookup_block u.vs_current_bb func.fn_blocks = SOME bb /\
+       decode_abort_prefix_at bb u)
+Proof
+  strip_tac >>
+  qpat_x_assum `gas_path_edge _ _ _ _ _` (mp_tac o REWRITE_RULE [gas_path_edge_def]) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (qx_choosel_then [`fuel`, `edge_bb`, `inst`, `middle`]
+      (map_every assume_tac o CONJUNCTS))) >>
+  gvs[] >>
+  drule_all decode_abort_prefix_step >> strip_tac >>
+  drule_all_then (CONJUNCTS_THEN2 assume_tac (K ALL_TAC)) decode_abort_window >>
+  simp[Once gas_count_step_def] >>
+  `MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/ mem_safe_step fuel ctx inst s` by
+    (qpat_x_assum `MEM inst.inst_opcode _ \/ _` mp_tac >>
+     Cases_on `inst.inst_opcode` >>
+     gvs[pure_decode_opcode_def, operand_only_opcode_def,
+         mem_safe_step_non_invoke, inst_mem_below_frontier_def,
+         contextCodegenRelTheory.source_memory_read_ranges_def,
+         codegenRelTheory.source_memory_write_ranges_def]) >>
+  (conj_tac
+   >- (rewrite_tac[gas_path_mem_edge_def] >> conj_tac >- simp[] >>
+       qexistsl_tac [`fuel`, `bb`, `inst`, `step_inst fuel ctx inst s`] >>
+       fs[Once gas_count_step_def] >> metis_tac[])) >>
+  gvs[exit_result_def] >> rpt strip_tac >> gvs[exit_result_def] >>
+  qpat_x_assum `!fuel ctx t. step_inst _ _ _ _ = OK _ ==> _`
+    (qspecl_then [`fuel`, `ctx`, `t`] mp_tac) >>
+  simp[] >> metis_tac[]
+QED
+
+Theorem gas_path_decode_abort_origin:
+  !ctx func s n r. gas_path ctx func s n r ==>
+  !bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+       decode_abort_prefix_at bb s ==>
+       n = 0 /\ gas_origin_path T explicit ctx func s [] r
+Proof
+  ho_match_mp_tac gas_path_ind >> rpt conj_tac
+  >- simp[cj 1 gas_origin_path_rules]
+  >- (rpt gen_tac >> strip_tac >> rpt strip_tac >>
+      drule_all decode_abort_edge_memory >> strip_tac >>
+      first_x_assum (qspec_then `bb` mp_tac) >> simp[] >> strip_tac >>
+      simp[] >>
+      metis_tac[gas_path_mem_edge_zero_origin, cj 2 gas_origin_path_rules, APPEND]) >>
+  rpt gen_tac >> strip_tac >> rpt strip_tac >>
+  drule_all decode_abort_edge_memory >> strip_tac >>
+  simp[] >> metis_tac[gas_path_mem_edge_zero_origin, cj 3 gas_origin_path_rules]
 QED
 
 Theorem gas_mem_edge_origin:

@@ -148,10 +148,12 @@ Proof
          (s, G, tn) [] (OK t, Gmid, tnmid)` by
         (irule ptr_zero_edge_mem_origin >> simp[]) >>
       first_x_assum drule >> strip_tac >>
-      metis_tac[cj 2 gas_origin_ptr_path_rules, APPEND]) >>
+      metis_tac[cj 2 gas_origin_ptr_path_rules, APPEND])
+  >- (rpt strip_tac >> gvs[] >>
+      irule (cj 3 gas_origin_ptr_path_rules) >> simp[] >>
+      irule ptr_zero_edge_mem_origin >> simp[]) >>
   rpt strip_tac >> gvs[] >>
-  irule (cj 3 gas_origin_ptr_path_rules) >> simp[] >>
-  irule ptr_zero_edge_mem_origin >> simp[]
+  irule (cj 4 gas_origin_ptr_path_rules) >> simp[] >> metis_tac[]
 QED
 
 (* Terminal zero-count paths have fixed empty marks. This claim keeps the
