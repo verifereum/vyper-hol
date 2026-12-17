@@ -11,7 +11,7 @@ Proof
   simp[get_instruction_def, AllCaseEqs()]
 QED
 
-Triviality halt_step_ok:
+Theorem halt_step_ok:
   get_instruction bb s.vs_inst_idx = SOME i /\ block_step bb s = (OK u,F) ==>
   ?v. step_inst_base i s = OK v /\ ~is_terminator i.inst_opcode /\
       u = next_inst v
@@ -30,7 +30,7 @@ Proof
   drule_all step_inst_base_preserves_all >> simp[next_inst_def]
 QED
 
-Triviality halt_step_read_output:
+Theorem halt_step_read_output:
   EVERY inst_wf bb.bb_instructions /\
   get_instruction bb s.vs_inst_idx = SOME i /\
   block_step bb s = (OK u,F) /\
