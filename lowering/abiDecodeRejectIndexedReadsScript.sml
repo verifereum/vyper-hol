@@ -9,7 +9,7 @@ Ancestors
   abiDecoderContract exprLoweringProps abiDecoderReentry fragGasOriginPtr
   externalEntryShape arithmetic pred_set abiEncoder abiMalformedNavigation
   exprSimAbiDecodeArrayRuntimeSetup appendStorageGhostPtr exprSimConvertFromBytes
-  freshWrites abiDecoderArrayBound
+  freshWrites abiDecoderArrayBound unitShapeDefs stmtReasonLitFragMemory
 
 Theorem indexed_pc_frame_trans[local]:
   m = (s with <|vs_vars := m.vs_vars; vs_inst_idx := i|>) /\
@@ -440,6 +440,24 @@ QED
 
 (* Run the common read slice at the physical body entry. The offset arm
    stops immediately before adding the loaded delta to the data origin. *)
+Theorem indexed_emit_nonretpc:
+  emit_op opc args sa = (out,sb) /\ fn_has_code sa sb func /\
+  (opc = ADD \/ opc = MLOAD) ==>
+  ?x. out = Var x /\ (retpc_shape_ok func ==> ~retpc_var func x)
+Proof
+  strip_tac >>
+  drule emitted_insts_emit_op >> drule emit_op_same_blocks >> strip_tac >> strip_tac >>
+  rename1 `out = Var x` >>
+  qexists_tac `x` >> simp[] >> strip_tac >>
+  `?i. MEM i (fn_insts func) /\ i.inst_opcode = opc /\ MEM x i.inst_outputs` by
+    (fs[same_blocks_def] >> drule_all fn_has_code_code >> strip_tac >>
+     qexists_tac `mk_inst sa.cs_next_id opc args [x]` >> simp[mk_inst_def]) >>
+  strip_tac >>
+  qpat_assum `retpc_shape_ok func`
+    (mp_tac o Q.SPECL [`i`,`x`] o cj 3 o REWRITE_RULE [retpc_shape_ok_def]) >>
+  fs[]
+QED
+
 Theorem malformed_indexed_reads_joint_frame:
   abi_decode_array_element_setup (Var ip) (Var bp) dst MLOAD (Lit 0w) hi di stride memsz sa =
     ((idx,child,dstop),sb) /\ hi <> Lit 0w /\ fn_has_code sa sb func /\
@@ -460,6 +478,8 @@ Theorem malformed_indexed_reads_joint_frame:
     eval_operand data t = SOME (n2w (B+p+32)) /\ op_taint u data = {} /\ op_prov H data = op_prov G (Var bp) /\
     eval_operand head t = SOME (n2w (B+p+32+j*stride)) /\ op_taint u head = {} /\ op_prov H head = op_prov G (Var bp) /\
     EVERY (abi_decoder_operand_live cut.cs_next_var) [idx;data;head] /\
+    (?v. data = Var v /\ (retpc_shape_ok func ==> ~retpc_var func v)) /\
+    (?v. head = Var v /\ (retpc_shape_ok func ==> ~retpc_var func v)) /\
     fresh_vars_wrt ceiling t /\ t.vs_current_bb = cut.cs_current_bb /\
     t.vs_inst_idx = LENGTH cut.cs_current_insts /\
     t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
@@ -479,6 +499,7 @@ Theorem malformed_indexed_reads_joint_frame:
          eval_operand off t = SOME (n2w (abi_head_word (DROP (p+32+j*stride) xs))) /\
          op_taint u off = {} /\ op_prov H off = NONE /\
          abi_decoder_operand_live cut.cs_next_var off /\
+         (?v. off = Var v /\ (retpc_shape_ok func ==> ~retpc_var func v)) /\
          emit_op ADD [data;off] cut = (child,cmp) /\
          compile_abi_decode_ptr_bound child data hi cmp = ((),nav) /\
          fn_has_code cut nav func /\ fn_has_code nav sb func /\
@@ -488,6 +509,12 @@ Theorem malformed_indexed_reads_joint_frame:
       (OK t,H,u)
 Proof
   strip_tac >> drule_all indexed_element_setup_cut >> strip_tac >>
+  Q.SUBGOAL_THEN
+    `(?v. data = Var v /\ (retpc_shape_ok func ==> ~retpc_var func v)) /\
+     (?v. head = Var v /\ (retpc_shape_ok func ==> ~retpc_var func v))`
+    (CONJUNCTS_THEN assume_tac)
+  >- (drule_all indexed_compile_four >> strip_tac >> gvs[] >>
+      rpt conj_tac >> irule indexed_emit_nonretpc >> metis_tac[]) >>
   `mid.cs_next_var <= ceiling.cs_next_var /\ cut.cs_next_var <= ceiling.cs_next_var`
     by decide_tac >>
   `eval_operand (Var bp) s = SOME (n2w (B+p)) /\ op_taint tn (Var bp) = {} /\
@@ -504,8 +531,10 @@ Proof
        (fn th => once_rewrite_tac[th]) >>
      simp[NoAsms,allocas_below_fmp_def]) >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp m` by metis_tac[] >>
-  Cases_on `dec_info_needs_offset di` >> fs[]
-  >- (`SUC j*stride <= n*stride` by (irule LESS_MONO_MULT2 >> decide_tac) >>
+  Cases_on `dec_info_needs_offset di` >>
+  qpat_x_assum `if _ then _ else _` mp_tac >> pure_asm_rewrite_tac[COND_CLAUSES] >> strip_tac
+  >- (`32 <= stride` by metis_tac[] >>
+      `SUC j*stride <= n*stride` by (irule LESS_MONO_MULT2 >> decide_tac) >>
       `p+(j*stride+32)+32 <= L` by
         (qpat_x_assum `SUC j*stride <= _` mp_tac >>
          simp_tac bool_ss [MULT_CLAUSES] >> decide_tac) >>
@@ -528,6 +557,8 @@ Proof
          op_prov H ^opn = op_prov M ^opn /\ op_taint u ^opn = op_taint z ^opn` by
           (irule indexed_live_values_frame >> simp[] >> qexists `mid` >> simp[]))
         [``idx:operand``,``data:operand``,``Var x``] >>
+      Q.SUBGOAL_THEN `?v. off = Var v /\ (retpc_shape_ok func ==> ~retpc_var func v)`
+        assume_tac >- (irule indexed_emit_nonretpc >> metis_tac[]) >>
       qexistsl_tac [`data`,`Var x`,`cut`,`t`,`H`,`u`] >>
       conj_tac
       >- (irule indexed_pc_frame_trans >> qexistsl [`LENGTH mid.cs_current_insts`,`m`] >>
@@ -541,7 +572,7 @@ Proof
       conj_tac >- (qexistsl_tac [`off`,`cmp`,`nav`] >> simp[]) >>
       rpt gen_tac >> irule gas_origin_ptr_path_trans >> qexistsl_tac [`M`,`m`,`z`] >> simp[]) >>
   qpat_x_assum `cut = mid` SUBST_ALL_TAC >>
-  qexistsl_tac [`data`,`mid`,`m`,`M`,`z`] >>
+  qexistsl_tac [`data`,`head`,`mid`,`m`,`M`,`z`] >>
   conj_tac >- first_assum ACCEPT_TAC >> simp[AC ADD_ASSOC ADD_COMM] >>
   conj_tac >- (irule ptr_covers_old_transport >> qexistsl [`G`,`s`,`sa`,`tn`] >> simp[]) >>
   rpt strip_tac >> irule ptr_covers_old_transport >> qexistsl [`G`,`s`,`sa`,`tn`] >> simp[]
@@ -597,5 +628,6 @@ Proof
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
   drule_all malformed_indexed_reads_joint_frame >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
-  qexistsl [`data`,`head`,`cut`,`t`,`H`,`u`] >> simp[]
+  qexistsl [`data`,`head`,`cut`,`t`,`H`,`u`] >>
+  Cases_on `dec_info_needs_offset di` >> fs[AC ADD_ASSOC ADD_COMM] >> metis_tac[]
 QED
