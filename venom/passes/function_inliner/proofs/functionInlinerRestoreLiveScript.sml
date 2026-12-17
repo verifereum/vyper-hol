@@ -477,6 +477,38 @@ Proof
     (SPEC_ALL inl_restore_live_ordinary)) >> simp[]
 QED
 
+Theorem inl_restore_window_prefix_live_values:
+  inliner_shape_ok C /\ canonical_param_prefix f0.if_fn /\
+  extend_restore_ok f0.if_fn.fn_blocks opening a mids closing r /\
+  inl_R lo D tn sites saved ids (f0::fs) t0 /\
+  i.inst_opcode = DALLOCA /\ i.inst_outputs = [v] /\ j.inst_opcode = DALLOCA /\
+  inl_effect_outputs f0 fs i j /\
+  step_inst_base i f0.if_state = OK sp /\ step_inst_base j t0 = OK tp /\
+  saved SUBMAP dyn /\
+  RTC (inl_restore_live_step C C' site PG HP opening a mids closing r fs)
+    (f0 with <|if_state := next_inst sp;
+       if_prov := step_prov PG f0.if_prov i sp;
+       if_occ := occurrence_step f0.if_owner HP f0.if_occ i sp;
+       if_tvar := q|>, next_inst tp) (f,t) ==>
+  inl_scratch_live_values (pointer_derived_vars f0.if_fn {v}) saved dyn f t t0.vs_fmp /\
+  EVERY (\g. inl_scratch_live_values {} saved dyn g t t0.vs_fmp) fs
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `v IN pointer_derived_vars f0.if_fn {v}` by simp[roots_in_pointer_derived_vars] >>
+  drule_all_then (strip_assume_tac o Q.SPECL [`q`, `PG`, `HP`]) inl_restore_open_live >>
+  mp_tac (Q.INST [`root` |-> `v`, `c` |-> `t0.vs_fmp`,
+    `left` |-> `(f0 with <|if_state := next_inst sp;
+      if_prov := step_prov PG f0.if_prov i sp;
+      if_occ := occurrence_step f0.if_owner HP f0.if_occ i sp;
+      if_tvar := q|>, next_inst tp)`, `right` |-> `(f,t)`]
+    (SPEC_ALL inl_restore_live_walk)) >> simp[] >>
+  disch_then (fn th => SUBGOAL_THEN (fst (dest_imp (concl th)))
+    (strip_assume_tac o MP th))
+  >- (qpat_x_assum `inl_scratch_live_values _ _ _ _ _ _` mp_tac >>
+      simp[inl_scratch_live_values_def]) >>
+  asm_rewrite_tac[]
+QED
+
 Theorem inl_restore_window_closing_live_values:
   inl_site_layout C C' id ist ist' site /\
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
@@ -496,25 +528,9 @@ Proof
     fs[inl_restore_live_cut_def, get_instruction_def, AllCaseEqs()] >>
   `saved SUBMAP dyn` by
     (Cases_on `ceil32 (w2n sz) = 0` >> gvs[SUBMAP_FUPDATE_FLOOKUP]) >>
-  `v IN pointer_derived_vars fn {v}` by simp[roots_in_pointer_derived_vars] >>
   gvs[] >>
-  drule_all_then (strip_assume_tac o Q.SPECL
-    [`(step_taint i f0.if_state sp (entry_taint with t_var := f0.if_tvar)).t_var`,
-     `PG`, `HP`]) inl_restore_open_live >>
-  mp_tac (Q.INST [`root` |-> `v`, `c` |-> `act.ia_state.vs_fmp`,
-    `left` |-> `(f0 with <|if_state := next_inst sp;
-      if_prov := step_prov PG f0.if_prov i sp;
-      if_occ := occurrence_step f0.if_owner HP f0.if_occ i sp;
-      if_tvar := (step_taint i f0.if_state sp (entry_taint with t_var := f0.if_tvar)).t_var|>,
-      next_inst tp)`, `right` |-> `(f,finish'.ia_state)`]
-    (SPEC_ALL inl_restore_live_walk)) >> simp[] >>
-  disch_then (fn th => SUBGOAL_THEN (fst (dest_imp (concl th)))
-    (strip_assume_tac o MP th))
-  >- (qpat_x_assum `inl_scratch_live_values _ _ _ _ _ _` mp_tac >>
-      simp[inl_scratch_live_values_def]) >>
-  conj_tac
-  >- (qpat_x_assum `inl_scratch_live_values _ _ _ f _ _` mp_tac >>
-      simp[inl_scratch_live_values_def]) >>
-  qpat_x_assum `EVERY (\g. inl_scratch_live_values _ _ _ g finish'.ia_state _) fs` mp_tac >>
-  simp[EVERY_MEM, inl_scratch_live_values_def]
+  mp_tac (Q.INST [`j` |-> `act.ia_inst`, `t0` |-> `act.ia_state`, `ids` |-> `inl_site_clone_ids site`,
+    `t` |-> `finish'.ia_state`,
+    `q` |-> `(step_taint i f0.if_state sp (entry_taint with t_var := f0.if_tvar)).t_var`]
+    (SPEC_ALL inl_restore_window_prefix_live_values)) >> simp[]
 QED
