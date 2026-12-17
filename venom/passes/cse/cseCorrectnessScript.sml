@@ -10,7 +10,7 @@
 
 Theory cseCorrectness
 Ancestors
-  cseProofs cseBlockSimulationProps cseDefs cseCanonProps cseHistoryProps
+  cseProofs cseBlockSimulationProps cseTransformProps cseDefs cseCanonProps cseHistoryProps
   availExprDefs availExprProofs
   cfgDefs cfgAnalysisProps dfAnalyzeDefs dfAnalyzeProps
   venomInst venomWf venomWfProps venomExecProofs
@@ -23,121 +23,7 @@ Ancestors
 Libs
   BasicProvers
 
-(* ===== Shape of the per-instruction transform ===== *)
-
-Theorem cse_inst_terminator[local]:
-  !cutoff ids canon dav inst.
-    is_terminator inst.inst_opcode ==> cse_inst cutoff ids canon dav inst = inst
-Proof
-  rpt gen_tac >> PairCases_on `dav` >> rw[cse_inst_def]
-QED
-
-Theorem cse_inst_props[local]:
-  !cutoff ids canon dav inst.
-    (cse_inst cutoff ids canon dav inst).inst_id = inst.inst_id /\
-    (cse_inst cutoff ids canon dav inst).inst_outputs = inst.inst_outputs /\
-    (~is_terminator inst.inst_opcode ==>
-     ~is_terminator (cse_inst cutoff ids canon dav inst).inst_opcode) /\
-    ((cse_inst cutoff ids canon dav inst).inst_opcode = PHI <=>
-     inst.inst_opcode = PHI) /\
-    (inst_wf inst ==> inst_wf (cse_inst cutoff ids canon dav inst)) /\
-    (~is_alloca_op inst.inst_opcode ==>
-     ~is_alloca_op (cse_inst cutoff ids canon dav inst).inst_opcode)
-Proof
-  rpt gen_tac >> PairCases_on `dav` >>
-  qspecl_then [`cutoff`, `ids`, `canon`, `dav0`, `dav1`, `inst`] strip_assume_tac
-    cse_inst_replay_cases >>
-  gvs[mk_assign_inst_def, mk_nop_inst_def, is_terminator_def,
-      inst_wf_def, is_alloca_op_def]
-QED
-
-Theorem cse_single_pass_mapi[local]:
-  !cutoff fn. ?g.
-    (!bb i inst. ?ids canon dav. g bb i inst = cse_inst cutoff ids canon dav inst) /\
-    cse_single_pass cutoff fn =
-    function_map_transform
-      (\bb. bb with bb_instructions := MAPi (g bb) bb.bb_instructions) fn
-Proof
-  rpt gen_tac >>
-  qexists_tac `\bb idx inst.
-    cse_inst cutoff (set (MAP (\inst. inst.inst_id) bb.bb_instructions))
-      (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
-      (dfg_build_function fn, df_at NONE (avail_analyze fn) bb.bb_label idx)
-      inst` >>
-  simp[] >> conj_tac >- metis_tac[] >>
-  simp[cse_single_pass_def, function_map_transform_def,
-       ir_function_component_equality, MAP_EQ_f] >>
-  simp[cse_block_transform_def, LET_THM]
-QED
-
-(* ===== Structural invariants of cse_single_pass ===== *)
-
-Theorem cse_single_pass_preserves_ssa_form[local]:
-  !cutoff fn. ssa_form fn ==> ssa_form (cse_single_pass cutoff fn)
-Proof
-  rw[ssa_form_def, fn_insts_def, fn_insts_blocks_flat,
-     cse_single_pass_def, function_map_transform_def] >>
-  `MAP (\i. i.inst_outputs)
-     (FLAT (MAP (\bb. bb.bb_instructions)
-       (MAP (cse_block_transform cutoff
-               (compute_canon (dfg_build_function fn) (avail_analyze fn) fn)
-               (dfg_build_function fn) (avail_analyze fn))
-            fn.fn_blocks))) =
-   MAP (\i. i.inst_outputs)
-     (FLAT (MAP (\bb. bb.bb_instructions) fn.fn_blocks))`
-    suffices_by simp[] >>
-  Q.SPEC_TAC (`fn.fn_blocks`, `bbs`) >>
-  Induct >> simp[] >> gen_tac >>
-  simp[cse_block_transform_def, LET_THM, LIST_EQ_REWRITE, EL_MAP, EL_MAPi,
-       cse_inst_props]
-QED
-
-Theorem cse_single_pass_preserves_wf_function[local]:
-  !cutoff fn. wf_function fn ==> wf_function (cse_single_pass cutoff fn)
-Proof
-  rpt strip_tac >>
-  qspecl_then [`cutoff`, `fn`] strip_assume_tac cse_single_pass_mapi >>
-  pop_assum SUBST1_TAC >>
-  irule mapi_transform_preserves_wf_bb >> simp[] >>
-  metis_tac[cse_inst_props, cse_inst_terminator]
-QED
-
-Theorem cse_single_pass_preserves_fn_inst_wf[local]:
-  !cutoff fn. fn_inst_wf fn ==> fn_inst_wf (cse_single_pass cutoff fn)
-Proof
-  rw[fn_inst_wf_def, cse_single_pass_def, function_map_transform_def,
-     cse_block_transform_def, LET_THM, MEM_MAP] >>
-  gvs[MEM_MAPi] >>
-  irule (cj 5 (SPEC_ALL cse_inst_props)) >>
-  first_x_assum irule >>
-  metis_tac[EL_MEM]
-QED
-
-Theorem cse_single_pass_preserves_no_alloca[local]:
-  !cutoff fn.
-    EVERY (\i. ~is_alloca_op i.inst_opcode) (fn_insts fn) ==>
-    EVERY (\i. ~is_alloca_op i.inst_opcode) (fn_insts (cse_single_pass cutoff fn))
-Proof
-  rw[EVERY_MEM, fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP,
-     cse_single_pass_def, function_map_transform_def,
-     cse_block_transform_def, LET_THM] >>
-  gvs[MEM_MAPi] >>
-  irule (cj 6 (SPEC_ALL cse_inst_props)) >>
-  first_x_assum irule >>
-  metis_tac[EL_MEM]
-QED
-
 (* ===== CFG and dominance invariance under cse_single_pass ===== *)
-
-Theorem cse_block_transform_succs[local]:
-  !cutoff canon dfg res bb.
-    (cse_block_transform cutoff canon dfg res bb).bb_label = bb.bb_label /\
-    bb_succs (cse_block_transform cutoff canon dfg res bb) = bb_succs bb
-Proof
-  rpt gen_tac >> simp[cse_block_transform_def, LET_THM] >>
-  irule mapi_transform_bb_succs >>
-  simp[cse_inst_terminator, cse_inst_props]
-QED
 
 Theorem foldl_map_eq[local]:
   !f bt bbs acc.
@@ -229,7 +115,7 @@ Theorem cse_single_pass_cfg[local]:
     fn_reachable (cse_single_pass cutoff fn) = fn_reachable fn /\
     fn_dominates (cse_single_pass cutoff fn) = fn_dominates fn
 Proof
-  rpt gen_tac >> simp[cse_single_pass_def, LET_THM] >>
+  rpt gen_tac >> Cases_on `avail_analyze fn` >> simp[cse_single_pass_def] >>
   irule map_transform_cfg >> simp[cse_block_transform_succs]
 QED
 
