@@ -2,35 +2,16 @@
 Theory gasExemptCallContext
 Ancestors gasExemptCertMods gasExemptOriginMods gasNormalPrefix gasSummary
   fragGasFocus fragGasMode fragGasPath fragGasOriginPtr fragGasOrigin
+  fragGasCallContext[qualified,ignore_grammar]
   venomExecProofs venomExecSemantics
   venomState calleeTransport stateRelProj loweringStateRelDefs
-
-Theorem gas_path_edge_ok_call_ctx[local]:
-  gas_path_edge ctx func s n (OK t) ==> t.vs_call_ctx = s.vs_call_ctx
-Proof
-  rw[gas_path_edge_def, fragExecTheory.exit_result_def] >> gvs[]
-  >- metis_tac[step_inst_ok_preserves_call_ctx]
-  >- (drule eval_phis_only_updates_vs_vars >>
-      disch_then (fn th => simp[Once th]) >>
-      metis_tac[step_inst_ok_preserves_call_ctx]) >>
-  simp[jump_to_def] >> metis_tac[step_inst_ok_preserves_call_ctx]
-QED
-
-Theorem gas_path_ok_call_ctx[local]:
-  !ctx func s n r. gas_path ctx func s n r ==>
-    !t. r = OK t ==> t.vs_call_ctx = s.vs_call_ctx
-Proof
-  ho_match_mp_tac gas_path_ind >> rpt conj_tac >>
-  rpt strip_tac >> gvs[fragExecTheory.exit_result_def] >>
-  metis_tac[gas_path_edge_ok_call_ctx]
-QED
 
 Theorem gas_marked_exec_ok_call_ctx[local]:
   gas_marked_exec memory (ctx,func) source (es,s) marks res ee (OK t) ==>
   t.vs_call_ctx = s.vs_call_ctx
 Proof
   simp[gas_marked_exec_def] >> strip_tac >>
-  drule gas_marked_path_exec >> metis_tac[gas_path_ok_call_ctx]
+  drule gas_marked_path_exec >> metis_tac[fragGasCallContextTheory.grouped_cut_call_ctx]
 QED
 
 Theorem gas_invoke_entry_call_ctx[local]:
@@ -72,5 +53,5 @@ Proof
   disch_then (mp_tac o MATCH_MP gas_origin_path_erase o
     cj 1 o MATCH_MP gas_origin_ptr_path_projections) >>
   disch_then (mp_tac o MATCH_MP gas_marked_path_exec) >>
-  metis_tac[gas_path_ok_call_ctx]
+  metis_tac[fragGasCallContextTheory.grouped_cut_call_ctx]
 QED
