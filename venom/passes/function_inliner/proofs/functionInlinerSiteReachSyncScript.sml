@@ -322,6 +322,25 @@ Proof
   simp[inl_reach_live_ghost_def] >> metis_tac[inl_reach_prov_submaps]
 QED
 
+Theorem inl_reach_live_ghost_saved:
+  inl_scratch_live_values {} saved dyn f t (restored_fmp:bytes32) /\
+  (!v. retpc_var f.if_fn v ==> FLOOKUP f.if_prov v = NONE) /\
+  inl_reach_live_ghost discarded sites dyn f tG ttv ==>
+  inl_reach_live_ghost discarded sites saved f tG ttv
+Proof
+  simp[inl_reach_live_ghost_def] >> strip_tac >> qx_gen_tac `v` >> strip_tac >>
+  qpat_assum `!v. v IN FDOM _ /\ _ ==> _` (qspec_then `v` mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Cases_on `retpc_var f.if_fn v`
+  >- (`FLOOKUP f.if_prov v = NONE` by metis_tac[] >> fs[inl_reach_prov_def]) >>
+  `lookup_var v f.if_state = SOME (f.if_state.vs_vars ' v)` by
+    simp[lookup_var_def, FLOOKUP_DEF] >>
+  mp_tac (Q.INST [`removed` |-> `{}:string set`, `x` |-> `f.if_state.vs_vars ' v`,
+    `dst` |-> `FLOOKUP tG (f.if_var v)`] (SPEC_ALL inl_reach_restore_prov)) >>
+  simp[]
+QED
+
 Theorem inl_reach_live_operand:
   inl_reach_live_ghost discarded sites dyn f tG tt.t_var /\ f.if_tvar = tn.t_var /\
   (!v. op = Var v ==> v IN FDOM f.if_state.vs_vars /\ v NOTIN discarded) ==>

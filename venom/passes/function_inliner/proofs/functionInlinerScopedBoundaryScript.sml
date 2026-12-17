@@ -4621,7 +4621,8 @@ Triviality inl_boundary_window_live_values:
   inl_boundary_window_walk C C' site PG HP ob k mids cb r fs f0 opn i0 saved
     (f with if_tvar := live_tv) a dyn ==>
   inl_scratch_live_values (pointer_derived_vars f0.if_fn {v}) saved dyn
-    f a.ia_state opn.ia_state.vs_fmp
+    f a.ia_state opn.ia_state.vs_fmp /\
+  EVERY (\g. inl_scratch_live_values {} saved dyn g a.ia_state opn.ia_state.vs_fmp) fs
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qpat_x_assum `inl_boundary_window_walk C C' site PG HP ob k mids cb r fs f0 opn i0 saved
@@ -4639,7 +4640,7 @@ Proof
     `q` |-> `(step_taint i0 f0.if_state sp (entry_taint with t_var := f0.if_tvar)).t_var`]
     (Q.INST [`a` |-> `k`] (SPEC_ALL inl_restore_window_prefix_live_values))) >>
   impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE fs[])) >>
-  disch_then (mp_tac o CONJUNCT1) >> simp[inl_boundary_scratch_tvar]
+  simp[inl_boundary_scratch_tvar]
 QED
 
 Triviality inl_boundary_same_frame_position_maps:
@@ -5403,6 +5404,22 @@ Proof
   qexistsl_tac [`k`, `cb`, `fn`, `mids`, `ob`, `r`, `v`] >> simp[]
 QED
 
+Triviality inl_boundary_coframe_retpc_clean:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  (!u. MEM u U ==> u.of_owner <> owner) /\
+  (!cf. MEM cf stk ==> !v. retpc_var cf.cf_fn v ==> FLOOKUP cf.cf_prov v = NONE) ==>
+  !g. MEM g fs ==>
+    g.if_owner <> owner /\ !v. retpc_var g.if_fn v ==> FLOOKUP g.if_prov v = NONE
+Proof
+  Cases_on `fs` >- simp[] >>
+  Cases_on `t` >> simp[inl_site_boundary_projected_def] >>
+  rpt strip_tac >>
+  gvs[inl_saved_frame_projected_def, inl_frame_projection_def, FLOOKUP_DRESTRICT] >>
+  metis_tac[]
+QED
+
 Triviality inl_boundary_pending_replay_close:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
@@ -5425,8 +5442,13 @@ Triviality inl_boundary_pending_replay_close:
     inl_boundary_discarded fn post.vs_current_bb (SUC s.vs_inst_idx) (discarded' owner) /\
     inl_boundary_no_window fn (post with vs_inst_idx := SUC s.vs_inst_idx) /\
     a.ia_inst.inst_outputs = [] /\
+    step_taint i s post tn = tn /\ (!tt. step_taint a.ia_inst a.ia_state tp tt = tt) /\
+    saved SUBMAP dyn /\
     (!tG ttv. inl_reach_live_ghost (discarded owner) sites dyn f tG ttv ==>
-      inl_reach_live_ghost (discarded' owner) sites saved g tG ttv)
+      inl_reach_live_ghost (discarded' owner) sites saved g tG ttv) /\
+    (!tG ttv.
+      EVERY (\cf. inl_reach_live_ghost (discarded cf.if_owner) sites dyn cf tG ttv) fs ==>
+      EVERY (\cf. inl_reach_live_ghost (discarded' cf.if_owner) sites saved cf tG ttv) fs)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all inl_boundary_source_shape >> strip_tac >>
@@ -5499,15 +5521,34 @@ Proof
     inl_R lo D tn0 sites0 saved (inl_site_clone_ids site) (f0::fs) opn.ia_state` by
     fs[inl_site_boundary_projected_def] >>
   `inl_scratch_live_values (pointer_derived_vars fn {v}) saved dyn
-    f a.ia_state opn.ia_state.vs_fmp` by
+    f a.ia_state opn.ia_state.vs_fmp /\
+    EVERY (\g. inl_scratch_live_values {} saved dyn g a.ia_state opn.ia_state.vs_fmp) fs` by
     (mp_tac (SPEC_ALL inl_boundary_window_live_values) >> gvs[]) >>
-  `!v. retpc_var f.if_fn v ==> FLOOKUP G v = NONE` by
+  `(!v. retpc_var f.if_fn v ==> FLOOKUP G v = NONE) /\
+    (!cf. MEM cf stk ==> !v. retpc_var cf.cf_fn v ==> FLOOKUP cf.cf_prov v = NONE)` by
     (`f.if_fn = fn` by fs[inl_site_boundary_projected_def] >>
-     `ctx_wf C /\ EVERY wf_function C.ctx_functions` by
-       metis_tac[inliner_shape_ctx_wf, inliner_shape_context_functions] >>
+     `EVERY wf_function C.ctx_functions` by metis_tac[inliner_shape_context_functions] >>
      `!g j z. raw_reachable vs C g j z ==> retpc_shape_ok g` by
        (rpt strip_tac >> drule_all inliner_raw_prefix_shape >> simp[]) >>
-     drule_then drule_all dload_frame_retpc_prov_clean >> simp[]) >>
+     mp_tac (MATCH_MP (MATCH_MP (SPEC_ALL dload_frame_retpc_prov_clean)
+         (ASSUME ``frame_reachable vs C stk PG G tn fn i s``))
+       (CONJ (ASSUME ``EVERY wf_function C.ctx_functions``)
+         (ASSUME ``!g j z. raw_reachable vs C g j z ==> retpc_shape_ok g``))) >>
+     simp[]) >>
+  `!cf. MEM cf fs ==>
+    cf.if_owner <> owner /\ !v. retpc_var cf.if_fn v ==> FLOOKUP cf.if_prov v = NONE` by
+    (mp_tac (SPEC_ALL inl_boundary_coframe_retpc_clean) >>
+     impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     disch_then ACCEPT_TAC) >>
+  `!tG ttv.
+    EVERY (\cf. inl_reach_live_ghost (discarded cf.if_owner) sites dyn cf tG ttv) fs ==>
+    EVERY (\cf. inl_reach_live_ghost (discarded' cf.if_owner) sites saved cf tG ttv) fs` by
+    (simp[EVERY_MEM, Abbr `discarded'`] >> rpt gen_tac >> strip_tac >>
+     qx_gen_tac `cf` >> strip_tac >>
+     `cf.if_owner <> owner /\ !v. retpc_var cf.if_fn v ==> FLOOKUP cf.if_prov v = NONE` by metis_tac[] >>
+     simp[] >> irule inl_reach_live_ghost_saved >> conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`dyn`,`opn.ia_state.vs_fmp`,`a.ia_state`] >>
+     fs[EVERY_MEM]) >>
   `!tG ttv. inl_reach_live_ghost (discarded owner) sites dyn f tG ttv ==>
     inl_reach_live_ghost (discarded owner UNION pointer_derived_vars fn {v})
       sites saved g tG ttv` by
@@ -6681,6 +6722,13 @@ Proof
         (CONJUNCT1 facts))) (CONJUNCT2 facts))))
 QED
 
+Triviality inl_boundary_restore_mem_taint:
+  saved SUBMAP dyn /\ inl_reach_mem_taint lo sites dyn tn tt ==>
+  inl_reach_mem_taint lo sites saved tn tt
+Proof
+  simp[inl_reach_mem_taint_def, SUBMAP_FLOOKUP_EQN] >> metis_tac[]
+QED
+
 Triviality inl_boundary_ordinary_packet:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
@@ -6736,9 +6784,17 @@ Triviality inl_boundary_ordinary_packet:
         inl_reach_mem_taint lo sites' dyn'
           (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt)) /\
     (i.inst_opcode = SETFMP ==>
-      !tPG tG tt. inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var ==>
+      !tPG tG tt.
+        inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var /\
+        inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt /\
+        EVERY (\cf. inl_reach_live_ghost (discarded cf.if_owner) sites dyn cf tG tt.t_var) fs ==>
         inl_reach_live_ghost (discarded' owner) sites' dyn' g
-          (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var)
+          (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var /\
+        inl_reach_shared_taint (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt) /\
+        inl_reach_mem_taint lo sites' dyn'
+          (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt) /\
+        EVERY (\cf. inl_reach_live_ghost (discarded' cf.if_owner) sites' dyn' cf
+          (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var) fs)
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   Cases_on `i.inst_opcode = SETFMP`
@@ -6755,17 +6811,22 @@ Proof
           qpat_assum `inl_site_boundary_projected discarded' _ _ _ _ _ _ q' _ _ _ _ _ _ _ _ _ _ _ _`
             (strip_assume_tac o PURE_REWRITE_RULE [eq, inl_site_boundary_projected_def])) >>
          fs[inl_frame_projection_def]) >>
-      `!tPG tG tt. inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var ==>
+      `!tPG tG tt.
+          inl_reach_live_ghost (discarded owner) sites dyn f tG tt.t_var /\
+          inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt /\
+          EVERY (\cf. inl_reach_live_ghost (discarded cf.if_owner) sites dyn cf tG tt.t_var) fs ==>
           inl_reach_live_ghost (discarded' owner) sites saved g
-            (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var` by
-        (rpt gen_tac >> disch_tac >>
+            (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var /\
+          inl_reach_shared_taint (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt) /\
+          inl_reach_mem_taint lo sites saved
+            (step_taint i s post tn) (step_taint a.ia_inst a.ia_state tp tt) /\
+          EVERY (\cf. inl_reach_live_ghost (discarded' cf.if_owner) sites saved cf
+            (step_prov tPG tG a.ia_inst tp) (step_taint a.ia_inst a.ia_state tp tt).t_var) fs` by
+        (rpt gen_tac >> strip_tac >>
          `step_prov tPG tG a.ia_inst tp = tG` by
            simp[step_prov_def, set_prov_def, DRESTRICT_UNIV] >>
-         `(step_taint a.ia_inst a.ia_state tp tt).t_var = tt.t_var` by
-           (Cases_on `tt` >>
-            simp[step_taint_def, LET_THM, set_var_taint_def, DRESTRICT_UNIV,
-              mem_taint_def, store_taint_def, imm_taint_def, adopt_reset_def]) >>
-         simp[]) >>
+         drule_all_then assume_tac inl_boundary_restore_mem_taint >>
+         asm_simp_tac (srw_ss()) []) >>
       `inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
         suspended sites saved g na` by
         (mp_tac (Q.INST [`f` |-> `g`, `a` |-> `na`, `discarded` |-> `discarded'`,
