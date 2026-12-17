@@ -123,9 +123,9 @@ Definition ricf_try_forward_def:
                  if EXISTS (\idx. idx < copy_idx) actual_idxs then NONE
                  else
                  (* Check no source clobber *)
-                 if icf_has_src_clobber ctx.icf_aliases ctx.icf_bp
+                 if icf_has_src_clobber ctx.icf_dfg ctx.icf_aliases ctx.icf_bp
                       insts copy_idx actual_idxs
-                      (bp_get_read_location ctx.icf_bp copy_inst AddrSp_Memory)
+                      (bp_get_read_location ctx.icf_dfg ctx.icf_bp copy_inst AddrSp_Memory)
                  then NONE
                  else
                  (* Resolve source *)

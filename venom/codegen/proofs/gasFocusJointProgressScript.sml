@@ -1,6 +1,7 @@
 Theory gasFocusJointProgress
 Ancestors passSharedFrame[qualified,ignore_grammar] blast[qualified,ignore_grammar] sat[qualified,ignore_grammar] normalizer[qualified,ignore_grammar] bool[qualified,ignore_grammar] Canon_Port_Context[qualified,ignore_grammar]
   gasFocusSourceProvider[qualified,ignore_grammar]
+  gasFocusHistoricalReplay[qualified,ignore_grammar]
   dftFinitePacket dftGasFromListTraceDefs dftPacketNativeSlice
   dftFinitePacketReachability dftGasInvForwardActive dftRunRel dftDefs stepWriteFootprintBase
   dftPacketClosedRowNative dftPacketNativeContinuation
@@ -385,7 +386,7 @@ Proof
 QED
 
 (* A successful row replay and its scheduled prefix share an oracle. *)
-Theorem focus_historical_row_observation[local]:
+Theorem focus_historical_row_observation_unshaped[local]:
   LIST_REL dftRunRel$dft_fn_rel C7.ctx_functions C8.ctx_functions /\
   dftRunRel$dft_fn_rel sf tf /\
   lookup_block bb.bb_label sf.fn_blocks = SOME bb /\
@@ -393,7 +394,6 @@ Theorem focus_historical_row_observation[local]:
   bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
   EVERY (\i. is_pseudo i.inst_opcode) ps /\
   EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
-  EVERY inst_shape_ok bb.bb_instructions /\
   dftRunRel$dft_remaining_inv sf bb xs be /\ be.vs_inst_idx = LENGTH ps /\
   q < LENGTH xs /\ k < LENGTH ys /\ EL q xs = inst /\ EL k ys = inst /\
   inv_memory_observation inst.inst_opcode /\
@@ -429,20 +429,15 @@ Proof
            (bt with bb_instructions := TAKE (LENGTH ps + k) bt.bb_instructions) be)` by
     (drule_all dftPacketCommonOracleTheory.dft_packet_common_oracle >>
      strip_tac >> goal_assum (drule_at Any) >> first_assum ACCEPT_TAC) >>
-  `xs = TAKE q xs ++ inst :: DROP (SUC q) xs` by
-    gvs[TAKE_DROP_SUC] >>
-  `ys = TAKE k ys ++ inst :: DROP (SUC k) ys` by
-    (qpat_assum `k < LENGTH ys` (mp_then Any mp_tac TAKE_DROP_SUC) >>
-     simp[] >> metis_tac[]) >>
-  `LENGTH (TAKE q xs) = q /\ LENGTH (TAKE k ys) = k` by simp[] >>
+  `ALL_DISTINCT xs` by metis_tac[dft_remaining_inv_def] >>
   `MEM bb sf.fn_blocks` by metis_tac[lookup_block_MEM] >>
-  irule dftPacketObservationSuccessTheory.dft_packet_native_observation_success >>
-  metis_tac[]
+  irule gasFocusHistoricalReplayTheory.focus_historical_native_observation >>
+  rpt (first_assum (irule_at Any)) >> simp[] >> metis_tac[]
 QED
 
 (* The common-oracle argument does not distinguish live and returned rows. *)
-Theorem focus_packet_body_observation[local]:
-  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+Theorem focus_packet_body_observation_at[local]:
+  dft_focus_packet_rel_at shape N C7 C8 root_sf root_tf root_entry (j,obs)
     acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
   FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
   FLOOKUP blocks (a,e) =
@@ -474,17 +469,16 @@ Proof
      lookup_block bb.bb_label tf.fn_blocks = SOME bt /\
      bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
      EVERY (\i. is_pseudo i.inst_opcode) ps /\ EVERY (\i. ~is_pseudo i.inst_opcode) xs /\
-     EVERY inst_shape_ok bb.bb_instructions /\ dft_remaining_inv sf bb xs be /\
-     be.vs_inst_idx = LENGTH ps` by
-    (qhdtm_assum `dft_focus_packet_rel`
-       (strip_assume_tac o REWRITE_RULE [dft_focus_packet_rel_def]) >>
+     dft_remaining_inv sf bb xs be /\ be.vs_inst_idx = LENGTH ps` by
+    (qhdtm_assum `dft_focus_packet_rel_at`
+       (strip_assume_tac o REWRITE_RULE [dft_focus_packet_rel_at_def]) >>
      `?ms ess ks. FLOOKUP ms_tab (a,e) = SOME ms /\
        FLOOKUP es_tab (a,e) = SOME ess /\ FLOOKUP ks_tab (a,e) = SOME ks` by
        (map_every (fn pat => qpat_assum pat mp_tac)
           [`FDOM blocks = FDOM ms_tab`,`FDOM blocks = FDOM es_tab`,
            `FDOM blocks = FDOM ks_tab`,`FLOOKUP blocks (a,e) = _`] >>
         POP_ASSUM_LIST (K all_tac) >> rw[FLOOKUP_DEF] >> gvs[]) >>
-     drule_all dft_packet_retained_prefix_lookup >>
+     drule_all dft_packet_retained_prefix_lookup_at >>
      disch_then (qspec_then `q` assume_tac) >>
      qpat_assum `!a e bb bt ps xs ys rho hin h0 be hbe count front closed brest ms ess ks.
        FLOOKUP blocks (a,e) = _ /\ FLOOKUP ms_tab (a,e) = _ /\
@@ -507,13 +501,40 @@ Proof
         `lookup_block bb.bb_label _ = SOME bb`, `lookup_block bb.bb_label _ = SOME bt`,
         `bb.bb_instructions = ps ++ xs`, `bt.bb_instructions = ps ++ ys`,
         `EVERY (\i. is_pseudo i.inst_opcode) ps`, `EVERY (\i. ~is_pseudo i.inst_opcode) xs`,
-        `EVERY inst_shape_ok bb.bb_instructions`, `dft_remaining_inv _ _ _ _`,
-        `be.vs_inst_idx = LENGTH ps`] >>
+        `dft_remaining_inv _ _ _ _`, `be.vs_inst_idx = LENGTH ps`] >>
      POP_ASSUM_LIST (K all_tac) >> rpt (disch_then strip_assume_tac) >> gvs[]) >>
-  qhdtm_x_assum `dft_focus_packet_rel` kall_tac >>
-  gvs[] >> irule focus_historical_row_observation >>
+  qhdtm_x_assum `dft_focus_packet_rel_at` kall_tac >>
+  gvs[] >> irule focus_historical_row_observation_unshaped >>
   simp[arithmeticTheory.ADD_COMM] >> rpt (first_assum (irule_at Any)) >>
   qexists_tac `a` >> simp[]
+QED
+
+Theorem focus_packet_body_observation[local]:
+  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused /\
+  FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
+  FLOOKUP blocks (a,e) =
+    SOME (bb,bt,ps,xs,ys,row_order,hin,h0,SOME (be,hbe),nseen,front,closed,brest) /\
+  q < LENGTH xs /\ k < LENGTH ys /\ EL q xs = inst /\ EL k ys = inst /\
+  inv_memory_observation inst.inst_opcode /\
+  EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
+  EVERY (\i. ~is_terminator i.inst_opcode) (TAKE k ys) /\
+  FOLDR (dftIndexedExec$dft_exec_cons (N-e) C8) OK (TAKE k ys) be = OK visit /\
+  LIST_REL (LIST_REL (\slot w. slot = NONE \/ slot = SOME w))
+    (TAKE q (THE (FLOOKUP ms_tab (a,e)))) kgss /\
+  FOLDR (dftIndexedExec$dft_exec_cons (fuel-e) C7) OK (TAKE q xs)
+    (be with vs_gas_readings := FLAT kgss ++ tail) = OK u /\
+  trace_gas (trace_block a e (fuel-e) C7 (FST (THE (FLOOKUP acts a)))
+    (bb with bb_instructions := TAKE (LENGTH ps + q) bb.bb_instructions)
+    (be with vs_gas_readings := FLAT kgss ++ tail)) =
+      ZIP (FLAT (TAKE q (THE (FLOOKUP ks_tab (a,e)))),FLAT kgss) /\
+  EVERY (\kw. MEM kw obs) (trace_gas (trace_block a e (N-e) C8 tf
+    (bt with bb_instructions := TAKE (LENGTH ps + k) bt.bb_instructions) be)) ==>
+  (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op visit) /\
+  u.vs_initial_fmp = visit.vs_initial_fmp
+Proof
+  rewrite_tac[dft_focus_packet_rel_o1_def] >>
+  MATCH_ACCEPT_TAC focus_packet_body_observation_at
 QED
 
 (* Gas seen before an indexed body visit is included even when the

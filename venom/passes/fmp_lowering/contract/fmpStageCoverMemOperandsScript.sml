@@ -130,18 +130,18 @@ Proof
     (strip_tac >> gvs[mem_read_ops_def, mem_write_ops_def]) >>
   `taint_ok fn tn inst s` by metis_tac[] >>
   `~MEM inst.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET]` by
-    (Cases_on `inst.inst_opcode` >>
-     gvs[mem_read_ops_def, mem_write_ops_def, AllCaseEqs()]) >>
+    (simp[MEM, DE_MORGAN_THM] >> rpt conj_tac >> strip_tac >>
+     fs[mem_read_ops_def, mem_write_ops_def]) >>
   `MEM ops.iao_ofst inst.inst_operands` by
     (Cases_on `inst.inst_opcode` >>
-     gvs[mem_read_ops_def, mem_write_ops_def, AllCaseEqs()] >>
+     FIRST [gvs[mem_read_ops_def, mem_write_ops_def, AllCaseEqs()]] >>
      metis_tac[MEM, MEM_REVERSE]) >>
   `!v. ops.iao_ofst = Var v ==> ~retpc_var fn v` by
     (rpt strip_tac >> fs[] >>
      metis_tac[ordinary_operand_not_retpc, o1_fn_shape_def, fn_shape_ok_def]) >>
   `op_taint tn ops.iao_ofst = {}` by
     (Cases_on `inst.inst_opcode` >>
-     gvs[mem_read_ops_def, mem_write_ops_def, AllCaseEqs()] >>
+     FIRST [gvs[mem_read_ops_def, mem_write_ops_def, AllCaseEqs()]] >>
      fs[taint_ok_def] >> metis_tac[MEM, MEM_REVERSE, CONS_11]) >>
   fs[] >> drule_all fmp_stage_operand_back >> simp[])
 QED

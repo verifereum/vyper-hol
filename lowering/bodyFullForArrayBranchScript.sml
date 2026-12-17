@@ -30,20 +30,20 @@ Theorem nonslot_iterator_bare_immutable_mods:
   expr_sim_inv_mods mods c cx env es /\
   well_typed_iterator env typ (Array e) /\
   supported_iterator tops typ (Array e) n /\
-  expr_type e = ArrayT typ bd /\
+  expr_type e = ArrayT sty bd /\
   ~supported_expr_exists (const_name_root_mods mods) e /\
   ~supported_expr_exists (unallocated_bare_global_root c env) e /\
-  ~(?bd src name ts tr slot.
-    e = TopLevelName (ArrayT typ bd) (src,name) /\
+  ~(?sty bd src name ts tr slot.
+    e = TopLevelName (ArrayT sty bd) (src,name) /\
     ALOOKUP mods src = SOME ts /\
-    find_var_decl_by_name name ts = SOME (StorageVarDecl tr (ArrayT typ bd),name) /\
+    find_var_decl_by_name name ts = SOME (StorageVarDecl tr (ArrayT sty bd),name) /\
     lookup_var_slot_from_layout cx tr src name = SOME slot) ==>
   !src name. e = TopLevelName (expr_type e) (src,name) ==>
     ?ts. ALOOKUP mods src = SOME ts /\
       IS_SOME (supported_immutable_type ts (NONE,name))
 Proof
   strip_tac >> rpt gen_tac >> strip_tac >>
-  `e = TopLevelName (ArrayT typ bd) (src,name)` by metis_tac[] >>
+  `e = TopLevelName (ArrayT sty bd) (src,name)` by metis_tac[] >>
   `well_typed_expr env e` by fs[vyperTypeSystemTheory.well_typed_iterator_def] >>
   `loop_iterator_place e = SOME (TopLevelNameTarget (src,name)) /\
    target_root (TopLevelNameTarget (src,name)) = TopLevelNameTarget (src,name)` by
@@ -64,8 +64,8 @@ Proof
       qexists_tac `ts` >> simp[supportedDeclsTheory.supported_immutable_type_def]) >>
   `env_context_consistent env cx /\ env_immutables_consistent env cx es` by
     fs[exprSimHypsDefsTheory.expr_sim_inv_mods_def, vyperTypeInvariantsTheory.env_consistent_def] >>
-  `FLOOKUP env.toplevel_vtypes (src,name) = SOME (Type (ArrayT typ bd))` by
-    (qpat_assum `e = TopLevelName (ArrayT typ bd) (src,name)` SUBST_ALL_TAC >>
+  `FLOOKUP env.toplevel_vtypes (src,name) = SOME (Type (ArrayT sty bd))` by
+    (qpat_assum `e = TopLevelName (ArrayT sty bd) (src,name)` SUBST_ALL_TAC >>
      fs[vyperTypeSystemTheory.well_typed_expr_def] >>
      metis_tac[vyperTypeInvariantsTheory.env_context_consistent_bare_global_find_NONE]) >>
   `get_module_code cx src = SOME ts` by
@@ -76,10 +76,10 @@ QED
 Theorem compile_for_nonslot_array_frag_full:
   !cx id typ e n body DF lo d PG tops bindings ctx shadow_ctx func
    shadow_func cenv env env' ret_ty lctx RetQ es.
-    ~(?bd src name ts tr slot.
-        e = TopLevelName (ArrayT typ bd) (src,name) /\
+    ~(?sty bd src name ts tr slot.
+        e = TopLevelName (ArrayT sty bd) (src,name) /\
         ALOOKUP mods src = SOME ts /\
-        find_var_decl_by_name name ts = SOME (StorageVarDecl tr (ArrayT typ bd),name) /\
+        find_var_decl_by_name name ts = SOME (StorageVarDecl tr (ArrayT sty bd),name) /\
         lookup_var_slot_from_layout cx tr src name = SOME slot) /\
     (!tenv s'' tyv t s'3' src vs t' s'4' x t''.
        tenv = get_tenv cx /\
@@ -129,14 +129,14 @@ Proof
   qexistsl [`env`,`env'`,`exps`,`mods`,`tops`] >>
   reverse conj_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
   map_every qx_gen_tac [`st0`,`sa`,`sb`,`sha`,`shb`,`s0`,`G0`,`tn0`,`vv`,`se`,
-    `she`,`bd`,`tyv`,`marks`,`rv`,`em`,`Gu`,`tu`,`u`] >>
+    `she`,`sty`,`bd`,`tyv`,`marks`,`rv`,`em`,`Gu`,`tu`,`u`] >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_then (assume_tac o cj 3) type_stmt_for_projection >>
   drule_then assume_tac supported_stmt_for_projection >>
   `~supported_expr_exists (unallocated_bare_global_root cenv env) e` by
     fs[supportedStmtTraverseTheory.supported_stmt_expr_exists_def,
        supportedStmtTraverseTheory.supported_iterator_exists_def] >>
-  mp_tac (Q.INST [`c` |-> `cenv`, `tops` |-> `main_module mods`]
+  mp_tac (Q.INST [`c` |-> `cenv`, `tops` |-> `main_module mods`, `sty` |-> `sty`]
     nonslot_iterator_bare_immutable_mods) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_tac >>
@@ -165,8 +165,7 @@ Resume compile_for_nonslot_array_frag_full[read]:
   mp_tac (Q.INST [`c` |-> `cenv`, `G` |-> `Gu`, `tn` |-> `tu`,
       `obs` |-> `gas_explicit marks s0.vs_gas_readings`] nonslot_reached_array_read) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  disch_then (CONJUNCTS_THEN2 assume_tac
-    (qx_choosel_then [`av`,`xs`] (map_every assume_tac o CONJUNCTS))) >>
+  disch_then (qx_choosel_then [`stv`,`av`,`xs`] (map_every assume_tac o CONJUNCTS)) >>
   `storage_dynarray_source rv = NONE` by (irule for_array_nonslot_source >> first_assum ACCEPT_TAC) >>
   qabbrev_tac `vs = MAP Value xs` >>
   `array_iterator_results cx (expr_type e) rv em = (INL vs,em)` by
@@ -192,6 +191,7 @@ Resume compile_for_nonslot_array_frag_full[length]:
        (drule_then (ACCEPT_TAC o CONJUNCT1))) >>
   mp_tac (Q.INST [`c` |-> `cenv`, `G` |-> `Gu`, `tn` |-> `tu`,
       `obs` |-> `gas_explicit marks s0.vs_gas_readings`,
+      `typ` |-> `sty`, `tyv` |-> `stv`,
       `explicit` |-> `gas_explicit_sites ctx shadow_ctx`] nonslot_length_frame_kept) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`tL`,`GL`,`tnL`] (map_every assume_tac o CONJUNCTS)) >>
@@ -228,20 +228,22 @@ Resume compile_for_nonslot_array_frag_full[rounds]:
      simp[]) >>
   `!v. rv = Value v /\ ~is_word_type (post_value_type cenv e) /\
     ~is_bytestring_type (post_value_type cenv e) ==>
-    vv_own cenv cx (post_value_type cenv e) sa se em rv vv tL /\
+    (vv_own cenv cx (post_value_type cenv e) sa se em rv vv tL \/
+     expr_writes_ok (λ_. F) e /\
+     vv_widened_local cenv cx e (post_value_type cenv e) em v vv tL) /\
     (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)` by
     (gen_tac >> strip_tac >>
-     qpat_assum `!v. rv = Value v /\ _ ==> vv_own _ _ _ _ _ _ _ _ tL /\ _`
-       (drule_all_then strip_assume_tac) >>
-     simp[] >> rpt strip_tac >>
+     qpat_assum `!v. rv = Value v /\ _ ==> (_ \/ _) /\ _`
+       (drule_all_then (map_every assume_tac o CONJUNCTS)) >>
+     conj_tac >- first_assum ACCEPT_TAC >> rpt strip_tac >>
      qpat_assum `!ty p. vv = LocatedValue ty p ==> _` (drule_then mp_tac) >>
      qpat_assum `!v. rv = Value v ==> vv_location vv <> SOME LocCode`
        (drule_then mp_tac) >>
      qpat_assum `vv = LocatedValue _ p` (fn th => simp[NoAsms,th,vv_location_def])) >>
-  mp_tac (Q.INST [`c` |-> `cenv`, `fty` |-> `typ`, `sty` |-> `typ`,
+  mp_tac (Q.INST [`c` |-> `cenv`, `fty` |-> `typ`, `sty` |-> `sty`,
       `loop_body` |-> `body'`, `sa0` |-> `sa`, `shadow_sa0` |-> `sha`,
       `sbExpr` |-> `se`, `shadow_sbExpr` |-> `she`, `sa` |-> `saBod`,
-      `es0` |-> `es`, `dtv` |-> `tyv`, `stv` |-> `tyv`,
+      `es0` |-> `es`, `dtv` |-> `tyv`, `stv` |-> `stv`,
       `u` |-> `tL`, `Gu` |-> `GL`, `tu` |-> `tnL`]
     (SPEC_ALL for_nonslot_array_round_contracts_kept)) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>

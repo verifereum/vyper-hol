@@ -5,6 +5,8 @@ Ancestors
   loweringPosts vyperState vyperTyping vyperPlaceWriteSoundness
   vyperPlaceStatePreservation vyperTypeInvariants vyperAssignPreservesType
   venomState arithmetic context exprSimPopNestedLocalPath
+  exprSimLayoutTransport memoryLayoutRel vyperSubscriptOverlap vyperTypeSystem
+  vyperValueOperation vyperPlaceResultTyping allocLimits allocLimitsProps[qualified]
 
 Theorem val_in_memory_mutable_path:
   !path tv a locbase k ct child s.
@@ -121,4 +123,123 @@ Proof
   simp[] >>
   qpat_assum `b + k + d = b + (d + k)` (SUBST1_TAC o SYM) >>
   first_assum ACCEPT_TAC
+QED
+
+Theorem same_layout_index_read[local]:
+  evaluated_memory_layout src = evaluated_memory_layout dst ==>
+  evaluate_subscripts src v [ValueSubscript (IntV i)] =
+    evaluate_subscripts dst v [ValueSubscript (IntV i)]
+Proof
+  strip_tac >>
+  `!av. array_index src av i = array_index dst av i` by
+    (gen_tac >> Cases_on `av` >> simp[array_index_def] >>
+     Cases_on `src` >> Cases_on `dst` >> gvs[evaluated_memory_layout_def]
+     >- (qspec_then `b` strip_assume_tac evaluated_memory_layout_base_shape >> gvs[])
+     >- (qspec_then `b'` strip_assume_tac evaluated_memory_layout_base_shape >> gvs[]) >>
+     drule_then (assume_tac o cj 2 o REWRITE_RULE [memory_layout_rel_def])
+       equal_evaluated_memory_layout_rel >> simp[]) >>
+  Cases_on `v` >> simp[evaluate_subscripts_def]
+QED
+
+Theorem widened_snapshot_child_memory[local]:
+  val_wf src v /\ val_in_memory src v b mem /\
+  evaluated_type_fits src rt /\
+  value_has_type rt v /\ well_formed_type_value rt /\
+  evaluate_subscripts src v [sb] = INL child /\
+  mem_step_offset src sb = SOME (d,st) /\
+  mem_step_offset rt sb = SOME (d,ct) ==>
+  val_wf st child /\ val_in_memory st child (b + d) mem
+Proof
+  Cases_on `sb` >> strip_tac
+  >- (qpat_assum `mem_step_offset src _ = _`
+        (strip_assume_tac o MATCH_MP mem_step_offset_shape) >>
+      gvs[] >> drule_all snapshot_index_memory >> simp[]) >>
+  qpat_assum `mem_step_offset src _ = _`
+    (strip_assume_tac o MATCH_MP mem_step_offset_shape) >>
+  qpat_assum `mem_step_offset rt _ = _`
+    (strip_assume_tac o MATCH_MP mem_step_offset_shape) >>
+  gvs[evaluated_type_fits_def] >>
+  drule_all typed_memory_step_read >>
+  metis_tac[cj 1 value_has_type_val_wf]
+QED
+
+Theorem vv_widened_local_project:
+  vv_widened_local ce cx e t es v (LocatedValue ann p) s /\
+  evaluate_type (get_tenv cx) t = SOME rt /\
+  evaluate_type (get_tenv cx) child_t = SOME ct /\
+  value_has_type rt v /\ well_formed_type_value rt /\
+  ((?idx i. out = Subscript child_t e idx /\ sb = ValueSubscript (IntV i)) \/
+   (?fld. out = Attribute child_t e fld /\ sb = AttrSubscript fld)) /\
+  evaluate_subscripts rt v [sb] = INL child /\
+  mem_step_offset rt sb = SOME (d,ct) /\
+  eval_operand p.ptr_operand s = SOME w /\
+  eval_operand child_op s = SOME cw /\ w2n cw = w2n w + d ==>
+  vv_widened_local ce cx out child_t es child
+    (LocatedValue child_t (mk_ptr child_op LocMemory with ptr_refs := refs)) s
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `vv_widened_local _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [vv_widened_local_def]) >>
+  qpat_x_assum `(?idx i. out = _ /\ _) \/ _`
+    (fn shape => gvs[] >> assume_tac shape) >>
+  qmatch_asmsub_rename_tac `evaluate_type (get_tenv cx) t = SOME rt` >>
+  `?child_src. mem_step_offset src sb = SOME (d,child_src) /\
+      evaluated_memory_layout child_src = evaluated_memory_layout ct` by
+    (irule evaluated_memory_layout_step >> qexists_tac `rt` >> simp[]) >>
+  `evaluated_type_fits child_src ct` by
+    (irule evaluated_type_fits_step >>
+     qpat_assum `mem_step_offset src sb = SOME (d,child_src)` (irule_at Any) >>
+     qpat_assum `mem_step_offset rt sb = SOME (d,ct)` (irule_at Any) >> simp[]) >>
+  `mem_path_offset entry.type (path ++ [sb]) = SOME (k + d,child_src)` by
+    (irule mem_path_offset_snoc >> qexists_tac `src` >> simp[]) >>
+  `k + d + type_memory_size child_src <= sz` by
+    (`mem_path_offset src [sb] = SOME (d,child_src)` by simp[mem_path_offset_def] >>
+     drule mem_path_offset_sound >> simp[] >> decide_tac) >>
+  `evaluate_subscripts src v [sb] = INL child` by
+    (qpat_assum `(?idx i. out = _ /\ _) \/ _` strip_assume_tac
+     >- (gvs[] >>
+         `evaluate_subscripts src v [ValueSubscript (IntV i)] =
+           evaluate_subscripts rt v [ValueSubscript (IntV i)]` by
+           (irule same_layout_index_read >> simp[]) >> gvs[]) >>
+     gvs[] >>
+     qpat_assum `mem_step_offset src _ = _`
+       (strip_assume_tac o MATCH_MP mem_step_offset_shape) >>
+     qpat_assum `mem_step_offset rt _ = _`
+       (strip_assume_tac o MATCH_MP mem_step_offset_shape) >>
+     gvs[evaluated_type_fits_def]) >>
+  `base_from_widened_ifexp ce out` by
+    (qpat_assum `(?idx i. out = _ /\ _) \/ _` strip_assume_tac >>
+     gvs[base_from_widened_ifexp_def]) >>
+  simp[vv_widened_local_def, mk_ptr_def] >>
+  qexistsl_tac [`id`, `entry`, `path ++ [sb]`, `k + d`, `child_src`, `b`, `sz`] >>
+  simp[AC ADD_ASSOC ADD_COMM]
+  >~ [`evaluate_subscripts entry.type entry.value path = INL v`] >-
+    (disj1_tac >>
+     `subscripts_type entry.type path = SOME src`
+       by metis_tac[mem_path_offset_sound] >>
+     `evaluate_subscripts entry.type entry.value (path ++ [sb]) = INL child` by
+       (drule_all_then (fn th => ONCE_REWRITE_TAC [th]) evaluate_subscripts_append >> simp[]) >>
+     `MEM (ReadAcc (LocalRef id)) (accesses_expr e)` by
+       drule_then ACCEPT_TAC allocLimitsPropsTheory.widened_ifexp_base_accesses_mem >>
+     qpat_assum `(?idx i. out = _ /\ _) \/ _` strip_assume_tac >>
+     gvs[widened_ifexp_base_accesses_def, accesses_expr_def, expr_writes_ok_def] >>
+     rpt strip_tac
+     >- (qpat_assum `expr_writes_ok _ e ==> !pending. ?target attrs tail. _`
+           (drule_then (qspec_then `[]` (strip_assume_tac o SIMP_RULE (srw_ss()) []))) >>
+         qexistsl_tac [`SubscriptTarget target idx`,`attrs`,`tail ++ [ValueSubscript (IntV i)] ++ MAP AttrSubscript pending`] >>
+         simp[expr_places_def, listTheory.MEM_MAP, place_access_def] >>
+         metis_tac[])
+     >> qpat_assum `expr_writes_ok _ e ==> !pending. ?target attrs tail. _`
+          (drule_then (qspec_then `fld::pending` strip_assume_tac)) >>
+        qexistsl_tac [`AttributeTarget target fld`,`attrs`,`tail`] >>
+        simp[expr_places_def, listTheory.MEM_MAP, place_access_def] >>
+        ONCE_REWRITE_TAC [GSYM listTheory.APPEND_ASSOC] >> fs[]) >>
+  disj2_tac >> conj_tac
+  >- (qpat_assum `(?idx i. out = _ /\ _) \/ _` strip_assume_tac >>
+      gvs[expr_writes_ok_def]) >>
+  qexists_tac `err` >>
+  conj_tac >- metis_tac[evaluate_subscripts_append_err] >>
+  fs[snapshot_in_def] >>
+  drule_all widened_snapshot_child_memory >>
+  simp[snapshot_in_def, AC ADD_ASSOC ADD_COMM]
 QED

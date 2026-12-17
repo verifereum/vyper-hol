@@ -858,14 +858,17 @@ Theorem raw_call_positive_tuple_opcode_shape[local]:
 Proof
   strip_tac >> drule_all raw_call_nonrevert_suffix_code >> strip_tac >>
   qpat_x_assum `(if _ then _ else _) _ = _` kall_tac >>
-  gvs[builtinSimpleTheory.compile_select_def, contextTheory.compile_alloc_buffer_def,
-      emit_op_def, emit_void_def, compileEnvTheory.fresh_var_def,
+  fs[builtinSimpleTheory.compile_select_def, contextTheory.compile_alloc_buffer_def,
+     compileEnvTheory.comp_bind_def, compileEnvTheory.comp_ignore_bind_def,
+     compileEnvTheory.comp_return_def] >>
+  gvs[emit_op_def, emit_void_def, compileEnvTheory.fresh_var_def,
       compileEnvTheory.fresh_id_def, compileEnvTheory.emit_def,
       compileEnvTheory.comp_bind_def, compileEnvTheory.comp_ignore_bind_def,
       compileEnvTheory.comp_return_def] >>
   simp[emitted_insts_def] >>
   pure_rewrite_tac[GSYM APPEND_ASSOC, rich_listTheory.DROP_LENGTH_APPEND] >>
-  simp[mk_inst_def]
+  conj_tac >- simp[NoAsms, emitHelperPropsTheory.mk_inst_opcode] >>
+  simp[NoAsms, emitHelperPropsTheory.mk_inst_opcode]
 QED
 
 (* Join the physical ownership and ghost representations at the very same

@@ -7,7 +7,7 @@ Ancestors gasFocusPlainFrameInitialStatic[qualified] quantHeuristics[qualified,i
   asmFinalizerPrefix asmFinalizerPrefixFrame
   gasFocusFalseCodegenContext gasFocusOptLabelFlow gasFocusOptStaticAssembly
   o1ContractCfgNormCursors cfgNormSupplySim
-  dftFinitePacket dftGasFromListTraceDefs dftGasInvCrossingProbe dftDefs
+  dftFinitePacket dftPacketNativePrefixFacts dftGasFromListTraceDefs dftGasInvCrossingProbe dftDefs
   o1ContractCfgNormJointCursors frameJointTrace frameJointTransition
   fnFramePrefixDriver fnFrameSymbolicPrefix codegenEntryRel
   fnFramePrefixEntry fnFrameBoundaryEntryParams fnFramePrefix fnBlockBodySteps frameRel
