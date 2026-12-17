@@ -26,6 +26,7 @@ Ancestors
   cfgNormJumpTableChecks
   (* the function inliner's target statement, its checkers and witnesses *)
   functionInlinerShapeCheck functionInlinerReviewWitness
+  o2FmpRoomChecks
   functionInlinerPtrWitness functionInlinerIdWitness functionInlinerSiteWitness
   (* branch_opt's output checker accepts and runs a rewritten function *)
   branchOptCheckWitness
