@@ -131,6 +131,27 @@ Proof
  irule (cj 6 (SPEC_ALL cse_inst_props)) >> metis_tac[]
 QED
 
+Theorem cse_inst_preserves_no_dynamic_alloca[local]:
+ inst.inst_opcode ≠ DALLOCA ∧ inst.inst_opcode ≠ BUMP ⇒
+ (cse_inst cutoff ids dfg snapshot inst).inst_opcode ≠ DALLOCA ∧
+ (cse_inst cutoff ids dfg snapshot inst).inst_opcode ≠ BUMP
+Proof
+ mp_tac (SPEC_ALL cse_inst_replay_cases) >> strip_tac >>
+ gvs[mk_assign_inst_def, mk_nop_inst_def]
+QED
+
+Theorem cse_single_pass_preserves_no_dynamic_alloca:
+ (∀inst. MEM inst (fn_insts fn) ⇒
+         inst.inst_opcode ≠ DALLOCA ∧ inst.inst_opcode ≠ BUMP) ⇒
+ ∀inst. MEM inst (fn_insts (cse_single_pass cutoff fn)) ⇒
+        inst.inst_opcode ≠ DALLOCA ∧ inst.inst_opcode ≠ BUMP
+Proof
+ Cases_on `avail_analyze fn` >> simp[cse_single_pass_def] >>
+ rw[fn_insts_def, fn_insts_blocks_flat, MEM_FLAT, MEM_MAP,
+    function_map_transform_def, cse_block_transform_def, LET_THM] >>
+ gvs[MEM_MAP] >> metis_tac[cse_inst_preserves_no_dynamic_alloca]
+QED
+
 Theorem cse_block_lookup:
  lookup_block l (function_map_transform (cse_block_transform cutoff dfg result) fn).fn_blocks =
  OPTION_MAP (cse_block_transform cutoff dfg result) (lookup_block l fn.fn_blocks)

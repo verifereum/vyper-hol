@@ -55,6 +55,7 @@ Proof
   qabbrev_tac `P = \f.
     wf_function f /\ cse_reachable_wf_ssa f /\ fn_inst_wf f /\
     EVERY (\i. ~is_alloca_op i.inst_opcode) (fn_insts f) /\
+    (!inst. MEM inst (fn_insts f) ==> inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) /\
     fn_entry_label f = SOME s.vs_current_bb` >>
   `P fn` by simp[Abbr `P`, wf_ssa_imp_cse_reachable_wf_ssa] >>
   `!g. P g ==> P (cse_single_pass cutoff g)` by (
@@ -63,6 +64,7 @@ Proof
          cse_single_pass_preserves_cse_reachable_wf_ssa,
          cse_single_pass_preserves_fn_inst_wf,
          cse_single_pass_preserves_no_alloca,
+         cse_single_pass_preserves_no_dynamic_alloca,
          cse_single_pass_cfg]) >>
   `P x` by metis_tac[cse_iterate_inv] >>
   `wf_function x` by fs[Abbr `P`] >>
