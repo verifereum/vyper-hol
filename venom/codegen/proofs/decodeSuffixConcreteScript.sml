@@ -119,7 +119,8 @@ Theorem decode_suffix_frame_induction:
     exit_at (SUC n) u a) /\
   (!n k inst u a v.
     inv_at k u a /\ k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
-    (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+    (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+     inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = []) /\
     step_inst 0 ctx inst u = OK v /\ v = (u with vs_vars := v.vs_vars) ==>
     ?b. inv_at (SUC k) (v with vs_inst_idx := SUC k) b /\
       (exit_at n (v with vs_inst_idx := SUC k) b ==> exit_at (SUC n) u a)) ==>
@@ -141,9 +142,18 @@ Proof
       simp[] >> metis_tac[]) >>
   qpat_x_assum `_ /\ ?v. step_inst_base inst u = OK v /\ _`
     (CONJUNCTS_THEN2 assume_tac (qx_choose_then `v` strip_assume_tac)) >>
-  `inst.inst_opcode <> INVOKE` by metis_tac[decode_window_opcode_facts, MEM] >>
-  `step_inst 0 ctx inst u = OK v /\ v = (u with vs_vars := v.vs_vars)` by
-    (simp[step_inst_non_invoke] >> metis_tac[decode_window_step_vars, MEM]) >>
+  Q.SUBGOAL_THEN
+    `pure_decode_opcode inst.inst_opcode \/
+      MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]`
+    (map_every assume_tac o CONJUNCTS o MATCH_MP read_window_opcode_facts)
+  >- metis_tac[MEM] >>
+  `step_inst 0 ctx inst u = OK v` by simp[step_inst_non_invoke] >>
+  `v = (u with vs_vars := v.vs_vars)` by
+    (irule decode_window_step_vars >> asm_rewrite_tac[] >> metis_tac[MEM]) >>
+  qpat_assum `!n k inst u a v. _`
+    (qspecl_then [`LENGTH xs`, `k`, `inst`, `u`, `a`, `v`] mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (qx_choose_then `b` strip_assume_tac) >>
   simp[] >> metis_tac[]
 QED
 

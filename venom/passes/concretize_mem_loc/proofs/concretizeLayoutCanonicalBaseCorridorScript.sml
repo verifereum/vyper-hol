@@ -202,10 +202,11 @@ Proof
   `?indices. ptr_ledger_block_alignment positions bb.bb_instructions bb'.bb_instructions indices` by
     fs[layout_block_pair_def, passTransformTheory.block_map_transform_def,
        ptr_ledger_alignment_construct] >>
-  `k < LENGTH bb.bb_instructions` by fs[decodeAbortDefsTheory.read_window_anchored_def] >>
-  `k' = k` by fs[layout_block_pair_def] >>
-  drule_all ptr_ledger_alignment_source >> strip_tac >>
-  `j = k'` by gvs[concretizePtrPrefixLedgerTheory.ptr_ledger_block_alignment_def, EL_COUNT_LIST] >>
+  `k' = k /\ k' < LENGTH bb'.bb_instructions` by
+    fs[layout_block_pair_def, passTransformTheory.block_map_transform_def,
+       decodeAbortDefsTheory.read_window_anchored_def] >>
+  `EL k' indices = k` by
+    metis_tac[ptr_ledger_alignment_cursor, ptr_ledger_alignment_prefix_count] >>
   metis_tac[concretize_read_window_anchored_offset]
 QED
 
@@ -235,13 +236,13 @@ Proof
       ?tail'. DROP t.vs_inst_idx bb'.bb_instructions = prefix ++ tail'` by
     (rpt strip_tac >>
      `EVERY (\i. i.inst_opcode <> ALLOCA) prefix` by
-       (fs[EVERY_MEM] >> metis_tac[read_window_opcode_facts, MEM]) >>
+       (fs[EVERY_MEM] >> metis_tac[decodeAbortDefsTheory.read_window_opcode_facts, MEM]) >>
      metis_tac[layout_prefix_retained_if_no_alloca]) >>
   `inst.inst_opcode <> ALLOCA` by
     (`decode_abort_prefix_at bb s` by
        metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
      drule_all decodeStopReachTheory.decode_abort_window >>
-     strip_tac >> metis_tac[read_window_opcode_facts, MEM]) >>
+     strip_tac >> metis_tac[decodeAbortDefsTheory.read_window_opcode_facts, MEM]) >>
   `get_instruction bb' t.vs_inst_idx = SOME inst` by
     (mp_tac (Q.INST [`k` |-> `s.vs_inst_idx`, `k'` |-> `t.vs_inst_idx`,
         `i` |-> `inst:instruction`] (SPEC_ALL layout_block_pair_lookup)) >>

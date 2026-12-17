@@ -183,7 +183,7 @@ Proof
      FIRST
        [disj1_tac >> first_assum ACCEPT_TAC,
         qpat_assum `MEM (EL (j + s.vs_inst_idx) bb.bb_instructions).inst_opcode
-          [MLOAD; ILOAD; SHA3; ASSERT]` mp_tac >>
+          [MLOAD; ILOAD; SHA3; ASSERT; NOP]` mp_tac >>
         simp_tac (srw_ss()) [MEM]]) >>
   irule (cj 2 scfg_read_window_fix_phis_tail_el) >>
   rpt conj_tac >> first_assum ACCEPT_TAC

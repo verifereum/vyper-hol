@@ -498,7 +498,7 @@ Proof
      (done ++ [LENGTH h - 1]) tokens registry births PT TG' saved entries
      (H ++ [(tokens,registry,births,PT,TG',saved,entries)])` by
     (drule ptr_ownership_overlay_fixed >> strip_tac >>
-     drule (cj 3 ptr_structural_transcript_rules) >>
+     drule (cj 2 ptr_structural_transcript_rules) >>
      disch_then drule >> disch_then drule >>
      simp[concretizePtrActivationChronologyTheory.ptr_activation_tokens_def,
           concretizePtrActivationChronologyTheory.ptr_activation_registry_def]) >>
@@ -643,7 +643,7 @@ Theorem ptr_paired_call_prefix_normalize_static:
       (h ++ delta) z (ht ++ [zt]) zt (done ++ [LENGTH h - 1])
       tokens' registry' births' PT' TG' saved' entries'
       (H ++ snapshots) calls' ws' /\
-    z.po_inst.inst_opcode <> NOP /\
+    z.po_state.vs_inst_idx = zt.po_state.vs_inst_idx /\
     zt.po_inst = concretize_inst_with_positions (lp z.po_fn) z.po_inst
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>

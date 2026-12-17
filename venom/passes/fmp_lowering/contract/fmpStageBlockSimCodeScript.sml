@@ -257,7 +257,7 @@ QED
 
 Triviality fmp_decode_step_values:
   inst_wf i /\
-  (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+  (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   (!op x. MEM op i.inst_operands /\ eval_operand op u = SOME x ==>
      eval_operand op t = SOME x) /\
   u.vs_memory = t.vs_memory /\ step_inst_base i u = OK u1 ==>
@@ -289,7 +289,8 @@ Triviality fmp_decode_pure_suffix:
     n <= target_count /\ k + n <= LENGTH xs /\
     (!i. k <= i /\ i < k + n ==>
       inst_wf (EL i xs) /\
-      ((pure_decode_opcode (EL i xs).inst_opcode \/ (EL i xs).inst_opcode = ASSERT) ==>
+      ((pure_decode_opcode (EL i xs).inst_opcode \/ (EL i xs).inst_opcode = ASSERT \/
+        (EL i xs).inst_opcode = NOP) ==>
         pos i < LENGTH ys /\ EL (pos i) ys = EL i xs /\ pos (SUC i) = SUC (pos i) /\
         (!v. MEM (Var v) (EL i xs).inst_operands ==> live i v) /\
         (!v. live (SUC i) v /\ ~MEM v (EL i xs).inst_outputs ==> live i v))) /\
@@ -304,7 +305,8 @@ Proof
     `R` |-> `\n k l u t. l = pos k /\ k + n <= LENGTH xs /\
       (!i. k <= i /\ i < k + n ==>
         inst_wf (EL i xs) /\
-        ((pure_decode_opcode (EL i xs).inst_opcode \/ (EL i xs).inst_opcode = ASSERT) ==>
+        ((pure_decode_opcode (EL i xs).inst_opcode \/ (EL i xs).inst_opcode = ASSERT \/
+        (EL i xs).inst_opcode = NOP) ==>
           pos i < LENGTH ys /\ EL (pos i) ys = EL i xs /\ pos (SUC i) = SUC (pos i) /\
           (!v. MEM (Var v) (EL i xs).inst_operands ==> live i v) /\
           (!v. live (SUC i) v /\ ~MEM v (EL i xs).inst_outputs ==> live i v))) /\
@@ -315,10 +317,11 @@ Proof
   >- (conj_tac >> qx_genl_tac [`n`,`k`,`l`,`u`,`t`] >>
       rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
       qpat_x_assum `l = _` SUBST_ALL_TAC >>
-      SUBGOAL_THEN
-        ``pure_decode_opcode (EL k xs).inst_opcode \/ (EL k xs).inst_opcode = ASSERT``
+      (SUBGOAL_THEN
+        ``pure_decode_opcode (EL k xs).inst_opcode \/ (EL k xs).inst_opcode = ASSERT \/
+          (EL k xs).inst_opcode = NOP``
         assume_tac
-      >- metis_tac[decode_fault_at_def] >>
+       >- metis_tac[decode_fault_at_def]) >>
       `k < k + SUC n` by decide_tac >>
       `inst_wf (EL k xs) /\ pos k < LENGTH ys /\ EL (pos k) ys = EL k xs /\
        pos (SUC k) = SUC (pos k) /\
@@ -327,8 +330,14 @@ Proof
         metis_tac[LESS_EQ_REFL] >>
       `!op x. MEM op (EL k xs).inst_operands /\ eval_operand op u = SOME x ==>
         eval_operand op t = SOME x` by metis_tac[fmp_decode_operand_values] >>
-      asm_rewrite_tac[]
-      >- (fs[decode_fault_at_def] >> metis_tac[MEM]) >>
+      qpat_assum `EL (pos k) ys = EL k xs` (PURE_REWRITE_TAC o single) >>
+      (conj_tac >- first_assum ACCEPT_TAC)
+      >- (qpat_x_assum `decode_fault_at (EL k xs) u`
+            (strip_assume_tac o REWRITE_RULE [decode_fault_at_def]) >>
+          qpat_assum `!op x. MEM op (EL k xs).inst_operands /\ _ ==> _`
+            (qspecl_then [`c`, `0w:256 word`] mp_tac) >>
+          simp[decode_fault_at_def]) >>
+      conj_tac >- first_assum ACCEPT_TAC >>
       rename1 `step_inst_base (EL k xs) u = OK u1` >>
       SUBGOAL_THEN ``?t1. step_inst_base (EL k xs) t = OK t1 /\
           ((EL k xs).inst_outputs = [] /\ u1 = u /\ t1 = t \/
@@ -398,7 +407,7 @@ Triviality fmp_decode_code_position:
   lookup_block lbl fn'.fn_blocks = SOME bb' /\ bb_well_formed bb /\
   i < LENGTH bb.bb_instructions /\
   (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
-   MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+   MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   pos = fmp_stage_tidx (fmp_stage_plan infos ctx fn)
     (fmp_stage_root_at infos ctx fn lbl) lbl bb.bb_instructions ==>
   ~((lbl,i) IN FDOM (fmp_stage_plan infos ctx fn)) /\
@@ -849,7 +858,7 @@ Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `ready = \i. i < LENGTH bb.bb_instructions /\
     (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
-     MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` >>
+     MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])` >>
   `!i. ready i ==> pos i < LENGTH bb'.bb_instructions /\
     EL (pos i) bb'.bb_instructions = EL i bb.bb_instructions /\ pos (SUC i) = SUC (pos i)` by
     (rpt gen_tac >> simp[Abbr `ready`, MEM] >> strip_tac >>
@@ -895,7 +904,7 @@ Proof
      >- (rpt strip_tac >>
          `i < LENGTH bb.bb_instructions /\
           (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
-           MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+           MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])` by
            metis_tac[readWindowTransportTheory.read_window_opcodes, LESS_IMP_LESS_OR_EQ] >>
          fs[Abbr `ready`, IgnAsm `pos = _`]) >>
      disch_then ACCEPT_TAC) >>
@@ -986,7 +995,7 @@ Proof
   `bb_well_formed bb` by
     (drule venomExecProofsTheory.lookup_block_MEM >> fs[wf_function_def, EVERY_MEM]) >>
   Q.SUBGOAL_THEN `pure_decode_opcode inst.inst_opcode \/
-                  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` assume_tac
+                  MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]` assume_tac
   >- (drule decodeStopReachTheory.decode_frame_window >> simp[MEM] >> metis_tac[]) >>
   qpat_x_assum `fmp_stage_rel D C' sm fmp0 raw0 eom restored stk PG G tn fn s lo t ts`
     (strip_assume_tac o REWRITE_RULE [fmp_stage_rel_def]) >>
@@ -1004,7 +1013,7 @@ Proof
   `lookup_block lbl fn'.fn_blocks = SOME bb'` by fs[Abbr `lbl`] >>
   `inst = EL k bb.bb_instructions` by simp[Abbr `k`] >>
   Q.SUBGOAL_THEN `pure_decode_opcode (EL k bb.bb_instructions).inst_opcode \/
-                  MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` assume_tac
+                  MEM (EL k bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]` assume_tac
   >- (qpat_assum `inst = EL k bb.bb_instructions` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
      FIRST_ASSUM ACCEPT_TAC) >>
   `pos = fmp_stage_tidx (fmp_stage_plan infos ctx fn) (fmp_stage_root_at infos ctx fn lbl)

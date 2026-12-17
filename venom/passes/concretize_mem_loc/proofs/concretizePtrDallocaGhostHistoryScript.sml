@@ -324,99 +324,8 @@ Proof
        Cases_on `r = q` >- gvs[] >>
        `q < r` by decide_tac >>
        `EL q done < EL r done` by metis_tac[] >> decide_tac) >>
-    `(EL n h).po_inst.inst_opcode = NOP` by
-      (drule ptr_structural_trace_unmatched_nop >>
-       disch_then (qspec_then `n` mp_tac) >> simp[] >> decide_tac) >>
-    `active_inst (EL n h).po_fn (EL n h).po_inst (EL n h).po_state` by
-      (qpat_assum `ptr_chrono_step C (EL n h) (EL (SUC n) h)` mp_tac >>
-       POP_ASSUM_LIST (K ALL_TAC) >>
-       simp[Once ptr_chrono_step_cases] >> rpt strip_tac >>
-       gvs[ptr_observe_def]) >>
-    `MEM (EL n h).po_fn C.ctx_functions /\
-     MEM (EL n h).po_inst (fn_insts (EL n h).po_fn)` by
-      (conj_tac
-       >- (qpat_assum `ptr_chrono_history vs C h endpoint`
-             (mp_tac o MATCH_MP ptr_chrono_history_reachable) >>
-           simp[EVERY_EL] >> strip_tac >>
-           `ptr_observation_reachable vs C (EL n h)` by
-             (first_x_assum irule >> decide_tac) >>
-           fs[ptr_observation_reachable_def] >>
-           drule ptrSafeRunTheory.frame_reachable_functions_member >> simp[]) >>
-       fs[active_inst_def, fn_insts_def, fn_insts_blocks_MEM] >>
-       metis_tac[MEM_EL]) >>
-    `(EL n h).po_inst.inst_outputs = []` by
-      (drule o1_ctx_shape_instructions_wf >>
-       simp[EVERY_MEM] >> strip_tac >>
-       `inst_wf (EL n h).po_inst` by metis_tac[] >>
-       qpat_x_assum `inst_wf (EL n h).po_inst` mp_tac >>
-       qpat_assum `(EL n h).po_inst.inst_opcode = NOP`
-         (fn th => simp[inst_wf_def, th])) >>
-    drule_all ptr_tagged_chrono_step_nop >> strip_tac >>
-    drule_all ptr_dalloca_nop_observation >> strip_tac >>
-    `ptr_dalloca_ghost_sample lo (dyn_floor C vs) FEMPTY snapshot2
-      (\token aid. F) (EL (SUC n) h) (EL q ht)` by
-      (mp_tac (Q.INST [`a` |-> `EL n h`, `b` |-> `EL (SUC n) h`,
-        `at` |-> `EL q ht`, `births` |-> `snapshot2`,
-        `registry` |-> `FEMPTY : (num,ptr_ledger_activation) fmap`,
-        `live` |-> `\token aid. F`, `dyn` |-> `dyn_floor C vs`]
-        ptr_dalloca_nop_ghost_sample) >>
-       (impl_tac >- asm_rewrite_tac[]) >>
-       disch_then (fn th => MATCH_MP_TAC (iffLR th)) >>
-       first_assum ACCEPT_TAC) >>
-    `ptr_dalloca_ghost_sample lo (dyn_floor C vs) FEMPTY nextsnapshot2
-      (\token aid. F) (EL (SUC n) h) (EL q ht)` by
-      (qpat_assum `ptr_dalloca_ghost_sample lo (dyn_floor C vs) FEMPTY snapshot2
-         (\token aid. F) (EL (SUC n) h) (EL q ht)` mp_tac >>
-       POP_ASSUM_LIST (K ALL_TAC) >>
-       simp[ptr_dalloca_ghost_sample_def, ptr_dalloca_ghost_compare_def] >>
-       strip_tac >> first_assum ACCEPT_TAC) >>
-    `q = 0 \/ EL (q-1) done < SUC n` by decide_tac >>
-    `SUC n <= EL q (done ++ [LENGTH h - 1])` by
-      (qpat_assum `SUC n < LENGTH h` mp_tac >>
-       qpat_assum `q <= LENGTH done` mp_tac >>
-       qpat_assum `q = LENGTH done \/ n < EL q done` mp_tac >>
-       POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
-       Cases_on `q = LENGTH done` >> fs[EL_APPEND_EQN] >> decide_tac) >>
-    qpat_assum `!r. r <= LENGTH done /\ _ ==> _`
-      (qspec_then `q` mp_tac) >>
-    (impl_tac >- asm_rewrite_tac[]) >>
-    disch_then (qspecl_then [`nextsnapshot0`,`nextsnapshot1`,`nextsnapshot2`,
-      `nextsnapshot3`,`nextsnapshot4`,`nextsnapshot5`,`nextsnapshot6`] mp_tac) >>
-    (impl_tac >- fs[]) >> disch_tac >>
-    map_every qx_gen_tac [`post_ts`,`post_rw`,`post_births`,`post_PT`,
-      `post_TG`,`post_saved`,`post_entries`] >>
-    qpat_assum `EL (SUC n) H = (nextsnapshot0,nextsnapshot1,nextsnapshot2,
-      nextsnapshot3,nextsnapshot4,nextsnapshot5,nextsnapshot6)`
-      (fn th => rewrite_tac[th, pairTheory.PAIR_EQ]) >>
-    disch_then (map_every SUBST_ALL_TAC o map SYM o CONJUNCTS) >>
-    qpat_assum `LIST_REL _ (ZIP (snapshot5,(EL n h).po_stack))
-      (EL q ht).po_stack` mp_tac >>
-    qpat_assum `!u tok id rb sz pos ix.
-      ~in_revert_forward (EL (SUC n) h).po_fn (EL (SUC n) h).po_state /\ _ ==> _`
-      mp_tac >>
-    qpat_assum `ptr_dalloca_ghost_sample lo (dyn_floor C vs) FEMPTY nextsnapshot2
-      (\token aid. F) (EL (SUC n) h) (EL q ht)` mp_tac >>
-    qpat_assum `!v site. FLOOKUP (EL q ht).po_prov v = SOME site ==> _` mp_tac >>
-    qpat_assum `!v site. FLOOKUP snapshot4 v = NONE /\ _ ==> _` mp_tac >>
-    qpat_assum `!k site. k < LENGTH (EL n h).po_params ==> _` mp_tac >>
-    qpat_assum `LENGTH snapshot3 = LENGTH (EL n h).po_params` mp_tac >>
-    qpat_assum `LENGTH (EL n h).po_params = LENGTH (EL q ht).po_params` mp_tac >>
-    qpat_assum `LENGTH snapshot5 = LENGTH (EL n h).po_stack` mp_tac >>
-    qpat_assum `nextsnapshot3 = snapshot3` mp_tac >>
-    qpat_assum `nextsnapshot4 = snapshot4` mp_tac >>
-    qpat_assum `nextsnapshot5 = snapshot5` mp_tac >>
-    qpat_assum `(EL (SUC n) h).po_params = (EL n h).po_params` mp_tac >>
-    qpat_assum `(EL (SUC n) h).po_prov = (EL n h).po_prov` mp_tac >>
-    qpat_assum `(EL (SUC n) h).po_taint = (EL n h).po_taint` mp_tac >>
-    qpat_assum `(EL (SUC n) h).po_stack = (EL n h).po_stack` mp_tac >>
-    qpat_assum `(EL (SUC n) h).po_state = _` mp_tac >>
-    POP_ASSUM_LIST (K ALL_TAC) >> rpt disch_tac >> gvs[] >>
-    map_every qx_gen_tac [`owned_v`,`owned_token`,`owned_id`,`owned_base`,
-      `owned_size`,`owned_pos`,`owned_ix`] >>
-    qpat_assum `!u tok id rb sz pos ix. _`
-      (qspecl_then [`owned_v`,`owned_token`,`owned_id`,`owned_base`,
-        `owned_size`,`owned_pos`,`owned_ix`] mp_tac) >> simp[ADD_COMM])
-  >>
+    `n < LENGTH h - 1` by decide_tac >>
+    drule ptr_structural_trace_departures >> strip_tac >> fs[rich_listTheory.MEM_COUNT_LIST]) >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `SUC q < LENGTH ht` by fs[ptr_paired_samples_def, ptr_sample_list_def] >>
   `ptr_chrono_step C' (EL q ht) (EL (SUC q) ht)` by
@@ -430,7 +339,7 @@ Proof
   `SUC q <= LENGTH done` by decide_tac >>
   `EL q done < SUC n` by simp[] >>
   `SUC n <= EL (SUC q) (done ++ [LENGTH h - 1])` by
-    (drule ptr_structural_trace_nop_interval >>
+    (drule ptr_structural_trace_departure_successor >>
      disch_then (qspec_then `q` mp_tac) >> simp[]) >>
   qpat_assum `!r. r <= LENGTH done /\ _ ==> _`
     (qspec_then `SUC q` mp_tac) >>

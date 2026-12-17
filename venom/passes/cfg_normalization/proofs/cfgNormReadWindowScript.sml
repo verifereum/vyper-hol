@@ -6,7 +6,7 @@ Ancestors
 Triviality cfg_norm_window_inst_kept:
   i < LENGTH bb.bb_instructions /\
   (pure_decode_opcode (EL i bb.bb_instructions).inst_opcode \/
-   MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+   MEM (EL i bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
   EL i (supply_block_image pred target split repls bb).bb_instructions =
     EL i bb.bb_instructions
 Proof

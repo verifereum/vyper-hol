@@ -166,7 +166,7 @@ QED
 
 Triviality inl_decode_step_shrinks:
   (pure_decode_opcode inst.inst_opcode \/
-   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   inst_wf inst /\ execution_equiv discarded s t /\
   (!v. MEM (Var v) inst.inst_operands ==> v NOTIN discarded) /\
   step_inst_base inst s = OK s' ==>
@@ -174,6 +174,8 @@ Triviality inl_decode_step_shrinks:
     execution_equiv (discarded DIFF set inst.inst_outputs) s' t'
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  Cases_on `inst.inst_opcode = NOP`
+  >- gvs[step_inst_base_opcode_eqs, inst_wf_def] >>
   `?t'. step_inst_base inst t = OK t' /\ execution_equiv discarded s' t'` by
     (irule read_window_step_execution_equiv >> simp[] >> qexists_tac `s` >> simp[]) >>
   pop_assum strip_assume_tac >>

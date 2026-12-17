@@ -155,7 +155,8 @@ Triviality decode_opcode_ftrace_step:
   ~is_terminator i.inst_opcode /\ ev_step orc p d fuel C i s = OK u
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule decodeStopReachTheory.decode_opcode_silent >>
+  mp_tac (Q.INST [`op` |-> `i.inst_opcode`] decodeStopReachTheory.decode_opcode_silent) >>
+  impl_tac >- metis_tac[] >>
   simp[ev_step_def]
 QED
 

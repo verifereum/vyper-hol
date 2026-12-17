@@ -50,7 +50,7 @@ QED
 
 Triviality decode_window_outputs_distinct:
   inst_wf i /\ (pure_decode_opcode i.inst_opcode \/
-    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==> ALL_DISTINCT i.inst_outputs
+    MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==> ALL_DISTINCT i.inst_outputs
 Proof
   simp[pure_decode_opcode_def, operand_only_opcode_def] >> strip_tac >>
   gvs[inst_wf_def, LENGTH_EQ_NUM_compute]
@@ -202,6 +202,14 @@ Proof
   simp[]
 QED
 
+Triviality rf_rename_empty_nop:
+  rf_local_step V f g i i' /\
+  i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [] ==>
+  i'.inst_opcode = NOP /\ i'.inst_operands = [] /\ i'.inst_outputs = []
+Proof
+  simp[rf_local_step_def]
+QED
+
 Triviality rf_read_window_anchored:
   LENGTH ys = LENGTH xs /\ (!i. i < a ==> (EL i xs).inst_opcode = PHI) /\
   (!i. a <= i /\ i < LENGTH xs ==>
@@ -223,11 +231,15 @@ Proof
   simp[read_window_anchored_def] >> conj_tac >- fs[] >>
   rpt gen_tac >> strip_tac >>
   `a <= p /\ p < LENGTH xs` by decide_tac >>
-  `pure_decode_opcode (EL p xs).inst_opcode \/ (EL p xs).inst_opcode = ASSERT`
-    by metis_tac[] >>
+  Q.SUBGOAL_THEN
+    `pure_decode_opcode (EL p xs).inst_opcode \/ (EL p xs).inst_opcode = ASSERT \/
+     ((EL p xs).inst_opcode = NOP /\ (EL p xs).inst_operands = [] /\
+      (EL p xs).inst_outputs = [])` assume_tac
+  >- metis_tac[] >>
+  `rf_local_step V (names p) (names (SUC p)) (EL p xs) (EL p ys)` by metis_tac[] >>
+  conj_tac >- metis_tac[rf_rename_empty_nop] >>
   gen_tac >> strip_tac >>
   `(EL p xs).inst_opcode <> PHI` by (fs[] >> metis_tac[read_window_opcode]) >>
-  `rf_local_step V (names p) (names (SUC p)) (EL p xs) (EL p ys)` by metis_tac[] >>
   drule_all rf_rename_operand >>
   disch_then (mp_tac o Q.SPEC `v`) >> simp[] >>
   disch_then (qx_choose_then `source_var` strip_assume_tac) >>
@@ -367,7 +379,7 @@ QED
 
 Triviality rf_decode_step_effect:
   inst_wf i /\
-  (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+  (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   i'.inst_opcode = i.inst_opcode /\ i'.inst_outputs = MAP rename i.inst_outputs /\
   LIST_REL (\op op'. eval_operand op u = eval_operand op' t)
     i.inst_operands i'.inst_operands /\ u.vs_memory = t.vs_memory /\
@@ -488,7 +500,7 @@ Proof
       metis_tac[LESS_EQ_REFL] >>
       drule_all rf_live_read_row >> strip_tac >>
       SUBGOAL_THEN ``pure_decode_opcode i.inst_opcode \/
-        MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]`` assume_tac
+        MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]`` assume_tac
       >- (simp[] >> metis_tac[]) >>
       `ALL_DISTINCT i.inst_outputs` by (irule decode_window_outputs_distinct >> simp[]) >>
       mp_tac (Q.INST [`rename` |-> `names (SUC k)`, `i` |-> `i`,
@@ -503,7 +515,7 @@ Proof
         (Q.X_CHOOSE_THEN `t1` (map_every assume_tac o CONJUNCTS))
       >- metis_tac[] >>
       conj_tac >- decide_tac >>
-      conj_tac >- metis_tac[] >>
+      conj_tac >- metis_tac[rf_rename_empty_nop] >>
       qexists_tac `t1` >> asm_rewrite_tac[] >>
       `SUC k + remaining = k + SUC remaining /\ a <= SUC k /\
        SUC k + remaining <= LENGTH ys` by decide_tac >>

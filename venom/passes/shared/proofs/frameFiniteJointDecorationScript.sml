@@ -14,7 +14,9 @@ End
 Theorem joint_segment_decode_window:
   (!i s fuel t.
     (MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/ pure_decode_opcode i.inst_opcode \/
-     i.inst_opcode = ASSERT) /\ step_inst fuel C i s = OK t /\ P s ==>
+     i.inst_opcode = ASSERT \/
+     i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []) /\
+    step_inst fuel C i s = OK t /\ P s ==>
     P (t with vs_inst_idx := SUC s.vs_inst_idx)) ==>
   !path q.
     joint_segment C q path (JointConfig estk ePG eG etn ef ei es eoms eom ehs eh) /\
@@ -27,7 +29,8 @@ Theorem joint_segment_decode_window:
              lookup_block s.vs_current_bb fn.fn_blocks = SOME b) /\
           pure_decode_run (TAKE n (DROP s.vs_inst_idx bb.bb_instructions)) s)) ==>
     (MEM ei.inst_opcode [MLOAD; ILOAD; SHA3] \/ pure_decode_opcode ei.inst_opcode \/
-     ei.inst_opcode = ASSERT) /\ P es
+     ei.inst_opcode = ASSERT \/
+     ei.inst_opcode = NOP /\ ei.inst_operands = [] /\ ei.inst_outputs = []) /\ P es
 Proof
   strip_tac >> Induct
   >- (gen_tac >> simp[joint_segment_def] >>

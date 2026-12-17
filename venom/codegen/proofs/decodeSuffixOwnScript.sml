@@ -28,7 +28,8 @@ Theorem decode_suffix_frame_step_own[local]:
     u a ra pc_ret rest mem0 /\
   sym_frame_inv_own lo p env own unit.cu_context cpl fn ret srest labs ps a ss /\
   k < LENGTH bb.bb_instructions /\ EL k bb.bb_instructions = inst /\
-  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+  (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = []) /\
   code_labels_agree p lo /\ asm_static_wf p /\
   (if allow_own then label_flow_own_ok unit.cu_context else label_flow_ok unit.cu_context) /\
   sym_unit_static_ok unit /\ (!l. MEM (AsmDataHeader l) p ==> l IN FDOM env) /\

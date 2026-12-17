@@ -527,6 +527,25 @@ Proof
   unabbrev_all_tac >> metis_tac[]
 QED
 
+Triviality sue_expand_no_operands:
+  i.inst_operands = [] ==> sue_expand_inst_supply dfg s i = ([i],s)
+Proof
+  Cases_on `i` >>
+  simp[sue_expand_inst_supply_def, sue_expand_ops_supply_def, python_stack_operands_def] >>
+  rpt strip_tac >> Cases_on `sue_should_skip o'` >>
+  simp[instruction_component_equality]
+QED
+
+Triviality sue_empty_nop_segment:
+  sue_block_seg_rel dfg s fn' i seg /\ i.inst_opcode = NOP /\
+  i.inst_operands = [] ==> seg = [i]
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  fs[sue_block_seg_rel_def, is_terminator_def] >>
+  qpat_x_assum `sue_expand_inst_supply dfg si i = (out,sj)` mp_tac >>
+  simp[sue_expand_no_operands] >> strip_tac >> gvs[]
+QED
+
 Triviality sue_segment_opcode:
   LIST_REL (sue_block_seg_rel dfg s fn') xs segs /\
   ir_supply_inst_ok s /\ i < LENGTH xs /\ h < LENGTH (EL i segs) ==>
@@ -590,6 +609,15 @@ Proof
     (unabbrev_all_tac >> metis_tac[sue_segment_end_before]) >>
   qpat_x_assum `!u. k < u /\ u <= m ==> _` (mp_tac o Q.SPEC `i`) >>
   impl_tac >- simp[] >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `(EL i xs).inst_opcode = NOP`
+  >- (`(EL i xs).inst_operands = [] /\ (EL i xs).inst_outputs = []` by
+        fs[pure_decode_opcode_def, operand_only_opcode_def] >>
+      `sue_block_seg_rel dfg s fn' (EL i xs) (EL i segs)` by metis_tac[LIST_REL_EL_EQN] >>
+      `EL i segs = [EL i xs]` by metis_tac[sue_empty_nop_segment] >>
+      `j = 0` by fs[] >>
+      `EL p (FLAT segs) = EL i xs` by
+        metis_tac[sue_segment_offset_el, EL, HD] >>
+      simp[]) >>
   conj_tac
   >- (`pure_decode_opcode ASSIGN` by simp[pure_decode_opcode_def, operand_only_opcode_def] >>
       metis_tac[sue_segment_opcode]) >>
@@ -758,6 +786,16 @@ Proof
   rename1 `pure_decode_run (inst::xs) u` >>
   rename1 `sue_state_rel P u target` >>
   rename1 `sue_block_seg_rel dfg s fn' inst seg` >>
+  Cases_on `inst.inst_opcode = NOP`
+  >- (`inst.inst_operands = [] /\ inst.inst_outputs = [] /\
+        pure_decode_run xs (u with vs_inst_idx := SUC u.vs_inst_idx)` by
+        (qpat_assum `pure_decode_run (inst::xs) u` (mp_tac o ONCE_REWRITE_RULE [pure_decode_run_def]) >>
+         simp[decode_fault_at_def, pure_decode_opcode_def, operand_only_opcode_def, step_inst_base_opcode_eqs]) >>
+      `seg = [inst]` by metis_tac[sue_empty_nop_segment] >>
+      simp[Once pure_decode_run_def, decode_fault_at_def, step_inst_base_opcode_eqs] >>
+      first_x_assum irule >> simp[] >>
+      qexists_tac `u with vs_inst_idx := SUC u.vs_inst_idx` >>
+      fs[sue_state_rel_def]) >>
   Q.SUBGOAL_THEN `pure_decode_opcode inst.inst_opcode \/
     MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]` assume_tac
   >- (qpat_assum `pure_decode_run (inst::xs) u`
