@@ -181,14 +181,18 @@ Theorem inv_lookup_normalized_observation_oracle:
     sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
     (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
     sS.vs_initial_fmp = sT.vs_initial_fmp /\
-    ?source_extra target_extra.
-      LENGTH source_extra =
-        LENGTH (FILTER (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost) /\
-      LENGTH target_extra =
-        LENGTH (FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre) /\
-      sS.vs_requests ++ source_extra = sT.vs_requests ++ target_extra /\
-      DROP (LENGTH source_extra) sS.vs_outcomes =
-        DROP (LENGTH target_extra) sT.vs_outcomes) \/
+    ((?extra.
+       FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre = [] /\
+       LENGTH extra =
+         LENGTH (FILTER (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost) /\
+       sT.vs_requests = sS.vs_requests ++ extra /\
+       sT.vs_outcomes = DROP (LENGTH extra) sS.vs_outcomes) \/
+     (?extra.
+       FILTER (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost = [] /\
+       LENGTH extra =
+         LENGTH (FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre) /\
+       sS.vs_requests = sT.vs_requests ++ extra /\
+       sS.vs_outcomes = DROP (LENGTH extra) sT.vs_outcomes))) \/
   (?done create rest sH.
     srcpre = done ++ create::rest /\
     inv_ev_ftrace orc p d ctx done s0 sH /\
@@ -213,11 +217,30 @@ Theorem inv_lookup_scheduled_observation_oracle:
   s0.vs_inst_idx = LENGTH pseudos /\ ~s0.vs_call_ctx.cc_static /\
   inv_ev_ftrace orc p d ctx scheduled s0 sT /\
   inv_memory_observation obs.inst_opcode ==>
-  ?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
-    sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
-    (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
-    sS.vs_initial_fmp = sT.vs_initial_fmp /\
-    sS.vs_outcomes = sT.vs_outcomes /\ sS.vs_requests = sT.vs_requests
+  ?originals.
+    MAP (\i. i.inst_id) originals = MAP (\i. i.inst_id) scheduled /\
+    ((?sS. inv_ev_prefix orc p d ctx bb (LENGTH srcpre) s0 sS /\
+        sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
+        (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
+        sS.vs_initial_fmp = sT.vs_initial_fmp /\
+        ((?extra.
+           FILTER (\i. ~MEM i originals /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre = [] /\
+           LENGTH extra =
+             LENGTH (FILTER (\i. MEM i originals /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost) /\
+           sT.vs_requests = sS.vs_requests ++ extra /\
+           sT.vs_outcomes = DROP (LENGTH extra) sS.vs_outcomes) \/
+         (?extra.
+           FILTER (\i. MEM i originals /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost = [] /\
+           LENGTH extra =
+             LENGTH (FILTER (\i. ~MEM i originals /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre) /\
+           sS.vs_requests = sT.vs_requests ++ extra /\
+           sS.vs_outcomes = DROP (LENGTH extra) sT.vs_outcomes))) \/
+      (?done create rest sH.
+        srcpre = done ++ create::rest /\
+        inv_ev_ftrace orc p d ctx done s0 sH /\
+        MEM create.inst_opcode [CREATE; CREATE2] /\
+        ev_step orc p d 0 ctx create sH =
+          Abort ExHalt_abort (halt_state (set_returndata [] sH))))
 Proof
   strip_tac >>
   `FILTER (\i. is_pseudo i.inst_opcode) bb.bb_instructions = pseudos /\
@@ -253,8 +276,8 @@ Proof
     (asm_rewrite_tac[MAP_APPEND, MAP] >> metis_tac[APPEND_ASSOC, APPEND]) >>
   qpat_x_assum `!x y. _` kall_tac >>
   qpat_x_assum `!x y. _` kall_tac >>
-  irule inv_lookup_normalized_observation_oracle >>
-  simp[] >> qexists_tac `bb'` >> qexists_tac `originals` >>
-  goal_assum (drule_at Any) >> simp[MAP_APPEND] >>
-  metis_tac[]
+  qexists_tac `originals` >> conj_tac >- first_assum ACCEPT_TAC >>
+  mp_tac (Q.INST [`consumed` |-> `originals`]
+    inv_lookup_normalized_observation_oracle) >>
+  simp[APPEND_ASSOC]
 QED

@@ -3,7 +3,7 @@ Ancestors
   dftGasInvExtraction dftCreateHaltBlockFacts dftCreateHaltBlockProbe
   dftGasInvSSAProbe dftGasInvFlexibleTrace dftGasInvPrefixRun
   dftGasInvCrossingProbe dftRunRel dftGasOracleDefs venomExecSemantics
-  venomInst venomState dftDefs list sorting words
+  venomInst venomState venomCallOracleDefs extCallOracle dftDefs list sorting words
 Libs
   wordsLib
 
@@ -74,14 +74,18 @@ val new_statement = ``
     sS.vs_inst_idx = LENGTH pseudos + LENGTH srcpre /\
     (!op. MEM op obs.inst_operands ==> eval_operand op sS = eval_operand op sT) /\
     sS.vs_initial_fmp = sT.vs_initial_fmp /\
-    ?source_extra target_extra.
-      LENGTH source_extra =
-        LENGTH (FILTER (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost) /\
-      LENGTH target_extra =
-        LENGTH (FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre) /\
-      sS.vs_requests ++ source_extra = sT.vs_requests ++ target_extra /\
-      DROP (LENGTH source_extra) sS.vs_outcomes =
-        DROP (LENGTH target_extra) sT.vs_outcomes) \/
+    ((?extra.
+       FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre = [] /\
+       LENGTH extra =
+         LENGTH (FILTER (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost) /\
+       sT.vs_requests = sS.vs_requests ++ extra /\
+       sT.vs_outcomes = DROP (LENGTH extra) sS.vs_outcomes) \/
+     (?extra.
+       FILTER (\i. MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpost = [] /\
+       LENGTH extra =
+         LENGTH (FILTER (\i. ~MEM i consumed /\ MEM i.inst_opcode [CREATE; CREATE2]) srcpre) /\
+       sS.vs_requests = sT.vs_requests ++ extra /\
+       sS.vs_outcomes = DROP (LENGTH extra) sT.vs_outcomes))) \/
   (?done create rest sH.
     srcpre = done ++ create::rest /\
     inv_ev_ftrace orc p d ctx done s0 sH /\
@@ -159,3 +163,21 @@ Proof
   rewrite_tac[inv_ev_ftrace_def] >> EVAL_TAC
 QED
 
+val earlier_request = ``venom_create_request ^initial 1w 0w 0w NONE``;
+val next_request = ``venom_create_request ^initial 0w 0w 0w NONE``;
+val first_outcome = ``failed_outcome ^next_request with co_returnData := [11w]``;
+val next_outcome = ``failed_outcome ^next_request with co_returnData := [22w]``;
+val initial_with_outcomes = ``^initial with <|
+  vs_requests := [^earlier_request];
+  vs_outcomes := [^first_outcome; ^next_outcome]|>``;
+
+Theorem probe_d_create_oracle_direction:
+  (case ev_step ^oracle [] 1 0 ^ctx (HD probe_d) ^initial_with_outcomes of
+     OK next =>
+       next.vs_requests = [^earlier_request; ^next_request] /\
+       next.vs_outcomes = [^next_outcome] /\
+       next.vs_returndata = [11w]
+   | _ => F) = T
+Proof
+  EVAL_TAC
+QED
