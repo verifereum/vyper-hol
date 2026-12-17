@@ -638,3 +638,94 @@ Proof
   fs[Abbr `t`, Abbr `u`, lookup_var_def, update_var_def, FLOOKUP_UPDATE,
      allocas_from_def, eval_operand_def, Abbr `out`]
 QED
+
+Theorem abi_decode_end_check_joint_observed:
+  compile_abi_decode_end_check (Var endpoint) (Var hi) sa = ((),sb) /\
+  fn_has_code sa sb fn /\ ~ctx_has_dalloca ctx /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\ allocas_from lo s /\
+  (^owned_decoder_state) sa s G tn /\
+  not_fresh_at sa input /\ local_ptrs_reserved ce sa /\
+  (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  not_fresh_at sa endpoint /\ not_fresh_at sa hi /\
+  lookup_var endpoint s = SOME q /\ lookup_var hi s = SOME h /\
+  FLOOKUP G endpoint = SOME (b,sz) /\
+  abi_decode_end_operand G tn (Var endpoint) (Var hi) /\
+  0 < sz /\ b <= w2n q /\ w2n q <= w2n h /\ w2n h <= b+sz /\
+  op_taint tn (Var endpoint) = {} ==>
+  ?t Gf tnf.
+    (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+       (s,G,tn) [] (OK t,Gf,tnf)) /\
+    (!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK t)) /\
+    ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
+    t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    (^owned_decoder_state) sb t Gf tnf /\
+    t.vs_memory = s.vs_memory /\ tnf.t_mem = tn.t_mem /\ allocas_from lo t /\
+    (!x. not_fresh_at sa x ==> lookup_var x t = lookup_var x s /\
+      FLOOKUP Gf x = FLOOKUP G x /\ op_taint tnf (Var x) = op_taint tn (Var x))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all (Q.INST [`D` |-> `<|d_stor := K (K {}); d_trans := K (K {});
+    d_imm := K {}; d_ret := K {}|>`] abi_decode_end_check_pass_ptr) >>
+  disch_then (qspecl_then [`fn`,`PG`]
+    (qx_choosel_then [`u`,`Gf`,`tnf`] strip_assume_tac)) >>
+  drule compile_abi_decode_end_check_fragment_shape >> strip_tac >>
+  `sa.cs_next_var <= sb.cs_next_var /\ sa.cs_next_id <= sb.cs_next_id /\
+   EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb)` by
+    (qpat_assum `compile_abi_decode_end_check _ _ _ = _` mp_tac >>
+     rpt (pop_assum kall_tac) >>
+     simp[compile_abi_decode_end_check_def, comp_bind_def, comp_ignore_bind_def,
+          emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def,
+          comp_return_def] >>
+     strip_tac >> gvs[] >>
+     simp_tac (srw_ss()) [emitted_insts_def] >>
+     pure_rewrite_tac [GSYM APPEND_ASSOC] >> simp[DROP_LENGTH_APPEND,mk_inst_def]) >>
+  `abi_decode_le_guard (Var endpoint) (Var hi) sa = ((),sb)` by
+    fs[abiDecoderGuardTheory.abi_decode_le_guard_def, compile_abi_decode_end_check_def] >>
+  `?B. bop_scalar_seq {x | not_fresh_at sa x} {Var endpoint;Var hi}
+    (emitted_insts sa sb) B` by
+    (drule abi_decode_le_guard_scalar >>
+     disch_then (qspecl_then [`{x | not_fresh_at sa x}`,`{Var endpoint;Var hi}`] mp_tac) >>
+     simp[] >> metis_tac[]) >>
+  `run_inst_seq_mem_ok (emitted_insts sa sb) s /\
+   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
+       i.inst_opcode <> GAS) (emitted_insts sa sb)` by
+    metis_tac[abi_decode_scalar_seq_mem_ok, bodyPtrBopScalarSeqTheory.bop_scalar_seq_opcodes] >>
+  `lo <= s.vs_alloca_next /\ alloca_history fn s` by fs[] >>
+  `inst_seq_ptr <|d_stor := K (K {}); d_trans := K (K {});
+      d_imm := K {}; d_ret := K {}|> lo ctx fn PG G tn
+      (emitted_insts sa sb) s Gf tnf` by
+    (irule instSeqPtrLoTheory.inst_seq_ptr_zero_to_lo >> simp[] >>
+     qexists_tac `<|d_stor := K (K {}); d_trans := K (K {});
+       d_imm := K {}; d_ret := K {}|>` >> simp[]) >>
+  qabbrev_tac `t = u with vs_inst_idx := LENGTH sb.cs_current_insts` >>
+  `!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) [] (OK t,Gf,tnf)` by
+    (gen_tac >> irule fragGasOriginPtrDeadTheory.gas_origin_ptr_path_from_no_dead >>
+     simp[Abbr `t`, NoAsms] >> irule fragGasOriginPtrLoopTheory.emitted_origin_ptr_path >>
+     simp[EVERY_CONJ] >> qexists_tac `sa` >> fs[EVERY_CONJ]) >>
+  `!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (OK t)` by
+    (rpt strip_tac >> simp[Abbr `t`, NoAsms] >>
+     irule abi_decode_finite_success_observed >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`emitted_insts sa sb`,`sa`] >>
+     fs[inst_extends_def, EVERY_CONJ, LENGTH_NIL, FILTER_EQ_NIL]) >>
+  `u.vs_allocas = s.vs_allocas /\ u.vs_current_bb = s.vs_current_bb /\
+   u.vs_halted = s.vs_halted /\ u.vs_memory = s.vs_memory /\
+   state_frame u = state_frame s` by
+    (qpat_assum `u = _` (fn th => once_rewrite_tac [th]) >>
+     simp[stateFrameTheory.state_frame_def]) >>
+  `alloca_history fn t` by
+    (irule bodyFullAbiDecodeRelativeLoadExactTheory.abi_decode_no_alloca_endpoint_history_lower >>
+     qexistsl_tac [`s`,`sa`,`sb`] >> fs[Abbr `t`, inst_extends_def, IS_PREFIX_APPEND]) >>
+  `(^owned_decoder_state) sb t Gf tnf` by
+    (irule bodyFullAbiDecodeRelativeLoadExactTheory.abi_decode_owned_scalar_frame_with_history_lower >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qexistsl_tac [`G`,`s`,`sa`,`tn`] >>
+     BETA_TAC >> rule_assum_tac BETA_RULE >> asm_rewrite_tac [] >>
+     qpat_assum `u = _` (fn th => once_rewrite_tac [th]) >>
+     fs[Abbr `t`, stateFrameTheory.state_frame_def, lookup_var_def]) >>
+  qexistsl_tac [`t`,`Gf`,`tnf`] >>
+  BETA_TAC >> rule_assum_tac BETA_RULE >> asm_rewrite_tac [] >>
+  fs[Abbr `t`, allocas_from_def, lookup_var_def] >> first_assum ACCEPT_TAC
+QED
