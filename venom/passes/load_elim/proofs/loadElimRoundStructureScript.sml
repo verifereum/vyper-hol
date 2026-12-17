@@ -3,7 +3,7 @@ Ancestors
   loadElimOriginHelpers
   loadElimDefs loadElimKeyShapeInvariant passSharedDefs passTransform
   analysisSimDefs passSimulationDefs passSimulationProps cfgDefs venomInst venomExecSemantics
-  list rich_list indexedLists ctxLookupAgreeHelpers
+  list rich_list indexedLists ctxLookupAgreeHelpers venomWf venomExecProps
 
 Theorem le_configured_inst_successors:
   le_configured_context ctx ==>
@@ -134,6 +134,28 @@ Proof
   disch_then (fn th => irule LIST_REL_mono >> irule_at Any th) >>
   rpt gen_tac >> BETA_TAC >>
   simp[load_elim_block_def, load_phi_prepend_def] >> metis_tac[]
+QED
+
+Theorem le_round_labels[simp]:
+  fn_labels (FST (load_elim_one su ctx g result original fn)) = fn_labels fn
+Proof
+  Cases_on `collect_phi_actions su (MAX (fn_max_inst_id fn) (PRE su.irs_next_inst))
+    ctx g result original fn` >>
+  PairCases_on `r` >> drule le_round_blocks >>
+  simp[LIST_REL_EL_EQN, fn_labels_def, LIST_EQ_REWRITE, EL_MAP] >>
+  metis_tac[]
+QED
+
+Theorem le_round_current_label_lookup:
+  wf_function original /\ fn_labels fn = fn_labels original /\ MEM bb fn.fn_blocks ==>
+  ?orig. lookup_block bb.bb_label original.fn_blocks = SOME orig
+Proof
+  strip_tac >>
+  `MEM bb.bb_label (fn_labels fn)` by
+    (simp[NoAsms, fn_labels_def, MEM_MAP] >> qexists_tac `bb` >> simp[]) >>
+  `MEM bb.bb_label (fn_labels original)` by metis_tac[] >>
+  fs[fn_labels_def, MEM_MAP] >>
+  metis_tac[venomExecPropsTheory.MEM_lookup_block, wf_function_def, fn_labels_def]
 QED
 
 Triviality le_round_body_successors:
