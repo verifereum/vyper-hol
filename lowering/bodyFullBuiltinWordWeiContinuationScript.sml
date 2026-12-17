@@ -51,6 +51,7 @@ Theorem as_wei_value_continuation_full_kept:
       ghost_inv_at (DF H) lo d cenv cx ee G tn u /\
       ptr_val_ok cx (BaseT (UintT 256)) w op G tn u) /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G tn /\
+      (ghost_sites_placed ctx G1 t ==> ghost_sites_placed ctx G u) /\
       u.vs_memory = t.vs_memory /\ tn.t_mem = tn1.t_mem)
     (\H res ee gt r. expr_exit res r /\ halt_exit H cx ee res r /\
       (ctx_has_dalloca ctx ==> !s. r = Halt s ==> allocas_below_fmp s))

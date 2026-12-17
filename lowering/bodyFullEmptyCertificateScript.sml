@@ -9,7 +9,8 @@ Ancestors
   rich_list fragGasSeqPtr instIdxIndep fragExec
   exprSimBufferEmptyExec exprSimAlloc loweringHalt list loweringStateRelDefs
   bodyFullUnwrapRun instSeqPtrLo entrySinkExtraction fragExecPtr
-  venomInst allocationPtr venomExecSemantics
+  venomInst allocationPtr venomExecSemantics gasOriginGhostSitePlacement
+  ctorCallFreeMemory ctorCallFreeRules loweringShapeDefs
 
 Theorem empty_alloc_ghost_kept_at[local]:
   !ctx func cenv cx es s sa n out t PG G tn lo.
@@ -363,6 +364,29 @@ Proof
   qexistsl_tac [`p`, `w`, `Gf`, `tnf`] >> simp[]
 QED
 
+Theorem empty_buffer_placement_opcodes[local]:
+  compile_builtin_empty_complex sz header sa = (buf,sb) ==>
+  EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+    i.inst_opcode <> PARAM /\ i.inst_opcode <> DALLOCA) (emitted_insts sa sb)
+Proof
+  strip_tac >>
+  drule_then strip_assume_tac compile_builtin_empty_complex_shape >>
+  qpat_assum `isPREFIX sa.cs_current_insts sb.cs_current_insts`
+    (strip_assume_tac o REWRITE_RULE [IS_PREFIX_APPEND]) >>
+  `state_inst_suffix (LENGTH (state_insts sa)) sb = emitted_insts sa sb` by
+    (simp[state_inst_suffix_def, state_insts_def, all_blocks_def, emitted_insts_def,
+          FLAT_APPEND, DROP_LENGTH_APPEND, APPEND_ASSOC] >>
+     PURE_REWRITE_TAC [GSYM APPEND_ASSOC, GSYM LENGTH_APPEND] >> simp[DROP_LENGTH_APPEND]) >>
+  `state_inst_suffix (LENGTH (state_insts sa)) sa = []` by
+    simp[state_inst_suffix_def, DROP_LENGTH_NIL] >>
+  qpat_assum `state_inst_suffix _ sb = _` (rewrite_tac o single o GSYM) >>
+  mp_tac (Q.INST [`P` |-> `\opc. ~is_terminator opc /\ opc <> INVOKE /\
+      opc <> PARAM /\ opc <> DALLOCA`, `prefix_len` |-> `LENGTH (state_insts sa)`,
+      `s` |-> `sa`, `sz` |-> `sz`, `bs` |-> `header`]
+    (SPEC_ALL outcomes_free_builtin_empty_complex_suffix)) >>
+  simp[mk_inst_def, is_terminator_def]
+QED
+
 Theorem empty_buffer_origin_full_kept:
   !H0 DF lo d ctx func cenv cx es sa sb buf sz header s t PG G tn st0.
     compile_builtin_empty_complex sz header sa = (buf,sb) /\
@@ -387,6 +411,7 @@ Theorem empty_buffer_origin_full_kept:
       (!a. w2n w <= a /\ a < w2n w+(if header then 32 else sz) ==>
         a NOTIN tnf.t_mem) /\
       (!i. i < s.vs_alloca_next /\ i IN tnf.t_mem ==> i IN tn.t_mem) /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t) /\
       ~t.vs_halted /\ t.vs_current_bb = sb.cs_current_bb /\
       s.vs_alloca_next <= t.vs_alloca_next /\
       alloca_history func (t with vs_inst_idx := LENGTH sb.cs_current_insts) /\
@@ -401,6 +426,16 @@ Proof
   rpt gen_tac >> strip_tac >>
   drule_all empty_buffer_uniform_run_kept >>
   disch_then (qspecl_then [`PG`, `G`, `tn`] strip_assume_tac) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t` by
+    (strip_tac >>
+     `alloca_inv s` by (drule_then strip_assume_tac stmt_state_rel_local_ptrs_alloca >> simp[]) >>
+     drule_then assume_tac empty_buffer_placement_opcodes >>
+     qpat_assum `!D lo. _ ==> inst_seq_ptr _ _ _ _ _ _ _ _ _ _ _`
+       (qspecl_then [`ARB`,`0`] mp_tac) >>
+     (impl_tac >- simp[allocas_from_def]) >>
+     disch_then (fn path => irule (MATCH_MP
+       (REWRITE_RULE [GSYM AND_IMP_INTRO] (SPEC_ALL inst_seq_ptr_ghost_sites_placed)) path)) >>
+     fs[EVERY_MEM]) >>
   qexistsl_tac [`p`, `w`, `Gf`, `tnf`] >> simp[] >>
   conj_tac >- suspend "history" >>
   rpt strip_tac >>

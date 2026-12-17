@@ -4,7 +4,7 @@ Ancestors
   bodyFullPreds bodySimFull bodyFullGhostFrame exprSimWordBuiltins exprSimHypsDefs
   exprSimUnopProps exprSimUnopCompose gasOutcomeFullCompose
   gasShadowCompileStmtHelpers gasExemptCert vyperStorageTrace exprSimDefs
-  fragGasSeqPtr fragGasOriginPtr exprSimSource
+  fragGasSeqPtr fragGasOriginPtr gasOriginGhostSitePlacement exprSimSource
   decoderGhostFramePtr lowerDloadPtrScalar ptrDisciplineEmptyTaint
   emitHelperProps emitHelper compileEnv fragExec venomInst venomState exprLowering
   finite_map venomExecSemantics builtinSimple vyperValueOperation valueEncoding vyperInterpreter vyperContext
@@ -56,6 +56,7 @@ Theorem word_not_typed_suffix[local]:
   ?v' t G' tn'.
     unop_result cx ann Not tys v es = INL v' /\
     alloca_history func t /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es t) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
@@ -177,6 +178,15 @@ Proof
     (simp[Abbr `z`, Abbr `u`, update_var_def,
        ptrDisciplineTheory.allocas_below_fmp_def] >>
      metis_tac[ptrDisciplineTheory.allocas_below_fmp_def]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx (step_prov PG G inst u) z` by
+    (simp[Abbr `z`] >> strip_tac >>
+     `step_inst_base inst s = OK u` by simp[Abbr `inst`, Abbr `u`] >>
+     `inst.inst_opcode <> INVOKE /\ inst.inst_opcode <> PARAM /\
+      inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> DALLOCA` by
+       (qpat_assum `k = ISZERO \/ _` strip_assume_tac >>
+        simp[Abbr `inst`, mk_inst_def]) >>
+     irule ghost_sites_placed_step_base_no_alloca >>
+     asm_rewrite_tac[] >> qexists_tac `s` >> asm_rewrite_tac[]) >>
   qexistsl_tac [`v'`, `z`, `step_prov PG G inst u`,
     `step_taint inst s u tn`] >> simp[] >>
   conj_tac
@@ -422,6 +432,8 @@ Resume word_not_sim_full[suffix]:
     [`tys` |-> `[expr_type e]`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`,
      `DF` |-> `DF`, `st0` |-> `st0`, `PG` |-> `PG`]) >>
   disch_then (qspecl_then [`shadow_ctx`, `e`, `PG`] strip_assume_tac) >>
+  `ghost_sites_placed ctx G' t'` by
+    (qpat_assum `ghost_sites_placed ctx G1 t ==> _` (drule_then ACCEPT_TAC)) >>
   irule gas_outcome_full_mods_pure >> simp[] >>
   qexistsl [`G'`,`mid`,`INL v'`,`t'`,`tn'`] >> simp[unop_result_gas_obs] >>
   qx_gen_tac `H` >> strip_tac >> simp[] >>

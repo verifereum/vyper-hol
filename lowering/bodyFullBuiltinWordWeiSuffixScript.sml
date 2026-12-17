@@ -4,7 +4,7 @@ Ancestors
   bodyPtrWordBuiltinsScaling bodyPtrWordBuiltinsScalingSteps
   bodyPtrWordBuiltinsScalarSequence ptrDiscipline ptrSafeRun venomInst
   instSeqPtrLo bodyFullGhostFrame freshWrites
-  exprSimWordBuiltins fragGasSeqPtr fragGasEmitCtrl bodySimFull
+  exprSimWordBuiltins fragGasSeqPtr fragGasEmitCtrl bodySimFull gasOriginGhostSitePlacement
   finite_map pred_set list fragExec fragExecMem unitTransformDefs memSafeRun contextCodegenRel codegenRel
   venomExecSemantics venomState exprLoweringProps
 
@@ -173,6 +173,7 @@ Theorem as_wei_value_success_origin:
   ?G' tn'.
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) []
       (OK (t with vs_inst_idx := LENGTH sb.cs_current_insts),G',tn')) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t) /\
     op_prov G' op = NONE /\ op_taint tn' op = {} /\
     tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
     tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
@@ -182,7 +183,24 @@ Proof
   strip_tac >> drule_all as_wei_value_canonical_ghosts >>
   disch_then (qspecl_then [`fn`, `PG`] strip_assume_tac) >>
   qexistsl_tac [`G'`, `tn'`] >>
-  reverse conj_tac >- metis_tac[] >> gen_tac >>
+  reverse conj_tac >-
+    (reverse conj_tac >- metis_tac[] >>
+     strip_tac >>
+     qpat_assum `!D. inst_seq_ptr D lo ctx fn PG G tn _ s G' tn'`
+       (qspec_then `ARB` (fn path => irule (MATCH_MP
+         (REWRITE_RULE [GSYM AND_IMP_INTRO] (SPEC_ALL inst_seq_ptr_ghost_sites_placed)) path))) >>
+     simp[] >>
+     Cases_on `denomination_multiplier dn = 1`
+     >- (gvs[] >> drule word_scale_identity >> simp[]) >>
+     drule_all word_scale_emitted_shape >> strip_tac >>
+     fs[EVERY_MEM] >>
+     `!i. MEM i (emitted_insts sa sb) ==>
+          i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA /\ i.inst_opcode <> PARAM` by
+       (rpt strip_tac >>
+        qpat_assum `!i. MEM i _ ==> (i.inst_opcode = MUL \/ _) /\ _`
+          (drule_then strip_assume_tac) >> fs[MEM]) >>
+     simp[] >> metis_tac[]) >>
+  gen_tac >>
   drule_all word_scale_current_block >> strip_tac >>
   drule_all word_scale_code_prefix >> strip_tac >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
@@ -254,6 +272,7 @@ Theorem as_wei_value_success_full_kept:
   ghost_kept_at lo cenv es0 sc G0 tn0 s0 G tn /\
   run_inst_seq (emitted_insts sa sb) s = OK t ==>
   ?G' tn'.
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t) /\
     op_prov G' op = NONE /\ op_taint tn' op = {} /\
     ghost_kept_at lo cenv es0 sc G0 tn0 s0 G' tn' /\
     t = s with vs_vars := t.vs_vars /\ tn'.t_mem = tn.t_mem /\
