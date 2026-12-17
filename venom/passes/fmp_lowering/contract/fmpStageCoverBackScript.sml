@@ -16,11 +16,29 @@ Theory fmpStageCoverBack
 Ancestors
   fmpStageOpBase fmpStageRel o1PassContract ptrDiscipline contextCodegenRel
   o2UnitShapeDefs o2UnitShapeProps unitTransformDefs passSimulationDefs venomExecSemantics venomState venomInst
-  simplifyCfgAvailability o1ContractSimplifyCfgSrcFrame
+  simplifyCfgAvailability o1ContractSimplifyCfgSrcFrame o2PassContract ptrSafeRun
   finite_map words list venomWf venomWfProps
   makeSsaCurrentLockstep makeSsaCurrentPhiBatchRuntime analysisSimProofsBase
   venomExecProofs rich_list
   fmpStageCallArity fmpStageCoverBackParam fmpStageCoverBackKeptOps
+
+Theorem fmp_frame_src_defined:
+  o1_ctx_shape_at shape C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  fn_defs_reach_uses fn /\ frame_reachable vs C stk PG G tn fn inst s /\
+  inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
+  IS_SOME (lookup_var v s)
+Proof
+  strip_tac >>
+  `!f. MEM f C.ctx_functions ==> wf_function f /\ fn_inst_wf f` by
+    (qpat_x_assum `o1_ctx_shape_at _ _` mp_tac >> Cases_on `shape` >>
+     simp[o1_ctx_shape_at_def, o1_ctx_shape_def, o1_fn_shape_at_def,
+          o1_fn_shape_def, EVERY_MEM]) >>
+  `!nm f. lookup_function nm C.ctx_functions = SOME f ==> wf_function f` by
+    metis_tac[lookup_function_MEM] >>
+  drule frame_reachable_functions_member >> strip_tac >>
+  drule_all scfg_frame_reachable_entry_root >> strip_tac >>
+  irule scfg_frame_operand_defined >> metis_tac[]
+QED
 
 Theorem fmp_stage_src_defined:
   fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
@@ -30,14 +48,11 @@ Theorem fmp_stage_src_defined:
 Proof
   strip_tac >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
-  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-   !nm f. lookup_function nm C.ctx_functions = SOME f ==> wf_function f` by
-    (fs[fmp_stage_ctx_def, o1_run_state_ok_def, o1_initial_state_ok_def,
-        o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
-     metis_tac[lookup_function_MEM]) >>
-  drule_all scfg_frame_reachable_entry_root >> strip_tac >>
-  irule scfg_frame_operand_defined >>
-  fs[o1_fn_shape_def, make_ssa_input_ok_def] >> metis_tac[]
+  `o1_ctx_shape_at ShapeO1 C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+   fn_defs_reach_uses fn` by
+    fs[fmp_stage_ctx_def, o1_run_state_ok_def, o1_initial_state_ok_def,
+       make_ssa_input_ok_def] >>
+  irule fmp_frame_src_defined >> metis_tac[]
 QED
 
 (* Why it holds: the target steps the same inst, so shape errors match;
