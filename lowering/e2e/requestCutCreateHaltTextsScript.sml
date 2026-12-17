@@ -16,7 +16,7 @@ Ancestors
   fnBlockBodySteps codegenSymRel asmSymSem asmOptimizer asmSymBridge asmSymPc
   deepInstSim venomRunBounded codegenRequestPrefix jointRequestCut asmSem
   asmOptMergeJumpdests dftGasInvFlexibleTrace dftRunRel
-  decodeReadProtected createSizeExit
+  decodeReadProtected createSizeExit dftFinitePacket dftGasFromListTraceDefs
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -1438,4 +1438,53 @@ val () = if List.all (fn c => is_const (fst (strip_comb c)))
                ``sym_protected_within P p env own h k ss``,
                ``oversized_create_abort c r``, ``inst_create_size_ok i v``,
                ``create_halt_exempt M fn u``]
+         then () else raise Fail "a named relation is not a constant";
+
+(* ===== Round 17: focus-route gas agreement before the stop =====
+   Under the reserved mask, at a trace state before the packet's stop where
+   the memory fact fails, the oracle agrees with the readings left at every
+   GAS ahead up to the first INVOKE: the first conjunct of
+   reserved_gas_agree_budget, at the earlier state. *)
+val focus_trace_gas_agree_text = ``
+  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
+    (JointConfig stk PG G tn fn inst s oms om hs h) raw_slots sites unused /\
+  FLOOKUP blocks (p,d) =
+    SOME (bb,bt,ps,xs,ys,sched,in_state,h0,SOME (be,hbe),pos,OK s,F,NONE) /\
+  keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))) /\
+  wkeys = FILTER (\key. MEM key keys)
+        (MAP (\i. (p,d,i.inst_id))
+          (FILTER (\i. i.inst_opcode = GAS)
+            (FST (SPLITP (\i. i.inst_opcode = INVOKE) (DROP pos ys))))) /\
+  n = MIN (LENGTH wkeys) (LENGTH unused) /\
+  resv = ZIP (TAKE n wkeys,TAKE n unused) /\
+  LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+    (MAP (ALOOKUP (obs ++ resv)) keys) raw /\
+  orc = (\key. case ALOOKUP (obs ++ ZIP (keys,raw)) key of
+                 NONE => 0w | SOME w => w) /\
+  ix < j /\
+  EL ix (dftGasFromListTraceDefs$trace_blocks [] 0 N C8 root_tf root_entry) =
+    ((p',d',inst'.inst_id),fn',inst',t) /\
+  ~lowered_mem_fact eom C8 fn' inst' t ==>
+  !bb' m.
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb' /\
+    t.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+    (EL m bb'.bb_instructions).inst_opcode = GAS /\
+    EVERY (\i. i.inst_opcode <> INVOKE)
+      (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions)) /\
+    LENGTH (FILTER (\i. i.inst_opcode = GAS)
+      (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))) <
+      LENGTH t.vs_gas_readings ==>
+    orc (p',d',(EL m bb'.bb_instructions).inst_id) =
+    case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                 (TAKE (m - t.vs_inst_idx) (DROP t.vs_inst_idx bb'.bb_instructions))))
+              t.vs_gas_readings of
+      [] => 0w
+    | r :: _ => r``;
+val () = print_text "focus trace gas agreement before the stop" focus_trace_gas_agree_text;
+val () = if List.all (fn c => is_const (fst (strip_comb c)))
+              [``dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry pk acts blocks calls ms_tab es_tab ks_tab rooted_eval p d q8 raw_slots sites unused``,
+               ``lowered_mem_fact eom C fn inst t``,
+               ``dftGasFromListTraceDefs$trace_blocks [] 0 N C f e``]
          then () else raise Fail "a named relation is not a constant";
