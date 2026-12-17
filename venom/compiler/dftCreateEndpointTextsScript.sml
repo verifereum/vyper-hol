@@ -363,6 +363,7 @@ val stop_size_predicate = ``
 ``;
 
 val halted_stop_tie = mk_imp (list_mk_conj [halt_block_facts, halted_source_facts, stop_size_predicate], ``
+  isPREFIX RQ sX.vs_requests /\
   !c.
     EL j bb'.bb_instructions = c ==>
     (c.inst_id = x.inst_id ==> F) /\
@@ -441,7 +442,9 @@ val walk_reference_at_create = ``
   (jy < j ==> ?u. step_inst_base (EL jy bb'.bb_instructions) ry = OK u) /\
   (jy = j ==>
      ry.vs_requests = RQ /\
-     eval_operand (EL 2 (EL jy bb'.bb_instructions).inst_operands) ry = SOME SZ)
+     eval_operand (EL 2 (EL jy bb'.bb_instructions).inst_operands) ry = SOME SZ) /\
+  (jy = j /\ w2n SZ <= 2 * max_code_size /\ ~ry.vs_call_ctx.cc_static ==>
+     LENGTH ry.vs_requests = k \/ ry.vs_outcomes = [])
 ``;
 
 val () =
@@ -465,3 +468,67 @@ val () = List.app (fn (name, statement) =>
           String.concatWith " " (map (fst o dest_var) (free_vars statement)) ^ "\n")))
   [("crossed_create_fields_cut", crossed_create_fields_cut),
    ("walk_reference_at_create", walk_reference_at_create)];
+
+val pinned_walk = ``
+  create_halt_run
+    (\fn i st. lowered_mem_fact eom C' fn i st /\
+       (st.vs_inst_idx = j ==>
+          st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
+    fn' bb j {}
+    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes)``;
+
+val input_request_bound = ``
+  ?fn1 i sS. ev_reachable orc s C p d fn1 i sS /\
+             LENGTH sS.vs_requests <= k /\ isPREFIX RQ sS.vs_requests``;
+
+val halted_request_bound = mk_imp (list_mk_conj [halt_block_facts, halted_source_facts, ``
+  create_halt_run
+    (\fn i st. lowered_mem_fact eom C' fn i st /\
+       (st.vs_inst_idx = j ==>
+          st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
+    fn' bb' j {}
+    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes)``],
+  input_request_bound);
+
+val create_halt_core_tie_unfrozen =
+  let
+    val (core_ante, core_concl) = dest_imp (concl (SPEC_ALL dft_create_halt_core))
+    val walk_ante = ``lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\ ^pinned_walk``
+    fun walk_var name = valOf (List.find (fn v => fst (dest_var v) = name) (free_vars pinned_walk))
+    val binders = map walk_var ["bb", "j", "RQ", "SZ"]
+    val bound = list_mk_forall (binders,
+                  mk_imp (walk_ante, input_request_bound))
+    val tie = list_mk_forall (binders,
+      mk_imp (list_mk_conj [walk_ante, ``w2n ^(walk_var "SZ") <= 2 * max_code_size``,
+                            ``k - LENGTH t.vs_requests < LENGTH t.vs_outcomes``], ``
+        ?fn1 c sr u. EL j bb.bb_instructions = c /\ MEM c.inst_opcode [CREATE; CREATE2] /\
+          ev_reachable orc s C p d fn1 c sr /\ sr.vs_requests = RQ /\
+          LENGTH sr.vs_requests = k /\ step_inst_base c sr = OK u /\
+          k < LENGTH u.vs_requests``))
+  in mk_imp (core_ante, list_mk_conj [core_concl, bound, tie]) end;
+
+val request_bound_to_slice = ``
+  (!p d fn i t. ev_reachable orc s C p d fn i t /\ LENGTH t.vs_requests <= k ==>
+     ?ws. raw_reachable source C fn i (t with vs_gas_readings := ws)) /\
+  ev_reachable orc s C p d fn1 i sS /\ LENGTH sS.vs_requests <= k /\
+  isPREFIX RQ sS.vs_requests ==>
+  ?sS'. raw_reachable source C fn1 i sS' /\ isPREFIX RQ sS'.vs_requests``;
+
+val () =
+  let
+    val (core_ante, core_concl) = dest_imp (concl (SPEC_ALL dft_create_halt_core))
+    val (ante, body) = dest_imp create_halt_core_tie_unfrozen
+  in
+    if aconv core_ante ante andalso aconv core_concl (hd (strip_conj body))
+    then () else raise Fail "Unfrozen general text changes the frozen core"
+  end;
+
+val () = List.app (fn (name, statement) =>
+  (if type_of statement = bool then () else raise Fail ("Expected a proposition: " ^ name);
+   print (name ^ " free: " ^
+          String.concatWith " " (map (fst o dest_var) (free_vars statement)) ^ "\n")))
+  [("halted_stop_tie", halted_stop_tie),
+   ("walk_reference_at_create", walk_reference_at_create),
+   ("halted_request_bound", halted_request_bound),
+   ("create_halt_core_tie_unfrozen", create_halt_core_tie_unfrozen),
+   ("request_bound_to_slice", request_bound_to_slice)];
