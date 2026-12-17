@@ -9,6 +9,7 @@ Ancestors
   decodeAbortDefs ptrSafeRun ptrDiscipline unitShapeDefs unitTransformDefs
   stateFrame bodyPtrDefs memSafeRun fragGasSeqPtr contextCodegenRel codegenRel
   venomExecSemantics venomExecProps venomInst venomState words arithmetic list rich_list finite_map
+  abiDecoderReentry abiDecoderReentryPointer abiDecoderContract compileAllocaProvenance
 
 val member_suffix = ``
   [mk_inst id0 ADD [Var parent; Var offset] [child];
@@ -241,3 +242,79 @@ Resume malformed_dynamic_member_offset_cut[exit]:
   simp[]
 QED
 Finalise malformed_dynamic_member_offset_cut
+
+Theorem malformed_dynamic_member_offset_pass:
+  compile_getelemptr_abi (Var parent) T off MLOAD (Lit 0w) (Var hi) sa = (out,sb) /\
+  fn_has_code sa sb func /\ ~s.vs_halted /\ allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  abi_decode_ptr_window G tn s parent (n2w p) (h-p) /\
+  abi_decode_end_operand G tn (Var parent) (Var hi) /\
+  FLOOKUP G parent = SOME (b,cap) /\ 0 < cap /\
+  lookup_var hi s = SOME (n2w h) /\ h < dimword (:256) /\
+  p+off+32 <= h /\ p+off+32 <= s.vs_alloca_next /\
+  abi_decoder_operand_live sa.cs_next_var (Var parent) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\
+  fresh_vars_wrt ceiling s /\ sb.cs_next_var <= ceiling.cs_next_var /\
+  p + w2n (mload (p+off) s) <= h ==>
+  ?r H z y. out = Var y /\
+    eval_operand out r = SOME (n2w (p+w2n (mload (p+off) s))) /\
+    op_taint z out = {} /\ op_prov H out = op_prov G (Var parent) /\
+    (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM y i.inst_outputs) /\
+    r = s with <|vs_vars := r.vs_vars; vs_inst_idx := LENGTH sb.cs_current_insts|> /\
+    fresh_vars_wrt ceiling r /\
+    z.t_mem = tn.t_mem /\ z.t_stor = tn.t_stor /\ z.t_trans = tn.t_trans /\ z.t_imm = tn.t_imm /\
+    (!x. not_fresh_at sa x ==> lookup_var x r = lookup_var x s /\
+       FLOOKUP H x = FLOOKUP G x /\ op_taint z (Var x) = op_taint tn (Var x)) /\
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+      (s,G,tn) [] (OK r,H,z))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `p < dimword (:256) /\ p+off < dimword (:256) /\
+   p+w2n (mload (p+off) s) < dimword (:256)` by decide_tac >>
+  `eval_operand (Var parent) s = SOME (n2w p) /\
+   eval_operand (Var hi) s = SOME (n2w h)` by fs[abi_decode_ptr_window_def, eval_operand_def] >>
+  `abi_decode_source_opcode MLOAD /\
+   abi_decoder_operand_live sa.cs_next_var (Lit 0w) /\
+   eval_operand (Lit 0w) s = SOME (n2w 0) /\
+   abi_decode_load MLOAD (n2w (0+(p+off)) : bytes32) s = n2w (w2n (mload (p+off) s))` by
+    simp[abi_decode_source_opcode_def, abi_decoder_operand_live_def, eval_operand_def,
+      abi_decode_load_def, abi_decode_source_def, w2n_n2w, LESS_MOD] >>
+  Q.SUBGOAL_THEN `?raw. run_inst_seq (emitted_insts sa sb) s = OK raw /\
+    eval_operand out raw = SOME (n2w (p+w2n (mload (p+off) s))) /\
+    fresh_vars_wrt ceiling raw` (qx_choose_then `raw` strip_assume_tac)
+  >- (drule abi_decoder_member_pointer_reentry >>
+      disch_then (drule_at (Pat `eval_operand (Var parent) s = _`)) >>
+      disch_then (qspecl_then [`0`,`w2n (mload (p+off) s)`,`ceiling`] mp_tac) >>
+      simp[] >>
+      impl_tac >- (qexists_tac `h` >> fs[AC ADD_COMM ADD_ASSOC, LESS_MOD]) >>
+      disch_then (qx_choose_then `raw` strip_assume_tac) >>
+      qexists_tac `raw` >> fs[AC ADD_COMM ADD_ASSOC]) >>
+  `not_fresh_at sa parent /\ not_fresh_at sa hi` by
+    fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def] >>
+  `abi_decode_ptr_window G tn s parent (n2w p)
+     (w2n (n2w h : bytes32) - w2n (n2w p : bytes32)) /\
+   off+32 <= w2n (n2w h : bytes32) - w2n (n2w p : bytes32) /\
+   w2n (n2w p : bytes32)+off+32 <= s.vs_alloca_next` by
+    (simp[w2n_n2w, LESS_MOD] >> decide_tac) >>
+  drule_all abi_decode_getelemptr_success_origin >>
+  disch_then (qspec_then `PG` (qx_choosel_then [`y`,`H`,`z`] strip_assume_tac)) >>
+  `parent <> hi` by (strip_tac >> gvs[eval_operand_def, w2n_n2w, LESS_MOD] >> decide_tac) >>
+  drule_all malformed_member_offset_emits >>
+  disch_then (qx_choosel_then [`addr`,`c1`,`offset`,`c2`,`child`,`under`,`over`,
+     `bad`,`ok`,`id0`,`id1`,`id2`,`id3`,`id4`,`id5`]
+       (map_every assume_tac o CONJUNCTS)) >>
+  `?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM y i.inst_outputs` by
+    (qabbrev_tac `add_inst = mk_inst id0 ADD [Var parent;Var offset] [child]` >>
+     qexists_tac `add_inst` >>
+     conj_tac >-
+       (irule fn_has_code_current_member >> qexistsl_tac [`sa`,`sb`] >>
+        simp[Abbr `add_inst`, MEM_APPEND]) >>
+     fs[Abbr `add_inst`, mk_inst_def]) >>
+  qexistsl_tac [`raw with vs_inst_idx := LENGTH sb.cs_current_insts`,`H`,`z`,`y`] >>
+  simp[eval_operand_def, op_prov_def, lookup_var_def, fresh_vars_wrt_def] >>
+  fs[eval_operand_def, op_prov_def, lookup_var_def, fresh_vars_wrt_def, AC ADD_ASSOC ADD_COMM] >>
+  rpt conj_tac
+  >- (goal_assum (drule_at Any) >> simp[]) >>
+  qpat_assum `raw = s with vs_vars := _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >> simp[]
+QED
