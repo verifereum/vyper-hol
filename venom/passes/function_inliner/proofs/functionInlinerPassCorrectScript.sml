@@ -11,9 +11,7 @@ Theorem function_inliner_loop_shape:
   !n C walk threshold ist C' P W.
     function_inliner_loop n C walk threshold ist = C' /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
-    inliner_shape_ok C /\ inliner_site_fresh C ist /\
-    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-      (reachable_ctx C).ctx_functions /\
+    inliner_shape_ok C /\ inliner_site_fresh C ist /\ fmp_free_ctx C /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
       (reachable_ctx C).ctx_functions /\
     (!nm. W nm SUBSET P nm) /\
@@ -41,9 +39,9 @@ Proof
   drule_all_then assume_tac remove_function_reachable_names >>
   rename1 `inline_ptr_ok P writes (reachable_ctx C)` >>
   first_x_assum (drule_then (qspecl_then [`P`, `writes`] mp_tac)) >>
-  simp[] >> disch_then irule >>
+  simp[fmp_free_ctx_def, remove_function_def, EVERY_FILTER_IMP] >> disch_then irule >>
   conj_tac
-  >- simp[remove_function_def, EVERY_FILTER_IMP] >>
+  >- fs[fmp_free_ctx_def, EVERY_FILTER_IMP] >>
   fs[EVERY_FILTER, EVERY_MEM] >> metis_tac[]
 QED
 

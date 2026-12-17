@@ -128,9 +128,7 @@ Theorem candidate_snapshot_fold_shape[local]:
   !P W sites G ist fns ist'.
     FOLDL (\(fs,st) site. inline_at_site reach callee site.inst_id fs st)
       (G.ctx_functions,ist) sites = (fns,ist') /\
-    inliner_shape_ok G /\ inliner_site_fresh G ist /\
-    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-      (reachable_ctx G).ctx_functions /\
+    inliner_shape_ok G /\ inliner_site_fresh G ist /\ fmp_free_ctx G /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
       (reachable_ctx G).ctx_functions /\
     (!nm. W nm SUBSET P nm) /\
@@ -142,8 +140,7 @@ Theorem candidate_snapshot_fold_shape[local]:
     ALL_DISTINCT (MAP (\i. i.inst_id) sites) /\
     (!i. pending_invoke G callee.fn_name i <=> MEM i sites) ==>
     inliner_shape_ok (G with ctx_functions := fns) /\ ctx_wf (G with ctx_functions := fns) /\ inliner_site_fresh (G with ctx_functions := fns) ist' /\
-    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-      (reachable_ctx (G with ctx_functions := fns)).ctx_functions /\
+    fmp_free_ctx (G with ctx_functions := fns) /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
       (reachable_ctx (G with ctx_functions := fns)).ctx_functions /\
     EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn)) (G with ctx_functions := fns).ctx_functions /\
@@ -163,9 +160,11 @@ Proof
   Cases_on `inline_at_site reach callee site.inst_id G.ctx_functions ist` >>
   rename1 `inline_at_site _ _ _ _ _ = (fs,st)` >> fs[] >>
   drule_all candidate_snapshot_step >> simp[] >> strip_tac >>
-  qspecl_then [`P`, `writes`] (drule_all_then strip_assume_tac) inline_at_site_ptr_ok >>
+  mp_tac (Q.INST [`C` |-> `G`, `site_id` |-> `site.inst_id`,
+    `fns` |-> `fs`, `ist'` |-> `st`]
+    (Q.SPECL [`P:string -> num set`,`writes:string -> num set`] inline_at_site_ptr_ok)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
   `EVERY (fn_ptr_ok P) fs` by fs[EVERY_MEM] >>
-  drule_all_then assume_tac inline_at_site_reachable_no_setfmp >>
   drule_all inline_at_site_shape_ok >> strip_tac >>
   first_x_assum (qspecl_then [`G with ctx_functions := fs`, `st`, `fns`, `ist'`] mp_tac) >>
   simp[] >> disch_then irule >>
@@ -192,18 +191,14 @@ Theorem inline_nonentry_candidate_shape:
     lookup_function name C.ctx_functions = SOME callee /\
     C.ctx_entry <> SOME name /\
     inline_candidate C (fcg_analyze C) callee ist = (C', ist') /\
-    inliner_shape_ok C /\ inliner_site_fresh C ist /\
-    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-      (reachable_ctx C).ctx_functions /\
+    inliner_shape_ok C /\ inliner_site_fresh C ist /\ fmp_free_ctx C /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
       (reachable_ctx C).ctx_functions /\
     (!nm. W nm SUBSET P nm) /\
     EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
       C.ctx_functions /\
     inline_ptr_ok P W (reachable_ctx C) ==>
-    inliner_shape_ok C' /\ ctx_wf C' /\ inliner_site_fresh C' ist' /\
-    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-      (reachable_ctx C').ctx_functions /\
+    inliner_shape_ok C' /\ ctx_wf C' /\ inliner_site_fresh C' ist' /\ fmp_free_ctx C' /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
       (reachable_ctx C').ctx_functions /\
     EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
@@ -232,16 +227,14 @@ Theorem inline_candidate_shape:
     lookup_function name C.ctx_functions = SOME callee /\
     inline_candidate C (fcg_analyze C) callee ist = (C', ist') /\
     EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) walk /\
-    inliner_shape_ok C /\ inliner_site_fresh C ist /\
-    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-      (reachable_ctx C).ctx_functions /\
+    inliner_shape_ok C /\ inliner_site_fresh C ist /\ fmp_free_ctx C /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
       (reachable_ctx C).ctx_functions /\
     (!nm. W nm SUBSET P nm) /\
     EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
       C.ctx_functions /\
     inline_ptr_ok P W (reachable_ctx C) ==>
-    inliner_shape_ok C' /\ ctx_wf C' /\ inliner_site_fresh C' ist' /\
+    inliner_shape_ok C' /\ ctx_wf C' /\ inliner_site_fresh C' ist' /\ fmp_free_ctx C' /\
     EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
       (reachable_ctx C').ctx_functions /\
     EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
