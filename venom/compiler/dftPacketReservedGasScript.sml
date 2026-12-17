@@ -145,3 +145,68 @@ Proof
   qpat_assum `EL jgas wkeys = _` (fn th => ONCE_REWRITE_TAC [GSYM th]) >>
   fs[DROP_EL_CONS]
 QED
+
+Theorem reserved_gas_agree_budget:
+  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
+    (JointConfig stk PG G tn fn inst s oms om hs h) raw_slots sites unused /\
+  FLOOKUP blocks (p,d) =
+    SOME (bb,bt,ps,xs,ys,sched,in_state,h0,SOME (be,hbe),pos,OK s,F,NONE) /\
+  keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))) /\
+  wkeys = FILTER (\key. MEM key keys)
+        (MAP (\i. (p,d,i.inst_id))
+          (FILTER (\i. i.inst_opcode = GAS)
+            (FST (SPLITP (\i. i.inst_opcode = INVOKE) (DROP pos ys))))) /\
+  n = MIN (LENGTH wkeys) (LENGTH unused) /\
+  resv = ZIP (TAKE n wkeys,TAKE n unused) /\
+  LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+    (MAP (ALOOKUP (obs ++ resv)) keys) raw /\
+  orc = (\key. case ALOOKUP (obs ++ ZIP (keys,raw)) key of
+                 NONE => 0w | SOME w => w) ==>
+  (!bb' m.
+     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb' /\
+     s.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH s.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions))))
+               s.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r) /\
+  !budget.
+    (!bb' m.
+       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb' /\
+       s.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+       (EL m bb'.bb_instructions).inst_opcode = GAS /\
+       EVERY (\i. i.inst_opcode <> INVOKE)
+         (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions)) /\
+       EVERY (\i. Eff_MEMORY NOTIN write_effects i.inst_opcode)
+         (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions)) /\
+       LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2])
+         (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions))) <= budget ==>
+       LENGTH (FILTER (\i. i.inst_opcode = GAS)
+         (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions))) <
+         LENGTH unused) ==>
+    gas_ahead_agree_upto orc p d fn s budget
+Proof
+  disch_then (MAP_EVERY ASSUME_TAC o CONJUNCTS) >>
+  mp_tac reserved_gas_agree_readings >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_tac >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  `unused = s.vs_gas_readings` by
+    (qhdtm_x_assum `dft_focus_packet_rel`
+       (strip_assume_tac o REWRITE_RULE [dft_focus_packet_rel_def]) >>
+     qpat_x_assum `JointConfig _ _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
+     qpat_x_assum `unused = _` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> simp[joint_config_11]) >>
+  simp[gas_ahead_agree_upto_def] >> rpt strip_tac >>
+  first_x_assum irule >> simp[] >>
+  first_x_assum irule >> simp[]
+QED
