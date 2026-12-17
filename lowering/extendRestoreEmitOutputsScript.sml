@@ -2,7 +2,8 @@ Theory extendRestoreEmitOutputs
 Ancestors
   extendRestoreDecodeCopy exprLowering exprLoweringProps compileEnv emitHelper context builtinStrings
   abiEncoder venomInst vyperAST option list pred_set targetPlaceSimCasesBase[qualified]
-  builtinSimple[qualified] fragFuel[qualified]
+  builtinSimple[qualified] builtinCreate[qualified] builtinSystem[qualified]
+  compilerFirstEmission[qualified] fragFuel[qualified]
 
 Theorem extend_emit_outputs_reserved[local]:
   set reserved = set extra /\ extend_copy_outputs reserved m ==>
@@ -516,4 +517,118 @@ Theorem extend_emit_store_results[simp]:
   !ops offset. extend_copy_outputs reserved (store_multi_results dst ops offset)
 Proof
   Induct >> simp[store_multi_results_def, extend_copy_outputs_bind, extend_copy_outputs_ignore]
+QED
+
+Theorem extend_emit_ext_positional[local]:
+  (!env aty e. extend_copy_outputs reserved (cfn env aty e)) ==>
+  !es tys. extend_copy_outputs reserved (compile_ext_call_args cfn ce kws tys es)
+Proof
+  strip_tac >> Induct >> gen_tac >> Cases_on `tys` >>
+  simp[compile_ext_call_args_def, extend_copy_outputs_bind]
+QED
+
+Theorem extend_emit_ext_keywords[local]:
+  (!env aty e. extend_copy_outputs reserved (cfn env aty e)) ==>
+  !es ks. extend_copy_outputs reserved (compile_ext_call_kwargs cfn ce rt ks es)
+Proof
+  strip_tac >>
+  `!kw e. extend_copy_outputs reserved (compile_ext_call_kwarg cfn ce rt kw e)` by
+    (simp[compile_ext_call_kwarg_def] >> emit_outputs_cases [extend_emit_lower_value]) >>
+  Induct >> gen_tac >> Cases_on `ks` >> simp[compile_ext_call_kwargs_def] >>
+  emit_outputs_cases [] >> PairCases_on `x` >> simp[] >>
+  emit_outputs_cases [] >> PairCases_on `x` >> simp[]
+QED
+
+Theorem extend_emit_create_primitives[local,simp]:
+  extend_copy_outputs reserved (builtinCreate$compile_check_create_result res rof) /\
+  extend_copy_outputs reserved (builtinCreate$compile_create_proxy_buf a) /\
+  extend_copy_outputs reserved (builtinCreate$compile_create_dispatch dst len v salt rof) /\
+  extend_copy_outputs reserved (builtinCreate$compile_create_copy a v salt rof) /\
+  extend_copy_outputs reserved (builtinCreate$compile_create_blueprint_check ilit a off) /\
+  extend_copy_outputs reserved
+    (builtinCreate$compile_create_blueprint_append a v salt off sz dst len rof)
+Proof
+  simp[builtinCreateTheory.compile_check_create_result_def,
+       builtinCreateTheory.compile_create_proxy_buf_def,
+       builtinCreateTheory.compile_create_dispatch_def,
+       builtinCreateTheory.compile_create_copy_def,
+       builtinCreateTheory.compile_create_blueprint_check_def,
+       builtinCreateTheory.compile_create_blueprint_append_def, compile_alloc_dynamic_def] >>
+  emit_outputs_cases [] >> disj2_tac >> chain_emit_outputs []
+QED
+
+Theorem extend_emit_create_snapshot[local,simp]:
+  extend_copy_outputs reserved (compile_create_snapshot ce vv ty)
+Proof
+  simp[compile_create_snapshot_def, compile_slot_to_memory_def, compile_word_copy_loop_def,
+       compile_word_copy_loop_op_def] >> emit_outputs_cases []
+QED
+
+Theorem extend_emit_create_inputs[local]:
+  (!env aty e. extend_copy_outputs reserved (cfn env aty e)) ==>
+  (!salt. extend_copy_outputs reserved (compile_create_salt cfn ce salt)) /\
+  (!es. extend_copy_outputs reserved (compile_create_ctor_args cfn ce es))
+Proof
+  strip_tac >> conj_tac
+  >- (Cases >> simp[compile_create_salt_def] >> emit_outputs_cases [extend_emit_lower_value]) >>
+  Induct >> simp[compile_create_ctor_args_def, extend_copy_outputs_bind]
+QED
+
+Theorem extend_emit_create_call:
+  (!env aty e. extend_copy_outputs reserved (cfn env aty e)) ==>
+  extend_copy_outputs reserved (compile_create_call cfn ce ck has_salt rof args)
+Proof
+  strip_tac >> drule extend_emit_create_inputs >> strip_tac >>
+  `!raw later es. extend_copy_outputs reserved
+    (compile_create_blueprint_args cfn ce raw later es)` by
+    (Cases >> simp[compile_create_blueprint_args_def] >> emit_outputs_cases [] >>
+     disj2_tac >> chain_emit_outputs []) >>
+  `!code value es salt. extend_copy_outputs reserved
+    (compile_raw_create cfn ce code value es salt rof)` by
+    (rpt gen_tac >> Cases_on `es = []` >> simp[compile_raw_create_def] >>
+     emit_outputs_cases [extend_emit_lower_value] >>
+     PairCases_on `x` >> simp[] >> emit_outputs_cases [extend_emit_lower_value]) >>
+  Cases_on `ck` >> simp[compile_create_call_def] >>
+  emit_outputs_cases [extend_emit_lower_value] >>
+  rename1 `extend_copy_outputs _ (_ (result:operand # operand))` >> PairCases_on `result` >>
+  simp[] >> emit_outputs_cases [extend_emit_lower_value]
+QED
+
+Theorem extend_emit_raw_call[simp]:
+  extend_copy_outputs reserved (builtinSystem$compile_raw_call_outbuf n) /\
+  extend_copy_outputs reserved builtinSystem$compile_msg_data_to_memory /\
+  extend_copy_outputs reserved (builtinSystem$compile_raw_revert data) /\
+  extend_copy_outputs reserved (builtinSystem$compile_selfdestruct dst) /\
+  extend_copy_outputs reserved (builtinSystem$compile_raw_call_finish dest data len gas v
+    ct n reverts outval outptr)
+Proof
+  Cases_on `ct` >>
+  simp[builtinSystemTheory.compile_raw_call_outbuf_def,
+       builtinSystemTheory.compile_msg_data_to_memory_def, compile_alloc_dynamic_def,
+       builtinSystemTheory.compile_raw_revert_def, builtinSystemTheory.compile_selfdestruct_def,
+       builtinSystemTheory.compile_raw_call_finish_def] >> emit_outputs_cases []
+QED
+
+Theorem extend_emit_return_state[local,simp]:
+  extend_copy_outputs reserved (\st. (v st, st)) /\ extend_copy_outputs reserved ($, value)
+Proof
+  simp[extend_copy_outputs_def, extend_copy_output_frame_def, ci_mono_refl,
+       loweringShapeDefsTheory.added_insts_def]
+QED
+
+Theorem extend_emit_call:
+  (!env aty e. extend_copy_outputs reserved (cfn env aty e)) ==>
+  extend_copy_outputs reserved (compile_call cfn ce rt ty target args d)
+Proof
+  strip_tac >> Cases_on `target` >>
+  TRY (rename1 `compile_call _ _ _ _ (ExtCall _ _ sigdata _) _ _` >> PairCases_on `sigdata`) >>
+  CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
+  pure_rewrite_tac[compile_call_def] >>
+  rpt (FIRST [step_emit_outputs,
+              CHANGED_TAC (simp[LET_THM, compilerFirstEmissionTheory.state_pair_let_bind,
+                 SF ETA_ss, extend_emit_create_call,
+                 extend_emit_internal_call_args, extend_emit_ext_positional,
+                 extend_emit_ext_keywords, extend_emit_multi_exprs, extend_emit_lower_value]),
+              gen_tac, CHANGED_TAC pairarg_tac, IF_CASES_TAC,
+              BasicProvers.TOP_CASE_TAC] >> BETA_TAC)
 QED
