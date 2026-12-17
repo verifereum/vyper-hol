@@ -177,9 +177,10 @@ Proof
   `EVERY (abi_decoder_operand_live en.cs_next_var) [base_op;hi;src;dst]` by
     (fs[abi_malformed_entry_def] >>
      rpt conj_tac >> irule abi_decoder_operand_live_mono >>
-     qexists_tac `st.cs_next_var` >> simp[]) >>
-  `p < dimword (:256) /\ d+outsz < dimword (:256) /\
-   eval_operand dst t = SOME (n2w d) /\ eval_operand src t = SOME (n2w p)` by
+     qexists_tac `st.cs_next_var` >>
+     asm_simp_tac bool_ss [] >> simp[abi_decoder_operand_live_def]) >>
+  `p <= L /\ d+outsz < dimword (:256) /\
+   eval_operand dst t = SOME (n2w d) /\ eval_operand src t = SOME (n2w (B+p))` by
     (fs[abi_malformed_entry_def, abi_malformed_resource_post_def] >> metis_tac[]) >>
   irule abi_malformed_child_entry >> simp[] >>
   qexistsl_tac [`d`, `dst`, `outsz`, `p`, `s`, `sites`, `src`, `st`] >> simp[]
@@ -235,18 +236,22 @@ Theorem abi_malformed_memory_prefix_total:
       base_op hi src dst B L xs p d outsz t)
 Proof
   strip_tac >> drule_all abi_malformed_entry_nowrap >> strip_tac >>
-  `hi <> Lit 0w /\ eval_operand src s = SOME (n2w p) /\
-    eval_operand base_op s = SOME (n2w B) /\ eval_operand hi s = SOME (n2w L) /\
-    L < dimword (:256)` by
-    (fs[abi_malformed_entry_def, abi_malformed_allocated_window_def] >> decide_tac) >>
+  `hi <> Lit 0w /\ eval_operand src s = SOME (n2w (B+p)) /\
+    eval_operand base_op s = SOME 0w /\ eval_operand hi s = SOME (n2w (B+L)) /\
+    B+L < dimword (:256)` by
+    fs[abi_malformed_entry_def, abi_malformed_allocated_window_def, eval_operand_def] >>
   qabbrev_tac `c = w2n (abi_decode_load MLOAD (n2w (B+p):bytes32) s)` >>
   `abi_decode_load MLOAD (n2w (B+p):bytes32) s = n2w c /\ c < dimword (:256)`
     by simp[Abbr `c`, w2n_lt] >>
   Cases_on `c <= maxn /\ p + 32 + c*stride <= L`
   >- (disj2_tac >> pop_assum strip_assume_tac >>
       Q.SUBGOAL_THEN `hi = Lit 0w \/ ?h. eval_operand hi s = SOME (n2w h) /\
-        p + 32 + c*stride <= h /\ h < dimword (:256)` assume_tac >- metis_tac[] >>
-      drule_all abi_decode_dynarray_memory_prefix_sequence >> strip_tac >>
+        (B+p) + 32 + c*stride <= h /\ h < dimword (:256)` assume_tac
+      >- (disj2_tac >> qexists_tac `B+L` >> asm_simp_tac bool_ss [] >> decide_tac) >>
+      mp_tac (Q.INST [`p` |-> `B+p`, `b` |-> `0`, `n` |-> `c`,
+        `abi_sz` |-> `stride`, `st'` |-> `en`] abi_decode_dynarray_memory_prefix_sequence) >>
+      impl_tac >- asm_simp_tac (srw_ss()) [ADD_CLAUSES] >>
+      simp_tac bool_ss [ADD_CLAUSES] >> strip_tac >>
       drule abi_malformed_memory_prefix_code >> strip_tac >>
       `stmt_state_rel H ctx func cenv cx es s /\ local_ptrs_reserved cenv st`
         by fs[abi_malformed_entry_def] >>
@@ -254,14 +259,18 @@ Proof
       disch_then (qspecl_then [`sites`, `dstid`] assume_tac) >>
       drule_all abi_malformed_read_prefix_entry >> strip_tac >>
       qexistsl_tac [`c`,`t`] >> simp[]) >>
-  Q.SUBGOAL_THEN `maxn < c \/ L < w2n (n2w (p+32+c*stride):bytes32)` assume_tac
+  Q.SUBGOAL_THEN `maxn < c \/ B+L < w2n (n2w (B+p+32+c*stride):bytes32)` assume_tac
   >- (Cases_on `c <= maxn` >|
       [disj2_tac >>
        `c*stride <= maxn*stride` by simp[] >>
-       `p+32+c*stride < dimword (:256)` by decide_tac >>
+       `B+p+32+c*stride < dimword (:256)` by decide_tac >>
        asm_simp_tac bool_ss [w2n_n2w, LESS_MOD] >> decide_tac,
        disj1_tac >> decide_tac]) >>
-  disj1_tac >> drule_all abi_decode_dynarray_memory_prefix_revert >> simp[]
+  disj1_tac >>
+  mp_tac (Q.INST [`p` |-> `B+p`, `b` |-> `0`, `h` |-> `B+L`,
+    `n` |-> `c`, `abi_sz` |-> `stride`, `st'` |-> `en`]
+    abi_decode_dynarray_memory_prefix_revert) >>
+  asm_simp_tac bool_ss [ADD_CLAUSES]
 QED
 
 Theorem abi_malformed_bulk_fresh_total:
@@ -283,11 +292,12 @@ Proof
   rpt gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   `d+outsz < dimword (:256) /\ hi <> Lit 0w /\
-   eval_operand src s = SOME (n2w p) /\ p < dimword (:256) /\
-   eval_operand base_op s = SOME (n2w B) /\
-   eval_operand hi s = SOME (n2w L) /\ B+L < dimword (:256) /\
+   eval_operand src s = SOME (n2w (B+p)) /\ B+p < dimword (:256) /\
+   eval_operand base_op s = SOME 0w /\
+   eval_operand hi s = SOME (n2w (B+L)) /\ B+L < dimword (:256) /\
    mem_bytes_at B L s.vs_memory = xs` by
-    fs[abi_malformed_entry_def, abi_malformed_allocated_window_def] >>
+    (fs[abi_malformed_entry_def, abi_malformed_allocated_window_def, eval_operand_def] >>
+     decide_tac) >>
   `L < dimword (:256)` by decide_tac >>
   drule_all abi_malformed_bulk_capacity >> strip_tac >>
   qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
