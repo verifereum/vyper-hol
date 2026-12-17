@@ -46,10 +46,10 @@ Proof
 QED
 
 Theorem le_trace_block_frame_indices[local]:
-  !n s.
+  !n s vs.
   n = LENGTH bb.bb_instructions - s.vs_inst_idx /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb ==>
-  let vs = frame_visits p (trace_block p d fuel ctx fn bb s) in
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+  vs = frame_visits p (trace_block p d fuel ctx fn bb s) ==>
     LENGTH vs <= n /\
     (!j. j < LENGTH vs ==>
        ?v. EL j vs =
@@ -57,7 +57,8 @@ Theorem le_trace_block_frame_indices[local]:
             EL (s.vs_inst_idx + j) bb.bb_instructions,v) /\
            v.vs_current_bb = s.vs_current_bb /\ v.vs_inst_idx = s.vs_inst_idx + j)
 Proof
-  completeInduct_on `n` >> rpt gen_tac >> strip_tac >> simp[] >>
+  completeInduct_on `n` >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `vs = frame_visits _ _` SUBST_ALL_TAC >>
   Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions`
   >- (
     `get_instruction bb s.vs_inst_idx =
@@ -134,7 +135,8 @@ Proof
       SOME (EL s.vs_inst_idx bb.bb_instructions)` by simp[get_instruction_def] >>
   `frame_visits p (trace_block p d fuel ctx fn bb s) <> []` by
     (imp_res_tac le_trace_block_frame_cons >> simp[]) >>
-  qspecl_then [`LENGTH bb.bb_instructions - s.vs_inst_idx`, `s`] mp_tac
+  qspecl_then [`LENGTH bb.bb_instructions - s.vs_inst_idx`, `s`,
+                `frame_visits p (trace_block p d fuel ctx fn bb s)`] mp_tac
     le_trace_block_frame_indices >>
   simp[le_frame_block_def] >> strip_tac >>
   gen_tac >> strip_tac >> first_x_assum drule >> strip_tac >>
