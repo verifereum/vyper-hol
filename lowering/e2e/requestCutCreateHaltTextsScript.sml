@@ -241,9 +241,13 @@ fun config_parts eqn =
 fun codegen_pred cpl = ``
   \(fn:ir_function) i u. decode_read_at fn i u \/ source_memory_reads_disjoint ^cpl i u``;
 
-fun codegen_exempt cpl k fn0 s0 = ``
+(* The exemption is stated on the state padded by pad. *)
+fun codegen_exempt cpl k fn0 s0 pad = ``
   create_halt_exempt ^(codegen_pred cpl) ^fn0
-    (^s0 with vs_outcomes := TAKE (LENGTH ^k.vs_requests - LENGTH ^s0.vs_requests) ^s0.vs_outcomes)``;
+    (^s0 with <|vs_gas_readings := ^s0.vs_gas_readings ++ ^pad;
+               vs_outcomes := TAKE (LENGTH ^k.vs_requests - LENGTH ^s0.vs_requests) ^s0.vs_outcomes|>)``;
+
+fun pad_named name = mk_var (name, type_of ``s.vs_gas_readings``);
 
 (* No configuration at or before the one named by el is excused. *)
 fun none_excused_upto cpl k el =
@@ -255,7 +259,8 @@ fun none_excused_upto cpl k el =
     val (j0, fn0, s0) = config_parts el0
   in
     list_mk_forall (news, mk_imp (mk_conj (``^j0 <= ^j``, el0),
-                                  mk_neg (codegen_exempt cpl k fn0 s0)))
+                                  mk_neg (mk_exists (pad_named "pad0",
+                                    codegen_exempt cpl k fn0 s0 (pad_named "pad0")))))
   end;
 
 fun is_guard_row t =
@@ -332,7 +337,7 @@ val window_hyps =
     val el0 = List.last (strip_conj excused)
     val (_, fn0, s0) = config_parts el0
   in
-    list_mk_conj [hyps', excused, codegen_exempt cpl k fn0 s0]
+    list_mk_conj [hyps', excused, codegen_exempt cpl k fn0 s0 (pad_named "pad")]
   end;
 
 val window_common_text =
@@ -341,7 +346,8 @@ val window_common_text =
       (var_named window_hyps "cpl", var_named window_hyps "s",
        var_named window_hyps "fn0", var_named window_hyps "s0")
     val M = codegen_pred cpl
-    val clip = ``^s0 with vs_outcomes := TAKE (LENGTH ^k.vs_requests - LENGTH ^s0.vs_requests) ^s0.vs_outcomes``
+    val clip = ``^s0 with <|vs_gas_readings := ^s0.vs_gas_readings ++ ^(pad_named "pad");
+                  vs_outcomes := TAKE (LENGTH ^k.vs_requests - LENGTH ^s0.vs_requests) ^s0.vs_outcomes|>``
     val bb = mk_var ("bb", el 3 (fst (strip_fun (type_of ``create_halt_run``))))
   in ``
     ^window_hyps ==>
@@ -391,17 +397,28 @@ fun stage9_cut_inv base = ``
   mem_inv (\ctx fn inst t.
     (LENGTH t.vs_requests <= ^(var_named base "k") /\ ~in_static_abort_prefix fn t) ==>
     lowered_mem_ok ^(var_named base "eom") (w2n t.vs_initial_fmp) ctx fn inst t \/
-    create_halt_exempt (lowered_mem_fact ^(var_named base "eom") ctx) fn
-      (t with vs_outcomes := TAKE (^(var_named base "k") - LENGTH t.vs_requests) t.vs_outcomes))
+    ?p d bb. lookup_block t.vs_current_bb fn.fn_blocks = SOME bb /\
+      create_halt_exempt (lowered_mem_fact ^(var_named base "eom") ctx) fn
+        (t with <|vs_gas_readings :=
+                    t.vs_gas_readings ++ gas_pad ^(var_named base "orc") p d bb t;
+                  vs_outcomes := TAKE (^(var_named base "k") - LENGTH t.vs_requests) t.vs_outcomes|>))
     ^(var_named base "C9") ^(var_named base "initial")``;
+
+(* The padded exemption at the stage-9 stop, at the base's oracle position. *)
+fun padded_exempt9 base = ``
+  ?bb. lookup_block ^(var_named base "s9").vs_current_bb ^(var_named base "fn9").fn_blocks = SOME bb /\
+    create_halt_exempt (lowered_mem_fact ^(var_named base "eom") ^(var_named base "C9"))
+      ^(var_named base "fn9")
+      (^(var_named base "s9") with <|vs_gas_readings :=
+           ^(var_named base "s9").vs_gas_readings ++
+           gas_pad ^(var_named base "orc") ^(var_named base "p") ^(var_named base "d") bb
+             ^(var_named base "s9");
+         vs_outcomes := TAKE (^(var_named base "k") - LENGTH ^(var_named base "s9").vs_requests)
+           ^(var_named base "s9").vs_outcomes|>)``;
 
 fun excused9 base = ``
   ~in_static_abort_prefix ^(var_named base "fn9") ^(var_named base "s9") /\
-  create_halt_exempt (lowered_mem_fact ^(var_named base "eom") ^(var_named base "C9"))
-    ^(var_named base "fn9")
-    (^(var_named base "s9") with vs_outcomes :=
-       TAKE (^(var_named base "k") - LENGTH ^(var_named base "s9").vs_requests)
-         ^(var_named base "s9").vs_outcomes)``;
+  ^(padded_exempt9 base)``;
 
 fun is_observation_premise t =
   is_imp_only t andalso
@@ -463,8 +480,9 @@ val mono_instance_text =
   in ``
     ^instance_hyps /\
     create_halt_exempt (lowered_mem_fact eom ctx) fn1
-      (s1 with vs_outcomes := TAKE (LENGTH ^t.vs_requests - LENGTH s1.vs_requests) s1.vs_outcomes) ==>
-    ^(codegen_exempt cplan t ``fn1:ir_function`` ``s1:venom_state``)``
+      (s1 with <|vs_gas_readings := s1.vs_gas_readings ++ pad;
+                 vs_outcomes := TAKE (LENGTH ^t.vs_requests - LENGTH s1.vs_requests) s1.vs_outcomes|>) ==>
+    ^(codegen_exempt cplan t ``fn1:ir_function`` ``s1:venom_state`` (pad_named "pad"))``
   end;
 
 (* create_halt_run_mono's implication at the instance, for the excused
@@ -644,11 +662,7 @@ fun local_evidence9 base = ``
   ~in_static_abort_prefix ^(var_named base "fn9") ^(var_named base "s9") ==>
   lowered_mem_ok ^(var_named base "eom") (w2n ^(var_named base "s9").vs_initial_fmp)
     ^(var_named base "C9") ^(var_named base "fn9") ^(var_named base "inst9") ^(var_named base "s9") \/
-  create_halt_exempt (lowered_mem_fact ^(var_named base "eom") ^(var_named base "C9"))
-    ^(var_named base "fn9")
-    (^(var_named base "s9") with vs_outcomes :=
-       TAKE (^(var_named base "k") - LENGTH ^(var_named base "s9").vs_requests)
-         ^(var_named base "s9").vs_outcomes)``;
+  ^(padded_exempt9 base)``;
 
 fun with_local_evidence text base =
   let val (hyps, goal) = dest_imp text
@@ -673,8 +687,10 @@ val local_evidence_supplier_text =
     LENGTH s8.vs_requests <= k /\
     (~in_static_abort_prefix fn8 s8 ==>
      lowered_mem_fact eom C8 fn8 inst8 s8 \/
-     create_halt_exempt (lowered_mem_fact eom C8) fn8
-       (s8 with vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes)) ==>
+     ?bb. lookup_block s8.vs_current_bb fn8.fn_blocks = SOME bb /\
+       create_halt_exempt (lowered_mem_fact eom C8) fn8
+         (s8 with <|vs_gas_readings := s8.vs_gas_readings ++ gas_pad ^(var_named base "orc") ^(var_named base "p") ^(var_named base "d") bb s8;
+                    vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes|>)) ==>
     ^(local_evidence9 base)``
   end;
 
