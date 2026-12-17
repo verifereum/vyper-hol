@@ -76,8 +76,7 @@ Theorem malformed_dynamic_member_offset_cut:
   FLOOKUP G parent = SOME (b,cap) /\ 0 < cap /\ h <= cap /\ b+cap < dimword (:256) /\
   lookup_var hi s = SOME (n2w (b+h)) /\ p+off+32 <= h /\ b+h <= s.vs_alloca_next /\
   not_fresh_at sa parent /\ not_fresh_at sa hi /\
-  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM parent i.inst_outputs) /\
-  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM hi i.inst_outputs) /\
+  ~retpc_var func parent /\ ~retpc_var func hi /\
   ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
   h < p + w2n (mload (b+p+off) s) ==>
   ?stop H tn1 post J tn2.
@@ -89,14 +88,6 @@ Theorem malformed_dynamic_member_offset_cut:
     post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `!v. (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM v i.inst_outputs) ==>
-       ~retpc_var func v` by
-    (gen_tac >> strip_tac >> strip_tac >>
-     qpat_assum `retpc_shape_ok func`
-       (mp_tac o Q.SPECL [`i`,`v`] o cj 3 o REWRITE_RULE [retpc_shape_ok_def]) >>
-     simp[]) >>
-  `~retpc_var func parent /\ ~retpc_var func hi` by
-    (conj_tac >> first_x_assum irule >> metis_tac[]) >>
   `lookup_var parent s = SOME (n2w (b+p))` by fs[abi_decode_ptr_window_def] >>
   `b+p < dimword (:256) /\ b+h < dimword (:256)` by decide_tac >>
   `w2n (n2w (b+p):bytes32) = b+p /\
