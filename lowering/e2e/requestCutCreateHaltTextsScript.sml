@@ -13,6 +13,7 @@ Ancestors
   guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
   decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
+  fnBlockBodySteps codegenSymRel asmSymSem
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -856,6 +857,39 @@ val window_abort_run_text = ``
   ?bound ab post. run_context bound unit.cu_context vs0 = Abort ab post /\
     s8.vs_requests <<= post.vs_requests``;
 val () = print_text "focus_cfg_window_abort_run_for" window_abort_run_text;
+
+(* Round 7 (iv), follow-up: the assembly walk stated by induction on
+   create_halt_run itself. The motive keeps the exact Venom/assembly
+   relation: at an excused read both sides take the same word w, so no
+   "except at tv" slot is needed and tv is unused. Exits: a revert with empty
+   returndata (failed ASSERT), a fault with empty returndata (failed
+   ASSERT_UNREACHABLE), and arrival at instruction j related to a Venom
+   state on which create_halt_run still holds. *)
+val window_walk_motive_text = ``
+  !tv s. create_halt_run M fn bb j tv s ==>
+    !prefix_ops rest_ops ps cs ss.
+      body_plan_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r liveness dfg
+        cfg ch growth spill_base lbl_ctr fn_ops ps_end bb ps_l h promised ps_dfs
+        block_ops ps_dfs_after ps_after prefix_ops rest_ops s.vs_inst_idx ps pc0
+        s cs ra pc_ret rest mem0 /\
+      sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps cs ss ==>
+      ?n. (?out. sym_steps_own prog env own n ss = SymRevert out /\
+                 isPREFIX s.vs_requests out.sym_base.as_requests /\
+                 out.sym_base.as_returndata = []) \/
+          (?out. sym_steps_own prog env own n ss = SymFault out /\
+                 isPREFIX s.vs_requests out.sym_base.as_requests /\
+                 out.sym_base.as_returndata = []) \/
+          (?c u tv' prefix_ops' rest_ops' ps' cs'.
+             sym_steps_own prog env own n ss = SymOK c /\
+             u.vs_inst_idx = j /\ create_halt_run M fn bb j tv' u /\
+             body_plan_inv_reloc rpolicy unit cpl prog ctx lo o2pc i fn r
+               liveness dfg cfg ch growth spill_base lbl_ctr fn_ops ps_end bb
+               ps_l h promised ps_dfs block_ops ps_dfs_after ps_after
+               prefix_ops' rest_ops' j ps' pc0 u cs' ra pc_ret rest mem0 /\
+             sym_frame_inv_own lo prog env own ctx cpl fn ret srest labs0 ps'
+               cs' c /\
+             isPREFIX s.vs_requests c.sym_base.as_requests)``;
+val () = print_text "create_halt_window_walk_motive" window_walk_motive_text;
 
 (* Round 7 (iv), NOT BUILT: a new definition is needed for the protected read
    in a halting-create window, so its text stops here for the plan session.
