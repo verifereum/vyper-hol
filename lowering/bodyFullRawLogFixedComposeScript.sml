@@ -56,6 +56,7 @@ Theorem raw_log_fixed_data_full_from_endpoints:
     compile_call compile_expr cenv ret_ty ty RawLog [topics;data] dflt call_sa = (vv,call_sb) /\
     compile_alloc_buffer 32 sm = (buf,sd) /\ fn_has_code sm sd func /\
     fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sm /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+    ghost_sites_placed ctx G s /\
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
@@ -67,6 +68,7 @@ Theorem raw_log_fixed_data_full_from_endpoints:
       gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tnu) /\
       stmt_state_rel H ctx func cenv cx ee u /\ storage_well_formed_on cx ee (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx ee Gu tnu u /\ return_buf_frame d cenv sd u /\
+      ghost_sites_placed ctx Gu u /\
       alloca_history func u /\ s.vs_alloca_next <= u.vs_alloca_next /\
       ~u.vs_halted /\ u.vs_current_bb = sd.cs_current_bb /\
       u.vs_inst_idx = LENGTH sd.cs_current_insts /\ buf.buf_operand = Var p /\
@@ -88,6 +90,7 @@ Theorem raw_log_fixed_data_full_from_endpoints:
     compile_alloc_buffer 32 alloc_sa = (buf,data_sa) /\ fn_has_code alloc_sa data_sa func /\
     fn_has_code sm sb func /\ fn_inst_ids_distinct func /\
     local_ptrs_reserved cenv sa /\ local_ptrs_reserved cenv sm /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+    ghost_sites_placed ctx G s /\
     LENGTH ops < dimword (:256) /\ sa.cs_next_id <= alloc_sa.cs_next_id /\
     sa.cs_next_var <= sm.cs_next_var /\
     EVERY (\op. !x. op = Var x ==> not_fresh_at sm x) (buf.buf_operand::data_op::ops) /\
@@ -124,6 +127,7 @@ Theorem raw_log_fixed_data_full_from_endpoints:
       alloca_history func u /\ s0.vs_alloca_next <= u.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx
         (ee with logs := ee.logs ++ [encode_raw_event_values cx.txn.target vals bs]) G2 tn2 u /\
+      ghost_sites_placed ctx G2 u /\
       ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) NoneV (Lit 0w) G2 tn2 u /\
       (~is_word_type (post_value_type cenv (Call ann RawLog es_call dflt)) ==>
         ptr_buf_ok cenv (Call ann RawLog es_call dflt) (Lit 0w) G2 u) /\
@@ -187,6 +191,7 @@ Theorem raw_log_fixed_data_full_from_endpoints:
     (!fn inst t. frag_reachable ctx func s0 fn inst t ==> dalloca_fmp_headroom inst t) /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0 /\
     !bb. MEM bb func.fn_blocks ==> phi_prefix_length bb.bb_instructions = 0) /\
+    ghost_sites_placed ctx G0 s0 /\
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
@@ -237,6 +242,7 @@ Theorem raw_log_fixed_data_full_from_endpoints:
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
         alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
+        ghost_sites_placed ctx G t /\
         ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) v (Lit 0w) G tn t /\
         (~is_word_type (post_value_type cenv (Call ann RawLog es_call dflt)) ==>
           ptr_buf_ok cenv (Call ann RawLog es_call dflt) (Lit 0w) G t) /\
@@ -267,6 +273,7 @@ Proof
         (s0,G0,tn0) [] (OK u,Gu,tnu) /\
       stmt_state_rel H ctx func cenv cx es u /\ storage_well_formed_on cx es (FST H) /\
       ghost_inv_at (DF H) lo d cenv cx es Gu tnu u /\ return_buf_frame d cenv sd u /\
+      ghost_sites_placed ctx Gu u /\
       alloca_history func u /\ s0.vs_alloca_next <= u.vs_alloca_next /\
       ~u.vs_halted /\ u.vs_current_bb = sd.cs_current_bb /\
       u.vs_inst_idx = LENGTH sd.cs_current_insts /\ buf.buf_operand = Var p /\
@@ -409,6 +416,7 @@ Resume raw_log_fixed_data_full_from_endpoints[data_next]:
       t.vs_current_bb = sm.cs_current_bb /\ t.vs_inst_idx = LENGTH sm.cs_current_insts /\
       alloca_history func t /\ u.vs_alloca_next <= t.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx mid G1 tn1 t /\
+      ghost_sites_placed ctx G1 t /\
       ptr_val_ok cx (post_value_type cenv data) (BytesV bs) data_op G1 tn1 t /\
       (~is_word_type (post_value_type cenv data) ==> ptr_buf_ok cenv data data_op G1 t) /\
       ghost_kept_at lo cenv es sd Gu tnu u G1 tn1 /\
@@ -419,6 +427,10 @@ Resume raw_log_fixed_data_full_from_endpoints[data_next]:
        (qspec_then `H` mp_tac) >>
      (impl_tac >- first_assum ACCEPT_TAC) >>
      disch_tac >> gvs[Abbr `Qdata`]) >>
+  `ghost_sites_placed ctx G1 t` by
+    (qpat_assum `!H. valid_horizon _ _ H _ ==> expr_post _ _ _ _ _ _ _ sd _ _ _ _ _ _ /\ _`
+       (qspec_then `storage_trace_horizon mid.storage_trace` (drule_then strip_assume_tac)) >>
+     first_assum ACCEPT_TAC) >>
   `!H. valid_horizon cx st0 H mid.storage_trace ==>
       valid_horizon cx st0 H es.storage_trace` by
     (rpt strip_tac >>
@@ -548,6 +560,7 @@ Resume raw_log_fixed_data_full_from_endpoints[data_next]:
     alloca_history func uf /\ s0.vs_alloca_next <= uf.vs_alloca_next /\
     ghost_inv_at (DF H) lo d cenv cx
       (mid with logs := mid.logs ++ [encode_raw_event_values cx.txn.target vals bs]) Gf tnf uf /\
+    ghost_sites_placed ctx Gf uf /\
     ptr_val_ok cx (post_value_type cenv (Call ann RawLog es_call dflt)) NoneV (Lit 0w) Gf tnf uf /\
     (~is_word_type (post_value_type cenv (Call ann RawLog es_call dflt)) ==>
       ptr_buf_ok cenv (Call ann RawLog es_call dflt) (Lit 0w) Gf uf) /\

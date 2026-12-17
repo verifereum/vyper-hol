@@ -1,7 +1,7 @@
 (* One fixed RawLog scratch allocation, uniformly over storage horizons. *)
 Theory bodyFullRawLogFixedAlloc
 Ancestors
-  bodyFullRawLogFixedBoundary exprSimAlloc bodySimFull bodyPtrDefs
+  ghostSitePlacement bodyFullRawLogFixedBoundary exprSimAlloc bodySimFull bodyPtrDefs
   bodyPtrIfExpAllocFrame
   exprLowering exprLoweringProps compileEnv context loweringStateRelDefs
   loweringPosts venomState venomInst venomExecSemantics ptrDiscipline
@@ -14,6 +14,7 @@ Theorem raw_log_fixed_alloc_full:
   compile_call compile_expr cenv ret_ty ty RawLog [topics;data] dflt call_sa = (vv,call_sb) /\
   compile_alloc_buffer 32 sm = (buf,sd) /\ fn_has_code sm sd func /\
   fn_inst_ids_distinct func /\ local_ptrs_reserved cenv sm /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ghost_sites_placed ctx G s /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sm x) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
@@ -24,8 +25,9 @@ Theorem raw_log_fixed_alloc_full:
   ?u Gu tnu p w. !H. valid_horizon cx st0 H ee.storage_trace ==>
     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK u,Gu,tnu) /\
     stmt_state_rel H ctx func cenv cx ee u /\ storage_well_formed_on cx ee (FST H) /\
-    ghost_inv_at (DF H) lo d cenv cx ee Gu tnu u /\
-    return_buf_frame d cenv sd u /\ alloca_history func u /\
+    ghost_inv_at (DF H) lo d cenv cx ee Gu tnu u /\ return_buf_frame d cenv sd u /\
+    ghost_sites_placed ctx Gu u /\
+    alloca_history func u /\
     s.vs_alloca_next <= u.vs_alloca_next /\ ~u.vs_halted /\
     u.vs_current_bb = sd.cs_current_bb /\ u.vs_inst_idx = LENGTH sd.cs_current_insts /\
     buf.buf_operand = Var p /\ not_fresh_at sd p /\
@@ -124,6 +126,14 @@ Resume raw_log_fixed_alloc_full[path]:
 QED
 
 Resume raw_log_fixed_alloc_full[post]:
+  `ghost_sites_placed ctx (step_prov PG G inst t) t` by
+    (`alloca_inv s` by fs[stmt_state_rel_def] >>
+     `inst.inst_opcode = ALLOCA` by simp[Abbr `inst`, mk_inst_def] >>
+     `step_inst 0 ctx inst s = OK t` by simp[step_inst_non_invoke] >>
+     `step_prov PG G inst t = step_prov [] G inst t` by
+       simp[step_prov_def, out_prov_def] >>
+     pop_assum SUBST1_TAC >> irule ghost_sites_placed_step_prov >>
+     simp[] >> metis_tac[]) >>
   `stmt_state_rel H ctx func cenv cx ee t` by
     (drule_all literal_alloc_buffer_run >> strip_tac >>
      gvs[]) >>
@@ -327,4 +337,3 @@ Resume raw_log_fixed_alloc_full[ghost_low]:
 QED
 
 Finalise raw_log_fixed_alloc_full
-
