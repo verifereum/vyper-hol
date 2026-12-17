@@ -1,13 +1,14 @@
 (* Block-local allocation windows in the runtime compiler's emitted code. *)
 Theory runtimePeakMemoryCode
 Ancestors
-  loweringShapeDefs loweringStateRelDefs stmtLowering
+  loweringShapeDefs loweringShapeRules loweringStateRelDefs stmtLowering
   runtimePeakMemorySourceGate compileEnv context venomInst exprLoweringProps
   builtinSystem builtinCreate builtinSimple dallocaCalldata dallocaCreateCopy
   dallocaCreateGeometry loweringBudgetAccountCodes
   emitHelper emitHelperProps exprSimRawCallCalldata loweringBudgetDallocaWindows
   loweringPackageInsts vyperCompiler
   lowerDloadPtrRawReachable venomExecProofs
+  extendRestoreDecodeCopy functionInlinerRestoreContract venomWfProps
   venomExecSemantics venomState extCallOracle words list rich_list arithmetic pred_set
 
 Definition dalloca_windows_def:
@@ -1737,33 +1738,6 @@ Proof
   irule peak_copy_stage_keep_ignore >> simp[peak_copy_stage_branch_ops]
 QED
 
-Theorem peak_slot_loop_expand[local]:
-  (do loop <- begin_slot_loop prefix nwords;
-      copy_body (FST loop);
-      end_slot_loop loop
-   od) =
-  (do co <- fresh_label (prefix ++ "_cond");
-      bo <- fresh_label (prefix ++ "_body");
-      ex <- fresh_label (prefix ++ "_exit");
-      c <- fresh_var;
-      emit_inst ASSIGN [Lit 0w] [c];
-      emit_inst JMP [Label co] [];
-      new_block co;
-      done <- (do lt <- emit_op LT [Var c; nwords]; emit_op ISZERO [lt] od);
-      emit_inst JNZ [done; Label ex; Label bo] [];
-      new_block bo;
-      copy_body c;
-      next <- emit_op ADD [Var c; Lit 1w];
-      emit_inst ASSIGN [next] [c];
-      emit_inst JMP [Label co] [];
-      new_block ex;
-      return ()
-   od)
-Proof
-  simp[begin_slot_loop_def, end_slot_loop_def, comp_ignore_bind_def,
-       comp_bind_assoc, fragFuelTheory.comp_bind_return]
-QED
-
 Theorem peak_slot_loop_copy_action[local]:
   (!c. peak_copy_action (copy_body c)) ==>
   peak_copy_action
@@ -1772,7 +1746,7 @@ Theorem peak_slot_loop_copy_action[local]:
         end_slot_loop loop
      od)
 Proof
-  strip_tac >> rewrite_tac[peak_slot_loop_expand] >>
+  strip_tac >> rewrite_tac[extend_slot_loop_expand] >>
   ho_match_mp_tac peak_copy_scoped_loop_action >>
   simp[peak_copy_action_bind, peak_copy_stage_end] >>
   rpt gen_tac >> Cases_on `emit_op LT [Var c; nwords] a` >>
@@ -2053,6 +2027,52 @@ Proof
        simp[peak_store_slots_copy_family] >> rpt gen_tac)
 QED
 
+val split_extend_copy_emits =
+  rpt (FIRST [irule extend_copy_emits_bind, irule extend_copy_emits_ignore, conj_tac] >>
+       simp[] >> rpt gen_tac);
+
+Theorem peak_extend_stage_copy_emits[local,simp]:
+  extend_copy_emits (peak_extend_stage_copy ce src sty elem total_op scratch)
+Proof
+  simp[peak_extend_stage_copy_def] >> IF_CASES_TAC >> simp[] >>
+  split_extend_copy_emits >>
+  simp[peak_extend_stage_body_def] >> split_extend_copy_emits >>
+  simp[extend_typed_copy_emits]
+QED
+
+Theorem peak_extend_finish_copy_emits[local,simp]:
+  extend_copy_emits (peak_extend_finish_copy ce dst loc elem cap staged)
+Proof
+  simp[peak_extend_finish_copy_def] >>
+  ho_match_mp_tac extend_copy_emits_after_load_lengths >> rpt gen_tac >>
+  split_extend_copy_emits >> Cases_on `loc` >> simp[] >>
+  split_extend_copy_emits >> simp[extend_slot_copy_emits]
+QED
+
+val split_extend_copy_outputs =
+  rpt (FIRST [irule extend_copy_outputs_bind, irule extend_copy_outputs_ignore, conj_tac] >>
+       simp[] >> rpt gen_tac);
+
+Theorem peak_extend_stage_copy_outputs[local,simp]:
+  extend_copy_outputs reserved (peak_extend_stage_copy ce src sty elem total_op scratch)
+Proof
+  simp[peak_extend_stage_copy_def, compile_copy_memory_dynamic_def] >>
+  IF_CASES_TAC >> simp[] >>
+  ntac 4 (FIRST [irule extend_copy_outputs_bind, irule extend_copy_outputs_ignore] >>
+          simp[] >> rpt gen_tac) >>
+  ho_match_mp_tac extend_copy_outputs_slot_loop >> gen_tac >>
+  simp[peak_extend_stage_body_def] >> split_extend_copy_outputs >>
+  simp[extend_typed_copy_outputs]
+QED
+
+Theorem peak_extend_finish_copy_outputs[local,simp]:
+  extend_copy_outputs reserved (peak_extend_finish_copy ce dst loc elem cap staged)
+Proof
+  simp[peak_extend_finish_copy_def] >>
+  split_extend_copy_outputs >> Cases_on `loc` >> simp[] >>
+  split_extend_copy_outputs >> simp[extend_slot_copy_outputs, compile_copy_memory_dynamic_def]
+QED
+
 Theorem peak_extend_array_split[local]:
   compile_extend_array ce dst loc elem cap sty vv =
     do sz_src <- (do src <- unwrap_value ce vv;
@@ -2285,7 +2305,10 @@ Theorem peak_scratch_same_layout[local]:
   ai.inst_opcode = DALLOCA /\ ai.inst_outputs = [STRING #"%" (toString n)] /\
   ri.inst_opcode = SETFMP /\ ri.inst_operands = [Var (STRING #"%" (toString n))] ==>
   ?bb. bb.bb_label = a.cs_current_bb /\ bb.bb_label = b.cs_current_bb /\
-    peak_restore_region a c bb (LENGTH a.cs_current_insts) [] bb (LENGTH b.cs_current_insts)
+    peak_restore_region a c bb (LENGTH a.cs_current_insts) [] bb (LENGTH b.cs_current_insts) /\
+    extend_copy_slices a1 b =
+      [TAKE (LENGTH b.cs_current_insts - SUC (LENGTH a.cs_current_insts))
+         (DROP (SUC (LENGTH a.cs_current_insts)) bb.bb_instructions)]
 Proof
   strip_tac >>
   `cs_extends a1 b /\ compile_state_ok b` by fs[peak_copy_step_def, peak_emit_step_def] >>
@@ -2295,6 +2318,13 @@ Proof
     fs[peak_copy_step_def, DROP_LENGTH_APPEND] >>
   qexists_tac `<| bb_label := c.cs_current_bb; bb_instructions := c.cs_current_insts |>` >>
   fs[peak_single_append_def, peak_restore_region_def] >>
+  reverse conj_tac
+  >- (`extend_copy_slices a1 b = [added_insts a1 b]` by
+        (irule (SIMP_RULE list_ss []
+          (Q.INST [`tail` |-> `[]`] extend_copy_slices_prefix)) >>
+         simp[all_blocks_def]) >>
+      fs[DROP_APPEND, DROP_LENGTH_TOO_LONG, TAKE_LENGTH_APPEND, ADD1,
+         DECIDE ``n + 1 - (n + (1 + k)) = 0``]) >>
   irule peak_extend_same_witness >> simp[all_blocks_def] >>
   metis_tac[]
 QED
@@ -2365,7 +2395,9 @@ Theorem peak_scratch_cross_layout[local]:
     (extend_window_targets i)) (state_insts a1) /\
   a.cs_next_label <= a1.cs_next_label ==>
   ?b0 mids bk. b0.bb_label = a.cs_current_bb /\ bk.bb_label = b.cs_current_bb /\
-    peak_restore_region a c b0 (LENGTH a.cs_current_insts) mids bk (LENGTH b.cs_current_insts)
+    peak_restore_region a c b0 (LENGTH a.cs_current_insts) mids bk (LENGTH b.cs_current_insts) /\
+    extend_copy_slices a1 b = DROP (SUC (LENGTH a.cs_current_insts)) b0.bb_instructions ::
+      MAP (\bb. bb.bb_instructions) mids ++ [TAKE (LENGTH b.cs_current_insts) bk.bb_instructions]
 Proof
   strip_tac >>
   `cs_extends a1 b /\ compile_state_ok b` by fs[peak_copy_step_def, peak_emit_step_def] >>
@@ -2386,7 +2418,14 @@ Proof
     simp[all_blocks_def, Abbr `bk`, REVERSE_APPEND] >>
   `added_labels a1 b = MAP (\bb. bb.bb_label) mids ++ [bk.bb_label]` by simp[] >>
   drule_all peak_copy_avoids_entry >> strip_tac >>
-  qexistsl_tac [`b0`, `mids`, `bk`] >> simp[peak_restore_region_def] >>
+  qexistsl_tac [`b0`, `mids`, `bk`] >> simp[] >> reverse conj_tac
+  >- (`all_blocks b = REVERSE a1.cs_blocks ++
+        [<|bb_label := a1.cs_current_bb; bb_instructions := a1.cs_current_insts ++ tail|>] ++
+        (mids ++ [<|bb_label := b.cs_current_bb; bb_instructions := b.cs_current_insts|>])` by
+        simp[all_blocks_def, Abbr `b0`, REVERSE_APPEND, APPEND_ASSOC] >>
+      qpat_x_assum `all_blocks b = _` (mp_tac o MATCH_MP extend_copy_slices_prefix) >>
+      simp[MAP_APPEND, DROP_APPEND, DROP_LENGTH_TOO_LONG, TAKE_LENGTH_APPEND, ADD1]) >>
+  simp[peak_restore_region_def] >>
   reverse conj_tac
   >- (strip_tac >> simp[EVERY_MEM] >> fs[EVERY_MEM, SUBSET_DEF, MEM_MAP] >>
       metis_tac[compiler_labels_future_antimono, SUBSET_DEF]) >>
@@ -2410,7 +2449,13 @@ Theorem peak_scratch_layout[local]:
   EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future a.cs_next_label)
     (extend_window_targets i)) (state_insts a) ==>
   ?b0 mids bk. b0.bb_label = a.cs_current_bb /\ bk.bb_label = b.cs_current_bb /\
-    peak_restore_region a c b0 (LENGTH a.cs_current_insts) mids bk (LENGTH b.cs_current_insts)
+    peak_restore_region a c b0 (LENGTH a.cs_current_insts) mids bk (LENGTH b.cs_current_insts) /\
+    extend_copy_slices a1 b =
+      if b0 = bk then
+        [TAKE (LENGTH b.cs_current_insts - SUC (LENGTH a.cs_current_insts))
+           (DROP (SUC (LENGTH a.cs_current_insts)) b0.bb_instructions)]
+      else DROP (SUC (LENGTH a.cs_current_insts)) b0.bb_instructions ::
+           MAP (\bb. bb.bb_instructions) mids ++ [TAKE (LENGTH b.cs_current_insts) bk.bb_instructions]
 Proof
   strip_tac >> Cases_on `b.cs_current_bb = a1.cs_current_bb`
   >- metis_tac[peak_scratch_same_layout] >>
@@ -2418,7 +2463,8 @@ Proof
     (extend_window_targets i)) (state_insts a1)` by
     metis_tac[peak_window_target_guard, NOT_IN_EMPTY] >>
   `compile_state_ok a1 /\ a.cs_next_label <= a1.cs_next_label` by fs[peak_emit_step_def] >>
-  metis_tac[peak_scratch_cross_layout]
+  drule_all peak_scratch_cross_layout >> strip_tac >>
+  qexistsl_tac [`b0`,`mids`,`bk`] >> fs[peak_single_append_def] >> metis_tac[]
 QED
 
 Theorem peak_scratch_region[local]:
@@ -2455,6 +2501,73 @@ Theorem peak_copy_action_result[local]:
   peak_copy_step a b /\ compile_state_ok b
 Proof
   simp[peak_copy_action_def] >> metis_tac[peak_copy_step_def, peak_emit_step_def, pairTheory.SND]
+QED
+
+Theorem peak_scratch_decode_window[local]:
+  compile_state_ok a /\
+  EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future a.cs_next_label)
+    (extend_window_targets i)) (state_insts a) /\
+  compile_alloc_dynamic sz a = (Var v,a1) /\ copy a1 = (x,b) /\
+  emit_void SETFMP [Var v] b = (y,c) /\ func.fn_blocks = all_blocks c /\
+  peak_copy_action copy /\ extend_copy_emits copy /\
+  extend_copy_reads (pointer_derived_vars func {v}) (added_insts a1 b) ==>
+  ?b0 mids bk. bk.bb_label = b.cs_current_bb /\
+    peak_restore_region a c b0 (LENGTH a.cs_current_insts) mids bk (LENGTH b.cs_current_insts) /\
+    extend_decode_window_ok func b0 (LENGTH a.cs_current_insts) mids bk (LENGTH b.cs_current_insts)
+Proof
+  strip_tac >> drule_all peak_alloc_append >> strip_tac >>
+  `compile_state_ok a1` by fs[peak_emit_step_def] >>
+  drule_all peak_copy_action_result >> strip_tac >>
+  drule_all peak_restore_append >> strip_tac >>
+  gvs[] >>
+  mp_tac (Q.INST
+    [`n` |-> `a.cs_next_var`,
+     `ai` |-> `mk_inst a.cs_next_id DALLOCA [sz] [STRING #"%" (toString a.cs_next_var)]`,
+     `ri` |-> `mk_inst b.cs_next_id SETFMP [Var (STRING #"%" (toString a.cs_next_var))] []`]
+    peak_scratch_layout) >>
+  simp[mk_inst_def] >> strip_tac >>
+  qexistsl_tac [`b0`,`mids`,`bk`] >> simp[] >>
+  `extend_restore_ok (all_blocks c) b0
+     (LENGTH a.cs_current_insts) mids bk (LENGTH b.cs_current_insts)` by
+    fs[peak_restore_region_def] >>
+  `MEM bk (all_blocks c)` by
+    fs[loweringCallBudgetHistoryTheory.extend_restore_ok_def] >>
+  `bk = <|bb_label := c.cs_current_bb; bb_instructions := c.cs_current_insts|>` by
+    (irule peak_blocks_same_label >>
+     conj_tac >- fs[peak_single_append_def] >>
+     qexists_tac `c` >> fs[peak_emit_step_def, all_blocks_def]) >>
+  `(EL (LENGTH b.cs_current_insts) bk.bb_instructions).inst_operands =
+     [Var (STRING #"%" (toString a.cs_next_var))]` by
+    fs[peak_single_append_def, EL_APPEND_EQN, mk_inst_def] >>
+  `(EL (LENGTH a.cs_current_insts) b0.bb_instructions).inst_outputs =
+     [STRING #"%" (toString a.cs_next_var)]` by
+    fs[loweringCallBudgetHistoryTheory.extend_restore_ok_def, LET_THM] >>
+  irule extend_decode_window_from_slices >> simp[] >>
+  qpat_x_assum `extend_copy_emits copy` (mp_tac o REWRITE_RULE [extend_copy_emits_def]) >>
+  disch_then (qspec_then `a1` mp_tac) >> simp[]
+QED
+
+Theorem peak_copy_reads_in_emit[local]:
+  (!i x. MEM i (state_insts a) /\ MEM x i.inst_outputs ==> not_fresh_at a x) /\
+  cs_extends a1 b /\
+  peak_single_append a a1 (mk_inst a.cs_next_id DALLOCA [sz] [v]) /\
+  v = STRING #"%" (toString a.cs_next_var) /\ a1.cs_next_var = a.cs_next_var + 1 /\
+  peak_single_append b c (mk_inst b.cs_next_id SETFMP [Var v] []) /\
+  func.fn_blocks = all_blocks c /\ extend_copy_output_frame [] a1 b ==>
+  extend_copy_reads (pointer_derived_vars func {v}) (added_insts a1 b)
+Proof
+  strip_tac >>
+  `not_fresh_at a1 v /\ a.cs_next_var <= a1.cs_next_var` by
+    (conj_tac >- metis_tac[fresh_output_props] >> decide_tac) >>
+  `state_insts a1 = state_insts a ++ [mk_inst a.cs_next_id DALLOCA [sz] [v]] /\
+   state_insts c = state_insts b ++ [mk_inst b.cs_next_id SETFMP [Var v] []]` by
+    fs[peak_single_append_def, state_insts_def, all_blocks_def,
+       MAP_APPEND, FLAT_APPEND, APPEND_ASSOC] >>
+  `state_insts b = state_insts a1 ++ added_insts a1 b` by simp[state_insts_cs_extends] >>
+  irule extend_copy_reads_at_frame >> simp[] >>
+  simp[fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat, GSYM state_insts_def] >>
+  rpt strip_tac >> gvs[mk_inst_def] >>
+  disj1_tac >> irule not_fresh_at_mono >> qexists_tac `a` >> simp[] >> metis_tac[]
 QED
 
 Theorem peak_scratch_copy_action[local]:
@@ -2494,6 +2607,110 @@ Theorem peak_extend_after_prefix[local]:
 Proof
   strip_tac >> ho_match_mp_tac peak_scratch_copy_action >>
   simp[peak_copy_action_ignore_bind]
+QED
+
+Theorem peak_extend_immutable_copy_outputs[local,simp]:
+  !n src dst off.
+    extend_copy_outputs reserved (compile_imm_copy_to_memory ctor imm src dst n off)
+Proof
+  Induct >> simp[compile_imm_copy_to_memory_def] >> rpt gen_tac >>
+  Cases_on `ctor` >> Cases_on `imm` >>
+  simp[compile_imm_load_word_def] >> split_extend_copy_outputs
+QED
+
+Theorem peak_extend_prefix_outputs[local,simp]:
+  extend_copy_outputs reserved
+    (do src <- unwrap_value ce vv; size <- peak_extend_size ce elem src; return (size,src) od)
+Proof
+  simp[peak_extend_size_def] >> split_extend_copy_outputs >>
+  Cases_on `vv` >> simp[exprLoweringTheory.unwrap_value_def] >>
+  IF_CASES_TAC >> simp[] >>
+  Cases_on `p.ptr_location` >> Cases_on `(type_memory_bytes ce t + 31) DIV 32 = 1` >>
+  simp[compile_ensure_in_memory_def, compile_alloc_buffer_def,
+       compile_storage_to_memory_def, compile_transient_to_memory_def,
+       compile_word_copy_loop_def, compile_word_copy_loop_op_def] >>
+  split_extend_copy_outputs
+QED
+
+Theorem peak_compile_extend_array_decode:
+  compile_state_ok st /\ shape_base_state st /\
+  EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)
+    (extend_window_targets i)) (state_insts st) /\
+  compile_extend_array ce dst loc elem cap sty vv st = (x,c) /\
+  func.fn_blocks = all_blocks c ==>
+  !closing r. peak_new_position st c closing r /\
+    (EL r closing.bb_instructions).inst_opcode = SETFMP ==>
+    ?opening a mids. peak_restore_region st c opening a mids closing r /\
+                    extend_decode_window_ok func opening a mids closing r
+Proof
+  strip_tac >>
+  qabbrev_tac `prefix = do src <- unwrap_value ce vv;
+                      size <- peak_extend_size ce elem src; return (size,src) od` >>
+  qpat_x_assum `compile_extend_array _ _ _ _ _ _ _ _ = _` mp_tac >>
+  rewrite_tac[peak_extend_array_split] >>
+  qpat_assum `Abbrev (prefix = _)` (fn th => PURE_ONCE_REWRITE_TAC
+    [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  Cases_on `prefix st` >> rename1 `prefix st = (sz_src,a)` >>
+  qabbrev_tac `copy = \scratch.
+    do peak_extend_stage_copy ce (SND sz_src) sty elem (FST sz_src) scratch;
+       peak_extend_finish_copy ce dst loc elem cap scratch od` >>
+  qpat_assum `Abbrev (copy = _)` (fn th => PURE_ONCE_REWRITE_TAC
+    [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
+  simp[comp_bind_def] >>
+  Cases_on `compile_alloc_dynamic (FST sz_src) a` >>
+  rename1 `compile_alloc_dynamic (FST sz_src) a = (scratch,a1)` >>
+  Cases_on `copy scratch a1` >> rename1 `copy scratch a1 = (value,b)` >>
+  fs[comp_ignore_bind_def, comp_bind_def] >> strip_tac >>
+  `peak_copy_action prefix /\ extend_copy_outputs [] prefix` by simp[Abbr `prefix`] >>
+  `peak_copy_step st a /\ compile_state_ok a` by metis_tac[peak_copy_action_result] >>
+  `peak_emit_step {} st a` by fs[peak_copy_step_def] >>
+  `EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future a.cs_next_label)
+      (extend_window_targets i)) (state_insts a)` by
+    metis_tac[peak_window_target_guard, NOT_IN_EMPTY] >>
+  drule_all peak_alloc_append >> strip_tac >>
+  qpat_x_assum `scratch = _` SUBST_ALL_TAC >>
+  qabbrev_tac `v = STRING #"%" (toString a.cs_next_var)` >>
+  `a1.cs_next_var = a.cs_next_var + 1` by
+    gvs[compile_alloc_dynamic_def, emit_op_def, comp_bind_def, comp_ignore_bind_def,
+        fresh_id_def, fresh_var_def, emit_def, comp_return_def] >>
+  `compile_state_ok a1` by fs[peak_emit_step_def] >>
+  `peak_copy_action (copy (Var v)) /\ extend_copy_emits (copy (Var v)) /\
+    extend_copy_outputs [] (copy (Var v))` by
+    simp[Abbr `copy`, peak_copy_action_ignore_bind, extend_copy_emits_ignore,
+         extend_copy_outputs_ignore, peak_copy_action_bind, extend_copy_emits_bind,
+         extend_copy_outputs_bind] >>
+  `peak_copy_step a1 b /\ compile_state_ok b` by metis_tac[peak_copy_action_result] >>
+  drule_all peak_restore_append >> strip_tac >>
+  `extend_copy_output_frame [] st a /\ extend_copy_output_frame [] a1 b` by
+    (fs[extend_copy_outputs_def] >> metis_tac[pairTheory.SND]) >>
+  `cs_extends st a /\ st.cs_next_var <= a.cs_next_var /\ cs_extends a1 b` by
+    fs[extend_copy_output_frame_def, ci_mono_def] >>
+  `state_insts a = state_insts st ++ added_insts st a` by simp[state_insts_cs_extends] >>
+  `!i y. MEM i (state_insts a) /\ MEM y i.inst_outputs ==> not_fresh_at a y` by
+    (fs[MEM_APPEND, shape_base_state_def, extend_copy_output_frame_def] >>
+     metis_tac[not_fresh_at_mono]) >>
+  `extend_copy_reads (pointer_derived_vars func {v}) (added_insts a1 b)` by
+    metis_tac[peak_copy_reads_in_emit, Abbr `v`] >>
+  drule_all peak_scratch_decode_window >> strip_tac >>
+  rpt gen_tac >> strip_tac >>
+  `compile_state_ok c /\ cs_extends b c /\ cs_extends a c` by
+    (fs[peak_emit_step_def] >> metis_tac[cs_extends_trans]) >>
+  `peak_new_position a c closing r` by
+    (CCONTR_TAC >> drule_all peak_new_position_split >> strip_tac >>
+     drule_all peak_copy_no_critical_position >> fs[]) >>
+  mp_tac (Q.INST
+    [`ai` |-> `mk_inst a.cs_next_id DALLOCA [FST (sz_src : operand # operand)] [v]`,
+     `ri` |-> `mk_inst b.cs_next_id SETFMP [Var v] []`,
+     `bb` |-> `closing`, `j` |-> `r`] peak_scratch_positions) >>
+  simp[mk_inst_def] >> strip_tac >>
+  `MEM bk (all_blocks c)` by
+    fs[peak_restore_region_def, loweringCallBudgetHistoryTheory.extend_restore_ok_def] >>
+  `closing = bk` by
+    metis_tac[peak_new_position_data, peak_blocks_same_label] >>
+  qexistsl_tac [`b0`,`LENGTH a.cs_current_insts`,`mids`] >> simp[] >>
+  `st.cs_next_label <= a.cs_next_label` by fs[peak_emit_step_def] >>
+  drule compiler_labels_future_antimono >> strip_tac >>
+  fs[peak_restore_region_def, EVERY_MEM, SUBSET_DEF] >> metis_tac[]
 QED
 
 Theorem peak_compile_extend_array_step:
