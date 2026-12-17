@@ -41,6 +41,14 @@ val window_induction = “
      (?n post out.
        exec_block fuel ctx bb v = Abort Revert_abort post /\
        asm_steps lo o2pc prog n cut = AsmRevert out /\
+       out.as_requests = post.vs_requests /\ post.vs_requests = v.vs_requests) \/
+     (?inst n post out.
+       v.vs_inst_idx < j /\ get_instruction bb v.vs_inst_idx = SOME inst /\
+       inst.inst_opcode = ASSERT_UNREACHABLE /\
+       block_step bb v = (Abort ExHalt_abort post,T) /\
+       exec_block fuel ctx bb v = Abort ExHalt_abort post /\
+       asm_steps lo o2pc prog n cut = AsmFault out /\
+       out.as_pc < LENGTH prog /\ EL out.as_pc prog = AsmOp "INVALID" /\
        out.as_requests = post.vs_requests /\ post.vs_requests = v.vs_requests))”;
 
 val window_replaced_read = “
