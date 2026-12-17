@@ -38,15 +38,18 @@ val owned_decoder_state = ``\st s G tn.
   EVERY (\(aid:num,p:string,b:num,k:num,bytes:word8 list). not_fresh_at st p) live``;
 
 val bulk_entry = ``
-  abi_decode_bulk_payload (Var dp) src cnt msz MLOAD (Var input) sa = ((),sf) /\
+  abi_decode_bulk_payload (Var dp) src cnt msz MLOAD (Lit 0w) sa = ((),sf) /\
   fn_has_code sa sf fn /\ fn_inst_ids_distinct fn /\
   local_ptrs_reserved ce sa /\ (?H. V H) /\
   ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   (^owned_decoder_state) sa s G tn /\
   lookup_var dp s = SOME (n2w d) /\ ptr_covers G tn dp s (32+n*msz) /\
-  eval_operand src s = SOME (n2w off) /\ eval_operand cnt s = SOME (n2w n) /\
-  op_prov G src = NONE /\ op_prov G cnt = NONE /\
+  eval_operand src s = SOME (n2w (w2n input_word+off)) /\
+  eval_operand cnt s = SOME (n2w n) /\
+  (?sp ib isz. src = Var sp /\ FLOOKUP G input = SOME (ib,isz) /\
+    FLOOKUP G sp = SOME (ib,isz)) /\
+  op_prov G cnt = NONE /\
   op_taint tn src = {} /\ op_taint tn cnt = {} /\
   abi_decoder_operand_live sa.cs_next_var (Var dp) /\
   abi_decoder_operand_live sa.cs_next_var (Var input) /\
