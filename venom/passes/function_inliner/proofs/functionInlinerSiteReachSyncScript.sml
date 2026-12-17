@@ -296,6 +296,60 @@ Proof
   metis_tac[]
 QED
 
+Definition inl_reach_live_ghost_def:
+  inl_reach_live_ghost discarded sites dyn f tG tv <=>
+    !v. v IN FDOM f.if_state.vs_vars /\ v NOTIN discarded ==>
+      inl_reach_prov sites dyn (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v)
+        (FLOOKUP tG (f.if_var v)) /\
+      op_taint (entry_taint with t_var := tv) (Var (f.if_var v)) SUBSET
+      op_taint (entry_taint with t_var := f.if_tvar) (Var v)
+End
+
+Theorem inl_reach_live_ghost_restore:
+  inl_frame_projection discarded f s G H tv /\
+  inl_frame_projection (discarded UNION removed) g u G H tv /\
+  g.if_fn = f.if_fn /\ g.if_var = f.if_var /\ u.vs_vars = s.vs_vars /\
+  inl_scratch_live_values removed saved dyn f t (restored_fmp:bytes32) /\
+  (!v. retpc_var f.if_fn v ==> FLOOKUP G v = NONE) /\
+  inl_reach_live_ghost discarded sites dyn f tG ttv ==>
+  inl_reach_live_ghost (discarded UNION removed) sites saved g tG ttv
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `f.if_state = s /\ g.if_state = u` by fs[inl_frame_projection_def] >>
+  `!v. v IN FDOM u.vs_vars /\ v NOTIN discarded UNION removed /\
+       ~retpc_var g.if_fn v ==>
+    inl_reach_prov sites saved (FLOOKUP g.if_occ v) (FLOOKUP g.if_prov v)
+      (FLOOKUP tG (g.if_var v)) /\
+    op_taint (entry_taint with t_var := ttv) (Var (g.if_var v)) SUBSET
+    op_taint (entry_taint with t_var := g.if_tvar) (Var v)` by
+    (mp_tac (SPEC_ALL inl_reach_projected_restore_ghost) >>
+     impl_tac >- fs[inl_reach_live_ghost_def] >> disch_then ACCEPT_TAC) >>
+  qpat_assum `inl_reach_live_ghost discarded sites dyn f tG ttv`
+    (strip_assume_tac o PURE_REWRITE_RULE [inl_reach_live_ghost_def]) >>
+  pure_rewrite_tac [inl_reach_live_ghost_def] >>
+  qx_gen_tac `v` >> strip_tac >>
+  `v IN FDOM s.vs_vars /\ v NOTIN discarded /\ v NOTIN removed` by gvs[] >>
+  Cases_on `retpc_var g.if_fn v` >- (
+    `FLOOKUP G v = NONE` by metis_tac[] >>
+    `FLOOKUP f.if_prov v = NONE /\ FLOOKUP g.if_prov v = NONE /\
+     FLOOKUP f.if_tvar v = FLOOKUP g.if_tvar v` by
+       fs[inl_frame_projection_def, FLOOKUP_DRESTRICT, inl_decode_mask_tvar_unmasked] >>
+    qpat_assum `!v. v IN FDOM f.if_state.vs_vars /\ _ ==> _`
+      (qspec_then `v` mp_tac) >>
+    impl_tac >- gvs[] >>
+    disch_then (fn th =>
+      let
+        val prov = SIMP_RULE (srw_ss())
+          [inl_reach_prov_def, ASSUME ``FLOOKUP f.if_prov v = NONE``]
+          (CONJUNCT1 th)
+      in assume_tac prov >> assume_tac (CONJUNCT2 th) end) >>
+    qpat_x_assum `FLOOKUP f.if_tvar v = FLOOKUP g.if_tvar v`
+      (fn th => simp[inl_reach_prov_def, op_taint_def, GSYM th]) >>
+    fs[op_taint_def]) >>
+  qpat_assum `!v. v IN FDOM u.vs_vars /\ _ ==> _`
+    (qspec_then `v` mp_tac) >> gvs[]
+QED
+
 Definition inl_reach_zero_param_offsets_def:
   inl_reach_zero_param_offsets HP PG tPG src dst <=>
     !k b0 b1.
