@@ -425,6 +425,45 @@ Proof
   metis_tac[avail_transfer_fold_source_origin, pairTheory.FST]
 QED
 
+Theorem avail_analyze_prefix_scan:
+  wf_function fn ∧ avail_analyze fn = SOME result ∧
+  ctx = <|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|> ∧
+  MEM lbl (cfg_analyze fn).cfg_dfs_pre ∧ lookup_block lbl fn.fn_blocks = SOME bb ⇒
+  ∃scan.
+    FST (scan 0) = avail_block_input (cfg_analyze fn) (fn_entry_label fn) result lbl ∧
+    FST (scan (LENGTH bb.bb_instructions)) = avail_block_output result lbl ∧
+    ∀idx inst. get_instruction bb idx = SOME inst ⇒
+      scan (SUC idx) = avail_transfer_inst ctx (scan idx) inst ∧
+      (¬is_pseudo inst.inst_opcode ∧ inst.inst_opcode ≠ ASSIGN ∧
+       ¬is_terminator inst.inst_opcode ∧ LENGTH inst.inst_outputs ≤ 1 ⇒
+       FLOOKUP result.aw_snapshots inst.inst_id =
+         SOME <|as_exprs := FST (scan idx); as_reps := (SND (scan idx)).aw_reps|>)
+Proof
+  strip_tac >> gvs[] >> drule_all avail_analyze_block_scan >> strip_tac >>
+  qmatch_asmsub_abbrev_tac `FOLDL (avail_transfer_inst ctx) _ _ = _` >>
+  qabbrev_tac `input = avail_block_input (cfg_analyze fn) (fn_entry_label fn) result lbl` >>
+  qexists_tac `λidx. FOLDL (avail_transfer_inst ctx) (input, seed)
+    (TAKE idx bb.bb_instructions)` >>
+  simp[avail_block_output_def, listTheory.TAKE_LENGTH_ID_rwt] >>
+  rpt gen_tac >> simp[get_instruction_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
+  simp[rich_listTheory.TAKE_SUC, rich_listTheory.FOLDL_APPEND] >> strip_tac >>
+  qabbrev_tac `inst = EL idx bb.bb_instructions` >>
+  qabbrev_tac `prefix_insts = TAKE idx bb.bb_instructions` >>
+  qabbrev_tac `suffix = DROP (SUC idx) bb.bb_instructions` >>
+  `bb.bb_instructions = prefix_insts ++ inst::suffix` by
+    (simp[Abbr `prefix_insts`, Abbr `inst`, Abbr `suffix`,
+          rich_listTheory.TAKE_DROP_SUC]) >>
+  `ALL_DISTINCT (MAP (λi. i.inst_id) bb.bb_instructions)` by
+    (irule fn_inst_ids_block_distinct >> qexists_tac `fn` >>
+     fs[wf_function_def] >> metis_tac[venomExecPropsTheory.lookup_block_MEM]) >>
+  `¬MEM inst.inst_id (MAP (λi. i.inst_id) suffix)` by
+    gvs[listTheory.ALL_DISTINCT_APPEND] >>
+  `MEM inst bb.bb_instructions` by simp[] >>
+  Cases_on `FOLDL (avail_transfer_inst ctx) (input, seed) prefix_insts` >>
+  drule_all avail_transfer_fold_snapshot >> strip_tac >>
+  gvs[]
+QED
+
 Theorem avail_analyze_snapshot_source:
   wf_function fn ∧ avail_analyze fn = SOME result ∧
   MEM lbl (cfg_analyze fn).cfg_dfs_pre ∧ lookup_block lbl fn.fn_blocks = SOME bb ∧
