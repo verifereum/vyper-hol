@@ -446,28 +446,7 @@ Triviality bp_handle_inst_no_change_ptrs[local]:
     bp_handle_inst bp inst = (F, bp') ==>
     !v. bp_get_ptrs bp' v = bp_get_ptrs bp v
 Proof
-  rpt strip_tac >>
-  Cases_on `inst_output inst`
-  >- (imp_res_tac bp_handle_inst_no_output_unchanged >> gvs[]) >>
-  rename1 `SOME out` >>
-  reverse (Cases_on `v = out`)
-  >- (
-    drule bp_handle_inst_other_var >>
-    disch_then (qspec_then `v` mp_tac) >> simp[]) >>
-  (* v = out: changed=F means new_ptrs = original.
-     The definition ends: (new_ptrs ≠ original, new_result)
-     where new_ptrs = bp_get_ptrs new_result out,
-     original = bp_get_ptrs bp out. FST=F ⟹ new_ptrs=original. *)
-  gvs[] >>
-  qpat_x_assum `bp_handle_inst _ _ = _` mp_tac >>
-  rewrite_tac[bp_handle_inst_def, inst_output_def] >>
-  Cases_on `inst.inst_outputs` >> simp[] >>
-  rename1 `h::t` >> Cases_on `t` >> simp[] >>
-  simp_tac std_ss [LET_THM] >> BETA_TAC >>
-  (* After LET expansion, goal is:
-     (bp_get_ptrs new_result h ≠ bp_get_ptrs bp h, new_result) = (F, bp')
-     ⟹ bp_get_ptrs bp' h = bp_get_ptrs bp h *)
-  strip_tac >> gvs[inst_output_def]
+  metis_tac[bp_handle_inst_stable_ptrs, pairTheory.FST, pairTheory.SND]
 QED
 
 (* ===== bp_ptr_sound helpers ===== *)
@@ -481,13 +460,13 @@ QED
 
 (* === bp_analyze FDOM invariant ===
    FDOM (bp_analyze cfg fn) only contains output variables of
-   pointer-tracking opcodes (ALLOCA, ADD, SUB, PHI, ASSIGN).
+   pointer-tracking opcodes (ALLOCA, DALLOCA, BUMP, ADD, SUB, PHI, ASSIGN).
    Needed for the DRESTRICT approach to bp_ptr_sound preservation. *)
 
 (* Pointer-tracking opcodes: the only opcodes that add entries to bp. *)
 Definition is_ptr_opcode_def:
   is_ptr_opcode op <=>
-    op = ALLOCA \/ op = ADD \/ op = SUB \/ op = ASSIGN \/ op = PHI
+    MEM op [ALLOCA; DALLOCA; BUMP; ADD; SUB; ASSIGN; PHI]
 End
 
 (* Pointer-opcode outputs of a function *)
@@ -514,9 +493,10 @@ Proof
   >- (drule bp_handle_inst_fdom >> simp[SUBSET_DEF]) >>
   (* Non-pointer opcode *)
   gvs[is_ptr_opcode_def] >>
-  Cases_on `inst_output inst`
+  Cases_on `bp_inst_output inst`
   >- (imp_res_tac bp_handle_inst_no_output_unchanged >> gvs[SUBSET_DEF]) >>
-  drule_all bp_handle_inst_passthrough_output >> simp[SUBSET_DEF]
+  qspecl_then [`bp`,`inst`,`c`,`bp'`,`x`] mp_tac bp_handle_inst_passthrough_output >>
+  simp[SUBSET_DEF]
 QED
 
 (* bp_process_block preserves FDOM ⊆ ptr-opcode defs *)
@@ -626,7 +606,7 @@ QED
 Triviality bp_process_block_other_var[local]:
   !bp insts c bp' v.
     bp_process_block bp insts = (c, bp') /\
-    (!inst. MEM inst insts ==> inst_output inst <> SOME v) ==>
+    (!inst. MEM inst insts ==> bp_inst_output inst <> SOME v) ==>
     bp_get_ptrs bp' v = bp_get_ptrs bp v
 Proof
   Induct_on `insts` >> simp[bp_process_block_def] >>
@@ -643,7 +623,7 @@ QED
 (* FST of bp_handle_inst = comparison of output ptrs *)
 Triviality bp_handle_inst_fst_eq[local]:
   !bp inst out.
-    inst_output inst = SOME out ==>
+    bp_inst_output inst = SOME out ==>
     FST (bp_handle_inst bp inst) =
       (bp_get_ptrs (SND (bp_handle_inst bp inst)) out <> bp_get_ptrs bp out)
 Proof
@@ -651,147 +631,12 @@ Proof
   simp[bp_handle_inst_def, LET_THM]
 QED
 
-(* When SND of bp_handle_inst equals input, FST = F *)
-Triviality bp_handle_inst_snd_eq_fst_f[local]:
-  !bp inst out.
-    inst_output inst = SOME out /\
-    SND (bp_handle_inst bp inst) = bp ==>
-    FST (bp_handle_inst bp inst) = F
-Proof
-  rpt strip_tac >> gvs[inst_output_def] >>
-  Cases_on `inst.inst_outputs` >> gvs[] >> Cases_on `t` >> gvs[] >>
-  Cases_on `bp_handle_inst bp inst` >>
-  gvs[bp_handle_inst_def, inst_output_def, LET_THM]
-QED
-
-(* Non-pointer opcodes leave bp completely unchanged *)
-Triviality bp_handle_inst_non_ptr_id[local]:
-  !bp inst out.
-    inst_output inst = SOME out /\ inst_wf inst /\
-    ~is_ptr_opcode inst.inst_opcode ==>
-    bp_handle_inst bp inst = (F, bp)
-Proof
-  rpt strip_tac >>
-  Cases_on `bp_handle_inst bp inst` >> rename1 `(c, bp')` >>
-  `bp' = bp` by (
-    irule bp_handle_inst_passthrough_output >>
-    gvs[is_ptr_opcode_def] >> metis_tac[]) >>
-  `c = F` suffices_by gvs[] >>
-  `FST (bp_handle_inst bp inst) = F` suffices_by
-    (qpat_x_assum `bp_handle_inst _ _ = _` (fn th => rewrite_tac[th]) >>
-     simp[]) >>
-  irule bp_handle_inst_snd_eq_fst_f >> gvs[]
-QED
-
-(* Output ptrs after bp_handle_inst depend only on bp_get_ptrs, not on the
-   concrete fmap representation.  Keep bp_get_ptrs abstract; split only the
-   operand shapes that the pointer opcodes inspect. *)
-Triviality bp_handle_inst_add_snd_output_ext[local]:
-  !bp1 bp2 inst out.
-    (!v. bp_get_ptrs bp1 v = bp_get_ptrs bp2 v) /\
-    inst_output inst = SOME out /\
-    inst.inst_opcode = ADD ==>
-    bp_get_ptrs (SND (bp_handle_inst bp1 inst)) out =
-    bp_get_ptrs (SND (bp_handle_inst bp2 inst)) out
-Proof
-  rpt strip_tac >>
-  simp[bp_handle_inst_def, LET_THM, bp_get_ptrs_update_same] >>
-  Cases_on `inst.inst_operands` >> gvs[bp_get_ptrs_update_same] >>
-  Cases_on `t` >> gvs[bp_get_ptrs_update_same] >>
-  Cases_on `t'` >> gvs[bp_get_ptrs_update_same] >>
-  Cases_on `h` >> gvs[bp_get_ptrs_update_same] >>
-  Cases_on `h'` >> gvs[bp_get_ptrs_update_same] >>
-  rpt (IF_CASES_TAC >> gvs[bp_get_ptrs_update_same])
-QED
-
-Triviality bp_handle_inst_sub_snd_output_ext[local]:
-  !bp1 bp2 inst out.
-    (!v. bp_get_ptrs bp1 v = bp_get_ptrs bp2 v) /\
-    inst_output inst = SOME out /\
-    inst.inst_opcode = SUB ==>
-    bp_get_ptrs (SND (bp_handle_inst bp1 inst)) out =
-    bp_get_ptrs (SND (bp_handle_inst bp2 inst)) out
-Proof
-  rpt strip_tac >>
-  simp[bp_handle_inst_def, LET_THM, bp_get_ptrs_update_same] >>
-  Cases_on `inst.inst_operands` >> gvs[bp_get_ptrs_update_same] >>
-  Cases_on `t` >> gvs[bp_get_ptrs_update_same] >>
-  Cases_on `t'` >> gvs[bp_get_ptrs_update_same] >>
-  Cases_on `h` >> gvs[bp_get_ptrs_update_same] >>
-  Cases_on `h'` >> gvs[bp_get_ptrs_update_same] >>
-  rpt (IF_CASES_TAC >> gvs[bp_get_ptrs_update_same])
-QED
-
-Triviality bp_handle_inst_assign_snd_output_ext[local]:
-  !bp1 bp2 inst out.
-    (!v. bp_get_ptrs bp1 v = bp_get_ptrs bp2 v) /\
-    inst_output inst = SOME out /\
-    inst.inst_opcode = ASSIGN ==>
-    bp_get_ptrs (SND (bp_handle_inst bp1 inst)) out =
-    bp_get_ptrs (SND (bp_handle_inst bp2 inst)) out
-Proof
-  rpt strip_tac >>
-  simp[bp_handle_inst_def, LET_THM, bp_get_ptrs_update_same] >>
-  Cases_on `inst.inst_operands` >> gvs[bp_get_ptrs_update_same] >>
-  Cases_on `t` >> gvs[bp_get_ptrs_update_same] >>
-  Cases_on `h` >> gvs[bp_get_ptrs_update_same]
-QED
-
-Triviality bp_handle_inst_snd_output_ext[local]:
-  !bp1 bp2 inst out.
-    (!v. bp_get_ptrs bp1 v = bp_get_ptrs bp2 v) /\
-    inst_output inst = SOME out /\
-    is_ptr_opcode inst.inst_opcode ==>
-    bp_get_ptrs (SND (bp_handle_inst bp1 inst)) out =
-    bp_get_ptrs (SND (bp_handle_inst bp2 inst)) out
-Proof
-  rpt strip_tac >>
-  `MAP (bp_get_ptrs bp1) (MAP SND (phi_pairs inst.inst_operands)) =
-   MAP (bp_get_ptrs bp2) (MAP SND (phi_pairs inst.inst_operands))` by
-    (irule MAP_CONG >> simp[]) >>
-  gvs[is_ptr_opcode_def]
-  >- simp[bp_handle_inst_def, LET_THM, bp_get_ptrs_update_same]
-  >- (irule bp_handle_inst_add_snd_output_ext >> simp[])
-  >- (irule bp_handle_inst_sub_snd_output_ext >> simp[])
-  >- (irule bp_handle_inst_assign_snd_output_ext >> simp[])
-  >- (`bp_get_ptrs bp1 = bp_get_ptrs bp2` by simp[FUN_EQ_THM] >>
-      simp[bp_handle_inst_def, LET_THM] >>
-      rw[bp_get_ptrs_update_same])
-QED
-
-(* FST of bp_handle_inst depends only on bp_get_ptrs *)
 Triviality bp_handle_inst_fst_ext[local]:
   !bp1 bp2 inst.
-    (!v. bp_get_ptrs bp1 v = bp_get_ptrs bp2 v) /\ inst_wf inst ==>
+    (!v. bp_get_ptrs bp1 v = bp_get_ptrs bp2 v) ==>
     FST (bp_handle_inst bp1 inst) = FST (bp_handle_inst bp2 inst)
 Proof
-  rpt strip_tac >>
-  Cases_on `inst_output inst`
-  >- simp[bp_handle_inst_def] >>
-  rename1 `SOME out` >>
-  reverse (Cases_on `is_ptr_opcode inst.inst_opcode`)
-  >- (
-    `bp_handle_inst bp1 inst = (F, bp1)` by
-      (irule bp_handle_inst_non_ptr_id >> simp[]) >>
-    `bp_handle_inst bp2 inst = (F, bp2)` by
-      (irule bp_handle_inst_non_ptr_id >> simp[]) >>
-    simp[]) >>
-  (* MERGE NOTE: chose origin/main helper-based proof over the eval-phis
-     direct expansion proof. If this fails, compare the pre-merge eval-phis
-     version of this theorem. *)
-  `FST (bp_handle_inst bp1 inst) =
-   (bp_get_ptrs (SND (bp_handle_inst bp1 inst)) out <>
-    bp_get_ptrs bp1 out)` by
-    (irule bp_handle_inst_fst_eq >> simp[]) >>
-  `FST (bp_handle_inst bp2 inst) =
-   (bp_get_ptrs (SND (bp_handle_inst bp2 inst)) out <>
-    bp_get_ptrs bp2 out)` by
-    (irule bp_handle_inst_fst_eq >> simp[]) >>
-  `bp_get_ptrs bp1 out = bp_get_ptrs bp2 out` by simp[] >>
-  `bp_get_ptrs (SND (bp_handle_inst bp1 inst)) out =
-   bp_get_ptrs (SND (bp_handle_inst bp2 inst)) out` by
-    metis_tac[bp_handle_inst_snd_output_ext] >>
-  ASM_REWRITE_TAC[]
+  metis_tac[bp_handle_inst_ptrs_ext]
 QED
 
 (* At fixpoint (same ptrs in SND as input), each handle_inst returns F *)
@@ -819,7 +664,7 @@ Proof
 QED
 
 Resume bp_process_block_fixpoint_each[head_unchanged]:
-  Cases_on `inst_output h`
+  Cases_on `bp_inst_output h`
   >- gvs[bp_handle_inst_def] >>
   rename1 `SOME out` >>
   (* Goal: FST (bp_handle_inst bp h) = F
@@ -829,7 +674,7 @@ Resume bp_process_block_fixpoint_each[head_unchanged]:
      bp_process_block_other_var: tail doesn't change out's ptrs,
      so bp_get_ptrs bp' out = bp_get_ptrs r1 out.
      Combined with fixpoint: bp_get_ptrs bp' out = bp_get_ptrs bp out. *)
-  `!inst'. MEM inst' insts ==> inst_output inst' <> SOME out` by
+  `!inst'. MEM inst' insts ==> bp_inst_output inst' <> SOME out` by
     suspend "no_dup_out" >>
   drule_all bp_process_block_other_var >>
   strip_tac >>
@@ -841,9 +686,8 @@ QED
 
 Resume bp_process_block_fixpoint_each[no_dup_out]:
   rpt strip_tac >> CCONTR_TAC >> fs[] >>
-  `inst'.inst_outputs = [out]` by
-    (gvs[EVERY_MEM] >> res_tac >> drule inst_wf_outputs_some >> simp[]) >>
-  `h.inst_outputs = [out]` by (drule inst_wf_outputs_some >> simp[]) >>
+  `MEM out inst'.inst_outputs /\ MEM out h.inst_outputs` by
+    metis_tac[bp_inst_output_member] >>
   first_x_assum (qspec_then `out` mp_tac) >> simp[MEM_FLAT, MEM_MAP] >>
   qexists `inst'.inst_outputs` >> simp[] >> qexists `inst'` >> simp[]
 QED
@@ -874,7 +718,7 @@ Triviality bp_one_pass_aux_other_var[local]:
     (!lbl bb. MEM lbl order /\
               FIND (\bb. bb.bb_label = lbl) fn.fn_blocks = SOME bb ==>
               !inst. MEM inst bb.bb_instructions ==>
-                     inst_output inst <> SOME v) ==>
+                     bp_inst_output inst <> SOME v) ==>
     bp_get_ptrs bp' v = bp_get_ptrs bp v
 Proof
   Induct_on `order` >> simp[bp_one_pass_aux_def] >>
@@ -924,13 +768,6 @@ Proof
   imp_res_tac mem_block_outputs_mem_fn_insts >> metis_tac[]
 QED
 
-Triviality inst_output_some_mem_outputs[local]:
-  !inst v. inst_output inst = SOME v ==> MEM v inst.inst_outputs
-Proof
-  rpt strip_tac >> gvs[inst_output_def] >>
-  Cases_on `inst.inst_outputs` >> gvs[] >> Cases_on `t` >> gvs[]
-QED
-
 Triviality ssa_tail_no_head_output[local]:
   !fn order h bb0 lbl bb inst v.
     ssa_form fn /\ ALL_DISTINCT (fn_labels fn) /\
@@ -939,7 +776,7 @@ Triviality ssa_tail_no_head_output[local]:
     ~MEM h order /\ MEM lbl order /\
     FIND (\bb. bb.bb_label = lbl) fn.fn_blocks = SOME bb /\
     MEM inst bb.bb_instructions ==>
-    inst_output inst <> SOME v
+    bp_inst_output inst <> SOME v
 Proof
   rpt strip_tac >> CCONTR_TAC >> gvs[] >>
   `MEM bb fn.fn_blocks` by (
@@ -951,7 +788,7 @@ Proof
   `lbl <> bb0.bb_label` by metis_tac[] >>
   `bb.bb_label <> bb0.bb_label` by metis_tac[] >>
   `MEM v (FLAT (MAP (\i. i.inst_outputs) bb.bb_instructions))` by
-    metis_tac[MEM_FLAT, MEM_MAP, inst_output_some_mem_outputs] >>
+    metis_tac[MEM_FLAT, MEM_MAP, bp_inst_output_member] >>
   `ALL_DISTINCT (FLAT (MAP (\i. i.inst_outputs) (fn_insts_blocks fn.fn_blocks)))` by
     gvs[ssa_form_def, fn_insts_def] >>
   metis_tac[ssa_disjoint_block_outputs, fn_labels_def]
@@ -997,7 +834,7 @@ Proof
   irule bp_process_block_other_var >>
   qexistsl_tac [`c1`, `bb0.bb_instructions`] >>
   simp[] >> rpt strip_tac >> CCONTR_TAC >> gvs[] >>
-  metis_tac[inst_output_some_mem_outputs, MEM_FLAT, MEM_MAP]
+  metis_tac[bp_inst_output_member, MEM_FLAT, MEM_MAP]
 QED
 
 Triviality bp_one_pass_aux_fixpoint_each[local]:

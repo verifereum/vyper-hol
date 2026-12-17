@@ -18,7 +18,7 @@ Ancestors concretizePtrRequestHistory concretizePtrReturnTransport
   o1PassContract o1ScheduleDecomp
   venomWf cfgWf unitLabelMapIdentity contextCodegenRel codegenRel frameViewFacts
   ptrDiscipline pointerConfinedDefs unitShapeDefs venomExecSemantics memLocDefs
-  venomState venomInst finite_map list pred_set
+  venomState venomInst fmpAlignment contractABI finite_map list pred_set
 
 Theorem ptr_history_content_fmp:
   ptr_history_content tn s t ==>
@@ -47,7 +47,8 @@ Proof
   simp[step_inst_non_invoke] >> PURE_REWRITE_TAC[step_inst_base_def] >>
   ASM_REWRITE_TAC[] >> simp[Once opcode_case_def] >>
   simp[AllCaseEqs()] >> strip_tac >>
-  gvs[eval_operands_def, AllCaseEqs()]
+  gvs[eval_operands_def, AllCaseEqs(), contractABITheory.ceil32_def,
+      fmpAlignmentTheory.ceil32_div_mul, arithmeticTheory.MULT_COMM]
 QED
 
 Theorem ptr_mixed_dalloca_update[local]:

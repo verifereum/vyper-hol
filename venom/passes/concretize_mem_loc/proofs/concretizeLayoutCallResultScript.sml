@@ -189,9 +189,9 @@ Theorem layout_bind_return_values[local]:
   !outs vals s t.
   LENGTH outs = LENGTH vals /\
   (!v x y. v NOTIN set outs /\ lookup_var v s = SOME x /\
-       lookup_var v t = SOME y ==> Rel v x y /\ Bytes v x y) /\
-  (!v x. MEM v outs ==> Rel v x x /\ Bytes v x x) ==>
-  local_values Rel Bytes
+       lookup_var v t = SOME y ==> Rel v x y /\ byte_rel v x y) /\
+  (!v x. MEM v outs ==> Rel v x x /\ byte_rel v x x) ==>
+  local_values Rel byte_rel
     (FOLDL (\st (v,x). update_var v x st) s (ZIP (outs,vals)))
     (FOLDL (\st (v,x). update_var v x st) t (ZIP (outs,vals)))
 Proof

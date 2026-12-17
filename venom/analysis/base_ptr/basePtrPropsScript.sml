@@ -58,7 +58,7 @@ QED
 Theorem bp_handle_inst_other_var:
   ∀result inst c r v.
     bp_handle_inst result inst = (c, r) ∧
-    inst_output inst ≠ SOME v ⇒
+    bp_inst_output inst ≠ SOME v ⇒
     bp_get_ptrs r v = bp_get_ptrs result v
 Proof
   ACCEPT_TAC basePtrProofsTheory.bp_handle_inst_other_var_proof
@@ -67,7 +67,7 @@ QED
 Theorem bp_handle_inst_no_output_unchanged:
   ∀result inst c r.
     bp_handle_inst result inst = (c, r) ∧
-    inst_output inst = NONE ⇒
+    bp_inst_output inst = NONE ⇒
     r = result
 Proof
   ACCEPT_TAC basePtrProofsTheory.bp_handle_inst_no_output_unchanged_proof
@@ -81,20 +81,15 @@ Proof ACCEPT_TAC basePtrProofsTheory.bp_ptr_sound_init_proof
 QED
 
 Theorem bp_handle_inst_sound:
-  ∀bp inst c bp' fuel ctx s s'.
-    bp_ptr_sound bp s ∧
+  ∀h bp inst c bp' fuel ctx s s'.
+    bp_ptr_sound_at h bp s ∧
     bp_handle_inst bp inst = (c, bp') ∧
     step_inst fuel ctx inst s = OK s' ∧
     inst_wf inst ∧
-    (∀out. inst_output inst = SOME out ⇒ bp_get_ptrs bp out = []) ∧
-    (inst_output inst = NONE ⇒ inst.inst_outputs = []) ∧
+    (∀out. MEM out inst.inst_outputs ⇒ bp_get_ptrs bp out = []) ∧
     (∀v aid off. MEM (Ptr (Allocation aid) off) (bp_get_ptrs bp v) ⇒
-       FLOOKUP s'.vs_allocas aid = FLOOKUP s.vs_allocas aid) ∧
-    (∀v. inst.inst_opcode = PHI ∧
-         MEM v (MAP SND (phi_pairs inst.inst_operands)) ∧
-         IS_SOME (lookup_var v s) ⇒
-         bp_get_ptrs bp v ≠ []) ⇒
-    bp_ptr_sound bp' s'
+       FLOOKUP s'.vs_allocas aid = FLOOKUP s.vs_allocas aid) ⇒
+    bp_ptr_sound_at (h ++ [(inst,s)]) bp' s'
 Proof ACCEPT_TAC basePtrProofsTheory.bp_handle_inst_sound_proof
 QED
 

@@ -16,7 +16,8 @@ Proof
   strip_tac >>
   gvs[step_inst_non_invoke, step_inst_base_def, AllCaseEqs(), terminates_def] >>
   gvs[unitTransformDefsTheory.dalloca_no_wrap_def] >>
-  simp[GSYM word_add_n2w, WORD_ADD_COMM]
+  simp[GSYM word_add_n2w, WORD_ADD_COMM] >>
+  first_assum ACCEPT_TAC
 QED
 
 Theorem fmp_dalloca_lowered_needs:
