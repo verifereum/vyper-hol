@@ -185,6 +185,7 @@ Resume compile_assign_attr_storage_full[continue]:
        (get_struct_fields cenv.ce_struct_fields (nsid_to_string sid)) fld`]
     storage_field_address_full_kept) >>
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
+  `ghost_sites_placed ctx HG q` by (first_x_assum irule >> first_assum ACCEPT_TAC) >>
   `!x. vv_operand vv = Var x ==> not_fresh_at sm x` by
     metis_tac[cj 1 compiler_compile_var] >>
   `!t' p. vv = LocatedValue t' p /\ p.ptr_location = LocMemory ==>
@@ -210,6 +211,8 @@ Resume compile_assign_attr_storage_full[continue]:
   (impl_tac >- (simp[] >> metis_tac[])) >> strip_tac >>
   rename1 `read_result cx tv mid = (INL v,mid)` >>
   rename1 `ptr_val_ok cx _ v op Gu tu z` >>
+  `ghost_sites_placed ctx Gu z` by
+    (qpat_assum `ghost_sites_placed ctx HG q ==> _` irule >> first_assum ACCEPT_TAC) >>
   qpat_assum `!H. valid_horizon cx st0 H mid.storage_trace ==>
        gas_origin_ptr_path _ _ _ _ /\ _`
     (qspec_then `storage_trace_horizon mid.storage_trace` mp_tac) >>
@@ -480,11 +483,11 @@ Resume compile_assign_attr_storage_full[store]:
      tstore_def, sstore_def, lookup_var_def] >>
   map_every (fn pat => qpat_assum pat mp_tac)
     [`!x. not_fresh_at sa x ==> FLOOKUP Gu x = FLOOKUP G0 x /\ _`,
-     `ctx_has_dalloca ctx ==> allocas_below_fmp z`,
+     `ctx_has_dalloca ctx ==> allocas_below_fmp z`, `ghost_sites_placed ctx Gu z`,
      `(step_taint _ _ _ _).t_var = tu.t_var`, `dst = Var out`,
      `ftv = rty`, `off = struct_field_offset_slots _ fld`] >>
-  rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[allocas_below_fmp_def] >>
-  first_assum ACCEPT_TAC
+  rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[allocas_below_fmp_def, ghost_sites_placed_def] >>
+  metis_tac[]
 QED
 
 Finalise compile_assign_attr_storage_full
