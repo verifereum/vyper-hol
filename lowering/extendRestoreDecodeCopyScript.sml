@@ -988,3 +988,30 @@ Proof
   >- (disj1_tac >> irule pointer_derived_vars_closed >> simp[] >> metis_tac[]) >>
   disj2_tac >> metis_tac[]
 QED
+
+Theorem extend_decode_pointer_append_counter:
+  shape_base_state st /\ fn_insts func = state_insts st /\
+  fn_insts next = state_insts st ++
+    [mk_inst id ADD [Var ctr; Lit 1w] [tmp]; mk_inst (SUC id) ASSIGN [Var tmp] [ctr]] /\
+  not_fresh_at st root /\ not_fresh_at st ctr /\ ~not_fresh_at st tmp ==>
+  pointer_derived_vars next {root} INTER {x | not_fresh_at st x} SUBSET
+    pointer_derived_vars func {root}
+Proof
+  strip_tac >>
+  `!inst. MEM inst (state_insts st) ==> ~MEM (Var tmp) inst.inst_operands` by
+    (fs[shape_base_state_def] >> metis_tac[]) >>
+  `tmp NOTIN pointer_derived_vars func {root}` by
+    (`pointer_derived_vars func {root} SUBSET {x | not_fresh_at st x}` suffices_by
+       (simp[SUBSET_DEF] >> metis_tac[]) >>
+     irule ptr_derived_least >> simp[] >> fs[shape_base_state_def] >> metis_tac[]) >>
+  qabbrev_tac `old = pointer_derived_vars func {root}` >>
+  qabbrev_tac `target = old UNION (if ctr IN old then {tmp} else {})` >>
+  `pointer_derived_vars next {root} SUBSET target` suffices_by
+    (Cases_on `ctr IN old` >> simp[SUBSET_DEF, Abbr `target`] >> metis_tac[]) >>
+  irule ptr_derived_least >> simp[MEM_APPEND, Abbr `target`] >> reverse conj_tac
+  >- metis_tac[pointer_derived_vars_roots, FINITE_SING, SUBSET_DEF, IN_SING, Abbr `old`] >>
+  rpt gen_tac >> Cases_on `ctr IN old` >> simp[] >>
+  rpt strip_tac >> gvs[mk_inst_def, SF DNF_ss, is_pointer_preserving_op_def, Abbr `old`] >>
+  fs[] >>
+  TRY disj1_tac >> irule pointer_derived_vars_closed >> simp[] >> metis_tac[]
+QED
