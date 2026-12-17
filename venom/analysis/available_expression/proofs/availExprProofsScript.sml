@@ -253,6 +253,24 @@ Proof
   rw[] >> pairarg_tac >> gvs[finite_mapTheory.FLOOKUP_UPDATE]
 QED
 
+Theorem avail_transfer_inst_other_key:
+  (∀id tok. FLOOKUP st.aw_reps id = SOME tok ⇒ tok ∈ FDOM st.aw_keys) ∧
+  (∀tok. tok ∈ FDOM st.aw_keys ⇒ tok < st.aw_next) ∧
+  avail_transfer_inst ctx (ae,st) inst = (out,st') ∧
+  other.inst_id ≠ inst.inst_id ⇒
+  avail_result_key st' other = avail_result_key st other
+Proof
+  strip_tac >>
+  `FLOOKUP st'.aw_reps other.inst_id = FLOOKUP st.aw_reps other.inst_id` by
+    metis_tac[avail_transfer_inst_other_rep, pairTheory.SND] >>
+  drule_all avail_transfer_inst_key_extension >> strip_tac >>
+  simp[avail_result_key_def] >> Cases_on `FLOOKUP st.aw_reps other.inst_id` >> simp[] >>
+  rename1 `FLOOKUP st.aw_reps other.inst_id = SOME tok` >>
+  `tok ∈ FDOM st.aw_keys` by metis_tac[] >>
+  `∃key. FLOOKUP st.aw_keys tok = SOME key` by simp[finite_mapTheory.FLOOKUP_DEF] >>
+  drule_all finite_mapTheory.FLOOKUP_SUBMAP >> simp[]
+QED
+
 Theorem avail_transfer_inst_reps_have_keys:
   (∀id tok. FLOOKUP st.aw_reps id = SOME tok ⇒ tok ∈ FDOM st.aw_keys) ∧
   avail_transfer_inst ctx (ae,st) inst = (out,st') ⇒
