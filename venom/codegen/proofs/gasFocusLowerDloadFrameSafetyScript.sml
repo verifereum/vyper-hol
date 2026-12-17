@@ -5408,7 +5408,9 @@ Theorem ld_frame_decode_tail_taint[local]:
   ^frame_taint_rows D C ti t un
 Proof
   BETA_TAC >> strip_tac >>
-  `active_inst gn ti t ==> (decodeAbortDefs$pure_decode_opcode ti.inst_opcode \/ ti.inst_opcode = ASSERT)` by
+  `active_inst gn ti t ==>
+   decodeAbortDefs$pure_decode_opcode ti.inst_opcode \/ ti.inst_opcode = ASSERT \/
+   (ti.inst_opcode = NOP /\ ti.inst_operands = [] /\ ti.inst_outputs = [])` by
     (strip_tac >>
      `get_instruction bb t.vs_inst_idx = SOME ti` by
        (fs[active_inst_def,get_instruction_def] >> metis_tac[optionTheory.SOME_11]) >>
