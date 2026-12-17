@@ -632,8 +632,7 @@ QED
 
 Theorem raw_prefix_no_setfmp:
   raw_reachable vs C fn i s /\ ctx_wf C /\
-  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-    (reachable_ctx C).ctx_functions ==> i.inst_opcode <> SETFMP
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions ==> inl_restore_discipline fn
 Proof
   strip_tac >> `MEM fn (reachable_ctx C).ctx_functions` by
     metis_tac[raw_prefix_in_reachable_ctx] >>
@@ -1147,12 +1146,10 @@ QED
 
 Theorem inline_at_site_reachable_no_setfmp:
   inline_at_site reach callee site_id C.ctx_functions ist = (fns,ist') /\
-  inliner_shape_ok C /\ MEM callee (reachable_ctx C).ctx_functions /\
+  inliner_shape_ok C /\ inliner_site_fresh C ist /\ MEM callee (reachable_ctx C).ctx_functions /\
   EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
-  EVERY (\fn. EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts fn))
-    (reachable_ctx C).ctx_functions ==>
-  EVERY (\fn. EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts fn))
-    (reachable_ctx (C with ctx_functions := fns)).ctx_functions
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions ==>
+  EVERY inl_restore_discipline (reachable_ctx (C with ctx_functions := fns)).ctx_functions
 Proof
   simp[EVERY_MEM] >> rpt strip_tac >>
   drule_all (SIMP_RULE bool_ss [EVERY_MEM] inline_at_site_reachable_origin) >>

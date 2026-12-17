@@ -1087,9 +1087,12 @@ Definition inline_ptr_instruction_def:
 End
 
 Theorem inline_fn_ptr_instruction:
-  (fn_ptr_ok P fn /\ EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts fn)) <=>
+  (fn_ptr_ok P fn /\ inl_restore_discipline fn) <=>
+  inl_restore_discipline fn /\
   fn.fn_forced_alloc_positions = FEMPTY /\
-    !i. MEM i (fn_insts fn) ==> inline_ptr_instruction P fn i
+    !i. MEM i (fn_insts fn) ==>
+      (i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) \/
+      inline_ptr_instruction P fn i
 Proof
   simp[fn_ptr_ok_def, inline_ptr_instruction_def, affine_pointer_ops_def,
        phi_ptr_ok_def, GSYM fn_pv_def, mssa_mem_fn_insts, EVERY_MEM] >>
@@ -1295,8 +1298,8 @@ Proof
 QED
 
 Theorem inline_ptr_instruction_map_ok[local]:
-  fn_ptr_ok P fn /\ EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts fn) /\
-  MEM i (fn_insts fn) /\ inline_ptr_instruction_map r i j /\
+  fn_ptr_ok P fn /\ inl_restore_discipline fn /\
+  i.inst_opcode <> SETFMP /\ MEM i (fn_insts fn) /\ inline_ptr_instruction_map r i j /\
   (!u v. r u = r v ==> u = v) /\
   (!v. MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs ==>
        (r v IN fn_pv P g <=> v IN fn_pv P fn)) /\
@@ -1366,8 +1369,8 @@ Proof
 QED
 
 Theorem inline_ptr_caller_instruction[local]:
-  fn_ptr_ok P caller /\ EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts caller) /\
-  MEM i (fn_insts caller) /\
+  fn_ptr_ok P caller /\ inl_restore_discipline caller /\
+  i.inst_opcode <> SETFMP /\ MEM i (fn_insts caller) /\
   inline_ptr_instruction_map I i j /\ g.fn_name = caller.fn_name /\
   (!v. MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs ==>
        (v IN fn_pv P g <=> v IN fn_pv P caller)) /\
@@ -1396,8 +1399,9 @@ QED
 Theorem inline_splice_fn_ptr_from_closure:
   !W.
   fn_ptr_ok P caller /\ fn_ptr_ok P callee /\
-  EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts caller) /\
-  EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts callee) /\
+  inl_restore_discipline caller /\
+  inl_restore_discipline callee /\
+  (EXISTS (\i. i.inst_opcode = SETFMP) (fn_insts g) ==> pre_fmp_syntax_ok g) /\
   g.fn_forced_alloc_positions = caller.fn_forced_alloc_positions /\
   g.fn_name = caller.fn_name /\ (!u v. r u = r v ==> u = v) /\
   MEM siteinst (fn_insts caller) /\ siteinst.inst_opcode = INVOKE /\
@@ -2980,8 +2984,8 @@ Theorem inline_ptr_splice_join[local]:
   MEM caller (reachable_ctx C).ctx_functions /\ MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
   fn_ptr_ok P caller /\ fn_ptr_ok P callee /\
-  EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts caller) /\
-  EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts callee) /\
+  inl_restore_discipline caller /\
+  inl_restore_discipline callee /\
   LENGTH (fn_entry_insts callee) < dimword (:256) /\
   inline_ptr_ok P W (C with ctx_functions := [caller]) /\
   inline_ptr_ok P W (C with ctx_functions := [callee]) ==>
@@ -3082,8 +3086,7 @@ Theorem inline_at_site_ptr_ok:
   MEM callee (reachable_ctx C).ctx_functions /\
   EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
-  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-    (reachable_ctx C).ctx_functions /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
     (reachable_ctx C).ctx_functions /\
   (!nm. W nm SUBSET P nm) /\

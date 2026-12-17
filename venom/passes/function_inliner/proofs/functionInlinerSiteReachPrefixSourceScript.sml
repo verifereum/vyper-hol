@@ -12,7 +12,8 @@ Theorem inl_reach_prefix_source:
   inliner_guarded_site_inv D C vs ist /\ inl_reach_aligned vs C C' lo D site s t w ==>
   MEM s.rc_fn (reachable_ctx C).ctx_functions /\ MEM s.rc_fn C.ctx_functions /\
   wf_function s.rc_fn /\ MEM s.rc_inst (fn_insts s.rc_fn) /\
-  label_positions_ok s.rc_inst /\ pre_fmp_opcode s.rc_inst.inst_opcode
+  label_positions_ok s.rc_inst /\
+  (pre_fmp_opcode s.rc_inst.inst_opcode \/ s.rc_inst.inst_opcode = SETFMP)
 Proof
   strip_tac >> drule_all inl_reach_aligned_source >> strip_tac >>
   `inliner_shape_ok C /\ fmp_free_ctx C` by fs[inliner_guarded_site_inv_def] >>

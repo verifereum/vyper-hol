@@ -8,7 +8,8 @@ Ancestors
   taintAgree venomRetProps o1FrameLockstep
   o1PassContract contextCodegenRel venomExecProofs venomExecSemantics
   venomState venomInst unitTransformDefs ptrDiscipline words arithmetic list
-  functionInlinerContract decodeStopReach decodeAbortDefs finite_map pred_set
+  functionInlinerContract functionInlinerRestoreContract loweringCallBudgetHistory
+  pointerConfinedDefs relation decodeStopReach decodeAbortDefs finite_map pred_set
 
 (* Bounds of an entire provenance site, not just of the word held by a
    variable. Parameters may name sites allocated in a suspended caller. *)
@@ -18,11 +19,22 @@ Definition guarded_memory_site_def:
     w2n s.vs_initial_fmp <= b /\ b + z <= w2n s.vs_fmp
 End
 
+Definition inl_restore_stale_at_def:
+  inl_restore_stale_at fn s w <=>
+    ?opening a mids closing r v.
+      extend_restore_ok fn.fn_blocks opening a mids closing r /\
+      (EL a opening.bb_instructions).inst_outputs = [v] /\
+      w IN pointer_derived_vars fn {v} /\
+      RTC (inl_restore_unwritten_edge fn w)
+        (closing.bb_label,SUC r) (s.vs_current_bb,s.vs_inst_idx)
+End
+
 Definition guarded_memory_frame_def:
-  guarded_memory_frame floor PG G s <=>
+  guarded_memory_frame floor PG G fn s <=>
     floor <= s.vs_alloca_next /\ s.vs_alloca_next < dimword (:256) /\
     w2n s.vs_initial_fmp <= w2n s.vs_fmp /\ alloca_inv s /\
-    (!v site. FLOOKUP G v = SOME site ==> guarded_memory_site s site) /\
+    (!v site. FLOOKUP G v = SOME site ==>
+       guarded_memory_site s (if inl_restore_stale_at fn s v then (FST site,0) else site)) /\
     EVERY (\p. !site. p = SOME site ==> guarded_memory_site s site) PG
 End
 
@@ -41,7 +53,8 @@ QED
 
 Theorem guarded_memory_access_ranges[local]:
   access_ok lo G fn inst s /\ lo <= s.vs_alloca_next /\
-  (!v site. FLOOKUP G v = SOME site ==> guarded_memory_site s site) ==>
+  (!v site. MEM (Var v) inst.inst_operands /\ FLOOKUP G v = SOME site ==>
+     guarded_memory_site s site) ==>
   inst_mem_below_frontiers inst s \/ in_revert_forward fn s
 Proof
   strip_tac >> Cases_on `in_revert_forward fn s`
@@ -90,10 +103,11 @@ Proof
 QED
 
 Theorem guarded_memory_advance[local]:
-  guarded_memory_frame floor PG G s /\
+  guarded_memory_frame floor PG G fn s /\
   inst.inst_opcode <> INVOKE /\ pre_fmp_opcode inst.inst_opcode /\
-  inliner_allocation_fits vs C inst s /\ step_inst fuel C inst s = OK t ==>
-  guarded_memory_frame floor PG G t /\ w2n t.vs_initial_fmp <= w2n s.vs_fmp
+  inliner_allocation_fits vs C inst s /\ step_inst fuel C inst s = OK t /\
+  (!v. inl_restore_stale_at fn t v <=> inl_restore_stale_at fn s v) ==>
+  guarded_memory_frame floor PG G fn t /\ w2n t.vs_initial_fmp <= w2n s.vs_fmp
 Proof
   strip_tac >>
   `s.vs_alloca_next <= t.vs_alloca_next` by metis_tac[noninvoke_frontier_mono] >>
@@ -110,8 +124,9 @@ QED
 
 Theorem guarded_memory_same_fields[local]:
   t.vs_allocas = s.vs_allocas /\ t.vs_alloca_next = s.vs_alloca_next /\
-  t.vs_initial_fmp = s.vs_initial_fmp /\ t.vs_fmp = s.vs_fmp ==>
-  (guarded_memory_frame floor PG G t <=> guarded_memory_frame floor PG G s)
+  t.vs_initial_fmp = s.vs_initial_fmp /\ t.vs_fmp = s.vs_fmp /\
+  (!v. inl_restore_stale_at fn t v <=> inl_restore_stale_at fn s v) ==>
+  (guarded_memory_frame floor PG G fn t <=> guarded_memory_frame floor PG G fn s)
 Proof
   strip_tac >>
   `guarded_memory_site t = guarded_memory_site s` by
@@ -121,8 +136,10 @@ Proof
 QED
 
 Theorem guarded_memory_idx[local,simp]:
-  guarded_memory_frame floor PG G (s with vs_inst_idx := k) <=>
-  guarded_memory_frame floor PG G s
+  (!v. inl_restore_stale_at fn (s with vs_inst_idx := k) v <=>
+       inl_restore_stale_at fn s v) ==>
+  (guarded_memory_frame floor PG G fn (s with vs_inst_idx := k) <=>
+  guarded_memory_frame floor PG G fn s)
 Proof
   irule guarded_memory_same_fields >> simp[]
 QED
@@ -146,8 +163,8 @@ QED
 Theorem guarded_memory_active_pre_fmp[local]:
   guarded_frame_reachable vs C stk PG G tn fn inst s /\
   inliner_shape_ok C /\ fmp_free_ctx C /\
-  EVERY (\fn. EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts fn))
-    (reachable_ctx C).ctx_functions ==> pre_fmp_opcode inst.inst_opcode
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions ==>
+  pre_fmp_opcode inst.inst_opcode \/ inst.inst_opcode = SETFMP
 Proof
   strip_tac >>
   `ctx_wf C /\ EVERY wf_function C.ctx_functions` by
@@ -164,12 +181,11 @@ Theorem guarded_frame_reachable_memory_bounds[local]:
   !vs C stk PG G tn fn inst s.
     guarded_frame_reachable vs C stk PG G tn fn inst s ==>
     inliner_shape_ok C /\
-    EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-      (reachable_ctx C).ctx_functions /\
+    EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
     fmp_free_ctx C /\ vs.vs_allocas = FEMPTY /\ vs.vs_fmp = vs.vs_initial_fmp ==>
-    guarded_memory_frame vs.vs_alloca_next PG G s /\
+    guarded_memory_frame vs.vs_alloca_next PG G fn s /\
     EVERY (\f. guarded_memory_frame vs.vs_alloca_next
-                       f.cf_params f.cf_prov f.cf_state) stk
+                       f.cf_params f.cf_prov f.cf_fn f.cf_state) stk
 Proof
   ho_match_mp_tac guarded_frame_reachable_strongind >> rpt conj_tac
   >- (rpt gen_tac >> strip_tac >> strip_tac >>
@@ -201,7 +217,7 @@ Resume guarded_frame_reachable_memory_bounds[block]:
   drule_all guarded_memory_advance >> strip_tac >>
   drule enters_block_allocation_frame >> drule enters_block_initial_fmp >>
   drule fmp_enters_block_frontier >> rpt strip_tac >>
-  `guarded_memory_frame vs.vs_alloca_next PG G s''` by
+  `guarded_memory_frame vs.vs_alloca_next PG G fn s''` by
     metis_tac[guarded_memory_same_fields] >>
   fs[guarded_memory_frame_def] >> simp[GSYM prov_sites_def] >>
   irule prov_sites_entry >> simp[prov_sites_def] >> first_assum ACCEPT_TAC
@@ -223,7 +239,7 @@ Resume guarded_frame_reachable_memory_bounds[ret]:
   rpt gen_tac >> strip_tac >> strip_tac >> fs[] >>
   `pre_fmp_opcode inst.inst_opcode` by metis_tac[guarded_memory_active_pre_fmp] >>
   drule_all guarded_memory_return_fields >> strip_tac >> simp[] >>
-  `guarded_memory_frame vs.vs_alloca_next f.cf_params f.cf_prov s'` by
+  `guarded_memory_frame vs.vs_alloca_next f.cf_params f.cf_prov f.cf_fn s'` by
     metis_tac[guarded_memory_same_fields] >>
   fs[guarded_memory_frame_def] >> simp[GSYM prov_sites_def] >>
   irule prov_sites_restrict >> simp[prov_sites_def] >> first_assum ACCEPT_TAC
@@ -234,15 +250,14 @@ Finalise guarded_frame_reachable_memory_bounds[local]
 Theorem guarded_memory_dynamic_prov:
   guarded_frame_reachable vs C stk PG G tn fn inst s /\
   o1_run_state_ok vs /\ inliner_shape_ok C /\ fmp_free_ctx C /\
-  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-    (reachable_ctx C).ctx_functions /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   ctx_has_dalloca C /\
-  FLOOKUP G v = SOME (b,z) ==> b + z <= w2n s.vs_fmp
+  FLOOKUP G v = SOME (b,0) ==> b <= w2n s.vs_fmp
 Proof
   strip_tac >>
   `vs.vs_allocas = FEMPTY /\ vs.vs_fmp = vs.vs_initial_fmp` by
     fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  `guarded_memory_frame vs.vs_alloca_next PG G s` by
+  `guarded_memory_frame vs.vs_alloca_next PG G fn s` by
     metis_tac[guarded_frame_reachable_memory_bounds] >>
   `inl_guarded_cache 0 vs C s` by
     (drule inl_guarded_prefix_cache >> simp[]) >>
@@ -276,8 +291,7 @@ QED
 
 Theorem guarded_site_frame_memory_ok:
   o1_run_state_ok vs /\ inliner_shape_ok C /\ fmp_free_ctx C /\
-  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-    (reachable_ctx C).ctx_functions /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\ inliner_guarded_access lo C vs /\
   guarded_frame_reachable vs C stk PG G tn fn inst s ==>
   s.vs_alloca_next < dimword (:256) /\
@@ -287,7 +301,7 @@ Theorem guarded_site_frame_memory_ok:
    inst_mem_below_frontiers inst s \/ in_revert_forward fn s)
 Proof
   strip_tac >>
-  `guarded_memory_frame vs.vs_alloca_next PG G s` by
+  `guarded_memory_frame vs.vs_alloca_next PG G fn s` by
     (drule guarded_frame_reachable_memory_bounds >>
      fs[o1_run_state_ok_def, o1_initial_state_ok_def]) >>
   fs[guarded_memory_frame_def] >> rpt strip_tac >>

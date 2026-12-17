@@ -63,8 +63,7 @@ Theorem inline_at_site_inv_static:
   MEM callee (reachable_ctx C).ctx_functions /\
   EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
-  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-    (reachable_ctx C).ctx_functions /\
+  EVERY inl_restore_discipline (reachable_ctx C).ctx_functions /\
   EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
     (reachable_ctx C).ctx_functions /\
   EVERY (\fn. fn.fn_eom = NONE) C.ctx_functions /\ fmp_free_ctx C /\
@@ -72,8 +71,7 @@ Theorem inline_at_site_inv_static:
   EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn)) C.ctx_functions /\
   inline_ptr_ok P W (reachable_ctx C) ==>
   inliner_shape_ok (C with ctx_functions := fns) /\ inliner_site_fresh (C with ctx_functions := fns) ist' /\
-  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-    (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
+  EVERY inl_restore_discipline (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
   EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
     (reachable_ctx (C with ctx_functions := fns)).ctx_functions /\
   (?name fn lbl. C.ctx_entry = SOME name /\
