@@ -6122,7 +6122,21 @@ Proof
   qexistsl_tac [`fn`, `s.vs_current_bb`] >> simp[]
 QED
 
-Theorem inl_projected_prefix_window_decoder:
+Triviality inl_boundary_decoder_not_setfmp:
+  wf_function fn /\ active_inst fn i s /\ inl_room_decoder_position fn s ==>
+  i.inst_opcode <> SETFMP
+Proof
+  strip_tac >> drule_all loadElimOccurrenceTheory.le_active_inst_lookup >> strip_tac >>
+  fs[inl_room_decoder_position_def] >> gvs[] >>
+  Cases_on `s.vs_inst_idx = m` >> fs[] >>
+  `s.vs_inst_idx < m` by decide_tac >>
+  qpat_x_assum `!x. s.vs_inst_idx <= x /\ x < m ==> _`
+    (qspec_then `s.vs_inst_idx` mp_tac) >>
+  Cases_on `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = SETFMP` >>
+  simp[pure_decode_opcode_def, operand_only_opcode_def]
+QED
+
+Theorem inl_projected_prefix_decoder:
   joint_initial vs C start /\ joint_segment C start pre
     (JointConfig stk PG G tn fn i s oms om hs h) /\
   (!k. k < LENGTH pre ==> case EL k (start::MAP SND pre) of
@@ -6151,13 +6165,9 @@ Theorem inl_projected_prefix_window_decoder:
   mem_inv (\ctx f j t. inst_mem_below_frontiers j t \/ in_revert_forward f t \/
                       cut_safe_decode_read_at f j t) C vs /\
   taint_within D C vs /\ inlined_frames_fit vs C' /\ inlined_dallocas_fit vs C' /\
+  fmp_free_ctx C' /\ cut_safe_decode_stop G tn fn s /\
   (!fn inst st. raw_reachable vs C' fn inst st ==>
-    inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) /\
-  extend_restore_ok fn.fn_blocks ob k mids cb r /\
-  extend_decode_window_ok fn ob k mids cb r /\
-  lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-  inl_restore_inside ob k mids cb r bb s.vs_inst_idx /\
-  s.vs_inst_idx < LENGTH bb.bb_instructions ==>
+    inl_scoped_headroom_at (inl_restore_interior_at fn st) C' fn inst st) ==>
   ?discarded n owner U B HP H f fs a suspended sites dyn.
     inl_site_boundary_projected discarded vs C C' lo D site
       (JointConfig stk PG G tn fn i s oms om hs h)
@@ -6175,11 +6185,40 @@ Proof
     `suspended`,`sites`,`dyn`,`root`,`troot`,`source`,`target`,`marks`,`tmarks`,`tq`,`links`]
     (fn th => MAP_EVERY assume_tac (List.concat (map CONJUNCTS (CONJUNCTS th))))) >>
   `vs.vs_allocas = FEMPTY` by fs[o1_run_state_ok_def, o1_initial_state_ok_def] >>
-  mp_tac (SPEC_ALL inl_boundary_window_decoder) >>
-  impl_tac >- (BETA_TAC >> asm_simp_tac (srw_ss()) []) >>
-  disch_then (qx_choosel_then [`discard'`, `g`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
-  qexistsl_tac [`discard'`,`n`,`owner`,`U`,`B`,`HP`,`H`,`g`,`fs`,`a`,`suspended`,`sites`,`dyn`] >>
-  asm_rewrite_tac[]
+  drule_all inl_boundary_source_shape >> strip_tac >>
+  `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state /\
+   inl_site_frame_position site f fs a /\ f.if_state = s /\ f.if_fn = fn` by
+    (fs[inl_site_boundary_projected_def, inl_frame_projection_def, inl_at_activation_def] >>
+     metis_tac[inl_pending_context_reachable]) >>
+  drule_then assume_tac inl_cut_safe_decode_stop_position >>
+  Cases_on `inl_restore_interior_at a.ia_fn a.ia_state`
+  >- (`pre_fmp_syntax_ok a.ia_fn` by
+        (drule raw_reachable_members >> fs[fmp_free_ctx_def, EVERY_MEM]) >>
+      `site.site_callee <> site.site_caller` by metis_tac[inl_boundary_site_distinct] >>
+      `i.inst_opcode <> SETFMP` by metis_tac[inl_boundary_decoder_not_setfmp] >>
+      mp_tac (Q.SPECL [`inl_source_point (JointConfig stk PG G tn fn i s oms om hs h)`,
+                        `source`, `target`]
+        (Q.GENL [`q`, `h`, `th`] inl_splice_target_interior_has_certified_source)) >>
+      impl_tac >- simp[joint_config_case_def] >>
+      simp[joint_config_case_def] >>
+      disch_then (qx_choosel_then [`ob`, `k`, `mids`, `cb`, `r`, `bb`] strip_assume_tac) >>
+      mp_tac (SPEC_ALL inl_boundary_window_decoder) >>
+      impl_tac >- (BETA_TAC >> asm_simp_tac (srw_ss()) []) >>
+      disch_then (qx_choosel_then [`discard'`, `g`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+      qexistsl_tac [`discard'`,`n`,`owner`,`U`,`B`,`HP`,`H`,`g`,`fs`,`a`,`suspended`,`sites`,`dyn`] >>
+      asm_rewrite_tac[]) >>
+  `inl_room_decoder_position a.ia_fn a.ia_state` by
+    (mp_tac (SPEC_ALL inl_room_decoder_position_splice) >> simp[]) >>
+  `a.ia_state.vs_alloca_next < 2 ** 254 /\ (ctx_has_dalloca C ==> w2n a.ia_state.vs_fmp < 2 ** 254)` by
+    (qpat_x_assum `!fn inst st. raw_reachable vs C' fn inst st ==> _`
+       (qspecl_then [`a.ia_fn`, `a.ia_inst`, `a.ia_state`] mp_tac) >>
+     drule_then assume_tac inl_site_layout_has_dalloca >>
+     simp[inl_scoped_headroom_at_def, inl_room_fmp_position_def] >>
+     strip_tac >> rpt strip_tac >> res_tac) >>
+  drule_all_then assume_tac inl_projected_decode_room_from_headroom >>
+  qexistsl_tac [`discarded`,`n`,`owner`,`U`,`B`,`HP`,`H`,`f`,`fs`,`a`,`suspended`,`sites`,`dyn`] >>
+  simp[] >> rpt strip_tac >> irule inl_boundary_discarded_decode >>
+  qexistsl_tac [`fn`, `s.vs_current_bb`] >> simp[]
 QED
 
 Theorem inl_first_cut_projected_boundary:
