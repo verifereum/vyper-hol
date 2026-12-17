@@ -376,6 +376,25 @@ Proof
   fs[inl_reach_prov_def]
 QED
 
+Theorem inl_projected_memory_taint_step:
+  inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s j t /\
+  (!a b a' b'. inl_memory_demand sites dyn lo {} a b /\
+    inl_memory_demand sites dyn lo {} a' b' ==> (a = a' <=> b = b')) /\
+  LIST_REL (\a b. op_taint tt b SUBSET op_taint tn a) i.inst_operands j.inst_operands /\
+  taint_var_bounded tt.t_var /\
+  inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt /\
+  step_inst_base i s = OK sp /\ step_inst_base j t = OK tp ==>
+  inl_reach_shared_taint (step_taint i s sp tn) (step_taint j t tp tt) /\
+  inl_reach_mem_taint lo sites dyn (step_taint i s sp tn) (step_taint j t tp tt)
+Proof
+  simp_tac (srw_ss()) [inl_reach_mem_taint_demand] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  conj_tac
+  >- (irule inl_reach_memory_taint_shared >> metis_tac[]) >>
+  drule_all_then strip_assume_tac inl_reach_empty_fresh >>
+  irule inl_reach_memory_taint_mem >> simp[] >> metis_tac[]
+QED
+
 Theorem inl_reach_memory_fixed_fields[local]:
   inl_reach_memory_inputs R tn i s j t /\
   step_inst_base i s = OK sp /\ step_inst_base j t = OK tp ==>
@@ -450,15 +469,15 @@ Theorem inl_reach_memory_step_ghosts[local]:
                if_prov := step_prov PG f.if_prov i sp;
                if_tvar := (step_taint i f.if_state sp tn).t_var|>)::fs)
 Proof
-  simp[inl_reach_mem_taint_demand] >> strip_tac >>
-  conj_tac >- (irule inl_reach_memory_taint_shared >> metis_tac[]) >>
-  conj_tac >- (drule_all_then strip_assume_tac inl_reach_empty_fresh >>
-               irule inl_reach_memory_taint_mem >> simp[] >> metis_tac[]) >>
+  strip_tac >>
+  drule_all_then strip_assume_tac inl_projected_memory_taint_step >>
+  simp[] >>
   irule (SIMP_RULE (srw_ss()) [] inl_reach_noptr_frame_ghost) >> simp[] >>
   drule inl_reach_memory_opcodes >> simp[MEM] >> strip_tac >>
   drule_all step_inst_base_fdom >> strip_tac >> simp[] >>
   drule inl_reach_memory_output_count >> simp[] >> strip_tac >>
   drule inl_reach_noptr_prov >> strip_tac >> simp[] >>
+  fs[EVERY_DEF, inl_reach_mem_taint_demand] >>
   irule inl_reach_memory_taint_out >> metis_tac[]
 QED
 

@@ -9,7 +9,7 @@ Libs
 
 (* Even zero-length copies evaluate every operand. Only the RETURNDATACOPY
    bounds check can reject a fully evaluated list in this family. *)
-Theorem byte_step_operands_defined[local]:
+Theorem inl_reach_byte_step_operands_defined:
   MEM i.inst_opcode [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;
                      RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
   LENGTH j.inst_operands = LENGTH i.inst_operands /\ inst_wf i /\
@@ -64,7 +64,7 @@ val byte_copy_arguments_tac =
   (`op_taint tn b = {}` by byte_clean_tac `b`) >>
   (`n = m` by byte_scalar_tac `b`)
 
-Theorem byte_inputs_from_values[local]:
+Theorem inl_reach_byte_inputs_from_values:
   MEM i.inst_opcode [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;
                      RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
   inst_wf i /\ j.inst_opcode = i.inst_opcode /\ j.inst_operands = MAP M i.inst_operands /\
@@ -170,8 +170,8 @@ Proof
   simp_tac bool_ss [LET_THM] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   `LENGTH t.rc_inst.inst_operands = LENGTH s.rc_inst.inst_operands` by simp[] >>
   `!a. MEM a t.rc_inst.inst_operands ==> IS_SOME (eval_operand a t.rc_state)` by
-    metis_tac[byte_step_operands_defined] >>
-  irule byte_inputs_from_values >> asm_simp_tac bool_ss [] >>
+    metis_tac[inl_reach_byte_step_operands_defined] >>
+  irule inl_reach_byte_inputs_from_values >> asm_simp_tac bool_ss [] >>
   reverse conj_tac >- (qexists_tac `s.rc_fn` >> simp[]) >>
   qexists_tac `inl_map_operand w.rw_frame.if_var` >> asm_simp_tac bool_ss [] >>
   conj_tac >- metis_tac[NOT_IN_EMPTY] >>
