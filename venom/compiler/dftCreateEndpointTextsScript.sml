@@ -389,3 +389,79 @@ val () = List.app (fn (name, statement) =>
   [("crossed_create_fields", crossed_create_fields),
    ("stop_size_predicate", stop_size_predicate),
    ("halted_stop_tie", halted_stop_tie)];
+
+val crossed_create_fields_cut = mk_imp (``
+  dft_fn_rel fn fn' /\
+  lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb' /\
+  s0.vs_current_bb = tOracle.vs_current_bb /\
+  s0.vs_inst_idx = LENGTH pseudos /\ MEM bb fn.fn_blocks /\
+  bb.bb_instructions = pseudos ++ (srcpre ++ inst::srcpost) /\
+  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
+  MAP (\i. i.inst_id) bb'.bb_instructions =
+    MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ inst::later) /\
+  ALL_DISTINCT (srcpre ++ inst::srcpost) /\
+  PERM (consumed ++ inst::later) (srcpre ++ inst::srcpost) /\
+  dft_remaining_inv fn bb (srcpre ++ inst::srcpost) s0 /\
+  inv_ev_ftrace orc p d C consumed s0 tOracle /\
+  tOracle.vs_inst_idx = LENGTH pseudos + LENGTH consumed /\
+  inv_memory_observation inst.inst_opcode /\
+  srcpre = ypre ++ y::ypost /\ ~MEM y consumed /\ MEM y.inst_opcode [CREATE; CREATE2] /\
+  inv_ev_ftrace orc p d C ypre s0 sy /\
+  (EL jy bb'.bb_instructions).inst_id = y.inst_id /\
+  tOracle.vs_inst_idx <= jy /\ jy < LENGTH bb'.bb_instructions /\
+  inv_ev_ftrace orc p d C
+    (FILTER (\i. ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE])
+       (TAKE (jy - tOracle.vs_inst_idx) (DROP tOracle.vs_inst_idx bb'.bb_instructions)))
+    tOracle ry``, snd (dest_imp crossed_create_fields));
+
+val walk_reference_at_create = ``
+  tOracle = t with vs_gas_readings := s.vs_gas_readings /\
+  ev_reachable orc s C' p d fn' inst tOracle /\
+  lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb' /\
+  s0.vs_current_bb = tOracle.vs_current_bb /\
+  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  LENGTH t.vs_requests <= k /\
+  create_halt_run
+    (\fn i st. M fn i st /\
+       (st.vs_inst_idx = j ==>
+          st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
+    fn' bb' j {}
+    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) /\
+  tOracle.vs_inst_idx <= jy /\ jy <= j /\
+  MEM (EL jy bb'.bb_instructions).inst_opcode [CREATE; CREATE2] /\
+  inv_ev_ftrace orc p d C
+    (FILTER (\i. ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE])
+       (TAKE (jy - tOracle.vs_inst_idx) (DROP tOracle.vs_inst_idx bb'.bb_instructions)))
+    tOracle ry ==>
+  LENGTH ry.vs_requests <= k /\
+  ry.vs_outcomes = DROP (LENGTH ry.vs_requests - LENGTH t.vs_requests) t.vs_outcomes /\
+  (jy < j ==> ?u. step_inst_base (EL jy bb'.bb_instructions) ry = OK u) /\
+  (jy = j ==>
+     ry.vs_requests = RQ /\
+     eval_operand (EL 2 (EL jy bb'.bb_instructions).inst_operands) ry = SOME SZ)
+``;
+
+val () =
+  let
+    val full = strip_conj (fst (dest_imp crossed_create_fields))
+    val cut = strip_conj (fst (dest_imp crossed_create_fields_cut))
+    val (walk_ante, _) = dest_imp walk_reference_at_create
+    val block = strip_conj halt_block_facts
+    val walk_block = List.filter (fn h => List.exists (aconv h) block) (strip_conj walk_ante)
+  in
+    if List.all (fn h => List.exists (aconv h) full) cut
+    then () else raise Fail "Cut field text adds a hypothesis";
+    print ("crossed_create_fields hypotheses: " ^ Int.toString (length full) ^
+           ", cut: " ^ Int.toString (length cut) ^
+           "; walk text uses " ^ Int.toString (length walk_block) ^ " block facts\n")
+  end;
+
+val () = List.app (fn (name, statement) =>
+  (if type_of statement = bool then () else raise Fail ("Expected a proposition: " ^ name);
+   print (name ^ " free: " ^
+          String.concatWith " " (map (fst o dest_var) (free_vars statement)) ^ "\n")))
+  [("crossed_create_fields_cut", crossed_create_fields_cut),
+   ("walk_reference_at_create", walk_reference_at_create)];
