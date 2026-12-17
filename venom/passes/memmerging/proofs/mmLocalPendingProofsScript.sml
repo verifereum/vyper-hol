@@ -1999,7 +1999,7 @@ Proof
   rpt IF_CASES_TAC >> simp[mm_local_barrier_every]
 QED
 
-Theorem mm_local_scan_group_word_fields:
+Theorem mm_local_representative_finite_bounds:
   MEM g (scan_block dfg mode bb).ss_flushed ==>
   g.cg_dst < dimword (:256) /\ g.cg_src < dimword (:256) /\
   g.cg_length < dimword (:256)
