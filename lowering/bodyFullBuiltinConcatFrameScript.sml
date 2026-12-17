@@ -1,6 +1,6 @@
 (* The actual four-instruction Concat prefix on the joint path. *)
 Theory bodyFullBuiltinConcatFrame
-Ancestors
+Ancestors ptrDiscipline gasOriginGhostSitePlacement ghostSitePlacement
   bodyFullBuiltinConcatAdd bodyFullBuiltinConcatZero loweringShapeDefs fragGasOriginPtrLoop
   assignTuplePtrLocalBytesCopy
   bodyFullAllocaFresh bodyFullGhostFrame bodyFullUnwrapRun
@@ -32,6 +32,7 @@ Theorem concat_prefix_full:
     buf.buf_operand = Var bv /\ data_operand = Var dp /\ ob.buf_operand = Var oq /\
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t) /\
     t.vs_current_bb = s4.cs_current_bb /\
     t.vs_inst_idx = LENGTH s4.cs_current_insts /\ ~t.vs_halted /\
     alloca_history func t /\ allocas_from lo t /\
@@ -79,7 +80,7 @@ Proof
     metis_tac[fn_has_code_split, compileEnvTheory.cs_extends_trans] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
   drule_all (INST_TYPE [``:'a`` |-> ``:256``, ``:'b`` |-> ``:256``]
-    alloc_buffer_origin_ptr_path) >>
+    alloc_buffer_origin_ptr_path_exact) >>
   disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`] strip_assume_tac) >>
   suspend "allocated"
 QED
@@ -126,7 +127,7 @@ Resume concat_prefix_full[allocated]:
        (ACCEPT_TAC o MATCH_MP bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp)) >>
   drule_all (Q.INST [`n` |-> `64`] (INST_TYPE
     [``:'a`` |-> ``:256``, ``:'b`` |-> ``:256``]
-    alloc_buffer_origin_ptr_path)) >>
+    alloc_buffer_origin_ptr_path_exact)) >>
   disch_then (qspecl_then [`tn2`, `explicit`, `PG`, `G2`] strip_assume_tac) >>
   rename1 `lookup_var oq t3 = SOME ow` >>
   rename1 `ptr_covers G3 tn3 oq t3 64` >>
@@ -176,6 +177,15 @@ Resume concat_prefix_full[zero]:
      irule gas_origin_ptr_path_trans >>
      qexistsl [`G3`, `t3`, `tn3`] >>
      conj_tac >> first_assum MATCH_ACCEPT_TAC) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G3 t` by
+    (strip_tac >>
+     `ghost_sites_placed ctx G1 t1` by res_tac >>
+     `ghost_sites_placed ctx G2 t2` by res_tac >>
+     `ghost_sites_placed ctx G3 t3` by res_tac >>
+     qpat_assum `t = mstore _ _ _ with vs_inst_idx := _` SUBST1_TAC >>
+     simp[ghost_sites_placed_def,venomStateTheory.mstore_def] >>
+     qpat_assum `ghost_sites_placed ctx G3 t3`
+       (ACCEPT_TAC o REWRITE_RULE [ghost_sites_placed_def])) >>
   suspend "frames"
 QED
 
@@ -440,6 +450,7 @@ Theorem concat_suffix_full:
     regions_disjoint B 32 b len) ==>
   ?t G' tn'.
     (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G',tn')) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t) /\
     t = (mstore B (n2w k) (update_var (STRING #"%" (toString sa.cs_next_var)) (n2w k) s)
       with vs_inst_idx := LENGTH sb.cs_current_insts) /\
     t.vs_current_bb = sb.cs_current_bb /\
@@ -575,8 +586,13 @@ Proof
        finite_mapTheory.FLOOKUP_UPDATE, ptrDisciplineTheory.op_taint_def] >>
      qpat_x_assum `!p. p <> out ==> _` (qspec_then `x` mp_tac) >>
      simp[ptrDisciplineTheory.op_taint_def]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf raw` by
+    (strip_tac >> irule inst_seq_ptr_ghost_sites_placed >>
+     qpat_assum `!D. inst_seq_ptr D lo ctx func PG G tn (emitted_insts sa sb) s Gf tn'`
+       (qspec_then `ARB` (irule_at Any)) >>
+     simp[venomInstTheory.mk_inst_def,venomInstTheory.is_terminator_def]) >>
   qexistsl [`fin`, `Gf`, `tn'`] >>
-  simp[Abbr `fin`, GSYM markerTheory.Abbrev_def] >>
+  simp[ghost_sites_placed_inst_idx, Abbr `fin`, GSYM markerTheory.Abbrev_def] >>
   conj_tac >- (simp[Once venomStateTheory.mload_def] >>
     rewrite_tac[GSYM (SRULE [] venomStateTheory.mload_def)] >>
     metis_tac[venomStateTheory.mload_def, Abbr `raw`,

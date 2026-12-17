@@ -1,6 +1,6 @@
 (* Joint literal-32 ADD link for the Concat prefix. *)
 Theory bodyFullBuiltinConcatAdd
-Ancestors
+Ancestors ptrDiscipline
   bodyFullBuiltinBytestringBuffer
   bodyFullAllocaFresh bodyFullGhostFrame bodyFullUnwrapRun
   concatArmSeqPtr bodyPtrBytestringBuiltinsWindowGhost ptrSafetyTransport
@@ -35,7 +35,8 @@ Theorem concat_data_add_fresh_full:
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
     (!(H:(bool # bytes32 # type_value) list # num list).
       stmt_state_rel H ctx func cenv cx es s ==> stmt_state_rel H ctx func cenv cx es t) /\
-    (!D. ghost_inv_at D lo d cenv cx es G tn s ==> ghost_inv_at D lo d cenv cx es G' tn' t)
+    (!D. ghost_inv_at D lo d cenv cx es G tn s ==> ghost_inv_at D lo d cenv cx es G' tn' t) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' t)
 Proof
   strip_tac >>
   `data_operand = Var (STRING #"%" (toString sc.cs_next_var))` by

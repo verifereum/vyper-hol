@@ -34,6 +34,7 @@ Theorem concat_loop_initial_entry:
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+  ghost_sites_placed ctx G0 s0 /\
   (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s0 /\
@@ -360,6 +361,7 @@ Resume concat_loop_initial_entry[ready]:
   `emit_void MSTORE [Var bv;fo] s6 = (u',sb)` by
     (qpat_assum `emit_void MSTORE [buf.buf_operand;fo] s6 = (u',sb)` mp_tac >>
      qpat_assum `buf.buf_operand = Var bv` (fn th => simp[NoAsms,th])) >>
+  `ghost_sites_placed ctx G4 t4` by res_tac >>
   qexistsl [`s4`,`s5`,`shadow_s4`,`shadow_s5`,`t4`,`G4`,`tn4`,`dp`,`ov`,`ow`,
     `binst`,`B`,`bsz`,`oinst`,`buf`,`bv`,`fo`,`s6`,`u'`,`tvr`] >>
   conj_tac

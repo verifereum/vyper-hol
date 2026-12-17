@@ -47,6 +47,7 @@ Theorem concat_args_sim_full:
     shadow_body_inv_mods mods exps ctx shadow_ctx /\
     (!fn inst z. frag_reachable ctx func s0 fn inst z ==> dalloca_fmp_headroom inst z) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+    ghost_sites_placed ctx G0 s0 /\
     (!H. dead_lo_ok H (DF H) lo cenv cx) /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
     (!z sz. cenv.ce_return_buf = SOME (PtrVar (Var z) sz) ==> not_fresh_at sa z) /\
@@ -88,6 +89,7 @@ Theorem concat_args_sim_full:
          stmt_state_rel H ctx func cenv cx ee t /\
          storage_well_formed_on cx ee (FST H) /\
          alloca_history func t /\ s0.vs_alloca_next <= t.vs_alloca_next /\
+         ghost_sites_placed ctx G t /\
          allocas_from lo t /\ lo <= t.vs_alloca_next /\
          B+bsz <= t.vs_alloca_next /\ w2n ow+64 <= t.vs_alloca_next /\
          return_buf_frame d cenv sb t /\
