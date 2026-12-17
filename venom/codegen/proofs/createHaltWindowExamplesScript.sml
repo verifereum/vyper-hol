@@ -6,7 +6,7 @@ Ancestors
   venomState venomExecSemantics decodeAbortDefs contextCodegenRel
   fnBlockBodySteps stackPlanGen fnPlanLineage unitShapeDefs
   frameRel fnBlockPlanStatic fnPlanPlaceRevertPostamble venomInst
-  createHaltWindowHandoff asmOwnDecodeReadValue asmOwnProtectedWithin asmSymSemWithin
+  createHaltWindowHandoff asmOwnCreateWindowTrace asmOwnProtectedWithin asmSymSemWithin
   asmSymOwnCode asmSymSem asmSpliceOwn asmSymWithin asmOwnProtectedTrace
 Libs
   wordsLib
@@ -318,37 +318,6 @@ Definition window_decode_word_example_def:
      mk_inst 2 ASSERT [Var "gate"] [];
      mk_inst 3 CREATE [Lit 0w; Lit 0w; Lit 0w] ["created"];
      mk_inst 4 STOP [] []]
-End
-
-Definition asm_own_create_window_trace_def:
-  (asm_own_create_window_trace P replace p env own cut 0 rqs s <=> F) /\
-  (asm_own_create_window_trace P replace p env own cut (SUC k) rqs s <=>
-    s.sym_base.as_requests = rqs /\
-    s.sym_base.as_pc < LENGTH p /\
-    let op_at = EL s.sym_base.as_pc p in
-      P op_at s.sym_stack /\
-      if replace s then
-        ?off read_size stk.
-          op_at = own_decode_read_opcode read_size /\
-          s.sym_stack = MAP Val (own_decode_read_args off read_size) ++ stk /\
-          (!w. asm_own_create_window_trace P replace p env own cut k rqs
-                 (own_decode_read_result off read_size w s))
-      else
-        case sym_step_own p env own op_at s of
-          SymOK t =>
-            if MEM op_at [AsmOp "CREATE"; AsmOp "CREATE2"] then
-              ?rq. t.sym_base.as_requests = record_request rq rqs /\
-                   (cut = SOME t \/
-                    asm_own_create_window_trace P replace p env own cut k
-                      (record_request rq rqs) t)
-            else t.sym_base.as_requests = rqs /\
-                 asm_own_create_window_trace P replace p env own cut k rqs t
-        | SymRevert t =>
-            cut = NONE /\ t.sym_base.as_requests = rqs /\ t.sym_base.as_returndata = []
-        | SymFault t =>
-            cut = NONE /\ t.sym_base.as_requests = rqs /\
-            MEM op_at [AsmOp "CREATE"; AsmOp "CREATE2"; AsmOp "INVALID"]
-        | _ => F)
 End
 
 fun evaluated tm = rhs (concl (EVAL tm));
@@ -935,7 +904,7 @@ val return_cut = window_symbolic_start return_second_asm;
 
 fun window_trace prog cut depth s =
   “asm_own_create_window_trace ^window_gas ^no_replaced_reads ^prog ^trace_env []
-     ^cut ^(numSyntax.term_of_int depth) (^s).sym_base.as_requests ^s”;
+     ^cut ^(numSyntax.term_of_int depth) ^s”;
 
 fun window_budget_eval predicate budget_arg equations tm =
   let
@@ -981,6 +950,58 @@ Theorem window_return_full_trace:
   ^return_full_trace = T
 Proof
   ACCEPT_TAC (window_trace_eval return_full_trace)
+QED
+
+val {prog=stop_prog, asm=stop_asm, ...} =
+  compile_window "stop" “[mk_inst 0 STOP [] []]” “probe_initial F”;
+val stop_sym = window_symbolic_start stop_asm;
+val empty_sym = window_symbolic_start “window_example_asm_state (probe_initial F)”;
+val data_revert_prog = “[AsmPush [1w]; AsmPush []; AsmOp "REVERT"]”;
+val copy_fault_prog = “[AsmPush [1w]; AsmPush []; AsmPush []; AsmOp "RETURNDATACOPY"]”;
+val no_request_cut = “NONE:sym_state option”;
+
+val stop_trace = window_trace stop_prog no_request_cut 1 stop_sym;
+val short_trace = window_trace d_prog no_request_cut 17 d_sym;
+val data_revert_trace = window_trace data_revert_prog no_request_cut 3 empty_sym;
+val copy_fault_trace = window_trace copy_fault_prog no_request_cut 4 empty_sym;
+
+Theorem window_trace_rejects_normal_halt:
+  ^stop_trace = F
+Proof
+  ACCEPT_TAC (window_trace_eval stop_trace)
+QED
+
+Theorem window_trace_rejects_short_budget:
+  ^short_trace = F
+Proof
+  ACCEPT_TAC (window_trace_eval short_trace)
+QED
+
+Theorem window_trace_rejects_nonempty_revert:
+  ^data_revert_trace = F
+Proof
+  ACCEPT_TAC (window_trace_eval data_revert_trace)
+QED
+
+Theorem window_trace_rejects_copy_fault:
+  ^copy_fault_trace = F
+Proof
+  ACCEPT_TAC (window_trace_eval copy_fault_trace)
+QED
+
+Theorem window_trace_rejected_run_results:
+  (case sym_steps_own ^stop_prog ^trace_env [] 1 ^stop_sym of
+     SymHalt t => EL t.sym_base.as_pc ^stop_prog = AsmOp "STOP"
+   | _ => F) = T /\
+  (case sym_steps_own ^data_revert_prog ^trace_env [] 3 ^empty_sym of
+     SymRevert t => SOME t.sym_base.as_returndata
+   | _ => NONE) = SOME [0w] /\
+  (case sym_steps_own ^copy_fault_prog ^trace_env [] 4 ^empty_sym of
+     SymFault t => EL t.sym_base.as_pc ^copy_fault_prog = AsmOp "RETURNDATACOPY"
+   | _ => F) = T
+Proof
+  CONV_TAC (computeLib.RESTR_EVAL_CONV [“word_of_bytes”]) >>
+  rewrite_tac[window_push_bytes] >> EVAL_TAC
 QED
 
 Theorem window_d_decoder_plain:
