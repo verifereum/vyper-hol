@@ -4,7 +4,7 @@ Ancestors
   dftGasInvFlexibleTrace dftGasInvCreateCrossing dftGasOracleDefs
   gasOracleReplay stateEquiv requestCutOracleReplay instIdxIndep oracleExecProps
   venomExecSemantics venomExecProofs venomInstProofs1 venomState venomInst venomWf
-  venomEffects venomCallOracleDefs extCallOracle arithmetic list rich_list pred_set
+  venomEffects venomCallOracleDefs extCallOracle vfmConstants words arithmetic list rich_list pred_set
 
 Overload ref_state[local] =
   ``\s tail gs idx.
@@ -238,7 +238,19 @@ Proof
   simp[TAKE_LENGTH_TOO_LONG, DROP_LENGTH_TOO_LONG]
 QED
 
-Theorem walk_reference_at_create:
+Triviality walk_in_range_abort:
+  create_at i /\ ~s.vs_call_ctx.cc_static /\
+  eval_operand (EL 2 i.inst_operands) s = SOME SZ /\
+  w2n SZ <= 2 * max_code_size /\
+  step_inst_base i s = Abort ExHalt_abort u ==>
+  s.vs_outcomes = []
+Proof
+  simp[MEM] >> rpt strip_tac >>
+  gvs[step_inst_base_opcode_eqs, AllCaseEqs(), exec_create_abort_iff] >>
+  decide_tac
+QED
+
+Triviality walk_reference_at_create_full:
   EVERY inst_wf bb'.bb_instructions /\
   tOracle = t with vs_gas_readings := s.vs_gas_readings /\
   ev_reachable orc s C' p d fn' inst tOracle /\
@@ -263,7 +275,9 @@ Theorem walk_reference_at_create:
   (jy < j ==> ?u. step_inst_base (EL jy bb'.bb_instructions) ry = OK u) /\
   (jy = j ==>
      ry.vs_requests = RQ /\
-     eval_operand (EL 2 (EL jy bb'.bb_instructions).inst_operands) ry = SOME SZ)
+     eval_operand (EL 2 (EL jy bb'.bb_instructions).inst_operands) ry = SOME SZ) /\
+  (jy = j /\ w2n SZ <= 2 * max_code_size /\ ~ry.vs_call_ctx.cc_static ==>
+     LENGTH ry.vs_requests = k \/ ry.vs_outcomes = [])
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `tOracle = _` SUBST_ALL_TAC >>
@@ -311,10 +325,82 @@ Proof
       drule_all halt_step_ok >> strip_tac >>
       qpat_assum `ry = ref_state _ _ _ _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
       drule_all walk_rebase_base >> metis_tac[]) >>
-  strip_tac >>
+  Cases_on `jy = j` >> asm_simp_tac bool_ss [] >>
   `v.vs_inst_idx = j` by simp[] >>
   drule_all pin_run_terminal >> strip_tac >>
-  qpat_assum `ry = ref_state _ _ _ _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
-  Cases_on `EL 2 i.inst_operands` >>
-  fs[eval_operand_def, lookup_var_def]
+  conj_tac
+  >- (qpat_assum `ry = ref_state _ _ _ _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+      Cases_on `EL 2 i.inst_operands` >> fs[eval_operand_def, lookup_var_def]) >>
+  strip_tac >>
+  `~v.vs_call_ctx.cc_static` by
+    (qpat_assum `ry = ref_state _ _ _ _` mp_tac >>
+     disch_then (mp_tac o Q.AP_TERM `\r. r.vs_call_ctx`) >> simp[] >>
+     disch_then (SUBST1_TAC o SYM) >> simp[]) >>
+  `step_inst_base i v = Abort ExHalt_abort u` by gvs[block_step_def, AllCaseEqs()] >>
+  `eval_operand (EL 2 i.inst_operands) v = SOME SZ` by fs[] >>
+  drule_all walk_in_range_abort >> strip_tac >>
+  `TAKE (k - LENGTH ry.vs_requests) ry.vs_outcomes = []` by
+    (qpat_x_assum `v.vs_outcomes = DROP _ a.vs_outcomes` mp_tac >>
+     `k - LENGTH ry.vs_requests = n - LENGTH e` by fs[Abbr`n`] >>
+     simp[DROP_TAKE]) >>
+  pop_assum mp_tac >> PURE_REWRITE_TAC [TAKE_EQ_NIL] >>
+  disch_then (DISJ_CASES_THEN assume_tac)
+  >- (DISJ1_TAC >> decide_tac) >>
+  DISJ2_TAC >> gvs[]
+QED
+
+Theorem walk_reference_at_create:
+  EVERY inst_wf bb'.bb_instructions /\
+  tOracle = t with vs_gas_readings := s.vs_gas_readings /\
+  ev_reachable orc s C' p d fn' inst tOracle /\
+  lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb' /\
+  s0.vs_current_bb = tOracle.vs_current_bb /\
+  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  LENGTH t.vs_requests <= k /\
+  create_halt_run
+    (\fn i st. M fn i st /\
+       (st.vs_inst_idx = j ==>
+          st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
+    fn' bb' j {}
+    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) /\
+  tOracle.vs_inst_idx <= jy /\ jy <= j /\
+  MEM (EL jy bb'.bb_instructions).inst_opcode [CREATE; CREATE2] /\
+  inv_ev_ftrace orc p d C
+    (FILTER (\i. ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE])
+       (TAKE (jy - tOracle.vs_inst_idx) (DROP tOracle.vs_inst_idx bb'.bb_instructions)))
+    tOracle ry ==>
+  LENGTH ry.vs_requests <= k /\
+  ry.vs_outcomes = DROP (LENGTH ry.vs_requests - LENGTH t.vs_requests) t.vs_outcomes /\
+  (jy < j ==> ?u. step_inst_base (EL jy bb'.bb_instructions) ry = OK u) /\
+  (jy = j ==>
+     ry.vs_requests = RQ /\
+     eval_operand (EL 2 (EL jy bb'.bb_instructions).inst_operands) ry = SOME SZ)
+Proof
+  strip_tac >> drule_all walk_reference_at_create_full >> simp[]
+QED
+
+Theorem walk_reference_stop_cause:
+  EVERY inst_wf bb'.bb_instructions /\
+  tOracle = t with vs_gas_readings := s.vs_gas_readings /\
+  ev_reachable orc s C' p d fn' inst tOracle /\
+  lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb' /\
+  s0.vs_current_bb = tOracle.vs_current_bb /\
+  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  LENGTH t.vs_requests <= k /\
+  create_halt_run
+    (\fn i st. M fn i st /\
+       (st.vs_inst_idx = j ==>
+          st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
+    fn' bb' j {}
+    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) /\
+  tOracle.vs_inst_idx <= jy /\ jy <= j /\
+  MEM (EL jy bb'.bb_instructions).inst_opcode [CREATE; CREATE2] /\
+  inv_ev_ftrace orc p d C
+    (FILTER (\i. ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE])
+       (TAKE (jy - tOracle.vs_inst_idx) (DROP tOracle.vs_inst_idx bb'.bb_instructions)))
+    tOracle ry /\
+  jy = j /\ w2n SZ <= 2 * max_code_size /\ ~ry.vs_call_ctx.cc_static ==>
+  LENGTH ry.vs_requests = k \/ ry.vs_outcomes = []
+Proof
+  strip_tac >> drule_all walk_reference_at_create_full >> simp[]
 QED
