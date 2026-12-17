@@ -4,7 +4,7 @@ Ancestors
   dftGasAheadDefs dftGasOracleDefs dftRunRel decodeAbortDefs createHaltDefs
   o1PassContract unitMemInv contextCodegenRel venomState venomInst venomWf
   venomExecSemantics venomEffects finite_map pred_set list words
-  dftGasInvFlexibleTrace dftGasSimLocalBoundary rich_list
+  dftGasInvFlexibleTrace dftGasSimLocalBoundary loadElimByteHelpers rich_list
 Libs
   wordsLib
 
@@ -78,11 +78,15 @@ fun window_case input =
     val bb = ``HD (^target).fn_blocks``
     val code = ``(^bb).bb_instructions``
     val j = rhs (concl (EVAL (first_create code)))
-    val ws = ``TAKE ^j ^code``
+    val actual = ``TAKE ^j ^code``
+    (* The core computes dirty using source instructions in scheduled order.
+       The window helper executes the actual instructions, which may be flipped. *)
+    val ws = ``MAP (\a. SND (THE (INDEX_FIND 0 (\i. i.inst_id = a.inst_id) ^input)))
+                   ^actual``
     val cpre = ``TAKE ^(first_create input) ^input``
     val dirty = ``set (FLAT (MAP (\i. i.inst_outputs) (FILTER (\i. ~MEM i ^cpre) ^ws)))``
   in
-    (target, bb, code, j, ws, dirty)
+    (target, bb, code, j, actual, dirty)
   end;
 
 fun instantiate input dirty =
@@ -111,13 +115,13 @@ val hoisted_old = ``{"m"; "nonzero"; "mixed"}``;
 val hoisted_closed = ``{"m"; "nonzero"; "mixed"; "9"; "11"}``;
 
 Theorem single_use_window_dirty:
-  ^window_formula = {"k0"}
+  ^window_formula = {}
 Proof
   EVAL_TAC >> simp[SUBSET_DEF]
 QED
 
 Theorem single_use_hoisted_dirty:
-  ^hoisted_formula = {"k0"; "7"; "m"; "9"; "8"; "nonzero"; "10"; "11"; "mixed"}
+  ^hoisted_formula = {"7"; "m"; "9"; "8"; "nonzero"; "10"; "11"; "mixed"}
 Proof
   EVAL_TAC >> simp[SUBSET_DEF]
 QED
@@ -275,11 +279,6 @@ Proof
   map (read_position_tac hoisted) (CONJUNCTS hoisted_memory_members)
 QED
 
-val no_external_operands_tac =
-  rpt strip_tac >> Cases_on `1 < p` >> Cases_on `p <= 5` >>
-  asm_rewrite_tac[] >> p_cases_tac >>
-  qexists_tac `4` >> EVAL_TAC;
-
 fun last_ref input ids =
   let
     val (_, _, _, _, ws, _) = window_case input
@@ -313,9 +312,8 @@ fun last_create_tac rc steps =
   CONV_TAC (RAND_CONV (REWR_CONV (GSYM ETA_THM))) >> simp[];
 
 val window_ref = last_ref window [10, 0, 12, 11, 1, 13, 14, 15];
-val window_formula_ref = last_ref window [10, 0, 12, 11, 13, 14, 15];
 val hoisted_closed_ref = last_ref hoisted [11, 0, 13, 12, 1, 17, 18, 20, 14, 15, 16];
-val hoisted_formula_ref = last_ref hoisted [11, 0, 13, 12, 14, 15, 16];
+val hoisted_formula_ref = last_ref hoisted [11, 0, 13, 12, 1, 14, 15, 16];
 
 fun window_values input dirty false_indices =
   let
@@ -360,8 +358,7 @@ Proof
   strip_tac >> gvs[] >>
   rpt disj2_tac >>
   qexists_tac `5` >>
-  mp_tac window_decoder_witness >> eval_tac >> strip_tac >> asm_rewrite_tac[] >>
-  no_external_operands_tac
+  mp_tac window_decoder_witness >> eval_tac >> strip_tac >> asm_rewrite_tac[]
 QED
 
 Theorem single_use_window_old_premises:
@@ -377,47 +374,11 @@ Proof
    eval_tac, eval_tac, last_create_tac window_ref 9]
 QED
 
-Triviality window_formula_member:
-  ^(read_members window window_formula)
-Proof
-  member_tac
-QED
-
-Triviality window_formula_position:
-  ^(read_position window window_formula)
-Proof
-  read_position_tac window window_formula_member
-QED
-
-Triviality single_use_window_formula_reads:
-  ^(premise_value window window_formula 16 T)
-Proof
-  PURE_REWRITE_TAC [boolTheory.EQ_CLAUSES] >>
-  BETA_TAC >> rpt gen_tac >> strip_tac >>
-  drule_all window_formula_position >> strip_tac >>
-  gvs[] >>
-  qpat_x_assum `inv_ev_ftrace _ _ _ _ _ _ _` mp_tac >>
-  eval_tac >> trace_step_tac >> trace_step_tac >>
-  strip_tac >> gvs[] >>
-  rpt disj2_tac >>
-  qexists_tac `5` >>
-  mp_tac window_decoder_witness >> eval_tac >> strip_tac >> asm_rewrite_tac[] >>
-  no_external_operands_tac
-QED
-
 Theorem single_use_window_formula_premises:
   ^(window_values window window_formula [])
 Proof
-  PURE_REWRITE_TAC [boolTheory.EQ_CLAUSES] >>
-  rpt conj_tac >|
-  [simp[], eval_tac, eval_tac, eval_tac, eval_tac,
-   simp[], eval_tac, eval_tac, eval_tac, eval_tac,
-   rewrite_tac[gas_ahead_agree_def] >> eval_tac,
-   steps_tac, eval_tac, ACCEPT_TAC (EQT_ELIM window_input_domain), label_domain_tac,
-   ACCEPT_TAC (EQT_ELIM single_use_window_formula_reads),
-   eval_tac, eval_tac, last_create_tac window_formula_ref 8]
+  PURE_REWRITE_TAC [single_use_window_dirty] >> ACCEPT_TAC single_use_window_old_premises
 QED
-
 
 Triviality single_use_hoisted_old_reads:
   ^(premise_value hoisted hoisted_old 16 T)
@@ -520,7 +481,7 @@ Proof
    rewrite_tac[gas_ahead_agree_def] >> eval_tac,
    steps_tac, eval_tac, ACCEPT_TAC (EQT_ELIM hoisted_input_domain), label_domain_tac,
    ACCEPT_TAC (EQT_ELIM single_use_hoisted_formula_reads),
-   eval_tac, eval_tac, last_create_tac hoisted_formula_ref 8]
+   eval_tac, eval_tac, last_create_tac hoisted_formula_ref 9]
 QED
 
 
@@ -547,24 +508,11 @@ Proof
   qexists_tac `5` >> mp_tac hoisted_decoder_witness >> eval_tac >> simp[]
 QED
 
-Triviality zero_memory_byte:
-  !p. set_byte p 0w (0w:256 word) T = 0w
-Proof
-  simp[byteTheory.set_byte_def, byteTheory.word_slice_alt_zero,
-       w2w_0, WORD_OR_CLAUSES, ZERO_SHIFT]
-QED
-
-Triviality zero_memory_word:
-  word_of_bytes T (0w:256 word) (REPLICATE 32 (0w:8 word)) = 0w
-Proof
-  EVAL_TAC >> simp[zero_memory_byte]
-QED
-
 val run_step_tac =
   simp_tac std_ss [Once create_halt_run_def] >> EVAL_TAC;
 
 val run_operand_tac =
-  simp[EVAL_RULE zero_memory_word, WORD_MULT_CLAUSES, WORD_OR_CLAUSES,
+  simp[EVAL_RULE word_of_bytes_zero_256, WORD_MULT_CLAUSES, WORD_OR_CLAUSES,
        RIGHT_AND_OVER_OR, EXISTS_OR_THM,
        eval_operand_def, lookup_var_def, FLOOKUP_UPDATE] >>
   EVAL_TAC;
