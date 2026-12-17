@@ -5,7 +5,7 @@ Ancestors
   passSimulationDefs venomExecSemantics venomState venomInst venomWf
   unitShapeDefs stackPlanTypes finite_map words list fmpRestoreEraseProps
 
-Theorem kept_operand_defined[local]:
+Theorem kept_operand_defined:
   (!v. MEM (Var v) ops ==> IS_SOME (lookup_var v s)) /\
   s.vs_labels = t.vs_labels ==>
   !op. MEM op ops /\ IS_SOME (eval_operand op t) ==>
@@ -101,8 +101,8 @@ Proof
 QED
 
 Theorem kept_base_terminates[local]:
-  inst_wf inst /\ inst_shape_ok inst /\ pre_fmp_opcode inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; PARAM] /\
+  inst_wf inst /\ pre_fmp_opcode inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; PARAM; DJMP] /\
   (!op. MEM op inst.inst_operands /\ IS_SOME (eval_operand op t) ==>
         IS_SOME (eval_operand op s)) /\
   terminates (step_inst k' C' inst t) ==>
@@ -317,8 +317,9 @@ Proof
      gvs[step_inst_non_invoke, step_inst_base_opcode_eqs,
          eval_operands_def, terminates_def] >>
      rpt (IF_CASES_TAC >> gvs[]) >> rpt (pairarg_tac >> gvs[]))
-  >~ [`inst.inst_opcode = DJMP`] >- gvs[inst_shape_ok_def]
-  >~ [`inst.inst_opcode = OFFSET`] >- gvs[inst_shape_ok_def]
+  >~ [`inst.inst_opcode = DJMP`] >- gvs[]
+  >~ [`inst.inst_opcode = OFFSET`] >-
+    (fs[step_inst_non_invoke, step_inst_base_opcode_eqs] >> metis_tac[kept_pure2])
   >~ [`inst.inst_opcode = NOP`] >-
     simp[step_inst_non_invoke, step_inst_base_opcode_eqs, terminates_def]
   >~ [`inst.inst_opcode = STOP`] >-
@@ -548,9 +549,9 @@ Proof
      first_assum (qspec_then `b` mp_tac) >> simp[])
 QED
 
-Theorem fmp_stage_back_kept_nonparam_point:
-  inst_wf inst /\ inst_shape_ok inst /\ pre_fmp_opcode inst.inst_opcode /\
-  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; PARAM] /\
+Theorem fmp_frame_back_kept_nonparam_point:
+  inst_wf inst /\ pre_fmp_opcode inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; PARAM; DJMP] /\
   (!v. MEM (Var v) inst.inst_operands ==> IS_SOME (lookup_var v s)) /\
   s.vs_labels = t.vs_labels /\ terminates (step_inst k' C' inst t) ==>
   terminates (step_inst k C inst s)
@@ -558,6 +559,19 @@ Proof
   strip_tac >> irule kept_base_terminates >> simp[] >>
   qexistsl_tac [`C'`, `k'`, `t`] >> simp[] >>
   ho_match_mp_tac kept_operand_defined >> simp[]
+QED
+
+Theorem fmp_stage_back_kept_nonparam_point:
+  inst_wf inst /\ inst_shape_ok inst /\ pre_fmp_opcode inst.inst_opcode /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; PARAM] /\
+  (!v. MEM (Var v) inst.inst_operands ==> IS_SOME (lookup_var v s)) /\
+  s.vs_labels = t.vs_labels /\ terminates (step_inst k' C' inst t) ==>
+  terminates (step_inst k C inst s)
+Proof
+  strip_tac >>
+  `inst.inst_opcode <> DJMP` by fs[inst_shape_ok_def] >>
+  irule fmp_frame_back_kept_nonparam_point >> fs[MEM] >>
+  qexistsl_tac [`C'`, `k'`, `t`] >> fs[MEM]
 QED
 
 Theorem fmp_stage_back_kept_nonparam:

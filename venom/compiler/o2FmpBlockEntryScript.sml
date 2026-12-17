@@ -12,18 +12,14 @@ Ancestors
   contextActiveInstProps contextCodegenRel unitShapeDefs o2UnitShapeDefs
   fmpRestoreCheck passSimulationDefs venomExecSemantics venomInst venomState finite_map list
 
-Theorem fmp_stretch_jump_step:
+Theorem fmp_stretch_jump_operands:
   fmp_stretch_root D X X' vs' fmp eom /\
   frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn g bi sb /\
-  active_inst g bi sb /\ ~sb.vs_halted /\ MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
-  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
-    (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo T g g' PG G tn sb tb fl /\
-  step_inst k X bi sb = OK (jump_to lbl sb) ==>
-  ?bb. lookup_block tb.vs_current_bb g'.fn_blocks = SOME bb /\
-    get_instruction bb tb.vs_inst_idx = SOME bi /\ active_inst g' bi tb /\
-    ~ (jump_to lbl tb).vs_halted /\
-    !k'. step_inst k' X' bi tb = OK (jump_to lbl tb) /\
-         exec_block k' X' bb tb = OK (jump_to lbl tb)
+  active_inst g bi sb /\ MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
+  fmp_frame_rel_at infos ctx runner seed sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) (fmp_frame_base (w2n fmp) stk) elo lo restored g g' PG G tn.t_var sb tb /\
+  MEM op bi.inst_operands /\ eval_operand op sb = SOME x ==>
+  eval_operand op tb = SOME x
 Proof
   strip_tac >>
   drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
@@ -45,16 +41,41 @@ Proof
   `ptr_use_static_ok P (fn_pv P g) bi` by
     (irule fmp_static_use_retained >> fs[EVERY_MEM, MEM] >>
      metis_tac[active_inst_mem_fn_insts]) >>
+  drule_all fmp_frame_jump_operand >> simp[]
+QED
+
+Theorem fmp_stretch_jump_step:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn g bi sb /\
+  active_inst g bi sb /\ ~sb.vs_halted /\ MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo T g g' PG G tn sb tb fl /\
+  step_inst k X bi sb = OK (jump_to lbl sb) ==>
+  ?bb. lookup_block tb.vs_current_bb g'.fn_blocks = SOME bb /\
+    get_instruction bb tb.vs_inst_idx = SOME bi /\ active_inst g' bi tb /\
+    ~ (jump_to lbl tb).vs_halted /\
+    !k'. step_inst k' X' bi tb = OK (jump_to lbl tb) /\
+         exec_block k' X' bb tb = OK (jump_to lbl tb)
+Proof
+  strip_tac >>
+  drule ptrSafeRunTheory.frame_reachable_functions_member >> strip_tac >>
+  `wf_function g` by
+    (fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
+     res_tac >> gvs[o1_fn_shape_at_def]) >>
+  qpat_x_assum `fmp_focus_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_focus_rel_at_def]) >>
+  `sb.vs_labels = tb.vs_labels /\ ~tb.vs_halted` by fs[fmp_frame_rel_at_def] >>
+  `!op x. MEM op bi.inst_operands /\ eval_operand op sb = SOME x ==>
+         eval_operand op tb = SOME x` by
+    (rpt strip_tac >> drule_all fmp_stretch_jump_operands >> simp[]) >>
   `terminates (OK (jump_to lbl sb))` by simp[terminates_def] >>
-  drule_all fmp_focus_jump_result >>
+  drule_all jump_success_transport >>
   disch_then (qspec_then `X'` (qx_choose_then `dest` strip_assume_tac)) >>
   `pre_fmp_opcode bi.inst_opcode /\ is_terminator bi.inst_opcode /\
     ~MEM bi.inst_opcode [DALLOCA; INVOKE; RETPC_PARAM]` by
     fs[MEM, pre_fmp_opcode_def, is_terminator_def] >>
   `dest = lbl` by fs[jump_to_def, venom_state_component_equality] >>
   qpat_x_assum `dest = lbl` SUBST_ALL_TAC >>
-  qpat_x_assum `fmp_focus_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o REWRITE_RULE [fmp_focus_rel_at_def]) >>
   `~T ==> ~is_terminator bi.inst_opcode` by simp[] >>
   drule_all fmp_frame_target_fetch_at >> strip_tac >>
   `~tb.vs_halted` by fs[] >>

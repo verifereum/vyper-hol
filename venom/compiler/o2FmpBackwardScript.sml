@@ -1,7 +1,10 @@
 Theory o2FmpBackward
 Ancestors
   o2FmpLoweringHandoffDefs o2PassContract o1PassContract o2UnitShapeDefs
-  fmpStageCoverBack ptrDiscipline ptrSafeRun unitTransformDefs
+  o2FmpBlockEntry fmpStageCoverBack fmpStageCoverBackKeptOps fmpStageTermSimJump
+  fmpStageFocus fmpStageRel fmpRestoreEraseProps fmpRestoreCheck
+  ptrDiscipline ptrSafeRun contextActiveInstProps unitTransformDefs
+  passSimulationDefs venomExecSemantics venomWf unitShapeDefs words
   venomInst venomState finite_map list
 
 Theorem fmp_stretch_src_defined:
@@ -18,4 +21,53 @@ Proof
   drule frame_reachable_functions_member >> strip_tac >>
   `fn_defs_reach_uses fn` by fs[fmp_stage_input_def, EVERY_MEM] >>
   irule fmp_frame_src_defined >> metis_tac[]
+QED
+
+Theorem fmp_stretch_back_kept_nonparam:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  active_inst fn inst s /\ ~s.vs_halted /\
+  ~MEM inst.inst_opcode [INVOKE; DALLOCA; RETPC_PARAM; PHI; PARAM; SETFMP] /\
+  fmp_focus_rel_at infos ctx runner seed D sm (w2n vs'.vs_initial_fmp)
+    (w2n fmp) eom (fmp_frame_base (w2n fmp) stk) elo lo restored fn fn' PG G tn s t fl /\
+  terminates (step_inst k' X' inst t) ==>
+  terminates (step_inst k X inst s)
+Proof
+  DISCH_THEN (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `inst.inst_opcode <> PHI` by fs[MEM] >>
+  `!v. MEM (Var v) inst.inst_operands ==> IS_SOME (lookup_var v s)` by
+    (rpt strip_tac >> drule_all fmp_stretch_src_defined >> simp[]) >>
+  qpat_x_assum `fmp_focus_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [fmp_focus_rel_at_def]) >>
+  `s.vs_labels = t.vs_labels /\ ~t.vs_halted` by fs[fmp_frame_rel_at_def] >>
+  Cases_on `inst.inst_opcode = DJMP`
+  >- ((Q.SUBGOAL_THEN `MEM inst.inst_opcode [JMP; JNZ; DJMP]` assume_tac >- simp[]) >>
+      `!op x. MEM op inst.inst_operands /\ eval_operand op s = SOME x ==>
+              eval_operand op t = SOME x` by
+        (rpt strip_tac >> drule_all fmp_stretch_jump_operands >> simp[]) >>
+      `!op x. MEM op inst.inst_operands /\ eval_operand op t = SOME x ==>
+              eval_operand op s = SOME x` by
+        (rpt strip_tac >>
+         `IS_SOME (eval_operand op s)` by metis_tac[kept_operand_defined, optionTheory.IS_SOME_DEF] >>
+         Cases_on `eval_operand op s` >> fs[] >>
+         metis_tac[optionTheory.SOME_11]) >>
+      mp_tac (Q.INST [`s` |-> `t`, `t` |-> `s`, `C` |-> `X'`, `C'` |-> `X`,
+        `k` |-> `k'`, `r` |-> `step_inst k' X' inst t`] jump_success_transport) >>
+      (impl_tac >- simp[]) >>
+      disch_then (qx_choose_then `lbl` strip_assume_tac) >> simp[terminates_def]) >>
+  drule frame_reachable_functions_member >> strip_tac >>
+  `fn_inst_wf fn` by
+    (fs[fmp_stretch_root_def, o1_ctx_shape_at_def, EVERY_MEM] >>
+     res_tac >> gvs[o1_fn_shape_at_def]) >>
+  `fmp_stage_input D X (fmp_src_root vs' fmp gs)` by fs[fmp_stretch_root_def] >>
+  `pre_fmp_syntax_ok fn` by fs[fmp_stage_input_def, o1_static_inv_def, fmp_free_ctx_def, EVERY_MEM] >>
+  `MEM inst (fn_insts fn)` by metis_tac[active_inst_mem_fn_insts] >>
+  `inst_wf inst` by
+    (qpat_assum `MEM inst (fn_insts fn)`
+       (strip_assume_tac o REWRITE_RULE [fn_insts_def, MEM_fn_insts_blocks_iff]) >>
+     fs[fn_inst_wf_def, EVERY_MEM] >> res_tac) >>
+  `pre_fmp_opcode inst.inst_opcode` by
+    (drule_all pre_fmp_syntax_ok_opcode >> fs[MEM]) >>
+  irule fmp_frame_back_kept_nonparam_point >> fs[MEM] >>
+  qexistsl_tac [`X'`, `k'`, `t`] >> simp[]
 QED

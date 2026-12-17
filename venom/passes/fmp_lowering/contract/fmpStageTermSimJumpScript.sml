@@ -18,7 +18,7 @@ Proof
   Cases_on `op` >> gvs[op_prov_def, FLOOKUP_DEF, SUBSET_DEF] >> metis_tac[]
 QED
 
-Theorem fmp_frame_jump_operand[local]:
+Theorem fmp_frame_jump_operand:
   wf_function fn /\ all_reachable fn /\ opaque_use_ok fn /\ active_inst fn inst s /\
   MEM inst.inst_opcode [JMP; JNZ; DJMP] /\
   fmp_frame_rel_at infos ctx runner seed sm fmp0 raw0 eb elo lo restored
