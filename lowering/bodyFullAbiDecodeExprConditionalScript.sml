@@ -337,15 +337,24 @@ Resume abi_decode_singleton_vv_full[continuation]:
      BETA_TAC >> rpt gen_tac >> disch_tac >>
      pop_assum (CONJUNCTS_THEN2 (mk_asm "setup_success") (mk_asm "ready_origin")) >>
      asm_x "entry_origin" (CONJUNCTS_THEN2 (mk_asm "setup_pre") kall_tac) >>
-     asm "setup_pre" (fn pre =>
-       qpat_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` (fn code =>
-         mp_tac (PART_MATCH (funpow 6 rand o lhand o lhand)
-           (PART_MATCH (lhand o lhand o lhand) (BETA_RULE (Q.INST
+     qpat_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`
+       (fn code => asm "setup_pre" (fn pre =>
+         let
+           val entry = BETA_RULE (Q.INST
              [`V` |-> `\H. valid_horizon cx st0 H mid.storage_trace`,
-              `G'` |-> `Gs`, `tn'` |-> `ts`, `env` |-> `get_tenv cx`,
-              `ty` |-> `wty`, `tv` |-> `wtv`]
+              `G` |-> `G1`, `tn` |-> `tn1`, `G'` |-> `Gs`, `tn'` |-> `ts`,
+              `fn` |-> `func`, `origin` |-> `sa`, `es` |-> `mid`,
+              `es0` |-> `es`, `input_bytes` |-> `bs`,
+              `env` |-> `get_tenv cx`, `ty` |-> `wty`, `tv` |-> `wtv`]
              (SPEC_ALL (INST_TYPE [alpha |-> ``:256``]
-                abi_decode_caller_guarded_entry_origin)))) (concl pre)) (concl code)))) >>
+                abi_decode_caller_guarded_entry_origin)))
+           fun select tm =
+             let val assumptions = lhand (lhand tm)
+             in mk_conj (lhand (lhand assumptions), lhand (funpow 6 rand assumptions)) end
+         in
+           mp_tac (PART_MATCH select entry
+             (mk_conj (lhand (concl pre), concl code)))
+         end)) >>
      (impl_tac >-
        (conj_tac >-
          (conj_tac >- asm "setup_pre" ACCEPT_TAC >>

@@ -1,4 +1,4 @@
-(* The scalar suffix after the actual indexed offset read. *)
+(* Rejection after an indexed offset read. *)
 Theory abiDecodeRejectIndexedGuard
 Ancestors
   exprSimAbiDecodeArrayRuntimeSetup abiDecoderAbortReentry abiDecoderVarSequence
@@ -6,7 +6,9 @@ Ancestors
   abiDecoderReentry exprSimAbiDecodeCompositePrefix bodyPtrBopScalarSeq stmtReasonLitFragMemory gasOutcomeFullCompose
   ptrDiscipline
   abiEncoder compileEnv emitHelper emitHelperProps exprLoweringProps venomState venomInst
-  words arithmetic rich_list pred_set
+  abiDecoderRange decodeStopReach decodeAbortBlock fragGasOriginPtr fragGasOrigin
+  fragExec fragExecMem venomExecProps ptrSafeRun unitTransformDefs loweringStateRelDefs stateFrame
+  words arithmetic rich_list pred_set finite_map
 
 Theorem indexed_guard_suffix_shape[local]:
   emit_op ADD [src_data;off_val] sa = (child,sm) /\
@@ -90,4 +92,91 @@ Proof
     (simp[] >> rpt strip_tac >> gvs[op_prov_def, op_taint_def]) >>
   qpat_x_assum `!R A code B G tn ctx lo s func bb raw PG. _` irule >>
   metis_tac[]
+QED
+
+
+val indexed_bound_suffix = ``
+  [mk_inst id0 ADD [Var data; Var off] [next];
+   mk_inst id1 LT [Var next; Var data] [under];
+   mk_inst id2 GT [Var next; Var hi] [over];
+   mk_inst id3 OR [Var under; Var over] [bad];
+   mk_inst id4 ISZERO [Var bad] [ok];
+   mk_inst id5 ASSERT [Var ok] []]``;
+
+Triviality indexed_pointer_guard_code:
+  emit_op ADD [Var data;Var off] sa = (child,sm) /\
+  compile_abi_decode_ptr_bound child (Var data) (Var hi) sm = ((),sb) /\
+  not_fresh_at sa data /\ not_fresh_at sa off /\ not_fresh_at sa hi /\
+  ALL_DISTINCT [data;hi;off] ==>
+  ?next under over bad ok id0 id1 id2 id3 id4 id5.
+    sb.cs_current_bb = sa.cs_current_bb /\
+    sb.cs_current_insts = sa.cs_current_insts ++ ^indexed_bound_suffix /\
+    ALL_DISTINCT [data;hi;off;next;under;over;bad;ok]
+Proof
+  simp[compile_abi_decode_ptr_bound_def, comp_bind_def, comp_ignore_bind_def,
+       comp_return_def, emit_op_def, emit_void_def, fresh_var_def, fresh_id_def, emit_def] >>
+  strip_tac >> gvs[] >> rpt (pairarg_tac >> gvs[]) >>
+  map_every (fn n => qexists_tac
+    `STRING #"%" (toString (sa.cs_next_var + ^(numSyntax.term_of_int n)))`) [0,1,2,3,4] >>
+  map_every (fn n => qexists_tac `sa.cs_next_id + ^(numSyntax.term_of_int n)`) [0,1,2,3,4,5] >>
+  fs[not_fresh_at_def, ASCIInumbersTheory.toString_inj, GSYM APPEND_ASSOC] >>
+  rpt conj_tac >> first_x_assum irule >> decide_tac
+QED
+
+(* The end and data operands share a source site. The failing bound is
+   stable under moving that site because the loaded displacement is scalar. *)
+Theorem malformed_indexed_pointer_guard_revert_joint:
+  emit_op ADD [Var data;Var off] sa = (child,sm) /\
+  compile_abi_decode_ptr_bound child (Var data) (Var hi) sm = ((),sb) /\
+  not_fresh_at sa data /\ not_fresh_at sa off /\ not_fresh_at sa hi /\
+  ALL_DISTINCT [data;hi;off] /\
+  FLOOKUP G data = SOME (b,k) /\ FLOOKUP G hi = SOME (b,k) /\
+  FLOOKUP G off = NONE /\ 0 < k /\ b+k < dimword (:256) /\
+  dp <= k /\ hp <= k /\ hp < dp+w2n delta /\
+  lookup_var data s = SOME (n2w (b+dp)) /\
+  lookup_var hi s = SOME (n2w (b+hp)) /\ lookup_var off s = SOME delta /\
+  ~retpc_var func data /\ ~retpc_var func hi /\ ~retpc_var func off /\
+  op_taint tn (Var data) = {} /\ op_taint tn (Var hi) = {} /\ op_taint tn (Var off) = {} /\
+  fn_has_code sa sb func /\ ALL_DISTINCT (fn_labels func) /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ ~s.vs_halted ==>
+  ?u G' tn'.
+    u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+    u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+       (s,G,tn) [] (Abort Revert_abort u,G',tn'))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all indexed_pointer_guard_code >> strip_tac >>
+  drule_all fn_has_code_code >>
+  disch_then (qx_choose_then `bb` (CONJUNCTS_THEN2 assume_tac
+    (CONJUNCTS_THEN2 (strip_assume_tac o REWRITE_RULE [IS_PREFIX_APPEND]) kall_tac))) >>
+  `lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+    ?tail. DROP s.vs_inst_idx bb.bb_instructions = ^indexed_bound_suffix ++ tail` by
+    (simp[] >> metis_tac[]) >>
+  pop_assum strip_assume_tac >>
+  `!blk. MEM blk func.fn_blocks /\ blk.bb_label = s.vs_current_bb ==> blk = bb` by
+    (rpt strip_tac >>
+     `lookup_block s.vs_current_bb func.fn_blocks = SOME blk` by
+       (irule MEM_lookup_block >> fs[fn_labels_def]) >>
+     metis_tac[optionTheory.SOME_11]) >>
+  `decode_stop G tn func s` by
+    (mp_tac (Q.INST [`code` |-> `^indexed_bound_suffix`, `rest` |-> `tail`,
+       `parent` |-> `data`, `offset` |-> `off`, `child` |-> `next`,
+       `cap` |-> `k`, `p_off` |-> `dp`, `h_off` |-> `hp`]
+       abi_decode_member_bound_stop) >> simp[]) >>
+  drule_all decode_stop_at_block >> strip_tac >>
+  mp_tac (Q.INST [`tb` |-> `bb`, `fuel` |-> `0`] decode_abort_prefix_block_replay) >>
+  simp[] >> disch_then (qx_choose_then `u` strip_assume_tac) >>
+  drule_all decode_abort_prefix_gas_path >> strip_tac >>
+  Cases_on `ghost_run 0 ctx func PG G tn s` >>
+  rename1 `ghost_run 0 ctx func PG G tn s = (H,z)` >>
+  qexistsl [`u`,`H`,`z`] >>
+  `u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+   u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables` by
+    (qpat_assum `u = revert_state _` (once_rewrite_tac o single) >>
+     simp[revert_state_def, set_returndata_def]) >>
+  simp[] >> rpt gen_tac >>
+  irule (cj 4 gas_origin_ptr_path_rules) >> simp[run_from_def] >>
+  qexists_tac `0` >> simp[]
 QED
