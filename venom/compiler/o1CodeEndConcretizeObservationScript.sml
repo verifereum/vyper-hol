@@ -130,7 +130,7 @@ Proof
                               (EL n h).po_fn (EL n h).po_state) done /\
        frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
          vs C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
-       a.po_inst.inst_opcode <> NOP /\
+       a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
        at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
      (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
        revert_forward_pair bb i j /\
@@ -186,6 +186,12 @@ Resume concretize_codecopy_reflect_static[paired]:
   `j = concretize_inst_with_positions (lp a.po_fn) a.po_inst` by
     (qpat_x_assum `(ptr_observe _ _ _ _ _ _ _).po_inst = _` mp_tac >>
      simp[ptr_observe_def]) >>
+  `a.po_inst.inst_opcode <> NOP` by
+    (strip_tac >>
+     `a.po_inst.inst_opcode <> ALLOCA` by fs[] >>
+     qpat_assum `j = concretize_inst_with_positions (lp a.po_fn) a.po_inst`
+       (fn eq => qpat_assum `j.inst_opcode = CODECOPY` (mp_tac o REWRITE_RULE [eq])) >>
+     asm_simp_tac bool_ss [concretize_positions_unchanged] >> simp[]) >>
   drule_all concretize_paired_codecopy_reflect_at_copy >> strip_tac >>
   qexistsl [`a.po_fn`, `a.po_inst`, `a.po_state`] >>
   qpat_x_assum `a.po_inst = j` SUBST_ALL_TAC >>

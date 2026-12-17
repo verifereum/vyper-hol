@@ -32,7 +32,8 @@ Proof
     (fs[ricf_execution_invariant_def, ricf_heterogeneous_source_ledger_def] >>
      metis_tac[occ_frame_reachable_projection]) >>
   `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+    ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+    inst.inst_opcode <> NOP` by
     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
          decodeAbortDefsTheory.operand_only_opcode_def] >>
   drule_all_then strip_assume_tac decodeStopReachTheory.frame_reachable_while_not_decode_stop >>

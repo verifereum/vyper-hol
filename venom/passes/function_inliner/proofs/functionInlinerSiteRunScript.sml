@@ -3528,8 +3528,9 @@ Overload decode_window_opcode[local] =
   ``\op. pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT]``
 
 Triviality inl_decode_window_regular:
-  decode_window_opcode op ==>
-  ~MEM op [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode op
+  (decode_window_opcode i.inst_opcode \/
+   (i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [])) ==>
+  ~MEM i.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode i.inst_opcode
 Proof
   simp[pure_decode_opcode_def, operand_only_opcode_def, is_param_opcode_def] >>
   rpt strip_tac >> gvs[is_param_opcode_def]
@@ -3541,7 +3542,10 @@ Theorem inl_site_decode_window_layout:
   lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
   f.if_state.vs_inst_idx <= m /\ m < LENGTH bb.bb_instructions /\
   (!k. f.if_state.vs_inst_idx <= k /\ k <= m ==>
-      decode_window_opcode (EL k bb.bb_instructions).inst_opcode) ==>
+      (decode_window_opcode (EL k bb.bb_instructions).inst_opcode \/
+       ((EL k bb.bb_instructions).inst_opcode = NOP /\
+        (EL k bb.bb_instructions).inst_operands = [] /\
+        (EL k bb.bb_instructions).inst_outputs = []))) ==>
   ?tb cut. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
     INJ f.if_var UNIV UNIV /\
     cut <= f.if_state.vs_inst_idx /\ a.ia_state.vs_inst_idx = f.if_state.vs_inst_idx - cut /\
@@ -3551,7 +3555,10 @@ Theorem inl_site_decode_window_layout:
       (EL (k - cut) tb.bb_instructions).inst_outputs = MAP f.if_var (EL k bb.bb_instructions).inst_outputs /\
       ((EL (k - cut) tb.bb_instructions).inst_opcode = INVOKE <=>
        (EL k bb.bb_instructions).inst_opcode = INVOKE) /\
-      (decode_window_opcode (EL k bb.bb_instructions).inst_opcode ==>
+      ((decode_window_opcode (EL k bb.bb_instructions).inst_opcode \/
+       ((EL k bb.bb_instructions).inst_opcode = NOP /\
+        (EL k bb.bb_instructions).inst_operands = [] /\
+        (EL k bb.bb_instructions).inst_outputs = [])) ==>
         (EL (k - cut) tb.bb_instructions).inst_opcode = (EL k bb.bb_instructions).inst_opcode /\
         inl_operands_mapped f.if_var (EL k bb.bb_instructions) (EL (k - cut) tb.bb_instructions))
 Proof
@@ -3622,7 +3629,10 @@ Proof
     get_instruction tb k = SOME j /\
     j.inst_outputs = MAP (STRCAT site.site_prefix) (EL k bb.bb_instructions).inst_outputs /\
     (j.inst_opcode = INVOKE <=> (EL k bb.bb_instructions).inst_opcode = INVOKE) /\
-    (decode_window_opcode (EL k bb.bb_instructions).inst_opcode ==>
+    ((decode_window_opcode (EL k bb.bb_instructions).inst_opcode \/
+       ((EL k bb.bb_instructions).inst_opcode = NOP /\
+        (EL k bb.bb_instructions).inst_operands = [] /\
+        (EL k bb.bb_instructions).inst_outputs = [])) ==>
      j.inst_opcode = (EL k bb.bb_instructions).inst_opcode /\
      inl_operands_mapped (STRCAT site.site_prefix) (EL k bb.bb_instructions) j)` by
     (rpt strip_tac >>
@@ -3630,7 +3640,8 @@ Proof
        (simp[get_instruction_def] >> metis_tac[LESS_LESS_EQ_TRANS]) >>
      `~MEM (EL m bb.bb_instructions).inst_opcode [RET; RETFMP]` by
        (qpat_assum `!k. f.if_state.vs_inst_idx <= k /\ k <= m ==> _` (qspec_then `m` mp_tac) >>
-        impl_tac >- simp[] >> disch_then (mp_tac o MATCH_MP (SIMP_RULE (srw_ss()) [] inl_decode_window_regular)) >> simp[]) >>
+        impl_tac >- simp[] >> strip_tac >>
+        gvs[pure_decode_opcode_def, operand_only_opcode_def]) >>
      `(EL k bb.bb_instructions).inst_opcode <> RET /\
       (EL k bb.bb_instructions).inst_opcode <> RETFMP` by
        (Cases_on `k = m` >- fs[] >>

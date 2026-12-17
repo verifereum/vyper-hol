@@ -139,7 +139,7 @@ Theorem read_window_kept_intervals:
   read_window_anchored xs k m /\
   (!i. ready i <=> i < LENGTH xs /\
       (pure_decode_opcode (EL i xs).inst_opcode \/
-       MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])) /\
+       MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])) /\
   (!i j. ready i /\ ready j /\ i < j ==> pos i < pos j) /\
   (!i. ready i ==> pos i < LENGTH ys /\ EL (pos i) ys = EL i xs /\ pos (SUC i) = SUC (pos i)) /\
   (!i v. ready i /\ MEM (Var v) (EL i xs).inst_operands ==> MEM v protected) /\
@@ -229,7 +229,7 @@ Theorem read_window_kept_positions:
   read_window_anchored xs k m /\
   (!i. ready i <=> i < LENGTH xs /\
       (pure_decode_opcode (EL i xs).inst_opcode \/
-       MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])) /\
+       MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])) /\
   (!i j. ready i /\ ready j /\ i < j ==> pos i < pos j) /\
   (!i. ready i ==> pos i < LENGTH ys /\ EL (pos i) ys = EL i xs /\ pos (SUC i) = SUC (pos i)) /\
   (!i v. ready i /\ MEM (Var v) (EL i xs).inst_operands ==> MEM v protected) /\
@@ -247,7 +247,7 @@ Theorem read_window_anchored_same_length:
   read_window_anchored xs k m /\ LENGTH ys = LENGTH xs /\
   (!i. i < LENGTH xs /\
        (pure_decode_opcode (EL i xs).inst_opcode \/
-        MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+        MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
        EL i ys = EL i xs) /\
   (!i. i < LENGTH xs ==> (EL i ys).inst_outputs = (EL i xs).inst_outputs) ==>
   read_window_anchored ys k m
@@ -256,7 +256,7 @@ Proof
   mp_tac (Q.INST [`pos` |-> `\i:num. i`,
       `ready` |-> `\i. i < LENGTH xs /\
         (pure_decode_opcode (EL i xs).inst_opcode \/
-         MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])`,
+         MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])`,
       `protected` |-> `FLAT (MAP inst_uses xs)`] read_window_kept_positions) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   impl_tac
@@ -274,7 +274,7 @@ QED
 Theorem read_window_anchored_map:
   read_window_anchored xs k m /\
   (!i. MEM i xs /\
-       (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+       (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
        f i = i) /\
   (!i. MEM i xs ==> (f i).inst_outputs = i.inst_outputs) ==>
   read_window_anchored (MAP f xs) k m
@@ -287,7 +287,7 @@ Theorem read_window_anchored_interval:
   read_window_anchored xs k m /\
   (!i. i < LENGTH xs /\
        (pure_decode_opcode (EL i xs).inst_opcode \/
-        MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==>
+        MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==>
        lo <= i /\ i < hi) /\
   (!i. lo <= i /\ i < hi ==> offset + i < LENGTH ys /\ EL (offset + i) ys = EL i xs) ==>
   read_window_anchored ys (offset + k) (offset + m)
@@ -296,7 +296,7 @@ Proof
   mp_tac (Q.INST [`pos` |-> `\i. offset + i`,
       `ready` |-> `\i. i < LENGTH xs /\
         (pure_decode_opcode (EL i xs).inst_opcode \/
-         MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])`,
+         MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])`,
       `protected` |-> `FLAT (MAP inst_uses xs)`] read_window_kept_intervals) >>
   CONV_TAC (DEPTH_CONV BETA_CONV) >>
   impl_tac
@@ -354,7 +354,7 @@ QED
 
 Theorem decode_step_operand_values:
   inst_wf i /\
-  (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+  (pure_decode_opcode i.inst_opcode \/ MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   i'.inst_opcode = i.inst_opcode /\ i'.inst_outputs = MAP rename i.inst_outputs /\
   LIST_REL (\op op'. !x. eval_operand op u = SOME x ==> eval_operand op' t = SOME x)
     i.inst_operands i'.inst_operands /\ u.vs_memory = t.vs_memory /\
@@ -364,24 +364,28 @@ Theorem decode_step_operand_values:
     step_inst_base i' t = OK (update_var (rename out) result t)
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `i.inst_opcode = NOP`
+  >- gvs[step_inst_base_opcode_eqs, venomWfTheory.inst_wf_def] >>
   `LENGTH i'.inst_outputs = LENGTH i.inst_outputs` by simp[] >>
-  drule_all decode_window_step_operand_values >> strip_tac
+  mp_tac decode_window_step_operand_values >>
+  impl_tac >- metis_tac[MEM] >>
+  strip_tac
   >- (disj1_tac >> fs[venomWfTheory.inst_wf_def, LENGTH_EQ_NUM_compute]) >>
   disj2_tac >> gvs[] >> metis_tac[]
 QED
 
 Theorem read_window_opcode:
-  pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT] ==>
+  pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT; NOP] ==>
   ~is_terminator op /\ ~is_pseudo op /\ op <> PHI /\ op <> INVOKE
 Proof
-  metis_tac[decode_window_opcode_facts]
+  metis_tac[read_window_opcode_facts]
 QED
 
 Theorem read_window_opcodes:
   read_window_anchored xs k m /\ k <= i /\ i <= m ==>
   i < LENGTH xs /\
   (pure_decode_opcode (EL i xs).inst_opcode \/
-   MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])
+   MEM (EL i xs).inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP])
 Proof
   rpt strip_tac >> fs[read_window_anchored_def] >>
   Cases_on `i = k` >> fs[] >>
@@ -390,7 +394,7 @@ QED
 
 Theorem read_window_step_execution_equiv:
   (pure_decode_opcode inst.inst_opcode \/
-   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   execution_equiv mask s t /\
   (!v. MEM (Var v) inst.inst_operands ==> v NOTIN mask) /\
   step_inst_base inst s = OK s' ==>
@@ -417,10 +421,14 @@ Theorem pure_decode_slice_rel_transport:
      decode_fault_at (EL k xs) s ==>
      l < LENGTH ys /\ decode_fault_at (EL l ys) t) /\
   (!n k l s t u. R (SUC n) k l s t /\ k < LENGTH xs /\
-     (pure_decode_opcode (EL k xs).inst_opcode \/ (EL k xs).inst_opcode = ASSERT) /\
+     (pure_decode_opcode (EL k xs).inst_opcode \/ (EL k xs).inst_opcode = ASSERT \/
+      ((EL k xs).inst_opcode = NOP /\
+       (EL k xs).inst_operands = [] /\ (EL k xs).inst_outputs = [])) /\
      step_inst_base (EL k xs) s = OK u ==>
      l < LENGTH ys /\
-     (pure_decode_opcode (EL l ys).inst_opcode \/ (EL l ys).inst_opcode = ASSERT) /\
+     (pure_decode_opcode (EL l ys).inst_opcode \/ (EL l ys).inst_opcode = ASSERT \/
+      ((EL l ys).inst_opcode = NOP /\
+       (EL l ys).inst_operands = [] /\ (EL l ys).inst_outputs = [])) /\
      ?v. step_inst_base (EL l ys) t = OK v /\
          R n (SUC k) (SUC l) (u with vs_inst_idx := SUC s.vs_inst_idx)
            (v with vs_inst_idx := SUC t.vs_inst_idx)) ==>
@@ -620,7 +628,7 @@ QED
 
 Theorem read_window_paired_step_ok:
   (pure_decode_opcode inst.inst_opcode \/
-   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) /\
+   MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) /\
   inst'.inst_opcode = inst.inst_opcode /\
   LENGTH inst'.inst_outputs = LENGTH inst.inst_outputs /\
   LIST_REL (\op op'. eval_operand op s = eval_operand op' t)
@@ -629,10 +637,15 @@ Theorem read_window_paired_step_ok:
   ?t'. step_inst_base inst' t = OK t'
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  Cases_on `inst.inst_opcode = NOP`
+  >- gvs[step_inst_base_opcode_eqs] >>
   `LIST_REL (\op op'. !x. eval_operand op s = SOME x ==> eval_operand op' t = SOME x)
     inst.inst_operands inst'.inst_operands` by
     (fs[LIST_REL_EL_EQN] >> metis_tac[]) >>
-  drule_all decode_window_step_operand_values >> metis_tac[]
+  mp_tac (Q.INST [`i` |-> `inst`, `i'` |-> `inst'`, `u` |-> `s`, `u1` |-> `s'`]
+    decode_window_step_operand_values) >>
+  impl_tac >- metis_tac[MEM] >>
+  metis_tac[]
 QED
 
 Theorem read_window_paired_fault:

@@ -6,8 +6,7 @@ Ancestors
   venomExecSemantics venomInst opcodeClass
   finite_map list rich_list arithmetic
 
-(* done commits only departed target observations.  The current source
-   sample moves across NOP gaps; activation entry indices do not. *)
+(* done records the source indices of departed target observations. *)
 Inductive ptr_structural_trace:
 [~root:]
   (!R vs0 C Ct a at.
@@ -17,16 +16,6 @@ Inductive ptr_structural_trace:
     ptr_structural_trace R vs0 C Ct [a] a [at] at [] [0]
       (FEMPTY |+ (0,a.po_fn)) (ptr_birth_lift 0 a.po_state.vs_allocas)
       [] FEMPTY [] (FEMPTY |+ (0,0)))
-[~gap:]
-  (!R vs0 C Ct h a ht at done tokens registry births PT TG saved entries
-      b PT' TG' saved'.
-    ptr_structural_trace R vs0 C Ct h a ht at done tokens registry births PT TG saved entries /\
-    a.po_inst.inst_opcode = NOP /\
-    ptr_tagged_chrono_step C (HD tokens) a b PT TG saved PT' TG' saved' ==>
-    ptr_structural_trace R vs0 C Ct (h ++ [b]) b ht at done
-      (ptr_activation_tokens h a b tokens) (ptr_activation_registry h a b registry)
-      (ptr_birth_overlay (HD (ptr_activation_tokens h a b tokens)) b.po_state.vs_allocas births)
-      PT' TG' saved' entries)
 [~pair:]
   (!R vs0 C Ct h a ht at done tokens registry births PT TG saved entries
       b bt PT' TG' saved'.
@@ -75,14 +64,6 @@ Proof
   metis_tac[ptr_source_ownership_rules]
 QED
 
-Theorem ptr_chrono_nop_stack[local]:
-  !C a b. ptr_chrono_step C a b ==> a.po_inst.inst_opcode = NOP ==>
-  b.po_stack = a.po_stack
-Proof
-  ho_match_mp_tac ptr_chrono_step_ind >> simp[ptr_observe_def] >>
-  rpt strip_tac >> gvs[is_terminator_def, step_inst_non_invoke, step_inst_base_def]
-QED
-
 Theorem ptr_structural_trace_samples[local]:
   !R vs0 C Ct h a ht at done tokens registry births PT TG saved entries.
   ptr_structural_trace R vs0 C Ct h a ht at done tokens registry births PT TG saved entries ==>
@@ -91,9 +72,7 @@ Theorem ptr_structural_trace_samples[local]:
   (!i j. i < j /\ j < LENGTH done ==> EL i done < EL j done)
 Proof
   ho_match_mp_tac ptr_structural_trace_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac
-  >- simp[]
-  >- (simp[EVERY_MEM] >> gvs[EVERY_MEM] >> rpt strip_tac >>
-      qpat_x_assum `!i. MEM i done ==> _` drule >> decide_tac) >>
+  >- simp[] >>
   (simp[EVERY_APPEND] >> conj_tac
    >- (gvs[EVERY_MEM] >> rpt strip_tac >> qpat_x_assum `!i. MEM i done ==> _` drule >> decide_tac) >>
    rpt strip_tac >> Cases_on `j < LENGTH done`
@@ -146,11 +125,7 @@ Theorem ptr_structural_trace_owner_alignment:
     R (ptr_owner_view d a).cf_fn (ptr_owner_view d at).cf_fn)
 Proof
   ho_match_mp_tac ptr_structural_trace_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac
-  >- simp[ptr_owner_view_def] 
-  >- (drule ptr_tagged_chrono_step_projection >> strip_tac >>
-      rename1 `ptr_chrono_step C a b` >>
-      `b.po_stack = a.po_stack` by metis_tac[ptr_chrono_nop_stack] >>
-      simp[] >> metis_tac[ptr_owner_view_step_function]) >>
+  >- simp[ptr_owner_view_def] >>
   (conj_tac >- decide_tac >> rpt strip_tac >> irule ptr_paired_owner_step >>
    metis_tac[ptr_tagged_chrono_step_projection])
 QED
@@ -161,10 +136,7 @@ Theorem ptr_structural_trace_entry_domain:
   FDOM entries = FDOM registry
 Proof
   ho_match_mp_tac ptr_structural_trace_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac
-  >- simp[]
-  >- (drule ptr_tagged_chrono_step_projection >> strip_tac >>
-      drule_all ptr_chrono_nop_stack >> strip_tac >>
-      simp[ptr_activation_registry_def]) >>
+  >- simp[] >>
   simp[ptr_activation_registry_def]
 QED
 
@@ -176,11 +148,7 @@ Theorem ptr_structural_trace_entry_sound:
     ?fn. FLOOKUP registry t = SOME fn /\ R fn (EL j ht).po_fn
 Proof
   ho_match_mp_tac ptr_structural_trace_ind >> rpt conj_tac >> rpt gen_tac >> strip_tac
-  >- simp[FLOOKUP_UPDATE] 
-  >- (drule ptr_tagged_chrono_step_projection >> strip_tac >>
-      drule_all ptr_chrono_nop_stack >> strip_tac >>
-      simp[ptr_activation_registry_def] >> rpt strip_tac >>
-      first_x_assum drule >> strip_tac >> simp[] >> decide_tac) >>
+  >- simp[FLOOKUP_UPDATE] >>
   (simp[ptr_activation_registry_def, FLOOKUP_UPDATE] >> rpt gen_tac >> strip_tac >>
    gvs[AllCaseEqs()] >> simp[EL_APPEND_EQN] >>
    qpat_x_assum `!t j. _` (qspecl_then [`t`,`j`] mp_tac) >>
@@ -255,77 +223,33 @@ Proof
   drule ptr_source_activations_length >> simp[]
 QED
 
-Theorem ptr_structural_trace_nop_interval:
+Theorem ptr_structural_trace_departures:
+  !R vs0 C Ct h a ht at done tokens registry births PT TG saved entries.
+  ptr_structural_trace R vs0 C Ct h a ht at done tokens registry births PT TG saved entries ==>
+  done = COUNT_LIST (LENGTH h - 1)
+Proof
+  ho_match_mp_tac ptr_structural_trace_strongind >> simp[COUNT_LIST_def] >> rpt strip_tac >>
+  drule ptr_structural_trace_samples >> strip_tac >>
+  `LENGTH h = SUC (LENGTH h - 1)` by decide_tac >>
+  pop_assum (fn th => ONCE_REWRITE_TAC [th]) >>
+  simp[COUNT_LIST_SNOC, SNOC_APPEND]
+QED
+
+Theorem ptr_structural_trace_departure_successor:
   !R vs0 C Ct h a ht at done tokens registry births PT TG saved entries.
   ptr_structural_trace R vs0 C Ct h a ht at done tokens registry births PT TG saved entries ==>
   !q. q < LENGTH done ==>
-    SUC (EL q done) <= EL (SUC q) (done ++ [LENGTH h - 1]) /\
-    EL (SUC q) (done ++ [LENGTH h - 1]) < LENGTH h /\
-    !k. SUC (EL q done) <= k /\
-      k < EL (SUC q) (done ++ [LENGTH h - 1]) ==>
-      (EL k h).po_inst.inst_opcode = NOP
+    EL (SUC q) (done ++ [LENGTH h - 1]) = SUC (EL q done) /\
+    SUC (EL q done) < LENGTH h
 Proof
-  ho_match_mp_tac ptr_structural_trace_strongind >> rpt conj_tac >>
-  rpt gen_tac >> strip_tac
-  >- simp[]
-  >- (drule ptr_structural_trace_samples >> strip_tac >>
-      drule ptr_structural_trace_source >>
-      disch_then (mp_tac o MATCH_MP ptr_chrono_history_end) >> strip_tac >>
-      qx_gen_tac `q` >> strip_tac >>
-      qpat_x_assum `!q. q < LENGTH done ==> SUC _ <= _ /\ _`
-        (qspec_then `q` mp_tac) >> simp[] >> strip_tac >>
-      Cases_on `SUC q < LENGTH done`
-      >- (gvs[EL_APPEND_EQN] >> rpt strip_tac >>
-          first_x_assum irule >> simp[]) >>
-      `SUC q = LENGTH done` by decide_tac >>
-      gvs[EL_APPEND_EQN] >>
-      rpt strip_tac >>
-      Cases_on `k < LENGTH h - 1`
-      >- (first_x_assum irule >> simp[]) >>
-      `k = LENGTH h - 1` by decide_tac >>
-      gvs[LAST_EL, PRE_SUB1]) >>
-  (drule ptr_structural_trace_samples >> strip_tac >>
-  qx_gen_tac `q` >> strip_tac >>
-  Cases_on `q < LENGTH done`
-  >- (qpat_x_assum `!q. q < LENGTH done ==> SUC _ <= _ /\ _`
-        (qspec_then `q` mp_tac) >> simp[] >> strip_tac >>
-      Cases_on `SUC q < LENGTH done`
-      >- (gvs[EL_APPEND_EQN] >> rpt strip_tac >>
-          first_x_assum irule >> simp[]) >>
-      `SUC q = LENGTH done` by decide_tac >>
-      gvs[EL_APPEND_EQN] >> rpt strip_tac >>
-      first_x_assum irule >> simp[]) >>
-  `q = LENGTH done` by gvs[] >>
-  `SUC (LENGTH done) = LENGTH ht` by decide_tac >>
-  simp[EL_APPEND_EQN])
-QED
-
-(* Every source departure outside the target event list is a NOP,
-   including the gap before the first target departure. *)
-Theorem ptr_structural_trace_unmatched_nop:
-  !R vs0 C Ct h a ht at done tokens registry births PT TG saved entries.
-  ptr_structural_trace R vs0 C Ct h a ht at done tokens registry births PT TG saved entries ==>
-  !k. k < LENGTH h - 1 /\ ~MEM k done ==>
-    (EL k h).po_inst.inst_opcode = NOP
-Proof
-  ho_match_mp_tac ptr_structural_trace_strongind >>
-  rpt conj_tac >> rpt gen_tac >>
-  disch_then (map_every assume_tac o CONJUNCTS)
-  >- simp[]
-  >- (qx_gen_tac `k` >> strip_tac >>
-      `0 < LENGTH h /\ LAST h = a` by
-        (drule ptr_structural_trace_source >>
-         disch_then (mp_tac o MATCH_MP ptr_chrono_history_end) >>
-         strip_tac >> simp[] >> Cases_on `h` >> fs[]) >>
-      Cases_on `k < LENGTH h - 1`
-      >- (simp[EL_APPEND_EQN] >> first_x_assum irule >> simp[]) >>
-      `k = LENGTH h - 1` by (fs[] >> decide_tac) >>
-      `h <> []` by (Cases_on `h` >> fs[]) >>
-      qpat_x_assum `LAST h = a` mp_tac >>
-      simp[LAST_EL, PRE_SUB1] >> strip_tac >> simp[EL_APPEND_EQN]) >>
-  qx_gen_tac `k` >> strip_tac >>
-  `k < LENGTH h - 1 /\ ~MEM k done` by (fs[MEM_APPEND] >> decide_tac) >>
-  simp[EL_APPEND_EQN] >> first_x_assum irule >> simp[]
+  rpt gen_tac >> strip_tac >> drule ptr_structural_trace_departures >> strip_tac >>
+  qpat_x_assum `done = COUNT_LIST _` SUBST_ALL_TAC >>
+  simp[LENGTH_COUNT_LIST] >> rpt strip_tac >>
+  `SUC q < LENGTH h /\ LENGTH h = SUC (LENGTH h - 1)` by decide_tac >>
+  `COUNT_LIST (LENGTH h - 1) ++ [LENGTH h - 1] = COUNT_LIST (LENGTH h)` by
+    (qpat_assum `LENGTH h = SUC _` (fn th => CONV_TAC (RAND_CONV (RAND_CONV (REWR_CONV th)))) >>
+     simp[COUNT_LIST_SNOC, SNOC_APPEND]) >>
+  fs[EL_COUNT_LIST] >> decide_tac
 QED
 
 Theorem ptr_chrono_history_while[local]:
@@ -355,8 +279,7 @@ QED
 
 Theorem ptr_structural_trace_source_while:
   ptr_structural_trace R vs C Ct h a ht at done tokens registry births PT TG saved entries /\
-  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
-                         (EL n h).po_fn (EL n h).po_state) done /\
+  EVERY (\x. ~decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT h) /\
   n < LENGTH h ==>
   frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
     vs C (EL n h).po_stack (EL n h).po_params (EL n h).po_prov (EL n h).po_taint
@@ -372,24 +295,16 @@ Proof
   simp[FRONT_BY_TAKE, TAKE_TAKE_T, EVERY_EL, EL_TAKE] >>
   qx_gen_tac `m` >> strip_tac >>
   `m < n /\ m < LENGTH h - 1` by decide_tac >>
-  Cases_on `MEM m done` >- fs[EVERY_MEM] >>
-  drule_all ptr_structural_trace_unmatched_nop >> strip_tac >>
-  `m < LENGTH h` by decide_tac >>
-  qpat_assum `ptr_chrono_history vs C h a`
-    (mp_tac o MATCH_MP ptr_chrono_history_prefix) >>
-  disch_then (qspec_then `m` mp_tac) >> simp[] >>
-  disch_then (mp_tac o MATCH_MP ptr_chrono_history_reachable) >>
-  simp[ptr_observation_reachable_def] >> strip_tac >>
-  drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
-  simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-       decodeAbortDefsTheory.operand_only_opcode_def]
+  `~NULL h` by (Cases_on `h` >> gvs[]) >>
+  qpat_assum `EVERY _ (FRONT h)`
+    (qspec_then `m` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+  simp[listTheory.LENGTH_FRONT, rich_listTheory.EL_FRONT]
 QED
 
 Theorem ptr_structural_trace_source_access_ok:
   ptr_structural_trace R vs C Ct h a ht at done tokens registry births PT TG saved entries /\
   ptr_discipline lo C vs /\
-  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
-                         (EL n h).po_fn (EL n h).po_state) done /\
+  EVERY (\x. ~decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT h) /\
   ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state ==>
   !obs. MEM obs h ==> access_ok lo obs.po_prov obs.po_fn obs.po_inst obs.po_state
 Proof
@@ -401,23 +316,17 @@ Proof
      >- (drule ptr_structural_trace_source >> strip_tac >>
          drule ptr_chrono_history_end >> strip_tac >>
          `EL i h = a` by metis_tac[LAST_EL, PRE_SUB1] >> simp[]) >>
-     Cases_on `MEM i done` >- fs[EVERY_MEM] >>
-     `i < LENGTH h - 1` by decide_tac >>
-     drule_all ptr_structural_trace_unmatched_nop >> strip_tac >>
-     `frame_reachable vs C (EL i h).po_stack (EL i h).po_params
-        (EL i h).po_prov (EL i h).po_taint (EL i h).po_fn
-        (EL i h).po_inst (EL i h).po_state` by
-       metis_tac[decodeStopReachTheory.frame_reachable_while_unrestricted] >>
-     drule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
-     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+     `i < LENGTH h - 1 /\ LENGTH h - 1 <= LENGTH h` by decide_tac >>
+     `~NULL h` by (Cases_on `h` >> gvs[]) >>
+     qpat_assum `EVERY _ (FRONT h)`
+       (qspec_then `i` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+     simp[listTheory.LENGTH_FRONT, rich_listTheory.EL_FRONT]) >>
   metis_tac[ptrDisciplineTheory.ptr_discipline_def, ptrDisciplineTheory.ptr_state_ok_def]
 QED
 
 Theorem ptr_structural_trace_done_while:
   ptr_structural_trace R vs C Ct h a ht at done tokens registry births PT TG saved entries /\
-  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
-                         (EL n h).po_fn (EL n h).po_state) done /\
+  EVERY (\x. ~decode_stop x.po_prov x.po_taint x.po_fn x.po_state) (FRONT h) /\
   q < LENGTH done ==>
   frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
     vs C (EL (EL q done) h).po_stack (EL (EL q done) h).po_params
@@ -430,100 +339,14 @@ Proof
   >- (drule ptr_structural_trace_embedding >> strip_tac >>
       `EL q done < LENGTH h` by fs[ptr_event_embedding_def, EVERY_EL, EL_APPEND_EQN] >>
       drule_all ptr_structural_trace_source_while >> simp[]) >>
-  fs[EVERY_EL]
-QED
-
-Theorem ptr_chrono_nop_memory_fields[local]:
-  !C a b. ptr_chrono_step C a b ==> a.po_inst.inst_opcode = NOP ==>
-    a.po_state.vs_memory = b.po_state.vs_memory /\
-    a.po_state.vs_returndata = b.po_state.vs_returndata
-Proof
-  ho_match_mp_tac ptr_chrono_step_ind >> simp[ptr_observe_def] >>
-  rpt strip_tac >>
-  gvs[is_terminator_def, step_inst_non_invoke, step_inst_base_opcode_eqs]
-QED
-
-Theorem ptr_chrono_nop_interval_fields[local]:
-  !hi lo. ptr_chrono_history vs0 C h a /\ lo <= hi /\ hi < LENGTH h /\
-    (!k. lo <= k /\ k < hi ==> (EL k h).po_inst.inst_opcode = NOP) ==>
-    (EL lo h).po_state.vs_memory = (EL hi h).po_state.vs_memory /\
-    (EL lo h).po_state.vs_returndata = (EL hi h).po_state.vs_returndata
-Proof
-  Induct >> rpt gen_tac >> strip_tac
-  >- (`lo = 0` by decide_tac >> simp[]) >>
-  Cases_on `lo = SUC hi` >- simp[] >>
-  `lo <= hi /\ hi < LENGTH h` by decide_tac >>
-  `ptr_chrono_step C (EL hi h) (EL (SUC hi) h)` by
-    metis_tac[concretizePtrLifetimeTheory.ptr_chrono_history_adjacent] >>
-  `(EL hi h).po_inst.inst_opcode = NOP` by
-    (first_x_assum irule >> decide_tac) >>
-  drule_all ptr_chrono_nop_memory_fields >> strip_tac >>
-  `((EL lo h).po_state.vs_memory = (EL hi h).po_state.vs_memory) /\
-   ((EL lo h).po_state.vs_returndata = (EL hi h).po_state.vs_returndata)` by
-    (first_x_assum irule >> simp[] >> rpt strip_tac >>
-     first_x_assum irule >> decide_tac) >>
-  metis_tac[]
-QED
-
-Theorem ptr_structural_trace_gap_memory:
-  ptr_structural_trace R vs0 C Ct h a ht at done tokens registry births PT TG saved entries /\
-  q < LENGTH done /\ n = EL q done /\ m = EL (SUC q) (done ++ [LENGTH h - 1]) ==>
-  (EL (SUC n) h).po_state.vs_memory = (EL m h).po_state.vs_memory
-Proof
-  strip_tac >> drule_all ptr_structural_trace_nop_interval >> strip_tac >>
-  drule ptr_structural_trace_source >> strip_tac >>
-  metis_tac[ptr_chrono_nop_interval_fields]
-QED
-
-Theorem ptr_chrono_nop_control_fields[local]:
-  !C a b. ptr_chrono_step C a b ==> a.po_inst.inst_opcode = NOP ==>
-    a.po_state.vs_current_bb = b.po_state.vs_current_bb /\
-    a.po_state.vs_prev_bb = b.po_state.vs_prev_bb
-Proof
-  ho_match_mp_tac ptr_chrono_step_ind >> simp[ptr_observe_def] >>
-  rpt strip_tac >>
-  gvs[is_terminator_def, step_inst_non_invoke, step_inst_base_opcode_eqs]
-QED
-
-Theorem ptr_chrono_nop_interval_control[local]:
-  !hi lo. ptr_chrono_history vs0 C h a /\ lo <= hi /\ hi < LENGTH h /\
-    (!k. lo <= k /\ k < hi ==> (EL k h).po_inst.inst_opcode = NOP) ==>
-    (EL lo h).po_state.vs_current_bb = (EL hi h).po_state.vs_current_bb /\
-    (EL lo h).po_state.vs_prev_bb = (EL hi h).po_state.vs_prev_bb
-Proof
-  Induct >> rpt gen_tac >> strip_tac
-  >- (`lo = 0` by decide_tac >> simp[]) >>
-  Cases_on `lo = SUC hi` >- simp[] >>
-  `lo <= hi /\ hi < LENGTH h` by decide_tac >>
-  `ptr_chrono_step C (EL hi h) (EL (SUC hi) h)` by
-    metis_tac[concretizePtrLifetimeTheory.ptr_chrono_history_adjacent] >>
-  `(EL hi h).po_inst.inst_opcode = NOP` by
-    (first_x_assum irule >> decide_tac) >>
-  drule_all ptr_chrono_nop_control_fields >> strip_tac >>
-  `((EL lo h).po_state.vs_current_bb = (EL hi h).po_state.vs_current_bb) /\
-   ((EL lo h).po_state.vs_prev_bb = (EL hi h).po_state.vs_prev_bb)` by
-    (first_x_assum irule >> simp[] >> rpt strip_tac >>
-     first_x_assum irule >> decide_tac) >>
-  metis_tac[]
-QED
-
-Theorem ptr_structural_trace_gap_control:
-  ptr_structural_trace R vs0 C Ct h a ht at done tokens registry births PT TG saved entries /\
-  q < LENGTH done /\ n = EL q done /\ m = EL (SUC q) (done ++ [LENGTH h - 1]) ==>
-  (EL (SUC n) h).po_state.vs_current_bb = (EL m h).po_state.vs_current_bb /\
-  (EL (SUC n) h).po_state.vs_prev_bb = (EL m h).po_state.vs_prev_bb
-Proof
-  strip_tac >> drule_all ptr_structural_trace_nop_interval >> strip_tac >>
-  drule ptr_structural_trace_source >> strip_tac >>
-  metis_tac[ptr_chrono_nop_interval_control]
-QED
-
-Theorem ptr_structural_trace_gap_returndata:
-  ptr_structural_trace R vs0 C Ct h a ht at done tokens registry births PT TG saved entries /\
-  q < LENGTH done /\ n = EL q done /\ m = EL (SUC q) (done ++ [LENGTH h - 1]) ==>
-  (EL (SUC n) h).po_state.vs_returndata = (EL m h).po_state.vs_returndata
-Proof
-  strip_tac >> drule_all ptr_structural_trace_nop_interval >> strip_tac >>
-  drule ptr_structural_trace_source >> strip_tac >>
-  metis_tac[ptr_chrono_nop_interval_fields]
+  drule ptr_structural_trace_embedding >> strip_tac >>
+  `EL q (done ++ [LENGTH h - 1]) < EL (LENGTH done) (done ++ [LENGTH h - 1])` by
+    (fs[ptr_event_embedding_def] >>
+     qpat_assum `!i j. i < j /\ _ ==> EL i (done ++ _) < EL j _`
+       (MATCH_MP_TAC o Q.SPECL [`q`, `LENGTH done`]) >> simp[]) >>
+  `EL q done < LENGTH h - 1` by fs[EL_APPEND_EQN, EL_CONS] >>
+  `~NULL h` by (Cases_on `h` >> gvs[]) >>
+  qpat_assum `EVERY _ (FRONT h)`
+    (qspec_then `EL q done` mp_tac o REWRITE_RULE [EVERY_EL]) >>
+  simp[listTheory.LENGTH_FRONT, rich_listTheory.EL_FRONT]
 QED

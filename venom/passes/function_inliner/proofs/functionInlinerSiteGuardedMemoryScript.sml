@@ -265,7 +265,8 @@ Proof
           metis_tac[optionTheory.SOME_11]) >>
       rpt strip_tac >> fs[cut_safe_decode_stop_def] >>
       first_x_assum (drule_all_then strip_assume_tac) >> fs[LET_THM]) >>
-  `pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT` by
+  `pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [])` by
     (mp_tac (Q.INST [`G` |-> `G`, `tn` |-> `tn`, `fn` |-> `fn`,
                      `inst` |-> `inst`, `s` |-> `s`] decode_frame_window) >>
      simp[]) >>

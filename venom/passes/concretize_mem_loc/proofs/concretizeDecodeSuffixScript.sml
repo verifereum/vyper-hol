@@ -26,7 +26,7 @@ Proof
   drule_all decodeStopReachTheory.decode_abort_window >>
   disch_then (assume_tac o CONJUNCT1) >>
   `~is_terminator a.po_inst.inst_opcode /\ a.po_inst.inst_opcode <> INVOKE` by
-    metis_tac[decode_window_opcode_facts, MEM] >>
+    metis_tac[read_window_opcode_facts, MEM] >>
   `!post. step_inst_base a.po_inst a.po_state = OK post ==>
     post.vs_current_bb = a.po_state.vs_current_bb /\
     post.vs_fmp = a.po_state.vs_fmp /\ post.vs_initial_fmp = a.po_state.vs_initial_fmp /\

@@ -12,7 +12,7 @@ Ancestors
   venomInst list rich_list arithmetic pair
 
 fun window_op op_tm =
-  ``pure_decode_opcode ^op_tm \/ MEM ^op_tm [MLOAD; ILOAD; SHA3; ASSERT]``;
+  ``pure_decode_opcode ^op_tm \/ MEM ^op_tm [MLOAD; ILOAD; SHA3; ASSERT; NOP]``;
 
 Triviality window_indices:
   read_window_anchored xs k m ==>
@@ -113,7 +113,7 @@ QED
 Triviality scfg_window_image:
   read_window_anchored xs k m /\
   (!i. (pure_decode_opcode i.inst_opcode \/
-        MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT]) ==> image i = i) /\
+        MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT; NOP]) ==> image i = i) /\
   (!i. (image i).inst_outputs = i.inst_outputs) ==>
   read_window_anchored (MAP image xs) k m /\
   !i. k <= i /\ i <= m ==> EL i (MAP image xs) = EL i xs

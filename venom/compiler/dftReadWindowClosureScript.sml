@@ -6,7 +6,7 @@ Ancestors dftReadWindowAbort dftReadWindowProducer
   arithmetic finite_map sorting
 
 Triviality pure_decode_scheduling:
-  pure_decode_opcode op ==>
+  pure_decode_opcode op \/ op = NOP ==>
   ~is_pseudo op /\ ~is_terminator op /\
   read_effects op = {} /\ write_effects op = {} /\ dft_abort_kind op = NoFail
 Proof
@@ -184,8 +184,13 @@ Proof
        (qspecl_then [`\i:instruction. i.inst_id`,`src`,`EL q src`,`inst`]
           mp_tac dftCorrectnessTheory.all_distinct_map_mem_inj >> gvs[EL_MEM]) >>
      qexists_tac `q` >> gvs[] >> decide_tac) >>
-  `pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT` by
-    (fs[read_window_anchored_def] >> metis_tac[]) >>
+  `pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   inst.inst_opcode = NOP` by
+    (Cases_on `k < p /\ p <= m`
+     >- (qpat_assum `read_window_anchored src k m`
+           (qspec_then `p` mp_tac o last o CONJUNCTS o REWRITE_RULE [read_window_anchored_def]) >>
+         asm_rewrite_tac[] >> strip_tac >> gvs[]) >>
+     gvs[]) >>
   `~is_terminator inst.inst_opcode` by
     metis_tac[pure_decode_scheduling, is_terminator_def] >>
   (drule_all dft_nonterminator_dep_cases >> strip_tac

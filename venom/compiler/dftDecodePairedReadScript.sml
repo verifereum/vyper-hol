@@ -149,7 +149,8 @@ Proof
 QED
 
 Triviality decode_opcode_ftrace_step:
-  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) /\
+  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+    i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []) /\
   step_inst_base i s = OK u ==>
   ~is_terminator i.inst_opcode /\ ev_step orc p d fuel C i s = OK u
 Proof
@@ -161,7 +162,8 @@ QED
 Triviality decode_successful_steps_ftrace:
   !xs n states. n <= LENGTH xs /\
     (!j. j < n ==>
-      (pure_decode_opcode (EL j xs).inst_opcode \/ (EL j xs).inst_opcode = ASSERT) /\
+      (pure_decode_opcode (EL j xs).inst_opcode \/ (EL j xs).inst_opcode = ASSERT \/
+    (EL j xs).inst_opcode = NOP /\ (EL j xs).inst_operands = [] /\ (EL j xs).inst_outputs = []) /\
       ?u. step_inst_base (EL j xs) (states j) = OK u /\
           states (SUC j) = (u with vs_inst_idx := SUC (states j).vs_inst_idx)) ==>
     inv_ev_ftrace orc p d C (TAKE n xs) (states 0) (states n)
@@ -261,7 +263,8 @@ QED
 
 Triviality decode_available_step:
   inst_wf i /\
-  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) /\
+  (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+    i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []) /\
   (!op. MEM op i.inst_operands ==> IS_SOME (eval_operand op s)) ==>
   decode_fault_at i s \/ ?u. step_inst_base i s = OK u
 Proof
@@ -271,6 +274,8 @@ Proof
       fs[decode_fault_at_def, step_inst_base_opcode_eqs, AllCaseEqs()] >>
       qpat_x_assum `!op. _` (qspec_then `h` mp_tac) >>
       Cases_on `eval_operand h s` >> simp[]) >>
+  Cases_on `i.inst_opcode = NOP`
+  >- simp[step_inst_base_opcode_eqs] >>
   disj2_tac >>
   `~is_pseudo i.inst_opcode /\ ~is_terminator i.inst_opcode /\ i.inst_opcode <> ALLOCA /\
     i.inst_opcode <> GAS /\ i.inst_opcode <> INVOKE /\
@@ -284,7 +289,8 @@ QED
 Triviality decode_window_remaining_fault_or_trace:
   !xs rest s. wf_function fn /\ wf_ssa fn /\ MEM bb fn.fn_blocks /\
     EVERY inst_wf bb.bb_instructions /\ dft_remaining_inv fn bb (xs ++ rest) s /\
-    EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) xs ==>
+    EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+    i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = []) xs ==>
     pure_decode_run xs s \/ ?t. inv_ev_ftrace orc p d C xs s t
 Proof
   Induct >> simp[inv_ev_ftrace_def, pure_decode_run_def] >>
@@ -413,7 +419,8 @@ QED
 
 Theorem anchored_window_opcodes:
   read_window_anchored bi k j ==>
-  EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT)
+  EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+    i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [])
     (TAKE (j - k) (DROP (SUC k) bi))
 Proof
   simp[read_window_anchored_def, EVERY_EL, LENGTH_TAKE_EQ, LENGTH_DROP] >>
@@ -671,7 +678,8 @@ Proof
      PURE_ASM_REWRITE_TAC [] >> simp[DROP_APPEND2]) >>
   qabbrev_tac `len = j - sT.vs_inst_idx` >>
   qabbrev_tac `startT = update_var out v uT with vs_inst_idx := SUC sT.vs_inst_idx` >>
-  `EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT)
+  `EVERY (\i. pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+    i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [])
            (TAKE len targetpost)` by
     (qpat_assum `read_window_anchored bt.bb_instructions sT.vs_inst_idx j`
        (mp_tac o MATCH_MP anchored_window_opcodes) >>

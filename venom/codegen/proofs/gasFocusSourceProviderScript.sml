@@ -716,7 +716,8 @@ Proof
   `(si.inst_opcode = DLOAD \/ si.inst_opcode = DLOADBYTES) ==> taint_ok fn tn si s` by
     (strip_tac >> fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
      `~MEM si.inst_opcode [MLOAD; ILOAD; SHA3] /\
-      ~pure_decode_opcode si.inst_opcode /\ si.inst_opcode <> ASSERT` by
+      ~pure_decode_opcode si.inst_opcode /\ si.inst_opcode <> ASSERT /\
+      si.inst_opcode <> NOP` by
        gvs[MEM, pure_decode_opcode_def, operand_only_opcode_def] >>
      drule_all ptr_discipline_upto_nonwindow >> simp[]) >>
   `MEM fn C.ctx_functions` by metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
@@ -1207,7 +1208,7 @@ Theorem focus_concretize_cut_read[local]:
         EVERY (\i. ~in_revert_forward (EL i h).po_fn (EL i h).po_state) done /\
         EVERY (\i. ~decode_stop (EL i h).po_prov (EL i h).po_taint
                                  (EL i h).po_fn (EL i h).po_state) done /\
-        a.po_inst.inst_opcode <> NOP /\
+        a.po_state.vs_inst_idx = at.po_state.vs_inst_idx /\
         at.po_inst = concretize_inst_with_positions (lp a.po_fn) a.po_inst) \/
       (?bb i j. lookup_block at.po_state.vs_current_bb at.po_fn.fn_blocks = SOME bb /\
         revert_forward_pair bb i j /\

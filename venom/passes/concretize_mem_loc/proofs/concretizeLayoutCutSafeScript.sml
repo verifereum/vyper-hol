@@ -210,7 +210,8 @@ QED
 Theorem layout_active_nonwindow_not_decode_stop:
   active_inst fn inst s /\
   ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+  inst.inst_opcode <> NOP ==>
   ~decode_stop G tn fn s
 Proof
   strip_tac >> strip_tac >>
@@ -228,7 +229,7 @@ Theorem frame_reachable_access_while:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `~decodeAbortDefs$pure_decode_opcode inst.inst_opcode /\
-   inst.inst_opcode <> ASSERT` by
+   inst.inst_opcode <> ASSERT /\ inst.inst_opcode <> NOP` by
     (qpat_assum `source_memory_write_ranges _ _ <> [] \/ _` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      Cases_on `inst.inst_opcode` >>
@@ -381,7 +382,8 @@ Theorem layout_joint_nonwindow_history:
   joint_trace vs0 C q0 es qs qend /\ n < LENGTH (q0::qs) /\
   EL n (q0::qs) = JointConfig stk PG G tn fn inst s oms om hs h /\
   active_inst fn inst s /\ ~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
-  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT ==>
+  ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT /\
+  inst.inst_opcode <> NOP ==>
   !m. m < SUC n ==> ~layout_decode_stop_config (EL m (q0::qs))
 Proof
   rpt strip_tac >>

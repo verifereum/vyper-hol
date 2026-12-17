@@ -172,49 +172,25 @@ Proof
   tautLib.TAUT_TAC
 QED
 
-Theorem layout_filter_rank_drop[local]:
-  !R P xs k.
-  DROP (LENGTH (FILTER P (MAP R (TAKE k xs))))
-    (FILTER P (MAP R xs)) = FILTER P (MAP R (DROP k xs))
-Proof
-  rpt gen_tac >>
-  `FILTER P (MAP R xs) =
-     FILTER P (MAP R (TAKE k xs)) ++ FILTER P (MAP R (DROP k xs))` by
-    rewrite_tac[GSYM FILTER_APPEND_DISTRIB, GSYM MAP_APPEND, TAKE_DROP] >>
-  pop_assum (fn th => PURE_ONCE_REWRITE_TAC[th]) >>
-  simp[DROP_APPEND2]
-QED
-
 Theorem layout_block_pair_drop:
   layout_block_pair positions bb bb' k k' ==>
   DROP k' bb'.bb_instructions =
-    FILTER (\i. i.inst_opcode <> NOP)
-      (MAP (concretize_inst_with_positions positions) (DROP k bb.bb_instructions))
+    MAP (concretize_inst_with_positions positions) (DROP k bb.bb_instructions)
 Proof
-  simp[concretizeLayoutBlockPairingTheory.layout_block_pair_def,
-    concretizeLayoutBlockPairingTheory.layout_filter_rank_def,
-    passSharedDefsTheory.clear_nops_block_def, passTransformTheory.block_map_transform_def,
-    layout_filter_rank_drop]
+  simp[layout_block_pair_def, passTransformTheory.block_map_transform_def, GSYM MAP_DROP]
 QED
 
-Theorem layout_decode_prefix_retained[local]:
+Theorem layout_prefix_retained_if_no_alloca[local]:
   layout_block_pair positions bb bb' k k' /\
   DROP k bb.bb_instructions = prefix ++ tail /\
-  EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-    pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+  EVERY (\i. i.inst_opcode <> ALLOCA) prefix ==>
   ?tail'. DROP k' bb'.bb_instructions = prefix ++ tail'
 Proof
   strip_tac >>
-  `EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> NOP) prefix` by
-    (fs[EVERY_MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
-        decodeAbortDefsTheory.operand_only_opcode_def] >>
-     rpt strip_tac >> first_x_assum drule >> rpt strip_tac >> gvs[]) >>
   `MAP (concretize_inst_with_positions positions) prefix = prefix` by
     (irule LIST_EQ >> simp[EL_MAP] >> rpt strip_tac >>
      irule concretize_positions_unchanged >> fs[EVERY_EL]) >>
-  `FILTER (\i. i.inst_opcode <> NOP) prefix = prefix` by
-    fs[FILTER_EQ_ID, EVERY_MEM] >>
-  drule layout_block_pair_drop >> simp[MAP_APPEND, FILTER_APPEND_DISTRIB]
+  drule layout_block_pair_drop >> simp[MAP_APPEND]
 QED
 
 Theorem layout_decode_read_anchor[local]:
@@ -224,19 +200,12 @@ Theorem layout_decode_read_anchor[local]:
 Proof
   strip_tac >>
   `?indices. ptr_ledger_block_alignment positions bb.bb_instructions bb'.bb_instructions indices` by
-    fs[layout_block_pair_def, passSharedDefsTheory.clear_nops_block_def, passTransformTheory.block_map_transform_def,
+    fs[layout_block_pair_def, passTransformTheory.block_map_transform_def,
        ptr_ledger_alignment_construct] >>
-  `k < LENGTH bb.bb_instructions /\
-    (concretize_inst_with_positions positions (EL k bb.bb_instructions)).inst_opcode <> NOP` by
-    (fs[decodeAbortDefsTheory.read_window_anchored_def] >>
-     `concretize_inst_with_positions positions (EL k bb.bb_instructions) =
-       EL k bb.bb_instructions` by (irule concretize_positions_unchanged >> gvs[]) >>
-     gvs[]) >>
+  `k < LENGTH bb.bb_instructions` by fs[decodeAbortDefsTheory.read_window_anchored_def] >>
+  `k' = k` by fs[layout_block_pair_def] >>
   drule_all ptr_ledger_alignment_source >> strip_tac >>
-  `j < LENGTH indices` by metis_tac[ptr_ledger_alignment_cursor] >>
-  `j = k'` by
-    (drule_all ptr_ledger_alignment_prefix_count >> strip_tac >>
-     fs[layout_block_pair_def, layout_filter_rank_def] >> metis_tac[]) >>
+  `j = k'` by gvs[concretizePtrPrefixLedgerTheory.ptr_ledger_block_alignment_def, EL_COUNT_LIST] >>
   metis_tac[concretize_read_window_anchored_offset]
 QED
 
@@ -261,16 +230,18 @@ Proof
   strip_tac >>
   `!prefix tail. DROP s.vs_inst_idx bb.bb_instructions = prefix ++ tail /\
       EVERY (\i. MEM i.inst_opcode [MLOAD; ILOAD; SHA3] \/
-        pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) prefix ==>
+        pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+        i.inst_opcode = NOP) prefix ==>
       ?tail'. DROP t.vs_inst_idx bb'.bb_instructions = prefix ++ tail'` by
-    metis_tac[layout_decode_prefix_retained] >>
-  `inst.inst_opcode <> ALLOCA /\ inst.inst_opcode <> NOP` by
+    (rpt strip_tac >>
+     `EVERY (\i. i.inst_opcode <> ALLOCA) prefix` by
+       (fs[EVERY_MEM] >> metis_tac[read_window_opcode_facts, MEM]) >>
+     metis_tac[layout_prefix_retained_if_no_alloca]) >>
+  `inst.inst_opcode <> ALLOCA` by
     (`decode_abort_prefix_at bb s` by
        metis_tac[decodeStopReachTheory.decode_stop_at_block] >>
      drule_all decodeStopReachTheory.decode_abort_window >>
-     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >>
-     rpt strip_tac >> gvs[]) >>
+     strip_tac >> metis_tac[read_window_opcode_facts, MEM]) >>
   `get_instruction bb' t.vs_inst_idx = SOME inst` by
     (mp_tac (Q.INST [`k` |-> `s.vs_inst_idx`, `k'` |-> `t.vs_inst_idx`,
         `i` |-> `inst:instruction`] (SPEC_ALL layout_block_pair_lookup)) >>
@@ -449,17 +420,16 @@ QED
 Theorem layout_decode_virtual_inst_match:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME i /\ decode_abort_prefix_at bb s /\
-  j = layout_decode_virtual_inst i s /\ step_inst_base i s = r ==>
+  j = layout_decode_virtual_inst i s /\ step_inst_base i s = r /\
+  (i.inst_opcode = NOP ==>
+    ~(?a. layout_canonical_step_witness D lo vs0 C C' q0 es qs ass qend
+           q n i s j t a)) ==>
   ?r'. step_inst k C' j t = r' /\ finite_step C' j t r' /\
     layout_canonical_OS D lo vs0 C C' q0 es qs ass qend q n q n i s j t r r' /\
     step_events_agree C C' i s j t r r'
 Proof
   strip_tac >>
   drule_all decodeStopReachTheory.decode_abort_prefix_step >> strip_tac >>
-  `i.inst_opcode <> NOP` by
-    (drule_all decodeStopReachTheory.decode_abort_window >>
-     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
-          decodeAbortDefsTheory.operand_only_opcode_def] >> strip_tac >> gvs[]) >>
   Cases_on `?p. r = OK p`
   >- (gvs[] >>
       simp[layout_decode_virtual_inst_def, step_inst_non_invoke, step_inst_base_def] >>
@@ -467,6 +437,10 @@ Proof
       >- (irule frameFiniteExecutionTheory.finite_step_base >>
           simp[layout_decode_virtual_inst_def, step_inst_base_def])
       >- (simp[layout_canonical_OS_def] >> gen_tac >>
+          Cases_on `i.inst_opcode = NOP`
+          >- (strip_tac >> fs[layout_decode_virtual_inst_def] >>
+              qpat_x_assum `!a. ~layout_canonical_step_witness _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ a`
+                (qspec_then `a` mp_tac) >> simp[]) >>
           mp_tac (Q.INST [`j` |-> `i with inst_opcode := NOP`]
             layout_decode_virtual_nop_no_witness) >> simp[]) >>
       irule frameGasEventsTheory.step_events_agree_plain >> simp[layout_decode_virtual_inst_def]) >>

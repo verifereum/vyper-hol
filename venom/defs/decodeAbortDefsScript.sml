@@ -40,9 +40,19 @@ Proof
        is_terminator_def, is_pseudo_def]
 QED
 
+Theorem read_window_opcode_facts:
+  pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT; NOP] ==>
+  ~is_terminator op /\ ~is_pseudo op /\ op <> PHI /\ op <> INVOKE /\
+  op <> GAS /\ op <> ALLOCA
+Proof
+  Cases_on `op = NOP` >> simp[is_terminator_def, is_pseudo_def] >>
+  metis_tac[decode_window_opcode_facts, MEM]
+QED
+
 Theorem decode_window_step_vars:
   (MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] \/
-   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+   pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+   inst.inst_opcode = NOP) /\
   step_inst_base inst s = OK t ==>
   t = s with vs_vars := t.vs_vars
 Proof
@@ -55,7 +65,8 @@ Definition pure_decode_run_def:
   (pure_decode_run [] s <=> F) /\
   (pure_decode_run (inst::rest) s <=>
      decode_fault_at inst s \/
-     (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+     (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+      (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [])) /\
      ?s'. step_inst_base inst s = OK s' /\
           pure_decode_run rest (s' with vs_inst_idx := SUC s.vs_inst_idx))
 End
@@ -77,7 +88,9 @@ Theorem pure_decode_run_first_fault_prefix:
   !xs s. pure_decode_run xs s ==>
   ?i states. i < LENGTH xs /\ states 0 = s /\
     (!j. j < i ==>
-      (pure_decode_opcode (EL j xs).inst_opcode \/ (EL j xs).inst_opcode = ASSERT) /\
+      (pure_decode_opcode (EL j xs).inst_opcode \/ (EL j xs).inst_opcode = ASSERT \/
+       ((EL j xs).inst_opcode = NOP /\
+        (EL j xs).inst_operands = [] /\ (EL j xs).inst_outputs = [])) /\
       ?u. step_inst_base (EL j xs) (states j) = OK u /\
           states (SUC j) = (u with vs_inst_idx := SUC (states j).vs_inst_idx)) /\
     decode_fault_at (EL i xs) (states i) /\
@@ -103,9 +116,11 @@ Theorem pure_decode_run_rel_transport:
   (!i is js s t. R (i::is) js s t /\ decode_fault_at i s ==>
     ?j jt. js = j::jt /\ decode_fault_at j t) /\
   (!i is js s t u. R (i::is) js s t /\
-      (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT) /\
+      (pure_decode_opcode i.inst_opcode \/ i.inst_opcode = ASSERT \/
+       (i.inst_opcode = NOP /\ i.inst_operands = [] /\ i.inst_outputs = [])) /\
       step_inst_base i s = OK u ==>
-    ?j jt v. js = j::jt /\ (pure_decode_opcode j.inst_opcode \/ j.inst_opcode = ASSERT) /\
+    ?j jt v. js = j::jt /\ (pure_decode_opcode j.inst_opcode \/ j.inst_opcode = ASSERT \/
+       (j.inst_opcode = NOP /\ j.inst_operands = [] /\ j.inst_outputs = [])) /\
       step_inst_base j t = OK v /\
       R is jt (u with vs_inst_idx := SUC s.vs_inst_idx)
         (v with vs_inst_idx := SUC t.vs_inst_idx)) ==>
@@ -120,7 +135,8 @@ Proof
       simp[pure_decode_run_def]) >>
   qpat_x_assum `_ /\ ?u. step_inst_base _ _ = OK u /\ _`
     (CONJUNCTS_THEN2 assume_tac (qx_choose_then `u` strip_assume_tac)) >>
-  `?j jt v. ys = j::jt /\ (pure_decode_opcode j.inst_opcode \/ j.inst_opcode = ASSERT) /\
+  `?j jt v. ys = j::jt /\ (pure_decode_opcode j.inst_opcode \/ j.inst_opcode = ASSERT \/
+     (j.inst_opcode = NOP /\ j.inst_operands = [] /\ j.inst_outputs = [])) /\
      step_inst_base j t = OK v /\ R is jt (u with vs_inst_idx := SUC s.vs_inst_idx)
        (v with vs_inst_idx := SUC t.vs_inst_idx)` by metis_tac[] >>
   qpat_assum `ys = _::_` (fn th => REWRITE_TAC [th, Once pure_decode_run_def]) >>
@@ -129,7 +145,8 @@ QED
 
 Theorem pure_decode_run_state_transport:
   (!inst s t. R s t /\ decode_fault_at inst s ==> decode_fault_at inst t) /\
-  (!inst s t u. (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT) /\
+  (!inst s t u. (pure_decode_opcode inst.inst_opcode \/ inst.inst_opcode = ASSERT \/
+       (inst.inst_opcode = NOP /\ inst.inst_operands = [] /\ inst.inst_outputs = [])) /\
       R s t /\ step_inst_base inst s = OK u ==>
       ?v. step_inst_base inst t = OK v /\
           R (u with vs_inst_idx := SUC s.vs_inst_idx)
@@ -189,7 +206,9 @@ Definition read_window_anchored_def:
     (EL m insts).inst_opcode = ASSERT /\
     !p. k < p /\ p <= m ==>
         (pure_decode_opcode (EL p insts).inst_opcode \/
-         (EL p insts).inst_opcode = ASSERT) /\
+         (EL p insts).inst_opcode = ASSERT \/
+         ((EL p insts).inst_opcode = NOP /\
+          (EL p insts).inst_operands = [] /\ (EL p insts).inst_outputs = [])) /\
         !v. MEM (Var v) (EL p insts).inst_operands ==>
             (?i. k <= i /\ i < p /\ MEM v (EL i insts).inst_outputs) \/
             anchored_before insts k p v
@@ -265,7 +284,11 @@ Proof
         pure_decode_run_state_transport)) >>
      impl_tac
      >- (conj_tac >- simp[] >>
-         rpt gen_tac >> strip_tac >> qexists_tac `move u` >> fs[MEM]) >>
+         rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+         qexists_tac `move u` >>
+         Cases_on `inst.inst_opcode = NOP`
+         >- gvs[step_inst_base_opcode_eqs] >>
+         fs[MEM] >> metis_tac[]) >>
      simp[]) >>
   rpt gen_tac >>
   Cases_on `s.vs_inst_idx < LENGTH bb.bb_instructions /\
