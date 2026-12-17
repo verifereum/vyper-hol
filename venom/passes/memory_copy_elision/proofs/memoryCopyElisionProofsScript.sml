@@ -2864,8 +2864,8 @@ QED
 Triviality lse_foldl_length[local]:
   !dfg insts lf acc aliases bp uc.
     LENGTH (SND (FOLDL (\(lf,acc) inst.
-      let (lf',inst') = load_store_step dfg aliases bp uc (lf,inst) in
-      (lf', acc ++ [inst'])) (lf, acc) insts)) =
+      UNCURRY (\lf' inst'. (lf', acc ++ [inst']))
+        (load_store_step dfg aliases bp uc (lf, inst))) (lf, acc) insts)) =
     LENGTH acc + LENGTH insts
 Proof
   gen_tac >> Induct >> simp[] >> rpt gen_tac >>
@@ -2878,7 +2878,7 @@ Theorem lse_length:
     LENGTH (load_store_elim_block dfg aliases bp uc bb).bb_instructions =
     LENGTH bb.bb_instructions
 Proof
-  rpt gen_tac >> simp[load_store_elim_block_def] >>
+  rpt gen_tac >> simp[load_store_elim_block_def, LET_THM] >>
   pairarg_tac >> gvs[] >>
   mp_tac (Q.SPECL [`dfg`, `bb.bb_instructions`, `FEMPTY`, `[]`, `aliases`, `bp`, `uc`]
     lse_foldl_length) >> simp[]
@@ -2976,18 +2976,18 @@ Proof
 QED
 
 Triviality stage2_correct[local]:
-  !fuel ctx fn s.
-    let cfg = cfg_analyze fn in
-    let dfg = dfg_build_function fn in
-    let bp = bp_analyze cfg fn in
-    let aliases = memory_alias_analyze bp fn in
-    let ce_ctx = <| ce_aliases := aliases; ce_bp := bp; ce_dfg := dfg |> in
-    let result = copy_fact_analyze ce_ctx fn in
-    let fn1 = analysis_function_transform NONE result
-                (\v inst. [copy_elision_inst bp dfg v inst]) fn in
-    let uc = \v. count_var_uses v fn1 in
-    let fn2 = function_map_transform
-                (load_store_elim_block dfg aliases bp uc) fn1 in
+  !fuel ctx fn s cfg dfg bp aliases ce_ctx result fn1 uc fn2.
+    cfg = cfg_analyze fn /\
+    dfg = dfg_build_function fn /\
+    bp = bp_analyze cfg fn /\
+    aliases = memory_alias_analyze bp fn /\
+    ce_ctx = <| ce_aliases := aliases; ce_bp := bp; ce_dfg := dfg |> /\
+    result = copy_fact_analyze ce_ctx fn /\
+    fn1 = analysis_function_transform NONE result
+            (\v inst. [copy_elision_inst bp dfg v inst]) fn /\
+    uc = (\v. count_var_uses v fn1) /\
+    fn2 = function_map_transform
+            (load_store_elim_block dfg aliases bp uc) fn1 /\
     wf_function fn /\
     fn_inst_wf fn /\
     ssa_form fn /\
@@ -3009,7 +3009,7 @@ Triviality stage2_correct[local]:
       (run_blocks fuel ctx fn1 s)
       (run_blocks fuel ctx fn2 s)
 Proof
-  rpt GEN_TAC >> simp_tac std_ss [LET_THM] >> strip_tac >>
+  Unwind.UNWIND_FORALL_TAC >> rpt GEN_TAC >> strip_tac >>
   qabbrev_tac `dfg = dfg_build_function fn` >>
   qabbrev_tac `bp = bp_analyze (cfg_analyze fn) fn` >>
   qabbrev_tac `aliases = memory_alias_analyze bp fn` >>
@@ -4006,8 +4006,8 @@ Triviality lse_foldl_invariant[local]:
   !dfg k aliases bp uc insts.
     k <= LENGTH insts ==>
     FOLDL (\(lf,acc) inst.
-      let (lf',inst') = load_store_step dfg aliases bp uc (lf,inst)
-      in (lf', acc ++ [inst']))
+      UNCURRY (\lf' inst'. (lf', acc ++ [inst']))
+        (load_store_step dfg aliases bp uc (lf, inst)))
       (FEMPTY, []) (TAKE k insts) =
     (lf_at dfg aliases bp uc insts k,
      GENLIST (\j. inst_at dfg aliases bp uc insts j) k)
@@ -4036,7 +4036,7 @@ Proof
   mp_tac (Q.SPECL [`dfg`, `LENGTH bb.bb_instructions`, `aliases`, `bp`, `uc`,
                    `bb.bb_instructions`] lse_foldl_invariant) >>
   simp[TAKE_LENGTH_ID] >> strip_tac >>
-  simp[load_store_elim_block_def]
+  simp[load_store_elim_block_def, LET_THM]
 QED
 
 Triviality lse_el_inst_or_nop[local]:
@@ -4573,10 +4573,10 @@ Proof
 QED
 
 Theorem copy_elision_function_correct_proof:
-  !fuel ctx fn s.
-    let cfg = cfg_analyze fn in
-    let dfg = dfg_build_function fn in
-    let bp = bp_analyze cfg fn in
+  !fuel ctx fn s cfg dfg bp.
+    cfg = cfg_analyze fn /\
+    dfg = dfg_build_function fn /\
+    bp = bp_analyze cfg fn /\
     wf_function fn /\
     fn_inst_wf fn /\
     wf_ssa fn /\
@@ -4621,7 +4621,7 @@ Theorem copy_elision_function_correct_proof:
       (run_blocks fuel ctx fn s)
       (run_blocks fuel ctx (copy_elision_function fn) s)
 Proof
-  rpt GEN_TAC >> simp_tac std_ss [LET_THM] >> strip_tac >>
+  Unwind.UNWIND_FORALL_TAC >> rpt GEN_TAC >> strip_tac >>
   `ssa_form fn /\ def_dominates_uses fn` by gvs[wf_ssa_def] >>
   (* Expand copy_elision_function: rewrite + beta-reduce lets *)
   rewrite_tac[copy_elision_function_def, LET_DEF] >>
@@ -4682,7 +4682,7 @@ QED
 
 Resume copy_elision_function_correct_proof[stage2]:
   mp_tac (Q.SPECL [`fuel`, `ctx`, `fn`, `s`] stage2_correct) >>
-  simp_tac std_ss [LET_THM] >>
+  Unwind.UNWIND_FORALL_TAC >>
   (impl_tac >- (simp[] >> metis_tac[])) >>
   simp[Abbr `fn1`, Abbr `fn2`]
 QED
