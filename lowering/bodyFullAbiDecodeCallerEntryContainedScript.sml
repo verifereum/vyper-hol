@@ -14,10 +14,7 @@ Theorem abi_decode_caller_guarded_entry_contained:
   EVERY (\(a,bytes). d <= a /\ a + LENGTH bytes <= d + outsz)
     ([] : (num # word8 list) list)
 Proof
-  disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >> conj_tac
-  >- (irule abi_decode_caller_guarded_entry >>
-      ntac 5 (conj_tac >- first_assum ACCEPT_TAC) >>
-      qexistsl_tac [`G`, `data`, `data_var`, `tn`] >>
-      conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_tac >> conj_tac
+  >- first_assum (ACCEPT_TAC o MATCH_MP (SPEC_ALL abi_decode_caller_guarded_entry)) >>
   rewrite_tac[listTheory.EVERY_DEF]
 QED

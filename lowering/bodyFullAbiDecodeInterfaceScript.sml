@@ -205,6 +205,7 @@ val guarded_decoder_pre = ``\start finish dst src opc base_op hi d write_start s
   base_op = Lit 0w /\
   (?src_var hi_var off h ib isz.
      src = Var src_var /\ hi = Var hi_var /\
+     ~retpc_var fn src_var /\ ~retpc_var fn hi_var /\
      eval_operand src s = SOME (n2w off) /\ eval_operand hi s = SOME (n2w h) /\
      FLOOKUP G input = SOME (ib,isz) /\ FLOOKUP G src_var = SOME (ib,isz) /\
      0 < isz /\ ib <= off /\ off <= ib+isz /\ ib <= h /\ h <= ib+isz /\
@@ -221,7 +222,9 @@ val guarded_decoder_pre = ``\start finish dst src opc base_op hi d write_start s
   EVERY (\(aid,p,b,k,bytes). aid < start.cs_next_id /\
     (b+k <= write_start \/ write_start+size <= b)) live /\
   EVERY (\(a,bytes). a+LENGTH bytes <= write_start \/ write_start+size <= a) protected /\
-  (^owned_decoder_state) start s G tn``;
+  (^owned_decoder_state) start s G tn /\
+  (!bb. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb ==>
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb)``;
 
 val guarded_to_buf_entry = ``\dst src opc base_op hi info env sf ty tv live protected start finish s G tn d.
     abi_decoder_coherent ce env sf ty tv /\
