@@ -2616,6 +2616,12 @@ Proof
   simp[peak_extend_size_def] >> split_extend_copy_outputs
 QED
 
+Theorem peak_extend_array_outputs:
+  extend_copy_outputs reserved (compile_extend_array ce dst loc elem cap sty vv)
+Proof
+  simp[peak_extend_array_split, compile_alloc_dynamic_def] >> split_extend_copy_outputs
+QED
+
 Theorem peak_compile_extend_array_decode:
   compile_state_ok st /\ shape_base_state st /\
   EVERY (\i. EVERY (\lbl. lbl NOTIN compiler_labels_future st.cs_next_label)

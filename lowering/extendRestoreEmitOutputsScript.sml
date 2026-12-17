@@ -5,7 +5,9 @@ Ancestors
   builtinSimple[qualified] builtinCreate[qualified] builtinSystem[qualified]
   builtinHashing[qualified] builtinBytes[qualified] builtinMisc[qualified] builtinMath[qualified]
   builtinAbi[qualified] exprSimHypsDefs[qualified] exprCallBounds[qualified]
-  compilerFirstEmission[qualified] fragFuel[qualified]
+  compilerFirstEmission compilerInstructionSuffix loweringShapeDefs loweringShapeRules[qualified]
+  pointerConfinedDefs
+  fragFuel[qualified]
 
 Theorem extend_emit_outputs_reserved[local]:
   set reserved = set extra /\ extend_copy_outputs reserved m ==>
@@ -853,4 +855,87 @@ Theorem extend_emit_compile_expr:
      extend_copy_outputs reserved (compile_type_builtin_dispatch ce vt ty tb rt args))
 Proof
   simp[extend_copy_outputs_def, extend_emit_compile_expr_at]
+QED
+
+Definition extend_pointer_output_frame_def:
+  extend_pointer_output_frame reserved a b <=>
+    ci_mono a b /\
+    !inst v. MEM inst (added_insts a b) /\
+      is_pointer_preserving_op inst.inst_opcode /\ MEM v inst.inst_outputs /\
+      not_fresh_at a v ==> MEM v reserved
+End
+
+Definition extend_pointer_outputs_def:
+  extend_pointer_outputs reserved m <=>
+    !a. EVERY (not_fresh_at a) reserved ==>
+      extend_pointer_output_frame reserved a (SND (m a))
+End
+
+Theorem extend_pointer_outputs_from_copy:
+  extend_copy_outputs reserved m ==> extend_pointer_outputs reserved m
+Proof
+  simp[extend_copy_outputs_def, extend_pointer_outputs_def,
+       extend_copy_output_frame_def, extend_pointer_output_frame_def] >> metis_tac[]
+QED
+
+Theorem extend_pointer_output_frame_compose:
+  extend_pointer_output_frame reserved a b /\ extend_pointer_output_frame reserved b c ==>
+  extend_pointer_output_frame reserved a c
+Proof
+  simp[extend_pointer_output_frame_def] >> strip_tac >>
+  `ci_mono a c /\ cs_extends a b /\ cs_extends b c /\ a.cs_next_var <= b.cs_next_var` by
+    metis_tac[ci_mono_trans, ci_mono_def] >> simp[] >>
+  drule_all added_insts_append >> disch_then SUBST1_TAC >>
+  simp[MEM_APPEND] >> metis_tac[not_fresh_at_mono]
+QED
+
+Theorem extend_pointer_outputs_bind:
+  extend_pointer_outputs reserved m /\ (!x. extend_pointer_outputs reserved (k x)) ==>
+  extend_pointer_outputs reserved (comp_bind m k)
+Proof
+  simp[extend_pointer_outputs_def] >> rpt strip_tac >>
+  Cases_on `m a` >> rename1 `m a = (x,b)` >> simp[comp_bind_def] >>
+  `extend_pointer_output_frame reserved a b` by metis_tac[pairTheory.SND] >>
+  `a.cs_next_var <= b.cs_next_var` by fs[extend_pointer_output_frame_def, ci_mono_def] >>
+  `EVERY (not_fresh_at b) reserved` by (fs[EVERY_MEM] >> metis_tac[not_fresh_at_mono]) >>
+  metis_tac[extend_pointer_output_frame_compose]
+QED
+
+Theorem extend_pointer_outputs_ignore:
+  extend_pointer_outputs reserved m /\ extend_pointer_outputs reserved n ==>
+  extend_pointer_outputs reserved (comp_ignore_bind m n)
+Proof
+  simp[comp_ignore_bind_def, extend_pointer_outputs_bind]
+QED
+
+Theorem extend_pointer_outputs_fresh:
+  (!v. extend_pointer_outputs (v::reserved) (k v)) ==>
+  extend_pointer_outputs reserved (comp_bind fresh_var k)
+Proof
+  simp[extend_pointer_outputs_def] >> rpt strip_tac >>
+  Cases_on `fresh_var a` >> rename1 `fresh_var a = (v,b)` >>
+  `b = a with cs_next_var := a.cs_next_var + 1 /\ b.cs_next_var = a.cs_next_var + 1 /\
+   v = STRING #"%" (toString a.cs_next_var)` by gvs[fresh_var_def] >>
+  `not_fresh_at b v /\ ~not_fresh_at a v` by
+    metis_tac[loweringShapeRulesTheory.fresh_output_props] >>
+  `ci_mono a b /\ cs_extends a b /\ added_insts a b = []` by
+    fs[ci_mono_def, cs_extends_def, added_insts_def, state_insts_def, all_blocks_def] >>
+  `a.cs_next_var <= b.cs_next_var` by simp[] >>
+  `EVERY (not_fresh_at b) (v::reserved)` by (fs[EVERY_MEM] >> metis_tac[not_fresh_at_mono]) >>
+  `extend_pointer_output_frame (v::reserved) b (SND (k v b))` by metis_tac[EVERY_DEF] >>
+  qabbrev_tac `c = SND (k v b)` >>
+  simp[comp_bind_def, extend_pointer_output_frame_def] >>
+  `cs_extends b c /\ ci_mono b c` by fs[extend_pointer_output_frame_def, ci_mono_def] >>
+  `added_insts a c = added_insts b c` by metis_tac[added_insts_append, APPEND] >>
+  simp[] >> fs[extend_pointer_output_frame_def] >>
+  metis_tac[ci_mono_trans, not_fresh_at_mono, MEM]
+QED
+
+Theorem extend_pointer_outputs_other_inst[simp]:
+  ~is_pointer_preserving_op opc ==>
+  extend_pointer_outputs reserved (emit_inst opc ops outs)
+Proof
+  simp[extend_pointer_outputs_def, extend_pointer_output_frame_def] >> rpt strip_tac >>
+  Cases_on `emit_inst opc ops outs a` >> drule added_insts_emit_inst >>
+  simp[ci_mono_emit_inst, mk_inst_def] >> strip_tac >> gvs[]
 QED
