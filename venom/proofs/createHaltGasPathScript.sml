@@ -1,9 +1,109 @@
 Theory createHaltGasPath
 Ancestors
-  venomExecProofs arithmetic
+  venomExecProofs venomExecSemantics venomState venomCallOracleDefs gasOracleReplay
+  stateEquiv instIdxIndep list pair option words arithmetic
 
 Theorem block_step_continue_inst_idx:
   block_step bb a = (OK u, F) ==> u.vs_inst_idx = a.vs_inst_idx + 1
 Proof
   rewrite_tac[GSYM ADD1] >> MATCH_ACCEPT_TAC block_step_increments_idx
+QED
+
+Overload result_error[local] =
+  ``\r. case r of Error e => SOME e | _ => NONE``
+
+val error_case_ss = pure_ss ++ boolSimps.BOOL_ss ++ rewrites
+  [list_case_def, pair_case_thm, pairTheory.UNCURRY, pairTheory.FST,
+   pairTheory.SND, option_case_def, operand_case_def, exec_result_case_def,
+   venom_state_accfupds, combinTheory.K_THM, combinTheory.o_DEF, LET_THM,
+   gas_eval_operand, gas_eval_operands];
+
+val error_projection_rewrites =
+  map (BETA_RULE o ISPEC ``result_error``)
+    (COND_RAND :: map TypeBase.case_rand_of [``:'a list``, ``:'a option``, ``:'a # 'b``, ``:operand``]);
+
+fun error_cases facts =
+  asm_simp_tac (error_case_ss ++ rewrites (error_projection_rewrites @ facts)) [];
+
+Triviality primitive_result_error:
+  (!f inst s gs. result_error (exec_pure1 f inst (s with vs_gas_readings := gs)) =
+    result_error (exec_pure1 f inst s)) /\
+  (!f inst s gs. result_error (exec_pure2 f inst (s with vs_gas_readings := gs)) =
+    result_error (exec_pure2 f inst s)) /\
+  (!f inst s gs. result_error (exec_pure3 f inst (s with vs_gas_readings := gs)) =
+    result_error (exec_pure3 f inst s)) /\
+  (!f inst s gs. result_error (exec_read0 f inst (s with vs_gas_readings := gs)) =
+    result_error (exec_read0 f inst s)) /\
+  (!f g inst s gs. result_error (exec_read1 f inst (s with vs_gas_readings := gs)) =
+    result_error (exec_read1 g inst s)) /\
+  (!f inst s gs. result_error (exec_write2 f inst (s with vs_gas_readings := gs)) =
+    result_error (exec_write2 f inst s))
+Proof
+  BETA_TAC >> rpt conj_tac >> rpt gen_tac >>
+  error_cases [exec_pure1_def, exec_pure2_def, exec_pure3_def, exec_read0_def,
+               exec_read1_def, exec_write2_def]
+QED
+
+val base_opcode_clauses =
+  map (fn th => (rhs (fst (dest_imp (snd (strip_forall (concl th))))), th))
+    (CONJUNCTS step_inst_base_opcode_eqs);
+
+fun rewrite_base_opcode th =
+  let val (_, clause) = valOf (List.find (fn (op_term, _) =>
+          aconv op_term (rhs (concl th))) base_opcode_clauses)
+  in PURE_ONCE_REWRITE_TAC [MATCH_MP clause th] end;
+
+Triviality non_gas_result_error:
+  inst.inst_opcode <> GAS ==>
+  result_error (step_inst_base inst (s with vs_gas_readings := gs)) =
+  result_error (step_inst_base inst s)
+Proof
+  BETA_TAC >> strip_tac >> Cases_on `inst.inst_opcode` >> gvs[] >>
+  qpat_assum `inst.inst_opcode = _` rewrite_base_opcode >>
+  error_cases (CONJUNCTS (BETA_RULE primitive_result_error) @
+    [exec_ext_call_def, exec_delegatecall_def, exec_create_def, exec_alloca_def])
+QED
+
+Triviality base_step_gas_append:
+  (inst.inst_opcode = GAS ==> s.vs_gas_readings <> []) ==>
+  step_inst_base inst (s with vs_gas_readings := s.vs_gas_readings ++ pad) =
+  exec_result_map (\u. u with vs_gas_readings := u.vs_gas_readings ++ pad)
+    (step_inst_base inst s)
+Proof
+  strip_tac >> Cases_on `inst.inst_opcode = GAS`
+  >- (qpat_assum `inst.inst_opcode = GAS` rewrite_base_opcode >>
+      Cases_on `s.vs_gas_readings` >> fs[exec_gas_def] >>
+      Cases_on `inst.inst_outputs` >> simp[exec_result_map_def] >>
+      rename1 `inst.inst_outputs = out::outs` >> Cases_on `outs` >>
+      simp[exec_result_map_def, update_var_def, venom_state_fupdcanon, venom_state_fupdfupds]) >>
+  mp_tac gas_base_non_gas >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  rewrite_tac[gas_replay_at_def, gas_prefix_zero, APPEND, DROP_0] >>
+  disch_then (qspec_then `s.vs_gas_readings ++ pad` mp_tac) >>
+  mp_tac (Q.INST [`gs` |-> `s.vs_gas_readings ++ pad`] non_gas_result_error) >>
+  impl_tac >- first_assum ACCEPT_TAC >>
+  BETA_TAC >>
+  Cases_on `step_inst_base inst s` >>
+  Cases_on `step_inst_base inst (s with vs_gas_readings := s.vs_gas_readings ++ pad)` >>
+  simp[lift_result_def, exec_result_map_def] >> metis_tac[]
+QED
+
+Theorem block_step_gas_readings_append:
+  (!i. get_instruction bb s.vs_inst_idx = SOME i /\ i.inst_opcode = GAS ==>
+       s.vs_gas_readings <> []) ==>
+  block_step bb (s with vs_gas_readings := s.vs_gas_readings ++ pad) =
+  case block_step bb s of
+    (OK u, b) => (OK (u with vs_gas_readings := u.vs_gas_readings ++ pad), b)
+  | (Halt u, b) => (Halt (u with vs_gas_readings := u.vs_gas_readings ++ pad), b)
+  | (Abort a u, b) => (Abort a (u with vs_gas_readings := u.vs_gas_readings ++ pad), b)
+  | (IntRet v u, b) => (IntRet v (u with vs_gas_readings := u.vs_gas_readings ++ pad), b)
+  | (Error e, b) => (Error e, b)
+Proof
+  strip_tac >> simp[block_step_def] >>
+  Cases_on `get_instruction bb s.vs_inst_idx` >> simp[] >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME i` >>
+  `i.inst_opcode = GAS ==> s.vs_gas_readings <> []` by metis_tac[] >>
+  drule_then (fn th => PURE_REWRITE_TAC[th]) base_step_gas_append >>
+  Cases_on `step_inst_base i s` >> simp[exec_result_map_def] >>
+  Cases_on `is_terminator i.inst_opcode` >> simp[next_inst_def, venom_state_fupdcanon]
 QED
