@@ -822,7 +822,7 @@ QED
 
 Theorem abi_decode_end_check_pass_ptr:
   compile_abi_decode_end_check (Var endpoint) (Var hi) sa = ((),sb) /\
-  fresh_vars_wrt sa s /\ lookup_var endpoint s = SOME q /\
+  lookup_var endpoint s = SOME q /\
   lookup_var hi s = SOME h /\ FLOOKUP G endpoint = SOME (b,sz) /\
   abi_decode_end_operand G tn (Var endpoint) (Var hi) /\
   0 < sz /\ b <= w2n q /\ w2n q <= w2n h /\ w2n h <= b+sz /\
@@ -840,10 +840,6 @@ Proof
   `FLOOKUP G hi = SOME (b,sz) /\ op_taint tn (Var hi) = {}` by
     fs[abi_decode_end_operand_def, op_prov_def] >>
   `b <= w2n h /\ w2n q <= b+sz` by decide_tac >>
-  drule compile_abi_decode_end_check_sequence >>
-  disch_then (qspecl_then [`s`,`q`,`h`] mp_tac) >>
-  simp[eval_operand_def] >>
-  disch_then (qx_choose_then `u` (assume_tac o CONJUNCT1)) >>
   qpat_x_assum `compile_abi_decode_end_check _ _ _ = _` mp_tac >>
   simp[compile_abi_decode_end_check_def, comp_bind_def, comp_ignore_bind_def] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
@@ -867,12 +863,14 @@ Proof
     emitted_insts c1 sb = emitted_insts c1 c2 ++ emitted_insts c2 sb` by
     (imp_res_tac inst_extends_emit_op >> imp_res_tac inst_extends_emit_void >>
      metis_tac[emitted_insts_append, inst_extends_def, inst_extends_trans]) >>
-  `run_inst_seq (emitted_insts c1 sb) v = OK u` by
-    (qpat_x_assum `run_inst_seq (emitted_insts sa sb) s = OK u` mp_tac >>
-     qpat_assum `emitted_insts sa sb = _` (fn th => pure_once_rewrite_tac [th]) >>
-     qpat_assum `run_inst_seq (emitted_insts sa c1) s = OK v`
-       (fn th => pure_once_rewrite_tac [MATCH_MP run_inst_seq_append th]) >>
-     simp[]) >>
+  `?u. run_inst_seq (emitted_insts c1 sb) v = OK u` by
+    (qpat_assum `emit_op ISZERO _ _ = _`
+       (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
+     imp_res_tac emitted_insts_emit_void >>
+     simp[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure1_def,
+          bool_to_word_def, eval_operand_def, update_var_def, lookup_var_def,
+          FLOOKUP_UPDATE]) >>
+  rename1 `run_inst_seq (emitted_insts c1 sb) v = OK u` >>
   qabbrev_tac `R = {x | not_fresh_at sa x}` >>
   qabbrev_tac `A = {Var bad}` >>
   `bop_scalar_seq R A (emitted_insts c1 sb) (ok INSERT A)` by
@@ -896,7 +894,7 @@ Proof
   drule_at (Pat `run_inst_seq _ v' = _`) bop_scalar_seq_run >>
   disch_then drule_all >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
-  qexistsl_tac [`G'`, `tn'`] >>
+  qexistsl_tac [`u`, `G'`, `tn'`] >>
   `inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn'` by
     (qpat_assum `emitted_insts sa sb = _` SUBST1_TAC >>
      irule inst_seq_ptr_append_run >>
@@ -906,6 +904,11 @@ Proof
      qpat_assum `emitted_insts sa c1 = [_]` (fn th =>
        pure_rewrite_tac [th, LENGTH, GSYM ADD1, ADD_CLAUSES]) >>
      qunabbrev_tac `v'` >> first_assum ACCEPT_TAC) >>
+  conj_tac
+  >- (qpat_assum `emitted_insts sa sb = _` SUBST1_TAC >>
+      qpat_assum `run_inst_seq (emitted_insts sa c1) s = OK v`
+        (fn th => pure_once_rewrite_tac [MATCH_MP run_inst_seq_append th]) >>
+      first_assum ACCEPT_TAC) >>
   simp[] >> fs[Abbr `R`, lookup_var_def, op_taint_def, update_var_def] >>
   qpat_assum `u = _` SUBST1_TAC >> simp[]
 QED
