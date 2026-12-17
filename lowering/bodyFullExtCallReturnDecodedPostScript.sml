@@ -219,12 +219,12 @@ Theorem extcall_return_decoded_post:
   ret_type <> NoneT /\
   evaluate_type (get_tenv cx) ret_type = SOME actual_tv /\
   evaluate_abi_decode_return (get_tenv cx) ret_type bs = INL value /\
-  compile_abi_decode_to_buf (Var output) (Lit 0w) MLOAD base_op hi
+  compile_abi_decode_to_buf (Var output) (Var source) MLOAD (Lit 0w) hi
     (type_to_abi_dec_info cenv.ce_struct_fields cenv (if needs_external_call_wrap ret_type then TupleT
       [ret_type] else ret_type)) st = ((),en) /\
   fn_has_code st en func /\ fn_inst_ids_distinct func /\
   abi_malformed_entry H ctx func cenv cx ee st (abi_malformed_scratch_sites st en func) dstid live
-    base_op hi (Lit 0w) (Var output) B L xs 0 dest (type_memory_bytes cenv (if
+    (Lit 0w) hi (Var source) (Var output) B L xs 0 dest (type_memory_bytes cenv (if
       needs_external_call_wrap ret_type then TupleT [ret_type] else ret_type)) u /\
   storage_well_formed_on cx ee (FST H) /\
   wb_frame cenv es ee sa s0 u /\ local_ptrs_reserved cenv sa /\
