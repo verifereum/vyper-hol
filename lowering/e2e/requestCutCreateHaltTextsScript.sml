@@ -1112,3 +1112,34 @@ val round8_texts =
 val () = List.app (uncurry print_text) round8_texts;
 val () = if is_const (fst (strip_comb ``sym_with_pc pc u``)) then ()
          else raise Fail "sym_with_pc is not a constant";
+
+(* ===== Round 9 ===== *)
+
+(* Item 1: the request agreement the window case of static_finish needs, with
+   the input halt's and the stage-9 abort's requests split at s8. H2 is what
+   focus_cfg_window_abort_run_for gives; H1 and H3 have no producer. *)
+val window_request_agreement_text = ``
+  run_context f C7 source = Abort ExHalt_abort source_post /\
+  run_context bound C9 vs0 = Abort ab post /\
+  (?X. source_post.vs_requests = s8.vs_requests ++ X /\                (* H1 *)
+       ?Y. post.vs_requests = s8.vs_requests ++ Y /\                   (* H2 *)
+           LENGTH Y <= LENGTH X /\                                     (* H3 *)
+           LIST_REL (request_agree_except D) (TAKE (LENGTH Y) X) Y) ==>
+  request_prefix_rel D source_post.vs_requests post.vs_requests``;
+
+(* Item 2: create_halt_run reads the gas readings only through GAS steps and
+   through M, so it transfers between two readings lists that agree on the
+   window's positions. *)
+val halt_run_gas_readings_text = ``
+  (!fn inst s g. M fn inst (s with vs_gas_readings := g) <=> M fn inst s) /\
+  (!i. i <= j - s.vs_inst_idx ==> oEL i g = oEL i s.vs_gas_readings) ==>
+  (create_halt_run M fn bb j tv (s with vs_gas_readings := g) <=>
+   create_halt_run M fn bb j tv s)``;
+
+val round9_texts =
+  [("window request agreement (static_finish counterpart)", window_request_agreement_text),
+   ("create_halt_run_gas_readings", halt_run_gas_readings_text)];
+val () = List.app (uncurry print_text) round9_texts;
+val () = if List.all (fn t => is_const (fst (strip_comb t)))
+                     [``oEL i l``, ``request_agree_except D r r'``, ``request_prefix_rel D l l'``]
+         then () else raise Fail "a round-9 name is not a constant";
