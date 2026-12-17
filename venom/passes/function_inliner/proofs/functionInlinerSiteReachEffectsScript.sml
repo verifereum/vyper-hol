@@ -211,6 +211,23 @@ Proof
   metis_tac[inl_reach_effect_write_cong]
 QED
 
+Theorem inl_reach_effect_taint_step:
+  inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt /\
+  inl_reach_effect_inputs lo sites dyn i s j t (OK sp) /\
+  j.inst_opcode = i.inst_opcode /\
+  MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2] /\
+  step_inst_base i s = OK sp /\ step_inst_base j t = OK tp /\
+  s.vs_call_ctx = t.vs_call_ctx /\ s.vs_outcomes = t.vs_outcomes /\
+  sp.vs_outcomes = tp.vs_outcomes /\ sp.vs_returndata = tp.vs_returndata /\
+  LIST_REL (request_agree_except D) sp.vs_requests tp.vs_requests ==>
+  inl_reach_shared_taint (step_taint i s sp tn) (step_taint j t tp tt) /\
+  inl_reach_mem_taint lo sites dyn (step_taint i s sp tn) (step_taint j t tp tt)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  conj_tac >- (drule_all inl_reach_effect_shared >> simp[]) >>
+  drule_all inl_reach_effect_mem >> simp[]
+QED
+
 Theorem inl_reach_effect_top_ghost[local]:
   inl_reach_frame_ghost sites dyn f tG tt.t_var /\ f.if_tvar = tn.t_var /\
   inl_effect_outputs f fs i j /\ j.inst_opcode = i.inst_opcode /\
@@ -324,8 +341,7 @@ Proof
   `sp.vs_outcomes = tp.vs_outcomes /\ sp.vs_returndata = tp.vs_returndata /\
    LIST_REL (request_agree_except D) sp.vs_requests tp.vs_requests` by
     fs[inl_effect_result_def, LET_THM, inl_R_def, ld_shared_agree_def] >>
-  conj_tac >- (drule_all inl_reach_effect_shared >> simp[]) >>
-  conj_tac >- (drule_all inl_reach_effect_mem >> simp[]) >>
+  drule_all inl_reach_effect_taint_step >> strip_tac >> simp[] >>
   conj_tac >- (irule inl_reach_effect_top_ghost >> metis_tac[]) >>
   irule scalar_ghost_coframes >> metis_tac[]
 QED
