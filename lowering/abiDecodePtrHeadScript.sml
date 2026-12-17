@@ -47,7 +47,7 @@ Proof
   qexists_tac `actual INSERT A` >> simp[]
 QED
 
-Theorem abi_decode_same_site_compare_pass[local]:
+Theorem abi_decode_same_site_compare_pass:
   (opc = LT /\ w2n y <= w2n x \/ opc = GT /\ w2n x <= w2n y) /\
   emit_op opc [Var left;Var right] sa = (Var out,sb) /\
   lookup_var left s = SOME x /\ lookup_var right s = SOME y /\
