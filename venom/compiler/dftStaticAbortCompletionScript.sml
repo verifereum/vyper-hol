@@ -19,7 +19,7 @@ Theorem inv_reached_static_write_fails:
     Abort ExHalt_abort (halt_state (set_returndata [] s))
 Proof
   strip_tac >> gvs[static_abort_terminal_opcode_def] >>
-  simp[Once ev_step_def, Once step_inst_def, Once step_inst_base_def]
+  gvs[ev_step_def, step_inst_non_invoke, step_inst_base_opcode_eqs]
 QED
 
 Theorem inv_missing_write_static_abort_prefix:
