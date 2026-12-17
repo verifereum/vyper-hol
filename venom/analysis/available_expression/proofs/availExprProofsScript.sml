@@ -179,6 +179,88 @@ Proof
   gvs[avail_result_key_def, finite_mapTheory.FLOOKUP_UPDATE]
 QED
 
+Theorem avail_transfer_inst_result_key:
+  ¬is_pseudo inst.inst_opcode ∧ inst.inst_opcode ≠ ASSIGN ∧
+  ¬is_terminator inst.inst_opcode ∧ LENGTH inst.inst_outputs ≤ 1 ∧
+  key = avail_key ctx.ac_dfg st.aw_reps inst ∧
+  avail_transfer_inst ctx (ae,st) inst = (out,st') ⇒
+  avail_result_key st' inst =
+    case OPTION_BIND (avail_get_source ae key) (avail_result_key st) of
+      NONE => SOME key
+    | SOME existing => SOME existing
+Proof
+  strip_tac >>
+  qpat_x_assum `avail_transfer_inst _ _ _ = _` mp_tac >>
+  simp[avail_transfer_inst_def, avail_result_key_def] >>
+  Cases_on `avail_get_source ae (avail_key ctx.ac_dfg st.aw_reps inst)` >>
+  simp[] >- (strip_tac >> gvs[avail_result_key_def, finite_mapTheory.FLOOKUP_UPDATE]) >>
+  rename1 `avail_get_source _ _ = SOME src` >>
+  Cases_on `FLOOKUP st.aw_reps src.inst_id` >>
+  simp[] >- (strip_tac >> gvs[avail_result_key_def, finite_mapTheory.FLOOKUP_UPDATE]) >>
+  rename1 `FLOOKUP st.aw_reps src.inst_id = SOME token` >>
+  Cases_on `FLOOKUP st.aw_keys token` >> simp[] >>
+  strip_tac >> gvs[avail_result_key_def, finite_mapTheory.FLOOKUP_UPDATE]
+QED
+
+Theorem avail_transfer_inst_key_extension:
+  (∀tok. tok ∈ FDOM st.aw_keys ⇒ tok < st.aw_next) ∧
+  avail_transfer_inst ctx (ae,st) inst = (out,st') ⇒
+  st.aw_keys ⊑ st'.aw_keys ∧ st.aw_next ≤ st'.aw_next ∧
+  ∀tok. tok ∈ FDOM st'.aw_keys ⇒ tok < st'.aw_next
+Proof
+  strip_tac >>
+  qpat_x_assum `avail_transfer_inst _ _ _ = _` mp_tac >>
+  simp[avail_transfer_inst_def] >>
+  Cases_on `is_pseudo inst.inst_opcode ∨ inst.inst_opcode = ASSIGN ∨
+            is_terminator inst.inst_opcode` >> simp[]
+  >- (strip_tac >> gvs[]) >>
+  Cases_on `LENGTH inst.inst_outputs > 1` >> simp[]
+  >- (strip_tac >> gvs[]) >>
+  Cases_on `OPTION_BIND (avail_get_source ae (avail_key ctx.ac_dfg st.aw_reps inst))
+    (λsrc. OPTION_BIND (FLOOKUP st.aw_reps src.inst_id)
+      (λtoken. OPTION_MAP ($,token) (FLOOKUP st.aw_keys token)))`
+  >- (simp[] >> strip_tac >>
+      `st.aw_next ∉ FDOM st.aw_keys` by (strip_tac >> res_tac >> decide_tac) >>
+      gvs[finite_mapTheory.FDOM_FUPDATE, finite_mapTheory.SUBMAP_FUPDATE] >>
+      rpt strip_tac >> res_tac >> decide_tac) >>
+  PairCases_on `x` >> simp[] >> strip_tac >> gvs[]
+QED
+
+Theorem avail_transfer_inst_other_rep:
+  id ≠ inst.inst_id ⇒
+  FLOOKUP (SND (avail_transfer_inst ctx (ae,st) inst)).aw_reps id =
+  FLOOKUP st.aw_reps id
+Proof
+  simp[avail_transfer_inst_def] >>
+  rw[] >> pairarg_tac >> gvs[finite_mapTheory.FLOOKUP_UPDATE]
+QED
+
+Theorem avail_transfer_inst_reps_have_keys:
+  (∀id tok. FLOOKUP st.aw_reps id = SOME tok ⇒ tok ∈ FDOM st.aw_keys) ∧
+  avail_transfer_inst ctx (ae,st) inst = (out,st') ⇒
+  ∀id tok. FLOOKUP st'.aw_reps id = SOME tok ⇒ tok ∈ FDOM st'.aw_keys
+Proof
+  strip_tac >>
+  qpat_x_assum `avail_transfer_inst _ _ _ = _` mp_tac >>
+  simp[avail_transfer_inst_def] >>
+  Cases_on `is_pseudo inst.inst_opcode ∨ inst.inst_opcode = ASSIGN ∨
+            is_terminator inst.inst_opcode` >> simp[]
+  >- (strip_tac >> gvs[]) >>
+  Cases_on `LENGTH inst.inst_outputs > 1` >> simp[]
+  >- (strip_tac >> gvs[]) >>
+  Cases_on `avail_get_source ae (avail_key ctx.ac_dfg st.aw_reps inst)` >>
+  simp[] >- (strip_tac >> gvs[finite_mapTheory.FLOOKUP_UPDATE] >>
+     rpt gen_tac >> IF_CASES_TAC >> simp[] >> metis_tac[]) >>
+  rename1 `avail_get_source _ _ = SOME src` >>
+  Cases_on `FLOOKUP st.aw_reps src.inst_id` >>
+  simp[] >- (strip_tac >> gvs[finite_mapTheory.FLOOKUP_UPDATE] >>
+     rpt gen_tac >> IF_CASES_TAC >> simp[] >> metis_tac[]) >>
+  rename1 `FLOOKUP st.aw_reps src.inst_id = SOME token` >>
+  Cases_on `FLOOKUP st.aw_keys token` >> simp[] >>
+  strip_tac >> gvs[finite_mapTheory.FLOOKUP_UPDATE] >>
+  rpt gen_tac >> IF_CASES_TAC >> simp[] >> metis_tac[]
+QED
+
 (* ===== Expression Effects ===== *)
 
 Theorem expr_effects_var:

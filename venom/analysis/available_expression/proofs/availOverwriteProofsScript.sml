@@ -4,6 +4,30 @@ Ancestors
   cfgDefs cfgCorrectnessProof venomInst venomExecProofs venomWf venomWfProps
   venomInstIdsProps venomFnInstsProofs
 
+Theorem avail_analyze_invariant:
+  (∀next. invariant <|aw_inputs := FEMPTY; aw_outputs := FEMPTY;
+             aw_snapshots := FEMPTY; aw_reps := FEMPTY;
+             aw_keys := FEMPTY; aw_next := next|>) ∧
+  (∀lbl st. invariant st ⇒ invariant (avail_process_block
+    <|ac_dfg := dfg_build_function fn; ac_bp := bp_analyze (cfg_analyze fn) fn|>
+    (cfg_analyze fn) (fn_entry_label fn) fn.fn_blocks lbl st)) ∧
+  avail_analyze fn = SOME result ⇒ invariant result
+Proof
+  strip_tac >> fs[avail_analyze_def, wl_iterate_opt_def] >>
+  rename1 `OWHILE _ _ _ = SOME final` >>
+  PairCases_on `final` >> gvs[] >>
+  qmatch_asmsub_abbrev_tac `OWHILE guard advance init = SOME _` >>
+  mp_tac (WhileTheory.OWHILE_INV_IND
+    |> INST_TYPE [alpha |-> ``:string list # avail_work_state``]
+    |> Q.INST [`P` |-> `λp. (invariant:avail_work_state -> bool) (SND p)`]) >>
+  disch_then (qspecl_then [`guard`, `advance`, `init`] mp_tac) >>
+  impl_tac
+  >- (conj_tac >- simp[Abbr `init`] >>
+      Cases >> Cases_on `q` >>
+      simp[Abbr `advance`, wl_step_def, boolTheory.COND_RAND]) >>
+  disch_then (qspec_then `(final0,final1)` mp_tac) >> simp[]
+QED
+
 Theorem avail_transfer_inst_boundaries:
   (SND (avail_transfer_inst ctx (ae, st) inst)).aw_inputs = st.aw_inputs ∧
   (SND (avail_transfer_inst ctx (ae, st) inst)).aw_outputs = st.aw_outputs
@@ -383,20 +407,10 @@ Proof
   qmatch_goalsub_abbrev_tac `FOLDL (avail_transfer_inst ctx) _ _` >>
   `avail_saved_scan ctx fn result` suffices_by
     (simp[avail_saved_scan_def] >> metis_tac[]) >>
-  fs[avail_analyze_def, wl_iterate_opt_def, GSYM markerTheory.Abbrev_def] >>
-  rename1 `OWHILE _ _ _ = SOME final` >>
-  PairCases_on `final` >> gvs[] >>
-  qmatch_asmsub_abbrev_tac `OWHILE scan_guard scan_step_fun init = SOME _` >>
-  mp_tac (WhileTheory.OWHILE_INV_IND
-    |> INST_TYPE [alpha |-> ``:string list # avail_work_state``]
-    |> Q.INST [`P` |-> `λp. avail_saved_scan ctx fn (SND p)`]) >>
-  disch_then (qspecl_then [`scan_guard`, `scan_step_fun`, `init`] mp_tac) >>
-  impl_tac
-  >- (conj_tac >- simp[Abbr `init`, avail_saved_scan_def] >>
-      Cases >> Cases_on `q` >> simp[Abbr `scan_step_fun`, wl_step_def] >>
-      rw[] >> gvs[] >> irule avail_process_preserves_saved_scan >>
-      simp[Abbr `ctx`]) >>
-  disch_then (qspec_then `(final0,final1)` mp_tac) >> simp[]
+  irule avail_analyze_invariant >> simp[] >>
+  conj_tac >- simp[avail_saved_scan_def] >>
+  qexists_tac `fn` >>
+  simp[Abbr `ctx`, avail_process_preserves_saved_scan]
 QED
 
 Theorem avail_analyze_output_source:

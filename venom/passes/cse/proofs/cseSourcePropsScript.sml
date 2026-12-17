@@ -182,17 +182,8 @@ Proof
                       ac_bp := bp_analyze (cfg_analyze fn) fn|>` >>
   `cse_stored_sources_valid ctx fn result` suffices_by
     (simp[cse_stored_sources_valid_def, cse_sources_valid_def] >> metis_tac[]) >>
-  fs[avail_analyze_def, wl_iterate_opt_def, GSYM markerTheory.Abbrev_def] >>
-  rename1 `OWHILE _ _ _ = SOME final` >>
-  PairCases_on `final` >> gvs[] >>
-  qmatch_asmsub_abbrev_tac `OWHILE guard advance init = SOME _` >>
-  mp_tac (WhileTheory.OWHILE_INV_IND
-    |> INST_TYPE [alpha |-> ``:string list # avail_work_state``]
-    |> Q.INST [`P` |-> `λp. cse_stored_sources_valid ctx fn (SND p)`]) >>
-  disch_then (qspecl_then [`guard`, `advance`, `init`] mp_tac) >>
-  impl_tac
-  >- (conj_tac >- simp[Abbr `init`, cse_stored_sources_valid_def] >>
-      Cases >> Cases_on `q` >> simp[Abbr `advance`, wl_step_def] >>
-      rw[] >> gvs[] >> irule cse_sources_valid_process >> simp[Abbr `ctx`]) >>
-  disch_then (qspec_then `(final0,final1)` mp_tac) >> simp[]
+  irule avail_analyze_invariant >> simp[] >>
+  conj_tac >- simp[cse_stored_sources_valid_def] >>
+  qexists_tac `fn` >>
+  simp[Abbr `ctx`, cse_sources_valid_process]
 QED
