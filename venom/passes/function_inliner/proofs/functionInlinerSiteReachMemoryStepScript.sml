@@ -349,6 +349,33 @@ Proof
   simp[MEM] >> strip_tac >> gvs[inl_reach_memory_inputs_def]
 QED
 
+Theorem inl_projected_memory_live_ghosts:
+  inl_frame_projection discarded f s G H tn.t_var /\
+  inl_frame_projection (discarded DIFF set i.inst_outputs) g post
+    (step_prov PG G i sp) (occurrence_step f.if_owner HP H i sp)
+    (step_taint i s sp tn).t_var /\
+  inl_reach_live_ghost discarded sites dyn f tG tt.t_var /\
+  inl_reach_memory_inputs R tn i s j t /\
+  inl_reach_shared_taint tn tt /\ demand_taint R tn.t_mem tt.t_mem /\
+  g.if_var = f.if_var /\ inl_effect_outputs f fs i j /\
+  FDOM post.vs_vars SUBSET FDOM s.vs_vars UNION set i.inst_outputs ==>
+  inl_reach_live_ghost (discarded DIFF set i.inst_outputs) sites dyn g
+    (step_prov tPG tG j tp) (step_taint j t tp tt).t_var
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then assume_tac inl_reach_memory_taint_out >>
+  `out_prov PG G i sp = NONE /\ occurrence_out f.if_owner HP H i sp = NONE /\
+    out_prov tPG tG j tp = NONE` by
+    (drule inl_reach_noptr_prov >> simp[]) >>
+  drule_then assume_tac inl_reach_memory_output_count >>
+  `i.inst_outputs = [] \/ ?v. i.inst_outputs = [v]` by
+    (Cases_on `i.inst_outputs` >> fs[] >>
+     rename1 `i.inst_outputs = _::outs` >> Cases_on `outs` >> fs[]) >>
+  irule inl_reach_live_ghost_step >> simp[] >>
+  qexistsl_tac [`G`,`H`,`HP`,`PG`,`f`,`fs`,`post`,`s`,`sp`,`tn`] >>
+  fs[inl_reach_prov_def]
+QED
+
 Theorem inl_reach_memory_fixed_fields[local]:
   inl_reach_memory_inputs R tn i s j t /\
   step_inst_base i s = OK sp /\ step_inst_base j t = OK tp ==>

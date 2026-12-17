@@ -3,6 +3,7 @@ Ancestors
   functionInlinerSpliceHistory functionInlinerScopedFit functionInlinerScopedRoom
   loweringBudgetPathDeterminism functionInlinerSiteReachSync lowerDloadPtrRetpcClean
   functionInlinerSiteScalarStep functionInlinerSiteReachOrdinaryPost
+  functionInlinerSiteReachMemoryStep
   functionInlinerRestoreLive functionInlinerRestoreLiveness
   extendRestoreGeometry pointerConfinedDefs
   functionInlinerRestoreContract functionInlinerRestoreDiscipline relation
@@ -1337,6 +1338,44 @@ Triviality inl_boundary_occurrence_env:
 Proof
   rw[inl_frame_projection_def, occurrence_env_ok_def, FLOOKUP_DRESTRICT] >>
   gvs[AllCaseEqs()] >> metis_tac[]
+QED
+
+Theorem inl_projected_mload_live_ghosts:
+  inl_R lo D tn sites dyn clone_ids (f::fs) t /\
+  inl_frame_projection discarded f s G H tn.t_var /\
+  inl_frame_projection (discarded DIFF set i.inst_outputs) g post
+    (step_prov PG G i sp) (occurrence_step f.if_owner HP H i sp)
+    (step_taint i s sp tn).t_var /\
+  inl_reach_live_ghost discarded sites dyn f tG tt.t_var /\
+  inl_reach_shared_taint tn tt /\ inl_reach_mem_taint lo sites dyn tn tt /\
+  inl_operands_mapped f.if_var i j /\ inl_effect_outputs f fs i j /\
+  i.inst_opcode = MLOAD /\ j.inst_opcode = MLOAD /\ inst_wf i /\
+  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
+  access_ok lo f.if_prov (f.if_fn with fn_blocks := []) i f.if_state /\
+  taint_ok f.if_fn (tn with t_var := f.if_tvar) i f.if_state /\
+  occurrence_env_ok fl B owners f.if_occ f.if_prov /\
+  ld_joint_erasure sites B /\ ld_joint_geometry sites FEMPTY lo owners /\
+  inl_dynamic_geometry fl dyn f.if_state t /\ step_inst_base i f.if_state = OK sp /\
+  g.if_var = f.if_var /\
+  FDOM post.vs_vars SUBSET FDOM s.vs_vars UNION set i.inst_outputs ==>
+  inl_reach_live_ghost (discarded DIFF set i.inst_outputs) sites dyn g
+    (step_prov tPG tG j tp) (step_taint j t tp tt).t_var
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  `inl_R lo D (tn with t_var := f.if_tvar) sites dyn clone_ids (f::fs) t` by
+    simp[inl_R_var_taint] >>
+  mp_tac (Q.INST [`tn` |-> `tn with t_var := f.if_tvar`, `rest` |-> `fs`, `post` |-> `sp`]
+    (SPEC_ALL inl_advance_mload_ranges)) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`op`,`v`,`x`,`y`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  `inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s j t` by
+    (`eval_operand op s = SOME x` by metis_tac[] >>
+     simp[inl_reach_memory_inputs_def, eval_operands_def] >>
+     metis_tac[arithmeticTheory.ADD_COMM, NOT_IN_EMPTY]) >>
+  irule inl_projected_memory_live_ghosts >> simp[] >>
+  qexistsl_tac [`G`,`H`,`HP`,`PG`,`inl_memory_demand sites dyn lo {}`,
+    `f`,`fs`,`post`,`s`,`sp`,`tn`] >> fs[inl_reach_mem_taint_demand]
 QED
 
 Triviality inl_first_cut_memory_effect:
