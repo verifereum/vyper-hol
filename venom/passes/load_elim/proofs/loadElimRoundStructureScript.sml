@@ -146,7 +146,7 @@ Proof
   first_x_assum irule >> simp[]
 QED
 
-Triviality le_round_block_successors:
+Theorem le_round_block_successors:
   le_configured_context ctx /\
   b.bb_instructions = prefix ++ tail /\
   EVERY (\i. i.inst_opcode = PHI) prefix /\

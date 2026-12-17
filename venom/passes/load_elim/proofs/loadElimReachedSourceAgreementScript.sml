@@ -67,7 +67,7 @@ Theorem le_occ_prefix_phi_selected_source_value:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
   pre <> [] /\
-  compute_phi_action m (cfg_analyze fn) (load_analyze ctx fn) key lbl inst = SOME pa /\
+  compute_phi_action visit_supply m (cfg_analyze fn) (load_analyze ctx fn) key lbl inst = SOME (pa,visit_supply') /\
   bb.bb_label = pa.pa_join_lbl /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
@@ -107,7 +107,7 @@ Theorem le_occ_prefix_phi_selected_source_eval_domain:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
   pre <> [] /\
-  compute_phi_action m (cfg_analyze fn) (load_analyze ctx fn) key lbl inst = SOME pa /\
+  compute_phi_action visit_supply m (cfg_analyze fn) (load_analyze ctx fn) key lbl inst = SOME (pa,visit_supply') /\
   bb.bb_label = pa.pa_join_lbl /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
@@ -137,7 +137,7 @@ Theorem le_occ_prefix_phi_selected_source_eval_disjoint:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
   pre <> [] /\
-  compute_phi_action m (cfg_analyze fn) (load_analyze ctx fn) key lbl inst = SOME pa /\
+  compute_phi_action visit_supply m (cfg_analyze fn) (load_analyze ctx fn) key lbl inst = SOME (pa,visit_supply') /\
   bb.bb_label = pa.pa_join_lbl /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
@@ -165,7 +165,7 @@ Theorem le_occ_prefix_phi_selected_source_eval:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
   pre <> [] /\
-  compute_phi_action m (cfg_analyze fn) (load_analyze ctx fn) key lbl inst = SOME pa /\
+  compute_phi_action visit_supply m (cfg_analyze fn) (load_analyze ctx fn) key lbl inst = SOME (pa,visit_supply') /\
   bb.bb_label = pa.pa_join_lbl /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
@@ -196,7 +196,7 @@ Theorem le_occ_prefix_phi_selected_source_capture_domain:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
   pre <> [] /\
-  compute_phi_action m (cfg_analyze fn) (load_analyze ctx fn) key lbl inst = SOME pa /\
+  compute_phi_action visit_supply m (cfg_analyze fn) (load_analyze ctx fn) key lbl inst = SOME (pa,visit_supply') /\
   bb.bb_label = pa.pa_join_lbl /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
@@ -227,7 +227,7 @@ Theorem le_occ_prefix_phi_selected_source_capture_disjoint:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
   pre <> [] /\
-  compute_phi_action m (cfg_analyze fn) (load_analyze ctx fn) key lbl inst = SOME pa /\
+  compute_phi_action visit_supply m (cfg_analyze fn) (load_analyze ctx fn) key lbl inst = SOME (pa,visit_supply') /\
   bb.bb_label = pa.pa_join_lbl /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
@@ -258,7 +258,7 @@ Theorem le_occ_prefix_phi_selected_source_capture:
   wf_function fn /\ fn_inst_wf fn /\ le_reachable_ssa fn /\
   le_occ_prefix C fn s0 (pre ++ PhiOcc bb u p :: suffix) i s /\
   pre <> [] /\
-  compute_phi_action m (cfg_analyze fn) (load_analyze ctx fn) key lbl inst = SOME pa /\
+  compute_phi_action visit_supply m (cfg_analyze fn) (load_analyze ctx fn) key lbl inst = SOME (pa,visit_supply') /\
   bb.bb_label = pa.pa_join_lbl /\
   le_configured_context ctx /\ ctx.lctx_dfg = dfg_build_function fn /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
