@@ -455,3 +455,85 @@ Proof
   rpt gen_tac >> irule (cj 4 gas_origin_ptr_path_rules) >> simp[run_from_def] >>
   qexists_tac `0` >> simp[]
 QED
+
+Theorem abi_decode_dynarray_stop_after_count:
+  code = TL ^dynarray_load_check_code /\
+  ALL_DISTINCT [src; count_var; over; len_ok; payload; avail; endp; past; end_ok] /\
+  ALL_DISTINCT [hi; count_var; over; len_ok; payload; avail; endp; past; end_ok] /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  (!blk. MEM blk func.fn_blocks /\ blk.bb_label = s.vs_current_bb ==> blk = bb) /\
+  DROP s.vs_inst_idx bb.bb_instructions = code ++ rest /\
+  FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\
+  FLOOKUP G count_var = NONE /\ 0 < cap /\
+  src_off <= cap /\ hi_off <= cap /\ b+cap < 2 ** 254 /\
+  max_count < dimword (:256) /\ max_count*stride < 2 ** 254 /\
+  lookup_var src s = SOME (n2w (b+src_off)) /\
+  lookup_var hi s = SOME (n2w (b+hi_off)) /\ lookup_var count_var s = SOME n /\
+  (max_count < w2n n \/ hi_off < src_off+32+w2n n*stride) /\
+  ~retpc_var func src /\ ~retpc_var func hi /\ ~retpc_var func count_var /\
+  op_taint tn (Var src) = {} /\ op_taint tn (Var hi) = {} /\
+  op_taint tn (Var count_var) = {} ==>
+  decode_stop G tn func s
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `b+hi_off < dimword (:256) /\
+   b+src_off+32+max_count*stride < dimword (:256)` by
+    (fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+  `pure_decode_run code s` by
+    (qpat_assum `code = _` SUBST1_TAC >>
+     irule abi_decode_dynarray_read_reject_check >>
+     asm_rewrite_tac [] >>
+     qexistsl_tac [`b+hi_off`, `n`, `b+src_off`] >>
+     simp[] >> decide_tac) >>
+  `decode_abort_prefix_at bb s` by
+    (irule pure_decode_run_abort_prefix_at >>
+     qpat_assum `DROP _ _ = _ ++ _` (pure_once_rewrite_tac o single) >>
+     metis_tac[pure_decode_run_append]) >>
+  `~(s.vs_inst_idx < LENGTH bb.bb_instructions /\
+      MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3])` by
+    (strip_tac >>
+     `EL s.vs_inst_idx bb.bb_instructions =
+        mk_inst clamp_id GT [Var count_var; Lit (n2w max_count)] [over]` by
+       (qpat_x_assum `DROP _ _ = _ ++ _` mp_tac >>
+        simp[Once rich_listTheory.DROP_CONS_EL]) >>
+     fs[mk_inst_def]) >>
+  simp[decode_stop_def, in_decode_abort_prefix_def, decode_prefix_reloc_ok_def] >>
+  map_every qx_gen_tac [`reloc`, `t`] >> strip_tac >>
+  `reloc src = reloc hi` by
+    (qpat_assum `!u v b sz. _ ==> reloc u = reloc v`
+       (qspecl_then [`src`, `hi`, `b`, `cap`] mp_tac) >> simp[]) >>
+  `reloc hi+cap < 2 ** 254` by
+    (qpat_assum `!v b sz. FLOOKUP G v = SOME (b,sz) ==> _ /\ _`
+       (qspecl_then [`hi`, `b`, `cap`] mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (mp_tac o CONJUNCT2) >>
+     qpat_assum `b + cap < _` mp_tac >>
+     simp_tac (srw_ss()) [] >> decide_tac) >>
+  `reloc hi+hi_off < dimword (:256) /\
+   reloc hi+src_off+32+max_count*stride < dimword (:256)` by
+    (fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+  `lookup_var src t = SOME (n2w (reloc hi+src_off)) /\
+   lookup_var hi t = SOME (n2w (reloc hi+hi_off)) /\
+   lookup_var count_var t = SOME n` by
+    (qpat_assum `!v. ~retpc_var func v /\ _ ==> _` (fn th =>
+       map_every (fn nm => mp_tac (Q.SPEC nm th)) [`src`, `hi`, `count_var`]) >>
+     asm_simp_tac (srw_ss()) [reloc_var_val_def] >>
+     PURE_REWRITE_TAC [GSYM word_add_n2w, GSYM WORD_ADD_ASSOC,
+       WORD_ADD_SUB_SYM, WORD_SUB_REFL, WORD_ADD_0] >> simp[WORD_ADD_COMM]) >>
+  `~(s.vs_inst_idx < LENGTH bb.bb_instructions /\
+      ((EL s.vs_inst_idx bb.bb_instructions).inst_opcode = MLOAD \/
+       (EL s.vs_inst_idx bb.bb_instructions).inst_opcode = ILOAD \/
+       (EL s.vs_inst_idx bb.bb_instructions).inst_opcode = SHA3))` by fs[] >>
+  `pure_decode_run code t` by
+    (qpat_assum `code = _` SUBST1_TAC >>
+     irule abi_decode_dynarray_read_reject_check >>
+     asm_rewrite_tac [] >>
+     qexistsl_tac [`reloc hi+hi_off`, `n`, `reloc hi+src_off`] >>
+     simp[] >> decide_tac) >>
+  `pure_decode_run (code ++ rest) t` by metis_tac[pure_decode_run_append] >>
+  qpat_assum `~(s.vs_inst_idx < LENGTH _ /\ _)`
+    (fn nonread => qpat_assum `DROP _ _ = code ++ rest`
+      (fn suffix => simp_tac bool_ss [nonread, suffix])) >>
+  qpat_assum `code = _` (fn eq =>
+    qpat_assum `pure_decode_run (code ++ rest) t` (ACCEPT_TAC o SRULE [eq]))
+QED
