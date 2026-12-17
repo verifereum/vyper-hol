@@ -6,7 +6,7 @@ Ancestors
   bodyPtrBopHashSuffix bodyPtrBopHashFrame bodyMemBopHeldHash
   bodyPtrIfExpBytesFrame abiEncodeOwnership venomInst loweringStateRelDefs
   externalEntryShape fragExec fragGasCopyLoop fragGasSeqPtr gasOutcomeFullCompose
-  fragGasCopySeqLiftProps
+  fragGasCopySeqLiftProps ghostSitePlacement gasOriginGhostSitePlacement
   exprSimWordArgs bytestringHashProps exprSimHashBoundary exprSimHash exprSimHyps exprLoweringProps
   exprSimProps bodyFullPreds bodyPtrDefs gasStorage vyperStorageTrace
   loweringPosts exprSimMemDefs allocaHistoryFragment bodyFullUnwrapRun
@@ -173,6 +173,7 @@ Theorem bop_bytestring_hash_operational_certificate:
       (v = BytesV contents \/
        ?str. v = StringV str /\ contents = MAP (n2w o ORD) str) /\
       eval_operand h u = SOME (word_of_bytes_be (Keccak_256_w64 contents))) /\
+    (ghost_sites_placed ctx HG t ==> ghost_sites_placed ctx HG' u) /\
     (!H. valid_horizon cx st0 H ee.storage_trace ==>
        gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,HG,un) []
          (OK u,HG',un'))
@@ -279,6 +280,13 @@ Proof
   drule_all bop_hash_compile_placement >> strip_tac >>
   drule bop_hash_compile_layout >> strip_tac >>
   drule compile_bytestring_hash_shape >> strip_tac >>
+  `ghost_sites_placed ctx HG t ==> ghost_sites_placed ctx HGf hash_end` by
+    (strip_tac >>
+     irule inst_seq_ptr_ghost_sites_placed >>
+     qexistsl_tac [`DF (storage_trace_horizon ee.storage_trace)`, `HG`, `PG`,
+       `emitted_insts cb sz`, `func`, `lo`, `t`, `un`, `unf`] >>
+     simp[mk_inst_def, is_terminator_def] >>
+     RULE_ASSUM_TAC (REWRITE_RULE [mk_inst_def]) >> simp[]) >>
   qexistsl_tac [`hash_end`, `HGf`, `unf`] >>
   simp[] >>
   rpt strip_tac >>
@@ -346,6 +354,7 @@ Theorem bop_bytestring_hash_suffix_frame_from_certificate:
     (v = BytesV contents \/
      ?str. v = StringV str /\ contents = MAP (n2w o ORD) str) /\
     eval_operand h u = SOME (word_of_bytes_be (Keccak_256_w64 contents))) /\
+  (ghost_sites_placed ctx HG t ==> ghost_sites_placed ctx HG' u) /\
   (!H. valid_horizon cx st0 H ee.storage_trace ==>
      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,HG,un) []
        (OK u,HG',un')) ==>
@@ -360,7 +369,7 @@ Theorem bop_bytestring_hash_suffix_frame_from_certificate:
       stmt_state_rel H ctx func cenv cx ee u /\
       ghost_inv_at (DF H) lo d cenv cx ee HG' un' u /\ ~u.vs_halted /\
       u.vs_current_bb = sz.cs_current_bb /\ u.vs_inst_idx = LENGTH sz.cs_current_insts /\
-      alloca_history func u /\ s.vs_alloca_next <= u.vs_alloca_next /\
+          alloca_history func u /\ s.vs_alloca_next <= u.vs_alloca_next /\
       wb_frame cenv es ee sa s u /\
       ghost_kept_at lo cenv es sa G tn s HG' un' /\
       (~expr_has_effect e ==> pure_frame cenv func es sa s u)
@@ -469,6 +478,7 @@ Theorem bop_bytestring_hash_suffix_from_view:
       stmt_state_rel H ctx func cenv cx ee u /\
       ghost_inv_at (DF H) lo d cenv cx ee HG' un' u /\ ~u.vs_halted /\
       u.vs_current_bb = sz.cs_current_bb /\ u.vs_inst_idx = LENGTH sz.cs_current_insts /\
+      (ghost_sites_placed ctx HG t ==> ghost_sites_placed ctx HG' u) /\
       alloca_history func u /\ s.vs_alloca_next <= u.vs_alloca_next /\
       wb_frame cenv es ee sa s u /\
       ghost_kept_at lo cenv es sa G tn s HG' un' /\
@@ -528,6 +538,7 @@ Theorem bop_bytestring_hash_suffix_full:
       stmt_state_rel H ctx func cenv cx ee u /\
       ghost_inv_at (DF H) lo d cenv cx ee HG' un' u /\ ~u.vs_halted /\
       u.vs_current_bb = sz.cs_current_bb /\ u.vs_inst_idx = LENGTH sz.cs_current_insts /\
+      (ghost_sites_placed ctx HG t ==> ghost_sites_placed ctx HG' u) /\
       alloca_history func u /\ s.vs_alloca_next <= u.vs_alloca_next /\
       wb_frame cenv es ee sa s u /\
       ghost_kept_at lo cenv es sa G tn s HG' un' /\
@@ -666,6 +677,7 @@ Theorem bop_bytestring_selected_hash_full_exit_kept:
   (!x n. cenv.ce_return_buf = SOME (PtrVar (Var x) n) ==> not_fresh_at sa x) /\
   (!x n. cenv.ce_return_pc = SOME (PtrVar (Var x) n) ==> not_fresh_at sa x) /\
   alloca_history func s /\ ~s.vs_halted /\
+  ghost_sites_placed ctx G s /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func cenv cx es s /\
@@ -680,6 +692,7 @@ Theorem bop_bytestring_selected_hash_full_exit_kept:
         expr_store_bound cx (expr_type e) v m t /\
         t.vs_current_bb = cb.cs_current_bb /\
         t.vs_inst_idx = LENGTH cb.cs_current_insts /\
+        ghost_sites_placed ctx HG t /\
         alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee HG un t /\
         ptr_val_ok cx (post_value_type cenv e) v m HG un t /\
@@ -698,6 +711,7 @@ Theorem bop_bytestring_selected_hash_full_exit_kept:
       stmt_state_rel H ctx func cenv cx ee t /\
       ghost_inv_at (DF H) lo d cenv cx ee HG un t /\ ~t.vs_halted /\
       t.vs_current_bb = sz.cs_current_bb /\ t.vs_inst_idx = LENGTH sz.cs_current_insts /\
+      ghost_sites_placed ctx HG t /\
       alloca_history func t /\ s.vs_alloca_next <= t.vs_alloca_next /\
       wb_frame cenv es ee sa s t /\ ghost_kept_at lo cenv es sa G tn s HG un /\
       (~expr_has_effect e ==> pure_frame cenv func es sa s t) /\
@@ -705,6 +719,12 @@ Theorem bop_bytestring_selected_hash_full_exit_kept:
     R
 Proof
   selected_hash_exit_tac (
+  `ghost_sites_placed ctx G1 t` by
+    (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
+        (\H res ee HG un t. J H res ee HG un t /\ _) H res ee G1 tn1 t`
+       (qspec_then `H` (drule_then (mp_tac o CONJUNCT1 o BETA_RULE))) >>
+     simp[Abbr `J`]) >>
+  `ghost_sites_placed ctx HG' u` by simp[] >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s tn t tn1` by
     (qpat_assum `!H. valid_horizon _ _ H ee.storage_trace ==>
         (\H res ee HG un t. J H res ee HG un t /\ _) H res ee G1 tn1 t`

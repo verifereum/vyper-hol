@@ -1024,6 +1024,7 @@ Theorem ifexp_arm_finish_vv_family[local]:
   local_ptrs_reserved cenv sa /\
   (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
+  ghost_sites_placed ctx G u /\
   fn_inst_ids_distinct func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp u) /\
   (!H. dead_lo_ok H (DF H) lo cenv cx) /\
   (!H. valid_horizon cx st0 H tr ==>
@@ -1097,6 +1098,7 @@ Theorem ifexp_arm_finish_vv_family[local]:
       z.vs_inst_idx = LENGTH sb.cs_current_insts /\
       alloca_history func z /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
+      ghost_sites_placed ctx Gz z /\
       s0.vs_alloca_next <= z.vs_alloca_next /\
       ghost_inv_at (DF H) lo d cenv cx ee Gz tf z /\
       ptr_vv_ok cx (post_value_type cenv (IfExp t c a b)) tv'
@@ -1288,6 +1290,7 @@ Theorem ifexp_vv_full_root_uniform:
     (!x sz. cenv.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
     (!x sz. cenv.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) ==>
     !ee tv z G tn.
+      ghost_sites_placed ctx G z /\
       (ctx_has_dalloca ctx ==> allocas_below_fmp z) /\
       MAP FDOM es1.scopes = MAP FDOM ee.scopes /\
       (!id path. expr_type e = t /\ tv = PlaceR (MemoryPlace id path) ==>
@@ -1346,6 +1349,7 @@ Theorem ifexp_vv_full_root_uniform:
         z'.vs_current_bb = sb.cs_current_bb /\
         z'.vs_inst_idx = LENGTH sb.cs_current_insts /\
         alloca_history func z' /\ u.vs_alloca_next <= z'.vs_alloca_next /\
+        ghost_sites_placed ctx Gz z' /\
         ptr_val_ok cx t v op Gz tf z' /\
         (~is_word_type t ==>
           !e'. lowered_value_type cenv e' = t ==> ptr_buf_ok cenv e' op Gz z') /\
