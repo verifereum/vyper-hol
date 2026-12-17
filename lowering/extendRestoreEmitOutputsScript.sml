@@ -3,6 +3,8 @@ Ancestors
   extendRestoreDecodeCopy exprLowering exprLoweringProps compileEnv emitHelper context builtinStrings
   abiEncoder venomInst vyperAST option list pred_set targetPlaceSimCasesBase[qualified]
   builtinSimple[qualified] builtinCreate[qualified] builtinSystem[qualified]
+  builtinHashing[qualified] builtinBytes[qualified] builtinMisc[qualified] builtinMath[qualified]
+  builtinAbi[qualified] exprSimHypsDefs[qualified] exprCallBounds[qualified]
   compilerFirstEmission[qualified] fragFuel[qualified]
 
 Theorem extend_emit_outputs_reserved[local]:
@@ -616,6 +618,13 @@ Proof
        loweringShapeDefsTheory.added_insts_def]
 QED
 
+fun explicit_emit_outputs rules =
+  rpt (FIRST [step_emit_outputs,
+              CHANGED_TAC (simp([LET_THM, compilerFirstEmissionTheory.state_pair_let_bind,
+                                 SF ETA_ss] @ rules)),
+              gen_tac, conj_tac, CHANGED_TAC pairarg_tac, IF_CASES_TAC,
+              BasicProvers.TOP_CASE_TAC] >> BETA_TAC);
+
 Theorem extend_emit_call:
   (!env aty e. extend_copy_outputs reserved (cfn env aty e)) ==>
   extend_copy_outputs reserved (compile_call cfn ce rt ty target args d)
@@ -624,11 +633,224 @@ Proof
   TRY (rename1 `compile_call _ _ _ _ (ExtCall _ _ sigdata _) _ _` >> PairCases_on `sigdata`) >>
   CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
   pure_rewrite_tac[compile_call_def] >>
-  rpt (FIRST [step_emit_outputs,
-              CHANGED_TAC (simp[LET_THM, compilerFirstEmissionTheory.state_pair_let_bind,
-                 SF ETA_ss, extend_emit_create_call,
-                 extend_emit_internal_call_args, extend_emit_ext_positional,
-                 extend_emit_ext_keywords, extend_emit_multi_exprs, extend_emit_lower_value]),
-              gen_tac, CHANGED_TAC pairarg_tac, IF_CASES_TAC,
-              BasicProvers.TOP_CASE_TAC] >> BETA_TAC)
+  explicit_emit_outputs [extend_emit_create_call, extend_emit_internal_call_args,
+    extend_emit_ext_positional, extend_emit_ext_keywords, extend_emit_multi_exprs,
+    extend_emit_lower_value]
+QED
+
+Theorem extend_emit_hashing[local,simp]:
+  extend_copy_outputs reserved (builtinHashing$compile_keccak256_word v) /\
+  extend_copy_outputs reserved (builtinHashing$compile_keccak256_bytes v) /\
+  extend_copy_outputs reserved (builtinHashing$compile_keccak256_bytesm v n) /\
+  extend_copy_outputs reserved (builtinHashing$compile_sha256_word v) /\
+  extend_copy_outputs reserved (builtinHashing$compile_sha256_bytes v) /\
+  extend_copy_outputs reserved (builtinHashing$compile_sha256_bytesm v n) /\
+  extend_copy_outputs reserved (builtinHashing$compile_method_id_runtime ty v flag)
+Proof
+  simp[builtinHashingTheory.compile_keccak256_word_def,
+    builtinHashingTheory.compile_keccak256_bytes_def, builtinHashingTheory.compile_keccak256_bytesm_def,
+    builtinHashingTheory.compile_sha256_word_def, builtinHashingTheory.compile_sha256_bytes_def,
+    builtinHashingTheory.compile_sha256_bytesm_def, builtinHashingTheory.compile_method_id_runtime_def,
+    oneline builtinHashingTheory.compile_method_id_hash_def] >>
+  explicit_emit_outputs [builtinHashingTheory.compile_keccak256_bytes_def,
+                         builtinHashingTheory.compile_keccak256_bytesm_def] >>
+  disj2_tac >> chain_emit_outputs []
+QED
+
+Theorem extend_emit_slices[local,simp]:
+  extend_copy_outputs reserved (builtinBytes$compile_slice_calldata src len n) /\
+  extend_copy_outputs reserved (builtinBytes$compile_slice_code src len n) /\
+  extend_copy_outputs reserved (builtinBytes$compile_slice_extcode addr src len n) /\
+  extend_copy_outputs reserved (builtinBytes$compile_slice_data n0 src off len n)
+Proof
+  simp[builtinBytesTheory.compile_slice_calldata_def, builtinBytesTheory.compile_slice_code_def,
+       builtinBytesTheory.compile_slice_extcode_def, builtinBytesTheory.compile_slice_data_def] >>
+  emit_outputs_cases [builtinBytesTheory.compile_slice_out_buf_def,
+                      builtinBytesTheory.compile_assert_slice_bounds_def] >>
+  PairCases_on `x` >> simp[] >> chain_emit_outputs []
+QED
+
+Theorem extend_emit_misc_builtins[local,simp]:
+  extend_copy_outputs reserved (builtinMisc$compile_ecrecover x y z v) /\
+  extend_copy_outputs reserved (builtinMisc$compile_ecadd_points x y) /\
+  extend_copy_outputs reserved (builtinMisc$compile_ecmul_point x y) /\
+  extend_copy_outputs reserved (builtinMisc$compile_blockhash x) /\
+  extend_copy_outputs reserved (builtinMisc$compile_blobhash x) /\
+  extend_copy_outputs reserved (builtinMisc$compile_ceil x n) /\
+  extend_copy_outputs reserved (builtinMisc$compile_floor x n) /\
+  extend_copy_outputs reserved (builtinMisc$compile_as_wei_value_int x n sg) /\
+  extend_copy_outputs reserved (builtinMisc$compile_as_wei_value_decimal x n divr)
+Proof
+  simp[builtinMiscTheory.compile_ecrecover_def, builtinMiscTheory.compile_ecadd_points_def,
+       builtinMiscTheory.compile_ecmul_point_def, builtinMiscTheory.compile_blockhash_def,
+       builtinMiscTheory.compile_blobhash_def, builtinMiscTheory.compile_ceil_def,
+       builtinMiscTheory.compile_floor_def, builtinMiscTheory.compile_as_wei_value_int_def,
+       builtinMiscTheory.compile_as_wei_value_decimal_def] >> emit_outputs_cases [] >>
+  disj2_tac >> chain_emit_outputs []
+QED
+
+Theorem extend_emit_simple_builtins[local,simp]:
+  extend_copy_outputs reserved (compile_invert v ty ce) /\
+  extend_copy_outputs reserved (builtinSimple$compile_builtin_abs v) /\
+  extend_copy_outputs reserved builtinSimple$compile_builtin_calldatasize /\
+  extend_copy_outputs reserved (builtinSimple$compile_builtin_len ctor imm v loc) /\
+  extend_copy_outputs reserved (builtinMath$compile_addmod v y z) /\
+  extend_copy_outputs reserved (builtinMath$compile_mulmod v y z) /\
+  extend_copy_outputs reserved (builtinMath$compile_pow_mod256 v y)
+Proof
+  simp[oneline compile_invert_def, builtinSimpleTheory.compile_builtin_abs_def,
+       builtinSimpleTheory.compile_builtin_calldatasize_def, builtinSimpleTheory.compile_builtin_len_def,
+       builtinMathTheory.compile_addmod_def, builtinMathTheory.compile_mulmod_def,
+       builtinMathTheory.compile_pow_mod256_def] >> emit_outputs_cases []
+QED
+
+Theorem extend_emit_acc[local]:
+  (!env aty e. extend_copy_outputs reserved (cfn env aty e)) ==>
+  extend_copy_outputs reserved (compile_acc cfn ce addr item)
+Proof
+  strip_tac >> Cases_on `item` >>
+  CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
+  pure_rewrite_tac[compile_acc_def] >> explicit_emit_outputs [extend_emit_lower_value]
+QED
+
+Theorem extend_emit_membership_fold[local,simp]:
+  (!es. extend_copy_outputs reserved (emit_membership_eqs needle es)) /\
+  (!es v. extend_copy_outputs reserved (fold_membership_or v es)) /\
+  (!es v. extend_copy_outputs reserved (fold_membership_and v es))
+Proof
+  rpt conj_tac >> Induct_on `es` >>
+  simp[emit_membership_eqs_def, fold_membership_or_def, fold_membership_and_def,
+       extend_copy_outputs_bind]
+QED
+
+Theorem extend_emit_membership[local,simp]:
+  extend_copy_outputs reserved (compile_list_membership_in needle es) /\
+  extend_copy_outputs reserved (compile_list_membership_notin needle es) /\
+  extend_copy_outputs reserved (compile_var_array_membership ce needle vv ty yes)
+Proof
+  simp[compile_list_membership_in_def, compile_list_membership_notin_def,
+       compile_var_array_membership_def] >> emit_outputs_cases [extend_emit_array_membership_loop]
+QED
+
+Theorem extend_emit_zero_words[local,simp]:
+  !n. extend_copy_outputs reserved (builtinSimple$compile_zero_words dst n)
+Proof
+  Induct >> simp[builtinSimpleTheory.compile_zero_words_def, extend_copy_outputs_bind,
+                 extend_copy_outputs_ignore]
+QED
+
+Theorem extend_emit_type_support[local,simp]:
+  extend_copy_outputs reserved (builtinSimple$compile_builtin_empty_complex sz flag) /\
+  extend_copy_outputs reserved (builtinBytes$compile_bytestring_src v) /\
+  extend_copy_outputs reserved (builtinBytes$compile_extract32_load len v off) /\
+  extend_copy_outputs reserved (compile_clamp_basetype v ty)
+Proof
+  simp[builtinSimpleTheory.compile_builtin_empty_complex_def,
+       builtinBytesTheory.compile_bytestring_src_def, builtinBytesTheory.compile_extract32_load_def,
+       builtinBytesTheory.compile_assert_slice_bounds_def, oneline compile_clamp_basetype_def] >>
+  emit_outputs_cases []
+QED
+
+Theorem extend_emit_abi_payload[local,simp]:
+  extend_copy_outputs reserved (compile_abi_encode_payload ce single vals tys dst) /\
+  extend_copy_outputs reserved (builtinAbi$lower_abi_decode src info lo hi sz)
+Proof
+  simp[compile_abi_encode_payload_def, builtinAbiTheory.lower_abi_decode_def] >>
+  emit_outputs_cases [cj 2 extend_emit_abi_encode, cj 1 extend_emit_abi_decode] >>
+  disj2_tac >> chain_emit_outputs []
+QED
+
+Theorem extend_emit_type_builtin[local]:
+  (!env aty e r. extend_copy_outputs r (cfn env aty e)) ==>
+  extend_copy_outputs reserved (compile_type_builtin_dispatch_body cfn ce vt ty tb rt args)
+Proof
+  strip_tac >> Cases_on `tb` >>
+  CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
+  pure_rewrite_tac[compile_type_builtin_dispatch_body_def] >>
+  explicit_emit_outputs [compile_abi_encode_args_def, builtinAbiTheory.lower_abi_encode_def,
+    extend_emit_ext_positional, extend_emit_lower_value]
+QED
+
+Theorem extend_emit_builtin[local]:
+  (!env aty e r. extend_copy_outputs r (cfn env aty e)) ==>
+  extend_copy_outputs reserved (compile_builtin_dispatch_body cfn ce rt ty bi args)
+Proof
+  strip_tac >> Cases_on `bi` >>
+  CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
+  pure_rewrite_tac[compile_builtin_dispatch_body_def] >>
+  explicit_emit_outputs [extend_emit_lower_value, extend_emit_acc, extend_emit_multi_exprs,
+    extend_emit_bool_chain, extend_emit_concat, extend_emit_tuple, extend_emit_array]
+QED
+
+Theorem extend_emit_modular_names[local,simp]:
+  extend_copy_outputs reserved (compile_addmod_names ce rt aty a bty b mty m) /\
+  extend_copy_outputs reserved (compile_mulmod_names ce rt aty a bty b mty m) /\
+  extend_copy_outputs reserved (compile_powmod256_names ce rt aty a bty b)
+Proof
+  rpt conj_tac >> CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
+  pure_rewrite_tac[compile_addmod_names_def, compile_mulmod_names_def,
+                   compile_powmod256_names_def] >> explicit_emit_outputs []
+QED
+
+Theorem extend_emit_expr_body[local]:
+  (!env aty e r. extend_copy_outputs r (cfn env aty e)) /\
+  (!rt bi args r. e = Builtin rt bi args ==> extend_copy_outputs r (bfn ce rt ty bi args)) /\
+  (!vt tb rt args r. e = TypeBuiltin vt tb rt args ==>
+     extend_copy_outputs r (tfn ce vt ty tb rt args)) ==>
+  extend_copy_outputs reserved (compile_expr_body cfn bfn tfn ce ty e)
+Proof
+  Cases_on `e` >> simp[] >> strip_tac >>
+  all_tac >~ [`compile_expr_body _ _ _ _ _ (IfExp _ _ _ _)`] >-
+    (irule extend_emit_ifexp >> simp[extend_emit_lower_value]) >>
+  all_tac >~ [`compile_expr_body _ _ _ _ _ (Builtin _ bi args)`] >-
+    (Cases_on `exprSimHypsDefs$names_builtin bi args`
+     >- (qpat_x_assum `exprSimHypsDefs$names_builtin _ _` mp_tac >>
+         map_every qid_spec_tac [`args`, `bi`] >>
+         recInduct exprSimHypsDefsTheory.names_builtin_ind >>
+         simp[exprSimHypsDefsTheory.names_builtin_def] >>
+         rpt strip_tac >> CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
+         pure_rewrite_tac[compile_expr_body_def] >> simp[SF ETA_ss]) >>
+     rename1 `Builtin rt bi args` >>
+     `compile_expr_body cfn bfn tfn ce ty (Builtin rt bi args) = bfn ce rt ty bi args` by
+       simp[FUN_EQ_THM, exprSimHypsDefsTheory.compile_expr_body_builtin_dispatch] >> simp[]) >>
+  CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV[GSYM ETA_AX])) >>
+  pure_rewrite_tac[compile_expr_body_def] >>
+  explicit_emit_outputs [vyperASTTheory.expr_type_def, extend_emit_subscript, extend_emit_attr,
+                         extend_emit_struct, extend_emit_call, extend_emit_get_target]
+QED
+
+Theorem extend_emit_compile_expr_at[local]:
+  (!ce ty e st reserved. EVERY (not_fresh_at st) reserved ==>
+     extend_copy_output_frame reserved st (SND (compile_expr ce ty e st))) /\
+  (!ce rt ty bi args st reserved. EVERY (not_fresh_at st) reserved ==>
+     extend_copy_output_frame reserved st (SND (compile_builtin_dispatch ce rt ty bi args st))) /\
+  (!ce vt ty tb rt args st reserved. EVERY (not_fresh_at st) reserved ==>
+     extend_copy_output_frame reserved st
+       (SND (compile_type_builtin_dispatch ce vt ty tb rt args st)))
+Proof
+  ho_match_mp_tac compile_expr_ind >>
+  rpt conj_tac >> rpt gen_tac >> strip_tac >> rpt strip_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_expr_raw_def] >>
+  PURE_REWRITE_TAC [COND_CLAUSES] >>
+  CONV_TAC (DEPTH_CONV ETA_CONV) >>
+  FIRST (map (irule o REWRITE_RULE [extend_copy_outputs_def])
+    [extend_emit_expr_body, extend_emit_builtin, extend_emit_type_builtin]) >>
+  simp[] >> rpt strip_tac >>
+  PURE_REWRITE_TAC [exprCallBoundsTheory.expr_child_callback_def,
+                    exprCallBoundsTheory.builtin_child_callback_def,
+                    exprCallBoundsTheory.type_child_callback_def] >>
+  fs[extend_copy_outputs_def] >> IF_CASES_TAC >>
+  simp[exprCallBoundsTheory.invalid_expr_call_def, pairTheory.ELIM_UNCURRY,
+       REWRITE_RULE [extend_copy_outputs_def] extend_copy_outputs_instruction] >>
+  first_assum irule >> simp[]
+QED
+
+Theorem extend_emit_compile_expr:
+  (!ce ty e reserved. extend_copy_outputs reserved (compile_expr ce ty e)) /\
+  (!ce rt ty bi args reserved.
+     extend_copy_outputs reserved (compile_builtin_dispatch ce rt ty bi args)) /\
+  (!ce vt ty tb rt args reserved.
+     extend_copy_outputs reserved (compile_type_builtin_dispatch ce vt ty tb rt args))
+Proof
+  simp[extend_copy_outputs_def, extend_emit_compile_expr_at]
 QED
