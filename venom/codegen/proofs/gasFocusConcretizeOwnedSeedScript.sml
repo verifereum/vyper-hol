@@ -59,7 +59,7 @@ QED
 Theorem ptr_source_owned_read_seed:
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   EVERY wf_function C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
-  EVERY ssa_form C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   d <= LENGTH a.po_stack /\ EL (LENGTH a.po_stack - d) tokens = token /\
   FLOOKUP TG v = SOME (token,aid) /\ MEM (Var v) a.po_inst.inst_operands /\
@@ -80,7 +80,7 @@ QED
 Theorem ptr_source_owned_use_seed:
   ptr_source_ownership vs C h a tokens registry births PT TG saved /\
   EVERY wf_function C.ctx_functions /\ EVERY all_reachable C.ctx_functions /\
-  EVERY ssa_form C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  EVERY pre_fmp_syntax_ok C.ctx_functions /\ EVERY ssa_form C.ctx_functions /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
   EVERY fn_inst_wf C.ctx_functions /\ EVERY (\f. EVERY inst_wf (fn_insts f)) C.ctx_functions /\
   d <= LENGTH a.po_stack /\ EL (LENGTH a.po_stack - d) tokens = token /\
   FLOOKUP TG v = SOME (token,aid) /\ MEM (Var v) a.po_inst.inst_operands ==>

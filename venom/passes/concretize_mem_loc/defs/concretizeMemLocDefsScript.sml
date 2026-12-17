@@ -94,6 +94,14 @@ QED
    Helpers: memory read/write queries for MemLiveness
    ========================================================================= *)
 
+Theorem o_f_FUPDATE_compute[compute] = finite_mapTheory.o_f_FUPDATE
+
+(* Pinned mem_liveness.py:66–68,152–159 keeps static bases for liveness and escapes. *)
+Definition ml_static_ptrs_def:
+  ml_static_ptrs dfg (bpr : bp_result) =
+    FILTER (\p. ~allocation_is_dynamic dfg (ptr_base p)) o_f bpr
+End
+
 (* The canonical liveness analysis uses sorted allocation sets for smerge. *)
 Definition find_base_allocas_def:
   find_base_allocas (bpr : bp_result) op =
@@ -339,10 +347,8 @@ End
 
 (* ===== Compute livesets from liveat ∩ used ===== *)
 
-(* Python BasePtrAnalysis.escaping_allocations: the allocations a pointer
-   escaping SSA tracking may point into.  Python's MemLiveness keeps only the
-   static ones; this base-pointer analysis only tracks ALLOCA pointers, so
-   every allocation it reports is static. *)
+(* Pinned BasePtrAnalysis.escaping_allocations collects bases of escaping
+   operands. The layout callers supply the static pointer map. *)
 Definition ml_escaped_allocas_def:
   ml_escaped_allocas bpr fn =
     FOLDL (smerge alloc_to) []
@@ -865,6 +871,7 @@ Definition compute_alloc_map_fuel_def:
   compute_alloc_map_fuel fuel fn bpr mems_used live_pallocas cfg
                          (pre_allocated : (allocation, num) fmap)
                          (global_reserved : (num # num) list) =
+    let bpr = ml_static_ptrs (dfg_build_function fn) bpr in
     let alloca_sz = get_alloca_size fn in
     let alloca_sz_opt = \a. let sz = alloca_sz a in
                             if sz = 0 then NONE else SOME sz in
@@ -930,7 +937,7 @@ Definition context_mem_livesets_def:
   context_mem_livesets fuel ctx fn bpr cfg =
     let imports = imported_mems_used ctx fn in
     let sizes = context_alloca_size fn imports in
-    mem_liveness_analyze_fuel fuel bpr
+    mem_liveness_analyze_fuel fuel (ml_static_ptrs (dfg_build_function fn) bpr)
       (* Metadata preserves allocation order; the analysis consumes ordered sets. *)
       (\name. incr_ssort alloc_to (MAP FST (callee_mems_used ctx name)))
       (\a. let sz = sizes a in if sz = 0 then NONE else SOME sz)
@@ -957,7 +964,8 @@ Definition compute_alloc_map_fuel_in_context_def:
     let alloca_sz = get_alloca_size fn in
     let imports = imported_mems_used ctx fn in
     let ls = context_mem_livesets fuel ctx fn bpr cfg in
-    let raw = ml_ordered_keys fuel bpr
+    let sbpr = ml_static_ptrs (dfg_build_function fn) bpr in
+    let raw = ml_ordered_keys fuel sbpr
       (\name. MAP FST (callee_mems_used ctx name))
       (\a. let sz = context_alloca_size fn imports a in
              if sz = 0 then NONE else SOME sz) [] cfg fn in
@@ -965,7 +973,7 @@ Definition compute_alloc_map_fuel_in_context_def:
     let pre_allocated_dom = FDOM pre_allocated in
     let already = FILTER (\(alloc, _). alloc IN pre_allocated_dom) items in
     let to_alloc = FILTER (\(alloc, _). alloc NOTIN pre_allocated_dom) items in
-    let key = o1_alloc_order_key fn (ml_escaped_allocas bpr fn) in
+    let key = o1_alloc_order_key fn (ml_escaped_allocas sbpr fn) in
     let sorted = sort_alloc_liveset_items key to_alloc in
     let already_info = MAP (\(alloc, live).
       let pos = case FLOOKUP pre_allocated alloc of

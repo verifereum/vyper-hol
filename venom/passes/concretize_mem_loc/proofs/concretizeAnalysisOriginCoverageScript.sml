@@ -4,7 +4,7 @@ Ancestors
   concretizeAnalysisCoverage concretizeAnalysisBaseModel singleWriterScan
   concretizeAnalysisBoundary basePtrDefs concretizeMemLocDefs
   frameOriginReachable frameOriginUpdates ptrDiscipline venomWf venomInst
-  relation list pred_set
+  relation list pred_set fmpRestoreCheck
 
 Theorem bp_descriptor_stream_subset:
   set is SUBSET set js ==>
@@ -44,11 +44,13 @@ Proof
   `set (bp_descriptor_stream (fn_insts fn)) SUBSET
    set (bp_descriptor_stream (bp_scan_insts fn order))` by
     (irule bp_descriptor_stream_subset >> simp[SUBSET_DEF]) >>
-  metis_tac[sw_seed_mono, sw_path_mono]
+  qexists `x` >> conj_tac
+  >- (simp[sw_seed_def, bp_descriptor_stream_member] >> metis_tac[]) >>
+  metis_tac[sw_path_mono]
 QED
 
 Theorem bp_flow_production_coverage:
-  fn_ptr_ok P fn /\ ssa_form fn /\
+  fn_ptr_ok P fn /\ pre_fmp_syntax_ok fn /\ ssa_form fn /\
   (!i. MEM i (fn_insts fn) ==> MEM i (bp_scan_insts fn cfg.cfg_dfs_pre)) /\
   bp_flow fn aid v ==>
   Allocation aid IN bp_bases (bp_analyze_fuel (concretize_memloc_fuel fn) cfg fn) v
@@ -60,7 +62,7 @@ QED
 Theorem origin_frame_current_base_coverage:
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
   EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
-  ssa_form fn /\
+  pre_fmp_syntax_ok fn /\ ssa_form fn /\
   (!i. MEM i (fn_insts fn) ==> MEM i (bp_scan_insts fn cfg.cfg_dfs_pre)) /\
   FLOOKUP om v = SOME (OriginLocal aid,site) ==>
   Allocation aid IN bp_bases (bp_analyze_fuel (concretize_memloc_fuel fn) cfg fn) v
@@ -75,7 +77,8 @@ QED
 Theorem origin_frame_saved_base_coverage:
   origin_frame_reachable vs0 ctx stk PG G tn fn inst s oms om /\
   EVERY (fn_ptr_ok P) ctx.ctx_functions /\ EVERY wf_function ctx.ctx_functions /\
-  n < LENGTH stk /\ ssa_form (EL n stk).cf_fn /\
+  n < LENGTH stk /\ pre_fmp_syntax_ok (EL n stk).cf_fn /\
+  ssa_form (EL n stk).cf_fn /\
   (!i. MEM i (fn_insts (EL n stk).cf_fn) ==>
        MEM i (bp_scan_insts (EL n stk).cf_fn cfg.cfg_dfs_pre)) /\
   FLOOKUP (EL n oms) v = SOME (OriginLocal aid,site) ==>
