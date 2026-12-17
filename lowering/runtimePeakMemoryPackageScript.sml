@@ -1759,7 +1759,7 @@ Proof
   rpt strip_tac >> irule runtime_region_internal_body >> simp[]
 QED
 
-Theorem runtime_finish_region_package[local]:
+Theorem runtime_finish_certified_package[local]:
   peak_target_region_step w a p (initial_compile_state "__entry") mid /\
   (!k. k IN a ==> isPREFIX "fn_" k) /\
   (!k. k IN p ==> isPREFIX "fn_" k) /\
@@ -1768,10 +1768,17 @@ Theorem runtime_finish_region_package[local]:
   EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
       !s. compile_state_ok s ==>
           peak_target_region_step w {} {} s
-            (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) ints /\
+            (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s)) /\
+          cert s (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) ints /\
+  (!fn. fn.fn_blocks = all_blocks mid ==> property fn) /\
+  (!a b seg. compile_state_ok a /\ a.cs_current_insts = [] /\
+    EVERY (\i. EVERY (\k. k NOTIN compiler_labels_future a.cs_next_label)
+      (extend_window_targets i)) (state_insts a) /\ cert a b /\
+    all_blocks b = REVERSE a.cs_blocks ++ seg /\ seg <> [] /\
+    (HD seg).bb_label = a.cs_current_bb ==> !fn. fn.fn_blocks = seg ==> property fn) /\
   extract_context_with_internals "__entry" ints fin = SOME (ctx,data) /\
   lowering_context_ok ctx ==>
-  !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows w fn
+  !fn. MEM fn ctx.ctx_functions ==> property fn
 Proof
   strip_tac >>
   `ALL_DISTINCT (MAP FST (internal_fn_descriptors ints))` by
@@ -1815,7 +1822,8 @@ Proof
      simp[label_external_def, bound_labels_def, all_blocks_def,
           initial_compile_state_def, MAP_APPEND, MAP_REVERSE]) >>
   `compile_state_ok mid` by fs[peak_target_region_step_def, peak_target_emit_step_def] >>
-  drule_all runtime_internal_region_segments >> strip_tac >>
+  drule_all (BETA_RULE (Q.INST [`segment_ok` |-> `\seg. !fn. fn.fn_blocks = seg ==> property fn`]
+     runtime_internal_certified_segments)) >> strip_tac >>
   `EVERY (\d. ~isPREFIX "@" (FST d) /\
        ~MEM (FST d) (MAP (\bb. bb.bb_label) (all_blocks mid))) (internal_fn_descriptors ints)` by
     (simp_tac bool_ss [EVERY_MEM] >> rpt strip_tac
@@ -1828,17 +1836,39 @@ Proof
     (drule_at (Pat `extract_context_with_internals _ _ _ = SOME _`)
        (Q.INST [`tail_label_ok` |-> `isPREFIX "@"`] runtime_extract_region_segments) >>
      rpt gen_tac >> disch_then (qspecl_then [`segs`,`all_blocks mid`] mp_tac) >> simp[]) >>
-  rpt strip_tac >>
-  qpat_assum `!fn. MEM fn ctx.ctx_functions ==> _` drule >> strip_tac
-  >- (irule runtime_region_step_slice_windows >>
-      qexistsl_tac [`initial_compile_state "__entry"`,`a`,`mid`,`p`] >>
-      `cs_extends (initial_compile_state "__entry") mid` by
-        fs[peak_target_region_step_def, peak_target_emit_step_def] >>
-      drule cs_extends_block_stream >>
-      simp[initial_compile_state_def, compile_state_ok_def, bound_labels_def,
-           DISJOINT_ALT, state_insts_def, all_blocks_def, runtime_initial_entry_fresh] >>
-      strip_tac >> simp[]) >>
   fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem runtime_finish_region_package[local]:
+  peak_target_region_step w a p (initial_compile_state "__entry") mid /\
+  (!k. k IN a ==> isPREFIX "fn_" k) /\
+  (!k. k IN p ==> isPREFIX "fn_" k) /\
+  compile_internal_fn_bodies ints mid = (r,fin) /\
+  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (\(lbl,ce,ps,buf,nr,key,tr,vw,ctor,im,fbody,rt).
+      !s. compile_state_ok s ==>
+          peak_target_region_step w {} {} s
+            (SND (compile_internal_function ce ps buf nr key tr vw ctor im fbody rt s))) ints /\
+  extract_context_with_internals "__entry" ints fin = SOME (ctx,data) /\
+  lowering_context_ok ctx ==>
+  !fn. MEM fn ctx.ctx_functions ==> function_dalloca_windows w fn
+Proof
+  rpt strip_tac >>
+  irule (BETA_RULE (Q.INST [`property` |-> `function_dalloca_windows w`,
+    `cert` |-> `\a b. peak_target_region_step w {} {} a b`] runtime_finish_certified_package)) >>
+  conj_tac
+  >- (rpt strip_tac >> irule runtime_region_step_slice_windows >>
+      goal_assum (drule_at (Pat `peak_target_region_step _ _ _ _ _`)) >> simp[]) >>
+  qexistsl_tac [`a`,`ctx`,`data`,`fin`,`ints`,`mid`,`p`,`r`] >> simp[] >>
+  rpt strip_tac >> irule runtime_region_step_slice_windows >>
+  qexistsl_tac [`initial_compile_state "__entry"`,`a`,`mid`,`p`] >>
+  `cs_extends (initial_compile_state "__entry") mid` by
+    fs[peak_target_region_step_def, peak_target_emit_step_def] >>
+  drule cs_extends_block_stream >>
+  simp[initial_compile_state_def, compile_state_ok_def, bound_labels_def,
+       DISJOINT_ALT, state_insts_def, all_blocks_def, runtime_initial_entry_fresh] >>
+  strip_tac >> simp[] >>
+  metis_tac[runtime_entry_label_namespaces, runtime_future_label_prefix]
 QED
 
 Theorem runtime_external_selector_labels[local]:
@@ -2562,9 +2592,11 @@ val [runtime_decode_bind, runtime_decode_ignore] = CONJUNCTS peak_stmt_decode_bi
 fun runtime_decode_tac facts special =
   rpt (FIRST (special @ [
     CHANGED_TAC (simp ([LET_THM, SF ETA_ss, GSYM comp_bind_def, peak_stmt_decode_emit,
-      peak_extend_window_targets_mk_inst, DELETE_INSERT] @ facts)),
-    conj_tac, gen_tac, disch_tac,
-    first_assum (fn th => irule th >> NO_TAC),
+      peak_extend_window_targets_mk_inst, venomStateTheory.get_label_def, DELETE_INSERT] @ facts)),
+    irule (cj 3 peak_stmt_decode_emit) >>
+      simp[peak_extend_window_targets_mk_inst, venomStateTheory.get_label_def],
+    conj_tac, gen_tac, DISCH_THEN strip_assume_tac,
+    first_assum (fn th => irule th >> simp facts >> NO_TAC),
     irule peak_stmt_decode_fresh_label >> BETA_TAC,
     irule peak_stmt_decode_fresh_var >> BETA_TAC,
     irule peak_stmt_decode_block >> BETA_TAC, irule peak_stmt_decode_block_ignore,
@@ -2655,4 +2687,473 @@ Theorem runtime_decode_internal_body:
 Proof
   strip_tac >> simp[compile_internal_function_def, fragFuelTheory.comp_bind_return] >>
   runtime_decode_tac [] [irule runtime_decode_materialize_bind >> BETA_TAC >> simp[]]
+QED
+
+Theorem runtime_decode_selector_checks[local,simp]:
+  !sels t p. EVERY (\row. SND row IN t) sels ==>
+    peak_stmt_decode reserved t p (compile_selector_checks method sels)
+Proof
+  Induct >> simp[compile_selector_checks_def] >>
+  gen_tac >> PairCases_on `h` >> simp[Once compile_selector_checks_def] >>
+  runtime_decode_tac [EVERY_MEM] []
+QED
+
+Theorem runtime_decode_linear_dispatch[local,simp]:
+  fb IN t /\ EVERY (\row. SND row IN t) sels ==>
+  peak_stmt_decode reserved t p (compile_selector_dispatch_linear sels fb)
+Proof
+  strip_tac >> simp[compile_selector_dispatch_linear_def] >>
+  runtime_decode_tac [EVERY_MEM] [] >>
+  irule runtime_decode_selector_checks >> fs[EVERY_MEM] >> metis_tac[]
+QED
+
+Theorem runtime_decode_entry_checks[local,simp]:
+  peak_stmt_decode reserved t p (compile_entry_checks cds pay)
+Proof
+  simp[compile_entry_checks_def] >> runtime_decode_tac [] []
+QED
+
+Theorem runtime_decode_external_entries[local]:
+  !exts t p. ALL_DISTINCT (MAP FST exts) /\ set (MAP FST exts) SUBSET t /\ set (MAP FST exts) SUBSET p /\
+    EVERY (\(k,ce,args,cds,pay,nr,key,tr,vw,ss,rt). ce.ce_ctor_exit_label = NONE) exts ==>
+    peak_stmt_decode reserved t p (compile_external_fn_bodies exts)
+Proof
+  Induct >> simp[compile_external_fn_bodies_def] >>
+  gen_tac >> PairCases_on `h` >> simp[Once compile_external_fn_bodies_def, INSERT_SUBSET] >>
+  runtime_decode_tac [INSERT_SUBSET, SUBSET_DEF, DELETE_NON_ELEMENT_RWT] []
+QED
+
+Theorem runtime_decode_fallback_case[local]:
+  (case fb of NONE => T | SOME (ce,pay,nr,key,trans,view,fbody,rt) =>
+    ce.ce_ctor_exit_label = NONE) ==>
+  peak_stmt_decode reserved t p
+    (case fb of NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+      | SOME (ce,pay,nr,key,trans,view,fbody,rt) =>
+          compile_fallback_body ce pay nr key trans view fbody rt)
+Proof
+  Cases_on `fb` >> simp[peak_stmt_decode_emit, peak_extend_window_targets_mk_inst] >>
+  PairCases_on `x` >> simp[]
+QED
+
+Theorem runtime_decode_fallback_after[local]:
+  k IN t /\ k NOTIN p /\ peak_stmt_decode reserved t p m /\
+  (case fb of NONE => T | SOME (ce,pay,nr,key,trans,view,fbody,rt) =>
+    ce.ce_ctor_exit_label = NONE) ==>
+  peak_stmt_decode reserved t (k INSERT p)
+    (comp_ignore_bind m
+      (comp_ignore_bind (new_block k)
+        (case fb of NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+         | SOME (ce,pay,nr,key,trans,view,fbody,rt) =>
+              compile_fallback_body ce pay nr key trans view fbody rt)))
+Proof
+  strip_tac >> simp[Once comp_ignore_bind_def] >>
+  once_rewrite_tac[INSERT_SING_UNION] >> once_rewrite_tac[UNION_COMM] >>
+  irule peak_stmt_decode_partition >> simp[DISJOINT_ALT] >>
+  qexists_tac `K T` >> simp[] >>
+  irule peak_stmt_decode_block_ignore >> simp[runtime_decode_fallback_case]
+QED
+
+Theorem runtime_decode_ordinary_prefix[local]:
+  ALL_DISTINCT (MAP FST exts) /\ set (MAP FST exts) SUBSET t /\
+  EVERY (\row. SND row IN t) lsels /\
+  EVERY (\(k,ce,args,cds,pay,nr,nkey,tr,vw,ss,rt). ce.ce_ctor_exit_label = NONE) exts /\
+  (case fb of NONE => T | SOME (ce,pay,nr,nkey,tr,vw,ss,rt) =>
+    ce.ce_ctor_exit_label = NONE) ==>
+  peak_stmt_decode reserved t (set (MAP FST exts))
+    (comp_bind (fresh_label "fallback") (\k.
+       comp_ignore_bind (compile_selector_dispatch_linear lsels k)
+         (comp_ignore_bind (compile_external_fn_bodies exts)
+           (comp_ignore_bind (new_block k)
+             (case fb of NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+              | SOME (ce,pay,nr,nkey,tr,vw,ss,rt) =>
+                   compile_fallback_body ce pay nr nkey tr vw ss rt)))))
+Proof
+  strip_tac >> irule peak_stmt_decode_fresh_label >> rpt strip_tac >> BETA_TAC >>
+  irule runtime_decode_ignore >> simp[] >>
+  conj_tac
+  >- (irule runtime_decode_linear_dispatch >> fs[EVERY_MEM] >> metis_tac[]) >>
+  irule runtime_decode_fallback_after >> simp[] >>
+  irule runtime_decode_external_entries >> fs[SUBSET_DEF] >> metis_tac[]
+QED
+
+Theorem runtime_decode_initial_slice:
+  lbl NOTIN compiler_labels_future 0 /\
+  peak_decode_region_step [] t (initial_compile_state lbl) mid /\
+  (!k. k IN t ==> k NOTIN compiler_labels_future 0) /\
+  fn.fn_blocks = all_blocks mid ==>
+  function_decode_windows fn
+Proof
+  strip_tac >>
+  `cs_extends (initial_compile_state lbl) mid` by
+    fs[peak_decode_region_step_def, peak_target_emit_step_def] >>
+  drule cs_extends_block_stream >> strip_tac >>
+  irule runtime_decode_region_slice_windows >>
+  qexistsl_tac [`initial_compile_state lbl`,`t`,`mid`,`all_blocks mid`] >>
+  fs[initial_compile_state_def, compile_state_ok_def, bound_labels_def,
+     DISJOINT_ALT, state_insts_def, all_blocks_def]
+QED
+
+Theorem runtime_decode_finish[local]:
+  peak_target_region_step (\chunk k. T) a p (initial_compile_state "__entry") mid /\
+  peak_decode_region_step [] a (initial_compile_state "__entry") mid /\
+  (!k. k IN a ==> isPREFIX "fn_" k) /\ (!k. k IN p ==> isPREFIX "fn_" k) /\
+  compile_internal_fn_bodies ints mid = (r,fin) /\
+  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (\(k,ce,ps,buf,nr,key,tr,vw,ctor,im,ss,rt). ce.ce_ctor_exit_label = NONE) ints /\
+  extract_context_with_internals "__entry" ints fin = SOME (ctx,data) /\
+  lowering_context_ok ctx ==>
+  !fn. MEM fn ctx.ctx_functions ==> function_decode_windows fn
+Proof
+  rpt strip_tac >>
+  irule (BETA_RULE (Q.INST [`property` |-> `function_decode_windows`,
+    `cert` |-> `peak_decode_region_step [] {}`] runtime_finish_certified_package)) >>
+  conj_tac
+  >- (rpt strip_tac >> irule runtime_decode_region_slice_windows >> metis_tac[NOT_IN_EMPTY]) >>
+  qexistsl_tac [`a`,`ctx`,`data`,`fin`,`ints`,`mid`,`p`,`r`,`\chunk k. T`] >>
+  simp[] >> conj_tac
+  >- (rpt strip_tac >> irule runtime_decode_initial_slice >>
+      qexistsl_tac [`"__entry"`,`mid`,`a`] >>
+      simp[runtime_initial_entry_fresh] >>
+      metis_tac[runtime_entry_label_namespaces, runtime_future_label_prefix]) >>
+  simp_tac bool_ss [EVERY_MEM] >> qx_gen_tac `pkg` >> PairCases_on `pkg` >>
+  simp[] >> rpt strip_tac >>
+  qpat_assum `EVERY (\(_,ce,_,_,_,_,_,_,_,_,_,_). _) ints`
+    (mp_tac o SIMP_RULE bool_ss [EVERY_MEM]) >>
+  disch_then (qspec_then `(pkg0,pkg1,pkg2,pkg3,pkg4,pkg5,pkg6,pkg7,pkg8,pkg9,pkg10,pkg11)` mp_tac) >>
+  simp[] >>
+  disch_then (mp_tac o MATCH_MP (Q.INST [
+    `reserved` |-> `[]`,`t` |-> `{}`,`p` |-> `{}`,
+    `params` |-> `pkg2`,`buf` |-> `pkg3`,`nr` |-> `pkg4`,`key` |-> `pkg5`,
+    `tr` |-> `pkg6`,`view` |-> `pkg7`,`ctor_mode` |-> `pkg8`,`ilen` |-> `pkg9`,
+    `fbody` |-> `pkg10`,`ret` |-> `pkg11`] runtime_decode_internal_body)) >>
+  simp[peak_stmt_decode_closed]
+QED
+
+Theorem runtime_decode_create_kwargs[local,simp]:
+  !specs ce p. peak_stmt_decode reserved t p (compile_create_kwarg_allocas ce specs)
+Proof
+  Induct >> simp[compile_create_kwarg_allocas_def] >>
+  gen_tac >> PairCases_on `h` >> simp[compile_create_kwarg_allocas_def] >>
+  runtime_decode_tac [] []
+QED
+
+Theorem runtime_decode_init_kwargs[local,simp]:
+  !vars ce off n hi p. peak_stmt_decode reserved t p (compile_init_kwargs ce vars off n hi)
+Proof
+  Induct >> simp[compile_init_kwargs_def] >>
+  gen_tac >> PairCases_on `h` >> simp[Once compile_init_kwargs_def] >>
+  runtime_decode_tac [] []
+QED
+
+Theorem runtime_decode_entry_kwargs[local,simp]:
+  k IN t ==> peak_stmt_decode reserved t p (compile_entry_point_kwargs ce vars off n k)
+Proof
+  simp[compile_entry_point_kwargs_def] >> runtime_decode_tac [] []
+QED
+
+Theorem runtime_decode_group_entries[local]:
+  !entries t p. common.ec_common_label IN t /\
+    ALL_DISTINCT (MAP (\(_,k,_,_). k) entries) /\
+    set (MAP (\(_,k,_,_). k) entries) SUBSET t /\
+    set (MAP (\(_,k,_,_). k) entries) SUBSET p ==>
+    peak_stmt_decode reserved t p (compile_group_entries method entries common vars off)
+Proof
+  Induct >> simp[compile_group_entries_def] >>
+  gen_tac >> PairCases_on `h` >> simp[Once compile_group_entries_def, INSERT_SUBSET] >>
+  runtime_decode_tac [INSERT_SUBSET, SUBSET_DEF, DELETE_NON_ELEMENT_RWT] [] >> gvs[] >>
+  first_x_assum irule >> simp[SUBSET_DEF, IN_DELETE] >> IF_CASES_TAC >> gvs[IN_DELETE] >> metis_tac[]
+QED
+
+Theorem runtime_decode_ordinary_cut[local]:
+  compile_generate_runtime sels exts ints fb Linear 0 0 [] info
+    (initial_compile_state "__entry") = ((),fin) /\
+  ALL_DISTINCT (MAP FST exts) /\ (!k. k IN set (MAP FST exts) ==> isPREFIX "fn_" k) /\
+  EVERY (\(sel,k,z). k IN set (MAP FST exts)) sels /\
+  EVERY (\(k,ce,args,cds,pay,nr,key,tr,vw,ss,rt). ce.ce_ctor_exit_label = NONE) exts /\
+  (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,ss,rt) =>
+    ce.ce_ctor_exit_label = NONE) ==>
+  ?mid r. peak_target_region_step (\chunk k. T) (set (MAP FST exts)) (set (MAP FST exts))
+           (initial_compile_state "__entry") mid /\
+          peak_decode_region_step [] (set (MAP FST exts)) (initial_compile_state "__entry") mid /\
+          compile_internal_fn_bodies ints mid = (r,fin)
+Proof
+  simp_tac bool_ss [fragFuelRuntimeTheory.compile_generate_runtime_linear_split] >> strip_tac >>
+  qpat_x_assum `comp_ignore_bind _ _ _ = _` mp_tac >>
+  once_rewrite_tac[comp_ignore_bind_def] >> once_rewrite_tac[comp_bind_def] >>
+  simp[pairTheory.UNCURRY] >> strip_tac >> qmatch_asmsub_abbrev_tac `comp_bind _ _ mid` >>
+  `compile_state_ok (initial_compile_state "__entry") /\
+    (!k. MEM k (MAP FST exts) ==> label_external (initial_compile_state "__entry") k)` by
+    (conj_tac >- simp[compile_state_ok_def, initial_compile_state_def, bound_labels_def,
+       DISJOINT_ALT, runtime_initial_entry_fresh] >>
+     rpt strip_tac >> irule runtime_initial_external >> fs[]) >>
+  `peak_target_region_step (\chunk k. T) (set (MAP FST exts)) (set (MAP FST exts))
+       (initial_compile_state "__entry") mid /\
+   peak_decode_region_step [] (set (MAP FST exts)) (initial_compile_state "__entry") mid` by
+    (mp_tac (Q.INST [`t` |-> `set (MAP FST exts)`,`reserved` |-> `[]`,
+         `lsels` |-> `MAP (\(sel,lbl,z). (sel,lbl)) (sels:(num # string # bool) list)`]
+       runtime_decode_ordinary_prefix) >>
+     simp[EVERY_MAP, pairTheory.LAMBDA_PROD] >>
+     disch_then (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO] (Q.INST [`a` |-> `initial_compile_state "__entry"`] peak_stmt_decode_apply))) >>
+     Cases_on `fb` >> simp[Abbr `mid`] >> PairCases_on `x` >> simp[]) >>
+  qexists_tac `mid` >> simp[] >>
+  qpat_x_assum `comp_bind _ _ mid = _` mp_tac >>
+  simp[comp_bind_def, comp_return_def, pairTheory.UNCURRY] >>
+  Cases_on `compile_internal_fn_bodies ints mid` >> simp[]
+QED
+
+Theorem runtime_decode_partition_ignore[local]:
+  DISJOINT p q /\ peak_stmt_decode reserved t p m /\ peak_stmt_decode reserved t q n ==>
+  peak_stmt_decode reserved t (p UNION q) (comp_ignore_bind m n)
+Proof
+  simp[comp_ignore_bind_def] >> strip_tac >>
+  irule peak_stmt_decode_partition >> simp[] >> qexists_tac `K T` >> simp[]
+QED
+
+Theorem runtime_decode_return_post[local]:
+  peak_stmt_decode reserved t p m ==>
+  peak_stmt_decode reserved t p (comp_bind m (\x. comp_return (f x)))
+Proof
+  strip_tac >> irule (REWRITE_RULE [UNION_EMPTY]
+    (Q.INST [`q` |-> `{}`] peak_stmt_decode_partition)) >>
+  simp[] >> qexists_tac `K T` >> simp[]
+QED
+
+Theorem runtime_decode_external_groups[local]:
+  !groups rows method t.
+    LIST_REL (\g row. case g of
+      ExternalSingle (sel,k,z) pkg => SND row = [] /\ k IN t
+    | ExternalDefaults common entries specs off =>
+        SND row = MAP (\(_,k,_,_). k) entries /\ common.ec_common_label IN t) groups rows /\
+    ALL_DISTINCT (FLAT (MAP SND rows)) /\ set (FLAT (MAP SND rows)) SUBSET t ==>
+    peak_stmt_decode reserved t (set (FLAT (MAP SND rows))) (compile_external_groups method groups)
+Proof
+  Induct >- (Cases >> simp[compile_external_groups_def]) >>
+  gen_tac >> Cases >> simp[] >> Cases_on `h` >>
+  simp[LIST_TO_SET_APPEND, ALL_DISTINCT_APPEND, UNION_SUBSET] >>
+  rpt gen_tac >> strip_tac
+  >- (rename1 `ExternalSingle sel pkg` >> PairCases_on `sel` >> fs[] >>
+      simp[compile_external_groups_def] >> irule runtime_decode_ignore >>
+      simp[] >> irule runtime_decode_return_post >> first_x_assum irule >> simp[]) >>
+  simp[compile_external_groups_def] >>
+  irule runtime_decode_bind >> simp[] >>
+  gen_tac >> BETA_TAC >> irule runtime_decode_partition_ignore >>
+  simp[DISJOINT_ALT] >>
+  conj_tac >-
+    (irule runtime_decode_group_entries >> qpat_assum `SND _ = _` (rewrite_tac o single o SYM) >> simp[]) >>
+  irule runtime_decode_return_post >> first_x_assum irule >> simp[]
+QED
+
+Theorem runtime_decode_group_dispatch[local]:
+  fb IN t /\
+  (!method. peak_stmt_decode reserved t p (compile_external_groups method groups)) ==>
+  peak_stmt_decode reserved t p (compile_group_dispatch_linear groups fb)
+Proof
+  strip_tac >>
+  `!u q method. t SUBSET u /\ p SUBSET q ==>
+    peak_stmt_decode reserved u q
+      (comp_bind (compile_external_groups method groups) (\jobs.
+        comp_ignore_bind (emit_inst JMP [Label fb] []) (comp_return jobs)))` by
+    (rpt strip_tac >> irule (REWRITE_RULE [UNION_EMPTY]
+       (Q.INST [`q` |-> `{}`] peak_stmt_decode_partition)) >>
+     simp[] >> conj_tac
+     >- (qexists_tac `K T` >> simp[] >>
+         gen_tac >> irule runtime_decode_ignore >> simp[] >>
+         irule (cj 3 peak_stmt_decode_emit) >> simp[peak_extend_window_targets_mk_inst] >>
+         fs[SUBSET_DEF]) >>
+     irule peak_stmt_decode_mono >> qexistsl_tac [`p`,`t`] >> simp[]) >>
+  simp[compile_group_dispatch_linear_def] >>
+  runtime_decode_tac [SUBSET_DEF, DELETE_NON_ELEMENT_RWT] []
+QED
+
+Theorem runtime_ordinary_package_decode_windows:
+  run_lowering sels exts ints fb policy 0 0 [] info "__entry" = SOME unit /\
+  MAP (FST o SND) sels = MAP FST exts /\
+  EVERY (\p. isPREFIX "fn_" (FST p)) exts /\
+  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (\(k,ce,args,cds,pay,nr,key,tr,vw,ss,rt). ce.ce_ctor_exit_label = NONE) exts /\
+  (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,ss,rt) => ce.ce_ctor_exit_label = NONE) /\
+  EVERY (\(k,ce,ps,buf,nr,key,tr,vw,ctor,im,ss,rt). ce.ce_ctor_exit_label = NONE) ints ==>
+  !fn. MEM fn unit.cu_context.ctx_functions ==> function_decode_windows fn
+Proof
+  strip_tac >>
+  `EVERY (\(sel,k,z). isPREFIX "fn_" k) sels` by
+    (qpat_assum `MAP _ sels = MAP _ exts` (mp_tac o AP_TERM ``EVERY (isPREFIX "fn_")``) >>
+     simp[EVERY_MAP, combinTheory.o_DEF, pairTheory.LAMBDA_PROD]) >>
+  `ALL_DISTINCT (MAP FST exts)` by
+    (irule runtime_ordinary_package_labels_distinct >>
+     fs[internal_label_ok_def] >> metis_tac[]) >>
+  drule runtime_ordinary_run_result >> strip_tac >>
+  `!k. MEM k (MAP FST exts) ==> isPREFIX "fn_" k` by
+    (simp[MEM_MAP] >> fs[EVERY_MEM] >> metis_tac[]) >>
+  `EVERY (\(sel,k,z). MEM k (MAP FST exts)) sels` by
+    (qpat_assum `MAP _ sels = MAP _ exts` (SUBST1_TAC o SYM) >>
+     simp[EVERY_MEM, MEM_MAP, pairTheory.FORALL_PROD, combinTheory.o_DEF] >>
+     rpt strip_tac >> goal_assum (drule_at Any) >> simp[]) >>
+  drule runtime_decode_ordinary_cut >> simp[] >> strip_tac >>
+  rpt strip_tac >> irule runtime_decode_finish >>
+  qexistsl_tac [`set (MAP FST exts)`,`unit.cu_context`,`data`,`fin`,`ints`,`mid`,`set (MAP FST exts)`,`r`] >>
+  simp[]
+QED
+
+Definition runtime_decode_job_label_def[local]:
+  runtime_decode_job_label job l <=>
+    case job of
+      ExternalLegacyJob (k,ce,args,cds,pay,nr,key,tr,vw,ss,rt) =>
+        k = l /\ ce.ce_ctor_exit_label = NONE
+    | ExternalCommonJob c vars =>
+        c.ec_common_label = l /\ c.ec_env.ce_ctor_exit_label = NONE
+End
+
+Theorem runtime_decode_jobs[local]:
+  !jobs ls t. ALL_DISTINCT ls /\ set ls SUBSET t /\
+    LIST_REL runtime_decode_job_label jobs ls ==>
+    peak_stmt_decode reserved t (set ls) (compile_external_jobs jobs)
+Proof
+  Induct >- (Cases >> simp[compile_external_jobs_def]) >>
+  gen_tac >> Cases >> simp[] >> Cases_on `h`
+  >- (rename1 `ExternalLegacyJob pkg` >> PairCases_on `pkg` >>
+      simp[Once compile_external_jobs_def, INSERT_SUBSET, runtime_decode_job_label_def] >>
+      rpt strip_tac >> once_rewrite_tac[INSERT_SING_UNION] >>
+      irule runtime_decode_partition_ignore >> simp[DISJOINT_ALT] >>
+      rename1 `pkg0 = label` >> gvs[] >>
+      match_mp_tac (SIMP_RULE (srw_ss()) []
+        (Q.SPEC `[(label,pkg1,pkg2,pkg3,pkg4,pkg5,pkg6,pkg7,pkg8,pkg9,pkg10)]`
+          runtime_decode_external_entries)) >> simp[]) >>
+  simp[Once compile_external_jobs_def, INSERT_SUBSET, runtime_decode_job_label_def] >>
+  runtime_decode_tac [DELETE_NON_ELEMENT_RWT, SUBSET_DEF] []
+QED
+
+Theorem runtime_decode_grouped_prefix[local]:
+  DISJOINT p q /\
+  (!u k. t SUBSET u /\ k IN u ==>
+    peak_stmt_decode reserved u p (compile_group_dispatch_linear groups k)) /\
+  (!k a. LIST_REL runtime_decode_job_label
+    (FST (compile_group_dispatch_linear groups k a)) ls) /\
+  q = set ls /\ ALL_DISTINCT ls /\ q SUBSET t /\
+  (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,ss,rt) => ce.ce_ctor_exit_label = NONE) ==>
+  peak_stmt_decode reserved t (p UNION q)
+    (comp_bind (fresh_label "fallback") (\k.
+       comp_bind (compile_group_dispatch_linear groups k) (\jobs.
+         comp_ignore_bind (compile_external_jobs jobs)
+           (comp_ignore_bind (new_block k)
+             (case fb of NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+              | SOME (ce,pay,nr,key,tr,vw,ss,rt) =>
+                   compile_fallback_body ce pay nr key tr vw ss rt)))))
+Proof
+  strip_tac >> irule peak_stmt_decode_fresh_label >> rpt strip_tac >> BETA_TAC >>
+  `l INSERT (p UNION q) = p UNION (l INSERT q)` by (simp[EXTENSION] >> metis_tac[]) >>
+  pop_assum SUBST1_TAC >>
+  irule peak_stmt_decode_partition >>
+  simp[DISJOINT_ALT, SUBSET_DEF, DISJ_IMP_THM, FORALL_AND_THM] >>
+  conj_tac >-
+    (qexists_tac `\jobs. LIST_REL runtime_decode_job_label jobs ls` >>
+     simp[] >> rpt strip_tac >> irule runtime_decode_fallback_after >> simp[] >>
+     conj_tac >- gvs[IN_UNION] >>
+     irule runtime_decode_jobs >> fs[SUBSET_DEF] >> metis_tac[]) >>
+  fs[IN_UNION] >> first_x_assum irule >> simp[SUBSET_DEF]
+QED
+
+Theorem runtime_decode_grouped_cut[local]:
+  compile_generate_grouped_runtime groups ints fb (initial_compile_state "__entry") = ((),fin) /\
+  LIST_REL (\g row. case g of
+    ExternalSingle (_,k,_) pkg => row = (FST pkg,[]) /\ k = FST pkg
+    | ExternalDefaults common entries specs off =>
+        row = (common.ec_common_label, MAP (\(_,k,_,_). k) entries)) groups rows /\
+  ALL_DISTINCT (FLAT (MAP SND rows) ++ MAP FST rows) /\
+  EVERY (isPREFIX "fn_") (FLAT (MAP SND rows) ++ MAP FST rows) /\
+  EVERY (\g. case g of
+    ExternalSingle sel (k,ce,args,cds,pay,nr,key,tr,vw,ss,rt) => ce.ce_ctor_exit_label = NONE
+    | ExternalDefaults common entries specs off => common.ec_env.ce_ctor_exit_label = NONE) groups /\
+  (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,ss,rt) => ce.ce_ctor_exit_label = NONE) /\
+  labels = set (FLAT (MAP SND rows) ++ MAP FST rows) ==>
+  ?mid r. peak_target_region_step (\chunk k. T) labels labels
+            (initial_compile_state "__entry") mid /\
+          peak_decode_region_step [] labels (initial_compile_state "__entry") mid /\
+          compile_internal_fn_bodies ints mid = (r,fin)
+Proof
+  simp_tac bool_ss [fragFuelRuntimeTheory.compile_generate_grouped_runtime_split] >> strip_tac >>
+  qpat_x_assum `comp_ignore_bind _ _ _ = _` mp_tac >>
+  once_rewrite_tac[comp_ignore_bind_def] >> once_rewrite_tac[comp_bind_def] >>
+  simp[pairTheory.UNCURRY] >> strip_tac >> qmatch_asmsub_abbrev_tac `comp_bind _ _ mid` >>
+  `compile_state_ok (initial_compile_state "__entry") /\
+    (!k. k IN labels ==> label_external (initial_compile_state "__entry") k)` by
+    (conj_tac >- simp[compile_state_ok_def, initial_compile_state_def, bound_labels_def,
+        DISJOINT_ALT, runtime_initial_entry_fresh] >>
+     rpt strip_tac >> irule runtime_initial_external >>
+     qpat_assum `EVERY (isPREFIX "fn_") _` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     gvs[IN_UNION] >> metis_tac[]) >>
+  `!k a. LIST_REL runtime_decode_job_label
+      (FST (compile_group_dispatch_linear groups k a)) (MAP FST rows)` by
+    (rpt gen_tac >> irule runtime_region_dispatch_jobs_result >>
+     drule (REWRITE_RULE [GSYM AND_IMP_INTRO] runtime_list_rel_every) >>
+     disch_then drule >> disch_then (mp_tac o Q.SPEC `K T`) >> simp[] >>
+     disch_then irule >> simp[EVERY_MEM] >> qx_gen_tac `g` >>
+     namedCases_on `g` ["sel pkg", "common entries specs off"] >>
+     simp[runtime_decode_job_label_def] >>
+     PairCases_on `sel` >> PairCases_on `pkg` >> simp[]) >>
+  `!u k. labels SUBSET u /\ k IN u ==> peak_stmt_decode [] u (set (FLAT (MAP SND rows)))
+      (compile_group_dispatch_linear groups k)` by
+    (rpt strip_tac >> irule runtime_decode_group_dispatch >> simp[] >>
+     gen_tac >> irule runtime_decode_external_groups >>
+     qpat_assum `labels = _` (fn th => fs[th, ALL_DISTINCT_APPEND, LIST_TO_SET_APPEND, UNION_SUBSET]) >>
+     `EVERY (\row. FST row IN u) rows` by
+       (fs[SUBSET_DEF, EVERY_MEM, MEM_MAP] >> metis_tac[]) >>
+     drule (REWRITE_RULE [GSYM AND_IMP_INTRO] runtime_list_rel_every) >>
+     disch_then (qspec_then `\row. FST row IN u` irule) >>
+     qexistsl_tac [`K T`,`u`] >> simp[EVERY_MEM] >>
+     qx_gen_tac `g` >> namedCases_on `g` ["sel pkg", "common entries specs off"] >>
+     simp[] >> PairCases_on `sel` >> simp[]) >>
+  `?prefix:compile_state -> unit # compile_state. mid = SND (prefix (initial_compile_state "__entry")) /\
+     peak_stmt_decode [] labels labels prefix` by
+    (qpat_x_assum `Abbrev (mid = _)` (mp_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+     disch_then (fn th => EXISTS_TAC (rator (rand (rhs (concl th)))) >> assume_tac th) >>
+     simp[LIST_TO_SET_APPEND] >>
+     irule runtime_decode_grouped_prefix >>
+     fs[ALL_DISTINCT_APPEND, LIST_TO_SET_APPEND, DISJOINT_ALT, SUBSET_DEF] >>
+     conj_tac >- (rpt strip_tac >> first_x_assum irule >> simp[IN_UNION] >> metis_tac[]) >>
+     qexists_tac `MAP FST rows` >> simp[]) >>
+  `peak_target_region_step (\chunk k. T) labels labels (initial_compile_state "__entry") mid /\
+   peak_decode_region_step [] labels (initial_compile_state "__entry") mid` by
+    metis_tac[peak_stmt_decode_apply, EVERY_DEF] >>
+  qpat_x_assum `mid = _` kall_tac >> fs[LIST_TO_SET_APPEND] >>
+  qexists_tac `mid` >> simp[] >>
+  qpat_x_assum `comp_bind _ _ mid = _` mp_tac >>
+  simp[comp_bind_def, comp_return_def, pairTheory.UNCURRY] >>
+  Cases_on `compile_internal_fn_bodies ints mid` >> simp[] >> metis_tac[]
+QED
+
+Theorem runtime_grouped_package_decode_windows:
+  run_grouped_lowering groups ints fb policy "__entry" = SOME unit /\
+  EVERY group_entry_labels_ok groups /\
+  LIST_REL (\g row. case g of
+    ExternalSingle (_,k,_) pkg => row = (FST pkg,[]) /\ k = FST pkg
+    | ExternalDefaults common entries specs off =>
+        row = (common.ec_common_label, MAP (\(_,k,_,_). k) entries)) groups rows /\
+  EVERY (isPREFIX "fn_") (FLAT (MAP SND rows) ++ MAP FST rows) /\
+  EVERY (\d. isPREFIX "internal " (FST d)) (internal_fn_descriptors ints) /\
+  EVERY (\g. case g of
+    ExternalSingle sel (k,ce,args,cds,pay,nr,key,tr,vw,ss,rt) => ce.ce_ctor_exit_label = NONE
+    | ExternalDefaults common entries specs off => common.ec_env.ce_ctor_exit_label = NONE) groups /\
+  (case fb of NONE => T | SOME (ce,pay,nr,key,tr,vw,ss,rt) => ce.ce_ctor_exit_label = NONE) /\
+  EVERY (\(k,ce,ps,buf,nr,key,tr,vw,ctor,im,ss,rt). ce.ce_ctor_exit_label = NONE) ints ==>
+  !fn. MEM fn unit.cu_context.ctx_functions ==> function_decode_windows fn
+Proof
+  strip_tac >>
+  `EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints)` by
+    fs[internal_label_ok_def] >>
+  drule_all runtime_group_rows_distinct >> strip_tac >>
+  drule runtime_grouped_run_result >> strip_tac >>
+  qabbrev_tac `labels = set (FLAT (MAP SND rows) ++ MAP FST rows)` >>
+  `!k. k IN labels ==> isPREFIX "fn_" k` by
+    (qpat_assum `EVERY (isPREFIX "fn_") _` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+     simp[Abbr `labels`]) >>
+  `?mid r. peak_target_region_step (\chunk k. T) labels labels (initial_compile_state "__entry") mid /\
+            peak_decode_region_step [] labels (initial_compile_state "__entry") mid /\
+            compile_internal_fn_bodies ints mid = (r,fin)` by
+    (drule runtime_decode_grouped_cut >>
+     disch_then (qspecl_then [`rows`,`labels`] mp_tac) >>
+     simp[Abbr `labels`]) >>
+  rpt strip_tac >> irule runtime_decode_finish >>
+  qexistsl_tac [`labels`,`unit.cu_context`,`data`,`fin`,`ints`,`mid`,`labels`,`r`] >>
+  simp[]
 QED

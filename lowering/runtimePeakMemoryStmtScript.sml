@@ -2901,6 +2901,15 @@ Proof
   metis_tac[peak_stage_compile_expr, peak_stage_lower_value, peak_stage_target_ref]
 QED
 
+Theorem peak_stmt_decode_apply:
+  peak_stmt_decode reserved t p m /\ compile_state_ok a /\
+  (!l. l IN p ==> label_external a l) /\ EVERY (not_fresh_at a) reserved ==>
+  peak_target_region_step (\chunk k. T) t p a (SND (m a)) /\
+  peak_decode_region_step reserved t a (SND (m a))
+Proof
+  simp[peak_stmt_decode_def, peak_stmt_stage_def]
+QED
+
 Theorem peak_stmt_decode_closed:
   peak_stmt_decode reserved t {} m <=>
     (!a. compile_state_ok a ==> peak_target_region_step (\chunk k. T) t {} a (SND (m a))) /\
