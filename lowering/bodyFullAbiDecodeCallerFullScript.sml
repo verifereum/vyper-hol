@@ -86,16 +86,19 @@ val guarded_decoder_pre = ``\start finish dst src opc base_op hi d write_start s
   eval_operand dst s = SOME (n2w d) /\
   (?p. dst = Var p /\ ptr_covers G tn p s (write_start-d+size) /\
        FLOOKUP G p = SOME (output_base,output_cap)) /\
-  base_op = Var input /\
-  (?off h. eval_operand src s = SOME (n2w off) /\
-     eval_operand hi s = SOME (n2w h) /\ off < dimword (:256) /\
-     h <= LENGTH input_bytes) /\ hi <> Lit 0w /\
-  op_prov G src = NONE /\ op_prov G hi = NONE /\
+  base_op = Lit 0w /\
+  (?src_var hi_var off h ib isz.
+     src = Var src_var /\ hi = Var hi_var /\
+     ~retpc_var fn src_var /\ ~retpc_var fn hi_var /\
+     eval_operand src s = SOME (n2w off) /\ eval_operand hi s = SOME (n2w h) /\
+     FLOOKUP G input = SOME (ib,isz) /\ FLOOKUP G src_var = SOME (ib,isz) /\
+     0 < isz /\ ib <= off /\ off <= ib+isz /\ ib <= h /\ h <= ib+isz /\
+     w2n input_word <= off /\ off < dimword (:256) /\
+     w2n input_word <= h /\ h <= w2n input_word+LENGTH input_bytes) /\
+  abi_decode_end_operand G tn src hi /\
   op_taint tn dst = {} /\ op_taint tn src = {} /\
-  op_taint tn base_op = {} /\ op_taint tn hi = {} /\
   abi_decoder_operand_live start.cs_next_var dst /\
   abi_decoder_operand_live start.cs_next_var src /\
-  abi_decoder_operand_live start.cs_next_var base_op /\
   abi_decoder_operand_live start.cs_next_var hi /\
   output_base <= d /\ d <= write_start /\ write_start+size <= output_base+output_cap /\
   (w2n input_word+LENGTH input_bytes <= write_start \/
@@ -103,14 +106,18 @@ val guarded_decoder_pre = ``\start finish dst src opc base_op hi d write_start s
   EVERY (\(aid,p,b,k,bytes). aid < start.cs_next_id /\
     (b+k <= write_start \/ write_start+size <= b)) live /\
   EVERY (\(a,bytes). a+LENGTH bytes <= write_start \/ write_start+size <= a) protected /\
-  (^owned_decoder_state) start s G tn``;
+  (^owned_decoder_state) start s G tn /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ALL_DISTINCT (fn_labels fn) /\ retpc_shape_ok fn /\
+  (!bb. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb ==>
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb)``;
 
 val guarded_to_buf_entry = ``\dst src opc base_op hi info env sf ty tv live protected start finish s G tn d.
     abi_decoder_coherent ce env sf ty tv /\
     info = type_to_abi_dec_info sf ce ty /\
     (?off h. eval_operand src s = SOME (n2w off) /\
        eval_operand hi s = SOME (n2w h) /\ off < dimword (:256) /\
-       h <= LENGTH input_bytes /\
+       h <= w2n input_word+LENGTH input_bytes /\
        ((?clamp. info = DecPrimWord clamp) ==>
          off + abi_member_head_size (vyper_to_abi_type env ty) <= h)) /\
     compile_abi_decode_to_buf dst src opc base_op hi info start = ((),finish) /\
@@ -156,7 +163,7 @@ val caller_setup_success = ``\data st ready ops s G tn b min_size max_size outsz
     ~t.vs_halted /\ t.vs_current_bb = ready.cs_current_bb /\
     t.vs_inst_idx = LENGTH ready.cs_current_insts /\
     FST ops = Var output /\ FST (SND ops) = Var input /\
-    eval_operand (SND (SND ops)) t = SOME (n2w (LENGTH input_bytes)) /\
+    eval_operand (SND (SND ops)) t = SOME (n2w (b+32+LENGTH input_bytes)) /\
     min_size <= LENGTH input_bytes /\ LENGTH input_bytes <= max_size /\
     (\live protected input_word output_base output_cap output_id.
        (^owned_decoder_state) ready t G' tn')
@@ -168,9 +175,9 @@ val caller_setup_success = ``\data st ready ops s G tn b min_size max_size outsz
         d = s.vs_alloca_next) \/
      FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) =
        SOME (d,outsz)) /\
-    op_prov G' (SND (SND ops)) = NONE /\
+    abi_decode_end_operand G' tn' (FST (SND ops)) (SND (SND ops)) /\
+    (?ib isz. op_prov G' (FST (SND ops)) = SOME (ib,isz) /\ 0 < isz) /\
     op_taint tn' (FST ops) = {} /\ op_taint tn' (FST (SND ops)) = {} /\
-    op_taint tn' (SND (SND ops)) = {} /\
     abi_decoder_operand_live ready.cs_next_var (FST ops) /\
     abi_decoder_operand_live ready.cs_next_var (FST (SND ops)) /\
     abi_decoder_operand_live ready.cs_next_var (SND (SND ops)) /\
@@ -183,7 +190,7 @@ val caller_setup_success = ``\data st ready ops s G tn b min_size max_size outsz
 
 val caller_guarded_root_entry = ``\ready finish ops t G' tn' env sf ty tv outsz b st min_size max_size (s:venom_state) d.
   (\live protected input output input_word output_base output_cap output_id.
-    (^guarded_to_buf_entry) (FST ops) (Lit 0w) MLOAD (FST (SND ops))
+    (^guarded_to_buf_entry) (FST ops) (FST (SND ops)) MLOAD (Lit 0w)
       (SND (SND ops)) (type_to_abi_dec_info sf ce ty) env sf ty tv
       live protected ready finish t G' tn' output_base)
     [] [] (THE (case FST (SND ops) of Var x => SOME x | _ => NONE))

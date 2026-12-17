@@ -4,6 +4,7 @@ Ancestors
   bodyFullPreds bodyFullOfVV bodyFullExprGeneric bodyFullAllocGeneric
   bodyFullAbiDecodeCallerFull bodyFullAbiDecodeCallerSetupOrigin
   bodyFullAbiDecodeCallerCutEndpoint bodyFullAbiDecodeCallerEntryOrigin
+  bodyFullAbiDecodeInputOrigin
   bodySimFull exprSimAbiDecodeEntryTyping
   gasOutcomeFullCompose exprSimHyps exprSimSource exprLowering compileEnv
   exprSimAbiDecodeBodySuccess exprSimAbiDecodeOblivious exprSimAbiDecodeCompose
@@ -351,6 +352,17 @@ Resume abi_decode_singleton_vv_full[continuation]:
            conj_tac >-
              (asm "setup_success" (qx_choose_then `output` (qx_choose_then `input`
                 (map_every assume_tac o CONJUNCTS))) >>
+              `?ib isz. FLOOKUP Gs input = SOME (ib,isz) /\
+                 0 < isz /\ ib + isz < 2 ** 254` by
+                (asm "setup_pre" (map_every assume_tac o CONJUNCTS) >>
+                 qpat_x_assum `data = Var data_var` SUBST_ALL_TAC >>
+                 `FLOOKUP Gs input = FLOOKUP G1 data_var` by
+                   (qpat_assum `op_prov Gs (Var input) = op_prov G1 (Var data_var)`
+                      (ACCEPT_TAC o SIMP_RULE (srw_ss()) [ptrDisciplineTheory.op_prov_def])) >>
+                 qpat_assum `abi_decode_ptr_window G1 tn1 s data_var _ _`
+                   (assume_tac o CONJUNCT1 o CONJUNCT2 o
+                    REWRITE_RULE [abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def]) >>
+                 drule_all abi_decode_input_site_bound >> simp[]) >>
               qexistsl_tac [`output`,`input`] >> asm_rewrite_tac[]) >>
            simp[]) >>
         asm "ready_origin" ACCEPT_TAC)) >>
