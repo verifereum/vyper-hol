@@ -1936,20 +1936,6 @@ Proof
 QED
 
 
-Theorem mm_local_merge_adjacent_ordered_every[local]:
-  (!a b. copy_can_merge a b /\ a.cg_dst <= b.cg_dst /\ P a /\ P b ==> P (copy_merge a b)) ==>
-  !cs. SORTED (\a b. a.cg_dst <= b.cg_dst) cs /\ EVERY P cs ==>
-    EVERY P (merge_adjacent cs)
-Proof
-  strip_tac >> recInduct merge_adjacent_ind >> simp[merge_adjacent_def] >>
-  rpt gen_tac >> strip_tac >> strip_tac >>
-  Cases_on `copy_can_merge c1 c2`
-  >- (gvs[] >> first_x_assum irule >>
-      gvs[sortingTheory.SORTED_EQ, relationTheory.transitive_def, copy_merge_def] >>
-      metis_tac[arithmeticTheory.LESS_EQ_TRANS]) >>
-  gvs[] >> first_x_assum irule >> gvs[sortingTheory.SORTED_DEF]
-QED
-
 Theorem mm_local_hazards_add_ordered_every[local]:
   (!a b. copy_can_merge a b /\ a.cg_dst <= b.cg_dst /\ P a /\ P b ==> P (copy_merge a b)) /\
   mm_local_scan_every P ss /\ SORTED (\a b. a.cg_dst <= b.cg_dst) ss.ss_copies /\ P c ==>
@@ -2011,6 +1997,34 @@ Proof
   IF_CASES_TAC >- (irule mm_local_store_ordered_every >> metis_tac[]) >>
   IF_CASES_TAC >- (irule mm_local_bulk_ordered_every >> metis_tac[]) >>
   rpt IF_CASES_TAC >> simp[mm_local_barrier_every]
+QED
+
+Theorem mm_local_scan_group_word_fields:
+  MEM g (scan_block dfg mode bb).ss_flushed ==>
+  g.cg_dst < dimword (:256) /\ g.cg_src < dimword (:256) /\
+  g.cg_length < dimword (:256)
+Proof
+  `32 < dimword (:256)` by
+    simp[wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+  `!xs. mm_local_scan_every (\g. g.cg_dst < dimword (:256) /\
+      g.cg_src < dimword (:256) /\ g.cg_length < dimword (:256))
+      (FOLDL (scan_inst dfg mode) empty_scan_state xs)` by
+    (Induct using SNOC_INDUCT
+     >- simp[mm_local_scan_every_def, empty_scan_state_def] >>
+     simp[SNOC_APPEND, FOLDL_APPEND] >> gen_tac >>
+     irule mm_local_inst_ordered_every >>
+     `!xs. SORTED (\a b. a.cg_dst <= b.cg_dst)
+       (FOLDL (scan_inst dfg mode) empty_scan_state xs).ss_copies` by
+       (gen_tac >> irule mm_local_fold_order >> simp[empty_scan_state_def]) >>
+     fs[SRULE [] (INST_TYPE [alpha |-> ``:256``] wordsTheory.w2n_lt)] >>
+     conj_tac >- (rpt strip_tac >> drule_all (SRULE [] mm_local_copy_merge_word_fields) >> simp[]) >>
+     rpt strip_tac >>
+     drule mm_local_scan_lookup_origin >> strip_tac >>
+     gvs[SRULE [] (INST_TYPE [alpha |-> ``:256``] wordsTheory.w2n_lt)]) >>
+  qpat_x_assum `!xs. mm_local_scan_every _ _`
+    (qspec_then `bb.bb_instructions` mp_tac) >>
+  simp[scan_block_def, hard_barrier_def, mm_local_scan_every_def,
+       EVERY_APPEND, EVERY_MEM] >> metis_tac[]
 QED
 
 Theorem mm_local_ancestor_destination_geometry[local]:
