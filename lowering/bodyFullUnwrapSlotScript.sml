@@ -102,7 +102,8 @@ Theorem unwrap_slot_copy_origin_ptr_no_dead_pure_lo_frame:
          lookup_var x z = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
          op_taint tn' (Var x) = op_taint tn (Var x)) /\
     wb_frame cenv ee ee sb s z /\
-    ghost_kept_at lo cenv ee sb G tn s G' tn'
+    ghost_kept_at lo cenv ee sb G tn s G' tn' /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z)
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac strip_assume_tac)) >>
@@ -607,7 +608,8 @@ Resume unwrap_slot_copy_origin_ptr_no_dead_pure_lo_frame[remaining]:
   conj_tac >- suspend "kept_original" >>
   conj_tac >- (first_assum ACCEPT_TAC) >>
   conj_tac >- suspend "writeback" >>
-  suspend "kept_current"
+  conj_tac >- suspend "kept_current" >>
+  first_assum ACCEPT_TAC
 QED
 Resume unwrap_slot_copy_origin_ptr_no_dead_pure_lo_frame[memory_vv]:
   `FLOOKUP z.vs_allocas sb.cs_next_id = SOME (w2n dstword,type_memory_bytes cenv t)` by
@@ -865,7 +867,8 @@ Theorem unwrap_slot_copy_origin_ptr_lo_frame:
          lookup_var x z = lookup_var x s /\ FLOOKUP G' x = FLOOKUP G x /\
          op_taint tn' (Var x) = op_taint tn (Var x)) /\
     wb_frame cenv ee ee sb s z /\
-    ghost_kept_at lo cenv ee sb G tn s G' tn'
+    ghost_kept_at lo cenv ee sb G tn s G' tn' /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G' z)
 Proof
   disch_then (mp_tac o MATCH_MP unwrap_slot_copy_origin_ptr_no_dead_pure_lo_frame) >>
   disch_then (qx_choose_then `v` (qx_choose_then `z`

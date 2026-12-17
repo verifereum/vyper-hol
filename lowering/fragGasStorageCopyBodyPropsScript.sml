@@ -2,7 +2,7 @@
 Theory fragGasStorageCopyBodyProps
 Ancestors
   exprSimPtrTopLevelStorageCopy exprSimStorageCopy bodyStorageCopyMemory
-  fragGasCopySeqLiftProps fragGasOriginPtrLoop exprLoweringProps rich_list
+  fragGasCopySeqLiftProps fragGasOriginPtrLoop gasOriginGhostSitePlacement exprLoweringProps rich_list
   fragGasSeqPtrContext ptrDiscipline memSafeRun unitTransformDefs fragExecMem fragExec
   contextCodegenRel venomState venomInst venomExecSemantics
   venomExecProofs arithmetic words list
@@ -103,6 +103,7 @@ Theorem storage_copy_body_origin_path:
     (toplevel_copy_inv cv ds dst src loc a b n s0 G0 tn0 (k+1) G1 tn1 r /\
      allocas_from lo r /\ (ctx_has_dalloca ctx ==> allocas_below_fmp r)) /\
     ~r.vs_halted /\ r.vs_current_bb = hdr /\ r.vs_inst_idx = 0 /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 r) /\
     ?code u t bb.
       lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
       isPREFIX code (DROP s.vs_inst_idx bb.bb_instructions) /\
@@ -155,6 +156,13 @@ Proof
   conj_tac >- simp[jump_to_def] >>
   conj_tac >- simp[jump_to_def] >>
   conj_tac >- simp[jump_to_def] >>
+  conj_tac >-
+    (simp[Abbr `t`] >> strip_tac >>
+     qpat_assum `inst_seq_ptr _ _ ctx func PG G tn code s Gf tnf`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+         inst_seq_ptr_ghost_sites_placed)) >>
+     simp[] >> qpat_x_assum `code = _` SUBST1_TAC >>
+     Cases_on `loc = LocStorage` >> simp[mk_inst_def, is_terminator_def]) >>
   qexistsl_tac [`code`, `r`, `t`, `bb`] >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode) code` by
     fs[EVERY_MEM] >>

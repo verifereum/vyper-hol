@@ -44,6 +44,7 @@ Theorem expr_sim_full_of_vv_with_refs_and_owner:
     gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+    ghost_sites_placed ctx G0 s0 /\
     (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\ storage_well_formed_on cx es (FST H) /\
@@ -57,6 +58,7 @@ Theorem expr_sim_full_of_vv_with_refs_and_owner:
         expr_store_bound cx (post_value_type cenv e) v op t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
         alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+        ghost_sites_placed ctx G t /\
         s0.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
         ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
@@ -185,6 +187,8 @@ QED
 
 Resume expr_sim_full_of_vv_with_refs_and_owner[unwrap]:
   strip_tac >>
+  qpat_x_assum `ghost_sites_placed ctx G1 s ==> ghost_sites_placed ctx G' z`
+    (drule_then assume_tac) >>
   `ctor_immutable_kept lo [] cenv cx s tn1 z tn'` by
     (irule bodyPtrDefsTheory.ctor_immutable_kept_from_frame >> simp[]) >>
   `ctor_immutable_kept lo (expr_accesses cenv.ce_modules e) cenv cx s0 tn0 z tn'` by
@@ -290,6 +294,7 @@ Theorem expr_sim_full_of_vv_with_buffer_refs:
     gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+    ghost_sites_placed ctx G0 s0 /\
     (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\ storage_well_formed_on cx es (FST H) /\
@@ -303,6 +308,7 @@ Theorem expr_sim_full_of_vv_with_buffer_refs:
         expr_store_bound cx (post_value_type cenv e) v op t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
         alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+        ghost_sites_placed ctx G t /\
         s0.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
         ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
@@ -351,6 +357,7 @@ Theorem expr_sim_full_of_vv_with_unwrap_owner:
     gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+    ghost_sites_placed ctx G0 s0 /\
     (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\ storage_well_formed_on cx es (FST H) /\
@@ -364,6 +371,7 @@ Theorem expr_sim_full_of_vv_with_unwrap_owner:
         expr_store_bound cx (post_value_type cenv e) v op t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
         alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+        ghost_sites_placed ctx G t /\
         s0.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
         ptr_val_ok cx (post_value_type cenv e) v op G tn t /\
@@ -418,6 +426,7 @@ Theorem expr_sim_full_of_vv_with_buffer:
     gas_admissible (bind (eval_expr cx e) (read_result cx)) expr_res_ok es /\
     return_buf_frame d cenv sa s0 /\ alloca_history func s0 /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp s0) /\
+    ghost_sites_placed ctx G0 s0 /\
     (!fn inst s. frag_reachable ctx func s0 fn inst s ==> dalloca_fmp_headroom inst s) /\
     (!H. valid_horizon cx st0 H es.storage_trace ==>
       stmt_state_rel H ctx func cenv cx es s0 /\ storage_well_formed_on cx es (FST H) /\
@@ -431,6 +440,7 @@ Theorem expr_sim_full_of_vv_with_buffer:
         expr_store_bound cx (post_value_type cenv e) v op t /\
         t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
         alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
+        ghost_sites_placed ctx G t /\
         s0.vs_alloca_next <= t.vs_alloca_next /\
         ghost_inv_at (DF H) lo d cenv cx ee G tn t /\
         ptr_val_ok cx (post_value_type cenv e) v op G tn t /\

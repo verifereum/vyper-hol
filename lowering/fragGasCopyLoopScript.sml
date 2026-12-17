@@ -15,7 +15,7 @@ Ancestors
   bodyStorageCopyMemory bodyMemAssignTopCopyPaths fragGasCopySeqLiftProps
   fragGasStorageCopyBodyProps fragGasStorageCopyHeaderProps
   fragGasSeqPtrContext fragGasSeqPtr fragGasSeqAbort fragGasSeqAbortCursor
-  fragGasOriginPtr fragGasOriginPtrLoop fragGasOrigin
+  fragGasOriginPtr fragGasOriginPtrLoop fragGasOrigin gasOriginGhostSitePlacement
   ptrSafetyTransport instMemFrontier fragExecMem fragExec memSafeRun checkedPrefixCursor
   gasEvents gasCount ptrSafeRun ptrDiscipline bodyPtrDefs typedCopyPtr
   decoderGhostFramePtr exprLoweringProps venomMemProps
@@ -186,7 +186,8 @@ Theorem storage_copy_init_origin_ptr[local]:
     gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,G1,tn1) /\
     (toplevel_copy_inv cv ds dst src loc a b n s G tn 0 G1 tn1 t /\
      allocas_from lo t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t)) /\
-    ~t.vs_halted /\ t.vs_current_bb = hdr /\ t.vs_inst_idx = 0
+    ~t.vs_halted /\ t.vs_current_bb = hdr /\ t.vs_inst_idx = 0 /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t)
 Proof
   rpt strip_tac >>
   `isPREFIX [mk_inst id ASSIGN [Lit 0w] [cv]]
@@ -234,6 +235,11 @@ Proof
     (irule jmp_origin_ptr_path >>
      simp[Abbr `t0`, Abbr `u0`, update_var_def] >>
      gvs[allocas_from_def, allocas_below_fmp_def, update_var_def] >> metis_tac[]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t0` by
+    (simp[Abbr `t0`, Abbr `G1`] >> strip_tac >>
+     irule ghost_sites_placed_step_base_no_alloca >>
+     simp[Abbr `i0`, mk_inst_def] >> qexists_tac `s` >>
+     simp[Abbr `u0`, step_inst_base_def, mk_inst_def, eval_operands_def, eval_operand_def]) >>
   qexistsl_tac [`jump_to hdr t0`, `G1`, `tn1`] >>
   conj_tac >- metis_tac[origin_ptr_path_then] >>
   simp[Abbr `t0`, Abbr `u0`, Abbr `G1`, Abbr `tn1`, Abbr `i0`] >>
@@ -257,7 +263,8 @@ Theorem storage_copy_header_origin_ptr[local]:
     (toplevel_copy_inv cv ds dst src loc a b n s0 G0 tn0 k G1 tn1 r /\
      allocas_from lo r /\ (ctx_has_dalloca ctx ==> allocas_below_fmp r)) /\
     ~r.vs_halted /\ r.vs_inst_idx = 0 /\
-    r.vs_current_bb = (if k=n then exit_lbl else body_lbl)
+    r.vs_current_bb = (if k=n then exit_lbl else body_lbl) /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 r)
 Proof
   rpt strip_tac >>
   drule_all storage_copy_header_ptr_run >>
@@ -284,6 +291,10 @@ Proof
     (irule copy_jump_origin_ptr >> simp[] >>
      qexistsl_tac [`bb`, `mk_inst (id+1) JNZ [Var tv;Label exit_lbl;Label body_lbl] []`] >>
      simp[mk_inst_def] >> gvs[mk_inst_def]) >>
+  `ghost_sites_placed ctx G s ==> ghost_sites_placed ctx G1 t` by
+    (simp[Abbr `t`] >> strip_tac >>
+     drule (REWRITE_RULE [GSYM AND_IMP_INTRO] inst_seq_ptr_ghost_sites_placed) >>
+     simp[mk_inst_def, is_terminator_def]) >>
   qexistsl_tac [`jump_to (if k=n then exit_lbl else body_lbl) t`, `G1`, `tn1`] >>
   conj_tac >- (irule origin_ptr_path_then >> qexistsl_tac [`G1`, `t`, `tn1`] >>
                gvs[]) >>
@@ -304,7 +315,8 @@ Theorem storage_copy_loop_origin_ptr:
     gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK t,Gf,tnf) /\
     toplevel_copy_inv cv ds dst src loc a b n s G tn n Gf tnf t /\
     (!x. not_fresh_at sa x ==> ~MEM x ds) /\ ~t.vs_halted /\
-    t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts
+    t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+    (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gf t)
 Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all toplevel_copy_compile_blocks >> strip_tac >>
@@ -330,12 +342,14 @@ Proof
   qpat_x_assum `_ = GENLIST _ _` kall_tac >>
   `!j Gj tj q. j <= n /\
      (toplevel_copy_inv cv ds dst src loc a b n s G tn j Gj tj q /\
-      allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q)) /\
+      allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q) /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gj q)) /\
      ~q.vs_halted /\ q.vs_current_bb = hdr /\ q.vs_inst_idx = 0 ==>
      ?r Gr tr. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (q,Gj,tj) []
          (OK r,Gr,tr) /\
        (toplevel_copy_inv cv ds dst src loc a b n s G tn j Gr tr r /\
-        allocas_from lo r /\ (ctx_has_dalloca ctx ==> allocas_below_fmp r)) /\
+        allocas_from lo r /\ (ctx_has_dalloca ctx ==> allocas_below_fmp r) /\
+        (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gr r)) /\
        ~r.vs_halted /\ r.vs_inst_idx = 0 /\
        r.vs_current_bb = (if j=n then exit else loop_body)` by
     (rpt strip_tac >>
@@ -353,12 +367,14 @@ Proof
      metis_tac[]) >>
   `!j Gj tj q. j < n /\
      (toplevel_copy_inv cv ds dst src loc a b n s G tn j Gj tj q /\
-      allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q)) /\
+      allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q) /\
+      (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gj q)) /\
      ~q.vs_halted /\ q.vs_current_bb = loop_body /\ q.vs_inst_idx = 0 ==>
      ?r Gr tr. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (q,Gj,tj) []
          (OK r,Gr,tr) /\
        (toplevel_copy_inv cv ds dst src loc a b n s G tn (j+1) Gr tr r /\
-        allocas_from lo r /\ (ctx_has_dalloca ctx ==> allocas_below_fmp r)) /\
+        allocas_from lo r /\ (ctx_has_dalloca ctx ==> allocas_below_fmp r) /\
+        (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gr r)) /\
        ~r.vs_halted /\ r.vs_current_bb = hdr /\ r.vs_inst_idx = 0` by
     (rpt strip_tac >>
      `ALL_DISTINCT [cv;sv;vv;mv;dv;nv] /\
@@ -387,9 +403,10 @@ Proof
      disch_then (qspecl_then [`D`, `explicit`, `PG`]
        (qx_choosel_then [`r`, `Gf`, `tnf`]
          (strip_assume_tac))) >>
-     qexistsl_tac [`r`, `Gf`, `tnf`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+     qexistsl_tac [`r`, `Gf`, `tnf`] >> simp[]) >>
   qspecl_then [`\j Gj tj q. toplevel_copy_inv cv ds dst src loc a b n s G tn j Gj tj q /\
-                            allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q)`,
+                            allocas_from lo q /\ (ctx_has_dalloca ctx ==> allocas_below_fmp q) /\
+                            (ghost_sites_placed ctx G s ==> ghost_sites_placed ctx Gj q)`,
                `(D,lo,explicit,ctx,func,PG)`, `n`, `hdr`, `loop_body`, `exit`,
                `n`, `0`, `G1`, `tn1`, `t`] mp_tac copy_loop_iterate_origin_ptr >>
   BETA_TAC >> impl_tac

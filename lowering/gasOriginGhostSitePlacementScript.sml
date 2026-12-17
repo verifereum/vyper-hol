@@ -4,6 +4,7 @@ Ancestors
   venomMemProps venomMemDefs venomExecProofs venomExecSemantics
   ctxLookupAgreeHelpers venomFnInstsProofs venomMemProofs
   fragGasFocus frameActivationSeparation
+  fragGasSeqPtr exprLoweringProps instIdxIndep runtimeProvenanceSources
   venomState venomInst fragExec finite_map list arithmetic
 
 Theorem ghost_sites_placed_ghost_step[local]:
@@ -193,4 +194,71 @@ Proof
       rpt strip_tac >>
       drule_all ghost_sites_placed_params >> simp[]) >>
   simp[]
+QED
+
+Theorem ghost_sites_placed_jump_to[simp]:
+  ghost_sites_placed ctx G (jump_to l s) <=> ghost_sites_placed ctx G s
+Proof
+  simp[ghost_sites_placed_def, jump_to_def]
+QED
+
+Theorem ghost_sites_placed_step_base_no_alloca:
+  step_inst_base i s = OK t /\ ghost_sites_placed ctx G s /\
+  i.inst_opcode <> INVOKE /\ i.inst_opcode <> PARAM /\
+  i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA ==>
+  ghost_sites_placed ctx (step_prov PG G i t) t
+Proof
+  strip_tac >>
+  `t.vs_alloca_next = s.vs_alloca_next /\ t.vs_initial_fmp = s.vs_initial_fmp`
+    by metis_tac[step_inst_base_preserves_alloca_next, step_inst_base_initial_fmp] >>
+  rw[ghost_sites_placed_def] >>
+  drule_all_then strip_assume_tac step_prov_source >>
+  fs[ghost_sites_placed_def] >> metis_tac[]
+QED
+
+Theorem inst_seq_ptr_ghost_sites_placed:
+  !code s G tn t G' tn'.
+    inst_seq_ptr D lo ctx fn PG G tn code s G' tn' /\
+    run_inst_seq code s = OK t /\ ghost_sites_placed ctx G s /\
+    (alloca_inv s \/ EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA) code) /\
+    EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE /\
+      i.inst_opcode <> PARAM /\ (i.inst_opcode = DALLOCA ==> ctx_has_dalloca ctx)) code ==>
+    ghost_sites_placed ctx G' t
+Proof
+  Induct >> simp[inst_seq_ptr_def, run_inst_seq_def] >>
+  rpt gen_tac >>
+  Cases_on `step_inst_base h s` >> simp[] >>
+  rename1 `step_inst_base h s = OK u` >> strip_tac >>
+  `step_inst 0 ctx h s = OK u` by simp[step_inst_non_invoke] >>
+  `alloca_inv s ==> alloca_inv u` by metis_tac[alloca_inv_step_inst] >>
+  `ghost_sites_placed ctx (step_prov PG G h u) u` by
+    (Cases_on `alloca_inv s`
+     >- (`step_prov PG G h u = step_prov [] G h u` by
+           simp[step_prov_def, out_prov_def] >>
+         pop_assum SUBST1_TAC >> irule ghost_sites_placed_step_prov >>
+         qexistsl [`0`, `s`] >> fs[ptr_inst_ok_def]) >>
+     fs[] >> irule ghost_sites_placed_step_base_no_alloca >> simp[] >>
+     qexists_tac `s` >> simp[]) >>
+  `alloca_inv u \/ EVERY (\i. i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA) code`
+    by metis_tac[] >>
+  `EVERY (\i. ~is_terminator i.inst_opcode) code` by fs[EVERY_MEM] >>
+  first_x_assum (qspecl_then [`u with vs_inst_idx := SUC s.vs_inst_idx`,
+    `step_prov PG G h u`, `step_taint h s u tn`,
+    `t with vs_inst_idx := SUC s.vs_inst_idx`, `G'`, `tn'`] mp_tac) >>
+  simp[run_inst_seq_inst_idx, exec_result_map_def, alloca_inv_set_inst_idx]
+QED
+
+Theorem ghost_sites_placed_alloca:
+  step_inst_base (mk_inst id ALLOCA [Lit nb] [root]) s = OK t /\
+  alloca_inv s /\ ghost_sites_placed ctx G s ==>
+  ghost_sites_placed ctx (step_prov PG G (mk_inst id ALLOCA [Lit nb] [root]) t)
+    (t with vs_inst_idx := j)
+Proof
+  strip_tac >> simp[] >>
+  `step_prov PG G (mk_inst id ALLOCA [Lit nb] [root]) t =
+    step_prov [] G (mk_inst id ALLOCA [Lit nb] [root]) t` by
+    simp[step_prov_def, out_prov_def, mk_inst_def] >>
+  pop_assum SUBST1_TAC >>
+  irule ghost_sites_placed_step_prov >>
+  qexistsl [`0`, `s`] >> simp[step_inst_non_invoke, mk_inst_def]
 QED
