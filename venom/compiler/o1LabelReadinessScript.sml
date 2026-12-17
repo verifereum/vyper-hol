@@ -11,6 +11,7 @@ Ancestors
   algebraicOptMainShapeProofs[qualified,ignore_grammar]
   acSupplyProofs[qualified,ignore_grammar] assertCombinerDefs
   branchOptSupplyProofs[qualified,ignore_grammar]
+  rtaSupplyProofs[qualified,ignore_grammar]
 Libs
   indexedListsTheory
 
@@ -122,26 +123,16 @@ Proof
   metis_tac[]
 QED
 
-Triviality rta_insts_label_origin:
-  !insts s out s' j.
-    rtaDefs$rta_transform_insts_supply fn s insts = (out,s') /\
-    MEM j out /\ MEM (Label l) j.inst_operands ==>
-    ?i. MEM i insts /\ MEM (Label l) i.inst_operands
-Proof
-  Induct >> simp[rtaDefsTheory.rta_transform_insts_supply_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  metis_tac[rta_inst_label_origin]
-QED
-
 Triviality rta_blocks_label_origin:
   !bbs s out s' bb j.
     rtaDefs$rta_transform_blocks_supply fn s bbs = (out,s') /\
     MEM bb out /\ MEM j bb.bb_instructions /\ MEM (Label l) j.inst_operands ==>
     ?b i. MEM b bbs /\ MEM i b.bb_instructions /\ MEM (Label l) i.inst_operands
 Proof
-  Induct >> simp[rtaDefsTheory.rta_transform_blocks_supply_def, AllCaseEqs()] >>
-  rpt strip_tac >> gvs[] >>
-  metis_tac[rta_insts_label_origin]
+  rpt strip_tac >>
+  irule (SIMP_RULE (srw_ss()) [] (Q.INST [`Q` |-> `\i. MEM (Label l) i.inst_operands`]
+    rtaSupplyProofsTheory.rta_transform_blocks_supply_property_origin)) >>
+  metis_tac[rta_inst_label_origin]
 QED
 
 Triviality ac_label_origin:
@@ -315,6 +306,13 @@ Proof
   >- (imp_res_tac (SIMP_RULE (srw_ss())
         [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
         venomPassDispatcherPropsTheory.fmp_prune_operand_origin) >>
+      metis_tac[])
+  >~ [`mem2varDefs$m2v_transform_function_supply _ _ = SOME _`]
+  >- (rename1 `mem2varDefs$m2v_transform_function_supply _ _ = SOME result` >>
+      PairCases_on `result` >> gvs[] >>
+      drule_all (SIMP_RULE (srw_ss())
+        [venomInstTheory.fn_insts_def, venomWfPropsTheory.fn_insts_blocks_flat]
+        venomPassDispatcherPropsTheory.mem2var_supply_inst_origin) >>
       metis_tac[])
   >~ [`assertCombinerDefs$ac_transform_function _ _ = _`]
   >- (imp_res_tac (SIMP_RULE (srw_ss())

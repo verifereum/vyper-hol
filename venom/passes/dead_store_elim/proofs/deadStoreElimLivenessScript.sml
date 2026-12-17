@@ -46,16 +46,20 @@ Theorem dse_suffix_dead_step:
   ~dse_inst_clobbers (dfg_build_function fn) bp space loc (EL idx bb.bb_instructions) ==>
   dse_suffix_dead cfg aliases bp loc space fn bb (SUC idx)
 Proof
-  rewrite_tac[dse_suffix_dead_def] >> strip_tac >> conj_tac
+  simp[dse_suffix_dead_def] >> strip_tac >> conj_tac
   >- (gen_tac >> strip_tac >>
-      qpat_x_assum `!j. _ ==> ~dse_inst_reads_alias _ _ _ _ _`
+      qpat_x_assum `!j. _ ==> ~dse_inst_reads_alias _ _ _ _ _ _`
         (qspec_then `j` mp_tac) >>
-      impl_tac >- (simp[] >> rpt strip_tac >>
-        Cases_on `k = idx` >> gvs[]) >> simp[]) >>
+      (impl_tac >-
+        (`idx <= j` by decide_tac >> simp[] >> rpt strip_tac >>
+         Cases_on `k = idx` >> gvs[] >>
+         first_x_assum irule >> decide_tac)) >> simp[]) >>
   strip_tac >>
   `!k. idx <= k /\ k < LENGTH bb.bb_instructions ==>
-       ~dse_inst_clobbers bp space loc (EL k bb.bb_instructions)` by
-    (rpt strip_tac >> Cases_on `k = idx` >> gvs[]) >>
+       ~dse_inst_clobbers (dfg_build_function fn) bp space loc
+         (EL k bb.bb_instructions)` by
+    (rpt strip_tac >> Cases_on `k = idx` >> gvs[] >>
+     first_x_assum irule >> decide_tac) >>
   qpat_x_assum `(_ ==> !succ target. _)` mp_tac >> simp[]
 QED
 
@@ -93,7 +97,7 @@ Theorem dse_label_dead_suffix:
   wf_function fn /\ MEM bb fn.fn_blocks ==>
   dse_suffix_dead cfg aliases bp loc space fn bb 0
 Proof
-  rpt strip_tac >> rewrite_tac[dse_suffix_dead_def] >> conj_tac
+  rpt strip_tac >> simp[dse_suffix_dead_def] >> conj_tac
   >- (gen_tac >> strip_tac >> strip_tac >>
       `block_has_unclobbered_read aliases bp space loc fn bb.bb_label` by
         (simp[block_has_unclobbered_read_def] >>
@@ -127,11 +131,11 @@ Theorem dse_suffix_dead_advance:
          ~dse_inst_clobbers (dfg_build_function fn) bp space loc (EL k bb.bb_instructions)) ==>
     dse_suffix_dead cfg aliases bp loc space fn bb (idx + count)
 Proof
-  Induct >> simp[] >> rpt strip_tac >>
-  rewrite_tac[arithmeticTheory.ADD_CLAUSES] >>
+  Induct >> simp[arithmeticTheory.ADD_CLAUSES] >> rpt strip_tac >>
   irule dse_suffix_dead_step >> conj_tac
-  >- (qpat_x_assum `!k. _ ==> ~dse_inst_clobbers _ _ _ _` irule >>
+  >- (qpat_x_assum `!k. _ ==> ~dse_inst_clobbers _ _ _ _ _` irule >>
       decide_tac) >>
+  once_rewrite_tac[arithmeticTheory.ADD_COMM] >>
   first_x_assum irule >> simp[] >> rpt strip_tac >>
   first_x_assum irule >> decide_tac
 QED

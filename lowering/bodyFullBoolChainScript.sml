@@ -244,8 +244,12 @@ QED
 Resume bool_chain_ops_outcome_full_kept[short]:
   `(if b then (if p then tail else Literal (BaseT BoolT) (BoolL T))
           else (if p then Literal (BaseT BoolT) (BoolL F) else tail)) =
-    Literal (BaseT BoolT) (BoolL b)` by (Cases_on `p` >> Cases_on `b` >> fs[]) >>
-  `z.vs_current_bb = ss.cs_current_bb /\ z.vs_inst_idx = LENGTH ss.cs_current_insts` by fs[] >>
+    Literal (BaseT BoolT) (BoolL b)` by
+    (qpat_assum `b <> p` mp_tac >> Cases_on `p` >> Cases_on `b` >> simp[NoAsms]) >>
+  `z.vs_current_bb = ss.cs_current_bb /\ z.vs_inst_idx = LENGTH ss.cs_current_insts` by
+    (qpat_assum `z.vs_current_bb = _` mp_tac >>
+     qpat_assum `z.vs_inst_idx = _` mp_tac >>
+     qpat_assum `b <> p` (fn neq => simp[NoAsms,neq])) >>
   `~z.vs_halted` by simp[Abbr `z`, jump_to_def] >>
   `s0.vs_alloca_next <= z.vs_alloca_next` by decide_tac >>
   `eval_operand (Lit (if p then 0w else 1w)) z = SOME (val_to_w256 (BoolV b))` by

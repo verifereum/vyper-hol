@@ -19,6 +19,8 @@ val ldAbortEndpoint = ``
   !vs C C' lo D stk PG G tn fn inst s t n a U B HP H sites X ts fuel reason s1.
   ld_joint_boundary vs C C' lo D stk PG G tn fn inst s t
     n a U B HP H sites X ts /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+    vs C stk PG G tn fn inst s /\ ~decode_stop G tn fn s /\
   o1_ctx_shape C /\ ptr_discipline lo C vs /\ opaque_use_ok fn /\
   active_inst fn inst s /\ inst.inst_opcode <> INVOKE /\
   step_inst fuel C inst s = Abort reason s1 ==>
@@ -60,6 +62,7 @@ Proof
    taint_within_upto D (SUC (LENGTH vs.vs_gas_readings)) C vs /\
    fmp_free_ctx C` by fs[o1_safe_upto_def, o1_ptr_safe_upto_def] >>
   `ptr_discipline lo C vs` by metis_tac[ptr_discipline_upto_all] >>
+  Cases_on `decode_stop G tn fn s` >- suspend "decode_abort" >>
   Cases_on `i.inst_opcode = RETURNDATACOPY /\ in_revert_forward fn s`
   >- (fs[] >>
       `exec_block fuel C bb s = exec_block fuel C bb s` by simp[] >>
@@ -72,6 +75,20 @@ Proof
   >- suspend "ret"
   >> qpat_x_assum `terminates _` mp_tac >>
   simp[Once exec_block_def, terminates_def]
+QED
+
+Resume ld_request_runner_exec_conditional[decode_abort]:
+  `mem_inv dload_headroom_ok C vs` by fs[o1_safe_upto_def] >>
+  drule_all ld_joint_decode_abort_prefix >> strip_tac >>
+  mp_tac (Q.INST [`owner` |-> `fn.fn_name`] ld_decode_abort_observations) >>
+  simp[] >> disch_then (qx_choose_then `source_post` strip_assume_tac) >>
+  mp_tac (Q.INST [`fn` |-> `fn'`, `bb` |-> `bb'`, `C` |-> `C'`,
+                  `s` |-> `t`, `owner` |-> `fn'.fn_name`]
+    ld_decode_abort_observations) >> simp[] >>
+  disch_then (qx_choose_then `target_post` strip_assume_tac) >>
+  `LIST_REL (request_agree_except D) s.vs_requests t.vs_requests` by
+    fs[ld_joint_boundary_def, o1LowerDloadSharedTheory.ld_shared_agree_def] >>
+  gvs[Abbr `RR`, ld_request_result_rel_abort]
 QED
 
 Resume ld_request_runner_exec_conditional[ok]:
@@ -104,6 +121,10 @@ Resume ld_request_runner_exec_conditional[ok]:
      `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb''` by
        (irule MEM_lookup_block >> fs[wf_function_def, fn_labels_def]) >>
      gvs[get_instruction_def]) >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG (step_prov PG G i v) (step_taint i s v tn) fn inst2
+      (v with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (irule ptrDisciplineTheory.frame_reachable_while_next >> metis_tac[]) >>
   qpat_x_assum `!s''. _` (qspec_then `v` mp_tac) >> simp[] >>
   disch_then (drule_all_then strip_assume_tac) >>
   `tnext.vs_current_bb = t.vs_current_bb` by
@@ -168,6 +189,12 @@ Resume ld_request_runner_exec_conditional[call_ok]:
     (drule ld_joint_source >> strip_tac >> drule occ_frame_reachable_annotation >>
      strip_tac >> fs[o1_ctx_shape_def, EVERY_MEM] >>
      metis_tac[o1_fn_shape_def]) >>
+  `frame_reachable_while (\G tn fn i s. ~decode_stop G tn fn s)
+    vs C stk PG Gr tnr fn next (v with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (qpat_assum `ld_joint_boundary vs C C' lo D stk PG Gr tnr fn next _ _ _ _ _ _ _ _ _ _ _`
+       (mp_tac o MATCH_MP ld_joint_source) >>
+     disch_then (strip_assume_tac o MATCH_MP occ_frame_reachable_projection) >>
+     drule_all o1LowerDloadRunnerBoundaryTheory.ld_runner_invoke_before_decode >> simp[]) >>
   `get_instruction bb (SUC s.vs_inst_idx) = SOME next` by
     (qpat_x_assum `active_inst fn next _` mp_tac >>
      simp[active_inst_def] >> strip_tac >>

@@ -83,7 +83,7 @@ Proof
     load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
     (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
     (load_analyze ctx fn)` by
-    metis_tac[le_load_analyze_fixpoint, le_solver_process_def] >>
+    simp[loadElimBoundaryProvenanceTheory.le_analyze_accumulating_fixpoint] >>
   drule_at (Pat `FLOOKUP _ _ = SOME [_]`) le_static_path_singleton_generation >>
   disch_then (qspec_then `path` mp_tac) >>
   impl_tac >- simp[] >> strip_tac

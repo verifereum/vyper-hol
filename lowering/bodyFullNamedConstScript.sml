@@ -140,6 +140,13 @@ Proof
   Cases_on `e` >> simp[oneline named_const_operand_def, post_value_type_def]
 QED
 
+Theorem named_const_operand_no_widened_base[local]:
+  named_const_operand e ==> ~base_from_widened_ifexp cenv e
+Proof
+  Cases_on `e` >>
+  simp[oneline named_const_operand_def, allocLimitsTheory.base_from_widened_ifexp_def]
+QED
+
 Theorem named_const_vv_full[local]:
   well_typed_expr env (Builtin ann NamedConst [e]) /\
   expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty e es ==>
@@ -151,6 +158,7 @@ Proof
   `expr_type e = ann /\ named_const_operand e /\ well_typed_expr env e` by
     gvs[well_typed_expr_def, well_typed_builtin_app_def, builtin_operands_ok_def] >>
   `post_value_type cenv e = ann` by simp[named_const_post_type] >>
+  `~base_from_widened_ifexp cenv e` by simp[named_const_operand_no_widened_base] >>
   drule_then assume_tac named_const_eval >>
   rewrite_tac[expr_vv_sim_full_def] >> rpt gen_tac >> strip_tac >>
   Cases_on `compile_expr cenv ty e sa` >> rename1 `_ = (raw,sm)` >>
@@ -198,7 +206,7 @@ Proof
       vv_own_def, vv_store_bound_def, ptr_vv_ok_def, ptr_buf_ok_def, expr_type_def] >>
   asm_rewrite_tac[] >>
   rpt strip_tac >>
-  fs[expr_writes_ok_def, vv_detached_local_def] >>
+  fs[expr_writes_ok_def, vv_detached_local_def, vv_widened_local_def] >>
   metis_tac[]
 QED
 

@@ -308,7 +308,10 @@ Resume extcall_guarded_operands_request_prefix[pos_restart]:
        (drule_all_then ACCEPT_TAC)) >>
   qhdtm_x_assum `extcall_positional_post` (strip_assume_tac o REWRITE_RULE [extcall_positional_post_def]) >>
   `eval_operand ao u = SOME aw` by
-    (Cases_on `ao` >> fs[safe_operand_def, venomStateTheory.eval_operand_def]) >>
+    (pop_assum (strip_assume_tac o BETA_RULE) >>
+     qpat_assum `safe_operand sm ao` (strip_assume_tac o REWRITE_RULE [safe_operand_def]) >>
+     match_mp_tac (Q.SPECL [`ao`,`sm`,`t`,`u`,`aw`] exprBopSimPropsTheory.eval_operand_frame) >>
+     rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> (_ /\ ghost_inv_at _ _ _ _ _ mid _ _ _) /\ _`
     (drule_then (strip_assume_tac o REWRITE_RULE [expr_post_def])) >>
   `(!x w. not_fresh_at sa x /\ lookup_var x s0 = SOME w ==> lookup_var x u = SOME w) /\

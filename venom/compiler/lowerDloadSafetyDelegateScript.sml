@@ -422,8 +422,12 @@ Proof
     (drule ld_sync_source >> metis_tac[active_inst_mem_fn_insts]) >>
   `fn_ptr_ok P fn` by metis_tac[ld_sync_ptr_ok] >>
   `s.vs_labels = t.vs_labels` by metis_tac[ld_sync_labels] >>
+  `~(pure_decode_opcode inst.inst_opcode \/
+    MEM inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    gvs[decodeAbortDefsTheory.pure_decode_opcode_def,
+        decodeAbortDefsTheory.operand_only_opcode_def] >>
   `access_ok lo G fn inst s /\ taint_ok fn tn inst s` by
-    metis_tac[ld_sync_access_ok, ld_sync_taint_ok] >>
+    metis_tac[ld_sync_access_ok_nonwindow, ld_sync_taint_ok_nonwindow] >>
   `t.vs_alloca_next < dimword(:256)` by metis_tac[ld_sync_ambient_headroom] >>
   `FDOM A = ld_slots A (f::fs) /\ EVERY (ld_maps A) (f::fs)` by
     metis_tac[ld_sync_slots, ld_sync_maps] >>

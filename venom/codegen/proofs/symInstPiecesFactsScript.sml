@@ -136,17 +136,6 @@ Proof
     planSpillBoundsTheory.alloc_slots_bounded_def] >> gvs[]
 QED
 
-Theorem prepared_suffix_concrete_height:
-  venom_asm_rel lo ps vs cs /\ ps.ps_stack = residual ++ selected ==>
-  LENGTH selected <= LENGTH cs.as_stack
-Proof
-  simp[codegenRelTheory.venom_asm_rel_def, codegenRelTheory.plan_stack_rel_def] >>
-  rpt strip_tac >>
-  qpat_x_assum `ps.ps_stack = _ ++ _`
-    (mp_tac o AP_TERM ``LENGTH:operand list -> num``) >>
-  simp[NoAsms, listTheory.LENGTH_APPEND] >> decide_tac
-QED
-
 Theorem asm_unique_label_index:
   !p i lbl. asm_labels_unique p /\ i < LENGTH p /\ EL i p = AsmLabel lbl ==>
     INDEX_OF (AsmLabel lbl) p = SOME i

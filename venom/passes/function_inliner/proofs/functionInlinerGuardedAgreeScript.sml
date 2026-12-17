@@ -1,7 +1,7 @@
 Theory functionInlinerGuardedAgree
 Ancestors
   functionInlinerSiteGuard ptrDisciplineAgree ctxLookupAgree
-  venomExecSemantics venomInst venomState finite_map words
+  functionInlinerSiteInv venomExecSemantics venomInst venomState finite_map words
 
 Theorem inliner_allocation_fits_agree_back[local]:
   (ctx_has_dalloca C ==> ctx_has_dalloca E) /\
@@ -59,4 +59,22 @@ Proof
   >- (drule guarded_frame_reachable_replay >> disch_then irule >> metis_tac[]) >>
   drule guarded_frame_reachable_plain >> strip_tac >>
   drule_all frame_reachable_ctx_agree_back >> simp[]
+QED
+
+Theorem inliner_checked_reachable_ctx_agree_back:
+  ctx_agree R C E /\ E.ctx_entry = C.ctx_entry /\
+  (!entry. C.ctx_entry = SOME entry ==> R entry) /\
+  (ctx_has_dalloca E <=> ctx_has_dalloca C) /\
+  inliner_checked_reachable vs E stk PG G tn fn inst s ==>
+  inliner_checked_reachable vs C stk PG G tn fn inst s /\
+  (!fuel. active_inst fn inst s ==>
+     step_inst fuel E inst s = step_inst fuel C inst s)
+Proof
+  strip_tac >>
+  `!i s. inliner_allocation_fits vs E i s <=> inliner_allocation_fits vs C i s` by
+    simp[inliner_allocation_fits_def] >>
+  `!s. inliner_headroom_at E s <=> inliner_headroom_at C s` by
+    simp[inliner_headroom_at_def] >>
+  fs[inliner_checked_reachable_def] >>
+  drule_all frame_reachable_while_ctx_agree_back >> simp[]
 QED

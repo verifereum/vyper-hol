@@ -18,7 +18,7 @@
  *
  * Helpers: vv_loc, attr_offset, compile_expr_attribute,
  *   eval_expr_attribute, attr_pre_base, attr_add_post, struct_value_shape,
- *   base_vv_holds_struct, base_vv_at_struct, attr_vv_at_field,
+ *   base_vv_holds_struct, body_base_memory_at_struct, attr_vv_at_field,
  *   sub_layout_field, immutable_holds_field, attr_vv_post
  *
  * A base in code (an immutable, LocCode) points into an immutable's data:
@@ -29,6 +29,7 @@
 Theory exprSimAttribute
 Ancestors
   exprSimAttributeProps exprSimFieldLayout exprSimVVFrame
+  bodyFieldMemoryProps[qualified]
   exprSimSource
   exprSimProps
   exprSimHypsDefs
@@ -228,35 +229,6 @@ Proof
   gvs[storage_holds_def] >> metis_tac[immutable_holds_read]
 QED
 
-Theorem base_vv_at_struct[local]:
-  !cenv cx sid sa sb es tv vv s v stv w.
-    vv_at cenv cx (StructT sid) sa sb es tv vv s /\
-    read_result cx tv es = (INL v, es) /\
-    evaluate_type (get_tenv cx) (StructT sid) = SOME stv /\
-    vv_loc vv = LocMemory /\ eval_operand (vv_operand vv) s = SOME w ==>
-    val_wf stv v /\
-    ((?aid b sz. FLOOKUP s.vs_allocas aid = SOME (b,sz) /\
-                 sa.cs_next_id <= aid /\ aid < sb.cs_next_id /\
-                 b <= w2n w /\ w2n w + val_footprint stv v <= b + sz /\
-                 (!n lb lsz. local_region cenv es.scopes s n lb lsz ==>
-                              b + sz <= lb \/ lb + lsz <= b)) \/
-     (?n b sz. local_region cenv es.scopes s n b sz /\
-               b <= w2n w /\ w2n w + val_footprint stv v <= b + sz /\
-               local_path_at cenv cx n (w2n w - b) stv /\
-               local_place_at cenv cx n (w2n w - b) stv tv) \/
-     val_footprint stv v = 0)
-Proof
-  rpt gen_tac >> Cases_on `vv` >>
-  simp[vv_at_def, vv_loc_def, vv_location_def, vv_operand_def,
-       expr_val_at_def, is_word_type_def, local_val_at_def] >>
-  rpt strip_tac >> gvs[] >>
-  TRY (first_x_assum drule_all >> strip_tac >> gvs[]) >>
-  TRY (qpat_x_assum `evaluate_type _ (StructT _) = SOME (BaseTV _)` mp_tac >>
-       simp[vyperValueTheory.evaluate_type_def, AllCaseEqs(), LET_THM] >>
-       NO_TAC) >>
-  gvs[local_place_at_def] >> metis_tac[]
-QED
-
 (* A field's pointer does not wrap: the struct's bytes end below 2 ** 256,
    or it has none and the field is at offset 0. *)
 
@@ -296,7 +268,8 @@ Proof
     (irule struct_field_offset_le >> simp[]) >>
   drule stmt_state_rel_region_lt >> strip_tac >>
   qspecl_then [`cenv`, `cx`, `sid`, `sa`, `sn`, `es1`, `tv`, `bvv`, `q`,
-               `StructV vals`, `StructTV fs`, `w`] mp_tac base_vv_at_struct >>
+               `StructV vals`, `StructTV fs`, `w`]
+    mp_tac bodyFieldMemoryPropsTheory.body_base_memory_at_struct >>
   impl_tac >- simp[] >> strip_tac >>
   `fields_val_wf vals fs` by gvs[val_wf_def] >>
   `val_wf ftv fv` by (irule fields_val_wf_field >> metis_tac[]) >>
@@ -323,8 +296,11 @@ Proof
       `local_place_at cenv cx n (w2n w - b + struct_field_offset fields fld)
          ftv tv'` by
         (irule local_place_at_step >> metis_tac[]) >>
-      drule_all exprSimPropsTheory.local_path_at_step >>
-      gvs[local_path_at_val_at] >> decide_tac) >>
+      `local_val_at cenv cx n (w2n w - b + struct_field_offset fields fld) ftv fv` by
+        (irule exprSimPropsTheory.local_val_at_step >>
+         goal_assum (drule_at (Pat `mem_step_offset _ _ = _`)) >>
+         goal_assum (drule_at (Pat `local_val_at _ _ _ _ _ _`))) >>
+      gvs[] >> decide_tac) >>
   disj2_tac >> disj2_tac >> decide_tac
 QED
 
@@ -519,7 +495,7 @@ Proof
            type_memory_size_fields fs` by
             (irule struct_field_offset_le >> simp[]) >>
           drule stmt_state_rel_region_lt >> strip_tac >>
-          drule_all base_vv_at_struct >> strip_tac >>
+          drule_all bodyFieldMemoryPropsTheory.body_base_memory_at_struct >> strip_tac >>
           gvs[val_footprint_def, type_memory_size_def] >>
           `w2n (w + n2w (struct_field_offset fields fld)) =
            w2n w + struct_field_offset fields fld` by

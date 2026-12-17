@@ -15,6 +15,8 @@ Ancestors
 Theorem guarded_source_range_bounds[local]:
   guarded_frame_reachable vs C stk PG G tn fn inst s ==>
   inliner_guarded_access lo C vs /\
+  inliner_checked_reachable vs C stk PG G tn fn inst s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) /\
   (if writing then mem_write_ops inst else mem_read_ops inst) = SOME ops /\
   MEM (off,len)
@@ -45,8 +47,10 @@ Theorem inline_site_checked_range_back:
   EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
   o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
   fixed_region_reserved lo C /\ inliner_guarded_access lo C vs /\
-  guarded_frame_reachable vs (C with ctx_functions := fns)
-    tstk tPG tG ttn tfn ti t /\ ~inliner_cut_safe_window tfn t /\
+  inliner_checked_reachable vs (C with ctx_functions := fns)
+    tstk tPG tG ttn tfn ti t /\
+  inliner_headroom_at (C with ctx_functions := fns) t /\
+  ~cut_safe_decode_stop tG ttn tfn t /\ ~inliner_cut_safe_window tfn t /\
   (~in_revert_forward tfn t \/ ~rfp_cut_safe_at tfn t) /\
   (if writing then mem_write_ops ti else mem_read_ops ti) = SOME tops /\
   MEM (off,len)
@@ -56,6 +60,7 @@ Theorem inline_site_checked_range_back:
            b <= off /\ off + len <= b + sz
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then assume_tac inliner_checked_reachable_guarded >>
   inline_site_reach_source_tac >>
   qpat_assum `!w a x n. _ ==> ?ops bo. _ /\ _ /\ _ /\ _ /\ _ /\ _`
     (qspecl_then [`writing`, `tops`, `off`, `len`] mp_tac) >>
@@ -206,14 +211,17 @@ Theorem inline_site_taint_outside_window:
   EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
   o1_run_state_ok vs /\ dead_wf D /\ inliner_guarded_site_inv D C vs ist /\
   fixed_region_reserved lo C /\ inliner_guarded_access lo C vs /\
-  guarded_frame_reachable vs (C with ctx_functions := fns)
-    tstk tPG tG ttn tfn ti t /\ ~inliner_cut_safe_window tfn t /\
+  inliner_checked_reachable vs (C with ctx_functions := fns)
+    tstk tPG tG ttn tfn ti t /\
+  inliner_headroom_at (C with ctx_functions := fns) t /\
+  ~cut_safe_decode_stop tG ttn tfn t /\ ~inliner_cut_safe_window tfn t /\
   (!off len. MEM (off,len) (source_memory_read_ranges ti t) /\ len <> 0 ==>
      (~in_revert_forward tfn t \/ ~rfp_cut_safe_at tfn t) /\
      ?tops. mem_read_ops ti = SOME tops) ==>
   taint_ok tfn ttn ti t
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_then assume_tac inliner_checked_reachable_guarded >>
   inline_site_reach_source_tac >>
   `taint_ok frame.if_fn tn inst frame.if_state` by
     metis_tac[inliner_guarded_frame_access] >>

@@ -22,73 +22,6 @@ Proof
   drule dft_block_from_orig >> simp[from_block_def] >> metis_tac[]
 QED
 
-Theorem dft_map_update_opcode_predicate[local]:
-  (!i. is_flippable i.inst_opcode /\ P i.inst_opcode ==>
-       P (flip_operands i).inst_opcode) /\
-  EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions) blocks /\
-  MEM chosen blocks ==>
-  EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions)
-    (MAP (\b. if b.bb_label = lbl then dft_block order chosen else b) blocks)
-Proof
-  simp[EVERY_MAP] >> strip_tac >>
-  irule EVERY_MONOTONIC >>
-  qexists `\b. EVERY (\i. P i.inst_opcode) b.bb_instructions` >> simp[] >>
-  rpt strip_tac >> Cases_on `x.bb_label = lbl` >> simp[] >>
-  irule dft_block_opcode_predicate >> simp[] >>
-  qpat_x_assum `EVERY _ blocks` mp_tac >> simp[EVERY_MEM] >> metis_tac[]
-QED
-
-Theorem dft_process_one_opcode_predicate[local]:
-  (!i. is_flippable i.inst_opcode /\ P i.inst_opcode ==>
-       P (flip_operands i).inst_opcode) /\
-  EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions) st.dls_blocks ==>
-  EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions)
-    (FST (dft_process_one cfg lr fn st lbl)).dls_blocks
-Proof
-  strip_tac >> simp[dft_process_one_def] >>
-  Cases_on `lookup_block lbl st.dls_blocks`
-  >- simp[] >>
-  simp[] >> rpt (pairarg_tac >> gvs[]) >>
-  Cases_on `FLOOKUP st.dls_last_order lbl` >> gvs[]
-  >- (irule dft_map_update_opcode_predicate >> simp[] >>
-      gvs[lookup_block_def] >> metis_tac[FIND_MEM]) >>
-  IF_CASES_TAC >> gvs[] >>
-  irule dft_map_update_opcode_predicate >> simp[] >>
-  gvs[lookup_block_def] >> metis_tac[FIND_MEM]
-QED
-
-Theorem dft_loop_step_opcode_predicate[local]:
-  (!i. is_flippable i.inst_opcode /\ P i.inst_opcode ==>
-       P (flip_operands i).inst_opcode) /\
-  EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions)
-    (FST trip).dls_blocks ==>
-  EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions)
-    (FST (dft_loop_step cfg lr fn trip)).dls_blocks
-Proof
-  PairCases_on `trip` >> simp[dft_loop_step_def] >>
-  Cases_on `trip2` >> simp[] >>
-  Cases_on `trip1` >> simp[] >>
-  rpt (pairarg_tac >> gvs[]) >>
-  rename1 `dft_process_one cfg lr fn trip0 lbl = _` >>
-  IF_CASES_TAC >> gvs[] >>
-  strip_tac >> drule_all dft_process_one_opcode_predicate >>
-  disch_then (qspecl_then [`lr`, `lbl`, `fn`, `cfg`] mp_tac) >> simp[]
-QED
-
-Theorem dft_funpow_opcode_predicate[local]:
-  !n trip.
-  (!i. is_flippable i.inst_opcode /\ P i.inst_opcode ==>
-       P (flip_operands i).inst_opcode) /\
-  EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions)
-    (FST trip).dls_blocks ==>
-  EVERY (\bb. EVERY (\i. P i.inst_opcode) bb.bb_instructions)
-    (FST (FUNPOW (dft_loop_step cfg lr fn) n trip)).dls_blocks
-Proof
-  Induct_on `n` >- simp[] >>
-  gen_tac >> simp[arithmeticTheory.FUNPOW_SUC] >>
-  metis_tac[dft_loop_step_opcode_predicate]
-QED
-
 Theorem dft_fn_opcode_predicate:
   (!i. is_flippable i.inst_opcode /\ P i.inst_opcode ==>
        P (flip_operands i).inst_opcode) /\
@@ -105,7 +38,8 @@ Proof
          (<| dls_blocks := fn.fn_blocks; dls_from_to := FEMPTY;
               dls_last_order := FEMPTY |>,
           (cfg_analyze fn).cfg_dfs_post, F))).dls_blocks` by
-    (irule dft_funpow_opcode_predicate >> simp[]) >>
+    (irule dft_loop_preserves_block_property >>
+     simp[] >> metis_tac[dft_block_opcode_predicate]) >>
   gvs[]
 QED
 

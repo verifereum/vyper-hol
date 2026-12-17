@@ -1,5 +1,6 @@
 Theory o1CreateSizeTransport
 Ancestors
+  decodeStopReach[qualified] decodeAbortDefs[qualified]
   o1ContractCfgNormJointCursors o1ContractCfgNormCursors
   o1ContractCfgNorm cfgNormSupplySim cfgNormDefs
   jointRequestCut frameRawProjection frameJointTrace frameJointTransition
@@ -224,26 +225,6 @@ Proof
   metis_tac[]
 QED
 
-Triviality sue_frame_reached_operands:
-  sue_frame_align C C' f g entry j t /\ j.inst_opcode <> ASSIGN ==>
-  ?i s. frame_reach C f entry i s /\ i.inst_opcode = j.inst_opcode /\
-    s.vs_outcomes = t.vs_outcomes /\
-    LIST_REL (\op op'. eval_operand op s = eval_operand op' t)
-      i.inst_operands j.inst_operands
-Proof
-  rewrite_tac[sue_frame_align_def] >> strip_tac >>
-  `MEM bb f.fn_blocks` by metis_tac[lookup_block_MEM] >>
-  `!x. MEM (Var x) (EL i bb.bb_instructions).inst_operands ==>
-     MEM x (fn_ir_vars f)` by metis_tac[sue_original_operand_covered, MEM_EL] >>
-  drule_all sue_segments_supply_index_ready >> strip_tac >>
-  drule_all sue_segment_operand_eval >> strip_tac >> gvs[] >>
-  `u.vs_outcomes = t.vs_outcomes` by
-    fs[sue_state_rel_def, execution_frame_def, venom_state_component_equality] >>
-  qexistsl [`EL u.vs_inst_idx bb.bb_instructions`, `u`] >> simp[] >>
-  irule LIST_REL_mono >>
-  goal_assum (drule_at Any) >> simp[]
-QED
-
 Triviality sue_reached_operands:
   ctx_pass_stage rp (CFP_Simple VP_SingleUseExpansion) view C C' /\
   o1_ctx_shape C /\ EVERY wf_ssa C.ctx_functions /\
@@ -270,8 +251,25 @@ Proof
   disch_then (qspec_then `source_name` mp_tac) >> simp[optionTheory.OPTREL_def] >> strip_tac >>
   `sue_frame_align C C' g f entry j t` by
     (irule sue_frame_reach_align >> metis_tac[]) >>
-  drule_all sue_frame_reached_operands >>
-  disch_then (qx_choosel_then [`i`, `s`] strip_assume_tac) >>
+  `?i s. frame_reach C g entry i s /\ i.inst_opcode = j.inst_opcode /\
+         s.vs_outcomes = t.vs_outcomes /\
+         LIST_REL (\op op'. eval_operand op s = eval_operand op' t)
+           i.inst_operands j.inst_operands` by
+    (qpat_x_assum `sue_frame_align _ _ _ _ _ _ _` mp_tac >>
+     rw[sue_frame_align_def] >>
+     `MEM bb g.fn_blocks` by metis_tac[lookup_block_MEM] >>
+     `bb_well_formed bb` by fs[wf_function_def] >>
+     `MEM (EL u.vs_inst_idx bb.bb_instructions) (fn_insts g)` by
+       metis_tac[venomFnInstsProofsTheory.MEM_fn_insts, EL_MEM] >>
+     `!v. MEM (Var v) (EL u.vs_inst_idx bb.bb_instructions).inst_operands ==>
+          MEM v (fn_ir_vars g)` by metis_tac[sue_original_operand_covered, EL_MEM] >>
+     drule_all sue_phi_suffix_nonphi >> strip_tac >>
+     drule_all sue_frame_segment_at >> strip_tac >>
+     drule_all sue_joined_segment_operand_eval >> strip_tac >> gvs[] >>
+     `u.vs_outcomes = t.vs_outcomes` by
+       fs[sue_state_rel_def, execution_frame_def, venom_state_component_equality] >>
+     qexistsl [`EL u.vs_inst_idx bb.bb_instructions`, `u`] >> simp[] >>
+     irule LIST_REL_mono >> goal_assum (drule_at Any) >> simp[]) >>
   qexistsl [`g`, `i`, `s`] >> simp[] >>
   metis_tac[frame_reach_raw_reachable]
 QED
@@ -416,7 +414,7 @@ Triviality concretize_reached_create_size:
   ctx_pass_stage rp (CFP_Simple VP_ConcretizeMemLoc) (o1_walk_view rp 2) C CT /\
   o1_ctx_shape C /\ o1_ctx_shape CT /\ o1_initial_state_ok v /\
   v.vs_fmp = v.vs_initial_fmp /\ code_layout_valid v /\
-  o1_inv D 2 C v /\ max_live_eom CT = SOME eom /\
+  o1_inv D 2 C v /\ max_live_eom CT = SOME eom /\ eom < 2 ** 254 /\
   (ctx_has_dalloca C ==> eom <= w2n v.vs_initial_fmp) /\
   raw_reachable v CT fnT i t /\
   ((i.inst_opcode = CREATE /\ i.inst_operands = [value;off;sz]) \/
@@ -462,8 +460,13 @@ Proof
   `o1_fn_shape C a.po_fn` by (fs[o1_ctx_shape_def, EVERY_MEM] >> metis_tac[]) >>
   `opaque_use_ok a.po_fn` by fs[o1_fn_shape_def, fn_shape_ok_def] >>
   `ptr_use_ok P (fn_pv P a.po_fn) i` by (fs[fn_ptr_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `~(pure_decode_opcode i.inst_opcode \/
+     MEM i.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (qpat_assum `(i.inst_opcode = CREATE /\ _) \/ _` strip_assume_tac >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `taint_ok a.po_fn a.po_taint i a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+    (drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
   `EVERY (ptr_nonopaque_operand a.po_fn) i.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> fs[MEM]) >>
   `a.po_state.vs_labels = t.vs_labels` by metis_tac[ptr_history_content_labels] >>
@@ -628,6 +631,12 @@ Proof
       [`1`, `6`]) >>
   `fmp_variant_room (SOME fmp) (stage 4) clip7` by
     fs[fmp_variant_room_def, o1_fn_passes_def, Abbr `clip7`] >>
+  `eom < 2 ** 254` by
+    (qpat_assum `fmp_variant_room (SOME fmp) (stage 4) clip7`
+       (mp_tac o CONJUNCT2 o PURE_REWRITE_RULE [fmp_variant_room_def]) >>
+     disch_then (qspec_then `eom` mp_tac) >>
+     qpat_assum `max_live_eom (stage 4) = max_live_eom (stage 3)` SUBST1_TAC >>
+     simp[Excl "EXP"]) >>
   `eom <= w2n clip.vs_initial_fmp` by
     (simp[] >> metis_tac[fmp_variant_room_raw_eom]) >>
   `fmp_stage_ctx rp D (stage 3) (stage 4) clip clip7 fmp eom` by

@@ -118,6 +118,7 @@ Resume runtime_sym_abi_encode_mutual[array]:
   rpt gen_tac >> Cases_on `elem_is_dyn` >> gvs[] >>
   pure_once_rewrite_tac[compile_abi_encode_child_def] >>
   simp[comp_bind_def, comp_ignore_bind_def] >>
+  pairarg_tac >> gvs[] >> pairarg_tac >> gvs[] >>
   rpt (pairarg_tac >> gvs[]) >> strip_tac >>
   drule_all runtime_sym_alloc_buffer >> strip_tac >>
   rev_dxrule runtime_sym_emit_void_result >> simp[is_label_operand_def] >> strip_tac >>

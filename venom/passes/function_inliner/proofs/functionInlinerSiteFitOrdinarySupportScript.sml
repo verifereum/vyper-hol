@@ -442,14 +442,18 @@ Proof
   drule exec_pure2_output >> metis_tac[]
 QED
 
-Theorem inl_fit_compare_effect:
+Theorem inl_fit_compare_effect_operands:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
   inl_operands_mapped f.if_var i j /\ inst_wf i /\ MEM i.inst_opcode [EQ;LT;GT] /\
-  frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state /\
+  (!a b. i.inst_operands = [a;b] ==>
+    (op_prov f.if_prov a = NONE /\ op_prov f.if_prov b = NONE) \/
+    ?base span x u.
+      op_prov f.if_prov a = SOME (base,span) /\ op_prov f.if_prov b = SOME (base,span) /\
+      0 < span /\ eval_operand a f.if_state = SOME x /\ eval_operand b f.if_state = SOME u /\
+      base <= w2n x /\ w2n x <= base+span /\ base <= w2n u /\ w2n u <= base+span) /\
   active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
-  MEM i (fn_insts f.if_fn) /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
-  access_ok lo f.if_prov empty_fn i f.if_state /\ taint_ok f.if_fn tn i f.if_state /\
+  taint_ok f.if_fn tn i f.if_state /\
   occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov /\
   ld_joint_erasure sites B /\ ld_joint_geometry sites FEMPTY lo owners /\
   (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites FEMPTY) /\
@@ -486,10 +490,41 @@ Proof
     (w2n u < w2n x <=> w2n v < w2n y)` by
     (irule inl_fit_comparison_values >>
      qexistsl_tac [`B`,`C`,`a`,`b`,`dyn`,`f`,`lo`,`owners`,`sites`,`t`,`vs`] >>
-     simp[] >> drule_all inl_fit_comparison_provenance >> simp[]) >>
+     simp[] >>
+     qpat_assum `!a b. i.inst_operands = [a;b] ==> _`
+       (qspecl_then [`a`,`b`] mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >>
+     strip_tac >> gvs[] >> metis_tac[]) >>
   fs[inl_effect_outputs_def, inl_operands_mapped_def] >>
   simp[inl_effect_result_def, LET_THM] >>
   irule (SIMP_RULE (srw_ss()) [LET_THM] inl_compare_step) >> simp[]
+QED
+
+Theorem inl_fit_compare_effect:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i j /\ inst_wf i /\ MEM i.inst_opcode [EQ;LT;GT] /\
+  frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state /\
+  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
+  MEM i (fn_insts f.if_fn) /\ EVERY (fn_ptr_ok P) C.ctx_functions /\
+  access_ok lo f.if_prov empty_fn i f.if_state /\ taint_ok f.if_fn tn i f.if_state /\
+  occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov /\
+  ld_joint_erasure sites B /\ ld_joint_geometry sites FEMPTY lo owners /\
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites FEMPTY) /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn f.if_state t /\
+  step_inst_base i f.if_state = OK post ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
+    (OK post) (step_inst_base j t)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `!a b. i.inst_operands = [a;b] ==>
+    (op_prov f.if_prov a = NONE /\ op_prov f.if_prov b = NONE) \/
+    ?base span x u.
+      op_prov f.if_prov a = SOME (base,span) /\ op_prov f.if_prov b = SOME (base,span) /\
+      0 < span /\ eval_operand a f.if_state = SOME x /\ eval_operand b f.if_state = SOME u /\
+      base <= w2n x /\ w2n x <= base+span /\ base <= w2n u /\ w2n u <= base+span` by
+    (rpt strip_tac >> drule_all inl_fit_comparison_provenance >> simp[]) >>
+  irule inl_fit_compare_effect_operands >> simp[] >>
+  qexistsl_tac [`B`,`C`,`owners`,`vs`] >> simp[]
 QED
 
 Theorem inl_fit_read1_effect:
@@ -523,9 +558,52 @@ Theorem inl_fit_eval_unmasked_mapped:
   (!v. a = Var v ==> ~retpc_var f.if_fn v) /\ op_taint tn a = {} /\
   eval_operand a f.if_state = SOME x ==>
   ?y. eval_operand (inl_map_operand f.if_var a) t = SOME y /\
-    inl_value_agree sites dyn (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y
+    inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y
 Proof
-  strip_tac >> drule_all inl_eval_mapped_operand >> simp[]
+  strip_tac >> drule_all inl_eval_mapped_operand_bounded >> simp[]
+QED
+
+Theorem inl_fit_affine_effect_operands:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i j /\ inst_wf i /\ MEM i.inst_opcode [ADD;SUB] /\
+  (!a b. i.inst_operands = [a;b] ==>
+    op_prov f.if_prov b = NONE \/ i.inst_opcode = ADD /\ op_prov f.if_prov a = NONE) /\
+  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
+  taint_ok f.if_fn tn i f.if_state /\
+  occurrence_env_ok (dyn_floor C vs) B owners f.if_occ f.if_prov /\
+  step_inst_base i f.if_state = OK post ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
+    (OK post) (step_inst_base j t)
+Proof
+  strip_tac >>
+  `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` by fs[] >>
+  drule_all_then strip_assume_tac inl_binary_step_operands >>
+  qpat_x_assum `MEM _ [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` kall_tac >>
+  `!op w. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME w ==>
+     ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+       inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (op_prov f.if_occ op) (op_prov f.if_prov op) {} w y` by
+    (rpt gen_tac >> strip_tac >>
+     `!v. op = Var v ==> ~retpc_var f.if_fn v` by
+       (gen_tac >> disch_tac >> irule inl_fit_regular_operand_non_retpc >>
+        simp[] >> qexistsl_tac [`i`,`f.if_state`] >> fs[MEM]) >>
+     `~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by fs[MEM] >>
+     drule_all frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion >> strip_tac >>
+     drule_all_then ACCEPT_TAC inl_fit_eval_unmasked_mapped) >>
+  `?y. eval_operand (inl_map_operand f.if_var a) t = SOME y /\
+       inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y` by
+    (qpat_assum `!op w. _ ==> ?y. _` (qspecl_then [`a`,`x`] mp_tac) >> simp[]) >>
+  `?w. eval_operand (inl_map_operand f.if_var b) t = SOME w /\
+       inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (op_prov f.if_occ b) (op_prov f.if_prov b) {} z w` by
+    (qpat_assum `!op w. _ ==> ?y. _` (qspecl_then [`b`,`z`] mp_tac) >> simp[]) >>
+  `!op. op_prov f.if_prov op = NONE ==> op_prov f.if_occ op = NONE` by
+    (gen_tac >> disch_tac >> drule occurrence_op_erasure >>
+     disch_then (qspec_then `op` mp_tac) >> simp[occurrence_param_ok_def]) >>
+  qpat_assum `!a b. i.inst_operands = [a;b] ==> _`
+    (qspecl_then [`a`,`b`] mp_tac) >> impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
+  fs[inl_effect_outputs_def, inl_operands_mapped_def, MEM] >>
+  simp[inl_effect_result_def, LET_THM] >>
+  irule (SIMP_RULE (srw_ss()) [LET_THM] inl_affine_step) >> simp[]
 QED
 
 Theorem inl_fit_affine_effect:
@@ -541,37 +619,17 @@ Theorem inl_fit_affine_effect:
   inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
     (OK post) (step_inst_base j t)
 Proof
-  strip_tac >>
-  `MEM i.inst_opcode [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` by fs[] >>
-  drule_all_then strip_assume_tac inl_binary_step_operands >>
-  qpat_x_assum `MEM _ [ADD;SUB;EQ;LT;GT;SHL;SHR;SAR;MUL]` kall_tac >>
-  `!op w. MEM op i.inst_operands /\ eval_operand op f.if_state = SOME w ==>
-     ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
-       inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op) {} w y` by
-    (rpt gen_tac >> strip_tac >>
-     `!v. op = Var v ==> ~retpc_var f.if_fn v` by
-       (gen_tac >> disch_tac >> irule inl_fit_regular_operand_non_retpc >>
-        simp[] >> qexistsl_tac [`i`,`f.if_state`] >> fs[MEM]) >>
-     `~MEM i.inst_opcode [ASSIGN;MUL;SHL;SHR;SAR;MSTORE;SSTORE;TSTORE;ISTORE]` by fs[MEM] >>
-     drule_all frameRelocationCleanOperandsTheory.taint_ok_operand_exclusion >> strip_tac >>
-     drule_all_then ACCEPT_TAC inl_fit_eval_unmasked_mapped) >>
-  `?y. eval_operand (inl_map_operand f.if_var a) t = SOME y /\
-       inl_value_agree sites dyn (op_prov f.if_occ a) (op_prov f.if_prov a) {} x y` by
-    (qpat_assum `!op w. _ ==> ?y. _` (qspecl_then [`a`,`x`] mp_tac) >> simp[]) >>
-  `?w. eval_operand (inl_map_operand f.if_var b) t = SOME w /\
-       inl_value_agree sites dyn (op_prov f.if_occ b) (op_prov f.if_prov b) {} z w` by
-    (qpat_assum `!op w. _ ==> ?y. _` (qspecl_then [`b`,`z`] mp_tac) >> simp[]) >>
-  `!op. op_prov f.if_prov op = NONE ==> op_prov f.if_occ op = NONE` by
-    (gen_tac >> disch_tac >> drule occurrence_op_erasure >>
-     disch_then (qspec_then `op` mp_tac) >> simp[occurrence_param_ok_def]) >>
-  drule_all inl_fit_affine_prov >> strip_tac >>
-  fs[inl_effect_outputs_def, inl_operands_mapped_def, MEM] >>
-  simp[inl_effect_result_def, LET_THM] >>
-  irule (SIMP_RULE (srw_ss()) [LET_THM] inl_affine_step) >> simp[]
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `!a b. i.inst_operands = [a;b] ==>
+    op_prov f.if_prov b = NONE \/ i.inst_opcode = ADD /\ op_prov f.if_prov a = NONE` by
+    (rpt strip_tac >> drule_all inl_fit_affine_prov >> simp[]) >>
+  irule inl_fit_affine_effect_operands >> simp[] >>
+  qexistsl_tac [`B`,`C`,`owners`,`vs`] >> simp[]
 QED
 
 Theorem inl_fit_request_scope:
-  inliner_guarded_taint D C vs /\ guarded_frame_reachable vs C stk PG G tn fn i s /\
+  inliner_guarded_taint D C vs /\ inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\
   active_inst fn i s /\ i.inst_opcode <> INVOKE ==>
   inl_effect_request_scope D tn s (step_inst_base i s)
 Proof

@@ -530,14 +530,15 @@ Proof
 QED
 
 Theorem dse_pending_at_clobber_covered:
-  dse_pending_at cfg bp sp fn bb idx P s /\
-  MEM (loc,(b,m)) P /\ dse_inst_clobbers (dfg_build_function fn) bp sp loc inst /\
-  dse_region_matches (bp_get_write_location (dfg_build_function fn) bp inst sp) s a n /\
-  (bp_get_write_location (dfg_build_function fn) bp inst sp).ml_size = SOME n ==>
-  a <= b /\ b+m <= a+n
+  !dfg.
+    dse_pending_at cfg bp sp fn bb idx P s /\
+    MEM (loc,(b,m)) P /\ dse_inst_clobbers dfg bp sp loc inst /\
+    dse_region_matches (bp_get_write_location dfg bp inst sp) s a n /\
+    (bp_get_write_location dfg bp inst sp).ml_size = SOME n ==>
+    a <= b /\ b+m <= a+n
 Proof
-  strip_tac >> drule_all dse_pending_at_member >> strip_tac >>
-  `completely_contains (bp_get_write_location bp inst sp) loc` by
+  gen_tac >> strip_tac >> drule_all dse_pending_at_member >> strip_tac >>
+  `completely_contains (bp_get_write_location dfg bp inst sp) loc` by
     fs[dse_inst_clobbers_def] >>
   drule_all dse_region_matches_contains >> simp[]
 QED

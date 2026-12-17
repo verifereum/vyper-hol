@@ -68,7 +68,7 @@ Proof
        gvs[ir_supply_covers_fn_def, list_subset_def] >>
      drule_all fresh_ir_var_outside_function >> strip_tac >>
      qpat_x_assum `~MEM _ (fn_ir_vars fn)` mp_tac >>
-     simp[fmpStepSupplyTheory.fn_ir_vars_member] >>
+     simp[irSupplyTheory.fn_ir_vars_member] >>
      gvs[fn_insts_def, unitShapeDefsTheory.MEM_fn_insts_blocks_iff] >>
      metis_tac[]) >>
   qexists `j` >> simp[] >> rpt strip_tac >>

@@ -21,8 +21,8 @@ Theorem dse_dload_reads_zero:
     dse_inst_reads_alias dfg FEMPTY bp AddrSp_Memory
       <|ml_offset := SOME 0; ml_size := SOME 32; ml_alloca := NONE; ml_volatile := F|> inst
 Proof
-  strip_tac >> drule dse_dload_locations >> strip_tac >>
-  simp[dse_inst_reads_alias_def, ma_may_alias_def, may_overlap_def]
+  simp[dse_inst_reads_alias_def, dse_dload_locations, ma_may_alias_def,
+       may_overlap_def]
 QED
 
 (* For any candidate starting with MSTORE 0; DLOAD, the DLOAD read
@@ -39,14 +39,14 @@ Proof
 QED
 
 Theorem dse_dload_clobber_reads_alias:
-  !dfg.
+  !dfg read_dfg.
     inst.inst_opcode = DLOAD /\ ml_is_fixed loc /\
     loc.ml_size <> SOME 0 /\ dse_inst_clobbers dfg bp sp loc inst ==>
-    dse_inst_reads_alias dfg FEMPTY bp sp loc inst
+    dse_inst_reads_alias read_dfg FEMPTY bp sp loc inst
 Proof
-  strip_tac >> Cases_on `sp = AddrSp_Memory`
-  >- (gvs[] >> drule dse_dload_locations >> strip_tac >>
-      fs[dse_inst_clobbers_def, dse_inst_reads_alias_def, ma_may_alias_def] >>
+  rpt gen_tac >> strip_tac >> Cases_on `sp = AddrSp_Memory`
+  >- (gvs[dse_inst_clobbers_def, dse_inst_reads_alias_def,
+          dse_dload_locations, ma_may_alias_def] >>
       metis_tac[contains_implies_overlap]) >>
   Cases_on `sp` >>
   gvs[dse_inst_clobbers_def, bp_get_write_location_def,
@@ -56,9 +56,9 @@ Proof
 QED
 
 Theorem dse_dload_no_read_no_clobber:
-  !dfg.
+  !dfg read_dfg.
     inst.inst_opcode = DLOAD /\ ml_is_fixed loc /\ loc.ml_size <> SOME 0 /\
-    ~dse_inst_reads_alias dfg FEMPTY bp sp loc inst ==>
+    ~dse_inst_reads_alias read_dfg FEMPTY bp sp loc inst ==>
     ~dse_inst_clobbers dfg bp sp loc inst
 Proof
   metis_tac[dse_dload_clobber_reads_alias]

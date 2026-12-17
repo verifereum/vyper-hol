@@ -46,15 +46,20 @@ Proof
   strip_tac >> drule ld_sync_source >> strip_tac >>
   `raw_reachable vs C fn inst s` by metis_tac[ld_frame_raw_reachable] >>
   qpat_x_assum `o1_safe_upto _ _ _ _ _` mp_tac >>
-  simp[o1_safe_upto_def, o1_ptr_safe_upto_def, ptr_discipline_upto_def] >> strip_tac >>
+  simp[o1_safe_upto_def, o1_ptr_safe_upto_def] >> strip_tac >>
   `taint_ok fn tn inst s` by
-    (qpat_assum `!stk PG G tn fn inst s. frame_reachable _ _ stk PG G tn fn inst s /\ _ ==> _`
-       (qspecl_then [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`] mp_tac) >> simp[]) >>
+    (`~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+      ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+       fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     drule_all_then strip_assume_tac o1LowerDloadPtrDisciplineTheory.ptr_discipline_upto_nonwindow >>
+     simp[]) >>
   `dload_offset_ok C fn inst s` by
     (qpat_assum `!fn inst s. raw_reachable _ _ fn inst s /\ _ ==> _`
        (qspecl_then [`fn`, `inst`, `s`] mp_tac) >> simp[]) >>
   drule ld_raw_reachable_frontier >> strip_tac >>
   drule ld_sync_frontier >> strip_tac >>
+  `lo <= vs.vs_alloca_next` by fs[ptr_discipline_upto_def] >>
   `lo <= s.vs_alloca_next /\ lo <= t0.vs_alloca_next` by decide_tac >>
   `dload_headroom_ok C fn inst s` by (irule ld_sync_source_mem_inv >> metis_tac[]) >>
   drule_all ld_sync_fn_shape >> strip_tac >>

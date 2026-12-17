@@ -17,7 +17,7 @@ Theorem dse_barrier_read_location:
     dse_barrier_case sp inst.inst_opcode ==>
     bp_get_read_location dfg bp inst sp = ml_undefined
 Proof
-  pure_rewrite_tac[dse_barrier_case_def] >> strip_tac
+  gen_tac >> pure_rewrite_tac[dse_barrier_case_def] >> strip_tac
   >- (gvs[] >> irule dse_memory_barrier_read_location >> simp[]) >>
   irule dse_key_barrier_read_location >> simp[]
 QED

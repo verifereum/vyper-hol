@@ -131,9 +131,9 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_reach_param_layout_fetch:
+Theorem inl_reach_param_layout_fetch_shape:
   inl_site_layout C C' id ist ist' site /\
-  inliner_guarded_site_inv D C vs ist /\
+  inliner_shape_ok C /\ LENGTH (fn_entry_insts site.site_callee) < dimword (:256) /\
   active_inst site.site_caller call saved /\
   saved.vs_current_bb = site.site_block.bb_label /\
   saved.vs_inst_idx = site.site_index /\
@@ -166,8 +166,6 @@ Proof
         get_instruction cb s.vs_inst_idx = SOME i` by
     metis_tac[active_inst_block_lookup, wf_function_def] >>
   `is_param_opcode i.inst_opcode` by fs[is_param_opcode_def] >>
-  `inliner_shape_ok C /\ LENGTH (fn_entry_insts site.site_callee) < dimword (:256)` by
-    fs[inliner_guarded_site_inv_def, EVERY_MEM] >>
   `canonical_param_prefix site.site_callee /\ retpc_shape_ok site.site_callee` by
     (qpat_x_assum `inliner_shape_ok C` mp_tac >>
      simp[inliner_shape_ok_def, LET_THM, EVERY_MEM] >>
@@ -196,4 +194,31 @@ Proof
      drule_all symFrameBoundaryNumericTheory.param_output_retpc_kind >> simp[]) >>
   qexistsl_tac [`ops`, `v`] >> gvs[] >>
   Cases_on `fn_retpc_param site.site_callee` >> gvs[] >> decide_tac
+QED
+
+Theorem inl_reach_param_layout_fetch:
+  inl_site_layout C C' id ist ist' site /\
+  inliner_guarded_site_inv D C vs ist /\
+  active_inst site.site_caller call saved /\
+  saved.vs_current_bb = site.site_block.bb_label /\
+  saved.vs_inst_idx = site.site_index /\
+  active_inst site.site_callee i s /\
+  MEM i.inst_opcode [PARAM;RETPC_PARAM] /\
+  active_inst site.site_target j t /\ inl_clone_pc site.site_prefix s t ==>
+  ?ops v. call.inst_opcode = INVOKE /\
+    call.inst_operands = Label site.site_callee.fn_name::ops /\
+    s.vs_inst_idx < dimword (:256) /\
+    i.inst_operands = [Lit (n2w s.vs_inst_idx)] /\ i.inst_outputs = [v] /\
+    (i.inst_opcode = PARAM ==> s.vs_inst_idx < LENGTH ops) /\
+    (i.inst_opcode = RETPC_PARAM ==> s.vs_inst_idx = LENGTH ops /\ retpc_var site.site_callee v) /\
+    j.inst_opcode = ASSIGN /\
+    j.inst_operands = [EL s.vs_inst_idx (ops ++ [Lit 0w])] /\
+    j.inst_outputs = [STRCAT site.site_prefix v]
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `MEM site.site_callee (reachable_ctx C).ctx_functions` by
+    fs[inl_site_layout_def, LET_THM] >>
+  `inliner_shape_ok C /\ LENGTH (fn_entry_insts site.site_callee) < dimword (:256)` by
+    fs[inliner_guarded_site_inv_def, EVERY_MEM] >>
+  mp_tac (SPEC_ALL inl_reach_param_layout_fetch_shape) >> simp[]
 QED

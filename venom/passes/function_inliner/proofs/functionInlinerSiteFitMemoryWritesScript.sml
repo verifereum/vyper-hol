@@ -110,7 +110,7 @@ fun write_range opq pq qq lenq maskq defs =
   (impl_tac >- (conj_tac >- (simp[] >> TRY (first_assum ACCEPT_TAC) >> metis_tac[]) >>
                  simp (MEM :: defs))) >> simp[];
 
-Theorem inl_fit_memory_write_effect:
+Theorem inl_fit_memory_write_effect_operands:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   inl_operands_mapped f.if_var i j /\ j.inst_opcode = i.inst_opcode /\ inst_wf i /\
   MEM i.inst_opcode [MSTORE;MCOPY;MSTORE8;CALLDATACOPY;CODECOPY;
@@ -118,9 +118,10 @@ Theorem inl_fit_memory_write_effect:
   active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
   access_ok lo f.if_prov (f.if_fn with fn_blocks := []) i f.if_state /\
   taint_ok f.if_fn tn i f.if_state /\
-  occ_frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state
-    n f.if_owner U B HP f.if_occ /\
-  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  (!op. MEM op i.inst_operands /\
+    (FILTER ($= op) i.inst_operands = [op] ==>
+     !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op) ==>
+    op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE) /\
   occurrence_env_ok (dyn_floor C vs) B (f.if_owner::MAP (\u. u.of_owner) U)
     f.if_occ f.if_prov /\ ld_joint_erasure sites B /\
   ld_joint_geometry sites FEMPTY lo (f.if_owner::MAP (\u. u.of_owner) U) /\
@@ -142,13 +143,6 @@ Proof
           (op_taint tn op) x y` by
     (rpt strip_tac >> irule inl_mapped_regular_operand >> simp[] >>
      conj_tac >- (qexists_tac `i` >> fs[MEM]) >> metis_tac[]) >>
-  `!op. MEM op i.inst_operands /\
-    (FILTER ($= op) i.inst_operands = [op] ==>
-     !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op) ==>
-    op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE` by
-    (rpt gen_tac >> strip_tac >> drule inl_scalar_operand_provenance >>
-     disch_then (qspec_then `op` mp_tac) >> simp[] >>
-     impl_tac >- (conj_tac >- metis_tac[] >> first_assum ACCEPT_TAC) >> simp[]) >>
   `!op x y len mask. inl_value_agree sites dyn (op_prov f.if_occ op)
        (op_prov f.if_prov op) {} x y /\
        ((?io. MEM (w2n x,len) (source_memory_write_ranges i f.if_state) /\
@@ -262,4 +256,42 @@ Proof
     write_range `d` `p` `q` `w2n len` `{}`
       [mem_write_ops_def, source_memory_write_ranges_def, sized_source_write_range_def] >>
   irule inl_clean_write_step >> gvs[MEM, eval_operands_def]
+QED
+
+Theorem inl_fit_memory_write_effect:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_operands_mapped f.if_var i j /\ j.inst_opcode = i.inst_opcode /\ inst_wf i /\
+  MEM i.inst_opcode [MSTORE;MCOPY;MSTORE8;CALLDATACOPY;CODECOPY;
+                     RETURNDATACOPY;DLOADBYTES;EXTCODECOPY] /\
+  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
+  access_ok lo f.if_prov (f.if_fn with fn_blocks := []) i f.if_state /\
+  taint_ok f.if_fn tn i f.if_state /\
+  occ_frame_reachable vs C stk PG f.if_prov tn f.if_fn i f.if_state
+    n f.if_owner U B HP f.if_occ /\
+  (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
+  occurrence_env_ok (dyn_floor C vs) B (f.if_owner::MAP (\u. u.of_owner) U)
+    f.if_occ f.if_prov /\ ld_joint_erasure sites B /\
+  ld_joint_geometry sites FEMPTY lo (f.if_owner::MAP (\u. u.of_owner) U) /\
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites FEMPTY) /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn f.if_state t /\
+  step_inst_base i f.if_state = OK post ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i
+    (OK post) (step_inst_base j t)
+Proof
+  strip_tac >>
+  `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
+   ~MEM i.inst_opcode [INVOKE;LT;GT;EQ;SETFMP] /\
+   ~is_pointer_preserving_op i.inst_opcode` by
+    (qpat_x_assum `MEM i.inst_opcode _` mp_tac >>
+     pure_rewrite_tac[MEM] >> strip_tac >> simp[is_pointer_preserving_op_def]) >>
+  `!op. MEM op i.inst_operands /\
+    (FILTER ($= op) i.inst_operands = [op] ==>
+     !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op) ==>
+    op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE` by
+    (rpt gen_tac >> strip_tac >> drule inl_scalar_operand_provenance >>
+     disch_then (qspec_then `op` mp_tac) >> simp[] >>
+     impl_tac >- (conj_tac >- metis_tac[] >> first_assum ACCEPT_TAC) >> simp[]) >>
+  irule inl_fit_memory_write_effect_operands >> simp[] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  qexistsl_tac [`B`,`C`,`U`,`vs`] >> simp[]
 QED

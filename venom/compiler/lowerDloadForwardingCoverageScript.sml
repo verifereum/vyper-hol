@@ -32,7 +32,10 @@ QED
 Theorem ld_forward_current_raw:
   ^ld_forward ctx fn inst s ==> raw_mem_ok ctx fn inst s
 Proof
-  simp[] >> rpt strip_tac >> irule ld_forward_suffix_raw >>
+  simp[] >> rpt strip_tac >>
+  `s.vs_alloca_next < dimword (:256)` by
+    (simp[wordsTheory.dimword_def] >> decide_tac) >>
+  irule ld_forward_suffix_raw >>
   goal_assum (drule_at Any) >> metis_tac[]
 QED
 

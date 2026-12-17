@@ -15,7 +15,7 @@ Theorem le_invalidation_member_nonalias:
     ~ma_may_alias aliases (load_key_to_memloc dfg bp space key)
       (load_key_to_memloc dfg bp space wk)
 Proof
-  simp[load_invalidate_def] >> IF_CASES_TAC >> simp[FDOM_DRESTRICT] >>
+  gen_tac >> simp[load_invalidate_def] >> IF_CASES_TAC >> simp[FDOM_DRESTRICT] >>
   metis_tac[]
 QED
 
@@ -37,7 +37,7 @@ Theorem le_empty_key_location_fields:
     (load_key_to_memloc dfg bp space key).ml_alloca = NONE /\
     (load_key_to_memloc dfg bp space key).ml_size <> SOME 0
 Proof
-  strip_tac >> Cases_on `key`
+  gen_tac >> strip_tac >> Cases_on `key`
   >- (rename1 `LK_Op op` >>
       `bp_ptr_from_op bp op = NONE` by metis_tac[le_bp_empty_ptr_from_op] >>
       Cases_on `op` >>
@@ -56,7 +56,7 @@ Theorem le_empty_key_fixed_runtime:
     memloc_runtime_region (load_key_to_memloc dfg bp space key) s =
       SOME (a,addr_space_word_scale space)
 Proof
-  strip_tac >> Cases_on `key`
+  gen_tac >> strip_tac >> Cases_on `key`
   >- (rename1 `LK_Op op` >>
       `bp_ptr_from_op bp op = NONE` by metis_tac[le_bp_empty_ptr_from_op] >>
       Cases_on `op` >>
@@ -77,24 +77,24 @@ Theorem le_retained_store_regions:
     regions_disjoint (a,addr_space_word_scale space)
       (b,addr_space_word_scale space)
 Proof
-  strip_tac >> drule le_invalidation_member_nonalias >> strip_tac >>
-  ` (load_key_to_memloc bp space key).ml_alloca = NONE /\
-    (load_key_to_memloc bp space key).ml_size <> SOME 0` by
+  gen_tac >> strip_tac >> drule le_invalidation_member_nonalias >> strip_tac >>
+  ` (load_key_to_memloc dfg bp space key).ml_alloca = NONE /\
+    (load_key_to_memloc dfg bp space key).ml_size <> SOME 0` by
     (irule le_empty_key_location_fields >> simp[]) >>
-  ` (load_key_to_memloc bp space wk).ml_alloca = NONE /\
-    (load_key_to_memloc bp space wk).ml_size <> SOME 0` by
+  ` (load_key_to_memloc dfg bp space wk).ml_alloca = NONE /\
+    (load_key_to_memloc dfg bp space wk).ml_size <> SOME 0` by
     (irule le_empty_key_location_fields >> simp[]) >>
   drule_all le_nonalias_absolute_offsets >> strip_tac >>
-  `memloc_runtime_region (load_key_to_memloc bp space key) s =
+  `memloc_runtime_region (load_key_to_memloc dfg bp space key) s =
     SOME (a,addr_space_word_scale space)` by
     (irule le_empty_key_fixed_runtime >> simp[]) >>
-  `memloc_runtime_region (load_key_to_memloc bp space wk) s =
+  `memloc_runtime_region (load_key_to_memloc dfg bp space wk) s =
     SOME (b,addr_space_word_scale space)` by
     (irule le_empty_key_fixed_runtime >> simp[]) >>
   gvs[memloc_runtime_region_def, AllCaseEqs()] >>
   drule ma_may_alias_sound_no_alloca >>
-  disch_then (qspecl_then [`load_key_to_memloc bp space key`,
-                          `load_key_to_memloc bp space wk`] mp_tac) >> simp[]
+  disch_then (qspecl_then [`load_key_to_memloc dfg bp space key`,
+                          `load_key_to_memloc dfg bp space wk`] mp_tac) >> simp[]
 QED
 
 Theorem le_store_read_disjoint_step:
@@ -135,10 +135,10 @@ Theorem le_retained_store_read_step:
     step_inst fuel ctx inst s = OK t ==>
     le_read_address space a t = le_read_address space a s
 Proof
-  strip_tac >>
-  `le_absolute_key space (load_get_write_key bp space norm inst)` by
+  gen_tac >> strip_tac >>
+  `le_absolute_key space (load_get_write_key dfg bp space norm inst)` by
     (irule le_empty_write_key_shape >> simp[] >> metis_tac[]) >>
-  `le_key_address space (load_get_write_key bp space norm inst) s =
+  `le_key_address space (load_get_write_key dfg bp space norm inst) s =
     SOME (w2n w)` by
     (irule le_empty_write_key_address >> simp[] >> metis_tac[]) >>
   drule_all le_retained_store_regions >> strip_tac >>
@@ -159,7 +159,7 @@ Theorem le_retained_store_key_read_step:
     step_inst fuel ctx inst s = OK t ==>
     le_key_read space key t = le_key_read space key s
 Proof
-  strip_tac >>
+  gen_tac >> strip_tac >>
   drule_all le_retained_store_read_step >> strip_tac >>
   drule_all le_generating_store_state >> strip_tac >>
   `le_key_address space key t = le_key_address space key s` by

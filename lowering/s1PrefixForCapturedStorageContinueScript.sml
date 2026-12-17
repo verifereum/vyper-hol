@@ -55,14 +55,15 @@ Theorem for_captured_storage_continue_prefix:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre c cx env e es /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
+  expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
   evaluate_type (get_tenv cx) typ = SOME tyv /\
   storage_trace_domain cx st0 em.storage_trace /\
   (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
-     (INL (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))),em with gas_obs := tail)) /\
+     (INL (PlaceR (StoragePlace tr slot (ArrayTV stv bd))),em with gas_obs := tail)) /\
   (!H. valid_horizon cx st0 H em.storage_trace ==>
      for_array_expr_endpoint (DF,lo,d,ctx,func) c cx e (es,sa,s0,G0,tn0)
-       (vv,se) H (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) em Gu tu u) /\
+       (vv,se) H (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) em Gu tu u) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
      storage_well_formed_on cx es (FST H)) /\
   alloca_frame c es sa s0 c em u /\
@@ -70,21 +71,21 @@ Theorem for_captured_storage_continue_prefix:
    (?tgt nid. loop_iterator_place e = SOME tgt /\ target_root tgt = TopLevelNameTarget nid /\
              ~(?ty i. e = TopLevelName ty i))) /\
   (!vs cur. cur = (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
-       SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH vs)
+       SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH vs)
      else NONE) /\
     (!tail. array_iterator_results cx (expr_type e)
-                  (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))) (em with gas_obs := tail) =
+                  (PlaceR (StoragePlace tr slot (ArrayTV stv bd))) (em with gas_obs := tail) =
                   (INL vs,em with gas_obs := tail)) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" em = (INL (),em) ==>
     body_for_full_ok cx tyv id loop_body vs /\ body_for_prefix_ok cx tyv id loop_body vs /\
     gas_admissible (eval_for cx tyv id loop_body cur vs) (stmt_res_ok lctx) em) ==>
   gas_prefix_full (DF,lo,gas_explicit_sites ctx shadow_ctx,ctx,func,PG)
     cx st0
-    (bind (array_iterator_results cx (expr_type e) (PlaceR (StoragePlace tr slot (ArrayTV tyv bd))))
+    (bind (array_iterator_results cx (expr_type e) (PlaceR (StoragePlace tr slot (ArrayTV stv bd))))
       (\items. ignore_bind (check (compatible_bound (Dynamic n) (LENGTH items)) "For too long")
                          (eval_for cx tyv id loop_body
                            (if array_iter_rereads_length c bd (slot_loc tr) loop_body then
-                              SOME (PlaceR (StoragePlace tr slot (ArrayTV tyv bd)),LENGTH items)
+                              SOME (PlaceR (StoragePlace tr slot (ArrayTV stv bd)),LENGTH items)
                             else NONE) items)))
     (em,u,Gu,tu)
 Proof

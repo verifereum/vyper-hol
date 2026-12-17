@@ -93,20 +93,21 @@ Proof
 QED
 
 Theorem le_empty_store_key_read:
+  !dfg.
   le_configured_context ctx /\ ctx.lctx_config.lc_store = SOME i.inst_opcode /\
   (!v. bp_get_ptrs ctx.lctx_bp v = []) /\
   dfg_assigns_sound ctx.lctx_dfg s /\
   i.inst_operands = [addr;value] /\ eval_operand addr s = SOME a ==>
   le_key_read ctx.lctx_addr_space
-    (load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
+    (load_get_write_key dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) i) s =
   le_read_address ctx.lctx_addr_space (w2n a) s
 Proof
-  strip_tac >> drule_all le_configured_store_opcode >> strip_tac >>
+  gen_tac >> strip_tac >> drule_all le_configured_store_opcode >> strip_tac >>
   `eval_operand (normalize_operand ctx.lctx_dfg [] addr) s = SOME a` by
     metis_tac[normalize_operand_eval_proof] >>
   `le_key_address ctx.lctx_addr_space
-    (load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+    (load_get_write_key dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) i) s = SOME (w2n a)` by
     (irule le_empty_write_key_address >> metis_tac[]) >>
   simp[le_key_read_def]
@@ -145,7 +146,7 @@ Proof
   `i.inst_opcode <> PHI /\ MEM value i.inst_operands /\
    MEM addr i.inst_operands` by gvs[] >>
   `le_key_read ctx.lctx_addr_space
-    (load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+    (load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) i) s = eval_operand value s` by
     (irule le_occ_prefix_store_test_current_structural >> simp[] >>
      qexistsl [`C`, `es`, `fn`, `i`, `s0`, `vs`] >> gvs[] >>
@@ -154,7 +155,7 @@ Proof
      eval_operand addr s` by
     (irule le_frame_use_normalize_eval >> metis_tac[le_occ_prefix_forget]) >>
   `le_key_address ctx.lctx_addr_space
-    (load_get_write_key ctx.lctx_bp ctx.lctx_addr_space
+    (load_get_write_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) i) s = SOME (w2n a)` by
     (irule le_empty_write_key_address >> metis_tac[]) >>
   `le_read_address ctx.lctx_addr_space (w2n a) s = SOME w` by

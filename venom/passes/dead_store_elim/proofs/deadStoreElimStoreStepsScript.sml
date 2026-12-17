@@ -107,7 +107,7 @@ Theorem dse_mstore_write_location:
           iao_size := SOME (Lit (if inst.inst_opcode = MSTORE8 then 1w else 32w));
           iao_max_size := SOME (Lit (if inst.inst_opcode = MSTORE8 then 1w else 32w))|>
 Proof
-  simp[] >> strip_tac >>
+  simp[] >> rpt strip_tac >>
   simp[bp_get_write_location_def, is_raw_fmp_opcode_def,
        write_effects_def, mem_write_ops_def]
 QED
@@ -120,8 +120,9 @@ Theorem dse_mstore_write_region:
     dse_region_matches (bp_get_write_location dfg bp inst AddrSp_Memory) s
       (w2n a) (if inst.inst_opcode = MSTORE8 then 1 else 32)
 Proof
-  strip_tac >> drule_all dse_mstore_write_location >>
-  disch_then (qspec_then `bp` SUBST1_TAC) >>
+  gen_tac >> strip_tac >>
+  drule_all dse_mstore_write_location >>
+  disch_then (qspecl_then [`bp`, `dfg`] SUBST1_TAC) >>
   `w2n (32w:bytes32) = 32 /\ w2n (1w:bytes32) = 1` by
     (simp[wordsTheory.dimword_def] >>
      CONV_TAC (DEPTH_CONV fcpLib.INDEX_CONV) >> EVAL_TAC) >>
@@ -138,27 +139,30 @@ Theorem dse_mstore_write_size:
     (bp_get_write_location dfg bp inst AddrSp_Memory).ml_size = SOME n ==>
     n = (if inst.inst_opcode = MSTORE8 then 1 else 32)
 Proof
-  strip_tac >> drule_all dse_mstore_write_location >>
-  disch_then (qspec_then `bp` assume_tac) >> gvs[] >>
+  gen_tac >> strip_tac >>
+  drule_all dse_mstore_write_location >>
+  disch_then (qspecl_then [`bp`, `dfg`] assume_tac) >> gvs[] >>
   drule bp_segment_size_eval >>
   simp[eval_operand_def, wordsTheory.dimword_def] >>
   CONV_TAC (DEPTH_CONV fcpLib.INDEX_CONV) >> EVAL_TAC
 QED
 
 Theorem dse_mstore_clobber_covered:
-  dse_pending_at cfg bp AddrSp_Memory fn bb idx P s /\
-  inst.inst_opcode IN {MSTORE; MSTORE8; ISTORE} /\
-  inst.inst_operands = [addr; value] /\ eval_operand addr s = SOME a /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
-  MEM (loc,(b,m)) P /\ dse_inst_clobbers (dfg_build_function fn) bp AddrSp_Memory loc inst ==>
-  w2n a <= b /\ b+m <= w2n a + (if inst.inst_opcode = MSTORE8 then 1 else 32)
+  !dfg.
+    dse_pending_at cfg bp AddrSp_Memory fn bb idx P s /\
+    inst.inst_opcode IN {MSTORE; MSTORE8; ISTORE} /\
+    inst.inst_operands = [addr; value] /\ eval_operand addr s = SOME a /\
+    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    MEM (loc,(b,m)) P /\ dse_inst_clobbers dfg bp AddrSp_Memory loc inst ==>
+    w2n a <= b /\ b+m <= w2n a + (if inst.inst_opcode = MSTORE8 then 1 else 32)
 Proof
-  strip_tac >>
+  gen_tac >> strip_tac >>
   drule_all dse_pending_at_member >> strip_tac >>
-  `?n. (bp_get_write_location bp inst AddrSp_Memory).ml_size = SOME n` by
+  `?n. (bp_get_write_location dfg bp inst AddrSp_Memory).ml_size = SOME n` by
     (fs[dse_inst_clobbers_def, completely_contains_def] >>
-     Cases_on `(bp_get_write_location bp inst AddrSp_Memory).ml_size` >> fs[]) >>
-  drule_all dse_mstore_write_region >> strip_tac >>
+     Cases_on `(bp_get_write_location dfg bp inst AddrSp_Memory).ml_size` >> fs[]) >>
+  drule_all dse_mstore_write_region >>
+  disch_then (qspec_then `dfg` strip_assume_tac) >>
   drule_all dse_mstore_write_size >> strip_tac >> gvs[] >>
   drule_all dse_pending_at_clobber_covered >> simp[]
 QED
@@ -235,32 +239,34 @@ Proof
 QED
 
 Theorem dse_mstore_pending_insert_step:
-  dse_pending_at cfg bp AddrSp_Memory fn bb idx P s /\
-  EL idx bb.bb_instructions = inst /\
-  inst.inst_opcode IN {MSTORE; MSTORE8} /\
-  inst.inst_operands = [addr; value] /\ eval_operand addr s = SOME a /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
-  LENGTH bytes = (if inst.inst_opcode = MSTORE then 32 else 1) /\
-  ml_is_fixed (bp_get_write_location (dfg_build_function fn) bp inst AddrSp_Memory) /\
-  dse_suffix_dead cfg FEMPTY bp (bp_get_write_location (dfg_build_function fn) bp inst AddrSp_Memory)
-    AddrSp_Memory fn bb (SUC idx) ==>
-  dse_pending_at cfg bp AddrSp_Memory fn bb (SUC idx)
-    ((bp_get_write_location (dfg_build_function fn) bp inst AddrSp_Memory,(w2n a,LENGTH bytes))::
-      FILTER (\(loc,(b,m)). ~(w2n a <= b /\ b+m <= w2n a+LENGTH bytes)) P)
-    (write_memory_with_expansion (w2n a) bytes s)
+  !dfg.
+    dse_pending_at cfg bp AddrSp_Memory fn bb idx P s /\
+    EL idx bb.bb_instructions = inst /\
+    inst.inst_opcode IN {MSTORE; MSTORE8} /\
+    inst.inst_operands = [addr; value] /\ eval_operand addr s = SOME a /\
+    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    LENGTH bytes = (if inst.inst_opcode = MSTORE then 32 else 1) /\
+    ml_is_fixed (bp_get_write_location dfg bp inst AddrSp_Memory) /\
+    dse_suffix_dead cfg FEMPTY bp (bp_get_write_location dfg bp inst AddrSp_Memory)
+      AddrSp_Memory fn bb (SUC idx) ==>
+    dse_pending_at cfg bp AddrSp_Memory fn bb (SUC idx)
+      ((bp_get_write_location dfg bp inst AddrSp_Memory,(w2n a,LENGTH bytes))::
+        FILTER (\(loc,(b,m)). ~(w2n a <= b /\ b+m <= w2n a+LENGTH bytes)) P)
+      (write_memory_with_expansion (w2n a) bytes s)
 Proof
-  strip_tac >>
+  gen_tac >> strip_tac >>
   `inst.inst_opcode IN {MSTORE; MSTORE8; ISTORE}` by fs[] >>
   `((if inst.inst_opcode = MSTORE8 then 1 else 32):num) =
    (if inst.inst_opcode = MSTORE then 32 else 1)` by gvs[] >>
   irule dse_pending_at_allocas_extend >>
   qexists_tac `s` >> simp[write_memory_with_expansion_def] >>
   irule dse_pending_at_cons >> simp[] >>
-  `?n. (bp_get_write_location bp inst AddrSp_Memory).ml_size = SOME n` by
+  `?n. (bp_get_write_location dfg bp inst AddrSp_Memory).ml_size = SOME n` by
     (fs[ml_is_fixed_def] >>
-     Cases_on `(bp_get_write_location bp inst AddrSp_Memory).ml_size` >> fs[]) >>
+     Cases_on `(bp_get_write_location dfg bp inst AddrSp_Memory).ml_size` >> fs[]) >>
   drule_all dse_mstore_write_size >> strip_tac >>
-  drule_all dse_mstore_write_region >> strip_tac >>
+  drule_all dse_mstore_write_region >>
+  disch_then (qspec_then `dfg` strip_assume_tac) >>
   `dse_pending_at cfg bp AddrSp_Memory fn bb (SUC idx)
     (FILTER (\(loc,(b,m)). ~(w2n a <= b /\ b+m <= w2n a+LENGTH bytes)) P) s` by
     (pure_rewrite_tac [DE_MORGAN_THM] >>
@@ -270,29 +276,31 @@ Proof
 QED
 
 Theorem dse_local_agrees_mstore_deleted_step:
-  inst.inst_opcode IN {MSTORE; MSTORE8} /\
-  inst.inst_outputs = [] /\
-  dse_local_agrees AddrSp_Memory P s t /\
-  dse_pending_at cfg bp AddrSp_Memory fn bb s.vs_inst_idx P s /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
-  ml_is_fixed (bp_get_write_location (dfg_build_function fn) bp inst AddrSp_Memory) /\
-  (bp_get_write_location (dfg_build_function fn) bp inst AddrSp_Memory).ml_size <> SOME 0 /\
-  dse_suffix_dead cfg FEMPTY bp (bp_get_write_location (dfg_build_function fn) bp inst AddrSp_Memory)
-    AddrSp_Memory fn bb (SUC s.vs_inst_idx) /\
-  step_inst fuel ctx inst s = OK s1 ==>
-  ?P1. dse_local_agrees AddrSp_Memory P1
-      (s1 with vs_inst_idx := SUC s.vs_inst_idx)
-      (t with vs_inst_idx := SUC t.vs_inst_idx) /\
-    dse_pending_at cfg bp AddrSp_Memory fn bb (SUC s.vs_inst_idx) P1 s1
+  !dfg.
+    inst.inst_opcode IN {MSTORE; MSTORE8} /\
+    inst.inst_outputs = [] /\
+    dse_local_agrees AddrSp_Memory P s t /\
+    dse_pending_at cfg bp AddrSp_Memory fn bb s.vs_inst_idx P s /\
+    get_instruction bb s.vs_inst_idx = SOME inst /\
+    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    ml_is_fixed (bp_get_write_location dfg bp inst AddrSp_Memory) /\
+    (bp_get_write_location dfg bp inst AddrSp_Memory).ml_size <> SOME 0 /\
+    dse_suffix_dead cfg FEMPTY bp (bp_get_write_location dfg bp inst AddrSp_Memory)
+      AddrSp_Memory fn bb (SUC s.vs_inst_idx) /\
+    step_inst fuel ctx inst s = OK s1 ==>
+    ?P1. dse_local_agrees AddrSp_Memory P1
+        (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+        (t with vs_inst_idx := SUC t.vs_inst_idx) /\
+      dse_pending_at cfg bp AddrSp_Memory fn bb (SUC s.vs_inst_idx) P1 s1
 Proof
-  strip_tac >>
+  gen_tac >> strip_tac >>
   `EL s.vs_inst_idx bb.bb_instructions = inst` by
     fs[get_instruction_def, AllCaseEqs()] >>
   drule_all dse_mstore_ok_shape >> strip_tac >>
   `s.vs_inst_idx = t.vs_inst_idx` by
     fs[dse_local_agrees_def, dse_operational_agrees_def] >>
-  qexists_tac `(bp_get_write_location bp inst AddrSp_Memory,(w2n a,LENGTH bytes))::
+  qexists_tac `(bp_get_write_location dfg bp inst AddrSp_Memory,
+                (w2n a,LENGTH bytes))::
     FILTER (\(loc,(b,m)). ~(w2n a <= b /\ b+m <= w2n a+LENGTH bytes)) P` >>
   conj_tac
   >- (qpat_x_assum `s1 = _` SUBST1_TAC >>
@@ -309,7 +317,7 @@ Theorem dse_mstore_other_write_location:
     inst.inst_opcode IN {MSTORE; MSTORE8; ISTORE} /\ sp <> AddrSp_Memory ==>
     bp_get_write_location dfg bp inst sp = ml_empty
 Proof
-  simp[] >> strip_tac >>
+  simp[] >> rpt strip_tac >>
   Cases_on `sp` >>
   fs[bp_get_write_location_def, is_raw_fmp_opcode_def, write_effects_def]
 QED
@@ -326,8 +334,8 @@ Proof
   qexists_tac `s` >> simp[write_memory_with_expansion_def] >>
   irule dse_pending_at_step >> simp[] >> rpt strip_tac >>
   drule_all dse_pending_at_member >> strip_tac >>
-  drule_all dse_mstore_other_write_location >>
-  disch_then (qspec_then `bp` assume_tac) >>
+  `bp_get_write_location (dfg_build_function fn) bp inst sp = ml_empty` by
+    (irule dse_mstore_other_write_location >> simp[]) >>
   fs[dse_inst_clobbers_def, ml_empty_def, completely_contains_def]
 QED
 
@@ -473,7 +481,7 @@ Theorem dse_key_store_write_location:
       bp_segment_from_ops dfg bp <|iao_ofst := addr; iao_size := SOME (Lit 1w);
                                iao_max_size := SOME (Lit 1w)|>
 Proof
-  strip_tac >> gvs[bp_get_write_location_def, addr_space_word_scale_def]
+  rpt strip_tac >> gvs[bp_get_write_location_def, addr_space_word_scale_def]
 QED
 
 Theorem dse_key_store_write_region:
@@ -484,10 +492,10 @@ Theorem dse_key_store_write_region:
     bp_accesses_in_own_alloca bp inst s /\ eval_operand addr s = SOME k ==>
     dse_region_matches (bp_get_write_location dfg bp inst sp) s (w2n k) 1
 Proof
-  strip_tac >>
-  `bp_get_write_location bp inst sp =
-    bp_segment_from_ops bp <|iao_ofst := addr; iao_size := SOME (Lit 1w);
-                             iao_max_size := SOME (Lit 1w)|>` by
+  gen_tac >> strip_tac >>
+  `bp_get_write_location dfg bp inst sp =
+    bp_segment_from_ops dfg bp <|iao_ofst := addr; iao_size := SOME (Lit 1w);
+                                 iao_max_size := SOME (Lit 1w)|>` by
     metis_tac[dse_key_store_write_location] >>
   pop_assum SUBST1_TAC >>
   `w2n (1w:bytes32) = 1` by
@@ -504,29 +512,31 @@ Theorem dse_key_store_write_size:
     inst.inst_operands = [addr; value] /\
     (bp_get_write_location dfg bp inst sp).ml_size = SOME n ==> n = 1
 Proof
-  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
+  gen_tac >> disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   drule_all dse_key_store_write_location >>
-  disch_then (qspec_then `bp` assume_tac) >> fs[] >>
+  disch_then (qspecl_then [`bp`, `dfg`] assume_tac) >> fs[] >>
   drule bp_segment_size_eval >>
   simp[eval_operand_def, wordsTheory.dimword_def] >>
   CONV_TAC (DEPTH_CONV fcpLib.INDEX_CONV) >> EVAL_TAC
 QED
 
 Theorem dse_key_store_clobber_key:
-  dse_pending_at cfg bp sp fn bb idx P s /\
-  ((inst.inst_opcode = SSTORE /\ sp = AddrSp_Storage) \/
-   (inst.inst_opcode = TSTORE /\ sp = AddrSp_Transient)) /\
-  inst.inst_operands = [addr; value] /\ eval_operand addr s = SOME k /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
-  MEM (loc,(a,n)) P /\ dse_inst_clobbers (dfg_build_function fn) bp sp loc inst ==>
-  (n2w a : bytes32) = k
+  !dfg.
+    dse_pending_at cfg bp sp fn bb idx P s /\
+    ((inst.inst_opcode = SSTORE /\ sp = AddrSp_Storage) \/
+     (inst.inst_opcode = TSTORE /\ sp = AddrSp_Transient)) /\
+    inst.inst_operands = [addr; value] /\ eval_operand addr s = SOME k /\
+    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    MEM (loc,(a,n)) P /\ dse_inst_clobbers dfg bp sp loc inst ==>
+    (n2w a : bytes32) = k
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all dse_pending_at_member >> strip_tac >>
-  `?m. (bp_get_write_location bp inst sp).ml_size = SOME m` by
+  `?m. (bp_get_write_location dfg bp inst sp).ml_size = SOME m` by
     (fs[dse_inst_clobbers_def, completely_contains_def] >>
-     Cases_on `(bp_get_write_location bp inst sp).ml_size` >> gvs[]) >>
-  drule_all dse_key_store_write_region >> strip_tac >>
+     Cases_on `(bp_get_write_location dfg bp inst sp).ml_size` >> gvs[]) >>
+  drule_all dse_key_store_write_region >>
+  disch_then (qspec_then `dfg` strip_assume_tac) >>
   drule_all dse_key_store_write_size >> strip_tac >> gvs[] >>
   drule_all dse_pending_at_clobber_covered >> strip_tac >>
   `a = w2n k` by decide_tac >> simp[]
@@ -550,45 +560,48 @@ Proof
 QED
 
 Theorem dse_key_store_pending_insert:
-  dse_pending_at cfg bp sp fn bb idx P s /\
-  EL idx bb.bb_instructions = inst /\
-  ((inst.inst_opcode = SSTORE /\ sp = AddrSp_Storage) \/
-   (inst.inst_opcode = TSTORE /\ sp = AddrSp_Transient)) /\
-  inst.inst_operands = [addr; value] /\ eval_operand addr s = SOME k /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
-  ml_is_fixed (bp_get_write_location (dfg_build_function fn) bp inst sp) /\
-  dse_suffix_dead cfg FEMPTY bp (bp_get_write_location (dfg_build_function fn) bp inst sp) sp fn bb (SUC idx) ==>
-  dse_pending_at cfg bp sp fn bb (SUC idx)
-    ((bp_get_write_location (dfg_build_function fn) bp inst sp,(w2n k,1))::
-      FILTER (\(loc,(a,n)). n2w a <> k) P) s
+  !dfg.
+    dse_pending_at cfg bp sp fn bb idx P s /\
+    EL idx bb.bb_instructions = inst /\
+    ((inst.inst_opcode = SSTORE /\ sp = AddrSp_Storage) \/
+     (inst.inst_opcode = TSTORE /\ sp = AddrSp_Transient)) /\
+    inst.inst_operands = [addr; value] /\ eval_operand addr s = SOME k /\
+    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    ml_is_fixed (bp_get_write_location dfg bp inst sp) /\
+    dse_suffix_dead cfg FEMPTY bp (bp_get_write_location dfg bp inst sp) sp fn bb (SUC idx) ==>
+    dse_pending_at cfg bp sp fn bb (SUC idx)
+      ((bp_get_write_location dfg bp inst sp,(w2n k,1))::
+        FILTER (\(loc,(a,n)). n2w a <> k) P) s
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all dse_key_store_pending_step >> strip_tac >>
-  drule_all dse_key_store_write_region >> strip_tac >>
-  `?n. (bp_get_write_location bp inst sp).ml_size = SOME n` by
+  drule_all dse_key_store_write_region >>
+  disch_then (qspec_then `dfg` strip_assume_tac) >>
+  `?n. (bp_get_write_location dfg bp inst sp).ml_size = SOME n` by
     (fs[ml_is_fixed_def] >>
-     Cases_on `(bp_get_write_location bp inst sp).ml_size` >> gvs[]) >>
+     Cases_on `(bp_get_write_location dfg bp inst sp).ml_size` >> gvs[]) >>
   drule_all dse_key_store_write_size >> strip_tac >>
   irule dse_pending_at_cons >> simp[] >>
   gvs[wordsTheory.w2n_lt]
 QED
 
 Theorem dse_local_agrees_key_store_deleted_step:
-  ((inst.inst_opcode = SSTORE /\ sp = AddrSp_Storage) \/
-   (inst.inst_opcode = TSTORE /\ sp = AddrSp_Transient)) /\
-  inst.inst_outputs = [] /\ dse_local_agrees sp P s t /\
-  dse_pending_at cfg bp sp fn bb s.vs_inst_idx P s /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
-  ml_is_fixed (bp_get_write_location (dfg_build_function fn) bp inst sp) /\
-  (bp_get_write_location (dfg_build_function fn) bp inst sp).ml_size <> SOME 0 /\
-  dse_suffix_dead cfg FEMPTY bp (bp_get_write_location (dfg_build_function fn) bp inst sp) sp fn bb
-    (SUC s.vs_inst_idx) /\ step_inst fuel ctx inst s = OK s1 ==>
-  ?P1. dse_local_agrees sp P1 (s1 with vs_inst_idx := SUC s.vs_inst_idx)
-      (t with vs_inst_idx := SUC t.vs_inst_idx) /\
-    dse_pending_at cfg bp sp fn bb (SUC s.vs_inst_idx) P1 s1
+  !dfg.
+    ((inst.inst_opcode = SSTORE /\ sp = AddrSp_Storage) \/
+     (inst.inst_opcode = TSTORE /\ sp = AddrSp_Transient)) /\
+    inst.inst_outputs = [] /\ dse_local_agrees sp P s t /\
+    dse_pending_at cfg bp sp fn bb s.vs_inst_idx P s /\
+    get_instruction bb s.vs_inst_idx = SOME inst /\
+    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    ml_is_fixed (bp_get_write_location dfg bp inst sp) /\
+    (bp_get_write_location dfg bp inst sp).ml_size <> SOME 0 /\
+    dse_suffix_dead cfg FEMPTY bp (bp_get_write_location dfg bp inst sp) sp fn bb
+      (SUC s.vs_inst_idx) /\ step_inst fuel ctx inst s = OK s1 ==>
+    ?P1. dse_local_agrees sp P1 (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+        (t with vs_inst_idx := SUC t.vs_inst_idx) /\
+      dse_pending_at cfg bp sp fn bb (SUC s.vs_inst_idx) P1 s1
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `inst.inst_opcode IN {SSTORE; TSTORE}` by fs[] >>
   `sp IN {AddrSp_Storage; AddrSp_Transient} /\
    (inst.inst_opcode = SSTORE <=> sp = AddrSp_Storage)` by gvs[] >>
@@ -598,14 +611,14 @@ Proof
   drule_all dse_key_store_ok_shape >> strip_tac >>
   `s.vs_inst_idx = t.vs_inst_idx` by
     fs[dse_local_agrees_def, dse_operational_agrees_def] >>
-  qexists_tac `(bp_get_write_location bp inst sp,(w2n k,1))::
+  qexists_tac `(bp_get_write_location dfg bp inst sp,(w2n k,1))::
     FILTER (\(loc,(a,n)). n2w a <> k) P` >>
   conj_tac
   >- (qpat_x_assum `s1 = _` SUBST1_TAC >>
       qpat_x_assum `s.vs_inst_idx = t.vs_inst_idx` (fn th => rewrite_tac[th]) >>
       irule dse_local_agrees_inst_idx >>
       drule_all dse_local_agrees_key_insert_cover >>
-      disch_then (qspecl_then [`v`, `bp_get_write_location bp inst sp`, `k`] mp_tac) >>
+      disch_then (qspecl_then [`v`, `bp_get_write_location dfg bp inst sp`, `k`] mp_tac) >>
       simp[]) >>
   irule dse_pending_at_allocas_extend >> qexists_tac `s` >>
   conj_tac >- (gvs[] >> simp[sstore_def, tstore_def]) >>
@@ -632,7 +645,7 @@ Theorem dse_key_store_other_write_location:
     sp <> (if inst.inst_opcode = SSTORE then AddrSp_Storage else AddrSp_Transient) ==>
     bp_get_write_location dfg bp inst sp = ml_empty
 Proof
-  strip_tac >> Cases_on `sp` >>
+  rpt strip_tac >> Cases_on `sp` >>
   gvs[bp_get_write_location_def, is_raw_fmp_opcode_def, write_effects_def]
 QED
 
@@ -645,7 +658,7 @@ Theorem dse_key_store_other_pending_step:
 Proof
   strip_tac >> irule dse_pending_at_step >> simp[] >> rpt strip_tac >>
   drule_all dse_pending_at_member >> strip_tac >>
-  `bp_get_write_location bp inst sp = ml_empty` by
+  `bp_get_write_location (dfg_build_function fn) bp inst sp = ml_empty` by
     (irule dse_key_store_other_write_location >> fs[]) >>
   fs[dse_inst_clobbers_def, ml_empty_def, completely_contains_def]
 QED

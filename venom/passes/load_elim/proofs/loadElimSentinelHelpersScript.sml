@@ -97,7 +97,7 @@ Theorem le_sentinel_bp_bounded:
   bp_ptrs_bounded bp fn (le_sentinel s j B)
 Proof
   rw[bp_ptrs_bounded_def] >>
-  `(bp_segment_from_ops bp ops).ml_alloca <> SOME (Allocation j)` by
+  `(bp_segment_from_ops (dfg_build_function fn) bp ops).ml_alloca <> SOME (Allocation j)` by
     metis_tac[] >>
   simp[le_sentinel_memloc] >> metis_tac[]
 QED

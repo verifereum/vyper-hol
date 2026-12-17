@@ -275,13 +275,13 @@ QED
 
 (* _opt version: invalidate + FUPDATE in one step *)
 Triviality cf_alloca_ok_opt_invalidate_fupdate_step[local]:
-  !dfg bp aliases v ml cf s s'.
+  !dfg bp aliases v ml cf s s' inval_dfg.
     cf_alloca_ok_opt dfg bp v s /\ s'.vs_allocas = s.vs_allocas /\
     memloc_within_alloca ml s /\
     (cf.cf_opcode = MCOPY ==>
      memloc_within_alloca (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size) s) ==>
     cf_alloca_ok_opt dfg bp
-      (SOME (copy_fact_invalidate dfg aliases bp (unwrap_copy_facts v) ml
+      (SOME (copy_fact_invalidate inval_dfg aliases bp (unwrap_copy_facts v) ml
              |+ (ml, cf))) s'
 Proof
   rpt strip_tac >>
@@ -302,14 +302,6 @@ Definition allocas_in_word_def:
     !aid base sz. FLOOKUP s.vs_allocas aid = SOME (base, sz) ==>
       base + sz < dimword(:256)
 End
-
-(* allocas_in_word depends only on vs_allocas *)
-Triviality allocas_in_word_allocas_eq[local]:
-  !s s'. s'.vs_allocas = s.vs_allocas ==>
-    (allocas_in_word s' <=> allocas_in_word s)
-Proof
-  rw[allocas_in_word_def]
-QED
 
 (* Cache the three relevant projections without splitting size operands or
    runtime alloca lookups.  Consumers need only the projected fields. *)
@@ -335,7 +327,8 @@ Proof
   simp[ce_memloc_from_ops_def, bp_segment_from_ops_def, ml_undefined_def] >>
   rename1 `Var v` >>
   Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
-  rename1 `SOME p` >> Cases_on `p` >> simp[]
+  rename1 `SOME p` >> Cases_on `p` >>
+  Cases_on `bp_may_include_untracked_root dfg bp [] v` >> simp[]
 QED
 
 val ce_memloc_size_projection = CONJUNCT1 (SPEC_ALL ce_memloc_projections);
@@ -405,17 +398,17 @@ Triviality cf_entry_addr_lt_dimword[local]:
 Proof
   rpt strip_tac >>
   (* derive memloc_within_alloca from cf_alloca_ok *)
-  `memloc_within_alloca (ce_memloc_from_ops bp op sz) s` by (
-    `cf_alloca_ok bp (unwrap_copy_facts v) s` by
+  `memloc_within_alloca (ce_memloc_from_ops dfg bp op sz) s` by (
+    `cf_alloca_ok dfg bp (unwrap_copy_facts v) s` by
       (irule cf_alloca_ok_opt_unwrap >> simp[]) >>
     gvs[cf_alloca_ok_def] >> res_tac) >>
   (* case split on alloca backing *)
-  Cases_on `IS_SOME (ce_memloc_from_ops bp op sz).ml_alloca`
+  Cases_on `IS_SOME (ce_memloc_from_ops dfg bp op sz).ml_alloca`
   >- (
-    mp_tac (Q.SPECL [`ce_memloc_from_ops bp op sz`, `s`, `addr`, `sz_num`]
+    mp_tac (Q.SPECL [`ce_memloc_from_ops dfg bp op sz`, `s`, `addr`, `sz_num`]
               runtime_region_in_word) >> simp[] >> decide_tac)
   >>
-  `(ce_memloc_from_ops bp op sz).ml_alloca = NONE` by
+  `(ce_memloc_from_ops dfg bp op sz).ml_alloca = NONE` by
     gvs[quantHeuristicsTheory.IS_SOME_EQ_NOT_NONE] >>
   drule_all ce_memloc_absolute_region >> strip_tac >>
   gvs[wordsTheory.w2n_lt]
@@ -424,8 +417,7 @@ QED
 (* BP analysis at fixpoint: ASSIGN propagates pointer sets.
    At fixpoint, bp_handle_inst for ASSIGN sets bp_get_ptrs accordingly:
    - ASSIGN [Var src] → bp_get_ptrs bp out = bp_get_ptrs bp src
-   - ASSIGN [Lit/Label/other] → bp_get_ptrs bp out = [] (unchanged from init)
-   This ensures normalize_operand preserves bp_ptr_from_op. *)
+   - ASSIGN [Lit/Label/other] → bp_get_ptrs bp out = [] (unchanged from init) *)
 Definition bp_assigns_stable_def:
   bp_assigns_stable bp dfg <=>
     !v inst. FLOOKUP dfg.dfg_defs v = SOME inst /\
@@ -435,59 +427,134 @@ Definition bp_assigns_stable_def:
               | _ => bp_get_ptrs bp v = [])
 End
 
-(* Under bp_assigns_stable, normalize_operand preserves bp_ptr_from_op.
-   Proof by induction on normalize_operand's recursion. *)
-Theorem bp_ptr_from_op_normalize:
-  !dfg visited op.
-    bp_assigns_stable bp dfg ==>
-    bp_ptr_from_op bp (normalize_operand dfg visited op) =
-    bp_ptr_from_op bp op
+(* Compare one guard layer using only the children that it inspects. *)
+Triviality bp_guard_layer_cong[local]:
+  (MEM x seen <=> MEM x seen') /\
+  (!inst y. ~MEM x seen /\ bp_get_ptrs bp x <> [] /\
+     dfg_get_def dfg x = SOME inst /\
+     ((inst.inst_opcode = PHI /\ MEM y (MAP SND (phi_pairs inst.inst_operands))) \/
+      (inst.inst_opcode = ASSIGN /\ inst.inst_operands = [Var y]) \/
+      ((inst.inst_opcode = ADD \/ inst.inst_opcode = SUB) /\ MEM y (inst_uses inst))) ==>
+     (bp_may_include_untracked_root dfg bp (x::seen) y =
+      bp_may_include_untracked_root dfg bp (x::seen') y)) ==>
+  bp_may_include_untracked_root dfg bp seen x =
+  bp_may_include_untracked_root dfg bp seen' x
+Proof
+  strip_tac >> PURE_ONCE_REWRITE_TAC[bp_may_include_untracked_root_def] >>
+  Cases_on `MEM x seen` >> Cases_on `bp_get_ptrs bp x = []` >> gvs[] >>
+  Cases_on `dfg_get_def dfg x` >> gvs[] >>
+  rename1 `dfg_get_def dfg x = SOME inst` >>
+  Cases_on `inst.inst_opcode` >> gvs[]
+  >~ [`inst.inst_opcode = ASSIGN`]
+  >- (Cases_on `inst.inst_operands` >> gvs[] >>
+      BasicProvers.FULL_CASE_TAC >> gvs[] >>
+      BasicProvers.FULL_CASE_TAC >> gvs[]) >>
+  simp[listTheory.EXISTS_MEM] >> metis_tac[]
+QED
+
+Triviality bp_guard_seen[local]:
+  MEM x seen ==> bp_may_include_untracked_root dfg bp seen x
+Proof
+  simp[Once bp_may_include_untracked_root_def]
+QED
+
+(* Changing membership of a forwarding variable is immaterial once its
+   ASSIGN target has already been visited: that edge would stop anyway. *)
+Triviality bp_guard_seen_agree_except_assign_to_seen[local]:
+  !dfg bp seen x seen' v w i.
+    MEM w seen /\ MEM w seen' /\
+    (!z. z <> v ==> (MEM z seen <=> MEM z seen')) /\
+    dfg_get_def dfg v = SOME i /\ i.inst_opcode = ASSIGN /\
+    i.inst_operands = [Var w] ==>
+    bp_may_include_untracked_root dfg bp seen x =
+    bp_may_include_untracked_root dfg bp seen' x
+Proof
+  ho_match_mp_tac bp_may_include_untracked_root_ind >>
+  rpt strip_tac >>
+  RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) [] o PURE_REWRITE_RULE [GSYM AND_IMP_INTRO]) >>
+  rpt (qpat_x_assum `T` kall_tac) >>
+  Cases_on `x = v`
+  >- (gvs[] >> PURE_ONCE_REWRITE_TAC[bp_may_include_untracked_root_def] >>
+      simp[bp_guard_seen]) >>
+  irule bp_guard_layer_cong >> reverse conj_tac >- simp[] >>
+  `!z. z <> v ==> (z = x \/ MEM z seen <=> z = x \/ MEM z seen')` by
+    (rpt strip_tac >> Cases_on `z = x` >> simp[]) >>
+  rpt strip_tac >> fs[] >>
+  TRY (qpat_x_assum `!z. MEM z _ ==> _` (drule_then assume_tac)) >>
+  qpat_x_assum `!l v w i. _ ==> _`
+    (qspecl_then [`x::seen'`, `v`, `w`, `i`] mp_tac) >> simp[]
+QED
+
+Triviality bp_stable_assign_ptrs[local]:
+  bp_assigns_stable bp dfg /\ FLOOKUP dfg.dfg_defs v = SOME i /\
+  i.inst_opcode = ASSIGN /\ i.inst_operands = [Var w] ==>
+  bp_get_ptrs bp v = bp_get_ptrs bp w
+Proof
+  simp[bp_assigns_stable_def] >> strip_tac >>
+  first_x_assum (qspecl_then [`v`, `i`] mp_tac) >> simp[]
+QED
+
+Triviality bp_guard_assign_step[local]:
+  bp_assigns_stable bp dfg /\ FLOOKUP dfg.dfg_defs v = SOME i /\
+  i.inst_opcode = ASSIGN /\ i.inst_operands = [Var w] ==>
+  bp_may_include_untracked_root dfg bp [] v =
+  bp_may_include_untracked_root dfg bp [] w
+Proof
+  strip_tac >>
+  `bp_get_ptrs bp v = bp_get_ptrs bp w` by
+    (drule_all bp_stable_assign_ptrs >> simp[]) >>
+  `dfg_get_def dfg v = SOME i` by simp[dfg_get_def_def] >>
+  CONV_TAC (LAND_CONV (REWR_CONV bp_may_include_untracked_root_def)) >>
+  simp[] >> Cases_on `bp_get_ptrs bp w = []`
+  >- (simp[] >> PURE_ONCE_REWRITE_TAC[bp_may_include_untracked_root_def] >> simp[]) >>
+  simp[] >> Cases_on `v = w`
+  >- (gvs[] >>
+      `bp_may_include_untracked_root dfg bp [v] v` by simp[bp_guard_seen] >>
+      simp[] >> PURE_ONCE_REWRITE_TAC[bp_may_include_untracked_root_def] >>
+      simp[]) >>
+  irule bp_guard_layer_cong >> simp[] >>
+  rpt strip_tac >> irule bp_guard_seen_agree_except_assign_to_seen >>
+  qexistsl [`i`, `v`, `w`] >> simp[]
+QED
+
+Triviality ce_memloc_normalize_var[local]:
+  !dfg seen op w bp sz.
+    bp_assigns_stable bp dfg /\ normalize_operand dfg seen op = Var w ==>
+    ce_memloc_from_ops dfg bp op sz = ce_memloc_from_ops dfg bp (Var w) sz
 Proof
   ho_match_mp_tac normalize_operand_ind >> rpt strip_tac >>
-  simp[Once normalize_operand_def] >>
-  (* Only the Var case remains after simp *)
-  rename1 `MEM v visited` >>
+  pop_assum mp_tac >> simp[Once normalize_operand_def] >>
+  rename1 `MEM v seen` >>
   IF_CASES_TAC >> simp[] >>
   BasicProvers.FULL_CASE_TAC >> simp[] >>
   rename1 `FLOOKUP dfg.dfg_defs v = SOME inst` >>
   IF_CASES_TAC >> simp[] >>
   BasicProvers.FULL_CASE_TAC >> simp[] >>
   BasicProvers.FULL_CASE_TAC >> simp[] >>
-  rename1 `inst.inst_operands = [src_op]` >>
-  (* IH gives: bp_ptr_from_op bp (normalize dfg (v::visited) src_op) =
-               bp_ptr_from_op bp src_op *)
-  `bp_ptr_from_op bp (normalize_operand dfg (v::visited) src_op) =
-   bp_ptr_from_op bp src_op` by (first_x_assum irule >> simp[]) >>
-  simp[] >>
-  (* bp_assigns_stable gives pointer relationship for v *)
-  gvs[bp_assigns_stable_def] >>
-  first_x_assum (qspecl_then [`v`, `inst`] mp_tac) >> simp[] >>
-  Cases_on `src_op` >> gvs[bp_ptr_from_op_def]
+  rename1 `inst.inst_operands = [src]` >>
+  Cases_on `src` >> TRY (simp[Once normalize_operand_def] >> NO_TAC) >>
+  strip_tac >> rename1 `inst.inst_operands = [Var src_v]` >> fs[] >>
+  `bp_get_ptrs bp v = bp_get_ptrs bp src_v` by metis_tac[bp_stable_assign_ptrs] >>
+  `bp_may_include_untracked_root dfg bp [] v =
+   bp_may_include_untracked_root dfg bp [] src_v` by metis_tac[bp_guard_assign_step] >>
+  `ce_memloc_from_ops dfg bp (Var v) sz =
+   ce_memloc_from_ops dfg bp (Var src_v) sz` by
+    (qpat_x_assum `~MEM _ _ ==> !bp sz. _` kall_tac >>
+     simp[ce_memloc_from_ops_def, bp_segment_from_ops_def, bp_ptr_from_op_def]) >>
+  metis_tac[]
 QED
 
-(* Main consequence: memloc_within_alloca transfers through normalize.
-   Case analysis: Lit/Label → trivially T (NONE alloca or ml_undefined).
-   Var v → Var w: same bp_ptr_from_op → same alloca/offset → same bound.
-   Var v → Lit n: bp_get_ptrs bp v = [] → bp_ptr_from_op = NONE →
-     ml_offset = NONE → trivially T. *)
+(* Main consequence: memloc_within_alloca transfers through normalize. *)
 Theorem memloc_within_alloca_normalize:
   !bp dfg op sz s.
     bp_assigns_stable bp dfg /\
     memloc_within_alloca (ce_memloc_from_ops dfg bp op sz) s ==>
     memloc_within_alloca (ce_memloc_from_ops dfg bp (normalize_operand dfg [] op) sz) s
 Proof
-  rpt strip_tac >>
-  `bp_ptr_from_op bp (normalize_operand dfg [] op) =
-   bp_ptr_from_op bp op` by (irule bp_ptr_from_op_normalize >> simp[]) >>
-  Cases_on `normalize_operand dfg [] op`
-  >- ((* Lit → ml_alloca = NONE → trivially T *)
-      irule memloc_within_alloca_none >>
-      simp[ce_memloc_from_ops_def, bp_segment_from_ops_def])
-  >> ((* Var/Label: same bp_ptr_from_op as op *)
-      Cases_on `op` >>
-      gvs[ce_memloc_from_ops_def, bp_segment_from_ops_def,
-          memloc_within_alloca_def, bp_ptr_from_op_def,
-          ml_undefined_def])
+  rpt strip_tac >> Cases_on `normalize_operand dfg [] op`
+  >- (irule memloc_within_alloca_none >> simp[ce_memloc_projections])
+  >- (drule_all ce_memloc_normalize_var >> metis_tac[])
+  >> irule memloc_within_alloca_none >> simp[ce_memloc_projections]
 QED
 
 (* For a fixed offset op (non-Label), ml_size depends only on the sz operand.
@@ -528,7 +595,7 @@ Proof
   rw[bp_ptrs_bounded_def, ce_memloc_from_ops_def] >>
   qabbrev_tac `ops = <|iao_ofst := src; iao_size := SOME sz;
                         iao_max_size := SOME sz|>` >>
-  Cases_on `IS_SOME (bp_segment_from_ops bp ops).ml_alloca`
+  Cases_on `IS_SOME (bp_segment_from_ops (dfg_build_function fn) bp ops).ml_alloca`
   >- (first_x_assum (qspecl_then [`bb`,`inst`,`ops`] mp_tac) >>
       simp[Abbr `ops`, mem_read_ops_def])
   >> irule memloc_within_alloca_none >>
@@ -711,9 +778,9 @@ Triviality ce_memloc_runtime_region[local]:
         SOME (addr, THE (ce_memloc_from_ops dfg bp dst_op sz).ml_size)
 Proof
   rpt strip_tac >>
-  mp_tac (Q.SPECL [`bp`,
+  mp_tac (Q.SPECL [`dfg`, `bp`,
     `<| iao_ofst := dst_op; iao_size := SOME sz; iao_max_size := SOME sz |>`,
-    `ce_memloc_from_ops bp dst_op sz`, `s`]
+    `ce_memloc_from_ops dfg bp dst_op sz`, `s`]
     (DB.fetch "memAliasProofs" "bp_segment_from_ops_runtime_region_proof")) >>
   simp[ce_memloc_from_ops_def]
 QED
@@ -733,11 +800,11 @@ Triviality ce_memloc_runtime_w2n[local]:
       SOME (w2n v, THE (ce_memloc_from_ops dfg bp op sz).ml_size)
 Proof
   rpt strip_tac >>
-  mp_tac (Q.SPECL [`bp`, `op`, `sz`, `s`] ce_memloc_runtime_region) >>
+  mp_tac (Q.SPECL [`dfg`, `bp`, `op`, `sz`, `s`] ce_memloc_runtime_region) >>
   simp[] >>
   strip_tac >>
   gvs[] >>
-  Cases_on `(ce_memloc_from_ops bp op sz).ml_alloca`
+  Cases_on `(ce_memloc_from_ops dfg bp op sz).ml_alloca`
   >- suspend "none_case"
   >> suspend "some_case"
 QED
@@ -748,9 +815,9 @@ Resume ce_memloc_runtime_w2n[none_case]:
 QED
 
 Resume ce_memloc_runtime_w2n[some_case]:
-  mp_tac (Q.SPECL [`ce_memloc_from_ops bp op sz`, `s`]
-             runtime_region_in_word) >>
-  simp[]
+  mp_tac (Q.SPECL [`ce_memloc_from_ops dfg bp op sz`, `s`, `addr`,
+                   `THE (ce_memloc_from_ops dfg bp op sz).ml_size`]
+             runtime_region_in_word) >> simp[] >> decide_tac
 QED
 
 Finalise ce_memloc_runtime_w2n[local]
@@ -910,8 +977,8 @@ Proof
     (* simplify copy_elision_inst for MCOPY with 3 operands *)
     simp[copy_elision_inst_def, LET_THM, run_insts_singleton] >>
     (* Case split on FLOOKUP write_loc *)
-    qabbrev_tac `write_loc = ce_memloc_from_ops bp dst_op sz_op` >>
-    qabbrev_tac `read_loc = ce_memloc_from_ops bp src_op sz_op` >>
+    qabbrev_tac `write_loc = ce_memloc_from_ops dfg bp dst_op sz_op` >>
+    qabbrev_tac `read_loc = ce_memloc_from_ops dfg bp src_op sz_op` >>
     Cases_on `FLOOKUP (unwrap_copy_facts v) write_loc` >> simp[]
     >- (
       (* FLOOKUP write_loc = NONE *)
@@ -953,7 +1020,7 @@ Resume cei_step_sim[nop]:
   (* Goal: state_equiv {} (mcopy (w2n dst_val) (w2n src_val) (w2n sz_val) s) s
      Strategy: cf_entry_sound says dest already has source bytes → mcopy identity *)
   (* 1. ml_is_fixed write_loc *)
-  `cf_keys_ok bp (unwrap_copy_facts v)` by
+  `cf_keys_ok dfg bp (unwrap_copy_facts v)` by
     (irule cf_keys_ok_opt_unwrap >> simp[]) >>
   `ml_is_fixed write_loc` by (gvs[cf_keys_ok_def] >> res_tac) >>
   (* 2. Unabbreviate write_loc *)
@@ -962,12 +1029,11 @@ Resume cei_step_sim[nop]:
   (* 3. sz_op = Lit n *)
   drule_all ce_memloc_fixed_sz_lit >> strip_tac >> gvs[] >>
   (* 4. Runtime region *)
-  drule ce_memloc_runtime_region >>
-  disch_then drule >>
-  (impl_tac >- simp[]) >> strip_tac >>
+  mp_tac (Q.SPECL [`dfg`, `bp`, `dst_op`, `Lit n`, `s`] ce_memloc_runtime_region) >>
+  simp[] >> strip_tac >>
   `!l. dst_op <> Label l` by
     (CCONTR_TAC >> gvs[] >> drule_all ce_memloc_fixed_not_label >> simp[]) >>
-  `(ce_memloc_from_ops bp dst_op (Lit n)).ml_size = SOME (w2n n)` by
+  `(ce_memloc_from_ops dfg bp dst_op (Lit n)).ml_size = SOME (w2n n)` by
     (irule ce_memloc_lit_size >> simp[]) >>
   (* 5. cf_entry_sound *)
   drule_all cf_sound_opt_entry >> strip_tac >>
@@ -1003,7 +1069,7 @@ Resume cei_step_sim[fwd1]:
      Strategy: cf_entry_sound for read_loc says bytes at src in memory =
      bytes at x.cf_source in source_data. Both sides write same bytes to dst. *)
   (* 1. ml_is_fixed read_loc → sz_op = Lit n *)
-  `cf_keys_ok bp (unwrap_copy_facts v)` by
+  `cf_keys_ok dfg bp (unwrap_copy_facts v)` by
     (irule cf_keys_ok_opt_unwrap >> simp[]) >>
   `ml_is_fixed read_loc` by (gvs[cf_keys_ok_def] >> res_tac) >>
   qpat_x_assum `Abbrev (read_loc = _)`
@@ -1012,11 +1078,9 @@ Resume cei_step_sim[fwd1]:
   (* 2. Runtime region for read_loc → eval src_op = SOME (n2w addr) *)
   `!l. src_op <> Label l` by
     (CCONTR_TAC >> gvs[] >> drule_all ce_memloc_fixed_not_label >> simp[]) >>
-  drule ce_memloc_runtime_region >>
-  disch_then (qspec_then `src_op` mp_tac) >>
-  disch_then (qspec_then `Lit n` mp_tac) >>
-  (impl_tac >- simp[]) >> strip_tac >>
-  `(ce_memloc_from_ops bp src_op (Lit n)).ml_size = SOME (w2n n)` by
+  mp_tac (Q.SPECL [`dfg`, `bp`, `src_op`, `Lit n`, `s`] ce_memloc_runtime_region) >>
+  simp[] >> strip_tac >>
+  `(ce_memloc_from_ops dfg bp src_op (Lit n)).ml_size = SOME (w2n n)` by
     (irule ce_memloc_lit_size >> simp[]) >>
   (* 3. cf_entry_sound for read_loc → bytes equality + source eval *)
   drule_all cf_sound_opt_entry >> strip_tac >>
@@ -1052,7 +1116,7 @@ QED
 
 Resume cei_step_sim[fwd2]:
   (* Same structure as fwd1 *)
-  `cf_keys_ok bp (unwrap_copy_facts v)` by
+  `cf_keys_ok dfg bp (unwrap_copy_facts v)` by
     (irule cf_keys_ok_opt_unwrap >> simp[]) >>
   `ml_is_fixed read_loc` by (gvs[cf_keys_ok_def] >> res_tac) >>
   qpat_x_assum `Abbrev (read_loc = _)`
@@ -1060,11 +1124,9 @@ Resume cei_step_sim[fwd2]:
   drule_all ce_memloc_fixed_sz_lit >> strip_tac >> gvs[] >>
   `!l. src_op <> Label l` by
     (CCONTR_TAC >> gvs[] >> drule_all ce_memloc_fixed_not_label >> simp[]) >>
-  drule ce_memloc_runtime_region >>
-  disch_then (qspec_then `src_op` mp_tac) >>
-  disch_then (qspec_then `Lit n` mp_tac) >>
-  (impl_tac >- simp[]) >> strip_tac >>
-  `(ce_memloc_from_ops bp src_op (Lit n)).ml_size = SOME (w2n n)` by
+  mp_tac (Q.SPECL [`dfg`, `bp`, `src_op`, `Lit n`, `s`] ce_memloc_runtime_region) >>
+  simp[] >> strip_tac >>
+  `(ce_memloc_from_ops dfg bp src_op (Lit n)).ml_size = SOME (w2n n)` by
     (irule ce_memloc_lit_size >> simp[]) >>
   drule_all cf_sound_opt_entry >> strip_tac >>
   pop_assum mp_tac >>
@@ -1418,20 +1480,6 @@ QED
 
 Finalise wmwe_disjoint_read_padded[local]
 
-(* List helper: reading back the middle segment of a spliced list *)
-Triviality take_drop_splice[local]:
-  !m (Y:'a list) X Z. m <= LENGTH X ==>
-    TAKE (LENGTH Y) (DROP m (TAKE m X ++ Y ++ Z)) = Y
-Proof
-  rpt strip_tac >>
-  `TAKE m X ++ Y ++ Z = TAKE m X ++ (Y ++ Z)` by simp[] >>
-  pop_assum SUBST1_TAC >>
-  `DROP m (TAKE m X ++ (Y ++ Z)) = DROP m (TAKE m X) ++ (Y ++ Z)` by
-    (irule DROP_APPEND1 >> simp[LENGTH_TAKE]) >>
-  pop_assum SUBST1_TAC >>
-  simp[rich_listTheory.DROP_TAKE_EQ_NIL, rich_listTheory.TAKE_LENGTH_APPEND]
-QED
-
 (* write_memory_with_expansion only changes vs_memory. *)
 Triviality memloc_runtime_region_wmwe[local,simp]:
   !ml off bytes s.
@@ -1485,18 +1533,18 @@ QED
 (* ce_memloc_from_ops: size field depends only on sz, not on the offset operand.
    Label produces ml_undefined with ml_size=NONE, so excluded. *)
 Triviality ce_memloc_size_same[local]:
-  !dfg bp op1 op2 (sz:operand).
+  !dfg bp op1 op2 (sz:operand) other_dfg.
     (!l. op1 <> Label l) /\ (!l. op2 <> Label l) ==>
-    (ce_memloc_from_ops dfg bp op1 sz).ml_size = (ce_memloc_from_ops dfg bp op2 sz).ml_size
+    (ce_memloc_from_ops dfg bp op1 sz).ml_size = (ce_memloc_from_ops other_dfg bp op2 sz).ml_size
 Proof
   simp[ce_memloc_ml_size_only_sz]
 QED
 
 (* cf_key_size_ok when both key and value use same size and non-Label offsets *)
 Triviality cf_key_size_ok_same_sz[local]:
-  !dfg bp dst src opc sz.
+  !dfg bp dst src opc sz key_dfg.
     (!l. dst <> Label l) /\ (!l. src <> Label l) ==>
-    cf_key_size_ok dfg bp (ce_memloc_from_ops dfg bp dst sz)
+    cf_key_size_ok dfg bp (ce_memloc_from_ops key_dfg bp dst sz)
       <| cf_opcode := opc; cf_source := src; cf_size := sz |>
 Proof
   rw[cf_key_size_ok_def] >> irule ce_memloc_size_same >> simp[]
@@ -1622,27 +1670,14 @@ Proof
   BasicProvers.every_case_tac >> gvs[]
 QED
 
-Triviality ce_memloc_label_overlaps[local]:
-  !dfg bp l sz wloc.
-    wloc.ml_alloca = NONE /\ IS_SOME wloc.ml_offset /\
-    wloc.ml_size <> SOME 0 ==>
-    may_overlap (ce_memloc_from_ops dfg bp (Label l) sz) wloc
-Proof
-  simp[ce_memloc_from_ops_def, bp_segment_from_ops_def, LET_THM,
-       may_overlap_def, ml_undefined_def]
-QED
-
-(* Lit-case MCOPY source: ¬may_overlap (src_ml) (wl_lit) →
-   regions_disjoint (w2n src_val, sz) (w2n n, 32).
-   For Var/Label sources, ¬may_overlap contradicts ce_memloc_var/label_overlaps. *)
 Triviality mcopy_src_not_overlap_disjoint_lit[local]:
-  !bp dfg ml cf s (n:bytes32).
+  !bp dfg loc_dfg ml cf s (n:bytes32).
     cf_entry_sound bp dfg ml cf s /\
     cf.cf_opcode = MCOPY /\
-    ~may_overlap (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size)
+    ~may_overlap (ce_memloc_from_ops loc_dfg bp cf.cf_source cf.cf_size)
       <| ml_offset := SOME (w2n n); ml_size := SOME 32;
          ml_alloca := NONE; ml_volatile := F |> /\
-    (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size).ml_size = ml.ml_size ==>
+    (ce_memloc_from_ops loc_dfg bp cf.cf_source cf.cf_size).ml_size = ml.ml_size ==>
     case memloc_runtime_region ml s of
       SOME (addr_ml, sz_ml) =>
         !src_val.
@@ -1655,30 +1690,20 @@ Proof
   PairCases_on `x` >> simp[] >>
   rpt strip_tac >>
   rename1 `memloc_runtime_region ml s = SOME (addr_ml, sz_ml)` >>
-  (* sz_ml comes from ml.ml_size via memloc_runtime_region *)
-  `sz_ml = THE ml.ml_size` by (
-    fs[memloc_runtime_region_def] >>
-    BasicProvers.every_case_tac >> gvs[]) >>
-  (* MCOPY source must be Lit (Var/Label contradict ¬may_overlap) *)
+  `ml.ml_size = SOME sz_ml` by
+    (fs[memloc_runtime_region_def] >> BasicProvers.every_case_tac >> gvs[]) >>
+  Cases_on `sz_ml = 0` >- simp[regions_disjoint_def] >>
   Cases_on `cf.cf_source`
-  >- ((* Lit k: src_val = k, get arithmetic from may_overlap *)
-      gvs[normalize_operand_def, eval_operand_def,
-          ce_memloc_from_ops_def, bp_segment_from_ops_def, LET_THM,
-          may_overlap_def, regions_disjoint_def] >>
-      BasicProvers.every_case_tac >> gvs[])
-  >- ((* Var: contradicts ¬may_overlap, or sz_ml=0 trivial *)
-      Cases_on `ml.ml_size = SOME 0`
-      >- (gvs[] >> fs[memloc_runtime_region_def] >>
-          BasicProvers.every_case_tac >> gvs[regions_disjoint_def])
-      >> `may_overlap (ce_memloc_from_ops bp (Var s') cf.cf_size)
-           <|ml_offset := SOME (w2n n); ml_size := SOME 32;
-             ml_alloca := NONE; ml_volatile := F|>` suffices_by gvs[] >>
-      irule ce_memloc_var_overlaps >> gvs[])
-  >> (* Label: contradicts ¬may_overlap *)
-  `may_overlap (ce_memloc_from_ops bp (Label s') cf.cf_size)
-    <|ml_offset := SOME (w2n n); ml_size := SOME 32;
-      ml_alloca := NONE; ml_volatile := F|>` suffices_by gvs[] >>
-  irule ce_memloc_label_overlaps >> simp[]
+  >- (Cases_on `cf.cf_size` >>
+      gvs[normalize_operand_def, eval_operand_def, ce_memloc_from_ops_def,
+          bp_segment_from_ops_def, may_overlap_def, regions_disjoint_def])
+  >- (rename1 `cf.cf_source = Var v` >>
+      `may_overlap (ce_memloc_from_ops loc_dfg bp (Var v) cf.cf_size)
+         <|ml_offset := SOME (w2n n); ml_size := SOME 32;
+           ml_alloca := NONE; ml_volatile := F|>` by
+        (irule ce_memloc_var_overlaps >> gvs[]) >>
+      gvs[])
+  >> fs[ce_memloc_size_projection]
 QED
 
 (* MSTORE Lit case: surviving entries after alias-based invalidation. *)
@@ -1704,8 +1729,9 @@ Proof
        bp_segment_from_ops_def, ml_is_fixed_def] >>
   simp[cf_sound_def, FLOOKUP_DRESTRICT] >>
   rpt strip_tac >>
-  Cases_on `v` >> gvs[cf_sound_opt_def, cf_sound_def, unwrap_copy_facts_def] >>
-  first_x_assum drule >> strip_tac >>
+  `FLOOKUP (unwrap_copy_facts v) ml = SOME cf` by
+    (gvs[AllCaseEqs()] >> metis_tac[]) >>
+  drule_all cf_sound_opt_entry >> strip_tac >>
   gvs[memAliasProofsTheory.ma_may_alias_iff] >>
   `32 MOD dimword(:256) = 32` by simp[wordsTheory.dimword_def] >> gvs[] >>
   qabbrev_tac `wl_lit = <| ml_offset := SOME (w2n n); ml_size := SOME 32;
@@ -1724,11 +1750,13 @@ Proof
   >>
   (* MCOPY source disjointness *)
   rpt strip_tac >>
-  `cf_key_size_ok bp ml cf` by (
-    fs[cf_keys_ok_opt_def, cf_keys_ok_def] >> res_tac) >>
-  mp_tac mcopy_src_not_overlap_disjoint_lit >>
-  disch_then (qspecl_then [`bp`,`dfg`,`ml`,`cf`,`s`,`n`] mp_tac) >>
-  simp[Abbr `wl_lit`] >> fs[cf_key_size_ok_def]
+  `cf_keys_ok ctx.ce_dfg bp (unwrap_copy_facts v)` by
+    (irule cf_keys_ok_opt_unwrap >> simp[]) >>
+  `cf_key_size_ok ctx.ce_dfg bp ml cf` by
+    (fs[cf_keys_ok_def, unwrap_copy_facts_def] >> res_tac) >>
+  mp_tac (Q.SPECL [`bp`, `dfg`, `ctx.ce_dfg`, `ml`, `cf`, `s`, `n`]
+            mcopy_src_not_overlap_disjoint_lit) >>
+  fs[cf_key_size_ok_def, ce_memloc_size_projection, Abbr `wl_lit`]
 QED
 
 Triviality ce_memloc_var_ml_size[local,simp]:
@@ -1746,7 +1774,8 @@ Triviality ce_memloc_var_has_alloca[local]:
 Proof
   simp[ml_is_fixed_def, ce_memloc_projections] >>
   Cases_on `bp_ptr_from_op bp (Var v)` >> simp[] >>
-  rename1 `SOME p` >> Cases_on `p` >> simp[]
+  rename1 `SOME p` >> Cases_on `p` >>
+  Cases_on `bp_may_include_untracked_root dfg bp [] v` >> simp[]
 QED
 
 (* For Var write location with runtime region: addr < dimword *)
@@ -1760,10 +1789,10 @@ Triviality ce_memloc_var_addr_in_word[local]:
     addr < dimword(:256)
 Proof
   rpt strip_tac >>
-  `addr + THE (ce_memloc_from_ops bp (Var v) sz).ml_size < dimword(:256)`
+  `addr + THE (ce_memloc_from_ops dfg bp (Var v) sz).ml_size < dimword(:256)`
     suffices_by simp[] >>
   irule runtime_region_in_word >>
-  qexistsl [`ce_memloc_from_ops bp (Var v) sz`, `s`] >> simp[] >>
+  qexistsl [`ce_memloc_from_ops dfg bp (Var v) sz`, `s`] >> simp[] >>
   irule ce_memloc_var_has_alloca >> metis_tac[]
 QED
 
@@ -1782,13 +1811,13 @@ QED
    is disjoint from wl's runtime region. Bridges normalize_operand eval
    to memloc_runtime_region via dfg_assigns_sound. *)
 Triviality mcopy_source_disjoint[local]:
-  !bp dfg aliases ml cf s wl addr_ml sz_ml addr_w sz_w.
+  !bp dfg loc_dfg aliases ml cf s wl addr_ml sz_ml addr_w sz_w.
     cf.cf_opcode = MCOPY /\
     wf_alias_sets aliases /\
     cf_entry_sound bp dfg ml cf s /\
-    cf_key_size_ok dfg bp ml cf /\
-    ml_is_fixed (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size) /\
-    memloc_within_alloca (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size) s /\
+    cf_key_size_ok loc_dfg bp ml cf /\
+    ml_is_fixed (ce_memloc_from_ops loc_dfg bp cf.cf_source cf.cf_size) /\
+    memloc_within_alloca (ce_memloc_from_ops loc_dfg bp cf.cf_source cf.cf_size) s /\
     dfg_assigns_sound dfg s /\
     bp_ptr_sound bp s /\
     allocas_in_word s /\
@@ -1796,7 +1825,7 @@ Triviality mcopy_source_disjoint[local]:
     memloc_within_alloca wl s /\
     memloc_runtime_region ml s = SOME (addr_ml, sz_ml) /\
     memloc_runtime_region wl s = SOME (addr_w, sz_w) /\
-    ~ma_may_alias aliases (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size) wl ==>
+    ~ma_may_alias aliases (ce_memloc_from_ops loc_dfg bp cf.cf_source cf.cf_size) wl ==>
     !src_val.
       eval_operand (normalize_operand dfg [] cf.cf_source) s = SOME src_val ==>
       regions_disjoint (w2n src_val, sz_ml) (addr_w, sz_w)
@@ -1807,7 +1836,7 @@ Proof
   disch_then (qspecl_then [`dfg`, `[]`, `cf.cf_source`, `s`] mp_tac) >>
   simp[] >> strip_tac >>
   (* source memloc runtime region = (w2n src_val, sz_ml) *)
-  mp_tac (Q.SPECL [`bp`, `cf.cf_source`, `cf.cf_size`, `s`, `src_val`]
+  mp_tac (Q.SPECL [`loc_dfg`, `bp`, `cf.cf_source`, `cf.cf_size`, `s`, `src_val`]
             ce_memloc_runtime_w2n) >>
   simp[] >> strip_tac >>
   mp_tac memloc_runtime_size >>
@@ -1823,11 +1852,11 @@ QED
    any write_memory_with_expansion at wl's runtime address.
    Generalises cft_mstore_var to arbitrary write sizes. *)
 Triviality cft_invalidate_sound_wmwe[local]:
-  !bp dfg aliases v wl addr_w sz_w (data:word8 list) s.
+  !bp dfg loc_dfg aliases v wl addr_w sz_w (data:word8 list) s.
     wf_alias_sets aliases /\
     cf_sound_opt bp dfg v s /\
-    cf_keys_ok_opt dfg bp v /\
-    cf_alloca_ok dfg bp (unwrap_copy_facts v) s /\
+    cf_keys_ok_opt loc_dfg bp v /\
+    cf_alloca_ok loc_dfg bp (unwrap_copy_facts v) s /\
     dfg_assigns_sound dfg s /\
     allocas_non_overlapping s /\
     allocas_in_word s /\
@@ -1842,7 +1871,7 @@ Triviality cft_invalidate_sound_wmwe[local]:
                  NONE => T
                | SOME cf => cf.cf_opcode = MCOPY ==>
                    ~ma_may_alias aliases
-                     (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size) wl)}))
+                     (ce_memloc_from_ops loc_dfg bp cf.cf_source cf.cf_size) wl)}))
       (write_memory_with_expansion addr_w data s)
 Proof
   rpt strip_tac >>
@@ -1860,7 +1889,7 @@ Proof
       qexistsl [`ml`, `wl`, `s`, `aliases`] >> simp[])
   >> strip_tac >>
   mp_tac mcopy_source_disjoint >>
-  disch_then (qspecl_then [`bp`,`dfg`,`aliases`,`ml`,`cf`,`s`,`wl`,
+  disch_then (qspecl_then [`bp`,`dfg`,`loc_dfg`,`aliases`,`ml`,`cf`,`s`,`wl`,
                             `addr_ml`,`sz_ml`,`addr_w`,`LENGTH data`] mp_tac) >>
   simp[] >> (impl_tac >- (
     gvs[cf_keys_ok_opt_def, cf_keys_ok_def] >>
@@ -1872,11 +1901,11 @@ QED
 (* MSTORE Var case: surviving entries sound after mstore at Var addr.
    Thin wrapper around cft_invalidate_sound_wmwe for 32-byte writes. *)
 Triviality cft_mstore_var[local]:
-  !bp dfg aliases v addr_w val_v wl s.
+  !bp dfg loc_dfg aliases v addr_w val_v wl s.
     wf_alias_sets aliases /\
     cf_sound_opt bp dfg v s /\
-    cf_keys_ok_opt dfg bp v /\
-    cf_alloca_ok dfg bp (unwrap_copy_facts v) s /\
+    cf_keys_ok_opt loc_dfg bp v /\
+    cf_alloca_ok loc_dfg bp (unwrap_copy_facts v) s /\
     dfg_assigns_sound dfg s /\
     allocas_non_overlapping s /\
     allocas_in_word s /\
@@ -1890,7 +1919,7 @@ Triviality cft_mstore_var[local]:
                  NONE => T
                | SOME cf => cf.cf_opcode = MCOPY ==>
                    ~ma_may_alias aliases
-                     (ce_memloc_from_ops dfg bp cf.cf_source cf.cf_size) wl)}))
+                     (ce_memloc_from_ops loc_dfg bp cf.cf_source cf.cf_size) wl)}))
       (mstore addr_w val_v s)
 Proof
   rpt strip_tac >> simp[mstore_eq_write_mem] >>
@@ -1935,43 +1964,30 @@ Proof
 QED
 
 Resume cft_mstore[var_case]:
-  simp[bp_get_write_location_def, mem_write_ops_def, LET_THM,
-       write_effects_def, is_alloca_op_def, is_raw_fmp_opcode_def,
-       copy_fact_invalidate_def] >>
-  IF_CASES_TAC
+  rename1 `inst.inst_operands = [Var dst; val_op]` >>
+  `bp_get_write_location ctx.ce_dfg ctx.ce_bp inst AddrSp_Memory =
+   ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp (Var dst) (Lit 32w)` by
+    simp[bp_get_write_location_def, mem_write_ops_def, write_effects_def,
+         is_alloca_op_def, is_raw_fmp_opcode_def, ce_memloc_from_ops_def] >>
+  fs[copy_fact_invalidate_def] >> IF_CASES_TAC
   >- simp[cf_sound_opt_def, cf_sound_def] >>
   fs[] >>
-  (* fold bp_segment_from_ops → ce_memloc_from_ops in goal+asms *)
-  once_rewrite_tac [GSYM ce_memloc_from_ops_def] >>
-  (* get runtime region *)
-  mp_tac (Q.SPECL [`ctx.ce_bp`, `Var s'`, `Lit 32w`, `s`]
+  mp_tac (Q.SPECL [`ctx.ce_dfg`, `ctx.ce_bp`, `Var dst`, `Lit 32w`, `s`]
     ce_memloc_runtime_region) >>
-  (impl_tac >- simp[ce_memloc_from_ops_def]) >>
-  strip_tac >>
-  (* addr < dimword via ce_memloc_var_addr_in_word *)
-  `addr < dimword (:256)` by (
-    mp_tac (Q.SPECL [`ctx.ce_bp`, `s'`, `Lit 32w`, `s`, `addr`]
-      ce_memloc_var_addr_in_word) >>
-    simp[ce_memloc_from_ops_def] >>
-    qpat_x_assum `memloc_within_alloca _ s` mp_tac >>
-    simp[bp_get_write_location_def, mem_write_ops_def, LET_THM,
-         write_effects_def, is_alloca_op_def, is_raw_fmp_opcode_def,
-         ce_memloc_from_ops_def]) >>
-  gvs[] >>
-  irule cft_mstore_var >> simp[] >>
-  qpat_x_assum `memloc_within_alloca _ s` mp_tac >>
-  simp[ce_memloc_from_ops_def,
-       bp_get_write_location_def, mem_write_ops_def, LET_THM,
-       write_effects_def, is_alloca_op_def, is_raw_fmp_opcode_def]
+  simp[] >> strip_tac >>
+  `addr < dimword (:256)` by
+    (mp_tac (Q.SPECL [`ctx.ce_dfg`, `ctx.ce_bp`, `dst`, `Lit 32w`, `s`, `addr`]
+      ce_memloc_var_addr_in_word) >> simp[]) >>
+  gvs[] >> irule cft_mstore_var >> simp[]
 QED
 
 Finalise cft_mstore[local]
 
 (* cf_keys_ok preserved by copy_fact_invalidate *)
 Theorem cf_keys_ok_invalidate:
-  !dfg bp aliases cfl wl.
+  !dfg bp aliases cfl wl inval_dfg.
     cf_keys_ok dfg bp cfl ==>
-    cf_keys_ok dfg bp (copy_fact_invalidate dfg aliases bp cfl wl)
+    cf_keys_ok dfg bp (copy_fact_invalidate inval_dfg aliases bp cfl wl)
 Proof
   rw[copy_fact_invalidate_def]
   >- simp[cf_keys_ok_fempty]
@@ -2010,7 +2026,7 @@ Proof
   Cases_on `mem_write_ops inst`
   >- simp[ml_undefined_def, memloc_within_alloca_def]
   >> simp[] >>
-     Cases_on `IS_SOME (bp_segment_from_ops bp x).ml_alloca`
+     Cases_on `IS_SOME (bp_segment_from_ops (dfg_build_function fn) bp x).ml_alloca`
      >- (first_x_assum irule >> metis_tac[])
      >> irule memloc_within_alloca_none >>
         gvs[quantHeuristicsTheory.IS_SOME_EQ_NOT_NONE]
@@ -2029,7 +2045,10 @@ Theorem copy_fact_transfer_sound_thm:
            allocas_in_word s /\ bp_ptrs_bounded bp fn s)
       copy_fact_transfer ctx fn
 Proof
-  rpt strip_tac >> gvs[] >>
+  rpt strip_tac >>
+  qpat_x_assum `ctx.ce_bp = bp` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `ctx.ce_dfg = dfg` (SUBST_ALL_TAC o SYM) >>
+  qpat_x_assum `ctx.ce_dfg = dfg_build_function fn` (assume_tac o SYM) >>
   rewrite_tac[transfer_sound_block_inv_def] >>
   simp_tac bool_ss [] >>
   rpt gen_tac >> strip_tac >>
@@ -2090,7 +2109,7 @@ Resume copy_fact_transfer_sound_thm[mst_sound]:
   `allocas_in_word s` by gvs[] >>
   `bp_ptrs_bounded ctx.ce_bp fn s` by gvs[] >>
   `memloc_within_alloca
-     (bp_get_write_location ctx.ce_bp inst AddrSp_Memory) s` by (
+     (bp_get_write_location ctx.ce_dfg ctx.ce_bp inst AddrSp_Memory) s` by (
     mp_tac bp_ptrs_bounded_write_loc >>
     disch_then (qspecl_then [`ctx.ce_bp`,`fn`,`s`,`bb`,`inst`] mp_tac) >>
     gvs[write_effects_def, opcode2num_thm, is_raw_fmp_opcode_def]) >>
@@ -2139,14 +2158,14 @@ Resume copy_fact_transfer_sound_thm[is_copy]:
   >- (rename1 `inst.inst_operands = [dst; src; sz]` >>
       simp[] >> pairarg_tac >> gvs[] >>
       (* Shared setup for all is_copy subcases *)
-      qabbrev_tac `write_loc = ce_memloc_from_ops ctx.ce_bp dst sz` >>
+      qabbrev_tac `write_loc = ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp dst sz` >>
       drule_all step_is_copy_eq_wmwe >> strip_tac >>
       rename1 `eval_operand dst s = SOME dst_val` >>
       rename1 `eval_operand src s = SOME src_val` >>
       rename1 `eval_operand sz s = SOME sz_val` >>
       qpat_x_assum `s' = _` SUBST_ALL_TAC >>
       `memloc_within_alloca write_loc s` by (
-        `bp_get_write_location ctx.ce_bp inst AddrSp_Memory = write_loc` by
+        `bp_get_write_location ctx.ce_dfg ctx.ce_bp inst AddrSp_Memory = write_loc` by
           (simp[Abbr `write_loc`] >> irule is_copy_write_loc_eq >> simp[]) >>
         mp_tac bp_ptrs_bounded_write_loc >>
         disch_then (qspecl_then [`ctx.ce_bp`,`fn`,`s`,`bb`,`inst`] mp_tac) >>
@@ -2154,10 +2173,10 @@ Resume copy_fact_transfer_sound_thm[is_copy]:
           simp[] >> drule copy_opcode_cases >> strip_tac >>
           gvs[write_effects_def, is_raw_fmp_opcode_def])) >>
         simp[]) >>
-      mp_tac (Q.SPECL [`ctx.ce_bp`, `dst`, `sz`, `s`, `dst_val`]
+      mp_tac (Q.SPECL [`ctx.ce_dfg`, `ctx.ce_bp`, `dst`, `sz`, `s`, `dst_val`]
                 ce_memloc_runtime_w2n) >>
       simp[Abbr `write_loc`] >> strip_tac >>
-      qabbrev_tac `write_loc = ce_memloc_from_ops ctx.ce_bp dst sz` >>
+      qabbrev_tac `write_loc = ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp dst sz` >>
       (* Case: redundant MCOPY? *)
       IF_CASES_TAC
       >- suspend "redundant"
@@ -2235,7 +2254,7 @@ Resume copy_fact_transfer_sound_thm[nf_sound]:
       simp[copy_fact_invalidate_def, LET_THM] >>
       irule cft_invalidate_sound_wmwe >> simp[] >>
       conj_tac
-      >- (mp_tac (Q.SPECL [`ctx.ce_bp`, `dst`, `sz`, `s`, `sz_val`]
+      >- (mp_tac (Q.SPECL [`ctx.ce_dfg`, `ctx.ce_bp`, `dst`, `sz`, `s`, `sz_val`]
                     ml_is_fixed_eval_size) >>
           simp[Abbr `write_loc`]) >>
       Cases_on `v` >>
@@ -2282,7 +2301,7 @@ Resume copy_fact_transfer_sound_thm[fu_alloca]:
       CASE_TAC
       >- ((* FLOOKUP = NONE: final_src = src *)
           strip_tac >> gvs[] >>
-          irule bp_ptrs_bounded_mcopy_read_loc >> metis_tac[])
+          drule_all bp_ptrs_bounded_mcopy_read_loc >> simp[])
       >> ((* FLOOKUP = SOME: forwarding *)
           simp[LET_THM] >> strip_tac >> gvs[] >>
           suspend "fwd_alloca"))
@@ -2293,9 +2312,9 @@ QED
 Resume copy_fact_transfer_sound_thm[fwd_alloca]:
   (* Extract cf_keys_ok and cf_alloca_ok from opt wrappers *)
   rename1 `FLOOKUP _ _ = SOME src_cf` >>
-  `cf_keys_ok ctx.ce_bp (unwrap_copy_facts v)` by
+  `cf_keys_ok ctx.ce_dfg ctx.ce_bp (unwrap_copy_facts v)` by
     (irule cf_keys_ok_opt_unwrap >> simp[]) >>
-  `cf_alloca_ok ctx.ce_bp (unwrap_copy_facts v) s` by
+  `cf_alloca_ok ctx.ce_dfg ctx.ce_bp (unwrap_copy_facts v) s` by
     (Cases_on `v` >>
      gvs[cf_alloca_ok_opt_def, unwrap_copy_facts_def, cf_alloca_ok_fempty]) >>
   (* Extract all per-entry facts in one shot *)
@@ -2304,7 +2323,7 @@ Resume copy_fact_transfer_sound_thm[fwd_alloca]:
   (* memloc_within_alloca (ce_memloc bp src_cf.cf_source src_cf.cf_size) s *)
   (* normalize preserves memloc_within_alloca *)
   `memloc_within_alloca
-     (ce_memloc_from_ops ctx.ce_bp
+     (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp
         (normalize_operand ctx.ce_dfg [] src_cf.cf_source)
         src_cf.cf_size) s` by
     (irule memloc_within_alloca_normalize >> simp[]) >>
@@ -2315,14 +2334,14 @@ Resume copy_fact_transfer_sound_thm[fwd_alloca]:
            (ce_memloc bp (norm src_cf.cf_source) src_cf.cf_size).ml_size *)
   (* Both use same non-Label op, so ml_size depends only on sz operand *)
   `!l. src_cf.cf_source <> Label l` by
-    (mp_tac (Q.SPECL [`ctx.ce_bp`, `src_cf.cf_source`, `src_cf.cf_size`]
+    (mp_tac (Q.SPECL [`ctx.ce_dfg`, `ctx.ce_bp`, `src_cf.cf_source`, `src_cf.cf_size`]
                ce_memloc_fixed_not_label) >> simp[]) >>
   simp[ce_memloc_ml_size_only_sz] >>
   (* Now need: case sz = case src_cf.cf_size (both produce same ml_size) *)
   (* From cf_key_size_ok: (ce_memloc bp src sz).ml_size =
                            (ce_memloc bp src_cf.cf_source src_cf.cf_size).ml_size *)
   `!l. src <> Label l` by
-    (mp_tac (Q.SPECL [`ctx.ce_bp`, `src`, `sz`]
+    (mp_tac (Q.SPECL [`ctx.ce_dfg`, `ctx.ce_bp`, `src`, `sz`]
                ce_memloc_fixed_not_label) >> simp[]) >>
   gvs[cf_key_size_ok_def, ce_memloc_ml_size_only_sz]
 QED
@@ -2346,7 +2365,7 @@ Proof
       rename1 `FLOOKUP _ _ = SOME src_cf` >>
       drule_all cf_entry_facts_from_flookup >> strip_tac >> gvs[] >>
       `memloc_within_alloca
-         (ce_memloc_from_ops bp (normalize_operand dfg [] src_cf.cf_source)
+         (ce_memloc_from_ops dfg bp (normalize_operand dfg [] src_cf.cf_source)
             src_cf.cf_size) s` by
         (irule memloc_within_alloca_normalize >> simp[]) >>
       irule (iffRL memloc_within_alloca_change_sz) >>
@@ -2371,7 +2390,8 @@ Theorem cf_alloca_ok_opt_transfer:
     cf_alloca_ok_opt ctx.ce_dfg ctx.ce_bp (copy_fact_transfer ctx inst a) s
 Proof
   rpt strip_tac >>
-  `cf_alloca_ok ctx.ce_bp (unwrap_copy_facts a) s` by
+  qpat_x_assum `ctx.ce_dfg = dfg_build_function fn` (assume_tac o SYM) >>
+  `cf_alloca_ok ctx.ce_dfg ctx.ce_bp (unwrap_copy_facts a) s` by
     (irule cf_alloca_ok_opt_unwrap >> simp[]) >>
   simp[copy_fact_transfer_def, LET_THM] >> IF_CASES_TAC
   >- suspend "copy" >>
@@ -2406,14 +2426,14 @@ QED
 Resume cf_alloca_ok_opt_transfer[insert]:
   irule cf_alloca_ok_opt_invalidate_fupdate_step >> qexists `s` >> simp[] >>
   conj_tac
-  >- (`cf_keys_ok ctx.ce_bp (unwrap_copy_facts a)` by
+  >- (`cf_keys_ok ctx.ce_dfg ctx.ce_bp (unwrap_copy_facts a)` by
         (irule cf_keys_ok_opt_unwrap >> simp[]) >>
       `inst.inst_opcode = MCOPY ==>
-       memloc_within_alloca (ce_memloc_from_ops ctx.ce_bp src sz) s` by
-        (strip_tac >> irule bp_ptrs_bounded_mcopy_read_loc >> metis_tac[]) >>
+       memloc_within_alloca (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp src sz) s` by
+        (strip_tac >> drule_all bp_ptrs_bounded_mcopy_read_loc >> simp[]) >>
       metis_tac[copy_fact_resolve_alloca]) >>
-  `bp_get_write_location ctx.ce_bp inst AddrSp_Memory =
-    ce_memloc_from_ops ctx.ce_bp dst sz` by
+  `bp_get_write_location ctx.ce_dfg ctx.ce_bp inst AddrSp_Memory =
+    ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp dst sz` by
     (irule is_copy_write_loc_eq >> simp[]) >>
   `inst.inst_opcode <> DLOAD /\ inst.inst_opcode <> INVOKE /\
    ~is_raw_fmp_opcode inst.inst_opcode /\
@@ -2435,7 +2455,7 @@ Resume copy_fact_transfer_sound_thm[fu_sound]:
     (DROP (w2n src_val) (cf_source_data inst.inst_opcode s) ++
      REPLICATE (w2n sz_val) 0w)` >>
   (* Get MAP-level soundness of inval via cft_invalidate_sound_wmwe *)
-  `cf_alloca_ok ctx.ce_bp (unwrap_copy_facts v) s` by
+  `cf_alloca_ok ctx.ce_dfg ctx.ce_bp (unwrap_copy_facts v) s` by
     (irule cf_alloca_ok_opt_unwrap >> simp[]) >>
   `memloc_runtime_region write_loc s = SOME (w2n dst_val, THE write_loc.ml_size)`
     by simp[] >>
@@ -2443,8 +2463,8 @@ Resume copy_fact_transfer_sound_thm[fu_sound]:
 QED
 
 Resume copy_fact_transfer_sound_thm[inval_sound]:
-  qspecl_then [`ctx.ce_bp`, `ctx.ce_dfg`, `ctx.ce_aliases`, `v`,
-               `write_loc`, `w2n dst_val`, `w2n sz_val`,
+  qspecl_then [`ctx.ce_bp`, `ctx.ce_dfg`, `ctx.ce_dfg`, `ctx.ce_aliases`,
+               `v`, `write_loc`, `w2n dst_val`, `w2n sz_val`,
                `bytes`, `s`] mp_tac cft_invalidate_sound_wmwe >>
   (impl_tac >- suspend "discharge_cft") >>
   strip_tac >>
@@ -2479,7 +2499,7 @@ Resume copy_fact_transfer_sound_thm[new_entry]:
   simp[copy_fact_resolve_def, LET_THM] >>
   Cases_on `inst.inst_opcode = MCOPY` >> simp[]
   >- ((* MCOPY: further split on FLOOKUP *)
-      Cases_on `FLOOKUP (unwrap_copy_facts v) (ce_memloc_from_ops ctx.ce_bp src sz)`
+      Cases_on `FLOOKUP (unwrap_copy_facts v) (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp src sz)`
       >> simp[]
       >- ((* FLOOKUP = NONE: case 2 — MCOPY no forwarding *)
           strip_tac >> gvs[] >>
@@ -2502,7 +2522,7 @@ Resume copy_fact_transfer_sound_thm[non_mcopy_body]:
   `eval_operand (normalize_operand ctx.ce_dfg [] final_src) s = SOME src_val` by
     metis_tac[normalize_operand_eval] >>
   `THE ml.ml_size = w2n sz_val` by
-    (mp_tac (Q.SPECL [`ctx.ce_bp`, `dst`, `sz`, `s`, `sz_val`]
+    (mp_tac (Q.SPECL [`ctx.ce_dfg`, `ctx.ce_bp`, `dst`, `sz`, `s`, `sz_val`]
               ml_is_fixed_eval_size) >>
      simp[Abbr `ml`]) >>
   simp[] >>
@@ -2541,7 +2561,7 @@ Resume copy_fact_transfer_sound_thm[nofwd_body]:
   `eval_operand (normalize_operand ctx.ce_dfg [] final_src) s = SOME src_val` by
     metis_tac[normalize_operand_eval] >>
   `THE ml.ml_size = w2n sz_val` by
-    (mp_tac (Q.SPECL [`ctx.ce_bp`, `dst`, `sz`, `s`, `sz_val`]
+    (mp_tac (Q.SPECL [`ctx.ce_dfg`, `ctx.ce_bp`, `dst`, `sz`, `s`, `sz_val`]
               ml_is_fixed_eval_size) >>
      simp[Abbr `ml`]) >>
   simp[] >>
@@ -2570,12 +2590,12 @@ Resume copy_fact_transfer_sound_thm[nofwd_bytes]:
      (write_memory_with_expansion (w2n dst_val) bytes s).vs_memory) = bytes` by
     metis_tac[write_memory_with_expansion_read_self] >>
   (* RHS: need source disjoint from dest to show old bytes = new bytes *)
-  `memloc_within_alloca (ce_memloc_from_ops ctx.ce_bp final_src sz) s` by
+  `memloc_within_alloca (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp final_src sz) s` by
     metis_tac[bp_ptrs_bounded_mcopy_read_loc] >>
-  `THE (ce_memloc_from_ops ctx.ce_bp final_src sz).ml_size = w2n sz_val` by
-    (mp_tac (Q.SPECL [`ctx.ce_bp`, `final_src`, `sz`, `s`, `sz_val`]
+  `THE (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp final_src sz).ml_size = w2n sz_val` by
+    (mp_tac (Q.SPECL [`ctx.ce_dfg`, `ctx.ce_bp`, `final_src`, `sz`, `s`, `sz_val`]
               ml_is_fixed_eval_size) >> simp[]) >>
-  `memloc_runtime_region (ce_memloc_from_ops ctx.ce_bp final_src sz) s =
+  `memloc_runtime_region (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp final_src sz) s =
      SOME (w2n src_val, w2n sz_val)` by
     (drule_all ce_memloc_runtime_w2n >> simp[]) >>
   `regions_disjoint (w2n dst_val, w2n sz_val) (w2n src_val, w2n sz_val)` by
@@ -2597,18 +2617,18 @@ QED
 
 Resume copy_fact_transfer_sound_thm[fwd_body]:
   (* Extract old entry's cf_entry_sound at source location *)
-  `cf_keys_ok ctx.ce_bp (unwrap_copy_facts v)` by
+  `cf_keys_ok ctx.ce_dfg ctx.ce_bp (unwrap_copy_facts v)` by
     metis_tac[cf_keys_ok_opt_unwrap] >>
-  `ml_is_fixed (ce_memloc_from_ops ctx.ce_bp src sz) /\
-   memloc_within_alloca (ce_memloc_from_ops ctx.ce_bp src sz) s` by
+  `ml_is_fixed (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp src sz) /\
+   memloc_within_alloca (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp src sz) s` by
     metis_tac[cf_entry_facts_from_flookup] >>
-  `THE (ce_memloc_from_ops ctx.ce_bp src sz).ml_size = w2n sz_val` by
-    (mp_tac (Q.SPECL [`ctx.ce_bp`, `src`, `sz`, `s`, `sz_val`]
+  `THE (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp src sz).ml_size = w2n sz_val` by
+    (mp_tac (Q.SPECL [`ctx.ce_dfg`, `ctx.ce_bp`, `src`, `sz`, `s`, `sz_val`]
               ml_is_fixed_eval_size) >> simp[]) >>
-  `memloc_runtime_region (ce_memloc_from_ops ctx.ce_bp src sz) s =
+  `memloc_runtime_region (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp src sz) s =
      SOME (w2n src_val, w2n sz_val)` by
     (drule_all ce_memloc_runtime_w2n >> simp[]) >>
-  `cf_entry_sound ctx.ce_bp ctx.ce_dfg (ce_memloc_from_ops ctx.ce_bp src sz)
+  `cf_entry_sound ctx.ce_bp ctx.ce_dfg (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp src sz)
      src_cf s` by
     metis_tac[cf_sound_opt_entry] >>
   (* Unpack old entry's cf_entry_sound *)
@@ -2621,7 +2641,7 @@ Resume copy_fact_transfer_sound_thm[fwd_body]:
      SOME old_src_val` by
     metis_tac[normalize_operand_eval] >>
   `THE ml.ml_size = w2n sz_val` by
-    (mp_tac (Q.SPECL [`ctx.ce_bp`, `dst`, `sz`, `s`, `sz_val`]
+    (mp_tac (Q.SPECL [`ctx.ce_dfg`, `ctx.ce_bp`, `dst`, `sz`, `s`, `sz_val`]
               ml_is_fixed_eval_size) >>
      simp[Abbr `ml`]) >>
   simp[] >>
@@ -2675,9 +2695,9 @@ QED
 (* MCOPY: need wmwe_disjoint_read_padded for source region *)
 Resume copy_fact_transfer_sound_thm[fwd_bytes_mcopy]:
   gvs[] >>
-  `ml_is_fixed (ce_memloc_from_ops ctx.ce_bp
+  `ml_is_fixed (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp
      (normalize_operand ctx.ce_dfg [] src_cf.cf_source) sz)` by gvs[] >>
-  `¬ma_may_alias ctx.ce_aliases ml (ce_memloc_from_ops ctx.ce_bp
+  `¬ma_may_alias ctx.ce_aliases ml (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp
      (normalize_operand ctx.ce_dfg [] src_cf.cf_source) sz)` by gvs[] >>
   (* Establish eval for single-normalize (needed by ce_memloc_runtime_w2n) *)
   `eval_operand (normalize_operand ctx.ce_dfg [] src_cf.cf_source) s =
@@ -2687,7 +2707,7 @@ Resume copy_fact_transfer_sound_thm[fwd_bytes_mcopy]:
      (src_cf.cf_source, src_cf.cf_size), then change_sz swaps size,
      then normalize handles the normalize_operand *)
   (* Get source within_alloca from cf_entry_facts_from_flookup *)
-  `memloc_within_alloca (ce_memloc_from_ops ctx.ce_bp
+  `memloc_within_alloca (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp
      src_cf.cf_source src_cf.cf_size) s` by
     (drule_all cf_entry_facts_from_flookup >> simp[]) >>
   suspend "fwd_disjoint"
@@ -2706,11 +2726,11 @@ Resume copy_fact_transfer_sound_thm[fwd_size_eq]:
      Have within_alloca for (src_cf.cf_source, src_cf.cf_size).
      Chain: change_sz → normalize. *)
   (* Re-derive ml_is_fixed for src_cf source location + cf_key_size_ok *)
-  `ml_is_fixed (ce_memloc_from_ops ctx.ce_bp src_cf.cf_source src_cf.cf_size) /\
-   cf_key_size_ok ctx.ce_bp (ce_memloc_from_ops ctx.ce_bp src sz) src_cf` by
-    (qpat_assum `cf_keys_ok _ _` mp_tac >>
+  `ml_is_fixed (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp src_cf.cf_source src_cf.cf_size) /\
+   cf_key_size_ok ctx.ce_dfg ctx.ce_bp (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp src sz) src_cf` by
+    (qpat_assum `cf_keys_ok _ _ _` mp_tac >>
      rewrite_tac[cf_keys_ok_def] >>
-     disch_then (qspecl_then [`ce_memloc_from_ops ctx.ce_bp src sz`,
+     disch_then (qspecl_then [`ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp src sz`,
                               `src_cf`] mp_tac) >>
      simp[]) >>
   (* Non-Label exclusion *)
@@ -2720,28 +2740,28 @@ Resume copy_fact_transfer_sound_thm[fwd_size_eq]:
     metis_tac[ce_memloc_fixed_not_label] >>
   (* Size equality + change_sz *)
   `memloc_within_alloca
-     (ce_memloc_from_ops ctx.ce_bp src_cf.cf_source sz) s` by
+     (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp src_cf.cf_source sz) s` by
     (irule (iffRL memloc_within_alloca_change_sz) >>
      qexists `src_cf.cf_size` >> simp[] >>
      simp[ce_memloc_ml_size_only_sz] >>
      gvs[cf_key_size_ok_def, ce_memloc_ml_size_only_sz]) >>
   (* normalize preserves memloc_within_alloca *)
   `memloc_within_alloca
-     (ce_memloc_from_ops ctx.ce_bp
+     (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp
         (normalize_operand ctx.ce_dfg [] src_cf.cf_source) sz) s` by
     (irule memloc_within_alloca_normalize >> simp[]) >>
   (* THE ml_size = w2n sz_val *)
-  `THE (ce_memloc_from_ops ctx.ce_bp
+  `THE (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp
      (normalize_operand ctx.ce_dfg [] src_cf.cf_source) sz).ml_size =
      w2n sz_val` by
-    (mp_tac (Q.SPECL [`ctx.ce_bp`,
+    (mp_tac (Q.SPECL [`ctx.ce_dfg`, `ctx.ce_bp`,
        `normalize_operand ctx.ce_dfg [] src_cf.cf_source`,
        `sz`, `s`, `sz_val`] ml_is_fixed_eval_size) >> simp[]) >>
   (* runtime_region for source *)
-  `memloc_runtime_region (ce_memloc_from_ops ctx.ce_bp
+  `memloc_runtime_region (ce_memloc_from_ops ctx.ce_dfg ctx.ce_bp
      (normalize_operand ctx.ce_dfg [] src_cf.cf_source) sz) s =
      SOME (w2n old_src_val, w2n sz_val)` by
-    (mp_tac (Q.SPECL [`ctx.ce_bp`,
+    (mp_tac (Q.SPECL [`ctx.ce_dfg`, `ctx.ce_bp`,
        `normalize_operand ctx.ce_dfg [] src_cf.cf_source`,
        `sz`, `s`, `old_src_val`] ce_memloc_runtime_w2n) >>
      simp[]) >>

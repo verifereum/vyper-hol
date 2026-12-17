@@ -6,6 +6,8 @@ import random
 import re
 
 import bytecode_program_bytes as byte_builtins
+import bytecode_program_contract as contract
+import bytecode_program_defaults as defaults
 import bytecode_program_control_flow as control_flow
 import bytecode_program_numeric as numeric
 import bytecode_program_sequence as sequence
@@ -24,8 +26,8 @@ TYPES = SCALARS + [SARRAY, DARRAY]
 MAX_AGGREGATE_LEAVES = 32
 ABIValue = bool | int | str | list["ABIValue"]
 # Generated names (a0, v3, s1, i4, m2) and the non-literal addresses.
-VARIABLE = re.compile(r"\b[avsim]\d+\b|msg\.sender|\bself\b")
-LEAF = re.compile(r"-?\d+|True|False|0x[0-9a-f]+|empty\(.*\)|\[[-\d, ]*\]|(self\.)?[avsim]\d+|msg\.sender|self")
+VARIABLE = re.compile(r"\b[avsim]\d+\b|msg\.(?:sender|value)|\bself\b")
+LEAF = re.compile(r"-?\d+|True|False|0x[0-9a-f]+|empty\(.*\)|\[[-\d, ]*\]|(self\.)?[avsim]\d+|msg\.(?:sender|value)|self")
 
 
 SNAPSHOT_ARRAY = "DynArray[uint256[2], 3]"
@@ -881,7 +883,7 @@ class Program:
                 "state_witness_bytes" if result_type == "bytes32" else "state_witness_uint")
         self.witness_prefix = [f"    {base} = {initial}", f"    self.{slot} = {expression}"]
 
-    def generate(self, *, parity: bool = False) -> str:
+    def generate(self, *, parity: bool = False, payable_external: int | None = None) -> str:
         rng = self.rng
         self.declare_types()
         for index in range(rng.randint(2, 4)):
@@ -911,9 +913,11 @@ class Program:
             args = {f"a{j}": rng.choice(self.types) for j in range(rng.randint(0, 3))}
             ret = rng.choice(self.types + [None])
             signature = ", ".join(f"{n}: {t}" for n, t in args.items())
-            self.lines += ["", "@external",
-                           f"def {self.name('f')}({signature})" +
-                           (f" -> {ret}:" if ret else ":")]
+            self.lines += ["", "@external"]
+            payable = external == payable_external and not (external == 0 and self.witness_prefix)
+            if payable:
+                self.lines.append("@payable")
+            self.lines.append(f"def {self.name('f')}({signature})" + (f" -> {ret}:" if ret else ":"))
             env = args
             prefix = list(self.witness_prefix) if external == 0 else []
             if external == 0 and snapshot_name:
@@ -929,6 +933,8 @@ class Program:
                 continue
             prefix += snapshot_prefix
             snapshot_prefix = []
+            if payable:
+                env = {**env, "msg.value": "uint256"}
             returns = [ret] if ret else None
             body = prefix + self.block(env, 1, 2, returns)
             self.lines += self.ended(body, returns, env) if returns else body
@@ -938,7 +944,13 @@ class Program:
 
 
 def generated_source(seed: str, *, parity: bool = False) -> str:
-    return """state_initial: uint256
+    witness = contract.shape(seed) if not parity else None
+    payable_external = (random.Random(f"{seed}:payable").randrange(3)
+                        if witness else None)
+    random_contract = Program(random.Random(seed)).generate(
+        parity=parity, payable_external=payable_external)
+    constructor = witness.constructor if witness else ""
+    return f"""state_initial: uint256
 state_creations: uint256
 state_witness_uint: uint256
 state_witness_bool: bool
@@ -950,8 +962,8 @@ def __init__(initial: uint256):
     assert initial <= 32
     assert msg.value <= 128
     self.state_initial = initial
-
-""" + Program(random.Random(seed)).generate(parity=parity) + """
+{constructor}
+""" + random_contract + """
 @external
 @payable
 def state_fund():
@@ -971,7 +983,8 @@ def state_create(amount: uint256) -> address:
     self.state_creations += 1
     return create_copy_of(self, value=amount)
 
-""" + control_flow.source(seed) + family(seed).source(seed)
+""" + control_flow.source(seed) + family(seed).source(seed) + (
+        witness.source + defaults.source(seed) if witness else "")
 
 
 def generated_deployment(seed: str) -> dict:
@@ -1024,13 +1037,18 @@ def family(seed: str):
 
 
 def plan_calls(abi: list[dict], seed: str, count: int, addresses: tuple,
-               *, generated: bool = False, call_seed: str | None = None) -> list[dict]:
+               *, generated: bool = False, call_seed: str | None = None,
+               sequence_index: int = 0) -> list[dict]:
     call_seed = seed if call_seed is None else call_seed
     rng = random.Random(call_seed)
     functions = [item for item in abi if item.get("type") == "function"]
     if not functions:
         raise ValueError("generated program has no external functions")
     prefix = []
+    contract_call = []
+    default_calls = []
+    witness = None
+    payment_rng = random.Random(f"{call_seed}:payment")
     if generated:
         # ReferenceRun lists its funded EOAs first and the deployed contract last.
         # These small values succeed independently of Program's random arithmetic
@@ -1043,12 +1061,26 @@ def plan_calls(abi: list[dict], seed: str, count: int, addresses: tuple,
             {"function": "state_create", "args": [amount], "value": amount},
         ]
         prefix = (prefix + family(seed).calls(call_seed))[:count]
+        witness = next((item for item in functions if item["name"] == contract.ENTRY), None)
+        if witness is not None and len(prefix) < count:
+            contract_call.append({
+                "function": contract.ENTRY,
+                "args": [abi_value(arg, payment_rng, addresses) for arg in witness["inputs"]],
+                "value": payment_rng.randint(0, 32) if witness["stateMutability"] == "payable" else 0,
+            })
+        if any(item["name"] == defaults.ENTRY for item in functions):
+            slots = count - len(prefix) - len(contract_call)
+            witness_count = min(2, max(0, slots - 1))
+            default_calls = [{"function": defaults.ENTRY, "args": [selector]}
+                             for selector in defaults.selectors(seed, sequence_index, witness_count)]
         functions = [item for item in functions
                      if not item["name"].startswith("state_")]
     rng.shuffle(functions)
     return prefix + [
         {"function": item["name"],
-         "args": [abi_value(arg, rng, addresses) for arg in item["inputs"]]}
+         "args": [abi_value(arg, rng, addresses) for arg in item["inputs"]],
+         **({"value": payment_rng.randint(0, 32)}
+            if witness is not None and item["stateMutability"] == "payable" else {})}
         for item in (functions[index % len(functions)]
-                     for index in range(count - len(prefix)))
-    ]
+                     for index in range(count - len(prefix) - len(contract_call) - len(default_calls)))
+    ] + contract_call + default_calls

@@ -52,7 +52,9 @@ Theorem snapshot_location:
   vv_post H ctx func c cx e es sa se s0 em rv vv u /\
   (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
        ~is_bytestring_type (post_value_type c e) ==>
-       vv_own c cx (post_value_type c e) sa se em rv vv u /\
+       (vv_own c cx (post_value_type c e) sa se em rv vv u \/
+        expr_writes_ok (λ_. F) e /\
+        vv_widened_local c cx e (post_value_type c e) em v vv u) /\
        (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
   (rv = Value (ArrayV av) \/ ?src name path. rv = PlaceR (ImmutablePlace src name path)) /\
   loc = (case vv_location vv of NONE => LocMemory | SOME l => l) ==>
@@ -90,8 +92,8 @@ Theorem for_array_snapshot_length_setup:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre c cx env e es /\
   body_const_cells_agree [(NONE,tops)] cx env es /\
-  expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
-  evaluate_type (get_tenv cx) typ = SOME tyv /\
+  expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
   storage_trace_domain cx st0 em.storage_trace /\
   (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
      (INL rv,em with gas_obs := tail)) /\
@@ -108,7 +110,7 @@ Theorem for_array_snapshot_length_setup:
    entry cond bod incr exit idx invalid valid done_var next_var
    sa' stride off_op sm sum_op sn addr saCopy sbCopy sbBody sj shadow_sbCopy shadow_sbBody
    av xs vs tL GL tnL.
-    for_nonslot_layout (c,id,typ,e,typ,bd,ret_ty,loop_body) (func,shadow_func)
+    for_nonslot_layout (c,id,typ,e,sty,bd,ret_ty,loop_body) (func,shadow_func)
       (sa,vv,se,sha,she0,loc,len_op,sl) (bc,saD,saA,xd,capacity,aidItem)
       (entry,cond,bod,incr,exit,idx,invalid,valid,done_var,next_var)
       (sa',stride,off_op,sm,sum_op,sn,addr,saCopy,sbCopy)
@@ -123,14 +125,14 @@ Theorem for_array_snapshot_length_setup:
       (INL vs,em with gas_obs := tail)) /\
     array_iterator_results cx (expr_type e) rv em = (INL vs,em) /\
     check (compatible_bound (Dynamic n) (LENGTH vs)) "For too long" = return () /\
-    evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV tyv bd) /\
+    evaluate_type (get_tenv cx) (expr_type e) = SOME (ArrayTV stv bd) /\
     read_result cx rv em = (INL (ArrayV av),em) /\
-    value_has_type (ArrayTV tyv bd) (ArrayV av) /\
-    extract_elements (ArrayTV tyv bd) (ArrayV av) = SOME xs /\
+    value_has_type (ArrayTV stv bd) (ArrayV av) /\
+    extract_elements (ArrayTV stv bd) (ArrayV av) = SOME xs /\
     (loc = LocMemory \/ loc = LocCode) /\
     (loc = LocMemory ==> rv = Value (ArrayV av) \/ ?name path. rv = PlaceR (MemoryPlace name path)) /\
     (!name path. rv = PlaceR (MemoryPlace name path) ==>
-       runtime_place_typed cx em (MemoryPlace name path) (ArrayTV tyv bd)) /\
+       runtime_place_typed cx em (MemoryPlace name path) (ArrayTV stv bd)) /\
     (!name path. rv = PlaceR (MemoryPlace name path) ==>
        ?ent. lookup_scopes name em.scopes = SOME ent /\
          evaluate_subscripts ent.type ent.value path = INL (ArrayV av)) /\
@@ -153,7 +155,9 @@ Theorem for_array_snapshot_length_setup:
     ptr_vv_ok cx (post_value_type c e) rv vv em GL tnL tL /\
     (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa se em rv vv tL /\
+      (vv_own c cx (post_value_type c e) sa se em rv vv tL \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) em v vv tL) /\
       (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
       !rt w. evaluate_type (get_tenv cx) (post_value_type c e) = SOME rt /\
@@ -168,7 +172,7 @@ Theorem for_array_snapshot_length_setup:
 Proof
   DISCH_THEN (map_every assume_tac o CONJUNCTS) >>
   drule_all_then (qx_choosel_then [`vv0`,`se0`,`she0`,`loc`,`len_op`,`sl`] assume_tac)
-    (Q.INST [`sty` |-> `typ`] for_nonslot_array_layout_full) >>
+    for_nonslot_array_layout_full >>
   qpat_x_assum `?bc. _` strip_assume_tac >>
   `compile_expr c (expr_type e) e sa = (vv0,se0) /\
    loc = (case vv_location vv0 of NONE => LocMemory | SOME l => l) /\
@@ -215,11 +219,13 @@ Proof
      gvs[vv_location_def]) >>
   `!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
        ~is_bytestring_type (post_value_type c e) ==>
-       vv_own c cx (post_value_type c e) sa se em rv vv u /\
+       (vv_own c cx (post_value_type c e) sa se em rv vv u \/
+        expr_writes_ok (λ_. F) e /\
+        vv_widened_local c cx e (post_value_type c e) em v vv u) /\
        (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)` by
     (rpt gen_tac >> strip_tac >>
-     qpat_assum `!v. rv = Value v /\ _ ==> vv_own _ _ _ _ _ _ _ _ _ /\ _`
-       (drule_all_then strip_assume_tac) >>
+     qpat_assum `!v. rv = Value v /\ _ ==> (_ \/ _) /\ _`
+       (drule_all_then (map_every assume_tac o CONJUNCTS)) >>
      conj_tac >- first_assum ACCEPT_TAC >>
      rpt strip_tac >> res_tac >> gvs[]) >>
   drule_all snapshot_location >> disch_then (map_every assume_tac o CONJUNCTS) >>
@@ -236,7 +242,8 @@ Resume for_array_snapshot_length_setup[length]:
   `expr_body_pre_mods [(NONE,cx_tops cx)] c cx env e es` by
     fs[exprSimHypsDefsTheory.expr_body_pre_split_def] >>
   mp_tac (Q.INST [`mods` |-> `[(NONE,cx_tops cx)]`, `saL` |-> `sl`,
-    `G` |-> `Gu`, `tn` |-> `tu`, `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
+    `G` |-> `Gu`, `tn` |-> `tu`, `typ` |-> `sty`, `tyv` |-> `stv`,
+    `explicit` |-> `gas_explicit_sites ctx shadow_ctx`]
     bodyFullForNonslotReachedLengthTheory.nonslot_length_frame) >>
   (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`tL`,`GL`,`tnL`] (map_every assume_tac o CONJUNCTS)) >>
@@ -246,11 +253,13 @@ Resume for_array_snapshot_length_setup[length]:
       (assume_tac o SIMP_RULE (srw_ss()) [eq])) >>
   `!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
        ~is_bytestring_type (post_value_type c e) ==>
-       vv_own c cx (post_value_type c e) sa se em rv vv tL /\
+       (vv_own c cx (post_value_type c e) sa se em rv vv tL \/
+        expr_writes_ok (λ_. F) e /\
+        vv_widened_local c cx e (post_value_type c e) em v vv tL) /\
        (!ty p. vv = LocatedValue ty p ==> p.ptr_location = LocMemory)` by
     (rpt gen_tac >> strip_tac >>
-     qpat_assum `!v. rv = Value v /\ _ ==> vv_own _ _ _ _ _ _ _ _ tL /\ _`
-       (drule_all_then strip_assume_tac) >>
+     qpat_assum `!v. rv = Value v /\ _ ==> (_ \/ _) /\ _`
+       (drule_all_then (map_every assume_tac o CONJUNCTS)) >>
      conj_tac >- first_assum ACCEPT_TAC >>
      rpt strip_tac >> res_tac >> gvs[]) >>
   suspend "round_frame"
@@ -277,7 +286,7 @@ QED
 Resume for_array_snapshot_length_setup[package]:
   `vs = MAP Value xs` by simp[Abbr `vs`] >>
   `loc = LocMemory ==> rv = Value (ArrayV av) \/ ?name path. rv = PlaceR (MemoryPlace name path)` by simp[] >>
-  `!name path. rv = PlaceR (MemoryPlace name path) ==> runtime_place_typed cx em (MemoryPlace name path) (ArrayTV tyv bd)` by
+  `!name path. rv = PlaceR (MemoryPlace name path) ==> runtime_place_typed cx em (MemoryPlace name path) (ArrayTV stv bd)` by
     (qpat_assum `rv = Value _ \/ _` strip_assume_tac >> simp[]) >>
   `!name path. rv = PlaceR (MemoryPlace name path) ==>
     ?ent. lookup_scopes name em.scopes = SOME ent /\ evaluate_subscripts ent.type ent.value path = INL (ArrayV av)` by
@@ -323,7 +332,8 @@ Theorem for_array_snapshot_continue_full_kept:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre_mods mods c cx env e es /\
   body_const_cells_agree mods cx env es /\
-  expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
+  expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
   evaluate_type (get_tenv cx) typ = SOME tyv /\
   storage_trace_domain cx st0 em.storage_trace /\
   (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =
@@ -381,7 +391,7 @@ Proof
      qpat_assum `_ = (c:compile_env)` (SUBST1_TAC o SYM) >> simp[]) >>
   drule_all_then strip_assume_tac bodyFullForFactsTheory.for_body_allocation_guards >>
   mp_tac (Q.INST [`u` |-> `tL`, `Gu` |-> `GL`, `tu` |-> `tnL`,
-     `sty` |-> `typ`, `fty` |-> `typ`, `dtv` |-> `tyv`, `stv` |-> `tyv`, `es0` |-> `es`,
+     `fty` |-> `typ`, `dtv` |-> `tyv`, `es0` |-> `es`,
      `sa` |-> `sa'`, `sa0` |-> `sa`, `sbExpr` |-> `se`, `saL` |-> `sl`,
      `shadow_sa0` |-> `sha`, `shadow_sbExpr` |-> `she0`]
     (SPEC_ALL for_nonslot_array_round_contracts_at_kept)) >>
@@ -474,7 +484,8 @@ Theorem for_array_snapshot_continue_full:
   (!fn inst t. frag_reachable ctx func u fn inst t ==> dalloca_fmp_headroom inst t) /\
   ce_locals_declared c env /\ locals_alloc_ok c env /\ expr_body_pre_mods mods c cx env e es /\
   body_const_cells_agree mods cx env es /\
-  expr_type e = ArrayT typ bd /\ bound_length bd <= n /\
+  expr_type e = ArrayT sty bd /\ bound_length bd <= n /\
+  evaluate_type (get_tenv cx) sty = SOME stv /\
   evaluate_type (get_tenv cx) typ = SOME tyv /\
   storage_trace_domain cx st0 em.storage_trace /\
   (!tail. eval_expr cx e (es with gas_obs := obs ++ tail) =

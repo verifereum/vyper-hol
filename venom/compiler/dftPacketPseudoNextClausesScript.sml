@@ -3,11 +3,832 @@ Ancestors
   dftPacketPseudoCursor dftPacketPseudoNativeNext dftPacketPseudoFreshCut
   dftPacketPseudoKeyFreshness dftPacketExistingPathRows dftPacketExistingPathInsertion
   dftPacketPseudoHistoryFrame dftPacketPseudoHistoryCuts
-  dftPacketFirstBodyObservation dftPacketFreshRow dftPacketEntryReplay
+  dftPacketFirstBodyObservation dftPacketFirstBodyFrame dftPacketFreshRow dftPacketEntryReplay
   dftPacketCallInsertionConservation dftPacketPseudoCurrentCutArrays
   dftGasFromListTraceDefs dftRunRel dftIndexedExec o1PassContract
   frameJointTransition unitMemInv gasEvents finite_map pred_set list rich_list
   venomInst venomState venomExecSemantics
+  o2UnitShapeDefs o2PassContract
+
+Theorem dft_packet_pseudo_next_clauses_at:
+  !shape (N:num) (C7:venom_context) C8 (root_sf:ir_function) root_tf
+    (root_entry:venom_state)
+    (acts:((num # num) list,ir_function # ir_function # num # venom_state #
+      num list # exec_result option # bytes32 list option) fmap)
+    (blocks:(((num # num) list # num),basic_block # basic_block #
+      instruction list # instruction list # instruction list # num list #
+      venom_state # num # (venom_state # num) option # num # exec_result #
+      bool # bytes32 list option) fmap)
+    (calls:(gas_event,num # num # venom_state # num list # venom_state #
+      (internal_return # venom_state # venom_state) option) fmap)
+    (ms_tab:(((num # num) list # num),bytes32 option list list) fmap)
+    (es_tab:(((num # num) list # num),(string # num) list list) fmap)
+    (ks_tab:(((num # num) list # num),gas_event list list) fmap)
+    j obs AM AE AK row_eval plan_eval call_setup rooted_eval plan_ok levels_ok
+    p d fn inst s sf inc entry order bb bt ps xs ys rho in_state h0
+    k l g u s1 i1.
+  LIST_REL (\f g. g = dft_fn f) C7.ctx_functions C8.ctx_functions /\
+  LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions /\
+  o1_ctx_shape_at shape C7 /\ o1_ctx_shape_at shape C8 /\
+  MEM root_sf C7.ctx_functions /\ root_tf = dft_fn root_sf /\
+  dft_fn_rel root_sf root_tf /\
+  strict_dom_vars_defined root_sf root_entry /\
+  fn_reachable root_sf root_entry.vs_current_bb /\
+  ctx_labels_bound C7 root_entry.vs_labels /\
+  ctx_labels_bound C8 root_entry.vs_labels /\
+  j < LENGTH (trace_blocks [] 0 N C8 root_tf root_entry) /\
+  EL j (trace_blocks [] 0 N C8 root_tf root_entry) =
+    ((p,d,inst.inst_id),fn,inst,s) /\
+  obs = trace_gas (TAKE j (trace_blocks [] 0 N C8 root_tf root_entry)) /\
+  LENGTH obs <= LENGTH root_entry.vs_gas_readings /\
+  AM = (\a. FLAT (MAP (\e. FLAT (THE (FLOOKUP ms_tab (a,e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))) /\
+  AE = (\a. FLAT (MAP (\e. FLAT (THE (FLOOKUP es_tab (a,e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))) /\
+  AK = (\a. FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab (a,e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))) /\
+  root_entry.vs_gas_readings = MAP SND obs ++ s.vs_gas_readings /\
+  ALL_DISTINCT (MAP FST obs) /\ ALL_DISTINCT (AK []) /\
+  LENGTH (AM []) = LENGTH (AE []) /\ LENGTH (AM []) = LENGTH (AK []) /\
+  PERM (MAP (\(key,slot). (key,THE slot))
+    (FILTER (\(key,slot). IS_SOME slot) (ZIP (AK [],AM [])))) obs /\
+  FDOM blocks = FDOM ms_tab /\ FDOM blocks = FDOM es_tab /\
+  FDOM blocks = FDOM ks_tab /\
+  (?order. FLOOKUP acts [] = SOME (root_sf,root_tf,0,root_entry,order,NONE,NONE)) /\
+  (!a sf tf inc entry order res nrest.
+    FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) ==>
+    MEM sf C7.ctx_functions /\ tf = dft_fn sf /\ dft_fn_rel sf tf /\
+    inc = (case a of [] => 0 | (e,cid)::parent => e) /\
+    order <> [] /\ order = GENLIST (\i. inc + SUC i) (LENGTH order) /\
+    (!e. MEM e order <=> (a,e) IN FDOM blocks) /\
+    (res = NONE <=> nrest = NONE) /\
+    (res = NONE <=> MEM a (GENLIST (\i. DROP i p) (SUC (LENGTH p)))) /\
+    (!e cid parent. a = (e,cid)::parent ==>
+      ?q h b0 done_at_call ret.
+        FLOOKUP calls (parent,e,cid) = SOME (q,h,b0,done_at_call,entry,ret))) /\
+  (!a e bb bt ps xs ys row_order in_state h0 body_entry count front closed brest.
+    FLOOKUP blocks (a,e) =
+      SOME (bb,bt,ps,xs,ys,row_order,in_state,h0,body_entry,count,front,closed,brest) ==>
+    ?sf tf inc entry order res nrest sp.
+      FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
+      MEM e order /\ e <= N /\ h0 <= j /\
+      lookup_block bb.bb_label sf.fn_blocks = SOME bb /\
+      lookup_block bb.bb_label tf.fn_blocks = SOME bt /\
+      lookup_block in_state.vs_current_bb sf.fn_blocks = SOME bb /\
+      bt.bb_label = bb.bb_label /\
+      bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
+      EVERY (\x. is_pseudo x.inst_opcode) ps /\
+      EVERY (\x. ~is_pseudo x.inst_opcode) xs /\
+      EVERY (\x. ~is_pseudo x.inst_opcode) ys /\
+      EVERY (inst_shape_ok_at shape) bb.bb_instructions /\ LENGTH xs = LENGTH ys /\
+      PERM row_order (COUNT_LIST (LENGTH xs)) /\
+      LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\
+        from_block [EL q xs] y) row_order ys /\
+      strict_dom_vars_defined sf in_state /\
+      fn_reachable sf in_state.vs_current_bb /\
+      ctx_labels_bound C7 in_state.vs_labels /\ ctx_labels_bound C8 in_state.vs_labels /\
+      eval_phis in_state bt.bb_instructions = OK sp /\
+      EL h0 (trace_blocks [] 0 N C8 root_tf root_entry) =
+        ((a,e,(EL (phi_prefix_length bt.bb_instructions) bt.bb_instructions).inst_id),tf,
+          EL (phi_prefix_length bt.bb_instructions) bt.bb_instructions,
+          sp with vs_inst_idx := phi_prefix_length bt.bb_instructions) /\
+      (if e = SUC inc then in_state = entry else
+        ?pb pt pps pxs pys prho pin ph pbe pc (pr:num) pu.
+          FLOOKUP blocks (a,e-1) =
+            SOME (pb,pt,pps,pxs,pys,prho,pin,ph,pbe,pc,OK in_state,T,SOME pu) /\
+          ~in_state.vs_halted) /\
+      count <= LENGTH ys /\ (closed <=> IS_SOME brest) /\
+      (case body_entry of
+        NONE => a = p /\ e = d /\ count = 0 /\ front = OK s /\
+          FLOOKUP ms_tab (a,e) = SOME [] /\ FLOOKUP es_tab (a,e) = SOME [] /\
+          FLOOKUP ks_tab (a,e) = SOME []
+      | SOME (be,hbe) =>
+          hbe <= j /\ be.vs_inst_idx = LENGTH ps /\ be.vs_current_bb = bb.bb_label /\
+          dft_remaining_inv sf bb xs be /\
+          EL hbe (trace_blocks [] 0 N C8 root_tf root_entry) =
+            ((a,e,(HD ys).inst_id),tf,HD ys,be) /\
+          FOLDR (dft_exec_cons (N-e) C8) OK
+            (DROP (phi_prefix_length bt.bb_instructions) ps)
+            (sp with vs_inst_idx := phi_prefix_length bt.bb_instructions) = OK be /\
+          (!F. N <= F ==>
+            FOLDR (dft_exec_cons (F-e) C8) OK (TAKE count ys) be = front) /\
+          (closed ==> count = LENGTH ys /\ terminates front /\
+            (!v. (front = OK v \/ (?ir. front = IntRet ir v)) ==>
+              brest = SOME v.vs_gas_readings))) /\
+      (e <> LAST order ==> closed /\ ?post. front = OK post /\ ~post.vs_halted) /\
+      (e = LAST order ==> res = (if closed then SOME front else NONE) /\ nrest = brest)) /\
+  FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE) /\ LAST order = d /\
+  FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,rho,in_state,h0,NONE,0,OK s,F,NONE) /\
+  lookup_block s.vs_current_bb fn.fn_blocks = SOME bt /\
+  get_instruction bt s.vs_inst_idx = SOME inst /\
+  phi_prefix_length bt.bb_instructions <= s.vs_inst_idx /\ s.vs_inst_idx < LENGTH ps /\
+  FOLDR (dft_exec_cons (N-d) C8) OK
+    (DROP (phi_prefix_length bt.bb_instructions) (TAKE s.vs_inst_idx ps))
+    ((case eval_phis in_state bt.bb_instructions of OK sp => sp | other => in_state)
+      with vs_inst_idx := phi_prefix_length bt.bb_instructions) = OK s /\
+  k = s.vs_inst_idx /\ l = phi_prefix_length ps /\
+  is_pseudo inst.inst_opcode /\ step_inst g C8 inst s = OK u /\
+  s1 = u with vs_inst_idx := SUC k /\ get_instruction bt s1.vs_inst_idx = SOME i1 /\
+  (!a e cid q h b0 done_at_call child_entry ret.
+    FLOOKUP calls (a,e,cid) = SOME (q,h,b0,done_at_call,child_entry,ret) ==>
+    ?sf tf inc entry order res nrest bb bt ps xs ys rho in_state h0
+      be hbe count front closed brest csf ctf child_order child_res child_rest c nm ops args.
+      FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
+      FLOOKUP blocks (a,e) =
+        SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,front,closed,brest) /\
+      q < LENGTH xs /\ c = EL q xs /\ c.inst_id = cid /\ c.inst_opcode = INVOKE /\
+      h < j /\ EL h (trace_blocks [] 0 N C8 root_tf root_entry) = ((a,e,cid),tf,c,b0) /\
+      LENGTH ps <= b0.vs_inst_idx /\ get_instruction bt b0.vs_inst_idx = SOME c /\
+      (!F. N <= F ==> FOLDR (dft_exec_cons (F-e) C8) OK
+        (TAKE (b0.vs_inst_idx - LENGTH ps) ys) be = OK b0) /\
+      done_at_call = TAKE (b0.vs_inst_idx - LENGTH ps) rho /\ ~MEM q done_at_call /\
+      FLOOKUP acts ((e,cid)::a) = SOME (csf,ctf,e,child_entry,child_order,child_res,child_rest) /\
+      decode_invoke c = SOME (nm,ops) /\ lookup_function nm C8.ctx_functions = SOME ctf /\
+      eval_operands ops b0 = SOME args /\ setup_callee ctf args b0 = SOME child_entry /\
+      (case ret of
+        NONE => child_res = NONE /\ MEM ((e,cid)::a) (GENLIST (\i. DROP i p) (SUC (LENGTH p)))
+      | SOME (ir,child_out,caller_post) =>
+          child_res = SOME (IntRet ir child_out) /\
+          bind_outputs c.inst_outputs ir.iret_values
+            (adopt_return_fmp ir (merge_callee_state b0 child_out)) = SOME caller_post /\
+          h + SUC (LENGTH (trace_blocks ((e,cid)::a) e (N-e) C8 ctf child_entry)) <= j /\
+          MEM q (TAKE count rho))) /\
+  (!k. k < LENGTH p ==>
+    ?sf tf inc entry order bb bt ps xs ys rho in_state h0 be hbe count
+      q h b0 done_at_call child_entry cid e a.
+      a = DROP (SUC k) p /\ (e,cid) = EL k p /\
+      FLOOKUP acts a = SOME (sf,tf,inc,entry,order,NONE,NONE) /\ LAST order = e /\
+      FLOOKUP blocks (a,e) =
+        SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,OK b0,F,NONE) /\
+      FLOOKUP calls (a,e,cid) = SOME (q,h,b0,done_at_call,child_entry,NONE) /\
+      done_at_call = TAKE count rho /\ b0.vs_inst_idx = LENGTH ps + count /\
+      get_instruction bt b0.vs_inst_idx = SOME (EL q xs)) /\
+  row_eval = (\F C owner (bb,e,z) s.
+    case eval_phis s bb.bb_instructions of
+      OK sp =>
+        (gas_events_block (F-e) C owner
+          (bb with bb_instructions := TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions ++ z)
+          (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions),
+         FOLDR (dft_exec_cons (F-e) C) OK z (sp with vs_inst_idx := phi_prefix_length bb.bb_instructions))
+    | other => ([],other)) /\
+  plan_eval = (\F C owner plan entry.
+    FOLDL (\(es,r) row. case r of
+      OK s => (es ++ FST (row_eval F C owner row s),SND (row_eval F C owner row s))
+    | other => (es,other)) ([],OK entry) plan) /\
+  call_setup = (\C c s.
+    case decode_invoke c of NONE => Error "invoke: bad operand format"
+    | SOME (nm,ops) => case lookup_function nm C.ctx_functions of
+        NONE => Error "invoke: function not found"
+      | SOME callee => case eval_operands ops s of NONE => Error "invoke: undefined argument"
+        | SOME args => case setup_callee callee args s of NONE => Error "invoke: empty function"
+          | SOME cs => OK cs) /\
+  rooted_eval = (\F C levels entry.
+    FOLDL (\(prior,r) (sf,plan,call). case r of
+      OK ent => (prior ++ FST (plan_eval F C sf.fn_name plan ent),
+        case SND (plan_eval F C sf.fn_name plan ent) of
+          OK caller => (case call of NONE => OK caller | SOME c => call_setup C c caller)
+        | other => other)
+    | other => (prior,other)) ([],OK entry) levels) /\
+  plan_ok = (\F C sf a plan entry.
+    plan <> [] /\ MAP (\(bb,e,z). e) plan = GENLIST (\r. a + SUC r) (LENGTH plan) /\
+    (!r bb e z. r < LENGTH plan /\ EL r plan = (bb,e,z) ==>
+      e <= F /\ MEM bb sf.fn_blocks /\
+      (if SUC r < LENGTH plan then
+        bb.bb_instructions <> [] /\
+        EVERY (\i. ~is_terminator i.inst_opcode) (FRONT bb.bb_instructions) /\
+        is_terminator (LAST bb.bb_instructions).inst_opcode /\
+        ~MEM (LAST bb.bb_instructions).inst_opcode [RET;RETFMP;DRET] /\
+        z = DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions
+      else LENGTH z < LENGTH (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) /\
+        z = TAKE (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) /\
+        EVERY (\i. ~is_terminator i.inst_opcode) z)) /\
+    (!r bb e z es s. r < LENGTH plan /\ EL r plan = (bb,e,z) /\
+      plan_eval F C sf.fn_name (TAKE r plan) entry = (es,OK s) ==>
+      lookup_block s.vs_current_bb sf.fn_blocks = SOME bb /\ (0 < r ==> ~s.vs_halted))) /\
+  levels_ok = (\F C levels paths incoming root_fn root_entry root_path root_depth.
+    levels <> [] /\ LENGTH paths = LENGTH levels /\ LENGTH incoming = LENGTH levels /\
+    HD paths = root_path /\ HD incoming = root_depth /\ FST (HD levels) = root_fn /\
+    (!i sf plan call. i < LENGTH levels /\ EL i levels = (sf,plan,call) ==>
+      plan <> [] /\
+      (!prior ent. rooted_eval F C (TAKE i levels) root_entry = (prior,OK ent) ==>
+        plan_ok F C sf (EL i incoming) plan ent) /\
+      (if SUC i < LENGTH levels then ?c nm ops bb e z.
+        call = SOME c /\ LAST plan = (bb,e,z) /\
+        c = EL (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions) /\
+        c.inst_opcode = INVOKE /\ decode_invoke c = SOME (nm,ops) /\
+        lookup_function nm C.ctx_functions = SOME (FST (EL (SUC i) levels)) /\
+        EL (SUC i) incoming = e /\ EL (SUC i) paths = (e,c.inst_id)::EL i paths
+      else call = NONE))) /\
+  (!a e bb bt ps xs ys rho in_state h0 be hbe count front closed brest ms ess ks.
+    FLOOKUP blocks (a,e) =
+      SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,front,closed,brest) /\
+    FLOOKUP ms_tab (a,e) = SOME ms /\ FLOOKUP es_tab (a,e) = SOME ess /\
+    FLOOKUP ks_tab (a,e) = SOME ks ==>
+    LENGTH ms = LENGTH xs /\ LENGTH ess = LENGTH ms /\ LENGTH ks = LENGTH ms /\
+    LIST_REL (\m es. LENGTH m = LENGTH es) ms ess /\
+    LIST_REL (\m keys. LENGTH m = LENGTH keys) ms ks /\ ALL_DISTINCT (FLAT ks) /\
+    (!sf tf inc entry order res nrest.
+      FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) ==>
+      (!q. q < LENGTH xs ==>
+        ((EL q xs).inst_opcode = GAS ==>
+          EL q ms = [ALOOKUP obs (a,e,(EL q xs).inst_id)] /\
+          EL q ess = [(sf.fn_name,(EL q xs).inst_id)] /\ EL q ks = [(a,e,(EL q xs).inst_id)]) /\
+        ((EL q xs).inst_opcode <> GAS /\ (EL q xs).inst_opcode <> INVOKE ==>
+          EL q ms = [] /\ EL q ess = [] /\ EL q ks = []) /\
+        ((EL q xs).inst_opcode = INVOKE ==>
+          (case FLOOKUP calls (a,e,(EL q xs).inst_id) of
+            NONE => EL q ms = [] /\ EL q ess = [] /\ EL q ks = []
+          | SOME call => EL q ms = AM ((e,(EL q xs).inst_id)::a) /\
+              EL q ess = AE ((e,(EL q xs).inst_id)::a) /\
+              EL q ks = AK ((e,(EL q xs).inst_id)::a)))) /\
+      (!F k kgss tail.
+        N <= F /\ k <= LENGTH xs /\ EVERY (\i. ~is_terminator i.inst_opcode) (TAKE k xs) /\
+        (!q. q < k /\ (EL q xs).inst_opcode = INVOKE ==> MEM q (TAKE count rho)) /\
+        LIST_REL (LIST_REL (\slot w. slot = NONE \/ slot = SOME w)) (TAKE k ms) kgss ==>
+        (?extra. FLAT (TAKE k ess) = gas_events_block (F-e) C7 sf.fn_name
+          <|bb_label := be.vs_current_bb; bb_instructions :=
+            REPLICATE be.vs_inst_idx (mk_inst 0 STOP [] []) ++ TAKE k xs|>
+          (be with vs_gas_readings := FLAT kgss ++ tail) ++ extra) /\
+        (!u. FOLDR (dft_exec_cons (F-e) C7) OK (TAKE k xs)
+            (be with vs_gas_readings := FLAT kgss ++ tail) = OK u ==>
+          gas_events_block (F-e) C7 sf.fn_name
+            <|bb_label := be.vs_current_bb; bb_instructions :=
+              REPLICATE be.vs_inst_idx (mk_inst 0 STOP [] []) ++ TAKE k xs|>
+            (be with vs_gas_readings := FLAT kgss ++ tail) = FLAT (TAKE k ess) /\
+          u.vs_gas_readings = tail /\
+          trace_gas (trace_block a e (F-e) C7 sf
+            (bb with bb_instructions := TAKE (LENGTH ps + k) bb.bb_instructions)
+            (be with vs_gas_readings := FLAT kgss ++ tail)) = ZIP (FLAT (TAKE k ks),FLAT kgss) /\
+          (!tail'. FOLDR (dft_exec_cons (F-e) C7) OK (TAKE k xs)
+              (be with vs_gas_readings := FLAT kgss ++ tail') = OK (u with vs_gas_readings := tail') /\
+            gas_events_block (F-e) C7 sf.fn_name
+              <|bb_label := be.vs_current_bb; bb_instructions :=
+                REPLICATE be.vs_inst_idx (mk_inst 0 STOP [] []) ++ TAKE k xs|>
+              (be with vs_gas_readings := FLAT kgss ++ tail') = FLAT (TAKE k ess)))))) /\
+  (!a e cid q h b0 done_at_call child_entry ret
+      bb bt ps xs ys rho in_state h0 be hbe count front closed brest ms.
+    FLOOKUP calls (a,e,cid) = SOME (q,h,b0,done_at_call,child_entry,ret) /\
+    FLOOKUP blocks (a,e) =
+      SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,front,closed,brest) /\
+    FLOOKUP ms_tab (a,e) = SOME ms ==>
+    !F kgss tail u. N <= F /\
+      LIST_REL (LIST_REL (\slot w. slot = NONE \/ slot = SOME w)) (TAKE q ms) kgss /\
+      FOLDR (dft_exec_cons (F-e) C7) OK (TAKE q xs)
+        (be with vs_gas_readings := FLAT kgss ++ tail) = OK u ==>
+      (!op. MEM op (EL q xs).inst_operands ==> eval_operand op u = eval_operand op b0) /\
+      (!callee args. setup_callee callee args (u with vs_gas_readings := b0.vs_gas_readings) =
+        setup_callee callee args b0)) /\
+  (!a e sf tf inc entry order res nrest bb bt ps xs ys rho in_state h0
+      be hbe count r8 u0 ms ess ks.
+    FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
+    FLOOKUP blocks (a,e) =
+      SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,r8,T,SOME u0) /\
+    FLOOKUP ms_tab (a,e) = SOME ms /\ FLOOKUP es_tab (a,e) = SOME ess /\
+    FLOOKUP ks_tab (a,e) = SOME ks ==>
+    terminates r8 /\ PERM (MAP THE (FILTER IS_SOME (FLAT ms)) ++ u0) be.vs_gas_readings /\
+    (!v. (r8 = OK v \/ (?ir. r8 = IntRet ir v)) ==>
+      EVERY IS_SOME (FLAT ms) /\ u0 = v.vs_gas_readings) /\
+    (!F. N <= F ==> FOLDR (dft_exec_cons (F-e) C8) OK ys be = r8 /\
+      (!gs tail. LIST_REL (\slot w. slot = NONE \/ slot = SOME w) (FLAT ms) gs ==>
+        (?extra. FLAT ess = gas_events_block (F-e) C7 sf.fn_name
+          <|bb_label := be.vs_current_bb; bb_instructions :=
+            REPLICATE be.vs_inst_idx (mk_inst 0 STOP [] []) ++ xs|>
+          (be with vs_gas_readings := gs ++ tail) ++ extra) /\
+        ((?f. terminates (FOLDR (dft_exec_cons f C7) OK xs
+            (be with vs_gas_readings := gs ++ tail))) ==>
+          terminates (FOLDR (dft_exec_cons (F-e) C7) OK xs (be with vs_gas_readings := gs ++ tail)) /\
+          dft_res_rel (restore_result [] (FOLDR (dft_exec_cons (F-e) C7) OK xs
+            (be with vs_gas_readings := gs ++ tail))) (restore_result [] r8) /\
+          (((?v. r8 = OK v) \/ (?ir v. r8 = IntRet ir v)) ==>
+            gas_events_block (F-e) C7 sf.fn_name
+              <|bb_label := be.vs_current_bb; bb_instructions :=
+                REPLICATE be.vs_inst_idx (mk_inst 0 STOP [] []) ++ xs|>
+              (be with vs_gas_readings := gs ++ tail) = FLAT ess /\
+            residual_result tail r8 (FOLDR (dft_exec_cons (F-e) C7) OK xs
+              (be with vs_gas_readings := gs ++ tail)))) /\
+        (!v. (FOLDR (dft_exec_cons (F-e) C7) OK xs (be with vs_gas_readings := gs ++ tail) = OK v \/
+            ?ir. FOLDR (dft_exec_cons (F-e) C7) OK xs (be with vs_gas_readings := gs ++ tail) = IntRet ir v) ==>
+          trace_gas (trace_block a e (F-e) C7 sf
+            <|bb_label := be.vs_current_bb; bb_instructions :=
+              REPLICATE be.vs_inst_idx (mk_inst 0 STOP [] []) ++ xs|>
+            (be with vs_gas_readings := gs ++ tail)) = ZIP (FLAT ks,gs))))) /\
+  (!a sf tf inc entry order r8 u0.
+    FLOOKUP acts a = SOME (sf,tf,inc,entry,order,SOME r8,SOME u0) ==>
+    terminates r8 /\ LENGTH (AM a) = LENGTH (AE a) /\ LENGTH (AM a) = LENGTH (AK a) /\
+    PERM (MAP THE (FILTER IS_SOME (AM a)) ++ u0) entry.vs_gas_readings /\
+    (!v. (r8 = OK v \/ (?ir. r8 = IntRet ir v)) ==>
+      EVERY IS_SOME (AM a) /\ u0 = v.vs_gas_readings) /\
+    (!F. N <= F ==> run_blocks (F-inc) C8 tf entry = r8 /\
+      (!gs tail. LIST_REL (\slot w. slot = NONE \/ slot = SOME w) (AM a) gs ==>
+        (?extra. AE a = gas_events_blocks (F-inc) C7 sf (entry with vs_gas_readings := gs ++ tail) ++ extra) /\
+        ((?f. terminates (run_blocks f C7 sf (entry with vs_gas_readings := gs ++ tail))) ==>
+          terminates (run_blocks (F-inc) C7 sf (entry with vs_gas_readings := gs ++ tail)) /\
+          dft_res_rel (restore_result [] (run_blocks (F-inc) C7 sf
+            (entry with vs_gas_readings := gs ++ tail))) (restore_result [] r8) /\
+          (((?v. r8 = OK v) \/ (?ir v. r8 = IntRet ir v)) ==>
+            gas_events_blocks (F-inc) C7 sf (entry with vs_gas_readings := gs ++ tail) = AE a /\
+            residual_result tail r8 (run_blocks (F-inc) C7 sf (entry with vs_gas_readings := gs ++ tail)))) /\
+        (!v. (run_blocks (F-inc) C7 sf (entry with vs_gas_readings := gs ++ tail) = OK v \/
+            ?ir. run_blocks (F-inc) C7 sf (entry with vs_gas_readings := gs ++ tail) = IntRet ir v) ==>
+          trace_gas (trace_blocks a inc (F-inc) C7 sf
+            (entry with vs_gas_readings := gs ++ tail)) = ZIP (AK a,gs))))) /\
+  (!a e bb bt ps xs ys rho in_state h0 be hbe count front closed brest.
+    FLOOKUP blocks (a,e) =
+      SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,front,closed,brest) ==>
+    !q. q < LENGTH xs /\ (EL q xs).inst_opcode = INVOKE /\ MEM q (TAKE count rho) ==>
+      ?h b0 done_at_call child_entry ir child_out caller_post.
+        FLOOKUP calls (a,e,(EL q xs).inst_id) =
+          SOME (q,h,b0,done_at_call,child_entry,SOME (ir,child_out,caller_post))) /\
+  (!bb bt ps xs ys rho in_state h0 be hbe count sf inc entry order.
+    FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE) /\
+    FLOOKUP blocks (p,d) =
+      SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,OK s,F,NONE) /\
+    inv_memory_observation inst.inst_opcode ==>
+    EL (EL count rho) xs = inst /\
+    EVERY (\i. ~is_terminator i.inst_opcode) (TAKE (EL count rho) xs) /\
+    (!q. q < EL count rho /\ (EL q xs).inst_opcode = INVOKE ==> MEM q (TAKE count rho))) /\
+  (!a e sf tf inc entry order res nrest bb bt ps xs ys rho in_state h0
+      body_entry count front closed brest q z.
+    FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
+    FLOOKUP blocks (a,e) =
+      SOME (bb,bt,ps,xs,ys,rho,in_state,h0,body_entry,count,front,closed,brest) /\
+    ((IS_SOME body_entry /\ q < LENGTH xs /\
+      z = DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs /\
+      EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
+      (!r. r < q /\ (EL r xs).inst_opcode = INVOKE ==> MEM r (TAKE count rho))) \/
+     (body_entry = NONE /\ a = p /\ e = d /\ q = 0 /\
+      z = DROP (phi_prefix_length bb.bb_instructions) (TAKE s.vs_inst_idx ps))) ==>
+    ?cuts levels Mcut Ecut Kcut mr er kr.
+      MAP (\(ai,ds,ei,qi,zi). ai) cuts = REVERSE (GENLIST (\i. DROP i a) (SUC (LENGTH a))) /\
+      LENGTH cuts = LENGTH levels /\
+      (!i ai ds ei qi zi. i < LENGTH cuts /\ EL i cuts = (ai,ds,ei,qi,zi) ==>
+        ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi
+          ini hi bei counti fronti closedi resti later.
+          FLOOKUP acts ai = SOME (sfi,tfi,inci,enti,orderi,resi,nresti) /\
+          FLOOKUP blocks (ai,ei) =
+            SOME (bbi,bti,psi,xsi,ysi,rhoi,ini,hi,bei,counti,fronti,closedi,resti) /\
+          orderi = ds ++ ei::later /\
+          (if SUC i = LENGTH cuts then ai = a /\ ei = e /\ qi = q /\ zi = z else
+            ?cid h b0 done_at_call child_entry ret.
+              EL (SUC i) (MAP (\(aj,djs,ej,qj,zj). aj) cuts) = (ei,cid)::ai /\
+              FLOOKUP calls (ai,ei,cid) = SOME (qi,h,b0,done_at_call,child_entry,ret) /\
+              qi < LENGTH xsi /\ (EL qi xsi).inst_id = cid /\
+              zi = DROP (phi_prefix_length bbi.bb_instructions) psi ++ TAKE qi xsi /\
+              EVERY (\x. ~is_terminator x.inst_opcode) (TAKE qi xsi) /\
+              (!r. r < qi /\ (EL r xsi).inst_opcode = INVOKE ==> MEM r done_at_call)) /\
+          EL i levels = (sfi,
+            MAP (\f. case THE (FLOOKUP blocks (ai,f)) of
+              (bf,btf,psf,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) =>
+                (bf,f,DROP (phi_prefix_length bf.bb_instructions) bf.bb_instructions)) ds ++ [(bbi,ei,zi)],
+            if SUC i = LENGTH cuts then NONE else SOME (EL qi xsi))) /\
+      Mcut = FLAT (MAP (\(ai,ds,ei,qi,zi).
+        FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_tab (ai,f)))) ds) ++
+        FLAT (TAKE qi (THE (FLOOKUP ms_tab (ai,ei))))) cuts) /\
+      Ecut = FLAT (MAP (\(ai,ds,ei,qi,zi).
+        FLAT (MAP (\f. FLAT (THE (FLOOKUP es_tab (ai,f)))) ds) ++
+        FLAT (TAKE qi (THE (FLOOKUP es_tab (ai,ei))))) cuts) /\
+      Kcut = FLAT (MAP (\(ai,ds,ei,qi,zi).
+        FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_tab (ai,f)))) ds) ++
+        FLAT (TAKE qi (THE (FLOOKUP ks_tab (ai,ei))))) cuts) /\
+      AM [] = Mcut ++ mr /\ AE [] = Ecut ++ er /\ AK [] = Kcut ++ kr /\
+      LENGTH Mcut = LENGTH Ecut /\ LENGTH Mcut = LENGTH Kcut /\
+      (!F gs tail. N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs ==>
+        levels_ok F C7 levels (MAP (\(ai,ds,ei,qi,zi). ai) cuts)
+          (MAP (\(ai,ds,ei,qi,zi). case THE (FLOOKUP acts ai) of
+            (sfi,tfi,inci,enti,orderi,resi,nresti) => inci) cuts)
+          root_sf (root_entry with vs_gas_readings := gs ++ tail) [] 0 /\
+        (?extra. Ecut = FST (rooted_eval F C7 levels
+          (root_entry with vs_gas_readings := gs ++ tail)) ++ extra) /\
+        (case SND (rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail)) of
+          OK u => FST (rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail)) = Ecut /\
+            u.vs_gas_readings = tail /\
+            (?before after. trace_blocks [] 0 F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) =
+              before ++ [((a,e,(EL (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions)
+                bb.bb_instructions)).inst_id),sf,
+                EL (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions),u)] ++ after /\
+              trace_gas before = ZIP (Kcut,gs)) /\
+            (!tail'. rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail') =
+              (Ecut,OK (u with vs_gas_readings := tail'))) /\
+            (body_entry = NONE ==> u with vs_gas_readings := s.vs_gas_readings = s) /\
+            (a = p /\ e = d /\ IS_SOME body_entry /\ inv_memory_observation inst.inst_opcode /\ EL q xs = inst ==>
+              (!op. MEM op inst.inst_operands ==> eval_operand op u = eval_operand op s) /\
+              u.vs_initial_fmp = s.vs_initial_fmp)
+        | stopped => run_blocks F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) = stopped /\
+            gas_events_blocks F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) =
+              FST (rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail))))) ==>
+  ?blocks1 ms_out es_out ks_out AM1 AE1 AK1 inds orders.
+    blocks1 = blocks |+ ((p,d),
+      (bb,bt,ps,xs,ys,rho,in_state,h0,
+       if SUC k < LENGTH ps then NONE else SOME (s1,SUC j),0,OK s1,F,NONE)) /\
+    LENGTH inds = LENGTH p /\ LENGTH orders = SUC (LENGTH p) /\
+    (!i. i <= LENGTH p ==> ?sfi tfi inci enti resi nresti.
+      FLOOKUP acts (DROP i p) = SOME (sfi,tfi,inci,enti,EL i orders,resi,nresti)) /\
+    (!i. i < LENGTH p ==> ?call_h b0 done child_entry.
+      FLOOKUP calls (DROP (SUC i) p,FST (EL i p),SND (EL i p)) =
+        SOME (EL i inds,call_h,b0,done,child_entry,NONE)) /\
+    ((SUC k < LENGTH ps /\ ms_out = ms_tab /\ es_out = es_tab /\ ks_out = ks_tab) \/
+     (SUC k = LENGTH ps /\ ?mt et kt.
+       LENGTH mt = SUC (LENGTH p) /\ LENGTH et = SUC (LENGTH p) /\ LENGTH kt = SUC (LENGTH p) /\
+       EL 0 mt = ms_tab |+ ((p,d),GENLIST (\q. if (EL q xs).inst_opcode = GAS then [NONE] else []) (LENGTH xs)) /\
+       EL 0 et = es_tab |+ ((p,d),GENLIST (\q. if (EL q xs).inst_opcode = GAS then [(sf.fn_name,(EL q xs).inst_id)] else []) (LENGTH xs)) /\
+       EL 0 kt = ks_tab |+ ((p,d),GENLIST (\q. if (EL q xs).inst_opcode = GAS then [(p,d,(EL q xs).inst_id)] else []) (LENGTH xs)) /\
+       ms_out = EL (LENGTH p) mt /\ es_out = EL (LENGTH p) et /\ ks_out = EL (LENGTH p) kt /\
+       (!i. i < LENGTH p ==>
+         EL (SUC i) mt = EL i mt |+ ((DROP (SUC i) p,FST (EL i p)),
+           LUPDATE (FLAT (MAP (\e. FLAT (THE (FLOOKUP (EL i mt) (DROP i p,e)))) (EL i orders)))
+             (EL i inds) (THE (FLOOKUP (EL i mt) (DROP (SUC i) p,FST (EL i p))))) /\
+         EL (SUC i) et = EL i et |+ ((DROP (SUC i) p,FST (EL i p)),
+           LUPDATE (FLAT (MAP (\e. FLAT (THE (FLOOKUP (EL i et) (DROP i p,e)))) (EL i orders)))
+             (EL i inds) (THE (FLOOKUP (EL i et) (DROP (SUC i) p,FST (EL i p))))) /\
+         EL (SUC i) kt = EL i kt |+ ((DROP (SUC i) p,FST (EL i p)),
+           LUPDATE (FLAT (MAP (\e. FLAT (THE (FLOOKUP (EL i kt) (DROP i p,e)))) (EL i orders)))
+             (EL i inds) (THE (FLOOKUP (EL i kt) (DROP (SUC i) p,FST (EL i p)))))))) /\
+    AM1 = (\a. FLAT (MAP (\e. FLAT (THE (FLOOKUP ms_out (a,e))))
+      (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))) /\
+    AE1 = (\a. FLAT (MAP (\e. FLAT (THE (FLOOKUP es_out (a,e))))
+      (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))) /\
+    AK1 = (\a. FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_out (a,e))))
+      (FST (SND (SND (SND (SND (THE (FLOOKUP acts a))))))))) /\
+    SUC j < LENGTH (trace_blocks [] 0 N C8 root_tf root_entry) /\
+    EL (SUC j) (trace_blocks [] 0 N C8 root_tf root_entry) = ((p,d,i1.inst_id),fn,i1,s1) /\
+    trace_gas (TAKE (SUC j) (trace_blocks [] 0 N C8 root_tf root_entry)) = obs /\
+    root_entry.vs_gas_readings = MAP SND obs ++ s1.vs_gas_readings /\
+    s1.vs_gas_readings = s.vs_gas_readings /\
+    ALL_DISTINCT (AK1 []) /\ LENGTH (AM1 []) = LENGTH (AE1 []) /\ LENGTH (AM1 []) = LENGTH (AK1 []) /\
+    PERM (MAP (\(key,slot). (key,THE slot))
+      (FILTER (\(key,slot). IS_SOME slot) (ZIP (AK1 [],AM1 [])))) obs /\
+    (!g0. PERM (MAP THE (FILTER IS_SOME (AM [])) ++ s.vs_gas_readings) g0 ==>
+      PERM (MAP THE (FILTER IS_SOME (AM1 [])) ++ s1.vs_gas_readings) g0) /\
+    FDOM blocks1 = FDOM blocks /\ FDOM blocks1 = FDOM ms_out /\
+    FDOM blocks1 = FDOM es_out /\ FDOM blocks1 = FDOM ks_out /\
+    (!a e bb bt ps xs ys row_order in_state h0 body_entry count front closed brest.
+      FLOOKUP blocks1 (a,e) =
+        SOME (bb,bt,ps,xs,ys,row_order,in_state,h0,body_entry,count,front,closed,brest) ==>
+      ?sf tf inc entry order res nrest sp.
+        FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
+        MEM e order /\ e <= N /\ h0 <= SUC j /\
+        lookup_block bb.bb_label sf.fn_blocks = SOME bb /\
+        lookup_block bb.bb_label tf.fn_blocks = SOME bt /\
+        lookup_block in_state.vs_current_bb sf.fn_blocks = SOME bb /\
+        bt.bb_label = bb.bb_label /\
+        bb.bb_instructions = ps ++ xs /\ bt.bb_instructions = ps ++ ys /\
+        EVERY (\x. is_pseudo x.inst_opcode) ps /\ EVERY (\x. ~is_pseudo x.inst_opcode) xs /\
+        EVERY (\x. ~is_pseudo x.inst_opcode) ys /\ EVERY (inst_shape_ok_at shape) bb.bb_instructions /\
+        LENGTH xs = LENGTH ys /\ PERM row_order (COUNT_LIST (LENGTH xs)) /\
+        LIST_REL (\q y. q < LENGTH xs /\ y.inst_id = (EL q xs).inst_id /\
+          from_block [EL q xs] y) row_order ys /\
+        strict_dom_vars_defined sf in_state /\ fn_reachable sf in_state.vs_current_bb /\
+        ctx_labels_bound C7 in_state.vs_labels /\ ctx_labels_bound C8 in_state.vs_labels /\
+        eval_phis in_state bt.bb_instructions = OK sp /\
+        EL h0 (trace_blocks [] 0 N C8 root_tf root_entry) =
+          ((a,e,(EL (phi_prefix_length bt.bb_instructions) bt.bb_instructions).inst_id),tf,
+            EL (phi_prefix_length bt.bb_instructions) bt.bb_instructions,
+            sp with vs_inst_idx := phi_prefix_length bt.bb_instructions) /\
+        (if e = SUC inc then in_state = entry else
+          ?pb pt pps pxs pys prho pin ph pbe pc (pr:num) pu.
+            FLOOKUP blocks1 (a,e-1) =
+              SOME (pb,pt,pps,pxs,pys,prho,pin,ph,pbe,pc,OK in_state,T,SOME pu) /\ ~in_state.vs_halted) /\
+        count <= LENGTH ys /\ (closed <=> IS_SOME brest) /\
+        (case body_entry of
+          NONE => a = p /\ e = d /\ count = 0 /\ front = OK s1 /\
+            FLOOKUP ms_out (a,e) = SOME [] /\ FLOOKUP es_out (a,e) = SOME [] /\ FLOOKUP ks_out (a,e) = SOME []
+        | SOME (be,hbe) =>
+            hbe <= SUC j /\ be.vs_inst_idx = LENGTH ps /\ be.vs_current_bb = bb.bb_label /\
+            dft_remaining_inv sf bb xs be /\
+            EL hbe (trace_blocks [] 0 N C8 root_tf root_entry) = ((a,e,(HD ys).inst_id),tf,HD ys,be) /\
+            FOLDR (dft_exec_cons (N-e) C8) OK (DROP (phi_prefix_length bt.bb_instructions) ps)
+              (sp with vs_inst_idx := phi_prefix_length bt.bb_instructions) = OK be /\
+            (!F. N <= F ==> FOLDR (dft_exec_cons (F-e) C8) OK (TAKE count ys) be = front) /\
+            (closed ==> count = LENGTH ys /\ terminates front /\
+              (!v. (front = OK v \/ (?ir. front = IntRet ir v)) ==> brest = SOME v.vs_gas_readings))) /\
+        (e <> LAST order ==> closed /\ ?post. front = OK post /\ ~post.vs_halted) /\
+        (e = LAST order ==> res = (if closed then SOME front else NONE) /\ nrest = brest)) /\
+    lookup_block s1.vs_current_bb fn.fn_blocks = SOME bt /\ get_instruction bt s1.vs_inst_idx = SOME i1 /\
+    (if SUC k < LENGTH ps then
+      phi_prefix_length bt.bb_instructions <= s1.vs_inst_idx /\ s1.vs_inst_idx < LENGTH ps /\
+      FOLDR (dft_exec_cons (N-d) C8) OK
+        (DROP (phi_prefix_length bt.bb_instructions) (TAKE s1.vs_inst_idx ps))
+        ((case eval_phis in_state bt.bb_instructions of OK sp => sp | other => in_state)
+          with vs_inst_idx := phi_prefix_length bt.bb_instructions) = OK s1
+    else s1.vs_inst_idx = LENGTH ps /\ 0 < LENGTH ys /\ i1 = EL 0 ys) /\
+    (!a e cid q h b0 done_at_call child_entry ret.
+      FLOOKUP calls (a,e,cid) = SOME (q,h,b0,done_at_call,child_entry,ret) ==>
+      ?sf tf inc entry order res nrest bb bt ps xs ys rho in_state h0
+        be hbe count front closed brest csf ctf child_order child_res child_rest c nm ops args.
+        FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
+        FLOOKUP blocks1 (a,e) =
+          SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,front,closed,brest) /\
+        q < LENGTH xs /\ c = EL q xs /\ c.inst_id = cid /\ c.inst_opcode = INVOKE /\
+        h < SUC j /\ EL h (trace_blocks [] 0 N C8 root_tf root_entry) = ((a,e,cid),tf,c,b0) /\
+        LENGTH ps <= b0.vs_inst_idx /\ get_instruction bt b0.vs_inst_idx = SOME c /\
+        (!F. N <= F ==> FOLDR (dft_exec_cons (F-e) C8) OK
+          (TAKE (b0.vs_inst_idx - LENGTH ps) ys) be = OK b0) /\
+        done_at_call = TAKE (b0.vs_inst_idx - LENGTH ps) rho /\ ~MEM q done_at_call /\
+        FLOOKUP acts ((e,cid)::a) = SOME (csf,ctf,e,child_entry,child_order,child_res,child_rest) /\
+        decode_invoke c = SOME (nm,ops) /\ lookup_function nm C8.ctx_functions = SOME ctf /\
+        eval_operands ops b0 = SOME args /\ setup_callee ctf args b0 = SOME child_entry /\
+        (case ret of
+          NONE => child_res = NONE /\ MEM ((e,cid)::a) (GENLIST (\i. DROP i p) (SUC (LENGTH p)))
+        | SOME (ir,child_out,caller_post) => child_res = SOME (IntRet ir child_out) /\
+            bind_outputs c.inst_outputs ir.iret_values
+              (adopt_return_fmp ir (merge_callee_state b0 child_out)) = SOME caller_post /\
+            h + SUC (LENGTH (trace_blocks ((e,cid)::a) e (N-e) C8 ctf child_entry)) <= SUC j /\
+            MEM q (TAKE count rho))) /\
+    (!k. k < LENGTH p ==>
+      ?sf tf inc entry order bb bt ps xs ys rho in_state h0 be hbe count
+        q h b0 done_at_call child_entry cid e a.
+        a = DROP (SUC k) p /\ (e,cid) = EL k p /\
+        FLOOKUP acts a = SOME (sf,tf,inc,entry,order,NONE,NONE) /\ LAST order = e /\
+        FLOOKUP blocks1 (a,e) =
+          SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,OK b0,F,NONE) /\
+        FLOOKUP calls (a,e,cid) = SOME (q,h,b0,done_at_call,child_entry,NONE) /\
+        done_at_call = TAKE count rho /\ b0.vs_inst_idx = LENGTH ps + count /\
+        get_instruction bt b0.vs_inst_idx = SOME (EL q xs)) /\
+    (!a e bb bt ps xs ys rho in_state h0 be hbe count front closed brest ms ess ks.
+      FLOOKUP blocks1 (a,e) =
+        SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,front,closed,brest) /\
+      FLOOKUP ms_out (a,e) = SOME ms /\ FLOOKUP es_out (a,e) = SOME ess /\
+      FLOOKUP ks_out (a,e) = SOME ks ==>
+      LENGTH ms = LENGTH xs /\ LENGTH ess = LENGTH ms /\ LENGTH ks = LENGTH ms /\
+      LIST_REL (\m es. LENGTH m = LENGTH es) ms ess /\
+      LIST_REL (\m keys. LENGTH m = LENGTH keys) ms ks /\ ALL_DISTINCT (FLAT ks) /\
+      (!sf tf inc entry order res nrest.
+        FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) ==>
+        (!q. q < LENGTH xs ==>
+          ((EL q xs).inst_opcode = GAS ==>
+            EL q ms = [ALOOKUP obs (a,e,(EL q xs).inst_id)] /\
+            EL q ess = [(sf.fn_name,(EL q xs).inst_id)] /\ EL q ks = [(a,e,(EL q xs).inst_id)]) /\
+          ((EL q xs).inst_opcode <> GAS /\ (EL q xs).inst_opcode <> INVOKE ==>
+            EL q ms = [] /\ EL q ess = [] /\ EL q ks = []) /\
+          ((EL q xs).inst_opcode = INVOKE ==>
+            (case FLOOKUP calls (a,e,(EL q xs).inst_id) of
+              NONE => EL q ms = [] /\ EL q ess = [] /\ EL q ks = []
+            | SOME call => EL q ms = AM1 ((e,(EL q xs).inst_id)::a) /\
+                EL q ess = AE1 ((e,(EL q xs).inst_id)::a) /\
+                EL q ks = AK1 ((e,(EL q xs).inst_id)::a)))) /\
+        (!F k kgss tail.
+          N <= F /\ k <= LENGTH xs /\ EVERY (\i. ~is_terminator i.inst_opcode) (TAKE k xs) /\
+          (!q. q < k /\ (EL q xs).inst_opcode = INVOKE ==> MEM q (TAKE count rho)) /\
+          LIST_REL (LIST_REL (\slot w. slot = NONE \/ slot = SOME w)) (TAKE k ms) kgss ==>
+          (?extra. FLAT (TAKE k ess) = gas_events_block (F-e) C7 sf.fn_name
+            <|bb_label := be.vs_current_bb; bb_instructions :=
+              REPLICATE be.vs_inst_idx (mk_inst 0 STOP [] []) ++ TAKE k xs|>
+            (be with vs_gas_readings := FLAT kgss ++ tail) ++ extra) /\
+          (!u. FOLDR (dft_exec_cons (F-e) C7) OK (TAKE k xs)
+              (be with vs_gas_readings := FLAT kgss ++ tail) = OK u ==>
+            gas_events_block (F-e) C7 sf.fn_name
+              <|bb_label := be.vs_current_bb; bb_instructions :=
+                REPLICATE be.vs_inst_idx (mk_inst 0 STOP [] []) ++ TAKE k xs|>
+              (be with vs_gas_readings := FLAT kgss ++ tail) = FLAT (TAKE k ess) /\
+            u.vs_gas_readings = tail /\
+            trace_gas (trace_block a e (F-e) C7 sf
+              (bb with bb_instructions := TAKE (LENGTH ps + k) bb.bb_instructions)
+              (be with vs_gas_readings := FLAT kgss ++ tail)) = ZIP (FLAT (TAKE k ks),FLAT kgss) /\
+            (!tail'. FOLDR (dft_exec_cons (F-e) C7) OK (TAKE k xs)
+                (be with vs_gas_readings := FLAT kgss ++ tail') = OK (u with vs_gas_readings := tail') /\
+              gas_events_block (F-e) C7 sf.fn_name
+                <|bb_label := be.vs_current_bb; bb_instructions :=
+                  REPLICATE be.vs_inst_idx (mk_inst 0 STOP [] []) ++ TAKE k xs|>
+                (be with vs_gas_readings := FLAT kgss ++ tail') = FLAT (TAKE k ess)))))) /\
+    (!a e cid q h b0 done_at_call child_entry ret
+        bb bt ps xs ys rho in_state h0 be hbe count front closed brest ms.
+      FLOOKUP calls (a,e,cid) = SOME (q,h,b0,done_at_call,child_entry,ret) /\
+      FLOOKUP blocks1 (a,e) =
+        SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,front,closed,brest) /\
+      FLOOKUP ms_out (a,e) = SOME ms ==>
+      !F kgss tail u. N <= F /\
+        LIST_REL (LIST_REL (\slot w. slot = NONE \/ slot = SOME w)) (TAKE q ms) kgss /\
+        FOLDR (dft_exec_cons (F-e) C7) OK (TAKE q xs)
+          (be with vs_gas_readings := FLAT kgss ++ tail) = OK u ==>
+        (!op. MEM op (EL q xs).inst_operands ==> eval_operand op u = eval_operand op b0) /\
+        (!callee args. setup_callee callee args (u with vs_gas_readings := b0.vs_gas_readings) =
+          setup_callee callee args b0)) /\
+    (!a e sf tf inc entry order res nrest bb bt ps xs ys rho in_state h0
+        be hbe count r8 u0 ms ess ks.
+      FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
+      FLOOKUP blocks1 (a,e) =
+        SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,r8,T,SOME u0) /\
+      FLOOKUP ms_out (a,e) = SOME ms /\ FLOOKUP es_out (a,e) = SOME ess /\
+      FLOOKUP ks_out (a,e) = SOME ks ==>
+      terminates r8 /\ PERM (MAP THE (FILTER IS_SOME (FLAT ms)) ++ u0) be.vs_gas_readings /\
+      (!v. (r8 = OK v \/ (?ir. r8 = IntRet ir v)) ==>
+        EVERY IS_SOME (FLAT ms) /\ u0 = v.vs_gas_readings) /\
+      (!F. N <= F ==> FOLDR (dft_exec_cons (F-e) C8) OK ys be = r8 /\
+        (!gs tail. LIST_REL (\slot w. slot = NONE \/ slot = SOME w) (FLAT ms) gs ==>
+          (?extra. FLAT ess = gas_events_block (F-e) C7 sf.fn_name
+            <|bb_label := be.vs_current_bb; bb_instructions :=
+              REPLICATE be.vs_inst_idx (mk_inst 0 STOP [] []) ++ xs|>
+            (be with vs_gas_readings := gs ++ tail) ++ extra) /\
+          ((?f. terminates (FOLDR (dft_exec_cons f C7) OK xs
+              (be with vs_gas_readings := gs ++ tail))) ==>
+            terminates (FOLDR (dft_exec_cons (F-e) C7) OK xs (be with vs_gas_readings := gs ++ tail)) /\
+            dft_res_rel (restore_result [] (FOLDR (dft_exec_cons (F-e) C7) OK xs
+              (be with vs_gas_readings := gs ++ tail))) (restore_result [] r8) /\
+            (((?v. r8 = OK v) \/ (?ir v. r8 = IntRet ir v)) ==>
+              gas_events_block (F-e) C7 sf.fn_name
+                <|bb_label := be.vs_current_bb; bb_instructions :=
+                  REPLICATE be.vs_inst_idx (mk_inst 0 STOP [] []) ++ xs|>
+                (be with vs_gas_readings := gs ++ tail) = FLAT ess /\
+              residual_result tail r8 (FOLDR (dft_exec_cons (F-e) C7) OK xs
+                (be with vs_gas_readings := gs ++ tail)))) /\
+          (!v. (FOLDR (dft_exec_cons (F-e) C7) OK xs (be with vs_gas_readings := gs ++ tail) = OK v \/
+              ?ir. FOLDR (dft_exec_cons (F-e) C7) OK xs (be with vs_gas_readings := gs ++ tail) = IntRet ir v) ==>
+            trace_gas (trace_block a e (F-e) C7 sf
+              <|bb_label := be.vs_current_bb; bb_instructions :=
+                REPLICATE be.vs_inst_idx (mk_inst 0 STOP [] []) ++ xs|>
+              (be with vs_gas_readings := gs ++ tail)) = ZIP (FLAT ks,gs))))) /\
+    (!a sf tf inc entry order r8 u0.
+      FLOOKUP acts a = SOME (sf,tf,inc,entry,order,SOME r8,SOME u0) ==>
+      terminates r8 /\ LENGTH (AM1 a) = LENGTH (AE1 a) /\ LENGTH (AM1 a) = LENGTH (AK1 a) /\
+      PERM (MAP THE (FILTER IS_SOME (AM1 a)) ++ u0) entry.vs_gas_readings /\
+      (!v. (r8 = OK v \/ (?ir. r8 = IntRet ir v)) ==>
+        EVERY IS_SOME (AM1 a) /\ u0 = v.vs_gas_readings) /\
+      (!F. N <= F ==> run_blocks (F-inc) C8 tf entry = r8 /\
+        (!gs tail. LIST_REL (\slot w. slot = NONE \/ slot = SOME w) (AM1 a) gs ==>
+          (?extra. AE1 a = gas_events_blocks (F-inc) C7 sf (entry with vs_gas_readings := gs ++ tail) ++ extra) /\
+          ((?f. terminates (run_blocks f C7 sf (entry with vs_gas_readings := gs ++ tail))) ==>
+            terminates (run_blocks (F-inc) C7 sf (entry with vs_gas_readings := gs ++ tail)) /\
+            dft_res_rel (restore_result [] (run_blocks (F-inc) C7 sf
+              (entry with vs_gas_readings := gs ++ tail))) (restore_result [] r8) /\
+            (((?v. r8 = OK v) \/ (?ir v. r8 = IntRet ir v)) ==>
+              gas_events_blocks (F-inc) C7 sf (entry with vs_gas_readings := gs ++ tail) = AE1 a /\
+              residual_result tail r8 (run_blocks (F-inc) C7 sf (entry with vs_gas_readings := gs ++ tail)))) /\
+          (!v. (run_blocks (F-inc) C7 sf (entry with vs_gas_readings := gs ++ tail) = OK v \/
+              ?ir. run_blocks (F-inc) C7 sf (entry with vs_gas_readings := gs ++ tail) = IntRet ir v) ==>
+            trace_gas (trace_blocks a inc (F-inc) C7 sf
+              (entry with vs_gas_readings := gs ++ tail)) = ZIP (AK1 a,gs))))) /\
+    (!a e bb bt ps xs ys rho in_state h0 be hbe count front closed brest.
+      FLOOKUP blocks1 (a,e) =
+        SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,front,closed,brest) ==>
+      !q. q < LENGTH xs /\ (EL q xs).inst_opcode = INVOKE /\ MEM q (TAKE count rho) ==>
+        ?h b0 done_at_call child_entry ir child_out caller_post.
+          FLOOKUP calls (a,e,(EL q xs).inst_id) =
+            SOME (q,h,b0,done_at_call,child_entry,SOME (ir,child_out,caller_post))) /\
+    (!bb bt ps xs ys rho in_state h0 be hbe count sf inc entry order.
+      FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE) /\
+      FLOOKUP blocks1 (p,d) =
+        SOME (bb,bt,ps,xs,ys,rho,in_state,h0,SOME (be,hbe),count,OK s1,F,NONE) /\
+      inv_memory_observation i1.inst_opcode ==>
+      EL (EL count rho) xs = i1 /\
+      EVERY (\i. ~is_terminator i.inst_opcode) (TAKE (EL count rho) xs) /\
+      (!q. q < EL count rho /\ (EL q xs).inst_opcode = INVOKE ==> MEM q (TAKE count rho))) /\
+    (!a e sf tf inc entry order res nrest bb bt ps xs ys rho in_state h0
+        body_entry count front closed brest q z.
+      FLOOKUP acts a = SOME (sf,tf,inc,entry,order,res,nrest) /\
+      FLOOKUP blocks1 (a,e) =
+        SOME (bb,bt,ps,xs,ys,rho,in_state,h0,body_entry,count,front,closed,brest) /\
+      ((IS_SOME body_entry /\ q < LENGTH xs /\
+        z = DROP (phi_prefix_length bb.bb_instructions) ps ++ TAKE q xs /\
+        EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q xs) /\
+        (!r. r < q /\ (EL r xs).inst_opcode = INVOKE ==> MEM r (TAKE count rho))) \/
+       (body_entry = NONE /\ a = p /\ e = d /\ q = 0 /\
+        z = DROP (phi_prefix_length bb.bb_instructions) (TAKE s1.vs_inst_idx ps))) ==>
+      ?cuts levels Mcut Ecut Kcut mr er kr.
+        MAP (\(ai,ds,ei,qi,zi). ai) cuts = REVERSE (GENLIST (\i. DROP i a) (SUC (LENGTH a))) /\
+        LENGTH cuts = LENGTH levels /\
+        (!i ai ds ei qi zi. i < LENGTH cuts /\ EL i cuts = (ai,ds,ei,qi,zi) ==>
+          ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi
+            ini hi bei counti fronti closedi resti later.
+            FLOOKUP acts ai = SOME (sfi,tfi,inci,enti,orderi,resi,nresti) /\
+            FLOOKUP blocks1 (ai,ei) =
+              SOME (bbi,bti,psi,xsi,ysi,rhoi,ini,hi,bei,counti,fronti,closedi,resti) /\
+            orderi = ds ++ ei::later /\
+            (if SUC i = LENGTH cuts then ai = a /\ ei = e /\ qi = q /\ zi = z else
+              ?cid h b0 done_at_call child_entry ret.
+                EL (SUC i) (MAP (\(aj,djs,ej,qj,zj). aj) cuts) = (ei,cid)::ai /\
+                FLOOKUP calls (ai,ei,cid) = SOME (qi,h,b0,done_at_call,child_entry,ret) /\
+                qi < LENGTH xsi /\ (EL qi xsi).inst_id = cid /\
+                zi = DROP (phi_prefix_length bbi.bb_instructions) psi ++ TAKE qi xsi /\
+                EVERY (\x. ~is_terminator x.inst_opcode) (TAKE qi xsi) /\
+                (!r. r < qi /\ (EL r xsi).inst_opcode = INVOKE ==> MEM r done_at_call)) /\
+            EL i levels = (sfi,
+              MAP (\f. case THE (FLOOKUP blocks1 (ai,f)) of
+                (bf,btf,psf,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) =>
+                  (bf,f,DROP (phi_prefix_length bf.bb_instructions) bf.bb_instructions)) ds ++ [(bbi,ei,zi)],
+              if SUC i = LENGTH cuts then NONE else SOME (EL qi xsi))) /\
+        Mcut = FLAT (MAP (\(ai,ds,ei,qi,zi).
+          FLAT (MAP (\f. FLAT (THE (FLOOKUP ms_out (ai,f)))) ds) ++
+          FLAT (TAKE qi (THE (FLOOKUP ms_out (ai,ei))))) cuts) /\
+        Ecut = FLAT (MAP (\(ai,ds,ei,qi,zi).
+          FLAT (MAP (\f. FLAT (THE (FLOOKUP es_out (ai,f)))) ds) ++
+          FLAT (TAKE qi (THE (FLOOKUP es_out (ai,ei))))) cuts) /\
+        Kcut = FLAT (MAP (\(ai,ds,ei,qi,zi).
+          FLAT (MAP (\f. FLAT (THE (FLOOKUP ks_out (ai,f)))) ds) ++
+          FLAT (TAKE qi (THE (FLOOKUP ks_out (ai,ei))))) cuts) /\
+        AM1 [] = Mcut ++ mr /\ AE1 [] = Ecut ++ er /\ AK1 [] = Kcut ++ kr /\
+        LENGTH Mcut = LENGTH Ecut /\ LENGTH Mcut = LENGTH Kcut /\
+        (!F gs tail. N <= F /\ LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs ==>
+          levels_ok F C7 levels (MAP (\(ai,ds,ei,qi,zi). ai) cuts)
+            (MAP (\(ai,ds,ei,qi,zi). case THE (FLOOKUP acts ai) of
+              (sfi,tfi,inci,enti,orderi,resi,nresti) => inci) cuts)
+            root_sf (root_entry with vs_gas_readings := gs ++ tail) [] 0 /\
+          (?extra. Ecut = FST (rooted_eval F C7 levels
+            (root_entry with vs_gas_readings := gs ++ tail)) ++ extra) /\
+          (case SND (rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail)) of
+            OK u => FST (rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail)) = Ecut /\
+              u.vs_gas_readings = tail /\
+              (?before after. trace_blocks [] 0 F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) =
+                before ++ [((a,e,(EL (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions)
+                  bb.bb_instructions)).inst_id),sf,
+                  EL (LENGTH z) (DROP (phi_prefix_length bb.bb_instructions) bb.bb_instructions),u)] ++ after /\
+                trace_gas before = ZIP (Kcut,gs)) /\
+              (!tail'. rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail') =
+                (Ecut,OK (u with vs_gas_readings := tail'))) /\
+              (body_entry = NONE ==> u with vs_gas_readings := s1.vs_gas_readings = s1) /\
+              (a = p /\ e = d /\ IS_SOME body_entry /\ inv_memory_observation i1.inst_opcode /\ EL q xs = i1 ==>
+                (!op. MEM op i1.inst_operands ==> eval_operand op u = eval_operand op s1) /\
+                u.vs_initial_fmp = s1.vs_initial_fmp)
+          | stopped => run_blocks F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) = stopped /\
+              gas_events_blocks F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) =
+                FST (rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail)))))
+Proof
+  suspend "pseudo_next"
+QED
+
+Theorem dft_packet_last_cut:
+  FLOOKUP acts p = SOME (sf,tf,inc,entry,order,res,nrest) /\
+  FLOOKUP blocks (p,d) =
+    SOME (bb,bt,ps,xs,ys,sched,hin,h0,body_opt,pos,fr,closed,brest) /\
+  MAP (\(ai,ds,ei,qi,zi). ai) cuts =
+    REVERSE (GENLIST (\i. DROP i p) (SUC (LENGTH p))) /\
+  LENGTH cuts = LENGTH levels /\
+  (!i ai ds ei qi zi.
+    i < LENGTH cuts /\ EL i cuts = (ai,ds,ei,qi,zi) ==>
+    ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi
+      ini hi bei counti fronti closedi resti later.
+      FLOOKUP acts ai = SOME (sfi,tfi,inci,enti,orderi,resi,nresti) /\
+      FLOOKUP blocks (ai,ei) =
+        SOME (bbi,bti,psi,xsi,ysi,rhoi,ini,hi,bei,counti,fronti,closedi,resti) /\
+      orderi = ds ++ ei::later /\
+      (if SUC i = LENGTH cuts then
+        ai = p /\ ei = d /\ qi = q /\ zi = z
+      else
+        ?cid call_h b0 done_at_call child_entry ret.
+          EL (SUC i) (MAP (\(aj,djs,ej,qj,zj). aj) cuts) = (ei,cid)::ai /\
+          FLOOKUP calls (ai,ei,cid) =
+            SOME (qi,call_h,b0,done_at_call,child_entry,ret) /\
+          qi < LENGTH xsi /\ (EL qi xsi).inst_id = cid /\
+          zi = DROP (phi_prefix_length bbi.bb_instructions) psi ++ TAKE qi xsi /\
+          EVERY (\x. ~is_terminator x.inst_opcode) (TAKE qi xsi) /\
+          (!r. r < qi /\ (EL r xsi).inst_opcode = INVOKE ==>
+            MEM r done_at_call)) /\
+      EL i levels =
+        (sfi,
+         MAP (\f. (FST (THE (FLOOKUP blocks (ai,f))),f,
+           DROP (phi_prefix_length (FST (THE (FLOOKUP blocks (ai,f)))).bb_instructions)
+             (FST (THE (FLOOKUP blocks (ai,f)))).bb_instructions)) ds ++
+           [(bbi,ei,zi)],
+         if SUC i = LENGTH cuts then NONE else SOME (EL qi xsi))) ==>
+  ?past ds pre later.
+    cuts = past ++ [(p,ds,d,q,z)] /\
+    order = ds ++ d::later /\
+    levels = pre ++ [(sf,
+      MAP (\f. (FST (THE (FLOOKUP blocks (p,f))),f,
+        DROP (phi_prefix_length (FST (THE (FLOOKUP blocks (p,f)))).bb_instructions)
+          (FST (THE (FLOOKUP blocks (p,f)))).bb_instructions)) ds ++
+        [(bb,d,z)],NONE)]
+Proof
+  strip_tac >>
+  `cuts <> [] /\ levels <> []` by
+    (qpat_assum `MAP _ cuts = REVERSE _` (mp_tac o Q.AP_TERM `LENGTH`) >>
+     qpat_assum `LENGTH cuts = LENGTH levels` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> Cases_on `cuts` >> Cases_on `levels` >> simp[]) >>
+  `?past row. cuts = past ++ [row]` by
+    (qexistsl [`FRONT cuts`,`LAST cuts`] >>
+     sym_tac >> irule APPEND_FRONT_LAST >> first_assum ACCEPT_TAC) >>
+  PairCases_on `row` >>
+  `LENGTH past < LENGTH cuts /\ SUC (LENGTH past) = LENGTH cuts /\
+    EL (LENGTH past) cuts = (row0,row1,row2,row3,row4)` by
+    (qpat_assum `cuts = past ++ _` (fn th => simp[NoAsms,th,EL_APPEND2])) >>
+  qpat_assum `!i ai ds ei qi zi. i < LENGTH cuts /\ EL i cuts = _ ==>
+      ?sfi tfi inci enti orderi resi nresti
+       bbi bti psi xsi ysi rhoi ini hi bei counti fronti closedi resti later. _`
+    (drule_all_then (REPEAT_TCL CHOOSE_THEN (MAP_EVERY assume_tac o CONJUNCTS))) >>
+  qpat_assum `SUC (LENGTH past) = LENGTH cuts` (fn last =>
+    qpat_x_assum `if SUC (LENGTH past) = LENGTH cuts then _ else _`
+      (MAP_EVERY SUBST_ALL_TAC o CONJUNCTS o REWRITE_RULE[last])) >>
+  qpat_assum `FLOOKUP acts p = SOME (sf,tf,inc,entry,order,res,nrest)` (fn a =>
+    qpat_assum `FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,sched,hin,h0,body_opt,pos,fr,closed,brest)` (fn b =>
+      qpat_x_assum `FLOOKUP acts p = SOME (sfi,tfi,inci,enti,orderi,resi,nresti)`
+        (MAP_EVERY (SUBST_ALL_TAC o SYM) o CONJUNCTS o
+          PURE_REWRITE_RULE [a,optionTheory.SOME_11,pairTheory.PAIR_EQ]) >>
+      qpat_x_assum `FLOOKUP blocks (p,d) = SOME (bbi,bti,psi,xsi,ysi,rhoi,ini,hi,bei,counti,fronti,closedi,resti)`
+        (MAP_EVERY (SUBST_ALL_TAC o SYM) o CONJUNCTS o
+          PURE_REWRITE_RULE [b,optionTheory.SOME_11,pairTheory.PAIR_EQ]))) >>
+  `?pre level. levels = pre ++ [level]` by
+    (qexistsl [`FRONT levels`,`LAST levels`] >>
+     sym_tac >> irule APPEND_FRONT_LAST >> first_assum ACCEPT_TAC) >>
+  `LENGTH pre = LENGTH past` by
+    (qpat_assum `LENGTH cuts = LENGTH levels` mp_tac >>
+     map_every (fn pat => qpat_assum pat (fn th => rewrite_tac[th]))
+       [`cuts = past ++ _`,`levels = pre ++ _`] >> simp[NoAsms]) >>
+  qpat_x_assum `EL (LENGTH past) levels = _` mp_tac >>
+  map_every (fn pat => qpat_assum pat (fn th => rewrite_tac[th]))
+    [`levels = pre ++ _`,`SUC (LENGTH past) = LENGTH cuts`] >>
+  qpat_assum `LENGTH pre = LENGTH past` (fn th => rewrite_tac[GSYM th]) >>
+  simp[NoAsms,EL_APPEND2] >> disch_then SUBST_ALL_TAC >>
+  qexistsl [`past`,`row1`,`later`] >> simp[]
+QED
 
 Theorem dft_packet_pseudo_next_clauses:
   !(N:num) (C7:venom_context) C8 (root_sf:ir_function) root_tf
@@ -741,6 +1562,10 @@ Theorem dft_packet_pseudo_next_clauses:
               gas_events_blocks F C7 root_sf (root_entry with vs_gas_readings := gs ++ tail) =
                 FST (rooted_eval F C7 levels (root_entry with vs_gas_readings := gs ++ tail)))))
 Proof
+  suspend "shape_o1"
+QED
+
+Resume dft_packet_pseudo_next_clauses_at[pseudo_next]:
   rpt gen_tac >> strip_tac >>
   map_every (fn v => qpat_x_assum v (mk_asm "evaluators"))
     [`row_eval = _`,`plan_eval = _`,`call_setup = _`,`rooted_eval = _`,
@@ -1206,7 +2031,7 @@ Proof
   suspend "remaining_clauses"
 QED
 
-Resume dft_packet_pseudo_next_clauses[conservation]:
+Resume dft_packet_pseudo_next_clauses_at[conservation]:
   Cases_on `SUC k < LENGTH ps`
   >- (map_every (fn pat => qpat_assum pat mp_tac)
        [`SUC k < LENGTH ps`,`Abbrev (ms1 = _)`,`Abbrev (es1 = _)`,
@@ -1269,7 +2094,7 @@ Resume dft_packet_pseudo_next_clauses[conservation]:
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Resume dft_packet_pseudo_next_clauses[fresh_aggregate_keys]:
+Resume dft_packet_pseudo_next_clauses_at[fresh_aggregate_keys]:
   `ALL_DISTINCT (MAP (\i. i.inst_id) xs)` by
     (map_every (fn pat => qpat_assum pat mp_tac)
        [`ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)`,
@@ -1316,7 +2141,7 @@ Resume dft_packet_pseudo_next_clauses[fresh_aggregate_keys]:
   Cases_on `(EL q xs).inst_opcode = GAS` >> gvs[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[old_key_rows]:
+Resume dft_packet_pseudo_next_clauses_at[old_key_rows]:
   map_every qx_gen_tac [`a0`,`f0`,`bb0`,`bt0`,`ps0`,`xs0`,`ys0`,`rho0`,
     `hin0`,`hi0`,`body0`,`count0`,`front0`,`closed0`,`brest0`] >> disch_tac >>
   qpat_assum `FLOOKUP blocks (a0,f0) = SOME _`
@@ -1350,7 +2175,7 @@ Resume dft_packet_pseudo_next_clauses[old_key_rows]:
   asm "AKeq" (fn th => simp[th]) >> metis_tac[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[remaining_clauses]:
+Resume dft_packet_pseudo_next_clauses_at[remaining_clauses]:
   `(p,d) IN FDOM blocks` by
     (qpat_assum `FLOOKUP blocks (p,d) = SOME _` mp_tac >>
      rpt (pop_assum kall_tac) >> simp[flookup_thm]) >>
@@ -1377,7 +2202,7 @@ Resume dft_packet_pseudo_next_clauses[remaining_clauses]:
   suspend "after_domains"
 QED
 
-Resume dft_packet_pseudo_next_clauses[after_domains]:
+Resume dft_packet_pseudo_next_clauses_at[after_domains]:
   `!a e. (a,e) <> (p,d) ==> FLOOKUP new_blocks (a,e) = FLOOKUP blocks (a,e)` by
     (qpat_assum `Abbrev (new_blocks = _)` mp_tac >>
      rpt (pop_assum kall_tac) >> rpt strip_tac >>
@@ -1413,7 +2238,7 @@ Resume dft_packet_pseudo_next_clauses[after_domains]:
   suspend "semantic_clauses"
 QED
 
-Resume dft_packet_pseudo_next_clauses[cursor_block_next]:
+Resume dft_packet_pseudo_next_clauses_at[cursor_block_next]:
   map_every (fn pat => qpat_assum pat mp_tac)
     [`s1 = u with vs_inst_idx := SUC k`, `lookup_block s.vs_current_bb fn.fn_blocks = SOME bt`,
      `step_inst g C8 inst s = OK u`, `is_pseudo inst.inst_opcode`] >>
@@ -1425,11 +2250,11 @@ Resume dft_packet_pseudo_next_clauses[cursor_block_next]:
   drule_all passSharedFieldTheory.step_inst_preserves_all >> strip_tac >> simp[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[cursor_inst_next]:
+Resume dft_packet_pseudo_next_clauses_at[cursor_inst_next]:
   first_assum ACCEPT_TAC
 QED
 
-Resume dft_packet_pseudo_next_clauses[cursor_phase_next]:
+Resume dft_packet_pseudo_next_clauses_at[cursor_phase_next]:
   map_every (fn pat => qpat_assum pat mp_tac)
     [`SUC k <= LENGTH ps`, `l <= k`, `s1.vs_inst_idx = SUC k`,
      `phi_prefix_length bt.bb_instructions = l`,
@@ -1444,7 +2269,7 @@ Resume dft_packet_pseudo_next_clauses[cursor_phase_next]:
   strip_tac >> gvs[EL, LENGTH_NIL] >> Cases_on `ys` >> gvs[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[parents_next]:
+Resume dft_packet_pseudo_next_clauses_at[parents_next]:
   qx_gen_tac `i` >> strip_tac >>
   asm "parents" (qspec_then `i` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
@@ -1456,7 +2281,7 @@ Resume dft_packet_pseudo_next_clauses[parents_next]:
   metis_tac[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[call_records_next]:
+Resume dft_packet_pseudo_next_clauses_at[call_records_next]:
   rpt gen_tac >> strip_tac >> asm "call_records" drule >>
   asm "body_block_frame" mp_tac >>
   rpt (pop_assum kall_tac) >> strip_tac >>
@@ -1473,7 +2298,7 @@ Resume dft_packet_pseudo_next_clauses[call_records_next]:
   simp[] >> Cases_on `ret` >> gvs[] >> PairCases_on `x` >> gvs[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[block_records_next]:
+Resume dft_packet_pseudo_next_clauses_at[block_records_next]:
   `!a e inc in0 ent0.
       (if e = SUC inc then in0 = ent0 else
          ?pb pt pps pxs pys prho pin ph pbe pc pu.
@@ -1514,7 +2339,7 @@ Resume dft_packet_pseudo_next_clauses[block_records_next]:
   metis_tac[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_block_record]:
+Resume dft_packet_pseudo_next_clauses_at[current_block_record]:
   `a0 = p /\ depth0 = d` by
     (qpat_assum `(a0,depth0) = (p,d)` mp_tac >> simp[]) >>
   qpat_x_assum `a0 = p` SUBST_ALL_TAC >> qpat_x_assum `depth0 = d` SUBST_ALL_TAC >>
@@ -1555,7 +2380,7 @@ Resume dft_packet_pseudo_next_clauses[current_block_record]:
   rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[semantic_clauses]:
+Resume dft_packet_pseudo_next_clauses_at[semantic_clauses]:
   `!a e cid q h b done child_entry ret.
     FLOOKUP calls (a,e,cid) = SOME (q,h,b,done,child_entry,ret) ==>
     ?bb bt ps xs ys rho hin h0 be hbe pos front closed brest.
@@ -1682,7 +2507,7 @@ Resume dft_packet_pseudo_next_clauses[semantic_clauses]:
   suspend "rooted_cuts_next"
 QED
 
-Resume dft_packet_pseudo_next_clauses[completed_call_next]:
+Resume dft_packet_pseudo_next_clauses_at[completed_call_next]:
   map_every qx_gen_tac [`a0`,`depth0`,`bb0`,`bt0`,`ps0`,`xs0`,`ys0`,`rho0`,`in0`,
     `h00`,`be0`,`hbe0`,`count0`,`front0`,`closed0`,`rest0`] >> strip_tac >>
   Cases_on `(a0,depth0) = (p,d)`
@@ -1701,7 +2526,7 @@ Resume dft_packet_pseudo_next_clauses[completed_call_next]:
     qpat_assum `FLOOKUP blocks (a0,depth0) = SOME _` (ACCEPT_TAC o MATCH_MP th))
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_observation_next]:
+Resume dft_packet_pseudo_next_clauses_at[current_observation_next]:
   map_every qx_gen_tac [`bb0`,`bt0`,`ps0`,`xs0`,`ys0`,`rho0`,`in0`,`h00`,
     `be0`,`hbe0`,`count0`,`sf0`,`inc0`,`ent0`,`ord0`] >> strip_tac >>
   qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)` (fn th =>
@@ -1740,7 +2565,7 @@ Resume dft_packet_pseudo_next_clauses[current_observation_next]:
   Cases_on `HD schedule <= LENGTH xs` >> simp[EL_TAKE] >> metis_tac[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[history_call_shape]:
+Resume dft_packet_pseudo_next_clauses_at[history_call_shape]:
   rpt gen_tac >> strip_tac >> asm "call_records" drule >>
   rpt (pop_assum kall_tac) >>
   let val ws = [`sf0`,`tf0`,`inc0`,`entry0`,`order0`,`res0`,`rest0`,
@@ -1754,7 +2579,7 @@ Resume dft_packet_pseudo_next_clauses[history_call_shape]:
   Cases_on `ret` >- gvs[] >> PairCases_on `x` >> gvs[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[history_parent_shape]:
+Resume dft_packet_pseudo_next_clauses_at[history_parent_shape]:
   qx_gen_tac `i` >> strip_tac >>
   asm "parents" (qspec_then `i` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >>
@@ -1771,7 +2596,7 @@ Resume dft_packet_pseudo_next_clauses[history_parent_shape]:
   suspend "history_parent_witnesses"
 QED
 
-Resume dft_packet_pseudo_next_clauses[history_parent_witnesses]:
+Resume dft_packet_pseudo_next_clauses_at[history_parent_witnesses]:
   rename1 `dft_fn_rel src dst` >>
   rename1 `FLOOKUP blocks (a,e) = SOME (pb,pt,pps,pxs,pys,prho,pin,ph,SOME(pbe,phbe),pc,OK b0,F,NONE)` >>
   qexistsl [`src`,`dst`,`pb`,`pt`,`pps`,`pxs`,`pys`,`prho`,`pin`,`ph`,`pbe`,`phbe`,
@@ -1795,7 +2620,7 @@ Resume dft_packet_pseudo_next_clauses[history_parent_witnesses]:
   rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[history_call_cells]:
+Resume dft_packet_pseudo_next_clauses_at[history_call_cells]:
   map_every qx_gen_tac [`ca`,`ce_num`,`cid0`,`q0`,`h0'`,`b0`,`done0`,`ent0`,`ret0`] >>
   disch_tac >> asm "call_records" drule >> strip_tac >>
   `?mr er kr. FLOOKUP ms_tab (ca,ce_num) = SOME mr /\
@@ -1823,7 +2648,7 @@ Resume dft_packet_pseudo_next_clauses[history_call_cells]:
 
 QED
 
-Resume dft_packet_pseudo_next_clauses[history_mask_update]:
+Resume dft_packet_pseudo_next_clauses_at[history_mask_update]:
   Cases_on `SUC k < LENGTH ps` >- (disj1_tac >> simp[Abbr `ms1`]) >>
   disj2_tac >>
   `ms1 = ms_new` by simp[Abbr `ms1`] >>
@@ -1840,7 +2665,7 @@ Resume dft_packet_pseudo_next_clauses[history_mask_update]:
   disch_then (ACCEPT_TAC o cj 1)
 QED
 
-Resume dft_packet_pseudo_next_clauses[caller_Q_next]:
+Resume dft_packet_pseudo_next_clauses_at[caller_Q_next]:
   map_every qx_gen_tac [`a0`,`e0_num`,`cid0`,`q0`,`hc`,`b0`,`done0`,`child0`,`ret0`,
     `bb0`,`bt0`,`ps0`,`xs0`,`ys0`,`rho0`,`in0`,`h00`,`be0`,`hbe0`,
     `count0`,`front0`,`closed0`,`rest0`,`ms0`] >> strip_tac >>
@@ -1862,7 +2687,7 @@ Resume dft_packet_pseudo_next_clauses[caller_Q_next]:
   disch_then (SUBST1_TAC o SYM) >> simp[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[closed_row_next]:
+Resume dft_packet_pseudo_next_clauses_at[closed_row_next]:
   map_every qx_gen_tac [`a0`,`e0_num`,`sf0`,`tf0`,`inc0`,`ent0`,`ord0`,`r0`,`nr0`,
     `bb0`,`bt0`,`ps0`,`xs0`,`ys0`,`rho0`,`in0`,`h00`,`be0`,`hbe0`,
     `count0`,`result0`,`unused0`,`ms0`,`ess0`,`ks0`] >> strip_tac >>
@@ -1883,14 +2708,14 @@ Resume dft_packet_pseudo_next_clauses[closed_row_next]:
   asm "old_closed_row" (drule_all_then ACCEPT_TAC)
 QED
 
-Resume dft_packet_pseudo_next_clauses[closed_activation_next]:
+Resume dft_packet_pseudo_next_clauses_at[closed_activation_next]:
   map_every qx_gen_tac [`a0`,`sf0`,`tf0`,`inc0`,`ent0`,`ord0`,`result0`,`unused0`] >> disch_tac >>
   map_every (fn label => asm label (fn th => drule_then (SUBST1_TAC o cj 2) (cj 5 th)))
     ["mask_history","site_history","key_history"] >>
   asm "old_closed_activation" (drule_then ACCEPT_TAC)
 QED
 
-Resume dft_packet_pseudo_next_clauses[row_replay_next]:
+Resume dft_packet_pseudo_next_clauses_at[row_replay_next]:
   map_every qx_gen_tac [`a0`,`e0_num`,`bb0`,`bt0`,`ps0`,`xs0`,`ys0`,`rho0`,`in0`,
     `h00`,`be0`,`hbe0`,`count0`,`front0`,`closed0`,`rest0`,`ms0`,`ess0`,`ks0`] >> strip_tac >>
   Cases_on `(a0,e0_num) = (p,d)`
@@ -1906,7 +2731,7 @@ Resume dft_packet_pseudo_next_clauses[row_replay_next]:
   suspend "row_replay_retained"
 QED
 
-Resume dft_packet_pseudo_next_clauses[row_replay_fresh]:
+Resume dft_packet_pseudo_next_clauses_at[row_replay_fresh]:
   qpat_assum `(a0,e0_num) = (p,d)` (strip_assume_tac o REWRITE_RULE [pairTheory.PAIR_EQ]) >>
   qpat_x_assum `a0 = p` SUBST_ALL_TAC >> qpat_x_assum `e0_num = d` SUBST_ALL_TAC >>
   asm "current_block_next" (fn upd =>
@@ -1968,11 +2793,11 @@ Resume dft_packet_pseudo_next_clauses[row_replay_fresh]:
   rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[Abbr `cm`,Abbr `ce`,Abbr `ck`]
 QED
 
-Resume dft_packet_pseudo_next_clauses[fresh_row_distinct]:
+Resume dft_packet_pseudo_next_clauses_at[fresh_row_distinct]:
   qpat_assum `ks0 = ck` SUBST1_TAC >> first_assum ACCEPT_TAC
 QED
 
-Resume dft_packet_pseudo_next_clauses[fresh_row_classification]:
+Resume dft_packet_pseudo_next_clauses_at[fresh_row_classification]:
   qx_gen_tac `r` >> disch_tac >>
   `FLOOKUP calls (p,d,(EL r xs).inst_id) = NONE` by
     (Cases_on `FLOOKUP calls (p,d,(EL r xs).inst_id)` >- simp[] >>
@@ -1990,7 +2815,7 @@ Resume dft_packet_pseudo_next_clauses[fresh_row_classification]:
   Cases_on `(EL r xs).inst_opcode = GAS` >> gvs[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[row_replay_retained]:
+Resume dft_packet_pseudo_next_clauses_at[row_replay_retained]:
   `LENGTH ms0 = LENGTH old_ms /\ LENGTH ess0 = LENGTH old_es /\
    LENGTH ks0 = LENGTH old_ks` by suspend "retained_lengths" >>
   conj_tac >- simp[] >>
@@ -2032,7 +2857,7 @@ Resume dft_packet_pseudo_next_clauses[row_replay_retained]:
   disch_then ACCEPT_TAC
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_lengths]:
+Resume dft_packet_pseudo_next_clauses_at[retained_lengths]:
   Cases_on `?i. i < LENGTH p /\ (a0,e0_num) = (DROP (SUC i) p,FST (EL i p))`
   >- (qpat_x_assum `?i. _ /\ (a0,e0_num) = _` (qx_choose_then `idx` strip_assume_tac) >>
       let
@@ -2076,7 +2901,7 @@ Resume dft_packet_pseudo_next_clauses[retained_lengths]:
   end
 QED
 
-Resume dft_packet_pseudo_next_clauses[path_alignment]:
+Resume dft_packet_pseudo_next_clauses_at[path_alignment]:
   `!i. i <= LENGTH p ==>
     AM1 (DROP i p) = FLAT (MAP (\f. FLAT (THE (FLOOKUP ms1 (DROP i p,f)))) (EL i orders)) /\
     AE1 (DROP i p) = FLAT (MAP (\f. FLAT (THE (FLOOKUP es1 (DROP i p,f)))) (EL i orders)) /\
@@ -2112,7 +2937,7 @@ Resume dft_packet_pseudo_next_clauses[path_alignment]:
   suspend "path_alignment_parent"
 QED
 
-Resume dft_packet_pseudo_next_clauses[aligned_rows_aggregate]:
+Resume dft_packet_pseudo_next_clauses_at[aligned_rows_aggregate]:
   gen_tac >> strip_tac >> disch_tac >>
   qpat_assum `!i. i <= LENGTH p ==> AM1 (DROP i p) = _ /\ _`
     (drule_then (fn th => pure_rewrite_tac[th])) >>
@@ -2129,7 +2954,7 @@ Resume dft_packet_pseudo_next_clauses[aligned_rows_aggregate]:
   end
 QED
 
-Resume dft_packet_pseudo_next_clauses[path_other_row]:
+Resume dft_packet_pseudo_next_clauses_at[path_other_row]:
   rpt gen_tac >> strip_tac >> conj_tac
   >- (strip_tac >>
       `LENGTH (DROP i p) = LENGTH p` by
@@ -2155,7 +2980,7 @@ Resume dft_packet_pseudo_next_clauses[path_other_row]:
   rpt (pop_assum kall_tac) >> simp[pairTheory.PAIR_EQ]
 QED
 
-Resume dft_packet_pseudo_next_clauses[path_alignment_other]:
+Resume dft_packet_pseudo_next_clauses_at[path_alignment_other]:
   map_every qx_gen_tac [`i`,`f`] >> strip_tac >>
   qpat_assum `!i f. i <= LENGTH p /\ MEM f (EL i orders) ==> ?mr er kr. _`
     (drule_all_then strip_assume_tac) >>
@@ -2172,7 +2997,7 @@ Resume dft_packet_pseudo_next_clauses[path_alignment_other]:
   simp[NoAsms] >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Resume dft_packet_pseudo_next_clauses[path_alignment_bottom]:
+Resume dft_packet_pseudo_next_clauses_at[path_alignment_bottom]:
   `LIST_REL (\x y. LENGTH x = LENGTH y)
       (THE (FLOOKUP ms1 (p,d))) (THE (FLOOKUP es1 (p,d))) /\
     LIST_REL (\x y. LENGTH x = LENGTH y)
@@ -2198,7 +3023,7 @@ Resume dft_packet_pseudo_next_clauses[path_alignment_bottom]:
   disch_tac >> rpt (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
 QED
 
-Resume dft_packet_pseudo_next_clauses[path_alignment_bottom_special]:
+Resume dft_packet_pseudo_next_clauses_at[path_alignment_bottom_special]:
   asm "block_records" (drule_then strip_assume_tac) >>
   qpat_assum `(case (NONE:(venom_state # num) option) of NONE => _ | SOME _ => _)`
     (strip_assume_tac o REWRITE_RULE [optionTheory.option_case_def]) >>
@@ -2217,7 +3042,7 @@ Resume dft_packet_pseudo_next_clauses[path_alignment_bottom_special]:
   rpt strip_tac >> IF_CASES_TAC >> simp[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[path_alignment_parent]:
+Resume dft_packet_pseudo_next_clauses_at[path_alignment_parent]:
   rename1 `SUC idx <= LENGTH p ==> _` >> disch_tac >> strip_tac >>
   `idx < LENGTH p /\ idx <= LENGTH p` by
     (qpat_assum `SUC idx <= LENGTH p` mp_tac >> rpt (pop_assum kall_tac) >> decide_tac) >>
@@ -2250,7 +3075,7 @@ Resume dft_packet_pseudo_next_clauses[path_alignment_parent]:
   rpt (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
 QED
 
-Resume dft_packet_pseudo_next_clauses[path_alignment_parent_special]:
+Resume dft_packet_pseudo_next_clauses_at[path_alignment_parent_special]:
   qpat_assum `!i. i < LENGTH p ==> MEM (FST (EL i p)) (EL (SUC i) orders)`
     (drule_then assume_tac) >>
   qpat_assum `!i f. i <= LENGTH p /\ MEM f (EL i orders) ==> ?mr er kr. _`
@@ -2288,7 +3113,7 @@ Resume dft_packet_pseudo_next_clauses[path_alignment_parent_special]:
   conj_tac >> BETA_TAC >> first_assum ACCEPT_TAC
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_alignment]:
+Resume dft_packet_pseudo_next_clauses_at[retained_alignment]:
   Cases_on `?i. i <= LENGTH p /\ a0 = DROP i p`
   >- (qpat_x_assum `?i. _ /\ a0 = _` (qx_choose_then `idx` strip_assume_tac) >>
       `MEM e0_num (EL idx orders)` by
@@ -2326,7 +3151,7 @@ Resume dft_packet_pseudo_next_clauses[retained_alignment]:
   end >> conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Resume dft_packet_pseudo_next_clauses[path_row_distinct]:
+Resume dft_packet_pseudo_next_clauses_at[path_row_distinct]:
   map_every qx_gen_tac [`idx`,`visit`] >> strip_tac >>
   `AK1 (DROP idx p) = FLAT (MAP (\f. FLAT (THE (FLOOKUP ks1 (DROP idx p,f))))
     (EL idx orders))` by
@@ -2342,7 +3167,7 @@ Resume dft_packet_pseudo_next_clauses[path_row_distinct]:
   drule_all_then (ACCEPT_TAC o BETA_RULE) venomWfPropsTheory.all_distinct_flat_map_member
 QED
 
-Resume dft_packet_pseudo_next_clauses[path_aggregate_distinct]:
+Resume dft_packet_pseudo_next_clauses_at[path_aggregate_distinct]:
   `!i. i < LENGTH p /\ ALL_DISTINCT (AK1 (DROP (SUC i) p)) ==>
     ALL_DISTINCT (AK1 (DROP i p))` by suspend "path_distinct_step" >>
   `!n i. i + n = LENGTH p ==> ALL_DISTINCT (AK1 (DROP i p))` by
@@ -2362,7 +3187,7 @@ Resume dft_packet_pseudo_next_clauses[path_aggregate_distinct]:
   rpt (pop_assum kall_tac) >> simp[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[path_distinct_step]:
+Resume dft_packet_pseudo_next_clauses_at[path_distinct_step]:
   qx_gen_tac `idx` >> strip_tac >>
   qpat_assum `!i. i < LENGTH p ==> MEM (FST (EL i p)) (EL (SUC i) orders)`
     (drule_then assume_tac) >>
@@ -2382,7 +3207,7 @@ Resume dft_packet_pseudo_next_clauses[path_distinct_step]:
   irule EL_MEM >> first_assum ACCEPT_TAC
 QED
 
-Resume dft_packet_pseudo_next_clauses[path_distinct_cell]:
+Resume dft_packet_pseudo_next_clauses_at[path_distinct_cell]:
   qpat_assum `!i. i <= LENGTH p ==> ?sfi tfi inci enti resi nresti. _`
     (qspec_then `idx` mp_tac) >> (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
   asm "history_key_update" (DISJ_CASES_THEN2 assume_tac
@@ -2399,7 +3224,7 @@ Resume dft_packet_pseudo_next_clauses[path_distinct_cell]:
   rpt (pop_assum kall_tac) >> rpt strip_tac >> simp[Abbr `AK1`,EL_LUPDATE]
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_row_distinct]:
+Resume dft_packet_pseudo_next_clauses_at[retained_row_distinct]:
   Cases_on `?i. i <= LENGTH p /\ a0 = DROP i p`
   >- (qpat_x_assum `?i. _ /\ a0 = _` (qx_choose_then `idx` strip_assume_tac) >>
       `MEM e0_num (EL idx orders)` by
@@ -2429,7 +3254,7 @@ Resume dft_packet_pseudo_next_clauses[retained_row_distinct]:
   rpt (pop_assum kall_tac) >> rpt strip_tac >> gvs[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_row_classification]:
+Resume dft_packet_pseudo_next_clauses_at[retained_row_classification]:
   qx_gen_tac `r` >> disch_tac >>
   `~((EL r xs0).inst_opcode = INVOKE /\
      IS_SOME (FLOOKUP calls (a0,e0_num,(EL r xs0).inst_id))) ==>
@@ -2446,7 +3271,7 @@ Resume dft_packet_pseudo_next_clauses[retained_row_classification]:
   suspend "retained_noninvoke"
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_recorded_invoke]:
+Resume dft_packet_pseudo_next_clauses_at[retained_recorded_invoke]:
   rename1 `FLOOKUP calls (a0,e0_num,(EL r xs0).inst_id) = SOME recd` >>
   PairCases_on `recd` >>
   `recd0 = r` by suspend "retained_recorded_index" >>
@@ -2467,7 +3292,7 @@ Resume dft_packet_pseudo_next_clauses[retained_recorded_invoke]:
   rpt (pop_assum kall_tac) >> simp[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_recorded_index]:
+Resume dft_packet_pseudo_next_clauses_at[retained_recorded_index]:
   asm "history_call_cells" (qspecl_then [`a0`,`e0_num`,`(EL r xs0).inst_id`]
     (drule_then (qx_choose_then `mr` strip_assume_tac)) o cj 1) >>
   `recd0 < LENGTH xs0 /\ (EL recd0 xs0).inst_id = (EL r xs0).inst_id` by
@@ -2486,7 +3311,7 @@ Resume dft_packet_pseudo_next_clauses[retained_recorded_index]:
   simp[EL_MAP]
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_id_distinct]:
+Resume dft_packet_pseudo_next_clauses_at[retained_id_distinct]:
   asm "block_records" (qspecl_then [`a0`,`e0_num`] drule) >> strip_tac >>
   rename1 `lookup_block bb0.bb_label bsf.fn_blocks = SOME bb0` >>
   asm "activations" (qspecl_then [`a0`,`bsf`] (drule_then assume_tac) o cj 3) >>
@@ -2501,7 +3326,7 @@ Resume dft_packet_pseudo_next_clauses[retained_id_distinct]:
   simp[MAP_APPEND,ALL_DISTINCT_APPEND]
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_unrecorded_invoke]:
+Resume dft_packet_pseudo_next_clauses_at[retained_unrecorded_invoke]:
   asm "old_cell" mp_tac >>
   qpat_assum `~(_ /\ IS_SOME _) ==> _` mp_tac >>
   qpat_assum `FLOOKUP calls (a0,e0_num,(EL r xs0).inst_id) = NONE` mp_tac >>
@@ -2509,7 +3334,7 @@ Resume dft_packet_pseudo_next_clauses[retained_unrecorded_invoke]:
   rpt (pop_assum kall_tac) >> simp[] >> rpt strip_tac >> simp[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_noninvoke]:
+Resume dft_packet_pseudo_next_clauses_at[retained_noninvoke]:
   asm "old_cell" mp_tac >>
   qpat_assum `~(_ /\ IS_SOME _) ==> _` mp_tac >>
   qpat_assum `(EL r xs0).inst_opcode <> INVOKE` mp_tac >>
@@ -2517,7 +3342,7 @@ Resume dft_packet_pseudo_next_clauses[retained_noninvoke]:
 QED
 
 
-Resume dft_packet_pseudo_next_clauses[retained_ordinary_cell]:
+Resume dft_packet_pseudo_next_clauses_at[retained_ordinary_cell]:
   disch_tac >>
   Cases_on `?i. i < LENGTH p /\ (a0,e0_num) = (DROP (SUC i) p,FST (EL i p))`
   >- (qpat_x_assum `?i. _ /\ (a0,e0_num) = _` (qx_choose_then `idx` strip_assume_tac) >>
@@ -2543,7 +3368,7 @@ Resume dft_packet_pseudo_next_clauses[retained_ordinary_cell]:
   end
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_ordinary_live_row]:
+Resume dft_packet_pseudo_next_clauses_at[retained_ordinary_live_row]:
   let
     fun cell label oldeq neweq =
       asm label (DISJ_CASES_THEN2
@@ -2566,7 +3391,7 @@ Resume dft_packet_pseudo_next_clauses[retained_ordinary_live_row]:
   end
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_ordinary_not_selected]:
+Resume dft_packet_pseudo_next_clauses_at[retained_ordinary_not_selected]:
   disch_tac >>
   qpat_assum `!i. i < LENGTH p ==> ?sf tf bb bt ps xs ys rho hin h be hbe pos b0 done_at_call child_entry call_h. _`
     (drule_then strip_assume_tac) >>
@@ -2589,7 +3414,7 @@ Resume dft_packet_pseudo_next_clauses[retained_ordinary_not_selected]:
   qpat_assum `SND (EL idx p) = _` (SUBST1_TAC o SYM) >> simp[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[rooted_cuts_next]:
+Resume dft_packet_pseudo_next_clauses_at[rooted_cuts_next]:
   map_every qx_gen_tac [`a0`,`e0_num`,`sf0`,`tf0`,`inc0`,`entry0`,`order0`,`res0`,`nrest0`,
     `bb0`,`bt0`,`ps0`,`xs0`,`ys0`,`rho0`,`in0`,`h00`,`body0`,`count0`,`front0`,`closed0`,`rest0`,`q0`,`z0`] >>
   disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
@@ -2604,7 +3429,7 @@ Resume dft_packet_pseudo_next_clauses[rooted_cuts_next]:
   qpat_assum `a0 = p` SUBST1_TAC >> qpat_assum `e0_num = d` SUBST1_TAC >> simp[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_cut_next]:
+Resume dft_packet_pseudo_next_clauses_at[retained_cut_next]:
   Q_TAC (fn tm => SUBGOAL_THEN tm assume_tac)
     `((IS_SOME body0 /\ q0 < LENGTH xs0 /\
       z0 = DROP (phi_prefix_length bb0.bb_instructions) ps0 ++ TAKE q0 xs0 /\
@@ -2726,7 +3551,7 @@ Resume dft_packet_pseudo_next_clauses[retained_cut_next]:
   suspend "retained_cut_apply"
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_cut_shape]:
+Resume dft_packet_pseudo_next_clauses_at[retained_cut_shape]:
   map_every qx_gen_tac [`i`,`ai`,`ds`,`ei`,`qi`,`zi`] >>
   disch_then (CONJUNCTS_THEN assume_tac) >>
   qpat_assum `!i ai ds ei qi zi. _ ==> ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi ini hi bei counti fronti closedi resti later. _`
@@ -2750,7 +3575,7 @@ Resume dft_packet_pseudo_next_clauses[retained_cut_shape]:
   disch_then ACCEPT_TAC
 QED
 
-Resume dft_packet_pseudo_next_clauses[history_row_lengths]:
+Resume dft_packet_pseudo_next_clauses_at[history_row_lengths]:
   map_every qx_gen_tac [`ca`,`ce_num`,`cb`,`ct`,`cps`,`cxs`,`cys`,`crho`,
     `hin`,`ch`,`be0`,`hbe0`,`cpos`,`cfront`,`cclosed`,`crest`] >>
   disch_tac >>
@@ -2784,20 +3609,20 @@ local
     asm "retained_cut_shape" assume_tac >>
     rpt conj_tac >> first_assum ACCEPT_TAC
 in
-Resume dft_packet_pseudo_next_clauses[retained_masks]:
+Resume dft_packet_pseudo_next_clauses_at[retained_masks]:
   retained_frame 6 1 "AMeq" "history_mask_update" `AM = _` `AM1 = _`
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_sites]:
+Resume dft_packet_pseudo_next_clauses_at[retained_sites]:
   retained_frame 6 2 "AEeq" "history_site_update" `AE = _` `AE1 = _`
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_keys]:
+Resume dft_packet_pseudo_next_clauses_at[retained_keys]:
   retained_frame 6 3 "AKeq" "history_key_update" `AK = _` `AK1 = _`
 QED
 end
 
-Resume dft_packet_pseudo_next_clauses[retained_preceding_blocks]:
+Resume dft_packet_pseudo_next_clauses_at[retained_preceding_blocks]:
   rpt gen_tac >> disch_tac >>
   qx_gen_tac `prior_depth` >> disch_tac >>
   Q_TAC ASM_CASES_TAC `(ai,prior_depth) = (p,d)`
@@ -2808,7 +3633,7 @@ Resume dft_packet_pseudo_next_clauses[retained_preceding_blocks]:
   asm "off_block" (drule_then SUBST1_TAC) >> REFL_TAC
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_cut_apply]:
+Resume dft_packet_pseudo_next_clauses_at[retained_cut_apply]:
   qmatch_asmsub_rename_tac `AM1 [] = _ ++ mr1` >>
   qmatch_asmsub_rename_tac `AE1 [] = _ ++ er1` >>
   qmatch_asmsub_rename_tac `AK1 [] = _ ++ kr1` >>
@@ -2835,18 +3660,18 @@ local
     simp[NoAsms] >> sym_tac >> asm label irule >>
     goal_assum (drule_at Any) >> first_assum ACCEPT_TAC
 in
-Resume dft_packet_pseudo_next_clauses[retained_cut_mask_flat]:
+Resume dft_packet_pseudo_next_clauses_at[retained_cut_mask_flat]:
   cut_flat "retained_masks" `Mcut = FLAT (MAP _ cuts)`
 QED
-Resume dft_packet_pseudo_next_clauses[retained_cut_site_flat]:
+Resume dft_packet_pseudo_next_clauses_at[retained_cut_site_flat]:
   cut_flat "retained_sites" `Ecut = FLAT (MAP _ cuts)`
 QED
-Resume dft_packet_pseudo_next_clauses[retained_cut_key_flat]:
+Resume dft_packet_pseudo_next_clauses_at[retained_cut_key_flat]:
   cut_flat "retained_keys" `Kcut = FLAT (MAP _ cuts)`
 QED
 end
 
-Resume dft_packet_pseudo_next_clauses[retained_cut_eval]:
+Resume dft_packet_pseudo_next_clauses_at[retained_cut_eval]:
   `body0 <> NONE /\ ~(a0 = p /\ e0_num = d)` by
     (qpat_assum `IS_SOME body0` mp_tac >>
      qpat_assum `(a0,e0_num) <> (p,d)` mp_tac >>
@@ -2860,7 +3685,7 @@ Resume dft_packet_pseudo_next_clauses[retained_cut_eval]:
       simp_tac (bool_ss ++ boolSimps.CONJ_ss) [neq,off,CONJ_ASSOC]))
 QED
 
-Resume dft_packet_pseudo_next_clauses[retained_cut_records]:
+Resume dft_packet_pseudo_next_clauses_at[retained_cut_records]:
   map_every qx_gen_tac [`idx`,`ai`,`ds`,`ei`,`qi`,`zi`] >>
   disch_then (CONJUNCTS_THEN assume_tac) >>
   qpat_assum `!i ai ds ei qi zi. _ ==> ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi ini hi bei counti fronti closedi resti later. _`
@@ -2894,7 +3719,7 @@ Resume dft_packet_pseudo_next_clauses[retained_cut_records]:
   disch_then (qspec_then `prior_depth` (drule_then SUBST1_TAC)) >> simp[NoAsms]
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_next]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_next]:
   qpat_x_assum `(a0,e0_num) = (p,d)` (strip_assume_tac o REWRITE_RULE [pairTheory.PAIR_EQ]) >>
   qpat_assum `a0 = p` SUBST_ALL_TAC >> qpat_assum `e0_num = d` SUBST_ALL_TAC >>
   asm "current_block_next" (fn th =>
@@ -2914,91 +3739,63 @@ Resume dft_packet_pseudo_next_clauses[current_cut_next]:
     (qx_choose_then `Mcut` (qx_choose_then `Ecut` (qx_choose_then `Kcut`
     (qx_choose_then `mr` (qx_choose_then `er` (qx_choose_then `kr`
       (REPEAT_TCL CONJUNCTS_THEN assume_tac))))))))) >>
-  `cuts <> []` by
-    (qpat_assum `MAP _ cuts = REVERSE _` mp_tac >>
-     Cases_on `cuts` >> simp[NoAsms,EQ_SYM_EQ,GENLIST_EQ_NIL]) >>
-  `levels <> []` by
-    (qpat_assum `LENGTH cuts = LENGTH levels` mp_tac >>
-     qpat_assum `cuts <> []` mp_tac >> Cases_on `levels` >>
-     simp[NoAsms,LENGTH_NIL]) >>
-  qabbrev_tac `cut_pre = FRONT cuts` >>
-  qabbrev_tac `level_pre = FRONT levels` >>
-  `cut_pre ++ [LAST cuts] = cuts` by
-    (simp[NoAsms,Abbr `cut_pre`] >> irule APPEND_FRONT_LAST >> first_assum ACCEPT_TAC) >>
-  `level_pre ++ [LAST levels] = levels` by
-    (simp[NoAsms,Abbr `level_pre`] >> irule APPEND_FRONT_LAST >> first_assum ACCEPT_TAC) >>
-  `SUC (LENGTH cut_pre) = LENGTH cuts` by
-    (qpat_assum `cut_pre ++ [_] = cuts` (mp_tac o AP_TERM ``LENGTH : (((num # num) list # num list # num # num # instruction list) list) -> num``) >>
-     simp[NoAsms]) >>
-  `LENGTH cut_pre = LENGTH level_pre` by
-    (qpat_assum `LENGTH cuts = LENGTH levels` mp_tac >>
-     qpat_assum `cuts <> []` mp_tac >> qpat_assum `levels <> []` mp_tac >>
-     simp[NoAsms,Abbr `cut_pre`,Abbr `level_pre`,LENGTH_FRONT]) >>
-  qabbrev_tac `lastcut = LAST cuts` >> PairCases_on `lastcut` >>
-  suspend "current_cut_unpack"
-QED
-
-Resume dft_packet_pseudo_next_clauses[current_cut_unpack]:
-  `EL (LENGTH cut_pre) cuts = (lastcut0,lastcut1,lastcut2,lastcut3,lastcut4)` by
-    (qpat_assum `cut_pre ++ [_] = cuts` (SUBST1_TAC o SYM) >>
-     simp[NoAsms,rich_listTheory.EL_LENGTH_APPEND]) >>
-  `LENGTH cut_pre < LENGTH cuts` by
-    (qpat_assum `SUC (LENGTH cut_pre) = LENGTH cuts` (SUBST1_TAC o SYM) >> simp[NoAsms]) >>
-  qpat_assum `!i ai ds ei qi zi. _ ==> ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi ini hi bei counti fronti closedi resti later. _`
-    (drule_all_then strip_assume_tac) >>
-  qpat_assum `SUC (LENGTH cut_pre) = LENGTH cuts` (fn eq =>
-    qpat_x_assum `if SUC (LENGTH cut_pre) = LENGTH cuts then _ else _`
-      (strip_assume_tac o REWRITE_RULE [eq])) >>
-  map_every (fn pat => qpat_assum pat SUBST_ALL_TAC)
-    [`lastcut0 = p`,`lastcut2 = d`,`lastcut3 = 0`,`lastcut4 = zold`] >>
+  qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)` (fn act =>
+      qpat_assum `FLOOKUP blocks (p,d) = SOME _` (fn block =>
+       qpat_assum `MAP _ cuts = REVERSE _` (fn paths =>
+        qpat_assum `LENGTH cuts = LENGTH levels` (fn len =>
+         qpat_assum `!i ai ds ei qi zi. _ ==> ?sfi tfi inci enti orderi resi nresti
+           bbi bti psi xsi ysi rhoi ini hi bei counti fronti closedi resti later. _` (fn rows =>
+          let
+            val norm = CONV_RULE (DEPTH_CONV BETA_CONV) o
+              PURE_REWRITE_RULE [pairTheory.pair_CASE_def]
+          in
+            mp_tac (MATCH_MP (norm dft_packet_last_cut)
+              (LIST_CONJ [act,block,paths,len,norm rows]))
+          end))))) >>
+  disch_then (qx_choosel_then [`cut_pre`,`last_ds`,`level_pre`,`later`]
+    (strip_assume_tac o CONV_RULE (DEPTH_CONV BETA_CONV) o
+      PURE_REWRITE_RULE [pairTheory.pair_CASE_def])) >>
   suspend "current_cut_last_row"
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_last_row]:
-  `sfi = sf /\ orderi = order /\ bbi = bb` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-      [`FLOOKUP acts p = SOME (sfi,_,_,_,_,_,_)`,
-       `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)`,
-       `FLOOKUP blocks (p,d) = SOME (bbi,_,_,_,_,_,_,_,_,_,_,_,_)`,
-       `FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,schedule,in_state,h0,NONE,0,OK s,F,NONE)`] >>
-     rpt (pop_assum kall_tac) >> simp[optionTheory.SOME_11,pairTheory.PAIR_EQ] >>
-     rpt strip_tac >> gvs[]) >>
-  map_every (fn pat => qpat_assum pat SUBST_ALL_TAC) [`sfi = sf`,`orderi = order`,`bbi = bb`] >>
+Resume dft_packet_pseudo_next_clauses_at[current_cut_last_row]:
+  `cuts <> [] /\ levels <> []` by
+    (qpat_assum `cuts = cut_pre ++ _` (fn th => REWRITE_TAC [th]) >>
+     qpat_assum `levels = level_pre ++ _` (fn th => REWRITE_TAC [th]) >>
+     simp[]) >>
+  `LENGTH cut_pre = LENGTH level_pre` by
+    (qpat_assum `LENGTH cuts = LENGTH levels` mp_tac >>
+     map_every (fn pat => qpat_assum pat (fn th => rewrite_tac[th]))
+       [`cuts = cut_pre ++ _`, `levels = level_pre ++ _`] >> simp[NoAsms]) >>
   `order = ds ++ [d]` by
     (qpat_assum `EL 0 orders = order` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
   `ALL_DISTINCT order` by
-    (asm "activations" (drule_then (fn th => SUBST1_TAC (cj 6 th))) >>
+    (qpat_assum `FLOOKUP acts p = SOME (sf,fn,inc,entry,order,NONE,NONE)` (fn act =>
+       asm "activations" (SUBST1_TAC o cj 6 o C MATCH_MP act o SPEC_ALL)) >>
      simp[NoAsms,ALL_DISTINCT_GENLIST,arithmeticTheory.ADD_CLAUSES]) >>
-  `lastcut1 = ds` by
+  `last_ds = ds` by
     (map_every (fn pat => qpat_assum pat mp_tac)
        [`LAST order = d`,`ALL_DISTINCT order`,`order = ds ++ [d]`,
-        `order = lastcut1 ++ d::later`] >>
+        `order = last_ds ++ d::later`] >>
      rpt (pop_assum kall_tac) >> disch_then SUBST1_TAC >>
      rpt disch_tac >>
      `later = []` by
        (Cases_on `later` >> fs[ALL_DISTINCT_APPEND,LAST_APPEND] >>
         metis_tac[rich_listTheory.MEM_LAST,listTheory.MEM]) >>
      gvs[APPEND_11]) >>
-  qpat_assum `lastcut1 = ds` SUBST_ALL_TAC >>
+  qpat_assum `last_ds = ds` SUBST_ALL_TAC >>
   qabbrev_tac `rows_pre = MAP (\f. case THE (FLOOKUP blocks (p,f)) of
     (bf,btf,psf,xsf,ysf,rhof,inf,hf,bef,cf,rf,closedf,restf) =>
       (bf,f,DROP (phi_prefix_length bf.bb_instructions) bf.bb_instructions)) ds` >>
   `levels = level_pre ++ [(sf,rows_pre ++ [(bb,d,zold)],NONE)]` by
-    (qpat_assum `level_pre ++ [LAST levels] = levels` (SUBST1_TAC o SYM) >>
-     AP_TERM_TAC >> simp[NoAsms] >>
-     qpat_assum `EL (LENGTH cut_pre) levels = _` mp_tac >>
-     qpat_assum `SUC (LENGTH cut_pre) = LENGTH cuts` (fn eq => simp[NoAsms,eq]) >>
-     qpat_assum `LENGTH cut_pre = LENGTH level_pre` SUBST1_TAC >>
-     qpat_assum `level_pre ++ [LAST levels] = levels` (SUBST1_TAC o SYM) >>
-     simp[NoAsms,rich_listTheory.EL_LENGTH_APPEND,Abbr `rows_pre`]) >>
+    (qpat_assum `levels = level_pre ++ _` mp_tac >>
+     simp[NoAsms,Abbr `rows_pre`,pairTheory.pair_CASE_def]) >>
   qabbrev_tac `cuts1 = cut_pre ++ [(p,ds,d,q0,z0)]` >>
   qabbrev_tac `levels1 = level_pre ++ [(sf,rows_pre ++ [(bb,d,z0)],NONE)]` >>
   suspend "current_cut_splice"
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_splice]:
-  `cuts = cut_pre ++ [(p,ds,d,0,zold)]` by
-    (qpat_assum `cut_pre ++ [(p,ds,d,0,zold)] = cuts` (ACCEPT_TAC o SYM)) >>
+Resume dft_packet_pseudo_next_clauses_at[current_cut_splice]:
   `MAP (\(ai,ds,ei,qi,zi). ai) cuts1 = MAP (\(ai,ds,ei,qi,zi). ai) cuts` by
     (qpat_assum `cuts = cut_pre ++ [_]` SUBST1_TAC >> simp[NoAsms,Abbr `cuts1`]) >>
   `LENGTH cuts1 = LENGTH cuts /\ LENGTH cuts1 = LENGTH levels1` by
@@ -3015,7 +3812,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_splice]:
   suspend "current_cut_tables"
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_tables]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_tables]:
   `!idx. idx < LENGTH cut_pre ==> EL idx cuts1 = EL idx cuts /\
     EL idx levels1 = EL idx levels /\ SUC idx < LENGTH cuts1` by
     (map_every (fn pat => qpat_assum pat SUBST1_TAC)
@@ -3047,7 +3844,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_tables]:
   suspend "current_cut_flatten"
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_records]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_records]:
   rpt gen_tac >> disch_then (CONJUNCTS_THEN assume_tac) >>
   Q_TAC ASM_CASES_TAC `idx < LENGTH cut_pre`
   >- suspend "current_cut_ancestor_record" >>
@@ -3074,7 +3871,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_records]:
         rich_listTheory.EL_LENGTH_APPEND,pairTheory.pair_CASE_def,fst_eq]))
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_ancestor_record]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_ancestor_record]:
   qpat_assum `!idx. idx < LENGTH cut_pre ==> _` (drule_then strip_assume_tac) >>
   `idx < LENGTH cuts /\ SUC idx <> LENGTH cuts /\ SUC idx <> LENGTH cuts1` by
     (map_every (fn pat => qpat_assum pat mp_tac)
@@ -3083,7 +3880,11 @@ Resume dft_packet_pseudo_next_clauses[current_cut_ancestor_record]:
   qpat_assum `EL idx cuts1 = EL idx cuts` (fn eq =>
     qpat_assum `EL idx cuts1 = (ai,dsi,ei,qi,zi)` (assume_tac o REWRITE_RULE [eq])) >>
   qpat_assum `!i ai ds ei qi zi. _ ==> ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi ini hi bei counti fronti closedi resti later. _`
-    (drule_all_then strip_assume_tac) >>
+    (drule_all_then (qx_choosel_then
+      [`row_sf`,`row_tf`,`row_inc`,`row_entry`,`row_order`,`row_res`,`row_nrest`,
+       `row_bb`,`row_bt`,`row_ps`,`row_xs`,`row_ys`,`row_sched`,`row_in`,`row_h`,
+       `row_body`,`row_count`,`row_front`,`row_closed`,`row_rest`,`row_later`]
+      strip_assume_tac)) >>
   qpat_assum `SUC idx <> LENGTH cuts` (fn ne =>
     qpat_x_assum `if SUC idx = LENGTH cuts then _ else _`
       (strip_assume_tac o REWRITE_RULE [ne])) >>
@@ -3095,9 +3896,9 @@ Resume dft_packet_pseudo_next_clauses[current_cut_ancestor_record]:
          (mp_tac o REWRITE_RULE [eq])) >>
      qpat_assum `FLOOKUP blocks (p,d) = SOME (bb,bt,ps,xs,ys,schedule,in_state,h0,NONE,0,OK s,F,NONE)`
        (fn th => simp[NoAsms,th])) >>
-  qexistsl [`sfi`,`tfi'`,`inci'`,`enti'`,`orderi`,`resi'`,`nresti'`,
-    `bbi`,`bti'`,`psi'`,`xsi'`,`ysi'`,`rhoi'`,`ini'`,`hi'`,`bei'`,`counti'`,
-    `fronti'`,`closedi'`,`resti'`,`later'`] >>
+  qexistsl [`row_sf`,`row_tf`,`row_inc`,`row_entry`,`row_order`,`row_res`,`row_nrest`,
+    `row_bb`,`row_bt`,`row_ps`,`row_xs`,`row_ys`,`row_sched`,`row_in`,`row_h`,
+    `row_body`,`row_count`,`row_front`,`row_closed`,`row_rest`,`row_later`] >>
   (conj_tac >- first_assum ACCEPT_TAC) >>
   (conj_tac >- (qpat_assum `FLOOKUP new_blocks (ai,ei) = _` SUBST1_TAC >> first_assum ACCEPT_TAC)) >>
   (conj_tac >- first_assum ACCEPT_TAC) >>
@@ -3111,7 +3912,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_ancestor_record]:
     simp[NoAsms,pairTheory.pair_CASE_def,eq])
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_flatten]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_flatten]:
   qabbrev_tac `Mcut1 = FLAT (MAP (\(ai,ds,ei,qi,zi).
     FLAT (MAP (\f. FLAT (THE (FLOOKUP ms1 (ai,f)))) ds) ++
     FLAT (TAKE qi (THE (FLOOKUP ms1 (ai,ei))))) cuts1)` >>
@@ -3148,13 +3949,13 @@ Resume dft_packet_pseudo_next_clauses[current_cut_flatten]:
   suspend "current_cut_array_join"
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_array_geometry]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_array_geometry]:
   rpt gen_tac >> disch_then (CONJUNCTS_THEN assume_tac) >>
   qpat_assum `!i ai ds ei qi zi. _ ==> ?sfi tfi inci enti orderi resi nresti bbi bti psi xsi ysi rhoi ini hi bei counti fronti closedi resti later. _`
     (drule_all_then strip_assume_tac) >>
   qpat_assum `FLOOKUP acts ai = SOME (_,_,_,_,_,_,_)` (irule_at Any) >>
   qpat_assum `orderi = dsi ++ ei::later'` (irule_at Any) >>
-  disch_tac >> `SUC i <> LENGTH cuts` by simp[] >>
+  disch_tac >> `SUC i <> LENGTH cuts` by decide_tac >>
   qpat_assum `SUC i <> LENGTH cuts` (fn ne =>
     qpat_x_assum `if SUC i = LENGTH cuts then _ else _`
       (strip_assume_tac o REWRITE_RULE [ne])) >>
@@ -3164,7 +3965,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_array_geometry]:
   simp[NoAsms,pairTheory.ELIM_UNCURRY]
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_array_order]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_array_order]:
   map_every qx_gen_tac [`cut_path0`,`cut_sf0`,`cut_tf0`,`cut_inc0`,`cut_ent0`,
     `cut_order0`,`cut_res0`,`cut_rest0`] >>
   disch_tac >> conj_tac
@@ -3190,7 +3991,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_array_order]:
   rpt (pop_assum kall_tac) >> metis_tac[pairTheory.FST]
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_array_rows]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_array_rows]:
   asm "block_records" (drule_then strip_assume_tac) >>
   qpat_assum `(case (NONE:(venom_state # num) option) of NONE => _ | SOME _ => _)`
     (strip_assume_tac o REWRITE_RULE [optionTheory.option_case_def]) >>
@@ -3198,7 +3999,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_array_rows]:
   suspend "current_cut_array_boundary"
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_array_interior]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_array_interior]:
   `q0 = 0` by
     (qpat_assum `IS_SOME (if SUC k < LENGTH ps then NONE else SOME _) /\ _ \/ _` mp_tac >>
      qpat_assum `SUC k < LENGTH ps` (fn th => simp[NoAsms,th])) >>
@@ -3211,7 +4012,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_array_interior]:
   simp[Abbr `mrow`,Abbr `erow`,Abbr `krow`,Abbr `ms1`,Abbr `es1`,Abbr `ks1`]
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_array_boundary]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_array_boundary]:
   `q0 < LENGTH xs` by
     (qpat_assum `IS_SOME (if SUC k < LENGTH ps then NONE else SOME _) /\ _ \/ _` mp_tac >>
      qpat_assum `~(SUC k < LENGTH ps)` (fn th => simp[NoAsms,th]) >>
@@ -3229,7 +4030,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_array_boundary]:
   rpt strip_tac >> IF_CASES_TAC >> simp[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_array_join]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_array_join]:
   `Mcut1 = Mcut ++ FLAT (TAKE q0 mrow) /\ (?rest. AM1 [] = Mcut1 ++ rest) /\
    Ecut1 = Ecut ++ FLAT (TAKE q0 erow) /\ (?rest. AE1 [] = Ecut1 ++ rest) /\
    Kcut1 = Kcut ++ FLAT (TAKE q0 krow) /\ (?rest. AK1 [] = Kcut1 ++ rest) /\
@@ -3246,7 +4047,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_array_join]:
   suspend "current_cut_eval"
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_array_apply]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_array_apply]:
   pure_rewrite_tac[GSYM CONJ_ASSOC] >>
   MATCH_MP_TAC (PURE_REWRITE_RULE [GSYM CONJ_ASSOC]
     dft_packet_pseudo_current_cut_arrays) >>
@@ -3274,7 +4075,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_array_apply]:
   conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_eval]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_eval]:
   `MAP (\(ai,ds,ei,qi,zi). case THE (FLOOKUP acts ai) of
     (sfi,tfi,inci,enti,orderi,resi,nresti) => inci) cuts1 =
    MAP (\(ai,ds,ei,qi,zi). case THE (FLOOKUP acts ai) of
@@ -3304,7 +4105,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_eval]:
   suspend "current_cut_replay_join"
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_fresh_apply]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_fresh_apply]:
   map_every (fn pat => qpat_assum pat SUBST1_TAC)
     [`Mcut1 = Mcut ++ FLAT (TAKE q0 mrow)`,
      `Ecut1 = Ecut ++ FLAT (TAKE q0 erow)`,
@@ -3313,7 +4114,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_fresh_apply]:
   suspend "current_cut_fresh_inputs"
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_fresh_inputs]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_fresh_inputs]:
   qexistsl [`zold`,`xs`,`u`,`s`,`rows_pre`,`row_eval`,`q0`,`plan_ok`,`plan_eval`,
     `MAP (\(ai,ds,ei,qi,zi). ai) cuts`,`cm`,`levels`,`level_pre`,`ck`,
     `N-d`,`ce`,`ds`,`cuts`,`cut_pre`,`call_setup`,`C8`] >>
@@ -3346,7 +4147,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_fresh_inputs]:
   simp[NoAsms]
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_phase_inputs]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_phase_inputs]:
   map_every (fn pat => qpat_assum pat mp_tac)
     [`IS_SOME (if SUC k < LENGTH ps then NONE else SOME _) /\ _ \/ _`,
      `s1 = u with vs_inst_idx := SUC k`,`k < LENGTH ps`,
@@ -3357,7 +4158,7 @@ Resume dft_packet_pseudo_next_clauses[current_cut_phase_inputs]:
   gvs[Abbr `mrow`,Abbr `erow`,Abbr `krow`] >> metis_tac[]
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_replay_join]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_replay_join]:
   qx_gen_tac `fuel` >> qx_gen_tac `gs` >> qx_gen_tac `tail` >> strip_tac >>
   qpat_assum `!fuel gs tail. N <= fuel /\ LIST_REL _ Mcut1 gs ==> _`
     (qspecl_then [`fuel`,`gs`,`tail`] mp_tac) >>
@@ -3386,32 +4187,26 @@ Resume dft_packet_pseudo_next_clauses[current_cut_replay_join]:
   strip_tac >> suspend "current_cut_observation"
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_observation]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_observation]:
   `SUC k = LENGTH ps` by
     (qpat_assum `~(SUC k < LENGTH ps) ==> SUC k = LENGTH ps` drule >> simp[]) >>
-  qpat_assum `SUC k = LENGTH ps ==> dft_remaining_inv sf bb xs s1` drule >> strip_tac >>
   qpat_assum `SUC k = LENGTH ps ==> ys <> [] /\ _` drule >> strip_tac >>
   `Mcut1 = Mcut ++ FLAT (TAKE q0 cm)` by
     (qpat_assum `Mcut1 = Mcut ++ FLAT (TAKE q0 mrow)` SUBST1_TAC >>
      qpat_assum `~(SUC k < LENGTH ps)` (fn th => simp[NoAsms,Abbr `mrow`,th])) >>
   `?gs0 gs1. gs = gs0 ++ gs1 /\
-     LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs0 /\
-     LIST_REL (\slot w. slot = NONE \/ slot = SOME w) (FLAT (TAKE q0 cm)) gs1` by
+     LIST_REL (\slot w. slot = NONE \/ slot = SOME w) Mcut gs0` by
     (qpat_assum `LIST_REL _ Mcut1 gs` mp_tac >>
      qpat_assum `Mcut1 = Mcut ++ FLAT (TAKE q0 cm)` SUBST1_TAC >>
-     simp[NoAsms,LIST_REL_SPLIT1]) >>
-  pop_assum strip_assume_tac >>
-  qpat_assum `LIST_REL _ (FLAT (TAKE q0 cm)) gs1`
-    (mp_then (Pat `LIST_REL _ (FLAT _) _`) strip_assume_tac
-       dftPacketFillingBoundaryTheory.dft_packet_flat_filling_split) >>
-  rename1 `gs1 = FLAT kgss` >>
+     rpt (pop_assum kall_tac) >> simp[LIST_REL_SPLIT1] >> metis_tac[]) >>
+  rename1 `gs = gs0 ++ gs1` >>
   `!ev w. rooted_eval fuel C7 levels (root_entry with vs_gas_readings := gs ++ tail) =
-      (ev,OK w) ==> w = s with vs_gas_readings := FLAT kgss ++ tail` by
+      (ev,OK w) ==> w = s with vs_gas_readings := gs1 ++ tail` by
     suspend "current_cut_old_endpoint" >>
   suspend "current_cut_observation_apply"
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_old_endpoint]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_old_endpoint]:
   rpt gen_tac >> strip_tac >>
   qpat_assum `!F gs tail. N <= F /\ LIST_REL _ Mcut gs ==> _`
     (qspecl_then [`fuel`,`gs0`,`gs1 ++ tail`] mp_tac) >>
@@ -3422,87 +4217,57 @@ Resume dft_packet_pseudo_next_clauses[current_cut_old_endpoint]:
   strip_tac >>
   qpat_assum `w with vs_gas_readings := s.vs_gas_readings = s` (fn th =>
     GEN_REWRITE_TAC (RHS_CONV o ONCE_DEPTH_CONV) empty_rewrites [GSYM th]) >>
-  qpat_assum `w.vs_gas_readings = gs1 ++ tail` (fn th =>
-    qpat_assum `gs1 = FLAT kgss` (fn eq => simp[NoAsms,GSYM eq,GSYM th]))
+  qpat_assum `w.vs_gas_readings = gs1 ++ tail` (fn th => simp[NoAsms,GSYM th])
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_observation_apply]:
-  `bb_well_formed bt` by
-    (map_every (fn pat => qpat_assum pat mp_tac)
-      [`dft_fn_rel sf fn`,`fn = dft_fn sf`,
-       `lookup_block bb.bb_label fn.fn_blocks = SOME bt`] >>
-     rpt (pop_assum kall_tac) >> simp[dft_fn_rel_def] >>
-     metis_tac[dftCorrectnessTheory.dft_fn_blocks_well_formed,
-               venomExecPropsTheory.lookup_block_MEM]) >>
-  `ALL_DISTINCT (MAP (\i. i.inst_id) xs)` by
-    (qpat_assum `ALL_DISTINCT (MAP (\i. i.inst_id) bb.bb_instructions)` mp_tac >>
-     qpat_assum `bb.bb_instructions = ps ++ xs` SUBST1_TAC >>
-     simp[NoAsms,ALL_DISTINCT_APPEND]) >>
+Resume dft_packet_pseudo_next_clauses_at[current_cut_observation_apply]:
   `q0 < LENGTH xs /\ z0 = DROP l ps ++ TAKE q0 xs /\
-   EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE) (TAKE q0 xs)` by
+   EVERY (\i. ~is_terminator i.inst_opcode) (TAKE q0 xs)` by
     suspend "current_cut_observation_prefix" >>
-  `EL q0 xs = HD ys` by
-    (qpat_assum `i1 = HD ys` (fn eq => simp[NoAsms,GSYM eq]) >>
-     first_assum ACCEPT_TAC) >>
-  `inv_memory_observation (EL q0 xs).inst_opcode` by
-    (qpat_assum `EL q0 xs = i1` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
   `l = phi_prefix_length bb.bb_instructions` by
     (sym_tac >> first_assum ACCEPT_TAC) >>
   `zold = DROP l (TAKE k ps)` by
     (map_every (fn pat => qpat_assum pat SUBST1_TAC)
       [`l = phi_prefix_length bb.bb_instructions`, `k = s.vs_inst_idx`] >>
      simp[NoAsms,Abbr `zold`]) >>
+  `EL q0 xs = HD ys` by
+    (qpat_assum `i1 = HD ys` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
   qpat_assum `Abbrev (levels1 = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
-  qpat_assum `Abbrev (cm = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   ntac 6 (asm_x "evaluators" assume_tac) >>
   map_every (fn pat => qpat_assum pat
     (fn th => assume_tac (BETA_RULE (Q.AP_THM (Q.AP_THM th `fuel`) `C7`))))
     [`row_eval = _`, `plan_eval = _`, `rooted_eval = _`] >>
-  qpat_assum `call_setup = _`
-    (fn th => assume_tac (BETA_RULE (Q.AP_THM th `C7`))) >>
-  qpat_assum `EL q0 xs = i1` (SUBST1_TAC o SYM) >>
-  let
-    fun apply [] th = ACCEPT_TAC (CONJUNCT2 th)
-      | apply (pat::pats) th = qpat_assum pat (mp_then (Pos hd) (apply pats) th)
-  in
-    apply
-      [`row_eval fuel C7 = _`, `plan_eval fuel C7 = _`, `call_setup C7 = _`,
-       `rooted_eval fuel C7 = _`, `LIST_REL dft_fn_rel C7.ctx_functions C8.ctx_functions`,
-       `dft_fn_rel sf fn`, `MEM bb sf.fn_blocks`,
-       `lookup_block bb.bb_label sf.fn_blocks = SOME bb`,
-       `lookup_block bb.bb_label fn.fn_blocks = SOME bt`,
-       `bb.bb_instructions = ps ++ xs`, `bt.bb_instructions = ps ++ ys`,
-       `EVERY (\i. is_pseudo i.inst_opcode) ps`,
-       `EVERY (\i. ~is_pseudo i.inst_opcode) xs`,
-       `EVERY inst_shape_ok bb.bb_instructions`, `bb_well_formed bt`,
-       `ALL_DISTINCT (MAP (\i. i.inst_id) xs)`, `l = phi_prefix_length bb.bb_instructions`,
-       `l <= k`, `k < LENGTH ps`, `SUC k = LENGTH ps`, `s.vs_inst_idx = k`,
-       `step_inst (N-d) C8 (EL k ps) s = OK u`, `s1 = u with vs_inst_idx := SUC k`,
-       `dft_remaining_inv sf bb xs s1`, `q0 < LENGTH xs`, `ys <> []`,
-       `EL q0 xs = HD ys`, `inv_memory_observation (EL q0 xs).inst_opcode`,
-       `EVERY (\i. ~is_terminator i.inst_opcode /\ i.inst_opcode <> INVOKE) (TAKE q0 xs)`,
-       `cm = GENLIST _ _`, `LIST_REL _ (TAKE q0 cm) kgss`,
-       `zold = DROP l (TAKE k ps)`, `z0 = DROP l ps ++ TAKE q0 xs`,
-       `levels = level_pre ++ [(sf,rows_pre ++ [(bb,d,zold)],NONE)]`,
-       `levels1 = level_pre ++ [(sf,rows_pre ++ [(bb,d,z0)],NONE)]`,
-       `!ev w. rooted_eval fuel C7 levels _ = (ev,OK w) ==> w = s with vs_gas_readings := _`,
-       `rooted_eval fuel C7 levels1 _ = (events,OK v)`]
-      (Q.SPEC `fuel` dft_packet_first_body_rooted_observation)
-  end
+  mp_tac (Q.INST [
+    `eval_row` |-> `row_eval fuel C7`,
+    `eval_plan` |-> `plan_eval fuel C7`,
+    `eval_root` |-> `rooted_eval fuel C7`,
+    `setup_call` |-> `call_setup C7`,
+    `tf` |-> `fn`, `name` |-> `bb.bb_label`,
+    `g` |-> `N-d`, `q` |-> `q0`, `t` |-> `u`, `u` |-> `v`,
+    `z0` |-> `zold`, `z1` |-> `z0`, `levels0` |-> `levels`,
+    `pre` |-> `level_pre`, `rows` |-> `rows_pre`,
+    `entry` |-> `root_entry with vs_gas_readings := gs ++ tail`,
+    `gs` |-> `gs1 ++ tail`]
+    (Q.SPEC `fuel` dft_packet_first_body_rooted_replay)) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  disch_then (CONJUNCTS_THEN2 (K all_tac) mp_tac) >>
+  qpat_assum `EL q0 xs = HD ys` (fn th =>
+    qpat_assum `i1 = HD ys` (fn eq => simp[NoAsms,th,eq]))
 QED
 
-Resume dft_packet_pseudo_next_clauses[current_cut_observation_prefix]:
+Resume dft_packet_pseudo_next_clauses_at[current_cut_observation_prefix]:
   qpat_assum `IS_SOME (if SUC k < LENGTH ps then NONE else SOME _) /\ _ \/ _` mp_tac >>
   qpat_assum `~(SUC k < LENGTH ps)` (fn th =>
     qpat_assum `phi_prefix_length bb.bb_instructions = l` (fn eq => simp[NoAsms,th,eq])) >>
   strip_tac >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-  simp[NoAsms,EVERY_CONJ] >> (conj_tac >- first_assum ACCEPT_TAC) >>
-  simp[NoAsms,EVERY_EL] >> qx_gen_tac `r` >> strip_tac >>
-  `r < q0` by
-    (qpat_assum `r < LENGTH (TAKE q0 xs)` mp_tac >> simp[NoAsms,LENGTH_TAKE_EQ]) >>
-  qpat_assum `!r. (EL r xs).inst_opcode = INVOKE ==> ~(r < q0)`
-    (qspec_then `r` mp_tac) >>
-  qpat_assum `r < q0` (fn th => simp[NoAsms,th,EL_TAKE])
+  first_assum ACCEPT_TAC
+QED
+
+Finalise dft_packet_pseudo_next_clauses_at
+
+Resume dft_packet_pseudo_next_clauses[shape_o1]:
+  ACCEPT_TAC (PURE_REWRITE_RULE [o1_ctx_shape_at_o1, inst_shape_ok_at_o1]
+    (Q.SPEC `ShapeO1` dft_packet_pseudo_next_clauses_at))
 QED
 
 Finalise dft_packet_pseudo_next_clauses

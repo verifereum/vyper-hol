@@ -1,7 +1,7 @@
 (*
  * Single Use Expansion Pass — Definitions
  *
- * Upstream: vyperlang/vyper@b7db6bb9f (sunset MSIZE, add MEMTOP, #4909)
+ * Upstream: vyperlang/vyper@a620900c
  *
  * Ports vyper/venom/passes/single_use_expansion.py to HOL4.
  *
@@ -9,10 +9,11 @@
  *   - Each variable is used at most once (by non-ASSIGN opcodes)
  *   - All operands to non-ASSIGN instructions must be variables
  *
- * For each instruction (except ASSIGN, OFFSET, PHI, PARAM):
+ * For ordinary instructions:
  *   - For each operand that is a literal: insert ASSIGN before
  *   - For each operand that is a variable used more than once: insert ASSIGN
  *   - Skip: first operand of LOG (magic topic count)
+ * PHI copies go before the source block's terminator.
  *
  * This is the inverse of AssignElimination.
  * Required by venom_to_assembly.py and helpful for DFT pass.
@@ -32,11 +33,12 @@
 
 Theory singleUseExpansionDefs
 Ancestors
-  passTransform dfgDefs venomExecSemantics venomInst irSupply
+  list finite_map passTransform dfgDefs livenessDefs
+  venomExecSemantics venomInst irSupply
 
 (* ===== Opcodes to skip ===== *)
 
-(* Python: if inst.opcode in ("assign", "offset", "phi", "param"): continue *)
+(* The function traversal handles PHI (single_use_expansion.py:37-46). *)
 Definition sue_should_skip_def:
   sue_should_skip opc <=>
     opc = ASSIGN \/ opc = OFFSET \/ opc = INITIAL_FMP \/ opc = PHI \/
@@ -69,7 +71,7 @@ Definition sue_needs_assign_def:
             let self_count = LENGTH (FILTER (\op'. op' = Var v)
                                             inst.inst_operands) in
             (* Multi-use: either used >1 times in this inst, or used elsewhere *)
-            if LENGTH uses > 1 \/ self_count > 1 then T
+            if LENGTH uses <> 1 \/ self_count <> 1 then T
             else F
         | Lit _ => T
         | Label _ => F
@@ -126,36 +128,32 @@ Definition sue_alloc_assign_supply_def:
           inst_operands := [op]; inst_outputs := [vn] |>, Var vn, s2)
 End
 
+(* single_use_expansion.py:48-69 allocates in stored operand order.
+   Every occurrence of a repeated variable gets a copy: the first
+   occurrence triggers a copy, and that copy itself is another use. *)
 Definition sue_expand_ops_supply_def:
   sue_expand_ops_supply dfg inst s [] op_idx = ([],[],s) /\
   sue_expand_ops_supply dfg inst s (op::rest) op_idx =
-    case sue_expand_ops_supply dfg inst s rest (op_idx + 1) of
-      (more_assigns,more_ops,s1) =>
-      if ~sue_needs_assign dfg inst op_idx then
-        (more_assigns,op::more_ops,s1)
-      else
-        let remaining_same = sue_count_remaining op rest in
-        case op of
-          Var v =>
-            let uses = dfg_get_uses dfg v in
-            if LENGTH uses = 1 /\ remaining_same = 0 then
-              (more_assigns,op::more_ops,s1)
-            else
-              (case sue_alloc_assign_supply s1 op of (assign_inst,new_op,s2) =>
-                 (assign_inst::more_assigns,new_op::more_ops,s2))
-        | Label l => (more_assigns,op::more_ops,s1)
-        | Lit w =>
-            (case sue_alloc_assign_supply s1 op of (assign_inst,new_op,s2) =>
-               (assign_inst::more_assigns,new_op::more_ops,s2))
+    if sue_needs_assign dfg inst op_idx then
+      let (assign_inst,new_op,s1) = sue_alloc_assign_supply s op in
+      let (more_assigns,more_ops,s2) =
+        sue_expand_ops_supply dfg inst s1 rest (op_idx + 1) in
+      (assign_inst::more_assigns,new_op::more_ops,s2)
+    else
+      let (more_assigns,more_ops,s1) =
+        sue_expand_ops_supply dfg inst s rest (op_idx + 1) in
+      (more_assigns,op::more_ops,s1)
 End
 
 Definition sue_expand_inst_supply_def:
   sue_expand_inst_supply dfg s inst =
     if sue_should_skip inst.inst_opcode then ([inst],s)
     else
-      case sue_expand_ops_supply dfg inst s inst.inst_operands 0 of
-        (assigns,new_ops,s1) =>
-          (assigns ++ [inst with inst_operands := new_ops],s1)
+      let stored = python_stack_operands inst.inst_opcode inst.inst_operands in
+      let (assigns,new_ops,s1) = sue_expand_ops_supply dfg
+        (inst with inst_operands := stored) s stored 0 in
+      (assigns ++ [inst with inst_operands :=
+         python_stack_operands inst.inst_opcode new_ops],s1)
 End
 
 Definition sue_expand_insts_supply_def:
@@ -180,11 +178,69 @@ Definition sue_expand_blocks_supply_def:
       (bb'::bbs',s2)
 End
 
+(* single_use_expansion.py:73-102 uses the original liveness and
+   updates the PHI's recorded uses after each copied edge. *)
+Definition sue_expand_phi_edge_supply_def:
+  sue_expand_phi_edge_supply bbs block_ids live (phi,dfg,edits,s) (idx,(src,v)) =
+    let uses = FILTER (\inst. inst.inst_opcode <> ASSIGN /\
+      MEM inst.inst_id block_ids) (dfg_get_uses dfg v) in
+    if LENGTH uses = 1 /\ ~MEM v live then (phi,dfg,edits,s)
+    else
+      case lookup_block src bbs of
+        NONE => (phi,dfg,edits,s)
+      | SOME pred =>
+          case REVERSE pred.bb_instructions of
+            [] => (phi,dfg,edits,s)
+          | term::_ =>
+              let (assign_inst,new_op,s1) = sue_alloc_assign_supply s (Var v) in
+              let phi' = phi with inst_operands :=
+                LUPDATE new_op (2 * idx + 1) phi.inst_operands in
+              let dfg1 = FOLDL (\g u. dfg_remove_use g u phi.inst_id)
+                (dfg_add_inst dfg assign_inst) (inst_uses phi) in
+              let dfg2 = dfg_add_inst dfg1 phi' in
+              let out = case FLOOKUP edits term.inst_id of
+                NONE => [term] | SOME insts => insts in
+              (phi',dfg2,edits |+ (term.inst_id, FRONT out ++ [assign_inst; LAST out]),s1)
+End
+
+(* Ordinary operand rewrites leave the old uses in Python's DFG.
+   InstUpdater.add_before records the new copies as additional uses. *)
+Definition sue_expand_join_inst_supply_def:
+  sue_expand_join_inst_supply bbs block_ids live (dfg,edits,s) inst =
+    if inst.inst_opcode = PHI then
+      let (phi,dfg1,edits1,s1) =
+        FOLDL (sue_expand_phi_edge_supply bbs block_ids live)
+          (inst,dfg,edits,s)
+          (MAPi (\i edge. (i,edge)) (phi_pairs inst.inst_operands)) in
+      (dfg1,edits1 |+ (inst.inst_id,[phi]),s1)
+    else if sue_should_skip inst.inst_opcode then (dfg,edits,s)
+    else
+      let (out,s1) = sue_expand_inst_supply dfg s inst in
+      let earlier = case FLOOKUP edits inst.inst_id of
+        NONE => [] | SOME insts => FRONT insts in
+      let dfg1 = FOLDL dfg_add_inst dfg (FRONT out) in
+      (dfg1,edits |+ (inst.inst_id,earlier ++ out),s1)
+End
+
 Definition sue_expand_function_supply_def:
   sue_expand_function_supply s fn =
     let dfg = dfg_build_function fn in
-    case sue_expand_blocks_supply dfg s fn.fn_blocks of (bbs,s1) =>
-      (fn with fn_blocks := bbs,s1)
+    let bbs = fn.fn_blocks in
+    if EVERY (\inst. inst.inst_opcode <> PHI) (fn_insts fn) then
+      let (bbs',s1) = sue_expand_blocks_supply dfg s bbs in
+      (fn with fn_blocks := bbs',s1)
+    else
+      let lv = liveness_analyze fn in
+      let (_,edits,s1) = FOLDL (\state bb.
+        let instrs = bb.bb_instructions in
+        let live = live_vars_at lv bb.bb_label (phi_prefix_length instrs) in
+        FOLDL (sue_expand_join_inst_supply bbs (block_ir_inst_ids bb) live) state instrs)
+        (dfg,FEMPTY,s) bbs in
+      let bbs' = MAP (\bb. bb with bb_instructions := FLAT
+        (MAP (\inst. case FLOOKUP edits inst.inst_id of
+          NONE => [inst] | SOME insts => insts) bb.bb_instructions))
+        bbs in
+      (fn with fn_blocks := bbs',s1)
 End
 
 Definition sue_expand_functions_supply_def:

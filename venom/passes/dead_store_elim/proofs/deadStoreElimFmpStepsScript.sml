@@ -31,7 +31,7 @@ Theorem dse_fmp_write_location:
     inst.inst_opcode IN {GETFMP; SETFMP; DALLOCA} ==>
     bp_get_write_location dfg bp inst sp = ml_empty
 Proof
-  simp[] >> strip_tac >>
+  gen_tac >> simp[] >> strip_tac >>
   Cases_on `sp` >>
   simp[bp_get_write_location_def, is_raw_fmp_opcode_def,
        write_effects_def, empty_effects_def]
@@ -43,8 +43,9 @@ Theorem dse_fmp_no_clobber:
     loc.ml_size = SOME n /\ 0 < n ==>
     ~dse_inst_clobbers dfg bp sp loc inst
 Proof
-  strip_tac >> drule dse_fmp_write_location >>
-  disch_then (qspec_then `sp` assume_tac) >>
+  gen_tac >> strip_tac >>
+  `bp_get_write_location dfg bp inst sp = ml_empty` by
+    (irule dse_fmp_write_location >> simp[]) >>
   simp[dse_inst_clobbers_def, ml_empty_def, completely_contains_def]
 QED
 

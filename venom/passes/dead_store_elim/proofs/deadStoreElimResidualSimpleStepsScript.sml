@@ -45,7 +45,7 @@ Theorem dse_key_memory_reader_write_location:
     sp IN {AddrSp_Storage; AddrSp_Transient} ==>
     bp_get_write_location dfg bp inst sp = ml_empty
 Proof
-  simp[] >> strip_tac >>
+  simp[] >> rpt strip_tac >>
   simp[bp_get_write_location_def, is_raw_fmp_opcode_def,
        write_effects_def, empty_effects_def]
 QED
@@ -56,7 +56,9 @@ Theorem dse_key_memory_reader_no_clobber:
     sp IN {AddrSp_Storage; AddrSp_Transient} /\ loc.ml_size = SOME n /\ 0 < n ==>
     ~dse_inst_clobbers dfg bp sp loc inst
 Proof
-  strip_tac >> drule_all dse_key_memory_reader_write_location >> strip_tac >>
+  gen_tac >> strip_tac >>
+  `bp_get_write_location dfg bp inst sp = ml_empty` by
+    simp[dse_key_memory_reader_write_location] >>
   simp[dse_inst_clobbers_def, ml_empty_def, completely_contains_def]
 QED
 

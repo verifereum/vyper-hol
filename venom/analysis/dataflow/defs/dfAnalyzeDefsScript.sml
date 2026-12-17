@@ -162,14 +162,15 @@ Definition df_joined_val_with_def:
               else edge_transfer ctx nbr lbl value) neighbors in
     let base =
       (case edge_vals of [] => bottom | _ => FOLDL join bottom edge_vals) in
+    let input =
+      if NULL neighbors then
+        (case iteration.di_missing_neighbor of
+           NONE => base
+         | SOME missing => missing)
+      else base in
     case entry_val of
-      NONE =>
-        if NULL neighbors then
-          (case iteration.di_missing_neighbor of
-             NONE => base
-           | SOME missing => missing)
-        else base
-    | SOME (ev_lbl, v) => if lbl = ev_lbl then join v base else base
+      NONE => input
+    | SOME (ev_lbl, v) => if lbl = ev_lbl then join v base else input
 End
 
 Definition df_joined_val_def:

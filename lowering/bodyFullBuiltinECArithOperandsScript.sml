@@ -37,7 +37,7 @@ Proof
   conj_tac
   >- (irule ec_point_read_capacity >> metis_tac[]) >>
   qpat_x_assum `expr_val_at _ _ _ _ _ _ _ _ _` mp_tac >>
-  simp[expr_val_at_def, local_val_at_def, evaluate_type_def, is_word_type_def,
+  simp[expr_val_at_def, evaluate_type_def, is_word_type_def,
        type_slot_size_def, wordsTheory.dimword_def, ec_point_footprint] >>
   strip_tac
   >- (`expr_val_in_alloca cenv cx (expr_type e1) sa s1 es1 v1 x t` by
@@ -48,7 +48,7 @@ Proof
       conj_tac >- metis_tac[] >>
       qpat_assum `expr_val_in_alloca _ _ _ _ _ _ _ _ u`
         (mp_tac o MATCH_MP (SPEC_ALL expr_val_in_alloca_at)) >>
-      simp[expr_val_at_def, local_val_at_def, evaluate_type_def,
+      simp[expr_val_at_def, evaluate_type_def,
            is_word_type_def, type_slot_size_def, wordsTheory.dimword_def,
            ec_point_footprint]) >>
   conj_tac
@@ -64,12 +64,12 @@ Proof
       rpt strip_tac >>
       `dynarray_free (ArrayTV (BaseTV (UintT 256)) (Fixed 2))` by
         simp[dynarray_free_fixed, dynarray_free_base] >>
-      drule_all local_path_at_dynarray_apart_mods >>
-      simp[type_memory_size_def]) >>
+      drule_all local_val_at_dynarray_apart_mods >>
+      simp[ec_point_footprint] >> decide_tac) >>
   `local_region cenv es'.scopes u n b sz` by
     (irule local_region_frame_fwd >>
      qexistsl_tac [`t`, `s1`, `es1.scopes`] >> simp[] >> gvs[expr_post_def]) >>
-  simp[expr_val_at_def, local_val_at_def, evaluate_type_def, is_word_type_def,
+  simp[expr_val_at_def, evaluate_type_def, is_word_type_def,
        type_slot_size_def, wordsTheory.dimword_def, ec_point_footprint] >>
   disj2_tac >> qexistsl_tac [`n`, `b`, `sz`] >> simp[]
 QED

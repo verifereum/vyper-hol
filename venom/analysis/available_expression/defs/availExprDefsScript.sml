@@ -309,7 +309,8 @@ End
 (* ===== Top-level analysis via df_analyze ===== *)
 
 (* The worklist starts at entry and allows repeats.
-   A missing predecessor contributes the empty expression table. *)
+   A missing predecessor contributes the empty expression table.
+   The entry input stays empty even when entry has a predecessor. *)
 Definition avail_analyze_def:
   avail_analyze fn =
     let ctx = <| ac_dfg := dfg_build_function fn;
@@ -318,7 +319,8 @@ Definition avail_analyze_def:
                        di_overwrite := T;
                        di_entry_only := T |> in
     df_analyze_with iteration Forward NONE avail_meet_opt avail_transfer_opt
-      avail_edge_transfer ctx NONE fn
+      avail_edge_transfer ctx
+      (OPTION_MAP (λlbl. (lbl, SOME avail_empty)) (fn_entry_label fn)) fn
 End
 
 (* ===== Query API ===== *)

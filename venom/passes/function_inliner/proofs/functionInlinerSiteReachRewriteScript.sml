@@ -42,7 +42,7 @@ Theorem rewrite_param_effect[local]:
    i.inst_opcode = RETPC_PARAM /\ x = f.if_state.vs_return_pc_token /\
     retpc_var f.if_fn v /\ a = Lit 0w) /\
   (~retpc_var f.if_fn v ==>
-    inl_value_agree sites dyn
+    inl_value_agree_bounded sites dyn (w2n t.vs_fmp)
       (if w2n idx < LENGTH HP then EL (w2n idx) HP else NONE)
       (if w2n idx < LENGTH PG then EL (w2n idx) PG else NONE) {} x y) /\
   eval_operand a t = SOME y /\ step_inst fuel C' j t = OK tp ==>
@@ -274,6 +274,7 @@ End
 Theorem inl_reach_inline_entry:
   inl_site_layout C C' id ist ist' site /\
   inl_reach_aligned vs C C' lo D site s t w /\ w.rw_coframes = [] /\
+  inliner_headroom_at C s.rc_state /\
   s.rc_fn = site.site_caller /\ s.rc_state.vs_current_bb = site.site_block.bb_label /\
   s.rc_state.vs_inst_idx = site.site_index /\
   first_block_no_phi site.site_callee /\ fn_entry_label site.site_callee = SOME lbl /\
@@ -318,6 +319,18 @@ Proof
   `inl_reach_guarded vs C s'` by
     (simp[Abbr`s'`, inl_reach_clone_entry_def, inl_reach_guarded_def] >>
      irule guarded_frame_reachable_call >> metis_tac[]) >>
+  `~cut_safe_decode_stop s.rc_prov s.rc_taint s.rc_fn s.rc_state` by
+    (drule_then assume_tac guarded_frame_reachable_plain >>
+     drule inliner_nonwindow_checked_reach >>
+     simp[decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
+  `inliner_checked_reachable vs C s'.rc_stack s'.rc_params s'.rc_prov s'.rc_taint
+     s'.rc_fn s'.rc_inst s'.rc_state` by
+    (fs[inliner_checked_reachable_def] >>
+     simp[Abbr `s'`, inl_reach_clone_entry_def] >>
+     irule frame_reachable_while_call >>
+     qpat_assum `s.rc_fn = site.site_caller`
+       (PURE_ONCE_REWRITE_TAC o single o SYM) >> simp[] >> metis_tac[]) >>
   `inl_at_activation vs C' w'.rw_activation` by
     (fs[inl_at_activation_def] >> simp[Abbr`w'`, Abbr`t'`, inl_reach_clone_entry_witness_def,
       inl_at_activation_def] >> irule execution_prefix_block >> simp[] >>
@@ -335,7 +348,7 @@ Proof
       inl_reach_clone_entry_def, inl_reach_clone_entry_witness_def, inl_reach_active_def,
       inl_site_frame_position_def, inl_clone_pc_def, inl_saved_frame_def,
       inl_reach_shared_taint_def, inl_reach_mem_taint_def, inl_reach_frame_ghost_def,
-      jump_to_def, inl_available_def, lookup_var_def,
+      jump_to_def, inl_available_def, lookup_var_def, inl_reach_zero_offsets_def,
       inl_joint_geometry_push_owner] >>
   rpt conj_tac
   >- (irule occ_frame_reachable_call >> simp[] >> metis_tac[])
@@ -404,6 +417,31 @@ Proof
   metis_tac[combinTheory.I_THM]
 QED
 
+Triviality rewrite_copy_zero_offsets:
+  inl_reach_zero_offsets f G t /\
+  inl_reach_zero_offsets g G t /\
+  g.if_var = I /\ i.inst_outputs = [out] /\
+  (!v. v IN FDOM f.if_state.vs_vars ==> f.if_var v <> out) /\
+  p = update_var out x t ==>
+  inl_reach_zero_offsets f (step_prov PG G i p) (p with vs_inst_idx := k) /\
+  inl_reach_zero_offsets (inl_reach_copy_view 1 [out] g)
+    (step_prov PG G i p) (p with vs_inst_idx := k)
+Proof
+  simp[inl_reach_zero_offsets_def, inl_reach_copy_view_def, LET_THM,
+       lookup_var_def, FLOOKUP_DRESTRICT, step_prov_def, update_var_def] >>
+  strip_tac >> conj_tac
+  >- (rpt strip_tac >>
+      `f.if_var v <> out` by fs[FLOOKUP_DEF] >>
+      fs[set_prov_non_output, FLOOKUP_UPDATE] >>
+      qpat_assum `!v b0 b1 x. ~retpc_var f.if_fn v /\ _ ==> _` (qspecl_then [`v`,`b0`,`b1`,`x'`] mp_tac) >>
+      simp[]) >>
+  rpt strip_tac >>
+  `out <> v` by gvs[AllCaseEqs()] >>
+  fs[set_prov_non_output, FLOOKUP_UPDATE] >>
+  qpat_assum `!v b0 b1 x. ~retpc_var g.if_fn v /\ _ ==> _`
+    (qspecl_then [`v`,`b0`,`b1`,`x'`] mp_tac) >> simp[]
+QED
+
 (* The pre-return source cursor does not move while the target copies a word.
    The restricted caller and the unrestricted callee remain related to the
    new target.  Keep the resulting binding as well, for the return jump. *)
@@ -418,6 +456,8 @@ Theorem inl_reach_inline_return_microstep:
     [w.rw_frame; view] t.rc_state /\
   inl_reach_frame_ghost w.rw_sites w.rw_dyn w.rw_frame t.rc_prov t.rc_taint.t_var /\
   inl_reach_frame_ghost w.rw_sites w.rw_dyn view t.rc_prov t.rc_taint.t_var /\
+  inl_reach_zero_offsets w.rw_frame t.rc_prov t.rc_state /\
+  inl_reach_zero_offsets view t.rc_prov t.rc_state /\
   inl_reach_shared_taint s.rc_taint t.rc_taint /\
   inl_reach_mem_taint lo w.rw_sites w.rw_dyn s.rc_taint t.rc_taint /\
   inl_reach_active t /\ t.rc_inst.inst_opcode = ASSIGN /\
@@ -433,6 +473,8 @@ Theorem inl_reach_inline_return_microstep:
   inl_R lo D s.rc_taint w.rw_sites w.rw_dyn (inl_site_clone_ids site)
     [w.rw_frame; inl_reach_copy_view (SUC k) outs g] u.rc_state /\
   inl_reach_frame_ghost w.rw_sites w.rw_dyn w.rw_frame u.rc_prov u.rc_taint.t_var /\
+  inl_reach_zero_offsets w.rw_frame u.rc_prov u.rc_state /\
+  inl_reach_zero_offsets (inl_reach_copy_view (SUC k) outs g) u.rc_prov u.rc_state /\
   inl_reach_shared_taint s.rc_taint u.rc_taint /\
   inl_reach_mem_taint lo w.rw_sites w.rw_dyn s.rc_taint u.rc_taint /\
   FLOOKUP u.rc_state.vs_vars (EL k outs) = eval_operand a t.rc_state
@@ -453,6 +495,9 @@ Proof
    inl_reach_frame_ghost w.rw_sites w.rw_dyn (inl_reach_copy_view (SUC k) outs g)
      u.rc_prov u.rc_taint.t_var` by
     (drule_all rewrite_copy_ghost >> simp[]) >>
+  `inl_reach_zero_offsets w.rw_frame u.rc_prov u.rc_state /\
+   inl_reach_zero_offsets (inl_reach_copy_view (SUC k) outs g) u.rc_prov u.rc_state` by
+    (drule_all rewrite_copy_zero_offsets >> simp[]) >>
   `inl_scalar_opcode t.rc_inst.inst_opcode` by simp[inl_scalar_opcode_def] >>
   `step_inst_base t.rc_inst t.rc_state = OK p` by metis_tac[inl_scalar_base] >>
   drule_all inl_scalar_taint_fields >> disch_then (qspec_then `t.rc_taint` strip_assume_tac) >>
@@ -460,6 +505,8 @@ Proof
     (qpat_x_assum `inl_R _ _ _ _ _ _ _ u.rc_state` mp_tac >> simp[inl_R_def, LET_THM]) >>
   rpt conj_tac
   >- gvs[inl_reach_return_copy_def]
+  >- first_assum ACCEPT_TAC
+  >- first_assum ACCEPT_TAC
   >- first_assum ACCEPT_TAC
   >- first_assum ACCEPT_TAC
   >- gvs[inl_reach_shared_taint_def]
@@ -485,12 +532,15 @@ Theorem rewrite_param_operands[local]:
      s.rc_inst.inst_opcode = RETPC_PARAM /\ x = s.rc_state.vs_return_pc_token /\
       retpc_var s.rc_fn v /\ a = Lit 0w) /\
     (~retpc_var s.rc_fn v ==>
-      inl_value_agree w.rw_sites w.rw_dyn
+      inl_value_agree_bounded w.rw_sites w.rw_dyn (w2n t.rc_state.vs_fmp)
         (if w2n idx < LENGTH w.rw_occ_params then EL (w2n idx) w.rw_occ_params else NONE)
         (if w2n idx < LENGTH s.rc_params then EL (w2n idx) s.rc_params else NONE) {} x y) /\
     (!sp. inl_reach_prov w.rw_sites w.rw_dyn
       (occurrence_out w.rw_owner w.rw_occ_params w.rw_occ s.rc_inst sp)
       (out_prov s.rc_params s.rc_prov s.rc_inst sp) (op_prov t.rc_prov a)) /\
+    (!sp b c. occurrence_out w.rw_owner w.rw_occ_params w.rw_occ s.rc_inst sp = NONE /\
+       out_prov s.rc_params s.rc_prov s.rc_inst sp = SOME (b,0) /\
+       op_prov t.rc_prov a = SOME (c,0) ==> x - n2w b = y - n2w c) /\
     op_taint t.rc_taint a = {} /\ eval_operand a t.rc_state = SOME y
 Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
@@ -519,6 +569,7 @@ Proof
    g.if_var = I /\ w.rw_frame.if_var = STRCAT site.site_prefix /\
    active_inst s.rc_fn s.rc_inst s.rc_state /\ active_inst t.rc_fn t.rc_inst t.rc_state /\
    inl_vars_agree w.rw_sites w.rw_dyn g t.rc_state /\
+   inl_reach_zero_offsets g t.rc_prov t.rc_state /\
    inl_reach_frame_ghost w.rw_sites w.rw_dyn g t.rc_prov t.rc_taint.t_var` by
     (fs[inl_reach_aligned_def, inl_site_boundary_def, inl_site_frame_position_def,
         inl_saved_frame_def, inl_R_def, LET_THM, inl_reach_active_def] >> gvs[]) >>
@@ -552,7 +603,7 @@ Proof
         (drule tupleLoadPropsTheory.eval_operands_length >> simp[]) >>
       `eval_operand (EL k ops) cf.cf_state = SOME (EL k s.rc_state.vs_params)` by
         (irule tupleLoadPropsTheory.eval_operands_index >> simp[]) >>
-      `guarded_frame_reachable vs C (cf::stk) s.rc_params s.rc_prov s.rc_taint
+      `inliner_checked_reachable vs C (cf::stk) s.rc_params s.rc_prov s.rc_taint
            s.rc_fn s.rc_inst s.rc_state` by fs[inl_reach_aligned_def, inl_reach_guarded_def] >>
       `~stackPlanTypes$is_label_operand (EL k ops) /\
        (!u. EL k ops = Var u ==> ~retpc_var cf.cf_fn u) /\
@@ -562,10 +613,14 @@ Proof
                        `s.rc_state`,`stk`,`s.rc_taint`,`vs`] >>
          fs[inliner_guarded_site_inv_def]) >>
       `?y. eval_operand (EL k ops) t.rc_state = SOME y /\
-           inl_value_agree w.rw_sites w.rw_dyn
+           inl_value_agree_bounded w.rw_sites w.rw_dyn (w2n t.rc_state.vs_fmp)
              (op_prov ofr.of_prov (EL k ops)) (op_prov cf.cf_prov (EL k ops)) {} (EL k s.rc_state.vs_params) y /\
            inl_reach_prov w.rw_sites w.rw_dyn (op_prov ofr.of_prov (EL k ops))
              (op_prov cf.cf_prov (EL k ops)) (op_prov t.rc_prov (EL k ops)) /\
+           (!b c. op_prov ofr.of_prov (EL k ops) = NONE /\
+             op_prov cf.cf_prov (EL k ops) = SOME (b,0) /\
+             op_prov t.rc_prov (EL k ops) = SOME (c,0) ==>
+             EL k s.rc_state.vs_params - n2w b = y - n2w c) /\
            op_taint t.rc_taint (EL k ops) = {}` by
         (qpat_assum `inl_saved_frame g cf ofr` (strip_assume_tac o REWRITE_RULE[inl_saved_frame_def]) >>
          qpat_assum `g.if_occ = ofr.of_prov` (fn th => PURE_ONCE_REWRITE_TAC[GSYM th]) >>
@@ -609,6 +664,12 @@ Theorem inl_reach_inline_param_post:
       (occurrence_out w.rw_owner w.rw_occ_params w.rw_occ s.rc_inst sp)
       (out_prov s.rc_params s.rc_prov s.rc_inst sp)
       (out_prov t.rc_params t.rc_prov t.rc_inst tp) /\
+    (!out b c x. s.rc_inst.inst_outputs = [out] /\ ~retpc_var s.rc_fn out /\
+       occurrence_out w.rw_owner w.rw_occ_params w.rw_occ s.rc_inst sp = NONE /\
+       out_prov s.rc_params s.rc_prov s.rc_inst sp = SOME (b,0) /\
+       out_prov t.rc_params t.rc_prov t.rc_inst tp = SOME (c,0) /\
+       lookup_var out sp = SOME x ==>
+       ?y. lookup_var (w.rw_frame.if_var out) tp = SOME y /\ x - n2w b = y - n2w c) /\
     out_taint t.rc_taint t.rc_inst t.rc_state SUBSET out_taint s.rc_taint s.rc_inst s.rc_state /\
     inl_reach_shared_taint (step_taint s.rc_inst s.rc_state sp s.rc_taint)
       (step_taint t.rc_inst t.rc_state tp t.rc_taint) /\
@@ -651,6 +712,8 @@ Proof
    FDOM tp.vs_vars = FDOM t.rc_state.vs_vars UNION set t.rc_inst.inst_outputs` by
     (`t.rc_inst.inst_outputs = [w.rw_frame.if_var v]` by fs[inl_effect_outputs_def] >>
      simp[update_var_def, EXTENSION] >> metis_tac[]) >>
+  `lookup_var v sp = SOME x /\ lookup_var (w.rw_frame.if_var v) tp = SOME y` by
+    simp[lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
   qpat_x_assum `sp = update_var _ _ _` kall_tac >>
   qpat_x_assum `tp = update_var _ _ _` kall_tac >>
   `inl_scalar_opcode s.rc_inst.inst_opcode /\ inl_scalar_opcode t.rc_inst.inst_opcode` by
@@ -675,7 +738,8 @@ Proof
   qexistsl_tac [`sp`, `si`] >>
   qpat_x_assum `MEM s.rc_inst.inst_opcode _` mp_tac >> simp[] >> strip_tac >>
   fs[inliner_allocation_fits_def, is_terminator_def, inl_reach_shared_taint_def, inl_reach_mem_taint_def] >>
-  rpt conj_tac >> first_assum ACCEPT_TAC
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+  rpt gen_tac >> strip_tac >> gvs[] >> metis_tac[]
 QED
 
 Theorem inl_reach_return_copy_clean:
@@ -793,6 +857,7 @@ Theorem inl_reach_return_copy_opcode:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s first w /\ w.rw_coframes = [g] /\
+  inliner_headroom_at C s.rc_state /\
   s.rc_stack = cf::stk /\ MEM s.rc_inst.inst_opcode [RET;RETFMP] /\
   inl_reach_copy_steps C' k first t /\ k <= LENGTH cf.cf_inst.inst_outputs /\ inl_reach_active t ==>
   if k < LENGTH cf.cf_inst.inst_outputs then
@@ -817,6 +882,7 @@ Theorem inl_reach_return_jump_prefix:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s first w /\ w.rw_coframes = [g] /\
+  inliner_headroom_at C s.rc_state /\
   s.rc_stack = cf::stk /\ MEM s.rc_inst.inst_opcode [RET;RETFMP] /\
   inl_reach_copy_steps C' k first t /\ k <= LENGTH cf.cf_inst.inst_outputs /\
   inl_reach_active t /\ t.rc_inst.inst_opcode = JMP ==>
@@ -845,6 +911,7 @@ Theorem inl_reach_return_jump_edge:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s first w /\ w.rw_coframes = [g] /\
+  inliner_headroom_at C s.rc_state /\
   s.rc_stack = cf::stk /\ w.rw_occ_stack = ofr::U /\
   MEM s.rc_inst.inst_opcode [RET;RETFMP] /\
   inl_reach_copy_steps C' k first t /\ k <= LENGTH cf.cf_inst.inst_outputs /\
@@ -856,6 +923,11 @@ Theorem inl_reach_return_jump_edge:
     bind_outputs cf.cf_inst.inst_outputs ret.iret_values (merge_callee_state cf.cf_state s.rc_state) = SOME sp /\
     bind_outputs cf.cf_inst.inst_outputs ret.iret_values first.rc_state = SOME tp /\
     inl_reach_active (inl_reach_return_cursor s cf stk ti sp) /\ inl_reach_guarded vs C (inl_reach_return_cursor s cf stk ti sp) /\
+    inliner_checked_reachable vs C stk (inl_reach_return_cursor s cf stk ti sp).rc_params
+      (inl_reach_return_cursor s cf stk ti sp).rc_prov
+      (inl_reach_return_cursor s cf stk ti sp).rc_taint
+      (inl_reach_return_cursor s cf stk ti sp).rc_fn ti
+      (inl_reach_return_cursor s cf stk ti sp).rc_state /\
     occ_frame_reachable vs C stk (inl_reach_return_cursor s cf stk ti sp).rc_params (inl_reach_return_cursor s cf stk ti sp).rc_prov (inl_reach_return_cursor s cf stk ti sp).rc_taint (inl_reach_return_cursor s cf stk ti sp).rc_fn (inl_reach_return_cursor s cf stk ti sp).rc_inst
       (inl_reach_return_cursor s cf stk ti sp).rc_state w.rw_next ofr.of_owner U (DRESTRICT w.rw_births {id | FST id <> w.rw_owner}) ofr.of_params (DRESTRICT ofr.of_prov (COMPL (set cf.cf_inst.inst_outputs))) /\
     occurrence_annotation_ok (dyn_floor C vs) w.rw_next ofr.of_owner U (DRESTRICT w.rw_births {id | FST id <> w.rw_owner}) ofr.of_params (DRESTRICT ofr.of_prov (COMPL (set cf.cf_inst.inst_outputs)))
@@ -895,6 +967,7 @@ Theorem inl_reach_inline_return_jump:
   inl_site_layout C C' id ist ist' site /\ inliner_guarded_site_inv D C vs ist /\
   o1_run_state_ok vs /\ inliner_guarded_access lo C vs /\
   inl_reach_aligned vs C C' lo D site s first w /\
+  inliner_headroom_at C s.rc_state /\
   inl_reach_clone_snapshot vs C C' lo D site s first w (p,z,v) /\
   s.rc_stack = cf::stk /\ inl_reach_copy_steps C' k first t /\
   k <= LENGTH cf.cf_inst.inst_outputs /\ MEM s.rc_inst.inst_opcode [RET;RETFMP] /\
@@ -952,7 +1025,7 @@ Proof
    t.rc_state.vs_current_bb = site.site_block.bb_label /\ t.rc_state.vs_inst_idx = site.site_index` by
     gvs[inl_reach_aligned_def, inl_site_boundary_def, inl_site_frame_position_def,
         inl_caller_pc_def, inl_reach_active_def, LET_THM] >>
-  `post.vs_params = t.rc_state.vs_params` by
+  `post.vs_params = t.rc_state.vs_params /\ post.vs_fmp = t.rc_state.vs_fmp` by
     (qpat_assum `t.rc_fn = site.site_target`
        (fn th => rule_assum_tac (ONCE_REWRITE_RULE[th])) >>
      drule_all rewrite_entry_target >> strip_tac >> simp[jump_to_def]) >>

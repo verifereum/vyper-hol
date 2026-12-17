@@ -22,6 +22,7 @@ Ancestors
   functionInlinerContract venomWf finite_map pred_set frameRelocationPhi
   ptrPhiUpdate simplifyCfgFragments functionInlinerOrigin functionInlinerDefs
   functionInlinerWf arithmetic string indexedLists stackPlanTypes unitShapeDefs codegenRel
+  decodeAbortDefs functionInlinerDecodeHeadroom
 
 Theorem inl_site_context_lookup:
   !fns fns' ist'.
@@ -51,15 +52,17 @@ Proof
   metis_tac[]
 QED
 
-Theorem inl_site_fetch_nonphi:
+Triviality inl_site_fetch_fields:
   inline_one_site caller callee site_id ist = SOME (fn',ist') /\
   find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
   oEL b caller.fn_blocks = SOME source_bb /\
   p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
   ~MEM r (fn_labels caller) /\
   lookup_block lbl (SND (inline_call_site p r ist.is_next_inst_id caller callee b i)).fn_blocks =
-    SOME raw /\ get_instruction raw k = SOME inst /\ inst.inst_opcode <> PHI ==>
-  ?bb. lookup_block lbl fn'.fn_blocks = SOME bb /\ get_instruction bb k = SOME inst
+    SOME raw /\ get_instruction raw k = SOME inst ==>
+  ?bb j. lookup_block lbl fn'.fn_blocks = SOME bb /\ get_instruction bb k = SOME j /\
+    j.inst_opcode = inst.inst_opcode /\ j.inst_outputs = inst.inst_outputs /\
+    (inst.inst_opcode <> PHI ==> j = inst)
 Proof
   strip_tac >>
   `lookup_block r (SND (inline_call_site p r ist.is_next_inst_id caller callee b i)).fn_blocks =
@@ -70,7 +73,21 @@ Proof
   simp[inline_one_site_def, pairTheory.UNCURRY, inline_fix_phis_lookup] >>
   strip_tac >> gvs[inline_fix_phis_lookup] >>
   fs[get_instruction_def, AllCaseEqs()] >>
-  IF_CASES_TAC >> simp[EL_MAP]
+  IF_CASES_TAC >> simp[EL_MAP, cfgTransformTheory.subst_label_inst_def, COND_RAND] >>
+  rw[]
+QED
+
+Theorem inl_site_fetch_nonphi:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+  oEL b caller.fn_blocks = SOME source_bb /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM r (fn_labels caller) /\
+  lookup_block lbl (SND (inline_call_site p r ist.is_next_inst_id caller callee b i)).fn_blocks =
+    SOME raw /\ get_instruction raw k = SOME inst /\ inst.inst_opcode <> PHI ==>
+  ?bb. lookup_block lbl fn'.fn_blocks = SOME bb /\ get_instruction bb k = SOME inst
+Proof
+  strip_tac >> drule_all inl_site_fetch_fields >> simp[] >> metis_tac[]
 QED
 
 Triviality inl_site_raw_call_block:
@@ -97,16 +114,18 @@ Proof
   strip_tac >> fs[]
 QED
 
-Theorem inl_site_caller_fetch:
+Triviality inl_site_caller_fields:
   inline_one_site caller callee site_id ist = SOME (fn',ist') /\
   find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
   oEL b caller.fn_blocks = SOME source /\ ALL_DISTINCT (fn_labels caller) /\
   p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
   ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
   lookup_block l caller.fn_blocks = SOME bb /\ get_instruction bb k = SOME inst /\
-  inst.inst_opcode <> PHI /\ (l = source.bb_label ==> k <> i) ==>
-  ?tb. lookup_block (if ((l = source.bb_label /\ i < k)) then r else l) fn'.fn_blocks = SOME tb /\
-       get_instruction tb (if ((l = source.bb_label /\ i < k)) then k - SUC i else k) = SOME inst
+  (l = source.bb_label ==> k <> i) ==>
+  ?tb j. lookup_block (if ((l = source.bb_label /\ i < k)) then r else l) fn'.fn_blocks = SOME tb /\
+       get_instruction tb (if ((l = source.bb_label /\ i < k)) then k - SUC i else k) = SOME j /\
+       j.inst_opcode = inst.inst_opcode /\ j.inst_outputs = inst.inst_outputs /\
+       (inst.inst_opcode <> PHI ==> j = inst)
 Proof
   simp_tac (srw_ss()) [LET_THM] >> strip_tac >>
   Cases_on `l = source.bb_label`
@@ -124,7 +143,7 @@ Proof
           `get_instruction ret (k - SUC i) = SOME inst` by
             (`k - SUC i < LENGTH source.bb_instructions - SUC i /\ SUC i + (k - SUC i) = k`
                by decide_tac >> simp[Abbr`ret`, get_instruction_def, EL_DROP]) >>
-          irule inl_site_fetch_nonphi >> metis_tac[]) >>
+          irule inl_site_fetch_fields >> metis_tac[]) >>
       simp_tac (srw_ss()) [ASSUME ``l = source.bb_label``, ASSUME ``~(i < k)``] >>
       qabbrev_tac `raw = source with bb_instructions := TAKE i source.bb_instructions ++
         [<|inst_id := ist.is_next_inst_id; inst_opcode := JMP;
@@ -135,11 +154,25 @@ Proof
       `k < i` by (res_tac >> decide_tac) >>
       `get_instruction raw k = SOME inst` by
         simp[Abbr`raw`, get_instruction_def, LENGTH_TAKE_EQ, EL_APPEND1, EL_TAKE] >>
-      irule inl_site_fetch_nonphi >> metis_tac[]) >>
+      irule inl_site_fetch_fields >> metis_tac[]) >>
   simp_tac (srw_ss()) [ASSUME ``l <> source.bb_label``] >>
   drule_all inline_call_site_lookup_other >>
   disch_then (qspecl_then [`r`, `p`, `ist.is_next_inst_id`, `i`, `callee`] assume_tac) >>
-  irule inl_site_fetch_nonphi >> metis_tac[]
+  irule inl_site_fetch_fields >> metis_tac[]
+QED
+
+Theorem inl_site_caller_fetch:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+  oEL b caller.fn_blocks = SOME source /\ ALL_DISTINCT (fn_labels caller) /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
+  lookup_block l caller.fn_blocks = SOME bb /\ get_instruction bb k = SOME inst /\
+  inst.inst_opcode <> PHI /\ (l = source.bb_label ==> k <> i) ==>
+  ?tb. lookup_block (if ((l = source.bb_label /\ i < k)) then r else l) fn'.fn_blocks = SOME tb /\
+       get_instruction tb (if ((l = source.bb_label /\ i < k)) then k - SUC i else k) = SOME inst
+Proof
+  strip_tac >> drule_all inl_site_caller_fields >> simp[] >> metis_tac[]
 QED
 
 Theorem inl_site_invoke_fetch:
@@ -462,6 +495,44 @@ Proof
   fs[Abbr`tn`] >> metis_tac[execution_prefix_next]
 QED
 
+Triviality inl_site_clone_fields:
+  inline_one_site caller callee site_id ist = SOME (fn',ist') /\
+  find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
+  oEL b caller.fn_blocks = SOME source /\ wf_function caller /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM r (fn_labels caller) /\ i < LENGTH source.bb_instructions /\
+  (EL i source.bb_instructions).inst_opcode = INVOKE /\
+  lookup_block lbl callee.fn_blocks = SOME cb /\ bb_well_formed cb /\
+  ~MEM (STRCAT p lbl) (fn_labels caller) /\ STRCAT p lbl <> r /\
+  get_instruction cb k = SOME inst /\
+  inst.inst_opcode <> RET /\ inst.inst_opcode <> RETFMP ==>
+  ?tb j. lookup_block (STRCAT p lbl) fn'.fn_blocks = SOME tb /\
+         get_instruction tb k = SOME j /\
+         j.inst_outputs = MAP (STRCAT p) inst.inst_outputs /\
+         (j.inst_opcode = INVOKE <=> inst.inst_opcode = INVOKE) /\
+         (~is_param_opcode inst.inst_opcode ==>
+          inline_inst_fields j = inline_inst_fields (clone_instruction p (fn_labels callee) inst))
+Proof
+  strip_tac >>
+  mp_tac (SPEC_ALL inl_site_clone_rewrite) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  `(clone_instruction p (fn_labels callee) inst).inst_opcode = inst.inst_opcode` by
+    simp[clone_instruction_def] >>
+  qabbrev_tac `args = rotate_invoke_ops (EL i source.bb_instructions).inst_operands` >>
+  qabbrev_tac `idx = SND (rewrite_inline_insts args (EL i source.bb_instructions).inst_outputs r
+    (MAP (clone_instruction p (fn_labels callee)) (TAKE k cb.bb_instructions)) 0)` >>
+  Cases_on `is_param_opcode inst.inst_opcode` >>
+  Cases_on `idx < LENGTH args` >>
+  asm_simp_tac (srw_ss()) [LET_THM, rewrite_inline_inst_def] >>
+  (clone_rewrite_drop_tac >>
+   drule get_instruction_drop >> strip_tac >>
+   qexistsl_tac [`tb`, `h`] >>
+   fs[inline_inst_fields_def, clone_instruction_def] >>
+   RULE_ASSUM_TAC (CONV_RULE (DEPTH_CONV ETA_CONV)) >>
+   simp[] >>
+   disch_tac >> spose_not_then assume_tac >> fs[is_param_opcode_def])
+QED
+
 Theorem inl_site_clone_inst:
   inline_one_site caller callee site_id ist = SOME (fn',ist') /\
   find_invoke_site callee.fn_name site_id caller.fn_blocks 0 = SOME (b,i) /\
@@ -477,17 +548,7 @@ Theorem inl_site_clone_inst:
          get_instruction tb k = SOME j /\
          inline_inst_fields j = inline_inst_fields (clone_instruction p (fn_labels callee) inst)
 Proof
-  strip_tac >>
-  mp_tac (SPEC_ALL inl_site_clone_rewrite) >>
-  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `(clone_instruction p (fn_labels callee) inst).inst_opcode = inst.inst_opcode` by
-    simp[clone_instruction_def] >>
-  simp_tac (srw_ss()) [LET_THM, rewrite_inline_inst_def,
-    ASSUME ``(clone_instruction p (fn_labels callee) inst).inst_opcode = inst.inst_opcode``,
-    ASSUME ``~is_param_opcode inst.inst_opcode``,
-    ASSUME ``inst.inst_opcode <> RET``, ASSUME ``inst.inst_opcode <> RETFMP``] >>
-  clone_rewrite_drop_tac >>
-  qexistsl_tac [`tb`, `h`] >> metis_tac[get_instruction_drop]
+  strip_tac >> drule_all inl_site_clone_fields >> metis_tac[]
 QED
 
 Theorem inl_site_clone_param:
@@ -1320,7 +1381,7 @@ Theorem inl_eval_caller_phi:
   eval_one_phi f.if_state phi = SOME (v,x) ==>
   ?y. eval_one_phi t target = SOME (f.if_var v,y) /\
       (~retpc_var f.if_fn v ==>
-       inl_value_agree sites dyn (phi_prov f.if_state.vs_prev_bb f.if_occ phi)
+       inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (phi_prov f.if_state.vs_prev_bb f.if_occ phi)
          (phi_prov f.if_state.vs_prev_bb f.if_prov phi)
          (phi_taint f.if_state.vs_prev_bb (tn with t_var := f.if_tvar) phi) x y)
 Proof
@@ -1372,7 +1433,7 @@ Theorem inl_eval_clone_phi:
   eval_one_phi f.if_state phi = SOME (v,x) ==>
   ?y. eval_one_phi t target = SOME (f.if_var v,y) /\
       (~retpc_var f.if_fn v ==>
-       inl_value_agree sites dyn (phi_prov f.if_state.vs_prev_bb f.if_occ phi)
+       inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (phi_prov f.if_state.vs_prev_bb f.if_occ phi)
          (phi_prov f.if_state.vs_prev_bb f.if_prov phi)
          (phi_taint f.if_state.vs_prev_bb (tn with t_var := f.if_tvar) phi) x y)
 Proof
@@ -1402,7 +1463,7 @@ Theorem inl_parallel_phis:
       (i.inst_opcode = PHI ==> !v x. eval_one_phi f.if_state i = SOME (v,x) ==>
         ?y. eval_one_phi t j = SOME (f.if_var v,y) /\
           (~retpc_var f.if_fn v ==>
-            inl_value_agree sites dyn (phi_prov f.if_state.vs_prev_bb f.if_occ i)
+            inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (phi_prov f.if_state.vs_prev_bb f.if_occ i)
               (phi_prov f.if_state.vs_prev_bb f.if_prov i)
               (phi_taint f.if_state.vs_prev_bb (tn with t_var := f.if_tvar) i) x y)))
       instrs tinstrs ==>
@@ -1423,6 +1484,9 @@ Proof
   qpat_x_assum `!tt. _ ==> ?target. _` (qspec_then `t'` mp_tac) >>
   impl_tac >- (simp[] >> metis_tac[]) >>
   disch_then (qx_choose_then `target` strip_assume_tac) >>
+  `target.vs_fmp = t.vs_fmp` by
+    (drule eval_phis_only_updates_vs_vars >>
+     disch_then (mp_tac o Q.AP_TERM `\s. s.vs_fmp`) >> simp[]) >>
   qexists_tac `update_var (f.if_var dest) y target` >>
   simp[] >>
   qmatch_goalsub_abbrev_tac `inl_R _ _ _ _ _ _ (next::rest) _` >>
@@ -1453,7 +1517,7 @@ Triviality inl_mapped_phis:
     eval_one_phi f.if_state i = SOME (v,x) ==>
     ?y. eval_one_phi t j = SOME (f.if_var v,y) /\
         (~retpc_var f.if_fn v ==>
-         inl_value_agree sites dyn (phi_prov f.if_state.vs_prev_bb f.if_occ i)
+         inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (phi_prov f.if_state.vs_prev_bb f.if_occ i)
            (phi_prov f.if_state.vs_prev_bb f.if_prov i)
            (phi_taint f.if_state.vs_prev_bb (tn with t_var := f.if_tvar) i) x y)) /\
   MAP inline_inst_fields (TAKE (phi_prefix_length tinstrs) tinstrs) =
@@ -1699,26 +1763,29 @@ Proof
 QED
 
 Definition inl_param_values_def:
-  inl_param_values sites dyn HP PG src dst <=>
+  inl_param_values sites dyn bound HP PG src dst <=>
     LENGTH src = LENGTH dst /\
     !k. k < LENGTH src ==>
-      inl_value_agree sites dyn
+      inl_value_agree_bounded sites dyn bound
         (if k < LENGTH HP then EL k HP else NONE)
         (if k < LENGTH PG then EL k PG else NONE)
         {} (EL k src) (EL k dst)
 End
 
 Theorem inl_param_values_extend_maps:
-  inl_param_values sites dyn HP PG ps qs /\ sites SUBMAP sites' /\ dyn SUBMAP dyn' ==>
-  inl_param_values sites' dyn' HP PG ps qs
+  inl_param_values sites dyn bound HP PG ps qs /\ sites SUBMAP sites' /\ dyn SUBMAP dyn' /\
+  bound <= bound' ==>
+  inl_param_values sites' dyn' bound' HP PG ps qs
 Proof
   simp[inl_param_values_def] >> strip_tac >>
   rpt strip_tac >> first_x_assum (qspec_then `k` mp_tac) >>
   simp[] >>
-  qmatch_goalsub_abbrev_tac `inl_value_agree sites dyn hp pg _ _ _` >>
-  Cases_on `hp` >- (Cases_on `pg` >> simp[inl_value_agree_def, pairTheory.UNCURRY] >>
-    PairCases_on `x` >> simp[inl_value_agree_def] >> metis_tac[SUBMAP_FLOOKUP_EQN]) >>
-  simp[inl_value_agree_def, ld_value_agree_def] >> metis_tac[SUBMAP_FLOOKUP_EQN]
+  qmatch_goalsub_abbrev_tac `inl_value_agree_bounded sites dyn bound hp pg _ _ _` >>
+  Cases_on `hp` >- (Cases_on `pg` >> simp[inl_value_agree_bounded_def, inl_value_agree_def, pairTheory.UNCURRY] >>
+    PairCases_on `x` >> Cases_on `x1 = 0` >>
+    simp[inl_value_agree_bounded_def, inl_value_agree_def] >>
+    metis_tac[SUBMAP_FLOOKUP_EQN, LESS_EQ_TRANS]) >>
+  simp[inl_value_agree_bounded_def, inl_value_agree_def, ld_value_agree_def] >> metis_tac[SUBMAP_FLOOKUP_EQN]
 QED
 
 Theorem inl_retained_param_step:
@@ -1727,7 +1794,7 @@ Theorem inl_retained_param_step:
   i.inst_operands = [Lit idx] /\ j.inst_operands = [Lit idx] /\
   i.inst_outputs = [v] /\
   (i.inst_opcode = PARAM /\
-     inl_param_values sites dyn HP PG f.if_state.vs_params t.vs_params \/
+     inl_param_values sites dyn (w2n t.vs_fmp) HP PG f.if_state.vs_params t.vs_params \/
    i.inst_opcode = RETPC_PARAM /\ retpc_var f.if_fn v) /\
   step_inst_base i f.if_state = OK s' ==>
   inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK s')
@@ -2023,6 +2090,34 @@ Proof
   simp[FUN_EQ_THM] >> Cases >> simp[inl_map_operand_def]
 QED
 
+Theorem inl_eval_mapped_operand_vars_bounded:
+  inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels /\
+  f.if_tvar = tn.t_var /\ (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
+  eval_operand op f.if_state = SOME x ==>
+  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+      inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (op_prov f.if_occ op) (op_prov f.if_prov op)
+        (op_taint tn op) x y
+Proof
+  strip_tac >>
+  drule_all inl_eval_operand_bounded >> disch_then (qspec_then `tn` mp_tac) >>
+  `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
+  simp[inl_map_operand_case]
+QED
+
+Theorem inl_eval_mapped_operand_bounded:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\
+  f.if_tvar = tn.t_var /\ (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
+  eval_operand op f.if_state = SOME x ==>
+  ?y. eval_operand (inl_map_operand f.if_var op) t = SOME y /\
+      inl_value_agree_bounded sites dyn (w2n t.vs_fmp) (op_prov f.if_occ op) (op_prov f.if_prov op)
+        (op_taint tn op) x y
+Proof
+  strip_tac >>
+  `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
+    (drule inl_R_vars_labels >> simp[]) >>
+  drule_all inl_eval_mapped_operand_vars_bounded >> simp[]
+QED
+
 Theorem inl_eval_mapped_operand_vars:
   inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels /\
   f.if_tvar = tn.t_var /\ (!v. op = Var v ==> ~retpc_var f.if_fn v) /\
@@ -2031,10 +2126,8 @@ Theorem inl_eval_mapped_operand_vars:
       inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
         (op_taint tn op) x y
 Proof
-  strip_tac >>
-  drule_all inl_eval_operand >> disch_then (qspec_then `tn` mp_tac) >>
-  `(tn with t_var := f.if_tvar) = tn` by simp[taint_component_equality] >>
-  simp[inl_map_operand_case]
+  strip_tac >> drule_all inl_eval_mapped_operand_vars_bounded >>
+  metis_tac[inl_value_agree_bounded_imp]
 QED
 
 Theorem inl_eval_mapped_operand:
@@ -2045,10 +2138,8 @@ Theorem inl_eval_mapped_operand:
       inl_value_agree sites dyn (op_prov f.if_occ op) (op_prov f.if_prov op)
         (op_taint tn op) x y
 Proof
-  strip_tac >>
-  `inl_vars_agree sites dyn f t /\ f.if_state.vs_labels = t.vs_labels` by
-    (drule inl_R_vars_labels >> simp[]) >>
-  drule_all inl_eval_mapped_operand_vars >> simp[]
+  strip_tac >> drule_all inl_eval_mapped_operand_bounded >>
+  metis_tac[inl_value_agree_bounded_imp]
 QED
 
 Theorem inl_mapped_regular_operand:
@@ -2062,22 +2153,6 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `!v. ~retpc_use_ok i v` by fs[retpc_use_ok_def] >>
   irule inl_eval_mapped_operand >> simp[] >> metis_tac[ld_active_operand_non_retpc]
-QED
-
-Theorem inl_call_argument_value:
-  inl_vars_agree sites dyn g t /\ g.if_var = I /\ ~is_label_operand op /\
-  (!u. op = Var u ==> ~retpc_var g.if_fn u) /\
-  op_taint (entry_taint with t_var := g.if_tvar) op = {} /\
-  eval_operand op g.if_state = SOME x ==>
-  ?y. eval_operand op t = SOME y /\
-      inl_value_agree sites dyn (op_prov g.if_occ op) (op_prov g.if_prov op) {} x y
-Proof
-  Cases_on `op` >> simp[eval_operand_def, is_label_operand_def, op_prov_def]
-  >- simp[inl_value_agree_def, word_agree_except_def] >>
-  strip_tac >> qpat_x_assum `inl_vars_agree _ _ _ _`
-    (mp_tac o REWRITE_RULE[inl_vars_agree_def]) >>
-  rename1 `lookup_var u g.if_state = SOME x` >>
-  disch_then (qspecl_then [`u`,`x`] mp_tac) >> fs[op_taint_def]
 QED
 
 Definition inl_operands_mapped_def:
@@ -2271,19 +2346,82 @@ Proof
   simp[Once EQ_SYM_EQ]
 QED
 
-Triviality inl_revert_forward_source_next:
-  inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
-  (!ret post. step_inst_base inst s <> IntRet ret post) /\
-  joint_transition C (JointConfig stk PG G tn fn inst s oms om hs h) ev q' ==>
-  ?inst' post oms' om' hs' h'.
-    step_inst_base inst s = OK post /\
-    active_inst fn inst' (post with vs_inst_idx := SUC s.vs_inst_idx) /\
-    q' = JointConfig stk PG (step_prov PG G inst post)
-      (step_taint inst s post tn) fn inst' (post with vs_inst_idx := SUC s.vs_inst_idx)
-      oms' om' hs' h'
+Theorem inl_decoration_base_exit:
+  decoration_finish C r (JointConfig stk PG G tn fn i s oms om hs h) /\
+  ~s.vs_halted /\ ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) ==>
+  i.inst_opcode <> INVOKE /\ step_inst_base i s = r
 Proof
-  simp[Once joint_transition_cases] >> rpt strip_tac >>
-  gvs[step_inst_non_invoke] >> metis_tac[]
+  simp[decoration_finish_def, local_pending_def, finite_step_iff] >>
+  rpt strip_tac >> gvs[step_inst_non_invoke] >>
+  metis_tac[step_inst_base_OK_preserves_halted]
+QED
+
+Theorem inl_straight_segment_result:
+  (!i s. P s /\ get_instruction bb s.vs_inst_idx = SOME i ==>
+    i.inst_opcode <> INVOKE /\
+    (!ret post. step_inst_base i s <> IntRet ret post) /\
+    (!post. step_inst_base i s = OK post ==>
+      ~is_terminator i.inst_opcode /\ post.vs_current_bb = s.vs_current_bb /\
+      P (post with vs_inst_idx := SUC s.vs_inst_idx))) ==>
+  !w q. joint_segment C q w qe /\ decoration_finish C r qe /\
+    ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) /\
+    (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+      active_inst fn i s /\ ALL_DISTINCT (fn_labels fn) /\
+      lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\ P s /\ ~s.vs_halted) ==>
+    case q of JointConfig stk PG G tn fn i s oms om hs h => exec_block 0 C bb s = r
+Proof
+  disch_tac >> Induct
+  >- (qx_gen_tac `q` >> Cases_on `q` >> simp[joint_segment_def] >>
+      disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+      qpat_x_assum `qe = JointConfig _ _ _ _ _ _ _ _ _ _ _` SUBST_ALL_TAC >>
+      drule_all inl_decoration_base_exit >> strip_tac >>
+      `get_instruction bb v.vs_inst_idx = SOME i0` by
+        metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+      simp[Once exec_block_def, step_inst_non_invoke] >>
+      qpat_assum `(?post. r = Halt post) \/ _` strip_assume_tac >> gvs[]) >>
+  qx_gen_tac `edge` >> PairCases_on `edge` >>
+  qx_gen_tac `q` >> namedCases_on `q` ["stk PG G tn fn i s oms om hs hist"] >>
+  simp[joint_segment_def] >> disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `get_instruction bb s.vs_inst_idx = SOME i` by
+    metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
+  qpat_assum `!i s. P s /\ get_instruction bb s.vs_inst_idx = SOME i ==> _`
+    (qspecl_then [`i`,`s`] mp_tac) >>
+  impl_tac >- asm_rewrite_tac[] >> strip_tac >>
+  mp_tac (Q.INST [`inst` |-> `i`, `h` |-> `hist`, `ev` |-> `edge0`,
+    `q` |-> `edge1`] joint_transition_straight) >>
+  impl_tac >- (asm_rewrite_tac[] >> metis_tac[]) >> strip_tac >>
+  qpat_x_assum `edge0 = SOME _` SUBST_ALL_TAC >>
+  qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
+  simp_tac bool_ss [joint_transition_ordinary] >> strip_tac >>
+  `step_inst_base i s = OK post` by metis_tac[step_inst_non_invoke] >>
+  `post.vs_current_bb = s.vs_current_bb /\ ~post.vs_halted /\
+    P (post with vs_inst_idx := SUC s.vs_inst_idx)` by
+    metis_tac[step_inst_base_OK_preserves_halted] >>
+  qpat_x_assum `edge1 = JointConfig _ _ _ _ _ _ _ _ _ _ _` SUBST_ALL_TAC >>
+  first_x_assum (drule_at (Pat `joint_segment _ _ _ _`)) >>
+  simp[] >> strip_tac >> simp[Once exec_block_def, step_inst_non_invoke] >>
+  metis_tac[]
+QED
+
+Triviality inl_revert_forward_window_step:
+  (?mid rev tail. DROP s.vs_inst_idx bb.bb_instructions = mid ++ rev::tail /\
+    EVERY (\j. MEM j.inst_opcode [ASSIGN; RETURNDATACOPY]) mid /\
+    rev.inst_opcode = REVERT) /\ get_instruction bb s.vs_inst_idx = SOME i ==>
+  i.inst_opcode <> INVOKE /\
+  (!ret post. step_inst_base i s <> IntRet ret post) /\
+  (!post. step_inst_base i s = OK post ==>
+    ~is_terminator i.inst_opcode /\ post.vs_current_bb = s.vs_current_bb /\
+    ?mid rev tail. DROP (SUC s.vs_inst_idx) bb.bb_instructions = mid ++ rev::tail /\
+      EVERY (\j. MEM j.inst_opcode [ASSIGN; RETURNDATACOPY]) mid /\
+      rev.inst_opcode = REVERT)
+Proof
+  strip_tac >> Cases_on `mid` >> gvs[EVERY_DEF]
+  >- (`i = rev` by metis_tac[get_instruction_drop, optionTheory.SOME_11] >>
+      gvs[step_inst_base_opcode_eqs, AllCaseEqs()]) >>
+  rename1 `EVERY _ rest` >>
+  drule_all get_instruction_drop >> strip_tac >>
+  rpt strip_tac >> gvs[is_terminator_def, step_inst_base_opcode_eqs, AllCaseEqs(),
+    update_var_def, write_memory_with_expansion_def, write_memory_def] >> metis_tac[]
 QED
 
 Theorem inl_revert_forward_source:
@@ -2298,61 +2436,24 @@ Theorem inl_revert_forward_source:
     ((?post. r = Halt post) \/ (?tag post. r = Abort tag post)) ==>
     exec_block 0 C bb s = r
 Proof
-  Induct
-  >- (simp[joint_segment_def] >> rpt gen_tac >> strip_tac >>
-      rpt gen_tac >> disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-      qpat_x_assum `decoration_finish _ _ _` mp_tac >>
-      simp[decoration_finish_def, local_pending_def, finite_step_iff] >>
-      `get_instruction bb s.vs_inst_idx = SOME inst` by
-        metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
-      `inst.inst_opcode <> INVOKE` by
-        (Cases_on `mid` >> gvs[EVERY_DEF] >>
-         drule_all get_instruction_drop >> simp[]) >>
-      simp[step_inst_non_invoke] >> strip_tac
-      >- (qpat_x_assum `(?post. r = Halt post) \/ _` strip_assume_tac >>
-          simp[Once exec_block_def, step_inst_non_invoke]) >>
-      metis_tac[step_inst_base_OK_preserves_halted]) >>
-  Cases_on `h` >> simp[joint_segment_def] >>
-  rpt gen_tac >> disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  rpt gen_tac >> disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
-  qpat_x_assum `_ = JointConfig _ _ _ _ _ _ _ _ _ _ _` SUBST_ALL_TAC >>
-  `get_instruction bb s.vs_inst_idx = SOME inst` by
-    metis_tac[active_inst_block_lookup, optionTheory.SOME_11] >>
-  Cases_on `mid`
-  >- (`inst = rev` by metis_tac[APPEND, get_instruction_drop, optionTheory.SOME_11] >>
-      qpat_x_assum `joint_transition _ _ _ _` mp_tac >>
-      simp[Once joint_transition_cases] >> rpt strip_tac >>
-      gvs[step_inst_non_invoke, step_inst_base_opcode_eqs, is_terminator_def, AllCaseEqs()]) >>
-  rename1 `EVERY _ (cur::more)` >>
-  `inst = cur` by
-    (qpat_assum `DROP s.vs_inst_idx _ = _`
-       (mp_tac o SIMP_RULE (srw_ss()) []) >>
-     metis_tac[get_instruction_drop, optionTheory.SOME_11]) >>
-  `inst.inst_opcode <> INVOKE /\ ~is_terminator inst.inst_opcode /\
-   (!ret post. step_inst_base inst s <> IntRet ret post)` by
-    gvs[is_terminator_def, step_inst_base_opcode_eqs, AllCaseEqs()] >>
-  drule_all inl_revert_forward_source_next >> strip_tac >>
-  rename1 `step_inst_base inst s = OK post` >>
-  qabbrev_tac `s' = post with vs_inst_idx := SUC s.vs_inst_idx` >>
-  `s'.vs_current_bb = s.vs_current_bb /\ ~s'.vs_halted` by
-    (simp[Abbr`s'`] >> conj_tac
-     >- (fs[] >> gvs[step_inst_base_opcode_eqs, AllCaseEqs(), update_var_def,
-          write_memory_with_expansion_def, write_memory_def]) >>
-     metis_tac[step_inst_base_OK_preserves_halted]) >>
-  `DROP s'.vs_inst_idx bb.bb_instructions = more ++ rev::tail` by
-    (simp_tac (srw_ss()) [Abbr`s'`] >>
-     qpat_assum `DROP s.vs_inst_idx _ = _`
-       (ACCEPT_TAC o CONJUNCT2 o MATCH_MP get_instruction_drop o SIMP_RULE (srw_ss()) [])) >>
-  `active_inst fn inst' s'` by simp[Abbr`s'`] >>
-  `exec_block 0 C bb s' = r` by
-    (first_x_assum (drule_at (Pat `joint_segment _ _ _ _`)) >>
-     disch_then drule >>
-     disch_then (qspecl_then
-      [`stk`, `PG`, `step_prov PG G inst post`, `step_taint inst s post tn`, `fn`, `inst'`,
-       `s'`, `oms'`, `om'`, `hs'`, `h'`, `bb`, `more`, `rev`, `tail`] mp_tac) >>
-     fs[]) >>
-  qpat_x_assum `inst = cur` SUBST_ALL_TAC >>
-  simp[Once exec_block_def, step_inst_non_invoke, Abbr`s'`]
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (BETA_RULE (Q.INST [`P` |-> `\s:venom_state.
+    ?mid rev tail. DROP s.vs_inst_idx bb.bb_instructions = mid ++ rev::tail /\
+      EVERY (\j. MEM j.inst_opcode [ASSIGN; RETURNDATACOPY]) mid /\
+      rev.inst_opcode = REVERT`] inl_straight_segment_result)) >>
+  impl_tac
+  >- (simp_tac bool_ss [venom_state_accfupds, combinTheory.K_THM] >>
+      metis_tac[inl_revert_forward_window_step]) >>
+  disch_then (qspecl_then [`w`, `JointConfig stk PG G tn fn inst s oms om hs h`] mp_tac) >>
+  qpat_x_assum `q = JointConfig _ _ _ _ _ _ _ _ _ _ _` SUBST_ALL_TAC >>
+  simp_tac bool_ss [joint_config_case_def] >>
+  impl_tac
+  >- (rpt (conj_tac >- first_assum ACCEPT_TAC) >> conj_tac
+      >- (qexistsl_tac [`mid`, `rev`, `tail`] >>
+          rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
 Triviality inl_resolve_mapped:
@@ -2645,6 +2746,21 @@ Definition inl_site_frame_position_def:
     inl_clone_pc site.site_prefix f.if_state a.ia_state)
 End
 
+Definition inl_frame_projection_def:
+  inl_frame_projection discarded (f:inl_frame) s G H tv <=>
+    f.if_state = s /\
+    f.if_prov = DRESTRICT G (COMPL discarded) /\
+    f.if_occ = DRESTRICT H (COMPL discarded) /\
+    f.if_tvar = inl_decode_mask_tvar discarded s tv
+End
+
+Definition inl_saved_frame_projected_def:
+  inl_saved_frame_projected discarded f cf ofr <=>
+    f.if_fn = cf.cf_fn /\ f.if_owner = ofr.of_owner /\
+    inl_frame_projection (discarded ofr.of_owner)
+      f cf.cf_state cf.cf_prov ofr.of_prov cf.cf_tvar
+End
+
 Definition inl_saved_frame_def:
   inl_saved_frame f cf ofr <=>
     f.if_fn = cf.cf_fn /\ f.if_state = cf.cf_state /\ f.if_owner = ofr.of_owner /\
@@ -2658,6 +2774,24 @@ Definition inl_target_call_def:
       lookup_function name C.ctx_functions = SOME b.ia_fn /\
       eval_operands ops a.ia_state = SOME args /\
       setup_callee b.ia_fn args a.ia_state = SOME b.ia_entry
+End
+
+Definition inl_saved_activations_projected_def:
+  (inl_saved_activations_projected discarded vs C lo D site sites dyn child stk U [] <=> stk = [] /\ U = []) /\
+  (inl_saved_activations_projected discarded vs C lo D site sites dyn child stk U ((f,fs,a)::rest) <=>
+    ?cf stk' ofr U' tn sites0 dyn0.
+      stk = cf::stk' /\ U = ofr::U' /\ inl_saved_frame_projected discarded f cf ofr /\
+      inl_at_activation vs C a /\ inl_target_call C a child /\
+      inl_site_frame_position site f fs a /\
+      inl_R lo D tn sites0 dyn0 (inl_site_clone_ids site) (f::fs) a.ia_state /\
+      sites0 SUBMAP sites /\ dyn0 SUBMAP dyn /\
+      EVERY (\p. inl_available p.if_var p.if_state a.ia_state) (f::fs) /\
+      case fs of
+        [] => inl_saved_activations_projected discarded vs C lo D site sites dyn a stk' U' rest
+      | [g] => ?cf' stk'' ofr' U''.
+          stk' = cf'::stk'' /\ U' = ofr'::U'' /\ inl_saved_frame_projected discarded g cf' ofr' /\
+          inl_saved_activations_projected discarded vs C lo D site sites dyn a stk'' U'' rest
+      | _ => F)
 End
 
 Definition inl_saved_activations_def:
@@ -2850,6 +2984,33 @@ Proof
   metis_tac[]
 QED
 
+Definition inl_site_boundary_projected_def:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H
+    (f:inl_frame) fs active suspended sites dyn <=>
+    occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+    f.if_fn = fn /\ f.if_owner = owner /\
+    inl_frame_projection (discarded owner) f s G H tn.t_var /\
+    inl_at_activation vs C' active /\
+    inl_site_frame_position site f fs active /\
+    inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) active.ia_state /\
+    EVERY (\p. inl_available p.if_var p.if_state active.ia_state) (f::fs) /\
+    (fs = [] ==> inl_param_values sites dyn (w2n active.ia_state.vs_fmp) HP PG s.vs_params active.ia_state.vs_params) /\
+    ld_joint_erasure sites B /\
+    ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo (owner::MAP (\u. u.of_owner) U) /\
+    (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites (FEMPTY : (num # num) |-> (num # num))) /\
+    inl_dynamic_geometry (dyn_floor C vs) dyn s active.ia_state /\
+    (case fs of
+       [] => inl_saved_activations_projected discarded vs C' lo D site sites dyn active stk U suspended
+     | [g] => ?cf stk' ofr U'.
+          stk = cf::stk' /\ U = ofr::U' /\ inl_saved_frame_projected discarded g cf ofr /\
+          inl_param_values sites dyn (w2n active.ia_state.vs_fmp) ofr.of_params cf.cf_params
+            g.if_state.vs_params
+            active.ia_state.vs_params /\
+          inl_saved_activations_projected discarded vs C' lo D site sites dyn active stk' U' suspended
+     | _ => F)
+End
+
 Definition inl_site_boundary_def:
   inl_site_boundary vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h) n owner U B HP H
@@ -2861,7 +3022,7 @@ Definition inl_site_boundary_def:
     inl_site_frame_position site f fs active /\
     inl_R lo D tn sites dyn (inl_site_clone_ids site) (f::fs) active.ia_state /\
     EVERY (\p. inl_available p.if_var p.if_state active.ia_state) (f::fs) /\
-    (fs = [] ==> inl_param_values sites dyn HP PG s.vs_params active.ia_state.vs_params) /\
+    (fs = [] ==> inl_param_values sites dyn (w2n active.ia_state.vs_fmp) HP PG s.vs_params active.ia_state.vs_params) /\
     ld_joint_erasure sites B /\
     ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo (owner::MAP (\u. u.of_owner) U) /\
     (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites (FEMPTY : (num # num) |-> (num # num))) /\
@@ -2870,7 +3031,8 @@ Definition inl_site_boundary_def:
        [] => inl_saved_activations vs C' lo D site sites dyn active stk U suspended
      | [g] => ?cf stk' ofr U'.
           stk = cf::stk' /\ U = ofr::U' /\ inl_saved_frame g cf ofr /\
-          inl_param_values sites dyn ofr.of_params cf.cf_params g.if_state.vs_params
+          inl_param_values sites dyn (w2n active.ia_state.vs_fmp) ofr.of_params cf.cf_params
+            g.if_state.vs_params
             active.ia_state.vs_params /\
           inl_saved_activations vs C' lo D site sites dyn active stk' U' suspended
      | _ => F)
@@ -2899,7 +3061,7 @@ Proof
 QED
 
 
-Theorem inl_site_boundary_initial:
+Theorem inl_site_boundary_initial_state:
   joint_initial vs C q /\ vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY /\
   C'.ctx_entry = C.ctx_entry /\
   lookup_function caller.fn_name C.ctx_functions = SOME caller /\
@@ -2915,7 +3077,9 @@ Theorem inl_site_boundary_initial:
            site_block := bb; site_index := idx; site_prefix := p; site_return := r;
            site_alloca := aid|> ==>
   ?f a. inl_site_boundary vs C C' lo D site q 1 0 [] FEMPTY [] FEMPTY
-         f [] a [] FEMPTY FEMPTY
+         f [] a [] FEMPTY FEMPTY /\
+        (case q of JointConfig stk PG G tn fn i s oms om hs h =>
+           a.ia_state = s)
 Proof
   PURE_ONCE_REWRITE_TAC [joint_initial_cases] >>
   disch_then (fn th => MAP_EVERY strip_assume_tac (CONJUNCTS th)) >>
@@ -2960,7 +3124,29 @@ Proof
     inl_dynamic_geometry_def, ld_dyn_floor_ok_def, ld_joint_erasure_def,
     ld_joint_geometry_def, inl_available_def, lookup_var_def,
     inl_caller_pc_def, LET_THM, Abbr`f`, Abbr`dst`] >>
-  Cases_on `src = caller` >> simp[entry_taint_def, inl_value_agree_def, word_agree_except_def]
+  Cases_on `src = caller` >>
+  simp[entry_taint_def, inl_value_agree_bounded_def, inl_value_agree_def, word_agree_except_def]
+QED
+
+Theorem inl_site_boundary_initial:
+  joint_initial vs C q /\ vs.vs_vars = FEMPTY /\ vs.vs_allocas = FEMPTY /\
+  C'.ctx_entry = C.ctx_entry /\
+  lookup_function caller.fn_name C.ctx_functions = SOME caller /\
+  (!nm. lookup_function nm C'.ctx_functions =
+    if nm = caller.fn_name then SOME caller' else lookup_function nm C.ctx_functions) /\
+  inline_one_site caller callee site_id ist = SOME (caller',ist') /\
+  wf_function caller' /\
+  p = inline_prefix ist.is_inline_count /\ r = return_block_label p ist.is_label_counter /\
+  ~MEM (return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter)
+    (fn_labels caller) /\
+  (ctx_has_dalloca C ==> lo <= dyn_floor C vs) /\
+  site = <|site_caller := caller; site_callee := callee; site_target := caller';
+           site_block := bb; site_index := idx; site_prefix := p; site_return := r;
+           site_alloca := aid|> ==>
+  ?f a. inl_site_boundary vs C C' lo D site q 1 0 [] FEMPTY [] FEMPTY
+         f [] a [] FEMPTY FEMPTY
+Proof
+  strip_tac >> drule_all inl_site_boundary_initial_state >> metis_tac[]
 QED
 
 Definition inl_site_layout_def:
@@ -3003,6 +3189,23 @@ Definition inl_site_layout_def:
     DISJOINT (inl_site_clone_ids site)
       {inst.inst_id | MEM inst (fn_insts caller) /\ inst.inst_opcode = ALLOCA}
 End
+
+Theorem inl_site_layout_has_dalloca:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  ctx_has_dalloca C ==> ctx_has_dalloca C'
+Proof
+  simp[inl_site_layout_def, LET_THM, ctx_has_dalloca_def, EXISTS_MEM] >>
+  strip_tac >>
+  `ALL_DISTINCT (MAP (\fn. fn.fn_name) C.ctx_functions)` by
+    metis_tac[inliner_shape_distinct_fn_names] >>
+  rename1 `MEM f C.ctx_functions` >>
+  `lookup_function f.fn_name C.ctx_functions = SOME f` by
+    metis_tac[venomInstPropsTheory.lookup_function_self] >>
+  Cases_on `f.fn_name = site.site_caller.fn_name`
+  >- (gvs[] >> qexists_tac `site.site_target` >> simp[] >>
+      metis_tac[lookup_function_MEM, inline_one_site_retains_dalloca]) >>
+  qexists_tac `f` >> simp[] >> metis_tac[lookup_function_MEM]
+QED
 
 Theorem inl_site_selected_invoke:
   inl_site_layout C C' id ist ist' site ==>
@@ -3171,6 +3374,58 @@ Proof
   simp[get_instruction_def]
 QED
 
+Triviality inl_site_layout_clone_fields:
+  inl_site_layout C C' id ist ist' site /\
+  lookup_block l site.site_callee.fn_blocks = SOME bb /\
+  get_instruction bb k = SOME inst /\
+  inst.inst_opcode <> RET /\ inst.inst_opcode <> RETFMP ==>
+  ?tb j. lookup_block (STRCAT site.site_prefix l) site.site_target.fn_blocks = SOME tb /\
+         get_instruction tb k = SOME j /\
+         j.inst_outputs = MAP (STRCAT site.site_prefix) inst.inst_outputs /\
+         (j.inst_opcode = INVOKE <=> inst.inst_opcode = INVOKE) /\
+         (~is_param_opcode inst.inst_opcode ==>
+          inline_inst_fields j = inline_inst_fields
+            (clone_instruction site.site_prefix (fn_labels site.site_callee) inst))
+Proof
+  simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >>
+  disch_then (MAP_EVERY strip_assume_tac o CONJUNCTS) >>
+  `MEM bb site.site_callee.fn_blocks /\ bb.bb_label = l` by
+    metis_tac[lookup_block_MEM, lookup_block_label] >>
+  `MEM l (fn_labels site.site_callee)` by metis_tac[fn_labels_def, MEM_MAP] >>
+  `bb_well_formed bb` by metis_tac[wf_function_def] >>
+  rename1 `find_invoke_site _ _ _ _ = SOME (b,_)` >>
+  mp_tac (Q.INST [`caller` |-> `site.site_caller`, `callee` |-> `site.site_callee`,
+    `site_id` |-> `id`, `fn'` |-> `site.site_target`, `i` |-> `site.site_index`,
+    `p` |-> `site.site_prefix`, `r` |-> `site.site_return`, `lbl` |-> `l`,
+    `source` |-> `site.site_block`, `cb` |-> `bb`] (SPEC_ALL inl_site_clone_fields)) >>
+  impl_tac >- (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[]) >>
+  simp[]
+QED
+
+Triviality inl_site_layout_caller_fields:
+  inl_site_layout C C' id ist ist' site /\
+  lookup_block l site.site_caller.fn_blocks = SOME bb /\
+  get_instruction bb k = SOME inst /\
+  (l = site.site_block.bb_label ==> k <> site.site_index) ==>
+  ?tb j. lookup_block (if l = site.site_block.bb_label /\ site.site_index < k
+                      then site.site_return else l)
+          site.site_target.fn_blocks = SOME tb /\
+         get_instruction tb (if l = site.site_block.bb_label /\ site.site_index < k
+                             then k - SUC site.site_index else k) = SOME j /\
+         j.inst_opcode = inst.inst_opcode /\ j.inst_outputs = inst.inst_outputs /\
+         (inst.inst_opcode <> PHI ==> j = inst)
+Proof
+  simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >>
+  disch_then (MAP_EVERY strip_assume_tac o CONJUNCTS) >>
+  rename1 `find_invoke_site _ _ _ _ = SOME (b,_)` >>
+  mp_tac (Q.INST [`caller` |-> `site.site_caller`, `callee` |-> `site.site_callee`,
+    `site_id` |-> `id`, `fn'` |-> `site.site_target`, `i` |-> `site.site_index`,
+    `p` |-> `site.site_prefix`, `r` |-> `site.site_return`,
+    `source` |-> `site.site_block`] (SPEC_ALL inl_site_caller_fields)) >>
+  impl_tac >- (fs[wf_function_def] >> decide_tac) >>
+  simp[LET_THM]
+QED
+
 Theorem inl_site_layout_clone_inst:
   inl_site_layout C C' id ist ist' site /\
   lookup_block l site.site_callee.fn_blocks = SOME bb /\
@@ -3183,21 +3438,10 @@ Theorem inl_site_layout_clone_inst:
        inline_inst_fields (clone_instruction site.site_prefix (fn_labels site.site_callee) inst) /\
      (inst.inst_opcode = ALLOCA ==> j.inst_id = site.site_alloca inst.inst_id)
 Proof
-  simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >>
-  disch_then (fn th => MAP_EVERY strip_assume_tac (CONJUNCTS th)) >>
+  strip_tac >>
   Cases_on `inst.inst_opcode = ALLOCA`
-  >- metis_tac[] >>
-  `MEM bb site.site_callee.fn_blocks /\ bb.bb_label = l` by
-    metis_tac[lookup_block_MEM, lookup_block_label] >>
-  `MEM l (fn_labels site.site_callee)` by metis_tac[fn_labels_def, MEM_MAP] >>
-  `bb_well_formed bb` by metis_tac[wf_function_def] >>
-  rename1 `find_invoke_site _ _ _ _ = SOME (b,_)` >>
-  mp_tac (Q.INST [`caller` |-> `site.site_caller`, `callee` |-> `site.site_callee`,
-    `site_id` |-> `id`, `fn'` |-> `site.site_target`, `i` |-> `site.site_index`,
-    `p` |-> `site.site_prefix`, `r` |-> `site.site_return`, `lbl` |-> `l`,
-    `source` |-> `site.site_block`, `cb` |-> `bb`] (SPEC_ALL inl_site_clone_inst)) >>
-  impl_tac >- (fs[get_instruction_def, AllCaseEqs()] >> metis_tac[]) >>
-  simp[]
+  >- (fs[inl_site_layout_def, LET_THM] >> metis_tac[]) >>
+  drule_all inl_site_layout_clone_fields >> metis_tac[]
 QED
 
 Theorem inl_site_layout_caller_inst:
@@ -3212,15 +3456,7 @@ Theorem inl_site_layout_caller_inst:
        get_instruction tb (if ((l = site.site_block.bb_label /\ site.site_index < k)) then k - SUC
          site.site_index else k) = SOME inst
 Proof
-  simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >>
-  disch_then (fn th => MAP_EVERY strip_assume_tac (CONJUNCTS th)) >>
-  rename1 `find_invoke_site _ _ _ _ = SOME (b,_)` >>
-  mp_tac (Q.INST [`caller` |-> `site.site_caller`, `callee` |-> `site.site_callee`,
-    `site_id` |-> `id`, `fn'` |-> `site.site_target`, `i` |-> `site.site_index`,
-    `p` |-> `site.site_prefix`, `r` |-> `site.site_return`,
-    `source` |-> `site.site_block`] (SPEC_ALL inl_site_caller_fetch)) >>
-  impl_tac >- (fs[wf_function_def] >> decide_tac) >>
-  simp[LET_THM]
+  strip_tac >> drule_all inl_site_layout_caller_fields >> metis_tac[]
 QED
 
 Triviality inl_identity_operands:
@@ -3288,6 +3524,163 @@ Proof
   irule MAP_CONG >> simp[]
 QED
 
+Overload decode_window_opcode[local] =
+  ``\op. pure_decode_opcode op \/ MEM op [MLOAD; ILOAD; SHA3; ASSERT]``
+
+Triviality inl_decode_window_regular:
+  decode_window_opcode op ==>
+  ~MEM op [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\ ~is_param_opcode op
+Proof
+  simp[pure_decode_opcode_def, operand_only_opcode_def, is_param_opcode_def] >>
+  rpt strip_tac >> gvs[is_param_opcode_def]
+QED
+
+Theorem inl_site_decode_window_layout:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
+  f.if_state.vs_inst_idx <= m /\ m < LENGTH bb.bb_instructions /\
+  (!k. f.if_state.vs_inst_idx <= k /\ k <= m ==>
+      decode_window_opcode (EL k bb.bb_instructions).inst_opcode) ==>
+  ?tb cut. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+    INJ f.if_var UNIV UNIV /\
+    cut <= f.if_state.vs_inst_idx /\ a.ia_state.vs_inst_idx = f.if_state.vs_inst_idx - cut /\
+    (cut = 0 \/ (EL (PRE cut) bb.bb_instructions).inst_opcode = INVOKE) /\
+    !k. cut <= k /\ k <= m ==>
+      k - cut < LENGTH tb.bb_instructions /\
+      (EL (k - cut) tb.bb_instructions).inst_outputs = MAP f.if_var (EL k bb.bb_instructions).inst_outputs /\
+      ((EL (k - cut) tb.bb_instructions).inst_opcode = INVOKE <=>
+       (EL k bb.bb_instructions).inst_opcode = INVOKE) /\
+      (decode_window_opcode (EL k bb.bb_instructions).inst_opcode ==>
+        (EL (k - cut) tb.bb_instructions).inst_opcode = (EL k bb.bb_instructions).inst_opcode /\
+        inl_operands_mapped f.if_var (EL k bb.bb_instructions) (EL (k - cut) tb.bb_instructions))
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `ALL_DISTINCT (fn_labels a.ia_fn)` by
+    metis_tac[inl_site_position_wf, wf_function_def] >>
+  Cases_on `fs`
+  >- (fs[inl_site_frame_position_def] >>
+      Cases_on `f.if_fn = site.site_caller`
+      >- (fs[] >>
+          qabbrev_tac `lbl = f.if_state.vs_current_bb` >>
+          qabbrev_tac `idx = site.site_index` >>
+          qabbrev_tac `split = site.site_block.bb_label` >>
+          `lbl = split ==> bb = site.site_block` by
+            (qpat_assum `inl_site_layout _ _ _ _ _ _` mp_tac >>
+             simp_tac (srw_ss()) [inl_site_layout_def, LET_THM] >>
+             fs[Abbr `lbl`, Abbr `split`] >> metis_tac[optionTheory.SOME_11]) >>
+          `lbl = split ==> idx < f.if_state.vs_inst_idx \/ m < idx` by
+            (spose_not_then strip_assume_tac >>
+             `f.if_state.vs_inst_idx <= idx /\ idx <= m` by decide_tac >>
+             `(EL idx bb.bb_instructions).inst_opcode = INVOKE` by
+               (fs[Abbr `idx`] >> metis_tac[inl_site_selected_invoke]) >>
+             qpat_assum `!k. f.if_state.vs_inst_idx <= k /\ k <= m ==> _`
+               (qspec_then `idx` mp_tac) >>
+             simp[pure_decode_opcode_def, operand_only_opcode_def]) >>
+          qabbrev_tac `cut = if lbl = split /\ idx < f.if_state.vs_inst_idx then SUC idx else 0` >>
+          `cut <= f.if_state.vs_inst_idx` by rw[Abbr `cut`] >>
+          `a.ia_state.vs_inst_idx = f.if_state.vs_inst_idx - cut` by
+            (fs[inl_caller_pc_def, LET_THM, Abbr `cut`, Abbr `idx`, Abbr `split`, Abbr `lbl`] >> rw[]) >>
+          `!k. cut <= k /\ k <= m ==>
+            ?tb j. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+             get_instruction tb (k - cut) = SOME j /\
+             j.inst_opcode = (EL k bb.bb_instructions).inst_opcode /\
+             j.inst_outputs = (EL k bb.bb_instructions).inst_outputs /\
+             ((EL k bb.bb_instructions).inst_opcode <> PHI ==> j = EL k bb.bb_instructions)` by
+            (rpt strip_tac >>
+             `k < LENGTH bb.bb_instructions /\ (lbl = split ==> k <> idx)` by
+               (Cases_on `lbl = split` >> fs[Abbr `cut`, AllCaseEqs()] >> decide_tac) >>
+             `(lbl = split /\ idx < k) <=> (lbl = split /\ idx < f.if_state.vs_inst_idx)` by
+               (Cases_on `lbl = split` >> fs[Abbr `cut`, AllCaseEqs()] >> decide_tac) >>
+             `get_instruction bb k = SOME (EL k bb.bb_instructions)` by simp[get_instruction_def] >>
+             mp_tac (Q.INST [`l` |-> `lbl`, `k` |-> `k`, `inst` |-> `EL k bb.bb_instructions`]
+               (SPEC_ALL inl_site_layout_caller_fields)) >>
+             impl_tac >- fs[Abbr `lbl`, Abbr `split`, Abbr `idx`] >>
+             fs[Abbr `cut`, Abbr `idx`, Abbr `split`, Abbr `lbl`, inl_caller_pc_def, LET_THM] >>
+             rw[]) >>
+          qpat_assum `!k. cut <= k /\ k <= m ==> _` (qspec_then `m` mp_tac) >>
+          impl_tac >- decide_tac >>
+          disch_then (qx_choose_then `tb` strip_assume_tac) >>
+          `cut <> 0 ==> (EL (PRE cut) bb.bb_instructions).inst_opcode = INVOKE` by
+            (fs[Abbr `cut`, Abbr `idx`] >> rw[] >> metis_tac[inl_site_selected_invoke]) >>
+          qexistsl_tac [`tb`, `cut`] >> simp[INJ_DEF] >>
+          rpt strip_tac
+          >- metis_tac[] >>
+          qpat_assum `!k. cut <= k /\ k <= m ==> _` (drule_all_then strip_assume_tac) >>
+          rename1 `lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb'` >>
+          `tb' = tb` by metis_tac[optionTheory.SOME_11] >>
+          gvs[get_instruction_def, AllCaseEqs()] >>
+          qpat_assum `!k. cut <= k /\ k <= m ==> _` (qspec_then `k` mp_tac) >>
+          simp[inl_operands_mapped_def, inl_map_operand_id] >>
+          fs[pure_decode_opcode_def, operand_only_opcode_def] >> metis_tac[]) >>
+      gvs[] >> qexists_tac `0` >> simp[INJ_DEF, inl_identity_operands] >>
+      metis_tac[LESS_LESS_EQ_TRANS]) >>
+  fs[inl_site_frame_position_def, inl_clone_pc_def] >>
+  `bb_well_formed bb` by
+    (fs[wf_function_def] >> metis_tac[lookup_block_MEM]) >>
+  `!k. k <= m ==> ?tb j. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+    get_instruction tb k = SOME j /\
+    j.inst_outputs = MAP (STRCAT site.site_prefix) (EL k bb.bb_instructions).inst_outputs /\
+    (j.inst_opcode = INVOKE <=> (EL k bb.bb_instructions).inst_opcode = INVOKE) /\
+    (decode_window_opcode (EL k bb.bb_instructions).inst_opcode ==>
+     j.inst_opcode = (EL k bb.bb_instructions).inst_opcode /\
+     inl_operands_mapped (STRCAT site.site_prefix) (EL k bb.bb_instructions) j)` by
+    (rpt strip_tac >>
+     `get_instruction bb k = SOME (EL k bb.bb_instructions)` by
+       (simp[get_instruction_def] >> metis_tac[LESS_LESS_EQ_TRANS]) >>
+     `~MEM (EL m bb.bb_instructions).inst_opcode [RET; RETFMP]` by
+       (qpat_assum `!k. f.if_state.vs_inst_idx <= k /\ k <= m ==> _` (qspec_then `m` mp_tac) >>
+        impl_tac >- simp[] >> disch_then (mp_tac o MATCH_MP (SIMP_RULE (srw_ss()) [] inl_decode_window_regular)) >> simp[]) >>
+     `(EL k bb.bb_instructions).inst_opcode <> RET /\
+      (EL k bb.bb_instructions).inst_opcode <> RETFMP` by
+       (Cases_on `k = m` >- fs[] >>
+        `k < m /\ k < LENGTH bb.bb_instructions` by decide_tac >>
+        `~is_terminator (EL k bb.bb_instructions).inst_opcode` by
+          (strip_tac >>
+           `k = PRE (LENGTH bb.bb_instructions)` by
+             (qpat_assum `bb_well_formed bb`
+               (MAP_EVERY assume_tac o CONJUNCTS o REWRITE_RULE [bb_well_formed_def]) >>
+              metis_tac[]) >>
+           decide_tac) >>
+        conj_tac >> strip_tac >> fs[is_terminator_def]) >>
+     qpat_assum `f.if_fn = site.site_callee`
+       (RULE_ASSUM_TAC o PURE_REWRITE_RULE o single) >>
+     drule_all inl_site_layout_clone_fields >>
+     disch_then (qx_choosel_then [`tb`, `j`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+     qexistsl_tac [`tb`, `j`] >> fs[] >>
+     disch_then (strip_assume_tac o MATCH_MP (SIMP_RULE (srw_ss()) [] inl_decode_window_regular)) >>
+     `fn_shape_ok site.site_callee` by
+       metis_tac[inliner_reachable_fn_shape, o1_fn_shape_def,
+         SIMP_RULE (srw_ss()) [inl_site_layout_def, LET_THM]
+           (ASSUME ``inl_site_layout C C' id ist ist' site``)] >>
+     qpat_assum `_ ==> inline_inst_fields j = _` (drule_then assume_tac) >>
+     `active_inst site.site_callee (EL k bb.bb_instructions)
+        (f.if_state with vs_inst_idx := k)` by
+       (irule contextCodegenRelPropsTheory.lookup_instruction_active >>
+        qexists_tac `bb` >> simp[]) >>
+     simp[inl_operands_mapped_def] >>
+     qpat_x_assum `inline_inst_fields j = _`
+       (MAP_EVERY assume_tac o CONJUNCTS o
+        SIMP_RULE (srw_ss()) [inline_inst_fields_def, clone_instruction_def]) >>
+     asm_rewrite_tac[] >>
+     pure_rewrite_tac [inl_map_operand_fn] >>
+     irule inl_clone_value_operands >>
+     simp[] >> metis_tac[]) >>
+  qpat_assum `!k. k <= m ==> _` (qspec_then `m` mp_tac) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`tb`, `last`] (MAP_EVERY assume_tac o CONJUNCTS)) >>
+  qexistsl_tac [`tb`, `0`] >>
+  simp[INJ_DEF, stringTheory.STRCAT_11] >>
+  rpt gen_tac >> strip_tac >>
+  qpat_assum `!k. k <= m ==> _` (drule_then
+    (qx_choosel_then [`tb'`, `j`] (MAP_EVERY assume_tac o CONJUNCTS))) >>
+  `tb' = tb` by metis_tac[optionTheory.SOME_11] >>
+  gvs[get_instruction_def, AllCaseEqs()] >>
+  gen_tac >> disch_tac >>
+  qpat_assum `!k. k <= m ==> k < LENGTH tb.bb_instructions /\ _`
+    (drule_then (mp_tac o last o CONJUNCTS)) >> simp[]
+QED
+
 Theorem inl_revert_forward_ops:
   revert_forward_pair bb i j ==>
     i < j /\ j < LENGTH bb.bb_instructions /\
@@ -3337,11 +3730,14 @@ Proof
   simp[inl_site_frame_position_def, inl_clone_pc_def]
 QED
 
-Theorem inl_site_forward_window:
+Theorem inl_site_value_window:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
   lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
-  revert_forward_pair bb f.if_state.vs_inst_idx (f.if_state.vs_inst_idx + sz) ==>
+  (!k. k < SUC sz ==> ?inst.
+     get_instruction bb (f.if_state.vs_inst_idx + k) = SOME inst /\
+     ~MEM inst.inst_opcode [JMP; JNZ; PHI; INVOKE; RET; RETFMP] /\
+     ~is_param_opcode inst.inst_opcode) ==>
   ?tb. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
     !k. k < SUC sz ==> ?i j.
       get_instruction bb (f.if_state.vs_inst_idx + k) = SOME i /\
@@ -3352,10 +3748,6 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   `ALL_DISTINCT (fn_labels a.ia_fn)` by
     metis_tac[inl_site_position_wf, wf_function_def] >>
-  `!k. k < SUC sz ==> ?inst. get_instruction bb (f.if_state.vs_inst_idx + k) = SOME inst /\
-                            MEM inst.inst_opcode [RETURNDATACOPY; ASSIGN; REVERT]` by
-    (drule inl_revert_forward_ops >> strip_tac >>
-     rpt strip_tac >> first_x_assum irule >> decide_tac) >>
   `!k. k < SUC sz ==> ?tb i j.
      lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
      get_instruction bb (f.if_state.vs_inst_idx + k) = SOME i /\
@@ -3381,7 +3773,7 @@ Proof
        (simp[Abbr`f'`] >> irule contextCodegenRelPropsTheory.lookup_instruction_active >>
         qexists_tac `bb` >> simp[] >> metis_tac[ADD_COMM]) >>
      mp_tac (Q.INST [`f` |-> `f'`, `a` |-> `a'`] (SPEC_ALL inl_site_layout_value_inst)) >>
-     impl_tac >- (simp[Abbr`f'`] >> gvs[is_param_opcode_def]) >>
+     impl_tac >- simp[Abbr`f'`] >>
      strip_tac >>
      `ALL_DISTINCT (fn_labels a'.ia_fn)` by simp[Abbr`a'`] >>
      drule_all active_inst_block_lookup >> strip_tac >>
@@ -3391,6 +3783,27 @@ Proof
   qpat_assum `!k. k < SUC sz ==> ?tb i j. _`
     (qspec_then `0` (strip_assume_tac o (fn th => MATCH_MP th (DECIDE ``0 < SUC sz``)))) >>
   qexists_tac `tb` >> simp[] >> metis_tac[optionTheory.SOME_11, ADD_COMM]
+QED
+
+Theorem inl_site_forward_window:
+  inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
+  inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME bb /\
+  revert_forward_pair bb f.if_state.vs_inst_idx (f.if_state.vs_inst_idx + sz) ==>
+  ?tb. lookup_block a.ia_state.vs_current_bb a.ia_fn.fn_blocks = SOME tb /\
+    !k. k < SUC sz ==> ?i j.
+      get_instruction bb (f.if_state.vs_inst_idx + k) = SOME i /\
+      get_instruction tb (a.ia_state.vs_inst_idx + k) = SOME j /\
+      j.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i j /\
+      j.inst_outputs = MAP f.if_var i.inst_outputs
+Proof
+  strip_tac >> irule inl_site_value_window >> simp[] >>
+  reverse conj_tac >- (qexistsl_tac [`C`, `C'`, `fs`, `id`, `ist`, `ist'`, `site`] >> simp[]) >>
+  drule inl_revert_forward_ops >> strip_tac >>
+  rpt strip_tac >>
+  `f.if_state.vs_inst_idx <= f.if_state.vs_inst_idx + k /\
+   f.if_state.vs_inst_idx + k <= f.if_state.vs_inst_idx + sz` by decide_tac >>
+  first_x_assum drule_all >> strip_tac >> qexists_tac `inst` >> fs[is_param_opcode_def]
 QED
 
 Theorem inl_scalar_operand_value:

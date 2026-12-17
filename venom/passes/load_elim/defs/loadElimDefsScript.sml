@@ -277,14 +277,15 @@ Definition load_edge_transfer_def:
 End
 
 (* NONE marks an unvisited block. A predecessor in that state contributes
-   SOME FEMPTY to the input meet, as in Python. *)
+   SOME FEMPTY to the input meet. The entry input is always empty. *)
 Definition load_analyze_def:
   load_analyze ctx fn =
     let iteration = <| di_missing_neighbor := SOME (SOME FEMPTY);
                        di_overwrite := T;
                        di_entry_only := F |> in
     df_analyze_with iteration Forward NONE load_join load_transfer
-      load_edge_transfer ctx NONE fn
+      load_edge_transfer ctx
+      (OPTION_MAP (λlbl. (lbl, SOME FEMPTY)) (fn_entry_label fn)) fn
 End
 
 (* ===== PHI action computation ===== *)

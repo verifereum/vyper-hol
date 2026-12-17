@@ -117,7 +117,14 @@ Proof
   `SUM (MAP abi_member_head_size (TAKE k ats)) +
    LENGTH (enc (EL k ats) (EL k avs)) <= LENGTH (enc at (ListV avs))` by
     (drule_all window_structural_members_inv_output_bounds >> strip_tac >>
-     `~is_dynamic (EL k ats)` by metis_tac[window_structural_members_inv_source] >> gvs[] >> decide_tac) >>
+     `~is_dynamic (EL k ats)` by metis_tac[window_structural_members_inv_source] >>
+     irule arithmeticTheory.LESS_EQ_TRANS >>
+     qexists_tac `window_member_head_size infos` >>
+     conj_tac
+     >- qpat_assum `~is_dynamic (EL k ats) ==> _`
+          (fn bound => qpat_assum `~is_dynamic (EL k ats)`
+            (ACCEPT_TAC o MP bound))
+     >- first_assum ACCEPT_TAC) >>
   `EXISTS (\(_,_,_,dyn). dyn) infos ==>
     mem_word_at slot t.vs_memory = n2w (window_member_tail infos ats avs (SUC k))` by
     (strip_tac >>
@@ -129,7 +136,17 @@ Proof
        (drule_all window_structural_member_static_cursor_frame >> simp[]) >>
      `~is_dynamic (EL k ats)` by metis_tac[window_structural_members_inv_source] >>
      `LENGTH ats = LENGTH avs /\ k < LENGTH ats` by
-       fs[window_structural_members_inv_def, window_member_prefix_def] >>
+       (qpat_assum `window_structural_members_inv ctx func infos at ats avs k
+          src dst dp site slot sb cap d st en s`
+          (REPEAT_TCL CONJUNCTS_THEN assume_tac o
+           PURE_REWRITE_RULE [window_structural_members_inv_def]) >>
+        qpat_assum `window_member_prefix infos ats avs k d s.vs_memory`
+          (REPEAT_TCL CONJUNCTS_THEN assume_tac o
+           PURE_REWRITE_RULE [window_member_prefix_def]) >>
+        conj_tac >- first_assum ACCEPT_TAC >>
+        qpat_assum `LENGTH infos = LENGTH ats`
+          (fn lengths => PURE_REWRITE_TAC [GSYM lengths]) >>
+        first_assum ACCEPT_TAC) >>
      drule_all window_member_tail_step >> fs[window_structural_members_inv_def]) >>
   `!R. (!i b sz. i IN R /\ FLOOKUP s.vs_allocas i = SOME (b,sz) ==> sz = 32) ==>
        !i b sz. i IN R /\ FLOOKUP t.vs_allocas i = SOME (b,sz) ==> sz = 32` by

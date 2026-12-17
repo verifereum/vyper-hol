@@ -24,27 +24,18 @@ Ancestors
 Theorem restore_spilled_plan_inventory_subset = fnPlanLineageInventoryTheory.restore_spilled_plan_inventory_subset
 
 (* A restore moves its operand from the spill map to the stack. *)
-Theorem do_restore_inventory_count[local] = fnPlanLineageInventoryTheory.do_restore_inventory_count
-
-Theorem restore_spilled_plan_inventory_count[local] = fnPlanLineageInventoryTheory.restore_spilled_plan_inventory_count
 
 (* The join reorder's target stack fits on the stack once its spilled
    operands are restored. *)
 Theorem restore_spilled_plan_length_floor = fnPlanLineageInventoryTheory.restore_spilled_plan_length_floor
 
-Theorem reorder_restore_length_mono[local] = fnPlanLineageInventoryTheory.reorder_restore_length_mono
-
 (* reorder_one keeps the target window on the stack, with no bound on the
    number of targets. *)
 Theorem reorder_one_length_floor = fnPlanLineageInventoryTheory.reorder_one_length_floor
 
-Theorem plan_steps_reorder_inventory_subset_nb[local] = fnPlanLineageInventoryTheory.plan_steps_reorder_inventory_subset_nb
-
 (* reorder_plan manufactures no operand, with no bound on the number of
    targets. *)
 Theorem reorder_plan_inventory_subset_nb = fnPlanLineageInventoryTheory.reorder_plan_inventory_subset_nb
-
-Theorem foldl_plan_inventory_subset[local] = fnPlanLineageInventoryTheory.foldl_plan_inventory_subset
 
 Theorem popmany_individual_inventory_subset = fnPlanLineageInventoryTheory.popmany_individual_inventory_subset
 
@@ -243,6 +234,33 @@ Proof
   simp[]
 QED
 
+Theorem alias_preserve_nonassign:
+  ssa_form fn /\ MEM inst (fn_insts fn) /\ inst.inst_opcode <> ASSIGN /\
+  (!op v. (MEM op ps.ps_stack \/ op IN FDOM ps.ps_spilled) /\
+    (op = Var v \/ normalize_operand (dfg_build_function fn) [] op = Var v) ==>
+    ~MEM v inst.inst_outputs) /\
+  (!op. MEM op ps.ps_stack \/ op IN FDOM ps.ps_spilled ==>
+    operand_val (frame_view fn ra vs) lo op =
+    operand_val (frame_view fn ra vs) lo (normalize_operand (dfg_build_function fn) [] op)) /\
+  (!op. (!v. op = Var v ==> ~MEM v inst.inst_outputs) ==>
+    operand_val (frame_view fn ra vs1) lo op = operand_val (frame_view fn ra vs) lo op) /\
+  (MEM at ps.ps_stack \/ at IN FDOM ps.ps_spilled \/ ~is_var_operand at \/
+   ?out. MEM out inst.inst_outputs /\ at = Var out) ==>
+  operand_val (frame_view fn ra vs1) lo at =
+  operand_val (frame_view fn ra vs1) lo (normalize_operand (dfg_build_function fn) [] at)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  qpat_x_assum `_ \/ _ \/ ~is_var_operand at \/ _` strip_assume_tac
+  >- metis_tac[]
+  >- metis_tac[]
+  >- (Cases_on `at` >> gvs[is_var_operand_def, normalize_operand_def]) >>
+  `dfg_get_def (dfg_build_function fn) out = SOME inst` by
+    metis_tac[dfg_build_function_ssa_def] >>
+  `normalize_operand (dfg_build_function fn) [] (Var out) = Var out` by
+    (simp[Once normalize_operand_def] >> gvs[dfg_get_def_def]) >>
+  simp[]
+QED
+
 (* Used at each instruction of the block body whose step is OK: every
    non-terminator (INVOKE included), and a JMP or JNZ, after which ps' is
    the state the successor's lineage entry inherits its stack and spill
@@ -334,6 +352,15 @@ Proof
      impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >>
      disch_then ACCEPT_TAC) >>
   gen_tac >> disch_tac >>
+  Cases_on `inst.inst_opcode = ASSIGN`
+  >~ [`inst.inst_opcode <> ASSIGN`]
+  >- (irule alias_preserve_nonassign >>
+      conj_tac >- first_assum ACCEPT_TAC >>
+      qexistsl_tac [`inst`, `ps`, `vs`] >>
+      rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+      >- (rpt strip_tac >> irule frame_view_non_output_val >>
+          qexistsl_tac [`ctx`, `fuel`, `inst`] >> simp[]) >>
+      metis_tac[]) >>
   qpat_x_assum `!at. MEM at ps'.ps_stack \/ _ ==> _ \/ _ \/ ~is_var_operand at \/ _`
     (qspec_then `at` mp_tac) >>
   (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac
@@ -343,8 +370,7 @@ Proof
   >- (qpat_x_assum `MEM _ ps'.ps_stack \/ _` kall_tac >>
       `dfg_get_def (dfg_build_function fn) out = SOME inst` by
         metis_tac[dfg_build_function_ssa_def] >>
-      Cases_on `inst.inst_opcode = ASSIGN`
-      >- (`?op1 out1 v. inst.inst_operands = [op1] /\
+      `?op1 out1 v. inst.inst_operands = [op1] /\
             inst.inst_outputs = [out1] /\ eval_operand op1 vs = SOME v /\
             vs1 = update_var out1 v vs` by
             (qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
@@ -402,9 +428,6 @@ Proof
                 qexists_tac `inst` >> simp[]) >>
              gvs[eval_operand_def, normalize_operand_def, operand_val_def,
                  frame_view_vars_lookup, update_var_def, FLOOKUP_UPDATE]) >>
-      `normalize_operand (dfg_build_function fn) [] (Var out) = Var out` by
-        (simp[Once normalize_operand_def] >> gvs[dfg_get_def_def]) >>
-      simp[]) >>
   `operand_val (frame_view fn ra vs) lo at =
    operand_val (frame_view fn ra vs) lo (normalize_operand (dfg_build_function fn) [] at)` by
     metis_tac[] >>

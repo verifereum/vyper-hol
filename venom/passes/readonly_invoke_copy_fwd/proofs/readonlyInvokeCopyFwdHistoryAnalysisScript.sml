@@ -6,9 +6,19 @@ Ancestors
   memAliasProofs memAliasDefs venomEffects basePtrDefs memLocDefs venomInst
   readonlyInvokeCopyFwdPlan invokeCopyFwdCommonDefs list
 
+Triviality ricf_read_size_graph[local]:
+  (bp_get_read_location dfg bp inst AddrSp_Memory).ml_size =
+  (bp_get_read_location dfg' bp inst AddrSp_Memory).ml_size
+Proof
+  simp[bp_get_read_location_def] >>
+  rpt (COND_CASES_TAC >> simp[]) >>
+  Cases_on `mem_read_ops inst` >> simp[bp_segment_from_ops_def] >>
+  BasicProvers.every_case_tac >> gvs[]
+QED
+
 Theorem ricf_event_no_intervening_invoke:
   ricf_event_ok e bb /\ wf_alias_sets e.rfe_ctx.icf_aliases /\
-  (bp_get_read_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
+  (bp_get_read_location dfg e.rfe_ctx.icf_bp
     (ricf_event_copy e bb) AddrSp_Memory).ml_size <> SOME 0 /\
   ricf_selected_position e bb j /\ e.rfe_index < k /\ k < j ==>
   (EL k bb.bb_instructions).inst_opcode <> INVOKE
@@ -16,9 +26,13 @@ Proof
   strip_tac >> strip_tac >>
   `Eff_MEMORY IN write_effects (EL k bb.bb_instructions).inst_opcode` by
     simp[write_effects_def, all_effects_def] >>
+  `(bp_get_read_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
+      (ricf_event_copy e bb) AddrSp_Memory).ml_size <> SOME 0` by
+    metis_tac[ricf_read_size_graph] >>
   `~ma_may_alias e.rfe_ctx.icf_aliases
-    (bp_get_read_location e.rfe_ctx.icf_bp (ricf_event_copy e bb) AddrSp_Memory)
-    (bp_get_write_location e.rfe_ctx.icf_bp
+    (bp_get_read_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
+      (ricf_event_copy e bb) AddrSp_Memory)
+    (bp_get_write_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
       (EL k bb.bb_instructions) AddrSp_Memory)` by
     (irule ricf_event_intervening_alias_exclusion >> metis_tac[]) >>
   gvs[ma_may_alias_iff, bp_get_write_location_def,
@@ -31,7 +45,7 @@ Theorem ricf_located_event_no_intervening_source_invoke:
   ricf_located_event (icf_build_ctx fm fs rma fn) fn log
     round b es prefix e current /\
   ALL_DISTINCT (MAP (\inst. inst.inst_id) (fn_insts fn)) /\
-  (bp_get_read_location e.rfe_ctx.icf_dfg e.rfe_ctx.icf_bp
+  (bp_get_read_location dfg e.rfe_ctx.icf_bp
     (ricf_event_copy e current) AddrSp_Memory).ml_size <> SOME 0 /\
   ricf_selected_position e current j /\ e.rfe_index < k /\ k < j /\
   k < LENGTH (EL b fn.fn_blocks).bb_instructions ==>
