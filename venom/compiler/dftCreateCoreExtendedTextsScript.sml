@@ -183,9 +183,9 @@ val gas_pad_zeros_text = ``
   gas_pad orc p d bb t = REPLICATE (LENGTH (gas_pad orc p d bb t)) 0w``;
 
 (* Zero unpad: readings extended by zeros give the walk on the state, for a
-   memory predicate that holds on the state when it holds with zeros added. *)
+   memory predicate blind to zeros added to the readings. *)
 val create_halt_run_zero_unpad_text = ``
-  (!f i u m. (M : ir_function -> instruction -> venom_state -> bool) f i (u with vs_gas_readings := u.vs_gas_readings ++ REPLICATE m 0w) ==>
+  (!f i u m. (M : ir_function -> instruction -> venom_state -> bool) f i (u with vs_gas_readings := u.vs_gas_readings ++ REPLICATE m 0w) <=>
              M f i u) /\
   create_halt_run M fn bb j tv (s with vs_gas_readings := s.vs_gas_readings ++ REPLICATE n 0w) ==>
   create_halt_run M fn bb j tv s``;
