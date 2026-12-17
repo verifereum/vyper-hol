@@ -154,7 +154,9 @@ Theorem ctor_checked_alloc_buffer_actual_from:
    a.vs_inst_idx = LENGTH sa.cs_current_insts /\
    abi_decode_sim ctx func initial a /\
    gas_path_mem ctx func initial 0 (OK a) /\
-   a.vs_gas_readings = initial.vs_gas_readings /\ alloca_history func a
+   a.vs_gas_readings = initial.vs_gas_readings /\ alloca_history func a /\
+ a.vs_tx_ctx = initial.vs_tx_ctx /\ a.vs_block_ctx = initial.vs_block_ctx /\
+ a.vs_outcomes = initial.vs_outcomes
 Proof
  strip_tac >>
  `FLOOKUP initial.vs_allocas st.cs_next_id = NONE` by simp[] >>

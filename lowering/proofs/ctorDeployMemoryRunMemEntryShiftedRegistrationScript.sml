@@ -1,6 +1,7 @@
 Theory ctorDeployMemoryRunMemEntryShiftedRegistration
 Ancestors
   loweringStateRelDefs
+ ctorDeployMemoryRunMemEntryCheckedArgWorld
  ctorDeployMemoryRunMemEntryCheckedRecursiveWorld
   ctorDeployLoweringEntryAddress ctorDeployLoweringEntryDecoder
  ctorDeployLoweringEntryRegisterRun
@@ -658,7 +659,9 @@ Theorem ctor_checked_register_one_actual_from:
  actual.vs_inst_idx = LENGTH st'.cs_current_insts /\
  abi_decode_sim ctx func initial actual /\
  gas_path_mem ctx func initial 0 (OK actual) /\
- actual.vs_gas_readings = initial.vs_gas_readings /\ alloca_history func actual
+ actual.vs_gas_readings = initial.vs_gas_readings /\ alloca_history func actual /\
+ actual.vs_tx_ctx = initial.vs_tx_ctx /\ actual.vs_block_ctx = initial.vs_block_ctx /\
+ actual.vs_outcomes = initial.vs_outcomes
 Proof
  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
  drule ctor_arg_registration_phases >> strip_tac >>
@@ -747,7 +750,7 @@ Resume ctor_checked_register_one_actual_from[decode]:
  mp_tac (Q.SPECL [`r`, `buf.buf_operand`, `src`, `Lit (n2w data_size)`,
    `ce`, `env`, `ty`, `entry.type`, `EL i avs`, `entry.value`,
    `allocated`, `st'`, `ctx`, `func`, `site`, `a`, `sb`,
-   `initial.vs_alloca_next`] ctor_checked_arg_decoder_actual_from) >>
+   `initial.vs_alloca_next`] (BETA_RULE ctor_checked_arg_decoder_world_actual_from)) >>
  (impl_tac >-
    (asm_rewrite_tac[LESS_EQ_REFL] >> rpt conj_tac
     >- decide_tac
@@ -800,12 +803,14 @@ Resume ctor_checked_register_one_actual_from[finish]:
     `not_fresh_at before_alloc x /\ not_fresh_at allocated x` by
       (fs[not_fresh_at_def] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
     metis_tac[]) >>
+ `actual.vs_tx_ctx = initial.vs_tx_ctx /\ actual.vs_block_ctx = initial.vs_block_ctx /\
+   actual.vs_outcomes = initial.vs_outcomes` by fs[] >>
  qexistsl [`buf.buf_operand`, `actual`] >> asm_rewrite_tac[]
 QED
 
 Finalise ctor_checked_register_one_actual_from
 
-Theorem ctor_checked_register_suffix_actual_from:
+Theorem ctor_checked_register_suffix_world_actual_from:
  !rest r ce0 vars env fargs avs atys encoded scope i data_size st ce st' ctx func site initial.
  rest = DROP i fargs /\ i <= LENGTH fargs /\
  ALL_DISTINCT (MAP FST rest) /\ LENGTH avs = LENGTH fargs /\
@@ -852,7 +857,10 @@ Theorem ctor_checked_register_suffix_actual_from:
  actual.vs_inst_idx = LENGTH st'.cs_current_insts /\
  abi_decode_sim ctx func initial actual /\
  gas_path_mem ctx func initial 0 (OK actual) /\
- actual.vs_gas_readings = initial.vs_gas_readings /\ alloca_history func actual
+ actual.vs_gas_readings = initial.vs_gas_readings /\ alloca_history func actual /\
+ actual.vs_tx_ctx = initial.vs_tx_ctx /\
+ actual.vs_block_ctx = initial.vs_block_ctx /\
+ actual.vs_outcomes = initial.vs_outcomes
 Proof
  Induct >- (rpt gen_tac >> strip_tac >>
    gvs[build_positional_args_def, compile_register_constructor_args_def, comp_return_def] >>
@@ -882,7 +890,7 @@ Proof
  suspend "phases"
 QED
 
-Resume ctor_checked_register_suffix_actual_from[phases]:
+Resume ctor_checked_register_suffix_world_actual_from[phases]:
   drule ctor_register_cons >>
   disch_then (fn th => qpat_x_assum `compile_register_constructor_args _ _ _ _ st = _`
     (mp_tac o PURE_REWRITE_RULE [SRULE[] th])) >>
@@ -933,7 +941,7 @@ Resume ctor_checked_register_suffix_actual_from[phases]:
   suspend "recurse"
 QED
 
-Resume ctor_checked_register_suffix_actual_from[recurse]:
+Resume ctor_checked_register_suffix_world_actual_from[recurse]:
  `LENGTH atys = LENGTH fargs /\ EL i atys = vyper_to_abi_type env h1` by
    (irule ctor_checked_selected_type >> goal_assum (drule_at Any) >> simp[]) >>
  `abi_embedded_static_size ce0.ce_struct_fields h1 = abi_member_head_size (EL i atys)` by
@@ -979,16 +987,18 @@ Resume ctor_checked_register_suffix_actual_from[recurse]:
  asm_x "suffix_ih" kall_tac >> suspend "finish"
 QED
 
-Resume ctor_checked_register_suffix_actual_from[finish]:
+Resume ctor_checked_register_suffix_world_actual_from[finish]:
  `gas_path_mem ctx func initial 0 (OK actual)` by
    metis_tac[ctor_checked_path_append, ADD_0] >>
+ `actual.vs_tx_ctx = initial.vs_tx_ctx /\ actual.vs_block_ctx = initial.vs_block_ctx /\
+   actual.vs_outcomes = initial.vs_outcomes` by fs[] >>
  qexists `actual` >> asm_rewrite_tac[] >>
  conj_tac >- suspend "suffix_effect" >>
  conj_tac >- suspend "suffix_registers" >>
  metis_tac[abi_decode_sim_trans]
 QED
 
-Resume ctor_checked_register_suffix_actual_from[suffix_effect]:
+Resume ctor_checked_register_suffix_world_actual_from[suffix_effect]:
  `st.cs_next_id <= sd.cs_next_id` by metis_tac[ctor_registration_next_id] >>
  `sd.cs_next_id <= st'.cs_next_id` by metis_tac[ctor_registration_next_id] >>
  `frag_ids st sd SUBSET frag_ids st st'` by
@@ -1000,15 +1010,14 @@ Resume ctor_checked_register_suffix_actual_from[suffix_effect]:
  qexistsl [`frag_ids sd st'`, `[]:(num#num) list`] >> simp[]
 QED
 
-Resume ctor_checked_register_suffix_actual_from[suffix_registers]:
-
+Resume ctor_checked_register_suffix_world_actual_from[suffix_registers]:
  rpt strip_tac >>
  `not_fresh_at sd x` by
    (fs[not_fresh_at_def] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
  metis_tac[]
 QED
 
-Finalise ctor_checked_register_suffix_actual_from
+Finalise ctor_checked_register_suffix_world_actual_from
 
 Theorem ctor_checked_register_args_from:
  !r ce0 env fargs avs atys encoded scope data_size st ce st' ctx func site initial.
@@ -1058,7 +1067,10 @@ Theorem ctor_checked_register_args_from:
  actual.vs_gas_readings = initial.vs_gas_readings /\ alloca_history func actual
 Proof
  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
- irule ctor_checked_register_suffix_actual_from >> asm_rewrite_tac[] >>
- qexistsl [`atys`, `avs`, `ce0`, `data_size`, `encoded`, `env`, `fargs`, `0`, `fargs`,
-   `ce0.ce_vars`] >> simp[]
+ mp_tac (Q.SPECL [`fargs`, `r`, `ce0`, `ce0.ce_vars`, `env`, `fargs`, `avs`,
+   `atys`, `encoded`, `scope`, `0`, `data_size`, `st`, `ce`, `st'`,
+   `ctx`, `func`, `site`, `initial`] ctor_checked_register_suffix_world_actual_from) >>
+ (impl_tac >- simp[]) >>
+ disch_then (qx_choose_then `actual` (map_every assume_tac o CONJUNCTS)) >>
+ qexists `actual` >> asm_rewrite_tac[]
 QED

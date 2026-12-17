@@ -677,7 +677,9 @@ Theorem ctor_checked_arg_dynamic_setup:
  prepared.vs_inst_idx = LENGTH middle.cs_current_insts /\
  abi_decode_sim ctx func initial prepared /\
  gas_path_mem ctx func initial 0 (OK prepared) /\
- prepared.vs_gas_readings = initial.vs_gas_readings /\ alloca_history func prepared
+ prepared.vs_gas_readings = initial.vs_gas_readings /\ alloca_history func prepared /\
+ prepared.vs_tx_ctx = initial.vs_tx_ctx /\ prepared.vs_block_ctx = initial.vs_block_ctx /\
+ prepared.vs_outcomes = initial.vs_outcomes
 Proof
  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
  qpat_assum `emit_op ADD [Lit 0w; Lit (n2w off)] st = _`
@@ -763,7 +765,9 @@ Theorem ctor_checked_arg_address:
  prepared.vs_inst_idx = LENGTH middle.cs_current_insts /\
  abi_decode_sim ctx func initial prepared /\
  gas_path_mem ctx func initial 0 (OK prepared) /\
- prepared.vs_gas_readings = initial.vs_gas_readings /\ alloca_history func prepared
+ prepared.vs_gas_readings = initial.vs_gas_readings /\ alloca_history func prepared /\
+ prepared.vs_tx_ctx = initial.vs_tx_ctx /\ prepared.vs_block_ctx = initial.vs_block_ctx /\
+ prepared.vs_outcomes = initial.vs_outcomes
 Proof
  Cases_on `dyn` >> simp[] >> disch_then (map_every assume_tac o CONJUNCTS)
  >- (qpat_x_assum `?rel second. emit_op DLOAD _ _ = _ /\ _`
