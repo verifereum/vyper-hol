@@ -45,7 +45,7 @@ Ancestors
   externalCallSelected externalBodySourceOk bodySimFullMain bodySimFull bodyFullPreds bodyLoopCalls bodyCallLiveness
   entryStateRel entryReachBodyFmp entryReachBodyRuntimeResources
   bodyAbiDecodeTarget rawReturnHeader loweringHalt gasContext bodyPtrDefs
-  gasOutcomeFull fragGasOriginPtr loweringPosts stmtSimDefs exprSimDefs
+  gasOutcomeFull fragGasOriginPtr gasOriginGhostSitePlacement loweringPosts stmtSimDefs exprSimDefs
   exprLoweringProps vyperStorageTrace vyperStorageBackend vyperCall
   fragExec moduleLowering fragGasOrigin fragFuelUnit passSimulationDefs
   acceptedContextPhi vyperLoweringCorrect typedCopyProducer
@@ -960,6 +960,18 @@ Proof
   qpat_x_assum `RetQ = _` SUBST_ALL_TAC >>
   `global_nonreentrant_slot < dimword (:256)` by
     simp[contextTheory.global_nonreentrant_slot_def, wordsTheory.dimword_def] >>
+  `ghost_sites_placed unit.cu_context G_b s_b` by
+    (qpat_assum `storage_trace_domain cx (initial_state am []) es_lock.storage_trace`
+       (assume_tac o REWRITE_RULE [storage_trace_domain_def]) >>
+     qpat_assum `!H. valid_horizon cx (initial_state am []) H es_lock.storage_trace ==> _`
+       (drule_then (map_every assume_tac o CONJUNCTS)) >>
+     `alloca_inv entry` by
+       (irule venomMemPropsTheory.alloca_inv_empty >>
+        fs[Abbr `entry`, initial_venom_state_rel_def]) >>
+     qpat_assum `gas_origin_ptr_path _ (entry,FEMPTY,entry_taint) _ (OK s_b,G_b,tn_b)`
+       (mp_tac o MATCH_MP (REWRITE_RULE [GSYM AND_IMP_INTRO]
+                             gas_origin_ptr_path_empty_ghost_sites_placed)) >>
+     simp[]) >>
   runtime_selected_body_frag_tac `nr` `dflts` `prefix ++ es0.gas_obs` `es_lock` >>
   disch_then (mp_tac o REWRITE_RULE [stmt_frag_full_def]) >>
   disch_then (qspecl_then [`initial_state am []`, `sl`, `sb`, `shadow_sl`,

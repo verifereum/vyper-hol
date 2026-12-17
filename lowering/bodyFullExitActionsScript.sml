@@ -73,7 +73,8 @@ Proof
   simp[stmt_lands_def, cenv_top_ext_refl, ghost_inv_at_jump_to,
        return_buf_frame_jump_to, return_buf_sep_jump, return_buf_sep_gas_obs] >>
   gvs[Abbr `lbl`, Abbr `exc`, Abbr `st`, jump_to_def, lookup_var_def,
-      ctor_immutable_kept_def])
+      ctor_immutable_kept_def] >>
+  fs[ghost_sites_placed_def] >> first_assum ACCEPT_TAC)
 QED
 
 Theorem compile_raise_frag_full_action:

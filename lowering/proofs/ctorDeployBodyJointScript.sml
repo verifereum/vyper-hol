@@ -31,7 +31,7 @@ Ancestors
   ctorDeployLoweringEntryTransport
   ctorDeployLoweringReturn ctorDeployLoweringHaltCode ctorDeployDead
   gasShadowStmtEnv gasOutcomeFull gasOutcomeFullCompose gasStorage gasExemptCert
-  fragGasOriginPtr fragGasOriginPtrExec fragExecPtr loweringShapeDefs
+  fragGasOriginPtr fragGasOriginPtrExec gasOriginGhostSitePlacement fragExecPtr loweringShapeDefs
   bodySimFull bodySim loweringPosts stmtSimDefs stmtSimProps exprLowering
   ctorDeployLoweringCode ctorDeployLoweringEntryPrefix
   ctorDeployLoweringSource ctorDeployLoweringSourceOk
@@ -614,6 +614,22 @@ Proof
     (simp[] >> rpt strip_tac >>
      qpat_x_assum `!st0 H. valid_horizon _ st0 H _ ==> _`
        (qspecl_then [`initial_state am []`, `H`] mp_tac) >> simp[]) >>
+  `ghost_sites_placed dunit.cu_context G0 s0` by
+    (`valid_horizon (deploy_evaluation_context tops am tx) (initial_state am [])
+        ([],[]) (es0 with outcomes := SOME vs.vs_outcomes).storage_trace` by
+       simp[valid_horizon_def, regions_consistent_def, storage_locks_separated_def,
+            storage_well_formed_on_def, storage_observations_ok_def,
+            storage_roots_fit_def, storage_trace_backends_well_formed_def] >>
+     `vs.vs_allocas = FEMPTY` by
+       (qpat_assum `raw_variant _ vs _`
+          (mp_tac o REWRITE_RULE [raw_variant_def, gas_variant_def]) >>
+        disch_then (mp_tac o Q.AP_TERM `\x. x.vs_allocas`) >>
+        simp[opt_deploy_entry_state_own_def, opt_entry_state_own_def,
+             entry_venom_state_def, init_venom_state_def]) >>
+     qpat_assum `!H. valid_horizon _ _ H _ ==> gas_origin_ptr_path _ _ _ (OK s0,G0,tn0)`
+       (drule_then assume_tac) >>
+     drule gas_origin_ptr_path_empty_ghost_sites_placed >>
+     simp[venomMemPropsTheory.alloca_inv_empty]) >>
   qspecl_then [`policy`, `tops`, `runtime_bc`, `rpolicy`, `dunit`,
         `dout`, `prog`, `prog'`, `cplan`, `am`, `tx`, `es`,
         `opt_deploy_entry_state_own prog prog' cplan tops es with

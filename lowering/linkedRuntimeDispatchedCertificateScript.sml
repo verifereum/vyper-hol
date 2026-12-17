@@ -24,7 +24,7 @@ Ancestors
   exprLoweringProps ptrDiscipline
   vyperCall finite_map venomFnInstsProofs vyperTypeContractGetter
   entryPtrSeamRegister entryPtrSeamRegisterMods decoderOriginAllocationFrame entryReachBodyFmp
-  bodyPtrDefs fragGasOriginPtr bodyLoopCalls linkedBodyLoopCalls
+  bodyPtrDefs fragGasOriginPtr gasOriginGhostSitePlacement bodyLoopCalls linkedBodyLoopCalls
   externalBodySupport externalBodyFrame bodyInvCodeProps vyperTypeInvariants nonreentrantEntryPath
   vyperTypeContractSoundness vyperTypeExternalDefaults vyperTypeCallStackSoundness
   gasShadowRuntimeBodies gasShadowState gasShadowRuntimeOps gasShadowRuntimeRegisterEnv
@@ -4476,6 +4476,15 @@ val linked_registered_storage_prefix_tac =
   linked_registered_storage_lock_tac;
 
 fun linked_registered_run_with_tac stmt_end shadow_stmt_end =
+  `ghost_sites_placed unit.cu_context G_b s_b` by
+    (qpat_assum `!D. gas_origin_ptr_path _ (_,FEMPTY,entry_taint) _ (OK s_b,G_b,tn_b)`
+       (qspec_then `(ARB : dead)` assume_tac) >>
+     drule gas_origin_ptr_path_empty_ghost_sites_placed >>
+     impl_tac >-
+       (conj_tac >- first_assum ACCEPT_TAC >>
+        irule venomMemPropsTheory.alloca_inv_empty >>
+        fs[Abbr `start`, initial_venom_state_rel_mods_def]) >>
+     simp[]) >>
   qpat_assum `stmt_frag_full_mods _ cx NoLoop RetQ registered_env _ _ _ _ es_lock`
     (mp_tac o REWRITE_RULE [stmt_frag_full_mods_def]) >>
   disch_then (qspecl_then [`initial_state am []`,`locked`,stmt_end,
