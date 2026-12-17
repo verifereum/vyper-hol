@@ -1,6 +1,6 @@
 Theory loadElimOriginHelpers
 Ancestors
-  loadElimDefs list rich_list finite_map indexedLists
+  loadElimDefs list rich_list finite_map indexedLists pred_set
 
 Theorem phi_action_lookup_member:
   phi_action_lookup actions id = SOME out ==>
@@ -175,20 +175,24 @@ QED
 Triviality le_visit_inst_body:
   load_elim_visit_inst ctx cfg result m lbl (actions,su,dfg,insts) (n,i) =
     (actions',su',dfg',insts') ==>
-  ?selected.
+  ?selected. set actions SUBSET set actions' /\ set selected SUBSET set actions' /\
     insts' = load_elim_inst (ctx with lctx_dfg := dfg) selected
                (df_at NONE result lbl n) i :: insts
 Proof
   simp[load_elim_visit_inst_def, pairTheory.UNCURRY] >>
-  rpt (BasicProvers.TOP_CASE_TAC >> fs[]) >> metis_tac[]
+  rpt (BasicProvers.TOP_CASE_TAC >> fs[]) >> strip_tac >> gvs[] >>
+  FIRST [qmatch_goalsub_abbrev_tac `load_elim_inst _ [pa] _ _` >> qexists_tac `[pa]`,
+         qexists_tac `[]`] >> simp[SUBSET_DEF]
 QED
 
 Triviality le_visit_body_list:
   !items actions su dfg insts a s d body.
     FOLDL (load_elim_visit_inst ctx cfg result m lbl)
       (actions,su,dfg,insts) items = (a,s,d,body) ==>
+    set actions SUBSET set a /\
     ?tail. REVERSE body = REVERSE insts ++ tail /\
       LIST_REL (\(n,i) j. ?graph selected.
+        set selected SUBSET set a /\
         j = load_elim_inst (ctx with lctx_dfg := graph) selected
               (df_at NONE result lbl n) i) items tail
 Proof
@@ -200,7 +204,8 @@ Proof
     (fn th => assume_tac (MATCH_MP le_visit_inst_body (SYM th)) >>
               ONCE_REWRITE_TAC [SYM th]) >>
   strip_tac >> first_x_assum drule >> strip_tac >> gvs[] >>
-  metis_tac[]
+  conj_tac >- metis_tac[SUBSET_TRANS] >>
+  qexistsl [`dfg`, `selected`] >> simp[] >> metis_tac[SUBSET_TRANS]
 QED
 
 Theorem le_collected_block_bodies:
@@ -214,6 +219,7 @@ Theorem le_collected_block_bodies:
               | SOME orig => LENGTH bb.bb_instructions - LENGTH orig.bb_instructions)
              bb.bb_instructions ++ tail /\
       LIST_REL (\(n,i) j. ?graph selected.
+        set selected SUBSET set actions /\
         j = load_elim_inst (ctx with lctx_dfg := graph) selected
               (df_at NONE result bb.bb_label n) i)
         (MAPi (\n i. (n,i))
@@ -225,8 +231,10 @@ Proof
   simp[collect_phi_actions_def, pairTheory.UNCURRY] >>
   qmatch_goalsub_abbrev_tac `FOLDL advance ([],su,ctx.lctx_dfg,[]) _` >>
   qmatch_goalsub_abbrev_tac `LIST_REL related _ blocks` >>
-  `!bs actions s graph past a s' graph' result'.
-    FOLDL advance (actions,s,graph,past) bs = (a,s',graph',result') ==>
+  `!bs previous s graph past a s' graph' result'.
+    FOLDL advance (previous,s,graph,past) bs = (a,s',graph',result') /\
+    set a SUBSET set actions ==>
+    set previous SUBSET set a /\
     ?out. REVERSE result' = REVERSE past ++ out /\ LIST_REL related bs out` suffices_by
     (disch_then (qspecl_then [`fn.fn_blocks`, `[]`, `su`, `ctx.lctx_dfg`, `[]`] mp_tac) >>
      qabbrev_tac `final = FOLDL advance ([],su,ctx.lctx_dfg,[]) fn.fn_blocks` >>
@@ -235,13 +243,14 @@ Proof
   simp[Abbr `advance`, pairTheory.UNCURRY] >>
   qmatch_goalsub_abbrev_tac `REVERSE (SND (SND (SND visited)))` >>
   PairCases_on `visited` >> fs[markerTheory.Abbrev_def] >>
-  strip_tac >> first_x_assum drule >> strip_tac >>
+  strip_tac >> first_x_assum drule >> simp[] >> strip_tac >>
   qpat_x_assum `_ = FOLDL (load_elim_visit_inst _ _ _ _ _) _ _`
     (mp_tac o MATCH_MP le_visit_body_list o SYM) >>
   strip_tac >> gvs[] >>
-  qexists_tac `(h with bb_instructions := REVERSE visited3)::out` >>
-  simp[Abbr `related`, pairTheory.UNCURRY] >>
-  metis_tac[]
+  conj_tac >- metis_tac[SUBSET_TRANS] >>
+  irule LIST_REL_mono >> goal_assum (drule_at Any) >>
+  rpt gen_tac >> PairCases_on `x` >> simp[] >>
+  metis_tac[SUBSET_TRANS]
 QED
 
 
