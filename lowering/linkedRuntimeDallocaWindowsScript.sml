@@ -172,3 +172,69 @@ Proof
   metis_tac[linked_runtime_external_regions, linked_internal_package_regions,
             linked_runtime_fallback_regions]
 QED
+
+Theorem linked_external_package_exit[local,simp]:
+  EVERY (\(k,ce,args,cds,pay,nr,key,tr,vw,ss,rt). ce.ce_ctor_exit_label = NONE)
+    (MAP (set_external_package_target target o package_external_fn_unit mods tr keys) fs)
+Proof
+  simp[EVERY_MAP, EVERY_MEM] >> qx_gen_tac `f` >> PairCases_on `f` >>
+  Cases_on `f7 = NoneT` >>
+  simp[combinTheory.o_DEF, package_external_fn_unit_def, set_external_package_target_def,
+       update_cenv_nonreentrant_def, update_cenv_ret_abi_def, linked_compile_env_exit]
+QED
+
+Theorem linked_internal_package_exit[simp]:
+  EVERY (\(k,ce,ps,buf,nr,key,tr,vw,ctor,im,ss,rt). ce.ce_ctor_exit_label = NONE)
+    (MAP (set_internal_package_target target o package_internal_fn_unit mods tr keys mode ilen) fs)
+Proof
+  simp[EVERY_MAP, EVERY_MEM] >> qx_gen_tac `f` >> PairCases_on `f` >>
+  simp[combinTheory.o_DEF, package_internal_fn_unit_def, set_internal_package_target_def,
+       update_cenv_nonreentrant_def, linked_compile_env_exit]
+QED
+
+Theorem linked_fallback_package_exit[local,simp]:
+  case set_fallback_package_target target (package_fallback_fn_unit mods tr keys fb) of
+    NONE => T
+  | SOME (ce,pay,nr,key,tr,vw,ss,rt) => ce.ce_ctor_exit_label = NONE
+Proof
+  Cases_on `fb` >> simp[package_fallback_fn_unit_def, set_fallback_package_target_def] >>
+  PairCases_on `x` >> Cases_on `x7 = NoneT` >>
+  simp[package_fallback_fn_unit_def, set_fallback_package_target_def,
+       update_cenv_nonreentrant_def, update_cenv_ret_abi_def, linked_compile_env_exit]
+QED
+
+Theorem linked_group_package_exit[local,simp]:
+  EVERY (\g. case g of
+      ExternalSingle sel (k,ce,args,cds,pay,nr,key,tr,vw,ss,rt) => ce.ce_ctor_exit_label = NONE
+    | ExternalDefaults common entries specs off => common.ec_env.ce_ctor_exit_label = NONE)
+    (MAP (package_external_group_unit mods target tr keys) fs)
+Proof
+  simp[EVERY_MAP, EVERY_MEM] >> qx_gen_tac `f` >> PairCases_on `f` >>
+  Cases_on `NULL f6` >> Cases_on `f7 = NoneT` >>
+  simp[package_external_group_unit_def, package_external_fn_unit_def,
+       set_external_package_target_def, update_cenv_nonreentrant_def,
+       update_cenv_ret_abi_def, linked_compile_env_exit]
+QED
+
+Theorem lower_vyper_runtime_unit_mods_decode_windows:
+  lower_vyper_runtime_unit_mods mods exps rp = SOME unit ==>
+  !fn. MEM fn unit.cu_context.ctx_functions ==> function_decode_windows fn
+Proof
+  Cases_on `classify_functions_unit mods exps` >> PairCases_on `r` >>
+  simp[lower_vyper_runtime_unit_mods_def, AllCaseEqs()] >>
+  strip_tac >> gen_tac >> disch_tac
+  >~ [`run_grouped_lowering _ _ _ _ _ = SOME _`] >-
+    (irule runtime_grouped_package_decode_windows >>
+     goal_assum (drule_at (Pat `run_grouped_lowering _ _ _ _ _ = SOME _`)) >>
+     goal_assum (drule_at (Pat `MEM _ _`)) >>
+     simp[groupedInternalLabelsTheory.package_external_group_unit_labels,
+          runtime_linked_internal_descriptor_labels] >>
+     mp_tac (Q.INST [`target` |-> `rp.rpol_target`, `tr` |-> `T`,
+       `keys` |-> `K global_nonreentrant_slot`, `linked_fs` |-> `q`]
+       runtime_group_unit_package_rows) >>
+     strip_tac >> qexists_tac `rows` >> fs[EVERY_MAP, groupedInternalLabelsTheory.package_external_group_unit_labels]) >>
+  irule runtime_ordinary_package_decode_windows >>
+  goal_assum (drule_at (Pat `run_lowering _ _ _ _ _ _ _ _ _ _ = SOME _`)) >>
+  goal_assum (drule_at (Pat `MEM _ _`)) >>
+  simp[linked_runtime_selector_labels, runtime_linked_internal_descriptor_labels]
+QED
