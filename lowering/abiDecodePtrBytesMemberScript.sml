@@ -15,6 +15,7 @@ Ancestors
   abiDecodePtrMemberFrame bodyPtrDefs ptrDiscipline finite_map
   bodyPtrBopScalarOutcome bodyPtrBopHashSuffix abiDecoderBytesRuntime
   assignTuplePtrLocalBytesCopy fragExec stateFrame decodeAbortDefs unitShapeDefs
+  fragGasSeqAbort fragGasOriginPtr fragGasMode fragGasPathPtr fragGasPath
 Libs
   markerLib
 
@@ -549,19 +550,40 @@ Theorem abi_decode_bytes_read_short_check[local]:
   ALL_DISTINCT [hi; len_var; over; len_ok; data_start; endp; past; end_ok] /\
   lookup_var src t = SOME (n2w p) /\ lookup_var hi t = SOME (n2w h) /\
   lookup_var len_var t = SOME len /\
-  h < p+32 /\ h < dimword (:256) /\ p+32+max_len < dimword (:256) ==>
+  (max_len < w2n len \/ h < p+32+w2n len) /\
+  h < dimword (:256) /\ p+32+max_len < dimword (:256) ==>
   pure_decode_run (TL ^bytes_load_check_code) t
 Proof
-  simp[ALL_DISTINCT, lookup_var_def] >> strip_tac >> gvs[] >>
-  Cases_on `w2n len <= max_len` >>
-  `max_len < dimword (:256)` by decide_tac >>
+  simp_tac (srw_ss()) [ALL_DISTINCT, lookup_var_def] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `max_len < dimword (:256)` by
+    (qpat_assum `p+32+max_len < dimword (:256)` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+  Cases_on `w2n len > max_len` >>
   RULE_ASSUM_TAC (CONV_RULE (TRY_CONV (RAND_CONV SYM_CONV))) >>
-  (rpt (CHANGED_TAC (asm_simp_tac (srw_ss())
-    [Once pure_decode_run_def, decode_fault_at_def, pure_decode_opcode_def,
-     operand_only_opcode_def, mk_inst_def, step_inst_base_opcode_eqs,
-     exec_pure1_def, exec_pure2_def, eval_operand_def, lookup_var_def,
-     update_var_def, FLOOKUP_UPDATE, FUPDATE_LIST_THM, word_add_n2w, bool_to_word_def]))) >>
-  fs[FLOOKUP_UPDATE, AllCaseEqs(), GSYM word_add_n2w, w2n_add_2] >> decide_tac
+  FIRST [
+    (rpt (CHANGED_TAC (asm_simp_tac (srw_ss())
+      [Once pure_decode_run_def, decode_fault_at_def, pure_decode_opcode_def,
+       operand_only_opcode_def, mk_inst_def, step_inst_base_opcode_eqs,
+       exec_pure1_def, exec_pure2_def, eval_operand_def, lookup_var_def,
+       update_var_def, FLOOKUP_UPDATE, FUPDATE_LIST_THM, bool_to_word_def,
+       w2n_n2w, LESS_MOD]))) >> NO_TAC,
+    `w2n ((n2w p + 32w + len):256 word) > h` by
+      (`n2w p + 32w + len = (n2w (p+32+w2n len):256 word)` by
+         (PURE_REWRITE_TAC [GSYM word_add_n2w] >> simp[]) >>
+       `p+32+w2n len < dimword (:256) /\ h < p+32+w2n len` by
+         (map_every (fn pat => qpat_assum pat mp_tac)
+            [`~(w2n len > max_len)`, `p+32+max_len < dimword (:256)`,
+             `max_len < w2n len \/ h < p+32+w2n len`] >>
+          POP_ASSUM_LIST (K ALL_TAC) >> decide_tac) >>
+       qpat_assum `n2w p + 32w + len = _` (PURE_ONCE_REWRITE_TAC o single) >>
+       asm_simp_tac bool_ss [w2n_n2w, LESS_MOD, GREATER_DEF]) >>
+    rpt (CHANGED_TAC (asm_simp_tac (srw_ss())
+      [Once pure_decode_run_def, decode_fault_at_def, pure_decode_opcode_def,
+       operand_only_opcode_def, mk_inst_def, step_inst_base_opcode_eqs,
+       exec_pure1_def, exec_pure2_def, eval_operand_def, lookup_var_def,
+       update_var_def, FLOOKUP_UPDATE, FUPDATE_LIST_THM, bool_to_word_def,
+       w2n_n2w, LESS_MOD]))]
 QED
 
 Theorem abi_decode_bytes_short_head_stop[local]:
@@ -601,11 +623,9 @@ Proof
      qexists_tac `update_var len_var (mload (w2n (n2w p : bytes32)) t) t` >>
      conj_tac >-
        simp[step_inst_base_opcode_eqs, mk_inst_def, exec_read1_def, eval_operand_def] >>
-     gen_tac >> irule abi_decode_bytes_read_short_check >>
-     asm_rewrite_tac [] >> conj_tac >-
-       (qexists_tac `v` >> simp[lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
-     qexistsl_tac [`h`, `p`] >>
-     fs[ALL_DISTINCT, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+     gen_tac >> MATCH_MP_TAC (Q.INST [`h` |-> `h`, `p` |-> `p`, `len` |-> `v`]
+       abi_decode_bytes_read_short_check) >>
+     fs[ALL_DISTINCT, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >> decide_tac) >>
   `b+hi_off < dimword (:256) /\ b+src_off+32+max_len < dimword (:256)` by
     (fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
   `?u. step_inst_base (mk_inst load_id MLOAD [Var src] [len_var]) s = OK u /\
@@ -818,6 +838,91 @@ Proof
     `id3` |-> `data_id`, `id4` |-> `end_id`, `id5` |-> `past_id`,
     `id6` |-> `end_ok_id`, `id7` |-> `end_assert_id`] abi_decode_bytes_bound_or_stop) >>
   gvs[Abbr `code`, ALL_DISTINCT] >> decide_tac
+QED
+
+Theorem abi_decode_bytes_absolute_revert_observed:
+  compile_abi_decode_to_buf (Var dst) (Var src) MLOAD (Lit 0w) (Var hi)
+    (DecBytestring max_len) sa = ((),sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\
+  ~s.vs_halted /\ s.vs_current_bb = sa.cs_current_bb /\
+  s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  lookup_var src s = SOME (n2w p) /\ lookup_var hi s = SOME (n2w h) /\
+  h < dimword (:256) /\ p+32+max_len < dimword (:256) /\
+  (max_len < w2n (mload p s) \/ h < p+32+w2n (mload p s)) /\
+  fn_has_code sa sb func /\
+  gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
+    (Abort Revert_abort post,Gf,z) ==>
+  !obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort post)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all abi_decode_bytes_absolute_prefix_code >>
+  disch_then (qx_choosel_then
+    [`tail`, `load_id`, `clamp_id`, `len_ok_id`, `len_assert_id`, `data_id`,
+     `end_id`, `past_id`, `end_ok_id`, `end_assert_id`, `len_var`, `over`, `len_ok`,
+     `data_start`, `endp`, `past`, `end_ok`] (map_every assume_tac o CONJUNCTS)) >>
+  qabbrev_tac `u = update_var len_var (mload p s) s` >>
+  `p < dimword (:256)` by decide_tac >>
+  `step_inst_base (mk_inst load_id MLOAD [Var src] [len_var]) s = OK u` by
+    simp[Abbr `u`, step_inst_base_opcode_eqs, mk_inst_def, exec_read1_def,
+         eval_operand_def, w2n_n2w] >>
+  qabbrev_tac `t = u with vs_inst_idx := SUC s.vs_inst_idx` >>
+  `len_var <> src /\ len_var <> hi` by
+    (qpat_x_assum `ALL_DISTINCT (_::_)` mp_tac >>
+     qpat_x_assum `ALL_DISTINCT (_::_)` mp_tac >>
+     simp[ALL_DISTINCT, EQ_SYM_EQ]) >>
+  qpat_x_assum `len_var = STRING _ _` (K ALL_TAC) >>
+  `pure_decode_run (TL ^bytes_load_check_code) t` by
+    (MATCH_MP_TAC (Q.INST [`h` |-> `h`, `p` |-> `p`, `len` |-> `mload p s`]
+       abi_decode_bytes_read_short_check) >>
+     fs[Abbr `t`, Abbr `u`, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+  `~t.vs_halted /\ t.vs_current_bb = s.vs_current_bb` by
+    simp[Abbr `t`, Abbr `u`, update_var_def] >>
+  `t.vs_inst_idx = SUC s.vs_inst_idx` by simp[Abbr `t`] >>
+  drule_all pure_decode_run_zero_path >>
+  disch_then (qx_choose_then `raw_post` assume_tac) >>
+  `!obs. fn_has_code sa sb obs ==> gas_path ctx obs s 0 (Abort Revert_abort raw_post)` by
+    (gen_tac >> disch_then (assume_tac o CONJUNCT2 o REWRITE_RULE [fn_has_code_def]) >>
+     `?bb. lookup_block s.vs_current_bb obs.fn_blocks = SOME bb /\
+        isPREFIX ^bytes_load_check_code (DROP s.vs_inst_idx bb.bb_instructions)` by
+       (qpat_x_assum `?bb. lookup_block _ _ = _ /\ _`
+          (qx_choose_then `bb` strip_assume_tac) >>
+        qexists_tac `bb` >>
+        qpat_x_assum `isPREFIX _ _` (qx_choose_then `rest` assume_tac o
+          REWRITE_RULE [IS_PREFIX_APPEND]) >>
+        conj_tac >-
+          (qpat_assum `sb.cs_current_bb = _` (fn th =>
+             RULE_ASSUM_TAC (PURE_ONCE_REWRITE_RULE [th])) >> simp[]) >>
+        asm_simp_tac bool_ss [GSYM APPEND_ASSOC, DROP_LENGTH_APPEND, IS_PREFIX_APPEND] >>
+        qexists_tac `tail ++ rest` >> REFL_TAC) >>
+     drule instruction_prefix_cursor >> strip_tac >>
+     `gas_path ctx obs t 0 (Abort Revert_abort raw_post)` by
+       (first_x_assum (qspecl_then [`ctx`,`obs`,`bb`] mp_tac) >>
+        qpat_assum `_.vs_current_bb = _.vs_current_bb` (fn th => PURE_REWRITE_TAC [th]) >>
+        qpat_assum `_.vs_inst_idx = SUC _.vs_inst_idx` (fn th => PURE_REWRITE_TAC [th]) >>
+        PURE_REWRITE_TAC [TL] >> impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >>
+        DISCH_THEN ACCEPT_TAC) >>
+     mp_tac (Q.SPECL [`F`,`ctx`,`obs`,`s`,`bb`,
+       `mk_inst load_id MLOAD [Var src] [len_var]`,`u`,`0`,`Abort Revert_abort raw_post`]
+       gas_marked_path_step) >>
+     qunabbrev_tac `t` >>
+     asm_simp_tac bool_ss [gas_marked_path_def] >>
+     simp[mk_inst_def, is_terminator_def]) >>
+  `gas_path ctx func s 0 (Abort Revert_abort post)` by
+    (drule gas_origin_ptr_path_projections >> simp[] >> metis_tac[gas_path_ptr_erase]) >>
+  `gas_path ctx func s 0 (Abort Revert_abort raw_post)` by simp[] >>
+  `?fuel. run_from fuel ctx func s = Abort Revert_abort post` by
+    metis_tac[gas_path_exit, exit_result_def] >>
+  rename1 `run_from fuel ctx func s = Abort Revert_abort post` >>
+  `?other. run_from other ctx func s = Abort Revert_abort raw_post` by
+    metis_tac[gas_path_exit, exit_result_def] >>
+  rename1 `run_from other ctx func s = Abort Revert_abort raw_post` >>
+  `run_from (fuel+other) ctx func s = Abort Revert_abort post` by
+    (irule gas_run_from_fuel_mono >> simp[] >> qexists_tac `fuel` >> simp[]) >>
+  `run_from (fuel+other) ctx func s = Abort Revert_abort raw_post` by
+    (irule gas_run_from_fuel_mono >> simp[] >> qexists_tac `other` >> simp[]) >>
+  `raw_post = post` by metis_tac[exec_result_11] >>
+  qpat_x_assum `raw_post = post` SUBST_ALL_TAC >> first_assum ACCEPT_TAC
 QED
 
 Theorem abi_decode_end_check_pass_ptr:
