@@ -133,6 +133,42 @@ Proof
   simp[] >> metis_tac[]
 QED
 
+Theorem decode_abort_prefix_gas_path:
+  !s post. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+    decode_abort_prefix_at bb s /\ ~s.vs_halted /\
+    exec_block fuel ctx bb s = Abort Revert_abort post ==>
+    gas_path ctx func s 0 (Abort Revert_abort post)
+Proof
+  completeInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
+  rpt strip_tac >>
+  Cases_on `get_instruction bb s.vs_inst_idx`
+  >- fs[Once exec_block_def] >>
+  rename1 `get_instruction bb s.vs_inst_idx = SOME inst` >>
+  drule_all decode_abort_prefix_step >> strip_tac >>
+  `gas_count_step fuel ctx inst s = 0` by simp[Once gas_count_step_def] >>
+  Cases_on `step_inst fuel ctx inst s`
+  >- (rename1 `step_inst fuel ctx inst s = OK u` >>
+      drule_all venomInstProofsTheory.step_preserves_halted >> strip_tac >>
+      `u.vs_current_bb = s.vs_current_bb /\
+       decode_abort_prefix_at bb (u with vs_inst_idx := SUC s.vs_inst_idx)` by
+        metis_tac[] >>
+      `s.vs_inst_idx < LENGTH bb.bb_instructions` by
+        gvs[get_instruction_def, AllCaseEqs()] >>
+      `exec_block fuel ctx bb (u with vs_inst_idx := SUC s.vs_inst_idx) =
+       Abort Revert_abort post` by fs[Once exec_block_def] >>
+      `gas_path ctx func (u with vs_inst_idx := SUC s.vs_inst_idx) 0
+         (Abort Revert_abort post)` by
+        (first_x_assum irule >> simp[] >> decide_tac) >>
+      irule (cj 2 gas_path_rules |> SPEC_ALL |> Q.INST [`n` |-> `0`, `m` |-> `0`]
+        |> SIMP_RULE bool_ss [arithmeticTheory.ADD_CLAUSES]) >>
+      qexists_tac `u with vs_inst_idx := SUC s.vs_inst_idx` >> simp[] >>
+      simp[gas_path_edge_def] >> qexists_tac `fuel` >> simp[]) >>
+  fs[Once exec_block_def] >>
+  irule (cj 3 gas_path_rules) >> simp[exit_result_def] >>
+  simp[gas_path_edge_def, exit_result_def] >>
+  qexists_tac `fuel` >> fs[exit_result_def]
+QED
+
 Theorem gas_path_decode_abort_origin:
   !ctx func s n r. gas_path ctx func s n r ==>
   !bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
