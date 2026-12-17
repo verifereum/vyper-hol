@@ -302,7 +302,7 @@ Proof
   qexists_tac `update_var out w target_state` >> simp[] >>
   mp_tac (Q.INST [`u` |-> `update_var out w r`,
     `v` |-> `update_var out w target_state`, `rt` |-> `tn`] ricf_execution_next) >>
-  (impl_tac >- (fs[Excl "consume_call_outcome_eq"] >>
+  (impl_tac >- (full_simp_tac std_ss [] >>
     simp[is_terminator_def, Excl "consume_call_outcome_eq"] >>
     rpt conj_tac
     >- gvs[ircf_dead_def, update_var_def, Excl "consume_call_outcome_eq"]

@@ -2,7 +2,6 @@ Theory ctorDeployMemoryRunMemEntryCheckedArgWorld
 Ancestors
   loweringStateRelDefs
   ctorDeployLoweringEntryAddress
- ctorDeployMemoryRunMemEntryShiftedRegistration
  ctorDeployMemoryRunMemEntryCheckedRecursiveWorld
  ctorDeployMemoryRunMemEntrySequenceWorld
  ctorDeployMemoryRunMemEntryRegistration ctorArgDecode ctorRegisterArgs

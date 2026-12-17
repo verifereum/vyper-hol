@@ -31,14 +31,18 @@ Theorem window_round_sequence:
 Proof
   simp_tac bool_ss [abi_encode_round_def, comp_bind_def, LET_THM] >>
   pairarg_tac >> strip_tac >> gvs[] >>
-  rename1 `emit_op ADD [Lit 31w;len] st = (arg,c1)` >>
+  rename1 `emit_op ADD [len;Lit 31w] st = (arg,c1)` >>
   rename1 `emit_op AND _ c1 = (out,end_st)` >>
   drule window_emit_add_pure >>
   disch_then (qspec_then `s` mp_tac) >>
   simp[eval_operand_def] >> strip_tac >>
   drule window_emit_and_pure >>
   disch_then (qspec_then `t` mp_tac) >>
-  simp[eval_operand_def, abi_encoder_round_ceil32] >> strip_tac >>
+  `(n2w cnt + 31w:bytes32) && 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE0w =
+    n2w (contractABI$ceil32 cnt)` by
+    (ONCE_REWRITE_TAC [WORD_AND_COMM] >> ONCE_REWRITE_TAC [WORD_ADD_COMM] >>
+     irule abi_encoder_round_ceil32 >> simp[]) >>
+  simp[eval_operand_def] >> strip_tac >>
   qexists_tac `t'` >> simp[] >>
   metis_tac[window_pure_seq_chain]
 QED

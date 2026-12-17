@@ -205,17 +205,20 @@ Resume grouped_legacy_checked_route_with_modules[job]:
   `eval_operand (Var mid) u = SOME (calldata_method_id cd)` by
     (qpat_x_assum `eval_operand (Var mid) u = _` mp_tac >>
      simp[]) >>
+  PairCases_on `pkg` >>
   drule_all compile_external_groups_selected_single_origin >>
   disch_then (qspecl_then [`[]`,`Gu`] mp_tac) >>
   strip_tac >>
-  rename1 `compile_selector_checks (Var mid) [_] skip_end = ((),sel_end)` >>
+  rename1 `compile_selector_case (Var mid) _ lbl _ skip_end = ((),sel_end)` >>
   rename1 `selected_registration_frame u tnu hit tnhit` >>
   suspend "installed"
 QED
 
 Resume grouped_legacy_checked_route_with_modules[installed]:
-  PairCases_on `pkg` >>
-  drule_all grouped_legacy_paired_code >>
+  qpat_assum `MAP pack q = _` (fn eq =>
+    qpat_assum `compile_group_dispatch_linear (MAP _ (MAP pack q)) _ _ = _`
+      (assume_tac o REWRITE_RULE [eq])) >>
+  drule_all grouped_inline_legacy_paired_code >>
   disch_then (qx_choosel_then [`checks`,`reg`,`cf`,`sa`,`done`,`sha`,`shdone`] strip_assume_tac) >>
   `MEM (mut,nr,lookup_raw_return_or_F (NONE:num option) tx.function_name External tops,
      tx.function_name,args,[],ret,subst_consts_stmts (module_consts_env tops []) fbody)

@@ -3149,9 +3149,7 @@ Definition compile_call_def:
              (case gas_es of
                 [gas_e] => lower_value cfn cenv (BaseT (UintT 256)) gas_e st2
               | _ => (Lit 0w, st2)) in
-           let (success, st3) = emit_op CALL [gas_op; addr_op; val_op;
-                                              Lit 0w; Lit 0w; Lit 0w; Lit 0w] st2' in
-           let (_, st4) = emit_void ASSERT [success] st3 in
+           let (_, st4) = compile_send addr_op val_op gas_op st2' in
            (StackValue ret_ty (Lit 0w), st4)
          else let (_, st') = emit_inst INVALID [] [] st in
               (StackValue ret_ty (Lit 0w), st')

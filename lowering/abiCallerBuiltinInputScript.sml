@@ -361,7 +361,7 @@ Proof
   Cases_on `ty`
   >- (rename1 `BaseT bt` >> Cases_on `bt` >>
       FIRST [rename1 `BytesT bound` >> Cases_on `bound`, all_tac] >>
-      gvs[abi_static_size_def, abi_static_length_def, vyper_base_to_abi_type_def,
+      gvs[abi_static_size_def, vyperABITheory.abi_static_length_def, vyper_base_to_abi_type_def,
           vyper_to_abi_type_def])
   >- (qpat_x_assum `evaluate_type _ _ = _` mp_tac >>
       simp_tac bool_ss [Once evaluate_type_def, LET_THM] >> strip_tac >>
@@ -390,7 +390,7 @@ Proof
       drule_all abi_caller_struct_map_lookup >> strip_tac >>
       drule_all abi_caller_decode_minimum_struct_relaxed >> simp[])
   >- gvs[abi_static_size_def, vyper_to_abi_type_def, static_length_def,
-         abi_static_length_def]
+         vyperABITheory.abi_static_length_def]
   >> simp[abi_static_size_def]
 QED
 

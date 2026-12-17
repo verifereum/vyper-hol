@@ -3,6 +3,7 @@ Ancestors
   loadElimDefs loadElimStaticGeneration loadElimOccurrenceCoverage
   loadElimReachableBoundary loadElimTransferProvenance
   loadElimGeneratedSupport loadElimSolverProvenance loadElimBoundaryProvenance
+  loadElimPopulation loadElimOverwriteProofs venomInst
   cfgDefs venomWf list rich_list pred_set finite_map
 
 (* Finite paths oriented from entry to consumer, using predecessor edges. *)
@@ -190,8 +191,16 @@ Theorem le_entry_sole_pred_boundary:
   df_at NONE (load_analyze ctx fn) lbl 0 =
     df_boundary NONE (load_analyze ctx fn) p
 Proof
-  strip_tac >> drule_all le_analyze_entry_join >>
-  simp[le_joined_sole_pred]
+  strip_tac >>
+  `?entry. entry_block fn = SOME entry` by
+    (Cases_on `fn.fn_blocks` >> fs[wf_function_def, fn_has_entry_def, entry_block_def]) >>
+  `lbl <> entry.bb_label` by gvs[fn_entry_label_def] >>
+  `MEM p (cfg_analyze fn).cfg_dfs_pre` by metis_tac[le_reached_predecessor, MEM] >>
+  `?m. df_boundary NONE (load_analyze ctx fn) p = SOME m` by
+    metis_tac[le_analyze_boundary_some] >>
+  drule_all le_analyze_entry_join >>
+  disch_then (qspec_then `ctx` SUBST1_TAC) >>
+  simp[le_input_map_def, unwrap_load_lattice_def]
 QED
 
 Theorem le_two_distinct_entry_find_join:
@@ -250,8 +259,7 @@ Proof
     load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
     (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
     (load_analyze ctx fn)` by
-    metis_tac[loadElimConvergenceTheory.le_load_analyze_fixpoint,
-      loadElimSolverHelpersTheory.le_solver_process_def] >>
+    simp[le_analyze_accumulating_fixpoint] >>
   `ALL_DISTINCT ops` by
     (drule_all le_analyze_point_supported >>
      simp[loadElimSupportHelpersTheory.le_lattice_supported_def] >> metis_tac[]) >>

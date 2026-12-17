@@ -1,7 +1,7 @@
 Theory runtimeSymSrcDataModule
 Ancestors
   symbolicSourceCompilerStmtFrame
-  runtimeSymSrcDataFrame runtimeSymSrcDataContext moduleLowering compileEnv
+  runtimeSymSrcDataFrame runtimeSymSrcDataContext moduleLowering stmtLowering compileEnv context
 
 val _ = temp_delsimps ["runtime_data_frame_cond"];
 
@@ -16,22 +16,48 @@ fun specialize_frame theorem =
   REWRITE_RULE [symbolic_frame_runtime]
     (Q.ISPEC `\data (s:compile_state) t. s = t /\ s.cs_data_sections = data` (Q.GEN `R` theorem));
 
+Theorem runtime_data_frame_selector_case[local]:
+  runtime_data_frame action ==>
+  runtime_data_frame (compile_selector_case mid sel lbl action)
+Proof
+  strip_tac >> simp[compile_selector_case_def, comp_ignore_bind_def] >>
+  rpt (match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >>
+       gen_tac >> BETA_TAC) >> frame_tac
+QED
+
 Theorem runtime_data_frame_selector_checks[simp]:
   !sels mid. runtime_data_frame (compile_selector_checks mid sels)
 Proof
   Induct >> simp[compile_selector_checks_def] >>
   Cases_on `h` >> gen_tac >>
   simp[compile_selector_checks_def, comp_ignore_bind_def] >>
-  rpt (match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >> gen_tac >> BETA_TAC) >>
-  frame_tac
+  rpt (match_mp_tac runtime_data_frame_bind >> conj_tac
+         >- simp(runtime_data_frame_selector_case :: frame_rules) >>
+       gen_tac >> BETA_TAC) >> frame_tac
+QED
+
+Theorem runtime_data_frame_linear_dispatch_prefix[local]:
+  runtime_data_frame (compile_linear_dispatch_prefix fallback)
+Proof
+  simp[compile_linear_dispatch_prefix_def, comp_ignore_bind_def] >>
+  rpt (match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >>
+       gen_tac >> BETA_TAC) >> frame_tac
 QED
 
 Theorem runtime_data_frame_selector_dispatch_linear[simp]:
   runtime_data_frame (compile_selector_dispatch_linear sels fallback)
 Proof
   simp[compile_selector_dispatch_linear_def, comp_ignore_bind_def] >>
-  rpt (match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >>
-       gen_tac >> BETA_TAC) >> frame_tac
+  match_mp_tac runtime_data_frame_bind >>
+  simp(runtime_data_frame_linear_dispatch_prefix :: frame_rules)
+QED
+
+Theorem runtime_data_frame_empty_revert[local]:
+  runtime_data_frame compile_empty_revert
+Proof
+  simp[compile_empty_revert_def, compile_alloc_buffer_def,
+       runtime_data_frame_bind, runtime_data_frame_emit_inst,
+       runtime_data_frame_emit_op, runtime_data_frame_return]
 QED
 
 Theorem runtime_data_frame_decode_args:
@@ -69,10 +95,27 @@ Proof
   match_mp_tac (specialize_frame symbolic_frame_materialize_internal_params) >> simp[]
 QED
 
+Theorem runtime_data_frame_register_abi_arg:
+  (!n. runtime_data_frame (compile_alloc_buffer n)) /\
+  (!dst src opc bop hi info.
+     runtime_data_frame (compile_abi_decode_to_buf dst src opc bop hi info)) ==>
+  runtime_data_frame
+    (compile_register_abi_arg cenv name prim dyn info mem_size off opc hi adj)
+Proof
+  strip_tac >> simp[compile_register_abi_arg_def, comp_ignore_bind_def] >>
+  match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >>
+  gen_tac >> BETA_TAC >> match_mp_tac runtime_data_frame_bind >> conj_tac
+  >- (IF_CASES_TAC >> simp[compile_abi_arg_ptr_guard_def] >>
+      rpt (match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >>
+           gen_tac >> BETA_TAC) >>
+      IF_CASES_TAC >> frame_tac) >>
+  gen_tac >> BETA_TAC >> simp frame_rules
+QED
+
 Theorem runtime_data_frame_register_positional_args:
   (!n. runtime_data_frame (compile_alloc_buffer n)) /\
-  (!cenv args off opc hi adj.
-     runtime_data_frame (compile_decode_args cenv args off opc hi adj)) ==>
+  (!dst src opc bop hi info.
+     runtime_data_frame (compile_abi_decode_to_buf dst src opc bop hi info)) ==>
   !args cenv off.
     runtime_data_frame (compile_register_positional_args cenv args off)
 Proof
@@ -81,8 +124,8 @@ Proof
   simp[compile_register_positional_args_def] >>
   Cases_on `FLOOKUP cenv.ce_vars h0` >> simp[] >>
   Cases_on `var_location_memory_size x` >> simp[comp_ignore_bind_def] >>
-  rpt (match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >>
-       gen_tac >> BETA_TAC) >> frame_tac
+  match_mp_tac runtime_data_frame_bind >>
+  simp[runtime_data_frame_register_abi_arg]
 QED
 
 Theorem runtime_data_frame_create_kwarg_allocas:
@@ -227,6 +270,17 @@ Proof
       gen_tac >> BETA_TAC >> Cases_on `ret` >> frame_tac) >> frame_tac
 QED
 
+Theorem runtime_data_frame_external_fn_body[local]:
+  (!cenv args nr key trans view stmts ret.
+     runtime_data_frame
+       (compile_external_function_body cenv args nr key trans view stmts ret)) ==>
+  runtime_data_frame (compile_external_fn_body package)
+Proof
+  strip_tac >> PairCases_on `package` >>
+  simp[compile_external_fn_body_def, runtime_data_frame_ignore_bind,
+       runtime_data_frame_entry_checks]
+QED
+
 Theorem runtime_data_frame_external_fn_bodies:
   (!cenv args nr key trans view stmts ret.
      runtime_data_frame
@@ -234,10 +288,22 @@ Theorem runtime_data_frame_external_fn_bodies:
   !fns. runtime_data_frame (compile_external_fn_bodies fns)
 Proof
   strip_tac >> Induct >> simp[compile_external_fn_bodies_def] >>
-  gen_tac >> PairCases_on `h` >>
-  simp[compile_external_fn_bodies_def, comp_ignore_bind_def] >>
-  rpt (match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >>
-       gen_tac >> BETA_TAC) >> frame_tac
+  Cases_on `h` >>
+  simp[compile_external_fn_bodies_def, runtime_data_frame_ignore_bind,
+       runtime_data_frame_external_fn_body]
+QED
+
+Theorem runtime_data_frame_linear_fn_checks[local]:
+  (!cenv args nr key trans view stmts ret.
+     runtime_data_frame
+       (compile_external_function_body cenv args nr key trans view stmts ret)) ==>
+  !sels mid packages. runtime_data_frame (compile_linear_fn_checks mid sels packages)
+Proof
+  strip_tac >> Induct >> simp[compile_linear_fn_checks_def] >>
+  Cases_on `h` >> rpt gen_tac >>
+  simp[compile_linear_fn_checks_def, runtime_data_frame_ignore_bind] >>
+  Cases_on `ALOOKUP packages r` >>
+  simp[runtime_data_frame_selector_case, runtime_data_frame_external_fn_body]
 QED
 
 Theorem runtime_data_frame_internal_fn_bodies:
@@ -254,7 +320,9 @@ Proof
 QED
 
 Theorem runtime_data_frame_generate_runtime:
-  (!fns. runtime_data_frame (compile_external_fn_bodies fns)) /\
+  (!cenv args nr key trans view stmts ret.
+     runtime_data_frame
+       (compile_external_function_body cenv args nr key trans view stmts ret)) /\
   (!fns. runtime_data_frame (compile_internal_fn_bodies fns)) /\
   (!cenv payable nr key trans view stmts ret.
      runtime_data_frame (compile_fallback_body cenv payable nr key trans view stmts ret)) ==>
@@ -263,10 +331,18 @@ Theorem runtime_data_frame_generate_runtime:
                               buckets metadata dense entry_info)
 Proof
   strip_tac >> simp[compile_generate_runtime_def, comp_ignore_bind_def] >>
-  rpt (match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >>
-       gen_tac >> BETA_TAC) >>
+  match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >>
+  gen_tac >> BETA_TAC >>
   match_mp_tac runtime_data_frame_bind >> conj_tac
-  >- (Cases_on `fallback` >> simp[] >> PairCases_on `x` >> frame_tac) >>
+  >- (match_mp_tac runtime_data_frame_bind >>
+      simp(runtime_data_frame_linear_dispatch_prefix ::
+           runtime_data_frame_linear_fn_checks :: frame_rules)) >>
+  gen_tac >> BETA_TAC >>
+  match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >>
+  gen_tac >> BETA_TAC >>
+  match_mp_tac runtime_data_frame_bind >> conj_tac
+  >- (Cases_on `fallback` >> simp[runtime_data_frame_empty_revert] >>
+      PairCases_on `x` >> frame_tac) >>
   gen_tac >> BETA_TAC >>
   match_mp_tac runtime_data_frame_bind >> fs[]
 QED
@@ -294,8 +370,8 @@ Proof
   strip_tac >> Induct >> simp[compile_group_entries_def] >>
   gen_tac >> PairCases_on `h` >> rpt gen_tac >>
   simp[compile_group_entries_def, comp_ignore_bind_def] >>
-  rpt (match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >>
-       gen_tac >> BETA_TAC) >> frame_tac
+  match_mp_tac runtime_data_frame_bind >>
+  simp(runtime_data_frame_selector_case :: runtime_data_frame_entry_checks :: frame_rules)
 QED
 
 Theorem runtime_data_frame_external_groups:
@@ -303,15 +379,18 @@ Theorem runtime_data_frame_external_groups:
      (compile_create_kwarg_allocas cenv (specs:(string # type # expr) list))) /\
   (!mid entries common vars off.
      runtime_data_frame (compile_group_entries mid entries common
-       (vars:(string # operand # type # expr) list) off)) ==>
+       (vars:(string # operand # type # expr) list) off)) /\
+  (!cenv args nr key trans view stmts ret.
+     runtime_data_frame
+       (compile_external_function_body cenv args nr key trans view stmts ret)) ==>
   !groups mid. runtime_data_frame (compile_external_groups mid groups)
 Proof
   strip_tac >> Induct >> simp[compile_external_groups_def] >>
   gen_tac >> Cases_on `h`
-  >- (PairCases_on `p` >> gen_tac >>
+  >- (PairCases_on `p` >> Cases_on `p0` >> gen_tac >>
       simp[compile_external_groups_def, comp_ignore_bind_def] >>
-      rpt (match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >>
-           gen_tac >> BETA_TAC) >> frame_tac) >>
+      match_mp_tac runtime_data_frame_bind >>
+      simp[runtime_data_frame_selector_case, runtime_data_frame_external_fn_body]) >>
   gen_tac >> simp[compile_external_groups_def, comp_ignore_bind_def] >>
   rpt (match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >>
        gen_tac >> BETA_TAC) >> frame_tac
@@ -322,6 +401,9 @@ Theorem runtime_data_frame_group_dispatch_linear:
   runtime_data_frame (compile_group_dispatch_linear groups fallback)
 Proof
   strip_tac >> simp[compile_group_dispatch_linear_def, comp_ignore_bind_def] >>
+  match_mp_tac runtime_data_frame_bind >> conj_tac
+  >- simp[runtime_data_frame_linear_dispatch_prefix] >>
+  gen_tac >> BETA_TAC >>
   rpt (match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >>
        gen_tac >> BETA_TAC) >> frame_tac
 QED
@@ -353,7 +435,7 @@ Proof
   rpt (match_mp_tac runtime_data_frame_bind >> conj_tac >- frame_tac >>
        gen_tac >> BETA_TAC) >>
   match_mp_tac runtime_data_frame_bind >> conj_tac
-  >- (Cases_on `fallback` >> simp[] >> PairCases_on `x` >> frame_tac) >>
+  >- (Cases_on `fallback` >> simp[runtime_data_frame_empty_revert] >> PairCases_on `x` >> frame_tac) >>
   gen_tac >> BETA_TAC >>
   match_mp_tac runtime_data_frame_bind >> fs[]
 QED

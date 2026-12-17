@@ -1,6 +1,7 @@
 (* Terminal opcodes emitted by the checked runtime-default grammar. *)
 Theory runtimeDefaultRejectExpr
 Ancestors
+  entryRejectAllocationIds externalEntryChecks groupedKeywordDecode
   runtimeDefaultRejectCode runtimeDefaultCompile ctorCallFreeCallbacks ctorCallFreeOps ctorCallFreeRules
   ctorCallFreeValues ctorCallFreeMemory exprLoweringEquations exprLowering
   exprCallBounds compileEnv vyperAST vyperTypeContract vyperTypeSystem
@@ -562,6 +563,44 @@ Proof
                 deploy_blocks_frame_abi_decode_to_buf, compile_abi_arg_ptr_guard_def])])
 QED
 
+Theorem runtime_default_initializer_alloca_ids:
+  checks.cs_current_insts = [] /\
+  compile_entry_checks mincd pay checks = ((),si) /\
+  compile_init_kwargs ce vars off k hi si = ((),cut) ==>
+  !i. MEM i (frag_code checks cut) /\ i.inst_opcode = ALLOCA ==>
+    i.inst_id < cut.cs_next_id
+Proof
+  strip_tac >>
+  qabbrev_tac `start = checks with cs_blocks := []` >>
+  qabbrev_tac `init = si with cs_blocks := []` >>
+  `compile_entry_checks mincd pay start = ((),init) /\
+   si.cs_blocks = checks.cs_blocks` by
+    (qunabbrev_tac `start` >> qunabbrev_tac `init` >>
+     Cases_on `pay` >> Cases_on `4 < mincd` >>
+     gvs[compile_entry_checks_def, comp_bind_def, comp_ignore_bind_def,
+        comp_return_def, emit_op_def, emit_void_def, emit_inst_def,
+        fresh_var_def, fresh_id_def, emit_def]) >>
+  Cases_on `compile_init_kwargs ce vars off k hi init` >> Cases_on `q` >>
+  `init with cs_blocks := init.cs_blocks ++ checks.cs_blocks = si` by
+    (qpat_assum `si.cs_blocks = checks.cs_blocks` (once_rewrite_tac o single o SYM) >>
+     simp_tac (srw_ss()) [Abbr `init`]) >>
+  mp_tac (REWRITE_RULE [deploy_blocks_frame_def]
+    (Q.SPECL [`vars`, `off`, `k`, `hi`] runtime_default_init_blocks_frame)) >>
+  disch_then (qspecl_then [`init`, `checks.cs_blocks`, `()`, `r`] mp_tac) >>
+  simp[] >> strip_tac >>
+  `emitted_blocks checks cut = r.cs_blocks /\
+   emitted_blocks start r = r.cs_blocks` by
+    (rpt conj_tac >> irule emitted_blocks_append >> simp[Abbr `start`]) >>
+  `frag_code checks cut = frag_code start r` by
+    simp[frag_code_def, emitted_insts_def, Abbr `start`] >>
+  `entry_alloca_ids start init /\ entry_alloca_ids init r` by
+    metis_tac[entry_ids_entry_checks, entry_ids_init_kwargs, SND] >>
+  `state_insts start = []` by simp[state_insts_def, all_blocks_def, Abbr `start`] >>
+  drule_all entry_ids_trans >>
+  simp[entry_alloca_ids_def, EVERY_MEM] >>
+  metis_tac[frag_code_in_state_insts]
+QED
+
 Theorem runtime_default_init_fragment_opcodes:
   EVERY (\(_,_,_,e).
     runtime_constant_expr mods e /\ ~supported_expr_exists (^checked_default_expr ce) e) vars /\
@@ -587,6 +626,73 @@ Proof
     (mp_tac (Q.SPECL [`vars`,`off`,`k`,`hi`,`s0`] runtime_default_init_opcodes) >>
      asm_rewrite_tac[]) >>
   fs[EVERY_MEM] >> metis_tac[frag_code_in_state_insts]
+QED
+
+Theorem runtime_default_fragment_opcodes[local]:
+  cs_extends si cut /\ EVERY P si.cs_current_insts /\ EVERY P (frag_code si cut) ==>
+  EVERY P cut.cs_current_insts /\
+  EVERY (\b. EVERY P b.bb_instructions) (emitted_blocks si cut)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule frag_extends_emitted_shape >>
+  Cases_on `emitted_blocks si cut = []` >> simp[] >> strip_tac
+  >- gvs[frag_code_def, emitted_insts_def, IS_PREFIX_APPEND, DROP_LENGTH_APPEND, EVERY_APPEND] >>
+  `emitted_blocks si cut = FRONT (emitted_blocks si cut) ++ [LAST (emitted_blocks si cut)]`
+    by simp[APPEND_FRONT_LAST] >>
+  fs[frag_code_def, NULL_EQ, EVERY_APPEND, EVERY_FLAT, EVERY_MAP, combinTheory.o_DEF] >>
+  fs[IS_PREFIX_APPEND] >>
+  qpat_x_assum `emitted_blocks si cut = FRONT _ ++ _` (fn th => ONCE_REWRITE_TAC [th]) >>
+  gvs[EVERY_APPEND, DROP_LENGTH_APPEND]
+QED
+
+Theorem runtime_default_entry_checks_opcodes:
+  compile_entry_checks minimum payable sa = ((),sb) /\
+  EVERY (\i. ^default_opcode i.inst_opcode) sa.cs_current_insts ==>
+  EVERY (\i. ^default_opcode i.inst_opcode) sb.cs_current_insts
+Proof
+  Cases_on `payable` >> Cases_on `4 < minimum` >>
+  simp[compile_entry_checks_def, comp_bind_def, comp_ignore_bind_def,
+    comp_return_def, emit_op_def, emit_void_def, emit_inst_def,
+    fresh_var_def, fresh_id_def, emit_def] >>
+  strip_tac >> gvs[EVERY_APPEND, mk_inst_def]
+QED
+
+Theorem runtime_default_initializer_opcodes:
+  checks.cs_current_insts = [] /\ compile_entry_checks mincd pay checks = ((),si) /\
+  compile_init_kwargs ce vars off k hi si = ((),cut) /\
+  cs_extends si cut /\
+  EVERY (\(_,_,_,e). runtime_constant_expr mods e /\
+      ~supported_expr_exists (^checked_default_expr ce) e) vars /\
+  acyclic_struct_metadata ce.ce_struct_fields ==>
+  EVERY (\i. ^default_opcode i.inst_opcode) cut.cs_current_insts /\
+  EVERY (\b. EVERY (\i. ^default_opcode i.inst_opcode) b.bb_instructions) (emitted_blocks checks cut)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `EVERY (\i. ^default_opcode i.inst_opcode) si.cs_current_insts` by
+    (drule runtime_default_entry_checks_opcodes >> simp[]) >>
+  `EVERY (\i. ^default_opcode i.inst_opcode) (frag_code si cut)` by
+    (drule_all_then ACCEPT_TAC runtime_default_init_fragment_opcodes) >>
+  drule_all runtime_default_fragment_opcodes >> strip_tac >>
+  `emitted_blocks checks cut = emitted_blocks si cut` by
+    (drule compile_entry_checks_same_blocks >> simp[same_blocks_def, emitted_blocks_def]) >>
+  fs[]
+QED
+
+Theorem runtime_default_fragment_from_empty_block:
+  checks.cs_current_insts = [] ==>
+  (MEM i (frag_code checks cut) <=>
+   MEM i cut.cs_current_insts \/
+   ?b. MEM b (emitted_blocks checks cut) /\ MEM i b.bb_instructions)
+Proof
+  strip_tac >> Cases_on `emitted_blocks checks cut = []`
+  >- simp[frag_code_def, emitted_insts_def] >>
+  `!b. MEM b (emitted_blocks checks cut) <=> MEM b (FRONT (emitted_blocks checks cut)) \/
+       b = LAST (emitted_blocks checks cut)` by
+    (qx_gen_tac `b` >>
+     qpat_assum `emitted_blocks checks cut <> []`
+       (fn th => CONV_TAC (LAND_CONV (ONCE_REWRITE_CONV [SYM (MATCH_MP APPEND_FRONT_LAST th)]))) >>
+     simp[MEM_APPEND, EQ_SYM_EQ]) >>
+  simp[frag_code_def, NULL_EQ, MEM_FLAT, MEM_MAP] >> metis_tac[]
 QED
 
 val sha256_root = ``\e. case e of Builtin _ Sha256 _ => T | _ => F``;
@@ -746,18 +852,6 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
-Theorem runtime_default_entry_checks_opcodes:
-  compile_entry_checks minimum payable sa = ((),sb) /\
-  EVERY (\i. ^default_opcode i.inst_opcode) sa.cs_current_insts ==>
-  EVERY (\i. ^default_opcode i.inst_opcode) sb.cs_current_insts
-Proof
-  Cases_on `payable` >> Cases_on `4 < minimum` >>
-  simp[compile_entry_checks_def, comp_bind_def, comp_ignore_bind_def,
-    comp_return_def, emit_op_def, emit_void_def, emit_inst_def,
-    fresh_var_def, fresh_id_def, emit_def] >>
-  strip_tac >> gvs[EVERY_APPEND, mk_inst_def]
-QED
-
 Theorem runtime_default_package_fields[local]:
   package_external_group tops target tr keys (mut,nr,rr,name,args,defaults,ret,body) =
     ExternalDefaults common entries specs off ==>
@@ -844,4 +938,46 @@ Proof
      simp[]) >>
   qpat_assum `common.ec_env.ce_struct_fields = _` SUBST1_TAC >>
   drule_all checked_struct_metadata_acyclic >> simp[]
+QED
+
+Theorem runtime_default_checked_runtime_package:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  lower_vyper_runtime_unit tops rp = SOME u /\
+  EXISTS external_has_defaults (FST (classify_functions tops)) /\
+  MEM (mut,nr,rr,name,args,defaults,ret,stmts) (FST (classify_functions tops)) /\
+  package_external_group tops rp.rpol_target T (K global_nonreentrant_slot)
+    (mut,nr,rr,name,args,defaults,ret,stmts) = ExternalDefaults common entries specs off ==>
+  EVERY (\(_,_,e). runtime_constant_expr [(NONE,tops)] e /\
+    ~supported_expr_exists (^checked_default_expr common.ec_env) e) specs /\
+  acyclic_struct_metadata common.ec_env.ce_struct_fields
+Proof
+  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  `EVERY external_defaults_no_sha256 (FST (classify_functions tops))` by
+    (qpat_assum `lower_vyper_runtime_unit _ _ = _` mp_tac >>
+     Cases_on `classify_functions tops` >> PairCases_on `r` >>
+     gvs[lower_vyper_runtime_unit_def, LET_THM, bool_case_eq]) >>
+  `no_sha256_exprs defaults` by
+    (qpat_assum `EVERY external_defaults_no_sha256 _`
+      (drule_then mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[external_defaults_no_sha256_def]) >>
+  drule_all_then ACCEPT_TAC (BETA_RULE runtime_default_checked_package)
+QED
+
+Theorem runtime_default_checked_initializer:
+  check_contract F layouts addr [(NONE,tops)] = SOME art /\
+  lower_vyper_runtime_unit tops rp = SOME u /\
+  EXISTS external_has_defaults (FST (classify_functions tops)) /\
+  MEM (mut,nr,rr,name,args,defaults,ret,stmts) (FST (classify_functions tops)) /\
+  package_external_group tops rp.rpol_target T (K global_nonreentrant_slot)
+    (mut,nr,rr,name,args,defaults,ret,stmts) = ExternalDefaults common entries specs off /\
+  compile_create_kwarg_allocas common.ec_env specs alloc_start = (vars,alloc_end) ==>
+  EVERY (\(_,_,_,e). runtime_constant_expr [(NONE,tops)] e /\
+    ~supported_expr_exists (^checked_default_expr common.ec_env) e) vars /\
+  acyclic_struct_metadata common.ec_env.ce_struct_fields
+Proof
+  BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all (BETA_RULE runtime_default_checked_runtime_package) >> strip_tac >>
+  drule compile_create_kwarg_allocas_preserves_specs >> strip_tac >>
+  simp[] >> qpat_x_assum `EVERY _ specs` mp_tac >>
+  qpat_assum `MAP _ vars = specs` (SUBST1_TAC o SYM) >>
+  simp[EVERY_MAP] >> match_mp_tac EVERY_MONOTONIC >> simp[pairTheory.FORALL_PROD]
 QED

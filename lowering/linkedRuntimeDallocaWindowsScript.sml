@@ -5,7 +5,7 @@ Ancestors
   runtimePeakMemoryStmtAll runtimePeakMemoryExprAll runtimePeakMemoryExpr
   runtimePeakMemoryPackage runtimePeakMemoryRuntime runtimePeakMemoryCode
   compileUnit compileVyper moduleLowering vyperCompiler stmtLowering
-  compileEnv venomInst list pair option
+  compileEnv venomInst list pair option defaultDispatchModsRun
 
 Theorem linked_runtime_stmt_regions[local]:
   (!chunk. raw_call_dalloca_chunk chunk 1 ==> window chunk 1) /\
@@ -33,18 +33,6 @@ Proof
      mp_tac dalloca_windows_compile_expr_all_mutual >> simp[]) >>
   rpt strip_tac >> Cases_on `compile_expr ce ty e st` >> simp[] >>
   metis_tac[runtimePeakMemoryStmtTheory.peak_compile_expr_from_windows]
-QED
-
-Theorem linked_runtime_selector_labels[local]:
-  MAP (FST o SND) (build_selectors tenv (MAP SND fs)) =
-    MAP FST (MAP (set_external_package_target target o
-      package_external_fn_unit mods tr keys) fs) /\
-  EVERY (\p. isPREFIX "fn_" (FST p))
-    (MAP (set_external_package_target target o package_external_fn_unit mods tr keys) fs)
-Proof
-  Induct_on `fs` >> simp[build_selectors_def] >> gen_tac >> PairCases_on `h` >>
-  fs[build_selectors_def, compute_selector_def, package_external_fn_unit_def,
-     set_external_package_target_def, combinTheory.o_DEF]
 QED
 
 Theorem linked_compile_env_exit[local]:

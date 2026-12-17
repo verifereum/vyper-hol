@@ -147,18 +147,10 @@ Proof
   metis_tac[fn_has_code_split]
 QED
 
-Theorem selector_chain_labels[local]:
-  !sels mid s. cs_extends s (SND (compile_selector_checks mid sels s)) /\
-    EVERY (isPREFIX "@") (added_labels s (SND (compile_selector_checks mid sels s)))
-Proof
-  Induct >> simp[compile_selector_checks_def, comp_return_labels] >>
-  qx_gen_tac `item` >> PairCases_on `item` >> once_rewrite_tac[compile_selector_checks_def] >>
-  label_steps []
-QED
-
 Definition group_entry_labels_ok_def:
   (group_entry_labels_ok (ExternalSingle selector package) <=>
-    ~internal_label_ok (FST package)) /\
+    ~internal_label_ok (FST package) /\
+    ~internal_label_ok (FST (SND selector))) /\
   (group_entry_labels_ok (ExternalDefaults common entries specs off) <=>
     ~internal_label_ok common.ec_common_label /\
     EVERY (\(sel,lbl,mc,k). ~internal_label_ok lbl) entries)
@@ -204,22 +196,13 @@ Proof
   Induct >> simp[compile_group_entries_def, comp_return_labels] >>
   qx_gen_tac `item` >> PairCases_on `item` >> rpt gen_tac >> strip_tac >>
   once_rewrite_tac[compile_group_entries_def] >>
-  irule comp_bind_labels >> simp[emit_op_labels] >> gen_tac >> BETA_TAC >>
-  irule fresh_group_label_bind >> rpt gen_tac >> disch_tac >> BETA_TAC >>
-  `~internal_label_ok lbl` by metis_tac[fresh_noninternal] >>
-  fs[] >>
   irule comp_ignore_bind_labels >> conj_tac
-  >- simp[emit_inst_labels] >>
-  irule comp_ignore_bind_labels >> conj_tac
-  >- (gen_tac >> irule new_block_action_labels >> simp[]) >>
-  irule comp_ignore_bind_labels >> conj_tac
-  >- (gen_tac >> irule fresh_namespace_labels_mono >>
-      simp[compile_entry_checks_labels, fresh_noninternal]) >>
-  irule comp_ignore_bind_labels >> conj_tac
-  >- (gen_tac >> irule fresh_namespace_labels_mono >>
+  >- (irule compile_selector_case_labels >> fs[fresh_noninternal] >>
+      irule comp_ignore_bind_labels >> conj_tac
+      >- (gen_tac >> irule fresh_namespace_labels_mono >>
+          simp[compile_entry_checks_labels, fresh_noninternal]) >>
+      gen_tac >> irule fresh_namespace_labels_mono >>
       simp[group_entry_kwargs_labels, fresh_noninternal]) >>
-  irule comp_ignore_bind_labels >> conj_tac
-  >- (gen_tac >> irule new_block_action_labels >> simp[]) >>
   simp[]
 QED
 
@@ -284,7 +267,8 @@ Theorem compile_group_entries_cons_layout_with_frame:
     compile_entry_point_kwargs common.ec_env vars off k common.ec_common_label init =
       ((),done) /\ fn_has_code init done fn
 Proof
-  simp[compile_group_entries_def, comp_bind_def, comp_ignore_bind_def] >>
+  simp[compile_group_entries_def, compile_selector_case_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> fs[]) >> strip_tac >>
   rename1 `emit_op EQ _ sa = (_,s1)` >>
   rename1 `fresh_label "next" s1 = (next,s2)` >>
@@ -338,9 +322,9 @@ Proof
         `emit_inst JNZ _ _ s2 = _`,`new_block lbl s3 = _`]) >>
   fs[same_blocks_def] >>
   qmatch_asmsub_abbrev_tac `lookup_block sa.cs_current_bb fn.fn_blocks = SOME blk` >>
-  qexistsl_tac [`st`,`checks`,`init`,`done`] >>
-  simp[Abbr `blk`, get_instruction_def, EL_APPEND_EQN, arithmeticTheory.ADD1,
-    comp_return_def]
+  qexists_tac `st` >>
+  fs[Abbr `blk`, get_instruction_def, EL_APPEND_EQN, arithmeticTheory.ADD1,
+     comp_return_def]
 QED
 
 Theorem compile_group_entries_cons_layout:
@@ -559,12 +543,13 @@ Theorem external_groups_labels[local]:
 Proof
   Induct >> simp[compile_external_groups_def, comp_return_labels] >>
   qx_gen_tac `group` >> Cases_on `group`
-  >- (PairCases_on `p` >>
-      simp[compile_external_groups_def, group_entry_labels_ok_def] >>
+  >- (rename1 `ExternalSingle selector package` >> PairCases_on `selector` >>
+      Cases_on `package` >> simp[compile_external_groups_def, group_entry_labels_ok_def] >>
       rpt gen_tac >> strip_tac >> irule comp_ignore_bind_labels >> conj_tac
-      >- (gen_tac >> irule fresh_namespace_labels_mono >>
-          simp[selector_chain_labels, fresh_noninternal]) >>
-      irule comp_bind_labels >> simp[comp_return_labels]) >>
+      >- (irule compile_selector_case_labels >> fs[fresh_noninternal] >>
+          gen_tac >> irule fresh_namespace_labels_mono >>
+          simp[compile_external_fn_body_labels, fresh_noninternal]) >>
+      simp[]) >>
   simp[compile_external_groups_def, group_entry_labels_ok_def] >>
   rpt gen_tac >> strip_tac >> irule comp_bind_labels >> reverse conj_tac
   >- (gen_tac >> irule fresh_namespace_labels_mono >>
@@ -589,7 +574,11 @@ Theorem compile_external_groups_append:
       compile_external_groups mid post cut = (right,sb) /\ jobs = left ++ right
 Proof
   Induct >- (simp[compile_external_groups_def, comp_return_def] >> metis_tac[]) >>
-  Cases_on `h` >> TRY (PairCases_on `p`) >>
+  Cases_on `h`
+  >- (rename1 `ExternalSingle selector package` >> PairCases_on `selector` >>
+      Cases_on `package` >>
+      simp[compile_external_groups_def, comp_bind_def, comp_ignore_bind_def] >>
+      rpt gen_tac >> pairarg_tac >> simp[]) >>
   simp[compile_external_groups_def, comp_return_def, comp_bind_def, comp_ignore_bind_def] >>
   rpt gen_tac >> rpt (pairarg_tac >> fs[]) >> strip_tac >> gvs[] >>
   first_x_assum drule >> strip_tac >> gvs[] >> metis_tac[]
@@ -601,7 +590,8 @@ Theorem external_groups_jobs[local]:
 Proof
   Induct >> simp[compile_external_groups_def, comp_return_def] >>
   qx_gen_tac `group` >> Cases_on `group`
-  >- (PairCases_on `p` >>
+  >- (rename1 `ExternalSingle selector package` >> PairCases_on `selector` >>
+      Cases_on `package` >>
       simp[compile_external_groups_def, group_entry_labels_ok_def,
            comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
       rpt gen_tac >> strip_tac >>
@@ -641,22 +631,27 @@ Proof
 QED
 
 Theorem compile_external_single_cons_layout:
-  compile_external_groups mid (ExternalSingle (sel,lbl,tz) pkg::groups) sa = (jobs,sb) /\
+  compile_external_groups mid (ExternalSingle (sel,lbl,tz) (entry_lbl,pkg)::groups)
+    sa = (jobs,sb) /\
   fn_has_code sa sb fn /\ EVERY group_entry_labels_ok groups ==>
-  ?sc rest.
-    compile_selector_checks mid [(sel,lbl)] sa = ((),sc) /\
+  ?sc.
+    compile_selector_case mid sel lbl (compile_external_fn_body pkg) sa = ((),sc) /\
     fn_has_code sa sc fn /\
-    compile_external_groups mid groups sc = (rest,sb) /\
-    fn_has_code sc sb fn /\
-    jobs = ExternalLegacyJob pkg::rest
+    compile_external_groups mid groups sc = (jobs,sb) /\
+    fn_has_code sc sb fn
 Proof
-  simp[compile_external_groups_def, comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> fs[]) >> strip_tac >> gvs[] >>
-  rename1 `compile_selector_checks mid [(sel,lbl)] sa = ((),sc)` >>
-  rename1 `compile_external_groups mid groups sc = (rest,sb)` >>
-  `cs_extends sa sc /\ cs_extends sc sb` by
-    (rpt conj_tac >> metis_tac[selector_chain_labels, external_groups_labels, SND]) >>
-  metis_tac[fn_has_code_split]
+  simp[compile_external_groups_def, comp_bind_def, comp_ignore_bind_def] >>
+  rpt (pairarg_tac >> fs[]) >> rw[oneTheory.one] >>
+  rename1 `compile_selector_case _ _ _ _ sa = ((),sc)` >>
+  `cs_extends sa (SND (compile_selector_case mid sel lbl (compile_external_fn_body pkg) sa)) /\
+   EVERY (K T) (added_labels sa
+     (SND (compile_selector_case mid sel lbl (compile_external_fn_body pkg) sa)))` by
+    (irule compile_selector_case_labels >> simp[compile_external_fn_body_labels, EVERY_MEM]) >>
+  `cs_extends sa sc` by
+    (qpat_assum `compile_selector_case _ _ _ _ sa = _` (fn eq =>
+      qpat_assum `cs_extends sa (SND _)` (ACCEPT_TAC o SIMP_RULE bool_ss [eq, SND]))) >>
+  `cs_extends sc sb` by metis_tac[external_groups_labels, SND] >>
+  drule_all fn_has_code_split >> simp[]
 QED
 
 Theorem compile_group_dispatch_linear_layout_with_frame:
@@ -701,8 +696,8 @@ Theorem compile_group_dispatch_linear_layout_with_frame:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   qpat_x_assum `compile_group_dispatch_linear groups fallback st = _` mp_tac >>
-  simp[compile_group_dispatch_linear_def, comp_bind_def,
-       comp_ignore_bind_def, comp_return_def] >>
+  simp[compile_group_dispatch_linear_def, compile_linear_dispatch_prefix_def,
+       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> fs[]) >> strip_tac >> gvs[] >>
   rename1 `emit_inst JMP _ _ a9 = (_, st')` >>
   `ci_mono a9 st'` by metis_tac[ci_mono_emit_inst, SND] >>
@@ -771,8 +766,8 @@ Proof
   gvs[Abbr `blk`, get_instruction_def, EL_APPEND_EQN,
        arithmeticTheory.ADD1] >>
   rpt gen_tac >>
-  simp_tac bool_ss [compile_group_dispatch_linear_def, comp_bind_def,
-    comp_ignore_bind_def, comp_return_def] >>
+  simp_tac bool_ss [compile_group_dispatch_linear_def, compile_linear_dispatch_prefix_def,
+    comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   asm_simp_tac bool_ss [pairTheory.UNCURRY] >>
   Cases_on `compile_external_groups (Var (STRING #"%" (toString (st.cs_next_var + 4))))
     other a8` >>
@@ -834,14 +829,10 @@ Theorem group_dispatch_labels[local]:
         (added_labels s (SND (compile_group_dispatch_linear groups fb s)))
 Proof
   rpt gen_tac >> strip_tac >> rewrite_tac[compile_group_dispatch_linear_def] >>
-  ntac 3 (irule comp_bind_labels >> simp[emit_op_labels] >> gen_tac >> BETA_TAC) >>
-  irule fresh_group_label_bind >> rpt gen_tac >> disch_tac >> BETA_TAC >>
-  irule comp_ignore_bind_labels >> conj_tac
-  >- simp[emit_inst_labels] >>
-  irule comp_ignore_bind_labels >> conj_tac
-  >- (gen_tac >> irule new_block_action_labels >> simp[fresh_noninternal]) >>
-  ntac 2 (irule comp_bind_labels >> simp[emit_op_labels] >> gen_tac >> BETA_TAC) >>
-  irule comp_bind_labels >> simp[external_groups_labels] >>
+  irule comp_bind_labels >> reverse conj_tac
+  >- (gen_tac >> irule fresh_namespace_labels_mono >>
+      simp[compile_linear_dispatch_prefix_labels, fresh_noninternal]) >>
+  gen_tac >> BETA_TAC >> irule comp_bind_labels >> simp[external_groups_labels] >>
   gen_tac >> BETA_TAC >> irule comp_ignore_bind_labels >>
   simp[emit_inst_labels, comp_return_labels]
 QED
@@ -866,7 +857,7 @@ Theorem compile_grouped_runtime_entry_layout:
     compile_external_jobs jobs sd = ((),sx) /\
     new_block fl sx = (sx.cs_current_bb,sn) /\
     (case fallback of
-       NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
+       NONE => compile_empty_revert
      | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
          compile_fallback_body ce pay nr key tr view stmts rt) sn = ((),se) /\
     EVERY group_job_label_ok jobs /\
@@ -888,11 +879,12 @@ Proof
   drule group_jobs_labels >> disch_then (qspec_then `sd` mp_tac) >>
   simp[] >> strip_tac >>
   conj_tac >- fs[new_block_def] >>
-  mp_tac (Q.INST [`lbl` |-> `fl`, `fb` |-> `fallback`]
-    (SPEC_ALL cs_appends_runtime_fallback_suffix)) >>
-  simp_tac bool_ss [cs_appends_def] >>
-  disch_then (qspecl_then [`sx`,`()`,`se`] irule) >>
-  fs[comp_ignore_bind_def, comp_bind_def]
+  `cs_extends sx sn` by metis_tac[cs_extends_new_block] >>
+  `cs_extends sn se` by
+    (Cases_on `fallback` >> gvs[]
+     >- metis_tac[compile_empty_revert_labels, SND] >>
+     PairCases_on `x` >> gvs[] >> metis_tac[compile_fallback_body_labels, SND]) >>
+  metis_tac[cs_extends_trans]
 QED
 
 Theorem grouped_prefix_labels[local]:
@@ -920,7 +912,7 @@ Proof
   irule comp_ignore_bind_labels >> conj_tac
   >- (gen_tac >> irule new_block_action_labels >> simp[fresh_noninternal]) >>
   irule comp_ignore_bind_labels >> conj_tac
-  >- (Cases_on `fallback` >- simp[emit_inst_labels] >>
+  >- (Cases_on `fallback` >- simp[compile_empty_revert_labels] >>
       PairCases_on `x` >> simp[] >> gen_tac >>
       irule fresh_namespace_labels_mono >>
       simp[compile_fallback_body_labels, fresh_noninternal]) >>

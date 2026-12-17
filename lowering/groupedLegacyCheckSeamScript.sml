@@ -9,12 +9,8 @@ Ancestors
   arithmetic words finite_map list pair
 
 Theorem grouped_legacy_check_seam:
-  compile_external_groups (Var mid)
-    (pre ++ ExternalSingle (sel,lbl,mincd) pkg::post) prelude = (jobs,dispatch_end) /\
-  fn_has_code prelude dispatch_end fn /\ EVERY group_entry_labels_ok post /\
-  compile_external_groups (Var mid) pre prelude = (prefix_jobs,skip_end) /\
-  compile_selector_checks (Var mid) [(sel,lbl)] skip_end = ((),sel_end) /\
-  ci_mono dispatch_end sd /\ ci_mono sd checks /\
+  skip_end.cs_next_id <= checks.cs_next_id /\
+  checks.cs_next_var = SUC skip_end.cs_next_var /\
   checks.cs_current_bb = lbl /\ checks.cs_current_insts = [] /\
   compile_entry_checks m pay checks = ((),reg) /\ fn_has_code checks reg fn /\
   hit.vs_current_bb = lbl /\ hit.vs_inst_idx = 0 /\ ~hit.vs_halted /\
@@ -23,7 +19,7 @@ Theorem grouped_legacy_check_seam:
     inst.inst_operands = [Lit w] /\ FLOOKUP hit.vs_allocas inst.inst_id = SOME (b,n) ==>
     n = w2n w) /\
   alloca_inv hit /\ alloca_frontier_inv ctx fn site hit /\ allocas_from 0 hit /\
-  fresh_vars_wrt sel_end hit /\ selected_registration_frame vs entry_taint hit tnhit /\
+  fresh_vars_wrt (skip_end with cs_next_var := SUC skip_end.cs_next_var) hit /\ selected_registration_frame vs entry_taint hit tnhit /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp hit /\
     hit.vs_alloca_next + pending_alloca_size fn hit <= w2n hit.vs_initial_fmp) /\
   (!D explicit. gas_origin_ptr_path (D,0,explicit,ctx,fn,[]) (s,FEMPTY,entry_taint)
@@ -46,20 +42,12 @@ Theorem grouped_legacy_check_seam:
        [] (OK u,G,tn)))
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  `ci_mono sel_end dispatch_end` by
-    (drule_all compile_external_groups_append_layout >> strip_tac >>
-     `?rest. compile_external_groups (Var mid) post sel_end = (rest,dispatch_end)` by
-       metis_tac[compile_external_single_cons_layout, pairTheory.PAIR_EQ] >>
-     metis_tac[compile_external_groups_ci_mono, pairTheory.SND]) >>
-  `ci_mono skip_end sel_end` by
-    metis_tac[compile_selector_checks_ci_mono, pairTheory.SND] >>
-  `ci_mono sel_end checks` by metis_tac[ci_mono_trans] >>
-  `ci_mono skip_end checks` by metis_tac[ci_mono_trans] >>
   `fresh_vars_wrt checks hit` by
-    (irule fresh_vars_wrt_mono >> qexists_tac `sel_end` >> fs[ci_mono_def]) >>
+    (irule fresh_vars_wrt_mono >>
+     qexists_tac `skip_end with cs_next_var := SUC skip_end.cs_next_var` >> simp[]) >>
   `selected_registration_resources ctx fn site 0 checks hit` by
     (simp[selected_registration_resources_def] >> conj_tac
-     >- (fs[ci_mono_def] >> rpt strip_tac >> res_tac >> decide_tac) >>
+     >- (rpt strip_tac >> res_tac >> decide_tac) >>
      first_assum ACCEPT_TAC) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   disch_then (map_every assume_tac o CONJUNCTS) >>

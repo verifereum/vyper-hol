@@ -56,11 +56,10 @@ Theorem runtime_data_frame_grouped_runtime_closed:
   runtime_data_frame (compile_generate_grouped_runtime groups int fb)
 Proof
   irule runtime_data_frame_generate_grouped_runtime >>
-  simp module_frames >> conj_tac
-  >- (rpt gen_tac >> irule runtime_data_frame_group_dispatch_linear >>
-      rpt gen_tac >> irule runtime_data_frame_external_groups >>
-      simp module_frames) >>
-  gen_tac >> irule runtime_data_frame_external_jobs >> simp module_frames
+  simp module_frames >>
+  rpt gen_tac >> irule runtime_data_frame_group_dispatch_linear >>
+  rpt gen_tac >> irule runtime_data_frame_external_groups >>
+  simp module_frames
 QED
 
 Theorem run_lowering_data_empty:

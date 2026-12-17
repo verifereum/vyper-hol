@@ -126,31 +126,25 @@ Theorem ctor_register_cons:
   FLOOKUP ce.ce_vars name = SOME (MemLoc old (type_memory_bytes ce ty)) ==>
   compile_register_constructor_args ce
     (build_positional_args ce ((name,ty)::rest)) off data_size st =
-  (do buf <- compile_alloc_buffer (type_memory_bytes ce ty);
-      compile_decode_args
-        (ce with ce_vars := ce.ce_vars |+
-          (name, PtrVar buf.buf_operand (type_memory_bytes ce ty)))
-        [build_positional_arg ce (name,ty)]
-        off DLOAD (Lit (n2w data_size)) 0;
-      compile_register_constructor_args
-        (ce with ce_vars := ce.ce_vars |+
-          (name, PtrVar buf.buf_operand (type_memory_bytes ce ty)))
-        (build_positional_args ce rest)
+  (do ce' <- compile_register_abi_arg ce name (is_word_type ty)
+        (is_abi_dynamic ce.ce_struct_fields ty)
+        (type_to_abi_dec_info ce.ce_struct_fields ce ty)
+        (type_memory_bytes ce ty) off DLOAD (Lit (n2w data_size)) 0;
+      compile_register_constructor_args ce' (build_positional_args ce' rest)
         (off + abi_embedded_static_size ce.ce_struct_fields ty) data_size
    od) st
 Proof
   strip_tac >>
-  simp_tac (srw_ss()) [LET_THM, build_positional_args_def, build_positional_arg_def,
-       Once compile_register_constructor_args_def,
-       var_location_memory_size_def, comp_bind_def, comp_return_def,
-       comp_ignore_bind_def] >>
-  `!buf. (ce with ce_vars updated_by
-      (\m. m |+ (name, PtrVar buf.buf_operand (type_memory_bytes ce ty)))) =
-    (ce with ce_vars := ce.ce_vars |+
-      (name, PtrVar buf.buf_operand (type_memory_bytes ce ty)))`
+  simp[build_positional_args_def, build_positional_arg_def,
+       Once compile_register_constructor_args_def, var_location_memory_size_def,
+       comp_bind_def] >>
+  pairarg_tac >> simp[] >>
+  drule compile_register_abi_arg_phases_source >> strip_tac >>
+  ASM_REWRITE_TAC[GSYM build_positional_args_def] >>
+  `ce with ce_vars updated_by (\v. v |+ (name, PtrVar buf.buf_operand (type_memory_bytes ce ty))) =
+   ce with ce_vars := ce.ce_vars |+ (name, PtrVar buf.buf_operand (type_memory_bytes ce ty))`
     by simp[compile_env_component_equality] >>
-  asm_simp_tac (srw_ss()) [LET_THM, var_location_memory_size_def,
-    comp_bind_def, comp_return_def, comp_ignore_bind_def]
+  simp[]
 QED
 
 Theorem ctor_registration_appends:
@@ -161,12 +155,7 @@ Proof
   PairCases >> rpt gen_tac >> simp[Once compile_register_constructor_args_def] >>
   Cases_on `FLOOKUP ce.ce_vars h0` >> simp[] >>
   Cases_on `var_location_memory_size x` >> simp[] >>
-  ho_match_mp_tac cs_appends_bind >> conj_tac
-  >- simp[cs_appends_abi_alloc_buffer] >> gen_tac >>
-  ho_match_mp_tac cs_appends_bind >> conj_tac
-  >- simp[cs_appends_return] >> gen_tac >>
-  ho_match_mp_tac cs_appends_ignore_bind >> conj_tac
-  >- simp[cs_appends_decode_args] >> simp[]
+  irule cs_appends_bind >> simp[cs_appends_register_abi_arg]
 QED
 
 Theorem ctor_registration_extends:
@@ -212,12 +201,14 @@ Proof
   PairCases >> rpt gen_tac >> simp[Once compile_register_constructor_args_def] >>
   Cases_on `FLOOKUP ce.ce_vars h0` >> simp[] >>
   Cases_on `var_location_memory_size x` >> simp[] >>
-  ho_match_mp_tac abi_decoder_vars_mono_bind >> conj_tac
-  >- simp[abi_decoder_vars_mono_abi_alloc_buffer] >> gen_tac >>
-  ho_match_mp_tac abi_decoder_vars_mono_bind >> conj_tac
-  >- simp[abi_decoder_vars_mono_return] >> gen_tac >>
-  ho_match_mp_tac abi_decoder_vars_mono_ignore_bind >> conj_tac
-  >- simp[ctor_decode_args_vars_mono] >> simp[]
+  ho_match_mp_tac abi_decoder_vars_mono_bind >> conj_tac >~ [`compile_register_abi_arg`]
+  >- (simp[compile_register_abi_arg_def, compile_abi_arg_ptr_guard_def,
+           comp_ignore_bind_def, comp_return_def, LET_THM] >>
+      rpt (FIRST [CHANGED_TAC (simp[abi_decoder_vars_mono_prims,
+                  abi_decoder_vars_mono_return, abi_decoder_vars_mono_abi_alloc_buffer,
+                  cj 1 abi_decoder_vars_mono_mutual]), gen_tac, conj_tac,
+                  ho_match_mp_tac abi_decoder_vars_mono_bind, IF_CASES_TAC])) >>
+  simp[]
 QED
 
 Theorem ctor_registration_next_var:
@@ -309,11 +300,19 @@ Proof
   Cases_on `FLOOKUP ce.ce_vars h0` >> simp[] >>
   Cases_on `var_location_memory_size x` >> simp[] >> qid_spec_tac `st` >>
   ho_match_mp_tac ctor_id_bind >> conj_tac
-  >- simp[ctor_id_prims] >> gen_tac >>
-  ho_match_mp_tac ctor_id_bind >> conj_tac
-  >- simp[ctor_id_prims] >> gen_tac >>
-  ho_match_mp_tac ctor_id_ignore_bind >> conj_tac
-  >- simp[ctor_decode_args_next_id] >> simp[]
+  >- (simp[compile_register_abi_arg_def, compile_abi_arg_ptr_guard_def,
+           comp_ignore_bind_def, LET_THM] >>
+      ho_match_mp_tac ctor_id_bind >> conj_tac >- simp[ctor_id_prims] >>
+      gen_tac >> ho_match_mp_tac ctor_id_bind >> conj_tac
+      >- (IF_CASES_TAC >> simp[ctor_id_prims] >>
+          ntac 2 (ho_match_mp_tac ctor_id_bind >> conj_tac
+                  >- simp[ctor_id_prims] >> gen_tac) >>
+          simp[comp_bind_def, comp_return_def]) >>
+      gen_tac >> ho_match_mp_tac ctor_id_bind >> conj_tac >- simp[ctor_id_prims] >>
+      gen_tac >> ho_match_mp_tac ctor_id_bind >> conj_tac
+      >- simp[SIMP_RULE bool_ss [abi_decoder_code_def] (cj 1 abi_decoder_code_mutual)] >>
+      simp[ctor_id_prims]) >>
+  simp[]
 QED
 
 Theorem ctor_registration_next_id:
@@ -405,12 +404,13 @@ Proof
   PairCases >> rpt gen_tac >> simp[Once compile_register_constructor_args_def] >>
   Cases_on `FLOOKUP ce.ce_vars h0` >> simp[] >>
   Cases_on `var_location_memory_size x` >> simp[] >>
-  ho_match_mp_tac abi_decoder_phi_bind >> conj_tac
-  >- simp[ctor_alloc_buffer_phi] >> rpt gen_tac >>
-  ho_match_mp_tac abi_decoder_phi_bind >> conj_tac
-  >- simp[abi_decoder_phi_return] >> rpt gen_tac >>
-  ho_match_mp_tac abi_decoder_phi_ignore_bind >> conj_tac
-  >- simp[ctor_decode_args_phi] >> simp[]
+  ho_match_mp_tac abi_decoder_phi_bind >> conj_tac >~ [`compile_register_abi_arg`]
+  >- (simp[compile_register_abi_arg_def, compile_abi_arg_ptr_guard_def,
+           comp_ignore_bind_def, LET_THM] >>
+      rpt (FIRST [CHANGED_TAC (simp[abi_decoder_phi_emit_op, abi_decoder_phi_return,
+                  ctor_alloc_buffer_phi, cj 1 abi_decoder_phi_mutual]),
+                  gen_tac, conj_tac, ho_match_mp_tac abi_decoder_phi_bind, IF_CASES_TAC])) >>
+  simp[]
 QED
 
 Theorem ctor_phi_at_phase_start[local]:
@@ -484,6 +484,43 @@ Proof
   rpt strip_tac >> irule ctor_phi_at_phase_start >>
   qexistsl [`func`, `last`, `decoded`] >>
   simp[] >>
+  metis_tac[abi_decoder_phi_def, ctor_phase_blocks_between]
+QED
+
+Theorem ctor_registration_singleton_cut:
+  compile_register_constructor_args ce [arg] off data_size st = (next,sd) /\
+  compile_register_constructor_args next rest next_off data_size sd = (ce',last) /\
+  fn_has_code st last func /\
+  (st.cs_blocks = last.cs_blocks \/
+    !bb. lookup_block last.cs_current_bb func.fn_blocks = SOME bb ==>
+      phi_prefix_length bb.bb_instructions = 0) ==>
+  fn_has_code st sd func /\ fn_has_code sd last func /\
+  st.cs_next_id <= sd.cs_next_id /\ st.cs_next_var <= sd.cs_next_var /\
+  frag_ids st sd SUBSET frag_ids st last /\
+  frag_ids sd last SUBSET frag_ids st last /\
+  (st.cs_blocks = sd.cs_blocks \/
+    !bb. lookup_block sd.cs_current_bb func.fn_blocks = SOME bb ==>
+      phi_prefix_length bb.bb_instructions = 0) /\
+  (sd.cs_blocks = last.cs_blocks \/
+    !bb. lookup_block last.cs_current_bb func.fn_blocks = SOME bb ==>
+      phi_prefix_length bb.bb_instructions = 0)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `cs_extends st sd /\ cs_extends sd last` by metis_tac[ctor_registration_extends] >>
+  `fn_has_code st sd func /\ fn_has_code sd last func` by
+    metis_tac[fn_has_code_split] >>
+  `st.cs_next_id <= sd.cs_next_id /\ sd.cs_next_id <= last.cs_next_id` by
+    metis_tac[ctor_registration_next_id] >>
+  `st.cs_next_var <= sd.cs_next_var` by metis_tac[ctor_registration_next_var] >>
+  `frag_ids st sd SUBSET frag_ids st last /\ frag_ids sd last SUBSET frag_ids st last` by
+    (simp[frag_ids_def, SUBSET_DEF] >> decide_tac) >>
+  `abi_decoder_phi st sd /\ abi_decoder_phi sd last` by
+    metis_tac[ctor_registration_phi, pairTheory.SND] >>
+  asm_rewrite_tac[] >>
+  reverse conj_tac >- metis_tac[ctor_phase_blocks_between] >>
+  Cases_on `st.cs_blocks = sd.cs_blocks` >> simp[] >>
+  rpt strip_tac >> irule ctor_phi_at_phase_start >>
+  qexistsl [`func`, `last`, `sd`] >> simp[] >>
   metis_tac[abi_decoder_phi_def, ctor_phase_blocks_between]
 QED
 
@@ -1132,6 +1169,85 @@ Proof
   metis_tac[abi_decode_sim_trans]
 QED
 
+Theorem ctor_arg_registration_phases:
+  compile_register_abi_arg ce name (is_word_type ty)
+    (is_abi_dynamic ce.ce_struct_fields ty)
+    (type_to_abi_dec_info ce.ce_struct_fields ce ty)
+    (type_memory_bytes ce ty) off DLOAD (Lit (n2w data_size)) 0 st = (ce',st') ==>
+  ?head first src before_alloc buf allocated.
+    emit_op ADD [Lit 0w; Lit (n2w off)] st = (head,first) /\
+    (if is_abi_dynamic ce.ce_struct_fields ty /\ ~is_word_type ty then
+       ?offset second.
+         emit_op DLOAD [head] first = (offset,second) /\
+         emit_op ADD [Lit 0w; offset] second = (src,before_alloc)
+     else src = head /\ before_alloc = first) /\
+    compile_alloc_buffer (type_memory_bytes ce ty) before_alloc = (buf,allocated) /\
+    compile_abi_decode_to_buf buf.buf_operand src DLOAD (Lit 0w) (Lit (n2w data_size))
+      (type_to_abi_dec_info ce.ce_struct_fields ce ty) allocated = ((),st') /\
+    ce' = ce with ce_vars := ce.ce_vars |+
+      (name, PtrVar buf.buf_operand (type_memory_bytes ce ty))
+Proof
+  strip_tac >> drule compile_register_abi_arg_phases_source >>
+  simp[compile_abi_arg_ptr_guard_def, comp_return_def] >>
+  rpt (disch_then strip_assume_tac) >>
+  `(if is_word_type ty then DecPrimWord
+       (case type_to_abi_dec_info ce.ce_struct_fields ce ty of
+          DecPrimWord c => c | _ => NoClamp)
+     else type_to_abi_dec_info ce.ce_struct_fields ce ty) =
+    type_to_abi_dec_info ce.ce_struct_fields ce ty` by
+    (Cases_on `is_word_type ty` >> simp[] >>
+     `?clamp. type_to_abi_dec_info ce.ce_struct_fields ce ty = DecPrimWord clamp` by
+       metis_tac[ctor_arg_word_descriptor] >> simp[]) >>
+  qexistsl [`head`, `after_head`, `src`, `before_alloc`, `buf`, `alloc_st`] >>
+  fs[compile_env_component_equality]
+QED
+
+Theorem ctor_arg_address_code:
+  emit_op ADD [Lit 0w; Lit (n2w off)] st = (head,first) /\
+  (if dyn then
+     ?offset second.
+       emit_op DLOAD [head] first = (offset,second) /\
+       emit_op ADD [Lit 0w; offset] second = (src,before_alloc)
+   else src = head /\ before_alloc = first) ==>
+  cs_extends st before_alloc /\ st.cs_blocks = before_alloc.cs_blocks /\
+  st.cs_next_id <= before_alloc.cs_next_id /\
+  st.cs_next_var <= before_alloc.cs_next_var
+Proof
+  Cases_on `dyn` >> simp[] >> strip_tac >>
+  imp_res_tac ctor_emit_prefix_shape >> simp[] >>
+  metis_tac[cs_extends_trans]
+QED
+
+Theorem ctor_arg_address_actual:
+  emit_op ADD [Lit 0w; Lit (n2w off)] st = (head,first) /\
+  (if dyn then
+     ?offset second.
+       emit_op DLOAD [head] first = (offset,second) /\
+       emit_op ADD [Lit 0w; offset] second = (src,before_alloc)
+   else src = head /\ before_alloc = first) /\
+  fn_has_code st before_alloc func /\ fresh_vars_wrt st initial /\
+  ~initial.vs_halted /\ initial.vs_current_bb = st.cs_current_bb /\
+  initial.vs_inst_idx = LENGTH st.cs_current_insts ==>
+  ?prepared.
+    eval_operand src prepared =
+      SOME (if dyn then abi_decode_load DLOAD (n2w off : bytes32) initial else n2w off) /\
+    fresh_vars_wrt before_alloc prepared /\
+    prepared with <|vs_vars := initial.vs_vars; vs_inst_idx := initial.vs_inst_idx|> = initial /\
+    abi_encoder_registered_effect {} [] initial prepared /\
+    (!x v. not_fresh_at st x /\ lookup_var x initial = SOME v ==>
+      lookup_var x prepared = SOME v) /\
+    ~prepared.vs_halted /\ prepared.vs_current_bb = before_alloc.cs_current_bb /\
+    prepared.vs_inst_idx = LENGTH before_alloc.cs_current_insts /\
+    abi_decode_sim ctx func initial prepared
+Proof
+  Cases_on `dyn` >> simp[] >> strip_tac
+  >- (drule_all ctor_dynamic_address_prefix >> simp[]) >>
+  gvs[] >>
+  drule ctor_add_prefix_actual >>
+  disch_then (qspecl_then [`initial`, `func`, `ctx`] mp_tac) >>
+  simp[eval_operand_def, WORD_ADD_0]
+QED
+
 Theorem ctor_singleton_address_prefix[local]:
   !ptr. FLOOKUP ce.ce_vars name = SOME (PtrVar (Var ptr) (type_memory_bytes ce ty)) /\
   compile_decode_args ce [build_positional_arg ce (name,ty)] off
@@ -1612,6 +1728,220 @@ QED
 
 Finalise ctor_register_one_actual
 
+Theorem ctor_register_arg_actual:
+  !ce env fargs avs atys encoded i name ty entry off data_size old
+   ce' st st' ctx func site initial.
+    i < LENGTH fargs /\ LENGTH avs = LENGTH fargs /\
+    EL i fargs = (name,ty) /\
+    atys = vyper_to_abi_types env (MAP SND fargs) /\ has_types atys avs /\
+    encoded = enc (Tuple atys) (ListV avs) /\
+    off = SUM (MAP abi_member_head_size (TAKE i atys)) /\
+    LENGTH encoded < dimword (:256) /\
+    mem_bytes_at 0 (LENGTH encoded) initial.vs_data_section = encoded /\
+    (data_size = 0 \/ LENGTH encoded <= data_size /\ data_size < dimword (:256)) /\
+    FLOOKUP ce.ce_vars name = SOME (MemLoc old (type_memory_bytes ce ty)) /\
+    lookup_scopes name [scope] = SOME entry /\
+    val_wf entry.type entry.value /\
+    type_memory_size entry.type <= type_memory_bytes ce ty /\
+    abi_decoder_coherent ce env ce.ce_struct_fields ty entry.type /\
+    abi_decoder_metadata ce env ty entry.type
+      (type_to_abi_dec_info ce.ce_struct_fields ce ty) (EL i avs) entry.value /\
+    type_memory_bytes ce ty < dimword (:256) /\
+    compile_register_abi_arg ce name (is_word_type ty)
+      (is_abi_dynamic ce.ce_struct_fields ty)
+      (type_to_abi_dec_info ce.ce_struct_fields ce ty)
+      (type_memory_bytes ce ty) off DLOAD (Lit (n2w data_size)) 0 st = (ce',st') /\
+    local_ptrs_rel func ce [scope] initial /\ fresh_vars_wrt st initial /\
+    fn_has_code st st' func /\ fn_inst_ids_distinct func /\
+    (st.cs_blocks = st'.cs_blocks \/
+      !bb. lookup_block st'.cs_current_bb func.fn_blocks = SOME bb ==>
+        phi_prefix_length bb.bb_instructions = 0) /\
+    alloca_inv initial /\ alloca_frontier_inv ctx func site initial /\
+    unit_alloca_budget ctx < dimword (:256) /\
+    (!aid. st.cs_next_id <= aid ==> FLOOKUP initial.vs_allocas aid = NONE) /\
+    ~initial.vs_halted /\ initial.vs_current_bb = st.cs_current_bb /\
+    initial.vs_inst_idx = LENGTH st.cs_current_insts ==>
+    ?buf actual.
+      ce' = ce with ce_vars := ce.ce_vars |+
+        (name,PtrVar buf (type_memory_bytes ce ty)) /\
+      local_ptrs_rel func ce' [scope] actual /\
+      abi_encoder_registered_effect (frag_ids st st') [] initial actual /\
+      alloca_inv actual /\ alloca_frontier_inv ctx func site actual /\
+      fresh_vars_wrt st' actual /\
+      (!aid. st'.cs_next_id <= aid ==> FLOOKUP actual.vs_allocas aid = NONE) /\
+      actual.vs_data_section = initial.vs_data_section /\
+      actual.vs_call_ctx = initial.vs_call_ctx /\ actual.vs_labels = initial.vs_labels /\
+      (!x w. not_fresh_at st x /\ lookup_var x initial = SOME w ==>
+        lookup_var x actual = SOME w) /\
+      ~actual.vs_halted /\ actual.vs_current_bb = st'.cs_current_bb /\
+      actual.vs_inst_idx = LENGTH st'.cs_current_insts /\
+      abi_decode_sim ctx func initial actual
+Proof
+  rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule ctor_arg_registration_phases >> strip_tac >>
+  drule_all ctor_arg_address_code >> strip_tac >>
+  `cs_extends before_alloc allocated` by
+    metis_tac[cs_appends_abi_alloc_buffer, cs_appends_def] >>
+  `allocated.cs_blocks = before_alloc.cs_blocks` by
+    gvs[compile_alloc_buffer_def, emit_op_def, comp_bind_def,
+        comp_ignore_bind_def, comp_return_def, fresh_var_def, fresh_id_def, emit_def] >>
+  `cs_extends st allocated /\ allocated.cs_blocks = st.cs_blocks` by
+    metis_tac[cs_extends_trans] >>
+  `abi_decode_source_opcode DLOAD` by simp[abi_decode_source_opcode_def] >>
+  drule_all compile_alloc_buffer_parts >> strip_tac >>
+  `st.cs_next_id <= allocated.cs_next_id` by decide_tac >>
+  drule_all ctor_prefix_decoder_code_phase >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `fn_has_code st before_alloc func /\ fn_has_code before_alloc allocated func` by
+    metis_tac[fn_has_code_split] >>
+  drule_all ctor_arg_address_actual >>
+  disch_then (qspec_then `ctx` strip_assume_tac) >>
+  `prepared.vs_memory = initial.vs_memory /\ prepared.vs_allocas = initial.vs_allocas /\
+   prepared.vs_alloca_next = initial.vs_alloca_next /\
+   prepared.vs_data_section = initial.vs_data_section /\
+   prepared.vs_call_ctx = initial.vs_call_ctx /\ prepared.vs_labels = initial.vs_labels` by
+    (qpat_x_assum `_ with <|vs_vars := _; vs_inst_idx := _|> = initial` mp_tac >>
+     simp[venom_state_component_equality]) >>
+  `local_ptrs_rel func ce [scope] prepared` by
+    (irule local_ptrs_rel_frame >> qexists_tac `initial` >> simp[] >>
+     conj_tac
+     >- (rpt strip_tac >>
+         qpat_assum `local_ptrs_rel _ _ _ initial`
+           (mp_tac o CONJUNCT1 o REWRITE_RULE [local_ptrs_rel_def]) >>
+         disch_then (drule_at (Pat `FLOOKUP ce.ce_vars _ = SOME (PtrVar (Var p) _)`)) >>
+         disch_then drule >> strip_tac >>
+         `eval_operand (Var p) initial = SOME w` by simp[eval_operand_def] >>
+         qpat_assum `fresh_vars_wrt st initial`
+           (fn fresh => qpat_assum `eval_operand (Var p) initial = SOME w`
+             (fn ev => mp_tac (MATCH_MP ctor_eval_operand_not_fresh (CONJ ev fresh)))) >>
+         disch_then (qspec_then `p` mp_tac) >> simp[] >> strip_tac >> res_tac >> fs[]) >>
+     rpt strip_tac >> fs[]) >>
+  `alloca_inv prepared /\ alloca_frontier_inv ctx func site prepared` by
+    (qpat_assum `alloca_inv initial` mp_tac >>
+     qpat_assum `alloca_frontier_inv _ _ _ initial` mp_tac >>
+     pure_rewrite_tac[alloca_inv_def, allocas_non_overlapping_def,
+        alloca_next_valid_def, alloca_frontier_inv_def, remaining_alloca_budget_def] >>
+     asm_simp_tac bool_ss []) >>
+  `!aid. before_alloc.cs_next_id <= aid ==> FLOOKUP prepared.vs_allocas aid = NONE` by
+    metis_tac[LESS_EQ_TRANS] >>
+  drule_at (Pat `compile_alloc_buffer _ _ = _`) ctor_alloc_buffer_actual >>
+  disch_then (drule_at (Pat `local_ptrs_rel _ _ _ prepared`)) >>
+  disch_then (drule_at (Pat `alloca_frontier_inv _ _ _ prepared`)) >>
+  simp[] >> disch_then (qx_choose_then `a` (map_every assume_tac o CONJUNCTS)) >>
+  suspend "decode"
+QED
+
+Resume ctor_register_arg_actual[decode]:
+  `LENGTH atys = LENGTH fargs /\ EL i atys = vyper_to_abi_type env ty` by
+    simp[vyper_to_abi_types_MAP, MAP_COMPOSE, EL_MAP] >>
+  `i < LENGTH atys /\ LENGTH avs = LENGTH atys` by metis_tac[] >>
+  mp_tac (Q.INST [`atys` |-> `atys`, `avs` |-> `avs`, `i` |-> `i`,
+                  `encoded` |-> `encoded`, `initial` |-> `initial`]
+    ctor_canonical_member_source) >>
+  impl_tac >- asm_rewrite_tac[] >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule abi_decoder_coherent_header >>
+  simp_tac bool_ss [abi_decoder_header_def] >> strip_tac >>
+  qabbrev_tac `sb = abi_tuple_child_offset atys avs i` >>
+  `eval_operand src prepared = SOME (n2w sb)` by
+    (`is_dynamic (EL i atys) = is_abi_dynamic ce.ce_struct_fields ty` by simp[] >>
+     qunabbrev_tac `sb` >>
+     qpat_x_assum `atys = _` SUBST_ALL_TAC >>
+     Cases_on `is_abi_dynamic ce.ce_struct_fields ty`
+     >- (`~is_word_type ty` by metis_tac[ctor_word_type_static] >> fs[]) >>
+     fs[]) >>
+  `eval_operand src a = eval_operand src prepared` by
+    (Cases_on `src` >> simp_tac bool_ss [eval_operand_def]
+     >- (qpat_assum `eval_operand (Var _) prepared = SOME (n2w sb)`
+           (fn ev => qpat_assum `fresh_vars_wrt before_alloc prepared`
+             (fn fresh => mp_tac (MATCH_MP ctor_eval_operand_not_fresh (CONJ ev fresh)))) >>
+         disch_then (qspec_then `s` mp_tac) >> simp_tac (srw_ss()) [] >>
+         strip_tac >>
+         qpat_assum `eval_operand (Var s) prepared = SOME (n2w sb)`
+           (assume_tac o REWRITE_RULE [eval_operand_def]) >>
+         res_tac >> asm_rewrite_tac[]) >>
+     asm_rewrite_tac[]) >>
+  `eval_operand src a = SOME (n2w sb)` by
+    (qpat_assum `eval_operand src a = eval_operand src prepared`
+      (fn eq => qpat_assum `eval_operand src prepared = SOME (n2w sb)`
+        (ACCEPT_TAC o TRANS eq))) >>
+  `eval_operand buf.buf_operand a = SOME (n2w initial.vs_alloca_next)` by
+    simp[eval_operand_def] >>
+  `!x. src = Var x \/ buf.buf_operand = Var x \/ Lit (n2w data_size) = Var x ==>
+     not_fresh_at allocated x` by metis_tac[ctor_eval_operand_not_fresh, operand_distinct] >>
+  `mem_bytes_at sb (LENGTH (enc (vyper_to_abi_type env ty) (EL i avs))) a.vs_data_section =
+     enc (vyper_to_abi_type env ty) (EL i avs)` by metis_tac[] >>
+  `sb + LENGTH (enc (vyper_to_abi_type env ty) (EL i avs)) <= LENGTH encoded` by metis_tac[] >>
+  drule ctor_decode_buffer_old_prefix >>
+  disch_then (drule_at (Pat `abi_decoder_metadata _ _ _ _ _ _ _`)) >>
+  disch_then (drule_at (Pat `eval_operand src a = _`)) >>
+  disch_then (drule_at (Pat `alloca_frontier_inv _ _ _ a`)) >>
+  disch_then (qspec_then `sb` mp_tac) >>
+  (impl_tac >-
+    (asm_simp_tac bool_ss [LESS_EQ_REFL] >> conj_tac >- decide_tac >>
+     conj_tac
+     >- (Cases_on `data_size = 0` >- simp[] >>
+         disj2_tac >> qexists_tac `data_size` >>
+         `data_size < dimword (:256)` by metis_tac[] >>
+         simp[eval_operand_def, w2n_n2w] >> decide_tac) >>
+     qpat_assum `!x. src = Var x \/ _ ==> not_fresh_at allocated x` mp_tac >>
+     simp[])) >>
+  disch_then (qx_choose_then `actual` (map_every assume_tac o CONJUNCTS)) >>
+  suspend "frame"
+QED
+
+Resume ctor_register_arg_actual[frame]:
+  `abi_encoder_registered_effect (frag_ids st st') [] prepared actual` by
+    (`frag_ids before_alloc allocated SUBSET frag_ids st st'` by
+       (simp[frag_ids_def, SUBSET_DEF] >> decide_tac) >>
+     `ctor_actual_sites func (frag_ids allocated st') SUBSET frag_ids st st'` by
+       metis_tac[ctor_actual_sites_subset, SUBSET_TRANS] >>
+     `before_alloc.cs_next_id IN frag_ids st st'` by
+       (simp[frag_ids_def] >> decide_tac) >>
+     irule ctor_registered_alloc_decode_effect >>
+     qexistsl [`a`, `before_alloc.cs_next_id`, `frag_ids before_alloc allocated`,
+       `initial.vs_alloca_next`, `ctor_actual_sites func (frag_ids allocated st')`,
+       `type_memory_bytes ce ty`] >>
+     asm_rewrite_tac[]) >>
+  `abi_encoder_registered_effect (frag_ids st st') [] initial prepared` by
+    (irule abi_encoder_registered_effect_enlarge >>
+     qexistsl [`{}:num set`, `[]:(num#num) list`] >> simp[]) >>
+  `abi_encoder_registered_effect (frag_ids st st') [] initial actual` by
+    metis_tac[abi_encoder_registered_effect_trans] >>
+  `!aid. st'.cs_next_id <= aid ==> FLOOKUP actual.vs_allocas aid = NONE` by
+    (gen_tac >> strip_tac >> irule ctor_effect_future_absent >>
+     qexistsl [`frag_ids st st'`, `st'.cs_next_id`, `[]:(num#num) list`, `initial`] >>
+     simp[frag_ids_def] >> rpt strip_tac >> res_tac >> simp[]) >>
+  `value_has_type entry.type entry.value` by
+    (qpat_x_assum `abi_decoder_metadata _ _ _ _ _ _ _` mp_tac >>
+     simp[abi_decoder_metadata_def]) >>
+  qexistsl [`buf.buf_operand`, `actual`] >> asm_rewrite_tac[] >>
+  conj_tac >- suspend "locals" >>
+  conj_tac >- suspend "registers" >>
+  metis_tac[abi_decode_sim_trans]
+QED
+
+Resume ctor_register_arg_actual[locals]:
+  qpat_assum `ce' = ce with ce_vars := ce.ce_vars |+ _` (fn th => pure_once_rewrite_tac[th]) >>
+  asm_rewrite_tac[] >>
+  irule ctor_scratch_decode_bind_ptr >>
+  conj_tac >- simp[] >>
+  qexistsl [`initial.vs_alloca_next`, `entry`, `frag_ids allocated st'`, `a`, `allocated`,
+    `n2w initial.vs_alloca_next : bytes32`] >>
+  asm_rewrite_tac[] >>
+  `initial.vs_alloca_next < dimword (:256)` by decide_tac >>
+  simp[w2n_n2w] >> gnvs[]
+QED
+
+Resume ctor_register_arg_actual[registers]:
+  rpt strip_tac >>
+  `not_fresh_at before_alloc x /\ not_fresh_at allocated x` by
+    (fs[not_fresh_at_def] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
+  metis_tac[]
+QED
+
+Finalise ctor_register_arg_actual
+
 Theorem ctor_register_suffix_actual:
   !rest ce0 vars env fargs avs atys encoded scope i data_size st ce st' ctx func site initial.
     rest = DROP i fargs /\ i <= LENGTH fargs /\
@@ -1688,25 +2018,23 @@ Proof
   drule ctor_register_cons >>
   disch_then (fn th => qpat_x_assum `compile_register_constructor_args _ _ _ _ st = _`
     (mp_tac o PURE_REWRITE_RULE [SRULE[] th])) >>
-  Cases_on `compile_alloc_buffer (type_memory_bytes ce0 h1) st` >>
-  rename1 `compile_alloc_buffer _ st = (buf,sa)` >>
-  simp[IgnAsm `atys = _`, IgnAsm `rest = _`, comp_bind_def, comp_ignore_bind_def] >>
-  qmatch_goalsub_abbrev_tac `compile_decode_args next _ _ _ _ _` >>
-  Cases_on `compile_decode_args next [build_positional_arg ce0 (h0,h1)]
-    (SUM (MAP abi_member_head_size (TAKE i atys))) DLOAD (Lit (n2w data_size)) 0 sa` >>
-  rename1 `compile_decode_args _ _ _ _ _ _ sa = (u,sd)` >>
-  Cases_on `u` >>
-  simp[IgnAsm `atys = _`, IgnAsm `rest = _`, comp_bind_def, comp_ignore_bind_def] >>
+  Cases_on `compile_register_abi_arg (ce0 with ce_vars := vars) h0 (is_word_type h1)
+    (is_abi_dynamic ce0.ce_struct_fields h1)
+    (type_to_abi_dec_info ce0.ce_struct_fields ce0 h1)
+    (type_memory_bytes ce0 h1) (SUM (MAP abi_member_head_size (TAKE i atys)))
+    DLOAD (Lit (n2w data_size)) 0 st` >>
+  rename1 `compile_register_abi_arg _ _ _ _ _ _ _ _ _ _ _ = (next,sd)` >>
+  simp[IgnAsm `atys = _`, IgnAsm `rest = _`, comp_bind_def] >>
   strip_tac >>
-  drule_all ctor_registration_code_phases >>
+  `compile_register_constructor_args (ce0 with ce_vars := vars)
+    [build_positional_arg ce0 (h0,h1)]
+    (SUM (MAP abi_member_head_size (TAKE i atys))) data_size st = (next,sd)` by
+    (simp[Once compile_register_constructor_args_def, build_positional_arg_def,
+         var_location_memory_size_def, comp_bind_def, comp_return_def,
+         IgnAsm `atys = _`] >>
+     simp[compile_register_constructor_args_def, comp_return_def]) >>
+  drule_all ctor_registration_singleton_cut >>
   disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule_all ctor_registration_phi_phases >>
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `compile_alloc_buffer (type_memory_bytes (ce0 with ce_vars := vars) h1) st = (buf,sa)` by simp[] >>
-  `next = ((ce0 with ce_vars := vars) with ce_vars :=
-      ((ce0 with ce_vars := vars).ce_vars |+
-      (h0,PtrVar buf.buf_operand (type_memory_bytes (ce0 with ce_vars := vars) h1))))` by
-    simp[Abbr `next`] >>
   `lookup_scopes h0 [scope] = SOME entry /\
    type_memory_size entry.type <= type_memory_bytes (ce0 with ce_vars := vars) h1 /\
    abi_decoder_coherent (ce0 with ce_vars := vars) env
@@ -1715,19 +2043,23 @@ Proof
      (type_to_abi_dec_info (ce0 with ce_vars := vars).ce_struct_fields
        (ce0 with ce_vars := vars) h1) (EL i avs) entry.value` by
     (qpat_assum `EL i fargs = _` (fn th => fs[th])) >>
-  `compile_decode_args next [build_positional_arg (ce0 with ce_vars := vars) (h0,h1)]
-    (SUM (MAP abi_member_head_size (TAKE i atys))) DLOAD (Lit (n2w data_size)) 0 sa = ((),sd)` by
-    (pure_rewrite_tac[ctor_positional_arg_vars] >> first_assum ACCEPT_TAC) >>
-  drule_at (Pat `compile_decode_args _ _ _ _ _ _ _ = _`) ctor_register_one_actual >>
+  `compile_register_abi_arg (ce0 with ce_vars := vars) h0 (is_word_type h1)
+    (is_abi_dynamic (ce0 with ce_vars := vars).ce_struct_fields h1)
+    (type_to_abi_dec_info (ce0 with ce_vars := vars).ce_struct_fields
+       (ce0 with ce_vars := vars) h1)
+    (type_memory_bytes (ce0 with ce_vars := vars) h1)
+    (SUM (MAP abi_member_head_size (TAKE i atys))) DLOAD (Lit (n2w data_size)) 0 st = (next,sd)` by
+    simp[IgnAsm `atys = _`] >>
+  drule_at (Pat `compile_register_abi_arg _ _ _ _ _ _ _ _ _ _ _ = _`) ctor_register_arg_actual >>
   disch_then (drule_at (Pat `EL _ _ = _`)) >>
   disch_then (drule_at (Pat `_ = enc _ _`)) >>
   disch_then (drule_at (Pat `local_ptrs_rel _ _ _ _`)) >>
-  disch_then (drule_at (Pat `compile_alloc_buffer _ _ = _`)) >>
   disch_then (drule_at (Pat `lookup_scopes _ _ = _`)) >>
   disch_then (drule_at (Pat `alloca_frontier_inv _ _ _ _`)) >>
   disch_then (qspecl_then [`env`, `off`] mp_tac) >>
   (impl_tac >- (asm_rewrite_tac[] >> simp[])) >>
-  disch_then (qx_choose_then `middle` (map_every assume_tac o CONJUNCTS)) >>
+  disch_then (qx_choose_then `buf`
+    (qx_choose_then `middle` (map_every assume_tac o CONJUNCTS))) >>
   suspend "recurse"
 QED
 
@@ -1741,7 +2073,7 @@ Resume ctor_register_suffix_actual[recurse]:
     abi_embedded_static_size ce0.ce_struct_fields h1` by
     (irule EQ_TRANS >> irule_at Any ctor_canonical_offset_step >> simp[]) >>
   `EVERY (\a. ?off. FLOOKUP
-     (vars |+ (h0,PtrVar buf.buf_operand (type_memory_bytes ce0 h1))) (FST a) =
+     (vars |+ (h0,PtrVar buf (type_memory_bytes ce0 h1))) (FST a) =
      SOME (MemLoc off (type_memory_bytes ce0 (SND a)))) rest` by
     (qpat_assum `EVERY (\a. ?off. _) rest` mp_tac >>
      qpat_assum `ALL_DISTINCT (MAP FST (_::rest))` mp_tac >>
@@ -1749,18 +2081,25 @@ Resume ctor_register_suffix_actual[recurse]:
      simp[EVERY_MEM, MEM_MAP, FLOOKUP_UPDATE] >> rpt strip_tac >>
      first_x_assum drule >> strip_tac >>
      `FST a <> h0` by metis_tac[] >> simp[]) >>
+  `next = ce0 with ce_vars := vars |+ (h0,PtrVar buf (type_memory_bytes ce0 h1))` by
+    (qpat_x_assum `next = _` SUBST1_TAC >>
+     simp[compile_env_component_equality]) >>
   `compile_register_constructor_args
-    (ce0 with ce_vars := vars |+ (h0,PtrVar buf.buf_operand (type_memory_bytes ce0 h1)))
+    (ce0 with ce_vars := vars |+ (h0,PtrVar buf (type_memory_bytes ce0 h1)))
     (build_positional_args ce0 rest)
     (SUM (MAP abi_member_head_size (TAKE (SUC i) atys))) data_size sd = (ce,st')` by
-    (qpat_assum `compile_register_constructor_args next _ _ _ sd = _` mp_tac >>
-     qpat_assum `SUM (MAP abi_member_head_size (TAKE (SUC i) atys)) = _`
-       (fn th => pure_rewrite_tac[th]) >>
-     simp[Abbr `next`, NoAsms]) >>
+    (qpat_assum `SUM (MAP abi_member_head_size (TAKE (SUC i) atys)) = _`
+       (fn th => PURE_REWRITE_TAC [th]) >>
+     qpat_assum `next = ce0 with ce_vars := vars |+ _`
+       (fn next_eq =>
+         qpat_assum `compile_register_constructor_args next _ _ _ sd = _`
+           (ACCEPT_TAC o REWRITE_RULE [next_eq, ctor_positional_args_vars]))) >>
   `local_ptrs_rel func
-    (ce0 with ce_vars := vars |+ (h0,PtrVar buf.buf_operand (type_memory_bytes ce0 h1)))
+    (ce0 with ce_vars := vars |+ (h0,PtrVar buf (type_memory_bytes ce0 h1)))
     [scope] middle` by
-    (qpat_assum `local_ptrs_rel func next _ middle` mp_tac >> simp[Abbr `next`, NoAsms]) >>
+    (qpat_assum `next = ce0 with ce_vars := vars |+ _`
+       (fn next_eq => qpat_assum `local_ptrs_rel func next _ middle`
+         (ACCEPT_TAC o REWRITE_RULE [next_eq]))) >>
   `mem_bytes_at 0 (LENGTH encoded) middle.vs_data_section = encoded` by
     (qpat_assum `middle.vs_data_section = _` (fn th => pure_rewrite_tac[th]) >>
      first_assum ACCEPT_TAC) >>
@@ -1783,14 +2122,6 @@ Resume ctor_register_suffix_actual[recurse]:
 QED
 
 Resume ctor_register_suffix_actual[suffix_effect]:
-  `st.cs_next_id <= sd.cs_next_id` by
-    (drule compile_alloc_buffer_parts >> strip_tac >>
-     `sa.cs_next_id <= sd.cs_next_id` by
-       metis_tac[ctor_decode_args_next_id, pairTheory.SND] >> decide_tac) >>
-  `sd.cs_next_id <= st'.cs_next_id` by
-    metis_tac[ctor_registration_next_id] >>
-  `frag_ids st sd SUBSET frag_ids st st'` by
-    (simp[frag_ids_def, SUBSET_DEF] >> decide_tac) >>
   irule abi_encoder_registered_effect_trans >> qexists `middle` >> conj_tac
   >- (irule abi_encoder_registered_effect_enlarge >>
       qexistsl [`frag_ids st sd`, `[]:(num#num) list`] >> simp[]) >>
@@ -1799,11 +2130,6 @@ Resume ctor_register_suffix_actual[suffix_effect]:
 QED
 
 Resume ctor_register_suffix_actual[suffix_registers]:
-  `st.cs_next_var <= sd.cs_next_var` by
-    (drule compile_alloc_buffer_parts >> strip_tac >>
-     `sa.cs_next_var <= sd.cs_next_var` by
-       metis_tac[ctor_decode_args_vars_mono, abi_decoder_vars_mono_def, pairTheory.SND] >>
-     decide_tac) >>
   rpt strip_tac >>
   `not_fresh_at sd x` by
     (fs[not_fresh_at_def] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
