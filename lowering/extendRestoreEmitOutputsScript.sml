@@ -1,7 +1,8 @@
 Theory extendRestoreEmitOutputs
 Ancestors
   extendRestoreDecodeCopy exprLowering exprLoweringProps compileEnv emitHelper context builtinStrings
-  abiEncoder venomInst vyperAST option list pred_set builtinSimple[qualified] fragFuel[qualified]
+  abiEncoder venomInst vyperAST option list pred_set targetPlaceSimCasesBase[qualified]
+  builtinSimple[qualified] fragFuel[qualified]
 
 Theorem extend_emit_outputs_reserved[local]:
   set reserved = set extra /\ extend_copy_outputs reserved m ==>
@@ -346,6 +347,50 @@ Proof
   simp[compile_snapshot_vv_def] >> emit_outputs_cases []
 QED
 
+Theorem extend_emit_address_helpers[local,simp]:
+  extend_copy_outputs reserved (compile_mapping_subscript base_op key) /\
+  extend_copy_outputs reserved (compile_tuple_subscript base_op offset) /\
+  extend_copy_outputs reserved (compile_array_subscript base_op idx dyn n ws sz
+    sign_idx (compile_ptr_load ctor imm loc))
+Proof
+  simp[compile_mapping_subscript_def, compile_tuple_subscript_def] >>
+  rpt conj_tac >> emit_outputs_cases [extend_emit_array_subscript]
+QED
+
+Theorem extend_emit_mapping_key[local]:
+  extend_copy_outputs reserved (cfn ce (expr_type e) e) ==>
+  extend_copy_outputs reserved (lower_mapping_key cfn ce kt e)
+Proof
+  strip_tac >> simp[lower_mapping_key_def] >> emit_outputs_cases [extend_emit_lower_value]
+QED
+
+Theorem extend_emit_subscript:
+  (!env aty ex. extend_copy_outputs reserved (cfn env aty ex)) ==>
+  extend_copy_outputs reserved (compile_subscript cfn ce rt ty b idx)
+Proof
+  strip_tac >> simp[compile_subscript_def] >>
+  emit_outputs_cases [extend_emit_lower_value, extend_emit_mapping_key]
+QED
+
+Theorem extend_emit_target_reference:
+  (!env aty ex. extend_copy_outputs reserved (cfn env aty ex)) ==>
+  !bt. extend_copy_outputs reserved (compile_target_reference cfn ce bt)
+Proof
+  strip_tac >> ho_match_mp_tac targetPlaceSimCasesBaseTheory.base_assignment_target_induct >>
+  simp[compile_target_reference_def] >>
+  emit_outputs_cases [extend_emit_lower_value, extend_emit_mapping_key] >>
+  PairCases_on `x` >> simp[] >>
+  emit_outputs_cases [extend_emit_lower_value, extend_emit_mapping_key]
+QED
+
+Theorem extend_emit_get_target:
+  (!env aty ex. extend_copy_outputs reserved (cfn env aty ex)) ==>
+  extend_copy_outputs reserved (compile_get_target_ptr cfn ce bt)
+Proof
+  strip_tac >> simp[compile_get_target_ptr_def, extend_copy_outputs_bind,
+    extend_emit_target_reference]
+QED
+
 Theorem extend_emit_abi_encode_static[simp]:
   extend_copy_outputs reserved (compile_abi_encode_static dst src) /\
   extend_copy_outputs reserved (compile_abi_encode_static_info dst src info)
@@ -411,4 +456,64 @@ Proof
        fs[] >> rpt gen_tac >> BETA_TAC) >>
   TRY (BasicProvers.TOP_CASE_TAC >> simp[]) >>
   fs[] >> metis_tac[arithmeticTheory.ADD_COMM]
+QED
+
+Theorem extend_emit_abi_encode_rows[local,simp]:
+  !rows dst cursor offset. extend_copy_outputs reserved
+    (compile_abi_encode_value_rows ce dst cursor offset rows)
+Proof
+  Induct >> simp[compile_abi_encode_value_rows_def] >> gen_tac >> PairCases_on `h` >>
+  simp[compile_abi_encode_value_rows_def] >>
+  emit_outputs_cases [cj 2 extend_emit_abi_encode] >>
+  disj2_tac >> chain_emit_outputs [cj 2 extend_emit_abi_encode]
+QED
+
+Theorem extend_emit_abi_encode_values[simp]:
+  extend_copy_outputs reserved (compile_abi_encode_values_to_buf ce dst rows)
+Proof
+  simp[compile_abi_encode_values_to_buf_def] >> chain_emit_outputs []
+QED
+
+Theorem extend_emit_select[simp]:
+  extend_copy_outputs reserved (builtinSimple$compile_select cond x y)
+Proof
+  simp[builtinSimpleTheory.compile_select_def] >> chain_emit_outputs []
+QED
+
+Theorem extend_emit_external_return[local,simp]:
+  extend_copy_outputs reserved (compile_extcodesize_check addr) /\
+  extend_copy_outputs reserved (compile_return_value_decode lo hi) /\
+  extend_copy_outputs reserved
+    (compile_default_return_path ce ty dty buf result d addr skip lo hi info)
+Proof
+  `!a l h. extend_copy_outputs reserved (compile_extcodesize_check a) /\
+           extend_copy_outputs reserved (compile_return_value_decode l h)` by
+    (simp[compile_extcodesize_check_def, compile_return_value_decode_def] >>
+     emit_outputs_cases []) >>
+  simp[compile_default_return_path_def] >> emit_outputs_cases [cj 1 extend_emit_abi_decode]
+QED
+
+Theorem extend_emit_external_call[simp]:
+  extend_copy_outputs reserved (compile_external_call_kwargs ce addr vals tys asz mid rsz
+    mins memsz static v gas skip has d rt dty info)
+Proof
+  simp[compile_external_call_kwargs_def] >> emit_outputs_cases [cj 1 extend_emit_abi_decode] >>
+  disj2_tac >> chain_emit_outputs [cj 1 extend_emit_abi_decode]
+QED
+
+Theorem extend_emit_internal_call_args:
+  (!env aty e. extend_copy_outputs reserved (cfn env aty e)) ==>
+  !es flags tys. extend_copy_outputs reserved (compile_stage_intcall_args cfn ce es flags tys)
+Proof
+  strip_tac >> Induct >> simp[compile_stage_intcall_args_def] >> gen_tac >>
+  Cases_on `flags` >> Cases_on `tys` >> simp[compile_stage_intcall_args_def] >>
+  TRY (rename1 `compile_stage_intcall_args _ _ (_::_) (fl::_) (_::_)` >> Cases_on `fl`) >>
+  simp[compile_stage_intcall_args_def] >> emit_outputs_cases [] >>
+  simp[extend_copy_outputs_ignore]
+QED
+
+Theorem extend_emit_store_results[simp]:
+  !ops offset. extend_copy_outputs reserved (store_multi_results dst ops offset)
+Proof
+  Induct >> simp[store_multi_results_def, extend_copy_outputs_bind, extend_copy_outputs_ignore]
 QED
