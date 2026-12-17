@@ -102,26 +102,6 @@ Proof
     irule cs_appends_ignore_bind, conj_tac])
 QED
 
-Theorem vars_mono_decode_args[local]:
-  !xs ce off opc hi adj. abi_decoder_vars_mono (compile_decode_args ce xs off opc hi adj)
-Proof
-  Induct >> simp[compile_decode_args_def, abi_decoder_vars_mono_return] >>
-  gen_tac >> PairCases_on `h` >> rpt gen_tac >>
-  simp[compile_decode_args_def] >>
-  rpt (FIRST [CHANGED_TAC (simp[abi_decoder_vars_mono_prims,
-    abi_decoder_vars_mono_abi_clamp, cj 1 abi_decoder_vars_mono_mutual,
-    abi_decoder_vars_mono_return]),
-    gen_tac, irule abi_decoder_vars_mono_bind,
-    irule abi_decoder_vars_mono_ignore_bind, conj_tac, IF_CASES_TAC]) >>
-  Cases_on `FLOOKUP ce.ce_vars h0` >> simp[abi_decoder_vars_mono_return] >>
-  rename1 `SOME loc` >> Cases_on `var_location_decode_operand loc` >>
-  simp[abi_decoder_vars_mono_return, abi_decoder_vars_mono_prims] >>
-  rpt (FIRST [CHANGED_TAC (simp[abi_decoder_vars_mono_prims,
-    cj 1 abi_decoder_vars_mono_mutual, compile_abi_arg_ptr_guard_def,
-    abi_decoder_vars_mono_return]), gen_tac,
-    irule abi_decoder_vars_mono_bind, irule abi_decoder_vars_mono_ignore_bind, conj_tac])
-QED
-
 Theorem vars_mono_register_positional_args[local]:
   !xs ce off. abi_decoder_vars_mono (compile_register_positional_args ce xs off)
 Proof
