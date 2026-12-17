@@ -1086,10 +1086,19 @@ Definition inline_ptr_instruction_def:
         ?u. MEM (Var u) i.inst_operands /\ u IN pv))
 End
 
+Triviality inline_ptr_restore_outputs:
+  pre_fmp_syntax_ok fn /\ MEM i (fn_insts fn) /\ i.inst_opcode = SETFMP ==>
+  i.inst_outputs = []
+Proof
+  simp[pre_fmp_syntax_ok_def, EVERY_MEM] >> rpt strip_tac >>
+  first_x_assum drule >> simp[pre_fmp_opcode_def]
+QED
+
 Theorem inline_fn_ptr_instruction:
-  (fn_ptr_ok P fn /\ EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts fn)) <=>
+  fn_ptr_ok P fn <=>
   fn.fn_forced_alloc_positions = FEMPTY /\
-    !i. MEM i (fn_insts fn) ==> inline_ptr_instruction P fn i
+    !i. MEM i (fn_insts fn) ==>
+      (i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn) \/ inline_ptr_instruction P fn i
 Proof
   simp[fn_ptr_ok_def, inline_ptr_instruction_def, affine_pointer_ops_def,
        phi_ptr_ok_def, GSYM fn_pv_def, mssa_mem_fn_insts, EVERY_MEM] >>
@@ -1097,16 +1106,23 @@ Proof
   >- (rpt gen_tac >> strip_tac >>
       qpat_x_assum `!inst. _ ==> inst.inst_opcode = SETFMP /\ _ \/ _`
         (qspec_then `i` mp_tac) >>
-      qpat_x_assum `!inst. _ ==> inst.inst_opcode <> SETFMP`
-        (qspec_then `i` mp_tac) >>
-      simp[] >>
+      Cases_on `i.inst_opcode = SETFMP` >> simp[] >>
       `?bb. MEM bb fn.fn_blocks /\ MEM i bb.bb_instructions` by metis_tac[] >>
       simp[] >> rpt strip_tac >> metis_tac[]) >>
+  `!i. MEM i (fn_insts fn) /\ i.inst_opcode = SETFMP /\ pre_fmp_syntax_ok fn ==>
+       i.inst_outputs = [] /\ mem_write_ops i = NONE` by
+    (rpt strip_tac >> simp[memLocDefsTheory.mem_write_ops_def] >>
+     metis_tac[inline_ptr_restore_outputs]) >>
+  pop_assum (assume_tac o REWRITE_RULE [mssa_mem_fn_insts]) >>
   rpt conj_tac >> rpt gen_tac >> strip_tac >>
   rename1 `MEM j bb.bb_instructions` >>
-  qpat_x_assum `!j. _ ==> j.inst_opcode <> MEMTOP /\ _`
+  qpat_assum `!i. _ ==> i.inst_opcode = SETFMP /\ _ \/ _`
     (qspec_then `j` mp_tac) >>
-  (impl_tac >- metis_tac[]) >> strip_tac >> simp[] >> metis_tac[]
+  (impl_tac >- (qexists_tac `bb` >> simp[])) >>
+  disch_then (DISJ_CASES_THEN strip_assume_tac) >>
+  asm_rewrite_tac[] >> fs[] >> res_tac >> fs[] >>
+  qpat_assum `j.inst_opcode = PHI /\ _ ==> !op. _` mp_tac >>
+  simp[] >> metis_tac[]
 QED
 
 Theorem inline_ptr_instruction_jmp[local]:
@@ -1295,7 +1311,7 @@ Proof
 QED
 
 Theorem inline_ptr_instruction_map_ok[local]:
-  fn_ptr_ok P fn /\ EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts fn) /\
+  fn_ptr_ok P fn /\ i.inst_opcode <> SETFMP /\
   MEM i (fn_insts fn) /\ inline_ptr_instruction_map r i j /\
   (!u v. r u = r v ==> u = v) /\
   (!v. MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs ==>
@@ -1366,7 +1382,7 @@ Proof
 QED
 
 Theorem inline_ptr_caller_instruction[local]:
-  fn_ptr_ok P caller /\ EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts caller) /\
+  fn_ptr_ok P caller /\ i.inst_opcode <> SETFMP /\
   MEM i (fn_insts caller) /\
   inline_ptr_instruction_map I i j /\ g.fn_name = caller.fn_name /\
   (!v. MEM (Var v) i.inst_operands \/ MEM v i.inst_outputs ==>
@@ -1396,8 +1412,7 @@ QED
 Theorem inline_splice_fn_ptr_from_closure:
   !W.
   fn_ptr_ok P caller /\ fn_ptr_ok P callee /\
-  EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts caller) /\
-  EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts callee) /\
+  (EXISTS (\i. i.inst_opcode = SETFMP) (fn_insts g) ==> pre_fmp_syntax_ok g) /\
   g.fn_forced_alloc_positions = caller.fn_forced_alloc_positions /\
   g.fn_name = caller.fn_name /\ (!u v. r u = r v ==> u = v) /\
   MEM siteinst (fn_insts caller) /\ siteinst.inst_opcode = INVOKE /\
@@ -1448,15 +1463,22 @@ Theorem inline_splice_fn_ptr_from_closure:
   fn_ptr_ok P g
 Proof
   qx_gen_tac `writes` >> pure_rewrite_tac[inline_ptr_param_origin_def] >> strip_tac >>
-  `fn_ptr_ok P g /\ EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts g)` suffices_by simp[] >>
   simp[Once inline_fn_ptr_instruction] >>
   conj_tac >- fs[fn_ptr_ok_def] >>
   qx_gen_tac `j` >> strip_tac >>
+  Cases_on `j.inst_opcode = SETFMP`
+  >- (simp[] >> fs[EXISTS_MEM] >> metis_tac[]) >>
+  simp[] >>
   qpat_x_assum `!j. MEM j (fn_insts g) ==> _`
     (drule_then strip_assume_tac)
   >- (irule inline_ptr_caller_instruction >> qexistsl_tac [`caller`,`i`] >>
-      simp[] >> metis_tac[])
+      fs[inline_ptr_instruction_map_def] >> metis_tac[])
   >- (irule inline_ptr_instruction_map_ok >> qexistsl_tac [`callee`,`i`,`r`] >>
+      `i.inst_opcode <> SETFMP` by
+        (qpat_assum `inline_ptr_instruction_map r i j`
+           (strip_assume_tac o REWRITE_RULE [inline_ptr_instruction_map_def]) >>
+         qpat_assum `j.inst_opcode = i.inst_opcode` (rewrite_tac o single o SYM) >>
+         first_assum ACCEPT_TAC) >>
       rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
       >- (rpt gen_tac >> disch_tac >>
           mp_tac (Q.SPEC `writes` (Q.INST [`rename` |-> `r`, `v` |-> `u`]
@@ -2975,17 +2997,234 @@ Proof
   simp[AllCaseEqs()] >> rpt strip_tac >> gvs[fix_inline_phis_def]
 QED
 
+Triviality inline_ptr_split_count:
+  !b bbs bb i jmp Q.
+    oEL b bbs = SOME bb /\ i < LENGTH bb.bb_instructions /\
+    ~Q (EL i bb.bb_instructions) /\ ~Q jmp ==>
+    LENGTH (FILTER Q (fn_insts_blocks (LUPDATE
+      (bb with bb_instructions := TAKE i bb.bb_instructions ++ [jmp]) b bbs))) +
+    LENGTH (FILTER Q (DROP (SUC i) bb.bb_instructions)) =
+    LENGTH (FILTER Q (fn_insts_blocks bbs))
+Proof
+  Induct >> Cases_on `bbs` >>
+  simp[oEL_THM, LUPDATE_def, venomFnInstsProofsTheory.fn_insts_blocks_flat,
+       FILTER_APPEND_DISTRIB] >>
+  rpt strip_tac
+  >- (`h.bb_instructions = TAKE i h.bb_instructions ++
+         EL i h.bb_instructions :: DROP (SUC i) h.bb_instructions` by
+       metis_tac[TAKE_DROP, rich_listTheory.DROP_CONS_EL] >>
+      qpat_assum `h.bb_instructions = _`
+        (fn th => CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [th]))) >>
+      simp[FILTER_APPEND_DISTRIB] >> decide_tac) >>
+  first_x_assum (qspecl_then [`t`,`EL b t`,`i`,`jmp`,`Q`] mp_tac) >>
+  simp[oEL_THM, venomFnInstsProofsTheory.fn_insts_blocks_flat] >> decide_tac
+QED
+
+Triviality inline_ptr_rewrite_dalloca:
+  !xs k.
+    FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs)
+      (FST (rewrite_inline_insts args outs ret xs k)) =
+    FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs) xs
+Proof
+  Induct >- simp[rewrite_inline_insts_def] >>
+  rpt gen_tac >>
+  `FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs)
+      (FST (rewrite_inline_inst args outs ret h k)) =
+    FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs) [h]` by
+    (Cases_on `is_param_opcode h.inst_opcode` >>
+     Cases_on `k < LENGTH args` >>
+     Cases_on `h.inst_opcode = RET \/ h.inst_opcode = RETFMP` >>
+     gvs[rewrite_inline_inst_def, is_param_opcode_iff, FILTER_APPEND_DISTRIB,
+         FILTER_EQ_NIL, EVERY_MEM, indexedListsTheory.MEM_MAPi, PULL_EXISTS]) >>
+  Cases_on `rewrite_inline_inst args outs ret h k` >>
+  simp[rewrite_inline_insts_def, pairTheory.UNCURRY, FILTER_APPEND_DISTRIB] >>
+  fs[COND_RAND]
+QED
+
+Triviality inline_ptr_rewrite_blocks_dalloca:
+  !bbs k.
+    FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs)
+      (fn_insts_blocks (FST (rewrite_inline_blocks args outs ret bbs k))) =
+    FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs) (fn_insts_blocks bbs)
+Proof
+  Induct >>
+  simp[rewrite_inline_blocks_def, rewrite_inline_block_def, fn_insts_blocks_def,
+       pairTheory.UNCURRY, FILTER_APPEND_DISTRIB, inline_ptr_rewrite_dalloca]
+QED
+
+Triviality inline_ptr_dalloca_count_fields:
+  LENGTH (FILTER (\(op,args,outs). op = DALLOCA /\ MEM v outs) (MAP inline_ptr_fields xs)) =
+  LENGTH (FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs) xs)
+Proof
+  simp[rich_listTheory.FILTER_MAP, combinTheory.o_DEF, inline_ptr_fields_def]
+QED
+
+Triviality inline_ptr_dalloca_count_raw:
+  oEL b caller.fn_blocks = SOME bb /\ k < LENGTH bb.bb_instructions /\
+  (EL k bb.bb_instructions).inst_opcode = INVOKE ==>
+  LENGTH (FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs)
+    (fn_insts (SND (inline_call_site p ret n caller callee b k)))) =
+  LENGTH (FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs) (fn_insts caller)) +
+  LENGTH (FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs)
+    (fn_insts (clone_function p callee)))
+Proof
+  strip_tac >> drule inline_call_site_blocks >>
+  disch_then (qspecl_then [`ret`,`p`,`n`,`k`,`callee`] assume_tac) >>
+  `!bs. MAP inline_ptr_fields (fn_insts_blocks (SND (renumber_inline_blocks (SUC n) bs))) =
+      MAP inline_ptr_fields (fn_insts_blocks bs)` by
+    (gen_tac >> irule inline_renumber_inst_projection >> simp[inline_ptr_fields_def]) >>
+  `!bs. LENGTH (FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs)
+          (fn_insts_blocks (SND (renumber_inline_blocks (SUC n) bs)))) =
+        LENGTH (FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs) (fn_insts_blocks bs))` by
+    asm_simp_tac bool_ss [GSYM inline_ptr_dalloca_count_fields] >>
+  `!xs ys. fn_insts_blocks (xs ++ ys) = fn_insts_blocks xs ++ fn_insts_blocks ys` by
+    simp[venomFnInstsProofsTheory.fn_insts_blocks_flat, FLAT_APPEND, MAP_APPEND] >>
+  simp[fn_insts_def, FILTER_APPEND_DISTRIB, inline_ptr_rewrite_blocks_dalloca,
+       Once fn_insts_blocks_def] >>
+  qmatch_goalsub_abbrev_tac `LUPDATE (bb with bb_instructions := TAKE k _ ++ [jmp]) b _` >>
+  qspecl_then [`b`, `caller.fn_blocks`, `bb`, `k`, `jmp`,
+    `\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs`] mp_tac inline_ptr_split_count >>
+  simp[Abbr `jmp`, fn_insts_blocks_def]
+QED
+
+Triviality inline_ptr_dalloca_count_splice:
+  inline_one_site caller callee site ist = SOME (out,ist') ==>
+  LENGTH (FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs) (fn_insts out)) =
+  LENGTH (FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs) (fn_insts caller)) +
+  LENGTH (FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs)
+    (fn_insts (clone_function (inline_prefix ist.is_inline_count) callee)))
+Proof
+  strip_tac >> drule functionInlinerWfTheory.inline_one_site_cases >> strip_tac >>
+  drule functionInlinerWfTheory.find_invoke_site_indices >> simp[] >> strip_tac >>
+  gvs[oEL_THM] >>
+  simp_tac bool_ss [GSYM inline_ptr_dalloca_count_fields, inline_ptr_fields_fix_phis] >>
+  simp_tac bool_ss [inline_ptr_dalloca_count_fields] >>
+  rename1 `find_invoke_site _ _ _ _ = SOME (bid,iid)` >>
+  mp_tac (Q.INST [`bb` |-> `EL bid caller.fn_blocks`, `b` |-> `bid`, `k` |-> `iid`,
+    `p` |-> `inline_prefix ist.is_inline_count`, `n` |-> `ist.is_next_inst_id`,
+    `ret` |-> `return_block_label (inline_prefix ist.is_inline_count) ist.is_label_counter`]
+    inline_ptr_dalloca_count_raw) >>
+  simp[oEL_THM]
+QED
+
+Triviality inline_ptr_dalloca_count_clone:
+  LENGTH (FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs)
+    (fn_insts (clone_function p fn))) =
+  LENGTH (FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v (MAP (STRCAT p) i.inst_outputs))
+    (fn_insts fn))
+Proof
+  simp[fn_insts_def, clone_function_def] >>
+  Q.SPEC_TAC (`fn.fn_blocks`,`bbs`) >> Induct >>
+  simp[fn_insts_blocks_def, clone_basic_block_def, FILTER_APPEND_DISTRIB,
+       rich_listTheory.FILTER_MAP, combinTheory.o_DEF, clone_instruction_def] >>
+  CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[]
+QED
+
+Triviality inline_ptr_single_restore_writer:
+  FILTER (\i. MEM v i.inst_outputs) xs = [d] /\
+  d.inst_opcode = DALLOCA /\ d.inst_outputs = [v] ==>
+  LENGTH (FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs) xs) = 1 /\
+  (!i. MEM i xs /\ MEM v i.inst_outputs ==> i.inst_opcode = DALLOCA /\ i.inst_outputs = [v])
+Proof
+  strip_tac >>
+  `FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs) xs =
+    FILTER (\i. i.inst_opcode = DALLOCA) (FILTER (\i. MEM v i.inst_outputs) xs)` by
+    simp[rich_listTheory.FILTER_FILTER] >>
+  simp[] >> gen_tac >> strip_tac >>
+  `MEM i (FILTER (\j. MEM v j.inst_outputs) xs)` by simp[MEM_FILTER] >>
+  qpat_x_assum `MEM i (FILTER _ _)` mp_tac >>
+  asm_simp_tac bool_ss [MEM] >> metis_tac[]
+QED
+
+Triviality inline_ptr_restore_writer_join:
+  ~MEM v call.inst_outputs /\
+  (!j. MEM j (fn_insts out) ==> inline_ptr_site_origin caller callee p call args j) /\
+  (!i. MEM i (fn_insts caller) /\ MEM v i.inst_outputs ==>
+       i.inst_opcode = DALLOCA /\ i.inst_outputs = [v]) /\
+  (!i. MEM i (fn_insts callee) /\ MEM v (MAP (STRCAT p) i.inst_outputs) ==>
+       i.inst_opcode = DALLOCA /\ MAP (STRCAT p) i.inst_outputs = [v]) ==>
+  !j. MEM j (fn_insts out) /\ MEM v j.inst_outputs ==>
+      j.inst_opcode = DALLOCA /\ j.inst_outputs = [v]
+Proof
+  strip_tac >> gen_tac >> strip_tac >>
+  first_x_assum drule >>
+  simp[inline_ptr_site_origin_def, inline_ptr_instruction_map_def, PULL_EXISTS] >>
+  strip_tac >> gvs[] >> metis_tac[]
+QED
+
+Triviality inline_ptr_splice_pre_fmp:
+  inline_one_site caller callee site ist = SOME (out,ist') /\
+  pre_fmp_syntax_ok caller /\ pre_fmp_syntax_ok callee /\
+  MEM call (fn_insts caller) /\ call.inst_opcode = INVOKE /\
+  (!i u. MEM i (fn_insts caller) /\ (MEM u i.inst_outputs \/ MEM (Var u) i.inst_operands) ==>
+         !s. u <> STRCAT (inline_prefix ist.is_inline_count) s) /\
+  (!i. MEM i (fn_insts out) ==>
+       inline_ptr_site_origin caller callee (inline_prefix ist.is_inline_count) call args i) ==>
+  pre_fmp_syntax_ok out
+Proof
+  strip_tac >> irule pre_fmp_syntax_ok_intro >> gen_tac >> strip_tac >>
+  rename1 `MEM close (fn_insts out)` >>
+  qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
+  `?v. close.inst_opcode = SETFMP /\ close.inst_outputs = [] /\
+       close.inst_operands = [Var v] /\ ~MEM v call.inst_outputs /\
+       LENGTH (FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs)
+         (fn_insts caller)) +
+       LENGTH (FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v (MAP (STRCAT p) i.inst_outputs))
+         (fn_insts callee)) = 1 /\
+       (!i. MEM i (fn_insts caller) /\ MEM v i.inst_outputs ==>
+            i.inst_opcode = DALLOCA /\ i.inst_outputs = [v]) /\
+       (!i. MEM i (fn_insts callee) /\ MEM v (MAP (STRCAT p) i.inst_outputs) ==>
+            i.inst_opcode = DALLOCA /\ MAP (STRCAT p) i.inst_outputs = [v])` suffices_by
+    (disch_then (qx_choose_then `v` strip_assume_tac) >> simp[] >>
+     mp_tac inline_ptr_restore_writer_join >> (impl_tac >- asm_rewrite_tac[]) >> strip_tac >>
+     `FILTER (\i. MEM v i.inst_outputs) (fn_insts out) =
+       FILTER (\i. i.inst_opcode = DALLOCA /\ MEM v i.inst_outputs) (fn_insts out)` by
+       (simp[rich_listTheory.FILTER_EQ] >> metis_tac[]) >>
+     `LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts out)) = 1` by
+       (mp_tac (Q.INST [`v` |-> `v`] inline_ptr_dalloca_count_splice) >>
+        simp[inline_ptr_dalloca_count_clone, GSYM markerTheory.Abbrev_def]) >>
+     qpat_x_assum `LENGTH (FILTER (\i. MEM v i.inst_outputs) (fn_insts out)) = 1` mp_tac >>
+     simp[LENGTH_EQ_NUM_compute] >> disch_then (qx_choose_then `d` assume_tac) >>
+     `MEM d (fn_insts out) /\ MEM v d.inst_outputs` by
+       (qpat_assum `FILTER _ (fn_insts out) = [d]`
+          (mp_tac o AP_TERM ``MEM (d:instruction)``) >> simp[MEM_FILTER] >> metis_tac[]) >>
+     metis_tac[]) >>
+  `close.inst_opcode <> JMP /\ close.inst_opcode <> ASSIGN` by
+    fs[pre_fmp_opcode_def] >>
+  `(?src. MEM src (fn_insts caller) /\ inline_ptr_instruction_map I src close) \/
+   (?src. MEM src (fn_insts callee) /\ inline_ptr_instruction_map (STRCAT p) src close)` by
+    (qpat_x_assum `!i. MEM i (fn_insts out) ==> _`
+       (qspec_then `close` mp_tac) >> simp[inline_ptr_site_origin_def] >> metis_tac[]) >>
+  `close.inst_opcode = src.inst_opcode` by fs[inline_ptr_instruction_map_def] >>
+  `src.inst_opcode = SETFMP` by metis_tac[pre_fmp_syntax_ok_opcode] >>
+  drule_all pre_fmp_syntax_ok_restore >> strip_tac >>
+  drule_all inline_ptr_single_restore_writer >> strip_tac
+  >- (qexists_tac `v` >> fs[inline_ptr_instruction_map_def, MEM_MAP] >>
+      `~MEM v call.inst_outputs` by
+        (qpat_assum `!i. MEM i (fn_insts caller) /\ MEM v i.inst_outputs ==> _`
+           (qspec_then `call` mp_tac) >> simp[]) >>
+      `!s. v <> STRCAT p s` by metis_tac[MEM] >>
+      simp[FILTER_EQ_NIL, EVERY_MEM, MEM_MAP]) >>
+  qexists_tac `STRCAT p v` >>
+  fs[inline_ptr_instruction_map_def, MEM_MAP] >>
+  `!i. MEM i (fn_insts caller) ==> ~MEM (STRCAT p v) i.inst_outputs` by metis_tac[] >>
+  `!i. MEM (STRCAT p v) (MAP (STRCAT p) i.inst_outputs) <=> MEM v i.inst_outputs` by
+    simp[MEM_MAP, stringTheory.STRCAT_11] >>
+  asm_simp_tac (srw_ss()) [FILTER_EQ_NIL, EVERY_MEM] >>
+  metis_tac[]
+QED
+
 Theorem inline_ptr_splice_join[local]:
   !W. inliner_shape_ok C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\ MEM callee (reachable_ctx C).ctx_functions /\
   inline_one_site caller callee site ist = SOME (out,ist') /\
   fn_ptr_ok P caller /\ fn_ptr_ok P callee /\
-  EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts caller) /\
-  EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts callee) /\
+  pre_fmp_syntax_ok caller /\ pre_fmp_syntax_ok callee /\
   LENGTH (fn_entry_insts callee) < dimword (:256) /\
   inline_ptr_ok P W (C with ctx_functions := [caller]) /\
   inline_ptr_ok P W (C with ctx_functions := [callee]) ==>
-  fn_ptr_ok P out /\ inline_ptr_ok P W (C with ctx_functions := [out])
+  fn_ptr_ok P out /\ pre_fmp_syntax_ok out /\
+  inline_ptr_ok P W (C with ctx_functions := [out])
 Proof
   qx_gen_tac `writes` >> strip_tac >> drule_all inline_ptr_selected_site >> strip_tac >>
   qabbrev_tac `p = inline_prefix ist.is_inline_count` >>
@@ -3014,6 +3253,10 @@ Proof
   mp_tac inline_ptr_site_instruction_origins >> (impl_tac >- asm_rewrite_tac[]) >>
   qpat_assum `p = inline_prefix _` (pure_once_rewrite_tac o single o SYM) >>
   strip_tac >>
+  `pre_fmp_syntax_ok out` by
+    (mp_tac inline_ptr_splice_pre_fmp >>
+     qpat_assum `p = inline_prefix _` (pure_once_rewrite_tac o single o SYM) >>
+     asm_rewrite_tac[]) >>
   mp_tac inline_ptr_splice_observation >> (impl_tac >- metis_tac[]) >>
   strip_tac >>
   conj_tac
@@ -3036,6 +3279,7 @@ Proof
              qpat_assum `!v. (STRCAT p v IN fn_pv P out <=> _) /\ _`
                (qspec_then `v` mp_tac) >> metis_tac[]))) >>
       simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   irule (Q.SPEC `writes` inline_splice_ptr_checks_from_closure) >>
   conj_tac >- first_assum ACCEPT_TAC >>
   qexistsl_tac [`\s a. ((s IN alloca_roots callee \/ s IN inline_dalloca_roots callee) /\
@@ -3082,14 +3326,14 @@ Theorem inline_at_site_ptr_ok:
   MEM callee (reachable_ctx C).ctx_functions /\
   EVERY (\nm. fcg_is_reachable (fcg_analyze C) nm) reach /\
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
-  EVERY (\fn. EVERY (\inst. inst.inst_opcode <> SETFMP) (fn_insts fn))
-    (reachable_ctx C).ctx_functions /\
+  fmp_free_ctx C /\
   EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
     (reachable_ctx C).ctx_functions /\
   (!nm. W nm SUBSET P nm) /\
   EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn))
     C.ctx_functions /\
   inline_ptr_ok P W (reachable_ctx C) ==>
+  fmp_free_ctx (C with ctx_functions := fns) /\
   EVERY (\fn. fn_ptr_ok P fn /\ fn_ptr_ok P (reachable_fn fn)) fns /\
   inline_ptr_ok P W (reachable_ctx (C with ctx_functions := fns))
 Proof
@@ -3101,9 +3345,8 @@ Proof
     (simp[reachable_ctx_def, MEM_FILTER] >> fs[EVERY_MEM]) >>
   `fn_ptr_ok P caller /\ fn_ptr_ok P callee` by
     (fs[reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]) >>
-  `EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts caller) /\
-   EVERY (\i. i.inst_opcode <> SETFMP) (fn_insts callee)` by
-    (fs[EVERY_MEM] >> metis_tac[]) >>
+  `pre_fmp_syntax_ok caller /\ pre_fmp_syntax_ok callee /\ caller.fn_fmp_signature = NONE` by
+    (fs[fmp_free_ctx_def, reachable_ctx_def, MEM_FILTER, EVERY_MEM] >> metis_tac[]) >>
   `LENGTH (fn_entry_insts callee) < dimword (:256)` by
     (qpat_assum `EVERY (\fn. LENGTH (fn_entry_insts fn) < dimword (:256))
        (reachable_ctx C).ctx_functions` mp_tac >>
@@ -3114,11 +3357,15 @@ Proof
      pure_rewrite_tac[Q.SPECL [`P`, `writes`, `reachable_ctx C`, `C`]
        inline_ptr_ok_all_singletons] >> strip_tac >>
      conj_tac >> first_x_assum irule >> first_assum ACCEPT_TAC) >>
-  `fn_ptr_ok P out /\ inline_ptr_ok P writes (C with ctx_functions := [out])` by
+  `fn_ptr_ok P out /\ pre_fmp_syntax_ok out /\
+   inline_ptr_ok P writes (C with ctx_functions := [out])` by
     (mp_tac (Q.INST [`site` |-> `site_id`] (Q.SPEC `writes` inline_ptr_splice_join)) >>
      asm_rewrite_tac[]) >>
   `fn_ptr_ok P (reachable_fn out)` by
     (mp_tac (Q.INST [`site` |-> `site_id`] inline_ptr_project_splice) >> asm_rewrite_tac[]) >>
+  conj_tac
+  >- (drule inline_one_site_fmp_metadata >> strip_tac >>
+      fs[fmp_free_ctx_def, EVERY_APPEND]) >>
   conj_tac >- fs[EVERY_APPEND] >>
   pure_rewrite_tac[Q.SPECL [`P`,`writes`, `reachable_ctx (C with ctx_functions := fns)`, `C`]
     inline_ptr_ok_all_singletons] >>
