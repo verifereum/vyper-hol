@@ -36,6 +36,16 @@ Definition function_dalloca_windows_def:
       ?b0 a mids. extend_restore_ok fn.fn_blocks b0 a mids bk r)
 End
 
+Theorem function_dalloca_windows_order_abi_encode_blocks:
+  function_dalloca_windows window (func with fn_blocks := blocks) /\
+  func.fn_blocks = order_abi_encode_blocks blocks ==>
+  function_dalloca_windows window func
+Proof
+  strip_tac >> fs[function_dalloca_windows_def, dalloca_region_at_def,
+    loweringCallBudgetHistoryTheory.extend_restore_ok_def, LET_THM,
+    order_abi_encode_blocks_mem, order_abi_encode_blocks_entry]
+QED
+
 (* Statement compilation certifies newly emitted instructions. A later
    compilation step may keep the witnesses by using only its enclosing
    loop targets and labels fresh at that step. *)
@@ -2688,7 +2698,8 @@ Proof
   simp[extract_context_with_internals_def, compiler_dalloca_windows_def,
        AllCaseEqs()] >> strip_tac >> gvs[] >>
   drule package_internal_blocks_subset >> strip_tac >>
-  gvs[mk_venom_context_def, mk_raw_function_def, EVERY_MEM] >>
+  gvs[mk_venom_context_def, mk_raw_function_def, order_abi_encode_blocks_mem,
+      EVERY_MEM, MEM_MAP, PULL_EXISTS] >>
   `MEM bb st.cs_blocks \/
     bb = <|bb_label := st.cs_current_bb; bb_instructions := st.cs_current_insts|>`
       by metis_tac[MEM_APPEND, MEM_REVERSE, MEM] >>

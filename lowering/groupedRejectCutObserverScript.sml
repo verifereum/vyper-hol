@@ -112,23 +112,6 @@ Proof
   drule_all frag_fuel_excludes_unlisted_jump_stable >> simp[]
 QED
 
-Triviality row22_fragment_opcodes:
-  cs_extends si cut /\ EVERY P si.cs_current_insts /\ EVERY P (frag_code si cut) ==>
-  EVERY P cut.cs_current_insts /\
-  EVERY (\b. EVERY P b.bb_instructions) (emitted_blocks si cut)
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  drule frag_extends_emitted_shape >>
-  Cases_on `emitted_blocks si cut = []` >> simp[] >> strip_tac
-  >- gvs[frag_code_def, emitted_insts_def, IS_PREFIX_APPEND, DROP_LENGTH_APPEND, EVERY_APPEND] >>
-  `emitted_blocks si cut = FRONT (emitted_blocks si cut) ++ [LAST (emitted_blocks si cut)]`
-    by simp[APPEND_FRONT_LAST] >>
-  fs[frag_code_def, NULL_EQ, EVERY_APPEND, EVERY_FLAT, EVERY_MAP, combinTheory.o_DEF] >>
-  fs[IS_PREFIX_APPEND] >>
-  qpat_x_assum `emitted_blocks si cut = FRONT _ ++ _` (fn th => ONCE_REWRITE_TAC [th]) >>
-  gvs[EVERY_APPEND, DROP_LENGTH_APPEND]
-QED
-
 Triviality row22_entry_checks_same_blocks:
   compile_entry_checks mincd pay checks = ((),si) ==>
   checks.cs_blocks = si.cs_blocks
@@ -193,38 +176,15 @@ Proof
   metis_tac[]
 QED
 
-Triviality row22_initializer_observer_bounds:
-  checks.cs_current_insts = [] /\ compile_entry_checks mincd pay checks = ((),si) /\
-  compile_init_kwargs ce vars off k hi si = ((),cut) /\
-  cs_extends si cut /\
-  EVERY (\(_,_,_,e). runtime_constant_expr mods e /\
-      ~supported_expr_exists (^checked_default_expr ce) e) vars /\
-  acyclic_struct_metadata ce.ce_struct_fields ==>
-  EVERY ^row22_opcode_ok cut.cs_current_insts /\
-  EVERY (\b. EVERY ^row22_opcode_ok b.bb_instructions) (emitted_blocks checks cut)
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
-  `EVERY ^row22_opcode_ok si.cs_current_insts` by
-    (drule runtime_default_entry_checks_opcodes >> simp[]) >>
-  `EVERY ^row22_opcode_ok (frag_code si cut)` by
-    (irule (BETA_RULE runtime_default_init_fragment_opcodes) >>
-     rule_assum_tac BETA_RULE >> asm_rewrite_tac[] >>
-     qexistsl_tac [`ce`,`hi`,`k`,`mods`,`off`,`vars`] >> asm_rewrite_tac[]) >>
-  drule_all row22_fragment_opcodes >> strip_tac >>
-  `emitted_blocks checks cut = emitted_blocks si cut` by
-    (drule row22_entry_checks_same_blocks >> simp[emitted_blocks_def]) >>
-  fs[]
-QED
-
 Triviality row22_observer_real_instruction:
-  obs = frag_observer checks cut fn 0 /\
+  checks.cs_current_insts = [] /\ obs = frag_observer checks cut fn 0 /\
   fn_has_code checks cut fn /\ ^row22_observed obs cut u /\
   ~u.vs_halted /\ ~at_point cut u /\
   lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb u.vs_inst_idx = SOME i /\
   EVERY ^row22_opcode_ok cut.cs_current_insts /\
   EVERY (\b. EVERY ^row22_opcode_ok b.bb_instructions) (emitted_blocks checks cut) ==>
-  ^row22_opcode_ok i /\ MEM i (state_insts cut)
+  ^row22_opcode_ok i /\ MEM i (frag_code checks cut)
 Proof
   BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
   drule_all (BETA_RULE row22_observer_fetch |> REWRITE_RULE [GSYM CONJ_ASSOC]) >> strip_tac >>
@@ -232,15 +192,13 @@ Proof
   drule frag_observer_lookup_cases >> strip_tac
   >- (`u.vs_inst_idx < LENGTH cut.cs_current_insts` by (fs[at_point_def] >> decide_tac) >>
       `MEM i cut.cs_current_insts` by (fs[get_instruction_def, EL_APPEND_EQN] >> metis_tac[EL_MEM]) >>
-      fs[EVERY_MEM, state_insts_def, all_blocks_def, MAP_APPEND, FLAT_APPEND]) >>
+      fs[runtime_default_fragment_from_empty_block, EVERY_MEM]) >>
   `MEM i b.bb_instructions` by (fs[get_instruction_def] >> metis_tac[EL_MEM]) >>
-  `MEM b cut.cs_blocks` by (fs[emitted_blocks_def] >> metis_tac[MEM_TAKE]) >>
-  fs[EVERY_MEM] >> simp[state_insts_def, all_blocks_def, MEM_FLAT, MEM_MAP, MEM_REVERSE] >>
-  metis_tac[]
+  fs[runtime_default_fragment_from_empty_block, EVERY_MEM] >> metis_tac[]
 QED
 
 Triviality row22_observer_confinement:
-  cs_extends checks start /\ cs_extends start cut /\ fn_has_code checks cut fn /\
+  checks.cs_current_insts = [] /\ cs_extends checks start /\ cs_extends start cut /\ fn_has_code checks cut fn /\
   ~MEM cut.cs_current_bb (MAP (\bb. bb.bb_label) (emitted_blocks checks cut)) /\
   frag_fuel Wv {} {} start cut Kb /\ at_point start s /\ ~s.vs_halted /\
   no_phi_fn fn /\
@@ -249,7 +207,7 @@ Triviality row22_observer_confinement:
   !u bb i. ^row22_stopped ctx fn cut s u /\ ~at_point cut u /\
     lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
     get_instruction bb u.vs_inst_idx = SOME i ==>
-    ^row22_opcode_ok i /\ MEM i (state_insts cut)
+    ^row22_opcode_ok i /\ MEM i (frag_code checks cut)
 Proof
   BETA_TAC >> disch_then (map_every assume_tac o CONJUNCTS) >>
   qabbrev_tac `obs = frag_observer checks cut fn 0` >>
@@ -280,19 +238,6 @@ Proof
   rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   irule (BETA_RULE row22_observer_real_instruction) >>
   rule_assum_tac BETA_RULE >> metis_tac[markerTheory.Abbrev_def]
-QED
-
-Triviality row22_counter_code_bounds:
-  cs_extends cut sd /\ entry_alloca_ids sf sd /\ state_insts sf = [] /\ shape_state sd /\
-  sd.cs_next_id <= entry.cs_next_id /\ sd.cs_next_var <= entry.cs_next_var ==>
-  !i. MEM i (state_insts cut) ==>
-    (i.inst_opcode = ALLOCA ==> i.inst_id < entry.cs_next_id) /\
-    EVERY (not_fresh_at entry) i.inst_outputs
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >> gen_tac >> strip_tac >>
-  `MEM i (state_insts sd)` by metis_tac[state_insts_cs_extends, MEM_APPEND] >>
-  fs[entry_alloca_ids_def, shape_state_def, shape_base_state_def, EVERY_MEM] >>
-  metis_tac[LESS_LESS_EQ_TRANS, loweringShapeDefsTheory.not_fresh_at_mono]
 QED
 
 (* This relation stops at the first cut. It does not constrain the initial
@@ -334,17 +279,32 @@ Proof
   qpat_assum `selected_registration_resources _ _ _ _ _ _`
     (strip_assume_tac o REWRITE_RULE [selected_registration_resources_def]) >>
   `at_point start s` by simp[at_point_def] >>
-  drule_all (BETA_RULE row22_initializer_observer_bounds) >> strip_tac >>
+  drule_all (BETA_RULE runtime_default_initializer_opcodes) >> strip_tac >>
   `!u bb i. ^row22_stopped ctx fn cut s u /\ ~at_point cut u /\
     lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
-    get_instruction bb u.vs_inst_idx = SOME i ==> ^row22_opcode_ok i /\ MEM i (state_insts cut)` by
+    get_instruction bb u.vs_inst_idx = SOME i ==> ^row22_opcode_ok i /\ MEM i (frag_code checks cut)` by
     (BETA_TAC >> rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
      irule (BETA_RULE row22_observer_confinement) >> metis_tac[]) >>
-  drule entry_ids_group_dispatch >> strip_tac >>
-  `!i. MEM i (state_insts cut) ==>
+  `cut.cs_next_id <= entry.cs_next_id` by (fs[ci_mono_def] >> decide_tac) >>
+  mp_tac (Q.INST [`checks` |-> `checks`, `si` |-> `si`, `cut` |-> `cut`,
+    `ce` |-> `ce`, `vars` |-> `vars`, `off` |-> `off`, `k` |-> `k`,
+    `hi` |-> `hi`, `mincd` |-> `mincd`, `pay` |-> `pay`]
+    runtime_default_initializer_alloca_ids) >>
+  asm_rewrite_tac[] >> strip_tac >>
+  `!i. MEM i (frag_code checks cut) ==>
     (i.inst_opcode = ALLOCA ==> i.inst_id < entry.cs_next_id) /\
     EVERY (not_fresh_at entry) i.inst_outputs` by
-    (gen_tac >> disch_tac >> irule row22_counter_code_bounds >> metis_tac[]) >>
+    (rpt strip_tac
+     >- metis_tac[LESS_LESS_EQ_TRANS] >>
+     `MEM i (state_insts sd)` by
+       metis_tac[frag_code_in_state_insts, state_insts_cs_extends, MEM_APPEND] >>
+     qpat_assum `shape_state sd`
+       (strip_assume_tac o REWRITE_RULE [shape_state_def,shape_base_state_def]) >>
+     simp[EVERY_MEM] >> rpt strip_tac >>
+     irule loweringShapeDefsTheory.not_fresh_at_mono >> qexists_tac `sd` >> simp[] >>
+     qpat_assum `!inst x. MEM inst (state_insts sd) /\ MEM x inst.inst_outputs ==>
+                         not_fresh_at sd x` (qspecl_then [`i`,`e`] mp_tac) >>
+     simp[]) >>
   rule_assum_tac BETA_RULE >> conj_tac >- metis_tac[] >>
   qx_gen_tac `w` >> strip_tac >>
   qabbrev_tac `P = \u. ^row22_stopped ctx fn cut s u /\ ~at_point cut u` >>

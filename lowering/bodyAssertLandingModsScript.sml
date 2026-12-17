@@ -7,9 +7,9 @@ Ancestors
   stmtSimAssertProps stmtSimIfProps stmtSimDefs exprSimDefs
   loweringPosts loweringStateRelDefs bodyInvSplit bodyPtrDefs bodyMemoryDefs
   gasContext gasOutcomeFull gasStorage vyperStorageTrace vyperStorageFootprint
-  ptrDiscipline compileEnv exprLoweringProps emitHelperProps
+  ptrDiscipline compileEnv exprLoweringProps emitHelperProps stmtLoweringMono
   stmtLowering vyperInterpreter vyperState venomExecSemantics venomState
-  fragExec allocaHistory
+  fragExec allocaHistory bodyFullExitActions createSizeExit
 
 Theorem ghost_inv_assert_jump[local]:
   ghost_inv_at_mods D lo d cenv cx es G tn (jump_to lbl s) <=>
@@ -110,7 +110,8 @@ Theorem assert_selected_landing_mods:
   (ak = AssertBare \/ ak = AssertUnreachable) /\
   stmt_env cenv lctx ty (Assert e ak) sa = (cenv',sb) /\
   lower_value compile_expr cenv (BaseT BoolT) e sa = (op,sc) /\
-  fn_has_code sa sb func /\ expr_type e = BaseT BoolT /\
+  fn_has_code sa sb func /\ fn_inst_ids_distinct func /\ MEM func ctx.ctx_functions /\
+  expr_type e = BaseT BoolT /\
   gas_admissible (eval_stmt cx (Assert e ak)) (stmt_res_ok lctx) es /\
   (!tail. bind (eval_expr cx e) (read_result cx)
      (es with gas_obs := xs ++ tail) = (INL v, mid with gas_obs := tail)) /\
@@ -161,12 +162,15 @@ Theorem assert_selected_landing_mods:
                       off + sz <= b \/ b + sz' <= off) /\
            off <= i /\ i < off + sz /\ i IN tn.t_mem ==> i IN tn0.t_mem)
     else
-      ?a u. (!H. valid_horizon cx st0 H mid.storage_trace ==>
-               gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
-                 (t,G,tn) [] (Abort a u,G,tn)) /\
-            expr_exit
-              (INR (AssertException (if ak = AssertBare then "" else "UNREACHABLE"))
-                 : unit + exception) (Abort a u)
+      ?a u G' tn'. (!H. valid_horizon cx st0 H mid.storage_trace ==>
+                      gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG)
+                        (t,G,tn) [] (Abort a u,G',tn')) /\
+        expr_exit
+          (INR (AssertException (if ak = AssertBare then "" else "UNREACHABLE"))
+             : unit + exception) (Abort a u) /\
+        create_size_exit_ok ctx
+          (INR (AssertException (if ak = AssertBare then "" else "UNREACHABLE"))
+             : unit + exception) (Abort a u)
 Proof
   disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
   qpat_assum `stmt_env _ _ _ (Assert e ak) _ = _`
@@ -218,10 +222,12 @@ Resume assert_selected_landing_mods[true]:
   `MAP FDOM mid.scopes = MAP FDOM es.scopes` by
     fs[expr_post_mods_def, expr_post_def, locals_kept_def] >>
   `sa.cs_next_var <= sb.cs_next_var` by
-    (drule_then strip_assume_tac (cj 2 compile_expr_grows) >>
-     imp_res_tac (cj 4 fresh_label_props) >>
-     imp_res_tac (cj 5 new_block_props) >>
-     imp_res_tac (cj 5 emit_inst_extends) >> simp[]) >>
+    (Cases_on `compile_stmt cenv lctx ty (Assert e ak) sa` >>
+     fs[stmt_env_def, declare_stmt_local_def, comp_bind_def,
+        comp_ignore_bind_def, comp_return_def] >>
+     mp_tac (Q.SPECL [`cenv`,`lctx`,`ty`,`Assert e ak`,`sa`]
+       (cj 1 compile_stmt_ci_mono)) >>
+     simp[ci_mono_def]) >>
   conj_tac
   >- (qpat_assum `!D. gas_origin_ptr_path _ _ _ _`
        (qspec_then `DF H` (ACCEPT_TAC o REWRITE_RULE [COND_CLAUSES]))) >>
@@ -230,52 +236,54 @@ Resume assert_selected_landing_mods[true]:
   simp[] >> disch_then strip_assume_tac >> first_assum ACCEPT_TAC
 QED
 
-Theorem assert_failure_path_mods[local]:
-  (ak = AssertBare \/ ak = AssertUnreachable) /\
-  emit_inst (if ak = AssertBare then REVERT else INVALID)
-    (if ak = AssertBare then [Lit 0w; Lit 0w] else []) [] sf = ((),sf') /\
-  fn_has_code sf sf' func /\ sf.cs_current_bb = fl /\ sf.cs_current_insts = [] /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\ allocas_from lo t /\
-  ~t.vs_halted ==>
-  ?a u. (!D. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-              (jump_to fl t,G,tn) [] (Abort a u,G,tn)) /\
-        expr_exit
-          (INR (AssertException (if ak = AssertBare then "" else "UNREACHABLE"))
-             : unit + exception) (Abort a u)
-Proof
-  disch_then (CONJUNCTS_THEN2 assume_tac strip_assume_tac) >>
-  qabbrev_tac `opc = if ak = AssertBare then REVERT else INVALID` >>
-  qabbrev_tac `ops = if ak = AssertBare then [Lit 0w; Lit 0w] else []` >>
-  `?a u. step_inst_base (mk_inst sf.cs_next_id opc ops [])
-           (jump_to fl t) = Abort a u /\
-         expr_exit
-           (INR (AssertException (if ak = AssertBare then "" else "UNREACHABLE"))
-              : unit + exception) (Abort a u)` by
-    (qpat_x_assum `ak = _ \/ _` strip_assume_tac >>
-     gvs[Abbr `opc`, Abbr `ops`, expr_exit_def]
-     >- simp[step_revert_zero] >>
-     qexists_tac `ExHalt_abort` >> simp[step_invalid]) >>
-  qexistsl_tac [`a`, `u`] >> simp[] >> gen_tac >>
-  irule emit_abort_origin_ptr >>
-  `allocas_below_fmp (jump_to fl t) <=> allocas_below_fmp t` by
-    simp[allocas_below_fmp_def, jump_to_def] >>
-  `(allocas_from lo (jump_to fl t) <=> allocas_from lo t)` by
-    simp[NoAsms, allocas_from_def, jump_to_def] >>
-  simp[] >> qexistsl_tac [`opc`, `ops`, `sf`, `sf'`] >>
-  qpat_x_assum `ak = _ \/ _` strip_assume_tac >>
-  gvs[Abbr `opc`, Abbr `ops`, jump_to_def]
-QED
-
 Resume assert_selected_landing_mods[false]:
-  drule_all assert_failure_path_mods >>
-  disch_then (qspecl_then [`tn`, `explicit`, `PG`, `G`] strip_assume_tac) >>
-  qexistsl_tac [`a`, `u`] >> reverse conj_tac >- first_assum ACCEPT_TAC >>
-  gen_tac >> disch_tac >>
-  qpat_assum `!D. gas_origin_ptr_path _ (t,G,tn) _ _`
-    (qspec_then `DF H` (mp_tac o REWRITE_RULE [COND_CLAUSES])) >>
-  disch_then (mp_then (Pos hd) mp_tac gas_origin_ptr_path_trans) >>
-  qpat_assum `!D. gas_origin_ptr_path _ (jump_to fl t,G,tn) _ _`
-    (qspec_then `DF H` (fn th => disch_then (ACCEPT_TAC o C MATCH_MP th)))
+  qabbrev_tac `sfail = jump_to fl t` >>
+  `lo <= t.vs_alloca_next` by fs[ghost_inv_at_mods_def] >>
+  `allocas_from lo sfail /\ lo <= sfail.vs_alloca_next /\ ~sfail.vs_halted /\
+   sfail.vs_current_bb = s5.cs_current_bb /\ sfail.vs_inst_idx = LENGTH s5.cs_current_insts` by
+    (simp[Abbr `sfail`, jump_to_def] >>
+     qpat_assum `allocas_from lo t` (mp_tac o REWRITE_RULE [allocas_from_def]) >>
+     simp[allocas_from_def, jump_to_def]) >>
+  Cases_on `ak = AssertBare` >> fs[COND_CLAUSES]
+  >- (`local_ptrs_reserved cenv s5` by
+        (irule local_ptrs_reserved_next_var >> qexists_tac `sa` >> simp[] >>
+         qpat_assum `lower_value _ _ _ e sa = (op,sc)`
+           (mp_then Any strip_assume_tac (cj 2 compile_expr_grows)) >>
+         imp_res_tac fresh_label_props >> imp_res_tac emit_inst_extends >>
+         imp_res_tac new_block_props >> decide_tac) >>
+      `stmt_state_rel (storage_trace_horizon mid.storage_trace) ctx func cenv cx mid sfail` by
+        fs[Abbr `sfail`, stmt_state_rel_jump_to, expr_post_mods_def, expr_post_def] >>
+      `alloca_history func sfail` by
+        (unabbrev_all_tac >> irule alloca_history_jump >> simp[jump_to_def] >> metis_tac[]) >>
+      drule_all compile_empty_revert_origin_ptr >>
+      disch_then (qspecl_then [`tn`,`explicit`,`PG`,`G`] strip_assume_tac) >>
+      qexistsl_tac [`Revert_abort`,`u`,`G'`,`tn'`] >>
+      simp[expr_exit_def, create_size_exit_ok_def] >>
+      rpt strip_tac >> irule gas_origin_ptr_path_trans >>
+      qexistsl_tac [`G`,`sfail`,`tn`] >> conj_tac
+      >- (first_assum MATCH_ACCEPT_TAC) >>
+      first_assum MATCH_ACCEPT_TAC) >>
+  `step_inst_base (mk_inst s5.cs_next_id INVALID [] []) sfail =
+    Abort ExHalt_abort (halt_state (set_returndata [] sfail))` by simp[venomInstTheory.mk_inst_def, step_inst_base_def] >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp sfail` by
+    (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp t` mp_tac >>
+     SIMP_TAC (srw_ss()) [Abbr `sfail`, allocas_below_fmp_def, jump_to_def] >>
+     metis_tac[]) >>
+  `create_size_exit_ok ctx (INR (AssertException "UNREACHABLE") : unit + exception)
+    (Abort ExHalt_abort (halt_state (set_returndata [] sfail)))` by
+    (irule emit_abort_create_size_exit_ok >>
+     qexistsl_tac [`func`,`INVALID`,`[]`,`sfail`,`s5`,`s6`] >> simp[]) >>
+  `!H. valid_horizon cx st0 H mid.storage_trace ==>
+     gas_origin_ptr_path (DF H,lo,explicit,ctx,func,PG) (t,G,tn) []
+       (Abort ExHalt_abort (halt_state (set_returndata [] sfail)),G,tn)` by
+    (rpt strip_tac >> irule gas_origin_ptr_path_trans >>
+     qexistsl_tac [`G`,`sfail`,`tn`] >> conj_tac
+     >- (first_assum MATCH_ACCEPT_TAC) >>
+     irule emit_abort_origin_ptr >> simp[] >>
+     qexistsl_tac [`INVALID`,`[]`,`s5`,`s6`] >> simp[]) >>
+  qexistsl_tac [`ExHalt_abort`,`halt_state (set_returndata [] sfail)`,`G`,`tn`] >>
+  qpat_assum `create_size_exit_ok ctx _ _`
+    (fn th => simp[expr_exit_def, SRULE [create_size_exit_ok_def] th])
 QED
 
 Finalise assert_selected_landing_mods

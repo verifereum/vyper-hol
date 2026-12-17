@@ -115,6 +115,26 @@ QED
 
 (* ===== Linear dispatch ===== *)
 
+Theorem fuel_ok_compile_selector_case:
+  !mid sel lbl code Wv E.
+    fuel_ok Wv {} E code ==>
+    fuel_ok Wv {lbl} E (compile_selector_case mid sel lbl code)
+Proof
+  rpt strip_tac >>
+  simp_tac std_ss [compile_selector_case_def, comp_bind_assoc, comp_ignore_bind_def] >>
+  fuel_auto [fuel_ok_emit_op, fuel_ok_emit_inst_jnz] >>
+  simp[is_terminator_def] >>
+  irule fuel_ok_mono >> qexistsl_tac [`E`, `{}`, `Wv`] >> simp[SUBSET_DEF]
+QED
+
+Theorem fuel_ok_compile_linear_dispatch_prefix:
+  !fb Wv E. fb IN E ==> fuel_ok Wv {} E (compile_linear_dispatch_prefix fb)
+Proof
+  rpt strip_tac >> simp_tac std_ss [compile_linear_dispatch_prefix_def] >>
+  fuel_auto [fuel_ok_emit_op, fuel_ok_emit_inst_jnz] >>
+  simp[is_terminator_def]
+QED
+
 Theorem fuel_ok_compile_selector_checks:
   !sels mid Wv E.
     EVERY (\p. SND p IN E) sels ==>
@@ -125,6 +145,7 @@ Proof
   last_x_assum (qspecl_then [`mid`, `Wv`, `E`] mp_tac) >>
   impl_tac >- simp[] >> strip_tac >>
   PURE_ONCE_REWRITE_TAC [compile_selector_checks_def] >>
+  simp_tac std_ss [compile_selector_case_def, comp_bind_assoc, comp_ignore_bind_def] >>
   fuel_auto [fuel_ok_emit_op, fuel_ok_emit_inst_jnz, fuel_ok_emit_inst_jmp] >>
   simp[is_terminator_def]
 QED
@@ -134,7 +155,8 @@ Theorem fuel_ok_compile_selector_dispatch_linear:
     fb IN E /\ EVERY (\p. SND p IN E) sels ==>
     fuel_ok Wv {} E (compile_selector_dispatch_linear sels fb)
 Proof
-  rpt strip_tac >> simp_tac std_ss [compile_selector_dispatch_linear_def] >>
+  rpt strip_tac >> simp_tac std_ss [compile_selector_dispatch_linear_def, compile_linear_dispatch_prefix_def,
+    comp_bind_assoc, comp_ignore_bind_def] >>
   fuel_auto [fuel_ok_emit_op, fuel_ok_emit_inst_jnz, fuel_ok_emit_inst_jmp,
              fuel_ok_compile_selector_checks] >>
   simp[is_terminator_def]

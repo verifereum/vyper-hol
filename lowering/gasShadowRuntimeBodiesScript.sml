@@ -48,13 +48,25 @@ Proof
        gas_shadow_compiles_compile_guarded_body]
 QED
 
+Theorem gas_shadow_compiles_external_fn_body:
+  gas_shadow_compiles (compile_external_fn_body pkg)
+    (compile_external_fn_body (SND (gas_shadow_external_package (lbl,pkg))))
+Proof
+  PairCases_on `pkg` >>
+  simp[compile_external_fn_body_def, gas_shadow_external_package_def,
+       comp_ignore_bind_def, gas_shadow_compiles_bind,
+       gas_shadow_compiles_compile_entry_checks,
+       gas_shadow_compiles_compile_external_function_body]
+QED
+
 Theorem gas_shadow_compiles_compile_external_fn_bodies:
   !exts. gas_shadow_compiles (compile_external_fn_bodies exts)
     (compile_external_fn_bodies (MAP gas_shadow_external_package exts))
 Proof
   Induct >> simp[compile_external_fn_bodies_def, gas_shadow_compiles_return] >>
   gen_tac >> PairCases_on `h` >>
-  simp[compile_external_fn_bodies_def, gas_shadow_external_package_def,
+  simp[compile_external_fn_bodies_def, compile_external_fn_body_def,
+       gas_shadow_external_package_def,
        comp_ignore_bind_def, gas_shadow_compiles_bind,
        gas_shadow_compiles_new_block, gas_shadow_compiles_compile_entry_checks,
        gas_shadow_compiles_compile_external_function_body]

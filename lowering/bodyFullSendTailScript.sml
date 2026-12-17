@@ -9,12 +9,13 @@ Ancestors
 
 Theorem send_call_assert_path_full[local]:
   inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
-  inst.inst_operands = [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] /\
+  inst.inst_operands = [gas; addr; value; args_buf; Lit 0w; ret_buf; Lit 0w] /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   get_instruction bb (SUC s.vs_inst_idx) = SOME (mk_inst aid ASSERT [Var out] []) /\
   ptr_inst_ok D lo 0 ctx fn G tn inst s /\ allocas_from lo s /\
+  eval_operand args_buf s = SOME arg_off /\ eval_operand ret_buf s = SOME ret_off /\
   eval_operand gas s = SOME gw /\ eval_operand addr s = SOME aw /\
   eval_operand value s = SOME vw /\
   step_inst_base inst s = OK u /\ eval_operand (Var out) u = SOME w ==>
@@ -30,7 +31,7 @@ Proof
   `~u.vs_halted /\ u.vs_current_bb = s.vs_current_bb` by
     (drule_all step_preserves_control_flow >>
      drule step_preserves_halted >> simp[]) >>
-  drule_all send_call_runtime_frame >> strip_tac >>
+  drule_all send_call_runtime_frame_buffers >> strip_tac >>
   `u.vs_initial_fmp = s.vs_initial_fmp` by
     (drule_all venomInstProofs1Theory.step_inst_base_preserves_all >> simp[is_alloca_op_def]) >>
   `op_taint (step_taint inst s u tn) (Var out) = {}` by
@@ -88,12 +89,14 @@ Theorem send_read_checked_tail_full[local]:
   allocas_from lo s /\
   outcomes_accounts_typed es.outcomes /\ accounts_runtime_well_typed es.accounts /\
   inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
-  inst.inst_operands = [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] /\
+  inst.inst_operands = [gas; addr; value; args_buf; Lit 0w; ret_buf; Lit 0w] /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   get_instruction bb (SUC s.vs_inst_idx) = SOME (mk_inst aid ASSERT [Var out] []) /\
+  op_taint tn args_buf = {} /\ op_taint tn ret_buf = {} /\
   op_taint tn gas = {} /\ op_taint tn addr = {} /\ op_taint tn value = {} /\
+  eval_operand args_buf s = SOME arg_off /\ eval_operand ret_buf s = SOME ret_off /\
   eval_operand gas s = SOME gw /\
   w2n gw = (case OPTION_BIND (ext_call_kwarg EKGas [EKGas] gas_vs) dest_NumV of
                NONE => 0 | SOME g => g) /\
@@ -111,7 +114,7 @@ Theorem send_read_checked_tail_full[local]:
     t = s with <| vs_outcomes := t.vs_outcomes; vs_requests := t.vs_requests;
                   vs_accounts := t.vs_accounts; vs_transient := t.vs_transient;
                   vs_logs := t.vs_logs; vs_pending_deletions := t.vs_pending_deletions;
-                  vs_returndata := t.vs_returndata |> /\
+                  vs_returndata := t.vs_returndata; vs_memory := t.vs_memory |> /\
     u = update_var out w t /\ step_inst_base inst s = OK u /\
     eval_operand (Var out) u = SOME w /\
     ((res = INL NoneV /\ w = 1w /\ state_rel H fn cenv cx es' t /\
@@ -126,13 +129,13 @@ Theorem send_read_checked_tail_full[local]:
 Proof
   strip_tac >>
   `ptr_inst_ok D lo 0 ctx fn G tn inst s` by
-    (irule ptr_inst_ok_send_call_at >> metis_tac[]) >>
+    (irule ptr_inst_ok_send_buffers_at >> metis_tac[]) >>
   `IS_SOME (eval_operand gas s)` by simp[] >>
   `!w st. eval_operand (Var out) (update_var out w st) = SOME w` by
     simp[eval_operand_def, lookup_var_def, update_var_def, finite_mapTheory.FLOOKUP_UPDATE] >>
   drule_all send_read_call_step >>
-  disch_then (qx_choose_then `s'` (CONJUNCTS_THEN2 assume_tac
-    (DISJ_CASES_THEN2 (CONJUNCTS_THEN2 assume_tac assume_tac) strip_assume_tac)))
+  disch_then (qx_choose_then `s'` (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
+    (DISJ_CASES_THEN2 (CONJUNCTS_THEN2 assume_tac assume_tac) strip_assume_tac))))
   >- (disj1_tac >> simp[] >> irule exit_inst_origin_ptr >>
       simp[exit_result_def] >>
       simp[step_inst_non_invoke, exit_result_def, mem_safe_step_non_invoke,
@@ -156,12 +159,14 @@ Theorem send_read_checked_tail_full_uniform:
   valid_horizon cx st0 H0 es'.storage_trace /\ allocas_from lo s /\
   outcomes_accounts_typed es.outcomes /\ accounts_runtime_well_typed es.accounts /\
   inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
-  inst.inst_operands = [gas; addr; value; Lit 0w; Lit 0w; Lit 0w; Lit 0w] /\
+  inst.inst_operands = [gas; addr; value; args_buf; Lit 0w; ret_buf; Lit 0w] /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   get_instruction bb s.vs_inst_idx = SOME inst /\
   get_instruction bb (SUC s.vs_inst_idx) = SOME (mk_inst aid ASSERT [Var out] []) /\
+  op_taint tn args_buf = {} /\ op_taint tn ret_buf = {} /\
   op_taint tn gas = {} /\ op_taint tn addr = {} /\ op_taint tn value = {} /\
+  eval_operand args_buf s = SOME arg_off /\ eval_operand ret_buf s = SOME ret_off /\
   eval_operand gas s = SOME gw /\
   w2n gw = (case OPTION_BIND (ext_call_kwarg EKGas [EKGas] gas_vs) dest_NumV of
                NONE => 0 | SOME g => g) /\
@@ -180,7 +185,7 @@ Theorem send_read_checked_tail_full_uniform:
     t = s with <| vs_outcomes := t.vs_outcomes; vs_requests := t.vs_requests;
                   vs_accounts := t.vs_accounts; vs_transient := t.vs_transient;
                   vs_logs := t.vs_logs; vs_pending_deletions := t.vs_pending_deletions;
-                  vs_returndata := t.vs_returndata |> /\
+                  vs_returndata := t.vs_returndata; vs_memory := t.vs_memory |> /\
     u = update_var out w t /\ step_inst_base inst s = OK u /\
     eval_operand (Var out) u = SOME w /\
     ((res = INL NoneV /\ w = 1w /\
@@ -222,13 +227,13 @@ Proof
         (qpat_assum `t = _` (fn th => once_rewrite_tac[th]) >> simp[]) >>
       conj_tac >- (drule_all send_read_state_rel_any >> simp[]) >>
       `ptr_inst_ok (DF H1) lo 0 ctx fn G tn inst s` by
-        (irule ptr_inst_ok_send_call_at >> metis_tac[]) >>
+        (irule ptr_inst_ok_send_buffers_at >> metis_tac[]) >>
       drule_all send_call_assert_path_full >> simp[]) >>
   disj2_tac >> ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
   qx_gen_tac `H1` >> strip_tac >>
   qpat_x_assum `!H. valid_horizon _ _ H _ ==> _` (qspec_then `H1` mp_tac) >>
   impl_tac >- first_assum ACCEPT_TAC >> strip_tac >>
   `ptr_inst_ok (DF H1) lo 0 ctx fn G tn inst s` by
-    (irule ptr_inst_ok_send_call_at >> metis_tac[]) >>
+    (irule ptr_inst_ok_send_buffers_at >> metis_tac[]) >>
   drule_all send_call_assert_path_full >> simp[]
 QED
