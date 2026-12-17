@@ -143,7 +143,7 @@ val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G'
      FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) =
        SOME (d,outsz)) /\
     abi_decode_end_operand G' tn' (FST (SND ops)) (SND (SND ops)) /\
-    (?ib isz. op_prov G' (FST (SND ops)) = SOME (ib,isz) /\ 0 < isz) /\
+    (?ib isz. FLOOKUP G' input = SOME (ib,isz) /\ 0 < isz /\ ib + isz < 2 ** 254) /\
     op_taint tn' (FST ops) = {} /\ op_taint tn' (FST (SND ops)) = {} /\
     abi_decoder_operand_live ready.cs_next_var (FST ops) /\
     abi_decoder_operand_live ready.cs_next_var (FST (SND ops)) /\
@@ -235,13 +235,11 @@ Proof
   qpat_assum `abi_decode_ptr_window G' tn' t input _ _`
     (map_every assume_tac o CONJUNCTS o
      REWRITE_RULE [abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def]) >>
-  `?ib isz. FLOOKUP G' input = SOME (ib,isz) /\ 0 < isz /\
-      ib <= b+32 /\ b+32+LENGTH input_bytes <= ib+isz` by
+  qpat_x_assum `?ib isz. FLOOKUP G' input = SOME (ib,isz) /\ _`
+    (qx_choosel_then [`ib`, `isz`] (map_every assume_tac o CONJUNCTS)) >>
+  `ib <= b+32 /\ b+32+LENGTH input_bytes <= ib+isz` by
     (qpat_x_assum `ptr_covers G' tn' input t (LENGTH input_bytes)` mp_tac >>
-     qpat_x_assum `?ib isz. op_prov _ _ = _ /\ _` mp_tac >>
-     asm_simp_tac (srw_ss()) [bodyPtrDefsTheory.ptr_covers_def, ptrDisciplineTheory.op_prov_def] >>
-     metis_tac[optionTheory.SOME_11, pairTheory.PAIR_EQ]) >>
-  rename1 `FLOOKUP G' input = SOME (ib,isz)` >>
+     simp[bodyPtrDefsTheory.ptr_covers_def]) >>
   `?hi. SND (SND ops) = Var hi` by
     (Cases_on `SND (SND ops)` >>
      gvs[abiDecodePtrMemberFrameTheory.abi_decode_end_operand_def,
@@ -276,6 +274,6 @@ Proof
     (qexistsl_tac [`b+32`, `b+32+LENGTH input_bytes`] >>
      asm_simp_tac (srw_ss()) []) >>
   conj_tac >-
-    (qexistsl_tac [`b+32`, `b+32+LENGTH input_bytes`] >> simp[]) >>
+    (qexistsl_tac [`b+32`, `b+32+LENGTH input_bytes`] >> fs[]) >>
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
