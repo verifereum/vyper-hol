@@ -26,7 +26,7 @@ Ancestors
   functionInlinerSiteFitStorageEffects functionInlinerSiteReplayAdvanceMemoryArgs
   functionInlinerSiteFitScalarEffects functionInlinerSiteFitDynamic
   functionInlinerSiteReplayAdvanceEffects frameRelocationScalarSteps unitShapeDefs
-  fmpRestoreCheck
+  fmpRestoreCheck fmpRestoreRuntime
   functionInlinerSiteReplayAdvanceCode functionInlinerSiteReplayReturnFrames
   functionInlinerSiteStep functionInlinerSiteShape
   frameRawProjection contextRawReachable lowerDloadPtrRawReachable taintAgree
@@ -4374,6 +4374,17 @@ Proof
   fs[inl_available_def, next_inst_def, lookup_var_def, EVERY_MEM]
 QED
 
+Triviality inl_restore_taint:
+  i.inst_opcode = SETFMP /\ i.inst_operands = [Var v] /\ i.inst_outputs = [] /\
+  w2n w <= w2n s.vs_fmp ==>
+  step_taint i s (s with vs_fmp := w) tn = tn
+Proof
+  strip_tac >>
+  `{b | w2n s.vs_fmp <= b /\ b < w2n w} = {}` by
+    (simp[EXTENSION] >> decide_tac) >>
+  asm_simp_tac (srw_ss()) [setfmp_var_taint, taint_component_equality]
+QED
+
 Triviality inl_first_cut_replay_restore:
   inl_site_boundary_projected discarded vs C C' lo D site
     (JointConfig stk PG G tn fn i s oms om hs h)
@@ -4395,6 +4406,7 @@ Triviality inl_first_cut_replay_restore:
   s.vs_params = s0.vs_params /\ a.ia_state.vs_params = opn.ia_state.vs_params /\
   (!u. MEM u U ==> discarded u.of_owner = discarded0 u.of_owner) /\
   sites0 SUBMAP sites /\ saved SUBMAP dyn /\ w2n s0.vs_fmp <= w2n s.vs_fmp /\
+  w2n opn.ia_state.vs_fmp <= w2n a.ia_state.vs_fmp /\
   joint_transition C (JointConfig stk PG G tn fn i s oms om hs h)
     (SOME (OriginOrdinary fuel post)) q' ==>
   ?g na.
@@ -4407,6 +4419,8 @@ Triviality inl_first_cut_replay_restore:
       vs C C' lo D site q' n owner U B HP H g fs na suspended sites saved /\
     post.vs_vars = s.vs_vars /\ a.ia_inst.inst_outputs = [] /\
     g.if_fn = f.if_fn /\ g.if_var = f.if_var /\
+    step_taint i s post tn = tn /\
+    (!tt. step_taint a.ia_inst a.ia_state (a.ia_state with vs_fmp := opn.ia_state.vs_fmp) tt = tt) /\
     inl_frame_projection (discarded owner UNION removed) g
       (post with vs_inst_idx := SUC s.vs_inst_idx) G H tn.t_var
 Proof
@@ -4460,13 +4474,11 @@ Proof
     (qx_choosel_then [`g`,`na`] strip_assume_tac))) >>
   `step_prov PG G i post = G /\ step_taint i s post tn = tn /\
     occurrence_step owner HP H i post = H /\ occurrence_sites_step owner B i post = B` by
-    (`new_site_bytes s post = {}` by
-       (simp[new_site_bytes_def, EXTENSION, FLOOKUP_DEF] >> decide_tac) >>
-     Cases_on `tn` >>
-     simp[step_prov_def, set_prov_def, occurrence_step_def, occurrence_sites_step_def,
-       step_taint_def, LET_THM, set_var_taint_def, mem_taint_def, store_taint_def,
-       imm_taint_def, adopt_reset_def, step_writes_def, codegenRelTheory.source_memory_write_ranges_def,
-       range_bytes_def, EXTENSION, written_taint_def, DRESTRICT_UNIV, taint_component_equality]) >>
+    (asm_simp_tac (srw_ss()) [inl_restore_taint, step_prov_def, set_prov_def,
+       occurrence_step_def, occurrence_sites_step_def, DRESTRICT_UNIV]) >>
+  `!tt. step_taint a.ia_inst a.ia_state
+       (a.ia_state with vs_fmp := opn.ia_state.vs_fmp) tt = tt` by
+    (asm_simp_tac (srw_ss()) [inl_restore_taint]) >>
   `occ_frame_reachable vs C stk PG G tn fn ni (next_inst post) n owner U B HP H` by
     (mp_tac (Q.INST [`inst` |-> `i`, `inst'` |-> `ni`, `s'` |-> `post`,
         `ctx` |-> `C`, `vs0` |-> `vs`, `a` |-> `owner`]
@@ -5172,6 +5184,7 @@ Overload inl_boundary_pending[local] =
       lookup_var v f.if_state = SOME s0.vs_fmp /\
       lookup_var (f.if_var v) a.ia_state = SOME opn.ia_state.vs_fmp /\
       w2n s0.vs_fmp <= w2n f.if_state.vs_fmp /\
+      w2n opn.ia_state.vs_fmp <= w2n a.ia_state.vs_fmp /\
       a.ia_fn = opn.ia_fn /\ a.ia_entry = opn.ia_entry /\
       f.if_state.vs_params = s0.vs_params /\ a.ia_state.vs_params = opn.ia_state.vs_params /\
       (!u. MEM u U ==> discarded u.of_owner = discarded0 u.of_owner) /\
@@ -5189,6 +5202,7 @@ Triviality inl_boundary_pending_advance:
     lookup_var v g.if_state = lookup_var v f.if_state /\
     lookup_var (f.if_var v) na.ia_state = lookup_var (f.if_var v) a.ia_state) /\
   g.if_state.vs_fmp = f.if_state.vs_fmp /\
+  w2n a.ia_state.vs_fmp <= w2n na.ia_state.vs_fmp /\
   na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
   g.if_state.vs_params = f.if_state.vs_params /\ na.ia_state.vs_params = a.ia_state.vs_params /\
   (!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner) /\
@@ -5216,7 +5230,7 @@ Proof
   `!u. MEM u U ==> discarded' u.of_owner = discarded0 u.of_owner` by metis_tac[] >>
   qpat_assum `!v. (EL k ob.bb_instructions).inst_outputs = [v] ==> _`
     (qspec_then `v` mp_tac) >>
-  asm_simp_tac (srw_ss()) [] >> metis_tac[]
+  asm_simp_tac (srw_ss()) [] >> metis_tac[arithmeticTheory.LESS_EQ_TRANS]
 QED
 
 Triviality inl_boundary_pending_open:
@@ -5238,7 +5252,8 @@ Triviality inl_boundary_pending_open:
     if_occ := occurrence_step f.if_owner HP f.if_occ i sp;
     if_prov := step_prov PG f.if_prov i sp; if_tvar := tv|> /\
   na.ia_state = next_inst tp /\ na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
-  w2n s.vs_fmp <= w2n sp.vs_fmp /\ dyn SUBMAP dyn' /\
+  w2n s.vs_fmp <= w2n sp.vs_fmp /\ w2n a.ia_state.vs_fmp <= w2n tp.vs_fmp /\
+  dyn SUBMAP dyn' /\
   (!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner) ==>
   inl_boundary_pending discarded' vs C C' lo D site stk PG fn n owner U HP fs
     suspended sites dyn' g na ob k mids cb r
@@ -5721,6 +5736,7 @@ Triviality inl_boundary_windows_next:
   (!v. v IN discarded owner ==> ~MEM (Var v) i.inst_operands) /\
   (!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner) /\
   g.if_state = next_inst post /\ na.ia_state = next_inst tp /\
+  w2n a.ia_state.vs_fmp <= w2n tp.vs_fmp /\
   na.ia_fn = a.ia_fn /\ na.ia_entry = a.ia_entry /\
   inl_site_frame_position site g fs na /\
   (!tv. g with if_tvar := tv = f with <|if_state := next_inst post;
@@ -6296,7 +6312,7 @@ Triviality inl_boundary_windows_block:
   enters_block fn sp sn /\ enters_block a.ia_fn tp na.ia_state /\
   a.ia_fn = na.ia_fn /\ a.ia_entry = na.ia_entry /\
   sn.vs_fmp = s.vs_fmp /\ sn.vs_params = s.vs_params /\
-  na.ia_state.vs_params = a.ia_state.vs_params /\
+  na.ia_state.vs_params = a.ia_state.vs_params /\ na.ia_state.vs_fmp = a.ia_state.vs_fmp /\
   discarded' owner = discarded owner DIFF origin_entry_writes fn sp /\
   (!u. MEM u U ==> discarded' u.of_owner = discarded u.of_owner) ==>
   inl_boundary_windows discarded' vs C C' lo D site stk PG fn n owner U HP fs
