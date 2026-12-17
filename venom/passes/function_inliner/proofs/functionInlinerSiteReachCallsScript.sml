@@ -82,6 +82,40 @@ Proof
   metis_tac[]
 QED
 
+Theorem inl_reach_projected_call_params:
+  inl_frame_projection discarded f s G H tv /\
+  inl_reach_live_ghost discarded sites dyn f tG tt.t_var /\
+  inl_reach_zero_offsets f tG t /\
+  (!v. MEM (Var v) ops ==> v NOTIN discarded /\ ~retpc_var f.if_fn v) /\
+  eval_operands ops s = SOME args /\
+  eval_operands (MAP (inl_map_operand f.if_var) ops) t = SOME targs ==>
+  inl_reach_param_ghost sites dyn (MAP (op_prov H) ops)
+    (MAP (op_prov G) ops) (MAP (op_prov tG) (MAP (inl_map_operand f.if_var) ops)) /\
+  inl_reach_zero_param_offsets (MAP (op_prov H) ops) (MAP (op_prov G) ops)
+    (MAP (op_prov tG) (MAP (inl_map_operand f.if_var) ops)) args targs
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  `!op. MEM op ops ==> op_prov f.if_occ op = op_prov H op /\
+    op_prov f.if_prov op = op_prov G op` by
+    (Cases >> simp[op_prov_def] >>
+     fs[inl_frame_projection_def, FLOOKUP_DRESTRICT] >> metis_tac[]) >>
+  `MAP (op_prov f.if_occ) ops = MAP (op_prov H) ops /\
+    MAP (op_prov f.if_prov) ops = MAP (op_prov G) ops` by simp[MAP_EQ_f] >>
+  ntac 2 (qpat_x_assum `MAP _ ops = MAP _ ops` (SUBST1_TAC o GSYM)) >>
+  conj_tac
+  >- (irule inl_reach_call_param_ghost >> rpt strip_tac >>
+      irule (cj 2 inl_reach_live_operand) >>
+      conj_tac >- (qexists_tac `tt with t_var := f.if_tvar` >> simp[]) >>
+      qexistsl_tac [`discarded`,`tt`] >>
+      simp[] >> qx_gen_tac `v` >> disch_then SUBST_ALL_TAC >>
+      `IS_SOME (eval_operand (Var v) s)` by
+        (fs[inl_eval_operands_list_rel, LIST_REL_EL_EQN] >>
+         metis_tac[MEM_EL, optionTheory.IS_SOME_EXISTS]) >>
+      fs[eval_operand_def, lookup_var_def, FLOOKUP_DEF] >> metis_tac[]) >>
+  irule inl_reach_call_zero_params >> simp[] >> metis_tac[]
+QED
+
 Theorem inl_reach_call_saved_push[local]:
   inl_reach_aligned vs C C' lo D site s t w /\
   inl_target_call C' w.rw_activation b ==>

@@ -17,6 +17,7 @@ Ancestors
   functionInlinerSiteFitCloneReturnSide reachableNonhalted
   functionInlinerSiteFitHistoryClonePop functionInlinerSiteReplayReturnBind ptrDisciplineCallCtx
   functionInlinerSiteReachParamRoute functionInlinerSiteReachCallOrigin
+  functionInlinerSiteReachCalls functionInlinerSiteReachRewrite
   functionInlinerSiteFitOrdinarySupport functionInlinerSiteFitVarSupport
   functionInlinerSiteFitMemoryWrites functionInlinerSiteFitObservedEffects
   functionInlinerSiteFitStorageEffects functionInlinerSiteReplayAdvanceMemoryArgs
@@ -409,6 +410,8 @@ Triviality inl_first_cut_record_flat_call:
     inl_boundary_splice_position site sp dst) ==>
   ?tq tmarks'.
     tq.bp_fn = tp.bp_fn /\ tq.bp_stack = tp.bp_stack /\ tq.bp_state = entered /\
+    tq.bp_params = tp.bp_params /\ tq.bp_prov = entry_prov tp.bp_fn tpost tp.bp_prov /\
+    tq.bp_taint = entry_taint_vars tp.bp_fn tpost tp.bp_taint /\
     lower_budget_path F (D,lo,explicit,C') troot
       (th ++ [BudgetStep (LENGTH th) tp j tfuel (OK tpost) tq]) tmarks' tq /\
     inl_splice_recorded_path C C' site root troot
@@ -2553,13 +2556,25 @@ Triviality inl_first_cut_replay_call:
       b.ia_entry = a.ia_entry /\ b.ia_state.vs_params = a.ia_state.vs_params /\
       b.ia_state.vs_fmp = a.ia_state.vs_fmp /\
       a.ia_inst.inst_opcode = JMP /\ step_inst 0 C' a.ia_inst a.ia_state = OK b.ia_state /\
-      enters_block a.ia_fn b.ia_state b.ia_state /\ ~b.ia_state.vs_halted) \/
+      enters_block a.ia_fn b.ia_state b.ia_state /\ ~b.ia_state.vs_halted /\
+      (!tG tt. inl_boundary_live_frames omitted_frames sites dyn f fs a.ia_state tG tt.t_var ==>
+        inl_boundary_live_frames (\serial. if serial = n then {} else omitted_frames serial)
+          sites dyn g fs' b.ia_state tG tt.t_var)) \/
      (fs' = [] /\ suspended' = (f,fs,a)::suspended /\ inl_target_call C' a b /\
       a.ia_inst.inst_outputs = MAP f.if_var ci.inst_outputs /\
       enters_block b.ia_fn b.ia_entry b.ia_state /\ b.ia_state = b.ia_entry /\
       ~(fs = [] /\ f.if_fn = site.site_caller /\
         f.if_state.vs_current_bb = site.site_block.bb_label /\
-        f.if_state.vs_inst_idx = site.site_index)))
+        f.if_state.vs_inst_idx = site.site_index) /\
+      (?nm. decode_invoke a.ia_inst = SOME (nm,MAP (inl_map_operand f.if_var) ops)) /\
+      (!tG tt. inl_boundary_live_frames omitted_frames sites dyn f fs a.ia_state tG tt.t_var ==>
+        inl_reach_param_ghost sites dyn (MAP (op_prov H) ops) (MAP (op_prov G) ops)
+          (MAP (op_prov tG) (MAP (inl_map_operand f.if_var) ops)) /\
+        inl_reach_zero_param_offsets (MAP (op_prov H) ops) (MAP (op_prov G) ops)
+          (MAP (op_prov tG) (MAP (inl_map_operand f.if_var) ops))
+          cs.vs_params b.ia_state.vs_params) /\
+      inl_boundary_live_frames (\serial. if serial = n then {} else omitted_frames serial)
+        sites dyn g fs' b.ia_state FEMPTY FEMPTY))
 Proof
   PURE_REWRITE_TAC [joint_transition_call_iff, LET_THM] >>
   BETA_TAC >> rpt strip_tac >>
@@ -2575,6 +2590,7 @@ Proof
   drule_all (Q.INST_TYPE [`:'a` |-> `:string`] occurrence_annotation_call) >>
   disch_then (qspecl_then [`tn.t_var`, `ops`, `fn`, `ci`] strip_assume_tac) >>
   drule_all inl_fit_call_entry_fields >> strip_tac >>
+  `cs.vs_vars = FEMPTY` by fs[setup_callee_def, AllCaseEqs()] >>
   qpat_x_assum `s1 = cs` SUBST_ALL_TAC >>
   qabbrev_tac `cf = <|cf_fn := fn; cf_inst := ci; cf_state := s;
                     cf_params := PG; cf_prov := G; cf_tvar := tn.t_var|>` >>
@@ -2620,6 +2636,23 @@ Resume inl_first_cut_replay_call[splice]:
    inl_site_frame_position site f [] a` by gvs[] >>
   qpat_assum `Abbrev (g = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   drule_all inl_fit_splice_child_position_edges >> strip_tac >>
+  `b.ia_state.vs_vars = a.ia_state.vs_vars` by
+    (qpat_assum `step_inst 0 C' a.ia_inst a.ia_state = OK b.ia_state`
+       (mp_tac o SIMP_RULE (srw_ss())
+        [ASSUME ``a.ia_inst.inst_opcode = JMP``, step_inst_non_invoke,
+         step_inst_base_opcode_eqs, AllCaseEqs()]) >>
+     rpt strip_tac >>
+     qpat_assum `jump_to _ _ = b.ia_state`
+       (ACCEPT_TAC o SIMP_RULE (srw_ss()) [jump_to_def] o GSYM o
+        AP_TERM ``\st:venom_state. st.vs_vars``)) >>
+  `!tG tt. inl_boundary_live_frames omitted_frames sites dyn f [] a.ia_state tG tt.t_var ==>
+    inl_boundary_live_frames (\serial. if serial = n then {} else omitted_frames serial)
+      sites dyn g [f] b.ia_state tG tt.t_var` by
+    (SIMP_TAC (srw_ss()) [] >>
+     PURE_ONCE_REWRITE_TAC [ASSUME ``f.if_owner = owner``] >>
+     simp_tac (srw_ss()) [Abbr `g`, inl_reach_live_ghost_def, inl_reach_zero_offsets_def,
+       lookup_var_def, ASSUME ``cs.vs_vars = FEMPTY``, ASSUME ``(owner:num) <> n``,
+       ASSUME ``b.ia_state.vs_vars = a.ia_state.vs_vars``]) >>
   `ld_joint_geometry sites (FEMPTY : (num # num) |-> (num # num)) lo (n::MAP (\u. u.of_owner) (ofr::U)) /\
    inl_dynamic_geometry (dyn_floor C vs) dyn cs b.ia_state` by
     (qunabbrev_tac `ofr` >> metis_tac[inl_fit_call_geometry]) >>
@@ -2640,8 +2673,18 @@ Resume inl_first_cut_replay_call[splice]:
   `g.if_fn = site.site_callee /\ g.if_state = cs /\ g.if_owner = n /\
    g.if_occ = FEMPTY /\ g.if_prov = FEMPTY /\ g.if_tvar = FEMPTY` by simp[Abbr`g`] >>
   `inl_available g.if_var g.if_state b.ia_state` by metis_tac[] >>
-  qpat_x_assum `ld_joint_geometry _ _ _ (n::MAP _ _)` (assume_tac o SIMP_RULE (srw_ss()) []) >>
-  fs[Abbr `cf`,Abbr `ofr`] >> rpt conj_tac >> first_assum ACCEPT_TAC
+  qpat_x_assum `ld_joint_geometry _ _ _ (n::MAP _ _)`
+    (mp_tac o SIMP_RULE (srw_ss()) [Abbr `ofr`]) >>
+  simp_tac (srw_ss()) [] >> strip_tac >>
+  qpat_x_assum `inl_param_values _ _ (w2n b.ia_state.vs_fmp) _ _ _ _`
+    (mp_tac o SIMP_RULE (srw_ss()) [Abbr `cf`, Abbr `ofr`]) >>
+  simp_tac (srw_ss()) [] >> strip_tac >>
+  qpat_x_assum `fs = []` SUBST_ALL_TAC >>
+  RULE_ASSUM_TAC (SIMP_RULE (srw_ss())
+    [Abbr `cf`, Abbr `ofr`, ASSUME ``f.if_state = s``]) >>
+  RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >>
+  simp_tac (srw_ss()) [Abbr `cf`, Abbr `ofr`, ASSUME ``f.if_state = s``] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Resume inl_first_cut_replay_call[retain]:
@@ -2673,6 +2716,29 @@ Resume inl_first_cut_replay_call[retain]:
     if_occ := FEMPTY; if_prov := FEMPTY; if_tvar := FEMPTY|>` >>
   qpat_assum `Abbrev (g = _)` (assume_tac o REWRITE_RULE [markerTheory.Abbrev_def]) >>
   drule_all inl_fit_retained_child_position_edges >> strip_tac >>
+  `!tG tt. inl_boundary_live_frames omitted_frames sites dyn f fs a.ia_state tG tt.t_var ==>
+    inl_reach_param_ghost sites dyn (MAP (op_prov H) ops) (MAP (op_prov G) ops)
+      (MAP (op_prov tG) (MAP (inl_map_operand f.if_var) ops)) /\
+    inl_reach_zero_param_offsets (MAP (op_prov H) ops) (MAP (op_prov G) ops)
+      (MAP (op_prov tG) (MAP (inl_map_operand f.if_var) ops))
+      cs.vs_params b.ia_state.vs_params` by
+    (BETA_TAC >> simp_tac (srw_ss()) [] >> rpt gen_tac >> strip_tac >>
+     qpat_assum `b.ia_state.vs_params = _` (PURE_ONCE_REWRITE_TAC o single) >>
+     `cs.vs_params = args` by fs[setup_callee_def, AllCaseEqs()] >>
+     qpat_assum `cs.vs_params = args` (PURE_ONCE_REWRITE_TAC o single) >>
+     irule inl_reach_projected_call_params >>
+     conj_tac >- (qexists_tac `a.ia_state` >> conj_tac >> first_assum ACCEPT_TAC) >>
+     qexistsl_tac [`omitted_frames owner`,`s`,`tt`,`tn.t_var`] >>
+     conj_tac >- (gen_tac >> strip_tac >> conj_tac >- metis_tac[listTheory.MEM] >>
+                  first_x_assum irule >> first_assum ACCEPT_TAC) >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `inl_reach_live_ghost _ _ _ _ _ _`
+       (ACCEPT_TAC o REWRITE_RULE [ASSUME ``f.if_owner = owner``])) >>
+  `inl_boundary_live_frames (\serial. if serial = n then {} else omitted_frames serial)
+    sites dyn g [] b.ia_state FEMPTY FEMPTY` by
+    (BETA_TAC >> simp[Abbr `g`, inl_reach_live_ghost_def, inl_reach_zero_offsets_def,
+                      lookup_var_def, FLOOKUP_DEF]) >>
   `inl_saved_activations_projected new_discarded vs C' lo D site sites dyn b
       (cf::stk) (ofr::U) ((f,fs,a)::suspended)` by
     (drule_all inl_first_cut_save_call >> simp[Abbr`cf`, Abbr`ofr`]) >>
@@ -2695,9 +2761,12 @@ Resume inl_first_cut_replay_call[retain]:
   qpat_x_assum `ld_joint_geometry _ _ _ (n::MAP _ _)` (assume_tac o SIMP_RULE (srw_ss()) []) >>
   qpat_assum `b.ia_state = b.ia_entry` (fn th =>
     RULE_ASSUM_TAC (ONCE_REWRITE_RULE [th]) >> PURE_ONCE_REWRITE_TAC [th]) >>
+  RULE_ASSUM_TAC (SIMP_RULE (srw_ss()) []) >>
+  qpat_x_assum `inl_reach_live_ghost _ _ _ g FEMPTY FEMPTY /\ inl_reach_zero_offsets _ _ _`
+    strip_assume_tac >>
   simp_tac (srw_ss()) [] >>
-  rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
-    (qpat_x_assum `~(fs = [] /\ _)` mp_tac >> simp_tac (srw_ss()) []))
+  rpt conj_tac >>
+  (first_assum ACCEPT_TAC ORELSE (qexists_tac `nm` >> first_assum ACCEPT_TAC))
 QED
 
 Finalise inl_first_cut_replay_call[local]
@@ -2739,6 +2808,9 @@ Triviality inl_first_cut_record_retained_call:
     lower_budget_path F (D,lo,explicit,C') troot
       (dst ++ [BudgetCall (LENGTH dst) tp a.ia_inst b.ia_fn b.ia_entry tq]) tmarks tq /\
     tq.bp_fn = b.ia_fn /\ tq.bp_state = b.ia_state /\
+    (?nm ops. decode_invoke a.ia_inst = SOME (nm,ops) /\
+      tq.bp_params = MAP (op_prov tp.bp_prov) ops) /\
+    tq.bp_prov = FEMPTY /\ tq.bp_taint = tp.bp_taint with t_var := FEMPTY /\
     tq.bp_stack = <|cf_fn := tp.bp_fn; cf_inst := a.ia_inst; cf_state := tp.bp_state;
        cf_params := tp.bp_params; cf_prov := tp.bp_prov;
        cf_tvar := tp.bp_taint.t_var|> ::tp.bp_stack
@@ -2750,9 +2822,11 @@ Proof
        cf_params := tp.bp_params; cf_prov := tp.bp_prov; cf_tvar := tp.bp_taint.t_var|> ::tp.bp_stack;
       bp_params := MAP (op_prov tp.bp_prov) ops; bp_prov := FEMPTY;
       bp_taint := tp.bp_taint with t_var := FEMPTY; bp_fn := b.ia_fn; bp_state := b.ia_state|>` >>
-  simp_tac (srw_ss()) [] >> irule_at (Pos last) lower_budget_path_call >>
-  qexistsl_tac [`ops`,`name`,`b.ia_inst`,`b.ia_state`,`args`] >> simp[] >>
-  metis_tac[inl_at_activation_def,execution_prefix_active]
+  simp_tac (srw_ss()) [] >> conj_tac
+  >- (irule_at (Pos last) lower_budget_path_call >>
+      qexistsl_tac [`ops`,`name`,`b.ia_inst`,`b.ia_state`,`args`] >> simp[] >>
+      metis_tac[inl_at_activation_def,execution_prefix_active]) >>
+  qexistsl_tac [`name`,`ops`] >> simp[]
 QED
 
 Triviality inl_first_cut_record_projected_call:
@@ -2781,8 +2855,12 @@ Triviality inl_first_cut_record_projected_call:
     inl_splice_recorded_path C C' site root troot (src ++ [event]) (dst ++ [te])
       (inl_source_point q') tq (links ++ [(LENGTH src,LENGTH dst)]) /\
     tq.bp_fn = b.ia_fn /\ tq.bp_state = b.ia_state /\
-    (suspended' = suspended /\ tq.bp_stack = tp.bp_stack \/
+    (suspended' = suspended /\ tq.bp_stack = tp.bp_stack /\
+       tq.bp_params = tp.bp_params /\ tq.bp_prov = tp.bp_prov /\ tq.bp_taint = tp.bp_taint \/
      suspended' = (f,fs,a)::suspended /\
+       (?nm ops. decode_invoke a.ia_inst = SOME (nm,ops) /\
+         tq.bp_params = MAP (op_prov tp.bp_prov) ops) /\
+       tq.bp_prov = FEMPTY /\ tq.bp_taint = tp.bp_taint with t_var := FEMPTY /\
        tq.bp_stack =
        <|cf_fn := tp.bp_fn; cf_inst := a.ia_inst; cf_state := tp.bp_state;
          cf_params := tp.bp_params; cf_prov := tp.bp_prov;
@@ -2818,6 +2896,24 @@ Resume inl_first_cut_record_projected_call[splice]:
     metis_tac[inl_at_activation_def,execution_prefix_active] >>
   `step_inst 0 C' a.ia_inst tp.bp_state = OK b.ia_state /\
    enters_block tp.bp_fn b.ia_state b.ia_state` by simp[] >>
+  `b.ia_state.vs_inst_idx = 0` by
+    (qpat_assum `step_inst 0 C' a.ia_inst tp.bp_state = OK b.ia_state`
+       (mp_tac o SIMP_RULE (srw_ss())
+        [ASSUME ``a.ia_inst.inst_opcode = JMP``, step_inst_non_invoke,
+         step_inst_base_opcode_eqs, AllCaseEqs()]) >>
+     rpt strip_tac >>
+     qpat_assum `jump_to _ _ = b.ia_state`
+       (ACCEPT_TAC o SIMP_RULE (srw_ss()) [jump_to_def] o GSYM o
+        AP_TERM ``\st:venom_state. st.vs_inst_idx``)) >>
+  `?bb. lookup_block b.ia_state.vs_current_bb tp.bp_fn.fn_blocks = SOME bb /\
+        phi_prefix_length bb.bb_instructions = 0` by
+    (qpat_assum `enters_block tp.bp_fn b.ia_state b.ia_state`
+       (qx_choosel_then [`tb`,`entered`] strip_assume_tac o REWRITE_RULE [enters_block_def]) >>
+     qexists_tac `tb` >> conj_tac >- first_assum ACCEPT_TAC >>
+     qpat_assum `b.ia_state = entered with vs_inst_idx := _`
+       (mp_tac o SIMP_RULE (srw_ss()) [] o AP_TERM ``\st:venom_state. st.vs_inst_idx``) >>
+     simp_tac (srw_ss()) [ASSUME ``b.ia_state.vs_inst_idx = 0``]) >>
+  drule_all inl_reach_no_phi_block >> strip_tac >>
   qunabbrev_tac `tq'` >>
   drule_all inl_first_cut_record_flat_call >> strip_tac >>
   qexistsl_tac [`BudgetCall (LENGTH src) p ci callee cs (inl_source_point q')`,
@@ -2842,7 +2938,10 @@ Resume inl_first_cut_record_projected_call[retain]:
                    rpt conj_tac >> first_assum ACCEPT_TAC) >>
       conj_tac >- (qpat_assum `!sp t. MEM (sp,t) _ ==> _` (ACCEPT_TAC o SIMP_RULE (srw_ss()) [MEM])) >>
       first_assum ACCEPT_TAC) >>
-  (first_assum ACCEPT_TAC ORELSE (disj2_tac >> rpt conj_tac >> first_assum ACCEPT_TAC))
+  (first_assum ACCEPT_TAC ORELSE
+   (disj2_tac >> rpt conj_tac >>
+    (first_assum ACCEPT_TAC ORELSE
+     (qexistsl_tac [`nm`,`ops`] >> conj_tac >> first_assum ACCEPT_TAC))))
 QED
 
 Finalise inl_first_cut_record_projected_call[local]
@@ -5717,7 +5816,7 @@ Proof
    disch_then (qx_choosel_then [`src_edge`,`dst_edge`,`tq`,`tmarks'`]
      (MAP_EVERY assume_tac o CONJUNCTS))) >>
   `inl_boundary_target_stack tq suspended'` by
-    (qpat_assum `suspended' = suspended /\ tq.bp_stack = tp.bp_stack \/ _`
+    (qpat_assum `suspended' = suspended /\ tq.bp_stack = tp.bp_stack /\ _ \/ _`
        (DISJ_CASES_THEN strip_assume_tac) >>
      simp[] >> qpat_assum `inl_boundary_target_stack tp suspended` ACCEPT_TAC) >>
   `g.if_state = cs /\ inl_boundary_no_window callee cs` by

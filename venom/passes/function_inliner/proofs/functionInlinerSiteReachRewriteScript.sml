@@ -192,7 +192,7 @@ Proof
   qexists_tac `tb` >> simp[phi_prefix_length_def]
 QED
 
-Theorem rewrite_no_phi_block[local]:
+Theorem inl_reach_no_phi_block:
   lookup_block p.vs_current_bb fn.fn_blocks = SOME bb /\
   phi_prefix_length bb.bb_instructions = 0 /\ p.vs_inst_idx = 0 ==>
   (enters_block fn p u <=> u = p) /\
@@ -230,7 +230,7 @@ Proof
   `p.vs_inst_idx = 0 /\ p.vs_current_bb = STRCAT site.site_prefix lbl` by
     simp[jump_to_def] >>
   `lookup_block p.vs_current_bb site.site_target.fn_blocks = SOME bb` by simp[] >>
-  drule_all rewrite_no_phi_block >> metis_tac[]
+  drule_all inl_reach_no_phi_block >> metis_tac[]
 QED
 
 Theorem rewrite_entry_frame[local]:
