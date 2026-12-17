@@ -167,6 +167,10 @@ Resume inv_static_normalized_source_completion_oracle[observation]:
   drule_all inv_lookup_completed_sort >>
   simp[inv_ev_ftrace_append] >> strip_tac >>
   rename1 `inv_ev_ftrace orc p d ctx srcpre s0 sS` >>
+  `EVERY (\i. ~MEM i.inst_opcode [CREATE; CREATE2]) (FILTER (\i. ~MEM i consumed) srcpre) /\
+   EVERY (\i. ~MEM i.inst_opcode [CREATE; CREATE2]) (FILTER (\i. MEM i consumed) srcpost)` by
+    (simp[EVERY_MEM, MEM_FILTER] >>
+     fs[EVERY_MEM, static_abort_terminal_opcode_def] >> metis_tac[]) >>
   qexists_tac `sS` >> drule_all inv_completed_observation_oracle >> simp[]
 QED
 

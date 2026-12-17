@@ -30,24 +30,44 @@ QED
 Triviality window_gas_next:
   lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
   bb.bb_instructions = front ++ i::rest /\ s.vs_inst_idx = LENGTH front /\
-  i.inst_opcode <> INVOKE /\ gas_ahead_agree orc p d fn s /\
+  i.inst_opcode <> INVOKE /\ Eff_MEMORY NOTIN write_effects i.inst_opcode /\
+  (MEM i.inst_opcode [CREATE; CREATE2] ==> 0 < n) /\
+  gas_ahead_agree_upto orc p d fn s n /\
   u.vs_current_bb = s.vs_current_bb /\ u.vs_inst_idx = SUC s.vs_inst_idx /\
   u.vs_gas_readings = (if i.inst_opcode = GAS then DROP 1 s.vs_gas_readings
                        else s.vs_gas_readings) ==>
-  gas_ahead_agree orc p d fn u
+  gas_ahead_agree_upto orc p d fn u
+    (n - LENGTH (FILTER (\x. MEM x.inst_opcode [CREATE; CREATE2]) [i]))
 Proof
-  strip_tac >> simp[gas_ahead_agree_def] >> rpt strip_tac >>
+  strip_tac >> simp[gas_ahead_agree_upto_def] >> rpt strip_tac >>
   `m - LENGTH front = SUC (m - SUC (LENGTH front))` by decide_tac >>
+  `s.vs_inst_idx <= m /\ m < LENGTH bb.bb_instructions /\
+   (EL m bb.bb_instructions).inst_opcode = GAS` by
+    (asm_simp_tac bool_ss [LENGTH_APPEND, LENGTH] >> decide_tac) >>
   `DROP (SUC (LENGTH front)) (front ++ i::rest) = rest` by
     simp[DROP_APPEND2, ADD1] >>
   qpat_assum `DROP (SUC (LENGTH front)) (front ++ i::rest) = rest`
-    (fn th => qpat_x_assum `EVERY _ (TAKE _ (DROP _ _))`
-       (assume_tac o PURE_ONCE_REWRITE_RULE [th])) >>
-  qpat_x_assum `gas_ahead_agree orc p d fn s` mp_tac >>
-  simp[gas_ahead_agree_def, DROP_LENGTH_APPEND] >>
-  disch_then (qspec_then `m` mp_tac) >>
-  impl_tac >- simp[] >>
-  rw[] >> simp[DROP_DROP_T, ADD1]
+    (fn th => RULE_ASSUM_TAC (PURE_ONCE_REWRITE_RULE [th]) >> assume_tac th) >>
+  `TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb.bb_instructions) =
+     i :: TAKE (m - SUC (LENGTH front)) rest` by
+    (qpat_assum `bb.bb_instructions = _` (fn bl =>
+       qpat_assum `s.vs_inst_idx = _` (fn ix =>
+         qpat_assum `m - LENGTH front = _` (fn diff =>
+           PURE_REWRITE_TAC [bl, ix, diff, DROP_LENGTH_APPEND, TAKE_def]))) >>
+     simp[]) >>
+  qpat_x_assum `gas_ahead_agree_upto orc p d fn s n`
+    (qspecl_then [`bb`, `m`] mp_tac o REWRITE_RULE [gas_ahead_agree_upto_def]) >>
+  impl_tac >-
+    (qpat_assum `TAKE (m - s.vs_inst_idx) _ = _`
+       (fn th => PURE_REWRITE_TAC [th, EVERY_DEF]) >>
+     rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+     Cases_on `i.inst_opcode = CREATE \/ i.inst_opcode = CREATE2` >> fs[] >> decide_tac) >>
+  qpat_assum `TAKE (m - s.vs_inst_idx) _ = _` (fn th => PURE_REWRITE_TAC [th]) >>
+  qpat_assum `DROP (SUC (LENGTH front)) (front ++ i::rest) = rest`
+    (fn th => PURE_REWRITE_TAC [th]) >>
+  Cases_on `i.inst_opcode = GAS` >>
+  fs[DROP_DROP_T, ADD1, DROP_APPEND2] >>
+  pure_rewrite_tac[GSYM APPEND_ASSOC, APPEND] >> simp[]
 QED
 
 Triviality window_reference_cut:
@@ -219,7 +239,7 @@ Theorem create_halt_run_window:
              vs_gas_readings := r.vs_gas_readings|> = r /\
     s.vs_outcomes = TAKE n r.vs_outcomes /\
     LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) ws) <= n /\
-    gas_ahead_agree orc p d fn s /\
+    gas_ahead_agree_upto orc p d fn s n /\
     EVERY (\i. inst_wf i /\ ~is_terminator i.inst_opcode /\ ~is_pseudo i.inst_opcode /\
                i.inst_opcode <> INVOKE /\
                Eff_MEMORY NOTIN write_effects i.inst_opcode) ws /\
@@ -308,7 +328,8 @@ Proof
      u.vs_outcomes =
        TAKE (n - LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) [h]))
             q.vs_outcomes /\
-     gas_ahead_agree orc p d fn u /\
+     gas_ahead_agree_upto orc p d fn u
+       (n - LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) [h])) /\
      inv_ev_ftrace orc p d C (FILTER kept [h]) r q ==>
      create_halt_run (lowered_mem_fact eom C') fn bb j tv' u` by
     (qx_gen_tac `su` >> qx_gen_tac `q` >> qx_gen_tac `tv'` >> strip_tac >>
@@ -351,6 +372,10 @@ Proof
        simp[] >> IF_CASES_TAC >> simp[ADD1]) >>
      simp[]) >>
   `s.vs_inst_idx <> j` by (fs[] >> decide_tac) >>
+  `inst_wf h /\ ~is_terminator h.inst_opcode /\ ~is_pseudo h.inst_opcode /\
+   h.inst_opcode <> INVOKE /\ Eff_MEMORY NOTIN write_effects h.inst_opcode` by fs[] >>
+  `MEM h.inst_opcode [CREATE; CREATE2] ==> 0 < n` by
+    (strip_tac >> Cases_on `n` >> fs[]) >>
   Cases_on `MEM h.inst_opcode [ASSERT; ASSERT_UNREACHABLE]`
   >- (`~kept h /\ h.inst_outputs = [] /\ h.inst_opcode <> INVOKE /\
        h.inst_opcode <> GAS /\ ~MEM h.inst_opcode [CREATE; CREATE2] /\ inst_wf h` by
@@ -369,14 +394,13 @@ Proof
                              inv_ev_ftrace_def, lookup_var_def, ADD1]) >>
            conj_tac >- (qpat_x_assum `!v. v NOTIN dirty ==> _` mp_tac >>
                         simp[lookup_var_def]) >>
-           irule window_gas_next >>
-           qexistsl_tac [`bb`, `front`, `h`, `ws ++ c::back`, `s`] >>
+           mp_tac (Q.INST [`i` |-> `h`, `rest` |-> `ws ++ c::back`,
+                           `u` |-> `next_inst s`]
+             (INST_TYPE [alpha |-> ``:(num # num) list``, beta |-> ``:num``] window_gas_next)) >>
            simp[next_inst_def, ADD1]) >>
          simp[]) >>
       simp[Once create_halt_run_def, block_step_def] >>
       Cases_on `step_inst_base h s` >> fs[]) >>
-  `inst_wf h /\ ~is_terminator h.inst_opcode /\ ~is_pseudo h.inst_opcode /\
-   h.inst_opcode <> INVOKE /\ Eff_MEMORY NOTIN write_effects h.inst_opcode` by fs[] >>
   Cases_on `~kept h`
   >- (
   `set h.inst_outputs SUBSET dirty /\ write_effects h.inst_opcode = empty_effects /\
@@ -421,8 +445,9 @@ Proof
              (mp_tac o REWRITE_RULE [venom_state_component_equality]) >>
            qpat_x_assum `_ = r` (mp_tac o REWRITE_RULE [venom_state_component_equality]) >>
            simp[venom_state_component_equality] >> rpt strip_tac >> gvs[]) >>
-       irule window_gas_next >>
-       qexistsl_tac [`bb`, `front`, `h`, `ws ++ c::back`, `s`] >>
+       mp_tac (Q.INST [`i` |-> `h`, `rest` |-> `ws ++ c::back`,
+                       `u` |-> `next_inst z`]
+         (INST_TYPE [alpha |-> ``:(num # num) list``, beta |-> ``:num``] window_gas_next)) >>
        simp[next_inst_def, ADD1]) >> simp[]) >>
   `h.inst_opcode <> ASSERT /\ h.inst_opcode <> ASSERT_UNREACHABLE /\
    h.inst_opcode <> CREATE /\ h.inst_opcode <> CREATE2` by fs[MEM] >>
@@ -467,12 +492,10 @@ Proof
   `h.inst_opcode = GAS ==>
      orc (p,d,h.inst_id) = case s.vs_gas_readings of [] => 0w | v::tl => v` by
     (strip_tac >>
-     qpat_assum `gas_ahead_agree orc p d fn s`
-       (mp_tac o REWRITE_RULE [gas_ahead_agree_def]) >>
+     qpat_assum `gas_ahead_agree_upto orc p d fn s n`
+       (mp_tac o REWRITE_RULE [gas_ahead_agree_upto_def]) >>
      disch_then (qspecl_then [`bb`, `s.vs_inst_idx`] mp_tac) >>
      simp[EL_APPEND_EQN]) >>
-  `MEM h.inst_opcode [CREATE; CREATE2] ==> 0 < n` by
-    (strip_tac >> Cases_on `n` >> fs[]) >>
   `?fuel ru. ev_step orc p d fuel C h r = OK ru` by
     (qpat_assum `inv_ev_ftrace orc p d C (FILTER kept (h::ws)) r _` mp_tac >>
      qpat_assum `kept h` (fn th => simp[NoAsms, th]) >>
@@ -564,10 +587,12 @@ Proof
      `FDOM su.vs_vars = FDOM s.vs_vars UNION set h.inst_outputs` by
        (irule step_inst_base_fdom >>
         simp[] >> CCONTR_TAC >> fs[is_pseudo_def]) >>
-     `gas_ahead_agree orc p d fn (next_inst su)` by
+     `gas_ahead_agree_upto orc p d fn (next_inst su)
+        (n - LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2]) [h]))` by
        (drule window_step_gas_list >> strip_tac >>
-        irule window_gas_next >>
-        qexistsl_tac [`bb`, `front`, `h`, `ws ++ c::back`, `s`] >>
+        mp_tac (Q.INST [`i` |-> `h`, `rest` |-> `ws ++ c::back`,
+                        `u` |-> `next_inst su`]
+          (INST_TYPE [alpha |-> ``:(num # num) list``, beta |-> ``:num``] window_gas_next)) >>
         simp[next_inst_def, ADD1]) >>
      `(next_inst su) with <|vs_vars := ru.vs_vars; vs_inst_idx := SUC r.vs_inst_idx;
                              vs_outcomes := ru.vs_outcomes; vs_gas_readings := ru.vs_gas_readings|> =

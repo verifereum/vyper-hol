@@ -4,10 +4,9 @@ Ancestors
   contextStaticAbortRel fnBlockBodySteps stackOpSim fnBlockBodyHelpers
   fnPlanPrefix venomWf stackPlanGen staticAbortDefs list venomInst
   venomExecProps unitShapeDefs fnBlockPlanStatic planExec
-  fnPlanPlaceRevertPostamble
+  fnPlanPlaceRevertPostamble staticAbortTrace
 
-(* The full pre-cut frame relation exposes exactly the concrete stack shape
-   and shared fields needed by generated_lineage_static_abort_prefix.
+(* The full pre-cut frame relation exposes the concrete stack shape and shared fields.
    No relation on spill values is asserted after this cut. *)
 Theorem static_abort_frame_cut:
   !ctx cp lo fn ra rest mem0 ps vs ast.
@@ -310,13 +309,8 @@ Proof
      !q mid. q < n /\
        asm_steps lo (build_offset_to_pc prog)
          prog q ast = AsmOK mid ==>
-       mid.as_requests = ast.as_requests /\ mid.as_pc < LENGTH prog /\
-       case EL mid.as_pc prog of
-         AsmOp name => IS_SOME (evm_opcode_byte name) /\
-           ~MEM name ["CALL"; "CALLCODE"; "STATICCALL"; "DELEGATECALL";
-                      "CREATE"; "CREATE2"; "SELFDESTRUCT"]
-       | AsmDataHeader _ => F | AsmDataItem _ => F | AsmDataLabel _ => F
-       | _ => T` suffices_by metis_tac[] >>
+       mid.as_requests = ast.as_requests /\ static_abort_safe_at prog mid`
+    suffices_by metis_tac[] >>
   irule generated_lineage_static_abort_prefix_reloc >>
   first_assum (irule_at (Pat `lineage_state _ _ _ _ _ _ _`)) >>
   first_assum (irule_at (Pat `dfs_block_state _ _ _ _ _ _ _`)) >>
