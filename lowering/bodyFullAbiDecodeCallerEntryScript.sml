@@ -5,6 +5,11 @@ Ancestors
   exprSimAbiDecodeResources exprSimAbiDecodeInputBound
   exprSimAbiDecodeChildBounds exprSimAbiDecodeMinimumLayout abiDecoderLayoutBounds
   representationCleanPtr exprLoweringProps abiArgsLabelBoundary
+  compileAllocaProvenance abiBuiltinDecodeHeader abiDecoderIndexInit
+  abiBuiltinLengthGuard emitHelperProps compileEnv
+  unitShapeDefs venomExecProps venomInst rich_list list
+  bodyInvSplit linkedRawUnitShape runtimeUnitShapeMods ctorDeployShapeMods
+  compileUnit vyperCompiler
 
 val owned_decoder_state = ``\st s G tn.
   alloca_history fn s /\ lo <= s.vs_alloca_next /\
@@ -52,6 +57,7 @@ val guarded_decoder_pre = ``\start finish dst src opc base_op hi d write_start s
   base_op = Lit 0w /\
   (?src_var hi_var off h ib isz.
      src = Var src_var /\ hi = Var hi_var /\
+     ~retpc_var fn src_var /\ ~retpc_var fn hi_var /\
      eval_operand src s = SOME (n2w off) /\ eval_operand hi s = SOME (n2w h) /\
      FLOOKUP G input = SOME (ib,isz) /\ FLOOKUP G src_var = SOME (ib,isz) /\
      0 < isz /\ ib <= off /\ off <= ib+isz /\ ib <= h /\ h <= ib+isz /\
@@ -68,7 +74,9 @@ val guarded_decoder_pre = ``\start finish dst src opc base_op hi d write_start s
   EVERY (\(aid,p,b,k,bytes). aid < start.cs_next_id /\
     (b+k <= write_start \/ write_start+size <= b)) live /\
   EVERY (\(a,bytes). a+LENGTH bytes <= write_start \/ write_start+size <= a) protected /\
-  (^owned_decoder_state) start s G tn``;
+  (^owned_decoder_state) start s G tn /\
+  (!bb. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb ==>
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb)``;
 
 val guarded_to_buf_entry = ``\dst src opc base_op hi info env sf ty tv live protected start finish s G tn d.
     abi_decoder_coherent ce env sf ty tv /\
@@ -151,6 +159,52 @@ val caller_guarded_root_entry = ``\ready finish ops t G' tn' env sf ty tv outsz 
     (n2w (b+32)) d outsz
     (abi_builtin_decode_output_site st min_size max_size)``;
 
+Theorem setup_addresses_not_retpc[local]:
+  abi_builtin_decode_setup data min_size max_size outsz st = (ops,ready) /\
+  fn_has_code st ready fn /\ retpc_shape_ok fn ==>
+  !x. FST (SND ops) = Var x \/ SND (SND ops) = Var x ==> ~retpc_var fn x
+Proof
+  strip_tac >> drule abi_builtin_decode_setup_trace >> strip_tac >>
+  `isPREFIX header_st.cs_current_insts ready.cs_current_insts` by
+    (drule abi_decode_alloc_buffer_inst_extends >> simp[inst_extends_def]) >>
+  qpat_x_assum `abi_builtin_decode_header _ _ _ _ = _` mp_tac >>
+  simp_tac bool_ss [abi_builtin_decode_header_def, comp_bind_def,
+    comp_ignore_bind_def, comp_return_def, LET_THM] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[] >>
+  rpt (pairarg_tac >> gvs[]) >>
+  imp_res_tac emitted_insts_emit_op >>
+  rename1 `abi_builtin_length_guard len min_size max_size end_st = ((),header_st)` >>
+  drule abi_builtin_length_guard_shape >> strip_tac >>
+  `!i. MEM i header_st.cs_current_insts ==> MEM i (fn_insts fn)` by
+    (rpt strip_tac >> irule fn_has_code_current_member >>
+     qexistsl_tac [`st`, `ready`] >> simp[] >>
+     metis_tac[IS_PREFIX_MEM]) >>
+  `!i x. MEM i header_st.cs_current_insts /\ MEM x i.inst_outputs /\
+    i.inst_opcode = ADD ==> ~retpc_var fn x` by
+    (rpt strip_tac >> fs[retpc_shape_ok_def] >> res_tac >> fs[]) >>
+  gvs[IS_PREFIX_APPEND] >>
+  rpt strip_tac >> gvs[] >>
+  first_x_assum irule >> simp[mk_inst_def, MEM_APPEND]
+QED
+
+Theorem abi_decode_caller_function_shape:
+  contract_inv mods exps ctx ce cx /\ MEM fn ctx.ctx_functions ==>
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\ retpc_shape_ok fn
+Proof
+  strip_tac >>
+  qpat_x_assum `contract_inv _ _ _ _ _`
+    (mp_tac o REWRITE_RULE [contract_inv_def]) >>
+  strip_tac >> rename1 `ctx = u.cu_context` >>
+  `lowering_context_ok u.cu_context /\ o1_source_unit_ok u` by
+    (Cases_on `cx.in_deploy` >> gvs[] >-
+       metis_tac[lower_vyper_deploy_unit_raw_shape_mods,
+         lowered_deploy_unit_source_shape_mods] >>
+     metis_tac[lower_vyper_runtime_unit_raw_shape_mods,
+       lowered_runtime_unit_source_shape_mods]) >>
+  fs[lowering_context_ok_def, fn_labels_def, o1_source_unit_ok_def,
+     unit_shape_ok_def, fn_shape_ok_def, EVERY_MEM]
+QED
+
 Theorem abi_decode_caller_guarded_entry:
   !finish.
   (^caller_setup_pre) data min_size max_size outsz st ready ops s G tn b data_var d /\
@@ -160,7 +214,8 @@ Theorem abi_decode_caller_guarded_entry:
   outsz = type_memory_size tv /\
   fn_has_code ready finish fn /\
   compile_abi_decode_to_buf (FST ops) (FST (SND ops)) MLOAD (Lit 0w)
-    (SND (SND ops)) (type_to_abi_dec_info ce.ce_struct_fields ce ty) ready = ((),finish) ==>
+    (SND (SND ops)) (type_to_abi_dec_info ce.ce_struct_fields ce ty) ready = ((),finish) /\
+  ALL_DISTINCT (MAP (\bb. bb.bb_label) fn.fn_blocks) /\ retpc_shape_ok fn ==>
   (^caller_guarded_root_entry) ready finish ops t G' tn' env ce.ce_struct_fields ty tv
     outsz b st min_size max_size s d
 Proof
@@ -189,6 +244,13 @@ Proof
      gvs[abiDecodePtrMemberFrameTheory.abi_decode_end_operand_def,
          ptrDisciplineTheory.op_prov_def]) >>
   rename1 `SND (SND ops) = Var hi` >>
+  `~retpc_var fn input /\ ~retpc_var fn hi` by
+    (drule setup_addresses_not_retpc >>
+     disch_then (qspecl_then [`fn`] mp_tac) >> simp[] >>
+     metis_tac[]) >>
+  `!bb. MEM bb fn.fn_blocks /\ bb.bb_label = t.vs_current_bb ==>
+    lookup_block t.vs_current_bb fn.fn_blocks = SOME bb` by
+    (rpt strip_tac >> irule venomExecPropsTheory.MEM_lookup_block >> simp[]) >>
   `!clamp. type_to_abi_dec_info ce.ce_struct_fields ce ty = DecPrimWord clamp ==>
     abi_member_head_size (vyper_to_abi_type env ty) <= LENGTH input_bytes` by
     (rpt strip_tac >>
