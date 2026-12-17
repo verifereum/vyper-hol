@@ -6,21 +6,13 @@ Ancestors
   abiBuiltinDecodeSetup abiBuiltinDecodeHeader abiEncoderChildContext
   loweringHalt fragExec fragGasPath fragGasOriginPtrLoop
 
-(* Export the allocation facts stated at the setup boundary. The allocation
-   theorem also frames hi relative to its intermediate header witnesses. *)
+(* Export the allocation facts stated at the setup boundary. *)
 val (alloc_pre, alloc_post) =
   dest_imp (#2 (strip_forall (concl abi_decode_caller_allocation_joint)));
 val setup_pre = #1 (dest_conj alloc_pre);
 val (alloc_witnesses, alloc_core) = strip_exists alloc_post;
-val alloc_success = rhs (concl (DEPTH_CONV BETA_CONV
+val success = rhs (concl (DEPTH_CONV BETA_CONV
   (#2 (dest_conj (#2 (dest_conj alloc_core))))));
-val (ptrs, alloc_facts) = strip_exists alloc_success;
-val header_vars = List.filter
-  (fn v => mem (#1 (dest_var v)) ["inputs", "Gh", "tnh"])
-  (free_vars alloc_pre);
-val success = list_mk_exists (ptrs, list_mk_conj
-  (List.filter (fn fact => not (List.exists (fn v => free_in v fact) header_vars))
-    (strip_conj alloc_facts)));
 val t = hd alloc_witnesses;
 val (g, tn') = (List.nth (alloc_witnesses,1), List.nth (alloc_witnesses,2));
 

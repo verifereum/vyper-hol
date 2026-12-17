@@ -177,6 +177,7 @@ Theorem abi_decode_caller_header_joint:
        abi_decoder_operand_live header_st.cs_next_var (SND (SND inputs)) /\
        eval_operand (SND (SND inputs)) u = SOME (n2w (b+32+LENGTH input_bytes)) /\
        abi_decode_end_operand Gh tnh (FST (SND inputs)) (SND (SND inputs)) /\
+       op_prov Gh (FST (SND inputs)) = op_prov G data /\
        u.vs_memory = s.vs_memory /\ u.vs_allocas = s.vs_allocas /\
        u.vs_alloca_next = s.vs_alloca_next /\
        state_frame u = state_frame (s with vs_inst_idx := u.vs_inst_idx) /\
@@ -283,6 +284,9 @@ Proof
     (disj1_tac >> qexists_tac `ret` >> first_assum ACCEPT_TAC) >>
   `abi_decode_end_operand Gh tnh (Var input) hi` by
     fs[abi_decode_end_operand_def] >>
+  `op_prov Gh (Var input) = op_prov G data` by
+    (qpat_assum `!op. abi_decoder_operand_live sb.cs_next_var op ==> _`
+       (qspec_then `Var input` mp_tac) >> simp[]) >>
   disj2_tac >> qexistsl_tac [`ret`, `input`] >>
   qpat_assum `?x. Var input = Var x /\ abi_decode_ptr_window Gh tnh ret x _ _`
     (assume_tac o SIMP_RULE (srw_ss()) []) >>
