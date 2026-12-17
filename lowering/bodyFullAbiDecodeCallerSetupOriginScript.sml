@@ -54,7 +54,7 @@ Proof
      FLOOKUP t.vs_allocas aid = SOME entry` by
     (rpt strip_tac >> drule gas_path_ptr_old_allocations >>
      disch_then (qspecl_then [`t`, `aid`, `entry`] mp_tac) >> simp[]) >>
-  qpat_x_assum `?output input. ~t.vs_halted /\ _`
+  qpat_x_assum `?output input. op_prov _ (Var input) = _ /\ _`
     (qx_choose_then `output` (qx_choose_then `input` (assume_tac o List.last o CONJUNCTS))) >>
   irule abi_decode_input_origin_transport >>
   qexistsl_tac [`s`, `st`] >>

@@ -73,8 +73,9 @@ val caller_setup_pre = ``\data min_size max_size outsz st ready ops s G tn b dat
    FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) =
      SOME (d,outsz))``;
 
-val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G' tn' d.
+val caller_setup_success = ``\data st ready ops s G tn b min_size max_size outsz t G' tn' d.
   ?output input.
+    op_prov G' (Var input) = op_prov G data /\
     ~t.vs_halted /\ t.vs_current_bb = ready.cs_current_bb /\
     t.vs_inst_idx = LENGTH ready.cs_current_insts /\
     FST ops = Var output /\ FST (SND ops) = Var input /\
@@ -136,7 +137,7 @@ Theorem abi_decode_caller_allocation_joint:
     (!H:((bool # (256 word) # type_value) list # num list). V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
       (u,Gh,tnh) [] (OK t,G',tn')) /\
     (!obs. fn_has_code header_st ready obs ==> gas_path ctx obs u 0 (OK t)) /\
-    (^caller_setup_success) st ready ops s G tn b min_size max_size outsz t G' tn' d
+    (^caller_setup_success) data st ready ops s G tn b min_size max_size outsz t G' tn' d
 Proof
   CONV_TAC (DEPTH_CONV BETA_CONV) >> strip_tac >>
   drule abi_builtin_decode_header_shape >> strip_tac >>
@@ -381,6 +382,7 @@ Resume abi_decode_caller_allocation_joint[owned]:
      `G1 = _`, `tn1 = _`, `ready.cs_current_insts = _`,
      `u.vs_inst_idx = _`] >>
   qexistsl_tac [`out`, `input`] >>
+  conj_tac >- first_assum ACCEPT_TAC >>
   qpat_assum `w2n (n2w (b+32):256 word) = _`
     (fn th => pure_rewrite_tac[th]) >>
   simp[NoAsms, blockPrefixEquivTheory.lookup_var_set_inst_idx,

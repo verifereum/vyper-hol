@@ -619,7 +619,8 @@ Proof
         ([],[]) (es0 with outcomes := SOME vs.vs_outcomes).storage_trace` by
        simp[valid_horizon_def, regions_consistent_def, storage_locks_separated_def,
             storage_well_formed_on_def, storage_observations_ok_def,
-            storage_roots_fit_def, storage_trace_backends_well_formed_def] >>
+            storage_roots_fit_def, storage_trace_backends_well_formed_def,
+            storage_trace_regions_def, storage_trace_locks_def] >>
      `vs.vs_allocas = FEMPTY` by
        (qpat_assum `raw_variant _ vs _`
           (mp_tac o REWRITE_RULE [raw_variant_def, gas_variant_def]) >>

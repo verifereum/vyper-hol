@@ -150,8 +150,9 @@ val caller_setup_pre = ``\data min_size max_size outsz st ready ops s G tn b dat
    FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) =
      SOME (d,outsz))``;
 
-val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G' tn' d.
+val caller_setup_success = ``\data st ready ops s G tn b min_size max_size outsz t G' tn' d.
   ?output input.
+    op_prov G' (Var input) = op_prov G data /\
     ~t.vs_halted /\ t.vs_current_bb = ready.cs_current_bb /\
     t.vs_inst_idx = LENGTH ready.cs_current_insts /\
     FST ops = Var output /\ FST (SND ops) = Var input /\
@@ -212,13 +213,13 @@ val caller_setup_input_origin = ``\st b min_size max_size u.
   (^caller_input_origin) u (n2w (b+32):256 word)
     (abi_builtin_decode_output_site st min_size max_size)``;
 
-val caller_setup_post = ``\st ready ops s G tn b min_size max_size outsz d r G' tn'.
+val caller_setup_post = ``\data st ready ops s G tn b min_size max_size outsz d r G' tn'.
     (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (r,G',tn')) /\
     (!obs. fn_has_code st ready obs ==> gas_path ctx obs s 0 r) /\
     ((?u. r = Abort Revert_abort u) \/
      (?t. r = OK t /\ (^caller_setup_success)
-       st ready ops s G tn b min_size max_size outsz t G' tn' d /\
+       data st ready ops s G tn b min_size max_size outsz t G' tn' d /\
        (^caller_setup_input_origin) st b min_size max_size t))``;
 
 val caller_guarded_post = ``\start cut s G tn tv d r G' tn'.
@@ -245,7 +246,7 @@ val caller_full_setup_producer = boolSyntax.list_mk_forall o
   (fn tm => (free_vars tm,tm)) $ ``
   (^caller_setup_pre) data min_size max_size outsz st ready ops s G tn b data_var d /\
   (^caller_setup_input_origin) st b min_size max_size s ==>
-  ?r G' tn'. (^caller_setup_post) st ready ops s G tn b min_size max_size outsz d r G' tn'``;
+  ?r G' tn'. (^caller_setup_post) data st ready ops s G tn b min_size max_size outsz d r G' tn'``;
 
 val caller_full_guarded_producer = boolSyntax.list_mk_forall o
   (fn tm => (free_vars tm,tm)) $ ``
@@ -329,7 +330,7 @@ val caller_full_open_entry = ``\fn origin es0 es input_bytes V b data_var d ops 
     ((^caller_setup_pre) data min_size max_size cap start ready ops s G tn b data_var d /\
      (^caller_setup_input_origin) start b min_size max_size s) /\
     (!t Gs ts.
-      (^caller_setup_success) start ready ops s G tn b min_size max_size cap t Gs ts d /\
+      (^caller_setup_success) data start ready ops s G tn b min_size max_size cap t Gs ts d /\
       (^caller_setup_input_origin) start b min_size max_size t ==>
       (^caller_guarded_root_entry) ready final ops t Gs ts (get_tenv cx)
         ce.ce_struct_fields wty wtv cap b start min_size max_size s d /\
@@ -360,7 +361,7 @@ val caller_full_context = ``\exps ewhole info min_size max_size cap
 
 val caller_joint_posts = ``\fn origin es0 es input_bytes V wtv min_size max_size cap
                             b d ops ready r0 Gs ts r Gf tnf.
-  (^caller_setup_post) start ready ops s G tn b min_size max_size cap d r0 Gs ts /\
+  (^caller_setup_post) data start ready ops s G tn b min_size max_size cap d r0 Gs ts /\
   ((?a. r0 = Abort Revert_abort a /\ r = r0 /\ Gf = Gs /\ tnf = ts) \/
    (?u. r0 = OK u /\
      (\live protected input output input_word output_base output_cap output_id.
@@ -441,7 +442,7 @@ Proof
         simp_tac bool_ss [th, venomExecSemanticsTheory.exec_result_distinct])) >>
   qpat_assum `!t Gs ts. _ ==> _` (qspecl_then [`ready_state`, `Gs`, `ts`] mp_tac) >>
   (impl_tac >- (simp_tac pure_ss [GSYM CONJ_ASSOC] >>
-    qpat_assum `(?output input. ~ready_state.vs_halted /\ _) /\ _` ACCEPT_TAC)) >>
+    qpat_assum `(?output input. op_prov _ (Var input) = _ /\ _) /\ _` ACCEPT_TAC)) >>
   disch_then (mk_asm "guarded_entry") >>
   qpat_x_assum `(?t u. r0 = OK t /\ _) \/ _` mp_tac >>
   qpat_assum `r0 = OK ready_state` (fn th =>
@@ -635,8 +636,11 @@ Proof
                        start.cs_current_bb = final.cs_current_bb`
             (CONJUNCTS_THEN assume_tac) >>
           rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-          conj_tac >- (qexists `exps` >> first_assum ACCEPT_TAC) >>
-          qexistsl [`ann`,`data`,`data_var`,`e`,`env`,`n`,`out`] >>
+          conj_tac >- (qexists_tac `out` >> simp[]) >>
+          rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+          conj_tac >- (qexists_tac `exps` >> first_assum ACCEPT_TAC) >>
+          conj_tac >- (qexists_tac `data_var` >> simp[]) >>
+          qexistsl [`ann`,`e`,`env`,`n`] >>
           rpt conj_tac >> first_assum ACCEPT_TAC)
           >- (qx_gen_tac `r` >>
               DISCH_THEN (CONJUNCTS_THEN2 (mk_asm "B")
