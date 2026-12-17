@@ -14,36 +14,32 @@ Ancestors
   ptrSafeRun contextCodegenRel codegenRel memSafeRun arithmetic
 
 Theorem allocated_word_decode_phases[local]:
-  compile_abi_decode_to_buf (Var dst) pos MLOAD (Var src) hi
+  compile_abi_decode_to_buf (Var dst) (Var src) MLOAD (Lit 0w) hi
     (DecPrimWord clamp) sa = ((),sb) ==>
-  ?addr value c1 c2 c3.
-    emit_op ADD [Var src;pos] sa = (Var addr,c1) /\
-    emit_op MLOAD [Var addr] c1 = (Var value,c2) /\
+  ?value c2 c3.
+    emit_op MLOAD [Var src] sa = (Var value,c2) /\
     compile_abi_clamp_basetype (Var value) clamp c2 = ((),c3) /\
     emit_void MSTORE [Var dst;Var value] c3 = ((),sb) /\
-    cs_extends sa c1 /\ cs_extends c1 c2 /\
+    cs_extends sa c2 /\
     cs_extends c2 c3 /\ cs_extends c3 sb /\
-    sa.cs_next_var <= c1.cs_next_var /\ c1.cs_next_var <= c2.cs_next_var /\
+    sa.cs_next_var <= c2.cs_next_var /\
     c2.cs_next_var <= c3.cs_next_var /\
     not_fresh_at c2 value /\
-    emitted_insts sa sb = emitted_insts sa c1 ++ emitted_insts c1 c2 ++
+    emitted_insts sa sb = emitted_insts sa c2 ++
       emitted_insts c2 c3 ++ emitted_insts c3 sb
 Proof
   strip_tac >>
-  Cases_on `emit_op ADD [Var src;pos] sa` >>
-  rename1 `emit_op ADD [Var src;pos] sa = (addr,c1)` >>
-  Cases_on `emit_op MLOAD [addr] c1` >>
-  rename1 `emit_op MLOAD [addr] c1 = (value,c2)` >>
+  Cases_on `emit_op MLOAD [Var src] sa` >>
+  rename1 `emit_op MLOAD [Var src] sa = (value,c2)` >>
   Cases_on `compile_abi_clamp_basetype value clamp c2` >>
   rename1 `compile_abi_clamp_basetype value clamp c2 = (u,c3)` >>
   Cases_on `u` >>
   `emit_void MSTORE [Var dst;value] c3 = ((),sb)` by
     (qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
      simp[Once compile_abi_decode_to_buf_def, compile_abi_dec_addr_def,
-          compile_abi_decode_static_def, comp_bind_def, comp_ignore_bind_def]) >>
-  qpat_assum `emit_op ADD _ _ = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
+          compile_abi_decode_static_def, comp_bind_def, comp_ignore_bind_def, comp_return_def]) >>
   qpat_assum `emit_op MLOAD _ _ = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
-  `cs_extends sa c1 /\ cs_extends c1 c2` by
+  `cs_extends sa c2` by
     metis_tac[exprSimAccountsTheory.emit_op_extends_next_var] >>
   drule calldata_clamp_instructions >> strip_tac >>
   drule emit_void_extends >> strip_tac >>
@@ -54,39 +50,31 @@ Proof
     (qpat_assum `compile_abi_clamp_basetype _ _ _ = _`
        (mp_then Any (qspecl_then [`{}`,`UNIV`] mp_tac) abi_decode_clamp_scalar) >>
      simp[]) >>
-  `emitted_insts sa sb = emitted_insts sa c1 ++ emitted_insts c1 c2 ++
+  `emitted_insts sa sb = emitted_insts sa c2 ++
       emitted_insts c2 c3 ++ emitted_insts c3 sb` by
     (`emitted_insts c2 sb = emitted_insts c2 c3 ++ emitted_insts c3 sb` by
        (irule emitted_insts_append >> simp[]) >>
-     `emitted_insts c1 sb = emitted_insts c1 c2 ++ emitted_insts c2 sb` by
-       (irule emitted_insts_append >> simp[APPEND_ASSOC]) >>
-     `emitted_insts sa sb = emitted_insts sa c1 ++ emitted_insts c1 sb` by
+     `emitted_insts sa sb = emitted_insts sa c2 ++ emitted_insts c2 sb` by
        (irule emitted_insts_append >> simp[APPEND_ASSOC]) >> simp[]) >>
   gvs[not_fresh_at_def]
 QED
 
-(* The relative load leaves the destination and the source window intact.
-   Only the cursor is advanced for the following clamp. *)
-Theorem allocated_word_relative_load[local]:
-  emit_op ADD [Var src;pos] sa = (Var addr,c1) /\
-  emit_op MLOAD [Var addr] c1 = (Var value,c2) /\
+Theorem allocated_word_load[local]:
+  emit_op MLOAD [Var src] sa = (Var value,c2) /\
   abi_decode_ptr_window G tn s src a n /\
-  eval_operand pos s = SOME (n2w p) /\ op_taint tn pos = {} /\
-  p+32 <= n /\ w2n a+n <= s.vs_alloca_next /\
-  w2n a+p < dimword(:256) /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  32 <= n /\ w2n a+n <= s.vs_alloca_next /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   s.vs_inst_idx = LENGTH sa.cs_current_insts ==>
   ?r G2 tn2.
-    run_inst_seq (emitted_insts sa c1 ++ emitted_insts c1 c2) s = OK r /\
-    run_inst_seq_mem_ok (emitted_insts sa c1 ++ emitted_insts c1 c2) s /\
-    (!D. inst_seq_ptr D 0 ctx fn PG G tn
-      (emitted_insts sa c1 ++ emitted_insts c1 c2) s G2 tn2) /\
+    run_inst_seq (emitted_insts sa c2) s = OK r /\
+    run_inst_seq_mem_ok (emitted_insts sa c2) s /\
+    (!D. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa c2) s G2 tn2) /\
     r.vs_inst_idx = s.vs_inst_idx /\ r.vs_halted = s.vs_halted /\
     r.vs_current_bb = s.vs_current_bb /\ c2.cs_current_bb = sa.cs_current_bb /\
-    LENGTH c2.cs_current_insts = s.vs_inst_idx +
-      LENGTH (emitted_insts sa c1 ++ emitted_insts c1 c2) /\
+    LENGTH c2.cs_current_insts = s.vs_inst_idx + LENGTH (emitted_insts sa c2) /\
     r.vs_memory = s.vs_memory /\ r.vs_allocas = s.vs_allocas /\
     r.vs_alloca_next = s.vs_alloca_next /\
-    lookup_var value r = SOME (mload (w2n a+p) s) /\
+    lookup_var value r = SOME (mload (w2n a) s) /\
     op_taint tn2 (Var value) = {} /\ op_prov G2 (Var value) = NONE /\
     tn2.t_mem = tn.t_mem /\ tn2.t_stor = tn.t_stor /\
     tn2.t_trans = tn.t_trans /\ tn2.t_imm = tn.t_imm /\
@@ -94,99 +82,55 @@ Theorem allocated_word_relative_load[local]:
       FLOOKUP G2 x = FLOOKUP G x /\ op_taint tn2 (Var x) = op_taint tn (Var x)) /\
     (ctx_has_dalloca ctx ==> allocas_below_fmp r)
 Proof
+  strip_tac >> fs[abi_decode_ptr_window_def] >>
+  `ptr_covers G tn src s 32 /\
+   (!i. w2n a <= i /\ i < w2n a+32 ==> i NOTIN tn.t_mem)` by
+    (conj_tac >- metis_tac[ptr_covers_mono] >>
+     rpt strip_tac >> qpat_assum `!i. _ ==> i NOTIN tn.t_mem` (qspec_then `i` mp_tac) >>
+     impl_tac >- decide_tac >> simp[]) >>
+  drule_all (Q.INST [`D` |-> `<|d_stor := K (K {}); d_trans := K (K {});
+       d_imm := K {}; d_ret := K {}|>`] logInstSeqPtrTheory.emit_mload_clean_seq_ptr) >>
+  disch_then (qspecl_then [`fn`, `PG`]
+    (qx_choosel_then [`G2`, `tn2`, `r`] strip_assume_tac)) >>
+  drule emit_op_same_blocks >> strip_tac >>
+  drule emitted_insts_emit_op >> strip_tac >>
+  qabbrev_tac `i = mk_inst sa.cs_next_id MLOAD [Var src] [value]` >>
+  `step_inst_base i s = OK (update_var value (mload (w2n a) s) s)` by
+    simp[Abbr `i`, mk_inst_def, step_inst_base_opcode_eqs, exec_read1_def, eval_operand_def] >>
+  `emitted_insts sa c2 = [i]` by fs[Abbr `i`] >>
+  `r = update_var value (mload (w2n a) s) s` by
+    (qpat_assum `step_inst_base i s = _` (fn step =>
+       qpat_assum `emitted_insts sa c2 = [i]` (fn code =>
+         qpat_assum `run_inst_seq (emitted_insts sa c2) s = OK r`
+           (mp_tac o REWRITE_RULE [code, run_inst_seq_def, step]))) >>
+     simp[]) >>
+  `!D. inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa c2) s G2 tn2` by
+    (gen_tac >> irule instSeqPtrLoTheory.inst_seq_ptr_zero_to_lo >>
+     simp[allocas_from_def, IgnAsm `emitted_insts sa c2 = _`] >>
+     qexists_tac `<|d_stor := K (K {}); d_trans := K (K {}); d_imm := K {}; d_ret := K {}|>` >>
+     asm_rewrite_tac [] >> simp[]) >>
+  `tn2.t_imm = tn.t_imm` by
+    (qpat_assum `step_inst_base i s = _` (fn step =>
+       qpat_assum `emitted_insts sa c2 = [i]` (fn code =>
+         qpat_assum `inst_seq_ptr _ 0 _ _ _ _ _ _ _ _ _`
+           (mp_tac o REWRITE_RULE [code, inst_seq_ptr_def, step]))) >>
+     simp[Abbr `i`, mk_inst_def, step_taint_def, imm_taint_def,
+          adopt_reset_def, update_var_def]) >>
+  `c2.cs_current_bb = sa.cs_current_bb` by fs[same_blocks_def] >>
+  `run_inst_seq_mem_ok (emitted_insts sa c2) s` by
+    (qpat_assum `step_inst_base i s = _` (fn step =>
+       qpat_assum `emitted_insts sa c2 = [i]` (fn code =>
+         REWRITE_TAC [code, run_inst_seq_mem_ok_def, step])) >>
+     simp[Abbr `i`, mk_inst_def, inst_mem_below_frontier_def,
+          source_memory_read_ranges_def, source_memory_write_ranges_def,
+          inst_dload_in_section_other, eval_operand_def] >> decide_tac) >>
+  qexistsl_tac [`r`,`G2`,`tn2`] >>
+  asm_rewrite_tac [] >>
+  fs[update_var_def, allocas_below_fmp_def] >>
   strip_tac >>
-  qhdtm_assum `abi_decode_ptr_window`
-    (map_every assume_tac o CONJUNCTS o REWRITE_RULE [abi_decode_ptr_window_def]) >>
-  qpat_assum `emit_op ADD _ _ = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
-  qpat_assum `emit_op MLOAD _ _ = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
-  `!x. not_fresh_at sa x ==> x <> addr /\ x <> value` by
-    (rpt strip_tac >> gvs[not_fresh_at_def]) >>
-  `c2.cs_current_bb = sa.cs_current_bb` by
-    metis_tac[emit_op_same_blocks, same_blocks_def] >>
-  qabbrev_tac `i = mk_inst sa.cs_next_id ADD [Var src;pos] [addr]` >>
-  qabbrev_tac `j = mk_inst c1.cs_next_id MLOAD [Var addr] [value]` >>
-  qabbrev_tac `w = a + (n2w p:256 word)` >>
-  `p < dimword(:256)` by decide_tac >>
-  `w2n w = w2n a+p` by simp[Abbr `w`, w2n_add_2, w2n_n2w, LESS_MOD] >>
-  qabbrev_tac `u = update_var addr w s` >>
-  `step_inst_base i s = OK u` by
-    simp[Abbr `i`, Abbr `u`, Abbr `w`, step_inst_base_opcode_eqs, mk_inst_def,
-         exec_pure2_def, eval_operand_def] >>
-  qabbrev_tac `G1 = step_prov PG G i u` >>
-  qabbrev_tac `tn1 = step_taint i s u tn` >>
-  `?b cap. FLOOKUP G src = SOME (b,cap)` by fs[ptr_covers_def] >>
-  `FLOOKUP G1 addr = FLOOKUP G src` by
-    simp[Abbr `G1`, Abbr `i`, step_prov_def, out_prov_def, first_prov_def,
-         op_prov_def, set_prov_def, mk_inst_def, FLOOKUP_UPDATE] >>
-  `lookup_var addr u = SOME w` by simp[Abbr `u`, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
-  `op_taint tn (Var src) = {}` by fs[ptr_covers_def] >>
-  `op_taint tn1 (Var addr) = {} /\ tn1.t_mem = tn.t_mem /\
-   tn1.t_stor = tn.t_stor /\ tn1.t_trans = tn.t_trans /\
-   (!x. x <> addr ==> FLOOKUP G1 x = FLOOKUP G x /\
-      op_taint tn1 (Var x) = op_taint tn (Var x))` by
-    simp[Abbr `G1`, Abbr `tn1`, Abbr `i`, Abbr `u`, copy_len_binop_ghost_frame] >>
-  `tn1.t_imm = tn.t_imm` by
-    simp[Abbr `tn1`, Abbr `i`, step_taint_def, set_var_taint_def,
-         adopt_reset_def, imm_taint_def, mk_inst_def] >>
-  `ptr_covers G tn src s (p+32)` by (irule ptr_covers_mono >> metis_tac[]) >>
-  `ptr_covers G1 tn1 addr u 32` by
-    (irule ptr_covers_offset_transport >> metis_tac[]) >>
-  `!k. w2n w <= k /\ k < w2n w+32 ==> k NOTIN tn1.t_mem` by
-    (simp[] >> rpt strip_tac >> first_x_assum irule >> decide_tac) >>
-  qabbrev_tac `r = update_var value (mload (w2n w) u) u` >>
-  `step_inst_base j u = OK r` by
-    (simp[Abbr `j`, Abbr `r`, step_inst_base_opcode_eqs, mk_inst_def,
-          exec_read1_def, eval_operand_def] >> gvs[]) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp u` by
-    (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s` mp_tac >>
-     simp[Abbr `u`, update_var_def, allocas_below_fmp_def]) >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp r` by
-    (qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp u` mp_tac >>
-     simp[Abbr `r`, update_var_def, allocas_below_fmp_def]) >>
-  qabbrev_tac `G2 = step_prov PG G1 j r` >>
-  qabbrev_tac `tn2 = step_taint j u r tn1` >>
-  `op_taint tn2 (Var value) = {} /\ op_prov G2 (Var value) = NONE /\
-   r.vs_memory = u.vs_memory /\ r.vs_call_ctx = u.vs_call_ctx /\
-   r.vs_allocas = u.vs_allocas /\ tn2.t_mem = tn1.t_mem /\
-   tn2.t_stor = tn1.t_stor /\ tn2.t_trans = tn1.t_trans /\ tn2.t_imm = tn1.t_imm /\
-   (!x. x <> value ==> lookup_var x r = lookup_var x u /\
-      FLOOKUP G2 x = FLOOKUP G1 x /\ op_taint tn2 (Var x) = op_taint tn1 (Var x))` by
-    (irule setup_mload_ghost >>
-     qexistsl [`PG`,`w`,`c1.cs_next_id`,`addr`] >>
-     simp[Abbr `G2`, Abbr `tn2`, Abbr `j`, Abbr `r`]) >>
-  `run_inst_seq (emitted_insts sa c1) s = OK u` by
-    (unabbrev_all_tac >> gvs[run_inst_seq_def]) >>
-  qexistsl [`r`,`G2`,`tn2`] >>
-  conj_tac >- (unabbrev_all_tac >> gvs[run_inst_seq_def]) >>
-  conj_tac >-
-    (`run_inst_seq_mem_ok (emitted_insts sa c1) s` by
-       (irule emit_op_mem_ok >> goal_assum (drule_at Any) >>
-        simp[inst_mem_below_frontier_def, inst_dload_in_section_def, mk_inst_def,
-             source_memory_read_ranges_def, source_memory_write_ranges_def]) >>
-     `run_inst_seq_mem_ok (emitted_insts c1 c2) u` by
-       (irule emit_mload_mem_ok >> goal_assum (drule_at Any) >>
-        qexists `w` >> simp[eval_operand_def] >>
-        fs[Abbr `u`, update_var_def] >> decide_tac) >>
-     irule bodyLiteralBufferMemoryTheory.run_inst_seq_mem_ok_append_run >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     qexists `u` >> conj_tac >> first_assum ACCEPT_TAC) >>
-  conj_tac >-
-    (gen_tac >> irule inst_seq_ptr_append_run >>
-     conj_tac >- simp[mk_inst_def, is_terminator_def] >>
-     qexistsl [`G1`,`u`,`tn1`] >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     `!k. step_inst_base j (u with vs_inst_idx := k) = OK (r with vs_inst_idx := k)` by
-       (gen_tac >> `~is_terminator j.inst_opcode` by simp[Abbr `j`, mk_inst_def, is_terminator_def] >>
-        simp[step_inst_inst_idx_indep, exec_result_map_def]) >>
-     unabbrev_all_tac >> gvs[inst_seq_ptr_def] >>
-     conj_tac >- (irule ptr_inst_ok_copy_len_binop >> simp[]) >>
-     irule ptr_inst_ok_mload >> simp[]) >>
-  simp[Abbr `r`, Abbr `u`, lookup_var_update_var, ssaOperandFrameTheory.mload_update_var,
-       mload_def, update_var_def, FUPDATE_LIST_THM, FLOOKUP_UPDATE, ADD_ASSOC] >>
-  rpt strip_tac >> res_tac >> gvs[]
+  qpat_assum `ctx_has_dalloca ctx ==> _` (mp_tac o UNDISCH) >> simp[]
 QED
 
-(* Transport the successful raw clamp cut to the cursor of the pointer run. *)
 Theorem allocated_word_clamp_cut[local]:
   compile_abi_clamp_basetype (Var value) clamp c2 = ((),c3) /\
   lookup_var value r = SOME w /\ op_taint tn2 (Var value) = {} /\
@@ -294,12 +238,11 @@ Proof
 QED
 
 Theorem abi_decode_allocated_word_success_joint:
-  compile_abi_decode_to_buf (Var dst) pos MLOAD (Var src) hi
+  compile_abi_decode_to_buf (Var dst) (Var src) MLOAD (Lit 0w) hi
     (DecPrimWord clamp) sa = ((),sb) /\
   run_inst_seq (emitted_insts sa sb) s = OK t /\
   abi_decode_ptr_window G tn s src a n /\
-  eval_operand pos s = SOME (n2w p) /\ op_taint tn pos = {} /\
-  p+32 <= n /\ w2n a+n <= s.vs_alloca_next /\ w2n a+p < dimword(:256) /\
+  32 <= n /\ w2n a+n <= s.vs_alloca_next /\
   lookup_var dst s = SOME dw /\ ptr_covers G tn dst s 32 /\
   w2n dw+32 <= s.vs_alloca_next /\ not_fresh_at sa dst /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ allocas_from lo s /\ fn_has_code sa sb fn /\
@@ -314,9 +257,9 @@ Theorem abi_decode_allocated_word_success_joint:
       FLOOKUP H x = FLOOKUP G x /\ op_taint tf (Var x) = op_taint tn (Var x))
 Proof
   strip_tac >> drule allocated_word_decode_phases >> strip_tac >>
-  drule_all allocated_word_relative_load >>
+  drule_all allocated_word_load >>
   disch_then (qspecl_then [`fn`,`PG`] strip_assume_tac) >>
-  qabbrev_tac `pre = emitted_insts sa c1 ++ emitted_insts c1 c2` >>
+  qabbrev_tac `pre = emitted_insts sa c2` >>
   qabbrev_tac `cl = emitted_insts c2 c3` >>
   qabbrev_tac `post = emitted_insts c3 sb` >>
   `emitted_insts sa sb = pre ++ (cl ++ post)` by simp[Abbr `pre`,Abbr `cl`,Abbr `post`,APPEND_ASSOC] >>
@@ -334,7 +277,7 @@ Proof
   drule_all allocated_word_clamp_cut >> disch_then (qspec_then `PG` strip_assume_tac) >>
   `!x. not_fresh_at sa x ==> not_fresh_at c2 x` by
     metis_tac[freshWritesTheory.not_fresh_at_mono, LESS_EQ_TRANS] >>
-  `lookup_var dst u = SOME dw /\ lookup_var value u = SOME (mload (w2n a+p) s)` by
+  `lookup_var dst u = SOME dw /\ lookup_var value u = SOME (mload (w2n a) s)` by
     (conj_tac >> first_x_assum irule >> metis_tac[]) >>
   `ptr_covers G3 tn3 dst u 32` by
     (irule ptr_covers_frame >> qexistsl [`G`,`s`,`tn`] >> simp[] >> metis_tac[]) >>
@@ -345,11 +288,10 @@ Proof
   drule_all allocated_word_store_cut >> disch_then (qspecl_then [`fn`,`PG`] strip_assume_tac) >>
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
                 i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS)
-     (emitted_insts sa c1 ++ emitted_insts c1 c2)` by
-    (qpat_assum `emit_op ADD _ _ = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
-     qpat_assum `emit_op MLOAD _ _ = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
+     (emitted_insts sa c2)` by
+     (qpat_assum `emit_op MLOAD _ _ = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
      simp[mk_inst_def, is_terminator_def]) >>
-  qabbrev_tac `pre = emitted_insts sa c1 ++ emitted_insts c1 c2` >>
+  qabbrev_tac `pre = emitted_insts sa c2` >>
   qabbrev_tac `cl = emitted_insts c2 c3` >>
   qabbrev_tac `post = emitted_insts c3 sb` >>
   qabbrev_tac `tf = tn3 with t_mem := tn3.t_mem DIFF {i | w2n dw <= i /\ i < w2n dw + 32}` >>
@@ -380,7 +322,6 @@ Proof
     (drule emitted_insts_emit_void >> strip_tac >>
      drule emit_void_same_blocks >> strip_tac >>
      drule calldata_clamp_instructions >> strip_tac >>
-     qpat_assum `emit_op ADD _ _ = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
      qpat_assum `emit_op MLOAD _ _ = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
      fs[same_blocks_def, Abbr `pre`, Abbr `cl`, Abbr `post`, APPEND_ASSOC]) >>
   `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
@@ -392,8 +333,7 @@ Proof
                i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts sa sb)` by simp[] >>
   `EVERY (\i. i.inst_opcode <> DALLOCA) (pre ++ (cl ++ post))` by
     (simp[EVERY_APPEND] >> conj_tac >-
-       (qpat_assum `emit_op ADD _ _ = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
-        qpat_assum `emit_op MLOAD _ _ = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
+        (qpat_assum `emit_op MLOAD _ _ = _` (mp_then Any strip_assume_tac emitted_insts_emit_op) >>
         simp[Abbr `pre`, mk_inst_def]) >>
      conj_tac >-
        (simp[Abbr `cl`] >> drule calldata_clamp_instructions >> rpt strip_tac >>

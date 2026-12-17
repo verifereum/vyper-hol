@@ -1,7 +1,7 @@
 Theory abiReturnPrefixTransport
 Ancestors
   instIdxIndep
-  abiReturnSize abiReturnReject abiMalformedRecursiveInterface
+  abiReturnSize abiMalformedRecursiveInterface
   abiMalformedPruneState abiDecoderReentry freshWrites
   exprLoweringProps builtinSimple emitHelperProps exprLowering emitHelper
   compileEnv loweringStateRelDefs venomExecSemantics venomState venomInst finite_map words list rich_list
@@ -67,52 +67,45 @@ Proof
 QED
 
 Theorem abi_return_prefix_transport:
-  compile_return_value_decode lo cap a = (hi,b) /\ fresh_vars_wrt a s /\
-  lo < dimword (:256) /\ cap < dimword (:256) /\ s.vs_returndata = bs /\
-  LENGTH bs < dimword (:256) /\ lo <= LENGTH bs /\
-  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
-  abi_return_decode_ready H ctx func cenv cx es a sites dstid live base_op dst
-    B cap bs d n s ==>
-  ?u. run_inst_seq (emitted_insts a b) s = OK u /\ fresh_vars_wrt b u /\
-    abi_malformed_entry H ctx func cenv cx es b sites dstid live base_op hi
-      (Lit 0w) dst B (LENGTH (TAKE cap bs)) (TAKE cap bs) 0 d n
-      (u with vs_inst_idx := LENGTH b.cs_current_insts) /\
-    (?vars. u = s with vs_vars := vars)
+  abi_return_decode_ready H ctx func cenv cx es a sites dstid live src dst
+    B cap bs d n s /\
+  a.cs_next_var <= b.cs_next_var /\
+  u = (s with vs_vars := u.vs_vars) with vs_inst_idx := j /\
+  (!x. not_fresh_at a x ==> lookup_var x u = lookup_var x s) ==>
+  abi_return_decode_ready H ctx func cenv cx es b sites dstid live src dst
+    B cap bs d n u
 Proof
-  strip_tac >>
-  `LENGTH s.vs_returndata < dimword (:256)` by simp[] >>
-  drule_all abi_return_size_run >> simp[] >>
-  disch_then (qx_choose_then `u` strip_assume_tac) >>
-  drule abi_return_size_reserved >>
-  disch_then (qspecl_then [`u`, `s`] mp_tac) >> simp[] >>
-  disch_then assume_tac >>
-  drule abi_return_size_outputs >> strip_tac >>
-  `a.cs_next_var <= b.cs_next_var` by
-    (mp_tac (Q.SPECL [`lo`, `cap`, `a`] ci_mono_compile_return_value_decode) >>
-     simp[ci_mono_def]) >>
-  fs[abi_return_decode_ready_def] >>
+  simp_tac bool_ss [abi_return_decode_ready_def, EVERY_DEF] >> strip_tac >>
   `stmt_state_rel H ctx func cenv cx es u` by
-    (qpat_assum `u = s with vs_vars := _` SUBST1_TAC >>
-     irule abi_malformed_reserved_vars_state >>
-     reverse conj_tac >- simp[] >> qexists_tac `a` >> simp[]) >>
-  `local_ptrs_reserved cenv b` by
-    (irule local_ptrs_reserved_next_var >> goal_assum (drule_at Any) >> simp[]) >>
-  `abi_decoder_operand_live b.cs_next_var base_op /\
-   abi_decoder_operand_live b.cs_next_var dst` by
-    metis_tac[abi_decoder_operand_live_mono] >>
-  `abi_decoder_operand_live b.cs_next_var hi` by
-    (irule abi_decoder_operand_live_fresh >> goal_assum (drule_at Any) >>
-     goal_assum (drule_at Any)) >>
-  reverse conj_tac >- (qexists_tac `vars` >> simp[]) >>
-  pure_rewrite_tac[abi_malformed_entry_def] >>
-  `s with <|vs_vars := vars; vs_inst_idx := LENGTH b.cs_current_insts|> =
-   u with vs_inst_idx := LENGTH b.cs_current_insts` by simp[] >>
-  pop_assum SUBST1_TAC >>
-  simp[stmt_state_rel_inst_idx,
-       instIdxIndepTheory.eval_op_inst_idx,
-       abi_decoder_operand_live_def, eval_operand_def] >>
-  fs[abi_malformed_allocated_window_def, abi_malformed_destination_def] >>
-  simp[LENGTH_TAKE, arithmeticTheory.MIN_COMM] >>
-  conj_tac >- (qexistsl_tac [`inst`, `q`] >> simp[]) >>
-  simp[LENGTH_TAKE_EQ, arithmeticTheory.MIN_DEF]
+    (qpat_assum `u = _` (fn th => CONV_TAC (RAND_CONV (ONCE_REWRITE_CONV [th]))) >>
+     simp[stmt_state_rel_inst_idx] >>
+     irule abi_malformed_reserved_vars_state >> simp[] >> qexists_tac `a` >>
+     simp[GSYM lookup_var_def] >>
+     qpat_assum `u = _` (fn th => first_x_assum (mp_tac o ONCE_REWRITE_RULE [th])) >>
+     simp[lookup_var_def]) >>
+  `u.vs_allocas = s.vs_allocas /\ u.vs_memory = s.vs_memory /\
+   u.vs_labels = s.vs_labels` by
+    (qpat_assum `u = _` (fn th => once_rewrite_tac [th]) >> simp[]) >>
+  `eval_operand src u = SOME (n2w B) /\ eval_operand dst u = SOME (n2w d)` by
+    (Cases_on `src` >> Cases_on `dst` >>
+     fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, GSYM not_fresh_at_def,
+        eval_operand_def, EVERY_DEF] >> metis_tac[]) >>
+  `abi_malformed_allocated_window live B (LENGTH (TAKE cap bs)) (TAKE cap bs) u` by
+    fs[abi_malformed_allocated_window_def] >>
+  `abi_malformed_destination func cenv es.scopes dstid d n u` by
+    (fs[abi_malformed_destination_def] >> qexistsl_tac [`inst`, `q`] >> simp[]) >>
+  simp[] >> metis_tac[local_ptrs_reserved_next_var, abi_decoder_operand_live_mono]
+QED
+
+Theorem abi_return_end_entry:
+  abi_return_decode_ready H ctx func cenv cx es st sites dstid live src dst
+    B cap bs d n s /\
+  hi <> Lit 0w /\ abi_decoder_operand_live st.cs_next_var hi /\
+  eval_operand hi s = SOME (n2w (B+LENGTH (TAKE cap bs))) /\
+  ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func ==>
+  abi_malformed_entry H ctx func cenv cx es st sites dstid live
+    (Lit 0w) hi src dst B (LENGTH (TAKE cap bs)) (TAKE cap bs) 0 d n s
+Proof
+  simp[abi_return_decode_ready_def, abi_malformed_entry_def,
+       abi_decoder_operand_live_def]
 QED

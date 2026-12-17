@@ -300,7 +300,7 @@ Theorem abi_malformed_static_setup_entry:
     base_op hi src dst B L xs p d outsz s /\
   eval_operand ip s = SOME ipw /\ mload (w2n ipw) s = n2w j /\
   abi_decoder_operand_live st.cs_next_var ip /\
-  p + 32 + j * abi_sz < dimword (:256) /\
+  p + 32 + j * abi_sz <= L /\
   d + 32 + j * mem_sz + childsz <= d + outsz /\
   en.cs_next_var <= limit_st.cs_next_var /\ fresh_vars_wrt limit_st s ==>
   ?t. run_inst_seq (emitted_insts st en) s = OK t /\
@@ -312,7 +312,7 @@ Theorem abi_malformed_static_setup_entry:
     eval_operand ip t = SOME ipw /\ fresh_vars_wrt limit_st t
 Proof
   strip_tac >>
-  `eval_operand src s = SOME (n2w p) /\ eval_operand dst s = SOME (n2w d) /\
+  `eval_operand src s = SOME (n2w (B+p)) /\ eval_operand dst s = SOME (n2w d) /\
    abi_decoder_operand_live st.cs_next_var src /\
    abi_decoder_operand_live st.cs_next_var dst` by fs[abi_malformed_entry_def] >>
   drule_all abi_decode_static_element_setup_reentry >> strip_tac >>
@@ -329,9 +329,11 @@ Proof
     (fs[abi_malformed_entry_def] >> decide_tac) >>
   `abi_decoder_operand_live en.cs_next_var base_op /\
    abi_decoder_operand_live en.cs_next_var hi` by
-    (fs[abi_malformed_entry_def] >> conj_tac >>
-     irule abi_decoder_operand_live_mono >>
-     qexists_tac `st.cs_next_var` >> simp[]) >>
+    (fs[abi_malformed_entry_def] >>
+     `abi_decoder_operand_live en.cs_next_var (Lit 0w)` by simp[abi_decoder_operand_live_def] >>
+     simp[] >> metis_tac[abi_decoder_operand_live_mono]) >>
+  `eval_operand (FST (SND ops)) t = SOME (n2w (B+(p+32+j*abi_sz)))` by
+    fs[GSYM arithmeticTheory.ADD_ASSOC] >>
   qexists_tac `t` >> simp[] >>
   irule abi_malformed_child_entry >> simp[] >>
   goal_assum (drule_at Any) >> simp[] >>
@@ -417,15 +419,16 @@ Theorem abi_malformed_dynamic_setup_entry:
     eval_operand ip t = SOME ipw /\ fresh_vars_wrt limit_st t)
 Proof
   strip_tac >>
-  `eval_operand src s = SOME (n2w p) /\ eval_operand dst s = SOME (n2w d) /\
-   eval_operand base_op s = SOME (n2w B) /\ eval_operand hi s = SOME (n2w L) /\
+  `eval_operand src s = SOME (n2w (B+p)) /\ eval_operand dst s = SOME (n2w d) /\
+   base_op = Lit 0w /\ eval_operand hi s = SOME (n2w (B+L)) /\
    hi <> Lit 0w /\ B + L < dimword (:256) /\
    mem_bytes_at B L (abi_decode_source MLOAD s) = xs /\
    EVERY (abi_decoder_operand_live st.cs_next_var) [base_op;hi;src;dst]` by
     fs[abi_malformed_entry_def, abi_malformed_allocated_window_def, abi_decode_source_def] >>
-  `abi_decode_load MLOAD (n2w (B + (p + 32 + j * abi_sz)):bytes32) s = n2w off /\
+  `eval_operand base_op s = SOME (0w:bytes32)` by simp[eval_operand_def] >>
+  `abi_decode_load MLOAD (n2w (B+p+32+j*abi_sz):bytes32) s = n2w off /\
    off < dimword (:256)` by
-    (asm_rewrite_tac[] >> irule abi_checked_offset_load >>
+    (asm_rewrite_tac[GSYM arithmeticTheory.ADD_ASSOC] >> irule abi_checked_offset_load >>
      qexists_tac `L` >> simp[]) >>
   drule_all abi_decode_dynamic_element_setup_split >> strip_tac >>
   drule abi_decode_array_source_setup_split >> strip_tac >>
@@ -440,16 +443,17 @@ Proof
   rename1 `run_inst_seq (emitted_insts st c1') s = OK s1` >>
   `EVERY (abi_decoder_operand_live c1'.cs_next_var)
      [base_op;SND (SND head_ops);FST (SND head_ops);hi]` by
-    (simp[] >> conj_tac >> irule abi_decoder_operand_live_mono >>
-     qexists_tac `st.cs_next_var` >> fs[]) >>
-  `eval_operand base_op s1 = SOME (n2w B) /\
-   eval_operand hi s1 = SOME (n2w L) /\
-   abi_decode_load MLOAD (n2w (B + (p + 32 + j * abi_sz)):bytes32) s1 = n2w off` by
+    (`abi_decoder_operand_live c1'.cs_next_var hi` by
+       (irule abi_decoder_operand_live_mono >> qexists_tac `st.cs_next_var` >> fs[]) >>
+     simp[abi_decoder_operand_live_def]) >>
+  `eval_operand base_op s1 = SOME (0w:bytes32) /\
+   eval_operand hi s1 = SOME (n2w (B+L)) /\
+   abi_decode_load MLOAD (n2w (B+p+32+j*abi_sz):bytes32) s1 = n2w off` by
     (drule abi_decoder_address_frame_load >> strip_tac >>
      conj_tac >- (fs[abi_decoder_address_frame_def] >> metis_tac[]) >>
      conj_tac >- (fs[abi_decoder_address_frame_def] >> metis_tac[]) >>
      asm_rewrite_tac[]) >>
-  `p + 32 < dimword (:256)` by decide_tac >>
+  `B+p+32 < dimword (:256)` by decide_tac >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   `inst_extends c1' c1` by (drule abi_malformed_array_pointer_extends >> simp[]) >>
   `inst_extends c1 en` by
@@ -457,23 +461,51 @@ Proof
      simp[abi_decode_indexed_address_def, comp_bind_def] >>
      rpt (pairarg_tac >> gvs[]) >> strip_tac >> gvs[comp_return_def] >>
      imp_res_tac inst_extends_emit_op >> metis_tac[inst_extends_trans]) >>
-  drule_all abi_malformed_array_pointer_total_reentry >> strip_tac
+  mp_tac (Q.INST [`opc` |-> `MLOAD`, `B` |-> `0`,
+    `pos` |-> `B+p+32+j*abi_sz`, `data_base` |-> `B+p+32`,
+    `h` |-> `n2w (B+L):bytes32`, `child_off` |-> `off`,
+    `base_op` |-> `base_op:operand`, `hi` |-> `hi:operand`,
+    `elem_src` |-> `SND (SND (head_ops:operand # operand # operand))`,
+    `src_data` |-> `FST (SND (head_ops:operand # operand # operand))`,
+    `sz` |-> `abi_sz`, `st` |-> `c1'`, `en` |-> `c1`,
+    `child_op` |-> `SND (src_ops:operand # operand)`, `limit_st` |-> `limit_st:compile_state`,
+    `s` |-> `s1`] abi_malformed_array_pointer_total_reentry) >>
+  impl_tac >- fs[GSYM ADD_ASSOC] >>
+  strip_tac
   >- (disj1_tac >>
       `run_inst_seq (emitted_insts st c1) s = Abort Revert_abort t` by
         (drule_all run_inst_seq_emit_extend >> simp[]) >>
       `inst_extends st c1` by metis_tac[inst_extends_trans] >>
       `!u. run_inst_seq (emitted_insts st c1) s <> OK u` by simp[] >>
       drule_all run_inst_seq_emit_extend_err >> metis_tac[]) >>
-  `L < dimword (:256)` by decide_tac >>
-  `p + 32 + off <= L` by fs[w2n_n2w] >>
+  `(B+L) MOD dimword (:256) = B+L` by (irule LESS_MOD >> simp[]) >>
+  `p + 32 + off <= L` by
+    (qpat_x_assum `_ <= w2n (n2w (B+L):bytes32)` mp_tac >>
+     asm_simp_tac bool_ss [w2n_n2w, ADD_CLAUSES] >> decide_tac) >>
   `abi_decoder_operand_live st.cs_next_var dst /\
    abi_decoder_operand_live st.cs_next_var hi /\
    abi_decoder_operand_live st.cs_next_var base_op` by fs[] >>
-  SUBGOAL_THEN ``hi = Lit 0w \/ ?hb. eval_operand hi s = SOME (n2w hb) /\
-     p + 32 + off <= hb /\ hb < dimword (:256)`` assume_tac
-  >- (disj2_tac >> qexists_tac `L` >> simp[]) >>
-  drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`opc` |-> `MLOAD`]
-    abi_decode_dynamic_element_setup_reentry_exact)) >> strip_tac >>
+  `hi = Lit 0w \/ ?hb. eval_operand hi s = SOME (n2w hb) /\
+     B + p + 32 + off <= hb /\ hb < dimword (:256)` by
+    (disj2_tac >> qexists_tac `B+L` >>
+     conj_tac >- first_assum ACCEPT_TAC >>
+     conj_tac >- decide_tac >>
+     first_assum ACCEPT_TAC) >>
+  mp_tac (Q.INST [`opc` |-> `MLOAD`, `B` |-> `0`,
+    `ip` |-> `ip:operand`, `index_ptr` |-> `ipw:bytes32`, `i` |-> `j:num`,
+    `src` |-> `src:operand`, `sb` |-> `B+p`, `dst` |-> `dst:operand`,
+    `d` |-> `d:num`, `s` |-> `s:venom_state`, `st` |-> `st:compile_state`,
+    `st'` |-> `en:compile_state`, `ops` |-> `ops:operand # operand # operand`,
+    `base_op` |-> `base_op:operand`, `hi` |-> `hi:operand`, `di` |-> `di:abi_dec_info`,
+    `abi_sz` |-> `abi_sz:num`, `mem_sz` |-> `mem_sz:num`, `child_off` |-> `off:num`,
+    `limit_st` |-> `limit_st:compile_state`]
+    (Q.INST [`p` |-> `index_ptr:bytes32`] abi_decode_dynamic_element_setup_reentry_exact)) >>
+  impl_tac >-
+    (PURE_REWRITE_TAC [ADD_CLAUSES, EVAL ``MLOAD = MLOAD``] >>
+     asm_rewrite_tac [] >> fs[GSYM ADD_ASSOC] >>
+     qexists_tac `B+L` >> qpat_x_assum `off = abi_head_word _` SUBST_ALL_TAC >>
+     simp[LESS_MOD] >> decide_tac) >>
+  strip_tac >>
   rename1 `run_inst_seq (emitted_insts st en) s = OK u` >>
   `st.cs_next_var <= en.cs_next_var` by
     (Cases_on `base_op = Lit 0w` >> gvs[] >> decide_tac) >>
@@ -493,6 +525,8 @@ Proof
      qexists_tac `st.cs_next_var` >> simp[]) >>
   `eval_operand ip u = SOME ipw` by
     (fs[abi_decoder_address_frame_def] >> metis_tac[]) >>
+  `eval_operand (FST (SND ops)) u = SOME (n2w (B+(p+32+off)))` by
+    fs[GSYM arithmeticTheory.ADD_ASSOC] >>
   disj2_tac >> qexists_tac `u` >> simp[] >>
   irule abi_malformed_child_entry >> gvs[] >>
   goal_assum (drule_at Any) >> simp[] >>
@@ -510,7 +544,7 @@ Theorem abi_malformed_setup_child:
   abi_decoder_operand_live st.cs_next_var ip /\
   (if dec_info_needs_offset di then
      p + 32 + j * abi_sz + 32 <= L /\ abi_sz < dimword (:256)
-   else p + 32 + j * abi_sz < dimword (:256)) /\
+   else p + 32 + j * abi_sz <= L) /\
   d + 32 + j * mem_sz + childsz <= d + outsz /\
   off = (if dec_info_needs_offset di then
     abi_head_word (DROP (p + 32 + j * abi_sz) xs) else j * abi_sz) /\
@@ -610,8 +644,8 @@ Theorem abi_malformed_array_header:
       abi_decode_position_header_insts id ip src MLOAD base_op first body_lbl exit_lbl|> /\
   abi_malformed_allocated_window live B L xs s /\ p + 32 <= L /\
   eval_operand ip s = SOME (n2w slot) /\ mload slot s = n2w j /\
-  eval_operand src s = SOME (n2w p) /\
-  eval_operand base_op s = SOME (n2w B) /\
+  eval_operand src s = SOME (n2w (B+p)) /\
+  eval_operand base_op s = SOME 0w /\
   n = abi_head_word (DROP p xs) /\ j <= n /\ slot < dimword (:256) /\
   abi_decoder_operand_live first src /\ abi_decoder_operand_live first base_op /\
   s.vs_current_bb = hdr /\ s.vs_inst_idx = 0 /\ ~s.vs_halted /\
@@ -634,11 +668,11 @@ Proof
   `src <> Var (STRING #"%" (toString first)) /\
    base_op <> Var (STRING #"%" (toString first))` by
     (conj_tac >> irule abi_decoder_live_excludes_output >> qexists_tac `first` >> simp[]) >>
-  `abi_decode_position_loop_ready hdr ip src MLOAD base_op B p (n2w slot) n j s` by
+  `abi_decode_position_loop_ready hdr ip src MLOAD base_op 0 (B+p) (n2w slot) n j s` by
     simp[abi_decode_position_loop_ready_def, w2n_n2w] >>
   drule_all abi_malformed_position_header_sim >> strip_tac >>
   qabbrev_tac `h = jump_to (if j < n then body_lbl else exit_lbl)
-    (abi_decode_position_header_state base_op first B p j n s)` >>
+    (abi_decode_position_header_state base_op first 0 (B+p) j n s)` >>
   `abi_malformed_resource_post ctx func cenv cx es first sites dstid s h /\
    fresh_vars_wrt limit_st h` by
     (simp_tac bool_ss [Abbr `h`] >> first_assum (mp_then (Pat `stmt_state_rel _ _ _ _ _ _ _`) irule abi_malformed_header_resource) >>
@@ -718,11 +752,11 @@ Proof
   strip_tac >>
   fs[abi_malformed_traversal_inv_def] >>
   `abi_malformed_allocated_window live B L xs s /\
-   eval_operand src s = SOME (n2w p) /\ eval_operand base_op s = SOME (n2w B) /\
+   eval_operand src s = SOME (n2w (B+p)) /\ eval_operand base_op s = SOME 0w /\
    abi_decoder_operand_live start.cs_next_var src /\
    abi_decoder_operand_live start.cs_next_var base_op /\
    stmt_state_rel H ctx func cenv cx es s /\ local_ptrs_reserved cenv start` by
-    fs[abi_malformed_entry_def] >>
+    fs[abi_malformed_entry_def, eval_operand_def] >>
   `start.cs_next_var <= start.cs_next_var /\
    abi_head_word (DROP p xs) <= abi_head_word (DROP p xs) /\
    start.cs_next_var + 4 + abi_decode_position_header_delta base_op <= limit_st.cs_next_var` by
@@ -944,11 +978,11 @@ Proof
    slot < dimword (:256) /\ fresh_vars_wrt limit_st s` by
     fs[abi_malformed_traversal_inv_def] >>
   `abi_malformed_allocated_window live B L xs s /\
-   eval_operand src s = SOME (n2w p) /\ eval_operand base_op s = SOME (n2w B) /\
+   eval_operand src s = SOME (n2w (B+p)) /\ eval_operand base_op s = SOME 0w /\
    abi_decoder_operand_live start.cs_next_var src /\
    abi_decoder_operand_live start.cs_next_var base_op /\
    stmt_state_rel H ctx func cenv cx es s /\ local_ptrs_reserved cenv start` by
-    fs[abi_malformed_entry_def] >>
+    fs[abi_malformed_entry_def, eval_operand_def] >>
   `?h. abi_decode_sim ctx func s h /\ h.vs_current_bb = body_lbl /\
     h.vs_inst_idx = 0 /\ ~h.vs_halted /\
     abi_malformed_resource_post ctx func cenv cx es start.cs_next_var sites dstid s h /\
@@ -981,8 +1015,10 @@ Proof
      fs[abi_malformed_entry_def, abi_malformed_resource_post_def] >>
      `EVERY (abi_decoder_operand_live setup.cs_next_var) [base_op;hi;src;dst]` by
        (fs[EVERY_DEF] >> rpt conj_tac >> irule abi_decoder_operand_live_mono >>
-        qexists_tac `start.cs_next_var` >> simp[]) >>
-     fs[EVERY_DEF]) >>
+        qexists_tac `start.cs_next_var` >> simp[abi_decoder_operand_live_def]) >>
+     fs[EVERY_DEF] >> rpt conj_tac
+     >~ [`abi_decoder_operand_live _ (Lit 0w)`] >- simp[abi_decoder_operand_live_def] >>
+     metis_tac[]) >>
   qabbrev_tac `off = if dec_info_needs_offset di then
     abi_head_word (DROP (p+32+j*abi_sz) xs) else j*abi_sz` >>
   qabbrev_tac `P = \u. (dec_info_needs_offset di ==> p+32+off <= L) /\
@@ -996,7 +1032,7 @@ Proof
     (irule abi_decoder_operand_live_mono >> qexists_tac `start.cs_next_var` >> simp[]) >>
   `(if dec_info_needs_offset di then
       p+32+j*abi_sz+32 <= L /\ abi_sz < dimword (:256)
-    else p+32+j*abi_sz < dimword (:256))` by
+    else p+32+j*abi_sz <= L)` by
     (`j*abi_sz+abi_sz <= n*abi_sz` by
        (`SUC j * abi_sz <= n * abi_sz` by
           (irule LESS_MONO_MULT >> decide_tac) >>

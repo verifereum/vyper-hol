@@ -264,20 +264,25 @@ Proof
   `abi_decode_source_opcode MLOAD /\
    fresh_vars_wrt st (abi_decoder_prune_vars st.cs_next_var s)` by
     simp[abi_decode_source_opcode_def, abi_decoder_prune_fresh] >>
-  `eval_operand src (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w (p+0)) /\
-   eval_operand base_op (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w B) /\
+  `eval_operand src (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w (B+p)) /\
+   eval_operand base_op (abi_decoder_prune_vars st.cs_next_var s) = SOME 0w /\
    eval_operand dst (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w d) /\
    d < dimword (:256) /\ B+L < dimword (:256) /\
    mem_bytes_at B L (abi_decode_source MLOAD
      (abi_decoder_prune_vars st.cs_next_var s)) = xs` by
     fs[abi_malformed_entry_def, abi_malformed_allocated_window_def,
-       abi_decode_source_def] >>
+       abi_decode_source_def, eval_operand_def] >>
   `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts st en)` by
     (drule_all abi_malformed_primitive_reentry_code >> simp[]) >>
-  fs[ADD_0] >>
-  drule_all (SRULE [PULL_EXISTS] (Q.INST [`off` |-> `0`, `H` |-> `32`,
-    `s` |-> `abi_decoder_prune_vars st.cs_next_var s`]
-    abi_aggregate_primitive_reflected_total)) >> strip_tac
+  `B+p < dimword (:256) /\ 32 <= (32:num)` by decide_tac >>
+  `mem_bytes_at (B+p) 32
+      (abi_decode_source MLOAD (abi_decoder_prune_vars st.cs_next_var s)) =
+    TAKE 32 (DROP p xs)` by
+    (drule_all abi_checked_source_word_window >> simp[]) >>
+  drule_all (SIMP_RULE bool_ss [ADD_CLAUSES, PULL_EXISTS]
+    (Q.INST [`B` |-> `0`, `n` |-> `32`,
+      `s` |-> `abi_decoder_prune_vars st.cs_next_var s`]
+      abi_decoder_primitive_reflected_total)) >> strip_tac
   >- (disj1_tac >> drule_all abi_decoder_sequence_revert_reentry >> simp[]) >>
   drule_all abi_decoder_sequence_reentry_prefix >> strip_tac >>
   `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s actual` by
@@ -407,7 +412,7 @@ Proof
 QED
 
 Theorem abi_malformed_aggregate_end_guard_run:
-  abi_decode_complex_end_guard src hi k st = ((),en) /\ p+k < dimword (:256) /\
+  abi_decode_complex_end_guard src hi k st = ((),en) /\ B+p+k < dimword (:256) /\
   en.cs_next_var <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s /\
   abi_malformed_entry HZ ctx func cenv cx es st sites dstid live
     base_op hi src dst B L xs p d outsz s ==>
@@ -417,17 +422,18 @@ Theorem abi_malformed_aggregate_end_guard_run:
     fresh_vars_wrt ceiling t)
 Proof
   strip_tac >>
-  `hi <> Lit 0w /\ eval_operand src s = SOME (n2w p) /\
-   eval_operand hi s = SOME (n2w L) /\ p < dimword (:256) /\
-   L < dimword (:256) /\
+  `hi <> Lit 0w /\ eval_operand src s = SOME (n2w (B+p)) /\
+   eval_operand hi s = SOME (n2w (B+L)) /\ B+p < dimword (:256) /\
+   B+L < dimword (:256) /\
    abi_decoder_operand_live st.cs_next_var src /\
    abi_decoder_operand_live st.cs_next_var hi` by
     (fs[abi_malformed_entry_def, abi_malformed_allocated_window_def] >> decide_tac) >>
   Cases_on `p+k <= L`
-  >- (drule_all abi_decode_complex_end_guard_reentry >>
+  >- (`B+p+k <= B+L` by decide_tac >>
+      drule_all abi_decode_complex_end_guard_reentry >>
       strip_tac >>
       `abi_malformed_resource_post ctx func cenv cx es st.cs_next_var sites dstid s actual` by
-        (`stmt_state_rel HZ ctx func cenv cx es s` by fs[abi_malformed_entry_def] >>
+        (`stmt_state_rel HZ ctx func cenv cx es s` by (fs[abi_malformed_entry_def,abi_malformed_allocated_window_def] >> decide_tac) >>
          first_assum (mp_then (Pat `stmt_state_rel _ _ _ _ _ _ _`)
            irule abi_malformed_read_sequence_resource) >>
          conj_tac
@@ -438,11 +444,11 @@ Proof
   drule abi_decoder_complex_end_guard_code >> strip_tac >>
   `EVERY (\i. abi_decoder_reentry_opcode i.inst_opcode) (emitted_insts st en)` by
     fs[EVERY_CONJ] >>
-  `eval_operand src (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w p) /\
-   eval_operand hi (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w L) /\
+  `eval_operand src (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w (B+p)) /\
+   eval_operand hi (abi_decoder_prune_vars st.cs_next_var s) = SOME (n2w (B+L)) /\
    fresh_vars_wrt st (abi_decoder_prune_vars st.cs_next_var s)` by
     simp[abi_decoder_prune_eval, abi_decoder_prune_fresh] >>
-  `L < p+k` by decide_tac >>
+  `B+L < B+p+k` by decide_tac >>
   drule_all (Q.INST [`s` |-> `abi_decoder_prune_vars st.cs_next_var s`]
     abi_decode_complex_end_revert) >> strip_tac >>
   disj1_tac >> drule_all abi_decoder_sequence_revert_reentry >> simp[]
@@ -459,7 +465,7 @@ Theorem abi_malformed_empty_reflected_run:
     fresh_vars_wrt ceiling t)
 Proof
   simp_tac bool_ss [abi_decode_empty_complex_phases] >> strip_tac >>
-  `hi <> Lit 0w /\ p < dimword (:256)` by fs[abi_malformed_entry_def] >>
+  `hi <> Lit 0w /\ B+p < dimword (:256)` by (fs[abi_malformed_entry_def,abi_malformed_allocated_window_def] >> decide_tac) >>
   fs[] >>
   drule_all (SIMP_RULE (srw_ss()) []
     (Q.INST [`k` |-> `0:num`] abi_malformed_aggregate_end_guard_run)) >> simp[]
