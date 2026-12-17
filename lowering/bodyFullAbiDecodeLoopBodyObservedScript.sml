@@ -6,6 +6,13 @@ Ancestors
   abiDecoderOffset abiEncoder compileEnv venomInst venomExecSemantics venomState
   loweringStateRelDefs stateRelProj words list rich_list finite_map arithmetic
   valueEncodingProps abiStaticAggregateProps ptrDiscipline robustCopyTransportPtr fragGasPath
+  abiDecodePtrMemberFrame bodyPtrDefs venomExecProps
+  abiDecodePtrBytesMember abiDecodeRejectArrayCountLoad decodeAbortDefs
+  abiDecoderBulk abiDecoderDynarrayMemoryPrefix abiDecoderPrimitiveArrayMemoryInit
+  abiDecoderArrayLoopInit abiDecoderIndexInit abiDecoderAppend abiDecoderIndexedAddress
+  abiDecoderRange abiDecoderContract bodyFullAbiDecodeLoopSetupExact
+  bodyFullAbiDecodeLoopSelectExact fragExec emitHelper emitHelperProps exprLoweringProps
+  placeMemoryCodeLayout
 Libs
   bodyFullAbiDecodeRuntimeLoopSyntaxLib bodyFullAbiDecodeLoopObservedSyntaxLib
 
@@ -45,6 +52,145 @@ Proof
   AP_TERM_TAC >>
   drule_then (qspecl_then [`0`,`32`] mp_tac) mem_bytes_at_translated_window >>
   simp[]
+QED
+
+Theorem loop_bytes_child_prefix[local]:
+  compile_abi_decode_to_buf (Var dst) (Var src) MLOAD (Lit 0w) (Var hi)
+    (DecBytestring max_len) sa = ((),sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\ fn_has_code sa sb fn /\
+  lookup_block sa.cs_current_bb fn.fn_blocks = SOME bb ==>
+  ?code tail. bb.bb_instructions = sa.cs_current_insts ++ code ++ tail /\
+    6 <= LENGTH code /\ EVERY (\i. ~MEM hi i.inst_outputs) code
+Proof
+  strip_tac >> drule_all abi_decode_bytes_absolute_prefix_code >> strip_tac >>
+  qpat_assum `fn_has_code sa sb fn`
+    (mp_tac o CONJUNCT2 o REWRITE_RULE [fn_has_code_def]) >>
+  asm_simp_tac (srw_ss()) [IS_PREFIX_APPEND] >> strip_tac >>
+  qpat_assum `bb.bb_instructions = _` (fn th =>
+    let
+      val code_eq = PURE_REWRITE_RULE [GSYM APPEND_ASSOC] th
+      val (_, suffix) = listSyntax.dest_append (rhs (concl code_eq))
+      val (code, tail) = listSyntax.dest_append suffix
+    in
+      qexistsl_tac [`^code`,`^tail`] >>
+      PURE_REWRITE_TAC [GSYM APPEND_ASSOC, code_eq]
+    end) >>
+  fs[mk_inst_def, ALL_DISTINCT, abi_decoder_operand_live_def, abi_decoder_older_vars_def]
+QED
+
+Theorem loop_array_guard_extends[local]:
+  compile_abi_decode_to_buf dst src MLOAD (Lit 0w) (Var hi)
+    (DecDynArray ei asz msz dyn maxn) sa = ((),sb) ==>
+  ?addr cut.
+    abi_decode_dynarray_memory_prefix src (Lit 0w) (Var hi) maxn asz sa =
+      (addr,cut) /\ cs_extends sa cut /\ cs_extends cut sb
+Proof
+  strip_tac >>
+  `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
+  Cases_on `dyn \/ dec_info_needs_clamp ei`
+  >- (drule_all abi_decode_memory_loop_array_trace >> strip_tac >>
+      drule_then strip_assume_tac abi_decode_memory_array_loop_init_trace >>
+      rpt (goal_assum (drule_at Any)) >>
+      drule_then strip_assume_tac abi_decode_dynarray_memory_prefix_shape >>
+      drule_all abi_decode_array_header_shape >> strip_tac >>
+      drule_then strip_assume_tac abi_decode_index_init_shape >>
+      `cs_extends loop_st sb` by
+        (irule (INST_TYPE [Type.alpha |-> oneSyntax.one_ty]
+                   compileAppendPropsTheory.cs_appends_result_extends) >>
+         qexistsl_tac [`compile_abi_decode_dyn_loop dst src MLOAD (Lit 0w)
+                         (Var hi) ei asz msz (FST setup) (SND setup)`,`()`] >>
+         asm_rewrite_tac[cs_appends_abi_decode_mutual]) >>
+      fs[inst_extends_def] >>
+      metis_tac[cs_extends_same_block, cs_extends_trans, IS_PREFIX_APPEND]) >>
+  `dyn = F /\ ~dec_info_needs_clamp ei` by fs[] >>
+  qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _` mp_tac >>
+  asm_simp_tac (srw_ss()) [abi_decode_bulk_phases, comp_bind_def] >>
+  Cases_on `abi_decode_dynarray_memory_prefix src (Lit 0w) (Var hi) maxn asz sa` >>
+  simp[LET_THM] >> strip_tac >>
+  rpt (goal_assum (drule_at Any)) >>
+  drule_then strip_assume_tac abi_decode_dynarray_memory_prefix_shape >>
+  drule_all abi_decode_bulk_body_shape >> strip_tac >>
+  fs[inst_extends_def] >> metis_tac[cs_extends_same_block, IS_PREFIX_APPEND]
+QED
+
+Theorem loop_array_child_prefix[local]:
+  compile_abi_decode_to_buf (Var dst) (Var src) MLOAD (Lit 0w) (Var hi)
+    (DecDynArray ei asz msz dyn maxn) sa = ((),sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\ fn_has_code sa sb fn /\
+  lookup_block sa.cs_current_bb fn.fn_blocks = SOME bb ==>
+  ?code tail. bb.bb_instructions = sa.cs_current_insts ++ code ++ tail /\
+    7 <= LENGTH code /\ EVERY (\i. ~MEM hi i.inst_outputs) code
+Proof
+  strip_tac >> drule_then strip_assume_tac loop_array_guard_extends >>
+  drule_all abi_decode_dynarray_absolute_prefix_code >> strip_tac >>
+  `fn_has_code sa cut fn` by metis_tac[fragExecTheory.fn_has_code_split] >>
+  pop_assum (mp_tac o CONJUNCT2 o REWRITE_RULE [fn_has_code_def]) >>
+  asm_simp_tac (srw_ss()) [IS_PREFIX_APPEND] >> strip_tac >>
+  qpat_assum `bb.bb_instructions = _` (fn th =>
+    let
+      val code_eq = PURE_REWRITE_RULE [GSYM APPEND_ASSOC] th
+      val (_, suffix) = listSyntax.dest_append (rhs (concl code_eq))
+      val (code, tail) = listSyntax.dest_append suffix
+    in
+      qexistsl_tac [`^code`,`^tail`] >>
+      PURE_REWRITE_TAC [GSYM APPEND_ASSOC, code_eq]
+    end) >>
+  fs[mk_inst_def, ALL_DISTINCT, abi_decoder_operand_live_def, abi_decoder_older_vars_def]
+QED
+
+Theorem loop_child_address_writes[local]:
+  abi_decode_indexed_address dst idx stride sa = (child,sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) ==>
+  ?code. sb.cs_current_insts = sa.cs_current_insts ++ code /\
+    EVERY (\i. ~MEM hi i.inst_outputs) code
+Proof
+  simp[abi_decode_indexed_address_def, comp_bind_def, emit_op_def, emit_def,
+       comp_ignore_bind_def, comp_return_def, fresh_var_def, fresh_id_def] >>
+  strip_tac >> gvs[] >> PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND] >>
+  qpat_x_assum `abi_decoder_operand_live _ (Var hi)` mp_tac >>
+  simp[abi_decoder_operand_live_def, abi_decoder_older_vars_def, mk_inst_def] >>
+  metis_tac[LESS_EQ_ADD, LESS_EQ_REFL]
+QED
+
+Theorem loop_child_endpoint_anchor[local]:
+  compile_abi_decode_ptr_bound child_src data (Var hi) cmp = ((),guarded) /\
+  abi_decoder_operand_live cmp.cs_next_var (Var hi) /\
+  child.cs_current_insts = guarded.cs_current_insts ++ dest_code /\
+  insts = child.cs_current_insts ++ child_code ++ tail /\
+  EVERY (\i. ~MEM hi i.inst_outputs) dest_code /\
+  EVERY (\i. ~MEM hi i.inst_outputs) child_code /\ skip <= LENGTH child_code ==>
+  anchored_before insts (LENGTH child.cs_current_insts)
+    (LENGTH child.cs_current_insts+skip) hi
+Proof
+  strip_tac >> irule abi_decode_ptr_bound_anchors_end >>
+  conj_tac >- simp[] >>
+  qexistsl_tac [`child_src`,`data`,`dest_code ++ child_code ++ tail`,`cmp`,`guarded`] >>
+  PURE_REWRITE_TAC [GSYM APPEND_ASSOC] >>
+  asm_simp_tac (srw_ss()) [] >>
+  PURE_REWRITE_TAC [writes_between_def] >> strip_tac >>
+  rename1 `LENGTH guarded.cs_current_insts <= i` >>
+  `i < LENGTH guarded.cs_current_insts+LENGTH (dest_code ++ child_code)`
+    by (fs[] >> decide_tac) >>
+  `MEM (EL (i-LENGTH guarded.cs_current_insts) (dest_code ++ child_code))
+      (dest_code ++ child_code)` by
+    (irule EL_MEM >> decide_tac) >>
+  `EVERY (\i. ~MEM hi i.inst_outputs) (dest_code ++ child_code)` by
+    asm_rewrite_tac[EVERY_APPEND] >>
+  `EL i (guarded.cs_current_insts ++ dest_code ++ child_code ++ tail) =
+   EL (i-LENGTH guarded.cs_current_insts) (dest_code ++ child_code)` by
+    (PURE_REWRITE_TAC [GSYM APPEND_ASSOC] >>
+     SUBST1_TAC (ISPECL [``dest_code:instruction list``,
+                          ``child_code:instruction list``,``tail:instruction list``] APPEND_ASSOC) >>
+     `i-LENGTH guarded.cs_current_insts < LENGTH (dest_code ++ child_code)` by decide_tac >>
+     asm_simp_tac bool_ss [EL_APPEND2, EL_APPEND1]) >>
+  pop_assum (fn eq =>
+    qpat_x_assum `MEM hi _.inst_outputs`
+      (mp_tac o PURE_REWRITE_RULE [eq])) >>
+  qpat_assum `EVERY _ (dest_code ++ child_code)`
+    (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
+  BETA_TAC >> metis_tac[]
 QED
 
 val loop_body_length_statement = close_statement
@@ -143,31 +289,51 @@ Proof
      POP_ASSUM_LIST (K all_tac) >>
      metis_tac[exprLoweringPropsTheory.local_ptrs_reserved_next_var,
        abi_decoder_operand_live_mono, LESS_EQ_TRANS]) >>
-  `op_prov Gu hi = NONE /\ op_taint tnu hi = {} /\
-   op_taint tnu (Var input) = {}` by
-    (`eval_operand hi u = eval_operand hi s /\
-      op_taint tnu hi = op_taint tn hi /\ op_prov Gu hi = op_prov G hi` by
-       (irule decoderArraySetupPtrTheory.old_operand_ghost_frame >>
-        reverse conj_tac >- asm_rewrite_tac[] >>
-        qexists_tac `loop_body` >>
-        conj_tac >-
-          (rpt strip_tac >>
-           qpat_assum `abi_decoder_operand_live loop_body.cs_next_var hi` mp_tac >>
-           qpat_assum `hi = Var x` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
-           rpt strip_tac >> gvs[abi_decoder_operand_live_def,
-             abi_decoder_older_vars_def, not_fresh_at_def]) >>
-        asm_rewrite_tac[]) >>
-     `op_taint tn (Var input) = {}` by
-       (qpat_assum `abi_decode_ptr_window G tn s input _ _` mp_tac >>
-        pure_rewrite_tac[abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def,
-          bodyPtrDefsTheory.ptr_covers_def] >> strip_tac >> asm_rewrite_tac[]) >>
-     asm_rewrite_tac[] >>
-     qpat_assum `!x. not_fresh_at loop_body x ==> _` drule >> simp[]) >>
+  qpat_x_assum `?sp hp b cap. src = Var sp /\ hi = Var hp /\
+    ~retpc_var fn sp /\ ~retpc_var fn hp /\ _`
+    (qx_choosel_then [`sp`,`hp`,`ib`,`isz`]
+       (map_every assume_tac o CONJUNCTS)) >>
+  `not_fresh_at loop_body hp` by
+    (qpat_assum `abi_decoder_operand_live loop_body.cs_next_var hi` mp_tac >>
+     qpat_assum `hi = Var hp` SUBST1_TAC >>
+     simp[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def]) >>
+  `FLOOKUP Gu input = SOME (ib,isz) /\
+   FLOOKUP Gu p = SOME (ib,isz) /\
+   abi_decode_end_operand Gu tnu child_src hi` by
+    (qpat_assum `!x. not_fresh_at loop_body x ==> _` (fn frame =>
+       map_every (fn x => first_assum (map_every assume_tac o CONJUNCTS o
+                                       MP (Q.SPEC x frame))) [`input`,`hp`]) >>
+     qpat_assum `src = Var sp` (fn src_eq =>
+       qpat_assum `hi = Var hp` (fn hi_eq =>
+         qpat_assum `child_src = Var p` (fn child_eq =>
+           (qpat_assum `abi_decode_end_operand G tn src hi`
+              (map_every assume_tac o CONJUNCTS o
+               SIMP_RULE (srw_ss()) [src_eq, hi_eq, abi_decode_end_operand_def, op_prov_def]) >>
+            qpat_assum `op_prov Gu child_src = op_prov G src`
+              (assume_tac o SIMP_RULE (srw_ss()) [src_eq, child_eq, op_prov_def]))))) >>
+     asm_simp_tac (srw_ss()) [abi_decode_end_operand_def, op_prov_def]) >>
+  `ib <= w2n (input_word:256 word)` by
+    (qpat_assum `abi_decode_ptr_window G tn s input _ _` mp_tac >>
+     qpat_assum `FLOOKUP G input = SOME (ib,isz)` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[abi_decode_ptr_window_def, ptr_covers_def] >> rpt strip_tac >> gvs[]) >>
+  `w2n input_word+q < dimword (:256) /\
+   w2n input_word+q <= ib+isz /\
+   w2n input_word+h <= w2n input_word+LENGTH input_bytes` by
+    (qpat_assum `q <= h` mp_tac >>
+     qpat_assum `h <= LENGTH input_bytes` mp_tac >>
+     qpat_assum `w2n input_word+LENGTH input_bytes < dimword (:256)` mp_tac >>
+     qpat_assum `w2n input_word+h <= ib+isz` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
+  `!bb. MEM bb fn.fn_blocks /\ bb.bb_label = u.vs_current_bb ==>
+         lookup_block u.vs_current_bb fn.fn_blocks = SOME bb` by
+    (rpt strip_tac >> irule venomExecPropsTheory.MEM_lookup_block >>
+     asm_rewrite_tac[GSYM venomInstTheory.fn_labels_def]) >>
   `j*msz+msz <= n*msz` by
     (qpat_assum `j<n` mp_tac >> POP_ASSUM_LIST (K all_tac) >>
      once_rewrite_tac[MULT_COMM] >> once_rewrite_tac[ADD_COMM] >>
      rewrite_tac[GSYM MULT_SUC, LE_MULT_LCANCEL] >> decide_tac) >>
-  `(^guarded_to_buf_entry) child_dst child_src MLOAD (Var input) hi ei env sf ty tv
+  `(^guarded_to_buf_entry) child_dst child_src MLOAD (Lit 0w) hi ei env sf ty tv
     ((aid,counter,cell,32,mem_bytes_at cell 32 s.vs_memory)::live)
     ((d,mem_bytes_at d (32+j*msz) s.vs_memory)::protected)
     child returned u Gu tnu (d+32+j*msz)` by
@@ -176,21 +342,35 @@ Proof
      BETA_TAC >> asm_rewrite_tac[] >>
      qpat_assum `msz = type_memory_size tv` (fn th => rewrite_tac[GSYM th]) >>
      conj_tac >- (qexistsl_tac [`q`,`h`] >> asm_rewrite_tac[] >>
-       rpt strip_tac >>
-       qpat_assum `q + asz <= h` mp_tac >>
-       qpat_assum `asz = abi_member_head_size _` (fn th => rewrite_tac[th])) >>
+       conj_tac >-
+         (strip_tac >> `~dec_info_needs_offset ei` by
+            simp[dec_info_needs_offset_def] >>
+          qpat_assum `~dec_info_needs_offset ei` (fn no_offset =>
+            qpat_assum `~dec_info_needs_offset ei ==> q+asz <= h`
+              (mp_tac o C MATCH_MP no_offset)) >>
+          qpat_assum `asz = abi_member_head_size _` (fn th =>
+            PURE_REWRITE_TAC [th]) >> DISCH_THEN ACCEPT_TAC) >>
+       suspend "child_anchors") >>
      conj_tac >- (qexists_tac `H` >> asm_rewrite_tac[]) >>
      conj_tac >- (qexists_tac `child_ptr` >>
        pure_rewrite_tac[SUB_EQUAL_0, ADD_CLAUSES] >>
        conj_tac >- REFL_TAC >> conj_tac >- first_assum MATCH_ACCEPT_TAC >>
        first_assum MATCH_ACCEPT_TAC) >>
-     BETA_TAC >> conj_tac >- (qexistsl_tac [`q`,`h`] >> asm_rewrite_tac[]) >>
-     conj_tac >- first_assum MATCH_ACCEPT_TAC >>
+     conj_tac >-
+       (qexistsl_tac [`p`,`hp`,`w2n (input_word:256 word)+q`,
+                       `w2n (input_word:256 word)+h`,`ib`,`isz`] >>
+        asm_rewrite_tac[] >>
+        qpat_assum `ib <= w2n input_word` mp_tac >>
+        POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
      conj_tac >-
        (qpat_assum `abi_decoder_operand_live loop_body.cs_next_var hi` mp_tac >>
+        qpat_assum `hi = Var hp` (fn th => PURE_REWRITE_TAC [th]) >>
         qpat_assum `loop_body.cs_next_var <= child.cs_next_var` mp_tac >>
         POP_ASSUM_LIST (K all_tac) >> metis_tac[abi_decoder_operand_live_mono]) >>
-     conj_tac >- (simp[]) >> conj_tac >- rewrite_tac[LESS_EQ_REFL] >>
+     conj_tac >-
+       (qpat_assum `output_base <= d` mp_tac >>
+        POP_ASSUM_LIST (K all_tac) >> decide_tac) >>
+     conj_tac >- rewrite_tac[LESS_EQ_REFL] >>
      conj_tac >-
        (qpat_assum `d+32+n*msz <= output_base+output_cap` mp_tac >>
         qpat_assum `j*msz+msz <= n*msz` mp_tac >>
@@ -221,8 +401,8 @@ Proof
      qpat_assum `j*msz+msz <= n*msz` mp_tac >>
      POP_ASSUM_LIST (K all_tac) >>
      simp[EVERY_DEF,LENGTH_mem_bytes_at] >> decide_tac) >>
-  qpat_x_assum `(^guarded_plus_typed) child_dst child_src MLOAD (Var input) hi ei`
-    (fn ih => qpat_assum `(^guarded_to_buf_entry) child_dst child_src MLOAD (Var input) hi ei env sf ty tv _ _ child returned u Gu tnu _`
+  qpat_x_assum `(^guarded_plus_typed) child_dst child_src MLOAD (Lit 0w) hi ei`
+    (fn ih => qpat_assum `(^guarded_to_buf_entry) child_dst child_src MLOAD (Lit 0w) hi ei env sf ty tv _ _ child returned u Gu tnu _`
       (fn entry => qpat_assum `(^contained) (_::protected)` (fn bounds =>
         qpat_assum `(^input_origin) u` (fn origin =>
           mp_tac (MATCH_MP (BETA_RULE ih)
@@ -432,6 +612,84 @@ Proof
   suspend "success_length"
 QED
 
+Resume abi_decode_loop_body_length_observed_conditional[child_anchors]:
+  markerLib.RESUME_TAC >>
+  `abi_decoder_operand_live child.cs_next_var (Var hp)` by
+    (qpat_assum `abi_decoder_operand_live loop_body.cs_next_var hi` mp_tac >>
+     qpat_assum `hi = Var hp` (fn th => PURE_REWRITE_TAC [th]) >>
+     qpat_assum `loop_body.cs_next_var <= child.cs_next_var` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> metis_tac[abi_decoder_operand_live_mono]) >>
+  `abi_decoder_operand_live child.cs_next_var (Var p)` by
+    (qpat_assum `abi_decoder_operand_live child.cs_next_var child_src` mp_tac >>
+     qpat_assum `child_src = Var p` (fn th => PURE_REWRITE_TAC [th]) >>
+     DISCH_THEN ACCEPT_TAC) >>
+  qpat_assum `abi_decode_array_element_setup _ _ _ _ _ _ _ _ _ _ = _`
+    (qx_choosel_then [`s1`,`s2`,`s3`,`s4`,`s5`,`data`,`offset`,`head`]
+       (map_every assume_tac o CONJUNCTS) o MATCH_MP abi_decode_loop_setup_segments) >>
+  mp_tac (INST [``dst:operand`` |-> ``Var dst``]
+    (Q.INST [`sa` |-> `loop_body`, `sb` |-> `child`,
+             `ip` |-> `Var counter`, `opc` |-> `MLOAD`, `base_op` |-> `Lit 0w`]
+       (SPEC_ALL abi_decode_loop_setup_code))) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `abi_decoder_operand_live s5.cs_next_var (Var hp) /\
+   abi_decoder_operand_live s4.cs_next_var (Var hp)` by
+    (qpat_assum `abi_decoder_operand_live loop_body.cs_next_var hi` mp_tac >>
+     qpat_assum `hi = Var hp` (fn th => PURE_REWRITE_TAC [th]) >>
+     qpat_assum `loop_body.cs_next_var <= s1.cs_next_var` mp_tac >>
+     qpat_assum `s1.cs_next_var <= s4.cs_next_var` mp_tac >>
+     qpat_assum `s4.cs_next_var <= s5.cs_next_var` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     metis_tac[abi_decoder_operand_live_mono, LESS_EQ_TRANS]) >>
+  qpat_assum `abi_decode_indexed_address _ _ _ s5 = (child_dst,child)` (fn code =>
+    qpat_assum `abi_decoder_operand_live s5.cs_next_var (Var hp)` (fn live =>
+      mp_tac (MATCH_MP loop_child_address_writes (CONJ code live)))) >>
+  disch_then (qx_choose_then `dest_code` (map_every assume_tac o CONJUNCTS)) >>
+  conj_tac >> rpt strip_tac >>
+  `dec_info_needs_offset ei` by simp[dec_info_needs_offset_def] >>
+  `compile_abi_decode_dyn_elem_ptr MLOAD (Lit 0w) head data hi asz s4 =
+    (child_src,s5)` by
+    (qpat_assum `dec_info_needs_offset ei` (fn dyn =>
+       qpat_assum `(if dec_info_needs_offset ei then _ else _) = _`
+         (ACCEPT_TAC o PURE_REWRITE_RULE [dyn, COND_CLAUSES]))) >>
+  qpat_assum `compile_abi_decode_dyn_elem_ptr _ _ _ _ _ _ _ = _` (fn setup =>
+    qpat_assum `hi <> Lit 0w` (fn nz =>
+      mp_tac (MATCH_MP abi_decode_loop_select_segments (CONJ setup nz)))) >>
+  disch_then (qx_choosel_then [`off`,`cut`,`cmp`] (map_every assume_tac o CONJUNCTS)) >>
+  `abi_decoder_operand_live cmp.cs_next_var (Var hp)` by
+    (qpat_assum `abi_decoder_operand_live s4.cs_next_var (Var hp)` mp_tac >>
+     qpat_assum `emit_op MLOAD [head] s4 = (off,cut)` mp_tac >>
+     qpat_assum `emit_op ADD [data;off] cut = (child_src,cmp)` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >> rpt strip_tac >>
+     imp_res_tac placeMemoryCodeLayoutTheory.emit_op_next_var >>
+     irule abi_decoder_operand_live_mono >> qexists_tac `s4.cs_next_var` >>
+     asm_rewrite_tac[] >> decide_tac) >>
+  `compile_abi_decode_ptr_bound child_src data (Var hp) cmp = ((),s5)` by
+    (qpat_assum `compile_abi_decode_ptr_bound _ _ hi cmp = _` mp_tac >>
+     qpat_assum `hi = Var hp` (fn th => PURE_REWRITE_TAC [th]) >>
+     DISCH_THEN ACCEPT_TAC) >>
+  qpat_x_assum `Var hp = Var v` (SUBST_ALL_TAC o SYM o REWRITE_RULE [operand_11])
+  >~ [`anchored_before _ _ (_+7) _`] >- (
+    qpat_x_assum `compile_abi_decode_to_buf child_dst child_src MLOAD (Lit 0w) hi ei child = _`
+      mp_tac >>
+    asm_rewrite_tac[] >> strip_tac >>
+    drule_all loop_array_child_prefix >> strip_tac >>
+    qpat_assum `child.cs_current_insts = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+    irule loop_child_endpoint_anchor >>
+    conj_tac >- (qexistsl_tac [`code`,`tail`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+    qexistsl_tac [`child_src`,`cmp`,`data`,`dest_code`,`s5`] >>
+    rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qpat_x_assum `compile_abi_decode_to_buf child_dst child_src MLOAD (Lit 0w) hi ei child = _`
+    mp_tac >>
+  asm_rewrite_tac[] >> strip_tac >>
+  drule_all loop_bytes_child_prefix >> strip_tac >>
+  qpat_assum `child.cs_current_insts = _` (fn th => PURE_REWRITE_TAC [GSYM th]) >>
+  irule loop_child_endpoint_anchor >>
+  conj_tac >- (qexistsl_tac [`code`,`tail`] >> rpt conj_tac >> first_assum ACCEPT_TAC) >>
+  qexistsl_tac [`child_src`,`cmp`,`data`,`dest_code`,`s5`] >>
+  rpt conj_tac >> first_assum ACCEPT_TAC
+QED
+
 Resume abi_decode_loop_body_length_observed_conditional[success_origin]:
   qpat_assum `!H. V H ==> gas_origin_ptr_path _ (s,G,tn) [] (OK t,G',tn')` mp_tac >>
   qpat_assum `!H. V H ==> gas_origin_ptr_path _ (t,G',tn') [] (OK back,Gb,tnb)` mp_tac >>
@@ -491,6 +749,10 @@ Resume abi_decode_loop_body_length_observed_conditional[success_resource]:
     (qpat_assum `!D. V D ==>
         abi_decode_ptr_window Gb tnb back input input_word (LENGTH input_bytes) /\ _` mp_tac >>
      qpat_assum `V H` mp_tac >> POP_ASSUM_LIST (K all_tac) >> metis_tac[]) >>
+  `(ctx_has_dalloca ctx ==> allocas_below_fmp back)` by
+    (qpat_assum `!D. V D ==> stmt_state_rel D ctx fn ce cx es back /\ _`
+       (drule_then (mp_tac o CONJUNCT1)) >>
+     MATCH_ACCEPT_TAC bodyFullHashKeccakFixedTheory.stmt_state_rel_allocas_below_fmp) >>
   irule abi_decode_loop_resource_reconstruct >>
   rpt (conj_tac >- first_assum ACCEPT_TAC) >>
   conj_tac >-
