@@ -870,6 +870,8 @@ Proof
               simp_tac bool_ss [AC ADD_ASSOC ADD_COMM, AC MULT_ASSOC MULT_COMM]) >>
           `B+p+32+abi_head_word (DROP (p+32+j*abi_sz) xs) < dimword (:256) /\
            abi_head_word (DROP (p+32+j*abi_sz) xs) < dimword (:256)` by decide_tac >>
+          qpat_x_assum `data = Var _` SUBST_ALL_TAC >>
+          qpat_x_assum `off = Var _` SUBST_ALL_TAC >>
           simp[w2n_n2w,LESS_MOD,AC ADD_ASSOC ADD_COMM] >> decide_tac) >>
       qexistsl_tac [`cut`,`Lit 0w`,`cut`] >>
       fs[AC ADD_ASSOC ADD_COMM] >> decide_tac) >>
