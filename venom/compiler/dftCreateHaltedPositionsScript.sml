@@ -502,3 +502,174 @@ Resume halted_positions[request_prefix]:
 QED
 
 Finalise halted_positions
+
+
+Triviality halted_window_id_distinct:
+  !xs:num list. !j key n. ALL_DISTINCT xs /\ j < LENGTH xs /\ MEM key (DROP (SUC j) xs) ==>
+  EL j xs <> key /\ ~MEM key (TAKE (j - n) (DROP n xs))
+Proof
+  rpt gen_tac >> simp[MEM_DROP] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac
+    (CONJUNCTS_THEN2 assume_tac (qx_choose_then `a` strip_assume_tac))) >>
+  qpat_x_assum `key = EL _ xs` SUBST_ALL_TAC >>
+  conj_tac
+  >- (mp_tac (Q.SPECL [`j`, `a + SUC j`] (Q.ISPEC `xs:num list` ALL_DISTINCT_EL_IMP)) >>
+      simp[] >> decide_tac) >>
+  simp[MEM_EL, LENGTH_TAKE, LENGTH_DROP] >>
+  qx_gen_tac `b` >> rpt strip_tac >>
+  `b < j - n /\ b + n < j /\ b + n < LENGTH xs` by (fs[MIN_DEF] >> decide_tac) >>
+  qpat_x_assum `EL _ xs = EL b _` mp_tac >>
+  simp[EL_TAKE, EL_DROP, ADD_COMM] >> strip_tac >>
+  mp_tac (Q.SPECL [`b + n`, `a + SUC j`] (Q.ISPEC `xs:num list` ALL_DISTINCT_EL_IMP)) >>
+  simp[ADD_COMM] >> decide_tac
+QED
+
+Theorem halted_stop_tie:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  ctx_labels_bound C s.vs_labels /\ o1_initial_state_ok s /\
+  s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s /\
+  ~s.vs_call_ctx.cc_static /\
+  (!p d fn inst t. ev_reachable orc s C p d fn inst t /\ LENGTH t.vs_requests <= k ==>
+     lowered_mem_fact eom C fn inst t) /\
+  ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
+  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  LENGTH t.vs_requests <= k /\ ~lowered_mem_fact eom C' fn' inst t /\
+  tOracle = t with vs_gas_readings := s.vs_gas_readings /\
+  ev_reachable orc s C' p d fn' inst tOracle /\
+  inst_mem_ranges inst tOracle = inst_mem_ranges inst t /\
+  (in_revert_forward fn' tOracle <=> in_revert_forward fn' t) /\
+  tOracle.vs_initial_fmp = t.vs_initial_fmp /\
+  ~lowered_mem_fact eom C' fn' inst tOracle /\
+  o1_run_state_ok s /\ inv_memory_observation inst.inst_opcode /\
+  MEM fn C.ctx_functions /\ fn' = dft_fn fn /\ dft_fn_rel fn fn' /\
+  ev_reachable orc s C p d fn startinst s0 /\
+  lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb' /\
+  s0.vs_current_bb = tOracle.vs_current_bb /\
+  s0.vs_inst_idx = LENGTH pseudos /\ MEM bb fn.fn_blocks /\
+  bb.bb_instructions = pseudos ++ (srcpre ++ inst::srcpost) /\
+  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
+  MAP (\i. i.inst_id) bb'.bb_instructions =
+    MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ inst::later) /\
+  ALL_DISTINCT (srcpre ++ inst::srcpost) /\
+  PERM (consumed ++ inst::later) (srcpre ++ inst::srcpost) /\
+  dft_remaining_inv fn bb (srcpre ++ inst::srcpost) s0 /\
+  inv_ev_ftrace orc p d C consumed s0 tOracle /\
+  tOracle.vs_inst_idx = LENGTH pseudos + LENGTH consumed /\
+  ~s0.vs_call_ctx.cc_static /\
+  EVERY (\x. dft_gas_swap_pair inst x /\ inst_wf x) (FILTER (\i. ~MEM i consumed) srcpre) /\
+  EVERY (\x. dft_gas_swap_pair inst x /\ inst_wf x) (FILTER (\i. MEM i consumed) srcpost) /\
+  srcpre = pre ++ x::post /\ ~MEM x consumed /\ MEM x.inst_opcode [CREATE; CREATE2] /\
+  inv_ev_ftrace orc p d C pre s0 sX /\ step_inst_base x sX = Abort ExHalt_abort w /\
+  wf_function fn /\
+  bb.bb_instructions = pseudos ++ (pre ++ x::(post ++ inst::srcpost)) /\
+  ev_reachable orc s C p d fn x sX /\
+  create_halt_run
+    (\fn i st. lowered_mem_fact eom C' fn i st /\
+       (st.vs_inst_idx = j ==>
+          st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
+    fn' bb' j {}
+    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) /\
+  w2n SZ <= 2 * max_code_size /\
+  k - LENGTH t.vs_requests < LENGTH t.vs_outcomes ==>
+  isPREFIX RQ sX.vs_requests /\
+  !c.
+    EL j bb'.bb_instructions = c ==>
+    (c.inst_id = x.inst_id ==> F) /\
+    (MEM x.inst_id (MAP (\i. i.inst_id)
+       (TAKE (j - tOracle.vs_inst_idx) (DROP tOracle.vs_inst_idx bb'.bb_instructions))) ==> F) /\
+    (MEM x.inst_id (MAP (\i. i.inst_id) (DROP (SUC j) bb'.bb_instructions)) ==>
+       ?sc u. MEM c pre /\ ev_reachable orc s C p d fn c sc /\
+              LENGTH sc.vs_requests = k /\ step_inst_base c sc = OK u /\
+              k < LENGTH u.vs_requests)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac halted_positions >> impl_tac >- (asm_rewrite_tac[] >> simp[APPEND_ASSOC]) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (qspec_then `EL j bb'.bb_instructions` mp_tac)) >>
+  asm_rewrite_tac[] >>
+  disch_then (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS))
+  >- (CCONTR_TAC >>
+      qpat_x_assum `w2n SZ > _ \/ _` (DISJ_CASES_THEN assume_tac) >> decide_tac) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  gen_tac >> disch_then (SUBST1_TAC o SYM) >>
+  drule_all halted_target_wf >> strip_tac >>
+  drule_all halted_terminal_create >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all inv_lookup_block_contract >> disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac (Q.SPECL [`MAP (\i:instruction. i.inst_id) bb'.bb_instructions`,
+                   `j`, `x.inst_id`, `tOracle.vs_inst_idx`] halted_window_id_distinct) >>
+  qpat_x_assum `MAP _ bb'.bb_instructions = _` kall_tac >>
+  simp[GSYM MAP_DROP, GSYM MAP_TAKE, EL_MAP] >>
+  strip_tac >> asm_rewrite_tac[] >>
+  qpat_x_assum `?sc u. ev_reachable _ _ _ _ _ _ _ sc /\ _`
+    (qx_choosel_then [`sc`, `u`] strip_assume_tac) >>
+  qexistsl_tac [`sc`, `u`] >> simp[]
+QED
+
+
+Theorem halted_request_bound:
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  ctx_labels_bound C s.vs_labels /\ o1_initial_state_ok s /\
+  s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s /\
+  ~s.vs_call_ctx.cc_static /\
+  (!p d fn inst t. ev_reachable orc s C p d fn inst t /\ LENGTH t.vs_requests <= k ==>
+     lowered_mem_fact eom C fn inst t) /\
+  ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
+  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  LENGTH t.vs_requests <= k /\ ~lowered_mem_fact eom C' fn' inst t /\
+  tOracle = t with vs_gas_readings := s.vs_gas_readings /\
+  ev_reachable orc s C' p d fn' inst tOracle /\
+  inst_mem_ranges inst tOracle = inst_mem_ranges inst t /\
+  (in_revert_forward fn' tOracle <=> in_revert_forward fn' t) /\
+  tOracle.vs_initial_fmp = t.vs_initial_fmp /\
+  ~lowered_mem_fact eom C' fn' inst tOracle /\
+  o1_run_state_ok s /\ inv_memory_observation inst.inst_opcode /\
+  MEM fn C.ctx_functions /\ fn' = dft_fn fn /\ dft_fn_rel fn fn' /\
+  ev_reachable orc s C p d fn startinst s0 /\
+  lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb' /\
+  s0.vs_current_bb = tOracle.vs_current_bb /\
+  s0.vs_inst_idx = LENGTH pseudos /\ MEM bb fn.fn_blocks /\
+  bb.bb_instructions = pseudos ++ (srcpre ++ inst::srcpost) /\
+  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
+  MAP (\i. i.inst_id) bb'.bb_instructions =
+    MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ inst::later) /\
+  ALL_DISTINCT (srcpre ++ inst::srcpost) /\
+  PERM (consumed ++ inst::later) (srcpre ++ inst::srcpost) /\
+  dft_remaining_inv fn bb (srcpre ++ inst::srcpost) s0 /\
+  inv_ev_ftrace orc p d C consumed s0 tOracle /\
+  tOracle.vs_inst_idx = LENGTH pseudos + LENGTH consumed /\
+  ~s0.vs_call_ctx.cc_static /\
+  EVERY (\x. dft_gas_swap_pair inst x /\ inst_wf x) (FILTER (\i. ~MEM i consumed) srcpre) /\
+  EVERY (\x. dft_gas_swap_pair inst x /\ inst_wf x) (FILTER (\i. MEM i consumed) srcpost) /\
+  srcpre = pre ++ x::post /\ ~MEM x consumed /\ MEM x.inst_opcode [CREATE; CREATE2] /\
+  inv_ev_ftrace orc p d C pre s0 sX /\ step_inst_base x sX = Abort ExHalt_abort w /\
+  wf_function fn /\
+  bb.bb_instructions = pseudos ++ (pre ++ x::(post ++ inst::srcpost)) /\
+  ev_reachable orc s C p d fn x sX /\
+  create_halt_run
+    (\fn i st. lowered_mem_fact eom C' fn i st /\
+       (st.vs_inst_idx = j ==>
+          st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
+    fn' bb' j {}
+    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) ==>
+  ?fn1 i sS. ev_reachable orc s C p d fn1 i sS /\
+             LENGTH sS.vs_requests <= k /\ isPREFIX RQ sS.vs_requests
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  mp_tac halted_positions >> impl_tac >- (asm_rewrite_tac[] >> simp[APPEND_ASSOC]) >>
+  disch_then (CONJUNCTS_THEN2 assume_tac (qspec_then `EL j bb'.bb_instructions` mp_tac)) >>
+  asm_rewrite_tac[] >>
+  disch_then (DISJ_CASES_THEN (map_every assume_tac o CONJUNCTS))
+  >- (qexistsl_tac [`fn`, `x`, `sX`] >> fs[]) >>
+  qpat_x_assum `?sc u. ev_reachable _ _ _ _ _ _ _ sc /\ _`
+    (qx_choosel_then [`sc`, `u`] strip_assume_tac) >>
+  qexistsl_tac [`fn`, `EL j bb'.bb_instructions`, `sc`] >> simp[]
+QED
