@@ -288,3 +288,104 @@ val () = List.app (fn (name, statement) =>
    ("prefix_create_fields", prefix_create_fields),
    ("create_request_tie", create_request_tie),
    ("create_halt_core_tie", create_halt_core_tie)];
+
+val halt_block_facts = ``
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  ctx_labels_bound C s.vs_labels /\ o1_initial_state_ok s /\
+  s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s /\
+  ~s.vs_call_ctx.cc_static /\
+  (!p d fn inst t. ev_reachable orc s C p d fn inst t /\ LENGTH t.vs_requests <= k ==>
+     lowered_mem_fact eom C fn inst t) /\
+  ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
+  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  LENGTH t.vs_requests <= k /\ ~lowered_mem_fact eom C' fn' inst t /\
+  tOracle = t with vs_gas_readings := s.vs_gas_readings /\
+  ev_reachable orc s C' p d fn' inst tOracle /\
+  inst_mem_ranges inst tOracle = inst_mem_ranges inst t /\
+  (in_revert_forward fn' tOracle <=> in_revert_forward fn' t) /\
+  tOracle.vs_initial_fmp = t.vs_initial_fmp /\
+  ~lowered_mem_fact eom C' fn' inst tOracle /\
+  o1_run_state_ok s /\ inv_memory_observation inst.inst_opcode /\
+  MEM fn C.ctx_functions /\ fn' = dft_fn fn /\ dft_fn_rel fn fn' /\
+  ev_reachable orc s C p d fn startinst s0 /\
+  lookup_block s0.vs_current_bb fn.fn_blocks = SOME bb /\
+  lookup_block s0.vs_current_bb fn'.fn_blocks = SOME bb' /\
+  s0.vs_current_bb = tOracle.vs_current_bb /\
+  s0.vs_inst_idx = LENGTH pseudos /\ MEM bb fn.fn_blocks /\
+  bb.bb_instructions = pseudos ++ (srcpre ++ inst::srcpost) /\
+  EVERY inst_shape_ok bb.bb_instructions /\
+  EVERY (\i. is_pseudo i.inst_opcode) pseudos /\
+  EVERY (\i. ~is_pseudo i.inst_opcode) (srcpre ++ inst::srcpost) /\
+  MAP (\i. i.inst_id) bb'.bb_instructions =
+    MAP (\i. i.inst_id) pseudos ++ MAP (\i. i.inst_id) (consumed ++ inst::later) /\
+  ALL_DISTINCT (srcpre ++ inst::srcpost) /\
+  PERM (consumed ++ inst::later) (srcpre ++ inst::srcpost) /\
+  dft_remaining_inv fn bb (srcpre ++ inst::srcpost) s0 /\
+  inv_ev_ftrace orc p d C consumed s0 tOracle /\
+  tOracle.vs_inst_idx = LENGTH pseudos + LENGTH consumed /\
+  ~s0.vs_call_ctx.cc_static /\
+  EVERY (\x. dft_gas_swap_pair inst x /\ inst_wf x) (FILTER (\i. ~MEM i consumed) srcpre) /\
+  EVERY (\x. dft_gas_swap_pair inst x /\ inst_wf x) (FILTER (\i. MEM i consumed) srcpost)
+``;
+
+val halted_source_facts = ``
+  srcpre = pre ++ x::post /\ ~MEM x consumed /\ MEM x.inst_opcode [CREATE; CREATE2] /\
+  inv_ev_ftrace orc p d C pre s0 sX /\ step_inst_base x sX = Abort ExHalt_abort w /\
+  wf_function fn /\
+  bb.bb_instructions = pseudos ++ (pre ++ x::(post ++ inst::srcpost)) /\
+  ev_reachable orc s C p d fn x sX
+``;
+
+val crossed_create_fields = mk_imp (mk_conj (halt_block_facts, ``
+  srcpre = ypre ++ y::ypost /\ ~MEM y consumed /\ MEM y.inst_opcode [CREATE; CREATE2] /\
+  inv_ev_ftrace orc p d C ypre s0 sy /\
+  (EL jy bb'.bb_instructions).inst_id = y.inst_id /\
+  tOracle.vs_inst_idx <= jy /\ jy < LENGTH bb'.bb_instructions /\
+  inv_ev_ftrace orc p d C
+    (FILTER (\i. ~MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE])
+       (TAKE (jy - tOracle.vs_inst_idx) (DROP tOracle.vs_inst_idx bb'.bb_instructions)))
+    tOracle ry``), ``
+  ry.vs_call_ctx = sy.vs_call_ctx /\
+  (!op. MEM op y.inst_operands ==> eval_operand op ry = eval_operand op sy) /\
+  ry.vs_requests = sy.vs_requests /\ ry.vs_outcomes = sy.vs_outcomes``);
+
+val stop_size_predicate = ``
+  create_halt_run
+    (\fn i st. lowered_mem_fact eom C' fn i st /\
+       (st.vs_inst_idx = j ==>
+          st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
+    fn' bb' j {}
+    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) /\
+  w2n SZ <= 2 * max_code_size /\
+  k - LENGTH t.vs_requests < LENGTH t.vs_outcomes
+``;
+
+val halted_stop_tie = mk_imp (list_mk_conj [halt_block_facts, halted_source_facts, stop_size_predicate], ``
+  !c.
+    EL j bb'.bb_instructions = c ==>
+    (c.inst_id = x.inst_id ==> F) /\
+    (MEM x.inst_id (MAP (\i. i.inst_id)
+       (TAKE (j - tOracle.vs_inst_idx) (DROP tOracle.vs_inst_idx bb'.bb_instructions))) ==> F) /\
+    (MEM x.inst_id (MAP (\i. i.inst_id) (DROP (SUC j) bb'.bb_instructions)) ==>
+       ?sc u. MEM c pre /\ ev_reachable orc s C p d fn c sc /\
+              LENGTH sc.vs_requests = k /\ step_inst_base c sc = OK u /\
+              k < LENGTH u.vs_requests)``);
+
+val () =
+  let
+    val (core_ante, _) = dest_imp (concl (SPEC_ALL dft_create_halt_core))
+    val hyps = strip_conj (fst (dest_imp halted_stop_tie))
+  in
+    if List.all (fn h => List.exists (aconv h) hyps) (strip_conj core_ante)
+    then () else raise Fail "Halted-arm text drops a core premise"
+  end;
+
+val () = List.app (fn (name, statement) =>
+  (if type_of statement = bool then () else raise Fail ("Expected a proposition: " ^ name);
+   print (name ^ " free: " ^
+          String.concatWith " " (map (fst o dest_var) (free_vars statement)) ^ "\n")))
+  [("crossed_create_fields", crossed_create_fields),
+   ("stop_size_predicate", stop_size_predicate),
+   ("halted_stop_tie", halted_stop_tie)];
