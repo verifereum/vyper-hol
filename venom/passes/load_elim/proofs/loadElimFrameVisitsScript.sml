@@ -1,12 +1,18 @@
 Theory loadElimFrameVisits
 Ancestors
   o2DynRootsDefs dftGasFromListTraceDefs venomExecSemantics venomExecProofs
-  venomInst venomState venomWf venomInstProps list rich_list arithmetic
+  venomInst venomState venomWf venomInstProps unitLabelMapIdentity list rich_list arithmetic
 
 Theorem le_frame_visits_append[local,simp]:
   frame_visits p (xs ++ ys) = frame_visits p xs ++ frame_visits p ys
 Proof
   simp[frame_visits_def, FILTER_APPEND_DISTRIB]
+QED
+
+Theorem le_frame_visits_nil[local,simp]:
+  frame_visits p [] = []
+Proof
+  simp[frame_visits_def]
 QED
 
 Theorem le_frame_visits_depth[local]:
@@ -43,6 +49,38 @@ Proof
     (irule (cj 1 le_frame_visits_depth) >> simp[]) >>
   Cases_on `step_inst fuel ctx inst s` >> simp[] >>
   Cases_on `is_terminator inst.inst_opcode` >> simp[frame_visits_def]
+QED
+
+Theorem le_trace_frame_insts[local]:
+  (!p d fuel ctx fn inst s.
+    frame_visits p (trace_step p d fuel ctx fn inst s) = []) /\
+  (!p d fuel ctx fn bb s e f i t.
+    MEM (e,f,i,t) (frame_visits p (trace_block p d fuel ctx fn bb s)) ==>
+    f = fn /\ MEM i bb.bb_instructions) /\
+  (!p d fuel ctx fn s e f i t.
+    MEM (e,f,i,t) (frame_visits p (trace_blocks p d fuel ctx fn s)) ==>
+    f = fn /\ MEM i (fn_insts fn))
+Proof
+  ho_match_mp_tac trace_defs_ind >> rpt conj_tac
+  >- (rpt strip_tac >> irule (cj 1 le_frame_visits_depth) >> simp[])
+  >- (rpt gen_tac >> strip_tac >>
+      Cases_on `get_instruction bb s.vs_inst_idx`
+      >- (ONCE_REWRITE_TAC [cj 2 trace_defs] >> simp[]) >>
+      drule le_trace_block_frame_cons >> disch_then (fn th => REWRITE_TAC [th]) >>
+      BasicProvers.EVERY_CASE_TAC >> simp[] >> rpt strip_tac >> gvs[] >>
+      fs[get_instruction_def, AllCaseEqs()] >> metis_tac[EL_MEM])
+  >> rpt gen_tac >> strip_tac >>
+  ONCE_REWRITE_TAC [cj 3 trace_defs] >> BasicProvers.EVERY_CASE_TAC >>
+  simp[] >> rpt strip_tac >> gvs[fn_insts_MEM] >>
+  metis_tac[lookup_block_MEM]
+QED
+
+Theorem le_frame_visits_insts:
+  MEM (e,f,i,t) (frame_visits [] (trace_function fuel ctx fn s)) ==>
+  f = fn /\ MEM i (fn_insts fn)
+Proof
+  Cases_on `fn_entry_label fn` >> simp[trace_function_def] >>
+  metis_tac[cj 3 le_trace_frame_insts]
 QED
 
 Theorem le_trace_block_frame_indices[local]:
