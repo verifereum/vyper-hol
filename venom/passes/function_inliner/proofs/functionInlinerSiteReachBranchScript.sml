@@ -4,7 +4,7 @@ Ancestors
   functionInlinerSiteReachOrdinaryPost functionInlinerSiteReachOrdinaryPack
   functionInlinerSiteReachSync functionInlinerSiteReplayAdvance functionInlinerSiteRun
   functionInlinerPhiTransport functionInlinerSiteStep functionInlinerSiteRel functionInlinerContract
-  lowerDloadNormalJump o1LowerDloadEntryFetch o1LowerDloadOccurrence
+  lowerDloadNormalJump o1LowerDloadEntryFetch o1LowerDloadOccurrence frameOriginHistoryPreservation
   contextCodegenRel contextCodegenRelProps venomExecSemantics venomExecProofs
   ptrDiscipline ptrPhiUpdate simplifyCfgFragments venomWf venomState
   functionInlinerSiteGuard frameExecutionPrefix venomInst
@@ -317,10 +317,12 @@ Definition inl_reach_phi_selection_def:
       IS_SOME (lookup_var u f.if_state)
 End
 
-Theorem inl_reach_phi_selected:
+Theorem inl_reach_phi_selected_live:
   inl_reach_phi_selection f t i j /\ i.inst_opcode = PHI /\ MEM i (fn_insts f.if_fn) /\
   inl_available f.if_var f.if_state t /\ inl_vars_agree sites dyn f t /\
-  inl_reach_frame_ghost sites dyn f tG tt.t_var /\ inl_reach_zero_offsets f tG t ==>
+  inl_reach_live_ghost discarded sites dyn f tG tt.t_var /\
+  (!v. v IN discarded ==> ~MEM (Var v) i.inst_operands) /\
+  inl_reach_zero_offsets f tG t ==>
   inl_reach_phi_input sites dyn f t tG tt i j
 Proof
   simp[inl_reach_phi_selection_def, inl_reach_phi_input_def, eval_one_phi_def,
@@ -340,7 +342,79 @@ Proof
         (irule frameRelocationPhiTheory.guarded_phi_classification >> metis_tac[MEM]) >>
       fs[inl_reach_zero_offsets_def, op_prov_def] >>
       first_x_assum (qspecl_then [`u`,`b`,`c`,`x`] mp_tac) >> simp[]) >>
-  fs[inl_reach_frame_ghost_def, op_prov_def, op_taint_def] >> metis_tac[]
+  `u NOTIN discarded` by metis_tac[resolve_phi_MEM_el] >>
+  fs[inl_reach_live_ghost_def, op_prov_def, op_taint_def] >> metis_tac[]
+QED
+
+Theorem inl_reach_phi_selected:
+  inl_reach_phi_selection f t i j /\ i.inst_opcode = PHI /\ MEM i (fn_insts f.if_fn) /\
+  inl_available f.if_var f.if_state t /\ inl_vars_agree sites dyn f t /\
+  inl_reach_frame_ghost sites dyn f tG tt.t_var /\ inl_reach_zero_offsets f tG t ==>
+  inl_reach_phi_input sites dyn f t tG tt i j
+Proof
+  strip_tac >>
+  irule inl_reach_phi_selected_live >> simp[] >>
+  qexists_tac `{}:string set` >> simp[inl_reach_phi_empty_mask]
+QED
+
+Triviality inl_reach_phi_prefix_writes:
+  !is. set (FLAT (MAP (\i. i.inst_outputs) (TAKE (phi_prefix_length is) is))) =
+    origin_phi_writes is
+Proof
+  Induct >> simp[phi_prefix_length_def, origin_phi_writes_def] >>
+  gen_tac >> Cases_on `h.inst_opcode = PHI` >> simp[]
+QED
+
+Theorem inl_reach_entered_live_ghost:
+  lookup_block f.if_state.vs_current_bb f.if_fn.fn_blocks = SOME sb /\
+  lookup_block t.vs_current_bb tf.fn_blocks = SOME tb /\
+  enters_block f.if_fn f.if_state sn /\ enters_block tf t tn /\
+  LIST_REL (inl_reach_phi_selection f t)
+    (TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions)
+    (TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions) /\
+  (!v j. v IN discarded /\ MEM j sb.bb_instructions /\ j.inst_opcode = PHI ==>
+    ~MEM (Var v) j.inst_operands) /\
+  INJ f.if_var UNIV UNIV /\
+  (!g u v. MEM g fs /\ u IN FDOM g.if_state.vs_vars ==> g.if_var u <> f.if_var v) /\
+  inl_vars_agree sites dyn f t /\ inl_available f.if_var f.if_state t /\
+  inl_reach_live_ghost discarded sites dyn f tG tt.t_var /\ inl_reach_zero_offsets f tG t /\
+  EVERY (\g. inl_available g.if_var g.if_state t /\
+    inl_reach_live_ghost (saved_discarded g) sites dyn g tG tt.t_var /\
+    inl_reach_zero_offsets g tG t) fs ==>
+  inl_reach_live_ghost (discarded DIFF origin_entry_writes f.if_fn f.if_state) sites dyn
+    (inl_reach_phi_frame f sb.bb_instructions sn) (entry_prov tf t tG)
+    (entry_taint_vars tf t tt).t_var /\
+  inl_reach_zero_offsets (inl_reach_phi_frame f sb.bb_instructions sn) (entry_prov tf t tG) tn /\
+  EVERY (\g. inl_reach_live_ghost (saved_discarded g) sites dyn g (entry_prov tf t tG)
+    (entry_taint_vars tf t tt).t_var /\ inl_reach_zero_offsets g (entry_prov tf t tG) tn) fs
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qabbrev_tac `si = TAKE (phi_prefix_length sb.bb_instructions) sb.bb_instructions` >>
+  qabbrev_tac `tj = TAKE (phi_prefix_length tb.bb_instructions) tb.bb_instructions` >>
+  `EVERY (\i. i.inst_opcode = PHI) si /\ EVERY (\j. j.inst_opcode = PHI) tj` by
+    simp[Abbr `si`, Abbr `tj`, analysisSimProofsBaseTheory.phi_prefix_all_phi] >>
+  `!i. MEM i si ==> MEM i sb.bb_instructions /\ MEM i (fn_insts f.if_fn)` by
+    (rpt strip_tac >>
+     `MEM i sb.bb_instructions` by metis_tac[rich_listTheory.MEM_TAKE] >>
+     simp[fn_insts_def, MEM_fn_insts_blocks_iff] >> metis_tac[lookup_block_MEM]) >>
+  `LIST_REL (inl_reach_phi_input sites dyn f t tG tt) si tj` by
+    (fs[LIST_REL_EL_EQN, EVERY_EL] >> rpt strip_tac >>
+     `MEM (EL n si) si` by simp[EL_MEM] >>
+     irule (Q.INST [`discarded` |-> `discarded:string set`] inl_reach_phi_selected_live) >>
+     metis_tac[]) >>
+  `?sp tp. eval_phis f.if_state si = OK sp /\ eval_phis t tj = OK tp /\
+    sn = sp with vs_inst_idx := phi_prefix_length sb.bb_instructions /\
+    tn = tp with vs_inst_idx := phi_prefix_length tb.bb_instructions` by
+    (gvs[enters_block_def, Abbr `si`, Abbr `tj`, GSYM scfg_eval_phis_take_prefix] >> metis_tac[]) >>
+  drule_all inl_reach_phi_prefix_live_ghost >> strip_tac >>
+  `set (FLAT (MAP (\i. i.inst_outputs) si)) = origin_entry_writes f.if_fn f.if_state` by
+    simp[Abbr `si`, origin_entry_writes_def, inl_reach_phi_prefix_writes] >>
+  pop_assum (PURE_ONCE_REWRITE_TAC o single o GSYM) >>
+  simp_tac (srw_ss()) [inl_reach_phi_frame_def, entry_prov_def, entry_taint_vars_def] >>
+  PURE_ONCE_REWRITE_TAC [phis_prov_prefix, phis_taint_prefix] >>
+  gvs[Abbr `si`, Abbr `tj`, inl_reach_phi_frame_def,
+      inl_reach_live_ghost_def, inl_reach_zero_offsets_def, lookup_var_def, EVERY_MEM] >>
+  metis_tac[]
 QED
 
 Definition inl_reach_branch_match_def:
