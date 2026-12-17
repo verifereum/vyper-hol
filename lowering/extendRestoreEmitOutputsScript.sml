@@ -523,7 +523,7 @@ Proof
   Induct >> simp[store_multi_results_def, extend_copy_outputs_bind, extend_copy_outputs_ignore]
 QED
 
-Theorem extend_emit_ext_positional[local]:
+Theorem extend_emit_ext_positional:
   (!env aty e. extend_copy_outputs reserved (cfn env aty e)) ==>
   !es tys. extend_copy_outputs reserved (compile_ext_call_args cfn ce kws tys es)
 Proof
