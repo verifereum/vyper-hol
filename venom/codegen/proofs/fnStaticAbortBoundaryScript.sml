@@ -6,8 +6,7 @@ Ancestors
   venomExecProps unitShapeDefs fnBlockPlanStatic planExec
   fnPlanPlaceRevertPostamble staticAbortTrace
 
-(* The full pre-cut frame relation exposes exactly the concrete stack shape
-   and shared fields needed by generated_lineage_static_abort_prefix.
+(* The full pre-cut frame relation exposes the concrete stack shape and shared fields.
    No relation on spill values is asserted after this cut. *)
 Theorem static_abort_frame_cut:
   !ctx cp lo fn ra rest mem0 ps vs ast.
