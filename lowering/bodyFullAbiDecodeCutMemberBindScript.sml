@@ -127,7 +127,7 @@ Proof
     `[mk_inst select_end.cs_next_id ADD args [STRING #"%" (toString select_end.cs_next_var)]] ++
       code ++ rest`, `mid`, `select_end`] >>
   reverse conj_tac
-  >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  >- (asm_simp_tac bool_ss [] >>
       MAP_EVERY (fn pat => qpat_assum pat (PURE_ONCE_REWRITE_TAC o single))
         [`insts = _`, `head_start.cs_current_insts = _`] >>
       simp[APPEND_ASSOC]) >>
@@ -282,73 +282,77 @@ Proof
        (type_to_abi_dec_info sf ce ty) env sf ty tv live protected
        head_start tail_start u Gu tnu (d+vo) /\
      (^contained) protected /\ (^input_origin) u /\ Span head_start tail_start /\ Good head_start u`
-  >- (BETA_TAC >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
-      qpat_assum `?off h. eval_operand elem_src u = _ /\ _ /\ _`
-        (qx_choosel_then [`off`, `h`] (map_every assume_tac o CONJUNCTS)) >>
-      qpat_assum `?sv hv p upper b cap. elem_src = Var sv /\ _`
-        (qx_choosel_then [`sv`, `hv`, `p`, `upper`, `b`, `cap`]
-           (map_every assume_tac o CONJUNCTS)) >>
-      `off = p` by
-        (qpat_assum `eval_operand elem_src u = SOME (n2w off)` mp_tac >>
-         qpat_assum `eval_operand elem_src u = SOME (n2w p)` (fn th => rewrite_tac[th]) >>
-         simp[n2w_11, arithmeticTheory.LESS_MOD]) >>
-      `h = upper` by
-        (qpat_assum `eval_operand hi u = SOME (n2w h)` mp_tac >>
-         qpat_assum `eval_operand hi u = SOME (n2w upper)` (fn th => rewrite_tac[th]) >>
-         `h < dimword (:256) /\ upper < dimword (:256)` by decide_tac >>
-         simp[n2w_11, arithmeticTheory.LESS_MOD]) >>
-      `w2n input_word+(off-w2n input_word) = off /\
-        w2n input_word+(h-w2n input_word) = h /\
-        h-w2n input_word <= LENGTH input_bytes` by decide_tac >>
-      qexistsl [`off-w2n input_word`, `h-w2n input_word`] >>
-      rpt (conj_tac >- (
-        MAP_EVERY (fn pat => qpat_assum pat (PURE_ONCE_REWRITE_TAC o single))
-          [`w2n input_word + (off - w2n input_word) = off`,
-           `w2n input_word + (h - w2n input_word) = h`] >>
-        first_assum ACCEPT_TAC)) >>
-      conj_tac
-      >- (disch_tac >> qpat_assum `(?clamp. _ = DecPrimWord clamp) ==> _` drule >> decide_tac) >>
-      conj_tac >> disch_then (fn kind =>
-        assume_tac kind >>
-        `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` by
-          (mp_tac kind >> POP_ASSUM_LIST (K all_tac) >>
-           strip_tac >> simp[dec_info_needs_offset_def])) >>
-      rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
-      qpat_assum `?p. elem_dst = Var p /\ _`
-        (qx_choose_then `dst_var` (map_every assume_tac o CONJUNCTS)) >>
-      asm "member_entry" (map_every assume_tac o CONJUNCTS) >>
-      MAP_EVERY (fn pat => qpat_x_assum pat SUBST_ALL_TAC)
-        [`hi = Var hv`, `elem_src = Var sv`, `elem_dst = Var dst_var`,
-         `opc = MLOAD`, `base_op = Lit 0w`] >>
-      qpat_assum `Var hv = Var v` (SUBST_ALL_TAC o REWRITE_RULE [operand_11]) >>
-      `lookup_block head_start.cs_current_bb fn.fn_blocks = SOME bb` by
-        (qpat_assum `lookup_block u.vs_current_bb fn.fn_blocks = SOME bb` mp_tac >>
-         qpat_assum `u.vs_current_bb = head_start.cs_current_bb`
-           (PURE_ONCE_REWRITE_TAC o single) >> simp[]) >>
-      qpat_assum `u.vs_inst_idx = LENGTH head_start.cs_current_insts`
-        (PURE_ONCE_REWRITE_TAC o single) >>
-      qpat_assum `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` (fn dynamic =>
-        qpat_assum `compile_getelemptr_abi src _ ao MLOAD _ _ start = _`
-          (assume_tac o REWRITE_RULE [dynamic])) >>
-      MAP_EVERY (fn pat => qpat_assum pat mp_tac)
-        [`compile_getelemptr_abi src T ao MLOAD _ _ start = _`,
-         `emit_op ADD _ select_end = (Var dst_var,head_start)`,
-         `abi_decoder_operand_live start.cs_next_var (Var v)`,
-         `abi_decoder_operand_live head_start.cs_next_var (Var sv)`,
-         `abi_decoder_operand_live head_start.cs_next_var (Var v)`,
-         `fn_has_code head_start tail_start fn`,
-         `compile_abi_decode_to_buf (Var dst_var) (Var sv) MLOAD _ _
-             (type_to_abi_dec_info sf ce ty) head_start = ((),tail_start)`,
-         `lookup_block head_start.cs_current_bb fn.fn_blocks = SOME bb`] >>
-      FIRST [qpat_assum `?maxn. _ = DecBytestring maxn` mp_tac,
-             qpat_assum `?ei stride msz dyn maxn. _ = DecDynArray ei stride msz dyn maxn` mp_tac] >>
-      POP_ASSUM_LIST (K all_tac) >>
-      rpt (disch_then assume_tac) >>
-      drule_all member_dynamic_child_anchored >>
-      disch_then (fn th => FIRST [
-        drule (CONJUNCT1 th) >> REWRITE_TAC[],
-        drule (CONJUNCT2 th) >> REWRITE_TAC[]])) >>
+  >- (BETA_TAC >> conj_tac
+      >- (conj_tac >- first_assum ACCEPT_TAC >>
+          conj_tac >- REFL_TAC >>
+          conj_tac
+          >- (qpat_assum `?off h. eval_operand elem_src u = _ /\ _ /\ _`
+                (qx_choosel_then [`off`, `h`] (map_every assume_tac o CONJUNCTS)) >>
+              qpat_assum `?sv hv p upper b cap. elem_src = Var sv /\ _`
+                (qx_choosel_then [`sv`, `hv`, `p`, `upper`, `b`, `cap`]
+                   (map_every assume_tac o CONJUNCTS)) >>
+              `off = p` by
+                (qpat_assum `eval_operand elem_src u = SOME (n2w off)` mp_tac >>
+                 qpat_assum `eval_operand elem_src u = SOME (n2w p)` (fn th => rewrite_tac[th]) >>
+                 simp[n2w_11, arithmeticTheory.LESS_MOD]) >>
+              `h = upper` by
+                (qpat_assum `eval_operand hi u = SOME (n2w h)` mp_tac >>
+                 qpat_assum `eval_operand hi u = SOME (n2w upper)` (fn th => rewrite_tac[th]) >>
+                 `h < dimword (:256) /\ upper < dimword (:256)` by decide_tac >>
+                 simp[n2w_11, arithmeticTheory.LESS_MOD]) >>
+              `w2n input_word+(off-w2n input_word) = off /\
+                w2n input_word+(h-w2n input_word) = h /\
+                h-w2n input_word <= LENGTH input_bytes` by decide_tac >>
+              qexistsl [`off-w2n input_word`, `h-w2n input_word`] >>
+              rpt (conj_tac >- (
+                MAP_EVERY (fn pat => qpat_assum pat (PURE_ONCE_REWRITE_TAC o single))
+                  [`w2n input_word + (off - w2n input_word) = off`,
+                   `w2n input_word + (h - w2n input_word) = h`] >>
+                first_assum ACCEPT_TAC)) >>
+              conj_tac
+              >- (disch_tac >> qpat_assum `(?clamp. _ = DecPrimWord clamp) ==> _` drule >> decide_tac) >>
+              conj_tac >> disch_then (fn kind =>
+                assume_tac kind >>
+                `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` by
+                  (mp_tac kind >> POP_ASSUM_LIST (K all_tac) >>
+                   strip_tac >> simp[dec_info_needs_offset_def])) >>
+              rpt gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
+              qpat_assum `?p. elem_dst = Var p /\ _`
+                (qx_choose_then `dst_var` (map_every assume_tac o CONJUNCTS)) >>
+              asm "member_entry" (map_every assume_tac o CONJUNCTS) >>
+              MAP_EVERY (fn pat => qpat_x_assum pat SUBST_ALL_TAC)
+                [`hi = Var hv`, `elem_src = Var sv`, `elem_dst = Var dst_var`,
+                 `opc = MLOAD`, `base_op = Lit 0w`] >>
+              qpat_assum `Var hv = Var v` (SUBST_ALL_TAC o REWRITE_RULE [operand_11]) >>
+              `lookup_block head_start.cs_current_bb fn.fn_blocks = SOME bb` by
+                (qpat_assum `lookup_block u.vs_current_bb fn.fn_blocks = SOME bb` mp_tac >>
+                 qpat_assum `u.vs_current_bb = head_start.cs_current_bb`
+                   (PURE_ONCE_REWRITE_TAC o single) >> simp[]) >>
+              qpat_assum `u.vs_inst_idx = LENGTH head_start.cs_current_insts`
+                (PURE_ONCE_REWRITE_TAC o single) >>
+              qpat_assum `dec_info_needs_offset (type_to_abi_dec_info sf ce ty)` (fn dynamic =>
+                qpat_assum `compile_getelemptr_abi src _ ao MLOAD _ _ start = _`
+                  (assume_tac o REWRITE_RULE [dynamic])) >>
+              MAP_EVERY (fn pat => qpat_assum pat mp_tac)
+                [`compile_getelemptr_abi src T ao MLOAD _ _ start = _`,
+                 `emit_op ADD _ select_end = (Var dst_var,head_start)`,
+                 `abi_decoder_operand_live start.cs_next_var (Var v)`,
+                 `abi_decoder_operand_live head_start.cs_next_var (Var sv)`,
+                 `abi_decoder_operand_live head_start.cs_next_var (Var v)`,
+                 `fn_has_code head_start tail_start fn`,
+                 `compile_abi_decode_to_buf (Var dst_var) (Var sv) MLOAD _ _
+                     (type_to_abi_dec_info sf ce ty) head_start = ((),tail_start)`,
+                 `lookup_block head_start.cs_current_bb fn.fn_blocks = SOME bb`] >>
+              FIRST [qpat_assum `?maxn. _ = DecBytestring maxn` mp_tac,
+                     qpat_assum `?ei stride msz dyn maxn. _ = DecDynArray ei stride msz dyn maxn` mp_tac] >>
+              POP_ASSUM_LIST (K all_tac) >>
+              rpt (disch_then assume_tac) >>
+              drule_all member_dynamic_child_anchored >>
+              disch_then (fn th => FIRST [
+                drule (CONJUNCT1 th) >> REWRITE_TAC[],
+                drule (CONJUNCT2 th) >> REWRITE_TAC[]])) >>
+          rpt conj_tac >> first_assum ACCEPT_TAC) >>
+      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   qpat_x_assum `!dst src env sf ty tv live protected st fi s G tn d.
     ((abi_decoder_coherent _ _ _ _ _ /\ _) /\ _) ==> _`
     (fn th => asm_x "head_entry" (mp_tac o MATCH_MP th)) >>

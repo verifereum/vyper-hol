@@ -1144,10 +1144,12 @@ Resume abi_decode_bytes_case_observed_conditional[compose]:
   qpat_assum `Abbrev (OS = _)`
     (fn ab => rule_assum_tac (PURE_ONCE_REWRITE_RULE [REWRITE_RULE [markerTheory.Abbrev_def] ab])) >>
   rule_assum_tac BETA_RULE >>
+  `!i. output_base <= i /\ i < output_base + output_cap /\
+       i IN Tf.t_mem ==> i IN tn.t_mem` by
+    (rpt strip_tac >> qpat_assum `Tf.t_mem SUBSET tn.t_mem`
+      (MATCH_MP_TAC o REWRITE_RULE [SUBSET_DEF]) >> first_assum ACCEPT_TAC) >>
   simp_tac bool_ss [] >>
-  rpt (first_assum ACCEPT_TAC ORELSE conj_tac) >>
-  rpt strip_tac >> qpat_assum `Tf.t_mem SUBSET tn.t_mem`
-    (MATCH_MP_TAC o REWRITE_RULE [SUBSET_DEF]) >> first_assum ACCEPT_TAC
+  rpt (conj_tac >- first_assum ACCEPT_TAC) >> first_assum ACCEPT_TAC
 QED
 
 Resume abi_decode_bytes_case_observed_conditional[end_revert]:

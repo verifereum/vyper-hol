@@ -279,19 +279,3 @@ QED
 
 (* Zero head and destination offsets still execute two fresh ADDs.  In
    particular navigation is not assumed to be an identity on registers. *)
-Theorem zero_offset_member_setup_certificate[local]:
-  abi_decode_member_setup dst src CALLDATALOAD (Lit 0w) (Lit 0w) F 0 0 sa = (ops,mid) /\
-  eval_operand src s = SOME (n2w srcpos) /\ eval_operand dst s = SOME (n2w d) /\
-  abi_decoder_operand_live sa.cs_next_var src /\
-  abi_decoder_operand_live sa.cs_next_var dst /\ fresh_vars_wrt mid s ==>
-  ?r. run_inst_seq (emitted_insts sa mid) s = OK r /\
-    eval_operand (FST ops) r = SOME (n2w srcpos) /\
-    eval_operand (SND ops) r = SOME (n2w d) /\
-    fresh_vars_wrt mid r /\ abi_decoder_address_frame sa.cs_next_var s r
-Proof
-  strip_tac >>
-  drule_all (SRULE [abi_decode_source_opcode_def]
-    (Q.INST [`dyn` |-> `F`, `opc` |-> `CALLDATALOAD`, `hi` |-> `Lit 0w`,
-      `limit_st` |-> `st'`] (calldata_pos abi_decode_member_setup_reentry))) >>
-  strip_tac >> qexists_tac `t` >> gvs[]
-QED

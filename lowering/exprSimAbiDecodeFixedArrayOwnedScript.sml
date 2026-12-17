@@ -273,7 +273,7 @@ Proof
     abi_decoder_operand_live st.cs_next_var src /\
     abi_decoder_operand_live st.cs_next_var hi /\
     fresh_vars_wrt limit_st s /\ abi_decode_entry st s` by
-    (rpt conj_tac >> TRY (first_assum ACCEPT_TAC >> NO_TAC) >>
+    (asm_simp_tac bool_ss [] >>
      fs[abi_decode_context_pre_def, EVERY_DEF] >> decide_tac) >>
   suspend "execute"
 QED

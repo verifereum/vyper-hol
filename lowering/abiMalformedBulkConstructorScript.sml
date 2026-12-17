@@ -192,14 +192,17 @@ Theorem abi_malformed_bytes_step_mask[local]:
   step_inst_base inst s = OK t ==>
   t = s with <|vs_vars := t.vs_vars; vs_memory := t.vs_memory|>
 Proof
-  simp[] >> strip_tac >>
-  TRY (mp_tac (Q.SPECL [`inst`, `s`, `t`] step_pure_opcode_frame) >>
-       simp[venom_state_component_equality] >> NO_TAC) >>
-  TRY (qpat_x_assum `inst.inst_opcode = MLOAD` assume_tac >>
-       qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
-       asm_simp_tac bool_ss [step_inst_base_opcode_eqs] >>
-       simp[exec_read1_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
-       simp[update_var_def, venom_state_component_equality] >> NO_TAC) >>
+  strip_tac >>
+  Cases_on `MEM inst.inst_opcode [ADD; NOT; AND; LT; GT; ISZERO; ASSERT]`
+  >- (mp_tac (Q.SPECL [`inst`, `s`, `t`] step_pure_opcode_frame) >>
+      impl_tac >- (conj_tac >- fs[] >> first_assum ACCEPT_TAC) >>
+      simp[venom_state_component_equality]) >>
+  Cases_on `inst.inst_opcode = MLOAD`
+  >- (qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
+      asm_simp_tac bool_ss [step_inst_base_opcode_eqs] >>
+      simp[exec_read1_def, AllCaseEqs()] >> rpt strip_tac >> gvs[] >>
+      simp[update_var_def, venom_state_component_equality]) >>
+  `inst.inst_opcode = MSTORE \/ inst.inst_opcode = MCOPY` by fs[] >>
   qpat_x_assum `step_inst_base _ _ = _` mp_tac >>
   asm_simp_tac bool_ss [step_inst_base_opcode_eqs] >>
   simp[exec_write2_def, AllCaseEqs(), mstore_def, mcopy_def,

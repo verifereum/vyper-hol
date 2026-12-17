@@ -535,8 +535,10 @@ Resume abi_decode_loop_select_joint_exact[select_frame]:
          (PURE_ONCE_REWRITE_TAC o single) >> simp_tac (srw_ss()) []) >>
      rpt conj_tac >> first_assum ACCEPT_TAC) >>
   `(^owned_decoder_state) cut t Gf tnf` by
-    (BETA_TAC >> rpt conj_tac >>
-     (first_assum ACCEPT_TAC ORELSE (qexists_tac `inst` >> asm_rewrite_tac[]))) >>
+    (BETA_TAC >> rpt conj_tac
+     >>~- ([`?i. MEM i (fn_insts fn) /\ _`],
+           qexists_tac `inst` >> asm_rewrite_tac[])
+     >> first_assum ACCEPT_TAC) >>
   `not_fresh_at cut input /\ local_ptrs_reserved ce cut /\
     (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at cut x) /\
     (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at cut x)` by
@@ -556,8 +558,8 @@ Resume abi_decode_loop_select_joint_exact[select_frame]:
        (BETA_RULE bodyFullAbiDecodeRelativeLoadExactTheory.abi_decode_owned_scalar_frame_with_history_lower)) >>
      qpat_assum `(^owned_decoder_state) cut t Gf tnf`
        (simp_tac bool_ss o CONJUNCTS o BETA_RULE) >>
-     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
-       (rpt strip_tac >> res_tac >> first_assum ACCEPT_TAC))) >>
+     asm_simp_tac bool_ss [] >> rpt conj_tac >>
+     rpt strip_tac >> res_tac >> asm_simp_tac bool_ss []) >>
   `!obs. fn_has_code cut sb obs ==> gas_path ctx obs t 0 (OK u)` by
     (MATCH_MP_TAC (Q.INST [`sm` |-> `cmp`,`t` |-> `m`]
        abi_decode_loop_select_observe_append) >>
@@ -595,10 +597,7 @@ Resume abi_decode_loop_select_joint_exact[select_frame]:
     (map_every (fn p => qpat_assum p (PURE_ONCE_REWRITE_TAC o single))
        [`child_src = Var child`,`hi = Var ep`,`data = Var dp`] >>
      simp_tac (srw_ss()) [eval_operand_def,op_prov_def] >>
-     rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE
-       (qpat_assum `FLOOKUP Gu child = SOME (b,cap)` (PURE_ONCE_REWRITE_TAC o single) >>
-        qpat_assum `FLOOKUP G dp = SOME (b,cap)` (PURE_ONCE_REWRITE_TAC o single) >>
-        REFL_TAC))) >>
+     asm_simp_tac bool_ss []) >>
   `abi_decoder_operand_live sb.cs_next_var child_src` by
     (irule abi_decoder_operand_live_mono >> qexists_tac `cmp.cs_next_var` >>
      conj_tac >- first_assum ACCEPT_TAC >>

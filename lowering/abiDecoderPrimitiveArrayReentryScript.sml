@@ -115,7 +115,8 @@ Proof
   drule_all abi_decoder_primitive_dynarray_pre_facts >>
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all abi_decode_array_loop_selected_counters >> strip_tac >>
-  Cases_on `opc = MLOAD` >> TRY (qpat_x_assum `opc = MLOAD` SUBST_ALL_TAC) >>
+  Cases_on `opc = MLOAD`
+  >| [qpat_x_assum `opc = MLOAD` SUBST_ALL_TAC, all_tac] >>
   qpat_x_assum `(if _ then _ else _) = _` mp_tac >>
   asm_simp_tac bool_ss [] >> disch_tac >>
   FIRST
@@ -215,7 +216,8 @@ Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   drule_all abi_decode_array_loop_selected_counters >> strip_tac >>
   `first <= loop_st.cs_next_id - 2` by decide_tac >>
-  Cases_on `opc = MLOAD` >> TRY (qpat_x_assum `opc = MLOAD` SUBST_ALL_TAC) >>
+  Cases_on `opc = MLOAD`
+  >| [qpat_x_assum `opc = MLOAD` SUBST_ALL_TAC, all_tac] >>
   qpat_x_assum `(if _ then _ else _) = _` mp_tac >>
   asm_simp_tac bool_ss [] >> disch_tac >>
   FIRST

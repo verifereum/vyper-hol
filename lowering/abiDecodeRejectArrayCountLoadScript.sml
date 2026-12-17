@@ -680,6 +680,9 @@ Proof
   disj1_tac >>
   `b+src_off+32 <= s.vs_alloca_next` by decide_tac >>
   mp_tac (SPEC_ALL malformed_dynarray_readable_head_revert) >>
-  impl_tac >- (rpt conj_tac >> (first_assum ACCEPT_TAC ORELSE decide_tac)) >>
+  impl_tac >-
+    (asm_simp_tac bool_ss [] >>
+     qpat_assum `n = w2n (mload (b+src_off) s)` (PURE_ONCE_REWRITE_TAC o single o SYM) >>
+     decide_tac) >>
   simp_tac bool_ss []
 QED

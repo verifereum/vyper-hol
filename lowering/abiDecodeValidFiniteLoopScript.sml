@@ -1376,7 +1376,7 @@ Resume abi_valid_allocated_finite_loop_joint[iterate]:
       qpat_assum `!op. abi_decoder_operand_live loop_st.cs_next_var op ==> _`
         (fn th => map_every (fn q => qspec_then q mp_tac th) [`Var source`,`hi`]) >>
       asm_simp_tac bool_ss [] >> rpt strip_tac >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      asm_simp_tac bool_ss [] >>
       qexistsl_tac [`source_base`,`sz`] >> asm_simp_tac bool_ss []) >>
   `32+j*mem_sz+mem_sz <= outsz` by
     (qpat_assum `d+32+j*mem_sz+type_memory_bytes ce ty <= d+outsz` mp_tac >>
@@ -1386,7 +1386,7 @@ Resume abi_valid_allocated_finite_loop_joint[iterate]:
     `s` |-> `a0`, `G` |-> `G0`, `tn` |-> `tn0`, `n` |-> `LENGTH (vs:value list)`,
     `counter` |-> `inst.inst_id`, `child_sites` |-> `abi_malformed_scratch_sites child child_end func`]
     finite_array_setup_child_joint) >>
-  (impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >> simp[] >> metis_tac[])) >>
+  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`b`,`GB`,`tnB`,`outB`,`childsrc`]
     (map_every assume_tac o CONJUNCTS)) >>
   `compile_abi_decode_to_buf (Var outB) (Var childsrc) MLOAD (Lit 0w) hi
@@ -1421,9 +1421,8 @@ Resume abi_valid_allocated_finite_loop_joint[iterate]:
   mp_tac (Q.INST [`v` |-> `EL j (vs:value list)`,`q` |-> `childpos`,`cd` |-> `d+32+j*mem_sz`,
     `child_out` |-> `outB`,`G` |-> `GB`,`tn` |-> `tnB`,
     `iv` |-> `STRING #"%" (toString setup.cs_next_var)`] finite_array_decode_child_joint) >>
-  (impl_tac >- (rpt conj_tac >>
-     TRY (first_assum (ACCEPT_TAC o CONV_RULE (DEPTH_CONV BETA_CONV))) >>
-     simp[])) >>
+  (impl_tac >- (BETA_TAC >> rule_assum_tac BETA_RULE >>
+                rpt conj_tac >> first_assum ACCEPT_TAC)) >>
   disch_then (qx_choosel_then [`u`,`GU`,`tnU`] (map_every assume_tac o CONJUNCTS)) >>
   qhdtm_assum `abi_valid_allocated_post`
     (map_every assume_tac o CONJUNCTS o PURE_REWRITE_RULE [abi_valid_allocated_post_def]) >>
@@ -1831,7 +1830,7 @@ Resume abi_valid_allocated_finite_loop_joint[iterate]:
       qpat_assum `!op. _ ==> op_prov Gstep op = _ /\ _`
         (fn th => map_every (fn q => qspec_then q mp_tac th) [`Var source`,`hi`]) >>
       asm_simp_tac bool_ss [] >> rpt strip_tac >>
-      rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+      asm_simp_tac bool_ss [] >>
       qexistsl_tac [`source_base`,`sz`] >> asm_simp_tac bool_ss []) >>
   `LENGTH vs - SUC j < v` by
     (map_every (fn p => qpat_assum p mp_tac)

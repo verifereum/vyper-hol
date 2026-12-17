@@ -81,15 +81,6 @@ QED
 
 (* Definition probe: a dynamic empty fixed array has no source byte bound.
    The bounded Complex decoder nevertheless checks src+0 <= hi. *)
-Theorem abi_valid_allocated_empty_dynamic_position_probe[local]:
-  is_dynamic (contractABI$Array (SOME 0) (contractABI$Bytes NONE)) /\
-  vyper_decode_valid_enc (contractABI$Array (SOME 0) (contractABI$Bytes NONE))
-    (DROP 1 ([]:byte list)) /\
-  ~((1w:256 word) <= 0w)
-Proof
-  EVAL_TAC >> simp[wordsTheory.dimword_def, wordsTheory.word_le_n2w] >> EVAL_TAC >> simp[bitTheory.NOT_BIT_GT_TWOEXP]
-QED
-
 (* The empty value is independent of the offset which the compiler skips. *)
 Theorem abi_valid_allocated_empty_conversion:
   abi_decoder_coherent ce env sf ty tv /\

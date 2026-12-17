@@ -439,7 +439,7 @@ Proof
            (BETA_RULE abi_decode_owned_scalar_frame_with_history_lower)) >>
        qpat_assum `(^owned_decoder_state) start s G tn`
          (map_every assume_tac o CONJUNCTS o BETA_RULE) >>
-       rpt conj_tac >> TRY (first_assum ACCEPT_TAC)) >>
+       asm_rewrite_tac[]) >>
     disj2_tac >>
   qexistsl_tac [`env'`, `sf'`, `tys`, `tvs`, `e`, `sm`, `sb`, `u`, `Gf`, `tnf`] >>
   conj_tac
