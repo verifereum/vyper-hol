@@ -136,38 +136,15 @@ fun entry_mono_steps extras =
        rpt conj_tac >> rpt gen_tac >> BETA_TAC) >>
   simp (extras @ entry_mono_primitives);
 
-Theorem entry_nonreentrant_ci_mono[local]:
-  ci_mono s (SND (compile_nonreentrant_lock key trans view s)) /\
-  ci_mono s (SND (compile_nonreentrant_unlock key trans view s))
-Proof
-  Cases_on `trans` >> Cases_on `view` >>
-  simp[compile_nonreentrant_lock_def, compile_nonreentrant_unlock_def,
-       ci_mono_emit_void, ci_mono_comp_return] >>
-  entry_mono_steps []
-QED
-
-Theorem entry_guarded_ci_mono[local]:
-  ci_mono s (SND (compile_guarded_body ce nr key trans view bstmts rt s))
-Proof
-  Cases_on `rt` >> simp[compile_guarded_body_def] >>
-  entry_mono_steps [entry_nonreentrant_ci_mono, CONJUNCT2 compile_stmt_ci_mono,
-    stmtLoweringMonoTheory.ci_mono_comp_get]
-QED
-
-Theorem entry_legacy_body_ci_mono[local]:
-  ci_mono s (SND (compile_external_function_body ce args nr key trans view bstmts rt s))
-Proof
-  simp[compile_external_function_body_def] >>
-  entry_mono_steps [registration_compile_ci_mono, entry_guarded_ci_mono]
-QED
-
 Theorem entry_legacy_jobs_ci_mono:
   !pkgs s. ci_mono s (SND (compile_external_fn_bodies pkgs s))
 Proof
   Induct >> simp[compile_external_fn_bodies_def, ci_mono_comp_return] >>
   gen_tac >> PairCases_on `h` >>
   simp[compile_external_fn_bodies_def, compile_external_fn_body_def] >>
-  rpt gen_tac >> entry_mono_steps [entry_legacy_body_ci_mono, compile_entry_checks_ci_mono]
+  rpt gen_tac >>
+  entry_mono_steps [groupedEntryCountersTheory.compile_external_function_body_ci_mono,
+    compile_entry_checks_ci_mono]
 QED
 
 Theorem compile_external_jobs_ci_mono:
@@ -178,5 +155,5 @@ Proof
   simp[compile_external_jobs_def, compile_common_function_body_def] >>
   rpt gen_tac >>
   entry_mono_steps [entry_legacy_jobs_ci_mono, registration_compile_ci_mono,
-    entry_guarded_ci_mono]
+    groupedEntryCountersTheory.compile_guarded_body_ci_mono]
 QED

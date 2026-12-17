@@ -491,7 +491,7 @@ Proof
      Linear bucket_count fn_metadata_bytes dense_buckets entry_info =
    comp_ignore_bind prefix
      (comp_bind (compile_internal_fn_bodies internal_fns) (\x. comp_return ()))`
-    by (pure_rewrite_tac[Once compile_generate_runtime_linear_split] >>
+    by (pure_rewrite_tac[Once loweringShapePropsTheory.compile_generate_runtime_linear_append_internals] >>
         simp[Abbr `prefix`, comp_ignore_bind_def]) >>
   qpat_x_assum `compile_generate_runtime _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
   asm_rewrite_tac[] >>

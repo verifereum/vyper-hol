@@ -194,14 +194,6 @@ Proof
   metis_tac[bound_labels_external_fn_body]
 QED
 
-Theorem bound_labels_empty_revert[local]:
-  EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
-  EVERY P (MAP (\bb. bb.bb_label) (all_blocks (SND (compile_empty_revert s))))
-Proof
-  strip_tac >> simp[stmtLoweringTheory.compile_empty_revert_def] >>
-  irule bound_labels_bind >> simp[bound_labels_alloc_buffer, bound_labels_emit_inst]
-QED
-
 Theorem bound_labels_selector_dispatch_linear:
   (!l. compiler_label l ==> P l) ==>
   !xs fb s. EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
@@ -233,7 +225,8 @@ Proof
     bound_labels_linear_fn_checks, bound_labels_emit_inst, bound_labels_new_block,
     comp_return_def]), gen_tac, strip_tac, irule bound_labels_bind,
     irule bound_labels_ignore_bind, conj_tac]) >>
-  namedCases_on `fb` ["", "fbody"] >> simp[bound_labels_empty_revert] >>
+  namedCases_on `fb` ["", "fbody"] >>
+  simp[bodyBoundLabelsTheory.bound_labels_empty_revert] >>
   PairCases_on `fbody` >> simp[bound_labels_fallback_body]
 QED
 
@@ -399,6 +392,7 @@ Proof
   rpt (FIRST [CHANGED_TAC (simp[bound_labels_external_jobs,
     bound_labels_new_block, comp_return_def]), gen_tac, strip_tac,
     irule bound_labels_bind, irule bound_labels_ignore_bind, conj_tac]) >>
-  namedCases_on `fb` ["", "fbody"] >> simp[bound_labels_empty_revert] >>
+  namedCases_on `fb` ["", "fbody"] >>
+  simp[bodyBoundLabelsTheory.bound_labels_empty_revert] >>
   PairCases_on `fbody` >> simp[bound_labels_fallback_body]
 QED

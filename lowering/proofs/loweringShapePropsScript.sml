@@ -16028,7 +16028,7 @@ Proof
   simp[shape_mode_step_def]
 QED
 
-Theorem compile_generate_runtime_linear_split:
+Theorem compile_generate_runtime_linear_append_internals:
   compile_generate_runtime selectors external_fns internal_fns fallback_fn
     Linear bucket_count fn_metadata_bytes dense_buckets entry_info =
   do compile_generate_runtime selectors external_fns [] fallback_fn
@@ -16153,7 +16153,7 @@ Proof
   `shape_mode_step static F jump_label_ok (\st. T) prefix (\u st. T)` by
     (simp[Abbr `prefix`] >> irule compile_linear_runtime_entry_shape_mode >> simp[]) >>
   qpat_x_assum `compile_generate_runtime _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
-  simp_tac bool_ss [Once compile_generate_runtime_linear_split] >>
+  simp_tac bool_ss [Once compile_generate_runtime_linear_append_internals] >>
   qpat_assum `Abbrev (prefix = _)` (fn th => pure_rewrite_tac [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] th)]) >>
   Cases_on `prefix (initial_compile_state "__entry")` >>
   rename1 `prefix _ = (prefix_result, entry_st)` >>

@@ -1150,7 +1150,7 @@ Resume send_zero_buffer_prefix[operand]:
   gvs[op_taint_def, lookup_var_def]
 QED
 
-Finalise send_zero_buffer_prefix
+Finalise send_zero_buffer_prefix[local]
 
 Theorem send_expr_sim_ptr:
   expr_body_pre cenv cx env (Call ann (Send has_gas) args dflt) es /\

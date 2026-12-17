@@ -74,7 +74,7 @@ Theorem runtime_external_internal_phase_split:
       Linear bucket_count fn_metadata_bytes dense_buckets entry_info first = ((),entry_end) /\
     compile_internal_fn_bodies internal_fns entry_end = (r,final)
 Proof
-  pure_rewrite_tac[Once compile_generate_runtime_linear_split] >>
+  pure_rewrite_tac[Once loweringShapePropsTheory.compile_generate_runtime_linear_append_internals] >>
   simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
   rpt (pairarg_tac >> simp[]) >>
   strip_tac >> gvs[]

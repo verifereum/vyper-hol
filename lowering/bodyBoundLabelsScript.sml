@@ -2464,7 +2464,7 @@ Proof
     irule bound_labels_ignore_bind, conj_tac, IF_CASES_TAC])
 QED
 
-Theorem bound_labels_empty_revert[local]:
+Theorem bound_labels_empty_revert:
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks s)) ==>
   EVERY P (MAP (\bb. bb.bb_label)
     (all_blocks (SND (compile_empty_revert s))))
