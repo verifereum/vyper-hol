@@ -230,6 +230,7 @@ val guarded_decoder_pre = ``\start finish dst src opc base_op hi d write_start s
   (?p. dst = Var p /\ ptr_covers G tn p s (write_start-d+size) /\
        FLOOKUP G p = SOME (output_base,output_cap)) /\
   base_op = Var input /\
+  (?ib isz. FLOOKUP G input = SOME (ib,isz) /\ 0 < isz /\ ib + isz < 2 ** 254) /\
   (?off h. eval_operand src s = SOME (n2w off) /\
      eval_operand hi s = SOME (n2w h) /\ off < dimword (:256) /\
      h <= LENGTH input_bytes) /\ hi <> Lit 0w /\

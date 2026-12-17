@@ -86,16 +86,19 @@ val guarded_decoder_pre = ``\start finish dst src opc base_op hi d write_start s
   eval_operand dst s = SOME (n2w d) /\
   (?p. dst = Var p /\ ptr_covers G tn p s (write_start-d+size) /\
        FLOOKUP G p = SOME (output_base,output_cap)) /\
-  base_op = Var input /\
-  (?off h. eval_operand src s = SOME (n2w off) /\
-     eval_operand hi s = SOME (n2w h) /\ off < dimword (:256) /\
-     h <= LENGTH input_bytes) /\ hi <> Lit 0w /\
-  op_prov G src = NONE /\ op_prov G hi = NONE /\
+  base_op = Lit 0w /\
+  (?src_var hi_var off h ib isz.
+     src = Var src_var /\ hi = Var hi_var /\
+     ~retpc_var fn src_var /\ ~retpc_var fn hi_var /\
+     eval_operand src s = SOME (n2w off) /\ eval_operand hi s = SOME (n2w h) /\
+     FLOOKUP G input = SOME (ib,isz) /\ FLOOKUP G src_var = SOME (ib,isz) /\
+     0 < isz /\ ib + isz < 2 ** 254 /\ ib <= off /\ off <= ib+isz /\ ib <= h /\ h <= ib+isz /\
+     w2n input_word <= off /\ off < dimword (:256) /\
+     w2n input_word <= h /\ h <= w2n input_word+LENGTH input_bytes) /\
+  abi_decode_end_operand G tn src hi /\
   op_taint tn dst = {} /\ op_taint tn src = {} /\
-  op_taint tn base_op = {} /\ op_taint tn hi = {} /\
   abi_decoder_operand_live start.cs_next_var dst /\
   abi_decoder_operand_live start.cs_next_var src /\
-  abi_decoder_operand_live start.cs_next_var base_op /\
   abi_decoder_operand_live start.cs_next_var hi /\
   output_base <= d /\ d <= write_start /\ write_start+size <= output_base+output_cap /\
   (w2n input_word+LENGTH input_bytes <= write_start \/
@@ -103,14 +106,18 @@ val guarded_decoder_pre = ``\start finish dst src opc base_op hi d write_start s
   EVERY (\(aid,p,b,k,bytes). aid < start.cs_next_id /\
     (b+k <= write_start \/ write_start+size <= b)) live /\
   EVERY (\(a,bytes). a+LENGTH bytes <= write_start \/ write_start+size <= a) protected /\
-  (^owned_decoder_state) start s G tn``;
+  (^owned_decoder_state) start s G tn /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  ALL_DISTINCT (fn_labels fn) /\ retpc_shape_ok fn /\
+  (!bb. MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb ==>
+    lookup_block s.vs_current_bb fn.fn_blocks = SOME bb)``;
 
 val guarded_to_buf_entry = ``\dst src opc base_op hi info env sf ty tv live protected start finish s G tn d.
     abi_decoder_coherent ce env sf ty tv /\
     info = type_to_abi_dec_info sf ce ty /\
     (?off h. eval_operand src s = SOME (n2w off) /\
        eval_operand hi s = SOME (n2w h) /\ off < dimword (:256) /\
-       h <= LENGTH input_bytes /\
+       h <= w2n input_word+LENGTH input_bytes /\
        ((?clamp. info = DecPrimWord clamp) ==>
          off + abi_member_head_size (vyper_to_abi_type env ty) <= h)) /\
     compile_abi_decode_to_buf dst src opc base_op hi info start = ((),finish) /\
@@ -150,12 +157,13 @@ val caller_setup_pre = ``\data min_size max_size outsz st ready ops s G tn b dat
    FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) =
      SOME (d,outsz))``;
 
-val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G' tn' d.
+val caller_setup_success = ``\data st ready ops s G tn b min_size max_size outsz t G' tn' d.
   ?output input.
+    op_prov G' (Var input) = op_prov G data /\
     ~t.vs_halted /\ t.vs_current_bb = ready.cs_current_bb /\
     t.vs_inst_idx = LENGTH ready.cs_current_insts /\
     FST ops = Var output /\ FST (SND ops) = Var input /\
-    eval_operand (SND (SND ops)) t = SOME (n2w (LENGTH input_bytes)) /\
+    eval_operand (SND (SND ops)) t = SOME (n2w (b+32+LENGTH input_bytes)) /\
     min_size <= LENGTH input_bytes /\ LENGTH input_bytes <= max_size /\
     (\live protected input_word output_base output_cap output_id.
        (^owned_decoder_state) ready t G' tn')
@@ -167,9 +175,9 @@ val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G'
         d = s.vs_alloca_next) \/
      FLOOKUP s.vs_allocas (abi_builtin_decode_output_site st min_size max_size) =
        SOME (d,outsz)) /\
-    op_prov G' (SND (SND ops)) = NONE /\
+    abi_decode_end_operand G' tn' (FST (SND ops)) (SND (SND ops)) /\
+    (?ib isz. op_prov G' (FST (SND ops)) = SOME (ib,isz) /\ 0 < isz) /\
     op_taint tn' (FST ops) = {} /\ op_taint tn' (FST (SND ops)) = {} /\
-    op_taint tn' (SND (SND ops)) = {} /\
     abi_decoder_operand_live ready.cs_next_var (FST ops) /\
     abi_decoder_operand_live ready.cs_next_var (FST (SND ops)) /\
     abi_decoder_operand_live ready.cs_next_var (SND (SND ops)) /\
@@ -182,7 +190,7 @@ val caller_setup_success = ``\st ready ops s G tn b min_size max_size outsz t G'
 
 val caller_guarded_root_entry = ``\ready finish ops t G' tn' env sf ty tv outsz b st min_size max_size (s:venom_state) d.
   (\live protected input output input_word output_base output_cap output_id.
-    (^guarded_to_buf_entry) (FST ops) (Lit 0w) MLOAD (FST (SND ops))
+    (^guarded_to_buf_entry) (FST ops) (FST (SND ops)) MLOAD (Lit 0w)
       (SND (SND ops)) (type_to_abi_dec_info sf ce ty) env sf ty tv
       live protected ready finish t G' tn' output_base)
     [] [] (THE (case FST (SND ops) of Var x => SOME x | _ => NONE))
@@ -212,13 +220,13 @@ val caller_setup_input_origin = ``\st b min_size max_size u.
   (^caller_input_origin) u (n2w (b+32):256 word)
     (abi_builtin_decode_output_site st min_size max_size)``;
 
-val caller_setup_post = ``\st ready ops s G tn b min_size max_size outsz d r G' tn'.
+val caller_setup_post = ``\data st ready ops s G tn b min_size max_size outsz d r G' tn'.
     (!H. V H ==> gas_origin_ptr_path (DF H,lo,explicit,ctx,fn,PG)
       (s,G,tn) [] (r,G',tn')) /\
     (!obs. fn_has_code st ready obs ==> gas_path ctx obs s 0 r) /\
     ((?u. r = Abort Revert_abort u) \/
      (?t. r = OK t /\ (^caller_setup_success)
-       st ready ops s G tn b min_size max_size outsz t G' tn' d /\
+       data st ready ops s G tn b min_size max_size outsz t G' tn' d /\
        (^caller_setup_input_origin) st b min_size max_size t))``;
 
 val caller_guarded_post = ``\start cut s G tn tv d r G' tn'.
@@ -245,7 +253,7 @@ val caller_full_setup_producer = boolSyntax.list_mk_forall o
   (fn tm => (free_vars tm,tm)) $ ``
   (^caller_setup_pre) data min_size max_size outsz st ready ops s G tn b data_var d /\
   (^caller_setup_input_origin) st b min_size max_size s ==>
-  ?r G' tn'. (^caller_setup_post) st ready ops s G tn b min_size max_size outsz d r G' tn'``;
+  ?r G' tn'. (^caller_setup_post) data st ready ops s G tn b min_size max_size outsz d r G' tn'``;
 
 val caller_full_guarded_producer = boolSyntax.list_mk_forall o
   (fn tm => (free_vars tm,tm)) $ ``
@@ -329,7 +337,7 @@ val caller_full_open_entry = ``\fn origin es0 es input_bytes V b data_var d ops 
     ((^caller_setup_pre) data min_size max_size cap start ready ops s G tn b data_var d /\
      (^caller_setup_input_origin) start b min_size max_size s) /\
     (!t Gs ts.
-      (^caller_setup_success) start ready ops s G tn b min_size max_size cap t Gs ts d /\
+      (^caller_setup_success) data start ready ops s G tn b min_size max_size cap t Gs ts d /\
       (^caller_setup_input_origin) start b min_size max_size t ==>
       (^caller_guarded_root_entry) ready final ops t Gs ts (get_tenv cx)
         ce.ce_struct_fields wty wtv cap b start min_size max_size s d /\
@@ -360,7 +368,7 @@ val caller_full_context = ``\exps ewhole info min_size max_size cap
 
 val caller_joint_posts = ``\fn origin es0 es input_bytes V wtv min_size max_size cap
                             b d ops ready r0 Gs ts r Gf tnf.
-  (^caller_setup_post) start ready ops s G tn b min_size max_size cap d r0 Gs ts /\
+  (^caller_setup_post) data start ready ops s G tn b min_size max_size cap d r0 Gs ts /\
   ((?a. r0 = Abort Revert_abort a /\ r = r0 /\ Gf = Gs /\ tnf = ts) \/
    (?u. r0 = OK u /\
      (\live protected input output input_word output_base output_cap output_id.
@@ -441,7 +449,7 @@ Proof
         simp_tac bool_ss [th, venomExecSemanticsTheory.exec_result_distinct])) >>
   qpat_assum `!t Gs ts. _ ==> _` (qspecl_then [`ready_state`, `Gs`, `ts`] mp_tac) >>
   (impl_tac >- (simp_tac pure_ss [GSYM CONJ_ASSOC] >>
-    qpat_assum `(?output input. ~ready_state.vs_halted /\ _) /\ _` ACCEPT_TAC)) >>
+    qpat_assum `(?output input. op_prov _ (Var input) = _ /\ _) /\ _` ACCEPT_TAC)) >>
   disch_then (mk_asm "guarded_entry") >>
   qpat_x_assum `(?t u. r0 = OK t /\ _) \/ _` mp_tac >>
   qpat_assum `r0 = OK ready_state` (fn th =>
@@ -635,8 +643,11 @@ Proof
                        start.cs_current_bb = final.cs_current_bb`
             (CONJUNCTS_THEN assume_tac) >>
           rpt (conj_tac >- first_assum ACCEPT_TAC) >>
-          conj_tac >- (qexists `exps` >> first_assum ACCEPT_TAC) >>
-          qexistsl [`ann`,`data`,`data_var`,`e`,`env`,`n`,`out`] >>
+          conj_tac >- (qexists_tac `out` >> simp[]) >>
+          rpt (conj_tac >- first_assum ACCEPT_TAC) >>
+          conj_tac >- (qexists_tac `exps` >> first_assum ACCEPT_TAC) >>
+          conj_tac >- (qexists_tac `data_var` >> simp[]) >>
+          qexistsl [`ann`,`e`,`env`,`n`] >>
           rpt conj_tac >> first_assum ACCEPT_TAC)
           >- (qx_gen_tac `r` >>
               DISCH_THEN (CONJUNCTS_THEN2 (mk_asm "B")
