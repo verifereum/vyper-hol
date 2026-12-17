@@ -174,7 +174,9 @@ Proof
   qpat_x_assum `ops = _` SUBST_ALL_TAC >>
   `R ps step_ops ps1` by
     (qpat_assum `!item st ops finish. MEM item (_::_) /\ _ ==> _`
-       (qspecl_then [`h`, `ps`, `step_ops`, `ps1`] mp_tac) >> simp[]) >>
+       (qspecl_then [`h`, `ps`, `step_ops`, `ps1`] match_mp_tac) >>
+     qpat_assum `produce_ops h ps = (step_ops,ps1)`
+       (fn th => simp[NoAsms, MEM, th])) >>
   `R ps1 rest_ops post` by
     (first_x_assum (qspecl_then [`produce_ops`, `ps1`, `rest_ops`, `post`, `R`] mp_tac) >>
      impl_tac
@@ -183,12 +185,15 @@ Proof
          conj_tac
          >- (rpt gen_tac >> strip_tac >>
              qpat_assum `!item st ops finish. MEM item (_::_) /\ _ ==> _`
-               (qspecl_then [`item`, `st`, `step_ops'`, `finish'`] mp_tac) >> simp[]) >>
+               (qspecl_then [`item`, `st`, `step_ops'`, `finish'`] match_mp_tac) >>
+             conj_tac
+             >- (qpat_assum `MEM item items` (fn th => simp[NoAsms, MEM, th])) >>
+             first_assum ACCEPT_TAC) >>
          first_assum ACCEPT_TAC) >>
-     simp[]) >>
+     disch_then ACCEPT_TAC) >>
   qpat_assum `!st mid finish first_ops rest_ops. R st _ _ /\ _ ==> _`
-    (qspecl_then [`ps`, `ps1`, `post`, `step_ops`, `rest_ops`] mp_tac) >>
-  simp[]
+    (qspecl_then [`ps`, `ps1`, `post`, `step_ops`, `rest_ops`] match_mp_tac) >>
+  conj_tac >> first_assum ACCEPT_TAC
 QED
 
 Theorem reorder_prepare_trace_relation:
