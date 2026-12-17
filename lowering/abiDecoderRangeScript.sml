@@ -2,7 +2,8 @@ Theory abiDecoderRange
 Ancestors
   abiEncoder emitHelperProps exprLoweringProps compileEnv emitHelper
   venomExecSemantics venomExecProofs venomInst venomState words arithmetic list rich_list
-  ptrDiscipline finite_map venomLayout
+  ptrDiscipline finite_map venomLayout decodeAbortDefs unitShapeDefs
+  contextCodegenRel codegenRel
 
 Theorem abi_decode_pure_emit_frame:
   emit_op opc ops st = (v,st') /\
@@ -316,3 +317,146 @@ Proof
   qpat_x_assum `reloc src = reloc hi` SUBST_ALL_TAC >>
   simp[word_add_n2w, w2n_n2w, LESS_MOD] >> decide_tac
 QED
+
+(* The first bytestring length read is followed by this bounded suffix. *)
+val bytes_bound_suffix = ``
+  [mk_inst id0 GT [Var len_var; Lit (n2w max_len)] [over];
+   mk_inst id1 ISZERO [Var over] [len_ok];
+   mk_inst id2 ASSERT [Var len_ok] [];
+   mk_inst id3 ADD [Var src; Lit 32w] [data];
+   mk_inst id4 ADD [Var data; Var len_var] [endp];
+   mk_inst id5 GT [Var endp; Var hi] [past];
+   mk_inst id6 ISZERO [Var past] [end_ok];
+   mk_inst id7 ASSERT [Var end_ok] []]``;
+
+val bytes_bound_names = ``[(src:string); hi; len_var; over; len_ok; data; endp; past; end_ok]``;
+
+val bound_steps =
+  [Once pure_decode_run_def, Once run_inst_seq_def, mk_inst_def,
+   decode_fault_at_def, pure_decode_opcode_def, operand_only_opcode_def,
+   step_inst_base_opcode_eqs, exec_pure1_def, exec_pure2_def, bool_to_word_def,
+   eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE];
+
+Triviality bytes_bound_fail:
+  code = ^bytes_bound_suffix /\ ALL_DISTINCT ^bytes_bound_names /\
+  lookup_var len_var s = SOME w /\ lookup_var src s = SOME start /\
+  lookup_var hi s = SOME limit /\
+  w2n w <= w2n (n2w max_len : bytes32) /\
+  w2n (start+32w+w) > w2n limit ==>
+  pure_decode_run (code ++ rest) s
+Proof
+  simp[ALL_DISTINCT, lookup_var_def] >> strip_tac >> gvs[] >>
+  `~(w2n w > max_len MOD dimword(:256))` by decide_tac >>
+  rpt (CHANGED_TAC (asm_simp_tac (srw_ss()) bound_steps))
+QED
+
+Triviality bytes_bound_pass:
+  code = ^bytes_bound_suffix /\ ALL_DISTINCT ^bytes_bound_names /\
+  lookup_var len_var s = SOME w /\ lookup_var src s = SOME start /\
+  lookup_var hi s = SOME limit /\
+  w2n w <= w2n (n2w max_len : bytes32) /\
+  w2n (start+32w+w) <= w2n limit ==>
+  (?u. run_inst_seq code s = OK u) /\
+  (?t. run_inst_seq (TAKE 5 code) s = OK t /\
+       lookup_var endp t = SOME (start+32w+w) /\
+       lookup_var hi t = SOME limit)
+Proof
+  simp[ALL_DISTINCT, lookup_var_def] >> strip_tac >> gvs[] >>
+  `~(w2n w > max_len MOD dimword(:256))` by decide_tac >>
+  `~(w2n (start+32w+w) > w2n limit)` by decide_tac >>
+  rpt (CHANGED_TAC (asm_simp_tac (srw_ss()) bound_steps))
+QED
+
+Theorem abi_decode_bytes_bound_or_stop:
+  code = ^bytes_bound_suffix /\ ALL_DISTINCT ^bytes_bound_names /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  (!blk. MEM blk func.fn_blocks /\ blk.bb_label = s.vs_current_bb ==> blk = bb) /\
+  DROP s.vs_inst_idx bb.bb_instructions = code ++ rest /\
+  FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\
+  FLOOKUP G len_var = NONE /\ 0 < cap /\
+  src_off <= cap /\ hi_off <= cap /\ b+cap < 2 ** 254 /\
+  len <= max_len /\ max_len < 2 ** 254 /\
+  lookup_var src s = SOME (n2w (b+src_off)) /\
+  lookup_var hi s = SOME (n2w (b+hi_off)) /\
+  lookup_var len_var s = SOME (n2w len) /\
+  (~retpc_var func src /\ op_taint tn (Var src) = {}) /\
+  (~retpc_var func hi /\ op_taint tn (Var hi) = {}) /\
+  (~retpc_var func len_var /\ op_taint tn (Var len_var) = {}) ==>
+  (if src_off+32+len <= hi_off then
+     (?u. run_inst_seq code s = OK u) /\
+     (?t. run_inst_seq (TAKE 5 code) s = OK t /\
+          eval_operand (Var endp) t = SOME (n2w (b+src_off+32+len)) /\
+          access_ok lo (G |+ (endp,(b,cap))) func (EL 5 code) t)
+   else decode_stop G tn func s)
+Proof
+  strip_tac >>
+  `b+src_off+32+len < dimword(:256) /\
+   b+hi_off < dimword(:256) /\ len < dimword(:256) /\ max_len < dimword(:256)` by
+    (fs[dimword_def, dimindex_256] >> decide_tac) >>
+  `w2n (n2w len:bytes32) <= w2n (n2w max_len:bytes32)` by
+    simp[w2n_n2w, LESS_MOD] >>
+  Cases_on `src_off+32+len <= hi_off` >> simp[]
+  >- suspend "pass" >>
+  suspend "fail"
+QED
+
+Resume abi_decode_bytes_bound_or_stop[pass]:
+  `w2n (n2w (b+src_off)+32w+n2w len:bytes32) <= w2n (n2w (b+hi_off):bytes32)` by
+    (simp[word_add_n2w, w2n_n2w, LESS_MOD] >> decide_tac) >>
+  drule_all bytes_bound_pass >> strip_tac >>
+  qpat_x_assum `code = _` SUBST_ALL_TAC >>
+  conj_tac >- (qexists_tac `u` >> fs[]) >>
+  qexists_tac `t` >>
+  fs[word_add_n2w, eval_operand_def] >>
+  fs[access_ok_def, mk_inst_def, FLOOKUP_UPDATE, eval_operand_def,
+     contextCodegenRelTheory.source_memory_read_ranges_def,
+     codegenRelTheory.source_memory_write_ranges_def, ALL_DISTINCT] >>
+  qexistsl_tac [`b`, `cap`] >>
+  simp[w2n_n2w, LESS_MOD] >> decide_tac
+QED
+
+Resume abi_decode_bytes_bound_or_stop[fail]:
+  `w2n (n2w (b+src_off)+32w+n2w len:bytes32) > w2n (n2w (b+hi_off):bytes32)` by
+    (simp[word_add_n2w, w2n_n2w, LESS_MOD] >> decide_tac) >>
+  `pure_decode_run (code ++ rest) s` by
+    (drule_all bytes_bound_fail >> simp[]) >>
+  `decode_abort_prefix_at bb s` by
+    (irule pure_decode_run_abort_prefix_at >>
+     qpat_assum `DROP _ _ = _ ++ _` (pure_once_rewrite_tac o single) >>
+     first_assum ACCEPT_TAC) >>
+  simp[decode_stop_def, in_decode_abort_prefix_def, decode_prefix_reloc_ok_def] >>
+  map_every qx_gen_tac [`reloc`, `t`] >> strip_tac >>
+  `w2n (reloc_var_val G reloc src (n2w (b+src_off)) + 32w + n2w len) >
+   w2n (reloc_var_val G reloc hi (n2w (b+hi_off)))` by
+    (mp_tac (Q.INST [`G` |-> `G`, `reloc` |-> `reloc`, `src` |-> `src`,
+       `hi` |-> `hi`, `max_len` |-> `max_len`, `len` |-> `len`,
+       `src_off` |-> `src_off`, `hi_off` |-> `hi_off`,
+       `cap` |-> `cap`, `b` |-> `b`] abi_decode_end_reloc) >>
+     simp[] >> impl_tac
+     >- (rpt strip_tac >>
+         qpat_x_assum `!v b sz. FLOOKUP G v = SOME (b,sz) ==> _`
+           (qspecl_then [`v`, `b`, `cap`] mp_tac) >> fs[]) >>
+     simp[]) >>
+  `~(s.vs_inst_idx < LENGTH bb.bb_instructions /\
+      MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3])` by
+    (strip_tac >>
+     `EL s.vs_inst_idx bb.bb_instructions =
+        mk_inst id0 GT [Var len_var; Lit (n2w max_len)] [over]` by
+       (qpat_x_assum `DROP _ _ = _ ++ _` mp_tac >>
+        simp[Once rich_listTheory.DROP_CONS_EL]) >>
+     fs[mk_inst_def]) >>
+  `lookup_var src t = SOME (reloc_var_val G reloc src (n2w (b+src_off))) /\
+   lookup_var hi t = SOME (reloc_var_val G reloc hi (n2w (b+hi_off))) /\
+   lookup_var len_var t = SOME (n2w len)` by
+    (qpat_assum `!v. ~retpc_var func v /\ _ ==> _` (fn lookup =>
+       map_every (fn name => mp_tac (Q.SPEC name lookup)) [`src`, `hi`, `len_var`]) >>
+     simp[] >> simp[Once reloc_var_val_def]) >>
+  `~(s.vs_inst_idx < LENGTH bb.bb_instructions /\
+      ((EL s.vs_inst_idx bb.bb_instructions).inst_opcode = MLOAD \/
+       (EL s.vs_inst_idx bb.bb_instructions).inst_opcode = ILOAD \/
+       (EL s.vs_inst_idx bb.bb_instructions).inst_opcode = SHA3))` by fs[] >>
+  simp[] >>
+  drule_all (Q.INST [`s` |-> `t`] bytes_bound_fail) >> simp[]
+QED
+
+Finalise abi_decode_bytes_bound_or_stop
