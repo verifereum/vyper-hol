@@ -110,6 +110,16 @@ Proof
   simp[avail_meet_two_FDOM, pred_setTheory.INTER_SUBSET]
 QED
 
+Theorem avail_block_input_eq_pred_meet:
+  (entry = SOME lbl ⇒ cfg_preds_of cfg lbl = []) ⇒
+  avail_block_input cfg entry st lbl =
+    case MAP (avail_block_output st) (cfg_preds_of cfg lbl) of
+      [] => avail_empty
+    | out :: rest => FOLDL avail_meet_two out rest
+Proof
+  Cases_on `entry = SOME lbl` >> simp[avail_block_input_def]
+QED
+
 (* ===== Transfer ===== *)
 
 Theorem avail_transfer_inst_skip:
