@@ -357,3 +357,44 @@ Proof
   strip_tac >> irule create_halt_run_mono >> asm_rewrite_tac[] >>
   qexistsl [`pin_predicate M j RQ SZ`,`tv`] >> simp[]
 QED
+
+Theorem create_halt_run_index_le:
+  !tv s. create_halt_run M fn bb j tv s ==> s.vs_inst_idx <= j
+Proof
+  rpt gen_tac >> qid_spec_tac `tv` >>
+  measureInduct_on `LENGTH bb.bb_instructions - s.vs_inst_idx` >>
+  rpt strip_tac >>
+  drule_then (qx_choose_then `i` assume_tac) pin_run_fetch >>
+  `s.vs_inst_idx < LENGTH bb.bb_instructions` by fs[get_instruction_def, AllCaseEqs()] >>
+  Cases_on `s.vs_inst_idx = j` >- simp[] >>
+  `!u ts. u.vs_inst_idx = SUC s.vs_inst_idx /\ create_halt_run M fn bb j ts u ==>
+          s.vs_inst_idx <= j` by
+    (rpt gen_tac >> strip_tac >>
+     first_x_assum (qspec_then `u.vs_inst_idx` mp_tac) >>
+     impl_tac >- (simp[] >> decide_tac) >>
+     disch_then (qspec_then `u` mp_tac) >>
+     impl_tac >- REFL_TAC >>
+     disch_then (qspec_then `ts` mp_tac) >>
+     asm_rewrite_tac[] >> decide_tac) >>
+  qpat_x_assum `!y:num. _` kall_tac >>
+  Cases_on `MEM i.inst_opcode [ASSERT; ASSERT_UNREACHABLE]`
+  >- (drule_all_then assume_tac pin_run_assert >>
+      first_x_assum (qspecl_then [`next_inst s`,`tv`] mp_tac) >>
+      simp[next_inst_def]) >>
+  qpat_x_assum `create_halt_run M fn bb j tv s`
+    (mp_tac o ONCE_REWRITE_RULE [create_halt_run_def]) >>
+  asm_simp_tac bool_ss [LET_THM, optionTheory.option_case_def] >>
+  Cases_on `block_step bb s` >> rename1 `block_step bb s = (res,done)` >>
+  Cases_on `res` >> Cases_on `done` >> simp[] >>
+  rename1 `block_step bb s = (OK u,F)` >>
+  drule_then assume_tac block_step_increments_idx >>
+  Cases_on `MEM i.inst_opcode [CREATE; CREATE2]`
+  >- (gvs[MEM] >> strip_tac >> metis_tac[]) >>
+  gvs[MEM] >> strip_tac >>
+  Cases_on `Eff_MEMORY IN read_effects i.inst_opcode /\ ~M fn i s` >> gvs[]
+  >- (Cases_on `i.inst_outputs` >> fs[] >>
+      rename1 `i.inst_outputs = out::outs` >> Cases_on `outs` >> fs[] >>
+      first_x_assum (qspecl_then [`update_var out 0w u`,`out INSERT tv`] mp_tac) >>
+      simp[update_var_inst_idx]) >>
+  metis_tac[]
+QED
