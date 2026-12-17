@@ -826,7 +826,8 @@ Theorem abi_decode_end_check_pass_ptr:
   lookup_var hi s = SOME h /\ FLOOKUP G endpoint = SOME (b,sz) /\
   abi_decode_end_operand G tn (Var endpoint) (Var hi) /\
   0 < sz /\ b <= w2n q /\ w2n q <= w2n h /\ w2n h <= b+sz /\
-  op_taint tn (Var endpoint) = {} /\ ~ctx_has_dalloca ctx ==>
+  op_taint tn (Var endpoint) = {} /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
   ?u G' tn'.
     run_inst_seq (emitted_insts sa sb) s = OK u /\
     inst_seq_ptr D 0 ctx fn PG G tn (emitted_insts sa sb) s G' tn' /\
@@ -890,7 +891,11 @@ Proof
     simp[Abbr `v'`, run_inst_seq_inst_idx, instIdxIndepTheory.exec_result_map_def] >>
   `!op. op IN A ==> op_prov G1 op = NONE /\ op_taint tn1 op = {}` by
     simp[Abbr `A`] >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp v'` by simp[] >>
+  `allocas_below_fmp v' = allocas_below_fmp s` by
+    (simp_tac bool_ss [Abbr `v'`] >>
+     qpat_assum `v = update_var _ _ s` (fn th => once_rewrite_tac [th]) >>
+     simp[NoAsms, allocas_below_fmp_def, update_var_def]) >>
+  `ctx_has_dalloca ctx ==> allocas_below_fmp v'` by metis_tac[] >>
   drule_at (Pat `run_inst_seq _ v' = _`) bop_scalar_seq_run >>
   disch_then drule_all >>
   disch_then (qspecl_then [`fn`, `PG`, `D`] strip_assume_tac) >>
