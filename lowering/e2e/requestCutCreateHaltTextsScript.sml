@@ -14,7 +14,7 @@ Ancestors
   decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
   fnBlockBodySteps codegenSymRel asmSymSem asmOptimizer asmSymBridge asmSymPc
-  deepInstSim venomRunBounded
+  deepInstSim venomRunBounded codegenRequestPrefix jointRequestCut asmSem
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -1216,3 +1216,64 @@ val () = if List.all (fn t => is_const (fst (strip_comb t)))
                      [``inst_create_size_ok i s``, ``venom_asm_rel lo ps vs st``,
                       ``stack_pop n l``, ``compute_operands i``]
          then () else raise Fail "a round-9 A name is not a constant";
+
+(* ===== Round 9 after the ruling: agreement against RQ, the endpoint ===== *)
+
+(* Item 1 against RQ. H1: the source abort; H2: the source state at the read
+   on the source's own run; H3: RQ a prefix of its requests. *)
+val window_request_agreement_rq_text = ``
+  EVERY wf_function C7.ctx_functions /\
+  run_context fuel C7 source = Abort ExHalt_abort src /\              (* H1 *)
+  raw_reachable source C7 fn inst sS /\                               (* H2 *)
+  isPREFIX RQ sS.vs_requests ==>                                      (* H3 *)
+  request_prefix_rel D src.vs_requests RQ``;
+
+(* The window exit on the concrete assembly run, the CExit of
+   read_trace_replay_text at Exit := window_exit_sz RQ SZ. *)
+fun cexit q rq sz = ``\r.
+  (?out. r = AsmRevert out /\ isPREFIX out.as_requests ^rq) \/
+  (?out. r = AsmFault out /\ isPREFIX out.as_requests ^rq) \/
+  (?c c' v off stk. r = AsmOK c /\ c.as_pc < LENGTH ^q /\
+     MEM (EL c.as_pc ^q) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
+     c.as_stack = v :: off :: ^sz :: stk /\
+     LENGTH c.as_requests = LENGTH ^rq /\
+     asm_step (SND (compute_label_offsets ^q)) (build_offset_to_pc ^q) (EL c.as_pc ^q) c = AsmOK c' /\
+     LENGTH ^rq < LENGTH c'.as_requests)``;
+
+val RQv = ``RQ:call_request list`` and SZv = ``SZ:bytes32``;
+val pinned8 = pinned_at ``lowered_mem_fact eom C'`` RQv SZv;
+val walk8 = ``create_halt_run ^pinned8 fn' bb' j {}
+                (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes)``;
+
+(* The other worker's stop_size_predicate, copied from
+   dftCreateEndpointTextsScript.sml at 22ac9d7e40. *)
+val stop_size_predicate = ``
+  create_halt_run (\fn i st. lowered_mem_fact eom C' fn i st /\
+      (st.vs_inst_idx = j ==> st.vs_requests = RQ /\ eval_operand (EL 2 i.inst_operands) st = SOME SZ))
+    fn' bb' j {} (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) /\
+  w2n SZ <= 2 * max_code_size /\
+  k - LENGTH t.vs_requests < LENGTH t.vs_outcomes``;
+val () = if aconv walk8 (fst (dest_conj stop_size_predicate)) then print "PIN ACONV: yes\n"
+         else raise Fail "the pinned walk is not aconv the stop text's walk";
+
+(* The endpoint's discharge: the read's conclusion (E1 pinned walk, E2 the
+   trace replayed on the concrete run), the frame relation at the replay's
+   start (E3), the EVM run recording request k = LENGTH RQ (E4), and the
+   Venom states at the read and at the recording (E5, E6). *)
+val endpoint_stop_size_text = ``
+  ^walk8 /\ isPREFIX t.vs_requests RQ /\                                       (* E1 *)
+  (?n. ^(cexit ``q:asm_inst list`` RQv SZv)
+         (asm_steps (SND (compute_label_offsets q)) (build_offset_to_pc q) q n b)) /\ (* E2 *)
+  asm_frame_prog_ok q /\ asm_frame_rel q data es0 b es /\                      (* E3 *)
+  LENGTH RQ = k /\ k < LENGTH (call_requests es0) /\                           (* E4 *)
+  (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
+  raw_reachable vs0 C' fn' inst t /\                                           (* E5 *)
+  raw_reachable vs0 C9 fnc instc tc /\ LENGTH tc.vs_requests = k /\
+  tc.vs_outcomes <> [] ==>                                                     (* E6 *)
+  ^stop_size_predicate``;
+
+val round9_ruled_texts =
+  [("request agreement against RQ", window_request_agreement_rq_text),
+   ("stop_size_predicate (other worker's text)", stop_size_predicate),
+   ("endpoint discharge of stop_size_predicate", endpoint_stop_size_text)];
+val () = List.app (uncurry print_text) round9_ruled_texts;
