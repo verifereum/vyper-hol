@@ -438,7 +438,7 @@ Proof
   POP_ASSUM_LIST (K ALL_TAC) >> metis_tac[]
 QED
 
-Triviality fmp_frame_frontier_bound:
+Theorem fmp_frame_frontier_bound:
   fmp_frame_rel sm fmp0 raw0 eb elo lo restored fn fn' PG G tv s t ==>
   lo = elo \/ lo < dimword (:256)
 Proof
