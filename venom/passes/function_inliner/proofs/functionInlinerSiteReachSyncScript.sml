@@ -242,6 +242,60 @@ Definition inl_reach_zero_offsets_def:
           x - n2w b0 = y - n2w b1
 End
 
+Triviality inl_reach_restore_prov:
+  inl_scratch_live_values removed saved dyn f t (restored_fmp:bytes32) /\
+  v NOTIN removed /\ ~retpc_var f.if_fn v /\
+  lookup_var v f.if_state = SOME x /\
+  inl_reach_prov sites dyn (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v) dst ==>
+  inl_reach_prov sites saved (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v) dst
+Proof
+  Cases_on `FLOOKUP f.if_prov v` >> simp[inl_reach_prov_def] >>
+  PairCases_on `x'` >>
+  Cases_on `FLOOKUP f.if_occ v` >> simp[inl_reach_prov_def] >>
+  Cases_on `span1 = 0` >> simp[] >>
+  simp[inl_scratch_live_values_def] >> metis_tac[]
+QED
+
+(* SETFMP keeps the variable files. Restrict the source ghost view to the
+   surviving operands while the target continues to use its actual ghosts. *)
+Theorem inl_reach_projected_restore_ghost:
+  inl_frame_projection discarded f s G H tv /\
+  inl_frame_projection (discarded UNION removed) g u G H tv /\
+  g.if_fn = f.if_fn /\ g.if_var = f.if_var /\ u.vs_vars = s.vs_vars /\
+  inl_scratch_live_values removed saved dyn f t (restored_fmp:bytes32) /\
+  (!v. v IN FDOM s.vs_vars /\ v NOTIN discarded /\ ~retpc_var f.if_fn v ==>
+    inl_reach_prov sites dyn (FLOOKUP f.if_occ v) (FLOOKUP f.if_prov v)
+      (FLOOKUP tG (f.if_var v)) /\
+    op_taint (entry_taint with t_var := ttv) (Var (f.if_var v)) SUBSET
+    op_taint (entry_taint with t_var := f.if_tvar) (Var v)) ==>
+  !v. v IN FDOM u.vs_vars /\ v NOTIN discarded UNION removed /\ ~retpc_var g.if_fn v ==>
+    inl_reach_prov sites saved (FLOOKUP g.if_occ v) (FLOOKUP g.if_prov v)
+      (FLOOKUP tG (g.if_var v)) /\
+    op_taint (entry_taint with t_var := ttv) (Var (g.if_var v)) SUBSET
+    op_taint (entry_taint with t_var := g.if_tvar) (Var v)
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  qx_gen_tac `v` >> strip_tac >>
+  `v NOTIN discarded /\ v NOTIN removed` by fs[] >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  `v IN FDOM s.vs_vars /\ ~retpc_var f.if_fn v` by metis_tac[] >>
+  `FLOOKUP f.if_occ v = FLOOKUP H v /\ FLOOKUP f.if_prov v = FLOOKUP G v /\
+   FLOOKUP g.if_occ v = FLOOKUP H v /\ FLOOKUP g.if_prov v = FLOOKUP G v /\
+   FLOOKUP f.if_tvar v = FLOOKUP tv v /\ FLOOKUP g.if_tvar v = FLOOKUP tv v` by
+    fs[inl_frame_projection_def, FLOOKUP_DRESTRICT, inl_decode_mask_tvar_unmasked] >>
+  `?x. lookup_var v f.if_state = SOME x` by
+    (qexists_tac `s.vs_vars ' v` >> fs[lookup_var_def, FLOOKUP_DEF]) >>
+  qpat_assum `!v. v IN FDOM s.vs_vars /\ v NOTIN discarded /\ _ ==> _`
+    (qspec_then `v` mp_tac) >> impl_tac >- fs[] >>
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  drule_all_then assume_tac inl_reach_restore_prov >>
+  conj_tac >- metis_tac[] >>
+  `op_taint (entry_taint with t_var := g.if_tvar) (Var v) =
+   op_taint (entry_taint with t_var := f.if_tvar) (Var v)` by
+    (simp[op_taint_def] >> metis_tac[]) >>
+  metis_tac[]
+QED
+
 Definition inl_reach_zero_param_offsets_def:
   inl_reach_zero_param_offsets HP PG tPG src dst <=>
     !k b0 b1.
