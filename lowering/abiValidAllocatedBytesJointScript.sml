@@ -15,12 +15,11 @@ Ancestors
 Theorem abi_valid_allocated_bytes_joint_observations:
   (ty = BaseT (BytesT (Dynamic n)) \/ ty = BaseT (StringT n)) /\
   abi_valid_allocated_entry H ce env sf ty tv v ctx func cenv cx es
-    st en (Var source) hi pos (Var output) B L xs p d dstid live ceiling s /\
+    st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s /\
   (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  abi_decode_ptr_window G tn s source (n2w B) L /\
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
   ptr_covers G tn output s (type_memory_bytes ce ty) /\
-  op_prov G pos = NONE /\ op_prov G hi = NONE /\
-  op_taint tn pos = {} /\ op_taint tn hi = {} /\
+  abi_decode_end_operand G tn (Var source) hi /\
   allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
   !PG. ?t G' tn'.
     abi_valid_allocated_post tv v ctx func cenv cx es st en ceiling dstid
@@ -30,7 +29,7 @@ Theorem abi_valid_allocated_bytes_joint_observations:
     (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
       (s,G,tn) [] (OK t,G',tn')) /\
     ptr_covers G' tn' output t (type_memory_bytes ce ty) /\
-    abi_decode_ptr_window G' tn' t source (n2w B) L /\
+    abi_decode_ptr_window G' tn' t source (n2w (B+p)) (L-p) /\
     (!mem. mem_agree_outside tn'.t_mem t.vs_memory mem ==> val_in_memory tv v d mem) /\
     (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
       FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
@@ -63,11 +62,12 @@ Proof
     (conj_tac
      >- (irule abi_caller_allocation_end >> simp[] >> qexistsl [`src_cap`,`live`,`B`] >> simp[]) >>
      irule abi_caller_allocation_end >> simp[] >> qexistsl [`sz`,`dstid`,`b`] >> simp[]) >>
-  `regions_disjoint B L d out_cap` by
+  `B+p+(L-p) = B+L` by decide_tac >>
+  `regions_disjoint (B+p) (L-p) d out_cap` by
     (`B+src_cap <= b \/ b+sz <= B` by metis_tac[abi_caller_allocation_separate] >>
      rw[loweringStateRelDefsTheory.regions_disjoint_def] >> decide_tac) >>
   qmatch_asmsub_abbrev_tac `abi_decoder_valid_bytes_pre _ _ _ _ _ _ _ _ _ _ _ _ _ pruned` >>
-  `compile_abi_decode_to_buf (Var output) pos MLOAD (Var source) hi
+  `compile_abi_decode_to_buf (Var output) (Var source) MLOAD (Lit 0w) hi
       (DecBytestring n) st = ((),en)` by metis_tac[] >>
   `?clean. run_inst_seq (emitted_insts st en) pruned = OK clean /\
       val_in_memory (BaseTV (BytesT (Dynamic n))) (vyperValue$BytesV payload) d clean.vs_memory` by
@@ -78,12 +78,12 @@ Proof
   `pruned.vs_inst_idx = LENGTH st.cs_current_insts /\
     B+L <= pruned.vs_alloca_next /\ d+out_cap <= pruned.vs_alloca_next` by
     simp[Abbr `pruned`, abi_decoder_prune_vars_def] >>
-  `abi_decode_ptr_window G tn pruned source (n2w B) L /\
-    ptr_covers G tn output pruned out_cap /\ eval_operand hi pruned = SOME (n2w L)` by
+  `abi_decode_ptr_window G tn pruned source (n2w (B+p)) (L-p) /\
+    ptr_covers G tn output pruned out_cap /\ eval_operand hi pruned = SOME (n2w (B+L))` by
     simp[Abbr `pruned`, abi_decode_ptr_window_prune, abi_decode_ptr_prune_covers,
          abi_decoder_prune_eval] >>
   `not_fresh_at st source /\ not_fresh_at st output /\
-    (!x. MEM (Var x) [pos;hi] ==> not_fresh_at st x)` by
+    (!x. hi = Var x ==> not_fresh_at st x)` by
     (conj_tac >- fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def] >>
      conj_tac >- fs[abi_decoder_operand_live_def, abi_decoder_older_vars_def, not_fresh_at_def] >>
      simp[] >> rpt strip_tac >>
@@ -100,9 +100,11 @@ Proof
      qpat_assum `pruned.vs_initial_fmp = s.vs_initial_fmp` (PURE_REWRITE_TAC o single) >>
      qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s`
        (ACCEPT_TAC o PURE_REWRITE_RULE [allocas_below_fmp_def])) >>
-  drule_all abi_decode_valid_bytes_pruned_certificate >>
-  disch_then (qspecl_then [`func`, `PG`] (qx_choose_then `Gf` (qx_choose_then `tf`
-    (map_every assume_tac o CONJUNCTS)))) >>
+  mp_tac (Q.INST [`a` |-> `B+p`, `k` |-> `L-p`, `s` |-> `pruned`, `sa` |-> `st`,
+    `src` |-> `source`, `dst` |-> `output`, `cap` |-> `out_cap`, `fn` |-> `func`,
+    `raw` |-> `clean`, `bs` |-> `DROP p (xs:word8 list)`] abi_decode_valid_bytes_pruned_certificate) >>
+  impl_tac >- simp[] >>
+  disch_then (qx_choosel_then [`Gf`,`tf`] (map_every assume_tac o CONJUNCTS)) >>
   (* Replay the two checks without changing the terminal ghost witnesses. *)
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   drule_all abi_decoder_bytes_reentry_code >> strip_tac >>
@@ -165,11 +167,11 @@ Proof
   `t.vs_memory = clean.vs_memory` by
     (drule_at (Pat `abi_decoder_vars_extend _ clean actual`) abi_decoder_vars_extend_observations >>
      simp[Abbr `t`]) >>
-  `ptr_covers Gf tf output t out_cap /\ abi_decode_ptr_window Gf tf t source (n2w B) L` by
+  `ptr_covers Gf tf output t out_cap /\ abi_decode_ptr_window Gf tf t source (n2w (B+p)) (L-p)` by
     (conj_tac
      >- (qpat_x_assum `ptr_covers Gf tf output clean out_cap` mp_tac >>
          simp[ptr_covers_def] >> metis_tac[]) >>
-     qpat_x_assum `abi_decode_ptr_window Gf tf clean source _ L` mp_tac >>
+     qpat_x_assum `abi_decode_ptr_window Gf tf clean source _ (L-p)` mp_tac >>
      simp[abi_decode_ptr_window_def,ptr_covers_def] >> metis_tac[]) >>
   (* Only the representation's actual footprint needs to be clean. *)
   `val_wf (BaseTV (BytesT (Dynamic n))) (vyperValue$BytesV payload) /\
