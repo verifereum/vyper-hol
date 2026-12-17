@@ -8,11 +8,11 @@ Ancestors
   passSimulationDefs venomExecSemantics venomWf words
   venomInst venomState finite_map list
 
-Theorem fmp_stretch_src_defined:
+Theorem fmp_stretch_source_context[local]:
   fmp_stretch_root D X X' vs' fmp eom /\
-  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
-  inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
-  IS_SOME (lookup_var v s)
+  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s ==>
+  o1_ctx_shape_at ShapeO2 X /\ (fmp_src_root vs' fmp gs).vs_vars = FEMPTY /\
+  ~(fmp_src_root vs' fmp gs).vs_halted /\ fn_defs_reach_uses fn /\ fn_phis_cover_preds fn
 Proof
   strip_tac >>
   `o1_ctx_shape_at ShapeO2 X /\ (fmp_src_root vs' fmp gs).vs_vars = FEMPTY /\
@@ -20,7 +20,17 @@ Proof
     fmp_stage_input D X (fmp_src_root vs' fmp gs)` by
     fs[fmp_stretch_root_def, o1_initial_state_ok_def, fmp_src_root_def] >>
   drule frame_reachable_functions_member >> strip_tac >>
-  `fn_defs_reach_uses fn` by fs[fmp_stage_input_def, EVERY_MEM] >>
+  fs[fmp_stage_input_def, EVERY_MEM]
+QED
+
+Theorem fmp_stretch_src_defined:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn inst s /\
+  inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
+  IS_SOME (lookup_var v s)
+Proof
+  strip_tac >>
+  drule_all fmp_stretch_source_context >> strip_tac >>
   irule fmp_frame_src_defined >> metis_tac[]
 QED
 
@@ -98,4 +108,18 @@ Proof
   irule (Q.INST [`shape` |-> `ShapeO2`] fmp_ops_step_terminates_at) >>
   simp[] >> rpt strip_tac >> `inst.inst_opcode <> PHI` by fs[MEM] >>
   drule_all fmp_stretch_src_defined >> simp[]
+QED
+
+Theorem fmp_stretch_back_block_entry:
+  fmp_stretch_root D X X' vs' fmp eom /\
+  frame_reachable (fmp_src_root vs' fmp gs) X stk PG G tn fn bi sb /\
+  active_inst fn bi sb /\ MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
+  step_inst k X bi sb = OK (jump_to lbl sb) /\
+  MEM lbl (MAP (\bb. bb.bb_label) fn.fn_blocks) ==>
+  ?s1 inst. enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1
+Proof
+  strip_tac >>
+  drule_all fmp_stretch_source_context >> strip_tac >>
+  drule_all fmp_frame_src_entry >> strip_tac >>
+  drule_all fmp_frame_back_block_entry >> simp[]
 QED

@@ -22,11 +22,11 @@ Ancestors
   venomExecProofs rich_list
   fmpStageCallArity fmpStageCoverBackParam fmpStageCoverBackKeptOps
 
-Theorem fmp_frame_src_defined:
+Theorem fmp_frame_src_entry:
   o1_ctx_shape_at shape C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-  fn_defs_reach_uses fn /\ frame_reachable vs C stk PG G tn fn inst s /\
-  inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
-  IS_SOME (lookup_var v s)
+  frame_reachable vs C stk PG G tn fn inst s ==>
+  wf_function fn /\ fn_inst_wf fn /\
+  ?r. fn_entry_state fn r /\ frame_reach C fn r inst s
 Proof
   strip_tac >>
   `!f. MEM f C.ctx_functions ==> wf_function f /\ fn_inst_wf f` by
@@ -36,7 +36,17 @@ Proof
   `!nm f. lookup_function nm C.ctx_functions = SOME f ==> wf_function f` by
     metis_tac[lookup_function_MEM] >>
   drule frame_reachable_functions_member >> strip_tac >>
-  drule_all scfg_frame_reachable_entry_root >> strip_tac >>
+  drule_all scfg_frame_reachable_entry_root >> metis_tac[]
+QED
+
+Theorem fmp_frame_src_defined:
+  o1_ctx_shape_at shape C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
+  fn_defs_reach_uses fn /\ frame_reachable vs C stk PG G tn fn inst s /\
+  inst.inst_opcode <> PHI /\ MEM (Var v) inst.inst_operands ==>
+  IS_SOME (lookup_var v s)
+Proof
+  strip_tac >>
+  drule_all fmp_frame_src_entry >> strip_tac >>
   irule scfg_frame_operand_defined >> metis_tac[]
 QED
 
@@ -137,29 +147,15 @@ Proof
   drule_all fmp_stage_src_defined >> simp[]
 QED
 
-(* Why it holds: DJMP is banned by inst_shape_ok.  make_ssa_input_ok
-   gives fn_phis_cover_preds (the edge from bi's block is a predecessor)
-   and fn_defs_reach_uses for PHI operands: the PHI analogue of
-   fmp_stage_src_defined, at the end of the predecessor block. *)
-Theorem fmp_stage_back_block_entry:
-  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
-  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+Theorem fmp_frame_back_block_entry:
+  wf_function fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\ fn_phis_cover_preds fn /\
+  fn_entry_state fn r /\ frame_reach C fn r bi sb /\ active_inst fn bi sb /\
   MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
   step_inst k C bi sb = OK (jump_to lbl sb) /\
   MEM lbl (MAP (\bb. bb.bb_label) fn.fn_blocks) ==>
   ?s1 inst. enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1
 Proof
   strip_tac >>
-  drule_all fmp_stage_frame_facts >> strip_tac >>
-  `wf_function fn /\ fn_inst_wf fn /\ fn_defs_reach_uses fn /\
-   fn_phis_cover_preds fn` by
-    fs[o1_fn_shape_def, make_ssa_input_ok_def] >>
-  `vs.vs_vars = FEMPTY /\ ~vs.vs_halted /\
-   !nm f. lookup_function nm C.ctx_functions = SOME f ==> wf_function f` by
-    (fs[fmp_stage_ctx_def, o1_run_state_ok_def, o1_initial_state_ok_def,
-        o1_ctx_shape_def, EVERY_MEM, o1_fn_shape_def] >>
-     metis_tac[lookup_function_MEM]) >>
-  drule_all scfg_frame_reachable_entry_root >> strip_tac >>
   `is_terminator bi.inst_opcode` by
     (fs[is_terminator_def] >> metis_tac[]) >>
   `~sb.vs_halted` by
@@ -216,4 +212,21 @@ Proof
     `EL (phi_prefix_length bb.bb_instructions) bb.bb_instructions`] >>
   simp[active_inst_def] >> qexists_tac `bb` >>
   simp[get_instruction_def]
+QED
+
+Theorem fmp_stage_back_block_entry:
+  fmp_stage_ctx rpolicy D C C' vs vs' fmp eom /\
+  frame_reachable vs C stk PG G tn fn bi sb /\ active_inst fn bi sb /\
+  MEM bi.inst_opcode [JMP; JNZ; DJMP] /\
+  step_inst k C bi sb = OK (jump_to lbl sb) /\
+  MEM lbl (MAP (\bb. bb.bb_label) fn.fn_blocks) ==>
+  ?s1 inst. enters_block fn (jump_to lbl sb) s1 /\ active_inst fn inst s1
+Proof
+  strip_tac >>
+  drule_all fmp_stage_frame_facts >> strip_tac >>
+  `fn_defs_reach_uses fn /\ fn_phis_cover_preds fn` by fs[make_ssa_input_ok_def] >>
+  `o1_ctx_shape_at ShapeO1 C /\ vs.vs_vars = FEMPTY /\ ~vs.vs_halted` by
+    fs[fmp_stage_ctx_def, o1_run_state_ok_def, o1_initial_state_ok_def] >>
+  drule_all fmp_frame_src_entry >> strip_tac >>
+  drule_all fmp_frame_back_block_entry >> simp[]
 QED
