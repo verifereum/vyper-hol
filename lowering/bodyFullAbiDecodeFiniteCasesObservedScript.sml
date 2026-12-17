@@ -1,6 +1,6 @@
 Theory bodyFullAbiDecodeFiniteCasesObserved
 Ancestors bodyPtrBopScalarSeq[qualified,ignore_grammar]
-  bodyFullAbiDecodeFiniteObserved bodyFullAbiDecodeFiniteCases
+  bodyFullAbiDecodeFiniteObserved
   bodyFullAbiDecodeInputOrigin calldataOverwritePtr
   assignTuplePtrStoreWord exprSimProps emitHelperProps
   fragGasSeqPtr exprLoweringProps venomInst venomExecSemantics pred_set words
