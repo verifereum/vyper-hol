@@ -2,7 +2,6 @@ Theory fmpStageDallocaInput
 Ancestors
   fmpStageRel fmpRestoreErase fmpRestoreEraseProps fmpAnalysisProps fmpStageFmpStepsRestorePosition
   venomExecSemantics unitTransformDefs passSimulationDefs list words finite_map
-Overload ceil32[local] = “venomLayout$ceil32”
 
 Theorem fmp_dalloca_source:
   inst.inst_opcode = DALLOCA /\ dalloca_no_wrap inst s /\
