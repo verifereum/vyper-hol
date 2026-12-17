@@ -41,6 +41,7 @@ Theorem cse_function_correct:
   !cutoff fuel ctx fn s.
     wf_function fn /\ wf_ssa fn /\ fn_inst_wf fn /\
     EVERY (\i. ~is_alloca_op i.inst_opcode) (fn_insts fn) /\
+    (!inst. MEM inst (fn_insts fn) ==> inst.inst_opcode <> DALLOCA /\ inst.inst_opcode <> BUMP) /\
     s.vs_inst_idx = 0 /\ fn_entry_label fn = SOME s.vs_current_bb ==>
     (?e. run_blocks fuel ctx fn s = Error e) \/
     lift_result (state_equiv {}) (execution_equiv {}) (execution_equiv {})
