@@ -949,7 +949,7 @@ Proof
 QED
 
 (* The physical guard and the pointer path start with the same sequence run. *)
-Theorem decoder_joint_complex_guard[local]:
+Theorem decoder_joint_complex_guard:
   abi_decode_complex_end_guard (Var source) hi headsz st = ((),middle) /\
   fn_has_code st middle func /\ fn_inst_ids_distinct func /\
   abi_malformed_entry H ctx func cenv cx es st sites dstid live
