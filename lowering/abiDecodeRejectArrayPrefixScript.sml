@@ -59,7 +59,7 @@ val member_scan = ``\ce e f par b v0 ts.
   (^member_bad) ce e f b ((^head_prefix) e ts i) (EL i ts)``;
 
 
-Theorem absolute_dynarray_guard_contained[local]:
+Theorem absolute_dynarray_guard_contained:
   compile_abi_decode_to_buf dst (Var src) MLOAD (Lit 0w) (Var hi)
      (DecDynArray ei stride mem_sz elem_dyn cap) st = ((),en) /\
   fn_has_code st en func ==>

@@ -154,12 +154,12 @@ Finalise cut_before_straight_mutual[local]
 
 Theorem abi_decode_cut_before_slice_straight:
   hi <> Lit 0w /\
-  ((?dst src input info.
-      compile_abi_decode_to_buf dst src MLOAD (Var input) hi info a = ((),b)) \/
-   (?dst src input elems ao vo.
-      compile_abi_decode_complex_elems dst src MLOAD (Var input) hi elems ao vo a = ((),b)) \/
-   (?dst src input ei asz msz ip cnt.
-      compile_abi_decode_dyn_loop dst src MLOAD (Var input) hi ei asz msz ip cnt a = ((),b))) /\
+  ((?dst src base_op info.
+      compile_abi_decode_to_buf dst src MLOAD base_op hi info a = ((),b)) \/
+   (?dst src base_op elems ao vo.
+      compile_abi_decode_complex_elems dst src MLOAD base_op hi elems ao vo a = ((),b)) \/
+   (?dst src base_op ei asz msz ip cnt.
+      compile_abi_decode_dyn_loop dst src MLOAD base_op hi ei asz msz ip cnt a = ((),b))) /\
   cs_extends start a /\ cs_extends a b /\ cs_extends b final /\
   frag_ops_free start final /\ a.cs_blocks = start.cs_blocks /\ b.cs_blocks = a.cs_blocks ==>
   EVERY (\i. i.inst_opcode <> INVOKE /\ i.inst_opcode <> PHI /\

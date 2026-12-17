@@ -20,16 +20,15 @@ Proof
 QED
 
 Theorem finite_header_emits[local]:
-  abi_decode_loop_prefix (Var slotvar) pos MLOAD (Var source) ls = (labels,body_st) /\
+  abi_decode_loop_prefix (Var slotvar) pos MLOAD (Lit 0w) ls = (labels,body_st) /\
   fn_has_code ls body_st func ==>
-  ?a a1 a2 a3 a4 a5 a6 idx addr cnt lt done.
+  ?a a1 a3 a4 a5 a6 idx cnt lt done.
     emit_op MLOAD [Var slotvar] a = (idx,a1) /\
-    emit_op ADD [Var source;pos] a1 = (addr,a2) /\
-    emit_op MLOAD [addr] a2 = (cnt,a3) /\
+    emit_op MLOAD [pos] a1 = (cnt,a3) /\
     emit_op LT [idx;cnt] a3 = (lt,a4) /\
     emit_op ISZERO [lt] a4 = (done,a5) /\
     emit_inst JNZ [done;Label (SND (SND labels));Label (FST (SND labels))] [] a5 = ((),a6) /\
-    fn_has_code a a1 func /\ fn_has_code a1 a2 func /\ fn_has_code a2 a3 func /\
+    fn_has_code a a1 func /\ fn_has_code a1 a3 func /\
     fn_has_code a3 a6 func /\
     a.cs_current_bb = FST labels /\ a.cs_current_insts = [] /\
     a.cs_next_var = ls.cs_next_var
@@ -39,23 +38,22 @@ Proof
   rpt (pairarg_tac >> simp[]) >> strip_tac >> gvs[] >>
   rename1 `new_block hdr after_jump = (_,a)` >>
   rename1 `emit_op MLOAD [Var slotvar] a = (idx,a1)` >>
-  rename1 `emit_op ADD [Var source;pos] a1 = (addr,a2)` >>
-  rename1 `emit_op MLOAD [addr] a2 = (cnt,a3)` >>
+  rename1 `emit_op MLOAD [pos] a1 = (cnt,a3)` >>
   rename1 `emit_op LT [idx;cnt] a3 = (lt,a4)` >>
   rename1 `emit_op ISZERO [lt] a4 = (done,a5)` >>
   rename1 `new_block _ a6 = (_,body_st)` >>
-  qexistsl_tac [`a`,`a1`,`a2`,`a3`,`a4`,`a5`,`a6`,`idx`,`addr`,`cnt`,`lt`,`done`] >>
+  qexistsl_tac [`a`,`a1`,`a3`,`a4`,`a5`,`a6`,`idx`,`cnt`,`lt`,`done`] >>
   simp[] >>
-  `cs_extends a a1 /\ cs_extends a1 a2 /\ cs_extends a2 a3 /\
+  `cs_extends a a1 /\ cs_extends a1 a3 /\
    cs_extends a3 a4 /\ cs_extends a4 a5 /\ cs_extends a5 a6 /\
    cs_extends a6 body_st` by metis_tac[finite_header_emit_extends, cs_extends_emit_inst, cs_extends_new_block] >>
   `cs_extends ls a` by
     (imp_res_tac cs_extends_fresh_label >> imp_res_tac cs_extends_emit_inst >>
      imp_res_tac cs_extends_new_block >> metis_tac[cs_extends_trans]) >>
-  `cs_extends a3 a6 /\ cs_extends a3 body_st /\ cs_extends a2 body_st /\
+  `cs_extends a3 a6 /\ cs_extends a3 body_st /\
    cs_extends a1 body_st /\ cs_extends a body_st` by metis_tac[cs_extends_trans] >>
   `fn_has_code a body_st func` by metis_tac[fn_has_code_split] >>
-  `fn_has_code a a1 func /\ fn_has_code a1 a2 func /\ fn_has_code a2 a3 func /\
+  `fn_has_code a a1 func /\ fn_has_code a1 a3 func /\
    fn_has_code a3 a6 func` by metis_tac[fn_has_code_split] >>
   gvs[new_block_def, fresh_label_def, emit_inst_def, comp_bind_def,
       fresh_id_def, emit_def]
@@ -89,47 +87,6 @@ Proof
   disch_then (qspecl_then [`ARB`,`ARB`,`ARB`,`PG`,`ARB`] strip_assume_tac) >>
   drule emitted_insts_emit_op >> strip_tac >>
   qexistsl_tac [`HG`,`u`] >> gvs[] >> metis_tac[]
-QED
-
-Theorem finite_header_address[local]:
-  emit_op ADD [Var source;pos] a = (out,b) /\ fn_has_code a b func /\
-  ~s.vs_halted /\ s.vs_current_bb = a.cs_current_bb /\
-  s.vs_inst_idx = LENGTH a.cs_current_insts /\ allocas_from lo s /\
-  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ lookup_var source s = SOME (n2w B) /\
-  ptr_covers G tn source s L /\ eval_operand pos s = SOME (n2w p) /\
-  op_taint tn pos = {} /\ op_prov G pos = NONE /\
-  p + 32 <= L /\ B + L < dimword(:256) ==>
-  ?G' tn'.
-    out = Var (STRING #"%" (toString a.cs_next_var)) /\
-    b.cs_current_bb = a.cs_current_bb /\
-    LENGTH b.cs_current_insts = SUC s.vs_inst_idx /\
-    tn'.t_mem = tn.t_mem /\ tn'.t_stor = tn.t_stor /\
-    tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-    (!x. not_fresh_at a x ==> FLOOKUP G' x = FLOOKUP G x /\
-      op_taint tn' (Var x) = op_taint tn (Var x)) /\
-    ptr_covers G' tn' (STRING #"%" (toString a.cs_next_var)) (update_var (STRING #"%" (toString
-      a.cs_next_var)) (n2w (B + p)) s with vs_inst_idx := LENGTH b.cs_current_insts) 32 /\
-      !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) []
-        (OK (update_var (STRING #"%" (toString a.cs_next_var)) (n2w (B + p)) s with vs_inst_idx :=
-          LENGTH b.cs_current_insts),G',tn')
-Proof
-  strip_tac >> drule emitted_insts_emit_op >> strip_tac >>
-  drule finite_header_emit_extends >> strip_tac >>
-  `B < dimword(:256) /\ B + p < dimword(:256)` by decide_tac >>
-  qabbrev_tac `x = STRING #"%" (toString a.cs_next_var)` >>
-  `run_inst_seq (emitted_insts a b) s = OK (update_var x (n2w (B+p)) s)` by
-    (simp[run_inst_seq_def, step_inst_base_opcode_eqs, mk_inst_def, exec_pure2_def,
-          eval_operand_def, word_add_n2w, Abbr `x`]) >>
-  `w2n (n2w B:bytes32) = B` by simp[w2n_n2w, LESS_MOD] >>
-  `w2n (n2w B:bytes32) + p < dimword(:256)` by simp[] >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s` by simp[] >>
-  drule_all member_navigation_emit_pointer_pc_uniform_origin >>
-  disch_then (qspec_then `PG` strip_assume_tac) >>
-  qexistsl_tac [`H`,`u`] >>
-  gvs[ptr_covers_def, lookup_var_def, w2n_n2w, LESS_MOD] >>
-  `(s with vs_inst_idx := LENGTH a.cs_current_insts) = s` by
-    simp[venom_state_component_equality] >>
-  fs[]
 QED
 
 Theorem finite_header_branch[local]:
@@ -171,7 +128,7 @@ Proof
 QED
 
 Theorem malformed_finite_header_body_joint:
-  compile_abi_decode_dyn_loop (Var dst) pos MLOAD (Var source) hi di asz msz
+  compile_abi_decode_dyn_loop (Var dst) pos MLOAD (Lit 0w) hi di asz msz
     (Var slotvar) initial_count ls = ((),en) /\ fn_has_code ls en func /\
   ~s.vs_halted /\ s.vs_current_bb = fresh_label_output "dec_dyn_hdr" ls.cs_next_label /\
   s.vs_inst_idx = 0 /\ allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
@@ -182,14 +139,16 @@ Theorem malformed_finite_header_body_joint:
   lookup_var slotvar s = SOME slot /\ ptr_covers G tn slotvar s 32 /\
   w2n slot + 32 <= s.vs_alloca_next /\ mload (w2n slot) s = n2w j /\
   (!i. w2n slot <= i /\ i < w2n slot + 32 ==> i NOTIN tn.t_mem) /\
-  eval_operand pos s = SOME (n2w p) /\ op_taint tn pos = {} /\ op_prov G pos = NONE /\
+  eval_operand pos s = SOME (n2w (B+p)) /\ op_taint tn pos = {} /\
+  (?q b sz. pos = Var q /\ FLOOKUP G source = SOME (b,sz) /\
+    FLOOKUP G q = SOME (b,sz)) /\
   ptr_covers G tn dst s cap /\
   not_fresh_at ls slotvar /\ not_fresh_at ls source /\ not_fresh_at ls dst /\
   (!x. pos = Var x \/ hi = Var x ==> not_fresh_at ls x) /\
-  ls.cs_next_var + 5 <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s ==>
+  ls.cs_next_var + 4 <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s ==>
   ?b Gb tb.
     b = jump_to (fresh_label_output "dec_dyn_body" (ls.cs_next_label + 1))
-      (abi_decode_position_header_state (Var source) ls.cs_next_var B p j n s) /\
+      (abi_decode_position_header_state (Lit 0w) ls.cs_next_var B p j n s) /\
     ~b.vs_halted /\ b.vs_current_bb = fresh_label_output "dec_dyn_body" (ls.cs_next_label + 1) /\
     b.vs_inst_idx = 0 /\ b.vs_memory = s.vs_memory /\ b.vs_allocas = s.vs_allocas /\
     b.vs_alloca_next = s.vs_alloca_next /\ b.vs_fmp = s.vs_fmp /\ allocas_from lo b /\
@@ -255,12 +214,29 @@ Resume malformed_finite_header_body_joint[loads]:
      simp[Abbr `s1`, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
   `not_fresh_at a source` by fs[not_fresh_at_def] >>
   `!x. pos = Var x ==> not_fresh_at a x` by fs[not_fresh_at_def] >>
-  `lookup_var source s1 = SOME (n2w B)` by metis_tac[] >>
-  `ptr_covers G1 tn1 source s1 L` by
-    (irule ptr_covers_frame >> qexistsl_tac [`G`,`s`,`tn`] >> simp[]) >>
-  `eval_operand pos s1 = SOME (n2w p) /\ op_taint tn1 pos = {} /\ op_prov G1 pos = NONE` by
-    (`s1.vs_labels = s.vs_labels` by simp[Abbr `s1`,update_var_def] >>
-     Cases_on `pos` >> fs[eval_operand_def,op_taint_def,op_prov_def] >> metis_tac[]) >>
+  qpat_x_assum `?q b sz. pos = Var q /\ _`
+    (qx_choosel_then [`q`,`ib`,`isz`] (map_every assume_tac o CONJUNCTS)) >>
+  `not_fresh_at a q` by metis_tac[] >>
+  `lookup_var q s1 = SOME (n2w (B+p)) /\ FLOOKUP G1 q = SOME (ib,isz)` by
+    (qpat_assum `pos = Var q` (fn th =>
+       qpat_assum `eval_operand pos s = SOME (n2w (B+p))`
+         (assume_tac o REWRITE_RULE [th, eval_operand_def])) >>
+     qpat_assum `!x. not_fresh_at a x ==> lookup_var x s1 = _`
+       (qspec_then `q` mp_tac) >>
+     qpat_assum `!x. not_fresh_at a x ==> FLOOKUP G1 x = _ /\ _`
+       (qspec_then `q` mp_tac) >>
+     simp[]) >>
+  `ib <= B /\ B+L <= ib+isz` by
+    (qpat_assum `ptr_covers G tn source s L` mp_tac >>
+     qpat_assum `lookup_var source s = SOME (n2w B)` mp_tac >>
+     qpat_assum `FLOOKUP G source = SOME (ib,isz)` mp_tac >>
+     qpat_assum `B < dimword (:256)` mp_tac >>
+     POP_ASSUM_LIST (K all_tac) >>
+     simp[ptr_covers_def] >> rpt strip_tac >> gvs[w2n_n2w,LESS_MOD]) >>
+  `ptr_covers G1 tn1 q s1 32` by
+    (qpat_assum `pos = Var q` (fn th =>
+       qpat_assum `op_taint tn pos = {}` (assume_tac o REWRITE_RULE [th])) >>
+     simp[ptr_covers_def] >> decide_tac) >>
   `~s1.vs_halted /\ s1.vs_current_bb = a1.cs_current_bb /\
    s1.vs_inst_idx = LENGTH a1.cs_current_insts /\ allocas_from lo s1` by
     (conj_tac >- simp[Abbr `s1`,update_var_def] >>
@@ -273,51 +249,32 @@ Resume malformed_finite_header_body_joint[loads]:
        (drule_then assume_tac) >>
      simp[Abbr `s1`,allocas_below_fmp_def,update_var_def] >>
      fs[allocas_below_fmp_def]) >>
-  drule_all finite_header_address >>
-  disch_then (qspec_then `PG` (strip_assume_tac o BETA_RULE o REWRITE_RULE[LET_THM])) >>
-  rename1 `tn2.t_mem = tn1.t_mem` >>
-  qabbrev_tac `ax = STRING #"%" (toString a1.cs_next_var)` >>
-  qabbrev_tac `s2 = update_var ax (n2w (B+p)) s1 with vs_inst_idx := LENGTH a2.cs_current_insts` >>
-  `lookup_var ax s2 = SOME (n2w (B+p))` by
-    simp[Abbr `s2`,lookup_var_def,update_var_def,FLOOKUP_UPDATE] >>
-  `~s2.vs_halted /\ s2.vs_current_bb = a2.cs_current_bb /\
-   s2.vs_inst_idx = LENGTH a2.cs_current_insts /\ s2.vs_memory = s.vs_memory /\
-   s2.vs_alloca_next = s.vs_alloca_next` by
-    simp[Abbr `s2`,Abbr `s1`,update_var_def] >>
-  `allocas_from lo s2` by
-    (qpat_assum `allocas_from lo s1` (mp_tac o REWRITE_RULE[allocas_from_def]) >>
-     simp[Abbr `s2`,update_var_def,allocas_from_def]) >>
-  `w2n (n2w (B+p):bytes32) + 32 <= s2.vs_alloca_next` by
-    (pure_asm_rewrite_tac[] >> decide_tac) >>
+  `w2n (n2w (B+p):bytes32) + 32 <= s1.vs_alloca_next` by
+    (simp[Abbr `s1`,update_var_def] >> decide_tac) >>
   `!i. w2n (n2w (B+p):bytes32) <= i /\ i < w2n (n2w (B+p):bytes32) + 32 ==>
-    i NOTIN tn2.t_mem` by
+    i NOTIN tn1.t_mem` by
     (qpat_assum `abi_decode_ptr_window G tn s source _ L`
        (mp_tac o REWRITE_RULE[abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def]) >>
      `w2n (n2w B:bytes32) = B` by simp[w2n_n2w,LESS_MOD] >>
      pure_asm_rewrite_tac[] >> rpt strip_tac >>
      qpat_assum `!k. B <= k /\ k < B + L ==> k NOTIN tn.t_mem`
        (qspec_then `i` mp_tac) >> (impl_tac >- decide_tac) >> simp[]) >>
-  `a1.cs_next_var = a.cs_next_var + 1 /\ a2.cs_next_var = a1.cs_next_var + 1 /\
-   a3.cs_next_var = a2.cs_next_var + 1` by metis_tac[emitted_insts_emit_op] >>
+  `a1.cs_next_var = a.cs_next_var + 1 /\ a3.cs_next_var = a1.cs_next_var + 1` by metis_tac[emitted_insts_emit_op] >>
   qpat_x_assum `emit_op MLOAD [Var slotvar] a = _` kall_tac >>
-  `emit_op MLOAD [Var ax] a2 = (cnt,a3)` by metis_tac[] >>
-  `ctx_has_dalloca ctx ==> allocas_below_fmp s2` by
-    (strip_tac >> qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s1`
-       (drule_then assume_tac) >>
-     simp[Abbr `s2`,allocas_below_fmp_def,update_var_def] >>
-     fs[allocas_below_fmp_def]) >>
+  `emit_op MLOAD [Var q] a1 = (cnt,a3)` by metis_tac[] >>
   drule_all finite_header_load >> disch_then (qspec_then `PG` strip_assume_tac) >>
   rename1 `op_prov G3 cnt = NONE` >> rename1 `op_taint tn3 cnt = {}` >>
-  qabbrev_tac `cv = STRING #"%" (toString a2.cs_next_var)` >>
-  qabbrev_tac `s3 = update_var cv (mload (w2n (n2w (B+p):bytes32)) s2) s2
+  qabbrev_tac `cv = STRING #"%" (toString a1.cs_next_var)` >>
+  qabbrev_tac `s3 = update_var cv (mload (w2n (n2w (B+p):bytes32)) s1) s1
     with vs_inst_idx := LENGTH a3.cs_current_insts` >>
-  `mload (w2n (n2w (B+p):bytes32)) s2 = n2w n` by
+  `mload (w2n (n2w (B+p):bytes32)) s1 = n2w n` by
     (pure_asm_rewrite_tac[] >>
-     qpat_assum `mload (B+p) s = _` (mp_tac o REWRITE_RULE[mload_def]) >> simp[mload_def]) >>
-  `ix <> ax /\ ix <> cv` by simp[Abbr `ix`,Abbr `ax`,Abbr `cv`,ASCIInumbersTheory.toString_inj] >>
+     qpat_assum `mload (B+p) s = _` (mp_tac o REWRITE_RULE[mload_def]) >>
+     simp[Abbr `s1`,mload_def,update_var_def]) >>
+  `ix <> cv` by simp[Abbr `ix`,Abbr `cv`,ASCIInumbersTheory.toString_inj] >>
   `lookup_var ix s3 = SOME (n2w j) /\ eval_operand cnt s3 = SOME (n2w n)` by
-    simp[Abbr `s3`,Abbr `s2`,Abbr `s1`,eval_operand_def,lookup_var_def,update_var_def,FLOOKUP_UPDATE] >>
-  `not_fresh_at a1 ix /\ not_fresh_at a2 ix` by
+    simp[Abbr `s3`,Abbr `s1`,eval_operand_def,lookup_var_def,update_var_def,FLOOKUP_UPDATE] >>
+  `not_fresh_at a1 ix` by
     (simp[Abbr `ix`,not_fresh_at_def,ASCIInumbersTheory.toString_inj] >> decide_tac) >>
   `op_taint tn3 (Var ix) = {} /\ op_prov G3 (Var ix) = NONE` by
     (simp[op_prov_def] >>
@@ -326,11 +283,11 @@ Resume malformed_finite_header_body_joint[loads]:
   `~s3.vs_halted /\ s3.vs_current_bb = a3.cs_current_bb /\ s3.vs_inst_idx = LENGTH a3.cs_current_insts` by
     simp[Abbr `s3`,update_var_def] >>
   `allocas_from lo s3` by
-    (qpat_assum `allocas_from lo s2` (mp_tac o REWRITE_RULE[allocas_from_def]) >>
+    (qpat_assum `allocas_from lo s1` (mp_tac o REWRITE_RULE[allocas_from_def]) >>
      simp[Abbr `s3`,update_var_def,allocas_from_def]) >>
   `emit_op LT [Var ix;cnt] a3 = (lt,a4)` by metis_tac[] >>
   `ctx_has_dalloca ctx ==> allocas_below_fmp s3` by
-    (strip_tac >> qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s2`
+    (strip_tac >> qpat_assum `ctx_has_dalloca ctx ==> allocas_below_fmp s1`
        (drule_then assume_tac) >>
      simp[Abbr `s3`,allocas_below_fmp_def,update_var_def] >>
      fs[allocas_below_fmp_def]) >>
@@ -347,15 +304,15 @@ Resume malformed_finite_header_body_joint[loads]:
      metis_tac[SIMP_RULE (srw_ss()) []
        (Q.SPECL [`cx`,`st`,`[]`] fragGasOriginPtrTheory.gas_origin_ptr_path_append)]) >>
   `b = jump_to (fresh_label_output "dec_dyn_body" (ls.cs_next_label + 1))
-      (abi_decode_position_header_state (Var source) ls.cs_next_var B p j n s)` by
+      (abi_decode_position_header_state (Lit 0w) ls.cs_next_var B p j n s)` by
     (simp[Abbr `b`, Abbr `s3`, Abbr `cv`] >>
-     simp[Abbr `s2`, Abbr `s1`, Abbr `ix`, Abbr `ax`,
+     simp[Abbr `s1`, Abbr `ix`,
           abi_decode_position_header_state_def, abi_decode_position_header_delta_def,
           bool_to_word_def, jump_to_def, update_var_def, arithmeticTheory.ADD_ASSOC]) >>
   `!x. not_fresh_at ls x ==> lookup_var x b = lookup_var x s /\
        FLOOKUP G4 x = FLOOKUP G x /\ op_taint tn4 (Var x) = op_taint tn (Var x)` by
     (gen_tac >> disch_tac >>
-     `not_fresh_at a x /\ not_fresh_at a1 x /\ not_fresh_at a2 x /\ not_fresh_at a3 x` by
+     `not_fresh_at a x /\ not_fresh_at a1 x /\ not_fresh_at a3 x` by
        (rpt conj_tac >> irule loweringShapeDefsTheory.not_fresh_at_mono >>
         qexists_tac `ls` >> simp[]) >>
      reverse conj_tac >- metis_tac[] >>
