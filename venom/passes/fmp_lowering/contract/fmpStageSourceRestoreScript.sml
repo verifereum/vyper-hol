@@ -1,6 +1,6 @@
 Theory fmpStageSourceRestore
 Ancestors
-  fmpStageControl fmpStageOpBase
+  fmpStageControl fmpStageOpBase fmpStageFocus
   fmpStageDallocaInput fmpStageDallocaFrontier fmpStageFmpStepsInvokePosition
   fmpStageFmpStepsLedgerRestrict fmpStageFmpStepsLedgerSaved
   fmpSourceRestoreCertificate fmpSourceSiteCuts fmpRestoreEraseCertified
@@ -140,6 +140,183 @@ Proof
   qexistsl_tac [`infos`, `ctx`, `runner`] >> simp[]
 QED
 
+Theorem fmp_source_restore_frame_at:
+  wf_function fn /\ fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\
+  active_inst fn inst s /\ inst.inst_opcode = SETFMP /\
+  raw0 <= eb /\
+  EVERY (\h. !b z. h = SOME (b,z) /\ 0 < z ==>
+            b + z <= eb) PG /\
+  (fn_is_context_entry ctx fn ==> entry_fn_no_params fn) /\
+  (!env states bb.
+     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+     fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+     fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states ==>
+     ?st. df_at NONE states s.vs_current_bb
+            (fmp_erased_index bb.bb_instructions s.vs_inst_idx) = SOME st /\
+          fmp_source_site_cuts (strip_dalloca_restores fn) env
+            (eb)
+            (live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+              s.vs_current_bb
+              (fmp_erased_index bb.bb_instructions s.vs_inst_idx)) G s st.frs_stack) /\
+  step_inst k C inst s = OK s1 /\
+  fmp_frame_rel_at infos ctx runner frame_seed sm fmp0 raw0 (eb)
+    elo lo F fn fn' PG G tn.t_var s t /\
+  fmp_sites_ok sm fmp0 raw0 lo s.vs_fmp ==>
+  ?r a. inst.inst_operands = [Var r.fr_mark] /\ inst.inst_outputs = [] /\
+    lookup_var r.fr_mark s = SOME a /\ raw0 <= w2n a /\
+    fmp_frame_rel_at infos ctx runner frame_seed
+      (DRESTRICT sm {key | FST key + SND key <= w2n a /\
+                           sm ' key <> (r.fr_lo,r.fr_site)})
+      fmp0 raw0 (eb) elo lo F fn fn' PG G tn.t_var
+      (s with <|vs_fmp := a; vs_inst_idx := SUC s.vs_inst_idx|>) t /\
+    (!b z. 0 < z /\ b+z <= eb ==>
+       FLOOKUP (DRESTRICT sm {key | FST key + SND key <= w2n a /\
+                                    sm ' key <> (r.fr_lo,r.fr_site)}) (b,z) =
+       FLOOKUP sm (b,z))
+    /\ DRESTRICT
+      (DRESTRICT sm {key | FST key + SND key <= w2n a /\
+                           sm ' key <> (r.fr_lo,r.fr_site)})
+      {key | FST key < eb} = DRESTRICT sm {key | FST key < eb}
+Proof
+  strip_tac >>
+  `MEM inst (fn_insts fn)` by
+    (irule contextActiveInstPropsTheory.active_inst_mem_fn_insts >>
+     qexists_tac `s` >> first_assum ACCEPT_TAC) >>
+  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+        MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
+        s.vs_inst_idx < LENGTH bb.bb_instructions /\
+        EL s.vs_inst_idx bb.bb_instructions = inst` by
+    (qpat_assum `active_inst fn inst s`
+       (strip_assume_tac o REWRITE_RULE [contextCodegenRelTheory.active_inst_def]) >>
+     qexists `bb` >> simp[] >>
+     metis_tac[venomExecProofsTheory.wf_lookup_block]) >>
+  pop_assum strip_assume_tac >>
+  qpat_x_assum `fmp_frame_rel_at _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _`
+    (strip_assume_tac o SRULE [fmp_frame_rel_at_def, LET_THM]) >>
+  drule_all source_restore_real_root >> strip_tac >>
+  `?rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp)` by
+    fs[optionTheory.IS_SOME_EXISTS, pairTheory.EXISTS_PROD] >>
+  `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = SETFMP` by simp[] >>
+  drule_all source_restore_certified_at >> strip_tac >>
+  drule fmp_certified_restore_point >> strip_tac >>
+  `fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
+   fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states` by simp[] >>
+  `erase_dalloca_restores infos fn = strip_dalloca_restores fn` by
+    fs[fmp_stage_lowered_def] >>
+  drule_all fmp_source_restore_head >> strip_tac >>
+  drule_all fmp_stage_source_restore_index >> strip_tac >>
+  qpat_x_assum `case fmp_stage_roots infos ctx fn of [] => _ | _ => _` mp_tac >>
+  Cases_on `fmp_stage_roots infos ctx fn` >> fs[] >> strip_tac >>
+  `st' = st` by gvs[] >>
+  pop_assum SUBST_ALL_TAC >>
+  `~fmp_stage_before_root infos ctx fn t.vs_current_bb s.vs_inst_idx` by
+    (strip_tac >> gvs[]) >>
+  qpat_x_assum `if fmp_stage_before_root infos ctx fn _ _ then _ else _` mp_tac >>
+  simp[] >> strip_tac >>
+  `?r rest. regions = r::rest /\ r.fr_mark = m` by
+    (Cases_on `regions` >> fs[]) >>
+  pop_assum strip_assume_tac >>
+  qabbrev_tac `live = live_vars_at (liveness_analyze (strip_dalloca_restores fn))
+    s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)` >>
+  `fmp_mark_dead (fn_insts (strip_dalloca_restores fn)) env live m` by
+    gvs[Abbr `live`] >>
+  `fmp_dalloca_query (fn_insts (strip_dalloca_restores fn)) env m = SOME r.fr_site` by
+    fs[fmp_ledger_ok_def, fmpStageDallocaFrontierTheory.fmp_dalloca_query_strip] >>
+  `~fmp_allocation_live env (fn_insts (strip_dalloca_restores fn)) live r.fr_site` by
+    fs[fmpReclaimDefsTheory.fmp_mark_dead_def] >>
+  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by simp[] >>
+  `fmp_source_site_cuts (strip_dalloca_restores fn) env
+      eb live G s (m::ms)` by
+    gvs[Abbr `live`] >>
+  `?a. lookup_var m s = SOME a /\ eb <= w2n a /\
+     !v b z. MEM v live /\ FLOOKUP G v = SOME (b,z) /\ 0 < z ==> b+z <= w2n a` by
+    (drule_all fmp_source_cuts_dead_head >> simp[]) >>
+  pop_assum strip_assume_tac >>
+  `inst.inst_operands = [Var m] /\ inst.inst_outputs = []` by gvs[] >>
+  qexistsl_tac [`r`, `a`] >> simp[] >>
+  drule_all fmp_source_restore_effect >> strip_tac >>
+  `raw0 <= w2n a` by decide_tac >>
+  simp[] >>
+  `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) /\ b < eb ==>
+       c+z <= elo` by
+    (rpt strip_tac >>
+     qpat_assum `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==> (_ <=> _) /\ _`
+       (drule_then mp_tac) >> simp[]) >>
+  `!b z. 0 < z /\ b+z <= eb ==>
+       FLOOKUP (DRESTRICT sm {key | FST key + SND key <= w2n a /\
+                                    sm ' key <> (r.fr_lo,r.fr_site)}) (b,z) =
+       FLOOKUP sm (b,z)` by
+    (rpt strip_tac >>
+     mp_tac (Q.INST [`elo` |-> `elo`, `eb` |-> `eb`] source_restore_below_frame) >>
+     fs[] >> impl_tac >- gvs[] >> simp[]) >>
+  reverse conj_tac
+  >- (conj_tac >- first_assum ACCEPT_TAC >>
+      simp[fmap_eq_flookup, pairTheory.FORALL_PROD, FLOOKUP_DRESTRICT] >>
+      map_every qx_gen_tac [`b`, `z`] >> Cases_on `b < eb` >> simp[] >>
+      Cases_on `FLOOKUP sm (b,z)` >> gvs[] >>
+      PairCases_on `x` >>
+      `0 < z /\ x0 + z <= elo /\ b + z <= eb` by
+        (fs[fmp_sites_ok_def] >> metis_tac[]) >>
+      `x0 <> r.fr_lo /\ b + z <= w2n a` by decide_tac >>
+      gvs[FLOOKUP_DEF]) >>
+  qabbrev_tac `keep = {key | FST key + SND key <= w2n a /\
+                            sm ' key <> (r.fr_lo,r.fr_site)}` >>
+  `fmp_env_rel sm fn live G tn.t_var s t` by
+    gvs[Abbr `live`] >>
+  `fmp_frame_covers sm env eb lo (DRESTRICT G (set live))` by
+    gvs[Abbr `live`] >>
+  `fmp_env_rel (DRESTRICT sm keep) fn live G tn.t_var s t` by
+    (irule fmp_env_rel_transport >> qexists `sm` >> simp[] >>
+     map_every qx_gen_tac [`live_var`, `x`, `b`, `z`] >> strip_tac >>
+     mp_tac (Q.INST [
+       `v` |-> `live_var`, `fn` |-> `strip_dalloca_restores fn`,
+       `sm'` |-> `DRESTRICT sm keep`, `raw` |-> `s.vs_fmp`,
+       `eb` |-> `eb`]
+       fmp_source_restore_retains_live) >>
+     fs[Abbr `keep`] >> impl_tac
+     >- (conj_tac >- gvs[Abbr `live`] >> rpt strip_tac >> res_tac >> gvs[]) >>
+     simp[]) >>
+  `fmp_params_rel (DRESTRICT sm keep) PG s t` by
+    (irule fmp_params_rel_transport >> qexists `sm` >> simp[] >>
+     rpt strip_tac >>
+     qpat_assum `EVERY _ PG` (mp_tac o SRULE [EVERY_MEM]) >>
+     disch_then (qspec_then `EL k' PG` mp_tac) >>
+     simp[EL_MEM] >> metis_tac[]) >>
+  `s1 = (s with vs_fmp := a)` by
+    (qpat_assum `!tn PG G. s1 = _ /\ _`
+       (qspecl_then [`tn`, `PG`, `G`] mp_tac) >> simp[]) >>
+  `!seed base. fmp_ledger_source_marks seed base s (r::rest) ==>
+       fmp_frontier_rel seed base r.fr_lo a /\
+       fmp_ledger_source_marks seed base
+         (s with <|vs_fmp := a; vs_inst_idx := SUC s.vs_inst_idx|>) (r::rest)` by
+    (map_every qx_gen_tac [`floor_value`, `raw_start`] >> strip_tac >>
+     mp_tac (Q.INST [`seed` |-> `floor_value`, `raw_base` |-> `raw_start`,
+       `i` |-> `EL s.vs_inst_idx bb.bb_instructions`, `rs` |-> `rest`,
+       `fuel` |-> `k`, `t` |-> `s with vs_fmp := a`] fmp_source_restore_mark) >>
+     fs[]) >>
+  `!b z. FLOOKUP (DRESTRICT sm keep) (b,z) <> SOME (r.fr_lo,r.fr_site)` by
+    (simp[Abbr `keep`, FLOOKUP_DRESTRICT, FLOOKUP_DEF] >>
+     rpt gen_tac >> BasicProvers.EVERY_CASE_TAC >> gvs[]) >>
+  `!seed base. fmp_ledger_source_marks seed base s (r::rest) ==>
+       fmp_stage_frontier infos fn (strip_dalloca_restores fn) env live
+         (DRESTRICT sm keep) seed base lo (r::rest) a` by
+    (rpt strip_tac >>
+     simp[fmp_stage_frontier_def] >> disj2_tac >>
+     qexistsl_tac [`block'`, `s.vs_inst_idx`] >>
+     fs[venomInstTheory.get_instruction_def, oEL_THM]) >>
+  simp[fmp_frame_rel_at_def] >>
+  gvs[lookup_var_def, fmp_frame_covers_drestrict, fmp_ledger_link_drestrict,
+      fmp_env_rel_def, fmp_params_rel_def, Abbr `live`] >>
+  conj_tac
+  >- (map_every qx_gen_tac [`b`, `z`, `c`, `id`] >>
+      Cases_on `(b,z) IN keep` >> simp[FLOOKUP_DRESTRICT] >>
+      strip_tac >>
+      qpat_assum `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==> (_ <=> _) /\ _`
+        (drule_then strip_assume_tac) >> simp[]) >>
+  qexists `r::rest` >> simp[fmp_ledger_link_drestrict] >>
+  Cases_on `fn_is_context_entry ctx fn` >> fs[] >> res_tac >> simp[]
+QED
+
 Triviality source_restore_frame:
   wf_function fn /\ fn.fn_fmp_signature = NONE /\ pre_fmp_syntax_ok fn /\
   active_inst fn inst s /\ inst.inst_opcode = SETFMP /\
@@ -179,136 +356,17 @@ Triviality source_restore_frame:
                                     sm ' key <> (r.fr_lo,r.fr_site)}) (b,z) =
        FLOOKUP sm (b,z))
 Proof
-  strip_tac >>
-  `MEM inst (fn_insts fn)` by
-    (irule contextActiveInstPropsTheory.active_inst_mem_fn_insts >>
-     qexists_tac `s` >> first_assum ACCEPT_TAC) >>
-  `?bb. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
-        MEM bb fn.fn_blocks /\ bb.bb_label = s.vs_current_bb /\
-        s.vs_inst_idx < LENGTH bb.bb_instructions /\
-        EL s.vs_inst_idx bb.bb_instructions = inst` by
-    (qpat_assum `active_inst fn inst s`
-       (strip_assume_tac o REWRITE_RULE [contextCodegenRelTheory.active_inst_def]) >>
-     qexists `bb` >> simp[] >>
-     metis_tac[venomExecProofsTheory.wf_lookup_block]) >>
-  pop_assum strip_assume_tac >>
-  qpat_x_assum `fmp_frame_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _`
-    (strip_assume_tac o SRULE [fmp_frame_rel_def, LET_THM]) >>
-  drule_all source_restore_real_root >> strip_tac >>
-  `?rl rp. fmp_stage_root infos ctx fn = SOME (rl,rp)` by
-    fs[optionTheory.IS_SOME_EXISTS, pairTheory.EXISTS_PROD] >>
+  simp[fmp_frame_rel_at_iff] >> strip_tac >>
   `fn_is_context_entry ctx fn ==> entry_fn_no_params fn` by
     (strip_tac >>
-     qpat_assum `!fn' infos ctx runner rl rp. _ ==> entry_fn_no_params fn`
-       (qspecl_then [`fn'`, `infos`, `ctx`, `runner`, `rl`, `rp`] mp_tac) >>
-     simp[]) >>
-  `(EL s.vs_inst_idx bb.bb_instructions).inst_opcode = SETFMP` by simp[] >>
-  drule_all source_restore_certified_at >> strip_tac >>
-  drule fmp_certified_restore_point >> strip_tac >>
-  `fmp_base_analyze (fn_insts (strip_dalloca_restores fn)) = SOME env /\
-   fmp_reclaim_states infos (strip_dalloca_restores fn) = SOME states` by simp[] >>
-  `erase_dalloca_restores infos fn = strip_dalloca_restores fn` by
-    fs[fmp_stage_lowered_def] >>
-  drule_all fmp_source_restore_head >> strip_tac >>
-  drule_all fmp_stage_source_restore_index >> strip_tac >>
-  qpat_x_assum `case fmp_stage_roots infos ctx fn of [] => _ | _ => _` mp_tac >>
-  Cases_on `fmp_stage_roots infos ctx fn` >> fs[] >> strip_tac >>
-  `st' = st` by gvs[] >>
-  pop_assum SUBST_ALL_TAC >>
-  `~fmp_stage_before_root infos ctx fn t.vs_current_bb s.vs_inst_idx` by
-    (strip_tac >> gvs[]) >>
-  qpat_x_assum `if fmp_stage_before_root infos ctx fn _ _ then _ else _` mp_tac >>
-  simp[] >> strip_tac >>
-  `?r rest. regions = r::rest /\ r.fr_mark = m` by
-    (Cases_on `regions` >> fs[]) >>
-  pop_assum strip_assume_tac >>
-  qabbrev_tac `live = live_vars_at (liveness_analyze (strip_dalloca_restores fn))
-    s.vs_current_bb (fmp_erased_index bb.bb_instructions s.vs_inst_idx)` >>
-  `fmp_mark_dead (fn_insts (strip_dalloca_restores fn)) env live m` by
-    gvs[Abbr `live`] >>
-  `fmp_dalloca_query (fn_insts (strip_dalloca_restores fn)) env m = SOME r.fr_site` by
-    fs[fmp_ledger_ok_def, fmpStageDallocaFrontierTheory.fmp_dalloca_query_strip] >>
-  `~fmp_allocation_live env (fn_insts (strip_dalloca_restores fn)) live r.fr_site` by
-    fs[fmpReclaimDefsTheory.fmp_mark_dead_def] >>
-  `lookup_block s.vs_current_bb fn.fn_blocks = SOME bb` by simp[] >>
-  qpat_x_assum `!infos states. fmp_reclaim_states infos _ = SOME states ==> ?st. _`
-    (qspecl_then [`infos`, `states`] mp_tac) >>
-  (impl_tac >- first_assum ACCEPT_TAC) >> strip_tac >>
-  `fmp_source_site_cuts (strip_dalloca_restores fn) env
-      (fmp_frame_base raw0 stk) live G s (m::ms)` by
-    gvs[Abbr `live`] >>
-  `?a. lookup_var m s = SOME a /\ fmp_frame_base raw0 stk <= w2n a /\
-     !v b z. MEM v live /\ FLOOKUP G v = SOME (b,z) /\ 0 < z ==> b+z <= w2n a` by
-    (drule_all fmp_source_cuts_dead_head >> simp[]) >>
-  pop_assum strip_assume_tac >>
-  `inst.inst_operands = [Var m] /\ inst.inst_outputs = []` by gvs[] >>
-  qexistsl_tac [`r`, `a`] >> simp[] >>
-  drule_all fmp_source_restore_effect >> strip_tac >>
-  `raw0 <= w2n a` by decide_tac >>
-  simp[] >>
-  `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) /\ b < fmp_frame_base raw0 stk ==>
-       c+z <= elo` by
-    (rpt strip_tac >>
-     qpat_assum `!b z c id. FLOOKUP sm (b,z) = SOME (c,id) ==> (_ <=> _) /\ _`
-       (drule_then mp_tac) >> simp[]) >>
-  reverse conj_asm2_tac >-
-    (rpt strip_tac >>
-     mp_tac (Q.INST [`elo` |-> `elo`, `eb` |-> `fmp_frame_base raw0 stk`]
-       source_restore_below_frame) >>
-     fs[] >> impl_tac >- gvs[] >> simp[]) >>
-  qabbrev_tac `keep = {key | FST key + SND key <= w2n a /\
-                            sm ' key <> (r.fr_lo,r.fr_site)}` >>
-  `fmp_env_rel sm fn live G tn.t_var s t` by
-    gvs[Abbr `live`] >>
-  `fmp_frame_covers sm env (fmp_frame_base raw0 stk) lo (DRESTRICT G (set live))` by
-    gvs[Abbr `live`] >>
-  `fmp_env_rel (DRESTRICT sm keep) fn live G tn.t_var s t` by
-    (irule fmp_env_rel_transport >> qexists `sm` >> simp[] >>
-     map_every qx_gen_tac [`live_var`, `x`, `b`, `z`] >> strip_tac >>
-     mp_tac (Q.INST [
-       `v` |-> `live_var`, `fn` |-> `strip_dalloca_restores fn`,
-       `sm'` |-> `DRESTRICT sm keep`, `raw` |-> `s.vs_fmp`,
-       `eb` |-> `fmp_frame_base raw0 stk`]
-       fmp_source_restore_retains_live) >>
-     fs[Abbr `keep`] >> impl_tac
-     >- (conj_tac >- gvs[Abbr `live`] >> rpt strip_tac >> res_tac >> gvs[]) >>
-     simp[]) >>
-  `fmp_params_rel (DRESTRICT sm keep) PG s t` by
-    (irule fmp_params_rel_transport >> qexists `sm` >> simp[] >>
-     rpt strip_tac >>
-     qpat_assum `EVERY _ PG` (mp_tac o SRULE [EVERY_MEM]) >>
-     disch_then (qspec_then `EL k' PG` mp_tac) >>
-     simp[EL_MEM] >> metis_tac[]) >>
-  `s1 = (s with vs_fmp := a)` by
-    (qpat_assum `!tn PG G. s1 = _ /\ _`
-       (qspecl_then [`tn`, `PG`, `G`] mp_tac) >> simp[]) >>
-  `!seed base. fmp_ledger_source_marks seed base s (r::rest) ==>
-       fmp_frontier_rel seed base r.fr_lo a /\
-       fmp_ledger_source_marks seed base
-         (s with <|vs_fmp := a; vs_inst_idx := SUC s.vs_inst_idx|>) (r::rest)` by
-    (map_every qx_gen_tac [`floor_value`, `raw_start`] >> strip_tac >>
-     mp_tac (Q.INST [`seed` |-> `floor_value`, `raw_base` |-> `raw_start`, `i` |-> `inst`, `rs` |-> `rest`,
-       `fuel` |-> `k`, `t` |-> `s1`] fmp_source_restore_mark) >>
-     fs[]) >>
-  `!b z. FLOOKUP (DRESTRICT sm keep) (b,z) <> SOME (r.fr_lo,r.fr_site)` by
-    (simp[Abbr `keep`, FLOOKUP_DRESTRICT, FLOOKUP_DEF] >>
-     rpt gen_tac >> BasicProvers.EVERY_CASE_TAC >> gvs[]) >>
-  `!seed base. fmp_ledger_source_marks seed base s (r::rest) ==>
-       fmp_stage_frontier infos fn (strip_dalloca_restores fn) env live
-         (DRESTRICT sm keep) seed base lo (r::rest) a` by
-    (rpt strip_tac >>
-     simp[fmp_stage_frontier_def] >> disj2_tac >>
-     qexistsl_tac [`block'`, `s.vs_inst_idx`] >>
-     fs[venomInstTheory.get_instruction_def, oEL_THM]) >>
-  simp[fmp_frame_rel_def] >> qexistsl_tac [`infos`, `ctx`, `runner`] >>
-  gvs[lookup_var_def, fmp_frame_covers_drestrict, fmp_ledger_link_drestrict,
-      fmp_env_rel_def, fmp_params_rel_def, Abbr `live`] >>
-  conj_tac >-
-    (simp[FLOOKUP_DRESTRICT, AllCaseEqs()] >> rpt strip_tac >> res_tac >> simp[]) >>
-  qexists `r::rest` >> simp[fmp_ledger_link_drestrict] >>
-  Cases_on `fn_is_context_entry ctx fn` >> fs[]
-  >- (qexists `seed` >> simp[] >> res_tac >> simp[]) >>
-  res_tac >> simp[]
+     `MEM inst (fn_insts fn)` by metis_tac[contextActiveInstPropsTheory.active_inst_mem_fn_insts] >>
+     `fmp_stage_lowered infos ctx runner fn fn'` by fs[fmp_frame_rel_at_def] >>
+     drule_all source_restore_real_root >> strip_tac >>
+     fs[optionTheory.IS_SOME_EXISTS, pairTheory.EXISTS_PROD] >> metis_tac[]) >>
+  qpat_assum `!infos env states bb. _ ==> ?st. _` (qspec_then `infos` assume_tac) >>
+  drule_all fmp_source_restore_frame_at >> strip_tac >>
+  qexistsl [`r`, `a`] >> simp[] >>
+  qexistsl [`infos`, `ctx`, `runner`, `seed`] >> fs[]
 QED
 
 Theorem fmp_stage_source_restore_stutter_at:
