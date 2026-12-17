@@ -11,8 +11,9 @@ Theorem ghost_sites_placed_ghost_step[local]:
   step_inst fuel ctx inst s = OK t /\
   (inst.inst_opcode = DALLOCA ==>
      ctx_has_dalloca ctx /\ allocas_below_fmp s) /\
-  (!b sz. MEM (SOME (b,sz)) PG ==> b + sz <= s.vs_alloca_next \/
-     (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= b)) ==>
+  (inst.inst_opcode = PARAM ==>
+     !b sz. MEM (SOME (b,sz)) PG ==> b + sz <= s.vs_alloca_next \/
+       (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= b)) ==>
   ghost_sites_placed ctx (FST (ghost_step fuel ctx PG G tn inst s)) t
 Proof
   strip_tac >> Cases_on `inst.inst_opcode = INVOKE`
@@ -23,15 +24,21 @@ Proof
       qpat_x_assum `step_inst _ _ _ _ = OK _` mp_tac >>
       simp[Once step_inst_def, AllCaseEqs()] >> strip_tac >> gvs[] >>
       drule_all ghost_step_invoke >> simp[ghost_sites_placed_restrict]) >>
-  drule_all ghost_step_non_invoke >> simp[] >>
-  metis_tac[ghost_sites_placed_step_prov]
+  drule_all ghost_step_non_invoke >> strip_tac >> simp[] >>
+  Cases_on `inst.inst_opcode = PARAM`
+  >- metis_tac[ghost_sites_placed_step_prov] >>
+  `step_prov PG G inst t = step_prov [] G inst t` by
+    simp[step_prov_def, out_prov_def] >>
+  simp[] >> irule ghost_sites_placed_step_prov >> simp[] >> metis_tac[]
 QED
 
 Theorem gas_origin_edge_ghost_sites_placed[local]:
   gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
   MEM fn ctx.ctx_functions /\ alloca_inv s /\ ghost_sites_placed ctx G s /\
-  (!b sz. MEM (SOME (b,sz)) PG ==> b + sz <= s.vs_alloca_next \/
-     (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= b)) ==>
+  (!bb inst. lookup_block s.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb s.vs_inst_idx = SOME inst /\ inst.inst_opcode = PARAM ==>
+     !b sz. MEM (SOME (b,sz)) PG ==> b + sz <= s.vs_alloca_next \/
+       (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= b)) ==>
   alloca_inv t /\ ghost_sites_placed ctx H t /\
   s.vs_alloca_next <= t.vs_alloca_next /\ t.vs_initial_fmp = s.vs_initial_fmp
 Proof
@@ -78,6 +85,72 @@ Proof
   rpt conj_tac >> first_assum ACCEPT_TAC
 QED
 
+(* Only executed PARAMs can introduce sites from PG. A successful prefix,
+   its next edge and the remaining suffix identify such an instruction. *)
+Theorem gas_origin_ptr_path_ghost_sites_placed_at_params:
+  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
+  MEM fn ctx.ctx_functions /\ alloca_inv s /\ ghost_sites_placed ctx G s /\
+  (!pre q Gq tq one q' Gq' tq' post bb inst.
+    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) pre (OK q,Gq,tq) /\
+    gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG) (q,Gq,tq) one (OK q',Gq',tq') /\
+    gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (q',Gq',tq') post (OK t,H,u) /\
+    marks = pre ++ one ++ post /\
+    lookup_block q.vs_current_bb fn.fn_blocks = SOME bb /\
+    get_instruction bb q.vs_inst_idx = SOME inst /\ inst.inst_opcode = PARAM ==>
+    !b sz. MEM (SOME (b,sz)) PG ==> b + sz <= s.vs_alloca_next \/
+      (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= b)) ==>
+  alloca_inv t /\ ghost_sites_placed ctx H t /\
+  s.vs_alloca_next <= t.vs_alloca_next /\ t.vs_initial_fmp = s.vs_initial_fmp
+Proof
+  qsuff_tac
+    `!cx st marks out. gas_origin_ptr_path cx st marks out ==>
+       case (cx, st, out) of
+         ((D,lo,explicit,ctx,fn,PG), (s,G,tn), (r,H,u)) =>
+         !t. r = OK t /\ MEM fn ctx.ctx_functions /\
+           alloca_inv s /\ ghost_sites_placed ctx G s /\
+           (!pre q Gq tq one q' Gq' tq' post bb inst.
+             gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+               (s,G,tn) pre (OK q,Gq,tq) /\
+             gas_origin_ptr_edge (D,lo,explicit,ctx,fn,PG)
+               (q,Gq,tq) one (OK q',Gq',tq') /\
+             gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG)
+               (q',Gq',tq') post (OK t,H,u) /\
+             marks = pre ++ one ++ post /\
+             lookup_block q.vs_current_bb fn.fn_blocks = SOME bb /\
+             get_instruction bb q.vs_inst_idx = SOME inst /\ inst.inst_opcode = PARAM ==>
+             !b sz. MEM (SOME (b,sz)) PG ==> b + sz <= s.vs_alloca_next \/
+               (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= b)) ==>
+           alloca_inv t /\ ghost_sites_placed ctx H t /\
+           s.vs_alloca_next <= t.vs_alloca_next /\
+           t.vs_initial_fmp = s.vs_initial_fmp`
+  >- (strip_tac >>
+      first_x_assum (qspecl_then [`(D,lo,explicit,ctx,fn,PG)`,
+        `(s,G,tn)`, `marks`, `(OK t,H,u)`] mp_tac) >> simp[] >> metis_tac[]) >>
+  ho_match_mp_tac gas_origin_ptr_path_strongind >>
+  simp[exit_result_def] >> rpt conj_tac >>
+  rpt (gen_tac ORELSE disch_then (map_every assume_tac o CONJUNCTS)) >>
+  gvs[exit_result_def] >>
+  drule_then (assume_tac o CONJUNCT1) gas_origin_ptr_edge_common_fuel >>
+  drule gas_origin_edge_ghost_sites_placed >>
+  simp[] >> impl_tac
+  >- (rpt strip_tac >>
+      qpat_assum `!pre q Gq tq one q' Gq' tq' post bb inst. _`
+        (qspecl_then [`[]`, `s`, `G`, `tn`, `left`, `mid`, `G1`,
+                      `tn1`, `marks`, `bb`, `inst`] mp_tac) >>
+      simp[cj 1 gas_origin_ptr_path_rules]) >>
+  strip_tac >>
+  qpat_assum `_ ==> alloca_inv _ /\ ghost_sites_placed _ _ _ /\ _` mp_tac >>
+  simp[] >> impl_tac
+  >- (rpt strip_tac >>
+      rename1 `gas_origin_ptr_edge _ (q,Gq,tq) edge_marks (OK q',Gq',tq')` >>
+      qpat_assum `!pre q Gq tq one q' Gq' tq' post bb inst. _`
+        (qspecl_then [`left ++ pre`, `q`, `Gq`, `tq`, `edge_marks`, `q'`,
+                      `Gq'`, `tq'`, `post`, `bb`, `inst`] mp_tac) >>
+      simp[APPEND_ASSOC] >>
+      metis_tac[cj 2 gas_origin_ptr_path_rules, LESS_EQ_TRANS]) >>
+  strip_tac >> simp[] >> decide_tac
+QED
+
 Theorem gas_origin_ptr_path_ghost_sites_placed:
   gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (OK t,H,u) /\
   MEM fn ctx.ctx_functions /\ alloca_inv s /\ ghost_sites_placed ctx G s /\
@@ -86,22 +159,8 @@ Theorem gas_origin_ptr_path_ghost_sites_placed:
   alloca_inv t /\ ghost_sites_placed ctx H t /\
   s.vs_alloca_next <= t.vs_alloca_next /\ t.vs_initial_fmp = s.vs_initial_fmp
 Proof
-  qsuff_tac
-    `!cx st marks out. gas_origin_ptr_path cx st marks out ==>
-      case (cx, st, out) of
-        ((D,lo,explicit,ctx,fn,PG), (s,G,tn), (r,H,u)) =>
-        !t. r = OK t /\ MEM fn ctx.ctx_functions /\
-          alloca_inv s /\ ghost_sites_placed ctx G s /\
-          (!b sz. MEM (SOME (b,sz)) PG ==> b + sz <= s.vs_alloca_next \/
-             (ctx_has_dalloca ctx /\ w2n s.vs_initial_fmp <= b)) ==>
-          alloca_inv t /\ ghost_sites_placed ctx H t /\
-          s.vs_alloca_next <= t.vs_alloca_next /\
-          t.vs_initial_fmp = s.vs_initial_fmp`
-  >- (rpt strip_tac >> first_x_assum drule >> simp[]) >>
-  ho_match_mp_tac gas_origin_ptr_path_ind >>
-  simp[exit_result_def] >> rpt strip_tac >> gvs[] >>
-  drule_all gas_origin_edge_ghost_sites_placed >> strip_tac >>
-  metis_tac[LESS_EQ_TRANS]
+  strip_tac >> mp_tac (SPEC_ALL gas_origin_ptr_path_ghost_sites_placed_at_params) >>
+  simp[] >> rpt strip_tac >> first_x_assum irule >> simp[]
 QED
 
 Theorem gas_origin_ptr_path_empty_ghost_sites_placed:
