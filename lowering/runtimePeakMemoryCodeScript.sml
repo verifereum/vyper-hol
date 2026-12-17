@@ -4192,3 +4192,94 @@ Proof
       fs[extend_pointer_output_frame_def] >> metis_tac[]) >>
   rpt strip_tac >> drule_all peak_compile_extend_array_window_frame >> metis_tac[]
 QED
+
+Theorem peak_decode_region_step_widen:
+  allowed SUBSET more /\ peak_decode_region_step reserved allowed a b ==>
+  peak_decode_region_step reserved more a b
+Proof
+  simp[peak_decode_region_step_def] >> strip_tac >>
+  conj_tac >- metis_tac[peak_target_emit_mono] >>
+  fs[SUBSET_DEF] >> metis_tac[]
+QED
+
+Theorem peak_decode_region_step_fresh_var:
+  compile_state_ok a /\ fresh_var a = (v,b) /\
+  peak_decode_region_step (v::reserved) allowed b c ==>
+  peak_decode_region_step reserved allowed a c
+Proof
+  strip_tac >>
+  `peak_target_emit_step allowed b c /\ extend_pointer_output_frame (v::reserved) b c` by
+    fs[peak_decode_region_step_def] >>
+  `peak_emit_step allowed a b` by metis_tac[peak_emit_step_fresh_var, pairTheory.SND] >>
+  `peak_target_emit_step allowed a b` by simp[peak_target_emit_from_strong] >>
+  `ci_mono a b /\ ci_mono b c /\ a.cs_next_var <= b.cs_next_var /\
+    b.cs_next_var <= c.cs_next_var /\ cs_extends a b /\ cs_extends b c` by
+    (fs[fresh_var_def, extend_pointer_output_frame_def, ci_mono_def,
+        cs_extends_def, peak_target_emit_step_def] >> gvs[]) >>
+  `b.cs_next_var = a.cs_next_var + 1 /\ v = STRING #"%" (toString a.cs_next_var) /\
+    all_blocks a = all_blocks b /\ a.cs_current_bb = b.cs_current_bb /\
+    a.cs_current_insts = b.cs_current_insts /\ a.cs_next_label = b.cs_next_label` by
+    gvs[fresh_var_def, all_blocks_def] >>
+  `not_fresh_at b v /\ ~not_fresh_at a v` by metis_tac[fresh_output_props] >>
+  `state_insts a = state_insts b` by simp[state_insts_def] >>
+  `added_insts a c = added_insts b c` by simp[added_insts_def] >>
+  `!bb j. peak_new_position a c bb j <=> peak_new_position b c bb j` by
+    simp[peak_new_position_def] >>
+  `!w. not_fresh_at a w ==> not_fresh_at b w` by metis_tac[not_fresh_at_mono] >>
+  simp[peak_decode_region_step_def] >>
+  conj_tac >- metis_tac[peak_target_emit_compose] >>
+  conj_tac
+  >- (`ci_mono a c` by metis_tac[ci_mono_trans] >>
+      `not_fresh_at c v` by metis_tac[not_fresh_at_mono] >>
+      fs[extend_pointer_output_frame_def] >> rpt gen_tac >> strip_tac >>
+      qpat_x_assum `!i w. MEM i (added_insts b c) /\ _ ==> _` drule_all >> strip_tac >>
+      metis_tac[]) >>
+  strip_tac >>
+  `EVERY (not_fresh_at b) reserved` by
+    (fs[EVERY_MEM] >> rpt strip_tac >> first_x_assum irule >> simp[]) >>
+  fs[peak_decode_region_step_def] >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `!closing r. peak_new_position b c closing r /\ _ ==> _`
+    drule_all >> strip_tac >>
+  `extend_pointer_output_frame [] a b` by
+    simp[extend_pointer_output_frame_def, added_insts_def] >>
+  qexistsl_tac [`opening`, `j`, `mids`, `root`] >> simp[] >> conj_tac
+  >- (irule peak_restore_region_weaken_input >> qexists_tac `b` >> simp[]) >>
+  irule extend_copy_window_frame_prepend >> qexistsl_tac [`b`, `[]`] >> simp[]
+QED
+
+Theorem peak_decode_region_step_fresh_label:
+  compile_state_ok a /\ fresh_label suffix a = (lbl,b) /\
+  peak_decode_region_step reserved (lbl INSERT allowed) b c ==>
+  peak_decode_region_step reserved allowed a c
+Proof
+  strip_tac >>
+  `peak_target_emit_step (lbl INSERT allowed) b c /\ extend_pointer_output_frame reserved b c` by
+    fs[peak_decode_region_step_def] >>
+  `peak_target_emit_step allowed a c` by metis_tac[peak_target_emit_fresh_label_scope] >>
+  `peak_target_emit_step allowed a b /\ lbl IN compiler_labels_future a.cs_next_label DIFF
+                                            compiler_labels_future b.cs_next_label` by
+    metis_tac[peak_emit_step_fresh_label, peak_target_emit_from_strong] >>
+  `a.cs_current_bb = b.cs_current_bb /\ a.cs_current_insts = b.cs_current_insts /\
+    all_blocks a = all_blocks b /\ a.cs_next_var = b.cs_next_var` by
+    gvs[fresh_label_def, all_blocks_def] >>
+  `extend_pointer_output_frame reserved a b` by
+    (simp[extend_pointer_output_frame_def, added_insts_def, state_insts_def] >>
+     metis_tac[ci_mono_fresh_label, pairTheory.SND]) >>
+  `cs_extends b c /\ a.cs_next_label <= b.cs_next_label` by fs[peak_target_emit_step_def] >>
+  `!bb j. peak_new_position a c bb j <=> peak_new_position b c bb j` by
+    simp[peak_new_position_def] >>
+  simp[peak_decode_region_step_def] >>
+  conj_tac >- metis_tac[extend_pointer_output_frame_compose] >>
+  strip_tac >> drule_all peak_target_guard >> strip_tac >>
+  `EVERY (not_fresh_at b) reserved` by fs[EVERY_MEM, not_fresh_at_def] >>
+  `!l. l IN lbl INSERT allowed ==> l NOTIN compiler_labels_future b.cs_next_label` by
+    (fs[IN_DIFF] >> metis_tac[]) >>
+  fs[peak_decode_region_step_def] >> rpt gen_tac >> strip_tac >>
+  qpat_x_assum `_ ==> !closing r. peak_new_position b c closing r /\ _ ==> _`
+    (fn th => mp_tac (MP th (Q.ASSUME
+      `!l. l = lbl \/ l IN allowed ==> l NOTIN compiler_labels_future b.cs_next_label`))) >>
+  disch_then (qspecl_then [`closing`, `r`] mp_tac) >> simp[] >> strip_tac >>
+  qexistsl_tac [`opening`, `j`, `mids`, `root`] >> simp[] >> conj_tac
+  >- (irule peak_restore_region_weaken_input >> qexists_tac `b` >> simp[]) >>
+  irule extend_copy_window_frame_prepend >> qexistsl_tac [`b`, `reserved`] >> simp[]
+QED
