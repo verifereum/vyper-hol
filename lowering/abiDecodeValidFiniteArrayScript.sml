@@ -5,6 +5,7 @@ Ancestors
   actualDecoderSites materializeSeparation fragGasOriginPtrLoop valueEncodingProps
   abiValidAllocatedContract abiDecoderCoherence abiDecoderRecursiveArray
   abiDecoderArrayLoopInit abiDecoderDynarrayPrefix abiDecoderIndexInit
+  abiDecoderDynarrayMemoryPrefix abiDecoderPrimitiveArrayMemoryInit
   abiValidAllocatedArrayPrefix abiMalformedRecursiveInterface stateRelProj
   loweringStateRelDefs emitHelperProps exprLowering fragExec compileEnv
   abiDecodePtrMemberFrame bodyPtrDefs ptrDiscipline allocaHistory venomInst
@@ -13,33 +14,32 @@ Ancestors
 
 local
 val C = ``\ce env sf ty tv.
- !v ctx func cenv cx es st en source hi pos output B L xs p d dstid live ceiling s H0.
+ !v ctx func cenv cx es st en source hi output B L xs p d dstid live ceiling s H0.
  abi_valid_allocated_entry H0 ce env sf ty tv v ctx func cenv cx es
-   st en (Var source) hi pos (Var output) B L xs p d dstid live ceiling s ==>
+   st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s ==>
  !G tn PG lo.
- abi_decode_ptr_window G tn s source (n2w B) L /\
+ abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
  ptr_covers G tn output s (type_memory_bytes ce ty) /\
- op_prov G pos = NONE /\ op_prov G hi = NONE /\
- op_taint tn pos = {} /\ op_taint tn hi = {} /\
+ (?source_base sz. FLOOKUP G source = SOME (source_base,sz) /\ 0 < sz) /\
+ abi_decode_end_operand G tn (Var source) hi /\
  allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
  ?u G' tn'.
-   abi_valid_allocated_post tv v ctx func cenv cx es st en ceiling dstid
-     d (type_memory_bytes ce ty) s u /\
-   u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
-   u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
-   (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
-     (s,G,tn) [] (OK u,G',tn')) /\
-   ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
-   abi_decode_ptr_window G' tn' u source (n2w B) L /\
-   (!mem. mem_agree_outside tn'.t_mem u.vs_memory mem ==>
-      val_in_memory tv v d mem) /\
-   (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
-      FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
-   tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
-   (!a. ~(d <= a /\ a < d+type_memory_bytes ce ty) /\
-      ~abi_malformed_site_range (abi_malformed_scratch_sites st en func) s u a 1 ==>
-      (a IN tn'.t_mem <=> a IN tn.t_mem)) /\
-   alloca_history func u /\ allocas_from lo u /\ lo <= u.vs_alloca_next``;
+ abi_valid_allocated_post tv v ctx func cenv cx es st en ceiling dstid
+   d (type_memory_bytes ce ty) s u /\
+ u.vs_accounts = s.vs_accounts /\ u.vs_transient = s.vs_transient /\
+ u.vs_call_ctx = s.vs_call_ctx /\ u.vs_immutables = s.vs_immutables /\
+ (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+   (s,G,tn) [] (OK u,G',tn')) /\
+ ptr_covers G' tn' output u (type_memory_bytes ce ty) /\
+ abi_decode_ptr_window G' tn' u source (n2w (B+p)) (L-p) /\
+ (!mem. mem_agree_outside tn'.t_mem u.vs_memory mem ==> val_in_memory tv v d mem) /\
+ (!x. abi_decoder_operand_live st.cs_next_var (Var x) ==>
+   FLOOKUP G' x = FLOOKUP G x /\ op_taint tn' (Var x) = op_taint tn (Var x)) /\
+ tn'.t_stor = tn.t_stor /\ tn'.t_trans = tn.t_trans /\ tn'.t_imm = tn.t_imm /\
+ (!a. ~(d <= a /\ a < d+type_memory_bytes ce ty) /\
+   ~abi_malformed_site_range (abi_malformed_scratch_sites st en func) s u a 1 ==>
+   (a IN tn'.t_mem <=> a IN tn.t_mem)) /\
+ alloca_history func u /\ allocas_from lo u /\ lo <= u.vs_alloca_next``;
 in
 Theorem abi_valid_allocated_finite_array_joint:
   !ce env sf ty tv maxn.
@@ -91,15 +91,16 @@ Proof
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
   qpat_assum `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`
     (assume_tac o PURE_REWRITE_RULE [Once type_to_abi_dec_info_def]) >>
-  drule_all abi_decoder_recursive_array_code >>
+  drule_all (SRULE [] (Q.INST [`opc` |-> `MLOAD`] abi_decoder_recursive_array_code)) >>
   disch_then (qx_choosel_then [`setup`,`ls`] (map_every assume_tac o CONJUNCTS)) >>
-  drule abi_decode_array_loop_init_trace >>
+  drule abi_decode_memory_array_loop_init_trace >>
   disch_then (qx_choosel_then [`gs`,`hs`,`cnt`,`ip`,`addr`] strip_assume_tac) >>
   qpat_x_assum `setup = (_,_)` SUBST_ALL_TAC >>
   drule abi_decode_index_init_shape >> strip_tac >>
   `MEM (mk_inst (ls.cs_next_id-2) ALLOCA [Lit 32w]
     [STRING #"%" (toString (ls.cs_next_var-1))]) (fn_insts func)` by
-    (drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
+    (drule abi_decode_dynarray_memory_prefix_shape >> strip_tac >>
+     drule abi_decode_memory_prefix_shape >> strip_tac >>
      drule_all abi_decode_array_header_shape >> strip_tac >>
      `inst_extends st hs` by (irule inst_extends_trans >> qexists_tac `gs` >> simp[]) >>
      `cs_extends st hs /\ cs_extends hs ls` by
@@ -117,16 +118,16 @@ Proof
          abiDecoderReentryTheory.abi_decoder_older_vars_def, ASCIInumbersTheory.toString_inj] >>
   `ip = Var (STRING #"%" (toString (ls.cs_next_var-1)))` by simp[] >>
   qpat_x_assum `ip = Var _` SUBST_ALL_TAC >>
-  `abi_decode_array_loop_init (Var output) pos MLOAD (Var source) hi maxn stride st =
+  `abi_decode_memory_array_loop_init (Var output) (Var source) (Lit 0w) hi maxn stride st =
      ((Var (STRING #"%" (toString (ls.cs_next_var-1))),cnt),ls)` by simp[Abbr `stride`] >>
-  `compile_abi_decode_dyn_loop (Var output) pos MLOAD (Var source) hi
+  `compile_abi_decode_dyn_loop (Var output) (Var source) MLOAD (Lit 0w) hi
       (type_to_abi_dec_info sf ce ty) stride (type_memory_bytes ce ty)
       (Var (STRING #"%" (toString (ls.cs_next_var-1)))) cnt ls = ((),en)` by
     (qhdtm_assum `compile_abi_decode_dyn_loop`
        (mp_tac o PURE_REWRITE_RULE [pairTheory.FST, pairTheory.SND]) >>
      simp[Abbr `stride`]) >>
   `abi_malformed_entry H0 ctx func cenv cx es st sites dstid live
-    (Var source) hi pos (Var output) B L xs p d outsz s` by
+    (Lit 0w) hi (Var source) (Var output) B L xs p d outsz s` by
     simp[Abbr `sites`, Abbr `outsz`] >>
   `LENGTH vs = abi_head_word (DROP p xs)` by metis_tac[] >>
   drule_all (Q.INST [`tv` |-> `tv`, `vs` |-> `vs`, `PG` |-> `PG`,
@@ -145,7 +146,7 @@ Proof
       qhdtm_assum `abi_valid_allocated_entry` (mp_then Any (fn loop =>
         qpat_assum `type_to_abi_dec_info sf ce (ArrayT ty (Dynamic maxn)) = _`
           (mp_then Any (fn loop =>
-            qpat_assum `abi_decode_array_loop_init _ _ _ _ _ _ stride _ = _`
+            qpat_assum `abi_decode_memory_array_loop_init _ _ _ _ _ stride _ = _`
               (mp_then Any (fn loop =>
                 qpat_assum `abi_decode_ptr_window Gh th head _ _ _`
                   (mp_then Any mp_tac loop)) loop)) loop)) loop))
