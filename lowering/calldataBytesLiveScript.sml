@@ -252,15 +252,6 @@ Proof
   drule calldata_count_guard_rejected_live >> simp[]
 QED
 
-Theorem abi_decode_bytes_copy_size_capacity:
-  !n. n <= abi_decode_bytes_copy_size n
-Proof
-  gen_tac >>
-  qspec_then `32` mp_tac DIVISION >> (impl_tac >- decide_tac) >>
-  disch_then (qspec_then `n + 31` mp_tac) >>
-  strip_tac >> simp[abi_decode_bytes_copy_size_def] >> decide_tac
-QED
-
 Theorem abi_decode_bytes_extent_capacity_bound:
   !d n. d + abi_decode_bytes_copy_size n < dimword (:256) ==>
     n < dimword (:256)
