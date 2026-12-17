@@ -4137,6 +4137,36 @@ Proof
 QED
 
 
+Triviality inl_restore_decode_window_nub:
+  extend_restore_ok fn.fn_blocks opening a mids closing r /\
+  extend_restore_ok fn.fn_blocks opening a (nub mids) closing r /\
+  (EL a opening.bb_instructions).inst_outputs = [v] ==>
+  (extend_decode_window_ok fn opening a (nub mids) closing r <=>
+   extend_decode_window_ok fn opening a mids closing r)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`mids` |-> `nub mids`] extend_decode_window_positions) >>
+  mp_tac extend_decode_window_positions >>
+  asm_rewrite_tac[] >> simp[inl_restore_inside_def, MEM_nub]
+QED
+
+Triviality inl_decode_window_code_clone:
+  MAP inline_inst_fields dst = MAP inline_inst_fields (MAP (clone_instruction p labs) src) /\
+  dst_roots SUBSET IMAGE (STRCAT p) src_roots /\
+  inl_decode_window_code_ok src_roots src ==>
+  inl_decode_window_code_ok dst_roots dst
+Proof
+  strip_tac >>
+  `LENGTH dst = LENGTH src` by
+    (qpat_assum `MAP inline_inst_fields dst = _` (mp_tac o Q.AP_TERM `LENGTH`) >> simp[]) >>
+  irule inl_decode_window_code_transport >>
+  qexistsl_tac [`src`,`src_roots`] >> simp[] >> rpt strip_tac >>
+  `inline_inst_fields (EL k dst) = inline_inst_fields (clone_instruction p labs (EL k src))` by
+    (qpat_assum `MAP inline_inst_fields dst = _` (mp_tac o Q.AP_TERM `EL k`) >> simp[EL_MAP]) >>
+  fs[inline_inst_fields_def, clone_instruction_def, inl_decode_suffix_opcode_def] >>
+  fs[inline_da_clone_operand_var, SUBSET_DEF, IN_IMAGE] >> metis_tac[stringTheory.STRCAT_11]
+QED
+
 Theorem inl_restore_discipline_inline_one_site:
   inliner_shape_ok C /\ inliner_site_fresh C ist /\
   MEM caller (reachable_ctx C).ctx_functions /\
@@ -4147,6 +4177,8 @@ Theorem inl_restore_discipline_inline_one_site:
 Proof
   strip_tac >>
   drule_all inline_one_site_syntax_from_context >> strip_tac >>
+  `wf_function caller /\ wf_function callee` by
+    (fs[inliner_shape_ok_def, reachable_ctx_def, EVERY_MEM, MEM_FILTER, LET_THM] >> metis_tac[]) >>
   `?b i. find_invoke_site callee.fn_name site caller.fn_blocks 0 = SOME (b,i)` by
     (drule inline_one_site_cases >> metis_tac[]) >>
   simp[inl_restore_discipline_def] >> rpt strip_tac >>
@@ -4159,11 +4191,24 @@ Proof
          metis_tac[inl_restore_instruction_position] >>
        qpat_x_assum `inl_restore_discipline caller` (strip_assume_tac o REWRITE_RULE [inl_restore_discipline_def]) >>
        `?so sa sm v. extend_restore_ok caller.fn_blocks so sa sm sc sr /\
+        extend_decode_window_ok caller so sa sm sc sr /\
         inl_restore_confined caller so sa sm sc sr /\ (EL sa so.bb_instructions).inst_outputs = [v] /\
         inl_restore_redefined_before_use caller sc sr (pointer_derived_vars caller {v})` by metis_tac[] >>
        drule_all inl_restore_splice_caller_window >> strip_tac >>
        drule_all inl_restore_splice_caller_confined >> strip_tac >>
        drule_all inl_restore_splice_caller_redefined >> strip_tac >>
+       `extend_decode_window_ok out topening ta tmids tclosing tr` by
+         (simp[inl_decode_window_interior] >>
+          `inl_decode_window_code_ok (pointer_derived_vars caller {v})
+            (inl_restore_interior so sa sm sc sr)` by
+            (mp_tac (Q.INST [`fn` |-> `caller`, `opening` |-> `so`, `a` |-> `sa`,
+                `mids` |-> `sm`, `closing` |-> `sc`, `r` |-> `sr`] inl_decode_window_interior) >>
+             asm_rewrite_tac[] >> simp[]) >>
+          `pointer_derived_vars out {v} SUBSET pointer_derived_vars caller {v}` by
+            metis_tac[inl_restore_splice_caller_derived] >>
+          irule inl_decode_window_code_transport >>
+          qexistsl_tac [`inl_restore_interior so sa sm sc sr`, `pointer_derived_vars caller {v}`] >>
+          fs[SUBSET_DEF] >> metis_tac[]) >>
        `MEM tclosing out.fn_blocks /\ tr < LENGTH tclosing.bb_instructions` by
          fs[extend_restore_ok_def, LET_THM] >>
        `tclosing = closing /\ tr = r` by metis_tac[inl_restore_same_position] >>
@@ -4173,9 +4218,11 @@ Proof
     metis_tac[inl_restore_instruction_position] >>
   qpat_x_assum `inl_restore_discipline callee` (strip_assume_tac o REWRITE_RULE [inl_restore_discipline_def]) >>
   `?so sa sm v. extend_restore_ok callee.fn_blocks so sa sm sc sr /\
+    extend_decode_window_ok callee so sa sm sc sr /\
     inl_restore_confined callee so sa sm sc sr /\ (EL sa so.bb_instructions).inst_outputs = [v] /\
     inl_restore_redefined_before_use callee sc sr (pointer_derived_vars callee {v})` by metis_tac[] >>
   drule_all inl_restore_nub_window >> strip_tac >>
+  `extend_decode_window_ok callee so sa (nub sm) sc sr` by metis_tac[inl_restore_decode_window_nub] >>
   `ALL_DISTINCT (MAP (\bb. STRCAT (inline_prefix ist.is_inline_count) bb.bb_label) (nub sm))` by
     (`ALL_DISTINCT (fn_labels callee) /\ EVERY (\bb. MEM bb callee.fn_blocks) (nub sm)` by
        (fs[extend_restore_ok_def, LET_THM] >>
@@ -4194,6 +4241,19 @@ Proof
     [STRCAT (inline_prefix ist.is_inline_count) v]` by
     fs[inline_inst_fields_def, clone_instruction_def] >>
   drule_all inl_restore_splice_callee_redefined >> strip_tac >>
+  `extend_decode_window_ok out topening ta tmids tclosing tr` by
+    (simp[inl_decode_window_interior] >>
+     `inl_decode_window_code_ok (pointer_derived_vars callee {v})
+        (inl_restore_interior so sa (nub sm) sc sr)` by
+        (mp_tac (Q.INST [`fn` |-> `callee`, `opening` |-> `so`, `a` |-> `sa`,
+            `mids` |-> `nub sm`, `closing` |-> `sc`, `r` |-> `sr`] inl_decode_window_interior) >>
+         asm_rewrite_tac[] >> simp[]) >>
+     `pointer_derived_vars out {STRCAT (inline_prefix ist.is_inline_count) v} SUBSET
+        IMAGE (STRCAT (inline_prefix ist.is_inline_count)) (pointer_derived_vars callee {v})` by
+       metis_tac[inl_restore_splice_callee_derived] >>
+     irule inl_decode_window_code_clone >>
+     qexistsl_tac [`fn_labels callee`, `inline_prefix ist.is_inline_count`,
+       `inl_restore_interior so sa (nub sm) sc sr`, `pointer_derived_vars callee {v}`] >> simp[]) >>
   `inst.inst_operands = (EL tr tclosing.bb_instructions).inst_operands` by fs[inline_inst_fields_def] >>
   `inst = EL tr tclosing.bb_instructions` by metis_tac[inl_restore_unique_confined_restore] >>
   `MEM tclosing out.fn_blocks /\ tr < LENGTH tclosing.bb_instructions` by

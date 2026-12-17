@@ -101,3 +101,232 @@ Proof
   Cases_on `bb = opening` >> Cases_on `bb = closing` >>
   Cases_on `MEM bb mids` >> fs[] >> decide_tac
 QED
+
+Definition inl_decode_window_code_ok_def:
+  inl_decode_window_code_ok roots code <=>
+    !j. j < LENGTH code /\ (EL j code).inst_opcode = ASSERT ==>
+      ?d. d < j /\ ~inl_decode_suffix_opcode (EL d code) /\
+        (!p. d <= p /\ p < j ==> ~is_terminator (EL p code).inst_opcode) /\
+        !p w. d < p /\ p <= j /\ w IN roots ==>
+            ~MEM (Var w) (EL p code).inst_operands
+End
+
+Triviality inl_decode_window_append:
+  (xs = [] \/ is_terminator (LAST xs).inst_opcode) ==>
+  (inl_decode_window_code_ok roots (xs ++ ys) <=>
+   inl_decode_window_code_ok roots xs /\ inl_decode_window_code_ok roots ys)
+Proof
+  Cases_on `xs = []` >> simp[inl_decode_window_code_ok_def] >>
+  strip_tac >>
+  `PRE (LENGTH xs) < LENGTH xs` by (Cases_on `xs` >> fs[]) >>
+  `is_terminator (EL (PRE (LENGTH xs)) xs).inst_opcode` by metis_tac[LAST_EL] >>
+  simp[] >> eq_tac
+  >- (strip_tac >> conj_tac >> rpt gen_tac >> strip_tac
+      >- (qpat_assum `!j. _ ==> _` (qspec_then `j` mp_tac) >>
+          impl_tac >- simp[EL_APPEND_EQN] >> strip_tac >>
+          `d < LENGTH xs` by decide_tac >>
+          qexists_tac `d` >> fs[EL_APPEND_EQN] >>
+          rpt strip_tac >> `p < LENGTH xs` by decide_tac >>
+          fs[EL_APPEND_EQN] >> metis_tac[]) >>
+      qpat_assum `!j. _ ==> _` (qspec_then `LENGTH xs + j` mp_tac) >>
+      impl_tac >- (simp[EL_APPEND_EQN] >> decide_tac) >> strip_tac >>
+      `LENGTH xs <= d` by
+        (spose_not_then assume_tac >>
+         `d <= PRE (LENGTH xs) /\ PRE (LENGTH xs) < LENGTH xs + j` by decide_tac >>
+         qpat_assum `!p. d <= p /\ _ ==> _` (qspec_then `PRE (LENGTH xs)` mp_tac) >>
+         fs[EL_APPEND_EQN]) >>
+      qexists_tac `d - LENGTH xs` >>
+      `d - LENGTH xs < j` by decide_tac >>
+      fs[EL_APPEND_EQN] >> conj_tac >> rpt strip_tac
+      >- (qpat_assum `!k. d <= k /\ _ ==> _` (qspec_then `p + LENGTH xs` mp_tac) >>
+          impl_tac >- decide_tac >>
+          `(p + LENGTH xs) - LENGTH xs = p` by decide_tac >> asm_rewrite_tac[]) >>
+      qpat_assum `!k w. d < k /\ _ ==> _`
+        (qspecl_then [`p + LENGTH xs`, `w`] mp_tac) >>
+      impl_tac >- (asm_rewrite_tac[] >> decide_tac) >>
+      `(p + LENGTH xs) - LENGTH xs = p` by decide_tac >> asm_rewrite_tac[]) >>
+  strip_tac >> rpt gen_tac >> strip_tac >>
+  Cases_on `j < LENGTH xs`
+  >- (qpat_assum `!j. j < LENGTH xs /\ _ ==> _` (qspec_then `j` mp_tac) >>
+      impl_tac >- fs[EL_APPEND_EQN] >> strip_tac >>
+      `d < LENGTH xs` by decide_tac >>
+      qexists_tac `d` >> fs[EL_APPEND_EQN] >> rpt strip_tac >>
+      `p < LENGTH xs` by decide_tac >> fs[EL_APPEND_EQN] >> metis_tac[]) >>
+  `LENGTH xs <= j /\ j - LENGTH xs < LENGTH ys` by decide_tac >>
+  qpat_assum `!j. j < LENGTH ys /\ _ ==> _` (qspec_then `j - LENGTH xs` mp_tac) >>
+  impl_tac >- fs[EL_APPEND_EQN] >> strip_tac >>
+  qexists_tac `LENGTH xs + d` >>
+  `LENGTH xs + d < j /\ ~(LENGTH xs + d < LENGTH xs) /\
+    (LENGTH xs + d) - LENGTH xs = d` by decide_tac >>
+  asm_rewrite_tac[EL_APPEND_EQN] >> conj_tac >> rpt strip_tac
+  >- (qpat_assum `!k. d <= k /\ _ ==> _` (qspec_then `p - LENGTH xs` mp_tac) >>
+      impl_tac >- decide_tac >> `~(p < LENGTH xs)` by decide_tac >> fs[]) >>
+  qpat_assum `!k w. d < k /\ _ ==> _` (qspecl_then [`p - LENGTH xs`, `w`] mp_tac) >>
+  impl_tac >- (asm_rewrite_tac[] >> decide_tac) >>
+  `~(p < LENGTH xs)` by decide_tac >> fs[]
+QED
+
+Triviality inl_decode_window_flat:
+  EVERY bb_well_formed mids ==>
+  (inl_decode_window_code_ok roots
+     (FLAT (MAP (\bb. bb.bb_instructions) mids) ++ tail) <=>
+   EVERY (\bb. inl_decode_window_code_ok roots bb.bb_instructions) mids /\
+   inl_decode_window_code_ok roots tail)
+Proof
+  Induct_on `mids` >> simp[] >> rpt strip_tac >>
+  fs[bb_well_formed_def] >>
+  PURE_REWRITE_TAC[GSYM APPEND_ASSOC] >> simp[inl_decode_window_append] >> metis_tac[]
+QED
+
+Triviality inl_decode_window_block_slice:
+  bb_well_formed bb /\ hi <= LENGTH bb.bb_instructions ==>
+  (inl_decode_window_code_ok roots (TAKE (hi-lo) (DROP lo bb.bb_instructions)) <=>
+   !j. lo <= j /\ j < hi /\ (EL j bb.bb_instructions).inst_opcode = ASSERT ==>
+     ?d. lo <= d /\ d < j /\ ~inl_decode_suffix_opcode (EL d bb.bb_instructions) /\
+         !p w. d < p /\ p <= j /\ w IN roots ==>
+           ~MEM (Var w) (EL p bb.bb_instructions).inst_operands)
+Proof
+  strip_tac >>
+  qabbrev_tac `code = TAKE (hi-lo) (DROP lo bb.bb_instructions)` >>
+  `LENGTH code = hi-lo` by
+    (simp[Abbr `code`, LENGTH_TAKE_EQ, MIN_DEF] >> decide_tac) >>
+  `!p. p < LENGTH code ==> EL p code = EL (lo+p) bb.bb_instructions` by
+    (simp[Abbr `code`, EL_TAKE, EL_DROP, ADD_COMM] >>
+     rpt strip_tac >> `p < hi-lo` by decide_tac >> simp[EL_TAKE, EL_DROP, ADD_COMM]) >>
+  `!p. SUC p < LENGTH bb.bb_instructions ==> ~is_terminator (EL p bb.bb_instructions).inst_opcode` by
+    (rpt strip_tac >> fs[bb_well_formed_def] >>
+     `p < LENGTH bb.bb_instructions /\ p <> PRE (LENGTH bb.bb_instructions)` by decide_tac >>
+     metis_tac[]) >>
+  PURE_REWRITE_TAC[inl_decode_window_code_ok_def] >> eq_tac >> strip_tac
+  >- (rpt gen_tac >> strip_tac >>
+      `j = lo + (j-lo) /\ j-lo < LENGTH code` by decide_tac >>
+      `(EL (j-lo) code).inst_opcode = ASSERT` by metis_tac[] >>
+      qpat_x_assum `!j. j < LENGTH code /\ _ ==> _`
+        (qspec_then `j-lo` mp_tac) >>
+      impl_tac >- (conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+      qexists_tac `lo+d` >>
+      `d < LENGTH code` by decide_tac >>
+      rpt conj_tac >- decide_tac >- decide_tac >- metis_tac[] >>
+      rpt strip_tac >>
+      `p = lo + (p-lo) /\ d < p-lo /\ p-lo <= j-lo /\ p-lo < LENGTH code` by decide_tac >>
+      metis_tac[]) >>
+  rpt gen_tac >> strip_tac >>
+  `lo <= lo+j /\ lo+j < hi` by decide_tac >>
+  `(EL (lo+j) bb.bb_instructions).inst_opcode = ASSERT` by metis_tac[] >>
+  qpat_x_assum `!j. lo <= j /\ _ ==> _` (qspec_then `lo+j` mp_tac) >>
+  impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC) >> strip_tac >>
+  qexists_tac `d-lo` >>
+  `d-lo < j /\ d-lo < LENGTH code /\ lo+(d-lo) = d` by decide_tac >>
+  asm_rewrite_tac[] >> conj_tac >- metis_tac[] >>
+  conj_tac
+  >- (rpt strip_tac >>
+      `p < LENGTH code /\ SUC (lo+p) < LENGTH bb.bb_instructions` by decide_tac >>
+      metis_tac[]) >>
+  rpt strip_tac >>
+  `d < lo+p /\ lo+p <= lo+j /\ p < LENGTH code` by decide_tac >>
+  metis_tac[]
+QED
+
+Triviality inl_decode_window_block_suffix:
+  bb_well_formed bb ==>
+  (inl_decode_window_code_ok roots (DROP lo bb.bb_instructions) <=>
+   !j. lo <= j /\ j < LENGTH bb.bb_instructions /\
+       (EL j bb.bb_instructions).inst_opcode = ASSERT ==>
+     ?d. lo <= d /\ d < j /\ ~inl_decode_suffix_opcode (EL d bb.bb_instructions) /\
+         !p w. d < p /\ p <= j /\ w IN roots ==>
+           ~MEM (Var w) (EL p bb.bb_instructions).inst_operands)
+Proof
+  strip_tac >>
+  mp_tac (Q.INST [`hi` |-> `LENGTH bb.bb_instructions`]
+    inl_decode_window_block_slice) >> simp[TAKE_LENGTH_ID_rwt]
+QED
+
+Triviality inl_decode_window_block_prefix:
+  bb_well_formed bb /\ hi <= LENGTH bb.bb_instructions ==>
+  (inl_decode_window_code_ok roots (TAKE hi bb.bb_instructions) <=>
+   !j. j < hi /\ (EL j bb.bb_instructions).inst_opcode = ASSERT ==>
+     ?d. d < j /\ ~inl_decode_suffix_opcode (EL d bb.bb_instructions) /\
+         !p w. d < p /\ p <= j /\ w IN roots ==>
+           ~MEM (Var w) (EL p bb.bb_instructions).inst_operands)
+Proof
+  mp_tac (Q.INST [`lo` |-> `0:num`] inl_decode_window_block_slice) >> simp[]
+QED
+
+Triviality inl_decode_window_block:
+  bb_well_formed bb ==>
+  (inl_decode_window_code_ok roots bb.bb_instructions <=>
+   !j. j < LENGTH bb.bb_instructions /\ (EL j bb.bb_instructions).inst_opcode = ASSERT ==>
+     ?d. d < j /\ ~inl_decode_suffix_opcode (EL d bb.bb_instructions) /\
+         !p w. d < p /\ p <= j /\ w IN roots ==>
+           ~MEM (Var w) (EL p bb.bb_instructions).inst_operands)
+Proof
+  mp_tac (Q.INST [`hi` |-> `LENGTH bb.bb_instructions`]
+    inl_decode_window_block_prefix) >> simp[]
+QED
+
+Triviality inl_decode_terminated_suffix:
+  is_terminator (LAST xs).inst_opcode ==>
+  DROP n xs = [] \/ is_terminator (LAST (DROP n xs)).inst_opcode
+Proof
+  strip_tac >> Cases_on `DROP n xs = []` >> asm_rewrite_tac[] >>
+  qspecl_then [`n`, `xs`]
+    (mp_tac o AP_TERM ``LAST : instruction list -> instruction``) TAKE_DROP >>
+  simp[rich_listTheory.LAST_APPEND_NOT_NIL]
+QED
+
+Theorem inl_decode_window_interior:
+  wf_function fn /\ extend_restore_ok fn.fn_blocks opening a mids closing r ==>
+  (extend_decode_window_ok fn opening a mids closing r <=>
+   inl_decode_window_code_ok
+     (pointer_derived_vars fn {HD (EL a opening.bb_instructions).inst_outputs})
+     (inl_restore_interior opening a mids closing r))
+Proof
+  strip_tac >>
+  `?v. (EL a opening.bb_instructions).inst_outputs = [v]` by
+    fs[extend_restore_ok_def, LET_THM] >>
+  asm_rewrite_tac[HD] >>
+  `!bb. MEM bb fn.fn_blocks ==> bb_well_formed bb` by fs[wf_function_def] >>
+  `MEM opening fn.fn_blocks /\ MEM closing fn.fn_blocks /\
+   (!bb. MEM bb mids ==> MEM bb fn.fn_blocks) /\
+   r < LENGTH closing.bb_instructions` by fs[extend_restore_ok_def, LET_THM, EVERY_MEM] >>
+  `bb_well_formed opening /\ bb_well_formed closing /\ EVERY bb_well_formed mids` by
+    (simp[EVERY_MEM] >> metis_tac[]) >>
+  PURE_REWRITE_TAC[inl_restore_interior_def, extend_decode_window_ok_def, LET_THM] >>
+  `!x. [v] = [x] <=> v = x` by simp[] >>
+  Cases_on `opening = closing`
+  >- (fs[] >>
+      simp[inl_decode_suffix_opcode_def, inl_decode_window_block_slice] >> metis_tac[]) >>
+  `!roots tail. inl_decode_window_code_ok roots (DROP (SUC a) opening.bb_instructions ++ tail) <=>
+    inl_decode_window_code_ok roots (DROP (SUC a) opening.bb_instructions) /\
+    inl_decode_window_code_ok roots tail` by
+    (rpt gen_tac >> irule inl_decode_window_append >> irule inl_decode_terminated_suffix >>
+     qpat_assum `bb_well_formed opening` (mp_tac o REWRITE_RULE [bb_well_formed_def]) >> simp[]) >>
+  asm_rewrite_tac[] >>
+  PURE_REWRITE_TAC[GSYM APPEND_ASSOC] >>
+  qpat_assum `!roots tail. inl_decode_window_code_ok _ _ <=> _`
+    (fn th => PURE_REWRITE_TAC[th]) >>
+  `!bb. MEM bb mids ==> bb_well_formed bb` by metis_tac[EVERY_MEM] >>
+  simp[EVERY_MAP, EVERY_APPEND] >>
+  simp[inl_decode_window_flat, EVERY_MAP, EVERY_APPEND, EVERY_MEM,
+    inl_decode_window_block_suffix, inl_decode_window_block_prefix,
+    inl_decode_window_block, inl_decode_suffix_opcode_def, GSYM IMP_CONJ_THM] >> metis_tac[]
+QED
+
+Theorem inl_decode_window_code_transport:
+  LENGTH dst = LENGTH src /\
+  (!k. k < LENGTH src ==>
+     (EL k dst).inst_opcode = (EL k src).inst_opcode /\
+     (inl_decode_suffix_opcode (EL k dst) <=> inl_decode_suffix_opcode (EL k src)) /\
+     (!w. w IN dst_roots /\ MEM (Var w) (EL k dst).inst_operands ==>
+          ?v. v IN src_roots /\ MEM (Var v) (EL k src).inst_operands)) /\
+  inl_decode_window_code_ok src_roots src ==>
+  inl_decode_window_code_ok dst_roots dst
+Proof
+  simp[inl_decode_window_code_ok_def] >> rpt strip_tac >>
+  `(EL j src).inst_opcode = ASSERT /\ j < LENGTH src` by metis_tac[] >>
+  qpat_x_assum `!j. j < LENGTH src /\ _ ==> _` (qspec_then `j` mp_tac) >>
+  asm_rewrite_tac[] >> strip_tac >>
+  qexists_tac `d` >> `d < LENGTH src` by decide_tac >>
+  asm_rewrite_tac[] >> conj_tac >- metis_tac[] >>
+  rpt strip_tac >> `p < LENGTH src` by decide_tac >> metis_tac[]
+QED
