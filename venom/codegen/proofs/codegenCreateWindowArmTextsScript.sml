@@ -58,8 +58,10 @@ fun stretch_gas s n = ``LENGTH (FILTER (\i. i.inst_opcode = GAS)
 fun padded u = ``^u with vs_gas_readings := (^u).vs_gas_readings ++ pad``;
 
 (* 3a. The path-wise motive: the walk on the padded state, the unpadded state
-   related to the assembly, the readied path in the arrival exit. *)
+   related to the assembly, the readied path in the arrival exit; M is blind
+   to the pad. *)
 val path_motive_text = ``
+  (!f i u. ^M f i ^(padded ``u:venom_state``) <=> ^M f i u) ==>
   !tv w. create_halt_run ^M fn bb j tv w ==>
     !s prefix_ops rest_ops ps cs ss.
       w = ^(padded ``s:venom_state``) /\
@@ -106,9 +108,10 @@ val path_count_text = ``
   RTC ^ready_step s u ==>
   ^(stretch_gas ``s:venom_state`` ``u.vs_inst_idx``) <= LENGTH s.vs_gas_readings``;
 
-(* 3d. Unpad for any pad, given a reading left for every GAS up to j. *)
+(* 3d. Unpad for any pad, given a reading left for every GAS up to j and M
+   blind to the pad. *)
 val unpad_text = ``
-  (!f i u. ^M f i ^(padded ``u:venom_state``) ==> ^M f i u) /\
+  (!f i u. ^M f i ^(padded ``u:venom_state``) <=> ^M f i u) /\
   ^(stretch_gas ``s:venom_state`` ``j:num``) <= LENGTH s.vs_gas_readings /\
   create_halt_run ^M fn bb j tv ^(padded ``s:venom_state``) ==>
   create_halt_run ^M fn bb j tv s``;
