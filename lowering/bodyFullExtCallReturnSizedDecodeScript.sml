@@ -7,7 +7,14 @@ Ancestors
   bodyPtrDefs loweringPosts loweringStateRelDefs[qualified,ignore_grammar]
   ptrDiscipline compileEnv exprLowering vyperStorageFootprint vyperABIValid
   vyperABI vyperAST vyperState venomState venomMemDefs words finite_map pred_set list
-  exprSimHypsDefs[qualified]
+  exprSimHypsDefs[qualified] decodeAbortDefs
+
+Theorem extcall_return_decoder_is_tuple[local]:
+  ?fields. (if needs_external_call_wrap ty then TupleT [ty] else ty) = TupleT fields
+Proof
+  Cases_on `ty` >> simp[needs_external_call_wrap_def] >>
+  IF_CASES_TAC >> simp[]
+QED
 
 Theorem extcall_return_sized_decode:
   (!H0 ce env sf ty tv v ctx func cenv cx es st en source hi output
@@ -204,6 +211,19 @@ Proof
             extcall_return_decoded_post))) >>
       disch_then drule_all >> disch_then ACCEPT_TAC) >>
   rename1 `evaluate_abi_decode_return _ _ _ = INR err` >>
+  `!bb ep. lookup_block u.vs_current_bb func.fn_blocks = SOME bb ==>
+    (((?n. type_to_abi_dec_info cenv.ce_struct_fields cenv rt = DecBytestring n) /\
+      0+32 > LENGTH (TAKE (abi_size_bound cenv.ce_struct_fields rt) bs) ==>
+       anchored_before bb.bb_instructions u.vs_inst_idx (u.vs_inst_idx+6) ep) /\
+     ((?ei stride msz dyn cap. type_to_abi_dec_info cenv.ce_struct_fields cenv rt =
+          DecDynArray ei stride msz dyn cap) /\
+      0+32 > LENGTH (TAKE (abi_size_bound cenv.ce_struct_fields rt) bs) ==>
+       anchored_before bb.bb_instructions u.vs_inst_idx (u.vs_inst_idx+7) ep))` by
+    (`?fields. rt = TupleT fields` by
+       (qpat_assum `rt = _` (fn th => PURE_ONCE_REWRITE_TAC [th]) >>
+        MATCH_ACCEPT_TAC extcall_return_decoder_is_tuple) >>
+     qpat_assum `rt = TupleT _` SUBST1_TAC >>
+     simp_tac (srw_ss()) [cj 5 type_to_abi_dec_info_def]) >>
   qpat_x_assum `!err. INR _ = INR err ==> _`
     (qspec_then `err` (map_every assume_tac o CONJUNCTS o REWRITE_RULE [])) >>
   asm_x "reject" (drule_at_then (Pat `abi_malformed_entry`)

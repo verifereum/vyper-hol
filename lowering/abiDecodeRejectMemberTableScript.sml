@@ -16,7 +16,7 @@ Ancestors
   emitHelper emitHelperProps valueEncodingProps abiMalformedBoundedParents
   bodyPtrSubscriptMemoryRebuild abiCallerAbiShape
   finite_map pred_set list rich_list arithmetic words
-  bodyFullHashKeccakFixed
+  bodyFullHashKeccakFixed decodeAbortDefs
 
 val worlds = ``\s t. t.vs_accounts = s.vs_accounts /\ t.vs_transient = s.vs_transient /\
   t.vs_call_ctx = s.vs_call_ctx /\ t.vs_immutables = s.vs_immutables``;
@@ -25,14 +25,22 @@ val path = ``\s G tn out H z. !D explicit.
 val abort = ``\s G tn. ?u H z. (^worlds) s u /\ (^path) s G tn (Abort Revert_abort u) H z``;
 val pc = ``\st s. fresh_vars_wrt ceiling s /\ ~s.vs_halted /\
   s.vs_current_bb = st.cs_current_bb /\ s.vs_inst_idx = LENGTH st.cs_current_insts``;
-val ghosts = ``\p q x k s G tn.
+val guarded_ghosts = ``\p q x k s G tn extra.
   (?src ep. p = Var src /\ hi = Var ep /\
     ~retpc_var func src /\ ~retpc_var func ep /\
     abi_decode_ptr_window G tn s src (n2w (B+q)) (L-q) /\
     abi_decode_end_operand G tn p hi /\
-    (?b sz. FLOOKUP G src = SOME (b,sz) /\ 0 < sz /\ b+sz < 2 ** 254)) /\
+    (?b sz. FLOOKUP G src = SOME (b,sz) /\ 0 < sz /\ b+sz < 2 ** 254) /\ extra ep) /\
   ptr_covers G tn x s k /\
   allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s``;
+val ghosts = rhs (concl (SIMP_CONV bool_ss []
+  ``\p q x k s G tn. (^guarded_ghosts) p q x k s G tn (\_. T)``));
+val short_anchor = ``\di q s ep.
+  !bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb ==>
+    (((?n. di = DecBytestring n) /\ q+32 > L ==>
+       anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+6) ep) /\
+     ((?ei stride msz dyn cap. di = DecDynArray ei stride msz dyn cap) /\ q+32 > L ==>
+       anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) ep))``;
 val entry = ``\st en p x q a k s.
   abi_malformed_entry H0 ctx func cenv cx es st
     (abi_malformed_scratch_sites st en func) dstid live
@@ -52,7 +60,8 @@ val child_contract = ``\ty. !st en p x q a s G tn.
   (case type_to_abi_dec_info (sf:string |-> (string # type # num) list) ce ty of DecPrimWord clamp => q+32 <= L | _ => T) /\
   (^pc) st s /\ en.cs_next_var <= ceiling.cs_next_var /\
   (^malformed_view) ty ((^source_view) ty q) /\
-  (^ghosts) p q x (type_memory_bytes ce ty) s G tn ==> (^abort) s G tn``;
+  (^guarded_ghosts) p q x (type_memory_bytes ce ty) s G tn
+    ((^short_anchor) (type_to_abi_dec_info sf ce ty) q s) ==> (^abort) s G tn``;
 
 (* The ordinary child success specification, at the fixed external parameters. *)
 val valid_child = ``!ty tv v st en p x q a s G tn.
@@ -555,7 +564,8 @@ val reject_ih = ``\ce env sf ty tv. !H0 output b_op hi st en func ctx cenv cx es
   ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts /\
   bytes = (^source_view) ty b /\ (^malformed_view) ty bytes /\
-  (^ghosts) b_op b output (type_memory_bytes ce ty) s G tn ==>
+  (^guarded_ghosts) b_op b output (type_memory_bytes ce ty) s G tn
+    ((^short_anchor) (type_to_abi_dec_info sf ce ty) b s) ==>
   (^abort) s G tn``;
 
 Theorem malformed_table_members_specialize[local]:

@@ -155,7 +155,7 @@ val child_anchor_witnesses =
   qexistsl [`ao`, `args`, `Var child_src`, `Var child_dst`, `parent`, `sa`, `select_end`] >>
   rpt conj_tac >> first_assum ACCEPT_TAC;
 
-Theorem member_dynamic_child_anchored[local]:
+Theorem member_dynamic_child_anchored:
   compile_getelemptr_abi parent T ao MLOAD (Lit 0w) (Var hi) sa = (Var child_src,select_end) /\
   emit_op ADD args select_end = (Var child_dst,head_start) /\
   abi_decoder_operand_live sa.cs_next_var (Var hi) /\
