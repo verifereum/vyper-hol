@@ -827,7 +827,7 @@ Proof
   simp[]
 QED
 
-Theorem allocated_complex_end_guard_origin[local]:
+Theorem allocated_complex_end_guard_origin:
   abi_decode_complex_end_guard (Var source) (Var hi) n sa = ((),sb) /\
   fn_has_code sa sb func /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\ ~s.vs_halted /\
   s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
