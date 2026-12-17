@@ -1,6 +1,7 @@
 Theory functionInlinerSiteFitObservedEffects
 Ancestors
   functionInlinerSiteFitOrdinarySupport functionInlinerSiteStep
+  functionInlinerSiteReachMemoryStep functionInlinerSiteReachEffects
   functionInlinerSiteRun functionInlinerSiteRel functionInlinerSiteGuard
   o1LowerDloadOccurrence allocaFrontierBound lowerDloadReachableDiscipline
   pointerConfinedDefs ptrDiscipline memLocDefs taintAgree frameRelocationGuardedValues
@@ -98,7 +99,7 @@ fun observed_read opq lenq outq defs =
     (qspecl_then [opq,lenq,outq] irule) >>
   simp ([MEM,mem_read_ops_def,source_memory_read_ranges_def,memory_range_of_operands_def] @ defs);
 
-Theorem inl_fit_observed_request_effect_operands:
+Theorem inl_fit_observed_request_inputs:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
   inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
   inl_operands_mapped f.if_var i j /\ inst_wf i /\
@@ -117,7 +118,11 @@ Theorem inl_fit_observed_request_effect_operands:
   (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites FEMPTY) /\
   inl_dynamic_geometry (dyn_floor C vs) dyn f.if_state t /\
   step_inst_base i f.if_state = OK post ==>
-  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (step_inst_base j t)
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (step_inst_base j t) /\
+  (MEM i.inst_opcode [SHA3;LOG] ==>
+    inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i f.if_state j t) /\
+  (MEM i.inst_opcode [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL] ==>
+    inl_reach_effect_inputs lo sites dyn i f.if_state j t (OK post))
 Proof
   strip_tac >>
   `~MEM i.inst_opcode [ASSIGN;PHI;RET;RETFMP;DRET] /\
@@ -189,17 +194,18 @@ Proof
   suspend "call"
 QED
 
-Resume inl_fit_observed_request_effect_operands[sha3]:
+Resume inl_fit_observed_request_inputs[sha3]:
   `?a l out. i.inst_operands = [a;l] /\ i.inst_outputs = [out]` by
     (qpat_x_assum `inst_wf i` mp_tac >> simp[inst_wf_def,LENGTH_EQ_NUM_compute] >> metis_tac[]) >>
   `eval_operand (inl_map_operand f.if_var l) t = SOME (w l)` by observed_scalar `l` >>
   observed_address `a` `q` >>
   `read_memory (w2n (w a)) (w2n (w l)) f.if_state =
    read_memory (w2n q) (w2n (w l)) t` by observed_read `a` `w l` `q` [] >>
-  irule inl_memory_observation_step >> simp[eval_operands_def,MEM]
+  conj_tac >- (irule inl_memory_observation_step >> simp[eval_operands_def,MEM]) >>
+  simp[inl_reach_memory_inputs_def, eval_operands_def, MEM]
 QED
 
-Resume inl_fit_observed_request_effect_operands[log]:
+Resume inl_fit_observed_request_inputs[log]:
   drule_all inl_fit_log_shape >>
   disch_then (qx_choose_then `tc` (qx_choose_then `ops`
     (qx_choose_then `l` (qx_choose_then `a` strip_assume_tac)))) >>
@@ -228,29 +234,37 @@ Resume inl_fit_observed_request_effect_operands[log]:
   `read_memory (w2n (w a)) (w2n (w l)) f.if_state =
    read_memory (w2n q) (w2n (w l)) t` by
      observed_read `a` `w l` `q` [REVERSE_APPEND,eval_operands_reverse,MEM_APPEND,LET_THM] >>
-  irule inl_memory_observation_step >> simp[MEM,inl_map_operand_def] >>
-  qexistsl_tac [`w l`,`w a`,`q`,`MAP w ops`] >>
-  simp[eval_operands_append,eval_operands_def,MEM_APPEND]
+  conj_tac
+  >- (irule inl_memory_observation_step >> simp[MEM,inl_map_operand_def] >>
+      qexistsl_tac [`w l`,`w a`,`q`,`MAP w ops`] >>
+      simp[eval_operands_append,eval_operands_def,MEM_APPEND]) >>
+  simp[MEM, inl_reach_memory_inputs_def, inl_map_operand_def] >>
+  qexistsl_tac [`MAP w ops`,`w a`,`q`,`w l`] >>
+  simp[eval_operands_append, eval_operands_def]
 QED
 
-Resume inl_fit_observed_request_effect_operands[create]:
+Resume inl_fit_observed_request_inputs[create]:
   qpat_x_assum `MEM i.inst_opcode [CREATE;CREATE2]` mp_tac >>
   pure_rewrite_tac[MEM] >> strip_tac
   >- (`?v a l out. i.inst_operands = [v;a;l] /\ i.inst_outputs = [out]` by observed_syntax >>
       observed_scalars [`v`,`l`] >> observed_address `a` `q` >>
       `read_memory (w2n (w a)) (w2n (w l)) f.if_state =
        read_memory (w2n q) (w2n (w l)) t` by observed_read `a` `w l` `q` [] >>
-      irule inl_create_step >> simp[eval_operands_def,MEM]) >>
+      conj_tac >- (irule inl_create_step >> simp[eval_operands_def,MEM]) >>
+      simp[MEM, inl_reach_effect_inputs_def] >>
+      qexistsl_tac [`w v`,`w a`,`q`,`w l`] >> simp[eval_operands_def]) >>
   `?v a l salt out. i.inst_operands = [v;a;l;salt] /\ i.inst_outputs = [out]` by observed_syntax >>
   observed_scalars [`v`,`l`,`salt`] >> observed_address `a` `q` >>
   `read_memory (w2n (w a)) (w2n (w l)) f.if_state =
    read_memory (w2n q) (w2n (w l)) t` by observed_read `a` `w l` `q` [] >>
-  irule inl_create_step >> simp[eval_operands_def,MEM]
+  conj_tac >- (irule inl_create_step >> simp[eval_operands_def,MEM]) >>
+  simp[MEM, inl_reach_effect_inputs_def] >>
+  qexistsl_tac [`w v`,`w a`,`q`,`w l`,`w salt`] >> simp[eval_operands_def]
 QED
 
 (* CALL's output buffer is a separate demand, with an empty mask.
    No assumption about overlap with the input buffer is needed. *)
-Resume inl_fit_observed_request_effect_operands[call]:
+Resume inl_fit_observed_request_inputs[call]:
   `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]` by fs[MEM] >>
   qpat_x_assum `MEM i.inst_opcode [CALL;STATICCALL;DELEGATECALL]` mp_tac >>
   ((pure_rewrite_tac[MEM] >> strip_tac) >>>
@@ -270,11 +284,38 @@ Resume inl_fit_observed_request_effect_operands[call]:
     (qpat_assum `!op l q mask. inl_value_agree _ _ _ _ _ _ _ /\ _ ==> _`
        (qspecl_then [`dst`,`w z`,`e`,`{}`] mp_tac) >>
      (impl_tac >- simp[MEM,mem_write_ops_def,source_memory_write_ranges_def]) >> simp[]) >>
-  irule inl_external_call_step >> simp[eval_operands_def,MEM] >>
-  once_rewrite_tac[ADD_COMM] >> first_assum ACCEPT_TAC
+  (conj_tac
+   >- (irule inl_external_call_step >> simp[eval_operands_def,MEM] >>
+       once_rewrite_tac[ADD_COMM] >> first_assum ACCEPT_TAC) >>
+   simp[MEM, inl_reach_effect_inputs_def, eval_operands_def] >>
+   once_rewrite_tac[ADD_COMM] >> first_assum ACCEPT_TAC)
 QED
 
-Finalise inl_fit_observed_request_effect_operands
+Finalise inl_fit_observed_request_inputs
+
+Theorem inl_fit_observed_request_effect_operands:
+  inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\
+  inl_effect_outputs f rest i j /\ j.inst_opcode = i.inst_opcode /\
+  inl_operands_mapped f.if_var i j /\ inst_wf i /\
+  MEM i.inst_opcode [SHA3; LOG; CREATE; CREATE2; CALL; STATICCALL; DELEGATECALL] /\
+  active_inst f.if_fn i f.if_state /\ opaque_use_ok f.if_fn /\
+  access_ok lo f.if_prov (f.if_fn with fn_blocks := []) i f.if_state /\
+  taint_ok f.if_fn tn i f.if_state /\
+  inl_effect_request_scope D tn f.if_state (OK post) /\
+  (!op. MEM op i.inst_operands /\
+    (FILTER ($= op) i.inst_operands = [op] ==>
+     !io. mem_read_ops i = SOME io \/ mem_write_ops i = SOME io ==> io.iao_ofst <> op) ==>
+    op_prov f.if_prov op = NONE /\ op_prov f.if_occ op = NONE) /\
+  occurrence_env_ok (dyn_floor C vs) B (f.if_owner::MAP (\u. u.of_owner) U)
+    f.if_occ f.if_prov /\ ld_joint_erasure sites B /\
+  ld_joint_geometry sites FEMPTY lo (f.if_owner::MAP (\u. u.of_owner) U) /\
+  (ctx_has_dalloca C ==> ld_dyn_floor_ok (dyn_floor C vs) lo sites FEMPTY) /\
+  inl_dynamic_geometry (dyn_floor C vs) dyn f.if_state t /\
+  step_inst_base i f.if_state = OK post ==>
+  inl_effect_result lo D tn sites dyn clone_ids f rest HP PG i (OK post) (step_inst_base j t)
+Proof
+  disch_then (ACCEPT_TAC o CONJUNCT1 o MATCH_MP inl_fit_observed_request_inputs)
+QED
 
 Theorem inl_fit_observed_request_effect:
   inl_R lo D tn sites dyn clone_ids (f::rest) t /\ f.if_tvar = tn.t_var /\

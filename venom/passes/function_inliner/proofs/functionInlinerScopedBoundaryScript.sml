@@ -1434,7 +1434,7 @@ QED
 
 Overload inl_boundary_memory_opcode[local] =
   ``\op. MEM op [MLOAD;MSTORE;MSTORE8;MCOPY;CALLDATACOPY;CODECOPY;
-     RETURNDATACOPY;DLOADBYTES;EXTCODECOPY;SLOAD;TLOAD;ILOAD;SSTORE;TSTORE;ISTORE]``
+     RETURNDATACOPY;DLOADBYTES;EXTCODECOPY;SLOAD;TLOAD;ILOAD;SSTORE;TSTORE;ISTORE;SHA3;LOG]``
 
 Triviality inl_first_cut_memory_inputs:
   inl_site_boundary_projected discarded vs C C' lo D site
@@ -1448,7 +1448,7 @@ Triviality inl_first_cut_memory_inputs:
   access_ok lo f.if_prov (fn with fn_blocks := []) i f.if_state /\
   a.ia_inst.inst_opcode = i.inst_opcode /\ inl_operands_mapped f.if_var i a.ia_inst /\
   step_inst tfuel C' a.ia_inst a.ia_state = OK tp /\
-  inl_boundary_memory_opcode i.inst_opcode ==>
+  inl_boundary_memory_opcode i.inst_opcode /\ ~MEM i.inst_opcode [SHA3;LOG] ==>
   inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s a.ia_inst a.ia_state
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
@@ -1600,7 +1600,11 @@ Triviality inl_first_cut_memory_effect:
     SHA3;LOG;CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL] ==>
   inl_effect_result lo D (tn with t_var := f.if_tvar) sites dyn
     (inl_site_clone_ids site) f fs HP PG i (OK post)
-    (step_inst_base a.ia_inst a.ia_state)
+    (step_inst_base a.ia_inst a.ia_state) /\
+  (MEM i.inst_opcode [SHA3;LOG] ==>
+    inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s a.ia_inst a.ia_state) /\
+  (MEM i.inst_opcode [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL] ==>
+    inl_reach_effect_inputs lo sites dyn i s a.ia_inst a.ia_state (OK post))
 Proof
   disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
   qhdtm_x_assum `inl_site_boundary_projected`
@@ -1621,11 +1625,15 @@ Proof
   qpat_assum `f.if_state = s` (fn eq =>
     RULE_ASSUM_TAC (PURE_REWRITE_RULE [eq]) >> assume_tac eq) >>
   Cases_on `i.inst_opcode = MLOAD`
-  >- (irule inl_advance_mload_effect >> simp[] >>
+  >- (simp[MEM] >> irule inl_advance_mload_effect >> simp[] >>
       qexistsl_tac [`B`,`dyn_floor C vs`,`owners`] >>
       simp[inl_fit_geometry_empty_cache]) >>
   Cases_on `MEM i.inst_opcode [SLOAD;SSTORE;TLOAD;TSTORE;ILOAD;ISTORE]`
-  >- (irule inl_fit_storage_immutable_effect_operands >> simp[] >>
+  >- (`~MEM i.inst_opcode [SHA3;LOG] /\
+        ~MEM i.inst_opcode [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL]` by fs[MEM] >>
+      simp_tac bool_ss [ASSUME ``~MEM i.inst_opcode [SHA3;LOG]``,
+        ASSUME ``~MEM i.inst_opcode [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL]``] >>
+      irule inl_fit_storage_immutable_effect_operands >> simp[] >>
       conj_tac
       >- (rpt strip_tac >>
           `op_prov G op = NONE /\ op_prov H op = NONE` by
@@ -1647,7 +1655,11 @@ Proof
      res_tac >> simp[]) >>
   Cases_on `MEM i.inst_opcode [MSTORE;MCOPY;MSTORE8;CALLDATACOPY;CODECOPY;
      RETURNDATACOPY;DLOADBYTES;EXTCODECOPY]`
-  >- (irule inl_fit_memory_write_effect_operands >> simp[] >>
+  >- (`~MEM i.inst_opcode [SHA3;LOG] /\
+        ~MEM i.inst_opcode [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL]` by fs[MEM] >>
+      simp_tac bool_ss [ASSUME ``~MEM i.inst_opcode [SHA3;LOG]``,
+        ASSUME ``~MEM i.inst_opcode [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL]``] >>
+      irule inl_fit_memory_write_effect_operands >> simp[] >>
       conj_tac
       >- (qpat_assum `!op. MEM op _ /\ (_ ==> _) ==> _` mp_tac >> simp[]) >>
       qexistsl_tac [`B`,`C`,`U`,`vs`] >>
@@ -1660,11 +1672,28 @@ Proof
      qpat_x_assum `taint_within D C vs` (mp_tac o CONJUNCT1 o REWRITE_RULE [taint_within_def]) >>
      disch_then (qspecl_then [`stk`,`PG`,`G`,`tn`,`fn`,`i`,`s`,`0`,`post`] mp_tac) >>
      simp[inl_effect_request_scope_def, step_inst_non_invoke]) >>
-  irule inl_fit_observed_request_effect_operands >> simp[] >>
-  conj_tac
-      >- (qpat_assum `!op. MEM op _ /\ (_ ==> _) ==> _` mp_tac >> simp[]) >>
-  qexistsl_tac [`B`,`C`,`U`,`vs`] >>
-  simp[Abbr`owners`, inl_fit_geometry_empty_cache, inl_fit_floor_empty_cache]
+  `inl_effect_result lo D (tn with t_var := f.if_tvar) sites dyn
+      (inl_site_clone_ids site) f fs HP PG i (OK post) (step_inst_base a.ia_inst a.ia_state) /\
+    (MEM i.inst_opcode [SHA3;LOG] ==>
+      inl_reach_memory_inputs (inl_memory_demand sites dyn lo {})
+        (tn with t_var := f.if_tvar) i s a.ia_inst a.ia_state) /\
+    (MEM i.inst_opcode [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL] ==>
+      inl_reach_effect_inputs lo sites dyn i s a.ia_inst a.ia_state (OK post))` by
+    (mp_tac (Q.INST [`j` |-> `a.ia_inst`, `t` |-> `a.ia_state`, `rest` |-> `fs`,
+        `tn` |-> `tn with t_var := f.if_tvar`, `clone_ids` |-> `inl_site_clone_ids site`]
+        (SPEC_ALL inl_fit_observed_request_inputs)) >>
+     PURE_REWRITE_TAC [ASSUME ``f.if_state = s``, ASSUME ``f.if_fn = fn``,
+       ASSUME ``f.if_owner = owner``] >>
+     impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+       simp[Abbr `owners`, inl_fit_geometry_empty_cache, inl_fit_floor_empty_cache]) >>
+     disch_then ACCEPT_TAC) >>
+  rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
+  strip_tac >>
+  qpat_assum `MEM i.inst_opcode [SHA3;LOG]`
+    (DISJ_CASES_THEN (fn opcode =>
+      qpat_assum `MEM i.inst_opcode [SHA3;LOG] ==> inl_reach_memory_inputs _ _ _ _ _ _`
+        (mp_tac o (fn th => MATCH_MP th (ASSUME ``MEM i.inst_opcode [SHA3;LOG]``))) >>
+      simp_tac (srw_ss()) [inl_reach_memory_inputs_def, opcode]) o REWRITE_RULE [MEM])
 QED
 
 Triviality inl_first_cut_scalar_effect:
@@ -1794,6 +1823,9 @@ Triviality inl_first_cut_replay_mapped_value:
     (inl_boundary_memory_opcode i.inst_opcode ==>
      inl_operands_mapped f.if_var i a.ia_inst /\ inl_effect_outputs f fs i a.ia_inst /\
      inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s a.ia_inst a.ia_state) /\
+    (MEM i.inst_opcode [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL] ==>
+     inl_effect_outputs f fs i a.ia_inst /\
+     inl_reach_effect_inputs lo sites dyn i s a.ia_inst a.ia_state (OK post)) /\
     inl_site_boundary_projected
       (\serial. if serial = owner then discarded owner DIFF set i.inst_outputs else discarded serial)
       vs C C' lo D site q' n owner U B HP (occurrence_step owner HP H i post)
@@ -1812,11 +1844,19 @@ Proof
     (simp[MEM] >> rpt conj_tac >> strip_tac >> fs[is_terminator_def]) >>
   drule_all inl_first_cut_mapped_value_inst >> strip_tac >>
   `inl_effect_result lo D (tn with t_var := f.if_tvar) sites dyn
-     (inl_site_clone_ids site) f fs HP PG i (OK post) (step_inst_base a.ia_inst a.ia_state)` by
+     (inl_site_clone_ids site) f fs HP PG i (OK post) (step_inst_base a.ia_inst a.ia_state) /\
+    (MEM i.inst_opcode [SHA3;LOG] ==>
+     inl_reach_memory_inputs (inl_memory_demand sites dyn lo {}) tn i s a.ia_inst a.ia_state) /\
+    (MEM i.inst_opcode [CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL] ==>
+     inl_reach_effect_inputs lo sites dyn i s a.ia_inst a.ia_state (OK post))` by
     (Cases_on `MEM i.inst_opcode [MLOAD;MSTORE;MCOPY;MSTORE8;CALLDATACOPY;CODECOPY;
        RETURNDATACOPY;DLOADBYTES;EXTCODECOPY;SLOAD;SSTORE;TLOAD;TSTORE;ILOAD;ISTORE;
        SHA3;LOG;CREATE;CREATE2;CALL;STATICCALL;DELEGATECALL]`
-     >- (mp_tac (SPEC_ALL inl_first_cut_memory_effect) >> simp[] >> metis_tac[]) >>
+     >- (mp_tac (SPEC_ALL inl_first_cut_memory_effect) >>
+         impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
+           >- (qexists_tac `P` >> first_assum ACCEPT_TAC) >> simp[]) >>
+         disch_then ACCEPT_TAC) >>
+     conj_tac >| [ALL_TAC, fs[MEM]] >>
      mp_tac (SPEC_ALL inl_first_cut_scalar_effect) >>
      impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC) >>
        mp_tac (Q.SPEC `i.inst_opcode` (GEN_ALL inl_fit_ordinary_opcode_cases)) >>
@@ -1827,7 +1867,9 @@ Proof
   impl_tac >- fs[inl_effect_outputs_def] >>
   disch_then (qx_choosel_then [`fnxt`,`anxt`,`tpost`] strip_assume_tac) >>
   qexistsl_tac [`fnxt`,`anxt`,`tpost`] >> asm_simp_tac bool_ss [] >>
-  disch_tac >> asm_rewrite_tac[] >>
+  disch_tac >>
+  Cases_on `MEM i.inst_opcode [SHA3;LOG]`
+  >- (qpat_assum `MEM i.inst_opcode [SHA3;LOG] ==> _` (drule_then ACCEPT_TAC)) >>
   `step_inst fuel C i s = OK post` by metis_tac[step_inst_non_invoke] >>
   mp_tac (Q.INST [`tfuel` |-> `0`,`tp` |-> `tpost`] (SPEC_ALL inl_first_cut_memory_inputs)) >>
   impl_tac >- (rpt conj_tac >> TRY (first_assum ACCEPT_TAC)
