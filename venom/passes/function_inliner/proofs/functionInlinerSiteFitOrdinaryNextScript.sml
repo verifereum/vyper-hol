@@ -1,7 +1,7 @@
 Theory functionInlinerSiteFitOrdinaryNext
 Ancestors
   taintAgree
-  functionInlinerSiteFitOrdinarySupport functionInlinerSiteFitAllocNext
+  functionInlinerSiteFitOrdinarySupport functionInlinerSiteFitAllocNext functionInlinerScopedFit
   functionInlinerSiteFitHistory functionInlinerSiteFitBoundary
   functionInlinerSiteReplayAdvanceCode
   functionInlinerSiteFitClonedParams functionInlinerSiteFitRetainedParams
@@ -227,6 +227,7 @@ Triviality inl_fit_ordinary_next_at:
   inl_fit_at vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
     n owner U B HP H f fs a suspended sites dyn /\
   i.inst_opcode <> ALLOCA /\ i.inst_opcode <> DALLOCA /\
+  i.inst_opcode <> SETFMP /\
   (~in_revert_forward fn s \/ ~rfp_cut_safe_at fn s) /\
   inliner_checked_reachable vs C stk PG G tn fn i s /\
   inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
@@ -314,6 +315,8 @@ Proof
   disch_then (fn th => MAP_EVERY assume_tac (CONJUNCTS th)) >>
   qpat_x_assum `?n owner U B HP H f fs a suspended sites dyn. _` strip_assume_tac >>
   rename1 `inl_fit_history vs C C' lo D site a fs suspended stk U sites dyn` >>
+  Cases_on `i.inst_opcode = SETFMP`
+  >- (drule_all inl_scoped_fit_restore_next >> simp[]) >>
   drule_all inl_fit_ordinary_next_at >> strip_tac >>
   `w2n a.ia_state.vs_fmp <= w2n a'.ia_state.vs_fmp` by simp[] >>
   drule_all (SIMP_RULE (srw_ss()) [SUBMAP_REFL]
