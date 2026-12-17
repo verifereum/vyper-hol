@@ -490,3 +490,99 @@ Resume abi_decode_bytes_bound_or_stop[fail]:
 QED
 
 Finalise abi_decode_bytes_bound_or_stop
+
+Triviality member_offset_outside:
+  (w2n (p+d:bytes32) < w2n p \/ w2n (h:bytes32) < w2n (p+d)) <=>
+  w2n h < w2n p + w2n d
+Proof
+  `w2n p < dimword (:256) /\ w2n d < dimword (:256) /\ w2n h < dimword (:256)` by
+    simp[w2n_lt] >>
+  `w2n (p+d) = (w2n p + w2n d) MOD dimword (:256)` by simp[word_add_def, w2n_n2w] >>
+  Cases_on `w2n p + w2n d < dimword (:256)` >- (simp[LESS_MOD] >> decide_tac) >>
+  `(w2n p + w2n d) MOD dimword (:256) = w2n p + w2n d - dimword (:256)` by
+    (irule MOD_UNIQUE >> qexists_tac `1` >> decide_tac) >>
+  simp[] >> decide_tac
+QED
+
+val member_bound_suffix = ``
+  [mk_inst id0 ADD [Var parent; Var offset] [child];
+   mk_inst id1 LT [Var child; Var parent] [under];
+   mk_inst id2 GT [Var child; Var hi] [over];
+   mk_inst id3 OR [Var under; Var over] [bad];
+   mk_inst id4 ISZERO [Var bad] [ok];
+   mk_inst id5 ASSERT [Var ok] []]``;
+
+val member_bound_names = ``[(parent:string); hi; offset; child; under; over; bad; ok]``;
+
+Triviality member_bound_fail:
+  code = ^member_bound_suffix /\ ALL_DISTINCT ^member_bound_names /\
+  lookup_var parent s = SOME p /\ lookup_var hi s = SOME h /\
+  lookup_var offset s = SOME d /\ w2n h < w2n p + w2n d ==>
+  pure_decode_run (code ++ rest) s
+Proof
+  simp[ALL_DISTINCT, lookup_var_def] >> strip_tac >> gvs[] >>
+  `w2n (p+d:bytes32) < w2n p \/ w2n h < w2n (p+d)` by simp[member_offset_outside] >>
+  Cases_on `w2n (p+d:bytes32) < w2n p` >> Cases_on `w2n h < w2n (p+d:bytes32)` >>
+  gvs[] >>
+  rpt (CHANGED_TAC (asm_simp_tac (srw_ss()) (GREATER_DEF :: WORD_OR_CLAUSES :: WORD_OR_IDEM :: bound_steps)))
+QED
+
+Theorem abi_decode_member_bound_stop:
+  code = ^member_bound_suffix /\ ALL_DISTINCT ^member_bound_names /\
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  (!blk. MEM blk func.fn_blocks /\ blk.bb_label = s.vs_current_bb ==> blk = bb) /\
+  DROP s.vs_inst_idx bb.bb_instructions = code ++ rest /\
+  FLOOKUP G parent = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\
+  FLOOKUP G offset = NONE /\ 0 < cap /\
+  p_off <= cap /\ h_off <= cap /\ b+cap < dimword (:256) /\
+  lookup_var parent s = SOME (n2w (b+p_off)) /\
+  lookup_var hi s = SOME (n2w (b+h_off)) /\
+  lookup_var offset s = SOME delta /\ h_off < p_off + w2n delta /\
+  (~retpc_var func parent /\ op_taint tn (Var parent) = {}) /\
+  (~retpc_var func hi /\ op_taint tn (Var hi) = {}) /\
+  (~retpc_var func offset /\ op_taint tn (Var offset) = {}) ==>
+  decode_stop G tn func s
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `b+p_off < dimword (:256) /\ b+h_off < dimword (:256)` by decide_tac >>
+  `w2n (n2w (b+h_off):bytes32) < w2n (n2w (b+p_off):bytes32) + w2n delta` by
+    (simp[w2n_n2w, LESS_MOD] >> decide_tac) >>
+  `pure_decode_run (code ++ rest) s` by
+    (drule_all member_bound_fail >> simp[]) >>
+  `decode_abort_prefix_at bb s` by
+    (irule pure_decode_run_abort_prefix_at >>
+     qpat_assum `DROP _ _ = _ ++ _` (pure_once_rewrite_tac o single) >>
+     first_assum ACCEPT_TAC) >>
+  `~(s.vs_inst_idx < LENGTH bb.bb_instructions /\
+      MEM (EL s.vs_inst_idx bb.bb_instructions).inst_opcode [MLOAD; ILOAD; SHA3])` by
+    (strip_tac >>
+     `EL s.vs_inst_idx bb.bb_instructions =
+        mk_inst id0 ADD [Var parent; Var offset] [child]` by
+       (qpat_x_assum `DROP _ _ = _ ++ _` mp_tac >>
+        simp[Once rich_listTheory.DROP_CONS_EL]) >>
+     fs[mk_inst_def]) >>
+  simp[decode_stop_def, in_decode_abort_prefix_def, decode_prefix_reloc_ok_def] >>
+  map_every qx_gen_tac [`reloc`, `t`] >> strip_tac >>
+  `reloc hi + cap < dimword (:256)` by
+    (qpat_x_assum `!v b sz. FLOOKUP G v = SOME (b,sz) ==> _`
+       (qspecl_then [`hi`,`b`,`cap`] mp_tac) >> simp[] >> decide_tac) >>
+  `reloc parent = reloc hi` by
+    (qpat_x_assum `!u v b sz. FLOOKUP G u = SOME (b,sz) /\ _ ==> _`
+       (qspecl_then [`parent`,`hi`,`b`,`cap`] mp_tac) >> simp[]) >>
+  `reloc parent+p_off < dimword (:256) /\ reloc hi+h_off < dimword (:256)` by decide_tac >>
+  `lookup_var parent t = SOME (n2w (reloc parent+p_off)) /\
+   lookup_var hi t = SOME (n2w (reloc hi+h_off)) /\
+   lookup_var offset t = SOME delta` by
+    (qpat_assum `!v. ~retpc_var func v /\ _ ==> _` (fn lookup =>
+       map_every (fn name => mp_tac (Q.SPEC name lookup)) [`parent`, `hi`, `offset`]) >>
+     simp[reloc_var_val_offset] >> simp[Once reloc_var_val_def]) >>
+  `w2n (n2w (reloc hi+h_off):bytes32) <
+     w2n (n2w (reloc parent+p_off):bytes32) + w2n delta` by
+    (simp[w2n_n2w, LESS_MOD] >> decide_tac) >>
+  `~(s.vs_inst_idx < LENGTH bb.bb_instructions /\
+      ((EL s.vs_inst_idx bb.bb_instructions).inst_opcode = MLOAD \/
+       (EL s.vs_inst_idx bb.bb_instructions).inst_opcode = ILOAD \/
+       (EL s.vs_inst_idx bb.bb_instructions).inst_opcode = SHA3))` by fs[] >>
+  simp[] >>
+  drule_all (Q.INST [`s` |-> `t`] member_bound_fail) >> simp[]
+QED

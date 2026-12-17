@@ -2,7 +2,8 @@
 Theory loweringJointPrefixHistory
 Ancestors
   loweringOriginHistory loweringBudgetRunHistory loweringTerminalHistory
-  loweringCallBudgetHistory fragGasOriginPtr fragGasFocus fragExec
+  loweringCallBudgetHistory fragGasOriginPtr fragGasFocus fragExec fragGasPath
+  decodeStopReach decodeAbortBlock[qualified]
   typedCopyArrayPtr
   vyperLoweringCorrect vyperCompiler
   ptrSafeRun ptrDiscipline memSafeRun gasEvents
@@ -85,6 +86,21 @@ Proof
     mp_tac gas_origin_ptr_focus_certificate >> simp[Abbr`p`] >> metis_tac[]
 QED
 
+Theorem gas_origin_ptr_exit_start[local]:
+  gas_origin_ptr_path (D,lo,explicit,ctx,fn,PG) (s,G,tn) marks (r,G',tn') /\
+  exit_result r ==>
+  ~s.vs_halted /\ ?first. active_inst fn first s
+Proof
+  simp[Once gas_origin_ptr_path_cases] >> strip_tac >> gvs[exit_result_def]
+  >- (drule gas_origin_ptr_edge_common_fuel >> strip_tac >>
+      metis_tac[lookup_instruction_active])
+  >- (drule gas_origin_ptr_edge_common_fuel >> strip_tac >>
+      metis_tac[lookup_instruction_active]) >>
+  qpat_x_assum `gas_path _ _ _ _ _` mp_tac >>
+  simp[Once gas_path_cases] >> strip_tac >> gvs[exit_result_def] >>
+  fs[gas_path_edge_def] >> metis_tac[lookup_instruction_active]
+QED
+
 (* Transport an already recorded prefix up to the actual terminal leaf. *)
 Theorem gas_origin_ptr_exit_history[local]:
   !cx st marks out.
@@ -110,17 +126,14 @@ Proof
   ho_match_mp_tac gas_origin_ptr_path_strongind >> rpt conj_tac >>
   rpt gen_tac >> strip_tac >> rpt gen_tac >> strip_tac >>
   gvs[exit_result_def]
-  >- suspend "next" >> suspend "terminal"
+  >- suspend "next" >- suspend "terminal" >> suspend "decode_stop"
 QED
 
 Resume gas_origin_ptr_exit_history[next]:
   rename1 `gas_origin_ptr_path (D,lo,explicit,ctx,p.bp_fn,p.bp_params)
     (mid,G1,tn1) right (r,G',tn')` >>
   `?following. active_inst p.bp_fn following mid` by
-    (qpat_x_assum `gas_origin_ptr_path _ _ _ _` mp_tac >>
-     simp[Once gas_origin_ptr_path_cases] >> strip_tac >>
-     gvs[exit_result_def] >> drule gas_origin_ptr_edge_common_fuel >>
-     strip_tac >> metis_tac[lookup_instruction_active]) >>
+    (drule_all (SRULE [exit_result_def] gas_origin_ptr_exit_start) >> simp[]) >>
   drule_all lower_budget_checked_edge >> strip_tac >>
   rename1 `lower_budget_path T (D,lo,explicit,ctx) root history1 (prefix ++ left) _` >>
   qmatch_assum_abbrev_tac
@@ -173,6 +186,23 @@ Resume gas_origin_ptr_exit_history[invoke]:
   gvs[Abbr`result`, MAP_APPEND, APPEND_ASSOC] >> metis_tac[])
 QED
 
+Resume gas_origin_ptr_exit_history[decode_stop]:
+  drule_all decode_stop_at_block >> strip_tac >>
+  `exec_block fuel ctx bb p.bp_state = Abort Revert_abort post` by
+    (qpat_assum `decode_abort_prefix_at bb p.bp_state`
+       (mp_tac o MATCH_MP (Q.INST [`fuel` |-> `fuel`, `ctx` |-> `ctx`]
+           decodeAbortBlockTheory.decode_abort_prefix_exec_block)) >>
+     strip_tac >> qpat_x_assum `Abort Revert_abort post = run_from _ _ _ _` mp_tac >>
+     simp[run_from_def]) >>
+  qspecl_then [`LENGTH bb.bb_instructions - p.bp_state.vs_inst_idx`,
+    `D`, `lo`, `explicit`, `ctx`, `root`, `h`, `prefix`, `p`, `bb`, `fuel`,
+    `Revert_abort`, `post`] mp_tac terminal_decode_prefix >> simp[] >> strip_tac >>
+  qexistsl_tac [`history`, `prefix`, `q`, `terminal`, `fuel`] >>
+  qpat_assum `Abort Revert_abort post = run_from _ _ _ _`
+    (fn th => pure_rewrite_tac [GSYM th]) >>
+  simp[gas_events_step_def]
+QED
+
 Finalise gas_origin_ptr_exit_history[local]
 Theorem gas_origin_ptr_ok_certificate:
   !D lo explicit ctx root marks end_state G' tn' following.
@@ -211,10 +241,7 @@ Theorem gas_origin_ptr_exit_certificate:
 Proof
   rpt gen_tac >> strip_tac >>
   `~root.bp_state.vs_halted /\ ?first. active_inst root.bp_fn first root.bp_state` by
-    (qpat_x_assum `gas_origin_ptr_path _ _ _ _` mp_tac >>
-     simp[Once gas_origin_ptr_path_cases] >> strip_tac >>
-     gvs[exit_result_def] >> drule gas_origin_ptr_edge_common_fuel >>
-     strip_tac >> metis_tac[lookup_instruction_active]) >>
+    (drule_all gas_origin_ptr_exit_start >> simp[]) >>
   `lower_budget_path T (D,lo,explicit,ctx) root [] [] root` by
     (irule lower_budget_path_entry >> simp[] >> metis_tac[]) >>
   drule gas_origin_ptr_exit_history >> simp[] >>
