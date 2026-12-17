@@ -34,19 +34,19 @@ Proof
   drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
   drule_all abi_decode_array_header_shape >> strip_tac >>
   drule abi_decode_index_init_shape >> strip_tac >>
-  `eval_operand src s = SOME (n2w p) /\
-   eval_operand base_op s = SOME (n2w B) /\
-   eval_operand hi s = SOME (n2w L) /\ B+L < dimword (:256) /\
+  `eval_operand src s = SOME (n2w (B+p)) /\
+   eval_operand base_op s = SOME 0w /\
+   eval_operand hi s = SOME (n2w (B+L)) /\ B+L < dimword (:256) /\
    mem_bytes_at B L (abi_decode_source MLOAD s) = xs` by
     fs[abi_malformed_entry_def, abi_malformed_allocated_window_def,
-       abi_decode_source_def] >>
-  `p+32 <= L /\ L < dimword (:256)` by decide_tac >>
+       abi_decode_source_def, eval_operand_def] >>
+  `p+32 <= L` by decide_tac >>
   `abi_decode_load MLOAD (n2w (B+p):bytes32) s = n2w n` by
     (drule_all abi_checked_offset_load >> strip_tac >> fs[]) >>
   drule_at (Pat `abi_decode_dynarray_position_prefix _ _ _ _ _ _ _ = _`)
     abi_decode_dynarray_position_prefix_sequence >>
-  disch_then (qspecl_then [`s`, `p`, `n`, `B`] mp_tac) >>
-  (impl_tac >- (simp[] >> disj2_tac >> qexists_tac `L` >> simp[] >> gvs[MULT_COMM])) >> strip_tac >>
+  disch_then (qspecl_then [`s`, `B+p`, `n`, `0`] mp_tac) >>
+  (impl_tac >- (simp[] >> disj2_tac >> qexists_tac `B+L` >> simp[] >> gvs[MULT_COMM])) >> strip_tac >>
   rename1 `run_inst_seq (emitted_insts st guard_st) s = OK guarded` >>
   `abi_malformed_entry H ctx func cenv cx es guard_st sites dstid live
     base_op hi src dst B L xs p d outsz guarded` by
@@ -275,13 +275,13 @@ Theorem abi_valid_allocated_array_init_fresh_effect:
 Proof
   disch_then (map_every assume_tac o CONJUNCTS) >>
   `abi_decode_source_opcode MLOAD` by simp[abi_decode_source_opcode_def] >>
-  `eval_operand src s = SOME (n2w p) /\
-   eval_operand base_op s = SOME (n2w B) /\
-   eval_operand hi s = SOME (n2w L) /\ B+L < dimword (:256) /\
+  `eval_operand src s = SOME (n2w (B+p)) /\
+   eval_operand base_op s = SOME 0w /\
+   eval_operand hi s = SOME (n2w (B+L)) /\ B+L < dimword (:256) /\
    mem_bytes_at B L (abi_decode_source MLOAD s) = xs` by
     fs[abi_malformed_entry_def, abi_malformed_allocated_window_def,
-       abi_decode_source_def] >>
-  `p+32 <= L /\ L < dimword (:256)` by decide_tac >>
+       abi_decode_source_def, eval_operand_def] >>
+  `p+32 <= L` by decide_tac >>
   `abi_decode_load MLOAD (n2w (B+p):bytes32) s = n2w n` by
     (drule_all abi_checked_offset_load >> strip_tac >> fs[]) >>
   `?addr guard_st guarded cnt header_st ip.
@@ -301,8 +301,8 @@ Proof
          drule_all abi_decode_dynarray_position_prefix_shape >> strip_tac >>
          drule_at (Pat `abi_decode_dynarray_position_prefix _ _ _ _ _ _ _ = _`)
            abi_decode_dynarray_position_prefix_sequence >>
-         disch_then (qspecl_then [`s`, `p`, `n`, `B`] mp_tac) >>
-         impl_tac >- (simp[] >> disj2_tac >> qexists_tac `L` >> simp[] >> gvs[MULT_COMM]) >>
+         disch_then (qspecl_then [`s`, `B+p`, `n`, `0`] mp_tac) >>
+         impl_tac >- (simp[] >> disj2_tac >> qexists_tac `B+L` >> simp[] >> gvs[MULT_COMM]) >>
          strip_tac >>
          drule_all abi_malformed_dynarray_prefix_entry >> strip_tac >>
          drule_all abi_valid_allocated_array_guard_effect >> strip_tac >>
@@ -316,9 +316,15 @@ Proof
      drule abi_decode_memory_prefix_shape >> strip_tac >>
      Q.SUBGOAL_THEN
        `hi = Lit 0w \/ ?h. eval_operand hi s = SOME (n2w h) /\
-                              p+32+n*stride <= h /\ h < dimword (:256)` assume_tac
-     >- metis_tac[] >>
-     drule_all abi_decode_dynarray_memory_prefix_sequence >> strip_tac >>
+                              B+p+32+n*stride <= h /\ h < dimword (:256)` assume_tac
+     >- (disj2_tac >> qexists_tac `B+L` >>
+         qpat_assum `p+32+n*stride <= L` mp_tac >>
+         simp_tac bool_ss [] >> strip_tac >>
+         conj_tac >- first_assum ACCEPT_TAC >>
+         conj_tac >- decide_tac >> first_assum ACCEPT_TAC) >>
+     drule_all (SIMP_RULE bool_ss [ADD_CLAUSES]
+       (Q.INST [`b` |-> `0`, `p` |-> `B+p`] abi_decode_dynarray_memory_prefix_sequence)) >>
+     strip_tac >>
      drule_all abi_malformed_memory_prefix_success >> strip_tac >>
      `abi_valid_allocated_frame sites d outsz s t` by
        (qpat_assum `t = _` SUBST1_TAC >> simp[abi_valid_allocated_frame_def]) >>
