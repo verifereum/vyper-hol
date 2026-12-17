@@ -2632,7 +2632,9 @@ val linked_ctor_registration_fields_tac =
      Cases_on `var_location_memory_size loc` >> simp[]
      >- (strip_tac >> first_x_assum drule >> simp[]) >>
      simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
-     rpt (pairarg_tac >> gvs[]) >> strip_tac >> first_x_assum drule >> simp[]);
+     rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+     drule entryLocalsTheory.register_abi_arg_allocation >> strip_tac >> gvs[] >>
+     first_x_assum drule >> simp[]);
 
 val linked_ctor_package_fields_tac =
   `cpkg0 = ce_base with <|ce_is_ctor := T; ce_raw_return := F;
@@ -2996,6 +2998,7 @@ val linked_ctor_register_domain_tac =
      Cases_on `var_location_memory_size loc` >> simp[] >- metis_tac[] >>
      simp[comp_bind_def, comp_return_def, comp_ignore_bind_def] >>
      rpt (pairarg_tac >> gvs[]) >> rpt strip_tac >>
+     drule entryLocalsTheory.register_abi_arg_allocation >> strip_tac >> gvs[] >>
      first_x_assum drule_all >> simp[finite_mapTheory.FLOOKUP_UPDATE] >> rw[] >> gvs[]);
 
 val linked_ctor_formal_domain_tac =
