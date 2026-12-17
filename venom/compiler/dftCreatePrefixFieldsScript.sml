@@ -5,7 +5,7 @@ Ancestors
   dftScheduleOrder dftSsaPreserve venomEffects venomInst venomState opcodeClass
   list sorting pred_set
 
-Triviality create_swap_crossed_fields:
+Theorem create_swap_crossed_fields:
   MEM c.inst_opcode [CREATE; CREATE2] /\
   EVERY (λx. dft_gas_swap_pair c x) xs /\
   inv_ev_ftrace orc p d C xs s t ==>
@@ -36,7 +36,7 @@ Resume create_swap_crossed_fields[crossed]:
   gvs[effects_independent_def, dft_must_order_def, empty_effects_def]
 QED
 
-Finalise create_swap_crossed_fields[local]
+Finalise create_swap_crossed_fields
 
 Theorem prefix_create_fields:
   ALL_DISTINCT (sp ++ i::ss) /\ PERM (consumed ++ (a ++ i::b)) (sp ++ i::ss) /\
