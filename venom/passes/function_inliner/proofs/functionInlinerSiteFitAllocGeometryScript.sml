@@ -226,18 +226,6 @@ Proof
   disj2_tac >> irule inl_fit_saved_site_end_projected >> metis_tac[]
 QED
 
-Triviality inl_fit_live_site_target:
-  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
-  occurrence_annotation_ok fl n owner U B HP H stk PG G s /\
-  vs.vs_allocas = FEMPTY /\ FLOOKUP sites (o',aid) = SOME (b,c,z) ==>
-  (?id. id IN inl_paid_allocas (f::fs) /\ FLOOKUP a.ia_state.vs_allocas id = SOME (c,z)) \/
-  (suspended <> [] /\ c+z <= a.ia_entry.vs_alloca_next)
-Proof
-  once_rewrite_tac[GSYM inl_fit_empty_boundary] >>
-  MATCH_ACCEPT_TAC (Q.INST [`discarded` |-> `\serial. {}`] (SPEC_ALL inl_fit_live_site_target_projected))
-QED
-
 Triviality inl_fit_suspended_cache_floor_projected:
   inl_saved_activations_projected discarded vs C lo D site sites dyn a stk U suspended /\
   inl_at_activation vs C a /\ suspended <> [] ==>
@@ -260,14 +248,23 @@ Proof
   Cases_on `t` >> fs[] >> metis_tac[inl_fit_suspended_cache_floor_projected]
 QED
 
-Triviality inl_fit_boundary_suspended_cache_floor:
-  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\ suspended <> [] ==>
-  allocas_from a.ia_entry.vs_alloca_next a.ia_state /\
-  a.ia_entry.vs_alloca_next <= a.ia_state.vs_alloca_next
+Theorem inl_fit_live_site_frontier_projected:
+  inl_site_boundary_projected discarded vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  occurrence_annotation_ok fl n owner U B HP H stk PG G s /\
+  vs.vs_allocas = FEMPTY /\
+  FLOOKUP sites (owner',aid) = SOME (b,c,z) ==>
+  c+z <= a.ia_state.vs_alloca_next
 Proof
-  once_rewrite_tac[GSYM inl_fit_empty_boundary] >>
-  MATCH_ACCEPT_TAC (Q.INST [`discarded` |-> `\serial. {}`] (SPEC_ALL inl_fit_boundary_suspended_cache_floor_projected))
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
+    (fs[inl_site_boundary_projected_def, inl_at_activation_def] >>
+     drule inl_pending_context_reachable >> metis_tac[]) >>
+  drule_all inl_fit_live_site_target_projected >> strip_tac
+  >- (`alloca_inv a.ia_state` by metis_tac[ld_raw_reachable_alloca_inv, alloca_inv_empty] >>
+      metis_tac[alloca_inv_def, alloca_next_valid_def]) >>
+  drule_all inl_fit_boundary_suspended_cache_floor_projected >> strip_tac >>
+  decide_tac
 QED
 
 Theorem inl_fit_live_site_frontier:
@@ -278,15 +275,9 @@ Theorem inl_fit_live_site_frontier:
   FLOOKUP sites (owner',aid) = SOME (b,c,z) ==>
   c+z <= a.ia_state.vs_alloca_next
 Proof
-  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
-  `raw_reachable vs C' a.ia_fn a.ia_inst a.ia_state` by
-    (fs[inl_site_boundary_def, inl_at_activation_def] >>
-     drule inl_pending_context_reachable >> metis_tac[]) >>
-  drule_all inl_fit_live_site_target >> strip_tac
-  >- (`alloca_inv a.ia_state` by metis_tac[ld_raw_reachable_alloca_inv, alloca_inv_empty] >>
-      metis_tac[alloca_inv_def, alloca_next_valid_def]) >>
-  drule_all inl_fit_boundary_suspended_cache_floor >> strip_tac >>
-  decide_tac
+  once_rewrite_tac[GSYM inl_fit_empty_boundary] >>
+  MATCH_ACCEPT_TAC
+    (Q.INST [`discarded` |-> `\serial. {}`] (SPEC_ALL inl_fit_live_site_frontier_projected))
 QED
 
 Theorem inl_fit_live_site_headroom:

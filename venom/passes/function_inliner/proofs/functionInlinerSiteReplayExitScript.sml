@@ -948,6 +948,31 @@ Proof
   fs[fn_inst_wf_def, EVERY_MEM] >> metis_tac[lookup_block_MEM]
 QED
 
+Theorem inl_projected_decode_room_from_headroom:
+  inl_site_boundary_projected discarded vs C C' lo D site
+    (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  occurrence_annotation_ok (dyn_floor C vs) n owner U B HP H stk PG G s /\
+  vs.vs_allocas = FEMPTY /\ a.ia_state.vs_alloca_next < 2 ** 254 /\
+  (ctx_has_dalloca C ==> w2n a.ia_state.vs_fmp < 2 ** 254) ==>
+  inl_decode_forward_room sites dyn f a.ia_state
+Proof
+  disch_then (MAP_EVERY assume_tac o CONJUNCTS) >>
+  `!id b c z. FLOOKUP sites id = SOME (b,c,z) ==> c+z < 2 ** 254` by
+    (PairCases >> rpt gen_tac >> strip_tac >>
+     drule_all inl_fit_live_site_frontier_projected >> decide_tac) >>
+  qhdtm_x_assum `inl_site_boundary_projected`
+    (strip_assume_tac o REWRITE_RULE [inl_site_boundary_projected_def]) >>
+  `occurrence_env_ok (dyn_floor C vs) B (owner::MAP (\u. u.of_owner) U) f.if_occ f.if_prov` by
+    (fs[inl_frame_projection_def, occurrence_annotation_ok_def,
+        occurrence_env_ok_def, FLOOKUP_DRESTRICT, AllCaseEqs()] >> metis_tac[]) >>
+  `f.if_state = s` by fs[inl_frame_projection_def] >>
+  `inl_vars_agree sites dyn f a.ia_state` by metis_tac[inl_R_vars_labels] >>
+  mp_tac (Q.INST [`t` |-> `a.ia_state`, `owners` |-> `owner::MAP (\u. u.of_owner) U`]
+    (SPEC_ALL inl_decode_forward_room_from_headroom)) >>
+  impl_tac >- asm_rewrite_tac[] >> simp[]
+QED
+
 Triviality inl_site_forward_decode_prefix_room:
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inl_site_frame_position site f fs a /\ wf_function f.if_fn /\
