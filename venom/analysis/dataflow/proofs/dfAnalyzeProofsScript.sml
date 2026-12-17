@@ -38,8 +38,8 @@ val analyze_eq =
                    GSYM df_populate_inst_def]
   |> SIMP_RULE (srw_ss()) [df_accumulating_iteration_def];
 
-Theorem df_joined_val_accumulating = joined_val_eq
-Theorem df_process_block_accumulating = process_block_eq
+Theorem df_joined_val_accumulating = REWRITE_RULE [LET_THM] joined_val_eq
+Theorem df_process_block_accumulating = REWRITE_RULE [LET_THM] process_block_eq
 Theorem df_analyze_accumulating = analyze_eq
 
 (* --- DFS lemmas: dfs_pre and dfs_post visit the same nodes --- *)
