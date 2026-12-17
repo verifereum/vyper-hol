@@ -1,6 +1,6 @@
 Theory dftCreateEndpointTexts
 Ancestors
-  dftFinitePacket dftCreateHaltPrefix dftGasAheadDefs ptrDiscipline
+  dftFinitePacket dftCreateHaltPrefix dftCreateHaltCore createHaltDefs dftGasAheadDefs ptrDiscipline
   alist rich_list list sorting
 
 val packet_window_gas_keys = ``
@@ -170,3 +170,121 @@ val () =
          (shared, List.take (hypotheses create_request_tie, length shared))
     then () else raise Fail "Corollary hypotheses do not extend the prefix lemma's"
   end;
+
+val reserved_gas_agree_budget = ``
+  dft_focus_packet_rel N C7 C8 root_sf root_tf root_entry (j,obs)
+    acts blocks calls ms_tab es_tab ks_tab rooted_eval p d
+    (JointConfig stk PG G tn fn inst s oms om hs h) raw_slots sites unused /\
+  FLOOKUP blocks (p,d) =
+    SOME (bb,bt,ps,xs,ys,sched,in_state,h0,SOME (be,hbe),pos,OK s,F,NONE) /\
+  keys = FLAT (MAP (\e. FLAT (THE (FLOOKUP ks_tab ([],e))))
+    (FST (SND (SND (SND (SND (THE (FLOOKUP acts [])))))))) /\
+  wkeys = FILTER (\key. MEM key keys)
+        (MAP (\i. (p,d,i.inst_id))
+          (FILTER (\i. i.inst_opcode = GAS)
+            (FST (SPLITP (\i. i.inst_opcode = INVOKE) (DROP pos ys))))) /\
+  n = MIN (LENGTH wkeys) (LENGTH unused) /\
+  resv = ZIP (TAKE n wkeys,TAKE n unused) /\
+  LIST_REL (\slot w. slot = NONE \/ slot = SOME w)
+    (MAP (ALOOKUP (obs ++ resv)) keys) raw /\
+  orc = (\key. case ALOOKUP (obs ++ ZIP (keys,raw)) key of
+                 NONE => 0w | SOME w => w) ==>
+  (!bb' m.
+     lookup_block s.vs_current_bb fn.fn_blocks = SOME bb' /\
+     s.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+     (EL m bb'.bb_instructions).inst_opcode = GAS /\
+     EVERY (\i. i.inst_opcode <> INVOKE)
+       (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions)) /\
+     LENGTH (FILTER (\i. i.inst_opcode = GAS)
+       (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions))) <
+       LENGTH s.vs_gas_readings ==>
+     orc (p,d,(EL m bb'.bb_instructions).inst_id) =
+     case DROP (LENGTH (FILTER (\i. i.inst_opcode = GAS)
+                  (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions))))
+               s.vs_gas_readings of
+       [] => 0w
+     | r :: _ => r) /\
+  !budget.
+    (!bb' m.
+       lookup_block s.vs_current_bb fn.fn_blocks = SOME bb' /\
+       s.vs_inst_idx <= m /\ m < LENGTH bb'.bb_instructions /\
+       (EL m bb'.bb_instructions).inst_opcode = GAS /\
+       EVERY (\i. i.inst_opcode <> INVOKE)
+         (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions)) /\
+       EVERY (\i. Eff_MEMORY NOTIN write_effects i.inst_opcode)
+         (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions)) /\
+       LENGTH (FILTER (\i. MEM i.inst_opcode [CREATE; CREATE2])
+         (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions))) <= budget ==>
+       LENGTH (FILTER (\i. i.inst_opcode = GAS)
+         (TAKE (m - s.vs_inst_idx) (DROP s.vs_inst_idx bb'.bb_instructions))) <
+         LENGTH unused) ==>
+    gas_ahead_agree_upto orc p d fn s budget
+``;
+
+val create_halt_core_tie = ``
+  LIST_REL (\fn fn'. fn' = dft_fn fn) C.ctx_functions C'.ctx_functions /\
+  LIST_REL dft_fn_rel C.ctx_functions C'.ctx_functions /\
+  C'.ctx_entry = C.ctx_entry /\ o1_ctx_shape C /\
+  ctx_labels_bound C s.vs_labels /\ o1_initial_state_ok s /\
+  s.vs_fmp = s.vs_initial_fmp /\ code_layout_valid s /\
+  ~s.vs_call_ctx.cc_static /\
+  (!p d fn inst t. ev_reachable orc s C p d fn inst t /\ LENGTH t.vs_requests <= k ==>
+     lowered_mem_fact eom C fn inst t) /\
+  ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
+  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
+  LENGTH t.vs_requests <= k /\ ~lowered_mem_fact eom C' fn' inst t ==>
+  create_halt_exempt (lowered_mem_fact eom C') fn'
+    (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) /\
+  ?fn bb j c sr u keep ra v.
+    lookup_block t.vs_current_bb fn'.fn_blocks = SOME bb /\
+    create_halt_run (lowered_mem_fact eom C') fn' bb j {}
+      (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes) /\
+    t.vs_inst_idx <= j /\ j < LENGTH bb.bb_instructions /\
+    EL j bb.bb_instructions = c /\ MEM c.inst_opcode [CREATE; CREATE2] /\
+    ev_reachable orc s C p d fn c sr /\ LENGTH sr.vs_requests = k /\
+    step_inst fuel C c sr = OK u /\ k < LENGTH u.vs_requests /\
+    inv_ev_ftrace orc p d C
+      (FILTER keep (TAKE (j - t.vs_inst_idx) (DROP t.vs_inst_idx bb.bb_instructions)))
+      (t with vs_gas_readings := s.vs_gas_readings) ra /\
+    EVERY (\i. ~keep i ==> write_effects i.inst_opcode = empty_effects)
+      (TAKE (j - t.vs_inst_idx) (DROP t.vs_inst_idx bb.bb_instructions)) /\
+    (!op. MEM op c.inst_operands ==> eval_operand op ra = eval_operand op sr) /\
+    ra.vs_memory = sr.vs_memory /\ ra.vs_accounts = sr.vs_accounts /\
+    ra.vs_transient = sr.vs_transient /\ ra.vs_call_ctx = sr.vs_call_ctx /\
+    ra.vs_requests = sr.vs_requests /\ ra.vs_outcomes = sr.vs_outcomes /\
+    step_inst fuel' C' c ra = OK v /\
+    v.vs_requests = u.vs_requests /\ v.vs_outcomes = u.vs_outcomes
+``;
+
+val () = List.app (fn statement =>
+  if type_of statement = bool then () else raise Fail "Expected a proposition")
+  [reserved_gas_agree_budget, create_halt_core_tie];
+
+val () =
+  let
+    val (old_ante, old_body) = dest_imp reserved_gas_agree
+    val (new_ante, new_body) = dest_imp reserved_gas_agree_budget
+  in
+    if aconv old_ante new_ante andalso
+       aconv (hd (strip_conj old_body)) (hd (strip_conj new_body))
+    then () else raise Fail "Budget text changes the hypotheses or part (i)"
+  end;
+
+val () =
+  let
+    val (core_ante, core_concl) = dest_imp (concl (SPEC_ALL dft_create_halt_core))
+    val (tie_ante, tie_concl) = dest_imp create_halt_core_tie
+  in
+    if aconv core_ante tie_ante andalso aconv core_concl (fst (dest_conj tie_concl))
+    then () else raise Fail "Core is not a corollary of the general text"
+  end;
+
+val () = List.app (fn (name, statement) =>
+  print (name ^ " free: " ^
+         String.concatWith " " (map (fst o dest_var) (free_vars statement)) ^ "\n"))
+  [("packet_window_gas_keys", packet_window_gas_keys),
+   ("reserved_mask", reserved_mask),
+   ("reserved_gas_agree_budget", reserved_gas_agree_budget),
+   ("prefix_create_fields", prefix_create_fields),
+   ("create_request_tie", create_request_tie),
+   ("create_halt_core_tie", create_halt_core_tie)];
