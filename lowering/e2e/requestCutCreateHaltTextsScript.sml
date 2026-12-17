@@ -15,6 +15,7 @@ Ancestors
   contextStaticAbortRel o1ContractCfgNormJointCursors dftGasInvCrossingProbe
   fnBlockBodySteps codegenSymRel asmSymSem asmOptimizer asmSymBridge asmSymPc
   deepInstSim venomRunBounded codegenRequestPrefix jointRequestCut asmSem
+  asmOptMergeJumpdests
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -1005,20 +1006,34 @@ val read_trace_mono_text = ``
   asm_own_read_trace Exit Cond p env own h s /\ h <= h' ==>
   asm_own_read_trace Exit Cond p env own h' s``;
 
-(* Closure of the two predicates between programs p and q, with Mark the
-   opcodes at which a hand-off relation is supplied. *)
-fun closed_between Mark p q = ``
-  (!r. Exit ^p r ==> sym_terminal r \/ ?a. r = SymOK a) /\
-  (!r r'. sym_terminal r /\ sym_result_rel r r' /\ Exit ^p r ==> Exit ^q r') /\
-  (!a. Exit ^p (SymOK a) ==>
-       a.sym_base.as_pc < LENGTH ^p /\ ^Mark (EL a.sym_base.as_pc ^p)) /\
-  (!a b. Exit ^p (SymOK a) /\ b.sym_base.as_pc < LENGTH ^q /\
-         EL b.sym_base.as_pc ^q = EL a.sym_base.as_pc ^p /\
-         b = sym_with_pc b.sym_base.as_pc a ==> Exit ^q (SymOK b)) /\
-  (!a b. a.sym_base.as_requests = b.sym_base.as_requests /\ Cond a ==> Cond b)``;
+(* Condition four at a hand-off relation R: an exit at a state is an exit at
+   every R-related state on the same opcode. *)
+fun beta_norm t = rhs (concl (Conv.QCONV (DEPTH_CONV BETA_CONV) t));
+fun exit_closed Exit R p q = beta_norm ``
+  !a b. ^R a b /\ ^Exit ^p (SymOK a) /\ b.sym_base.as_pc < LENGTH ^q /\
+        EL b.sym_base.as_pc ^q = EL a.sym_base.as_pc ^p ==> ^Exit ^q (SymOK b)``;
 
-val read_marks = ``\i. i = AsmOp "MLOAD" \/ i = AsmOp "MCOPY" \/ i = AsmOp "SHA3"``;
-val closed_all = ``!p q. ^(closed_between read_marks ``p:asm_inst list`` ``q:asm_inst list``)``;
+(* Closure of the two predicates between programs p and q, with Mark the
+   opcodes at which a hand-off relation is supplied and fours the condition
+   four clauses, one per hand-off relation. *)
+fun closed_between Exit Cond Mark fours p q = beta_norm (list_mk_conj (
+  [``!r. ^Exit ^p r ==> sym_terminal r \/ ?a. r = SymOK a``,
+   ``!r r'. sym_terminal r /\ sym_result_rel r r' /\ ^Exit ^p r ==> ^Exit ^q r'``,
+   ``!a. ^Exit ^p (SymOK a) ==>
+         a.sym_base.as_pc < LENGTH ^p /\ ^Mark (EL a.sym_base.as_pc ^p)``] @ fours @
+  [``!a b. a.sym_base.as_requests = b.sym_base.as_requests /\ ^Cond a ==> ^Cond b``]));
+val Exit_v = ``Exit:asm_inst list -> sym_result -> bool`` and Cond_v = ``Cond:sym_state -> bool``;
+
+(* The merge-jumpdests and finalizer transports hand off at two relations:
+   equal up to the pc (the splices) and the label renaming. The mark is
+   asm_own_protected_mark (MLOAD, MCOPY, SHA3, CREATE, CREATE2), a constant
+   on the read-trace branch, so a free variable of its type here. *)
+val pc_rel = ``\a b. b = sym_with_pc b.sym_base.as_pc a``;
+fun closed_all_at Exit Cond =
+  let val p = ``p:asm_inst list`` and q = ``q:asm_inst list``
+  in ``!p q. ^(closed_between Exit Cond ``asm_own_protected_mark:asm_inst -> bool``
+         [exit_closed Exit pc_rel p q, ``!x y. ^(exit_closed Exit ``rn_rel x y`` p q)``] p q)`` end;
+val closed_all = closed_all_at Exit_v Cond_v;
 
 val read_trace_handoffs_text = ``
   !p q env own R Exit Cond Mark.
@@ -1040,7 +1055,9 @@ val read_trace_handoffs_text = ``
          !w. R (own_decode_read_result off read_size w a)
                (own_decode_read_result off read_size w b)) /\
     (!read_size. Mark (own_decode_read_opcode read_size)) /\
-    ^(closed_between ``Mark:asm_inst -> bool`` ``p:asm_inst list`` ``q:asm_inst list``) ==>
+    ^(closed_between Exit_v Cond_v ``Mark:asm_inst -> bool``
+        [exit_closed Exit_v ``R:sym_state -> sym_state -> bool`` ``p:asm_inst list`` ``q:asm_inst list``]
+        ``p:asm_inst list`` ``q:asm_inst list``) ==>
     !h u v. R u v /\ asm_own_read_trace Exit Cond p env own h u ==>
             asm_own_read_trace Exit Cond q env own h v``;
 
@@ -1325,3 +1342,18 @@ val window_read_pinned_text =
 val () = print_text "protected read, pinned walk as hypothesis" window_read_pinned_text;
 val () = if can (find_term (same_const ``create_halt_run``)) (snd (dest_imp window_read_pinned_text))
          then raise Fail "the read's conclusion still names a walk" else ();
+
+(* ===== Round 11: condition four at the hand-off relations =====
+   The two exits as instances of closed_all: what the merge-jumpdests and
+   finalizer transports need of each. *)
+val window_closed_text = closed_all_at (window_exit_sz RQv SZv) window_cond;
+val protected_closed_text =
+  closed_all_at (inst [alpha |-> ``:asm_inst list``] (protected_exit ``rq:call_request list``))
+    (protected_cond ``rq:call_request list``);
+val () = List.app (uncurry print_text)
+  [("asm_own_read_trace_if_handoffs (condition four at R)", read_trace_handoffs_text),
+   ("closed_all", closed_all),
+   ("window exit closed (instance of closed_all)", window_closed_text),
+   ("protected exit closed (instance of closed_all)", protected_closed_text)];
+val () = if List.all (fn c => is_const (fst (strip_comb c))) [``rn_rel x y a b``, ``sym_with_pc pc u``]
+         then () else raise Fail "rn_rel or sym_with_pc is not a constant";
