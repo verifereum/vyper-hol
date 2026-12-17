@@ -19,6 +19,16 @@ Theory allocLimitsProps
 Ancestors
   allocLimits compileVyper compileEnv supportedExprTraverse
   supportedStmtTraverse vyperAST list vyperTypeSystem[qualified]
+  vyperSubscriptOverlap[qualified]
+
+Theorem widened_ifexp_base_accesses_mem:
+  MEM a (widened_ifexp_base_accesses vyperSubscriptOverlap$accesses_expr e) ==>
+  MEM a (vyperSubscriptOverlap$accesses_expr e)
+Proof
+  Cases_on `e` >>
+  simp[widened_ifexp_base_accesses_def, vyperSubscriptOverlapTheory.accesses_expr_def] >>
+  strip_tac >> simp[]
+QED
 
 Theorem alloc_limits_expr_not_extcode:
   alloc_limits_expr cenv e ==> ~is_extcode e

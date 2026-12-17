@@ -7,7 +7,7 @@ Ancestors venomInstProps bodyFullShadowBodyInv sourceUnitExecution[qualified,ign
   exprPtrUnwrapFrames[qualified,ignore_grammar]
   bodyFullGhostFrame[qualified,ignore_grammar] augAssignFullStoreGhost[qualified,ignore_grammar]
   ghostPcTransportPtr[qualified,ignore_grammar]
-  bodyIntCallSeams bodyFullPredsMods bodyIntCallImportedAllocSelection[qualified]
+  bodyIntCallSeams bodyFullPredsMods
   bodySelectedCheckedBodySupportMods[qualified] bodyFullShadowInternalRun[qualified]
   bodySelectedVoidReturnMods bodySelectedWordReturnMods bodySelectedStackReturnMods
   bodySelectedUnlockTaintMods
@@ -218,25 +218,7 @@ Theorem packaged_invoke_entry_label[local]:
   lookup_function lbl raw.ctx_functions = SOME callee ==>
   fn_entry_label callee = SOME lbl
 Proof
-  strip_tac >>
-  `ALL_DISTINCT (MAP FST (internal_fn_descriptors ips))` by
-    (drule_then assume_tac extract_context_internal_names >> fs[ctx_fn_names_def]) >>
-  qpat_x_assum `extract_context_with_internals _ _ _ = _` mp_tac >>
-  simp[vyperCompilerTheory.extract_context_with_internals_def, AllCaseEqs()] >> strip_tac >>
-  gvs[mk_venom_context_def, ctx_fn_names_def, lookup_function_def,
-      listTheory.FIND_thm, mk_raw_function_def] >>
-  fs[GSYM lookup_function_def] >>
-  drule_then assume_tac lookup_function_MEM >>
-  drule_then assume_tac lookup_function_name >>
-  drule_then assume_tac vyperCompilerTheory.package_internal_blocks_metadata >>
-  drule_all listTheory.LIST_REL_MEM_IMP_R >> strip_tac >>
-  rename1 `internal_fn_matches_descriptor desc callee` >> PairCases_on `desc` >>
-  gvs[vyperCompilerTheory.internal_fn_matches_descriptor_def] >>
-  drule_all package_internal_blocks_mem >> strip_tac >>
-  drule_all lookup_function_self >>
-  gvs[vyperCompilerTheory.mk_internal_function_metadata] >>
-  disch_then (mp_tac o Q.AP_TERM `\f. f.fn_blocks`) >>
-  simp[vyperCompilerTheory.mk_internal_function_metadata] >> strip_tac >>
+  strip_tac >> drule_all extract_context_internal_entry >>
   simp[fn_entry_label_def, entry_block_def, listTheory.NULL_EQ]
 QED
 
@@ -3550,30 +3532,6 @@ Proof
   simp[] >> qexistsl_tac [`pv`, `v`] >> simp[]
 QED
 
-Theorem intcall_callee_classified_member[local]:
-  check_contract cx.in_deploy cx.layouts cx.txn.target mods = SOME art /\
-  ALOOKUP mods src = SOME tops /\
-  (vis = Internal \/ (cx.in_deploy /\ src <> NONE /\ vis = Deploy)) /\
-  MEM (FunctionDecl vis mut nr rr name args dflts ret ss) tops ==>
-  MEM (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,dflts,ret,ss)) (FST (SND (classify_functions_unit mods exps))) \/
-  (cx.in_deploy /\
-    MEM (src,subst_consts_fn_mods (consts_env_mods mods) (mut,nr,rr,name,args,dflts,ret,ss)) (SND (SND (SND (SND (classify_functions_unit mods exps))))))
-Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >> simp[] >>
-  Cases_on `vis = Internal`
-  >- (disj1_tac >>
-      irule bodyFullShadowInternalRunTheory.classified_unit_internal_member >>
-      qexists_tac `tops` >>
-      qpat_assum `vis = Internal` (SUBST_ALL_TAC) >>
-      conj_tac >> first_assum ACCEPT_TAC) >>
-  disj2_tac >>
-  qpat_x_assum `vis = Internal \/ _` mp_tac >> simp[] >> strip_tac >>
-  qpat_assum `vis = Deploy` SUBST_ALL_TAC >>
-  drule_all_then MATCH_ACCEPT_TAC
-    bodyIntCallImportedAllocSelectionTheory.checked_imported_ctor_classified
-QED
-
-
 Theorem intcall_callee_body_exempt_mods[local]:
   (!tail. lock_if_nr cx nr (is_view_mut mut) (es with gas_obs := tail) =
           (INL (), locked with gas_obs := tail)) /\
@@ -6163,19 +6121,9 @@ Proof
        mp_tac >>
      simp[NoAsms, check_function_body_def, Abbr `checked_env`,
           optionTheory.IS_SOME_EXISTS]) >>
-  Cases_on `classify_functions_unit mods exps` >>
-  rename1 `classify_functions_unit mods exps = classified` >>
-  PairCases_on `classified` >>
-  rename1 `classify_functions_unit mods exps = (exts,ints,fb,ctor_decl,imp_ctors)` >>
-  mp_tac (Q.INST [`exps` |-> `exps`, `cx` |-> `cx`, `src` |-> `src`,
-    `tops` |-> `tops`, `vis` |-> `vis`, `art` |-> `art`,
-    `mut` |-> `mut`, `nr` |-> `nr`, `rr` |-> `rr`, `name` |-> `name`,
-    `args` |-> `args`, `ret` |-> `ret`, `dflts` |-> `dflts`, `ss` |-> `ss`]
-    intcall_callee_classified_member) >>
-  (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-  qpat_assum `classify_functions_unit mods exps = _`
-    (fn classified => simp_tac bool_ss [LET_THM, classified, pairTheory.FST, pairTheory.SND]) >>
-  disch_then assume_tac >>
+  `fn_allocs_ok_unit mods (src,subst_consts_fn_mods (consts_env_mods mods)
+      (mut,nr,rr,name,args,dflts,ret,ss))` by
+    drule_all_then ACCEPT_TAC intCallAllocationPropsTheory.selected_decl_allocs >>
   `?bindings. supported_stmts (main_module mods) bindings compiled_ss /\
     (!target. supported_stmts_expr_exists (expr_abi_decode_target_root target) compiled_ss ==>
        EXISTS (occurs_abi_decode_target target o SND) mods) /\
@@ -6338,14 +6286,6 @@ Proof
      irule memoryLocalRhsPropsTheory.allocation_limit_word_room >>
      qpat_assum `type_memory_bytes cenv ret = type_memory_size rtv`
        (pure_rewrite_tac o single o SYM) >>
-     `fn_allocs_ok_unit mods (src,subst_consts_fn_mods (consts_env_mods mods)
-        (mut,nr,rr,name,args,dflts,ret,ss))` by
-       (match_mp_tac (Q.INST [`caller` |-> `cenv`, `ctor` |-> `ctor_decl`,
-           `ctx` |-> `ctx`, `cx` |-> `cx`, `exps` |-> `exps`,
-           `exts` |-> `exts`, `fb` |-> `fb`, `imp_ctors` |-> `imp_ctors`,
-           `ints` |-> `ints`, `policy` |-> `rpolicy`, `unit` |-> `unit`]
-           intCallAllocationPropsTheory.selected_classified_allocs) >>
-        rpt conj_tac >> first_assum ACCEPT_TAC) >>
      qpat_assum `fn_allocs_ok_unit mods _` mp_tac >>
      simp_tac bool_ss [fn_allocs_ok_unit_def, subst_consts_fn_mods_def, LET_THM] >>
      disch_then (mp_tac o cj 5) >>

@@ -24,7 +24,7 @@ Proof
     load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
     (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
     (load_analyze ctx fn)` by
-    metis_tac[le_load_analyze_fixpoint, le_solver_process_def] >>
+    simp[loadElimBoundaryProvenanceTheory.le_analyze_accumulating_fixpoint] >>
   drule_all le_analyze_singleton_exit >> strip_tac >>
   irule le_static_singleton_endpoint_available >> metis_tac[]
 QED
@@ -52,7 +52,7 @@ Proof
      simp[MEM_MAP] >> qexists `(pred,v)` >> simp[]) >>
   `FLOOKUP (unwrap_load_lattice
     (df_boundary NONE (load_analyze ctx fn) pred))
-    (load_get_read_key ctx.lctx_bp ctx.lctx_addr_space
+    (load_get_read_key ctx.lctx_dfg ctx.lctx_bp ctx.lctx_addr_space
       (normalize_operand ctx.lctx_dfg []) inst) = SOME [Var v]` by
     (fs[EVERY_MEM] >> first_x_assum drule >> simp[]) >>
   `MEM pred (fn_labels fn)` by metis_tac[cfg_analyze_pred_labels] >>

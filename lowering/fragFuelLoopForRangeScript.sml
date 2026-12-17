@@ -836,7 +836,7 @@ Theorem range_entry_continuation[local]:
           emit_inst JMP [Label cond] [];
           new_block exit;
           return () od)) ==>
-  !ty body bc W E lc id fty start_e end_e bound start_op end_op.
+  !ty body bc W E lc id fty start_e end_e bound start_op end_op rounds.
     (!cenv' lc Wv' E'.
        cenv_ptrs_in Wv' cenv' /\ stmt_exits_in E' cenv' lc ==>
        fuel_okS (\st. cenv_ptrs_below st.cs_next_var cenv') Wv' {} E'
@@ -853,9 +853,6 @@ Theorem range_entry_continuation[local]:
           new_block entry;
           counter <- fresh_var;
           emit_inst ASSIGN [start_op] [counter];
-          rounds <- (case (start_e,end_e) of
-            (Literal _ (IntL a),Literal _ (IntL b)) => return (Lit (i2w b - i2w a))
-            | _ => emit_op SUB [end_op;start_op]);
           (case (start_e,end_e) of
             (Literal _ (IntL _),Literal _ (IntL _)) => return ()
             | _ => compile_range_bound_checks start_op end_op rounds bound (is_signed_type fty));
@@ -904,22 +901,6 @@ Proof
   conj_tac >- (simp[next_stable_def] >> rpt strip_tac >> decide_tac) >>
   conj_tac >- (irule fuel_okS_of_ok >> irule fuel_ok_emit_inst >>
               simp[is_terminator_def]) >>
-  qmatch_goalsub_abbrev_tac `comp_bind rounds_action rounds_k` >>
-  `!V X. fuel_ok V {} X rounds_action` by
-    (simp_tac std_ss [Abbr `rounds_action`] >>
-     POP_ASSUM_LIST (K ALL_TAC) >>
-     Cases_on `start_e` >>
-     FIRST [simp_tac (srw_ss()) [fuel_ok_emit_op, fuel_ok_return, is_terminator_def]] >>
-     Cases_on `end_e` >>
-     FIRST [simp_tac (srw_ss()) [fuel_ok_emit_op, fuel_ok_return, is_terminator_def]] >>
-     FIRST [CASE_TAC] >>
-     FIRST [simp_tac (srw_ss()) [fuel_ok_emit_op, fuel_ok_return, is_terminator_def]] >>
-     FIRST [CASE_TAC] >>
-     FIRST [simp_tac (srw_ss()) [fuel_ok_emit_op, fuel_ok_return, is_terminator_def]]) >>
-  match_mp_tac fuel_okS_bind_keep >>
-  conj_tac >- (simp[next_stable_def] >> rpt strip_tac >> decide_tac) >>
-  conj_tac >- (irule fuel_okS_of_ok >> simp[]) >>
-  qx_gen_tac `rounds` >> simp_tac std_ss [Abbr `rounds_k`] >> BETA_TAC >>
   qmatch_goalsub_abbrev_tac `comp_ignore_bind checks check_k` >>
   `!V X. fuel_ok V {} X checks` by
     (simp_tac std_ss [Abbr `checks`] >> POP_ASSUM_LIST (K ALL_TAC) >>
@@ -935,7 +916,6 @@ Proof
   conj_tac >- (simp[next_stable_def] >> rpt strip_tac >> decide_tac) >>
   conj_tac >- (irule fuel_okS_of_ok >> simp[]) >>
   simp_tac std_ss [Abbr `check_k`] >>
-  qpat_x_assum `Abbrev (rounds_action = _)` kall_tac >>
   qpat_x_assum `Abbrev (checks = _)` kall_tac >>
   qmatch_goalsub_abbrev_tac `comp_bind (emit_op ADD [start_op;rounds]) tail_k` >>
   pure_once_rewrite_tac[emit_op_def] >>
@@ -1041,6 +1021,22 @@ Proof
   conj_tac >- simp[next_stable_cenv_ptrs_below] >>
   conj_tac >- (irule fuel_okS_of_ok >> simp[]) >>
   qx_gen_tac `end_op` >> BETA_TAC >>
+  qmatch_goalsub_abbrev_tac `comp_bind rounds_action rounds_k` >>
+  `!V X. fuel_ok V {} X rounds_action` by
+    (simp_tac std_ss [Abbr `rounds_action`] >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     Cases_on `start_e` >>
+     FIRST [simp_tac (srw_ss()) [fuel_ok_emit_op, fuel_ok_return, is_terminator_def]] >>
+     Cases_on `end_e` >>
+     FIRST [simp_tac (srw_ss()) [fuel_ok_emit_op, fuel_ok_return, is_terminator_def]] >>
+     FIRST [CASE_TAC] >>
+     FIRST [simp_tac (srw_ss()) [fuel_ok_emit_op, fuel_ok_return, is_terminator_def]] >>
+     FIRST [CASE_TAC] >>
+     FIRST [simp_tac (srw_ss()) [fuel_ok_emit_op, fuel_ok_return, is_terminator_def]]) >>
+  match_mp_tac fuel_okS_bind_keep >>
+  conj_tac >- simp[next_stable_cenv_ptrs_below] >>
+  conj_tac >- (irule fuel_okS_of_ok >> simp[]) >>
+  qx_gen_tac `rounds` >> simp_tac std_ss [Abbr `rounds_k`] >> BETA_TAC >>
   ho_match_mp_tac range_declare_continuation >> qexists_tac `lctx` >> simp[] >>
   rpt gen_tac >> strip_tac >>
   irule (SIMP_RULE (srw_ss()) [] range_entry_continuation) >> simp[] >> metis_tac[]

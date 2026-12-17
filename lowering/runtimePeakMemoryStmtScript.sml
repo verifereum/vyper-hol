@@ -1114,6 +1114,12 @@ Proof
     peak_stage_lower_value, peak_stage_create_salt]
 QED
 
+Theorem peak_stage_send[local]:
+  peak_expr_stage t p (compile_send addr value gas)
+Proof
+  peak_stage_through [builtinSystemTheory.compile_send_def] [peak_stage_context_base]
+QED
+
 Theorem peak_stage_call[local]:
   (!env aty ex. peak_expr_stage {} {} (cfn env aty ex)) ==>
   peak_expr_stage {} {} (compile_call cfn ce rt (aty:type) target args (d:expr option))
@@ -1134,7 +1140,7 @@ Proof
   pure_rewrite_tac[compile_call_def] >>
   peak_stage_tac ([peak_stage_intcall_args, peak_stage_invoke, peak_stage_store_results,
     peak_stage_ext_kwargs, peak_stage_lower_value, peak_stage_raw_call,
-    peak_stage_create_call] @ peak_stage_vals)
+    peak_stage_create_call, peak_stage_send] @ peak_stage_vals)
 QED
 
 Theorem peak_stage_convert[local]:
@@ -1491,7 +1497,7 @@ val compile_stmt_windows_tac =
     CHANGED_TAC (windows_tac [dalloca_windows_range_checks, dalloca_windows_iter_elem_copy,
       dalloca_windows_emit_local_alloca, dalloca_windows_store_at_loc,
       dalloca_windows_assign_value, dalloca_windows_snapshot, dalloca_windows_tuple_unpack,
-      dalloca_windows_binop, dalloca_windows_reason_message,
+      dalloca_windows_binop, dalloca_windows_reason_message, dalloca_windows_empty_revert,
       dalloca_windows_revert_with_reason, dalloca_windows_revert_with_custom_error,
       dalloca_windows_internal_return_from_env, dalloca_windows_return_unlock,
       dalloca_windows_external_return, dalloca_windows_nonreentrant,
@@ -1871,6 +1877,7 @@ QED
 Theorem peak_stmt_stage_control_ops[local,simp]:
   peak_stmt_stage w t p (compile_range_bound_checks x y r bound signed) /\
   peak_stmt_stage w t p (emit_local_alloca ce id) /\
+  peak_stmt_stage w t p compile_empty_revert /\
   peak_stmt_stage w t p (compile_alloc_buffer n) /\
   peak_stmt_stage w t p (compile_imm_load_word ctor imm src) /\
   peak_stmt_stage w t p (compile_lit_byte_offset src off) /\
@@ -1880,7 +1887,8 @@ Theorem peak_stmt_stage_control_ops[local,simp]:
 Proof
   rpt conj_tac >>
   simp[compile_range_bound_checks_def, emit_local_alloca_def,
-       compile_alloc_buffer_def, compile_imm_load_word_def, compile_lit_byte_offset_def,
+       compile_empty_revert_def, compile_alloc_buffer_def,
+       compile_imm_load_word_def, compile_lit_byte_offset_def,
        oneline compile_ptr_load_def, oneline compile_copy_memory_def, compile_store_memory_def,
        compile_store_bytestring_def, compile_bytestring_copy_len_def, compile_copy_memory_dynamic_def] >>
   peak_stmt_stage_tac []

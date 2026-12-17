@@ -172,11 +172,14 @@ Proof
   conj_tac
   >- (irule iszero_ptr_inst_ok >> simp[allocas_from_def, op_taint_def, FLOOKUP_UPDATE] >>
       simp[allocas_below_fmp_def, update_var_def] >> fs[allocas_below_fmp_def]) >>
-  simp[] >> drule iszero_ghost_update >> strip_tac >>
-  gvs[DRESTRICT_DRESTRICT, eval_operand_def, lookup_var_def,
-      update_var_def, FLOOKUP_UPDATE] >>
-  qpat_assum `step_inst_base (mk_inst _ ISZERO _ _) _ = _`
-    (mp_then Any strip_assume_tac iszero_ghost_update) >> simp[]
+  simp[] >>
+  qpat_assum `step_inst_base (mk_inst _ ISZERO _ _) ss' = OK t`
+    (mp_then Any strip_assume_tac iszero_ghost_update) >>
+  qpat_x_assum `ss' = update_var a w s` SUBST_ALL_TAC >>
+  `w' = w` by fs[eval_operand_def, lookup_var_def, update_var_def, FLOOKUP_UPDATE] >>
+  qpat_x_assum `w' = w` SUBST_ALL_TAC >>
+  qpat_x_assum `t = update_var b _ _` SUBST_ALL_TAC >>
+  simp[DRESTRICT_DRESTRICT]
 QED
 
 Theorem clamp_assert_certificate:

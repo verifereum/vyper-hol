@@ -38,7 +38,7 @@ Datatype:
     cg_dst : num;
     cg_src : num;
     cg_length : num;
-    cg_inst_ids : num list  (* inst_id values, sorted by block position *)
+    cg_inst_ids : num list  (* instruction IDs in copy merge order *)
   |>
 End
 
@@ -83,7 +83,8 @@ End
 Definition copy_can_merge_def:
   copy_can_merge c1 c2 <=>
     (c1.cg_src + c2.cg_dst = c1.cg_dst + c2.cg_src) /\
-    c2.cg_dst <= c1.cg_dst + c1.cg_length
+    c2.cg_dst <= c1.cg_dst + c1.cg_length /\
+    c2.cg_dst + c2.cg_length < c1.cg_dst + 2 ** 256
 End
 
 (* Merge c2 into c1. Precondition: c1.dst <= c2.dst /\ can_merge c1 c2.
@@ -105,7 +106,7 @@ End
 Definition insert_sorted_def:
   insert_sorted [] cg = [cg] /\
   insert_sorted (c :: rest) cg =
-    if cg.cg_dst < c.cg_dst then cg :: c :: rest
+    if cg.cg_dst <= c.cg_dst then cg :: c :: rest
     else c :: insert_sorted rest cg
 End
 

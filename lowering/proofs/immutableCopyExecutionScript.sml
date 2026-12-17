@@ -291,8 +291,8 @@ QED
 Definition immutable_copy_one_def:
   immutable_copy_one ctor imm src dst off =
     do src_op <- compile_lit_byte_offset src off;
-       value <- compile_imm_load_word ctor imm src_op;
        dst_op <- compile_lit_byte_offset dst off;
+       value <- compile_imm_load_word ctor imm src_op;
        emit_void MSTORE [dst_op;value]
     od
 End
@@ -428,17 +428,10 @@ Proof
   qexists_tac `mstore (w2n a) v s` >> simp[mstore_def]
 QED
 
-(* A common prefix avoids duplicating the same four-stage freshness argument
-   for reading a staged immutable and for writing one. *)
 Definition immutable_transfer_one_def:
   immutable_transfer_one store ctor region src dst off =
-    do src_op <- compile_lit_byte_offset src off;
-       value <- (if store then emit_op MLOAD [src_op]
-                 else compile_imm_load_word ctor (SOME region) src_op);
-       dst_op <- compile_lit_byte_offset dst off;
-       (if store then compile_imm_store_word (SOME region) dst_op value
-        else emit_void MSTORE [dst_op;value])
-    od
+    if store then immutable_store_one (SOME region) src dst off
+    else immutable_copy_one ctor (SOME region) src dst off
 End
 
 Theorem immutable_transfer_one_copy:
@@ -505,37 +498,67 @@ Theorem immutable_transfer_one_execution:
     s'.vs_memory = (immutable_word_transfer store ctor a b off s).vs_memory /\
     s'.vs_immutables = (immutable_word_transfer store ctor a b off s).vs_immutables
 Proof
-  simp[immutable_transfer_one_def, immutable_comp_bind_cases] >> strip_tac >>
-  rename1 `compile_lit_byte_offset src off st = (src_addr,c1)` >>
-  rename1 `(if store then emit_op MLOAD [src_addr] else _) c1 = (value,c2)` >>
-  rename1 `compile_lit_byte_offset dst off c2 = (dst_addr,c3)` >>
-  drule_all immutable_offset_frame >> strip_tac >>
-  rename1 `immutable_execution_frame st s c1 s1` >>
-  drule immutable_execution_frame_operands >> strip_tac >>
-  `ctor ==> eval_operand region s1 = SOME 0w` by metis_tac[] >>
-  drule_all immutable_transfer_load_frame >> strip_tac >>
-  rename1 `immutable_execution_frame c1 s1 c2 s2` >>
-  `immutable_execution_frame st s c2 s2` by
-    (irule immutable_execution_frame_trans >> metis_tac[]) >>
-  qpat_x_assum `immutable_execution_frame c1 _ _ _` kall_tac >>
-  qpat_x_assum `immutable_execution_frame st _ c1 _` kall_tac >>
-  drule immutable_execution_frame_operands >> strip_tac >>
-  `eval_operand dst s2 = SOME b` by metis_tac[] >>
-  drule_all immutable_offset_frame >> strip_tac >>
-  rename1 `immutable_execution_frame c2 s2 c3 s3` >>
-  drule immutable_execution_frame_operands >> strip_tac >>
-  `eval_operand value s3 = SOME (immutable_copy_read (store \/ ctor)
-     (a+n2w off) s1)` by metis_tac[] >>
-  `store ==> eval_operand region s3 = SOME 0w` by metis_tac[] >>
+  strip_tac >>
+  `?dst_addr value c3 s3.
+    (if store then compile_imm_store_word (SOME region) dst_addr value
+     else emit_void MSTORE [dst_addr;value]) c3 = ((),st') /\
+    immutable_execution_frame st s c3 s3 /\
+    s3.vs_memory = s.vs_memory /\ s3.vs_immutables = s.vs_immutables /\
+    eval_operand dst_addr s3 = SOME (b+n2w off) /\
+    eval_operand value s3 = SOME (immutable_copy_read (store \/ ctor) (a+n2w off) s)` by
+    (qpat_x_assum `immutable_transfer_one _ _ _ _ _ _ _ = _` mp_tac >>
+     Cases_on `store` >> simp[immutable_transfer_one_def, immutable_store_one_def,
+                              immutable_copy_one_def, immutable_comp_bind_cases] >>
+     strip_tac >>
+     rename1 `compile_lit_byte_offset src off st = (src_addr,c1)` >>
+     drule_all immutable_offset_frame >> strip_tac >>
+     rename1 `immutable_execution_frame st s c1 s1` >>
+     qpat_x_assum `compile_lit_byte_offset src off st = _` kall_tac >>
+     drule immutable_execution_frame_operands >> strip_tac
+     >- (drule_all immutable_memory_load_frame >> strip_tac >>
+         rename1 `immutable_execution_frame c1 s1 c2 s2` >>
+         qpat_assum `immutable_execution_frame c1 s1 c2 s2`
+           (strip_assume_tac o MATCH_MP immutable_execution_frame_operands) >>
+         `eval_operand dst s2 = SOME b` by metis_tac[] >>
+         drule_all immutable_offset_frame >> strip_tac >>
+         rename1 `immutable_execution_frame c2 s2 c3 s3` >>
+         qpat_assum `immutable_execution_frame c2 s2 c3 s3`
+           (strip_assume_tac o MATCH_MP immutable_execution_frame_operands) >>
+         `immutable_execution_frame st s c3 s3` by
+           (irule immutable_execution_frame_trans >> qexistsl_tac [`s2`, `c2`] >>
+            simp[] >> irule immutable_execution_frame_trans >> metis_tac[]) >>
+         qmatch_asmsub_rename_tac `compile_imm_store_word _ dst_addr value _ = _` >>
+         qexistsl_tac [`dst_addr`, `value`, `c3`, `s3`] >>
+         gvs[immutable_copy_read_def] >>
+         qpat_assum `eval_operand value s2 = SOME _` (fn read =>
+           qpat_assum `!p w. eval_operand p s2 = SOME w ==> _`
+             (mp_tac o (fn keeps => MATCH_MP keeps read))) >>
+         simp[mload_def])
+     >> `eval_operand dst s1 = SOME b` by metis_tac[] >>
+     drule_all immutable_offset_frame >> strip_tac >>
+     rename1 `immutable_execution_frame c1 s1 c2 s2` >>
+     qpat_assum `immutable_execution_frame c1 s1 c2 s2`
+       (strip_assume_tac o MATCH_MP immutable_execution_frame_operands) >>
+     `eval_operand src_addr s2 = SOME (a+n2w off) /\
+      (ctor ==> eval_operand region s2 = SOME 0w)` by metis_tac[] >>
+     drule_all (SIMP_RULE (srw_ss()) [] (Q.INST [`store` |-> `F`]
+       immutable_transfer_load_frame)) >> strip_tac >>
+     rename1 `immutable_execution_frame c2 s2 c3 s3` >>
+     `immutable_execution_frame st s c3 s3` by
+       (irule immutable_execution_frame_trans >> qexistsl_tac [`s2`, `c2`] >>
+        simp[] >> irule immutable_execution_frame_trans >> metis_tac[]) >>
+     qpat_assum `immutable_execution_frame c2 s2 c3 s3`
+       (strip_assume_tac o MATCH_MP immutable_execution_frame_operands) >>
+     `immutable_copy_read ctor (a+n2w off) s2 = immutable_copy_read ctor (a+n2w off) s` by
+       (irule immutable_copy_read_cong >> fs[]) >>
+     qmatch_asmsub_rename_tac `emit_void MSTORE [dst_addr;value] _ = _` >>
+     qexistsl_tac [`dst_addr`, `value`, `c3`, `s3`] >> fs[] >> metis_tac[]) >>
+  `(store ==> eval_operand region s3 = SOME 0w) /\ fresh_vars_wrt c3 s3` by
+    (drule immutable_execution_frame_operands >> metis_tac[]) >>
   drule_all immutable_transfer_store_frame >> strip_tac >>
   rename1 `immutable_execution_frame c3 s3 st' s4` >>
   qexists_tac `s4` >> conj_tac
-  >- (irule immutable_execution_frame_trans >>
-      qexistsl_tac [`s2`,`c2`] >> simp[] >>
-      irule immutable_execution_frame_trans >> metis_tac[]) >>
-  `immutable_copy_read (store \/ ctor) (a+n2w off) s1 =
-    immutable_copy_read (store \/ ctor) (a+n2w off) s` by
-    (irule immutable_copy_read_cong >> simp[]) >>
+  >- (irule immutable_execution_frame_trans >> metis_tac[]) >>
   gvs[immutable_word_transfer_fields, immutable_mstore_memory_cong]
 QED
 
@@ -603,7 +626,7 @@ Theorem immutable_compile_transfer_suc:
 Proof
   Cases_on `store` >>
   simp[immutable_copy_suc, immutable_store_suc,
-       immutable_transfer_one_def, immutable_copy_one_def, immutable_store_one_def]
+       immutable_transfer_one_def]
 QED
 
 Theorem immutable_compile_transfers_execution:

@@ -122,12 +122,14 @@ QED
 *)
 
 Theorem dse_frame_read_no_clobber:
-  dse_frame_read_opcode inst.inst_opcode /\ ml_is_fixed loc /\
-  loc.ml_size <> SOME 0 /\ ~dse_inst_reads_alias FEMPTY bp sp loc inst ==>
-  ~dse_inst_clobbers bp sp loc inst
+  !dfg read_dfg.
+    dse_frame_read_opcode inst.inst_opcode /\ ml_is_fixed loc /\
+    loc.ml_size <> SOME 0 /\ ~dse_inst_reads_alias read_dfg FEMPTY bp sp loc inst ==>
+    ~dse_inst_clobbers dfg bp sp loc inst
 Proof
-  strip_tac >> Cases_on `inst.inst_opcode = DLOAD`
-  >- (irule dse_dload_no_read_no_clobber >> simp[]) >>
+  rpt gen_tac >> strip_tac >> Cases_on `inst.inst_opcode = DLOAD`
+  >- (irule dse_dload_no_read_no_clobber >> simp[] >>
+      qexists_tac `read_dfg` >> simp[]) >>
   fs[dse_frame_read_opcode_def] >> Cases_on `sp` >>
   gvs[dse_inst_clobbers_def, bp_get_write_location_def,
       is_raw_fmp_opcode_def, write_effects_def, empty_effects_def,
@@ -151,7 +153,8 @@ Proof
   rpt gen_tac >> disch_tac >>
   drule_all dse_pending_at_member >> strip_tac >>
   drule_all dse_pending_at_no_read >> strip_tac >>
-  irule dse_frame_read_no_clobber >> gvs[]
+  irule dse_frame_read_no_clobber >> gvs[] >>
+  qexists_tac `dfg_build_function fn` >> simp[]
 QED
 
 Theorem dse_local_agrees_frame_read_step:

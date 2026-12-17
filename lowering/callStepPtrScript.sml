@@ -272,10 +272,10 @@ Proof
   drule_all call_old_variable_ghost >> simp[]
 QED
 
-Theorem call_ghost_inv_at:
+Theorem call_ghost_inv_at_same_bytes:
   inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
   ghost_inv_at D lo d cenv cx es G tn s /\ es'.scopes = es.scopes /\
-  s'.vs_memory = s.vs_memory /\
+  (!pos len. mem_bytes_at pos len s'.vs_memory = mem_bytes_at pos len s.vs_memory) /\
   (step_taint inst s s' tn).t_mem = tn.t_mem /\
   s'.vs_allocas = s.vs_allocas /\ s'.vs_alloca_next = s.vs_alloca_next /\
   (!p. p <> out ==> lookup_var p s' = lookup_var p s) /\
@@ -292,6 +292,9 @@ Proof
     (ptr_covers (step_prov PG G inst s') (step_taint inst s s' tn) p s' sz <=>
      ptr_covers G tn p s sz)` by
     (rpt strip_tac >> irule call_ptr_covers >> simp[]) >>
+  `!m mem. mem_agree_outside m s'.vs_memory mem <=>
+            mem_agree_outside m s.vs_memory mem` by
+    simp[mem_agree_outside_def] >>
   gvs[ghost_inv_at_def, allocas_from_def] >>
   simp[] >> reverse (rpt conj_tac)
   >- metis_tac[call_old_variable_ghost]
@@ -303,4 +306,22 @@ Proof
   rpt strip_tac >>
   `p <> out` by metis_tac[] >>
   metis_tac[]
+QED
+
+Theorem call_ghost_inv_at:
+  inst.inst_opcode = CALL /\ inst.inst_outputs = [out] /\
+  ghost_inv_at D lo d cenv cx es G tn s /\ es'.scopes = es.scopes /\
+  s'.vs_memory = s.vs_memory /\
+  (step_taint inst s s' tn).t_mem = tn.t_mem /\
+  s'.vs_allocas = s.vs_allocas /\ s'.vs_alloca_next = s.vs_alloca_next /\
+  (!p. p <> out ==> lookup_var p s' = lookup_var p s) /\
+  (!n p sz. FLOOKUP cenv.ce_vars n = SOME (PtrVar (Var p) sz) ==> p <> out) /\
+  (!p sz. cenv.ce_return_buf = SOME (PtrVar (Var p) sz) ==> p <> out) /\
+  (!p sz. cenv.ce_return_pc = SOME (PtrVar (Var p) sz) ==> p <> out) /\
+  (!x. lo <> 0 /\ cenv.ce_imm_alloca = SOME (Var x) ==> x <> out) /\
+  stor_taint_ok_at D (step_taint inst s s' tn) s' ==>
+  ghost_inv_at D lo d cenv cx es' (step_prov PG G inst s')
+    (step_taint inst s s' tn) s'
+Proof
+  strip_tac >> irule call_ghost_inv_at_same_bytes >> metis_tac[]
 QED

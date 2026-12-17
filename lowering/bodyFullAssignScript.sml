@@ -4103,7 +4103,8 @@ Resume body_assign_local_memory_nonempty_full[direct_flat]:
   qpat_x_assum `stv = dtv` SUBST_ALL_TAC >>
   `compile_copy_memory (Var p) (Var xs) (type_memory_size dtv) sB = ((),sb)` by
     (qpat_assum `compile_store_memory _ _ _ _ _ _ = _`
-       (mp_tac o REWRITE_RULE [contextTheory.compile_store_memory_def]) >> simp[]) >>
+       (mp_tac o REWRITE_RULE [contextTheory.compile_store_memory_def]) >>
+     simp[same_memory_layout_def, punnable_reflexive]) >>
   `val_footprint dtv v <= type_memory_size dtv` by simp[val_footprint_le] >>
   irule body_assign_local_memory_flat_copy_effect >>
   asm_rewrite_tac[] >>
@@ -11635,7 +11636,7 @@ Proof
       `compile_copy_memory (Var xd) (Var xs) (type_memory_size stv) sk = ((),sb)` by
         (qpat_assum `compile_store_memory ce (Var xs) (Var xd) _ _ sk = _`
            (mp_tac o REWRITE_RULE[compile_store_memory_def]) >>
-         asm_rewrite_tac[]) >>
+         asm_simp_tac (srw_ss()) [same_memory_layout_def, punnable_reflexive]) >>
       mp_tac (Q.INST [`xd` |-> `xd`,`xs` |-> `xs`,`n` |-> `type_memory_size stv`,
                      `tv` |-> `stv`,`sa` |-> `sk`,`s` |-> `q`,`sw` |-> `w`,`dw` |-> `n2w b`,
                      `tn` |-> `tnq`,`G` |-> `Gq`] bodyFullMemoryCopyTheory.body_full_memory_copy_frame_path) >>
@@ -17712,6 +17713,7 @@ Resume body_assign_other_snapshot_memory_write_full[zero_width]:
     (qpat_x_assum `compile_assign_value cenv (Var xd) LocMemory (Var xs) F (SOME LocMemory) _ _ _ su = _`
        mp_tac >> Cases_on `compile_alloc_buffer 0 su` >>
      simp[compile_assign_value_def, contextTheory.compile_store_memory_def,
+       same_memory_layout_def, punnable_reflexive,
        contextPropsTheory.compile_copy_memory_zero, comp_bind_def, comp_return_def,
        comp_ignore_bind_def]) >>
   `0 < dimword (:256)` by simp[] >>
@@ -18547,7 +18549,7 @@ Resume body_assign_other_saved_unstaged_memory_write_full[destination_coverage]:
        stmt_state_rel H ctx func cenv cx ff t /\ ghost_inv_at (DF H) lo d cenv cx ff Gf tf t)`
   >- suspend "land_write" >>
   Cases_on `~is_bytestring_type ty /\
-    ~(ty = lowered_value_type cenv e \/ tuple_memory_layout_eq ty (lowered_value_type cenv e))`
+    ~same_memory_layout cenv (lowered_value_type cenv e) ty`
   >- (`compile_store_memory_typed cenv (FST r) ty op (lowered_value_type cenv e) sc = ((),sf)` by
         (qpat_assum `compile_assign_value _ _ LocMemory _ F _ _ _ _ _ = _`
            (mp_tac o REWRITE_RULE [compile_assign_value_def]) >>
@@ -18714,32 +18716,20 @@ Resume body_assign_other_saved_unstaged_memory_write_full[effect_land]:
 QED
 
 Resume body_assign_other_saved_unstaged_memory_write_full[direct_memory]:
-  `ty = lowered_value_type cenv e \/ tuple_memory_layout_eq ty (lowered_value_type cenv e)` by fs[] >>
-  `type_memory_size dtv = type_memory_size stv` by
-    (Cases_on `ty = lowered_value_type cenv e` >- metis_tac[SOME_11] >>
-     `tuple_memory_layout_eq ty (lowered_value_type cenv e)` by fs[] >>
-     metis_tac[memoryLayoutDefsTheory.tuple_memory_layout_eq_bytes]) >>
+  `same_memory_layout cenv (lowered_value_type cenv e) ty` by fs[] >>
+  `type_memory_size dtv = type_memory_size stv` by fs[same_memory_layout_def] >>
   `compile_copy_memory (Var xd) (Var xs) (type_memory_size dtv) sc = ((),sf)` by
     (qpat_assum `compile_assign_value _ _ LocMemory _ F _ _ _ _ _ = _`
        (mp_tac o REWRITE_RULE [compile_assign_value_def]) >>
      simp[compile_store_memory_def]) >>
   `!mem. mem_agree_outside tnz.t_mem z.vs_memory mem ==>
       val_in_memory dtv v (w2n sw) mem` by
-    (Cases_on `ty = lowered_value_type cenv e`
-     >- metis_tac[SOME_11] >>
-     `tuple_memory_layout_eq ty (lowered_value_type cenv e)` by metis_tac[] >>
-     `punnable cenv (lowered_value_type cenv e) ty` by
-       (drule exprSimIfExpCompatTheory.tuple_memory_layout_eq_same_layout >>
-        simp[same_memory_layout_def]) >>
-     `arg_type_fits (lowered_value_type cenv e) ty` by
-       (qpat_assum `type_widens_to (get_tenv cx) (lowered_value_type cenv e) ty` mp_tac >>
-        qpat_assum `ty <> lowered_value_type cenv e` mp_tac >>
-        POP_ASSUM_LIST kall_tac >> rewrite_tac[type_widens_to_def] >> metis_tac[]) >>
-     rpt strip_tac >>
-     drule_then (mp_tac o CONJUNCT1) exprSimLayoutTransportTheory.compatible_layout_memory >>
-     disch_then drule_all >>
-     disch_then (qspecl_then [`v`,`w2n sw`,`mem`] (irule o iffLR)) >>
-     first_x_assum (drule_then ACCEPT_TAC)) >>
+    (rpt strip_tac >>
+     qpat_assum `!mem. mem_agree_outside tnz.t_mem z.vs_memory mem ==> _`
+       (drule_then assume_tac) >>
+     qpat_assum `type_memory_size dtv = type_memory_size stv`
+       (assume_tac o SYM) >>
+     drule_all_then ACCEPT_TAC widening_equal_size_val_in_memory) >>
   `val_wf dtv v` by simp[cj 1 value_has_type_val_wf] >>
   `val_footprint dtv v <= type_memory_size dtv` by simp[exprSimPropsTheory.val_footprint_le] >>
   `w2n sw + type_memory_size dtv < dimword(:256) /\
@@ -18768,7 +18758,8 @@ Resume body_assign_other_saved_unstaged_memory_write_full[typed_memory]:
   drule_then (map_every assume_tac o CONJUNCTS)
     internalReturnMemoryMemTheory.expr_sim_inv_mods_memory_layout >>
   `expr_val_at cenv cx (lowered_value_type cenv e) sa sc ee v op z` by fs[expr_post_def] >>
-  `lowered_value_type cenv e <> ty` by (CCONTR_TAC >> fs[]) >>
+  `lowered_value_type cenv e <> ty` by
+    (CCONTR_TAC >> fs[same_memory_layout_def, punnable_reflexive]) >>
   `vv_location vv <> SOME LocMemory ==>
     w2n sw + type_memory_size stv <= w2n dw \/
     w2n dw + type_memory_size dtv <= w2n sw` by

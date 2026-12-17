@@ -72,20 +72,10 @@ Resume nonbytes_expr_val_at_memory_window_separation[same_path_root]:
     (qpat_x_assum `local_region _ _ _ dest b' sz` mp_tac >>
      simp[local_region_def] >> metis_tac[]) >>
   gvs[local_path_at_def] >>
-  `layout_height stv = layout_height dtv` by
-    (irule (cj 1 arg_type_fits_layout_height) >>
-     qexistsl_tac [`sty`, `get_tenv cx`, `dty`] >>
-     gvs[vyperTypeSystemTheory.type_widens_to_def]) >>
-  `layout_height src = layout_height stv` by metis_tac[evaluated_memory_layout_height] >>
-  `type_memory_size src = type_memory_size stv` by metis_tac[evaluated_memory_layout_size] >>
-  `evaluated_type_fits stv dtv` by
-    (gvs[vyperTypeSystemTheory.type_widens_to_def] >> metis_tac[arg_type_fits_evaluated]) >>
-  `src <> dtv` by
-    metis_tac[evaluated_type_fits_antisym, type_widens_to_evaluate_equal] >>
-  `layout_height src = layout_height dtv` by simp[] >>
-  mp_tac (Q.SPECL [`path'`, `entry.type`, `path`, `w2n (sw:bytes32) - w2n (b'':bytes32)`,
-                  `src`, `k`, `dtv`] mem_path_equal_height_windows) >>
-  simp[] >> decide_tac
+  `w2n sw - w2n b'' + type_memory_size stv <= k \/
+   k + type_memory_size dtv <= w2n sw - w2n b''` by
+    (irule widening_mem_path_windows >> metis_tac[]) >>
+  decide_tac
 QED
 
 Finalise nonbytes_expr_val_at_memory_window_separation

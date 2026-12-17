@@ -1795,11 +1795,12 @@ End
 
 Theorem translate_expr_def =
   PURE_REWRITE_RULE
-    [boolTheory.COND_CLAUSES, GSYM translate_expr_api_def,
+    [boolTheory.COND_CLAUSES, boolTheory.LET_THM, GSYM translate_expr_api_def,
      GSYM translate_expr_list_api_def, GSYM translate_kwargs_api_def,
      GSYM translate_origin_expr_api_def, GSYM translate_origin_list_api_def]
     (LIST_CONJ (map (GEN_ALL o Q.INST [`resolve` |-> `F`] o SPEC_ALL)
-      (CONJUNCTS translate_expr_with_policy_def)));
+      (CONJUNCTS translate_expr_with_policy_def)))
+  |> CONV_RULE (DEPTH_CONV BETA_CONV);
 
 
 (* ===== Assignment Target Translation ===== *)

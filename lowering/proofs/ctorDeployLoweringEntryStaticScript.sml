@@ -3,7 +3,7 @@ Ancestors
   loweringStateRelDefs
  ctorDeployLoweringDefs ctorDeployLoweringEntryPrefix ctorDeployLoweringFrame
  exprOpenTerminals exprOpenPrimitives moduleLowering emitHelperProps compileEnv venomInst abiEncoder
- argumentRegistrationOpen
+ argumentRegistrationOpen vyperMisc
 Libs dep_rewrite
 
 Theorem deploy_ctor_clamp_open:
@@ -53,16 +53,13 @@ Theorem deploy_ctor_register_args_open:
  ~block_is_terminated sb
 Proof
  Induct >- simp[compile_register_constructor_args_def, comp_return_def] >>
- PairCases >> rpt gen_tac >>
- Cases_on `FLOOKUP ce.ce_vars h0` >>
- simp[Once compile_register_constructor_args_def] >>
- TRY (rename1 `SOME loc` >> Cases_on `var_location_memory_size loc`) >>
- simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
- rpt (pairarg_tac >> gvs[]) >> strip_tac >>
- imp_res_tac compile_alloc_buffer_open >>
- imp_res_tac deploy_ctor_decode_args_open >>
- qpat_x_assum `!ce off size sa ce' sb. _` 
-   (fn ih => first_assum (mp_then (Pos last) mp_tac ih)) >> simp[]
+ PairCases >> rpt gen_tac >> disch_then strip_assume_tac >>
+ gvs[compile_register_constructor_args_def, option_CASE_rator,
+     AllCaseEqs(), comp_bind_def, comp_return_def] >>
+ rpt (pairarg_tac >> gvs[]) >>
+ last_x_assum irule >>
+ goal_assum (drule_at (Pat `compile_register_constructor_args _ _ _ _ _ = _`)) >>
+ simp[] >> metis_tac[compile_register_abi_arg_open]
 QED
 
 Theorem deploy_ctor_body_entry_static:

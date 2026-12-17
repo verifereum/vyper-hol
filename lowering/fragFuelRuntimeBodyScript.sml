@@ -24,8 +24,8 @@ Theory fragFuelRuntimeBody
 Ancestors
   fragFuel fragFuelStmtBase fragFuelStmtGlue fragFuelContextBase
   fragFuelContext fragFuelAbi fragFuelExprHelpers fragFuelExprCfn
-  moduleLowering stmtLowering compileEnv emitHelper context venomInst
-  finite_map list pred_set option
+  moduleLowering stmtLowering compileEnv emitHelper context venomInst entryLocals
+  fragFuelRuntimeDispatch finite_map list pred_set option alist
 Libs
   fragFuelLib
 
@@ -94,11 +94,18 @@ Proof
   simp[is_terminator_def]
 QED
 
-Theorem fuel_ok_decode_calldata[local]:
-  !cenv args off hi adj Wv E.
-    fuel_ok Wv {} E (compile_decode_args cenv args off CALLDATALOAD hi adj)
+Theorem fuel_ok_compile_register_abi_arg:
+  !ce name prim dyn info sz off load_opc hi adj Wv E.
+    ~is_terminator load_opc /\ load_opc <> PHI /\ load_opc <> INVOKE ==>
+    fuel_ok Wv {} E (compile_register_abi_arg ce name prim dyn info sz off load_opc hi adj)
 Proof
-  rpt gen_tac >> irule fuel_ok_compile_decode_args >> simp[is_terminator_def]
+  rpt gen_tac >> strip_tac >>
+  Cases_on `dyn /\ ~prim` >> Cases_on `load_opc = CALLDATALOAD` >>
+  simp_tac std_ss [compile_register_abi_arg_def, compile_abi_arg_ptr_guard_def, LET_THM] >>
+  gvs[] >>
+  fuel_auto [fuel_ok_return, fuel_ok_emit_op, fuel_ok_emit_void,
+             fuel_ok_compile_alloc_buffer, fuel_ok_compile_abi_decode_to_buf] >>
+  simp[is_terminator_def]
 QED
 
 Theorem fuel_ok_compile_register_positional_args:
@@ -108,12 +115,12 @@ Proof
   Induct >- simp[compile_register_positional_args_def, fuel_ok_return] >>
   PairCases >> rpt gen_tac >>
   PURE_ONCE_REWRITE_TAC [compile_register_positional_args_def] >>
-  Cases_on `FLOOKUP cenv.ce_vars h0` >>
-  simp_tac std_ss [option_case_def] >>
-  TRY (rename1 `FLOOKUP _ _ = SOME loc` >>
-       Cases_on `var_location_memory_size loc` >>
-       simp_tac std_ss [option_case_def]) >>
-  fuel_auto [fuel_ok_return, fuel_ok_compile_alloc_buffer, fuel_ok_decode_calldata]
+  Cases_on `FLOOKUP cenv.ce_vars h0` >> simp_tac std_ss [option_case_def]
+  >- simp[] >>
+  rename1 `FLOOKUP _ _ = SOME loc` >>
+  Cases_on `var_location_memory_size loc` >> simp_tac std_ss [option_case_def]
+  >- simp[] >>
+  fuel_auto [fuel_ok_compile_register_abi_arg] >> simp[is_terminator_def]
 QED
 
 (* The decoded arguments' buffers are allocated by the end. *)
@@ -133,17 +140,15 @@ Proof
   rename1 `FLOOKUP _ _ = SOME loc` >>
   Cases_on `var_location_memory_size loc` >> simp[]
   >- (strip_tac >> first_x_assum drule_all >> simp[]) >>
-  simp[comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> simp[]) >> strip_tac >>
-  rename1 `compile_alloc_buffer _ st = (buf, s1)` >>
-  rename1 `compile_decode_args _ _ _ _ _ _ s1 = (u, s2)` >>
+  simp[comp_bind_def] >> pairarg_tac >> simp[] >> strip_tac >>
+  drule register_abi_arg_allocation >> strip_tac >>
   drule compile_alloc_buffer_var >> strip_tac >>
-  `s1.cs_next_var <= s2.cs_next_var` by
-    metis_tac[fuel_ok_next, fuel_ok_decode_calldata] >>
   first_x_assum drule >> impl_tac
-  >- (match_mp_tac cenv_ptrs_below_update >>
-      qexists_tac `st.cs_next_var` >> rpt conj_tac >> simp[] >>
-      metis_tac[var_below_le]) >>
+  >- (gvs[] >> irule cenv_ptrs_below_update >>
+      conj_tac
+      >- (rpt strip_tac >> irule var_below_le >>
+          qexists_tac `sa.cs_next_var` >> simp[]) >>
+      qexists_tac `st.cs_next_var` >> simp[] >> decide_tac) >>
   simp[]
 QED
 
@@ -210,6 +215,20 @@ fun sq lm lf tac =
 
 val nb_tac = ok_tac >> MATCH_ACCEPT_TAC fuel_ok_new_block
 
+Theorem fuel_okS_compile_external_fn_body:
+  ^hstmts /\ cenv_ptrs_below 0 ce /\ ce.ce_ctor_exit_label = NONE ==>
+  fuel_okS (\st. T) UNIV {} E
+    (compile_external_fn_body (ce,pa,mc,pay,nr,nkey,ut,iv,stmts,rt))
+Proof
+  strip_tac >> PURE_REWRITE_TAC [compile_external_fn_body_def] >>
+  sq `{}` `{}` (ok_tac >> MATCH_ACCEPT_TAC fuel_ok_compile_entry_checks) >>
+  match_mp_tac fuel_okS_mono >>
+  qexistsl_tac [`\st. cenv_ptrs_below st.cs_next_var ce`, `UNIV`, `{}`, `{}`] >>
+  rpt conj_tac
+  >- (match_mp_tac fuel_okS_compile_external_function_body >> simp[]) >>
+  rw[] >> irule cenv_ptrs_below_le >> qexists_tac `0` >> simp[]
+QED
+
 (* Every external function's code starts with the block of its entry
    label. *)
 Theorem fuel_okS_compile_external_fn_bodies:
@@ -228,17 +247,40 @@ Proof
   PURE_ONCE_REWRITE_TAC [compile_external_fn_bodies_def] >>
   sq `{h0}` `set (MAP FST fns)` nb_tac >>
   sq `{}` `set (MAP FST fns)`
-    (ok_tac >> MATCH_ACCEPT_TAC fuel_ok_compile_entry_checks) >>
-  sq `{}` `set (MAP FST fns)`
-    (match_mp_tac fuel_okS_mono >>
-     qexistsl_tac [`\st. cenv_ptrs_below st.cs_next_var h1`,
-                   `UNIV`, `{}`, `{}`] >>
-     rpt conj_tac
-     >- (match_mp_tac fuel_okS_compile_external_function_body >>
-         conj_tac >> first_assum ACCEPT_TAC)
-     >- (rw[] >> irule cenv_ptrs_below_le >> qexists_tac `0` >> simp[]) >>
-     simp[]) >>
+    (match_mp_tac fuel_okS_compile_external_fn_body >> simp[]) >>
   first_assum ACCEPT_TAC
+QED
+
+Theorem fuel_ok_inline_external_entry:
+  ^hstmts /\
+  cenv_ptrs_below 0 (FST pkg) /\ (FST pkg).ce_ctor_exit_label = NONE ==>
+  fuel_ok UNIV {} E (compile_selector_case mid sel lbl (compile_external_fn_body pkg))
+Proof
+  PairCases_on `pkg` >> simp[] >> strip_tac >>
+  irule fuel_ok_mono >> qexistsl_tac [`E`, `{lbl}`, `UNIV`] >> simp[] >>
+  irule fuel_ok_compile_selector_case >>
+  irule fuel_ok_of_okS >> qexists_tac `\st. T` >>
+  simp[fuel_okS_compile_external_fn_body]
+QED
+
+Theorem fuel_ok_compile_linear_fn_checks:
+  ^hstmts ==>
+  !sels mid pkgs E.
+    EVERY (\f. cenv_ptrs_below 0 (FST (SND f)) /\
+               (FST (SND f)).ce_ctor_exit_label = NONE) pkgs ==>
+    fuel_ok UNIV {} E (compile_linear_fn_checks mid sels pkgs)
+Proof
+  strip_tac >> Induct
+  >- simp[compile_linear_fn_checks_def, fuel_ok_return] >>
+  Cases >> rpt gen_tac >> strip_tac >>
+  PURE_ONCE_REWRITE_TAC [compile_linear_fn_checks_def] >>
+  irule fuel_ok_ignore_bind0 >> conj_tac
+  >- (Cases_on `ALOOKUP pkgs r` >> simp[fuel_ok_return] >>
+      irule fuel_ok_inline_external_entry >>
+      drule ALOOKUP_MEM >> strip_tac >>
+      qpat_x_assum `EVERY _ pkgs` (mp_tac o SIMP_RULE std_ss [EVERY_MEM]) >>
+      disch_then (qspec_then `(r,x)` mp_tac) >> simp[]) >>
+  first_x_assum irule >> simp[]
 QED
 
 (* ===== Keyword arguments ===== *)

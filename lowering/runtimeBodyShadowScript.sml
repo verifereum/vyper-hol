@@ -13,7 +13,7 @@ Ancestors
   loweringShapeSource gasShadowRuntimeBodies gasShadowRuntimeOps
   gasShadowModuleOps gasShadowCompileContext gasShadowModuleDefs gasShadowUnitGuards
   nonreentrantEntryPath entryRejectCode entryCompileIntervals entryCodeOwnership
-  runtimeBodyRetainedInterval
+  runtimeBodyRetainedInterval gasShadowRuntimeDispatch
 
 val _ = Parse.hide "body";
 
@@ -37,9 +37,8 @@ Proof
   simp[gas_shadow_external_package_def]
 QED
 
-(* The legacy dispatcher reaches the same registration labels in the real
-   and shadow units.  Match the compilers step by step from the dispatcher,
-   and use entry-prefix retention for the resulting intervals in each unit. *)
+(* Pair each inline dispatch case with the shadow of its preceding cases
+   and retain both resulting body intervals. *)
 Theorem runtime_selected_body_shadow_with_shadow_nr:
   !tops rpolicy unit lbl ce pos mincd pay nr key ut iv fbody rt st cenv sa sl st'
    bindings ctx cx env env' ret.
@@ -93,12 +92,6 @@ Proof
     (MAP (set_external_package_target rpolicy.rpol_target o
       package_external_fn tops T (K global_nonreentrant_slot)) exts)` by
     irule runtime_external_package_labels >>
-  `EVERY (\(lbl,ce,pos,mincd,pay,nr,key,ut,iv,body,rt). jump_label_ok lbl)
-    (pre ++ (lbl,ce,pos,mincd,pay,nr,key,ut,iv,fbody,rt)::post)` by
-    (qpat_assum `rt = _` (fn ret_eq => PURE_REWRITE_TAC [ret_eq]) >>
-     qpat_assum `MAP (set_external_package_target _ o _) _ = _` (fn packs =>
-       qpat_assum `EVERY _ (MAP (set_external_package_target _ o _) _)`
-         (ACCEPT_TAC o PURE_REWRITE_RULE [packs, GSYM APPEND_ASSOC, APPEND]))) >>
   `lowering_policy_ok rpolicy` by
     (qpat_x_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _` mp_tac >>
      rw[run_lowering_def]) >>
@@ -122,28 +115,14 @@ Proof
          internal_fn_descriptors_MAP_package_internal_fn,
          EVERY_MAP, EVERY_MEM] >>
      fs[MEM_MAP, PULL_EXISTS]) >>
-  rule_assum_tac (PURE_REWRITE_RULE [GSYM APPEND_ASSOC, APPEND]) >>
-  qpat_x_assum `(_,_) = fresh_label _ _` (assume_tac o SYM) >>
+  qmatch_asmsub_abbrev_tac `run_lowering sels packs ips fall rpolicy 0 0 [] info "__entry"` >>
   drule_all run_lowering_pinned_body_interval >> strip_tac >>
   drule_all guarded_body_code_from_registration >> strip_tac >> gvs[] >>
   rename1 `compile_stmts cenv NoLoop _ fbody sl = ((),sb)` >>
   `?cenv'. stmts_env cenv NoLoop ret fbody sl = (cenv',sb)` by
-    (irule guarded_body_stmts_env >>
-     metis_tac[]) >>
-  qspec_then `pre` mp_tac gas_shadow_compiles_compile_external_fn_bodies >>
-  rewrite_tac[gas_shadow_compiles_def] >>
-  disch_then (qspecl_then [`dispatch_st`, `dispatch_st`] mp_tac) >>
-  simp[gas_shadow_state_refl] >>
-  Cases_on `compile_external_fn_bodies (MAP gas_shadow_external_package pre) dispatch_st` >>
-  rename1 `_ = (z,shadow_opened)` >> simp[] >> strip_tac >> gvs[] >>
-  `gas_shadow_state checks (SND (new_block lbl shadow_opened))` by
-    (mp_tac (Q.INST [`label` |-> `lbl`] gas_shadow_compiles_new_block) >>
-     rewrite_tac[gas_shadow_compiles_def] >>
-     disch_then (qspecl_then [`opened`, `shadow_opened`] mp_tac) >> simp[]) >>
-  Cases_on `new_block lbl shadow_opened` >>
-  rename1 `_ = (oldbb,shadow_checks)` >> gvs[] >>
-  `oldbb = shadow_opened.cs_current_bb` by
-    (qpat_x_assum `new_block lbl shadow_opened = _` mp_tac >> simp[new_block_def]) >>
+    (irule guarded_body_stmts_env >> metis_tac[]) >>
+  drule gas_shadow_linear_selected_open >>
+  simp[gas_shadow_external_package_def] >> strip_tac >>
   `gas_shadow_state st (SND (compile_entry_checks mincd pay shadow_checks))` by
     (mp_tac (Q.INST [`min_cds` |-> `mincd`, `payable` |-> `pay`] gas_shadow_compiles_compile_entry_checks) >>
      rewrite_tac[gas_shadow_compiles_def] >>
@@ -182,7 +161,6 @@ Proof
     (drule_then (mp_tac o SPEC_ALL) o Q.SPECL [`sl`, `shadow_sl`] o REWRITE_RULE [gas_shadow_compiles_env_def])
     (Q.INST [`sd` |-> `T`] gas_shadow_stmts_env_env) >>
   simp[] >> strip_tac >> gvs[] >>
-  qmatch_asmsub_abbrev_tac `run_lowering sels packs ips fall rpolicy 0 0 [] info "__entry"` >>
   `OPTREL gas_shadow_unit (SOME unit)
     (run_lowering sels (MAP gas_shadow_external_package packs)
       (MAP gas_shadow_internal_package ips)
@@ -201,11 +179,6 @@ Proof
     ALL_DISTINCT (MAP FST (internal_fn_descriptors (MAP gas_shadow_internal_package ips)))` by
     simp[] >>
   qpat_x_assum `run_lowering sels packs ips fall _ _ _ _ _ _ = _` kall_tac >>
-  qpat_x_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = SOME shadow_unit` mp_tac >>
-  simp_tac (srw_ss()) [Abbr `packs`, MAP_APPEND, gas_shadow_external_package_def] >>
-  strip_tac >>
-  qpat_x_assum `(_,_) = fresh_label _ _` (assume_tac o SYM) >>
-  rule_assum_tac (PURE_REWRITE_RULE [MAP_APPEND, MAP, gas_shadow_external_package_def]) >>
   drule_all run_lowering_pinned_body_interval >> strip_tac >>
   `stmts_env (gas_shadow_env T cenv) NoLoop ret (MAP gas_shadow_stmt fbody) =
    stmts_env (gas_shadow_env T cenv) NoLoop
@@ -240,7 +213,6 @@ Proof
        fs[GSYM EVERY_NOT_EXISTS] >>
      qpat_x_assum `~EXISTS external_has_defaults exts` mp_tac >>
      qpat_assum `classify_functions tops = _` mp_tac >>
-     qpat_assum `MAP (set_external_package_target _ o _) _ = _` mp_tac >>
      qpat_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = SOME shadow_unit` mp_tac >>
      rpt (qpat_x_assum `Abbrev _` mp_tac) >>
      rpt (pop_assum kall_tac) >> rpt strip_tac >>
@@ -332,31 +304,14 @@ Proof
                 `shadow_sa`, `shadow_sb`] >> simp[]
 QED
 
-(* The fallback's payable check is compile_entry_checks at the minimum
-   calldata size 4, where the size check is skipped. *)
-Theorem compile_fallback_body_entry_checks[local]:
-  compile_entry_checks 4 pay s = ((),st) ==>
-  compile_fallback_body cenv pay nr key ut iv body rt s =
-    compile_guarded_body cenv nr key ut iv body rt st
-Proof
-  Cases_on `pay` >>
-  simp[compile_fallback_body_def, compile_entry_checks_def,
-       comp_ignore_bind_def, comp_bind_def, comp_return_def] >>
-  rpt (pairarg_tac >> gvs[])
-QED
-
-(* run_lowering_pinned_body_interval for the fallback, compiled at the
-   fallback label after every external package's body. *)
+(* Retain the fallback body after the inline cases and its payable check. *)
 Theorem run_lowering_fallback_body_interval[local]:
   run_lowering sels packs ints (SOME (ce,pay,nr,key,ut,iv,body,rt)) rp
     buckets metadata dense info "__entry" = SOME unit /\
   EVERY (\(lbl,ce,pos,mincd,pay,nr,key,ut,iv,body,rt). jump_label_ok lbl) packs /\
   EVERY (\d. internal_label_ok (FST d)) (internal_fn_descriptors ints) /\
-  fresh_label "fallback" (initial_compile_state "__entry") = (fl,ls) /\
-  compile_selector_dispatch_linear (MAP (\(sel,lbl,z). (sel,lbl)) sels)
-    fl ls = ((),ds) /\
-  compile_external_fn_bodies packs ds = ((),opened) /\
-  new_block fl opened = (opened.cs_current_bb,checks) /\
+  linear_runtime_dispatch_prefix fl ls mid ds /\
+  linear_runtime_fallback_open (MAP (\(sel,l,z). (sel,l)) sels) packs fl mid ds checks /\
   compile_entry_checks 4 pay checks = ((),st) /\
   compile_guarded_body ce nr key ut iv body rt st = ((),st') ==>
   ?func.
@@ -365,11 +320,10 @@ Theorem run_lowering_fallback_body_interval[local]:
     fn_has_code st st' func
 Proof
   strip_tac >> drule_all run_lowering_entry_coverage >> strip_tac >>
-  drule runtime_external_internal_phase_split >> strip_tac >>
-  gvs[compile_internal_fn_bodies_def, comp_return_def] >>
-  drule_then (fn split => rule_assum_tac (REWRITE_RULE [split]))
-    compile_fallback_body_entry_checks >>
-  gvs[] >> irule fn_has_code_endpoint_coverage >> simp[]
+  drule_all run_lowering_fallback_interval_code >> strip_tac >>
+  fs[linear_runtime_dispatch_prefix_def, linear_runtime_fallback_open_def] >>
+  qpat_x_assum `(_,_) = fresh_label _ _` (assume_tac o SYM) >>
+  gvs[]
 QED
 
 (* runtime_selected_body_shadow for the __default__ fallback: no
@@ -450,42 +404,19 @@ Proof
     (gvs[GSYM MAP_MAP_o, internal_fn_descriptors_set_internal_package_target,
          internal_fn_descriptors_MAP_package_internal_fn, EVERY_MAP, EVERY_MEM] >>
      fs[MEM_MAP, PULL_EXISTS]) >>
-  `fresh_label "fallback" (initial_compile_state "__entry") =
-     (fallback_lbl,label_st)` by simp[] >>
   qmatch_asmsub_abbrev_tac
     `run_lowering sels packs ips fall rpolicy 0 0 [] info "__entry"` >>
   `fall = SOME (ce,pay,nr,key,ut,iv,fbody,if ret = NoneT then NONE else SOME ret)` by
     gvs[Abbr `fall`] >>
   qpat_x_assum `Abbrev (fall = _)` kall_tac >> gvs[] >>
-  mp_tac (Q.INST
-    [`ints` |-> `ips`, `rp` |-> `rpolicy`, `body` |-> `fbody`,
-     `rt` |-> `if ret = NoneT then NONE else SOME ret`, `nr` |-> `nr`,
-     `buckets` |-> `0`, `metadata` |-> `0`, `dense` |-> `[]`,
-     `fl` |-> `fallback_lbl`, `ls` |-> `label_st`, `ds` |-> `dispatch_st`]
-    run_lowering_fallback_body_interval) >>
-  (impl_tac >- simp[]) >> strip_tac >>
+  drule_all run_lowering_fallback_body_interval >> strip_tac >>
   drule_all guarded_body_code_from_registration >> strip_tac >> gvs[] >>
   rename1 `compile_stmts ce NoLoop _ fbody sl = ((),sb)` >>
   `?cenv'. stmts_env ce NoLoop ret fbody sl = (cenv',sb)` by
     (irule guarded_body_stmts_env >> metis_tac[]) >>
   `fn_has_code sl sb func /\ fn_has_code sb st' func` by
     metis_tac[fn_has_code_split] >>
-  qspec_then `packs` mp_tac gas_shadow_compiles_compile_external_fn_bodies >>
-  rewrite_tac[gas_shadow_compiles_def] >>
-  disch_then (qspecl_then [`dispatch_st`, `dispatch_st`] mp_tac) >>
-  simp[gas_shadow_state_refl] >>
-  Cases_on `compile_external_fn_bodies (MAP gas_shadow_external_package packs)
-    dispatch_st` >>
-  rename1 `_ = (z,shadow_opened)` >> simp[] >> strip_tac >> gvs[] >>
-  `gas_shadow_state checks (SND (new_block fallback_lbl shadow_opened))` by
-    (mp_tac (Q.INST [`label` |-> `fallback_lbl`] gas_shadow_compiles_new_block) >>
-     rewrite_tac[gas_shadow_compiles_def] >>
-     disch_then (qspecl_then [`opened`, `shadow_opened`] mp_tac) >> simp[]) >>
-  Cases_on `new_block fallback_lbl shadow_opened` >>
-  rename1 `_ = (oldbb,shadow_checks)` >> gvs[] >>
-  `oldbb = shadow_opened.cs_current_bb` by
-    (qpat_x_assum `new_block fallback_lbl shadow_opened = _` mp_tac >>
-     simp[new_block_def]) >>
+  drule gas_shadow_linear_fallback_open >> strip_tac >>
   `gas_shadow_state st (SND (compile_entry_checks 4 pay shadow_checks))` by
     (mp_tac (Q.INST [`min_cds` |-> `4`, `payable` |-> `pay`]
        gas_shadow_compiles_compile_entry_checks) >>
@@ -548,11 +479,10 @@ Proof
      `ints` |-> `MAP gas_shadow_internal_package ips`,
      `rp` |-> `rpolicy`, `unit` |-> `shadow_unit`,
      `body` |-> `MAP gas_shadow_stmt fbody`,
-     `rt` |-> `if ret = NoneT then NONE else SOME ret`, `nr` |-> `nr`,
+     `rt` |-> `if ret = NoneT then NONE else SOME ret`,
      `buckets` |-> `0`, `metadata` |-> `0`, `dense` |-> `[]`,
-     `fl` |-> `fallback_lbl`, `ls` |-> `label_st`, `ds` |-> `dispatch_st`,
-     `opened` |-> `shadow_opened`, `checks` |-> `shadow_checks`,
-     `ce` |-> `gas_shadow_env T ce`,
+     `fl` |-> `fallback`, `ls` |-> `label_st`, `ds` |-> `dispatch_st`,
+     `checks` |-> `shadow_checks`, `ce` |-> `gas_shadow_env T ce`,
      `st` |-> `shadow_st`, `st'` |-> `shadow_end`]
     run_lowering_fallback_body_interval) >>
   (impl_tac >- simp[]) >> strip_tac >>

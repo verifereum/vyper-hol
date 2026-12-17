@@ -2403,7 +2403,8 @@ Resume immutable_target_subscript_sim_full[tail]:
   qpat_x_assum `ptv = ArrayTV etv bd` SUBST_ALL_TAC >>
   `value_has_type (ArrayTV etv bd) a` by
     (drule_all_then mp_tac immutable_path_value_type >> simp[]) >>
-  Cases_on `a` >> gvs[value_has_type_def] >>
+  qpat_x_assum `value_has_type (ArrayTV etv bd) a` mp_tac >>
+  Cases_on `a` >> simp[NoAsms, value_has_type_def] >> strip_tac >>
   rename1 `evaluate_subscripts itv current path = INL (ArrayV av)` >>
   `type_memory_bytes cenv et = type_memory_size etv` by
     (mp_tac (Q.INST [`es` |-> `mid2`, `ty` |-> `et`, `rt` |-> `etv`]
@@ -2493,7 +2494,12 @@ Resume immutable_target_subscript_sim_full[tail_post]:
        cenv cx s0 tn0 t2 tn2` by
       (irule target_subscript_ctor_immutable_kept >>
        qexistsl_tac [`t1`,`tn1`] >> simp[]) >>
-    fs[ctor_immutable_kept_def] >> metis_tac[]) >>
+    qmatch_goalsub_rename_tac `ctor_immutable_kept lo _ cenv cx s0 tn0 st tn` >>
+    qpat_assum `st.vs_memory = t2.vs_memory` (fn memory =>
+      qpat_assum `tn.t_mem = tn2.t_mem` (fn taint =>
+        PURE_REWRITE_TAC [ctor_immutable_kept_def, memory, taint])) >>
+    qpat_assum `ctor_immutable_kept lo _ cenv cx s0 tn0 t2 tn2`
+      (ACCEPT_TAC o PURE_REWRITE_RULE [ctor_immutable_kept_def])) >>
   rpt gen_tac >> strip_tac >>
   qpat_assum `?xs. !tail. _ = (_, ee with gas_obs := tail)`
     (qx_choose_then `xs` assume_tac) >>

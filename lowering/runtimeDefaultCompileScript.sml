@@ -140,14 +140,6 @@ Proof
   rpt (pairarg_tac >> fs[])
 QED
 
-Theorem runtime_default_store_vars[local]:
-  compile_store_memory (ce with ce_vars := vars) src dst dst_ty src_ty =
-  compile_store_memory ce src dst dst_ty src_ty
-Proof
-  simp[compile_store_memory_def, runtime_default_typed_copy_vars,
-       runtime_default_value_size]
-QED
-
 Theorem runtime_default_memory_layout_vars[local]:
   same_memory_layout (ce with ce_vars := vars) arm ty =
   same_memory_layout ce arm ty
@@ -159,6 +151,14 @@ Proof
      rpt conj_tac >> rpt gen_tac >> TRY (DISCH_THEN (MAP_EVERY ASSUME_TAC o CONJUNCTS)) >>
      once_rewrite_tac[punnable_def] >> fs[runtime_default_value_size]) >>
   simp[same_memory_layout_def, runtime_default_value_size]
+QED
+
+Theorem runtime_default_store_vars[local]:
+  compile_store_memory (ce with ce_vars := vars) src dst dst_ty src_ty =
+  compile_store_memory ce src dst dst_ty src_ty
+Proof
+  simp[compile_store_memory_def, runtime_default_typed_copy_vars,
+       runtime_default_value_size, runtime_default_memory_layout_vars]
 QED
 
 Theorem runtime_default_ifexp_arm_vars[local]:

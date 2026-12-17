@@ -1855,9 +1855,9 @@ Proof
   Induct >> rpt gen_tac >>
   simp[contextTheory.compile_imm_copy_to_memory_def, ci_mono_comp_return] >>
   irule ci_mono_bind >> simp[ci_mono_compile_lit_byte_offset] >>
+  rpt gen_tac >> irule ci_mono_bind >> simp[ci_mono_compile_lit_byte_offset] >>
   rpt gen_tac >> irule ci_mono_bind >>
   simp[GSYM contextTheory.compile_ptr_load_def, ci_mono_compile_ptr_load] >>
-  rpt gen_tac >> irule ci_mono_bind >> simp[ci_mono_compile_lit_byte_offset] >>
   rpt gen_tac >> irule ci_mono_ignore_bind >> simp[ci_mono_emit_void]
 QED
 
@@ -4174,6 +4174,14 @@ Proof
   irule ci_mono_compile_create_call >> simp[]
 QED
 
+Theorem ci_mono_compile_send[local]:
+  ∀addr value gas sa. ci_mono sa (SND (compile_send addr value gas sa))
+Proof
+  rw[compile_send_def] >>
+  ci_mono_chain_tac
+    [ci_mono_compile_alloc_buffer, ci_mono_emit_op, ci_mono_emit_void]
+QED
+
 (* Send's optional gas operand is lowered after the address and value. *)
 Theorem ci_mono_compile_send_call[local]:
   ∀cfn cenv ret_ty ty has_gas args default_ret sa.
@@ -4192,8 +4200,7 @@ Proof
   `gas_es = [] ∨ ∃gas_e. gas_es = [gas_e]` by
     (Cases_on `has_gas` >> gvs[listTheory.LENGTH_EQ_NUM_compute]) >>
   pop_assum strip_assume_tac >> gvs[] >>
-  irule ci_mono_trans >> irule_at (Pos last) ci_mono_emit_void >>
-  irule ci_mono_trans >> irule_at (Pos last) ci_mono_emit_op >>
+  irule ci_mono_trans >> irule_at (Pos last) ci_mono_compile_send >>
   irule ci_mono_trans >> irule_at (Pos last) ci_mono_lower_value_cfn >>
   (conj_tac >- simp[]) >>
   TRY (irule ci_mono_lower_value_cfn >> simp[] >> NO_TAC) >>

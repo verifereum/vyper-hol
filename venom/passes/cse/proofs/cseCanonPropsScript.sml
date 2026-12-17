@@ -1,5 +1,6 @@
 Theory cseCanonProps
-Ancestors cseDefs availExprDefs availExprProofs
+Ancestors cseDefs availExprDefs availExprProofs availOverwriteProofs
+          dfOverwriteProofs
           dfAnalyzeDefs dfAnalyzeProofs dfAnalyzeProps
           worklistWfProofs worklistProps cfgAnalysisProps venomExecProofs
           analysisSimProofsBase analysisSimProps
@@ -450,7 +451,7 @@ Theorem cse_process_boundary_rank:
  (cse_boundary_rank U (df_boundary NONE st))
 Proof
  rpt gen_tac >> strip_tac >>
- gvs[df_process_block_def, LET_THM] >> pairarg_tac >> gvs[] >>
+ gvs[dfAnalyzeProofsTheory.df_process_block_accumulating, LET_THM] >> pairarg_tac >> gvs[] >>
  IF_CASES_TAC >> gvs[] >>
  simp[cse_boundary_update_function] >>
  irule cse_boundary_rank_meet >> simp[]
@@ -512,18 +513,32 @@ Proof
  simp[cfg_edge_symmetry_uncond, cse_avail_meet_opt_absorb]
 QED
 
-Theorem cse_avail_analyze_fixpoint:
- !fn. wf_function fn ==>
- is_fixpoint
-   (df_process_block Forward NONE avail_meet_opt avail_transfer_opt
-     avail_edge_transfer (dfg_build_function fn)
-     (OPTION_MAP (\lbl. (lbl, SOME avail_empty)) (fn_entry_label fn))
-     (cfg_analyze fn) fn.fn_blocks)
-   (cfg_analyze fn).cfg_dfs_pre (avail_analyze fn)
+Theorem cse_avail_analysis_points[local]:
+ wf_function fn /\ MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
+ lookup_block lbl fn.fn_blocks = SOME bb ==>
+ df_at NONE (avail_analyze fn) lbl 0 =
+   SOME (avail_input fn (avail_analyze fn) lbl) /\
+ (!i. i < LENGTH bb.bb_instructions ==>
+  df_at NONE (avail_analyze fn) lbl (SUC i) =
+  avail_transfer_opt (dfg_build_function fn) (EL i bb.bb_instructions)
+    (df_at NONE (avail_analyze fn) lbl i)) /\
+ df_at NONE (avail_analyze fn) lbl (LENGTH bb.bb_instructions) =
+ FST (df_fold_block Forward (avail_transfer_opt (dfg_build_function fn)) lbl
+   bb.bb_instructions (SOME (avail_input fn (avail_analyze fn) lbl)))
 Proof
- rpt strip_tac >> simp[avail_analyze_def, df_analyze_def] >>
- irule is_fixpoint_populate >>
- irule (SRULE [LET_THM] cse_boundary_result_fixpoint) >> simp[]
+ strip_tac >>
+ mp_tac (Q.INST
+   [`iteration` |-> `<| di_missing_neighbor := SOME (SOME avail_empty);
+                        di_overwrite := T; di_entry_only := T |>`,
+    `bottom` |-> `NONE`, `join` |-> `avail_meet_opt`,
+    `transfer` |-> `avail_transfer_opt`, `edge_transfer` |-> `avail_edge_transfer`,
+    `ctx` |-> `dfg_build_function fn`,
+    `entry` |-> `OPTION_MAP (λl. (l,SOME avail_empty)) (fn_entry_label fn)`,
+    `result` |-> `avail_analyze fn`,
+    `joined` |-> `SOME (avail_input fn (avail_analyze fn) lbl)`]
+   (Q.INST_TYPE [`:'a` |-> `:avail_exprs option`, `:'b` |-> `:dfg_analysis`]
+      df_analyze_with_forward_points)) >>
+ simp[GSYM (SRULE [LET_THM] avail_analyze_def), avail_joined_with_entry]
 QED
 
 Theorem cse_avail_at_intra:
@@ -535,9 +550,8 @@ Theorem cse_avail_at_intra:
  avail_transfer_opt (dfg_build_function fn) (EL idx bb.bb_instructions)
    (df_at NONE (avail_analyze fn) lbl idx)
 Proof
- rpt strip_tac >> simp_tac bool_ss [avail_analyze_def, LET_THM] >>
- irule (SRULE [LET_THM] (Q.SPEC `Forward` df_at_intra_transfer)) >>
- simp[GSYM (SRULE [LET_THM] avail_analyze_def), cse_avail_analyze_fixpoint]
+ rpt strip_tac >> drule_all cse_avail_analysis_points >>
+ simp[arithmeticTheory.LESS_EQ]
 QED
 
 Theorem cse_avail_at_entry:
@@ -545,27 +559,27 @@ Theorem cse_avail_at_entry:
  wf_function fn /\ MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
  lookup_block lbl fn.fn_blocks = SOME bb ==>
  df_at NONE (avail_analyze fn) lbl 0 =
- df_joined_val Forward NONE avail_meet_opt avail_edge_transfer
-   (dfg_build_function fn)
-   (OPTION_MAP (\l. (l, SOME avail_empty)) (fn_entry_label fn))
-   (cfg_analyze fn) (avail_analyze fn) lbl
+ SOME (avail_input fn (avail_analyze fn) lbl)
 Proof
- rpt strip_tac >> simp_tac bool_ss [avail_analyze_def, LET_THM] >>
- irule (SRULE [LET_THM] (Q.SPEC `Forward` df_at_inter_transfer)) >>
- simp[GSYM (SRULE [LET_THM] avail_analyze_def), cse_avail_analyze_fixpoint]
+ rpt strip_tac >> drule_all cse_avail_analysis_points >> simp[]
 QED
 
-Theorem cse_avail_boundary_absorb:
- !fn lbl bb.
+Theorem cse_avail_boundary_at_exit[local]:
  wf_function fn /\ MEM lbl (cfg_analyze fn).cfg_dfs_pre /\
  lookup_block lbl fn.fn_blocks = SOME bb ==>
  df_boundary NONE (avail_analyze fn) lbl =
- avail_meet_opt (df_boundary NONE (avail_analyze fn) lbl)
-   (df_at NONE (avail_analyze fn) lbl (LENGTH bb.bb_instructions))
+ df_at NONE (avail_analyze fn) lbl (LENGTH bb.bb_instructions)
 Proof
- rpt strip_tac >> simp_tac bool_ss [avail_analyze_def, LET_THM] >>
- irule (SRULE [LET_THM] (Q.SPEC `Forward` df_boundary_fixpoint)) >>
- simp[GSYM (SRULE [LET_THM] avail_analyze_def), cse_avail_analyze_fixpoint]
+ strip_tac >> drule_all cse_avail_analysis_points >> strip_tac >>
+ `avail_overwrite_process fn lbl (avail_analyze fn) = avail_analyze fn` by
+   metis_tac[avail_analyze_overwrite_fixpoint, worklistDefsTheory.is_fixpoint_def] >>
+ `df_boundary NONE (avail_overwrite_process fn lbl (avail_analyze fn)) lbl =
+   FST (df_fold_block Forward (avail_transfer_opt (dfg_build_function fn)) lbl
+     bb.bb_instructions (SOME (avail_input fn (avail_analyze fn) lbl)))` by
+   (qpat_x_assum `avail_overwrite_process _ _ _ = _` kall_tac >>
+    simp[avail_overwrite_process_def, df_process_overwrite_boundary,
+         avail_joined_with_entry]) >>
+ metis_tac[]
 QED
 
 (* A materialized operand of meet bounds all members of its result. *)
@@ -611,38 +625,24 @@ Proof
  metis_tac[]
 QED
 
-Theorem cse_avail_joined_predecessor:
- !d entry cfg st lbl pred a.
- MEM pred (cfg_preds_of cfg lbl) /\ df_boundary NONE st pred = SOME a ==>
- ?b. df_joined_val Forward NONE avail_meet_opt avail_edge_transfer d
-       (OPTION_MAP (\l. (l,SOME avail_empty)) entry) cfg st lbl = SOME b /\
- (!e src. (?xs. FLOOKUP b e = SOME xs /\ MEM src xs) ==>
-          ?xs. FLOOKUP a e = SOME xs /\ MEM src xs)
+Theorem cse_avail_input_predecessor[local]:
+ MEM pred (cfg_preds_of (cfg_analyze fn) lbl) /\
+ df_boundary NONE st pred = SOME a /\
+ FLOOKUP (avail_input fn st lbl) e = SOME xs /\ MEM src xs ==>
+ ?ys. FLOOKUP a e = SOME ys /\ MEM src ys
 Proof
- rpt strip_tac >>
- `MEM (SOME a) (MAP (\p. df_boundary NONE st p) (cfg_preds_of cfg lbl))`
-   by (simp[listTheory.MEM_MAP] >> metis_tac[]) >>
+ strip_tac >>
+ Cases_on `fn_entry_label fn = SOME lbl` >-
+   fs[avail_input_def, avail_empty_def] >>
+ `MEM (SOME a)
+      (MAP (λp. SOME (avail_unwrap (df_boundary NONE st p)))
+           (cfg_preds_of (cfg_analyze fn) lbl))` by
+   (simp[listTheory.MEM_MAP] >> qexists_tac `pred` >>
+    simp[avail_unwrap_def]) >>
  drule cse_avail_fold_member >> strip_tac >>
- simp[df_joined_val_def, avail_edge_transfer_def] >>
- qmatch_goalsub_abbrev_tac `case vals of [] => NONE | _ => _` >>
- `vals <> []` by (strip_tac >> gvs[Abbr `vals`]) >>
- Cases_on `vals` >> gvs[] >>
- Cases_on `entry` >> simp[] >> IF_CASES_TAC >> gvs[] >>
- qspecl_then [`SOME avail_empty`, `b`] strip_assume_tac
-   cse_avail_meet_some_right >> metis_tac[]
-QED
-
-Theorem cse_avail_joined_entry_empty[local]:
- !d cfg st lbl.
- ?a. df_joined_val Forward NONE avail_meet_opt avail_edge_transfer d
-       (SOME (lbl,SOME avail_empty)) cfg st lbl = SOME a /\
- (!e src. ~(?xs. FLOOKUP a e = SOME xs /\ MEM src xs))
-Proof
- rpt gen_tac >> simp[df_joined_val_def] >>
- qmatch_goalsub_abbrev_tac `avail_meet_opt (SOME avail_empty) v` >>
- qspecl_then [`avail_empty`, `v`] strip_assume_tac cse_avail_meet_some_left >>
- qexists_tac `b` >> simp[] >>
- gvs[avail_empty_def, finite_mapTheory.FLOOKUP_DEF] >> metis_tac[]
+ Cases_on `cfg_preds_of (cfg_analyze fn) lbl` >>
+ gvs[avail_input_def, avail_meet_opt_def, avail_meet_fold] >>
+ metis_tac[]
 QED
 
 Theorem cse_avail_entry_empty:
@@ -652,10 +652,8 @@ Theorem cse_avail_entry_empty:
  ?a. df_at NONE (avail_analyze fn) lbl 0 = SOME a /\
  (!e src. ~(?xs. FLOOKUP a e = SOME xs /\ MEM src xs))
 Proof
- rpt strip_tac >> drule_all cse_avail_at_entry >> simp[] >>
- strip_tac >>
- qspecl_then [`dfg_build_function fn`, `cfg_analyze fn`, `avail_analyze fn`, `lbl`]
-   mp_tac cse_avail_joined_entry_empty >> simp[]
+ rpt strip_tac >> drule_all cse_avail_at_entry >>
+ simp[avail_input_def, avail_empty_def]
 QED
 
 Theorem cse_avail_boundary_member:
@@ -667,9 +665,7 @@ Theorem cse_avail_boundary_member:
  (!e src. (?xs. FLOOKUP b e = SOME xs /\ MEM src xs) ==>
           ?xs. FLOOKUP a e = SOME xs /\ MEM src xs)
 Proof
- rpt strip_tac >> drule_all cse_avail_boundary_absorb >> simp[] >>
- qspecl_then [`df_boundary NONE (avail_analyze fn) lbl`, `a`]
-   strip_assume_tac cse_avail_meet_some_right >> simp[] >> metis_tac[]
+ rpt strip_tac >> drule_all cse_avail_boundary_at_exit >> simp[]
 QED
 
 Theorem cse_avail_entry_predecessor:
@@ -682,9 +678,8 @@ Theorem cse_avail_entry_predecessor:
  (!e src. (?xs. FLOOKUP b e = SOME xs /\ MEM src xs) ==>
           ?xs. FLOOKUP a e = SOME xs /\ MEM src xs)
 Proof
- rpt strip_tac >> drule_all cse_avail_at_entry >> strip_tac >>
- simp[] >> irule cse_avail_joined_predecessor >> simp[] >>
- qexists_tac `pred` >> simp[]
+ rpt strip_tac >> drule_all cse_avail_at_entry >> simp[] >>
+ metis_tac[cse_avail_input_predecessor]
 QED
 
 Theorem cse_phi_transfer_some:

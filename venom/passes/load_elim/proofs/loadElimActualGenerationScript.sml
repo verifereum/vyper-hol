@@ -129,7 +129,7 @@ Proof
   strip_tac >>
   `phi_prefix_length bb.bb_instructions <= LENGTH bb.bb_instructions` by
     simp[venomExecProofsTheory.phi_prefix_length_le] >>
-  drule_all le_analyze_prefix_fold >> disch_then SUBST1_TAC >>
+  drule_all le_analyze_prefix_fold >> disch_then (qspec_then `ctx` SUBST1_TAC) >>
   drule le_configured_phi_fold >>
   disch_then (qspecl_then
     [`TAKE (phi_prefix_length bb.bb_instructions) bb.bb_instructions`,
@@ -147,11 +147,7 @@ Theorem le_analyze_entry_no_lookup:
 Proof
   strip_tac >> drule_all le_analyze_entry_join >>
   disch_then (qspec_then `ctx` SUBST1_TAC) >>
-  simp[df_joined_val_def] >>
-  qmatch_goalsub_abbrev_tac `load_join (SOME FEMPTY) rest` >>
-  Cases_on `FLOOKUP (unwrap_load_lattice
-    (load_join (SOME FEMPTY) rest)) key` >> simp[] >>
-  drule_at Any le_join_selected_lookup_left >> simp[]
+  simp[loadElimOverwriteProofsTheory.le_input_map_def, unwrap_load_lattice_def]
 QED
 
 Theorem le_occ_prefix_dfs:

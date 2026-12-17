@@ -26,6 +26,5 @@ Proof
   simp[load_elim_one_def] >>
   irule le_coupled_run_initial_disjoint >>
   simp[le_round_ready_disjoint_def, le_round_ready_names_def] >>
-  drule le_load_analyze_fixpoint >>
-  simp[le_solver_process_def]
+  drule loadElimBoundaryProvenanceTheory.le_analyze_accumulating_fixpoint >> simp[]
 QED

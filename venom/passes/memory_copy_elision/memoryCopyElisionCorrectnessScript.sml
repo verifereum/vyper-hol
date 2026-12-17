@@ -18,10 +18,10 @@ Libs
   pairLib BasicProvers
 
 Theorem copy_elision_function_correct:
-  !fuel ctx fn s.
-    let cfg = cfg_analyze fn in
-    let dfg = dfg_build_function fn in
-    let bp = bp_analyze cfg fn in
+  !fuel ctx fn s cfg dfg bp.
+    cfg = cfg_analyze fn /\
+    dfg = dfg_build_function fn /\
+    bp = bp_analyze cfg fn /\
     wf_function fn /\
     fn_inst_wf fn /\
     wf_ssa fn /\
@@ -58,8 +58,8 @@ Theorem copy_elision_function_correct:
     (!bb inst sp.
        MEM bb fn.fn_blocks /\ MEM inst bb.bb_instructions /\
        sp <> AddrSp_Memory ==>
-       (bp_get_read_location bp inst sp).ml_alloca = NONE /\
-       (bp_get_write_location bp inst sp).ml_alloca = NONE) /\
+       (bp_get_read_location dfg bp inst sp).ml_alloca = NONE /\
+       (bp_get_write_location dfg bp inst sp).ml_alloca = NONE) /\
     LENGTH s.vs_memory < dimword (:256) ==>
     (?e. run_blocks fuel ctx fn s = Error e) \/
     lift_result (state_equiv {}) (execution_equiv {}) (execution_equiv {})
@@ -76,21 +76,21 @@ QED
 (* If an instruction is none of load/store/copy/volatile-memory-writer,
    load_store_step returns it unchanged *)
 Triviality lse_step_identity:
-  !aliases bp uc lf inst.
+  !dfg aliases bp uc lf inst.
     ~is_load_fact_opcode inst.inst_opcode /\
     ~is_store_opcode inst.inst_opcode /\
     ~is_copy_opcode inst.inst_opcode /\
     Eff_MEMORY NOTIN write_effects inst.inst_opcode ==>
-    SND (load_store_step aliases bp uc (lf, inst)) = inst
+    SND (load_store_step dfg aliases bp uc (lf, inst)) = inst
 Proof
   rw[load_store_step_def, LET_THM]
 QED
 
 (* Terminators are always emitted unchanged, even when they update load facts. *)
 Triviality terminator_lse_step_identity:
-  !aliases bp uc lf inst.
+  !dfg aliases bp uc lf inst.
     is_terminator inst.inst_opcode ==>
-    SND (load_store_step aliases bp uc (lf, inst)) = inst
+    SND (load_store_step dfg aliases bp uc (lf, inst)) = inst
 Proof
   rpt gen_tac >> Cases_on `inst.inst_opcode` >>
   simp[is_terminator_def, load_store_step_def, LET_THM,
@@ -104,13 +104,14 @@ QED
 
 (* Append-FOLDL preserves prefix elements *)
 Triviality foldl_append_prefix:
-  !insts lf0 acc0 aliases bp uc lf' acc'.
+  !dfg insts lf0 acc0 aliases bp uc lf' acc'.
     FOLDL (\(lf, acc) inst.
-      let (lf', inst') = load_store_step aliases bp uc (lf, inst) in
-      (lf', acc ++ [inst'])) (lf0, acc0) insts = (lf', acc') ==>
+      UNCURRY (\lf' inst'. (lf', acc ++ [inst']))
+        (load_store_step dfg aliases bp uc (lf, inst)))
+      (lf0, acc0) insts = (lf', acc') ==>
     !i. i < LENGTH acc0 ==> EL i acc' = EL i acc0
 Proof
-  Induct >> simp[] >> rpt gen_tac >>
+  gen_tac >> Induct >> simp[] >> rpt gen_tac >>
   simp[LET_THM] >> pairarg_tac >> gvs[] >>
   strip_tac >> rpt strip_tac >>
   first_x_assum drule >>
@@ -120,37 +121,40 @@ QED
 
 (* FOLDL length invariant *)
 Triviality lse_foldl_length:
-  !insts lf0 acc0 aliases bp uc lf' acc'.
+  !dfg insts lf0 acc0 aliases bp uc lf' acc'.
     FOLDL (\(lf, acc) inst.
-      let (lf', inst') = load_store_step aliases bp uc (lf, inst) in
-      (lf', acc ++ [inst'])) (lf0, acc0) insts = (lf', acc') ==>
+      UNCURRY (\lf' inst'. (lf', acc ++ [inst']))
+        (load_store_step dfg aliases bp uc (lf, inst)))
+      (lf0, acc0) insts = (lf', acc') ==>
     LENGTH acc' = LENGTH acc0 + LENGTH insts
 Proof
-  Induct >> simp[] >> rpt gen_tac >>
+  gen_tac >> Induct >> simp[] >> rpt gen_tac >>
   simp[LET_THM] >> pairarg_tac >> gvs[] >>
   strip_tac >> first_x_assum drule >> simp[]
 QED
 
 Triviality lse_foldl_el:
-  !insts lf0 acc0 aliases bp uc lf' acc' i.
+  !dfg insts lf0 acc0 aliases bp uc lf' acc' i.
     FOLDL (\(lf, acc) inst.
-      let (lf', inst') = load_store_step aliases bp uc (lf, inst) in
-      (lf', acc ++ [inst'])) (lf0, acc0) insts = (lf', acc') ==>
+      UNCURRY (\lf' inst'. (lf', acc ++ [inst']))
+        (load_store_step dfg aliases bp uc (lf, inst)))
+      (lf0, acc0) insts = (lf', acc') ==>
     LENGTH acc0 <= i ==> i < LENGTH acc' ==>
-    let inst' = EL i acc' in
-    let orig = EL (i - LENGTH acc0) insts in
-    inst'.inst_id = orig.inst_id /\
-    (inst'.inst_outputs = orig.inst_outputs \/ inst'.inst_outputs = []) /\
-    (inst'.inst_opcode = orig.inst_opcode \/ inst'.inst_opcode = NOP) /\
-    (~is_load_fact_opcode orig.inst_opcode /\
-     ~is_store_opcode orig.inst_opcode /\
-     ~is_copy_opcode orig.inst_opcode /\
-     Eff_MEMORY NOTIN write_effects orig.inst_opcode ==>
-     inst' = orig) /\
-    (is_terminator orig.inst_opcode ==> inst' = orig)
+    !inst' orig.
+      inst' = EL i acc' /\ orig = EL (i - LENGTH acc0) insts ==>
+      inst'.inst_id = orig.inst_id /\
+      (inst'.inst_outputs = orig.inst_outputs \/ inst'.inst_outputs = []) /\
+      (inst'.inst_opcode = orig.inst_opcode \/ inst'.inst_opcode = NOP) /\
+      (~is_load_fact_opcode orig.inst_opcode /\
+       ~is_store_opcode orig.inst_opcode /\
+       ~is_copy_opcode orig.inst_opcode /\
+       Eff_MEMORY NOTIN write_effects orig.inst_opcode ==>
+       inst' = orig) /\
+      (is_terminator orig.inst_opcode ==> inst' = orig)
 Proof
-  Induct >> simp[LET_THM]
-  >> rpt gen_tac >> simp[LET_THM] >> pairarg_tac >> gvs[]
+  Unwind.UNWIND_FORALL_TAC >>
+  gen_tac >> Induct >> simp[]
+  >> rpt gen_tac >> simp[] >> pairarg_tac >> gvs[]
   >> ntac 3 strip_tac
   >> Cases_on `i = LENGTH acc0`
   >- suspend "i_eq"
@@ -161,24 +165,24 @@ Resume lse_foldl_el[i_eq]:
   (* i = LENGTH acc0, so (h::insts)[0] = h, acc'[i] = inst' *)
   gvs[] >>
   (* acc'[LENGTH acc0] = (acc0 ++ [inst'])[LENGTH acc0] = inst' *)
-  drule (REWRITE_RULE [LET_THM] foldl_append_prefix) >>
+  drule foldl_append_prefix >>
   disch_then (qspec_then `LENGTH acc0` mp_tac) >>
   (impl_tac >- simp[]) >> strip_tac >>
   (* Rewrite asm: (acc0 ++ [inst'])[LENGTH acc0] = inst' *)
   qpat_x_assum `_ = EL _ (acc0 ++ [inst'])` mp_tac >>
   simp[EL_APPEND_EQN] >> strip_tac >> gvs[] >>
   (* inst' is either h or mk_nop_inst h *)
-  qspecl_then [`aliases`,`bp`,`uc`,`lf0`,`h`] strip_assume_tac
+  qspecl_then [`dfg`,`aliases`,`bp`,`uc`,`lf0`,`h`] strip_assume_tac
     lse_step_inst_or_nop >>
   gvs[mk_nop_inst_def] >>
   conj_tac
   >- (strip_tac >>
       drule lse_step_identity >> simp[] >>
-      disch_then (qspecl_then [`aliases`,`bp`,`uc`,`lf0`] mp_tac) >>
+      disch_then (qspecl_then [`dfg`,`aliases`,`bp`,`uc`,`lf0`] mp_tac) >>
       simp[])
   >> strip_tac >>
   drule terminator_lse_step_identity >>
-  disch_then (qspecl_then [`aliases`,`bp`,`uc`,`lf0`] mp_tac) >>
+  disch_then (qspecl_then [`dfg`,`aliases`,`bp`,`uc`,`lf0`] mp_tac) >>
   simp[]
 QED
 
@@ -192,14 +196,14 @@ QED
 Finalise lse_foldl_el[local]
 
 Triviality lse_foldl_combined:
-  !insts lf0 acc0 aliases bp uc lf' acc'.
+  !dfg insts lf0 acc0 aliases bp uc lf' acc'.
     FOLDL (\(lf, acc) inst.
-      let (lf', inst') = load_store_step aliases bp uc (lf, inst) in
-      (lf', acc ++ [inst'])) (lf0, acc0) insts = (lf', acc') ==>
+      UNCURRY (\lf' inst'. (lf', acc ++ [inst']))
+        (load_store_step dfg aliases bp uc (lf, inst)))
+      (lf0, acc0) insts = (lf', acc') ==>
     LENGTH acc' = LENGTH acc0 + LENGTH insts /\
-    (!i. LENGTH acc0 <= i /\ i < LENGTH acc' ==>
-       let inst' = EL i acc' in
-       let orig = EL (i - LENGTH acc0) insts in
+    (!i inst' orig. LENGTH acc0 <= i /\ i < LENGTH acc' /\
+       inst' = EL i acc' /\ orig = EL (i - LENGTH acc0) insts ==>
        inst'.inst_id = orig.inst_id /\
        (inst'.inst_outputs = orig.inst_outputs \/ inst'.inst_outputs = []) /\
        (inst'.inst_opcode = orig.inst_opcode \/ inst'.inst_opcode = NOP) /\
@@ -210,9 +214,10 @@ Triviality lse_foldl_combined:
         inst' = orig) /\
        (is_terminator orig.inst_opcode ==> inst' = orig))
 Proof
+  Unwind.UNWIND_FORALL_TAC >>
   rpt strip_tac
   >- (drule lse_foldl_length >> simp[])
-  >> (simp[LET_THM] >> drule lse_foldl_el >> simp[LET_THM])
+  >> drule lse_foldl_el >> Unwind.UNWIND_FORALL_TAC >> simp[]
 QED
 
 (* ================================================================== *)
@@ -221,10 +226,10 @@ QED
 
 (* Per-instruction trace: each output instruction traces to original *)
 Triviality lse_block_trace:
-  !aliases bp uc bb i.
-    i < LENGTH (load_store_elim_block aliases bp uc bb).bb_instructions ==>
-    let inst = EL i (load_store_elim_block aliases bp uc bb).bb_instructions in
-    let orig = EL i bb.bb_instructions in
+  !dfg aliases bp uc bb i inst orig.
+    i < LENGTH (load_store_elim_block dfg aliases bp uc bb).bb_instructions /\
+    inst = EL i (load_store_elim_block dfg aliases bp uc bb).bb_instructions /\
+    orig = EL i bb.bb_instructions ==>
     inst.inst_id = orig.inst_id /\
     (inst.inst_outputs = orig.inst_outputs \/ inst.inst_outputs = []) /\
     (inst.inst_opcode = orig.inst_opcode \/ inst.inst_opcode = NOP) /\
@@ -235,10 +240,10 @@ Triviality lse_block_trace:
      inst = orig) /\
     (is_terminator orig.inst_opcode ==> inst = orig)
 Proof
-  rpt strip_tac >>
+  Unwind.UNWIND_FORALL_TAC >> rpt strip_tac >>
   gvs[load_store_elim_block_def, LET_THM] >>
   pairarg_tac >> gvs[] >>
-  drule (REWRITE_RULE [LET_THM] lse_foldl_combined) >> simp[LET_THM]
+  drule lse_foldl_combined >> Unwind.UNWIND_FORALL_TAC >> simp[]
 QED
 
 (* ================================================================== *)
@@ -332,8 +337,8 @@ QED
 
 (* Trace-back for lse_block: each transformed inst traces to same-index original *)
 Triviality lse_block_inst_traceback:
-  !aliases bp uc bb inst.
-    MEM inst (load_store_elim_block aliases bp uc bb).bb_instructions ==>
+  !dfg aliases bp uc bb inst.
+    MEM inst (load_store_elim_block dfg aliases bp uc bb).bb_instructions ==>
     ?orig. MEM orig bb.bb_instructions /\
            inst.inst_id = orig.inst_id /\
            (inst.inst_outputs = orig.inst_outputs \/ inst.inst_outputs = [])
@@ -342,17 +347,18 @@ Proof
   gvs[MEM_EL] >> rename1 `idx < _` >>
   qexists `EL idx bb.bb_instructions` >>
   conj_tac >- (simp[MEM_EL] >> qexists `idx` >> gvs[lse_length]) >>
-  qspecl_then [`aliases`,`bp`,`uc`,`bb`,`idx`]
-    mp_tac (REWRITE_RULE [LET_THM] lse_block_trace) >>
+  qspecl_then [`dfg`,`aliases`,`bp`,`uc`,`bb`,`idx`]
+    mp_tac lse_block_trace >>
+  Unwind.UNWIND_FORALL_TAC >>
   (impl_tac >- simp[lse_length]) >>
   simp[]
 QED
 
 (* SSA form is preserved when load_store_elim_block is applied per-block *)
 Triviality load_store_elim_preserves_ssa:
-  !aliases bp uc fn.
+  !dfg aliases bp uc fn.
     fn_inst_ids_distinct fn /\ ssa_form fn ==>
-    ssa_form (function_map_transform (load_store_elim_block aliases bp uc) fn)
+    ssa_form (function_map_transform (load_store_elim_block dfg aliases bp uc) fn)
 Proof
   rpt strip_tac >>
   irule fmt_preserves_ssa_form_general >>

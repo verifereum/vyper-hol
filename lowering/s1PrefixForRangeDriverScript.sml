@@ -274,10 +274,10 @@ Resume range_frag_prefix_from_cons[second]:
       `(?s tv t s1 v t1. eval_expr cx e1 s = _ /\ _) ==> body_expr_prefix_ok cx e2`) >>
   rangeForDriverLib.range_second_pre_tac >>
   range_endpoint_with_headroom_tac `e2` `mid1`
-    [`s1`,`st`,`shadow_s1`,`shadow_st`,`op2`] (`t1`,`G1`,`tn1`)
+    [`s1`,`spre`,`shadow_s1`,`shadow_st`,`op2`] (`t1`,`G1`,`tn1`)
     rangeForDriverLib.range_second_entry_tac >>
   range_endpoint_prefix_tac `body_expr_prefix_ok cx e2` `mid1`
-    [`s1`,`st`,`shadow_s1`,`shadow_st`,`op2`,`t1`,`G1`,`tn1`]
+    [`s1`,`spre`,`shadow_s1`,`shadow_st`,`op2`,`t1`,`G1`,`tn1`]
     rangeForDriverLib.range_second_entry_tac >>
   drule_all_then (assume_tac o BETA_RULE)
     (Q.INST [`d` |-> `d`, `cenv` |-> `cenv`, `sa` |-> `s1`]
@@ -511,66 +511,22 @@ Resume range_frag_prefix_from_cons[checked_init]:
     (qpat_assum `expr_sim_inv cenv cx env mid2`
        (mp_tac o PURE_ONCE_REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_split_def]) >>
      qpat_assum `cx_tops cx = tops` (fn th => simp[NoAsms, th])) >>
-  `local_ptrs_reserved cenv st` by
-    (irule exprLoweringPropsTheory.local_ptrs_reserved_next_var >> qexists_tac `sa` >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `ret_pc_ok cenv sa t2` by
-    (irule ret_pc_ok_frame >>
-     qpat_assum `ret_pc_ok cenv sa s0` (irule_at Any) >>
-     asm_rewrite_tac [arithmeticTheory.LESS_EQ_REFL]) >>
-  `return_buf_frame d cenv st t2` by
-    (irule bodyMemoryDefsTheory.return_buf_frame_frame >>
-     qpat_assum `return_buf_frame d cenv sa s0` (irule_at Any) >>
-     rpt conj_tac >> FIRST [first_assum ACCEPT_TAC, REFL_TAC]) >>
-  `!H. valid_horizon cx st0 H mid2.storage_trace ==>
-       stmt_state_rel H ctx func cenv cx mid2 t2 /\
-       storage_well_formed_on cx mid2 (FST H) /\
-       ghost_inv_at (DF H) lo d cenv cx mid2 G2 tn2 t2` by
-    (qx_gen_tac `H` >> disch_tac >>
-     qpat_assum `!H. valid_horizon _ _ H _ ==> expr_post H _ _ _ _ e2 _ _ _ _ _ _ _ _ /\ _`
-       (drule_then (strip_assume_tac o PURE_ONCE_REWRITE_RULE [expr_post_def])) >>
-     rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  `n < dimword (:256)` by
-    (qpat_assum `type_stmt env ret_ty (For id typ (Range e1 e2) n body) = SOME env'`
-       (mp_then Any mp_tac range_full_computed_bound) >>
-     impl_tac >- first_assum ACCEPT_TAC >> strip_tac >> first_assum ACCEPT_TAC) >>
-  `type_memory_bytes cenv typ < dimword (:256)` by
-    (irule arithmeticTheory.LESS_TRANS >> qexists `2 ** 64` >>
-     conj_tac >> FIRST [first_assum ACCEPT_TAC,
-       simp[NoAsms, wordsTheory.dimword_def, venomMemPropsTheory.dimindex_256,
-            bitTheory.TWOEXP_MONO]]) >>
-  `st.cs_next_var <= st.cs_next_var + 9` by decide_tac >>
-  suspend "checked_apply"
-QED
-
-Resume range_frag_prefix_from_cons[checked_apply]:
-  range_specialize_init_tac [`mid2`,`t2`,`G2`,`tn2`] >>
-  impl_tac
-  >- (conj_tac >- first_assum ACCEPT_TAC >>
-      conj_tac >- (qpat_assum `sz = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-      conj_tac
-      >- (disj2_tac >> qexistsl_tac [`op1`,`op2`,`rv`,`g1`,`z1`,`g2`,`z2`] >>
-          asm_rewrite_tac [] >>
-          simp[NoAsms,ASCIInumbersTheory.toString_inj,not_fresh_at_def,
-               DISJ_IMP_THM,FORALL_AND_THM]) >>
-      (* Layout, size bounds, and counter growth through the two reads. *)
-      ntac 2 (conj_tac >- first_assum ACCEPT_TAC) >>
-      conj_tac >- (qpat_assum `sz = _` SUBST1_TAC >> first_assum ACCEPT_TAC) >>
-      ntac 3 (conj_tac >- first_assum ACCEPT_TAC) >>
-      conj_tac
-      >- (qpat_assum `sb0.cs_next_var = st.cs_next_var + 9` SUBST1_TAC >>
-          first_assum ACCEPT_TAC) >>
-      (* The remaining entry and frame facts are already at mid2 and t2. *)
-      rpt conj_tac >> first_assum ACCEPT_TAC) >>
-  disch_then (qx_choose_then `w` assume_tac) >>
-  range_abbrev_init_tac >> range_singleton_outcome_tac `init` >>
-  `bind (lift_sum (get_range_limits v1 v2))
-     (\rl. ignore_bind (check (compatible_bound (Dynamic n) (SND rl)) "For too long")
-       (eval_for cx tyv id body NONE (GENLIST (\j. Value (IntV (FST rl + &j))) (SND rl)))) =
-   bind init (eval_for cx tyv id body NONE)` by
-    (qpat_assum `v1 = IntV n1` SUBST1_TAC >> qpat_assum `v2 = IntV n2` SUBST1_TAC >>
-     simp[NoAsms, Abbr `init`, ignore_bind_def, bind_assoc, bind_return]) >>
-  pop_assum (fn th => mk_asm "init_bind" th >> SUBST1_TAC th) >>
+  rangeForDriverLib.range_computed_pre_init_tac range_full_computed_bound >>
+  rangeForDriverLib.range_computed_sub_reservations_tac >>
+  rangeForDriverLib.range_computed_sub_returns_tac >>
+  rangeForDriverLib.range_computed_sub_inputs_tac >>
+  rangeForDriverLib.range_computed_sub_tac range_computed_rounds_step >>
+  rangeForDriverLib.range_computed_sub_frame_tac >>
+  rangeForDriverLib.range_computed_sub_vars_tac >>
+  rangeForDriverLib.range_computed_sub_rel_tac >>
+  rangeForDriverLib.range_computed_sub_alloca_tac >>
+  rangeForDriverLib.range_computed_sub_operands_tac >>
+  rangeForDriverLib.range_computed_sub_anchor_tac >>
+  rangeForDriverLib.range_computed_init_tac
+    (Q.INST [`mods` |-> `[(NONE,tops)]`] range_full_init) >>
+  rangeForDriverLib.range_computed_init_prefix_tac >>
+  rangeForDriverLib.range_computed_init_source_tac >>
+  range_singleton_outcome_tac `init` >>
   drule_all_then (assume_tac o BETA_RULE)
     (Q.INST [`d` |-> `d`, `cenv` |-> `cenv`, `sa` |-> `st`]
        bodyFullSharedTheory.gas_outcome_full_return_buf_allocas_from) >>

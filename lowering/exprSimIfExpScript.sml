@@ -28,8 +28,10 @@ Ancestors
   stmtSimProps gasContext gasOutcome gasSummary gasSummaryCompose gasExemptCert
   fragGasPath fragGasMode fragGasSeq vyperStatePreservation
   loweringPosts typedMemoryCopy exprSimTypedAlloc
+  allocLimitsProps[qualified]
   list rich_list finite_map marker exprSimHyps exprSimIfExpCompat exprSimLayoutTransport
   gasStorage vyperStorageTrace vyperStorageFootprint
+  memoryLayoutSource[qualified,ignore_grammar]
   fragExec  exprSimOps exprSimUnwrap freshWrites exprBopLowering loweringSlice
   vyperEvalExprPreservesScopesDom exprLowering emitHelperProps
   exprLoweringProps compileEnv loweringStateRelDefs context vyperAST vyperInterpreter vyperState
@@ -323,7 +325,7 @@ Theorem ifexp_typed_adapter_parts[local]:
     op = buf.buf_operand
 Proof
   strip_tac >>
-  `~tuple_memory_layout_eq t arm_ty` by metis_tac[tuple_memory_layout_eq_same_layout] >>
+  `~tuple_memory_layout_eq t arm_ty` by metis_tac[memoryLayoutSourceTheory.tuple_memory_layout_eq_same_layout] >>
   `t <> arm_ty` by (strip_tac >> gvs[same_memory_layout_def, punnable_reflexive]) >>
   gvs[compile_ifexp_arm_def, compile_store_memory_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def] >>
@@ -4046,9 +4048,10 @@ Proof
   conj_tac >- metis_tac[] >>
   gvs[contextTheory.vv_operand_def] >>
   qexistsl_tac [`id`, `entry`, `path`, `k`, `src'`, `b'`, `sz`] >>
-  gvs[vyperTypeSystemTheory.expr_places_def, vyperTypeSystemTheory.expr_writes_ok_def,
-      vyperSubscriptOverlapTheory.accesses_expr_def] >>
-  metis_tac[evaluated_type_fits_trans]
+  imp_res_tac allocLimitsPropsTheory.widened_ifexp_base_accesses_mem >>
+  gvs[allocLimitsTheory.widened_ifexp_base_accesses_def,
+      vyperTypeSystemTheory.expr_places_def, vyperTypeSystemTheory.expr_writes_ok_def] >>
+  rpt conj_tac >> metis_tac[evaluated_type_fits_trans]
 QED
 
 Theorem ifexp_widened_local_detached_arm:
@@ -4130,8 +4133,9 @@ Proof
      disj2_tac >>
      simp[vv_widened_local_def, contextTheory.mk_ptr_def] >>
      qexistsl_tac [`n`, `entry`, `path`, `w2n w - b'`, `sv`, `b'`, `sz`] >>
-     gvs[vyperTypeSystemTheory.expr_places_def, vyperTypeSystemTheory.expr_writes_ok_def,
-         vyperSubscriptOverlapTheory.accesses_expr_def] >> metis_tac[]) >>
+     gvs[allocLimitsTheory.widened_ifexp_base_accesses_def,
+         vyperTypeSystemTheory.expr_places_def, vyperTypeSystemTheory.expr_writes_ok_def] >>
+     metis_tac[]) >>
   disj1_tac >> simp[vv_own_def, contextTheory.mk_ptr_def, read_result_def, return_def] >>
   metis_tac[]
 QED

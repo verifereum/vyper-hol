@@ -29,6 +29,7 @@ Ancestors
   vyperTypeContractSoundness vyperTypeExternalDefaults vyperTypeCallStackSoundness
   gasShadowRuntimeBodies gasShadowState gasShadowRuntimeOps gasShadowRuntimeRegisterEnv
   gasShadowCompileStmtBase gasShadowUnitExtract gasShadowUnitGuards runtimeBodyRetainedInterval
+  runtimeBodyStartDefs gasShadowRuntimeDispatch loweringPackageInsts sorting
   loweringShapeDefs bodyFullShadowInternalRun bodyFullShadowBodyInv[qualified]
   linkedLiveBodyEntry vyperTypeCallGraphSoundness
   vyperGetter groupedInternalLabels groupedRuntimeBodyCode groupedDispatchPath
@@ -539,7 +540,10 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
             external_return_buffer_ok
               ("",cenv,[],0,pay,nr,nkey,ut,iv,body,ret_opt)) fall) ⇒
   (EVERY (fn_allocs_ok_unit mods) exts) ⇒
-  (EVERY (fn_allocs_ok_unit mods) ints) ⇒
+  (EVERY (fn_allocs_ok_unit mods)
+     (order_internals_unit
+        (runtime_internal_order_unit (exported_runtime_fns mods exps)
+           (main_module mods) ints) ints)) ⇒
   (EVERY (fn_allocs_ok_unit mods) (case fb of NONE => [] | SOME sf => [sf])) ⇒
   (EVERY (no_sha256_expr ∘ SND) (consts_env_mods mods)) ⇒
   (EVERY (no_neg_exp_expr ∘ SND) (consts_env_mods mods)) ⇒
@@ -685,9 +689,20 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
   (lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn) ⇒
   (fn_entry_label fn = SOME "__entry") ⇒
   (fn_inst_ids_distinct fn) ⇒
-  (fresh_label "fallback" (initial_compile_state "__entry") = (fl,ds)) ⇒
-  (compile_selector_dispatch_linear selectors fl ds = ((),de)) ⇒
+  (linear_runtime_dispatch_prefix fl ds mid de) ⇒
+  (linear_runtime_fallback_open selectors
+      (MAP
+         (set_external_package_target rpolicy.rpol_target ∘
+          package_external_fn_unit mods T (K global_nonreentrant_slot)) exts) fl mid de fallback_open) ⇒
+  (fn_has_code ds fallback_open fn) ⇒
+  (ALL_DISTINCT (MAP SND selectors)) ⇒
+  (linear_runtime_selected_open selectors
+      (MAP
+         (set_external_package_target rpolicy.rpol_target ∘
+          package_external_fn_unit mods T (K global_nonreentrant_slot)) exts) mid de
+      (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt) opened) ⇒
   (fn_has_code ds de fn) ⇒
+  (fn_has_code de opened fn) ⇒
   (cs_extends de opened) ⇒
   (de.cs_next_var ≤ opened.cs_next_var) ⇒
   (ds.cs_current_bb = "__entry") ⇒
@@ -706,12 +721,6 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
   (fn_has_code registered last fn) ⇒
   (cs_extends opened checked) ⇒
   (cs_extends checked registered) ⇒
-  (MAP
-          (set_external_package_target rpolicy.rpol_target ∘
-           package_external_fn_unit mods T (K global_nonreentrant_slot)) exts =
-        pre ⧺ (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)::post) ⇒
-  (compile_external_fn_bodies pre de = ((),before)) ⇒
-  (new_block lbl before = (before.cs_current_bb,opened)) ⇒
   (lowering_context_ok unit.cu_context) ⇒
   (unit_defs_reach_uses unit) ⇒
   (EVERY (λfn. fn.fn_eom = NONE) unit.cu_context.ctx_functions) ⇒
@@ -721,7 +730,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
            MAP (λ(sel,l,z). (sel,l))
              (build_selectors (type_env_all_modules mods) (MAP SND exts)))) ⇒
   (EVERY (λ(sel,l). sel < 2 ** 32) selectors) ⇒
-  (linear_dispatch_target cd selectors fl = lbl) ⇒
+  (∀fallback. linear_dispatch_target cd selectors fallback = lbl) ⇒
   (entry_prov fn
           (vs with
            <|vs_prev_bb := NONE; vs_current_bb := "__entry"; vs_inst_idx := 0|>)
@@ -736,8 +745,13 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
              <|vs_prev_bb := NONE; vs_current_bb := "__entry";
                vs_inst_idx := 0|>,FEMPTY,entry_taint) [] (OK p,G0,tn0)) ⇒
   (vars_pc_only vs p) ⇒
-  (fresh_vars_wrt de p) ⇒
+  (fresh_vars_wrt fallback_open p) ⇒
   (¬p.vs_halted) ⇒
+  (∀pkg opened.
+       4 ≤ LENGTH vs.vs_call_ctx.cc_calldata ∧ ALL_DISTINCT (MAP SND selectors) ∧
+       (∀fallback. linear_dispatch_target vs.vs_call_ctx.cc_calldata selectors fallback = FST pkg) ∧
+       linear_runtime_selected_open selectors packs mid de pkg opened ⇒
+       fresh_vars_wrt opened p) ⇒
   (p.vs_current_bb =
         linear_dispatch_target vs.vs_call_ctx.cc_calldata selectors fl) ⇒
   (p.vs_inst_idx = 0) ⇒
@@ -969,11 +983,10 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
   (key = global_nonreentrant_slot) ⇒
   (tr) ⇒
   (view ⇔ mut = View) ⇒
-  (rt = if ret = NoneT then NONE else SOME ret) ⇒
+  (rt = (if ret = NoneT then NONE else SOME ret)) ⇒
   (module_body_inv mods src tops registered_env cx) ⇒
   (contract_inv mods exps unit.cu_context registered_env cx) ⇒
-  ((if nr then compile_nonreentrant_lock key tr view else comp_return ())
-          registered = ((),locked)) ⇒
+  (if nr then compile_nonreentrant_lock key tr view else comp_return ()) registered = ((),locked) ⇒
   (compile_stmts registered_env NoLoop
           (case rt of NONE => BaseT BoolT | SOME ty => ty) body_code locked =
         ((),body_end)) ⇒
@@ -998,15 +1011,12 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
   (∀f. MEM (FunctionDecl External mut nr raw f args [] ret fbody) tops ⇒
             ∃types_after.
               type_stmts entry_types ret body_code = SOME types_after) ⇒
-  (compile_external_fn_bodies (MAP gas_shadow_external_package pre) de =
-        (answer,shadow_before)) ⇒
-  (gas_shadow_state before shadow_before) ⇒
-  (compile_external_fn_bodies (MAP gas_shadow_external_package pre) de =
-        ((),shadow_before)) ⇒
-  (new_block lbl shadow_before = (old_label,shadow_opened)) ⇒
-  (old_label = shadow_before.cs_current_bb) ⇒
-  (new_block lbl shadow_before =
-        (shadow_before.cs_current_bb,shadow_opened)) ⇒
+  (linear_runtime_selected_open selectors
+      (MAP gas_shadow_external_package
+         (MAP
+            (set_external_package_target rpolicy.rpol_target ∘
+             package_external_fn_unit mods T (K global_nonreentrant_slot)) exts)) mid de
+      (lbl,gas_shadow_env T ce,pos,mc,pay,nr,key,tr,view,MAP gas_shadow_stmt body_code,rt) shadow_opened) ⇒
   (gas_shadow_state opened shadow_opened) ⇒
   (compile_entry_checks mc pay shadow_opened = ((),shadow_checked)) ⇒
   (gas_shadow_state checked shadow_checked) ⇒
@@ -1033,29 +1043,17 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_linear_getter_subs
           (MAP gas_shadow_external_package packs)) ⇒
   (EVERY (λd. internal_label_ok (FST d))
           (internal_fn_descriptors (MAP gas_shadow_internal_package ips))) ⇒
-  (packs = pre ⧺ (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)::post) ⇒
-  (run_lowering sels
-          (MAP gas_shadow_external_package pre ⧺
-           (lbl,gas_shadow_env T ce,pos,mc,pay,nr,key,tr,view,
-            MAP gas_shadow_stmt body_code,rt)::
-             MAP gas_shadow_external_package post)
-          (MAP gas_shadow_internal_package ips)
-          (OPTION_MAP gas_shadow_fallback_package fall) rpolicy 0 0 [] info
-          "__entry" = SOME shadow_unit) ⇒
-  (EVERY (λ(l,c,p,m,py,n,k,t,v,b,r). jump_label_ok l)
-          (MAP gas_shadow_external_package pre ⧺
-           (lbl,gas_shadow_env T ce,pos,mc,pay,nr,key,tr,view,
-            MAP gas_shadow_stmt body_code,rt)::
-             MAP gas_shadow_external_package post)) ⇒
-  (compile_selector_dispatch_linear (MAP (λ(sel,l,z). (sel,l)) sels) fl ds =
-        ((),de)) ⇒
+  (selectors = MAP (λ(sel,l,z). (sel,l)) sels) ⇒
+  (linear_runtime_selected_open (MAP (λ(sel,l,z). (sel,l)) sels)
+      (MAP gas_shadow_external_package packs) mid de
+      (lbl,gas_shadow_env T ce,pos,mc,pay,nr,key,tr,view,MAP gas_shadow_stmt body_code,rt) shadow_opened) ⇒
   (lookup_function "__entry" shadow_unit.cu_context.ctx_functions =
         SOME shadow_fn) ⇒
   (MEM shadow_fn shadow_unit.cu_context.ctx_functions) ⇒
   (fn_has_code shadow_registered shadow_last shadow_fn) ⇒
   (gas_shadow_function fn shadow_fn) ⇒
-  ((if nr then compile_nonreentrant_lock key tr view else comp_return ())
-          shadow_registered = ((),shadow_locked)) ⇒
+  (if nr then compile_nonreentrant_lock key tr view else comp_return ()) shadow_registered =
+    ((),shadow_locked) ⇒
   (compile_stmts (gas_shadow_env T registered_env) NoLoop
           (case rt of NONE => BaseT BoolT | SOME ty => ty)
           (MAP gas_shadow_stmt body_code) shadow_locked = ((),shadow_body_end)) ⇒
@@ -1212,7 +1210,10 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
             external_return_buffer_ok
               ("",cenv,[],0,pay,nr,nkey,ut,iv,body,ret_opt)) fall) ⇒
   (EVERY (fn_allocs_ok_unit mods) exts) ⇒
-  (EVERY (fn_allocs_ok_unit mods) ints) ⇒
+  (EVERY (fn_allocs_ok_unit mods)
+     (order_internals_unit
+        (runtime_internal_order_unit (exported_runtime_fns mods exps)
+           (main_module mods) ints) ints)) ⇒
   (EVERY (fn_allocs_ok_unit mods) (case fb of NONE => [] | SOME sf => [sf])) ⇒
   (EVERY (no_sha256_expr ∘ SND) (consts_env_mods mods)) ⇒
   (EVERY (no_neg_exp_expr ∘ SND) (consts_env_mods mods)) ⇒
@@ -1405,28 +1406,25 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
   (new_block fall_lbl sx = (sx.cs_current_bb,sn)) ⇒
   (sn.cs_current_bb = fall_lbl) ⇒
   (sn.cs_current_insts = []) ⇒
-  ((case fall of
-          NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
-        | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
-          compile_fallback_body ce pay nr key tr view stmts rt) sn = ((),se)) ⇒
+  (case fall of
+       NONE => compile_empty_revert
+     | SOME (ce,pay,nr,key,tr,view,stmts,rt) => compile_fallback_body ce pay nr key tr view stmts rt) sn =
+    ((),se) ⇒
   (fn_has_code sn se fn) ⇒
   (new_block fall_lbl shx = (shx.cs_current_bb,shn)) ⇒
   (shn.cs_current_bb = fall_lbl) ⇒
   (shn.cs_current_insts = []) ⇒
-  ((case OPTION_MAP gas_shadow_fallback_package fall of
-          NONE => emit_inst REVERT [Lit 0w; Lit 0w] []
-        | SOME (ce,pay,nr,key,tr,view,stmts,rt) =>
-          compile_fallback_body ce pay nr key tr view stmts rt) shn = ((),she)) ⇒
+  (case OPTION_MAP gas_shadow_fallback_package fall of
+       NONE => compile_empty_revert
+     | SOME (ce,pay,nr,key,tr,view,stmts,rt) => compile_fallback_body ce pay nr key tr view stmts rt)
+      shn = ((),she) ⇒
   (fn_has_code shn she shadow_fn) ⇒
   (gas_shadow_state sn shn) ⇒
   (Abbrev (cd = vs.vs_call_ctx.cc_calldata)) ⇒
-  ((if LENGTH cd < 4 then NONE
-        else
-          FIND
-            (λ(name,tys).
-               abi_method_id (type_env_all_modules mods) name tys =
-               cd_selector cd) (abi_deployed_signatures mods exps)) =
-       SOME (name,tys)) ⇒
+  (if LENGTH cd < 4 then NONE
+     else
+       FIND (λ(name,tys). abi_method_id (type_env_all_modules mods) name tys = cd_selector cd)
+         (abi_deployed_signatures mods exps)) = SOME (name,tys) ⇒
   (4 ≤ LENGTH cd) ⇒
   (FIND
          (λ(name,tys).
@@ -1635,11 +1633,21 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
            ExternalSingle
              (cd_selector cd,lbl,selector_has_trailing_zeroes (cd_selector cd))
              pkg::post)) ⇒
-  (MEM (ExternalLegacyJob pkg) jobs) ⇒
+  (pkg = (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)) ⇒
+  (compile_external_groups (Var mid)
+      (pre ⧺
+       ExternalSingle (cd_selector cd,lbl,selector_has_trailing_zeroes (cd_selector cd))
+         (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)::post) prelude = (jobs,dispatch_end)) ⇒
+  (EVERY group_entry_labels_ok
+      (pre ⧺
+       ExternalSingle (cd_selector cd,lbl,selector_has_trailing_zeroes (cd_selector cd))
+         (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)::post)) ⇒
   (compile_external_groups (Var mid) pre prelude =
         (prefix_jobs,before_select)) ⇒
-  (compile_selector_checks (Var mid) [(cd_selector cd,lbl)] before_select =
-        ((),after_select)) ⇒
+  (compile_selector_case (Var mid) (cd_selector cd) lbl
+      (compile_external_fn_body (ce,pos,mc,pay,nr,key,tr,view,body_code,rt)) before_select =
+    ((),after_select)) ⇒
+  (fn_has_code before_select after_select fn) ⇒
   (hit.vs_current_bb = lbl) ⇒
   (hit.vs_inst_idx = 0) ⇒
   (¬hit.vs_halted) ⇒
@@ -1655,7 +1663,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
   (alloca_frontier_inv unit.cu_context fn ARB hit) ⇒
   (allocas_from 0 hit) ⇒
   (0 ≤ hit.vs_alloca_next) ⇒
-  (fresh_vars_wrt after_select hit) ⇒
+  (fresh_vars_wrt (before_select with cs_next_var := SUC before_select.cs_next_var) hit) ⇒
   (selected_registration_frame dispatch_u tnu hit tnh) ⇒
   (hit.vs_memory = dispatch_u.vs_memory) ⇒
   (ctx_has_dalloca unit.cu_context ⇒
@@ -1668,12 +1676,36 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
   (∀D. (∀fuel. ptr_safe_blocks D 0 fuel unit.cu_context fn [] Gh tnh hit) ⇒
             ∀fuel.
               ptr_safe_run D 0 fuel unit.cu_context fn [] Gu tnu dispatch_u) ⇒
-  (pkg = (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)) ⇒
-  (MEM (ExternalLegacyJob (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt))
-          jobs) ⇒
+  (compile_group_dispatch_linear
+      (MAP
+         (λgroup.
+            case group of
+              ExternalSingle selector package =>
+                ExternalSingle selector (gas_shadow_external_package package)
+            | ExternalDefaults common entries specs off =>
+              ExternalDefaults
+                (common with
+                 <|ec_env := gas_shadow_env T common.ec_env;
+                   ec_body := MAP gas_shadow_stmt common.ec_body|>) entries
+                (MAP (λ(n,ty,e). (n,ty,gas_shadow_expr e)) specs) off)
+         (pre ⧺
+          ExternalSingle (cd_selector cd,lbl,selector_has_trailing_zeroes (cd_selector cd))
+            (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)::post)) fall_lbl sf =
+    (MAP
+       (λjob.
+          case job of
+            ExternalLegacyJob package => ExternalLegacyJob (gas_shadow_external_package package)
+          | ExternalCommonJob common kwvars =>
+            ExternalCommonJob
+              (common with
+               <|ec_env := gas_shadow_env T common.ec_env;
+                 ec_body := MAP gas_shadow_stmt common.ec_body|>)
+              (MAP (λ(n,p,ty,e). (n,p,ty,gas_shadow_expr e)) kwvars)) jobs,shd)) ⇒
   (opened.cs_current_bb = lbl) ⇒
   (opened.cs_current_insts = []) ⇒
-  (ci_mono sd opened) ⇒
+  (opened.cs_next_var = SUC before_select.cs_next_var) ⇒
+  (ci_mono before_select opened) ⇒
+  (before_select.cs_next_id ≤ opened.cs_next_id) ⇒
   (compile_entry_checks mc pay opened = ((),checked)) ⇒
   (fn_has_code opened checked fn) ⇒
   (compile_register_positional_args ce pos 4 checked =
@@ -1944,16 +1976,15 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
         SOME (mut,nr,args,[],ret,fbody)) ⇒
   (lookup_raw_return_or_F src tx.function_name External tops ⇔ raw) ⇒
   (cx.txn = tx) ⇒
-  ((if nr then compile_nonreentrant_lock key tr view else comp_return ())
-          registered = ((),locked)) ⇒
+  (if nr then compile_nonreentrant_lock key tr view else comp_return ()) registered = ((),locked) ⇒
   (compile_stmts registered_env NoLoop
           (case rt of NONE => BaseT BoolT | SOME ty => ty) body_code locked =
         ((),body_end)) ⇒
   (fn_has_code registered locked fn) ⇒
   (fn_has_code locked body_end fn) ⇒
   (fn_has_code body_end last fn) ⇒
-  ((if nr then compile_nonreentrant_lock key tr view else comp_return ())
-          shadow_registered = ((),shadow_locked)) ⇒
+  (if nr then compile_nonreentrant_lock key tr view else comp_return ()) shadow_registered =
+    ((),shadow_locked) ⇒
   (compile_stmts (gas_shadow_env T registered_env) NoLoop
           (case rt of NONE => BaseT BoolT | SOME ty => ty)
           (MAP gas_shadow_stmt body_code) shadow_locked = ((),shadow_body_end)) ⇒
@@ -1987,7 +2018,7 @@ Theorem linked_runtime_dispatched_readings_certificate_linked_grouped_legacy_get
   (key = global_nonreentrant_slot) ⇒
   (tr) ⇒
   (view ⇔ mut = View) ⇒
-  (rt = if ret = NoneT then NONE else SOME ret) ⇒
+  (rt = (if ret = NoneT then NONE else SOME ret)) ⇒
   (module_body_inv mods src tops registered_env cx) ⇒
   (contract_inv mods exps unit.cu_context registered_env cx) ⇒
   (get_module_code cx src = SOME tops) ⇒
@@ -2342,7 +2373,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_accepted_hit
   disch_then (CONJUNCTS_THEN2 assume_tac (CONJUNCTS_THEN2 assume_tac
     (CONJUNCTS_THEN2 assume_tac (qx_choose_then `decode_tvs` strip_assume_tac)))) >>
   drule_all linked_linear_selected_registration_code >>
-  disch_then (qx_choosel_then [`fn`,`fl`,`ds`,`de`,`opened`,`checked`,
+  disch_then (qx_choosel_then [`fn`,`fl`,`ds`,`mid`,`de`,`fallback_open`,`opened`,`checked`,
     `registered_env`,`registered`,`last`] strip_assume_tac) >>
   suspend "linked_linear_accepted_hit_code"
 QED
@@ -2353,18 +2384,25 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_accepted_hit
     (build_selectors (type_env_all_modules mods) (MAP SND exts))` >>
   `EVERY (\(sel,l). sel < 2 ** 32) selectors` by
     simp[Abbr `selectors`, linear_selectors_lt] >>
-  `linear_dispatch_target cd selectors fl = lbl` by
+  `!fallback. linear_dispatch_target cd selectors fallback = lbl` by
     (drule_all (SRULE [LET_THM] linked_classified_linear_routes) >>
      disch_then (qspec_then `cd` (mp_tac o cj 2)) >>
      disch_then (qspecl_then
        [`src`,`mut`,`nr`,`raw`,`name`,`args`,`[]`,`ret`,`body_code`] mp_tac) >>
      fs[Abbr `selectors`]) >>
-  `compile_selector_dispatch_linear selectors fl ds = ((),de)` by
-    simp[Abbr `selectors`] >>
-  drule_all linked_linear_dispatch_entry_path >>
+  mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `sels` |-> `selectors`,
+    `packs` |-> `packs`, `fb_st` |-> `fallback_open`]
+    linked_linear_dispatch_entry_path) >>
+  impl_tac
+  >- (qpat_assum `Abbrev (cd = _)`
+        (PURE_REWRITE_TAC o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+      fs[initial_venom_state_rel_mods_def, Abbr `packs`, dimword_def] >>
+      simp[Abbr `selectors`, linked_linear_selector_coverage]) >>
   disch_then (qx_choosel_then [`p`,`G0`,`tn0`] strip_assume_tac) >>
   `fresh_vars_wrt opened p` by
-    (irule fresh_vars_wrt_mono >> qexists_tac `de` >> simp[]) >>
+    (qpat_assum `!pkg opened. _ ==> fresh_vars_wrt opened p`
+       (qspecl_then [`(lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)`,`opened`] mp_tac) >>
+     fs[Abbr `cd`, Abbr `packs`]) >>
   `p.vs_current_bb = opened.cs_current_bb` by simp[Abbr `cd`] >>
   `pay = (mut = Payable)` by
     (qpat_assum `set_external_package_target _ _ = _` mp_tac >>
@@ -2857,36 +2895,10 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_accepted_gua
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_accepted_guarded_typed_body]:
-  qpat_assum `compile_external_fn_bodies pre de = ((),before)`
-    (fn real_bodies =>
-     qspec_then `pre` (mp_tac o REWRITE_RULE [gas_shadow_compiles_def])
-       gas_shadow_compiles_compile_external_fn_bodies >>
-     disch_then (qspecl_then [`de`,`de`] mp_tac) >>
-     simp[NoAsms, gas_shadow_state_refl, real_bodies]) >>
-  Cases_on `compile_external_fn_bodies (MAP gas_shadow_external_package pre) de` >>
-  rename1 `compile_external_fn_bodies _ de = (answer,shadow_before)` >>
-  simp[] >> strip_tac >>
-  `compile_external_fn_bodies (MAP gas_shadow_external_package pre) de =
-    ((),shadow_before)` by simp[] >>
-  Cases_on `new_block lbl shadow_before` >>
-  rename1 `new_block lbl shadow_before = (old_label,shadow_opened)` >>
-  `old_label = shadow_before.cs_current_bb` by
-    (qpat_assum `new_block lbl shadow_before = (old_label,shadow_opened)`
-      (mp_tac o AP_TERM ``FST:string # compile_state -> string``) >>
-     simp[NoAsms, new_block_def, LET_THM]) >>
-  `new_block lbl shadow_before = (shadow_before.cs_current_bb,shadow_opened)` by
-    (qpat_assum `old_label = shadow_before.cs_current_bb`
-      (fn label => qpat_assum `new_block lbl shadow_before = (old_label,shadow_opened)`
-        (ACCEPT_TAC o PURE_REWRITE_RULE [label]))) >>
-  `gas_shadow_state opened shadow_opened` by
-    (qpat_assum `new_block lbl before = (before.cs_current_bb,opened)` (fn real_open =>
-     qpat_assum `new_block lbl shadow_before = (old_label,shadow_opened)` (fn shadow_open =>
-     qpat_assum `gas_shadow_state before shadow_before` (fn shadow =>
-       mp_tac (Q.INST [`label` |-> `lbl`] gas_shadow_compiles_new_block) >>
-       PURE_REWRITE_TAC [gas_shadow_compiles_def] >>
-       disch_then (qspecl_then [`before`,`shadow_before`] mp_tac) >>
-       simp[NoAsms, real_open, shadow_open, shadow]))) >>
-     disch_then (ACCEPT_TAC o CONJUNCT2)) >>
+  qpat_assum `linear_runtime_selected_open selectors _ mid de _ opened`
+    (mp_tac o MATCH_MP gas_shadow_linear_selected_open) >>
+  PURE_REWRITE_TAC [gas_shadow_external_package_def] >>
+  disch_then (qx_choose_then `shadow_opened` strip_assume_tac) >>
   Cases_on `compile_entry_checks mc pay shadow_opened` >>
   rename1 `compile_entry_checks mc pay shadow_opened = (shadow_answer,shadow_checked)` >>
   Cases_on `shadow_answer` >>
@@ -2951,18 +2963,13 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_accepted_sha
     (PURE_REWRITE_TAC [gas_shadow_internal_fn_descriptors] >>
      qpat_assum `ips = MAP _ _` SUBST1_TAC >>
      simp[unit_package_internal_labels]) >>
-  `packs = pre ++ (lbl,ce,pos,mc,pay,nr,key,tr,view,body_code,rt)::post` by
-    (qpat_assum `packs = MAP _ exts` SUBST1_TAC >> FIRST_ASSUM ACCEPT_TAC) >>
-  qpat_assum `packs = pre ++ _::post` (fn split =>
-    qpat_assum `run_lowering sels (MAP gas_shadow_external_package packs) _ _ _ _ _ _ _ _ = SOME shadow_unit`
-      (assume_tac o PURE_REWRITE_RULE [split, MAP_APPEND, MAP, gas_shadow_external_package_def]) >>
-    qpat_assum `EVERY _ (MAP gas_shadow_external_package packs)`
-      (assume_tac o PURE_REWRITE_RULE [split, MAP_APPEND, MAP, gas_shadow_external_package_def])) >>
-  `compile_selector_dispatch_linear (MAP (\(sel,l,z). (sel,l)) sels) fl ds = ((),de)` by
-    (qpat_assum `sels = build_selectors _ _` SUBST1_TAC >>
-     qpat_assum `Abbrev (selectors = _)`
-       (fn selectors => PURE_REWRITE_TAC [GSYM (REWRITE_RULE [markerTheory.Abbrev_def] selectors)]) >>
-     FIRST_ASSUM ACCEPT_TAC) >>
+  `selectors = MAP (\(sel,l,z). (sel,l)) (sels:(num # string # bool) list)` by
+    (qpat_assum `sels = build_selectors _ _` SUBST1_TAC >> simp[Abbr `selectors`]) >>
+  qpat_assum `linear_runtime_selected_open selectors _ mid de _ shadow_opened`
+    (fn selected =>
+     qpat_assum `selectors = MAP _ sels` (fn selectors =>
+       qpat_assum `packs = MAP _ exts` (fn packages =>
+         assume_tac (PURE_REWRITE_RULE [selectors, SYM packages] selected)))) >>
   drule_all (Q.INST [`unit` |-> `shadow_unit`, `sa` |-> `shadow_registered`,
     `st'` |-> `shadow_last`] run_lowering_pinned_body_interval) >>
   disch_then (qx_choose_then `shadow_fn`
@@ -6575,7 +6582,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_cod
     qpat_assum `run_lowering _ _ _ _ _ _ _ _ _ _ = _`
       (assume_tac o PURE_REWRITE_RULE [fallback])) >>
   drule_all run_lowering_fallback_interval_code >>
-  disch_then (qx_choosel_then [`fl`,`ds`,`de`,`opened`,`check_start`,`body_start`,`body_last`]
+  disch_then (qx_choosel_then [`fl`,`ds`,`mid`,`de`,`check_start`,`body_start`,`body_last`]
     (map_every assume_tac o CONJUNCTS)) >>
   drule_all linked_classified_linear_routes >>
   disch_then (qspec_then `cd` (CONJUNCTS_THEN assume_tac)) >>
@@ -6591,12 +6598,36 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_cod
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_entry]:
-  `EVERY (\(sel,lbl). sel < 2 ** 32)
-      (MAP (\(sel,lbl,z). (sel,lbl))
-        (build_selectors (type_env_all_modules mods) (MAP SND exts)))` by
-    simp[NoAsms, linear_selectors_lt] >>
+  qabbrev_tac `selectors = MAP (\(sel,lbl,z). (sel,lbl))
+    (build_selectors (type_env_all_modules mods) (MAP SND exts))` >>
+  `fn_has_code ds check_start fn` by
+    (drule_all run_lowering_linear_dispatch_code >>
+     disch_then (qx_choosel_then [`fl'`,`ds'`,`mid'`,`de'`,`check_start'`] strip_assume_tac) >>
+     `fl = fl' /\ ds = ds' /\ mid = mid' /\ de = de'` by
+       (qpat_assum `linear_runtime_dispatch_prefix fl ds mid de` mp_tac >>
+        qpat_assum `linear_runtime_dispatch_prefix fl' ds' mid' de'` mp_tac >>
+        POP_ASSUM_LIST (K ALL_TAC) >>
+        simp[linear_runtime_dispatch_prefix_def] >> metis_tac[pairTheory.PAIR_EQ]) >>
+     `check_start = check_start'` by
+       (qpat_assum `linear_runtime_fallback_open _ _ fl mid de check_start` mp_tac >>
+        qpat_assum `linear_runtime_fallback_open _ _ fl' mid' de' check_start'` mp_tac >>
+        map_every (fn pat => qpat_assum pat mp_tac)
+          [`fl = fl'`, `mid = mid'`, `de = de'`] >>
+        qpat_assum `Abbrev (selectors = _)`
+          (PURE_REWRITE_TAC o single o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+        POP_ASSUM_LIST (K ALL_TAC) >>
+        simp[linear_runtime_fallback_open_def] >>
+        metis_tac[pairTheory.PAIR_EQ]) >>
+     asm_rewrite_tac[]) >>
   drule_then strip_assume_tac lower_vyper_runtime_unit_raw_shape_mods >>
-  drule_all linked_linear_dispatch_entry_path >>
+  mp_tac (Q.INST [`ctx` |-> `unit.cu_context`, `sels` |-> `selectors`,
+    `packs` |-> `packs`, `fb_st` |-> `check_start`]
+    linked_linear_dispatch_entry_path) >>
+  impl_tac
+  >- (qpat_assum `Abbrev (cd = _)`
+        (PURE_REWRITE_TAC o single o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
+      fs[initial_venom_state_rel_mods_def, Abbr `packs`, Abbr `selectors`,
+         dimword_def, linear_selectors_lt, linked_linear_selector_coverage]) >>
   disch_then (qx_choosel_then [`hit`,`Gh`,`tnh`]
     (map_every assume_tac o CONJUNCTS)) >>
   `hit.vs_current_bb = fl` by
@@ -6605,10 +6636,6 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_ent
        (SUBST1_TAC o SYM o REWRITE_RULE [markerTheory.Abbrev_def]) >>
      qpat_assum `!fl. linear_dispatch_target cd _ fl = fl`
        (qspec_then `fl` ACCEPT_TAC)) >>
-  `check_start.cs_current_bb = fl` by
-    (qpat_assum `new_block fl opened = (_,check_start)`
-       (mp_tac o AP_TERM ``\p:string # compile_state. (SND p).cs_current_bb``) >>
-     simp[NoAsms, new_block_def, LET_THM]) >>
   `hit.vs_call_ctx.cc_callvalue = n2w tx.value` by
     (qpat_assum `hit.vs_call_ctx = vs.vs_call_ctx` SUBST1_TAC >>
      qpat_assum `initial_venom_state_rel_mods mods am tx vs` mp_tac >>
@@ -6631,22 +6658,6 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_val
       qpat_assum `mut = Payable \/ cx.txn.value = 0` mp_tac >>
       simp[NoAsms, Abbr `cx`, initial_evaluation_context_def] >>
       disch_then (DISJ_CASES_THEN (fn accepted => simp[NoAsms, accepted]))) >>
-  `fresh_vars_wrt check_start hit` by
-    (MATCH_MP_TAC (Q.SPECL [`de`,`check_start`,`hit`] fresh_vars_wrt_mono) >>
-     conj_tac >- first_assum ACCEPT_TAC >>
-     `ci_mono de opened /\ ci_mono opened check_start` by
-       (conj_tac
-        >- (qpat_assum `compile_external_fn_bodies _ de = ((),opened)` (fn opened =>
-              mp_tac (PART_MATCH (rand o rand) entry_legacy_jobs_ci_mono
-                        (lhs (concl opened))) >>
-              simp[NoAsms, opened])) >>
-        qpat_assum `new_block fl opened = (_,check_start)` (fn check =>
-          mp_tac (Q.SPECL [`fl`,`opened`] ci_mono_new_block) >>
-          simp[NoAsms, check])) >>
-     qpat_assum `ci_mono de opened` (fn left =>
-       qpat_assum `ci_mono opened check_start`
-         (mp_tac o MATCH_MP ci_mono_trans o CONJ left)) >>
-     simp[NoAsms, ci_mono_def, arithmeticTheory.GREATER_EQ]) >>
   mp_tac (Q.INST [`PG` |-> `[]`, `lo` |-> `0`, `ctx` |-> `unit.cu_context`,
     `fn` |-> `fn`, `s` |-> `hit`, `pay` |-> `pay`, `st` |-> `check_start`,
     `st'` |-> `body_start`, `tn` |-> `tnh`, `G` |-> `Gh`]
@@ -6703,47 +6714,33 @@ Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_gua
                                   gas_shadow_fallback_package_def])) >>
   drule_all (Q.INST [`u` |-> `shadow_unit`, `efn` |-> `fallback_shadow_fn`]
     run_lowering_fallback_interval_code) >>
-  disch_then (qx_choosel_then [`shadow_fl`,`shadow_ds`,`shadow_de`,`shadow_opened`,
+  disch_then (qx_choosel_then [`shadow_fl`,`shadow_ds`,`shadow_mid`,`shadow_de`,
       `shadow_check_start`,`shadow_body_start`,`shadow_body_last`]
     (map_every assume_tac o CONJUNCTS)) >>
   suspend "linked_linear_fallback_shadow_pair"
 QED
 
 Resume linked_runtime_dispatched_readings_certificate[linked_linear_fallback_shadow_pair]:
-  `shadow_fl = fl /\ shadow_ds = ds` by
-    (qpat_assum `fresh_label "fallback" (initial_compile_state "__entry") = (shadow_fl,shadow_ds)` mp_tac >>
-     qpat_assum `fresh_label "fallback" (initial_compile_state "__entry") = (fl,ds)`
-       (fn label => simp[NoAsms, label])) >>
-  `shadow_de = de` by
-    (qpat_assum `compile_selector_dispatch_linear (MAP _ sels) shadow_fl shadow_ds = ((),shadow_de)`
-       mp_tac >>
-     qpat_assum `Abbrev (sels = _)` (fn sels =>
-       qpat_assum `shadow_fl = fl` (fn label =>
-         qpat_assum `shadow_ds = ds` (fn start =>
-           qpat_assum `compile_selector_dispatch_linear _ fl ds = ((),de)` (fn real =>
-             simp[NoAsms, REWRITE_RULE [markerTheory.Abbrev_def] sels, label, start, real]))))) >>
-  `gas_shadow_state opened shadow_opened` by
-    (qspec_then `packs` (mp_tac o REWRITE_RULE [gas_shadow_compiles_def])
-       gas_shadow_compiles_compile_external_fn_bodies >>
-     disch_then (qspecl_then [`de`,`shadow_de`] mp_tac) >>
-     qpat_assum `Abbrev (packs = MAP _ exts)` (fn packs =>
-       qpat_assum `shadow_de = de` (fn same =>
-         qpat_assum `compile_external_fn_bodies _ de = ((),opened)` (fn real =>
-           qpat_assum `compile_external_fn_bodies (MAP gas_shadow_external_package packs) shadow_de =
-                ((),shadow_opened)` (fn shadow =>
-             simp[NoAsms, real, same, gas_shadow_state_refl,
-               REWRITE_RULE [markerTheory.Abbrev_def, same] packs,
-               PURE_REWRITE_RULE [same, REWRITE_RULE [markerTheory.Abbrev_def] packs] shadow]))))) >>
+  `shadow_fl = fl /\ shadow_ds = ds /\ shadow_mid = mid /\ shadow_de = de` by
+    (qpat_assum `linear_runtime_dispatch_prefix fl ds mid de` mp_tac >>
+     qpat_assum `linear_runtime_dispatch_prefix shadow_fl shadow_ds shadow_mid shadow_de` mp_tac >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
+     simp[linear_runtime_dispatch_prefix_def] >> metis_tac[pairTheory.PAIR_EQ]) >>
   `gas_shadow_state check_start shadow_check_start` by
-    (mp_tac (Q.INST [`label` |-> `fl`] gas_shadow_compiles_new_block) >>
-     PURE_REWRITE_TAC [gas_shadow_compiles_def] >>
-     disch_then (qspecl_then [`opened`,`shadow_opened`] mp_tac) >>
-     qpat_assum `shadow_fl = fl` (fn label =>
-       qpat_assum `new_block shadow_fl shadow_opened = _` (fn shadow =>
-         qpat_assum `new_block fl opened = _` (fn real =>
-           qpat_assum `gas_shadow_state opened shadow_opened` (fn pair =>
-             simp[NoAsms, real, PURE_REWRITE_RULE [label] shadow, pair])))) >>
-     disch_then (ACCEPT_TAC o CONJUNCT2)) >>
+    (qpat_assum `linear_runtime_fallback_open _ _ fl mid de check_start`
+       (mp_tac o MATCH_MP gas_shadow_linear_fallback_open) >>
+     disch_then (qx_choose_then `paired_checks` strip_assume_tac) >>
+     `shadow_check_start = paired_checks` by
+       (qpat_assum `linear_runtime_fallback_open _ _ _ _ _ paired_checks` mp_tac >>
+        qpat_assum `linear_runtime_fallback_open _ _ _ _ _ shadow_check_start` mp_tac >>
+        map_every (fn pat => qpat_assum pat mp_tac)
+          [`shadow_fl = fl`, `shadow_mid = mid`, `shadow_de = de`] >>
+        map_every (fn pat => qpat_assum pat
+          (PURE_REWRITE_TAC o single o REWRITE_RULE [markerTheory.Abbrev_def]))
+          [`Abbrev (packs = _)`, `Abbrev (sels = _)`, `Abbrev (selectors = _)`] >>
+        POP_ASSUM_LIST (K ALL_TAC) >>
+        simp[linear_runtime_fallback_open_def] >> metis_tac[pairTheory.PAIR_EQ]) >>
+     asm_rewrite_tac[]) >>
   `gas_shadow_state body_start shadow_body_start` by
     (mp_tac (Q.INST [`min_cds` |-> `4`, `payable` |-> `pay`]
        gas_shadow_compiles_compile_entry_checks) >>
@@ -7783,7 +7780,7 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_active_body
        (mp_tac o MATCH_MP block_labels_cs_extends) >>
      simp[] >> strip_tac >>
      Cases_on `all_blocks se` >>
-     gvs[fn_entry_label_def, entry_block_def]) >>
+     gvs[fn_entry_label_def, entry_block_def, NULL_EQ, order_abi_encode_blocks_entry]) >>
   drule_all grouped_shadow_entry_dispatch >>
   disch_then (qx_choosel_then
     [`shunit`,`shfn`,`sf`,`fall_lbl`,`jobs`,`sd`,`shd`,`sx`,`shx`,`sn`,`shn`,`se`,`she`]
@@ -8952,10 +8949,6 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_entr
        qpat_assum `group = ExternalSingle _ _` (fn packed =>
          qpat_assum `EVERY group_entry_labels_ok groups`
            (ACCEPT_TAC o REWRITE_RULE [split,packed])))) >>
-  drule_all compile_external_groups_selected_single_origin >>
-  disch_then (qspecl_then [`[]`,`Gu`]
-    (qx_choosel_then [`prefix_jobs`,`before_select`,`after_select`,`hit`,`Gh`,`tnh`]
-      (map_every assume_tac o CONJUNCTS))) >>
   `?lbl ce pa mc pay key tr view rt.
      pkg = (lbl,ce,pa,mc,pay,nr,key,tr,view,body_code,rt)` by
     (Cases_on `ret = NoneT`
@@ -8966,11 +8959,21 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_entr
           simp[NoAsms, Abbr `pkg`, ret_neq, set_external_package_target_def,
                package_external_fn_unit_def])) >>
   pop_assum strip_assume_tac >>
-  `MEM (ExternalLegacyJob (lbl,ce,pa,mc,pay,nr,key,tr,view,body_code,rt)) jobs` by
-    (qpat_assum `pkg = _` (fn entry =>
-       qpat_assum `MEM (ExternalLegacyJob pkg) jobs`
-         (ACCEPT_TAC o REWRITE_RULE [entry]))) >>
-  drule_all grouped_legacy_paired_code >>
+  qpat_assum `pkg = _` (fn eq =>
+    qpat_assum `compile_external_groups (Var mid) (pre ++ ExternalSingle _ pkg::post) _ = _`
+      (assume_tac o REWRITE_RULE [eq]) >>
+    qpat_assum `EVERY group_entry_labels_ok (pre ++ ExternalSingle _ pkg::post)`
+      (assume_tac o REWRITE_RULE [eq])) >>
+  drule_all compile_external_groups_selected_single_origin >>
+  disch_then (qspecl_then [`[]`,`Gu`]
+    (qx_choosel_then [`prefix_jobs`,`before_select`,`after_select`,`hit`,`Gh`,`tnh`]
+      (map_every assume_tac o CONJUNCTS))) >>
+  qpat_assum `groups = pre ++ group::post` (fn split =>
+    qpat_assum `group = ExternalSingle _ pkg` (fn packed =>
+      qpat_assum `pkg = _` (fn pkg =>
+        qpat_assum `compile_group_dispatch_linear (MAP _ groups) _ _ = _`
+          (assume_tac o REWRITE_RULE [split,packed,pkg])))) >>
+  drule_all grouped_inline_legacy_paired_code >>
   disch_then (qx_choosel_then
     [`opened`,`checked`,`registered_env`,`registered`,`last`,`shadow_registered`,`shadow_last`]
     (map_every assume_tac o CONJUNCTS)) >>
@@ -9144,19 +9147,11 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_legacy_valu
             package_external_fn_unit_def]) >>
      strip_tac >> first_assum (ACCEPT_TAC o SYM)) >>
   qpat_x_assum `lbl = "fn_" ++ tx.function_name` SUBST_ALL_TAC >>
-  qpat_assum `compile_external_groups (Var mid)
-    (pre ++ ExternalSingle (cd_selector cd,"fn_" ++ tx.function_name,_) pkg::post)
-    prelude = (jobs,dispatch_end)`
-    (fn grouped =>
-      let
-        val seam = Q.INST
-          [`skip_end` |-> `before_select`, `sel_end` |-> `after_select`,
-           `checks` |-> `opened`, `m` |-> `mc`, `reg` |-> `checked`,
-           `ctx` |-> `unit.cu_context`, `site` |-> `ARB`, `s` |-> `start`,
-           `Ghit` |-> `Gh`, `tnhit` |-> `tnh`] grouped_legacy_check_seam
-      in
-        mp_tac (MATCH_MP (ONCE_REWRITE_RULE [GSYM AND_IMP_INTRO] seam) grouped)
-      end) >>
+  mp_tac (Q.INST
+    [`skip_end` |-> `before_select`, `lbl` |-> `"fn_" ++ tx.function_name`,
+     `checks` |-> `opened`, `m` |-> `mc`, `reg` |-> `checked`,
+     `ctx` |-> `unit.cu_context`, `site` |-> `ARB`, `s` |-> `start`,
+     `Ghit` |-> `Gh`, `tnhit` |-> `tnh`] grouped_legacy_check_seam) >>
   impl_tac >- (rpt conj_tac >>
     (first_assum ACCEPT_TAC ORELSE
      qpat_assum `ctx_has_dalloca unit.cu_context ==>
@@ -11707,17 +11702,6 @@ val linked_default_cut_compile_tac =
     (fn eq => simp[NoAsms, eq, PAIR_EQ]) >>
   qpat_assum `_ sn = ((),se)` (fn eq => simp[NoAsms, eq, PAIR_EQ]);
 
-val linked_default_cut_labels_tac =
-  `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks se))` by
-    (
-     qpat_assum `compile_generate_grouped_runtime groups [] fall (initial_compile_state "__entry") = ((),se)`
-       (fn actual => qpat_assum `venomInst$lookup_function "__entry" unit.cu_context.ctx_functions = SOME fn`
-         (mp_then Any (drule_all_then (strip_assume_tac o SIMP_RULE bool_ss [actual, PAIR_EQ]))
-           entryRejectCodeTheory.run_grouped_lowering_retained_entry_prefix)) >>
-     qpat_assum `fn.fn_blocks = all_blocks se ++ _` (fn blocks =>
-       qpat_assum `ALL_DISTINCT (fn_labels fn)` mp_tac >>
-       simp[NoAsms, fn_labels_def, blocks, MAP_APPEND, ALL_DISTINCT_APPEND]));
-
 val linked_default_row22_cut_facts = groupedRejectCutLib.row22_cut_facts;
 
 val linked_default_cut_row22_tac =
@@ -11747,7 +11731,20 @@ Resume linked_runtime_dispatched_readings_certificate[linked_grouped_default_omi
   Q.SUBGOAL_THEN `compiled = se` assume_tac >- linked_default_cut_compile_tac >>
   `compile_generate_grouped_runtime groups [] fall (initial_compile_state "__entry") = ((),se)` by
     (qpat_x_assum `compiled = se` (SUBST1_TAC o SYM) >> first_assum ACCEPT_TAC) >>
-  linked_default_cut_labels_tac >>
+  Q.SUBGOAL_THEN `ALL_DISTINCT (MAP (\bb. bb.bb_label) (all_blocks se))` assume_tac
+  >- (drule_all_then mp_tac entryRejectCodeTheory.run_grouped_lowering_retained_entry_prefix >>
+      qpat_assum `compile_generate_grouped_runtime groups [] fall (initial_compile_state "__entry") = ((),se)`
+        (fn actual => PURE_REWRITE_TAC [actual, PAIR_EQ]) >>
+      disch_then (qx_choosel_then [`retained`,`rest`] strip_assume_tac) >>
+      qpat_x_assum `se = retained` (SUBST_ALL_TAC o SYM) >>
+      qpat_assum `ALL_DISTINCT (fn_labels fn)` mp_tac >>
+      simp[NoAsms, fn_labels_def] >>
+      qpat_assum `fn.fn_blocks = order_abi_encode_blocks (all_blocks se ++ rest)` SUBST1_TAC >>
+      `PERM (MAP (\bb. bb.bb_label) (order_abi_encode_blocks (all_blocks se ++ rest)))
+            (MAP (\bb. bb.bb_label) (all_blocks se ++ rest))` by
+        (irule PERM_MAP >> simp[order_abi_encode_blocks_perm]) >>
+      drule_then (fn distinct => simp[NoAsms, distinct, MAP_APPEND, ALL_DISTINCT_APPEND])
+        ALL_DISTINCT_PERM) >>
   linked_default_cut_packages_tac >>
   linked_default_cut_shape_tac >>
   linked_default_cut_names_tac >>

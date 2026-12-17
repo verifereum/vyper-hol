@@ -129,7 +129,7 @@ Proof
   drule_then strip_assume_tac type_stmt_for_projection >>
   `expr_writes_ok (\_. F) e` by fs[vyperTypeSystemTheory.well_typed_iterator_def] >>
   `?sty bd. expr_type e = ArrayT sty bd /\ bound_length bd = n` by
-    (drule_then strip_assume_tac type_stmt_for_array_source_bound >>
+    (drule_then strip_assume_tac type_stmt_for_array_bound >>
      metis_tac[vyperASTTheory.bound_length_def]) >>
   `env.type_defs = get_tenv cx` by
     (qpat_assum `expr_sim_inv _ _ _ _` (strip_assume_tac o REWRITE_RULE [exprSimHypsDefsTheory.expr_sim_inv_split_def]) >>

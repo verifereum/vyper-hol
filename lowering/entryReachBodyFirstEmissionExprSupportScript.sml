@@ -2,7 +2,7 @@ Theory entryReachBodyFirstEmissionExprSupport
 Ancestors
   entryReachBodyFirstEmissionSupport compilerFirstEmission externalEntryShape
   exprLowering compileEnv fragExec emitHelper venomInst finite_map list builtinSystem
-  boolChainOperandsCons
+  boolChainOperandsCons abiDecoderAppend
 
 Theorem first_emission_bytelike_literal[local]:
   !bs n a x b. compile_bytelike_literal bs n a = (x,b) ==>
@@ -530,6 +530,21 @@ Proof
   gen_tac >> Cases_on `return_buf` >> simp[cs_extends_refl]
 QED
 
+Theorem first_emission_compile_send:
+  !a v b. compile_send addr value gas a = (v,b) ==>
+  cs_extends a b /\
+  (!fn. fn_has_code a b fn ==> ?bb i.
+    lookup_block a.cs_current_bb fn.fn_blocks = SOME bb /\
+    isPREFIX (a.cs_current_insts ++ [i]) bb.bb_instructions /\ i.inst_opcode <> PHI)
+Proof
+  rewrite_tac[compile_send_def] >>
+  ho_match_mp_tac first_emission_strong_bind >> conj_tac
+  >- metis_tac[first_emission_alloc_buffer] >>
+  gen_tac >> rewrite_tac[GSYM cs_appends_def] >>
+  irule cs_appends_bind >> simp[cs_appends_abi_alloc_buffer] >>
+  gen_tac >> irule cs_appends_bind >> simp[cs_appends_emit_helpers]
+QED
+
 Theorem first_emission_send:
   (!ce ty e a x b. cfn ce ty e a = (x,b) ==>
     cs_extends a b /\
@@ -567,11 +582,8 @@ Proof
           Cases_on `t` >> simp[cs_extends_refl] >>
           ho_match_mp_tac first_emission_lower_value >> metis_tac[]) >>
       gen_tac >> ho_match_mp_tac first_emission_pair_let >> conj_tac
-      >- (rpt strip_tac >> drule_at Any
-           (CONJUNCT2 (CONJUNCT2 first_emission_emit_helpers)) >> simp[]) >>
-      gen_tac >> ho_match_mp_tac first_emission_pair_let >> conj_tac
-      >- (rpt strip_tac >> drule_at Any
-           (CONJUNCT1 (CONJUNCT2 first_emission_emit_helpers)) >> simp[]) >>
+      >- (ho_match_mp_tac first_emission_strong >> rpt gen_tac >>
+          disch_then (mp_then Any mp_tac first_emission_compile_send) >> simp[]) >>
       simp[cs_extends_refl]) >>
   map_every qid_spec_tac [`b`, `x`, `a`] >>
   ho_match_mp_tac first_emission_pair_let >> conj_tac

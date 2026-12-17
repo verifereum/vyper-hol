@@ -93,7 +93,7 @@ Proof
   drule_then strip_assume_tac type_stmt_for_projection >>
   drule_then strip_assume_tac supported_stmt_for_projection >>
   `?sty bd. expr_type e = ArrayT sty bd /\ bound_length bd = n` by
-    (drule_then strip_assume_tac vyperTypeSystemTheory.type_stmt_for_array_source_bound >>
+    (drule_then strip_assume_tac vyperTypeSystemTheory.type_stmt_for_array_bound >>
      simp[bound_length_def]) >>
   `!nid. e = TopLevelName (expr_type e) nid ==> FST nid = NONE` by
     suspend "toplevel_scope" >>

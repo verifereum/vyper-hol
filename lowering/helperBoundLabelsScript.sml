@@ -1186,8 +1186,9 @@ Theorem bound_labels_send:
   EVERY P (MAP (\bb. bb.bb_label) (all_blocks
     (SND (compile_send addr v gas_op s))))
 Proof
-  strip_tac >> simp[compile_send_def] >>
-  irule bound_labels_bind >> simp[bound_labels_emit_op, bound_labels_emit_void]
+  simp[compile_send_def, comp_bind_def] >>
+  rpt (pairarg_tac >> gvs[]) >> strip_tac >>
+  metis_tac[bound_labels_emit_op, bound_labels_emit_void, bound_labels_alloc_buffer, pairTheory.SND]
 QED
 
 Theorem bound_labels_raw_revert:
