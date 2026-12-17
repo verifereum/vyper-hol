@@ -167,8 +167,12 @@ Resume guarded_cut_mutual[array]:
     rpt (conj_tac >- first_assum ACCEPT_TAC) >>
     asm_simp_tac bool_ss [] >> rpt (conj_tac >- first_assum ACCEPT_TAC) >>
     qexistsl [`env`,`nmax`,`sf`,`ty`] >> rpt conj_tac >-
-      (pure_rewrite_tac [TypeBase.distinct_of ``:abi_dec_info``] >>
-       first_assum ACCEPT_TAC) >>
+      (qpat_assum `?off h. eval_operand src_op vs = SOME (n2w (w2n input_word+off)) /\ _`
+         mp_tac >>
+       qpat_assum `DecDynArray _ _ _ _ _ = type_to_abi_dec_info _ _ _`
+         (fn info => qpat_assum `vs.vs_current_bb = ca.cs_current_bb` (fn bb =>
+           qpat_assum `vs.vs_inst_idx = LENGTH ca.cs_current_insts` (fn pc =>
+             simp_tac bool_ss [GSYM info,bb,pc])))) >>
     asm_simp_tac bool_ss [] >>
     qpat_x_assum `compile_abi_decode_to_buf _ _ _ _ _ _ ca = ((),cb)` mp_tac >>
     asm_simp_tac bool_ss []) >>
