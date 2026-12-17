@@ -455,3 +455,137 @@ Proof
     metis_tac[optionTheory.SOME_11] >>
   gvs[] >> metis_tac[avail_transfer_fold_source_origin, pairTheory.FST]
 QED
+
+Definition avail_reps_have_keys_def[local]:
+  avail_reps_have_keys reps keys ⇔
+    ∀id tok. FLOOKUP reps id = SOME tok ⇒ tok ∈ FDOM keys
+End
+
+Definition avail_snapshot_key_def:
+  avail_snapshot_key dfg keys snapshot inst =
+    let key = avail_key dfg snapshot.as_reps inst in
+    case OPTION_BIND (avail_get_source snapshot.as_exprs key)
+           (λsrc. OPTION_BIND (FLOOKUP snapshot.as_reps src.inst_id) (FLOOKUP keys)) of
+      NONE => key
+    | SOME existing => existing
+End
+
+Theorem avail_snapshot_key_extension[local]:
+  keys ⊑ keys' ∧ avail_reps_have_keys snapshot.as_reps keys ⇒
+  avail_snapshot_key dfg keys' snapshot inst = avail_snapshot_key dfg keys snapshot inst
+Proof
+  simp[avail_snapshot_key_def, avail_reps_have_keys_def] >> strip_tac >>
+  Cases_on `avail_get_source snapshot.as_exprs (avail_key dfg snapshot.as_reps inst)` >>
+  simp[] >> rename1 `avail_get_source _ _ = SOME src` >>
+  Cases_on `FLOOKUP snapshot.as_reps src.inst_id` >> simp[] >>
+  rename1 `FLOOKUP snapshot.as_reps src.inst_id = SOME token` >>
+  `token ∈ FDOM keys` by metis_tac[] >>
+  `∃value. FLOOKUP keys token = SOME value` by
+    metis_tac[finite_mapTheory.FLOOKUP_DEF] >>
+  metis_tac[finite_mapTheory.FLOOKUP_SUBMAP]
+QED
+
+Definition avail_snapshot_keys_valid_def[local]:
+  avail_snapshot_keys_valid dfg fn st ⇔
+    (∀tok. tok ∈ FDOM st.aw_keys ⇒ tok < st.aw_next) ∧
+    avail_reps_have_keys st.aw_reps st.aw_keys ∧
+    ∀inst snapshot. MEM inst (fn_insts fn) ∧
+      FLOOKUP st.aw_snapshots inst.inst_id = SOME snapshot ⇒
+      avail_reps_have_keys snapshot.as_reps st.aw_keys ∧
+      avail_result_key st inst = SOME (avail_snapshot_key dfg st.aw_keys snapshot inst)
+End
+
+Theorem avail_transfer_snapshot_key[local]:
+  wf_function fn ∧ MEM visited (fn_insts fn) ∧
+  avail_snapshot_keys_valid ctx.ac_dfg fn st ∧
+  avail_transfer_inst ctx (ae,st) visited = (out,st') ⇒
+  avail_snapshot_keys_valid ctx.ac_dfg fn st'
+Proof
+  simp[avail_snapshot_keys_valid_def] >> strip_tac >>
+  drule_all avail_transfer_inst_key_extension >> strip_tac >>
+  simp[] >> conj_tac
+  >- (fs[avail_reps_have_keys_def] >> metis_tac[avail_transfer_inst_reps_have_keys]) >>
+  rpt gen_tac >> strip_tac >>
+  Cases_on `visited.inst_id = inst.inst_id`
+  >- (`visited = inst` by metis_tac[wf_function_def, fn_inst_ids_distinct_inj] >>
+      qpat_x_assum `visited = inst` SUBST_ALL_TAC >>
+      Cases_on `¬is_pseudo inst.inst_opcode ∧ inst.inst_opcode ≠ ASSIGN ∧
+                 ¬is_terminator inst.inst_opcode ∧ LENGTH inst.inst_outputs ≤ 1`
+      >- (`snapshot = <|as_exprs := ae; as_reps := st.aw_reps|>` by
+            (mp_tac (Q.INST [`id` |-> `inst.inst_id`] avail_transfer_snapshot_lookup) >>
+             simp[]) >>
+          gvs[] >> conj_tac
+          >- metis_tac[avail_reps_have_keys_def, finite_mapTheory.SUBMAP_DEF] >>
+          `avail_snapshot_key ctx.ac_dfg st'.aw_keys
+            <|as_exprs := ae; as_reps := st.aw_reps|> inst =
+           avail_snapshot_key ctx.ac_dfg st.aw_keys
+            <|as_exprs := ae; as_reps := st.aw_reps|> inst` by
+            (irule avail_snapshot_key_extension >> simp[]) >>
+          simp[] >> gvs[avail_snapshot_key_def] >>
+          mp_tac (Q.INST [`key` |-> `avail_key ctx.ac_dfg st.aw_reps inst`,
+                         `ae` |-> `ae`, `out` |-> `out`, `st'` |-> `st'`]
+                    avail_transfer_inst_result_key) >> simp[] >>
+          Cases_on `OPTION_BIND (avail_get_source ae (avail_key ctx.ac_dfg st.aw_reps inst))
+                      (avail_result_key st)` >> gvs[avail_result_key_def]) >>
+      `st' = st` by
+        (Cases_on `is_pseudo inst.inst_opcode ∨ inst.inst_opcode = ASSIGN ∨
+                   is_terminator inst.inst_opcode` >>
+         gvs[avail_transfer_inst_def, arithmeticTheory.NOT_LESS]) >>
+      metis_tac[]) >>
+  `FLOOKUP st.aw_snapshots inst.inst_id = SOME snapshot` by
+    (mp_tac (Q.INST [`id` |-> `inst.inst_id`, `inst` |-> `visited`]
+              avail_transfer_snapshot_lookup) >> simp[]) >>
+  `avail_reps_have_keys snapshot.as_reps st.aw_keys ∧
+    avail_result_key st inst = SOME (avail_snapshot_key ctx.ac_dfg st.aw_keys snapshot inst)`
+    by metis_tac[] >>
+  conj_tac >- metis_tac[avail_reps_have_keys_def, finite_mapTheory.SUBMAP_DEF] >>
+  `avail_snapshot_key ctx.ac_dfg st'.aw_keys snapshot inst =
+    avail_snapshot_key ctx.ac_dfg st.aw_keys snapshot inst` by
+    simp[avail_snapshot_key_extension] >>
+  `FLOOKUP st'.aw_reps inst.inst_id = FLOOKUP st.aw_reps inst.inst_id` by
+    (mp_tac (Q.INST [`id` |-> `inst.inst_id`, `inst` |-> `visited`]
+              avail_transfer_inst_other_rep) >> simp[]) >>
+  qpat_x_assum `avail_result_key st inst = _` mp_tac >>
+  PURE_REWRITE_TAC [avail_result_key_def, optionTheory.OPTION_BIND_EQUALS_OPTION] >>
+  strip_tac >>
+  drule_all finite_mapTheory.FLOOKUP_SUBMAP >> simp[]
+QED
+
+Theorem avail_fold_snapshot_keys[local]:
+  ∀insts ae st out st'.
+    wf_function fn ∧ EVERY (λinst. MEM inst (fn_insts fn)) insts ∧
+    avail_snapshot_keys_valid ctx.ac_dfg fn st ∧
+    FOLDL (avail_transfer_inst ctx) (ae,st) insts = (out,st') ⇒
+    avail_snapshot_keys_valid ctx.ac_dfg fn st'
+Proof
+  Induct >> simp[] >> rpt gen_tac >>
+  Cases_on `avail_transfer_inst ctx (ae,st) h` >> strip_tac >>
+  drule_all avail_transfer_snapshot_key >> strip_tac >>
+  first_x_assum drule_all >> simp[]
+QED
+
+Theorem avail_analyze_snapshot_key:
+  wf_function fn ∧ MEM inst (fn_insts fn) ∧ avail_analyze fn = SOME result ∧
+  FLOOKUP result.aw_snapshots inst.inst_id = SOME snapshot ⇒
+  avail_result_key result inst =
+    SOME (avail_snapshot_key (dfg_build_function fn) result.aw_keys snapshot inst)
+Proof
+  strip_tac >>
+  `avail_snapshot_keys_valid (dfg_build_function fn) fn result` suffices_by
+    (simp[avail_snapshot_keys_valid_def] >> metis_tac[]) >>
+  irule avail_analyze_invariant >> simp[] >>
+  conj_tac >- simp[avail_snapshot_keys_valid_def, avail_reps_have_keys_def] >>
+  qexists_tac `fn` >> simp[] >> rpt gen_tac >> strip_tac >>
+  simp[avail_process_block_def] >> IF_CASES_TAC >> simp[] >>
+  Cases_on `lookup_block lbl fn.fn_blocks` >> simp[] >> pairarg_tac >>
+  rename1 `lookup_block lbl fn.fn_blocks = SOME bb` >>
+  `EVERY (λinst. MEM inst (fn_insts fn)) bb.bb_instructions` by
+    (simp[listTheory.EVERY_MEM, fn_insts_def] >> rpt strip_tac >>
+     irule fmp_fn_insts_blocks_intro >>
+     metis_tac[venomExecPropsTheory.lookup_block_MEM]) >>
+  qmatch_asmsub_abbrev_tac `FOLDL (avail_transfer_inst ctx) _ _ = _` >>
+  `avail_snapshot_keys_valid ctx.ac_dfg fn st` by simp[Abbr `ctx`] >>
+  drule_all avail_fold_snapshot_keys >>
+  simp[Abbr `ctx`, avail_snapshot_keys_valid_def, avail_result_key_def] >>
+  metis_tac[]
+QED
