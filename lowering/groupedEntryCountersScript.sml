@@ -20,7 +20,8 @@ Proof
   qx_gen_tac `item` >> PairCases_on `item` >> rpt gen_tac >>
   simp_tac bool_ss [compile_init_kwargs_def, LET_THM] >>
   counter_steps [compile_abi_arg_ptr_guard_def, CONJUNCT1 ci_mono_compile_abi_decode,
-    ci_mono_lower_value_compile_expr, ci_mono_compile_store_bytestring]
+    ci_mono_lower_value_compile_expr, ci_mono_compile_store_bytestring,
+    CONJUNCT1 ci_mono_typed_memory_family]
 QED
 
 Theorem compile_entry_point_kwargs_ci_mono:

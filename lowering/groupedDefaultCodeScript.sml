@@ -18,7 +18,9 @@ Theorem grouped_default_initializer_intervals:
     lower_value compile_expr (gas_shadow_env T ce) ty (gas_shadow_expr e) sha = (op,shmid) /\
     (if is_word_type ty then emit_void MSTORE [dst;op]
      else if is_bytestring_type ty then compile_store_bytestring op dst
-     else emit_void MCOPY [dst;op;Lit (n2w (type_memory_bytes ce ty))]) mid = ((),last) /\
+     else if same_memory_layout ce (lowered_value_type ce e) ty then
+       emit_void MCOPY [dst;op;Lit (n2w (type_memory_bytes ce ty))]
+     else compile_store_memory_typed ce dst ty op (lowered_value_type ce e)) mid = ((),last) /\
     compile_init_kwargs ce vars off 0 hi last = ((),sb) /\
     compile_init_kwargs (gas_shadow_env T ce)
       (MAP (\(n,p,a,d). (n,p,a,gas_shadow_expr d)) vars)
@@ -47,13 +49,13 @@ Proof
        (qspecl_then [`sa`,`sha`] mp_tac o REWRITE_RULE[gas_shadow_compiles_def]) >>
      asm_rewrite_tac[] >> simp[]) >>
   qpat_x_assum `shop = op` SUBST_ALL_TAC >>
-  `gas_shadow_state last shlast` by
+  `gas_shadow_state last shlast /\ ci_mono mid last` by
     (Cases_on `is_word_type ty` >> Cases_on `is_bytestring_type ty` >>
-     fs[] >> metis_tac[gas_shadow_compiles_emit_void, gas_shadow_compiles_store_bytestring,
-             gas_shadow_compiles_def, pairTheory.SND]) >>
-  `ci_mono mid last` by
-    (Cases_on `is_word_type ty` >> Cases_on `is_bytestring_type ty` >>
-     fs[] >> metis_tac[ci_mono_emit_void, ci_mono_compile_store_bytestring, pairTheory.SND]) >>
+     Cases_on `same_memory_layout ce (lowered_value_type ce e) ty` >> fs[] >>
+     metis_tac[gas_shadow_compiles_emit_void, gas_shadow_compiles_store_bytestring,
+       gas_shadow_compiles_store_memory_typed, gas_shadow_compiles_def,
+       ci_mono_emit_void, ci_mono_compile_store_bytestring,
+       CONJUNCT1 ci_mono_typed_memory_family, pairTheory.SND]) >>
   `ci_mono sa last` by
     metis_tac[ci_mono_lower_value_compile_expr, ci_mono_trans, pairTheory.SND] >>
   qexistsl_tac [`op`,`mid`,`last`,`shmid`,`shlast`] >> asm_rewrite_tac[]

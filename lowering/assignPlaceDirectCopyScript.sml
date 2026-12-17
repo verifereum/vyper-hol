@@ -11,7 +11,7 @@ Theorem assign_place_direct_copy_straight:
   EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode)
     (emitted_insts sa sb)
 Proof
-  simp[compile_store_memory_def] >>
+  simp[compile_store_memory_def, same_memory_layout_def, punnable_reflexive] >>
   Cases_on `is_word_type ty`
   >- (simp[emit_void_def, comp_ignore_bind_def, comp_bind_def, comp_return_def, fresh_id_def, emit_def] >>
       strip_tac >> gvs[emitted_insts_def, DROP_APPEND, mk_inst_def, is_terminator_def]) >>

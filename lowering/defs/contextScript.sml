@@ -881,19 +881,6 @@ Termination
    CONV_TAC (DEPTH_CONV ETA_CONV) >> simp[] >> decide_tac
 End
 
-(* Store a primitive value or a complex memory pointer, with the source layout.
-   Bytestrings always copy their runtime length, even when the types agree.
-   Tuple bulk copies retain the pinned code shape when all field layouts agree.
-   Mirrors Python: context.py Context.store_memory. *)
-Definition compile_store_memory_def:
-  compile_store_memory cenv src dst dst_ty src_ty =
-    if is_word_type dst_ty then emit_void MSTORE [dst; src]
-    else if is_bytestring_type dst_ty then compile_store_bytestring src dst
-    else if dst_ty ≠ src_ty ∧ ¬tuple_memory_layout_eq dst_ty src_ty then
-      compile_store_memory_typed cenv dst dst_ty src src_ty
-    else compile_copy_memory dst src (type_memory_bytes cenv dst_ty)
-End
-
 (* Memory laid out as src_ty can be read as dst_ty: nested arrays and tuples
    need equal element and member sizes, which fix strides and offsets; a
    wider top-level bound or capacity keeps the layout of the data present.
@@ -928,6 +915,19 @@ Definition same_memory_layout_def:
   same_memory_layout cenv src_ty dst_ty =
     (punnable cenv src_ty dst_ty ∧
      type_memory_bytes cenv src_ty = type_memory_bytes cenv dst_ty)
+End
+
+(* Store a primitive value or a complex memory pointer, with the source layout.
+   Bytestrings always copy their runtime length, even when the types agree.
+   Aggregates with the same memory layout use a flat copy.
+   Mirrors Python: context.py Context.store_memory. *)
+Definition compile_store_memory_def:
+  compile_store_memory cenv src dst dst_ty src_ty =
+    if is_word_type dst_ty then emit_void MSTORE [dst; src]
+    else if is_bytestring_type dst_ty then compile_store_bytestring src dst
+    else if ¬same_memory_layout cenv src_ty dst_ty then
+      compile_store_memory_typed cenv dst dst_ty src src_ty
+    else compile_copy_memory dst src (type_memory_bytes cenv dst_ty)
 End
 
 (* NOTE: compile_store_complex_type and compile_copy_complex_type deleted —

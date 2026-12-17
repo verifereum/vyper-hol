@@ -517,9 +517,13 @@ Definition compile_init_kwargs_def:
           else if is_bytestring_type kwarg_type then
             compile_store_bytestring default_val alloca_ptr
           else
-            let mem_size = type_memory_bytes cenv kwarg_type in
-            emit_void MCOPY [alloca_ptr; default_val;
-                             Lit (n2w mem_size)]);
+            let default_ty = lowered_value_type cenv default_e in
+            if same_memory_layout cenv default_ty kwarg_type then
+              emit_void MCOPY [alloca_ptr; default_val;
+                               Lit (n2w (type_memory_bytes cenv kwarg_type))]
+            else
+              compile_store_memory_typed cenv alloca_ptr kwarg_type
+                default_val default_ty);
          compile_init_kwargs cenv rest calldata_offset 0 hi_op
       od
 End

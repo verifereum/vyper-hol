@@ -121,7 +121,10 @@ Proof
       (s.vs_accounts s.vs_call_ctx.cc_address).storage /\
    tn.t_trans SUBSET D.d_trans s.vs_call_ctx.cc_address
       (s.vs_transient s.vs_call_ctx.cc_address)` by
-    (fs[taint_within_def, Excl "consume_call_outcome_eq"] >> metis_tac[]) >>
+    (qpat_assum `taint_within D C vs`
+       (qspecl_then [`stk`, `PG`, `G`, `tn`, `fn`, `inst`, `s`, `fuel`, `u`]
+         match_mp_tac o CONJUNCT1 o PURE_REWRITE_RULE [taint_within_def]) >>
+     asm_rewrite_tac []) >>
   `ld_shared_agree D s.vs_call_ctx.cc_address tn s t` by
     (qpat_x_assum `ricf_opaque_frame_agree _ _ _ _ _ _ _ _ _` mp_tac >>
      simp[ricf_opaque_frame_agree_def, ricf_frame_agree_def] >> strip_tac >>
@@ -311,7 +314,9 @@ Proof
           `tv` |-> `set_var_taint mask.t_var [out] {}`,
           `x` |-> `target_result:256 word`, `y` |-> `target_result:256 word`]
           ricf_opaque_live_stack_update_var) >> simp[Excl "consume_call_outcome_eq"])
-    >- (fs[ircf_cross_def, update_var_def, Excl "consume_call_outcome_eq"] >> metis_tac[])
+    >- (qpat_assum `!gam. _ ==> ircf_cross mask gam r target_state`
+          (qspec_then `ricf_phase_ranges 0 ledger` mp_tac) >>
+        simp[NoAsms, ircf_cross_def, update_var_def])
     >- (simp[ricf_cert_crosses_def, EVERY_MEM, Excl "consume_call_outcome_eq"] >>
         rpt strip_tac >>
         rename1 `MEM gam (ricf_phase_stack_ranges stk ledger)` >>

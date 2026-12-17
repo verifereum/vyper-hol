@@ -41,8 +41,9 @@ Theorem group_init_kwarg_labels[local]:
 Proof
   Induct >> simp[compile_init_kwargs_def, comp_return_labels] >>
   qx_gen_tac `item` >> PairCases_on `item` >> once_rewrite_tac[compile_init_kwargs_def] >>
-  label_steps [compile_abi_arg_ptr_guard_labels, CONJUNCT1 compile_abi_decode_labels,
-    lower_value_labels, compile_expr_labels, compile_store_bytestring_labels]
+  label_steps [LET_THM, compile_abi_arg_ptr_guard_labels, CONJUNCT1 compile_abi_decode_labels,
+    lower_value_labels, compile_expr_labels, compile_store_bytestring_labels,
+    CONJUNCT1 typed_memory_family_labels]
 QED
 
 Theorem compile_init_kwargs_supplied_intervals:
@@ -80,11 +81,15 @@ Theorem compile_init_kwargs_omitted_intervals:
     lower_value compile_expr ce ty default_e sa = (value,mid) /\
     (if is_word_type ty then emit_void MSTORE [dst;value]
      else if is_bytestring_type ty then compile_store_bytestring value dst
-     else emit_void MCOPY [dst;value;Lit (n2w (type_memory_bytes ce ty))]) mid = ((),last) /\
+     else if same_memory_layout ce (lowered_value_type ce default_e) ty then
+       emit_void MCOPY [dst;value;Lit (n2w (type_memory_bytes ce ty))]
+     else compile_store_memory_typed ce dst ty value (lowered_value_type ce default_e)) mid = ((),last) /\
     compile_init_kwargs ce vars off 0 hi last = ((),sb) /\
     fn_has_code sa mid fn /\ fn_has_code mid last fn /\ fn_has_code last sb fn
 Proof
-  strip_tac >> drule compile_init_kwargs_omitted_parts >> strip_tac >>
+  strip_tac >>
+  drule_then (strip_assume_tac o BETA_RULE o REWRITE_RULE [LET_THM])
+    compile_init_kwargs_omitted_parts >>
   `cs_extends sa (SND (lower_value compile_expr ce ty default_e sa))` by
     (mp_tac (ISPEC (Term `exprLowering$compile_expr`) lower_value_labels) >>
      simp[compile_expr_labels]) >>
@@ -94,11 +99,19 @@ Proof
          (ACCEPT_TAC o SIMP_RULE bool_ss [eq, SND]))) >>
   `cs_extends mid last` by
     (qpat_assum `(if _ then _ else _) mid = _` mp_tac >>
-     Cases_on `is_word_type ty` >> Cases_on `is_bytestring_type ty` >>
-     simp[] >> metis_tac[emit_void_labels, compile_store_bytestring_labels, SND]) >>
+     Cases_on `is_word_type ty` >> simp[]
+     >- metis_tac[emit_void_labels, SND] >>
+     Cases_on `is_bytestring_type ty` >> simp[]
+     >- metis_tac[compile_store_bytestring_labels, SND] >>
+     Cases_on `same_memory_layout ce (lowered_value_type ce default_e) ty` >> simp[]
+     >- metis_tac[emit_void_labels, SND] >>
+     metis_tac[CONJUNCT1 typed_memory_family_labels, SND]) >>
   `cs_extends last sb` by metis_tac[group_init_kwarg_labels, SND] >>
-  qexistsl_tac [`value`,`mid`,`last`] >> simp[] >>
-  metis_tac[fn_has_code_split, cs_extends_trans]
+  `cs_extends mid sb` by metis_tac[cs_extends_trans] >>
+  drule_all_then strip_assume_tac (Q.SPECL [`sa`,`mid`,`sb`,`fn`] fn_has_code_split) >>
+  drule_all_then strip_assume_tac
+    (Q.SPECL [`mid`,`last`,`sb`,`fn`] fn_has_code_split) >>
+  qexistsl_tac [`value`,`mid`,`last`] >> simp[]
 QED
 
 Theorem group_entry_kwargs_labels[local]:
@@ -193,37 +206,11 @@ Proof
   simp[]
 QED
 
-Theorem lower_kwarg_value_vars_mono[local]:
-  abi_decoder_vars_mono (lower_value compile_expr ce ty e) /\
-  abi_decoder_vars_mono (compile_store_bytestring src dst)
-Proof
-  rewrite_tac[abi_decoder_vars_mono_def] >> conj_tac >> gen_tac
-  >- (`ci_mono st (SND (lower_value compile_expr ce ty e st))` by
-        (irule ci_mono_lower_value_cfn >> simp[compile_expr_ci_mono]) >>
-      gvs[ci_mono_def]) >>
-  `ci_mono st (SND (compile_store_bytestring src dst st))` by
-    irule ci_mono_compile_store_bytestring >>
-  gvs[ci_mono_def]
-QED
-
 Theorem compile_entry_point_kwargs_vars_mono[local]:
   abi_decoder_vars_mono (compile_entry_point_kwargs ce vars off k label)
 Proof
-  `!vars ce off k (hi:operand). abi_decoder_vars_mono (compile_init_kwargs ce vars off k hi)` by
-    (Induct >> simp[compile_init_kwargs_def, abi_decoder_vars_mono_return] >>
-     qx_gen_tac `item` >> PairCases_on `item` >> simp[compile_init_kwargs_def] >> rpt gen_tac >>
-     Cases_on `k > 0` >> simp[] >>
-     rpt (FIRST [
-       CHANGED_TAC (simp[abi_decoder_vars_mono_prims, lower_kwarg_value_vars_mono,
-         abi_decoder_vars_mono_return, CONJUNCT1 abi_decoder_vars_mono_mutual,
-         compile_abi_arg_ptr_guard_def]),
-       (ho_match_mp_tac abi_decoder_vars_mono_bind >> conj_tac),
-       (ho_match_mp_tac abi_decoder_vars_mono_ignore_bind >> conj_tac),
-       gen_tac,
-       (IF_CASES_TAC >> simp[])])) >>
-  rewrite_tac[compile_entry_point_kwargs_def] >>
-  irule abi_decoder_vars_mono_ignore_bind >> simp[abi_decoder_vars_mono_prims] >>
-  first_assum MATCH_ACCEPT_TAC
+  rewrite_tac[abi_decoder_vars_mono_def] >> gen_tac >>
+  irule (cj 2 (REWRITE_RULE [ci_mono_def] compile_entry_point_kwargs_ci_mono))
 QED
 
 Theorem compile_group_entries_extends:

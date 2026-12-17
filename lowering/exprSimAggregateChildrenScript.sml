@@ -25,7 +25,7 @@
 Theory exprSimAggregateChildren
 Ancestors
   exprSimVVFrame memoryLayoutDefs memoryLayoutSource memoryLayoutRel
-  memoryValueEncoding valueEncodingDefs
+  memoryValueEncoding valueEncodingDefs exprSimLayoutTransport
   exprSimProps
   loweringPosts vyperTypeSystem vyperValue valueEncoding valueEncodingDefs valueEncodingProofs vyperTyping
   exprSimAlloc typedMemoryCopy
@@ -522,7 +522,8 @@ Theorem aggregate_store_memory_straight:
 Proof
   strip_tac >> Cases_on `is_word_type ty` >>
   Cases_on `is_bytestring_type ty` >>
-  gvs[compile_store_memory_def, compile_store_bytestring_def,
+  gvs[compile_store_memory_def, same_memory_layout_def, punnable_reflexive,
+      compile_store_bytestring_def,
       compile_bytestring_copy_len_def, compile_copy_memory_def,
       comp_bind_def, comp_ignore_bind_def, comp_return_def,
       emitHelperTheory.emit_op_def, emitHelperTheory.emit_void_def,
@@ -1467,6 +1468,28 @@ Proof
   irule val_in_memory_memory_value_rel >> simp[]
 QED
 
+Theorem aggregate_child_same_layout_val_rel:
+  expr_body_pre ce cx env e es /\
+  (do res <- eval_expr cx e; read_result cx res od) es = (INL v,es') /\
+  expr_post H ctx func ce cx e ers sa sb r es' v op s /\
+  same_memory_layout ce (post_value_type ce e) (expr_type e) /\
+  ~is_word_type (post_value_type ce e) /\ ~is_word_type (expr_type e) /\
+  evaluate_type (get_tenv cx) (expr_type e) = SOME tv /\
+  value_has_type tv v ==>
+  expr_val_rel cx (expr_type e) v op s
+Proof
+  strip_tac >> drule_all aggregate_child_physical_encoding >> strip_tac >>
+  `!ty tv. evaluate_type (get_tenv cx) ty = SOME tv ==>
+    type_memory_bytes ce ty = type_memory_size tv` by
+    (fs[expr_body_pre_def] >> metis_tac[expr_sim_inv_memory_size]) >>
+  `memory_layout_rel tv stv` by
+    (fs[type_widens_to_def] >> metis_tac[compatible_memory_layout_rel, arg_type_fits_refl]) >>
+  simp[expr_val_rel_def] >>
+  irule memory_value_rel_val_in_memory >> simp[] >>
+  irule memory_layout_rel_value >> qexists_tac `stv` >> simp[] >>
+  irule val_in_memory_memory_value_rel >> simp[]
+QED
+
 Theorem aggregate_store_body_rebased_slice_sim:
   compile_store_memory ce op (Var x) (expr_type e) (lowered_value_type ce e)
     su = ((),sb) /\
@@ -1531,16 +1554,16 @@ Proof
   `~is_word_type (post_value_type ce e) /\
    ~is_bytestring_type (post_value_type ce e)` by
     metis_tac[return_source_word_widens_eq, type_widens_from_bytestring] >>
-  Cases_on `tuple_memory_layout_eq (expr_type e) (post_value_type ce e)`
+  Cases_on `same_memory_layout ce (post_value_type ce e) (expr_type e)`
   >- (`compile_store_memory ce op (Var x) (expr_type e) (expr_type e) su =
         ((),sb)` by
         (qpat_x_assum `compile_store_memory _ _ _ _ _ _ = _` mp_tac >>
-         simp[compile_store_memory_def]) >>
+         simp[compile_store_memory_def, same_memory_layout_def, punnable_reflexive]) >>
       `!s. expr_post H ctx func ce cx e es'
              (sa with cs_next_var := sm.cs_next_var) su r es' v op s ==>
            expr_val_rel cx (expr_type e) v op s` by
         (rpt strip_tac >>
-         drule_all aggregate_child_tuple_layout_val_rel >> simp[]) >>
+         drule_all aggregate_child_same_layout_val_rel >> simp[]) >>
       irule aggregate_store_val_rel_slice_sim >> fs[] >>
       rpt strip_tac >> metis_tac[]) >>
   `compile_store_memory_typed ce (Var x) (expr_type e) op
