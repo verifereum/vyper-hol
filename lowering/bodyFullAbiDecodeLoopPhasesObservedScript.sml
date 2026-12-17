@@ -17,8 +17,7 @@ val input_origin = ``\s.
 (* Keep the HeaderExact witnesses; only the input-origin frame is new. *)
 Theorem abi_decode_loop_header_observed:
   emit_op MLOAD [Var counter] sa = (Var idx,sb) /\
-  compile_abi_dec_addr (Var input) src sb = (addr,sc) /\
-  emit_op MLOAD [addr] sc = (count_op,sd) /\
+  emit_op MLOAD [src] sb = (count_op,sd) /\
   emit_op LT [Var idx;count_op] sd = (lt,se) /\
   emit_op ISZERO [lt] se = (done,sf) /\
   emit_inst JNZ [done;Label exit_lbl;Label body_lbl] [] sf = ((),sg) /\
@@ -37,8 +36,10 @@ Theorem abi_decode_loop_header_observed:
   mem_word_at cell s.vs_memory = n2w j /\
   (!i. cell <= i /\ i < cell+32 ==> i NOTIN tn.t_mem) /\
   cell+32 <= s.vs_alloca_next /\ cell < dimword (:256) /\
-  eval_operand src s = SOME (n2w srcoff) /\ op_taint tn src = {} /\
-  eval_operand hi s = SOME (n2w h) /\
+  eval_operand src s = SOME (n2w (w2n input_word+srcoff)) /\ op_taint tn src = {} /\
+  eval_operand hi s = SOME (n2w (w2n input_word+h)) /\
+  (?sp b cap. src = Var sp /\ FLOOKUP G input = SOME (b,cap) /\
+    FLOOKUP G sp = SOME (b,cap)) /\
   srcoff+32+n*asz <= h /\ h <= LENGTH input_bytes /\
   w2n input_word+LENGTH input_bytes < dimword (:256) /\
   mem_word_at (w2n input_word+srcoff) s.vs_memory = n2w n /\
@@ -55,8 +56,8 @@ Theorem abi_decode_loop_header_observed:
     t.vs_memory = s.vs_memory /\ t.vs_allocas = s.vs_allocas /\
     t.vs_alloca_next = s.vs_alloca_next /\ t.vs_labels = s.vs_labels /\
     tnf.t_mem = tn.t_mem /\
-    eval_operand src t = SOME (n2w srcoff) /\
-    eval_operand hi t = SOME (n2w h) /\
+    eval_operand src t = SOME (n2w (w2n input_word+srcoff)) /\
+    eval_operand hi t = SOME (n2w (w2n input_word+h)) /\
     (!p. not_fresh_at sa p ==>
       lookup_var p t = lookup_var p s /\ FLOOKUP Gf p = FLOOKUP G p /\
       op_taint tnf (Var p) = op_taint tn (Var p)) /\
