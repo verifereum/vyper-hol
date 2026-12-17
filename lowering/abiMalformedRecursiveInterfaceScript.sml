@@ -4,7 +4,7 @@
 Theory abiMalformedRecursiveInterface
 Ancestors
   abiMalformedSiteFrame abiMalformedPruneState abiMalformedPrefix
-  abiDecoderReentry abiDecoderVarExtend abiDecoderContract fragExec
+  abiDecoderReentry abiDecoderVarExtend abiDecoderContract fragExec unitShapeDefs
   venomExecSemantics exprLoweringProps exprSimAbiGasBridge compileEnv
   venomState venomMemDefs valueEncoding valueEncodingDefs finite_map pred_set words list arithmetic
 
@@ -305,7 +305,8 @@ Definition abi_malformed_entry_def:
     eval_operand hi s = SOME (n2w L) /\
     eval_operand src s = SOME (n2w p) /\
     eval_operand dst s = SOME (n2w d) /\
-    EVERY (abi_decoder_operand_live st.cs_next_var) [base_op;hi;src;dst]
+    EVERY (abi_decoder_operand_live st.cs_next_var) [base_op;hi;src;dst] /\
+    ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func
 End
 
 Theorem abi_malformed_entry_nowrap:
