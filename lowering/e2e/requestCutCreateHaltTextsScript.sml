@@ -10,6 +10,9 @@ Ancestors
   guardRequestCutOpt fnFrameSymbolicPrefix frameJointTrace
   guardRequestCutIdentity fnFrameRequestPrefixOpt fnFrameRequestPrefix
   requestCutFrontierGuards requestCutRetainedGuard relation
+  guardRequestCutAlignment callTrace loweringStateRelDefs vyperLoweringCorrect
+  decodeReadSelectedOwn decodeReadFrame asmOwnProtectedTrace gasFocusPrefixDriver
+  contextStaticAbortRel
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -467,6 +470,283 @@ val mono_premise_text =
 (* The exemption the window arm consumes. *)
 val window_exempt_text = List.last (strip_conj window_hyps);
 
+
+(* ===== The endpoint ruling: a direct EVM recording disjunct ===== *)
+
+val es_ty = fst (dom_rng (type_of ``call_requests``));
+
+(* The recording conclusion read directly off the EVM frame es, as
+   codegen_request_cut_outcome concludes it. *)
+fun evm_recorded es D k s s' = ``
+  ^k < LENGTH (call_requests ^es) /\
+  request_agree_except ^D (EL ^k ^s'.vs_requests) (EL ^k (call_requests ^es)) /\
+  ^s.vs_outcomes <> [] /\
+  MEM (EL ^k (call_requests ^es), HD ^s.vs_outcomes) (call_trace ^es)``;
+
+val target_names = ["fn'", "inst'", "t", "fuel'", "t'"];
+
+fun mentions_any vs t = List.exists (fn v => free_in v t) vs;
+
+(* ?fn' inst' t fuel' t'. <target witness>, every conjunct about the witness. *)
+fun is_target_witness t =
+  is_exists t andalso
+  (let val (vs, body) = strip_exists t in
+     map (fst o dest_var) vs = target_names andalso
+     can (find_term (same_const ``request_agree_except``)) body andalso
+     List.all (mentions_any vs) (strip_conj body)
+   end);
+
+fun direct_disjunct es t =
+  let
+    val (_, body) = strip_exists t
+    val agree = valOf (List.find (fn c => same_const (fst (strip_comb c)) ``request_agree_except``)
+                                 (strip_conj body))
+    val (D, src) = case snd (strip_comb agree) of
+                       [d, x, _] => (d, x) | _ => raise Fail "request_agree_except arity"
+    val k = rand (rator src)
+    val s' = rand (rand src)
+    val outs = valOf (List.find (fn c => is_eq c andalso
+                 can (find_term (same_const ``venom_state_vs_outcomes``)) c) (strip_conj body))
+    val s = rand (rhs outs)
+  in mk_disj (t, evm_recorded es D k s s') end;
+
+(* ?fn inst s fuel s' fn' inst' t fuel' t'. A /\ B, with B the conjuncts
+   about the target witness. *)
+fun is_paired_witness t =
+  is_exists t andalso
+  (let val vs = fst (strip_exists t) in
+     length vs = 10 andalso map (fst o dest_var) (List.drop (vs, 5)) = target_names
+   end);
+
+fun paired_disjunct es t =
+  let
+    val (vs, body) = strip_exists t
+    val (src_vs, tgt_vs) = (List.take (vs, 5), List.drop (vs, 5))
+    val (b, a) = List.partition (mentions_any tgt_vs) (strip_conj body)
+    val tgt = list_mk_exists (tgt_vs, list_mk_conj b)
+  in list_mk_exists (src_vs, mk_conj (list_mk_conj a, direct_disjunct es tgt)) end;
+
+fun with_direct es c =
+  let
+    val c1 = map_matching is_target_witness (direct_disjunct es) c
+    val c2 = map_matching is_paired_witness (paired_disjunct es) c1
+  in changed c c2 end;
+
+(* A1. The signed replay: its row gains the direct disjunct on es0. *)
+val replay_direct_text =
+  with_direct (var_named (concl focus_finalizer_selected_request_replay_own) "es0")
+    selected_request_replay_text;
+
+(* A1. The signed link: the row keeps its source witness and gains the
+   direct disjunct on the call's frame es. *)
+val signed_link_direct =
+  let val (vs, body) = strip_forall signed_link_exempting
+      val es = valOf (List.find (fn v => fst (dest_var v) = "es") vs)
+  in list_mk_forall (vs, with_direct es body) end;
+
+(* The two lemmas between them, on a frame es they now name. *)
+val es_var = mk_var ("es", es_ty);
+
+val guard_selected_direct_text =
+  let val c = concl guard_selected_request_replay
+  in with_direct es_var (changed c (map_matching is_cut_lam exempt_lam c)) end;
+
+val guard_request_cut_pair_old = ``
+  raw_safe_rq_upto D 0 k C vs /\
+  (?fn inst s fuel s'.
+     raw_reachable vs C fn inst s /\ inst.inst_opcode <> INVOKE /\
+     LENGTH s.vs_requests = k /\ step_inst fuel C inst s = OK s' /\
+     k < LENGTH s'.vs_requests /\ request_agree H addr rq (EL k s'.vs_requests) /\
+     outcome = (if s.vs_outcomes = [] then failed_outcome rq else HD s.vs_outcomes)) /\
+  (!fn inst s fuel s'.
+     raw_safe_rq_upto D 0 k C vs /\
+     raw_reachable vs C fn inst s /\ inst.inst_opcode <> INVOKE /\
+     LENGTH s.vs_requests = k /\ step_inst fuel C inst s = OK s' /\
+     k < LENGTH s'.vs_requests ==>
+     (?fn' inst' t fuel' t'.
+        raw_reachable vs0 C' fn' inst' t /\ inst'.inst_opcode <> INVOKE /\
+        LENGTH t.vs_requests = k /\ step_inst fuel' C' inst' t = OK t' /\
+        k < LENGTH t'.vs_requests /\
+        request_agree_except D (EL k s'.vs_requests) (EL k t'.vs_requests) /\
+        t.vs_outcomes = s.vs_outcomes) /\
+     ctx_rq_upto D k C C' vs vs0 /\
+     (?eom. max_live_eom C' = SOME eom /\
+        mem_inv (\ctx fn inst t. (request_cut k t /\ ~in_static_abort_prefix fn t) ==>
+          lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t) C' vs0) /\
+     (fin = asm_opt_finalizer ==>
+        code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
+          request_cut k t /\ ~in_static_abort_prefix fn t) C')) ==>
+  (?fn inst s fuel s' fn' inst' t fuel' t'.
+     raw_reachable vs C fn inst s /\ inst.inst_opcode <> INVOKE /\
+     LENGTH s.vs_requests = k /\ step_inst fuel C inst s = OK s' /\
+     k < LENGTH s'.vs_requests /\ request_agree H addr rq (EL k s'.vs_requests) /\
+     outcome = (if s.vs_outcomes = [] then failed_outcome rq else HD s.vs_outcomes) /\
+     raw_reachable vs0 C' fn' inst' t /\ inst'.inst_opcode <> INVOKE /\
+     LENGTH t.vs_requests = k /\ step_inst fuel' C' inst' t = OK t' /\
+     k < LENGTH t'.vs_requests /\
+     request_agree_except D (EL k s'.vs_requests) (EL k t'.vs_requests) /\
+     t.vs_outcomes = s.vs_outcomes) /\
+  ctx_rq_upto D k C C' vs vs0 /\
+  (?eom. max_live_eom C' = SOME eom /\
+     mem_inv (\ctx fn inst t. (request_cut k t /\ ~in_static_abort_prefix fn t) ==>
+       lowered_mem_ok eom (w2n t.vs_initial_fmp) ctx fn inst t) C' vs0) /\
+  (fin = asm_opt_finalizer ==>
+     code_end_offset_ok (\ctx fn inst t. raw_reachable vs0 ctx fn inst t /\
+       request_cut k t /\ ~in_static_abort_prefix fn t) C')``;
+
+(* guard_request_cut_pair is local to its theory; its text is copied from
+   callGuardGasLinkProofScript.sml and its exempting form is taken per
+   mem_inv, of which it has two. *)
+val guard_request_cut_pair_direct_text =
+  let val c = map_matching is_cut_lam exempt_lam guard_request_cut_pair_old
+  in with_direct es_var (changed guard_request_cut_pair_old c) end;
+
+(* B. codegen_request_cut_outcome takes the exempting stage-9 invariant;
+   its conclusion is the direct disjunct's text. *)
+val codegen_outcome_text = with_exemption (concl codegen_request_cut_outcome);
+
+(* B. guard_compiler_readings' new case: from the direct disjunct, the tail
+   it already runs after codegen_request_cut_outcome (e2eOutcomesGuard
+   lines 647-652) closes its goal. *)
+val compiler_readings_case_text =
+  let
+    val D = mk_var ("D", fst (dom_rng (type_of ``request_agree_except``)))
+    val (k, s, s') = (mk_var ("k", ``:num``), mk_var ("s", ``:venom_state``),
+                      mk_var ("s'", ``:venom_state``))
+  in ``
+    ^(evm_recorded es_var D k s s') /\
+    request_agree H tx.target rq (EL ^k ^s'.vs_requests) /\
+    co = (if ^s.vs_outcomes = [] then failed_outcome rq else HD ^s.vs_outcomes) /\
+    ^D = external_call_dead H tx (res,am',rqs) ==>
+    ?rq'. MEM (rq',co) (call_trace ^es_var) /\ request_agree H tx.target rq rq'``
+  end;
+
+(* A1. The frontier and retained guards take the window evidence at their
+   own stop configuration instead of the stage-9 invariant. *)
+fun local_evidence9 base = ``
+  ~in_static_abort_prefix ^(var_named base "fn9") ^(var_named base "s9") ==>
+  lowered_mem_ok ^(var_named base "eom") (w2n ^(var_named base "s9").vs_initial_fmp)
+    ^(var_named base "C9") ^(var_named base "fn9") ^(var_named base "inst9") ^(var_named base "s9") \/
+  create_halt_exempt (lowered_mem_fact ^(var_named base "eom") ^(var_named base "C9"))
+    ^(var_named base "fn9")
+    (^(var_named base "s9") with vs_outcomes :=
+       TAKE (^(var_named base "k") - LENGTH ^(var_named base "s9").vs_requests)
+         ^(var_named base "s9").vs_outcomes)``;
+
+fun with_local_evidence text base =
+  let val (hyps, goal) = dest_imp text
+      val (old_hyps, inv) = dest_conj hyps
+  in if aconv inv (stage9_cut_inv base) then mk_imp (mk_conj (old_hyps, local_evidence9 base), goal)
+     else raise Fail "stage-9 invariant not found" end;
+
+val frontier_guards_local_text =
+  with_local_evidence frontier_guards_text (concl request_cut_frontier_guards_reloc);
+val retained_guard_local_text =
+  with_local_evidence retained_guard_text (concl request_cut_retained_memory_guard);
+
+(* B. Its supplier: the core applied at the stage-8 stop, carried to stage 9
+   across the CFG normalisation the joint cursors relate. *)
+val local_evidence_supplier_text =
+  let val base = concl request_cut_frontier_guards_reloc in ``
+    ctx_pass_stage rpolicy (CFP_Simple VP_CFGNormalization) view C8 ^(var_named base "C9") /\
+    o1_ctx_shape C8 /\ EVERY wf_ssa C8.ctx_functions /\
+    cfg_norm_joint_cursors C8 ^(var_named base "C9") (schedules,current,saved)
+      (JointConfig stk8 PG8 G8 tn8 fn8 inst8 s8 oms8 om8 hs8 h8)
+      (JointConfig stk9 PG9 G9 tn9 fn9 inst9 s9 oms9 om9 hs9 h9) /\
+    LENGTH s8.vs_requests <= k /\
+    (~in_static_abort_prefix fn8 s8 ==>
+     lowered_mem_fact eom C8 fn8 inst8 s8 \/
+     create_halt_exempt (lowered_mem_fact eom C8) fn8
+       (s8 with vs_outcomes := TAKE (k - LENGTH s8.vs_requests) s8.vs_outcomes)) ==>
+    ^(local_evidence9 base)``
+  end;
+
+(* A3: the protected read over the three read opcodes, the decode premise
+   replaced by the opcode fact it was used for. *)
+fun is_app_of c t = is_comb t andalso same_const c (fst (strip_comb t));
+fun opcode_premise t =
+  let val i = el 2 (snd (strip_comb t))
+  in ``MEM (^i).inst_opcode [MLOAD; ILOAD; SHA3]`` end;
+val read_opcode_text =
+  changed (concl decodeReadSelectedOwnTheory.decode_read_selected_numeric_own)
+    (map_matching (is_app_of ``decode_read_at``) opcode_premise
+       (concl decodeReadSelectedOwnTheory.decode_read_selected_numeric_own));
+val frame_advance_opcode_text =
+  changed (concl decodeReadFrameTheory.decode_read_frame_advance_reloc)
+    (map_matching (is_app_of ``decode_read_at``) opcode_premise
+       (concl decodeReadFrameTheory.decode_read_frame_advance_reloc));
+
+(* A3: the two exits after the read, under the halting-create window from
+   the read. The recording exit reaches the CREATE/CREATE2 with the read's
+   requests as a prefix of the assembly's. *)
+val protected_read_recording_text =
+  let
+    val (hyp, c) = dest_imp read_opcode_text
+    val (evs, body) = strip_exists c
+    val smid = el 3 evs and off = el 4 evs and read_size = el 5 evs
+    val [p, env, own, s, fnv, i] =
+      map (var_named read_opcode_text) ["p", "env", "own", "s", "fn", "i"]
+    val bbv = mk_var ("bb", optionSyntax.dest_option (snd (strip_fun (type_of ``lookup_block``))))
+    val u = ``own_decode_read_result ^off ^read_size w ^smid``
+    val exits =
+      ``!w. asm_own_protected_exit ^p ^env ^own (^s).vs_requests ^u \/
+            ?n' c. sym_steps_own ^p ^env ^own n' ^u = SymOK c /\
+                   c.sym_base.as_pc < LENGTH ^p /\
+                   MEM (EL c.sym_base.as_pc ^p) [AsmOp "CREATE"; AsmOp "CREATE2"] /\
+                   isPREFIX (^s).vs_requests c.sym_base.as_requests``
+    val window =
+      ``~(^s).vs_call_ctx.cc_static /\ ~M ^fnv ^i ^s /\
+        lookup_block (^s).vs_current_bb (^fnv).fn_blocks = SOME ^bbv /\
+        create_halt_run M ^fnv ^bbv j {} ^s``
+  in mk_imp (mk_conj (hyp, window), list_mk_exists (evs, mk_conj (body, exits))) end;
+
+(* A2: a non-static abort case beside the static one in the exit part of both
+   select-replay variants. It is the static case with the context non-static
+   and the stage-9 memory invariant excusing a read in a halting-create window. *)
+fun is_lowered_ok t = is_app_of ``lowered_mem_ok`` t andalso length (snd (strip_comb t)) = 6;
+fun excuse_window t =
+  let val [eom, _, ctx, fnv, _, s] = snd (strip_comb t)
+  in mk_disj (t, ``create_halt_exempt (lowered_mem_fact ^eom ^ctx) ^fnv ^s``) end;
+fun is_static_arm t =
+  is_conj t andalso can (match_term ``x.vs_call_ctx.cc_static``) (fst (dest_conj t));
+fun exit_abort c =
+  let
+    fun nonstatic_arm t =
+      let val (static, rest) = dest_conj t
+      in mk_conj (mk_neg static, map_matching is_lowered_ok excuse_window rest) end
+    fun add_arm t =
+      let val (a, s) = dest_disj t in list_mk_disj [a, s, nonstatic_arm s] end
+  in changed c (map_matching (fn t => is_disj t andalso is_static_arm (snd (dest_disj t))) add_arm c) end;
+val select_replay_abort_text = exit_abort (concl gasFocusPrefixDriverTheory.focus_finalizer_select_replay);
+val select_replay_own_abort_text = exit_abort (concl gasFocusPrefixDriverTheory.focus_finalizer_select_replay_own);
+
+(* The signed link's exit part: the abort alternative's memory invariant
+   also excuses a read in a halting-create window. *)
+fun is_static_excuse t =
+  is_disj t andalso is_app_of ``in_static_abort_prefix`` (fst (dest_disj t)) andalso
+  is_lowered_ok (snd (dest_disj t));
+fun excuse_exit_window c =
+  changed c (map_matching (fn t => is_static_arm t orelse is_static_excuse t)
+    (fn t => if is_static_arm t then t
+             else let val (a, b) = dest_disj t in mk_disj (a, excuse_window b) end) c);
+
+(* The signed texts as round 6 drafts them: A1's direct disjunct and A2's
+   non-static abort case. *)
+val replay_round6_text = excuse_exit_window (exit_abort replay_direct_text);
+val link_round6_text = excuse_exit_window signed_link_direct;
+
+(* B, the exit-abort chain: the codegen abort obligations also excuse a read
+   in a halting-create window under the code generation predicate. *)
+val abort_obligations_text =
+  let
+    val d = rhs (snd (strip_forall (concl contextStaticAbortRelTheory.codegen_memory_obligations_abort_def)))
+    val cp = var_named d "cp"
+    fun is_read_ok t = is_disj t andalso is_app_of ``decode_read_at`` (fst (dest_disj t))
+    fun excuse t =
+      let val [fnv, _, s] = snd (strip_comb (fst (dest_disj t)))
+      in mk_disj (t, ``create_halt_exempt ^(codegen_pred cp) ^fnv ^s``) end
+  in changed d (map_matching is_read_ok excuse d) end;
+
 val all_texts =
   [("request_cut_dft_cfg_invariants", dft_cfg_invariants_text),
    ("request_cut_covered_invariants", covered_invariants_text),
@@ -516,3 +796,40 @@ val () = List.app (fn (l, _) => print ("NAMES gas_ahead_agree: " ^ l ^ "\n")) un
 val () = if null unbounded_gas_ahead then ()
          else raise Fail "a text keeps the unbounded GAS-ahead premise";
 
+(* Round 6: each changed text, old then new. *)
+val round6_pairs =
+  [("focus_finalizer_selected_request_replay_own",
+    concl focus_finalizer_selected_request_replay_own, replay_round6_text),
+   ("call_guard_gas_link_stmt",
+    rhs (snd (strip_forall (concl call_guard_gas_link_stmt_def))), link_round6_text),
+   ("guard_selected_request_replay", concl guard_selected_request_replay, guard_selected_direct_text),
+   ("guard_request_cut_pair", guard_request_cut_pair_old, guard_request_cut_pair_direct_text),
+   ("request_cut_frontier_guards_reloc", frontier_guards_text, frontier_guards_local_text),
+   ("request_cut_retained_memory_guard", retained_guard_text, retained_guard_local_text),
+   ("focus_finalizer_select_replay",
+    concl gasFocusPrefixDriverTheory.focus_finalizer_select_replay, select_replay_abort_text),
+   ("focus_finalizer_select_replay_own",
+    concl gasFocusPrefixDriverTheory.focus_finalizer_select_replay_own, select_replay_own_abort_text),
+   ("decode_read_selected_numeric_own",
+    concl decodeReadSelectedOwnTheory.decode_read_selected_numeric_own, read_opcode_text),
+   ("decode_read_frame_advance_reloc",
+    concl decodeReadFrameTheory.decode_read_frame_advance_reloc, frame_advance_opcode_text),
+   ("codegen_memory_obligations_abort",
+    rhs (snd (strip_forall (concl contextStaticAbortRelTheory.codegen_memory_obligations_abort_def))),
+    abort_obligations_text)];
+
+val round6_new =
+  [("local window evidence supplier", local_evidence_supplier_text),
+   ("protected read with its recording exit", protected_read_recording_text),
+   ("codegen_request_cut_outcome, exempting form", codegen_outcome_text),
+   ("guard_compiler_readings, direct case", compiler_readings_case_text)];
+
+val () = List.app (fn (l, old, new) =>
+  (print_text ("OLD " ^ l) old; print_text ("NEW " ^ l) new)) round6_pairs;
+val () = List.app (uncurry print_text) round6_new;
+
+val () = if sees_codegen_pred link_round6_text orelse sees_codegen_pred replay_round6_text
+         then raise Fail "a signed text sees the code generation predicate" else ();
+val () = if List.exists (fn (_, _, t) => can (find_term (same_const ``gas_ahead_agree``)) t) round6_pairs
+            orelse List.exists (fn (_, t) => can (find_term (same_const ``gas_ahead_agree``)) t) round6_new
+         then raise Fail "a round-6 text keeps the unbounded GAS-ahead premise" else ();
