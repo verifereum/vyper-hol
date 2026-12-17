@@ -276,7 +276,7 @@ Theorem dft_create_halt_core:
   (!p d fn inst t. ev_reachable orc s C p d fn inst t /\ LENGTH t.vs_requests <= k ==>
      lowered_mem_fact eom C fn inst t) /\
   ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
-  gas_ahead_agree orc p d fn' t /\
+  gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests) /\
   LENGTH t.vs_requests <= k /\ ~lowered_mem_fact eom C' fn' inst t ==>
   create_halt_exempt (lowered_mem_fact eom C') fn'
     (t with vs_outcomes := TAKE (k - LENGTH t.vs_requests) t.vs_outcomes)
@@ -671,9 +671,9 @@ Resume dft_create_halt_core[source_reached]:
   `lookup_block tCut.vs_current_bb fn'.fn_blocks = SOME bb'` by
     (`tCut.vs_current_bb = tOracle.vs_current_bb` by simp[Abbr `tCut`, Abbr `tOracle`] >>
      metis_tac[]) >>
-  `gas_ahead_agree orc p d fn' tCut` by
-    (qpat_x_assum `gas_ahead_agree orc p d fn' t` mp_tac >>
-     qunabbrev_tac `tCut` >> simp_tac (srw_ss()) [gas_ahead_agree_def]) >>
+  `gas_ahead_agree_upto orc p d fn' tCut n` by
+    (qpat_x_assum `gas_ahead_agree_upto orc p d fn' t _` mp_tac >>
+     qunabbrev_tac `tCut` >> simp_tac (srw_ss()) [gas_ahead_agree_upto_def, Abbr `n`]) >>
   `tCut.vs_inst_idx = LENGTH front` by fs[Abbr `tCut`, Abbr `tOracle`] >>
   `bb'.bb_instructions = front ++ actual ++ c::back` by
     (PURE_REWRITE_TAC[GSYM APPEND_ASSOC, APPEND] >>

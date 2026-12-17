@@ -14,7 +14,7 @@ val lowered_inv_under_requests = ``
     LENGTH u.vs_requests <= k ==>
     in_static_abort_prefix fn u \/ lowered_mem_fact eom C fn inst u) /\
   ev_reachable orc s C' p d fn' inst (t with vs_gas_readings := s.vs_gas_readings) /\
-  (~s.vs_call_ctx.cc_static ==> gas_ahead_agree orc p d fn' t) /\
+  (~s.vs_call_ctx.cc_static ==> gas_ahead_agree_upto orc p d fn' t (k - LENGTH t.vs_requests)) /\
   LENGTH t.vs_requests <= k ==>
   in_static_abort_prefix fn' t \/ lowered_mem_fact eom C' fn' inst t \/
   create_halt_exempt (lowered_mem_fact eom C') fn'
