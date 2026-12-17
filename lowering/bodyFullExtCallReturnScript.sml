@@ -28,6 +28,7 @@ Theorem extcall_return_full_lo_frame:
       st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s /\
     abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
     ptr_covers G tn output s (type_memory_bytes ce ty) /\
+    (?b sz. FLOOKUP G source = SOME (b,sz) /\ 0 < sz) /\
     abi_decode_end_operand G tn (Var source) hi /\
     allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
     ?u G' tn'.
@@ -287,6 +288,10 @@ Resume extcall_return_full_lo_frame[has_horizon]:
              simp[REWRITE_RULE[ci_mono_def] ci_mono_compile_default_return_path]) >>
          ntac 3 (pairarg_tac >> simp[]) >>
          disch_then (SUBST_ALL_TAC o GSYM o CONJUNCT2) >>
+         map_every (fn pat => qpat_assum pat mp_tac)
+           [`compile_return_value_decode _ _ ar = _`, `emit_op ADD [buf_op;bound] _ = _`,
+            `compile_abi_decode_to_buf _ _ _ _ _ _ _ = _`] >>
+         POP_ASSUM_LIST (K ALL_TAC) >> rpt strip_tac >>
          metis_tac[ci_mono_def, cs_extends_trans, pairTheory.SND,
            ci_mono_compile_return_value_decode, ci_mono_emit_op, cj 1 ci_mono_compile_abi_decode]) >>
       `fn_has_code sr ar func` by
@@ -723,6 +728,7 @@ Resume extcall_return_full_lo_frame[has_horizon]:
 QED
 
 Resume extcall_return_full_lo_frame[after_size]:
+      `0 < span` by decide_tac >>
       asm "valid" (fn valid => asm "reject" (fn reject =>
         qpat_assum `rt = (if needs_external_call_wrap ret_type then _ else _)` (fn wrap =>
           qpat_assum `type_memory_bytes cenv rt = type_memory_bytes cenv ret_type` (fn bytes =>
@@ -915,6 +921,7 @@ Theorem extcall_return_full:
       st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s /\
     abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
     ptr_covers G tn output s (type_memory_bytes ce ty) /\
+    (?b sz. FLOOKUP G source = SOME (b,sz) /\ 0 < sz) /\
     abi_decode_end_operand G tn (Var source) hi /\
     allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
     ?u G' tn'.

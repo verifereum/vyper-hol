@@ -16,6 +16,7 @@ Theorem extcall_return_sized_decode:
       st en (Lit 0w) hi (Var source) (Var output) B L xs p d dstid live ceiling s /\
     abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
     ptr_covers G tn output s (type_memory_bytes ce ty) /\
+    (?b sz. FLOOKUP G source = SOME (b,sz) /\ 0 < sz) /\
     abi_decode_end_operand G tn (Var source) hi /\
     allocas_from lo s /\ lo <= s.vs_alloca_next /\ alloca_history func s ==>
     ?u G' tn'.
@@ -90,7 +91,7 @@ Theorem extcall_return_sized_decode:
   ~u.vs_halted /\ u.vs_current_bb = hs.cs_current_bb /\
   u.vs_inst_idx = LENGTH hs.cs_current_insts /\
   eval_operand (Var source) t = SOME ro /\
-  FLOOKUP G source = SOME (prov_base,span) /\
+  FLOOKUP G source = SOME (prov_base,span) /\ 0 < span /\
   op_taint tn (Var source) = {} /\
   prov_base <= w2n ro /\ w2n ro + cap <= prov_base + span /\
   alloca_inv t /\ FLOOKUP t.vs_allocas live = SOME (w2n ro,bufsz) /\
@@ -179,6 +180,8 @@ Proof
   >- (rename1 `evaluate_abi_decode_return _ _ _ = INL value` >>
       qpat_x_assum `!v. INL _ = INL v ==> _`
         (qspec_then `value` (assume_tac o REWRITE_RULE [])) >>
+      SUBGOAL_THEN (Term `?(b:num) sz. FLOOKUP Gf (source:string) = SOME (b,sz) /\ 0 < sz`) ASSUME_TAC
+      >- (qexistsl_tac [`prov_base`,`span`] >> simp[]) >>
       asm_x "valid" (drule_at_then (Pat `abi_valid_allocated_entry`)
         (drule_all o SIMP_RULE bool_ss [n2w_w2n,arithmeticTheory.ADD_CLAUSES,arithmeticTheory.SUB_0])) >>
       disch_then (qspec_then `PG` (qx_choose_then `z` (qx_choose_then `Gd`
