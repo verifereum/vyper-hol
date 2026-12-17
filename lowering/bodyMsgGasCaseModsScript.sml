@@ -10,7 +10,7 @@ Ancestors
   exprLowering vyperAST vyperTypeSystem vyperContext vyperInterpreter vyperState
   compileEnv loweringStateRelDefs unitTransformDefs contextCodegenRel codegenRel
   memSafeRun decoderGhostFramePtr bodyPtrDefs venomExecSemantics
-  context venomState venomInst finite_map pred_set list
+  context venomState venomInst finite_map pred_set list ghostSitePlacement
 
 Theorem msg_gas_fresh[local]:
   compile_env_var MsgGas sa = (Var out,sb) ==> ~not_fresh_at sa out
@@ -120,7 +120,8 @@ Theorem msg_gas_landing[local]:
   local_ptrs_reserved ce sa /\
   (!x sz. ce.ce_return_buf = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
   (!x sz. ce.ce_return_pc = SOME (PtrVar (Var x) sz) ==> not_fresh_at sa x) /\
-  alloca_history func s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
+  alloca_history func s /\ ghost_sites_placed ctx G s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
   (!H. valid_horizon cx st0 H es.storage_trace ==>
     stmt_state_rel H ctx func ce cx es s /\ immutable_frame_mods func ce cx es s /\
     storage_well_formed_on cx es (FST H) /\ ghost_inv_at_mods (DF H) lo d ce cx es G tn s) /\
@@ -131,6 +132,7 @@ Theorem msg_gas_landing[local]:
     alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     s.vs_alloca_next <= t.vs_alloca_next /\
     t.vs_memory = s.vs_memory /\ tn'.t_mem = tn.t_mem /\
+    ghost_sites_placed ctx G' t /\
     !H. valid_horizon cx st0 H es.storage_trace ==>
       gas_origin_ptr_path (DF H,lo,gas_explicit_sites ctx shctx,ctx,func,PG)
         (s,G,tn) [T] (OK t,G',tn') /\
@@ -161,6 +163,11 @@ Proof
      simp[Abbr `u`, update_var_def, source_memory_write_ranges_def, written_taint_def,
           mk_inst_def]) >>
   `t.vs_memory = s.vs_memory` by simp[Abbr `t`, Abbr `u`, update_var_def] >>
+  `ghost_sites_placed ctx (step_prov PG G (mk_inst id GAS [] [out]) u) t` by
+    (simp[Abbr `t`, step_prov_def, out_prov_def, mk_inst_def] >>
+     irule ghost_sites_placed_set_prov >>
+     simp[] >> irule ghost_sites_placed_mono >>
+     qexists_tac `s` >> simp[Abbr `u`, update_var_def]) >>
   simp[] >> gen_tac >> strip_tac >>
   qpat_assum `!H. valid_horizon _ _ H _ ==> _` (drule_then strip_assume_tac) >>
   `allocas_from lo s /\ lo <= s.vs_alloca_next` by fs[ghost_inv_at_mods_def] >>

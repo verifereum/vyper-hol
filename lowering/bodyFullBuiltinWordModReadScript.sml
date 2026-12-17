@@ -185,7 +185,8 @@ Theorem modular_post_suffix_fields:
     H (INL v) ee G1 tn1 t ==>
   (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
   t.vs_current_bb = sb.cs_current_bb /\ t.vs_inst_idx = LENGTH sb.cs_current_insts /\
-  alloca_history func t /\ stmt_state_rel H ctx func cenv cx ee t /\
+  alloca_history func t /\ ghost_sites_placed ctx G1 t /\
+  stmt_state_rel H ctx func cenv cx ee t /\
   ghost_inv_at (DF H) lo d cenv cx ee G1 tn1 t
 Proof
   simp[expr_sim_full_post_def, expr_sim_full_endpoint_def, expr_post_def]

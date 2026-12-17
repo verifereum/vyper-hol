@@ -5,7 +5,8 @@ Ancestors
   bodyInvSplit bodyMemoryDefs bodyPtrDefs compileEnv contextRawReachable
   exprLoweringProps freshWrites loweringPosts loweringStateRelDefs
   stmtSimDefs stmtSimIfProps stmtSimProps fragGasEmitCtrl gasExplicitSites
-  allocaHistory fragExec gasShadow list ptrDiscipline vyperStorageFootprint vyperStorageTrace
+  allocaHistory fragExec gasShadow list ptrDiscipline ghostSitePlacement
+  vyperStorageFootprint vyperStorageTrace
   vyperInterpreter vyperState venomExecSemantics venomInst venomState finite_map
 
 Theorem if_arm_entry_run_mods:
@@ -45,6 +46,7 @@ Theorem if_arm_entry_run_mods:
   (!H. valid_horizon cx st0 H mid.storage_trace ==>
     expr_post_mods H ctx func cenv cx e es sa cond s0 mid (BoolV b) op t /\
     t.vs_current_bb = cond.cs_current_bb /\ t.vs_inst_idx = LENGTH cond.cs_current_insts /\
+    ghost_sites_placed ctx G1 t /\
     alloca_history func t /\ (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
     s0.vs_alloca_next <= t.vs_alloca_next /\
     ghost_inv_at_mods (DF H) lo d cenv cx mid G1 tn1 t /\
@@ -60,6 +62,7 @@ Theorem if_arm_entry_run_mods:
         cenv_top_ext cenv cb ee.scopes /\ stmt_state_rel H ctx func cb cx ee v /\
         immutable_frame_mods func cb cx ee v /\ storage_well_formed_on cx ee (FST H) /\
         return_buf_frame d cb last v /\ alloca_history func v /\ return_buf_sep d cb ee v /\
+        ghost_sites_placed ctx G v /\
         (ctx_has_dalloca ctx ==> allocas_below_fmp v) /\
           (jump_to (if b then tl else el) t).vs_alloca_next <= v.vs_alloca_next /\
         ghost_inv_at_mods (DF H) lo d cb cx ee G tn v /\
@@ -197,6 +200,8 @@ Resume if_arm_entry_run_mods[inputs]:
     (drule_all if_branch_admissible >> simp[]) >>
   `(allocas_below_fmp (jump_to (if b then tl else el) t) <=> allocas_below_fmp t)` by
     simp[allocas_below_fmp_def, jump_to_def] >>
+  `ghost_sites_placed ctx G1 (jump_to (if b then tl else el) t)` by
+    (irule ghost_sites_placed_mono >> qexists_tac `t` >> simp[jump_to_def]) >>
   simp[return_buf_sep_push, return_buf_sep_jump, ret_pc_ok_jump_to,
        return_buf_frame_jump_to, block_is_terminated_def] >>
   conj_tac

@@ -97,6 +97,7 @@ Theorem modular_parent_result_at:
     alloca_history func u /\ u.vs_alloca_next = t3.vs_alloca_next /\
     u.vs_allocas = t3.vs_allocas /\ u.vs_memory = t3.vs_memory /\
     (!q. not_fresh_at s3 q ==> lookup_var q u = lookup_var q t3) /\
+    ghost_sites_placed ctx G4 u /\
     ghost_kept_at lo cenv fin s3 G3 tn3 t3 G4 tn4 /\
     ctor_immutable_kept lo [] cenv cx t3 tn3 u tn4) /\
   (!H. valid_horizon cx st0 H fin.storage_trace ==> vc <> 0w ==>
