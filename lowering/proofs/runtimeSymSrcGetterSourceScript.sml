@@ -649,14 +649,37 @@ Theorem getter_safe_array_membership_loop[local]:
 Proof
   strip_tac >> CONV_TAC (RAND_CONV (REWR_CONV (GSYM ETA_AX))) >>
   simp[compile_array_membership_loop_def,comp_bind_def,comp_ignore_bind_def] >>
-  rpt (FIRST [
-    getter_nonlabel_let_tac,
-    getter_let_tac `runtime_sym_label` (irule getter_safe_fresh_label),
-    getter_let_tac `\_. T` (FIRST [irule getter_safe_fresh_var, irule getter_safe_new_block,
-      FIRST [irule getter_safe_jump, irule getter_safe_jnz, irule getter_safe_assign,
-             irule getter_safe_membership_bound] >> simp[is_label_operand_def] >> NO_TAC]),
-    getter_let_tac `\op. ~is_label_operand op`
-      (FIRST [irule getter_safe_membership_offset, first_assum irule] >> simp[])] >> rpt strip_tac) >>
+  getter_let_tac `\_. T` (irule getter_safe_fresh_var) >> rpt strip_tac >>
+  ntac 6 (getter_let_tac `runtime_sym_label` (irule getter_safe_fresh_label) >>
+          rpt strip_tac) >>
+  getter_let_tac `\_. T` (simp[getter_safe_jump]) >> rpt strip_tac >>
+  getter_let_tac `\_. T` (irule getter_safe_new_block) >> rpt strip_tac >>
+  getter_let_tac `\_. T` (irule getter_safe_fresh_var) >> rpt strip_tac >>
+  ntac 2 (getter_let_tac `\_. T` (simp[getter_safe_assign,is_label_operand_def]) >>
+          rpt strip_tac) >>
+  getter_let_tac `\_. T` (simp[getter_safe_membership_bound]) >> rpt strip_tac >>
+  getter_let_tac `\_. T` (simp[getter_safe_jump]) >> rpt strip_tac >>
+  getter_let_tac `\_. T` (irule getter_safe_new_block) >> rpt strip_tac >>
+  getter_nonlabel_let_tac >> rpt strip_tac >>
+  getter_let_tac `\_. T` (simp[getter_safe_jnz]) >> rpt strip_tac >>
+  getter_let_tac `\_. T` (irule getter_safe_new_block) >> rpt strip_tac >>
+  getter_nonlabel_let_tac >> rpt strip_tac >>
+  getter_let_tac `\op. ~is_label_operand op`
+    (simp[getter_safe_membership_offset]) >> rpt strip_tac >>
+  getter_nonlabel_let_tac >> rpt strip_tac >>
+  getter_let_tac `\op. ~is_label_operand op`
+    (qpat_assum `!p. ~is_label_operand p ==> getter_safe _ (loader p)` irule >>
+     simp[]) >> rpt strip_tac >>
+  getter_nonlabel_let_tac >> rpt strip_tac >>
+  getter_let_tac `\_. T` (simp[getter_safe_jnz]) >> rpt strip_tac >>
+  getter_let_tac `\_. T` (irule getter_safe_new_block) >> rpt strip_tac >>
+  getter_let_tac `\_. T` (simp[getter_safe_assign,is_label_operand_def]) >> rpt strip_tac >>
+  getter_let_tac `\_. T` (simp[getter_safe_jump]) >> rpt strip_tac >>
+  getter_let_tac `\_. T` (irule getter_safe_new_block) >> rpt strip_tac >>
+  getter_nonlabel_let_tac >> rpt strip_tac >>
+  getter_let_tac `\_. T` (simp[getter_safe_assign]) >> rpt strip_tac >>
+  getter_let_tac `\_. T` (simp[getter_safe_jump]) >> rpt strip_tac >>
+  getter_let_tac `\_. T` (irule getter_safe_new_block) >> rpt strip_tac >>
   Cases_on `is_in` >> simp[]
   >- simp[getter_safe_def,comp_return_def,is_label_operand_def] >>
   simp[SF ETA_ss] >> irule getter_safe_emit_nonlabels >> simp[is_label_operand_def]
@@ -833,6 +856,10 @@ Proof
   >- (simp[getter_safe_def, subst_consts_expr_def] >>
       ONCE_REWRITE_TAC[compile_expr_def] >>
       simp[compile_expr_body_def,expr_type_def] >> metis_tac[runtime_sym_literal_vv])
+  >~ [`subst_consts_expr _ (FlagMember _ _ _)`]
+  >- (simp[getter_safe_def, subst_consts_expr_def] >>
+      ONCE_REWRITE_TAC[compile_expr_def] >>
+      simp[compile_expr_body_def, expr_type_def, runtime_sym_value_def, is_label_operand_def])
   >~ [`subst_consts_expr _ (IfExp _ _ _ _)`] >- suspend "ifexp"
   >~ [`subst_consts_expr _ (Subscript _ _ _)`] >- suspend "subscript"
   >~ [`subst_consts_expr _ (Attribute _ _ _)`] >- suspend "attribute"

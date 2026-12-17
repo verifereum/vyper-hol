@@ -151,27 +151,12 @@ QED
 
 (* Initial state satisfies copy_prop_state_inv *)
 Theorem copy_prop_init_state_inv[local]:
-  !fn.
-    case OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn) of
-      NONE => copy_prop_state_inv fn
-        (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))
-    | SOME (lbl,v) => copy_prop_state_inv fn
-        (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks) with
-         ds_boundary :=
-           (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks)).ds_boundary
-             |+ (lbl,v))
+  copy_prop_state_inv fn
+    (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))
 Proof
+  simp[copy_prop_state_inv_def, init_df_state_def] >>
   rpt strip_tac >>
-  simp[copy_prop_state_inv_def, LET_THM, init_df_state_def] >>
-  Cases_on `fn_entry_label fn` >> simp[] >> rpt gen_tac >> strip_tac >> (
-    TRY (qpat_x_assum `FLOOKUP (_ |+ _) _ = _`
-           (mp_tac o REWRITE_RULE [FLOOKUP_UPDATE]) >>
-         IF_CASES_TAC >> simp[] >> strip_tac >> gvs[FDOM_FEMPTY]) >>
-    (* FLOOKUP(FOLDL ... FEMPTY labels) _ = SOME v => v = NONE *)
-    `SOME fmap = (NONE : copy_lattice option)` by
-      metis_tac[dfAnalyzeProofsTheory.foldl_fupdate_flookup,
-                FLOOKUP_EMPTY, optionTheory.NOT_SOME_NONE] >>
-    fs[])
+  imp_res_tac dfAnalyzeProofsTheory.foldl_fempty_val >> gvs[]
 QED
 
 (* Helper: each boundary value's measure is bounded *)
@@ -292,7 +277,7 @@ Triviality copy_prop_process_eq[local]:
       if new_bnd = df_boundary NONE st lbl then st
       else st with ds_boundary := st.ds_boundary |+ (lbl, new_bnd)
 Proof
-  rw[df_process_block_def, df_joined_val_def] >>
+  rw[dfAnalyzeProofsTheory.df_process_block_accumulating, dfAnalyzeProofsTheory.df_joined_val_accumulating] >>
   simp_tac std_ss [LET_THM, direction_case_def] >>
   rw[copy_prop_edge_transfer_def] >>
   simp[copy_prop_joined_def, LET_THM] >>
@@ -501,20 +486,11 @@ QED
 
 (* measure_inv for initial state — C3,C4,C5 vacuously true since ds_inst=FEMPTY *)
 Theorem copy_prop_measure_inv_initial:
-  !fn.
-    case OPTION_MAP (\lbl. (lbl, SOME FEMPTY)) (fn_entry_label fn) of
-      NONE => copy_prop_measure_inv fn
-        (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))
-    | SOME (lbl,v) => copy_prop_measure_inv fn
-        (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks) with
-         ds_boundary :=
-           (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks)).ds_boundary
-             |+ (lbl,v))
+  copy_prop_measure_inv fn
+    (init_df_state NONE (MAP (\bb. bb.bb_label) fn.fn_blocks))
 Proof
-  rpt strip_tac >>
   simp[copy_prop_measure_inv_def, init_df_state_def, LET_THM] >>
-  mp_tac (SPEC_ALL copy_prop_init_state_inv) >>
-  Cases_on `fn_entry_label fn` >> simp[init_df_state_def]
+  mp_tac (SPEC_ALL copy_prop_init_state_inv) >> simp[init_df_state_def]
 QED
 
 (* Monotonicity: processing a dfs_pre label either leaves state unchanged or

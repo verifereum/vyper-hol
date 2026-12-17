@@ -238,7 +238,14 @@ Proof
         (mp_tac o ONCE_REWRITE_RULE [expr_sim_full_def]) >>
       disch_then (qspecl_then [`st0`,`s1`,`s2`,`shadow_s1`,`shadow_s2`,
                               `y`,`t`,`G1`,`tn1`] mp_tac) >>
-      (impl_tac >- (simp[] >> rpt strip_tac >> metis_tac[loweringPostsTheory.expr_post_def])) >>
+      (impl_tac >- (simp[] >> rpt strip_tac
+          >~ [`dalloca_fmp_headroom _ _`]
+          >- (qpat_assum `!fn inst s. frag_reachable ctx func t fn inst s ==> _`
+                (drule_then ACCEPT_TAC)) >>
+          qpat_assum `!H. valid_horizon _ _ H mid.storage_trace ==> expr_post H _ _ _ _ x0 _ _ _ _ _ _ _ _ /\ _`
+            (qspec_then `H` (drule_then
+              (strip_assume_tac o PURE_REWRITE_RULE [loweringPostsTheory.expr_post_def]))) >>
+          first_assum ACCEPT_TAC)) >>
       strip_tac >>
       qmatch_asmsub_abbrev_tac `gas_outcome_full_mods _ _ _ _ _ (mid,t,G1,tn1) TailP TailR` >>
       irule gas_outcome_full_mods_bind_value_exit_path >> rpt conj_tac
@@ -249,7 +256,8 @@ Proof
       >- simp[storage_trace_frame_def] >>
       qexistsl [`TailP`, `TailR`] >> reverse conj_tac
       >- (asm_rewrite_tac[] >> conj_tac
-          >- (simp[Abbr `TailP`] >> metis_tac[]) >>
+          >- (simp[Abbr `TailP`] >> rpt strip_tac >>
+              qpat_assum `res = INL _` SUBST1_TAC >> simp[NoAsms]) >>
           simp[Abbr `HeadR`, Abbr `TailR`] >> rpt gen_tac >> Cases_on `res` >>
           simp[exprSimDefsTheory.expr_exit_INL]) >>
       BETA_TAC >> qx_genl_tac [`marks2`,`w`,`fin`,`G2`,`tn2`,`t2`] >> strip_tac >>
@@ -414,6 +422,7 @@ Resume pow_mod256_sim_full_from_suffix[parent]:
           vyperSubscriptOverlapTheory.accesses_expr_def,
           vyperTypeCallGraphTheory.int_calls_expr_def,
           MEM_nub, MEM_FLAT, MEM_MAP, MAP_APPEND, FLAT_APPEND] >>
+     POP_ASSUM_LIST (K ALL_TAC) >>
      metis_tac[]) >>
   `ctor_immutable_kept lo
      (expr_accesses cenv.ce_modules (Builtin (BaseT (UintT 256)) PowMod256 [x0;x0']))

@@ -747,7 +747,7 @@ Proof
 QED
 
 Theorem closed_constant_typing[local]:
-  env'.type_defs = env.type_defs ==>
+  env'.type_defs = env.type_defs /\ env'.flag_members = env.flag_members ==>
   !tops.
   (!e. constant_expr [(NONE,tops)] e /\ const_local_refs e = [] /\
     well_typed_expr env e ==> well_typed_expr env' e) /\
@@ -893,11 +893,13 @@ Proof
      metis_tac[lower_vyper_runtime_unit_consts_guard]) >>
   drule_all checked_module_consts_env_replacement_typed >> strip_tac >>
   `well_typed_expr env x` by
-    (`env.type_defs = (artifact_env art [(NONE,tops)] NONE).type_defs` by
-       simp[artifact_env_def] >>
-     qpat_x_assum `env.type_defs = _.type_defs`
-       (qspec_then `tops`
-          (qspec_then `x` mp_tac o CONJUNCT1) o MATCH_MP closed_constant_typing) >>
+    (`env.type_defs = (artifact_env art [(NONE,tops)] NONE).type_defs /\
+      env.flag_members = (artifact_env art [(NONE,tops)] NONE).flag_members` by
+       simp[artifact_env_def, function_entry_env_def, FOLDL_extend_local_args_static] >>
+     mp_tac (Q.INST [`env'` |-> `env`, `env` |-> `artifact_env art [(NONE,tops)] NONE`]
+       closed_constant_typing) >>
+     simp[] >> disch_then (qspec_then `tops`
+       (qspec_then `x` mp_tac o CONJUNCT1)) >>
      simp[]) >>
   irule constant_public_getter_typing >>
   goal_assum (drule_at Any) >>

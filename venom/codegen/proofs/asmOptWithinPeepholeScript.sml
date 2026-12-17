@@ -2,7 +2,7 @@
 Theory asmOptWithinPeephole
 Ancestors
   asmSpliceWithinOwn asmSpliceOwn asmSplice asmOptOwnPeephole asmOptPeephole
-  asmFinalizerPrefixPeephole asmSymSemWithin asmOptimizer asmWf symbolResolve
+  staticAbortOptStackWalk asmSymSemWithin asmOptimizer asmWf symbolResolve
   list rich_list
 
 Theorem swap_prefix_straight[local]:
@@ -20,10 +20,10 @@ Proof
 QED
 
 (* Use the exact step counts from the existing own-code window proofs. *)
-fun peephole_site_within pat repl results =
+fun peephole_plain_site pat repl results =
   BETA_TAC >>
-  mp_tac (Q.INST [`pat` |-> pat, `repl` |-> repl, `post` |-> `rest`]
-    asm_splice_window_within_own) >>
+  qpat_assum `!pre pat repl post. _ ==> Rel _ _`
+    (qspecl_then [`pre`, pat, repl, `rest`] mp_tac) >>
   (impl_tac >-
     (rpt conj_tac
      >- simp[asm_splice_ok_def, is_data_inst_def, asm_label_refs_def,
@@ -31,7 +31,7 @@ fun peephole_site_within pat repl results =
      >- simp[] >>
      disch_tac >>
      mp_tac (Q.INST [`pat` |-> pat, `repl` |-> repl, `post` |-> `rest`]
-       own_window_straight_within) >>
+       own_window_straight_prefixes) >>
      (impl_tac >-
        (simp[asm_plain_inst_def, is_data_inst_def,
              swap_prefix_straight, commutative_straight] >>
@@ -40,14 +40,22 @@ fun peephole_site_within pat repl results =
      disch_then ACCEPT_TAC)) >>
   PURE_REWRITE_TAC [GSYM APPEND_ASSOC, APPEND] >> disch_then ACCEPT_TAC;
 
-Theorem stack_peephole_opts_within_own:
-  stack_peephole_opts p = SOME (q,c) ==> asm_within_own p q
+Theorem stack_peephole_opts_plain_for:
+  (!p. Rel p p) /\
+  (!p q r. Rel p q /\ Rel q r ==> Rel p r) /\
+  (!pre pat repl post.
+    asm_splice_ok pat repl /\
+    (!l. MEM (AsmLabel l) pat ==> ~MEM l (asm_label_refs (pre ++ pat ++ post))) /\
+    (asm_static_wf (pre ++ pat ++ post) ==> own_plain_window pre pat repl post) ==>
+    Rel (pre ++ pat ++ post) (pre ++ repl ++ post)) ==>
+  !p q c. stack_peephole_opts p = SOME (q,c) ==> Rel p q
 Proof
-  mp_tac (Q.SPEC `asm_within_own` peephole_walk_relation) >>
+  strip_tac >> rpt gen_tac >>
+  mp_tac (Q.SPEC `Rel` peephole_walk_relation) >>
   (impl_tac >-
     (rpt conj_tac
-     >- metis_tac[asm_within_own_refl]
-     >- metis_tac[asm_within_own_trans]
+     >- first_assum ACCEPT_TAC
+     >- first_assum ACCEPT_TAC
      >- suspend "dup_swap2_swap1"
      >- suspend "dup_swap_pop"
      >- suspend "swap_pop_pop"
@@ -57,41 +65,52 @@ Proof
   disch_then (qspecl_then [`p`, `[]`, `q`, `c`] mp_tac) >> simp[]
 QED
 
-Resume stack_peephole_opts_within_own[dup_swap2_swap1]:
+Resume stack_peephole_opts_plain_for[dup_swap2_swap1]:
   rpt gen_tac >>
-  peephole_site_within `[AsmOp "DUP1"; AsmOp "SWAP2"; AsmOp "SWAP1"]`
+  peephole_plain_site `[AsmOp "DUP1"; AsmOp "SWAP2"; AsmOp "SWAP1"]`
     `[AsmOp "SWAP1"; AsmOp "DUP2"]` dup1_swap2_swap1_window_results
 QED
 
-Resume stack_peephole_opts_within_own[dup_swap_pop]:
+Resume stack_peephole_opts_plain_for[dup_swap_pop]:
   rpt gen_tac >>
-  peephole_site_within `[AsmOp "DUP1"; AsmOp "SWAP1"; AsmOp "POP"]`
+  peephole_plain_site `[AsmOp "DUP1"; AsmOp "SWAP1"; AsmOp "POP"]`
     `[]` dup1_swap1_pop_window_results
 QED
 
-Resume stack_peephole_opts_within_own[swap_pop_pop]:
+Resume stack_peephole_opts_plain_for[swap_pop_pop]:
   rpt gen_tac >>
-  peephole_site_within `[AsmOp "SWAP1"; AsmOp "POP"; AsmOp "POP"]`
+  peephole_plain_site `[AsmOp "SWAP1"; AsmOp "POP"; AsmOp "POP"]`
     `[AsmOp "POP"; AsmOp "POP"]` swap1_pop_pop_window_results
 QED
 
-Resume stack_peephole_opts_within_own[swap_pair]:
+Resume stack_peephole_opts_plain_for[swap_pair]:
   rpt gen_tac >> strip_tac >>
-  peephole_site_within `[AsmOp name; AsmOp name]` `[]` swap_pair_window_results
+  peephole_plain_site `[AsmOp name; AsmOp name]` `[]` swap_pair_window_results
 QED
 
-Resume stack_peephole_opts_within_own[swap_comm]:
+Resume stack_peephole_opts_plain_for[swap_comm]:
   rpt gen_tac >> strip_tac >>
-  `∃name. y = AsmOp name` by (Cases_on `y` >> gvs[asm_commutative_op_def]) >>
-  gvs[] >>
-  peephole_site_within `[AsmOp "SWAP1"; AsmOp name]` `[AsmOp name]`
+  Q.SUBGOAL_THEN `?name. y = AsmOp name` (qx_choose_then `name` SUBST_ALL_TAC)
+  >- (Cases_on `y` >> gvs[asm_commutative_op_def]) >>
+  peephole_plain_site `[AsmOp "SWAP1"; AsmOp name]` `[AsmOp name]`
     swap1_commutative_window_results
 QED
 
-Resume stack_peephole_opts_within_own[dup_swap]:
+Resume stack_peephole_opts_plain_for[dup_swap]:
   rpt gen_tac >>
-  peephole_site_within `[AsmOp "DUP1"; AsmOp "SWAP1"]` `[AsmOp "DUP1"]`
+  peephole_plain_site `[AsmOp "DUP1"; AsmOp "SWAP1"]` `[AsmOp "DUP1"]`
     dup1_swap1_window_results
 QED
 
-Finalise stack_peephole_opts_within_own
+Finalise stack_peephole_opts_plain_for
+
+Theorem stack_peephole_opts_within_own:
+  stack_peephole_opts p = SOME (q,c) ==> asm_within_own p q
+Proof
+  mp_tac (BETA_RULE (Q.INST [`Rel` |-> `asm_within_own`] stack_peephole_opts_plain_for)) >>
+  (impl_tac >-
+    (conj_tac >- MATCH_ACCEPT_TAC (GEN_ALL (BETA_RULE asm_within_own_refl)) >>
+     conj_tac >- MATCH_ACCEPT_TAC (GEN_ALL (BETA_RULE asm_within_own_trans)) >>
+     MATCH_ACCEPT_TAC (GEN_ALL (BETA_RULE asm_splice_plain_within_own)))) >>
+  disch_then (qspecl_then [`p`, `q`, `c`] ACCEPT_TAC)
+QED

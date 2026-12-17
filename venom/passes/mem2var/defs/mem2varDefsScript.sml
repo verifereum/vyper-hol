@@ -336,6 +336,18 @@ Definition m2v_transform_function_supply_checked_def:
     else NONE
 End
 
+Definition m2v_transform_function_supply_def:
+  m2v_transform_function_supply s fn =
+    OPTION_MAP
+      (\(fn',s').
+        let names =
+          MAP (\(_,v,_). v)
+            (FILTER (\(_,v,sz). sz = 32 /\ ~MEM v s'.irs_used_vars)
+              (m2v_promo_list fn))
+        in (fn',s' with irs_used_vars := names ++ s'.irs_used_vars))
+      (m2v_transform_function_supply_checked s fn)
+End
+
 (* Predicate: promoted RETURN instructions have literal size ≤ alloca size.
  * Required because the inserted MSTORE only restores 32 bytes (alloca size),
  * so the RETURN must read ≤ 32 bytes from the alloca region for the

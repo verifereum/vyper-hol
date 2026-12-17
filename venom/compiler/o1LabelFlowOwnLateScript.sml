@@ -50,8 +50,9 @@ Proof
           o1_step_contract_at_def] >> metis_tac[]) >>
   `MEM f observed.cu_context.ctx_functions` by
     metis_tac[fn_pass_step_def, venomFnScheduleRunnerPropsTheory.lookup_unique_function_member] >>
-  `wf_function f` by
-    (fs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >> metis_tac[]) >>
+  `o1_fn_shape observed.cu_context f` by
+    gvs[o1_ctx_shape_def, EVERY_MEM] >>
+  `wf_function f /\ fn_inst_wf f` by fs[o1_fn_shape_def] >>
   `!i x. MEM i (fn_insts f) /\ MEM (Var x) i.inst_operands /\
      code_end_var f x ==>
      (i.inst_opcode = ASSIGN /\ i.inst_operands = [Var x]) \/

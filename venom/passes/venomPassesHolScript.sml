@@ -3,7 +3,7 @@ Theory venomPassesHol
 Ancestors
   venomPassDispatcherProps
   (* phi elimination *)
-  phiElim
+  phiElim o2ContractPhiElimination
   (* revert-to-assert *)
   rta
   (* simple rewrite passes *)
@@ -22,7 +22,6 @@ Ancestors
   fmpPruneSim
   (* lower dload/dloadbytes *)
   lowerDload
-  lowerDloadCoverageOrdinary
   (* branch optimization *)
   branchOpt
   (* single use expansion *)
@@ -30,7 +29,7 @@ Ancestors
   (* assert combiner *)
   assertCombiner
   (* affine folding *)
-  affineFolding
+  affineFolding o2ContractAffineFolding
   (* algebraic optimization *)
   algebraicOpt
   (* mem2var promotion *)
@@ -64,6 +63,10 @@ Ancestors
   functionInliner functionInlinerSiteInv
   functionInlinerNamespace functionInlinerPhiTransport functionInlinerSourcePrefix
   functionInlinerPassCorrect
+  functionInlinerScopedFit functionInlinerScopedTerminal
+  functionInlinerSpliceHistory functionInlinerRestoreLive
+  functionInlinerScopedBoundary
+  functionInlinerLoweredSeedHistory functionInlinerBlueprintSuffix
   (* configured pipeline runner structural guarantees *)
   venomPipelineRunnerProps venomPipelineData
   (* dead function traversal *)

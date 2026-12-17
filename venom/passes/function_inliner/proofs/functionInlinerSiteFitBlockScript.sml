@@ -19,7 +19,7 @@ Ancestors
 
 (* Shape is needed on the reachable function, not merely on the two
    functions named in the splice. In particular it excludes DJMP. *)
-Triviality inl_fit_block_shape:
+Theorem inl_fit_block_shape:
   inliner_shape_ok C /\ raw_reachable vs C fn i s ==>
   wf_function fn /\ opaque_use_ok fn /\
   EVERY (\j. inst_shape_ok j /\ inst_wf j /\
@@ -34,7 +34,7 @@ Proof
   metis_tac[]
 QED
 
-Triviality inl_fit_branch_opcode:
+Theorem inl_fit_branch_opcode:
   inst_shape_ok i /\ is_terminator i.inst_opcode /\ step_inst fuel C i s = OK sp ==>
   (i.inst_opcode = JMP \/ i.inst_opcode = JNZ) /\
   inliner_allocation_fits vs C i s
@@ -61,13 +61,14 @@ QED
 
 (* Cloning renames only labels of this function; the selected destination
    is one of those labels, as witnessed by the actual source block entry. *)
-Triviality inl_fit_branch_fetch:
+Theorem inl_fit_branch_fetch_outputs:
   inl_site_layout C C' id ist ist' site /\
   inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
   wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
   i.inst_opcode <> INVOKE /\ i.inst_opcode <> PHI /\
   ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP ==>
   a.ia_inst.inst_opcode = i.inst_opcode /\
+  a.ia_inst.inst_outputs = MAP f.if_var i.inst_outputs /\
   a.ia_inst.inst_operands = MAP
     (\op. case op of Label l => Label
        (if fs <> [] /\ MEM l (fn_labels f.if_fn) then STRCAT site.site_prefix l else l)
@@ -91,7 +92,23 @@ Proof
   `a.ia_inst = j` by
     (fs[inl_clone_pc_def] >> metis_tac[active_inst_block_lookup, optionTheory.SOME_11]) >>
   fs[inline_inst_fields_def, clone_instruction_def] >>
+  conj_tac >- (irule MAP_CONG >> simp[]) >>
   irule MAP_CONG >> simp[inl_clone_operand_case]
+QED
+
+Theorem inl_fit_branch_fetch:
+  inl_site_layout C C' id ist ist' site /\
+  inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
+  wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
+  i.inst_opcode <> INVOKE /\ i.inst_opcode <> PHI /\
+  ~is_param_opcode i.inst_opcode /\ i.inst_opcode <> RET /\ i.inst_opcode <> RETFMP ==>
+  a.ia_inst.inst_opcode = i.inst_opcode /\
+  a.ia_inst.inst_operands = MAP
+    (\op. case op of Label l => Label
+       (if fs <> [] /\ MEM l (fn_labels f.if_fn) then STRCAT site.site_prefix l else l)
+     | _ => inl_map_operand f.if_var op) i.inst_operands
+Proof
+  strip_tac >> drule_all inl_fit_branch_fetch_outputs >> simp[]
 QED
 
 Triviality inl_fit_branch_jump:
@@ -281,7 +298,7 @@ Proof
   simp[inl_fit_block_frame_def]
 QED
 
-Triviality inl_fit_block_post:
+Theorem inl_fit_block_post:
   inl_site_layout C C' id ist ist' site /\
   inl_site_frame_position site f fs a /\
   wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
@@ -441,9 +458,9 @@ Resume inl_fit_block_post[clone]:
   metis_tac[inl_fit_phi_prefix_len]
 QED
 
-Finalise inl_fit_block_post[local]
+Finalise inl_fit_block_post
 
-Triviality inl_fit_match_jump:
+Theorem inl_fit_match_jump:
   inl_site_layout C C' id ist ist' site /\
   inl_at_activation vs C' a /\ inl_site_frame_position site f fs a /\
   wf_function f.if_fn /\ active_inst f.if_fn i f.if_state /\
@@ -486,7 +503,7 @@ Proof
   gvs[step_inst_non_invoke, jump_to_def]
 QED
 
-Triviality inl_fit_block_act:
+Theorem inl_fit_block_act:
   inl_site_layout C C' id ist ist' site /\ wf_function f.if_fn /\
   inl_site_frame_position site f fs a /\ inl_at_activation vs C' a /\
   is_terminator a.ia_inst.inst_opcode /\ step_inst 0 C' a.ia_inst a.ia_state = OK t /\
@@ -541,6 +558,8 @@ Proof
 QED
 
 Theorem inl_fit_block_at:
+  inliner_checked_reachable vs C stk PG G tn fn i s /\
+  inliner_headroom_at C s /\ ~cut_safe_decode_stop G tn fn s /\
   inl_site_layout C C' id ist ist' site /\ inliner_shape_ok C /\
   inliner_guarded_access lo C vs /\ (?P. EVERY (fn_ptr_ok P) C.ctx_functions) /\
   inliner_site_fresh C ist /\ vs.vs_vars = FEMPTY /\
@@ -551,6 +570,7 @@ Theorem inl_fit_block_at:
   ?f' a'.
     a'.ia_fn = a.ia_fn /\ a'.ia_entry = a.ia_entry /\
     a'.ia_state.vs_params = a.ia_state.vs_params /\
+    a'.ia_state.vs_fmp = a.ia_state.vs_fmp /\
     inl_fit_at vs C C' lo D site
       (JointConfig stk PG (entry_prov fn sp G) (entry_taint_vars fn sp tn) fn j sn
          oms (origin_entry fn sp om) hs
@@ -570,10 +590,7 @@ Proof
   drule_all inl_fit_branch_opcode >>
   disch_then (qspec_then `vs` (fn th => MAP_EVERY assume_tac (CONJUNCTS th))) >>
   `taint_ok fn tn i s` by
-    (qpat_assum `inliner_guarded_access lo C vs`
-       (assume_tac o CONJUNCT2 o REWRITE_RULE[inliner_guarded_access_def]) >>
-     qpat_assum `guarded_frame_reachable vs C stk PG G tn fn i s`
-       (fn th => first_assum (mp_tac o C MATCH_MP th)) >> simp[]) >>
+    (drule_all_then (ACCEPT_TAC o CONJUNCT2) inliner_guarded_frame_access) >>
   `inl_vars_agree sites dyn f a.ia_state /\ s.vs_labels = a.ia_state.vs_labels` by
     (qpat_x_assum `inl_R _ _ _ _ _ _ _ _` mp_tac >>
      gvs[inl_R_def, LET_THM] >> metis_tac[]) >>
@@ -614,6 +631,7 @@ Proof
      simp[jump_to_def]) >>
   `lookup_block sp.vs_current_bb fn.fn_blocks = SOME bb` by (fs[jump_to_def] >> (metisTools.METIS_TAC [])) >>
   qexistsl_tac [`f'`,`a'`] >>
+  conj_tac >- simp[] >>
   conj_tac >- simp[] >>
   conj_tac >- simp[] >>
   conj_tac >- simp[] >>

@@ -231,7 +231,7 @@ Proof
     (irule frame_reachable_next >>
      simp[venomInstTheory.is_terminator_def] >> metis_tac[]) >>
   drule_all o1_src_frame_dload_headroom_ok >>
-  simp[dload_headroom_ok_def]
+  simp[dload_headroom_ok_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac
 QED
 
 Theorem dload_alloca_fresh_post_bound:

@@ -52,6 +52,13 @@ QED
 Theorem ld_normal_ordinary_next_backward:
   !nt.
   ld_annotated_reachable vs0 CS astk k L AP AG tn fn i s /\
+  (?stk PG G. frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs0 CS stk PG G tn fn i s /\ ~decode_stop G tn fn s /\
+    (!v x. FLOOKUP (ld_erase AG) v = SOME x ==> FLOOKUP G v = SOME x) /\
+    (!v. FLOOKUP (ld_erase AG) v = NONE ==>
+      FLOOKUP G v = NONE \/
+      ?b z. FLOOKUP G v = SOME (b,z) /\ dyn_floor CS vs0 <= b /\
+            b + z < dimword (:256))) /\
   ptr_discipline lo CS vs0 /\ o1_ctx_shape CS /\
   mem_inv dload_headroom_ok CS vs0 /\
   callee_first names CS.ctx_functions /\ ld_stack_origin vs0 CS stk fn s0 /\
@@ -88,7 +95,7 @@ Theorem ld_normal_ordinary_next_backward:
       (s' with vs_inst_idx := SUC s.vs_inst_idx) (t' with vs_inst_idx := nt)
       astk live keys d A suspended gstk f
 Proof
-  gen_tac >> strip_tac >>
+  gen_tac >> disch_then (REPEAT_TCL CONJUNCTS_THEN assume_tac) >>
   drule_all ld_normal_ordinary_backward >> strip_tac >>
   `i.inst_opcode <> ALLOCA /\ i.inst_opcode <> INVOKE` by
     (qpat_x_assum `MEM i.inst_opcode _` mp_tac >> simp[MEM] >>

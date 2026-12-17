@@ -21,10 +21,20 @@ Proof
   strip_tac >> Cases_on `sue_should_skip inst.inst_opcode`
   >- (gvs[sue_expand_inst_supply_def] >>
       simp[LIST_REL_EL_EQN]) >>
-  Cases_on `sue_expand_ops_supply dfg inst s inst.inst_operands 0` >>
-  PairCases_on `r` >> gvs[sue_expand_inst_supply_def] >>
-  drule sue_expand_ops_supply_copies >> strip_tac >>
-  drule sue_expand_ops_supply_provenance >> simp[FRONT_APPEND]
+  qabbrev_tac `stored = python_stack_operands inst.inst_opcode inst.inst_operands` >>
+  Cases_on `sue_expand_ops_supply dfg (inst with inst_operands := stored) s stored 0` >>
+  PairCases_on `r` >>
+  rename1 `sue_expand_ops_supply _ _ _ _ _ = (pre,rewritten,s1)` >>
+  gvs[sue_expand_inst_supply_def, FRONT_APPEND] >>
+  drule singleUseExpansionOperandSyntaxTheory.sue_expand_ops_supply_syntax >>
+  simp[] >> strip_tac >>
+  conj_tac
+  >- fs[Abbr `stored`, venomInstTheory.MEM_python_stack_operands] >>
+  Cases_on `LENGTH inst.inst_operands < 2 \/
+            venomInst$ir_specific_operand_order inst.inst_opcode` >>
+  fs[Abbr `stored`, venomInstTheory.python_stack_operands_def] >>
+  drule LIST_REL_REVERSE >> pure_rewrite_tac[REVERSE_REVERSE] >>
+  disch_then ACCEPT_TAC
 QED
 
 (* ASSIGN is a skip opcode, so existing seed-to-copy edges are unchanged. *)

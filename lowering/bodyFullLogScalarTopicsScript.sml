@@ -29,9 +29,7 @@ Proof
      simp[mem_path_offset_def, AllCaseEqs(), optionTheory.OPTION_MAP_EQ_SOME,
           pairTheory.EXISTS_PROD, PULL_EXISTS] >>
      rpt strip_tac >> drule mem_step_offset_shape >> simp[]) >>
-  fs[local_val_at_def] >>
-  drule_all localPathLengthSeparationModsTheory.local_path_at_dynarray_apart_mods >>
-  drule val_footprint_le >> decide_tac
+  drule_all_then ACCEPT_TAC localPathLengthSeparationModsTheory.local_val_at_dynarray_apart_mods
 QED
 
 Theorem compile_log_saved_topic_hash_kept:

@@ -437,7 +437,9 @@ Theorem for_array_expr_prefix_full_root:
       ptr_vv_ok cx (post_value_type c e) tv vv ee G1 tn1 t /\
       (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
         ~is_bytestring_type (post_value_type c e) ==>
-        vv_own c cx (post_value_type c e) sa sb ee tv vv t /\
+        (vv_own c cx (post_value_type c e) sa sb ee tv vv t \/
+         expr_writes_ok (λ_. F) e /\
+         vv_widened_local c cx e (post_value_type c e) ee v vv t) /\
         (!t' p. vv = LocatedValue t' p ==>
           p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
       (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -484,12 +486,14 @@ Proof
           _ ==> expr_vv_sim_full_mods _ _ _ _ _ _` irule >>
      simp[] >> metis_tac[]) >>
   qpat_assum `expr_writes_ok (\_. F) e` (fn write_free =>
+    simp[write_free] >>
     qpat_x_assum `expr_vv_sim_full _ _ _ _ _ _`
-      (mp_tac o PURE_REWRITE_RULE
-        [expr_vv_sim_full_def,write_free,NOT_CLAUSES,AND_CLAUSES,OR_CLAUSES])) >>
-  disch_then irule >> simp[] >>
-  conj_tac >- metis_tac[] >>
-  qexistsl_tac [`shadow_sa`, `shadow_sb`] >> simp[]
+      (mp_tac o SIMP_RULE (srw_ss()) [expr_vv_sim_full_def, write_free])) >>
+  disch_then (qspecl_then [`st0`, `sa`, `sb`, `shadow_sa`, `shadow_sb`,
+                            `vv`, `s`, `G`, `tn`] mp_tac) >>
+  simp[arithmeticTheory.ADD_COMM] >>
+  (impl_tac >- first_assum ACCEPT_TAC) >>
+  disch_then ACCEPT_TAC
 QED
 
 Theorem for_array_expr_prefix_full:
@@ -533,7 +537,9 @@ Theorem for_array_expr_prefix_full:
       ptr_vv_ok cx (post_value_type c e) tv vv ee G1 tn1 t /\
       (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
         ~is_bytestring_type (post_value_type c e) ==>
-        vv_own c cx (post_value_type c e) sa sb ee tv vv t /\
+        (vv_own c cx (post_value_type c e) sa sb ee tv vv t \/
+         expr_writes_ok (λ_. F) e /\
+         vv_widened_local c cx e (post_value_type c e) ee v vv t) /\
         (!t' p. vv = LocatedValue t' p ==>
           p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
       (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -1110,7 +1116,9 @@ Theorem for_nonslot_array_length_frame_transport:
     ptr_vv_ok cx (post_value_type c e) tv vv ee G tn s /\
     (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa0 saL ee tv vv s /\
+      (vv_own c cx (post_value_type c e) sa0 saL ee tv vv s \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) ee v vv s) /\
       (!ty p. vv = LocatedValue ty p ==>
         p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -1146,7 +1154,9 @@ Theorem for_nonslot_array_length_frame_transport:
     ptr_vv_ok cx (post_value_type c e) tv vv ee G' tn' t /\
     (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa0 saL ee tv vv t /\
+      (vv_own c cx (post_value_type c e) sa0 saL ee tv vv t \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) ee v vv t) /\
       (!ty p. vv = LocatedValue ty p ==>
         p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
     (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -1254,12 +1264,25 @@ Resume for_nonslot_array_length_frame_transport[post]:
   `allocas_from lo t` by fs[ghost_inv_at_def] >>
   `!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
       ~is_bytestring_type (post_value_type c e) ==>
-      vv_own c cx (post_value_type c e) sa0 saL ee tv vv t /\
+      (vv_own c cx (post_value_type c e) sa0 saL ee tv vv t \/
+       expr_writes_ok (λ_. F) e /\
+       vv_widened_local c cx e (post_value_type c e) ee v vv t) /\
       (!ty p. vv = LocatedValue ty p ==>
         p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))` by
-    (rpt strip_tac >~ [`vv_own _ _ _ _ _ _ _ _ _`] >-
-       (irule vv_own_vars_frame >> qexistsl_tac [`s`,`saL`] >> simp[] >> metis_tac[]) >>
-     metis_tac[]) >>
+    (gen_tac >> strip_tac >>
+     qpat_assum `!v. tv = Value v /\ _ ==> _` (qspec_then `v` mp_tac) >>
+     impl_tac >- simp[] >>
+     disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+     conj_tac >-
+       (qpat_x_assum `vv_own _ _ _ _ _ _ _ _ _ \/ _` strip_assume_tac
+        >- (disj1_tac >> irule vv_own_vars_frame >> qexistsl_tac [`s`,`saL`] >>
+            simp[] >> metis_tac[]) >>
+        disj2_tac >> conj_tac >- first_assum ACCEPT_TAC >>
+        `?ann p. vv = LocatedValue ann p /\ p.ptr_location = LocMemory` by
+          fs[vv_widened_local_def] >>
+        gvs[] >> drule_then irule vv_widened_local_frame >>
+        fs[vv_operand_def, locals_kept_def]) >>
+     first_assum ACCEPT_TAC) >>
   simp[] >> rpt conj_tac
   >- fs[vv_post_def]
   >- fs[vv_post_def]
@@ -2009,95 +2032,6 @@ Proof
   qexists_tac `DLOAD` >> simp[] >> decide_tac
 QED
 
-(* The selected memory arm belongs to the set framed by iterator_unmodified. *)
-Theorem eval_iterator_memory_place_access:
-  !e cx es ee root path pending.
-    expr_writes_ok (\_. F) e /\
-    eval_expr cx e es = (INL (PlaceR (MemoryPlace root path)),ee) ==>
-    ?target attrs tail.
-      MEM target (expr_places e) /\
-      place_access target pending = (NameTarget root,attrs) /\
-      path ++ MAP AttrSubscript pending = MAP AttrSubscript attrs ++ tail
-Proof
-  ho_match_mp_tac
-    (vyperASTTheory.expr_induction |> Q.SPEC `P` |> Q.SPEC `\_. T` |>
-     SIMP_RULE (srw_ss()) []) >>
-  rpt conj_tac >> rpt gen_tac >>
-  simp[expr_writes_ok_def] >> rpt strip_tac
-  >~ [`eval_expr _ (Name _ _) _ = _`]
-  >- (qpat_x_assum `eval_expr _ (Name _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, get_scopes_def, type_check_def, assert_def,
-           bind_def, ignore_bind_def, return_def, raise_def, AllCaseEqs(),
-           expr_places_def, place_access_def] >>
-      strip_tac >> gvs[])
-  >~ [`eval_expr _ (TopLevelName _ _) _ = _`]
-  >- (rename1 `eval_expr _ (TopLevelName _ nid) _ = _` >> PairCases_on `nid` >>
-      qpat_x_assum `eval_expr _ (TopLevelName _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, vyperLocalAccessFrameTheory.lookup_global_not_memory])
-  >~ [`eval_expr _ (IfExp _ _ _ _) _ = _`]
-  >- (qpat_x_assum `eval_expr _ (IfExp _ _ _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, switch_BoolV_def, bind_def, return_def,
-           raise_def, COND_RATOR, AllCaseEqs()] >>
-      strip_tac >> gvs[] >>
-      drule exprSimIfExpTheory.ifexp_conditional_result_shape >> simp[] >> strip_tac >> gvs[] >>
-      rename1 `eval_expr cx arm zs = (INL (PlaceR (MemoryPlace root path)),ws)` >>
-      qpat_assum `!cx es ee root path pending. eval_expr cx arm es = _ ==> _`
-        (qspecl_then [`cx`,`zs`,`ws`,`root`,`path`,`pending`] mp_tac) >>
-      simp[] >> strip_tac >>
-      qexistsl [`target`,`attrs`,`tail`] >> simp[expr_places_def])
-  >~ [`eval_expr _ (Subscript _ _ _) _ = _`]
-  >- (qpat_x_assum `eval_expr _ (Subscript _ _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, return_def, COND_RATOR, AllCaseEqs()] >>
-      strip_tac >> gvs[] >>
-      drule exprSimPropsTheory.select_result_memory_place >>
-      disch_then (qspecl_then [`root`,`path`] mp_tac) >>
-      simp[] >> strip_tac >> gvs[] >>
-      rename1 `eval_expr _ obj _ = (INL (PlaceR (MemoryPlace _ path0)),bs)` >>
-      qpat_assum `!cx es ee root path pending. eval_expr cx obj es = _ ==> _`
-        (qspecl_then [`cx`,`es`,`bs`,`root`,`path0`,`[]`] mp_tac) >>
-      simp[] >> strip_tac >>
-      rename1 `select_result _ (expr_type obj) _ (ValueSubscript v) _ = _` >>
-      qexistsl [`SubscriptTarget target e'`,`attrs`,
-                `tail ++ [ValueSubscript v] ++ MAP AttrSubscript pending`] >>
-      simp[expr_places_def, place_access_def, MEM_MAP] >> metis_tac[])
-  >~ [`eval_expr _ (Attribute _ _ _) _ = _`]
-  >- (qpat_x_assum `eval_expr _ (Attribute _ _ _) _ = _` mp_tac >>
-      simp[Once evaluate_def, bind_def, return_def, AllCaseEqs()] >>
-      strip_tac >> gvs[] >>
-      drule exprSimPropsTheory.select_result_memory_place >>
-      disch_then (qspecl_then [`root`,`path`] mp_tac) >>
-      simp[] >> strip_tac >> gvs[] >>
-      rename1 `eval_expr _ obj _ = (INL (PlaceR (MemoryPlace _ path0)),bs)` >>
-      rename1 `select_result cx _ _ (AttrSubscript fld) _ = _` >>
-      qpat_assum `!cx es ee root path pending. eval_expr cx obj es = _ ==> _`
-        (qspecl_then [`cx`,`es`,`bs`,`root`,`path0`,`fld::pending`] mp_tac) >>
-      simp[] >> strip_tac >>
-      qexistsl [`AttributeTarget target fld`,`attrs`,`tail`] >>
-      simp[expr_places_def, place_access_def, MEM_MAP] >> metis_tac[]) >>
-  gvs[Once evaluate_def, bind_def, ignore_bind_def, return_def,
-      type_check_def, check_def, assert_def, lift_option_type_def, AllCaseEqs()]
-  >~ [`lookup_flag_mem cx ns mid es = _`]
-  >- (Cases_on `ns` >>
-      gvs[lookup_flag_mem_def, vyperMiscTheory.option_CASE_rator, return_def, raise_def, AllCaseEqs()])
-  >~ [`eval_expr cx (StructLit ty ns fields) es = _`]
-  >- (Cases_on `ns` >> gvs[Once evaluate_def, bind_def, return_def, AllCaseEqs()]) >>
-  rename1 `eval_expr cx (Call ty target args drv) es = _` >>
-  Cases_on `target` >>
-  TRY (rename1 `IntCall _ fid` >> Cases_on `fid`) >>
-  TRY (rename1 `CreateTarget kind _ _ _` >> Cases_on `kind`) >>
-  gvs[Once evaluate_def, bind_def, ignore_bind_def, return_def,
-      type_check_def, check_def, assert_def, lift_option_type_def, raise_def, AllCaseEqs()]
-  >>~- ([`eval_send`], drule exprSimSendTheory.eval_send_value >> simp[])
-  >>~- ([`eval_raw_call`],
-       qpat_x_assum `eval_raw_call _ _ _ _ _ _ _ = _` mp_tac >>
-       POP_ASSUM_LIST (K all_tac) >>
-       simp[eval_raw_call_def, bind_def, ignore_bind_def, return_def,
-            raise_def, COND_RATOR, AllCaseEqs(), pairTheory.UNCURRY, LET_THM] >> rw[] >> gvs[])
-  >>~- ([`eval_create_operands`],
-       drule vyperLocalAccessFrameTheory.eval_create_operands_success_value >> simp[]) >>
-  drule vyperCallFrameTheory.eval_ext_call_success_value >> simp[]
-QED
-
 (* Non-slot iterator evaluation and its actual conditional length slice. *)
 Theorem for_array_nonslot_source:
   (!tr slot tv b. rv <> PlaceR (StoragePlace tr slot (ArrayTV tv b))) ==>
@@ -2113,7 +2047,7 @@ Theorem for_nonslot_array_prefix_full:
   body_const_cells_agree mods cx env es /\
   (contract_inv mods exps ctx c cx /\
      module_body_inv mods c.ce_module tops c cx) /\ shadow_body_inv_mods mods exps ctx shadow_ctx /\ expr_body_pre_mods mods c cx env e es /\
-  well_typed_iterator env elem (Array e) /\ supported_iterator tops elem (Array e) n /\
+  well_typed_iterator env fty (Array e) /\ supported_iterator tops fty (Array e) n /\
   (!src name. e = TopLevelName (expr_type e) (src,name) ==>
      ?ts. ALOOKUP mods src = SOME ts /\
        IS_SOME (supported_immutable_type ts (NONE,name))) /\
@@ -2182,7 +2116,9 @@ Theorem for_nonslot_array_prefix_full:
       ptr_vv_ok cx (post_value_type c e) rv vv ee G' tn' t /\
       (!v. rv = Value v /\ ~is_word_type (post_value_type c e) /\
         ~is_bytestring_type (post_value_type c e) ==>
-        vv_own c cx (post_value_type c e) sa sb ee rv vv t /\
+        (vv_own c cx (post_value_type c e) sa sb ee rv vv t \/
+         expr_writes_ok (λ_. F) e /\
+         vv_widened_local c cx e (post_value_type c e) ee v vv t) /\
         (!ty p. vv = LocatedValue ty p ==>
           p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
       (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -2220,7 +2156,9 @@ Proof
       ptr_vv_ok cx (post_value_type c e) tv vv ee G1 tn1 t /\
       (!v. tv = Value v /\ ~is_word_type (post_value_type c e) /\
         ~is_bytestring_type (post_value_type c e) ==>
-        vv_own c cx (post_value_type c e) sa sb ee tv vv t /\
+        (vv_own c cx (post_value_type c e) sa sb ee tv vv t \/
+         expr_writes_ok (λ_. F) e /\
+         vv_widened_local c cx e (post_value_type c e) ee v vv t) /\
         (!t' p. vv = LocatedValue t' p ==>
           p.ptr_location = LocMemory \/ (c.ce_is_ctor /\ p.ptr_location = LocCode))) /\
       (c.ce_is_ctor /\ vv_location vv = SOME LocCode ==>
@@ -2322,14 +2260,14 @@ Resume for_nonslot_array_prefix_full[normal]:
       irule for_array_iterator_location >>
       conj_tac >- first_assum ACCEPT_TAC >>
       goal_assum (drule_at (Pat `vv_at _ _ _ _ _ _ _ _ _`)) >> simp[] >>
-      rpt strip_tac >>
-      qpat_assum `!v. rv = Value v /\ _ ==> vv_own _ _ _ _ _ _ _ _ _ /\ _`
+      qx_genl_tac [`v`,`ann`,`lptr`] >> strip_tac >>
+      qpat_assum `!v. rv = Value v /\ _ ==> (_ \/ _) /\ _`
         (qspec_then `v` mp_tac) >>
       (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
-      disch_then (qspecl_then [`t'`,`p`] mp_tac o CONJUNCT2) >>
+      disch_then (qspecl_then [`ann`,`lptr`] mp_tac o CONJUNCT2) >>
       (impl_tac >- first_assum ACCEPT_TAC) >>
       qpat_assum `~(c.ce_is_ctor /\ vv_location vv = SOME LocCode)` mp_tac >>
-      qpat_assum `vv = LocatedValue t' p` (fn eq =>
+      qpat_assum `vv = LocatedValue ann lptr` (fn eq =>
         simp[NoAsms, eq, contextTheory.vv_location_def]) >>
       metis_tac[]) >>
   Q.SUBGOAL_THEN
@@ -2399,7 +2337,7 @@ Resume for_nonslot_array_prefix_full[iterator_live_induction]:
   >- suspend "iterator_live_attribute"
   >~ [`eval_expr _ (IfExp _ _ _ _) _ = _`]
   >- suspend "iterator_live_conditional" >>
-  drule_at (Pat `eval_expr _ _ _ = _`) eval_iterator_memory_place_access >>
+  drule_at (Pat `eval_expr _ _ _ = _`) exprSimIfExpTheory.eval_iterator_memory_place_access >>
   simp[vyperTypeSystemTheory.expr_places_def]
 QED
 
@@ -2491,7 +2429,7 @@ Resume for_nonslot_array_prefix_full[iterator_live_read]:
     (qpat_assum `rv = PlaceR (MemoryPlace name path)` (SUBST1_TAC o SYM) >>
      first_assum ACCEPT_TAC) >>
   `well_typed_expr env e /\ expr_writes_ok (\_. F) e` by
-    (qpat_assum `well_typed_iterator env elem (Array e)` mp_tac >>
+    (qpat_assum `well_typed_iterator env fty (Array e)` mp_tac >>
      simp[well_typed_iterator_def, NoAsms]) >>
   qpat_assum `!a ctx0 en zs name path ze. well_typed_expr en a /\ _ ==> _`
     (qspecl_then [`e`,`cx`,`env`,`esx`,`name`,`path`,`mid`] mp_tac) >>
@@ -2688,7 +2626,7 @@ Resume for_nonslot_array_prefix_full[anchor]:
   (conj_tac >-
     (qx_gen_tac `v` >> strip_tac >>
      qpat_assum `rv = Value v` (SUBST1_TAC o SYM) >>
-     qpat_assum `!v. _ ==> vv_own _ _ _ _ _ _ rv _ t0 /\ _`
+     qpat_assum `!v. _ ==> (_ \/ _) /\ _`
        (qspec_then `v` mp_tac) >>
      (impl_tac >- (rpt conj_tac >> first_assum ACCEPT_TAC)) >>
      disch_then ACCEPT_TAC)) >>

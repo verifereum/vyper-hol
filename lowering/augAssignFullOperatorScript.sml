@@ -119,7 +119,10 @@ QED
 Resume augassign_operator_joint_success[uniform]:
   `EVERY (\i. i.inst_opcode <> INVOKE /\ ~is_terminator i.inst_opcode /\
       i.inst_opcode <> ALLOCA /\ i.inst_opcode <> GAS) (emitted_insts sa sb)` by
-    gvs[EVERY_MEM] >>
+    (qpat_assum `EVERY (\i. i.inst_opcode <> GAS /\ _) (emitted_insts sa sb)` mp_tac >>
+     qpat_assum `EVERY (\i. i.inst_opcode <> ALLOCA) (emitted_insts sa sb)` mp_tac >>
+     simp[NoAsms, EVERY_MEM] >>
+     rpt strip_tac >> first_x_assum drule >> first_x_assum drule >> simp[]) >>
   drule_all augassign_scalar_success_uniform >>
   disch_then (qspec_then `PG` strip_assume_tac) >>
   qexistsl_tac [`G'`, `tn'`] >> conj_tac

@@ -1,5 +1,6 @@
 Theory concretizeAnalysisIncomingDemand
 Ancestors
+  ptrSafeRun[qualified]
   concretizeLayoutCutSafe o1SafeUpto
   concretizeAnalysisTemporalDemand frameDemandTaint frameJointRevert frameJointTaint
   frameJointTrace frameJointDemand frameJointTransition frameActivationCache unitTransformDefs
@@ -65,7 +66,7 @@ Proof
   drule joint_origin_history_erasure >> strip_tac >>
   `MEM (EL k stk).cf_fn ctx.ctx_functions` by
     (drule origin_frame_erasure >> strip_tac >>
-     drule_all frame_reachable_functions_member >> simp[EVERY_EL] >> metis_tac[]) >>
+     drule_all ptrSafeRunTheory.frame_reachable_functions_member >> simp[EVERY_EL] >> metis_tac[]) >>
   `EVERY wf_function ctx.ctx_functions` by
     gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   `wf_function (EL k stk).cf_fn /\ all_reachable (EL k stk).cf_fn /\
@@ -148,7 +149,7 @@ Proof
   `MEM owner C.ctx_functions` by
     (drule joint_origin_history_erasure >> strip_tac >>
      drule origin_frame_erasure >> strip_tac >>
-     drule_all frame_reachable_functions_member >> simp[EVERY_EL, Abbr `owner`] >> metis_tac[]) >>
+     drule_all ptrSafeRunTheory.frame_reachable_functions_member >> simp[EVERY_EL, Abbr `owner`] >> metis_tac[]) >>
   `wf_function owner /\ all_reachable owner` by
     gvs[o1_ctx_shape_def, o1_fn_shape_def, EVERY_MEM] >>
   qexistsl_tac [`k`,`aid`,`owner`,`d`] >>

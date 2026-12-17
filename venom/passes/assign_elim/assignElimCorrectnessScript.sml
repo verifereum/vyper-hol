@@ -368,7 +368,7 @@ Triviality copy_prop_process_label_absent:
     copy_prop_label_absent name copies
 Proof
   strip_tac >>
-  simp_tac std_ss [df_process_block_def, LET_THM] >>
+  simp_tac std_ss [df_process_block_accumulating, LET_THM] >>
   pairarg_tac >> simp[] >> IF_CASES_TAC
   >- metis_tac[] >>
   simp[] >>
@@ -393,7 +393,8 @@ Triviality copy_prop_populate_label_absent:
       fn.fn_blocks labels st).ds_inst k = SOME copies ==>
     copy_prop_label_absent name copies
 Proof
-  simp_tac std_ss [df_populate_inst_def] >> strip_tac >>
+  simp_tac std_ss [df_populate_inst_def, df_populate_inst_with_def,
+                   GSYM df_joined_val_def] >> strip_tac >>
   qmatch_goalsub_abbrev_tac `FOLDL add_points _ _` >>
   sg `!ls acc.
     (!k v. FLOOKUP acc.ds_inst k = SOME v ==> copy_prop_label_absent name v) ==>
@@ -414,7 +415,7 @@ Triviality copy_prop_at_label_absent:
   copy_prop_label_absent name (df_at NONE (copy_prop_analyze fn) lbl idx)
 Proof
   strip_tac >>
-  simp_tac std_ss [df_at_def, copy_prop_analyze_def, df_analyze_def,
+  simp_tac std_ss [df_at_def, copy_prop_analyze_def, df_analyze_accumulating,
                    LET_THM, direction_case_def] >>
   qmatch_goalsub_abbrev_tac `wl_iterate changed process deps wl0 start` >>
   qabbrev_tac `P = \st:copy_lattice option df_state.
@@ -436,13 +437,9 @@ Proof
           >- (rpt strip_tac >> irule copy_prop_measure_monotone >> fs[])
           >- (rpt strip_tac >>
               metis_tac[copy_prop_measure_inv_preserved, copy_prop_process_label_absent])
-          >- (qunabbrev_tac `start` >>
-              mp_tac (SPEC_ALL copy_prop_measure_inv_initial) >>
-              Cases_on `fn_entry_label fn` >> simp[])
-          >- (qunabbrev_tac `start` >> Cases_on `fn_entry_label fn` >>
-              simp[init_df_state_def])
-          >- (qunabbrev_tac `start` >> Cases_on `fn_entry_label fn` >>
-              rw[init_df_state_def, FLOOKUP_UPDATE] >>
+          >- simp[Abbr `start`, copy_prop_measure_inv_initial]
+          >- simp[Abbr `start`, init_df_state_def]
+          >- (simp[Abbr `start`, init_df_state_def] >> rpt strip_tac >>
               imp_res_tac foldl_fempty_val >>
               gvs[copy_prop_label_absent_def, unwrap_copies_def])
           >- (rpt strip_tac >> irule copy_prop_measure_bounded >>

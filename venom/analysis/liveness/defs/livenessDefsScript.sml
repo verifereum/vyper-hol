@@ -117,9 +117,11 @@ Definition input_vars_from_def:
             if MEM phi_idx placed then (acc, placed)
             else
               (case FLOOKUP matching phi_idx of
-                 SOME src_v => (acc ++ [src_v], phi_idx :: placed)
+                 SOME src_v =>
+                   ((if MEM src_v acc then acc else acc ++ [src_v]),
+                    phi_idx :: placed)
                | NONE => (acc, placed))
-        | NONE => (acc ++ [v], placed))
+        | NONE => ((if MEM v acc then acc else acc ++ [v]), placed))
         ([], [] : num list) base_liveness in
       result
 End

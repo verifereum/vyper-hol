@@ -6,7 +6,7 @@ Ancestors
   exprSimProps exprSimDefs loweringPosts freshWrites exprLoweringProps
   compileEnv loweringStateRelDefs venomState venomExecSemantics valueEncoding
   vyperState vyperValue valueEncodingProofs words list finite_map pred_set
-  vyperEvalPreservesScopes vyperEvalScopesProgress
+  vyperEvalPreservesScopes vyperEvalScopesProgress vyperSubscriptOverlap allocLimits
 
 
 
@@ -59,6 +59,59 @@ Proof
   qpat_x_assum `!id b sz entry path err k rt. _ ==> _` drule_all >> strip_tac >>
   qexistsl_tac [`id`, `entry'`, `path`, `err'`, `k`, `b`, `sz`] >>
   simp[] >> irule (cj 1 val_in_memory_mem_agree_proof) >> simp[] >>
+  qexists_tac `s.vs_memory` >> simp[]
+QED
+
+Theorem vv_widened_local_frame:
+  vv_widened_local cenv cx e ty es v (LocatedValue ann p) s /\
+  locals_kept cenv es es s u /\
+  (!id b sz. local_region cenv es.scopes s id b sz ==>
+             local_region cenv es.scopes u id b sz) /\
+  p'.ptr_location = LocMemory /\
+  eval_operand p.ptr_operand s = eval_operand p'.ptr_operand u ==>
+  vv_widened_local cenv cx e ty es v (LocatedValue ann' p') u
+Proof
+  simp[vv_widened_local_def] >> strip_tac >> gvs[] >>
+  qexistsl_tac [`id`, `entry`, `path`, `k`, `src`, `b`, `sz`] >>
+  simp[] >>
+  `mem_bytes_at b sz u.vs_memory = mem_bytes_at b sz s.vs_memory` by
+    (fs[locals_kept_def] >>
+     qpat_assum `!n b sz. local_region _ _ _ _ _ _ ==> mem_bytes_at b sz _ = _`
+       (drule_then ACCEPT_TAC)) >>
+  metis_tac[snapshot_in_mem_agree]
+QED
+
+Theorem vv_widened_local_unwritten_frame:
+  vv_widened_local cenv cx e ty es v (LocatedValue ann p) s /\
+  locals_kept cenv es es' s u /\
+  (!id. MEM (ReadAcc (LocalRef id)) (widened_ifexp_base_accesses accesses_expr e) ==>
+        lookup_scopes id es'.scopes = lookup_scopes id es.scopes) /\
+  (!id b sz. local_region cenv es.scopes s id b sz ==>
+             local_region cenv es'.scopes u id b sz) /\
+  p'.ptr_location = LocMemory /\
+  eval_operand p.ptr_operand s = eval_operand p'.ptr_operand u ==>
+  vv_widened_local cenv cx e ty es' v (LocatedValue ann' p') u
+Proof
+  simp[vv_widened_local_def] >> strip_tac >> gvs[] >>
+  qpat_x_assum `locals_kept _ _ _ _ _`
+    (strip_assume_tac o REWRITE_RULE [locals_kept_def])
+  >- (qexistsl_tac [`id`, `entry`, `path`, `k`, `src`, `b`, `sz`] >>
+      qpat_assum `!id. MEM (ReadAcc (LocalRef id)) _ ==> _` drule >> simp[]) >>
+  `?entry'. lookup_scopes id es'.scopes = SOME entry'` by
+    (Cases_on `lookup_scopes id es'.scopes` >> simp[] >>
+     metis_tac[lookup_scopes_none_map_fdom, optionTheory.NOT_SOME_NONE]) >>
+  `entry'.type = entry.type /\
+    ?err'. evaluate_subscripts entry'.type entry'.value path = INR err'` by
+    (qpat_x_assum `scopes_progress _ _` (mp_tac o REWRITE_RULE [scopes_progress_def]) >>
+     disch_then (qspecl_then [`id`, `entry`, `entry'`] mp_tac) >>
+     simp[] >> strip_tac >> gvs[] >>
+     gvs[PSUBSET_DEF, SUBSET_DEF] >>
+     Cases_on `evaluate_subscripts entry'.type entry'.value path` >> gvs[] >>
+     first_x_assum (qspec_then `path` mp_tac) >> simp[]) >>
+  qpat_x_assum `!id b sz entry path err k rt. _ ==> _` drule_all >> strip_tac >>
+  qexistsl_tac [`id`, `entry'`, `path`, `k`, `src`, `b`, `sz`] >> simp[] >>
+  fs[snapshot_in_def] >>
+  irule (cj 1 val_in_memory_mem_agree_proof) >> simp[] >>
   qexists_tac `s.vs_memory` >> simp[]
 QED
 

@@ -81,6 +81,8 @@ Proof
     (gvs[well_typed_expr_def, supported_pure_expr_def] >>
      rename1 `well_typed_literal ty lit` >> Cases_on `ty` >>
      simp[checker_agg_ok_def] >> Cases_on `lit` >> gvs[well_typed_literal_def])
+  >~ [`supported_pure_expr _ (FlagMember _ _ _)`] >-
+    gvs[well_typed_expr_def, supported_pure_expr_def, checker_agg_ok_def]
   >~ [`supported_pure_expr _ (StructLit _ _ _)`] >-
     (gvs[well_typed_expr_def, artifact_env_def, supported_pure_expr_def,
          checker_agg_ok_def, supported_struct_elements_def] >>

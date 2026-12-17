@@ -5,6 +5,7 @@ Ancestors
   symInvokeEntryOwn
   symFrameBoundaryPairing[qualified,ignore_grammar] asmOwnCodeInvariant fnBlockBodySteps fnBlockBodyClasses
   codegenSymRel asmSymBridge asmSymOwnStep
+  symFnSimSpec
 
 Theorem sym_body_invoke_step_canonical_kernel:
   gen_fn_sim_at_simple fuel /\ sym_fn_sim_at fuel /\
@@ -43,7 +44,8 @@ Theorem sym_body_invoke_step_canonical_kernel:
     (!a vs1. step_inst fuel ctx inst vs = Abort a vs1 ==>
       ?n as1. ((a = Revert_abort /\ asm_steps lo o2pc prog n as = AsmRevert as1) \/
                (a = ExHalt_abort /\ asm_steps lo o2pc prog n as = AsmFault as1)) /\
-        venom_asm_terminal_rel vs1 as1 /\ sym_terminal (sym_steps prog env n ss))
+        venom_asm_terminal_rel vs1 as1 /\ (sym_terminal (sym_steps prog env n ss) \/
+        sym_decode_abort F lo o2pc prog env [] ctx as ss a vs1))
 Proof
   strip_tac >>
   drule body_inv_facts >> strip_tac >>

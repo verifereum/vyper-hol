@@ -144,6 +144,11 @@ Proof
   >- simp[] >>
   ho_match_mp_tac evaluate_ind >> rpt conj_tac >>
   simp[runtime_constant_expr_def, no_sha256_expr_def, no_sha256_collections]
+  >~ [`eval_expr _ (FlagMember _ _ _) _`] >-
+    (rpt gen_tac >> rename1 `eval_expr _ (FlagMember _ nsid _) _ = _` >>
+     PairCases_on `nsid` >>
+     simp[Once evaluate_def, lookup_flag_mem_def] >>
+     rpt CASE_TAC >> simp[return_def, raise_def] >> rpt strip_tac >> gvs[])
   >- suspend "top"
   >- suspend "ifexp"
   >- simp[evaluate_def, return_def]

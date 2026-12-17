@@ -26,6 +26,7 @@ Theorem dload_normal_unchanged_successor:
       dload_control_match qc (EL k cs).cf_fn (EL k ds).cf_fn (EL k cs).cf_state (EL k ds).cf_state
         (EL k cs).cf_inst [(EL k cs).cf_inst] 0)) /\
   frame_reachable vs C cs PG G2 tn2 f i2 s2 /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G2 tn2 f i2 s2 /\
   dload_boundary_core fl lo fs
     (set (fn_ir_vars f) DIFF {v | retpc_var f v})
     (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -37,6 +38,7 @@ Theorem dload_normal_unchanged_successor:
   s2.vs_call_ctx.cc_address = s.vs_call_ctx.cc_address ==>
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -105,6 +107,7 @@ Theorem dload_normal_changed_head_successor:
       dload_control_match qc (EL k cs).cf_fn (EL k ds).cf_fn (EL k cs).cf_state (EL k ds).cf_state
         (EL k cs).cf_inst [(EL k cs).cf_inst] 0)) /\
   frame_reachable vs C cs PG G2 tn2 f i2 s2 /\
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G2 tn2 f i2 s2 /\
   dload_boundary_core fl lo (r1::rs)
     (set (fn_ir_vars f) DIFF {v | retpc_var f v})
     (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -116,6 +119,7 @@ Theorem dload_normal_changed_head_successor:
   s2.vs_call_ctx.cc_address = s.vs_call_ctx.cc_address ==>
   ?cs PG G tn f i s q emitted n pfuel t0 H0 un0 fs.
     frame_reachable vs C cs PG G tn f i s /\
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs C cs PG G tn f i s /\
     dload_boundary_core fl lo fs
       (set (fn_ir_vars f) DIFF {v | retpc_var f v})
       (MAP (\c. set (fn_ir_vars c.cf_fn) DIFF {v | retpc_var c.cf_fn v}) cs)
@@ -154,6 +158,7 @@ Proof
   strip_tac >>
   drule_at (Pat `dload_boundary_core`) dload_normal_unchanged_successor >>
   disch_then (drule_at (Pat `frame_reachable`)) >>
+  disch_then (drule_at (Pat `frame_reachable_while`)) >>
   disch_then (drule_at (Pat `dload_control_match`)) >>
   disch_then (qspecl_then [`t2`,`s`,`j2`,`P`,`C'`] mp_tac) >> simp[] >>
   (impl_tac >- (conj_tac >- gvs[] >> conj_tac >- (rpt strip_tac >> Cases_on `k` >> simp[]

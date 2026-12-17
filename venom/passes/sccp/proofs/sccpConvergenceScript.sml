@@ -6,14 +6,14 @@
  *
  * EXPORTED: sccp_join_absorption, cfg_edge_symmetry_sccp,
  *   sccp_measure_bounded, sccp_measure_monotone,
- *   sccp_measure_inv_preserved, sccp_measure_inv_initial
+ *   sccp_measure_inv_preserved, sccp_worklist_initial
  *)
 
 Theory sccpConvergence
 Ancestors
   sccpDefs dfAnalyzeProps dfAnalyzeProofs cfgAnalysisProps
   venomInst venomWf venomState finite_map list pred_set arithmetic
-  dfAnalyzeDefs latticeDefs worklistDefs option
+  dfAnalyzeDefs latticeDefs worklistDefs option venomFnInstsProofs
 Libs
   BasicProvers
 
@@ -62,33 +62,41 @@ Theorem sccp_join_absorption:
   !a b. sccp_join (sccp_join a b) b = sccp_join a b
 Proof
   rpt gen_tac >>
-  simp[sccp_join_def, sccp_lattice_component_equality] >>
-  `FINITE (FDOM a.sl_vals UNION FDOM b.sl_vals)` by simp[] >>
-  conj_tac
-  >- (
-    (* sl_vals: FUN_FMAP equality via FLOOKUP extensionality *)
-    simp[FLOOKUP_EXT, FUN_EQ_THM, FLOOKUP_FUN_FMAP] >>
-    rpt strip_tac >>
-    rpt IF_CASES_TAC >> gvs[] >>
-    simp[const_lookup_def, FLOOKUP_FUN_FMAP, const_meet_absorption]
-  ) >>
-  (* sl_targets: set union idempotent *)
-  simp[EXTENSION] >> metis_tac[]
+  simp[sccp_join_def, sccp_lattice_component_equality,
+       GSYM FUNION_ASSOC, GSYM DISJ_ASSOC] >>
+  simp[fmap_eq_flookup, FLOOKUP_FMAP_MAP2, FLOOKUP_FUNION] >>
+  gen_tac >>
+  Cases_on `FLOOKUP a.sl_vals x` >> Cases_on `FLOOKUP b.sl_vals x` >>
+  gvs[FLOOKUP_FMAP_MAP2, FLOOKUP_FUNION, const_lookup_def,
+      const_meet_def, const_meet_absorption] >>
+  rename1 `const_meet cv cv = cv` >> Cases_on `cv` >> simp[const_meet_def]
 QED
 
 (* Use cfg_edge_symmetry_uncond from cfgAnalysisPropsTheory *)
 
 (* ===== Invariant ===== *)
 
-(* Invariant: sl_vals domains and sl_targets are bounded *)
+Definition sccp_label_universe_def:
+  sccp_label_universe fn =
+    fn_labels fn ++
+    MAP THE (FILTER IS_SOME
+      (FLAT (MAP (\inst. MAP get_label inst.inst_operands) (fn_insts fn))))
+End
+
+Definition sccp_lattice_bounded_def:
+  sccp_lattice_bounded fn (lat : sccp_lattice) <=>
+    FDOM lat.sl_vals SUBSET set (fn_all_assignments fn) /\
+    FDOM lat.sl_targets SUBSET set (sccp_label_universe fn) /\
+    (!v lbl. FLOOKUP lat.sl_vals v = SOME (CL_Label lbl) ==>
+       MEM lbl (sccp_label_universe fn))
+End
+
 Definition sccp_state_inv_def:
   sccp_state_inv fn (st : sccp_lattice df_state) <=>
     (!lbl lat. FLOOKUP st.ds_boundary lbl = SOME lat ==>
-       FDOM lat.sl_vals SUBSET set (fn_all_assignments fn) /\
-       lat.sl_targets SUBSET set (fn_labels fn)) /\
+       sccp_lattice_bounded fn lat) /\
     (!k lat. FLOOKUP st.ds_inst k = SOME lat ==>
-       FDOM lat.sl_vals SUBSET set (fn_all_assignments fn) /\
-       lat.sl_targets SUBSET set (fn_labels fn))
+       sccp_lattice_bounded fn lat)
 End
 
 (* Extended invariant for convergence *)
@@ -115,7 +123,7 @@ End
 (* ===== Measure definitions ===== *)
 
 (* Per-boundary-value measure: sum of const_val_measures over all
-   assignment variables + domain size + target count.
+   assignment variables + domain size + target count + executability.
    Domain size is needed because FDOM can grow with CL_Top entries
    which don't change const_lookup but do change the fmap.
    Uses const_lookup which returns CL_Top for missing keys. *)
@@ -124,7 +132,8 @@ Definition sccp_val_measure_def:
     SUM (MAP (\v. const_val_measure (const_lookup lat.sl_vals v))
              (fn_all_assignments fn)) +
     CARD (FDOM lat.sl_vals INTER set (fn_all_assignments fn)) +
-    CARD (lat.sl_targets INTER set (fn_labels fn))
+    CARD (FDOM lat.sl_targets INTER set (sccp_label_universe fn)) +
+    (if lat.sl_executable then 1 else 0)
 End
 
 (* Boundary measure: sum over all worklist-processable labels *)
@@ -147,7 +156,9 @@ Definition sccp_joined_def:
     case fn_entry_label fn of
       NONE => base
     | SOME ev_lbl =>
-        if lbl = ev_lbl then sccp_join sccp_bottom base else base
+        if lbl = ev_lbl then
+          sccp_join (sccp_bottom with sl_executable := T) base
+        else base
 End
 
 (* Fresh count: labels whose stored v0 matches current joined value *)
@@ -179,8 +190,8 @@ Definition sccp_measure_bound_def:
     let ndfs = LENGTH (cfg_analyze fn).cfg_dfs_pre in
     let all_count = nlabels + ndfs in
     let max_vars = LENGTH (fn_all_assignments fn) in
-    let max_labels = LENGTH (fn_labels fn) in
-    let per_val_bound = 2 * max_vars + max_vars + max_labels in
+    let max_labels = LENGTH (sccp_label_universe fn) in
+    let per_val_bound = 2 * max_vars + max_vars + max_labels + 1 in
     (all_count + 1) * (per_val_bound * (nlabels + ndfs)) +
     total_slots +
     (nlabels + ndfs) +
@@ -192,10 +203,10 @@ End
 Theorem sccp_val_measure_bounded[local]:
   !fn lat.
     FDOM lat.sl_vals SUBSET set (fn_all_assignments fn) /\
-    lat.sl_targets SUBSET set (fn_labels fn) ==>
+    FDOM lat.sl_targets SUBSET set (sccp_label_universe fn) ==>
     sccp_val_measure fn lat <=
     2 * LENGTH (fn_all_assignments fn) +
-    LENGTH (fn_all_assignments fn) + LENGTH (fn_labels fn)
+    LENGTH (fn_all_assignments fn) + LENGTH (sccp_label_universe fn) + 1
 Proof
   rpt strip_tac >>
   simp[sccp_val_measure_def] >>
@@ -212,80 +223,31 @@ Proof
     qexists_tac `CARD (set (fn_all_assignments fn))` >>
     simp[CARD_LIST_TO_SET] >>
     irule CARD_SUBSET >> simp[FINITE_LIST_TO_SET]) >>
-  `CARD (lat.sl_targets INTER set (fn_labels fn)) <=
-   LENGTH (fn_labels fn)` by (
+  `CARD (FDOM lat.sl_targets INTER set (sccp_label_universe fn)) <=
+   LENGTH (sccp_label_universe fn)` by (
     irule LESS_EQ_TRANS >>
-    qexists_tac `CARD (set (fn_labels fn))` >>
+    qexists_tac `CARD (set (sccp_label_universe fn))` >>
     simp[CARD_LIST_TO_SET] >>
     irule CARD_SUBSET >> simp[FINITE_LIST_TO_SET]) >>
-  simp[]
+  Cases_on `lat.sl_executable` >> simp[]
 QED
 
 (* Bottom satisfies the invariant *)
 Theorem sccp_bottom_inv[local]:
-  !fn. FDOM sccp_bottom.sl_vals SUBSET set (fn_all_assignments fn) /\
-       sccp_bottom.sl_targets SUBSET set (fn_labels fn)
+  !fn. sccp_lattice_bounded fn sccp_bottom
 Proof
-  simp[sccp_bottom_def]
+  simp[sccp_bottom_def, sccp_lattice_bounded_def]
 QED
 
 (* df_boundary for sccp *)
 Triviality sccp_df_boundary_inv[local]:
   !fn st lbl.
     sccp_state_inv fn st ==>
-    FDOM (df_boundary sccp_bottom st lbl).sl_vals
-      SUBSET set (fn_all_assignments fn) /\
-    (df_boundary sccp_bottom st lbl).sl_targets
-      SUBSET set (fn_labels fn)
+    sccp_lattice_bounded fn (df_boundary sccp_bottom st lbl)
 Proof
   rpt strip_tac >> simp[df_boundary_def] >>
-  CASE_TAC >> simp[sccp_bottom_def] >>
+  Cases_on `FLOOKUP st.ds_boundary lbl` >> simp[sccp_bottom_inv] >>
   fs[sccp_state_inv_def] >> res_tac
-QED
-
-(* ===== Initial state ===== *)
-
-Theorem sccp_init_state_inv[local]:
-  !fn.
-    case OPTION_MAP (\lbl. (lbl, sccp_bottom)) (fn_entry_label fn) of
-      NONE => sccp_state_inv fn
-        (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks))
-    | SOME (lbl,v) => sccp_state_inv fn
-        (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks) with
-         ds_boundary :=
-           (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks)).ds_boundary
-             |+ (lbl,v))
-Proof
-  rpt strip_tac >>
-  simp[sccp_state_inv_def, LET_THM, init_df_state_def] >>
-  Cases_on `fn_entry_label fn` >> simp[] >>
-  rpt gen_tac >> strip_tac >> (
-    TRY (qpat_x_assum `FLOOKUP (_ |+ _) _ = _`
-           (mp_tac o REWRITE_RULE [FLOOKUP_UPDATE]) >>
-         IF_CASES_TAC >> simp[] >> strip_tac >> gvs[sccp_bottom_def]) >>
-    (* All values in the FOLDL are sccp_bottom *)
-    RULE_ASSUM_TAC (REWRITE_RULE [GSYM sccp_bottom_def]) >>
-    imp_res_tac foldl_fempty_val >>
-    gvs[sccp_bottom_def])
-QED
-
-(* measure_inv for initial state *)
-Theorem sccp_measure_inv_initial:
-  !fn.
-    wf_function fn ==>
-    case OPTION_MAP (\lbl. (lbl, sccp_bottom)) (fn_entry_label fn) of
-      NONE => sccp_measure_inv fn
-        (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks))
-    | SOME (lbl,v) => sccp_measure_inv fn
-        (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks) with
-         ds_boundary :=
-           (init_df_state sccp_bottom (MAP (\bb. bb.bb_label) fn.fn_blocks)).ds_boundary
-             |+ (lbl,v))
-Proof
-  rpt strip_tac >>
-  simp[sccp_measure_inv_def, init_df_state_def, LET_THM] >>
-  mp_tac (SPEC_ALL sccp_init_state_inv) >>
-  Cases_on `fn_entry_label fn` >> simp[init_df_state_def]
 QED
 
 (* ===== Measure bounded ===== *)
@@ -294,11 +256,12 @@ Triviality sccp_val_measure_boundary_le[local]:
   !fn st lbl.
     sccp_state_inv fn st ==>
     sccp_val_measure fn (df_boundary sccp_bottom st lbl) <=
-    3 * LENGTH (fn_all_assignments fn) + LENGTH (fn_labels fn)
+    3 * LENGTH (fn_all_assignments fn) + LENGTH (sccp_label_universe fn) + 1
 Proof
   rpt strip_tac >> irule LESS_EQ_TRANS >>
-  irule_at Any sccp_val_measure_bounded >>
-  simp[] >> metis_tac[sccp_df_boundary_inv]
+  irule_at Any sccp_val_measure_bounded >> simp[] >>
+  drule_then (qspec_then `lbl` mp_tac) sccp_df_boundary_inv >>
+  simp[sccp_lattice_bounded_def]
 QED
 
 Theorem sccp_measure_bounded:
@@ -309,15 +272,15 @@ Proof
   rpt strip_tac >>
   (* Bound 1: boundary measure *)
   `sccp_boundary_measure fn st <=
-   (3 * LENGTH (fn_all_assignments fn) + LENGTH (fn_labels fn)) *
+   (3 * LENGTH (fn_all_assignments fn) + LENGTH (sccp_label_universe fn) + 1) *
    LENGTH (fn_labels fn ++ (cfg_analyze fn).cfg_dfs_pre)` by (
     simp_tac std_ss [sccp_boundary_measure_def, LET_THM] >>
     irule LESS_EQ_TRANS >>
     irule_at Any sum_map_le_bound >>
     qexists_tac `3 * LENGTH (fn_all_assignments fn) +
-                 LENGTH (fn_labels fn)` >>
-    simp[EVERY_MEM, MEM_APPEND] >>
-    rpt strip_tac >> irule sccp_val_measure_boundary_le >> metis_tac[]) >>
+                 LENGTH (sccp_label_universe fn) + 1` >>
+    simp_tac std_ss [EVERY_MEM, LESS_EQ_REFL] >>
+    metis_tac[sccp_val_measure_boundary_le]) >>
   fs[LENGTH_APPEND] >>
   (* Bound 2: inst CARD *)
   `CARD (FDOM st.ds_inst INTER df_valid_inst_keys fn.fn_blocks) <=
@@ -366,44 +329,47 @@ Triviality sccp_join_fdom_subset[local]:
     FDOM b.sl_vals SUBSET bound ==>
     FDOM (sccp_join a b).sl_vals SUBSET bound
 Proof
-  rpt strip_tac >>
-  simp[sccp_join_def, FUN_FMAP_DEF, FDOM_FINITE] >>
-  fs[SUBSET_DEF] >> metis_tac[]
+  simp[sccp_join_def, FMAP_MAP2_THM, SUBSET_DEF] >> metis_tac[]
 QED
 
 Triviality sccp_join_targets_subset[local]:
   !a b bound.
-    a.sl_targets SUBSET bound /\
-    b.sl_targets SUBSET bound ==>
-    (sccp_join a b).sl_targets SUBSET bound
+    FDOM a.sl_targets SUBSET bound /\
+    FDOM b.sl_targets SUBSET bound ==>
+    FDOM (sccp_join a b).sl_targets SUBSET bound
 Proof
   simp[sccp_join_def, SUBSET_DEF] >> metis_tac[]
 QED
 
-Triviality foldl_sccp_join_inv[local]:
-  !l init bound_v bound_t.
-    FDOM init.sl_vals SUBSET bound_v /\
-    init.sl_targets SUBSET bound_t /\
-    EVERY (\v. FDOM v.sl_vals SUBSET bound_v /\ v.sl_targets SUBSET bound_t) l ==>
-    FDOM (FOLDL sccp_join init l).sl_vals SUBSET bound_v /\
-    (FOLDL sccp_join init l).sl_targets SUBSET bound_t
+Triviality const_meet_label:
+  const_meet a b = CL_Label label ==> a = CL_Label label \/ b = CL_Label label
 Proof
-  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
-  first_x_assum irule >> simp[] >>
-  metis_tac[sccp_join_fdom_subset, sccp_join_targets_subset]
+  Cases_on `a` >> Cases_on `b` >> simp[const_meet_def] >>
+  rw[] >> gvs[]
 QED
 
-(* ===== sccp_transfer_inst preserves invariant ===== *)
+Triviality sccp_join_bounded:
+  sccp_lattice_bounded fn a /\ sccp_lattice_bounded fn b ==>
+  sccp_lattice_bounded fn (sccp_join a b)
+Proof
+  rw[sccp_lattice_bounded_def]
+  >- (irule sccp_join_fdom_subset >> simp[])
+  >- (irule sccp_join_targets_subset >> simp[]) >>
+  gvs[sccp_join_def, FLOOKUP_FMAP_MAP2, FLOOKUP_FUNION, const_lookup_def] >>
+  Cases_on `FLOOKUP a.sl_vals v` >> Cases_on `FLOOKUP b.sl_vals v` >>
+  gvs[const_meet_def] >> res_tac >>
+  qpat_x_assum `CL_Label _ = const_meet _ _` (mp_tac o MATCH_MP const_meet_label o SYM) >>
+  strip_tac >> gvs[] >> res_tac
+QED
 
-(* Helper: FOLDL (\l v. l |+ (v, CL_Bottom)) preserves FDOM ⊆ when outputs ⊆ *)
-Triviality foldl_fupdate_bottom_fdom[local]:
-  !outs (fm : string |-> const_val) bound.
-    FDOM fm SUBSET bound /\ set outs SUBSET bound ==>
-    FDOM (FOLDL (\l v. l |+ (v, CL_Bottom)) fm outs) SUBSET bound
+Triviality foldl_sccp_join_inv:
+  !l fn init.
+    sccp_lattice_bounded fn init /\ EVERY (sccp_lattice_bounded fn) l ==>
+    sccp_lattice_bounded fn (FOLDL sccp_join init l)
 Proof
   Induct >> simp[] >> rpt strip_tac >>
-  first_x_assum irule >> simp[FDOM_FUPDATE] >>
-  fs[SUBSET_DEF] >> metis_tac[]
+  first_x_assum irule >> simp[] >>
+  irule sccp_join_bounded >> simp[]
 QED
 
 (* Helper: sccp_eval_phi_for_edge output is from inst_outputs *)
@@ -415,61 +381,6 @@ Proof
   rpt strip_tac >>
   fs[sccp_eval_phi_for_edge_def] >>
   every_case_tac >> fs[]
-QED
-
-(* Helper: the FOLDL step in sccp_eval_phis_for_edge preserves FDOM/targets *)
-Triviality sccp_eval_phis_step_inv[local]:
-  !src_lbl src_vals inst lat bound.
-    FDOM lat.sl_vals SUBSET bound /\
-    set inst.inst_outputs SUBSET bound ==>
-    FDOM ((if inst.inst_opcode = PHI then
-             case sccp_eval_phi_for_edge src_lbl src_vals inst of
-               NONE => lat
-             | SOME (out,v) => lat with sl_vals := lat.sl_vals |+ (out,v)
-           else lat)).sl_vals SUBSET bound /\
-    (if inst.inst_opcode = PHI then
-       case sccp_eval_phi_for_edge src_lbl src_vals inst of
-         NONE => lat
-       | SOME (out,v) => lat with sl_vals := lat.sl_vals |+ (out,v)
-     else lat).sl_targets = lat.sl_targets
-Proof
-  rpt strip_tac >> IF_CASES_TAC >> simp[] >>
-  BasicProvers.TOP_CASE_TAC >> simp[] >>
-  Cases_on `x` >> simp[FDOM_FUPDATE] >>
-  imp_res_tac sccp_eval_phi_output_bound >>
-  fs[SUBSET_DEF]
-QED
-
-(* Helper: sccp_eval_phis_for_edge preserves FDOM bounds and sl_targets *)
-Triviality sccp_eval_phis_inv[local]:
-  !instrs src_lbl src_vals lat bound.
-    FDOM lat.sl_vals SUBSET bound /\
-    EVERY (\inst. set inst.inst_outputs SUBSET bound) instrs ==>
-    FDOM (sccp_eval_phis_for_edge src_lbl src_vals instrs lat).sl_vals
-      SUBSET bound /\
-    (sccp_eval_phis_for_edge src_lbl src_vals instrs lat).sl_targets =
-      lat.sl_targets
-Proof
-  simp[sccp_eval_phis_for_edge_def] >>
-  Induct >> simp[] >> rpt gen_tac >> strip_tac >>
-  `FDOM ((if h.inst_opcode = PHI then
-            case sccp_eval_phi_for_edge src_lbl src_vals h of
-              NONE => lat
-            | SOME (out,v) => lat with sl_vals := lat.sl_vals |+ (out,v)
-          else lat)).sl_vals SUBSET bound /\
-   (if h.inst_opcode = PHI then
-      case sccp_eval_phi_for_edge src_lbl src_vals h of
-        NONE => lat
-      | SOME (out,v) => lat with sl_vals := lat.sl_vals |+ (out,v)
-    else lat).sl_targets = lat.sl_targets` by
-    (irule sccp_eval_phis_step_inv >> simp[]) >>
-  first_x_assum (qspecl_then [`src_lbl`, `src_vals`,
-    `if h.inst_opcode = PHI then
-       case sccp_eval_phi_for_edge src_lbl src_vals h of
-         NONE => lat
-       | SOME (out,v) => lat with sl_vals := lat.sl_vals |+ (out,v)
-     else lat`, `bound`] mp_tac) >>
-  simp[]
 QED
 
 (* Helper: instructions from lookup_block have outputs in fn_all_assignments *)
@@ -488,203 +399,207 @@ Proof
   metis_tac[]
 QED
 
-(* sccp_edge_transfer preserves invariant *)
-Triviality sccp_edge_transfer_inv[local]:
+Triviality sccp_clear_targets_bounded:
+  sccp_lattice_bounded fn lat ==>
+  sccp_lattice_bounded fn (lat with sl_targets := FEMPTY)
+Proof
+  rw[sccp_lattice_bounded_def] >> res_tac
+QED
+
+Triviality sccp_put_bounded:
+  sccp_lattice_bounded fn lat /\
+  MEM out (fn_all_assignments fn) /\
+  (!lbl. value = CL_Label lbl ==> MEM lbl (sccp_label_universe fn)) ==>
+  sccp_lattice_bounded fn (lat with sl_vals := lat.sl_vals |+ (out,value))
+Proof
+  rw[sccp_lattice_bounded_def, FDOM_FUPDATE, INSERT_SUBSET] >>
+  fs[FLOOKUP_UPDATE, AllCaseEqs()] >> metis_tac[]
+QED
+
+Triviality sccp_label_operand_bound:
+  MEM inst (fn_insts fn) /\ MEM (Label lbl) inst.inst_operands ==>
+  MEM lbl (sccp_label_universe fn)
+Proof
+  rpt strip_tac >>
+  simp[sccp_label_universe_def, MEM_MAP, MEM_FILTER, MEM_FLAT, PULL_EXISTS] >>
+  disj2_tac >> qexistsl_tac [`inst`, `Label lbl`] >>
+  simp[get_label_def]
+QED
+
+Triviality sccp_eval_label_bounded:
+  sccp_lattice_bounded fn lat /\
+  (!lbl. operand = Label lbl ==> MEM lbl (sccp_label_universe fn)) /\
+  const_eval_operand lat.sl_vals operand = CL_Label target ==>
+  MEM target (sccp_label_universe fn)
+Proof
+  Cases_on `operand` >>
+  rw[const_eval_operand_def, const_lookup_def] >>
+  gvs[AllCaseEqs(), sccp_lattice_bounded_def] >> res_tac
+QED
+
+Triviality sccp_phi_pair_operand:
+  !ops lbl operand. MEM (lbl,operand) (sccp_phi_pairs ops) ==> MEM operand ops
+Proof
+  ho_match_mp_tac sccp_phi_pairs_ind >>
+  simp[sccp_phi_pairs_def] >> metis_tac[]
+QED
+
+Triviality sccp_phi_label_bound:
+  MEM inst (fn_insts fn) /\ sccp_lattice_bounded fn src_lat /\
+  sccp_eval_phi_for_edge src src_lat.sl_vals inst = SOME (out,CL_Label label) ==>
+  MEM label (sccp_label_universe fn)
+Proof
+  simp[sccp_eval_phi_for_edge_def, AllCaseEqs(), PULL_EXISTS, pairTheory.EXISTS_PROD] >>
+  rpt strip_tac >>
+  drule_then assume_tac FIND_MEM >>
+  drule_then assume_tac sccp_phi_pair_operand >>
+  metis_tac[sccp_eval_label_bounded, sccp_label_operand_bound]
+QED
+
+Triviality sccp_eval_phis_inv:
+  !instrs fn src src_lat lat.
+    sccp_lattice_bounded fn src_lat /\ sccp_lattice_bounded fn lat /\
+    EVERY (\inst. MEM inst (fn_insts fn) /\
+                   set inst.inst_outputs SUBSET set (fn_all_assignments fn)) instrs ==>
+    sccp_lattice_bounded fn (sccp_eval_phis_for_edge src src_lat.sl_vals instrs lat)
+Proof
+  Induct >> simp[sccp_eval_phis_for_edge_def] >>
+  rpt strip_tac >>
+  first_x_assum (irule o REWRITE_RULE [sccp_eval_phis_for_edge_def]) >> simp[] >>
+  IF_CASES_TAC >> simp[] >>
+  Cases_on `sccp_eval_phi_for_edge src src_lat.sl_vals h` >> simp[] >>
+  PairCases_on `x` >> simp[] >>
+  irule sccp_put_bounded >> simp[] >>
+  conj_tac
+  >- metis_tac[sccp_phi_label_bound]
+  >> fs[SUBSET_DEF] >> metis_tac[sccp_eval_phi_output_bound]
+QED
+
+Triviality sccp_edge_transfer_inv:
   !fn src dst lat.
-    FDOM lat.sl_vals SUBSET set (fn_all_assignments fn) /\
-    lat.sl_targets SUBSET set (fn_labels fn) ==>
-    FDOM (sccp_edge_transfer fn src dst lat).sl_vals
-      SUBSET set (fn_all_assignments fn) /\
-    (sccp_edge_transfer fn src dst lat).sl_targets
-      SUBSET set (fn_labels fn)
+    sccp_lattice_bounded fn lat ==>
+    sccp_lattice_bounded fn (sccp_edge_transfer fn src dst lat)
 Proof
-  rpt gen_tac >> strip_tac >>
-  simp[sccp_edge_transfer_def] >>
-  IF_CASES_TAC >> simp[sccp_bottom_def] >>
-  simp[LET_THM] >>
-  Cases_on `lookup_block dst fn.fn_blocks` >> simp[]
-  >- (simp[sccp_eval_phis_for_edge_def])
-  >- (imp_res_tac lookup_block_outputs_bound >>
-      `FDOM (lat with sl_targets := EMPTY).sl_vals SUBSET
-       set (fn_all_assignments fn)` by simp[] >>
-      drule_all sccp_eval_phis_inv >> simp[EMPTY_SUBSET])
+  rpt strip_tac >> simp[sccp_edge_transfer_def, sccp_bottom_inv] >>
+  IF_CASES_TAC >> simp[sccp_bottom_inv] >>
+  Cases_on `lookup_block dst fn.fn_blocks` >>
+  simp[sccp_eval_phis_for_edge_def, sccp_clear_targets_bounded] >>
+  irule (REWRITE_RULE [sccp_eval_phis_for_edge_def] sccp_eval_phis_inv) >>
+  simp[sccp_clear_targets_bounded] >>
+  drule_then assume_tac lookup_block_outputs_bound >>
+  fs[lookup_block_def, EVERY_MEM] >>
+  drule_then assume_tac FIND_MEM >>
+  metis_tac[MEM_fn_insts]
 QED
 
-(* sccp_transfer_inst preserves FDOM ⊆ and targets ⊆ *)
-(* Helper: sccp_transfer_inst only adds outputs to sl_vals *)
-val sccp_transfer_fdom_case_tac =
-  rpt (BasicProvers.TOP_CASE_TAC >> simp[]) >>
-  TRY (irule foldl_fupdate_bottom_fdom >> simp[]) >>
-  TRY (fs[FDOM_FUPDATE, SUBSET_DEF] >> metis_tac[]);
-
-Triviality sccp_transfer_inst_fdom[local]:
-  !fn inst lat.
-    set inst.inst_outputs SUBSET set (fn_all_assignments fn) /\
-    FDOM lat.sl_vals SUBSET set (fn_all_assignments fn) ==>
-    FDOM (sccp_transfer_inst fn inst lat).sl_vals
-      SUBSET set (fn_all_assignments fn)
+Triviality sccp_put_bottoms_bounded:
+  !outs fn lat.
+    sccp_lattice_bounded fn lat /\
+    set outs SUBSET set (fn_all_assignments fn) ==>
+    sccp_lattice_bounded fn
+      (lat with sl_vals := FOLDL (\fm out. fm |+ (out,CL_Bottom)) lat.sl_vals outs)
 Proof
-  rpt gen_tac >> strip_tac >>
-  simp[sccp_transfer_inst_def] >>
-  rpt IF_CASES_TAC >> simp[]
-  >- (irule foldl_fupdate_bottom_fdom >> simp[])
-  >- sccp_transfer_fdom_case_tac
-  >- sccp_transfer_fdom_case_tac
-  >- sccp_transfer_fdom_case_tac
-  >- sccp_transfer_fdom_case_tac
+  Induct >> simp[INSERT_SUBSET] >> rpt strip_tac >>
+  first_x_assum (qspecl_then [`fn`,`lat with sl_vals := lat.sl_vals |+ (h,CL_Bottom)`] mp_tac) >>
+  simp[] >> impl_tac >> simp[] >>
+  irule sccp_put_bounded >> simp[]
 QED
 
-(* Helper: labels extracted by FOLDR from operands are subset of
-   get_successors *)
-Triviality foldr_labels_subset_get_successors[local]:
-  !ops. FOLDR (\op acc. case op of Label dst => dst INSERT acc | _ => acc)
-              EMPTY ops SUBSET
-        set (MAP THE (FILTER IS_SOME (MAP get_label ops)))
+Triviality sccp_add_targets_bounded:
+  sccp_lattice_bounded fn lat /\ set targets SUBSET set (sccp_label_universe fn) ==>
+  sccp_lattice_bounded fn
+    (lat with sl_targets := lat.sl_targets |++ MAP (\dst. (dst,())) targets)
 Proof
-  Induct >> simp[SUBSET_DEF] >> Cases >> simp[get_label_def] >>
-  rw[] >> fs[SUBSET_DEF]
+  rw[sccp_lattice_bounded_def, FDOM_FUPDATE_LIST, MAP_MAP_o, combinTheory.o_DEF] >>
+  res_tac
 QED
 
-(* Helper: TL monotonicity for the FOLDR label extractor *)
-Triviality foldr_labels_tl_subset[local]:
-  !ops. FOLDR (\op acc. case op of Label dst => dst INSERT acc | _ => acc)
-              EMPTY (TL ops) SUBSET
-        FOLDR (\op acc. case op of Label dst => dst INSERT acc | _ => acc)
-              EMPTY ops
+Triviality sccp_get_label_some:
+  get_label operand = SOME label <=> operand = Label label
 Proof
-  Cases >> simp[SUBSET_DEF] >> Cases_on `h` >> simp[]
+  Cases_on `operand` >> simp[get_label_def]
 QED
 
-(* Project through the result spine before inspecting any operand values. *)
-Triviality sccp_targets_list_case[local]:
-  !(xs : 'a list) (nil : sccp_lattice) cons.
-    (case xs of [] => nil | h::t => cons h t).sl_targets =
-    (case xs of [] => nil.sl_targets | h::t => (cons h t).sl_targets)
+Triviality sccp_list_targets_bounded:
+  MEM inst (fn_insts fn) /\ set ops SUBSET set inst.inst_operands ==>
+  set (MAP THE (FILTER IS_SOME (MAP get_label ops))) SUBSET set (sccp_label_universe fn)
 Proof
-  Cases >> simp_tac std_ss [list_case_def]
-QED
-
-Triviality sccp_targets_cond[local]:
-  !b (x : sccp_lattice) y.
-    (if b then x else y).sl_targets =
-    if b then x.sl_targets else y.sl_targets
-Proof
-  Cases >> simp_tac std_ss []
-QED
-
-(* Keep the global simpset (and value/lattice evaluation) out of this frame
-   proof. PURE_TOP_CASE_TAC below splits only the projected result spine. *)
-val sccp_targets_ss = std_ss ++ rewrites
-  [sccp_lattice_accfupds, pairTheory.pair_case_thm, list_case_def, LET_THM,
-   sccp_targets_list_case, sccp_targets_cond];
-
-(* Helper: sccp_transfer_inst for non-terminators doesn't change sl_targets *)
-Triviality sccp_transfer_inst_non_term_targets[local]:
-  !fn inst lat.
-    ~is_terminator inst.inst_opcode ==>
-    (sccp_transfer_inst fn inst lat).sl_targets = lat.sl_targets
-Proof
+  simp[SUBSET_DEF, MEM_MAP, MEM_FILTER, PULL_EXISTS] >>
   rpt strip_tac >>
-  asm_simp_tac sccp_targets_ss [sccp_transfer_inst_def] >>
-  rpt (BasicProvers.PURE_TOP_CASE_TAC >> asm_simp_tac sccp_targets_ss [])
+  rename1 `IS_SOME (get_label operand)` >>
+  Cases_on `get_label operand` >> gvs[sccp_get_label_some] >>
+  metis_tac[sccp_label_operand_bound]
 QED
 
-(* Helper: sccp_transfer_inst for terminators adds only successors *)
-val sccp_term_targets_case_tac =
-  rpt (BasicProvers.TOP_CASE_TAC >> fs[get_label_def, SUBSET_DEF]) >>
-  rpt strip_tac >> fs[] >> rw[] >>
-  TRY (imp_res_tac (SIMP_RULE std_ss [SUBSET_DEF]
-         foldr_labels_subset_get_successors) >> fs[]) >>
-  TRY (irule SUBSET_TRANS >>
-       qexists_tac `FOLDR (\op acc. case op of
-           Label dst => dst INSERT acc | _ => acc)
-         EMPTY inst.inst_operands UNION lat.sl_targets` >>
-       conj_tac >- (simp[SUBSET_DEF] >> rpt strip_tac >>
-         imp_res_tac (SIMP_RULE std_ss [SUBSET_DEF]
-           foldr_labels_tl_subset) >> simp[]) >-
-       (simp[SUBSET_DEF] >> rpt strip_tac >>
-         imp_res_tac (SIMP_RULE std_ss [SUBSET_DEF]
-           foldr_labels_subset_get_successors) >> simp[]));
-
-Triviality sccp_transfer_inst_term_targets[local]:
-  !fn inst lat.
-    is_terminator inst.inst_opcode ==>
-    (sccp_transfer_inst fn inst lat).sl_targets SUBSET
-    set (get_successors inst) UNION lat.sl_targets
+Triviality sccp_transfer_term_bounded:
+  MEM inst (fn_insts fn) /\ sccp_lattice_bounded fn lat /\
+  is_terminator inst.inst_opcode ==>
+  sccp_lattice_bounded fn (sccp_transfer_inst fn inst lat)
 Proof
-  rpt strip_tac >>
-  simp[sccp_transfer_inst_def, get_successors_def] >>
-  rpt IF_CASES_TAC >> fs[]
-  >- sccp_term_targets_case_tac
-  >- (Cases_on `inst.inst_operands`
-      >- fs[get_label_def, SUBSET_DEF]
-      >> Cases_on `t`
-      >- fs[get_label_def, SUBSET_DEF]
-      >> Cases_on `h'` >> fs[get_label_def, SUBSET_DEF]
-      >> Cases_on `t'`
-      >- fs[get_label_def, SUBSET_DEF]
-      >> Cases_on `h'` >> fs[get_label_def, SUBSET_DEF]
-      >> Cases_on `t` >> fs[get_label_def, SUBSET_DEF]
-      >> every_case_tac >> fs[get_label_def, SUBSET_DEF] >>
-      rpt strip_tac >> fs[])
-  >- sccp_term_targets_case_tac
+  rpt strip_tac >> simp[sccp_transfer_inst_def] >>
+  IF_CASES_TAC >> simp[] >>
+  irule sccp_add_targets_bounded >> simp[] >>
+  Cases_on `inst.inst_opcode = JMP`
+  >- (gvs[] >>
+      rpt (BasicProvers.PURE_TOP_CASE_TAC >> gvs[]) >>
+      irule sccp_label_operand_bound >> qexists_tac `inst` >> simp[]) >>
+  Cases_on `inst.inst_opcode = JNZ`
+  >- (gvs[] >>
+      rpt (BasicProvers.PURE_TOP_CASE_TAC >> gvs[]) >>
+      rpt conj_tac >>
+      irule sccp_label_operand_bound >> qexists_tac `inst` >> simp[]) >>
+  Cases_on `inst.inst_opcode = DJMP` >> gvs[]
+  >- (Cases_on `inst.inst_operands` >> gvs[] >>
+      Cases_on `const_eval_operand lat.sl_vals h` >> simp[]
+      >~ [`MEM _ (sccp_label_universe _)`]
+      >- (`!lbl. h = Label lbl ==> MEM lbl (sccp_label_universe fn)` by
+            (rw[] >> irule sccp_label_operand_bound >> qexists_tac `inst` >> simp[]) >>
+          metis_tac[sccp_eval_label_bounded]) >>
+      irule sccp_list_targets_bounded >> qexists_tac `inst` >> simp[SUBSET_DEF]) >>
+  rpt (BasicProvers.PURE_TOP_CASE_TAC >> gvs[])
 QED
 
-(* Helper: successors of well-formed block instructions are in fn_labels *)
-Triviality inst_successors_in_fn_labels[local]:
-  !fn lbl inst bb.
-    wf_function fn /\
-    lookup_block lbl fn.fn_blocks = SOME bb /\
-    MEM inst bb.bb_instructions /\
-    is_terminator inst.inst_opcode ==>
-    set (get_successors inst) SUBSET set (fn_labels fn)
+Triviality sccp_fold_result_not_label:
+  const_try_fold opc vals ops <> CL_Label lbl
 Proof
-  rpt strip_tac >>
-  `MEM bb fn.fn_blocks` by
-    (fs[lookup_block_def] >> imp_res_tac FIND_MEM) >>
-  `bb_well_formed bb` by fs[wf_function_def] >>
-  (* inst is a terminator, so it must be LAST *)
-  `inst = LAST bb.bb_instructions` by (
-    fs[bb_well_formed_def] >>
-    `?i. i < LENGTH bb.bb_instructions /\ EL i bb.bb_instructions = inst` by
-      metis_tac[MEM_EL] >>
-    `i = PRE (LENGTH bb.bb_instructions)` by metis_tac[] >>
-    `bb.bb_instructions <> []` by fs[] >>
-    metis_tac[LAST_EL]) >>
-  simp[SUBSET_DEF] >> rpt strip_tac >>
-  `MEM x (bb_succs bb)` by (
-    simp[bb_succs_def] >>
-    Cases_on `bb.bb_instructions` >> gvs[MEM_nub, MEM_REVERSE]) >>
-  fs[wf_function_def, fn_succs_closed_def] >>
-  metis_tac[]
+  simp[const_try_fold_def] >>
+  rpt (BasicProvers.PURE_TOP_CASE_TAC >> simp[])
 QED
 
-Triviality sccp_transfer_inv[local]:
+Triviality sccp_transfer_nonterm_bounded:
+  MEM inst (fn_insts fn) /\ sccp_lattice_bounded fn lat /\
+  set inst.inst_outputs SUBSET set (fn_all_assignments fn) /\
+  ~is_terminator inst.inst_opcode ==>
+  sccp_lattice_bounded fn (sccp_transfer_inst fn inst lat)
+Proof
+  rpt strip_tac >> simp[sccp_transfer_inst_def] >>
+  rpt (IF_CASES_TAC >> simp[]) >>
+  rpt (BasicProvers.PURE_TOP_CASE_TAC >> gvs[INSERT_SUBSET]) >>
+  TRY (qmatch_goalsub_rename_tac `FOLDL _ _ _` >>
+       mp_tac (Q.SPECL [`inst.inst_outputs`, `fn`, `lat`] sccp_put_bottoms_bounded) >>
+       simp[INSERT_SUBSET]) >>
+  irule sccp_put_bounded >> simp[sccp_fold_result_not_label] >>
+  rpt strip_tac >>
+  rename1 `const_eval_operand lat.sl_vals operand = CL_Label _` >>
+  `!lbl. operand = Label lbl ==> MEM lbl (sccp_label_universe fn)` by
+    (rw[] >> irule sccp_label_operand_bound >> qexists_tac `inst` >> simp[]) >>
+  metis_tac[sccp_eval_label_bounded]
+QED
+
+Triviality sccp_transfer_inv:
   !fn lbl inst lat.
     wf_function fn /\
     MEM inst (case lookup_block lbl fn.fn_blocks of NONE => []
               | SOME bb => bb.bb_instructions) /\
-    FDOM lat.sl_vals SUBSET set (fn_all_assignments fn) /\
-    lat.sl_targets SUBSET set (fn_labels fn) ==>
-    FDOM (sccp_transfer_inst fn inst lat).sl_vals
-      SUBSET set (fn_all_assignments fn) /\
-    (sccp_transfer_inst fn inst lat).sl_targets
-      SUBSET set (fn_labels fn)
+    sccp_lattice_bounded fn lat ==>
+    sccp_lattice_bounded fn (sccp_transfer_inst fn inst lat)
 Proof
-  rpt gen_tac >> strip_tac >>
-  conj_tac
-  (* FDOM *)
-  >- (irule sccp_transfer_inst_fdom >> simp[] >>
-      Cases_on `lookup_block lbl fn.fn_blocks` >> fs[MEM] >>
-      imp_res_tac lookup_block_outputs_bound >>
-      fs[EVERY_MEM] >> res_tac)
-  (* sl_targets *)
-  >- (Cases_on `is_terminator inst.inst_opcode`
-      >- (imp_res_tac sccp_transfer_inst_term_targets >>
-          Cases_on `lookup_block lbl fn.fn_blocks` >> fs[MEM] >>
-          drule_all inst_successors_in_fn_labels >>
-          fs[SUBSET_DEF] >> metis_tac[])
-      >- (imp_res_tac sccp_transfer_inst_non_term_targets >> simp[]))
+  rpt gen_tac >> Cases_on `lookup_block lbl fn.fn_blocks` >> simp[] >>
+  rpt strip_tac >>
+  drule_then assume_tac lookup_block_outputs_bound >>
+  fs[lookup_block_def, EVERY_MEM] >>
+  drule_then assume_tac FIND_MEM >>
+  metis_tac[MEM_fn_insts, sccp_transfer_term_bounded, sccp_transfer_nonterm_bounded]
 QED
 
 (* ===== Bridge: df_process_block for SCCP ===== *)
@@ -693,18 +608,20 @@ Theorem sccp_process_eq:
   !fn lbl st.
     df_process_block Forward sccp_bottom sccp_join sccp_transfer_inst
       sccp_edge_transfer
-      fn (OPTION_MAP (\lbl. (lbl, sccp_bottom)) (fn_entry_label fn))
+      fn (OPTION_MAP (\lbl. (lbl, sccp_bottom with sl_executable := T)) (fn_entry_label fn))
       (cfg_analyze fn) fn.fn_blocks lbl st =
-    let instrs = case lookup_block lbl fn.fn_blocks of
-                   NONE => [] | SOME bb => bb.bb_instructions in
-    let (fv, inst_map) = df_fold_block Forward
-                           (sccp_transfer_inst fn) lbl
-                           instrs (sccp_joined fn st lbl) in
-    let new_bnd = sccp_join (df_boundary sccp_bottom st lbl) fv in
-      if new_bnd = df_boundary sccp_bottom st lbl then st
-      else st with ds_boundary := st.ds_boundary |+ (lbl, new_bnd)
+    (\(fv, _).
+       (\new_bnd.
+          if new_bnd = df_boundary sccp_bottom st lbl then st
+          else st with ds_boundary := st.ds_boundary |+ (lbl, new_bnd))
+         (sccp_join (df_boundary sccp_bottom st lbl) fv))
+      (df_fold_block Forward (sccp_transfer_inst fn) lbl
+         (case lookup_block lbl fn.fn_blocks of
+            NONE => [] | SOME bb => bb.bb_instructions)
+         (sccp_joined fn st lbl))
 Proof
-  rw[df_process_block_def, df_joined_val_def] >>
+  rw[dfAnalyzeProofsTheory.df_process_block_accumulating,
+     dfAnalyzeProofsTheory.df_joined_val_accumulating] >>
   simp_tac std_ss [LET_THM, direction_case_def] >>
   simp[sccp_joined_def, LET_THM] >>
   Cases_on `fn_entry_label fn` >> simp[sccp_edge_transfer_def]
@@ -731,17 +648,15 @@ QED
 (* ===== sccp_val_measure strict when join differs ===== *)
 
 (* const_lookup on sccp_join *)
-Triviality const_lookup_sccp_join[local]:
+Theorem const_lookup_sccp_join:
   !a b v.
     const_lookup (sccp_join a b).sl_vals v =
     const_meet (const_lookup a.sl_vals v) (const_lookup b.sl_vals v)
 Proof
-  rpt strip_tac >>
-  simp[sccp_join_def, const_lookup_def] >>
-  `FINITE (FDOM a.sl_vals UNION FDOM b.sl_vals)` by simp[] >>
-  simp[FLOOKUP_FUN_FMAP] >>
-  IF_CASES_TAC >> simp[] >>
-  fs[IN_UNION] >> simp[FLOOKUP_DEF, const_meet_def]
+  rpt gen_tac >>
+  simp[sccp_join_def, const_lookup_def, FLOOKUP_FMAP_MAP2, FLOOKUP_FUNION] >>
+  Cases_on `FLOOKUP a.sl_vals v` >> Cases_on `FLOOKUP b.sl_vals v` >>
+  simp[const_meet_def]
 QED
 
 (* Per-variable measure: sccp_join weakly increases each variable *)
@@ -785,86 +700,67 @@ QED
 Triviality sccp_val_measure_join_strict[local]:
   !fn a b.
     FDOM a.sl_vals SUBSET set (fn_all_assignments fn) /\
-    a.sl_targets SUBSET set (fn_labels fn) /\
+    FDOM a.sl_targets SUBSET set (sccp_label_universe fn) /\
     FDOM b.sl_vals SUBSET set (fn_all_assignments fn) /\
-    b.sl_targets SUBSET set (fn_labels fn) /\
+    FDOM b.sl_targets SUBSET set (sccp_label_universe fn) /\
     sccp_join a b <> a ==>
     sccp_val_measure fn a < sccp_val_measure fn (sccp_join a b)
 Proof
   rpt strip_tac >>
-  simp_tac std_ss [sccp_val_measure_def] >>
-  irule dfAnalyzeProofsTheory.three_sum_strict >>
-  rpt conj_tac
-  (* Weak mono: SUM *)
-  >- (irule sum_map_le >> simp[EVERY_MEM] >> rpt strip_tac >>
-      simp[sccp_join_per_var_mono])
-  (* Weak mono: FDOM CARD *)
-  >- (irule CARD_SUBSET >> simp[FINITE_INTER, FINITE_LIST_TO_SET] >>
-      simp[sccp_join_def, FUN_FMAP_DEF, FDOM_FINITE, SUBSET_DEF, IN_INTER] >>
-      metis_tac[])
-  (* Weak mono: targets CARD *)
-  >- (irule CARD_SUBSET >> simp[FINITE_INTER, FINITE_LIST_TO_SET] >>
-      simp[sccp_join_def, SUBSET_DEF, IN_INTER] >> metis_tac[])
-  (* Strict: at least one component increases *)
-  >> Cases_on `(sccp_join a b).sl_vals = a.sl_vals`
+  qabbrev_tac `joined = sccp_join a b` >>
+  `FDOM joined.sl_vals = FDOM a.sl_vals UNION FDOM b.sl_vals /\
+   FDOM joined.sl_targets = FDOM a.sl_targets UNION FDOM b.sl_targets /\
+   joined.sl_executable = (a.sl_executable \/ b.sl_executable)` by
+    simp[Abbr `joined`, sccp_join_def, FMAP_MAP2_THM] >>
+  `FDOM joined.sl_vals SUBSET set (fn_all_assignments fn) /\
+   FDOM joined.sl_targets SUBSET set (sccp_label_universe fn)` by
+    simp[UNION_SUBSET] >>
+  `SUM (MAP (\v. const_val_measure (const_lookup a.sl_vals v)) (fn_all_assignments fn)) <=
+   SUM (MAP (\v. const_val_measure (const_lookup joined.sl_vals v)) (fn_all_assignments fn))` by
+    (irule sum_map_le >> simp[EVERY_MEM, Abbr `joined`, sccp_join_per_var_mono]) >>
+  `FDOM a.sl_vals SUBSET FDOM joined.sl_vals /\
+   FDOM a.sl_targets SUBSET FDOM joined.sl_targets` by simp[SUBSET_DEF] >>
+  `CARD (FDOM a.sl_vals) <= CARD (FDOM joined.sl_vals) /\
+   CARD (FDOM a.sl_targets) <= CARD (FDOM joined.sl_targets)` by
+    (conj_tac >> irule CARD_SUBSET >> simp[]) >>
+  qpat_x_assum `FDOM joined.sl_vals = _` kall_tac >>
+  qpat_x_assum `FDOM joined.sl_targets = _` kall_tac >>
+  simp_tac std_ss [sccp_val_measure_def, iffLR SUBSET_INTER_ABSORPTION] >>
+  Cases_on `a.sl_executable = joined.sl_executable`
+  >| [ALL_TAC,
+      `~a.sl_executable /\ joined.sl_executable` by metis_tac[] >>
+      qpat_x_assum `joined.sl_executable = (_ \/ _)` kall_tac >>
+      simp[iffLR SUBSET_INTER_ABSORPTION] >> DECIDE_TAC] >>
+  qpat_x_assum `joined.sl_executable = (_ \/ _)` kall_tac >>
+  simp[iffLR SUBSET_INTER_ABSORPTION] >>
+  Cases_on `FDOM joined.sl_vals = FDOM a.sl_vals`
   >- (
-    (* sl_vals same → targets differ *)
-    DISJ2_TAC >> DISJ2_TAC >>
-    `(sccp_join a b).sl_targets <> a.sl_targets` by (
-      strip_tac >> qpat_x_assum `sccp_join a b <> a` mp_tac >>
-      simp[sccp_lattice_component_equality]) >>
-    `a.sl_targets PSUBSET (sccp_join a b).sl_targets` by (
-      simp[PSUBSET_DEF, sccp_join_def, EXTENSION, SUBSET_DEF] >>
-      metis_tac[]) >>
-    `a.sl_targets INTER set (fn_labels fn) PSUBSET
-     (sccp_join a b).sl_targets INTER set (fn_labels fn)` by (
-      simp[PSUBSET_DEF, SUBSET_DEF, IN_INTER, EXTENSION] >>
-      conj_tac >- (fs[sccp_join_def, SUBSET_DEF] >> metis_tac[]) >>
-      fs[PSUBSET_DEF, SUBSET_DEF, EXTENSION, sccp_join_def] >>
-      metis_tac[]) >>
-    irule CARD_PSUBSET >> simp[FINITE_INTER, FINITE_LIST_TO_SET]
-  )
-  >- (
-    (* sl_vals differ → domain grew or value changed *)
-    Cases_on `FDOM (sccp_join a b).sl_vals = FDOM a.sl_vals`
+    Cases_on `FDOM joined.sl_targets = FDOM a.sl_targets`
     >- (
-      (* Same domain → some value changed → SUM increases *)
-      DISJ1_TAC >>
-      irule sum_map_lt >> simp[EVERY_MEM] >>
-      REVERSE conj_tac
-      >- (rpt strip_tac >> simp[sccp_join_per_var_mono]) >>
-      (* Find variable where value changed *)
-      `?v. v IN FDOM a.sl_vals /\
-           (sccp_join a b).sl_vals ' v <> a.sl_vals ' v` by (
-        spose_not_then strip_assume_tac >>
-        qpat_x_assum `_ <> a.sl_vals` mp_tac >>
-        simp[fmap_EXT]) >>
-      `MEM v (fn_all_assignments fn)` by fs[SUBSET_DEF] >>
-      qexists_tac `v` >> simp[] >>
-      simp[const_lookup_sccp_join] >>
-      irule const_val_measure_strict >>
-      (* Bridge FAPPLY to const_lookup *)
-      `const_lookup a.sl_vals v = a.sl_vals ' v` by
-        (irule const_lookup_in_dom >> fs[]) >>
-      `v IN FDOM (sccp_join a b).sl_vals` by fs[] >>
-      `const_lookup (sccp_join a b).sl_vals v = (sccp_join a b).sl_vals ' v` by
-        (irule const_lookup_in_dom >> fs[]) >>
-      metis_tac[const_lookup_sccp_join]
-    )
-    >- (
-      (* Domain grew → FDOM CARD increases *)
-      DISJ2_TAC >> DISJ1_TAC >>
-      `FDOM a.sl_vals PSUBSET FDOM (sccp_join a b).sl_vals` by (
-        simp[PSUBSET_DEF, sccp_join_def, FUN_FMAP_DEF, FDOM_FINITE,
-             SUBSET_DEF] >> metis_tac[]) >>
-      `FDOM (sccp_join a b).sl_vals SUBSET set (fn_all_assignments fn)` by
-        (irule sccp_join_fdom_subset >> simp[]) >>
-      `FDOM a.sl_vals INTER set (fn_all_assignments fn) PSUBSET
-       FDOM (sccp_join a b).sl_vals INTER set (fn_all_assignments fn)` by (
-        fs[PSUBSET_DEF, SUBSET_DEF, IN_INTER, EXTENSION] >> metis_tac[]) >>
-      irule CARD_PSUBSET >> simp[FINITE_INTER, FINITE_LIST_TO_SET]
-    )
-  )
+      `joined.sl_targets = a.sl_targets` by
+        (simp[fmap_EXT] >> Cases_on `(joined.sl_targets : string |-> unit) ' x` >>
+         simp[]) >>
+      `?v. v IN FDOM a.sl_vals /\ joined.sl_vals ' v <> a.sl_vals ' v` by
+        metis_tac[sccp_lattice_component_equality, fmap_EXT] >>
+      `SUM (MAP (\v. const_val_measure (const_lookup a.sl_vals v)) (fn_all_assignments fn)) <
+       SUM (MAP (\v. const_val_measure (const_lookup joined.sl_vals v)) (fn_all_assignments fn))` by
+        (irule sum_map_lt >> simp[EVERY_MEM] >>
+         reverse conj_tac
+         >- simp[Abbr `joined`, sccp_join_per_var_mono] >>
+         qexists_tac `v` >>
+         `MEM v (fn_all_assignments fn)` by fs[SUBSET_DEF] >>
+         `v IN FDOM joined.sl_vals` by fs[] >>
+         `const_lookup joined.sl_vals v <> const_lookup a.sl_vals v` by
+           fs[const_lookup_in_dom] >>
+         fs[Abbr `joined`, const_lookup_sccp_join] >>
+         irule const_val_measure_strict >> simp[]) >>
+      DECIDE_TAC) >>
+    `CARD (FDOM a.sl_targets) < CARD (FDOM joined.sl_targets)` by
+      (irule CARD_PSUBSET >> simp[PSUBSET_DEF] >> metis_tac[]) >>
+    DECIDE_TAC) >>
+  `CARD (FDOM a.sl_vals) < CARD (FDOM joined.sl_vals)` by
+    (irule CARD_PSUBSET >> simp[PSUBSET_DEF] >> metis_tac[]) >>
+  DECIDE_TAC
 QED
 
 (* ===== Boundary measure strict ===== *)
@@ -916,130 +812,67 @@ QED
 
 (* ===== Invariant preservation ===== *)
 
-(* Wrapper for dfAnalyzeProofsTheory.df_fold_block_forward_invariant with drule-friendly shape *)
-Triviality sccp_fold_inv[local]:
-  !transfer lbl instrs init_val fv im bound_v bound_t.
-    df_fold_block Forward transfer lbl instrs init_val = (fv, im) ==>
-    FDOM init_val.sl_vals SUBSET bound_v /\
-    init_val.sl_targets SUBSET bound_t ==>
-    (!inst v. MEM inst instrs /\
-      FDOM v.sl_vals SUBSET bound_v /\ v.sl_targets SUBSET bound_t ==>
-      FDOM (transfer inst v).sl_vals SUBSET bound_v /\
-      (transfer inst v).sl_targets SUBSET bound_t) ==>
-    FDOM fv.sl_vals SUBSET bound_v /\ fv.sl_targets SUBSET bound_t /\
-    (!k v. FLOOKUP im k = SOME v ==>
-      FDOM v.sl_vals SUBSET bound_v /\ v.sl_targets SUBSET bound_t)
+Triviality sccp_fold_inv:
+  !fn lbl init fv im.
+    wf_function fn /\ sccp_lattice_bounded fn init /\
+    df_fold_block Forward (sccp_transfer_inst fn) lbl
+      (case lookup_block lbl fn.fn_blocks of NONE => [] | SOME bb => bb.bb_instructions)
+      init = (fv,im) ==>
+    sccp_lattice_bounded fn fv /\
+    (!k v. FLOOKUP im k = SOME v ==> sccp_lattice_bounded fn v)
 Proof
   rpt strip_tac >>
-  drule (dfAnalyzeProofsTheory.df_fold_block_forward_invariant
-         |> REWRITE_RULE [GSYM AND_IMP_INTRO]) >>
-  disch_then (qspec_then
-    `\v. FDOM v.sl_vals SUBSET bound_v /\ v.sl_targets SUBSET bound_t`
-    (mp_tac o BETA_RULE)) >>
-  simp[] >> strip_tac >> res_tac
+  drule (REWRITE_RULE [GSYM AND_IMP_INTRO] df_fold_block_forward_invariant) >>
+  disch_then (qspec_then `sccp_lattice_bounded fn` mp_tac) >>
+  simp[] >> metis_tac[sccp_transfer_inv]
 QED
 
-(* sccp_joined satisfies invariant *)
-(* Helper: case-split on list and use foldl_sccp_join_inv *)
-Triviality case_foldl_inv[local]:
-  !l bound_v bound_t.
-    FDOM sccp_bottom.sl_vals SUBSET bound_v /\
-    sccp_bottom.sl_targets SUBSET bound_t /\
-    EVERY (\v. FDOM v.sl_vals SUBSET bound_v /\
-               v.sl_targets SUBSET bound_t) l ==>
-    FDOM (case l of [] => sccp_bottom
-            | v2::v3 => FOLDL sccp_join sccp_bottom l).sl_vals
-      SUBSET bound_v /\
-    (case l of [] => sccp_bottom
-            | v2::v3 => FOLDL sccp_join sccp_bottom l).sl_targets
-      SUBSET bound_t
+Triviality case_foldl_inv:
+  EVERY (sccp_lattice_bounded fn) edges ==>
+  sccp_lattice_bounded fn
+    (case edges of [] => sccp_bottom | _ => FOLDL sccp_join sccp_bottom edges)
 Proof
-  Cases >> simp[] >> rpt gen_tac >> disch_tac >>
-  irule foldl_sccp_join_inv >> fs[] >>
-  metis_tac[sccp_join_fdom_subset, sccp_join_targets_subset]
+  Cases_on `edges` >> simp[sccp_bottom_inv] >>
+  strip_tac >> irule foldl_sccp_join_inv >> simp[] >>
+  irule sccp_join_bounded >> simp[sccp_bottom_inv]
 QED
 
-Triviality sccp_joined_inv[local]:
+Triviality sccp_joined_inv:
   !fn st lbl.
     sccp_state_inv fn st ==>
-    FDOM (sccp_joined fn st lbl).sl_vals
-      SUBSET set (fn_all_assignments fn) /\
-    (sccp_joined fn st lbl).sl_targets
-      SUBSET set (fn_labels fn)
+    sccp_lattice_bounded fn (sccp_joined fn st lbl)
 Proof
-  rpt gen_tac >> strip_tac >>
+  rpt strip_tac >>
   simp[sccp_joined_def, LET_THM] >>
-  Cases_on `fn_entry_label fn` >> gvs[]
-  >- ((* NONE case *)
-      irule case_foldl_inv >>
-      simp[sccp_bottom_inv, EVERY_MAP, EVERY_MEM] >>
-      rpt gen_tac >> disch_tac >>
-      irule sccp_edge_transfer_inv >> metis_tac[sccp_df_boundary_inv])
-  >- ((* SOME x case *)
-      IF_CASES_TAC >> gvs[]
-      >- ((* lbl = x: gvs substituted x→lbl, so goal uses lbl *)
-          `FDOM (case MAP (\nbr. sccp_edge_transfer fn nbr lbl
-                      (df_boundary sccp_bottom st nbr))
-                    (cfg_preds_of (cfg_analyze fn) lbl)
-                 of [] => sccp_bottom
-                  | v2::v3 => FOLDL sccp_join sccp_bottom
-                      (MAP (\nbr. sccp_edge_transfer fn nbr lbl
-                        (df_boundary sccp_bottom st nbr))
-                        (cfg_preds_of (cfg_analyze fn) lbl))).sl_vals
-            SUBSET set (fn_all_assignments fn) /\
-           (case MAP (\nbr. sccp_edge_transfer fn nbr lbl
-                      (df_boundary sccp_bottom st nbr))
-                    (cfg_preds_of (cfg_analyze fn) lbl)
-                 of [] => sccp_bottom
-                  | v2::v3 => FOLDL sccp_join sccp_bottom
-                      (MAP (\nbr. sccp_edge_transfer fn nbr lbl
-                        (df_boundary sccp_bottom st nbr))
-                        (cfg_preds_of (cfg_analyze fn) lbl))).sl_targets
-            SUBSET set (fn_labels fn)` by (
-            irule case_foldl_inv >>
-            simp[sccp_bottom_inv, EVERY_MAP, EVERY_MEM] >>
-            rpt gen_tac >> disch_tac >>
-            irule sccp_edge_transfer_inv >> metis_tac[sccp_df_boundary_inv]) >>
-          conj_tac
-          >- (irule sccp_join_fdom_subset >> simp[sccp_bottom_inv])
-          >- (irule sccp_join_targets_subset >> simp[sccp_bottom_inv]))
-      >- ((* lbl ≠ x: same as NONE *)
-          irule case_foldl_inv >>
-          simp[sccp_bottom_inv, EVERY_MAP, EVERY_MEM] >>
-          rpt gen_tac >> disch_tac >>
-          irule sccp_edge_transfer_inv >> metis_tac[sccp_df_boundary_inv]))
+  qmatch_goalsub_abbrev_tac `case edges of [] => _ | _ => _` >>
+  `EVERY (sccp_lattice_bounded fn) edges` by
+    (simp[Abbr `edges`, EVERY_MAP, EVERY_MEM] >>
+     metis_tac[sccp_edge_transfer_inv, sccp_df_boundary_inv]) >>
+  drule_then assume_tac case_foldl_inv >>
+  Cases_on `fn_entry_label fn` >> gs[Abbr `edges`] >>
+  IF_CASES_TAC >> gvs[] >>
+  irule sccp_join_bounded >> simp[] >>
+  simp[sccp_lattice_bounded_def, sccp_bottom_def]
 QED
 
-(* Processing preserves state invariant *)
-Triviality sccp_inv_preserved[local]:
+Triviality sccp_inv_preserved:
   !fn lbl st.
     wf_function fn /\ sccp_state_inv fn st ==>
     sccp_state_inv fn
       (df_process_block Forward sccp_bottom sccp_join sccp_transfer_inst
          sccp_edge_transfer
-         fn (OPTION_MAP (\lbl. (lbl, sccp_bottom)) (fn_entry_label fn))
+         fn (OPTION_MAP (\lbl. (lbl, sccp_bottom with sl_executable := T)) (fn_entry_label fn))
          (cfg_analyze fn) fn.fn_blocks lbl st)
 Proof
   rpt strip_tac >>
   simp[sccp_process_eq] >>
   simp_tac std_ss [LET_THM] >> pairarg_tac >> simp[] >>
   IF_CASES_TAC >> simp[] >>
-  (* Boundary-changed case: only ds_boundary updated *)
-  imp_res_tac sccp_df_boundary_inv >>
-  drule sccp_fold_inv >>
-  disch_then (qspecl_then [`set (fn_all_assignments fn)`,
-                            `set (fn_labels fn)`] mp_tac) >>
-  simp[sccp_joined_inv] >>
-  (impl_tac >- metis_tac[sccp_transfer_inv]) >>
-  strip_tac >>
-  fs[sccp_state_inv_def] >>
-  rpt conj_tac
-  >- (rpt gen_tac >> simp[FLOOKUP_UPDATE] >> rw[] >> gvs[] >>
-      TRY res_tac >>
-      TRY (irule sccp_join_fdom_subset) >>
-      TRY (irule sccp_join_targets_subset) >>
-      simp[])
-  >- metis_tac[]
+  `sccp_lattice_bounded fn fv` by
+    metis_tac[sccp_fold_inv, sccp_joined_inv] >>
+  `sccp_lattice_bounded fn (sccp_join (df_boundary sccp_bottom st lbl) fv)` by
+    metis_tac[sccp_join_bounded, sccp_df_boundary_inv] >>
+  fs[sccp_state_inv_def, FLOOKUP_UPDATE, AllCaseEqs()] >> metis_tac[]
 QED
 
 (* measure_inv preservation *)
@@ -1049,7 +882,7 @@ Theorem sccp_measure_inv_preserved:
     sccp_measure_inv fn
       (df_process_block Forward sccp_bottom sccp_join sccp_transfer_inst
          sccp_edge_transfer
-         fn (OPTION_MAP (\lbl. (lbl, sccp_bottom)) (fn_entry_label fn))
+         fn (OPTION_MAP (\lbl. (lbl, sccp_bottom with sl_executable := T)) (fn_entry_label fn))
          (cfg_analyze fn) fn.fn_blocks lbl st)
 Proof
   rpt strip_tac >>
@@ -1075,13 +908,13 @@ Theorem sccp_measure_monotone:
     sccp_measure_inv fn st /\
     df_process_block Forward sccp_bottom sccp_join sccp_transfer_inst
       sccp_edge_transfer
-      fn (OPTION_MAP (\lbl. (lbl, sccp_bottom)) (fn_entry_label fn))
+      fn (OPTION_MAP (\lbl. (lbl, sccp_bottom with sl_executable := T)) (fn_entry_label fn))
       (cfg_analyze fn) fn.fn_blocks lbl st <> st ==>
     sccp_measure fn st <
     sccp_measure fn
       (df_process_block Forward sccp_bottom sccp_join sccp_transfer_inst
          sccp_edge_transfer
-         fn (OPTION_MAP (\lbl. (lbl, sccp_bottom)) (fn_entry_label fn))
+         fn (OPTION_MAP (\lbl. (lbl, sccp_bottom with sl_executable := T)) (fn_entry_label fn))
          (cfg_analyze fn) fn.fn_blocks lbl st)
 Proof
   rpt strip_tac >>
@@ -1105,23 +938,17 @@ Proof
   (* Result is st with updated boundary only — ds_inst unchanged *)
   (* lbl is now directly in fn_labels ++ dfs_pre from hypothesis *)
   `sccp_state_inv fn st` by fs[sccp_measure_inv_def] >>
-  `FDOM (df_boundary sccp_bottom st lbl).sl_vals
-     SUBSET set (fn_all_assignments fn) /\
-   (df_boundary sccp_bottom st lbl).sl_targets
-     SUBSET set (fn_labels fn)` by
-    metis_tac[sccp_df_boundary_inv] >>
   qunabbrev_tac `joined` >> qunabbrev_tac `instrs` >> qunabbrev_tac `new_bnd` >>
-  drule sccp_fold_inv >>
-  disch_then (qspecl_then [`set (fn_all_assignments fn)`,
-                            `set (fn_labels fn)`] mp_tac) >>
-  simp[sccp_joined_inv] >>
-  (impl_tac >- (fs[sccp_measure_inv_def] >> metis_tac[sccp_transfer_inv])) >>
-  strip_tac >>
-  (* Boundary strictly changed — sccp_val_measure_join_strict *)
-  `df_boundary sccp_bottom st lbl <> sccp_join (df_boundary sccp_bottom st lbl) fv`
-    by metis_tac[] >>
+  `sccp_lattice_bounded fn (df_boundary sccp_bottom st lbl)` by
+    metis_tac[sccp_df_boundary_inv] >>
+  `sccp_lattice_bounded fn fv` by
+    (fs[sccp_measure_inv_def] >> metis_tac[sccp_fold_inv, sccp_joined_inv]) >>
+  fs[sccp_lattice_bounded_def] >>
   drule_all sccp_val_measure_join_strict >> strip_tac >>
-  drule_all boundary_measure_strict >> strip_tac >>
+  `sccp_boundary_measure fn st <
+   sccp_boundary_measure fn
+     (st with ds_boundary := st.ds_boundary |+ (lbl, sccp_join (df_boundary sccp_bottom st lbl) fv))` by
+    (irule boundary_measure_strict >> simp[MEM_APPEND]) >>
   (* Component: fc bounded by all_count *)
   assume_tac (Q.SPECL [`fn`, `st`] fresh_count_bounded) >>
   (* Component: bc monotone *)
@@ -1167,23 +994,24 @@ QED
 
 (* Fold from populate submap: for each label in the list, the fold inst_map
    is a submap of the final populated ds_inst *)
-Triviality populate_inst_submap[local]:
+Theorem sccp_populate_inst_submap:
   !dir bottom join transfer edge_transfer ctx entry_val cfg bbs lbls st
    lbl bb.
     MEM lbl lbls /\ ALL_DISTINCT lbls /\
     lookup_block lbl bbs = SOME bb ==>
-    let joined = df_joined_val dir bottom join edge_transfer ctx
-                               entry_val cfg st lbl in
-    let (fv, im) = df_fold_block dir (transfer ctx) lbl
-                      bb.bb_instructions joined in
-    im SUBMAP (df_populate_inst dir bottom join transfer edge_transfer
-                 ctx entry_val cfg bbs lbls st).ds_inst
+    SND (df_fold_block dir (transfer ctx) lbl bb.bb_instructions
+           (df_joined_val dir bottom join edge_transfer ctx entry_val cfg st lbl))
+      SUBMAP
+    (df_populate_inst dir bottom join transfer edge_transfer
+       ctx entry_val cfg bbs lbls st).ds_inst
 Proof
-  rpt gen_tac >> simp[] >> pairarg_tac >> simp[] >> strip_tac >>
+  rpt strip_tac >>
   simp[dfAnalyzeProofsTheory.populate_inst_ds_inst] >>
   CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV) >>
   qho_match_abbrev_tac `_ SUBMAP FOLDL (\acc lbl. FUNION (f lbl) acc) _ _` >>
-  `im = f lbl` by simp[Abbr `f`] >>
+  `SND (df_fold_block dir (transfer ctx) lbl bb.bb_instructions
+        (df_joined_val dir bottom join edge_transfer ctx entry_val cfg st lbl)) =
+    f lbl` by simp[Abbr `f`] >>
   pop_assum SUBST1_TAC >>
   irule foldl_funion_submap >> rw[Abbr `f`] >>
   irule dfAnalyzeProofsTheory.fold_block_keys_disjoint >> simp[]
@@ -1316,6 +1144,20 @@ Proof
   simp[init_df_state_def, foldl_fupdate_fdom]
 QED
 
+Theorem sccp_worklist_initial:
+  wf_function fn ==>
+  sccp_measure_inv fn (init_df_state sccp_bottom (fn_labels fn)) /\
+  set (fn_labels fn) SUBSET (FDOM (init_df_state sccp_bottom (fn_labels fn)).ds_boundary) /\
+  EVERY (\lbl. MEM lbl (fn_labels fn))
+    (case fn_entry_label fn of NONE => [] | SOME lbl => [lbl])
+Proof
+  strip_tac >> simp[init_df_state_boundary_fdom] >> conj_tac
+  >- (simp[sccp_measure_inv_def, init_df_state_def, sccp_state_inv_def] >>
+      metis_tac[foldl_fempty_val, sccp_bottom_inv]) >>
+  Cases_on `fn.fn_blocks` >>
+  simp[fn_entry_label_def, entry_block_def, fn_labels_def]
+QED
+
 (* populate_inst_mem: key in populated ds_inst implies MEM label *)
 Triviality populate_inst_mem[local]:
   !dir bottom join transfer edge_transfer ctx entry_val cfg bbs lbls st lbl j.
@@ -1344,22 +1186,148 @@ Proof
   gvs[]
 QED
 
-(* df_analyze_invariant_forward with Q = combined sccp invariant.
-   Proves sccp_measure_inv, ds_inst = FEMPTY, and boundary FDOM in one shot. *)
-local
-  val base = INST_TYPE [alpha |-> ``:sccp_lattice``, beta |-> ``:ir_function``]
-    (SIMP_RULE std_ss [LET_THM]
-      dfAnalyzeProofsTheory.df_analyze_invariant_forward);
-  val Q_var = mk_var("Q", ``:sccp_lattice df_state -> bool``);
-  val fn_var = mk_var("fn", ``:ir_function``);
-in
-  val df_inv_fwd_combined = SPEC_ALL base
-    |> INST [Q_var |-> ``\st:sccp_lattice df_state.
-         sccp_measure_inv (^fn_var) st /\ st.ds_inst = FEMPTY /\
-         set (MAP (\bb:basic_block. bb.bb_label) (^fn_var).fn_blocks) SUBSET
-         FDOM st.ds_boundary``]
-    |> SIMP_RULE bool_ss [] |> GEN_ALL;
-end;
+Definition sccp_worklist_step_def:
+  sccp_worklist_step fn =
+    wl_step
+      (\lbl old new. df_boundary sccp_bottom new lbl <> df_boundary sccp_bottom old lbl)
+      (\lbl st. st with ds_boundary := st.ds_boundary |+
+        (lbl, sccp_join (df_boundary sccp_bottom st lbl)
+          (FST (df_fold_block Forward (sccp_transfer_inst fn) lbl
+            (case lookup_block lbl fn.fn_blocks of NONE => [] | SOME bb => bb.bb_instructions)
+            (sccp_joined fn st lbl)))))
+      (cfg_succs_of (cfg_analyze fn))
+End
+
+Theorem sccp_joined_eq:
+  df_joined_val Forward sccp_bottom sccp_join sccp_edge_transfer fn
+    (OPTION_MAP (\lbl. (lbl, sccp_bottom with sl_executable := T)) (fn_entry_label fn))
+    (cfg_analyze fn) st lbl = sccp_joined fn st lbl
+Proof
+  Cases_on `fn_entry_label fn` >>
+  simp[dfAnalyzeProofsTheory.df_joined_val_accumulating,
+       sccp_joined_def, LET_THM, direction_case_def]
+QED
+
+Theorem sccp_worklist_step_eq:
+  lbl IN FDOM st.ds_boundary /\
+  df_process_block Forward sccp_bottom sccp_join sccp_transfer_inst
+    sccp_edge_transfer fn
+    (OPTION_MAP (\lbl. (lbl, sccp_bottom with sl_executable := T)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks lbl st = next ==>
+  sccp_worklist_step fn (lbl::todo,st) =
+    (if next = st then (todo,st)
+     else (todo ++ cfg_succs_of (cfg_analyze fn) lbl,next))
+Proof
+  rpt strip_tac >>
+  qabbrev_tac `changed = \lbl (old:sccp_lattice df_state) new.
+    df_boundary sccp_bottom new lbl <> df_boundary sccp_bottom old lbl` >>
+  `changed lbl st next <=> next <> st` by
+    (qunabbrev_tac `changed` >>
+     qpat_x_assum `df_process_block _ _ _ _ _ _ _ _ _ _ _ = next` (SUBST1_TAC o SYM) >>
+     simp[SIMP_RULE std_ss [LET_THM] df_process_changed_equiv]) >>
+  simp[sccp_worklist_step_def, wl_step_def] >>
+  qpat_x_assum `df_process_block _ _ _ _ _ _ _ _ _ _ _ = next` mp_tac >>
+  simp_tac std_ss [sccp_process_eq, LET_THM] >> pairarg_tac >> simp[] >>
+  IF_CASES_TAC >> simp[] >>
+  strip_tac >>
+  `st.ds_boundary |+ (lbl, df_boundary sccp_bottom st lbl) = st.ds_boundary` by
+    (irule FUPDATE_ELIM >> fs[df_boundary_def, FLOOKUP_DEF]) >>
+  gvs[Abbr `changed`] >>
+  IF_CASES_TAC >> gvs[]
+QED
+
+Triviality sccp_worklist_next:
+  sccp_measure_inv fn st /\ set (fn_labels fn) SUBSET FDOM st.ds_boundary /\
+  EVERY (\lbl. MEM lbl (fn_labels fn)) (lbl::todo) ==>
+  sccp_measure_inv fn (SND (sccp_worklist_step fn (lbl::todo,st))) /\
+  set (fn_labels fn) SUBSET FDOM (SND (sccp_worklist_step fn (lbl::todo,st))).ds_boundary /\
+  EVERY (\lbl. MEM lbl (fn_labels fn)) (FST (sccp_worklist_step fn (lbl::todo,st))) /\
+  (inv_image ($< LEX $<)
+    (\(queue,state). (sccp_measure_bound fn - sccp_measure fn state, LENGTH queue)))
+    (sccp_worklist_step fn (lbl::todo,st)) (lbl::todo,st)
+Proof
+  simp[] >> rpt strip_tac >>
+  `lbl IN FDOM st.ds_boundary` by fs[SUBSET_DEF] >>
+  qabbrev_tac `next = df_process_block Forward sccp_bottom sccp_join sccp_transfer_inst
+    sccp_edge_transfer fn
+    (OPTION_MAP (\lbl. (lbl, sccp_bottom with sl_executable := T)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks lbl st` >>
+  `sccp_worklist_step fn (lbl::todo,st) =
+    if next = st then (todo,st)
+    else (todo ++ cfg_succs_of (cfg_analyze fn) lbl,next)` by
+    (irule sccp_worklist_step_eq >> simp[Abbr `next`]) >>
+  Cases_on `next = st` >> simp[relationTheory.inv_image_def, pairTheory.LEX_DEF] >>
+  `sccp_measure_inv fn next` by simp[Abbr `next`, sccp_measure_inv_preserved] >>
+  `set (fn_labels fn) SUBSET FDOM next.ds_boundary` by
+    (qunabbrev_tac `next` >> simp_tac std_ss [sccp_process_eq, LET_THM] >>
+     pairarg_tac >> simp[] >> IF_CASES_TAC >> simp[FDOM_FUPDATE, SUBSET_DEF] >>
+     fs[SUBSET_DEF]) >>
+  `EVERY (\lbl. MEM lbl (fn_labels fn)) (cfg_succs_of (cfg_analyze fn) lbl)` by
+    (simp[EVERY_MEM] >> fs[sccp_measure_inv_def] >>
+     metis_tac[cfgCorrectnessProofTheory.cfg_analyze_succ_labels]) >>
+  `sccp_measure fn st < sccp_measure fn next` by
+    (qunabbrev_tac `next` >> irule sccp_measure_monotone >> simp[]) >>
+  `sccp_measure fn next <= sccp_measure_bound fn` by
+    (irule sccp_measure_bounded >> fs[sccp_measure_inv_def]) >>
+  simp[ADD1] >> DECIDE_TAC
+QED
+
+Theorem sccp_worklist_induction:
+  !fn (P : string list # sccp_lattice df_state -> bool).
+    (!lbl todo st. P (lbl::todo,st) /\ sccp_measure_inv fn st /\
+      set (fn_labels fn) SUBSET FDOM st.ds_boundary /\
+      EVERY (\lbl. MEM lbl (fn_labels fn)) (lbl::todo) ==>
+      P (sccp_worklist_step fn (lbl::todo,st))) ==>
+    !p. P p /\ sccp_measure_inv fn (SND p) /\
+      set (fn_labels fn) SUBSET FDOM (SND p).ds_boundary /\
+      EVERY (\lbl. MEM lbl (fn_labels fn)) (FST p) ==>
+      FST (WHILE (\p. FST p <> []) (sccp_worklist_step fn) p) = [] /\
+      P (WHILE (\p. FST p <> []) (sccp_worklist_step fn) p) /\
+      sccp_measure_inv fn (SND (WHILE (\p. FST p <> []) (sccp_worklist_step fn) p)) /\
+      set (fn_labels fn) SUBSET
+        FDOM (SND (WHILE (\p. FST p <> []) (sccp_worklist_step fn) p)).ds_boundary
+Proof
+  rpt gen_tac >> strip_tac >>
+  qabbrev_tac `R = inv_image ($< LEX $<) (\(todo,st).
+    (sccp_measure_bound fn - sccp_measure fn st, LENGTH (todo:string list)))` >>
+  `WF R` by simp[Abbr `R`, relationTheory.WF_inv_image, pairTheory.WF_LEX, prim_recTheory.WF_LESS] >>
+  pop_assum (ho_match_mp_tac o MATCH_MP relationTheory.WF_INDUCTION_THM) >>
+  PairCases >> rename1 `FST (todo,st)` >> Cases_on `todo` >> simp[] >>
+  rpt strip_tac >>
+  simp[Once WhileTheory.WHILE] >>
+  first_x_assum (qspec_then `sccp_worklist_step fn (h::t,st)` mp_tac) >>
+  `R (sccp_worklist_step fn (h::t,st)) (h::t,st) /\
+   sccp_measure_inv fn (SND (sccp_worklist_step fn (h::t,st))) /\
+   set (fn_labels fn) SUBSET FDOM (SND (sccp_worklist_step fn (h::t,st))).ds_boundary /\
+   EVERY (\lbl. MEM lbl (fn_labels fn)) (FST (sccp_worklist_step fn (h::t,st)))` by
+    (mp_tac (Q.INST [`fn` |-> `fn`, `lbl` |-> `h`, `todo` |-> `t`, `st` |-> `st`]
+       sccp_worklist_next) >>
+     simp[Abbr `R`] >> strip_tac >> simp[]) >>
+  simp[] >> disch_then irule >> metis_tac[]
+QED
+
+Theorem sccp_analysis_worklist:
+  sccp_df_analyze fn =
+  df_populate_inst Forward sccp_bottom sccp_join sccp_transfer_inst sccp_edge_transfer fn
+    (OPTION_MAP (\lbl. (lbl, sccp_bottom with sl_executable := T)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks (fn_labels fn)
+    (SND (WHILE (\p. FST p <> []) (sccp_worklist_step fn)
+      ((case fn_entry_label fn of NONE => [] | SOME lbl => [lbl]),
+       init_df_state sccp_bottom (fn_labels fn))))
+Proof
+  `(\lbl old new.
+      (df_boundary sccp_bottom old lbl).sl_executable =
+        (df_boundary sccp_bottom new lbl).sl_executable ==>
+      (df_boundary sccp_bottom old lbl).sl_vals = (df_boundary sccp_bottom new lbl).sl_vals ==>
+      (df_boundary sccp_bottom old lbl).sl_targets <> (df_boundary sccp_bottom new lbl).sl_targets) =
+    (\lbl old new. df_boundary sccp_bottom new lbl <> df_boundary sccp_bottom old lbl)` by
+    (simp_tac std_ss [FUN_EQ_THM, sccp_lattice_component_equality] >> metis_tac[]) >>
+  simp_tac std_ss [sccp_df_analyze_def, LET_THM, sccp_worklist_step_def,
+                   wl_iterate_def, fn_labels_def, df_fold_block_def, direction_case_def,
+                   sccp_joined_eq] >>
+  CONV_TAC (DEPTH_CONV PairRules.PBETA_CONV) >>
+  asm_rewrite_tac[]
+QED
 
 (* The measure invariant holds at the fixpoint. *)
 Theorem sccp_measure_inv_at_fixpoint:
@@ -1367,47 +1335,28 @@ Theorem sccp_measure_inv_at_fixpoint:
     sccp_measure_inv fn (sccp_df_analyze fn)
 Proof
   gen_tac >> strip_tac >>
-  simp[sccp_df_analyze_def, df_analyze_def, LET_THM] >>
-  CONV_TAC (DEPTH_CONV (PairRules.PBETA_CONV)) >> simp[] >>
-  qmatch_goalsub_abbrev_tac `df_populate_inst _ _ _ _ _ _ _ _ _ _ wl_result` >>
-  (* Step 1: prove measure_inv, ds_inst = FEMPTY, and boundary FDOM for
-     wl_result in one df_analyze_invariant_forward call *)
-  (* Step 1: prove measure_inv, ds_inst = FEMPTY, and boundary FDOM
-     for wl_result in one combined df_analyze_invariant_forward call *)
+  rewrite_tac[sccp_analysis_worklist] >>
+  qmatch_goalsub_abbrev_tac `SND (WHILE _ _ work)` >>
+  qabbrev_tac `wl_result = SND (WHILE (\p. FST p <> []) (sccp_worklist_step fn) work)` >>
   `sccp_measure_inv fn wl_result /\ wl_result.ds_inst = FEMPTY /\
-   set (MAP (\bb. bb.bb_label) fn.fn_blocks) SUBSET
-   FDOM wl_result.ds_boundary` by (
+   set (MAP (\bb. bb.bb_label) fn.fn_blocks) SUBSET FDOM wl_result.ds_boundary` by (
     qunabbrev_tac `wl_result` >>
-    irule df_inv_fwd_combined >>
-    simp[dfAnalyzeProofsTheory.df_process_block_inst_unchanged] >>
-    rpt conj_tac
-    (* bounded measure: sccp_measure_inv gives the bound *)
-    >- (qexistsl_tac [`sccp_measure_bound fn`, `sccp_measure fn`] >>
-        rpt conj_tac
-        >- (rpt strip_tac >> irule sccp_measure_bounded >>
-            fs[sccp_measure_inv_def])
-        >> rpt gen_tac >> strip_tac >>
-        irule sccp_measure_monotone >> fs[MEM_APPEND])
-    (* preservation: measure_inv, boundary grows *)
-    >- (rpt gen_tac >> strip_tac >> rpt conj_tac
-        >- (irule sccp_measure_inv_preserved >> simp[])
-        >> simp[df_process_block_def, LET_THM] >>
-        pairarg_tac >> simp[] >> IF_CASES_TAC >> simp[] >>
-        fs[SUBSET_DEF, FDOM_FUPDATE])
-    (* initial state: ds_inst = FEMPTY *)
-    >- (Cases_on `fn_entry_label fn` >> simp[init_df_state_def])
-    (* initial state: boundary FDOM *)
-    >- (Cases_on `fn_entry_label fn` >>
-        simp[init_df_state_boundary_fdom, FDOM_FUPDATE, SUBSET_DEF])
-    (* initial state: sccp_measure_inv *)
-    >> mp_tac (SPEC_ALL sccp_measure_inv_initial) >>
-    Cases_on `fn_entry_label fn` >> simp[]) >>
-  (* Step 2: populate preserves measure_inv *)
+    mp_tac (Q.SPECL [`fn`,`\p. (SND p).ds_inst = FEMPTY`] sccp_worklist_induction) >>
+    impl_tac
+    >- (simp[] >> rpt strip_tac >>
+        `lbl IN FDOM st.ds_boundary` by fs[SUBSET_DEF] >>
+        drule (sccp_worklist_step_eq |> REWRITE_RULE [GSYM AND_IMP_INTRO]) >>
+        disch_then (qspec_then `todo` mp_tac) >>
+        simp[] >> disch_then (qspec_then `fn` SUBST1_TAC) >>
+        IF_CASES_TAC >> simp[df_process_block_inst_unchanged]) >>
+    disch_then (qspec_then `work` mp_tac) >>
+    `(init_df_state sccp_bottom (fn_labels fn)).ds_inst = FEMPTY` by
+      simp[init_df_state_def] >>
+    simp[Abbr `work`, sccp_worklist_initial] >> simp[fn_labels_def]) >>
   qabbrev_tac `result = df_populate_inst Forward sccp_bottom sccp_join
     sccp_transfer_inst sccp_edge_transfer fn
-    (OPTION_MAP (\lbl. (lbl,sccp_bottom)) (fn_entry_label fn))
-    (cfg_analyze fn) fn.fn_blocks (MAP (\bb. bb.bb_label) fn.fn_blocks)
-    wl_result` >>
+    (OPTION_MAP (\lbl. (lbl,sccp_bottom with sl_executable := T)) (fn_entry_label fn))
+    (cfg_analyze fn) fn.fn_blocks (fn_labels fn) wl_result` >>
   simp[sccp_measure_inv_def] >>
   conj_tac
   >- suspend "state_inv"
@@ -1419,7 +1368,7 @@ Proof
 QED
 
 Resume sccp_measure_inv_at_fixpoint[state_inv]:
-  simp[sccp_state_inv_def] >> conj_tac
+  fs[fn_labels_def] >> simp[sccp_state_inv_def] >> conj_tac
   (* boundary part: result.ds_boundary = wl_result.ds_boundary *)
   >- (qunabbrev_tac `result` >> simp[df_populate_inst_boundary] >>
       fs[sccp_measure_inv_def, sccp_state_inv_def])
@@ -1439,7 +1388,7 @@ Resume sccp_measure_inv_at_fixpoint[state_inv]:
     Cases_on `k` >> gvs[] >>
     `(q,r) IN FDOM (df_populate_inst Forward sccp_bottom sccp_join
         sccp_transfer_inst sccp_edge_transfer fn
-        (OPTION_MAP (\lbl. (lbl,sccp_bottom)) (fn_entry_label fn))
+        (OPTION_MAP (\lbl. (lbl,sccp_bottom with sl_executable := T)) (fn_entry_label fn))
         (cfg_analyze fn) fn.fn_blocks
         (MAP (\bb. bb.bb_label) fn.fn_blocks) wl_result).ds_inst` by
       fs[FLOOKUP_DEF] >>
@@ -1467,29 +1416,24 @@ Resume sccp_measure_inv_at_fixpoint[state_inv]:
     (case lookup_block l fn.fn_blocks of NONE => []
      | SOME bb => bb.bb_instructions)
     (df_joined_val Forward sccp_bottom sccp_join sccp_edge_transfer fn
-       (OPTION_MAP (\lbl. (lbl,sccp_bottom)) (fn_entry_label fn))
+       (OPTION_MAP (\lbl. (lbl,sccp_bottom with sl_executable := T)) (fn_entry_label fn))
        (cfg_analyze fn) wl_result l)` >>
   rename1 `df_fold_block _ _ l _ _ = (fv_l, im_l)` >>
   `f l = im_l` by simp[Abbr `f`] >>
   `FLOOKUP im_l k = SOME lat` by fs[] >>
   (* Convert df_joined_val to sccp_joined for sccp_fold_inv *)
   `df_joined_val Forward sccp_bottom sccp_join sccp_edge_transfer fn
-     (OPTION_MAP (\lbl. (lbl,sccp_bottom)) (fn_entry_label fn))
+     (OPTION_MAP (\lbl. (lbl,sccp_bottom with sl_executable := T)) (fn_entry_label fn))
      (cfg_analyze fn) wl_result l = sccp_joined fn wl_result l` by (
-    simp[dfAnalyzeDefsTheory.df_joined_val_def, sccp_joined_def, LET_THM,
-         dfAnalyzeDefsTheory.direction_case_def] >>
-    Cases_on `fn_entry_label fn` >> simp[sccp_edge_transfer_def]) >>
+    simp[sccp_joined_eq]) >>
   fs[] >>
-  drule sccp_fold_inv >>
-  disch_then (qspecl_then [`set (fn_all_assignments fn)`,
-                            `set (fn_labels fn)`] mp_tac) >>
   `sccp_state_inv fn wl_result` by fs[sccp_measure_inv_def] >>
-  simp[sccp_joined_inv] >>
-  (impl_tac >- metis_tac[sccp_transfer_inv]) >>
-  strip_tac >> res_tac >> simp[]
+  drule_then assume_tac sccp_joined_inv >>
+  metis_tac[sccp_fold_inv]
 QED
 
 Resume sccp_measure_inv_at_fixpoint[C3]:
+  fs[fn_labels_def] >>
   (* Goal: ∀lbl v0. FLOOKUP result.ds_inst (lbl,0) = SOME v0 ⇒
        ∀k v. FLOOKUP (SND(df_fold_block ...)) k = SOME v ⇒
              FLOOKUP result.ds_inst k = SOME v
@@ -1527,26 +1471,26 @@ Resume sccp_measure_inv_at_fixpoint[C3]:
   Cases_on `df_fold_block Forward (sccp_transfer_inst fn) lbl
     bb.bb_instructions
     (df_joined_val Forward sccp_bottom sccp_join sccp_edge_transfer fn
-       (OPTION_MAP (\lbl. (lbl,sccp_bottom)) (fn_entry_label fn))
+       (OPTION_MAP (\lbl. (lbl,sccp_bottom with sl_executable := T)) (fn_entry_label fn))
        (cfg_analyze fn) wl_result lbl)` >>
   rename1 `df_fold_block _ _ lbl _ _ = (fv_pop, im_pop)` >>
   `f lbl = im_pop` by simp[Abbr `f`] >>
   (* dfAnalyzeProofsTheory.df_fold_forward_at: FLOOKUP im_pop (lbl,0) = SOME joined_val *)
   `FLOOKUP im_pop (lbl, 0n) = SOME
     (df_joined_val Forward sccp_bottom sccp_join sccp_edge_transfer fn
-       (OPTION_MAP (\lbl. (lbl,sccp_bottom)) (fn_entry_label fn))
+       (OPTION_MAP (\lbl. (lbl,sccp_bottom with sl_executable := T)) (fn_entry_label fn))
        (cfg_analyze fn) wl_result lbl)` by (
     drule df_fold_block_at_zero >> simp[]) >>
   (* From submap: same FLOOKUP in the FOLDL *)
   `FLOOKUP (FOLDL (\acc l. FUNION (f l) acc) FEMPTY
      (MAP (\bb. bb.bb_label) fn.fn_blocks)) (lbl, 0n) = SOME
     (df_joined_val Forward sccp_bottom sccp_join sccp_edge_transfer fn
-       (OPTION_MAP (\lbl. (lbl,sccp_bottom)) (fn_entry_label fn))
+       (OPTION_MAP (\lbl. (lbl,sccp_bottom with sl_executable := T)) (fn_entry_label fn))
        (cfg_analyze fn) wl_result lbl)` by
     metis_tac[SUBMAP_FLOOKUP_EQN] >>
   (* v0 = joined_val *)
   `v0 = df_joined_val Forward sccp_bottom sccp_join sccp_edge_transfer fn
-     (OPTION_MAP (\lbl. (lbl,sccp_bottom)) (fn_entry_label fn))
+     (OPTION_MAP (\lbl. (lbl,sccp_bottom with sl_executable := T)) (fn_entry_label fn))
      (cfg_analyze fn) wl_result lbl` by fs[] >>
   fs[] >>
   (* v0 = joined_val, so the outer fold with v0 IS f(lbl) = im_pop.
@@ -1555,6 +1499,7 @@ Resume sccp_measure_inv_at_fixpoint[C3]:
 QED
 
 Resume sccp_measure_inv_at_fixpoint[C4]:
+  fs[fn_labels_def] >>
   (* Goal: (lbl,j) ∈ FDOM result.ds_inst ⇒ (lbl,0) ∈ FDOM result.ds_inst *)
   rpt gen_tac >> strip_tac >>
   qpat_x_assum `Abbrev (result = _)` (strip_assume_tac o
@@ -1567,6 +1512,7 @@ Resume sccp_measure_inv_at_fixpoint[C4]:
 QED
 
 Resume sccp_measure_inv_at_fixpoint[C5]:
+  fs[fn_labels_def] >>
   (* Goal: (lbl,0) ∈ FDOM result.ds_inst ⇒ lbl ∈ FDOM result.ds_boundary *)
   rpt gen_tac >> strip_tac >>
   (* result.ds_boundary = wl_result.ds_boundary *)
@@ -1593,4 +1539,3 @@ Proof
   imp_res_tac sccp_measure_inv_at_fixpoint >>
   fs[sccp_measure_inv_def]
 QED
-

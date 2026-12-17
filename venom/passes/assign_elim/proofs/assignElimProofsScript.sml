@@ -198,6 +198,7 @@ Proof
       `copy_prop_measure fn`,
       `\lbl. MEM lbl (cfg_analyze fn).cfg_dfs_pre`] >>
     rpt conj_tac
+    >- simp[copy_prop_measure_inv_initial]
     >- (rpt strip_tac >> irule copy_prop_measure_bounded >>
         fs[copy_prop_measure_inv_def])
     >- (rpt strip_tac >> fs[] >>
@@ -207,9 +208,7 @@ Proof
     >- (rpt strip_tac >> fs[] >>
         imp_res_tac cfgHelpersTheory.cfg_dfs_pre_succs_closed >>
         fs[EVERY_MEM])
-    >- simp[EVERY_MEM]
-    >- (mp_tac (SPEC_ALL copy_prop_measure_inv_initial) >>
-        Cases_on `fn_entry_label fn` >> simp[] >> metis_tac[]))
+    >- simp[EVERY_MEM])
   >>
   (* wl_deps_complete *)
   match_mp_tac (SIMP_RULE std_ss [LET_THM]
@@ -338,7 +337,7 @@ Proof
   \\ drule_all cfg_dfs_pre_lookup_block \\ strip_tac
   \\ drule_all inter_fwd \\ strip_tac
   \\ simp[copy_prop_joined_def, copy_prop_edge_transfer_def, LET_THM,
-       dfAnalyzeDefsTheory.df_joined_val_def]
+       dfAnalyzeProofsTheory.df_joined_val_accumulating]
   \\ Cases_on `fn_entry_label fn` \\ gvs[]
 QED
 

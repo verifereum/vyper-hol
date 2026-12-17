@@ -1,5 +1,7 @@
 Theory requestCutConcretizeVisit
 Ancestors
+  o1ContractSimplifyCfgSrcFrame[qualified]
+  decodeStopReach[qualified] decodeAbortDefs[qualified]
   lowerDloadDefs unitTransformDefs
   requestCutConcretizeOperands requestCutReplayProofs requestCutOracleReplay
   concretizePtrPairedPrefix concretizePtrMloadRecovery concretizePtrRequestHistory
@@ -39,6 +41,11 @@ Theorem request_cut_concretize_visit:
   (!rq rqs. record_request rq rqs = rqs ++ [rq]) /\
   ptr_paired_prefix R lp positions lo clip0 C CT
     h a ht at done tokens registry births PT TG saved entries H calls ws /\
+  EVERY (\n. ~decode_stop (EL n h).po_prov (EL n h).po_taint
+                         (EL n h).po_fn (EL n h).po_state) done /\
+  frame_reachable_while (\G tn f inst s. ~decode_stop G tn f s)
+    clip0 C a.po_stack a.po_params a.po_prov a.po_taint a.po_fn a.po_inst a.po_state /\
+  ~decode_stop a.po_prov a.po_taint a.po_fn a.po_state /\
   ctx_pass_stage rpolicy (CFP_Simple VP_ConcretizeMemLoc)
     (o1_walk_view rpolicy 2) C CT /\
   o1_ctx_shape C /\ o1_initial_state_ok clip0 /\ clip0.vs_fmp = clip0.vs_initial_fmp /\
@@ -87,8 +94,17 @@ Proof
        (strip_assume_tac o REWRITE_RULE [MEM]) >> simp[]) >>
   `ptr_use_ok P (fn_pv P a.po_fn) a.po_inst` by
     (fs[fn_ptr_ok_def, EVERY_MEM] >> metis_tac[]) >>
+  `active_inst a.po_fn a.po_inst a.po_state` by
+    (qpat_assum `frame_reachable clip0 C _ _ _ _ _ _ _`
+       (MATCH_ACCEPT_TAC o MATCH_MP o1ContractSimplifyCfgSrcFrameTheory.scfg_frame_reachable_active)) >>
+  `~(pure_decode_opcode a.po_inst.inst_opcode \/
+     MEM a.po_inst.inst_opcode [MLOAD; ILOAD; SHA3; ASSERT])` by
+    (qpat_assum `MEM a.po_inst.inst_opcode [CALL;STATICCALL;DELEGATECALL;CREATE;CREATE2]`
+       (strip_assume_tac o REWRITE_RULE [MEM]) >>
+     simp[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def]) >>
   `taint_ok a.po_fn a.po_taint a.po_inst a.po_state` by
-    (fs[ptr_discipline_def] >> metis_tac[]) >>
+    (drule_all decodeStopReachTheory.frame_reachable_nonwindow_ptr_state_ok >> simp[]) >>
   `EVERY (ptr_nonopaque_operand a.po_fn) a.po_inst.inst_operands` by
     (irule ptr_nonopaque_instruction_operands >> fs[MEM]) >>
   qpat_x_assum `ptr_paired_sample positions a at _`

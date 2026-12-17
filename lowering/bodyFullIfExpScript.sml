@@ -33,6 +33,7 @@ Ancestors
   typedMemoryCopy[qualified] typedCopyCompatibility[qualified]
   assignRelayoutLinkedTyping[qualified] memoryLocalRhsProps[qualified]
   vyperTypeArgFits[qualified] exprSimLayoutTransport[qualified]
+  tuplePlaceLinkedSource[qualified]
 
 val _ = Parse.hide "body";
 
@@ -55,6 +56,11 @@ Theorem ifexp_result_arm_kind[local]:
     (?rtp. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME rtp)) \/
    ~is_word_type t /\ ~is_bytestring_type t /\
    ~same_memory_layout ce (lowered_value_type ce e) t /\
+   post_value_type ce e = lowered_value_type ce e /\
+   type_widens_to (get_tenv cx) (lowered_value_type ce e) t /\
+   (?stv. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME stv) \/
+   expr_type e <> t /\ ~is_word_type t /\ ~is_bytestring_type t /\
+   same_memory_layout ce (lowered_value_type ce e) t /\
    post_value_type ce e = lowered_value_type ce e /\
    type_widens_to (get_tenv cx) (lowered_value_type ce e) t /\
    (?stv. evaluate_type (get_tenv cx) (lowered_value_type ce e) = SOME stv) \/
@@ -130,8 +136,7 @@ Resume ifexp_result_arm_kind[aggregate]:
      drule_all assignRelayoutLinkedTypingTheory.linked_relayout_source_classify >> simp[]) >>
   Cases_on `same_memory_layout ce (lowered_value_type ce e) t` >>
   simp[] >>
-  `expr_type e = t` by metis_tac[ifexp_annotation_guard_covers_lowered_type] >>
-  Cases_on `lowered_value_type ce e = t` >> gvs[]
+  Cases_on `expr_type e = t` >> Cases_on `lowered_value_type ce e = t` >> gvs[]
 QED
 
 Finalise ifexp_result_arm_kind[local]
@@ -147,6 +152,11 @@ Theorem ifexp_expr_full_ok_from_root[local]:
         (?rtp. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME rtp)) \/
        ~is_word_type t /\ ~is_bytestring_type t /\
        ~same_memory_layout cenv (lowered_value_type cenv e) t /\
+       post_value_type cenv e = lowered_value_type cenv e /\
+       type_widens_to (get_tenv cx) (lowered_value_type cenv e) t /\
+       (?stv. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME stv) \/
+       expr_type e <> t /\ ~is_word_type t /\ ~is_bytestring_type t /\
+       same_memory_layout cenv (lowered_value_type cenv e) t /\
        post_value_type cenv e = lowered_value_type cenv e /\
        type_widens_to (get_tenv cx) (lowered_value_type cenv e) t /\
        (?stv. evaluate_type (get_tenv cx) (lowered_value_type cenv e) = SOME stv) \/
@@ -178,7 +188,10 @@ Theorem ifexp_expr_full_ok_from_root[local]:
       expr_vv_sim_full (DF,lo,d,ctx,shadow_ctx,PG,func,shadow_func) cenv cx ty b es1 /\
       (!e gs' raw ee. (e = a \/ e = b) /\
         eval_expr cx e (es1 with gas_obs := gs') = (INL raw,ee) ==>
-        eval_result_typed (env,cx,ee) raw (Type (expr_type e))) /\
+        eval_result_typed (env,cx,ee) raw (Type (expr_type e)) /\
+        (!id entry root_ty. lookup_scopes id ee.scopes = SOME entry /\
+          cenv.ce_var_type id = SOME root_ty ==>
+          evaluate_type (get_tenv cx) root_ty = SOME entry.type)) /\
       !e gs' v' es2.
         (e = a \/ e = b) /\
         bind (eval_expr cx e) (read_result cx) (es1 with gas_obs := gs') = (INL v',es2) ==>
@@ -259,10 +272,16 @@ Resume ifexp_expr_full_ok_from_root[arms]:
   conj_tac >- use_ifexp_child `body_expr_full_ok_mods mods exps cx e2` >>
   conj_tac >- use_ifexp_child `body_expr_full_ok_mods mods exps cx e3` >>
   conj_tac
-  >- (rpt gen_tac >> strip_tac >>
-      irule bodyFullIfExpSourceTypingTheory.ifexp_linked_eval_typed >>
-      goal_assum (drule_at Any) >>
-      simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >> metis_tac[]) >>
+  >- (rpt gen_tac >> disch_then (CONJUNCTS_THEN assume_tac) >>
+      `expr_body_pre_mods mods cenv cx env e (es1 with gas_obs := gs')` by
+        (simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >> metis_tac[]) >>
+      conj_tac >-
+        (drule_all bodyFullIfExpSourceTypingTheory.ifexp_linked_eval_typed >> simp[]) >>
+      drule_all bodySimStmtFactsTheory.expr_body_pre_eval_result_mods >>
+      strip_tac >> rpt strip_tac >>
+      mp_tac (Q.INST [`mods` |-> `mods`, `cenv` |-> `cenv`, `cx` |-> `cx`,
+          `env` |-> `env`, `st` |-> `ee`, `id` |-> `id`, `entry` |-> `entry`,
+          `ty` |-> `root_ty`] tuplePlaceLinkedSourceTheory.tuple_place_linked_entry_type) >> simp[]) >>
   rpt gen_tac >> disch_then (CONJUNCTS_THEN assume_tac) >>
   `expr_body_pre_mods mods cenv cx env e (es1 with gas_obs := gs')` by
     (simp[exprSimAbiDecodeComposeTheory.abi_decode_pre_mods_gas_obs] >> metis_tac[]) >>

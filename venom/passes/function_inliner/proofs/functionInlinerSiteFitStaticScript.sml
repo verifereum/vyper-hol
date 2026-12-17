@@ -52,17 +52,17 @@ QED
 (* A clone's cache id cannot have been paid by either source frame: in the
    active callee the clone id map is injective on ALLOCA ids, and the saved
    caller's ALLOCA ids are disjoint from the clone ids. *)
-Triviality inl_fit_static_unpaid:
-  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
-    n owner U B HP H f fs a suspended sites dyn /\
+Theorem inl_fit_static_unpaid_at:
+  occ_frame_reachable vs C stk PG G tn fn i s n owner U B HP H /\
+  f.if_fn = fn /\ f.if_state = s /\ inl_site_frame_position site f fs a /\
+  (case fs of [] => T | g::_ => ?cf stk'.
+     stk = cf::stk' /\ g.if_fn = cf.cf_fn /\ g.if_state = cf.cf_state) /\
   inl_site_layout C C' id ist ist' site /\ vs.vs_allocas = FEMPTY /\
   MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA /\
   FLOOKUP s.vs_allocas i.inst_id = NONE ==>
   f.if_alloca_id i.inst_id NOTIN inl_paid_allocas (f::fs)
 Proof
   strip_tac >>
-  qhdtm_x_assum `inl_site_boundary` mp_tac >>
-  simp_tac (srw_ss()) [inl_site_boundary_def] >> strip_tac >>
   `i.inst_id NOTIN FDOM s.vs_allocas` by fs[FLOOKUP_DEF] >>
   Cases_on `fs`
   >- fs[inl_site_frame_position_def, inl_paid_allocas_def] >>
@@ -73,7 +73,7 @@ Proof
     fs[inl_site_layout_def, LET_THM] >>
   fs[inl_site_frame_position_def] >>
   simp[inl_paid_allocas_def] >>
-  rpt strip_tac >> gvs[inl_saved_frame_def] >>
+  rpt strip_tac >> gvs[] >>
   Cases_on `f' = f` >> gvs[]
   >- (CCONTR_TAC >> gvs[] >>
       `?b z. FLOOKUP f.if_state.vs_allocas aid = SOME (b,z)` by
@@ -89,6 +89,36 @@ Proof
   drule_all occ_frame_reachable_saved_allocation_syntax >> strip_tac >>
   qpat_x_assum `DISJOINT _ _` mp_tac >>
   simp[DISJOINT_ALT, inl_site_clone_ids_def, PULL_EXISTS] >> metis_tac[]
+QED
+
+Triviality inl_fit_static_unpaid:
+  inl_site_boundary vs C C' lo D site (JointConfig stk PG G tn fn i s oms om hs h)
+    n owner U B HP H f fs a suspended sites dyn /\
+  inl_site_layout C C' id ist ist' site /\ vs.vs_allocas = FEMPTY /\
+  MEM i (fn_insts fn) /\ i.inst_opcode = ALLOCA /\
+  FLOOKUP s.vs_allocas i.inst_id = NONE ==>
+  f.if_alloca_id i.inst_id NOTIN inl_paid_allocas (f::fs)
+Proof
+  simp_tac (srw_ss()) [inl_site_boundary_def] >> strip_tac >>
+  `case fs of [] => T | g::_ => ?cf stk'.
+     stk = cf::stk' /\ g.if_fn = cf.cf_fn /\ g.if_state = cf.cf_state` by
+    (Cases_on `fs` >> gvs[inl_site_frame_position_def,inl_saved_frame_def] >> metis_tac[]) >>
+  drule_all inl_fit_static_unpaid_at >> simp[]
+QED
+
+Theorem inl_fit_static_cache_size:
+  raw_reachable vs C fn i s /\ wf_function fn /\ i.inst_opcode = ALLOCA /\
+  vs.vs_allocas = FEMPTY /\ FLOOKUP s.vs_allocas i.inst_id = SOME (b,z) ==>
+  z = alloca_size i
+Proof
+  strip_tac >>
+  drule_all inl_raw_alloca_cache >>
+  simp[alloca_cache_matches_def] >>
+  disch_then drule >> strip_tac >>
+  `fn_inst_ids_distinct fn` by fs[wf_function_def] >>
+  drule raw_reachable_members >> strip_tac >>
+  `inst = i` by metis_tac[fn_inst_ids_distinct_inj] >>
+  fs[alloca_size_def]
 QED
 
 Theorem inl_fit_static_cache_credit:
@@ -110,14 +140,7 @@ Proof
   drule_all inl_fit_static_unpaid >> strip_tac >>
   `alloca_size a.ia_inst = alloca_size i` by metis_tac[inl_fit_mapped_alloca_size] >>
   simp[] >>
-  rpt strip_tac >>
-  drule_all inl_raw_alloca_cache >>
-  simp[alloca_cache_matches_def] >>
-  disch_then drule >> strip_tac >>
-  `fn_inst_ids_distinct a.ia_fn` by fs[wf_function_def] >>
-  drule raw_reachable_members >> strip_tac >>
-  `inst = a.ia_inst` by metis_tac[fn_inst_ids_distinct_inj] >>
-  fs[alloca_size_def]
+  metis_tac[inl_fit_static_cache_size]
 QED
 
 Theorem inl_fit_static_pending:

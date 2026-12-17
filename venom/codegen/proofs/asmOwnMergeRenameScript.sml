@@ -1,8 +1,8 @@
 (* One global label rename preserves refinement with fixed own-code bytes. *)
 Theory asmOwnMergeRename
 Ancestors
-  asmOwnMergeCodecopy asmOwnMergeStep asmOwnMergeSkip asmOwnMergeRun
-  asmOptMergeJumpdests asmSymOwnCode asmSplice asmSpliceOwn asmSymPcOwn asmSymSem asmOptimizer
+  asmOptOwnPruneUnreachable asmOwnMergeSimulation asmOwnMergeCodecopy asmOwnMergeStep asmOwnMergeSkip asmOwnMergeRun
+  asmOptMergeJumpdests asmSymOwnCode asmSplice asmSpliceOwn asmSymPcOwn asmSymPc asmSymSem asmOptimizer
   asmWf asmSem list rich_list
 
 Theorem rename_refines_own:
@@ -15,19 +15,13 @@ Proof
   disch_tac >>
   qabbrev_tac `P = pre ++ AsmLabel x :: next :: third :: more` >>
   simp[asm_refines_own_def, rename_filter_data] >> strip_tac >>
-  `asm_static_wf (MAP (rename_push_label x y) P)`
-    by (irule rename_static_wf >>
-        qpat_x_assum `next = _ /\ _ \/ _` strip_assume_tac >>
-        simp[Abbr `P`, asm_label_refs_def, MEM_FLAT, MEM_MAP, PULL_EXISTS] >>
-        metis_tac[MEM, MEM_APPEND]) >>
-  pop_assum (fn th => rewrite_tac [th]) >> rpt strip_tac >>
   `asm_labels_unique P` by fs[asm_static_wf_def] >>
-  `INDEX_OF (AsmLabel x) P = SOME (LENGTH pre)`
-    by (`~MEM (AsmLabel x) pre`
-          by (irule asm_labels_unique_append_not_mem >>
-              qexists_tac `AsmLabel x :: next :: third :: more` >>
-              fs[Abbr `P`]) >>
-        simp[Abbr `P`, INDEX_OF_APPEND, INDEX_OF_CONS]) >>
+  mp_tac (Q.INST [`p` |-> `P`] rename_site_facts) >>
+  impl_tac >- simp[Abbr `P`] >>
+  disch_then (CONJUNCTS_THEN2 assume_tac assume_tac) >>
+  `asm_static_wf (MAP (rename_push_label x y) P)`
+    by (irule rename_static_wf >> simp[]) >>
+  pop_assum (fn th => rewrite_tac [th]) >> rpt strip_tac >>
   irule rename_run_own_under >> conj_tac
   >- (rpt gen_tac >> strip_tac >> irule rename_step_own_under >>
       simp[] >> metis_tac[codecopy_rel_own]) >>
@@ -36,7 +30,36 @@ Proof
   rpt strip_tac >>
   irule rename_skip_own >> simp[] >>
   qexistsl_tac [`next`, `pre`, `third :: more`, `x`] >>
-  fs[Abbr `P`]
+  simp[Abbr `P`] >> metis_tac[]
+QED
+
+Theorem own_rename_one:
+  asm_static_wf p /\ MEM (AsmLabel x) p /\ rn_rel x y u v /\ u.sym_base.as_pc < LENGTH p ==>
+  case sym_steps_own p env own 1 u of
+    SymOK t =>
+      (?t'. sym_steps_own (MAP (rename_push_label x y) p) env own 1 v = SymOK t' /\ rn_rel x y t t') \/
+      (INDEX_OF (AsmLabel x) p = SOME t.sym_base.as_pc /\ t.sym_base.as_stack = [] /\
+       !j. INDEX_OF (AsmLabel y) p = SOME j ==>
+         ?t'. sym_steps_own (MAP (rename_push_label x y) p) env own 1 v = SymOK t' /\
+               rn_rel x y (sym_with_pc j t) t')
+  | r => sym_terminal r ==>
+         sym_result_rel r (sym_steps_own (MAP (rename_push_label x y) p) env own 1 v)
+Proof
+  strip_tac >>
+  `~sym_data_label p env x` by metis_tac[asm_static_wf_def, sym_data_label_def] >>
+  `v.sym_base = u.sym_base /\ u.sym_base.as_stack = []` by fs[rn_rel_def] >>
+  `!a b. rn_rel x y a b /\ ~sym_data_label p env x ==>
+       res_rel x y (sym_codecopy_own p env own a) (sym_codecopy_own p env own b)`
+    by metis_tac[codecopy_rel_own] >>
+  drule rename_step_own_under >>
+  disch_then (qspecl_then [`u`, `v`, `EL u.sym_base.as_pc p`] mp_tac) >>
+  simp[sym_steps_own_one, EL_MAP] >>
+  Cases_on `sym_step_own p env own (EL u.sym_base.as_pc p) u` >>
+  simp[res_rel_def, sym_terminal_def, sym_result_rel_def, sym_obs_def, sym_with_pc_def]
+  >- (rename1 `sym_step_own _ _ _ _ _ = SymOK t` >>
+      `t.sym_base.as_stack = []` by (drule_all sym_step_own_base_stack >> simp[]) >>
+      simp[]) >>
+  strip_tac >> simp[sym_result_rel_def, sym_obs_def]
 QED
 
 Theorem rename_prefix_one_step_own[local]:
@@ -56,25 +79,28 @@ Proof
     by (spose_not_then assume_tac >>
         qpat_x_assum `sym_steps_own _ _ _ _ _ = _` mp_tac >>
         Cases_on `n` >- gvs[] >> simp[Once sym_steps_own_def]) >>
-  `~sym_data_label p env x`
-    by metis_tac[asm_static_wf_def, sym_data_label_def] >>
-  `ss'.sym_base = ss.sym_base` by metis_tac[rn_rel_def] >>
-  qpat_x_assum `sym_steps_own _ _ _ _ _ = _` mp_tac >>
+  qpat_x_assum `sym_steps_own _ _ _ n ss = _` mp_tac >>
   simp[sym_steps_own_pos] >>
   Cases_on `sym_step_own p env own (EL ss.sym_base.as_pc p) ss` >> simp[] >>
-  rename1 `sym_step_own p env own _ ss = SymOK t` >> disch_tac >>
-  qexists_tac `t` >> simp[] >> conj_tac
-  >- (irule sym_step_own_base_stack >> metis_tac[rn_rel_def]) >>
-  mp_tac (Q.INST [`p` |-> `p`, `x` |-> `x`, `y` |-> `y`,
-    `env` |-> `env`, `own` |-> `own`] rename_step_own_under) >>
-  (impl_tac >- metis_tac[codecopy_rel_own]) >>
-  disch_then (qspecl_then [`ss`,`ss'`,`EL ss.sym_base.as_pc p`] mp_tac) >>
-  simp[] >> disch_tac >>
-  qpat_x_assum `(?t'. _) \/ _` strip_assume_tac
-  >- (disj1_tac >> qexists_tac `t'` >> rewrite_tac[Once arithmeticTheory.ONE, sym_steps_own_def] >> simp[EL_MAP]) >>
-  disj2_tac >> simp[] >> rpt strip_tac >>
-  first_x_assum drule >> strip_tac >>
-  qexists_tac `t'` >> rewrite_tac[Once arithmeticTheory.ONE, sym_steps_own_def] >> simp[EL_MAP]
+  rename1 `sym_step_own p env own _ ss = SymOK t` >> strip_tac >>
+  drule_all own_rename_one >>
+  disch_then (qspecl_then [`own`, `env`] mp_tac) >>
+  simp[sym_steps_own_one] >> strip_tac >>
+  qexists_tac `t` >> simp[] >>
+  `t.sym_base.as_stack = []`
+    by (irule sym_step_own_base_stack >> metis_tac[rn_rel_def]) >>
+  fs[sym_steps_own_one] >>
+  metis_tac[sym_with_pc_def]
+QED
+
+Theorem rename_trampoline_own_agree:
+  p = pre ++ AsmLabel x :: AsmPushLabel y :: AsmOp "JUMP" :: more /\
+  t.sym_base.as_pc = LENGTH pre ==>
+  !i. i <= 3 ==> sym_steps_own p env own i t = sym_steps p env i t
+Proof
+  rpt strip_tac >> irule sym_steps_own_agree_on_window >>
+  qexists_tac `LENGTH pre` >> simp[] >> qx_gen_tac `j` >> strip_tac >>
+  `j = 0 \/ j = 1 \/ j = 2` by decide_tac >> gvs[EL_APPEND_EQN] >> decide_tac
 QED
 
 Theorem rename_prefix_skip_own[local]:
@@ -115,10 +141,9 @@ Proof
   qpat_x_assum `next = AsmPushLabel y` SUBST_ALL_TAC >>
   qpat_x_assum `third = AsmOp "JUMP"` SUBST_ALL_TAC >>
   `!i. i <= 3 ==> sym_steps_own p env own i t = sym_steps p env i t` by
-    (rpt strip_tac >> irule sym_steps_own_agree_on_window >>
-     qexists_tac `LENGTH pre` >> simp[Abbr `p`] >> rpt strip_tac >>
-     `i' = 0 \/ i' = 1 \/ i' = 2` by decide_tac >>
-     gvs[EL_APPEND_EQN] >> decide_tac) >>
+    (mp_tac (Q.INST [`p` |-> `p`, `pre` |-> `pre`, `x` |-> `x`,
+       `y` |-> `y`, `more` |-> `more`] rename_trampoline_own_agree) >>
+     simp[Abbr `p`]) >>
   Cases_on `n < 3`
   >- (`sym_steps p env n t = SymOK a` by
         (first_x_assum (qspec_then `n` mp_tac) >> simp[]) >>

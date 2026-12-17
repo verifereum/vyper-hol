@@ -68,7 +68,7 @@ Theorem fmp_joined_valid:
   (!l v. entry = SOME (l,v) ==> fmp_stack_valid P v) ==>
   fmp_stack_valid P (fmp_joined entry cfg st lbl)
 Proof
-  strip_tac >> simp[fmp_joined_def, df_joined_val_def] >>
+  strip_tac >> simp[fmp_joined_def, dfAnalyzeProofsTheory.df_joined_val_accumulating] >>
   qmatch_goalsub_abbrev_tac `case vals of [] => NONE | _ => _` >>
   `EVERY (fmp_stack_valid P) vals` by
     (simp[Abbr `vals`, EVERY_MAP, EVERY_MEM, fmp_boundary_valid]) >>

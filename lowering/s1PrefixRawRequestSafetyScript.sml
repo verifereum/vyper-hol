@@ -20,8 +20,9 @@ Proof
   strip_tac >> simp[raw_safe_rq_upto_def] >> conj_tac
   >- (simp[ptr_discipline_rq_upto_def] >> conj_tac
       >- (qexists_tac `P` >> simp[]) >>
-      rpt gen_tac >> strip_tac >> first_x_assum drule_all >> strip_tac >>
-      first_x_assum (qspec_then `0` mp_tac) >> simp[ptr_inst_ok_def]) >>
+      rpt gen_tac >> strip_tac >> drule decodeStopReachTheory.frame_reachable_while_unrestricted >>
+      strip_tac >> first_x_assum drule_all >> strip_tac >>
+      first_x_assum (qspec_then `0` mp_tac) >> simp[ptr_inst_ok_def, ptr_state_ok_def]) >>
   conj_tac
   >- (simp[taint_within_rq_upto_def] >> rpt strip_tac >>
       first_x_assum drule_all >> strip_tac >>
@@ -30,7 +31,8 @@ Proof
   first_x_assum drule_all >> strip_tac >> simp[] >> conj_tac
   >- (simp[raw_mem_ok_def] >> conj_tac
       >- (`dload_headroom_ok ctx fn inst s` by fs[mem_inv_raw_reachable] >>
-          fs[dload_headroom_ok_def] >> decide_tac) >>
+          fs[dload_headroom_ok_def, wordsTheory.dimword_def, venomLayoutTheory.dimindex_256] >>
+          decide_tac) >>
       Cases_on `ctx_has_dalloca ctx`
       >- (first_x_assum (qspec_then `0` mp_tac) >>
           simp[ptr_inst_ok_def, allocas_below_fmp_def]) >>

@@ -1,5 +1,6 @@
 Theory fmpStageFmpStepsRetSource
 Ancestors
+  decodeStopReach decodeAbortDefs
   fmpStageReclaimSound fmpStageOpBase ptrDiscipline list
   fmpRestoreErase livenessDefs venomInst
 
@@ -58,6 +59,13 @@ Proof
   disch_then (qspecl_then [`pre`, `f`, `rest`] mp_tac) >> simp[] >>
   disch_then (qx_choose_then `tn0` strip_assume_tac) >>
   drule_all fmp_stage_frame_sites >> strip_tac >>
+  `frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s)
+      vs C rest f.cf_params f.cf_prov tn0 f.cf_fn f.cf_inst f.cf_state /\
+    ~decode_stop f.cf_prov tn0 f.cf_fn f.cf_state` by
+    (irule decodeStopReachTheory.frame_reachable_while_not_decode_stop >>
+     gvs[MEM, decodeAbortDefsTheory.pure_decode_opcode_def,
+          decodeAbortDefsTheory.operand_only_opcode_def] >>
+     metis_tac[]) >>
   drule_all fmp_stage_frame_facts >> strip_tac >>
   qexists_tac `tn0` >> simp[] >> metis_tac[]
 QED

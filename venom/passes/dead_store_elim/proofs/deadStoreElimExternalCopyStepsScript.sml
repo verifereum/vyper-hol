@@ -108,29 +108,30 @@ Proof
 QED
 
 Theorem dse_local_agrees_external_copy_deleted_step:
-  inst.inst_opcode IN {CALLDATACOPY; CODECOPY; DLOADBYTES} /\
-  inst.inst_outputs = [] /\
-  dse_local_agrees AddrSp_Memory P s t /\
-  dse_pending_at cfg bp AddrSp_Memory fn bb s.vs_inst_idx P s /\
-  get_instruction bb s.vs_inst_idx = SOME inst /\
-  bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
-  ml_is_fixed (bp_get_write_location bp inst AddrSp_Memory) /\
-  (bp_get_write_location bp inst AddrSp_Memory).ml_size <> SOME 0 /\
-  dse_suffix_dead cfg FEMPTY bp (bp_get_write_location bp inst AddrSp_Memory)
-    AddrSp_Memory fn bb (SUC s.vs_inst_idx) /\
-  step_inst fuel ctx inst s = OK s1 ==>
-  ?P1. dse_local_agrees AddrSp_Memory P1
-      (s1 with vs_inst_idx := SUC s.vs_inst_idx)
-      (t with vs_inst_idx := SUC t.vs_inst_idx) /\
-    dse_pending_at cfg bp AddrSp_Memory fn bb (SUC s.vs_inst_idx) P1 s1
+  !dfg.
+    inst.inst_opcode IN {CALLDATACOPY; CODECOPY; DLOADBYTES} /\
+    inst.inst_outputs = [] /\
+    dse_local_agrees AddrSp_Memory P s t /\
+    dse_pending_at cfg bp AddrSp_Memory fn bb s.vs_inst_idx P s /\
+    get_instruction bb s.vs_inst_idx = SOME inst /\
+    bp_ptr_sound bp s /\ bp_accesses_in_own_alloca bp inst s /\
+    ml_is_fixed (bp_get_write_location dfg bp inst AddrSp_Memory) /\
+    (bp_get_write_location dfg bp inst AddrSp_Memory).ml_size <> SOME 0 /\
+    dse_suffix_dead cfg FEMPTY bp (bp_get_write_location dfg bp inst AddrSp_Memory)
+      AddrSp_Memory fn bb (SUC s.vs_inst_idx) /\
+    step_inst fuel ctx inst s = OK s1 ==>
+    ?P1. dse_local_agrees AddrSp_Memory P1
+        (s1 with vs_inst_idx := SUC s.vs_inst_idx)
+        (t with vs_inst_idx := SUC t.vs_inst_idx) /\
+      dse_pending_at cfg bp AddrSp_Memory fn bb (SUC s.vs_inst_idx) P1 s1
 Proof
-  disch_then (map_every assume_tac o CONJUNCTS) >>
+  gen_tac >> disch_then (map_every assume_tac o CONJUNCTS) >>
   `EL s.vs_inst_idx bb.bb_instructions = inst` by
     fs[get_instruction_def, AllCaseEqs()] >>
   drule_all dse_external_copy_ok_shape >> strip_tac >>
   `s.vs_inst_idx = t.vs_inst_idx` by
     fs[dse_local_agrees_def, dse_operational_agrees_def] >>
-  qexists_tac `(bp_get_write_location bp inst AddrSp_Memory,(w2n a,LENGTH bytes))::
+  qexists_tac `(bp_get_write_location dfg bp inst AddrSp_Memory,(w2n a,LENGTH bytes))::
     FILTER (\(loc,(b,m)). ~(w2n a <= b /\ b+m <= w2n a+LENGTH bytes)) P` >>
   conj_tac
   >- (qpat_x_assum `s1 = _` SUBST1_TAC >>

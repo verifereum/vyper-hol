@@ -1,5 +1,6 @@
 Theory concretizePtrForwardingTaintHistory
 Ancestors
+  ptrSafeRun[qualified]
   concretizePtrForwardingTaint concretizePtrCoverageStaticMem
   concretizePtrChronologicalHistory concretizePtrChronologicalDemand
   frameAllocationOwnership frameHistoryCfg frameReachableAssignAlias
@@ -183,7 +184,7 @@ Proof
   `MEM after.po_fn C.ctx_functions /\ MEM before.po_fn C.ctx_functions /\
    MEM before.po_inst (fn_insts before.po_fn)` by
     (fs[ptr_observation_reachable_def] >>
-     metis_tac[frame_reachable_functions_member,ptr_frame_operand_instructions]) >>
+     metis_tac[ptrSafeRunTheory.frame_reachable_functions_member,ptr_frame_operand_instructions]) >>
   `wf_function before.po_fn /\ wf_function after.po_fn` by
     (qpat_assum `EVERY wf_function C.ctx_functions`
        (mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
@@ -291,7 +292,7 @@ Proof
   `frame_reachable vs C opener.po_stack opener.po_params opener.po_prov
       opener.po_taint opener.po_fn opener.po_inst opener.po_state` by metis_tac[] >>
   `MEM a.po_fn C.ctx_functions` by
-    metis_tac[frame_reachable_functions_member] >>
+    metis_tac[ptrSafeRunTheory.frame_reachable_functions_member] >>
   `wf_function a.po_fn` by
     (qpat_assum `EVERY wf_function C.ctx_functions`
        (mp_tac o REWRITE_RULE [EVERY_MEM]) >> simp[]) >>
@@ -382,7 +383,7 @@ Proof
   drule ptr_chrono_history_reachable >> simp[EVERY_MEM] >> strip_tac >>
   `ptr_observation_reachable vs C opener` by simp[] >>
   `MEM a.po_fn C.ctx_functions` by
-    (fs[ptr_observation_reachable_def] >> metis_tac[frame_reachable_functions_member]) >>
+    (fs[ptr_observation_reachable_def] >> metis_tac[ptrSafeRunTheory.frame_reachable_functions_member]) >>
   `wf_function a.po_fn` by
     (qpat_assum `EVERY wf_function C.ctx_functions` (mp_tac o REWRITE_RULE [EVERY_MEM]) >>
      simp[]) >>

@@ -22,77 +22,84 @@ QED
 (* Only these selected spaces are mutated by the public pass. Calls have
    unconditional undefined reads in key spaces, but not in Memory. *)
 Theorem dse_key_barrier_read_location:
-  inst.inst_opcode IN {CALL; STATICCALL; DELEGATECALL; INVOKE; CREATE;
-    CREATE2; RETURN; STOP; SINK; SELFDESTRUCT; RET; DRET; RETFMP} /\
-  sp IN {AddrSp_Storage; AddrSp_Transient} ==>
-  bp_get_read_location bp inst sp = ml_undefined
+  !dfg.
+    inst.inst_opcode IN {CALL; STATICCALL; DELEGATECALL; INVOKE; CREATE;
+      CREATE2; RETURN; STOP; SINK; SELFDESTRUCT; RET; DRET; RETFMP} /\
+    sp IN {AddrSp_Storage; AddrSp_Transient} ==>
+    bp_get_read_location dfg bp inst sp = ml_undefined
 Proof
-  simp[] >> strip_tac >>
+  gen_tac >> simp[] >> strip_tac >>
   simp[bp_get_read_location_def]
 QED
 
 Theorem dse_memory_barrier_read_location:
-  inst.inst_opcode IN {ILOAD; INVOKE; RET; DRET; RETFMP; MEMTOP} ==>
-  bp_get_read_location bp inst AddrSp_Memory = ml_undefined
+  !dfg.
+    inst.inst_opcode IN {ILOAD; INVOKE; RET; DRET; RETFMP; MEMTOP} ==>
+    bp_get_read_location dfg bp inst AddrSp_Memory = ml_undefined
 Proof
-  simp[] >> strip_tac >>
+  gen_tac >> simp[] >> strip_tac >>
   simp[bp_get_read_location_def, is_raw_fmp_opcode_def, read_effects_def,
        mem_read_ops_def]
 QED
 
 Theorem dse_raw_frame_read_location:
-  inst.inst_opcode IN {GETFMP; SETFMP; DALLOCA} ==>
-  bp_get_read_location bp inst sp = ml_empty
+  !dfg.
+    inst.inst_opcode IN {GETFMP; SETFMP; DALLOCA} ==>
+    bp_get_read_location dfg bp inst sp = ml_empty
 Proof
-  simp[] >> strip_tac >> Cases_on `sp` >>
+  gen_tac >> simp[] >> strip_tac >> Cases_on `sp` >>
   simp[bp_get_read_location_def, is_raw_fmp_opcode_def,
        read_effects_def, empty_effects_def]
 QED
 
 Theorem dse_precise_memory_read_location:
-  inst.inst_opcode IN {CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
-    RETURN; REVERT; SHA3; LOG} ==>
-  bp_get_read_location bp inst AddrSp_Memory =
-    case mem_read_ops inst of
-      NONE => ml_undefined
-    | SOME ops => bp_segment_from_ops bp ops
+  !dfg.
+    inst.inst_opcode IN {CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2;
+      RETURN; REVERT; SHA3; LOG} ==>
+    bp_get_read_location dfg bp inst AddrSp_Memory =
+      case mem_read_ops inst of
+        NONE => ml_undefined
+      | SOME ops => bp_segment_from_ops dfg bp ops
 Proof
-  simp[] >> strip_tac >>
+  gen_tac >> simp[] >> strip_tac >>
   simp[bp_get_read_location_def, is_raw_fmp_opcode_def, read_effects_def,
        all_effects_def]
 QED
 
 Theorem dse_residual_empty_read_location:
-  inst.inst_opcode IN {GETFMP; SETFMP; DALLOCA; JMP; JNZ; DJMP; STOP;
-    SINK; INVALID; SELFDESTRUCT; ASSERT; ASSERT_UNREACHABLE; PHI;
-    BALANCE; SELFBALANCE; EXTCODESIZE; EXTCODEHASH; ISTORE} ==>
-  bp_get_read_location bp inst AddrSp_Memory = ml_empty
+  !dfg.
+    inst.inst_opcode IN {GETFMP; SETFMP; DALLOCA; JMP; JNZ; DJMP; STOP;
+      SINK; INVALID; SELFDESTRUCT; ASSERT; ASSERT_UNREACHABLE; PHI;
+      BALANCE; SELFBALANCE; EXTCODESIZE; EXTCODEHASH; ISTORE} ==>
+    bp_get_read_location dfg bp inst AddrSp_Memory = ml_empty
 Proof
-  simp[] >> strip_tac >>
+  gen_tac >> simp[] >> strip_tac >>
   simp[bp_get_read_location_def, is_raw_fmp_opcode_def,
        read_effects_def, empty_effects_def]
 QED
 
 Theorem dse_residual_key_read_location:
-  inst.inst_opcode IN {GETFMP; SETFMP; DALLOCA; JMP; JNZ; DJMP; REVERT;
-    INVALID; ASSERT; ASSERT_UNREACHABLE; PHI; BALANCE; SELFBALANCE;
-    EXTCODESIZE; EXTCODEHASH; MEMTOP; SHA3; LOG; ILOAD; ISTORE} /\
-  sp IN {AddrSp_Storage; AddrSp_Transient} ==>
-  bp_get_read_location bp inst sp = ml_empty
+  !dfg.
+    inst.inst_opcode IN {GETFMP; SETFMP; DALLOCA; JMP; JNZ; DJMP; REVERT;
+      INVALID; ASSERT; ASSERT_UNREACHABLE; PHI; BALANCE; SELFBALANCE;
+      EXTCODESIZE; EXTCODEHASH; MEMTOP; SHA3; LOG; ILOAD; ISTORE} /\
+    sp IN {AddrSp_Storage; AddrSp_Transient} ==>
+    bp_get_read_location dfg bp inst sp = ml_empty
 Proof
-  simp[] >> strip_tac >> simp[bp_get_read_location_def]
+  gen_tac >> simp[] >> strip_tac >> simp[bp_get_read_location_def]
 QED
 
 Theorem dse_residual_other_read_location:
-  inst.inst_opcode IN {GETFMP; SETFMP; DALLOCA; JMP; JNZ; DJMP; RET;
-    RETFMP; DRET; STOP; SINK; RETURN; REVERT; INVALID; SELFDESTRUCT;
-    ASSERT; ASSERT_UNREACHABLE; PHI; BALANCE; SELFBALANCE; EXTCODESIZE;
-    EXTCODEHASH; MEMTOP; SHA3; LOG; ILOAD; ISTORE; INVOKE;
-    CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2} /\
-  sp NOTIN {AddrSp_Memory; AddrSp_Storage; AddrSp_Transient} ==>
-  bp_get_read_location bp inst sp = ml_empty
+  !dfg.
+    inst.inst_opcode IN {GETFMP; SETFMP; DALLOCA; JMP; JNZ; DJMP; RET;
+      RETFMP; DRET; STOP; SINK; RETURN; REVERT; INVALID; SELFDESTRUCT;
+      ASSERT; ASSERT_UNREACHABLE; PHI; BALANCE; SELFBALANCE; EXTCODESIZE;
+      EXTCODEHASH; MEMTOP; SHA3; LOG; ILOAD; ISTORE; INVOKE;
+      CALL; STATICCALL; DELEGATECALL; CREATE; CREATE2} /\
+    sp NOTIN {AddrSp_Memory; AddrSp_Storage; AddrSp_Transient} ==>
+    bp_get_read_location dfg bp inst sp = ml_empty
 Proof
-  simp[] >> strip_tac >> Cases_on `sp` >>
+  gen_tac >> simp[] >> strip_tac >> Cases_on `sp` >>
   gvs[bp_get_read_location_def]
 QED
 

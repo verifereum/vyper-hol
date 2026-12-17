@@ -6,6 +6,7 @@ Ancestors
   pointerConfinedDefs pointerConfinedProps contextCodegenRel
   ctxLookupAgreeHelpers contextCodegenRelProps venomExecProofs
   finite_map list words dfgAnalysisProps passSharedDefs execEquivParamBase
+  decodeStopReach
 
 Theorem m2v_call_free_reachable[local]:
   !vs ctx stk PG G tn current inst s.
@@ -494,9 +495,12 @@ Proof
       `ctx_has_dalloca ctx` by
         (drule venomInstTheory.lookup_function_MEM >>
          simp[ctx_has_dalloca_def, EXISTS_MEM] >> metis_tac[]) >>
-      simp[] >> qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
-      simp[ptr_discipline_def] >> strip_tac >>
-      first_x_assum drule >> simp[allocas_below_fmp_def])
+      `~MEM inst.inst_opcode [MLOAD; ILOAD; SHA3] /\
+       ~pure_decode_opcode inst.inst_opcode /\ inst.inst_opcode <> ASSERT` by
+        fs[decodeAbortDefsTheory.pure_decode_opcode_def,
+           decodeAbortDefsTheory.operand_only_opcode_def] >>
+      drule_all_then strip_assume_tac frame_reachable_while_not_decode_stop >>
+      fs[ptr_discipline_def, allocas_below_fmp_def] >> metis_tac[])
   >- (`MEM inst (fn_insts current)` by
         (gvs[active_inst_def] >> metis_tac[MEM_fn_insts, EL_MEM]) >>
       `inst.inst_opcode <> INVOKE` by gvs[EVERY_MEM] >>
@@ -564,10 +568,12 @@ Theorem m2v_reachable_access_safe[local]:
   EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
   wf_function fn /\ fn_inst_wf fn /\ o1_initial_state_ok vs /\
   ptr_discipline vs.vs_alloca_next ctx vs /\ alloca_bridge fn s /\
-  frame_reachable vs ctx [] [] G tn fn inst s ==>
-  (~in_revert_forward fn s ==> m2v_access_safe fn inst s)
+  frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs ctx [] [] G tn fn inst s ==>
+  (~in_revert_forward fn s /\ ~decode_stop G tn fn s ==> m2v_access_safe fn inst s)
 Proof
   strip_tac >>
+  `frame_reachable vs ctx [] [] G tn fn inst s` by
+    metis_tac[frame_reachable_while_unrestricted] >>
   drule m2v_call_free_origins >> simp[] >> strip_tac >>
   drule m2v_call_free_alloca_inv >> simp[] >> strip_tac >>
   drule m2v_call_free_reachable >> simp[] >> strip_tac >>
@@ -576,6 +582,7 @@ Proof
   qpat_x_assum `ptr_discipline _ _ _` mp_tac >>
   simp[ptr_discipline_def] >> strip_tac >>
   first_x_assum drule >> strip_tac >> strip_tac >>
+  gvs[ptr_state_ok_def] >>
   irule m2v_origins_access_safe >> simp[] >>
   qexistsl [`G`, `ctx`, `vs.vs_alloca_next`] >> simp[]
 QED
@@ -594,12 +601,14 @@ Theorem m2v_reachable_memory_safety:
     raw_unit_memory_ok ctx vs /\
     m2v_fresh_names_disjoint fn /\
     EVERY (\i. i.inst_opcode <> INVOKE) (fn_insts fn) /\
-    frame_reachable vs ctx [] [] G tn fn inst s ==>
+    frame_reachable_while (\G tn fn inst s. ~decode_stop G tn fn s) vs ctx [] [] G tn fn inst s ==>
     alloca_inv s /\ alloca_bridge fn s /\ m2v_fresh_undef fn s /\
     s.vs_alloca_next < dimword (:256) /\
-    (~in_revert_forward fn s ==> m2v_access_safe fn inst s)
+    (~in_revert_forward fn s /\ ~decode_stop G tn fn s ==> m2v_access_safe fn inst s)
 Proof
   rpt strip_tac >>
+  `frame_reachable vs ctx [] [] G tn fn inst s` by
+    metis_tac[frame_reachable_while_unrestricted] >>
   drule m2v_call_free_alloca_inv >> simp[] >> strip_tac >>
   drule m2v_call_free_bridge_fresh >> simp[] >> strip_tac >>
   drule_all m2v_reachable_raw_bound >> strip_tac >>

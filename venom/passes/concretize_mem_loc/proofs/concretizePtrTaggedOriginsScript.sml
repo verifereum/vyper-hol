@@ -310,3 +310,19 @@ Theorem ptr_source_params_fresh_saved:
 Proof
   metis_tac[ptr_source_params_fresh_invariant]
 QED
+
+Theorem ptr_source_tag_current_allocation_origin:
+  ptr_source_ownership vs C h a tokens registry births PT TG saved /\
+  fn_inst_wf a.po_fn /\ FLOOKUP TG v = SOME (HD tokens,aid) ==>
+  v IN pointer_derived_vars a.po_fn (ptr_bp_alloc_roots a.po_fn aid)
+Proof
+  strip_tac >>
+  `!idx. idx < LENGTH PT ==> EL idx PT <> SOME (HD tokens,aid)` by
+    (rpt strip_tac >>
+     `MEM (SOME (HD tokens,aid)) PT` by metis_tac[MEM_EL] >>
+     drule_all ptr_source_params_fresh_current >> simp[]) >>
+  irule (INST_TYPE [alpha |-> ``:num``] ptr_tag_roots_local_wf) >>
+  conj_tac >- simp[] >>
+  qexistsl [`PT`,`TG`,`HD tokens`] >> simp[] >>
+  metis_tac[ptr_source_tag_roots_current]
+QED

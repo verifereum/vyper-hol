@@ -9,21 +9,21 @@ Libs
 Theorem ld_return_concrete_packages_static:
   (!fuel ctx inst s z. step_inst fuel ctx inst s = z /\
     ((?t. z = OK t) \/ (?ret t. z = IntRet ret t)) ==>
-    ^ld_probe_S ^ld_covered_ambient_static ^ld_probe_point ^ld_probe_terminal
+    ^ld_probe_S ^ld_covered_ambient_static ^ld_stopped_probe_point ^ld_probe_terminal
       fuel ctx inst s z) /\
   (!fuel ctx bb s z. run_block_non_phis fuel ctx bb s = z /\
     ((?t. z = OK t) \/ (?ret t. z = IntRet ret t)) ==>
-    ^ld_probe_E ^ld_covered_ambient_static ^ld_probe_point ^ld_probe_terminal
+    ^ld_probe_E ^ld_covered_ambient_static ^ld_stopped_probe_point ^ld_probe_terminal
       fuel ctx bb s z) /\
   (!fuel ctx fn s z. run_blocks fuel ctx fn s = z /\
     ((?t. z = OK t) \/ (?ret t. z = IntRet ret t)) ==>
-    ^ld_probe_R ^ld_covered_ambient_static ^ld_probe_point ^ld_probe_terminal
+    ^ld_probe_R ^ld_covered_ambient_static ^ld_stopped_probe_point ^ld_probe_terminal
       fuel ctx fn s z)
 Proof
   match_mp_tac (CONV_RULE
     (RATOR_CONV (RATOR_CONV BETA_CONV) THENC
      RATOR_CONV BETA_CONV THENC BETA_CONV)
-    (ISPECL [``^ld_covered_ambient_static``, ``^ld_probe_point``, ``^ld_probe_terminal``]
+    (ISPECL [``^ld_covered_ambient_static``, ``^ld_stopped_probe_point``, ``^ld_probe_terminal``]
       ld_return_package_induction)) >>
   conj_tac
   >- (rpt gen_tac >> disch_tac >>
@@ -69,15 +69,15 @@ QED
 Theorem ld_return_concrete_packages:
   (!fuel ctx inst s z. step_inst fuel ctx inst s = z /\
     ((?t. z = OK t) \/ (?ret t. z = IntRet ret t)) ==>
-    ^ld_probe_S ^ld_covered_ambient ^ld_probe_point ^ld_probe_terminal
+    ^ld_probe_S ^ld_covered_ambient ^ld_stopped_probe_point ^ld_probe_terminal
       fuel ctx inst s z) /\
   (!fuel ctx bb s z. run_block_non_phis fuel ctx bb s = z /\
     ((?t. z = OK t) \/ (?ret t. z = IntRet ret t)) ==>
-    ^ld_probe_E ^ld_covered_ambient ^ld_probe_point ^ld_probe_terminal
+    ^ld_probe_E ^ld_covered_ambient ^ld_stopped_probe_point ^ld_probe_terminal
       fuel ctx bb s z) /\
   (!fuel ctx fn s z. run_blocks fuel ctx fn s = z /\
     ((?t. z = OK t) \/ (?ret t. z = IntRet ret t)) ==>
-    ^ld_probe_R ^ld_covered_ambient ^ld_probe_point ^ld_probe_terminal
+    ^ld_probe_R ^ld_covered_ambient ^ld_stopped_probe_point ^ld_probe_terminal
       fuel ctx fn s z)
 Proof
   rpt conj_tac >> rpt gen_tac >>
