@@ -4,7 +4,7 @@ Ancestors
   abiDecoderRecursiveLoopLayout abiDecoderLoopEmit abiDecoderLoopCode abiDecoderContract
   abiMalformedNavigation abiDecodePtrMemberFrame abiDecoderExecution
   abiEncoderWindowSequence decoderNavigationPtr decoderMemberPrefixPtr
-  decoderArraySetupPtr decoderGhostFramePtr typedCopyOriginPtrBase
+  decoderArraySetupPtr decoderGhostFramePtr typedCopyOriginPtrBase reasonCopySourcePtr
   fragGasOriginPtrLoop
   venomState venomInst venomExecSemantics fragExec compileEnv emitHelperProps
   bodyPtrDefs ptrDiscipline exprLoweringProps loweringStateRelDefs
@@ -128,23 +128,20 @@ Proof
 QED
 
 Theorem malformed_finite_header_body_joint:
-  compile_abi_decode_dyn_loop (Var dst) pos MLOAD (Lit 0w) hi di asz msz
+  compile_abi_decode_dyn_loop (Var dst) (Var source) MLOAD (Lit 0w) hi di asz msz
     (Var slotvar) initial_count ls = ((),en) /\ fn_has_code ls en func /\
   ~s.vs_halted /\ s.vs_current_bb = fresh_label_output "dec_dyn_hdr" ls.cs_next_label /\
   s.vs_inst_idx = 0 /\ allocas_from lo s /\ (ctx_has_dalloca ctx ==> allocas_below_fmp s) /\
-  abi_decode_ptr_window G tn s source (n2w B) L /\
+  abi_decode_ptr_window G tn s source (n2w (B+p)) (L-p) /\
   mem_bytes_at B L s.vs_memory = xs /\ p + 32 <= L /\
   B + L < dimword(:256) /\ B + L <= s.vs_alloca_next /\
   n = abi_head_word (DROP p xs) /\ j < n /\
   lookup_var slotvar s = SOME slot /\ ptr_covers G tn slotvar s 32 /\
   w2n slot + 32 <= s.vs_alloca_next /\ mload (w2n slot) s = n2w j /\
   (!i. w2n slot <= i /\ i < w2n slot + 32 ==> i NOTIN tn.t_mem) /\
-  eval_operand pos s = SOME (n2w (B+p)) /\ op_taint tn pos = {} /\
-  (?q b sz. pos = Var q /\ FLOOKUP G source = SOME (b,sz) /\
-    FLOOKUP G q = SOME (b,sz)) /\
   ptr_covers G tn dst s cap /\
   not_fresh_at ls slotvar /\ not_fresh_at ls source /\ not_fresh_at ls dst /\
-  (!x. pos = Var x \/ hi = Var x ==> not_fresh_at ls x) /\
+  (!x. hi = Var x ==> not_fresh_at ls x) /\
   ls.cs_next_var + 4 <= ceiling.cs_next_var /\ fresh_vars_wrt ceiling s ==>
   ?b Gb tb.
     b = jump_to (fresh_label_output "dec_dyn_body" (ls.cs_next_label + 1))
@@ -160,7 +157,7 @@ Theorem malformed_finite_header_body_joint:
     (!x. not_fresh_at ls x ==> lookup_var x b = lookup_var x s /\
       FLOOKUP Gb x = FLOOKUP G x /\ op_taint tb (Var x) = op_taint tn (Var x)) /\
     lookup_var slotvar b = SOME slot /\ mload (w2n slot) b = n2w j /\
-    ptr_covers Gb tb slotvar b 32 /\ abi_decode_ptr_window Gb tb b source (n2w B) L /\
+    ptr_covers Gb tb slotvar b 32 /\ abi_decode_ptr_window Gb tb b source (n2w (B+p)) (L-p) /\
     ptr_covers Gb tb dst b cap /\
     !D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG) (s,G,tn) [] (OK b,Gb,tb)
 Proof
@@ -206,37 +203,18 @@ Resume malformed_finite_header_body_joint[loads]:
   rename1 `op_prov G1 idx = NONE` >> rename1 `op_taint tn1 idx = {}` >>
   qabbrev_tac `ix = STRING #"%" (toString a.cs_next_var)` >>
   qabbrev_tac `s1 = update_var ix (mload (w2n slot) s) s with vs_inst_idx := LENGTH a1.cs_current_insts` >>
-  `lookup_var source s = SOME (n2w B) /\ ptr_covers G tn source s L` by
+  `lookup_var source s = SOME (n2w (B+p)) /\ ptr_covers G tn source s (L-p)` by
     fs[abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def] >>
   `!x. not_fresh_at a x ==> lookup_var x s1 = lookup_var x s` by
     (rpt strip_tac >>
      `x <> ix` by (simp[Abbr `ix`] >> fs[not_fresh_at_def]) >>
      simp[Abbr `s1`, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
   `not_fresh_at a source` by fs[not_fresh_at_def] >>
-  `!x. pos = Var x ==> not_fresh_at a x` by fs[not_fresh_at_def] >>
-  qpat_x_assum `?q b sz. pos = Var q /\ _`
-    (qx_choosel_then [`q`,`ib`,`isz`] (map_every assume_tac o CONJUNCTS)) >>
-  `not_fresh_at a q` by metis_tac[] >>
-  `lookup_var q s1 = SOME (n2w (B+p)) /\ FLOOKUP G1 q = SOME (ib,isz)` by
-    (qpat_assum `pos = Var q` (fn th =>
-       qpat_assum `eval_operand pos s = SOME (n2w (B+p))`
-         (assume_tac o REWRITE_RULE [th, eval_operand_def])) >>
-     qpat_assum `!x. not_fresh_at a x ==> lookup_var x s1 = _`
-       (qspec_then `q` mp_tac) >>
-     qpat_assum `!x. not_fresh_at a x ==> FLOOKUP G1 x = _ /\ _`
-       (qspec_then `q` mp_tac) >>
-     simp[]) >>
-  `ib <= B /\ B+L <= ib+isz` by
-    (qpat_assum `ptr_covers G tn source s L` mp_tac >>
-     qpat_assum `lookup_var source s = SOME (n2w B)` mp_tac >>
-     qpat_assum `FLOOKUP G source = SOME (ib,isz)` mp_tac >>
-     qpat_assum `B < dimword (:256)` mp_tac >>
-     POP_ASSUM_LIST (K all_tac) >>
-     simp[ptr_covers_def] >> rpt strip_tac >> gvs[w2n_n2w,LESS_MOD]) >>
-  `ptr_covers G1 tn1 q s1 32` by
-    (qpat_assum `pos = Var q` (fn th =>
-       qpat_assum `op_taint tn pos = {}` (assume_tac o REWRITE_RULE [th])) >>
-     simp[ptr_covers_def] >> decide_tac) >>
+  `lookup_var source s1 = SOME (n2w (B+p))` by simp[] >>
+  `ptr_covers G1 tn1 source s1 (L-p)` by
+    (irule ptr_covers_frame >> qexistsl [`G`, `s`, `tn`] >> simp[]) >>
+  `ptr_covers G1 tn1 source s1 32` by
+    (irule ptr_covers_mono >> qexists_tac `L-p` >> simp[] >> decide_tac) >>
   `~s1.vs_halted /\ s1.vs_current_bb = a1.cs_current_bb /\
    s1.vs_inst_idx = LENGTH a1.cs_current_insts /\ allocas_from lo s1` by
     (conj_tac >- simp[Abbr `s1`,update_var_def] >>
@@ -253,15 +231,13 @@ Resume malformed_finite_header_body_joint[loads]:
     (simp[Abbr `s1`,update_var_def] >> decide_tac) >>
   `!i. w2n (n2w (B+p):bytes32) <= i /\ i < w2n (n2w (B+p):bytes32) + 32 ==>
     i NOTIN tn1.t_mem` by
-    (qpat_assum `abi_decode_ptr_window G tn s source _ L`
+    (qpat_assum `abi_decode_ptr_window G tn s source _ (L-p)`
        (mp_tac o REWRITE_RULE[abiDecodePtrMemberFrameTheory.abi_decode_ptr_window_def]) >>
-     `w2n (n2w B:bytes32) = B` by simp[w2n_n2w,LESS_MOD] >>
      pure_asm_rewrite_tac[] >> rpt strip_tac >>
-     qpat_assum `!k. B <= k /\ k < B + L ==> k NOTIN tn.t_mem`
+     qpat_assum `!k. B+p <= k /\ k < B+p+(L-p) ==> k NOTIN tn.t_mem`
        (qspec_then `i` mp_tac) >> (impl_tac >- decide_tac) >> simp[]) >>
   `a1.cs_next_var = a.cs_next_var + 1 /\ a3.cs_next_var = a1.cs_next_var + 1` by metis_tac[emitted_insts_emit_op] >>
   qpat_x_assum `emit_op MLOAD [Var slotvar] a = _` kall_tac >>
-  `emit_op MLOAD [Var q] a1 = (cnt,a3)` by metis_tac[] >>
   drule_all finite_header_load >> disch_then (qspec_then `PG` strip_assume_tac) >>
   rename1 `op_prov G3 cnt = NONE` >> rename1 `op_taint tn3 cnt = {}` >>
   qabbrev_tac `cv = STRING #"%" (toString a1.cs_next_var)` >>
@@ -323,7 +299,7 @@ Resume malformed_finite_header_body_joint[loads]:
   `tn4.t_mem = tn.t_mem` by simp[] >>
   `ptr_covers G4 tn4 slotvar b 32 /\ ptr_covers G4 tn4 dst b cap` by
     (conj_tac >> irule ptr_covers_frame >> qexistsl_tac [`G`,`s`,`tn`] >> simp[]) >>
-  `abi_decode_ptr_window G4 tn4 b source (n2w B) L` by
+  `abi_decode_ptr_window G4 tn4 b source (n2w (B+p)) (L-p)` by
     (irule abi_decode_ptr_window_frame >> qexistsl_tac [`G`,`s`,`tn`] >> simp[]) >>
   `fresh_vars_wrt ceiling b` by
     (simp[abi_decode_position_header_state_def, abi_decode_position_header_delta_def,
