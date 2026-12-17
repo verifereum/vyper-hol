@@ -82,6 +82,7 @@ Theorem subscript_nocopy_bind_full:
       ~s.vs_halted /\ ~it.vs_halted /\
       s.vs_current_bb = sm.cs_current_bb /\ s.vs_inst_idx = LENGTH sm.cs_current_insts /\
       it.vs_current_bb = st2.cs_current_bb /\ it.vs_inst_idx = LENGTH st2.cs_current_insts /\
+      ghost_sites_placed ctx G0 s0 /\
       alloca_history func s /\ alloca_history func it /\
       s0.vs_alloca_next <= s.vs_alloca_next /\ s.vs_alloca_next <= it.vs_alloca_next /\
       vv_store_bound cx (post_value_type cenv e1) (lowered_value_type cenv e1) mid raw bvv s /\
@@ -113,6 +114,7 @@ Theorem subscript_nocopy_bind_full:
               ptr_buf_ok cenv e1 op G1 s) /\
       (!t p. bvv = LocatedValue t p /\ p.ptr_location = LocMemory ==>
              ptr_buf_ok cenv e1 p.ptr_operand G1 s) /\
+      ghost_sites_placed ctx G1 s /\ ghost_sites_placed ctx Gi it /\
       ghost_kept_at lo cenv es sa G0 tn0 s0 G1 tn1 /\
       ctor_immutable_kept lo (vyperSubscriptOverlap$expr_accesses cenv.ce_modules e1)
         cenv cx s0 tn0 s tn1 /\
@@ -140,6 +142,7 @@ Theorem subscript_nocopy_bind_full:
             (lowered_value_type cenv (Subscript ann e1 e2)) ee tv (LocatedValue ann (mk_ptr dst loc)) t /\
           t.vs_current_bb = sb.cs_current_bb /\
           t.vs_inst_idx = LENGTH sb.cs_current_insts /\
+          ghost_sites_placed ctx G t /\
           alloca_history func t /\
           (ctx_has_dalloca ctx ==> allocas_below_fmp t) /\
           s0.vs_alloca_next <= t.vs_alloca_next /\
