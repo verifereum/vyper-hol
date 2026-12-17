@@ -1,10 +1,14 @@
-(* A dynamic-array count is loaded only after its ABI head is readable. *)
+(* The bounded dynamic-array count load and its decode-stop route. *)
 Theory abiDecodeRejectArrayCountLoad
 Ancestors
   abiMalformedRecursiveInterface abiMalformedNavigation abiDecoderReentry
   abiDecoderBytesBound abiDecodePtrMemberFrame exprSimAccounts stateRelProj
   allocaSiteResource fragGasOriginPtr loweringStateRelDefs ptrDiscipline
-  venomState abiDecoderContract words arithmetic list
+  venomState abiDecoderContract abiDecoderDynarrayMemoryPrefix
+  abiDecoderDynarrayBound abiDecoderGuards abiDecoderGuard abiDecoderRange
+  ptrSafeRun decodeAbortDefs decodeStopReach decodeAbortBlock fragGasOrigin fragExec
+  venomExecSemantics venomInst compileEnv
+  emitHelper emitHelperProps finite_map words arithmetic list rich_list
 
 (* These closed premises are discharged by the corresponding local cuts in
    FirstFailure. Keeping them as premises avoids importing the consumer. *)
@@ -165,4 +169,274 @@ Proof
    op_prov HG head = NONE /\ op_taint th head = {} /\
    op_prov HG hi = NONE /\ op_taint th hi = {}` by metis_tac[] >>
   simp[] >> rpt gen_tac >> metis_tac[gas_origin_ptr_path_append, APPEND_NIL]
+QED
+
+val dynarray_load_check_code = ``[
+  mk_inst load_id MLOAD [Var src] [count_var];
+  mk_inst clamp_id GT [Var count_var; Lit (n2w max_count)] [over];
+  mk_inst len_ok_id ISZERO [Var over] [len_ok];
+  mk_inst len_assert_id ASSERT [Var len_ok] [];
+  mk_inst data_id MUL [Var count_var; Lit (n2w stride)] [payload];
+  mk_inst avail_id ADD [Var payload; Lit 32w] [avail];
+  mk_inst end_id ADD [Var src; Var avail] [endp];
+  mk_inst past_id GT [Var endp; Var hi] [past];
+  mk_inst end_ok_id ISZERO [Var past] [end_ok];
+  mk_inst end_assert_id ASSERT [Var end_ok] []]``
+
+Theorem abi_decode_dynarray_absolute_prefix_code[local]:
+  abi_decode_dynarray_memory_prefix (Var src) (Lit 0w) (Var hi)
+    max_count stride sa = (addr,sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) ==>
+  ?load_id clamp_id len_ok_id len_assert_id data_id avail_id end_id past_id
+       end_ok_id end_assert_id count_var over len_ok payload avail endp past end_ok.
+    addr = Var src /\
+    sb.cs_current_bb = sa.cs_current_bb /\
+    sb.cs_current_insts = sa.cs_current_insts ++ ^dynarray_load_check_code /\
+    ALL_DISTINCT [src; count_var; over; len_ok; payload; avail; endp; past; end_ok] /\
+    ALL_DISTINCT [hi; count_var; over; len_ok; payload; avail; endp; past; end_ok]
+Proof
+  strip_tac >>
+  qpat_x_assum `abi_decode_dynarray_memory_prefix _ _ _ _ _ _ = _` mp_tac >>
+  simp_tac (srw_ss()) [abi_decode_dynarray_memory_prefix_trace,
+    compile_abi_dec_addr_zero, abi_decode_dynarray_memory_end_guard_eq,
+    abi_decode_dynarray_end_guard_def, abi_decode_dynarray_end_def,
+    abi_decode_count_guard_def, abi_decode_le_guard_def, comp_bind_def,
+    comp_ignore_bind_def, comp_return_def, emit_op_def, emit_void_def,
+    fresh_var_def, fresh_id_def, emit_def] >>
+  strip_tac >> gvs[] >>
+  map_every (fn n => qexists_tac `sa.cs_next_id + ^(numSyntax.term_of_int n)`)
+    [0,1,2,3,4,5,6,7,8,9] >>
+  map_every (fn n => qexists_tac
+    `STRING #"%" (toString (sa.cs_next_var + ^(numSyntax.term_of_int n)))`)
+    [0,1,2,3,4,5,6,7] >>
+  qpat_x_assum `abi_decoder_operand_live _ (Var src)` mp_tac >>
+  qpat_x_assum `abi_decoder_operand_live _ (Var hi)` mp_tac >>
+  simp[abiDecoderReentryTheory.abi_decoder_operand_live_def,
+       abiDecoderReentryTheory.abi_decoder_older_vars_def,
+       ALL_DISTINCT, ASCIInumbersTheory.toString_inj]
+QED
+
+Theorem abi_decode_dynarray_read_window_anchored[local]:
+  insts = pre ++ ^dynarray_load_check_code ++ rest /\
+  ALL_DISTINCT [src; count_var; over; len_ok; payload; avail; endp; past; end_ok] /\
+  ALL_DISTINCT [hi; count_var; over; len_ok; payload; avail; endp; past; end_ok] /\
+  anchored_before insts (LENGTH pre) (LENGTH pre+7) hi ==>
+  read_window_anchored insts (LENGTH pre) (LENGTH pre+9)
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `anchored_before insts (LENGTH pre) (LENGTH pre+6) src` by
+    (irule (cj 1 anchored_before_rules) >>
+     qexistsl_tac [`LENGTH pre`, `LENGTH pre`] >>
+     qpat_x_assum `insts = _` SUBST_ALL_TAC >>
+     simp[relationTheory.RTC_REFL, EL_APPEND_EQN, mk_inst_def] >>
+     disch_then (qx_choose_then `i` (map_every assume_tac o CONJUNCTS) o
+       REWRITE_RULE [writes_between_def]) >>
+     fs[MIN_DEF, MAX_DEF] >>
+     `i = LENGTH pre \/ i = LENGTH pre+1 \/ i = LENGTH pre+2 \/
+       i = LENGTH pre+3 \/ i = LENGTH pre+4 \/ i = LENGTH pre+5` by decide_tac >>
+     gvs[EL_APPEND_EQN, mk_inst_def]) >>
+  qpat_x_assum `insts = _` SUBST_ALL_TAC >>
+  simp[read_window_anchored_def, EL_APPEND_EQN, mk_inst_def] >>
+  qx_gen_tac `p` >> strip_tac >>
+  `p = LENGTH pre+1 \/ p = LENGTH pre+2 \/ p = LENGTH pre+3 \/
+    p = LENGTH pre+4 \/ p = LENGTH pre+5 \/ p = LENGTH pre+6 \/
+    p = LENGTH pre+7 \/ p = LENGTH pre+8 \/ p = LENGTH pre+9` by decide_tac >>
+  gvs[EL_APPEND_EQN, mk_inst_def, pure_decode_opcode_def, operand_only_opcode_def] >>
+  rpt strip_tac >> gvs[] >>
+  disj1_tac >>
+  FIRST [qexists_tac `LENGTH pre` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
+         qexists_tac `LENGTH pre+1` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
+         qexists_tac `LENGTH pre+2` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
+         qexists_tac `LENGTH pre+4` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
+         qexists_tac `LENGTH pre+5` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
+         qexists_tac `LENGTH pre+6` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
+         qexists_tac `LENGTH pre+7` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC,
+         qexists_tac `LENGTH pre+8` >> simp[EL_APPEND_EQN, mk_inst_def] >> NO_TAC]
+QED
+
+Theorem abi_decode_dynarray_read_short_check[local]:
+  ALL_DISTINCT [src; count_var; over; len_ok; payload; avail; endp; past; end_ok] /\
+  ALL_DISTINCT [hi; count_var; over; len_ok; payload; avail; endp; past; end_ok] /\
+  lookup_var src t = SOME (n2w p) /\ lookup_var hi t = SOME (n2w h) /\
+  lookup_var count_var t = SOME len /\
+  h < p+32 /\ h < dimword (:256) /\ max_count < dimword (:256) /\
+  p+32+max_count*stride < dimword (:256) ==>
+  pure_decode_run (TL ^dynarray_load_check_code) t
+Proof
+  simp[ALL_DISTINCT, lookup_var_def] >> strip_tac >> gvs[] >>
+  Cases_on `w2n len <= max_count` >-
+    (`w2n len * stride <= max_count * stride` by simp[LE_MULT_RCANCEL] >>
+     `p + (w2n len * stride + 32) < dimword (:256)` by decide_tac >>
+     `w2n (n2w p + (len * n2w stride + 32w):bytes32) > h` by
+       (`len * n2w stride = (n2w (w2n len * stride):bytes32)` by
+          metis_tac[word_mul_n2w, n2w_w2n] >>
+        simp[word_add_n2w, w2n_n2w, LESS_MOD] >> decide_tac) >>
+     RULE_ASSUM_TAC (CONV_RULE (TRY_CONV (RAND_CONV SYM_CONV))) >>
+     rpt (CHANGED_TAC (asm_simp_tac (srw_ss())
+       [Once pure_decode_run_def, decode_fault_at_def, pure_decode_opcode_def,
+        operand_only_opcode_def, mk_inst_def, step_inst_base_opcode_eqs,
+        exec_pure1_def, exec_pure2_def, eval_operand_def, lookup_var_def,
+        update_var_def, FLOOKUP_UPDATE, FUPDATE_LIST_THM, bool_to_word_def])) >>
+     gvs[FLOOKUP_UPDATE, AllCaseEqs()]) >>
+  `w2n len > max_count` by decide_tac >>
+  RULE_ASSUM_TAC (CONV_RULE (TRY_CONV (RAND_CONV SYM_CONV))) >>
+  rpt (CHANGED_TAC (asm_simp_tac (srw_ss())
+    [Once pure_decode_run_def, decode_fault_at_def, pure_decode_opcode_def,
+     operand_only_opcode_def, mk_inst_def, step_inst_base_opcode_eqs,
+     exec_pure1_def, exec_pure2_def, eval_operand_def, lookup_var_def,
+     update_var_def, FLOOKUP_UPDATE, FUPDATE_LIST_THM, bool_to_word_def]))
+QED
+
+Theorem abi_decode_dynarray_short_head_stop[local]:
+  lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\
+  (!blk. MEM blk func.fn_blocks /\ blk.bb_label = s.vs_current_bb ==> blk = bb) /\
+  bb.bb_instructions = pre ++ ^dynarray_load_check_code ++ rest /\
+  s.vs_inst_idx = LENGTH pre /\
+  ALL_DISTINCT [src; count_var; over; len_ok; payload; avail; endp; past; end_ok] /\
+  ALL_DISTINCT [hi; count_var; over; len_ok; payload; avail; endp; past; end_ok] /\
+  anchored_before bb.bb_instructions (LENGTH pre) (LENGTH pre+7) hi /\
+  FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\ 0 < cap /\
+  src_off <= cap /\ hi_off <= cap /\ b+cap < 2 ** 254 /\
+  max_count < dimword (:256) /\ max_count*stride < 2 ** 254 /\ hi_off < src_off+32 /\
+  lookup_var src s = SOME (n2w (b+src_off)) /\
+  lookup_var hi s = SOME (n2w (b+hi_off)) /\
+  ~retpc_var func src /\ ~retpc_var func hi /\
+  op_taint tn (Var src) = {} /\ op_taint tn (Var hi) = {} ==>
+  decode_stop G tn func s
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  `read_window_anchored bb.bb_instructions (LENGTH pre) (LENGTH pre+9)` by
+    metis_tac[abi_decode_dynarray_read_window_anchored] >>
+  `LENGTH pre < LENGTH bb.bb_instructions /\
+    EL (LENGTH pre) bb.bb_instructions = mk_inst load_id MLOAD [Var src] [count_var]` by
+    simp[EL_APPEND_EQN] >>
+  `TAKE 9 (DROP (SUC (LENGTH pre)) bb.bb_instructions) = TL ^dynarray_load_check_code` by
+    (qpat_assum `bb.bb_instructions = _` SUBST1_TAC >>
+     PURE_ONCE_REWRITE_TAC [rich_listTheory.DROP_SUC] >>
+     PURE_REWRITE_TAC [GSYM APPEND_ASSOC, DROP_LENGTH_APPEND] >>
+     simp[]) >>
+  `!t p h. h < p+32 /\ h < dimword (:256) /\ max_count < dimword (:256) /\
+  p+32+max_count*stride < dimword (:256) /\
+       lookup_var src t = SOME (n2w p) /\ lookup_var hi t = SOME (n2w h) ==>
+      ?u. step_inst_base (mk_inst load_id MLOAD [Var src] [count_var]) t = OK u /\
+        !v. pure_decode_run (TL ^dynarray_load_check_code)
+         (update_var count_var v u with vs_inst_idx := SUC t.vs_inst_idx)` by
+    (rpt strip_tac >>
+     qexists_tac `update_var count_var (mload (w2n (n2w p : bytes32)) t) t` >>
+     conj_tac >-
+       simp[step_inst_base_opcode_eqs, mk_inst_def, exec_read1_def, eval_operand_def] >>
+     gen_tac >> irule abi_decode_dynarray_read_short_check >>
+     asm_rewrite_tac [] >> conj_tac >-
+       (qexists_tac `v` >> simp[lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+     qexistsl_tac [`h`, `p`] >>
+     fs[ALL_DISTINCT, lookup_var_def, update_var_def, FLOOKUP_UPDATE]) >>
+  `b+hi_off < dimword (:256) /\ b+src_off+32+max_count*stride < dimword (:256)` by
+    (fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+  `?u. step_inst_base (mk_inst load_id MLOAD [Var src] [count_var]) s = OK u /\
+       !v. pure_decode_run (TL ^dynarray_load_check_code)
+         (update_var count_var v u with vs_inst_idx := SUC s.vs_inst_idx)` by
+    (first_x_assum (qspecl_then [`s`, `b+src_off`, `b+hi_off`] mp_tac) >> simp[]) >>
+  qpat_x_assum `bb.bb_instructions = _` kall_tac >>
+  simp_tac bool_ss [decode_stop_def, in_decode_abort_prefix_def,
+    decode_abort_prefix_at_def, decode_prefix_reloc_ok_def] >>
+  asm_simp_tac (srw_ss()) [mk_inst_def] >>
+  conj_tac >-
+    (qexistsl_tac [`LENGTH pre+9`, `u`] >> fs[mk_inst_def] >>
+     gen_tac >> qpat_x_assum `!v. pure_decode_run _ _` (qspec_then `v` mp_tac) >>
+     simp[]) >>
+  map_every qx_gen_tac [`reloc`, `t`] >> strip_tac >>
+
+  `reloc src = reloc hi` by
+    (qpat_assum `!u v b sz. _ ==> reloc u = reloc v`
+       (qspecl_then [`src`, `hi`, `b`, `cap`] mp_tac) >> simp[]) >>
+  `reloc hi+cap < 2 ** 254` by
+    (qpat_assum `!v b sz. FLOOKUP G v = SOME (b,sz) ==> _ /\ _`
+       (qspecl_then [`hi`, `b`, `cap`] mp_tac) >>
+     impl_tac >- first_assum ACCEPT_TAC >>
+     disch_then (mp_tac o CONJUNCT2) >>
+     qpat_assum `b + cap < _` mp_tac >>
+     simp_tac (srw_ss()) [] >> decide_tac) >>
+  `reloc hi+hi_off < dimword (:256) /\
+    reloc hi+src_off+32+max_count*stride < dimword (:256)` by
+    (fs[dimword_def, venomLayoutTheory.dimindex_256] >> decide_tac) >>
+  `lookup_var src t = SOME (n2w (reloc hi+src_off)) /\
+    lookup_var hi t = SOME (n2w (reloc hi+hi_off))` by
+    (qpat_assum `!v. ~retpc_var func v /\ _ ==> _` (fn th =>
+       map_every (fn nm => mp_tac (Q.SPEC nm th)) [`src`, `hi`]) >>
+     asm_simp_tac (srw_ss()) [reloc_var_val_def] >>
+     PURE_REWRITE_TAC [GSYM word_add_n2w, GSYM WORD_ADD_ASSOC,
+       WORD_ADD_SUB_SYM, WORD_SUB_REFL, WORD_ADD_0] >> simp[WORD_ADD_COMM]) >>
+  qpat_assum `!t p h. _ ==> _`
+    (qspecl_then [`t`, `reloc hi+src_off`, `reloc hi+hi_off`] mp_tac) >>
+  (impl_tac >- simp[]) >>
+  disch_then (qx_choose_then `moved` strip_assume_tac) >>
+  qexistsl_tac [`LENGTH pre+9`, `moved`] >>
+  fs[mk_inst_def]
+QED
+
+
+Theorem malformed_dynarray_short_head_outcome:
+  abi_decode_dynarray_memory_prefix (Var src) (Lit 0w) (Var hi)
+    max_count stride sa = (addr,sb) /\
+  abi_decoder_operand_live sa.cs_next_var (Var src) /\
+  abi_decoder_operand_live sa.cs_next_var (Var hi) /\ fn_has_code sa sb func /\
+  s.vs_current_bb = sa.cs_current_bb /\ s.vs_inst_idx = LENGTH sa.cs_current_insts /\
+  (!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb ==>
+    (!blk. MEM blk func.fn_blocks /\ blk.bb_label = s.vs_current_bb ==> blk = bb) /\
+    anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) hi) /\
+  FLOOKUP G src = SOME (b,cap) /\ FLOOKUP G hi = SOME (b,cap) /\ 0 < cap /\
+  src_off <= cap /\ hi_off <= cap /\ b+cap < 2 ** 254 /\
+  max_count < dimword (:256) /\ max_count*stride < 2 ** 254 /\ hi_off < src_off+32 /\
+  lookup_var src s = SOME (n2w (b+src_off)) /\
+  lookup_var hi s = SOME (n2w (b+hi_off)) /\
+  ~retpc_var func src /\ ~retpc_var func hi /\
+  op_taint tn (Var src) = {} /\ op_taint tn (Var hi) = {} /\
+  ~s.vs_halted /\ allocas_from lo s /\
+  (ctx_has_dalloca ctx ==> allocas_below_fmp s) ==>
+  decode_stop G tn func s /\
+  ?post H z.
+    post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
+    post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables /\
+    (!D explicit. gas_origin_ptr_path (D,lo,explicit,ctx,func,PG)
+       (s,G,tn) [] (Abort Revert_abort post,H,z))
+Proof
+  disch_then (map_every assume_tac o CONJUNCTS) >>
+  drule_all abi_decode_dynarray_absolute_prefix_code >>
+  disch_then (qx_choosel_then
+    [`load_id`, `clamp_id`, `len_ok_id`, `len_assert_id`, `data_id`, `avail_id`,
+     `end_id`, `past_id`, `end_ok_id`, `end_assert_id`, `count_var`, `over`, `len_ok`,
+     `payload`, `avail`, `endp`, `past`, `end_ok`]
+    (map_every assume_tac o CONJUNCTS)) >>
+  qpat_x_assum `fn_has_code sa sb func`
+    (mp_tac o CONJUNCT2 o REWRITE_RULE [fn_has_code_def]) >>
+  asm_rewrite_tac [IS_PREFIX_APPEND] >>
+  disch_then (qx_choose_then `bb` (CONJUNCTS_THEN2 assume_tac
+    (qx_choose_then `suffix` assume_tac))) >>
+  `bb.bb_instructions = sa.cs_current_insts ++ ^dynarray_load_check_code ++ suffix` by
+    simp[APPEND_ASSOC] >>
+  `lookup_block s.vs_current_bb func.fn_blocks = SOME bb` by simp[] >>
+  qpat_x_assum `!bb. lookup_block _ _ = SOME bb ==> _`
+    (drule_then (map_every assume_tac o CONJUNCTS)) >>
+  `anchored_before bb.bb_instructions (LENGTH sa.cs_current_insts)
+     (LENGTH sa.cs_current_insts+7) hi` by
+    (qpat_assum `s.vs_inst_idx = _` (fn idx =>
+       qpat_assum `anchored_before bb.bb_instructions _ _ hi`
+         (ACCEPT_TAC o REWRITE_RULE [idx]))) >>
+  `decode_stop G tn func s` by (drule_all abi_decode_dynarray_short_head_stop >> simp[]) >>
+  conj_tac >- first_assum ACCEPT_TAC >>
+  drule_all decode_stop_at_block >> strip_tac >>
+  mp_tac (Q.INST [`tb` |-> `bb`, `fuel` |-> `0`]
+    decode_abort_prefix_block_replay) >> simp[] >>
+  disch_then (qx_choose_then `post` strip_assume_tac) >>
+  drule_all decode_abort_prefix_gas_path >> strip_tac >>
+  Cases_on `ghost_run 0 ctx func PG G tn s` >>
+  rename1 `ghost_run 0 ctx func PG G tn s = (H,z)` >>
+  `post.vs_accounts = s.vs_accounts /\ post.vs_transient = s.vs_transient /\
+   post.vs_call_ctx = s.vs_call_ctx /\ post.vs_immutables = s.vs_immutables` by
+    (qpat_assum `post = revert_state _` (once_rewrite_tac o single) >>
+     simp[revert_state_def, set_returndata_def]) >>
+  qexistsl_tac [`post`,`H`,`z`] >> simp[] >>
+  rpt gen_tac >> irule (cj 4 gas_origin_ptr_path_rules) >> simp[run_from_def] >>
+  qexists_tac `0` >> simp[]
 QED
