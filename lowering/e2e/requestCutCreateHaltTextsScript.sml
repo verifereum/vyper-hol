@@ -17,6 +17,7 @@ Ancestors
   deepInstSim venomRunBounded codegenRequestPrefix jointRequestCut asmSem
   asmOptMergeJumpdests dftGasInvFlexibleTrace dftRunRel
   decodeReadProtected createSizeExit dftFinitePacket dftGasFromListTraceDefs
+  o1PipelineCorrect
 
 (* Draft statement texts for the request-cut chain under the CREATE effects
    row. Nothing here is a theorem: each text is checked to be a proposition
@@ -1488,3 +1489,83 @@ val () = if List.all (fn c => is_const (fst (strip_comb c)))
                ``lowered_mem_fact eom C fn inst t``,
                ``dftGasFromListTraceDefs$trace_blocks [] 0 N C f e``]
          then () else raise Fail "a named relation is not a constant";
+
+(* ===== Round 19: the kept pipeline theorem and the merged bounded theorem =====
+   One pipeline theorem with three cases: simulation with the lowered
+   invariant, the static prefix as today (without ctx_abort_rq), and the
+   halting-create excuse on the real state.  The static-only label
+   hypothesis is asked only of a static frame. *)
+val pipeline_excuse_case_text = ``
+  (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
+     mem_inv (\ctx fn inst s. create_halt_exempt (lowered_mem_fact eom ctx) fn s \/
+                              lowered_mem_fact eom ctx fn inst s)
+       out.po_unit.cu_context vs_out) /\
+  !n. terminates (run_context n unit.cu_context vs_in) ==>
+    ?u. run_context n unit.cu_context vs_in = Abort ExHalt_abort u /\
+        (oversized_create_abort unit.cu_context (Abort ExHalt_abort u) \/
+         u.vs_outcomes = [] /\ ~u.vs_call_ctx.cc_static /\
+         ?fn bb inst. MEM fn unit.cu_context.ctx_functions /\
+           lookup_block u.vs_current_bb fn.fn_blocks = SOME bb /\
+           get_instruction bb u.vs_inst_idx = SOME inst /\
+           MEM inst.inst_opcode [CREATE; CREATE2])``;
+
+val pipeline_hyps_text = ``
+  o1_source_unit_ok unit /\
+  unit_entry_no_params unit /\
+  unit_defs_reach_uses unit /\ unit_fmp_unsealed unit /\
+  o1_initial_state_ok vs_out /\ vs_out.vs_fmp = vs_out.vs_initial_fmp /\
+  code_layout_valid vs_out /\
+  (vs_out.vs_call_ctx.cc_static ==>
+     !fn inst. MEM fn unit.cu_context.ctx_functions /\ MEM inst (fn_insts fn) ==>
+       ~MEM (Label "runtime_begin") inst.inst_operands) /\
+  reserved_intervals_wf unit.cu_context.ctx_global_reserved /\
+  EVERY (\fn. fn.fn_eom = NONE) unit.cu_context.ctx_functions /\
+  fixed_region_reserved lo unit.cu_context /\ dead_wf D /\
+  fmp_variant_room (SOME fmp) out.po_unit.cu_context vs_out``;
+
+val source_facts_text = ``
+  raw_unit_memory_ok unit.cu_context vs_in /\
+  ptr_discipline lo unit.cu_context vs_in /\
+  taint_within D unit.cu_context vs_in /\
+  mem_inv dload_offset_ok unit.cu_context vs_in /\
+  mem_inv dload_headroom_ok unit.cu_context vs_in``;
+
+val kept_pipeline_correct_text = ``
+  !D lo rpolicy unit out vs_out fmp.
+    o1_pipeline rpolicy unit = SOME out /\ ^pipeline_hyps_text ==>
+    ?vs_in. raw_variant fmp vs_in vs_out /\
+      (^source_facts_text ==>
+       ctx_sim D unit.cu_context out.po_unit.cu_context vs_in vs_out /\
+       (o1_lowered_inv out.po_unit.cu_context vs_out \/
+        (?eom. max_live_eom out.po_unit.cu_context = SOME eom /\
+           mem_inv (\ctx fn inst s. in_static_abort_prefix fn s \/
+                     lowered_mem_fact eom ctx fn inst s) out.po_unit.cu_context vs_out) /\
+        !fuel. terminates (run_context fuel unit.cu_context vs_in) ==>
+               ?u. run_context fuel unit.cu_context vs_in = Abort ExHalt_abort u) \/
+       ^pipeline_excuse_case_text)``;
+
+val merged_run_bounded_text = ``
+  !lo rpolicy unit out cp fuel.
+    o1_pipeline rpolicy unit = SOME out /\
+    generate_context_plan out.po_unit.cu_context = SOME cp ==>
+    ?fuel' M. !D vs_out fmp.
+      ^pipeline_hyps_text /\
+      vs_out.vs_initial_fmp = n2w cp.cp_initial_fmp /\
+      (!vs_in. raw_variant fmp vs_in vs_out ==>
+         ^source_facts_text /\
+         terminates (run_context fuel unit.cu_context vs_in)) ==>
+      venom_run_bounded fuel' M out.po_unit.cu_context vs_out \/
+      ?vs_in. raw_variant fmp vs_in vs_out /\ ^pipeline_excuse_case_text``;
+
+val () = List.app (uncurry print_text)
+  [("kept pipeline theorem, three cases", kept_pipeline_correct_text),
+   ("merged bounded theorem", merged_run_bounded_text)];
+val () = if List.all (fn c => is_const (fst (strip_comb c)))
+              [``o1_pipeline rpolicy unit``, ``o1_lowered_inv C vs``,
+               ``ctx_sim D C C' vs vs'``, ``venom_run_bounded f M C vs``,
+               ``create_halt_exempt M fn s``, ``oversized_create_abort C r``,
+               ``in_static_abort_prefix fn s``]
+         then () else raise Fail "a named relation is not a constant";
+val () = if null (free_vars kept_pipeline_correct_text) andalso
+            null (free_vars merged_run_bounded_text)
+         then () else raise Fail "a closed text has a free variable";
