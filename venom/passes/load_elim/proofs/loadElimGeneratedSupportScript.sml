@@ -14,8 +14,7 @@ Theorem le_analyze_entry_supported:
 Proof
   strip_tac >> drule_all le_analyze_entry_join >>
   disch_then (qspec_then `ctx` SUBST1_TAC) >>
-  irule le_boundary_joined_supported >>
-  metis_tac[le_analyze_boundary_supported]
+  simp[le_analyze_input_supported]
 QED
 
 Theorem le_analyze_point_supported:
@@ -28,12 +27,8 @@ Theorem le_analyze_point_supported:
     (df_at NONE (load_analyze ctx fn) lbl n)
 Proof
   strip_tac >>
-  `is_fixpoint (df_process_block Forward NONE load_join load_transfer
-    load_edge_transfer ctx (OPTION_MAP (\l. (l,SOME FEMPTY)) (fn_entry_label fn))
-    (cfg_analyze fn) fn.fn_blocks) (cfg_analyze fn).cfg_dfs_pre
-    (load_analyze ctx fn)` by
-    metis_tac[le_load_analyze_fixpoint, le_solver_process_def] >>
-  drule_all le_analyze_prefix_fold >> disch_then SUBST1_TAC >>
+  drule_all (Q.SPEC `n` le_analyze_prefix_fold) >>
+  disch_then (qspec_then `ctx` SUBST1_TAC) >>
   irule le_transfer_fold_supported >> conj_tac
   >- (simp[EVERY_MEM] >> rpt strip_tac >>
       `MEM i bb.bb_instructions` by metis_tac[MEM_TAKE] >>
