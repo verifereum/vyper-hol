@@ -114,14 +114,14 @@ Theorem malformed_dynarray_prefix_or_bulk_joint:
   abi_malformed_destination func cenv es.scopes dstid d
     (type_memory_bytes ce (ArrayT ty (Dynamic cap))) s /\
   FLOOKUP s.vs_allocas live = SOME (B,sz) /\
-  FLOOKUP G src = SOME (B,sz) /\ FLOOKUP G hi = SOME (B,sz) /\ 0 < sz /\
+  FLOOKUP G src = SOME (site,site_sz) /\ FLOOKUP G hi = SOME (site,site_sz) /\
+  0 < site_sz /\ site+site_sz < 2 ** 254 /\
   p <= L /\ L <= sz /\ mem_bytes_at B L s.vs_memory = xs /\
   abi_decoder_operand_live st.cs_next_var (Var src) /\
   abi_decoder_operand_live st.cs_next_var (Var hi) /\
   ALL_DISTINCT (fn_labels func) /\ retpc_shape_ok func /\
-  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM src i.inst_outputs) /\
-  (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM hi i.inst_outputs) /\
-  (!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb ==>
+  ~retpc_var func src /\ ~retpc_var func hi /\
+  (!bb. lookup_block s.vs_current_bb func.fn_blocks = SOME bb /\ p+32 > L ==>
      anchored_before bb.bb_instructions s.vs_inst_idx (s.vs_inst_idx+7) hi) /\
   ~s.vs_halted /\ s.vs_current_bb = st.cs_current_bb /\
   s.vs_inst_idx = LENGTH st.cs_current_insts /\
@@ -166,19 +166,26 @@ Proof
   qabbrev_tac `n = w2n (mload (B+p) s)` >>
   `n = w2n (mload (B+p) s) /\ B+L <= s.vs_alloca_next` by
     (simp[Abbr `n`] >> decide_tac) >>
-  `!v. (?i. MEM i (fn_insts func) /\ i.inst_opcode = ADD /\ MEM v i.inst_outputs) ==>
-       ~retpc_var func v` by
-    (gen_tac >> strip_tac >> strip_tac >>
-     qpat_assum `retpc_shape_ok func`
-       (mp_tac o Q.SPECL [`i`,`v`] o cj 3 o REWRITE_RULE [retpc_shape_ok_def]) >>
-     simp[]) >>
-  `~retpc_var func src /\ ~retpc_var func hi` by
-    (conj_tac >> first_x_assum irule >> metis_tac[]) >>
-  drule_all malformed_dynarray_head_load_outcome >>
-  disch_then (qspec_then `PG`
-    (DISJ_CASES_THEN2 (fn th => disj1_tac >> ACCEPT_TAC th) STRIP_ASSUME_TAC)) >>
+  `site <= B+p /\ B+L <= site+site_sz` by
+    (qpat_assum `abi_decode_ptr_window _ _ _ _ _ _`
+       (strip_assume_tac o REWRITE_RULE [abi_decode_ptr_window_def,ptr_covers_def]) >>
+     gvs[w2n_n2w,LESS_MOD] >> decide_tac) >>
+  qabbrev_tac `src_off = B+p-site` >>
+  qabbrev_tac `hi_off = B+L-site` >>
+  `site+src_off = B+p /\ site+hi_off = B+L /\ hi_off-src_off = L-p /\
+   src_off <= hi_off /\ hi_off <= site_sz` by
+    (fs[Abbr `src_off`,Abbr `hi_off`] >> decide_tac) >>
+  mp_tac (Q.INST [`b` |-> `site`,`cap` |-> `site_sz`,`max_count` |-> `cap`,
+    `sa` |-> `st`,`sb` |-> `sp`]
+    malformed_dynarray_head_load_outcome) >>
+  (impl_tac >-
+    (asm_rewrite_tac[] >> gen_tac >> strip_tac >>
+     `p+32 > L` by (fs[Abbr `src_off`,Abbr `hi_off`] >> decide_tac) >> metis_tac[])) >>
+  disch_then (DISJ_CASES_THEN2 (fn th => disj1_tac >> ACCEPT_TAC th) STRIP_ASSUME_TAC) >>
+  `p+32 <= L /\ p+32+n*stride <= L` by decide_tac >>
   `n = abi_head_word (DROP p xs)` by
-        (`mem_bytes_at B L (abi_decode_source MLOAD s) = xs` by simp[abi_decode_source_def] >>
+        (`mem_bytes_at B L (abi_decode_source MLOAD s) = xs` by
+           (simp[NoAsms,abi_decode_source_def] >> first_assum ACCEPT_TAC) >>
          drule_all abi_checked_offset_load >>
          `B+p < dimword (:256)` by decide_tac >>
          disch_then (CONJUNCTS_THEN2

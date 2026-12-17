@@ -54,7 +54,7 @@ Proof
   simp[]
 QED
 
-Theorem loop_bytes_child_prefix[local]:
+Theorem loop_bytes_child_prefix:
   compile_abi_decode_to_buf (Var dst) (Var src) MLOAD (Lit 0w) (Var hi)
     (DecBytestring max_len) sa = ((),sb) /\
   abi_decoder_operand_live sa.cs_next_var (Var src) /\
@@ -114,7 +114,7 @@ Proof
   fs[inst_extends_def] >> metis_tac[cs_extends_same_block, IS_PREFIX_APPEND]
 QED
 
-Theorem loop_array_child_prefix[local]:
+Theorem loop_array_child_prefix:
   compile_abi_decode_to_buf (Var dst) (Var src) MLOAD (Lit 0w) (Var hi)
     (DecDynArray ei asz msz dyn maxn) sa = ((),sb) /\
   abi_decoder_operand_live sa.cs_next_var (Var src) /\
@@ -140,7 +140,7 @@ Proof
   fs[mk_inst_def, ALL_DISTINCT, abi_decoder_operand_live_def, abi_decoder_older_vars_def]
 QED
 
-Theorem loop_child_address_writes[local]:
+Theorem loop_child_address_writes:
   abi_decode_indexed_address dst idx stride sa = (child,sb) /\
   abi_decoder_operand_live sa.cs_next_var (Var hi) ==>
   ?code. sb.cs_current_insts = sa.cs_current_insts ++ code /\
@@ -154,7 +154,7 @@ Proof
   metis_tac[LESS_EQ_ADD, LESS_EQ_REFL]
 QED
 
-Theorem loop_child_endpoint_anchor[local]:
+Theorem loop_child_endpoint_anchor:
   compile_abi_decode_ptr_bound child_src data (Var hi) cmp = ((),guarded) /\
   abi_decoder_operand_live cmp.cs_next_var (Var hi) /\
   child.cs_current_insts = guarded.cs_current_insts ++ dest_code /\
