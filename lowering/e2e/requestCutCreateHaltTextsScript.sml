@@ -1330,6 +1330,23 @@ val pin_cross_stage_text = ``
   RQ8 = RQ9 /\ SZ8 = SZ9``;
 val () = print_text "pinned walks agree across the stage-8/9 cursor pair" pin_cross_stage_text;
 
+(* The same with both walks on readings extended by one shared pad, as the
+   exemption's ?pad gives them once text 1 is in: the stage-8 walk's pad is
+   carried to stage 9 by the transport. *)
+val pin_cross_stage_padded_text =
+  let
+    val pad = ``pad:bytes32 list``
+    fun padded sv = ``^sv with <|vs_gas_readings := (^sv).vs_gas_readings ++ ^pad;
+                                vs_outcomes := TAKE n (^sv).vs_outcomes|>``
+    fun clipped sv = ``^sv with vs_outcomes := TAKE n (^sv).vs_outcomes``
+    val (s8, s9) = (``s8:venom_state``, ``s9:venom_state``)
+    val t = subst [clipped s8 |-> padded s8, clipped s9 |-> padded s9] pin_cross_stage_text
+  in
+    if aconv t pin_cross_stage_text then raise Fail "pin_cross_stage: no state padded" else t
+  end;
+val () = print_text "pinned walks agree across the stage-8/9 cursor pair, one shared pad"
+  pin_cross_stage_padded_text;
+
 (* The read redrafted on the plan session's pick: the walk pinned at free RQ
    and SZ is a hypothesis (supplied by create_halt_run_pin at stage 8 and the
    stage 8 to 9 transport); the conclusion is the resume part and the trace. *)
